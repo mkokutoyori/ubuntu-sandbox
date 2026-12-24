@@ -1,7 +1,7 @@
 /**
  * Probe: `auditpol /get /category:<names>` prints only the named categories, `/get /subcategory:<names>` prints the named
- * subcategories under their category heading, both accept comma separated lists (the command tokenizer hands each item over as its
- * own argument) and `*` still prints everything; the column header is aligned on the setting column of the rows.
+ * subcategories under their category heading, both accept comma separated lists (typed in PowerShell between apostrophes: a
+ * list quoted item by item is an array, and NativeCommandParameterBinder.cs of PowerShell 7.6 cuts it on its spaces) and `*` still prints everything; the column header is aligned on the setting column of the rows.
  *
  * Measured on the simulator before the fix: `/get /category:"Logon/Logoff"` printed the nine categories, and
  * `/get /subcategory:"Logon","File System"` printed only the first subcategory, without its category line. Cases failing before the
@@ -37,12 +37,12 @@ describe('auditpol /get filters by category and subcategory', () => {
   });
 
   it('prints two categories in catalogue order', async () => {
-    const lines = await auditpol('/get /category:"Object Access","Logon/Logoff"');
+    const lines = await auditpol(`/get '/category:Object Access,Logon/Logoff'`);
     expect(lines.filter((line) => /^\S/.test(line)).slice(2)).toEqual(['Logon/Logoff', 'Object Access']);
   });
 
   it('prints two subcategories under their category', async () => {
-    const lines = await auditpol('/get /subcategory:"Logon","File System"');
+    const lines = await auditpol(`/get '/subcategory:Logon,File System'`);
     expect(lines.slice(2)).toEqual([
       'Logon/Logoff',
       '  Logon                                   Success and Failure',

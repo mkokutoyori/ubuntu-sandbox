@@ -39,12 +39,12 @@ async function laboratoireRouteur() {
     'end',
   ]);
   await taper(pcLan, [
-    'ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.10.1',
+    'sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.10.1',
   ]);
   await taper(externe, [
-    'ip addr add 203.0.113.50/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 203.0.113.1',
+    'sudo ip addr add 203.0.113.50/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 203.0.113.1',
   ]);
   await externe.executeCommand('systemctl start nginx');
   return { r1, pcLan, externe };
@@ -59,12 +59,12 @@ async function laboratoirePareFeu() {
   new Cable('wan').connect(fgt.getPort('port1')!, externe.getPort('eth0')!);
 
   await taper(pcLan, [
-    'ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.10.1',
+    'sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.10.1',
   ]);
   await taper(externe, [
-    'ip addr add 203.0.113.50/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 203.0.113.1',
+    'sudo ip addr add 203.0.113.50/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 203.0.113.1',
   ]);
   await externe.executeCommand('systemctl start nginx');
 

@@ -6,13 +6,15 @@ import {
 } from '../schema/types';
 import { FortiTable } from './FortiTable';
 
+type PosedValue = readonly string[] | (() => string);
+
 export interface FortiObjectSnapshot {
-  readonly values: ReadonlyMap<string, readonly string[]>;
+  readonly values: ReadonlyMap<string, PosedValue>;
   readonly children: ReadonlyMap<string, unknown>;
 }
 
 export class FortiObject implements FortiObjectView {
-  private readonly values = new Map<string, string[]>();
+  private readonly values = new Map<string, PosedValue>();
   private readonly childTables = new Map<string, FortiTable>();
   private readonly childSingletons = new Map<string, FortiObject>();
   private readonly attributes: ReadonlyMap<string, FortiAttributeSpec>;
@@ -99,6 +101,18 @@ export class FortiObject implements FortiObjectView {
     this.values.set(name, [...values]);
   }
 
+  setOnFirstRead(name: string, read: () => string): void {
+    this.values.set(name, read);
+  }
+
+  private posedValue(name: string): readonly string[] | undefined {
+    const posed = this.values.get(name);
+    if (typeof posed !== 'function') return posed;
+    const read = [posed()];
+    this.values.set(name, read);
+    return read;
+  }
+
   unset(name: string): void {
     this.values.delete(name);
   }
@@ -108,7 +122,7 @@ export class FortiObject implements FortiObjectView {
   }
 
   explicit(name: string): readonly string[] | undefined {
-    return this.values.get(name);
+    return this.posedValue(name);
   }
 
   explicitNames(): readonly string[] {
@@ -120,9 +134,10 @@ export class FortiObject implements FortiObjectView {
   effective(name: string): readonly string[] {
     if (name === this.keyAttribute) return [this.key];
 
-    const posed = this.values.get(name);
+    const posed = this.posedValue(name);
     if (posed !== undefined) return posed;
-    return this.attributes.get(name)?.defaultValue ?? [];
+    const attribute = this.attributes.get(name);
+    return attribute?.liveValue?.(this.key, this.env) ?? attribute?.defaultValue ?? [];
   }
 
   string(name: string): string {
@@ -162,9 +177,26 @@ export class FortiObject implements FortiObjectView {
     return attribute ? attributeArity(attribute) : 1;
   }
 
+  fillCreatedEntries(): void {
+    for (const table of this.childTables.values()) {
+      for (const [key, settings] of Object.entries(table.spec.createdEntries ?? {})) {
+        const entry = table.ensure(key);
+        for (const [name, values] of Object.entries(settings)) entry.set(name, [...values]);
+      }
+    }
+    for (const single of this.childSingletons.values()) single.fillCreatedEntries();
+  }
+
+  differsFrom(snapshot: FortiObjectSnapshot, name: string): boolean {
+    const before = snapshot.values.get(name);
+    const now = this.values.get(name);
+    if (before === now) return false;
+    if (typeof before === 'function' || typeof now === 'function') return true;
+    return (before ?? []).join(' ') !== (now ?? []).join(' ');
+  }
+
   snapshot(): FortiObjectSnapshot {
-    const values = new Map<string, readonly string[]>();
-    for (const [name, list] of this.values) values.set(name, [...list]);
+    const values = new Map(this.values);
     const children = new Map<string, unknown>();
     for (const [name, table] of this.childTables) children.set(name, table.snapshot());
     for (const [name, single] of this.childSingletons) children.set(name, single.snapshot());
@@ -173,7 +205,7 @@ export class FortiObject implements FortiObjectView {
 
   restore(snapshot: FortiObjectSnapshot): void {
     this.values.clear();
-    for (const [name, list] of snapshot.values) this.values.set(name, [...list]);
+    for (const [name, posed] of snapshot.values) this.values.set(name, posed);
     for (const [name, state] of snapshot.children) {
       this.childTables.get(name)?.restore(state as never);
       this.childSingletons.get(name)?.restore(state as never);

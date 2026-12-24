@@ -152,7 +152,7 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   rman('ch13-expirees', 'LIST EXPIRED BACKUP SUMMARY;', [/^99\s+B\s+F\s+X\s+DISK\s/m], { forbids: [/RMAN-\d{5}/, /^(?!99)\d+\s+B\s/m] }),
   sql('ch13-vue-statuts', 'SELECT status, COUNT(*) FROM v$backup_piece\n GROUP BY status ORDER BY status;', [/^A\s+8$/m, /^D\s+\d+$/m, /^X\s+1$/m]),
   sql('ch13-vue-pieces', "COLUMN handle FORMAT a50\nSELECT recid, status, handle FROM v$backup_piece\n WHERE status <> 'D' ORDER BY recid;", [/^\s+103 X \/sauvegardes\/c-\d+-\d{8}-\d\d\s*$/m, /^\s+102 A \/sauvegardes\/ORCL_/m]),
-  root('ch13-retour', SAUV, `mv /srv/rangement/c-* ${BACKUP_EXPORT}/\nls ${BACKUP_EXPORT} | grep c-`, [/^c-\d+-\d{8}-\d\d$/m]),
+  root('ch13-retour', SAUV, `mv /srv/rangement/c-* ${BACKUP_EXPORT}/\nls ${BACKUP_EXPORT} | grep c-`, [/^c-\d+-\d{8}-\d\d$/m], { advanceMs: 90_000 }),
   rman('ch13-crosscheck-retour', 'CROSSCHECK BACKUP;', [/^crosschecked backup piece: found to be 'AVAILABLE'\nbackup piece handle=\/sauvegardes\/c-\d+-\d{8}-\d\d RECID=103 /m, /^Crosschecked 9 objects$/m], { forbids: [/RMAN-\d{5}/, /EXPIRED/], head: 5, tail: 4 }),
   sql('ch13-vue-retour', 'SELECT status, COUNT(*) FROM v$backup_piece\n GROUP BY status ORDER BY status;', [/^A\s+9$/m], { forbids: [/^X\s/m] }),
   rman('ch13-validate-refuge', 'VALIDATE TABLESPACE refuge_data;', [/^List of Datafiles$/m, /^5\s+OK\s+0\s+\d+\s+6400\s+\d+\s*$/m, /^\s+Data\s+0\s+\d+\s*$/m, /^\s+Index\s+0\s+\d+\s*$/m], NO_RMAN_ERROR),

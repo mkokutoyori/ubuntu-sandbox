@@ -59,7 +59,7 @@ async function lab(squatters: number): Promise<{ r3: CiscoRouter; client: LinuxP
   for (let i = 0; i < squatters; i++) {
     const host = new LinuxPC('linux-pc', `H${i}`, 0, 0);
     new Cable(`c-h${i}`).connect(host.getPorts()[0], sw.getPorts()[1 + i]);
-    await host.executeCommand(`ip addr add 192.168.30.${2 + i}/24 dev eth0`);
+    await host.executeCommand(`sudo ip addr add 192.168.30.${2 + i}/24 dev eth0`);
   }
   const client = new LinuxPC('linux-pc', 'CLIENT', 0, 0);
   new Cable('c-client').connect(client.getPorts()[0], sw.getPorts()[11]);

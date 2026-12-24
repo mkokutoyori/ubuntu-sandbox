@@ -28,21 +28,21 @@ import { LinuxPC } from '@/network/devices/LinuxPC';
 async function host(): Promise<LinuxPC> {
   const pc = new LinuxPC('linux-pc', 'pc', 0, 0);
   pc.powerOn();
-  for (const c of ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0']) await pc.executeCommand(c);
+  for (const c of ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0']) await pc.executeCommand(c);
   return pc;
 }
 
 async function twoDefaults(): Promise<LinuxPC> {
   const pc = await host();
-  await pc.executeCommand('ip route add default via 192.168.1.1 metric 10');
-  await pc.executeCommand('ip route add default via 192.168.1.254 metric 20');
+  await pc.executeCommand('sudo ip route add default via 192.168.1.1 metric 10');
+  await pc.executeCommand('sudo ip route add default via 192.168.1.254 metric 20');
   return pc;
 }
 
 describe('ip route: several defaults, chosen by metric', () => {
   it('a single default route', async () => {
     const pc = await host();
-    await pc.executeCommand('ip route add default via 192.168.1.1');
+    await pc.executeCommand('sudo ip route add default via 192.168.1.1');
     expect(await pc.executeCommand('ip route show default')).toMatch(/^default via 192\.168\.1\.1 dev eth0/m);
   });
 
@@ -59,12 +59,12 @@ describe('ip route: several defaults, chosen by metric', () => {
 
   it('a default with an existing metric is refused', async () => {
     const pc = await twoDefaults();
-    expect(await pc.executeCommand('ip route add default via 192.168.1.2 metric 10')).toBe('RTNETLINK answers: File exists');
+    expect(await pc.executeCommand('sudo ip route add default via 192.168.1.2 metric 10')).toBe('RTNETLINK answers: File exists');
   });
 
   it('replace substitutes the default of that metric', async () => {
     const pc = await twoDefaults();
-    await pc.executeCommand('ip route replace default via 192.168.1.2 metric 10');
+    await pc.executeCommand('sudo ip route replace default via 192.168.1.2 metric 10');
     const shown = await pc.executeCommand('ip route show');
     expect(shown).toMatch(/^default via 192\.168\.1\.2 dev eth0 .*metric 10\b/m);
     expect(shown).not.toMatch(/via 192\.168\.1\.1 /);
@@ -72,12 +72,12 @@ describe('ip route: several defaults, chosen by metric', () => {
 
   it('del removes only the default it names, and the next one takes over', async () => {
     const pc = await twoDefaults();
-    await pc.executeCommand('ip route del default via 192.168.1.1');
+    await pc.executeCommand('sudo ip route del default via 192.168.1.1');
     expect(await pc.executeCommand('ip route show')).toMatch(/^default via 192\.168\.1\.254 dev eth0 .*metric 20\b/m);
     expect(await pc.executeCommand('ip route get 8.8.8.8')).toMatch(/via 192\.168\.1\.254 /);
   });
 
   it('deleting a missing default', async () => {
-    expect(await (await host()).executeCommand('ip route del default')).toBe('RTNETLINK answers: No such process');
+    expect(await (await host()).executeCommand('sudo ip route del default')).toBe('RTNETLINK answers: No such process');
   });
 });

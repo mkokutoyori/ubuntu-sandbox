@@ -1,9 +1,11 @@
+import type { ChannelSessions } from './channelSessions';
 import { MAINTENANCE_ALLOCATION_COMMAND, MAINTENANCE_CHANNEL_COMMANDS } from './maintenanceChannels';
 
 const FRESH_CHANNEL_COMMAND = /^(?:CROSSCHECK\s+(?:ARCHIVELOG|COPY|CONTROLFILECOPY|DATAFILECOPY)\b|CHANGE\s+ARCHIVELOG\b.*\bCROSSCHECK\b|CHANGE\s+(?:ARCHIVELOG|COPY|DATAFILECOPY)\b.*(?<!UN)AVAILABLE\b|DELETE\s+(?:NOPROMPT\s+)?(?:EXPIRED\s+)?(?:ARCHIVELOG|COPY)\b)/;
 const REUSED_CHANNEL_COMMAND = /^(?:CROSSCHECK|DELETE|CHANGE|REPAIR|RESTORE\s+(?:CONTROLFILE|SPFILE))\b/;
 export const IMPLICIT_CROSSCHECK_STEP = 'implicit_crosscheck';
 const DATABASE_MOUNTED = 'database mounted';
+const DUPLICATE_COMMAND = /^DUPLICATE\b/i;
 const INSTANCE_COMMAND = /^(?:STARTUP|SHUTDOWN)\b/;
 export const MOUNT_COMMAND = /^ALTER\s+DATABASE\s+MOUNT\b/;
 const ALLOCATED = 'allocated channel: ORA_DISK_1';
@@ -14,10 +16,18 @@ export const CHANNEL_CONFIGURATION_COMMAND = /^CONFIGURE\s+(?:DEVICE\s+TYPE|CHAN
 export const USER_CHANNEL_ALLOCATED = /^allocated channel: (?!ORA_)/;
 
 export class AutomaticChannelSession {
-  private open = false;
+  private isAllocated = false;
   private width = 1;
   private maintenance = false;
-  private detail = 'channel ORA_DISK_1: SID=100 device type=DISK';
+
+  constructor(private readonly sessions: ChannelSessions) {}
+
+  private get open(): boolean { return this.isAllocated; }
+
+  private set open(allocated: boolean) {
+    if (this.isAllocated && !allocated) this.sessions.releaseAutomatic();
+    this.isAllocated = allocated;
+  }
 
   get isOpen(): boolean { return this.open; }
 
@@ -26,7 +36,7 @@ export class AutomaticChannelSession {
   reset(): void { this.open = false; this.maintenance = false; }
 
   apply(command: string, channels: number, lines: readonly string[]): string[] {
-    return this.widened(this.sequenced(command, lines), channels);
+    return DUPLICATE_COMMAND.test(command) ? [...lines] : this.widened(this.sequenced(command, lines), channels);
   }
 
   private widened(lines: readonly string[], channels: number): string[] {
@@ -36,8 +46,8 @@ export class AutomaticChannelSession {
       if (line === ALLOCATED) this.width = channels;
       const names = Array.from({ length: this.width }, (_, index) => `ORA_DISK_${index + 1}`);
       if (line === ALLOCATED && CHANNEL_DETAIL.test(lines[at + 1] ?? '')) {
-        const sid = Number(/SID=(\d+)/.exec(lines[++at])?.[1]);
-        shown.push(...names.flatMap((name, index) => [`allocated channel: ${name}`, `channel ${name}: SID=${sid + index} device type=DISK`]));
+        at++;
+        shown.push(...names.flatMap((name, index) => [`allocated channel: ${name}`, `channel ${name}: SID=${this.sessions.sidOf(name)} device type=DISK`]));
       } else if (line === ALLOCATED || line === REUSED || line === RELEASED) {
         shown.push(...names.map(name => line.replace('ORA_DISK_1', name)));
       } else {
@@ -97,12 +107,11 @@ export class AutomaticChannelSession {
     if (marker < 0) return [...lines];
 
     const hasDetail = lines[marker] === ALLOCATED && CHANNEL_DETAIL.test(lines[marker + 1] ?? '');
-    if (hasDetail) this.detail = lines[marker + 1];
     const width = hasDetail ? 2 : 1;
     const before = lines.slice(0, marker);
     const after = lines.slice(marker + width);
     if (reused && this.open) return [...before, REUSED, ...after];
-    const announced = [...(fresh && this.open ? [RELEASED] : []), ALLOCATED, this.detail];
+    const announced = [...(fresh && this.open ? [RELEASED] : []), ALLOCATED, hasDetail ? lines[marker + 1] : `channel ORA_DISK_1: SID=${this.sessions.sidOf('ORA_DISK_1')} device type=DISK`];
     this.open = true;
     return [...before, ...announced, ...after];
   }

@@ -192,7 +192,7 @@ export interface TracertHost {
   reverseLookup?(ip: string): string | null;
   trace(
     target: IPAddress | IPv6Address, maxHops: number, timeoutMs: number,
-    onHop: (hop: TracertHopView) => void, shouldStop: () => boolean, sourceIp?: IPv6Address,
+    onHop: (hop: TracertHopView) => void, shouldStop: () => boolean, sourceIp?: IPv6Address, compressedWaitMs?: number,
   ): Promise<number>;
 }
 
@@ -244,7 +244,7 @@ export async function runTracert(
   for (const line of formatWinTracertHeader(targetIP, parsed.maxHops, hostname)) emit(line);
   const traced = await host.trace(
     targetIP, parsed.maxHops, Math.min(parsed.timeoutMs, PROBE_WAIT_CAP_MS),
-    (hop) => emit(formatWinTracertHop(hop, nameOf)), shouldStop, sourceIp);
+    (hop) => emit(formatWinTracertHop(hop, nameOf)), shouldStop, sourceIp, Math.max(0, parsed.timeoutMs - PROBE_WAIT_CAP_MS));
   if (shouldStop()) return;
   if (traced === 0) emit('  1  Transmit error: code 1231.');
   emit('');
@@ -264,8 +264,8 @@ export function tracertHostOf(ctx: WinCommandContext): TracertHost {
     ownsAddress6: (address) => [...ctx.ports.values()].some((port) =>
       port.getIPv6Addresses().some((entry) => entry.address.equals(address))),
     reverseLookup: ctx.reverseLookup === undefined ? undefined : (ip) => ctx.reverseLookup!(ip),
-    trace: async (target, maxHops, timeoutMs, onHop, stop, sourceIp) => {
-      const hooks = { onHop, shouldStop: stop };
+    trace: async (target, maxHops, timeoutMs, onHop, stop, sourceIp, compressedWaitMs) => {
+      const hooks = { onHop, shouldStop: stop, compressedWaitMs, probesInSequence: true };
       const hops = target instanceof IPv6Address
         ? await (ctx.executeTraceroute6?.(target, maxHops, timeoutMs, hooks, sourceIp) ?? Promise.resolve([]))
         : await ctx.executeTraceroute(target, maxHops, timeoutMs, hooks);

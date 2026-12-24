@@ -2,7 +2,7 @@ import type { NvList } from '../config/Ast';
 import { getParams, numberParam, reportUnused, type ParamDescriptor, type ParamValues } from '../config/Params';
 import { FOPEN_FILE_MODE, type Listener, type LocalStreamBinding, type StreamConnection } from '../engine/Host';
 import { RS_RET } from '../engine/Log';
-import { isNumericHost } from '../engine/NumericHost';
+import { peerNameOf } from '../engine/PeerName';
 import type { DirectiveRegistration, InputContext, InputInstance, InputModule, ModuleContext } from '../engine/Modules';
 import type { StatsObject } from '../engine/Statistics';
 import { PtcpFramer } from '../PtcpFramer';
@@ -390,6 +390,7 @@ class PtcpServer implements InputInstance {
       if (listener.statistics !== null) this.context.statistics.remove(listener.statistics);
     }
     this.listeners.length = 0;
+    this.limiter?.close();
     if (this.unixBound && this.settings.unlink && this.settings.path !== null) this.context.host.files.remove(this.settings.path.slice(0, UNIX_PATH_LIMIT));
     this.unixBound = false;
     if (runtime.running > 0) runtime.running--;
@@ -411,14 +412,7 @@ class PtcpServer implements InputInstance {
       return { host: this.context.localHostName(), ip: LOCAL_HOST_ADDRESS, port: '', malicious: false };
     }
     const ip = connection.remoteIp;
-    const port = String(connection.remotePort);
-    if (this.context.settings.disableDns) return { host: ip, ip, port, malicious: false };
-    const name = this.context.host.network.reverse(ip);
-    if (name === null) return { host: ip, ip, port, malicious: false };
-    if (isNumericHost(name)) {
-      return { host: `[MALICIOUS:IP=${ip}]`, ip, port, malicious: true };
-    }
-    return { host: name, ip, port, malicious: false };
+    return { ...peerNameOf(this.context, ip), ip, port: String(connection.remotePort) };
   }
 
   private accept(connection: StreamConnection, listener: PtcpListener): void {

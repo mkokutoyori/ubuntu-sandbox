@@ -1,26 +1,18 @@
 import type { OracleCatalog } from '../OracleCatalog';
+import type { OracleInstance } from '../OracleInstance';
 import type { OracleRuntimeState } from './OracleRuntimeState';
-
-export const BACKGROUND_SESSIONS: ReadonlyArray<string> = ['PMON', 'SMON', 'DBW0', 'LGWR'];
 
 export interface SessionCounts {
   readonly current: number;
-  readonly users: number;
   readonly highWater: number;
+  readonly users: number;
+  readonly usersHighWater: number;
 }
 
-export function liveSessionCounts(
-  catalog: OracleCatalog, runtime: OracleRuntimeState,
-): SessionCounts {
-  const tracked = catalog.getSecurityEngine()?.sessions.getAllSessions() ?? [];
-  const visible = tracked.length > 0 ? tracked.length : runtime.sessions.size;
-  const synthesised = tracked.some(s => s.type === 'BACKGROUND')
-    ? 0 : BACKGROUND_SESSIONS.length;
-  const current = visible + synthesised;
-  const users = tracked.filter(s => s.type === 'USER').length;
-  return {
-    current,
-    users,
-    highWater: Math.max(current, runtime.counters.logonsCumulative),
-  };
+export function liveSessionCounts(catalog: OracleCatalog, instance: OracleInstance, runtime: OracleRuntimeState): SessionCounts {
+  const background = instance.getBackgroundProcesses().length;
+  const users = catalog.getSecurityEngine()?.sessions.getAllSessions().length ?? 0;
+  const current = background + users;
+  const highWater = Math.max(current, runtime.statistics.sessionsHighWater);
+  return { current, highWater, users, usersHighWater: highWater - background };
 }

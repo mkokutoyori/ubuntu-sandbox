@@ -63,8 +63,8 @@ async function lab(): Promise<Lab> {
   windows.powerOn();
   windows.setCurrentUser('Administrator');
   new Cable('c1').connect(linux.getPort('eth0')!, windows.getPort('eth0')!);
-  await linux.executeCommand('ifconfig eth0 10.0.0.3');
-  await linux.executeCommand('ip -6 addr add fd00::1/64 dev eth0');
+  await linux.executeCommand('sudo ifconfig eth0 10.0.0.3');
+  await linux.executeCommand('sudo ip -6 addr add fd00::1/64 dev eth0');
   await windows.executeCommand('netsh interface ip set address "Ethernet0" static 10.0.0.7 255.255.255.0');
   await windows.executeCommand('netsh interface ipv6 add address "Ethernet0" fd00::7/64');
   return { linux, windows };

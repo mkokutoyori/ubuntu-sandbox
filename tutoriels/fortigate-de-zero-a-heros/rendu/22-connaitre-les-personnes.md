@@ -173,13 +173,13 @@ config firewall policy
         set uuid 425951d8-8f9d-7513-924b-f97c3c22a186
         set srcintf "AGENTS"
         set dstintf "wan1"
+        set action accept
         set srcaddr "all"
         set dstaddr "all"
-        set service "ALL"
         set schedule "always"
-        set action accept
-        set nat enable
+        set service "ALL"
         set logtraffic all
+        set nat enable
         set groups "GRP-Guichet"
     next
 end
@@ -280,10 +280,10 @@ FGT-CLV # execute log display
 4 logs returned.
 100.0% of logs has been searched.
 
-1: date=2026-12-23 time=06:10:00 eventtime=1798002600909460200 logid="0102043009" type="event" subtype="user" level="notice" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" logdesc="Authentication failed" srcip=10.60.10.10 user="rosalie.menard" group="N/A" authproto="HTTP(10.60.10.10)" action="authentication" status="failure" reason="N/A" msg="User rosalie.menard failed in authentication"
-2: date=2026-12-23 time=06:10:00 eventtime=1798002600910412300 logid="0102043008" type="event" subtype="user" level="notice" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" logdesc="Authentication success" srcip=10.60.10.10 user="rosalie.menard" group="GRP-Guichet" authproto="HTTP(10.60.10.10)" action="authentication" status="success" reason="N/A" msg="User rosalie.menard succeeded in authentication"
-3: date=2026-12-23 time=06:10:00 eventtime=1798002600911589600 logid="0102043008" type="event" subtype="user" level="notice" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" logdesc="Authentication success" srcip=10.60.40.10 user="hugo.delmas" group="GRP-Conseil" authproto="HTTP(10.60.40.10)" action="authentication" status="success" reason="N/A" msg="User hugo.delmas succeeded in authentication"
-4: date=2026-12-23 time=06:10:00 eventtime=1798002600912638700 logid="0102043008" type="event" subtype="user" level="notice" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" logdesc="Authentication success" srcip=10.60.40.10 user="hugo.delmas" group="GRP-Conseil" authproto="HTTP(10.60.40.10)" action="authentication" status="success" reason="N/A" msg="User hugo.delmas succeeded in authentication"
+1: date=2026-12-22 time=08:40:07 eventtime=1797925207610481000 logid="0102043009" type="event" subtype="user" level="notice" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" logdesc="Authentication failed" srcip=10.60.10.10 user="rosalie.menard" group="N/A" authproto="HTTP(10.60.10.10)" action="authentication" status="failure" reason="N/A" msg="User rosalie.menard failed in authentication"
+2: date=2026-12-22 time=08:40:07 eventtime=1797925207611433200 logid="0102043008" type="event" subtype="user" level="notice" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" logdesc="Authentication success" srcip=10.60.10.10 user="rosalie.menard" group="GRP-Guichet" authproto="HTTP(10.60.10.10)" action="authentication" status="success" reason="N/A" msg="User rosalie.menard succeeded in authentication"
+3: date=2026-12-22 time=08:40:07 eventtime=1797925207612610300 logid="0102043008" type="event" subtype="user" level="notice" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" logdesc="Authentication success" srcip=10.60.40.10 user="hugo.delmas" group="GRP-Conseil" authproto="HTTP(10.60.40.10)" action="authentication" status="success" reason="N/A" msg="User hugo.delmas succeeded in authentication"
+4: date=2026-12-22 time=08:40:07 eventtime=1797925207613659400 logid="0102043008" type="event" subtype="user" level="notice" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" logdesc="Authentication success" srcip=10.60.40.10 user="hugo.delmas" group="GRP-Conseil" authproto="HTTP(10.60.40.10)" action="authentication" status="success" reason="N/A" msg="User hugo.delmas succeeded in authentication"
 ```
 
 Un échec, puis des succès, avec le nom, le poste et l'heure. Dix échecs en une minute sur le même nom, et vous tenez une tentative d'intrusion. Et le trafic lui-même ?
@@ -299,7 +299,7 @@ FGT-CLV # execute log filter category 0
 FGT-CLV # execute log filter field user "rosalie.menard"
 FGT-CLV # execute log display
 [... 5 lignes omises ...]
-2: date=2026-12-23 time=06:10:01 eventtime=1798002601913153000 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" sessionid=3 srcip=10.60.10.10 srcport=33722 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=80 dstintf="wan1" proto=6 policyid=1 policyname="Agents-vers-Internet" service="HTTP" user="rosalie.menard" group="GRP-Guichet" authserver="AD-CLAIRVAL" trandisp="snat" transip=203.0.113.18 transport=33722 action="close" duration=1 sentbyte=405 rcvdbyte=558 sentpkt=6 rcvdpkt=5
+2: date=2026-12-22 time=08:40:08 eventtime=1797925208614174000 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" sessionid=3 srcip=10.60.10.10 srcport=54462 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=80 dstintf="wan1" proto=6 policyid=1 policyname="Agents-vers-Internet" service="HTTP" user="rosalie.menard" group="GRP-Guichet" authserver="AD-CLAIRVAL" trandisp="snat" transip=203.0.113.18 transport=54462 action="close" duration=1 sentbyte=405 rcvdbyte=558 sentpkt=6 rcvdpkt=5
 ```
 
 `user="rosalie.menard" group="GRP-Guichet"` : la ligne ne désigne plus une machine, mais une personne.

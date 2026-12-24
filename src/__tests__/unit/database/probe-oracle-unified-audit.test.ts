@@ -58,6 +58,12 @@ function lab() {
   return { sh, run };
 }
 
+function auditedByA1(run: (sql: string) => string, statements: readonly string[]): void {
+  run('CONNECT a1/a1');
+  for (const statement of statements) run(statement);
+  run('CONNECT / AS SYSDBA');
+}
+
 const unified = (run: (sql: string) => string, where: string): string =>
   run(`SELECT dbusername, action_name, return_code, unified_audit_policies, system_privilege_used FROM unified_audit_trail WHERE ${where} ORDER BY entry_id;`);
 
@@ -117,7 +123,7 @@ describe('CREATE AUDIT POLICY validates what it stores', () => {
   it('component actions: valid ones are stored, invalid ones refused', () => {
     const { run } = lab();
     expect(run('CREATE AUDIT POLICY dp1 ACTIONS COMPONENT = DATAPUMP EXPORT, IMPORT;')).toContain('Audit policy created.');
-    expect(run('CREATE AUDIT POLICY dp2 ACTIONS COMPONENT = DATAPUMP EXPLODE;')).toContain('ORA-46356');
+    expect(run('CREATE AUDIT POLICY dp2 ACTIONS COMPONENT = DATAPUMP EXPLODE;')).toContain('ORA-00956');
     expect(run("SELECT audit_option, audit_option_type FROM audit_unified_policies WHERE policy_name = 'DP1' ORDER BY 1;"))
       .toMatch(/EXPORT\s+DATAPUMP ACTION[\s\S]*IMPORT\s+DATAPUMP ACTION/);
   });
@@ -140,9 +146,8 @@ describe('what a policy records', () => {
     run('CREATE TABLE other (id NUMBER);');
     run('CREATE AUDIT POLICY od ACTIONS UPDATE, DELETE ON sys.emp;');
     run('AUDIT POLICY od;');
-    run('UPDATE sys.emp SET sal = 1;');
-    run('DELETE FROM sys.emp;');
-    run('UPDATE other SET id = 1;');
+    run('GRANT UPDATE ON other TO a1;');
+    auditedByA1(run, ['UPDATE sys.emp SET sal = 1;', 'DELETE FROM sys.emp;', 'UPDATE sys.other SET id = 1;']);
     const out = unified(run, "unified_audit_policies = 'OD'");
     expect(out).toMatch(/UPDATE/);
     expect(out).toMatch(/DELETE/);
@@ -217,7 +222,7 @@ describe('what a policy records', () => {
     run('SELECT * FROM sys.emp;');
     run('CONNECT / AS SYSDBA');
     const out = unified(run, "unified_audit_policies = 'WF'");
-    expect(out).toMatch(/C1\s+SELECT\s+942/);
+    expect(out).toMatch(/C1\s+SELECT\s+2004/);
     expect(out).not.toMatch(/\bSYS\s+SELECT\s+0/);
   });
 
@@ -225,8 +230,7 @@ describe('what a policy records', () => {
     const { run } = lab();
     run('CREATE AUDIT POLICY tl ACTIONS UPDATE ON sys.emp ONLY TOPLEVEL;');
     run('AUDIT POLICY tl;');
-    run('UPDATE sys.emp SET sal = 8;');
-    run('BEGIN UPDATE sys.emp SET sal = 9; END;');
+    auditedByA1(run, ['UPDATE sys.emp SET sal = 8;', 'BEGIN UPDATE sys.emp SET sal = 9; END;']);
     const out = run("SELECT sql_text FROM unified_audit_trail WHERE unified_audit_policies = 'TL';");
     expect(out).toMatch(/sal = 8/);
     expect(out).not.toMatch(/sal = 9/);
@@ -347,7 +351,9 @@ describe('the dictionary around the trail', () => {
     expect(names).not.toContain('OS_USER');
     expect(names).not.toContain('STATEMENT_TYPE');
     db.executeSql(executor, 'AUDIT TABLE');
-    db.executeSql(executor, 'CREATE TABLE classic_only (id NUMBER)');
+    db.executeSql(executor, 'CREATE USER c9 IDENTIFIED BY c9');
+    db.executeSql(executor, 'GRANT CREATE SESSION, CREATE TABLE TO c9');
+    db.executeSql(db.connect('C9', 'c9').executor, 'CREATE TABLE classic_only (id NUMBER)');
     expect(db.executeSql(executor, "SELECT * FROM UNIFIED_AUDIT_TRAIL WHERE OBJECT_NAME = 'CLASSIC_ONLY'").rows.length).toBe(0);
     expect(db.executeSql(executor, "SELECT * FROM DBA_AUDIT_TRAIL WHERE OBJ_NAME = 'CLASSIC_ONLY'").rows.length).toBeGreaterThan(0);
   });
@@ -376,12 +382,12 @@ describe('contexts captured with the record, and the USER_ views of the trail', 
     run('CREATE AUDIT POLICY cx ACTIONS UPDATE ON sys.emp;');
     run('AUDIT POLICY cx;');
     run('AUDIT CONTEXT NAMESPACE userenv ATTRIBUTES session_user, db_name;');
-    run('UPDATE sys.emp SET sal = 3;');
+    auditedByA1(run, ['UPDATE sys.emp SET sal = 3;']);
     const out = run("SELECT application_contexts FROM unified_audit_trail WHERE unified_audit_policies = 'CX';");
-    expect(out).toMatch(/\(USERENV,SESSION_USER=SYS\)/);
+    expect(out).toMatch(/\(USERENV,SESSION_USER=A1\)/);
     expect(out).toMatch(/\(USERENV,DB_NAME=\w+\)/);
     run('NOAUDIT CONTEXT NAMESPACE userenv ATTRIBUTES session_user, db_name;');
-    run('UPDATE sys.emp SET sal = 4;');
+    auditedByA1(run, ['UPDATE sys.emp SET sal = 4;']);
     expect(run("SELECT COUNT(*) FROM unified_audit_trail WHERE unified_audit_policies = 'CX' AND application_contexts IS NULL;")).toMatch(/\b1\b/);
   });
 

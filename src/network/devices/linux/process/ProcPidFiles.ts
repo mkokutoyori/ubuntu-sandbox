@@ -114,7 +114,8 @@ export function renderProcPidStatm(task: ProcessTask, pageKb: number): string {
   return `${size} ${resident} ${Math.floor(resident / 2)} ${Math.floor(task.vmExe / pageKb)} 0 ${Math.floor(task.vmData / pageKb)} 0\n`;
 }
 
-export function renderProcPidCmdline(task: ProcessTask, command: string): string {
+export function renderProcPidCmdline(task: ProcessTask, command: string, titled: readonly string[] | null = null): string {
+  if (titled !== null) return `${titled.join('\0')}\0`;
   if (task.state === 'Z' || command.startsWith('[') || command === '') return '';
   return `${command.split(/\s+/).join('\0')}\0`;
 }

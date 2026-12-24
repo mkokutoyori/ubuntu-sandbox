@@ -51,8 +51,8 @@ async function segment() {
   new Cable('c1').connect(scanner.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
   new Cable('c2').connect(linux.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
   new Cable('c3').connect(windows.getPort('eth0')!, sw.getPort('FastEthernet0/3')!);
-  await taper(scanner, 'ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0');
-  await taper(linux, 'ip link set eth0 up', 'ip addr add 10.0.0.2/24 dev eth0', 'sudo systemctl start ssh');
+  await taper(scanner, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0');
+  await taper(linux, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.2/24 dev eth0', 'sudo systemctl start ssh');
   await windows.executeCmdCommand('netsh interface ip set address "Ethernet 0" static 10.0.0.3 255.255.255.0');
   return { scanner, linux, windows };
 }

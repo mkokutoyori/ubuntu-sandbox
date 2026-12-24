@@ -20,7 +20,7 @@ async function lab(mode: string, zone: readonly string[] = [], entries: readonly
   const fgt = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
   const pc = new LinuxPC('linux-pc', 'PC', -200, 0);
   new Cable('lan').connect(pc.getPort('eth0')!, fgt.getPort('port2')!);
-  for (const command of ['ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up']) await pc.executeCommand(command);
+  for (const command of ['sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up']) await pc.executeCommand(command);
   for (const command of [
     'config system interface', 'edit port2', 'set mode static', 'set ip 192.168.10.1 255.255.255.0', 'next', 'end',
     'config system dns-server', 'edit "port2"', `set mode ${mode}`, 'next', 'end',

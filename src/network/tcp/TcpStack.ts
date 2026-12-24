@@ -203,6 +203,7 @@ export function wildcardAddressOf(family: IpFamily): string {
 }
 
 const TCP_TW_REUSE_GLOBAL = 1;
+const ORPHAN_TIMEOUT_IN_RTOS = 3.5;
 const TCP_TW_REUSE_LOOPBACK_ONLY = 2;
 const TIME_WAIT_SEQUENCE_GAP = 65535 + 2;
 
@@ -359,10 +360,12 @@ export interface TcpHost {
   defaultTtl?(family: IpFamily): number | undefined;
   pathMtu?(remoteIp: string, linkMtu: number): number;
   ecnPolicy?(): TcpEcnPolicy;
+  connectDestination?(remoteIp: string): string;
   ecnFallback?(): boolean;
   optionPolicy?(): TcpOptionPolicy;
   restartsAfterIdle?(): boolean;
   timeWaitReuse?(): number | null;
+  finWaitTimeoutMs?(): number | null;
   retryPolicy?(): TcpRetryPolicy;
   listenBacklogLimit?(): number;
   readonly mib?: TcpMibSink;
@@ -662,6 +665,7 @@ export class TcpSocket {
 
   close(): TcpUserCallResult {
     this.appClosed = true;
+    this.stack._limitOrphan(this);
     return this.stack._initiateClose(this);
   }
 
@@ -1371,7 +1375,8 @@ export class TcpStack {
 
   connect(rawRemoteIp: string, remotePort: number, opts: TcpConnectOptions = {}): TcpSocket | null {
     if (!this.enabled) return null;
-    const remoteIp = canonicalIpText(rawRemoteIp);
+    const wantedIp = canonicalIpText(rawRemoteIp);
+    const remoteIp = this.host.connectDestination?.(wantedIp) ?? wantedIp;
     const egress = this.resolveEgress(remoteIp, opts.iface);
     if (!egress) { this.dropped(remoteIp, remotePort, 'no-egress'); return null; }
     const localIp = opts.localIp ?? egress.srcIp;
@@ -2631,7 +2636,10 @@ export class TcpStack {
     this.retransmitAsLastResort(socket);
     switch (socket.state) {
       case 'fin-wait-1':
-        if (this.ourFinAcknowledged(socket)) this._transition(socket, 'fin-wait-2');
+        if (this.ourFinAcknowledged(socket)) {
+          this._transition(socket, 'fin-wait-2');
+          this._limitOrphan(socket);
+        }
         return true;
       case 'closing':
         if (this.ourFinAcknowledged(socket)) this.enterTimeWait(socket);
@@ -2968,6 +2976,19 @@ export class TcpStack {
     if (!socket.delayedAckTimer) return;
     this.timers.clear(socket.delayedAckTimer);
     socket.delayedAckTimer = null;
+  }
+
+  _limitOrphan(socket: TcpSocket): void {
+    if (socket.state !== 'fin-wait-2' || !socket.appClosed || socket.timeWaitTimer !== null) return;
+    const configured = this.host.finWaitTimeoutMs?.() ?? null;
+    if (configured === null) return;
+    const finTime = Math.max(configured, socket.rtt.currentRto() * ORPHAN_TIMEOUT_IN_RTOS);
+    const lifetime = finTime > TCP_TIME_WAIT_MS ? 2 * (finTime - TCP_TIME_WAIT_MS) : finTime;
+    this._disableKeepAlive(socket);
+    socket.timeWaitTimer = this.timers.setTimeout(() => {
+      socket.timeWaitTimer = null;
+      this._teardown(socket, 'fin');
+    }, lifetime);
   }
 
   private enterTimeWait(socket: TcpSocket): void {

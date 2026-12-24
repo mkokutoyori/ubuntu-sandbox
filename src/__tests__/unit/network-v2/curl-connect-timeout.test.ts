@@ -28,9 +28,9 @@ async function buildLab(): Promise<{ pc: LinuxPC; srv: LinuxServer }> {
   [pc, srv, sw].forEach((d) => d.powerOn());
   new Cable('c1').connect(pc.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
   new Cable('c2').connect(srv.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
-  for (const line of ['ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0']) await pc.executeCommand(line);
+  for (const line of ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0']) await pc.executeCommand(line);
   for (const line of [
-    'ip link set eth0 up', 'ip addr add 10.0.0.2/24 dev eth0',
+    'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.2/24 dev eth0',
     'systemctl start nginx', 'iptables -A INPUT -p tcp --dport 443 -j DROP',
   ]) await srv.executeCommand(line);
   return { pc, srv };

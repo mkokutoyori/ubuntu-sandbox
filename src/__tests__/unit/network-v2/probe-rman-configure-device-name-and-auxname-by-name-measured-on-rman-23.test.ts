@@ -33,7 +33,7 @@ describe('CONFIGURE and SHOW syntax', () => {
   });
 
   it('echoes the token after `to` for show default device type', () => {
-    const out = lab.prod.executeShellCommandSync("printf 'show default device type to disk;\\n' | rman target /");
+    const out = lab.prod.executeShellCommandSync("printf 'set echo on;\\nshow default device type to disk;\\n' | rman target /");
     expect(out).toContain('RMAN> show default device type to disk;');
     expect(out).toContain('found "to": expecting one of: "for, ;"');
   });

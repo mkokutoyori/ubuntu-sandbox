@@ -44,8 +44,8 @@ async function chronyPair(serverConf: string, clientConf: string, run = 300_000)
   const server = new LinuxPC(`S${tag}`);
   const client = new LinuxPC(`C${tag}`);
   new Cable(`k${tag}`).connect(server.getPort('eth0')!, client.getPort('eth0')!);
-  await server.executeCommand('ip addr add 10.0.0.1/24 dev eth0');
-  await client.executeCommand('ip addr add 10.0.0.2/24 dev eth0');
+  await server.executeCommand('sudo ip addr add 10.0.0.1/24 dev eth0');
+  await client.executeCommand('sudo ip addr add 10.0.0.2/24 dev eth0');
   await write(server, '/etc/chrony/chrony.conf', serverConf);
   await write(client, '/etc/chrony/chrony.conf', clientConf);
   await server.executeCommand('sudo systemctl restart chrony');
@@ -63,7 +63,7 @@ async function routerLab(stratum: number, clientConf: string, run = 300_000) {
     'ip address 10.0.0.1 255.255.255.0', 'no shutdown', 'exit', `ntp master ${stratum}`, 'end']) {
     await router.executeCommand(command);
   }
-  await pc.executeCommand('ip addr add 10.0.0.2/24 dev eth0');
+  await pc.executeCommand('sudo ip addr add 10.0.0.2/24 dev eth0');
   await write(pc, '/etc/chrony/chrony.conf', clientConf);
   await pc.executeCommand('sudo systemctl restart chrony');
   converge(clock, run);

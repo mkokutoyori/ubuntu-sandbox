@@ -19,6 +19,7 @@
  * actual SHOW ALL line update happens via the live snapshot.
  */
 
+import { parseDeletionRule } from '../policy/archivedLogDeletionPolicy';
 import { ok, err, type Result } from '../core/Result';
 import { configureSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
 import type { RmanError } from '../core/RmanError';
@@ -182,10 +183,8 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     // ARCHIVELOG DELETION POLICY ────────────────────────────────────
     if (upper === 'ARCHIVELOG DELETION POLICY TO NONE')
       delta = cfg.setArchivelogDeletionPolicy('NONE');
-    if (upper === 'ARCHIVELOG DELETION POLICY TO APPLIED ON ALL STANDBY')
-      delta = cfg.setArchivelogDeletionPolicy('APPLIED_ON_ALL_STANDBY');
-    const mArDP = upper.match(/^ARCHIVELOG DELETION POLICY TO BACKED UP (\d+) TIMES TO DEVICE TYPE (DISK|SBT)$/);
-    if (mArDP) delta = cfg.setArchivelogDeletionPolicy('BACKED_UP', { times: Number(mArDP[1]), device: mArDP[2] === 'DISK' ? 'DISK' : 'SBT_TAPE' });
+    const deletionRule = parseDeletionRule(/^ARCHIVELOG DELETION POLICY TO (.+)$/.exec(upper)?.[1]);
+    if (deletionRule !== null) delta = cfg.setArchivelogDeletionPolicy(deletionRule.text);
     // ENCRYPTION ALGORITHM ──────────────────────────────────────────
     const mEncAlg = text.match(/^ENCRYPTION ALGORITHM '([^']*)'$/i);
     if (mEncAlg && !['AES128', 'AES192', 'AES256'].includes(mEncAlg[1])) return failure(RMAN_ERRORS.RMAN_06763);
@@ -252,7 +251,7 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     if (mComp && !COMPRESSION_ALGORITHMS.includes(mComp[1].toUpperCase())) return failure(rmanMessage(RMAN_ERRORS.RMAN_06806, mComp[1], mComp[2] ?? 'DEFAULT'));
     if (mComp) delta = cfg.setCompressionAlgorithm(mComp[1], (mComp[3] ?? 'TRUE').toUpperCase() === 'TRUE');
     // SNAPSHOT CONTROLFILE NAME ─────────────────────────────────────
-    if (/^SNAPSHOT CONTROLFILE NAME TO ''$/i.test(text)) return failure(`${ORACLE_ERRORS.ORA_07202}\nHelp: https://docs.oracle.com/error-help/db/ora-07202/`);
+    if (/^SNAPSHOT CONTROLFILE NAME TO ''$/i.test(text)) return failure(ORACLE_ERRORS.ORA_07202);
     const mSnap = text.match(/^SNAPSHOT CONTROLFILE NAME TO '([^']+)'$/i);
     if (mSnap) delta = cfg.setSnapshotControlfile(mSnap[1]);
     // ENCRYPTION FOR DATABASE ───────────────────────────────────────
@@ -279,6 +278,7 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
       'new RMAN configuration parameters:',
       ...current.map(entry => plain(entry.text)),
       'new RMAN configuration parameters are successfully stored',
+      ...(deletionRule !== null && deletionRule.standby !== null && cmdCtx.ctx.hasStandbyFor?.(deletionRule.standby) === false ? [RMAN_ERRORS.RMAN_08591] : []),
     ]);
   }
 }

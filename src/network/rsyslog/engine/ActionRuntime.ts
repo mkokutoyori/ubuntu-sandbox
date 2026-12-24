@@ -2,7 +2,7 @@ import type { RsyslogMessage } from '../Message';
 import { renderTemplate, renderTemplateJson } from '../Template';
 import type { ActionDefinition } from './Config';
 import type { FileHandle, RsyslogHost } from './Host';
-import type { ActionArguments, ActionOutcome, ActionWorker, ImmediateActionWorker, TransactionalActionWorker } from './Modules';
+import type { ActionArguments, ActionOutcome, ActionProgress, MessageByMessageActionWorker, ActionWorker, ImmediateActionWorker, TransactionalActionWorker } from './Modules';
 import type { Sleep } from './Execution';
 import { jsonText } from '../Json';
 import { RS_RET } from './Log';
@@ -10,7 +10,7 @@ import type { ScriptState } from '../config/Expressions';
 import type { RenderContext } from '../Properties';
 
 export type ActionState = 'ready' | 'retry' | 'suspended' | 'disabled';
-export type SubmitResult = 'delivered' | 'dropped' | 'deferred' | 'requeued';
+export type SubmitResult = 'delivered' | 'dropped' | 'failed' | 'deferred' | 'requeued';
 
 type CommitCode = 'ok' | 'suspended' | 'failed' | 'datafail' | 'disabled';
 
@@ -33,6 +33,9 @@ export interface ActionServices {
   markIntervalSeconds(): number;
 }
 
+const PEER_POLL_MS = 250;
+const LOCAL_RETRY_MS = 1000;
+
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
@@ -42,6 +45,10 @@ export function ctime(epochMs: number, offsetMinutes: number): string {
   return `${WEEKDAYS[shifted.getUTCDay()]} ${MONTHS[shifted.getUTCMonth()]} ${String(shifted.getUTCDate()).padStart(2, ' ')} `
     + `${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}:${pad(shifted.getUTCSeconds())} ${shifted.getUTCFullYear()}`;
 }
+
+const COLLECTED_AS: Readonly<Record<CommitCode, SubmitResult>> = {
+  ok: 'delivered', disabled: 'dropped', failed: 'failed', suspended: 'deferred', datafail: 'requeued',
+};
 
 export class ActionRuntime {
   state: ActionState = 'ready';
@@ -97,7 +104,7 @@ export class ActionRuntime {
   }
 
   private get transactional(): boolean {
-    if (this.transactionalWorker === null) this.transactionalWorker = 'commitTransaction' in this.ensureWorker();
+    if (this.transactionalWorker === null) this.transactionalWorker = !('doAction' in this.ensureWorker());
     return this.transactionalWorker;
   }
 
@@ -134,9 +141,34 @@ export class ActionRuntime {
     return outcome;
   }
 
+  private *sendEach(worker: MessageByMessageActionWorker, batch: readonly BatchEntry[]): Generator<Sleep, CommitCode> {
+    let retriedLocally = false;
+    for (let index = 0; index < batch.length;) {
+      if (this.state !== 'ready') yield* this.prepare();
+      if (this.state === 'ready') {
+        const outcome = yield* this.settled(() => worker.sendInTransaction(batch[index].args));
+        if (outcome === 'suspended') this.enterRetry();
+        else if (outcome === 'disable') this.state = 'disabled';
+        else this.resumeInRow = 0;
+      }
+      const code = this.stateCode();
+      if (code === 'suspended' && !retriedLocally) {
+        retriedLocally = true;
+        yield { sleepMs: LOCAL_RETRY_MS };
+        continue;
+      }
+      if (code !== 'ok') return code;
+      retriedLocally = false;
+      index++;
+    }
+    return this.stateCode();
+  }
+
   private *tryCommit(batch: readonly BatchEntry[], permitSleep: boolean, report: RetryReport): Generator<Sleep, CommitCode> {
     yield* this.prepare(permitSleep, report);
     if (this.state !== 'ready') return this.stateCode();
+    const worker = this.ensureWorker();
+    if ('sendInTransaction' in worker) return yield* this.sendEach(worker, batch);
     const outcome = yield* this.transact(batch);
     this.hardFailure = false;
     switch (outcome) {
@@ -233,11 +265,6 @@ export class ActionRuntime {
     }
   }
 
-  resumeDelayMs(): number {
-    if (this.state !== 'suspended') return 0;
-    return Math.max(0, this.resumeAtSeconds * 1000 - this.services.host.clock.wallMs());
-  }
-
   private render(message: RsyslogMessage): ActionArguments {
     const strings: string[] = [];
     const json: unknown[] = [];
@@ -276,6 +303,14 @@ export class ActionRuntime {
     }
   }
 
+  get isWaitingToRetry(): boolean {
+    return this.state === 'suspended' || this.state === 'retry';
+  }
+
+  retryAtNextMessage(): void {
+    this.resumeAtSeconds = 0;
+  }
+
   private enterRetry(): void {
     const options = this.definition.options;
     this.state = 'retry';
@@ -294,7 +329,7 @@ export class ActionRuntime {
     report.slept = false;
     report.sleepDeferred = false;
     while (this.state === 'retry') {
-      let outcome: ActionOutcome = this.ensureWorker().tryResume?.() ?? 'ok';
+      let outcome = yield* this.settled(() => this.ensureWorker().tryResume?.() ?? 'ok');
       let treatOkAsSuspended = false;
       if (this.resumeInRow > 9 && this.resumeInRow % 10 === 0) {
         treatOkAsSuspended = true;
@@ -335,7 +370,18 @@ export class ActionRuntime {
       if (this.externalStateSuspends()) yield* this.externalStateRetryLoop();
       this.state = 'ready';
     }
-    if (this.state === 'ready' && !this.hardFailure && this.ensureWorker().beginTransaction?.() === 'suspended') this.enterRetry();
+    if (this.state !== 'ready' || this.hardFailure) return;
+    const begun = yield* this.settled(() => this.ensureWorker().beginTransaction?.() ?? 'ok');
+    if (begun === 'suspended') this.enterRetry();
+    else if (begun === 'disable') this.state = 'disabled';
+  }
+
+  private *settled(call: () => ActionProgress): Generator<Sleep, ActionOutcome> {
+    for (;;) {
+      const progress = call();
+      if (progress !== 'wait') return progress;
+      yield { sleepMs: PEER_POLL_MS };
+    }
   }
 
   private externalStateSuspends(): boolean {
@@ -406,9 +452,9 @@ export class ActionRuntime {
     for (let attempt = 0; attempt < 2; attempt++) {
       yield* this.prepare();
       if (this.state === 'disabled') return 'dropped';
-      if (this.state !== 'ready') return 'deferred';
+      if (this.state !== 'ready') return this.state === 'suspended' ? 'failed' : 'deferred';
       const worker = this.ensureWorker() as ImmediateActionWorker;
-      const outcome = worker.doAction(args, message);
+      const outcome = yield* this.settled(() => worker.doAction(args, message));
       switch (outcome) {
         case 'ok':
         case 'discard':
@@ -435,7 +481,7 @@ export class ActionRuntime {
       }
     }
     yield* this.prepare();
-    return 'deferred';
+    return this.state === 'suspended' ? 'failed' : 'deferred';
   }
 
   private *passesOutputRateLimit(): Generator<Sleep, boolean> {
@@ -499,13 +545,12 @@ export class ActionRuntime {
     if (this.transactional) {
       this.batch.push({ args, message });
       yield* this.prepare();
-      const prepared = this.stateCode();
-      const collected = prepared === 'disabled' ? 'dropped' : prepared === 'ok' ? 'delivered' : prepared === 'datafail' ? 'requeued' : 'deferred';
-      script.previousSuspended = collected === 'deferred';
+      const collected = COLLECTED_AS[this.stateCode()];
+      script.previousSuspended = collected === 'deferred' || collected === 'failed';
       return collected;
     }
     const result = yield* this.execute(args, message);
-    script.previousSuspended = result === 'deferred';
+    script.previousSuspended = result === 'deferred' || result === 'failed';
     return result;
   }
 }

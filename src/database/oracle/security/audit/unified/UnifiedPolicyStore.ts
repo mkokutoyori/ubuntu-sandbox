@@ -7,10 +7,13 @@ import type {
   EnablementKind, EvaluationScope, PolicyEnablement, UnifiedAuditEvent, UnifiedAuditPolicy,
   UnifiedComponentAction, UnifiedObjectAction,
 } from './UnifiedAuditPolicy';
+import type { PolicyEnablements } from './UnifiedAuditSession';
+import { refusedBeforeAuditing } from './UnifiedAuditTarget';
 
 export interface UnifiedPolicyEnvironment {
   userExists(name: string): boolean;
   roleExists(name: string): boolean;
+  roleHolds(role: string, systemPrivilege: string): boolean;
   findObject(schema: string, name: string): { type: string } | null;
 }
 
@@ -141,10 +144,17 @@ export class UnifiedPolicyStore {
     }
   }
 
-  matching(event: UnifiedAuditEvent, conditionHolds: (policy: UnifiedAuditPolicy) => boolean): string[] {
+  enablements(): PolicyEnablements {
+    return new Map([...this.policies.values()].map(policy => [policy.name, policy.enabledFor.map(entry => ({ ...entry }))]));
+  }
+
+  matching(
+    event: UnifiedAuditEvent, conditionHolds: (policy: UnifiedAuditPolicy) => boolean, sessionEnablements: PolicyEnablements | null = null,
+  ): string[] {
     const hits: string[] = [];
     for (const policy of this.policies.values()) {
-      if (!this.enabledFor(policy, event)) continue;
+      const enabledFor = sessionEnablements === null ? policy.enabledFor : sessionEnablements.get(policy.name) ?? [];
+      if (!this.enabledFor(enabledFor, event)) continue;
       if (policy.onlyToplevel && !event.topLevel) continue;
       if (!this.covers(policy, event)) continue;
       if (policy.condition !== null && !conditionHolds(policy)) continue;
@@ -153,14 +163,14 @@ export class UnifiedPolicyStore {
     return hits;
   }
 
-  private enabledFor(policy: UnifiedAuditPolicy, event: UnifiedAuditEvent): boolean {
+  private enabledFor(enabledFor: readonly PolicyEnablement[], event: UnifiedAuditEvent): boolean {
     const succeeded = event.returncode === 0;
     const user = event.user.toUpperCase();
     let allowed = false;
-    for (const entry of policy.enabledFor) {
+    for (const entry of enabledFor) {
       if (entry.kind === 'EXCEPT USER' && entry.entity === user) return false;
     }
-    for (const entry of policy.enabledFor) {
+    for (const entry of enabledFor) {
       if (!(succeeded ? entry.success : entry.failure)) continue;
       if (entry.kind === 'ALL USERS' || entry.kind === 'EXCEPT USER') allowed = true;
       else if (entry.kind === 'BY USER' && entry.entity === user) allowed = true;
@@ -171,12 +181,14 @@ export class UnifiedPolicyStore {
 
   private covers(policy: UnifiedAuditPolicy, event: UnifiedAuditEvent): boolean {
     if (policy.privileges.some(p => event.privilegesUsed.includes(p))) return true;
-    if (policy.roles.some(role => event.privilegesUsed.some(p => event.grantedRoles.includes(role) && p.length > 0))) return true;
+    if (policy.roles.some(role => event.privilegesUsed.some(p => this.environment.roleHolds(role, p)))) return true;
     if (event.component === 'Standard') {
-      if (policy.standardActions.includes('ALL') || policy.standardActions.includes(event.action)) return true;
+      if (policy.standardActions.includes('ALL')) return true;
+      if (refusedBeforeAuditing(event.action, event.returncode)) return false;
+      if (policy.standardActions.includes(event.action)) return true;
       return policy.objectActions.some(o => this.objectActionMatches(o, event));
     }
-    return policy.componentActions.some(c => c.component === event.component && c.action === event.action);
+    return policy.componentActions.some(c => c.component === event.component && (c.action === 'ALL' || c.action === event.action));
   }
 
   private objectActionMatches(o: UnifiedObjectAction, event: UnifiedAuditEvent): boolean {
@@ -216,7 +228,7 @@ export class UnifiedPolicyStore {
       this.change(policy.privileges, privilege, mode);
     }
     for (const action of upper(spec.standardActions)) {
-      if (!policy.oracleSupplied && !isStandardAction(action)) throw failure(ORACLE_ERRORS.ORA_46356);
+      if (!policy.oracleSupplied && !isStandardAction(action)) throw failure(ORACLE_ERRORS.ORA_46356).about(action);
       this.change(policy.standardActions, action, mode);
     }
     for (const item of spec.objectActions) this.applyObjectAction(policy, item, mode);
@@ -246,9 +258,9 @@ export class UnifiedPolicyStore {
 
   private applyComponentAction(policy: UnifiedAuditPolicy, item: { component: string; action: string }, mode: 'add' | 'drop'): void {
     const component: UnifiedActionComponent | undefined = COMPONENT_KEYWORDS[item.component.toUpperCase()];
-    if (component === undefined) throw failure(ORACLE_ERRORS.ORA_46356);
+    if (component === undefined) throw failure(ORACLE_ERRORS.ORA_46373, policy.name);
     const action = item.action.toUpperCase();
-    if (!policy.oracleSupplied && !isComponentAction(component, action)) throw failure(ORACLE_ERRORS.ORA_46356);
+    if (!policy.oracleSupplied && !isComponentAction(component, action)) throw failure(ORACLE_ERRORS.ORA_00956).about(action);
     const entry: UnifiedComponentAction = { component, action };
     const index = policy.componentActions.findIndex(c => c.component === component && c.action === action);
     if (mode === 'add' && index < 0) policy.componentActions.push(entry);

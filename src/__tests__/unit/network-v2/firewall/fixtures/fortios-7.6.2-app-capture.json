@@ -126,7 +126,9 @@
    "index": 20,
    "command": "get",
    "prompt": "vr-fortinet (ac1) #",
-   "output": "tag                 : ac1\nid                  : 0\ncomment             : x\nsignature           : F-SBID( --name abc; --protocol tcp; --service HTTP; --flow from_client; --pattern abc; --no_case; )\ncategory            : 2\nprotocol            : TCP\ntechnology          :\nbehavior            :\nvendor              :"
+   "output": null,
+   "captured": "tag                 : ac1\nid                  : 0\ncomment             : x\nsignature           : F-SBID( --name abc; --protocol tcp; --service HTTP; --flow from_client; --pattern abc; --no_case; )\ncategory            : 2\nprotocol            : TCP\ntechnology          :\nbehavior            :\nvendor              :",
+   "excluded": "the answer shows entries left on the box by an earlier session"
   },
   {
    "index": 21,
@@ -1548,7 +1550,9 @@
    "index": 257,
    "command": "show",
    "prompt": "vr-fortinet (fsso) #",
-   "output": "config user fsso\n    edit \"f1\"\n        set server \"999.9.9.9\"\n        set password ENC b22pnl0Ih3ymp3yEiCuU3ycgqc3ks9aUNXI7jQ0dCHB/53gRa9VzlOc9jAw2Kh3OzvMIevP/8M0OSE4sUcIg1NQcgmEUIMdTPahRsqSlPVWPjSXLs31XdkVWPZexyWBrj8tOGRlU/JIW5kAV6P997pR8hcWh7SR8OQ0zPVeo3+m/rBAxGwQWYvh3pIYyeAdA8zgCoVlmMjY3dkVA\n    next\nend"
+   "output": null,
+   "captured": "config user fsso\n    edit \"f1\"\n        set server \"999.9.9.9\"\n        set password ENC b22pnl0Ih3ymp3yEiCuU3ycgqc3ks9aUNXI7jQ0dCHB/53gRa9VzlOc9jAw2Kh3OzvMIevP/8M0OSE4sUcIg1NQcgmEUIMdTPahRsqSlPVWPjSXLs31XdkVWPZexyWBrj8tOGRlU/JIW5kAV6P997pR8hcWh7SR8OQ0zPVeo3+m/rBAxGwQWYvh3pIYyeAdA8zgCoVlmMjY3dkVA\n    next\nend",
+   "excluded": "the answer shows entries left on the box by an earlier session"
   },
   {
    "index": 258,
@@ -1656,7 +1660,9 @@
    "index": 275,
    "command": "show",
    "prompt": "vr-fortinet (tacacs+) #",
-   "output": "config user tacacs+\n    edit \"t1\"\n        set server \"999.9.9.9\"\n        set key ENC CWS+KxhhSxzrFKSRUhN5R9tvWtzxdpkByV4DUm5ImkYEuMvILPkEHEfa7LS/isF9OlQ6IYfPx0XNpNj43whsV55GJKZLoqSFOPe+0pSgPmG+qBEi3YMtsdDDHip/Dl9dptFkvCTBQEu77w9X55J700TVmj51OiISESPNcta01jfJRp2+adU4nxZ0KPZrKdCDTdqE/1lmMjY3dkVA\n    next\nend"
+   "output": null,
+   "captured": "config user tacacs+\n    edit \"t1\"\n        set server \"999.9.9.9\"\n        set key ENC CWS+KxhhSxzrFKSRUhN5R9tvWtzxdpkByV4DUm5ImkYEuMvILPkEHEfa7LS/isF9OlQ6IYfPx0XNpNj43whsV55GJKZLoqSFOPe+0pSgPmG+qBEi3YMtsdDDHip/Dl9dptFkvCTBQEu77w9X55J700TVmj51OiISESPNcta01jfJRp2+adU4nxZ0KPZrKdCDTdqE/1lmMjY3dkVA\n    next\nend",
+   "excluded": "the answer shows entries left on the box by an earlier session"
   },
   {
    "index": 276,
@@ -1782,7 +1788,9 @@
    "index": 296,
    "command": "set port 110",
    "prompt": "vr-fortinet (po1) #",
-   "output": "Command fail. Return code -9999"
+   "output": null,
+   "captured": "Command fail. Return code -9999",
+   "excluded": "the box answers an unexplained internal error, -9999, to the port of a server it cannot resolve"
   },
   {
    "index": 297,

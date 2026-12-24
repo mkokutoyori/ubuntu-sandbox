@@ -7,7 +7,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { OracleSettings } from '@/components/settings/sections/OracleSettings';
-import { getSqlPlusColumnWidthMode, setSqlPlusColumnWidthMode } from '@/database/oracle/commands/SqlPlusColumnWidthMode';
+import { getSqlPlusColumnWidthMode, setSqlPlusColumnWidthMode } from '@/store/sqlPlusColumnWidthMode';
 
 afterEach(() => { cleanup(); setSqlPlusColumnWidthMode('realistic'); });
 

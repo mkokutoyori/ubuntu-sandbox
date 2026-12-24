@@ -27,17 +27,21 @@ import { renderTutorial } from '@/labs/tutorial/render';
 import { buildBrulerie } from '@/labs/syslogZeroToHero/brulerie';
 import { BRULERIE_DEVICES, PROJECT_NAME } from '@/labs/syslogZeroToHero/plan';
 import { LAB_HEALTH } from '@/labs/syslogZeroToHero/labHealth';
-import { BOOK_STEPS } from '@/labs/syslogZeroToHero/steps';
+import { BOOK_PARTS, BOOK_STEPS, CONSOLES_REOPENED, DEPARTURE_LAB as DEPARTURE_FILE } from '@/labs/syslogZeroToHero/steps';
 
 const BOOK_DIR = resolve(process.cwd(), 'tutoriels/syslog-de-zero-a-heros');
 const LAB_DIR = join(BOOK_DIR, 'labs');
-const DEPARTURE_LAB = join(LAB_DIR, '00-brulerie.json');
+const DEPARTURE_LAB = join(LAB_DIR, DEPARTURE_FILE);
 const SOURCE_DIR = join(BOOK_DIR, 'sources');
 const RENDER_DIR = join(BOOK_DIR, 'rendu');
 const LAB_FILES = existsSync(LAB_DIR) ? readdirSync(LAB_DIR).filter((name) => name.endsWith('.json')).sort() : [];
 
+const BOOK_OPENS_AT = Date.UTC(2027, 0, 4, 8, 5, 0);
+
 beforeEach(() => {
-  __setDefaultScheduler(new VirtualTimeScheduler());
+  const clock = new VirtualTimeScheduler();
+  clock.setEpochOrigin(BOOK_OPENS_AT);
+  __setDefaultScheduler(clock);
   restoreProductionDefaults();
   resetCounters();
   resetDeviceCounters();
@@ -69,6 +73,15 @@ describe('Livre Syslog, de zero a heros', () => {
       writeFileSync(DEPARTURE_LAB, `${JSON.stringify(topology, null, 2)}\n`);
     }
   }, 300_000);
+
+  it.each(BOOK_PARTS)('plays a part from the lab $from and leaves the lab $leaves', async ({ from, steps, leaves }) => {
+    const { devices } = await openedLikeTheImportButton(join(LAB_DIR, from));
+    expect(stepFailures(await runTutorial(devices, from === DEPARTURE_FILE ? steps : [...CONSOLES_REOPENED, ...steps])), from).toEqual([]);
+    if (leaves === undefined || process.env.UPDATE_LABS !== '1') return;
+    const { deviceInstances, connections } = useNetworkStore.getState();
+    const topology = exportTopology(PROJECT_NAME, deviceInstances, connections, { moment: 'frozen' });
+    writeFileSync(join(LAB_DIR, leaves), `${JSON.stringify(topology, null, 2)}\n`);
+  }, 1_800_000);
 
   it('has checks for every lab of the folder, and every check names a lab of the folder', () => {
     expect(LAB_FILES.length).toBeGreaterThan(0);

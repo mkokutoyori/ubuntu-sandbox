@@ -93,7 +93,7 @@ async function laboratoire() {
   const poste = new LinuxPC('linux-pc', 'PC', 200, 0);
   poste.powerOn();
   new Cable('c1').connect(fw.getPort('port1')!, poste.getPorts()[0]);
-  for (const c of ['ip link set eth0 up', 'ip addr add 2001:db8::10/64 dev eth0']) {
+  for (const c of ['sudo ip link set eth0 up', 'sudo ip addr add 2001:db8::10/64 dev eth0']) {
     await poste.executeCommand(c);
   }
   run(sh, 'config system interface', 'edit "port1"', 'config ipv6',

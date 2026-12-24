@@ -109,6 +109,7 @@ export interface ArgumentSpec {
    * `dlp`, `webfilter` avant les vrais noms de ports.
    */
   readonly leadingOnly?: boolean;
+  readonly restNeedsMore?: (words: readonly string[]) => boolean;
   /**
    * Le rendu impose, quand le type ne suffit pas a le decrire (`hh:mm`).
    */

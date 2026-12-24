@@ -80,11 +80,11 @@ async function lab(server: 'dhcpd' | 'cisco', configure: (engine: DHCPServer) =>
   new Cable('r').connect(asker.getPorts()[0], sw.getPorts()[3]);
   asker.getPorts()[0].configureIP(new IPAddress('192.168.60.254'), new SubnetMask('255.255.255.0'));
   for (const pc of [pcA, pcB, asker]) pc.powerOn();
-  await pcA.executeCommand('ip link set eth0 up');
-  await pcB.executeCommand('ip link set eth0 up');
+  await pcA.executeCommand('sudo ip link set eth0 up');
+  await pcB.executeCommand('sudo ip link set eth0 up');
   configure(engine);
-  await pcA.executeCommand('dhclient eth0');
-  await pcB.executeCommand('dhclient eth0');
+  await pcA.executeCommand('sudo dhclient eth0');
+  await pcB.executeCommand('sudo dhclient eth0');
   const query = (packet: DHCPPacket) => bulkLeaseQuery(asker.getTcpStack(), SERVER, packet);
   return { engine, pcA, pcB, asker, query };
 }

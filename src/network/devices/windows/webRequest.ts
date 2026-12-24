@@ -4,6 +4,7 @@ export interface WebRequestOptions {
   readonly body?: string;
   readonly skipCertificateCheck?: boolean;
   readonly certificateThumbprint?: string;
+  readonly userAgent?: string;
 }
 
 export interface WebRequestResult {

@@ -3,7 +3,7 @@ import { SettingsCard } from '../SettingsLayout';
 import { useLocale } from '@/i18n/useLocale';
 import {
   SQLPLUS_COLUMN_WIDTH_MODES, getSqlPlusColumnWidthMode, setSqlPlusColumnWidthMode, subscribeSqlPlusColumnWidthMode,
-} from '@/database/oracle/commands/SqlPlusColumnWidthMode';
+} from '@/store/sqlPlusColumnWidthMode';
 
 export function OracleSettings() {
   const { t } = useLocale();

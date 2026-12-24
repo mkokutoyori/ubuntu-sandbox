@@ -43,7 +43,7 @@ describe('apt installs on this machine', () => {
     const srv = new LinuxServer('linux-server', 'srv', 0, 0);
     srv.powerOn();
     expect(await srv.executeCommand('sudo apt install -y nginx')).toContain('nginx is already the newest version (1.24.0-1~jammy).');
-    expect(await srv.executeCommand('systemctl start nginx; echo EC=$?')).toBe('EC=0');
+    expect(await srv.executeCommand('sudo systemctl start nginx; echo EC=$?')).toBe('EC=0');
   });
 
   it('a desktop has no nginx until it is installed', async () => {

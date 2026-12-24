@@ -1,3 +1,5 @@
+import { simulationNowMs } from '@/network/core/SystemClock';
+import { analyzeBashInput } from '@/bash/incompleteInput';
 import { stripAnsi } from '@/terminal/core/OutputFormatter';
 import type { Equipment } from '@/network';
 import { getDefaultScheduler } from '@/events/Scheduler';
@@ -42,6 +44,8 @@ export interface TutorialStep {
   readonly tail?: number;
   readonly shows?: readonly RegExp[];
   readonly advanceMs?: number;
+  readonly untilUtcClock?: string;
+  readonly powerSwitch?: { readonly device: string; readonly to: 'off' | 'on' };
   readonly keepBanner?: boolean;
 }
 
@@ -69,7 +73,19 @@ interface SessionCapableDevice {
   openShellSession?(options: { user: string; onDesktop?: boolean }): unknown;
   executeCommandInSession?(command: string, session: unknown, opts?: { typed?: string }): Promise<string>;
   executeCommand(command: string, answers?: HeadlessAnswers): Promise<string>;
+  getSystemClockMs?(): number;
   getPrompt?(): string;
+}
+
+const WEEKDAYS: readonly string[] = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function millisecondsUntil(clock: string, nowMs: number): number {
+  const [time, weekday] = clock.split(' ').reverse();
+  const [hours, minutes] = time.split(':').map(Number);
+  const target = new Date(nowMs);
+  target.setUTCHours(hours, minutes, 0, 0);
+  while (target.getTime() <= nowMs || (weekday !== undefined && target.getUTCDay() !== WEEKDAYS.indexOf(weekday))) target.setUTCDate(target.getUTCDate() + 1);
+  return target.getTime() - nowMs;
 }
 
 async function playInteraction(machine: LinuxMachine, session: LinuxShellSession, command: string, typed: string): Promise<string | null> {
@@ -93,31 +109,24 @@ async function playInteraction(machine: LinuxMachine, session: LinuxShellSession
 const RMAN_LAUNCH = ['rman', 'target', '/'] as const;
 const RMAN_PROMPT = 'RMAN> ';
 
-const HEREDOC_START = /<<-?\s*(['"]?)(\w+)\1/;
-
 function shellCommands(input: string): string[] {
   const commands: string[] = [];
   let pending: string[] = [];
-  let terminator: string | null = null;
   for (const line of input.split('\n')) {
     pending.push(line);
-    if (terminator !== null) {
-      if (line.trim() === terminator) { commands.push(pending.join('\n')); pending = []; terminator = null; }
-      continue;
-    }
-    const opening = HEREDOC_START.exec(line);
-    if (opening !== null) terminator = opening[2];
-    else { commands.push(pending.join('\n')); pending = []; }
+    if (!analyzeBashInput(pending.join('\n')).complete) continue;
+    commands.push(pending.join('\n'));
+    pending = [];
   }
   if (pending.length > 0) commands.push(pending.join('\n'));
   return commands;
 }
 
-function commandsOf(step: TutorialStep, variables: Readonly<Record<string, string>>): string[] {
+function commandsOf(step: TutorialStep, device: Equipment | undefined, variables: Readonly<Record<string, string>>): string[] {
   const input = substituteVariables(step.input, variables);
   if (step.kind === 'powershell' || step.kind === 'fortios' || step.kind === 'ios') return input.split('\n').filter((line) => line.trim() !== '');
   if (step.kind === 'sql' || step.kind === 'rman') return input.split('\n');
-  return shellCommands(input);
+  return device instanceof WindowsPC ? input.split('\n') : shellCommands(input);
 }
 
 function promptedParts(launch: string, launchPrompt: string | undefined, transcript: readonly string[], prompt: string): TutorialPart[] {
@@ -253,19 +262,24 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
   const loggedOn = new Map<string, string>();
   const variables: Record<string, string> = {};
   const records: TutorialRecord[] = [];
+  const loginShells = new WeakMap<LinuxShellSession, number | null>();
   for (const step of steps) {
     const device = devices.get(step.device) as unknown as SessionCapableDevice | undefined;
     if (device === undefined) throw new Error(`tutorial step ${step.id}: no device named ${step.device}`);
     const scheduler = getDefaultScheduler() as { advance?: (ms: number) => void; advanceBy?: (ms: number) => Promise<void>; advanceUntilSettled?: <T>(work: Promise<T>) => Promise<T> };
     const settle = <T>(work: Promise<T>): Promise<T> => (scheduler.advanceUntilSettled === undefined ? work : scheduler.advanceUntilSettled(work));
-    if (step.advanceMs !== undefined) {
-      if (scheduler.advanceBy !== undefined) await scheduler.advanceBy(step.advanceMs);
-      else scheduler.advance?.(step.advanceMs);
-    }
+    const advance = async (ms: number): Promise<void> => {
+      if (scheduler.advanceBy !== undefined) await scheduler.advanceBy(ms);
+      else scheduler.advance?.(ms);
+    };
+    if (step.advanceMs !== undefined) await advance(step.advanceMs);
+    if (step.untilUtcClock !== undefined) await advance(millisecondsUntil(step.untilUtcClock, device.getSystemClockMs?.() ?? simulationNowMs()));
+    if (step.powerSwitch?.to === 'off') devices.get(step.powerSwitch.device)?.powerOff();
+    if (step.powerSwitch?.to === 'on') devices.get(step.powerSwitch.device)?.powerOn();
     const user = step.user ?? (step.kind === 'powershell' ? 'Administrator' : 'root');
     const key = `${step.device}/${user}`;
     const typed = step.typed === undefined ? undefined : substituteVariables(step.typed, variables);
-    const commands = commandsOf(step, variables);
+    const commands = commandsOf(step, devices.get(step.device), variables);
     const parts: TutorialPart[] = [];
     if (step.kind === 'sql') {
       const { subShell } = SqlPlusSubShell.create(devices.get(step.device) as Equipment, ['/', 'as', 'sysdba'], user);
@@ -305,8 +319,13 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
         const atTheDesktop = machine instanceof LinuxMachine && user === machine.getCurrentUser();
         const loginThroughSu = machine instanceof LinuxMachine && !atTheDesktop && user !== 'root' && device.executeCommandInSession !== undefined;
         const session = device.openShellSession({ user: loginThroughSu ? 'root' : user, onDesktop: atTheDesktop });
-        if (loginThroughSu) await settle(device.executeCommandInSession!(`su - ${user}`, session));
+        if (loginThroughSu && session instanceof LinuxShellSession) loginShells.set(session, null);
         sessions.set(key, session);
+      }
+      const reopened = sessions.get(key);
+      if (reopened instanceof LinuxShellSession && loginShells.has(reopened) && loginShells.get(reopened) !== reopened.shellPid) {
+        loginShells.set(reopened, reopened.shellPid);
+        await settle(device.executeCommandInSession!(`su - ${user}`, reopened));
       }
       const consoleTap = step.kind === 'ios' ? tapConsole(device) : null;
       for (const single of commands) {

@@ -1,4 +1,4 @@
-import { ANSI_HIGHLIGHT, painted } from '../systemctl/Highlight';
+import { painted } from '../SystemdColors';
 
 const HELP_BODY = `
 Commands:
@@ -44,5 +44,5 @@ Options:
 See the systemd-analyze(1) man page for details.`;
 
 export function analyzeHelp(color: boolean): string {
-  return `systemd-analyze [OPTIONS...] COMMAND ...\n\n${painted('Profile systemd, show unit dependencies, check unit files.', ANSI_HIGHLIGHT, color)}\n${HELP_BODY}`;
+  return `systemd-analyze [OPTIONS...] COMMAND ...\n\n${painted('Profile systemd, show unit dependencies, check unit files.', 'highlight', color)}\n${HELP_BODY}`;
 }

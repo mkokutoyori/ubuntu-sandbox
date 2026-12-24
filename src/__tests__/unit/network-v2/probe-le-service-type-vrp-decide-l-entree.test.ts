@@ -99,7 +99,7 @@ async function routerLab(serviceType: string | null): Promise<Lab> {
     'interface GigabitEthernet 0/0/0', 'ip address 10.0.0.1 24', 'undo shutdown', 'quit',
     ...accountLines(serviceType), ...SERVERS, 'return',
   ]) await device.executeCommand(c);
-  await host.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+  await host.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
   await settle();
   return { host, ip: '10.0.0.1', prompt: /<AR1>/, version: 'display version' };
 }
@@ -133,7 +133,7 @@ async function ciscoLab(): Promise<Lab> {
     'crypto key generate rsa modulus 2048',
     'line vty 0 4', 'login local', 'transport input all', 'exit', 'end',
   ]) await device.executeCommand(c);
-  await host.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+  await host.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
   await settle();
   return { host, ip: '10.0.0.1', prompt: /R1[>#]/, version: 'show version' };
 }

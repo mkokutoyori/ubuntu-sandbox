@@ -39,8 +39,8 @@ async function lab(): Promise<Lab> {
 
   pc.configureInterface('eth0', new IPAddress('192.168.10.105'), new SubnetMask('255.255.255.0'));
   srv.configureInterface('eth0', new IPAddress('192.168.20.10'), new SubnetMask('255.255.255.0'));
-  await run(pc, 'ip route add default via 192.168.10.254');
-  await run(srv, 'ip route add default via 192.168.20.254');
+  await run(pc, 'sudo ip route add default via 192.168.10.254');
+  await run(srv, 'sudo ip route add default via 192.168.20.254');
 
   const vues: string[] = [];
   collecteDebug(r.getDebugService(), vues);

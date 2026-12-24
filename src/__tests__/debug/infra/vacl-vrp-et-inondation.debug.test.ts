@@ -56,8 +56,8 @@ function labo() {
 }
 
 async function adresser(a: LinuxPC, b: LinuxPC): Promise<void> {
-  await a.executeCommand('ifconfig eth0 192.168.1.10 netmask 255.255.255.0');
-  await b.executeCommand('ifconfig eth0 192.168.1.20 netmask 255.255.255.0');
+  await a.executeCommand('sudo ifconfig eth0 192.168.1.10 netmask 255.255.255.0');
+  await b.executeCommand('sudo ifconfig eth0 192.168.1.20 netmask 255.255.255.0');
 }
 
 describe('VACL VRP et filtre de port sur les trames inondees', () => {

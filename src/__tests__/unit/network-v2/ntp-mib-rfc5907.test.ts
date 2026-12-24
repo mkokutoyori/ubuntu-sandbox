@@ -51,7 +51,7 @@ async function lab(synchronise = true) {
     'exit', 'snmp-server community public RO', ...(synchronise ? ['ntp server 10.0.0.1'] : ['ntp server 10.0.0.99']), 'end']);
   await run(huawei, ['system-view', 'interface GigabitEthernet0/0/0', 'ip address 10.0.0.3 255.255.255.0', 'undo shutdown', 'quit',
     'snmp-agent', 'snmp-agent community read public', ...(synchronise ? ['ntp-service unicast-server 10.0.0.1'] : []), 'return']);
-  await linux.executeCommand('ip addr add 10.0.0.5/24 dev eth0');
+  await linux.executeCommand('sudo ip addr add 10.0.0.5/24 dev eth0');
   converge(clock, 400_000);
   return { cisco, huawei, linux };
 }

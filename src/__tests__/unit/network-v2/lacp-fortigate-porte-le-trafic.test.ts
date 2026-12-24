@@ -59,7 +59,7 @@ async function labo(extra: readonly string[] = []) {
     `set member ${ports[2]} ${ports[3]}`, 'set lacp-mode active',
     ...extra,
     'set ip 10.0.0.1 255.255.255.0', 'set allowaccess ping', 'next', 'end']);
-  await pc.executeCommand('ip addr add 10.0.0.2/24 dev eth0');
+  await pc.executeCommand('sudo ip addr add 10.0.0.2/24 dev eth0');
   await vi.advanceTimersByTimeAsync(LACP_PERIODIC_MS);
   return { fw, sw, pc, ports, cables };
 }

@@ -70,7 +70,7 @@ describe('options de dhclient 4.4.1', () => {
   });
 
   it('un argument manquant et une interface inconnue', async () => {
-    expect(await run('dhclient -s')).toContain('No argument for command: -s\nUsage: dhclient');
+    expect(await run('sudo dhclient -s')).toContain('No argument for command: -s\nUsage: dhclient');
     expect(await run('sudo dhclient eth9')).toMatch(/^eth9: not found\n\nIf you think/);
   });
 });

@@ -179,8 +179,8 @@ export function invalidEmailAddress(value: string): FortiRejection | null {
 
 export function invalidIpv4Subnet(value: string): FortiRejection | null {
   const [address, length, extra] = value.split('/');
-  const valid = extra === undefined && isValidIPv4(address)
-    && (length === undefined || (/^\d+$/.test(length) && Number(length) <= 32) || isValidIPv4(length));
+  const valid = extra === undefined && isValidIPv4(address) && length !== undefined
+    && ((/^\d+$/.test(length) && Number(length) <= 32) || isValidIPv4(length));
   return valid ? null : { lines: [`node_check_object fail! for subnet ${value}`], code: -45 };
 }
 
@@ -367,8 +367,10 @@ export function invalidHostname(value: string): FortiRejection | null {
   };
 }
 
-export function emptyCommunityName(value: string): FortiRejection | null {
-  return value === '' ? { lines: ['community name can not be empty', 'node_check_object fail! for name is empty.'], code: -56 } : null;
+export function unusableCommunityName(value: string, object?: FortiObjectView, environment?: FortiSchemaEnvironment): FortiRejection | null {
+  if (value === '') return { lines: ['community name can not be empty', 'node_check_object fail! for name is empty.'], code: -56 };
+  const twin = (environment?.keysHolding?.('system snmp community', 'name', value) ?? []).some(key => key !== object?.key);
+  return twin ? { lines: ['this community name already exists', `node_check_object fail! for name ${value}`], code: -5 } : null;
 }
 
 export function invalidBindingMac(value: string): FortiRejection | null {
@@ -401,4 +403,39 @@ export function invalidSignatureHoldTime(value: string): FortiRejection | null {
 export function invalidQuarantineExpiry(value: string): FortiRejection | null {
   return /^(?=\d)(\d+d)?(\d+h)?(\d+m)?$/.test(value) ? null
     : { lines: [`node_check_object fail! for quarantine-expiry ${value}`], code: -61 };
+}
+
+export function invalidDscp(name: string): (value: string) => FortiRejection | null {
+  return value => (/^[01]{6}$/.test(value) ? null
+    : { lines: ['code value out of range!', `node_check_object fail! for ${name} ${value}`], code: -61 });
+}
+
+export function outsideHoldtime(value: string): FortiRejection | null {
+  if (!/^\d+$/.test(value)) return null;
+  const seconds = Number(value);
+  return seconds === 0 || (seconds >= 3 && seconds <= 65535) ? null
+    : { lines: [`The holdtime-timer value ${value} must be in the range of 3-65535 or =0.`], code: -61 };
+}
+
+const INTERFACE_GROUPING_TABLES = [' system.zone:', ' system.sdwan.members:'];
+
+export function interfaceHeldByGroup(value: string, _object?: FortiObjectView, environment?: FortiSchemaEnvironment): FortiRejection | null {
+  const holders = environment?.referenceHolders?.(['system', 'interface'], value, ['system zone', 'system sdwan']) ?? [];
+  return holders.some(line => INTERFACE_GROUPING_TABLES.some(table => line.includes(table)))
+    ? { lines: [`node_check_object fail! for name ${value}`], code: -651 } : null;
+}
+
+export function nameAlreadyUsed(path: string): (value: string, object?: FortiObjectView, environment?: FortiSchemaEnvironment) => FortiRejection | null {
+  return (value, object, environment) => {
+    const holder = (environment?.keysHolding?.(path, 'name', value) ?? []).find(key => key !== object?.key);
+    return holder === undefined ? null
+      : { lines: [`'${value}' is already used by ${path.split(' ').join('.')} '${holder}'`, `node_check_object fail! for name ${value}`], code: -651 };
+  };
+}
+
+export function addressedAggregateMember(value: string, _object?: FortiObjectView, environment?: FortiSchemaEnvironment): FortiRejection | null {
+  const held = environment?.setting(`system interface/${value}`, 'ip')[0] ?? '0.0.0.0';
+  const mode = environment?.setting(`system interface/${value}`, 'mode')[0] ?? 'static';
+  return held === '0.0.0.0' && mode === 'static' ? null
+    : { lines: [`node_check_object fail! for interface-name ${value}`], code: -651 };
 }

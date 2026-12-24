@@ -56,6 +56,11 @@ export const AUTHENTICATION_SCHEME: FortiTableSpec = {
   ],
   onCommit(object) {
     if (object.effective('method').length === 0) return "Must configure 'method'\nobject check operator error, -56, discard the setting";
+    const agent = object.effective('fsso-agent-for-ntlm')[0] ?? '';
+    const controller = object.effective('domain-controller')[0] ?? '';
+    if (object.effective('method').includes('ntlm') && agent === '' && controller === '') {
+      return 'Must configure fsso agent or domain controller setting\nobject check operator error, -56, discard the setting';
+    }
     return undefined;
   },
 };

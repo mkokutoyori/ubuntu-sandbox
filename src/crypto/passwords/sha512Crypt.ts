@@ -96,12 +96,19 @@ function computeShaCrypt(variant: ShaCryptVariant, password: string, salt: strin
   const keyBytes = repeated(keyDigest, key.length);
   const saltDigest = hash(repeated(saltBytes, saltBytes.length * (16 + digest[0])));
   const saltSequence = repeated(saltDigest, saltBytes.length);
+  const material = new Uint8Array(2 * keyBytes.length + saltSequence.length + variant.digestLength);
+  let filled = 0;
+  const append = (part: Uint8Array): void => {
+    material.set(part, filled);
+    filled += part.length;
+  };
   for (let round = 0; round < effectiveRounds; round++) {
-    const parts: Uint8Array[] = [(round & 1) === 1 ? keyBytes : digest];
-    if (round % 3 !== 0) parts.push(saltSequence);
-    if (round % 7 !== 0) parts.push(keyBytes);
-    parts.push((round & 1) === 1 ? digest : keyBytes);
-    digest = hash(concatBytes(parts));
+    filled = 0;
+    append((round & 1) === 1 ? keyBytes : digest);
+    if (round % 3 !== 0) append(saltSequence);
+    if (round % 7 !== 0) append(keyBytes);
+    append((round & 1) === 1 ? digest : keyBytes);
+    digest = hash(material.subarray(0, filled));
   }
   let checksum = '';
   for (const [high, middle, low] of variant.triples) checksum += encode24(digest[high], digest[middle], digest[low], 4);

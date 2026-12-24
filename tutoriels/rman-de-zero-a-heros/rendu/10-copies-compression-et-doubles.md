@@ -17,7 +17,7 @@ RMAN> BACKUP AS COPY TABLESPACE refuge_data;
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=201 device type=DISK
 channel ORA_DISK_1: starting datafile copy
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 output file name=/sauvegardes/ORCL_20261221_data_D-ORCL_I-1603570525_TS-REFUGE_DATA_FNO-5_1p5aicte.bkp tag=TAG20261221T171318 RECID=57 STAMP=1252602799
@@ -47,7 +47,7 @@ List of Datafile Copies
 
 Key     File S Completion Time Ckp SCN    Ckp Time        Sparse
 ------- ---- - --------------- ---------- --------------- ------
-57      5    A 21-DEC-26       1000756    21-DEC-26       NO
+57      5    A 21-DEC-26       1000789    21-DEC-26       NO
         Name: /sauvegardes/ORCL_20261221_data_D-ORCL_I-1603570525_TS-REFUGE_DATA_FNO-5_1p5aicte.bkp
         Tag: TAG20261221T171318
 ```
@@ -67,7 +67,7 @@ RMAN> BACKUP TABLESPACE refuge_data;
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=206 device type=DISK
 channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
@@ -127,7 +127,7 @@ RMAN> BACKUP AS COMPRESSED BACKUPSET TABLESPACE refuge_data;
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=210 device type=DISK
 channel ORA_DISK_1: starting compressed full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
@@ -179,7 +179,7 @@ Le dernier jeu, tout en bas, est le seul marqué `YES`. Et sur `srv-sauv` :
 ```console
 root@srv-sauv:~# ls -lt /srv/sauvegardes | grep -v ' c-' | head -4
 total 11407632
--rw-r----- 1 oracle oinstall     318724 Dec 21 17:13 ORCL_20261221_1t5aicti_1_1.bkp
+-rw-r----- 1 oracle oinstall     319094 Dec 21 17:13 ORCL_20261221_1t5aicti_1_1.bkp
 -rw-r----- 1 oracle oinstall    1703936 Dec 21 17:13 ORCL_20261221_1r5aictg_1_1.bkp
 -rw-r----- 1 oracle oinstall   52428800 Dec 21 17:13 ORCL_20261221_data_D-ORCL_I-1603570525_TS-REFUGE_DATA_FNO-5_1p5aicte.bkp
 ```
@@ -232,7 +232,7 @@ RMAN> BACKUP TABLESPACE users;
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=219 device type=DISK
 channel ORA_DISK_1: starting compressed full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
@@ -278,7 +278,7 @@ RMAN> BACKUP TABLESPACE refuge_data COPIES 2;
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=224 device type=DISK
 channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
@@ -316,7 +316,7 @@ RMAN> BACKUP COPIES 2 TABLESPACE refuge_data
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=227 device type=DISK
 channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
@@ -363,7 +363,7 @@ RMAN> BACKUP DATAFILE 4;
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=232 device type=DISK
 channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
@@ -418,7 +418,7 @@ RMAN> BACKUP AS COMPRESSED BACKUPSET COPIES 2 TABLESPACE refuge_archives
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=237 device type=DISK
 channel ORA_DISK_1: starting compressed full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00006 name=/u01/app/oracle/oradata/ORCL/archives01.dbf

@@ -1,6 +1,8 @@
+import type { StandbyCriterion } from '@/database/oracle/dataguard/StandbyContact';
+import type { FlashbackTarget } from '@/database/oracle/OracleInstance';
 import type {
-  IRmanOracleContext, VfsAdapter, DatafileInfo, TempfileInfo, ConnectTargetOutcome, ConnectPeerOutcome, RecordedBackupPiece,
-  MountedControlFilePort, SqlStatementOutcome, SqlQueryOutcome, RmanCredentials, ArchivedLogKeys, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership,
+  ChannelSessionDescription, HostCommandOutcome, IRmanOracleContext, VfsAdapter, DatafileInfo, TempfileInfo, ConnectTargetOutcome, ConnectPeerOutcome, RecordedBackupPiece,
+  MountedControlFilePort, SqlStatementOutcome, SqlQueryOutcome, SqlReportOutcome, DescribeOutcome, RmanCredentials, ArchivedLogKeys, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership,
 } from './IRmanOracleContext';
 import type { RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/oracle/events';
 import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
@@ -8,6 +10,10 @@ import type { FrozenCheckpoint } from '@/database/oracle/OracleStorage';
 import type { OnlineRedoLog } from '@/database/oracle/OracleInstance';
 import type { SegmentBlocksByKind } from '@/database/oracle/storage/SegmentCatalog';
 import type { FailureRegistry } from '@/database/oracle/diagnostics/FailureRegistry';
+import type { ShippedDatabaseFile } from '@/database/oracle/ShippedDatabaseFile';
+import type { MountedDatabaseDescription } from '@/adapters/OracleDatabaseDuplication';
+import type { Result } from '../core/Result';
+import type { RmanError } from '../core/RmanError';
 import type { DbId } from '../values/DbId';
 import type { Equipment } from '@/network';
 import { LinuxRmanContext } from './LinuxRmanContext';
@@ -36,7 +42,7 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   hostZoneName(): string { return this._current.hostZoneName?.() ?? 'UTC'; }
   hostNowMs(): number { return this._current.hostNowMs(); }
   spendHostTime(ms: number): void { this._current.spendHostTime?.(ms); }
-  runHostCommand(command: string): string { return this._current.runHostCommand?.(command) ?? ''; }
+  runHostCommand(command: string): HostCommandOutcome { return this._current.runHostCommand(command); }
   get vfs(): VfsAdapter { return this._current.vfs; }
 
   getDatafiles(): ReadonlyArray<DatafileInfo> { return this._current.getDatafiles(); }
@@ -55,10 +61,17 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   isArchiveLogMode(): boolean { return this._current.isArchiveLogMode?.() ?? true; }
   isDatafileOffline(fileNo: number): boolean { return this._current.isDatafileOffline(fileNo); }
   isOpenReadOnly(): boolean { return this._current.isOpenReadOnly(); }
+  hasStandbyFor(criterion: StandbyCriterion): boolean { return this._current.hasStandbyFor(criterion); }
+  standbyState(): 'MOUNTED' | 'OPEN' | null { return this._current.standbyState(); }
   setDatafileCopyTag(fileNo: number, tag: string): void { this._current.setDatafileCopyTag?.(fileNo, tag); }
   setDatafileNeedsRecovery(fileNo: number, needsRecovery: boolean, restoredCheckpoint?: FrozenCheckpoint): void { this._current.setDatafileNeedsRecovery(fileNo, needsRecovery, restoredCheckpoint); }
   getOnlineRedo(): ReadonlyArray<OnlineRedoLog> { return this._current.getOnlineRedo(); }
   getRecoveryAreaUsedBytes(): number { return this._current.getRecoveryAreaUsedBytes(); }
+  receiveDatafile(file: ShippedDatabaseFile): Result<string, RmanError> { return this._current.receiveDatafile(file); }
+  describeMountedDatabase(): MountedDatabaseDescription | null { return this._current.describeMountedDatabase(); }
+  readServerFile(path: string): Result<string, RmanError> { return this._current.readServerFile(path); }
+  removeServerFile(path: string): void { this._current.removeServerFile(path); }
+  netServiceName(): string | undefined { return this._current.netServiceName(); }
   checkpointDatafiles(): void { this._current.checkpointDatafiles(); }
   getCurrentScn(): number { return this._current.getCurrentScn(); }
   getCheckpointScn(): number | undefined { return this._current.getCheckpointScn?.(); }
@@ -77,20 +90,27 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   defaultSpfilePath(): string { return this._current.defaultSpfilePath(); }
   startupWithoutParameterFile(mode?: 'NOMOUNT' | 'MOUNT'): readonly string[] { return this._current.startupWithoutParameterFile(mode); }
   mountedControlFile(): MountedControlFilePort | undefined { return this._current.mountedControlFile(); }
+  recoveredToTheEnd(): void { this._current.recoveredToTheEnd?.(); }
   getFlashbackState() { return this._current.getFlashbackState?.() ?? { on: false }; }
-  flashbackDatabase(target: { readonly kind: 'SCN' | 'TIME'; readonly value: number; readonly before: boolean }): string { return this._current.flashbackDatabase?.(target) ?? ''; }
+  flashbackDatabase(target: FlashbackTarget): string { return this._current.flashbackDatabase?.(target) ?? ''; }
   getRestorePoints() { return this._current.getRestorePoints?.() ?? []; }
   getIncarnations() { return this._current.getIncarnations(); }
   runSqlStatement(statement: string): SqlStatementOutcome {
     return this._current.runSqlStatement(statement);
   }
   querySqlStatement(statement: string): SqlQueryOutcome { return this._current.querySqlStatement(statement); }
+  reportSqlStatement(statement: string): SqlReportOutcome { return this._current.reportSqlStatement(statement); }
+  describeObject(objectName: string): DescribeOutcome { return this._current.describeObject(objectName); }
   recordBackupPiece(piece: RecordedBackupPiece): void { this._current.recordBackupPiece(piece); }
   recordAggregateInput(blocks: number, startedAt: number, updatedAt: number): void { this._current.recordAggregateInput?.(blocks, startedAt, updatedAt); }
   recordBackupPieceDeleted(handle: string): void { this._current.recordBackupPieceDeleted(handle); }
   recordBackupPieceExpired(handle: string, expired: boolean): void { this._current.recordBackupPieceExpired(handle, expired); }
   attachRmanSession(): number | null { return this._current.attachRmanSession(); }
   detachRmanSession(): void { this._current.detachRmanSession(); }
+  openChannelSession(): number | null { return this._current.openChannelSession(); }
+  closeChannelSession(sid: number): void { this._current.closeChannelSession(sid); }
+  isChannelSessionOpen(sid: number): boolean { return this._current.isChannelSessionOpen(sid); }
+  describeChannelSession(sid: number, description: ChannelSessionDescription): void { this._current.describeChannelSession(sid, description); }
   createRmanStatusRow(row: Omit<RmanStatusRow, 'recid' | 'stamp'>): RmanStatusKey | null { return this._current.createRmanStatusRow(row); }
   updateRmanStatusRow(row: RmanStatusRow): void { this._current.updateRmanStatusRow(row); }
   setRmanStatusRow(key: RmanStatusKey | null): void { this._current.setRmanStatusRow(key); }
@@ -110,6 +130,8 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   getFailureRegistry(): FailureRegistry | undefined { return this._current.getFailureRegistry(); }
   getSegmentAt(fileNo: number, block: number): SegmentOwnership | undefined { return this._current.getSegmentAt(fileNo, block); }
   getSessionTracePath(): string | undefined { return this._current.getSessionTracePath(); }
+  recordControlFileAutobackup(handle: string): void { this._current.recordControlFileAutobackup(handle); }
+  recordControlFileAutobackupFailure(reason: readonly string[], byServer: boolean): void { this._current.recordControlFileAutobackupFailure(reason, byServer); }
   recordBlockMediaRecovery(): void { this._current.recordBlockMediaRecovery(); }
   getBlockCorruptions(): ReadonlyArray<KnownBlockCorruption> {
     return this._current.getBlockCorruptions();
@@ -124,6 +146,12 @@ export class RetargetableRmanContext implements IRmanOracleContext {
     markedCorrupt: boolean; type: BlockCorruptionType; kind: 'BACKUPSET' | 'COPY';
   }): void {
     this._current.recordBackupCorruption(entry);
+  }
+
+  connectLocalPeer(): IRmanOracleContext {
+    const peer = LinuxRmanContext.forDevice(this._localDevice, this._launchingUser);
+    this._opened.push(peer);
+    return peer;
   }
 
   connectPeer(identifier: string, credentials?: RmanCredentials): ConnectPeerOutcome {

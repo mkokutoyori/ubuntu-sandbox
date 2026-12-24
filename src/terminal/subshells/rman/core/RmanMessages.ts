@@ -1,7 +1,7 @@
 import { ORACLE_ERRORS, oracleError, osAdditionalInformation, osErrorLines } from '@/database/oracle/OracleConfig';
 import type { Errno } from '@/network/core/Errno';
 export { OS_ERROR_NO_SUCH_FILE } from '@/database/oracle/OracleConfig';
-import type { RmanError } from './RmanError';
+import { rmanErrorMessage, type RmanError } from './RmanError';
 
 export const RMAN_ERRORS = {
   RMAN_00554: 'RMAN-00554: initialization of internal recovery manager package failed',
@@ -92,6 +92,9 @@ export const RMAN_ERRORS = {
   RMAN_05001: 'RMAN-05001: auxiliary file name %s conflicts with a file used by the target database',
   RMAN_05500: 'RMAN-05500: the auxiliary database must be not mounted when issuing a DUPLICATE command',
   RMAN_05501: 'RMAN-05501: aborting duplication of target database',
+  RMAN_05520: 'RMAN-05520: database name mismatch, auxiliary instance has %s, command specified %s',
+  RMAN_06217: 'RMAN-06217: not connected to auxiliary database with a net service name',
+  RMAN_06024: 'RMAN-06024: no backup or copy of the control file found to restore',
   RMAN_06599: 'RMAN-06599: Tablespace %s is not read-only',
   RMAN_06943: 'RMAN-06943: no automatic repair OPTION %s was listed in ADVISE FAILURE',
   RMAN_06953: 'RMAN-06953: no automatic repairs were listed by ADVISE FAILURE',
@@ -128,6 +131,7 @@ export const RMAN_ERRORS = {
   RMAN_05060: 'RMAN-05060: block specifier must be specified to recover block',
   RMAN_06588: 'RMAN-06588: number of patterns (%s) to DB_FILE_NAME_CONVERT should be even',
   RMAN_06039: 'RMAN-06039: SET NEWNAME command has not been issued for datafile %s',
+  RMAN_06796: 'RMAN-06796: Not enough flashback database log data to do FLASHBACK.',
   RMAN_06756: 'RMAN-06756: cannot flashback database to non-guaranteed restore point %s when flashback is off',
   RMAN_20206: 'RMAN-20206: log sequence not found in the repository',
   RMAN_06143: 'RMAN-06143: LIKE may only be specified with COPY',
@@ -137,7 +141,7 @@ export const RMAN_ERRORS = {
   RMAN_03031: 'RMAN-03031: this option of set command needs to be used inside a run block',
   RMAN_06148: 'RMAN-06148: redundancy count must be greater than zero',
   RMAN_06474: 'RMAN-06474: maintenance channels are not allocated',
-  RMAN_03009_BACKUP_CHANNEL: 'RMAN-03009: failure of backup command on %s channel at %s',
+  RMAN_03009_BACKUP_CHANNEL: 'RMAN-03009: failure of %s command on %s channel at %s',
   RMAN_03009_ALLOCATE: 'RMAN-03009: failure of allocate command on %s channel at %s',
   RMAN_12001: 'RMAN-12001: could not open channel %s',
   RMAN_10008: 'RMAN-10008: could not create channel context',
@@ -146,6 +150,7 @@ export const RMAN_ERRORS = {
   RMAN_06214_PIECE: 'RMAN-06214: Backup Piece    %s',
   RMAN_03009_CATALOG: 'RMAN-03009: failure of catalog command on default channel at %s',
   RMAN_03009_CATALOG_OPEN_CHANNEL: 'RMAN-03009: failure of catalog command on ORA_DISK_1 channel at %s',
+  RMAN_06135: 'RMAN-06135: error executing host command: Additional information: %s',
   RMAN_06137: 'RMAN-06137: must have recovery catalog for REPORT SCHEMA AT TIME',
   RMAN_06092: 'RMAN-06092: error while looking up backup piece',
   RMAN_20242: 'RMAN-20242: specification does not match any archived log in the repository',
@@ -157,6 +162,10 @@ export const RMAN_ERRORS = {
   RMAN_06212: 'RMAN-06212:   Object Type   Filename/Handle',
   RMAN_06213: 'RMAN-06213: --------------- ---------------------------------------------------',
   RMAN_06214: 'RMAN-06214: Archivelog      %s',
+  RMAN_06139: 'RMAN-06139: warning: control file is not current for REPORT SCHEMA',
+  RMAN_08120: 'RMAN-08120: warning: archived log not deleted, not yet applied by standby',
+  RMAN_08137: 'RMAN-08137: warning: archived log not deleted, needed for standby or upstream capture process',
+  RMAN_08591: 'RMAN-08591: warning: invalid archived log deletion policy',
   RMAN_08138: 'RMAN-08138: warning: archived log not deleted - must create more backups',
   RMAN_08515: 'RMAN-08515: archived log file name=%s thread=%s sequence=%s',
   RMAN_06019: 'RMAN-06019: could not translate tablespace name "%s"',
@@ -220,6 +229,9 @@ export const RMAN_ERRORS = {
   RMAN_07543: 'RMAN-07543: recovery catalog does not have VPD support enabled',
   RMAN_20022: 'RMAN-20022: user not found',
   RMAN_06167: 'RMAN-06167: already connected',
+  RMAN_06897: 'RMAN-06897: procedure, function, package, sequence, or type is not supported here',
+  RMAN_20003: 'RMAN-20003: target database incarnation not found in recovery catalog',
+  RMAN_06189: 'RMAN-06189: current DBID %s does not match target mounted database (%s)',
   RMAN_06740: 'RMAN-06740: database name is not specified',
   RMAN_08005: 'RMAN-08005: new incarnation of database registered in recovery catalog',
   RMAN_03009_COMMAND: 'RMAN-03009: failure of %s command on default channel at %s',
@@ -229,7 +241,7 @@ export type RmanErrorKey = keyof typeof RMAN_ERRORS;
 
 export const RMAN_LIST_KEYWORDS = 'all, archivelog, backed, backuppiece, backupset, backup, blocking, completed, connected_users, controlfilecopy, copy, datafilecopy, db_unique_name, device, expired, foreign, global, guid, incarnation, like, proxy, preplugin, raftlog, recoverable, restore, script, tag, waiting';
 
-export const RMAN_TOP_LEVEL_KEYWORDS = 'allocate, alter, analyze, associate statistics, audit, backup, begin, @, call, catalog, change, comment, commit, configure, connect, convert, copy, create, create catalog, create global, create or replace global, create or replace script, create script, crosscheck, declare, delete, delete from, describe, describe catalog, disassociate statistics, drop, drop catalog, drop database, duplicate, exit, explain plan, flashback, flashback table, grant, grant catalog, grant register, host, import, insert, list, lock, merge, mount, noaudit, open, print, purge, quit, recover, register, release, rename';
+export const RMAN_TOP_LEVEL_KEYWORDS = 'advise, allocate, alter, analyze, associate statistics, audit, backup, begin, @, call, catalog, change, comment, commit, configure, connect, convert, copy, create, create catalog, create global, create or replace global, create or replace script, create script, crosscheck, declare, delete, delete from, describe, describe catalog, disassociate statistics, drop, drop catalog, drop database, duplicate, exit, explain plan, flashback, flashback table, grant, grant catalog, grant register, host, import, insert, list, lock, merge, mount, noaudit, open, print, purge, quit, recover, register, release';
 
 export const RMAN_SCRIPT_BODY_KEYWORDS = 'allocate, alter, analyze, associate statistics, audit, backup, begin, @, call, catalog, change, comment, commit, configure, convert, copy, create, crosscheck, declare, delete, delete from, describe, describe catalog, disassociate statistics, drop, drop database, duplicate, execute, explain plan, flashback, flashback table, grant, host, insert, lock, merge, mount, noaudit, open, purge, recover, release, rename, report, reset, restore, resync, revoke, rollback, savepoint, select, send, set, set constraint, set role, set transaction, show, shutdown, sql, startup, switch, transport, truncate, ';
 
@@ -252,6 +264,13 @@ export function opensWithABlank(lines: readonly string[]): boolean {
   const printed = lines.filter(line => line !== '');
   return printed[1] === RMAN_CURRENT_LOG_ARCHIVED || ECHO_SETTING.test(printed[0] ?? '');
 }
+export function printsABlankFirst(lines: readonly string[]): boolean {
+  return /^List of (?:Backup Sets|Backups|Database Incarnations)$/.test(lines.find(line => line !== '') ?? '') || sqlAnswerOpensWithABlank(lines);
+}
+
+export function sqlAnswerOpensWithABlank(lines: readonly string[]): boolean {
+  return /^(?:no rows selected$|DBGSQL:)/.test(lines.find(line => line !== '') ?? '');
+}
 export const RMAN_REPOSITORY_NOTICE = 'using target database control file instead of recovery catalog';
 export const RMAN_CONNECTED_TO_TARGET = 'connected to target database: %s (DBID=%s)';
 export const RMAN_CONNECTED_NOT_OPEN = 'connected to target database: %s (DBID=%s, not open)';
@@ -265,13 +284,19 @@ export const RMAN_CHANGE_FAILURE_PROMPT = 'Do you really want to change the abov
 export const RMAN_UNREGISTER_CONFIRMATION_PROMPT = 'Do you really want to unregister the database (enter YES or NO)? ';
 export const RMAN_INVALID_RESPONSE = '"%s" is an invalid response - please re-enter.';
 
-export function connectedToTarget(state: 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN' | undefined, dbName: string, dbId: string | number): string {
+type ConnectedInstanceState = 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN' | undefined;
+
+export function connectedToTarget(state: ConnectedInstanceState, dbName: string, dbId: string | number): string {
   switch (state) {
     case 'SHUTDOWN': return RMAN_CONNECTED_NOT_STARTED;
     case 'NOMOUNT': return rmanMessage(RMAN_CONNECTED_NOT_MOUNTED, dbName);
     case 'MOUNT': return rmanMessage(RMAN_CONNECTED_NOT_OPEN, dbName, dbId);
     default: return rmanMessage(RMAN_CONNECTED_TO_TARGET, dbName, dbId);
   }
+}
+
+export function connectedToAuxiliary(state: ConnectedInstanceState, dbName: string, dbId: string | number): string {
+  return connectedToTarget(state, dbName, dbId).replace('target', 'auxiliary');
 }
 
 export function rmanMessage(template: string, ...values: readonly (string | number)[]): string {
@@ -322,6 +347,11 @@ export function rmanDatabaseNotMounted(): RmanError {
 
 export function rmanCreatedFileExists(path: string): RmanError {
   return rmanStack(oracleError(ORACLE_ERRORS.ORA_19504, path), ORACLE_ERRORS.ORA_27038, osAdditionalInformation(1));
+}
+
+export function rmanAutobackupCreateFailed(failure: RmanError): RmanError {
+  return rmanStack(...rmanErrorMessage(failure).split('\n').map((line) => (
+    line === ORACLE_ERRORS.ORA_27040 ? ORACLE_ERRORS.ORA_27041 : line === osAdditionalInformation(1) ? osAdditionalInformation(9) : line)));
 }
 
 export function rmanFileCreateFailed(path: string, errno?: Errno): RmanError {

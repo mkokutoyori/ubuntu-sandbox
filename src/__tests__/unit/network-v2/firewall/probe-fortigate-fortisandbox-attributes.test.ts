@@ -23,8 +23,10 @@ describe('system fortisandbox attributes', () => {
   it('WITNESS: a malformed email is refused', async () => {
     expect((await lab(...SB, 'set email bogus'))[2]).toContain('not a valid email address');
   });
-  it('server is accepted', async () => {
-    expect((await lab(...SB, 'set server "sandbox.example.com"'))[2]).toBe('');
+  it('server is accepted, with a notice when the name does not resolve', async () => {
+    const out = await lab(...SB, 'set server "sandbox.example.com"', 'show');
+    expect(out[2]).toBe('Unknown host: sandbox.example.com');
+    expect(out[3]).toContain('set server sandbox.example.com');
   });
   it('source-ip must belong to an interface', async () => {
     expect((await lab(...SB, 'set source-ip 10.9.9.9'))[2]).toContain('does not match any interface ip in vdom root.');

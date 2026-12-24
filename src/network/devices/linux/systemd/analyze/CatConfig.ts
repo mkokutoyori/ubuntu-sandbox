@@ -1,5 +1,5 @@
 import { discoverDropIns, type ConfigSource } from '../ConfigFiles';
-import { ANSI_HIGHLIGHT_BLUE, ANSI_HIGHLIGHT_MAGENTA, painted } from '../systemctl/Highlight';
+import { painted } from '../SystemdColors';
 import type { AnalyzeOutcome } from './AnalyzeListings';
 
 const VENDOR_SPLIT_USR = '/lib/';
@@ -29,14 +29,14 @@ function shapeOf(asked: string): ConfigShape {
 }
 
 function shownFile(source: ConfigSource, path: string, color: boolean): string {
-  return `${painted(`# ${path}`, ANSI_HIGHLIGHT_BLUE, color)}\n${(source.readFile(path) ?? '').replace(/\n$/, '')}`;
+  return `${painted(`# ${path}`, 'highlightBlue', color)}\n${(source.readFile(path) ?? '').replace(/\n$/, '')}`;
 }
 
 function shownConfig(source: ConfigSource, asked: string, color: boolean): string {
   const { name, prefixes, collection, extension } = shapeOf(asked);
   const main = collection ? undefined : prefixes.map((prefix) => `${prefix}${name}`).find((path) => source.readFile(path) !== null);
   const dropIns = discoverDropIns(source, prefixes.map((prefix) => `${prefix}${name}${collection ? '' : '.d'}`.replace(/\/$/, '')), extension);
-  const missing = collection || main !== undefined ? '' : painted(`# Main configuration file ${name} not found`, ANSI_HIGHLIGHT_MAGENTA, color);
+  const missing = collection || main !== undefined ? '' : painted(`# Main configuration file ${name} not found`, 'highlightMagenta', color);
   const files = [...(main === undefined ? [] : [main]), ...dropIns.map(({ path }) => path)].map((path) => shownFile(source, path, color));
   return [missing, files.join('\n\n')].filter((part) => part !== '').join('\n');
 }

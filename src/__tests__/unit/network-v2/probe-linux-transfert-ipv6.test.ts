@@ -29,9 +29,9 @@ async function lab(options: { forwarding?: boolean } = {}) {
     return String(await machine.executor.runAsUser('root', () => device.executeCommand(command))).trim();
   };
   for (const [device, lines] of [
-    [a, ['sysctl -w net.ipv6.conf.all.accept_ra=0', 'ip -6 addr add 2001:db8:1::2/64 dev eth0', 'ip -6 route add default via 2001:db8:1::1']],
-    [gw, ['ip -6 addr add 2001:db8:1::1/64 dev eth0', 'ip -6 addr add 2001:db8:2::1/64 dev eth1']],
-    [b, ['sysctl -w net.ipv6.conf.all.accept_ra=0', 'ip -6 addr add 2001:db8:2::2/64 dev eth0', 'ip -6 route add default via 2001:db8:2::1']],
+    [a, ['sysctl -w net.ipv6.conf.all.accept_ra=0', 'sudo ip -6 addr add 2001:db8:1::2/64 dev eth0', 'sudo ip -6 route add default via 2001:db8:1::1']],
+    [gw, ['sudo ip -6 addr add 2001:db8:1::1/64 dev eth0', 'sudo ip -6 addr add 2001:db8:2::1/64 dev eth1']],
+    [b, ['sysctl -w net.ipv6.conf.all.accept_ra=0', 'sudo ip -6 addr add 2001:db8:2::2/64 dev eth0', 'sudo ip -6 route add default via 2001:db8:2::1']],
   ] as const) {
     for (const line of lines) await run(device, line);
   }
@@ -94,7 +94,7 @@ describe('errors the gateway owes the sender', () => {
 
   it('a packet larger than the outgoing MTU gets Packet Too Big with that MTU', async () => {
     const { a, gw, run } = await lab();
-    await run(gw, 'ip link set dev eth1 mtu 1280');
+    await run(gw, 'sudo ip link set dev eth1 mtu 1280');
     const out = await a.executeCommand('ping6 -c 1 -s 1400 2001:db8:2::2');
     expect(out).toMatch(/Packet too big|mtu = 1280|mtu 1280/i);
     expect(await counter(run, gw, 'Ip6InTooBigErrors')).toBeGreaterThan(0);

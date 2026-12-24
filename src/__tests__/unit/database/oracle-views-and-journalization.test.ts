@@ -51,6 +51,12 @@ function exec(sql: string) {
   return db.executeSql(executor, sql);
 }
 
+function execAsDba(...statements: readonly string[]) {
+  exec('GRANT DBA TO dba1 IDENTIFIED BY dba1');
+  const dba = db.connect('DBA1', 'dba1').executor;
+  for (const statement of statements) db.executeSql(dba, statement);
+}
+
 function createSQLPlus(): { session: SQLPlusSession; cmd: (line: string) => string } {
   const session = new SQLPlusSession(db);
   session.processLine('CONNECT / AS SYSDBA');
@@ -357,7 +363,7 @@ describe('DBA_AUDIT_SESSION', () => {
 
 describe('DBA_AUDIT_TRAIL — SQL_TEXT capture', () => {
   test('DDL statements record their SQL_TEXT', () => {
-    exec('CREATE TABLE txt_test (id NUMBER)');
+    execAsDba('CREATE TABLE txt_test (id NUMBER)');
     const result = exec("SELECT SQL_TEXT FROM DBA_AUDIT_TRAIL WHERE ACTION_NAME = 'CREATE TABLE' AND OBJ_NAME = 'TXT_TEST'");
     expect(result.rows.length).toBeGreaterThan(0);
     const sql = String(result.rows[0][0] ?? '');
@@ -375,9 +381,7 @@ describe('DBA_AUDIT_TRAIL — SQL_TEXT capture', () => {
 
 describe('AUDIT SELECT propagates to DBA_AUDIT_TRAIL', () => {
   test('after AUDIT SELECT TABLE, SELECT is recorded with SQL_TEXT', () => {
-    exec('CREATE TABLE sel_aud (id NUMBER, val VARCHAR2(20))');
-    exec("INSERT INTO sel_aud VALUES (1, 'a')");
-    exec('SELECT id FROM sel_aud');
+    execAsDba('CREATE TABLE sel_aud (id NUMBER, val VARCHAR2(20))', "INSERT INTO sel_aud VALUES (1, 'a')", 'SELECT id FROM sel_aud');
     const result = exec("SELECT ACTION_NAME, OBJ_NAME, SQL_TEXT FROM DBA_AUDIT_TRAIL WHERE ACTION_NAME = 'SELECT'");
     expect(result.rows.length).toBeGreaterThan(0);
     expect(result.rows.some(r => String(r[2] ?? '').toUpperCase().includes('SELECT'))).toBe(true);
@@ -386,7 +390,7 @@ describe('AUDIT SELECT propagates to DBA_AUDIT_TRAIL', () => {
 
 describe('DBA_AUDIT_OBJECT', () => {
   test('contains DDL events targeting an object', () => {
-    exec('CREATE TABLE obj_aud (id NUMBER)');
+    execAsDba('CREATE TABLE obj_aud (id NUMBER)');
     const result = exec("SELECT ACTION_NAME, OBJ_NAME FROM DBA_AUDIT_OBJECT WHERE OBJ_NAME = 'OBJ_AUD'");
     expect(result.rows.length).toBeGreaterThan(0);
     expect(result.rows.some(r => r[0] === 'CREATE TABLE')).toBe(true);
@@ -400,8 +404,7 @@ describe('DBA_AUDIT_OBJECT', () => {
 
 describe('DBA_AUDIT_STATEMENT', () => {
   test('contains user / role / grant events', () => {
-    exec('CREATE USER stmt_user IDENTIFIED BY pass');
-    exec('GRANT CREATE SESSION TO stmt_user');
+    execAsDba('CREATE USER stmt_user IDENTIFIED BY pass', 'GRANT CREATE SESSION TO stmt_user');
     const result = exec("SELECT ACTION_NAME FROM DBA_AUDIT_STATEMENT WHERE ACTION_NAME IN ('CREATE USER','SYSTEM GRANT')");
     const actions = result.rows.map(r => r[0]);
     expect(actions).toContain('CREATE USER');
@@ -470,7 +473,7 @@ describe('Fine-grained auditing', () => {
       policyText: '1=1', enabled: true,
       select: true, insert: false, update: false, delete: false,
     });
-    exec('SELECT id, ssn FROM fga_target');
+    execAsDba('SELECT id, ssn FROM sys.fga_target');
     const result = exec("SELECT POLICY_NAME, OBJECT_NAME, STATEMENT_TYPE FROM DBA_FGA_AUDIT_TRAIL WHERE POLICY_NAME = 'FGA_SSN'");
     expect(result.rows.length).toBeGreaterThan(0);
     expect(result.rows[0][1]).toBe('FGA_TARGET');
@@ -486,7 +489,8 @@ describe('Fine-grained auditing', () => {
       policyText: '1=1', enabled: true,
       select: false, insert: false, update: true, delete: false,
     });
-    exec("UPDATE fga_upd SET val = 'b' WHERE id = 1");
+    exec('GRANT UPDATE ON fga_upd TO PUBLIC');
+    execAsDba("UPDATE sys.fga_upd SET val = 'b' WHERE id = 1");
     const result = exec("SELECT STATEMENT_TYPE FROM DBA_FGA_AUDIT_TRAIL WHERE POLICY_NAME = 'FGA_UPD_POL'");
     expect(result.rows.length).toBeGreaterThan(0);
     expect(result.rows[0][0]).toBe('UPDATE');
@@ -500,12 +504,12 @@ describe('Fine-grained auditing', () => {
       policyText: '1=1', enabled: false,
       select: true, insert: true, update: true, delete: true,
     });
-    exec('SELECT * FROM fga_disabled');
+    execAsDba('SELECT * FROM sys.fga_disabled');
     const result = exec("SELECT * FROM DBA_FGA_AUDIT_TRAIL WHERE POLICY_NAME = 'FGA_OFF'");
     expect(result.rows.length).toBe(0);
   });
 
-  test('FGA appears in UNIFIED_AUDIT_TRAIL with AUDIT_TYPE=FineGrainedAudit', () => {
+  test('FGA hits stay in DBA_FGA_AUDIT_TRAIL and out of UNIFIED_AUDIT_TRAIL, as in the mixed mode of 19c', () => {
     exec('CREATE TABLE fga_uni (id NUMBER)');
     exec('INSERT INTO fga_uni VALUES (1)');
     db.catalog.addFgaPolicy({
@@ -514,10 +518,9 @@ describe('Fine-grained auditing', () => {
       policyText: '1=1', enabled: true,
       select: true, insert: false, update: false, delete: false,
     });
-    exec('SELECT * FROM fga_uni');
-    const result = exec("SELECT AUDIT_TYPE FROM UNIFIED_AUDIT_TRAIL WHERE OBJECT_NAME = 'FGA_UNI'");
-    expect(result.rows.length).toBeGreaterThan(0);
-    expect(result.rows.some(r => r[0] === 'FineGrainedAudit')).toBe(true);
+    execAsDba('SELECT * FROM sys.fga_uni');
+    expect(exec("SELECT POLICY_NAME FROM DBA_FGA_AUDIT_TRAIL WHERE OBJECT_NAME = 'FGA_UNI'").rows).toEqual([['FGA_UNI_POL']]);
+    expect(exec("SELECT AUDIT_TYPE FROM UNIFIED_AUDIT_TRAIL WHERE AUDIT_TYPE = 'FineGrainedAudit'").rows).toEqual([]);
   });
 });
 

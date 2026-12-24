@@ -29,7 +29,7 @@ import { cookieOf, cookieOption, echoedOpt, EDNS_BADCOOKIE_EXTENDED_RCODE_HIGH, 
 import { assessCookie, serverCookie, type CookieAssessment, type CookieSecrets } from '@/network/dns/cookie/DnsCookie';
 import { hexToBytes } from '@/crypto/encoding';
 import { systemRandom } from '@/crypto/random';
-import { applyDns64, dns64ReverseTarget } from '@/network/dns/dns64/Dns64';
+import { applyDns64, messageOfResolution, resolutionOfMessage, dns64ReverseTarget } from '@/network/dns/dns64/Dns64';
 import type { ResolutionResult } from '@/network/dns/resolver/RecursiveResolver';
 import { buildRecursiveResponse, recursiveResolveOptions, type RecursiveEnvelope } from '@/network/dns/resolver/RecursiveResponse';
 import { makeSoaRecord } from '@/network/dns/wire/ResourceRecord';
@@ -842,20 +842,12 @@ export class Bind9Service {
       breakDnssec: statement.breakDnssec,
     }));
     const question = query.questions[0];
-    const toResult = (message: DnsMessage): ResolutionResult => ({
-      status: message.flags.rcode === DnsRcode.NOERROR ? 'NOERROR'
-        : message.flags.rcode === DnsRcode.NXDOMAIN ? 'NXDOMAIN' : 'SERVFAIL',
-      answers: message.answers,
-      authorities: message.authorities,
-      fromCache: false,
-      ...(message.flags.ad ? { security: 'secure' as const } : {}),
-    });
     const lookup = async (qname: string, qtype: number): Promise<ResolutionResult> => {
       const aQuery: DnsMessage = { ...query, questions: [{ ...question, qname, qtype }] };
       const answered = await this.answerQueryBeforeDns64(aQuery, 'udp', IPAddress.tryParse(client) ?? IPv6Address.tryParse(client) ?? undefined);
-      return toResult(Array.isArray(answered) ? answered[0] : answered);
+      return resolutionOfMessage(Array.isArray(answered) ? answered[0] : answered);
     };
-    const original = toResult(response);
+    const original = resolutionOfMessage(response);
     const result = await applyDns64(rules, {
       client,
       checkingDisabled: query.flags.cd,
@@ -863,14 +855,7 @@ export class Bind9Service {
       recursionDesired: query.flags.rd,
     }, question.qname, original, lookup);
     if (result === original) return response;
-    const rcode = result.status === 'NOERROR' ? DnsRcode.NOERROR
-      : result.status === 'NXDOMAIN' ? DnsRcode.NXDOMAIN : DnsRcode.SERVFAIL;
-    return {
-      ...response,
-      flags: { ...response.flags, rcode, ad: false },
-      answers: [...result.answers],
-      authorities: [...(result.authorities ?? response.authorities)],
-    };
+    return messageOfResolution(response, result);
   }
 
   private answerQueryBeforeDns64(

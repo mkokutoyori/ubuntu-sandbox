@@ -54,7 +54,7 @@ async function lab(extra: string[] = []) {
 describe('temoin', () => {
   it('SOLICIT/ADVERTISE/REQUEST/REPLY : le routeur porte le bail', async () => {
     const { h1, r1 } = await lab();
-    await h1.executeCommand('dhclient -6 eth0');
+    await h1.executeCommand('sudo dhclient -6 eth0');
     expect(r1._getDHCPv6ServerInternal().getBindings().length).toBe(1);
   });
 });
@@ -113,7 +113,7 @@ describe('delegation de prefixes', () => {
 describe('show ipv6 dhcp', () => {
   it('binding : client, DUID, IA NA, adresse, durees et expiration', async () => {
     const { h1, r1 } = await lab();
-    await h1.executeCommand('dhclient -6 eth0');
+    await h1.executeCommand('sudo dhclient -6 eth0');
     const out = await r1.executeCommand('show ipv6 dhcp binding');
     const address = r1._getDHCPv6ServerInternal().getBindings()[0].address.toUpperCase();
     expect(out).toMatch(/^Client: FE80::/m);
@@ -136,7 +136,7 @@ describe('show ipv6 dhcp', () => {
 
   it('pool : prefixe, durees, DNS, domaine et clients actifs', async () => {
     const { h1, r1 } = await lab();
-    await h1.executeCommand('dhclient -6 eth0');
+    await h1.executeCommand('sudo dhclient -6 eth0');
     const out = await r1.executeCommand('show ipv6 dhcp pool');
     expect(out).toContain('DHCPv6 pool: POOL1');
     expect(out).toContain('Address allocation prefix: 2001:DB8:1::/64 valid 3600 preferred 1800 (1 in use, 0 conflicts)');
@@ -147,7 +147,7 @@ describe('show ipv6 dhcp', () => {
 
   it('clear ipv6 dhcp binding : bail efface', async () => {
     const { h1, r1 } = await lab();
-    await h1.executeCommand('dhclient -6 eth0');
+    await h1.executeCommand('sudo dhclient -6 eth0');
     await r1.executeCommand('clear ipv6 dhcp binding');
     expect(r1._getDHCPv6ServerInternal().getBindings()).toEqual([]);
   });

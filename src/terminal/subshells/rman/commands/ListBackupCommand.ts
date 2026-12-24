@@ -6,6 +6,7 @@
  */
 
 
+import { dbUniqueNameOf } from '../core/databaseRole';
 import { catalogTime } from '../catalog/recovery/CatalogStore';
 import { incarnationOfCatalogLines } from './RecoveryCatalogCommands';
 import { err, ok, type Result } from '../core/Result';
@@ -63,8 +64,7 @@ const INCARNATION_RULE = '------- ------- -------- ---------------- --- --------
 
 const unreadableTime = (ctx: IRmanOracleContext): RmanError => rmanStack(
   rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx))),
-  ORACLE_ERRORS.ORA_01858,
-  'Help: https://docs.oracle.com/error-help/db/ora-01858/');
+  ORACLE_ERRORS.ORA_01858);
 
 export class ListBackupCommand implements IRmanCommand<string[]> {
   readonly name = 'LIST BACKUP';
@@ -102,13 +102,13 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     if (this.variant === 'RESTORE_POINT') {
       const spec = args[0] ?? 'ALL';
       const wanted = /^ALL$/i.test(spec) ? undefined : /^['"]/.test(spec) ? spec.slice(1, -1) : spec.toUpperCase();
-      const shown = (ctx.getRestorePoints?.() ?? []).filter(point => wanted === undefined || point.name === wanted);
+      const shown = (ctx.getRestorePoints?.() ?? []).filter(point => wanted === undefined || point.name === wanted).sort((a, b) => a.scn - b.scn);
       const columns: ReadonlyArray<TableColumn<typeof shown[number]>> = [
         { header: 'SCN',      width: 16, value: point => String(point.scn) },
         { header: 'RSP Time', width: 9,  value: () => '' },
-        { header: 'Type',     width: 10, value: point => point.guarantee ? 'GUARANTEED' : '' },
+        { header: 'Type',     width: 10, value: point => point.guarantee ? 'GUARANTEED' : point.preserved ? 'PRESERVED' : '' },
         { header: 'Time',     width: 9,  value: point => formatOracleDate(rmanWall(ctx, point.time.getTime())) },
-        { header: 'Name',                value: point => point.name },
+        { header: 'Name', width: 4,      value: point => point.name },
       ];
       return ok([...renderTable(shown, columns, { gap: 1, rule: true }), '']);
     }
@@ -259,7 +259,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     const known = (ctx.getArchivedLogs?.() ?? []).filter(log => !onlyExpired || log.expired === true);
     const selected = selectArchivedLogs(known, range, log => timesBackedUp(sets, log), inCurrentIncarnation(ctx));
     if (selected.length === 0 && (range.backedUpTimes !== undefined || (range.like !== undefined && allListed) || range.completed !== undefined)) return [''];
-    return archivedLogLines(selected, ctx.dbName, ctx);
+    return archivedLogLines(selected, dbUniqueNameOf(ctx), ctx);
   }
 
   private _copies(sets: ReadonlyArray<BackupSet>, specification: string | undefined, ctx: IRmanOracleContext, expired: ReadonlySet<number>, recoverable = false): Result<string[], RmanError> {

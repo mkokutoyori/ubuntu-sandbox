@@ -38,6 +38,7 @@ new entry '1' added
 FGT-02 (1) # set gateway 203.0.113.5
 FGT-02 (1) # set device "wan1"
 FGT-02 (1) # next
+The destination is set to 0.0.0.0/0 which means all IP addresses.
 FGT-02 (static) # end
 ```
 
@@ -107,11 +108,10 @@ config vpn ipsec phase1-interface
         set ike-version 2
         set remote-gw 203.0.113.6
         set peertype any
-        set psksecret ENC BQMXMAwDMm4SAB4GCVNEV1IM
+        set psksecret ENC BQMXMAwDMm4SAB4GCVNEV1IMc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11
         set proposal aes256-sha256
         set dhgrp 14
         set dpd on-idle
-        set net-device disable
     next
 end
 ```
@@ -150,11 +150,10 @@ config vpn ipsec phase1-interface
         set ike-version 2
         set remote-gw 203.0.113.2
         set peertype any
-        set psksecret ENC BQMXMAwDMm4SAB4GCVNEV1IM
+        set psksecret ENC BQMXMAwDMm4SAB4GCVNEV1IMc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11
         set proposal aes256-sha256
         set dhgrp 14
         set dpd on-idle
-        set net-device disable
     next
 end
 ```
@@ -187,7 +186,6 @@ config vpn ipsec phase2-interface
         set proposal aes256-sha256
         set src-subnet 192.168.10.0 255.255.255.0
         set dst-subnet 10.50.0.0 255.255.255.0
-        set pfs enable
         set dhgrp 14
         set auto-negotiate enable
     next
@@ -361,7 +359,7 @@ filters=[udp port 4500 or esp]
 0.000000 wan1 -- 203.0.113.2 -> 203.0.113.6: ip-proto-50
 0.000004 wan1 -- 203.0.113.6 -> 203.0.113.2: ip-proto-50
 1.000010 wan1 -- 203.0.113.2 -> 203.0.113.6: ip-proto-50
-1.000019 wan1 -- 203.0.113.6 -> 203.0.113.2: ip-proto-50
+1.000020 wan1 -- 203.0.113.6 -> 203.0.113.2: ip-proto-50
 
 4 packets received by filter
 0 packets dropped by kernel

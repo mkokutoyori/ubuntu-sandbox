@@ -39,6 +39,7 @@ export class LinuxServiceSupervisor {
 
   private onMainProcessExit(pid: number, exit: MainExit): void {
     const unit = this.services.findByMainPid(pid);
+    if (!unit) this.services.noteWorkerExited(pid);
     if (!unit || unit.state !== 'active' || this.services.runsForReal(unit)) return;
 
     this.services.noteMainExited(unit.name, { code: exit.code, signal: exit.signal });

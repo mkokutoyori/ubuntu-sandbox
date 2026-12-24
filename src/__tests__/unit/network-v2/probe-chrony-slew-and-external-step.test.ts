@@ -52,7 +52,7 @@ async function lab(): Promise<{ srv: CiscoRouter; pc: LinuxPC }> {
     'ip address 192.168.100.5 255.255.255.0', 'no shutdown', 'exit', 'ntp master 2', 'end']) await srv.executeCommand(line);
   const pc = new LinuxPC('L1');
   new Cable('c1').connect(srv.getPort('GigabitEthernet0/0')!, pc.getPort('eth0')!);
-  await pc.executeCommand('ip addr add 192.168.100.9/24 dev eth0');
+  await pc.executeCommand('sudo ip addr add 192.168.100.9/24 dev eth0');
   await pc.executeCommand("printf 'server 192.168.100.5 iburst\\nmakestep 1.0 3\\n' | sudo tee /etc/chrony/chrony.conf");
   await pc.executeCommand('sudo systemctl restart chrony');
   converge(clock);

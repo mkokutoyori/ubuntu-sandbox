@@ -48,14 +48,14 @@ async function lab(): Promise<{ srv: LinuxServer; pc: LinuxPC }> {
 describe('les baux dhcpd sont dates sur l horloge du serveur', () => {
   it('TEMOIN — a l heure, le bail est ecrit dans dhcpd.leases', async () => {
     const { srv, pc } = await lab();
-    await pc.executeCommand('dhclient eth0');
+    await pc.executeCommand('sudo dhclient eth0');
     expect(await srv.executeCommand('cat /var/lib/dhcp/dhcpd.leases')).toMatch(/starts \d \d{4}\/\d{2}\/\d{2}/);
   });
 
   it('un serveur avance de deux jours date le bail de sa propre horloge', async () => {
     const { srv, pc } = await lab();
     await srv.executeCommand('date -s "2027-05-20 14:00:00"');
-    await pc.executeCommand('dhclient eth0');
+    await pc.executeCommand('sudo dhclient eth0');
     expect(await srv.executeCommand('cat /var/lib/dhcp/dhcpd.leases')).toContain('starts 4 2027/05/20 14:00:');
   });
 });

@@ -30,6 +30,7 @@ import {
 import { IPAddress, SubnetMask, MACAddress, IPv6Address } from '../../../../core/types';
 import { getNUDState, type HostPolicyRuleSpec } from '../../../EndHost';
 import type { GreAgent } from '../../../../gre/GreAgent';
+import { refusedIpChange } from './IpPrivileges';
 import { makeArgCompleter } from '../completionHelpers';
 
 function buildTunnelCtx(greAgent: GreAgent): IpTunnelContext {
@@ -534,6 +535,8 @@ export const ipCommand: LinuxCommand = {
   }),
   readsStdin: true,
   run(ctx: LinuxCommandContext, args: string[], stdin?: string): Promise<string> | string {
+    const refusal = refusalFor(ctx, args);
+    if (refusal !== null) return refusal;
     const request = netnsExecRequest(args);
     if (request && ctx.netns) {
       return ctx.netns.exec(request.name, request.command, stdin).then((result) => [result.output, result.stderr].filter((text) => text).join('\n'));
@@ -541,18 +544,30 @@ export const ipCommand: LinuxCommand = {
     return runIp(ctx, args);
   },
   runWithStatusSync(ctx: LinuxCommandContext, args: string[], stdin?: string): NetnsExecResult {
+    const refusal = refusalFor(ctx, args);
+    if (refusal !== null) return { output: refusal, exitCode: ipExitStatus(refusal) };
     const request = netnsExecRequest(args);
     if (request && ctx.netns) return ctx.netns.execSync(request.name, request.command, stdin);
     const output = runIp(ctx, args);
     return { output, exitCode: ipExitStatus(output) };
   },
   async runWithStatus(ctx: LinuxCommandContext, args: string[], stdin?: string): Promise<NetnsExecResult> {
+    const refusal = refusalFor(ctx, args);
+    if (refusal !== null) return { output: refusal, exitCode: ipExitStatus(refusal) };
     const request = netnsExecRequest(args);
     if (request && ctx.netns) return ctx.netns.exec(request.name, request.command, stdin);
     const output = runIp(ctx, args);
     return { output, exitCode: ipExitStatus(output) };
   },
 };
+
+function refusalFor(ctx: LinuxCommandContext, args: readonly string[]): string | null {
+  if (ctx.executor.holdsCapability('CAP_NET_ADMIN')) return null;
+  return refusedIpChange(args, {
+    hasDevice: (name) => ctx.net.getPorts().has(name),
+    hasNamespace: (name) => ctx.netns?.list().includes(name) === true,
+  });
+}
 
 function runIp(ctx: LinuxCommandContext, args: string[]): string {
   const ipCtx = buildIpCtx(ctx.net, ctx.xfrm, ctx.greAgent, ctx.linkOps, ctx.netns, ctx.maddr,
@@ -574,6 +589,8 @@ const IP_FAILURES: ReadonlyArray<readonly [RegExp, number]> = [
   [/^Not enough information: "dev" argument is required\./, 1],
   [/^Cannot open network namespace /, 255],
   [/^Cannot create namespace file /, 255],
+  [/^mkdir \/var\/run\/netns failed: /, 255],
+  [/^setting the network namespace /, 255],
   [/^Cannot remove namespace file /, 255],
   [/^No netns name specified$/, 255],
   [/^No command specified$/, 255],

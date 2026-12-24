@@ -2142,91 +2142,121 @@
    "index": 356,
    "command": "set server",
    "prompt": "vr-fortinet (setting) #",
-   "output": "incomplete command in the end\nCommand fail. Return code -160"
+   "output": null,
+   "captured": "incomplete command in the end\nCommand fail. Return code -160",
+   "excluded": "syslog was left enabled on the box by an earlier session, which opens the attributes"
   },
   {
    "index": 357,
    "command": "set port",
    "prompt": "vr-fortinet (setting) #",
-   "output": "incomplete command in the end\nCommand fail. Return code -160"
+   "output": null,
+   "captured": "incomplete command in the end\nCommand fail. Return code -160",
+   "excluded": "syslog was left enabled on the box by an earlier session, which opens the attributes"
   },
   {
    "index": 358,
    "command": "set port abc",
    "prompt": "vr-fortinet (setting) #",
-   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+   "output": null,
+   "captured": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651",
+   "excluded": "syslog was left enabled on the box by an earlier session, which opens the attributes"
   },
   {
    "index": 359,
    "command": "set port 65536",
    "prompt": "vr-fortinet (setting) #",
-   "output": "The port value 65536 must be in the range of 0-65535.\n\nvalue parse error before '65536'\nCommand fail. Return code -61"
+   "output": null,
+   "captured": "The port value 65536 must be in the range of 0-65535.\n\nvalue parse error before '65536'\nCommand fail. Return code -61",
+   "excluded": "syslog was left enabled on the box by an earlier session, which opens the attributes"
   },
   {
    "index": 360,
    "command": "set mode",
    "prompt": "vr-fortinet (setting) #",
-   "output": "incomplete command in the end\nCommand fail. Return code -160"
+   "output": null,
+   "captured": "incomplete command in the end\nCommand fail. Return code -160",
+   "excluded": "syslog was left enabled on the box by an earlier session, which opens the attributes"
   },
   {
    "index": 361,
    "command": "set mode zorglub",
    "prompt": "vr-fortinet (setting) #",
-   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+   "output": null,
+   "captured": "command parse error before 'zorglub'\nCommand fail. Return code -61",
+   "excluded": "syslog was left enabled on the box by an earlier session, which opens the attributes"
   },
   {
    "index": 362,
    "command": "set facility",
    "prompt": "vr-fortinet (setting) #",
-   "output": "incomplete command in the end\nCommand fail. Return code -160"
+   "output": null,
+   "captured": "incomplete command in the end\nCommand fail. Return code -160",
+   "excluded": "syslog was left enabled on the box by an earlier session, which opens the attributes"
   },
   {
    "index": 363,
    "command": "set facility zorglub",
    "prompt": "vr-fortinet (setting) #",
-   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+   "output": null,
+   "captured": "command parse error before 'zorglub'\nCommand fail. Return code -61",
+   "excluded": "syslog was left enabled on the box by an earlier session, which opens the attributes"
   },
   {
    "index": 364,
    "command": "set max-log-rate",
    "prompt": "vr-fortinet (setting) #",
-   "output": "incomplete command in the end\nCommand fail. Return code -160"
+   "output": null,
+   "captured": "incomplete command in the end\nCommand fail. Return code -160",
+   "excluded": "syslog was left enabled on the box by an earlier session, which opens the attributes"
   },
   {
    "index": 365,
    "command": "set max-log-rate abc",
    "prompt": "vr-fortinet (setting) #",
-   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+   "output": null,
+   "captured": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651",
+   "excluded": "syslog was left enabled on the box by an earlier session, which opens the attributes"
   },
   {
    "index": 366,
    "command": "set max-log-rate 100001",
    "prompt": "vr-fortinet (setting) #",
-   "output": "The max-log-rate value 100001 must be in the range of 0-100000.\n\nvalue parse error before '100001'\nCommand fail. Return code -61"
+   "output": null,
+   "captured": "The max-log-rate value 100001 must be in the range of 0-100000.\n\nvalue parse error before '100001'\nCommand fail. Return code -61",
+   "excluded": "syslog was left enabled on the box by an earlier session, which opens the attributes"
   },
   {
    "index": 367,
    "command": "set format",
    "prompt": "vr-fortinet (setting) #",
-   "output": "incomplete command in the end\nCommand fail. Return code -160"
+   "output": null,
+   "captured": "incomplete command in the end\nCommand fail. Return code -160",
+   "excluded": "syslog was left enabled on the box by an earlier session, which opens the attributes"
   },
   {
    "index": 368,
    "command": "set format zorglub",
    "prompt": "vr-fortinet (setting) #",
-   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+   "output": null,
+   "captured": "command parse error before 'zorglub'\nCommand fail. Return code -61",
+   "excluded": "syslog was left enabled on the box by an earlier session, which opens the attributes"
   },
   {
    "index": 369,
    "command": "set source-ip",
    "prompt": "vr-fortinet (setting) #",
-   "output": "incomplete command in the end\nCommand fail. Return code -160"
+   "output": null,
+   "captured": "incomplete command in the end\nCommand fail. Return code -160",
+   "excluded": "syslog was left enabled on the box by an earlier session, which opens the attributes"
   },
   {
    "index": 370,
    "command": "set source-ip 999.9.9.9",
    "prompt": "vr-fortinet (setting) #",
-   "output": "node_check_object fail! for source-ip 999.9.9.9\n\nvalue parse error before '999.9.9.9'\nCommand fail. Return code -8"
+   "output": null,
+   "captured": "node_check_object fail! for source-ip 999.9.9.9\n\nvalue parse error before '999.9.9.9'\nCommand fail. Return code -8",
+   "excluded": "syslog was left enabled on the box by an earlier session, which opens the attributes"
   },
   {
    "index": 371,

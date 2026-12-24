@@ -26,8 +26,9 @@ const NAME_MAX_LENGTH = 32;
 const ID_NONE = 0xffffffff;
 
 export interface LastlogStore {
-  read(): Uint8Array | null;
-  write(bytes: Uint8Array): boolean;
+  size(): number | null;
+  readAt(offset: number, count: number): Uint8Array;
+  writeAt(offset: number, bytes: Uint8Array): void;
 }
 
 export interface ShadowToolHost {

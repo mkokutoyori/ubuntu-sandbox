@@ -36,8 +36,8 @@ async function lab() {
   const sender = new LinuxPC('linux-pc', 'PC1');
   const receiver = new LinuxPC('linux-pc', 'PC2');
   new Cable('c1').connect(sender.getPort('eth0')!, receiver.getPort('eth0')!);
-  await run(sender, 'sudo su -', 'ip addr add 10.0.9.1/24 dev eth0', 'ip link set eth0 up');
-  await run(receiver, 'sudo su -', 'ip addr add 10.0.9.2/24 dev eth0', 'ip link set eth0 up', 'mkdir -p /etc/snmp');
+  await run(sender, 'sudo su -', 'sudo ip addr add 10.0.9.1/24 dev eth0', 'sudo ip link set eth0 up');
+  await run(receiver, 'sudo su -', 'sudo ip addr add 10.0.9.2/24 dev eth0', 'sudo ip link set eth0 up', 'mkdir -p /etc/snmp');
   return { sender, receiver };
 }
 
@@ -427,8 +427,8 @@ describe('forward', () => {
     const { sender, receiver } = await lab();
     const manager = new LinuxPC('linux-pc', 'PC3');
     new Cable('c2').connect(receiver.getPort('eth1')!, manager.getPort('eth0')!);
-    await run(receiver, 'ip addr add 10.0.8.2/24 dev eth1', 'ip link set eth1 up');
-    await run(manager, 'sudo su -', 'ip addr add 10.0.8.9/24 dev eth0', 'ip link set eth0 up', 'mkdir -p /etc/snmp', "printf 'authCommunity log public\\n' > /etc/snmp/snmptrapd.conf", 'snmptrapd -Lf /var/log/traps.log');
+    await run(receiver, 'sudo ip addr add 10.0.8.2/24 dev eth1', 'sudo ip link set eth1 up');
+    await run(manager, 'sudo su -', 'sudo ip addr add 10.0.8.9/24 dev eth0', 'sudo ip link set eth0 up', 'mkdir -p /etc/snmp', "printf 'authCommunity log public\\n' > /etc/snmp/snmptrapd.conf", 'snmptrapd -Lf /var/log/traps.log');
     return { sender, receiver, manager };
   }
 

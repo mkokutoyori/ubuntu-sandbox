@@ -255,7 +255,7 @@ test.describe('une panne physique sous une session SSH établie (cible Linux)', 
 });
 
 test.describe('arrêter sshd ne coupe PAS la session en cours', () => {
-  test('`systemctl stop ssh` sur le serveur laisse la session vivante', async ({ page }) => {
+  test('`sudo systemctl stop ssh` sur le serveur laisse la session vivante', async ({ page }) => {
     const lab = await buildLab(page, 'linux-server');
 
     await openTerminal(page, lab.client);
@@ -265,7 +265,7 @@ test.describe('arrêter sshd ne coupe PAS la session en cours', () => {
     // Depuis la console du serveur, pas depuis la session — c'est bien le
     // démon qu'on arrête, et rien d'autre.
     await openTerminal(page, lab.target);
-    await typeCommand(page, 'sudo systemctl stop ssh');
+    await typeCommand(page, 'echo admin | sudo -S systemctl stop ssh');
     const pw = page.locator('[data-testid="terminal-modal"] input[type="password"]').last();
     if (await pw.count() > 0) await typePassword(page, 'admin');
     await closeTerminal(page);

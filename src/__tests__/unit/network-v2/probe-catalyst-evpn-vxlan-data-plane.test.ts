@@ -56,8 +56,8 @@ async function lab(complete = true) {
   await cfg(a, fabric('10.0.0.1', '10.0.0.2', complete));
   await cfg(b, fabric('10.0.0.2', '10.0.0.1', complete));
   for (const [host, ip] of [[h1, '10.10.10.1'], [h2, '10.10.10.2']] as const) {
-    await host.executeCommand('ip link set eth0 up');
-    await host.executeCommand(`ip addr add ${ip}/24 dev eth0`);
+    await host.executeCommand('sudo ip link set eth0 up');
+    await host.executeCommand(`sudo ip addr add ${ip}/24 dev eth0`);
   }
   await a.executeCommand('show bgp l2vpn evpn summary');
   await b.executeCommand('show bgp l2vpn evpn summary');
@@ -105,7 +105,7 @@ describe('EVPN VXLAN data plane on a Catalyst', () => {
     await h1.executeCommand('ping -c 1 10.10.10.2');
     await h2.executeCommand('ping -c 1 10.10.10.1');
     await a.executeCommand('show bgp l2vpn evpn summary');
-    await h1.executeCommand('ip neigh flush all');
+    await h1.executeCommand('sudo ip neigh flush all');
     const sent = countEvents(a, 'vxlan.packet.encapsulated');
     expect(await h1.executeCommand('ping -c 1 10.10.10.2')).toMatch(/1 received/);
     expect(sent.count).toBe(1);
@@ -131,8 +131,8 @@ describe('EVPN MAC mobility', () => {
     first.connect(host.getPorts()[0], a.getPort('FastEthernet0/2') as never);
     await cfg(a, fabric('10.0.0.1', '10.0.0.2', true));
     await cfg(b, [...fabric('10.0.0.2', '10.0.0.1', true), 'interface FastEthernet0/3', 'switchport mode access', 'switchport access vlan 10']);
-    await host.executeCommand('ip link set eth0 up');
-    await host.executeCommand('ip addr add 10.10.10.1/24 dev eth0');
+    await host.executeCommand('sudo ip link set eth0 up');
+    await host.executeCommand('sudo ip addr add 10.10.10.1/24 dev eth0');
     await host.executeCommand('ping -c 1 10.10.10.9');
     await a.executeCommand('show bgp l2vpn evpn summary');
     await b.executeCommand('show bgp l2vpn evpn summary');

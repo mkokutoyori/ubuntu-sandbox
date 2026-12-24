@@ -61,15 +61,15 @@ test.describe('curl dans le terminal Linux', () => {
   });
 
   test('une option inconnue est refusée, avec le code 2', async ({ page }) => {
-    await typeCmd(page, 'curl -Z http://10.0.0.1/');
-    expect(await lastLines(page, 6)).toContain('curl: option -Z: is unknown');
+    await typeCmd(page, 'curl --parallele http://10.0.0.1/');
+    expect(await lastLines(page, 6)).toContain('curl: option --parallele: is unknown');
 
     await typeCmd(page, 'echo $?');
     expect(await lastLines(page, 3)).toContain('2');
   });
 
   test('une option connue de curl mais non implémentée ici le dit', async ({ page }) => {
-    await typeCmd(page, 'curl -x http://proxy:3128 http://10.0.0.1/');
+    await typeCmd(page, 'curl --limit-rate 1k http://10.0.0.1/');
     expect(await lastLines(page, 6)).toContain('is not implemented in this simulator');
   });
 
@@ -104,7 +104,7 @@ test.describe('curl dans le terminal Linux', () => {
 
   test('sans URL, curl renvoie sa ligne d\'usage', async ({ page }) => {
     await typeCmd(page, 'curl');
-    expect(await lastLines(page, 4)).toContain("curl: try 'curl --help' for more information");
+    expect(await lastLines(page, 4)).toContain("curl: try 'curl --help' or 'curl --manual' for more information");
   });
 });
 
@@ -124,9 +124,9 @@ test.describe('curl existe aussi sur Windows, et dit la même chose', () => {
   });
 
   test('le même refus d\'option inconnue qu\'un poste Linux', async ({ page }) => {
-    await typeCmd(page, 'curl -Z http://10.0.0.1/');
+    await typeCmd(page, 'curl --parallele http://10.0.0.1/');
     const out = await lastLines(page, 6);
-    expect(out).toContain('curl: option -Z: is unknown');
+    expect(out).toContain('curl: option --parallele: is unknown');
     expect(out).toContain("curl: try 'curl --help' for more information");
   });
 
@@ -173,7 +173,7 @@ test.describe('un transfert réel entre deux machines du canevas', () => {
     await closeTerminal(page);
 
     await openTerminal(page, clientId);
-    await typeCmd(page, 'ip addr add 10.50.0.20/24 dev eth0');
+    await typeCmd(page, 'echo admin | sudo -S ip addr add 10.50.0.20/24 dev eth0');
     await typeCmd(page, 'curl -sS http://10.50.0.10/');
     expect(await lastLines(page, 8)).toContain('IIS Windows Server');
 

@@ -69,8 +69,8 @@ async function buildAndReimport(): Promise<void> {
     'interface GigabitEthernet0/0.30', 'encapsulation dot1Q 30', 'ip address 192.168.50.1 255.255.255.0', 'exit',
     'router ospf 1', 'router-id 2.2.2.2',
     'network 192.168.50.0 0.0.0.255 area 0', 'network 10.0.20.0 0.0.0.255 area 0', 'end']);
-  await run(h1, ['ip link set eth0 up', 'ip addr add 192.168.10.2/24 dev eth0', 'ip route add default via 192.168.10.1']);
-  await run(h2, ['ip link set eth0 up', 'ip addr add 192.168.50.2/24 dev eth0', 'ip route add default via 192.168.50.1']);
+  await run(h1, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.10.2/24 dev eth0', 'sudo ip route add default via 192.168.10.1']);
+  await run(h2, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.50.2/24 dev eth0', 'sudo ip route add default via 192.168.50.1']);
   await clock.advance(30_000);
   source = { r1, r2 };
 

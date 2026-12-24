@@ -16,7 +16,7 @@ import { stampUdpChecksum } from '../../layers/transport/UdpChecksum';
 import { selectIpv6SourceAddress } from '../../layers/internet/Ipv6Egress';
 import { ipv6PacketBytes } from '../../layers/internet/Ipv6Ingress';
 import { MTU } from '../../core/constants';
-import { ICMPV6_UNREACH_PORT, mayGenerateICMPv6Error } from '../../core/IcmpErrors';
+import { ICMPV6_UNREACH_PORT, icmpv6ErrorLength, mayGenerateICMPv6Error } from '../../core/IcmpErrors';
 import {
   IPv6Address, IPv6Packet, ICMPv6Packet, MACAddress, UDPPacket,
   NDPNeighborSolicitation, NDPNeighborAdvertisement, NDPRouterSolicitation,
@@ -705,9 +705,17 @@ export class IPv6DataPlane {
     egress: IPv6EgressResolution, destIP: IPv6Address,
     sourcePort: number, destinationPort: number, hopLimit: number,
   ): void {
+    this.sendUdpDatagram(egress, destIP, { sourcePort, destinationPort, payload: null }, hopLimit);
+  }
+
+  sendUdpDatagram(
+    egress: IPv6EgressResolution, destIP: IPv6Address,
+    content: { readonly sourcePort: number; readonly destinationPort: number; readonly payload: Uint8Array | null },
+    hopLimit: number = this.defaultHopLimit,
+  ): void {
     this.v6Counters.outRequests++;
     const source = egress.sourceIP.toString();
-    const datagram: UDPPacket = { type: 'udp', sourcePort, destinationPort, length: 8, checksum: 0, payload: null };
+    const datagram: UDPPacket = { type: 'udp', ...content, length: 8 + (content.payload?.length ?? 0), checksum: 0 };
     const udp = stampUdpChecksum(datagram, source, destIP.toString());
     this.ctx.sendFrame(egress.iface, {
       srcMAC: egress.port.getMAC(),
@@ -1164,7 +1172,7 @@ export class IPv6DataPlane {
       IP_PROTO_ICMPV6,
       this.defaultHopLimit,
       icmpError,
-      48,
+      icmpv6ErrorLength(offendingPkt),
     );
 
     // Routed for the same reason the echo reply is: a Hop Limit Exceeded

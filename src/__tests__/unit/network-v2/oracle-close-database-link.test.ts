@@ -19,14 +19,14 @@
  * Mesure APRES :
  *
  *   avant tout usage                    -> no rows selected
- *   apres un SELECT par le lien         -> FARLINK / YES / NO
+ *   apres un SELECT par le lien         -> FARLINK / YES / YES
  *   CLOSE d'un lien inconnu             -> ORA-02081
  *   CLOSE du lien ouvert                -> Session altered., puis 0 ligne
  *   CLOSE pendant une transaction       -> ORA-02080
- *   apres COMMIT                        -> 0 ligne
+ *   apres COMMIT                        -> FARLINK / YES / NO
  *
  * Les trois faits tiennent ensemble : la session de lien VIT jusqu'au
- * COMMIT (auparavant `fetchDbLinkRows' ouvrait et refermait par requete),
+ * CLOSE ou la fin de la session (auparavant `fetchDbLinkRows' ouvrait et refermait par requete),
  * `V$DBLINK' la MONTRE, et `CLOSE DATABASE LINK' la FERME. Un seul
  * registre — `OracleRuntimeState.openDbLinks' — porte le fait, sur le
  * seam que ce depot reserve aux vues reactives.
@@ -36,13 +36,11 @@
  *   - La SYNTAXE (`ALTER SESSION CLOSE DATABASE LINK parameter_name')
  *     vient de la grammaire PL/SQL d'`antlr/grammars-v4'. C'est une
  *     grammaire COMMUNAUTAIRE, pas la documentation d'Oracle.
- *   - Le LIBELLE d'ORA-02080 et d'ORA-02081 n'a PAS pu etre verifie :
- *     docs.oracle.com rend 000, oracle.com rend 403 et oracle.github.io
- *     rend 000 depuis cette machine — tout hote appartenant a Oracle est
- *     bloque par le proxy de sortie — et je n'ai pas de capture. Les cas
- *     ci-dessous n'affirment donc QUE le code et la condition, jamais la
- *     phrase : si le libelle exact differe, une chaine change et aucun
- *     test n'aura epingle un faux.
+ *   - Les libelles d'ORA-02080 et ORA-02081, et le cycle de vie, sont
+ *     mesures sur une 19c 19.9 : un SELECT par le lien ouvre deja une
+ *     transaction (CLOSE est alors refuse), COMMIT la termine et laisse le
+ *     lien ouvert, une autre session ne voit pas ce lien. Une premiere
+ *     version de ce test epinglait l'inverse sans source.
  *
  * Discrimination : 6 cas sur 7, mesures par `git stash push -- src/database'.
  * Le septieme, « rien n est ouvert avant le premier usage du lien », passe
@@ -116,14 +114,14 @@ describe('V$DBLINK dit ce que la session tient vraiment ouvert', () => {
     expect(rows).toContain('no rows selected');
   });
 
-  it('un SELECT par le lien l ouvre, et la vue le montre hors transaction', () => {
+  it('un SELECT par le lien l ouvre, et la vue le montre en transaction', () => {
     const { client } = lan();
     const shell = linked(client);
     shell.processLine('SELECT city FROM system.remote_marker@farlink;');
     const rows = say(shell, 'SELECT db_link, logged_on, in_transaction FROM v$dblink;');
     shell.dispose();
     expect(rows).toContain('FARLINK');
-    expect(rows).toMatch(/FARLINK\s+YES\s+NO/);
+    expect(rows).toMatch(/FARLINK\s+YES\s+YES/);
   });
 
   it('un DML par le lien le marque en transaction', () => {
@@ -143,7 +141,7 @@ describe('CLOSE DATABASE LINK a un effet, et refuse quand il le doit', () => {
     const shell = linked(client);
     const answer = say(shell, 'ALTER SESSION CLOSE DATABASE LINK ghostlink;');
     shell.dispose();
-    expect(answer).toContain('ORA-02081');
+    expect(answer).toContain('ERROR:\nORA-02081: database link is not open');
     expect(answer).not.toContain('Session altered.');
   });
 
@@ -151,6 +149,7 @@ describe('CLOSE DATABASE LINK a un effet, et refuse quand il le doit', () => {
     const { client } = lan();
     const shell = linked(client);
     shell.processLine('SELECT city FROM system.remote_marker@farlink;');
+    shell.processLine('COMMIT;');
     const before = say(shell, 'SELECT db_link FROM v$dblink;');
     const closed = say(shell, 'ALTER SESSION CLOSE DATABASE LINK farlink;');
     const after = say(shell, 'SELECT db_link FROM v$dblink;');
@@ -168,19 +167,19 @@ describe('CLOSE DATABASE LINK a un effet, et refuse quand il le doit', () => {
     const still = say(shell, 'SELECT db_link FROM v$dblink;');
     shell.processLine('COMMIT;');
     shell.dispose();
-    expect(answer).toContain('ORA-02080');
+    expect(answer).toContain('ERROR:\nORA-02080: database link is in use');
     expect(still).toContain('FARLINK');
   });
 
-  it('COMMIT regle la transaction distante et referme le lien', () => {
+  it('COMMIT regle la transaction distante et laisse le lien ouvert', () => {
     const { client } = lan();
     const shell = linked(client);
     shell.processLine("INSERT INTO system.remote_marker@farlink VALUES ('DOUALA');");
-    const before = say(shell, 'SELECT db_link FROM v$dblink;');
+    const before = say(shell, 'SELECT db_link, in_transaction FROM v$dblink;');
     shell.processLine('COMMIT;');
-    const after = say(shell, 'SELECT db_link FROM v$dblink;');
+    const after = say(shell, 'SELECT db_link, in_transaction FROM v$dblink;');
     shell.dispose();
-    expect(before).toContain('FARLINK');
-    expect(after).toContain('no rows selected');
+    expect(before).toMatch(/FARLINK\s+YES/);
+    expect(after).toMatch(/FARLINK\s+NO/);
   });
 });

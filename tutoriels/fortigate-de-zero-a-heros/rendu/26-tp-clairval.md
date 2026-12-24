@@ -135,65 +135,64 @@ config firewall policy
         set uuid 425951d8-8f9d-7513-924b-f97c3c22a186
         set srcintf "AGENTS"
         set dstintf "wan1"
+        set action accept
         set srcaddr "all"
         set dstaddr "all"
-        set service "HTTP" "HTTPS"
         set schedule "always"
-        set action accept
+        set service "HTTP" "HTTPS"
+        set utm-status enable
+        set inspection-mode proxy
+        set ssl-ssh-profile "INSPECTION-Clairval"
+        set av-profile "AV-Clairval"
+        set application-list "APPLIS-Agents"
+        set logtraffic all
         set nat enable
         set ippool enable
         set poolname "SORTIE-AGENTS"
-        set logtraffic all
         set groups "GRP-Guichet" "GRP-Conseil" "GRP-Stagiaires"
-        set utm-status enable
-        set av-profile "AV-Clairval"
-        set application-list "APPLIS-Agents"
-        set ssl-ssh-profile "INSPECTION-Clairval"
-        set inspection-mode proxy
     next
     edit 2
         set name "Visiteurs-vers-Internet"
         set uuid 45595691-89ee-97dd-1dc5-4ed4f70ef0b3
         set srcintf "VLAN-VISITEURS"
         set dstintf "wan1"
+        set action accept
         set srcaddr "all"
         set dstaddr "all"
-        set service "HTTP" "HTTPS"
         set schedule "always"
-        set action accept
-        set nat enable
-        set logtraffic all
+        set service "HTTP" "HTTPS"
         set utm-status enable
+        set inspection-mode proxy
+        set ssl-ssh-profile "certificate-inspection"
         set av-profile "AV-Clairval"
         set application-list "APPLIS-Agents"
-        set ssl-ssh-profile "certificate-inspection"
-        set inspection-mode proxy
+        set logtraffic all
+        set nat enable
     next
     edit 10
         set name "Internet-vers-DMZ"
         set uuid 5a9bf038-abf1-d979-6474-ae0fcafcbcfa
         set srcintf "wan1"
         set dstintf "port2"
+        set action accept
         set srcaddr "all"
         set dstaddr "SERVICES-PUBLIES"
-        set service "HTTP"
         set schedule "always"
-        set action accept
-        set logtraffic all
+        set service "HTTP"
         set utm-status enable
         set ips-sensor "IPS-Publication"
-        set inspection-mode flow
+        set logtraffic all
     next
     edit 11
         set name "Agents-vers-site-public"
         set uuid 5b9bf1cb-2f01-1791-12a7-0242978d1350
         set srcintf "AGENTS"
         set dstintf "port2"
+        set action accept
         set srcaddr "all"
         set dstaddr "VIP-RDV"
-        set service "HTTP"
         set schedule "always"
-        set action accept
+        set service "HTTP"
         set logtraffic all
     next
     edit 20
@@ -201,11 +200,11 @@ config firewall policy
         set uuid cca35f73-9c5f-85bd-808e-9bcc6396242b
         set srcintf "AGENTS"
         set dstintf "port2"
+        set action accept
         set srcaddr "all"
         set dstaddr "SRV-DOC"
-        set service "HTTP"
         set schedule "always"
-        set action accept
+        set service "HTTP"
         set logtraffic all
         set groups "GRP-Guichet"
     next

@@ -759,7 +759,7 @@ describe('SSH end-to-end realism — 100-step debug', () => {
 
   test('§62 — interface down → no route to host', async () => {
     lan = await buildLan();
-    await lan.linuxSrv.executeCommand('ip link set eth0 down');
+    await lan.linuxSrv.executeCommand('sudo ip link set eth0 down');
     const t = new WindowsTerminalSession('i62', lan.winA);
     await t.init();
     await typeRoot(t, 'ssh -o StrictHostKeyChecking=accept-new alice@10.0.0.3');

@@ -510,7 +510,9 @@
    "index": 84,
    "command": "end",
    "prompt": "vr-fortinet (csf) #",
-   "output": "IPAM can automatically assign LAN interface IP addresses and DHCP servers to help avoid conflicts within the CSF tree.\nWould you like to enable IPAM LAN address management? (y/n)\n\nSynchronized logging mechanism requires at least one FortiAnalyzer or FortiAnalyzer Cloud or FortiGate Cloud for root Security Fabric FortiGate.\nPlease setup at least one FortiAnalyzer or FortiAnalyzer Cloud or FortiGate Cloud before enabling Security Fabric.\nobject set operator error, -39 discard the setting\nCommand fail. Return code -39"
+   "output": null,
+   "captured": "IPAM can automatically assign LAN interface IP addresses and DHCP servers to help avoid conflicts within the CSF tree.\nWould you like to enable IPAM LAN address management? (y/n)\n\nSynchronized logging mechanism requires at least one FortiAnalyzer or FortiAnalyzer Cloud or FortiGate Cloud for root Security Fabric FortiGate.\nPlease setup at least one FortiAnalyzer or FortiAnalyzer Cloud or FortiGate Cloud before enabling Security Fabric.\nobject set operator error, -39 discard the setting\nCommand fail. Return code -39",
+   "excluded": "the next line of the corpus answered the confirmation question"
   },
   {
    "index": 86,

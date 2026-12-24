@@ -143,10 +143,10 @@ async function laboratoire(options: { politiqueRetour?: boolean } = {}) {
   politiques(a, 'vers_b');
   if (options.politiqueRetour !== false) politiques(b, 'vers_a');
 
-  await runOn(a.pc, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1']);
-  await runOn(b.pc, ['ip link set eth0 up', 'ip addr add 192.168.2.10/24 dev eth0',
-    'ip route add default via 192.168.2.1']);
+  await runOn(a.pc, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1']);
+  await runOn(b.pc, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.2.10/24 dev eth0',
+    'sudo ip route add default via 192.168.2.1']);
 
   return { a, b };
 }

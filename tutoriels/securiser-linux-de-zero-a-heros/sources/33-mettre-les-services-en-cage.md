@@ -20,7 +20,7 @@ Moka est à rappeler, tout marche. Beaucoup s'arrêteraient là.
 
 {{step:ch33-note}}
 
-`9.6 UNSAFE`, avec un petit visage effrayé. Et nous sommes en bonne compagnie : presque tous les services du serveur ont la même note.
+`9.6 UNSAFE`, avec un petit visage effrayé. Et nous sommes en bonne compagnie : la plupart des services du serveur ont la même note. La plupart, mais pas tous : regardez `chrony`, à 3,9, ou `systemd-logind`, à 2,8. Leurs auteurs les ont déjà mis en cage. C'est exactement ce que nous allons apprendre à faire.
 
 ::: info
 Cette note ne dit pas que le service est **attaqué**, ni même qu'il est fragile. Elle mesure ce qu'il pourrait faire si on en prenait le contrôle. C'est une mesure des dégâts possibles, pas du danger.
@@ -45,6 +45,8 @@ Puis la cage. On n'écrit pas dans le fichier du service : `systemd` lit aussi l
 {{step:ch33-cage}}
 
 `1 rappel a faire` : le programme fonctionne **toujours**. Et la note est passée de `9.6` à `1.3`. Vous remarquerez aussi que la liste appartient maintenant à `rappels` : en changeant de compte, `systemd` a donné le dossier d'état à son nouveau propriétaire.
+
+Et pourquoi avoir effacé l'ancienne liste avant de relancer ? À cause de `UMask=0027`. Un masque ne décide que des droits d'un fichier **qu'on crée**. Or `>` ne recrée pas un fichier qui existe déjà : il le vide et garde ses droits. L'ancienne liste serait donc restée lisible par tout le monde (`-rw-r--r--`). Recréée sous le nouveau masque, elle est en `-rw-r-----` : seuls le compte et son groupe peuvent la lire.
 
 Il y a beaucoup de lignes ; elles se rangent en quatre questions :
 

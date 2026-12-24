@@ -86,12 +86,12 @@ describe('tcpdump Command Suite - Advanced & Edge Scenarios', () => {
 
     it('105. should handle capture continuously when interface IP address changes dynamically', async () => {
       const { pc1, pc2 } = setupAdvancedLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1', async () => {
         // Change IP mid-capture
-        await pc1.executeCommand('ifconfig eth0 10.0.0.10 netmask 255.255.255.0');
+        await pc1.executeCommand('sudo ifconfig eth0 10.0.0.10 netmask 255.255.255.0');
         await pc2.executeCommand('ping -c 1 10.0.0.10');
       });
       expect(output).toContain('listening on eth0');
@@ -134,8 +134,8 @@ describe('tcpdump Command Suite - Advanced & Edge Scenarios', () => {
   describe('9. Threshold & Packet Size Filtering', () => {
     it('111. should capture packets smaller than threshold with "less" keyword', async () => {
       const { pc1, pc2 } = setupAdvancedLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 less 128', async () => {
         await pc2.executeCommand('ping -c 1 10.0.0.1'); // small ICMP packet
@@ -145,8 +145,8 @@ describe('tcpdump Command Suite - Advanced & Edge Scenarios', () => {
 
     it('112. should ignore packets smaller than threshold when "greater" is targeted', async () => {
       const { pc1, pc2 } = setupAdvancedLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 greater 1500', async () => {
         await pc2.executeCommand('ping -c 1 10.0.0.1'); // standard ping is smaller than 1500 bytes
@@ -168,8 +168,8 @@ describe('tcpdump Command Suite - Advanced & Edge Scenarios', () => {
 
     it('115. should support displaying absolute TCP sequence numbers using -S', async () => {
       const { pc1, pc2 } = setupAdvancedLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -S -c 1', async () => {
         await pc2.executeCommand('ping -c 1 10.0.0.1');
@@ -341,8 +341,8 @@ describe('tcpdump Command Suite - Advanced & Edge Scenarios', () => {
 
     it('141. should capture packets on interfaces with no assigned IP address', async () => {
       const { pc1, pc2 } = setupAdvancedLAN();
-      await pc1.executeCommand('ifconfig eth0 0.0.0.0'); // Clear IP
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 0.0.0.0'); // Clear IP
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1', async () => {
         // Send a broadcast frame (ARP)
@@ -367,8 +367,8 @@ describe('tcpdump Command Suite - Advanced & Edge Scenarios', () => {
 
     it('144. should handle interface status dropping mid-capture gracefully', async () => {
       const { pc1, pc2, cable1 } = setupAdvancedLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1', async () => {
         // Unplug cable while capturing is running
@@ -380,8 +380,8 @@ describe('tcpdump Command Suite - Advanced & Edge Scenarios', () => {
 
     it('145. should preserve packet filters after interface shutdown and restart cycle', async () => {
       const { pc1 } = setupAdvancedLAN();
-      await pc1.executeCommand('ifconfig eth0 down');
-      await pc1.executeCommand('ifconfig eth0 up');
+      await pc1.executeCommand('sudo ifconfig eth0 down');
+      await pc1.executeCommand('sudo ifconfig eth0 up');
       const output = await pc1.executeCommand('sudo tcpdump -i eth0');
       expect(output).toContain('listening on eth0');
     });

@@ -3,6 +3,7 @@
  * Oracle step messages. Each builder returns a frozen RmanJob.
  */
 
+import type { DuplicationRequest } from './Duplication';
 import type { ArchivedLogRange } from '../core/archivedLogRange';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
@@ -158,6 +159,15 @@ export const JobBuilder = {
       { name: 'start_backup',  pct: 10, message: `channel ORA_DISK_1: starting incremental level ${level} datafile backup set` },
       { name: 'specify_files', pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
     ], params);
+  },
+
+  configuredAutobackup(config: { readonly controlfileAutobackup: boolean; readonly controlfileAutobackupFormat: string }): RmanJob | null {
+    if (!config.controlfileAutobackup) return null;
+    return JobBuilder.autobackupControlfile(config.controlfileAutobackupFormat === '%F' ? {} : { format: config.controlfileAutobackupFormat });
+  },
+
+  byServer(job: RmanJob): RmanJob {
+    return { ...job, params: { ...job.params, byServer: 'true' } };
   },
 
   autobackupControlfile(opts: { format?: string } = {}): RmanJob {
@@ -389,33 +399,19 @@ export const JobBuilder = {
     return _make('RESTORE_ARCHIVELOG', [], Object.keys(params).length ? params : undefined);
   },
 
-  duplicateDatabase(targetDbName: string, auxnames: ReadonlyMap<number, string> = new Map()): RmanJob {
-    return _make('DUPLICATE_DATABASE', [
-      { name: 'set_auxiliary',    pct: 20, message: `contents of Memory Script: { set newname for datafiles }` },
-      { name: 'restore_clone',    pct: 60, message: 'restore clone database' },
-      { name: 'switch_clone',     pct: 80, message: 'switch clone datafile' },
-    ], { auxiliary: targetDbName, ...(auxnames.size === 0 ? {} : { auxnames: [...auxnames].map(([fileNo, name]) => `${fileNo}=${name}`).join('\n') }) });
+  duplicateDatabase(
+    request: Omit<DuplicationRequest, 'newNames' | 'untilScn'>, newNames: ReadonlyArray<readonly [number, string]>,
+    until: { untilScn?: number; untilTime?: string; untilRestorePoint?: string } = {},
+  ): RmanJob {
+    return _make('DUPLICATE_DATABASE', [], {
+      request: JSON.stringify(request), newNames: JSON.stringify(newNames),
+      ...(until.untilScn === undefined ? {} : { untilScn: String(until.untilScn) }),
+      ...(until.untilTime === undefined ? {} : { untilTime: until.untilTime }),
+      ...(until.untilRestorePoint === undefined ? {} : { untilRestorePoint: until.untilRestorePoint }),
+    });
   },
 
-  duplicateForStandby(opts: {
-    fromActive?: boolean; doRecover?: boolean; noFilenameCheck?: boolean;
-  } = {}): RmanJob {
-    const params: Record<string, string> = { forStandby: 'true' };
-    if (opts.fromActive)      params.fromActive      = 'true';
-    if (opts.doRecover)       params.doRecover       = 'true';
-    if (opts.noFilenameCheck) params.noFilenameCheck = 'true';
-    const steps: JobStep[] = [
-      { name: 'standby_controlfile', pct: 25,
-        message: 'contents of Memory Script:\n{\n   restore clone standby controlfile;\n'
-          + '   sql clone "alter database mount standby database";\n}\nexecuting Memory Script' },
-    ];
-    if (opts.fromActive) {
-      steps.push({ name: 'copy_active', pct: 50, message: 'duplicating Online Logs' });
-    }
-    return _make('DUPLICATE_DATABASE', steps, params);
-  },
-
-  flashbackDatabase(opts: { kind: 'SCN' | 'TIME' | 'SEQUENCE' | 'RESTORE_POINT'; value?: string; thread?: number; before: boolean; preview?: boolean }): RmanJob {
+  flashbackDatabase(opts: { kind: 'SCN' | 'TIME' | 'SEQUENCE' | 'RESTORE_POINT' | 'RESETLOGS'; value?: string; thread?: number; before: boolean; preview?: boolean }): RmanJob {
     const params: Record<string, string> = { flashbackKind: opts.kind, before: String(opts.before) };
     if (opts.value !== undefined) params.flashbackValue = opts.value;
     if (opts.thread !== undefined) params.thread = String(opts.thread);

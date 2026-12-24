@@ -86,6 +86,7 @@ import { RouterDnsService, type DnsTransport } from './router/dns/RouterDnsServi
 import { controlPlaneDnsTransport } from './router/dns/ControlPlaneDnsTransport';
 import { Port, LOOPBACK_MTU, LOOPBACK_BW_KBPS, LOOPBACK_DELAY_US } from '../hardware/Port';
 import { CliShellSession } from './shells/vty/CliShellSession';
+import { vtySessionStreams } from './shells/vty/vtySessionStreams';
 import { TimerSet } from '@/events/TimerSet';
 import { TcpStack, type TcpSocket } from '../tcp/TcpStack';
 import { deliverIcmpv4ErrorToTcp, deliverIcmpv6ErrorToTcp } from '../tcp/IcmpErrorDelivery';
@@ -1631,6 +1632,18 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     return this.getRouterScheduler();
   }
 
+  protected restartNtp(): void {}
+
+  override powerOn(): void {
+    const booting = !this.getIsPoweredOn();
+    if (booting) {
+      this.shell.beginBoot?.(this);
+      this.restartNtp();
+    }
+    super.powerOn();
+    if (booting) this.shell.bootFromNvram?.(this);
+  }
+
   override dispose(): void {
     this.shell.getLoggingConfig?.().detachFromBus();
     this.ospfIntegration?.dispose();
@@ -1871,33 +1884,10 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       // The shell's own candidates, so they follow its CLI mode.
       getCompletions: (line: string) => shell.tabCandidates(line, this),
       lastEndedSession: () => ended,
-      // The two streams are the device's — one debug registry, one syslog
-      // buffer, shared by every line. What is per-session is who agreed to
-      // receive them, and that answer is read at delivery time so a
-      // `terminal monitor` typed mid-session takes effect at once.
-      subscribeAsyncOutput: (sink: (line: string) => void) => {
-        const offs: Array<() => void> = [];
-        const debugSource = this.getVtyDebugSource();
-        if (debugSource) {
-          offs.push(debugSource.subscribe((line) => {
-            if (shell.receivesAsyncOutput?.().debug) sink(line);
-          }));
-        }
-        const syslogSource = this.getLoggingConfig();
-        if (syslogSource) {
-          offs.push(syslogSource.subscribeMonitor((line) => {
-            if (shell.receivesAsyncOutput?.().syslog) sink(line);
-          }));
-        }
-        shell.setAsyncOutputLive?.(true);
-        return () => {
-          shell.setAsyncOutputLive?.(false);
-          for (const off of offs) off();
-        };
-      },
-      // The line is gone; the shell it was minted for must not keep a
-      // hand on the device's debug registry.
-      dispose: () => shell.releaseDebugSource?.(),
+      ...vtySessionStreams(shell, {
+        debug: () => this.getVtyDebugSource(),
+        syslog: () => this.getLoggingConfig() ?? null,
+      }),
     };
   }
 
@@ -5140,6 +5130,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
    */
   readonly vtyLineConfig = new VtyLineConfigStore();
   _getVtyLineConfig(): VtyLineConfigStore { return this.vtyLineConfig; }
+
+  readonly localUserInterfaces = { console: new VtyLineConfigStore(), aux: new VtyLineConfigStore() };
   private _vtyIncomingPolicy: VtyIncomingPolicy | null = null;
   vtyAdmissionVerdict(transport: VtyTransportKind, sourceIp: string, localIp?: string): VtyAdmissionVerdict {
     if (!this._vtyIncomingPolicy) {
@@ -5363,7 +5355,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     for (const ifName of [...this.ports.keys()]) {
       this.unconfigureInterface(ifName);
       this.setInterfaceDescription(ifName, '');
-      this.ports.get(ifName)?.setUp(true);
+      this.ports.get(ifName)?.setAdminShutdown(false);
     }
     this.routingTable = this.routingTable.filter(r => r.type !== 'static' && r.type !== 'default');
   }

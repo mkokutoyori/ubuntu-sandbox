@@ -12,12 +12,14 @@
 import { TokenType } from '../engine/lexer/Token';
 import { BaseParser } from '../engine/parser/BaseParser';
 import { ParserError } from '../engine/parser/ParserError';
+import { ORACLE_ERRORS } from './OracleConfig';
+import { parseSize } from './views/_fileSize';
 import type {
   Statement, ConnectByClause, StartupStatement, ShutdownStatement,
   AlterSystemStatement, AlterDatabaseStatement,
   CreateTablespaceStatement, DropTablespaceStatement,
   MergeStatement, Expression, SetTransactionStatement,
-  AuditStatement, NoauditStatement, CreateContextStatement,
+  AuditStatement, NoauditStatement, CreateContextStatement, CreateControlFileStatement,
 } from '../engine/parser/ASTNode';
 import type { SourcePosition } from '../engine/lexer/Token';
 
@@ -25,6 +27,10 @@ export const SESSION_TIMEOUT_NOT_INTEGER = 'TIMEOUT value is not an integer';
 export const SESSION_TIMEOUT_NOT_NUMBER = 'TIMEOUT value is not a number';
 
 const ALTER_SESSION_OPTIONS: ReadonlySet<string> = new Set(['ENABLE', 'DISABLE', 'FORCE', 'ADVISE', 'SYNC', 'SET', 'CLOSE']);
+
+const CONTROL_FILE_LIMITS = ['MAXLOGFILES', 'MAXLOGMEMBERS', 'MAXLOGHISTORY', 'MAXDATAFILES', 'MAXINSTANCES'] as const;
+const LOG_FILE_UNITS = ['K', 'M', 'G'] as const;
+const DEFAULT_LOG_FILE_BYTES = 104_857_600;
 
 export class OracleParser extends BaseParser {
 
@@ -512,12 +518,20 @@ export class OracleParser extends BaseParser {
       this.advance(); this.advance();
       const name = this.expectIdentifier();
       let guarantee = false;
-      if (this.matchWord('GUARANTEE')) {
+      let asOf: { kind: 'SCN' | 'TIMESTAMP'; expr: Expression } | undefined;
+      if (this.matchKeyword('AS') || this.matchWord('AS')) {
+        this.expectWord('OF');
+        const kind = this.matchKeyword('TIMESTAMP') || this.matchWord('TIMESTAMP') ? 'TIMESTAMP' : 'SCN';
+        if (kind === 'SCN' && !this.matchKeyword('SCN')) this.expectWord('SCN');
+        asOf = { kind, expr: this.parseExpression() };
+      }
+      const preserve = this.matchWord('PRESERVE');
+      if (!preserve && this.matchWord('GUARANTEE')) {
         this.expectWord('FLASHBACK');
         this.expectWord('DATABASE');
         guarantee = true;
       }
-      return { type: 'CreateRestorePointStatement', position: pos, name, guarantee };
+      return { type: 'CreateRestorePointStatement', position: pos, name, guarantee, preserve, asOf };
     }
     if (this.matchKeyword('FLASHBACK')) return this.parseCreateFlashbackArchive(pos);
     if (this.matchWord('PLUGGABLE')) return this.parsePluggableDatabase(pos, 'CREATE');
@@ -546,6 +560,7 @@ export class OracleParser extends BaseParser {
     }
     if (this.matchKeyword('PFILE')) return this.parseCreatePfileOrSpfile(pos, 'PFILE');
     if (this.matchKeyword('SPFILE')) return this.parseCreatePfileOrSpfile(pos, 'SPFILE');
+    if (this.matchWord('CONTROLFILE')) return this.parseCreateControlFile(pos);
     if (this.matchKeyword('DISKGROUP')) return this.parseCreateDiskgroup(pos);
     if (this.matchKeyword('TRIGGER')) return this.parseCreateTrigger(pos, orReplace);
     if (this.matchKeyword('SYNONYM')) return this.parseCreateSynonym(pos, orReplace, false);
@@ -640,6 +655,57 @@ export class OracleParser extends BaseParser {
       type: 'CreatePfileSpfileStatement', position: pos,
       target, outputPath, source, sourcePath,
     };
+  }
+
+  private parseCreateControlFile(pos: SourcePosition): CreateControlFileStatement {
+    this.matchWord('REUSE');
+    const setsName = this.matchWord('SET');
+    this.expectWord('DATABASE');
+    const statement: CreateControlFileStatement = {
+      type: 'CreateControlFileStatement', position: pos, database: this.expectIdentifier().toUpperCase(), setsName,
+      resetlogs: false, archiveLogMode: false, redoGroups: [], datafiles: [],
+    };
+    while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.parseControlFileClause(statement);
+    return statement;
+  }
+
+  private parseControlFileClause(statement: CreateControlFileStatement): void {
+    if (this.matchWord('RESETLOGS')) statement.resetlogs = true;
+    else if (this.matchWord('NORESETLOGS')) statement.resetlogs = false;
+    else if (this.matchWord('ARCHIVELOG')) statement.archiveLogMode = true;
+    else if (this.matchWord('NOARCHIVELOG')) statement.archiveLogMode = false;
+    else if (this.matchWord('FORCE')) this.expectWord('LOGGING');
+    else if (this.matchWord('CHARACTER')) { this.expectWord('SET'); this.expectIdentifier(); }
+    else if (this.matchWord('LOGFILE')) this.parseList(() => { statement.redoGroups.push(this.parseLogGroupClause(statement.redoGroups.length + 1)); });
+    else if (this.matchWord('DATAFILE')) this.parseList(() => { statement.datafiles.push(this.expectStringLiteralText()); });
+    else {
+      if (!CONTROL_FILE_LIMITS.some((limit) => this.matchWord(limit))) throw this.error('Invalid CREATE CONTROLFILE clause');
+      this.advance();
+    }
+  }
+
+  private parseList(item: () => void): void {
+    do { item(); } while (this.match(TokenType.COMMA));
+  }
+
+  private parseLogGroupClause(position: number): CreateControlFileStatement['redoGroups'][number] {
+    const group = this.matchWord('GROUP') ? Number(this.advance().value) : position;
+    const members: string[] = [];
+    if (this.match(TokenType.LPAREN)) {
+      this.parseList(() => { members.push(this.expectStringLiteralText()); });
+      this.expect(TokenType.RPAREN);
+    } else members.push(this.expectStringLiteralText());
+    let sizeBytes = DEFAULT_LOG_FILE_BYTES;
+    if (this.matchWord('SIZE')) sizeBytes = this.parseLogFileBytes();
+    if (this.matchWord('BLOCKSIZE')) this.advance();
+    this.matchWord('REUSE');
+    return { group, members, sizeBytes };
+  }
+
+  private parseLogFileBytes(): number {
+    const digits = this.advance().value;
+    const unit = /^\d+$/.test(digits) ? LOG_FILE_UNITS.find((candidate) => this.matchWord(candidate)) ?? '' : '';
+    return parseSize(`${digits}${unit}`);
   }
 
   // ── CREATE / ALTER / DROP DISKGROUP ──────────────────────────────
@@ -771,6 +837,7 @@ export class OracleParser extends BaseParser {
       const path = readQuoted();
       this.expectKeyword('SIZE');
       const size = readSize();
+      this.matchWord('REUSE');
       let autoextend: boolean | undefined;
       let maxSize: string | undefined;
       let nextSize: string | undefined;
@@ -940,8 +1007,14 @@ export class OracleParser extends BaseParser {
   private parseStartupParameterFile(): string {
     this.advance();
     if (this.current().value === '=') this.advance();
-    const given = this.advance();
-    return given.type === TokenType.STRING_LITERAL ? given.value.slice(1, -1) : given.value;
+    let last = this.advance();
+    if (last.type === TokenType.STRING_LITERAL) return last.value.slice(1, -1);
+    let path = last.raw ?? last.value;
+    while (!this.check(TokenType.EOF) && !this.check(TokenType.SEMICOLON) && this.current().position.offset === last.position.offset + (last.raw ?? last.value).length) {
+      last = this.advance();
+      path += last.raw ?? last.value;
+    }
+    return path;
   }
 
   // ── SHUTDOWN ──────────────────────────────────────────────────────
@@ -959,6 +1032,14 @@ export class OracleParser extends BaseParser {
 
   // ── ALTER SYSTEM ──────────────────────────────────────────────────
 
+
+  protected override parseGranteePasswords(granteeCount: number): string[] | undefined {
+    const passwords = super.parseGranteePasswords(granteeCount);
+    if (passwords === undefined) return undefined;
+    if (passwords.length < granteeCount) throw this.error(ORACLE_ERRORS.ORA_00988);
+    if (this.check(TokenType.COMMA)) throw this.error(ORACLE_ERRORS.ORA_00989);
+    return passwords;
+  }
 
   private parseSessionTerminationOption(): { immediate: boolean; noReplay: boolean; force: boolean } {
     const immediate = this.matchKeyword('IMMEDIATE');

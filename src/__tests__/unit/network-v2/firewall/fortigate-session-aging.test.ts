@@ -56,10 +56,10 @@ async function buildLab(): Promise<{ pc: LinuxPC; srv: LinuxServer; fw: Cli }> {
     'end',
   ]);
   await taper(pc as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0', 'ip route add default via 192.168.1.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0', 'sudo ip route add default via 192.168.1.1',
   ]);
   await taper(srv as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 203.0.113.9/24 dev eth0', 'ip route add default via 203.0.113.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.9/24 dev eth0', 'sudo ip route add default via 203.0.113.1',
     'systemctl start nginx',
   ]);
   await serveZones(srv as unknown as Cli, [labZone()]);

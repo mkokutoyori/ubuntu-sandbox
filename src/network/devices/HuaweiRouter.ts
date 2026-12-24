@@ -449,6 +449,7 @@ export class HuaweiRouter extends Router {
     return [this.vrrpAgent];
   }
   getNtpAgent(): NtpAgent { return this.ntpAgent; }
+  protected override restartNtp(): void { this.ntpAgent.restart(); }
   getBfdAgent(): BfdAgent { return this.bfdAgent; }
   getIgmpAgent(): IgmpAgent { return this.igmpAgent; }
   getPimAgent(): PimAgent { return this.pimAgent; }
@@ -577,10 +578,6 @@ export class HuaweiRouter extends Router {
     if (dispMatch) {
       const base = displayCurrentConfig(this, false, false);
       const lines = base.split('\n');
-      for (const u of this._listLocalUsers()) {
-        lines.push(`local-user ${u.name} password cipher ${u.secret}`);
-        lines.push(`local-user ${u.name} privilege level ${u.privilege}`);
-      }
       // Append SSH-state directives so SSH-aware tests see them. Real
       // VRP emits "protocol inbound ssh" specifically when ssh is among
       // the permitted protocols (not just when 'all' is set), so the

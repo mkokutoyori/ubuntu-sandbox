@@ -53,6 +53,7 @@ export const curlCommand: LinuxCommand = {
   package: 'curl',
   needsNetworkContext: true,
   readsStdin: true,
+  ownsHelpOption: true,
   foregroundClient: true,
   complete: makeArgCompleter({ flags: [...CURL_FLAGS] }),
   manSection: 1,

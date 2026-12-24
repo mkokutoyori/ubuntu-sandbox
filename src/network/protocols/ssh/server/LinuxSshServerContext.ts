@@ -1074,7 +1074,7 @@ export class LinuxSshServerContext implements ISshServerContext {
     return {
       checkPassword: (user, password) => passwordAttempt(user, password, undefined),
       checkPasswordAsync: async (user, password, peer) => passwordAttempt(user, password, peer),
-      refuseThroughPam: async (user, password, peer) => {
+      authenticateDecoy: async (user, password, peer) => {
         const pam = this.sshdPam();
         if (pam !== null && this.authMethodEnabled(user, peer?.ip ?? '', 'password') && pam.isPasswordAuthenticationOpen(peer)) {
           pam.refuseThroughPam(user, password, peer);

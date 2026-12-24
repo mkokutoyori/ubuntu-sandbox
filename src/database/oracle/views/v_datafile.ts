@@ -9,6 +9,7 @@ import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
 import { datafileLastChange, datafileStatus } from './_datafileStatus';
+import { missingDatafilePath } from '../OracleConfig';
 import { parseSize } from './_fileSize';
 import { SEEDED_CREATION_SCN, SEEDED_CREATION_TIME } from './_datafileHeader';
 import { datafileCheckpoint } from './_datafileCheckpoint';
@@ -19,22 +20,20 @@ registerView({
   query({ storage, instance }) {
     const rows: (string | number | Date | null)[][] = [];
     for (const { fileNo, tablespace: ts, entry: df } of storage.numberedDatafiles()) {
+      if (df.unlisted === true) continue;
       const bytes = parseSize(df.size);
       rows.push([
         fileNo,
         df.path,
         ts.number,
-        ts.name,
         bytes,
         Math.floor(bytes / (ts.blockSize || 8192)),
         ts.blockSize || 8192,
-        datafileStatus(ts, df),
+        ts.name !== 'SYSTEM' && ((df.needsRecovery === true && (instance.flashedBack || df.path === missingDatafilePath(fileNo))) || (instance.state === 'MOUNT' && instance.controlFile.origin === 'CREATED')) ? 'RECOVER' : datafileStatus(ts, df),
         ts.status === 'READ ONLY' ? 'READ ONLY' : (ts.status === 'OFFLINE' ? 'DISABLED' : 'READ WRITE'),
         df.creation === undefined ? SEEDED_CREATION_TIME : new Date(df.creation.timeMs),
         datafileCheckpoint(df, instance).scn,
         datafileCheckpoint(df, instance).time,
-        df.autoextend ? 'YES' : 'NO',
-        'NO',
         datafileLastChange(ts, df, instance),
         df.creation?.scn ?? SEEDED_CREATION_SCN,
       ]);
@@ -44,7 +43,6 @@ registerView({
         { name: 'FILE#', dataType: oracleNumber(10) },
         { name: 'NAME', dataType: oracleVarchar2(513) },
         { name: 'TS#', dataType: oracleNumber(10) },
-        { name: 'TS#_NAME', dataType: oracleVarchar2(30) },
         { name: 'BYTES', dataType: oracleNumber(20) },
         { name: 'BLOCKS', dataType: oracleNumber(20) },
         { name: 'BLOCK_SIZE', dataType: oracleNumber(10) },
@@ -53,8 +51,6 @@ registerView({
         { name: 'CREATION_TIME', dataType: oracleDate() },
         { name: 'CHECKPOINT_CHANGE#', dataType: oracleNumber(20) },
         { name: 'CHECKPOINT_TIME', dataType: oracleDate() },
-        { name: 'AUTOEXTENSIBLE', dataType: oracleVarchar2(3) },
-        { name: 'RECOVER', dataType: oracleVarchar2(3) },
         { name: 'LAST_CHANGE#', dataType: oracleNumber(20) },
         { name: 'CREATION_CHANGE#', dataType: oracleNumber(20) },
       ],

@@ -11,6 +11,8 @@ import { requiredMounts, type UnitFacts, type UnitLoadState, type UnitUsage } fr
 import { UnitRelations } from './UnitRelations';
 import { UnitSettingReader } from './UnitSettingReader';
 
+const MAINTENANCE_TARGETS: ReadonlySet<string> = new Set(['rescue.target', 'emergency.target']);
+
 export interface InspectedProcess {
   readonly pid: number;
   readonly command: string;
@@ -18,6 +20,7 @@ export interface InspectedProcess {
   readonly kernelThread: boolean;
   readonly rssKib: number;
   readonly cpuMs: number;
+  readonly threads: number;
 }
 
 export interface InspectedMachine {
@@ -31,7 +34,6 @@ export interface InspectedMachine {
   bootUsec(): number;
   readonly quietBoot: boolean;
   accountId(kind: 'user' | 'group', name: string): number | null;
-  aliasesOf(name: string): readonly string[];
 }
 
 export interface InspectedUnits {
@@ -41,6 +43,7 @@ export interface InspectedUnits {
   timerView(name: string): TimerView | null;
   hasBadSetting(unit: LinuxService): boolean;
   fragmentsOnDisk(unit: LinuxService): readonly UnitFileFragment[];
+  aliasesOf(name: string): readonly string[];
   linkedUnits(unit: LinuxService): { readonly wants: readonly string[]; readonly requires: readonly string[] };
   triggeredUnit(unit: LinuxService): string | null;
   expandIn(unit: string, text: string): string | null;
@@ -104,7 +107,7 @@ export class UnitInspector {
     return {
       id, unit, settings, slice, usage, timestampStyle,
       type: unitSuffix(id),
-      names: [id, ...(unit === null ? [] : this.machine.aliasesOf(unit.name))],
+      names: [id, ...(unit === null ? [] : this.units.aliasesOf(unit.name))],
       loadState: this.loadStateOf(unit),
       resources: resourceControlOf(settings, this.machine.limits),
       limits: this.machine.limits,
@@ -129,6 +132,7 @@ export class UnitInspector {
       virtualization: virtualization === 'none' ? '' : virtualization, architecture, bootUsec: this.machine.bootUsec(), quietBoot,
       environment: Object.entries(this.units.managerEnvironment()).map(([name, value]) => `${name}=${value}`),
       loadedUnits: units.length, failedUnits: units.filter(({ state }) => state === 'failed').length,
+      inMaintenance: units.some(({ name, state }) => MAINTENANCE_TARGETS.has(name) && state === 'active'),
       installedJobs: installed, failedJobs: failed,
       defaultTasksMax: resourceControlOf(new UnitSettingReader([], () => null), limits).tasksMax,
     };
@@ -145,7 +149,7 @@ export class UnitInspector {
     if (members.length === 0) return null;
     return {
       memoryBytes: members.reduce((total, { rssKib }) => total + rssKib * 1024, 0),
-      tasks: members.length,
+      tasks: members.reduce((total, { threads }) => total + threads, 0),
       cpuUsec: members.reduce((total, { cpuMs }) => total + cpuMs * 1000, 0),
     };
   }

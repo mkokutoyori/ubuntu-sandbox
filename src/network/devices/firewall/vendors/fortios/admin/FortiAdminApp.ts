@@ -1,5 +1,5 @@
 import { createResponse, type HttpMessage } from '../../../../../http/semantics/types';
-import { parseForm } from '../../../auth/AuthPortal';
+import { parseForm, submittedForm } from '../../../auth/AuthPortal';
 import type { AdminHttpApp, AdminHttpPeer } from '../../../mgmt/AdminHttpServer';
 import type { FortiConfigTree } from '../runtime/FortiConfigTree';
 import type { FortiObject } from '../runtime/FortiObject';
@@ -39,7 +39,7 @@ export class FortiAdminApp implements AdminHttpApp {
   }
 
   private logincheck(request: HttpMessage, peer: AdminHttpPeer): HttpMessage {
-    const submitted = parseForm(bodyText(request));
+    const submitted = submittedForm(request);
     const user = submitted.get('username') ?? '';
     const password = submitted.get('secretkey') ?? '';
     if (!this.deps.login(user, password, peer.ip)) return this.ajax('0');

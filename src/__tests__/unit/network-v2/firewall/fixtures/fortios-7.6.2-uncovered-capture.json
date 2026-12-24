@@ -689,26 +689,34 @@
   {
    "command": "edit 0",
    "prompt": "vr-fortinet (profile-protocol~ons) #",
-   "output": "Command fail. Return code -4 (reached the maximum number of entries)",
-   "index": 114
+   "output": null,
+   "index": 114,
+   "captured": "Command fail. Return code -4 (reached the maximum number of entries)",
+   "excluded": "the evaluation licence is at its maximum number of entries, and the following answers come from outside the entry"
   },
   {
    "command": "delete \"zz1\"",
    "prompt": "vr-fortinet (profile-protocol~ons) #",
-   "output": "",
-   "index": 115
+   "output": null,
+   "index": 115,
+   "captured": "",
+   "excluded": "the evaluation licence is at its maximum number of entries, and the following answers come from outside the entry"
   },
   {
    "command": "delete \"zz1\"",
    "prompt": "vr-fortinet (profile-protocol~ons) #",
-   "output": "delete table entry zz1 unset oper error ret=-3\nCommand fail. Return code -3",
-   "index": 116
+   "output": null,
+   "index": 116,
+   "captured": "delete table entry zz1 unset oper error ret=-3\nCommand fail. Return code -3",
+   "excluded": "the evaluation licence is at its maximum number of entries, and the following answers come from outside the entry"
   },
   {
    "command": "end",
    "prompt": "vr-fortinet (profile-protocol~ons) #",
-   "output": "",
-   "index": 117
+   "output": null,
+   "index": 117,
+   "captured": "",
+   "excluded": "the evaluation licence is at its maximum number of entries, and the following answers come from outside the entry"
   },
   {
    "command": "config ips custom",
@@ -1439,8 +1447,10 @@
   {
    "command": "show",
    "prompt": "vr-fortinet (zz1) #",
-   "output": "config vpn ipsec phase1\n    edit \"zz1\"\n        set peertype any\n        set proposal des-md5 des-sha1\n    next\nend",
-   "index": 239
+   "output": null,
+   "index": 239,
+   "captured": "config vpn ipsec phase1\n    edit \"zz1\"\n        set peertype any\n        set proposal des-md5 des-sha1\n    next\nend",
+   "excluded": "the evaluation licence only offers DES proposals"
   },
   {
    "command": "get",

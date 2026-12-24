@@ -20,7 +20,7 @@ import { oracleSqlConnector } from '@/adapters/RadiusOracleSql';
 import { createSQLPlusSession, getOracleDatabase, initOracleFilesystem, isSilentSqlPlus, serveOracleNetConnection, sqlPlusBatchInput } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { installOracleClientHooks } from './linux/oracleClientHooks';
-import { handleLsnrctl } from '@/terminal/commands/OracleCommands';
+import { runListenerControl } from '@/terminal/commands/ListenerControlUtility';
 import { runSqlLoader } from '@/terminal/commands/sqlLoader';
 import { runDataPump } from '@/terminal/commands/dataPump';
 import { runAdrci } from '@/terminal/commands/adrci';
@@ -48,7 +48,8 @@ import type { OperationResult } from './linux/LinuxServiceManager';
 import { reverseNameOf } from './linux/network/ReverseName';
 import { SmtpServer, SMTP_PORT, SMTP_SUBMISSION_PORT, SMTP_SUBMISSION_TLS_PORT } from '../smtp/SmtpServer';
 import { createDnsLookupAdapter } from '../smtp/DnsLookupAdapter';
-import { PostfixService } from './linux/mail/PostfixService';
+import { POSTFIX_PROCESS_LIMIT, PostfixService } from './linux/mail/PostfixService';
+import { maildropDirectory } from './linux/mail/MaildropDirectory';
 import { provisionPostfix } from './linux/mail/PostfixFiles';
 import { selfSignedSmtpCert, type TlsServerConfig } from '../smtp/starttls';
 import { yieldWhenSliceIsSpent } from '@/events/CooperativeYield';
@@ -129,6 +130,7 @@ export class LinuxServer extends LinuxMachine {
     };
     provisionPostfix({ vfs: this.executor.vfs }, this.getHostname());
     this.postfix = this.createPostfix();
+    this.executor.mailSubmission = this.postfix;
     const smtpConfig = { hostname: this.getHostname(), eventBus: this.getBus(), policy: this.postfix };
     this.smtpServer = new SmtpServer(this.getTcpStack(), smtpConfig, SMTP_PORT, { tls: smtpTls });
     this.smtpSubmissionServer = new SmtpServer(this.getTcpStack(), smtpConfig, SMTP_SUBMISSION_PORT, { tls: smtpTls });
@@ -142,22 +144,24 @@ export class LinuxServer extends LinuxMachine {
     // Both the interactive terminal and the programmatic shell path
     // (executeShellCommandSync / SSH / scripts) go through the same real
     // handlers so lsnrctl/tnsping never diverge.
-    this.executor._oracleListener = (args: string[]) => {
-      const lines: string[] = [];
-      handleLsnrctl(this as unknown as HostCapableDevice, args, (text) => lines.push(text));
+    this.executor._oracleListener = (args: string[], stdin?: string) => {
+      const run = runListenerControl(this as unknown as HostCapableDevice, args, stdin);
       this.syncTcpsListener();
-      return lines.join('\n');
+      return run;
     };
     this.executor._oracleUtil = (cmd: string, args: string[], stdin?: string) => {
       if (cmd === 'adrci') {
         const run = runAdrci(this as unknown as HostCapableDevice, args, stdin ?? '');
         return { output: run.lines.join('\n'), exitCode: run.exitCode };
       }
-      if (cmd === 'dgmgrl') return runDgmgrl(this as unknown as HostCapableDevice, args, stdin, this.localOracleCaller('dgmgrl'));
+      if (cmd === 'dgmgrl') {
+        return runDgmgrl(this as unknown as HostCapableDevice, args, stdin, this.localOracleCaller('dgmgrl'), {
+          files: this.executor.oracleClientFiles(), host: (command) => this.executor.execute(command),
+        });
+      }
       if (cmd === 'sqlldr') return runSqlLoader(this as unknown as HostCapableDevice, args, stdin ?? '');
       if (cmd !== 'expdp' && cmd !== 'impdp') return null;
-      const run = runDataPump(cmd, this as unknown as HostCapableDevice, args, stdin ?? '');
-      return { output: run.lines.map(line => `${line}\n`).join(''), exitCode: run.exitCode };
+      return runDataPump(cmd, this as unknown as HostCapableDevice, args, stdin ?? '');
     };
     // `rman target / <<EOF … EOF` and `echo "BACKUP …;" | rman target /`
     // drive the real reactive RMAN engine, not a banner-only stub.
@@ -367,6 +371,9 @@ export class LinuxServer extends LinuxMachine {
       nextPid: () => pid++,
       tcp: () => this.getTcpStack(),
       scheduler: () => this.getScheduler(),
+      ownsAddress: (address) => IPAddress.tryParse(address)?.isLoopback() === true || address === '::1'
+        || this.getInterfaces().some((port) => port.getIPAddress()?.toString() === address),
+      maildrop: maildropDirectory(executor.vfs),
       localAddress: () => this.getInterfaces().find(port => port.getIPAddress() !== null)?.getIPAddress()?.toString(),
       dns: () => {
         const server = /^\s*nameserver\s+(\S+)/m.exec(executor.readFile('/etc/resolv.conf') ?? '')?.[1];
@@ -381,20 +388,25 @@ export class LinuxServer extends LinuxMachine {
   getSmtpImplicitTlsServer(): SmtpServer { return this.smtpImplicitTlsServer; }
 
   enableSmtpService(): void {
-    this.smtpServer.start();
-    this.smtpSubmissionServer.start();
-    this.smtpImplicitTlsServer.start();
-    this.postfix.watchSessions();
+    const pid = this.executor.serviceMgr.status('postfix')?.mainPid;
+    const identity = pid === undefined ? undefined : { pid, processName: 'master' };
+    for (const server of [this.smtpServer, this.smtpSubmissionServer, this.smtpImplicitTlsServer]) server.start(identity, POSTFIX_PROCESS_LIMIT);
+    this.postfix.start();
   }
 
   disableSmtpService(): void {
     this.smtpServer.stop();
     this.smtpSubmissionServer.stop();
     this.smtpImplicitTlsServer.stop();
+    this.postfix.stop();
   }
 
   spawnSystemProcess(user: string, command: string): number {
     return this.executor.spawnSystemProcess(user, command);
+  }
+
+  nameSystemProcess(pid: number, comm: string): void {
+    this.executor.nameSystemProcess(pid, comm);
   }
 
   reapSystemProcess(pid: number): void {

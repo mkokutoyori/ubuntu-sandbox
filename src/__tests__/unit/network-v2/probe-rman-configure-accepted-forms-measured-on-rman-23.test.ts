@@ -7,6 +7,7 @@
  *   `configure device type foo clear` prints only the reset message; `backup spfile` then fails with ORA-19554 (device type: FOO) + ORA-27001 and writes no piece.
  * - `configure db_unique_name 'unknown' clear` prints only `old RMAN configuration parameters are successfully deleted`; `configure snapshot controlfile name to ''` is RMAN-03002 + ORA-07202 + Help line, the stored name is untouched.
  * Discriminated with git stash on src/terminal and src/database: 9 of the 10 cases fall; the witness (`configure default device type to sbt` still stores 'SBT_TAPE') passes either way.
+ * The product announces itself as 19.3, whose RMAN prints no `Help:` line and no long ORA-12154 text (no such line in the 19.3 captures; texts of its oraus.msg): both were dropped from the expectations.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -81,7 +82,7 @@ describe('CONFIGURE forms accepted by the real tool', () => {
   it('refuses an empty snapshot controlfile name with ORA-07202', () => {
     const out = run("configure snapshot controlfile name to '';");
     expect(out).toContain('RMAN-03002: failure of configure command at');
-    expect(out).toContain('ORA-07202: sltln: invalid parameter to sltln.\nHelp: https://docs.oracle.com/error-help/db/ora-07202/');
+    expect(out).toContain('ORA-07202: sltln: invalid parameter to sltln.');
     expect(run('show snapshot controlfile name;')).toContain('# default');
   });
 

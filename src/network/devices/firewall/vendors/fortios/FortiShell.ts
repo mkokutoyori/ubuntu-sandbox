@@ -1,7 +1,7 @@
 import { GET_INCOMPLETE_BRANCHES, GET_SILENT_BRANCHES } from './diag/diagnoseBranches';
-import { procCpuinfoLines, procMeminfoLines } from './diag/systemLoad';
+import { procCpuinfoLines, procMeminfoLines, VIRTUAL_CPU_NAME } from './diag/systemLoad';
 import { renderBfdNeighbors, renderIpsecCryptoStats, renderKernelRoutes } from './diag/kernelViews';
-import { ipToUint32 } from '../../../../core/ip';
+import { ipToUint32, isValidIPv4, isValidIPv6 } from '../../../../core/ip';
 import { generateApiKey } from '../../identity/AdminAccounts';
 import { renderTable, FIXED_TABLE } from '../../../shells/cli/TextTable';
 import { quotedContent, type EnumValue } from '../../../../../cli/ArgumentTypes';
@@ -42,11 +42,11 @@ import {
   FORTI_GET_VIEWS, getViewHelp, resolvePathWords, viewContinuations, firstUnknownWord,
 } from './view/pathResolution';
 import { FortiValidator } from './runtime/FortiValidator';
-import { renderMultiVdomConfig, renderNestedConfig, renderPath, renderWholeConfig, type ShowOptions } from './render/showRenderer';
+import { renderMultiVdomConfig, renderNestedConfig, renderNestedTable, renderPath, renderWholeConfig, type ShowOptions } from './render/showRenderer';
 import { seedPredefinedConfig } from './schema/seedPredefined';
 import { renderRevisionList } from './render/revisionRenderer';
 import { renderIpv6RoutingTable } from './diag/ipv6Renderers';
-import { renderGet, renderObjectFields } from './render/getRenderer';
+import { renderGet, renderObjectFields, renderTableKeys } from './render/getRenderer';
 import { buildCommitDevice } from './runtime/commitDevice';
 import { vipAddress } from '../../model/AddressObject';
 import { Firewall } from '../../Firewall';
@@ -76,7 +76,7 @@ import {
   renderBgpNeighbors, renderBgpPaths, renderBgpPrefix, renderBgpSummary, renderDhcpLeases, renderDhcp6Leases,
   renderSslVpnLoginUsers, renderSslVpnSessions, sslVpnRowsOf, type SslVpnListRow,
   renderOspfNeighbors, renderRoutingTable, renderRoutingDetails, renderSystemStatus, READ_ONLY_GET_LISTS,
-  type SystemClusterFacts,
+  platformName, type SystemClusterFacts,
 } from './diag/getViews';
 import {
   renderSessionCount, renderSessionSummary, renderSessionTtl,
@@ -112,6 +112,8 @@ import { TftpClientSession } from '@/network/tftp/TftpSession';
 import { IPAddress } from '@/network/core/types';
 import { tokenize, tokenizeWithPositions } from '@/cli/CommandParser';
 import { renderDiskList, renderScanRequest } from './diag/diskViews';
+import { renderRipDatabase } from './diag/ripDatabaseRenderer';
+import { renderAutoUpdateStatus, renderConfigurationChecksums, renderPacketDistribution } from './diag/platformViews';
 import { keepConfigBlocks } from './config/keepConfigBlocks';
 import { encryptConfig, decryptConfig, isEncryptedConfig } from './backup/ConfigEncryption';
 import {
@@ -230,7 +232,21 @@ function haFailoverCaution(verb: 'set' | 'unset'): string[] {
 
 const INTERFACE_TABLE = 'system interface';
 const ASSIGNED_VDOM_TABLES: readonly string[] = Object.freeze([INTERFACE_TABLE, 'vdom']);
+function asTyped(output: string, line: string): string {
+  const [verb, typed] = line.split(/\s+/);
+  const named = /^command parse error before '([^']+)'/.exec(output)?.[1];
+  if ((verb !== 'set' && verb !== 'unset') || typed === undefined || named === undefined || named === typed || !named.startsWith(typed)) return output;
+  return output.replace(`before '${named}'`, `before '${typed}'`);
+}
+
 const ENTRY_VERBS: readonly string[] = Object.freeze(['edit', 'delete', 'rename', 'clone', 'move', 'purge', 'show', 'get']);
+
+const KEYED_SIGNATURE_BRANCHES: readonly string[] = ['ips decoder', 'ips rule', 'ips rule-settings'];
+
+const FACTORY_ENTRIES: readonly (readonly string[])[] = [
+  ['system', 'automation-trigger'], ['system', 'automation-action'], ['system', 'automation-stitch'],
+  ['firewall', 'schedule', 'recurring'],
+];
 
 export class FortiShell {
   private pendingAsync: Promise<string> | null = null;
@@ -252,6 +268,7 @@ export class FortiShell {
 
   private readonly tree: FortiConfigTree;
   private readonly nav: FortiNavigator;
+  private committedDevice: FortiCommitDevice | null = null;
   private readonly socle: FortiSocle;
   private readonly diagnostics = new FortiDiagnostics();
   private declareLocalCertificate(
@@ -277,12 +294,13 @@ export class FortiShell {
     const spec = this.tree.spec(['vpn', 'certificate', 'local']);
     if (!spec) return;
     const store = this.fw.getCertificateStore();
-    this.tree.seedOnFirstRead(spec, () => {
+    this.tree.seedOnFirstRead(spec, store.localNames(), () => {
       for (const name of store.localNames()) {
-        const entry = store.local(name);
-        if (!entry || entry.source !== 'factory') continue;
-        this.declareLocalCertificate(
-          name, entry.certificatePem, entry.privateKeyPem, 'factory');
+        if (!store.isFactoryLocal(name)) continue;
+        const object = this.tree.table(spec).ensure(name);
+        object.setOnFirstRead('certificate', () => store.local(name)?.certificatePem ?? '');
+        object.setOnFirstRead('private-key', () => store.local(name)?.privateKeyPem ?? '');
+        object.set('source', ['factory']);
       }
     });
   }
@@ -324,6 +342,7 @@ export class FortiShell {
     this.tree = fw.configTree();
     this.claimTree();
     this.tree.bindPhysicalPorts((name) => this.fw.isPhysicalPort(name));
+    this.tree.bindInterfaceIndexes((name) => this.fw.interfaceIndex(name) || this.fw.listL3Interfaces().length + 1);
     this.seedFactoryCertificates();
     this.seedFactoryAdmin();
     this.seedFactoryVdoms();
@@ -335,7 +354,7 @@ export class FortiShell {
       validator,
       commitContext: () => this.commitContext(),
       onConfigured: (change) => {
-        this.logConfigurationChange(change);
+        if (!this.fw.isRestoringConfiguration()) this.logConfigurationChange(change);
         this.fw.refreshLiveState();
       },
       expandVariables: (value) => this.expandVariables(value),
@@ -442,12 +461,12 @@ export class FortiShell {
       },
     });
     this.seedChassisInterfaces();
-    this.commitFactoryAutomation();
+    this.commitFactoryEntries();
   }
 
-  private commitFactoryAutomation(): void {
-    for (const table of ['automation-trigger', 'automation-action', 'automation-stitch']) {
-      const spec = this.tree.spec(['system', table]);
+  private commitFactoryEntries(): void {
+    for (const table of FACTORY_ENTRIES) {
+      const spec = this.tree.spec(table);
       if (spec) this.nav.commitEntries(spec);
     }
   }
@@ -712,9 +731,18 @@ export class FortiShell {
     const plan = answersQuestions ? this.interactionPlanFor(line) : null;
     if (plan !== null) return this.playPlan(plan.steps, new Map());
     const outcome = this.socle.execute(line);
-    const text = outcome.handled ? outcome.output : this.refusal(line);
+    const text = outcome.handled ? asTyped(outcome.output, line) : this.refusal(line);
     this.syncActiveVdom();
-    return text;
+    return text === '' ? this.unknownHostNotice(line) : text;
+  }
+
+  private unknownHostNotice(line: string): string {
+    const [verb, name, value] = tokenize(line, FORTI_TOKENS);
+    const attribute = verb === 'set' && name !== undefined ? this.nav.currentObject()?.attribute(name) : undefined;
+    if (attribute?.namesHost !== true || value === undefined) return '';
+    const host = quotedContent(value);
+    if (isValidIPv4(host) || isValidIPv6(host)) return '';
+    return this.afterResolving(host, 'ipv4', target => (this.fw.resolvedAddressOf(target) === null ? `Unknown host: ${target}` : ''));
   }
 
   private pendingConfirmation: {
@@ -918,7 +946,9 @@ export class FortiShell {
     if (tokens[0] === 'config' && object && !object.spec.scopeOnly && tokens.length > 2) {
       return FortiMessages.outsideTable('config');
     }
+    if (tokens[0] === 'config' && !object && this.nav.currentTable()) return FortiMessages.outsideTable('config');
     if (tokens[0] === 'config') {
+      if (KEYED_SIGNATURE_BRANCHES.includes(tokens.slice(1).join(' '))) return FortiMessages.incompleteConfigKey();
       return FortiMessages.unknownPath(tokens.slice(1).join(' '), 'config', firstUnknownWord(tokens.slice(1), (prefix) => this.tree.branchNames(prefix)));
     }
     if (tokens[0] === 'edit') {
@@ -990,10 +1020,16 @@ export class FortiShell {
       device: this.commitDevice(),
       vdom: this.vdom,
       position: -1,
+      restoring: this.fw.isRestoringConfiguration(),
     };
   }
 
   private commitDevice(): FortiCommitDevice {
+    this.committedDevice ??= this.buildCommittedDevice();
+    return this.committedDevice;
+  }
+
+  private buildCommittedDevice(): FortiCommitDevice {
     const device = buildCommitDevice(this.fw, this.tree);
     return {
       ...device,
@@ -1027,8 +1063,7 @@ export class FortiShell {
       const spec = this.tree.spec(path);
       for (const name of spec?.predefined ?? []) push(name, 'Predefined object.');
 
-      const table = this.tree.existingTable(path);
-      for (const key of table?.keys() ?? []) push(key, `Configured ${path[1] ?? target}.`);
+      for (const key of this.tree.existingKeys(path)) push(key, `Configured ${path[1] ?? target}.`);
 
       if (target === 'system interface') {
         for (const port of this.fw.getPortNames()) push(port, 'Physical interface.');
@@ -1085,6 +1120,7 @@ export class FortiShell {
         return (renderPath(this.tree, object.spec.path, options, only) ?? []).join('\n');
       }
       const table = object ? null : this.nav.currentTable();
+      if (table && this.tree.spec(table.spec.path) === undefined) return renderNestedTable(table, options).join('\n');
       if (table) return (renderPath(this.tree, table.spec.path, options) ?? []).join('\n');
       return this.configurationInSight(options).join('\n');
     }
@@ -1109,9 +1145,10 @@ export class FortiShell {
   private get(typed: readonly string[]): string {
     if (typed.length === 0) {
       const object = this.nav.currentObject();
-      if (object && object.spec.kind === 'object' && this.tree.spec(object.spec.path) === undefined) return renderObjectFields(object).join('\n');
+      if (object && this.tree.spec(object.spec.path) === undefined) return renderObjectFields(object).join('\n');
       if (object) return renderGet(this.tree, object.spec.path, object.key)?.join('\n') ?? '';
       const table = this.nav.currentTable();
+      if (table && this.tree.spec(table.spec.path) === undefined) return renderTableKeys(table).join('\n');
       if (table) return renderGet(this.tree, table.spec.path, undefined, this.viewOptions(false))?.join('\n') ?? '';
       return FortiMessages.incomplete('a path');
     }
@@ -1191,11 +1228,11 @@ export class FortiShell {
     if (path === 'hardware memory') return procMeminfoLines(this.fw.getSystemLoad()).join('\n');
     if (path === 'hardware status') {
       return [
-        `Model name: ${this.fw.getProfile().model}`,
+        `Model name: ${platformName(this.fw.getProfile().model)}`,
         'ASIC version: not available',
-        'CPU: Virtual CPU',
-        'Number of CPUs: 1',
-        'RAM: 2048 MB',
+        `CPU: ${VIRTUAL_CPU_NAME}`,
+        `Number of CPUs: ${this.fw.getProfile().chassis.cpuCount}`,
+        'RAM: 1993 MB',
         'Compact Flash: 2056 MB /dev/vda',
         'Hard disk: 30720 MB /dev/vdb',
         'USB Flash: not available',
@@ -1249,6 +1286,12 @@ export class FortiShell {
     }
     if (path === 'vpn ipsec stats crypto') return renderIpsecCryptoStats(this.fw.getTunnelTable());
     if (path === 'router info kernel') return renderKernelRoutes(this.fw);
+    if (path === 'router info rip database') return renderRipDatabase(this.fw.getRouting().ripDatabase());
+    if (path === 'firewall vendor-mac-summary') return 'Version: 0000100210\nTimestamp: 202403260900\nTotal number of MAC Ranges: 12904';
+    if (path === 'system auto-update status') return renderAutoUpdateStatus(fortiSystemTime(this.fw, this.fw.now()));
+    if (path === 'system ha-nonsync-csum') return renderConfigurationChecksums('ha-nonsync', this.fw.getHa().configurationDigest());
+    if (path === 'system mgmt-csum') return renderConfigurationChecksums('mgmt', this.fw.getHa().configurationDigest());
+    if (path === 'system performance firewall packet-distribution') return renderPacketDistribution(this.fw.packetDistribution());
     if (path === 'router info bfd neighbor') return renderBfdNeighbors(this.fw);
     if (path === 'vpn ipsec stats tunnel') {
       return renderIpsecTunnelStats(this.fw.getTunnelTable());
@@ -1682,7 +1725,7 @@ export class FortiShell {
     this.seedChassisInterfaces();
     const interfaces = this.tree.spec(['system', 'interface']);
     if (interfaces) this.nav.commitEntries(interfaces);
-    this.commitFactoryAutomation();
+    this.commitFactoryEntries();
   }
 
   private batchControlWords(line: string): readonly string[] | null {

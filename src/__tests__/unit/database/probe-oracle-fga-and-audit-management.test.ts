@@ -43,6 +43,15 @@ function lab() {
   return { sh, run };
 }
 
+function readerLab() {
+  const { sh, run } = lab();
+  run('GRANT DBA TO dba1 IDENTIFIED BY dba1;');
+  run('CREATE PUBLIC SYNONYM emp FOR sys.emp;');
+  run('GRANT INSERT, UPDATE, DELETE ON sys.emp TO dba1;');
+  run('CONNECT dba1/dba1');
+  return { sh, run };
+}
+
 const fga = (run: (sql: string) => string, where = '1 = 1'): string =>
   run(`SELECT policy_name, statement_type, sql_text FROM dba_fga_audit_trail WHERE ${where} ORDER BY entryid;`);
 
@@ -70,7 +79,7 @@ describe('DBMS_FGA.ADD_POLICY validates and stores what it is given', () => {
 
 describe('what a fine-grained policy records', () => {
   it('audit_condition is evaluated on the rows the statement reaches', () => {
-    const { run } = lab();
+    const { run } = readerLab();
     run("EXEC DBMS_FGA.ADD_POLICY('SYS', 'EMP', 'PC', 'SAL > 50', 'SAL');");
     run('SELECT sal FROM emp WHERE id = 2;');
     expect(fga(run)).toContain('no rows selected');
@@ -79,7 +88,7 @@ describe('what a fine-grained policy records', () => {
   });
 
   it('audit_column: a query that does not reference it is not audited; ANY and ALL differ', () => {
-    const { run } = lab();
+    const { run } = readerLab();
     run("EXEC DBMS_FGA.ADD_POLICY('SYS', 'EMP', 'PA', NULL, 'SAL, DEP', NULL, NULL, TRUE, 'SELECT', NULL, DBMS_FGA.ANY_COLUMNS);");
     run("EXEC DBMS_FGA.ADD_POLICY('SYS', 'EMP', 'PL', NULL, 'SAL, DEP', NULL, NULL, TRUE, 'SELECT', NULL, DBMS_FGA.ALL_COLUMNS);");
     run('SELECT id FROM emp;');
@@ -93,7 +102,7 @@ describe('what a fine-grained policy records', () => {
   });
 
   it('INSERT is judged on the values inserted, DELETE and UPDATE on the rows they reach', () => {
-    const { run } = lab();
+    const { run } = readerLab();
     run("EXEC DBMS_FGA.ADD_POLICY('SYS', 'EMP', 'PI', 'SAL > 500', NULL, NULL, NULL, TRUE, 'INSERT, UPDATE, DELETE');");
     run("INSERT INTO emp VALUES (3, 10, 'X');");
     run("INSERT INTO emp VALUES (4, 900, 'Y');");
@@ -106,7 +115,7 @@ describe('what a fine-grained policy records', () => {
   });
 
   it('the statement text is kept only by the EXTENDED trails', () => {
-    const { run } = lab();
+    const { run } = readerLab();
     run("EXEC DBMS_FGA.ADD_POLICY('SYS', 'EMP', 'PD', NULL, NULL, NULL, NULL, TRUE, 'SELECT', DBMS_FGA.DB);");
     run("EXEC DBMS_FGA.ADD_POLICY('SYS', 'EMP', 'PE', NULL, NULL, NULL, NULL, TRUE, 'SELECT', DBMS_FGA.DB + DBMS_FGA.EXTENDED);");
     run('SELECT * FROM emp;');
@@ -116,7 +125,7 @@ describe('what a fine-grained policy records', () => {
   });
 
   it('an XML policy writes V$XML_AUDIT_TRAIL, not DBA_FGA_AUDIT_TRAIL', () => {
-    const { run } = lab();
+    const { run } = readerLab();
     run("EXEC DBMS_FGA.ADD_POLICY('SYS', 'EMP', 'PX', NULL, NULL, NULL, NULL, TRUE, 'SELECT', DBMS_FGA.XML);");
     run('SELECT * FROM emp;');
     expect(fga(run)).toContain('no rows selected');
@@ -124,17 +133,17 @@ describe('what a fine-grained policy records', () => {
   });
 
   it('the event handler runs with the schema, the object and the policy', () => {
-    const { run } = lab();
+    const { run } = readerLab();
     run('CREATE TABLE hlog (o VARCHAR2(30), n VARCHAR2(30), p VARCHAR2(30));');
     run('CREATE OR REPLACE PROCEDURE fga_handler (s VARCHAR2, o VARCHAR2, p VARCHAR2) AS BEGIN INSERT INTO hlog VALUES (s, o, p); END;');
-    run("EXEC DBMS_FGA.ADD_POLICY('SYS', 'EMP', 'PH', NULL, NULL, 'SYS', 'FGA_HANDLER');");
+    run("EXEC DBMS_FGA.ADD_POLICY('SYS', 'EMP', 'PH', NULL, NULL, 'DBA1', 'FGA_HANDLER');");
     run('SELECT * FROM emp;');
     expect(run('SELECT o, n, p FROM hlog;')).toMatch(/SYS\s+EMP\s+PH/);
     expect(run("SELECT pf_function FROM dba_audit_policies WHERE policy_name = 'PH';")).toMatch(/FGA_HANDLER/);
   });
 
   it('a disabled policy records nothing, an enabled one again (witness)', () => {
-    const { run } = lab();
+    const { run } = readerLab();
     run("EXEC DBMS_FGA.ADD_POLICY('SYS', 'EMP', 'PS');");
     run("EXEC DBMS_FGA.DISABLE_POLICY('SYS', 'EMP', 'PS');");
     run('SELECT * FROM emp;');
@@ -144,14 +153,14 @@ describe('what a fine-grained policy records', () => {
     expect(fga(run)).toMatch(/PS\s+SELECT/);
   });
 
-  it('DBA_FGA_AUDIT_TRAIL carries the documented columns and the unified trail shows the hit', () => {
-    const { run } = lab();
+  it('DBA_FGA_AUDIT_TRAIL carries the documented columns and the unified trail stays out of it in mixed mode', () => {
+    const { run } = readerLab();
     run("EXEC DBMS_FGA.ADD_POLICY('SYS', 'EMP', 'PU');");
     run('SELECT * FROM emp;');
     run('SET PAGESIZE 1000');
     expect(run('SELECT session_id, db_user, userhost, object_schema, object_name, scn, statementid, entryid, dbid FROM dba_fga_audit_trail;'))
-      .toMatch(/SYS\s+\S+\s+SYS\s+EMP/);
-    expect(run("SELECT audit_type, fga_policy_name FROM unified_audit_trail WHERE fga_policy_name = 'PU';")).toMatch(/FineGrainedAudit\s+PU/);
+      .toMatch(/DBA1\s+\S+\s+SYS\s+EMP/);
+    expect(run("SELECT audit_type, fga_policy_name FROM unified_audit_trail WHERE fga_policy_name = 'PU';")).toContain('no rows selected');
   });
 });
 
@@ -172,7 +181,7 @@ describe('DBMS_AUDIT_MGMT keeps its contract', () => {
   });
 
   it('the last archive timestamp decides what is deleted, FALSE deletes everything, events are logged', () => {
-    const { run } = lab();
+    const { run } = readerLab();
     run('AUDIT TABLE;');
     run('CREATE TABLE m1 (id NUMBER);');
     run('CREATE TABLE m2 (id NUMBER);');
@@ -228,9 +237,10 @@ describe('DBMS_AUDIT_MGMT keeps its contract', () => {
   });
 
   it('the unified trail is cleaned with the same package', () => {
-    const { run } = lab();
+    const { run } = readerLab();
     run('CREATE AUDIT POLICY cl ACTIONS SELECT ON sys.emp;');
     run('AUDIT POLICY cl;');
+    run('CONNECT dba1/dba1');
     run('SELECT * FROM emp;');
     expect(run("SELECT COUNT(*) FROM unified_audit_trail WHERE unified_audit_policies = 'CL';")).toMatch(/\b1\b/);
     run('EXEC DBMS_AUDIT_MGMT.CLEAN_AUDIT_TRAIL(DBMS_AUDIT_MGMT.AUDIT_TRAIL_UNIFIED, FALSE);');

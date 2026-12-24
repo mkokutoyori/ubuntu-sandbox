@@ -75,7 +75,7 @@ async function bench(): Promise<Bench> {
   linux.powerOn();
   win.powerOn();
   new Cable('c1').connect(linux.getPort('eth0')!, win.getPort('eth0')!);
-  await linux.executeCommand('ip -6 addr add fd00::1/64 dev eth0');
+  await linux.executeCommand('sudo ip -6 addr add fd00::1/64 dev eth0');
   const sh = PowerShellSubShell.create(win).subShell;
   return {
     linux,
@@ -92,8 +92,8 @@ async function linuxPair(): Promise<{ readonly first: LinuxPC; readonly second: 
   first.powerOn();
   second.powerOn();
   new Cable('c1').connect(first.getPort('eth0')!, second.getPort('eth0')!);
-  await first.executeCommand('ip -6 addr add fd00::1/64 dev eth0');
-  await second.executeCommand('ip -6 addr add fd00::2/64 dev eth0');
+  await first.executeCommand('sudo ip -6 addr add fd00::1/64 dev eth0');
+  await second.executeCommand('sudo ip -6 addr add fd00::2/64 dev eth0');
   return { first, second };
 }
 
@@ -247,21 +247,21 @@ describe('Remove-NetIPAddress with an IPv4 address', () => {
 describe('ip -6 addr del on a Linux host', () => {
   it('removes the address the way ip -6 addr add put it', async () => {
     const { linux } = await bench();
-    expect(await linux.executeCommand('ip -6 addr del fd00::1/64 dev eth0')).toBe('');
+    expect(await linux.executeCommand('sudo ip -6 addr del fd00::1/64 dev eth0')).toBe('');
     expect(await linux.executeCommand('ip -6 addr show dev eth0')).not.toContain('fd00::1');
   });
 
   it('removes the route of the prefix with the last address that covers it', async () => {
     const { linux } = await bench();
     expect(await linux.executeCommand('ip -6 route')).toContain('fd00::/64 dev eth0');
-    await linux.executeCommand('ip -6 addr del fd00::1/64 dev eth0');
+    await linux.executeCommand('sudo ip -6 addr del fd00::1/64 dev eth0');
     expect(await linux.executeCommand('ip -6 route')).not.toContain('fd00::/64');
   });
 
   it('keeps the route while another address covers the prefix', async () => {
     const { linux } = await bench();
-    await linux.executeCommand('ip -6 addr add fd00::2/64 dev eth0');
-    await linux.executeCommand('ip -6 addr del fd00::1/64 dev eth0');
+    await linux.executeCommand('sudo ip -6 addr add fd00::2/64 dev eth0');
+    await linux.executeCommand('sudo ip -6 addr del fd00::1/64 dev eth0');
     expect(await linux.executeCommand('ip -6 route')).toContain('fd00::/64 dev eth0');
     const addresses = await linux.executeCommand('ip -6 addr show dev eth0');
     expect(addresses).toContain('inet6 fd00::2/64');
@@ -270,8 +270,8 @@ describe('ip -6 addr del on a Linux host', () => {
 
   it('keeps the route of another interface that carries the same prefix', async () => {
     const { linux } = await bench();
-    await linux.executeCommand('ip -6 addr add fd00::5/64 dev eth1');
-    await linux.executeCommand('ip -6 addr del fd00::1/64 dev eth0');
+    await linux.executeCommand('sudo ip -6 addr add fd00::5/64 dev eth1');
+    await linux.executeCommand('sudo ip -6 addr del fd00::1/64 dev eth0');
     const routes = await linux.executeCommand('ip -6 route');
     expect(routes).toContain('fd00::/64 dev eth1');
     expect(routes).not.toContain('fd00::/64 dev eth0');
@@ -279,9 +279,9 @@ describe('ip -6 addr del on a Linux host', () => {
 
   it('tells two prefixes of different lengths apart when they start at the same address', async () => {
     const { linux } = await bench();
-    await linux.executeCommand('ip -6 addr add fd00::2/48 dev eth0');
+    await linux.executeCommand('sudo ip -6 addr add fd00::2/48 dev eth0');
     expect(await linux.executeCommand('ip -6 route')).toContain('fd00::/48 dev eth0');
-    await linux.executeCommand('ip -6 addr del fd00::1/64 dev eth0');
+    await linux.executeCommand('sudo ip -6 addr del fd00::1/64 dev eth0');
     const routes = await linux.executeCommand('ip -6 route');
     expect(routes).toContain('fd00::/48 dev eth0');
     expect(routes).not.toContain('fd00::/64 dev eth0');
@@ -290,18 +290,18 @@ describe('ip -6 addr del on a Linux host', () => {
   it('stops answering the neighbours at the address it gave up', async () => {
     const { first, second } = await linuxPair();
     expect(await second.executeCommand('ping -6 -c 1 fd00::1')).toMatch(/1 received/);
-    await first.executeCommand('ip -6 addr del fd00::1/64 dev eth0');
+    await first.executeCommand('sudo ip -6 addr del fd00::1/64 dev eth0');
     expect(await second.executeCommand('ping -6 -c 1 fd00::1')).not.toMatch(/1 received/);
   });
 
   it('refuses an address it does not carry, in the words of the kernel (witness)', async () => {
     const { linux } = await bench();
-    expect(await linux.executeCommand('ip -6 addr del fd00::9/64 dev eth0'))
+    expect(await linux.executeCommand('sudo ip -6 addr del fd00::9/64 dev eth0'))
       .toBe('RTNETLINK answers: Cannot assign requested address');
   });
 
   it('names a device that does not exist, as the kernel does', async () => {
     const { linux } = await bench();
-    expect(await linux.executeCommand('ip -6 addr del fd00::1/64 dev eth9')).toBe('Cannot find device "eth9"');
+    expect(await linux.executeCommand('sudo ip -6 addr del fd00::1/64 dev eth9')).toBe('Cannot find device "eth9"');
   });
 });

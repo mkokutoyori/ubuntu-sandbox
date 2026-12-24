@@ -51,10 +51,10 @@ async function lab(): Promise<{ pc: LinuxPC; session: LinuxTerminalSession }> {
   const pc = new LinuxPC('linux-pc', 'PC1');
   const srv = new LinuxServer('linux-server', 'SRV');
   new Cable('c').connect(pc.getPort('eth0')!, srv.getPort('eth0')!);
-  await pc.executeCommand('ip addr add 10.0.0.1/24 dev eth0');
-  await pc.executeCommand('ip link set eth0 up');
-  await srv.executeCommand('ip addr add 10.0.0.2/24 dev eth0');
-  await srv.executeCommand('ip link set eth0 up');
+  await pc.executeCommand('sudo ip addr add 10.0.0.1/24 dev eth0');
+  await pc.executeCommand('sudo ip link set eth0 up');
+  await srv.executeCommand('sudo ip addr add 10.0.0.2/24 dev eth0');
+  await srv.executeCommand('sudo ip link set eth0 up');
   await srv.executeCommand('iptables -A INPUT -p tcp --dport 80 -j DROP');
   await srv.executeCommand('iptables -A INPUT -p udp --dport 53 -j DROP');
   return { pc, session: new LinuxTerminalSession('t', pc) };
@@ -232,8 +232,8 @@ describe('le terminal Windows a le meme defaut et la meme correction', () => {
     const srv = new LinuxServer('linux-server', 'SRV');
     new Cable('c').connect(pc.getPort('eth0')!, srv.getPort('eth0')!);
     await pc.executeCommand('netsh interface ip set address "Ethernet" static 10.0.0.1 255.255.255.0');
-    await srv.executeCommand('ip addr add 10.0.0.2/24 dev eth0');
-    await srv.executeCommand('ip link set eth0 up');
+    await srv.executeCommand('sudo ip addr add 10.0.0.2/24 dev eth0');
+    await srv.executeCommand('sudo ip link set eth0 up');
     await srv.executeCommand('iptables -A INPUT -p tcp --dport 80 -j DROP');
     return { session: new WindowsTerminalSession('w', pc) };
   }

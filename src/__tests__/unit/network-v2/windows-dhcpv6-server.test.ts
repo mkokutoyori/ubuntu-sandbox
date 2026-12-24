@@ -117,7 +117,7 @@ describe('Add/Get/Set/Remove-DhcpServerv6Scope', () => {
 describe('bail DHCPv6 sur le fil', () => {
   it('un client Linux obtient une adresse du prefixe du scope', async () => {
     const { c1, shell } = await withScope();
-    const out = await c1.executeCommand('dhclient -6 -v eth0');
+    const out = await c1.executeCommand('sudo dhclient -6 -v eth0');
     expect(out).toContain('DHCPv6 REPLY');
     expect(await run(shell, 'Get-DhcpServerv6Lease')).toContain('2001:db8:1:');
     expect(c1.getDhcpv6Lease('eth0')?.address).toMatch(/^2001:db8:1:/);
@@ -125,21 +125,21 @@ describe('bail DHCPv6 sur le fil', () => {
 
   it('deux clients recoivent deux adresses distinctes', async () => {
     const { c1, c2 } = await withScope();
-    await c1.executeCommand('dhclient -6 eth0');
-    await c2.executeCommand('dhclient -6 eth0');
+    await c1.executeCommand('sudo dhclient -6 eth0');
+    await c2.executeCommand('sudo dhclient -6 eth0');
     expect(c1.getDhcpv6Lease('eth0')?.address).not.toBe(c2.getDhcpv6Lease('eth0')?.address);
   });
 
   it('la duree valide du scope se retrouve dans le bail cote client', async () => {
     const { c1, shell } = await withScope();
     await run(shell, 'Set-DhcpServerv6Scope -Prefix 2001:db8:1:: -PreferredLifetime "1.00:00:00" -ValidLifetime "2.00:00:00"');
-    await c1.executeCommand('dhclient -6 eth0');
+    await c1.executeCommand('sudo dhclient -6 eth0');
     expect(c1.getDhcpv6Lease('eth0')).toMatchObject({ preferredLifetime: 86400, validLifetime: 172800, t1: 43200, t2: 69120 });
   });
 
   it('Renew, Release et Decline passent par le serveur Windows', async () => {
     const { c1, dhcp } = await withScope();
-    await c1.executeCommand('dhclient -6 eth0');
+    await c1.executeCommand('sudo dhclient -6 eth0');
     expect(c1.renewDhcpv6Lease('eth0')).toBe('extended');
     expect(c1.releaseDhcpv6Lease('eth0')).toBe(true);
     expect(dhcp.getDhcpServerRole()!.v6.getLeases()).toEqual([]);
@@ -154,7 +154,7 @@ describe('bail DHCPv6 sur le fil', () => {
   it('Get-DhcpServerv6Lease -Prefix filtre ; Remove-DhcpServerv6Lease efface', async () => {
     const { c1, shell } = await withScope();
     await run(shell, 'Add-DhcpServerv6Scope -Prefix 2001:db8:9:: -Name AUTRE');
-    await c1.executeCommand('dhclient -6 eth0');
+    await c1.executeCommand('sudo dhclient -6 eth0');
     const address = c1.getDhcpv6Lease('eth0')!.address!;
     expect(await run(shell, 'Get-DhcpServerv6Lease -Prefix 2001:db8:9::')).not.toContain(address);
     expect(await run(shell, 'Get-DhcpServerv6Lease -Prefix 2001:db8:1::')).toContain(address);
@@ -168,7 +168,7 @@ describe('exclusions et reservations', () => {
     const { c1, shell } = await withScope();
     await run(shell, 'Add-DhcpServerv6ExclusionRange -Prefix 2001:db8:1:: -StartRange 2001:db8:1::2 -EndRange 2001:db8:1::ffff');
     expect(await run(shell, 'Get-DhcpServerv6ExclusionRange -Prefix 2001:db8:1::')).toContain('2001:db8:1::ffff');
-    await c1.executeCommand('dhclient -6 eth0');
+    await c1.executeCommand('sudo dhclient -6 eth0');
     const last = ipv6ToBigInt(new IPv6Address(c1.getDhcpv6Lease('eth0')!.address!));
     expect((last & 0xffffffffffffffffn) > 0xffffn).toBe(true);
   });
@@ -177,7 +177,7 @@ describe('exclusions et reservations', () => {
     const { c1, shell } = await withScope();
     const duid = `"00-03-00-01-${c1.getPorts()[0].getMAC().toString().replace(/:/g, '-')}"`;
     await run(shell, `Add-DhcpServerv6Reservation -Prefix 2001:db8:1:: -IPAddress 2001:db8:1::abcd -ClientDuid ${duid} -Iaid 1 -Name c1`);
-    await c1.executeCommand('dhclient -6 eth0');
+    await c1.executeCommand('sudo dhclient -6 eth0');
     expect(c1.getDhcpv6Lease('eth0')?.address).toBe('2001:db8:1::abcd');
     expect(await run(shell, 'Get-DhcpServerv6Reservation -Prefix 2001:db8:1::')).toContain('2001:db8:1::abcd');
   });
@@ -186,7 +186,7 @@ describe('exclusions et reservations', () => {
     const { c1, c2, shell } = await withScope();
     const duid = `"00-03-00-01-${c1.getPorts()[0].getMAC().toString().replace(/:/g, '-')}"`;
     await run(shell, `Add-DhcpServerv6Reservation -Prefix 2001:db8:1:: -IPAddress 2001:db8:1::2 -ClientDuid ${duid} -Iaid 1`);
-    await c2.executeCommand('dhclient -6 eth0');
+    await c2.executeCommand('sudo dhclient -6 eth0');
     expect(c2.getDhcpv6Lease('eth0')?.address).not.toBe('2001:db8:1::2');
   });
 
@@ -208,7 +208,7 @@ describe('options DNS et liste de recherche', () => {
   it('Set-DhcpServerv6OptionValue sur le scope : le client recoit DNS et domaine', async () => {
     const { c1, shell } = await withScope();
     await run(shell, 'Set-DhcpServerv6OptionValue -Prefix 2001:db8:1:: -DnsServer 2001:db8:53::1 -DomainSearchList corp.local');
-    await c1.executeCommand('dhclient -6 eth0');
+    await c1.executeCommand('sudo dhclient -6 eth0');
     expect(await c1.executeCommand('cat /etc/resolv.conf')).toContain('2001:db8:53::1');
     expect(await run(shell, 'Get-DhcpServerv6OptionValue -Prefix 2001:db8:1::')).toContain('2001:db8:53::1');
   });
@@ -216,7 +216,7 @@ describe('options DNS et liste de recherche', () => {
   it('option au niveau serveur : herite par les scopes qui n en definissent pas', async () => {
     const { c1, shell } = await withScope();
     await run(shell, 'Set-DhcpServerv6OptionValue -DnsServer 2001:db8:53::2');
-    await c1.executeCommand('dhclient -6 eth0');
+    await c1.executeCommand('sudo dhclient -6 eth0');
     expect(await c1.executeCommand('cat /etc/resolv.conf')).toContain('2001:db8:53::2');
   });
 

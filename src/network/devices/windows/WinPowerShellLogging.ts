@@ -17,8 +17,8 @@
  * tapé. D'où l'intérêt de le lire dans une investigation.
  */
 
-import { readRegistryValue, type RegistryValueReader } from './registryValue';
-import { psVersionTable, POWERSHELL_HOME } from '@/powershell/runtime/PSEnvironment';
+import { policyValue, registryPolicyAt, type PowerShellPolicySource } from '@/powershell/policySettings';
+import { psVersionTable } from '@/powershell/runtime/PSEnvironment';
 
 export const SCRIPT_BLOCK_LOGGING_KEY =
   'HKLM\\SOFTWARE\\Policies\\Microsoft\\PowerShellCore\\ScriptBlockLogging';
@@ -43,78 +43,6 @@ function enabledWhenOne(raw: unknown): boolean {
   if (raw === undefined || raw === null) return false;
   const text = String(raw).trim().toLowerCase();
   return text !== '' && text !== '0' && text !== '0x0' && text !== 'false';
-}
-
-export interface PowerShellPolicySource {
-  readonly registry: RegistryValueReader;
-  readFile(path: string): string | null;
-  readonly userConfigPath: string;
-}
-
-export const SYSTEM_CONFIG_PATH = `${POWERSHELL_HOME}\\powershell.config.json`;
-
-type PolicySection = 'ScriptBlockLogging' | 'Transcription' | 'ModuleLogging';
-
-const SECTION_SETTINGS: Record<PolicySection, readonly string[]> = {
-  ScriptBlockLogging: ['EnableScriptBlockLogging', 'EnableScriptBlockInvocationLogging'],
-  Transcription: ['EnableTranscripting', 'EnableInvocationHeader', 'OutputDirectory'],
-  ModuleLogging: ['EnableModuleLogging', 'ModuleNames'],
-};
-
-const CORE_POLICY_ROOT = 'SOFTWARE\\Policies\\Microsoft\\PowerShellCore';
-const WINDOWS_POWERSHELL_POLICY_ROOT = 'SOFTWARE\\Policies\\Microsoft\\Windows\\PowerShell';
-const FALLBACK_VALUE = 'UseWindowsPowerShellPolicySetting';
-
-function hasAnySetting(values: Record<string, unknown>, section: PolicySection): boolean {
-  const present = new Set(Object.keys(values).map((name) => name.toLowerCase()));
-  return SECTION_SETTINGS[section].some((name) => present.has(name.toLowerCase()));
-}
-
-interface RegistryPolicy {
-  readonly path: string;
-  readonly values: Record<string, unknown>;
-}
-
-function registryPolicyAt(source: PowerShellPolicySource, section: PolicySection): RegistryPolicy | null {
-  for (const hive of ['HKLM', 'HKCU']) {
-    const corePath = `${hive}\\${CORE_POLICY_ROOT}\\${section}`;
-    const core = source.registry.getItemPropertyValues(corePath);
-    if (core === null || core === undefined) continue;
-    const useWindowsPolicy = Number(readRegistryValue(source.registry, corePath, FALLBACK_VALUE)) === 1;
-    const path = useWindowsPolicy ? `${hive}\\${WINDOWS_POWERSHELL_POLICY_ROOT}\\${section}` : corePath;
-    const values = useWindowsPolicy ? source.registry.getItemPropertyValues(path) : core;
-    if (values !== null && values !== undefined && hasAnySetting(values, section)) return { path, values };
-  }
-  return null;
-}
-
-function registryPolicy(source: PowerShellPolicySource, section: PolicySection): Record<string, unknown> | null {
-  return registryPolicyAt(source, section)?.values ?? null;
-}
-
-function configFilePolicy(source: PowerShellPolicySource, section: PolicySection): Record<string, unknown> | null {
-  for (const path of [SYSTEM_CONFIG_PATH, source.userConfigPath]) {
-    const text = source.readFile(path);
-    if (text === null) continue;
-    try {
-      const policies = (JSON.parse(text) as { PowerShellPolicies?: Record<string, unknown> }).PowerShellPolicies;
-      const entry = policies === undefined ? undefined : Object.entries(policies).find(([name]) => name.toLowerCase() === section.toLowerCase())?.[1];
-      if (entry !== null && typeof entry === 'object' && hasAnySetting(entry as Record<string, unknown>, section)) return entry as Record<string, unknown>;
-    } catch {
-      continue;
-    }
-  }
-  return null;
-}
-
-function policyValue(source: PowerShellPolicySource, section: PolicySection, name: string): unknown {
-  const policy = registryPolicy(source, section) ?? configFilePolicy(source, section);
-  if (policy === null) return undefined;
-  const wanted = name.toLowerCase();
-  for (const [key, value] of Object.entries(policy)) {
-    if (key.toLowerCase() === wanted) return value;
-  }
-  return undefined;
 }
 
 export function isScriptBlockLoggingEnabled(source: PowerShellPolicySource): boolean {

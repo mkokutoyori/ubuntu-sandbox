@@ -1,6 +1,6 @@
 import type { SysCtlResult } from '../LinuxProcessCommands';
 import { refusalReason, type PolkitDecision, type PolkitQuestion } from '../polkit/Polkit';
-import { MANAGE_UNITS, MANAGE_UNIT_FILES, RELOAD_DAEMON, policyMessage } from '../polkit/PolkitPolicies';
+import { MANAGE_UNITS, MANAGE_UNIT_FILES, RELOAD_DAEMON, SET_ENVIRONMENT, policyMessage } from '../polkit/PolkitPolicies';
 import { fullUnitName } from './DependencyGraph';
 
 export interface ManagerCall extends PolkitQuestion {
@@ -9,13 +9,20 @@ export interface ManagerCall extends PolkitQuestion {
   readonly decisive: boolean;
 }
 
-const JOB_OF_VERB: ReadonlyMap<string, string> = new Map([
-  ['start', 'start'], ['stop', 'stop'], ['restart', 'restart'], ['reload', 'reload'], ['isolate', 'start'],
-  ['reload-or-restart', 'restart'], ['force-reload', 'restart'], ['try-restart', 'restart'], ['condrestart', 'restart'],
-  ['condreload', 'restart'], ['reload-or-try-restart', 'restart'], ['try-reload-or-restart', 'restart'],
+const JOB_TYPES: ReadonlyMap<string, string> = new Map([
+  ['start', 'start'], ['stop', 'stop'], ['condstop', 'stop'], ['reload', 'reload'], ['restart', 'restart'],
+  ['try-restart', 'try-restart'], ['condrestart', 'try-restart'], ['reload-or-restart', 'reload-or-restart'],
+  ['try-reload-or-restart', 'reload-or-try-restart'], ['reload-or-try-restart', 'reload-or-try-restart'],
+  ['condreload', 'reload-or-try-restart'], ['force-reload', 'reload-or-try-restart'], ['isolate', 'start'],
 ]);
 
-const UNIT_FILE_VERBS: ReadonlySet<string> = new Set(['enable', 'disable', 'mask', 'unmask']);
+export const jobTypeOf = (verb: string): string => JOB_TYPES.get(verb) ?? 'start';
+
+const jobMessageWord = (jobType: string): string => (jobType.endsWith('restart') ? 'restart' : jobType);
+
+const TARGET_OF_VERB: ReadonlyMap<string, string> = new Map([['rescue', 'rescue.target'], ['emergency', 'emergency.target'], ['default', 'default.target']]);
+
+const UNIT_FILE_VERBS: ReadonlySet<string> = new Set(['enable', 'disable', 'reenable', 'mask', 'unmask', 'link', 'preset', 'revert']);
 const JOB_WITH_NOW: ReadonlyMap<string, string> = new Map([['enable', 'start'], ['disable', 'stop'], ['mask', 'stop']]);
 const OPTIONS_WITH_VALUE: ReadonlySet<string> = new Set(['-s', '--signal', '--kill-who', '--job-mode', '-M', '-H', '-n', '-o', '-p', '-t']);
 
@@ -42,9 +49,10 @@ function callPerUnit(
   }));
 }
 
-function jobCalls(args: readonly string[], verb: string, job: string): ManagerCall[] {
-  return callPerUnit(args, MANAGE_UNITS, (unit) => `Authentication is required to ${job} '${unit}'.`, (unit, reason) => [
-    `Failed to ${verb} ${unit}: ${reason}`,
+function jobCalls(args: readonly string[], verb: string): ManagerCall[] {
+  const job = jobTypeOf(verb);
+  return callPerUnit(args, MANAGE_UNITS, (unit) => `Authentication is required to ${jobMessageWord(job)} '${unit}'.`, (unit, reason) => [
+    `Failed to ${job} ${unit}: ${reason}`,
     `See system logs and 'systemctl status ${unit}' for details.`,
   ]);
 }
@@ -52,23 +60,40 @@ function jobCalls(args: readonly string[], verb: string, job: string): ManagerCa
 const wholeCommand = (action: string, message: string, refusal: (reason: string) => string): ManagerCall =>
   ({ action, message, refusal: (reason) => [refusal(reason)], withoutIt: null, decisive: true });
 
+const reloadAfter = (args: readonly string[]): ManagerCall[] => (args.includes('--no-reload') ? [] : [{
+  ...wholeCommand(RELOAD_DAEMON, policyMessage(RELOAD_DAEMON), (reason) => `Failed to reload daemon: ${reason}`), withoutIt: [], decisive: false,
+}]);
+
 export function managerCallsOf(args: readonly string[]): ManagerCall[] {
   const verb = args.find((word) => !word.startsWith('-')) ?? '';
   const words = args.slice(args.indexOf(verb));
-  const job = JOB_OF_VERB.get(verb);
-  if (job !== undefined) return jobCalls(words, verb, job);
+  if (JOB_TYPES.has(verb)) return jobCalls(words, verb);
+  const target = TARGET_OF_VERB.get(verb);
+  if (target !== undefined) return jobCalls(['isolate', target], 'isolate').map((call) => ({ ...call, withoutIt: null, decisive: true }));
   if (UNIT_FILE_VERBS.has(verb)) {
     if (operandsOf(words).length === 0) return [];
     const now = args.includes('--now') ? JOB_WITH_NOW.get(verb) : undefined;
     return [
       wholeCommand(MANAGE_UNIT_FILES, policyMessage(MANAGE_UNIT_FILES), (reason) => `Failed to ${verb} unit: ${reason}`),
-      ...(args.includes('--no-reload') ? [] : [{
-        ...wholeCommand(RELOAD_DAEMON, policyMessage(RELOAD_DAEMON), (reason) => `Failed to reload daemon: ${reason}`), withoutIt: [], decisive: false,
-      }]),
-      ...(now === undefined ? [] : jobCalls(words, now, now).map((call) => ({ ...call, withoutIt: ['--now'] }))),
+      ...reloadAfter(args),
+      ...(now === undefined ? [] : jobCalls(words, now).map((call) => ({ ...call, withoutIt: ['--now'] }))),
     ];
   }
   switch (verb) {
+    case 'set-default':
+      return operandsOf(words).length === 0 ? [] : [
+        wholeCommand(MANAGE_UNIT_FILES, policyMessage(MANAGE_UNIT_FILES), (reason) => `Failed to set default target: ${reason}`), ...reloadAfter(args),
+      ];
+    case 'add-wants':
+    case 'add-requires':
+      return operandsOf(words).length < 2 ? [] : [
+        wholeCommand(MANAGE_UNIT_FILES, policyMessage(MANAGE_UNIT_FILES), (reason) => `Failed to add dependency: ${reason}`), ...reloadAfter(args),
+      ];
+    case 'set-environment':
+    case 'unset-environment':
+    case 'import-environment':
+      return [wholeCommand(SET_ENVIRONMENT, policyMessage(SET_ENVIRONMENT),
+        (reason) => `Failed to ${verb === 'import-environment' ? 'import' : 'set'} environment: ${reason}`)];
     case 'daemon-reload':
     case 'daemon-reexec':
       return [wholeCommand(RELOAD_DAEMON, policyMessage(RELOAD_DAEMON), (reason) => `Failed to reload daemon: ${reason}`)];

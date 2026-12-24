@@ -70,6 +70,12 @@ export class ServiceRuns {
     return this.live.has(name) || this.awaitsRestart(name);
   }
 
+  startCommandLine(unit: LinuxService): string | null {
+    const settings = unit.settings;
+    const main = settings?.commands.start?.[0];
+    return settings === undefined || main === undefined ? null : this.programs.argumentsOf(identityOf(unit), settings, main).join(' ');
+  }
+
   awaitsRestart(name: string): boolean {
     return this.waiting.has(name);
   }

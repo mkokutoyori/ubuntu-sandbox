@@ -45,8 +45,8 @@ async function lab() {
   new Cable('ab').connect(a.getPort('FastEthernet0/1') as never, b.getPort('FastEthernet0/1') as never);
   await cfg(a, fabric('10.0.0.1', '10.0.0.2'));
   await cfg(b, fabric('10.0.0.2', '10.0.0.1'));
-  await host.executeCommand('ip link set eth0 up');
-  await host.executeCommand('ip addr add 10.10.10.1/24 dev eth0');
+  await host.executeCommand('sudo ip link set eth0 up');
+  await host.executeCommand('sudo ip addr add 10.10.10.1/24 dev eth0');
   const mac = host.getPorts()[0].getMAC().toString().toLowerCase();
   let cable: Cable | null = null;
   const settle = async (): Promise<void> => {

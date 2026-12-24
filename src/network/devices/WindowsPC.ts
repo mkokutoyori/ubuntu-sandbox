@@ -14,6 +14,7 @@
  * session level, not at the device level. This device only handles cmd.exe.
  */
 
+import type { NetUtilityRun } from '@/terminal/commands/ListenerControlUtility';
 import { DEFENDER_SERVICE, DefenderEngine } from './windows/defender/DefenderEngine';
 import { DEFENDER_LOG, DEFENDER_SOURCE } from './windows/defender/DefenderEvents';
 import { cmdMpCmdRun } from './windows/defender/WinMpCmdRun';
@@ -50,7 +51,8 @@ import { likeDate } from '@/powershell/runtime/dotnetDateTime';
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 
 import { WINDOWS_DHCP_CLIENT_PERSONALITY } from '../dhcp/DhcpClientPersonality';
-import { EndHost, type TracerouteHopResult } from './EndHost';
+import { EndHost } from './EndHost';
+import type { TraceHopHooks } from './host/traceHops';
 import { LacpAgent } from '@/network/lacp/LacpAgent';
 import type { NicTeam, TeamMember, TeamNic } from './windows/WindowsNicTeam';
 import {
@@ -166,10 +168,11 @@ import {
 import {
   isScriptBlockLoggingEnabled, isScriptBlockInvocationLoggingEnabled, SCRIPT_BLOCK_INVOCATION_STARTED, SCRIPT_BLOCK_INVOCATION_COMPLETED,
   isTranscriptionEnabled, isInvocationHeaderEnabled, invocationHeader, minimalTranscriptHeader, transcriptEpilogue, transcriptDirectory,
-  transcriptFileName, transcriptHeader, scriptBlockId, type PowerShellPolicySource, type TranscriptHeaderFields,
+  transcriptFileName, transcriptHeader, scriptBlockId, type TranscriptHeaderFields,
   POWERSHELL_OPERATIONAL_LOG, POWERSHELL_PROVIDER, SCRIPT_BLOCK_LOGGED, PIPELINE_EXECUTION_DETAIL,
   loggedModuleNames, moduleIsLogged, pipelineExecutionDetailMessage,
 } from './windows/WinPowerShellLogging';
+import { userConfigPath, type PowerShellPolicySource } from '@/powershell/policySettings';
 import { POWERSHELL_PROCESS_ID, POWERSHELL_HOST_APPLICATION } from '@/powershell/runtime/PSEnvironment';
 import { moduleOfCommand, positionalParameterNames, pipelineParameterName, pipelinePropertyParameterNames, canonicalCommandName } from './windows/PowerShellModuleExports';
 import type { PipelineAuditPort } from './windows/PipelineAuditPort';
@@ -213,6 +216,7 @@ import { cmdWhoami } from './windows/WinWhoami';
 import { cmdNetHelpmsg, systemError } from './windows/WinNetMessages';
 import { cmdNetUser, cmdNetLocalgroup, cmdNetGroup, type NetUserContext } from './windows/WinNetUser';
 import { renderTaskDefinition } from './windows/ScheduledTaskDefinition';
+import { scheduledTaskOf, snapshotScheduledTask, type ScheduledTaskSnapshot } from './windows/ScheduledTaskSnapshot';
 import type { DirectoryAuditPort } from './windows/DirectoryAuditPort';
 import { cmdIcacls } from './windows/WinIcacls';
 import { cmdTasklist as cmdTasklistDynamic } from './windows/WinTasklist';
@@ -492,6 +496,10 @@ export interface ElevatedLaunch {
   readonly program: string;
   readonly commandArguments: string;
   readonly account: string;
+}
+
+function refusalSeenBy(offered: { username: string; password: string } | undefined, error: string): string {
+  return offered === undefined && error === WINRM_BAD_CREDENTIALS ? WINRM_ACCESS_DENIED : error;
 }
 
 export class WindowsPC extends EndHost implements UserAccountHost {
@@ -1140,7 +1148,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         const file = this.fs.readFile(path);
         return file.ok && file.content !== undefined ? file.content : null;
       },
-      userConfigPath: `C:\\Users\\${this.userMgr.currentUser}\\Documents\\PowerShell\\powershell.config.json`,
+      userConfigPath: userConfigPath(`C:\\Users\\${this.userMgr.currentUser}`),
     };
   }
 
@@ -1347,6 +1355,18 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private startScheduledTaskTicker(): void {
     if (this.taskTimer !== null) return;
     this.taskTimer = this.hostTimers.setInterval(() => this.runDueWork(TASK_TICK_MS), TASK_TICK_MS);
+    this.armScheduledTaskTrigger();
+  }
+
+  savedScheduledTasks(): ScheduledTaskSnapshot[] {
+    return [...this.scheduledTasks.values()].map(snapshotScheduledTask);
+  }
+
+  restoreScheduledTasks(saved: readonly ScheduledTaskSnapshot[]): void {
+    const now = this.simulatedDate();
+    this.scheduledTasks.clear();
+    for (const task of saved) this.scheduledTasks.set(task.taskName.toLowerCase(), scheduledTaskOf(task, now));
+    this.sweepMissedScheduledRuns(now);
     this.armScheduledTaskTrigger();
   }
 
@@ -1910,6 +1930,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.servicePortProjection?.declareEndpoint(declaration);
   }
 
+  private heldByOwnDirectory(username: string): boolean {
+    const sam = username.slice(username.lastIndexOf('\\') + 1).split('@')[0];
+    return this.getDirectoryStore()?.getUser(sam) != null;
+  }
+
   private isDomainController(): boolean {
     return Boolean(this.getDirectoryStore());
   }
@@ -2276,6 +2301,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       configuration: this.smbServerConfiguration,
       now: () => this.simulatedDate().getTime(),
       hostname: this.hostname,
+      heldByDirectory: (u) => this.heldByOwnDirectory(u),
       domainAuth: (u, p) => this.tryDomainAuth(u, p),
       dfsNamespaces: () => this.getDfsNamespaceRole(),
       networkTokenFiltered: (u) => this.uacFiltersToken(u, 'network'),
@@ -2296,6 +2322,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   getWinRmServerHandler(): WinRmServerHandler {
     return new WinRmServerHandler({
       userMgr: this.userMgr,
+      heldByDirectory: (u) => this.heldByOwnDirectory(u),
       domainAuth: (u, p) => this.tryDomainAuth(u, p),
       wec: { receiveForwardedEvent: (subscriptionId, sourceMachine, event) => this.receiveForwardedEvent(subscriptionId, sourceMachine, event) },
       kerberos: this.kerberosServiceIdentity(),
@@ -2518,7 +2545,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
     const own = this.networkIdentity();
     const authentication = this.winRmAuthentication(computerName, credential) ?? { credential: { username: own.account, password: own.secret } };
-    return runWinRmRequest({ tcpStack: this.getTcpStack(), targetIp: target.toString(), request, workstation: this.hostname, ...authentication });
+    const outcome = runWinRmRequest({ tcpStack: this.getTcpStack(), targetIp: target.toString(), request, workstation: this.hostname, ...authentication });
+    return outcome.error === undefined ? outcome : { ...outcome, error: refusalSeenBy(credential, outcome.error) };
   }
 
   private runShutdown(args: string[]): string {
@@ -2936,11 +2964,12 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       serverName: request.computerName, trustAnchors: this.getTrustedCertificateAuthorities(),
       skipCaCheck: request.skipCaCheck === true, skipCnCheck: request.skipCnCheck === true, clockMs: () => this.getSystemClockMs(),
     };
-    return WinRmRunspace.open({
+    const opening = WinRmRunspace.open({
       tcpStack: this.getTcpStack(), targetIp, pathAlive: peerLiveness(this, targetIp), workstation: this.hostname,
       port: request.port ?? Number(this.winrm.setting(['Client', 'DefaultPorts'], tls === undefined ? 'HTTP' : 'HTTPS')
         ?? (tls === undefined ? WINRM_HTTP_PORT : WINRM_HTTPS_PORT)), ...(tls === undefined ? {} : { tls }), ...authentication,
     });
+    return opening.ok === false ? { ok: false, error: refusalSeenBy(request.credential, opening.error) } : opening;
   }
 
   journaled<T>(start: () => StartedWork<T>): T | null {
@@ -2987,6 +3016,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       return { ok: false, error: 'Invoke-WebRequest : The certificate has no private key available in the machine store.' };
     }
     if (credential !== null) args.push('--cert', CLIENT_CERTIFICATE_PATH);
+    if (options.userAgent !== undefined) args.push('-A', options.userAgent);
     if (options.method !== undefined) args.push('-X', options.method);
     for (const [name, value] of Object.entries(options.headers ?? {})) args.push('-H', `${name}: ${value}`);
     if (options.body !== undefined) args.push('--data-raw', options.body);
@@ -3237,7 +3267,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   openElevatedSession(account: string): WindowsShellSession {
-    return this.openShellSession({ user: account, cwd: ELEVATED_START_DIRECTORY, elevated: true, account });
+    const env = new Map(this.getEnvVars());
+    if (account !== this.userMgr.currentUser) for (const [name, value] of this.wellKnownEnv(account)) env.set(name, value);
+    return this.openShellSession({ user: account, cwd: ELEVATED_START_DIRECTORY, env, elevated: true, account });
   }
 
   private currentLogon(): TokenLogon {
@@ -4502,8 +4534,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return { netbios: m.netbiosName, dns: m.dnsName };
   }
 
-  wellKnownEnv(): Map<string, string> {
-    const u = this.userMgr.currentUser || 'User';
+  wellKnownEnv(user = this.userMgr.currentUser): Map<string, string> {
+    const u = user || 'User';
     const host = this.hostname;
     const domain = this.logonDomainNames();
     const out = new Map<string, string>([
@@ -5072,7 +5104,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   _oracleBootstrap: ((args: string[], stdin?: string) => SqlPlusRun | null) | null = null;
-  _oracleTnsping: ((args: string[]) => string) | null = null;
+  _oracleTnsping: ((args: string[]) => NetUtilityRun) | null = null;
 
   installOracleInstantClient(directory = 'C:\\oracle\\instantclient_19_23', options: { administrator?: boolean } = {}): void {
     this.fs.mkdirp(directory);
@@ -5091,14 +5123,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return this.fs.createFile(this.fs.normalizePath(path.replace(/\//g, '\\'), this.cwd), content).ok;
   }
 
-  oracleClientFile(name: string): string | null {
+  oracleClientFile(name: string): { readonly path: string; readonly content: string } | null {
     const explicit = this.getEnvVars().get('TNS_ADMIN');
     const directories = explicit !== undefined && explicit !== ''
       ? [explicit]
       : (this.getEnvVars().get('PATH') ?? '').split(';').map((entry) => entry.trim()).filter((entry) => entry !== '').map((entry) => `${entry.replace(/\\$/, '')}\\network\\admin`);
     for (const directory of directories) {
-      const content = this.readOracleClientPath(`${directory}\\${name}`);
-      if (content !== null) return content;
+      const path = `${directory}\\${name}`;
+      const content = this.readOracleClientPath(path);
+      if (content !== null) return { path, content };
     }
     return null;
   }
@@ -5122,7 +5155,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private runOracleClient(program: 'sqlplus' | 'tnsping', args: string[], stdin?: string): string {
     if (!this.oracleClientProgramPresent(program)) return `'${program}' is not recognized as an internal or external command,\noperable program or batch file.`;
-    if (program === 'tnsping') return this._oracleTnsping?.(args) ?? '';
+    if (program === 'tnsping') {
+      const ping = this._oracleTnsping?.(args) ?? { output: '', exitCode: 1 };
+      this.commandExitStatus = ping.exitCode;
+      return ping.output.replace(/\n$/, '');
+    }
     const run = this._oracleBootstrap?.(args, stdin) ?? null;
     if (run !== null) {
       this.commandExitStatus = run.exitCode;
@@ -5786,10 +5823,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         this.executePingSequence(target, count, timeout, ttl, opts),
       executeTraceroute: (
         target: IPAddress, maxHops?: number, timeoutMs?: number,
-        hooks?: { onHop?: (hop: TracerouteHop) => void; shouldStop?: () => boolean },
+        hooks?: { onHop?: (hop: TracerouteHop) => void; shouldStop?: () => boolean; compressedWaitMs?: number; probesInSequence?: boolean },
       ) => this.executeTraceroute(
         target, maxHops, timeoutMs ?? 500, 3, 1,
-        hooks as { onHop?: (hop: TracerouteHopResult) => void; shouldStop?: () => boolean } | undefined,
+        hooks as TraceHopHooks | undefined,
       ) as Promise<TracerouteHop[]>,
 
       reverseLookup: (ip: string): string | null => this.resolveAddressName(ip),
@@ -5891,11 +5928,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       resolveHostname6: (name: string) => this.resolveHostname6(name),
       executeTraceroute6: (
         target: IPv6Address, maxHops?: number, timeoutMs?: number,
-        hooks?: { onHop?: (hop: TracerouteHop) => void; shouldStop?: () => boolean },
+        hooks?: { onHop?: (hop: TracerouteHop) => void; shouldStop?: () => boolean; compressedWaitMs?: number; probesInSequence?: boolean },
         sourceIp?: IPv6Address,
       ) => this.executeTraceroute6(
         target, maxHops, timeoutMs ?? 500, 3, 1,
-        hooks as { onHop?: (hop: TracerouteHopResult) => void; shouldStop?: () => boolean } | undefined,
+        hooks as TraceHopHooks | undefined,
         { kind: 'icmp' }, sourceIp === undefined ? {} : { sourceIp6: sourceIp },
       ) as Promise<TracerouteHop[]>,
 
@@ -6789,7 +6826,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return {
       signal: this._activeShellSession?.foregroundAbort?.signal,
       resolveHostname: (name: string, family?: CurlIpFamily): Promise<string | null> =>
-        resolveCurlName(name, family ?? null, { v4: (n) => this.resolveHostname(n), v6: (n) => this.resolveHostname6(n) }),
+        resolveCurlName(name, family ?? null, { v4: (n) => this.resolveHostname(n), v6: (n) => this.resolveHostname6(n), destinations: this.destinationSelectionPort() }),
       tcpStack: () => this.getTcpStack(),
       interfaceAddress: (name: string): string | null => this.getPorts().find(port => port.getName() === name)?.getIPAddress()?.toString() ?? null,
       ownsAddress: (address: string): boolean => {

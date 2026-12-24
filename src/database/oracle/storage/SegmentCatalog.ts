@@ -1,3 +1,4 @@
+import { indexOwnerOf } from '../../engine/storage/BaseStorage';
 import type { OracleStorage } from '../OracleStorage';
 import { allocateExtents, allocatePartitionExtents, indexSegmentBlocks, storedValueLength, tableHighWaterBlocks } from './BlockModel';
 import type { StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
@@ -40,18 +41,18 @@ export function estimateTablespaceUsedBytes(storage: OracleStorage, tablespace: 
   const target = tablespace.toUpperCase();
   let blocks = 0;
   for (const meta of storage.getAllTables()) {
-    if (storage.tablespaceOf(meta) !== target) continue;
     if (meta.segmentCreated !== true && meta.rowCount === 0) continue;
+    const home = storage.tablespaceOf(meta);
     const peak = Math.max(meta.peakRowCount ?? 0, meta.rowCount);
     const rowLength = averageRowLengthOf(meta);
-    if (meta.partitioning) {
+    if (home === target && meta.partitioning) {
       const populated = meta.partitioning.partitions.filter(p => p.segmentCreated === true).length;
       blocks += populated * allocatePartitionExtents(tableHighWaterBlocks(peak, rowLength)).reduce((sum, b) => sum + b, 0);
-    } else {
+    } else if (home === target) {
       blocks += allocateExtents(tableHighWaterBlocks(peak, rowLength), uniformBlocksOf(storage, target)).reduce((sum, b) => sum + b, 0);
     }
-    for (const index of storage.getIndexes(meta.schema)) {
-      if (index.tableName.toUpperCase() !== meta.name.toUpperCase()) continue;
+    for (const index of storage.getIndexes(meta.schema, meta.name)) {
+      if ((index.tablespace?.toUpperCase() ?? home) !== target) continue;
       blocks += allocateExtents(indexSegmentBlocks(peak, DEFAULT_KEY_LENGTH), uniformBlocksOf(storage, target)).reduce((sum, b) => sum + b, 0);
     }
   }
@@ -118,8 +119,8 @@ export function tableSegments(storage: OracleStorage, meta: TableMeta, peak = Ma
     const tableBlocks = tableHighWaterBlocks(peak, rowLength);
     segments.push({ owner: meta.schema, name: meta.name, type: 'TABLE', tablespace, usedBlocks: tableBlocks, extentBlocks: allocateExtents(tableBlocks, uniformBlocksOf(storage, tablespace)) });
   }
-  for (const index of storage.getIndexes(meta.schema)) {
-    if (index.tableName.toUpperCase() !== meta.name.toUpperCase()) continue;
+  for (const index of storage.getIndexes(meta.schema, meta.name)) {
+    const owner = indexOwnerOf(index, meta.schema);
     const keyLength = keyLengthOf(meta, rows, index.columns);
     if (partitions && index.local) {
       partitions.forEach((partition, position) => {
@@ -127,7 +128,7 @@ export function tableSegments(storage: OracleStorage, meta: TableMeta, peak = Ma
         if (count === 0 && partition.segmentCreated !== true) return;
         const used = indexSegmentBlocks(count, keyLength);
         segments.push({
-          owner: meta.schema, name: index.name, partition: partition.name, type: 'INDEX PARTITION',
+          owner, name: index.name, partition: partition.name, type: 'INDEX PARTITION',
           tablespace: partition.tablespace ?? tablespace, usedBlocks: used, extentBlocks: allocateExtents(used),
         });
       });
@@ -135,7 +136,7 @@ export function tableSegments(storage: OracleStorage, meta: TableMeta, peak = Ma
     }
     const used = indexSegmentBlocks(peak, keyLength);
     const home = index.tablespace?.toUpperCase() ?? tablespace;
-    segments.push({ owner: meta.schema, name: index.name, type: 'INDEX', tablespace: home, usedBlocks: used, extentBlocks: allocateExtents(used, uniformBlocksOf(storage, home)) });
+    segments.push({ owner, name: index.name, type: 'INDEX', tablespace: home, usedBlocks: used, extentBlocks: allocateExtents(used, uniformBlocksOf(storage, home)) });
   }
   return segments;
 }
@@ -156,7 +157,9 @@ export function quotaRows(
 export function quotaBytesUsed(storage: OracleStorage, owner: string, tablespace: string, recycled: readonly SegmentDescription[] = []): number {
   const ownerName = owner.toUpperCase();
   const tablespaceName = tablespace.toUpperCase();
-  return [...storage.getAllTables().filter(meta => meta.schema.toUpperCase() === ownerName).flatMap(meta => tableSegments(storage, meta)), ...recycled]
+  const indexedElsewhere = new Set(storage.getIndexes(ownerName).filter(index => index.tableSchema !== undefined).map(index => `${index.tableSchema}.${index.tableName}`));
+  const concerned = (meta: TableMeta): boolean => meta.schema.toUpperCase() === ownerName || indexedElsewhere.has(`${meta.schema.toUpperCase()}.${meta.name.toUpperCase()}`);
+  return [...storage.getAllTables().filter(concerned).flatMap(meta => tableSegments(storage, meta)), ...recycled]
     .filter(segment => segment.owner.toUpperCase() === ownerName && segment.tablespace.toUpperCase() === tablespaceName)
     .reduce((sum, segment) => sum + segmentBytes(segment), 0);
 }

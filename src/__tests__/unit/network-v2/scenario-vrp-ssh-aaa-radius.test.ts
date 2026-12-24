@@ -61,8 +61,8 @@ async function configureRouterBase(ar1: HuaweiRouter): Promise<void> {
 }
 
 async function configureClientAndRadiusServer(client: LinuxPC, radiusSrv: LinuxServer): Promise<void> {
-  await client.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
-  await radiusSrv.executeCommand('ifconfig eth0 10.0.0.3 netmask 255.255.255.0');
+  await client.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+  await radiusSrv.executeCommand('sudo ifconfig eth0 10.0.0.3 netmask 255.255.255.0');
 }
 
 describe('Scénario 6 — SSH et AAA sur équipements Huawei', () => {
@@ -197,7 +197,7 @@ describe('Scénario 6 — SSH et AAA sur équipements Huawei', () => {
     it('affiche une session SSH réelle pendant son exécution', async () => {
       const { ar1, client } = buildLab();
       await configureRouterBase(ar1);
-      await client.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await client.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const out = await client.executeCommand('ssh admin@10.0.0.1 "display ssh server session"', 'Admin@123\n');
       expect(out).toContain('admin');

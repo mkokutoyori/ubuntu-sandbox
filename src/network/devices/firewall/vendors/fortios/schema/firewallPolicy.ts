@@ -1,7 +1,8 @@
 import { POLICY_REFERENCE_ATTRIBUTES } from './firewallPolicyReference';
+import { interfaceHeldByGroup, nameAlreadyUsed } from './rejections';
 import {
   choice, count, enable, reference, refList, text, word,
-  type FortiCommitContext, type FortiObjectView, type FortiTableSpec,
+  type FortiAttributeSpec, type FortiCommitContext, type FortiObjectView, type FortiRejection, type FortiSchemaEnvironment, type FortiTableSpec,
 } from './types';
 import type { SecurityRule, TcpSessionWithoutSyn } from '../../../model/SecurityRule';
 
@@ -45,6 +46,32 @@ function takesPoolname6(object: FortiObjectView): boolean {
   return usesIpPool(object) && isIpv6Policy(object) && !translatesNat64(object);
 }
 
+const NOT_IN_DATASOURCE: FortiRejection = { lines: ['entry not found in datasource'], code: -3 };
+
+function nat64PoolOnly(value: string, object?: FortiObjectView, environment?: FortiSchemaEnvironment): FortiRejection | null {
+  if (object === undefined || environment === undefined || !translatesNat64(object)) return null;
+  return environment.setting(`firewall ippool/${value}`, 'nat64')[0] === 'enable' ? null : NOT_IN_DATASOURCE;
+}
+
+function nat64VipOnly(value: string, object?: FortiObjectView, environment?: FortiSchemaEnvironment): FortiRejection | null {
+  if (object === undefined || environment === undefined || !translatesNat64(object)) return null;
+  const members = environment.setting(`firewall vipgrp6/${value}`, 'member').filter(member => member !== '');
+  const vips = members.length > 0 ? members : [value];
+  return vips.some(vip => environment.setting(`firewall vip6/${vip}`, 'nat64')[0] === 'enable') ? null : NOT_IN_DATASOURCE;
+}
+
+function nat64Refusal(object: FortiObjectView): string | undefined {
+  if (!translatesNat64(object)) return undefined;
+  if (['srcaddr', 'dstaddr', 'srcaddr6'].some(name => object.effective(name).length === 0)) {
+    return 'IPv4 and IPv6 addresses must be specified when NAT64 is enable.\nobject check operator error, -651, discard the setting';
+  }
+  if (object.effective('dstaddr6').length === 0) return 'dstaddr6 MUST be set.\nobject check operator error, -651, discard the setting';
+  if (policyOwnsNat(object) && (!usesIpPool(object) || object.effective('poolname').length === 0)) {
+    return 'Should set poolname when NAT64 is enabled.\nobject set operator error, -651 discard the setting';
+  }
+  return undefined;
+}
+
 function denies(object: FortiObjectView): boolean {
   return object.effective('action')[0] === 'deny';
 }
@@ -71,6 +98,44 @@ function attributManquant(object: FortiObjectView): string | undefined {
   return undefined;
 }
 
+const DISPLAY_ORDER: readonly string[] = [
+  'policyid',
+  ...'status name uuid srcintf dstintf action nat64 nat46 ztna-status srcaddr dstaddr srcaddr6 dstaddr6'.split(' '),
+  ...'internet-service internet-service-name internet-service-custom internet-service-src reputation-minimum'.split(' '),
+  ...'internet-service6 internet-service6-src reputation-minimum6 rtp-nat schedule schedule-timeout policy-expiry'.split(' '),
+  ...'policy-expiry-date service tos-mask tos tos-negate anti-replay dynamic-shaping passive-wan-health-measurement'.split(' '),
+  ...'app-monitor utm-status inspection-mode profile-type profile-protocol-options ssl-ssh-profile av-profile'.split(' '),
+  ...'webfilter-profile dnsfilter-profile emailfilter-profile dlp-profile file-filter-profile ips-sensor'.split(' '),
+  ...'application-list voip-profile ips-voip-filter sctp-filter-profile diameter-filter-profile'.split(' '),
+  ...'virtual-patch-profile logtraffic logtraffic-start capture-packet auto-asic-offload nat pcp-outbound'.split(' '),
+  ...'pcp-inbound permit-any-host permit-stun-host fixedport port-preserve ippool poolname poolname6 session-ttl'.split(' '),
+  ...'vlan-cos-fwd vlan-cos-rev fec wccp groups users disclaimer email-collect natip match-vip match-vip-only'.split(' '),
+  ...'diffserv-copy diffserv-forward diffservcode-forward diffserv-reverse diffservcode-rev tcp-mss-sender'.split(' '),
+  ...'tcp-mss-receiver comments block-notification replacemsg-override-group srcaddr-negate srcaddr6-negate'.split(' '),
+  ...'dstaddr-negate dstaddr6-negate service-negate timeout-send-rst captive-portal-exempt dsri'.split(' '),
+  ...'radius-mac-auth-bypass radius-ip-auth-bypass delay-tcp-npu-session vlan-filter sgt-check send-deny-packet'.split(' '),
+  ...'traffic-shaper traffic-shaper-reverse per-ip-shaper'.split(' '),
+];
+
+function inDisplayOrder(attributes: readonly FortiAttributeSpec[]): readonly FortiAttributeSpec[] {
+  const rank = (attribute: FortiAttributeSpec): number => {
+    const position = DISPLAY_ORDER.indexOf(attribute.name);
+    return position < 0 ? DISPLAY_ORDER.length : position;
+  };
+  return [...attributes].sort((left, right) => rank(left) - rank(right));
+}
+
+const INSPECTING_PROFILES = [
+  'av-profile', 'webfilter-profile', 'dnsfilter-profile', 'file-filter-profile', 'ips-sensor', 'application-list',
+];
+
+function uninspectedNotice(policy: FortiObjectView): string | undefined {
+  if (!usesUtm(policy) || !INSPECTING_PROFILES.some(name => named(policy, name) !== undefined)) return undefined;
+  const inspection = named(policy, 'ssl-ssh-profile') ?? 'no-inspection';
+  return inspection === 'no-inspection'
+    ? "This policy has the following warnings:\nThe non-inspection profile doesn't perform SSL inspection." : undefined;
+}
+
 export const FIREWALL_POLICY: FortiTableSpec = {
   path: ['firewall', 'policy'],
   keyName: 'policyid',
@@ -82,29 +147,29 @@ export const FIREWALL_POLICY: FortiTableSpec = {
   renderOrder: 710,
   maxUserEntries(context) { return context.device.vdomCeiling('firewall-policy'); },
   help: 'Configure IPv4/IPv6 policies.',
-  attributes: [
+  noticeOnLeave: uninspectedNotice,
+  attributes: inDisplayOrder([
     {
       name: 'policyid', help: 'Policy ID.', readOnly: true, quoted: false,
       parts: [{ name: 'policyid', type: 'INT', description: 'Policy ID.' }],
     },
-    word('name', 'Policy name.'),
+    { ...word('name', 'Policy name.'), rejects: nameAlreadyUsed('firewall policy') },
     {
       name: 'uuid', help: 'Universally Unique Identifier.', quoted: false,
       parts: [{ name: 'uuid', type: 'WORD', description: 'UUID.' }],
     },
-    { ...refList('srcintf', 'Incoming (ingress) interface.', INTERFACE_TARGETS), checkedName: 'name' },
-    { ...refList('dstintf', 'Outgoing (egress) interface.', INTERFACE_TARGETS), checkedName: 'name' },
+    { ...refList('srcintf', 'Incoming (ingress) interface.', INTERFACE_TARGETS), checkedName: 'name', rejects: interfaceHeldByGroup },
+    { ...refList('dstintf', 'Outgoing (egress) interface.', INTERFACE_TARGETS), checkedName: 'name', rejects: interfaceHeldByGroup },
     refList('srcaddr', 'Source address and address group names.', ADDRESS_TARGETS),
     refList('dstaddr', 'Destination address and address group names.', [...ADDRESS_TARGETS, 'firewall wildcard-fqdn custom', 'firewall wildcard-fqdn group']),
     refList('srcaddr6', 'Source IPv6 address and address group names.',
       ADDRESS6_TARGETS),
-    refList('dstaddr6', 'Destination IPv6 address and address group names.',
-      DESTINATION6_TARGETS),
+    { ...refList('dstaddr6', 'Destination IPv6 address and address group names.', DESTINATION6_TARGETS), rejects: nat64VipOnly },
     enable('srcaddr-negate', 'When enabled srcaddr specifies what the source address must NOT be.'),
     enable('dstaddr-negate', 'When enabled dstaddr specifies what the destination address must NOT be.'),
     refList('service', 'Service and service group names.', SERVICE_TARGETS),
     enable('service-negate', 'When enabled service specifies what the service must NOT be.'),
-    reference('schedule', 'Schedule name.', SCHEDULE_TARGETS, 'always'),
+    { ...reference('schedule', 'Schedule name.', SCHEDULE_TARGETS, 'always'), showDefault: true },
     choice('action', 'Policy action.', [
       { keyword: 'accept', description: 'Allow session that match this policy.' },
       { keyword: 'deny', description: 'Deny or block sessions that match this policy.' },
@@ -121,6 +186,7 @@ export const FIREWALL_POLICY: FortiTableSpec = {
     },
     {
       ...refList('poolname', 'IP Pool names.', ['firewall ippool']),
+      rejects: nat64PoolOnly,
       availableWhen: takesPoolname,
     },
     {
@@ -223,12 +289,15 @@ export const FIREWALL_POLICY: FortiTableSpec = {
         + 'never match.',
     },
     ...POLICY_REFERENCE_ATTRIBUTES,
-  ],
+  ]),
   onCommit(object, context) {
     const absent = attributManquant(object);
     if (absent !== undefined) {
       return `Attribute '${absent}' MUST be set.`;
     }
+
+    const untranslatable = nat64Refusal(object);
+    if (untranslatable !== undefined) return untranslatable;
 
     const mismatch = profileModeMismatch(object, context);
     if (mismatch) return mismatch;
@@ -274,6 +343,7 @@ export const FIREWALL_POLICY: FortiTableSpec = {
       natEnabled: object.effective('nat')[0] === 'enable',
       nat64Enabled: object.effective('nat64')[0] === 'enable',
       natPool: takesPoolname(object) ? object.effective('poolname')[0] : undefined,
+      natPools: takesPoolname(object) ? [...object.effective('poolname')] : undefined,
       natPool6: takesPoolname6(object) ? [...object.effective('poolname6')] : undefined,
       fixedPort: object.effective('fixedport')[0] === 'enable',
       matchTranslatedDestination: action === 'deny'

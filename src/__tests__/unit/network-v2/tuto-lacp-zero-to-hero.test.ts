@@ -565,32 +565,32 @@ describe('Partie 5 — LACP sur Linux : le bonding', () => {
 
   it('§5.1 le module noyau `bonding` est dans l\'image', async () => {
     const pc = new LinuxPC('linux-pc', 'srv', 0, 0);
-    expect(await pc.executeCommand('modprobe bonding')).toBe('');
+    expect(await pc.executeCommand('sudo modprobe bonding')).toBe('');
     expect(await pc.executeCommand('lsmod')).toContain('bonding');
   });
 
   it('§5.1 le mode 4 est bien `802.3ad` dans l\'ordre du pilote', async () => {
     const pc = new LinuxPC('linux-pc', 'srv', 0, 0);
-    await pc.executeCommand('ip link add bond0 type bond');
-    expect(await pc.executeCommand('ip link set bond0 type bond mode 4')).toBe('');
+    await pc.executeCommand('sudo ip link add bond0 type bond');
+    expect(await pc.executeCommand('sudo ip link set bond0 type bond mode 4')).toBe('');
     expect(await pc.executeCommand('cat /proc/net/bonding/bond0'))
       .toContain('Bonding Mode: IEEE 802.3ad Dynamic link aggregation');
   });
 
   it('§5.1 les sept modes du tutoriel existent', async () => {
     const pc = new LinuxPC('linux-pc', 'srv', 0, 0);
-    await pc.executeCommand('ip link add bond0 type bond');
+    await pc.executeCommand('sudo ip link add bond0 type bond');
     for (const m of ['balance-rr', 'active-backup', 'balance-xor', 'broadcast',
                      '802.3ad', 'balance-tlb', 'balance-alb']) {
-      expect(await pc.executeCommand(`ip link set bond0 type bond mode ${m}`), m).toBe('');
+      expect(await pc.executeCommand(`sudo ip link set bond0 type bond mode ${m}`), m).toBe('');
     }
   });
 
   it('§5.2 `lacp-rate: fast` et `transmit-hash-policy` sont reglables', async () => {
     const pc = new LinuxPC('linux-pc', 'srv', 0, 0);
-    await pc.executeCommand('ip link add bond0 type bond');
+    await pc.executeCommand('sudo ip link add bond0 type bond');
     expect(await pc.executeCommand(
-      'ip link set bond0 type bond mode 802.3ad lacp_rate fast'
+      'sudo ip link set bond0 type bond mode 802.3ad lacp_rate fast'
       + ' xmit_hash_policy layer3+4 miimon 100')).toBe('');
     const out = await pc.executeCommand('cat /proc/net/bonding/bond0');
     expect(out).toContain('LACP rate: fast');
@@ -600,7 +600,7 @@ describe('Partie 5 — LACP sur Linux : le bonding', () => {
 
   it('§5.4 `/proc/net/bonding/bond0` existe et decrit le bond', async () => {
     const pc = new LinuxPC('linux-pc', 'srv', 0, 0);
-    await pc.executeCommand('ip link add bond0 type bond');
+    await pc.executeCommand('sudo ip link add bond0 type bond');
     const out = await pc.executeCommand('cat /proc/net/bonding/bond0');
     expect(out).toContain('Ethernet Channel Bonding Driver:');
     expect(out).toContain('MII Status:');
@@ -616,9 +616,9 @@ describe('Partie 5 — LACP sur Linux : le bonding', () => {
         new Cable(`bond-${i}`).connect(srv.getPort(n)!, sw.getPort(CISCO_PORTS[i])!);
       });
       await joindreGroupe(sw, CISCO_PORTS.slice(0, 2), 'active');
-      await taper(srv, ['ip link add bond0 type bond',
-        'ip link set bond0 type bond mode 802.3ad miimon 100']);
-      for (const n of nics) await srv.executeCommand(`ip link set ${n} master bond0`);
+      await taper(srv, ['sudo ip link add bond0 type bond',
+        'sudo ip link set bond0 type bond mode 802.3ad miimon 100']);
+      for (const n of nics) await srv.executeCommand(`sudo ip link set ${n} master bond0`);
       await vi.advanceTimersByTimeAsync(LACP_PERIODIC_MS);
       expect(await srv.executeCommand('cat /proc/net/bonding/bond0'))
         .toContain('Active Aggregator Info:');
@@ -665,7 +665,7 @@ describe('Partie 6 — LACP sur FortiGate', () => {
     await taper(fw, ['config system interface', 'edit bond1', 'set vdom root', 'set type aggregate',
       'set member port3 port4', 'set lacp-mode active',
       'set ip 10.0.12.1 255.255.255.252', 'next', 'end']);
-    const cfg = await fw.executeCommand('show system interface bond1');
+    const cfg = await fw.executeCommand('show full-configuration system interface bond1');
     expect(cfg).toContain('set type aggregate');
     expect(cfg).toContain('set member "port3" "port4"');
     expect(cfg).toContain('set lacp-mode active');

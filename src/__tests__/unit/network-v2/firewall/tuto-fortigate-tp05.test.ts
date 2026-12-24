@@ -36,11 +36,11 @@ async function laboratoire() {
   new Cable('lan').connect(pcLan.getPort('eth0')!, fgt.getPort('port2')!);
 
   await taper(wan, [
-    'ip addr add 192.168.100.1/24 dev eth0', 'ip link set eth0 up',
+    'sudo ip addr add 192.168.100.1/24 dev eth0', 'sudo ip link set eth0 up',
   ]);
   await taper(pcLan, [
-    'ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.10.1',
+    'sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.10.1',
   ]);
 
   await taper(fgt, [
@@ -111,7 +111,7 @@ describe('TP 5 — router, casser, observer', () => {
   it('etape 3 : la route par defaut se declare et se relit', async () => {
     const { fgt } = await laboratoire();
     propre(await routePrincipale(fgt));
-    const conf = await fgt.executeCommand('show router static 1');
+    const conf = await fgt.executeCommand('show full-configuration router static 1');
     expect(conf).toContain('set gateway 192.168.100.1');
     expect(conf).toContain('set device "port1"');
     expect(conf).toContain('set distance 10');

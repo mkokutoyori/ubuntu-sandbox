@@ -28,7 +28,8 @@ export class FortiDiagnostics {
   resetDebug(): void {
     this.debugFlow.enabled = false;
     this.debugFlow.traceCount = 0;
-    this.debugFlow.showFunctionName = false;
+    this.debugFlow.showFunctionName = true;
+    this.debugFlow.showIprope = false;
     this.debugFlow.showConsole = true;
     this.debugFlow.filter = {};
   }

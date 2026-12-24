@@ -78,6 +78,9 @@
  * le proprietaire du catalogue est un compte REEL — un compte absent
  * rend `ORA-01017` comme sur une vraie base — et ses tables vivent dans
  * SON schema, ou ce banc les cherche desormais.
+ *
+ * AJUSTEMENT APRES LA MESURE DE DUPLICATE SUR RMAN 19.3 : l'auxiliaire doit etre en NOMOUNT, porter
+ * DB_NAME = le nom demande, et les fichiers ne changent de dossier que par DB_FILE_NAME_CONVERT.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -103,6 +106,14 @@ beforeEach(async () => {
 
 const rman = (script: string): string =>
   lab.sh(lab.prod, `printf '${script}\\n' | rman target /`);
+
+const duplicateToDupdb = (): string => {
+  for (const statement of ['SHUTDOWN IMMEDIATE;', 'STARTUP MOUNT;', 'ALTER DATABASE ARCHIVELOG;', 'ALTER DATABASE OPEN;']) lab.sql(lab.prod, statement);
+  for (const statement of ["ALTER SYSTEM SET db_name='DUPDB' SCOPE=SPFILE;", 'SHUTDOWN IMMEDIATE;', 'STARTUP NOMOUNT;']) lab.sql(lab.dr, statement);
+  return lab.sh(lab.prod, `rman target sys/oracle@${lab.prodIp}:1521/ORCL auxiliary sys/oracle@${lab.drIp}:1521/ORCL <<'EOF'
+duplicate target database to dupdb from active database nofilenamecheck db_file_name_convert 'oradata/ORCL','oradata/DUPDB';
+EOF`);
+};
 
 const catalogOf = (): string => `rman/rman@${lab.drIp}:1521/ORCL`;
 
@@ -194,10 +205,7 @@ describe('DUPLICATE ecrit sur la machine auxiliaire', () => {
   });
 
   it('les fichiers du double atterrissent sur l auxiliaire, pas sur la cible', () => {
-    rman('BACKUP DATABASE;');
-    const out = rman(
-      `CONNECT AUXILIARY sys/oracle@${lab.drIp}:1521/ORCL;\\nDUPLICATE TARGET DATABASE TO DUPDB;`);
-    expect(out).toContain('Finished Duplicate Db');
+    expect(duplicateToDupdb()).toContain('Finished Duplicate Db');
 
     const onAuxiliary = lab.sh(lab.dr, 'ls /u01/app/oracle/oradata/DUPDB');
     expect(onAuxiliary).toContain('system01.dbf');
@@ -205,12 +213,11 @@ describe('DUPLICATE ecrit sur la machine auxiliaire', () => {
     expect(lab.sh(lab.prod, 'ls /u01/app/oracle/oradata/DUPDB')).toContain('No such file');
   });
 
-  it('le double porte le CONTENU de la sauvegarde, pas un fichier vide', () => {
+  it('le double porte le CONTENU de la cible, pas un fichier vide', () => {
     lab.sql(lab.prod, 'CREATE TABLE clients (id NUMBER) TABLESPACE users;');
     lab.sql(lab.prod, 'INSERT INTO clients VALUES (7);');
     lab.sql(lab.prod, 'COMMIT;');
-    rman('BACKUP DATABASE;');
-    rman(`CONNECT AUXILIARY sys/oracle@${lab.drIp}:1521/ORCL;\\nDUPLICATE TARGET DATABASE TO DUPDB;`);
+    duplicateToDupdb();
 
     const copied = lab.sh(lab.dr, 'cat /u01/app/oracle/oradata/DUPDB/users01.dbf');
     expect(copied).toContain('CLIENTS');

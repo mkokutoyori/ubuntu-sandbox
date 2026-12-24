@@ -2,6 +2,7 @@ import { RMAN_ERRORS, rmanMessage, rmanStack } from './RmanMessages';
 import { ORACLE_ERRORS, oracleError, osAdditionalInformation } from '@/database/oracle/OracleConfig';
 import type { RmanError } from './RmanError';
 import { ok, err, type Result } from './Result';
+import type { ChannelSessions } from './channelSessions';
 
 const ALLOCATION = /^ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE\s+DEVICE\s+TYPE\s+(DISK|SBT|SBT_TAPE)((?:\s+(?:MAXPIECESIZE\s+\d+\s*[KMG]?|FORMAT\s+'[^']*'|RATE\s+\d+\s*[KMG]?|PARMS\s+'[^']*'|CONNECT\s+(?:'[^']*'|"[^"]*")))*)$/i;
 
@@ -15,7 +16,8 @@ export function isMaintenanceAllocation(statement: string): boolean {
 
 export class MaintenanceChannels {
   private readonly open: string[] = [];
-  private nextSid = 101;
+
+  constructor(private readonly sessions: ChannelSessions) {}
 
   get allocated(): boolean {
     return this.open.length > 0;
@@ -23,7 +25,7 @@ export class MaintenanceChannels {
 
   private attempts = 0;
 
-  allocate(statement: string, failureTime: string, tnsnamesPath: string): Result<string[], RmanError> {
+  allocate(statement: string, failureTime: string): Result<string[], RmanError> {
     const parsed = ALLOCATION.exec(statement.trim());
     const deviceType = parsed?.[1].toUpperCase() === 'DISK' ? 'DISK' : 'SBT_TAPE';
     const attempt = ++this.attempts;
@@ -37,16 +39,17 @@ export class MaintenanceChannels {
     if (alias !== undefined) {
       return err(rmanStack(
         rmanMessage(RMAN_ERRORS.RMAN_12001, `ORA_MAINT_DISK_${attempt}`), RMAN_ERRORS.RMAN_10008, RMAN_ERRORS.RMAN_10003,
-        oracleError(ORACLE_ERRORS.ORA_12154_ALIAS, alias, tnsnamesPath),
+        ORACLE_ERRORS.ORA_12154,
       ));
     }
     const name = `ORA_MAINT_DISK_${attempt}`;
     this.open.push(name);
-    return ok([`allocated channel: ${name}`, `channel ${name}: SID=${this.nextSid++} device type=DISK`]);
+    return ok([`allocated channel: ${name}`, `channel ${name}: SID=${this.sessions.sidOf(name)} device type=DISK`]);
   }
 
   release(): string[] {
     const lines = this.open.map(name => `released channel: ${name}`);
+    this.open.forEach(name => this.sessions.release(name));
     this.open.length = 0;
     this.attempts = 0;
     return lines;

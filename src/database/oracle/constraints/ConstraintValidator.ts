@@ -12,6 +12,7 @@
  * of every INSERT/UPDATE.
  */
 
+import { indexOwnerOf } from '../../engine/storage/BaseStorage';
 import type { BaseStorage, StorageRow, TableMeta, ColumnMeta, ConstraintMeta } from '../../engine/storage/BaseStorage';
 import type { Expression, SelectStatement } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
@@ -119,19 +120,19 @@ export class ConstraintValidator {
   validateUniqueIndexes(
     schema: string, tableName: string, tableMeta: TableMeta, row: StorageRow, excludeRow?: StorageRow,
   ): void {
-    const constraintNames = new Set(tableMeta.constraints.filter(c => c.enabled !== false).map(c => c.name));
+    const constraintNames = new Set(tableMeta.constraints.filter(c => c.enabled !== false).flatMap(c => [`${schema}.${c.name}`, `${c.indexOwner ?? schema}.${c.indexName ?? c.name}`]));
     for (const index of this.storage.getIndexes(schema, tableName)) {
-      if (!index.unique || constraintNames.has(index.name) || index.expressions?.some(e => e != null)) continue;
+      if (!index.unique || constraintNames.has(`${indexOwnerOf(index, schema)}.${index.name}`) || index.expressions?.some(e => e != null)) continue;
       if (index.unusable === true) {
-        throw new OracleError(1502, `index '${schema}.${index.name}' or partition of such index is in unusable state`);
+        throw new OracleError(1502, `index '${indexOwnerOf(index, schema)}.${index.name}' or partition of such index is in unusable state`);
       }
-      this.assertUniqueKey(schema, tableName, tableMeta, index.columns, index.name, row, excludeRow);
+      this.assertUniqueKey(schema, tableName, tableMeta, index.columns, index.name, row, excludeRow, indexOwnerOf(index, schema));
     }
   }
 
   private assertUniqueKey(
     schema: string, tableName: string, tableMeta: TableMeta, columns: readonly string[], name: string,
-    row: StorageRow, excludeRow?: StorageRow,
+    row: StorageRow, excludeRow?: StorageRow, keyOwner = schema,
   ): void {
     const colIndexes = columns.map(cn => tableMeta.columns.findIndex(c => c.name === cn));
     const newKey = colIndexes.map(i => row[i]);
@@ -142,7 +143,7 @@ export class ConstraintValidator {
       if (excludeRow && existing === excludeRow) continue;
       const existingKey = colIndexes.map(i => existing[i]);
       if (newKey.every((v, i) => compareValues(v, existingKey[i]) === 0)) {
-        throw uniqueViolation(schema, name);
+        throw uniqueViolation(keyOwner, name);
       }
     }
   }

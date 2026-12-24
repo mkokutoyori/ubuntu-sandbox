@@ -9,6 +9,8 @@ import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/D
 import { archivedLogBlocks } from '../storage/RecoveryArea';
 import { REDO_BLOCK_SIZE } from '../storage/OracleFileSize';
 import { registerView } from './registry';
+import { contactApplied } from '../dataguard/StandbyContact';
+import type { RuntimeArchivedLogRecord } from './OracleRuntimeState';
 
 registerView({
   name: 'V$ARCHIVED_LOG',
@@ -17,32 +19,21 @@ registerView({
     if (!instance.archiveLogMode) {
       return queryResult(columns(), []);
     }
-    return queryResult(
-      columns(),
-      runtime.archivedLogs.map((l) => [
-        l.recid,
-        instance.stampAt(l.nextTime),
-        l.name,
-        l.thread,
-        l.sequence,
-        l.resetlogsId,
-        new Date(l.firstTime),
-        l.firstScn,
-        l.nextScn,
-        new Date(l.nextTime),
-        'YES',
-        l.deleted ? 'YES' : 'NO',
-        l.deleted ? 'D' : l.expired ? 'X' : l.unavailable ? 'U' : 'A',
-        archivedLogBlocks(l),
-        REDO_BLOCK_SIZE,
-        new Date(l.nextTime),
-        1,
-        'NO',
-        instance.databaseRole === 'PHYSICAL STANDBY' && l.sequence <= instance.appliedSequence ? 'YES' : 'NO',
-        instance.incarnationOfResetlogsId(l.resetlogsId).resetScn,
-        instance.incarnationOfResetlogsId(l.resetlogsId).resetTime,
-      ])
-    );
+    const row = (log: RuntimeArchivedLogRecord, destId: number, standby: boolean, applied: boolean) => {
+      const incarnation = instance.incarnationOfResetlogsId(log.resetlogsId);
+      return [
+        log.recid, instance.stampAt(log.nextTime), log.name, log.thread, log.sequence, log.resetlogsId,
+        new Date(log.firstTime), log.firstScn, log.nextScn, new Date(log.nextTime),
+        'YES', log.deleted ? 'YES' : 'NO', log.deleted ? 'D' : log.expired ? 'X' : log.unavailable ? 'U' : 'A',
+        archivedLogBlocks(log), REDO_BLOCK_SIZE, new Date(log.nextTime), destId, standby ? 'YES' : 'NO', applied ? 'YES' : 'NO',
+        incarnation.resetScn, incarnation.resetTime, log.creator ?? 'ARCH', log.registrar ?? 'ARCH',
+      ];
+    };
+    const rows = [
+      ...runtime.archivedLogs.map((log) => ({ recid: log.recid, cells: row(log, log.registrar === 'RFS' ? 2 : 1, false, instance.logIsApplied(log)) })),
+      ...runtime.shippedLogs.map((log) => ({ recid: log.recid, cells: row(log, log.destId, true, contactApplied(instance.getTransportState(log.destId)?.contact ?? null, log)) })),
+    ];
+    return queryResult(columns(), rows.sort((left, right) => left.recid - right.recid).map(({ cells }) => cells));
   },
 });
 
@@ -69,5 +60,7 @@ function columns() {
     { name: 'APPLIED', dataType: oracleVarchar2(9) },
     { name: 'RESETLOGS_CHANGE#', dataType: oracleNumber(20) },
     { name: 'RESETLOGS_TIME', dataType: oracleDate() },
+    { name: 'CREATOR', dataType: oracleVarchar2(7) },
+    { name: 'REGISTRAR', dataType: oracleVarchar2(7) },
   ];
 }

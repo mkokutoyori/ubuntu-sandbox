@@ -14,6 +14,8 @@ export interface SocketOwner {
 export interface ProcessDirectory {
   get(pid: number): { readonly pid: number; readonly uid: number; readonly comm: string } | undefined;
   firstWithName(comm: string): number | undefined;
+  workersOf(pid: number): readonly number[];
+  mainOf(pid: number): number | undefined;
   socketDescriptorsOf(pid: number): ReadonlyMap<number, number>;
 }
 
@@ -21,6 +23,7 @@ export interface KernelSocketRow {
   readonly entry: SocketEntry;
   readonly state: ProtocolSocketState;
   readonly owner: SocketOwner | null;
+  readonly holders: readonly SocketOwner[];
   readonly queues: TcpQueues;
   readonly listener: TcpListenerQueues | null;
   readonly timer: TcpTimer | null;
@@ -45,18 +48,28 @@ function listenerKey(localAddress: string, localPort: number): string {
   return `${localAddress}|${localPort}`;
 }
 
-export function ownerPidOf(entry: SocketEntry, processes: Pick<ProcessDirectory, 'firstWithName'>): number | undefined {
-  if (entry.pid !== undefined && entry.pid !== 0) return entry.pid;
-  return entry.processName === undefined ? undefined : processes.firstWithName(entry.processName);
+type OwnerDirectory = Pick<ProcessDirectory, 'firstWithName' | 'workersOf' | 'mainOf'>;
+
+function servingPid(pid: number | undefined, processes: OwnerDirectory): number | undefined {
+  return pid === undefined ? undefined : processes.workersOf(pid).at(-1) ?? pid;
+}
+
+export function ownerPidOf(entry: SocketEntry, processes: OwnerDirectory): number | undefined {
+  const pid = entry.pid !== undefined && entry.pid !== 0 ? entry.pid
+    : entry.processName === undefined ? undefined : processes.firstWithName(entry.processName);
+  return entry.state === 'ESTABLISHED' ? servingPid(pid, processes) : pid;
 }
 
 export function socketIdsOwnedBy(
-  table: SocketTable, stack: TcpStack | null, processes: Pick<ProcessDirectory, 'firstWithName'>, pid: number,
+  table: SocketTable, stack: TcpStack | null, processes: OwnerDirectory, pid: number,
 ): number[] {
   const released = new Set((stack?.listSockets() ?? []).filter(isReleased).map(keyOfSocket));
-  return table.getAll()
-    .filter((entry) => ownerPidOf(entry, processes) === pid && !(entry.protocol === 'tcp' && released.has(keyOfEntry(entry))))
-    .map((entry) => entry.id);
+  const main = processes.mainOf(pid);
+  return table.getAll().filter((entry) => {
+    if (entry.protocol === 'tcp' && released.has(keyOfEntry(entry))) return false;
+    const owner = ownerPidOf(entry, processes);
+    return owner === pid || (main !== undefined && owner === main && entry.state === 'LISTEN');
+  }).map((entry) => entry.id);
 }
 
 const isReleased = (socket: TcpSocket): boolean => socket.appClosed || socket.state === 'time-wait';
@@ -98,13 +111,19 @@ export function kernelSocketRows(sources: KernelSocketSources): KernelSocketRow[
     for (const listener of stack.listListeners()) listeners.set(listenerKey(listener.localIp, listener.localPort), listener);
   }
 
+  const holdersOf = (entry: SocketEntry, pid: number | undefined): Pick<KernelSocketRow, 'owner' | 'holders'> => {
+    const owner = ownerOf(entry, pid, processes, descriptors);
+    const sharers = pid === undefined || entry.state !== 'LISTEN' ? [] : [...processes.workersOf(pid)].sort((a, b) => b - a)
+      .map((worker) => ownerOf(entry, worker, processes, descriptors));
+    return { owner, holders: [...sharers, owner].filter((holder) => holder !== null) };
+  };
   const rows: KernelSocketRow[] = [];
   for (const entry of table.getAll()) {
     if (entry.state === 'BOUND') continue;
     const ownerPid = ownerPidOf(entry, processes);
     if (entry.protocol !== 'tcp' || stack === null) {
       rows.push({
-        entry, state: entry.state, owner: ownerOf(entry, ownerPid, processes, descriptors),
+        entry, state: entry.state, ...holdersOf(entry, ownerPid),
         queues: NO_QUEUES, listener: null, timer: null, info: null, facts: null,
       });
       continue;
@@ -112,7 +131,7 @@ export function kernelSocketRows(sources: KernelSocketSources): KernelSocketRow[
     if (entry.state === 'LISTEN') {
       const listener = listeners.get(listenerKey(entry.localAddress, entry.localPort));
       rows.push({
-        entry, state: 'LISTEN', owner: ownerOf(entry, ownerPid, processes, descriptors),
+        entry, state: 'LISTEN', ...holdersOf(entry, ownerPid),
         queues: NO_QUEUES, listener: listener === undefined ? null : stack.listenerQueuesOf(listener),
         timer: null, info: null, facts: null,
       });
@@ -121,7 +140,7 @@ export function kernelSocketRows(sources: KernelSocketSources): KernelSocketRow[
     const socket = connections.get(keyOfEntry(entry));
     if (socket === undefined) {
       rows.push({
-        entry, state: entry.state, owner: ownerOf(entry, ownerPid, processes, descriptors),
+        entry, state: entry.state, ...holdersOf(entry, ownerPid),
         queues: NO_QUEUES, listener: null, timer: null, info: null, facts: null,
       });
       continue;
@@ -130,7 +149,7 @@ export function kernelSocketRows(sources: KernelSocketSources): KernelSocketRow[
     rows.push({
       entry,
       state: socketStateOfTcp(socket.state) ?? entry.state,
-      owner: isReleased(socket) ? null : ownerOf(entry, ownerPid ?? socket.ownerPid ?? socket.pendingListener?.identity.pid, processes, descriptors),
+      ...(isReleased(socket) ? { owner: null, holders: [] } : holdersOf(entry, ownerPid ?? servingPid(socket.ownerPid ?? socket.pendingListener?.identity.pid, processes))),
       queues: stack.queuesOf(socket), listener: null, timer: stack.timerOf(socket),
       info: fullSocket ? stack.infoOf(socket) : null,
       facts: fullSocket ? stack.factsOf(socket) : null,

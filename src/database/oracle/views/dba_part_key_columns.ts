@@ -1,3 +1,4 @@
+import { indexOwnerOf } from '../../engine/storage/BaseStorage';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
 import { columnsOf, rowsOf, type ColumnSpec } from './_columns';
@@ -15,10 +16,10 @@ registerView({
       table.partitioning?.columns.forEach((column, position) => {
         objects.push({ OWNER: table.schema, NAME: table.name, OBJECT_TYPE: 'TABLE', COLUMN_NAME: column, COLUMN_POSITION: position + 1 });
       });
-      for (const index of storage.getIndexes(table.schema)) {
-        if (!index.local || index.tableName.toUpperCase() !== table.name.toUpperCase()) continue;
+      for (const index of storage.getIndexes(table.schema, table.name)) {
+        if (!index.local) continue;
         table.partitioning?.columns.forEach((column, position) => {
-          objects.push({ OWNER: table.schema, NAME: index.name, OBJECT_TYPE: 'INDEX', COLUMN_NAME: column, COLUMN_POSITION: position + 1 });
+          objects.push({ OWNER: indexOwnerOf(index, table.schema), NAME: index.name, OBJECT_TYPE: 'INDEX', COLUMN_NAME: column, COLUMN_POSITION: position + 1 });
         });
       }
     }

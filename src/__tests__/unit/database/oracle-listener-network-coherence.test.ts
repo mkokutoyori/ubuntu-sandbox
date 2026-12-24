@@ -96,9 +96,9 @@ describe('listener.ora drives the listening port', () => {
     const srv = bootOracleServer('oraport');
     const path = '/u01/app/oracle/product/19c/dbhome_1/network/admin/listener.ora';
     const conf = srv.readFileForEditor(path)!;
+    lsnrctl(srv, 'stop');
     srv.writeFileFromEditor(path, conf.replace('(PORT = 1521)', '(PORT = 1530)'));
 
-    lsnrctl(srv, 'stop');
     expect(netstat(srv)).not.toMatch(/:1521\b/);
     lsnrctl(srv, 'start');
 

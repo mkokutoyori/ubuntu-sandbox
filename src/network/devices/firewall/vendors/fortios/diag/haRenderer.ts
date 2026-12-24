@@ -148,6 +148,15 @@ function electionStamp(localStamp: string): string {
   return localStamp.replace(/-/g, '/');
 }
 
+export function renderStandaloneHaDebug(): string {
+  return [
+    'HA information', 'Statistics', '\ttraffic.local = s:0 p:0 b:0', '\ttraffic.total = s:0 p:0 b:0', '\tactivity.ha_id_changes = 2', '\tactivity.fdb  = c:0 q:0', '',
+    'Model=80001, Mode=0 Group=0 Debug=0', 'nvcluster=0, ses_pickup=0, delay=0', '',
+    '[Debug_Zone HA information]', 'HA group member information: is_manage_primary=1.', '',
+    '[Kernel HA information]Silent vcluster bitmap=00000000000000000000000000000000',
+  ].join('\n');
+}
+
 export function renderHaChecksum(ha: HaAgent): string {
   const rows = [
     { serial: ha.serial(), digest: ha.configurationDigest() },

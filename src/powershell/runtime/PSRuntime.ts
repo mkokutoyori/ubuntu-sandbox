@@ -22,7 +22,7 @@ import { PSLexer }  from '@/powershell/lexer/PSLexer';
 import { makePSCredentialFromSecret, isPSCredential, isSecureStringValue, PS_CREDENTIAL_TYPE_NAME } from '@/powershell/credential/PSCredential';
 import { PSParser } from '@/powershell/parser/PSParser';
 import { PS_OPERATOR_PARAMS } from '@/powershell/lexer/PSToken';
-import { PSEnvironment, PSValue, seedBuiltins } from '@/powershell/runtime/PSEnvironment';
+import { PSEnvironment, PSValue, seedBuiltins, seedProfilePaths } from '@/powershell/runtime/PSEnvironment';
 import { expandString, psValueToString, registeredDisplay } from '@/powershell/runtime/PSExpansion';
 import { commentBlockBefore } from '@/powershell/help/CommentHelp';
 import {
@@ -67,6 +67,7 @@ import { AwaitedWork, NativeCommandNeedsAsync, PendingHostStep, nativeArgv, isNa
 import { formatDefault, type PSObject } from '@/network/devices/windows/PSPipeline';
 import type { PSProviders } from '@/powershell/providers/PSProviders';
 import { wildcardMatches, escapeWildcard, unescapeWildcard, hasWildcard } from '@/powershell/runtime/PSWildcard';
+import { INTERNATIONAL_KEY, cultureRecordedIn } from '@/network/devices/windows/WindowsRegionalSettings';
 import type { ICmdlet, ParameterValueKind } from '@/powershell/cmdlets/ICmdlet';
 import type { CmdletContext, IRuntimeRef } from '@/powershell/cmdlets/CmdletContext';
 import type { ProviderFailure } from '@/powershell/cmdlets/core/ProviderFailures';
@@ -484,7 +485,7 @@ const REPLAY_SAFE_VERBS: ReadonlySet<string> = new Set([
 ]);
 const REPLAY_SAFE_NAMES: ReadonlySet<string> = new Set([
   'new-object', 'set-variable', 'new-variable', 'out-null', 'out-string', 'write-output', 'add-member',
-  'invoke-command', 'new-pssession', 'remove-pssession', 'enter-pssession',
+  'invoke-command', 'invoke-webrequest', 'new-pssession', 'remove-pssession', 'enter-pssession',
 ]);
 
 function replaySafe(cmdlet: { readonly name: string; readonly nativeProgram?: true }): boolean {
@@ -538,6 +539,10 @@ interface RemoteInvocation {
   settled: number;
 }
 
+function replyKey(request: string, turn: number): string {
+  return `${request}#${turn}`;
+}
+
 export class PSRuntime {
   private readonly lexer: PSLexer;
   private readonly parser: PSParser;
@@ -549,15 +554,18 @@ export class PSRuntime {
     statements: PSStatement[]; traps: PSTrapStatement[];
     index: number; mark: number; results: NativeResult[];
     driven: boolean; awaited: Map<string, unknown>; dirty: boolean;
-    ordinal: number; remote: RemoteInvocation | null;
+    ordinal: number; asked: Map<string, number>; remote: RemoteInvocation | null;
   } | null = null;
 
   readonly replayAwait: ReplayAwait = {
-    awaited: <T>(key: string, work: () => Promise<T>): { readonly value: T } | null => {
+    awaited: <T>(request: string, work: () => Promise<T>): { readonly value: T } | null => {
       const run = this.interactive;
       if (run === null || !run.driven) return null;
+      const turn = run.asked.get(request) ?? 0;
+      run.asked.set(request, turn + 1);
+      const key = replyKey(request, turn);
       if (run.awaited.has(key)) return { value: run.awaited.get(key) as T };
-      if (run.dirty) return null;
+      if (run.dirty) return this.latestReply<T>(run.awaited, request, turn);
       throw new AwaitedWork(key, work);
     },
     journaled: <T>(start: () => StartedWork<T>): { readonly value: T } | null => {
@@ -574,6 +582,14 @@ export class PSRuntime {
       throw new AwaitedWork(key, () => started.pending);
     },
   };
+
+  private latestReply<T>(replies: ReadonlyMap<string, unknown>, request: string, turn: number): { readonly value: T } | null {
+    for (let earlier = turn - 1; earlier >= 0; earlier--) {
+      const key = replyKey(request, earlier);
+      if (replies.has(key)) return { value: replies.get(key) as T };
+    }
+    return null;
+  }
 
   /** AST cache: same source code → reuse the parsed program. */
   private readonly astCache = new Map<string, PSProgram>();
@@ -731,7 +747,7 @@ export class PSRuntime {
     this.parser    = new PSParser();
     this.global    = globalEnv ?? new PSEnvironment();
     if (!globalEnv) {
-      seedBuiltins(this.global);
+      seedBuiltins(this.global, providers.environment?.get('USERPROFILE'));
       this.global.set('__drives__', {
         c:        { Name: 'C',        Root: 'C:\\', Provider: 'FileSystem' },
         d:        { Name: 'D',        Root: 'D:\\', Provider: 'FileSystem' },
@@ -746,6 +762,7 @@ export class PSRuntime {
     }
     this.providers.filesystem?.attachDriveAliases?.(() => this.fileSystemDriveRoots());
     this.seedVersionTableFromRegistry();
+    this.global.set('PSCulture', cultureRecordedIn(this.providers.registry?.getItemPropertyValues?.(INTERNATIONAL_KEY)).name);
   }
 
   /** Register a script file's content for dot-sourcing simulation. */
@@ -1050,7 +1067,7 @@ export class PSRuntime {
       if (statement.type === 'TrapStatement') traps.push(statement as PSTrapStatement);
       else statements.push(statement);
     }
-    this.interactive = { statements, traps, index: 0, mark: 0, results: [], driven, awaited: new Map(), dirty: false, ordinal: 0, remote: null };
+    this.interactive = { statements, traps, index: 0, mark: 0, results: [], driven, awaited: new Map(), dirty: false, ordinal: 0, asked: new Map(), remote: null };
   }
 
   awaitsBareCommand(): boolean {
@@ -1077,6 +1094,8 @@ export class PSRuntime {
     return this.outputLines.join('\n');
   }
 
+  shownBeforeFailure(): string { return this.outputLines.join('\n'); }
+
   resumeInteractive(): string {
     const run = this.interactive;
     if (run === null) return '';
@@ -1086,6 +1105,7 @@ export class PSRuntime {
       this.nativeReplay = { results: run.results, cursor: 0 };
       run.dirty = false;
       run.ordinal = 0;
+      run.asked.clear();
       const network = this.providers.network;
       network?.attachReplayAwait?.(run.driven ? this.replayAwait : null);
       try {
@@ -1255,6 +1275,8 @@ export class PSRuntime {
     return this.locationVariable(name) ?? this.global.get(name);
   }
   setVariable(name: string, value: PSValue): void { this.global.set(name, value); }
+
+  adoptUserProfile(path: string): void { seedProfilePaths(this.global, path); }
 
   hasUserPrompt(): boolean {
     return this.functions.has('prompt');

@@ -105,6 +105,8 @@ export class HaAgent {
 
   role(): HaRole { return this.currentRole; }
 
+  isClustered(): boolean { return this.config.mode !== 'standalone'; }
+
   serial(): string { return this.deps.serial(); }
 
   hostname(): string { return this.deps.hostname(); }
@@ -260,7 +262,7 @@ export class HaAgent {
 
     if (beat.role === 'master' && this.currentRole !== 'master') {
       this.knownPrimary = beat.serial;
-      if (beat.configurationDigest !== this.configurationDigest()) this.deps.applyConfiguration(beat.configuration);
+      if (this.config.syncConfiguration !== false && beat.configurationDigest !== this.configurationDigest()) this.deps.applyConfiguration(beat.configuration);
       if (this.config.sessionPickup && beat.sessionPickup) {
         this.deps.importSessions(beat.sessions);
       }

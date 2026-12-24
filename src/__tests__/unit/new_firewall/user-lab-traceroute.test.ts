@@ -40,7 +40,7 @@ async function configuredLab(): Promise<UserLab> {
   const lab = await loadUserLab();
   await addRoutesToHq(lab);
   await taper(lab.PC1, [
-    'ip route replace default via 192.168.1.99',
+    'sudo ip route replace default via 192.168.1.99',
   ]);
   await taper(lab.Server1, ['systemctl start nginx', 'systemctl start ssh']);
   return lab;
@@ -163,7 +163,7 @@ describe('user lab — WinServer1 traces from the HQ side', () => {
 
   it('Server1\'s capture tells the Windows echo (ttl 128) from its Linux reply (ttl 64)', async () => {
     const lab = await configuredLab();
-    const out = await captureWhile(lab.Server1, 'sudo tcpdump -c 2 -nn -v -i eth0 icmp',
+    const out = await captureWhile(lab.Server1, `sudo tcpdump -c 2 -nn -v -i eth0 icmp and host ${WINSERVER1}`,
       () => lab.WinServer1.executeCommand(`ping -n 1 ${SERVER1}`));
     expect(out).toMatch(/IP \(tos 0x0, ttl 128, id \d+, offset 0, flags \[none\], proto ICMP \(1\), length 60\)\n {4}192\.168\.30\.2 > 192\.168\.30\.4: ICMP echo request, id \d+, seq 1, length 40/);
     expect(out).toMatch(/IP \(tos 0x0, ttl 64, id \d+, offset 0, flags \[none\], proto ICMP \(1\), length 60\)\n {4}192\.168\.30\.4 > 192\.168\.30\.2: ICMP echo reply, id \d+, seq 1, length 40/);

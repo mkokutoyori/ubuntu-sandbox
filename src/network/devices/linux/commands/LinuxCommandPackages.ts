@@ -60,7 +60,7 @@ export const COMMAND_PACKAGES: Readonly<Record<string, string>> = {
   finger: 'finger',
   awk: 'gawk',
   egrep: 'grep', fgrep: 'grep', grep: 'grep', rgrep: 'grep',
-  gunzip: 'gzip', gzip: 'gzip', zcat: 'gzip',
+  gunzip: 'gzip', gzip: 'gzip', zcat: 'gzip', zegrep: 'gzip', zfgrep: 'gzip', zgrep: 'gzip',
   htop: 'htop',
   ifdown: 'ifupdown', ifup: 'ifupdown',
   telnet: 'inetutils-telnet',
@@ -94,7 +94,7 @@ export const COMMAND_PACKAGES: Readonly<Record<string, string>> = {
   chage: 'passwd', chfn: 'passwd', chpasswd: 'passwd', chsh: 'passwd', expiry: 'passwd', gpasswd: 'passwd',
   groupadd: 'passwd', groupdel: 'passwd', groupmod: 'passwd', grpck: 'passwd', passwd: 'passwd', pwck: 'passwd',
   useradd: 'passwd', userdel: 'passwd', usermod: 'passwd', vipw: 'passwd',
-  sendmail: 'postfix',
+  mailq: 'postfix', newaliases: 'postfix', sendmail: 'postfix',
   free: 'procps', kill: 'procps', pgrep: 'procps', pkill: 'procps', pmap: 'procps', slabtop: 'procps',
   sysctl: 'procps', tload: 'procps', top: 'procps', uptime: 'procps', vmstat: 'procps', w: 'procps', watch: 'procps',
   fuser: 'psmisc', killall: 'psmisc', pstree: 'psmisc',
@@ -135,14 +135,23 @@ export function packageOfCommand(name: string): string | undefined {
 }
 /** Les commandes que ce paquet livre — lues, jamais recopiées. */
 export function commandsOfPackage(pkg: string): string[] {
-  const out = new Set<string>();
-  for (const c of CORE_LINUX_COMMANDS) {
-    if (c.package === pkg) out.add(c.name);
-  }
-  for (const [name, owner] of Object.entries(COMMAND_PACKAGES)) {
-    if (owner === pkg) out.add(name);
-  }
-  return [...out].sort();
+  commandsByPackage ??= indexCommandsByPackage();
+  return [...(commandsByPackage.get(pkg) ?? [])].sort();
+}
+
+let commandsByPackage: ReadonlyMap<string, ReadonlySet<string>> | null = null;
+
+function indexCommandsByPackage(): ReadonlyMap<string, ReadonlySet<string>> {
+  const index = new Map<string, Set<string>>();
+  const record = (owner: string | undefined, name: string): void => {
+    if (owner === undefined) return;
+    const names = index.get(owner);
+    if (names === undefined) index.set(owner, new Set([name]));
+    else names.add(name);
+  };
+  for (const command of CORE_LINUX_COMMANDS) record(command.package, command.name);
+  for (const [name, owner] of Object.entries(COMMAND_PACKAGES)) record(owner, name);
+  return index;
 }
 /** Les noms declares des DEUX cotes — la liste doit rester vide. */
 export function doublyDeclaredCommands(): string[] {

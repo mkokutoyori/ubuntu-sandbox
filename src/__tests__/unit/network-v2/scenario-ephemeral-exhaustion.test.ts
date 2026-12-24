@@ -37,9 +37,9 @@ describe('Scénario 13 — Épuisement du pool éphémère sous charge', () => {
     EquipmentRegistry.resetInstance();
   });
 
-  it('sysctl -w net.ipv4.ip_local_port_range="10000 10099" rétrécit effectivement la plage', async () => {
+  it('sudo sysctl -w net.ipv4.ip_local_port_range="10000 10099" rétrécit effectivement la plage', async () => {
     const { client } = await buildLab();
-    const out = await client.executeCommand('sysctl -w net.ipv4.ip_local_port_range="10000 10099"');
+    const out = await client.executeCommand('sudo sysctl -w net.ipv4.ip_local_port_range="10000 10099"');
     expect(out).toMatch(/net\.ipv4\.ip_local_port_range = 10000\t10099/);
     const range = stack(client).getEphemeralRange();
     expect(range.min).toBe(10000);
@@ -50,7 +50,7 @@ describe('Scénario 13 — Épuisement du pool éphémère sous charge', () => {
 
   it('épuisement du pool: après avoir consommé les 100 ports, la 101e connexion échoue avec Cannot assign requested address', async () => {
     const { client } = await buildLab();
-    await client.executeCommand('sysctl -w net.ipv4.ip_local_port_range="10000 10099"');
+    await client.executeCommand('sudo sysctl -w net.ipv4.ip_local_port_range="10000 10099"');
     for (let i = 0; i < 100; i++) {
       const s = stack(client).connect('10.0.0.20', 9000, {});
       expect(s).not.toBeNull();
@@ -62,7 +62,7 @@ describe('Scénario 13 — Épuisement du pool éphémère sous charge', () => {
 
   it('aucun SYN n\'est émis pour la connexion refusée localement — l\'erreur est locale', async () => {
     const { client } = await buildLab();
-    await client.executeCommand('sysctl -w net.ipv4.ip_local_port_range="10000 10009"');
+    await client.executeCommand('sudo sysctl -w net.ipv4.ip_local_port_range="10000 10009"');
     for (let i = 0; i < 10; i++) stack(client).connect('10.0.0.20', 9000, {});
     let dropped: string | null = null;
     const off = (client as any).getBus().subscribe('tcp.segment.dropped', (e) => {
@@ -83,14 +83,14 @@ describe('Scénario 13 — Épuisement du pool éphémère sous charge', () => {
 
   it('ss -tan expose les connexions consommant les ports éphémères — reflète le pool retenu', async () => {
     const { client } = await buildLab();
-    await client.executeCommand('sysctl -w net.ipv4.ip_local_port_range="10000 10029"');
+    await client.executeCommand('sudo sysctl -w net.ipv4.ip_local_port_range="10000 10029"');
     for (let i = 0; i < 30; i++) stack(client).connect('10.0.0.20', 9000, {});
     expect(stack(client).hasFreeEphemeralPort()).toBe(false);
   });
 
   it('la taille exacte du pool détermine le nombre de connexions simultanées possibles', async () => {
     const { client } = await buildLab();
-    await client.executeCommand('sysctl -w net.ipv4.ip_local_port_range="20000 20023"');
+    await client.executeCommand('sudo sysctl -w net.ipv4.ip_local_port_range="20000 20023"');
     let opened = 0;
     for (let i = 0; i < 30; i++) {
       const s = stack(client).connect('10.0.0.20', 9000, {});
@@ -102,7 +102,7 @@ describe('Scénario 13 — Épuisement du pool éphémère sous charge', () => {
 
   it('les connexions maintenues en TIME_WAIT continuent d\'occuper leur port éphémère', async () => {
     const { client } = await buildLab();
-    await client.executeCommand('sysctl -w net.ipv4.ip_local_port_range="30000 30001"');
+    await client.executeCommand('sudo sysctl -w net.ipv4.ip_local_port_range="30000 30001"');
     const s1 = stack(client).connect('10.0.0.20', 9000, {});
     const s2 = stack(client).connect('10.0.0.20', 9000, {});
     expect(s1).not.toBeNull();
@@ -114,7 +114,7 @@ describe('Scénario 13 — Épuisement du pool éphémère sous charge', () => {
 
   it('les ports alloués respectent bien la plage configurée: tous sont dans [10000,10099]', async () => {
     const { client } = await buildLab();
-    await client.executeCommand('sysctl -w net.ipv4.ip_local_port_range="10000 10099"');
+    await client.executeCommand('sudo sysctl -w net.ipv4.ip_local_port_range="10000 10099"');
     const ports: number[] = [];
     for (let i = 0; i < 100; i++) {
       const s = stack(client).connect('10.0.0.20', 9000, {});

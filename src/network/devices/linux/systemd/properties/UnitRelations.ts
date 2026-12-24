@@ -73,7 +73,7 @@ export class UnitRelations {
     const id = fullUnitName(unit.name);
     const type = unitSuffix(unit.name);
     if (type === 'service' || type === 'socket') this.addExecutionDependencies(id, related);
-    if (type === 'service' && settings.has('Sockets')) for (const socket of settings.words('Sockets')) this.link(id, 'Wants', socket);
+    if (type === 'service' && settings.has('Sockets')) for (const socket of settings.words('Sockets')) { this.link(id, 'Wants', socket); this.link(id, 'After', socket); }
     if (!settings.boolean('DefaultDependencies', true)) return;
     if (type === 'target') this.orderAfterPulledUnits(id);
     else this.requireAfter(id, 'sysinit.target');

@@ -37,7 +37,7 @@ const FAILS = /100% packet loss|Destination Host Unreachable/;
 
 async function host(name: string, address: string, gateway: string): Promise<LinuxPC> {
   const pc = new LinuxPC('linux-pc', name, 0, 0);
-  await type(pc, ['ip link set eth0 up', `ip addr add ${address} dev eth0`, `ip route add default via ${gateway}`]);
+  await type(pc, ['sudo ip link set eth0 up', `sudo ip addr add ${address} dev eth0`, `sudo ip route add default via ${gateway}`]);
   return pc;
 }
 
@@ -63,10 +63,10 @@ async function laboratory() {
     'interface FastEthernet0/5', 'switchport mode access', 'switchport access vlan 30', 'end',
   ]);
   await type(direct, [
-    'ip link set eth0 up',
-    'ip link add link eth0 name eth0.40 type vlan id 40',
-    'ip link set eth0.40 up',
-    'ip addr add 192.168.40.50/24 dev eth0.40',
+    'sudo ip link set eth0 up',
+    'sudo ip link add link eth0 name eth0.40 type vlan id 40',
+    'sudo ip link set eth0.40 up',
+    'sudo ip addr add 192.168.40.50/24 dev eth0.40',
   ]);
   await type(fgt, [
     'config system interface',
@@ -127,7 +127,7 @@ describe('FortiGate 802.1Q VLAN interfaces carry tagged traffic', () => {
   it('a deleted VLAN interface stops answering', async () => {
     const { fgt, ten } = await laboratory();
     expect(await ten.executeCommand('ping -c 1 192.168.10.1')).toMatch(PASSES);
-    await type(fgt, ['config system interface', 'delete "port1.10"', 'end']);
+    await type(fgt, ['config firewall address', 'delete "port1.10 address"', 'end', 'config system interface', 'delete "port1.10"', 'end']);
     expect(await ten.executeCommand('ping -c 2 -W 1 192.168.10.1')).toMatch(FAILS);
   });
 });

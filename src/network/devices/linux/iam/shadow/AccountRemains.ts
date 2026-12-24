@@ -20,37 +20,28 @@ export function chownTree(vfs: VirtualFileSystem, path: string, from: Ids, to: {
 const DEFAULT_LASTLOG_UID_MAX = 0xffffffff;
 const offsetOf = (uid: number): number => uid * LASTLOG_RECORD_SIZE;
 
-function recordsReach(run: ShadowRun, uid: number): Uint8Array | null {
-  return uid > run.numberDefinition('LASTLOG_UID_MAX', DEFAULT_LASTLOG_UID_MAX) ? null : run.host.lastlog.read();
+function lastlogSize(run: ShadowRun, uid: number): number | null {
+  return uid > run.numberDefinition('LASTLOG_UID_MAX', DEFAULT_LASTLOG_UID_MAX) ? null : run.host.lastlog.size();
 }
 
 export function copyLastlogRecord(run: ShadowRun, from: number, to: number): void {
-  const bytes = recordsReach(run, to);
-  if (bytes === null) return;
-  const whole = bytes.length >= offsetOf(from + 1);
-  if (!whole && bytes.length < offsetOf(to + 1)) return;
-  const record = whole ? bytes.slice(offsetOf(from), offsetOf(from + 1)) : new Uint8Array(LASTLOG_RECORD_SIZE);
-  const next = new Uint8Array(Math.max(bytes.length, offsetOf(to + 1)));
-  next.set(bytes);
-  next.set(record, offsetOf(to));
-  run.host.lastlog.write(next);
+  const size = lastlogSize(run, to);
+  if (size === null) return;
+  const whole = size >= offsetOf(from + 1);
+  if (!whole && size < offsetOf(to + 1)) return;
+  const record = whole ? run.host.lastlog.readAt(offsetOf(from), LASTLOG_RECORD_SIZE) : new Uint8Array(LASTLOG_RECORD_SIZE);
+  run.host.lastlog.writeAt(offsetOf(to), record);
 }
 
 export function clearLastlogRecord(run: ShadowRun, uid: number): void {
-  const bytes = recordsReach(run, uid);
-  if (bytes === null || bytes.length <= offsetOf(uid)) return;
-  const next = bytes.slice();
-  next.fill(0, offsetOf(uid), Math.min(bytes.length, offsetOf(uid + 1)));
-  run.host.lastlog.write(next);
+  const size = lastlogSize(run, uid);
+  if (size === null || size <= offsetOf(uid)) return;
+  run.host.lastlog.writeAt(offsetOf(uid), new Uint8Array(Math.min(size - offsetOf(uid), LASTLOG_RECORD_SIZE)));
 }
 
 export function resetLastlogRecord(run: ShadowRun, uid: number): void {
-  const bytes = recordsReach(run, uid);
-  if (bytes === null) return;
-  const next = new Uint8Array(Math.max(bytes.length, offsetOf(uid + 1)));
-  next.set(bytes);
-  next.fill(0, offsetOf(uid), offsetOf(uid + 1));
-  run.host.lastlog.write(next);
+  if (lastlogSize(run, uid) === null) return;
+  run.host.lastlog.writeAt(offsetOf(uid), new Uint8Array(LASTLOG_RECORD_SIZE));
 }
 
 export function copySkeleton(vfs: VirtualFileSystem, from: string, to: string, owner: Ids): void {

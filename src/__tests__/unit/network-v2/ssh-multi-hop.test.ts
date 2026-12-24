@@ -47,8 +47,8 @@ async function buildLab() {
   new Cable('c3').connect(linuxB.getPort('eth0')!, sw.getPort('FastEthernet0/3')!);
   new Cable('c4').connect(winB.getPort('eth0')!, sw.getPort('FastEthernet0/4')!);
   await winA.executeCommand('netsh interface ip set address "Ethernet0" static 10.0.0.1 255.255.255.0');
-  await linuxA.executeCommand('ifconfig eth0 10.0.0.2');
-  await linuxB.executeCommand('ifconfig eth0 10.0.0.3');
+  await linuxA.executeCommand('sudo ifconfig eth0 10.0.0.2');
+  await linuxB.executeCommand('sudo ifconfig eth0 10.0.0.3');
   await winB.executeCommand('netsh interface ip set address "Ethernet0" static 10.0.0.4 255.255.255.0');
   return { winA, linuxA, linuxB, winB };
 }

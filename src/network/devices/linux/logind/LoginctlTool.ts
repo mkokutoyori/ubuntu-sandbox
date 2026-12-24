@@ -8,12 +8,13 @@ import { OUTPUT_MODES, isJsonMode, type OutputMode } from '../journal/JournalOut
 import { formatTimespan, formatTimestamp, formatTimestampRelative, systemdClock, USEC_PER_SEC } from '../systemd/SystemdTime';
 import { resolveVerb, type SystemdVerb } from '../commands/system/SystemdVerbs';
 import { SIGNAL_NUMBERS, type Signal } from '../LinuxProcessManager';
+import type { SystemdPalette } from '../systemd/SystemdColors';
 import {
   logindSeats, logindUsers, type LogindAccount, type LogindSession, type LogindSeat, type LogindUser,
 } from './LogindModel';
 import {
   renderTable, renderTableJson, renderVerticalTable, sortedRows, type TableCell, type TableColumn,
-} from './SystemdTable';
+} from '../systemd/SystemdTable';
 
 export interface ScopeProcess {
   readonly pid: number;
@@ -22,6 +23,7 @@ export interface ScopeProcess {
 
 export interface LoginctlHost {
   readonly authorize: Authorizer;
+  readonly palette: SystemdPalette;
   readonly zone: string;
   sessions(): LogindSession[];
   lingering(): ReadonlySet<string>;
@@ -266,7 +268,7 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
   const showTable = (columns: readonly TableColumn[], rows: readonly (readonly TableCell[])[], word: string): number => {
     if (rows.length > 0 || jsonMode) {
       const sorted = sortedRows(rows);
-      say(jsonMode ? renderTableJson(columns, sorted, outputMode as OutputMode) : renderTable(columns, sorted, legend));
+      say(jsonMode ? renderTableJson(columns, sorted, outputMode as OutputMode) : renderTable(columns, sorted, legend, host.palette));
     }
     if (legend) say(rows.length > 0 ? `\n${rows.length} ${word} listed.\n` : `No ${word}.\n`);
     return 0;

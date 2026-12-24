@@ -22,12 +22,12 @@ Vos machines tiennent exactement le même genre de registre. Voici par exemple l
 
 ```console
 root@srv-web:~# tail -n 6 /var/log/syslog
-Dec 21 07:57:24 srv-web systemd[1]: Started Daily apt upgrade and clean activities.
-Dec 21 07:57:24 srv-web systemd[1]: Started Discard unused filesystem blocks once a week.
-Dec 21 07:57:24 srv-web systemd[1]: Started Message of the Day.
-Dec 21 07:57:24 srv-web systemd[1]: Started Periodic ext4 Online Metadata Check for All Filesystems.
-Dec 21 07:57:24 srv-web systemd[1]: Started Daily Cleanup of Temporary Directories.
-Dec 21 07:57:24 srv-web systemd[1]: Reached target Multi-User System.
+Jan  4 08:05:00 srv-web systemd[1]: Started Daily rotation of log files.
+Jan  4 08:05:00 srv-web systemd[1]: Started Message of the Day.
+Jan  4 08:05:00 srv-web systemd[1]: Started Periodic ext4 Online Metadata Check for All Filesystems.
+Jan  4 08:05:00 srv-web systemd[1]: Started Daily Cleanup of Temporary Directories.
+Jan  4 08:05:00 srv-web systemd[1]: Reached target Multi-User System.
+Jan  4 08:05:00 srv-web chronyd[47]: Invalid host 2.debian.pool.ntp.org
 ```
 
 Ne cherchez pas encore à tout comprendre ; remarquez simplement que **chaque ligne raconte un événement**, et qu'elle commence toujours de la même façon : une **date**, le **nom de la machine**, le **programme** qui parle, puis enfin le **message** lui-même. Nous décortiquerons tout cela au chapitre 3.

@@ -19,8 +19,9 @@ export interface BashInputAnalysis {
   heredocDelimiter?: string;
 }
 
-const OPENERS: Record<string, string> = { if: 'fi', for: 'done', while: 'done', until: 'done', case: 'esac' };
-const CLOSERS = new Set(['fi', 'done', 'esac']);
+const OPENERS: Record<string, string> = { if: 'fi', for: 'done', while: 'done', until: 'done', case: 'esac', '{': '}' };
+const CLOSERS = new Set(['fi', 'done', 'esac', '}']);
+const BEFORE_A_COMMAND = new Set([';', '&', '&&', '||', '|', '|&', 'do', 'then', 'else', 'elif', 'if', 'while', 'until', '{', '!', 'time']);
 
 interface ScanState {
   quote: '"' | "'" | null;
@@ -31,12 +32,18 @@ interface ScanState {
   danglingConnector: boolean;
   /** Paren depth inside `$((…))` / `((…))` — `<<` there is a shift. */
   arithDepth: number;
+  openParentheses: number;
   /**
    * Delimiters awaited, in the order their bodies come — `cmd <<A <<B`
    * reads A's body first, then B's. A queue, like `BashLexer`'s own
    * `pendingHeredocs`, so both layers model the same rule.
    */
   pendingHeredocs: string[];
+}
+
+function startsACommand(words: readonly string[], index: number): boolean {
+  const before = words[index - 1];
+  return before === undefined || BEFORE_A_COMMAND.has(before) || /[()]$/.test(before) || words[index - 2] === 'function';
 }
 
 /**
@@ -71,8 +78,7 @@ function scanLine(line: string, st: ScanState): void {
       st.arithDepth = 2; cur += '$(('; i += 3; continue;
     }
     if (ch === '(' && line[i + 1] === '(' && cur === ''
-        && (words.length === 0 || words[words.length - 1] === ';'
-            || words[words.length - 1] === '&&' || words[words.length - 1] === '||')) {
+        && (words[words.length - 1] === 'for' || startsACommand(words, words.length))) {
       st.arithDepth = 2; i += 2; continue;
     }
 
@@ -118,15 +124,17 @@ function scanLine(line: string, st: ScanState): void {
       words.push(op);
       continue;
     }
+    if (ch === '(') st.openParentheses++;
+    else if (ch === ')' && st.openParentheses > 0) st.openParentheses--;
     cur += ch; i++;
   }
   flush();
 
   // Track block openers/closers and dangling connectors from the word stream.
-  for (const w of words) {
+  for (const [index, w] of words.entries()) {
+    if (!startsACommand(words, index)) continue;
     if (OPENERS[w]) st.blocks.push(OPENERS[w]);
     else if (CLOSERS.has(w)) { if (st.blocks[st.blocks.length - 1] === w) st.blocks.pop(); }
-    else if (w === 'do' || w === 'then') { /* structural, no stack change */ }
   }
 
   // A line ending in a connector with nothing after it is dangling — bash
@@ -141,7 +149,7 @@ export function analyzeBashInput(input: string): BashInputAnalysis {
   const lines = input.split('\n');
   const st: ScanState = {
     quote: null, trailingBackslash: false, blocks: [],
-    danglingConnector: false, arithDepth: 0, pendingHeredocs: [],
+    danglingConnector: false, arithDepth: 0, openParentheses: 0, pendingHeredocs: [],
   };
 
   for (const line of lines) {
@@ -158,7 +166,7 @@ export function analyzeBashInput(input: string): BashInputAnalysis {
     return { complete: false, heredocDelimiter: st.pendingHeredocs[0] };
   }
   if (st.quote !== null || st.trailingBackslash || st.blocks.length > 0
-      || st.danglingConnector || st.arithDepth > 0) {
+      || st.danglingConnector || st.arithDepth > 0 || st.openParentheses > 0) {
     return { complete: false };
   }
   return { complete: true };

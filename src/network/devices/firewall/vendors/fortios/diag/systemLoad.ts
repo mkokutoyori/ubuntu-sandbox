@@ -106,6 +106,8 @@ export function procMeminfoLines(load: SystemLoad): readonly string[] {
 
 const CPU_FLAGS = 'fpu de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 syscall nx lm rep_good nopl cpuid extd_apicid pni cx16 hypervisor lahf_lm svm 3dnowprefetch vmmcall';
 
+export const VIRTUAL_CPU_NAME = 'QEMU Virtual CPU version 2.5+';
+
 export function procCpuinfoLines(cpuCount: number): string[] {
   const lines: string[] = [];
   for (let id = 0; id < cpuCount; id++) {
@@ -114,7 +116,7 @@ export function procCpuinfoLines(cpuCount: number): string[] {
       'vendor_id\t: AuthenticAMD',
       'cpu family\t: 15',
       'model\t\t: 107',
-      'model name\t: QEMU Virtual CPU version 2.5+',
+      `model name\t: ${VIRTUAL_CPU_NAME}`,
       'stepping\t: 1',
       'microcode\t: 0x1000065',
       'cpu MHz\t\t: 2100.002',

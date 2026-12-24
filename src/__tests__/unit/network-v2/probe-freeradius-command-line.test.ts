@@ -165,7 +165,7 @@ describe('the freeradius command', () => {
 
   it('the unit reloads with the check, not with the non-existent -c', async () => {
     const server = new LinuxServer('linux-server', 'AAA');
-    expect(await server.executeCommand('systemctl cat freeradius')).toContain('ExecReload=/usr/sbin/freeradius -Cm -lstdout');
+    expect(await server.executeCommand('systemctl cat freeradius')).toContain('ExecReload=/usr/sbin/freeradius $FREERADIUS_OPTIONS -Cxm -lstdout');
   });
 
   it('-CX names every configuration file read, in the order conffile.c reads them', async () => {

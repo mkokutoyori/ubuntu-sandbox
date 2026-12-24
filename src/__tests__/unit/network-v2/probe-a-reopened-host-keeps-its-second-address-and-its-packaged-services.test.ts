@@ -68,13 +68,13 @@ async function build(): Promise<Lab> {
   ].filter((c): c is Connection => c !== null);
   await type(fgt, ['config system interface', 'edit "port1"', 'set mode static', 'set ip 192.168.10.1 255.255.255.0', 'set allowaccess ping', 'next', 'end']);
   await type(server, [
-    'ip addr add 192.168.10.50/24 dev eth0',
-    'ip addr add 192.168.10.51/24 dev eth0',
+    'sudo ip addr add 192.168.10.50/24 dev eth0',
+    'sudo ip addr add 192.168.10.51/24 dev eth0',
     'apt install -y tftpd-hpa',
     'sed -i \'s/TFTP_OPTIONS="--secure"/TFTP_OPTIONS="--secure --create"/\' /etc/default/tftpd-hpa',
     'systemctl restart tftpd-hpa',
   ]);
-  await type(client, ['ip addr add 192.168.10.60/24 dev eth0', 'sudo apt install -y tftpd-hpa', 'sudo systemctl disable --now tftpd-hpa']);
+  await type(client, ['sudo ip addr add 192.168.10.60/24 dev eth0', 'sudo apt install -y tftpd-hpa', 'sudo systemctl disable --now tftpd-hpa']);
   await windows.executeCommand('netsh interface ip set address "Ethernet0" static 192.168.10.70 255.255.255.0');
   await windows.executeCommand('netsh interface ip add address "Ethernet0" 192.168.10.71 255.255.255.0');
   const devices = new Map<string, Equipment>([fgt, server, client, windows, lan].map((d) => [d.getId(), d as Equipment]));

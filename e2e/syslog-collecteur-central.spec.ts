@@ -57,7 +57,7 @@ async function buildLab(page: Page): Promise<Lab> {
     const srv = store.getState().deviceInstances.get(collecteur.id) as Record<string, unknown>;
     const exec = srv.executeCommand as (c: string) => Promise<string>;
     return Promise.resolve()
-      .then(() => exec.call(srv, 'ip addr add 192.168.100.50/24 dev eth0'))
+      .then(() => exec.call(srv, 'sudo ip addr add 192.168.100.50/24 dev eth0'))
       .then(() => ({ routeur: routeur.id, collecteur: collecteur.id }));
   });
 }
@@ -77,7 +77,7 @@ test.describe('Syslog — le collecteur central, depuis l\'interface', () => {
     await typeCmd(page, "sed -i 's/^#input(type=\"imudp\" port=\"514\")/input(type=\"imudp\" port=\"514\")/' /etc/rsyslog.conf");
     await typeCmd(page, 'rsyslogd -N1');
     await waitForText(page, 'End of config validation run');
-    await typeCmd(page, 'systemctl restart rsyslog');
+    await typeCmd(page, 'echo admin | sudo -S systemctl restart rsyslog');
     await typeCmd(page, 'ss -ulnp | grep 514');
     await waitForText(page, '514');
     await closeTerminal(page);
@@ -86,7 +86,7 @@ test.describe('Syslog — le collecteur central, depuis l\'interface', () => {
     for (const c of ['enable', 'configure terminal', 'interface GigabitEthernet0/0',
       'ip address 192.168.100.1 255.255.255.0', 'no shutdown', 'exit',
       'logging host 192.168.100.50', 'logging trap informational',
-      'logging facility local7', 'hostname R1-PROD', 'end']) {
+      'logging facility local7', 'hostname R1-PROD', 'logging origin-id hostname', 'end']) {
       await typeCmd(page, c);
     }
     await typeCmd(page, 'show logging');
@@ -96,7 +96,7 @@ test.describe('Syslog — le collecteur central, depuis l\'interface', () => {
     await openTerminal(page, collecteur);
     await typeCmd(page, 'grep CONFIG_I /var/log/syslog');
     await waitForText(page, '%SYS-5-CONFIG_I');
-    await waitForText(page, 'R1-PROD');
+    await waitForText(page, ' R1-PROD: ');
   });
 
   test('`/etc/logrotate.d/rsyslog` est livre, et `chattr +i` protege une archive', async ({ page }) => {

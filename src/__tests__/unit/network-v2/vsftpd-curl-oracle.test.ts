@@ -71,8 +71,8 @@ async function lab(extraConf: string): Promise<{ pc: LinuxPC }> {
   server.powerOn();
   pc.powerOn();
   new Cable('c').connect(server.getPort('eth0') as never, pc.getPort('eth0') as never);
-  for (const line of ['ip link set eth0 up', `ip addr add ${SIM_SERVER}/24 dev eth0`]) await server.executeCommand(line);
-  for (const line of ['ip link set eth0 up', `ip addr add ${SIM_CLIENT}/24 dev eth0`, `ip addr add ${SIM_OTHER}/24 dev eth0`]) await pc.executeCommand(line);
+  for (const line of ['sudo ip link set eth0 up', `sudo ip addr add ${SIM_SERVER}/24 dev eth0`]) await server.executeCommand(line);
+  for (const line of ['sudo ip link set eth0 up', `sudo ip addr add ${SIM_CLIENT}/24 dev eth0`, `sudo ip addr add ${SIM_OTHER}/24 dev eth0`]) await pc.executeCommand(line);
   await server.executeCommand('apt install -y vsftpd');
   await server.executeCommand("sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd");
   await server.executeCommand('echo HELLO_FTP > /srv/ftp/test.txt');
@@ -153,8 +153,8 @@ describe('vsftpd data connection directives measured on the wire', () => {
     server.powerOn();
     pc.powerOn();
     new Cable('c').connect(server.getPort('eth0') as never, pc.getPort('eth0') as never);
-    for (const line of ['ip link set eth0 up', `ip addr add ${SIM_SERVER}/24 dev eth0`]) await server.executeCommand(line);
-    for (const line of ['ip link set eth0 up', `ip addr add ${SIM_CLIENT}/24 dev eth0`]) await pc.executeCommand(line);
+    for (const line of ['sudo ip link set eth0 up', `sudo ip addr add ${SIM_SERVER}/24 dev eth0`]) await server.executeCommand(line);
+    for (const line of ['sudo ip link set eth0 up', `sudo ip addr add ${SIM_CLIENT}/24 dev eth0`]) await pc.executeCommand(line);
     await server.executeCommand('apt install -y vsftpd');
     await server.executeCommand("sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd");
     await server.executeCommand('echo HELLO_FTP > /srv/ftp/test.txt');
@@ -170,8 +170,8 @@ describe('vsftpd data connection directives measured on the wire', () => {
     server.powerOn();
     pc.powerOn();
     new Cable('c').connect(server.getPort('eth0') as never, pc.getPort('eth0') as never);
-    for (const line of ['ip link set eth0 up', `ip addr add ${SIM_SERVER}/24 dev eth0`]) await server.executeCommand(line);
-    for (const line of ['ip link set eth0 up', `ip addr add ${SIM_CLIENT}/24 dev eth0`]) await pc.executeCommand(line);
+    for (const line of ['sudo ip link set eth0 up', `sudo ip addr add ${SIM_SERVER}/24 dev eth0`]) await server.executeCommand(line);
+    for (const line of ['sudo ip link set eth0 up', `sudo ip addr add ${SIM_CLIENT}/24 dev eth0`]) await pc.executeCommand(line);
     await server.executeCommand('apt install -y vsftpd');
     await server.executeCommand("sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd");
     await server.executeCommand('echo HELLO_FTP > /srv/ftp/test.txt');

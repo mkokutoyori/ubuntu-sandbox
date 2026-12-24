@@ -110,7 +110,7 @@ async function laboratoire() {
     'config system admin', 'edit "admin"',
     `set password "${MOT_DE_PASSE}"`, 'next', 'end');
 
-  await runOn(poste, ['ip link set eth0 up', 'ip addr add 192.168.1.50/24 dev eth0']);
+  await runOn(poste, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.50/24 dev eth0']);
 
   return { fw, sh, poste };
 }

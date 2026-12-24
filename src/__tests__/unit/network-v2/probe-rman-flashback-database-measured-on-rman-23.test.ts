@@ -3,8 +3,9 @@
  * prints `Starting flashback at`, the channel lines, then for PREVIEW (and `validate header`): `Flashback database logging is not on.` while logging is OFF, `Not enough flashback database log data to do FLASHBACK.` when logging is ON
  * and the target is older than the oldest flashback log, and nothing when the data is there; an unknown restore point is RMAN-03002 + RMAN-06749, a non-guaranteed restore point with logging OFF RMAN-06756, a sequence the repository does not know
  * RMAN-20206, a time that is not a date ORA-01858 + its Help line (the container words it `A non-numeric character was found instead of a numeric character.`; the simulator keeps the catalogue text of ORACLE_ERRORS, the 19c wording); the real run prints `starting media recovery` then `media recovery complete, elapsed time: 00:00:01`, or `media recovery failed` and the ORA
- * error behind RMAN-03002 (ORA-38757 on an open database, ORA-38729 when the logs do not reach the target). The simulator answered `unknown command`. The elapsed time is the container's, the simulator prints 00:00:01 too.
+ * error behind RMAN-03002 (ORA-38757 on an open database); when the logs do not reach the target RMAN 19.3, the version the simulator announces, answers RMAN-06796 before any media recovery (transcript p44). The simulator answered `unknown command`. The elapsed time is the container's, the simulator prints 00:00:01 too.
  * Discriminated with git stash on src/terminal: 10 of the 11 cases fall; the one that passes either way is the lab witness (the database is in ARCHIVELOG mode with Flashback logging on).
+ * The product announces itself as 19.3, whose RMAN prints no `Help:` line and no long ORA-12154 text (no such line in the 19.3 captures; texts of its oraus.msg): both were dropped from the expectations.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -44,7 +45,7 @@ describe('logging off', () => {
     expect(batch('flashback database to sequence 99 preview;')).toContain('RMAN-20206: log sequence not found in the repository');
     const out = batch("flashback database to time 'x' preview;");
     expect(out).toContain('ORA-01858: ');
-    expect(out).toContain('Help: https://docs.oracle.com/error-help/db/ora-01858/');
+    expect(out).not.toContain('Help: ');
   });
 });
 
@@ -71,8 +72,8 @@ describe('logging on', () => {
     expect(out).toContain('starting media recovery\nmedia recovery complete, elapsed time: 00:00:01');
     expect(out).toContain('Finished flashback at');
   });
-  it('the run on a mounted database whose logs do not reach the target fails ORA-38729', () => {
+  it('the run on a mounted database whose logs do not reach the target fails RMAN-06796', () => {
     for (const statement of ['SHUTDOWN IMMEDIATE', 'STARTUP MOUNT']) lab.sql(lab.prod, statement);
-    expect(batch('flashback database to scn 5;')).toContain('ORA-38729: Not enough flashback database log data to do FLASHBACK.');
+    expect(batch('flashback database to scn 5;')).toContain('RMAN-06796: Not enough flashback database log data to do FLASHBACK.');
   });
 });

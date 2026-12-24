@@ -25,7 +25,7 @@ import { RmanTag } from '../values/RmanTag';
 import { rmanWall } from '../core/pureUtils';
 import { channelsInForce } from '../core/channelAllocation';
 import { channelRateBytes, maxPieceSizeBytes, sizeBytes } from '../core/channelLimits';
-import { archivedLogDeletionRule, serializeDeletionRule } from '../policy/archivedLogDeletionPolicy';
+import { archivedLogDeletionRule } from '../policy/archivedLogDeletionPolicy';
 import { identicalBackupsNeeded, optimizedTarget } from '../policy/backupOptimization';
 
 export type BackupMode =
@@ -88,8 +88,8 @@ export class BackupCommand implements IRmanCommand<void> {
       : null;
     if (optimized !== null && configured !== undefined && opts.notBackedUpNTimes === undefined) opts.notBackedUpNTimes = identicalBackupsNeeded(optimized, configured, clauseCopies);
     const deletionRule = forced ? null : archivedLogDeletionRule(configured);
-    if (this.mode === 'archivelog' && deletionRule?.device === 'DISK' && opts.notBackedUpNTimes === undefined) opts.notBackedUpNTimes = deletionRule.backups;
-    const keptByPolicy = serializeDeletionRule(deletionRule);
+    if (this.mode === 'archivelog' && deletionRule?.backedUp?.device === 'DISK' && opts.notBackedUpNTimes === undefined) opts.notBackedUpNTimes = deletionRule.backedUp.backups;
+    const keptByPolicy = deletionRule?.text;
 
     const keepsLogs = archival && (opts.keepForever !== true || cmdCtx.recoveryCatalog != null) && KEEP_COMPANION_MODES.has(this.mode);
     if (keepsLogs) opts.keepLogs = cmdCtx.ctx.isArchiveLogMode?.() === true ? 'required' : 'none';
@@ -258,9 +258,8 @@ export class BackupCommand implements IRmanCommand<void> {
       if (!companion.ok) return companion;
     }
 
-    if (succeeded && this._newestSetKey(cmdCtx) !== setsBefore && cmdCtx.config?.snapshot().controlfileAutobackup === true) {
-      const autobackupFormat = cmdCtx.config.snapshot().controlfileAutobackupFormat;
-      const autobackup = JobBuilder.autobackupControlfile(autobackupFormat === '%F' ? {} : { format: autobackupFormat });
+    const autobackup = cmdCtx.config === undefined ? null : JobBuilder.configuredAutobackup(cmdCtx.config.snapshot());
+    if (succeeded && this._newestSetKey(cmdCtx) !== setsBefore && autobackup !== null) {
       if (cmdCtx.owedAutobackup !== undefined) cmdCtx.owedAutobackup.job = autobackup;
       else engine.run(autobackup);
     }

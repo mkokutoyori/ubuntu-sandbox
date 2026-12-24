@@ -1,6 +1,6 @@
 import { FortiMessages, FORTI_CONFIG_RETURN } from '../FortiMessages';
 import { referencesTo } from './references';
-import type { FortiCommitContext, FortiTableSpec } from '../schema/types';
+import type { FortiAttributeSpec, FortiCommitContext, FortiDerivedEntry, FortiTableSpec } from '../schema/types';
 import { FortiConfigTree } from './FortiConfigTree';
 import { FortiObject, type FortiObjectSnapshot } from './FortiObject';
 import { FortiTable, type MovePosition } from './FortiTable';
@@ -34,13 +34,7 @@ export interface FortiConfigChange {
 function changedAttributes(
   snapshot: FortiObjectSnapshot, object: FortiObject,
 ): readonly string[] {
-  const changed: string[] = [];
-  for (const spec of object.spec.attributes) {
-    const before = (snapshot.values.get(spec.name) ?? []).join(' ');
-    const after = (object.explicit(spec.name) ?? []).join(' ');
-    if (before !== after) changed.push(spec.name);
-  }
-  return changed;
+  return object.spec.attributes.map((spec) => spec.name).filter((name) => object.differsFrom(snapshot, name));
 }
 
 export interface NavigatorDeps {
@@ -52,6 +46,7 @@ export interface NavigatorDeps {
 }
 
 const EMPTY = '';
+const INVALID_ADDRESS_CODE = -8;
 const NEW_ENTRY_PREFIX = "new entry '";
 
 function isPredefined(table: FortiTable, key: string): boolean {
@@ -179,6 +174,7 @@ export class FortiNavigator {
       return FortiMessages.unknownPath(words[0]);
     }
 
+    if (child.spec.unavailable) return FortiMessages.commandFail(child.spec.unavailable);
     this.stack.push({ kind: 'table', table: child });
     return EMPTY;
   }
@@ -228,6 +224,7 @@ export class FortiNavigator {
     const object = table.ensure(resolved);
     if (!existed) {
       for (const [name, values] of Object.entries(spec.creationDefaults ?? {})) object.set(name, [...values]);
+      object.fillCreatedEntries();
     }
     this.stack.push({
       kind: 'object', object, existed, snapshot: object.snapshot(), owner: table,
@@ -258,7 +255,7 @@ export class FortiNavigator {
       cleaned = [clearOf(`${ENC_PREFIX}${values[1]}`)];
     } else {
       const verdict = this.deps.validator.validate(spec, values, object);
-      if (!verdict.ok) return verdict.error;
+      if (!verdict.ok) return this.keepsWhatItHolds(spec, values, object) ? EMPTY : verdict.error;
       const expanded = verdict.values.map(
         value => this.deps.expandVariables?.(unquote(value)) ?? unquote(value));
       cleaned = spec.secret === true ? [decodeStoredSecret(expanded)] : expanded.map(value => spec.canonical?.(value) ?? value);
@@ -268,10 +265,23 @@ export class FortiNavigator {
     spec.appliesImmediately?.(cleaned, {
       ...this.deps.commitContext(), position: -1,
     });
+    for (const [name, replacement] of Object.entries(spec.replacesOnSet ?? {})) {
+      if (replacement === null) object.unset(name);
+      else object.set(name, replacement);
+    }
+    for (const [name, implied] of Object.entries(spec.impliesOnSet?.(cleaned, object) ?? {})) {
+      if (!object.isExplicit(name)) object.set(name, implied);
+    }
     const adjustment = spec.adjustsOnSet?.(cleaned) ?? null;
-    if (adjustment === null) return EMPTY;
+    if (adjustment === null) return spec.noticeOnSet?.(cleaned, object) ?? EMPTY;
     object.set(adjustment.attribute, [...adjustment.values]);
     return adjustment.notice;
+  }
+
+  private keepsWhatItHolds(spec: FortiAttributeSpec, raw: readonly string[], object: FortiObject): boolean {
+    if (spec.unimplemented === undefined && spec.unimplementedValues === undefined) return false;
+    const held = object.effective(spec.name);
+    return held.length === raw.length && raw.length > 0 && raw.every((value, index) => unquote(value) === held[index]);
   }
 
   unset(attribute: string | undefined): string {
@@ -282,6 +292,8 @@ export class FortiNavigator {
       return FortiMessages.unknownAttribute(attribute, object.spec.path.join(' '));
     }
 
+    const refusal = object.attribute(attribute)?.unsetRefusal?.(object) ?? null;
+    if (refusal !== null) return FortiMessages.rejection(refusal.lines, attribute, refusal.code, false, true);
     object.unset(attribute);
     return EMPTY;
   }
@@ -341,12 +353,18 @@ export class FortiNavigator {
 
     this.announce(frame);
     this.stack.pop();
-    return EMPTY;
+    return this.leaveNotice(frame);
   }
 
   settlePendingKey(): void {
     const frame = this.top();
     if (frame?.kind === 'object') this.assignPendingKey(frame);
+  }
+
+  private leaveNotice(frame: ObjectFrame): string {
+    return frame.object.spec.noticeOnLeave?.(frame.object, {
+      created: !frame.existed, attributes: changedAttributes(frame.snapshot, frame.object),
+    }) ?? EMPTY;
   }
 
   private assignPendingKey(frame: ObjectFrame): void {
@@ -374,7 +392,7 @@ export class FortiNavigator {
       this.announce(frame);
       this.stack.pop();
       if (this.currentTable() !== undefined) this.stack.pop();
-      return EMPTY;
+      return this.leaveNotice(frame);
     }
 
     this.stack.pop();
@@ -401,15 +419,15 @@ export class FortiNavigator {
   }
 
   abort(): string {
-    while (this.stack.length > 0) {
-      const frame = this.stack.pop()!;
-      if (frame.kind !== 'object') continue;
-      if (!frame.existed && frame.owner) frame.owner.remove(frame.object.key);
-      else {
-        frame.object.restore(frame.snapshot);
-        this.reapplyImmediate(frame.object);
-      }
+    const frame = this.stack.pop();
+    if (frame === undefined) return EMPTY;
+    if (frame.kind !== 'object') return EMPTY;
+    if (!frame.existed && frame.owner) frame.owner.remove(frame.object.key);
+    else {
+      frame.object.restore(frame.snapshot);
+      this.reapplyImmediate(frame.object);
     }
+    if (this.currentTable() !== undefined) this.stack.pop();
     return EMPTY;
   }
 
@@ -423,27 +441,50 @@ export class FortiNavigator {
   delete(key: string | undefined): string {
     const table = this.currentTable();
     if (!table || table.spec.verbs?.delete === false) return FortiMessages.outsideTable('delete');
-    if (key === undefined) return FortiMessages.incomplete('the key to delete');
+    if (key === undefined) return EMPTY;
 
     const resolved = unquote(key);
     if (table.spec.keyType === 'integer' && !/^\d+$/.test(resolved)) return FortiMessages.invalidInteger(resolved);
     const deletedKeyAttribute = table.spec.attributes[0];
     if (!table.has(resolved) && deletedKeyAttribute?.datasourceReference === true && deletedKeyAttribute.referenceTo !== undefined
       && !this.deps.validator.referenceResolves(deletedKeyAttribute, resolved)) return FortiMessages.valueDetail('entry not found in datasource', resolved, -3);
+    const badKey = table.has(resolved) ? null : table.spec.keyRejects?.(resolved) ?? null;
+    if (badKey !== null && badKey.code === INVALID_ADDRESS_CODE) return FortiMessages.rejection(badKey.lines, resolved, badKey.code);
     if (!table.has(resolved)) return FortiMessages.deleteMissing(resolved);
     if (isPredefined(table, resolved)) {
       return FortiMessages.commandFail(
         'Entry is predefined and cannot be deleted.');
     }
-    const holders = referencesTo(this.deps.tree, table.spec.path, resolved).length;
+    const followers = this.followersOf(table, resolved);
+    const holders = this.holdersBeyond(followers, table.spec.path, resolved);
     if (holders > 0) return FortiMessages.entryInUse(holders);
     table.remove(resolved);
 
     table.spec.onDelete?.(resolved, this.deps.commitContext());
+    for (const entry of followers) this.removeDerived(entry);
     this.deps.onConfigured?.({
       action: 'Delete', path: table.spec.path, key: resolved, attributes: [],
     });
     return EMPTY;
+  }
+
+  private followersOf(table: FortiTable, key: string): readonly FortiDerivedEntry[] {
+    const object = table.get(key);
+    return object === undefined ? [] : (table.spec.derivedEntries?.(object) ?? []).filter(entry => entry.followsOwner === true);
+  }
+
+  private holdersBeyond(followers: readonly FortiDerivedEntry[], path: readonly string[], key: string): number {
+    const own = new Set(followers.map(entry => `${entry.path.join('.')}/${entry.key}`));
+    const others = referencesTo(this.deps.tree, path, key).filter(held => !own.has(`${held.table}/${held.key}`));
+    const ofFollowers = followers.filter(entry => entry.path.join(' ') !== path.join(' '))
+      .flatMap(entry => referencesTo(this.deps.tree, entry.path, entry.key));
+    return others.length + ofFollowers.length;
+  }
+
+  private removeDerived(entry: FortiDerivedEntry): void {
+    const spec = this.deps.tree.spec(entry.path);
+    if (spec === undefined || !this.deps.tree.table(spec).remove(entry.key)) return;
+    spec.onDelete?.(entry.key, this.deps.commitContext());
   }
 
   purge(): string {
@@ -453,8 +494,10 @@ export class FortiNavigator {
     const context = this.deps.commitContext();
     for (const key of table.keys()) {
       if (isPredefined(table, key)) continue;
+      const followers = this.followersOf(table, key);
       if (!table.remove(key)) continue;
       table.spec.onDelete?.(key, context);
+      for (const entry of followers) this.removeDerived(entry);
     }
     return EMPTY;
   }
@@ -605,9 +648,10 @@ export class FortiNavigator {
       const spec = this.deps.tree.spec(entry.path);
       if (spec === undefined) continue;
       const table = this.deps.tree.table(spec);
-      if (!table.has(entry.key) && existed && !changed.includes('role')) continue;
+      if (!table.has(entry.key) && existed && entry.followsOwner !== true && !changed.includes('role')) continue;
       const derived = table.ensure(entry.key);
       for (const [name, values] of Object.entries(entry.values)) derived.set(name, [...values]);
+      if (entry.inCurrentVdom === true && !derived.isExplicit('vdom')) derived.set('vdom', [this.deps.commitContext().vdom]);
       this.commit(derived, table);
     }
   }

@@ -26,6 +26,7 @@ import type { IPv4Packet } from '../../core/types';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { CiscoFileSystem } from './cisco/CiscoFileSystem';
+import { noteReload, settleRestartCause } from './cisco/ciscoRestartCause';
 import type { TcpStack } from '@/network/tcp/TcpStack';
 import { IPAddress } from '@/network/core/types';
 import { IOS_SSH } from '@/terminal/ssh/sshDialect';
@@ -672,18 +673,37 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
   }
 
   private rebootDevice(device: TDevice): void {
+    noteReload(device);
+    device.powerOff();
+    device.powerOn();
+    this.reinitialiserSessionApresRedemarrage();
+  }
+
+  beginBoot(device: TDevice): void {
     this.attachLoggingToDevice(device);
     this.logging.startReload();
     this.logging.holdUntilBoot();
+  }
+
+  bootFromNvram(device: TDevice): void {
     this.adoptPendingConfigRegister(device);
-    device.powerOff();
-    device.powerOn();
-    this.completeBoot(device, this.loadStartupConfigAtBoot(device));
-    this.reinitialiserSessionApresRedemarrage();
+    settleRestartCause(device);
     this.terminalMonitor = false;
     this.cmdHistory = [];
     this.aliases.reset();
     this.debugConsole.length = 0;
+    this.loadingStartupConfig = true;
+    let configuredFromMemory = false;
+    try {
+      configuredFromMemory = this.loadStartupConfigAtBoot(device);
+    } finally {
+      this.loadingStartupConfig = false;
+    }
+    for (const [name, port] of device._getPortsInternal()) {
+      if (port.isConnected() && port.isOperationallyUp()) this.logging.noteLinkUp(name);
+    }
+    this.completeBoot(device, configuredFromMemory);
+    this.reinitialiserSessionApresRedemarrage();
     (device as unknown as { getDebugService?: () => { disableAll?: () => void } }).getDebugService?.().disableAll?.();
   }
 
@@ -9018,14 +9038,15 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       const precedent = this.deviceRef;
       this.deviceRef = device;
       try {
-        const migrated = input.endsWith(' ') ? [] : this.socleSuggestions(input, 'TAB', device);
-        const keywordFits = migrated.some((s) => !s.isArgument);
-        const base = this.withUniversalCandidates(input, trie.tabCandidates(input, keywordFits))
+        const { lines, liveValues } = trie.tabProposals(input);
+        let base = this.withUniversalCandidates(input, lines)
           .filter((c) => this.laSessionVoit(c));
         if (input.endsWith(' ')) return base.sort();
         const amont = this.amontCanonique(input);
-        for (const { keyword } of migrated) {
-          const ligne = `${amont} ${keyword}`.trim();
+        const socleLines = this.socleSuggestions(input, 'TAB', device)
+          .map(({ keyword }) => `${amont} ${keyword}`.trim());
+        if (liveValues) base = base.filter((value) => !socleLines.some((keyword) => value.length > keyword.length && value.startsWith(keyword)));
+        for (const ligne of socleLines) {
           if (!base.includes(ligne)) base.push(ligne);
         }
         const prefixe = input.trim().toLowerCase();

@@ -154,7 +154,7 @@ L'heure n'est pas la seule manière de désigner un instant :
 | Clause | S'arrête… | Quand l'utiliser |
 |---|---|---|
 | `UNTIL TIME "TO_DATE(…)"` | à une date | la plupart du temps |
-| `UNTIL SCN 1000930` | juste **avant** ce SCN | quand on connaît le SCN exact |
+| `UNTIL SCN 1000968` | juste **avant** ce SCN | quand on connaît le SCN exact |
 | `UNTIL SEQUENCE 41` | juste **avant** ce journal | quand un journal est perdu ou illisible |
 | `UNTIL RESTORE POINT nom` | à un repère posé d'avance | avant une opération risquée |
 

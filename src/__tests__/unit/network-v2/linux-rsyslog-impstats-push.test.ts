@@ -67,10 +67,10 @@ async function lab(config: string, serve: 'http' | 'https' | 'none' = 'http'): P
   server.powerOn();
   client.powerOn();
   new Cable('wire').connect(server.getPort('eth0')!, client.getPort('eth0')!);
-  await server.executeCommand('ip addr add 192.168.50.1/24 dev eth0');
-  await server.executeCommand('ip link set eth0 up');
-  await client.executeCommand('ip addr add 192.168.50.2/24 dev eth0');
-  await client.executeCommand('ip link set eth0 up');
+  await server.executeCommand('sudo ip addr add 192.168.50.1/24 dev eth0');
+  await server.executeCommand('sudo ip link set eth0 up');
+  await client.executeCommand('sudo ip addr add 192.168.50.2/24 dev eth0');
+  await client.executeCommand('sudo ip link set eth0 up');
   const state = { received: [] as Received[], status: 204 };
   const ca = CertificateAuthority.generate('CN=push-ca', { now: NOW });
   if (serve === 'http') new Http1ServerSession(client.getTcpStack(), 8428, handlerOf(state)).start();
@@ -122,11 +122,11 @@ describe('impstats push on a Linux host', () => {
 
   it('reports an unreachable receiver in libcurl\'s words and delivers again once the link is back', async () => {
     const target = await lab(module(`push.url="http://${RECEIVER}:8428/api/v1/write" push.timeout.ms="2000"`));
-    await target.server.executeCommand('ip link set eth0 down');
+    await target.server.executeCommand('sudo ip link set eth0 down');
     await pump(target);
     expect(target.received).toEqual([]);
     expect(await syslogText(target)).toMatch(/impstats_push: HTTP request failed: (Couldn't connect to server|Timeout was reached|Network is unreachable)/);
-    await target.server.executeCommand('ip link set eth0 up');
+    await target.server.executeCommand('sudo ip link set eth0 up');
     await pump(target);
     expect(target.received).toHaveLength(1);
   });

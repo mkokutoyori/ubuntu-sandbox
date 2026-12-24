@@ -128,7 +128,7 @@ Tout y est : le pool, l'exclusion, les options. Le routeur est **prêt à servir
 Maintenant la partie marrante. Ouvre le terminal de `PC-1` et lance le client ISC en mode verbeux :
 
 ```bash
-$ dhclient -v eth0
+$ sudo dhclient -v eth0
 ```
 
 L'option `-v` active la sortie verbeuse, qui imprime chaque étape du DORA. Voici ce que le PC voit défiler :
@@ -166,7 +166,7 @@ $ ip addr show eth0
 
 `inet 192.168.1.100/24` : c'est exactement l'IP annoncée par le `DHCPACK`. Le PC est **opérationnel sur le réseau** sans qu'on lui ait jamais dit quoi écrire dans `/etc/network/interfaces`. C'est ça la promesse de DHCP. ✨
 
-Refais la même opération sur `PC-2` (`dhclient -v eth0` dans son terminal). Tu verras le bail `192.168.1.101` lui être attribué — l'IP suivante dans le pool.
+Refais la même opération sur `PC-2` (`sudo dhclient -v eth0` dans son terminal). Tu verras le bail `192.168.1.101` lui être attribué — l'IP suivante dans le pool.
 
 ---
 
@@ -195,17 +195,26 @@ C'est cette table que tu interrogeras le jour où un utilisateur dira « je n'ar
 Le bal DORA n'est pas qu'un récit pédagogique : il se voit, octet par octet, sur le câble. Lance un **tcpdump** sur `PC-1` filtré sur les ports DHCP :
 
 ```bash
-$ tcpdump -nn port 67 or port 68
+$ sudo tcpdump -nn port 67 or port 68
+```
+
+Puis, dans un **second terminal** ouvert sur le même poste, rends l'adresse et redemandes-en une :
+
+```bash
+$ sudo dhclient -r eth0
+$ sudo dhclient eth0
 ```
 
 ![Sortie de tcpdump capturant les segments DHCP DISCOVER, OFFER, REQUEST et ACK sur les ports UDP 67/68](images/dhcp/06-tcpdump-dora.png)
 
-Les quatre segments sont là, dans l'ordre, avec :
+Après le `RELEASE` qui rend l'ancienne adresse, les quatre messages sont là, dans l'ordre, avec :
 
 - **source 0.0.0.0:68 → destination 255.255.255.255:67** pour le DISCOVER et le REQUEST (le client n'a pas encore d'IP ou la confirme),
-- **source 192.168.1.1:67 → destination 255.255.255.255:68** pour l'OFFER et l'ACK (le serveur diffuse aussi en broadcast tant que le bail n'est pas finalisé).
+- **source 192.168.1.1:67 → destination 192.168.1.100:68** pour l'OFFER et l'ACK : le serveur connaît l'adresse qu'il propose et la carte réseau du client, il lui écrit donc directement (il ne diffuserait en `255.255.255.255` que si le client l'avait demandé).
 
-C'est la vérité du fil : aucune magie, juste de l'UDP qui voyage. Si un jour ton DHCP « ne marche pas », `tcpdump port 67 or port 68` te dira exactement où la chorégraphie s'arrête.
+`tcpdump` ne dit que `Request` (du client) et `Reply` (du serveur). Pour lire en toutes lettres `Discover`, `Offer`, `Request` et `ACK`, ajoute l'option `-v`.
+
+C'est la vérité du fil : aucune magie, juste de l'UDP qui voyage. Si un jour ton DHCP « ne marche pas », `sudo tcpdump port 67 or port 68` te dira exactement où la chorégraphie s'arrête.
 
 ---
 

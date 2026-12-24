@@ -449,7 +449,7 @@ describe('SSH advanced realism — multi-hop, service control, user admin', () =
   test('§A33 — Windows→Linux: PermitRootLogin no after reload denies root', async () => {
     const { winA, linuxSrv } = await buildLan();
     await linuxSrv.executeCommand('echo "PermitRootLogin no" > /etc/ssh/sshd_config');
-    await linuxSrv.executeCommand('systemctl reload ssh');
+    await linuxSrv.executeCommand('sudo systemctl reload ssh');
     const t = new WindowsTerminalSession('t', winA);
     await t.init();
     await winSshLogin(t, 'ssh root@10.0.0.3', 'admin');
@@ -459,7 +459,7 @@ describe('SSH advanced realism — multi-hop, service control, user admin', () =
   test('§A34 — Windows→Linux: PermitRootLogin yes after reload accepts root', async () => {
     const { winA, linuxSrv } = await buildLan();
     await linuxSrv.executeCommand('echo "PermitRootLogin yes" > /etc/ssh/sshd_config');
-    await linuxSrv.executeCommand('systemctl reload ssh');
+    await linuxSrv.executeCommand('sudo systemctl reload ssh');
     const t = new WindowsTerminalSession('t', winA);
     await t.init();
     await winSshLogin(t, 'ssh root@10.0.0.3', 'admin');
@@ -469,7 +469,7 @@ describe('SSH advanced realism — multi-hop, service control, user admin', () =
   test('§A35 — Windows→Linux: AllowUsers list narrows access', async () => {
     const { winA, linuxSrv } = await buildLan();
     await linuxSrv.executeCommand('printf "AllowUsers alice\\n" > /etc/ssh/sshd_config');
-    await linuxSrv.executeCommand('systemctl reload ssh');
+    await linuxSrv.executeCommand('sudo systemctl reload ssh');
     const t = new WindowsTerminalSession('t', winA);
     await t.init();
     await winSshLogin(t, 'ssh alice@10.0.0.3', 'alice');
@@ -549,7 +549,7 @@ describe('SSH advanced realism — multi-hop, service control, user admin', () =
   test('§A43 — Windows→Linux as root (PermitRootLogin yes): prompt suffix is "#"', async () => {
     const { winA, linuxSrv } = await buildLan();
     await linuxSrv.executeCommand('echo "PermitRootLogin yes" > /etc/ssh/sshd_config');
-    await linuxSrv.executeCommand('systemctl reload ssh');
+    await linuxSrv.executeCommand('sudo systemctl reload ssh');
     const t = new WindowsTerminalSession('t', winA);
     await t.init();
     await winSshLogin(t, 'ssh root@10.0.0.3', 'admin');

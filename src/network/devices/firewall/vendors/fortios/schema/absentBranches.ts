@@ -1,7 +1,9 @@
-import { isValidIPv4 } from '../../../../../core/ip';
-import { address, addressMask, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec } from './types';
+import { base64ToBytes } from '@/crypto/encoding';
+import { isValidIPv4, isValidSubnetMask, networkAddress } from '../../../../../core/ip';
+import { address, addressMask, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiObjectView, type FortiRejection, type FortiTableSpec } from './types';
 import { invalidUnsignedInteger, sourceAddressOnInterface, interfaceWithoutAddress, invalidEmailAddress, invalidHexByte, invalidBase64Data, invalidAddr6Prefix, invalidIpv6Address, unsupportedMacAddress, nodeCheckedAddress, invalidGatewayAddress, invalidIpMaskPair, invalidIpv6Prefix, invalidSignatureHoldTime, signatureHoldHours, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
 import { PREDEFINED_ENTRY_SETTINGS } from './predefinedValues';
+import { RIP_REDISTRIBUTE } from './routerDynamic';
 
 function multiChoice(
   name: string, help: string, values: readonly (readonly [string, string])[], defaults: readonly string[] = [],
@@ -171,6 +173,13 @@ export const SYSTEM_FEDERATED_UPGRADE_GEN: FortiTableSpec = {
 
 const sandboxOn = (object: FortiObjectView): boolean => object.effective('status')[0] === 'enable';
 
+const sandboxSourceAddress: FortiAttributeSpec['rejects'] = (value, object, environment) => {
+  const refusal = sourceAddressOnInterface()(value, object, environment);
+  if (refusal === null || (object?.effective('server')[0] ?? '') === '') return refusal;
+  const [first, ...others] = refusal.lines;
+  return { ...refusal, lines: [first, 'Source IP must be in the same address family (IPv4 or IPv6) as the FortiSandbox (server currently is set to IPv4).', ...others] };
+};
+
 export const SYSTEM_FORTISANDBOX_GEN: FortiTableSpec = {
   path: ["system", "fortisandbox"],
   kind: 'object',
@@ -182,8 +191,8 @@ export const SYSTEM_FORTISANDBOX_GEN: FortiTableSpec = {
     enable("status", "Enable/disable FortiSandbox."),
     { ...enable("forticloud", "Enable/disable FortiSandbox Cloud."), availableWhen: sandboxOn },
     { ...enable("inline-scan", "Enable/disable FortiSandbox inline scan."), availableWhen: sandboxOn },
-    { ...text("server", "Server address of FortiSandbox."), quoted: false , availableWhen: sandboxOn },
-    { ...text("source-ip", "Source IP address for communications to FortiSandbox."), quoted: false, rejects: sourceAddressOnInterface() , availableWhen: sandboxOn },
+    { ...text("server", "Server address of FortiSandbox."), quoted: false, namesHost: true , availableWhen: sandboxOn },
+    { ...text("source-ip", "Source IP address for communications to FortiSandbox."), quoted: false, rejects: sandboxSourceAddress , availableWhen: sandboxOn },
     { ...choice("interface-select-method", "Specify how to select outgoing interface to reach server.", [{ keyword: "auto", description: "Set outgoing interface automatically." },{ keyword: "sdwan", description: "Set outgoing interface by SD-WAN or policy routing rules." },{ keyword: "specify", description: "Set outgoing interface manually." }], "auto"), availableWhen: sandboxOn },
     { ...count("vrf-select", "VRF ID used for connection to server.", 0, 511, 0), availableWhen: sandboxOn },
     { ...choice("enc-algorithm", "Configure the level of SSL protection for secure communication with FortiSandbox.", [{ keyword: "default", description: "SSL communication with high and medium encryption algorithms." },{ keyword: "low", description: "SSL communication with low encryption algorithms." }], "low"), availableWhen: sandboxOn },
@@ -319,7 +328,7 @@ export const SYSTEM_PPPOE_INTERFACE_GEN: FortiTableSpec = {
     enable("ipv6", "Enable/disable IPv6 Control Protocol (IPv6CP)."),
     { ...reference("device", "Name for the physical interface.", ["system interface"]), datasourceReference: true },
     { ...text("username", "User name."), quoted: true },
-    { ...text("password", "Enter the password."), quoted: true, defaultValue: ["ENC pZe9VBOoz++yRA1JIbAQEofCRPl4s1nd+/yz5BYvVavYyupDGdkyv2kiXP9qoHEh61W08kBihwcO9DlSGuNz2QPs7i3kgJjoqVF6vRI/xdsQX0Xw2Yq8Zymt0qOH9quGxQb4FzCwX7fwdLve4cnQHidU4LpcyJMG2YSyY7dLEDBcow+n4tgTyC9RVB4RrQrv4wEhHFlmMjY3dkVA"] },
+    { ...text("password", "Enter the password."), quoted: true, secret: true, defaultValue: [''] },
     choice("pppoe-egress-cos", "CoS in VLAN tag for outgoing PPPoE/PPP packets.", [{ keyword: "cos0", description: "CoS 0." },{ keyword: "cos1", description: "CoS 1." },{ keyword: "cos2", description: "CoS 2." },{ keyword: "cos3", description: "CoS 3." },{ keyword: "cos4", description: "CoS 4." },{ keyword: "cos5", description: "CoS 5." },{ keyword: "cos6", description: "CoS 6." },{ keyword: "cos7", description: "CoS 7." }], "cos0"),
     choice("auth-type", "PPP authentication type to use.", [{ keyword: "auto", description: "Automatically choose the authentication method." },{ keyword: "pap", description: "PAP authentication." },{ keyword: "chap", description: "CHAP authentication." },{ keyword: "mschapv1", description: "MS-CHAPv1 authentication." },{ keyword: "mschapv2", description: "MS-CHAPv2 authentication." }], "auto"),
     { ...text("ipunnumbered", "PPPoE unnumbered IP."), quoted: true, defaultValue: ["0.0.0.0"] },
@@ -465,6 +474,12 @@ export const SYSTEM_VDOM_EXCEPTION_GEN: FortiTableSpec = {
   },
 };
 
+function cacheServerNetworks(values: readonly string[]): readonly string[] | FortiRejection {
+  const pairs = values.length > 0 && values.length % 2 === 0 && values.every((value, index) => (index % 2 === 0 ? isValidIPv4(value) : isValidSubnetMask(value)));
+  if (!pairs) return { lines: ['must use [ip mask] pairs'], code: 3, bare: true };
+  return values.map((value, index) => (index % 2 === 0 ? networkAddress(value, values[index + 1]) : value));
+}
+
 export const SYSTEM_WCCP_GEN: FortiTableSpec = {
   path: ["system", "wccp"],
   kind: 'table',
@@ -479,7 +494,7 @@ export const SYSTEM_WCCP_GEN: FortiTableSpec = {
     { name: "service-id", help: 'Key.', quoted: false, readOnly: true, parts: [{ name: "service-id", type: 'INT', description: 'Key.', range: [0, 4294967295] }] },
     address("router-id", "IP address known to all cache engines. If all cache engines connect to the same FortiGate interface, use the default 0.0.0.0.", "0.0.0.0"),
     { ...address("group-address", "IP multicast address used by the cache routers. For the FortiGate to ignore multicast WCCP traffic, use the default 0.0.0.0.", "0.0.0.0"), rejects: value => (value === "0.0.0.0" ? null : nonMulticastGroup(value)) },
-    { ...addressMask("server-list", "IP addresses and netmasks for up to four cache servers."), unsetWhenEmpty: true, rejects: invalidIpMaskPair },
+    { name: "server-list", help: "IP addresses and netmasks for up to four cache servers.", quoted: false, parts: [{ name: "server-list", type: 'IP_ADDR', description: "IPv4 address." }, { name: "server-list-mask", type: 'SUBNET_MASK', description: "Subnet mask." }], unsetWhenEmpty: true, readsValues: cacheServerNetworks },
     choice("server-type", "Cache server type.", [{ keyword: "forward", description: "Forward server." },{ keyword: "proxy", description: "Proxy server." }], "forward"),
     enable("authentication", "Enable/disable MD5 authentication."),
     choice("forward-method", "Method used to forward traffic to the cache servers.", [{ keyword: "GRE", description: "GRE encapsulation." },{ keyword: "L2", description: "L2 rewrite." },{ keyword: "any", description: "GRE or L2." }], "GRE"),
@@ -526,6 +541,14 @@ export const ROUTER_RIPNG_GEN: FortiTableSpec = {
     count("update-timer", "Update timer.", 5, 2147483647, 30),
     count("timeout-timer", "Timeout timer.", 5, 2147483647, 180),
     count("garbage-timer", "Garbage timer.", 5, 2147483647, 120),
+  ],
+  children: [
+    { ...RIP_REDISTRIBUTE, path: ["redistribute"], scope: 'both', renderOrder: 498.0231 },
+    {
+      path: ["interface"], kind: 'table', keyType: 'name', ordered: false, scope: 'both', accessGroup: 'netgrp', renderOrder: 498.0232,
+      help: "RIPng interface configuration.",
+      attributes: [{ ...word("name", "Interface name."), readOnly: true }],
+    },
   ],
 };
 
@@ -722,7 +745,7 @@ export const USER_EXCHANGE_GEN: FortiTableSpec = {
     { ...text("server-name", "MS Exchange server hostname."), quoted: true },
     { ...text("domain-name", "MS Exchange server fully qualified domain name."), quoted: true },
     { ...text("username", "User name used to sign in to the server. Must have proper permissions for service."), quoted: true },
-    { ...text("password", "Password for the specified username."), quoted: true, defaultValue: ["ENC us0d5zEITIxsicAnUzLTCPUJty3FgHU3to5Z5ViwEBEBWV3Han5SPidVWc1f2fDlkdASDzW/rTEzaJa97vE8I6/SX7NbUFjfLFrDA+XlGCXwLOqoD4ZHpdnEprMVN1OUXNWMWhZ/ePl7FpY1I5418JbHzrO/TgFSfLhXVP+qNkKOI+jV1nXGwWqVYe5PNGn1JzfQ+1lmMjY3dkVA"] },
+    { ...text("password", "Password for the specified username."), quoted: true, secret: true, defaultValue: [''] },
     { name: "ip", help: "Server IPv4 address.", quoted: false, parts: [{ name: "ip", type: 'IP_ADDR', description: 'IPv4 address.' }], defaultValue: ['0.0.0.0'] },
     choice("connect-protocol", "Connection protocol used to connect to MS Exchange service.", [{ keyword: "rpc-over-tcp", description: "Connect using RPC-over-TCP. Use for MS Exchange 2010 and earlier versions. Supported in MS Exchange 2013." },{ keyword: "rpc-over-http", description: "Connect using RPC-over-HTTP. Use for MS Exchange 2016 and later versions. Supported in MS Exchange 2013." },{ keyword: "rpc-over-https", description: "Connect using RPC-over-HTTPS. Use for MS Exchange 2016 and later versions. Supported in MS Exchange 2013." }], "rpc-over-https"),
     choice("auth-type", "Authentication security type used for the RPC protocol layer.", [{ keyword: "spnego", description: "Negotiate authentication." },{ keyword: "ntlm", description: "NTLM authentication." },{ keyword: "kerberos", description: "Kerberos authentication." }], "kerberos"),
@@ -732,9 +755,19 @@ export const USER_EXCHANGE_GEN: FortiTableSpec = {
     enable("auto-discover-kdc", "Enable/disable automatic discovery of KDC IP addresses.", true),
   ],
   onCommit(object) {
-    if ((object.effective("server-name")[0] ?? '') === '') return "Attribute 'server-name' MUST be set."; if ((object.effective("domain-name")[0] ?? '') === '') return "Attribute 'domain-name' MUST be set."; if ((object.effective("username")[0] ?? '') === '') return "Attribute 'username' MUST be set."; if ((object.effective("password")[0] ?? '') === '') return "Attribute 'password' MUST be set.";
+    if ((object.effective("server-name")[0] ?? '') === '') return "Attribute 'server-name' MUST be set."; if ((object.effective("domain-name")[0] ?? '') === '') return "Attribute 'domain-name' MUST be set."; if ((object.effective("username")[0] ?? '') === '') return "Attribute 'username' MUST be set."; 
     return undefined;
   },
+};
+
+const KEYTAB_FORMAT_VERSION = 5;
+
+const holdsKeytab = (encoded: string): boolean => {
+  try {
+    return base64ToBytes(encoded)[0] === KEYTAB_FORMAT_VERSION;
+  } catch {
+    return false;
+  }
 };
 
 export const USER_KRB_KEYTAB_GEN: FortiTableSpec = {
@@ -754,7 +787,7 @@ export const USER_KRB_KEYTAB_GEN: FortiTableSpec = {
     { ...text("keytab", "Base64 coded keytab file containing a pre-shared key."), quoted: true },
   ],
   onCommit(object) {
-    if ((object.effective("principal")[0] ?? '') === '') return "Attribute 'principal' MUST be set."; if ((object.effective("keytab")[0] ?? '') === '') return "Attribute 'keytab' MUST be set.";
+    if ((object.effective("principal")[0] ?? '') === '') return "Attribute 'principal' MUST be set."; if ((object.effective("keytab")[0] ?? '') === '') return "Attribute 'keytab' MUST be set."; if (!holdsKeytab(object.effective("keytab")[0] ?? '')) return 'object check operator error, -651, discard the setting';
     return undefined;
   },
 };
@@ -785,7 +818,7 @@ export const VPN_KMIP_SERVER_GEN: FortiTableSpec = {
   attributes: [
     { ...word("name", 'Key.'), readOnly: true },
     { ...text("username", "User name to use for connectivity to the KMIP server."), quoted: true },
-    { ...text("password", "Password to use for connectivity to the KMIP server."), quoted: true, defaultValue: ["ENC LXNoYfl8UU0JzOzGIGa8ba8nSPi2P9w+iabjWmwaLb5TpNA9BbmRsEaE6ozSEUT38EaXN/CkAOJUmj4kN1G+14IA14BMU/h0VFWwF2Xu8ocAIhDOBdtkfYPbrwVRg+RspfoXYbK47eH2pugHsduhOBZHwtu5GnooebWwdI46jC+PaHapx+ILiVvFUgxQce6swHnJ/FlmMjY3dkVA"] },
+    { ...text("password", "Password to use for connectivity to the KMIP server."), quoted: true, secret: true, defaultValue: [''] },
     choice("ssl-min-proto-version", "Minimum supported protocol version for SSL/TLS connections (default is to follow system global setting).", [{ keyword: "default", description: "Follow system global setting." },{ keyword: "SSLv3", description: "SSLv3." },{ keyword: "TLSv1", description: "TLSv1." }], "default"),
     enable("server-identity-check", "Enable/disable KMIP server identity check (verify server FQDN/IP address against the server certificate)."),
     choice("interface-select-method", "Specify how to select outgoing interface to reach server.", [{ keyword: "auto", description: "Set outgoing interface automatically." },{ keyword: "sdwan", description: "Set outgoing interface by SD-WAN or policy routing rules." },{ keyword: "specify", description: "Set outgoing interface manually." }], "auto"),
@@ -793,7 +826,7 @@ export const VPN_KMIP_SERVER_GEN: FortiTableSpec = {
     { ...text("source-ip", "FortiGate IP address to be used for communication with the KMIP server."), quoted: true },
   ],
   onCommit(object) {
-    if ((object.effective("username")[0] ?? '') === '') return "Attribute 'username' MUST be set."; if ((object.effective("password")[0] ?? '') === '') return "Attribute 'password' MUST be set.";
+    if ((object.effective("username")[0] ?? '') === '') return "Attribute 'username' MUST be set."; 
     return undefined;
   },
 };
@@ -843,6 +876,15 @@ export const WEBFILTER_FORTIGUARD_GEN: FortiTableSpec = {
     count("request-packet-size-limit", "Limit size of URL request packets sent to FortiGuard server (0 for default).", 576, 10000, 0),
     enable("embed-image", "Enable/disable embedding images into replacement messages (default = enable).", true),
   ],
+  onCommit(object, context) {
+    context.device.applyWebFilterOverrides({
+      warningPort: Number(object.effective('ovrd-auth-port-warning')[0]),
+      httpPort: Number(object.effective('ovrd-auth-port-http')[0]),
+      httpsPort: Number(object.effective('ovrd-auth-port-https')[0]),
+      secure: object.effective('warn-auth-https')[0] !== 'disable',
+      closed: object.effective('close-ports')[0] === 'enable',
+    });
+  },
 };
 
 export const WEBFILTER_FTGD_LOCAL_RISK_GEN: FortiTableSpec = {
@@ -991,6 +1033,11 @@ export const SYSTEM_AUTOMATION_CONDITION_GEN: FortiTableSpec = {
   },
 };
 
+const LANGUAGE_FILES = ['en', 'fr', 'sp', 'pg', 'x-sjis', 'big5', 'GB2312', 'euc-kr'];
+
+const unknownLanguageFile = (file: string): FortiRejection | null => (LANGUAGE_FILES.includes(file) ? null
+  : { lines: ['Invalid file.', `node_check_object fail! for filename ${file}`], code: -651 });
+
 export const SYSTEM_CUSTOM_LANGUAGE_GEN: FortiTableSpec = {
   path: ["system", "custom-language"],
   kind: 'table',
@@ -1002,11 +1049,11 @@ export const SYSTEM_CUSTOM_LANGUAGE_GEN: FortiTableSpec = {
   help: "system custom-language",
   attributes: [
     { ...word("name", 'Key.'), readOnly: true },
-    { ...text("filename", "Custom language file path."), quoted: true },
+    { ...text("filename", "Custom language file path."), quoted: true, rejects: unknownLanguageFile },
     { ...text("comments", "Comment."), quoted: true },
   ],
   onCommit(object) {
-    if ((object.effective("filename")[0] ?? '') === '') return "Attribute 'filename' MUST be set.";
+    if ((object.effective("filename")[0] ?? '') === '') return "Invalid file.\nnode_check_object fail! for filename\nAttribute 'filename' MUST be set.";
     return undefined;
   },
 };
@@ -1020,11 +1067,15 @@ export const SYSTEM_DNS64_GEN: FortiTableSpec = {
   help: "system dns64",
   attributes: [
     enable("status", "Enable/disable DNS64 (default = disable)."),
-    { ...text("dns64-prefix", "DNS64 prefix must be ::/96 (default = 64:ff9b::/96)."), quoted: true, defaultValue: ["64:ff9b::/96"] },
+    { ...text("dns64-prefix", "DNS64 prefix must be ::/96 (default = 64:ff9b::/96)."), quoted: false, rejects: invalidIpv6Prefix, defaultValue: ["64:ff9b::/96"] },
     enable("always-synthesize-aaaa-record", "Enable/disable AAAA record synthesis (default = enable).", true),
   ],
-  onCommit(object) {
-    if ((object.effective("dns64-prefix")[0] ?? '') === '') return "Attribute 'dns64-prefix' MUST be set.";
+  onCommit(object, context) {
+    const prefix = object.effective("dns64-prefix")[0] ?? '';
+    if (prefix === '') return "Attribute 'dns64-prefix' MUST be set.";
+    if (!prefix.endsWith('/96')) return 'DNS64 prefix must be ::/96\nobject set operator error, -89 discard the setting\n@end -89';
+    context.device.applyDns64(object.effective('status')[0] !== 'enable' ? undefined
+      : { prefix, alwaysSynthesize: object.effective('always-synthesize-aaaa-record')[0] !== 'disable' });
     return undefined;
   },
 };
@@ -1046,7 +1097,7 @@ export const SYSTEM_EXTERNAL_RESOURCE_GEN: FortiTableSpec = {
     choice("update-method", "External resource update method.", [{ keyword: "feed", description: "FortiGate unit will pull update from the external resource." },{ keyword: "push", description: "External Resource update is pushed to the FortiGate unit through the FortiGate unit's RESTAPI/CLI." }], "feed"),
     count("category", "User resource category.", 192, 221, 0),
     { ...text("username", "HTTP basic authentication user name."), quoted: true },
-    { ...text("password", "HTTP basic authentication password."), quoted: true, defaultValue: ["ENC 8jmJgFmcr16C1+lBAlFjeF3MABMcP1HmNKh8Wyz/krRgIXB8DHK5SazUL5jDCzIswwpV+BelChf7GP+1XZe3dq11VdJvnwyXIIcDozOVRqRpx85ehQy/ldur7l5ZfvjYLV+i1Liayn3lww+mAswOK6CNsPhK9uGz0oXfS64J0+XUhJ+8MPXGUO1KMrp2BO/h9r3gvllmMjY3dkVA"] },
+    { ...text("password", "HTTP basic authentication password."), quoted: true, secret: true, defaultValue: [''] },
     enable("client-cert-auth", "Enable/disable using client certificate for TLS authentication."),
     { ...text("comments", "Comment."), quoted: true },
     { ...text("resource", "URL of external resource."), quoted: true },
@@ -1106,8 +1157,8 @@ export const SYSTEM_IPV6_TUNNEL_GEN: FortiTableSpec = {
   help: "system ipv6-tunnel",
   attributes: [
     { ...word("name", 'Key.'), readOnly: true },
-    { ...text("source", "Local IPv6 address of the tunnel."), quoted: true, defaultValue: ["::"] },
-    { ...text("destination", "Remote IPv6 address of the tunnel."), quoted: true, defaultValue: ["::"] },
+    { ...text("source", "Local IPv6 address of the tunnel."), quoted: false, defaultValue: ["::"] },
+    { ...text("destination", "Remote IPv6 address of the tunnel."), quoted: false, defaultValue: ["::"] },
     { ...reference("interface", "Interface name.", ["system interface"]), datasourceReference: true },
     enable("use-sdwan", "Enable/disable use of SD-WAN to reach remote gateway."),
     enable("auto-asic-offload", "Enable/disable tunnel ASIC offloading.", true),
@@ -1190,7 +1241,7 @@ export const SYSTEM_SDN_VPN_GEN: FortiTableSpec = {
     { ...text("local-cidr", "Local subnet address and subnet mask."), quoted: true, defaultValue: ["0.0.0.0 0.0.0.0"] },
     { ...text("remote-cidr", "Remote subnet address and subnet mask."), quoted: true, defaultValue: ["0.0.0.0 0.0.0.0"] },
     { ...text("cgw-name", "AWS customer gateway name to be created."), quoted: true },
-    { ...text("psksecret", "Pre-shared secret for PSK authentication. Auto-generated if not specified"), quoted: true, defaultValue: ["ENC PUzGhS8GRxjxbddIWyWnyIW7vxniVx7W7Q/pETJCnnR2dZ521LRzQ4bos1OsuEmRq3VcT+0ZU9uyYtSsbC6RLZzHgPuTBmUiwDKw7RSa932zjHOxh4grINkzOJjK9DL+ppye9SP1DKJo8A+m+X9+lsNSQUnjKYjyyLdjcZ+6xVRYTvZrz7T9+yL8j+mCQUOb628pKVlmMjY3dkVA"] },
+    { ...text("psksecret", "Pre-shared secret for PSK authentication. Auto-generated if not specified"), quoted: true, secret: true, defaultValue: [''] },
   ],
   onCommit(object) {
     if ((object.effective("sdn")[0] ?? '') === '') return "Attribute 'sdn' MUST be set."; if ((object.effective("remote-type")[0] ?? '') === '') return "Attribute 'remote-type' MUST be set."; if ((object.effective("routing-type")[0] ?? '') === '') return "Attribute 'routing-type' MUST be set."; if ((object.effective("vgw-id")[0] ?? '') === '') return "Attribute 'vgw-id' MUST be set."; if ((object.effective("bgp-as")[0] ?? '') === '') return "Attribute 'bgp-as' MUST be set."; if ((object.effective("cgw-gateway")[0] ?? '') === '') return "Attribute 'cgw-gateway' MUST be set."; if ((object.effective("tunnel-interface")[0] ?? '') === '') return "Attribute 'tunnel-interface' MUST be set."; if ((object.effective("internal-interface")[0] ?? '') === '') return "Attribute 'internal-interface' MUST be set."; if ((object.effective("local-cidr")[0] ?? '') === '') return "Attribute 'local-cidr' MUST be set."; if ((object.effective("remote-cidr")[0] ?? '') === '') return "Attribute 'remote-cidr' MUST be set.";
@@ -1473,9 +1524,14 @@ export const FIREWALL_VIPGRP6_GEN: FortiTableSpec = {
     { ...text("comments", "Comment."), quoted: true },
     { ...refList("member", "Member VIP objects of the group (Separate multiple objects with a space).", ["firewall vip6"]), datasourceReference: true },
   ],
-  onCommit(object) {
+  onCommit(object, context) {
     if ((object.effective("member")[0] ?? '') === '') return "Attribute 'member' MUST be set.";
+    context.objects.removeAddressGroup(object.key);
+    context.objects.addAddressGroup(object.key, object.effective("member"), object.effective("comments")[0] || undefined);
     return undefined;
+  },
+  onDelete(key, context) {
+    context.objects.removeAddressGroup(key);
   },
 };
 
@@ -1550,7 +1606,7 @@ export const USER_NAC_POLICY_GEN: FortiTableSpec = {
     { ...text("host", "NAC policy matching host."), quoted: true },
     { ...text("user", "NAC policy matching user."), quoted: true },
     { ...text("src", "NAC policy matching source."), quoted: true },
-    { ...reference("switch-fortilink", "FortiLink interface for which this NAC policy belongs to.", ["system interface"]), datasourceReference: true },
+    { ...reference("switch-fortilink", "FortiLink interface for which this NAC policy belongs to.", ["system interface"], "fortilink"), datasourceReference: true },
     { ...text("switch-group", "List of managed FortiSwitch groups on which NAC policy can be applied."), quoted: true, multiValue: true, defaultValue: [] },
     { ...text("switch-mac-policy", "Switch MAC policy action to be applied on the matched NAC policy."), quoted: true },
     { ...text("firewall-address", "Dynamic firewall address to associate MAC which match this policy."), quoted: true },
@@ -1573,7 +1629,7 @@ export const USER_SCIM_GEN: FortiTableSpec = {
     { ...text("base-url", "Server URL to receive SCIM create, read, update, delete (CRUD) requests."), quoted: true },
     choice("auth-method", "TLS client authentication methods (default = bearer token).", [{ keyword: "token", description: "Bearer token." },{ keyword: "base", description: "Base." }], "token"),
     { ...text("token-certificate", "Certificate for token verification."), quoted: true, multiValue: true, defaultValue: [] },
-    { ...text("secret", "Secret for token verification or base authentication."), quoted: true, defaultValue: ["ENC YRaXjNal/D2JBtwU09rNOoJYEAsoIbnCddHp4HeFC2WXW08VY6r8yBM1PlryzNVRw2Z7Hro35XVZVmhGLK5tC5/lRbXhB/Y8+gXquBXjCKNGcdMmIbZiT+ghfnkauYzVweWFF5mku9WLflP8d4AJRxjkVWFZzCn8mdXQSh7Km7CodClJHmwH25mQs23WV31zljN8jFlmMjY3dkVA"] },
+    { ...text("secret", "Secret for token verification or base authentication."), quoted: true, secret: true, defaultValue: [''] },
     { ...text("certificate", "Certificate for client verification during TLS handshake."), quoted: true, multiValue: true, defaultValue: [] },
     enable("client-identity-check", "Enable/disable client identity check.", true),
   ],
@@ -1794,16 +1850,16 @@ export const SYSTEM_DDNS_GEN: FortiTableSpec = {
   help: "system ddns",
   attributes: [
     { name: "ddnsid", help: 'Key.', quoted: false, readOnly: true, parts: [{ name: "ddnsid", type: 'INT', description: 'Key.', range: [0, 4294967295] }] },
-    multiChoice("ddns-server", "Select a DDNS service provider.", [["dyndns.org", "members.dyndns.org and dnsalias.com"],["dyns.net", "www.dyns.net"],["tzo.com", "rh.tzo.com"],["vavic.com", "Peanut Hull"],["dipdns.net", "dipdnsserver.dipdns.com"],["now.net.cn", "ip.todayisp.com"],["dhs.org", "members.dhs.org"],["easydns.com", "members.easydns.com"],["genericDDNS", "Generic DDNS based on RFC2136."],["FortiGuardDDNS", "FortiGuard DDNS service."],["noip.com", "dynupdate.no-ip.com"]], []),
+    { ...multiChoice("ddns-server", "Select a DDNS service provider.", [["dyndns.org", "members.dyndns.org and dnsalias.com"],["dyns.net", "www.dyns.net"],["tzo.com", "rh.tzo.com"],["vavic.com", "Peanut Hull"],["dipdns.net", "dipdnsserver.dipdns.com"],["now.net.cn", "ip.todayisp.com"],["dhs.org", "members.dhs.org"],["easydns.com", "members.easydns.com"],["genericDDNS", "Generic DDNS based on RFC2136."],["FortiGuardDDNS", "FortiGuard DDNS service."],["noip.com", "dynupdate.no-ip.com"]], []), unsetWhenEmpty: true },
     { ...choice("addr-type", "Address type of interface address in DDNS update.", [{ keyword: "ipv4", description: "Use IPv4 address of the interface." }, { keyword: "ipv6", description: "Use IPv6 address of the interface." }], "ipv4"), availableWhen: ddnsGeneric },
     { ...choice("server-type", "Address type of the DDNS server.", [{ keyword: "ipv4", description: "Use IPv4 addressing." }, { keyword: "ipv6", description: "Use IPv6 addressing." }], "ipv4"), availableWhen: ddnsGeneric },
     { ...text("ddns-server-addr", "Generic DDNS server IP/FQDN list."), quoted: true, multiValue: true, defaultValue: [], availableWhen: ddnsGeneric },
     { ...text("ddns-domain", "Your fully qualified domain name. For example, yourname.ddns.com."), quoted: true },
     { ...text("ddns-username", "DDNS user name."), quoted: true, availableWhen: ddnsNamed },
-    { ...text("ddns-password", "DDNS password."), quoted: true, availableWhen: ddnsNamed, defaultValue: ["ENC O5bC22LinZgtfEW4GT5t47ViakDTKmO+9sfEhnKqoG+4uxLWkOKd6epcDv9+ttgZR+4RjyprNj6kHQ2uT18YpJaUAaIej36gkXCg7phYobixGRBVDnMqXoxqMRgSGL0wNePFGvmC+BNjQv+C1waSrC8ZBeUwf66YiZU+KAkB/B6ZGo/6LJz3r4FTPWoLTTZ9qOdqQllmMjY3dkVA"] },
+    { ...text("ddns-password", "DDNS password."), quoted: true, availableWhen: ddnsNamed, secret: true, defaultValue: [''] },
     { ...count("update-interval", "DDNS update interval (60 - 2592000 sec, 0 means default).", 0, 2592000, 0), rejects: value => (/^\d+$/.test(value) && (Number(value) === 0 || (Number(value) >= 60 && Number(value) <= 2592000)) ? null : { lines: [`The update-interval value ${value} must be in the range of 60-2592000 or =0.`], code: -61 }) },
     { ...enable("clear-text", "Enable/disable use of clear text connections."), availableWhen: ddnsNamed },
-    { ...reference("ssl-certificate", "Name of local certificate for SSL connections.", ["vpn certificate local"]), datasourceReference: true, availableWhen: ddnsNamed, defaultValue: ["Fortinet_Factory"], showDefault: true },
+    { ...reference("ssl-certificate", "Name of local certificate for SSL connections.", ["vpn certificate local"]), datasourceReference: true, availableWhen: ddnsNamed, defaultValue: ["Fortinet_Factory"] },
     { ...refList("monitor-interface", "Monitored interface.", ["system interface"]), datasourceReference: true },
     { ...text("ddns-zone", "Zone of your domain name (for example, DDNS.com)."), quoted: true, defaultValue: [""], availableWhen: ddnsGeneric },
     { ...count("ddns-ttl", "Time-to-live for DDNS packets.", 60, 86400, 300), availableWhen: ddnsGeneric },
@@ -1957,13 +2013,16 @@ export const SYSTEM_REPLACEMSG_IMAGE_GEN: FortiTableSpec = {
   attributes: [
     { ...word("name", 'Key.'), readOnly: true },
     choice("image-type", "Image type.", [{ keyword: "gif", description: "GIF image." },{ keyword: "jpg", description: "JPEG image." },{ keyword: "tiff", description: "TIFF image." },{ keyword: "png", description: "PNG image." }], "png"),
-    { ...text("image-base64", "Image data."), quoted: true, rejects: invalidBase64Data },
+    { ...text("image-base64", "Image data."), quoted: true, showDefault: true, rejects: invalidBase64Data },
   ],
   onCommit(object) {
     if ((object.effective("image-base64")[0] ?? '') === '' && !(object.key in (PREDEFINED_ENTRY_SETTINGS['system replacemsg-image'] ?? {}))) return "Error: No image data!\nobject set operator error, -56 discard the setting";
     return undefined;
   },
 };
+
+const usesAzure = (object: FortiObjectView): boolean => object.effective('type')[0] === 'azure';
+const usesAwsKeys = (object: FortiObjectView): boolean => !usesAzure(object);
 
 export const SYSTEM_SDN_CONNECTOR_GEN: FortiTableSpec = {
   path: ["system", "sdn-connector"],
@@ -1980,16 +2039,66 @@ export const SYSTEM_SDN_CONNECTOR_GEN: FortiTableSpec = {
     choice("type", "Type of SDN connector.", [{ keyword: "aci", description: "Application Centric Infrastructure (ACI)." },{ keyword: "alicloud", description: "AliCloud Service (ACS)." },{ keyword: "aws", description: "Amazon Web Services (AWS)." },{ keyword: "azure", description: "Microsoft Azure." },{ keyword: "gcp", description: "Google Cloud Platform (GCP)." },{ keyword: "nsx", description: "VMware NSX." },{ keyword: "nuage", description: "Nuage VSP." },{ keyword: "oci", description: "Oracle Cloud Infrastructure." },{ keyword: "openstack", description: "OpenStack." },{ keyword: "kubernetes", description: "Kubernetes." },{ keyword: "vmware", description: "VMware vSphere (vCenter & ESXi)." },{ keyword: "sepm", description: "Symantec Endpoint Protection Manager." },{ keyword: "aci-direct", description: "Application Centric Infrastructure (ACI Direct Connection)." },{ keyword: "ibm", description: "IBM Cloud Infrastructure." },{ keyword: "nutanix", description: "Nutanix Prism Central." },{ keyword: "sap", description: "SAP Control." }], "aws"),
     { ...text("proxy", "SDN proxy."), quoted: true },
     count("message-server-port", "HTTP port number of the SAP message server.", 0, 65535, 0),
-    { ...text("access-key", "AWS / ACS access key ID."), quoted: true },
-    { ...text("secret-key", "AWS / ACS secret access key."), quoted: true, defaultValue: ["ENC fC9FcHrWcGQR3qsHGTggiWAD2wtURagUBeqaDun3dWbdtuHRarmI9eIU/SE2kqSqxlxIQ7SSEaadfrtkysPvn3kM4tZyPRD3G6SDaqRKOcelg78ZVjy+vDrzdxdXBQtS8L9tg60AMrv5xcDXS++GbExbFIyGdfe1gmav1WQA3+f5H+fXQIeGwztY8J/PC9wJB6lofllmMjY3dkVA"] },
-    { ...text("region", "AWS / ACS region name."), quoted: true },
-    { ...text("vpc-id", "AWS VPC ID."), quoted: true },
-    enable("alt-resource-ip", "Enable/disable AWS alternative resource IP."),
+    { ...text("access-key", "AWS / ACS access key ID."), quoted: true, availableWhen: usesAwsKeys },
+    { ...text("secret-key", "AWS / ACS secret access key."), quoted: true, secret: true, defaultValue: [''], availableWhen: usesAwsKeys },
+    { ...text("region", "AWS / ACS region name."), quoted: true, availableWhen: usesAwsKeys },
+    { ...text("vpc-id", "AWS VPC ID."), quoted: true, availableWhen: usesAwsKeys },
+    { ...enable("alt-resource-ip", "Enable/disable AWS alternative resource IP."), availableWhen: usesAwsKeys },
+    { ...text("tenant-id", "Tenant ID (directory ID)."), quoted: true, availableWhen: usesAzure },
+    { ...text("client-id", "Azure client ID (application ID)."), quoted: true, availableWhen: usesAzure },
+    { ...text("client-secret", "Azure client secret (application key)."), quoted: true, secret: true, defaultValue: [''], availableWhen: usesAzure },
+    { ...text("subscription-id", "Azure subscription ID."), quoted: true, availableWhen: usesAzure },
+    { ...text("resource-group", "Azure resource group."), quoted: true, availableWhen: usesAzure },
+    { ...choice("azure-region", "Azure server region.", [{ keyword: "global", description: "Global Azure Server." },{ keyword: "china", description: "China Azure Server." },{ keyword: "germany", description: "Germany Azure Server." },{ keyword: "usgov", description: "US Government Azure Server." },{ keyword: "local", description: "Azure Stack Local Server." }], "global"), availableWhen: usesAzure },
     { ...count("update-interval", "Dynamic object update interval (30 - 3600 sec, default = 60, 0 = disabled).", 0, 3600, 60), rejects: value => { const seconds = Number(value); return seconds > 0 && seconds < 30 ? { lines: ["The update interval should be 0 or from 30 to 3600 seconds", `node_check_object fail! for update-interval ${value}`], code: -651 } : null; } },
   ],
+  children: [{
+    path: ["external-account-list"], getAfter: 'alt-resource-ip', kind: 'table', keyType: 'name', ordered: false, scope: 'both', accessGroup: 'sysgrp', renderOrder: 498.0951,
+    availableWhen: object => object.effective("type")[0] === 'aws',
+    help: "Configure AWS external account list.",
+    attributes: [
+      { ...word("role-arn", "AWS role ARN to assume."), readOnly: true },
+      { ...text("external-id", "AWS external ID."), quoted: true },
+      { ...text("region-list", "AWS region name list."), quoted: true, multiValue: true, defaultValue: [] },
+    ],
+  }, {
+    path: ["nic"], getAfter: 'azure-region', kind: 'table', keyType: 'name', ordered: false, scope: 'both', accessGroup: 'sysgrp', renderOrder: 498.0952,
+    availableWhen: usesAzure,
+    help: "Configure Azure network interface.",
+    attributes: [{ ...word("name", "Network interface name."), readOnly: true }, { ...text("peer-nic", "Peer network interface name."), quoted: true }],
+    children: [{
+      path: ["ip"], kind: 'table', keyType: 'name', ordered: false, scope: 'both', accessGroup: 'sysgrp', renderOrder: 498.09521,
+      help: "Configure IP configuration.",
+      attributes: [
+        { ...word("name", "IP configuration name."), readOnly: true },
+        { ...text("private-ip", "Private IP address."), quoted: true },
+        { ...text("public-ip", "Public IP name."), quoted: true },
+        { ...text("resource-group", "Resource group of Azure public IP."), quoted: true },
+      ],
+    }],
+  }, {
+    path: ["route-table"], getAfter: 'nic', kind: 'table', keyType: 'name', ordered: false, scope: 'both', accessGroup: 'sysgrp', renderOrder: 498.0953,
+    availableWhen: usesAzure,
+    help: "Configure Azure route table.",
+    attributes: [
+      { ...word("name", "Route table name."), readOnly: true },
+      { ...text("subscription-id", "Subscription ID of Azure route table."), quoted: true },
+      { ...text("resource-group", "Resource group of Azure route table."), quoted: true },
+    ],
+    children: [{
+      path: ["route"], kind: 'table', keyType: 'name', ordered: false, scope: 'both', accessGroup: 'sysgrp', renderOrder: 498.09531,
+      help: "Configure Azure route.",
+      attributes: [{ ...word("name", "Route name."), readOnly: true }, { ...text("next-hop", "Next hop address."), quoted: true }],
+    }],
+  }],
   onCommit(object) {
-    if ((object.effective("status")[0] ?? '') === '') return "Attribute 'status' MUST be set."; if ((object.effective("type")[0] ?? '') === '') return "Attribute 'type' MUST be set."; if ((object.effective("access-key")[0] ?? '') === '') return "Attribute 'access-key' MUST be set."; if ((object.effective("secret-key")[0] ?? '') === '') return "Attribute 'secret-key' MUST be set."; if ((object.effective("region")[0] ?? '') === '') return "Attribute 'region' MUST be set.";
-    return undefined;
+    const missing = (name: string): boolean => (object.effective(name)[0] ?? '') === '';
+    if (object.effective("type")[0] === 'azure') {
+      const absent = ([['tenant-id', 'tenant ID'], ['client-id', 'client ID'], ['client-secret', 'client secret']] as const).filter(([name]) => missing(name));
+      if (absent.length > 0) return [...absent.map(([, label]) => `Invalid or missing ${label} in configuration.`), 'object check operator error, -204, discard the setting'].join('\n');
+      return undefined;
+    }
+    return missing('access-key') ? "Attribute 'access-key' MUST be set." : undefined;
   },
 };
 
@@ -2004,10 +2113,10 @@ export const SYSTEM_SIT_TUNNEL_GEN: FortiTableSpec = {
   help: "system sit-tunnel",
   attributes: [
     { ...word("name", 'Key.'), readOnly: true },
-    { ...text("source", "Source IP address of the tunnel."), quoted: true, defaultValue: ["0.0.0.0"], rejects: invalidGatewayAddress("source") },
-    { ...text("destination", "Destination IP address of the tunnel."), quoted: true, defaultValue: ["0.0.0.0"], rejects: invalidGatewayAddress("destination") },
-    { ...text("ip6", "IPv6 address of the tunnel."), quoted: true, defaultValue: ["::/0"], rejects: invalidIpv6Prefix },
-    { ...reference("interface", "Interface name.", ["system interface"]), datasourceReference: true },
+    { ...text("source", "Source IP address of the tunnel."), quoted: false, defaultValue: ["0.0.0.0"], rejects: invalidGatewayAddress("source") },
+    { ...text("destination", "Destination IP address of the tunnel."), quoted: false, defaultValue: ["0.0.0.0"], rejects: invalidGatewayAddress("destination") },
+    { ...text("ip6", "IPv6 address of the tunnel."), quoted: false, defaultValue: ["::/0"], rejects: invalidIpv6Prefix },
+    { ...reference("interface", "Interface name.", ["system interface"], ""), datasourceReference: true },
     enable("use-sdwan", "Enable/disable use of SD-WAN to reach remote gateway."),
     enable("auto-asic-offload", "Enable/disable tunnel ASIC offloading.", true),
   ],
@@ -2061,12 +2170,12 @@ export const SYSTEM_VNE_INTERFACE_GEN: FortiTableSpec = {
     { ...word("name", 'Key.'), readOnly: true },
     { ...reference("interface", "Interface name.", ["system interface"]), datasourceReference: true },
     { ...reference("ssl-certificate", "Name of local certificate for SSL connections.", ["vpn certificate local"]), datasourceReference: true },
-    { ...text("bmr-hostname", "BMR hostname."), quoted: true, defaultValue: ["ENC WqWZBi/PexSC/9hNZcezrEqIwfDTS0l/yF3kh2VrqA23N/Vyw6HKV6KyfqnkVxEJ3UV78XBOcPKEqGfQdZ6x/tRQo+QKIPo4mYFoIQOvx0IrAJSfSG+8dEA3QcV2WB8nuRi5GYrtovy5SM2PXG8QPe10yFdTc59GMsx+IRkWJP6zftggK0CZH55TE/CBBzHnwP3qQ1lmMjY3dkVA"] },
+    { ...text("bmr-hostname", "BMR hostname."), quoted: true, secret: true, defaultValue: [''] },
     enable("auto-asic-offload", "Enable/disable tunnel ASIC offloading.", true),
     choice("mode", "VNE tunnel mode.", [{ keyword: "map-e", description: "Map-e mode." },{ keyword: "fixed-ip", description: "Fixed-ip mode." },{ keyword: "ds-lite", description: "DS-Lite mode." }], "map-e"),
   ],
   onCommit(object) {
-    if ((object.effective("interface")[0] ?? '') === '') return "Attribute 'interface' MUST be set."; if ((object.effective("ssl-certificate")[0] ?? '') === '') return "Attribute 'ssl-certificate' MUST be set."; if ((object.effective("bmr-hostname")[0] ?? '') === '') return "Attribute 'bmr-hostname' MUST be set."; if ((object.effective("auto-asic-offload")[0] ?? '') === '') return "Attribute 'auto-asic-offload' MUST be set."; if ((object.effective("mode")[0] ?? '') === '') return "Attribute 'mode' MUST be set.";
+    if ((object.effective("interface")[0] ?? '') === '') return "Attribute 'interface' MUST be set."; if ((object.effective("ssl-certificate")[0] ?? '') === '') return "Attribute 'ssl-certificate' MUST be set."; if ((object.effective("auto-asic-offload")[0] ?? '') === '') return "Attribute 'auto-asic-offload' MUST be set."; if ((object.effective("mode")[0] ?? '') === '') return "Attribute 'mode' MUST be set.";
     return undefined;
   },
 };
@@ -2361,7 +2470,7 @@ export const USER_FSSO_POLLING_GEN: FortiTableSpec = {
     { ...text("default-domain", "Default domain managed by this Active Directory server."), quoted: true },
     count("port", "Port to communicate with this Active Directory server.", 0, 65535, 0),
     { ...text("user", "User name required to log into this Active Directory server."), quoted: true },
-    { ...text("password", "Password required to log into this Active Directory server."), quoted: true, defaultValue: ["ENC S5K16jA0KNxqoDcq96iokIcXoDOu8KRTiuBztOOWczEz9mlc5caqLRu5TRznhgRphw8Be5Caf1q28IQtwpsZTGANdKzNrKyffVnhA1nSC+3yiBSpt9VeKMGtrTIPfJFQQWGeI9toY+XLsJC/qei5tLAHouy1y28lzxjnI9apIUgddtIPxPiE/hCxSDekPhZ8n58tnVlmMjY3dkVA"] },
+    { ...text("password", "Password required to log into this Active Directory server."), quoted: true, secret: true, defaultValue: [''] },
     { ...text("ldap-server", "LDAP server name used in LDAP connection strings."), quoted: true },
     count("logon-history", "Number of hours of logon history to keep, 0 means keep all history.", 0, 48, 8),
     count("polling-frequency", "Polling frequency (every 1 to 30 seconds).", 1, 30, 10),

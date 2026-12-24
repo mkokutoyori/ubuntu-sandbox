@@ -234,8 +234,8 @@ describe('Cisco IOS Debugging System Suite', () => {
       await sw.executeCommand('debug arp');
       await sw.executeCommand('terminal no monitor');
 
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       // Trigger ARP traffic
       const trafficPromise = pc1.executeCommand('ping -c 1 10.0.0.2');
@@ -251,8 +251,8 @@ describe('Cisco IOS Debugging System Suite', () => {
       await sw.executeCommand('debug arp');
       await sw.executeCommand('terminal monitor');
 
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       await pc1.executeCommand('ping -c 1 10.0.0.2');
       const consoleLog = await sw.executeCommand(''); // read buffer output
@@ -286,7 +286,7 @@ describe('Cisco IOS Debugging System Suite', () => {
       // geste qu'un opérateur fait avant de regarder cet apprentissage.
       await sw.executeCommand('clear mac address-table dynamic');
 
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
       await pc1.executeCommand('ping -c 1 10.0.0.254'); // trigger frame transmission
 
       const consoleLog = await sw.executeCommand('');
@@ -310,8 +310,8 @@ describe('Cisco IOS Debugging System Suite', () => {
       await sw.executeCommand('debug arp');
       await sw.executeCommand('terminal monitor');
 
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       await pc1.executeCommand('ping -c 1 10.0.0.2');
       const consoleLog = await sw.executeCommand('');
@@ -324,8 +324,8 @@ describe('Cisco IOS Debugging System Suite', () => {
       await sw.executeCommand('debug arp');
       await sw.executeCommand('terminal monitor');
 
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       await pc1.executeCommand('ping -c 1 10.0.0.2');
       const consoleLog = await sw.executeCommand('');
@@ -427,8 +427,8 @@ describe('Cisco IOS Debugging System Suite', () => {
       await sw.executeCommand('terminal monitor');
       await sw.executeCommand('undebug all');
 
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       await pc1.executeCommand('ping -c 1 10.0.0.2');
       const consoleLog = await sw.executeCommand('');
@@ -457,7 +457,7 @@ describe('Cisco IOS Debugging System Suite', () => {
       await sw.executeCommand('terminal monitor');
 
       // PC1 claims the same IP address
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
       await pc1.executeCommand('ping -c 1 10.0.0.100'); // generates ARP conflict
 
       const consoleLog = await sw.executeCommand('');
@@ -561,7 +561,7 @@ describe('Cisco IOS Debugging System Suite', () => {
       await sw.executeCommand('debug arp');
       await sw.executeCommand('terminal monitor');
 
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
       await pc1.executeCommand('ping -c 1 10.0.0.254');
 
       const consoleLog = await sw.executeCommand('');

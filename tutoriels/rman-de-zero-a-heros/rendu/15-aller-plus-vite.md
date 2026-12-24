@@ -25,7 +25,7 @@ RMAN> BACKUP DATABASE TAG 'un_canal';
 Starting backup at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=417 device type=DISK
 skipping datafile 6; already backed up 2 time(s)
 channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
@@ -77,11 +77,11 @@ RMAN> BACKUP DATABASE TAG 'trois_canaux';
 Starting backup at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=422 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=423 device type=DISK
 allocated channel: ORA_DISK_3
-channel ORA_DISK_3: SID=102 device type=DISK
+channel ORA_DISK_3: SID=424 device type=DISK
 skipping datafile 6; already backed up 2 time(s)
 channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
@@ -220,11 +220,11 @@ RMAN> BACKUP DATABASE SECTION SIZE 300M TAG 'tranches';
 Starting backup at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=433 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=434 device type=DISK
 allocated channel: ORA_DISK_3
-channel ORA_DISK_3: SID=102 device type=DISK
+channel ORA_DISK_3: SID=435 device type=DISK
 skipping datafile 6; already backed up 2 time(s)
 channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
@@ -351,7 +351,7 @@ BS Key  Type LV Size       Device Type Elapsed Time Completion Time
   List of Datafiles in backup set 146
   File LV Type Ckp SCN    Ckp Time  Abs Fuz SCN Sparse Name
   ---- -- ---- ---------- --------- ----------- ------ ----
-  1       Full 1000855    18-JAN-27              NO    /u01/app/oracle/oradata/ORCL/system01.dbf
+  1       Full 1000888    18-JAN-27              NO    /u01/app/oracle/oradata/ORCL/system01.dbf
 
   Backup Set Copy #1 of backup set 146
   Device Type Elapsed Time Completion Time Compressed Tag
@@ -430,10 +430,10 @@ SQL> SELECT sid, elapsed_seconds, message
 
        SID ELAPSED_SECONDS MESSAGE
 ---------- --------------- ------------------------------------------------------------------
-       196              27 RMAN: aggregate input: backup 37: 221440 out of 221440 Blocks done
-       198              16 RMAN: aggregate input: backup 37: 221440 out of 221440 Blocks done
-       200              16 RMAN: aggregate input: backup 37: 221440 out of 221440 Blocks done
-       201              11 RMAN: aggregate input: backup 37: 221440 out of 221440 Blocks done
+       415              27 RMAN: aggregate input: backup 37: 221440 out of 221440 Blocks done
+       420              16 RMAN: aggregate input: backup 37: 221440 out of 221440 Blocks done
+       426              16 RMAN: aggregate input: backup 37: 221440 out of 221440 Blocks done
+       431              11 RMAN: aggregate input: backup 37: 221440 out of 221440 Blocks done
 ```
 
 Chaque travail y a sa ligne `RMAN: aggregate input`, le total de ce qui a été lu, compté en blocs. Ici, tout est fini : autant de blocs lus que de blocs à lire.
@@ -483,10 +483,10 @@ RMAN> RUN {
 5> }
 using target database control file instead of recovery catalog
 allocated channel: nfs
-channel nfs: SID=100 device type=DISK
+channel nfs: SID=444 device type=DISK
 
 allocated channel: secours
-channel secours: SID=101 device type=DISK
+channel secours: SID=445 device type=DISK
 
 Starting backup at 18-JAN-27
 channel nfs: starting full datafile backup set
@@ -547,7 +547,7 @@ RMAN> RUN {
 4> }
 using target database control file instead of recovery catalog
 allocated channel: doux
-channel doux: SID=100 device type=DISK
+channel doux: SID=448 device type=DISK
 
 Starting backup at 18-JAN-27
 channel doux: starting full datafile backup set
@@ -555,7 +555,7 @@ channel doux: specifying datafile(s) in backup set
 input datafile file number=00002 name=/u01/app/oracle/oradata/ORCL/sysaux01.dbf
 channel doux: starting piece 1 at 18-JAN-27
 channel doux: finished piece 1 at 18-JAN-27
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2027_01_18/o1_mf_nnndf_EN_DOUCEUR_e0dpuvyw_.bkp tag=EN_DOUCEUR comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2027_01_18/o1_mf_nnndf_EN_DOUCEUR_09fhqjv9_.bkp tag=EN_DOUCEUR comment=NONE
 channel doux: backup set complete, elapsed time: 00:00:33
 channel doux: throttle time: 0:00:22
 Finished backup at 18-JAN-27
@@ -666,9 +666,9 @@ RMAN> RESTORE DATABASE PREVIEW SUMMARY;
 Starting restore at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=458 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=459 device type=DISK
 
 List of Backups
 ===============
@@ -681,9 +681,9 @@ Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 158     B  0  A DISK        18-JAN-27       2       1       NO         TAG20270118T081948
 159     B  A  A DISK        18-JAN-27       1       1       NO         TAG20270118T082003
 
-recovery will be done up to SCN 1000874
-Media recovery start SCN is 1000869
-Recovery must be done beyond SCN 1000872 to clear datafile fuzziness
+recovery will be done up to SCN 1000907
+Media recovery start SCN is 1000902
+Recovery must be done beyond SCN 1000905 to clear datafile fuzziness
 Finished restore at 18-JAN-27
 ```
 

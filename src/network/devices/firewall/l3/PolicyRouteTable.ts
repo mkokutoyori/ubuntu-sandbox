@@ -82,6 +82,7 @@ export interface PolicyRouteTableOptions {
 export class PolicyRouteTable {
   private routes: PolicyRoute[] = [];
   private readonly now: () => number;
+  private suspended: (route: PolicyRoute) => boolean = () => false;
 
   constructor(options: PolicyRouteTableOptions = {}) {
     this.now = options.now ?? (() => simulationNowMs());
@@ -120,6 +121,8 @@ export class PolicyRouteTable {
     this.renumber();
   }
 
+  suspend(suspended: (route: PolicyRoute) => boolean): void { this.suspended = suspended; }
+
   remove(id: string): boolean {
     const index = this.routes.findIndex(route => route.id === id);
     if (index < 0) return false;
@@ -155,7 +158,7 @@ export class PolicyRouteTable {
 
   evaluate(probe: PolicyRouteProbe): PolicyRouteDecision | undefined {
     for (const route of this.routes) {
-      if (!route.enabled) continue;
+      if (!route.enabled || this.suspended(route)) continue;
       if (!this.matches(route, probe)) continue;
 
       route.hitCount++;

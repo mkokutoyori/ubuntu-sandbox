@@ -28,6 +28,7 @@ export const FLUSH_DEVICES = `${LOGIN}.flush-devices`;
 export const MANAGE_UNITS = 'org.freedesktop.systemd1.manage-units';
 export const MANAGE_UNIT_FILES = 'org.freedesktop.systemd1.manage-unit-files';
 export const RELOAD_DAEMON = 'org.freedesktop.systemd1.reload-daemon';
+export const SET_ENVIRONMENT = 'org.freedesktop.systemd1.set-environment';
 
 const POLICIES: ReadonlyMap<string, PolkitPolicy> = new Map<string, PolkitPolicy>([
   [SET_HOSTNAME, { message: 'Authentication is required to set the local hostname.' }],
@@ -50,6 +51,7 @@ const POLICIES: ReadonlyMap<string, PolkitPolicy> = new Map<string, PolkitPolicy
   [MANAGE_UNIT_FILES, {
     message: 'Authentication is required to manage system service or unit files.', implies: [RELOAD_DAEMON, MANAGE_UNITS],
   }],
+  [SET_ENVIRONMENT, { message: 'Authentication is required to set or unset system and service manager environment variables.' }],
   [RELOAD_DAEMON, { message: 'Authentication is required to reload the systemd state.' }],
 ]);
 

@@ -6,7 +6,7 @@ const ACCEPTED = /^(?![\s\S]*(?:error|Unknown action|Command fail|Parsing error)
 export const PART_ONE_STEPS: readonly TutorialStep[] = [
   fortios('avant-propos-invite', 'execute date', [/^current date is: \d{4}-\d{2}-\d{2}$/m]),
   fortios('ch2-statut', 'get system status', [/^Version: FortiGate-VM64-KVM v7\.6\.\d+,build\d+/m, /^Operation Mode: NAT$/m, /^Current HA mode: standalone$/m]),
-  fortios('ch2-materiel', 'get hardware status', [/^Model name: FortiGate-VM64$/m, /^Number of CPUs: 1$/m]),
+  fortios('ch2-materiel', 'get hardware status', [/^Model name: FortiGate-VM64-KVM$/m, /^Number of CPUs: 1$/m]),
   host('ch2-ping-avant', 'PC-ADMIN', 'ping -c 2 192.168.10.1', [/Destination Host Unreachable/, /100% packet loss/]),
 
   fortios('ch3-aide-config', 'config ?', [/^firewall\s+Configure firewall\.$/m, /^system\s+Configure system settings\.$/m, /^router\s+Configure router\.$/m], { head: 8, tail: 3 }),

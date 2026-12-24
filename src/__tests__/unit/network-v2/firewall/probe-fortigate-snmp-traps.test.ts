@@ -371,8 +371,8 @@ describe('a FortiGate reports what its inspection finds and skips by trap', () =
       'set av-profile "AV"', 'next', 'end']);
     await type(nms, ['sudo ip addr add 10.0.0.10/24 dev eth0', 'sudo ip link set eth0 up',
       'sudo ip route add default via 10.0.0.1']);
-    await type(web, ['ip link set eth0 up', 'ip addr add 10.1.0.10/24 dev eth0',
-      'ip route add default via 10.1.0.1', 'systemctl start nginx']);
+    await type(web, ['sudo ip link set eth0 up', 'sudo ip addr add 10.1.0.10/24 dev eth0',
+      'sudo ip route add default via 10.1.0.1', 'systemctl start nginx']);
     return { firewall, nms, traps: listen(nms) };
   }
 

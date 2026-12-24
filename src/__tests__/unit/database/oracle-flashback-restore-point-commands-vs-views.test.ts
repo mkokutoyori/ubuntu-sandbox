@@ -35,6 +35,7 @@ describe('restore points', () => {
   });
 
   it('a guaranteed restore point is listed as such', async () => {
+    await sql('SHUTDOWN IMMEDIATE', 'STARTUP MOUNT', 'ALTER DATABASE ARCHIVELOG;', 'ALTER DATABASE OPEN;');
     await sql('CREATE RESTORE POINT zzg GUARANTEE FLASHBACK DATABASE;');
     expect(flat(await sql("SELECT guarantee_flashback_database, preserved FROM v$restore_point WHERE name = 'ZZG';"))).toMatch(/YES YES/);
   });
@@ -52,10 +53,11 @@ describe('restore points', () => {
     expect(await count('SELECT COUNT(*) FROM zzf.t;')).toBe(1);
   });
 
-  it('FLASHBACK DATABASE TO an unknown restore point is ORA-38780 and to a known one needs a mounted database (ORA-38757)', async () => {
-    expect(await sql('FLASHBACK DATABASE TO RESTORE POINT nosuch;')).toMatch(/ORA-38780/);
+  it('FLASHBACK DATABASE needs a mounted database (ORA-38757) before it looks for the restore point (ORA-38780), as on 19.3', async () => {
+    expect(await sql('FLASHBACK DATABASE TO RESTORE POINT nosuch;')).toMatch(/ORA-38757/);
     await sql('CREATE RESTORE POINT zzrp;');
     expect(await sql('FLASHBACK DATABASE TO RESTORE POINT zzrp;')).toMatch(/ORA-38757/);
+    expect(await sql('SHUTDOWN IMMEDIATE', 'STARTUP MOUNT', 'FLASHBACK DATABASE TO RESTORE POINT nosuch;')).toMatch(/ORA-38780/);
   });
 });
 

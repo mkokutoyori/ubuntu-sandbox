@@ -25,8 +25,8 @@ root@portable:~# ip -4 addr show eth0
     inet 203.0.113.10/30 brd 203.0.113.11 scope global eth0
        valid_lft forever preferred_lft forever
 root@portable:~# ip route
-203.0.113.8/30 dev eth0 proto kernel scope link src 203.0.113.10
 default via 203.0.113.9 dev eth0 proto static
+203.0.113.8/30 dev eth0 proto kernel scope link src 203.0.113.10
 root@portable:~# ping -c 2 203.0.113.2
 PING 203.0.113.2 (203.0.113.2) 56(84) bytes of data.
 64 bytes from 203.0.113.2: icmp_seq=1 ttl=63 time=0.008 ms
@@ -130,15 +130,13 @@ FGT-01 # show vpn ipsec phase1-interface VPN-Teletravail
 config vpn ipsec phase1-interface
     edit "VPN-Teletravail"
         set interface "wan1"
-        set ike-version 1
         set type dynamic
         set mode aggressive
         set peertype any
-        set psksecret ENC BQMXIAwjNlkBCBsUBQ1GVVYbUg==
+        set psksecret ENC BQMXIAwjNlkBCBsUBQ1GVVYbUmVjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11
         set proposal aes256-sha256
         set dhgrp 14
         set dpd on-idle
-        set net-device disable
         set mode-cfg enable
         set xauthtype auto
         set authusrgrp "GRP-Teletravailleurs"
@@ -184,9 +182,9 @@ The following NEW packages will be installed:
   strongswan
 0 upgraded, 1 newly installed, 0 to remove and 76 not upgraded.
 Selecting previously unselected package strongswan.
-Preparing to unpack .../strongswan_5.9.5-2ubuntu2_amd64.deb ...
-Unpacking strongswan (5.9.5-2ubuntu2) ...
-Setting up strongswan (5.9.5-2ubuntu2) ...
+Preparing to unpack .../strongswan_5.9.5-2ubuntu2.8_amd64.deb ...
+Unpacking strongswan (5.9.5-2ubuntu2.8) ...
+Setting up strongswan (5.9.5-2ubuntu2.8) ...
 root@portable:~# ipsec version
 Linux strongSwan U5.9.5/K5.15.0-130-generic
 University of Applied Sciences Rapperswil, Switzerland
@@ -221,7 +219,7 @@ root@portable:~# ipsec reload
 Reloading strongSwan IPsec configuration...
 root@portable:~# ipsec statusall siege
 Status of IKE charon daemon (strongSwan 5.9.5, Linux 5.15.0-130-generic, x86_64):
-  uptime: 0 seconds, since Dec 23 05:00:21 2026
+  uptime: 0 seconds, since Dec 22 07:30:28 2026
   worker threads: 11 of 16 idle, 5/0/0/0 working, job queue: 0/0/0/0, scheduled: 0
   loaded plugins: charon aesni aes rc2 sha2 sha1 md5 mgf1 random nonce x509 revocation constraints pubkey pkcs1 pkcs7 pkcs8 pkcs12 pgp dnskey sshkey pem openssl fips-prf gmp agent xcbc hmac gcm drbg attr kernel-netlink resolve socket-default connmark stroke updown eap-mschapv2 xauth-generic counters
 Listening IP addresses:
@@ -257,12 +255,12 @@ initiating Aggressive Mode IKE_SA siege[1] to 203.0.113.2
 selected proposal: IKE:AES_CBC_256/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048
 XAuth authentication of 'marie.durand' (myself) successful
 IKE_SA siege[1] established between 203.0.113.10[203.0.113.10]...203.0.113.2[203.0.113.2]
-scheduling reauthentication in 10023s
-maximum IKE_SA lifetime 10563s
+scheduling reauthentication in 10026s
+maximum IKE_SA lifetime 10566s
 installing DNS server 192.168.10.1 to /etc/resolv.conf
 installing new virtual IP 192.168.200.10
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/MODP_2048/NO_EXT_SEQ
-CHILD_SA siege{1} established with SPIs 8d34b06f_i 7974d2e1_o and TS 192.168.200.10/32 === 192.168.10.0/24
+CHILD_SA siege{1} established with SPIs 9c4d8bdf_i 92e6f035_o and TS 192.168.200.10/32 === 192.168.10.0/24
 connection 'siege' established successfully
 ```
 
@@ -329,8 +327,8 @@ Nous avons choisi le second (`ipv4-split-include`). Les tables de routage du por
 
 ```console
 root@portable:~# ip route
-203.0.113.8/30 dev eth0 proto kernel scope link src 203.0.113.10
 default via 203.0.113.9 dev eth0 proto static
+203.0.113.8/30 dev eth0 proto kernel scope link src 203.0.113.10
 root@portable:~# ip rule
 0:	from all lookup local
 220:	from all lookup 220
@@ -352,8 +350,8 @@ Quand Marie a fini sa journée, elle ferme le tunnel. L'adresse virtuelle, la ro
 
 ```console
 root@portable:~# ipsec down siege
-closing CHILD_SA siege{1} with SPIs 8d34b06f_i (252 bytes) 7974d2e1_o (252 bytes) and TS 192.168.200.10/32 === 192.168.10.0/24
-sending DELETE for ESP CHILD_SA with SPI 8d34b06f
+closing CHILD_SA siege{1} with SPIs 9c4d8bdf_i (252 bytes) 92e6f035_o (252 bytes) and TS 192.168.200.10/32 === 192.168.10.0/24
+sending DELETE for ESP CHILD_SA with SPI 9c4d8bdf
 deleting IKE_SA siege[1] between 203.0.113.10[203.0.113.10]...203.0.113.2[203.0.113.2]
 sending DELETE for IKE_SA siege[1]
 IKE_SA [1] closed successfully
@@ -445,9 +443,9 @@ The following NEW packages will be installed:
   tftpd-hpa
 0 upgraded, 1 newly installed, 0 to remove and 76 not upgraded.
 Selecting previously unselected package tftpd-hpa.
-Preparing to unpack .../tftpd-hpa_5.2+20150808-1ubuntu7_amd64.deb ...
-Unpacking tftpd-hpa (5.2+20150808-1ubuntu7) ...
-Setting up tftpd-hpa (5.2+20150808-1ubuntu7) ...
+Preparing to unpack .../tftpd-hpa_5.2+20150808-1.2build2_amd64.deb ...
+Unpacking tftpd-hpa (5.2+20150808-1.2build2) ...
+Setting up tftpd-hpa (5.2+20150808-1.2build2) ...
 root@pc-admin:~# sed -i 's/TFTP_OPTIONS="--secure"/TFTP_OPTIONS="--secure --create"/' /etc/default/tftpd-hpa
 root@pc-admin:~# systemctl restart tftpd-hpa
 root@pc-admin:~# cat /etc/default/tftpd-hpa
@@ -479,8 +477,8 @@ root@pc-admin:~/pki# openssl req -x509 -new -key brumevent-ca.key -sha256 -days 
 root@pc-admin:~/pki# openssl x509 -in brumevent-ca.crt -noout -subject -issuer -dates
 subject=C = FR, O = Caisse locale de Brumevent, CN = Brumevent Root CA
 issuer=C = FR, O = Caisse locale de Brumevent, CN = Brumevent Root CA
-notBefore=Dec 23 05:00:23 2026 GMT
-notAfter=Dec 20 05:00:23 2036 GMT
+notBefore=Dec 22 07:30:30 2026 GMT
+notAfter=Dec 19 07:30:30 2036 GMT
 ```
 
 - `genrsa -out brumevent-ca.key 2048` : une clé RSA de 2048 bits ;
@@ -623,7 +621,6 @@ config vpn ipsec phase1-interface
         set proposal aes256-sha256
         set dhgrp 14
         set dpd on-idle
-        set net-device disable
         set mode-cfg enable
         set eap enable
         set eap-identity send-request
@@ -723,11 +720,11 @@ config firewall policy
         set uuid 475959b7-3571-0895-a036-40b8f7427db0
         set srcintf "port1"
         set dstintf "port2"
+        set action accept
         set srcaddr "LAN-Postes"
         set dstaddr "SRV-WEB-prive"
-        set service "HTTP" "HTTPS" "PING" "SSH"
         set schedule "always"
-        set action accept
+        set service "HTTP" "HTTPS" "PING" "SSH"
         set logtraffic all
     next
 end
@@ -754,7 +751,7 @@ brumevent-ca.crt                        100%  1269     1.2KB/s   00:00
 ```console
 root@pc-admin:~/pki# curl -s http://192.168.20.10/brumevent-ca.crt | head -n 2
 -----BEGIN CERTIFICATE-----
-MIIDfTCCAmWgAwIBAgIUZmbiN5gCS24o0qt7p6qfnzWD0KcwDQYJKoZIhvcNAQEL
+MIIDfTCCAmWgAwIBAgIUTyEJGEYGv+bICpIiaX76s5MG5WIwDQYJKoZIhvcNAQEL
 ```
 
 ::: info
@@ -770,7 +767,7 @@ PS C:\Users\Administrator> Import-Certificate -FilePath C:\Users\Administrator\b
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-4BFA327A95BFEA1F9B02FD690596C40BC5FE0E6F  CN=Brumevent Root C…
+344057286F80D3BDD1C6656CB61C8A7311E43535  CN=Brumevent Root C…
 ```
 
 `Import-Certificate` affiche l'empreinte (*thumbprint*) et le début du sujet du certificat installé. Avant d'installer un certificat racine, on compare toujours son empreinte avec celle que donne l'administrateur par un autre canal (téléphone, courrier) : installer une fausse autorité, c'est accepter tous les faux serveurs qu'elle signera.

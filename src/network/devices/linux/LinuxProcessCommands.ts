@@ -16,7 +16,7 @@ import { convertSignalSpecs, signalListing } from '@/bash/runtime/Signals';
 import type { LinuxServiceManager, OperationResult, UnitFileChange } from './LinuxServiceManager';
 import type { LinuxJobTable } from './jobs/LinuxJobTable';
 import { memPercent, sharedKib, topCommand, taskBucketOf, type TaskBucket } from './system/ProcFormat';
-import { renderTable, type TableColumn, type TableStyle, padToWidth } from '../shells/cli/TextTable';
+import { padToWidth } from '../shells/cli/TextTable';
 
 function topCpuTime(ms: number): string {
   const min = Math.floor(ms / 60_000);
@@ -26,14 +26,20 @@ function topCpuTime(ms: number): string {
 }
 
 import { CPU_IDLE_LINE, IDLE_LOAD_AVERAGE } from './system/LoadAverage';
+import { systemdPalette, underlined, type SystemdPalette } from './systemd/SystemdColors';
+import { renderTable, type TableCell } from './systemd/SystemdTable';
 import { fullUnitName, unitSuffix } from './systemd/DependencyGraph';
 import { runSystemctlShow } from './systemd/systemctl/SystemctlShow';
 import { runSystemctlSetProperty } from './systemd/systemctl/SystemctlSetProperty';
+import { systemctlHelp } from './systemd/systemctl/SystemctlHelp';
 import { renderSystemStatus } from './systemd/systemctl/SystemStatus';
 import { alarming, renderUnitStatus, unitFileChangedWarning } from './systemd/systemctl/UnitStatus';
 import { renderDependencyTree } from './systemd/DependencyTree';
 import { systemdVersionText } from './systemd/SystemdVersion';
 import { listUnitFiles, type UnitFileListRequest } from './systemd/UnitFileList';
+import { jobTypeOf } from './systemd/ManagerCalls';
+import { systemState } from './systemd/properties/ManagerProperties';
+import { UnitFileInstaller, type InstallerOutcome } from './systemd/UnitFileInstaller';
 import { fnmatch } from './fs/Glob';
 import { listSockets, listTimers, type ActivationListRequest } from './systemd/systemctl/ActivationLists';
 
@@ -333,7 +339,10 @@ export function cmdKill(args: string[], ctx: ProcessCmdContext): KillResult {
     }
     if (!ctx.pm.get(pid)) errors.push(`kill: (${target.kind === 'process' ? target.pid : pid}) - No such process`);
     else if (signal !== null && !ctx.pm.kill(pid, signal)) errors.push(`kill: (${target.kind === 'process' ? target.pid : pid}) - Operation not permitted`);
-    else succeeded = true;
+    else {
+      succeeded = true;
+      if (target.kind === 'job' && (signal === 'SIGTERM' || signal === 'SIGHUP')) ctx.pm.resume(pid);
+    }
   }
   return { output: '', exitCode: succeeded ? 0 : 1, ...(errors.length === 0 ? {} : { stderr: `${errors.join('\n')}\n` }) };
 }
@@ -408,52 +417,42 @@ interface UnitRow {
   description: string;
 }
 
-/**
- * Le tableau de `systemctl list-units`, dont l'en-tete et les valeurs
- * partagent une seule mesure de largeur : ils s'ecrivaient chacun de
- * leur cote, et aucune colonne ne tombait sous son intitule.
- */
-const UNIT_COLUMNS: ReadonlyArray<TableColumn<UnitRow>> = [
-  { header: 'UNIT', value: (r) => r.unit },
-  { header: 'LOAD', value: (r) => r.load },
-  { header: 'ACTIVE', value: (r) => r.active },
-  { header: 'SUB', value: (r) => r.sub },
-  { header: 'DESCRIPTION', value: (r) => r.description },
-];
+const UNLOADED_STATES: ReadonlySet<string> = new Set(['error', 'not-found', 'bad-setting', 'masked']);
 
-const UNIT_TABLE: TableStyle = { gap: 1, rule: false, indent: '  ' };
+function unitCells(row: UnitRow, closesType: boolean, plain: boolean, palette: SystemdPalette): TableCell[] {
+  const shade = (sequence: string): string => (closesType ? underlined(sequence) : sequence);
+  const calm = closesType ? underlined(palette.normal) : '';
+  const unloaded = !plain && UNLOADED_STATES.has(row.load);
+  const failed = !plain && !unloaded && row.active === 'failed';
+  const active = failed ? shade(palette.highlightRed) : unloaded ? '' : calm;
+  const circle = unloaded ? shade(palette.highlightYellow) : failed ? shade(palette.highlightRed) : calm;
+  const cells = [
+    coloredCell(row.unit, active),
+    coloredCell(row.load, unloaded ? shade(palette.highlightRed) : failed ? '' : calm),
+    coloredCell(row.active, active),
+    coloredCell(row.sub, active),
+    coloredCell(row.description, calm),
+  ];
+  return plain ? cells : [coloredCell(unloaded || failed ? '●' : ' ', circle), ...cells];
+}
+
+function coloredCell(value: string, color = ''): TableCell {
+  return { kind: 'string', value, color, gapColor: color };
+}
+
+function tableLines(headers: readonly string[], rows: readonly (readonly TableCell[])[], legend: boolean, palette: SystemdPalette): string[] {
+  return renderTable(headers.map((header) => ({ header, align: 'left' })), rows, legend, palette).split('\n').slice(0, -1);
+}
+
+function unitTable(rows: readonly UnitRow[], legend: boolean, plain: boolean, palette: SystemdPalette): string[] {
+  const headers = ['unit', 'load', 'active', 'sub', 'description'];
+  const cells = rows.map((row, index) => unitCells(row, index + 1 < rows.length && unitSuffix(row.unit) !== unitSuffix(rows[index + 1].unit), plain, palette));
+  return tableLines(plain ? headers : [' ', ...headers], cells, legend, palette);
+}
 
 function describeUnitFileChange(change: UnitFileChange): string {
   return change.type === 'symlink' ? `Created symlink ${change.path} → ${change.source}.` : `Removed ${change.path}.`;
 }
-
-/**
- * Package-name → daemon-unit-name aliases for units whose systemd file is
- * shipped under a different name than the apt package (matching real
- * Debian/Ubuntu: `apt install bind9` ships `named.service`, and
- * `bind9.service` is a compatibility alias for it).
- */
-const UNIT_ALIASES: Record<string, string> = {
-  bind9: 'named',
-  // Debian nomme l'unite de chrony `chrony.service`, RHEL la nomme
-  // `chronyd.service`, et le tutoriel NTP montre les DEUX (`systemctl
-  // enable --now chronyd`). Un lecteur qui suit la colonne RHEL doit
-  // trouver son service, pas un `Unit could not be found` qui ne lui
-  // apprendrait rien sur NTP.
-  chronyd: 'chrony',
-  sshd: 'ssh',
-  strongswan: 'strongswan-starter',
-};
-
-export function resolveUnitAlias(name: string): string {
-  return UNIT_ALIASES[name] ?? name;
-}
-
-export function unitAliasesOf(name: string): string[] {
-  return Object.keys(UNIT_ALIASES).filter((alias) => UNIT_ALIASES[alias] === name).map(fullUnitName);
-}
-
-const unitNamed = (operand: string): string => resolveUnitAlias(operand.replace(/\.service$/, ''));
 
 const ENABLED_STATES: ReadonlySet<string> = new Set(['enabled', 'static', 'alias', 'indirect']);
 const QUIET_FLAGS: ReadonlySet<string> = new Set(['-q', '--quiet']);
@@ -465,7 +464,7 @@ interface UnitQuery {
 }
 
 function queryEveryUnit(units: readonly string[], query: UnitQuery, quiet: boolean): SysCtlResult {
-  const states = units.map((u) => query.state(unitNamed(u)));
+  const states = units.map((u) => query.state(u.replace(/\.service$/, '')));
   return {
     output: quiet ? '' : states.join('\n'),
     exitCode: states.some(query.matches) ? 0 : query.failureCode,
@@ -488,7 +487,11 @@ const NO_INSTALLATION_CONFIG_NOTICE = [
   '  instance name specified.',
 ].join('\n');
 
-function listUnitsLegend(records: number, all: boolean, filtered: boolean): string[] {
+function listedCount(records: number, noun: string, palette: SystemdPalette): string {
+  return `${records > 0 ? palette.highlight : palette.highlightRed}${records} ${noun} listed.${palette.normal}`;
+}
+
+function listUnitsLegend(records: number, all: boolean, filtered: boolean, palette: SystemdPalette): string[] {
   const legend = records > 0 ? [
     '',
     'LOAD   = Reflects whether the unit definition was properly loaded.',
@@ -496,8 +499,9 @@ function listUnitsLegend(records: number, all: boolean, filtered: boolean): stri
     'SUB    = The low-level unit activation state, values depend on unit type.',
   ] : [];
   const hint = "To show all installed unit files use 'systemctl list-unit-files'.";
-  if (all) return [...legend, `${records} loaded units listed.`, hint];
-  if (!filtered) return [...legend, `${records} loaded units listed. Pass --all to see loaded but inactive units, too.`, hint];
+  const counted = listedCount(records, 'loaded units', palette);
+  if (all) return [...legend, counted, hint];
+  if (!filtered) return [...legend, `${counted} Pass --all to see loaded but inactive units, too.`, hint];
   return [...legend, `${records} loaded units listed.`];
 }
 
@@ -526,6 +530,7 @@ export type UnitJournal = (unitId: string, notBefore: { realtimeUsec: number; jo
 const UNIT_JOB_METHODS: Readonly<Record<string, (sm: LinuxServiceManager, unit: string) => OperationResult>> = {
   start: (sm, unit) => sm.start(unit),
   stop: (sm, unit) => sm.stop(unit),
+  condstop: (sm, unit) => sm.stop(unit),
   restart: (sm, unit) => sm.restart(unit),
   reload: (sm, unit) => sm.reload(unit),
   'reload-or-restart': (sm, unit) => sm.reloadOrRestart(unit),
@@ -559,15 +564,50 @@ function unitJobsOutcome(sm: LinuxServiceManager, jobs: ReadonlyArray<{ unit: st
   const refused = jobs.filter(({ result }) => !result.ok);
   const failures = refused.map(({ unit, verb, result }) => (result.verbatim && result.error
     ? result.error
-    : `Failed to ${verb} ${fullUnitName(unit)}: ${result.error ?? 'unknown error'}`));
+    : `Failed to ${jobTypeOf(verb)} ${fullUnitName(unit)}: ${result.error ?? 'unknown error'}`));
   const warnings = jobs.filter(({ unit, result }) => (result.ok || result.verbatim === true) && changedOnDisk(sm, unit)).map(({ unit }) => unitFileChangedWarning(fullUnitName(unit), color));
   const exitCode = refused.length === 0 ? 0 : refused[refused.length - 1].result.noSuchUnit === true ? EXIT_NOTINSTALLED : 1;
   return { output: '', stderr: [...warnings, ...failures].join('\n'), exitCode };
 }
 
+const quoteForShell = (value: string): string => (/^[A-Za-z0-9_\-./:@%+=,]*$/.test(value) ? value : `$'${value.replace(/[\\']/g, '\\$&')}'`);
+
+const TOO_FEW_ARGUMENTS: SysCtlResult = { output: 'Too few arguments.', exitCode: 1 };
+
+function installerVerb(
+  verb: 'revert' | 'link' | 'add-wants' | 'add-requires' | 'set-default', operands: readonly string[], args: readonly string[], sm: LinuxServiceManager,
+): SysCtlResult {
+  if (operands.length < (verb.startsWith('add-') ? 2 : 1)) return TOO_FEW_ARGUMENTS;
+  const installer = new UnitFileInstaller(sm.vfs);
+  const targetNamed = (word: string): string => (word.includes('.') ? word : `${word}.target`);
+  const done = (outcome: InstallerOutcome): SysCtlResult => {
+    if ('refusal' in outcome) return { output: outcome.refusal, exitCode: 1 };
+    if (!args.includes('--no-reload')) sm.daemonReload();
+    return { output: outcome.changes.map(describeUnitFileChange).join('\n'), exitCode: 0 };
+  };
+  const absent = (what: string, id: string): InstallerOutcome => ({ refusal: `Failed to ${what}: Unit file ${id} does not exist.` });
+  switch (verb) {
+    case 'revert': return done({ changes: installer.revert(operands.map(fullUnitName)) });
+    case 'link': return done(installer.link(operands));
+    case 'set-default': {
+      const id = targetNamed(operands[0]);
+      const path = sm.unitPath(id);
+      return done(path === null ? absent('set default target', id) : { changes: installer.setDefault(path) });
+    }
+    default: {
+      const units = operands.slice(1).map((operand) => ({ id: fullUnitName(operand), path: sm.unitPath(operand) }));
+      const missing = units.find(({ path }) => path === null);
+      if (missing !== undefined) return done(absent('add dependency', missing.id));
+      return done({
+        changes: installer.addDependency(targetNamed(operands[0]), verb === 'add-wants' ? 'wants' : 'requires', units.map(({ id, path }) => ({ id, path: path! }))),
+      });
+    }
+  }
+}
+
 export async function runSystemctlJobs(args: readonly string[], sm: LinuxServiceManager, color = false): Promise<SysCtlResult> {
   const [sub, ...operands] = args.filter((word) => !word.startsWith('-'));
-  const units = operands.map(unitNamed);
+  const units = operands.map((operand) => operand.replace(/\.service$/, ''));
   const filed = sub === 'enable' || sub === 'disable' ? cmdSystemctl(args.filter((word) => word !== '--now'), sm, color) : { output: '', exitCode: 0 };
   if (filed.exitCode !== 0) return filed;
   units.forEach((each) => sm.collectIfUnreferenced(each));
@@ -578,19 +618,21 @@ export async function runSystemctlJobs(args: readonly string[], sm: LinuxService
 }
 
 export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color = false, unitJournal?: UnitJournal): SysCtlResult {
+  const palette = systemdPalette(color);
   const quiet = rawArgs.some((a) => QUIET_FLAGS.has(a));
   const args = rawArgs.filter((a) => !QUIET_FLAGS.has(a));
-  let sub = (args[0] || '').toLowerCase();
+  let sub = (args[0] || 'list-units').toLowerCase();
+  if (sub === '--help' || sub === '-h') return { output: systemctlHelp(color), exitCode: 0 };
   // Bare option invocations (`systemctl --failed`, `--type=service`,
   // `-t service`) are listing requests in real systemd.
-  if (sub.startsWith('-') && sub !== '--version') sub = 'list-units';
+  if (sub.startsWith('-') && !['--version', '--help', '-h'].includes(sub)) sub = 'list-units';
   // Les options se glissent avant le nom d'unité : `enable --now cron`
   // faisait chercher une unité nommée « --now ». Le nom est le premier
   // mot qui n'est pas une option.
   const operands = args.slice(1).filter((a) => !a.startsWith('-'));
   const withNow = args.slice(1).some((a) => a === '--now');
-  const units = operands.map(unitNamed);
-  const unit = units[0] ?? '';
+  const unit = (operands[0] || '').replace(/\.service$/, '');
+  const units = operands.map((operand) => operand.replace(/\.service$/, ''));
 
   if (!sub) sub = 'list-units';
   if (COLLECTING_VERBS.has(sub)) units.forEach((each) => sm.collectIfUnreferenced(each));
@@ -623,6 +665,7 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
 
     case 'start':
     case 'stop':
+    case 'condstop':
     case 'restart':
     case 'reload':
     case 'reload-or-restart':
@@ -632,7 +675,7 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
     case 'condreload':
     case 'reload-or-try-restart':
     case 'try-reload-or-restart': {
-      if (!unit) return { output: 'Too few arguments.', exitCode: 1 };
+      if (!unit) return TOO_FEW_ARGUMENTS;
       const fn = UNIT_JOB_METHODS[sub];
       return unitJobsOutcome(sm, units.map((each) => ({ unit: each, verb: sub, result: fn(sm, each) })), color);
     }
@@ -645,20 +688,26 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
         const word = rest[index];
         const value = word === '-s' || word === '--signal' ? rest[++index] : word.startsWith('--signal=') ? word.slice('--signal='.length) : null;
         if (value === null) {
-          if (!word.startsWith('-') && target === '') target = resolveUnitAlias(word.replace(/\.service$/, ''));
+          if (!word.startsWith('-') && target === '') target = word.replace(/\.service$/, '');
           continue;
         }
         const parsed = parseSignalArg(value ?? '');
         if (parsed === null) return { output: `Failed to parse signal string ${value}.`, exitCode: 1 };
         signal = parsed;
       }
-      if (target === '') return { output: 'Too few arguments.', exitCode: 1 };
+      if (target === '') return TOO_FEW_ARGUMENTS;
       const killed = sm.kill(target, signal);
       return killed.ok ? { output: '', exitCode: 0 } : { output: killed.error ?? '', exitCode: 1 };
     }
 
+    case 'rescue':
+    case 'emergency':
+    case 'default': {
+      const target = sub === 'default' ? sm.defaultTarget() : `${sub}.target`;
+      return cmdSystemctl(['isolate', target], sm, color);
+    }
     case 'isolate': {
-      if (!unit) return { output: 'Too few arguments.', exitCode: 1 };
+      if (!unit) return TOO_FEW_ARGUMENTS;
       const result = sm.isolate(unit);
       if (!result.ok) {
         return {
@@ -671,7 +720,7 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
 
     case 'enable':
     case 'disable': {
-      if (!unit) return { output: 'Too few arguments.', exitCode: 1 };
+      if (!unit) return TOO_FEW_ARGUMENTS;
       const fn = sub === 'enable' ? sm.enable : sm.disable;
       const unknown = units.find((each) => sm.unitFileState(each) === null);
       if (unknown !== undefined) return { output: `Failed to ${sub} unit: Unit file ${fullUnitName(unknown)} does not exist.`, exitCode: 1 };
@@ -696,6 +745,7 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
       return { output: changes.join('\n'), exitCode: 0 };
     }
 
+    case 'check':
     case 'is-active':
       return queryEveryUnit(operands, {
         state: (u) => sm.status(u)?.state ?? 'inactive',
@@ -717,6 +767,7 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
       return listUnitFiles(
         sm.unitFilesOnDisk(),
         unitFileListRequest(args.slice(1)),
+        palette,
       );
 
     case 'list-units': {
@@ -736,10 +787,50 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
       const kept = states.length > 0
         ? rows.filter((r) => states.includes(r.load) || states.includes(r.active) || states.includes(r.sub))
         : rows.filter((r) => showAll || r.sub !== 'dead');
-      const lines = renderTable(kept, UNIT_COLUMNS, { ...UNIT_TABLE, header: request.legend });
-      if (request.legend) lines.push(...listUnitsLegend(kept.length, showAll || states.includes('inactive'), states.length > 0));
+      const lines = unitTable(kept, request.legend, args.includes('--plain'), palette);
+      if (request.legend) lines.push(...listUnitsLegend(kept.length, showAll || states.includes('inactive'), states.length > 0, palette));
       return { output: lines.join('\n'), exitCode: 0 };
     }
+
+    case 'is-system-running': {
+      const state = systemState(sm.inspector().managerFacts());
+      return { output: quiet ? '' : state, exitCode: state === 'running' ? 0 : 1 };
+    }
+
+    case 'list-jobs':
+      return { output: args.includes('--no-legend') ? '' : 'No jobs running.', exitCode: 0 };
+
+    case 'show-environment':
+      return { output: Object.entries(sm.environment.entries()).map(([name, value]) => `${name}=${quoteForShell(value)}`).join('\n'), exitCode: 0 };
+
+    case 'set-environment':
+    case 'unset-environment': {
+      if (operands.length === 0) return TOO_FEW_ARGUMENTS;
+      const accepted = sub === 'set-environment' ? sm.environment.set(operands) : sm.environment.unset(operands);
+      if (accepted) return { output: '', exitCode: 0 };
+      return { output: `Failed to set environment: Invalid environment ${sub === 'set-environment' ? 'assignments' : 'variable names or assignments'}`, exitCode: 1 };
+    }
+
+    case 'reenable': {
+      if (!unit) return TOO_FEW_ARGUMENTS;
+      const removed = cmdSystemctl(['disable', '--no-reload', ...operands], sm);
+      if (removed.exitCode !== 0) return { ...removed, output: removed.output.replace('Failed to disable', 'Failed to reenable') };
+      const added = cmdSystemctl(['enable', ...args.slice(1)], sm);
+      return { ...added, output: [removed.output, added.output].filter((part) => part !== '').join('\n') };
+    }
+
+    case 'preset': {
+      if (!unit) return TOO_FEW_ARGUMENTS;
+      const enabled = cmdSystemctl(['enable', '--quiet', ...args.slice(1)], sm);
+      return { ...enabled, output: enabled.output.replace('Failed to enable', 'Failed to preset') };
+    }
+
+    case 'revert':
+    case 'link':
+    case 'add-wants':
+    case 'add-requires':
+    case 'set-default':
+      return installerVerb(sub, operands, args, sm);
 
     case 'daemon-reload':
     case 'daemon-reexec':
@@ -763,7 +854,7 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
 
     case 'mask':
     case 'unmask': {
-      if (!unit) return { output: 'Too few arguments.', exitCode: 1 };
+      if (!unit) return TOO_FEW_ARGUMENTS;
       const r = sub === 'mask' ? sm.mask(unit) : sm.unmask(unit);
       if (!r.ok) return { output: r.verbatim ? r.error ?? '' : `Failed to ${sub} unit: ${r.error}`, exitCode: 1 };
       if (!args.includes('--no-reload')) sm.daemonReload();
@@ -775,10 +866,10 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
       return { output: '', exitCode: 0 };
 
     case 'show':
-      return runSystemctlShow(args.slice(1), sm.inspector(), unitNamed, sm.zone() ?? 'UTC');
+      return runSystemctlShow(args.slice(1), sm.inspector(), (name) => sm.canonicalName(name), sm.zone() ?? 'UTC');
 
     case 'set-property':
-      return runSystemctlSetProperty(args.slice(1), sm, sm.inspector(), unitNamed);
+      return runSystemctlSetProperty(args.slice(1), sm, sm.inspector(), (name) => sm.canonicalName(name));
 
     case 'list-timers':
     case 'list-sockets': {
@@ -799,11 +890,11 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
       if (!sm.status(root)) {
         return { output: `Failed to get dependencies: Unit ${fullUnitName(root)} not found.`, exitCode: 1 };
       }
-      return { output: renderDependencyTree(root, sm.dependencyGraph()), exitCode: 0 };
+      return { output: renderDependencyTree(root, sm.dependencyGraph(), { stateOf: (name) => sm.status(name)?.state ?? null, palette }), exitCode: 0 };
     }
 
     case 'cat': {
-      if (operands.length === 0) return { output: 'Too few arguments.', exitCode: 1 };
+      if (operands.length === 0) return TOO_FEW_ARGUMENTS;
       const printed: string[] = [];
       let first = true;
       let missing = false;
@@ -815,7 +906,7 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
         if (!first) printed.push('');
         first = false;
         if (changedOnDisk(sm, each)) warnings.push(outdatedCatWarning(each, color));
-        files.files.forEach((file, index) => printed.push(`${index > 0 ? '\n' : ''}# ${file.path}`, ...file.content.replace(/\n$/, '').split('\n')));
+        files.files.forEach((file, index) => printed.push(`${index > 0 ? '\n' : ''}${palette.highlightBlue}# ${file.path}${palette.normal}`, ...file.content.replace(/\n$/, '').split('\n')));
       }
       return { output: printed.join('\n'), stderr: warnings.join('\n'), exitCode: missing ? 1 : 0 };
     }

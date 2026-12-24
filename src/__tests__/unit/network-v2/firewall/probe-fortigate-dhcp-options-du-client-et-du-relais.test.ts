@@ -71,7 +71,7 @@ async function serverLab(server: readonly string[]) {
   new Cable('up').connect(sw.getPort('eth0')!, fw.getPort('port2')!);
   new Cable('w').connect(win.getPort('eth0')!, sw.getPort('eth1')!);
   new Cable('l').connect(lin.getPort('eth0')!, sw.getPort('eth2')!);
-  await type(lin, ['ip link set eth0 up']);
+  await type(lin, ['sudo ip link set eth0 up']);
   await type(fw, [
     'config system interface', 'edit port2', 'set mode static', 'set ip 192.168.10.1 255.255.255.0', 'next', 'end',
     'config system dhcp server', 'edit 1', 'set interface "port2"', 'set default-gateway 192.168.10.1',
@@ -95,7 +95,7 @@ describe('serveur : wifi-ac et vci-match', () => {
   it('WITNESS : sans vci-match, Windows et Linux sont servis', async () => {
     const { win, lin } = await serverLab([]);
     expect(await win.executeCommand('ipconfig /renew')).toMatch(/IPv4 Address[ .]*: 192\.168\.10\.1/);
-    await lin.executeCommand('dhclient eth0');
+    await lin.executeCommand('sudo dhclient eth0');
     expect(await linuxAddress(lin)).toMatch(/^192\.168\.10\.1/);
   });
 
@@ -103,7 +103,7 @@ describe('serveur : wifi-ac et vci-match', () => {
     const { win, lin } = await serverLab([
       'set vci-match enable', 'config vci-string', 'edit "MSFT 5.0"', 'next', 'end']);
     expect(await win.executeCommand('ipconfig /renew')).toMatch(/IPv4 Address[ .]*: 192\.168\.10\.1/);
-    await lin.executeCommand('dhclient eth0');
+    await lin.executeCommand('sudo dhclient eth0');
     expect(await linuxAddress(lin)).toBe('');
   });
 
@@ -126,7 +126,7 @@ async function clientLab(clientLines: readonly string[]) {
   const srv = new LinuxServer('linux-server', 'DHCP', 0, 0);
   new Cable('c').connect(fw.getPort('wan1')!, srv.getPort('eth0')!);
   await type(srv, [
-    'ip link set eth0 up', 'ip addr add 172.16.0.1/24 dev eth0',
+    'sudo ip link set eth0 up', 'sudo ip addr add 172.16.0.1/24 dev eth0',
     `printf 'authoritative;\\ndefault-lease-time 3600;\\nmax-lease-time 7200;\\nsubnet 172.16.0.0 netmask 255.255.255.0 {\\n  range 172.16.0.100 172.16.0.110;\\n}\\n' > /etc/dhcp/dhcpd.conf`,
     'systemctl start isc-dhcp-server',
   ]);
@@ -182,12 +182,12 @@ describe('relais : dhcp-relay-agent-option', () => {
       'edit wan1', 'set mode static', 'set ip 203.0.113.1 255.255.255.0', 'next', 'end',
     ]);
     await type(srv, [
-      'ip link set eth0 up', 'ip addr add 203.0.113.9/24 dev eth0', 'ip route add default via 203.0.113.1',
+      'sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.9/24 dev eth0', 'sudo ip route add default via 203.0.113.1',
       `printf 'authoritative;\\nsubnet 192.168.1.0 netmask 255.255.255.0 {\\n  range 192.168.1.100 192.168.1.110;\\n}\\nsubnet 203.0.113.0 netmask 255.255.255.0 {\\n}\\n' > /etc/dhcp/dhcpd.conf`,
       'systemctl start isc-dhcp-server',
     ]);
     const relayed = record(srv.getPort('eth0')!, 'in');
-    await type(pc, ['ip link set eth0 up', 'dhclient eth0']);
+    await type(pc, ['sudo ip link set eth0 up', 'sudo dhclient eth0']);
     return { relayed };
   }
 

@@ -18,6 +18,8 @@ export interface IRouterShell {
   /** Get the current CLI prompt string (e.g. "Router#", "<Router>") */
   getPrompt(router: Router): string;
   beginStartup?(router: Router): void;
+  beginBoot?(router: Router): void;
+  bootFromNvram?(router: Router): void;
   loadStartupConfig?(router: Router, load?: () => Promise<void>): Promise<void>;
   /**
    * Open this session at the EXEC level the line grants — level 15 lands

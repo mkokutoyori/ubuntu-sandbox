@@ -25,6 +25,7 @@ export interface AccessProfile {
   readonly customGroups?: readonly AccessGroup[];
   readonly permissions?: Readonly<Record<string, AccessRight>>;
   readonly comments?: string;
+  readonly idleTimeoutMin?: number;
 }
 
 export const SUPER_ADMIN = 'super_admin';

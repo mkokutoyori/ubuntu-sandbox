@@ -56,8 +56,8 @@ async function lab(): Promise<Lab> {
   new Cable('up').connect(sw.getPort('eth0')!, fgt.getPort('port2')!);
   new Cable('a').connect(pc1.getPort('eth0')!, sw.getPort('eth1')!);
   new Cable('b').connect(pc2.getPort('eth0')!, sw.getPort('eth2')!);
-  await type(pc1, ['ip link set eth0 up']);
-  await type(pc2, ['ip link set eth0 up']);
+  await type(pc1, ['sudo ip link set eth0 up']);
+  await type(pc2, ['sudo ip link set eth0 up']);
   await type(fgt, [
     'config system interface', 'edit port2', 'set mode static',
     'set ip 192.168.10.1 255.255.255.0', 'next', 'end',
@@ -83,8 +83,8 @@ async function address(pc: LinuxPC): Promise<string> {
 }
 
 async function rebind(pc: LinuxPC): Promise<string> {
-  await pc.executeCommand('dhclient -r eth0');
-  await pc.executeCommand('dhclient -v eth0');
+  await pc.executeCommand('sudo dhclient -r eth0');
+  await pc.executeCommand('sudo dhclient -v eth0');
   return address(pc);
 }
 
@@ -164,19 +164,19 @@ describe('the MAC is read however it is written', () => {
 describe('a client holding another address moves to its reservation', () => {
   it('the renewal of the old address is refused and the client restarts', async () => {
     const { fgt, pc1, mac1 } = await lab();
-    await pc1.executeCommand('dhclient -v eth0');
+    await pc1.executeCommand('sudo dhclient -v eth0');
     expect(await address(pc1)).toBe('192.168.10.100');
     await type(fgt, reserve(mac1, '192.168.10.50'));
-    await pc1.executeCommand('dhclient -v eth0');
+    await pc1.executeCommand('sudo dhclient -v eth0');
 
     expect(await address(pc1)).toBe('192.168.10.50');
   });
 
   it('the lease list keeps one line for the client, on its reserved address', async () => {
     const { fgt, pc1, mac1 } = await lab();
-    await pc1.executeCommand('dhclient -v eth0');
+    await pc1.executeCommand('sudo dhclient -v eth0');
     await type(fgt, reserve(mac1, '192.168.10.50'));
-    await pc1.executeCommand('dhclient -v eth0');
+    await pc1.executeCommand('sudo dhclient -v eth0');
     const rows = (await fgt.executeCommand('execute dhcp lease-list')).split('\n').filter(line => line.includes(mac1));
 
     expect(rows.length).toBe(1);

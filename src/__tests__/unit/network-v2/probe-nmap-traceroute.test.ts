@@ -115,14 +115,14 @@ async function chaine() {
   new Cable('c6').connect(cible.getPort('eth0')!, sw2.getPort('FastEthernet0/2')!);
   new Cable('c7').connect(autre.getPort('eth0')!, sw2.getPort('FastEthernet0/3')!);
 
-  await taper(scanner, 'ip link set eth0 up', 'ip addr add 10.0.1.2/24 dev eth0',
-    'ip route add default via 10.0.1.1');
-  await taper(cible, 'ip link set eth0 up', 'ip addr add 10.0.3.2/24 dev eth0',
-    'ip route add default via 10.0.3.1', 'sudo systemctl start ssh');
-  await taper(voisin, 'ip link set eth0 up', 'ip addr add 10.0.1.3/24 dev eth0',
+  await taper(scanner, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.1.2/24 dev eth0',
+    'sudo ip route add default via 10.0.1.1');
+  await taper(cible, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.3.2/24 dev eth0',
+    'sudo ip route add default via 10.0.3.1', 'sudo systemctl start ssh');
+  await taper(voisin, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.1.3/24 dev eth0',
     'sudo systemctl start ssh');
-  await taper(autre, 'ip link set eth0 up', 'ip addr add 10.0.3.3/24 dev eth0',
-    'ip route add default via 10.0.3.1', 'sudo systemctl start ssh');
+  await taper(autre, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.3.3/24 dev eth0',
+    'sudo ip route add default via 10.0.3.1', 'sudo systemctl start ssh');
 
   return { scanner, voisin, cible, autre, r1, r2 };
 }

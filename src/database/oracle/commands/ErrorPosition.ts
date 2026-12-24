@@ -418,6 +418,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const patterns = [
         new RegExp(String.raw`^\s*(?:truncate|drop|analyze)\s+table\s+${relation}`, 'i'),
         new RegExp(String.raw`^\s*grant\b[^;]*?\bon\s+${relation}(?=\s+to\b)`, 'i'),
+        new RegExp(String.raw`^\s*create\s+(?:unique\s+|bitmap\s+)?index\s+\S+\s+on\s+${relation}`, 'i'),
         new RegExp(String.raw`^\s*create\s+(?:or\s+replace\s+)?trigger\b[^;]*?\bon\s+${relation}`, 'i'),
         new RegExp(String.raw`^\s*create\s+(?:or\s+replace\s+)?(?:force\s+)?view\s+${relation}`, 'i'),
         new RegExp(String.raw`^\s*drop\s+public\s+synonym\s+${relation}`, 'i'),
@@ -432,7 +433,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       }
       return null;
     }
-    case '00956': case '00969': case '00933': return auditOptionFaultOffset(sql);
+    case '00956': case '00969': case '00933': return code === '00956' && subject !== undefined ? firstWord(sql, subject) : auditOptionFaultOffset(sql);
     case '04063': return afterKeyword(sql, /\bfrom\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '12702': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
     case '00913': return /^\s*select\b/i.test(sql) ? afterKeyword(sql, /(?:\b(?:in|all|any|some)|[=<>])\s*\(\s*(select\b)/i) : /^\s*update\b/i.test(sql) ? afterKeyword(sql, /=\s*\(\s*(select\b)/i) : afterKeyword(sql, /\binto\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
@@ -444,7 +445,9 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const match = /^\s*alter\s+session\s+set\s+/i.exec(sql);
       return match === null ? null : match[0].length;
     }
+    case '01435': case '46356': return subject === undefined ? null : firstWord(sql, subject);
     case '01917': case '01918': case '01919': case '01920': case '01921': {
+      if (code === '01920' && /^\s*grant\b/i.test(sql)) return 0;
       const name = /'([^']+)'/.exec(message)?.[1];
       return name === undefined ? null : firstWord(sql, name);
     }
@@ -707,6 +710,7 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (/^Expected keyword 'WHEN'/.test(parserMessage) && /^\s*merge\b/i.test(statement)) return ORACLE_ERRORS.ORA_00905;
   if (/^Expected keyword 'SELECT'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00928;
   if (/^Expected keyword 'THEN'/.test(parserMessage) && (previousWord === 'WHEN' || previousWord === 'THEN')) return ORACLE_ERRORS.ORA_00936;
+  if (/^Unexpected token/.test(parserMessage) && /^\s*(?:grant|revoke)\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
   if (/^Unexpected token: /.test(parserMessage) && /^\s*drop\s+table\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
   if (/^Unexpected token: /.test(parserMessage) && /^\s*alter\s+system\s+(?:kill|disconnect)\s+session\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
   if (parserMessage === SESSION_TIMEOUT_NOT_INTEGER) return ORACLE_ERRORS.ORA_02017;

@@ -12,8 +12,13 @@ import { PREDEFINED_MULTICAST_ADDRESSES } from '../../../session/MulticastPolici
 import { schemaIndex } from './index';
 import { pathKey, type FortiTableSpec } from './types';
 import { WEBFILTER_SEARCH_ENGINE } from './utm';
+import { SYSTEM_SDWAN } from './sdwan';
+import { FACTORY_HEALTH_CHECKS } from './predefinedSdwan';
 import { USER_GROUP } from './user';
 import { PREDEFINED_ENTRY_SETTINGS } from './predefinedValues';
+import { DLP_FILEPATTERN_GEN2 } from './absentBranches2';
+import { VPN_SSL_SETTINGS } from './vpn';
+import { PREDEFINED_FILE_PATTERNS } from './predefinedUtmTables';
 import { PREDEFINED_PROFILE_SEEDS } from './predefinedProfiles';
 import { PREDEFINED_OBJECT_SEEDS } from './predefinedObjects';
 import { PREDEFINED_AUTOMATION_SEEDS } from './predefinedAutomation';
@@ -59,6 +64,8 @@ function addressSettings(object: AddressObject): Array<[string, string[]]> {
   return [['type', ['ipmask']], ['subnet', ['0.0.0.0', '0.0.0.0']]];
 }
 
+const FACTORY_SSL_VPN_PORT = '443';
+
 function applySeed(object: FortiObject, seed: PredefinedSeed | undefined): void {
   for (const [name, values] of Object.entries(seed?.settings ?? {})) object.set(name, [...values]);
   for (const [childName, entries] of Object.entries(seed?.children ?? {})) {
@@ -83,6 +90,7 @@ export function seedPredefinedConfig(tree: FortiConfigTree): void {
       table.markSeeded(entryName);
     }
   }
+  for (const [entryName, seed] of Object.entries(PREDEFINED_FILE_PATTERNS)) applySeed(tree.table(effective(DLP_FILEPATTERN_GEN2)).ensure(entryName), seed);
   for (const service of PREDEFINED_SERVICES) {
     const object = tree.table(effective(FIREWALL_SERVICE_CUSTOM)).ensure(service.name);
     for (const [name, values] of serviceSettings(service)) object.set(name, values);
@@ -129,12 +137,25 @@ export function seedPredefinedConfig(tree: FortiConfigTree): void {
   }
 
   for (const entry of DEFAULT_SEARCH_ENGINES) {
-    const object = tree.table(WEBFILTER_SEARCH_ENGINE).ensure(entry.name);
+    const object = tree.table(effective(WEBFILTER_SEARCH_ENGINE)).ensure(entry.name);
     if (entry.hostname !== undefined) object.set('hostname', [entry.hostname]);
     if (entry.url !== undefined) object.set('url', [entry.url]);
     if (entry.query !== undefined) object.set('query', [entry.query]);
     if (entry.safesearch !== undefined) object.set('safesearch', [entry.safesearch]);
     if (entry.safesearchStr !== undefined) object.set('safesearch-str', [entry.safesearchStr]);
+  }
+
+  tree.singleton(effective(VPN_SSL_SETTINGS)).set('port', [FACTORY_SSL_VPN_PORT]);
+
+  const healthChecks = tree.singleton(effective(SYSTEM_SDWAN)).child('health-check');
+  for (const check of FACTORY_HEALTH_CHECKS) {
+    const entry = healthChecks?.ensure(check.name);
+    for (const [name, values] of Object.entries(check.settings)) entry?.set(name, [...values]);
+    entry?.set('members', []);
+    const sla = entry?.child('sla')?.ensure('1');
+    sla?.set('latency-threshold', ['250']);
+    sla?.set('jitter-threshold', ['50']);
+    sla?.set('packetloss-threshold', [check.packetLoss]);
   }
 
   for (const helper of FORTIOS_DEFAULT_SESSION_HELPERS) {

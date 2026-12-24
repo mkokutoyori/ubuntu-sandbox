@@ -25,8 +25,8 @@ async function buildLab(): Promise<LinuxPC> {
   srv.powerOn();
   pc.powerOn();
   new Cable('c').connect(srv.getPort('eth0') as never, pc.getPort('eth0') as never);
-  await taper(srv as unknown as Cli, ['ip link set eth0 up', 'ip addr add 203.0.113.9/24 dev eth0']);
-  await taper(pc as unknown as Cli, ['ip link set eth0 up', 'ip addr add 203.0.113.10/24 dev eth0']);
+  await taper(srv as unknown as Cli, ['sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.9/24 dev eth0']);
+  await taper(pc as unknown as Cli, ['sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.10/24 dev eth0']);
   await serveZones(srv as unknown as Cli, [labZone()]);
   return pc;
 }

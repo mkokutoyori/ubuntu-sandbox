@@ -55,7 +55,7 @@ async function sshdPid(page: Page): Promise<string> {
   // précédentes : seule une VRAIE ligne de `ps` a un pid numérique en
   // deuxième colonne et la commande complète en fin de ligne.
   const line = text.split('\n')
-    .filter((l) => l.trimEnd().endsWith('/usr/sbin/sshd -D'))
+    .filter((l) => l.trimEnd().endsWith('sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups'))
     .find((l) => /^\S+\s+\d+\s/.test(l.trim()));
   expect(line, 'aucune ligne sshd dans ps aux').toBeTruthy();
   return line!.trim().split(/\s+/)[1];
@@ -97,7 +97,7 @@ test.describe('§F5.10 — exécutable supprimé sous un démon qui tourne', () 
 
   test('le redémarrage suivant échoue avec 203/EXEC', async ({ page }) => {
     await typeCmd(page, 'rm /usr/sbin/sshd');
-    await typeCmd(page, 'systemctl restart ssh');
+    await typeCmd(page, 'echo admin | sudo -S systemctl restart ssh');
     expect(await modalText(page))
       .toContain('Job for ssh.service failed because the control process exited');
 
@@ -110,10 +110,10 @@ test.describe('§F5.10 — exécutable supprimé sous un démon qui tourne', () 
   test('remettre le fichier répare le service pour de bon', async ({ page }) => {
     const pid = await sshdPid(page);
     await typeCmd(page, 'rm /usr/sbin/sshd');
-    await typeCmd(page, 'systemctl restart ssh');
+    await typeCmd(page, 'echo admin | sudo -S systemctl restart ssh');
     await typeCmd(page, 'touch /usr/sbin/sshd');
     await typeCmd(page, 'chmod 755 /usr/sbin/sshd');
-    await typeCmd(page, 'systemctl restart ssh');
+    await typeCmd(page, 'echo admin | sudo -S systemctl restart ssh');
 
     await typeCmd(page, 'systemctl is-active ssh');
     expect(await modalText(page)).toContain('active');

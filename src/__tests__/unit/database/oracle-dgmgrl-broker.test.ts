@@ -17,19 +17,19 @@ import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
-import { __resetBrokers } from '@/terminal/commands/DgmgrlCommands';
 import { BackupKey, DeviceCatalogRegistry } from '@/terminal/subshells/rman';
-import { addStandbyRedoLogs, buildRmanLab, type RmanLab } from '../../support/rmanLab';
+import { addStandbyRedoLogs, buildRmanLab, prepareBrokers, type RmanLab } from '../../support/rmanLab';
 
 let lab: RmanLab;
 
 beforeEach(async () => {
-  resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances(); Logger.reset(); BackupKey._reset(); DeviceCatalogRegistry._reset(); __resetBrokers();
+  resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances(); Logger.reset(); BackupKey._reset(); DeviceCatalogRegistry._reset();
   lab = await buildRmanLab();
   lab.sql(lab.prod, 'SHUTDOWN IMMEDIATE;');
   lab.sql(lab.prod, 'STARTUP MOUNT;');
   lab.sql(lab.prod, 'ALTER DATABASE ARCHIVELOG;');
   lab.sql(lab.prod, 'ALTER DATABASE OPEN;');
+  prepareBrokers(lab);
   lab.sql(lab.dr, 'SHUTDOWN IMMEDIATE;');
   lab.sql(lab.dr, 'STARTUP NOMOUNT;');
   lab.sh(lab.prod, `rman target / <<'EOF'\nCONNECT AUXILIARY sys/oracle@${lab.drIp}:1521/ORCL;\nDUPLICATE TARGET DATABASE FOR STANDBY FROM ACTIVE DATABASE DORECOVER NOFILENAMECHECK;\nEOF`);
@@ -44,8 +44,8 @@ const configured = (): void => {
 };
 
 describe('dgmgrl', () => {
-  it('une commande inconnue est un DGM-16905', () => {
-    expect(dgmgrl('FROBNICATE;')).toContain('DGM-16905');
+  it('an unknown command is refused with the words of dgmgrl', () => {
+    expect(dgmgrl('FROBNICATE;')).toContain('Unrecognized command "FROBNICATE", try "help"');
   });
 
   it('CREATE CONFIGURATION et ADD DATABASE', () => {
@@ -85,7 +85,7 @@ describe('dgmgrl', () => {
 
   it('SWITCHOVER TO bascule les roles', () => {
     configured();
-    expect(dgmgrl("SWITCHOVER TO 'ORCL_STB';")).toContain('Switchover succeeded, new primary is "ORCL_STB"');
+    expect(lab.sh(lab.prod, `dgmgrl sys/oracle@${lab.prodIp}:1521/ORCL <<'EOF'\nSWITCHOVER TO 'ORCL_STB';\nEOF`)).toContain('Switchover succeeded, new primary is "ORCL_STB"');
     expect(lab.sql(lab.dr, 'SELECT database_role FROM v$database;')).toContain('PRIMARY');
   });
 

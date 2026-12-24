@@ -67,12 +67,12 @@ async function labo(): Promise<Labo> {
     'end',
   ]);
   await taper(pc, [
-    'ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1',
   ]);
   await taper(hote, [
-    'ip link set eth0 up', 'ip addr add 192.168.2.10/24 dev eth0',
-    'ip route add default via 192.168.2.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 192.168.2.10/24 dev eth0',
+    'sudo ip route add default via 192.168.2.1',
   ]);
   return { r1, r2, pc, hote };
 }

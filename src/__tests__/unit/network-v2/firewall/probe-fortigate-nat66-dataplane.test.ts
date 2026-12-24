@@ -41,10 +41,10 @@ async function lab() {
     'config system interface',
     'edit "port1"', 'config ipv6', 'set ip6-address 2001:db8:1::1/64', 'set ip6-allowaccess ping', 'end', 'next',
     'edit "port2"', 'config ipv6', 'set ip6-address 2001:db8:2::1/64', 'set ip6-allowaccess ping', 'end', 'next', 'end');
-  await type(outside, 'ip link set eth0 up', 'ip addr add 2001:db8:1::10/64 dev eth0',
-    'ip route add default via 2001:db8:1::1');
-  await type(inside, 'ip link set eth0 up', 'ip addr add 2001:db8:2::10/64 dev eth0',
-    'ip route add default via 2001:db8:2::1');
+  await type(outside, 'sudo ip link set eth0 up', 'sudo ip addr add 2001:db8:1::10/64 dev eth0',
+    'sudo ip route add default via 2001:db8:1::1');
+  await type(inside, 'sudo ip link set eth0 up', 'sudo ip addr add 2001:db8:2::10/64 dev eth0',
+    'sudo ip route add default via 2001:db8:2::1');
   return { fw, sh, outside, inside };
 }
 
@@ -67,7 +67,7 @@ describe('NAT66 on a FortiGate', () => {
   it('witness: an address nobody maps is unreachable', async () => {
     const { sh, outside } = await lab();
     policy(sh, 1, 'port1', 'port2', 'all6');
-    await type(outside, 'ip route add 2001:db8:100::/64 via 2001:db8:1::1');
+    await type(outside, 'sudo ip route add 2001:db8:100::/64 via 2001:db8:1::1');
     expect(await type(outside, 'ping6 -c 2 2001:db8:100::10')).toMatch(/100% packet loss|Unreachable|unreachable/);
   });
 
@@ -76,7 +76,7 @@ describe('NAT66 on a FortiGate', () => {
     expect(run(sh, 'config firewall vip6', 'edit "web"', 'set extip 2001:db8:100::10',
       'set mappedip 2001:db8:2::10', 'next', 'end')).not.toMatch(/fail|error/i);
     policy(sh, 1, 'port1', 'port2', 'web');
-    await type(outside, 'ip route add 2001:db8:100::/64 via 2001:db8:1::1');
+    await type(outside, 'sudo ip route add 2001:db8:100::/64 via 2001:db8:1::1');
     const seen = await type(outside, 'ping6 -c 2 2001:db8:100::10');
     expect(seen).not.toMatch(/100% packet loss/);
     expect(seen).toContain('2001:db8:100::10');
@@ -87,7 +87,7 @@ describe('NAT66 on a FortiGate', () => {
     const { sh, outside } = await lab();
     vip(sh);
     policy(sh, 1, 'port1', 'port2', 'all6');
-    await type(outside, 'ip route add 2001:db8:100::/64 via 2001:db8:1::1');
+    await type(outside, 'sudo ip route add 2001:db8:100::/64 via 2001:db8:1::1');
     run(sh, 'config firewall vip6', 'delete "web"', 'end');
     expect(await type(outside, 'ping6 -c 2 2001:db8:100::10')).toMatch(/100% packet loss|nreachable/);
   });
@@ -101,7 +101,7 @@ describe('NAT66 on a FortiGate', () => {
 
   it('an overload ippool6 translates the source into its range', async () => {
     const { sh, fw, inside, outside } = await lab();
-    await type(outside, 'ip route add 2001:db8:50::/64 via 2001:db8:1::1');
+    await type(outside, 'sudo ip route add 2001:db8:50::/64 via 2001:db8:1::1');
     run(sh, 'config firewall ippool6', 'edit "p"', 'set startip 2001:db8:50::50', 'set endip 2001:db8:50::51', 'next', 'end');
     policy(sh, 1, 'port2', 'port1', 'all6', 'set nat enable', 'set ippool enable', 'set poolname6 "p"');
     expect(await type(inside, 'ping6 -c 2 2001:db8:1::10')).not.toMatch(/100% packet loss/);
@@ -110,7 +110,7 @@ describe('NAT66 on a FortiGate', () => {
 
   it('an NPTv6 ippool6 maps the prefix', async () => {
     const { sh, fw, inside, outside } = await lab();
-    await type(outside, 'ip route add 2001:db8:77::/64 via 2001:db8:1::1');
+    await type(outside, 'sudo ip route add 2001:db8:77::/64 via 2001:db8:1::1');
     run(sh, 'config firewall ippool6', 'edit "n"', 'set type nptv6',
       'set internal-prefix 2001:db8:2::/64', 'set external-prefix 2001:db8:77::/64', 'next', 'end');
     policy(sh, 1, 'port2', 'port1', 'all6', 'set nat enable', 'set ippool enable', 'set poolname6 "n"');
@@ -120,7 +120,7 @@ describe('NAT66 on a FortiGate', () => {
 
   it('a central-snat-map of type ipv6 chooses the pool when central NAT is on', async () => {
     const { sh, fw, inside, outside } = await lab();
-    await type(outside, 'ip route add 2001:db8:50::/64 via 2001:db8:1::1');
+    await type(outside, 'sudo ip route add 2001:db8:50::/64 via 2001:db8:1::1');
     run(sh, 'config firewall ippool6', 'edit "p"', 'set startip 2001:db8:50::50', 'set endip 2001:db8:50::51', 'next', 'end');
     run(sh, 'config system settings', 'set central-nat enable', 'end');
     policy(sh, 1, 'port2', 'port1', 'all6');

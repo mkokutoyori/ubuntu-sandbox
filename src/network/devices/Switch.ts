@@ -41,6 +41,7 @@ import {
 import { CiscoFileSystem } from './shells/cisco/CiscoFileSystem';
 import { Port } from '../hardware/Port';
 import { CliShellSession } from './shells/vty/CliShellSession';
+import { vtySessionStreams, type VtyDebugSource, type VtyStreamShell } from './shells/vty/vtySessionStreams';
 import { getSessionRegistry, getManagementService } from '../equipment/RouterServiceCapabilities';
 import { RemoteAccessListeners } from './router/management/RemoteAccessListeners';
 import { VtyIncomingPolicy, type VtyAdmissionVerdict, type VtyTransportKind } from './router/vty/VtyIncomingPolicy';
@@ -1117,7 +1118,16 @@ export abstract class Switch extends Equipment {
   }
 
   override powerOn(): void {
+    const alreadyRunning = this.getIsPoweredOn();
+    if (!alreadyRunning) {
+      this.retireShell();
+      this.shell = this.createShell();
+      this.attachLoggingBus(this.getBus());
+      this.shell.beginBoot?.(this);
+      this._ntpAgent?.restart();
+    }
     super.powerOn();
+    if (alreadyRunning) return;
     // Reset volatile state (simulates DRAM loss)
     this.hostname = this.initialHostname;
     this.name = this.initialHostname;
@@ -1130,12 +1140,8 @@ export abstract class Switch extends Equipment {
       cfg.accessVlan = 1;
       cfg.trunkNativeVlan = 1;
       cfg.trunkAllowedVlans = VlanSet.all();
-      const port = this.getPort(portName);
-      if (port) port.setUp(true);
+      this.getPort(portName)?.setAdminShutdown(false);
     }
-    // Reset shell FSM to user mode
-    this.shell = this.createShell();
-    this.attachLoggingBus(this.getBus());
     this.startMACAgingProcess();
     // Reset volatile DAI runtime (keep config — it lives in NVRAM via running-config).
     this.arpErrDisabledPorts.clear();
@@ -1145,9 +1151,8 @@ export abstract class Switch extends Equipment {
     this.initArpInspection();
     this.initPortSecurity();
     // Restore startup config (NVRAM) if available
-    if (this.startupConfig) {
-      this.restoreFromStartupConfig();
-    }
+    if (this.shell.bootFromNvram) this.shell.bootFromNvram(this);
+    else this.restoreFromStartupConfig();
   }
 
   // ─── VLAN Database API ────────────────────────────────────────────
@@ -3143,9 +3148,11 @@ export abstract class Switch extends Equipment {
   createVtyShell(user?: string): TelnetVtyShell & { getCompletions(line: string): string[] } {
     const shell = this.createShell();
     const account = user === undefined ? undefined : this.getCredentialStore().lookup(user);
-    const sessionShell = shell as unknown as {
+    const sessionShell = shell as unknown as VtyStreamShell & {
+      adoptDeviceStores?: (source: unknown) => void;
       beginExecSession?: (lvl: number, u?: string, vue?: string | null) => void;
     };
+    sessionShell.adoptDeviceStores?.(this.shell);
     sessionShell.beginExecSession?.(account?.privilege ?? 1, user, account?.view ?? null);
     let ended = false;
     const interaction = new VtyInteraction({
@@ -3164,8 +3171,14 @@ export abstract class Switch extends Equipment {
       getPrompt: () => shell.getPrompt(this),
       getCompletions: (line: string) => shell.tabCandidates(line, this),
       lastEndedSession: () => ended,
+      ...vtySessionStreams(sessionShell, {
+        debug: () => this.getVtyDebugSource(),
+        syslog: () => this.getLoggingConfig(),
+      }),
     };
   }
+
+  protected getVtyDebugSource(): VtyDebugSource | null { return null; }
 
   private _sshHostKeyCache: { readonly tag: string; readonly key: SshHostKey } | null = null;
 
@@ -3345,7 +3358,7 @@ export abstract class Switch extends Equipment {
       authenticateAaa: (user, password) => Promise.resolve(
         this.accountAdmits(user, 'telnet') && this.getCredentialStore().authenticate(user, password),
       ),
-      createVtyShell: () => this.createVtyShell(),
+      createVtyShell: (user) => this.createVtyShell(user),
       openSession: (user, fromIp, peerPort) => {
         const record = this.getSshSessionRegistry().open({
           user, privilege: 1, fromIp, authMethod: 'password', localPort: 23, peerPort,
@@ -4240,6 +4253,12 @@ export abstract class Switch extends Equipment {
   // ─── VTY line configuration (`line vty …`) ────────────────────────
   private readonly _vtyLineConfig = new VtyLineConfigStore();
   /** @internal Used by the shared config-line handlers. */
+  private retireShell(): void {
+    const retired = this.shell as unknown as VtyStreamShell & { getLoggingConfig?: () => { detachFromBus(): void } };
+    retired.getLoggingConfig?.().detachFromBus();
+    retired.releaseDebugSource?.();
+  }
+
   /**
    * Put the logging buffer on this device's bus, and gate its severity-7
    * lines behind this device's debug registry: those lines ARE `debug`

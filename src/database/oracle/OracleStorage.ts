@@ -9,7 +9,7 @@ import { restartNumbering } from '../engine/storage/RowIdentity';
 import { OracleError } from '../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleError } from './OracleConfig';
 import {
-  BaseStorage, type TableMeta, type ColumnMeta, type CellValue, type StorageRow, type IndexMeta, type DeleteScan, type UpdateScan,
+  BaseStorage, indexOwnerOf, type TableMeta, type ColumnMeta, type CellValue, type StorageRow, type IndexMeta, type DeleteScan, type UpdateScan,
 } from '../engine/storage/BaseStorage';
 import type { IndexValueSemantics } from '../engine/storage/RowIndexCache';
 import { oracleVarchar2 } from '../engine/catalog/DataType';
@@ -44,6 +44,7 @@ export interface DatafileEntry {
   maxSize?: string;
   nextSize?: string;
   offline?: boolean;
+  unlisted?: boolean;
   needsRecovery?: boolean;
   restoredCheckpoint?: FrozenCheckpoint;
   frozenCheckpoint?: FrozenCheckpoint;
@@ -165,6 +166,10 @@ function segmentKeyOf(schema: string, table: string): string {
 }
 
 const SEEDED_DICTIONARY_SIZES: Readonly<Record<string, string>> = { SYSTEM: '800M', SYSAUX: '550M' };
+
+function columnLayoutOf(meta: TableMeta): string {
+  return JSON.stringify(meta.columns.map((column) => [column.name, column.dataType]));
+}
 
 export class OracleStorage extends BaseStorage {
   private readonly blockChanges = new BlockChangeLedger();
@@ -359,6 +364,26 @@ export class OracleStorage extends BaseStorage {
     return Array.from(this.tablespaces.values()).sort((a, b) => a.number - b.number);
   }
 
+  removeTablespacesCreatedAfter(scn: number): { name: string; type: 'PERMANENT' | 'TEMPORARY' | 'UNDO'; datafiles: string[] }[] {
+    const later = this.getAllTablespaces().filter((tablespace) => tablespace.datafiles.length > 0 && tablespace.datafiles.every((file) => (file.creation?.scn ?? 0) > scn));
+    for (const { name } of later) {
+      for (const table of this.getAllTables().filter((candidate) => this.tablespaceOf(candidate) === name)) this.dropTable(table.schema, table.name);
+      this.dropTablespace(name);
+    }
+    return later.map(({ name, type, datafiles }) => ({ name, type: type ?? 'PERMANENT', datafiles: datafiles.map((file) => file.path) }));
+  }
+
+  rewindDatafiles(checkpoint: { readonly scn: number; readonly timeMs: number }): void {
+    for (const tablespace of this.getAllTablespaces()) {
+      if (tablespace.type === 'TEMPORARY' || tablespace.status === 'READ ONLY') continue;
+      for (const entry of tablespace.datafiles) {
+        if (entry.offline === true) continue;
+        entry.needsRecovery = true;
+        entry.restoredCheckpoint = checkpoint;
+      }
+    }
+  }
+
   settleDatafilesAt(scn: number): void {
     for (const entry of this.getAllTablespaces().flatMap((tablespace) => tablespace.datafiles)) {
       if (entry.restoredCheckpoint?.scn !== scn) continue;
@@ -495,10 +520,11 @@ export class OracleStorage extends BaseStorage {
 
   private restoreIndexes(schema: string, table: string, restored: readonly IndexMeta[] | undefined): void {
     if (restored === undefined) return;
-    const kept = new Set(restored.map((index) => index.name.toUpperCase()));
-    for (const index of this.getIndexes(schema, table)) if (!kept.has(index.name.toUpperCase())) this.dropIndex(schema, index.name);
-    const present = new Set(this.getIndexes(schema, table).map((index) => index.name.toUpperCase()));
-    for (const index of restored) if (!present.has(index.name.toUpperCase())) this.createIndex(schema, { ...index });
+    const keyOf = (index: IndexMeta): string => `${indexOwnerOf(index, schema)}.${index.name.toUpperCase()}`;
+    const kept = new Set(restored.map(keyOf));
+    for (const index of this.getIndexes(schema, table)) if (!kept.has(keyOf(index))) this.dropIndex(indexOwnerOf(index, schema), index.name);
+    const present = new Set(this.getIndexes(schema, table).map(keyOf));
+    for (const index of restored) if (!present.has(keyOf(index))) this.createIndex(indexOwnerOf(index, schema), { ...index });
   }
 
   loadTablespace(payload: TablespacePayload): number {
@@ -518,7 +544,12 @@ export class OracleStorage extends BaseStorage {
         target = this.tables.get(schema)?.get(table);
         if (!target) continue;
       }
+      if (columnLayoutOf(held.meta) !== columnLayoutOf(target.meta)) {
+        target.meta.columns = held.meta.columns;
+        target.meta.constraints = held.meta.constraints;
+      }
       target.rows.splice(0, target.rows.length, ...held.rows.map((row) => [...row]));
+      target.epoch = BaseStorage.epochSource++;
       restartNumbering(target.meta);
       target.meta.rowCount = target.rows.length;
       target.meta.peakRowCount = Math.max(target.meta.peakRowCount ?? 0, target.rows.length);
@@ -610,6 +641,25 @@ export class OracleStorage extends BaseStorage {
    * Rename a datafile path inside whichever tablespace owns it.
    * @returns the tablespace name if the rename happened, `null` otherwise.
    */
+  describeInControlFile(listed: readonly string[], placeholder: (fileNo: number) => string): void {
+    for (const { fileNo, entry } of this.numberedDatafiles()) {
+      if (listed.includes(entry.path)) continue;
+      Object.assign(entry, { path: placeholder(fileNo), offline: true, needsRecovery: true, unlisted: true });
+    }
+    for (const tablespace of this.getAllTablespaces()) if (tablespace.type === 'TEMPORARY') tablespace.datafiles = [];
+  }
+
+  switchUnlistedDatafile(path: string, newPath: string): boolean {
+    const entry = this.numberedDatafiles().map((file) => file.entry).find((candidate) => candidate.path === path);
+    if (entry?.unlisted !== true) return false;
+    Object.assign(entry, { path: newPath, offline: undefined, needsRecovery: undefined, unlisted: undefined });
+    return true;
+  }
+
+  revealUnlistedDatafiles(): void {
+    for (const { entry } of this.numberedDatafiles()) entry.unlisted = undefined;
+  }
+
   renameDatafile(oldPath: string, newPath: string): string | null {
     for (const ts of this.tablespaces.values()) {
       const df = ts.datafiles.find(d => d.path === oldPath);

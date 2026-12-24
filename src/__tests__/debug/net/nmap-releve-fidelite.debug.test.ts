@@ -20,11 +20,11 @@ async function lab(): Promise<{ pc: LinuxPC; srv: LinuxServer }> {
   pc.powerOn();
   srv.powerOn();
   new Cable('c1').connect(pc.getPort('eth0') as never, srv.getPort('eth0') as never);
-  for (const cmd of ['ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0']) {
+  for (const cmd of ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0']) {
     await pc.executeCommand(cmd);
   }
   for (const cmd of [
-    'ip link set eth0 up', 'ip addr add 10.0.0.2/24 dev eth0',
+    'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.2/24 dev eth0',
     'systemctl start nginx', 'systemctl start sshd',
   ]) {
     await srv.executeCommand(cmd);

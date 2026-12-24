@@ -49,7 +49,7 @@ function buildLan(bus: EventBus): { pc1: LinuxPC; pc2: LinuxPC } {
 describe('ip tunnel (GRE) command surface over the existing GRE engine (PRD-ip.md P4)', () => {
   it('ip tunnel add creates a real tunnel visible via ip tunnel show', async () => {
     const pc1 = new LinuxPC('PC1', 0, 0);
-    const output = await pc1.executeCommand('ip tunnel add gre0 mode gre remote 10.0.0.2 local 10.0.0.1');
+    const output = await pc1.executeCommand('sudo ip tunnel add gre0 mode gre remote 10.0.0.2 local 10.0.0.1');
     expect(output).toBe('');
     const show = await pc1.executeCommand('ip tunnel show');
     expect(show).toContain('gre0: gre/ip');
@@ -61,7 +61,7 @@ describe('ip tunnel (GRE) command surface over the existing GRE engine (PRD-ip.m
 
   it('ip tunnel add with key/ttl is reflected in real tunnel state and ip tunnel show', async () => {
     const pc1 = new LinuxPC('PC1', 0, 0);
-    await pc1.executeCommand('ip tunnel add gre1 mode gre remote 10.0.0.9 local 10.0.0.1 key 42 ttl 32');
+    await pc1.executeCommand('sudo ip tunnel add gre1 mode gre remote 10.0.0.9 local 10.0.0.1 key 42 ttl 32');
     expect(pc1.getGreAgent().getTunnel('gre1')?.key).toBe(42);
     expect(pc1.getGreAgent().getTunnel('gre1')?.ttl).toBe(32);
     const show = await pc1.executeCommand('ip tunnel show gre1');
@@ -71,33 +71,33 @@ describe('ip tunnel (GRE) command surface over the existing GRE engine (PRD-ip.m
 
   it('ip tunnel del removes a real tunnel', async () => {
     const pc1 = new LinuxPC('PC1', 0, 0);
-    await pc1.executeCommand('ip tunnel add gre0 mode gre remote 10.0.0.2 local 10.0.0.1');
+    await pc1.executeCommand('sudo ip tunnel add gre0 mode gre remote 10.0.0.2 local 10.0.0.1');
     expect(pc1.getGreAgent().getTunnel('gre0')).toBeDefined();
-    const output = await pc1.executeCommand('ip tunnel del gre0');
+    const output = await pc1.executeCommand('sudo ip tunnel del gre0');
     expect(output).toBe('');
     expect(pc1.getGreAgent().getTunnel('gre0')).toBeUndefined();
   });
 
   it('ip tunnel del on a nonexistent tunnel fails with a real RTNETLINK error', async () => {
     const pc1 = new LinuxPC('PC1', 0, 0);
-    const output = await pc1.executeCommand('ip tunnel del does-not-exist');
+    const output = await pc1.executeCommand('sudo ip tunnel del does-not-exist');
     expect(output).toContain('RTNETLINK answers: No such device');
   });
 
   it('ip tunnel add without "remote"/"local" fails with a real usage error', async () => {
     const pc1 = new LinuxPC('PC1', 0, 0);
-    const output = await pc1.executeCommand('ip tunnel add gre0 mode gre local 10.0.0.1');
+    const output = await pc1.executeCommand('sudo ip tunnel add gre0 mode gre local 10.0.0.1');
     expect(output).toContain('"remote" address is required');
   });
 
   it('a GRE tunnel created via ip tunnel carries real ICMP traffic end-to-end between two LinuxPCs, and the reply completes a genuine round trip', async () => {
     const bus = new EventBus();
     const { pc1, pc2 } = buildLan(bus);
-    await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-    await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+    await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
-    await pc1.executeCommand('ip tunnel add gre0 mode gre remote 10.0.0.2 local 10.0.0.1');
-    await pc2.executeCommand('ip tunnel add gre0 mode gre remote 10.0.0.1 local 10.0.0.2');
+    await pc1.executeCommand('sudo ip tunnel add gre0 mode gre remote 10.0.0.2 local 10.0.0.1');
+    await pc2.executeCommand('sudo ip tunnel add gre0 mode gre remote 10.0.0.1 local 10.0.0.2');
 
     const decaps: Array<{ deviceId: string; tunnelId: string }> = [];
     bus.subscribe('gre.packet.decapsulated', (e) => decaps.push(e.payload));

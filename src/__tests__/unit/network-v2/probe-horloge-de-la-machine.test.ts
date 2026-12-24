@@ -147,7 +147,7 @@ describe('an unanswered DHCP client retransmits on its own calendar', () => {
 
   it('dhclient sends six DISCOVERs at 0, 3, 9, 21, 36 and 51 seconds and gives up at 60', async () => {
     const { pc } = pair();
-    const seen = await discoverTimes(pc, () => pc.executeCommand('dhclient -v eth0'));
+    const seen = await discoverTimes(pc, () => pc.executeCommand('sudo dhclient -v eth0'));
     const offsets = seen.map((entry) => Math.round((entry.at - seen[0].at) / 1000));
     expect(offsets).toEqual([0, 3, 9, 21, 36, 51]);
     expect(seen.map((entry) => entry.secs)).toEqual([0, 3, 9, 21, 36, 51]);
@@ -171,7 +171,7 @@ describe('an unanswered DHCP client retransmits on its own calendar', () => {
   it('the clock has moved by the whole sixty seconds when dhclient gives up', async () => {
     const { pc } = pair();
     const before = await nowMs(pc);
-    await pc.executeCommand('dhclient eth0');
+    await pc.executeCommand('sudo dhclient eth0');
     const gap = (await nowMs(pc)) - before;
     expect(gap).toBeGreaterThanOrEqual(60_000);
     expect(gap).toBeLessThan(60_500);

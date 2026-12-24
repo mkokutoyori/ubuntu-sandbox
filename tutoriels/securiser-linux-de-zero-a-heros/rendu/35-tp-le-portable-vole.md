@@ -44,11 +44,11 @@ Et ce qui n'y était **pas** : le téléphone, donc les codes du chapitre 32 ; l
 On commence par ce qui n'a pas de serrure :
 
 ```console
-root@srv-tilleuls:~# wg set wg0 peer 'MqxcOYooiIBMbmN4NzmDOvqPfSSQt3La/5b0KMnbriU=' remove
+root@srv-tilleuls:~# wg set wg0 peer 'iUA5NOU6bFtCkf7zHMngm8kxsMAajAvdgLUuqVtQWgg=' remove
 root@srv-tilleuls:~# sed -i '/^\[Peer\]/,$d' /etc/wireguard/wg0.conf
 root@srv-tilleuls:~# wg
 interface: wg0
-  public key: 61GlmcshdwHJPehwURKusLPe4FOqbdByYEoGr4ytcBg=
+  public key: 2Kiet1+zEriEsJ5sDF+bavNE3pMDtHv/TUChqC3EJAI=
   private key: (hidden)
   listening port: 51820
 root@srv-tilleuls:~# cat /etc/wireguard/wg0.conf | grep -c Peer
@@ -85,7 +85,7 @@ root@srv-tilleuls:~# sshd -t && systemctl reload ssh
 root@srv-tilleuls:~# sshd -T | grep -i revoked
 revokedkeys /etc/ssh/cles-revoquees
 root@srv-tilleuls:~# ssh-keygen -lf /etc/ssh/cles-revoquees
-256 SHA256:1qAbLIIADLX3P+UIUb8OVDo94FtaZ7anwo6QbvIccL8 camille@portable (ED25519)
+256 SHA256:KYbLHQwaeloTgoWBns3JNU1ouTpjTPqTgy2qP/1IF/I camille@portable (ED25519)
 ```
 
 `RevokedKeys` désigne un fichier de clés que `sshd` refusera **toujours**, quel que soit le compte, et même si quelqu'un les remet un jour dans un `authorized_keys`. Ce jour arrive plus souvent qu'on ne croit : on restaure une vieille sauvegarde, et la clé volée revient avec elle.
@@ -112,15 +112,15 @@ Camille s'est aperçue du vol à 19 heures. Le sac, lui, a pu disparaître une h
 root@srv-tilleuls:~# grep 'Accepted' /var/log/auth.log | grep -c '10\.8\.0\.2'
 7
 root@srv-tilleuls:~# grep 'Accepted' /var/log/auth.log | tail -n 3
-Dec 23 11:59:05 srv-tilleuls sshd[96]: Accepted publickey for camille from 192.168.10.10 port 53382 ssh2: ED25519 SHA256:OZ+li/4Eq+UcEXtIFErVg2/SY0TiB2+PIOo/Cq69jY4
-Dec 23 12:01:07 srv-tilleuls sshd(pam_google_authenticator)[310]: Accepted google_authenticator for camille
-Dec 23 12:01:07 srv-tilleuls sshd[310]: Accepted keyboard-interactive/pam for camille from 10.8.0.2 port 59132 ssh2
+Dec 24 00:40:11 srv-tilleuls sshd[100]: Accepted publickey for camille from 192.168.10.10 port 36310 ssh2: ED25519 SHA256:dEm6Sr6R1w96RT4hO1q3a1oxdoglZU3WTNmkaXybfc0
+Dec 24 00:42:13 srv-tilleuls sshd(pam_google_authenticator)[307]: Accepted google_authenticator for camille
+Dec 24 00:42:13 srv-tilleuls sshd[307]: Accepted keyboard-interactive/pam for camille from 10.8.0.2 port 58038 ssh2
 root@srv-tilleuls:~# last -n 5 camille
-camille  pts/0        192.168.10.10    Wed Dec 23 10:34 - 10:34  (00:00)
-camille  pts/0        192.168.10.10    Wed Dec 23 10:34 - 10:34  (00:00)
-camille  pts/0        192.168.10.10    Wed Dec 23 10:32 - 10:32  (00:00)
+camille  pts/0        192.168.10.10    Wed Dec 23 23:15 - 23:15  (00:00)
+camille  pts/0        192.168.10.10    Wed Dec 23 23:15 - 23:15  (00:00)
+camille  pts/0        192.168.10.10    Wed Dec 23 23:13 - 23:13  (00:00)
 
-wtmp begins Wed Dec 23 08:30:39 2026
+wtmp begins Wed Dec 23 21:11:44 2026
 ```
 
 Le compteur du haut donne le nombre de lignes « Accepted » venues de `10.8.0.2`, l'adresse du portable dans le tunnel. Relisez leurs heures : ce sont nos propres essais des chapitres 30 à 34, et rien d'autre. On **note** cette conclusion, avec l'heure à laquelle on l'a vérifiée ; dans trois mois, quelqu'un la demandera.
@@ -171,7 +171,7 @@ Le chapitre 33 a mis en cage un programme de Julien, et laissé une promesse : `
 
 ```console
 root@srv-tilleuls:~# systemd-analyze security nginx.service --no-pager | tail -n 1
-→ Overall exposure level for nginx.service: 9.2 UNSAFE 😨
+→ Overall exposure level for nginx.service: 9.6 UNSAFE 😨
 root@srv-tilleuls:~# mkdir -p /etc/systemd/system/nginx.service.d
 root@srv-tilleuls:~# cat > /etc/systemd/system/nginx.service.d/cage.conf <<'FIN'
 [Service]
@@ -193,10 +193,10 @@ root@srv-tilleuls:~# systemctl restart nginx
 root@srv-tilleuls:~# systemctl is-active nginx
 active
 root@srv-tilleuls:~# systemd-analyze security nginx.service --no-pager | tail -n 1
-→ Overall exposure level for nginx.service: 5.0 MEDIUM 😐
+→ Overall exposure level for nginx.service: 5.4 MEDIUM 😐
 ```
 
-De 9,2 à 5,0. La différence avec le rapport de Julien, qui descendait bien plus bas ? `nginx` a de vrais besoins : le réseau, évidemment ; le port 443, donc `CAP_NET_BIND_SERVICE` ; et des processus qui abandonnent les droits de `root`, donc `CAP_SETUID` et `CAP_SETGID`. Une cage se taille sur mesure. La note n'est pas un concours : ce qui compte, c'est ce qu'un intrus entré par `nginx` ne peut plus faire. Écrire dans `/etc`, par exemple, ou lire les dossiers de `/home`.
+De 9,6 à 5,4. La différence avec le rapport de Julien, qui descendait bien plus bas ? `nginx` a de vrais besoins : le réseau, évidemment ; le port 443, donc `CAP_NET_BIND_SERVICE` ; et des processus qui abandonnent les droits de `root`, donc `CAP_SETUID` et `CAP_SETGID`. Une cage se taille sur mesure. La note n'est pas un concours : ce qui compte, c'est ce qu'un intrus entré par `nginx` ne peut plus faire. Écrire dans `/etc`, par exemple, ou lire les dossiers de `/home`.
 
 La vérification n'est pas `is-active`. C'est un visiteur :
 
@@ -239,6 +239,7 @@ f <.... mci.H.. . : /etc/wireguard/wg0.conf
 d =.... m... .. . : /home/camille
 d =.... m... .. . : /home/camille/.ssh
 f <.... mci.H.. . : /home/camille/.ssh/authorized_keys
+f >.... mci.H.. . : /run/nginx.pid
 f >.... m...H.. . : /var/log/nginx/access.log
 
 ---------------------------------------------------
@@ -253,7 +254,7 @@ Alors seulement, on accepte :
 root@srv-tilleuls:~# aide --update --config=/etc/aide/aide.conf > /dev/null
 root@srv-tilleuls:~# cp /var/lib/aide/aide.db.new /var/lib/aide/aide.db
 root@srv-tilleuls:~# sha256sum /var/lib/aide/aide.db
-4e4a639798e9412bd7e8f8b1e58815008a5d6be562a54e949eac953b1743c538  /var/lib/aide/aide.db
+7ca4efaea278f5e0463d2429a3637d5c9ace40f462611fbb1fe6c3ce2ff999dd  /var/lib/aide/aide.db
 ```
 
 L'empreinte ira au coffre, comme au chapitre 34, dès que le prochain ordinateur aura sa propre clé. En attendant, recopiez-la sur la feuille : c'est aussi un endroit que le serveur ne peut pas modifier.
@@ -264,10 +265,10 @@ Nous avions ouvert ce cours en regardant la clinique avec les yeux du pirate. Re
 
 ```console
 root@pc-pirate:~# nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-23 12:01 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-24 00:42 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000042s latency).
-Not shown: 982 filtered tcp ports (no-response), 16 filtered tcp ports (admin-prohibited)
+Not shown: 977 filtered tcp ports (no-response), 21 filtered tcp ports (admin-prohibited)
 PORT    STATE SERVICE
 80/tcp  open  http
 443/tcp open  https

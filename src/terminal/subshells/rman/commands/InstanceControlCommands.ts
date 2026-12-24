@@ -66,7 +66,7 @@ export class ShutdownCommand implements IRmanCommand<string[]> {
 const WITHOUT_PARAMETER_FILE = 'starting Oracle instance without parameter file for retrieval of spfile';
 const SGA_LINE = /Total System Global Area|Fixed Size|Variable Size|Database Buffers|Redo Buffers/i;
 
-function sgaBlock(report: readonly string[]): string[] {
+export function sgaBlock(report: readonly string[]): string[] {
   const sga = report.filter(line => SGA_LINE.test(line)).map(sgaLine);
   return sga.length === 0 ? [] : ['', sga[0], '', ...sga.slice(1)];
 }
@@ -122,20 +122,4 @@ function stagesReached(from: string, to: string): string[] {
   if (from === 'NOMOUNT' && (to === 'MOUNT' || to === 'OPEN')) reached.push('database mounted');
   if (from !== 'OPEN' && to === 'OPEN') reached.push('database opened');
   return reached;
-}
-
-export class AlterStatementCommand implements IRmanCommand<string[]> {
-  readonly name = 'ALTER';
-  execute(args: string[], ctx: RmanCommandContext): Result<string[], RmanError> {
-    const statement = args[0] ?? '';
-    const outcome = ctx.ctx.runSqlStatement?.(statement);
-    const failed = outcome?.ok === false ? outcome.error : (outcome?.lines ?? []).find(line => /^ORA-\d/.test(line));
-    if (failed === undefined) return ok(['Statement processed']);
-    const code = /^ORA-(\d+)/.exec(failed)?.[1];
-    return err(rmanStack(
-      rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'sql statement', formatFailureTime(rmanWall(ctx.ctx))),
-      failed,
-      ...(code === undefined ? [] : [`Help: https://docs.oracle.com/error-help/db/ora-${code}/`]),
-    ));
-  }
 }

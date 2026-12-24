@@ -12,7 +12,7 @@ import type { ListenerIdentity } from '@/network/tcp/ListenerSocketSink';
 import { Http1ClientSession } from '@/network/http/http1/Http1ClientSession';
 import { createRequest } from '@/network/http/semantics/types';
 import {
-  parseNginxConfig, extractServers, extractUpstreams, extractLimitZones, validateNginxConfig,
+  parseNginxConfig, unknownWorkerUser, extractServers, extractUpstreams, extractLimitZones, validateNginxConfig,
   type NginxFileSource, type NginxServerBlock, type NginxLocation,
   type NginxUpstream, type NginxProxyPass, type NginxUpstreamServer, type NginxListen,
 } from './NginxConfig';
@@ -54,7 +54,8 @@ import { binaryStringToBytes as bytes, bytesToBinaryString, fileTextToBytes } fr
 export interface NginxHostFs extends NginxFileSource {
   exists(path: string): boolean;
   isDirectory(path: string): boolean;
-  readableBy(path: string, uid: number, gid: number): boolean;
+  readableBy(path: string, user: string): boolean;
+  unsearchableParentOf?(path: string, user: string): boolean;
   stat(path: string): { readonly mtimeMs: number; readonly size: number } | null;
 }
 
@@ -74,6 +75,7 @@ export interface NginxHost {
   appendLog(path: string, line: string): void;
   openLog(path: string): void;
   now(): Date;
+  hasAccount?(name: string): boolean;
   masterPid?(): number | null;
   workerPid?(): number | null;
 }
@@ -146,8 +148,7 @@ function safeDecode(text: string): string {
   }
 }
 
-const NGINX_UID = 33;
-const NGINX_GID = 33;
+const COMPILED_IN_USER = 'www-data';
 
 /**
  * nginx (docs/PRD-Nginx.md §P1/§P2) — un serveur de configuration posé sur
@@ -257,12 +258,25 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
 
   constructor(private readonly host: NginxHost) {}
 
+  private user = COMPILED_IN_USER;
+  private workerProcesses = '1';
+
+  workerUser(): string { return this.user; }
+
+  workerCount(processors: number): number {
+    return this.workerProcesses === 'auto' ? processors : Math.max(1, Number(this.workerProcesses) || 1);
+  }
+
   /** Relit la configuration. Rend l'erreur de nginx, ou null. */
   loadConfig(): string | null {
     const parsed = parseNginxConfig(this.host.fs);
     if (parsed.ok === false) return parsed.error.message;
     const invalid = validateNginxConfig(parsed.tree);
     if (invalid) return invalid.message;
+    const unknownUser = unknownWorkerUser(parsed.tree, (name) => this.host.hasAccount?.(name) ?? true);
+    if (unknownUser) return unknownUser.message;
+    this.user = parsed.tree.find((directive) => directive.name === 'user')?.args[0] ?? COMPILED_IN_USER;
+    this.workerProcesses = parsed.tree.find((directive) => directive.name === 'worker_processes')?.args[0] ?? '1';
     this.servers = extractServers(parsed.tree);
     this.upstreams = extractUpstreams(parsed.tree);
     this.limitZones = extractLimitZones(parsed.tree);
@@ -886,7 +900,7 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
         const candidate = name.startsWith('/') ? name : `${uri}${name}`;
         const candidatePath = this.filePath(server, location, safeDecode(candidate), req, port, peer);
         if (!this.host.fs.exists(candidatePath) || this.host.fs.isDirectory(candidatePath)) continue;
-        if (!this.host.fs.readableBy(candidatePath, NGINX_UID, NGINX_GID)) {
+        if (!this.host.fs.readableBy(candidatePath, this.workerUser())) {
           this.logRequestError(server, `open() "${candidatePath}" failed (13: Permission denied)`, req, peer);
           return this.errorResponse(403, forbiddenPage(), server, location);
         }
@@ -917,7 +931,7 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
       res.headers.set('Location', this.absolutize(args === '' ? `${uri}/` : `${uri}/?${args}`, settings, server, req, port, peer));
       return res;
     }
-    if (!this.host.fs.readableBy(fsPath, NGINX_UID, NGINX_GID)) {
+    if (!this.host.fs.readableBy(fsPath, this.workerUser())) {
       this.logRequestError(server, `open() "${fsPath}" failed (13: Permission denied)`, req, peer);
       return this.errorResponse(403, forbiddenPage(), server, location);
     }

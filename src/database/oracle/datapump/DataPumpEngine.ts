@@ -141,7 +141,7 @@ export class DataPumpEngine {
         const constraints = meta.constraints.filter(c => c.type === 'NOT_NULL' || admits(c.type === 'FOREIGN_KEY' ? 'TABLE/CONSTRAINT/REF_CONSTRAINT' : 'TABLE/CONSTRAINT/CONSTRAINT', c.name));
         const lostKeys = new Set(meta.constraints.filter(c => !constraints.includes(c)).map(c => c.name));
         const keys = new Set(constraints.filter(c => c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE').map(c => c.name));
-        const indexes = storage.getIndexes(schema).filter(i => i.tableName.toUpperCase() === name.toUpperCase() && !lostKeys.has(i.name) && (keys.has(i.name) || admits('TABLE/INDEX/INDEX', i.name)));
+        const indexes = storage.getIndexes(schema, name).filter(i => !lostKeys.has(i.name) && (keys.has(i.name) || admits('TABLE/INDEX/INDEX', i.name)));
         const paths = extractor === null ? [] : pathsOfTable(admits, constraints, indexes, keys);
         if (extractor !== null && paths.length === 0) continue;
         const rows = !admits('TABLE/TABLE_DATA') ? [] : this.rowsOf(schema, name, opts.query ?? null);

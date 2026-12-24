@@ -35,8 +35,8 @@ async function lab(mutual: boolean, action: string | null) {
   const srv = new LinuxServer('linux-server', 'SRV', 200, 0);
   new Cable('lan').connect(pc.getPort('eth0')!, fgt.getPort('port2')!);
   new Cable('dmz').connect(fgt.getPort('port3')!, srv.getPort('eth0')!);
-  await type(pc, ['ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 192.168.10.1']);
-  await type(srv, ['ip addr add 192.168.20.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 192.168.20.1', 'mkdir -p /etc/ssl/lab']);
+  await type(pc, ['sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 192.168.10.1']);
+  await type(srv, ['sudo ip addr add 192.168.20.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 192.168.20.1', 'mkdir -p /etc/ssl/lab']);
   await type(srv, [
     'openssl req -x509 -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/ca.key -out /etc/ssl/lab/ca.pem -days 365 -subj "/CN=LabCA"',
     'openssl req -x509 -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/srv.key -out /etc/ssl/lab/srv.crt -days 365 -subj "/CN=192.168.20.10"',

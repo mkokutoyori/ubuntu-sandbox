@@ -35,6 +35,12 @@ function exec(sql: string) {
   return db.executeSql(executor, sql);
 }
 
+function execAsDba(...statements: readonly string[]) {
+  exec('GRANT DBA TO dba1 IDENTIFIED BY dba1');
+  const dba = db.connect('DBA1', 'dba1').executor;
+  for (const statement of statements) db.executeSql(dba, statement);
+}
+
 function createSQLPlus(): { cmd: (line: string) => string } {
   const session = new SQLPlusSession(db);
   session.processLine('CONNECT / AS SYSDBA');
@@ -311,7 +317,7 @@ describe('DBA_AUDIT_TRAIL', () => {
 
   test('DDL actions are recorded in audit trail', () => {
     exec('AUDIT TABLE');
-    exec('CREATE TABLE audit_test (id NUMBER)');
+    execAsDba('CREATE TABLE audit_test (id NUMBER)');
     const result = exec(
       "SELECT ACTION_NAME, OBJ_NAME FROM DBA_AUDIT_TRAIL WHERE OBJ_NAME = 'AUDIT_TEST'"
     );
@@ -321,7 +327,7 @@ describe('DBA_AUDIT_TRAIL', () => {
 
   test('user creation is audited', () => {
     exec('AUDIT USER');
-    exec('CREATE USER audited_user IDENTIFIED BY pass');
+    execAsDba('CREATE USER audited_user IDENTIFIED BY pass');
     const result = exec(
       "SELECT ACTION_NAME, OBJ_NAME FROM DBA_AUDIT_TRAIL WHERE ACTION_NAME = 'CREATE USER'"
     );
@@ -330,8 +336,7 @@ describe('DBA_AUDIT_TRAIL', () => {
 
   test('GRANT is audited', () => {
     exec('AUDIT SYSTEM GRANT');
-    exec('CREATE USER grant_target IDENTIFIED BY pass');
-    exec('GRANT CREATE SESSION TO grant_target');
+    execAsDba('CREATE USER grant_target IDENTIFIED BY pass', 'GRANT CREATE SESSION TO grant_target');
     const result = exec(
       "SELECT ACTION_NAME FROM DBA_AUDIT_TRAIL WHERE ACTION_NAME = 'SYSTEM GRANT'"
     );

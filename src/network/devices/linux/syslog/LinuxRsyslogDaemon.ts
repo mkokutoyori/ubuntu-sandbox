@@ -10,7 +10,7 @@ import type { LinuxRsyslogHost } from './LinuxRsyslogHost';
 
 export const RSYSLOG_CONFIG_PATH = '/etc/rsyslog.conf';
 export const RSYSLOG_MODULE_DIRECTORY = '/usr/lib/x86_64-linux-gnu/rsyslog';
-export const RSYSLOG_BINARY_MODULES = ['imudp', 'imtcp', 'imptcp', 'imuxsock', 'imklog', 'immark', 'impstats', 'imfile', 'pmciscoios'] as const;
+export const RSYSLOG_BINARY_MODULES = ['imudp', 'imtcp', 'imptcp', 'imuxsock', 'imklog', 'immark', 'impstats', 'imfile', 'ommail', 'pmciscoios'] as const;
 
 const LOG_SYSLOG_FACILITY = 5;
 const LOG_INFO = 6;
@@ -55,7 +55,7 @@ export class LinuxRsyslogDaemon implements ServiceSocketServer {
   ) {}
 
   private load(path: string = RSYSLOG_CONFIG_PATH): { loader: ConfigLoader; config: ReturnType<ConfigLoader['loadFile']> } {
-    const submitter: InputSubmitter = { submit: (info: InputSubmission) => this.holder.engine?.submit(info) };
+    const submitter: InputSubmitter = { submit: (info: InputSubmission) => this.holder.engine?.submit(info), submitParsed: (message) => this.holder.engine?.submitParsed(message) };
     const catalog = new BuiltinModuleCatalog(RSYSLOG_MODULE_DIRECTORY, this.moduleFileExists);
     const loader = new ConfigLoader({ host: this.host, catalog, submitter });
     return { loader, config: loader.loadFile(path) };
@@ -110,10 +110,7 @@ export class LinuxRsyslogDaemon implements ServiceSocketServer {
       capturing = true;
     });
     if ('code' in outcome) {
-      this.engine = null;
-      this.holder.engine = null;
-      this.host.dispose();
-      this.bound.clear();
+      this.forgetEngine();
       const exitLines = outcome.exitText === undefined ? [] : [outcome.exitText];
       return { started: false, lines: [...lines, ...activation, ...exitLines], fatalCode: outcome.code, runFailed: outcome.exitText === undefined };
     }
@@ -123,6 +120,10 @@ export class LinuxRsyslogDaemon implements ServiceSocketServer {
 
   permitsCtlC(): boolean {
     return this.engine?.config.settings.permitCtlC === true;
+  }
+
+  retrySuspendedActions(): void {
+    if (this.isRunning) this.engine?.retrySuspendedActions();
   }
 
   hup(): void {
@@ -137,6 +138,17 @@ export class LinuxRsyslogDaemon implements ServiceSocketServer {
     if (engine === null) return;
     if (engine.isStarted) engine.internal(LOG_INFO, RS_RET.NO_ERRCODE, this.statusText(`exiting on signal ${signal}.`), false, LOG_SYSLOG_FACILITY);
     engine.stop();
+    this.forgetEngine();
+  }
+
+  vanish(): void {
+    const engine = this.engine;
+    if (engine === null) return;
+    this.host.dieSuddenly(() => engine.vanish());
+    this.forgetEngine();
+  }
+
+  private forgetEngine(): void {
     this.engine = null;
     this.holder.engine = null;
     this.host.dispose();

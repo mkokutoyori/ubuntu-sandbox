@@ -87,9 +87,9 @@ async function buildLab(page: Page): Promise<Lab> {
     const ipA2Exec = ipA2Dev.executeCommand as (c: string) => Promise<string>;
 
     return Promise.resolve()
-      .then(() => serverExec.call(serverDev, 'ip addr add 10.0.0.2/24 dev eth0'))
-      .then(() => ipA1Exec.call(ipA1Dev, 'ip addr add 10.0.0.30/24 dev eth0'))
-      .then(() => ipA2Exec.call(ipA2Dev, 'ip addr add 10.0.0.31/24 dev eth0'))
+      .then(() => serverExec.call(serverDev, 'sudo ip addr add 10.0.0.2/24 dev eth0'))
+      .then(() => ipA1Exec.call(ipA1Dev, 'sudo ip addr add 10.0.0.30/24 dev eth0'))
+      .then(() => ipA2Exec.call(ipA2Dev, 'sudo ip addr add 10.0.0.31/24 dev eth0'))
       .then(() => serverExec.call(serverDev, "useradd -m alice; echo 'alice:wonderland' | chpasswd"))
       .then(() => serverExec.call(serverDev, 'chage -M 90 -W 14 -I 30 alice'))
       .then(() => ipA1Exec.call(ipA1Dev, 'sshpass -p wonderland ssh alice@10.0.0.2 whoami'))

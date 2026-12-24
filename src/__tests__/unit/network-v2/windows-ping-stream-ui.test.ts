@@ -29,7 +29,7 @@ beforeEach(async () => {
   new Cable('c1').connect(win.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
   new Cable('c2').connect(linux.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
   await win.executeCommand('netsh interface ip set address "Ethernet0" static 192.168.1.10 255.255.255.0');
-  await linux.executeCommand('ifconfig eth0 192.168.1.20');
+  await linux.executeCommand('sudo ifconfig eth0 192.168.1.20');
   session = new WindowsTerminalSession('term-1', win);
   await session.init?.();
 });

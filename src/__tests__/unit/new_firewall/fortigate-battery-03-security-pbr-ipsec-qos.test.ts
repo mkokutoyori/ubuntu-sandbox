@@ -56,21 +56,21 @@ async function creerLaboEntreprise(): Promise<LaboEntreprise> {
 
   // Clients
   await taper(pc as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0', 'ip route add default via 192.168.1.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0', 'sudo ip route add default via 192.168.1.1',
   ]);
   await taper(rogue as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 192.168.1.66/24 dev eth0', 'ip route add default via 192.168.1.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.66/24 dev eth0', 'sudo ip route add default via 192.168.1.1',
   ]);
 
   // Serveurs
   await taper(srvProd as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 203.0.113.10/24 dev eth0', 'ip route add default via 203.0.113.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.10/24 dev eth0', 'sudo ip route add default via 203.0.113.1',
   ]);
   await taper(srvBackup as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 198.51.100.10/24 dev eth0', 'ip route add default via 198.51.100.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 198.51.100.10/24 dev eth0', 'sudo ip route add default via 198.51.100.1',
   ]);
   await taper(syslogSrv as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 10.10.10.254/24 dev eth0', 'ip route add default via 10.10.10.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 10.10.10.254/24 dev eth0', 'sudo ip route add default via 10.10.10.1',
   ]);
 
   return { pc, rogue, sw1, fw, srvProd, srvBackup, syslogSrv };
@@ -623,7 +623,7 @@ describe('Batterie 3 : Tests 101 à 150 — Sécurité Avancée, PBR, IPsec, QoS
     it('140. Injection de routes statiques sans classe (Option DHCP 121) appliquées par le client', async () => {
       const { pc, srvProd } = await creerLaboEntreprise();
       await taper(srvProd as unknown as Cli, ['systemctl start isc-dhcp-server']);
-      await pc.executeCommand('dhclient -v eth0');
+      await pc.executeCommand('sudo dhclient -v eth0');
       const routes = await pc.executeCommand('ip route');
       expect(routes.length).toBeGreaterThan(0);
     });

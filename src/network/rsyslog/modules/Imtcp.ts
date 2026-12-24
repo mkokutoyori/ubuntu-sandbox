@@ -2,6 +2,7 @@ import type { NvList } from '../config/Ast';
 import { arrayParam, getParams, numberParam, reportUnused, stringParam, type ParamDescriptor, type ParamValues } from '../config/Params';
 import type { AllowedSenderList } from '../engine/AllowedSenders';
 import { FOPEN_FILE_MODE, type Listener, type StreamConnection } from '../engine/Host';
+import { PLAIN_TRANSPORT_FAQ, warnInsecureDefault } from '../engine/InsecureDefault';
 import { RS_RET } from '../engine/Log';
 import type { StatsObject } from '../engine/Statistics';
 import { emptyTlsExtras, copyTlsExtras, readTlsExtras, resolveStreamTls, type StreamTlsExtras, type StreamTlsOptions } from '../engine/StreamDriver';
@@ -231,6 +232,7 @@ class ImtcpListener implements InputInstance {
     for (const session of [...this.sessions]) this.closeSession(session, false);
     for (const listener of this.listeners) listener.close();
     this.listeners = [];
+    this.limiter?.close();
     if (this.statistics !== null) this.context.statistics.remove(this.statistics);
     this.statistics = null;
   }
@@ -342,13 +344,10 @@ class ImtcpListener implements InputInstance {
 }
 
 function warnInsecure(settings: TcpDefaults, context: ModuleContext): void {
-  if (context.settings.compatDefaultsSecure !== 'warn') return;
-  const faq = 'https://docs.rsyslog.com/doc/faq/tls_mode0_disables_tls.html';
+  const faq = PLAIN_TRANSPORT_FAQ;
   const driver = settings.streamDriverName ?? context.settings.defaultNetstreamDriver ?? 'ptcp';
   const tlsCapable = ['ossl', 'gtls', 'mbedtls'].includes(driver.toLowerCase());
-  const warn = (detail: string): void => context.warn(
-    `backward-compatible insecure default in use: ${detail}; use global(compatibility.defaults.secure="strict") to enable the secure default`,
-  );
+  const warn = (detail: string): void => warnInsecureDefault(context, detail);
   if (settings.streamDriverMode === 0) {
     if (settings.authMode !== null || tlsCapable) warn(`imtcp has TLS-related settings but streamdriver.mode="0"; mode 0 uses plain TCP so TLS is not active (see ${faq})`);
     else warn(`imtcp input uses streamdriver.mode="0" (plain TCP without TLS); see ${faq}`);

@@ -51,8 +51,8 @@ async function lab(left: string[] | null, right: string[] | null) {
   if (left) await cfg(sw1, left);
   if (right) await cfg(sw2, right);
   for (const [pc, address] of [[pc1, '10.0.0.1/24'], [pc2, '10.0.0.2/24']] as const) {
-    await pc.executeCommand('ip link set eth0 up');
-    await pc.executeCommand(`ip addr add ${address} dev eth0`);
+    await pc.executeCommand('sudo ip link set eth0 up');
+    await pc.executeCommand(`sudo ip addr add ${address} dev eth0`);
   }
   clock.advance(15_000);
   return { sw1, sw2, pc1, pc2, trunk };

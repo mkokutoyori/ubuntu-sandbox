@@ -35,10 +35,10 @@ async function lab(listener: string): Promise<{ server: LinuxServer; client: Lin
   server.powerOn();
   client.powerOn();
   new Cable('wire').connect(server.getPort('eth0')!, client.getPort('eth0')!);
-  await server.executeCommand('ip addr add 192.168.50.1/24 dev eth0');
-  await server.executeCommand('ip link set eth0 up');
-  await client.executeCommand('ip addr add 192.168.50.2/24 dev eth0');
-  await client.executeCommand('ip link set eth0 up');
+  await server.executeCommand('sudo ip addr add 192.168.50.1/24 dev eth0');
+  await server.executeCommand('sudo ip link set eth0 up');
+  await client.executeCommand('sudo ip addr add 192.168.50.2/24 dev eth0');
+  await client.executeCommand('sudo ip link set eth0 up');
   await configure(server, `${listener}\n*.* /var/log/ptcp.log`);
   return { server, client };
 }

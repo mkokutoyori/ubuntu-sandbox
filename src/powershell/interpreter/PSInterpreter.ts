@@ -100,6 +100,8 @@ export class PSInterpreter {
 
   awaitsBareCommand(): boolean { return this.runtime.awaitsBareCommand(); }
 
+  shownBeforeFailure(): string { return this.runtime.shownBeforeFailure(); }
+
   stopPipeline(): string {
     return this.runtime.stopPipeline();
   }
@@ -117,6 +119,8 @@ export class PSInterpreter {
   setVariable(name: string, value: PSValue): void {
     this.runtime.setVariable(name, value);
   }
+
+  adoptUserProfile(path: string): void { this.runtime.adoptUserProfile(path); }
 
   beginInvocation(request: RemoteScript): void { this.runtime.beginInvocation(request); }
 

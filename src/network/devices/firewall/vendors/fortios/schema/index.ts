@@ -34,6 +34,7 @@ import { ABSENT_MORE_SPECS } from './absentMore';
 import { ABSENT_SWITCH_SPECS } from './absentSwitch';
 import { ATTACHED_CHILDREN } from './absentChildren';
 import { ATTACHED_CHILDREN_GENERATED } from './absentChildren2';
+import { CAPTURED_CHILDREN } from './capturedChildren';
 import { ABSENT_BRANCH_SPECS } from './absentBranches';
 import { ABSENT_BRANCH2_SPECS } from './absentBranches2';
 import { ABSENT_MGMT_SPECS } from './absentMgmt';
@@ -48,7 +49,6 @@ import { ADMIN_SPECS } from './admin';
 import { VPN_SPECS } from './vpn';
 import { SDWAN_SPECS } from './sdwan';
 import { HA_SPECS } from './ha';
-import { NAT64_SPECS } from './nat64';
 import { WEB_PROXY_SPECS } from './webProxy';
 import { ROUTER_DYNAMIC_SPECS } from './routerDynamic';
 import { SNMP_SPECS } from './snmp';
@@ -86,7 +86,6 @@ const UNGATED_SCHEMA: readonly FortiTableSpec[] = [
   ...SNMP_SPECS,
   ...SDWAN_SPECS,
   ...HA_SPECS,
-  ...NAT64_SPECS,
   ...WEB_PROXY_SPECS,
   ...ROUTER_DYNAMIC_SPECS,
   FIREWALL_ADDRESS,
@@ -122,7 +121,7 @@ const UNGATED_SCHEMA: readonly FortiTableSpec[] = [
 
 function attachChildren(specs: readonly FortiTableSpec[]): FortiTableSpec[] {
   return specs.map(spec => {
-    const extra = [...(ATTACHED_CHILDREN[pathKey(spec.path)] ?? []), ...(ATTACHED_CHILDREN_GENERATED[pathKey(spec.path)] ?? [])];
+    const extra = [...(ATTACHED_CHILDREN[pathKey(spec.path)] ?? []), ...(ATTACHED_CHILDREN_GENERATED[pathKey(spec.path)] ?? []), ...(CAPTURED_CHILDREN[pathKey(spec.path)] ?? [])];
     return extra.length === 0 ? spec : { ...spec, children: [...(spec.children ?? []), ...extra] };
   });
 }

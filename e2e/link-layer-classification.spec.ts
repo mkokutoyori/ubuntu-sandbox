@@ -26,7 +26,7 @@ test.describe('the link layer classifies frames in the real browser', () => {
   test('a promiscuous interface still forwards its own traffic',
     async ({ page }) => {
       await openTerminal(page, lab.linux1);
-      await typeCommand(page, 'ip link set eth0 promisc on');
+      await typeCommand(page, 'echo admin | sudo -S ip link set eth0 promisc on');
       await typeCommand(page, `ping -c 2 ${lab.ip.linux2}`);
 
       await expect.poll(

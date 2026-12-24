@@ -123,7 +123,7 @@ describe('Scénario 1 — Cohérence /etc/netplan vs état réel des interfaces'
     await writeNetplan(pc, STATIC_YAML);
     await pc.executeCommand('netplan apply');
 
-    await pc.executeCommand('ip addr add 10.0.0.99/24 dev eth0');
+    await pc.executeCommand('sudo ip addr add 10.0.0.99/24 dev eth0');
     const addr = await pc.executeCommand('ip addr show eth0');
     expect(addr).toMatch(/10\.0\.0\.99\/24/);
 

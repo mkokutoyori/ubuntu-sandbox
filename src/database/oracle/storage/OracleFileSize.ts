@@ -1,5 +1,6 @@
 import { fileTextByteLength } from '@/crypto/encoding';
 import { DEFAULT_BLOCK_SIZE, parseSize } from '../views/_fileSize';
+import { hasControlFileBanner } from './ControlFileImage';
 
 export const REDO_BLOCK_SIZE = 512;
 export const CONTROL_FILE_BLOCK_BYTES = 16384;
@@ -19,7 +20,7 @@ export function redoBlocksOfFile(bytesOnDisk: number): number {
 }
 
 export function declaredBytesOfImage(body: string): number | undefined {
-  if (body.startsWith('[ORACLE CONTROL FILE ')) return (CONTROL_FILE_BLOCKS + 1) * CONTROL_FILE_BLOCK_BYTES;
+  if (hasControlFileBanner(body)) return (CONTROL_FILE_BLOCKS + 1) * CONTROL_FILE_BLOCK_BYTES;
   if (body.startsWith('[ORACLE ARCHIVED REDO LOG ')) return (redoBlocksHolding(fileTextByteLength(body)) + 1) * REDO_BLOCK_SIZE;
   const label = FILE_LABEL.exec(body);
   if (label === null) return undefined;

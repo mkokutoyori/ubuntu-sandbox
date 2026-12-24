@@ -411,7 +411,8 @@ export class GetChildItemCmdlet implements ICmdlet {
     const roots = (literal || !hasWildcard(listed) ? [listed] : expandPathSpec(fs, listed))
       .map(root => (root === '.' ? root : fs.normalizePath(root, fs.getCwd())));
     if (roots.length === 0) {
-      missingPath(ctx, fs, path);
+      const searched = parentPathOf(fs.normalizePath(listed, fs.getCwd()));
+      if (!hasWildcard(searched) && !fs.exists(searched)) ctx.emitFailure(pathNotFound(searched));
       return [];
     }
 

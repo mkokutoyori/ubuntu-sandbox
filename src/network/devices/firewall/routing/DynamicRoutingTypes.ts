@@ -16,7 +16,21 @@ export interface RipInterfaceSettings {
 
 export interface KeyChainPatch {
   readonly name: string;
-  readonly keys: ReadonlyArray<{ readonly id: number; readonly key: string }>;
+  readonly keys: ReadonlyArray<{ readonly id: number; readonly key: string; readonly accept?: KeyLifetime; readonly send?: KeyLifetime }>;
+}
+
+export interface KeyLifetime {
+  readonly fromMs: number;
+  readonly untilMs: number;
+}
+
+export interface RipDatabaseRow {
+  readonly code: 'R' | 'Rc' | 'Rs';
+  readonly network: string;
+  readonly nextHop?: string;
+  readonly metric: number;
+  readonly iface: string;
+  readonly remainingSec?: number;
 }
 
 export interface RipConfiguration {
@@ -55,8 +69,11 @@ export interface OspfConfiguration {
   readonly interfaces: readonly OspfInterfaceSettings[];
   readonly bfd?: boolean;
   readonly passiveInterfaces: readonly string[];
-  readonly redistributeConnected: boolean;
-  readonly redistributeStatic: boolean;
+  readonly defaultInformation: 'enable' | 'always' | 'disable';
+  readonly defaultMetric: number;
+  readonly redistribute: readonly {
+    readonly source: string; readonly metric: number; readonly metricType: 1 | 2; readonly routeMap?: string;
+  }[];
   readonly distributeListIn?: string;
 }
 
@@ -157,8 +174,9 @@ export const OSPF_DEFAULTS: OspfConfiguration = Object.freeze({
   networks: Object.freeze([]),
   interfaces: Object.freeze([]),
   passiveInterfaces: Object.freeze([]),
-  redistributeConnected: false,
-  redistributeStatic: false,
+  defaultInformation: 'disable',
+  defaultMetric: 10,
+  redistribute: Object.freeze([]),
 });
 
 export interface BgpMessageTally {

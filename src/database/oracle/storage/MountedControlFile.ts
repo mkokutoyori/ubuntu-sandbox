@@ -1,6 +1,6 @@
 import type { RuntimeArchivedLogRecord, RuntimeBackupRecord } from '../views/OracleRuntimeState';
 
-export type ControlFileOrigin = 'CURRENT' | 'BACKUP';
+export type ControlFileOrigin = 'CURRENT' | 'BACKUP' | 'CREATED';
 
 export interface ForgottenRecords {
   readonly archivedLogs: readonly RuntimeArchivedLogRecord[];
@@ -33,6 +33,11 @@ export class MountedControlFile {
   databaseRecovered(): void {
     this._recovered = true;
     this._behindDatafiles = false;
+  }
+
+  created(): void {
+    this.openedWithResetlogs();
+    this._origin = 'CREATED';
   }
 
   openedWithResetlogs(): void {

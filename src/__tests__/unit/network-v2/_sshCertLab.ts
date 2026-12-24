@@ -21,7 +21,7 @@ export async function buildLab(sshdDirectives: readonly string[] = []): Promise<
   const caLine = (await pc.executeCommand('cat ~/ca.pub')).trim();
   await srv.executeCommand(`printf '%s\\n' '${caLine}' > /etc/ssh/ca.pub`);
   for (const directive of sshdDirectives) await srv.executeCommand(`printf '%s\\n' '${directive}' >> /etc/ssh/sshd_config`);
-  await srv.executeCommand('systemctl restart ssh');
+  await srv.executeCommand('sudo systemctl restart ssh');
   return { pc, srv };
 }
 

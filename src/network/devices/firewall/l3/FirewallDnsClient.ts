@@ -5,6 +5,8 @@ import {
 } from '../../../dns/compat/DnsWireCompat';
 import { decodeDnsMessage, encodeDnsMessage } from '../../../dns/wire/DnsMessageCodec';
 import { DEFAULT_CACHE_LIMITS, DnsCache } from '../../../dns/resolver/DnsCache';
+import { resolutionFromCache, type ResolutionResult } from '../../../dns/resolver/RecursiveResolver';
+import { DnsRcode } from '../../../dns/wire/DnsHeaderFlags';
 import { RRType } from '../../../dns/wire/RRType';
 import type {
   ResourceRecord, ResourceRecordData, SoaRecordData,
@@ -52,6 +54,13 @@ interface PendingQuery {
 
 const LATE_REPLY_BACKLOG = 64;
 const LATE_REPLY_POLLS = 2000;
+
+const UNANSWERED: ResolutionResult = Object.freeze({ status: 'SERVFAIL', answers: [], fromCache: false });
+
+function statusOfRcode(rcode: number): ResolutionResult['status'] {
+  if (rcode === DnsRcode.NOERROR) return 'NOERROR';
+  return rcode === DnsRcode.NXDOMAIN ? 'NXDOMAIN' : 'SERVFAIL';
+}
 
 function addressesOf(records: readonly ResourceRecord<ResourceRecordData>[], qtype: number): string[] {
   return records.flatMap(record => {
@@ -146,13 +155,22 @@ export class FirewallDnsClient {
     return this.query(fqdn, family);
   }
 
+  resolution(fqdn: string, family: DnsAddressFamily = 'ipv4'): ResolutionResult {
+    return resolutionFromCache(this.cache.lookup(fqdn, QUERY_TYPE[family].code)) ?? this.ask(fqdn, family);
+  }
+
   query(fqdn: string, family: DnsAddressFamily = 'ipv4'): readonly string[] {
+    return addressesOf(this.ask(fqdn, family).answers, QUERY_TYPE[family].code);
+  }
+
+  private ask(fqdn: string, family: DnsAddressFamily): ResolutionResult {
     const type = QUERY_TYPE[family];
+    let refusal: ResolutionResult = UNANSWERED;
     this.asked.set(fqdn.toLowerCase(), fqdn);
     for (const server of this.servers()) {
       const id = nextDnsTransactionId();
       const message = buildLegacyQueryMessage(id, fqdn, type.name);
-      if (!message) return [];
+      if (!message) return UNANSWERED;
 
       const collected: PendingQuery = { id, qtype: type.code, fqdn, records: [], late: false };
       this.inflight.set(id, collected);
@@ -161,17 +179,18 @@ export class FirewallDnsClient {
       if (collected.records.length > 0) {
         this.inflight.delete(id);
         this.cache.storePositive(collected.records, fqdn);
-        return addressesOf(collected.records, type.code);
+        return { status: 'NOERROR', answers: collected.records, fromCache: false };
       }
       if (collected.rcode !== undefined && collected.soa !== undefined) {
         this.inflight.delete(id);
         this.cache.storeNegative(fqdn, type.code, collected.rcode, collected.soa);
-        return [];
+        return { status: statusOfRcode(collected.rcode), answers: [], authorities: [collected.soa], fromCache: false };
       }
+      if (collected.rcode !== undefined) refusal = { status: statusOfRcode(collected.rcode), answers: [], fromCache: false };
       collected.late = true;
       this.trimLateBacklog();
     }
-    return [];
+    return refusal;
   }
 
   private trimLateBacklog(): void {

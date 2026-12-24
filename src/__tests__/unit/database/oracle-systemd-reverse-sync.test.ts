@@ -70,7 +70,7 @@ describe('systemctl drives the instance state machine', () => {
     expect(db.instance.state).toBe('SHUTDOWN');
     // Background processes left the process table with the instance.
     expect(sh(srv, 'ps aux')).not.toMatch(/ora_pmon/);
-    expect(db.instance.getAlertLog().join('\n')).toMatch(/Shutting down instance \(immediate\)/);
+    expect(db.instance.getAlertLog().join('\n')).toMatch(/Shutting down ORACLE instance \(immediate\)/);
   });
 
   it('systemctl start oracle-database-ORCL starts it back up to OPEN', () => {

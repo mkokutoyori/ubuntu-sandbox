@@ -62,6 +62,13 @@ function lab() {
   return { sh, run };
 }
 
+function dbaLab() {
+  const { sh, run } = lab();
+  run('GRANT DBA TO dba1 IDENTIFIED BY dba1;');
+  run('CONNECT dba1/dba1');
+  return { sh, run };
+}
+
 const trail = (run: (sql: string) => string, where: string): string =>
   run(`SELECT username, action_name, obj_name, returncode, priv_used FROM dba_audit_trail WHERE ${where} ORDER BY timestamp;`);
 
@@ -73,7 +80,7 @@ describe('what is recorded follows the AUDIT options', () => {
   });
 
   it('AUDIT TABLE records CREATE TABLE and DROP TABLE (witness)', () => {
-    const { run } = lab();
+    const { run } = dbaLab();
     run('AUDIT TABLE;');
     run('CREATE TABLE logged (id NUMBER);');
     run('DROP TABLE logged;');
@@ -116,7 +123,7 @@ describe('what is recorded follows the AUDIT options', () => {
   });
 
   it('GRANT carries Oracle action names, and the shortcut that audits it', () => {
-    const { run } = lab();
+    const { run } = dbaLab();
     run('AUDIT SYSTEM GRANT;');
     run('AUDIT GRANT TABLE;');
     run('CREATE TABLE g1 (id NUMBER);');
@@ -149,7 +156,7 @@ describe('AUDIT refuses what the standard does not define', () => {
 
   it('BY names existing users', () => {
     const { run } = lab();
-    expect(run('AUDIT TABLE BY nobody;')).toContain('ORA-01918');
+    expect(run('AUDIT TABLE BY nobody;')).toContain('ORA-01435');
     expect(run('AUDIT TABLE BY a1, b1;')).toContain('Audit succeeded.');
     const options = run("SELECT user_name, audit_option FROM dba_stmt_audit_opts WHERE audit_option = 'TABLE' ORDER BY 1;");
     expect(options).toMatch(/A1\s+TABLE/);
@@ -190,7 +197,7 @@ describe('object auditing', () => {
     run('SELECT * FROM sys.w1;');
     run('CONNECT / AS SYSDBA');
     const out = trail(run, "obj_name = 'W1'");
-    expect(out).toMatch(/B1\s+SELECT\s+W1\s+942/);
+    expect(out).toMatch(/B1\s+SELECT\s+W1\s+2004/);
     expect(out).not.toMatch(/SYS\s+SELECT\s+W1\s+0/);
   });
 
@@ -216,7 +223,7 @@ describe('object auditing', () => {
 
 describe('IN SESSION CURRENT', () => {
   it('audits the current session only and survives NOAUDIT', () => {
-    const { sh, run } = lab();
+    const { sh, run } = dbaLab();
     run('AUDIT TABLE IN SESSION CURRENT;');
     run('CREATE TABLE sc1 (id NUMBER);');
     run('NOAUDIT TABLE;');
@@ -255,7 +262,7 @@ describe('the audit views carry the documented columns (19c Database Reference)'
 
 describe('what the trail says about the statement', () => {
   it('SYSTEM GRANT and GRANT OBJECT name the grantee, the privilege and the admin option', () => {
-    const { run } = lab();
+    const { run } = dbaLab();
     run('AUDIT SYSTEM GRANT;');
     run('AUDIT GRANT TABLE;');
     run('CREATE TABLE gd (id NUMBER);');
@@ -268,7 +275,7 @@ describe('what the trail says about the statement', () => {
   });
 
   it('an object action carries its SES_ACTIONS summary, the ACTION number and an increasing ENTRYID', () => {
-    const { run } = lab();
+    const { run } = dbaLab();
     run('CREATE TABLE so (id NUMBER);');
     run('AUDIT SELECT ON so;');
     run('SELECT * FROM so;');
@@ -279,7 +286,7 @@ describe('what the trail says about the statement', () => {
   });
 
   it('AUDIT NOT EXISTS lands a statement on a missing object in DBA_AUDIT_EXISTS, nothing else does', () => {
-    const { run } = lab();
+    const { run } = dbaLab();
     run('SELECT * FROM missing_one;');
     expect(run('SELECT obj_name, returncode FROM dba_audit_exists;')).toContain('no rows selected');
     run('AUDIT NOT EXISTS;');
@@ -315,11 +322,15 @@ describe('ALL_DEF_AUDIT_OPTS and AUDIT_ACTIONS', () => {
 });
 
 describe('AUDIT_TRAIL decides where the records go (19c Reference: DBA_AUDIT_TRAIL, AUDIT_TRAIL parameter)', () => {
-  function modeLab(mode: string) {
+  function modeLab(mode: string, user: 'DBA1' | 'SYS' = 'DBA1') {
     const srv = new LinuxServer('linux-server', `tm${++counter}`, 100, 100);
     const sh = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell;
     getRegisteredOracleDatabase(srv.getId())!.instance.setParameter('audit_trail', mode);
     const run = (sql: string): string => typed(sh, sql);
+    if (user === 'DBA1') {
+      run('GRANT DBA TO dba1 IDENTIFIED BY dba1;');
+      run('CONNECT dba1/dba1');
+    }
     const files = (): string => srv.executeShellCommandSync(`ls ${ORACLE_CONFIG.AUDIT_DIR}`);
     return { srv, run, files };
   }
@@ -355,10 +366,10 @@ describe('AUDIT_TRAIL decides where the records go (19c Reference: DBA_AUDIT_TRA
   });
 
   it('audit_sys_operations FALSE keeps SYS statements out of the OS trail, TRUE writes them', () => {
-    const on = modeLab('DB');
+    const on = modeLab('DB', 'SYS');
     on.run('CREATE TABLE tm6 (id NUMBER);');
     expect(on.srv.executeShellCommandSync(`cat ${ORACLE_CONFIG.AUDIT_DIR}/*.aud`)).toMatch(/CREATE TABLE/);
-    const off = modeLab('DB');
+    const off = modeLab('DB', 'SYS');
     getRegisteredOracleDatabase(off.srv.getId())!.instance.setParameter('audit_sys_operations', 'FALSE');
     off.run('CREATE TABLE tm7 (id NUMBER);');
     expect(off.srv.executeShellCommandSync(`cat ${ORACLE_CONFIG.AUDIT_DIR}/*.aud`)).not.toMatch(/TM7/);
@@ -367,7 +378,7 @@ describe('AUDIT_TRAIL decides where the records go (19c Reference: DBA_AUDIT_TRA
 
 describe('the object actions of Table 3 reach the trail', () => {
   it('INDEX audits CREATE INDEX on the table, ALTER audits ALTER TABLE, COMMENT, LOCK and GRANT too', () => {
-    const { run } = lab();
+    const { run } = dbaLab();
     run('CREATE TABLE oa (id NUMBER);');
     run('AUDIT ALTER, INDEX, COMMENT, LOCK, GRANT ON oa;');
     run('CREATE INDEX oa_ix ON oa (id);');
@@ -380,7 +391,7 @@ describe('the object actions of Table 3 reach the trail', () => {
   });
 
   it('SELECT on a sequence is audited once per statement, whichever pseudo-column is read', () => {
-    const { run } = lab();
+    const { run } = dbaLab();
     run('CREATE SEQUENCE oq;');
     run('AUDIT SELECT ON oq;');
     run('SELECT oq.NEXTVAL, oq.CURRVAL FROM dual;');
@@ -389,7 +400,7 @@ describe('the object actions of Table 3 reach the trail', () => {
   });
 
   it('EXECUTE is audited whether the unit is called by EXEC, a block, or from a package', () => {
-    const { run } = lab();
+    const { run } = dbaLab();
     run('CREATE OR REPLACE PROCEDURE op AS BEGIN NULL; END;');
     run('AUDIT EXECUTE ON op;');
     run('EXEC op;');
@@ -397,12 +408,12 @@ describe('the object actions of Table 3 reach the trail', () => {
     expect(run("SELECT COUNT(*) FROM dba_audit_trail WHERE obj_name = 'OP' AND action_name = 'EXECUTE PROCEDURE';")).toMatch(/\b2\b/);
     run('AUDIT EXECUTE PROCEDURE BY a1;');
     run('CONNECT a1/a1');
-    run('GRANT EXECUTE ON sys.op TO a1;');
+    run('GRANT EXECUTE ON dba1.op TO a1;');
     run('CONNECT / AS SYSDBA');
   });
 
   it('RENAME renames the table, is audited as RENAME, and refuses a missing table', () => {
-    const { run } = lab();
+    const { run } = dbaLab();
     run('CREATE TABLE ro (id NUMBER);');
     run('INSERT INTO ro VALUES (7);');
     run('AUDIT RENAME ON ro;');

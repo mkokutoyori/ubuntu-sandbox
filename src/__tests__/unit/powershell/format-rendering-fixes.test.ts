@@ -65,7 +65,7 @@ describe('renderPSCellValue', () => {
 describe('psValueToString — Date support', () => {
   it('formats Date the PowerShell way (not JS default toString)', () => {
     const d = new Date(2026, 4, 15, 11, 10, 12);
-    expect(psValueToString(d)).toBe('5/15/2026 11:10 AM');
+    expect(psValueToString(d)).toBe('05/15/2026 11:10:12');
   });
 });
 

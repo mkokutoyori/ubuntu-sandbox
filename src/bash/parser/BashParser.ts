@@ -41,7 +41,7 @@ function isDeclarationCommand(w: Word): boolean {
 }
 import { ParserError } from './ParserError';
 import type {
-  Program, CommandList, AndOrList, AndOrPart, Pipeline, Command,
+  Program, CommandList, AndOrList, AndOrPart, Pipeline, Command, TimedAs,
   SimpleCommand, IfClause, ElifClause, ForClause, WhileClause, UntilClause,
   CaseClause, CaseItem, CaseTerminator, FunctionDef, BraceGroup, Subshell,
   DoubleBracket, DBExpr, ArithmeticCommand, CStyleForClause,
@@ -212,11 +212,18 @@ export class BashParser {
   private parsePipeline(): Pipeline {
     const pos = this.peek().position;
     let negated = false;
-    while (this.peek().type === TokenType.WORD && this.peek().value === '!'
-           && this.canStartCommand(this.peekAt(1))) {
-      negated = !negated;
-      this.advance();
+    let timed: TimedAs | undefined;
+    for (;;) {
+      if (this.checkWord('!') && this.canStartCommand(this.peekAt(1))) {
+        negated = !negated;
+        this.advance();
+      } else if (this.dialect === 'bash' && this.checkWord('time')) {
+        timed = this.parseTimeSpecification() ?? timed ?? 'shell';
+      } else {
+        break;
+      }
     }
+    if (timed !== undefined && !this.canStartCommand(this.peek())) return { ...makePipeline([makeSimpleCommand([])], pos), timed };
     const commands: Command[] = [this.parseCommand()];
 
     while (this.check(TokenType.PIPE)) {
@@ -227,7 +234,19 @@ export class BashParser {
 
     const pipeline = makePipeline(commands, pos);
     if (negated) pipeline.negated = true;
+    if (timed !== undefined) pipeline.timed = timed;
     return pipeline;
+  }
+
+  private parseTimeSpecification(): TimedAs | undefined {
+    this.advance();
+    let posix = false;
+    for (const option of ['-p', '--']) {
+      if (!this.checkWord(option)) continue;
+      posix = true;
+      this.advance();
+    }
+    return posix ? 'posix' : undefined;
   }
 
   private canStartCommand(tok: Token | undefined): boolean {

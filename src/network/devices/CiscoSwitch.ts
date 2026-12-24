@@ -649,6 +649,8 @@ export class CiscoSwitch extends Switch {
 
   private _debugService: RouterDebugService | null = null;
 
+  protected override getVtyDebugSource(): RouterDebugService { return this.getDebugService(); }
+
   getDebugService(): RouterDebugService {
     if (!this._debugService) this._debugService = new RouterDebugService('switch');
     this._debugService.attachToBus(this.getBus(), this.id, this);

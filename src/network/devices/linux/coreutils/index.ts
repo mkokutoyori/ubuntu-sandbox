@@ -8,8 +8,6 @@ export { runSleep } from './Sleep';
 export { parseDuration } from './Duration';
 export type { SleepResult } from './Sleep';
 
-export { formatTimes, measure, chooseTimeFormat } from './TimeReporter';
-export type { TimeMeasurement, TimeFormat } from './TimeReporter';
 
 export { runWatch, parseWatchArgs } from './WatchRunner';
 export type { WatchOptions, WatchResult, WatchRuntime } from './WatchRunner';

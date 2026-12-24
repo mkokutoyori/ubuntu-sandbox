@@ -1,11 +1,11 @@
 import { strerror } from '@/network/core/Errno';
-import { renderTable, type TableCell } from '../../logind/SystemdTable';
+import { renderTable, type TableCell } from '../SystemdTable';
 import { CAPABILITY_NAMES } from '../../pam/PamLinuxHost';
 import { capabilityNumber } from '../CapabilityNumber';
 import { exitStatusEntry, exitStatusNamed, namedExitStatuses } from '../ExitStatus';
 import { safeAtoi } from '../SafeNumbers';
 import { syscallFilterSet, syscallFilterSets, syscallsIn, type SyscallFilterSet } from '../SyscallFilterSets';
-import { ANSI_HIGHLIGHT, ANSI_UNDERLINE, painted } from '../systemctl/Highlight';
+import { painted } from '../SystemdColors';
 import { UNIT_LOOKUP_PATHS } from '../UnitLookupPaths';
 
 export interface AnalyzeOutcome {
@@ -51,11 +51,11 @@ export function listCapabilities(asked: readonly string[]): AnalyzeOutcome {
 }
 
 function describedSet({ name, description, members }: SyscallFilterSet, color: boolean): string {
-  return [painted(name, ANSI_HIGHLIGHT, color), `    # ${description}`, ...members.map((member) => `    ${member.startsWith('@') ? painted(member, ANSI_UNDERLINE, color) : member}`)].join('\n');
+  return [painted(name, 'highlight', color), `    # ${description}`, ...members.map((member) => `    ${member.startsWith('@') ? painted(member, 'underline', color) : member}`)].join('\n');
 }
 
 function remainder(title: string, explanation: string, calls: ReadonlySet<string>, color: boolean): string[] {
-  return calls.size === 0 ? [] : [[`# ${painted(title, ANSI_HIGHLIGHT, color)} (${explanation}):`, ...[...calls].sort().map((call) => `#   ${call}`)].join('\n')];
+  return calls.size === 0 ? [] : [[`# ${painted(title, 'highlight', color)} (${explanation}):`, ...[...calls].sort().map((call) => `#   ${call}`)].join('\n')];
 }
 
 export function listSyscallFilters(asked: readonly string[], readFile: (path: string) => string | null, color: boolean): AnalyzeOutcome {

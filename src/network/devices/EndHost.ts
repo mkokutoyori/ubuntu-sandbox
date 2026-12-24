@@ -23,7 +23,7 @@ import { yieldWhenSliceIsSpent } from '@/events/CooperativeYield';
 import { millisecondsSinceUtcMidnight, simulationNowMs } from '@/network/core/SystemClock';
 
 import { PathClock } from '../core/time/PathClock';
-import { awaitQuotedIcmpError, collectTraceHops, type TraceProbeOutcome } from './host/traceHops';
+import { awaitQuotedIcmpError, collectTraceHops, type TraceHopHooks, type TraceProbeOutcome } from './host/traceHops';
 import { armEchoWait, type EchoOutcome } from './host/echoWait';
 import { dhcpv6WireLength } from '../dhcpv6/Dhcpv6Codec';
 import { Equipment } from '../equipment/Equipment';
@@ -122,7 +122,7 @@ import { PacketQueue } from '../core/PacketQueue';
 import {
   buildICMPError,
   mayGenerateICMPError,
-  mayGenerateICMPv6Error,
+  icmpv6ErrorLength, mayGenerateICMPv6Error,
   ICMP_FRAG_REASSEMBLY_TIME_EXCEEDED,
   ICMP_UNREACH_NET,
   ICMP_UNREACH_PROTO,
@@ -838,11 +838,16 @@ export abstract class EndHost extends Equipment {
   protected neighborParameters(_iface: string): NeighborParameters { return DEFAULT_NEIGHBOR_PARAMETERS; }
   protected adoptAdvertisedLinkParameters(_portName: string, _advertisement: NDPRouterAdvertisement): void {}
   protected get udpDiscoversPathMtu(): boolean { return false; }
+  protected tcpConnectDestination(remoteIp: string): string {
+    return remoteIp;
+  }
+
   protected get tcpEcnPolicy(): TcpEcnPolicy { return 'off'; }
   protected get tcpEcnFallsBack(): boolean { return true; }
   protected get tcpOptionPolicy(): TcpOptionPolicy { return { sack: true, timestamps: true, windowScaling: true }; }
   protected get tcpRestartsAfterIdle(): boolean { return true; }
   protected get tcpTimeWaitReuse(): number | null { return null; }
+  protected get tcpFinWaitTimeoutMs(): number | null { return null; }
   protected get tcpRetryPolicy(): TcpRetryPolicy { return RFC_RETRY_POLICY; }
   protected get tcpListenBacklogLimit(): number { return TCP_SOMAXCONN; }
 
@@ -1366,10 +1371,12 @@ export abstract class EndHost extends Equipment {
         return destination ? this.pathMtuTo(destination, linkMtu) : linkMtu;
       },
       ecnPolicy: () => this.tcpEcnPolicy,
+      connectDestination: (remoteIp) => this.tcpConnectDestination(remoteIp),
       ecnFallback: () => this.tcpEcnFallsBack,
       optionPolicy: () => this.tcpOptionPolicy,
       restartsAfterIdle: () => this.tcpRestartsAfterIdle,
       timeWaitReuse: () => this.tcpTimeWaitReuse,
+      finWaitTimeoutMs: () => this.tcpFinWaitTimeoutMs,
       retryPolicy: () => this.tcpRetryPolicy,
       listenBacklogLimit: () => this.tcpListenBacklogLimit,
       mib: this.tcpMib,
@@ -2182,7 +2189,7 @@ export abstract class EndHost extends Equipment {
       const mask = port.getSubnetMask();
       if (ip && mask && ip.isInSameSubnet(gw, mask)) return port.getName();
     }
-    return '';
+    return this.buildFullRoutingTable().find((route) => route.type === 'connected' && route.network.isInSameSubnet(gw, route.mask))?.iface ?? '';
   }
 
   clearDefaultGateway(): void {
@@ -2308,15 +2315,7 @@ export abstract class EndHost extends Equipment {
    */
   addStaticRoute(network: IPAddress, mask: SubnetMask, nextHop: IPAddress, metric: number = 100): boolean {
     // Find the interface the next-hop is reachable through
-    let gwIface = '';
-    for (const [, port] of this.ports) {
-      const ip = port.getIPAddress();
-      const pmask = port.getSubnetMask();
-      if (ip && pmask && ip.isInSameSubnet(nextHop, pmask)) {
-        gwIface = port.getName();
-        break;
-      }
-    }
+    const gwIface = this.gatewayInterface(nextHop);
     if (!gwIface) {
       Logger.warn(this.id, 'host:route-add-fail',
         `${this.name}: next-hop ${nextHop} not reachable`);
@@ -2404,12 +2403,7 @@ export abstract class EndHost extends Equipment {
     preferredSource?: IPAddress,
   ): boolean {
     if (tableId === 254) return this.addStaticRoute(network, mask, nextHop, metric);
-    let gwIface = '';
-    for (const [, port] of this.ports) {
-      const ip = port.getIPAddress();
-      const pmask = port.getSubnetMask();
-      if (ip && pmask && ip.isInSameSubnet(nextHop, pmask)) { gwIface = port.getName(); break; }
-    }
+    const gwIface = this.gatewayInterface(nextHop);
     if (!gwIface) return false;
     this.tableArray(tableId).push({
       network, mask, nextHop, iface: gwIface, type: 'static', metric, table: tableId,
@@ -3210,6 +3204,10 @@ export abstract class EndHost extends Equipment {
       // Queue packets and send ARP request (async resolution for forwarded packets)
       for (const frag of outgoingFragments) this.fwdQueueAndResolve(frag, outPortName, route.nextHopIP, route.port);
     }
+  }
+
+  protected askUnansweredNeighboursAgain(): void {
+    this.inFlightFwdARPs.clear();
   }
 
   /** Queue a forwarded packet and send an ARP request for the next hop. */
@@ -4861,7 +4859,7 @@ export abstract class EndHost extends Equipment {
     if (this.isLocalAddress6(offendingPkt.sourceIP)) {
       const looped = createIPv6Packet(
         errorSource ?? offendingPkt.destinationIP, offendingPkt.sourceIP, IP_PROTO_ICMPV6, this.hopLimitTowards(offendingPkt.sourceIP),
-        { type: 'icmpv6', icmpType, code, invokingPacket: offendingPkt, ...extra }, 48,
+        { type: 'icmpv6', icmpType, code, invokingPacket: offendingPkt, ...extra }, icmpv6ErrorLength(offendingPkt),
       );
       if (this.loopLocal(looped).delivery === 'delivered') this.handleICMPv6('lo', looped);
       return;
@@ -4875,7 +4873,7 @@ export abstract class EndHost extends Equipment {
       type: 'icmpv6', icmpType, code, invokingPacket: offendingPkt, ...extra,
     };
     const errorPkt = createIPv6Packet(
-      srcIP, offendingPkt.sourceIP, IP_PROTO_ICMPV6, this.hopLimitTowards(offendingPkt.sourceIP), icmpError, 48,
+      srcIP, offendingPkt.sourceIP, IP_PROTO_ICMPV6, this.hopLimitTowards(offendingPkt.sourceIP), icmpError, icmpv6ErrorLength(offendingPkt),
     );
 
     const route = this.resolveIPv6Route(offendingPkt.sourceIP);
@@ -4955,6 +4953,7 @@ export abstract class EndHost extends Equipment {
     }
     const wire = this.encodeDnsQuery(name, qtype, options);
     if (!wire) return null;
+    options.onTransaction?.(wire.id);
 
     return new Promise<DnsMessage | null>((resolve) => {
       let timer: symbol | null = null;
@@ -4999,9 +4998,11 @@ export abstract class EndHost extends Equipment {
     serverIP: IPAddress | IPv6Address,
     name: string,
     qtype: string,
+    options: Pick<DnsQueryOptions, 'onTransaction'> = {},
   ): DnsExchange | null {
     const wire = this.encodeDnsQuery(name, qtype);
     if (!wire) return null;
+    options.onTransaction?.(wire.id);
     let sourcePort: number;
     try {
       sourcePort = this.socketTable.allocateEphemeralPort();
@@ -5471,15 +5472,7 @@ export abstract class EndHost extends Equipment {
 
     // Auto-detect default gateway not already in the table
     if (this.defaultGateway && !table.some(r => r.type === 'default')) {
-      let gwIface = '';
-      for (const [, port] of this.ports) {
-        const ip = port.getIPAddress();
-        const pmask = port.getSubnetMask();
-        if (ip && pmask && ip.isInSameSubnet(this.defaultGateway, pmask)) {
-          gwIface = port.getName();
-          break;
-        }
-      }
+      const gwIface = table.find((route) => route.type === 'connected' && route.network.isInSameSubnet(this.defaultGateway!, route.mask))?.iface ?? '';
       const gwPort = gwIface ? this.ports.get(gwIface) : undefined;
       table.push({
         network: new IPAddress('0.0.0.0'),
@@ -6277,7 +6270,7 @@ export abstract class EndHost extends Equipment {
     timeoutMs: number = 2000,
     probesPerHop: number = 3,
     firstTtl: number = 1,
-    hooks?: { onHop?: (hop: TracerouteHopResult) => void; shouldStop?: () => boolean; compressedWaitMs?: number },
+    hooks?: TraceHopHooks,
     method: TraceProbeMethod = { kind: 'icmp' },
     socket: TraceSocketOptions = {},
   ): Promise<TracerouteHopResult[]> {
@@ -6384,7 +6377,7 @@ export abstract class EndHost extends Equipment {
     timeoutMs: number = 2000,
     probesPerHop: number = 3,
     firstTtl: number = 1,
-    hooks?: { onHop?: (hop: TracerouteHopResult) => void; shouldStop?: () => boolean; compressedWaitMs?: number },
+    hooks?: TraceHopHooks,
     method: TraceProbeMethod = { kind: 'icmp' },
     socket: TraceSocketOptions = {},
   ): Promise<TracerouteHopResult[]> {

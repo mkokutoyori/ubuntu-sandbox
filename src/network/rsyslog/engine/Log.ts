@@ -78,6 +78,8 @@ export const RS_RET = {
   STREAM_DISABLED: -2127,
   NON_SIZELIMITCMD: -2125,
   IO_ERROR: -2027,
+  MAIL_NO_TO: -2071,
+  MAIL_NO_FROM: -2072,
   JSON_UNUSABLE: -2438,
   CONF_PARAM_INVLD: -2425,
   OK_VALUE: 0,
@@ -101,6 +103,8 @@ export const RS_RET = {
   JSON_PARSE_ERR: -2303,
   READ_ERR: -2356,
   NONE: -2000,
+  RELP_ERR: -2291,
+  RELP_AUTH_FAIL: -2353,
 } as const;
 
 export type LogSeverity = 'error' | 'warning' | 'info';

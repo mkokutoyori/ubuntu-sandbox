@@ -1,7 +1,9 @@
+import { COMMIT_HINT_MARKER } from '../FortiMessages';
 import {
   address, choice, count, enable, reference, text, word,
-  type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec,
+  type FortiAttributeSpec, type FortiObjectView, type FortiRejection, type FortiTableSpec,
 } from './types';
+import { DNS_CATEGORY_FILTERS, WEB_CATEGORY_FILTERS } from './categoryFilters';
 import { DEFAULT_SEARCH_ENGINES } from '../../../inspection/SearchEngines';
 import { isValidIPv6 } from '../../../../../core/ip';
 import { parseIpsSignature } from '../../../inspection/IpsEngine';
@@ -17,6 +19,8 @@ const NO_SIGNATURES = 'this simulator has no FortiGuard signature database, and 
   + 'inspects — the worst possible defect, since a learner would believe a threat '
   + 'was blocked.';
 
+const isZero = (value: string): boolean => value === '0';
+
 const NO_WIRE_CLOCK = 'frames are delivered synchronously, with no wire clock, so a '
   + 'shaper cannot slow anything down. Counting without limiting would let a learner '
   + 'believe the limit applies.';
@@ -25,12 +29,6 @@ const SCAN_ACTIONS = [
   { keyword: 'block', description: 'Block the infected file.' },
   { keyword: 'monitor', description: 'Log the detection and let the file through.' },
   { keyword: 'disable', description: 'Do not scan.' },
-];
-
-const FILTER_ACTIONS = [
-  { keyword: 'block', description: 'Block access.' },
-  { keyword: 'monitor', description: 'Allow and log.' },
-  { keyword: 'allow', description: 'Allow access.' },
 ];
 
 function scanChannel(name: string, help: string): FortiTableSpec {
@@ -131,6 +129,23 @@ export const ANTIVIRUS_PROFILE: FortiTableSpec = {
   },
 };
 
+const RATING_NOT_CARRIED = 'the rating table of this simulator rates host names, so there is no rating of the server address and no explicit CONNECT request to bypass.';
+
+const FTGD_OPTIONS: FortiAttributeSpec = {
+  name: 'options', help: 'Options for FortiGuard Web Filter.', quoted: false, multiValue: true,
+  parts: [{
+    name: 'options', type: 'ENUM', description: 'Options for FortiGuard Web Filter.',
+    values: [
+      { keyword: 'error-allow', description: 'Allow web pages with a rating error to pass through.' },
+      { keyword: 'rate-server-ip', description: 'Rate the server IP in addition to the domain name.' },
+      { keyword: 'connect-request-bypass', description: 'Bypass connection which has CONNECT request.' },
+      { keyword: 'ftgd-disable', description: 'Disable FortiGuard scanning.' },
+    ],
+  }],
+  unimplementedValues: { 'rate-server-ip': RATING_NOT_CARRIED, 'connect-request-bypass': RATING_NOT_CARRIED },
+  defaultValue: [], showDefault: true, unsetWhenEmpty: true,
+};
+
 export const WEBFILTER_PROFILE: FortiTableSpec = {
   path: ['webfilter', 'profile'],
   kind: 'table',
@@ -147,9 +162,6 @@ export const WEBFILTER_PROFILE: FortiTableSpec = {
       { keyword: 'flow', description: 'Flow-based inspection.' },
       { keyword: 'proxy', description: 'Proxy-based inspection.' },
     ], 'flow'),
-    enable('log-all-url', 'Enable/disable logging all URLs visited.'),
-    choice('unclassified-action', 'Action for domains this build cannot classify.',
-      FILTER_ACTIONS, 'allow'),
     { ...word('replacemsg-group', 'Replacement message group.'), acceptsEmptyValue: true },
     multiChoice('options', 'Options.', ['cookiefilter', 'block-invalid-url']),
     enable('https-replacemsg', 'Enable replacement messages for HTTPS.', ENABLED),
@@ -164,6 +176,7 @@ export const WEBFILTER_PROFILE: FortiTableSpec = {
       { keyword: 'block', description: 'POST requests are blocked.' },
     ], 'normal'),
     enable('wisp', 'Enable/disable web proxy WISP.'),
+    enable('log-all-url', 'Enable/disable logging all URLs visited.'),
     enable('web-content-log', 'Enable/disable logging logging blocked web content.', ENABLED),
     enable('web-filter-command-block-log', 'Enable/disable logging blocked commands.', ENABLED),
     enable('web-filter-cookie-log', 'Enable/disable logging cookie filtering.', ENABLED),
@@ -180,12 +193,13 @@ export const WEBFILTER_PROFILE: FortiTableSpec = {
       accessGroup: 'utmgrp',
       renderOrder: 411,
       help: 'Configure web content filtering.',
+      getAfter: 'post-action',
       attributes: [
         count('bword-threshold', 'Banned word score threshold.', 0, 2147483647, 10),
         count('bword-table', 'Banned word table ID.', 0, 4294967295, 0),
         count('content-header-list', 'Content header list.', 0, 4294967295, 0),
         enable('blocklist', 'Enable/disable automatic addition of URLs detected by FortiSandbox to blocklist.'),
-        count('urlfilter-table', 'URL filter table ID.', 0, 65535, 0),
+        { ...count('urlfilter-table', 'URL filter table ID.', 0, 65535, 0), referenceTo: ['webfilter urlfilter'], referenceExempts: isZero, datasourceReference: true },
         {
           name: 'safe-search', help: 'Safe search type.', quoted: false, multiValue: true,
           parts: [{
@@ -213,8 +227,9 @@ export const WEBFILTER_PROFILE: FortiTableSpec = {
       accessGroup: 'utmgrp',
       renderOrder: 412,
       help: 'Configure FortiGuard Web Filter service.',
-      children: [filterCategories(413)],
-      attributes: [],
+      children: [WEB_CATEGORY_FILTERS],
+      getAfter: 'post-action',
+      attributes: [FTGD_OPTIONS],
       onCommit() {},
     },
   ],
@@ -223,7 +238,6 @@ export const WEBFILTER_PROFILE: FortiTableSpec = {
       name: object.key,
       urlFilterTable: tableReference(object, 'web', 'urlfilter-table'),
       categoryFilters: categoryEntries(object, 'ftgd-wf'),
-      unclassifiedAction: object.effective('unclassified-action')[0] ?? 'allow',
       logAllUrl: object.effective('log-all-url')[0] === 'enable',
       featureSet: object.effective('feature-set')[0] ?? 'flow',
       safeSearch: object.childSetting('web', 'safe-search'),
@@ -251,23 +265,15 @@ export const DNSFILTER_PROFILE: FortiTableSpec = {
   attributes: [
     { ...word('name', 'Profile name.'), readOnly: true },
     text('comment', 'Comment.'),
-    choice('unclassified-action', 'Action for domains this build cannot classify.',
-      FILTER_ACTIONS, 'allow'),
     enable('log-all-domain', 'Enable/disable logging of all domains visited.'),
+    enable('sdns-ftgd-err-log', 'Enable/disable FortiGuard SDNS rating error logging.', ENABLED),
+    enable('sdns-domain-log', 'Enable/disable domain filtering and botnet domain logging.', ENABLED),
     choice('block-action', 'Action to take for blocked domains.', [
       { keyword: 'block', description: 'Return NXDOMAIN for blocked domains.' },
       { keyword: 'redirect', description: 'Redirect blocked domains to SDNS portal.' },
       { keyword: 'block-sevrfail', description: 'Return SERVFAIL for blocked domains.' },
     ], 'redirect'),
-    address('redirect-portal', 'IPv4 address of the SDNS redirect portal.', '0.0.0.0'),
-    {
-      name: 'redirect-portal6', help: 'IPv6 address of the SDNS redirect portal.', quoted: false,
-      parts: [{ name: 'redirect-portal6', type: 'WORD', description: 'IPv6 address of the SDNS redirect portal.' }],
-      defaultValue: ['::'],
-    },
     { ...enable('block-botnet', 'Enable/disable blocking botnet C&C DNS lookups.', false), unimplemented: DNS_NO_BOTNET_FEED },
-    enable('sdns-ftgd-err-log', 'Enable/disable FortiGuard SDNS rating error logging.', ENABLED),
-    enable('sdns-domain-log', 'Enable/disable domain filtering and botnet domain logging.', ENABLED),
     choice('safe-search', 'Enable/disable Google, Bing, YouTube, Qwant, DuckDuckGo safe search.', [
       { keyword: 'disable', description: 'Disable Google, Bing, YouTube, Qwant, DuckDuckGo safe search.' },
       { keyword: 'enable', description: 'Enable Google, Bing, YouTube, Qwant, DuckDuckGo safe search.' },
@@ -276,6 +282,12 @@ export const DNSFILTER_PROFILE: FortiTableSpec = {
       { keyword: 'disable', description: 'Disable removal of the encrypted client hello service parameter.' },
       { keyword: 'enable', description: 'Enable removal of the encrypted client hello service parameter.' },
     ], 'enable'),
+    address('redirect-portal', 'IPv4 address of the SDNS redirect portal.', '0.0.0.0'),
+    {
+      name: 'redirect-portal6', help: 'IPv6 address of the SDNS redirect portal.', quoted: false,
+      parts: [{ name: 'redirect-portal6', type: 'WORD', description: 'IPv6 address of the SDNS redirect portal.' }],
+      defaultValue: ['::'],
+    },
   ],
   children: [
     {
@@ -285,8 +297,9 @@ export const DNSFILTER_PROFILE: FortiTableSpec = {
       accessGroup: 'utmgrp',
       renderOrder: 421,
       help: 'Configure domain filter settings.',
+      getAfter: 'comment',
       attributes: [
-        count('domain-filter-table', 'Domain filter table ID.', 0, 65535, 0),
+        { ...count('domain-filter-table', 'Domain filter table ID.', 0, 65535, 0), referenceTo: ['dnsfilter domain-filter'], referenceExempts: isZero, datasourceReference: true },
       ],
       onCommit() {},
     },
@@ -297,7 +310,8 @@ export const DNSFILTER_PROFILE: FortiTableSpec = {
       accessGroup: 'utmgrp',
       renderOrder: 422,
       help: 'Configure FortiGuard DNS Filter.',
-      children: [filterCategories(423)],
+      children: [DNS_CATEGORY_FILTERS],
+      getAfter: 'comment',
       attributes: [],
       onCommit() {},
     },
@@ -312,7 +326,6 @@ export const DNSFILTER_PROFILE: FortiTableSpec = {
       redirectPortal6: portal6 === '::' ? undefined : portal6,
       domainFilterTable: tableReference(object, 'domain-filter', 'domain-filter-table'),
       categoryFilters: categoryEntries(object, 'ftgd-dns'),
-      unclassifiedAction: object.effective('unclassified-action')[0] ?? 'allow',
       comment: object.effective('comment')[0] || undefined,
     });
   },
@@ -320,6 +333,18 @@ export const DNSFILTER_PROFILE: FortiTableSpec = {
     context.device.removeDnsFilterProfile(key);
   },
 };
+
+function fileDirection(value: string): 'any' | 'incoming' | 'outgoing' {
+  return value === 'incoming' || value === 'outgoing' ? value : 'any';
+}
+
+function unknownIpsSeverity(value: string): FortiRejection | null {
+  return value === '' || value === 'all' || IPS_SEVERITIES.includes(value) ? null : {
+    lines: [`user define attr severity parse operator return error ${value}`, '', 'internal error in the end'], code: -160, bare: true,
+  };
+}
+
+const FILE_FILTER_PROTOCOLS: readonly string[] = ['http', 'ftp', 'smtp', 'imap', 'pop3', 'cifs'];
 
 export const FILE_FILTER_PROFILE: FortiTableSpec = {
   path: ['file-filter', 'profile'],
@@ -337,8 +362,10 @@ export const FILE_FILTER_PROFILE: FortiTableSpec = {
       { keyword: 'flow', description: 'Flow-based inspection.' },
       { keyword: 'proxy', description: 'Proxy-based inspection.' },
     ], 'flow'),
-    enable('scan-archive-contents', 'Enable/disable archive contents scan.'),
+    { ...reference('replacemsg-group', 'Replacement message group.', ['system replacemsg-group'], ''), acceptsEmptyValue: true, datasourceReference: true },
     enable('log', 'Enable/disable file-filter logging.', true),
+    enable('extended-log', 'Enable/disable file-filter extended logging.'),
+    enable('scan-archive-contents', 'Enable/disable archive contents scan.', true),
   ],
   children: [
     {
@@ -360,22 +387,38 @@ export const FILE_FILTER_PROFILE: FortiTableSpec = {
           parts: [{
             name: 'protocol', type: 'ENUM', description: 'Protocol.',
             values: [
-              { keyword: 'http-get', description: 'HTTP downloads.' },
-              { keyword: 'http-post', description: 'HTTP uploads.' },
-              { keyword: 'ftp', description: 'FTP transfers.' },
-              { keyword: 'smtp', description: 'SMTP messages.' },
-              { keyword: 'imap', description: 'IMAP messages.' },
-              { keyword: 'pop3', description: 'POP3 messages.' },
-              { keyword: 'cifs', description: 'CIFS transfers.' },
+              { keyword: 'http', description: 'Filter on HTTP.' },
+              { keyword: 'ftp', description: 'Filter on FTP.' },
+              { keyword: 'smtp', description: 'Filter on SMTP.' },
+              { keyword: 'imap', description: 'Filter on IMAP.' },
+              { keyword: 'pop3', description: 'Filter on POP3.' },
+              { keyword: 'mapi', description: 'Filter on MAPI. (Proxy mode only.)' },
+              { keyword: 'cifs', description: 'Filter on CIFS.' },
+              { keyword: 'ssh', description: 'Filter on SFTP and SCP. (Proxy mode only.)' },
+              { keyword: 'websocket', description: 'Filter on WEBSOCKET. (Proxy mode only.)' },
             ],
           }],
-          defaultValue: [],
+          defaultValue: FILE_FILTER_PROTOCOLS,
         },
+        choice('action', 'Action taken for the matched file.', [
+          { keyword: 'block', description: 'Block the file.' },
+          { keyword: 'log-only', description: 'Log the file and let it through.' },
+        ], 'log-only'),
+        choice('direction', 'Traffic direction.', [
+          { keyword: 'any', description: 'Any direction.' },
+          { keyword: 'incoming', description: "Match files transmitted in the session's reply direction." },
+          { keyword: 'outgoing', description: "Match files transmitted in the session's originating direction." },
+        ], 'any'),
+        choice('password-protected', 'Match password-protected files.', [
+          { keyword: 'yes', description: 'Match only password-protected files.' },
+          { keyword: 'any', description: 'Match any file.' },
+        ], 'any'),
         {
           name: 'file-type',
           help: 'Select file types recognised by their magic number.',
           quoted: true,
           multiValue: true,
+          datasourceReference: true,
           parts: [{
             name: 'file-type', type: 'ENUM', description: 'File type.',
             values: [
@@ -397,15 +440,6 @@ export const FILE_FILTER_PROFILE: FortiTableSpec = {
           },
           defaultValue: [],
         },
-        choice('action', 'Action taken for the matched file.', [
-          { keyword: 'block', description: 'Block the file.' },
-          { keyword: 'log-only', description: 'Log the file and let it through.' },
-        ], 'block'),
-        choice('direction', 'Traffic direction.', [
-          { keyword: 'any', description: 'Any direction.' },
-          { keyword: 'incoming', description: 'Incoming only.' },
-          { keyword: 'outgoing', description: 'Outgoing only.' },
-        ], 'any'),
       ],
       onCommit() {},
     },
@@ -416,10 +450,13 @@ export const FILE_FILTER_PROFILE: FortiTableSpec = {
       entries: listOf(object, 'rules').map(entry => ({
         id: entry.key,
         fileTypes: [...entry.effective('file-type')],
-        action: field(entry, 'action') === 'log-only' ? 'monitor' : 'block',
-        direction: field(entry, 'direction') || 'any',
+        protocols: [...entry.effective('protocol')],
+        action: field(entry, 'action') === 'block' ? 'block' : 'monitor',
+        direction: fileDirection(field(entry, 'direction')),
+        passwordProtectedOnly: field(entry, 'password-protected') === 'yes',
       })),
-      scanArchiveContents: object.effective('scan-archive-contents')[0] === 'enable',
+      scanArchiveContents: object.effective('scan-archive-contents')[0] !== 'disable',
+      log: object.effective('log')[0] !== 'disable',
       comment: object.effective('comment')[0] || undefined,
     });
   },
@@ -772,13 +809,9 @@ export const IPS_CUSTOM: FortiTableSpec = {
   attributes: [
     { ...word('tag', 'Signature tag.'), readOnly: true },
     { ...text('signature', 'Custom signature enclosed in single quotes.'),
-      allowsReservedCharacters: true,
-      valueRefusal: (value) => {
-        const parsed = parseIpsSignature(value.replace(/^'|'$/g, ''));
-        return parsed.ok ? null : parsed.error;
-      } },
-    { ...count('rule-id', 'Signature ID. Read-only.', 0, 4294967295, 0), readOnly: true, showInGet: true },
-    { ...word('severity', 'Relative severity of the signature, from info to critical. Log messages generated by the signature include the severity.'), unsetWhenEmpty: true },
+      allowsReservedCharacters: true },
+    { ...count('rule-id', 'Signature ID. Read-only.', 0, 4294967295, 0), readOnly: true, showInGet: true, hidden: true },
+    { rejects: unknownIpsSeverity, ...word('severity', 'Relative severity of the signature, from info to critical. Log messages generated by the signature include the severity.'), unsetWhenEmpty: true },
     { ...word('location', 'Protect client or server traffic.'), unsetWhenEmpty: true },
     { ...word('os', 'Operating system(s) that the signature protects. Blank for all operating systems.'), unsetWhenEmpty: true },
     { ...word('application', 'Applications to be protected. Blank for all applications.'), unsetWhenEmpty: true },
@@ -796,7 +829,7 @@ export const IPS_CUSTOM: FortiTableSpec = {
     const source = (object.effective('signature')[0] ?? '').replace(/^'|'$/g, '');
     if (source === '') return 'object set operator error, -714 discard the setting\n@end -714';
     const parsed = parseIpsSignature(source);
-    if (!parsed.ok) return parsed.error;
+    if (!parsed.ok) return `object set operator error, -714 discard the setting${COMMIT_HINT_MARKER}${parsed.error}`;
     return context.device.applyIpsCustom({
       tag: object.key,
       body: parsed.signature,
@@ -858,7 +891,7 @@ export const IPS_SENSOR: FortiTableSpec = {
       attributes: [
         listAttributeAlways('rule', 'Identifiers of the rules selected by the filter.'),
         { ...word('location', 'Protect client or server traffic.', 'all'), multiValue: true, quoted: false, availableWhen: filterMode },
-        { ...word('severity', 'Relative severity of the signature, from info to critical.', 'all'), multiValue: true, quoted: false, availableWhen: filterMode },
+        { ...word('severity', 'Relative severity of the signature, from info to critical.', 'all'), rejects: unknownIpsSeverity, multiValue: true, quoted: false, availableWhen: filterMode },
         { ...word('protocol', 'Protocols to be examined. Use all for every protocol and other for unlisted protocols.', 'all'), multiValue: true, quoted: false, availableWhen: filterMode },
         { ...word('os', 'Operating systems to be protected. Use all for every operating system and other for unlisted operating systems.', 'all'), multiValue: true, quoted: false, availableWhen: filterMode },
         { ...word('application', 'Operating systems to be protected. Use all for every application and other for unlisted application.', 'all'), multiValue: true, quoted: false, availableWhen: filterMode },
@@ -967,8 +1000,8 @@ export const IPS_GLOBAL: FortiTableSpec = {
     { ...count('socket-size', 'IPS socket buffer size. Max and default value depend on available memory. Can be changed to tune performance.', 0, 256, 128), getDisplay: (value: string) => `${value} (MB)` },
     count('engine-count', 'Number of IPS engines running. If set to the default value of 0, FortiOS sets the number to optimize performance depending on the number of CPU cores.', 0, 255, 0),
     enable('sync-session-ttl', 'Enable/disable use of kernel session TTL for IPS sessions.', true),
-    count('deep-app-insp-timeout', 'Timeout for Deep application inspection (1 - 2147483647 sec., 0 = use recommended setting).', 0, 2147483647, 86400),
-    count('deep-app-insp-db-limit', 'Limit on number of entries in deep application inspection database (1 - 2147483647, use recommended setting = 0).', 0, 2147483647, 100000),
+    { ...count('deep-app-insp-timeout', 'Timeout for Deep application inspection (1 - 2147483647 sec., 0 = use recommended setting).', 0, 2147483647, 0), getDisplay: (value: string) => (value === '0' ? '86400' : value) },
+    { ...count('deep-app-insp-db-limit', 'Limit on number of entries in deep application inspection database (1 - 2147483647, use recommended setting = 0).', 0, 2147483647, 0), getDisplay: (value: string) => (value === '0' ? '100000' : value) },
     choice('exclude-signatures', 'Excluded signatures.', [
       { keyword: 'none', description: 'No signatures excluded.' },
       { keyword: 'ot', description: 'Exclude ot signatures.' },
@@ -1149,26 +1182,22 @@ function listOf(object: FortiObjectView, name: string): readonly FortiObjectView
   return object.childEntries(name);
 }
 
-function filterCategories(renderOrder: number): FortiTableSpec {
-  return {
-    path: ['filters'],
-    kind: 'table',
-    keyType: 'integer',
-    ordered: true,
-    scope: 'vdom',
-    accessGroup: 'utmgrp',
-    renderOrder,
-    help: 'FortiGuard category filter table.',
-    attributes: [
-      count('category', 'Category number.', 0, 255, 0),
-      choice('action', 'Action taken for the matched category.', FILTER_ACTIONS, 'block'),
-    ],
-    onCommit() {},
-  };
-}
+const URL_FILTER_ACTIONS = [
+  { keyword: 'exempt', description: 'Exempt matches.' },
+  { keyword: 'block', description: 'Block matches.' },
+  { keyword: 'allow', description: 'Allow matches (no log).' },
+  { keyword: 'monitor', description: 'Allow matches (with log).' },
+];
+
+const DOMAIN_FILTER_ACTIONS = [
+  { keyword: 'block', description: 'Block DNS requests matching the domain filter.' },
+  { keyword: 'allow', description: 'Allow DNS requests matching the domain filter without logging the request.' },
+  { keyword: 'monitor', description: 'Allow DNS requests matching the domain filter and log the request.' },
+];
 
 function filterEntryTable(
   path: readonly string[], renderOrder: number, field_: string, help: string,
+  actions: readonly { keyword: string; description: string }[], defaultAction: string, emptyEntryRefusal: string,
 ): FortiTableSpec {
   return {
     path: [...path],
@@ -1198,16 +1227,19 @@ function filterEntryTable(
         renderOrder: renderOrder + 1,
         help: 'Filter entries.',
         attributes: [
+          { name: 'id', help: 'ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }] },
           word(field_, help),
           choice('type', 'Filter type.', [
             { keyword: 'simple', description: 'Simple substring match.' },
             { keyword: 'wildcard', description: 'Wildcard match.' },
             { keyword: 'regex', description: 'Regular expression match.' },
           ], 'simple'),
-          choice('action', 'Action taken for a match.', FILTER_ACTIONS, 'block'),
+          choice('action', 'Action taken for a match.', actions, defaultAction),
           enable('status', 'Enable/disable this entry.', true),
         ],
-        onCommit() {},
+        onCommit(object) {
+          return field(object, field_) === '' ? emptyEntryRefusal : undefined;
+        },
       },
     ],
     onCommit() {},
@@ -1230,11 +1262,16 @@ function filterTablePatch(object: FortiObjectView, field_: string) {
 }
 
 function categoryEntries(object: FortiObjectView, group: string) {
-  const entries = object.childGroup(group)?.childEntries('filters') ?? [];
-  return entries.map(entry => ({
+  const service = object.childGroup(group);
+  if (service === undefined || service.effective('options').includes('ftgd-disable')) return [];
+  return service.childEntries('filters').map(entry => ({
     id: entry.key,
     category: Number.parseInt(field(entry, 'category') || '0', 10),
-    action: field(entry, 'action') || 'block',
+    action: field(entry, 'action') || 'monitor',
+    logged: field(entry, 'log') !== 'disable',
+    warnSec: quarantineSeconds(field(entry, 'warn-duration') || '5m'),
+    prompt: field(entry, 'warning-prompt') || 'per-category',
+    groups: [...entry.effective('auth-usr-grp')],
   }));
 }
 
@@ -1247,9 +1284,11 @@ function tableReference(
 }
 
 export const WEBFILTER_URLFILTER: FortiTableSpec = {
-  ...filterEntryTable(['webfilter', 'urlfilter'], 405, 'url', 'URL to be filtered.'),
+  ...filterEntryTable(['webfilter', 'urlfilter'], 405, 'url', 'URL to be filtered.', URL_FILTER_ACTIONS, 'exempt',
+    'url field cannot be empty!\nobject set operator error, -56 discard the setting'),
   help: 'Configure URL filter lists.',
   onCommit(object, context) {
+    if (field(object, 'name') === '') return "Attribute 'name' MUST be set.";
     context.device.applyUrlFilterTable(filterTablePatch(object, 'url'));
   },
   onDelete(key, context) {
@@ -1305,9 +1344,11 @@ export const WEBFILTER_SEARCH_ENGINE: FortiTableSpec = {
 };
 
 export const DNSFILTER_DOMAINFILTER: FortiTableSpec = {
-  ...filterEntryTable(['dnsfilter', 'domain-filter'], 415, 'domain', 'Domain entry name.'),
+  ...filterEntryTable(['dnsfilter', 'domain-filter'], 415, 'domain', 'Domain entry name.', DOMAIN_FILTER_ACTIONS, 'block',
+    'Invalid domain value.\nobject check operator error, -257, discard the setting'),
   help: 'Configure DNS domain filters.',
   onCommit(object, context) {
+    if (field(object, 'name') === '') return "Attribute 'name' MUST be set.";
     context.device.applyDomainFilterTable(filterTablePatch(object, 'domain'));
   },
   onDelete(key, context) {

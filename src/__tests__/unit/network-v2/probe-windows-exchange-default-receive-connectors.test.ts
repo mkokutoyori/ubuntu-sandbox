@@ -26,8 +26,8 @@ async function lab() {
   const sh = PowerShellSubShell.create(dc).subShell;
   const run = async (line: string) => (await sh.processLine(line)).output.join('\n');
   await run('New-NetIPAddress -InterfaceAlias "Ethernet 0" -IPAddress 10.7.0.25 -PrefixLength 24');
-  await pc.executeCommand('ip addr add 10.7.0.2/24 dev eth0');
-  await pc.executeCommand('ip link set eth0 up');
+  await pc.executeCommand('sudo ip addr add 10.7.0.2/24 dev eth0');
+  await pc.executeCommand('sudo ip link set eth0 up');
   await run('Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools');
   await run('Install-ADDSForest -DomainName "mx.lan" -DomainNetBiosName "MX" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mx2026!" -AsPlainText -Force) -Force:$true');
   return { run, pc };

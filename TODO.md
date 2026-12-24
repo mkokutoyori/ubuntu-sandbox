@@ -45,6 +45,37 @@ ne le signale. Retire avec la refutation ci-dessus.
 
 ## Pare-feu FortiGate
 
+### [fortios] le classement FortiGuard est une table locale
+Un profil web neuf porte les 34 filtres de categorie d'un FortiOS 7.6.2 et leurs actions (`block`, `warning`, `authenticate`, `monitor`) agissent.
+Les identifiants et les noms de categorie sont ceux du boitier de reference (`set category ?`), mais le classement des SITES est une table
+(`inspection/UrlCategories.ts`) : quelques noms d'exemple par categorie, les noms et adresses reserves aux laboratoires en 52. Le reste est « Unrated ».
+**Bloque** : la base de Fortinet est un service sous abonnement, non redistribuable ; `www.fortiguard.com` est refuse par le proxy de cet environnement.
+Non mesure faute de licence sur le boitier : la forme de l'adresse derriere `Proceed` (ici `https://<interface>:8020/<jeton>`, le port etant celui de
+`ovrd-auth-port-warning`), et la page que recoit un client HTTPS en `certificate-inspection` (ici la connexion est refusee).
+
+### [fortios] douze reponses du corpus 7.6.2 encore differentes, et ce qui les bloque
+Chaque reponse reste listee avec sa raison dans `fixtures/fortios-7.6.2-*-known-divergences.json` ; les 109 reponses qui ne decrivent que l'etat du
+boitier de reference (licence d'evaluation, port unique, compteurs, horloge) y sont ecartees, la reponse reelle gardee dans `captured`.
+- NAT46 d'une politique (2) : aucun plan de donnees NAT46. `set nat46` d'un VIP est refuse pour la meme raison.
+- `resolve-ip` (2) : aucune capture ne montre le champ d'un enregistrement de trafic qui porte le nom resolu.
+- le fuseau d'usine US/Pacific (3) : l'horloge simulee de toutes les machines part sur Europe/Paris.
+- `address6 all6` (1) : absent du boitier, garde parce que des labs exportes le nomment.
+- `get system performance firewall statistics` (1) : les ports de chaque categorie ne sont documentes sur aucune page atteignable.
+- `diagnose firewall iprope6 list` (1) : seule la regle implicite a ete vue ; la mise en page d'une politique IPv6 compilee reste inconnue.
+- `diagnose log kernel-stats` (1) : aucune file d'attente de journaux a compter.
+- `diagnose sys ntp status` (1) : sens des champs `S:` et `T:` d'un serveur non resolu non documente.
+Vues absentes, vues sur le boitier hors corpus : `diagnose sys sdwan sla-log <sonde> <n>` et `intf-sla-log <interface>` (l'historique des mesures n'est
+pas garde). Le `neighbor` SD-WAN et le connecteur SDN `azure`/`aws` sont gardes et rendus sans effet, faute de plan de controle a interroger ;
+`diagnose debug flow show iprope` est garde mais n'ajoute aucune ligne a la trace.
+
+### [fortios] attributs acceptes, rendus et sans effet
+Un vrai boitier les accepte et le moteur ne les honore pas ; ils sont gardes pour qu'une configuration importee ne perde rien :
+- `config system link-monitor` : `update-cascade-interface`, `diffservcode`, `class-id`, `ha-priority` ;
+- `config system dhcp server` : `timezone-option`, `auto-configuration`.
+`probe-count` d'une sonde SD-WAN vaut 5 ici et 30 sur le boitier : la-bas c'est la fenetre des dernieres sondes sur laquelle la latence, la gigue et la
+perte sont calculees, ici c'est le nombre de sondes d'une salve. Passer a une fenetre glissante change le moment ou un membre est declare mort dans les
+laboratoires existants (livre, chapitre 18) : a faire avec eux.
+
 ### [fortios] un refus d'`allowaccess` route est BAVARD
 Sous-produit du lot qui a ferme l'incoherence Windows/Linux. Sur le
 segment propre de l'interface, un `ssh` vers une interface qui ne
@@ -515,21 +546,20 @@ minutes environ le bloc `ORA-39171: Job is experiencing a resumable wait.` / `Re
 ligne : une instruction ne peut pas attendre qu'un administrateur agrandisse le quota. Il y faut `ALTER SESSION ENABLE RESUMABLE`, `DBA_RESUMABLE` et une
 instruction que l'on puisse suspendre.
 
-### [oracle] RMAN : les canaux n'ouvrent aucune session serveur ; V$SESSION_LONGOPS reste vide pour RMAN
-**Mesure** (lab refuge.json du livre RMAN, SRV-ORA, en preparant le chapitre 14) : depuis que RMAN ouvre sa propre session
-(`rman@<hote> (TNS V1-V3)` dans V$SESSION, ligne SESSION de V$RMAN_STATUS), ses canaux n'en ouvrent toujours aucune :
-`channel ORA_DISK_1: SID=100 device type=DISK` annonce un SID qu'aucune ligne de V$SESSION ne porte. Ce SID est invente a
-cinq endroits qui disent le meme fait chacun a sa facon (`channel/ReactiveChannelPool.ts` `_sidCounter = 100`,
-`core/automaticChannelSession.ts`, `core/maintenanceChannels.ts` `nextSid`, `core/unknownTarget.ts` `COPY_CHANNEL`,
-`commands/ChangeCommand.ts` `CHANNEL`). Trois choses en dependent et ne sont pas faites : V$SESSION_LONGOPS (la reference
-19c, « Tuning RMAN Performance », donne ses lignes `RMAN: full datafile backup`, `RMAN: aggregate input|output` avec le SID
-du canal), la forme `id=<chaine>, ch=<canal>` que SET COMMAND ID ecrit dans CLIENT_INFO des canaux, et l'attribution
-des lignes de V$RMAN_OUTPUT d'un bloc RUN a chacune de ses commandes : le terminal imprime la sortie du bloc d'un seul
-tenant apres le bloc, a travers sa couche de texte des canaux (`allocated channel` / `using channel`), si bien que toutes
-ses lignes vont a la derniere commande journalisee du bloc.
-**Pourquoi ce n'est pas ferme** : c'est la couche des canaux entiere (allocation, reutilisation, liberation, texte) qui doit
-passer d'un compteur local a de vraies sessions du serveur, a travers les deux chemins (local et Oracle Net) ; les 68
-lignes `SID=100` des rendus du livre changent avec elle.
+### [oracle] RMAN : V$SESSION_LONGOPS reste vide, et V$RMAN_OUTPUT donne la sortie d'un bloc RUN a sa derniere commande
+**Mesure** : les canaux ouvrent maintenant de vraies sessions du serveur (SID, CLIENT_INFO), mais aucune ligne `RMAN: full datafile
+backup` / `RMAN: aggregate input|output` n'est ecrite dans V$SESSION_LONGOPS, et le terminal imprime la sortie d'un bloc RUN d'un
+seul tenant apres le bloc : toutes ses lignes vont a la derniere commande journalisee du bloc.
+**Pourquoi ce n'est pas ferme** : une sauvegarde du simulateur se termine dans la commande qui la lance, il n'y a pas de duree a
+montrer ; les lignes d'une operation terminee sont a relever sur la 19.9 de reference avant d'etre ecrites.
+
+### [oracle] RMAN : DUPLICATE sans cible (BACKUP LOCATION) et ses clauses non mesurees sont refusees
+**Mesure** (19.3, captures p48 a p50) : `DUPLICATE DATABASE TO x BACKUP LOCATION '...'` marche sans base cible, a partir des seules
+pieces. Ici la commande est refusee en erreur de syntaxe, comme SKIP TABLESPACE, TABLESPACE, LOGFILE, SPFILE SET, PFILE,
+PASSWORD FILE, OPEN RESTRICTED et SECTION SIZE.
+**Pourquoi ce n'est pas ferme** : une piece ne contient pas le dictionnaire (les comptes, les vues, les droits vivent dans le
+catalogue de la cible, lu ici par la session cible) ; il faut l'ecrire dans l'image du tablespace SYSTEM, un chantier de la taille
+d'un sous-systeme. Les autres clauses n'ont aucune capture : leurs scripts memoire ne sont pas documentes ligne a ligne.
 
 ### [oracle] RMAN : la ligne RECURSIVE OPERATION de la sauvegarde automatique n'est pas ecrite
 **Mesure** : sous une commande BACKUP, la vraie V$RMAN_STATUS porte une ligne de niveau 2 (`ROW_TYPE` RECURSIVE OPERATION)
@@ -677,6 +707,15 @@ trois cas, etoile sous le debut du qualificatif : `hasStoredFunction` ne cherche
 et `schema.f` est lu comme une colonne. Avec des parentheses (`c##t86a.f()`) la fonction est deja trouvee.
 **Pourquoi ce n'est pas ferme** : c'est la resolution des noms dans l'evaluateur d'expressions SQL (colonne d'abord, puis
 fonction du schema), pas le chemin d'appel PL/SQL que #86 a aligne ; a reprendre avec la position de l'etoile.
+
+### [horloge] un `sleep` dans une tache cron ne fait pas attendre les autres machines
+**Mesure** : `/etc/cron.d/x` lance a 03:14 un script de 40 tours `sshpass … ssh admin@srv-web; sleep 5`. Sur la machine qui
+l'execute, chaque commande est bien datee cinq secondes plus tard que la precedente ; sur SRV-WEB, les quarante refus de
+sshd portent tous 03:14:00 a 03:14:03.
+**Pourquoi ce n'est pas ferme** : une tache sans terminal (cron, at, unite) compte ses pauses dans sa propre portee
+(`LinuxCommandExecutor.waitScopes`, lue par `pendingWaitMs`), pour ne pas figer le shell du premier plan, qui partage le meme
+executeur. Faire vraiment attendre la tache sur l'ordonnanceur demande un executeur par processus ; c'est un chantier du modele
+de temps, pas un correctif. Le livre Syslog s'en passe : sa tache cron revient chaque minute au lieu de dormir.
 
 ### [horloge] le temps de vol des trames s'ajoute a l'horloge de simulation
 **Mesure** : `PathClock.horizon()` est le maximum des arrivees et ne redescend
@@ -3092,19 +3131,6 @@ qui existaient — le point d'accroche unique du DNAT (qui inscrit déjà
 son choix dans la session, donc la persistance était gratuite),
 `FirewallPing` et `dialTcp`.
 
-### [debug] `diagnose debug flow show iprope` est refuse
-Les trois options de `show` sont desormais LUES (`function-name`, `console`,
-`iprope`) au lieu d'etre confondues, mais `iprope` est refuse en nommant ce
-qui manque : un vrai FortiGate ajoute a la trace les lignes de consultation
-de la table `iprope` (le mecanisme noyau de choix de politique), et ce
-simulateur n'en produit aucune.
-**Mesure** : `diagnose debug flow show iprope enable` rend `Command fail`
-avec la raison ; la trace de `diagnose debug enable` ne change pas.
-**Report** : ecrire ces lignes demanderait d'inventer un journal de
-consultation que le moteur de politiques ne tient pas. La politique retenue
-EST deja nommee dans la trace (`Allowed by Policy-2`), donc l'option
-n'apporterait qu'un texte fabrique.
-
 ### [durcissement] `config system replacemsg` ne porte que le groupe `admin`
 Un vrai FortiGate en a une vingtaine (`auth`, `http`, `ftp`, `mail`,
 `spam`, `alertmail`, `sslvpn`, `nac-quar`, `traffic-quota`...).
@@ -4806,19 +4832,20 @@ couple, ce qui est un lot en soi — et il ne bloque aucun autre travail
 tant qu'il est nomme ici.
 
 
-### [nat64] ce qui reste : le `status` de `config system nat64` et une commande de routeur
-`Nat64Translator` (RFC 6146/7915) tourne sur le plan de donnees d'un `Router` (API `enableNat64`, pas de
-commande : aucune documentation Cisco ou Huawei du NAT64 n'est dans `official_docs`) et sur le FortiGate
-(politique `set nat64 enable` + `ippool enable` + pool `set nat64 enable`, prefixe, `secondary-prefix-status`
-et `secondary-prefix` de `config system nat64`, documentes dans `official_docs/forti-cli-ref-767.txt` et
-`forti-cli-ref-60.txt`). DNS64 est cable dans `named` (listes `clients`/`mapped` IPv4 et IPv6, client IPv6
-venu du fil). Les fragments sont traduits dans les deux sens et refragmentes pour tenir dans le MTU IPv6 ;
-les MTU des prochains sauts entrent dans le calcul des erreurs.
-**Reste** : (1) le `status` de `config system nat64` (FortiOS 6.0, « default = disable ») n'est pas lu :
-la reference 7.6.7 ne documente plus cette table, et la porter comme une porte fermerait par defaut un
-NAT64 que les politiques 7.6 pilotent seules ; (2) un fragment qui precede son premier fragment est jete,
-alors que la RFC 6146 autorise de le mettre en file ; (3) aucune commande Cisco/Huawei de NAT64, faute de
-documentation constructeur.
+### [huawei] la ligne console n'est pas gardee a l'ouverture du terminal
+`user-interface console 0` (`authentication-mode password`, `set authentication password`) est range, rendu et sauvegarde sur le routeur et le
+commutateur, mais `HuaweiTerminalSession` ouvre la console sans rien demander. Cote Cisco la porte existe (`CiscoTerminalSession.maybeStartConsoleLogin`).
+**Bloque** : l'enchainement exact affiche par VRP a l'ouverture de la console (banniere, nombre d'essais, texte du refus) n'est dans aucune page
+d'`official_docs`. `super password` et `command-privilege` manquent pour la meme raison.
+
+
+### [nat64] ce qui reste
+`Nat64Translator` (RFC 6146/7915) tourne sur le plan de donnees d'un `Router` (API `enableNat64`) et sur le FortiGate a la maniere de FortiOS 7.6 :
+VIP `vip6` (`embedded-ipv4-address` ou `ipv4-mappedip`), pool `nat64` et sa route vers `naf.<vdom>`, politique `nat64`, `config system dns64`.
+**Reste** : (1) aucune commande Cisco/Huawei de NAT64, faute de documentation constructeur dans `official_docs` ; (2) `pba-interim-log` d'un pool par
+blocs : le format du journal intermediaire n'est documente sur aucune page atteignable ; (3) `naf.root`, `ssl.root` et `l2t.root` ne figurent pas dans
+`config system interface`, alors que le boitier 7.6.2 les y montre : leur rendu entre dans tous les exports et dans le livre, chantier a part ;
+(4) `curl` n'essaie qu'une adresse par nom : la bascule RFC 8305 vers la suivante demande de porter la file d'adresses de `lib/connect.c`.
 
 
 ### [auditd] ce que le demon et autrace ne font pas encore
@@ -5448,10 +5475,6 @@ Measured: `bgp default ?` now offers `ipv4-unicast` and `local-preference` and `
 
 `column` evaluates -t and -s only; -o, -c, -x, -J, -N, -n, -R, -H, -E, -l, -e, -d, -L and the tree options are accepted (table of util-linux 2.37 from memory; the dev container has no `column` to compare with) and ignored. `awk -W version` prints nothing where mawk prints its banner (version and compile-time limits); the banner of Ubuntu 22.04's mawk 1.3.4-20200120 was not available to copy.
 
-## lsof: an unknown option is ignored
-
-`lsof -q` and `lsof --zorglub` list files. The real lsof (4.95 in the dev container; Ubuntu 22.04 ships 4.93.2) has its own parser: it reports every bad character (`lsof: illegal option character: z`, then `illegal process group ID: lub` for the rest of `--zorglub`, which it reads as `-g lub`), prints a version banner whose text depends on the release, then a usage block, status 1. Faithful refusal needs that whole parser (`+`/`-` options with attached or separate arguments); a table in the style of the GNU guard would give a wrong second line. Not written.
-
 ## Huawei VRP: `Too many parameters` has no echoed line and caret
 
 `display acl all zorglub` answers a bare `Error: Too many parameters found at '^' position.`: `normaliserErreurVrp` decorates Incomplete, Unrecognized and Wrong parameter with the typed line and a caret, not this family, because the position of the extra word is known only to the handler. The declared ceiling `allowArgs` + `tropDeParametres` does render it fully but only supports one fixed ceiling per node.
@@ -5672,7 +5695,7 @@ ptx is ported from coreutils 9.4 and measured on 134 cases. Known limits: `-W` w
 
 ## lsof (lot 22)
 
-lsof now parses the lsof 4.95 grammar and selects rows by OR (default) or AND (-a) over -p, -u, -c, -d, -i, -s, +d/+D and file operands, with -t, -F and exit status 1 for an empty selection (probe-linux-lsof-grammar measured on 69 cases against the real lsof; probe-linux-lsof-selection pins the semantics). Still not listed or honoured: the real lsof prints many more rows per process (txt, mem, rtd, 0u...), the simulator lists cwd, sockets and deleted log handles only; `-R`, `-g` (accepted, nothing printed), `-o`, `-r` repeat mode, `-w`, `+L` link counts, `-U` (no Unix sockets are listed), NFS and the hostname/service resolution of `-i @host` beyond IP literals and localhost.
+lsof now parses the lsof 4.95 grammar and selects rows by OR (default) or AND (-a) over -p, -u, -c, -d, -i, -s, +d/+D and file operands, with -t, -F and exit status 1 for an empty selection (probe-linux-lsof-grammar measured on 69 cases against the real lsof; probe-linux-lsof-selection pins the semantics). Still not listed or honoured: the real lsof prints many more rows per process (txt, mem, rtd, 0u...), the simulator lists cwd, the regular files held open and sockets only; `-R`, `-g` (accepted, nothing printed), `-o`, `-r` repeat mode, `-w`, `-U` (no Unix sockets are listed), NFS and the hostname/service resolution of `-i @host` beyond IP literals and localhost.
 
 ## tar (lot 23)
 
@@ -5945,8 +5968,8 @@ en changeaient de comportement (iptables, ip6tables, ifconfig, lsblk, timedatect
 **Mesure** (source FreeRADIUS v3.2.x `src/modules/rlm_sql/rlm_sql.c`, `raddb/mods-config/sql/main/oracle/queries.conf`) : le module est charge (driver `rlm_sql_oracle` sur une vraie session Oracle Net, validation des reglages), `%{sql:...}` evalue et valide a l'ecriture (commit apres chaque instruction de modification, comme `OCI_COMMIT_ON_SUCCESS`), `sql` dans `accounting` execute les requetes de `accounting { type { start|stop|interim-update|accounting-on|accounting-off { query = ... } } }` dans l'ordre (la premiere qui affecte une ligne met fin au traitement) et `sql` dans `post-auth` execute les `query` de `post-auth { }` (journal `postauth_table`, `%{reply:Packet-Type}` Access-Accept ou Access-Reject selon la section ou le groupe `Post-Auth-Type REJECT`, sonde `probe-freeradius-sql-postauth`) et `read_clients` charge les NAS de la table `nas`, et `sql` dans `session` compte les sessions ouvertes par `simul_count_query` (sonde `probe-freeradius-sql-session`) et `sql` dans `authorize` lit les lignes `id, username, attribute, value, op` des requetes `authorize_check_query`, `authorize_reply_query`, `group_membership_query`, `authorize_group_check_query`, `authorize_group_reply_query` pour en faire les memes entrees que le fichier `users` (sondes `probe-freeradius-sql-accounting` et `probe-freeradius-sql-authorize`).
 **Restent** : (1) `simul_verify_query` est evaluee (sonde `probe-freeradius-sql-session`) : un NAS inconnu ou de type `other` est cru sur parole comme `rad_check_ts` de `session.c`, un autre type lance `checkrad`, un script que le simulateur ne modelise pas : le module echoue. `delete_stale_sessions` n'agit que sur `rad_check_ts = 0`, que aucun type de NAS pris en charge ne rend : accepte, sans rien a supprimer. Le signalement multilink (`[MPP attempt]`, exemption par `Port-Limit`) est rendu; (2) les groupes et les profils suivent `mod_authorize` et `rlm_sql_process_groups` de `rlm_sql.c` (v3.2.x, lu) : groupes lus si `Fall-Through = Yes` ou (`read_groups` et pas de Fall-Through), la boucle ne continue que tant que le Fall-Through du groupe est Yes, puis le profil (User-Profile, sinon `default_user_profile`) est traite comme un NOM D'UTILISATEUR dont `group_membership_query` donne les groupes (sondes `probe-freeradius-sql-authorize` et `-profiles`) ; les attributs de reponse des entrees sont appliques par la grammaire du fichier `users` (ajout), la ou `radius_pairmove` remplace pour `:=` ; (3) la construction `map` n'existe PAS dans FreeRADIUS 3.2.x (`src/main/modcall.c` ne la connait pas, `rlm_sql.c` de la branche `v3.2.x` n'a aucun `map_proc`) : elle vient de la 4.0 ; le simulateur vise 3.0/3.2 et la refuse comme le vrai serveur (`Failed to find "map" as a module or policy.`) ; `read_clients` lit `client_query` au demarrage et au rechargement avec la grammaire de clients.conf (sonde `probe-freeradius-sql-read-clients`), mais la colonne `server` (serveur virtuel du client) n'est evaluee que pour refuser un serveur inexistant (le client rejoint la liste globale sinon, meme si le premier listener du serveur nomme une liste `clients =`), un nom d'hote (`ipaddr`, nom de section `client`, `nasname`) est resolu par le resolveur synchrone de la machine (`executor.resolvedHost` : `/etc/hosts` et NSS), sonde `probe-freeradius-client-hostname` ; un nom que seul un serveur DNS connait reste refuse (`Failed parsing client address`) : le vrai serveur le resout par DNS a la lecture, et `loadConfig` est synchrone et appele par huit chemins (demarrage, rechargement, `-C`, `-XC`...), donc il faut pre-resoudre les noms au point d'entree asynchrone, dans `executor.resolvedNames` a la maniere de Linux ; (4) `pool { spare }` et `cleanup_interval` sont evalues comme le gestionnaire de `fr_connection_pool_check` (connection.c) : a chaque requete, au plus une fois par seconde, une connexion est ouverte sous `spare`, ou fermee au-dessus (et au-dessus de `min`) pas avant `cleanup_interval` secondes apres la derniere ouverture, le delai croissant a chaque fermeture ; la file de connexions en attente (`pending`, `max_pending`) n'est pas modelisee, une ouverture etant immediate. `start`, `min`, `max`, `uses`, `lifetime`, `retry_delay` et `idle_timeout` (et les noms 3.0 `num_sql_socks`, `max_queries`, `lifetime`, `connect_failure_retry_delay`) sont evalues (sondes `probe-freeradius-sql-pool` avec horloge injectee et `probe-freeradius-sql-pool-sessions` sur `V$SESSION`).
 
-### [oracle] Data Guard Broker : ce que le fast-start failover ne fait pas encore
-**Mesure** (references : pages ENABLE/DISABLE FAST_START FAILOVER, SHOW FAST_START FAILOVER, SHOW OBSERVER, START/STOP OBSERVER, scenario 6 et depannage de l'observateur de la documentation 26ai, pages d'erreur ORA-16693, 16844, 16827, 16819, 16647, 16636) : le mode Zero Data Loss est reel (voir CLAUDE.md). **Restent** : (1) le mode Potential Data Loss est reel (retard de transport mesure, `FastStartFailoverLagLimit` compare par l'observateur) ; le retard d'APPLICATION (`Apply Lag`) reste constant a 0 ; (2) `START OBSERVER` tient le terminal interactif (plan de flux `dgmgrl`) ; dans un script ou un heredoc, les commandes qui suivent un START OBSERVER d'avant-plan sont ignorees (la page : « commands that come after it are ignored ») ; `IN BACKGROUND` dit `Submitted command` sans verifier le portefeuille ; (3) `REINSTATE DATABASE` est reel (flashback avant le SCN de divergence, conversion en standby, resynchronisation), et l'observateur reinstalle seul l'ancienne primaire (le FSFO reste actif apres sa bascule, seul un `FAILOVER` manuel le desactive) ; (4) les conditions de bascule numeriques (`ENABLE FAST_START FAILOVER CONDITION 240`) sont evaluees contre le journal d'alerte de la primaire, et `Stuck Archiver` aussi (l'ecriture d'un journal archive refusee par un disque plein ecrit ORA-19504 et ORA-00257 dans le journal d'alerte et leve `archiverStuck`), et `Corrupted Controlfile` (en-tete perdu : ORA-00227, ORA-00202) et `Corrupted Dictionary` (fichier SYSTEM ecrase : ORA-01578) a un checkpoint, et `Inaccessible Logfile` (un COMMIT qui ne peut ecrire aucun membre du groupe courant ecrit ORA-00345 et ORA-00312), et `Datafile Write Errors` aussi (un checkpoint dont l'ecriture d'un fichier de donnees echoue, disque plein, ecrit ORA-01114 et leve `datafileWriteError`), donc toutes les conditions de sante nommees sont evaluees (les ORA sont ceux des titres des pages d'erreur ; la page ne dit pas lesquels le broker attend ; la corruption est detectee par un verificateur planifie chaque minute et a chaque checkpoint, les erreurs d'ecriture (archiveur, fichiers de donnees, journaux) au moment de l'ecriture, comme les processus d'Oracle) ; seul ORA-240 peut etre nomme comme condition (page 26ai) ; `Succeeded.` est celui de l'exemple 3 de la reference 12.2 ; une condition deja posee (ou retiree sans avoir ete posee) : la reference 11.2 dit qu'aucune erreur n'est levee, les references 12.2, 19c et 21c disent qu'une erreur est levee sans en donner le code, et aucun transcript lu ne le donne ; le simulateur affiche la 19c et leve donc ORA-16524 (code INFERE : la 11.2 et le brevet de la fonction disent qu'aucune erreur n'est levee) ; a remplacer des qu'une capture d'une version qui la leve donne le vrai code. `FastStartFailoverTarget` existe (une cible designee parmi plusieurs standbys, relue par `SHOW DATABASE`), mais pas d'`OBSERVE ONLY`, de `DISABLE ... FORCE` distinct ; (5) les standby redo logs sont des fichiers, la prerequis de la page ENABLE est evaluee (`ORA-16789`, `ORA-16693`) et le redo d'un COMMIT synchrone remplit un groupe (`ACTIVE`, `DBID`, `USED`), libere a l'arrivee de l'archive ; le contenu des fichiers reste une etiquette (le redo reel est dans les `.srl` du repertoire d'archives) et la `SEQUENCE#` est celle de la derniere archive recue + 1 ; (6) `ORA-16636` (STOP OBSERVER avec cible en erreur) n'est pas produit.
+### [oracle] Data Guard Broker : formes de `dgmgrl` que le simulateur refuse encore
+**Mesure** (paire reelle 19.9.1, primaire ORCLCDB et standby ORCLSTB, et le texte de `help <commande>` de dgmgrl 19c, que le simulateur affiche mot pour mot) : le demarrage du broker, CREATE/ADD/ENABLE/DISABLE/REMOVE, EDIT ... SET PROPERTY/STATE/PROTECTION MODE, SHOW, VALIDATE DATABASE, SWITCHOVER, FAILOVER, REINSTATE, le fast-start failover, ses conditions et l'observateur suivent la capture. **Restent**, annonces par `help` et refuses comme une erreur de syntaxe : `EDIT ... RESET PROPERTY`, `EDIT ... RENAME TO`, `EDIT ... SET PARAMETER`, `CONVERT DATABASE`, `MIGRATE`, `EXPORT`/`IMPORT CONFIGURATION`, `SPOOL`, les variantes de `VALIDATE` autres que `DATABASE`, `SHOW CONFIGURATION LAG` et `WHEN PRIMARY IS`, `START OBSERVING`, les membres `FAR_SYNC` et `RECOVERY_APPLIANCE`, `ENABLE FAST_START FAILOVER OBSERVE ONLY`. **Pourquoi** : chacune demande sa propre capture sur une paire de bases (la grammaire est connue, pas les sorties), et far sync, la standby snapshot (`CONVERT`) et la mise a jour (`MIGRATE`) sont des sous-systemes qui n'existent pas encore. Le contenu des fichiers `dr1`/`dr2` et des standby redo logs reste une etiquette ; `ORA-16636` (STOP OBSERVER avec la cible en erreur) et `ORA-16698` (membre ajoute dont LOG_ARCHIVE_DEST_n porte deja SERVICE) ne sont pas produits.
 
 ### [logind] loginctl : ce qui n'est pas encore fait
 **Mesure** (source systemd v255 `src/login/loginctl.c`, `logind-dbus.c`, `logind-session-dbus.c`, `logind-user-dbus.c`, `logind-seat-dbus.c`, `logind.c`/`logind-core.c`, `bus-print-properties.c`, `format-table.c`, `time-util.c` ; la version est celle que `journalctl --version` et `hostnamectl` annoncent deja, 255) : les verbes, leurs nombres d'arguments, les options getopt, les tables (`list-sessions` a huit colonnes, `list-users` avec LINGER et STATE, `-o json`), les ecrans `*-status` en tables verticales, la sortie des `show-*` dans l'ordre des vtables D-Bus (`-p`, `-P`, `-a`, `--value`, `-p Nom=valeur`), les erreurs de recherche (`No session 'x' known`, `Failed to look up user x: No such process`) et le linger (fichier `/var/lib/systemd/linger/<nom>`) sont ceux de `loginctl` ; `lock-session` et `lock-sessions` fixent `LockedHint`.
@@ -6198,7 +6221,7 @@ Measured against Oracle Database Free 23.26.4 with one script on both sides, not
 
 ## [oracle-flashback-gaps]
 
-Measured against Oracle Database Free 23.26.4, not closed yet: `SELECT … VERSIONS BETWEEN SCN … AND …` (flashback version query, `VERSIONS_STARTSCN` and the other pseudocolumns) is a syntax error; `ORA-01466` is never raised when a table definition changed after the requested SCN (the simulator flashes back across the DDL); `FLASHBACK DATABASE TO RESTORE POINT` is mapped to its SCN but a guaranteed restore point does not yet pin the flashback logs against the retention target.
+Measured against Oracle Database Free 23.26.4, not closed yet: `SELECT … VERSIONS BETWEEN SCN … AND …` (flashback version query, `VERSIONS_STARTSCN` and the other pseudocolumns) is a syntax error.
 
 ## [oracle-scheduler-gaps]
 
@@ -6351,7 +6374,7 @@ On the real 7.6.2 image `config system interface` / `edit "nope"` / `next` answe
 
 - [oracle-plsql] Measured on Oracle Free 23.26.4 (PL/SQL battery, user c##zy), not closed: (1) a block that calls a routine with the wrong arguments, a function as a procedure or an invalid unit fails at COMPILE time in Oracle (`ORA-06550: line 1, column 27:` + `PLS-00306 ...` + `PL/SQL: Statement ignored`, nothing runs, marker under the call) - the simulator raises PLS-00306/PLS-00221 when the statement runs, with `ORA-06512`, because the PL/SQL AST carries neither line nor column; (2) PLS-00905 (object is invalid) and PLS-00230 (OUT parameter with a default) are not raised; (3) PLS-00103 lists what was expected after the offending symbol and gives the column of the symbol (`1/53`), the simulator says `unexpected ';' in expression` at 1/1; (4) `pragma exception_init(e, -1403)` is refused by Oracle (PLS-00701), accepted here; (5) `CALL p(null)` on an OUT parameter is PLS-306 in Oracle.
 
-- [oracle-views] Measured on Oracle Free 23.26.4: of the 451 views of the column ratchet (probe-oracle-view-columns-vs-real-oracle), 240 still differ after V$LOGFILE, V$VERSION, V$INSTANCE and 44 CON_ID-only views were aligned; the fixture lists them. Notable: V$DATAFILE has three invented columns (TS#_NAME, AUTOEXTENSIBLE, RECOVER, read by the RMAN integration in LinuxRmanContext) and lacks 24 real ones (CREATE_BYTES, BLOCKS, RFILE#...), V$SESSION lacks 47, V$SQL 93, V$PROCESS 17 and has four invented columns, V$PARAMETER lacks DEFAULT_VALUE/ISPDB_MODIFIABLE/UPDATE_COMMENT/HASH. Each needs its values computed from the engine, not filled with NULL; V$DATAFILE first needs the RMAN reader moved to V$TABLESPACE. Also open: DBA_DATA_FILES.RELATIVE_FNO and the datafile sizes of the seeded database, V$TABLESPACE/DBA_TABLESPACES BIGFILE (YES on the 23ai Free image, NO here: smallfile default of 19c).
+- [oracle-views] Measured on Oracle Free 23.26.4: of the 451 views of the column ratchet (probe-oracle-view-columns-vs-real-oracle), 240 still differ after V$LOGFILE, V$VERSION, V$INSTANCE and 44 CON_ID-only views were aligned; the fixture lists them. Notable: V$DATAFILE lacks 24 real columns (CREATE_BYTES, BLOCKS, RFILE#...), V$SESSION lacks 47, V$SQL 93, V$PROCESS 17 and has four invented columns, V$PARAMETER lacks DEFAULT_VALUE/ISPDB_MODIFIABLE/UPDATE_COMMENT/HASH. Each needs its values computed from the engine, not filled with NULL. Also open: DBA_DATA_FILES.RELATIVE_FNO and the datafile sizes of the seeded database, V$TABLESPACE/DBA_TABLESPACES BIGFILE (YES on the 23ai Free image, NO here: smallfile default of 19c).
 
 - [oracle-partition] Measured on Oracle Free 23.26.4 (partition battery, user c##zp), not closed: EXCHANGE SUBPARTITION is still swallowed by the parser as a no-op; `GLOBAL PARTITION BY ...` indexes are refused as a syntax error; after SPLIT/MERGE the affected local index partitions are UNUSABLE on Oracle (USER_IND_PARTITIONS.STATUS), the simulator keeps them USABLE; EXCHANGE does not compare indexes and constraints of both tables (ORA-14098/14130..14133); DELETE on a table whose unique index is unusable raises ORA-01502 even when no row matches (Oracle raises it when it needs to maintain the index).
 
@@ -6504,7 +6527,7 @@ The engines behind some of them stay in the code and are now unreachable from th
 - [oracle-syntax-errors] Measured on Oracle Free 23.26.4 (b62): the parser's own words reach the user for `or or` (accepted), `1 +* 2` (ORA-00923 instead of ORA-00936), `with as (...)` (ORA-00907 instead of ORA-00903), `select 1 from dual fetch|join|natural` (answered with the parser's wording, nothing by the real box), an unterminated quote (the real ORA-01756 is not raised, the string runs to the end of the line) and ORA-03078 (`unexpected right parenthesis after ,`); the ORA-03048 text of `)` is not wrapped at LINESIZE like the others.
 `firewall internet-service-custom` is built: a policy with `internet-service enable` and `internet-service-custom "<name>"` matches on the destination AND the protocol and ports of each entry (the pairs are not crossed), through the address and service matchers that already exist; such a policy needs neither `dstaddr` nor `service`. The FortiGuard side of the Internet Service (`internet-service-name`, `-id`, `-group`, `-fortiguard`) stays refused: it needs the database the real box ships. IPv6 entries (`addr-mode ipv6`, `dst6`) are not built.
 
-- [oracle-flashback-bounds] Measured on Oracle Free 23.26.4 (b63-b65): `VERSIONS BETWEEN SCN MINVALUE AND MAXVALUE` is refused with ORA-03049, a flashback query or FLASHBACK TABLE on a table whose definition changed since the point (ENABLE ROW MOVEMENT, a table created less than the undo window ago) is ORA-01466 where the simulator answers the oldest image, and SYS gets ORA-08185 for FLASHBACK TABLE.
+- [oracle-flashback-bounds] Measured on Oracle Free 23.26.4 (b63-b65): `VERSIONS BETWEEN SCN MINVALUE AND MAXVALUE` is refused with ORA-03049, and SYS gets ORA-08185 for FLASHBACK TABLE.
 
 - [oracle-nls] Measured on Oracle Free 23.26.4 (b70-b81): the NLS settings are one validated object per session (`nls/NlsSettings.ts`, tables read from the container: V$NLS_VALID_VALUES, per-territory defaults, ISO currency codes, day/month/meridian names of the 85 languages) read by the NLS views, SHOW PARAMETER, TO_CHAR / TO_NUMBER (G, D, L, U, C, third argument), the `||` operator, the SQL*Plus display of NUMBER and DATE, and the Day / Month / Dy / Mon / AM / AD names. Still not DECIDED by the settings: NLS_SORT / NLS_COMP in ORDER BY and comparisons, NLS_CALENDAR, NLS_LENGTH_SEMANTICS on column creation, the language of the messages (`Session wurde geandert.`, ORA-12705 text), the CONCAT function and the other implicit number-to-text conversions that have no session in reach, SQL*Plus COLUMN FORMAT masks, TO_DATE reading localised names, the dotted meridian (A.M.) and its case variants in a non-English language (real French prints `AM Am AM AM` for `AM Am am A.M.`), the column width of a date format whose names are longer than the English ones, the marker position of ORA-12702 in a number TO_CHAR (real: column 0; the date TO_CHAR marks the FROM table, which is what the simulator does for both), ORA-01856 for TO_DATE with a BC date (the simulator builds a garbled year), the ISDEPRECATED flag of V$NLS_VALID_VALUES, the calendar names. NLS_INSTANCE_PARAMETERS lists NULLs for unset parameters like the real box (unmeasured per parameter).
 `firewall sniffer` is built: an enabled sniffer makes its interface a passive tap that inspects every IPv4 frame it receives (whoever it is addressed to) with the application list, IPS sensor, antivirus, web filter and file filter profiles it names, through the same `inspectedFlowOf` and `firstBlocking` as a policy, honours the host, port and protocol filters, and LOGS the security event without ever forwarding or answering. Refused with the reason: IPv6, non-IP, VLAN, DSRI, IP threat feed, DoS anomaly, email filter, DLP and `logtraffic all`. The interface is not required to be in sniffer mode (the real box asks for `ips-sniffer-mode`).
@@ -6777,7 +6800,7 @@ ORA-00942, ORA-01722, ORA-00001, ORA-00979 and ORA-30562 now speak 19c (measured
 
 
 - [oracle-public-synonyms] Measured on the real 19.9 container (battery b46): DBA_OBJECTS lists the PUBLIC synonyms of the dictionary (CAT, COL, DICT, DICTIONARY, IND, SEQ, SYN, TAB and the thousands of others) and the SYS views behind them; the simulator lists none of them, so `select object_type, owner from dba_objects where object_name in ('TAB','CAT')` answers no rows where the real box answers one VIEW owned by SYS and two PUBLIC synonyms. Not closed: the enumerator has no registry of dictionary synonyms to read from, and inventing a subset would make DBA_OBJECTS, DBA_SYNONYMS and name resolution disagree.
-- [rman-batch] Measured on RMAN 23.26.4 and not closed (probe `probe-rman-batch-echo-and-set-echo-measured-on-rman-23` covers stdin and cmdfile echo, SET ECHO, the closing lines): the RUN-block and stored-script continuation prompts in piped input (`2> `), the `RMAN Client Diagnostic Trace file` line the real tool prints after each error stack and `RMAN Command Id` lines, the `**end-of-file**` line, and the exact count of `RMAN Client Diagnostic Trace file` lines. Done: a cmdfile is parsed before it runs (a syntax error on any line shows the lines up to it and runs nothing), the first runtime failure ends it, blank lines are numbered (probe `probe-rman-cmdfile-parse-and-stop-measured-on-rman-23`); statements spread over several lines are not pre-parsed.
+- [rman-batch] Measured on RMAN 23.26.4 and not closed (probe `probe-rman-batch-echo-and-set-echo-measured-on-rman-23` covers stdin and cmdfile echo, SET ECHO, the closing lines): the `RMAN Client Diagnostic Trace file` line the real tool prints after each error stack and `RMAN Command Id` lines, and the exact count of `RMAN Client Diagnostic Trace file` lines. Done: the echo of piped input follows 19c (probe `probe-rman-piped-input-echo-measured-on-19c`); a cmdfile is parsed before it runs (a syntax error on any line shows the lines up to it and runs nothing), the first runtime failure ends it, blank lines are numbered (probe `probe-rman-cmdfile-parse-and-stop-measured-on-rman-23`); statements spread over several lines are not pre-parsed.
 
 - [rman-filesperset] FILESPERSET is built for datafile, tablespace and database backups (probe `probe-rman-filesperset-measured-on-rman-23`; files go largest first to the least loaded set that has room, sets are listed by decreasing load, RMAN-06018 on a duplicate, RMAN-06580 with AS COPY). Not built: the per-container grouping of a CDB (a set never mixes CDB$ROOT and PDB files on the reference container; the simulator's database is not a CDB), and `backup archivelog ... filesperset n`.
 
@@ -7603,3 +7626,53 @@ Les catalogues prives virtuels (`GRANT CATALOG`, `CREATE VIRTUAL CATALOG`) repon
 `probe-oracle-sqlplus-silencieux-et-rman-a-froid.test.ts`, cas « 60 sauvegardes de suite laissent la boucle d'evenements respirer » : le plus
 long silence mesure est de 452 ms seul dans son processus, avant comme apres le catalogue de recuperation (`git stash`). La borne du test
 est 150 ms ; reste a profiler si c'est le cout du premier demarrage de l'instance ou une sauvegarde qui ne rend pas la main.
+
+### [linux] Vingt commandes ecrivent `Name or service not known` sans connaitre la cause
+Sans serveur de noms, glibc interroge 127.0.0.1 et rend `EAI_AGAIN` : `ping`, `ssh`, `wget`, `nc`, `traceroute`, `telnet`, `radclient`... disent
+alors `Temporary failure in name resolution`. La source DNS du NSS rend bien `TRYAGAIN` et `getAddrInfo` (`linux/nss/HostLookup.ts`) la bonne
+phrase (lue par `getent`, `hostname`, `host`, chronyd), mais `resolveHostname()` ne rend qu'une adresse ou `null` et une vingtaine de commandes
+ecrivent la phrase en dur (`grep "Name or service not known" src/`). **Pourquoi ce n'est pas ferme** : le port de resolution partage par toutes
+les commandes doit d'abord rendre la cause, chantier de la taille d'un sous-systeme.
+
+### [linux] chronyd ne remplace pas une source devenue injoignable
+Un nom est resolu au demarrage et reessaye tant qu'il manque (`ChronyNameResolution`), mais ni `NSR_HandleBadSource` (nouvelle resolution d'une
+source muette, au plus toutes les 7 x 2^9 s), ni la directive `refresh`, ni `chronyc refresh` ne relancent la resolution d'un nom deja resolu, et un
+`pool` garde au plus `maxsources` adresses au lieu d'en essayer le double. **Pourquoi ce n'est pas ferme** : `ntp_core.c` decide qu'une source est
+mauvaise d'apres des compteurs que l'agent NTP partage ne tient pas.
+
+### [logrotate] `/etc/cron.daily/logrotate` n'est pas pose
+
+Le paquet jammy (3.19.0-1ubuntu1.1) livre `/etc/cron.daily/logrotate` a cote de `logrotate.timer` (liste de fichiers de
+packages.ubuntu.com). Le minuteur et le service sont poses, avec le texte des `examples/` de logrotate 3.19.0 ; le script de
+cron, lui, est une version de Debian qui differe de `examples/logrotate.cron`, et son texte n'a pas pu etre lu
+(archive.ubuntu.com, deb.debian.org et salsa.debian.org refuses d'ici). Il ne change rien sur une machine sous systemd, ou
+c'est le minuteur qui tourne. A poser des que le texte est lisible.
+
+### [linux] cron, at et `mail` deposent un courriel meme quand Postfix est arrete
+
+`sendmail` (rsyslog `ommail`, ligne de commande) passe par le `maildrop` de Postfix 3.6.4 et attend le demarrage du service,
+visible par `mailq`. cron, at et `mail` ecrivent encore directement dans la boite (`linux/mail/MailContent.ts` face a
+`linux/mail/Sendmail.ts`), donc le message arrive sans Postfix. De plus les ports 587 et 465 sont ouverts, alors que le
+`master.cf` livre les laisse en commentaire. **Pourquoi ce n'est pas ferme** : une vingtaine de sondes de cron et d'at lisent
+la boite sans demarrer Postfix ; les faire passer par la file demande de les revoir une a une.
+
+
+### [powershell] trois ecarts mesures en ecrivant le chapitre 23 du livre Syslog
+
+`Get-Command ssh` et `Get-Command scp` ne trouvent rien alors que les programmes s'executent ; entre deux requetes web
+identiques attendues dans une meme instruction, un effet de bord ne se voit pas dans la seconde reponse (`latestReply`) ;
+`ConvertFrom-Json -DateKind` n'existe pas. **Pourquoi ce n'est pas ferme** : les deux premiers viennent du rejeu des
+instructions et de l'absence de table des applications Windows, deux chantiers a part ; le troisieme est a prendre avec eux.
+
+### [vrp] `ssh client first-time enable` est accepte et ignore
+
+Mesure le 2026-12-23 : depuis un `router-huawei` neuf, `stelnet 10.0.0.2` accepte la
+cle d'hote inconnue sans condition, et `RouterManagementService` jette
+`ssh client first-time ...`. La reference Huawei (« SSH Configuration Commands »,
+S220/S310 V600R023C00, lue par extraits de moteur de recherche) dit la fonction
+desactivee par defaut : sans elle, le client STelnet echoue a la premiere connexion.
+
+Bloque par l'autorite : les textes exacts de l'echec et des questions d'enregistrement
+de la cle ne sont pas lisibles (`support.huawei.com` repond 403 aux acces automatises,
+et les pages de `info.support.huawei.com` y renvoient). Deposer le PDF de la reference
+AR dans `official_docs/` permet de le fermer.

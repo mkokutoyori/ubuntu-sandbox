@@ -12,6 +12,7 @@
 
 
 
+import { indexOwnerOf, indexedTableSchemaOf } from '../../engine/storage/BaseStorage';
 import type { CellValue, IndexMeta, StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
 import type { OracleStorage } from '../OracleStorage';
 import { hostNowDate } from '../time/OracleHostClock';
@@ -321,25 +322,25 @@ export class StatisticsManager {
     ));
 
     // Per-index stats — real cost-model heuristics rather than constants.
-    for (const idx of this.storage.getIndexes(owner)) {
-      if (idx.tableName.toUpperCase() !== tableName) continue;
-      const whole = this.indexStatisticsOf(owner, idx, meta, rows, avgRowLen, now, sampleRatio);
-      this.partitionIndexStats.delete(`${owner}.${idx.name}`);
+    for (const idx of this.storage.getIndexes(owner, tableName)) {
+      const indexOwner = indexOwnerOf(idx, owner);
+      const whole = this.indexStatisticsOf(indexOwner, idx, meta, rows, avgRowLen, now, sampleRatio);
+      this.partitionIndexStats.delete(`${indexOwner}.${idx.name}`);
       if (idx.local && meta.partitioning) {
         const parts = meta.partitioning.partitions.map((partition, position) => ({
           partitionName: partition.name, position: position + 1,
-          stats: this.indexStatisticsOf(owner, idx, meta, rows.filter(row => locatePartition(meta, row) === position), avgRowLen, now, sampleRatio),
+          stats: this.indexStatisticsOf(indexOwner, idx, meta, rows.filter(row => locatePartition(meta, row) === position), avgRowLen, now, sampleRatio),
         }));
-        this.partitionIndexStats.set(`${owner}.${idx.name}`, parts);
+        this.partitionIndexStats.set(`${indexOwner}.${idx.name}`, parts);
         const leafBlocks = parts.reduce((sum, p) => sum + p.stats.leafBlocks, 0);
-        this.indexStats.set(`${owner}.${idx.name}`, new IndexStatistics(
-          owner, idx.name, tableName, Math.max(...parts.map(p => p.stats.bLevel)), leafBlocks, whole.distinctKeys,
+        this.indexStats.set(`${indexOwner}.${idx.name}`, new IndexStatistics(
+          indexOwner, idx.name, tableName, Math.max(...parts.map(p => p.stats.bLevel)), leafBlocks, whole.distinctKeys,
           Math.max(1, Math.round(leafBlocks / whole.distinctKeys)), whole.avgDataBlocksPerKey,
           parts.reduce((sum, p) => sum + p.stats.clusterFactor, 0), whole.numRows, whole.sampleSize, now,
         ));
         continue;
       }
-      this.indexStats.set(`${owner}.${idx.name}`, whole);
+      this.indexStats.set(`${indexOwner}.${idx.name}`, whole);
     }
     return true;
   }
@@ -348,11 +349,12 @@ export class StatisticsManager {
   gatherIndexStats(ownerIn: string, indexName: string): void {
     const owner = ownerIn.toUpperCase();
     const idx = this.storage.getIndexes(owner).find(candidate => candidate.name === indexName.toUpperCase());
-    const meta = idx === undefined ? undefined : this.storage.getTableMeta(owner, idx.tableName.toUpperCase());
+    const tableOwner = idx === undefined ? owner : indexedTableSchemaOf(idx, owner);
+    const meta = idx === undefined ? undefined : this.storage.getTableMeta(tableOwner, idx.tableName.toUpperCase());
     if (idx === undefined || meta === undefined || idx.local || meta.partitioning) return;
-    const rows = this.storage.getRows(owner, meta.name);
+    const rows = this.storage.getRows(tableOwner, meta.name);
     const now = hostNowDate();
-    const avgRowLen = meta.columns.reduce((sum, column, index) => sum + this.columnStatisticsOf(owner, meta.name, column, rows.map(row => row[index]), now, 1).avgColLen, 0);
+    const avgRowLen = meta.columns.reduce((sum, column, index) => sum + this.columnStatisticsOf(tableOwner, meta.name, column, rows.map(row => row[index]), now, 1).avgColLen, 0);
     this.indexStats.set(`${owner}.${idx.name}`, this.indexStatisticsOf(owner, idx, meta, rows, avgRowLen, now, 1));
   }
 

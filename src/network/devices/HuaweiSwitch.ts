@@ -161,6 +161,8 @@ export class HuaweiSwitch extends Switch {
     return this._huaweiDebugService;
   }
 
+  protected override getVtyDebugSource(): HuaweiDebugService { return this.getHuaweiDebugService(); }
+
   protected override handleFrame(portName: string, frame: EthernetFrame): void {
     if (frame.etherType === ETHERTYPE_LLDP) {
       if (this.isL2ProtocolTunneled(portName, 'lldp')) { super.handleFrame(portName, frame); return; }

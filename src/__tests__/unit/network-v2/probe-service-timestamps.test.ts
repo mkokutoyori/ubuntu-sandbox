@@ -195,7 +195,7 @@ describe('service timestamps — la ligne écrite', () => {
     await r.executeCommand('ntp master 5');
     // Référence : le même banc, sans NTP, garde le `*` — sinon un banc
     // mal monté et un marqueur cassé se ressembleraient.
-    expect(await messageDeLien(r)).toMatch(/^ [A-Z][a-z]{2} /);
+    expect(await messageDeLien(r)).toMatch(/^[A-Z][a-z]{2} /);
 
     const temoin = await routeur();
     await temoin.executeCommand('service timestamps log datetime');

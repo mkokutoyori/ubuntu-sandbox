@@ -167,10 +167,21 @@ const EVTX_DIR = 'C:\\Windows\\System32\\winevt\\Logs';
 export interface EvtxFilesystem {
   mkdirp(absPath: string): void;
   createFile(absPath: string, content: string): { ok: boolean; error?: string };
+  createDeferredFile(absPath: string, produce: () => string, declaredSize: number): { ok: boolean; error?: string };
   /** Optionnel : `wevtutil epl` refuse d'écraser sans `/ow:true`. */
   exists?(absPath: string): boolean;
   /** Optionnel : `wevtutil qe /lf:` relit un fichier exporté. */
   readFile?(absPath: string): { ok: boolean; content?: string; error?: string };
+}
+
+const BOOT_LOGS = ['system', 'security'];
+
+export interface SavedEventLogs {
+  readonly logs: ReadonlyArray<Omit<EventLogMetadata, 'created' | 'entries'> & {
+    readonly created: Date | string;
+    readonly entries: ReadonlyArray<Omit<EventLogEntry, 'timeGenerated'> & { readonly timeGenerated: Date | string }>;
+  }>;
+  readonly nextRecordId: number;
 }
 
 export class PSEventLogProvider {
@@ -192,6 +203,7 @@ export class PSEventLogProvider {
   /** Per-instance RecordId counter (see RECORD_ID_BASE note above). */
   private recordId = RECORD_ID_BASE;
   private nextIndex = (): number => this.recordId++;
+  private readonly bootEntries: ReadonlySet<EventLogEntry>;
   /** Windows filesystem the `.evtx` files are written onto, when wired. */
   private fs: EvtxFilesystem | null = null;
 
@@ -244,6 +256,25 @@ export class PSEventLogProvider {
       logName: 'ForwardedEvents', created: simulationDate(), maxSizeKB: 20480, overflow: 'OverwriteOlder',
       entries: [],
     });
+    this.bootEntries = new Set(BOOT_LOGS.flatMap((name) => this.logs.get(name)?.entries ?? []));
+  }
+
+  savedLogs(): SavedEventLogs {
+    return { logs: [...this.logs.values()].map((meta) => ({ ...meta, entries: [...meta.entries] })), nextRecordId: this.recordId };
+  }
+
+  restoreLogs(saved: SavedEventLogs, startedAgain: boolean): void {
+    const boot = startedAgain ? BOOT_LOGS.map((name) => ({ name, entries: (this.logs.get(name)?.entries ?? []).filter((entry) => this.bootEntries.has(entry)) })) : [];
+    this.logs = new Map(saved.logs.map((meta) => [meta.logName.toLowerCase(), {
+      ...meta,
+      created: new Date(meta.created),
+      entries: meta.entries.map((entry) => ({ ...entry, timeGenerated: new Date(entry.timeGenerated) })),
+    }]));
+    this.recordId = saved.nextRecordId;
+    for (const { name, entries } of boot) {
+      this.logs.get(name)?.entries.push(...entries.map((entry) => ({ ...entry, index: this.nextIndex() })));
+    }
+    this.materialize();
   }
 
   /**
@@ -320,7 +351,7 @@ export class PSEventLogProvider {
       keywordsFilter: meta.keywordsFilter ?? null,
       numberOfLogRecords: meta.entries.length,
       oldestRecordNumber: indexes.length ? Math.min(...indexes) : 0,
-      fileSize: renderEvtx(meta).length,
+      fileSize: this.evtxSizeOf(meta),
       created: meta.created,
       lastWriteTime: meta.entries.length
         ? meta.entries[meta.entries.length - 1].timeGenerated
@@ -464,8 +495,24 @@ export class PSEventLogProvider {
   private materialize(): void {
     if (!this.fs) return;
     for (const meta of this.logs.values()) {
-      this.fs.createFile(this.evtxPathOf(meta), renderEvtx(meta));
+      this.recordBytes.set(meta, recordBytesOf(meta.entries));
+      this.materializeLog(meta);
     }
+  }
+
+  private readonly recordBytes = new WeakMap<EventLogMetadata, number>();
+
+  private resizeRecords(meta: EventLogMetadata, delta: number): void {
+    const known = this.recordBytes.get(meta);
+    if (known !== undefined) this.recordBytes.set(meta, known + delta);
+  }
+
+  private evtxSizeOf(meta: EventLogMetadata): number {
+    return evtxHeader(meta).length + (this.recordBytes.get(meta) ?? recordBytesOf(meta.entries));
+  }
+
+  private materializeLog(meta: EventLogMetadata): void {
+    this.fs?.createDeferredFile(this.evtxPathOf(meta), () => renderEvtx(meta), this.evtxSizeOf(meta));
   }
 
   /**
@@ -523,8 +570,9 @@ export class PSEventLogProvider {
       ...(userSid === undefined ? {} : { userSid }),
     };
     meta.entries.push(entry);
+    this.resizeRecords(meta, renderRecord(entry).length);
     this.announceSource(meta.logName, source);
-    this.materialize();
+    this.materializeLog(meta);
     if (this.forwarder && key !== 'forwardedevents') this.forwarder(meta.logName, entry);
     if (this.bus && this.deviceId) {
       const sevMap: Record<EntryType, { name: 'informational' | 'warnings' | 'errors' | 'critical' | 'notifications'; num: number }> = {
@@ -563,6 +611,7 @@ export class PSEventLogProvider {
       entry.message = boot.message;
       entry.data = boot.data;
     }
+    this.materialize();
   }
 
   private capacityOf(meta: EventLogMetadata): number {
@@ -582,7 +631,7 @@ export class PSEventLogProvider {
     const capacity = this.capacityOf(meta);
     if (meta.entries.length < capacity) return true;
     if (meta.overflow !== 'DoNotOverwrite') {
-      meta.entries.splice(0, meta.entries.length - capacity + 1);
+      this.resizeRecords(meta, -recordBytesOf(meta.entries.splice(0, meta.entries.length - capacity + 1)));
       return true;
     }
     if (meta.autoBackup !== true) return false;
@@ -597,6 +646,7 @@ export class PSEventLogProvider {
       this.fs.createFile(`${directory}\\${name}`, renderEvtx(meta));
     }
     meta.entries = [];
+    this.recordBytes.set(meta, 0);
   }
 
   private clearedHook: ((logName: string, backupPath: string | null) => void) | null = null;
@@ -746,18 +796,17 @@ export class PSEventLogProvider {
  * `type`-able plain-text projection of the record stream instead.
  */
 function renderEvtx(meta: EventLogMetadata): string {
-  const lines = [
-    `# Windows Event Log: ${meta.logName}`,
-    `# Records: ${meta.entries.length}  MaxSize: ${meta.maxSizeKB} KB  Retention: ${meta.overflow}`,
-    '',
-  ];
-  for (const e of meta.entries) {
-    lines.push(
-      `Record #${e.index}  ${e.timeGenerated.toISOString()}  [${e.entryType}]`,
-      `  Source: ${e.source}  Event ID: ${e.eventId}  Category: ${e.category}`,
-      `  ${e.message.split('\n')[0]}`,
-      '',
-    );
-  }
-  return lines.join('\n');
+  return evtxHeader(meta) + meta.entries.map(renderRecord).join('');
 }
+
+function evtxHeader(meta: EventLogMetadata): string {
+  return `# Windows Event Log: ${meta.logName}\n# Records: ${meta.entries.length}  MaxSize: ${meta.maxSizeKB} KB  Retention: ${meta.overflow}\n`;
+}
+
+function renderRecord(e: EventLogEntry): string {
+  return `\nRecord #${e.index}  ${e.timeGenerated.toISOString()}  [${e.entryType}]\n`
+    + `  Source: ${e.source}  Event ID: ${e.eventId}  Category: ${e.category}\n`
+    + `  ${e.message.split('\n')[0]}\n`;
+}
+
+const recordBytesOf = (entries: readonly EventLogEntry[]): number => entries.reduce((bytes, entry) => bytes + renderRecord(entry).length, 0);

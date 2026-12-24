@@ -1,6 +1,7 @@
 import type { ColumnMeta, ResultSet } from '../../engine/executor/ResultSet';
+import type { Scalar } from '../plsql';
 import type { SQLBaseType } from '../../engine/catalog/DataType';
-import type { OracleNetColumn, OracleNetResult } from '@/network/oracle-net/wire/OracleNetCall';
+import type { OracleNetBind, OracleNetColumn, OracleNetResult } from '@/network/oracle-net/wire/OracleNetCall';
 
 function describedColumn(column: ColumnMeta): OracleNetColumn {
   const type = column.dataType as ColumnMeta['dataType'] | string | undefined;
@@ -44,4 +45,14 @@ export function resultSetOf(result: OracleNetResult): ResultSet {
     message: result.message,
     report: result.report,
   };
+}
+
+export type SqlPlusBinds = Map<string, { type: string; value: Scalar }>;
+
+export function wireBindsOf(binds: SqlPlusBinds): OracleNetBind[] {
+  return [...binds].map(([name, { type, value }]) => ({ name, type, value }));
+}
+
+export function bindMapOf(binds: readonly OracleNetBind[]): SqlPlusBinds {
+  return new Map(binds.map(({ name, type, value }) => [name, { type, value: value as Scalar }]));
 }

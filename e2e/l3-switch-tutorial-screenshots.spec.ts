@@ -77,8 +77,8 @@ async function buildLab(page: Page): Promise<Lab> {
     // PC2 gets a static IP in VLAN 20 via the standard Linux net stack
     // (the simulator parses `ifconfig` / `ip route` like any host).
     // PC1 will fetch its lease later via dhclient.
-    await exec(pc2, `ifconfig ${pc2Port} 10.0.20.100 netmask 255.255.255.0`);
-    await exec(pc2, 'ip route add default via 10.0.20.1');
+    await exec(pc2, `sudo ifconfig ${pc2Port} 10.0.20.100 netmask 255.255.255.0`);
+    await exec(pc2, 'sudo ip route add default via 10.0.20.1');
 
     return { sw, pc1, pc2 };
   });
@@ -102,6 +102,16 @@ async function typeCmd(page: Page, command: string, settleMs = 350): Promise<voi
   await input.click();
   await input.fill(command);
   await input.press('Enter');
+  await page.waitForTimeout(settleMs);
+}
+
+async function typeSudo(page: Page, command: string, settleMs: number): Promise<void> {
+  await typeCmd(page, `sudo ${command}`, 400);
+  const password = page.locator('input[type="password"]').last();
+  if (await password.isVisible().catch(() => false)) {
+    await password.fill('admin');
+    await password.press('Enter');
+  }
   await page.waitForTimeout(settleMs);
 }
 
@@ -137,7 +147,7 @@ test.describe('L3 switch tutorial — screenshots', () => {
 
     // Figure 4 — PC1 obtains a DHCP lease from the L3 switch.
     await openTerminal(page, lab.pc1);
-    await typeCmd(page, 'dhclient -v eth0', 1500);
+    await typeSudo(page, 'dhclient -v eth0', 1500);
     await expect(page.locator('[data-testid="terminal-modal"]')
       .getByText(/DHCPACK of 10\.0\.10\./)).toBeVisible({ timeout: 8_000 });
     await page.screenshot({ path: `${OUT}/04-pc1-dhclient.png`, fullPage: false });

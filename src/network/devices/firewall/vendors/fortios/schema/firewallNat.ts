@@ -1,9 +1,10 @@
+import { subnetSpanning } from '@/network/core/SubnetRange';
 import * as rejections from './rejections';
-import { VIP_REFERENCE_ATTRIBUTES } from './firewallVipReference';
+import { forwardsVipPorts, isServerBalancedVip, isStaticNatVip, VIP_REFERENCE_ATTRIBUTES, vipQuicSettings } from './firewallVipReference';
 import { ipToUint32 as ipv4Number } from '../../../../../core/ip';
 import {
   address, choice, count, enable, reference, refList, text, word,
-  type FortiBalancedVipPatch, type FortiObjectView, type FortiTableSpec,
+  type FortiAttributeSpec, type FortiBalancedVipPatch, type FortiObjectView, type FortiTableSpec,
 } from './types';
 
 const INTERFACE_TARGETS = ['system interface', 'system zone', 'system sdwan zone'];
@@ -30,10 +31,6 @@ const NO_DNS_ALG = 'a dns-translation VIP rewrites the address inside a DNS repl
   + 'transit path. None exists here, so the type would be accepted and translate '
   + 'nothing.';
 
-function isStaticNat(object: FortiObjectView): boolean {
-  return object.effective('type')[0] === 'static-nat';
-}
-
 function vipIngressInterfaces(object: FortiObjectView): string[] {
   const bound = [...object.effective('extintf')].filter(name => name !== 'any');
   const filtered = [...object.effective('srcintf-filter')].filter(name => name !== 'any');
@@ -51,6 +48,8 @@ const REALSERVERS: FortiTableSpec = {
   accessGroup: 'fwgrp',
   renderOrder: 151,
   help: 'Configure the real servers behind a load-balancing virtual IP.',
+  availableWhen: isServerBalancedVip,
+  getAfter: 'extport',
   attributes: [
     address('ip', 'Real server address.'),
     count('port', 'Real server port. 0 keeps the port the client dialled.',
@@ -113,28 +112,25 @@ export const LDB_MONITOR: FortiTableSpec = {
   },
 };
 
-function isBalancedVip(object: FortiObjectView): boolean {
-  return object.effective('type')[0] === 'server-load-balance';
-}
-
 function isAccessProxyVip(object: FortiObjectView): boolean {
   return object.effective('type')[0] === 'access-proxy';
 }
 
 function servesTls(object: FortiObjectView): boolean {
-  return isBalancedVip(object) || isAccessProxyVip(object);
+  return isServerBalancedVip(object) || isAccessProxyVip(object);
 }
 
 function isFqdnVip(object: FortiObjectView): boolean {
   return object.effective('type')[0] === 'fqdn';
 }
 
-function forwardsPorts(object: FortiObjectView): boolean {
-  return isStaticNat(object) && object.effective('portforward')[0] === 'enable';
+function hasExternalPort(object: FortiObjectView): boolean {
+  if (isServerBalancedVip(object)) return (object.effective('server-type')[0] ?? '') !== '';
+  return forwardsVipPorts(object) || isAccessProxyVip(object);
 }
 
-function hasExternalPort(object: FortiObjectView): boolean {
-  return forwardsPorts(object) || servesTls(object);
+function servesNat64(object: FortiObjectView): boolean {
+  return object.effective('nat64')[0] === 'enable';
 }
 
 function isBlockPool(object: FortiObjectView): boolean {
@@ -144,7 +140,7 @@ function isBlockPool(object: FortiObjectView): boolean {
 function hasSourceRange(object: FortiObjectView): boolean {
   const type = object.effective('type')[0];
   return type === 'fixed-port-range' || type === 'one-to-one'
-    || type === 'port-block-allocation';
+    || (type === 'port-block-allocation' && !servesNat64(object));
 }
 
 function portNumber(raw: string | undefined, fallback: number): number {
@@ -159,6 +155,8 @@ function protocolNumber(name: string | undefined): number {
   if (name === 'icmp') return 1;
   return 0;
 }
+
+const SESSION_QUOTAS = [['tcp-session-quota', 'TCP', 6], ['udp-session-quota', 'UDP', 17], ['icmp-session-quota', 'ICMP', 1]] as const;
 
 export const FIREWALL_IPPOOL: FortiTableSpec = {
   path: ['firewall', 'ippool'],
@@ -192,6 +190,8 @@ export const FIREWALL_IPPOOL: FortiTableSpec = {
         '0.0.0.0'),
       availableWhen: hasSourceRange,
     },
+    { ...count('startport', 'First port number (inclusive) in the range for the address pool.', 1024, 65535, 5117), availableWhen: isBlockPool },
+    { ...count('endport', 'Final port number (inclusive) in the range for the address pool.', 1024, 65535, 65533), availableWhen: isBlockPool },
     {
       ...count('block-size', 'Number of addresses in a block.', 64, 4096, 128),
       availableWhen: isBlockPool,
@@ -209,9 +209,18 @@ export const FIREWALL_IPPOOL: FortiTableSpec = {
       + 'is added to a policy.', true),
     reference('arp-intf', 'Select an interface from available options that will reply '
       + 'to ARP requests.', INTERFACE_TARGETS),
-    reference('associated-interface', 'Associated interface name.', INTERFACE_TARGETS),
+    { ...reference('associated-interface', 'Associated interface name.', INTERFACE_TARGETS), availableWhen: (object) => !servesNat64(object) },
     text('comments', 'Comment.'),
-    enable('nat64', 'Enable/disable NAT64.'),
+    { ...enable('nat64', 'Enable/disable NAT64.'), availableWhen: (object) => isBlockPool(object) || object.effective('type')[0] === 'overload' },
+    { ...enable('add-nat64-route', 'Enable/disable adding NAT64 route.', true), availableWhen: servesNat64 },
+    ...SESSION_QUOTAS.map(([name, label]) => (
+      { ...count(name, `Maximum number of concurrent ${label} sessions allowed per client.`, 0, 2097000, 0), availableWhen: isBlockPool })),
+    {
+      ...choice('subnet-broadcast-in-ippool', 'Enable/disable inclusion of the subnetwork address and broadcast IP address in the NAT64 IP pool.', [
+        { keyword: 'disable', description: 'Do not include the subnetwork address and broadcast IP address in the NAT64 IP pool.' },
+      ], ''),
+      defaultValue: [''], unsetWhenEmpty: true, availableWhen: servesNat64,
+    },
   ],
   onCommit(object, context) {
     const start = object.effective('startip')[0] ?? '0.0.0.0';
@@ -220,6 +229,9 @@ export const FIREWALL_IPPOOL: FortiTableSpec = {
     const end = object.effective('endip')[0] ?? start;
     if (end !== '0.0.0.0' && ipv4Number(end) < ipv4Number(start)) {
       return 'The endip is smaller than the startip\nobject check operator error, -73, discard the setting';
+    }
+    if (servesNat64(object) && subnetSpanning(start, end === '0.0.0.0' ? start : end) === null) {
+      return 'IP range must be a subnet for NAT64\nobject check operator error, -139, discard the setting';
     }
     const ranged = hasSourceRange(object);
     const sourceStart = object.effective('source-startip')[0];
@@ -237,7 +249,12 @@ export const FIREWALL_IPPOOL: FortiTableSpec = {
       pbaTimeout: portNumber(object.effective('pba-timeout')[0], 30),
       permitAnyHost: object.effective('permit-any-host')[0] === 'enable',
       arpReply: object.effective('arp-reply')[0] !== 'disable',
-      nat64: object.effective('nat64')[0] === 'enable',
+      nat64: servesNat64(object),
+      excludesSubnetEnds: servesNat64(object) && object.effective('subnet-broadcast-in-ippool')[0] === 'disable',
+      startPort: portNumber(object.effective('startport')[0], 5117),
+      endPort: portNumber(object.effective('endport')[0], 65533),
+      sessionQuotas: new Map(SESSION_QUOTAS.map(([name, , protocol]) => [protocol, portNumber(object.effective(name)[0], 0)])),
+      addNat64Route: object.effective('add-nat64-route')[0] !== 'disable',
       arpInterface: object.effective('arp-intf')[0] || undefined,
       associatedInterface: object.effective('associated-interface')[0] || undefined,
       comment: object.effective('comments')[0] || undefined,
@@ -257,6 +274,21 @@ function sslOffloadOf(object: FortiObjectView): FortiBalancedVipPatch['sslOffloa
   };
 }
 
+const VIP_ORDER: readonly string[] = [
+  'name', 'id', 'uuid', 'comment', 'type', 'server-type', 'src-filter', 'service', 'extip', 'h3-support', 'nat44', 'nat46', 'mappedip',
+  'mapped-addr', 'extintf', 'arp-reply', 'nat-source-vip', 'portforward', 'gratuitous-arp-interval', 'srcintf-filter', 'http-ip-header',
+  'ssl-client-rekey-count', 'monitor', 'color', 'one-click-gslb-server', 'ldb-method', 'h2-support', 'http-redirect', 'persistence',
+  'protocol', 'extport', 'mappedport', 'portmapping-type', 'http-multiplex', 'max-embryonic-connections',
+];
+
+function inVipOrder(attributes: readonly FortiAttributeSpec[]): readonly FortiAttributeSpec[] {
+  const rank = (name: string): number => {
+    const at = VIP_ORDER.indexOf(name);
+    return at < 0 ? VIP_ORDER.length : at;
+  };
+  return [...attributes].sort((left, right) => rank(left.name) - rank(right.name));
+}
+
 export const FIREWALL_VIP: FortiTableSpec = {
   path: ['firewall', 'vip'],
   kind: 'table',
@@ -266,7 +298,7 @@ export const FIREWALL_VIP: FortiTableSpec = {
   accessGroup: 'fwgrp',
   renderOrder: 150,
   help: 'Configure virtual IP for IPv4.',
-  attributes: [
+  attributes: inVipOrder([
     { ...word('name', 'Virtual IP name.'), readOnly: true },
     { ...word('uuid', 'Universally Unique Identifier.'), quoted: false },
     text('comment', 'Comment.'),
@@ -290,7 +322,9 @@ export const FIREWALL_VIP: FortiTableSpec = {
         { keyword: 'tcp', description: 'Plain TCP.' },
         { keyword: 'udp', description: 'Plain UDP.' },
         { keyword: 'ip', description: 'Any IP protocol.' },
-      ], 'tcp'),
+      ], ''),
+      defaultValue: [''],
+      impliesOnSet: (values) => (values[0] === 'http' ? { extport: ['80'] } : {}),
       availableWhen: servesTls,
     },
     {
@@ -303,13 +337,13 @@ export const FIREWALL_VIP: FortiTableSpec = {
         { keyword: 'first-alive', description: 'The first live server, and it stays.' },
         { keyword: 'http-host', description: 'By the HTTP Host header.' },
       ], 'static'),
-      availableWhen: isBalancedVip,
+      availableWhen: isServerBalancedVip,
       unimplementedValues: { 'least-rtt': NO_RTT, 'http-host': NO_HTTP_HOST },
     },
     {
       ...refList('monitor', 'Health-check monitors a real server must pass.',
         ['firewall ldb-monitor']),
-      availableWhen: isBalancedVip,
+      availableWhen: isServerBalancedVip,
     },
     {
       name: 'extip', help: 'IP address or address range on the external interface.',
@@ -324,6 +358,7 @@ export const FIREWALL_VIP: FortiTableSpec = {
       name: 'mappedip', help: 'IP address or address range on the destination network '
         + 'to which the external IP address is mapped.',
       quoted: true, multiValue: true,
+      availableWhen: object => !isServerBalancedVip(object),
       rejects: rejections.invalidMappedRange,
       parts: [{
         name: 'mappedip', type: 'WORD', literal: 'A.B.C.D[-A.B.C.D]',
@@ -335,12 +370,12 @@ export const FIREWALL_VIP: FortiTableSpec = {
       ...reference('mapped-addr', 'Mapped FQDN address object.', ADDRESS_TARGETS),
       availableWhen: isFqdnVip,
     },
-    refList('extintf', 'Interface connected to the source network that receives the '
-      + 'packets that will be forwarded to the destination network.', INTERFACE_TARGETS),
+    { ...refList('extintf', 'Interface connected to the source network that receives the '
+      + 'packets that will be forwarded to the destination network.', INTERFACE_TARGETS), defaultValue: [''] },
     refList('srcintf-filter', 'Interfaces to which the VIP applies.', INTERFACE_TARGETS),
     enable('arp-reply', 'Enable to respond to ARP requests for this virtual IP address.',
       true),
-    { ...enable('portforward', 'Enable/disable port forwarding.'), availableWhen: isStaticNat },
+    { ...enable('portforward', 'Enable/disable port forwarding.'), availableWhen: isStaticNatVip },
     {
       ...choice('protocol', 'Protocol to use when forwarding packets.', [
         { keyword: 'tcp', description: 'TCP.' },
@@ -348,7 +383,7 @@ export const FIREWALL_VIP: FortiTableSpec = {
         { keyword: 'sctp', description: 'SCTP.' },
         { keyword: 'icmp', description: 'ICMP.' },
       ], 'tcp'),
-      availableWhen: forwardsPorts,
+      availableWhen: forwardsVipPorts,
     },
     {
       name: 'extport', help: 'Incoming port number range that you want to map to a '
@@ -372,14 +407,14 @@ export const FIREWALL_VIP: FortiTableSpec = {
         description: 'Mapped port or port range.',
       }],
       defaultValue: ['0'],
-      availableWhen: forwardsPorts,
+      availableWhen: forwardsVipPorts,
     },
     enable('nat-source-vip', 'Enable to prevent unintended servers from using a virtual '
       + 'IP, forcing the source address of traffic to the external IP of the VIP.'),
     count('color', 'Color of icon on the GUI.', 0, 32, 0),
     ...VIP_REFERENCE_ATTRIBUTES,
-  ],
-  children: [REALSERVERS],
+  ]),
+  children: [vipQuicSettings('vip', 150.1, { getAfter: 'extip' }), REALSERVERS],
   onCommit(object, context) {
     const kind = object.effective('type')[0] ?? 'static-nat';
     const external = splitRange(object.effective('extip')[0] ?? '');
@@ -402,6 +437,7 @@ export const FIREWALL_VIP: FortiTableSpec = {
     }
 
     if (kind === 'server-load-balance') {
+      if ((object.effective('server-type')[0] ?? '') === '') return "Attribute 'server-type' MUST be set.";
       const servers = object.childEntries('realservers').map(entry => ({
         id: entry.key,
         address: entry.effective('ip')[0] ?? '',
@@ -508,7 +544,7 @@ export const FIREWALL_CENTRAL_SNAT_MAP: FortiTableSpec = {
     { ...refList('srcintf', 'Source interface name from available interfaces.',
       INTERFACE_TARGETS), checkedName: 'name' },
     { ...refList('dstintf', 'Destination interface name from available interfaces.',
-      INTERFACE_TARGETS), checkedName: 'name' },
+      INTERFACE_TARGETS), checkedName: 'name', availableWhen: (object: FortiObjectView) => object.effective('nat64')[0] !== 'enable' },
     { ...refList('orig-addr', 'IPv4 Original address.', ADDRESS_TARGETS), availableWhen: ipv4Map },
     { ...refList('dst-addr', 'IPv4 Destination address.', ADDRESS_TARGETS), availableWhen: ipv4Map },
     { ...refList('orig-addr6', 'IPv6 Original address.', ADDRESS6_TARGETS), availableWhen: ipv6Map },
@@ -526,21 +562,23 @@ export const FIREWALL_CENTRAL_SNAT_MAP: FortiTableSpec = {
     { ...enable('nat46', 'Enable/disable NAT46.'), availableWhen: ipv4Map },
     { ...enable('nat64', 'Enable/disable NAT64.'), availableWhen: ipv6Map },
     { ...refList('nat-ippool', 'Name of the IP pools to be used to translate addresses from available IP Pools.',
-      ['firewall ippool']), availableWhen: ipv4Map },
+      ['firewall ippool']), availableWhen: (object: FortiObjectView) => ipv4Map(object) || object.effective('nat64')[0] === 'enable' },
     { ...refList('nat-ippool6', 'IPv6 pools to be used for source NAT.', ['firewall ippool6']), availableWhen: object => ipv6Map(object) && object.effective('nat64')[0] !== 'enable' },
     enable('port-preserve', 'Enable/disable preservation of the original source port from source NAT if it has not been used.', true),
     {
-      name: 'nat-port', help: 'Translated port or port range.', quoted: false,
+      name: 'nat-port', help: 'Translated port or port range.', quoted: false, availableWhen: (object: FortiObjectView) => object.effective('nat64')[0] !== 'enable',
       parts: [{
         name: 'nat-port', type: 'WORD', literal: '<port>[-<port>]',
         description: 'Translated port or port range.',
       }],
       defaultValue: ['0'],
+      hidden: true,
     },
+    { ...count('dst-port', 'Destination port or port range (1 to 65535, 0 means any).', 0, 65535, 0), hidden: true, availableWhen: (object: FortiObjectView) => object.effective('nat64')[0] === 'enable' },
     text('comments', 'Comment.'),
   ],
   onCommit(object, context) {
-    const required = ['srcintf', 'dstintf', ...(object.effective('type')[0] === 'ipv6' ? ['orig-addr6', 'dst-addr6'] : ['orig-addr', 'dst-addr'])];
+    const required = ['srcintf', ...(object.effective('nat64')[0] === 'enable' ? [] : ['dstintf']), ...(object.effective('type')[0] === 'ipv6' ? ['orig-addr6', 'dst-addr6'] : ['orig-addr', 'dst-addr'])];
     for (const name of required) {
       if (object.effective(name).length === 0) return `Attribute '${name}' MUST be set.`;
     }
@@ -556,7 +594,9 @@ export const FIREWALL_CENTRAL_SNAT_MAP: FortiTableSpec = {
         originalAddresses: [...object.effective('orig-addr6')],
         destinationAddresses: [...object.effective('dst-addr6')],
         protocol: portNumber(object.effective('protocol')[0], 0),
-        pools: [...object.effective('nat-ippool6')],
+        nat64: servesNat64(object),
+        destinationPort: servesNat64(object) ? portNumber(object.effective('dst-port')[0], 0) : 0,
+        pools: [...object.effective(servesNat64(object) ? 'nat-ippool' : 'nat-ippool6')],
       });
       return undefined;
     }

@@ -40,12 +40,12 @@ async function laboratoire() {
   new Cable('lyon').connect(pcLyon.getPort('eth0')!, fgt2.getPort('port2')!);
 
   await taper(pcParis, [
-    'ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.10.1',
+    'sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.10.1',
   ]);
   await taper(pcLyon, [
-    'ip addr add 192.168.50.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.50.1',
+    'sudo ip addr add 192.168.50.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.50.1',
   ]);
 
   await taper(fgt1, [

@@ -73,7 +73,7 @@ describe('systemctl', () => {
   it('systemctl enable creates symlink message', async () => {
     await server.executeCommand('systemctl disable ssh');
     const out = await server.executeCommand('systemctl enable ssh');
-    expect(out).toBe('Created symlink /etc/systemd/system/multi-user.target.wants/ssh.service → /lib/systemd/system/ssh.service.');
+    expect(out).toBe('Created symlink /etc/systemd/system/sshd.service → /lib/systemd/system/ssh.service.\nCreated symlink /etc/systemd/system/multi-user.target.wants/ssh.service → /lib/systemd/system/ssh.service.');
   });
 
   it('systemctl enable on an enabled unit prints nothing', async () => {

@@ -11,14 +11,16 @@
  */
 
 import { OSProcess } from '../../os/OSProcess';
-import type { ProcessInfo, ProcessState } from '../LinuxProcessManager';
 import { defaultRlimits, type ResourceLimits } from '../limits/ResourceLimits';
+import { tokenizeCommand, type ProcessInfo, type ProcessState } from '../LinuxProcessManager';
 import { chooseAddressLayout, type AddressLayout } from './AddressSpace';
 
 export class LinuxProcess extends OSProcess implements ProcessInfo {
   // Re-declare for ProcessInfo structural compatibility (state type is
   // imported from the manager rather than from OSProcess).
   declare state: ProcessState;
+
+  titled: readonly string[] | null = null;
 
   addressLayout: AddressLayout = chooseAddressLayout(2);
 
@@ -39,11 +41,16 @@ export class LinuxProcess extends OSProcess implements ProcessInfo {
     });
     // Caller may pass cpuTime or priority overrides; honour them.
     this.cpuTime = init.cpuTime;
+    this.numThreads = init.numThreads ?? 1;
     if (typeof init.priority === 'number') this.priority = init.priority;
   }
 
   /** True when the process is in the given state. */
   is(state: ProcessState): boolean { return this.state === state; }
+
+  get argv(): readonly string[] {
+    return this.titled ?? tokenizeCommand(this.command);
+  }
 
   /** Match `ps -C` semantics (login shells expose comm as `-bash`). */
   matchesComm(name: string): boolean {

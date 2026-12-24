@@ -48,6 +48,7 @@ export interface DnsQueryOptions {
   readonly tls?: boolean;
   readonly dnssecOk?: boolean;
   readonly udpPayloadSize?: number;
+  readonly onTransaction?: (id: number) => void;
   readonly ednsOptions?: readonly EdnsOption[];
   /** Destination port override (`dig -p <port>`). Defaults to 53. */
   readonly port?: number;

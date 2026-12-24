@@ -111,7 +111,7 @@ async function laboratoire(opmode: 'nat' | 'transparent' = 'nat') {
   const pc = new LinuxPC('linux-pc', 'PC', -200, 0);
   new Cable('lan').connect(pc.getPort('eth0')!, fgt.getPort('port2')!);
   await taper(pc, [
-    'ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up',
+    'sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up',
   ]);
   await taper(fgt, [
     'config system interface',

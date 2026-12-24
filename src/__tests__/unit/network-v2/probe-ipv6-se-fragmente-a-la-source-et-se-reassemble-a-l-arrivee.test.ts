@@ -122,7 +122,7 @@ async function bench(): Promise<Bench> {
   windows.powerOn();
   windows.setCurrentUser('Administrator');
   new Cable('c1').connect(linux.getPort('eth0')!, windows.getPort('eth0')!);
-  await linux.executeCommand('ip -6 addr add fd00::1/64 dev eth0');
+  await linux.executeCommand('sudo ip -6 addr add fd00::1/64 dev eth0');
   await windows.executeCommand('netsh interface ipv6 add address "Ethernet0" fd00::7/64');
   windows.udpListen(UDP_PORT, 'probe', {});
   linux.udpListen(UDP_PORT, 'probe', {});
@@ -758,8 +758,8 @@ async function routed(egressMtuCommands: string[] = ['ipv6 mtu 1400']): Promise<
     'interface GigabitEthernet0/0', 'ipv6 address fd00:1::1/64', 'no shutdown', 'exit',
     'interface GigabitEthernet0/1', 'ipv6 address fd00:2::1/64', ...egressMtuCommands, 'no shutdown', 'end',
   ]) await router.executeCommand(command);
-  await linux.executeCommand('ip -6 addr add fd00:1::2/64 dev eth0');
-  await linux.executeCommand('ip -6 route add default via fd00:1::1 dev eth0');
+  await linux.executeCommand('sudo ip -6 addr add fd00:1::2/64 dev eth0');
+  await linux.executeCommand('sudo ip -6 route add default via fd00:1::1 dev eth0');
   await windows.executeCommand('netsh interface ipv6 add address "Ethernet0" fd00:2::7/64');
   await windows.executeCommand('netsh interface ipv6 add route ::/0 "Ethernet0" fd00:2::1');
   windows.udpListen(UDP_PORT, 'probe', {});
@@ -895,8 +895,8 @@ describe('the IPv6 MTU of an interface is one fact, read by the data plane and b
       'interface GE0/0/0', 'ipv6 enable', 'ipv6 address fd00:1::1/64', 'quit',
       'interface GE0/0/1', 'ipv6 enable', 'ipv6 address fd00:2::1/64', 'ipv6 mtu 1400', 'quit', 'return',
     ]) await router.executeCommand(command);
-    await linux.executeCommand('ip -6 addr add fd00:1::2/64 dev eth0');
-    await linux.executeCommand('ip -6 route add default via fd00:1::1 dev eth0');
+    await linux.executeCommand('sudo ip -6 addr add fd00:1::2/64 dev eth0');
+    await linux.executeCommand('sudo ip -6 route add default via fd00:1::1 dev eth0');
     await windows.executeCommand('netsh interface ipv6 add address "Ethernet0" fd00:2::7/64');
     await windows.executeCommand('netsh interface ipv6 add route ::/0 "Ethernet0" fd00:2::1');
     windows.udpListen(UDP_PORT, 'probe', {});
@@ -1264,7 +1264,7 @@ describe('tcpdump words the ICMPv6 errors that fragmentation and routing produce
     const capture = b.linux.executeCommand('sudo tcpdump -c 1 -nn -i eth0 icmp6');
     await settle();
     b.linux.sendUdpDatagram6(WINDOWS, 40123, 40000, 'x', 10);
-    expect(lines(await capture)[0]).toMatch(/fd00::7 > fd00::1: ICMP6, destination unreachable, unreachable port, fd00::7 udp port 40123, length \d+$/);
+    expect(lines(await capture)[0]).toMatch(/fd00::7 > fd00::1: ICMP6, destination unreachable, unreachable port, fd00::7 udp port 40123, length 66$/);
   });
 
   it('a hop limit that expires in a router draws "time exceeded in-transit for" the destination', async () => {

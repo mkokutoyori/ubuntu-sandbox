@@ -9,8 +9,8 @@
  *
  * The default entries (google, yahoo, bing, yandex, youtube, baidu, vimeo, the yt-* and translate ones) and the URL patterns, matched against
  * the request path, were captured from a FortiOS 7.6.2 image (`show webfilter search-engine`). The header strings of bing, youtube and
- * vimeo are not in the table (FortiOS inserts them itself, and what it inserts is not captured), so header mode applies only to an
- * engine that carries a string.
+ * vimeo are not in the table (FortiOS inserts them itself, and what it inserts is not captured), and `safesearch-str` does not exist in
+ * header mode on the box, so header mode inserts nothing.
  *
  * Measured before the change: 4 of 6 cases fall (the attribute and the table are refused, nothing is rewritten); the witness (no
  * safe-search on the profile, the request reaches the server untouched) and the request without the query code (nothing to rewrite)
@@ -45,8 +45,8 @@ async function lab(safeSearch: readonly string[], engine: readonly string[]) {
   const srv = new LinuxServer('linux-server', 'SRV', 200, 0);
   new Cable('lan').connect(pc.getPort('eth0')!, fgt.getPort('port2')!);
   new Cable('dmz').connect(fgt.getPort('port3')!, srv.getPort('eth0')!);
-  await type(pc, ['ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 192.168.10.1']);
-  await type(srv, ['ip addr add 192.168.20.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 192.168.20.1',
+  await type(pc, ['sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 192.168.10.1']);
+  await type(srv, ['sudo ip addr add 192.168.20.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 192.168.20.1',
     'systemctl start nginx', 'mkdir -p /etc/ssl/certs /etc/ssl/private',
     'openssl req -x509 -newkey rsa:1024 -keyout /etc/ssl/private/srv.key -out /etc/ssl/certs/srv.crt -days 365 -nodes -subj "/CN=192.168.20.10"',
     `sh -c 'printf "${SITE}" > /etc/nginx/sites-available/default'`,
@@ -96,9 +96,10 @@ describe('safe search rewrites the decrypted request', () => {
     expect(await search(pc)).toContain('uri=/search?q=cats&safe=active');
   });
 
-  it('header mode inserts the engine string as a header', async () => {
-    const { pc } = await lab(['header'], ENGINE('header', 'X-Safe-Flag: on'));
-    expect(await search(pc)).toContain('flag=on');
+  it('safesearch-str does not exist in header mode, as on the box, so nothing is inserted', async () => {
+    const { pc, fgt } = await lab(['header'], ENGINE('header', 'X-Safe-Flag: on'));
+    expect(await fgt.executeCommand('show webfilter search-engine local')).not.toContain('safesearch-str');
+    expect(await search(pc)).toContain('flag=');
   });
 
   it('a request that does not carry the query code is left alone', async () => {

@@ -20,6 +20,7 @@ export interface OpenFileOptions {
 
 export interface FileHandle {
   readonly path: string;
+  readonly descriptor?: number;
   write(text: string): string | null;
   flush(): void;
   close(): void;
@@ -127,6 +128,8 @@ export interface DatagramOptions {
 
 export interface StreamOptions {
   readonly tls?: StreamTlsOptions;
+  readonly sourceAddress?: string;
+  readonly readsReplies?: boolean;
   readonly device?: string;
   readonly networkNamespace?: string;
   readonly userTimeoutMs?: number;
@@ -229,6 +232,8 @@ export interface ChildExit {
   readonly pid: number;
   readonly exitCode: number;
   readonly output?: string;
+  readonly execErrno?: Errno;
+  readonly signal?: number;
 }
 
 export interface RsyslogProcess {
@@ -239,7 +244,8 @@ export interface RsyslogProcess {
   userNameOf(uid: number): string | null;
   currentGid(): number;
   setUmask(mask: number): void;
-  run?(argv: readonly string[]): ChildExit;
+  run?(argv: readonly string[], stdin?: string): ChildExit;
+  executableError?(path: string): Errno | null;
   setOpenFilesLimit(limit: number): { readonly errno: Errno; readonly hardLimit: number } | null;
 }
 

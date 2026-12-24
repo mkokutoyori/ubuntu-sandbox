@@ -48,9 +48,9 @@ async function buildLab(): Promise<Lab> {
   new Cable('a').connect(pc.getPort('eth0') as never, sw.getPort(ports[0]) as never);
   new Cable('b').connect(bastion.getPort('eth0') as never, sw.getPort(ports[1]) as never);
   new Cable('c').connect(target.getPort('eth0') as never, sw.getPort(ports[2]) as never);
-  await taper(pc as unknown as Cli, ['ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0', 'ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519']);
-  await taper(bastion as unknown as Cli, ['ip link set eth0 up', 'ip addr add 10.0.0.5/24 dev eth0']);
-  await taper(target as unknown as Cli, ['ip link set eth0 up', 'ip addr add 10.0.0.9/24 dev eth0', 'hostnamectl set-hostname TARGET-01']);
+  await taper(pc as unknown as Cli, ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0', 'ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519']);
+  await taper(bastion as unknown as Cli, ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.5/24 dev eth0']);
+  await taper(target as unknown as Cli, ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.9/24 dev eth0', 'hostnamectl set-hostname TARGET-01']);
   await authorize(pc, bastion, '');
   return { pc, bastion, target };
 }

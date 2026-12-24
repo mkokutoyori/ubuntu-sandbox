@@ -116,8 +116,8 @@ async function serverBehind(transitAddress: string, clientNetwork: string, relay
   const server = new LinuxServer('linux-server', 'SRV1', 0, 0);
   const transit = transitAddress.split('.').slice(0, 3).join('.');
   await type(server, [
-    `ip addr add ${transitAddress}/24 dev eth0`, 'ip link set eth0 up',
-    `ip route add ${clientNetwork}/24 via ${relayAddress}`,
+    `sudo ip addr add ${transitAddress}/24 dev eth0`, 'sudo ip link set eth0 up',
+    `sudo ip route add ${clientNetwork}/24 via ${relayAddress}`,
     ISC_CONFIG(clientNetwork, first, last, router, transit),
     'systemctl restart isc-dhcp-server',
   ]);
@@ -128,7 +128,7 @@ async function ciscoRouterLab(): Promise<Lab> {
   const router = new CiscoRouter('R1');
   const client = new LinuxPC('linux-pc', 'PC1', -200, 0);
   new Cable('lan').connect(client.getPort('eth0')!, router.getPort('GigabitEthernet0/1')!);
-  await type(client, ['ip link set eth0 up']);
+  await type(client, ['sudo ip link set eth0 up']);
   await type(router, [
     'enable', 'configure terminal',
     'interface GigabitEthernet0/0', 'ip address 10.0.0.2 255.255.255.0', 'no shutdown', 'exit',
@@ -144,7 +144,7 @@ async function fortiGateLab(): Promise<Lab> {
   const fgt = new FortiGate('firewall-fortinet', 'FGT-01', 0, 0);
   const client = new LinuxPC('linux-pc', 'PC1', -200, 0);
   new Cable('lan').connect(client.getPort('eth0')!, fgt.getPort('port3')!);
-  await type(client, ['ip link set eth0 up']);
+  await type(client, ['sudo ip link set eth0 up']);
   await type(fgt, [
     'config system interface',
     'edit port3', 'set mode static', 'set ip 192.168.20.1 255.255.255.0',
@@ -160,7 +160,7 @@ async function ciscoSwitchLab(): Promise<Lab> {
   const sw = new CiscoSwitch('switch-cisco', 'L3SW', 26, 0, 0);
   const client = new LinuxPC('linux-pc', 'PC1', -200, 0);
   new Cable('lan').connect(client.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
-  await type(client, ['ip link set eth0 up']);
+  await type(client, ['sudo ip link set eth0 up']);
   await type(sw, [
     'enable', 'configure terminal', 'ip routing',
     'vlan 10', 'exit', 'interface FastEthernet0/1', 'switchport mode access', 'switchport access vlan 10', 'exit',
@@ -221,7 +221,7 @@ describe.each(RELAYS)('%s relaying a DISCOVER', (_name, build) => {
 
   it('still lets an ordinary client lease an address through it — WITNESS', async () => {
     const { client } = await build();
-    await client.executeCommand('dhclient eth0');
+    await client.executeCommand('sudo dhclient eth0');
 
     expect(await client.executeCommand('ip -4 addr show eth0')).toContain('inet 192.168.20.100');
   });

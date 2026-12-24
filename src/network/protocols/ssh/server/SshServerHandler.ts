@@ -362,7 +362,7 @@ export class SshServerHandler {
     const rearmExecIdle = (): void => {
       if (idleTimer !== null) timers.clear(idleTimer);
       idleTimer = null;
-      const ms = this.ctx.execIdleTimeoutMs?.() ?? null;
+      const ms = this.ctx.execIdleTimeoutMs?.(userCtx?.username) ?? null;
       if (ms == null || ms <= 0) return;
       idleTimer = timers.setTimeout(() => {
         this.eventBus.emit({
@@ -875,7 +875,7 @@ export class SshServerHandler {
     const rootAllowed = this.ctx.rootMayLogIn?.('password') ?? this.ctx.config.permitRootLogin;
     if (user === 'root' && method !== 'publickey' && !rootAllowed) {
       if (passwordBacked && !credentialless && !challenge) {
-        await this.ctx.auth.refuseThroughPam?.(user, password, peer);
+        await this.ctx.auth.authenticateDecoy?.(user, password, peer);
       }
       this.eventBus.emit({
         kind: 'auth_failure',
@@ -891,6 +891,9 @@ export class SshServerHandler {
 
     const policyRefusal = userExists ? this.ctx.userPolicyRefusal?.(user, clientIp) ?? null : null;
     if (policyRefusal !== null) {
+      if (passwordBacked && !credentialless && !challenge) {
+        await this.ctx.auth.authenticateDecoy?.(user, password, peer);
+      }
       this.eventBus.emit({
         kind: 'auth_failure',
         port: this.ctx.clientPort?.(clientIp),
@@ -915,7 +918,7 @@ export class SshServerHandler {
 
     if (!userExists) {
       if (passwordBacked && !credentialless && !challenge) {
-        await this.ctx.auth.refuseThroughPam?.(user, password, peer);
+        await this.ctx.auth.authenticateDecoy?.(user, password, peer);
       }
       this.eventBus.emit({
         kind: 'auth_failure',

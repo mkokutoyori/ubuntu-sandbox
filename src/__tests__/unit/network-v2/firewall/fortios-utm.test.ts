@@ -48,13 +48,17 @@ import {
   scanDnsFilter, scanFileFilter, scanWebFilterHost,
   type InspectedFlow,
 } from '@/network/devices/firewall/inspection/ContentInspector';
+import { categoryName, categoryOfDomain } from '@/network/devices/firewall/inspection/UrlCategories';
 import {
-  categoryName, categoryOfDomain,
-  type DnsFilterProfile, type FileFilterProfile, type WebFilterProfile,
+  type CategoryFilterEntry, type DnsFilterProfile, type FileFilterProfile, type WebFilterProfile,
 } from '@/network/devices/firewall/inspection/UtmProfiles';
 import { encodeDnsMessage } from '@/network/dns/wire/DnsMessageCodec';
 import { encodeRecords } from '@/network/http/https/TlsRecordWire';
 import { encodeMessages } from '@/network/tls/messages';
+
+const blockedCategory = (category: number): CategoryFilterEntry => ({
+  id: '1', category, action: 'block', logged: true, warnSec: 300, prompt: 'per-category', groups: [],
+});
 
 interface Cmd { executeCommand(cmd: string): Promise<string> }
 
@@ -91,10 +95,10 @@ async function laboratoire() {
     'edit "port2"', 'set mode static',
     'set ip 203.0.113.1 255.255.255.0', 'set allowaccess ping', 'next', 'end');
 
-  await runOn(poste, ['ip link set eth0 up', `ip addr add ${CLIENT_IP}/24 dev eth0`,
-    'ip route add default via 192.168.1.1']);
-  await runOn(serveur, ['ip link set eth0 up', `ip addr add ${SERVER_IP}/24 dev eth0`,
-    'ip route add default via 203.0.113.1']);
+  await runOn(poste, ['sudo ip link set eth0 up', `sudo ip addr add ${CLIENT_IP}/24 dev eth0`,
+    'sudo ip route add default via 192.168.1.1']);
+  await runOn(serveur, ['sudo ip link set eth0 up', `sudo ip addr add ${SERVER_IP}/24 dev eth0`,
+    'sudo ip route add default via 203.0.113.1']);
 
   return { fw, sh, poste, serveur };
 }
@@ -111,7 +115,7 @@ function politique(sh: FortiShell, ...extra: string[]): string {
 }
 
 async function siteHttp(serveur: LinuxServer): Promise<void> {
-  await serveur.executeCommand('systemctl start nginx');
+  await serveur.executeCommand('sudo systemctl start nginx');
 }
 
 /** `config webfilter urlfilter` : la table REFERENCEE, comme sur un vrai FortiGate. */
@@ -252,7 +256,7 @@ describe('l`inspection lit le trafic qui a VRAIMENT traverse', () => {
 
     run(sh, 'config webfilter profile', 'edit "WEB"',
       'config ftgd-wf', 'config filters', 'edit 1',
-      'set category 26', 'set action block', 'next', 'end', 'end',
+      'set category 37', 'set action block', 'next', 'end', 'end',
       'next', 'end');
     politique(sh, 'set utm-status enable', 'set webfilter-profile "WEB"');
 
@@ -315,7 +319,7 @@ describe('SSL : ce qui est lisible sans dechiffrer, et ce qui ne l`est pas', () 
       'set server-cert-mode re-sign', 'set caname "Fortinet_CA_SSL"', 'next', 'end');
 
     expect(vu).not.toContain('Command fail');
-    const conf = run(sh, 'show firewall ssl-ssh-profile SSL');
+    const conf = run(sh, 'show full-configuration firewall ssl-ssh-profile SSL');
     expect(conf).toContain('set status deep-inspection');
     expect(conf).toContain('set caname "Fortinet_CA_SSL"');
   });
@@ -345,7 +349,6 @@ describe('SSL : ce qui est lisible sans dechiffrer, et ce qui ne l`est pas', () 
       name: 'WEB',
       urlFilterTable: '1',
       categoryFilters: [],
-      unclassifiedAction: 'allow',
       logAllUrl: false,
     };
     const chemins = [
@@ -358,8 +361,7 @@ describe('SSL : ce qui est lisible sans dechiffrer, et ce qui ne l`est pas', () 
   it('la CATEGORIE du SNI, elle, suffit a bloquer', () => {
     const profile: WebFilterProfile = {
       name: 'WEB',
-      categoryFilters: [{ id: '1', category: 26, action: 'block' }],
-      unclassifiedAction: 'allow',
+      categoryFilters: [blockedCategory(37)],
       logAllUrl: false,
     };
 
@@ -372,20 +374,20 @@ describe('SSL : ce qui est lisible sans dechiffrer, et ce qui ne l`est pas', () 
 
 describe('categories locales', () => {
   it('un sous-domaine herite de la categorie de son domaine', () => {
-    expect(categoryOfDomain('www.lab-social.test')).toBe(26);
+    expect(categoryOfDomain('www.lab-social.test')).toBe(37);
   });
 
   it('un domaine inconnu est `Unrated`', () => {
-    expect(categoryOfDomain('inconnu.test')).toBe(0);
+    expect(categoryOfDomain('inconnu.banque')).toBe(0);
     expect(categoryName(0)).toBe('Unrated');
   });
 
   it('la comparaison ignore la casse', () => {
-    expect(categoryOfDomain('LAB-GAMES.TEST')).toBe(33);
+    expect(categoryOfDomain('LAB-GAMES.TEST')).toBe(20);
   });
 
   it('un domaine dont le nom CONTIENT une categorie n`en herite pas', () => {
-    expect(categoryOfDomain('faux-lab-social.test.example')).toBe(0);
+    expect(categoryOfDomain('faux-lab-social.test.example')).toBe(52);
   });
 });
 
@@ -393,9 +395,8 @@ describe('filtre DNS', () => {
   const profile: DnsFilterProfile = {
     name: 'DNS',
     blockAction: 'redirect',
-    categoryFilters: [{ id: '1', category: 14, action: 'block' }],
+    categoryFilters: [blockedCategory(8)],
     domainFilterTable: '1',
-    unclassifiedAction: 'allow',
   };
 
   const DOMAINES = [
@@ -419,7 +420,7 @@ describe('filtre DNS', () => {
     const verdict = scanDnsFilter(fluxDns('lab-adult.test'), profile, filtres);
 
     expect(verdict.blocked).toBe(true);
-    expect(verdict.categoryLabel).toBe('Adult Materials');
+    expect(verdict.categoryLabel).toBe('Other Adult Materials');
   });
 
   it('un domaine hors filtre et hors categorie passe', () => {
@@ -432,8 +433,8 @@ describe('filtre DNS', () => {
 describe('filtre de fichiers : le CONTENU decide, pas l`extension', () => {
   const profile: FileFilterProfile = {
     name: 'FILE',
-    entries: [{ id: '1', fileTypes: ['exe'], action: 'block', direction: 'any' }],
-    scanArchiveContents: false,
+    entries: [{ id: '1', protocols: ['http'], fileTypes: ['exe'], action: 'block', direction: 'any', passwordProtectedOnly: false }],
+    scanArchiveContents: false, log: true,
   };
 
   const flow = (payload: string): InspectedFlow => Object.freeze({
@@ -446,7 +447,7 @@ describe('filtre de fichiers : le CONTENU decide, pas l`extension', () => {
 
   it('et il est bloque', () => {
     const verdict = scanFileFilter(
-      flow('HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nMZ charge'), profile);
+      flow('HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nMZ charge'), profile, false);
 
     expect(verdict.blocked).toBe(true);
     expect(verdict.fileType).toBe('exe');
@@ -454,7 +455,7 @@ describe('filtre de fichiers : le CONTENU decide, pas l`extension', () => {
 
   it('un PDF, non filtre, passe', () => {
     const verdict = scanFileFilter(
-      flow('HTTP/1.1 200 OK\r\nContent-Length: 15\r\n\r\n%PDF-1.7 charge'), profile);
+      flow('HTTP/1.1 200 OK\r\nContent-Length: 15\r\n\r\n%PDF-1.7 charge'), profile, false);
 
     expect(verdict.blocked).toBe(false);
   });

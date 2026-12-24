@@ -52,19 +52,19 @@ describe('rman cmdfile and log', () => {
 
   it('cmdfile= runs the commands of the file and prints their output', async () => {
     await writeFile('/tmp/a.rman', ['CONNECT TARGET /;', "BACKUP DATABASE TAG 'CMD1';"]);
-    const out = await run('rman target / cmdfile=/tmp/a.rman');
+    const out = await run('rman cmdfile=/tmp/a.rman');
     expect(out).toContain('Starting backup');
     expect(out).toContain('CMD1');
   });
 
   it('@file is the same as cmdfile=', async () => {
     await writeFile('/tmp/b.rman', ['CONNECT TARGET /;', "BACKUP DATABASE TAG 'AT1';"]);
-    expect(await run('rman target / @/tmp/b.rman')).toContain('AT1');
+    expect(await run('rman @/tmp/b.rman')).toContain('AT1');
   });
 
   it('log= sends the output to the file and only the prompts to the screen', async () => {
     await writeFile('/tmp/c.rman', ['CONNECT TARGET /;', "BACKUP DATABASE TAG 'LOG1';"]);
-    const screen = await run('rman target / cmdfile=/tmp/c.rman log=/tmp/c.log');
+    const screen = await run('rman cmdfile=/tmp/c.rman log=/tmp/c.log');
     expect(screen.trim()).toBe('RMAN> 2> 3>');
     expect(await run('cat /tmp/c.log')).toContain('LOG1');
   });
@@ -72,8 +72,8 @@ describe('rman cmdfile and log', () => {
   it('append adds to an existing log instead of replacing it', async () => {
     await writeFile('/tmp/d.rman', ['CONNECT TARGET /;', "BACKUP DATABASE TAG 'FIRST';"]);
     await writeFile('/tmp/e.rman', ['CONNECT TARGET /;', 'LIST BACKUP SUMMARY;']);
-    await run('rman target / cmdfile=/tmp/d.rman log=/tmp/f.log');
-    await run('rman target / cmdfile=/tmp/e.rman log=/tmp/f.log append');
+    await run('rman cmdfile=/tmp/d.rman log=/tmp/f.log');
+    await run('rman cmdfile=/tmp/e.rman log=/tmp/f.log append');
     const log = await run('cat /tmp/f.log');
     expect(log).toContain('FIRST');
     expect(log).toContain('List of Backups');
@@ -82,7 +82,7 @@ describe('rman cmdfile and log', () => {
   it('the exit status is 1 when the log holds an RMAN error, 0 otherwise', async () => {
     await writeFile('/tmp/bad.rman', ['CONNECT TARGET /;', 'FROBNICATE;']);
     await writeFile('/tmp/good.rman', ['CONNECT TARGET /;', 'LIST BACKUP SUMMARY;']);
-    expect((await run('rman target / cmdfile=/tmp/bad.rman log=/tmp/bad.log; echo rc=$?')).trim()).toBe('RMAN> 2> rc=1');
-    expect((await run('rman target / cmdfile=/tmp/good.rman log=/tmp/good.log; echo rc=$?')).trim()).toBe('RMAN> 2> 3> rc=0');
+    expect((await run('rman cmdfile=/tmp/bad.rman log=/tmp/bad.log; echo rc=$?')).trim()).toBe('RMAN> 2> rc=1');
+    expect((await run('rman cmdfile=/tmp/good.rman log=/tmp/good.log; echo rc=$?')).trim()).toBe('RMAN> 2> 3> rc=0');
   });
 });

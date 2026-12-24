@@ -66,11 +66,12 @@ FGT-01 # show system interface wan1
 config system interface
     edit "wan1"
         set vdom "root"
-        set alias "INTERNET"
-        set role wan
-        set mode static
         set ip 203.0.113.2 255.255.255.252
         set allowaccess ping
+        set type physical
+        set alias "INTERNET"
+        set role wan
+        set snmp-index 8
     next
 end
 ```
@@ -131,21 +132,23 @@ FGT-01 (1) # set dst 0.0.0.0 0.0.0.0
 FGT-01 (1) # set gateway 203.0.113.1
 FGT-01 (1) # set device "wan1"
 FGT-01 (1) # next
+The destination is set to 0.0.0.0/0 which means all IP addresses.
 FGT-01 (static) # end
 ```
 
-Remarquez `edit 1` : une route statique est identifiée par un **numéro**, que vous choisissez (ici 1). Relisons :
+Remarquez `edit 1` : une route statique est identifiée par un **numéro**, que vous choisissez (ici 1). À l'enregistrement, le FortiGate nous rappelle la portée de ce que nous venons d'écrire : une destination `0.0.0.0/0` signifie « toutes les adresses IP ». Ce n'est pas une erreur, c'est exactement ce que nous voulons. Relisons :
 
 ```fortios
 FGT-01 # show router static
 config router static
     edit 1
-        set dst 0.0.0.0 0.0.0.0
         set gateway 203.0.113.1
         set device "wan1"
     next
 end
 ```
+
+La ligne `set dst` a disparu ! `0.0.0.0 0.0.0.0` est la destination **par défaut** d'une route statique, et `show` n'affiche que ce qui s'écarte des valeurs par défaut. Pour tout voir, on demande `show full-configuration router static`.
 
 ### Lire la table de routage
 

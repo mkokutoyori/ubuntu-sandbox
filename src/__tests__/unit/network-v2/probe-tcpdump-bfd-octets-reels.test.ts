@@ -29,7 +29,7 @@ async function capture(): Promise<string> {
   new Cable('a').connect(r1.getPort('GigabitEthernet0/0')!, hub.getPort('eth0')!);
   new Cable('b').connect(r2.getPort('GigabitEthernet0/0')!, hub.getPort('eth1')!);
   new Cable('c').connect(sniffer.getPort('eth0')!, hub.getPort('eth2')!);
-  await sniffer.executeCommand('ifconfig eth0 10.0.0.9 netmask 255.255.255.0');
+  await sniffer.executeCommand('sudo ifconfig eth0 10.0.0.9 netmask 255.255.255.0');
   const pending = sniffer.executeCommand('sudo tcpdump -c 40 -nn -v "udp port 3784"');
   for (const [router, address, id] of [[r1, '10.0.0.1', '1.1.1.1'], [r2, '10.0.0.2', '2.2.2.2']] as const) {
     await type(router, [
