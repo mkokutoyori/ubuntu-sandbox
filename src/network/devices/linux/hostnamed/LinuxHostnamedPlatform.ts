@@ -46,9 +46,14 @@ function platformOf(executor: LinuxCommandExecutor): HostnamedPlatform {
   };
 }
 
+export function virtualizationKind(name: string): 'vm' | 'container' | 'none' {
+  if (CONTAINER_TECHNOLOGIES.includes(name)) return 'container';
+  return VM_TECHNOLOGIES.includes(name) ? 'vm' : 'none';
+}
+
 function detectedChassis(virtualization: string, modelled: string): string | null {
-  if (CONTAINER_TECHNOLOGIES.includes(virtualization)) return 'container';
-  if (VM_TECHNOLOGIES.includes(virtualization)) return 'vm';
+  const kind = virtualizationKind(virtualization);
+  if (kind !== 'none') return kind;
   return modelled === '' ? null : modelled;
 }
 

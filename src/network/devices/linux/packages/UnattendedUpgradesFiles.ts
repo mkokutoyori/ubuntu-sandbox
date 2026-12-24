@@ -1,3 +1,4 @@
+import { UNATTENDED_UPGRADES_MESSAGE_FILES } from '../system/DynamicMotdFiles';
 export const UNATTENDED_UPGRADES_CONFIGURATION = '/etc/apt/apt.conf.d/50unattended-upgrades';
 export const AUTO_UPGRADES_CONFIGURATION = '/etc/apt/apt.conf.d/20auto-upgrades';
 export const UNATTENDED_UPGRADES_LOG_DIRECTORY = '/var/log/unattended-upgrades';
@@ -173,6 +174,11 @@ const ADM_GID = 4;
 export function provisionUnattendedUpgrades(vfs: PackageFileSystem): void {
   for (const [path, content] of UNATTENDED_UPGRADES_PACKAGE_FILES) {
     if (vfs.readFile(path) === null) vfs.createFileAt(path, content, 0o644, 0, 0);
+  }
+  for (const { path, content, mode } of UNATTENDED_UPGRADES_MESSAGE_FILES) {
+    if (vfs.readFile(path) !== null) continue;
+    vfs.mkdirp(path.slice(0, path.lastIndexOf('/')), 0o755, 0, 0);
+    vfs.createFileAt(path, content, mode, 0, 0);
   }
   if (!vfs.exists(UNATTENDED_UPGRADES_LOG_DIRECTORY)) vfs.mkdirp(UNATTENDED_UPGRADES_LOG_DIRECTORY, 0o750, 0, ADM_GID);
   if (!vfs.exists(UNATTENDED_UPGRADES_STATE_DIRECTORY)) vfs.mkdirp(UNATTENDED_UPGRADES_STATE_DIRECTORY, 0o755, 0, 0);

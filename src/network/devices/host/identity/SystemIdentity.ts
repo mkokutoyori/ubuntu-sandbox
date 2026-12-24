@@ -200,6 +200,10 @@ export class SystemIdentity {
   /** Le `/etc/default/keyboard` de Debian, que `localectl` lit pour X11. */
   toKeyboardConf(): string {
     return [
+      '# KEYBOARD CONFIGURATION FILE',
+      '',
+      '# Consult the keyboard(5) manual page.',
+      '',
       `XKBMODEL="${X11_MODEL}"`,
       `XKBLAYOUT="${this.keymap}"`,
       'XKBVARIANT=""',

@@ -206,6 +206,14 @@ function takeDayFirst(scan: Scanner, p: Parsed): boolean {
   return true;
 }
 
+function takeFractionalSeconds(scan: Scanner, p: Parsed): boolean {
+  const match = scan.take(/^(?:([+-])\s*)?(\d+)[.,](\d+)\s*(?:seconds?|secs?)\b(\s+ago\b)?/);
+  if (match === null) return false;
+  const backwards = (match[1] === '-') !== (match[4] !== undefined);
+  addRelative(p, 'second', Number(`${match[2]}.${match[3]}`) * (backwards ? -1 : 1));
+  return true;
+}
+
 function takeSignedRelative(scan: Scanner, p: Parsed): boolean {
   const match = scan.take(new RegExp(`^([+-])\\s*(\\d+)\\s*${UNIT_PATTERN}(\\s+ago\\b)?`));
   if (match === null) return false;
@@ -287,9 +295,9 @@ function parseItems(text: string): Parsed | null {
   const scan = new Scanner(text.trim().toLowerCase());
   const ordinal: { value: number | null } = { value: null };
   scan.skipSeparators();
-  const epoch = scan.take(/^@(-?\d+)(?:[.,]\d+)?\s*$/);
+  const epoch = scan.take(/^@(-?\d+(?:[.,]\d+)?)\s*$/);
   if (epoch !== null) {
-    p.epochSeconds = Number(epoch[1]);
+    p.epochSeconds = Number(epoch[1].replace(',', '.'));
     return p;
   }
   let guard = 0;
@@ -300,6 +308,7 @@ function parseItems(text: string): Parsed | null {
     const ok = date === true
       || takeTime(scan, p)
       || takeZoneOffset(scan, p)
+      || takeFractionalSeconds(scan, p)
       || takeSignedRelative(scan, p)
       || takeUnsignedRelative(scan, p)
       || takeDayFirst(scan, p)
@@ -316,7 +325,7 @@ function parseItems(text: string): Parsed | null {
 export function parseGnuDate(spec: string, context: GnuDateContext): number | null {
   const p = parseItems(spec);
   if (p === null) return null;
-  if (p.epochSeconds !== null) return p.epochSeconds * 1000;
+  if (p.epochSeconds !== null) return Math.floor(p.epochSeconds * 1000);
   const zone = context.zone;
   const now = zone === null
     ? partsAt(TimeZone.UTC, context.nowMs)
@@ -330,9 +339,10 @@ export function parseGnuDate(spec: string, context: GnuDateContext): number | nu
   const time = p.time ?? (timeKept
     ? { hour: now.hour, minute: now.minute, second: now.second, milli: new Date(context.nowMs).getUTCMilliseconds() }
     : { hour: 0, minute: 0, second: 0, milli: 0 });
+  const relativeSeconds = Math.floor(p.seconds);
   let wall = Date.UTC(
     year + p.years, month - 1 + p.months, day + p.days,
-    time.hour + p.hours, time.minute + p.minutes, time.second + p.seconds, time.milli,
+    time.hour + p.hours, time.minute + p.minutes, time.second + relativeSeconds, time.milli + Math.floor((p.seconds - relativeSeconds) * 1000),
   );
   if (p.weekday !== null && !dateGiven) {
     const current = new Date(wall).getUTCDay();

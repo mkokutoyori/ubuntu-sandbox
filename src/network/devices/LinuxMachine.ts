@@ -37,7 +37,8 @@ import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { CRONTAB_BINARY, CRONTAB_GROUP, CRONTABS_DIRECTORY, NEW_CRONTAB_HELP } from './linux/cron/CronSpool';
 import { addStatOverride } from './linux/packages/StatOverrideDatabase';
 import { ORACLE_CREATED_DIRECTORY_MODE } from '@/database/oracle/storage/OracleFileModes';
-import { aptConfirmationPrompt } from './linux/packages/AptUpgrade';
+import { aptConfirmationPrompt, aptHostOf } from './linux/packages/AptUpgrade';
+import { provisionUpdateNotifierState } from './linux/packages/UpdateNotifierState';
 import { LinuxSambaService } from './linux/samba/LinuxSambaService';
 import { SAMBA_CONF_PATH, SAMBA_DEFAULT_CONF } from './linux/samba/SambaConfig';
 import { WireGuardDevice, WIREGUARD_DEFAULT_MTU } from '../wireguard/WireGuardDevice';
@@ -98,6 +99,7 @@ import { forwardAddressOf, reverseNameOf } from './linux/network/ReverseName';
 import { LinuxSnmptrapdService, SNMPTRAPD_PROCESS_NAME } from './linux/snmp/LinuxSnmptrapdService';
 import { seedMacchangerLists } from './linux/net/MacchangerData';
 import { fullUnitName } from './linux/systemd/DependencyGraph';
+import { virtualizationKind } from './linux/hostnamed/LinuxHostnamedPlatform';
 import { identifierOf, processOf } from './linux/systemd/UnitPrograms';
 import { seedWireGuardTools } from '../wireguard/WireGuardFiles';
 import { LinuxSnmpdService, SNMPD_PROCESS_NAME } from './linux/snmp/LinuxSnmpdService';
@@ -301,7 +303,7 @@ import {
   defaultLinuxFormatHelpers,
   type LinuxFormatHelpers,
 } from './linux/LinuxFormatHelpers';
-import { renderHelp, renderManPage } from './linux/commands/LinuxCommandHelp';
+import { commandManual, renderHelp } from './linux/commands/LinuxCommandHelp';
 import { splitRegistryStdin } from './linux/commands/registryStdin';
 import { evaluatePrivilegeRequirement, type PrivilegeRequirement } from './linux/iam/policy/CommandPrivilegePolicy';
 import { holdsCapability } from './linux/iam/capabilities/LinuxCapabilities';
@@ -1021,9 +1023,9 @@ export abstract class LinuxMachine extends EndHost
       return registered?.needsNetworkContext ? registered.readsStdin === true : null;
     };
     this.executor._registryPrivilegeHook = (cmd) => this.commands.get(cmd)?.privilege;
-    this.executor.manualPage = (name) => {
+    this.executor.registeredManual = (name) => {
       const command = this.commands.get(name);
-      return command?.help ? renderManPage(command) : null;
+      return command?.help ? commandManual(command) : null;
     };
     this.executor.registeredCommandNames = () => this.commands.list()
       .filter(c => this.commandIsInstalled(c)).map(c => c.name);
@@ -1049,6 +1051,7 @@ export abstract class LinuxMachine extends EndHost
     this.executor.onClockAdvanced(() => machineTimers.pump());
     this.executor.logMgr.attachJournalTimers(machineTimers);
     this.executor.attachProcessTimers(machineTimers);
+    this.executor.serviceMgr.attachTimerWakes((callback, delayMs) => machineTimers.schedule(callback, delayMs));
     this.executor.logMgr.attachTerminals({ sessions: () => this.loggedInTerminals().map((terminal) => terminal.tty), write: (tty, text) => this.writeTerminal(tty, text) });
     this.executor.attachTerminalWriter((tty, text) => this.writeTerminal(tty, text));
     this.executor.iptables.setLogCallback((info, pkt, subject, mark) => this.logIptablesLog(info, pkt, subject, mark));
@@ -1060,7 +1063,7 @@ export abstract class LinuxMachine extends EndHost
 
     // 7. Cron daemon ticker — fires due jobs every simulated minute.
     this.startCronTicker();
-    this.getSystemClock().onStep(() => this.executor.serviceMgr.rearmTimers());
+    this.getSystemClock().onStep((deltaMs) => this.executor.serviceMgr.clockStepped(deltaMs));
 
     // 8. DNS daemon transport: when dnsmasq starts, listen on UDP 53 so
     //    resolution travels through the simulated network (cables, routing,
@@ -1147,6 +1150,10 @@ export abstract class LinuxMachine extends EndHost
     this.executor.setProgramQueue((task) => this.sessionQueue.run(task));
     this.executor.setPrivateNetwork(() => this.enterPrivateNetwork());
     this.executor.serviceMgr.setUnitPrograms(this.executor.unitProgramHost());
+    this.executor.serviceMgr.setUnitMachine({
+      isMountPoint: (path) => this.executor.mountTable.has(path),
+      virtualization: () => ({ name: this.executor.identity.virtualization, kind: virtualizationKind(this.executor.identity.virtualization) }),
+    });
     this.executor.serviceMgr.setSpecifierHost({
       hostName: () => this.getHostname(),
       kernelRelease: () => this.executor.identity.kernel.release,
@@ -1267,6 +1274,10 @@ export abstract class LinuxMachine extends EndHost
         output,
         exitCode: this.inferRegistryExitCode(argv[0], output),
       })).finally(restore);
+    });
+    this.executor.setAwaitedCommandNamePredicate((name) => {
+      const command = this.commands.get(name);
+      return command !== undefined && command.needsNetworkContext && (command.runWithStatusSync === undefined || command.runWithStatus !== undefined);
     });
     this.executor.setNetworkCommandNamePredicate((name) => {
       const cmd = this.commands.get(name);
@@ -2066,19 +2077,6 @@ export abstract class LinuxMachine extends EndHost
 
   private asRoot(command: string): ReturnType<LinuxCommandExecutor['executeChild']> {
     return this.executor.runAsUserSync('root', () => this.executor.executeChild(command));
-  }
-
-  private runAnacronService(): void {
-    const manager = this.executor.serviceMgr;
-    const pid = manager.status('anacron')?.mainPid;
-    if (pid === undefined) return;
-    const ran = this.executor.withProcessIdentity(pid, () => this.executor.runNonInteractive(
-      () => this.asRoot('. /etc/default/anacron; exec /usr/sbin/anacron -d -q $ANACRON_ARGS'),
-    ));
-    this.executor.processMgr.exit(pid, ran.status);
-    manager.noteMainExited('anacron', { code: ran.status });
-    if (ran.status === 0) manager.deactivateAfterExit('anacron');
-    else manager.markFailed('anacron', 'exit-code');
   }
 
   private runDaemonProgram(argv: readonly string[], uid: number, gid: number, parentPid: number): { pid: number; exitCode: number; output: string } {
@@ -3071,9 +3069,7 @@ export abstract class LinuxMachine extends EndHost
     this.getSshServerContext();
     const vfs = this.executor.vfs;
     const id = this.executor.identity;
-    if (!vfs.exists('/etc/motd')) {
-      vfs.writeFile('/etc/motd', `${id.welcomeBanner()}\n`, 0, 0, 0o022);
-    }
+    provisionUpdateNotifierState(aptHostOf(this.executor));
     if (!vfs.exists('/etc/issue')) {
       vfs.writeFile('/etc/issue', id.toIssue(), 0, 0, 0o022);
     }
@@ -3084,6 +3080,7 @@ export abstract class LinuxMachine extends EndHost
 
   private wireNetworkConfigLifecycle(): void {
     this.executor.serviceMgr.onLifecycle((event, name) => {
+      if (event === 'start' && name === 'systemd-tmpfiles-setup') this.sessionTable.relistInUtmp();
       if (event !== 'start' && event !== 'restart' && event !== 'reload') return;
       if (name === 'systemd-journald' && event !== 'restart') {
         this.executor.logMgr.reloadJournaldConfig(this.executor.processMgr.pidof('systemd-journald')[0] ?? 0);
@@ -3341,8 +3338,6 @@ export abstract class LinuxMachine extends EndHost
     const bus = this.getBus();
     const isTelnet = (p: { deviceId?: string; name?: string }) =>
       p.deviceId === this.id && (p.name === 'telnet' || p.name === 'telnetd');
-    const isAnacron = (p: { name: string; deviceId: string }): boolean => p.name === 'anacron' && p.deviceId === this.id;
-    for (const topic of ['linux.service.started', 'linux.service.restarted'] as const) bus.subscribeWhere(topic, isAnacron, () => this.runAnacronService());
     bus.subscribeWhere('linux.service.started', isTelnet, () => this.attachTelnetTcpListeners());
     bus.subscribeWhere('linux.service.restarted', isTelnet, () => this.attachTelnetTcpListeners());
     bus.subscribeWhere('linux.service.stopped', isTelnet, () => this.detachTelnetTcpListeners());

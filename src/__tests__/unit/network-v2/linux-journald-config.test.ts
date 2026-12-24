@@ -1,8 +1,8 @@
 /**
- * Probe — journald.conf of systemd 255 (Ubuntu 24.04). The daemon reads /etc/systemd/journald.conf, then the drop-ins of
+ * Probe — journald.conf of systemd 249 (Ubuntu 22.04). The daemon reads /etc/systemd/journald.conf, then the drop-ins of
  * journald.conf.d in /etc, /run, /usr/local/lib and /usr/lib: files are merged by NAME, sorted by name, and a file of
- * /etc masks the file of the same name below it. Ubuntu ships /usr/lib/systemd/journald.conf.d/syslog.conf with
- * ForwardToSyslog=yes, which is what hands every journal entry to rsyslog. The settings are read when the daemon starts, so
+ * /etc masks the file of the same name below it. Ubuntu 22.04 compiles
+ * ForwardToSyslog=yes in (debian/Re-enable-journal-forwarding-to-syslog.patch), which hands every journal entry to rsyslog. The settings are read when the daemon starts, so
  * `systemctl restart systemd-journald` applies them. What is evaluated here: ForwardToSyslog and MaxLevelSyslog (what
  * rsyslog receives), MaxLevelStore and Storage=none (what the journal keeps), LineMax and the diagnostics of the parser,
  * worded as in the binaries of the machine (libsystemd-shared 255 and systemd-journald).
@@ -64,11 +64,11 @@ function source(files: Record<string, string>) {
 }
 
 describe('the files Ubuntu ships', () => {
-  it('journald.conf is the commented file of the package and the syslog drop-in forwards to rsyslog', async () => {
+  it('journald.conf is the commented file of the package, and no drop-in is shipped', async () => {
     const host = machine();
     expect(await host.executeCommand('grep -c "^#" /etc/systemd/journald.conf')).not.toBe('0');
-    expect(await host.executeCommand('cat /etc/systemd/journald.conf')).toContain('#ForwardToSyslog=no');
-    expect(await host.executeCommand('cat /usr/lib/systemd/journald.conf.d/syslog.conf')).toContain('ForwardToSyslog=yes');
+    expect(await host.executeCommand('cat /etc/systemd/journald.conf')).toContain('#ForwardToSyslog=yes');
+    expect(await host.executeCommand('ls /usr/lib/systemd/journald.conf.d')).toContain('No such file or directory');
   }, 60_000);
 
   it('witness: by default what is logged reaches rsyslog', async () => {
@@ -79,7 +79,7 @@ describe('the files Ubuntu ships', () => {
 });
 
 describe('what rsyslog receives', () => {
-  it('ForwardToSyslog=no in a drop-in that sorts after syslog.conf stops the hand-over once the daemon restarts', async () => {
+  it('ForwardToSyslog=no in a drop-in stops the hand-over once the daemon restarts', async () => {
     const host = machine();
     await configure(host, 'zz-no-forward.conf', 'ForwardToSyslog=no');
     await send(host, 'info', 'not-handed-over');
@@ -87,15 +87,17 @@ describe('what rsyslog receives', () => {
     expect(await journal(host)).toContain('not-handed-over');
   }, 60_000);
 
-  it('a drop-in that sorts BEFORE syslog.conf loses to it: files are merged by name', async () => {
+  it('a drop-in that sorts BEFORE another loses to it: files are merged by name', async () => {
     const host = machine();
+    await configure(host, 'syslog.conf', 'ForwardToSyslog=yes');
     await configure(host, '50-no-forward.conf', 'ForwardToSyslog=no');
     await send(host, 'info', 'still-handed-over');
     expect(await syslogFile(host)).toContain('still-handed-over');
   }, 60_000);
 
-  it('a file of /etc with the name syslog.conf masks the one of /usr/lib', async () => {
+  it('a file of /etc masks the one of /usr/lib that has the same name', async () => {
     const host = machine();
+    await host.executeCommand("mkdir -p /usr/lib/systemd/journald.conf.d; printf '[Journal]\\nForwardToSyslog=yes\\n' > /usr/lib/systemd/journald.conf.d/syslog.conf");
     await configure(host, 'syslog.conf', 'ForwardToSyslog=no');
     await send(host, 'info', 'masked-drop-in');
     expect(await syslogFile(host)).not.toContain('masked-drop-in');

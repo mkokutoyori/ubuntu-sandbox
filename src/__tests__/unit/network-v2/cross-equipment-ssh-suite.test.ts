@@ -1765,8 +1765,8 @@ describe('§25 — Root/Administrator login policy', () => {
         await l.linux2.executeCommand(`sudo sh -c 'echo "PermitRootLogin yes" > /etc/ssh/sshd_config'`);
         await l.linux2.executeCommand('sudo systemctl restart ssh');
       },
-      on: l => l.linux1, cmd: 'ssh root@10.0.0.2',
-      contains: [/Welcome to Ubuntu|root@linux2/i],
+      on: l => l.linux1, cmd: 'ssh root@10.0.0.2 whoami',
+      contains: [/^root$/m],
     },
     {
       name: 'Linux PermitRootLogin prohibit-password still blocks password root',

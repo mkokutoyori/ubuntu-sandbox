@@ -236,7 +236,7 @@ function strftime(fmt: string, d: Date, rendu: DateRendering = UTC_RENDERING): s
   const textual = new Set(['a', 'A', 'b', 'B', 'h', 'p', 'P', 'Z', 'c', 'x', 'X', 'D', 'F', 'T', 'R', 'r', 'n', 't', '%', ':z', '::z', ':::z', 'z']);
   const spacePadded = new Set(['e', 'k', 'l']);
   return fmt.replace(/%([-_0^#]*)(\d*)[EO]?(:{0,3}z|[A-Za-z%])/g, (whole, flags: string, width: string, conv: string) => {
-    let value = map[conv];
+    let value = conv === 'N' && width !== '' ? map.N.slice(0, Number(width)).padEnd(Number(width), '0') : map[conv];
     if (value === undefined) return whole;
     if (flags.includes('^') || (flags.includes('#') && /[aAbBhZ]/.test(conv))) value = value.toUpperCase();
     else if (flags.includes('#') && (conv === 'p')) value = value.toLowerCase();

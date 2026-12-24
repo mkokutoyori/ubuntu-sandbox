@@ -18,6 +18,8 @@
  * is replayed. Each unique occurrence executes exactly once.
  */
 
+import { DEFAULT_TIME_FORMAT, POSIX_TIME_FORMAT, formatTimes, shellTimes } from '@/bash/runtime/TimeReport';
+import { isBarePipeline } from '@/bash/parser/ASTNode';
 import type { ShellProgram } from '@/bash/runtime/ShellInvocation';
 import {
   dashAnswer, dashArguments, dashBuiltinKind, dashChunks, dashDiagnostic, dashExecOperands, dashFailure, dashOptions, dashWording, describeForDash,
@@ -423,7 +425,7 @@ export class BashInterpreter {
     this.fdInputs = this.memory.descriptorInputs;
     if (!this.dashDiagnostics) importFunctions(options.variables ?? {}, this.functions);
     if (options.stdin !== undefined) this.stdin = new StdinSource(options.stdin);
-    const now = (): number => this.io?.wallClock?.().nowMs() ?? Date.now();
+    const now = (): number => this.clockNow();
     const startedAt = this.memory.startedAt ??= now();
     this.env = new Environment({
       program: this.dialect,
@@ -1051,7 +1053,7 @@ export class BashInterpreter {
 
   private *runAndOrList(node: AndOrList): Effects<void> {
     if (node.background && node.rest.length === 0
-        && node.first.commands.length === 1 && !node.first.negated
+        && node.first.commands.length === 1 && isBarePipeline(node.first)
         && node.first.commands[0].type === 'SimpleCommand' && !this.runsInsideTheShell(node.first.commands[0])) {
       this.pendingBackground = true;
       try {
@@ -1064,7 +1066,7 @@ export class BashInterpreter {
       this.env.lastExitCode = 0;
       return;
     }
-    if (node.background && node.rest.length === 0 && !node.first.negated
+    if (node.background && node.rest.length === 0 && isBarePipeline(node.first)
         && node.first.commands.length === 1
         && (node.first.commands[0].type === 'Subshell' || node.first.commands[0].type === 'BraceGroup')
         && this.io?.beginBackgroundSubshell !== undefined) {
@@ -1072,14 +1074,14 @@ export class BashInterpreter {
       this.env.lastExitCode = 0;
       return;
     }
-    if (node.background && node.rest.length === 0 && !node.first.negated
+    if (node.background && node.rest.length === 0 && isBarePipeline(node.first)
         && node.first.commands.length === 1 && isLoopCommand(node.first.commands[0])
         && this.io?.beginBackgroundSubshell !== undefined) {
       yield* this.runBackgroundGroup(foregroundGroup(node), commandString(node.first.commands[0]));
       this.env.lastExitCode = 0;
       return;
     }
-    if (node.background && node.rest.length === 0 && !node.first.negated
+    if (node.background && node.rest.length === 0 && isBarePipeline(node.first)
         && node.first.commands.length > 1 && node.first.commands.every((command) => command.type === 'SimpleCommand')) {
       this.backgroundLastStage = true;
       this.pipelineLabel = andOrString(node);
@@ -1192,8 +1194,10 @@ export class BashInterpreter {
     const inBackground = this.backgroundLastStage || this.pendingBackground;
     const outerStage = this.pipelineStage;
     if (node.commands.length > 1) this.pipelineStage = true;
+    const startedAt = this.clockNow();
     try {
       yield* this.runPipelineStages(node);
+      if (node.timed !== undefined) this.reportTimes(node.timed, startedAt);
     } finally {
       if (node.negated) this.errexitSuppress--;
       this.pipelineStage = outerStage;
@@ -1211,7 +1215,20 @@ export class BashInterpreter {
     if (notices !== '') this.log.write(1, notices, 'never');
   }
 
+  private clockNow(): number {
+    return this.io?.wallClock?.().nowMs() ?? Date.now();
+  }
+
+  private reportTimes(kind: 'shell' | 'posix', startedAt: number): void {
+    const format = kind === 'posix' ? POSIX_TIME_FORMAT : this.env.get('TIMEFORMAT') ?? DEFAULT_TIME_FORMAT;
+    this.log.write(2, formatTimes(shellTimes(this.clockNow() - startedAt), format), 'never');
+  }
+
   private *runPipelineStages(node: Pipeline): Effects<void> {
+    if (node.commands.length === 0) {
+      this.env.lastExitCode = node.negated ? 1 : 0;
+      return;
+    }
     if (node.commands.length === 1) {
       yield* this.visitCommand(node.commands[0]);
       if (!node.negated) this.env.setArray('PIPESTATUS', [String(this.env.lastExitCode)]);
@@ -1309,7 +1326,7 @@ export class BashInterpreter {
     try {
       const unit = alias.body.commands.at(0);
       const alone = unit !== undefined && alias.body.commands.length === 1 && unit.rest.length === 0 && unit.background !== true
-        && unit.first.commands.length === 1 && unit.first.negated !== true ? unit.first.commands[0] : null;
+        && unit.first.commands.length === 1 && isBarePipeline(unit.first) ? unit.first.commands[0] : null;
       if (alone?.type === 'SimpleCommand') yield* this.visitSimpleCommand(alone);
       else yield* this.visitCommandList(alias.body);
     } finally {
@@ -3341,7 +3358,7 @@ function isUnconditional(condition: CommandList, expectTrue: boolean): boolean {
   const andOr = condition.commands[0];
   if (andOr.rest.length !== 0) return false;
   const pipeline = andOr.first;
-  if (pipeline.commands.length !== 1 || pipeline.negated) return false;
+  if (pipeline.commands.length !== 1 || !isBarePipeline(pipeline)) return false;
   const cmd = pipeline.commands[0];
   if (cmd.type !== 'SimpleCommand' || cmd.words.length !== 1 || cmd.assignments.length !== 0) return false;
   const w = cmd.words[0];

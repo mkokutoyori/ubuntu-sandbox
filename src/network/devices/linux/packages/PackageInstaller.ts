@@ -39,7 +39,7 @@ export interface PackageHost extends PackageStateHost {
     useradd(name: string, options: UseraddOptions): unknown;
   };
   adduser(args: readonly string[]): unknown;
-  runMaintainerScript(script: string): unknown;
+  runMaintainerScript(script: string): { readonly output: string; readonly status: number };
 }
 
 const BIND9_DEFAULT_FILES: ReadonlyArray<readonly [string, string]> = [
@@ -218,8 +218,18 @@ export function installPackage(host: PackageHost, entry: PackageEntry, version: 
   recordPackageState(host, entry, 'installed', version);
 }
 
+const systemdPostinst = (replaced: string): string => [
+  `if dpkg --compare-versions "${replaced}" lt "249.11-0ubuntu3.10~"; then`,
+  '    if ! grep -Fqsx systemd /run/reboot-required.pkgs; then',
+  '        echo systemd >> /run/reboot-required.pkgs || true',
+  '    fi',
+  'fi',
+].join('\n');
+
 export function upgradePackage(host: PackageHost, entry: PackageEntry, version: string): void {
+  const replaced = packageRecords(host).find((record) => record.entry.name === entry.name)?.version ?? '';
   recordPackageState(host, entry, 'installed', version);
+  if (entry.name === 'systemd') host.runMaintainerScript(systemdPostinst(replaced));
   for (const unit of entry.units ?? []) {
     if (host.serviceMgr.isActive(unit)) host.serviceMgr.restart(unit);
   }

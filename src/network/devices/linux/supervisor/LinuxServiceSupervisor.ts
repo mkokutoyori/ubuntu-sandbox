@@ -3,29 +3,24 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import type { LinuxServiceManager } from '../LinuxServiceManager';
 import type { LinuxService } from '../service/LinuxService';
+import { isCleanExit, matchesExitStatus, type EndedProcess } from '../systemd/ExitStatus';
 
 const DEFAULT_RESTART_SEC = 0.1;
 const DEFAULT_START_LIMIT_BURST = 5;
 const DEFAULT_START_LIMIT_INTERVAL_SEC = 10;
 
-interface MainExit {
-  readonly code?: number;
-  readonly signal?: string;
-}
+type RestartedUnit = Pick<LinuxService, 'restart' | 'settings'>;
 
-const CLEAN_SIGNALS: ReadonlySet<string> = new Set(['SIGHUP', 'SIGINT', 'SIGTERM', 'SIGPIPE']);
-
-function isCleanExit(exit: MainExit): boolean {
-  return exit.signal === undefined ? (exit.code ?? 0) === 0 : CLEAN_SIGNALS.has(exit.signal);
-}
-
-function shouldRestart(policy: string, exit: MainExit): boolean {
-  switch (policy) {
+function shouldRestart(unit: RestartedUnit, exit: EndedProcess): boolean {
+  if (matchesExitStatus(unit.settings.RestartPreventExitStatus, exit)) return false;
+  if (matchesExitStatus(unit.settings.RestartForceExitStatus, exit)) return true;
+  const clean = isCleanExit(exit, unit.settings.SuccessExitStatus);
+  switch (unit.restart) {
     case 'always': return true;
-    case 'on-failure': return !isCleanExit(exit);
+    case 'on-failure': return !clean;
     case 'on-abnormal':
-    case 'on-abort': return exit.signal !== undefined && !isCleanExit(exit);
-    case 'on-success': return isCleanExit(exit);
+    case 'on-abort': return exit.signal !== undefined && !clean;
+    case 'on-success': return clean;
     default: return false;
   }
 }
@@ -52,15 +47,15 @@ export class LinuxServiceSupervisor {
     this.pendingTimers.clear();
   }
 
-  private onMainProcessExit(pid: number, exit: MainExit): void {
+  private onMainProcessExit(pid: number, exit: EndedProcess): void {
     const unit = this.services.findByMainPid(pid);
     if (!unit) this.services.noteWorkerExited(pid);
     if (!unit || unit.state !== 'active') return;
 
     this.services.noteMainExited(unit.name, { code: exit.code, signal: exit.signal });
 
-    if (!shouldRestart(unit.restart, exit)) {
-      if (isCleanExit(exit)) {
+    if (!shouldRestart(unit, exit)) {
+      if (isCleanExit(exit, unit.settings.SuccessExitStatus)) {
         this.services.deactivateAfterExit(unit.name);
       } else {
         this.services.markFailed(unit.name, exit.signal === undefined ? 'exit-code' : 'signal');

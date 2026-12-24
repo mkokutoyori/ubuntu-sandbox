@@ -118,7 +118,7 @@ export function defaultJournaldSettings(): JournaldSettings {
     systemMetrics: { ...AUTOMATIC_METRICS }, runtimeMetrics: { ...AUTOMATIC_METRICS },
     maxRetentionUsec: 0, maxFileUsec: 2_629_800 * USEC_PER_SEC, splitMode: 'uid', ttyPath: null,
     maxLevelStore: 7, maxLevelSyslog: 7, maxLevelKmsg: 5, maxLevelConsole: 6, maxLevelWall: 0,
-    lineMax: 48 * 1024, forwardToSyslog: false, forwardToKmsg: false, forwardToConsole: false, forwardToWall: true,
+    lineMax: 48 * 1024, forwardToSyslog: true, forwardToKmsg: false, forwardToConsole: false, forwardToWall: true,
   };
 }
 

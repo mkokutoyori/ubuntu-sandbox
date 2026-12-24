@@ -92,3 +92,5 @@ export function aptAnswerIsYes(answer: string): boolean {
   return answer.trim() === '' || /^[yY]/.test(answer.trim());
 }
 
+
+export const DOWNLOAD_ONLY = new Set(['-d', '--download-only']);

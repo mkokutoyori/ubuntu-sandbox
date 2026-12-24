@@ -86,6 +86,22 @@ Chaque ligne se lit ainsi : le nom du paquet, la ou les suites qui proposent la 
 - `chrony` vient seulement de `jammy-updates` : c'est une correction de bogue ordinaire ;
 - `openssh-server`, comme `sudo`, est proposé par `jammy-security` : c'est un **correctif de sécurité**. Notre serveur SSH, celui qui est exposé au réseau, tourne avec une révision `0.6` alors que la `0.18` existe. Douze révisions de retard !
 
+Ubuntu fait d'ailleurs ce compte à votre place. Après chaque `apt update`, il range un résumé dans un fichier, et l'affiche à toute personne qui se connecte :
+
+```console
+root@srv-tilleuls:/srv/dossiers# cat /var/lib/update-notifier/updates-available
+Expanded Security Maintenance for Applications is not enabled.
+
+78 updates can be applied immediately.
+62 of these updates are standard security updates.
+To see these additional updates run: apt list --upgradable
+
+Enable ESM Apps to receive additional future security updates.
+See https://ubuntu.com/esm or run: sudo pro status
+```
+
+C'est l'un des petits scripts du répertoire `/etc/update-motd.d` qui s'en charge. Si votre serveur vous annonce des dizaines de *standard security updates* à chaque connexion, vous savez maintenant ce que cela veut dire. La mention *Expanded Security Maintenance* désigne un service complémentaire de Canonical, l'éditeur d'Ubuntu, dont nous n'aurons pas besoin ici.
+
 Pour voir le détail d'un paquet, `apt-cache policy` affiche toutes les versions connues, avec leur provenance :
 
 ```console
@@ -168,17 +184,17 @@ Qui lance tout cela ? Souvenez-vous des minuteurs du chapitre précédent :
 
 ```console
 root@srv-tilleuls:/srv/dossiers# systemctl list-timers apt-daily.timer apt-daily-upgrade.timer
-NEXT                        LEFT LAST PASSED UNIT                    ACTIVATES
-Thu 2026-12-24 06:00:00 UTC 5h   n/a  n/a    apt-daily-upgrade.timer apt-daily-upgrade.service
-Thu 2026-12-24 06:00:00 UTC 5h   n/a  n/a    apt-daily.timer         apt-daily.service
+NEXT                        LEFT          LAST                        PASSED      UNIT                    ACTIVATES
+Thu 2026-12-24 06:32:05 UTC 3h 10min left Thu 2026-12-24 01:21:15 UTC 2h 0min ago apt-daily-upgrade.timer apt-daily-upgrade.service
+Thu 2026-12-24 17:44:03 UTC 14h left      Thu 2026-12-24 01:21:15 UTC 2h 0min ago apt-daily.timer         apt-daily.service
 
 2 timers listed.
 ```
 
-`apt-daily.timer` rafraîchit la liste des paquets deux fois par jour, et `apt-daily-upgrade.timer` lance chaque matin vers 6 h le programme `unattended-upgrade`, qui applique les règles de `50unattended-upgrades`. Les colonnes `LAST` et `PASSED` sont à `n/a` : notre serveur vient d'être démarré, les minuteurs ne se sont encore jamais déclenchés.
+`apt-daily.timer` rafraîchit la liste des paquets deux fois par jour, et `apt-daily-upgrade.timer` lance chaque matin, entre 6 h et 7 h, le programme `unattended-upgrade`, qui applique les règles de `50unattended-upgrades`. Les colonnes `LAST` et `PASSED` sont à `n/a` : notre serveur vient d'être démarré, les minuteurs ne se sont encore jamais déclenchés.
 
 ::: info
-Dans le simulateur, le minuteur démarre bien son service à l'heure dite, mais ce service ne lance pas `unattended-upgrade`. Pour ce chapitre, c'est donc nous qui le lancerons à la main, exactement comme le ferait le minuteur.
+Pourquoi « entre 6 h et 7 h » ? L'unité demande 6 h précises, avec un délai aléatoire d'une heure au plus, tiré à chaque passage : votre machine n'affichera donc pas la même minute que la nôtre. Pour ne pas attendre demain matin, c'est nous qui allons lancer le programme à la main, exactement comme le ferait le minuteur.
 :::
 
 ### Un essai à blanc
@@ -251,9 +267,9 @@ root@srv-tilleuls:/srv/dossiers# unattended-upgrade
 root@srv-tilleuls:/srv/dossiers# echo $?
 0
 root@srv-tilleuls:/srv/dossiers# tail -n 3 /var/log/unattended-upgrades/unattended-upgrades.log
-2026-12-24 00:58:19,545 INFO All upgrades installed
-2026-12-24 00:58:19,545 INFO Package systemd is blacklisted.
-2026-12-24 00:58:19,545 INFO Package systemd-sysv is blacklisted.
+2026-12-24 03:21:57,014 INFO All upgrades installed
+2026-12-24 03:21:57,014 INFO Package systemd is blacklisted.
+2026-12-24 03:21:57,014 INFO Package systemd-sysv is blacklisted.
 root@srv-tilleuls:/srv/dossiers# ssh -V
 OpenSSH_8.9p1 Ubuntu-3ubuntu0.18, OpenSSL 3.0.2 15 Mar 2022
 ```
@@ -389,6 +405,15 @@ Setting up xfsprogs (5.13.0-1ubuntu2.2) ...
 ```
 
 `23 upgraded` : 23 paquets mis à jour, chacun décompressé (`Unpacking`) puis configuré (`Setting up`). Les services concernés ont été redémarrés au passage pour utiliser leur nouvelle version.
+
+Et le redémarrage de la machine ? La plupart des mises à jour s'en passent. Mais un nouveau noyau, ou une bibliothèque que tous les programmes utilisent, ne sert à rien tant que l'ancien exemplaire reste chargé en mémoire. Dans ce cas, le paquet dépose un fichier `/var/run/reboot-required`, et le message d'accueil se termine par `*** System restart required ***`. Ne laissez pas traîner cette ligne pendant des mois. Les mises à jour automatiques savent aussi redémarrer seules, à l'heure que vous choisissez, si vous ajoutez à votre fichier `51clinique` :
+
+```
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:00";
+```
+
+Par défaut, elles ne redémarrent jamais rien : pour une clinique qui reçoit des urgences la nuit, cette décision vous revient.
 
 ::: warning
 Vous verrez souvent conseiller `apt upgrade -y`, qui répond « oui » à l'avance. C'est pratique dans un script, mais à la main, prenez l'habitude de **lire** la liste avant d'accepter. Le jour où elle annoncera `1 to remove`, vous serez content de l'avoir lue.

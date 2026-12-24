@@ -212,11 +212,16 @@ export class BashParser {
   private parsePipeline(): Pipeline {
     const pos = this.peek().position;
     let negated = false;
-    while (this.peek().type === TokenType.WORD && this.peek().value === '!'
-           && this.canStartCommand(this.peekAt(1))) {
-      negated = !negated;
-      this.advance();
+    let timed: Pipeline['timed'];
+    for (;;) {
+      if (this.checkWord('!') && this.canStartCommand(this.peekAt(1))) {
+        negated = !negated;
+        this.advance();
+      } else if (this.dialect === 'bash' && this.checkWord('time')) {
+        timed = this.parseTimeSpecification() ?? timed ?? 'shell';
+      } else break;
     }
+    if (timed !== undefined && this.atListTerminator()) return { ...makePipeline([], pos), timed, ...(negated ? { negated } : {}) };
     const commands: Command[] = [this.parseCommand()];
 
     while (this.check(TokenType.PIPE)) {
@@ -227,7 +232,20 @@ export class BashParser {
 
     const pipeline = makePipeline(commands, pos);
     if (negated) pipeline.negated = true;
+    if (timed !== undefined) pipeline.timed = timed;
     return pipeline;
+  }
+
+  private parseTimeSpecification(): Pipeline['timed'] {
+    this.advance();
+    const posix = this.checkWord('-p');
+    if (posix) this.advance();
+    if (this.checkWord('--')) this.advance();
+    return posix ? 'posix' : undefined;
+  }
+
+  private atListTerminator(): boolean {
+    return !this.canStartCommand(this.peek()) || this.check(TokenType.RPAREN) || this.check(TokenType.RBRACE);
   }
 
   private canStartCommand(tok: Token | undefined): boolean {

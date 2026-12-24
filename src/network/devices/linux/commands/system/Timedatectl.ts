@@ -86,7 +86,7 @@ function answerTo(ctx: LinuxCommandContext, argv: string[]): string | { readonly
       // fuseau avait change.
       if (!zone) return { failure: `Failed to set time zone: Invalid or not installed time zone '${demande}'` };
       ctx.executor.identity.setTimezone(zone.nom);
-      ctx.executor.serviceMgr.rearmTimers();
+      ctx.executor.serviceMgr.zoneChanged();
       // Les deux fichiers que systemd ecrit vraiment : sans eux,
       // `cat /etc/timezone` contredirait `timedatectl` sur la meme
       // machine.

@@ -175,6 +175,12 @@ import { fuserCommand } from './system/Fuser';
 import { psCommand } from './system/Ps';
 import { aptCacheCommand } from './system/AptCache';
 import { aptCommand, aptGetCommand } from './system/Apt';
+import { dumpe2fsCommand, e2labelCommand, tune2fsCommand } from './fs/Ext4Tools';
+import { fstrimCommand } from './fs/Fstrim';
+import { systemdTmpfilesCommand } from './system/SystemdTmpfiles';
+import { systemdUserSessionsCommand } from './system/SystemdUserSessions';
+import { aptCheckCommand } from './system/AptCheck';
+import { aptConfigCommand, aptHelperCommand } from './system/AptConfig';
 import { aptMarkCommand } from './system/AptMark';
 import { dpkgCommand, dpkgQueryCommand } from './system/Dpkg';
 import { unattendedUpgradeCommand } from './system/UnattendedUpgrade';
@@ -378,6 +384,15 @@ export {
   aptCacheCommand,
   aptCommand,
   aptGetCommand,
+  aptConfigCommand,
+  aptHelperCommand,
+  aptCheckCommand,
+  systemdUserSessionsCommand,
+  systemdTmpfilesCommand,
+  fstrimCommand,
+  dumpe2fsCommand,
+  tune2fsCommand,
+  e2labelCommand,
   dpkgCommand,
   aptMarkCommand,
   dpkgQueryCommand,
@@ -594,6 +609,15 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   aptCacheCommand,
   aptCommand,
   aptGetCommand,
+  aptConfigCommand,
+  aptHelperCommand,
+  aptCheckCommand,
+  systemdUserSessionsCommand,
+  systemdTmpfilesCommand,
+  fstrimCommand,
+  dumpe2fsCommand,
+  tune2fsCommand,
+  e2labelCommand,
   dpkgCommand,
   aptMarkCommand,
   dpkgQueryCommand,

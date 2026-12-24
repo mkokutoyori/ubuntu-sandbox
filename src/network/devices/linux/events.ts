@@ -123,6 +123,10 @@ export interface ServiceRestartScheduledPayload extends ServiceRef {
 
 export type ServiceStartLimitedPayload = ServiceRef;
 
+export interface ServiceConditionUnmetPayload extends ServiceRef {
+  kind: 'condition' | 'assert';
+}
+
 // ── Port / socket lifecycle ─────────────────────────────────────────────
 
 /** Identifies a listening transport endpoint on a device. */
@@ -246,6 +250,7 @@ export type LinuxProcessServiceDomainEvent =
   | { topic: 'linux.service.control-exited'; payload: ServiceControlExitedPayload }
   | { topic: 'linux.service.restart-scheduled'; payload: ServiceRestartScheduledPayload }
   | { topic: 'linux.service.start-limited'; payload: ServiceStartLimitedPayload }
+  | { topic: 'linux.service.condition-unmet'; payload: ServiceConditionUnmetPayload }
   | { topic: 'linux.port.bound'; payload: PortBoundPayload }
   | { topic: 'linux.port.released'; payload: PortReleasedPayload }
   | { topic: 'linux.fs.accessed'; payload: FileAccessedPayload }

@@ -1,10 +1,12 @@
 import type { PackageHost } from './PackageInstaller';
 import { upgradePackage } from './PackageInstaller';
 import { packageRecords, type DpkgRecord } from './PackageState';
+import { storeArchives } from './AptArchives';
 import { readAptConfiguration, type AptConfiguration } from './AptConfiguration';
 import { archiveVersions, type ArchiveVersion } from './AptArchive';
 import { enabledSources } from './AptSources';
 import { compareDebianVersions } from './DebianVersion';
+import { runAptHooks } from './AptHooks';
 import { appendAptHistory } from './AptHistory';
 import { fnmatch } from '../fs/Glob';
 import { formatLocalTime } from '../system/SystemInfo';
@@ -116,6 +118,7 @@ interface PlannedUpgrade {
 
 interface Logger {
   info(message: string): void;
+  warning(message: string): void;
 }
 
 function siteOfSuites(host: PackageHost): Map<string, string> {
@@ -150,6 +153,24 @@ function ensureLogDirectory(host: PackageHost): void {
   if (!host.vfs.exists(UNATTENDED_UPGRADES_LOG_DIRECTORY)) host.vfs.mkdirp(UNATTENDED_UPGRADES_LOG_DIRECTORY, 0o750, 0, ADM_GID);
 }
 
+const REBOOT_REQUIRED_FILE = '/var/run/reboot-required';
+
+function rebootIfRequestedAndNeeded(host: PackageHost, configuration: AptConfiguration, log: Logger): void {
+  if (!host.vfs.exists(REBOOT_REQUIRED_FILE) || !configuration.findBoolean('Unattended-Upgrade::Automatic-Reboot', false)) return;
+  if (!configuration.findBoolean('Unattended-Upgrade::Automatic-Reboot-WithUsers', true)) {
+    const users = [...new Set(host.runMaintainerScript('users').output.split(/\s+/).filter(Boolean))];
+    if (users.length > 0) {
+      const named = `{${users.map((user) => `'${user}'`).join(', ')}}`;
+      log.warning(`Found ${REBOOT_REQUIRED_FILE}, but not rebooting because ${named} ${users.length === 1 ? 'is' : 'are'} logged in.`);
+      return;
+    }
+  }
+  log.warning(`Found ${REBOOT_REQUIRED_FILE}, rebooting`);
+  const { output } = host.runMaintainerScript(`/sbin/shutdown -r ${configuration.find('Unattended-Upgrade::Automatic-Reboot-Time', 'now')}`);
+  const message = output.trim();
+  if (message !== '') log.warning(`Shutdown msg: b'${message}'`);
+}
+
 export function runUnattendedUpgrade(host: PackageHost, options: UnattendedUpgradeOptions, clock: UnattendedUpgradeClock): UnattendedUpgradeRun {
   const configuration = readAptConfiguration(host.vfs);
   const logDirectory = configuration.find('Unattended-Upgrade::LogDir', UNATTENDED_UPGRADES_LOG_DIRECTORY).replace(/\/+$/, '');
@@ -167,7 +188,7 @@ export function runUnattendedUpgrade(host: PackageHost, options: UnattendedUpgra
     appendFile(host, logFile, `${asctime()} ${level} ${message}\n`);
     if (verbose) stdout.push(`${message}\n`);
   };
-  const log: Logger = { info: (message) => record('INFO', message) };
+  const log: Logger = { info: (message) => record('INFO', message), warning: (message) => record('WARNING', message) };
   const dpkgStamp = (): string => formatLocalTime('%F  %T', clock.nowMs(), clock.zone());
 
   const patchDays = configuration.valueList('Unattended-Upgrade::Update-Days');
@@ -205,6 +226,7 @@ export function runUnattendedUpgrade(host: PackageHost, options: UnattendedUpgra
   const finish = (): UnattendedUpgradeRun => {
     host.vfs.mkdirp('/var/lib/apt/periodic', 0o755, 0, 0);
     host.vfs.writeFile(STAMP_FILE, '', 0, 0, 0o022);
+    if (!options.dryRun) rebootIfRequestedAndNeeded(host, configuration, log);
     return { stdout: stdout.join(''), exitCode: 0 };
   };
   const reportKept = (): void => {
@@ -221,7 +243,10 @@ export function runUnattendedUpgrade(host: PackageHost, options: UnattendedUpgra
     }
   };
 
-  if (options.downloadOnly) return { stdout: stdout.join(''), exitCode: 0 };
+  if (options.downloadOnly) {
+    storeArchives(host, planned.map(({ record: current, version }) => ({ name: current.entry.name, version, arch: current.entry.arch })));
+    return { stdout: stdout.join(''), exitCode: 0 };
+  }
   if (planned.length === 0) {
     log.info('No packages found that can be upgraded unattended and no pending auto-removals');
     reportKept();
@@ -240,7 +265,9 @@ export function runUnattendedUpgrade(host: PackageHost, options: UnattendedUpgra
     ].map((line) => `${line}\n`).join('');
     appendFile(host, DPKG_LOG, `Log started: ${dpkgStamp()}\n${dpkgOutput}`, ADM_GID);
     if (verbose) stdout.push(dpkgOutput);
+    runAptHooks(host, 'DPkg::Pre-Invoke');
     upgradePackage(host, current.entry, version);
+    runAptHooks(host, 'DPkg::Post-Invoke');
     appendFile(host, DPKG_LOG, `Log ended: ${dpkgStamp()}\n\n`, ADM_GID);
     appendAptHistory(host.vfs, {
       commandLine: options.commandLine, startedAtMs, endedAtMs: clock.nowMs(), zone: clock.zone(),

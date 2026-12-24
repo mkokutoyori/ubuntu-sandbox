@@ -26,9 +26,12 @@ import { ownedDirectoriesOf } from './systemd/UnitConfinement';
 import { orderUnits } from './systemd/UnitOrdering';
 import { DependencyGraph, fullUnitName, jobFailedMessage, unitSuffix, type UnitNode } from './systemd/DependencyGraph';
 import { SystemdJobEngine } from './systemd/SystemdJobEngine';
-import { TimerScheduler, type TimerEntry } from './systemd/TimerScheduler';
-import { parseTimeSpan } from './systemd/TimeSpan';
-import { EXIT_EXEC } from './systemd/ExitStatus';
+import { TimerScheduler, type TimerEntry, type TriggeredUnitTimes } from './systemd/TimerScheduler';
+import { TIMER_STAMP_DIRECTORY, timerRandomDelayMs, timerStampPath } from './systemd/TimerStamps';
+import { INSTALLED_TIMERS, PERIODIC_UNIT_FILES } from './service/TimerUnitFiles';
+import { assignCondition, unmetConditions, type ConditionHost, type UnitCondition } from './systemd/UnitConditions';
+import { assignTimerSetting, defaultTimerSettings, type TimerSettings } from './systemd/TimerSettings';
+import { EXIT_EXEC, isCleanExit } from './systemd/ExitStatus';
 import { parseSec } from './systemd/SystemdTime';
 import { assignmentsOf } from './systemd/ConfigFiles';
 import { inSequence, whenReady, type Eventual } from '@/events/Eventual';
@@ -112,11 +115,9 @@ export interface ServiceUnit {
   logRateLimitIntervalUsec?: number;
   logRateLimitBurst?: number;
   listenStream?: number;
-  onActiveSec?: number;
-  onBootSec?: number;
-  onUnitActiveSec?: number;
-  onCalendar?: string;
-  persistent?: boolean;
+  timer?: TimerSettings;
+  conditions?: UnitCondition[];
+  asserts?: UnitCondition[];
   activates?: string;
   /** Source file the unit was loaded from. */
   loadedFrom: string;
@@ -223,111 +224,17 @@ const DEFAULT_TARGETS: readonly DefaultTarget[] = [
   { name: 'rescue.target', description: 'Rescue Mode', unitLines: ['Requires=sysinit.target', 'After=sysinit.target', 'AllowIsolate=yes'] },
   { name: 'poweroff.target', description: 'System Power Off', unitLines: ['DefaultDependencies=no', 'AllowIsolate=yes'] },
   { name: 'halt.target', description: 'System Halt', unitLines: ['DefaultDependencies=no', 'AllowIsolate=yes'] },
-  { name: 'basic.target', description: 'Basic System', unitLines: ['Requires=sysinit.target', 'Wants=sockets.target', 'After=sysinit.target sockets.target'] },
+  { name: 'basic.target', description: 'Basic System', unitLines: ['Requires=sysinit.target', 'Wants=sockets.target timers.target', 'After=sysinit.target sockets.target'] },
   { name: 'sockets.target', description: 'Socket Units' },
   { name: 'sysinit.target', description: 'System Initialization', unitLines: ['Requires=local-fs.target', 'After=local-fs.target'] },
   { name: 'local-fs.target', description: 'Local File Systems' },
   { name: 'remote-fs.target', description: 'Remote File Systems' },
   { name: 'network-pre.target', description: 'Preparation for Network' },
   { name: 'network.target', description: 'Network', unitLines: ['After=network-pre.target'] },
-  { name: 'timers.target', description: 'Timer Units', unitLines: ['After=basic.target'] },
+  { name: 'timers.target', description: 'Timer Units', unitLines: ['DefaultDependencies=no'] },
 ];
 
-/**
- * Les unités `.timer` livrées par Ubuntu, avec leur service associé.
- *
- * `systemctl list-timers` annonçait « 0 timers listed » sur une machine
- * neuve : le mécanisme fonctionnait, mais aucun timer n'était fourni, et
- * la fonction paraissait absente. Un Ubuntu réel en expose six d'emblée.
- *
- * Le contenu est recopié des fichiers de `/lib/systemd/system` d'une
- * machine Ubuntu — d'où les `OnCalendar=` inhabituels : `*-*-* 6,18:00`
- * pour apt, `Sun *-*-* 03:10:00` pour e2scrub, et un
- * `systemd-tmpfiles-clean` qui n'a pas de calendrier du tout mais un
- * `OnBootSec=`/`OnUnitActiveSec=`. Ils ne sont pas inventés, et c'est ce
- * qui en fait un banc d'essai honnête pour l'analyseur calendaire.
- */
-interface DefaultTimer {
-  name: string;
-  description: string;
-  timerLines: string[];
-  serviceDescription: string;
-  execStart: string;
-  serviceFile?: string;
-}
-
-const ANACRON_SERVICE = [
-  '[Unit]',
-  'Description=Run anacron jobs',
-  'After=time-sync.target',
-  'ConditionACPower=true',
-  'Documentation=man:anacron man:anacrontab',
-  '',
-  '[Service]',
-  'EnvironmentFile=/etc/default/anacron',
-  'ExecStart=/usr/sbin/anacron -d -q $ANACRON_ARGS',
-  'IgnoreSIGPIPE=false',
-  'KillMode=mixed',
-  'TimeoutStopSec=infinity',
-  'KillSignal=SIGUSR1',
-  '',
-  '[Install]',
-  'WantedBy=multi-user.target',
-  '',
-].join('\n');
-
-const DEFAULT_TIMERS: readonly DefaultTimer[] = [
-  {
-    name: 'anacron',
-    description: 'Trigger anacron every hour',
-    timerLines: ['OnCalendar=*-*-* 07..23:30', 'RandomizedDelaySec=5m', 'Persistent=true'],
-    serviceDescription: 'Run anacron jobs',
-    execStart: '/usr/sbin/anacron -d -q $ANACRON_ARGS',
-    serviceFile: ANACRON_SERVICE,
-  },
-  {
-    name: 'apt-daily',
-    description: 'Daily apt download activities',
-    timerLines: ['OnCalendar=*-*-* 6,18:00', 'RandomizedDelaySec=12h', 'Persistent=true'],
-    serviceDescription: 'Daily apt download activities',
-    execStart: '/usr/lib/apt/apt.systemd.daily update',
-  },
-  {
-    name: 'apt-daily-upgrade',
-    description: 'Daily apt upgrade and clean activities',
-    timerLines: ['OnCalendar=*-*-* 6:00', 'RandomizedDelaySec=60m', 'Persistent=true'],
-    serviceDescription: 'Daily apt upgrade and clean activities',
-    execStart: '/usr/lib/apt/apt.systemd.daily install',
-  },
-  {
-    name: 'fstrim',
-    description: 'Discard unused filesystem blocks once a week',
-    timerLines: ['OnCalendar=weekly', 'AccuracySec=1h', 'Persistent=true', 'RandomizedDelaySec=100min'],
-    serviceDescription: 'Discard unused filesystem blocks on all mounted filesystems',
-    execStart: '/usr/sbin/fstrim --listed-in /etc/fstab:/proc/self/mountinfo --verbose --quiet-unsupported',
-  },
-  {
-    name: 'motd-news',
-    description: 'Message of the Day',
-    timerLines: ['OnCalendar=00,12:00:00', 'RandomizedDelaySec=12h', 'Persistent=true', 'OnStartupSec=1min'],
-    serviceDescription: 'Message of the Day',
-    execStart: '/usr/bin/env python3 /usr/lib/ubuntu-motd/motd-news --force',
-  },
-  {
-    name: 'e2scrub_all',
-    description: 'Periodic ext4 Online Metadata Check for All Filesystems',
-    timerLines: ['OnCalendar=Sun *-*-* 03:10:00', 'RandomizedDelaySec=60', 'Persistent=true'],
-    serviceDescription: 'Online ext4 Metadata Check for All Filesystems',
-    execStart: '/usr/sbin/e2scrub_all -A -r',
-  },
-  {
-    name: 'systemd-tmpfiles-clean',
-    description: 'Daily Cleanup of Temporary Directories',
-    timerLines: ['OnBootSec=15min', 'OnUnitActiveSec=1d'],
-    serviceDescription: 'Cleanup of Temporary Directories',
-    execStart: '/usr/bin/systemd-tmpfiles --clean',
-  },
-];
+const ACTIVATING_SUFFIXES: ReadonlySet<string> = new Set(['socket', 'timer']);
 
 // ─── Default unit definitions ─────────────────────────────────────────
 
@@ -860,13 +767,18 @@ export interface ServicePortBinding {
   sockets: PortSpec[];
 }
 
+export interface UnitMachine {
+  isMountPoint(path: string): boolean;
+  virtualization(): ReturnType<ConditionHost['virtualization']>;
+}
+
 export type ServiceLifecycleEvent = 'start' | 'stop' | 'restart' | 'reload';
 export type ServiceLifecycleListener = (
   event: ServiceLifecycleEvent,
   serviceName: string,
 ) => void;
 
-const simulatedUnits = [...BASE_UNITS, ...SERVER_UNITS, ...PACKAGED_UNITS, ...DEFAULT_TIMERS];
+const simulatedUnits = [...BASE_UNITS, ...SERVER_UNITS, ...PACKAGED_UNITS];
 const SIMULATED_UNITS: ReadonlySet<string> = new Set(simulatedUnits.map((unit) => unit.name));
 export const DAEMON_PROGRAMS: ReadonlySet<string> = new Set([...BASE_UNITS, ...SERVER_UNITS, ...PACKAGED_UNITS]
   .filter((unit) => unit.type !== 'oneshot').map((unit) => executablePathOf(unit.execStart)?.split('/').pop() ?? ''));
@@ -878,6 +790,8 @@ const DROPS_PRIVILEGES_TO: Readonly<Record<string, string>> = { chrony: '_chrony
 function processUserOf(u: { readonly name: string; readonly user: string }): string {
   return DROPS_PRIVILEGES_TO[u.name] ?? (u.user || 'root');
 }
+
+const delayUntil = (atMs: number, nowMs: number): number => (atMs <= nowMs ? 0 : Math.max(1, Math.ceil(atMs - nowMs)));
 
 export class LinuxServiceManager {
   private nowMs: () => number = simulationNowMs;
@@ -1018,6 +932,8 @@ export class LinuxServiceManager {
     if (from === to) return;
     const unit = this.units.get(name);
     if (unit) stampUnitTransition(unit.timestamps, from, to, this.nowUsec(), this.journalMark(), this.unitsLeavingInactive.has(name));
+    this.timerScheduler.triggeredUnitChanged(name, this.clockDate());
+    this.wakeForNextTimer();
     this.bus?.publish({
       topic: 'linux.service.state-changed',
       payload: { deviceId: this.deviceId, name, from, to },
@@ -1124,14 +1040,83 @@ export class LinuxServiceManager {
   installedPackageVersion(name: string): string | undefined {
     return installedVersionIn(this.vfs, name);
   }
-  rearmTimers(): void {
-    for (const service of this.timerScheduler.rearmCalendars(this.clockDate())) this.start(service);
+  clockStepped(deltaMs: number): void {
+    this.startTriggered(this.timerScheduler.clockStepped(deltaMs, this.clockDate()));
+    this.timerTick();
   }
 
-  private readonly timerScheduler = new TimerScheduler(() => this.zoneName());
+  zoneChanged(): void {
+    this.startTriggered(this.timerScheduler.zoneChanged(this.clockDate()));
+  }
+
+  private readonly timerScheduler = new TimerScheduler({
+    zone: () => this.zoneName(),
+    bootedAtMs: () => this.bootTimeMs?.() ?? this.nowMs(),
+    triggeredUnit: (name) => this.triggeredUnitTimes(name),
+    readStamp: (unit) => this.vfs.resolveInode(timerStampPath(unit))?.mtime ?? null,
+    writeStamp: (unit, atMs) => this.touchTimerStamp(unit, atMs),
+    randomDelayMs: (unit, rangeMs, drawnFor) => timerRandomDelayMs(this.vfs.readFile('/etc/machine-id')?.trim() ?? '', unit, rangeMs, drawnFor),
+  });
 
   timerTick(now: Date = new Date(this.nowMs())): void {
-    for (const service of this.timerScheduler.due(now)) this.start(service);
+    this.startTriggered(this.timerScheduler.due(now), now);
+  }
+
+  private startTriggered(names: readonly string[], now: Date = this.clockDate()): void {
+    for (const name of names) {
+      const { ok } = this.start(name);
+      if (!ok || this.triggeredUnitTimes(name).inactive) this.timerScheduler.triggeredUnitChanged(name, now);
+    }
+    this.stopFinishedTimers();
+    this.wakeForNextTimer();
+  }
+
+  private scheduleWake: ((callback: () => void, delayMs: number) => () => void) | null = null;
+  private timerWake: { readonly atMs: number; readonly cancel: () => void } | null = null;
+
+  attachTimerWakes(schedule: (callback: () => void, delayMs: number) => () => void): void {
+    this.timerWake?.cancel();
+    this.timerWake = null;
+    this.scheduleWake = schedule;
+    this.wakeForNextTimer();
+  }
+
+  private wakeForNextTimer(): void {
+    const next = this.timerScheduler.nextElapseMs();
+    if (this.scheduleWake === null || next === (this.timerWake?.atMs ?? null)) return;
+    this.timerWake?.cancel();
+    this.timerWake = next === null ? null : {
+      atMs: next,
+      cancel: this.scheduleWake(() => {
+        this.timerWake = null;
+        this.timerTick();
+      }, delayUntil(next, this.nowMs())),
+    };
+  }
+
+  private stopFinishedTimers(): void {
+    for (const name of this.timerScheduler.finished()) {
+      this.timerScheduler.disarm(name);
+      this.deactivateAfterExit(name);
+    }
+  }
+
+  private triggeredUnitTimes(name: string): TriggeredUnitTimes {
+    const unit = this.units.get(name);
+    return {
+      startedAtMs: (unit?.timestamps.inactiveExitUsec ?? 0) / 1000,
+      stoppedAtMs: (unit?.timestamps.inactiveEnterUsec ?? 0) / 1000,
+      inactive: unit === undefined || unit.state === 'inactive' || unit.state === 'failed',
+    };
+  }
+
+  private touchTimerStamp(unit: string, atMs: number): void {
+    const path = timerStampPath(unit);
+    if (!this.vfs.exists(path)) {
+      this.vfs.mkdirp(TIMER_STAMP_DIRECTORY, 0o755, 0, 0);
+      this.vfs.writeFile(path, '', 0, 0, 0o022);
+    }
+    this.vfs.setTimes(path, { atime: atMs, mtime: atMs });
   }
 
   timerEntries(): TimerEntry[] {
@@ -1159,9 +1144,50 @@ export class LinuxServiceManager {
     return this.start(this.activatedUnit(unit));
   }
 
-  private activatedUnit(u: LinuxService): string {
+  activatedUnit(u: LinuxService): string {
     const raw = u.activates ?? u.name.replace(/\.(socket|timer)$/, '');
     return raw.replace(/\.service$/, '');
+  }
+
+  private conditionHost(): ConditionHost {
+    const { vfs } = this;
+    return {
+      readFile: (path) => vfs.readFile(path),
+      exists: (path) => vfs.exists(path),
+      globExists: (pattern) => vfs.globExpand(pattern, '/').some((path) => vfs.existsNoFollow(path)),
+      kindOf: (path, followsLink) => vfs.getType(path, followsLink),
+      sizeOf: (path) => vfs.resolveInode(path)?.size ?? 0,
+      modeOf: (path) => vfs.resolveInode(path)?.permissions ?? 0,
+      modifiedAt: (path) => vfs.lstat(path)?.mtime ?? 0,
+      isDirectoryEmpty: (path) => (vfs.listDirectory(path) ?? []).every(({ name }) => name === '.' || name === '..'),
+      isMountPoint: (path) => this.unitMachine?.isMountPoint(path) ?? false,
+      isReadOnly: (path) => vfs.exists(path) && vfs.isReadOnly(path),
+      hostName: () => this.hostname(),
+      machineId: () => vfs.readFile('/etc/machine-id')?.trim() ?? '',
+      kernelRelease: () => this.specifierHost?.kernelRelease() ?? '',
+      virtualization: () => this.unitMachine?.virtualization() ?? { name: 'none', kind: 'none' },
+      environment: () => new Map(Object.entries(this.environment.entries())),
+    };
+  }
+
+  private unitMachine: UnitMachine | null = null;
+
+  setUnitMachine(machine: UnitMachine): void { this.unitMachine = machine; }
+
+  private unmetRequirement(u: LinuxService): OperationResult | null {
+    if (u.conditions.length === 0 && u.asserts.length === 0) return null;
+    const host = this.conditionHost();
+    const conditions = unmetConditions(u.conditions, host);
+    u.failedCondition = conditions.length === 0 ? null : { atUsec: this.nowUsec(), unmet: conditions };
+    if (conditions.length > 0) {
+      this.bus?.publish({ topic: 'linux.service.condition-unmet', payload: { deviceId: this.deviceId, name: u.name, kind: 'condition' } });
+      return { ok: true };
+    }
+    const asserts = unmetConditions(u.asserts, host);
+    u.failedAssert = asserts.length === 0 ? null : { atUsec: this.nowUsec(), unmet: asserts };
+    if (asserts.length === 0) return null;
+    this.bus?.publish({ topic: 'linux.service.condition-unmet', payload: { deviceId: this.deviceId, name: u.name, kind: 'assert' } });
+    return { ok: false, verbatim: true, error: `Assertion failed on job for ${fullUnitName(u.name)}.` };
   }
 
   private startOne(name: string, patient = false): Eventual<OperationResult> {
@@ -1172,6 +1198,8 @@ export class LinuxServiceManager {
     if (u.startLimitHit) {
       return { ok: false, error: `Unit ${u.name}.service has a start-limit-hit.` };
     }
+    const refused = this.unmetRequirement(u);
+    if (refused !== null) return refused;
     stampUnitTransition(u.timestamps, u.state, 'activating', this.nowUsec(), this.journalMark());
     this.unitsLeavingInactive.add(u.name);
     const left = <T>(result: T): T => { this.unitsLeavingInactive.delete(u.name); return result; };
@@ -1400,7 +1428,7 @@ export class LinuxServiceManager {
       return whenReady(outcome, ({ exitCode }) => {
         this.processMgr.exit(pid, exitCode);
         u.lastExit = { code: exitCode, pid };
-        if (exitCode === 0 || command.ignoreFailure) return true;
+        if (command.ignoreFailure || isCleanExit({ code: exitCode }, u.settings.SuccessExitStatus)) return true;
         this.noteMainExited(u.name, { code: exitCode });
         return false;
       });
@@ -1414,7 +1442,9 @@ export class LinuxServiceManager {
       this.emitStateChanged(u.name, 'activating', 'active');
       return;
     }
+    const exit = u.lastExit;
     this.noteMainExited(u.name, { code: 0 });
+    u.lastExit = exit ?? u.lastExit;
     u.state = 'inactive';
     this.releaseOwnedDirectories(u);
     this.emitStateChanged(u.name, 'activating', 'inactive');
@@ -1935,9 +1965,8 @@ export class LinuxServiceManager {
     whileDown();
     this.daemonReload();
     this.reachTargetsBelowDefault();
-    for (const name of running) {
-      const u = this.units.get(name);
-      if (u && !name.endsWith('.target') && u.state !== 'active' && u.enabled !== 'masked') this.startOne(name);
+    for (const u of this.unitsInBootOrder(running.flatMap((name) => this.units.get(name) ?? []))) {
+      if (!u.name.endsWith('.target') && u.state !== 'active' && u.enabled !== 'masked') this.startOne(u.name);
     }
     this.activateDefaultTarget();
   }
@@ -1957,6 +1986,7 @@ export class LinuxServiceManager {
       } else if (u.state === 'failed') {
         u.state = 'inactive';
       }
+      u.timestamps = {};
     }
     return running;
   }
@@ -2063,6 +2093,8 @@ export class LinuxServiceManager {
 
   setSpecifierHost(host: SpecifierHost): void { this.specifierHost = host; }
 
+  specifierSource(): SpecifierHost | null { return this.specifierHost; }
+
   private dropInsOf(name: string): UnitDropIn[] {
     const paths = new Map<string, string>();
     const template = templateOf(name);
@@ -2137,12 +2169,16 @@ export class LinuxServiceManager {
     if (unit.state !== 'inactive' || unit.enabled === 'enabled') return false;
     const id = fullUnitName(unit.name);
     return ![...this.units.values()].some((other) => other !== unit
-      && [other.wants, other.requires, other.bindsTo, other.partOf, other.conflicts, other.after, other.before, [this.activatedUnit(other) ?? '']]
+      && [other.wants, other.requires, other.bindsTo, other.partOf, other.conflicts, other.after, other.before, [ACTIVATING_SUFFIXES.has(unitSuffix(other.name)) ? this.activatedUnit(other) : '']]
         .some((references) => references.some((reference) => reference !== '' && fullUnitName(reference) === id)));
   }
 
+  unitsTriggering(unit: string): LinuxService[] {
+    return [...this.units.values()].filter((each) => ACTIVATING_SUFFIXES.has(unitSuffix(each.name)) && fullUnitName(this.activatedUnit(each)) === fullUnitName(unit));
+  }
+
   socketsTriggering(unit: string): string[] {
-    return [...this.units.values()].filter((each) => unitSuffix(each.name) === 'socket' && fullUnitName(this.activatedUnit(each) ?? '') === fullUnitName(unit)).map(({ name }) => name);
+    return this.unitsTriggering(unit).filter((each) => unitSuffix(each.name) === 'socket').map(({ name }) => name);
   }
 
   unloadStaleUnits(): void {
@@ -2205,12 +2241,10 @@ export class LinuxServiceManager {
       logRateLimitBurst: parsed.logRateLimitBurst,
       startLimitIntervalSec: parsed.startLimitIntervalSec,
       listenStream: parsed.listenStream,
-      onActiveSec: parsed.onActiveSec,
-      onBootSec: parsed.onBootSec,
-      onUnitActiveSec: parsed.onUnitActiveSec,
-      onCalendar: parsed.onCalendar,
-      persistent: parsed.persistent,
+      timer: unitSuffix(name) === 'timer' ? parsed.timer ?? defaultTimerSettings() : undefined,
       activates: parsed.activates,
+      conditions: parsed.conditions,
+      asserts: parsed.asserts,
       loadedFrom: src.path,
       // Preserve previous runtime state if the unit already existed.
       state: previous?.state ?? 'inactive',
@@ -2222,7 +2256,8 @@ export class LinuxServiceManager {
     // Stamp the daemon's well-known listening sockets onto the unit so the
     // model carries them and the port projection can keep them coherent.
     unit.listenSockets = (this.listenerSpecFor(name)?.sockets ?? []).map((s) => ({ ...s }));
-    if (unitSuffix(name) === 'socket') unit.observeTriggeredUnit(() => this.unitNamed(this.activatedUnit(unit))?.state === 'active');
+    if (unitSuffix(name) === 'socket') unit.observeTriggeredUnit(() => (this.unitNamed(this.activatedUnit(unit))?.state === 'active' ? 'running' : 'listening'));
+    if (unitSuffix(name) === 'timer') unit.observeTriggeredUnit(() => this.timerScheduler.stateOf(name) ?? 'waiting');
     this.units.set(name, unit);
     this.loadedSources.set(name, src);
     if (!src.path.startsWith(`${ETC_UNIT_DIR}/`) || SIMULATED_UNITS.has(name) || this.dynamicListeners.has(name)) this.seedUnitBinaries([unit]);
@@ -2321,12 +2356,9 @@ export class LinuxServiceManager {
         this.timerScheduler.arm({
           unit: u.name,
           activates: this.activatedUnit(u),
-          onActiveSec: u.onActiveSec,
-          onBootSec: u.onBootSec,
-          onUnitActiveSec: u.onUnitActiveSec,
-          onCalendar: u.onCalendar,
-          persistent: u.persistent,
+          ...(u.timer ?? defaultTimerSettings()),
         }, activatedAt);
+        this.wakeForNextTimer();
       }
       this.emitStateChanged(u.name, prev, 'active');
       return { ok: true };
@@ -2585,41 +2617,11 @@ export class LinuxServiceManager {
       }
     }
 
-    for (const t of DEFAULT_TIMERS) {
-      const timerPath = `${SYSTEM_UNIT_DIR}/${t.name}.timer`;
-      if (!this.vfs.exists(timerPath)) {
-        this.vfs.writeFile(timerPath, [
-          '[Unit]',
-          `Description=${t.description}`,
-          '',
-          '[Timer]',
-          ...t.timerLines,
-          '',
-          '[Install]',
-          'WantedBy=timers.target',
-          '',
-        ].join('\n'), 0, 0, 0o022);
-      }
-      // Le service que le timer déclenche. Sans lui, `list-timers`
-      // afficherait une colonne ACTIVATES qui ne désigne rien.
-      const servicePath = `${SYSTEM_UNIT_DIR}/${t.name}.service`;
-      if (!this.vfs.exists(servicePath)) {
-        this.vfs.writeFile(servicePath, t.serviceFile ?? [
-          '[Unit]',
-          `Description=${t.serviceDescription}`,
-          '',
-          '[Service]',
-          'Type=oneshot',
-          `ExecStart=${t.execStart}`,
-          '',
-        ].join('\n'), 0, 0, 0o022);
-      }
-      const linkPath = `${ETC_UNIT_DIR}/timers.target.wants/${t.name}.timer`;
-      this.vfs.mkdirp(`${ETC_UNIT_DIR}/timers.target.wants`, 0o755, 0, 0);
-      if (!this.vfs.existsNoFollow(linkPath)) {
-        this.vfs.createSymlink(linkPath, timerPath, 0, 0);
-      }
+    for (const [name, content] of Object.entries(PERIODIC_UNIT_FILES)) {
+      const path = `${SYSTEM_UNIT_DIR}/${name}`;
+      if (!this.vfs.exists(path)) this.vfs.writeFile(path, content, 0, 0, 0o022);
     }
+    for (const name of INSTALLED_TIMERS) this.linkUnit(`${ETC_UNIT_DIR}/timers.target.wants/${name}`, `/lib/systemd/system/${name}`);
   }
 
   /** Start every enabled unit — the boot-time multi-user.target job. */
@@ -2639,10 +2641,17 @@ export class LinuxServiceManager {
     }
   }
 
+  private unitsInBootOrder(units: Iterable<LinuxService> = this.units.values()): LinuxService[] {
+    const early: LinuxService[] = [];
+    const usual: LinuxService[] = [];
+    for (const unit of units) (unit.before.includes('sysinit.target') ? early : usual).push(unit);
+    return [...early, ...usual];
+  }
+
   private startEnabledServices(): void {
     this.reachTargetsBelowDefault();
     const reached = new Set(this.dependencyGraph().activationClosure(this.defaultTarget()));
-    for (const u of [...this.units.values()]) {
+    for (const u of this.unitsInBootOrder()) {
       const wanted = u.enabled === 'enabled' ? this.isWantedAtBoot(u, reached) : u.enabled === 'static' && this.isWantedByDistribution(u, reached);
       if (wanted && u.state !== 'active' && !u.name.endsWith('.target')) {
         this.startSocketsOf(u);
@@ -2771,11 +2780,9 @@ interface ParsedUnit {
   logRateLimitIntervalUsec?: number;
   logRateLimitBurst?: number;
   listenStream?: number;
-  onActiveSec?: number;
-  onBootSec?: number;
-  onUnitActiveSec?: number;
-  onCalendar?: string;
-  persistent?: boolean;
+  timer?: TimerSettings;
+  conditions?: UnitCondition[];
+  asserts?: UnitCondition[];
   activates?: string;
 }
 
@@ -2791,7 +2798,10 @@ export function parseUnitFile(content: string, expand: (text: string) => string 
       if (kind !== undefined) out.exec[kind] = raw === '' ? [] : [...(out.exec[kind] ?? []), ...execCommandsOf(raw, expand)];
     }
     if (section === 'Unit') {
-      if (key === 'Description') out.description = val;
+      const gate = /^(Condition|Assert)(\w+)$/.exec(key);
+      if (gate?.[1] === 'Condition') out.conditions = assignCondition(out.conditions ?? [], gate[2], val);
+      else if (gate?.[1] === 'Assert') out.asserts = assignCondition(out.asserts ?? [], gate[2], val);
+      else if (key === 'Description') out.description = val;
       else if (key === 'Documentation') out.documentation = val === '' ? [] : [...(out.documentation ?? []), ...val.split(/\s+/).filter(documentationUrlIsValid)];
       else if (key === 'After') out.after = listed(out.after, val);
       else if (key === 'Before') out.before = listed(out.before, val);
@@ -2827,12 +2837,8 @@ export function parseUnitFile(content: string, expand: (text: string) => string 
       if (key === 'ListenStream' && /^\d+$/.test(val)) out.listenStream = parseInt(val, 10);
       else if (key === 'Service') out.activates = val;
     } else if (section === 'Timer') {
-      if (key === 'OnActiveSec') out.onActiveSec = parseTimeSpan(val);
-      else if (key === 'OnBootSec') out.onBootSec = parseTimeSpan(val);
-      else if (key === 'OnUnitActiveSec') out.onUnitActiveSec = parseTimeSpan(val);
-      else if (key === 'OnCalendar') out.onCalendar = val;
-      else if (key === 'Persistent') out.persistent = /^(yes|true|1|on)$/i.test(val);
-      else if (key === 'Unit') out.activates = val;
+      if (key === 'Unit') out.activates = val;
+      else assignTimerSetting(out.timer ??= defaultTimerSettings(), key, val);
     } else if (section === 'Install') {
       if (key === 'RequiredBy') out.requiredBy = listed(out.requiredBy, val);
       else if (key === 'Alias') out.aliases = listed(out.aliases, val);

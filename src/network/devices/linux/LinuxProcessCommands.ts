@@ -11,7 +11,6 @@ import type { LinuxProcess } from './process/LinuxProcess';
 import { taskCount, unitProcessTree } from './service/UnitProcessTree';
 import { unitFailedResult } from './service/UnitResult';
 import { runPgrep, runPidof } from './PgrepCommand';
-import { formatLocalTime } from './system/SystemInfo';
 import { simulationDate } from '@/network/core/SystemClock';
 
 import type { LinuxProcessManager, ProcessInfo, Signal } from './LinuxProcessManager';
@@ -34,7 +33,8 @@ import { LinuxService } from './service/LinuxService';
 import { systemdPalette, underlined, type SystemdPalette } from './systemd/SystemdColors';
 import { renderTable, type TableCell } from './systemd/SystemdTable';
 import { fullUnitName, unitSuffix } from './systemd/DependencyGraph';
-import { shownExitStatus } from './systemd/ExitStatus';
+import { conditionText } from './systemd/UnitConditions';
+import { isCleanExit, shownExitStatus } from './systemd/ExitStatus';
 import { renderDependencyTree } from './systemd/DependencyTree';
 import { formatTimestamp, formatTimestampRelative, systemdClock } from './systemd/SystemdTime';
 import { statusTimestampUsec } from './systemd/UnitTimestamps';
@@ -603,8 +603,6 @@ function describeUnitFileChange(change: UnitFileChange): string {
   return change.type === 'symlink' ? `Created symlink ${change.path} → ${change.source}.` : `Removed ${change.path}.`;
 }
 
-const CLEAN_DAEMON_SIGNALS: ReadonlySet<string> = new Set(['SIGHUP', 'SIGINT', 'SIGTERM', 'SIGPIPE']);
-
 function exitCause(exit: NonNullable<ServiceUnit['lastExit']>): string {
   return exit.signal !== undefined
     ? `code=killed, signal=${exit.signal.replace(/^SIG/, '')}`
@@ -612,8 +610,7 @@ function exitCause(exit: NonNullable<ServiceUnit['lastExit']>): string {
 }
 
 function shownExitCause(exit: NonNullable<ServiceUnit['lastExit']>, palette: SystemdPalette): string {
-  const clean = exit.signal === undefined ? (exit.code ?? 0) === 0 : CLEAN_DAEMON_SIGNALS.has(exit.signal);
-  return clean ? `(${exitCause(exit)})` : `${palette.highlightRed}(${exitCause(exit)})${palette.normal}`;
+  return isCleanExit(exit) ? `(${exitCause(exit)})` : `${palette.highlightRed}(${exitCause(exit)})${palette.normal}`;
 }
 
 function unitExitedProcessLines(u: LinuxService, palette: SystemdPalette): string[] {
@@ -630,19 +627,35 @@ function mainExitLines(u: LinuxService, palette: SystemdPalette): string[] {
 }
 
 
-function formatTimerDate(d: Date | null, zone?: string): string {
-  if (!d) return 'n/a';
-  return formatLocalTime('%a %Y-%m-%d %H:%M:%S %Z', d.getTime(), zone);
+const NOT_AVAILABLE = 'n/a';
+
+function timerTimestamp(at: Date | null, zone: string | undefined): string {
+  return at === null ? NOT_AVAILABLE : formatTimestamp(at.getTime() * 1000, 'pretty', systemdClock(zone ?? 'UTC')) ?? NOT_AVAILABLE;
 }
 
-function formatTimerDelta(later: Date | null, earlier: Date | null): string {
-  if (!later || !earlier) return 'n/a';
-  const seconds = Math.round((later.getTime() - earlier.getTime()) / 1000);
-  if (seconds < 0) return 'n/a';
-  if (seconds < 120) return `${seconds}s`;
-  if (seconds < 7200) return `${Math.round(seconds / 60)}min`;
-  if (seconds < 172800) return `${Math.round(seconds / 3600)}h`;
-  return `${Math.round(seconds / 86400)} days`;
+function timerRelativeTimestamp(at: Date | null, nowUsec: number): string {
+  return at === null ? NOT_AVAILABLE : formatTimestampRelative(nowUsec, at.getTime() * 1000, false) ?? NOT_AVAILABLE;
+}
+
+function linkedUnitLines(label: string, names: readonly { name: string; bullet: string }[]): string[] {
+  return names.map(({ name, bullet }, index) => `${(index === 0 ? label : '').padStart(12)} ${bullet} ${name}`);
+}
+
+function triggerLines(u: LinuxService, sm: LinuxServiceManager, palette: SystemdPalette): string[] {
+  const bullet = (unit: LinuxService | undefined, glyph: string): string => {
+    if (unit === undefined) return glyph;
+    const { on, off } = unitStateColor(unit, palette);
+    return `${on}${glyph}${off}`;
+  };
+  const triggeredBy = linkedUnitLines('TriggeredBy:', sm.unitsTriggering(u.name).map((unit) => ({ name: fullUnitName(unit.name), bullet: bullet(unit, stateGlyph(unit)) })));
+  const suffix = unitSuffix(u.name);
+  if (suffix !== 'timer' && suffix !== 'socket') return triggeredBy;
+  const activated = sm.activatedUnit(u);
+  const triggers = linkedUnitLines('Triggers:', [{ name: fullUnitName(activated), bullet: bullet(sm.status(activated) ?? undefined, '●') }]);
+  if (suffix === 'socket') return [...triggeredBy, ...triggers];
+  const next = sm.timerEntries().find((entry) => entry.unit === u.name)?.next ?? null;
+  const elapse = next === null ? NOT_AVAILABLE : `${timerTimestamp(next, sm.zone())}; ${timerRelativeTimestamp(next, sm.nowUsec())}`;
+  return [...triggeredBy, `    Trigger: ${elapse}`, ...triggers];
 }
 
 /**
@@ -684,20 +697,47 @@ interface UnitStatusClock {
   readonly nowUsec: number;
 }
 
-interface UnitResources {
-  readonly processes: readonly LinuxProcess[];
-  readonly tasksMax: string;
+function startRefusal(label: string, words: string, at: number, clock: UnitStatusClock): string {
+  const since = formatTimestamp(at, 'pretty', systemdClock(clock.zone ?? 'UTC')) ?? NOT_AVAILABLE;
+  const relative = formatTimestampRelative(clock.nowUsec, at, false);
+  return `${label.padStart(11)}: start ${words} at ${since}${relative === null ? '' : `; ${relative}`}`;
 }
 
-function renderUnitStatus(u: LinuxService, palette: SystemdPalette, clock: UnitStatusClock, { processes, tasksMax }: UnitResources): string {
-  const dot = u.state === 'active' ? '●' : u.state === 'failed' ? '×' : '○';
+function unmetLines(u: LinuxService, clock: UnitStatusClock, palette: SystemdPalette): string[] {
+  const lines: string[] = [];
+  const { failedCondition, failedAssert } = u;
+  if (failedCondition !== null) {
+    lines.push(startRefusal('Condition', `${palette.highlightYellow}condition failed${palette.normal}`, failedCondition.atUsec, clock));
+    failedCondition.unmet.forEach((condition, index) => {
+      lines.push(`             ${index < failedCondition.unmet.length - 1 ? '├─' : '└─'} ${conditionText('Condition', condition)} was not met`);
+    });
+  }
+  if (failedAssert !== null) {
+    lines.push(startRefusal('Assert', `${palette.highlightRed}assertion failed${palette.normal}`, failedAssert.atUsec, clock));
+    const [first] = failedAssert.unmet;
+    lines.push(`             ${first.trigger ? 'none of the trigger assertions were met' : `${conditionText('Assert', first)} was not met`}`);
+  }
+  return lines;
+}
+
+function stateGlyph(u: ServiceUnit): string {
+  if (u.state === 'inactive') return '○';
+  return u.state === 'failed' ? '×' : '●';
+}
+
+function renderUnitStatus(u: LinuxService, sm: LinuxServiceManager, palette: SystemdPalette): string {
+  const clock: UnitStatusClock = { zone: sm.zone(), nowUsec: sm.nowUsec() };
+  const processes = sm.processesOf(u.name);
+  const tasksMax = sm.tasksMaxOf(u);
   const { on, off } = unitStateColor(u, palette);
   const active = unitActiveParts(u, clock);
   const lines = [
-    `${on}${dot}${off} ${fullUnitName(u.name)}${u.enabled === 'masked' || u.description === fullUnitName(u.name) ? '' : ` - ${u.description}`}`,
+    `${on}${stateGlyph(u)}${off} ${fullUnitName(u.name)}${u.enabled === 'masked' || u.description === fullUnitName(u.name) ? '' : ` - ${u.description}`}`,
     unitLoadedLine(u),
     ...unitDropInLines(u),
     `     Active: ${on}${active.head}${off}${active.tail}`,
+    ...triggerLines(u, sm, palette),
+    ...unmetLines(u, clock, palette),
     ...unitDocumentationLines(u),
   ];
   lines.push(...unitExitedProcessLines(u, palette));
@@ -947,7 +987,7 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
         const exit = u.timestamps?.inactiveExitUsec;
         const notBefore = exit === undefined ? undefined : { realtimeUsec: exit, journalMark: u.timestamps?.inactiveExitJournalMark };
         const journal = unitJournal?.(fullUnitName(u.name), notBefore) ?? '';
-        const status = renderUnitStatus(u, palette, { zone: sm.zone(), nowUsec: sm.nowUsec() }, { processes: sm.processesOf(u.name), tasksMax: sm.tasksMaxOf(u) });
+        const status = renderUnitStatus(u, sm, palette);
         shown.push(journal === '' ? status : `${status}\n${journal.replace(/\n$/, '')}`);
         if (u.state !== 'active') inactive = true;
         if (sm.needsDaemonReload(u.name)) warnings.push(unitFileChangedWarning(u.name));
@@ -1214,14 +1254,14 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
     }
 
     case 'list-timers': {
-      const now = sm.clockDate();
+      const now = sm.nowUsec();
       // `list-timers mon.timer` ne montre que celui-là — l'argument était
       // accepté puis ignoré, et la commande répondait toute la table.
       const wanted = operands.map((o) => (o.includes('.') ? o : `${o}.timer`));
       const timers = sm.timerEntries()
         .filter((t) => wanted.length === 0 || wanted.includes(t.unit));
       const rows = timers.map((t) => [
-        formatTimerDate(t.next, sm.zone()), formatTimerDelta(t.next, now), formatTimerDate(t.last, sm.zone()), formatTimerDelta(now, t.last), t.unit, fullUnitName(t.activates),
+        timerTimestamp(t.next, sm.zone()), timerRelativeTimestamp(t.next, now), timerTimestamp(t.last, sm.zone()), timerRelativeTimestamp(t.last, now), t.unit, fullUnitName(t.activates),
       ].map((text) => coloredCell(text)));
       const lines = tableLines(['next', 'left', 'last', 'passed', 'unit', 'activates'], rows, true, palette);
       return { output: [...lines, '', listedCount(timers.length, 'timers', palette)].join('\n'), exitCode: 0 };

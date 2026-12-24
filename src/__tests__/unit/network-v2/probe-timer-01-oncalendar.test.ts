@@ -23,6 +23,7 @@
  * calendrier du tout.
  */
 import { TimerScheduler } from '@/network/devices/linux/systemd/TimerScheduler';
+import { defaultTimerSettings } from '@/network/devices/linux/systemd/TimerSettings';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
@@ -126,14 +127,14 @@ describe('Scénario 3 — ce que le vrai refuse', () => {
   });
 });
 
-describe('Scénario 4 — les sept timers d\'usine', () => {
+describe('Scénario 4 — les timers d\'usine', () => {
   it('`systemctl list-timers` n\'annonce plus « 0 timers »', async () => {
     const pc = new LinuxPC('linux-pc', 'pc1', 0, 0);
     pc.powerOn();
     const out = await pc.executeCommand('systemctl list-timers');
-    expect(out).toContain('7 timers listed.');
+    expect(out).toContain('10 timers listed.');
     for (const u of ['anacron.timer', 'apt-daily.timer', 'apt-daily-upgrade.timer', 'fstrim.timer',
-      'motd-news.timer', 'e2scrub_all.timer', 'systemd-tmpfiles-clean.timer']) {
+      'motd-news.timer', 'e2scrub_all.timer', 'systemd-tmpfiles-clean.timer', 'logrotate.timer', 'dpkg-db-backup.timer', 'man-db.timer']) {
       expect(out).toContain(u);
     }
   });
@@ -143,7 +144,7 @@ describe('Scénario 4 — les sept timers d\'usine', () => {
     pc.powerOn();
     const rows = (await pc.executeCommand('systemctl list-timers'))
       .split('\n').filter((l) => l.includes('.timer'));
-    expect(rows).toHaveLength(7);
+    expect(rows).toHaveLength(10);
     for (const row of rows) expect(row).toMatch(/^\w{3} \d{4}-\d{2}-\d{2}/);
   });
 
@@ -156,10 +157,14 @@ describe('Scénario 4 — les sept timers d\'usine', () => {
   });
 
   it('a timer that missed several elapses fires once and is armed after now', () => {
-    const scheduler = new TimerScheduler(() => 'UTC');
-    scheduler.arm({ unit: 'a.timer', activates: 'a', onCalendar: 'hourly' } as never, new Date('2026-01-01T00:10:00Z'));
+    const scheduler = new TimerScheduler({
+      zone: () => 'UTC', bootedAtMs: () => Date.UTC(2026, 0, 1), triggeredUnit: () => ({ startedAtMs: 0, stoppedAtMs: 0, inactive: true }),
+      readStamp: () => null, writeStamp: () => undefined, randomDelayMs: () => 0,
+    });
+    scheduler.arm({ ...defaultTimerSettings(), unit: 'a.timer', activates: 'a', values: [{ base: 'calendar', expression: 'hourly' }] }, new Date('2026-01-01T00:10:00Z'));
     const late = new Date('2026-01-03T05:20:00Z');
     expect(scheduler.due(late)).toEqual(['a']);
+    scheduler.triggeredUnitChanged('a', late);
     expect(scheduler.due(new Date('2026-01-03T05:21:00Z'))).toEqual([]);
     expect(scheduler.entries()[0].next).toEqual(new Date('2026-01-03T06:00:00Z'));
   });

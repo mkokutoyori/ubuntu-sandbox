@@ -168,7 +168,7 @@ function dfTable(ctx: DfContext): DfEntry[] {
     .map((e) => dfRow(ctx, e, sizes.get(e.source)));
 }
 
-const PSEUDO_FSTYPES = new Set([
+export const PSEUDO_FSTYPES = new Set([
   'proc', 'sysfs', 'devtmpfs', 'devpts', 'cgroup', 'cgroup2', 'securityfs',
 ]);
 

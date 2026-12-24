@@ -57,6 +57,9 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
     /^openssh-server\/jammy-updates,jammy-security 1:8\.9p1-3ubuntu0\.18 amd64 \[upgradable from: 1:8\.9p1-3ubuntu0\.6\]$/m,
     /^sudo\/jammy-updates,jammy-security 1\.9\.9-1ubuntu2\.8 amd64 \[upgradable from: 1\.9\.9-1ubuntu2\.4\]$/m,
   ]),
+  linux('ch21-accueil', 'SRV-TILLEULS', 'cat /var/lib/update-notifier/updates-available', [
+    /^\d+ updates can be applied immediately\.\n\d+ of these updates are standard security updates\.$/m,
+  ]),
   linux('ch21-politique', 'SRV-TILLEULS', 'apt-cache policy openssh-server', [
     /^ {2}Installed: 1:8\.9p1-3ubuntu0\.6\n {2}Candidate: 1:8\.9p1-3ubuntu0\.18$/m, /^ \*\*\* 1:8\.9p1-3ubuntu0\.6 100\n {8}100 \/var\/lib\/dpkg\/status$/m,
     /^ {8}500 http:\/\/security\.ubuntu\.com\/ubuntu jammy-security\/main amd64 Packages$/m,
@@ -73,7 +76,7 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
     /^Unattended-Upgrade::Package-Blacklist \{\n\};$/m,
   ]),
   linux('ch21-minuteries', 'SRV-TILLEULS', 'systemctl list-timers apt-daily.timer apt-daily-upgrade.timer', [
-    /^\w{3} \d{4}-\d\d-\d\d 06:00:00 UTC .* apt-daily-upgrade\.timer +apt-daily-upgrade\.service$/m, /^2 timers listed\.$/m,
+    /^\w{3} \d{4}-\d\d-\d\d 06:\d\d:\d\d UTC .* left .* apt-daily-upgrade\.timer +apt-daily-upgrade\.service$/m, /^2 timers listed\.$/m,
   ]),
   linux('ch21-a-blanc', 'SRV-TILLEULS', 'unattended-upgrade --dry-run -v', [
     /^Allowed origins are: o=Ubuntu,a=jammy, o=Ubuntu,a=jammy-security, o=UbuntuESMApps,a=jammy-apps-security, o=UbuntuESM,a=jammy-infra-security$/m,

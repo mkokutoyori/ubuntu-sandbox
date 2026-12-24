@@ -15,6 +15,8 @@ import { OSService } from '../../os/OSService';
 import type {
   ServiceUnit, ServiceType, ServiceState, EnabledState, RestartPolicy, UnitCommands, UnitInstall, UnitSettings,
 } from '../LinuxServiceManager';
+import type { FailedCondition, UnitCondition } from '../systemd/UnitConditions';
+import type { TimerSettings } from '../systemd/TimerSettings';
 import type { UnitTimestamps } from '../systemd/UnitTimestamps';
 import { fullUnitName, unitSuffix } from '../systemd/DependencyGraph';
 import { unitResult } from './UnitResult';
@@ -36,7 +38,7 @@ export interface ExitedCommand {
   readonly exitCode: number;
 }
 
-const triggeredUnitRuns = new WeakMap<LinuxService, () => boolean>();
+const observedSubStates = new WeakMap<LinuxService, () => string>();
 
 export class LinuxService extends OSService implements ServiceUnit {
   // Re-declare with the Linux-specific narrowed types from the legacy
@@ -55,11 +57,11 @@ export class LinuxService extends OSService implements ServiceUnit {
   logRateLimitIntervalUsec?: number;
   logRateLimitBurst?: number;
   listenStream?: number;
-  onActiveSec?: number;
-  onBootSec?: number;
-  onUnitActiveSec?: number;
-  onCalendar?: string;
-  persistent?: boolean;
+  timer?: TimerSettings;
+  conditions: UnitCondition[];
+  asserts: UnitCondition[];
+  failedCondition: FailedCondition | null = null;
+  failedAssert: FailedCondition | null = null;
   activates?: string;
   lastExit?: { code?: number; signal?: string; pid?: number };
   failedReason?: string;
@@ -121,11 +123,9 @@ export class LinuxService extends OSService implements ServiceUnit {
     this.startLimitHit = init.startLimitHit;
     this.restartEpochs = init.restartEpochs;
     this.listenStream = init.listenStream;
-    this.onActiveSec = init.onActiveSec;
-    this.onBootSec = init.onBootSec;
-    this.onUnitActiveSec = init.onUnitActiveSec;
-    this.onCalendar = init.onCalendar;
-    this.persistent = init.persistent;
+    this.timer = init.timer;
+    this.conditions = init.conditions ?? [];
+    this.asserts = init.asserts ?? [];
     this.activates = init.activates;
   }
 
@@ -133,15 +133,14 @@ export class LinuxService extends OSService implements ServiceUnit {
     return this.state === 'active' && this.timestamps.activeEnterUsec !== undefined ? new Date(this.timestamps.activeEnterUsec / 1000) : undefined;
   }
 
-  observeTriggeredUnit(runs: () => boolean): void {
-    triggeredUnitRuns.set(this, runs);
+  observeTriggeredUnit(subState: () => string): void {
+    observedSubStates.set(this, subState);
   }
 
   override subState(): string {
     const suffix = unitSuffix(this.name);
     if (this.state !== 'active' || suffix === 'service') return super.subState();
-    if (suffix === 'socket' && triggeredUnitRuns.get(this)?.() === true) return 'running';
-    return ACTIVE_SUBSTATE_OF_NON_SERVICE[suffix];
+    return observedSubStates.get(this)?.() ?? ACTIVE_SUBSTATE_OF_NON_SERVICE[suffix];
   }
 
   /** Linux supervisor only resurrects these three restart policies. */

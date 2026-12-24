@@ -1,3 +1,4 @@
+import { isBarePipeline } from '@/bash/parser/ASTNode';
 import type { AndOrList, CommandList, Pipeline, Redirection, SimpleCommand } from '@/bash/parser/ASTNode';
 import type { GetoptOutcome } from '@/bash/runtime/InternalGetopt';
 
@@ -10,7 +11,7 @@ export const TRAPS_KEEPING_EXEC_IN_PLACE: ReadonlySet<string> = new Set(['DEBUG'
 
 function soleSimpleCommand(pipeline: Pipeline): SimpleCommand | null {
   const [command, ...others] = pipeline.commands;
-  if (others.length > 0 || pipeline.negated === true || command?.type !== 'SimpleCommand') return null;
+  if (others.length > 0 || !isBarePipeline(pipeline) || command?.type !== 'SimpleCommand') return null;
   return command;
 }
 

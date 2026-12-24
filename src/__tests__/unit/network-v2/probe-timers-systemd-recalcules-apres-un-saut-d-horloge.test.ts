@@ -9,6 +9,10 @@
  *
  * Discrimine par `git stash` sur src/network : 3 des 4 cas tombent avant. Le TEMOIN (le timer existe et annonce une echeance
  * future a l'heure) passe des deux cotes.
+ *
+ * Repris quand les minuteries ont ete portees de `core/timer.c` (systemd 249) : `apt-daily.timer` porte `RandomizedDelaySec=12h`,
+ * donc apres un saut son echeance rattrapee est tiree dans les douze heures et non sur-le-champ. Les cas de rattrapage immediat
+ * lisent `logrotate.timer` (`Persistent=true`, sans delai aleatoire), et `apt-daily.timer` sert a prouver le delai.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -44,20 +48,22 @@ describe('les timers systemd suivent un saut d horloge', () => {
     const srv = machine();
     await srv.executeCommand('date -s "2027-01-05 10:00:00"');
     const line = timerLine(await srv.executeCommand('systemctl list-timers --no-pager'), 'apt-daily.timer');
-    expect(line).toMatch(/^Tue 2027-01-05 (18|06):00:00 UTC/);
+    const elapse = Date.parse(`${line.slice(4, 23).replace(' ', 'T')}Z`);
+    expect(elapse).toBeGreaterThanOrEqual(Date.UTC(2027, 0, 5, 9, 59));
+    expect(elapse).toBeLessThan(Date.UTC(2027, 0, 5, 22, 0));
   });
 
   it('un timer Persistent=true saute par le pas est rattrape : LAST est renseigne', async () => {
     const srv = machine();
     await srv.executeCommand('date -s "2027-01-05 10:00:00"');
-    const line = timerLine(await srv.executeCommand('systemctl list-timers --no-pager'), 'apt-daily.timer');
-    expect(line).not.toMatch(/\s+n\/a\s+n\/a\s+apt-daily\.timer/);
+    const line = timerLine(await srv.executeCommand('systemctl list-timers --no-pager'), 'logrotate.timer');
+    expect(line).not.toMatch(/\s+n\/a\s+n\/a\s+logrotate\.timer/);
   });
 
   it('le service active par le timer rattrape a ete lance', async () => {
     const srv = machine();
     await srv.executeCommand('date -s "2027-01-05 10:00:00"');
-    const status = await srv.executeCommand('systemctl status apt-daily.service --no-pager');
+    const status = await srv.executeCommand('systemctl status logrotate.service --no-pager');
     expect(status).toMatch(/since Tue 2027-01-05 10:00:00 UTC/);
   });
 });

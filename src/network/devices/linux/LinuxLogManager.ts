@@ -13,7 +13,7 @@ import type { JournaldStorage, ProcessFacts } from './journal/JournaldServer';
 import { readJournaldConfig } from './journal/JournaldConfig';
 import { consoleLine, kmsgLine, wallText, type ForwardedMessage } from './journal/JournalForwarders';
 import { formatTimestamp, systemdClock } from './systemd/SystemdTime';
-import { JOURNALD_CONF_PATH, JOURNALD_CONF_TEXT, UBUNTU_SYSLOG_DROP_IN_PATH, UBUNTU_SYSLOG_DROP_IN_TEXT } from './journal/JournaldDefaults';
+import { JOURNALD_CONF_PATH, JOURNALD_CONF_TEXT } from './journal/JournaldDefaults';
 import type { JournalRecord } from './journal/JournalRecord';
 import { fieldValues } from './journal/JournalRecord';
 import { kernelBootMessages, kernelCommandLine, defaultKernelBootFacts, type KernelBootFacts } from './boot/KernelBootLog';
@@ -28,8 +28,17 @@ import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 import { systemdBootBanner } from './systemd/SystemdVersion';
 import { BTMP_PATH, WTMP_PATH } from './network/UtmpSync';
 import { LASTLOG_FILE } from './login/LastlogTool';
+import type { Acl } from './acl/PosixAcl';
 
 const LOGIN_ACCOUNTING_FILES: ReadonlySet<string> = new Set([WTMP_PATH, BTMP_PATH, LASTLOG_FILE]);
+
+const ADM_GID = 4;
+const SYSTEMD_JOURNAL_GID = 101;
+const READ_AND_ENTER = 5;
+const JOURNAL_DIRECTORY_ACL: Acl = [
+  { tag: 'user-obj', id: null, perm: 7 }, { tag: 'group-obj', id: null, perm: READ_AND_ENTER }, { tag: 'group', id: ADM_GID, perm: READ_AND_ENTER },
+  { tag: 'mask', id: null, perm: READ_AND_ENTER }, { tag: 'other', id: null, perm: READ_AND_ENTER },
+];
 
 // ── Priority levels (syslog) ─────────────────────────────────────
 const PRIORITY_NAMES: Record<string, number> = {
@@ -166,9 +175,15 @@ export class LinuxLogManager {
   private readonly journalPaths = new WeakMap<JournalFile, string>();
   private readonly journalContent = new WeakMap<JournalFile, { version: number; allocated: number; text: string }>();
 
+  private provisionJournalDirectory(path: string): void {
+    if (this.vfs.exists(path)) return;
+    this.vfs.mkdirp(path, 0o2755, 0, SYSTEMD_JOURNAL_GID);
+    for (const kind of ['access', 'default'] as const) this.vfs.setAcl(path, kind, JOURNAL_DIRECTORY_ACL);
+  }
+
   syncJournalFiles(): void {
     const directory = this.journald.directory;
-    this.vfs.mkdirp(directory, 0o2755, 0, 4);
+    this.provisionJournalDirectory(directory);
     const files = this.journald.files();
     const wanted = new Set(files.map((file) => file.path));
     for (const file of files) {
@@ -181,7 +196,7 @@ export class LinuxLogManager {
     }
     for (const file of files) {
       this.journalPaths.set(file, file.path);
-      this.vfs.registerBackedFile(file.path, this.journalBacking(file), file.fileSize, 0o640, 0, 4);
+      this.vfs.registerBackedFile(file.path, this.journalBacking(file), file.fileSize, 0o640, 0, SYSTEMD_JOURNAL_GID);
     }
   }
 
@@ -265,7 +280,7 @@ export class LinuxLogManager {
     this.bootFacts = facts ?? defaultKernelBootFacts();
     this.kernelRelease = this.bootFacts.kernelRelease;
     this.bootTime = new Date(simulationNowMs() - 30_000);
-    this.vfs.mkdirp('/var/log/journal', 0o2755, 0, 4);
+    this.provisionJournalDirectory('/var/log/journal');
     this.currentJournald = this.openJournald();
     this.seedJournaldConfiguration();
     this.reloadJournaldConfig();
@@ -353,10 +368,6 @@ export class LinuxLogManager {
 
   private seedJournaldConfiguration(): void {
     if (!this.vfs.exists(JOURNALD_CONF_PATH)) this.vfs.writeFile(JOURNALD_CONF_PATH, JOURNALD_CONF_TEXT, 0, 0, 0o022);
-    if (!this.vfs.exists(UBUNTU_SYSLOG_DROP_IN_PATH)) {
-      this.vfs.mkdirp('/usr/lib/systemd/journald.conf.d', 0o755, 0, 0);
-      this.vfs.writeFile(UBUNTU_SYSLOG_DROP_IN_PATH, UBUNTU_SYSLOG_DROP_IN_TEXT, 0, 0, 0o022);
-    }
   }
 
   reloadJournaldConfig(journaldPid = 0): void {

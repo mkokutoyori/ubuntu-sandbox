@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 
@@ -141,13 +141,18 @@ describe('cron integration — run-parts and periodic directories', () => {
       const day = new Date();
       pc.cronTick(new Date(day.getFullYear(), day.getMonth(), day.getDate() + days, hour, minute));
     };
+    const dailyRan = (): Promise<void> => vi.waitFor(async () => {
+      expect(vfsOf(pc).exists('/tmp/daily-ran')).toBe(true);
+      expect(await pc.executeCommand('systemctl is-active anacron')).toBe('inactive');
+    }, { timeout: 5000 });
     at(1, 23, 36);
+    await dailyRan();
     vfsOf(pc).deleteFile('/tmp/daily-ran');
     vfsOf(pc).deleteFile('/var/spool/anacron/cron.daily');
     at(2, 6, 25);
     expect(vfsOf(pc).exists('/tmp/daily-ran')).toBe(false);
     at(2, 7, 36);
-    expect(vfsOf(pc).exists('/tmp/daily-ran')).toBe(true);
+    await dailyRan();
   });
 
   it('CI-18 an /etc/cron.d entry runs with its declared user', async () => {

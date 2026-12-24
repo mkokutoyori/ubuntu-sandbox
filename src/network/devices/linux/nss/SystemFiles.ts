@@ -442,17 +442,13 @@ export const ETC_PROTOCOLS: string = [
   'shim6	140	Shim6		# Shim6 Protocol [RFC5533]',
   'wesp	141	WESP		# Wrapped Encapsulating Security Payload',
   'rohc	142	ROHC		# Robust Header Compression',
-  'ethernet 143	Ethernet	# Ethernet encapsulation for SRv6 [RFC8986]',
-  '# The following entries have not been assigned by IANA but are used',
-  '# internally by the Linux kernel.',
-  'mptcp	262	MPTCP		# Multipath TCP connection',
   '',
 ].join('\n');
 
 /** `/etc/networks` — symbolic network names. */
 export const ETC_NETWORKS: string = [
   '# symbolic names for networks, see networks(5) for more information',
-  'link-local      169.254.0.0',
+  'link-local 169.254.0.0',
   '',
 ].join('\n');
 

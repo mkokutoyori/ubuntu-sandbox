@@ -440,7 +440,7 @@ const PAM_D_COMMON_AUTH = [
   '# since the modules above will each just jump around',
   'auth\trequired\t\t\tpam_permit.so',
   '# and here are more per-package modules (the "Additional" block)',
-  'auth\toptional\t\t\tpam_cap.so',
+  'auth\toptional\t\t\tpam_cap.so ',
   '# end of pam-auth-update config',
   '',
 ].join('\n');

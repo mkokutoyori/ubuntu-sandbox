@@ -33,3 +33,24 @@ export const EXIT_CHDIR = 200;
 export const EXIT_EXEC = 203;
 export const EXIT_USER = 217;
 export const EXIT_NAMESPACE = 226;
+
+export interface EndedProcess {
+  readonly code?: number;
+  readonly signal?: string;
+}
+
+const CLEAN_DAEMON_SIGNALS: ReadonlySet<string> = new Set(['SIGHUP', 'SIGINT', 'SIGTERM', 'SIGPIPE']);
+const STATUS_BY_NAME: ReadonlyMap<string, number> = new Map([...EXIT_STATUSES].map(([code, { name }]) => [name, code]));
+
+export function matchesExitStatus(settings: readonly string[] | undefined, exit: EndedProcess): boolean {
+  return (settings ?? []).flatMap((line) => line.split(/\s+/)).some((word) => {
+    if (exit.signal !== undefined) return word === exit.signal || `SIG${word}` === exit.signal;
+    const status = /^\d+$/.test(word) ? Number(word) : STATUS_BY_NAME.get(word);
+    return status !== undefined && status === (exit.code ?? 0);
+  });
+}
+
+export function isCleanExit(exit: EndedProcess, successStatuses?: readonly string[]): boolean {
+  const clean = exit.signal === undefined ? (exit.code ?? 0) === 0 : CLEAN_DAEMON_SIGNALS.has(exit.signal);
+  return clean || matchesExitStatus(successStatuses, exit);
+}

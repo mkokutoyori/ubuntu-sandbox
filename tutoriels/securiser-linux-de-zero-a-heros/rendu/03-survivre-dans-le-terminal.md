@@ -73,9 +73,9 @@ Le `ls` tout simple ne donne que des noms. Avec l'option `-l` (*long*), il affic
 ```console
 root@srv-tilleuls:/srv/dossiers# ls -la
 total 12
-drwxr-xr-x 2 root root 4096 Dec 23 22:57 .
-drwxr-xr-x 4 root root 4096 Dec 23 22:57 ..
--rw-rw-rw- 1 root root  216 Dec 23 22:57 patients.csv
+drwxr-xr-x 2 root root 4096 Dec 24 01:21 .
+drwxr-xr-x 4 root root 4096 Dec 24 01:21 ..
+-rw-rw-rw- 1 root root  216 Dec 24 01:21 patients.csv
 ```
 
 Cette ligne `-rw-rw-rw- 1 root root 216 … patients.csv` est l'une des plus importantes de tout ce cours, et nous lui consacrerons un chapitre entier (le chapitre 7). Pour l'instant, retenez simplement qu'elle se lit ainsi :
@@ -120,9 +120,9 @@ id;animal;espece;proprietaire;telephone;dernier_soin
 
 ```console
 root@srv-tilleuls:/srv/dossiers# tail -n 3 /var/log/auth.log
-Dec 23 22:57:40 srv-tilleuls sshd[66]: pam_unix(sshd:session): session closed for user root
-Dec 23 22:57:40 srv-tilleuls systemd-logind[54]: Session 2 logged out. Waiting for processes to exit.
-Dec 23 22:57:40 srv-tilleuls systemd-logind[54]: Removed session 2.
+Dec 24 01:21:22 srv-tilleuls sshd[71]: pam_unix(sshd:session): session closed for user root
+Dec 24 01:21:22 srv-tilleuls systemd-logind[59]: Session 2 logged out. Waiting for processes to exit.
+Dec 24 01:21:22 srv-tilleuls systemd-logind[59]: Removed session 2.
 ```
 
 C'est le journal des connexions du serveur, `/var/log/auth.log`. Nous apprendrons à le lire en détail dans la partie 7 ; pour l'instant, remarquez simplement que chaque ligne commence par une date, le nom de la machine et le programme qui a écrit.
@@ -194,8 +194,8 @@ Prenons tout de suite la bonne habitude : avant de toucher à un fichier de conf
 ```console
 root@srv-tilleuls:~# cp -p /etc/ssh/sshd_config /etc/ssh/sshd_config.orig
 root@srv-tilleuls:~# ls -l /etc/ssh/sshd_config*
--rw-r--r-- 1 root root 3277 Dec 23 22:57 /etc/ssh/sshd_config
--rw-r--r-- 1 root root 3277 Dec 23 22:57 /etc/ssh/sshd_config.orig
+-rw-r--r-- 1 root root 3239 Dec 24 01:21 /etc/ssh/sshd_config
+-rw-r--r-- 1 root root 3239 Dec 24 01:21 /etc/ssh/sshd_config.orig
 
 /etc/ssh/sshd_config.d:
 total 0
@@ -253,6 +253,20 @@ Sort entries alphabetically if none of -cftuvSUX nor --sort is specified.
 ```
 
 Pour une documentation complète, il existe le **manuel**, qu'on consulte avec `man` suivi du nom de la commande (`man ls`, par exemple). C'est une commande interactive, comme `less` : on s'y déplace avec les flèches et on en sort avec `q`.
+
+Et quand on ne connaît pas le nom de la commande ? `apropos` cherche un mot dans le résumé de toutes les pages du manuel. Son compagnon `whatis` fait l'inverse : il donne le résumé d'un nom que vous connaissez déjà.
+
+```console
+root@srv-tilleuls:~# apropos "copy files"
+cp (1)               - copy files and directories
+install (1)          - copy files and set attributes
+root@srv-tilleuls:~# whatis passwd
+passwd (1)           - change user password
+passwd (1ssl)        - OpenSSL application commands
+passwd (5)           - the password file
+```
+
+Le nombre entre parenthèses est la **section** du manuel. Les trois plus utiles : `1` pour les commandes de tous les jours, `5` pour les fichiers de configuration, `8` pour les commandes d'administration. Voyez comme `passwd` apparaît plusieurs fois : c'est à la fois une commande et un fichier. `man passwd` ouvre la première, `man 5 passwd` le second. Nous aurons besoin des deux.
 
 ### Qui suis-je ?
 

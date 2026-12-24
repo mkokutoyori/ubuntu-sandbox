@@ -24,6 +24,8 @@ export class SshSessionTable {
 
   attachUtmp(sync: UtmpSync): void { this.sync = sync; }
 
+  relistInUtmp(): void { this.sync?.relistLive([...this.active.values()].filter((session) => session.onTerminal).map((session) => this.toRecord(session))); }
+
   private toRecord(s: SshSession): { user: string; tty: string; fromIp: string; fromHost?: string; loginAt: number; closedAt?: number | null; shellPid?: number; uid?: number } {
     return {
       user: s.user, tty: s.tty, fromIp: s.fromIp, fromHost: s.fromHost,

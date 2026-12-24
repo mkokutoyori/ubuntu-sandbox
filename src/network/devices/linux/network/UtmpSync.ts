@@ -109,6 +109,12 @@ export class UtmpSync {
   }
 
   openSession(rec: UtmpRecord): void {
+    const entry = this.userProcess(rec);
+    this.upsertLive(entry);
+    this.appendTo(WTMP_PATH, [entry]);
+  }
+
+  private userProcess(rec: UtmpRecord): Utmpx {
     const entry = new Utmpx();
     entry.type = UT.USER_PROCESS;
     entry.pid = rec.sshdPid ?? rec.shellPid ?? 0;
@@ -118,8 +124,11 @@ export class UtmpSync {
     entry.setField('host', rec.fromIp || rec.fromHost || '');
     entry.setAddress(addressBytes(rec.fromIp));
     this.stamp(entry, rec.loginAt);
-    this.upsertLive(entry);
-    this.appendTo(WTMP_PATH, [entry]);
+    return entry;
+  }
+
+  relistLive(sessions: readonly UtmpRecord[]): void {
+    for (const session of sessions) this.upsertLive(this.userProcess(session));
   }
 
   updateSessionPids(tty: string, shellPid: number, sshdPid?: number): void {

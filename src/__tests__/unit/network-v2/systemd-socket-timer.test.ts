@@ -8,7 +8,7 @@ import { VirtualFileSystem } from '@/network/devices/linux/VirtualFileSystem';
 import { LinuxProcessManager } from '@/network/devices/linux/LinuxProcessManager';
 import { LinuxServiceManager } from '@/network/devices/linux/LinuxServiceManager';
 import { cmdSystemctl } from '@/network/devices/linux/LinuxProcessCommands';
-import { parseTimeSpan } from '@/network/devices/linux/systemd/TimeSpan';
+import { parseSec } from '@/network/devices/linux/systemd/SystemdTime';
 
 const UNIT_DIR = '/usr/lib/systemd/system';
 const SERVICE_BODY = ['[Unit]', '[Service]', 'ExecStart=/x'].join('\n');
@@ -21,27 +21,35 @@ function buildStack(units: Record<string, string>) {
     vfs.writeFile(`${UNIT_DIR}/${file}`, body, 0, 0, 0o644);
   }
   sm.daemonReload();
-  return { vfs, sm };
+  const clock = { now: Date.now() };
+  sm.setClock(() => clock.now);
+  const tick = (at: Date): void => { clock.now = at.getTime(); sm.timerTick(at); };
+  return { vfs, sm, clock, tick };
 }
 
 function secondsAfter(base: Date, seconds: number): Date {
   return new Date(base.getTime() + seconds * 1000);
 }
 
-describe('parseTimeSpan', () => {
+const seconds = (text: string): number | undefined => {
+  const parsed = parseSec(text);
+  return parsed.ok ? parsed.usec / 1_000_000 : undefined;
+};
+
+describe('parseSec', () => {
   it('parses bare numbers as seconds', () => {
-    expect(parseTimeSpan('30')).toBe(30);
+    expect(seconds('30')).toBe(30);
   });
 
   it('parses unit suffixes and compound spans', () => {
-    expect(parseTimeSpan('5s')).toBe(5);
-    expect(parseTimeSpan('2min')).toBe(120);
-    expect(parseTimeSpan('1h 30min')).toBe(5400);
-    expect(parseTimeSpan('1d')).toBe(86400);
+    expect(seconds('5s')).toBe(5);
+    expect(seconds('2min')).toBe(120);
+    expect(seconds('1h 30min')).toBe(5400);
+    expect(seconds('1d')).toBe(86400);
   });
 
   it('rejects unknown units', () => {
-    expect(parseTimeSpan('5 parsecs')).toBeUndefined();
+    expect(seconds('5 parsecs')).toBeUndefined();
   });
 });
 
@@ -61,97 +69,97 @@ describe('systemd .timer units', () => {
   });
 
   it('fires the matching service when OnActiveSec elapses', () => {
-    const { sm } = buildStack({
+    const { sm, clock, tick } = buildStack({
       'backup.timer': ['[Unit]', '[Timer]', 'OnActiveSec=30'].join('\n'),
       backup: SERVICE_BODY,
     });
-    const armedAt = new Date();
+    const armedAt = new Date(clock.now);
     sm.start('backup.timer');
 
-    sm.timerTick(secondsAfter(armedAt, 20));
+    tick(secondsAfter(armedAt, 20));
     expect(sm.isActive('backup')).toBe(false);
 
-    sm.timerTick(secondsAfter(armedAt, 40));
+    tick(secondsAfter(armedAt, 40));
     expect(sm.isActive('backup')).toBe(true);
   });
 
   it('does not re-fire a one-shot OnActiveSec timer', () => {
-    const { sm } = buildStack({
+    const { sm, clock, tick } = buildStack({
       'backup.timer': ['[Unit]', '[Timer]', 'OnActiveSec=10'].join('\n'),
       backup: SERVICE_BODY,
     });
-    const armedAt = new Date();
+    const armedAt = new Date(clock.now);
     sm.start('backup.timer');
-    sm.timerTick(secondsAfter(armedAt, 15));
+    tick(secondsAfter(armedAt, 15));
     expect(sm.isActive('backup')).toBe(true);
     sm.stop('backup');
 
-    sm.timerTick(secondsAfter(armedAt, 3600));
+    tick(secondsAfter(armedAt, 3600));
 
     expect(sm.isActive('backup')).toBe(false);
   });
 
   it('OnUnitActiveSec re-fires after the previous trigger', () => {
-    const { sm } = buildStack({
+    const { sm, clock, tick } = buildStack({
       'backup.timer': ['[Unit]', '[Timer]', 'OnActiveSec=10', 'OnUnitActiveSec=60'].join('\n'),
       backup: SERVICE_BODY,
     });
-    const armedAt = new Date();
+    const armedAt = new Date(clock.now);
     sm.start('backup.timer');
-    sm.timerTick(secondsAfter(armedAt, 15));
+    tick(secondsAfter(armedAt, 15));
     expect(sm.isActive('backup')).toBe(true);
     sm.stop('backup');
 
-    sm.timerTick(secondsAfter(armedAt, 40));
+    tick(secondsAfter(armedAt, 40));
     expect(sm.isActive('backup')).toBe(false);
 
-    sm.timerTick(secondsAfter(armedAt, 90));
+    tick(secondsAfter(armedAt, 90));
     expect(sm.isActive('backup')).toBe(true);
   });
 
   it('stopping the timer disarms it', () => {
-    const { sm } = buildStack({
+    const { sm, clock, tick } = buildStack({
       'backup.timer': ['[Unit]', '[Timer]', 'OnActiveSec=10'].join('\n'),
       backup: SERVICE_BODY,
     });
-    const armedAt = new Date();
+    const armedAt = new Date(clock.now);
     sm.start('backup.timer');
     sm.stop('backup.timer');
 
-    sm.timerTick(secondsAfter(armedAt, 3600));
+    tick(secondsAfter(armedAt, 3600));
 
     expect(sm.isActive('backup')).toBe(false);
     expect(sm.isActive('backup.timer')).toBe(false);
   });
 
   it('Unit= overrides the activated service', () => {
-    const { sm } = buildStack({
+    const { sm, clock, tick } = buildStack({
       'cleanup.timer': ['[Unit]', '[Timer]', 'OnActiveSec=10', 'Unit=purge.service'].join('\n'),
       purge: SERVICE_BODY,
     });
-    const armedAt = new Date();
+    const armedAt = new Date(clock.now);
     sm.start('cleanup.timer');
 
-    sm.timerTick(secondsAfter(armedAt, 15));
+    tick(secondsAfter(armedAt, 15));
 
     expect(sm.isActive('purge')).toBe(true);
   });
 
   it('OnCalendar=hourly fires at the top of the next hour', () => {
-    const { sm } = buildStack({
+    const { sm, clock, tick } = buildStack({
       'report.timer': ['[Unit]', '[Timer]', 'OnCalendar=hourly'].join('\n'),
       report: SERVICE_BODY,
     });
-    const armedAt = new Date();
+    const armedAt = new Date(clock.now);
     sm.start('report.timer');
     const nextHour = new Date(armedAt);
     nextHour.setMinutes(0, 0, 0);
     nextHour.setHours(nextHour.getHours() + 1);
 
-    sm.timerTick(new Date(nextHour.getTime() - 5000));
+    tick(new Date(nextHour.getTime() - 5000));
     expect(sm.isActive('report')).toBe(false);
 
-    sm.timerTick(new Date(nextHour.getTime() + 5000));
+    tick(new Date(nextHour.getTime() + 5000));
     expect(sm.isActive('report')).toBe(true);
   });
 
@@ -168,7 +176,7 @@ describe('systemd .timer units', () => {
     expect(out.output).toContain('backup.timer');
     expect(out.output).toContain('backup.service');
     // « 1 timers listed » datait d'une machine sans aucun timer d'usine.
-    // Ubuntu en livre six, désormais présents ici aussi, et `backup`
+    // Ubuntu en livre dix, désormais présents ici aussi, et `backup`
     // s'ajoute à eux. Filtrer sur le nom montre celui qu'on visait.
     const seul = cmdSystemctl(['list-timers', 'backup.timer'], sm);
     expect(seul.output).toContain('1 timers listed.');
