@@ -415,6 +415,7 @@ import './role_sys_privs';
 import './role_tab_privs';
 import './role_role_privs';
 import './session_roles';
+import './user_profile_limits';
 
 // Encryption / Database Vault / proxy-auth views (mostly empty —
 // the features they describe aren't configured in the simulator).
