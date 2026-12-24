@@ -1,5 +1,5 @@
 /**
- * V$RMAN_OUTPUT line by line, and the moment a RUN block takes its control file autobackup, measured on RMAN 23.26.4 (gvenzl/oracle-free:full, ARCHIVELOG, autobackup ON).
+ * V$RMAN_OUTPUT line by line, and the moment a RUN block takes its control file autobackup, measured on RMAN 23.26.4 (gvenzl/oracle-free:full, ARCHIVELOG, autobackup ON) and, for the input read from a file or a here-document, on 19.3.0.0.0 (container ora19: the typed text is not journaled).
  * Measured: the session row owns `connected to target database: …`, the echoed command file (one row per line, each followed by a row holding one space, plus one for the end of the
  * file), or the typed statement (a RUN block is ONE row holding line feeds) and the line feed before each prompt. The lines a command prints up to the opening of its automatic
  * channel belong to no row (RMAN_STATUS_RECID 0). `executing command: SET …` and `Statement processed` belong to the session.
@@ -87,18 +87,18 @@ describe('V$RMAN_OUTPUT', () => {
     expect((await output()).join('\n')).toMatch(/AUTOBACK: \[Finished Control File[^\n]*\nRMAN: \[ \]\nRMAN: \[Statement processed\]\nRMAN: \[ \]\nREPORT OBSOLETE: \[RMAN retention policy will be applied/);
   });
 
-  it('records a typed block as one row, then the line feed of the next prompt', async () => {
+  it('does not record the text of a block read from a redirected input, only what RMAN printed for it', async () => {
     await rman('RUN {\n  SET MAXCORRUPT FOR DATAFILE 4 TO 1;\n  REPORT OBSOLETE;\n}\nexit');
     const lines = await output();
-    expect(lines.slice(2, 4)).toEqual(['RMAN: [RUN {|  SET MAXCORRUPT FOR DATAFILE 4 TO 1;|  REPORT OBSOLETE;|}]', 'RMAN: [ ]']);
-    expect(lines.slice(-4)).toEqual(['RMAN: [|]', 'RMAN: [ ]', 'RMAN: [exit|]', 'RMAN: [ ]']);
+    expect(lines.slice(1, 7)).toEqual(['RMAN: [ ]', 'RMAN: [ ]', 'RMAN: [executing command: SET MAX CORRUPT]', 'RMAN: [using target database control file instead of recovery catalog]', 'RMAN: [ ]', 'REPORT OBSOLETE: [RMAN retention policy will be applied to the command]']);
+    expect(lines.join('\n')).not.toContain('MAXCORRUPT FOR');
   });
 
   it('does not record a CONNECT typed before the session exists', async () => {
     await sh("sudo -iu oracle rman <<'R'\nCONNECT TARGET /\nREPORT OBSOLETE;\nR");
     const lines = await output();
     expect(lines[0]).toContain('connected to target database: ORCL');
-    expect(lines.slice(1, 4)).toEqual(['RMAN: [ ]', 'RMAN: [REPORT OBSOLETE;]', 'RMAN: [ ]']);
+    expect(lines.slice(1, 4)).toEqual(['RMAN: [ ]', 'RMAN: [ ]', 'REPORT OBSOLETE: [using target database control file instead of recovery catalog]']);
   });
 });
 

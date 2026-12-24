@@ -1,3 +1,5 @@
+import { shellSpacesItsPrompt } from '@/terminal/core/promptSpacing';
+import { greetingLinesOf } from '@/terminal/ssh/loginGreeting';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * WindowsTerminalSession — Windows CMD + PowerShell terminal model.
@@ -265,6 +267,11 @@ export class WindowsTerminalSession extends TerminalSession {
       return { type: 'interactive-text', promptText: this.activeSubShell.getPrompt() };
     }
     return this.inputMode;
+  }
+
+  protected override shellSpacesPrompt(): boolean {
+    if (this.inputMode.type !== 'normal' || this.subShellPendingInput) return false;
+    return this.activeSubShell ? shellSpacesItsPrompt(this.activeSubShell) : this.device instanceof WindowsPC;
   }
 
   getInfoBarContent() {
@@ -939,10 +946,7 @@ export class WindowsTerminalSession extends TerminalSession {
     const { session, channel } = outcome;
     const { user, host: typedHost, address: host } = endpoint;
     if (!parsed.quiet) {
-      const greeting = (channel as { initialMotd?: () => string | null }).initialMotd?.() ?? '';
-      for (const greetingLine of greeting.replace(/\n+$/, '').split('\n')) {
-        if (greetingLine.length > 0) this.addLine(greetingLine);
-      }
+      this.addLines(greetingLinesOf(channel));
     }
     const opening = (channel as { initialPrompt?: () => string | null }).initialPrompt?.() ?? null;
     const promptHost = (opening !== null ? parseBashPrompt(opening)?.hostname : undefined) ?? typedHost;
@@ -977,9 +981,8 @@ export class WindowsTerminalSession extends TerminalSession {
       if (!isOk(channel)) return;
       const result = await channel.value.execute();
       channel.value.close();
-      for (const outputLine of execTerminalText(result).replace(/\n+$/, '').split('\n')) {
-        if (outputLine.length > 0) this.addLine(outputLine);
-      }
+      const shown = execTerminalText(result);
+      if (shown !== '') this.addLines(shown.replace(/\n$/, '').split('\n'));
     } finally {
       release();
       this.notify();

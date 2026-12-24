@@ -6,6 +6,7 @@
  * JOIN, INNER, LEFT, NATURAL… are aliases too when no join follows; an unterminated quote is ORA-01756 under a bare `ERROR:`; ALTER SYSTEM FLUSH lists its targets in ORA-02000 (caret in column 1), empties the
  * cache for BUFFER_POOL DEFAULT or ALL, and FLUSH REDO is ORA-16445 on an open database, ORA-16474 for a standby no destination names.
  * V$SQL_MONITOR has the columns of 19.3 and only lists statements with the MONITOR hint or five seconds long (p81), not the whole cursor cache.
+ * The reserved words CONNECT, PUBLIC and RESOURCE name existing roles: CREATE ROLE answers ORA-01921, CREATE USER ORA-01935 (measured on 19.3); the first three cases answered ORA-01937 before.
  * Discriminated on the commit before the change: 55 of 61 cases fall; the six that pass either way are the witness and five answers that were already right (NATURAL JOIN alone, FLUSH shared_pool, FLUSH passwordfile_metadata_cache,
  * INSERT VALUES / CASE WHEN, EXISTS / UPDATE / ALTER TABLE / MERGE): non-regression.
  */
@@ -56,6 +57,11 @@ describe('syntax errors', () => {
     ['DROP USER WHERE', 10, 'ORA-01935: missing user or role name'],
     ['CREATE ROLE select', 12, 'ORA-01937: missing or invalid role name'],
     ['CREATE ROLE 123role', 12, 'ORA-01937: missing or invalid role name'],
+    ['create role connect', 12, "ORA-01921: role name 'CONNECT' conflicts with another user or role name"],
+    ['create role public', 12, "ORA-01921: role name 'PUBLIC' conflicts with another user or role name"],
+    ['create role resource', 12, "ORA-01921: role name 'RESOURCE' conflicts with another user or role name"],
+    ['create user public identified by x', 12, 'ORA-01935: missing user or role name'],
+    ['create user connect identified by x', 12, 'ORA-01935: missing user or role name'],
     ['DROP ROLE', 8, 'ORA-01935: missing user or role name'],
     ['GRANT CREATE SESSION', 19, 'ORA-00905: missing keyword'],
     ['REVOKE FROM alice', 7, 'ORA-00990: missing or invalid privilege'],

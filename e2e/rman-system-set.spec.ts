@@ -29,7 +29,7 @@ async function modalText(page: Page): Promise<string> {
   return (await page.locator('[data-testid="terminal-modal"]').innerText()).trim();
 }
 
-test.describe('RMAN : jeu du fichier de controle et du SPFILE apres le fichier 1 (mesure sur RMAN 23.26)', () => {
+test.describe('RMAN : jeu du fichier de controle et du SPFILE apres le fichier 1 (mesure sur RMAN 19.3)', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/', { timeout: 60_000 });
     await waitForStore(page);
@@ -40,6 +40,7 @@ test.describe('RMAN : jeu du fichier de controle et du SPFILE apres le fichier 1
     const server = await addDevice(page, 'linux-server', 340, 260);
     await openTerminal(page, server);
     await typeCmd(page, 'rman target /');
+    await typeCmd(page, 'configure controlfile autobackup off;');
     await typeCmd(page, 'shutdown immediate;');
     await typeCmd(page, 'startup mount;');
     await page.waitForTimeout(2_000);

@@ -9,7 +9,7 @@ import { INVALID_RELATIONAL_OPERATOR, INVALID_TABLE_OPTION, MEMOPTIMIZED_ROWSTOR
 import { isReadableBeforeOpen, isReadFromTheControlFile } from '../MountedStateGuard';
 import { DatabaseError, OracleError } from '../../engine/types/DatabaseError';
 import { PlsqlException } from '../plsql/PlsqlException';
-import { SESSION_TIMEOUT_NOT_INTEGER, SESSION_TIMEOUT_NOT_NUMBER, FLUSH_GLOBAL_ALONE, NO_SESSION_PARAMETER } from '../OracleParser';
+import { SESSION_TIMEOUT_NOT_INTEGER, SESSION_TIMEOUT_NOT_NUMBER, EXPLAINED_STATEMENT_MISSING, EXPLAINED_STATEMENT_REFUSED, FLUSH_GLOBAL_ALONE, NO_SESSION_PARAMETER } from '../OracleParser';
 
 export type RelationExists = (name: string) => boolean;
 
@@ -469,6 +469,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const name = /'([^']+)'/.exec(message)?.[1];
       return name === undefined ? null : firstWord(sql, name);
     }
+    case '01935': return afterKeyword(sql, /^\s*(?:create|drop)\s+user\s+(\S+)/i);
     case '06575': {
       const name = /\b([A-Za-z_][\w$#]*)\b(?=\s+is in an invalid state)/i.exec(message)?.[1] ?? /ORA-06575: Package or function (\S+)/i.exec(message)?.[1];
       if (name === undefined) return null;
@@ -701,6 +702,9 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (/^Unexpected token after statement: /.test(parserMessage)) return answerToStrayWordAfter(before);
   const missingFlushWord = /^Missing (\S.*) keyword$/.exec(parserMessage)?.[1];
   if (missingFlushWord !== undefined) return oracleError(ORACLE_ERRORS.ORA_02000, missingFlushWord);
+  if (parserMessage === EXPLAINED_STATEMENT_MISSING) return ORACLE_ERRORS.ORA_00905;
+  if (parserMessage === EXPLAINED_STATEMENT_REFUSED) return ORACLE_ERRORS.ORA_00900;
+  if (/^Expected keyword '(?:PLAN|FOR)'/.test(parserMessage) && /^\s*explain\b/i.test(statement)) return ORACLE_ERRORS.ORA_00905;
   if (parserMessage === NO_SESSION_PARAMETER) return ORACLE_ERRORS.ORA_00922;
   if (parserMessage === FLUSH_GLOBAL_ALONE) return ORACLE_ERRORS.ORA_00921;
   if (/^Expected keyword 'TO'/.test(parserMessage) && /^\s*alter\s+system\s+flush\s+redo\b/i.test(statement)) return ORACLE_ERRORS.ORA_00946;

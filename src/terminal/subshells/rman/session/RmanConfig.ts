@@ -17,7 +17,6 @@ export interface TapeDevice {
 }
 
 export type CompressionAlg = string;
-export const COMPRESSION_ALGORITHMS: ReadonlyArray<string> = ['BASIC', 'LOW', 'MEDIUM', 'HIGH'];
 export type EncryptionAlg  = 'AES128' | 'AES192' | 'AES256';
 
 export interface RmanConfigSnapshot {

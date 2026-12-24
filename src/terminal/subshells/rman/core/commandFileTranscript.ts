@@ -1,6 +1,6 @@
 import { echoedCommand } from './batchEcho';
 import { closingBraceAt, withoutBlockOpening } from './blockBody';
-import { RMAN_ERRORS, closesWithABlank, opensWithABlank, rmanMessage } from './RmanMessages';
+import { RMAN_ERRORS, closesWithABlank, opensWithABlank, rmanErrorCode, rmanMessage } from './RmanMessages';
 import { INCLUDE_COMMAND, fileLines, type TranscriptShell } from './scriptTranscript';
 import { isQuery } from './sqlStatement';
 import { opensABlock, RmanStatementReader } from './statementReader';
@@ -167,14 +167,18 @@ export function* commandFileTranscript(shell: CommandFileShell, script: readonly
   }
 }
 
+const STANDARD_INPUT = 'standard input';
+const STANDARD_INPUT_POSITION = new RegExp(`^${rmanMessage(RMAN_ERRORS.RMAN_01007_AT, '\\d+', '(\\d+)')}$`);
+const ERROR_POSITION_CODE = rmanErrorCode(RMAN_ERRORS.RMAN_01007_AT);
+
 function echoedUpTo(line: string, failure: ReadFailure): string {
   if (failure.column === null) return line;
   const lead = /^\s*/.exec(line)?.[0] ?? '';
   const position = rmanMessage(RMAN_ERRORS.RMAN_01007_AT, 1, Math.max(1, failure.column - lead.length));
-  return `${lead}${echoedCommand(line, failure.output.map(entry => (/^RMAN-01007/.test(entry) ? position : entry)))}`;
+  return `${lead}${echoedCommand(line, failure.output.map(entry => (rmanErrorCode(entry) === ERROR_POSITION_CODE ? position : entry)))}`;
 }
 
 function located(entry: string, failure: ReadFailure, line: FileLine): string {
-  const position = /^(RMAN-01007: at line )\d+( column )(\d+)( file: )standard input$/.exec(entry);
-  return position === null ? entry : `${position[1]}${line.number}${position[2]}${failure.column ?? position[3]}${position[4]}${line.file}`;
+  const position = STANDARD_INPUT_POSITION.exec(entry);
+  return position === null ? entry : rmanMessage(RMAN_ERRORS.RMAN_01007_AT, line.number, failure.column ?? position[1]).replace(STANDARD_INPUT, line.file);
 }

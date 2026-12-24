@@ -29,7 +29,7 @@ async function modalText(page: Page): Promise<string> {
   return (await page.locator('[data-testid="terminal-modal"]').innerText()).trim();
 }
 
-test.describe('RMAN : SHOW, LIST INCARNATION et erreurs d analyse mesures sur RMAN 23.26', () => {
+test.describe('RMAN : SHOW, LIST INCARNATION et erreurs d analyse mesures sur RMAN 19.3', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/', { timeout: 60_000 });
     await waitForStore(page);
@@ -63,7 +63,7 @@ test.describe('RMAN : SHOW, LIST INCARNATION et erreurs d analyse mesures sur RM
     await typeCmd(page, 'exit');
   });
 
-  test('SWITCH, CROSSCHECK et DELETE d une cible inconnue donnent les piles mesurees sur RMAN 23.26', async ({ page }) => {
+  test('SWITCH, CROSSCHECK et DELETE d une cible inconnue donnent les piles mesurees sur RMAN 19.3', async ({ page }) => {
     test.slow();
     const server = await addDevice(page, 'linux-server', 340, 260);
     await openTerminal(page, server);
@@ -142,7 +142,7 @@ test.describe('RMAN : SHOW, LIST INCARNATION et erreurs d analyse mesures sur RM
 
     await typeCmd(page, 'execute script a;');
     const execute = await modalText(page);
-    expect(execute).toContain('RMAN-01009: syntax error: found "execute": expecting one of: "allocate, alter, analyze,');
+    expect(execute).toContain('RMAN-01009: syntax error: found "execute": expecting one of: "advise, allocate, alter, analyze,');
     expect(execute).toContain('RMAN-01007: at line 1 column 1 file: standard input');
 
     await typeCmd(page, '-- un commentaire');

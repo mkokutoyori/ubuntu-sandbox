@@ -596,6 +596,82 @@ sont rattachees a leur commande (V$BACKUP_PIECE.RMAN_STATUS_RECID).
 SECTION SIZE, journal archive, sauvegarde automatique) ; chacun doit dire les octets de pieces lus et de fichiers ecrits.
 A fermer avec la partie 3 du livre, qui enseigne la restauration.
 
+### [oracle] RMAN : des commandes que la 19.3 accepte repondent encore « unknown command »
+**Mesure** (automate de grammaire 19.3, `scripts/oracle/rman-grammar/`) : l'analyseur accepte la phrase, puis le repartiteur ne la
+reconnait pas et imprime un texte invente (`RMAN_01009_UNKNOWN_COMMAND`). Formes courtes, avant les derniers correctifs :
+`docs/captures-rman-19.3/formes-non-executees.txt` (premiere ligne : acceptees, inconnues, par verbe). Les plus touches :
+RESTORE, RECOVER, LIST, DELETE, CROSSCHECK, BACKUP, SET. Familles absentes : FOREIGN ARCHIVELOG, `DELETE FORCE` devant l'objet, options
+avant l'objet dans BACKUP/RESTORE/RECOVER, TRANSPORT, IMPORT CATALOG, une partie de CONVERT, COPY et DUPLICATE FOR STANDBY,
+RECOVER ... UNDO, SETLIMIT, DEBUG, `SET INCARNATION`, `BACKUP VALIDATE CONSISTENT` (RMAN-06964).
+**Pourquoi ce n'est pas ferme** : chantier arrete a la demande de l'utilisateur. La methode est au point : VALIDATE a remplace ses
+expressions regulieres par un analyseur (`commands/validateStatement.ts`) ; faire de meme verbe par verbe, puis supprimer le texte
+invente (environ 80 fichiers de tests le citent par `not.toContain('unknown command')`).
+
+### [oracle] RMAN : journaux archives designes par cle ou par nom
+**Mesure** (19.3, `docs/captures-rman-19.3/p120.txt`, `p121.txt`, `journaux-par-cle-1.txt` et `-2.txt`) : `CROSSCHECK`, `DELETE`,
+`LIST` et `CHANGE ARCHIVELOG 238`, `238, 239`, `'/chemin'` marchent ; cle inconnue : RMAN-20240 puis RMAN-06125, nom inconnu :
+RMAN-20240 puis RMAN-06046 ; `CHANGE ... KEEP` : RMAN-06529. Particularite : dans p121 et p122, `DELETE ARCHIVELOG` de la cle d'un
+journal deja supprime arrete RMAN (RMAN-00601, RMAN-00600 [8196]). Ici ces formes sont refusees.
+**Pourquoi ce n'est pas ferme** : chantier arrete. Une ebauche existe, `docs/captures-rman-19.3/journaux-par-cle-non-teste.patch`
+(12 fichiers, ecrite sur le commit 4653a63b) : JAMAIS testee ni compilee, a relire avant tout usage, et elle recouvre en partie
+l'analyseur de VALIDATE deja livre.
+
+### [oracle] RMAN : plusieurs perimetres dans un BACKUP, options de RESTORE ignorees
+**Mesure** (19.3) : `BACKUP (DATAFILE 7) (DATAFILE 6)` ou `DATAFILE 7 SPFILE` ecrit un jeu par perimetre dans un seul travail ; ici non.
+`RESTORE ... SKIP READONLY` laisse le fichier de cote et `FROM BACKUPSET` echoue (RMAN-06026, RMAN-06023) quand seule une copie
+existe ; ici les deux options semblent acceptees puis ignorees (lu dans le code, commande non tapee), ce que la regle 6 interdit.
+`CONFIGURE COMPRESSION ... AS OF RELEASE` est toujours rendu DEFAULT. `CHANGE DATAFILECOPY ... AVAILABLE` sur deux copies : la capture
+donne deux `Changed 1 objects`, des rejeux un seul `Changed 2 objects` ; le decompte n'est pas compris.
+**Pourquoi ce n'est pas ferme** : chantier arrete a la demande de l'utilisateur.
+
+### [oracle] RMAN : `HOST` passe par bash
+**Mesure** : `HOST 'nosuchcmd'` imprime `bash: line 1: ...` ; RMAN execute `/bin/sh`, soit `/bin/sh: 1: nosuchcmd: not found` sous
+le dash d'Ubuntu (forme de dash, pas une capture de RMAN sur Ubuntu : ora19 tourne sous une autre distribution).
+**Pourquoi ce n'est pas ferme** : ecart releve en fin de chantier, `commands/HostCommand.ts` non modifie.
+
+### [oracle] RMAN : 108 sondes portent encore `rman-23` dans leur nom
+**Mesure** : comptage des fichiers `probe-rman-*-rman-23.test.ts`. La reference du projet est la 19.3 ; ces sondes n'ont pas ete
+rejouees une a une contre elle. Les sondes realignees n'ont pas non plus ete repassees toutes ensemble apres le dernier correctif, et la
+liste complete (525 fichiers RMAN) reste a relancer par lots.
+**Pourquoi ce n'est pas ferme** : chantier arrete. Deux points a savoir : une date vide repond ORA-01858 ou ORA-01801 sur la meme 19.3
+selon que RMAN lit un tube ou un fichier ; et la grammaire commitee (`rmanGrammarTable.ts`) est plus complete que le modele regenerable, ne pas
+la regenerer sans controle.
+
+### [oracle] RMAN : autres manques releves, non mesures en detail
+Bibliotheque de test `oracle.disksbt`, `RECOVER TABLE`, `RESTORE ... FROM SERVICE`, sauvegarde a froid en NOARCHIVELOG, REPORT
+OBSOLETE face aux branches abandonnees, `CONNECT CATALOG user/pwd` sans `@`, `RENAME FILE` sur un membre de journal, completion des noms de
+la base au prompt RMAN, NOREDO apres restauration du fichier de controle. **Pourquoi ce n'est pas ferme** : idees notees en chemin ; chacune est a mesurer
+sur la 19.3 avant d'etre ecrite, une partie est peut-etre deja correcte.
+
+### [oracle] erreurs de PL/SQL et de SQL differentes de la 19.3
+**Mesure** : PLS-00382 donne toujours la colonne 1 ; un SUBTYPE de type inconnu n'est pas refuse (PLS-00201) ; NULL passe a un parametre NOT
+NULL donne ORA-06502 au lieu de PLS-00567 ; `SCN_TO_TIMESTAMP(NULL)`
+rend NULL au lieu de ORA-01405 ; `(select ...) VERSIONS BETWEEN` n'est pas analyse (lu dans le code). Apres RENAME d'une table, son historique
+VERSIONS repart de zero, comportement reel non mesure ; la limite de 100 000 changements par table avant ORA-01555 est un choix, pas une
+mesure. L'alignement des erreurs de syntaxe SQL 23ai vers 19.3 (ORA-00920, 00933, 00905) n'a pas ete verifie en entier.
+**Pourquoi ce n'est pas ferme** : chantier arrete a la demande de l'utilisateur.
+
+### [linux] une copie renommee d'un binaire n'imprime rien
+**Mesure** : `cp /bin/ls ./myls; ./myls` n'affiche rien ; un vrai Linux execute la copie.
+**Pourquoi ce n'est pas ferme** : releve en travaillant sur PATH, non analyse.
+
+### [oracle] un mot en trop encore avale, ou refuse avec la mauvaise erreur
+**Mesure** (19.3, 142 phrases, `docs/captures-rman-19.3/stm.*` et `stn.*`). Avales, la phrase s'execute : `ALTER TABLE t MOVE x`
+(ORA-14133), `CREATE TABLE t (...) x` (ORA-00922), `ALTER INDEX i REBUILD x` (ORA-02243) et `UNUSABLE x` (ORA-14048),
+`ALTER SESSION SET p=v x` (ORA-02248) et `ENABLE PARALLEL DML x` (ORA-00922), `ANALYZE ... COMPUTE STATISTICS x` (ORA-00905) et `VALIDATE
+STRUCTURE x` (ORA-01490), `CREATE TABLESPACE ... x` (ORA-02180), `ALTER DATABASE DATAFILE n ONLINE x` et `DEFAULT TABLESPACE u x`
+(ORA-00933). Mauvaise erreur ou mauvais curseur : `ALTER INDEX i INVISIBLE x` (ORA-14141), `CREATE/ALTER PROFILE ... x` (ORA-02376),
+`SHRINK SPACE x` (ORA-10630), `TRUNCATE PARTITION p x` (ORA-14054), `DROP PARTITION p x` (ORA-14048), `GRANT dba x` (ORA-00990),
+`ARCHIVE LOG CURRENT x` (ORA-00946), `ALTER DATABASE OPEN x` (ORA-02288), `SAVEPOINT` nu (ORA-03001), `BACKUP CONTROLFILE TO TRACE x`
+(curseur), `DROP/ALTER PROCEDURE|PACKAGE p x` et `FLASHBACK ... BEFORE DROP x` (ORA-00933). Les autres reponses vivent dans `StrayWord.ts`.
+**Pourquoi ce n'est pas ferme** : chantier arrete a la demande de l'utilisateur.
+
+### [tests] regression Oracle non RMAN : 470 fichiers sur 816 non repasses
+**Mesure** : apres l'alignement 23ai vers 19.3, 346 fichiers ont ete rejoues (une vraie regression trouvee et corrigee) ; la liste des
+470 restants est `docs/captures-rman-19.3/regression-oracle-non-passee.txt`. D'autres tests touches peuvent se trouver hors de cette
+liste. Un lancement a atteint 5,8 Go sans que le fichier soit identifie (soupcon : `oracle-access-management-comprehensive`, 3 Go).
+**Pourquoi ce n'est pas ferme** : chantier arrete a la demande de l'utilisateur.
+
 ### [persistance] PkiCaRegistry : un singleton de processus que ni la sauvegarde ni l'import ne touchent
 **Mesure** : lecture du code, effet non mesure. `getOrCreateCA(cle)` (trustpoints Cisco, DNS sur TLS, EAP-TLS) range
 les autorites par cle dans une table de module : une reouverture dans un meme processus reutilise l'autorite
@@ -6304,7 +6380,7 @@ Mesuré ensuite dans un Chromium réel (CDP, tas après `gc`, 15 000 lignes) : l
 Seen with `get` on every table of the schema at its default state (corpus generated from the schema, replayed on the 7.6.2 build3462 image and on the simulator; the lists are compared as sets). Left: attributes that exist only in the simulator (`ssh-kex-algo` family and `vdom-mode` in `system global`, console `mode`/`baudrate`, `vcluster`, `span-*`, `ssh` algorithms…), tables a single-vdom FortiGate refuses (`config vdom`, `config system vdom-property`, `config system nat64`), `tos`/`tos-negate` (real shows them only once `tos-mask` is set) and `ha-mgmt-status` (real hides it in standalone mode; gating it needs `set mode a-p`, and a lone `a-p` unit in the simulator stops forwarding — separate defect). Also: 1288 attributes the real `get` lists that the schema does not declare (184 in `system global`, 107 in `system settings`, 83 in `system interface`…); their types are not readable from `get`.
 - [oracle-sqlplus] Measured on Oracle Free 23.26.4 (script of 60 client commands): EDIT is unknown (LIST, CHANGE, APPEND, DEL, INPUT, SAVE and GET exist); SET ECHO ON does not echo the commands of a script.
 
-- [oracle-plan] `EXPLAIN PLAN FOR` and `SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY[(table, statement_id, format)])` answer the measured layout (per-session plan store in `OracleSession.explainedPlans`, `plan/PlanFormatter.ts`), and SET AUTOTRACE prints that table in its `Execution Plan` section. EXPLAIN PLAN resolves the statement it explains (ORA-00942, ORA-00904, ORA-01039 for the objects under a view and for a dictionary view without SELECT ANY DICTIONARY), so AUTOTRACE reaches SP2-0612. Measured on Oracle Free 23.26.4, still open: a MODEL clause is not parsed there (ORA-00900 where Oracle explains it); EXPLAIN PLAN of V$MYSTAT by a user holding only SELECT_CATALOG_ROLE answers `ORA-28113: A virtual private database policy (VPD) predicate error has occurred.` on 23.26, where the simulator explains it; PLAN_TABLE is not a table (`select`/`delete from plan_table` answer ORA-00942), so the plan AUTOTRACE explains stays in the session store where SQL*Plus deletes it, and the `SELECT COUNT(*) FROM SYS.USER_TABLES WHERE TABLE_NAME = 'PLAN_TABLE'` check is not sent. Also open: DISPLAY_CURSOR / DISPLAY_AWR, the ALL/ADVANCED formats (Query Block Name, Column Projection), predicates of joins, aggregates and UPDATE/DELETE, the plan hash value, cost, rows and bytes (the simulator's own estimates, not Oracle's), the plan line of an INSERT (Oracle prints a hash line and LOAD TABLE CONVENTIONAL), the `FAST DUAL` operation name, the 'adaptive plan' Note.
+- [oracle-plan] `EXPLAIN PLAN FOR` and `SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY[(table, statement_id, format)])` answer the measured layout (per-session plan store in `OracleSession.explainedPlans`, `plan/PlanFormatter.ts`), and SET AUTOTRACE prints that table in its `Execution Plan` section. EXPLAIN PLAN resolves the statement it explains (ORA-00942, ORA-00904, ORA-01039 for the objects under a view and for a dictionary view without SELECT ANY DICTIONARY), so AUTOTRACE reaches SP2-0612. Measured on Oracle Free 23.26.4, still open: a MODEL clause is not parsed there (ORA-00900 where Oracle explains it); EXPLAIN PLAN of V$MYSTAT by a user holding only SELECT_CATALOG_ROLE answers `ORA-28113: A virtual private database policy (VPD) predicate error has occurred.` on 23.26, where the simulator explains it; PLAN_TABLE is not a table (`select`/`delete from plan_table` answer ORA-00942), so the plan AUTOTRACE explains stays in the session store where SQL*Plus deletes it, and the `SELECT COUNT(*) FROM SYS.USER_TABLES WHERE TABLE_NAME = 'PLAN_TABLE'` check is not sent. Also open, remeasured on 19.3 (captures cag17, cag32): DISPLAY_CURSOR / DISPLAY_AWR; the sections of ALL and ADVANCED (Query Block Name / Object Alias, Outline Data, Column Projection, Query Block Registry), both accepted and printed as TYPICAL; the plan hash value; cost, rows and bytes, which are the simulator's own estimates (real: a full scan of a small table costs 3, `(%CPU)` is 25 on a sort above it, rows follow the selectivity of the predicate, bytes the average length of the columns read); everything the cost decides, that is the MERGE JOIN and the join order, an index range scan chosen for BETWEEN or `<`, an EXISTS turned into a join with its index access, the FULL SCAN / FAST FULL SCAN choice of COUNT(*) on a large table; the predicates of joins; the note `estimated index size: 65536  bytes` of CREATE INDEX; MERGE, which is explained as a bare SELECT STATEMENT; the 'adaptive plan' Note. All of it needs an optimizer cost model, a subsystem of its own.
 - [oracle-dictionary-access] Measured on Oracle Free 23.26 (December 2026): the dictionary has no PUBLIC synonyms in the simulator. `select count(*) from dba_objects where owner = 'PUBLIC' and object_type = 'SYNONYM'` (and the same count in DBA_SYNONYMS) is 7966 there, 0 here; `DBA_OBJECTS` lists GLOBAL_NAME and DBA_USERS as a SYS VIEW plus a PUBLIC SYNONYM, DUAL as a SYS TABLE plus a PUBLIC SYNONYM, and V$SESSION only as a PUBLIC SYNONYM (the view is SYS.V_$SESSION), where the simulator lists the SYS object alone and calls V$SESSION a SYS VIEW. The names resolve because the catalog serves every dictionary view to every schema directly, not through a synonym; the rows are what is missing, and adding them changes every count over DBA_OBJECTS/DBA_SYNONYMS a lab reads, so it needs its own measurement of which synonyms 19c creates.
 
 - [oracle-sqlplus-store] Measured on SQL*Plus 19.3 (December 2026): `STORE SET file` writes the SET variables to a script (`Created file /tmp/lp/st1.sql`); the simulator answers SP2-0734, so only the restricted-mode refusal (`-R 2` / `-R 3`: SP2-0738 "store") is reproduced. The SET variables the file holds must be the ones the session evaluates (rule 6), so STORE waits for the SHOW/SET list above.

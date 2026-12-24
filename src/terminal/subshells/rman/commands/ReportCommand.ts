@@ -12,6 +12,8 @@ import { findObsolescence } from '../policy/archivedLogRetention';
 import { ok, err, type Result } from '../core/Result';
 import { RMAN_ERRORS, retentionPolicyLines, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
+import { excludedFromWholeBackup } from '../core/datafileCopyListing';
+import { excludedFromWholeDatabase } from './BackupCommand';
 import { unknownTargetFailure } from '../core/unknownTarget';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
@@ -144,6 +146,7 @@ export class ReportCommand implements IRmanCommand<string[]> {
     const policyGiven = redundancy !== null || window !== null;
     const zeroRedundancy = redundancy !== null && Number(redundancy[1]) === 0;
     const chosen: IRetentionPolicy = policyGiven && !zeroRedundancy ? parsePolicySuffix(clause, policy) : policy;
+    const excluded = new Set(excludedFromWholeDatabase(cmdCtx));
     const byWindow = !zeroRedundancy && chosen.kind === 'recovery_window';
     const threshold = zeroRedundancy ? 0 : chosen.value ?? 1;
     const edge = now - threshold * DAY;
@@ -162,6 +165,10 @@ export class ReportCommand implements IRmanCommand<string[]> {
         continue;
       }
       if (backups.length >= threshold) continue;
+      if (excluded.has(df.tablespace.toUpperCase())) {
+        lines.push(excludedFromWholeBackup(df.fileNo));
+        continue;
+      }
       lines.push(row(df.fileNo, backups.length, df.path));
     }
     lines.push('');
