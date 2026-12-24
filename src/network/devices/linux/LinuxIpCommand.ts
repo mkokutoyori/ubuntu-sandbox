@@ -679,7 +679,7 @@ function scopeIpv4(ip: string | null): string {
  * `state UNKNOWN` à l'une et `state UP` à l'autre pour `lo`, au même
  * instant. Une seule règle, deux vues.
  */
-function formeLien(info: IpInterfaceInfo): { state: string; qdisc: string; qlen: string } {
+export function formeLien(info: IpInterfaceInfo): { state: string; qdisc: string; qlen: string } {
   return {
     // `UNKNOWN` est l'état d'une interface dont la porteuse n'est pas
     // une question : c'est ce que `lo` et une `dummy` affichent sur une

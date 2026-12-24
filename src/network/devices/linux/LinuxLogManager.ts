@@ -551,6 +551,19 @@ export class LinuxLogManager {
    * the service-journal projection so `journalctl -u <unit>` shows the
    * "Started / Stopped …" lines systemd writes on every state change.
    */
+  logLink(tag: string, iface: string, message: string, pid: number, unit: string): void {
+    this.addEntry({
+      priority: PRIORITY_NAMES.info,
+      facility: FACILITY_NAMES.daemon,
+      unit,
+      tag,
+      message,
+      pid,
+      hostname: this.currentHostname(),
+      nativeFields: [`INTERFACE=${iface}`],
+    });
+  }
+
   logKernel(tag: string, message: string, priority = 'warning'): void {
     this.addEntry({
       priority: PRIORITY_NAMES[priority] ?? PRIORITY_NAMES.warning,
@@ -572,7 +585,7 @@ export class LinuxLogManager {
       message,
       pid: 1,
       hostname: this.currentHostname(),
-      ...(unit === 'systemd' ? {} : { unitField: unit.includes('.') ? unit : `${unit}.service` }),
+      ...(unit === 'systemd' ? {} : { nativeFields: [`UNIT=${unit.includes('.') ? unit : `${unit}.service`}`] }),
     });
   }
 
@@ -710,7 +723,7 @@ export class LinuxLogManager {
   private addEntry(opts: {
     priority: number; facility: number; unit: string;
     tag: string; message: string; pid: number; hostname: string;
-    displayPid?: boolean; unitField?: string;
+    displayPid?: boolean; nativeFields?: readonly string[];
   }, atMs: number = this.nowMs()): void {
     if (this.silent) return;
     const run = (): void => {
@@ -718,8 +731,8 @@ export class LinuxLogManager {
         this.appendToKernelRing((opts.facility << 3) | opts.priority, opts.message, atMs);
         return;
       }
-      if (opts.unitField !== undefined) {
-        this.deliverUnitMessage(opts, opts.unitField, atMs);
+      if (opts.nativeFields !== undefined) {
+        this.deliverNativeMessage(opts, opts.nativeFields, atMs);
         return;
       }
       const pidPart = opts.pid > 0 && opts.displayPid !== false ? `[${opts.pid}]` : '';
@@ -736,11 +749,11 @@ export class LinuxLogManager {
     this.journald.withStamp(atMs * 1000, run);
   }
 
-  private deliverUnitMessage(opts: { priority: number; facility: number; tag: string; message: string; pid: number }, unit: string, atMs: number): void {
-    const lines = [`PRIORITY=${opts.priority}`, `SYSLOG_FACILITY=${opts.facility}`, `SYSLOG_IDENTIFIER=${opts.tag}`, `UNIT=${unit}`, `MESSAGE=${opts.message}`];
+  private deliverNativeMessage(opts: { priority: number; facility: number; unit: string; tag: string; message: string; pid: number }, fields: readonly string[], atMs: number): void {
+    const lines = [`PRIORITY=${opts.priority}`, `SYSLOG_FACILITY=${opts.facility}`, `SYSLOG_IDENTIFIER=${opts.tag}`, ...fields, `MESSAGE=${opts.message}`];
     const known = this.probeFacts(opts.pid) !== null;
     if (!known) this.syntheticFacts.set(opts.pid, this.factsFor(opts.pid, opts.tag, ''));
-    this.pendingCgroup = opts.pid === 1 ? '/init.scope' : null;
+    this.pendingCgroup = this.factsFor(opts.pid, opts.tag, opts.unit).cgroup;
     try {
       this.journald.deliverNative(new TextEncoder().encode(`${lines.join('\n')}\n`), { pid: opts.pid, uid: 0, gid: 0 }, null, atMs * 1000);
     } finally {
@@ -912,7 +925,7 @@ export class LinuxLogManager {
     let offset = 2.0;
     for (const sm of systemdMsgs) {
       offset += 0.1;
-      this.addEntry({ priority: sm.pri, facility: sm.fac, unit: sm.unit, tag: sm.tag, message: sm.msg, pid: sm.pid, hostname: this.currentHostname(), ...(sm.unit === 'systemd' ? {} : { unitField: sm.unit }) }, bt.getTime() + offset * 1000);
+      this.addEntry({ priority: sm.pri, facility: sm.fac, unit: sm.unit, tag: sm.tag, message: sm.msg, pid: sm.pid, hostname: this.currentHostname(), ...(sm.unit === 'systemd' ? {} : { nativeFields: [`UNIT=${sm.unit}`] }) }, bt.getTime() + offset * 1000);
     }
 
     // No seeded sshd lines here, deliberately.
