@@ -1,0 +1,418 @@
+diff --git a/src/__tests__/unit/network-v2/probe-ike-crosses-the-wire-message-by-message.test.ts b/src/__tests__/unit/network-v2/probe-ike-crosses-the-wire-message-by-message.test.ts
+index af0d3e992..94859cd5d 100644
+--- a/src/__tests__/unit/network-v2/probe-ike-crosses-the-wire-message-by-message.test.ts
++++ b/src/__tests__/unit/network-v2/probe-ike-crosses-the-wire-message-by-message.test.ts
+@@ -8,7 +8,8 @@
+  * (ESP layout: IV, padding to the block, two trailer bytes, ICV), tcpdump 4.99.1 print-isakmp.c for the text, and the IOS troubleshooting
+  * guide for MM_KEY_EXCH, IKMP_BAD_MESSAGE and "proxy identities not supported".
+  *
+- * Discriminated on the previous commit: 9 of the 10 cases fall; the witness (the tunnel carries a ping) passes either way.
++ * Discriminated on the previous commit: 9 of the first 10 cases fall, the witness (the tunnel carries a ping) passes
++ * either way; the 4 cases of the third block fall on the commit that introduced the staged exchange.
+  */
+ import { describe, it, expect, beforeEach } from 'vitest';
+ import { resetCounters, MACAddress, type EthernetFrame, type IPv4Packet, type UDPPacket } from '@/network/core/types';
+@@ -163,6 +164,42 @@ describe('IKEv2', () => {
+   });
+ });
+ 
++describe('what the first version of the exchange left behind', () => {
++  it('IKEv2 with AES-GCM agrees on a pseudo-random function instead of an integrity algorithm (RFC 5282)', async () => {
++    const lab = await ipsecLab();
++    const combined = ['crypto ikev2 proposal PROP', 'no integrity', 'encryption aes-gcm-256', 'prf sha384', 'group 19'];
++    await configure(lab.r1, ...IKEV2('10.0.12.2'), ...combined);
++    await configure(lab.r2, ...IKEV2('10.0.12.1'), ...combined);
++    expect(await ping(lab)).toContain('2 received');
++    expect(await lab.r1.executeCommand('show crypto ikev2 sa')).toMatch(/PRF: SHA384, Hash: None/);
++    expect(await lab.r1.executeCommand('show running-config')).toContain(' prf sha384');
++  });
++
++  it('crypto isakmp aggressive-mode disable refuses the Aggressive Mode of a peer', async () => {
++    const lab = await ipsecLab();
++    await configure(lab.r2, 'crypto isakmp aggressive-mode disable');
++    (lab.r1 as unknown as { _getIPSecEngineInternal(): { setAggressiveMode(on: boolean): void } })._getIPSecEngineInternal().setAggressiveMode(true);
++    const seen = watchIke(lab.r1);
++    expect(await ping(lab)).toContain('0 received');
++    expect(seen.map(({ message }) => message.kind)).toContain('aggressive');
++    expect(await lab.r2.executeCommand('show running-config')).toContain('crypto isakmp aggressive-mode disable');
++  });
++
++  it('fragments cut by the sender are encrypted one by one and the datagram arrives', async () => {
++    const lab = await ipsecLab();
++    await ping(lab);
++    expect(await pingOnSimulatedClock(lab.pc1, 'ping -c 2 -s 3000 -M dont 192.168.2.10')).toContain('2 received');
++  });
++
++  it('an IKEv2 SA lives a day by default', async () => {
++    const lab = await ipsecLab();
++    await configure(lab.r1, ...IKEV2('10.0.12.2'));
++    await configure(lab.r2, ...IKEV2('10.0.12.1'));
++    await ping(lab);
++    expect(await lab.r1.executeCommand('show crypto ikev2 sa')).toContain('Life/Active Time: 86400/');
++  });
++});
++
+ describe('ESP (RFC 4303)', () => {
+   it('AES-CBC-256 with HMAC-SHA2-256-128 turns 84 bytes into 156, and 1438 is the largest packet under an MTU of 1500', async () => {
+     const lab = await ipsecLab();
+diff --git a/src/network/core/constants.ts b/src/network/core/constants.ts
+index 5ea44f571..2171bd9d2 100644
+--- a/src/network/core/constants.ts
++++ b/src/network/core/constants.ts
+@@ -289,8 +289,8 @@ export const IPSEC_CONSTANTS = {
+   DEFAULT_IKE_SA_LIFETIME_S: 86_400,
+   /** Default IPSec SA traffic limit in KB (4608000 KB ≈ 4.4 GB) */
+   DEFAULT_SA_LIFETIME_KB: 4_608_000,
+-  /** Default IKE SA lifetime for IKEv2 in seconds (8 hours) */
+-  DEFAULT_IKEV2_SA_LIFETIME_S: 28_800,
++  /** Default IKE SA lifetime for IKEv2 in seconds (24 hours) */
++  DEFAULT_IKEV2_SA_LIFETIME_S: 86_400,
+ } as const;
+ 
+ // ─── Multicast Addresses ────────────────────────────────────────────
+diff --git a/src/network/devices/firewall/vpn/IpsecProgramming.ts b/src/network/devices/firewall/vpn/IpsecProgramming.ts
+index d5a8b3a9b..854aabd84 100644
+--- a/src/network/devices/firewall/vpn/IpsecProgramming.ts
++++ b/src/network/devices/firewall/vpn/IpsecProgramming.ts
+@@ -173,7 +173,10 @@ function programIkev2(engine: IPSecEngine, tunnel: Phase1Tunnel): string {
+   const name = cryptoMapName(tunnel.name);
+   const proposal = engine.getOrCreateIKEv2Proposal(name);
+   proposal.encryption = [...new Set(tunnel.proposals.map(entry => ikev2Encryption(entry.cipher)))];
+-  proposal.integrity = [...new Set(tunnel.proposals.map(entry => entry.integrity))];
++  const functions = tunnel.proposals.map(entry => entry.integrity).filter(name => name.startsWith('prf'));
++  proposal.integrity = [...new Set(tunnel.proposals.map(entry => entry.integrity).filter(name => !name.startsWith('prf')))];
++  proposal.prf = functions.length === 0 ? undefined
++    : [...new Set([...functions.map(name => name.slice(3)), ...proposal.integrity])];
+   proposal.dhGroup = [...tunnel.dhGroups];
+   engine.getOrCreateIKEv2Policy(name).proposalNames = [name];
+   const keyring = engine.getOrCreateIKEv2Keyring(name);
+diff --git a/src/network/devices/inspection/config/LoggingConfig.ts b/src/network/devices/inspection/config/LoggingConfig.ts
+index 8204d5d2e..4ca5be2f6 100644
+--- a/src/network/devices/inspection/config/LoggingConfig.ts
++++ b/src/network/devices/inspection/config/LoggingConfig.ts
+@@ -1196,16 +1196,6 @@ export class LoggingConfig {
+       // assigned` et `%SYS-5-NOTIFICATIONS: TCP listener bound` qui s'y
+       // trouvaient étaient inventés — et le premier mélangeait en plus
+       // la notation CIDR et le masque pointé.
+-      bus.subscribeWhere('ipsec.ike.sa-installed', isOurs, (e) => {
+-        const p = e.payload as unknown as { peerIp?: string; spiInitiator?: number };
+-        this.append('notifications', 'crypto',
+-          `IKE SA installed with peer ${p.peerIp ?? '?'} (SPI 0x${(p.spiInitiator ?? 0).toString(16)})`, true, 'IKMP_SA_AUTH');
+-      }),
+-      bus.subscribeWhere('ipsec.ike.sa-deleted', isOurs, (e) => {
+-        const p = e.payload as unknown as { peerIp?: string; reason?: string };
+-        this.append('notifications', 'crypto',
+-          `IKE SA deleted with peer ${p.peerIp ?? '?'} (${p.reason ?? 'deleted'})`, true, 'IKMP_SA_NOT_AUTH');
+-      }),
+       bus.subscribeWhere('ipsec.dpd.peer-down', isOurs, (e) => {
+         const p = e.payload as unknown as { peerIp?: string };
+         this.append('warnings', 'crypto',
+diff --git a/src/network/devices/shells/cisco/CiscoIPSecIKEv1Commands.ts b/src/network/devices/shells/cisco/CiscoIPSecIKEv1Commands.ts
+index e75d50133..62003a1f9 100644
+--- a/src/network/devices/shells/cisco/CiscoIPSecIKEv1Commands.ts
++++ b/src/network/devices/shells/cisco/CiscoIPSecIKEv1Commands.ts
+@@ -341,12 +341,12 @@ export function buildIPSecGlobalCommands(trie: CommandTrie, ctx: CiscoShellConte
+ 
+   // ── crypto isakmp aggressive-mode ───────────────────────────────
+   trie.register('crypto isakmp aggressive-mode disable', 'Disable Aggressive Mode', () => {
+-    eng(ctx).setAggressiveMode(false);
++    eng(ctx).setAggressiveModeRefused(true);
+     return '';
+   });
+ 
+   trie.register('no crypto isakmp aggressive-mode disable', 'Enable Aggressive Mode (default)', () => {
+-    eng(ctx).setAggressiveMode(true);
++    eng(ctx).setAggressiveModeRefused(false);
+     return '';
+   });
+ 
+diff --git a/src/network/devices/shells/cisco/CiscoIPSecIKEv2Commands.ts b/src/network/devices/shells/cisco/CiscoIPSecIKEv2Commands.ts
+index 0b62ee9db..46522ea82 100644
+--- a/src/network/devices/shells/cisco/CiscoIPSecIKEv2Commands.ts
++++ b/src/network/devices/shells/cisco/CiscoIPSecIKEv2Commands.ts
+@@ -208,7 +208,7 @@ export function buildIKEv2ProposalCommands(trie: CommandTrie, ctx: CiscoShellCon
+   trie.registerGreedy('prf', 'Set pseudo-random function', (args) => {
+     const name = ctx.getSelectedIKEv2Proposal();
+     if (!name) return '';
+-    const prop = eng(ctx).getOrCreateIKEv2Proposal(name) as unknown as Record<string, unknown>;
++    const prop = eng(ctx).getOrCreateIKEv2Proposal(name);
+     prop.prf = args.map((a: string) => a.toLowerCase());
+     return '';
+   });
+diff --git a/src/network/devices/shells/huawei/HuaweiIPSecCommands.ts b/src/network/devices/shells/huawei/HuaweiIPSecCommands.ts
+index 08d452ee1..8d2d2cbee 100644
+--- a/src/network/devices/shells/huawei/HuaweiIPSecCommands.ts
++++ b/src/network/devices/shells/huawei/HuaweiIPSecCommands.ts
+@@ -342,12 +342,12 @@ export function registerHuaweiIPSecSystemCommands(
+   });
+ 
+   trie.register('ike aggressive-mode disable', 'Disable IKE aggressive mode', () => {
+-    eng(ctx).setAggressiveMode(false);
++    eng(ctx).setAggressiveModeRefused(true);
+     return '';
+   });
+ 
+   trie.register('undo ike aggressive-mode disable', 'Enable IKE aggressive mode (default)', () => {
+-    eng(ctx).setAggressiveMode(true);
++    eng(ctx).setAggressiveModeRefused(false);
+     return '';
+   });
+ 
+diff --git a/src/network/ipsec/IPSecEngine.ts b/src/network/ipsec/IPSecEngine.ts
+index e668dff89..507b533c7 100644
+--- a/src/network/ipsec/IPSecEngine.ts
++++ b/src/network/ipsec/IPSecEngine.ts
+@@ -651,6 +651,23 @@ function dhGroupNumber(name: string | undefined): number | null {
+   return digits === null ? null : Number(digits[1]);
+ }
+ 
++export function isCombinedModeIke(encryption: string): boolean {
++  return encryption.startsWith('aes-gcm') || encryption.startsWith('chacha20');
++}
++
++function agreedIkev2Algorithms(mine: IKEv2Proposal, off: IkeV2ProposalWire): Pick<IkeV2Chosen, 'enc' | 'int' | 'prf'> | null {
++  const functionsOf = (proposal: { prf?: string[]; integrity: string[] }): string[] =>
++    (proposal.prf !== undefined && proposal.prf.length > 0 ? proposal.prf : proposal.integrity);
++  const prf = functionsOf(mine).find((name) => functionsOf(off).includes(name));
++  const int = mine.integrity.find((name) => off.integrity.includes(name));
++  for (const enc of mine.encryption.filter((name) => off.encryption.includes(name))) {
++    if (prf === undefined) return null;
++    if (isCombinedModeIke(enc)) return { enc, int: '', prf };
++    if (int !== undefined) return { enc, int, prf };
++  }
++  return null;
++}
++
+ function randomIkeSpi(): string {
+   return `0x${bytesToHex(systemRandom(8))}`;
+ }
+@@ -1879,7 +1896,7 @@ export class IPSecEngine implements IProtocolEngine {
+   /** Resolve the IKEv2 SA lifetime for `entry`: its bound profile's lifetime, else the global default. */
+   private resolveIkev2Lifetime(entry: CryptoMapEntry | null): number {
+     const profile = entry?.ikev2ProfileName ? this.ikev2Profiles.get(entry.ikev2ProfileName) : undefined;
+-    return profile?.lifetime ?? this.globalSALifetimeSeconds;
++    return profile?.lifetime ?? IPSEC_CONSTANTS.DEFAULT_IKEV2_SA_LIFETIME_S;
+   }
+ 
+   /** Resolve the IKEv2 DPD config for `entry`: its bound profile's dpd, else the global `crypto ikev2 dpd`, else disabled. */
+@@ -2049,6 +2066,11 @@ export class IPSecEngine implements IProtocolEngine {
+   // ── Aggressive Mode IKEv1 ──────────────────────────────────────
+ 
+   private aggressiveMode: boolean = false;
++  private aggressiveModeRefused = false;
++
++  setAggressiveModeRefused(refused: boolean): void {
++    this.aggressiveModeRefused = refused;
++  }
+ 
+   setAggressiveMode(enabled: boolean): void {
+     this.aggressiveMode = enabled;
+@@ -3933,7 +3955,7 @@ export class IPSecEngine implements IProtocolEngine {
+       cryptoKeys: p.cryptoKeys, created: now,
+       lifetime: p.lifetime, lifetimeKB: p.lifetimeKB,
+       mode: p.mode, trafficSelectors: p.trafficSelectors,
+-      statefulFragCheck: p.mode === 'Tunnel',
++      statefulFragCheck: p.mode === 'Tunnel' && (p.trafficSelectors.srcPort !== 0 || p.trafficSelectors.dstPort !== 0),
+       dfBitPolicy: this.resolveDfBit(p.outIface), dscpEcnConfig: defaultDscpEcnConfig(),
+       idleTimeSec: this.idleTimeGlobalSec ?? undefined, lastActivityMs: now,
+       pathMTU,
+@@ -4136,7 +4158,7 @@ export class IPSecEngine implements IProtocolEngine {
+     const named = [...this.ikev2Policies.values()].flatMap((policy) => policy.proposalNames ?? []);
+     const offered = own ? [own] : named.map((name) => this.ikev2Proposals.get(name)).filter((p): p is IKEv2Proposal => p !== undefined);
+     return (offered.length > 0 ? offered : [...this.ikev2Proposals.values()])
+-      .map((p) => ({ name: p.name, encryption: [...p.encryption], integrity: [...p.integrity], dhGroup: [...p.dhGroup] }));
++      .map((p) => ({ name: p.name, encryption: [...p.encryption], integrity: [...p.integrity], dhGroup: [...p.dhGroup], prf: [...(p.prf ?? [])] }));
+   }
+ 
+   private initiatorHeader(pending: InitiatorNegotiation, messageId = pending.messageId): IkeHeader {
+@@ -4520,7 +4542,7 @@ export class IPSecEngine implements IProtocolEngine {
+       peerIP: srcIp, localIP: pending.localIP, status: 'READY',
+       spiLocal: pending.offer.initiatorSpi, spiRemote: pending.responderSpi, role: 'Initiator',
+       proposalUsed: chosen.propName, encryptionUsed: chosen.enc,
+-      integrityUsed: chosen.int, dhGroupUsed: chosen.grp,
++      integrityUsed: chosen.int, prfUsed: chosen.prf, dhGroupUsed: chosen.grp,
+       created: simulationNowMs(), natT: pending.natT, lifetime,
+       dpdEnabled: !!dpd,
+       dpdIntervalSec: dpd?.interval, dpdRetries: dpd?.retry, dpdMode: dpd?.mode,
+@@ -4679,6 +4701,10 @@ export class IPSecEngine implements IProtocolEngine {
+       identity: '', destination: dstIp, pskProof: '', policies: [], transforms: [], lifetimeSec: this.globalSALifetimeSeconds,
+       lifetimeKB: this.globalSALifetimeKB, ipsecSpiIn: 0, natTHint: false, ...msg.offer,
+     };
++    if (msg.kind === 'aggressive' && this.aggressiveModeRefused) {
++      this.cryptoSyslog('informational', 'IKMP_MODE_FAILURE', `Processing of Aggressive mode failed with peer at ${srcIp}`);
++      return;
++    }
+     const candidates = this.entriesForPeer(offer.identity, srcIp);
+     if (candidates.length > 0 && !candidates.some((entry) => this.acceptsExchange(entry, offer))) return;
+     const session: ResponderNegotiation = {
+@@ -4734,7 +4760,7 @@ export class IPSecEngine implements IProtocolEngine {
+       header: this.responderHeader(session, 0), kind: 'aggressive', number: 2, vendorIds,
+       accept: {
+         chosenPolicy: session.chosenPolicy, ikeLifetimeSec: session.ikeLifetime, keyExchange: session.keyExchange, natT: session.natT,
+-        pskProof: this.ikePskProof(psk),
++        pskProof: this.ikePskProof(psk), identity: session.dstIp,
+         certPayload: certAuth ? this.responderCertificate(certAuth, session) : undefined,
+       },
+     });
+@@ -4774,12 +4800,11 @@ export class IPSecEngine implements IProtocolEngine {
+     let acceptable: IkeV2Chosen | undefined;
+     for (const mine of this.ikev2Proposals.values()) {
+       for (const off of session.offer.ikev2Proposals ?? []) {
+-        const enc = mine.encryption.find((e) => off.encryption.includes(e));
+-        const int_ = mine.integrity.find((i) => off.integrity.includes(i));
++        const algorithms = agreedIkev2Algorithms(mine, off);
+         const groups = mine.dhGroup.filter((g) => off.dhGroup.includes(g));
+-        if (!enc || !int_ || groups.length === 0) continue;
++        if (algorithms === null || groups.length === 0) continue;
+         const grp = groups.find((g) => g === wanted) ?? groups[0];
+-        const chosen: IkeV2Chosen = { enc, int: int_, grp, propName: mine.name };
++        const chosen: IkeV2Chosen = { ...algorithms, grp, propName: mine.name };
+         acceptable ??= chosen;
+         if (grp === wanted) {
+           session.chosenIkev2 = chosen;
+@@ -4975,7 +5000,7 @@ export class IPSecEngine implements IProtocolEngine {
+         peerIP: srcIp, localIP: dstIp, status: 'READY',
+         spiLocal: session.responderSpi, spiRemote: offer.initiatorSpi, role: 'Responder',
+         proposalUsed: chosen.propName, encryptionUsed: chosen.enc,
+-        integrityUsed: chosen.int, dhGroupUsed: chosen.grp,
++        integrityUsed: chosen.int, prfUsed: chosen.prf, dhGroupUsed: chosen.grp,
+         created: simulationNowMs(), natT, lifetime,
+         dpdEnabled: !!dpd,
+         dpdIntervalSec: dpd?.interval, dpdRetries: dpd?.retry, dpdMode: dpd?.mode,
+@@ -5584,7 +5609,7 @@ export class IPSecEngine implements IProtocolEngine {
+         const entry = this.entryNegotiatedWith(peer);
+         views.push({
+           ...common(sa, entry), version: 2, state: sa.status, initiator: sa.role === 'Initiator', established: sa.status === 'READY',
+-          encryption: sa.encryptionUsed, integrity: sa.integrityUsed, dhGroup: sa.dhGroupUsed,
++          encryption: sa.encryptionUsed, integrity: sa.integrityUsed, prf: sa.prfUsed, dhGroup: sa.dhGroupUsed,
+           authentication: this.certAuthOf(entry) ? 'rsa-sig' : 'pre-share',
+           liveness: sa.dpdEnabled
+             ? { intervalSeconds: sa.dpdIntervalSec ?? 0, retries: sa.dpdRetries ?? 0, onDemand: sa.dpdMode === 'on-demand' } : null,
+@@ -6284,7 +6309,7 @@ export class IPSecEngine implements IProtocolEngine {
+     if (this.passiveMode && this.optionalRetrySeconds !== DEFAULT_OPTIONAL_RETRY_SECONDS) lines.push(`crypto ipsec optional retry ${this.optionalRetrySeconds}`);
+     if (this.replayCheckingDisabled) lines.push('crypto ipsec security-association replay disable');
+     if (this.idleTimeGlobalSec !== null) lines.push(`crypto ipsec security-association idle-time ${this.idleTimeGlobalSec}`);
+-    if (this.aggressiveMode) lines.push('no crypto isakmp aggressive-mode disable');
++    if (this.aggressiveModeRefused) lines.push('crypto isakmp aggressive-mode disable');
+     if (this.esnDefault) lines.push('crypto ipsec security-association esn');
+     if (this.dfBitGlobal !== 'copy') lines.push(`crypto ipsec df-bit ${this.dfBitGlobal}`);
+     if (this.fragmentationGlobal !== 'before-encryption') lines.push(`crypto ipsec fragmentation ${this.fragmentationGlobal}`);
+@@ -6358,6 +6383,7 @@ export class IPSecEngine implements IProtocolEngine {
+       lines.push(`crypto ikev2 proposal ${prop.name}`);
+       if (prop.encryption.length) lines.push(` encryption ${prop.encryption.join(' ')}`);
+       if (prop.integrity.length) lines.push(` integrity ${prop.integrity.join(' ')}`);
++      if (prop.prf?.length) lines.push(` prf ${prop.prf.join(' ')}`);
+       if (prop.dhGroup.length) lines.push(` group ${prop.dhGroup.join(' ')}`);
+     }
+     for (const [, pol] of this.ikev2Policies) {
+diff --git a/src/network/ipsec/IPSecTypes.ts b/src/network/ipsec/IPSecTypes.ts
+index e25b3704e..daca1c5f4 100644
+--- a/src/network/ipsec/IPSecTypes.ts
++++ b/src/network/ipsec/IPSecTypes.ts
+@@ -173,6 +173,7 @@ export interface IKEv2Proposal {
+   encryption: string[];  // e.g. ['aes-cbc-128', 'aes-cbc-256', '3des']
+   integrity: string[];   // e.g. ['sha256', 'sha384', 'sha512']
+   dhGroup: number[];     // e.g. [14, 19, 20]
++  prf?: string[];
+ }
+ 
+ export interface IKEv2Policy {
+@@ -285,6 +286,7 @@ export interface IkeV2ProposalWire {
+   encryption: string[];
+   integrity: string[];
+   dhGroup: number[];
++  prf?: string[];
+ }
+ 
+ export interface IkeV2Chosen {
+@@ -292,6 +294,7 @@ export interface IkeV2Chosen {
+   int: string;
+   grp: number;
+   propName: string;
++  prf?: string;
+ }
+ 
+ export interface X509CertPayload {
+@@ -404,6 +407,7 @@ export interface IkeAcceptMessage {
+   /** RFC 7296 §2.9 — the selectors the responder narrowed to, seen from
+    *  the initiator's side. Absent when the child was refused. */
+   narrowedSelectors?: SATrafficSelector;
++  identity?: string;
+ }
+ 
+ export interface IkeRejectMessage {
+@@ -506,6 +510,7 @@ export interface IKEv2_SA {
+   proposalUsed: string;
+   encryptionUsed: string;
+   integrityUsed: string;
++  prfUsed?: string;
+   dhGroupUsed: number;
+   created: number;
+   natT: boolean;
+diff --git a/src/network/ipsec/exchange/IkeWire.ts b/src/network/ipsec/exchange/IkeWire.ts
+index ee963304a..e9a83ba62 100644
+--- a/src/network/ipsec/exchange/IkeWire.ts
++++ b/src/network/ipsec/exchange/IkeWire.ts
+@@ -86,12 +86,16 @@ function v2Transform(type: number, id: number, bits: number | undefined, last: b
+   return [last ? 0 : 3, 0, ...u16(attributes.length + 8), type, 0, ...u16(id), ...attributes];
+ }
+ 
++function pseudoRandomFunctions(proposal: IkeV2ProposalWire): readonly string[] {
++  return proposal.prf !== undefined && proposal.prf.length > 0 ? proposal.prf : proposal.integrity;
++}
++
+ function v2SaPayload(proposals: readonly IkeV2ProposalWire[]): Payload {
+   const body = proposals.flatMap((proposal, index) => {
+     const wanted: [number, number, number?][] = [
+       ...proposal.encryption.map((name): [number, number, number?] => { const [id, bits] = V2_ENCRYPTION[name] ?? [12, 128]; return [1, id, bits]; }),
+-      ...proposal.integrity.map((name): [number, number] => [2, (V2_INTEGRITY[name] ?? V2_INTEGRITY.sha256)[1]]),
+-      ...proposal.integrity.map((name): [number, number] => [3, (V2_INTEGRITY[name] ?? V2_INTEGRITY.sha256)[0]]),
++      ...pseudoRandomFunctions(proposal).map((name): [number, number] => [2, (V2_INTEGRITY[name] ?? V2_INTEGRITY.sha256)[1]]),
++      ...proposal.integrity.filter((name) => name !== '').map((name): [number, number] => [3, (V2_INTEGRITY[name] ?? V2_INTEGRITY.sha256)[0]]),
+       ...proposal.dhGroup.map((group): [number, number] => [4, group]),
+     ];
+     const transforms = wanted.flatMap(([type, id, bits], at) => v2Transform(type, id, bits, at === wanted.length - 1));
+@@ -139,7 +143,7 @@ function notifyV2(type: number, data: readonly number[] = []): Payload {
+ 
+ function selectedV2(message: IkeExchangeMessage): IkeV2ProposalWire[] {
+   const chosen = message.accept?.chosenIkev2;
+-  if (chosen !== undefined) return [{ name: chosen.propName, encryption: [chosen.enc], integrity: [chosen.int], dhGroup: [chosen.grp] }];
++  if (chosen !== undefined) return [{ name: chosen.propName, encryption: [chosen.enc], integrity: [chosen.int], dhGroup: [chosen.grp], prf: chosen.prf === undefined ? [] : [chosen.prf] }];
+   return message.offer?.ikev2Proposals ?? [];
+ }
+ 
+@@ -167,7 +171,7 @@ function clearPayloads(message: IkeExchangeMessage): Payload[] {
+     return [v1SaPayload(policies), ...vendorIds];
+   }
+   const policies = message.accept?.chosenPolicy === undefined ? message.offer?.policies ?? [] : [message.accept.chosenPolicy];
+-  const identity: Payload = { type: V1.id, body: identityBytes(message.offer?.identity ?? '0.0.0.0') };
++  const identity: Payload = { type: V1.id, body: identityBytes(message.offer?.identity ?? message.accept?.identity ?? '0.0.0.0') };
+   const proof: Payload[] = number === 2 ? [{ type: V1.hash, body: opaque(seedOf(message, 'hash'), 32) }] : [];
+   return [v1SaPayload(policies), ...keyPayload(message), nonce, identity, ...proof, ...(number === 2 ? natD : []), ...vendorIds];
+ }
+diff --git a/src/network/ipsec/views/CiscoCryptoViews.ts b/src/network/ipsec/views/CiscoCryptoViews.ts
+index 409c894ae..e9465a101 100644
+--- a/src/network/ipsec/views/CiscoCryptoViews.ts
++++ b/src/network/ipsec/views/CiscoCryptoViews.ts
+@@ -196,7 +196,8 @@ function ikev2Hash(word: string): string {
+ function ikev2SaLines(sa: IkeSaView, tunnelId: number, detail: boolean): string[] {
+   const combined = cipherShapeOf(sa.encryption).family === 'AES-GCM';
+   const auth = sa.authentication === 'pre-share' ? 'PSK' : 'RSA';
+-  const prf = (hashNameOf(sa.integrity) ?? sa.integrity).toUpperCase();
++  const agreed = sa.prf ?? sa.integrity;
++  const prf = (hashNameOf(agreed) ?? agreed).toUpperCase();
+   const lines = [
+     `${padToWidth(String(tunnelId), 10)}${padToWidth(`${sa.localAddress}/${sa.port}`, 22)}${padToWidth(`${sa.remoteAddress}/${sa.port}`, 22)}`
+       + `${padToWidth('none/none', 21)}${padToWidth(sa.state, 7)}`,
+diff --git a/src/network/ipsec/views/IpsecReadModel.ts b/src/network/ipsec/views/IpsecReadModel.ts
+index c4ea3bac5..41304a72f 100644
+--- a/src/network/ipsec/views/IpsecReadModel.ts
++++ b/src/network/ipsec/views/IpsecReadModel.ts
+@@ -20,6 +20,7 @@ export interface IkeSaView {
+   readonly initiator: boolean;
+   readonly encryption: string;
+   readonly integrity: string;
++  readonly prf?: string;
+   readonly dhGroup: number;
+   readonly authentication: IkeAuthentication;
+   readonly lifetimeSeconds: number;
