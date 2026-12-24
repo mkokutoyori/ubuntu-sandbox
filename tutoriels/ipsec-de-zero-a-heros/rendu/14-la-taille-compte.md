@@ -10,7 +10,7 @@ Sur un lien Ethernet, un paquet IP fait au plus 1 500 octets. C'est la **MTU** (
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w taille.pcap esp &
-[1] 94
+[1] 93
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -33,8 +33,8 @@ root@ecoute:~# 2 packets captured
 0 packets dropped by kernel
 tcpdump -n -v -c 1 -r taille.pcap
 reading from file taille.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-10:16:30.317123 IP (tos 0x0, ttl 62, id 44931, offset 0, flags [DF], proto ESP (50), length 156)
-    203.0.113.14 > 203.0.113.10: ESP(spi=0x6d42f65c,seq=0x4), length 136
+10:16:30.023123 IP (tos 0x0, ttl 62, id 44931, offset 0, flags [DF], proto ESP (50), length 156)
+    203.0.113.14 > 203.0.113.10: ESP(spi=0x390e1043,seq=0x4), length 136
 [1]+  Done                    tcpdump -i eth0 -n -w taille.pcap esp
 ```
 
@@ -189,7 +189,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#interface GigabitEthernet0/1
 R-KERMARIC(config-if)#ip tcp adjust-mss 1360
 R-KERMARIC(config-if)#end
-*Dec 28 10:19:55.418: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 10:19:55.224: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -220,8 +220,8 @@ root@srv-erp:~# 2 packets captured
 0 packets dropped by kernel
 tcpdump -n -r syn.pcap
 reading from file syn.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-10:20:35.418844 IP 10.20.0.10.49156 > 10.10.0.20.80: Flags [S], seq 2652889850, win 65535, options [mss 1360,sackOK,TS val 10232400 ecr 0,nop,wscale 7], length 0
-10:20:35.418844 IP 10.10.0.20.80 > 10.20.0.10.49156: Flags [S.], seq 4285349456, ack 2652889851, win 65535, options [mss 1460,sackOK,TS val 10232400 ecr 10232400,nop,wscale 7], length 0
+10:20:35.224844 IP 10.20.0.10.49156 > 10.10.0.20.80: Flags [S], seq 3848686469, win 65535, options [mss 1360,sackOK,TS val 10232200 ecr 0,nop,wscale 7], length 0
+10:20:35.224844 IP 10.10.0.20.80 > 10.20.0.10.49156: Flags [S.], seq 2905883165, ack 3848686470, win 65535, options [mss 1460,sackOK,TS val 10232200 ecr 10232200,nop,wscale 7], length 0
 [1]+  Done                    tcpdump -i eth0 -n -c 2 -w syn.pcap tcp port 80
 ```
 

@@ -255,7 +255,11 @@ Côté Brézac :
 
 `authentication of … with RSA signature successful`, dans les deux sens.
 
-**3.** Le message `received AUTHENTICATION_FAILED` dit que c'est **l'autre côté** qui a refusé : Brézac a présenté ses papiers, Tréval les a rejetés. Par politesse, ou par prudence, on ne donne jamais la raison à celui que l'on refuse. Il faut donc aller la lire à la source :
+**3.** Le message `received AUTHENTICATION_FAILED` dit que c'est **l'autre côté** qui a refusé : Brézac a présenté ses papiers, Tréval les a rejetés. Par politesse, ou par prudence, on ne donne jamais la raison à celui que l'on refuse. Il faut donc aller la lire à la source, dans le journal du FortiGate :
+
+{{step:ch18-exo-journal}}
+
+`vpntunnel="VPN-BREZAC"`, et tout à la fin de la ligne, `Certificate revoked`. Reste à savoir lequel, et le registre de l'autorité répond :
 
 {{step:ch18-exo-registre}}
 

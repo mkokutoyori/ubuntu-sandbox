@@ -186,7 +186,7 @@ const CERTIFICATE_TUNNEL: readonly TutorialStep[] = [
   linux('ch18-exo-coulisses', 'SRV-ERP', 'openssl ca -config ca.cnf -revoke emis/1002.pem\n./publier-crl.sh', [/Database updated/]),
   fortios('ch18-exo-coulisses-fgt', 'FGT-TREVAL', 'execute vpn certificate crl import auto MOULINS-CRL', SILENT, FORTIOS_REFUSED),
   linux('ch18-exo-panne', 'GW-BREZAC', 'ipsec restart\nipsec up treval | tail -n 4', [/received AUTHENTICATION_FAILED/]),
-  fortios('ch18-exo-journal', 'FGT-TREVAL', 'execute log filter reset\nexecute log filter category event\nexecute log filter field subtype vpn\nexecute log filter field level error\nexecute log filter view-lines 3\nexecute log display', [/./], FORTIOS_REFUSED),
+  fortios('ch18-exo-journal', 'FGT-TREVAL', 'execute log filter reset\nexecute log filter category event\nexecute log filter field subtype vpn\nexecute log filter field action negotiate\nexecute log filter view-lines 200\nexecute log display | grep revoked', [/vpntunnel="VPN-BREZAC".*Certificate revoked/], FORTIOS_REFUSED),
   linux('ch18-exo-registre', 'SRV-ERP', 'cut -c 1-60 index.txt\nopenssl crl -in moulins.crl -noout -text | grep Serial', [/^R\t.*1002/m, /Serial Number: 1002/]),
   linux('ch18-exo-refaire', 'SRV-ERP', `${SIGN} -in demande-2.csr -out brezac.crt 2> /dev/null\nopenssl x509 -in brezac.crt -noout -serial -subject\ncurl -s -T brezac.crt $CASIER/`, [/^serial=1004$/m]),
   linux('ch18-exo-installer', 'GW-BREZAC', 'curl -s $CASIER/brezac.crt -o certs/brezac.crt\nopenssl verify -CAfile cacerts/moulins-ca.crt certs/brezac.crt\nipsec restart\nipsec up treval | tail -n 1', [/brezac\.crt: OK/, /established successfully/]),
@@ -200,7 +200,7 @@ const PROFILE = 'Moulins';
 const DIAL = `rasdial ${PROFILE} ${SOLENE.login} ${SOLENE.password}`;
 const VPN_JOURNAL = 'execute log filter reset\nexecute log filter category event\nexecute log filter field subtype vpn\nexecute log filter view-lines 100';
 
-const SOLENE_AT_THE_HOTEL: readonly TutorialStep[] = [
+export const SOLENE_AT_THE_HOTEL: readonly TutorialStep[] = [
   powershell('ch19-avant', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [/Received = 0|unreachable/]),
   fortios('ch19-comptes', 'FGT-TREVAL', `config user local\nedit "${SOLENE.login}"\nset type password\nset passwd "${SOLENE.password}"\nnext\nedit "${YANNICK.login}"\nset type password\nset passwd "${YANNICK.password}"\nnext\nend\nconfig user group\nedit "GRP-NOMADES"\nset member "${SOLENE.login}" "${YANNICK.login}"\nnext\nend`, [/new entry 'GRP-NOMADES' added/], FORTIOS_REFUSED),
   fortios('ch19-phase1', 'FGT-TREVAL', `config vpn ipsec phase1-interface\nedit "VPN-NOMADES"\nset type dynamic\nset interface "wan1"\nset ike-version 2\nset authmethod signature\nset certificate "FGT-VPN-2"\nset peertype any\nset net-device disable\nset proposal aes256-sha256\nset dhgrp 14\nset eap enable\nset eap-identity send-request\nset authusrgrp "GRP-NOMADES"\nset mode-cfg enable\nset ipv4-start-ip ${ROAMER}\nset ipv4-end-ip 10.99.0.50\nset ipv4-netmask 255.255.255.0\nset ipv4-dns-server1 ${treval.server}\nset dpd on-idle\nset dpd-retryinterval 20\nnext\nend\nconfig vpn ipsec phase2-interface\nedit "VPN-NOMADES-P2"\nset phase1name "VPN-NOMADES"\nset proposal aes256-sha256\nset pfs enable\nset dhgrp 14\nnext\nend`, [/new entry 'VPN-NOMADES' added/], FORTIOS_REFUSED),
@@ -237,7 +237,7 @@ const SOLENE_AT_THE_HOTEL: readonly TutorialStep[] = [
 
 const CONN_NOMADE = `cat > /etc/ipsec.conf <<'EOF'\nconn moulins\n    keyexchange=ikev2\n    left=%defaultroute\n    leftsourceip=%config\n    leftauth=eap-mschapv2\n    eap_identity=${YANNICK.login}\n    right=${treval.public}\n    rightauth=pubkey\n    rightid="C=FR, ST=*, L=*, O=Les Moulins de Treval, OU=*, CN=${treval.public}"\n    rightsubnet=10.10.0.0/24\n    ike=aes256-sha256-modp2048!\n    esp=aes256-sha256-modp2048!\n    dpdaction=restart\n    dpddelay=30s\n    auto=add\nEOF`;
 
-const YANNICK_NEXT_DOOR: readonly TutorialStep[] = [
+export const YANNICK_NEXT_DOOR: readonly TutorialStep[] = [
   administrator('ch20-solene', 'NOMADE-WIN', `rasdial ${PROFILE} ${SOLENE.login} ${NEW_SOLENE_PASSWORD}`, [/Successfully connected/]),
   linux('ch20-racine', 'NOMADE-LNX', `curl -s ${DROPBOX}/moulins-ca.crt -o /etc/ipsec.d/cacerts/moulins-ca.crt\nopenssl x509 -in /etc/ipsec.d/cacerts/moulins-ca.crt -noout -fingerprint -sha1`, [/sha1 Fingerprint/]),
   linux('ch20-conf', 'NOMADE-LNX', `${CONN_NOMADE}\necho '${YANNICK.login} : EAP "${YANNICK.password}"' > /etc/ipsec.secrets\nchmod 600 /etc/ipsec.secrets\nipsec restart`, [/Starting strongSwan/]),
@@ -256,5 +256,4 @@ const READING_PAUSE_MS = 20_000;
 
 export const PART_THREE_STEPS: readonly TutorialStep[] = [
   ...CROSSING_A_NAT, ...THE_AUTHORITY, ...CERTIFICATE_TUNNEL,
-  ...SOLENE_AT_THE_HOTEL, ...YANNICK_NEXT_DOOR,
 ].map((step) => ({ advanceMs: READING_PAUSE_MS, ...step }));

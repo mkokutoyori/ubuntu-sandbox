@@ -62,6 +62,13 @@ const brezacReachesTreval = (lab: string): readonly TutorialStep[] => health(lab
   linux('brezac-associations', 'GW-BREZAC', 'ipsec status', [/ROUTED, TUNNEL/, /INSTALLED, TUNNEL, reqid 1, ESP SPIs/]),
 ]);
 
+const certificatesAreTrusted = (lab: string): readonly TutorialStep[] => health(lab, [
+  ios('tunnel-par-certificats', 'R-KERMARIC', 'show crypto ikev2 sa', [/Auth sign: RSA, Auth verify: RSA/]),
+  linux('liste-publiee', 'SRV-ERP', `curl -sI http://${extranet.public}/moulins.crl | head -n 1`, [/200 OK/]),
+  linux('registre', 'SRV-ERP', 'cd /root/pki && openssl verify -CAfile moulins-ca.crt brezac.crt kermaric.crt && cat index.txt', [/brezac\.crt: OK/, /kermaric\.crt: OK/, /(?:^V\t.*\n?)/m]),
+  linux('brezac-certificat', 'GW-BREZAC', 'ipsec statusall', [/CN=203\.0\.113\.18\]?/]),
+]);
+
 const workbenchIsReady = (lab: string): readonly TutorialStep[] => health(lab, [
   linux('paillasse', 'SRV-LABO', 'ls /root/chimie', [/cle-hmac\.txt/, /paquet\.esp/]),
   linux('identite', 'GW-BREZAC', 'openssl dgst -sha256 -verify /root/identite.pub -signature /root/brezac.sig /root/brezac.pub', [/^Verified OK$/m]),
@@ -71,5 +78,5 @@ export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '00-depart.json': [...internetWorks('00'), ...gatewaysAreBlank('00')],
   '01-fin-partie-1.json': [...internetWorks('01'), ...gatewaysReachEachOther('01'), ...kermaricReachesAncelin('01'), ...workbenchIsReady('01')],
   '02-fin-partie-2.json': [...internetWorks('02'), ...gatewaysReachEachOther('02'), ...kermaricReachesAncelin('02'), ...kermaricReachesTreval('02'), ...theTriangleIsClosed('02'), ...brezacReachesTreval('02'), ...workbenchIsReady('02')],
-  '03-fin-partie-3.json': [...internetWorks('03'), ...gatewaysReachEachOther('03'), ...kermaricReachesAncelin('03'), ...kermaricReachesTreval('03'), ...theTriangleIsClosed('03'), ...brezacReachesTreval('03'), ...workbenchIsReady('03')],
+  '03-fin-partie-3.json': [...internetWorks('03'), ...gatewaysReachEachOther('03'), ...kermaricReachesAncelin('03'), ...kermaricReachesTreval('03'), ...theTriangleIsClosed('03'), ...brezacReachesTreval('03'), ...certificatesAreTrusted('03'), ...workbenchIsReady('03')],
 };
