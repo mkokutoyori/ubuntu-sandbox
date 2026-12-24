@@ -564,7 +564,7 @@ describe('T-L2-05: Interface Range', () => {
     await sw.executeCommand('enable');
     await sw.executeCommand('conf t');
     await sw.executeCommand('interface range fa0/1-4');
-    expect(sw.getPrompt()).toBe('SW1(config-if)#');
+    expect(sw.getPrompt()).toBe('SW1(config-if-range)#');
 
     await sw.executeCommand('switchport access vlan 10');
     await sw.executeCommand('end');
