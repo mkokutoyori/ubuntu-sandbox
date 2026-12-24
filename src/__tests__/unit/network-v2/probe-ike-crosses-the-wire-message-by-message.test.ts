@@ -125,8 +125,8 @@ describe('IKEv1', () => {
     expect(await ping(lab)).toContain('2 received');
     expect(await ping(lab, '192.168.22.1')).toContain('2 received');
     const selectors = await lab.r1.executeCommand('show crypto ipsec sa detail');
-    expect(selectors).toContain('dst=192.168.2.0/0.0.0.255');
-    expect(selectors).toContain('dst=192.168.22.0/0.0.0.255');
+    expect(selectors).toContain('remote ident (addr/mask/prot/port): (192.168.2.0/255.255.255.0/0/0)');
+    expect(selectors).toContain('remote ident (addr/mask/prot/port): (192.168.22.0/255.255.255.0/0/0)');
   });
 });
 
