@@ -3206,6 +3206,10 @@ export abstract class EndHost extends Equipment {
     }
   }
 
+  protected askUnansweredNeighboursAgain(): void {
+    this.inFlightFwdARPs.clear();
+  }
+
   /** Queue a forwarded packet and send an ARP request for the next hop. */
   private fwdQueueAndResolve(pkt: IPv4Packet, outPort: string, nextHopIP: IPAddress, port: Port): void {
     const key = nextHopIP.toString();

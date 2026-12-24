@@ -917,6 +917,14 @@ export class RsyslogEngine implements InputSubmitter {
     this.stopCallbacks.push(callback);
   }
 
+  retrySuspendedActions(): void {
+    const waiting = this.actionRuntimes().filter((runtime) => runtime.isWaitingToRetry);
+    if (waiting.length === 0) return;
+    for (const runtime of waiting) runtime.retryAtNextMessage();
+    const longestPauseMs = Math.max(...waiting.map((runtime) => runtime.definition.options.resumeInterval)) * 1000;
+    for (const queue of [this.mainQueue, ...this.rulesetQueues.values(), ...this.actionQueues.values()]) queue.runWorkerFor(longestPauseMs, true);
+  }
+
   actionRuntimes(): ActionRuntime[] {
     return [...this.actions.values()];
   }

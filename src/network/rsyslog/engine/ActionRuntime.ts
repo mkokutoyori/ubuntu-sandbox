@@ -303,6 +303,14 @@ export class ActionRuntime {
     }
   }
 
+  get isWaitingToRetry(): boolean {
+    return this.state === 'suspended' || this.state === 'retry';
+  }
+
+  retryAtNextMessage(): void {
+    this.resumeAtSeconds = 0;
+  }
+
   private enterRetry(): void {
     const options = this.definition.options;
     this.state = 'retry';

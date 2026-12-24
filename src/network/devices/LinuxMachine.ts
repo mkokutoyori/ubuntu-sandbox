@@ -2556,6 +2556,11 @@ export abstract class LinuxMachine extends EndHost
     restoreKernelAudit(this.executor, saved);
   }
 
+  reachItsPeersAgain(): void {
+    this.askUnansweredNeighboursAgain();
+    this.rsyslogDaemon?.retrySuspendedActions();
+  }
+
   mountFstabFileSystems(): void {
     this.executor.mountFstabFileSystems();
   }

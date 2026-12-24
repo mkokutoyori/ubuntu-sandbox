@@ -216,6 +216,7 @@ import { cmdWhoami } from './windows/WinWhoami';
 import { cmdNetHelpmsg, systemError } from './windows/WinNetMessages';
 import { cmdNetUser, cmdNetLocalgroup, cmdNetGroup, type NetUserContext } from './windows/WinNetUser';
 import { renderTaskDefinition } from './windows/ScheduledTaskDefinition';
+import { scheduledTaskOf, snapshotScheduledTask, type ScheduledTaskSnapshot } from './windows/ScheduledTaskSnapshot';
 import type { DirectoryAuditPort } from './windows/DirectoryAuditPort';
 import { cmdIcacls } from './windows/WinIcacls';
 import { cmdTasklist as cmdTasklistDynamic } from './windows/WinTasklist';
@@ -1354,6 +1355,18 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private startScheduledTaskTicker(): void {
     if (this.taskTimer !== null) return;
     this.taskTimer = this.hostTimers.setInterval(() => this.runDueWork(TASK_TICK_MS), TASK_TICK_MS);
+    this.armScheduledTaskTrigger();
+  }
+
+  savedScheduledTasks(): ScheduledTaskSnapshot[] {
+    return [...this.scheduledTasks.values()].map(snapshotScheduledTask);
+  }
+
+  restoreScheduledTasks(saved: readonly ScheduledTaskSnapshot[]): void {
+    const now = this.simulatedDate();
+    this.scheduledTasks.clear();
+    for (const task of saved) this.scheduledTasks.set(task.taskName.toLowerCase(), scheduledTaskOf(task, now));
+    this.sweepMissedScheduledRuns(now);
     this.armScheduledTaskTrigger();
   }
 

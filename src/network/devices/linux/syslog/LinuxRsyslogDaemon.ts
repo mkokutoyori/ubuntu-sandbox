@@ -122,6 +122,10 @@ export class LinuxRsyslogDaemon implements ServiceSocketServer {
     return this.engine?.config.settings.permitCtlC === true;
   }
 
+  retrySuspendedActions(): void {
+    if (this.isRunning) this.engine?.retrySuspendedActions();
+  }
+
   hup(): void {
     const engine = this.engine;
     if (engine === null || !engine.isStarted) return;

@@ -47,6 +47,7 @@ import type { NetemSpec } from '@/network/hardware/Netem';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import type { VpnPhonebookSnapshot } from '@/network/devices/windows/vpnPhonebook';
+import type { ScheduledTaskSnapshot } from '@/network/devices/windows/ScheduledTaskSnapshot';
 import type { WindowsUser, WindowsGroup } from '@/network/devices/windows/WindowsUserManager';
 import { parseRegistryAddress, type PSRegistryProvider, type RegistryAddress, type RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
 import type { WindowsService } from '@/network/devices/windows/WindowsServiceManager';
@@ -389,6 +390,7 @@ interface TopologyDeviceExport {
   windowsServices?: TopologyWindowsServiceExport[];
   windowsFirewallRules?: TopologyFirewallExport;
   windowsVpnConnections?: readonly VpnPhonebookSnapshot[];
+  windowsScheduledTasks?: readonly ScheduledTaskSnapshot[];
   vlans?: TopologyVlanExport[];
   switchports?: TopologySwitchportExport[];
   /** `show running-config`/`display current-configuration` text (Router/Switch). */
@@ -732,7 +734,7 @@ function captureLinuxSymlinks(device: LinuxMachine, twin: LinuxMachine): Topolog
  * VFS with a different API, which is why this is a second walk rather
  * than a shared one; the RULE is the same, only the traversal differs.
  */
-function captureWindowsFiles(device: WindowsPC, twin: WindowsPC): TopologyFileExport[] {
+function captureWindowsFiles(device: WindowsPC, twin: WindowsPC, moment: boolean): TopologyFileExport[] {
   const fs = device.getFileSystem();
   const pristine = twin.getFileSystem();
   const out: TopologyFileExport[] = [];
@@ -746,7 +748,7 @@ function captureWindowsFiles(device: WindowsPC, twin: WindowsPC): TopologyFileEx
       if (!read.ok || read.content === undefined) continue;
       const base = pristine.readFile(path);
       if (base.ok && base.content === read.content) continue;
-      out.push({ path, ...deflatedContent(read.content) });
+      out.push({ path, ...deflatedContent(read.content), ...(moment ? { mtime: e.entry.mtime.getTime() } : {}) });
     }
   }
   return out;
@@ -776,6 +778,7 @@ function restoreWindowsFiles(
     const parent = f.path.slice(0, f.path.lastIndexOf('\\'));
     if (parent) fs.mkdirp(parent);
     fs.withoutInspection(() => fs.createFile(f.path, unpackedContent(f).text));
+    if (f.mtime !== undefined) fs.stampModified(f.path, f.mtime);
   }
 }
 
@@ -1511,7 +1514,7 @@ function captureDevice(
       const roles = captureWindowsServerRoles(device, twin);
       if (roles) entry.windowsRoles = roles;
     }
-    const files = captureWindowsFiles(device, twin);
+    const files = captureWindowsFiles(device, twin, moment);
     if (files.length > 0) entry.files = files;
     const removed = captureWindowsRemovals(device, twin);
     if (removed.length > 0) entry.removedPaths = removed;
@@ -1542,6 +1545,8 @@ function captureDevice(
     if (firewall) entry.windowsFirewallRules = firewall;
     const vpnConnections = device.vpnPhonebook.snapshot();
     if (vpnConnections.length > 0) entry.windowsVpnConnections = vpnConnections;
+    const scheduledTasks = device.savedScheduledTasks();
+    if (JSON.stringify(scheduledTasks) !== JSON.stringify(twin.savedScheduledTasks())) entry.windowsScheduledTasks = scheduledTasks;
   }
   if (device instanceof Switch) {
     const vlans = captureVlans(device);
@@ -2043,6 +2048,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
         device.reapplyTimeConfiguration();
       }
       if (devData.windowsTeams) restoreWindowsTeams(device, devData.windowsTeams);
+      if (devData.windowsScheduledTasks) device.restoreScheduledTasks(devData.windowsScheduledTasks);
     }
     if (device instanceof Firewall && devData.runningConfigText) {
       for (const rejected of await device.replayConfig(devData.runningConfigText)) {
@@ -2066,6 +2072,9 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
 
   for (const device of deviceInstances.values()) {
     if (device instanceof LinuxMachine) device.mountFstabFileSystems();
+  }
+  for (const device of deviceInstances.values()) {
+    if (device instanceof LinuxMachine) device.reachItsPeersAgain();
   }
 
   for (const devData of json.devices) {
