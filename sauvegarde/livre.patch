@@ -1,3 +1,42 @@
+diff --git a/src/__tests__/support/tutorialBook.ts b/src/__tests__/support/tutorialBook.ts
+index a7135eb40..689758b2b 100644
+--- a/src/__tests__/support/tutorialBook.ts
++++ b/src/__tests__/support/tutorialBook.ts
+@@ -35,10 +35,10 @@ export function openBookAt(epochMs: number): void {
+   blankCanvas();
+ }
+ 
+-export function exportCanvas(projectName: string, file: string): void {
++export function exportCanvas(projectName: string, file: string, options: Parameters<typeof exportTopology>[3] = {}): void {
+   const { deviceInstances, connections } = useNetworkStore.getState();
+   mkdirSync(dirname(file), { recursive: true });
+-  writeFileSync(file, `${JSON.stringify(exportTopology(projectName, deviceInstances, connections), null, 2)}\n`);
++  writeFileSync(file, `${JSON.stringify(exportTopology(projectName, deviceInstances, connections, options), null, 2)}\n`);
+ }
+ 
+ export async function openedLikeTheImportButton(file: string): Promise<{ devices: Map<string, Equipment>; topology: TopologyExport; warnings: string[]; errors: string[] }> {
+diff --git a/src/__tests__/unit/labs/ipsec-zero-to-hero.test.ts b/src/__tests__/unit/labs/ipsec-zero-to-hero.test.ts
+index 670ac807c..4ef0cd7e6 100644
+--- a/src/__tests__/unit/labs/ipsec-zero-to-hero.test.ts
++++ b/src/__tests__/unit/labs/ipsec-zero-to-hero.test.ts
+@@ -48,7 +48,7 @@ describe('Livre IPsec, de zero a heros', () => {
+     expect(refused.map((step) => `${step.device}> ${step.command}\n${step.output}`)).toEqual([]);
+     expect([...lab.devices.keys()].sort()).toEqual([...MILLS_DEVICES].sort());
+     expect(useNetworkStore.getState().connections).toHaveLength(MILLS_LINKS);
+-    if (UPDATES_LABS) exportCanvas(PROJECT_NAME, DEPARTURE_FILE);
++    if (UPDATES_LABS) exportCanvas(PROJECT_NAME, DEPARTURE_FILE, { moment: 'frozen' });
+   }, 300_000);
+ 
+   it.skipIf(!existsSync(DEPARTURE_FILE) && !UPDATES_LABS)('replays every part from the previous checkpoint and each step prints what the book says', async () => {
+@@ -66,7 +66,7 @@ describe('Livre IPsec, de zero a heros', () => {
+       }
+       expect(stepFailures(run), part.name).toEqual([]);
+       checkpoint = join(LAB_DIR, part.snapshot);
+-      if (UPDATES_LABS) exportCanvas(PROJECT_NAME, checkpoint);
++      if (UPDATES_LABS) exportCanvas(PROJECT_NAME, checkpoint, { moment: 'frozen' });
+       blankCanvas();
+     }
+     if (process.env.UPDATE_TUTORIAL === '1') {
 diff --git a/src/__tests__/unit/network-v2/_caConfiguration.ts b/src/__tests__/unit/network-v2/_caConfiguration.ts
 new file mode 100644
 index 000000000..6f7c60698
@@ -810,12 +849,12 @@ index 2bc0d391d..0b2d006ce 100644
  
 diff --git a/src/labs/ipsecZeroToHero/steps/partThree.ts b/src/labs/ipsecZeroToHero/steps/partThree.ts
 new file mode 100644
-index 000000000..24ddd283e
+index 000000000..f4c0dcc1d
 --- /dev/null
 +++ b/src/labs/ipsecZeroToHero/steps/partThree.ts
-@@ -0,0 +1,200 @@
+@@ -0,0 +1,246 @@
 +import type { TutorialStep } from '@/labs/tutorial/engine';
-+import { fortios, ios, linux, powershell } from '@/labs/tutorial/deviceSteps';
++import { administrator, fortios, ios, linux, powershell } from '@/labs/tutorial/deviceSteps';
 +import { ESSAY_KEY } from '../keys';
 +import { MILLS, SALES_ACCOUNT } from '../plan';
 +import { FORTIOS_REFUSED, IOS_CONFIGURED, REFUSED, SILENT, listen, stopAndRead } from './listening';
@@ -1009,10 +1048,56 @@ index 000000000..24ddd283e
 +  linux('ch18-exo-verifier', 'SRV-LABO', `ping -c 2 ${treval.server}`, [NO_LOSS]),
 +];
 +
++const SOLENE = { login: 'solene', password: 'Sarrasin-2026' } as const;
++const YANNICK = { login: 'yannick', password: 'Epeautre-2026' } as const;
++const PROFILE = 'Moulins';
++const DIAL = `rasdial ${PROFILE} ${SOLENE.login} ${SOLENE.password}`;
++const VPN_JOURNAL = 'execute log filter reset\nexecute log filter category event\nexecute log filter field subtype vpn\nexecute log filter view-lines 100';
++
++const SOLENE_AT_THE_HOTEL: readonly TutorialStep[] = [
++  powershell('ch19-avant', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [/Received = 0|unreachable/]),
++  fortios('ch19-comptes', 'FGT-TREVAL', `config user local\nedit "${SOLENE.login}"\nset type password\nset passwd "${SOLENE.password}"\nnext\nedit "${YANNICK.login}"\nset type password\nset passwd "${YANNICK.password}"\nnext\nend\nconfig user group\nedit "GRP-NOMADES"\nset member "${SOLENE.login}" "${YANNICK.login}"\nnext\nend`, [/new entry 'GRP-NOMADES' added/], FORTIOS_REFUSED),
++  fortios('ch19-phase1', 'FGT-TREVAL', `config vpn ipsec phase1-interface\nedit "VPN-NOMADES"\nset type dynamic\nset interface "wan1"\nset ike-version 2\nset authmethod signature\nset certificate "FGT-VPN-2"\nset peertype any\nset net-device disable\nset proposal aes256-sha256\nset dhgrp 14\nset eap enable\nset eap-identity send-request\nset authusrgrp "GRP-NOMADES"\nset mode-cfg enable\nset ipv4-start-ip ${ROAMER}\nset ipv4-end-ip 10.99.0.50\nset ipv4-netmask 255.255.255.0\nset ipv4-dns-server1 ${treval.server}\nset dpd on-idle\nset dpd-retryinterval 20\nnext\nend\nconfig vpn ipsec phase2-interface\nedit "VPN-NOMADES-P2"\nset phase1name "VPN-NOMADES"\nset proposal aes256-sha256\nset pfs enable\nset dhgrp 14\nnext\nend`, [/new entry 'VPN-NOMADES' added/], FORTIOS_REFUSED),
++  fortios('ch19-politique', 'FGT-TREVAL', 'config firewall address\nedit "NET-NOMADES"\nset subnet 10.99.0.0 255.255.255.0\nnext\nend\nconfig firewall policy\nedit 60\nset name "Nomades-vers-Treval"\nset srcintf "VPN-NOMADES"\nset dstintf "port1"\nset srcaddr "NET-NOMADES"\nset dstaddr "NET-TREVAL"\nset action accept\nset schedule "always"\nset service "HTTP" "PING" "DNS"\nnext\nend', [/new entry '60' added/], FORTIOS_REFUSED),
++  administrator('ch19-profil', 'NOMADE-WIN', `Add-VpnConnection -Name "${PROFILE}" -ServerAddress "${treval.public}" -TunnelType Ikev2 -AuthenticationMethod Eap -SplitTunneling -AllUserConnection\nGet-VpnConnection -Name "${PROFILE}" -AllUserConnection`, [/TunnelType +: Ikev2/]),
++  administrator('ch19-essai-1', 'NOMADE-WIN', DIAL, [/138\d\d/]),
++  administrator('ch19-racine', 'NOMADE-WIN', `curl.exe -s ${DROPBOX}/moulins-ca.crt -o C:\\moulins-ca.crt\nImport-Certificate -FilePath C:\\moulins-ca.crt -CertStoreLocation Cert:\\LocalMachine\\Root`, [/Moulins Root CA/]),
++  administrator('ch19-essai-2', 'NOMADE-WIN', DIAL, [/138\d\d/]),
++  administrator('ch19-algorithmes', 'NOMADE-WIN', `Set-VpnConnectionIPsecConfiguration -ConnectionName "${PROFILE}" -AllUserConnection -EncryptionMethod AES256 -IntegrityCheckMethod SHA256 -DHGroup Group14 -CipherTransformConstants AES256 -AuthenticationTransformConstants SHA256128 -PfsGroup PFS2048 -Force\nAdd-VpnConnectionRoute -ConnectionName "${PROFILE}" -AllUserConnection -DestinationPrefix 10.10.0.0/24`, SILENT),
++  listen('ch19-ecoute', 'solene.pcap', `host ${hotel.public}`),
++  administrator('ch19-connexion', 'NOMADE-WIN', DIAL, [/Successfully connected to Moulins\./]),
++  administrator('ch19-pings', 'NOMADE-WIN', `ping -n 2 ${treval.server}\ncurl.exe -s http://${treval.server}/`, [/Received = 2/, /commandes de farine/]),
++  stopAndRead('ch19-lecture', "tcpdump -n -r solene.pcap | head -n 14", [/4500/]),
++  administrator('ch19-adresse', 'NOMADE-WIN', 'ipconfig', [/10\.99\.0\.10/]),
++  administrator('ch19-routes', 'NOMADE-WIN', 'Get-NetRoute -AddressFamily IPv4 | Where-Object DestinationPrefix -in "0.0.0.0/0","10.10.0.0/24" | Format-Table DestinationPrefix, NextHop, InterfaceAlias', [/10\.10\.0\.0\/24/]),
++  fortios('ch19-passerelle', 'FGT-TREVAL', 'diagnose vpn ike gateway list name VPN-NOMADES', [/eap-user: solene/]),
++  fortios('ch19-journal', 'FGT-TREVAL', `${VPN_JOURNAL}\nexecute log filter field action tunnel-up\nexecute log display | grep NOMADES`, [/user="solene"/]),
++  administrator('ch19-raccrocher', 'NOMADE-WIN', `rasdial ${PROFILE} /disconnect`, [/completed successfully/]),
++  administrator('ch19-faux-mot', 'NOMADE-WIN', `rasdial ${PROFILE} ${SOLENE.login} Sarrasin-2025`, [/691/]),
++];
++
++const CONN_NOMADE = `cat > /etc/ipsec.conf <<'EOF'\nconn moulins\n    keyexchange=ikev2\n    left=%defaultroute\n    leftsourceip=%config\n    leftauth=eap-mschapv2\n    eap_identity=${YANNICK.login}\n    right=${treval.public}\n    rightauth=pubkey\n    rightid="C=FR, ST=*, L=*, O=Les Moulins de Treval, OU=*, CN=${treval.public}"\n    rightsubnet=10.10.0.0/24\n    ike=aes256-sha256-modp2048!\n    esp=aes256-sha256-modp2048!\n    dpdaction=restart\n    dpddelay=30s\n    auto=add\nEOF`;
++
++const YANNICK_NEXT_DOOR: readonly TutorialStep[] = [
++  administrator('ch20-solene', 'NOMADE-WIN', DIAL, [/Successfully connected/]),
++  linux('ch20-racine', 'NOMADE-LNX', `curl -s ${DROPBOX}/moulins-ca.crt -o /etc/ipsec.d/cacerts/moulins-ca.crt\nopenssl x509 -in /etc/ipsec.d/cacerts/moulins-ca.crt -noout -fingerprint -sha1`, [/sha1 Fingerprint/]),
++  linux('ch20-conf', 'NOMADE-LNX', `${CONN_NOMADE}\necho '${YANNICK.login} : EAP "${YANNICK.password}"' > /etc/ipsec.secrets\nchmod 600 /etc/ipsec.secrets\nipsec restart`, [/Starting strongSwan/]),
++  linux('ch20-monter', 'NOMADE-LNX', 'ipsec up moulins', [CONNECTED, /EAP method EAP_MSCHAPV2 succeeded/]),
++  linux('ch20-commandes', 'NOMADE-LNX', `curl -s http://${treval.server}/`, [/commandes de farine/]),
++  administrator('ch20-solene-encore', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [/Received = 2/]),
++  fortios('ch20-passerelles', 'FGT-TREVAL', 'diagnose vpn ike gateway list', [/eap-user: solene/, /eap-user: yannick/]),
++  ios('ch20-carnet', 'BOX-HOTEL', 'show ip nat translations', [/4500/]),
++  linux('ch20-adresse', 'NOMADE-LNX', 'ip -br address\nip route show table 220\ncat /etc/resolv.conf', [/10\.99\.0\.11/]),
++  linux('ch20-traces', 'NOMADE-LNX', `traceroute -n -q 1 ${extranet.public}`, [/203\.0\.113\.22/]),
++  linux('ch20-interdit', 'NOMADE-LNX', `ping -c 1 ${kermaric.desk}`, [/packet loss/]),
++  linux('ch20-ssh', 'NOMADE-LNX', `nc -zv -w 3 ${treval.server} 22`, [/./]),
++];
++
 +const READING_PAUSE_MS = 20_000;
 +
 +export const PART_THREE_STEPS: readonly TutorialStep[] = [
 +  ...CROSSING_A_NAT, ...THE_AUTHORITY, ...CERTIFICATE_TUNNEL,
++  ...SOLENE_AT_THE_HOTEL, ...YANNICK_NEXT_DOOR,
 +].map((step) => ({ advanceMs: READING_PAUSE_MS, ...step }));
 diff --git a/src/labs/ipsecZeroToHero/steps/partTwo.ts b/src/labs/ipsecZeroToHero/steps/partTwo.ts
 index cd5037647..6f0d84a3a 100644

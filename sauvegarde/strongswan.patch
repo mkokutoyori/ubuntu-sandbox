@@ -1,3 +1,31 @@
+diff --git a/src/__tests__/unit/network-v2/firewall/probe-fortigate-debug-reset-forgets-traces.test.ts b/src/__tests__/unit/network-v2/firewall/probe-fortigate-debug-reset-forgets-traces.test.ts
+index 277bc2129..243c6be4e 100644
+--- a/src/__tests__/unit/network-v2/firewall/probe-fortigate-debug-reset-forgets-traces.test.ts
++++ b/src/__tests__/unit/network-v2/firewall/probe-fortigate-debug-reset-forgets-traces.test.ts
+@@ -4,6 +4,9 @@
+  *
+  * MESURÉ avant correctif (git stash de src/network) : 1 cas sur 2 tombe — la trace réarmée rejouait le refus de la politique 0 d'avant le reset ;
+  * le témoin (la trace armée sans reset préalable voit bien le refus) passe dans les deux états.
++ *
++ * "without a flow trace started" (added later): 1 case, falls on the commit before it; `diagnose debug enable` alone, or after
++ * `diagnose debug application ike -1`, printed the flow of every past packet. Its witness is the same laboratory with the trace started.
+  */
+ import { describe, it, expect, beforeEach } from 'vitest';
+ import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
+@@ -68,4 +71,13 @@ describe('diagnose debug reset forgets the traces seen before it', () => {
+     expect(trace).toMatch(/Allowed by Policy-1/);
+     expect(trace).not.toMatch(/Denied by forward policy check/);
+   });
++
++  it('without a flow trace started, diagnose debug enable prints no packet', async () => {
++    const { fgt, pc } = await laboratory();
++    await pc.executeCommand('curl -s -m 2 http://192.168.20.10/');
++    await type(fgt, ['diagnose debug application ike -1']);
++    expect(await fgt.executeCommand('diagnose debug enable')).not.toMatch(/trace_id/);
++    await type(fgt, ['diagnose debug flow trace start 20']);
++    expect(await fgt.executeCommand('diagnose debug enable')).toMatch(/trace_id/);
++  });
+ });
 diff --git a/src/__tests__/unit/network-v2/firewall/probe-fortigate-vpn-event-log.test.ts b/src/__tests__/unit/network-v2/firewall/probe-fortigate-vpn-event-log.test.ts
 index 46900e81c..14dd46bee 100644
 --- a/src/__tests__/unit/network-v2/firewall/probe-fortigate-vpn-event-log.test.ts
@@ -358,9 +386,18 @@ index 0d16252c1..be0a17ac7 100644
  }
  
 diff --git a/src/network/devices/shells/cisco/CiscoIPSecIKEv1Commands.ts b/src/network/devices/shells/cisco/CiscoIPSecIKEv1Commands.ts
-index 235d621a4..f8c7beffb 100644
+index 235d621a4..45b48b030 100644
 --- a/src/network/devices/shells/cisco/CiscoIPSecIKEv1Commands.ts
 +++ b/src/network/devices/shells/cisco/CiscoIPSecIKEv1Commands.ts
+@@ -245,7 +245,7 @@ export function buildIPSecGlobalCommands(trie: CommandTrie, ctx: CiscoShellConte
+     if (args.length < 1) return '% Incomplete command.';
+     const priority = parseInt(args[0], 10);
+     if (isNaN(priority)) return '% Invalid priority.';
+-    eng(ctx).getOrCreateISAKMPPolicy(priority);
++    eng(ctx).getOrCreateISAKMPPolicy(priority, 'rsa-sig');
+     ctx.setSelectedISAKMPPriority(priority);
+     ctx.setMode('config-isakmp');
+     return '';
 @@ -661,7 +661,7 @@ export function buildCryptoMapEntryCommands(trie: CommandTrie, ctx: CiscoShellCo
      return '';
    });
@@ -515,9 +552,25 @@ index 3ae135a07..a8ccfff65 100644
      },
    );
 diff --git a/src/network/ipsec/IPSecEngine.ts b/src/network/ipsec/IPSecEngine.ts
-index f5fe6b831..ba1d4a000 100644
+index f5fe6b831..068dfe7cd 100644
 --- a/src/network/ipsec/IPSecEngine.ts
 +++ b/src/network/ipsec/IPSecEngine.ts
+@@ -1378,13 +1378,13 @@ export class IPSecEngine implements IProtocolEngine {
+     this.isakmpPolicies.set(priority, { priority, ...policy });
+   }
+ 
+-  getOrCreateISAKMPPolicy(priority: number): ISAKMPPolicy {
++  getOrCreateISAKMPPolicy(priority: number, auth = 'pre-share'): ISAKMPPolicy {
+     if (!this.isakmpPolicies.has(priority)) {
+       this.isakmpPolicies.set(priority, {
+         priority,
+         encryption: 'des',
+         hash: 'sha',
+-        auth: 'pre-share',
++        auth,
+         group: 1,
+         lifetime: 86400,
+       });
 @@ -3022,7 +3022,7 @@ export class IPSecEngine implements IProtocolEngine {
        peers: [],   // determined by tunnel destination
        transformSets: [profile.transformSetName],
