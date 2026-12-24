@@ -44,7 +44,7 @@ export const PART_SIX_STEPS: readonly TutorialStep[] = [
     /^[0-9a-f]{64}$/m, /^-rw-r--r-- 1 root root +384 .* session\.key\.enc$/m,
   ], { forbids: [/ session\.key$/m] }),
   linux('ch24-signer', 'SRV-TILLEULS', 'cd /root\nopenssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out tilleuls.key\nopenssl pkey -in tilleuls.key -pubout -out tilleuls.pub\nopenssl dgst -sha256 -sign tilleuls.key -out dossiers.sig dossiers.tgz.enc\nls -l tilleuls.key dossiers.sig\ncat tilleuls.pub', [
-    /^-rw------- 1 root root +\d+ .* tilleuls\.key$/m, /^-rw-r--r-- 1 root root +7[0-2] .* dossiers\.sig$/m,
+    /^-rw------- 1 root root +\d+ .* tilleuls\.key$/m, /^-rw-r--r-- 1 root root +(?:6[89]|7[0-2]) .* dossiers\.sig$/m,
   ]),
   linux('ch24-envoyer', 'SRV-TILLEULS', `cd /root\nscp dossiers.tgz.enc session.key.enc dossiers.sig tilleuls.pub ${DEPOT}:`, [/dossiers\.tgz\.enc/, /tilleuls\.pub/], { typed: DEPOT_PASSWORD }),
   linux('ch24-verifier', 'SRV-SAUVEGARDE', 'cd /home/depot\nopenssl dgst -sha256 -verify tilleuls.pub -signature dossiers.sig dossiers.tgz.enc\ncp dossiers.tgz.enc copie.enc\necho x >> copie.enc\nopenssl dgst -sha256 -verify tilleuls.pub -signature dossiers.sig copie.enc\necho "code de retour : $?"\nrm copie.enc', [
