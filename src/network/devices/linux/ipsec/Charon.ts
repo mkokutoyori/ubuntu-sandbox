@@ -1,3 +1,4 @@
+import { parseDuration } from '../coreutils';
 import { IPAddress, SubnetMask, IP_PROTO_ICMP, IP_PROTO_TCP, IP_PROTO_UDP, UDP_PORT_IKE, UDP_PORT_IKE_NAT_T, icmpTypeNumber } from '../../../core/types';
 import type { ICMPPacket, IPv4Packet, UDPPacket } from '../../../core/types';
 import type { IEventBus } from '@/events/EventBus';
@@ -63,6 +64,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const PSK_METHOD = 'pre-shared key';
 const CERTIFICATE_AUTHENTICATED = '';
 const CHARON_CONF_PATH = '/etc/strongswan.d/charon.conf';
+const STRONGSWAN_CONF_PATH = '/etc/strongswan.conf';
+const DEFAULT_NAT_KEEPALIVE = '20s';
 const AUTHENTICATION_REASONS = /PSK mismatch|AUTHENTICATION_FAILED|Certificate|Peer ID|TS_UNACCEPTABLE|No matching transform/;
 const EAP_CLIENT_METHODS: ReadonlySet<string> = new Set(['eap', 'eap-mschapv2']);
 const MSCHAPV2_ERROR_NAMES: Readonly<Record<number, string>> = Object.freeze({
@@ -327,6 +330,7 @@ export class Charon {
     const engine = new IPSecEngine(this.engineHost());
     engine.setEventBus(this.host.bus());
     engine.setReplayWindowSize(REPLAY_WINDOW);
+    engine.setIdleNatKeepalive(this.natKeepaliveSeconds());
     engine.setConfigMethod((peerIp, request, entry) => this.assignConfiguration(peerIp, request, entry ?? null));
     engine.start();
     this.engine = engine;
@@ -1171,9 +1175,20 @@ export class Charon {
     return exchange;
   }
 
+  private daemonOption(name: string): string | undefined {
+    for (const path of [CHARON_CONF_PATH, STRONGSWAN_CONF_PATH]) {
+      const set = new RegExp(`^\\s*${name}\\s*=\\s*(\\S+)`, 'm').exec(this.host.vfs.readFile(path) ?? '');
+      if (set !== null) return set[1];
+    }
+    return undefined;
+  }
+
   private aggressivePskAllowed(): boolean {
-    const text = this.host.vfs.readFile(CHARON_CONF_PATH) ?? '';
-    return /^\s*i_dont_care_about_security_and_use_aggressive_mode_psk\s*=\s*(yes|true|1|enabled)\b/m.test(text);
+    return /^(yes|true|1|enabled)$/.test(this.daemonOption('i_dont_care_about_security_and_use_aggressive_mode_psk') ?? '');
+  }
+
+  private natKeepaliveSeconds(): number {
+    return parseDuration(this.daemonOption('keep_alive') ?? DEFAULT_NAT_KEEPALIVE) ?? 0;
   }
 
   private serves(resolved: ResolvedConn, delivery: CharonDelivery, version: 1 | 2): boolean {
@@ -1845,6 +1860,7 @@ export class Charon {
       egressInterfaceFor: (destination) => host.egressFor(destination)?.interfaceName,
       sendUdp: (destination, port, payload, destinationPort) => {
         if (isIkeExchange(payload)) this.answering(destination, payload);
+        else if (port === UDP_PORT_IKE_NAT_T) this.publish(this.nextWorkerThread(), [dbg1('IKE', `sending keep alive to ${destination}[${destinationPort ?? port}]`)]);
         return host.sendUdp(destination, port, payload, destinationPort);
       },
     });

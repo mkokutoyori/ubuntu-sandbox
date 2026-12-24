@@ -762,6 +762,7 @@ interface IkeContext {
   readonly dhSecret: string | null;
   readonly ppkSecret?: string;
   readonly natT: boolean;
+  readonly natHere: boolean;
   readonly localIP: string;
   readonly entry?: CryptoMapEntry;
   readonly identity: string;
@@ -921,6 +922,7 @@ export class IPSecEngine implements IProtocolEngine {
   private readonly peerBySpi = new Map<string, string>();
   private readonly openingPorts = new Map<string, number>();
   private natKeepaliveInterval: number = 0;
+  private idleNatKeepaliveSeconds = 0;
   private readonly natKeepaliveTimers: Map<string, symbol> = new Map();
   private dpdConfig: DPDConfig | null = null;
   private natTraversalPolicy: NatTraversalPolicy = 'enable';
@@ -1532,11 +1534,45 @@ export class IPSecEngine implements IProtocolEngine {
     }
   }
 
+  setIdleNatKeepalive(intervalSeconds: number): void {
+    this.idleNatKeepaliveSeconds = intervalSeconds;
+  }
+
+  private watchIdleNatMapping(peerIP: string): void {
+    const intervalMs = this.idleNatKeepaliveSeconds * 1000;
+    if (intervalMs <= 0 || !this.ikeContexts.get(peerIP)?.natHere) return;
+    let lastKeepaliveMs = simulationNowMs();
+    const wait = (delayMs: number): void => {
+      this.natKeepaliveTimers.set(peerIP, this.timers.setTimeout(() => {
+        const context = this.ikeContexts.get(peerIP);
+        if (!context?.natHere) {
+          this.natKeepaliveTimers.delete(peerIP);
+          return;
+        }
+        const now = simulationNowMs();
+        const lastSentMs = Math.max(lastKeepaliveMs, ...(this.ipsecSADB.get(peerIP) ?? []).map((sa) => sa.lastSentMs ?? 0));
+        const idleMs = now - lastSentMs;
+        if (idleMs < intervalMs) {
+          wait(intervalMs - idleMs);
+          return;
+        }
+        this.router._sendNatTKeepalive(peerAddress(peerIP));
+        lastKeepaliveMs = now;
+        wait(intervalMs);
+      }, delayMs));
+    };
+    wait(intervalMs);
+  }
+
   private rearmNatTKeepalive(peerIP: string, version: 1 | 2 = 1): void {
     const existing = this.natKeepaliveTimers.get(peerIP);
     if (existing) {
       this.timers.clear(existing);
       this.natKeepaliveTimers.delete(peerIP);
+    }
+    if (this.idleNatKeepaliveSeconds > 0) {
+      this.watchIdleNatMapping(peerIP);
+      return;
     }
     const interval = version === 2 ? (this.ikev2NatKeepalive ?? this.natKeepaliveInterval) : this.natKeepaliveInterval;
     if (interval <= 0) return;
@@ -4386,7 +4422,7 @@ export class IPSecEngine implements IProtocolEngine {
     }));
     this.ikeUp(srcIp, pending.localIP, pending.ikeLifetimeSec ?? policy.lifetime, {
       version: 1, initiatorSpi: pending.offer.initiatorSpi, responderSpi: pending.responderSpi, weInitiated: true,
-      psk: pending.psk, dhSecret: pending.dhSecret, natT: pending.natT, localIP: pending.localIP, nextMessageId: 1,
+      psk: pending.psk, dhSecret: pending.dhSecret, natT: pending.natT, natHere: pending.natT, localIP: pending.localIP, nextMessageId: 1,
       entry: pending.entry, identity: srcIp,
     });
   }
@@ -4488,7 +4524,7 @@ export class IPSecEngine implements IProtocolEngine {
     if (accept.configReply) this.configReplies.set(srcIp, accept.configReply);
     this.ikeUp(srcIp, pending.localIP, lifetime, {
       version: 2, initiatorSpi: pending.offer.initiatorSpi, responderSpi: pending.responderSpi, weInitiated: true,
-      psk: pending.psk, dhSecret: pending.dhSecret, natT: pending.natT, localIP: pending.localIP, nextMessageId: pending.messageId + 1,
+      psk: pending.psk, dhSecret: pending.dhSecret, natT: pending.natT, natHere: pending.natT, localIP: pending.localIP, nextMessageId: pending.messageId + 1,
       entry: pending.entry, identity: srcIp,
       ppkSecret: accept.ppkUsed === true ? ppkPolicy?.secret : undefined,
     });
@@ -4924,7 +4960,7 @@ export class IPSecEngine implements IProtocolEngine {
     const { offer, peerEntry, natT } = session;
     const context: IkeContext = {
       version: offer.version, initiatorSpi: offer.initiatorSpi, responderSpi: session.responderSpi, weInitiated: false,
-      psk: session.psk, dhSecret: session.dhSecret, natT, localIP: dstIp, nextMessageId: 0, entry: peerEntry ?? undefined,
+      psk: session.psk, dhSecret: session.dhSecret, natT, natHere: dstIp !== offer.destination, localIP: dstIp, nextMessageId: 0, entry: peerEntry ?? undefined,
       identity: offer.identity, ppkSecret: session.ppkSecret,
     };
     this.childFailures.delete(srcIp);
