@@ -57,6 +57,7 @@ import { md5Hex } from '../../../crypto/hash';
 import { stampUnitTransition, type UnitTimestamps } from './systemd/UnitTimestamps';
 import { documentationUrlIsValid } from './systemd/WebUtil';
 import { whenReady, type Eventual } from '@/events/Eventual';
+import { rememberingText } from '@/network/core/Remembered';
 
 import type { ServiceState } from '../os/OSService';
 import { ManagerEnvironment } from './systemd/ManagerEnvironment';
@@ -2088,7 +2089,12 @@ export class LinuxServiceManager {
       if (source !== null) merged.set(name, source);
     }
 
-    for (const [name, src] of merged) this.loadUnit(name, src);
+    this.reloadView = this.viewOfUnitDirectories();
+    try {
+      for (const [name, src] of merged) this.loadUnit(name, src);
+    } finally {
+      this.reloadView = null;
+    }
 
     // Drop units that no longer have a backing file (and stop them).
     for (const name of Array.from(this.units.keys())) {
@@ -2100,6 +2106,13 @@ export class LinuxServiceManager {
         this.units.delete(name);
       }
     }
+  }
+
+  private reloadView: { readonly installDirectories: readonly string[]; readonly dropInDirectories: ReadonlySet<string> } | null = null;
+
+  private viewOfUnitDirectories(): NonNullable<typeof this.reloadView> {
+    const dropIns = UNIT_SEARCH_PATH.flatMap((dir) => (this.vfs.listDirectory(dir) ?? []).filter((entry) => entry.name.endsWith('.d')).map((entry) => `${dir}/${entry.name}`));
+    return { installDirectories: this.installDirectories(), dropInDirectories: new Set(dropIns) };
   }
 
   private unitNamed(reference: string): LinuxService | undefined {
@@ -2281,7 +2294,8 @@ export class LinuxServiceManager {
 
   private unitFragments(name: string, loadedFrom: string, searched = UNIT_SEARCH_PATH): UnitFileFragment[] {
     const fragment = this.readUnitFile(loadedFrom);
-    const directories = [name, templateOf(name)].flatMap((unit) => (unit === null ? [] : searched.map((dir) => `${dir}/${fullUnitName(unit)}.d`)));
+    const directories = [name, templateOf(name)].flatMap((unit) => (unit === null ? [] : searched.map((dir) => `${dir}/${fullUnitName(unit)}.d`)))
+      .filter((dir) => this.reloadView === null || this.reloadView.dropInDirectories.has(dir));
     return [
       ...(fragment === null ? [] : [fragment]),
       ...discoverDropIns(this.vfs, directories).map(({ path }) => this.readUnitFile(path) ?? { path, content: '', mtime: 0 }),
@@ -2470,7 +2484,7 @@ export class LinuxServiceManager {
   private computeEnabledState(name: string, unitFile: string | null): EnabledState {
     if (this.isMasked(name)) return 'masked';
     if (name.endsWith('.target')) return 'static';
-    if (this.installDirectories().some((dir) => this.vfs.existsNoFollow(`${dir}/${fullUnitName(name)}`))) return 'enabled';
+    if ((this.reloadView?.installDirectories ?? this.installDirectories()).some((dir) => this.vfs.existsNoFollow(`${dir}/${fullUnitName(name)}`))) return 'enabled';
     return unitFile !== null && parseUnitFile(unitFile).installRules !== true ? 'static' : 'disabled';
   }
 
@@ -2752,9 +2766,7 @@ interface ParsedUnit {
 }
 
 /** Minimal ini-style parser for systemd unit files. */
-export function parseUnitFile(content: string): ParsedUnit {
-  return parseUnitAssignments(assignmentsOf(content));
-}
+export const parseUnitFile: (content: string) => Readonly<ParsedUnit> = rememberingText((content) => Object.freeze(parseUnitAssignments(assignmentsOf(content))));
 
 function unitNamesAfter(before: readonly string[] | undefined, value: string): string[] {
   return [...(before ?? []), ...value.split(/\s+/).filter((name) => name !== '')];
