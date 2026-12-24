@@ -13,6 +13,7 @@
  *   - Dynamic prompt from device.getPrompt()
  */
 
+import { greetingLinesOf } from '@/terminal/ssh/loginGreeting';
 import { ROUTER_SSH_LOCAL_USER } from '@/network/protocols/ssh/localFs/sshLocalFsFor';
 import type { Equipment, ICLIDevice } from '@/network';
 import { openWireSshShell, resolveSshTarget } from '@/terminal/ssh/wireSshLogin';
@@ -712,10 +713,7 @@ export abstract class CLITerminalSession extends TerminalSession {
     user: string, typedHost: string, address: string, quiet: boolean,
   ): void {
     if (!quiet) {
-      const greeting = (channel as { initialMotd?: () => string | null }).initialMotd?.() ?? '';
-      for (const greetingLine of greeting.replace(/\n+$/, '').split('\n')) {
-        if (greetingLine.length > 0) this.addLine(greetingLine);
-      }
+      this.addLines(greetingLinesOf(channel));
     }
     const opening = (channel as { initialPrompt?: () => string | null }).initialPrompt?.() ?? null;
     const promptHost = (opening !== null ? parseBashPrompt(opening)?.hostname : undefined) ?? typedHost;
