@@ -10,7 +10,7 @@ Sur un lien Ethernet, un paquet IP fait au plus 1 500 octets. C'est la **MTU** (
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w taille.pcap esp &
-[1] 100
+[1] 101
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -33,8 +33,8 @@ root@ecoute:~# 2 packets captured
 0 packets dropped by kernel
 tcpdump -n -v -c 1 -r taille.pcap
 reading from file taille.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-10:21:36.767260 IP (tos 0x0, ttl 62, id 44935, offset 0, flags [DF], proto ESP (50), length 156)
-    203.0.113.14 > 203.0.113.10: ESP(spi=0x8442dffe,seq=0x4), length 136
+10:26:04.817516 IP (tos 0x0, ttl 62, id 44936, offset 0, flags [DF], proto ESP (50), length 156)
+    203.0.113.14 > 203.0.113.10: ESP(spi=0x1556c431,seq=0x4), length 136
 [1]+  Done                    tcpdump -i eth0 -n -w taille.pcap esp
 ```
 
@@ -139,7 +139,7 @@ Essayons avec un vrai fichier. Sur le serveur de Tréval, un catalogue de 20 000
 ```console
 root@srv-erp:~# head -c 20000 /dev/zero | tr '\0' 'b' > /var/www/site/catalogue.txt
 root@srv-erp:~# ls -l /var/www/site/catalogue.txt
--rw-r--r-- 1 root root 20000 Dec 28 10:23 /var/www/site/catalogue.txt
+-rw-r--r-- 1 root root 20000 Dec 28 10:28 /var/www/site/catalogue.txt
 ```
 
 ```powershell
@@ -189,7 +189,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#interface GigabitEthernet0/1
 R-KERMARIC(config-if)#ip tcp adjust-mss 1360
 R-KERMARIC(config-if)#end
-*Dec 28 10:25:01.868: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 10:29:29.969: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -220,8 +220,8 @@ root@srv-erp:~# 2 packets captured
 0 packets dropped by kernel
 tcpdump -n -r syn.pcap
 reading from file syn.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-10:25:41.769000 IP 10.20.0.10.49156 > 10.10.0.20.80: Flags [S], seq 2360787229, win 65535, options [mss 1360,sackOK,TS val 10538850 ecr 0,nop,wscale 7], length 0
-10:25:41.769000 IP 10.10.0.20.80 > 10.20.0.10.49156: Flags [S.], seq 3798505725, ack 2360787230, win 65535, options [mss 1460,sackOK,TS val 10538850 ecr 10538850,nop,wscale 7], length 0
+10:30:09.969237 IP 10.20.0.10.49156 > 10.10.0.20.80: Flags [S], seq 2734817143, win 65535, options [mss 1360,sackOK,TS val 10806950 ecr 0,nop,wscale 7], length 0
+10:30:09.969237 IP 10.10.0.20.80 > 10.20.0.10.49156: Flags [S.], seq 2638393915, ack 2734817144, win 65535, options [mss 1460,sackOK,TS val 10806950 ecr 10806950,nop,wscale 7], length 0
 [1]+  Done                    tcpdump -i eth0 -n -c 2 -w syn.pcap tcp port 80
 ```
 

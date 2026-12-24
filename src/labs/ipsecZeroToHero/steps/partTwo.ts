@@ -85,10 +85,16 @@ const IKEV2: readonly TutorialStep[] = [
   powershell('ch08-premier', 'PC-KERMARIC', `curl.exe -s http://${treval.server}/`, [/commandes de farine/], { advanceMs: 2_000 }),
   stopAndRead('ch08-lecture', 'tcpdump -n -r ikev2.pcap -c 8', [/ikev2_init\[I\]/, /ikev2_init\[R\]/, /ikev2_auth\[I\]/, /ikev2_auth\[R\]/, /ESP/]),
   linux('ch08-bavarde', 'ECOUTE', 'tcpdump -n -v -c 4 -r ikev2.pcap udp port 500', [/v2ke: len=256 group=modp2048/, /nat_detection_source_ip/, /v2e: len=/]),
+  linux('ch08-octets', 'ECOUTE', 'tcpdump -n -X -c 1 -r ikev2.pcap udp port 500 | head -n 6', [/0x0020: {2}.{9} 0000 0000 0000 0000 2120 2208/, /0x0030: {2}0000 0000 0000 01b0/]),
   ios('ch08-cisco-sa', 'R-KERMARIC', 'show crypto ikev2 sa\nshow crypto ikev2 session', [/READY/, /DH Grp:14, Auth sign: PSK/, /Child sa: local selector +10\.20\.0\.0\/0 - 10\.20\.0\.255\/65535/]),
   ios('ch08-cisco-isakmp', 'R-KERMARIC', 'show crypto isakmp sa', [/IPv4 Crypto ISAKMP SA/], { forbids: [/203\.0\.113\.2 /] }),
   fortios('ch08-fgt-etat', 'FGT-TREVAL', 'get vpn ipsec tunnel summary\ndiagnose vpn ike gateway list name VPN-KERMARIC', [/selectors\(total,up\): 1\/1/, /IKE SA: created 1\/1/]),
   powershell('ch08-direction', 'PC-DIRECTION', `ping -n 2 ${kermaric.desk}`, [REPLIES(2)]),
+
+  ios('ch08-debug', 'R-KERMARIC', 'clear logging\ndebug crypto ikev2\nclear crypto session', [/IKEv2 default debugging is on/]),
+  powershell('ch08-debug-ping', 'PC-KERMARIC', `ping -n 1 ${treval.desk}`, [REPLIES(1)]),
+  ios('ch08-debug-journal', 'R-KERMARIC', 'undebug all\nshow logging | begin IKEv2:', [/Responder SPI : 0{16} Message id: 0/, /IKE_SA_INIT Exchange RESPONSE/, /SA KE N NOTIFY\(NAT_DETECTION_SOURCE_IP\)/, /Message id: 1/, /IKE_AUTH Exchange RESPONSE/]),
+  ios('ch08-detail', 'R-KERMARIC', 'show crypto ikev2 sa detailed', [/Local spi: [0-9A-F]{16}/, /Local req msg id: +2/, /Initiator of SA : Yes/]),
 
   listen('ch08-ke-ecoute', 'groupes.pcap', 'udp port 500'),
   fortios('ch08-ke-groupes', 'FGT-TREVAL', 'config vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nset dhgrp 19 14\nnext\nend\ndiagnose vpn ike gateway clear name VPN-KERMARIC', SILENT, { ...FORTIOS_REFUSED, advanceMs: 1_000 }),
@@ -105,6 +111,16 @@ const IKEV2: readonly TutorialStep[] = [
   ios('ch08-etroit-session', 'R-KERMARIC', 'show crypto ikev2 session | include selector', [/remote selector 10\.10\.0\.20\/0 - 10\.10\.0\.20\/65535/]),
   ios('ch08-etroit-reparer', 'R-KERMARIC', `configure terminal\nip access-list extended KERMARIC-TREVAL\nno permit ip 10.20.0.0 ${LINK_LAN} host ${treval.server}\npermit ip 10.20.0.0 ${LINK_LAN} 10.10.0.0 ${LINK_LAN}\nend\nclear crypto session\nwrite memory`, [/^\[OK\]$/m], REFUSED),
   fortios('ch08-etroit-raz', 'FGT-TREVAL', 'diagnose vpn ike gateway clear name VPN-KERMARIC', SILENT),
+
+  linux('ch08-comptes', 'ECOUTE', `for f in ikev1 ikev2; do tcpdump -n -v -r $f.pcap udp port 500 2>/dev/null | awk -v f=$f '/length [0-9]+\\)$/ { gsub(/\\)/, ""); n++; o += $NF } END { print f " : " n " messages, " o " octets" }'; done`, [/^ikev1 : 9 messages, 1848 octets$/m, /^ikev2 : 4 messages, 1424 octets$/m]),
+
+  ios('ch08-enfant', 'R-KERMARIC', 'configure terminal\ncrypto ipsec transform-set VIEUX esp-aes 128 esp-sha-hmac\ncrypto map MOULINS 20 ipsec-isakmp\nset transform-set VIEUX\nend\nclear crypto session', [IOS_CONFIGURED], REFUSED),
+  listen('ch08-enfant-ecoute', 'enfant.pcap', 'udp port 500'),
+  powershell('ch08-enfant-ping', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [NO_REPLY(2)]),
+  ios('ch08-enfant-etat', 'R-KERMARIC', 'show crypto ikev2 sa\nshow crypto session', [/READY/, /Session status: UP-IDLE/]),
+  fortios('ch08-enfant-fgt', 'FGT-TREVAL', 'diagnose vpn ike gateway list name VPN-KERMARIC', [/IKE SA: created 1\/1/, /IPsec SA: created 0\/1/]),
+  stopAndRead('ch08-enfant-lecture', 'tcpdump -n -r enfant.pcap', [/ikev2_auth\[R\]/, /child_sa\[I\]/, /child_sa\[R\]/]),
+  ios('ch08-enfant-reparer', 'R-KERMARIC', 'configure terminal\ncrypto map MOULINS 20 ipsec-isakmp\nset transform-set AES256-SHA256\nexit\nno crypto ipsec transform-set VIEUX\nend\nclear crypto session\nwrite memory', [/^\[OK\]$/m], REFUSED),
 
   ios('ch08-exo-coulisses', 'R-KERMARIC', 'configure terminal\ncrypto ikev2 keyring CLES\npeer TREVAL\npre-shared-key Froment-Dore-2460\nend\nclear crypto session', [IOS_CONFIGURED], REFUSED),
   listen('ch08-exo-ecoute', 'exercice.pcap', 'udp port 500'),
