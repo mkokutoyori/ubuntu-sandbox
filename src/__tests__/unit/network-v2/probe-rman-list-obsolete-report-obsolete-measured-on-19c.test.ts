@@ -1,7 +1,5 @@
 /**
- * Measured on RMAN 23.26.4 (Docker container `ora`): `LIST OBSOLETE` does not exist (it is REPORT OBSOLETE): RMAN-00558, RMAN-01009 `found "obsolete": expecting one of: "all, archivelog,
- * backed, backuppiece, backupset, backup, blocking, completed, connected_users, controlfilecopy, copy, datafilecopy, db_unique_name, device, expired, foreign, global, guid, incarnation, like,
- * proxy, preplugin, raftlog, recoverable, restore, script, tag, waiting"`, RMAN-01007 `at line 1 column 6`. The simulator had invented the command. REPORT OBSOLETE prints the two retention
+ * Measured on RMAN 19.3.0.0.0 (container ora19; first captured on 23.26.4) (Docker container `ora`): `LIST OBSOLETE` does not exist (it is REPORT OBSOLETE): RMAN-00558, RMAN-01009 `found "obsolete": expecting one of: "all, archivelog, backed, backuppiece, backupset, backup, completed, controlfilecopy, copy, datafilecopy, db_unique_name, device, expired, failure, foreign, global, guid, incarnation, like, proxy, preplugin, recoverable, restore, script, tag"`, RMAN-01007 `at line 1 column 6`. The simulator had invented the command. REPORT OBSOLETE prints the two retention
  * policy lines only when no policy is given (`REPORT OBSOLETE REDUNDANCY 5` and `... RECOVERY WINDOW OF n DAYS` print none), and says `no obsolete backups found` alone, without the
  * `Report of obsolete backups and copies` title and the table header, when nothing is obsolete.
  * Not measured: the plain form with nothing obsolete (the container always holds obsolete sets under the default policy); the simulator prints the two policy lines then the message.
@@ -27,7 +25,7 @@ describe('LIST OBSOLETE', () => {
   it('is a parse error naming the LIST keywords, at column 6', () => {
     const out = rman('LIST OBSOLETE;');
     expect(out).toContain('RMAN-00558: error encountered while parsing input commands');
-    expect(out).toContain('RMAN-01009: syntax error: found "obsolete": expecting one of: "all, archivelog, backed, backuppiece, backupset, backup, blocking, completed, connected_users, controlfilecopy, copy, datafilecopy, db_unique_name, device, expired, foreign, global, guid, incarnation, like, proxy, preplugin, raftlog, recoverable, restore, script, tag, waiting"');
+    expect(out).toContain('RMAN-01009: syntax error: found "obsolete": expecting one of: "all, archivelog, backed, backuppiece, backupset, backup, completed, controlfilecopy, copy, datafilecopy, db_unique_name, device, expired, failure, foreign, global, guid, incarnation, like, proxy, preplugin, recoverable, restore, script, tag"');
     expect(out).toContain('RMAN-01007: at line 1 column 6 file: standard input');
   });
 });
