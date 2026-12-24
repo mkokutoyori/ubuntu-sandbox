@@ -614,6 +614,8 @@ export class OracleInstance {
     transport: 'beq' | 'tcp';
     authenticationType: string;
     clientCharacterSet: string;
+    networkServices: { readonly encryption: string | null; readonly integrity: string | null } | null;
+    networkProtocol: string | null;
     userenv(attribute: string): string | number | null;
   }>) | null = null;
   setLiveSessionProvider(fn: NonNullable<typeof this._liveSessionProvider>): void {
@@ -721,6 +723,12 @@ export class OracleInstance {
 
   setHostIdentity(identity: () => OracleHostIdentity): void {
     this._hostIdentity = identity;
+  }
+
+  private _hostResolver: (name: string) => IPAddress | null = () => null;
+
+  setHostResolver(resolver: (name: string) => IPAddress | null): void {
+    this._hostResolver = resolver;
   }
 
   hostName(): string {
@@ -1397,6 +1405,8 @@ export class OracleInstance {
   redoFollowsOn(log: { readonly sequence: number; readonly firstScn?: number }): boolean {
     return this._standbyScn === null || log.firstScn === undefined || log.sequence === 1 || log.firstScn <= this._standbyScn;
   }
+
+  get createdAt(): Date { return new Date(this.getRuntimeState().startedAt); }
 
   get openReadOnly(): boolean { return this._openReadOnly && this._state === 'OPEN'; }
 
@@ -3563,11 +3573,17 @@ export class OracleInstance {
       writeFile: (path, content) => this.writeDeviceFile(path, content),
       hostClock: () => this._hostClock,
       hostName: () => this.hostName(),
+      readFile: (path) => this.readDeviceFile(path),
+      resolveHost: (name) => this._hostResolver(name),
     });
     listener.setLogSink(() => {
       this.getBus().publish({ topic: 'oracle.listener.connection-logged', payload: { ...this.ref(), listener: name } });
     });
     return listener;
+  }
+
+  registerServices(): void {
+    for (const listener of [this._listener, ...this._namedListeners.values()]) listener.requestRegistration();
   }
 
   private servicesRegisteredWith(name: string): string[] {
@@ -3606,7 +3622,7 @@ export class OracleInstance {
       const listener = this.listenerNamed(alias) ?? this.createListener(alias);
       if (listener.running) return oracleError(TNS_ERRORS.TNS_01106, listener.alias);
       if (listener !== this._listener) this._namedListeners.set(alias.toUpperCase(), listener);
-      listener.start(alias, file);
+      if (!listener.start(alias, file)) return listener.failedStartTranscript().join('\n');
       this.publishListenerState(listener, 'running');
       listener.announceStart();
       return listener.startTranscript().join('\n');

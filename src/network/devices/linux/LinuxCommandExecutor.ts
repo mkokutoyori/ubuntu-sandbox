@@ -43,6 +43,8 @@ import type { SqlPlusRun } from '@/terminal/commands/database';
 import type { ClientFiles } from '@/database/oracle/commands/ClientFiles';
 import { runOrapwd } from '@/database/oracle/passwordfile/Orapwd';
 import { runOrapki } from '../../oracle-net/orapki';
+import { runMkstore } from '../../oracle-net/mkstore';
+import type { WalletHost } from '../../oracle-net/WalletTool';
 import { simulationNowMs } from '../../core/SystemClock';
 import { superuserAdmittedAsOsdba } from './OracleOsAuthentication';
 import { nssAddress, resolveHostnameFor } from '../NameResolution';
@@ -376,7 +378,7 @@ import { OPENSSH_SSH } from '@/terminal/ssh/sshDialect';
 import { ORACLE_CONFIG, ORACLE_OS_USER } from '@/database/oracle/OracleConfig';
 import { runOerr } from '@/database/oracle/messages/oerr';
 import type { DbVerifyFiles } from '@/terminal/commands/dbVerify';
-import { isOracleHomeProgram, missingHomeReport, ORACLE_HOME_BIN, ORACLE_PROFILE_SCRIPT } from '@/database/oracle/client/LocalInstance';
+import { isOracleHomeProgram, missingHomeReport, oracleProgramPath, ORACLE_PROFILE_SCRIPT } from '@/database/oracle/client/LocalInstance';
 import { parseRmanInvocation } from '@/terminal/subshells/rman/RmanInvocation';
 import { BSD_TELNET, telnetWireFailure } from '@/terminal/subshells/telnetDialect';
 import { NetkitTelnetClient } from '@/network/protocols/telnet/client/NetkitTelnetClient';
@@ -1075,6 +1077,8 @@ function loginShellProgram(shell: string): ShellProgram {
 }
 
 const OWNER_WRITES_GROUP_READS_UMASK = 0o026;
+const OWNER_ONLY_UMASK = 0o077;
+const WALLET_DIRECTORY_MODE = 0o700;
 
 const KIB_PER_THREAD = 128;
 const MIN_THREADS = 20;
@@ -1598,6 +1602,7 @@ export class LinuxCommandExecutor {
   mailSubmission: MailSubmissionService | null = null;
   /** Optional Oracle TNS hook — backs `tnsping`. */
   _oracleTnsping: ((args: string[]) => NetUtilityRun) | null = null;
+  _layOracleHome: (() => void) | null = null;
   /** Optional Oracle utility hook — backs `expdp` / `impdp` / `adrci`. */
   _oracleUtil: ((cmd: string, args: string[], stdin?: string) => string | ForegroundResult | null) | null = null;
   /** Optional Oracle RMAN hook — backs `rman` (batch via stdin / @script). */
@@ -6489,6 +6494,20 @@ export class LinuxCommandExecutor {
     };
   }
 
+  oracleWalletHost(): WalletHost {
+    this._layOracleHome?.();
+    const files = this.fileAccess();
+    const absolute = (path: string): string => files.normalizePath(path, this.cwd);
+    const { read, write } = this.oracleClientFiles();
+    return {
+      read,
+      write: (path, content, secret) => write(path, content, secret ? OWNER_ONLY_UMASK : OWNER_WRITES_GROUP_READS_UMASK),
+      makeDirectory: (path) => files.exists(absolute(path)) || files.mkdir(absolute(path), WALLET_DIRECTORY_MODE, this.userMgr.currentUid, this.userMgr.currentGid),
+      remove: (path) => { files.deleteFile(absolute(path)); },
+      nowMs: () => simulationNowMs(),
+    };
+  }
+
   oracleDatafileFiles(): DbVerifyFiles {
     const files = this.fileAccess();
     const client = this.oracleClientFiles();
@@ -7832,7 +7851,7 @@ export class LinuxCommandExecutor {
   prepareOracleProgram(typed: string, environment: Readonly<Record<string, string>>): OracleProgramLaunch | null {
     const program = typed.slice(typed.lastIndexOf('/') + 1);
     if (this._oracleProvision === null || !isOracleHomeProgram(program)) return null;
-    if (program !== typed && this.vfs.normalizePath(typed, this.cwd) !== `${ORACLE_HOME_BIN}/${program}`) return null;
+    if (program !== typed && this.vfs.normalizePath(typed, this.cwd) !== oracleProgramPath(program)) return null;
     this._oracleProvision();
     const adopted = this.withOracleProfile(environment);
     const failure = this.execvpErrno(typed, adopted);
@@ -7910,7 +7929,7 @@ export class LinuxCommandExecutor {
   }
 
   private shippedBinaryInvocation(argv: string[]): string[] {
-    if (!argv[0].startsWith('/')) return argv;
+    if (!argv[0].includes('/')) return argv;
     const path = this.vfs.normalizePath(argv[0], this.cwd);
     const command = shippedCommandAt(path, this.vfs.readFile(path));
     return command === null ? argv : [command, ...argv.slice(1)];
@@ -10480,6 +10499,8 @@ export class LinuxCommandExecutor {
       case 'impdp':
       case 'dgmgrl':
       case 'adrci':
+      case 'opatch':
+      case 'datapatch':
       case 'dbv': {
         if (this.isServer && this._oracleUtil) {
           const output = this._oracleUtil(cmd, args, stdin);
@@ -10489,13 +10510,10 @@ export class LinuxCommandExecutor {
         return { output: `${cmd}: command not found`, exitCode: 127 };
       }
       case 'orapki': {
-        return runOrapki(args, {
-          read: (path) => this.vfs.readFile(path),
-          write: (path, content, secret) => this.vfs.writeFile(path, content, this.userMgr.currentUid, this.userMgr.currentGid, secret ? 0o077 : 0o022),
-          makeDirectory: (path) => { if (!this.vfs.exists(path)) this.vfs.mkdirp(path, 0o755, this.userMgr.currentUid, this.userMgr.currentGid); },
-          nowMs: () => simulationNowMs(),
-        });
+        return runOrapki(args, this.oracleWalletHost(), stdin);
       }
+      case 'mkstore':
+        return runMkstore(args, this.oracleWalletHost(), stdin);
       case 'oerr':
         return runOerr(args, (name) => this.commandEnvironment()[name]);
       case 'orapwd':
@@ -13026,8 +13044,9 @@ export class LinuxCommandExecutor {
       gzip: (argv, input) => cmdGzip({ ...archives, stdin: input }, argv, 'gzip'),
       grep: (argv, input) => {
         const found = cmdGrep(shell, argv, input);
-        const text = found.output === '' ? '' : `${found.output}\n`;
-        return found.exitCode === 2 ? { output: '', stderr: text, exitCode: 2 } : { output: text, exitCode: found.exitCode };
+        const line = (text: string): string => (text === '' ? '' : `${text}\n`);
+        if (found.stderr !== undefined) return { output: line(found.output), stderr: line(found.stderr), exitCode: found.exitCode };
+        return found.exitCode === 2 ? { output: '', stderr: line(found.output), exitCode: 2 } : { output: line(found.output), exitCode: found.exitCode };
       },
       isRegularFile: (path) => this.vfs.resolveInode(this.vfs.normalizePath(path, archives.cwd))?.type === 'file',
       readFile: (path) => {

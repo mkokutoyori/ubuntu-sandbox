@@ -30,6 +30,7 @@ import { BOOK_CHAPTERS } from '@/labs/oracleAdminZeroToHero/parts';
 import { LAB_HEALTH } from '@/labs/oracleAdminZeroToHero/labHealth';
 
 const BOOK_DIR = resolve(process.cwd(), 'tutoriels/oracle-administrer-securiser-de-zero-a-heros');
+const FIRST_LAB_CARRYING_ITS_LOGS = 44;
 const LARGEST_INDENTED_LAB = 2_000_000;
 const LAB_DIR = join(BOOK_DIR, 'labs');
 const SOURCE_DIR = join(BOOK_DIR, 'sources');
@@ -77,10 +78,10 @@ async function reopened(file: string): Promise<Map<string, Equipment>> {
   return new Map([...useNetworkStore.getState().deviceInstances.values()].map((device) => [device.getName(), device]));
 }
 
-function writeLab(file: string): void {
+function writeLab(file: string, carriesItsLogs = false): void {
   const { deviceInstances, connections } = useNetworkStore.getState();
   mkdirSync(LAB_DIR, { recursive: true });
-  const topology = exportTopology(PROJECT_NAME, deviceInstances, connections);
+  const topology = exportTopology(PROJECT_NAME, deviceInstances, connections, carriesItsLogs ? { moment: 'timePasses' } : {});
   const dense = JSON.stringify(topology);
   writeFileSync(join(LAB_DIR, file), `${dense.length > LARGEST_INDENTED_LAB ? dense : JSON.stringify(topology, null, 2)}\n`);
 }
@@ -140,7 +141,7 @@ describe('Livre Administrer et securiser une base Oracle, de zero a heros', () =
     if (updating) {
       writeChapters(run);
       const next = BOOK_CHAPTERS.find((candidate) => candidate.number === chapter.number + 1);
-      if (next !== undefined && !next.startsFromScratch) writeLab(next.lab);
+      if (next !== undefined && !next.startsFromScratch) writeLab(next.lab, next.number >= FIRST_LAB_CARRYING_ITS_LOGS);
     }
     const failures = run.records
       .filter((record) => record.missing.length > 0 || record.forbidden.length > 0)

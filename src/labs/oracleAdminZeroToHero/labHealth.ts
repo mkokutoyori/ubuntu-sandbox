@@ -65,6 +65,17 @@ const EVIDENCE: readonly Evidence[] = [
   counted(33, LAST_CHAPTER, 'politiques', "dba_policies WHERE object_owner = 'HOTEL' AND object_name = 'EMPLOYES' AND enable = 'YES'", 2),
   counted(34, LAST_CHAPTER, 'masques', "redaction_columns WHERE object_owner = 'HOTEL' AND object_name = 'CLIENTS'", 2),
   counted(35, LAST_CHAPTER, 'coffre', "v$encrypted_tablespaces e JOIN v$tablespace t ON t.ts# = e.ts# WHERE t.name = 'HOTEL_DATA' AND e.encryptionalg = 'AES256'", 1),
+  counted(36, LAST_CHAPTER, 'videurs', "dba_source WHERE owner = 'HOTEL' AND name IN ('LISTER_CLIENTS', 'COMPTER') AND text LIKE '%DBMS_ASSERT%'", 2),
+  counted(37, LAST_CHAPTER, 'mailing', "dba_views WHERE owner = 'HOTEL' AND view_name = 'MAILING'", 1),
+  { from: 38, to: 40, check: { device: HOSTS.visitor.device, command: `tnsping ${HOSTS.oracle.address}/ORCL`, expects: [/TNS-12547/], forbids: [/^OK/m] } },
+  { from: 39, to: LAST_CHAPTER, check: { device: HOSTS.oracle.device, command: 'grep ENCRYPTION_SERVER /u01/app/oracle/product/19c/dbhome_1/network/admin/sqlnet.ora', expects: [/REQUIRED/] } },
+  { from: 40, to: LAST_CHAPTER, check: { device: HOSTS.oracle.device, command: "sqlplus -s karim/'\"Neige-Bleue-26\"' <<< 'SELECT hotel.meteo FROM dual;'", expects: [/^Soleil, -4 degres/m] } },
+  { from: 41, to: LAST_CHAPTER, check: { device: HOSTS.visitor.device, command: `tnsping ${HOSTS.oracle.address}/ORCL`, expects: [/TNS-12535/], forbids: [/^OK/m] } },
+  counted(42, LAST_CHAPTER, 'surveillance', "audit_unified_enabled_policies WHERE policy_name IN ('APPLI_AILLEURS', 'GESTES_SYS')", 2),
+  counted(43, LAST_CHAPTER, 'alarmes', "dba_audit_policies WHERE object_schema = 'HOTEL' AND enabled = 'YES'", 2),
+  counted(44, LAST_CHAPTER, 'menage', "dba_audit_mgmt_cleanup_jobs WHERE job_name = 'MENAGE_AUDIT' AND job_status = 'ENABLED'", 1),
+  { from: 44, to: LAST_CHAPTER, check: { device: HOSTS.vault.device, command: 'cat /var/log/audit-oracle.log', expects: [/OBJNAME:"LECTURE_CLIENTS"/] } },
+  counted(45, LAST_CHAPTER, 'archivage', "v$database WHERE log_mode = 'ARCHIVELOG'", 1),
 ];
 
 const evidenceFor = (chapter: number): readonly LabCheck[] => EVIDENCE.filter(({ from, to }) => from <= chapter && chapter <= to).map(({ check }) => check);

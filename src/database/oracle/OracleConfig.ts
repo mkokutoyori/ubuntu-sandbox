@@ -131,6 +131,7 @@ export const BACKGROUND_PROCESS_DESCRIPTIONS: Readonly<Record<string, string>> =
 };
 
 export const ORACLE_OS_USER = 'oracle';
+export const ORACLE_STACK_UNIT = 'oracle-ohasd';
 export const ORACLE_OS_UID = 54321;
 export const ORACLE_OS_GID = 54321;
 
@@ -324,6 +325,17 @@ export const ORACLE_ERRORS = {
   ORA_13511: 'ORA-13511: invalid INTERVAL %s, must be in the range (%s, %s)',
   ORA_13526: 'ORA-13526: baseline (%s) does not exist',
   ORA_13528: 'ORA-13528: name (%s) is already used by an existing baseline',
+  ORA_28865: 'ORA-28865: SSL connection closed',
+  ORA_24247: 'ORA-24247: network access denied by access control list (ACL)',
+  ORA_29257: 'ORA-29257: host %s unknown',
+  ORA_29259: 'ORA-29259: end-of-input reached',
+  ORA_29261: 'ORA-29261: bad argument',
+  ORA_29262: 'ORA-29262: bad URL',
+  ORA_29264: 'ORA-29264: unknown or unsupported URL scheme',
+  ORA_29266: 'ORA-29266: end-of-body reached',
+  ORA_29270: 'ORA-29270: too many open HTTP requests',
+  ORA_29273: 'ORA-29273: HTTP request failed',
+  ORA_29276: 'ORA-29276: transfer timeout',
   ORA_02263: 'ORA-02263: need to specify the datatype for this column',
   ORA_00938: 'ORA-00938: not enough arguments for function',
   ORA_00939: 'ORA-00939: too many arguments for function',
@@ -602,6 +614,7 @@ export const ORACLE_ERRORS = {
   ORA_28113: 'ORA-28113: policy predicate has error',
   ORA_28104: 'ORA-28104: input value for %s is not valid',
   ORA_28138: 'ORA-28138: Error in Policy Predicate',
+  ORA_38430: 'ORA-38430: Operation "%s" not supported in the current release.',
   ORA_46250: "ORA-46250: Invalid value for argument '%s'",
   ORA_46251: "ORA-46251: Value for argument '%s' out of range",
   ORA_46252: 'ORA-46252: Cannot complete the operation, overlapping job already exists',
@@ -610,14 +623,20 @@ export const ORACLE_ERRORS = {
   ORA_46255: 'ORA-46255: Incorrect job name specified',
   ORA_46257: "ORA-46257: Property '%s' cannot be cleared",
   ORA_46258: 'ORA-46258: Cleanup not initialized for the audit trail',
+  ORA_46262: "ORA-46262: Audit table(s) cannot be moved to '%s' tablespace",
   ORA_46263: 'ORA-46263: The audit trail is already initialized for cleanup',
   ORA_46265: 'ORA-46265: Subset of audit trail is already initialized',
   ORA_46350: 'ORA-46350: Audit policy %s already applied with the BY clause.',
+  ORA_28106: 'ORA-28106: input value for argument #%s is not valid',
+  ORA_28144: 'ORA-28144: Failed to execute fine-grained audit handler',
+  ORA_28140: 'ORA-28140: Invalid column specified',
   ORA_46351: 'ORA-46351: Audit policy %s already applied with the EXCEPT clause.',
   ORA_46352: 'ORA-46352: NOAUDIT command with the EXCEPT clause is not allowed.',
   ORA_46353: 'ORA-46353: missing or invalid audit policy name.',
   ORA_46354: 'ORA-46354: missing or invalid audit context or attribute name.',
   ORA_46355: 'ORA-46355: missing or invalid privilege audit option.',
+  ORA_46390: 'ORA-46390: incorrect tablespace type used',
+  ORA_46385: 'ORA-46385: DML and DDL operations are not allowed on table "%s"."%s".',
   ORA_46373: "ORA-46373: Audit policy '%s' must have at least one audit option.",
   ORA_46356: 'ORA-46356: missing or invalid action audit option.',
   ORA_46357: 'ORA-46357: Audit policy %s not found.',
@@ -835,6 +854,13 @@ export const ORACLE_ERRORS = {
   ORA_12162: 'ORA-12162: TNS:net service name is incorrectly specified',
   ORA_12547: 'ORA-12547: TNS:lost contact',
   ORA_12541: 'ORA-12541: TNS:no listener',
+  ORA_12537: 'ORA-12537: TNS:connection closed',
+  ORA_12578: 'ORA-12578: TNS:wallet open failed',
+  ORA_12649: 'ORA-12649: Unknown encryption or data integrity algorithm',
+  ORA_12650: 'ORA-12650: No common encryption or data integrity algorithm',
+  ORA_12660: 'ORA-12660: Encryption or crypto-checksumming parameters incompatible',
+  ORA_12696: 'ORA-12696: Double Encryption Turned On, login disallowed',
+  ORA_12699: 'ORA-12699: Native service internal error',
 
   // ── Account Errors ──
   /** Account is locked */
@@ -1008,6 +1034,7 @@ export const ORACLE_ERRORS = {
   ORA_01114: 'ORA-01114: IO error writing block to file %s (block # %s)',
   SP2_0157: 'SP2-0157: unable to CONNECT to ORACLE after 3 attempts, exiting SQL*Plus',
   SP2_0306: 'SP2-0306: Invalid option.',
+  SP2_1660: 'SP2-1660: Invalid option. Only a single character be specified.',
   SP2_0545: 'SP2-0545: SET command requires an argument.',
   SP2_0546: 'SP2-0546: User requested Interrupt or EOF detected.',
   SP2_0751: 'SP2-0751: Unable to connect to Oracle.  Exiting SQL*Plus',
@@ -1387,6 +1414,13 @@ export const DATA_PUMP_CLIENT_ERRORS = {
 } as const;
 
 export const TNS_ERRORS = {
+  TNS_00516: 'TNS-00516: Permission denied',
+  TNS_00517: 'TNS-00517: Lost contact',
+  TNS_00584: 'TNS-00584: Valid node checking configuration error',
+  TNS_01176: 'TNS-01176: Error in loading the new parameter value',
+  TNS_12508: 'TNS-12508: TNS:listener could not resolve the COMMAND given',
+  TNS_12546: 'TNS-12546: TNS:permission denied',
+  TNS_12547: 'TNS-12547: TNS:lost contact',
   /** No listener (secondary) */
   TNS_00511: 'TNS-00511: No listener',
   /** Listener already started */

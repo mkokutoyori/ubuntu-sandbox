@@ -1,3 +1,8 @@
+export interface StaticCursor {
+  readonly text: string;
+  readonly binds: readonly (string | null)[];
+}
+
 export type StaticSqlPiece =
   | { readonly kind: 'text'; readonly text: string }
   | { readonly kind: 'verbatim'; readonly text: string }

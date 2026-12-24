@@ -7,10 +7,9 @@ import { cmdGrep as cmdGrepImpl } from '@/network/devices/linux/LinuxTextCommand
 import { VirtualFileSystem } from '@/network/devices/linux/VirtualFileSystem';
 import type { ShellContext } from '@/network/devices/linux/LinuxFileCommands';
 
-// cmdGrep now returns { output, exitCode }; these tests assert on the
-// textual output, so unwrap it to the output string here.
 function cmdGrep(ctx: ShellContext, args: string[], stdin?: string): string {
-  return cmdGrepImpl(ctx, args, stdin).output;
+  const { output, interleaved } = cmdGrepImpl(ctx, args, stdin);
+  return interleaved ?? output;
 }
 
 let vfs: VirtualFileSystem;

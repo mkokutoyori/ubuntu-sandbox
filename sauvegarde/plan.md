@@ -39,6 +39,42 @@ Vues et CLI :
 ## Runner partie 2 : src/__tests__/unit/labs/_scratch_p2.test.ts (non commite), sortie /tmp/lv/p2.out et p2.fail, FROM=ch08 pour filtrer
 - FortiOS : plusieurs phase2-interface (IpsecProgramming.ts) corrige, regression en cours /tmp/lv/fw.log ; etapes ch12-ch15 ecrites dans partTwo.ts, prose a ecrire
 - Partie 2 terminee : regression, typecheck, PDF, e2e faits. Reste le chapitre 11 (agent wt-swan).
+
+# PARTIE 3 (chapitres 16 a 21) : etat
+Fait et commite : fusion mandeng (avant le chapitre 11), ch07 aggressive-mode disable, NAT-T (tcpdump UDP-encap, keep alive charon et Windows), NAT expire pour le paquet, openssl ca -config (WIP, regression dans /tmp/lv/o.log, liste /tmp/lv/o.txt).
+A faire, dans l'ordre :
+1. Lire /tmp/lv/o.log ; puis `git merge --no-edit mandeng` (chapitre 11, journal VPN FortiGate), rejouer le livre (/tmp/lv/book.sh).
+2. Chapitre 16 : etapes dans src/labs/ipsecZeroToHero/steps/partThree.ts (CROSSING_A_NAT). Exercice a finir : la box refuse udp 4500 (ACL HOTEL sur Gi0/1), l'etape ch16-exo-ecouter est provisoire ; ajouter reparation, vue finale, suppression de VPN-ESSAI (politiques 30 et 31). Brancher BOOK_PARTS partie-3, labHealth 03, ecrire sources/16-*.md (2500-3500 mots), figures.
+3. Chapitres 17-18, script mesure : /tmp/lv/41.txt (AC sur SRV-ERP, ca.cnf, FGT) + /tmp/lv/43.txt (Kermaric : trustpoint terminal, enroll, import, profil rsa-sig). Lanceur /tmp/lv/r.sh avec /tmp/ip/_scratch_livre.test.ts (options capture=NOM et typed=$NOM).
+4. Defauts Cisco PKI a corriger AVANT le chapitre 18 :
+   a. profil IKEv2 : `pki trustpoint <nom> [sign|verify]`, `no keyring`, `no authentication` refuses (CiscoIPSecIKEv2Commands.ts) ;
+   b. certAuthOf (IPSecEngine) : le certificat est global au routeur au lieu de suivre le profil (rsa-sig / pre-share) ; verifier que Kermaric-Ancelin en PSK tient dans la meme session ;
+   c. certificats, cle privee et cryptoKeys d'un trustpoint perdus a l'export/import de topologie (topologySerializer.ts) ;
+   d. la CRL n'est pas telechargee depuis le CDP du certificat recu (seulement par SCEP) ; modele synchrone : http/ocsp/OcspHttpClient.ts ; RFC 5280 : DER ;
+   e. texte du message IKMP_INVAL_CERT (IOS : « Certificate received from A.B.C.D is bad: ... »).
+   Treval n'a pas de politique de sortie : en ajouter une avec NAT pour publier la CRL sur SRV-EXTRANET (nginx installe mais desactive : systemctl enable --now nginx).
+5. Chapitres 19 (Solene, Windows + journal VPN FortiGate), 20 (Yannick), 21 TP : script = sonde probe-two-roamers-behind-one-nat-reach-the-fortigate. Puis 03-fin-partie-3.json, labHealth, e2e, PDF, typecheck. Allonger les chapitres 7 a 15.
+# Partie 4 (worktree /home/user/wt-partie4, branche ipsec-partie4)
+Chapitres 22 a 28 + annexes. Numeros : 16-21 = partie 3 (agent livre). 22 methode, 23 phase 1, 24 monte mais rien ne passe, 25 durcir, 26 auditer, 27 TP une journee aux Moulins, 28 Et maintenant ?, annexes A B C (29, 30, 31).
+Mesures : /tmp/ip/p4/*.txt (scripts) *.out, lanceur /tmp/ip/p4/run.sh LAB SCRIPT OUT [SAVE].
+## Defauts mesures
+- FGT `get vpn ipsec stats tunnel` : selectors up = total meme si un selecteur est tombe.
+- IOS `show crypto session` : aucune ligne pour un pair de crypto map sans SA (vrai IOS : Session status: DOWN).
+- VRP display ike sa verbose IKEv1 : pas de cookie initiateur, cookie repondeur a moitie nul.
+- IOS `show crypto session` : IKE inactive sans SA IPsec -> doit dire DOWN-NEGOTIATING (table 74 de la ref. S-Z), et lister les pairs sans SA en DOWN avec IPSEC FLOW / Active SAs: 0.
+- VRP : IKEv1 propose TOUTES les ike proposal, pas celle de l'ike peer (vu en mode agressif : transform=2) ; echec IKEv2 note v1 dans display ike sa / error-info.
+- FGT journal : echecs avec cookies perimes ou a zero, evenement delete_phase1_sa pour une SA qui n'a jamais existe.
+- VRP `nat outbound ACL` sur le WAN ne traduit rien tant qu'on n'a pas tape un `nat inside` qui n'existe pas en VRP.
+- tcpreplay d'un pcap ESP : les paquets rejoues n'atteignent pas le compteur Replay Failure (charge ESP opaque).
+- iptables : cible TCPMSS absente (--clamp-mss-to-pmtu, --set-mss).
+- FGT journal : in_spi sans guillemets quand il n'a que des chiffres.
+- charon : rightid jamais verifie cote initiateur ; identite FQDN affichee avec son '@' (vrai charon : sans). A voir avec la branche livre.
+- FGT : refus d'identite (peertype one / peerid) comme repondeur : rien au journal VPN.
+## Ou j'en suis
+- Moteur commite en WIP : E1 show crypto session DOWN / DOWN-NEGOTIATING ; E2 VRP ike-proposal du pair + version v2 dans les echecs ; E3 journal FGT (cookies, spi entre guillemets, selecteurs up) ; E4 nat outbound VRP sans `nat inside` ; E5 ESP d'un pcap rejoue par tcpreplay. Sondes a ecrire, regression a faire.
+- NON fait : iptables TCPMSS, rightid de charon, @ des identites.
+- Mesures faites : a (visite), b (phase 1), c (phase 2/data), d (rejeu, identite), e (IKEv2 Kermaric-Ancelin).
+- Ensuite : chapitres 22 a 28 et annexes (aucun ecrit). Audit : `display local-user` d'Ancelin montre alice, bob, carl, dave : constat a relever.
 # ipsec-swan : reste a faire (worktree /home/user/wt-swan, sans push)
 FAIT et commite : fusion du nouveau mandeng, Charon.ts adapte, ESP dans UDP 4500 (NOMADE-LNX ping 2/2),
 plusieurs CHILD_SA par IKE_SA, renouvellements sur place ; sondes 18/18 et 15/15.

@@ -412,7 +412,7 @@ channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 28-DEC-26
 
 Starting Control File and SPFILE Autobackup at 28-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_28/o1_mf_s_1253174711_25uzcday_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_28/o1_mf_s_1253174711_qtyk2fa3_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 28-DEC-26
 
 RMAN>

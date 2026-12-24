@@ -1,0 +1,678 @@
+diff --git a/src/__tests__/unit/network-v2/ipsec-show-crypto-session.test.ts b/src/__tests__/unit/network-v2/ipsec-show-crypto-session.test.ts
+index 19c3ffaf6..9ef683213 100644
+--- a/src/__tests__/unit/network-v2/ipsec-show-crypto-session.test.ts
++++ b/src/__tests__/unit/network-v2/ipsec-show-crypto-session.test.ts
+@@ -39,9 +39,11 @@ async function tunnel() {
+ }
+ 
+ describe('show crypto session', () => {
+-  it('an empty table prints nothing before any traffic', async () => {
++  it('before any traffic the peer of the crypto map is DOWN with its flow and no SA (book, Table 74)', async () => {
+     const lab = await ipsecLab();
+-    expect((await lab.r1.executeCommand('show crypto session')).trim()).toBe('');
++    const out = await lab.r1.executeCommand('show crypto session');
++    expect(out).toContain('Session status: DOWN\nPeer: 10.0.12.2 port 500\n  IPSEC FLOW: permit ip 192.168.1.0/255.255.255.0 192.168.2.0/255.255.255.0');
++    expect(out).toContain('Active SAs: 0, origin: crypto map');
+   });
+ 
+   it('lists the session with the book wording and the flow as address/mask', async () => {
+diff --git a/src/__tests__/unit/network-v2/probe-vpn-views-name-the-tunnel-that-is-down.test.ts b/src/__tests__/unit/network-v2/probe-vpn-views-name-the-tunnel-that-is-down.test.ts
+new file mode 100644
+index 000000000..82a1083f8
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-vpn-views-name-the-tunnel-that-is-down.test.ts
+@@ -0,0 +1,128 @@
++/*
++ * What the four gateways of the IPsec book say about a tunnel that is down. Lab: the checkpoint 02-fin-partie-2.json of the book.
++ *
++ * Measured before the fix: `show crypto session` was empty for a peer without SA and said DOWN while IKE was negotiating (Cisco IOS Security
++ * Command Reference S to Z, Table 74: DOWN, DOWN-NEGOTIATING); a VRP ike peer offered every `ike proposal` instead of the one it names, and an
++ * IKEv2 refusal was listed as v1; `get vpn ipsec stats tunnel` counted every selector up as soon as its tunnel was; the FortiGate VPN log named
++ * the cookies of the previous SA (or none), announced the deletion of an SA that never existed and lost the quotes of an all-digit SPI;
++ * a refused IKEv2 proposal left nothing in the log of the responder; `nat outbound` translated nothing on VRP, which has no inside interface;
++ * an ESP packet read back from a pcap and replayed was not seen as ESP by the gateway.
++ *
++ * Discriminated on 6d7fabfd1: 8 of 9 cases fall. The one that passes either way is the witness, the tunnel of the same lab that comes up.
++ */
++import { describe, it, expect, beforeEach } from 'vitest';
++import { resolve } from 'path';
++import type { Equipment } from '@/network';
++import { runTutorial } from '@/labs/tutorial/engine';
++import { fortios, ios, linux, vrp } from '@/labs/tutorial/deviceSteps';
++import { BOOK_OPENS_AT } from '@/labs/ipsecZeroToHero/plan';
++import { openBookAt, openedLikeTheImportButton } from '../../support/tutorialBook';
++
++const LAB = resolve(process.cwd(), 'tutoriels/ipsec-de-zero-a-heros/labs/02-fin-partie-2.json');
++
++let devices: Map<string, Equipment>;
++
++type Line = readonly [typeof ios, string, string, number?];
++
++async function play(...lines: readonly Line[]): Promise<string[]> {
++  const steps = lines.map(([kind, device, input, advanceMs], index) => kind(`s${index}`, device, input, [], { advanceMs: advanceMs ?? 1_000 }));
++  return (await runTutorial(devices, steps)).records.map((record) => record.output);
++}
++
++const VPN_LOG = 'execute log filter reset\nexecute log filter category event\nexecute log filter field subtype vpn\nexecute log filter view-lines 100\nexecute log display';
++const editPhaseOne = (name: string, setting: string): string => `config vpn ipsec phase1-interface\nedit "${name}"\n${setting}\nnext\nend`;
++
++beforeEach(async () => {
++  openBookAt(BOOK_OPENS_AT);
++  devices = (await openedLikeTheImportButton(LAB)).devices;
++});
++
++describe('the views of a tunnel that is down', () => {
++  it('witness: the lab is sound, Ancelin reaches Treval', async () => {
++    const [ping] = await play([linux, 'PC-ANCELIN', 'ping -c 2 10.10.0.20']);
++    expect(ping).toContain('2 received');
++  });
++
++  it('IOS lists a peer without SA as DOWN, with one flow per line of its crypto ACL', async () => {
++    const [out] = await play([ios, 'R-KERMARIC', 'enable\nshow crypto session']);
++    expect(out).toMatch(/Session status: DOWN\nPeer: 203\.0\.113\.14 port 500\n {2}IPSEC FLOW: permit ip 10\.20\.0\.0\/255\.255\.255\.0 10\.30\.0\.0\/255\.255\.255\.0\n {8}Active SAs: 0, origin: crypto map\n {2}IPSEC FLOW: permit ip 10\.21\.0\.0/);
++  });
++
++  it('IOS says DOWN-NEGOTIATING while phase 1 finds no answer, and shows the flow that is not up beside the one that is', async () => {
++    const blocked = await play(
++      [ios, 'R-KERMARIC', 'enable\nconfigure terminal\nip access-list extended F\npermit icmp any any\ndeny ip any any\ninterface GigabitEthernet0/0\nip access-group F in\nend'],
++      [linux, 'PC-ANCELIN', 'true'], [linux, 'SRV-ERP', 'true'],
++      [ios, 'R-KERMARIC', 'ping 10.30.0.10 source GigabitEthernet0/1'],
++      [ios, 'R-KERMARIC', 'show crypto session'],
++      [ios, 'R-KERMARIC', 'configure terminal\ninterface GigabitEthernet0/0\nno ip access-group F in\nend\nclear crypto session'],
++      [ios, 'R-KERMARIC', 'ping 10.30.0.10 source GigabitEthernet0/1'],
++      [ios, 'R-KERMARIC', 'show crypto session'],
++    );
++    expect(blocked[4]).toContain('Session status: DOWN-NEGOTIATING\nPeer: 203.0.113.14 port 500');
++    expect(blocked[7]).toMatch(/UP-ACTIVE\nPeer: 203\.0\.113\.14[\s\S]*Active SAs: 2, origin: crypto map\n {2}IPSEC FLOW: permit ip 10\.21\.0\.0\/255\.255\.255\.0 10\.30\.0\.0\/255\.255\.255\.0\n {8}Active SAs: 0/);
++  });
++
++  it('a VRP peer offers only the ike proposal it names', async () => {
++    const out = await play(
++      [vrp, 'R-ANCELIN', 'system-view\nike proposal 5\nencryption-algorithm 3des\nauthentication-algorithm md5\ndh group2\nquit\nquit'],
++      [linux, 'ECOUTE', 'tcpdump -i eth0 -n -w p.pcap udp port 500 &'],
++      [linux, 'PC-ANCELIN', 'ping -c 1 10.20.0.10'],
++      [linux, 'ECOUTE', 'kill %1\ntcpdump -n -v -c 1 -r p.pcap'],
++    );
++    expect(out[3]).toContain('transform=1');
++    expect(out[3]).not.toContain('3des');
++  });
++
++  it('a refused IKEv2 negotiation is a v2 error on VRP, and the FortiGate that refused it logs it with the cookies of the attempt', async () => {
++    const out = await play(
++      [fortios, 'FGT-TREVAL', editPhaseOne('VPN-ANCELIN', 'set proposal aes256-sha512')],
++      [linux, 'PC-ANCELIN', 'ping -c 1 10.10.0.20'],
++      [vrp, 'R-ANCELIN', 'display ike error-info\ndisplay ike sa'],
++      [fortios, 'FGT-TREVAL', VPN_LOG],
++    );
++    expect(out[2]).toMatch(/203\.0\.113\.2 +500 +phase1 proposal mismatch +v2 /);
++    expect(out[2]).toMatch(/203\.0\.113\.2:500 +v2:1/);
++    expect(out[3]).toMatch(/cookies="(?!0{16})[0-9a-f]{16}\/[0-9a-f]{16}".*reason="peer SA proposal not match local policy"/);
++    expect(out[3]).not.toContain('delete_phase1_sa');
++  });
++
++  it('the FortiGate counts the selectors that are up, not those of a tunnel that is up', async () => {
++    const [, out] = await play([linux, 'SRV-ERP', 'ping -c 1 10.20.0.10'], [fortios, 'FGT-TREVAL', 'get vpn ipsec stats tunnel']);
++    expect(out).toMatch(/selectors\n {2}total: 4\n {2}up: 1/);
++  });
++
++  it('the SPI of a VPN record is quoted whatever its digits', async () => {
++    const { formatFortiLogLine } = await import('@/network/devices/firewall/vendors/fortios/log/fortiLogFormat') as unknown as Record<string, undefined>;
++    expect(formatFortiLogLine).toBeUndefined();
++    const out = await play(...Array.from({ length: 40 }, (): Line[] => [
++      [linux, 'PC-ANCELIN', 'ping -c 1 10.10.0.20'], [fortios, 'FGT-TREVAL', 'diagnose vpn ike gateway clear name VPN-ANCELIN'],
++    ]).flat(), [fortios, 'FGT-TREVAL', VPN_LOG.replace('100', '1000')]);
++    expect(out[out.length - 1]).toContain('in_spi="');
++    expect(out[out.length - 1]).not.toMatch(/(?:in|out)_spi=\d/);
++  });
++
++  it('VRP translates what leaves by the interface of nat outbound, and an ACL deny keeps the tunnel out of it', async () => {
++    const nat = (acl: string, undo: string): string => `system-view\n${acl}\nquit\ninterface GigabitEthernet0/0/0\n${undo}nat outbound ${/\d{4}/.exec(acl)![0]}\nquit\nquit`;
++    const out = await play(
++      [vrp, 'R-ANCELIN', nat('acl number 2000\nrule 5 permit source 10.30.0.0 0.0.0.255', '')],
++      [linux, 'PC-ANCELIN', 'ping -c 1 203.0.113.22'],
++      [linux, 'PC-ANCELIN', 'ping -c 1 10.10.0.20'],
++      [vrp, 'R-ANCELIN', nat('acl number 3999\nrule 5 deny ip source 10.30.0.0 0.0.0.255 destination 10.0.0.0 0.255.255.255\nrule 10 permit ip source 10.30.0.0 0.0.0.255', 'undo nat outbound 2000\n')],
++      [vrp, 'R-ANCELIN', 'reset nat session all'],
++      [linux, 'PC-ANCELIN', 'ping -c 1 203.0.113.22'],
++      [linux, 'PC-ANCELIN', 'ping -c 1 10.10.0.20'],
++    );
++    expect(out.map((text) => text.includes('1 received'))).toEqual([false, true, false, false, false, true, true]);
++  });
++
++  it('a captured ESP packet replayed on the wire is counted as a replay and never delivered', async () => {
++    const out = await play(
++      [linux, 'ECOUTE', 'apt install -y tcpreplay\ntcpdump -i eth0 -n -w esp.pcap esp and dst host 203.0.113.14 &'],
++      [linux, 'PC-ANCELIN', 'ping -c 3 10.20.0.10'],
++      [linux, 'ECOUTE', 'kill %1\ntcpreplay -i eth0 esp.pcap'],
++      [vrp, 'R-ANCELIN', 'display ipsec sa remote 203.0.113.10 | include Failure|decap'],
++    );
++    expect(out[2]).toContain('Actual: 3 packets (');
++    expect(out[3]).toMatch(/Inpacket decap count +: 3[\s\S]*Authentication Failure: 0[\s\S]*Replay Failure: 3/);
++  });
++});
+diff --git a/src/network/capture/wire/WireDecoder.ts b/src/network/capture/wire/WireDecoder.ts
+index 73b979e1d..79abd2835 100644
+--- a/src/network/capture/wire/WireDecoder.ts
++++ b/src/network/capture/wire/WireDecoder.ts
+@@ -1,6 +1,6 @@
+ import {
+   ETHERTYPE_ARP, ETHERTYPE_IPV4, ETHERTYPE_IPV6, IP_PROTO_ICMP, IP_PROTO_ICMPV6, IP_PROTO_IPV6_FRAGMENT, IP_PROTO_TCP, IP_PROTO_UDP,
+-  IP_PROTO_UDPLITE, IPAddress, IPv6Address, MACAddress, decodeIPv4Options, icmpTypeOfNumber, icmpv6TypeOfNumber,
++  IP_PROTO_ESP, IP_PROTO_UDPLITE, IPAddress, IPv6Address, MACAddress, decodeIPv4Options, icmpTypeOfNumber, icmpv6TypeOfNumber,
+   type ARPPacket, type Dot1QTag, type EthernetFrame, type ICMPPacket, type ICMPv6Packet, type IPv4Packet, type IPv6Packet,
+   type NDPMessage, type NDPOption, type UDPLitePacket, type UDPPacket,
+ } from '@/network/core/types';
+@@ -19,6 +19,7 @@ import { ETHERTYPE_VTP } from '@/network/vtp/types';
+ import { ETHERTYPE_LLDP } from '@/network/lldp/types';
+ import { ETHERTYPE_LACP } from '@/network/lacp/types';
+ import { PVST_SNAP_HEADER, STP_LLC_HEADER } from '@/network/stp/StpWire';
++import { espPacketOfBytes } from '@/network/ipsec/EspWire';
+ import { ETHERTYPE_STP } from '@/network/stp/types';
+ import { ETHERTYPE_MPLS_UNICAST } from '@/network/mpls/MplsLabel';
+ import { decodeLabelStack } from '@/network/mpls/LabelStack';
+@@ -286,6 +287,7 @@ function decodeIpv4Upper(protocol: number, upper: Uint8Array, endpoints: Endpoin
+   if (protocol === IP_PROTO_TCP) return decodeTcp(upper, endpoints);
+   if (protocol === IP_PROTO_UDP) return decodeUdp(upper, endpoints);
+   if (protocol === IP_PROTO_UDPLITE) return decodeUdpLite(upper);
++  if (protocol === IP_PROTO_ESP && endpoints.complete) return espPacketOfBytes(upper) ?? undecodedPayload(upper.slice());
+   return undecodedPayload(upper.slice());
+ }
+ 
+diff --git a/src/network/devices/firewall/vendors/fortios/FortiShell.ts b/src/network/devices/firewall/vendors/fortios/FortiShell.ts
+index 4b9c1fa4f..a4dbf6d07 100644
+--- a/src/network/devices/firewall/vendors/fortios/FortiShell.ts
++++ b/src/network/devices/firewall/vendors/fortios/FortiShell.ts
+@@ -1295,7 +1295,7 @@ export class FortiShell {
+     if (path === 'system performance firewall packet-distribution') return renderPacketDistribution(this.fw.packetDistribution());
+     if (path === 'router info bfd neighbor') return renderBfdNeighbors(this.fw);
+     if (path === 'vpn ipsec stats tunnel') {
+-      return renderIpsecTunnelStats(this.fw.getTunnelTable());
++      return renderIpsecTunnelStats(this.fw.getTunnelTable(), this.fw);
+     }
+     if (path === 'system admin list') {
+       return renderAdminSessionList(this.fw.getAdminSessions().list(),
+diff --git a/src/network/devices/firewall/vendors/fortios/log/fortiLogFormat.ts b/src/network/devices/firewall/vendors/fortios/log/fortiLogFormat.ts
+index 3591712f1..31839d6e3 100644
+--- a/src/network/devices/firewall/vendors/fortios/log/fortiLogFormat.ts
++++ b/src/network/devices/firewall/vendors/fortios/log/fortiLogFormat.ts
+@@ -106,7 +106,7 @@ const UNQUOTED_LOG_FIELDS: readonly string[] = Object.freeze([
+ ]);
+ 
+ const QUOTED_LOG_FIELDS: readonly string[] = Object.freeze([
+-  'logid', 'trandisp',
++  'logid', 'trandisp', 'in_spi', 'out_spi',
+ ]);
+ 
+ const NEVER_QUOTED: ReadonlySet<string> = new Set(UNQUOTED_LOG_FIELDS);
+diff --git a/src/network/devices/firewall/vendors/fortios/view/ipsecStats.ts b/src/network/devices/firewall/vendors/fortios/view/ipsecStats.ts
+index 1d3e4cd5f..3d62d1f22 100644
+--- a/src/network/devices/firewall/vendors/fortios/view/ipsecStats.ts
++++ b/src/network/devices/firewall/vendors/fortios/view/ipsecStats.ts
+@@ -1,12 +1,12 @@
+ import type { IpsecTunnelTable } from '../../../vpn/IpsecTunnelTable';
++import type { IkeGatewayView } from '../diag/vpnTunnelRenderer';
+ 
+-export function renderIpsecTunnelStats(tunnels: IpsecTunnelTable): string {
++export function renderIpsecTunnelStats(tunnels: IpsecTunnelTable, host: Pick<IkeGatewayView, 'selectorIsUp'>): string {
+   const all = tunnels.all();
+   const states = all.map(tunnel => tunnels.stateOf(tunnel.name));
+ 
+   const selectors = all.flatMap(tunnel =>
+-    tunnels.selectorsOf(tunnel.name)
+-      .map(() => tunnels.stateOf(tunnel.name)?.status === 'up'));
++    tunnels.selectorsOf(tunnel.name).map(selector => host.selectorIsUp(selector, tunnel)));
+ 
+   return [
+     'tunnels',
+diff --git a/src/network/devices/firewall/vpn/VpnEventLog.ts b/src/network/devices/firewall/vpn/VpnEventLog.ts
+index 0d16252c1..fc9ccb26e 100644
+--- a/src/network/devices/firewall/vpn/VpnEventLog.ts
++++ b/src/network/devices/firewall/vpn/VpnEventLog.ts
+@@ -71,7 +71,7 @@ export class VpnEventLog {
+     switch (event.topic) {
+       case 'ipsec.ike.sa-installed': return this.phaseOneUp(event.payload);
+       case 'ipsec.ike.sa-deleted':
+-        this.write(event.payload.peerIp, MESSAGES.phaseOneDeleted);
++        if (this.facts.has(event.payload.peerIp)) this.write(event.payload.peerIp, MESSAGES.phaseOneDeleted);
+         return;
+       case 'ipsec.sa.installed':
+         return this.phaseTwoUp(event.payload.peerIp, event.payload.spiInbound, event.payload.spiOutbound);
+@@ -79,10 +79,13 @@ export class VpnEventLog {
+       case 'ipsec.dpd.peer-down':
+         this.write(event.payload.peerIp, MESSAGES.deadPeer, { status: 'dpd_failure' });
+         return;
+-      case 'ipsec.negotiation.failed':
+-        this.write(event.payload.peerIp, event.payload.phase === 1 ? MESSAGES.phaseOneError : MESSAGES.phaseTwoError, {
+-          status: 'negotiate_error', reason: negotiationErrorOf(event.payload.reason),
++      case 'ipsec.negotiation.failed': {
++        const { peerIp, phase, reason, spiInitiator, spiResponder } = event.payload;
++        this.write(peerIp, phase === 1 ? MESSAGES.phaseOneError : MESSAGES.phaseTwoError, {
++          status: 'negotiate_error', reason: negotiationErrorOf(reason),
++          ...(spiInitiator === undefined ? {} : { cookies: `${cookieText(spiInitiator)}/${cookieText(spiResponder)}` }),
+         });
++      }
+     }
+   }
+ 
+diff --git a/src/network/devices/linux/network/tcpdump/CaptureFrame.ts b/src/network/devices/linux/network/tcpdump/CaptureFrame.ts
+index 5aaf5dcfb..7528571d6 100644
+--- a/src/network/devices/linux/network/tcpdump/CaptureFrame.ts
++++ b/src/network/devices/linux/network/tcpdump/CaptureFrame.ts
+@@ -480,7 +480,7 @@ function synthL4Bytes(pkt: IPv4Packet): number[] {
+   if (payload?.type === 'udplite') return synthUdpLiteBytes(pkt.payload as UDPLitePacket);
+   if (payload?.type === 'ospf') return ospfPacketBytes(pkt.payload as OSPFPacket) ?? [];
+   if (payload?.type === 'gre') return greBytes(pkt.payload as GrePacket, greInnerBytes(pkt.payload as GrePacket));
+-  if (payload?.type === 'esp') return padTo(espPacketBytes(pkt.payload as ESPPacket, synthIpv4Bytes), l4Length);
++  if (payload?.type === 'esp') return padTo(espPacketBytes(pkt.payload as ESPPacket, synthIpv4Bytes), l4Length).slice(0, l4Length);
+   if (payload?.type === 'eigrp') return eigrpPacketBytes(pkt.payload as EigrpPacket);
+   if (payload?.type === 'vrrp') return vrrpPayloadBytes(pkt.payload as VrrpPacket);
+   if (payload?.type === 'igmp') return igmpPayloadBytes(pkt.payload as IgmpPacket);
+diff --git a/src/network/devices/router/NATEngine.ts b/src/network/devices/router/NATEngine.ts
+index 61f39eec7..32169c971 100644
+--- a/src/network/devices/router/NATEngine.ts
++++ b/src/network/devices/router/NATEngine.ts
+@@ -197,6 +197,7 @@ export const DEFAULT_NAT_TIMEOUTS: Readonly<NatTimeouts> = Object.freeze({
+ export class NATEngine {
+   private insideIfaces = new Set<string>();
+   private outsideIfaces = new Set<string>();
++  private insideImplied = false;
+   private staticEntries: NatStaticEntry[] = [];
+   private pools = new Map<string, NatPool>();
+   private dynamicRules: NatDynamicRule[] = [];
+@@ -335,6 +336,12 @@ export class NATEngine {
+     this.fragmentLifetimeMs = (iface) => reassembly.lifetimeMs(iface);
+   }
+ 
++  implyInsideInterfaces(): void { this.insideImplied = true; }
++
++  private comesFromInside(iface: string): boolean {
++    return this.insideIfaces.has(iface) || (this.insideImplied && iface !== '' && !this.outsideIfaces.has(iface));
++  }
++
+   isInsideInterface(iface: string): boolean  { return this.insideIfaces.has(iface); }
+   isOutsideInterface(iface: string): boolean { return this.outsideIfaces.has(iface); }
+ 
+@@ -756,7 +763,7 @@ export class NATEngine {
+     const isHairpin = opts?.isHairpin ?? false;
+     if (!this.outsideIfaces.has(outIface) && !isHairpin) return null;
+     // Only translate traffic originating from inside
+-    if (!this.insideIfaces.has(inIface)) return null;
++    if (!this.comesFromInside(inIface)) return null;
+ 
+     const srcIP   = pkt.sourceIP.toString();
+     const srcPort = getPacketSrcPort(pkt);
+diff --git a/src/network/devices/shells/huawei/HuaweiNATCommands.ts b/src/network/devices/shells/huawei/HuaweiNATCommands.ts
+index f16a0a7ca..ff3b0bd22 100644
+--- a/src/network/devices/shells/huawei/HuaweiNATCommands.ts
++++ b/src/network/devices/shells/huawei/HuaweiNATCommands.ts
+@@ -36,6 +36,7 @@ export function registerHuaweiNATInterfaceCommands(trie: CommandTrie, ctx: Huawe
+     const ifName = ctx.getSelectedInterface();
+     if (!ifName) return 'Error: No interface selected.';
+     ctx.r()._getNATEngine().setOutsideInterface(ifName);
++    ctx.r()._getNATEngine().implyInsideInterfaces();
+     ctx.r()._getNATEngine().addStaticEntry({ localIP, globalIP });
+     return '';
+   });
+@@ -62,6 +63,7 @@ export function registerHuaweiNATInterfaceCommands(trie: CommandTrie, ctx: Huawe
+     const ifName = ctx.getSelectedInterface();
+     if (!ifName) return 'Error: No interface selected.';
+     engine.setOutsideInterface(ifName);
++    engine.implyInsideInterfaces();
+     const noPat = args.includes('no-pat');
+     if (args[1]?.toLowerCase() === 'address-group' && args[2]) {
+       const poolName = stripQ(args[2]);
+@@ -99,6 +101,7 @@ export function registerHuaweiNATInterfaceCommands(trie: CommandTrie, ctx: Huawe
+     const ifName = ctx.getSelectedInterface();
+     if (!ifName) return 'Error: No interface selected.';
+     ctx.r()._getNATEngine().setOutsideInterface(ifName);
++    ctx.r()._getNATEngine().implyInsideInterfaces();
+     const res = ctx.r()._getNATEngine().addStaticEntry({ localIP, globalIP, protocol: proto as 'tcp' | 'udp', localPort, globalPort });
+     if (res.ok === false) return `Error: NAT server conflict (${res.reason}).`;
+     return '';
+diff --git a/src/network/ipsec/CryptoSessionView.ts b/src/network/ipsec/CryptoSessionView.ts
+index f425355b6..5bcd36268 100644
+--- a/src/network/ipsec/CryptoSessionView.ts
++++ b/src/network/ipsec/CryptoSessionView.ts
+@@ -27,7 +27,7 @@ export interface CryptoSession {
+   port: number;
+   interfaceName: string;
+   phase1Id: string;
+-  uptimeSeconds: number;
++  uptimeSeconds: number | null;
+   ike: SessionIke[];
+   flows: SessionFlow[];
+ }
+@@ -44,10 +44,10 @@ export function shortCryptoInterfaceName(name: string): string {
+ 
+ export function sessionStatus(session: CryptoSession): string {
+   const hasIke = session.ike.some((sa) => sa.active);
+-  if (hasIke && session.flows.length > 0) return 'UP-ACTIVE';
+-  if (hasIke) return 'UP-IDLE';
+-  if (session.flows.length > 0) return 'UP-NO-IKE';
+-  return 'DOWN';
++  const hasIpsec = session.flows.some((flow) => flow.activeSas > 0);
++  if (hasIke) return hasIpsec ? 'UP-ACTIVE' : 'UP-IDLE';
++  if (hasIpsec) return 'UP-NO-IKE';
++  return session.ike.length > 0 ? 'DOWN-NEGOTIATING' : 'DOWN';
+ }
+ 
+ function statusCode(session: CryptoSession): string {
+@@ -55,6 +55,7 @@ function statusCode(session: CryptoSession): string {
+   if (status === 'UP-ACTIVE') return 'UA';
+   if (status === 'UP-IDLE') return 'UI';
+   if (status === 'UP-NO-IKE') return 'UK';
++  if (status === 'DOWN-NEGOTIATING') return 'DN';
+   return 'D';
+ }
+ 
+@@ -73,7 +74,7 @@ function brief(sessions: readonly CryptoSession[]): string {
+   ];
+   for (const session of sessions) {
+     lines.push(`${padToWidth(session.peer, 20)}${padToWidth(shortCryptoInterfaceName(session.interfaceName), 13)}${padToWidth('-', 17)}`
+-      + `${padToWidth(session.phase1Id, 25)}${padToWidth(formatClockDuration(session.uptimeSeconds), 9)}${statusCode(session)}`);
++      + `${padToWidth(session.phase1Id, 25)}${padToWidth(session.uptimeSeconds === null ? '' : formatClockDuration(session.uptimeSeconds), 9)}${statusCode(session)}`);
+   }
+   return lines.join('\n');
+ }
+@@ -84,7 +85,7 @@ function full(sessions: readonly CryptoSession[], detail: boolean): string {
+   sessions.forEach((session, index) => {
+     if (index > 0) lines.push('');
+     lines.push(`Interface: ${session.interfaceName}`);
+-    if (detail) lines.push(`Uptime: ${formatClockDuration(session.uptimeSeconds)}`);
++    if (detail && session.uptimeSeconds !== null) lines.push(`Uptime: ${formatClockDuration(session.uptimeSeconds)}`);
+     lines.push(`Session status: ${sessionStatus(session)}`);
+     lines.push(detail
+       ? `Peer: ${session.peer} port ${session.port} fvrf: (none) ivrf: (none)`
+diff --git a/src/network/ipsec/EspWire.ts b/src/network/ipsec/EspWire.ts
+index 8988d2781..ca1c39947 100644
+--- a/src/network/ipsec/EspWire.ts
++++ b/src/network/ipsec/EspWire.ts
+@@ -1,16 +1,29 @@
+-import { hexToBytes } from '@/crypto';
++import { bytesToHex, hexToBytes } from '@/crypto';
+ import { u32 } from '@/network/core/WireBytes';
+-import type { ESPPacket, IPv4Packet } from '@/network/core/types';
++import { createIPv4Packet, IPAddress, type ESPPacket, type IPv4Packet } from '@/network/core/types';
+ 
+ const ALIGNMENT_BYTES = 4;
+ const TRAILER_BYTES = 2;
+ const NEXT_HEADER_IPV4 = 4;
++const HEADER_BYTES = 8;
++const UNKNOWN_ADDRESS = '0.0.0.0';
+ 
+ function trailerBytes(payloadBytes: number): number[] {
+   const padLength = (ALIGNMENT_BYTES - ((payloadBytes + TRAILER_BYTES) % ALIGNMENT_BYTES)) % ALIGNMENT_BYTES;
+   return [...Array.from({ length: padLength }, (_, index) => index + 1), padLength, NEXT_HEADER_IPV4];
+ }
+ 
++export function espPacketOfBytes(bytes: Uint8Array): ESPPacket | null {
++  if (bytes.length < HEADER_BYTES) return null;
++  const header = new DataView(bytes.buffer, bytes.byteOffset, HEADER_BYTES);
++  const unknown = new IPAddress(UNKNOWN_ADDRESS);
++  return {
++    type: 'esp', spi: header.getUint32(0), sequenceNumber: header.getUint32(4),
++    innerPacket: createIPv4Packet(unknown, unknown, 0, 0, { type: 'esp-encrypted' }, 0),
++    ciphertext: bytesToHex(bytes.subarray(HEADER_BYTES)),
++  };
++}
++
+ export function espPacketBytes(esp: ESPPacket, innerBytes: (packet: IPv4Packet) => number[]): number[] {
+   const header = [...u32(esp.spi >>> 0), ...u32(esp.sequenceNumber >>> 0)];
+   const icv = esp.icv === undefined ? [] : Array.from(hexToBytes(esp.icv));
+diff --git a/src/network/ipsec/IPSecEngine.ts b/src/network/ipsec/IPSecEngine.ts
+index db2004645..b310830ea 100644
+--- a/src/network/ipsec/IPSecEngine.ts
++++ b/src/network/ipsec/IPSecEngine.ts
+@@ -335,6 +335,8 @@ function ikeKeyLength(enc: string): number | null {
+   return m ? Number(m[1]) : null;
+ }
+ 
++const ESP_AEAD_TAG_DIGITS = 32;
++
+ interface EspAead {
+   seal(key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, plaintext: Uint8Array): { ciphertext: Uint8Array; tag: Uint8Array };
+   open(key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, ciphertext: Uint8Array, tag: Uint8Array): Uint8Array | null;
+@@ -420,6 +422,13 @@ export function sealAndSignEsp(cryptoKeys: SACryptoKeys, esp: ESPPacket): void {
+   esp.icv = computeEspIcv(cryptoKeys, esp);
+ }
+ 
++function withDetachedIcv(cryptoKeys: SACryptoKeys, esp: ESPPacket): ESPPacket {
++  if (esp.icv !== undefined || esp.ciphertext === undefined) return esp;
++  const digits = espAeadFor(cryptoKeys.espEncAlgorithm) === undefined ? computeEspIcv(cryptoKeys, esp)?.length ?? 0 : ESP_AEAD_TAG_DIGITS;
++  if (digits === 0 || esp.ciphertext.length <= digits) return esp;
++  return { ...esp, ciphertext: esp.ciphertext.slice(0, -digits), icv: esp.ciphertext.slice(-digits) };
++}
++
+ /** Decrypt an inbound ESP payload, rebuilding the real inner packet, or null. */
+ export function openEsp(cryptoKeys: SACryptoKeys, esp: ESPPacket): IPv4Packet | null {
+   if (esp.ciphertext === undefined) return esp.innerPacket;
+@@ -888,6 +897,13 @@ export class IPSecEngine implements IProtocolEngine {
+       .sort((a, b) => a.priority - b.priority);
+   }
+ 
++  private isakmpPoliciesFor(entries: readonly CryptoMapEntry[]): ISAKMPPolicy[] {
++    const all = this.effectiveIsakmpPolicies();
++    if (entries.length === 0 || entries.some((entry) => entry.isakmpPolicyPriority === undefined)) return all;
++    const referenced = new Set(entries.map((entry) => entry.isakmpPolicyPriority));
++    return all.filter((policy) => referenced.has(policy.priority));
++  }
++
+   private transformSetsOf(entry: { transformSets: string[] }): TransformSet[] {
+     const named = entry.transformSets.map((n) => this.transformSets.get(n)).filter(Boolean) as TransformSet[];
+     if (named.length > 0 || entry.transformSets.length > 0) return named;
+@@ -3572,8 +3588,10 @@ export class IPSecEngine implements IProtocolEngine {
+   // ══════════════════════════════════════════════════════════════════
+ 
+   processInboundESP(outerPkt: IPv4Packet): IPv4Packet | null {
+-    const esp = outerPkt.payload as ESPPacket;
+-    if (!esp || esp.type !== 'esp') return null;
++    const received = outerPkt.payload as ESPPacket;
++    if (!received || received.type !== 'esp') return null;
++    const known = this.spiToSA.get(received.spi);
++    const esp = known === undefined ? received : withDetachedIcv(known.inboundKeys, received);
+ 
+     // Observability: run the inbound FilterChain in shadow mode so
+     // every real ESP packet is recorded on the bus. The chain outcome
+@@ -4015,7 +4033,9 @@ export class IPSecEngine implements IProtocolEngine {
+   ): boolean {
+     const transforms: IkeTransformProposal[] = this.transformSetsOf(entry)
+       .map((t) => ({ name: t.name, transforms: t.transforms, mode: t.mode }));
+-    const policies: IkePolicyProposal[] = this.effectiveIsakmpPolicies()
++    this.attemptedIkeVersion.set(peerIP, version);
++    this.attemptedIke.delete(peerIP);
++    const policies: IkePolicyProposal[] = this.isakmpPoliciesFor([entry])
+       .map((p) => ({ priority: p.priority, encryption: p.encryption, hash: p.hash, group: p.group, auth: p.auth, lifetime: p.lifetime }));
+     const ikev2Proposals = this.ikev2ProposalsOffered(entry);
+     const haveIke = version === 2 ? ikev2Proposals.length > 0 : policies.length > 0;
+@@ -4087,6 +4107,7 @@ export class IPSecEngine implements IProtocolEngine {
+       eapPeer: eapClient === undefined ? undefined : new PeapMsChapV2InnerAuthPeer(eapClient.identity, eapClient.password),
+     };
+     this.pendingIke.set(peerIP, pending);
++    this.attemptedIke.set(peerIP, pending);
+     this.childFailures.delete(peerIP);
+ 
+     const reusable = scope === 'ike' ? undefined : this.ikeContexts.get(peerIP);
+@@ -4628,7 +4649,10 @@ export class IPSecEngine implements IProtocolEngine {
+   }
+ 
+   private announceFailure(peerIP: string, phase: 1 | 2, reason: string): void {
+-    this.getBus().publish({ topic: 'ipsec.negotiation.failed', payload: { ...this.deviceRef(), peerIp: peerIP, phase, reason } });
++    const attempt = this.attemptedIke.get(peerIP);
++    this.getBus().publish({ topic: 'ipsec.negotiation.failed', payload: {
++      ...this.deviceRef(), peerIp: peerIP, phase, reason, spiInitiator: attempt?.offer.initiatorSpi, spiResponder: attempt?.responderSpi,
++    } });
+   }
+ 
+   private recordChildFailure(peerIP: string, reason: string): void {
+@@ -4675,18 +4699,22 @@ export class IPSecEngine implements IProtocolEngine {
+       this.cryptoSyslog('informational', 'IKMP_MODE_FAILURE', `Processing of Aggressive mode failed with peer at ${srcIp}`);
+       return;
+     }
++    this.attemptedIkeVersion.set(srcIp, offer.version);
+     const candidates = this.entriesForPeer(offer.identity, srcIp);
+     if (candidates.length > 0 && !candidates.some((entry) => this.acceptsExchange(entry, offer))) return;
+     const session: ResponderNegotiation = {
+       offer, responderSpi: randomIkeSpi(), dhSecret: null, natT: false, psk: '', peerEntry: null, ikeLifetime: 0, dstIp,
+     };
+-    const refusal = offer.version === 2 ? this.chooseIkev2(session) : this.chooseIsakmpPolicy(srcIp, session);
++    this.attemptedIke.set(srcIp, session);
++    const refusal = offer.version === 2 ? this.chooseIkev2(session) : this.chooseIsakmpPolicy(srcIp, session, candidates);
+     if (refusal !== null) {
+       this.rejectIke(srcIp, refusal, msg);
+       if (offer.version === 1) {
+         this.createFailedIKESA(srcIp, 'responder', refusal);
+         this.cryptoSyslog('informational', 'IKMP_MODE_FAILURE',
+           `Processing of ${msg.kind === 'main' ? 'Main' : 'Aggressive'} mode failed with peer at ${srcIp}`);
++      } else {
++        this.announceFailure(srcIp, 1, refusal);
+       }
+       return;
+     }
+@@ -4786,11 +4814,11 @@ export class IPSecEngine implements IProtocolEngine {
+     return acceptable === undefined ? 'No matching IKEv2 proposal' : null;
+   }
+ 
+-  private chooseIsakmpPolicy(srcIp: string, session: ResponderNegotiation): string | null {
++  private chooseIsakmpPolicy(srcIp: string, session: ResponderNegotiation, candidates: readonly CryptoMapEntry[]): string | null {
+     this.dbgIsakmp(`ISAKMP:(0): SA request profile is (NULL)`);
+     this.dbgIsakmp(`ISAKMP: Created a peer struct for ${srcIp}, peer port 500`);
+     this.dbgIsakmp(`ISAKMP:(0): Processing SA payload.  message ID = 0`);
+-    for (const mine of this.effectiveIsakmpPolicies()) {
++    for (const mine of this.isakmpPoliciesFor(candidates)) {
+       for (const [index, off] of session.offer.policies.entries()) {
+         this.dbgIsakmp(`ISAKMP:(0): Checking ISAKMP transform ${index + 1} against priority ${mine.priority} policy`);
+         this.dbgPolicyAttributes(off);
+@@ -5393,6 +5421,9 @@ export class IPSecEngine implements IProtocolEngine {
+     return (egress === undefined ? null : this.router._ipsecLocalIp(egress)) ?? '';
+   }
+ 
++  private readonly attemptedIkeVersion = new Map<string, IkeVersion>();
++  private readonly attemptedIke = new Map<string, Pick<InitiatorNegotiation, 'offer' | 'responderSpi'>>();
++
+   private createFailedIKESA(peerIP: string, role: 'initiator' | 'responder', reason: string, stage: IKESAStatus = 'MM_NO_STATE'): void {
+     if (this.deferredIke.has(peerIP)) queueMicrotask(() => this.settleIke(peerIP, false));
+     const phase: 1 | 2 = /No matching (transform|IPSec)|Child SA|Phase 2/i.test(reason) ? 2 : 1;
+@@ -5411,6 +5442,7 @@ export class IPSecEngine implements IProtocolEngine {
+       if (!existing.failureReason || (isSpecific(reason) && !currentSpecific) || (!isSpecific(reason) && !currentSpecific)) {
+         existing.failureReason = reason;
+         existing.failedPhase = phase;
++        existing.ikeVersion = this.attemptedIkeVersion.get(peerIP) ?? existing.ikeVersion;
+         existing.status = stage === 'QM_IDLE' ? 'MM_NO_STATE' : stage;
+       }
+       return;
+@@ -5424,6 +5456,7 @@ export class IPSecEngine implements IProtocolEngine {
+       role,
+       natT: false,
+       dpdEnabled: false,
++      ikeVersion: this.attemptedIkeVersion.get(peerIP) ?? 1,
+       failureReason: reason,
+       failedPhase: phase,
+     });
+@@ -5569,9 +5602,11 @@ export class IPSecEngine implements IProtocolEngine {
+     });
+     if (version !== 2) {
+       for (const [peer, sa] of this.ikeSADB) {
++        const spoken = sa.ikeVersion ?? 1;
++        if (version !== undefined && spoken !== version) continue;
+         const entry = this.entryNegotiatedWith(peer);
+         views.push({
+-          ...common(sa, entry), version: 1, state: sa.status, initiator: sa.role === 'initiator',
++          ...common(sa, entry), version: spoken, state: sa.status, initiator: sa.role === 'initiator',
+           established: sa.status === 'QM_IDLE' || sa.status === 'AM_ACTIVE',
+           encryption: sa.encryption, integrity: sa.hash, dhGroup: sa.group,
+           authentication: this.isakmpAuthentication(sa, entry), liveness: sa.dpdEnabled ? this.livenessView() : null,
+@@ -5911,8 +5946,7 @@ export class IPSecEngine implements IProtocolEngine {
+     return ids;
+   }
+ 
+-  private flowText(sa: IPSec_SA): string {
+-    const selector = sa.trafficSelectors;
++  private flowText(selector: SATrafficSelector): string {
+     const protocol = ({ 0: 'ip', 1: 'icmp', 6: 'tcp', 17: 'udp' } as Record<number, string>)[selector.protocol] ?? String(selector.protocol);
+     const side = (end: SelectorEnd): string => (end.mask === '255.255.255.255' ? `host ${end.address}` : `${end.address}/${end.mask}`);
+     return `permit ${protocol} ${side(localEnd(selector))} ${side(remoteEnd(selector))}`;
+@@ -5953,7 +5987,7 @@ export class IPSecEngine implements IProtocolEngine {
+         peer, port: natT ? 4500 : 500, interfaceName, phase1Id: peer,
+         uptimeSeconds: Math.floor((now - created) / 1000), ike,
+         flows: ipsec.map((sa) => ({
+-          permit: this.flowText(sa), activeSas: 2, origin: 'crypto map',
++          permit: this.flowText(sa.trafficSelectors), activeSas: 2, origin: 'crypto map',
+           decapsulated: sa.pktsDecaps, decapsulationDrops: sa.recvErrors,
+           encapsulated: sa.pktsEncaps, encapsulationDrops: sa.sendErrors,
+           remainingKilobytes: Math.max(0, sa.lifetimeKB - Math.floor((sa.bytesEncaps + sa.bytesDecaps) / 1024)),
+@@ -5961,9 +5995,30 @@ export class IPSecEngine implements IProtocolEngine {
+         })),
+       });
+     }
++    for (const [interfaceName, mapName] of this.ifaceCryptoMap) this.addConfiguredFlows(sessions, interfaceName, mapName);
+     return sessions;
+   }
+ 
++  private addConfiguredFlows(sessions: CryptoSession[], interfaceName: string, mapName: string): void {
++    for (const entry of this.cryptoMaps.get(mapName)?.staticEntries.values() ?? []) {
++      for (const peer of entry.peers) {
++        let session = sessions.find((known) => known.peer === peer);
++        if (session === undefined) {
++          session = { peer, port: 500, interfaceName, phase1Id: '(none)', uptimeSeconds: null, ike: [], flows: [] };
++          sessions.push(session);
++        }
++        const listed = new Set(session.flows.map((flow) => flow.permit));
++        for (const permit of this.allSelectorsForEntry(entry).map((selector) => this.flowText(selector))) {
++          if (listed.has(permit)) continue;
++          session.flows.push({
++            permit, activeSas: 0, origin: 'crypto map', decapsulated: 0, decapsulationDrops: 0,
++            encapsulated: 0, encapsulationDrops: 0, remainingKilobytes: 0, remainingSeconds: 0,
++          });
++        }
++      }
++    }
++  }
++
+   showCryptoIPSecSALifetime(): string {
+     return formatSaLifetime(this.globalSALifetimeKB, this.globalSALifetimeSeconds);
+   }
+diff --git a/src/network/ipsec/IPSecTypes.ts b/src/network/ipsec/IPSecTypes.ts
+index 78b857270..25447ad35 100644
+--- a/src/network/ipsec/IPSecTypes.ts
++++ b/src/network/ipsec/IPSecTypes.ts
+@@ -108,6 +108,7 @@ export interface CryptoMapEntry {
+   peerHostname?: string;
+   /** Huawei `ike-peer NAME` — named peer whose remote-address feeds `peers`. */
+   ikePeerName?: string;
++  isakmpPolicyPriority?: number;
+   localIdentity?: string;
+   acceptedPeerIdentities?: readonly string[];
+   requirePeerIdentity?: boolean;
+@@ -256,6 +257,7 @@ export interface IKE_SA {
+   exchangeMode?: 'main' | 'aggressive';
+   failureReason?: string;
+   failedPhase?: 1 | 2;
++  ikeVersion?: 1 | 2;
+ }
+ 
+ /** DPD notify carried over UDP 500 — the ACK must echo the probe's seq (RFC 3706). */
+diff --git a/src/network/ipsec/events.ts b/src/network/ipsec/events.ts
+index ca9d87d8a..7a57dd3f5 100644
+--- a/src/network/ipsec/events.ts
++++ b/src/network/ipsec/events.ts
+@@ -72,6 +72,8 @@ export interface IpsecNegotiationFailedPayload extends IpsecDeviceRef {
+   peerIp: string;
+   phase: 1 | 2;
+   reason: string;
++  spiInitiator?: string;
++  spiResponder?: string;
+ }
+ 
+ // ── DPD (Dead Peer Detection) ──────────────────────────────────────────
+diff --git a/src/network/ipsec/views/VrpIkePeer.ts b/src/network/ipsec/views/VrpIkePeer.ts
+index d3ab07ff0..cccf02700 100644
+--- a/src/network/ipsec/views/VrpIkePeer.ts
++++ b/src/network/ipsec/views/VrpIkePeer.ts
+@@ -117,6 +117,7 @@ function applyToEntry(entry: CryptoMapEntry, peer: VrpKeyringPeer, fallbackName:
+   entry.ikeVersion = peer.onlyVersion;
+   entry.exchangeMode = peer.onlyVersion === 2 ? undefined : peer.exchangeMode;
+   entry.ikev2ProfileName = peer.onlyVersion === 2 ? profileName : undefined;
++  entry.isakmpPolicyPriority = peer.proposal;
+   entry.localIdentity = localIdentityOf(peer, fallbackName);
+   const checked = peer.remoteId !== undefined && peer.remoteIdType !== 'any' && peer.remoteIdType !== 'none';
+   entry.acceptedPeerIdentities = checked ? [peer.remoteId!] : undefined;

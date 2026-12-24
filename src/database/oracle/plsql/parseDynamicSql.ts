@@ -44,7 +44,7 @@ export function parseDynamicSql(text: string, context: ParseContext): ParsedDyna
   }
   const unit = PLSQL_UNIT.exec(text);
   if (unit !== null) {
-    host.runSql(text, text);
+    host.runSql(text, { text, binds: [] });
     return { kind: 'immediate', functionCode: sqlFunctionCodeOf(`${unit[1]} ${unit[2].replace(/\s+/g, ' ')}`.toUpperCase()), columns: [] };
   }
   const refused = terminatorRefusal(text);
@@ -65,7 +65,7 @@ export function parseDynamicSql(text: string, context: ParseContext): ParsedDyna
     }
   };
   const kind = kindOf(statement);
-  if (kind === 'immediate') host.runSql(text, text);
+  if (kind === 'immediate') host.runSql(text, { text, binds: [] });
   const failure = kind === 'query' || kind === 'dml' ? staticSqlFailure(text, new Set(), new Map(), dictionary) : null;
   if (failure !== null) throw new DynamicParseFailure(failure.text, failure.offset);
   return { kind, functionCode: sqlFunctionCode(statement), columns: kind === 'query' ? located(() => describedQuery(text, executor)) : [] };

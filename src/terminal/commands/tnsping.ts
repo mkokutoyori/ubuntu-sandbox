@@ -1,6 +1,6 @@
 import type { HostCapableDevice } from '@/network';
 import type { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
-import { ORACLE_BANNER, ORACLE_CONFIG, TNS_ERRORS } from '@/database/oracle/OracleConfig';
+import { ORACLE_BANNER, ORACLE_ERRORS, TNS_ERRORS } from '@/database/oracle/OracleConfig';
 import { withoutNetMessageFile } from '@/database/oracle/client/MissingMessageFile';
 import { netParameter, onOneLine } from '@/network/oracle-net/NetParameterFile';
 import { getDefaultScheduler } from '@/events/Scheduler';
@@ -8,14 +8,8 @@ import { PathClock } from '@/network/core/time/PathClock';
 import { initOracleFilesystem } from './database';
 import { netUtilityDate, type NetUtilityRun } from './ListenerControlUtility';
 import {
-  clientAddressOf, namingMethods, netAdministrationFile, parseConnectIdentifier, pingOracleListener, readsNetMessageFile, type TnsDescriptor,
+  directHostTarget, namingMethods, netAdministrationFile, parseConnectIdentifier, pingOracleListener, readsNetMessageFile, type ResolvedTarget,
 } from './oracleNet';
-
-interface ResolvedTarget {
-  readonly descriptor: TnsDescriptor;
-  readonly heading: readonly string[];
-  readonly text: string;
-}
 
 function isWindows(device: HostCapableDevice): boolean {
   return device.getType().startsWith('windows');
@@ -33,21 +27,7 @@ function resolveTarget(device: HostCapableDevice, identifier: string, session?: 
   if (aliased !== null && entry !== undefined) {
     return { descriptor: aliased, heading: ['', 'Used TNSNAMES adapter to resolve the alias'], text: onOneLine(entry.value) };
   }
-  return resolveHost(device, identifier, methods.includes('EZCONNECT') ? 'EZCONNECT' : methods.includes('HOSTNAME') ? 'HOSTNAME' : null);
-}
-
-function resolveHost(device: HostCapableDevice, identifier: string, adapter: 'EZCONNECT' | 'HOSTNAME' | null): ResolvedTarget | null {
-  if (adapter === null) return null;
-  const bareHost = !/[/:]/.test(identifier);
-  const descriptor = parseConnectIdentifier(device, bareHost ? `//${identifier}:${ORACLE_CONFIG.PORT}` : identifier);
-  const address = descriptor === null ? null : clientAddressOf(device, descriptor.host);
-  if (descriptor === null || address === null) return null;
-  const service = identifier.replace(/^(tcps?:)?\/\//i, '').split('/')[1] ?? '';
-  return {
-    descriptor,
-    heading: [`Used ${adapter} adapter to resolve the alias`],
-    text: `(DESCRIPTION=(CONNECT_DATA=(SERVICE_NAME=${service}))(ADDRESS=(PROTOCOL=${descriptor.protocol ?? 'tcp'})(HOST=${address})(PORT=${descriptor.port})))`,
-  };
+  return directHostTarget(device, identifier, methods);
 }
 
 const elapsedClock = (): number => getDefaultScheduler().now() + PathClock.horizon();
@@ -90,5 +70,7 @@ export function runTnsping(device: HostCapableDevice, args: readonly string[], s
 }
 
 function tnspingFailure(failure: string): string {
+  if (failure === ORACLE_ERRORS.ORA_12547) return TNS_ERRORS.TNS_12547;
+  if (failure === ORACLE_ERRORS.ORA_12170) return TNS_ERRORS.TNS_12535;
   return /ORA-28759|ORA-29024/.test(failure) ? failure : TNS_ERRORS.TNS_12541;
 }

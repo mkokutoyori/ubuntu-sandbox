@@ -267,6 +267,7 @@ export class InstanceAdminExecutor {
     if (stmt.action === 'SWITCH LOGFILE') {
       return emptyResult(this.instance.switchLogfile());
     }
+    if (stmt.action === 'REGISTER') this.instance.registerServices();
     if (stmt.action === 'CHECKPOINT') {
       // Real checkpoint: advances the SCN and stamps it into the
       // datafile headers (V$DATAFILE / V$DATAFILE_HEADER read it back).
@@ -579,7 +580,8 @@ export class InstanceAdminExecutor {
 
   executeCreateTablespace(stmt: CreateTablespaceStatement): ResultSet {
     this.deps.privileges.requireSystemPrivilege('CREATE TABLESPACE');
-    const encryption = stmt.encrypted ? this.newTablespaceEncryption(stmt.encryptionAlgorithm) : undefined;
+    const encryptsByDefault = this.instance.getParameter('encrypt_new_tablespaces')?.toUpperCase() === 'ALWAYS';
+    const encryption = stmt.encrypted || encryptsByDefault ? this.newTablespaceEncryption(stmt.encryptionAlgorithm) : undefined;
     if (this.storage.getTablespace(stmt.name) !== undefined && this.storage.getTablespace(stmt.name) !== null) throw oracleFailure(ORACLE_ERRORS.ORA_01543, stmt.name.toUpperCase());
     const requested = [{ path: stmt.datafile, size: stmt.size, autoextend: stmt.autoextend }, ...(stmt.moreDatafiles ?? [])];
     for (const file of requested) {
@@ -613,7 +615,7 @@ export class InstanceAdminExecutor {
       extentManagement: stmt.extentManagement,
       segmentSpaceManagement: stmt.segmentSpaceManagement,
       allocationType: stmt.allocationType,
-      encrypted: stmt.encrypted,
+      encrypted: encryption !== undefined,
       encryption,
       ...(uniformBytes === undefined ? {} : { initialExtent: uniformBytes, nextExtent: uniformBytes, minExtentLength: uniformBytes }),
     });

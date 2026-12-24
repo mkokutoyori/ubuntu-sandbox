@@ -1,6 +1,6 @@
 import { Logger } from '@/network/core/Logger';
 import type { CatalogPrivilege, CatalogRole, CatalogUser } from '../../engine/catalog/BaseCatalog';
-import type { TablespaceMeta } from '../OracleStorage';
+import type { SerializedTable, TablespaceMeta } from '../OracleStorage';
 import type { OracleDatabase } from '../OracleDatabase';
 import type { QuotaRecord } from '../security/types';
 import { DataPumpEngine, EXCLUDED_SCHEMAS, type DataPumpDump } from '../datapump/DataPumpEngine';
@@ -23,6 +23,7 @@ export interface SchemaObjectState extends SchemaObjectRef {
 export interface OracleDelta {
   users: Array<{ record: CatalogUser; password?: string }>;
   dump: unknown;
+  sealedTables?: SerializedTable[];
   quotas?: QuotaRecord[];
   droppedUsers?: string[];
   droppedTables?: Array<{ schema: string; name: string }>;
@@ -41,6 +42,7 @@ export interface OracleDelta {
   droppedContexts?: string[];
   security?: Readonly<Record<string, SavedFields>>;
   scheduler?: SavedValue;
+  auditTrails?: SavedFields;
   awr?: SavedValue;
   resourcePlans?: SavedValue;
 }
@@ -145,8 +147,12 @@ const tables: DeltaSection = {
     const droppedTables = [...factoryTables.keys()]
       .filter((k) => !liveTables.has(k))
       .map((k) => ({ schema: k.slice(0, k.indexOf('.')), name: k.slice(k.indexOf('.') + 1) }));
+    const captured = [...changed, ...tablesAddedToSystemSchemas(live, factory)];
+    const sealedTables = captured.filter((t) => live.storage.encryptsRowsOf(t.schema, t.name)).flatMap((t) => live.storage.serializeTable(t.schema, t.name) ?? []);
+    const sealedNames = new Set(sealedTables.map((t) => `${t.schema}.${t.table}`));
     return {
-      dump: { ...dump, tables: [...changed, ...tablesAddedToSystemSchemas(live, factory)] },
+      dump: { ...dump, tables: captured.filter((t) => !sealedNames.has(`${t.schema}.${t.name}`)) },
+      ...(sealedTables.length > 0 ? { sealedTables } : {}),
       ...(droppedTables.length > 0 ? { droppedTables } : {}),
     };
   },
@@ -156,6 +162,7 @@ const tables: DeltaSection = {
     }
     const parsed = DataPumpEngine.parse(JSON.stringify(delta.dump));
     if (parsed) new DataPumpEngine(db).import(parsed, { tableExistsAction: 'REPLACE' });
+    for (const sealed of delta.sealedTables ?? []) db.storage.loadSegment(sealed);
   },
 };
 
@@ -411,8 +418,12 @@ const SECURITY_STORES: readonly SecurityStore[] = [
     fields: [
       'stmtAuditOpts', 'objAuditOpts', 'defaultObjectAudit', 'fgaPolicies', 'proxyUsers', 'proxyOnlyUsers', 'externalNames', 'defaultRoleSpecs',
       'rlsPolicies', 'rlsPolicyGroups', 'rlsPolicyContexts', 'dvRealms', 'dvRoles', 'dvRealmAuth', 'dvCommandRules', 'dvFactors',
-      'dbLinks', 'directories', 'auditManagement',
+      'dbLinks', 'directories',
     ],
+  },
+  {
+    name: 'auditManagement', hostIn: (db) => db.catalog.auditManagement ?? undefined,
+    fields: ['initialized', 'properties', 'lastArchive', 'locations', 'jobs', 'events'],
   },
   { name: 'unifiedPolicies', hostIn: (db) => db.catalog.unifiedPolicies, fields: ['policies', 'contexts'] },
   { name: 'logins', hostIn: (db) => db.catalog.getSecurityEngine()?.loginTracker, fields: ['attempts'] },
@@ -476,8 +487,22 @@ const resourcePlans: DeltaSection = {
   },
 };
 
+const AUDIT_TRAILS = ['auditTrail', 'fgaTrail', 'unifiedAuditTrail'] as const;
+
+const auditTrails: DeltaSection = {
+  capture(live, factory) {
+    const changed = changedFields(
+      { host: live.catalog, provisionedAt: live.catalog.provisionedAt }, { host: factory.catalog, provisionedAt: factory.catalog.provisionedAt }, AUDIT_TRAILS,
+    );
+    return Object.keys(changed).length === 0 ? {} : { auditTrails: changed };
+  },
+  restore(db, delta) {
+    adoptFields(db.catalog, delta.auditTrails ?? {}, AUDIT_TRAILS);
+  },
+};
+
 const SECTIONS: readonly DeltaSection[] = [
-  profiles, roles, accounts, tablespaces, quotas, tables, schemaObjects, grants, parameters, services, contexts, security, scheduler, workloadRepository, resourcePlans,
+  profiles, roles, accounts, tablespaces, quotas, tables, schemaObjects, grants, parameters, services, contexts, security, scheduler, workloadRepository, resourcePlans, auditTrails,
 ];
 
 const LAST_STORAGE_SECTION = tables;
@@ -492,8 +517,10 @@ export function captureOracleDelta(live: OracleDatabase, factory: OracleDatabase
 }
 
 export function restoreOracleDelta(db: OracleDatabase, delta: OracleDelta, storageRestored: () => void = () => undefined): void {
+  const factoryTrails = Object.fromEntries(AUDIT_TRAILS.map((name) => [name, saved((db.catalog as unknown as Record<string, unknown>)[name])]));
   db.instance.systemTriggers.withoutFiring(() => {
     for (const section of SECTIONS) {
+      if (section === auditTrails) adoptFields(db.catalog, factoryTrails, AUDIT_TRAILS);
       section.restore(db, delta);
       if (section === LAST_STORAGE_SECTION) storageRestored();
     }

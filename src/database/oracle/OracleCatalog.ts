@@ -60,6 +60,10 @@ import { hostNowDate } from './time/OracleHostClock';
 const PASSWORD_FILE_MODE = 0o640;
 
 /** Stored PL/SQL unit shape (avoids circular import with OracleDatabase) */
+export const UNIFIED_AUDIT_OWNER = 'AUDSYS';
+export const UNIFIED_AUDIT_VIEW = 'UNIFIED_AUDIT_TRAIL';
+export const UNIFIED_AUDIT_TABLE = 'AUD$UNIFIED';
+
 export interface StoredUnit {
   schema: string; name: string; type: string;
   parameters: Array<{ name: string; mode: string; dataType: string; defaultValue?: string }>;
@@ -179,6 +183,7 @@ export interface AuditEntryCore {
   returncode: number;
   privUsed: string | null;
   sqlText: string | null;
+  sqlBind?: string | null;
   statementType: string | null;
 }
 
@@ -304,6 +309,7 @@ export interface FgaAuditRecord {
   objectName: string;
   policyName: string;
   sqlText: string | null;
+  sqlBind?: string | null;
   statementType: string;
   trail?: 'DB' | 'XML';
   scn?: number | null;
@@ -1375,6 +1381,10 @@ export class OracleCatalog extends BaseCatalog {
     );
   }
 
+  forgetFgaPolicies(objectSchema: string, objectName: string): void {
+    this.fgaPolicies = this.fgaPolicies.filter(policy => policy.objectSchema.toUpperCase() !== objectSchema.toUpperCase() || policy.objectName.toUpperCase() !== objectName.toUpperCase());
+  }
+
   getFgaPolicies(): readonly FgaPolicy[] { return this.fgaPolicies; }
 
   /** Record an FGA audit hit (matching policy executed). */
@@ -1941,6 +1951,8 @@ export class OracleCatalog extends BaseCatalog {
       return reach === 'granted' ? withRealColumnTypes(upper, internal) : null;
     }
 
+    if (upper === UNIFIED_AUDIT_VIEW && !this.canReadUnifiedAuditTrail(currentUser, enabledRoles ?? null)) return null;
+
     // Generic catalog views registered by `views/*.ts` (PRODUCT_COMPONENT_VERSION,
     // NLS_DATABASE_PARAMETERS, UNIFIED_AUDIT_TRAIL, …).
     const fromRegistry = queryView(upper, {
@@ -2043,7 +2055,16 @@ export class OracleCatalog extends BaseCatalog {
     const upper = name.toUpperCase();
     if (/^DBA_/.test(upper)) return this.canAccessDictionaryViews(user.toUpperCase());
     if (/^G?V\$/.test(upper)) return this.canAccessFixedView(user.toUpperCase(), upper);
+    if (upper === UNIFIED_AUDIT_VIEW) return this.canReadUnifiedAuditTrail(user, null);
     return true;
+  }
+
+  canReadUnifiedAuditTrail(user: string, enabledRoles: ReadonlySet<string> | null): boolean {
+    const privileges = this.getSecurityEngine()?.privileges;
+    const upper = user.toUpperCase();
+    return upper === 'SYS' || upper === UNIFIED_AUDIT_OWNER || privileges === undefined
+      || privileges.hasSystemPrivilege(upper, 'SELECT ANY DICTIONARY', enabledRoles)
+      || ['READ', 'SELECT'].some(privilege => privileges.objectPrivilegeSource(upper, privilege, UNIFIED_AUDIT_OWNER, UNIFIED_AUDIT_VIEW, enabledRoles) !== null);
   }
 
   canDescribeSysPackage(user: string, name: string, grantees: readonly string[]): boolean {
@@ -2137,7 +2158,7 @@ export class OracleCatalog extends BaseCatalog {
     // Built-in catalog views — SYS-owned, marked ORACLE_MAINTAINED.
     // Use the instance's runtime startedAt as the creation timestamp so
     // it matches V$INSTANCE.STARTUP_TIME on a real database.
-    const builtinCreated = new Date(this.instance.getRuntimeState().startedAt);
+    const builtinCreated = this.instance.createdAt;
     let viewIdx = 0;
     for (const v of this.mergedCatalogViews().values()) {
       const created = builtinCreated;

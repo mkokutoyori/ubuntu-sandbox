@@ -28,7 +28,10 @@ import type { HostCapableDevice } from '@/network';
 import type { ClientProgram } from '@/network/equipment/HostCapabilities';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { ORACLE_CONFIG, ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import { readNativeServicesOffer } from '@/network/oracle-net/native/NativeServiceOffer';
 import { secureOracleNetTransport } from '@/network/oracle-net/OracleNetTls';
+import type { ClientFiles } from '@/database/oracle/commands/ClientFiles';
+import { credentialFor } from '@/network/oracle-net/mkstore';
 import { AUTO_LOGIN_FILE, parseWallet } from '@/network/oracle-net/OracleWallet';
 import { findEquipmentByIp } from '@/shell/hostResolution';
 import { isPathReachable } from '@/network/devices/linux/network/HostLookup';
@@ -271,8 +274,6 @@ function resolveByDialing(
 ): { ok: true; db: OracleDatabase; remote: boolean; session?: OracleNetSession }
   | { ok: false; error: string } {
   const unknownHost = { ok: false as const, error: 'ORA-12545: Connect failed because target host or object does not exist' };
-  const verdict = tnsWireVerdict(localDevice, host, port);
-  if (verdict !== null) return { ok: false, error: verdict };
   const dialed = openOracleNetSession(localDevice, host, port, service, protocol, client);
   if (dialed.ok === false) return { ok: false, error: dialed.error };
   const peer = identifyOverOracleNet(dialed.session);
@@ -284,7 +285,9 @@ function resolveByDialing(
   return { ok: true, db: getDb(answering.getId()), remote: true, session: dialed.session };
 }
 
-const localAddressOf = (host: string): string => IPAddress.tryParse(host)?.toString() ?? '127.0.0.1';
+const LOOPBACK_ADDRESS = '127.0.0.1';
+
+const localAddressOf = (localDevice: HostCapableDevice, host: string): string => resolveClientHost(localDevice, host) ?? LOOPBACK_ADDRESS;
 
 function resolveOneAddress(
   localDevice: HostCapableDevice,
@@ -322,12 +325,6 @@ function resolveOneAddress(
     return { ok: false, error: ORACLE_ERRORS.ORA_12541 };
   }
 
-  // The SYN to the listener crosses the target host's INPUT firewall
-  // before any TNS negotiation. A blocked TCP 1521 must therefore look
-  // exactly as it does on a real host: a DROP silently swallows the SYN
-  // (client times out → ORA-12170), a REJECT actively refuses it
-  // (indistinguishable from no listener → ORA-12541). Local bequest
-  // connections never traverse the network, so they are exempt.
   if (remote) {
     const dstIP = /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ? host : (primaryIpv4(target) ?? host);
     const srcIP = primaryIpv4(localDevice) ?? '0.0.0.0';
@@ -339,36 +336,33 @@ function resolveOneAddress(
     if (!isPathReachable(srcIP, dstIP, localDevice)) {
       return { ok: false, error: 'ORA-12170: TNS:Connect timeout occurred' };
     }
-
-    const fwHost = target as unknown as {
-      firewallAcceptsInboundTcp?: (srcIP: string, dstIP: string, dstPort: number) => 'accept' | 'drop' | 'reject';
-    };
-    if (typeof fwHost.firewallAcceptsInboundTcp === 'function') {
-      const verdict = fwHost.firewallAcceptsInboundTcp(srcIP, dstIP, port);
-      if (verdict === 'drop') {
-        return { ok: false, error: 'ORA-12170: TNS:Connect timeout occurred' };
-      }
-      if (verdict === 'reject') {
-        return { ok: false, error: ORACLE_ERRORS.ORA_12541 };
-      }
-    }
-  }
-
-  if (remote) {
-    const verdict = tnsWireVerdict(localDevice, /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ? host : primaryIpv4(target), port);
-    if (verdict !== null) return { ok: false, error: verdict };
   }
 
   const db = getDb(target.getId());
   if (db.instance.listenerServing(port, protocol) === null) {
     return { ok: false, error: ORACLE_ERRORS.ORA_12541 };
   }
-  const dstIp = !remote ? localAddressOf(host) : /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ? host : (primaryIpv4(target) ?? host);
+  const dstIp = !remote ? localAddressOf(localDevice, host) : /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ? host : (primaryIpv4(target) ?? host);
   const handshake = openOracleNetSession(localDevice, dstIp, port, service, protocol, client);
   if (handshake.ok === false) {
     return { ok: false, error: handshake.error };
   }
   return { ok: true, db, remote, session: handshake.session };
+}
+
+export type StoredLogon = { readonly username: string; readonly password: string } | { readonly error: string };
+
+export function storedLogonFor(localDevice: HostCapableDevice, connectString: string): StoredLogon | null {
+  const sqlnet = clientConfigFile(localDevice, 'sqlnet.ora') ?? '';
+  const location = netParameter(sqlnet, 'WALLET_LOCATION')?.value;
+  if (location === undefined || netParameter(sqlnet, 'SQLNET.WALLET_OVERRIDE')?.value.toUpperCase() !== 'TRUE') return null;
+  const directory = /DIRECTORY\s*=\s*([^)\s]+)/i.exec(location)?.[1] ?? '';
+  const callersFiles = (localDevice as unknown as { oracleClientFiles?: () => ClientFiles }).oracleClientFiles?.();
+  const read = callersFiles?.read ?? ((path: string): string | null => localDevice.readFileForEditor?.(path) ?? null);
+  const wallet = parseWallet(read(`${directory}/${AUTO_LOGIN_FILE}`));
+  if (wallet === null) return { error: ORACLE_ERRORS.ORA_12578 };
+  const credential = credentialFor(wallet, connectString);
+  return credential === undefined ? null : { username: credential.username, password: credential.password };
 }
 
 function secureTransportOf(localDevice: HostCapableDevice, host: string): OracleNetTransport | null {
@@ -419,7 +413,12 @@ function oracleNetClientFor(localDevice: HostCapableDevice, dstIp: string, port:
       return socket;
     },
   };
-  return { client: new OracleNetClient(observed), port: portNumber, explained: (error) => (handshakeFailed ? ORACLE_ERRORS.ORA_29024 : error) };
+  const explained = (error: string): string => {
+    const verdict = error === ORACLE_ERRORS.ORA_12541 ? tnsWireVerdict(localDevice, dstIp, port) : null;
+    return verdict ?? (handshakeFailed ? ORACLE_ERRORS.ORA_29024 : error);
+  };
+  const services = readNativeServicesOffer(clientConfigFile(localDevice, 'sqlnet.ora'), 'CLIENT');
+  return { client: new OracleNetClient(observed, services, protocol === 'tcps'), port: portNumber, explained };
 }
 
 function openOracleNetSession(
@@ -445,7 +444,27 @@ function openOracleNetSession(
 }
 
 export function clientAddressOf(localDevice: HostCapableDevice, host: string): string | null {
-  return isLocalAddress(localDevice, host) ? localAddressOf(host) : resolveClientHost(localDevice, host);
+  return isLocalAddress(localDevice, host) ? localAddressOf(localDevice, host) : resolveClientHost(localDevice, host);
+}
+
+export interface ResolvedTarget {
+  readonly descriptor: TnsDescriptor;
+  readonly heading: readonly string[];
+  readonly text: string;
+}
+
+export function directHostTarget(device: HostCapableDevice, identifier: string, methods: readonly NamingMethod[]): ResolvedTarget | null {
+  if (!namesHostsDirectly(methods)) return null;
+  const bareHost = !/[/:]/.test(identifier);
+  const descriptor = parseConnectIdentifier(device, bareHost ? `//${identifier}:${ORACLE_CONFIG.PORT}` : identifier);
+  const address = descriptor === null ? null : clientAddressOf(device, descriptor.host);
+  if (descriptor === null || address === null) return null;
+  const service = identifier.replace(/^(tcps?:)?\/\//i, '').split('/')[1] ?? '';
+  return {
+    descriptor,
+    heading: [`Used ${methods.includes('EZCONNECT') ? 'EZCONNECT' : 'HOSTNAME'} adapter to resolve the alias`],
+    text: `(DESCRIPTION=(CONNECT_DATA=(SERVICE_NAME=${service}))(ADDRESS=(PROTOCOL=${descriptor.protocol ?? 'tcp'})(HOST=${address})(PORT=${descriptor.port})))`,
+  };
 }
 
 export function listenerAcceptsConnection(localDevice: HostCapableDevice, host: string, port: number): boolean {
@@ -456,12 +475,18 @@ export function listenerAcceptsConnection(localDevice: HostCapableDevice, host: 
 export function pingOracleListener(localDevice: HostCapableDevice, host: string, port: number, protocol: TnsProtocol = 'tcp'): string | null {
   const address = clientAddressOf(localDevice, host);
   if (address === null) return ORACLE_ERRORS.ORA_12545;
-  const verdict = tnsWireVerdict(localDevice, address, port);
-  if (verdict !== null) return verdict;
   const dial = oracleNetClientFor(localDevice, address, port, protocol, localDevice.clientProgram?.() ?? null);
   if ('error' in dial) return dial.error;
   const failure = dial.client.ping(new IPAddress(address), dial.port);
   return failure === null ? null : dial.explained(failure);
+}
+
+export function administerRemoteListener(localDevice: HostCapableDevice, host: string, port: number, command: string, listener: string): string {
+  const address = clientAddressOf(localDevice, host);
+  if (address === null) return ORACLE_ERRORS.ORA_12545;
+  const dial = oracleNetClientFor(localDevice, address, port, 'tcp', null);
+  if ('error' in dial) return dial.error;
+  return dial.explained(dial.client.administer(new IPAddress(address), dial.port, { command, hostName: localDevice.getHostname(), listener }));
 }
 
 /**

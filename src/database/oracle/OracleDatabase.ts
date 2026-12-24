@@ -26,7 +26,7 @@ import {
 } from './time/OracleTimeZone';
 import { OracleStorage } from './OracleStorage';
 import { parseDatafileImage } from './storage/DatafileImage';
-import { OracleCatalog, type AuditRecordContext, type DependentsScope, type LogoffStatistics, type PackageMemberRow } from './OracleCatalog';
+import { OracleCatalog, UNIFIED_AUDIT_OWNER, type AuditRecordContext, type DependentsScope, type LogoffStatistics, type PackageMemberRow } from './OracleCatalog';
 import { sysOperationsAudited, type OsAuditProcess } from './security/audit/OsAuditTrail';
 import { sysAuditRecord, type SysAuditFields } from './security/audit/OsAuditFile';
 import {
@@ -111,6 +111,7 @@ import { FraudScenarioSimulator } from './security/audit/FraudScenarioSimulator'
 import { builtinPackageRegistry } from './packages';
 import { runDataPumpJob } from './datapump/DataPumpJob';
 import { UtlFileEngine } from './UtlFileEngine';
+import { UtlNetworkEngine, type ServerNetwork } from './network/UtlNetworkEngine';
 import { DynamicSqlCursors, type DynamicSqlServices } from './plsql/DynamicSqlCursors';
 import { DBMS_SQL_CONSTANTS, DBMS_SQL_MEMBERS, isDynamicSqlFunction } from './plsql/DbmsSqlPackage';
 import { blockCompilationMessage } from './plsql/blockCompilationMessage';
@@ -130,6 +131,7 @@ import { PlanGenerator } from './plan/PlanGenerator';
 import { PlsqlException, findPredefinedException } from './plsql/PlsqlException';
 import { runAnonymousBlockSteps, runBlockWithVariables, PlsqlInterpreter, type PlsqlRunOutcome } from './plsql';
 import type { PlsqlHost, StoredUnitLike, Scalar, PackageSection, PackageRuntimeHandle, PackageSessionState } from './plsql';
+import type { StaticCursor } from './plsql/staticSqlText';
 import { compilePackageSection, declarationNames } from './plsql';
 import type { Declaration, TypeRef } from './plsql/PlsqlAst';
 import { renderDateFormat } from './functions/dateFormatModel';
@@ -294,7 +296,7 @@ function withPlainUnitHeader(sql: string): string {
   return sql.replace(QUOTED_CODE_UNIT_NAME, (_whole, create: string, name: string) => create + name.replace(/"/g, ''));
 }
 
-const INSTANCE_DOWN_LINES = [ORACLE_ERRORS.ORA_01034, ORACLE_ERRORS.ORA_27101, ...missingFileOsLines(4376), osAdditionalInformation(1135834575)];
+export const INSTANCE_DOWN_LINES = [ORACLE_ERRORS.ORA_01034, ORACLE_ERRORS.ORA_27101, ...missingFileOsLines(4376), osAdditionalInformation(1135834575)];
 const LOGON_WITHOUT_SESSION = ['Process ID: 0', 'Session ID: 0 Serial number: 0'];
 
 const SESSION_ONLY_PARAMETERS: ReadonlySet<string> = new Set(['SERVEROUTPUT', 'CURRENT_SCHEMA', 'CONTAINER', 'TIME_ZONE', 'SQL_TRACE', 'EVENTS', 'ISOLATION_LEVEL', 'CONSTRAINTS', 'CONSTRAINT', 'EDITION', 'FLAGGER', 'TRACEFILE_IDENTIFIER', 'RECYCLEBIN', 'DDL_LOCK_TIMEOUT', 'COMMIT_WAIT', 'COMMIT_LOGGING', 'PLSQL_WARNINGS']);
@@ -431,18 +433,23 @@ export class OracleDatabase implements SqlCommandHost {
       drainServiceSessions: (service, termination, seconds) => this.drainServiceSessions(service, termination, seconds),
       runDataPumpJob: (user, request) => runDataPumpJob(this, user, request),
       evaluateTimestamp: expression => this.evaluateTimestamp(expression),
-      relationColumns: (schema, relation) => this.executeSql(this.auditEvaluator('SYS'), `SELECT * FROM "${schema}"."${relation}" WHERE 1 = 0`).columns,
+      relationColumns: (schema, relation) => this.evaluatedInternally('SYS', `SELECT * FROM "${schema}"."${relation}" WHERE 1 = 0`).columns,
       evaluateCondition: (condition, user) => this.evaluateCondition(condition, user),
     };
   }
 
+  private evaluatedInternally(user: string, query: string): ResultSet {
+    const evaluator = this.auditEvaluator(user);
+    return evaluator.withoutAudit(() => this.executeSql(evaluator, query));
+  }
+
   private evaluateCondition(condition: string, user: string): boolean {
-    const result = this.executeSql(this.auditEvaluator(user), `SELECT COUNT(*) FROM DUAL WHERE (${condition})`);
+    const result = this.evaluatedInternally(user, `SELECT COUNT(*) FROM DUAL WHERE (${condition})`);
     return Number(result.rows[0]?.[0] ?? 0) > 0;
   }
 
   private evaluateTimestamp(expression: string): Date | null {
-    const result = this.executeSql(this.auditEvaluator('SYS'), `SELECT CAST((${expression}) AS TIMESTAMP) FROM DUAL`);
+    const result = this.evaluatedInternally('SYS', `SELECT CAST((${expression}) AS TIMESTAMP) FROM DUAL`);
     const cell = result.rows[0]?.[0];
     if (cell instanceof Date) return cell;
     const parsed = new Date(String(cell));
@@ -457,18 +464,19 @@ export class OracleDatabase implements SqlCommandHost {
 
   private readonly auditManagement = new AuditManagement({
     now: () => hostNowDate(),
+    tablespaceType: name => this.storage.getTablespace(name)?.type,
     purge: (trail, before) => trail === 'AUD_STD' ? this.catalog.purgeAuditTrail(before)
       : trail === 'FGA_STD' ? this.catalog.purgeFgaTrail(before) : this.catalog.purgeUnifiedTrail(before),
     purgeFiles: (extension, before) => this.auditFilePurger?.(extension, before) ?? 0,
     createJob: job => this.scheduler.createJob({
-      owner: 'SYS', jobName: job.name, jobType: 'PLSQL_BLOCK', enabled: job.enabled,
-      jobAction: `BEGIN DBMS_AUDIT_MGMT.CLEAN_AUDIT_TRAIL(DBMS_AUDIT_MGMT.${AuditManagement.symbolOf(job.trail)}, ${job.useLastArchiveTimestamp ? 'TRUE' : 'FALSE'}); END;`,
+      owner: UNIFIED_AUDIT_OWNER, jobName: job.name, jobType: 'PLSQL_BLOCK', enabled: job.enabled,
+      jobAction: `BEGIN AUDSYS.DBMS_AUDIT_MGMT.CLEAN_AUDIT_TRAIL(${AuditManagement.codeOf(job.trail)}, ${job.useLastArchiveTimestamp ? 'TRUE' : 'FALSE'}, 1);  END;`,
       repeatInterval: `FREQ=HOURLY;INTERVAL=${job.intervalHours}`,
-      comments: 'Audit trail purge job',
+      comments: `Audit clean job = '${job.name}'`,
     }),
-    dropJob: name => { this.scheduler.dropJob('SYS', name); },
-    setJobEnabled: (name, enabled) => { if (enabled) this.scheduler.enableJob('SYS', name); else this.scheduler.disableJob('SYS', name); },
-    setJobInterval: (name, hours) => { this.scheduler.setAttribute('SYS', name, 'repeat_interval', `FREQ=HOURLY;INTERVAL=${hours}`); },
+    dropJob: name => { this.scheduler.dropJob(UNIFIED_AUDIT_OWNER, name); },
+    setJobEnabled: (name, enabled) => { if (enabled) this.scheduler.enableJob(UNIFIED_AUDIT_OWNER, name); else this.scheduler.disableJob(UNIFIED_AUDIT_OWNER, name); },
+    setJobInterval: (name, hours) => { this.scheduler.setAttribute(UNIFIED_AUDIT_OWNER, name, 'repeat_interval', `FREQ=HOURLY;INTERVAL=${hours}`); },
   });
 
   /**
@@ -491,13 +499,18 @@ export class OracleDatabase implements SqlCommandHost {
     const executor = new OracleExecutor(this.storage, this.catalog, this.instance, context);
     executor.setCommandHost(this);
     executor.setDatabaseRef(this);
+    executor.utlNetwork = this.networkPackagesOf(executor);
     executor.refreshMaterializedView(o, name, complete);
   }
 
   runFgaHandler(executor: BaseExecutor, handlerSchema: string, handlerModule: string, objectSchema: string, objectName: string, policyName: string): void {
     const target = handlerModule.includes('.') || handlerSchema === '' ? handlerModule : `${handlerSchema}.${handlerModule}`;
-    const result = this.executeSql(executor as OracleExecutor, `BEGIN ${target}('${objectSchema}', '${objectName}', '${policyName}'); END;`);
-    if (!result.isQuery && result.message && /^\s*(ORA-|PLS-)\d/.test(result.message)) throw new Error(result.message);
+    const session = executor as OracleExecutor;
+    const call = `BEGIN ${target}('${objectSchema}', '${objectName}', '${policyName}'); END;`;
+    const result = session.withDefinerRights(handlerSchema || objectSchema, () => this.executeSql(session, call));
+    if (result.isQuery || !result.message || !/^\s*(ORA-|PLS-)\d/.test(result.message)) return;
+    const message = `${ORACLE_ERRORS.ORA_28144}\n${result.message.trim()}`;
+    throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
   }
 
   instanceDownLines(): readonly string[] {
@@ -533,6 +546,7 @@ export class OracleDatabase implements SqlCommandHost {
     const evaluator = new OracleExecutor(this.storage, this.catalog, this.instance, context);
     evaluator.setCommandHost(this);
     evaluator.setDatabaseRef(this);
+    evaluator.utlNetwork = this.networkPackagesOf(evaluator);
     return evaluator;
   }
 
@@ -820,6 +834,21 @@ export class OracleDatabase implements SqlCommandHost {
     return this.sessions.get(sid);
   }
 
+  private serverNetwork: ServerNetwork | null = null;
+
+  setServerNetwork(network: ServerNetwork): void {
+    this.serverNetwork = network;
+  }
+
+  private networkPackagesOf(executor: OracleExecutor): UtlNetworkEngine {
+    return new UtlNetworkEngine(() => this.serverNetwork, {
+      mayExecute: packageName => executor.mayExecutePackage(packageName),
+      allows: (host, port, privileges) => executor.mayReach(host, port, privileges),
+    });
+  }
+
+  private readonly logonPasswords = new Map<number, string>();
+
   private readonly utlFiles = new WeakMap<OracleExecutor, UtlFileEngine>();
   private readonly dynamicSql = new WeakMap<OracleExecutor, DynamicSqlCursors>();
 
@@ -914,6 +943,8 @@ export class OracleDatabase implements SqlCommandHost {
       transport: s.transport,
       authenticationType: s.authenticationType,
       clientCharacterSet: s.clientCharacterSet,
+      networkServices: s.networkServices,
+      networkProtocol: s.networkProtocol,
       userenv: (attribute: string) => s.userenv(attribute),
     })));
     // Resource Manager — active consumer-group switcher reacting to
@@ -1102,6 +1133,7 @@ export class OracleDatabase implements SqlCommandHost {
         osCtx,
       };
       this.connections.set(sid, connInfo);
+      if (proxyUser === undefined) this.logonPasswords.set(sid, password);
 
       // Register session in SecurityEngine with the same sid/serial used by OracleDatabase
       const sessionId = String(sid);
@@ -1152,6 +1184,7 @@ export class OracleDatabase implements SqlCommandHost {
       executor.setSessionId(String(sid));
       executor.setCommandHost(this);
       executor.setDatabaseRef(this);
+      executor.utlNetwork = this.networkPackagesOf(executor);
       connInfo.executor = executor;
       this.fireLogonTriggers(sid, executor, transport === 'tcp' ? osCtx.clientIp ?? null : null);
       return { sid, executor, previousLogon };
@@ -1255,6 +1288,7 @@ export class OracleDatabase implements SqlCommandHost {
       executor.setSessionId(String(sid));
       executor.setCommandHost(this);
       executor.setDatabaseRef(this);
+      executor.utlNetwork = this.networkPackagesOf(executor);
       connInfo.executor = executor;
       if (auth?.followsStartup !== true) this.fireLogonTriggers(sid, executor, connInfo.transport === 'tcp' ? osCtx.clientIp ?? null : null);
       return { sid, executor };
@@ -1329,6 +1363,7 @@ export class OracleDatabase implements SqlCommandHost {
       executor.setSessionId(String(sid));
       executor.setCommandHost(this);
       executor.setDatabaseRef(this);
+      executor.utlNetwork = this.networkPackagesOf(executor);
       connInfo.executor = executor;
       if (auth?.followsStartup !== true) this.fireLogonTriggers(sid, executor, connInfo.transport === 'tcp' ? osCtx.clientIp ?? null : null);
       return { sid, executor };
@@ -1344,6 +1379,8 @@ export class OracleDatabase implements SqlCommandHost {
       const triggerFailure = ending === 'LOGOFF' ? this.fireLogoffTriggers(conn?.executor) : null;
       if (conn) {
         if (conn.executor) this.utlFiles.get(conn.executor)?.endSession();
+        conn.executor?.utlNetwork?.endSession();
+        this.logonPasswords.delete(sid);
         if (ending === 'LOGOFF') conn.executor?.commitOnLogoff();
         else {
           conn.executor?.rollbackOnDeadConnection();
@@ -2192,7 +2229,7 @@ export class OracleDatabase implements SqlCommandHost {
       const limit = ctx.serverOutputLimit;
       used += length;
       if (ctx.serverOutput && typeof limit === 'number' && used > limit) {
-        throw new Error(`ORA-20000: ORU-10027: buffer overflow, limit of ${limit} bytes\nORA-06512: at "SYS.DBMS_OUTPUT", line 32\nORA-06512: at "SYS.DBMS_OUTPUT", line 145\nORA-06512: at "SYS.DBMS_OUTPUT", line 167`);
+        throw new Error(`ORA-20000: ORU-10027: buffer overflow, limit of ${limit} bytes\nORA-06512: at "SYS.DBMS_OUTPUT", line 32\nORA-06512: at "SYS.DBMS_OUTPUT", line 97\nORA-06512: at "SYS.DBMS_OUTPUT", line 112`);
       }
     };
     const host: PlsqlHost = {
@@ -2229,10 +2266,10 @@ export class OracleDatabase implements SqlCommandHost {
         const args = found.length !== null ? [found.length] : found.precision !== null ? [found.precision, ...(found.scale !== null ? [found.scale] : [])] : [];
         return { form: found.collType === 'VARRAY' ? 'varray' : 'table', element: { name: found.elemTypeName, args }, indexed: false, limit: found.upperBound };
       },
-      runSql: (s: string, cursorText?: string) => {
+      runSql: (s: string, cursor?: StaticCursor) => {
         let r: ReturnType<typeof this.executeSql>;
         try {
-          r = executor.runRecursive(() => executor.withStaticCursorText(cursorText, () => this.executeSql(executor, s)));
+          r = executor.runRecursive(() => executor.withStaticCursor(cursor, () => this.executeSql(executor, s)));
         } catch (error) {
           if (error instanceof ParserError) {
             const { message } = locateStatementError(s, s, error, relationCatalogOf(this, executor, ctx.currentSchema));
@@ -2254,11 +2291,11 @@ export class OracleDatabase implements SqlCommandHost {
           columnMeta: r.columns,
         };
       },
-      runSqlReturning: (s: string, cursorText?: string) => {
+      runSqlReturning: (s: string, cursor?: StaticCursor) => {
         executor.returningCollector = [];
         executor.returningTypes = [];
         try {
-          const r = host.runSql(s, cursorText);
+          const r = host.runSql(s, cursor);
           return { affectedRows: r.affectedRows ?? 0, returned: withDateTimes({ columns: executor.returningTypes.map(dataType => ({ name: '', dataType })), rows: executor.returningCollector }) };
         } finally {
           executor.returningCollector = null;
@@ -2297,6 +2334,7 @@ export class OracleDatabase implements SqlCommandHost {
       callBuiltin: (name: string, argumentsText: string, callingUnit: string | null) =>
         this.routeBuiltinPackageCall(executor, argumentsText ? `${name}(${argumentsText})` : `${name}`, output, callingUnit),
       utlFile: this.utlFileOf(executor),
+      utlNetwork: executor.utlNetwork,
       returnResult: cursor => executor.noteImplicitResult({ isQuery: true, columns: (cursor.columnMeta ?? []) as ColumnMeta[], rows: (cursor.rows ?? []).slice(cursor.position + 1).map(row => row.map(cell => this.scalarToCell(cell))) as Row[] }),
       columnType: dottedName => this.anchoredColumnType((ctx.currentSchema ?? 'SYS').toUpperCase(), dottedName),
       beginAutonomousScope: () => executor.beginAutonomousScope(),
@@ -2346,7 +2384,7 @@ export class OracleDatabase implements SqlCommandHost {
         const block = blockWithVariables(source);
         const variables = new Map([...binds].map(([name, bind]) => [block.variables.get(name) ?? name, bind]));
         executor.sqlplusBinds = variables;
-        try { host.runSql(block.source, source); } finally { executor.sqlplusBinds = outer; }
+        try { host.runSql(block.source, { text: source, binds: [] }); } finally { executor.sqlplusBinds = outer; }
       },
       openCursorLimit: () => Number(this.instance.getParameter('open_cursors') ?? '300'),
     };
@@ -2475,7 +2513,7 @@ export class OracleDatabase implements SqlCommandHost {
     const res = this.dbLinkResolver(link.host, { pid: this.instance.getServerProcess(sid)?.pid ?? 0, name: 'oracle', user: 'oracle' });
     if (res.ok === false) throw new Error(res.error);
     const username = link.username ?? currentUser;
-    const password = link.password ?? '';
+    const password = link.password ?? this.logonPasswords.get(sid) ?? '';
     const { terminal } = this.connections.get(sid)?.osCtx ?? DEFAULT_OS_CONTEXT;
     return openDbLinkSession(res, username, password, {
       ...DEFAULT_OS_CONTEXT, terminal, hostname: this.instance.hostName(), program: `oracle@${this.instance.hostName()} (TNS V1-V3)`, clientPid: this.instance.getServerProcess(sid)?.pid,
@@ -2528,7 +2566,7 @@ export class OracleDatabase implements SqlCommandHost {
     const schema = ((executor as OracleExecutor).getContext().currentSchema ?? 'SYS').toUpperCase();
     const dot = name.lastIndexOf('.');
     if (eventFunction(name.toUpperCase()) !== undefined || isDynamicSqlFunction(name)) return true;
-    if (dot > 0) return this.packageDeclaresFunction(executor as OracleExecutor, name.slice(0, dot), name.slice(dot + 1));
+    if (dot > 0 && this.packageDeclaresFunction(executor as OracleExecutor, name.slice(0, dot), name.slice(dot + 1))) return true;
     return this.resolveStoredUnit(schema, name)?.type === 'FUNCTION';
   }
 
@@ -2676,7 +2714,14 @@ export class OracleDatabase implements SqlCommandHost {
     return this.storedUnits.get(`${target.schema}.${target.name}`);
   }
 
-  private routeBuiltinPackageCall(executor: OracleExecutor, call: string, output: string[], callingUnit: string | null): boolean {
+  private withoutPackageOwner(call: string): string {
+    const [qualifier, owner, packageName] = /^([A-Z_][\w$#]*)\.([A-Z_][\w$#]*)\./i.exec(call) ?? [];
+    if (qualifier === undefined || !builtinPackageRegistry.hasPackage(packageName)) return call;
+    return owner.toUpperCase() === (mandatorilyAuditedPackageOwner(packageName) ?? 'SYS') ? call.slice(owner.length + 1) : call;
+  }
+
+  private routeBuiltinPackageCall(executor: OracleExecutor, writtenCall: string, output: string[], callingUnit: string | null): boolean {
+    const call = this.withoutPackageOwner(writtenCall);
     const upper = call.toUpperCase();
     const noVars = new Map<string, { type: string; value: import('../engine/storage/BaseStorage').CellValue }>();
     const packageName = /^([A-Z_][A-Z0-9_$#]*)\./.exec(upper)?.[1];

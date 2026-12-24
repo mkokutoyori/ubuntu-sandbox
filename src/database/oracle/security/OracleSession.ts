@@ -18,6 +18,7 @@
 
 
 
+import type { NativeServicesInUse } from '@/network/oracle-net/native/NativeChannel';
 import { DEFAULT_DDL_TRANSFORM } from '../metadata/DdlTransform';
 import { NlsSettings } from '../nls/NlsSettings';
 import { CLIENT_CHARACTER_SET_WITHOUT_NLS_LANG } from '../nls/ClientNls';
@@ -191,6 +192,7 @@ export class OracleSession {
   readonly terminal: string;
   readonly program: string;
   readonly clientCharacterSet: string;
+  readonly networkServices: NativeServicesInUse | null;
   readonly ipAddress: string | null;
   readonly networkProtocol: string | null;
   /** Source-side hostname (V$SESSION.MACHINE). */
@@ -279,9 +281,10 @@ export class OracleSession {
     this.machine = init.osContext.hostname;
     this.terminal = init.osContext.terminal;
     this.program = init.osContext.program;
+    this.networkServices = init.osContext.networkServices ?? null;
     this.clientCharacterSet = init.osContext.nls?.characterSet ?? CLIENT_CHARACTER_SET_WITHOUT_NLS_LANG;
     this.ipAddress = this.transport === 'tcp' ? init.osContext.clientIp ?? null : null;
-    this.networkProtocol = this.transport === 'tcp' ? 'tcp' : null;
+    this.networkProtocol = this.transport !== 'tcp' ? null : init.osContext.overTls === true ? 'tcps' : 'tcp';
 
     this.instanceId = init.instance.instanceId;
     this.instanceName = init.instance.instanceName;

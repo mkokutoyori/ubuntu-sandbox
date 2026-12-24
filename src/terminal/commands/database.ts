@@ -6,8 +6,10 @@
  */
 
 
+import type { CsvMarkup } from '@/database/oracle/commands/SqlPlusMarkup';
 import { PASSWORD_MANAGEMENT_SCRIPT } from '@/database/oracle/security/passwordManagementScript';
-import { localInstanceNamedBy, ORACLE_HOME_PROGRAMS, ORACLE_PROFILE_SCRIPT, type LocalInstance } from '@/database/oracle/client/LocalInstance';
+import { INVENTORY_POINTER, INVENTORY_POINTER_TEXT, OPATCH_VERSION } from '@/database/oracle/patching/HomeInventory';
+import { localInstanceNamedBy, OPATCH_DIRECTORY, ORACLE_HOME_PROGRAMS, ORACLE_PATCHING_PROGRAMS, ORACLE_PROFILE_SCRIPT, type LocalInstance } from '@/database/oracle/client/LocalInstance';
 import { spelledName } from '@/database/oracle/naming/QuotedNames';
 import type { Errno } from '@/network/core/Errno';
 import { damagedBlocksIn } from '@/database/oracle/storage/DamagedBlocks';
@@ -24,7 +26,7 @@ import type { SavedInstanceRecords } from '@/database/oracle/persistence/SavedIn
 import { forgetRmanRepository, restoreRmanRepository, savedRmanRepository, type SavedRmanRepository } from '@/terminal/subshells/rman/persistence/savedRepository';
 import { captureOracleDelta, restoreOracleDelta, type OracleDelta } from '@/database/oracle/persistence/OracleStateDelta';
 import { PasswordFile, passwordEntry, passwordVerifier } from '@/database/oracle/passwordfile/PasswordFile';
-import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, ORACLE_OS_USER, parameterFilePath, passwordFilePath } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, ORACLE_OS_USER, ORACLE_STACK_UNIT, parameterFilePath, passwordFilePath } from '@/database/oracle/OracleConfig';
 import { databaseCreationParameterFile } from '@/database/oracle/ServerParameterFile';
 import { defaultOracleConfig } from '@/database/engine/types/DatabaseConfig';
 import { controlFileBody, mergeControlFileImage, parseControlFileImage, controlFileStructureOf } from '@/database/oracle/storage/ControlFileImage';
@@ -33,6 +35,7 @@ import { ORACLE_CREATED_FILE_MODE } from '@/database/oracle/storage/OracleFileMo
 import { OracleRedoTransport } from '@/adapters/OracleRedoTransport';
 import { OracleManagedRecovery } from '@/adapters/OracleManagedRecovery';
 import type { UtlFileStatus } from '@/database/oracle/UtlFileEngine';
+import { oracleServerNetwork, type NetworkedDevice } from '@/network/oracle-net/OracleServerNetwork';
 import { answerBrokerCommand } from '@/adapters/OracleBrokerDmon';
 import { OracleControlFileAutobackup } from '@/adapters/OracleControlFileAutobackup';
 import { OracleRoleTransition } from '@/adapters/OracleRoleTransition';
@@ -45,7 +48,7 @@ import { EventBus, type IEventBus } from '@/events/EventBus';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { DeviceCatalogRegistry } from '@/terminal/subshells/rman/catalog/DeviceCatalogRegistry';
 import { reclaimableBytesInRecoveryArea } from '@/terminal/subshells/rman/policy/ReclaimableBackups';
-import { resolveOracleConnectTarget, primaryIpv4 } from './oracleNet';
+import { resolveOracleConnectTarget, storedLogonFor, primaryIpv4 } from './oracleNet';
 import { DeviceConfigRegistry } from '@/terminal/subshells/rman/session/DeviceConfigRegistry';
 import { databaseFindings } from '@/terminal/subshells/rman/core/dataRecoveryAdvisor';
 import { LinuxRmanContext } from '@/terminal/subshells/rman/integration/LinuxRmanContext';
@@ -163,6 +166,7 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     const clock = hostClockOf(dev);
     if (clock !== null) db.instance.setHostClock(clock);
     if (dev) db.instance.setHostIdentity(() => hostIdentityOf(deviceId));
+    db.instance.setHostResolver((name) => (dev as unknown as { resolveHostnameSync?: (host: string) => IPAddress | null } | undefined)?.resolveHostnameSync?.(name) ?? null);
     const processHost = dev as unknown as { spawnSystemProcess?(user: string, command: string): number; nameSystemProcess?(pid: number, comm: string): void; reapSystemProcess?(pid: number): void } | undefined;
     if (typeof processHost?.spawnSystemProcess === 'function' && typeof processHost.reapSystemProcess === 'function') {
       db.instance.setOsProcessPort({
@@ -255,6 +259,9 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     // Database links resolve their USING clause through the same Oracle
     // Net client as sqlplus@/tnsping — alias in this device's
     // tnsnames.ora or EZConnect, possibly to a remote topology host.
+    const machine = EquipmentRegistry.getInstance().getById(deviceId);
+    if (machine !== undefined) db.setServerNetwork(oracleServerNetwork(machine as unknown as NetworkedDevice));
+
     db.setDbLinkResolver((connectString, client) => {
       const local = EquipmentRegistry.getInstance().getById(deviceId);
       if (!local) {
@@ -337,7 +344,8 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     // A freshly provisioned server boots with the listener running
     // (dbstart/systemd would have started it); `lsnrctl stop` still
     // takes it down realistically (ORA-12541 on @connects).
-    db.instance.startListener();
+    const bootedHost = dev as unknown as { systemdUnitIsStopped?: (unit: string) => boolean } | undefined;
+    if (bootedHost?.systemdUnitIsStopped?.(ORACLE_STACK_UNIT) !== true) db.instance.startListener();
     // A RAC joiner shares the founding node's storage/catalog — installing
     // the demo schemas again would try to re-CREATE the same USERS/tables
     // against data that already has them.
@@ -434,6 +442,7 @@ export interface SqlPlusRun {
 export interface SqlPlusSessionOptions {
   readonly clientOnly?: boolean;
   readonly silent?: boolean;
+  readonly markup?: CsvMarkup;
   readonly restrictLevel?: SqlPlusRestrictLevel;
   readonly environment?: (name: string) => string | undefined;
 }
@@ -496,7 +505,10 @@ export function createSQLPlusSession(
   let failoverEnabled = false;
   let connectService: string | null = null;
   if (connectIdentifier === null && connArg && localInstance.kind === 'refused') netError = localInstance.error;
-  if (connectIdentifier && localDevice) {
+  const asksStoredLogon = connectIdentifier !== null && connArg.startsWith('/@');
+  const storedLogon = asksStoredLogon && localDevice ? storedLogonFor(localDevice, connectIdentifier!) : null;
+  if (storedLogon !== null && 'error' in storedLogon) netError = storedLogon.error;
+  else if (connectIdentifier && localDevice) {
     const res = resolveOracleConnectTarget(localDevice, connectIdentifier, getOracleDatabase);
     if (res.ok === false) { netError = res.error; }
     else {
@@ -531,9 +543,11 @@ export function createSQLPlusSession(
   if (localDevice) {
     session.setTnsResolver((id) =>
       resolveOracleConnectTarget(localDevice, id, getOracleDatabase));
+    session.setStoredLogons((id) => storedLogonFor(localDevice, id));
   }
 
   session.setSilent(options.silent === true);
+  if (options.markup !== undefined) session.setMarkup(options.markup);
   session.setRestrictLevel(options.restrictLevel ?? 0);
   if (options.environment !== undefined) session.setEnvironment(options.environment);
   const banner = session.getBanner(hostClockOf(localDevice) ?? DEFAULT_HOST_CLOCK);
@@ -549,6 +563,8 @@ export function createSQLPlusSession(
   if (connArg) {
     if (connArg === '/' && (asSysdba || administrativeRole !== undefined || requestedPrivilege === 'SYSASM')) {
       // sqlplus / as sysdba
+    } else if (asksStoredLogon) {
+      if (storedLogon !== null && 'username' in storedLogon) ({ username, password } = storedLogon);
     } else if (connArg.includes('/')) {
       // First slash only — EZConnect identifiers carry slashes
       // (user/pass@//host:port/service); the @-part was already
@@ -577,7 +593,7 @@ export function createSQLPlusSession(
     loginOutput = session.logOn(username || 'SYS', password, true);
   } else if (connArg === '/') {
     loginOutput = session.logOnAsOsUser();
-  } else if (username) {
+  } else if (username || asksStoredLogon) {
     loginOutput = session.logOn(username, password);
   }
 
@@ -1004,6 +1020,7 @@ Completed: ALTER DATABASE OPEN
 
     // ── Fast Recovery Area ────────────────────────────────────
     [`${ORACLE_CONFIG.FRA}/.keep`]: '',
+    '/etc/oraInst.loc': INVENTORY_POINTER_TEXT,
   };
 
   const install = (device as unknown as {
@@ -1025,8 +1042,13 @@ Completed: ALTER DATABASE OPEN
     ...Object.entries(ORACLE_HOME_PROGRAMS).map(([program, mode]): [string, string, number] => [program, binaryStubContent(program), mode]),
     ...Object.entries(ORACLE_HOME_SCRIPTS).map(([script, mode]): [string, string, number] => [script, SHIPPED_STUB_CONTENT, mode]),
   ];
-  for (const [name, content, mode] of homeFiles) {
-    const path = `${ORACLE_CONFIG.BIN_DIR}/${name}`;
+  const placed: Array<[string, string, number]> = [
+    ...homeFiles.map(([name, content, mode]): [string, string, number] => [`${ORACLE_CONFIG.BIN_DIR}/${name}`, content, mode]),
+    ...Object.entries(ORACLE_PATCHING_PROGRAMS).map(([program, mode]): [string, string, number] => [`${OPATCH_DIRECTORY}/${program}`, binaryStubContent(program), mode]),
+    [`${OPATCH_DIRECTORY}/version.txt`, `OPATCH_VERSION:${OPATCH_VERSION}\n`, 0o640],
+    [INVENTORY_POINTER, INVENTORY_POINTER_TEXT, 0o640],
+  ];
+  for (const [path, content, mode] of placed) {
     if (install) install(path, content, ORACLE_OS_UID, ORACLE_OS_GID, mode);
     else device.writeFileFromEditor?.(path, content);
   }
