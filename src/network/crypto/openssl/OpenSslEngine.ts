@@ -72,7 +72,7 @@ import {
   briefReport, connectionRefused, failedHandshakeReport, isDnsName, lookupFailed, peerVerification, type PeerVerification,
 } from './OpenSslSClientReport';
 import { openFailed, printErrors, storeOpenFailed, withErrors } from './OpenSslErrorQueue';
-import { caSetting, certificateDetails, certificateWithText, indexProblem, loadCaConfiguration, requiredCaSetting, subjectUnderPolicy } from './OpenSslCa';
+import { caSetting, certificateDetails, certificateWithText, indexProblem, loadCaConfiguration, requiredCaSetting, rotateCaFiles, subjectUnderPolicy } from './OpenSslCa';
 import type { CertificateExtensions } from './X509v3Config';
 import { runReq } from './OpenSslReq';
 import { runVerify } from './OpenSslVerify';
@@ -724,7 +724,7 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
       ...(opts.has('-in') || opts.has('-infiles') ? ['new_certs_dir', 'serial'] : []),
     ];
     for (const name of demanded) {
-      const value = requiredCaSetting(configured, name);
+      const value = requiredCaSetting(host, configured, name);
       if (value.ok === false) return fail(using + value.error);
       settings.set(name, value.value);
     }
@@ -767,6 +767,7 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
     if (configured !== undefined && entree.etat === 'R') return fail(`${using}ERROR:Already revoked, serial number ${shownSerial(cert.serialNumber)}`);
     entree.etat = 'R';
     entree.revocation = reason ? `${dateIndex(host.now())},${reason}` : dateIndex(host.now());
+    if (configured !== undefined) rotateCaFiles(host, configured, [databasePath]);
     ecrireIndex(host, index, databasePath);
     return { output: '', stderr: `${using}Revoking Certificate ${shownSerial(cert.serialNumber)}.\nDatabase updated`, exitCode: 0 };
   }
@@ -807,6 +808,7 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
       ...(crlNumber !== undefined ? { crlNumber } : {}),
     }, cleCa);
     if (crlNumber !== undefined && crlNumberPath !== undefined) {
+      if (configured !== undefined) rotateCaFiles(host, configured, [crlNumberPath]);
       host.writeFile(crlNumberPath, `${(crlNumber + 1).toString(16).toUpperCase().padStart(2, '0')}\n`);
     }
     const pem = crlToPem(crl);
@@ -849,8 +851,10 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   const issuedExtensions = configured?.copy === 'copyall' ? { ...caExtensions.extensions, ...requested } : caExtensions.extensions;
   const checkedSoFar = `${using}Check that the request matches the signature\nSignature ok\n`;
   const issuedSubject = configured === undefined ? null
-    : subjectUnderPolicy(configured, textOption(opts, '-policy'), textOption(opts, '-subj')?.replace(/^\//, '').replace(/\//g, ',') ?? csr.subject, ca.subject);
-  if (issuedSubject?.ok === false) return fail(checkedSoFar + issuedSubject.error);
+    : subjectUnderPolicy(host, configured, textOption(opts, '-policy'), textOption(opts, '-subj')?.replace(/^\//, '').replace(/\//g, ',') ?? csr.subject, ca.subject);
+  if (issuedSubject?.ok === false) {
+    return fail([`${checkedSoFar}The Subject's Distinguished Name is as follows`, ...subjectAttributeLines(csr.subject), issuedSubject.error].join('\n'));
+  }
   const subject = issuedSubject?.value ?? csr.subject;
   const startText = opts.get('-startdate');
   const endText = opts.get('-enddate');
@@ -912,6 +916,7 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   }
   trace += `Write out database with 1 new entries\nDatabase updated`;
 
+  if (configured !== undefined) rotateCaFiles(host, configured, [serialPath, databasePath]);
   host.writeFile(serialPath, evenHex(serieCourante + 1) + '\n');
   index.push({
     etat: 'V',

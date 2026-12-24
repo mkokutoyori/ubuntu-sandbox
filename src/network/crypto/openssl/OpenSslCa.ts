@@ -18,7 +18,10 @@ export interface CaConfiguration {
   readonly uniqueSubject: boolean;
 }
 
-const lookupFailed = (section: string, name: string): string => `variable lookup failed for ${section}::${name}`;
+const lookupFailed = (host: OpenSslHost, section: string, name: string): string => withErrors(host, `variable lookup failed for ${section}::${name}`, [{
+  code: 0x0700006c, library: 'configuration file routines', routine: 'NCONF_get_string', reason: 'no value',
+  file: '../crypto/conf/conf_lib.c', line: 315, data: `group=${section} name=${name}`,
+}]);
 const isYes = (text: string | undefined, fallback: boolean): boolean => (text === undefined ? fallback : /^[yYtT1]/.test(text) || (!/^[nNfF0]/.test(text) && fallback));
 
 export function loadCaConfiguration(host: OpenSslHost, file: string, requestedSection: string | undefined): Loaded<CaConfiguration> {
@@ -27,7 +30,7 @@ export function loadCaConfiguration(host: OpenSslHost, file: string, requestedSe
   if (text.ok === false) return refused(`${using}\n${text.error}`);
   const config = parseOpensslConfig(text.value);
   const section = requestedSection ?? configString(config, 'ca', 'default_ca');
-  if (section === undefined) return refused(`${using}\n${lookupFailed('ca', 'default_ca')}`);
+  if (section === undefined) return refused(`${using}\n${lookupFailed(host, 'ca', 'default_ca')}`);
   const copy = configString(config, section, 'copy_extensions') ?? 'none';
   if (copy !== 'none' && copy !== 'copy' && copy !== 'copyall') return refused(`${using}\nInvalid extension copy option: "${copy}"`);
   return loaded({
@@ -39,9 +42,20 @@ export function loadCaConfiguration(host: OpenSslHost, file: string, requestedSe
 
 export const caSetting = (ca: CaConfiguration, name: string): string | undefined => configString(ca.config, ca.section, name);
 
-export function requiredCaSetting(ca: CaConfiguration, name: string): Loaded<string> {
+export function requiredCaSetting(host: OpenSslHost, ca: CaConfiguration, name: string): Loaded<string> {
   const value = caSetting(ca, name);
-  return value === undefined ? refused(lookupFailed(ca.section, name)) : loaded(value);
+  return value === undefined ? refused(lookupFailed(host, ca.section, name)) : loaded(value);
+}
+
+export function rotateCaFiles(host: OpenSslHost, ca: CaConfiguration, paths: readonly string[]): void {
+  for (const path of paths) {
+    const before = host.readFile(path);
+    if (before !== null) host.writeFile(`${path}.old`, before);
+    if (path !== caSetting(ca, 'database')) continue;
+    const attributes = host.readFile(`${path}.attr`);
+    if (attributes !== null) host.writeFile(`${path}.attr.old`, attributes);
+    host.writeFile(`${path}.attr`, `unique_subject = ${ca.uniqueSubject ? 'yes' : 'no'}\n`);
+  }
 }
 
 export function indexProblem(host: OpenSslHost, path: string): string | null {
@@ -50,9 +64,9 @@ export function indexProblem(host: OpenSslHost, path: string): string | null {
     : withErrors(host, '', openFailed(path, 'r', errno)) + `\nProblem with index file: ${path} (could not load/parse file)`;
 }
 
-export function subjectUnderPolicy(ca: CaConfiguration, requestedPolicy: string | undefined, request: string, issuer: string): Loaded<string> {
+export function subjectUnderPolicy(host: OpenSslHost, ca: CaConfiguration, requestedPolicy: string | undefined, request: string, issuer: string): Loaded<string> {
   const name = requestedPolicy ?? caSetting(ca, 'policy');
-  if (name === undefined) return refused(lookupFailed(ca.section, 'policy'));
+  if (name === undefined) return refused(lookupFailed(host, ca.section, 'policy'));
   const rules: readonly PolicyRule[] | undefined = ca.config.sections.get(name);
   if (rules === undefined) return refused(`unable to find 'section' for ${name}`);
   const asked = splitDistinguishedName(request);
