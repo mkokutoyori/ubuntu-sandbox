@@ -1,4 +1,4 @@
-import { sipHash24 } from '@/crypto/mac/sipHash';
+import { littleEndian32, sipHash24 } from '@/crypto/mac/sipHash';
 import { zstdCompress } from '@/network/compression/zstd/ZstdEncoder';
 import { zstdDecompress } from '@/network/compression/zstd/ZstdDecoder';
 import { jenkinsHash64 } from './JenkinsHash';
@@ -218,9 +218,7 @@ export class JournalImage {
 
   hashOf(bytes: Uint8Array): bigint {
     const digest = sipHash24(bytes, this.options.identity.fileId);
-    let value = 0n;
-    for (let index = 7; index >= 0; index--) value = (value << 8n) | BigInt(digest[index]);
-    return value;
+    return (BigInt(littleEndian32(digest, 4)) << 32n) | BigInt(littleEndian32(digest, 0));
   }
 
   private bucketOf(hash: bigint, items: number): number {

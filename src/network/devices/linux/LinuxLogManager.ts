@@ -103,8 +103,14 @@ function procKmsgRecord(entry: KernelRingEntry): string {
   return entry.text.split('\n').map((line) => `${prefix}${line}\n`).join('');
 }
 
+let lastSyslogSecond: { readonly second: number; readonly zone: string | undefined; readonly text: string } | null = null;
+
 export function fmtSyslogTimestamp(d: Date, zone?: string): string {
-  return formatLocalTime('%b %e %H:%M:%S', d.getTime(), zone);
+  const second = Math.floor(d.getTime() / 1000);
+  if (lastSyslogSecond === null || lastSyslogSecond.second !== second || lastSyslogSecond.zone !== zone) {
+    lastSyslogSecond = { second, zone, text: formatLocalTime('%b %e %H:%M:%S', d.getTime(), zone) };
+  }
+  return lastSyslogSecond.text;
 }
 
 export function fmtHumanDate(d: Date, zone?: string): string {
