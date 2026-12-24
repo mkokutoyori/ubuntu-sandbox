@@ -201,6 +201,7 @@ export interface StoredUnitLike {
 }
 
 export interface PlsqlHost {
+  metadataText?(name: import('../metadata/MetadataApi').MetadataFunction, args: import('../../engine/storage/BaseStorage').CellValue[]): import('../../engine/storage/BaseStorage').CellValue;
   sliceSpent?(): boolean;
   runSql(sql: string, cursorText?: string): {
     rows: Scalar[][];

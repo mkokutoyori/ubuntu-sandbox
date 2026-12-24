@@ -134,8 +134,8 @@ export function describedColumnsTable(cols: ReadonlyArray<DescribedColumn>, line
     } else if (col.precision !== undefined) {
       if (col.scale !== undefined && col.scale !== 0) typeStr += `(${col.precision},${col.scale})`;
       else typeStr += col.charSemantics ? `(${col.precision} CHAR)` : `(${col.precision})`;
-    } else if (col.type === 'NUMBER' && col.scale !== undefined && col.scale !== 0) {
-      typeStr += `(38,${col.scale})`;
+    } else if (col.type === 'NUMBER' && col.scale !== undefined) {
+      typeStr += col.scale === 0 ? '(38)' : `(38,${col.scale})`;
     }
     if (col.type === 'UROWID' && (col.precision === undefined || col.precision === 4000)) typeStr = 'ROWID';
     const prefix = numbered ? `${String(lineNumber).padStart(5)}      ` : ' ';

@@ -27,6 +27,11 @@ export class PartitionAdmin {
     });
   }
 
+  private describeTemplate(meta: TableMeta): void {
+    const subpartitioning = meta.partitioning?.subpartitioning;
+    for (const entry of subpartitioning?.template ?? []) if ((entry.bounds ?? []).length > 0) entry.highValue = renderHighValue(entry.bounds!, meta.columns, subpartitioning!);
+  }
+
   describe(meta: TableMeta, partition: PartitionMeta): void {
     partition.highValue = renderHighValue(partition.bounds ?? [], meta.columns, meta.partitioning!);
     this.populateSubpartitions(meta, partition);
@@ -168,6 +173,7 @@ export class PartitionAdmin {
   initialise(meta: TableMeta): void {
     const partitioning = meta.partitioning;
     if (!partitioning) return;
+    this.describeTemplate(meta);
     for (const column of partitioning.columns) {
       if (!meta.columns.some(candidate => candidate.name.toUpperCase() === column.toUpperCase())) fail(ORACLE_ERRORS.ORA_14030);
     }

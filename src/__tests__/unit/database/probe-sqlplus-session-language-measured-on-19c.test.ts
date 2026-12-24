@@ -163,7 +163,7 @@ describe('Defects read on the same captures', () => {
 
   it('line breaks inside a DBMS_OUTPUT line', async () => {
     const outputOf = async (text: string): Promise<string[]> => {
-      const lines = await silent(buildServer(), ['set serveroutput on feedback off', `exec dbms_output.put_line(${text});`, 'prompt end'], AMERICAN);
+      const lines = await silent(buildServer(), ['set serveroutput on feedback off tab on', `exec dbms_output.put_line(${text});`, 'prompt end'], AMERICAN);
       return lines.slice(0, lines.indexOf('end'));
     };
     expect(await outputOf("'a'||chr(10)")).toEqual(['a', '', '']);

@@ -88,6 +88,8 @@ import { isSessionModifiable } from './views/_params';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, missingFileOsLines, osAdditionalInformation, osErrorLines, sessionTraceFileName } from './OracleConfig';
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { ParserError } from '../engine/parser/ParserError';
+import { locateStatementError } from './commands/ErrorPosition';
+import { relationCatalogOf } from './commands/RelationColumns';
 import type { DatabaseDuplicationPort, DatabaseFileRequest, ShippedDatabaseFile } from './ShippedDatabaseFile';
 import type { MountedDatabaseDescription } from '@/adapters/OracleDatabaseDuplication';
 import { emptyResult } from '../engine/executor/ResultSet';
@@ -100,7 +102,6 @@ import type { BaseExecutor } from '../engine/executor/BaseExecutor';
 import { SodEvaluator } from './security/audit/SodEvaluator';
 import { DormantAccountAnalyzer } from './security/audit/DormantAccountAnalyzer';
 import { FraudScenarioSimulator } from './security/audit/FraudScenarioSimulator';
-import { MetadataExtractor } from './metadata/MetadataExtractor';
 import { builtinPackageRegistry } from './packages';
 import { runDataPumpJob } from './datapump/DataPumpJob';
 import { UtlFileEngine } from './UtlFileEngine';
@@ -252,6 +253,7 @@ interface UserPackage {
 
 const MAX_TRIGGER_DEPTH = 50;
 
+const NONEDITIONABLE_UNIT = /^\s*CREATE\s+(?:OR\s+REPLACE\s+)?NONEDITIONABLE\s+(?!VIEW\b)/i;
 const EDITION_CLAUSE_OF_CODE_UNIT = /^(\s*CREATE\s+(?:OR\s+REPLACE\s+)?)(?:NON)?EDITIONABLE\s+((?:PROCEDURE|FUNCTION|PACKAGE|TRIGGER|TYPE)\b)/i;
 const QUOTED_CODE_UNIT_NAME = /^(\s*(?:CREATE\s+(?:OR\s+REPLACE\s+)?|DROP\s+|ALTER\s+)(?:PROCEDURE|FUNCTION|PACKAGE(?:\s+BODY)?)\s+)((?:[\w$#\uE000-\uEFFF]+|"[A-Z\uE000-\uEFFF][A-Z0-9_$#\uE000-\uEFFF]*")(?:\s*\.\s*(?:[\w$#\uE000-\uEFFF]+|"[A-Z\uE000-\uEFFF][A-Z0-9_$#\uE000-\uEFFF]*"))?)/i;
 
@@ -771,7 +773,6 @@ export class OracleDatabase implements SqlCommandHost {
   readonly sodEvaluator: SodEvaluator;
   readonly dormantAnalyzer: DormantAccountAnalyzer;
   readonly fraudSimulator: FraudScenarioSimulator;
-  readonly metadata: MetadataExtractor;
   readonly idleMonitor: IdleSessionMonitor;
   /** Resource Manager — consumer-group switcher driven by the bus. */
   readonly consumerGroupSwitcher: ConsumerGroupSwitcher;
@@ -842,7 +843,6 @@ export class OracleDatabase implements SqlCommandHost {
     this.sodEvaluator = new SodEvaluator(this.catalog, this.securityEngine, journal, actor);
     this.dormantAnalyzer = new DormantAccountAnalyzer(this.catalog, journal, actor, this.securityEngine);
     this.fraudSimulator = new FraudScenarioSimulator(this, actor, this.sodEvaluator, this.dormantAnalyzer);
-    this.metadata = new MetadataExtractor(this.storage, this.catalog);
     // Index usage monitor — must attach now that storage exists.
     this.instance.attachIndexUsageMonitor(this.storage);
     this.instance.setLiveSessionProvider(() => [...this.sessions.values()].map((s) => ({
@@ -1484,6 +1484,7 @@ export class OracleDatabase implements SqlCommandHost {
   private parseAndRun(executor: OracleExecutor, received: string, sliceMs: number, cursorText?: string): ResultSet {
     const written = received.replace(EDITION_CLAUSE_OF_CODE_UNIT, '$1$2');
     const exact = withExactNames(written);
+    this.noneditionableUnit = NONEDITIONABLE_UNIT.test(received);
     this.noteUnitHeader(exact);
     const sql = withPlainUnitHeader(exact);
     const original = sql.trim();
@@ -2134,6 +2135,7 @@ export class OracleDatabase implements SqlCommandHost {
       compilationErrors: (program, source, hostBinds) => anonymousBlockErrors(program, source, hostBinds, new Set([...this.storedUnitNames(), ...EVENT_FUNCTION_NAMES, ...TRIGGER_PREDICATES]), this.relationCheckFor((ctx.currentSchema ?? 'SYS').toUpperCase(), executor)),
       schemaExists: name => this.catalog.userExists(name),
       objectVisible: (qualifier, name) => executor.objectVisibleToAssert(qualifier, name),
+      metadataText: (name, args) => executor.metadataText(name, args),
       statementColumns: (statement: string) => {
         const names = new Set<string>();
         if (/^\s*insert\b(?![\s\S]*\bselect\b)/i.test(statement)) return names;
@@ -2168,7 +2170,10 @@ export class OracleDatabase implements SqlCommandHost {
         try {
           r = executor.runRecursive(() => executor.withStaticCursorText(cursorText, () => this.executeSql(executor, s)));
         } catch (error) {
-          if (error instanceof ParserError) throw new Error(ORACLE_ERRORS.ORA_00900);
+          if (error instanceof ParserError) {
+            const { message } = locateStatementError(s, s, error, relationCatalogOf(this, executor, ctx.currentSchema));
+            throw new Error(message.startsWith(ORACLE_ERRORS.ORA_00900) ? ORACLE_ERRORS.ORA_00900 : message);
+          }
           throw error;
         }
         if (!r.isQuery && r.message && /^\s*(ORA-|PLS-|SP2-)\d/.test(r.message)) {
@@ -2559,8 +2564,7 @@ export class OracleDatabase implements SqlCommandHost {
     }
     if (upper.startsWith('DBMS_MACADM.')) { this.executeDbmsMacadmCall(call); return true; }
     if (
-      upper.startsWith('DBMS_METADATA.')
-      || upper.startsWith('DBMS_LOB.')
+      upper.startsWith('DBMS_LOB.')
       || upper.startsWith('DBMS_FLASHBACK.')
       || upper.startsWith('DBMS_SPACE.')
       || upper.startsWith('DBMS_LOCK.')
@@ -2654,7 +2658,7 @@ export class OracleDatabase implements SqlCommandHost {
     const owner = (stmt.schema ?? ctx.currentSchema).toUpperCase();
     const name = stmt.name.toUpperCase();
     const written = (stmt as unknown as { sourceText?: string }).sourceText;
-    if (written !== undefined) this.instance.types.setSource(owner, name, written.replace(/\s*\/\s*$/, ''));
+    if (written !== undefined) this.instance.types.setSource(owner, name, this.withEdition(written.replace(/\s*\/\s*$/, '')));
     if (stmt.form === 'collection') {
       this.instance.types.addCollectionType(owner, name, {
         collType: stmt.collKind === 'TABLE' ? 'TABLE' : 'VARRAY',
@@ -2976,9 +2980,15 @@ export class OracleDatabase implements SqlCommandHost {
   /** Parse parameter list like "p_id IN NUMBER, p_name IN VARCHAR2 DEFAULT 'X'" */
   private quotedUnitHeader: { readonly plain: string; readonly quoted: string } | null = null;
 
+  private noneditionableUnit = false;
+
+  private withEdition(sql: string): string {
+    return this.noneditionableUnit ? sql.replace(/^(\s*CREATE\s+(?:OR\s+REPLACE\s+)?)/i, '$1NONEDITIONABLE ') : sql;
+  }
+
   private unitSourceLines(sql: string): string[] {
     const header = this.quotedUnitHeader;
-    return (header !== null && sql.startsWith(header.plain) ? header.quoted + sql.slice(header.plain.length) : sql).split('\n');
+    return this.withEdition(header !== null && sql.startsWith(header.plain) ? header.quoted + sql.slice(header.plain.length) : sql).split('\n');
   }
 
   private noteUnitHeader(exact: string): void {
@@ -3515,7 +3525,7 @@ export class OracleDatabase implements SqlCommandHost {
     executor.replaceOrRefuseTrigger(owner, name, written[1] !== undefined, sql);
     const trigger = new SystemTrigger({
       owner, name, timing, events, scope, scopeSchema: scope === 'SCHEMA' ? (written[7] ?? owner) : null,
-      whenCondition: condition?.trim() ?? null, body, enabled, sourceText: sql,
+      whenCondition: condition?.trim() ?? null, body, enabled, sourceText: this.withEdition(sql),
       description: sql.slice(0, sql.length - written[8].length).replace(/^CREATE\s+(?:OR\s+REPLACE\s+)?(?:EDITIONABLE\s+|NONEDITIONABLE\s+)?TRIGGER\s+/i, '').trim(),
     });
     this.instance.systemTriggers.register(trigger);
@@ -3524,7 +3534,7 @@ export class OracleDatabase implements SqlCommandHost {
 
   /** Parse and execute CREATE [OR REPLACE] TRIGGER using regex (body may contain semicolons) */
   private executeCreateTrigger(executor: OracleExecutor, sql: string): ResultSet {
-    const sourceText = sql;
+    const sourceText = this.withEdition(sql);
     const systemTrigger = this.executeCreateSystemTrigger(executor, sql);
     if (systemTrigger !== null) return systemTrigger;
     let updateColumns: string[] | undefined;

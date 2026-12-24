@@ -2,13 +2,14 @@
 import type {
   Block, Stmt, Expr, Declaration, TypeRef, CallArg, AssignTarget, SubprogramDecl,
 } from './PlsqlAst';
+import { terminatorRefusal } from './dynamicTerminator';
 import {
   Scope, Slot, PlsqlValue, PlsqlRecord, PlsqlCollection, Scalar, cloneValue,
   CursorRuntime, ExitSignal, ContinueSignal, ReturnSignal, GotoSignal, PlsqlHost, type CollectionTypeDef,
 } from './PlsqlValue';
 import { PlsqlException, backtraceLine, isBacktraceLine, findPredefinedException, matchPredefinedException } from './PlsqlException';
 import { parsePlsql, PlsqlParser } from './PlsqlParser';
-import { ORACLE_ERRORS, oracleError, oracleMessageOfCode, sqlerrmOfCode } from '../OracleConfig';
+import { ORACLE_ERRORS, oracleError, oracleMessageOfCode, sqlerrmOfCode, oracleErrorCode } from '../OracleConfig';
 import { buildSubprogramSource, absoluteLineOf } from './unitSource';
 import { UtlFilePackage, type UtlFileOutcome } from './UtlFilePackage';
 import type { PackageRuntimeHandle } from './PackageUnit';
@@ -766,6 +767,8 @@ export class PlsqlInterpreter {
     let sql = String(this.evalExpr(s.sqlExpr, scope) ?? '');
     const written = sql;
     if (/^\s*(?:BEGIN|DECLARE)\b/i.test(sql) && s.using.length > 0) { this.execDynamicBlock(sql, s.using, scope); return; }
+    const refusal = terminatorRefusal(sql);
+    if (refusal !== null) throw new PlsqlException('USER_DEFINED', oracleErrorCode(refusal), refusal);
     const placeholders = [...(s.returnInto === undefined ? sql : sql.replace(/\bRETURN(?:ING)?\b[\s\S]*$/i, '')).replace(/'(?:[^']|'')*'/g, "''").matchAll(/:\w+|\?/g)].length;
     if (s.using.length > placeholders) throw new PlsqlException('USER_DEFINED', 1006, 'ORA-01006: bind variable does not exist');
     if (s.using.length < placeholders && s.using.length > 0) throw new PlsqlException('USER_DEFINED', 1008, 'ORA-01008: not all variables bound');
@@ -1681,7 +1684,7 @@ export class PlsqlInterpreter {
       coerceDate: (value) => coerceDateValue(value),
       clockText: () => this.host.oracleClock(),
       formatDate: formatDateValue,
-      metadataDdl: () => null,
+      metadataFunction: (name, args) => this.host.metadataText?.(name, args) ?? null,
       userId: () => (this.host.runSql('SELECT UID FROM DUAL').rows[0]?.[0] ?? null) as number | null,
       schemaExists: name => this.host.schemaExists?.(name) ?? false,
       objectVisible: (qualifier, name) => this.host.objectVisible?.(qualifier, name) ?? false,

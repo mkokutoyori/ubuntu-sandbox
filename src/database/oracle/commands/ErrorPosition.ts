@@ -5,6 +5,7 @@ import { RESERVED_WORDS } from '../../engine/parser/ReservedWords';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import { isAdministrativePrivilege, isSystemPrivilege } from '../security/systemPrivileges';
 import { ParserError } from '../../engine/parser/ParserError';
+import { INVALID_TABLE_OPTION, MEMOPTIMIZED_ROWSTORE, MISSING_TABLE_OPTION_KEYWORD } from '../../engine/parser/BaseParser';
 import { isReadableBeforeOpen, isReadFromTheControlFile } from '../MountedStateGuard';
 import { DatabaseError, OracleError } from '../../engine/types/DatabaseError';
 import { PlsqlException } from '../plsql/PlsqlException';
@@ -699,6 +700,9 @@ const ALTER_OBJECT_WORDS: ReadonlySet<string> = new Set([
 export function syntaxErrorMessage(parserMessage: string, statement: string, offset: number): string | null {
   const before = statement.slice(0, Math.max(0, offset)).trimEnd();
   const previousWord = /([A-Za-z_]+|[(,])$/.exec(before)?.[1]?.toUpperCase() ?? '';
+  if (parserMessage === INVALID_TABLE_OPTION) return ORACLE_ERRORS.ORA_00922;
+  if (parserMessage === MISSING_TABLE_OPTION_KEYWORD) return ORACLE_ERRORS.ORA_00905;
+  if (parserMessage === MEMOPTIMIZED_ROWSTORE) return ORACLE_ERRORS.ORA_12754;
   if (/^Expected keyword 'BY'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00924;
   if (/^Expected keyword 'IN'/.test(parserMessage) && /^\s*lock\s+table\b/i.test(statement)) return ORACLE_ERRORS.ORA_01738;
   const modifyConstraintWord = /^Unexpected token: (NOT|DEFERRABLE)$/i.exec(parserMessage)?.[1];
@@ -799,6 +803,7 @@ export function locateStatementError(sql: string, statement: string, err: unknow
     let offset = statement.length - parsed.length + lines.slice(0, line - 1).reduce((sum, entry) => sum + entry.length + 1, 0) + Math.max(err.position.column, 1) - 1;
     message = syntaxErrorMessage(text, statement, offset) ?? message;
     if (statement.slice(offset).trim() === '') offset = statement.length;
+    if (message === ORACLE_ERRORS.ORA_12754) offset = 0;
     if (message === ORACLE_ERRORS.ORA_02263 || (message === ORACLE_ERRORS.ORA_01735 && !/^Unexpected token: /.test(text))) {
       const named = /([A-Za-z_][\w$#]*)\s*$/.exec(statement.slice(0, offset));
       if (named !== null) offset = named.index;

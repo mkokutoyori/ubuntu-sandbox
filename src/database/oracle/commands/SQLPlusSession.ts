@@ -1841,11 +1841,6 @@ export class SQLPlusSession {
         run: (trimmed) => this.handleOradebug(trimmed),
       },
       {
-        name: 'DDL',
-        matches: (u) => u === 'DDL' || u.startsWith('DDL '),
-        run: (trimmed) => this.handleDdlCommand(trimmed),
-      },
-      {
         name: 'USERACT',
         matches: wordOrPrefix('USERACT'),
         run: (trimmed) => this.handleUserAct(trimmed),
@@ -2155,10 +2150,10 @@ export class SQLPlusSession {
         if (failedBlock) {
           blockFailed = true;
           this.lastSqlCode = oracleErrorCode(result.message);
-          if (result.printedBefore) output.push(...formatServerOutput(result.printedBefore, this.settings.serveroutputFormat, this.settings.linesize));
+          if (result.printedBefore) output.push(...this.printedServerOutput(result.printedBefore));
           output.push(...failedBlock, ...ERROR_BLOCK_END);
         } else if (result.serverOutputLines !== undefined) {
-          output.push(...formatServerOutput(result.serverOutputLines, this.settings.serveroutputFormat, this.settings.linesize));
+          output.push(...this.printedServerOutput(result.serverOutputLines));
           if (this.settings.feedback) output.push('', this.feedbackText(result.message.slice(result.serverOutputLines.join('\n').length).replace(/^\n\n/, '')), '');
           if (this.settings.feedback) this.reportPosition.feedbackPrinted();
         } else if (this.settings.feedback || COMPILATION_WARNING.test(result.message)) {
@@ -2256,7 +2251,7 @@ export class SQLPlusSession {
   }
 
   private renderSqlError(sql: string, err: unknown): string[] {
-    if (err instanceof Error && [1436, 31600, 31603].includes(oracleErrorCode(err.message))) return ['ERROR:', this.wrapErrorMessage(err.message.startsWith('ORA-') ? err.message : `ORA-01436: ${err.message}`), '', this.clientText('no rows selected')];
+    if (err instanceof Error && [1436, 31600, 31603, 31608].includes(oracleErrorCode(err.message))) return ['ERROR:', this.wrapErrorMessage(err.message.startsWith('ORA-') ? err.message : `ORA-01436: ${err.message}`), ...(this.settings.feedback ? ['', this.clientText('no rows selected')] : [])];
     const written = this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource.written : null;
     const srcLines = (written ?? sql.replace(/;\s*$/, '')).split('\n');
     const statement = srcLines.join('\n');
@@ -2793,6 +2788,11 @@ export class SQLPlusSession {
       ],
       rows: dropped.rows,
     }, { heading: true, pagesize: Infinity, newpage: 'NONE', colsep: ' ', underline: '-', recsep: 'OFF', titles: undefined, breaks: [], computes: [] });
+  }
+
+  private printedServerOutput(lines: readonly string[]): string[] {
+    const { serveroutputFormat: format, linesize, tab } = this.settings;
+    return formatServerOutput(lines, { format, linesize, repeatsFinalBreaks: tab && this.characterSet().bytesPerCharacter > 1 });
   }
 
   private sessionOpened(): void {
@@ -3509,41 +3509,6 @@ export class SQLPlusSession {
       );
     }
     return { output: out, exit: false, needsMoreInput: false, prompt: this.promptText() };
-  }
-
-  // ── DDL (DBMS_METADATA.GET_DDL shortcut) ─────────────────────────
-
-  private handleDdlCommand(line: string): SQLPlusResult {
-    const rest = line.replace(/^DDL\s*/i, '').trim();
-    if (!rest) {
-      return { output: [
-        'Usage: DDL [object_type] [schema.]object_name',
-        '  e.g. DDL TABLE HR.EMPLOYEES',
-        '       DDL VIEW DBA_USERS',
-        '       DDL HR.EMPLOYEES        (defaults to TABLE)',
-      ], exit: false, needsMoreInput: false, prompt: this.promptText() };
-    }
-    const parts = rest.split(/\s+/);
-    let objType: 'TABLE' | 'VIEW' | 'INDEX' | 'SEQUENCE' | 'SYNONYM'
-      | 'TRIGGER' | 'USER' | 'ROLE' | 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' = 'TABLE';
-    let identifier = parts[0];
-    if (parts.length >= 2 && /^(TABLE|VIEW|INDEX|SEQUENCE|SYNONYM|TRIGGER|USER|ROLE|PROCEDURE|FUNCTION|PACKAGE)$/i.test(parts[0])) {
-      objType = parts[0].toUpperCase() as typeof objType;
-      identifier = parts.slice(1).join(' ');
-    }
-    const m = identifier.replace(/"/g, '').match(/^(?:([\w$#]+)\.)?([\w$#]+)$/);
-    if (!m) {
-      return { output: [`SP2-0734: cannot parse object identifier "${identifier}"`],
-               exit: false, needsMoreInput: false, prompt: this.promptText() };
-    }
-    const owner = (m[1] ?? this.currentUser ?? 'SYS').toUpperCase();
-    const name = m[2].toUpperCase();
-    const ddl = this.db.metadata.getDdl(objType, name, owner);
-    if (ddl === null) {
-      return { output: [`ORA-31603: object "${name}" of type ${objType} not found in schema "${owner}"`],
-               exit: false, needsMoreInput: false, prompt: this.promptText() };
-    }
-    return { output: ddl.split('\n'), exit: false, needsMoreInput: false, prompt: this.promptText() };
   }
 
   // ── SECDEMO ──────────────────────────────────────────────────────

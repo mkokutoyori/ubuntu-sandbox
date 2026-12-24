@@ -25,7 +25,6 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'fs';
-import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { join } from 'path';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { resetCounters, MACAddress } from '@/network/core/types';

@@ -50,10 +50,9 @@ export interface ScalarFunctionHost {
   expressionType(expr: Expression, columns: StorageColMeta[]): ColumnDataType;
   dateText(value: string | Date): string;
   compareValues(a: CellValue, b: CellValue): number;
-  getMetadataDDL(args: CellValue[]): CellValue;
+  metadataFunction(name: import('../metadata/MetadataApi').MetadataFunction, args: CellValue[]): CellValue;
   schemaExists(name: string): boolean;
   objectVisible(qualifier: string | null, name: string): boolean;
-  getMetadataDependentDDL(args: CellValue[]): CellValue;
   getContext(): ExecutionContext;
   serverZone(): TimeZone | null;
   clockText(): { sysdate: string; systimestamp: string };
@@ -502,18 +501,10 @@ export class ScalarFunctionEvaluator {
         return null;
       }
 
-      // DBMS_METADATA.GET_DDL
-      case 'GET_DDL': {
-        if (expr.schema?.toUpperCase() === 'DBMS_METADATA') {
-          return this.host.getMetadataDDL(args);
-        }
-        return null;
-      }
-
-      case 'GET_DEPENDENT_DDL': {
-        if (expr.schema?.toUpperCase() === 'DBMS_METADATA') return this.host.getMetadataDependentDDL(args);
-        return null;
-      }
+      case 'GET_DDL':
+      case 'GET_DEPENDENT_DDL':
+      case 'GET_GRANTED_DDL':
+        return expr.schema?.toUpperCase() === 'DBMS_METADATA' ? this.host.metadataFunction(name, args) : null;
 
       // DBMS_STATS procedures (as stubs)
       case 'GATHER_TABLE_STATS':
@@ -602,7 +593,7 @@ export class ScalarFunctionEvaluator {
       clockText: () => this.host.clockText(),
       formatDate,
       userId: () => this.host.userId?.(sessionUser) ?? null,
-      metadataDdl: args => this.host.getMetadataDDL(args),
+      metadataFunction: (name, args) => this.host.metadataFunction(name, args),
       schemaExists: name => this.host.schemaExists(name),
       objectVisible: (qualifier, name) => this.host.objectVisible(qualifier, name),
       sysGuid: () => this.host.sysGuid(),
