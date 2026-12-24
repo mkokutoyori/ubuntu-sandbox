@@ -6246,9 +6246,19 @@ Engine and tools are real (`src/network/wireguard/`, `commands/net/Wg.ts`): Nois
 ## FortiGate two-factor
 - Evaluated for the firewall-authentication and agentless SSL-VPN portals (`token_code` form field): `fortitoken` (RFC 6238 TOTP, ±1 step) and `email` (code mailed through `config system email-server`, SMTP port 25, single use, 60 s). `sms` and `fortitoken-cloud` have no channel and refuse the login; the IPsec XAuth path refuses a two-factor user because it cannot ask for the code (a real unit appends the token to the password). Not modelled: `email-server` `port`/`security`/`authenticate`, `user fortitoken` activation, administrator accounts (`config system admin` two-factor), `two-factor-authentication`/`two-factor-notification`. Seen on: probe-fortigate-two-factor-gates-local-users.
 
-## Oracle network ACLs have no consumer
+## [oracle-net] ce que les chapitres 37 a 40 du livre Oracle laissent ouvert
 
-`DBMS_NETWORK_ACL_ADMIN` and the four ACL views are aligned on an Oracle 23ai reference and `NetworkAclManager.isAllowed` evaluates host, port range, role/PUBLIC principals, deny-wins and validity dates, but no PL/SQL network package (`UTL_HTTP`, `UTL_TCP`, `UTL_SMTP`, `UTL_INADDR`) exists in the simulator, so no ORA-24247 can be raised at use. `V$VPD_POLICY` is declared with the real columns and holds no rows because applied predicates are not kept per cursor. Closing the first needs those packages on the machine's resolver and TCP stack (rules 1, 1b, 4).
+Mesures sur 19.3 (conteneur, decembre 2026) quand c'est dit ; le conteneur n'etait plus joignable a la fin du lot, ce qui bloque les mesures notees « non mesure ».
+- **`UTL_TCP`, `UTL_SMTP` et `HTTPURITYPE` manquent.** Mesure : `utl_tcp.open_connection` sans droit rend ORA-24247 puis ORA-06512 `SYS.UTL_TCP` lignes 19 et
+  295. `UTL_HTTP`, `UTL_INADDR` et les ACL sont faits (`UtlNetworkEngine`) ; le reste demande de vraies connexions tenues par la session.
+- **`REVOKE EXECUTE ON UTL_HTTP FROM PUBLIC`** refuse l'appel ensuite, mais les textes rendus (ORA-00904 en SQL, PLS-00201 en PL/SQL) sont non mesures.
+- **Duree des silences** : `tnsping` vers un port qui se tait rend TNS-12535 au bout de 60 s (mesure), ORA-29276 de meme ; le simulateur repond aussitot.
+- **`utl_inaddr.get_host_address` sans parentheses** en SQL n'est pas lu. **Lien `SYS_HUB`** et privileges de lien de GGSYS et GSMADMIN_INTERNAL non semes.
+- **`V$VPD_POLICY`** ne porte aucune ligne : le predicat applique n'est pas garde par curseur.
+- **Enregistrement d'une instance aupres d'un listener distant** (`REMOTE_LISTENER`) : pas de trame, donc `VALID_NODE_CHECKING_REGISTRATION` est lu et affiche
+  sans jamais avoir personne a refuser. `lsnrctl reload` ne remet que les reglages mesures a leur valeur de fichier.
+- **Secret de session** : l'echange de mot de passe suit une version simplifiee de O5LOGON (secret par Diffie-Hellman), pas le format de 19.3.
+- **`kill %1; wait`** dans bash : le resume de `tcpdump` sort apres l'invite suivante au lieu d'etre attendu.
 
 ## FortiGate batteries 06, 08 and 11: 5 tests encode features the simulator does not have
 
@@ -7805,7 +7815,8 @@ chantier de sous-systeme, comme indique.
 - **Rapport AWR** : `awrrpt.sql` et `DBMS_WORKLOAD_REPOSITORY.AWR_REPORT_TEXT` n'existent pas, et aucun instantane horaire n'est pris tout seul. Le chapitre 19
   le dit. Chantier.
 - **Resource Manager** : `switch_time`, `switch_elapsed_time`, `CANCEL_SQL` (ORA-00040), `active_sess_pool_p1` et `max_idle_time` sont ranges et affiches, pas
-  appliques. Il n'y a pas de processeur a partager dans la simulation.
+  appliques. Il n'y a pas de processeur a partager dans la simulation ; `max_idle_time` serait faisable a cote de `IDLE_TIME`
+  (`IdleSessionMonitor`), mais le texte et le delai rendus par 19.3 restent a mesurer. `utilization_limit` : meme etat. Le chapitre 21 avertit le lecteur.
 - **`DBMS_SCHEDULER.EVALUATE_CALENDAR_STRING`** manque.
 - **Verrous de ligne** : un UPDATE en conflit dans un bloc PL/SQL ou par une connexion Oracle Net echoue tout de suite (ORA-00054) ; `WAIT n` rend ORA-30006
   sans attendre ; ORA-00060 n'est pas ecrit dans le journal d'alerte. L'executeur est synchrone.
