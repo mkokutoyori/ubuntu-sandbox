@@ -231,7 +231,7 @@ L'inventaire, d'abord. Des deux côtés :
 2. **le trafic** : `10.30.0.0/24` d'un côté, `10.40.0.0/24` de l'autre ;
 3. **la porte** : les deux filtres du chapitre 25, qui n'ont jamais entendu parler de ce correspondant.
 
-Et une question à se poser à voix haute : *et le NAT ?* À Ancelin, la liste 3999 commence par refuser tout ce qui va vers `10.0.0.0/8`. Brézac est dedans. Vous aviez vu grand au chapitre 12, vous êtes tranquille aujourd'hui.
+Et une question à se poser à voix haute : *et le NAT ?* À Ancelin, la liste 3999 commence par refuser tout ce qui va vers `10.0.0.0/8`. Brézac est dedans. Vous aviez vu grand au chapitre 24, vous êtes tranquille aujourd'hui.
 
 La clé :
 
