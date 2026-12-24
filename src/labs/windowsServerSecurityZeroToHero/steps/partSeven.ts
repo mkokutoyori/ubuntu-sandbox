@@ -110,7 +110,7 @@ export const PART_SEVEN_CHAPTER_THIRTY: readonly TutorialStep[] = [
   administrator('ch30-marie', 'PC-COMPTA', 'runas /user:ARPEGE\\marie powershell\nGet-LapsADPassword PC-COMPTA -AsPlainText\nexit', [/denied/], { typed: HARDENED_PASSWORDS.marie }),
   administrator('ch30-ancien', 'PC-COMPTA', 'net use \\\\PC-ADMIN\\C$ /user:PC-ADMIN\\Administrator Arpege2020', [/1326/]),
   administrator('ch30-essayer', 'PC-COMPTA', 'runas /user:PC-COMPTA\\Administrator powershell\nwhoami\nexit', [/^PC-COMPTA\\Administrator$/im], { typed: '$POSTE_COMPTA', forbids: [/RUNAS ERROR/] }),
-  administrator('ch30-changer', 'PC-ADMIN', 'runas /user:ARPEGE\\adm-domaine powershell\nSet-LapsADPasswordExpirationTime PC-COMPTA\nexit', [/PasswordReset/], { typed: DOMAIN_PASSWORDS.domainAdministrator }),
+  domain('ch30-changer', 'Set-LapsADPasswordExpirationTime PC-COMPTA', [/^CN=PC-COMPTA.*PasswordReset/m]),
   administrator('ch30-nouveau', 'PC-COMPTA', "Invoke-LapsPolicyProcessing\nGet-WinEvent -LogName 'Microsoft-Windows-LAPS/Operational' -MaxEvents 5 | Format-Table Id,TimeCreated", [/^10020\s/m]),
   domain('ch30-table', "Get-ADComputer -Filter * -SearchBase 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan' | ForEach-Object { Get-LapsADPassword $_.Name } | Format-Table ComputerName,PasswordUpdateTime,ExpirationTimestamp", [/^PC-COMPTA\s/m, /^PC-ADMIN\s/m]),
 ];

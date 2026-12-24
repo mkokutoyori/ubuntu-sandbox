@@ -1,6 +1,7 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
-import { ARPEGE, HARDENED_PASSWORDS } from './plan';
-import { dotted, ios, linux, powershell, server } from './steps/builders';
+import { ARPEGE, DOMAIN_PASSWORDS, HARDENED_PASSWORDS } from './plan';
+import { DOMAIN_SERVER } from './domainServer';
+import { administrator, dotted, ios, linux, powershell, server } from './steps/builders';
 import { MARIE_CREDENTIALS, MSTSC, TECHNICIAN_CREDENTIALS } from './steps/partThree';
 import { reach, reached } from './steps/partThreeFirewall';
 
@@ -83,9 +84,24 @@ const endOfPartFour = (lab: string): readonly TutorialStep[] => [...closedServer
   server('controle-du-lendemain', 'Get-Content C:\\Administration\\controle.txt', [/^Services modifies\s+:\s*$/m], { advanceMs: 86_400_000 }),
 ])];
 
+const runas = (login: string, command: string): string => `runas /user:ARPEGE\\${login} powershell\n${command}\nexit`;
+
+const endOfPartSeven = (lab: string): readonly TutorialStep[] => [...network(lab), ...health(lab, [
+  administrator('domaine', DOMAIN_SERVER, 'Get-ADDomain | Format-List DNSRoot\nGet-Service NTDS,Kdc,DNS', [/^DNSRoot : arpege\.lan$/m, /^Running NTDS/m, /^Running Kdc/m, /^Running DNS/m]),
+  administrator('controle-du-domaine', DOMAIN_SERVER, 'pwsh -File C:\\Administration\\domaine.ps1', [/^Chefs en plus ou en moins :\s*$/m, /^Mots de passe eternels\s+:\s*$/m, /^Strategies debranchees\s+:\s*$/m]),
+  administrator('membres', 'PC-COMPTA', 'Test-ComputerSecureChannel\ngpresult /r /scope computer', [/^True$/m, /^\s+Postes - protections$/m, /^\s+Postes - LAPS$/m]),
+  administrator('crieurs-muets', 'PC-COMPTA', 'gpupdate /force\nGet-NetUDPEndpoint | Where-Object LocalPort -in 5353,5355', [/completed successfully/], { forbids: [/^\s+535[35]\s*$/m] }),
+  administrator('marie-lit', 'PC-COMPTA', runas('marie', 'Get-Content \\\\SRV-ARPEGE\\Compta\\clients.csv'), [/Boulangerie Dupain/], { typed: HARDENED_PASSWORDS.marie }),
+  administrator('paul-refuse', 'PC-COMPTA', runas('paul', 'net use \\\\SRV-ARPEGE\\Compta'), [/System error 5 has occurred/], { typed: HARDENED_PASSWORDS.paul }),
+  administrator('vieux-mot-de-passe', 'PC-COMPTA', 'net use \\\\PC-ADMIN\\C$ /user:PC-ADMIN\\Administrator Arpege2020', [/System error 1326 has occurred/]),
+  administrator('laps', 'PC-ADMIN', runas('depannage', 'Get-LapsADPassword PC-COMPTA -AsPlainText'), [/^ComputerName\s+: PC-COMPTA$/m, /^Password\s+: \S{20}$/m], { typed: DOMAIN_PASSWORDS.support }),
+  linux('pirate-dehors', 'PC-PIRATE', `nmap -Pn ${s.controller}\nnmap -Pn ${s.windows}`, [/1000 filtered/], { forbids: [/\/tcp\s+open/] }),
+])];
+
 export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '00-cabinet.json': departure('00-cabinet'),
   '10-fin-de-la-partie-2.json': endOfPartTwo('10-fin-de-la-partie-2'),
   '17-fin-de-la-partie-3.json': endOfPartThree('17-fin-de-la-partie-3'),
   '21-fin-de-la-partie-4.json': endOfPartFour('21-fin-de-la-partie-4'),
+  '31-fin-de-la-partie-7.json': endOfPartSeven('31-fin-de-la-partie-7'),
 };

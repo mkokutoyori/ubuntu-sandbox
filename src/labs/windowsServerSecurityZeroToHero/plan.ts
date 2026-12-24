@@ -15,6 +15,8 @@ export const ARPEGE_DEVICES = [
   'R-ARPEGE', 'SW-POSTES', 'SW-SERVEURS', 'PC-ADMIN', 'PC-COMPTA', 'SRV-ARPEGE', 'SRV-SAUVEGARDE', 'PC-PIRATE',
 ] as const;
 
+export const ARPEGE_DOMAIN_DEVICES = [...ARPEGE_DEVICES, 'SRV-DOMAINE'] as const;
+
 export const ARPEGE_LINKS = 7;
 
 export const STAFF = [

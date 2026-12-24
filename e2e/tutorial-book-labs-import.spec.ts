@@ -205,3 +205,17 @@ test('21-fin-de-la-partie-4.json (Windows Server security book, end of part 4) o
   expect(await runOnLabDevice(page, 'PC-PIRATE', 'nmap -Pn 192.168.20.10')).toMatch(/1000 filtered/);
   expect(opened.pageErrors).toEqual([]);
 });
+
+const WINDOWS_SECURITY_PART_SEVEN_LAB = join(process.cwd(), 'tutoriels/securiser-windows-server-de-zero-a-heros/labs/31-fin-de-la-partie-7.json');
+
+test('31-fin-de-la-partie-7.json (Windows Server security book, end of part 7) opens through the Import button, every device and cable, with a domain whose members, policies and controller hold', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, WINDOWS_SECURITY_PART_SEVEN_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'PC-COMPTA', 'ping -n 2 192.168.20.30')).toMatch(/\(0% loss\)/);
+  expect(await runOnLabDevice(page, 'PC-COMPTA', 'Test-ComputerSecureChannel')).toMatch(/^True$/m);
+  expect(await runOnLabDevice(page, 'PC-COMPTA', 'gpresult /r /scope computer')).toMatch(/^\s+Postes - protections$/m);
+  expect(await runOnLabDevice(page, 'SRV-DOMAINE', 'pwsh -File C:\\Administration\\domaine.ps1')).toMatch(/^Chefs en plus ou en moins : *$/m);
+  expect(await runOnLabDevice(page, 'PC-PIRATE', 'nmap -Pn 192.168.20.30')).toMatch(/1000 filtered/);
+  expect(opened.pageErrors).toEqual([]);
+});
