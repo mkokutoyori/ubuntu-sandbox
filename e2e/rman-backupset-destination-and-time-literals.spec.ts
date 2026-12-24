@@ -73,7 +73,7 @@ test.describe('RMAN : BACKUP BACKUPSET, TO DESTINATION, litteraux de temps et sy
     await typeCmd(page, 'list archivelog from time "zzz";');
     expect(await since(page, 'list archivelog from time "zzz";')).toContain('ORA-01858');
     await typeCmd(page, 'list archivelog from time "";');
-    expect(await since(page, 'list archivelog from time "";')).toContain('RMAN-06539: invalid time specified in KEEP UNTIL clause');
+    expect(await since(page, 'list archivelog from time "";')).toContain('ORA-01858: a non-numeric character was found where a numeric was expected');
     await typeCmd(page, 'debug;');
     expect(await since(page, 'debug;')).toContain('found ";": expecting one of: "all, duplicate, off, on, recover, restore, resync, sql"');
     await typeCmd(page, 'debug off;');

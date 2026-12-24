@@ -108,7 +108,7 @@ SQL> SELECT MAX(ora_rowscn) AS scn,
 
        SCN QUAND
 ---------- --------------------------------
-   1000968 18-JAN-27 08.56.47.000000000 AM
+   1000968 18-JAN-27 08.59.33.000000000 AM
 ```
 
 Nous y voilà : la table a été modifiée pour la dernière fois un peu avant 9 heures. C'est notre suspect.
@@ -138,10 +138,10 @@ allocated channel: ORA_DISK_2
 channel ORA_DISK_2: SID=602 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
-input archived log thread=1 sequence=39 RECID=38 STAMP=1255001207
+input archived log thread=1 sequence=39 RECID=38 STAMP=1255001373
 channel ORA_DISK_1: starting piece 1 at 18-JAN-27
 channel ORA_DISK_1: finished piece 1 at 18-JAN-27
-piece handle=/sauvegardes/ORCL_20270118_5d5crj3n_1_1.bkp tag=TAG20270118T112647 comment=NONE
+piece handle=/sauvegardes/ORCL_20270118_5d5crj8t_1_1.bkp tag=TAG20270118T112933 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 18-JAN-27
 
@@ -175,9 +175,9 @@ Database Buffers             314572800 bytes
 Redo Buffers                   7876608 bytes
 
 RMAN> RUN {
-2> SET UNTIL TIME "TO_DATE('18/01/2027 08:55:00', 'DD/MM/YYYY HH24:MI:SS')";
-3> RESTORE DATABASE;
-4> RECOVER DATABASE;
+2>   SET UNTIL TIME "TO_DATE('18/01/2027 08:55:00', 'DD/MM/YYYY HH24:MI:SS')";
+3>   RESTORE DATABASE;
+4>   RECOVER DATABASE;
 5> }
 executing command: SET until clause
 
@@ -195,17 +195,17 @@ channel ORA_DISK_1: restoring datafile 00002 to /u01/app/oracle/oradata/ORCL/sys
 channel ORA_DISK_1: restoring datafile 00003 to /u01/app/oracle/oradata/ORCL/undotbs01.dbf
 channel ORA_DISK_1: restoring datafile 00004 to /u01/app/oracle/oradata/ORCL/users01.dbf
 channel ORA_DISK_1: restoring datafile 00008 to /u01/app/oracle/oradata/ORCL/soins01.dbf
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_5a5cr86m_1_1.bkp
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_5a5cr8bs_1_1.bkp
 channel ORA_DISK_2: starting datafile backup set restore
 channel ORA_DISK_2: specifying datafile(s) to restore from backup set
 channel ORA_DISK_2: restoring datafile 00001 to /u01/app/oracle/oradata/ORCL/system01.dbf
 channel ORA_DISK_2: restoring datafile 00005 to /u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel ORA_DISK_2: restoring datafile 00007 to /u02/oradata/ORCL/photos01.dbf
-channel ORA_DISK_2: reading from backup piece /sauvegardes/ORCL_20270118_595cr86m_1_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_5a5cr86m_1_1.bkp tag=TAG20270118T082038
+channel ORA_DISK_2: reading from backup piece /sauvegardes/ORCL_20270118_595cr8bs_1_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_5a5cr8bs_1_1.bkp tag=TAG20270118T082324
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:18
-channel ORA_DISK_2: piece handle=/sauvegardes/ORCL_20270118_595cr86m_1_1.bkp tag=TAG20270118T082038
+channel ORA_DISK_2: piece handle=/sauvegardes/ORCL_20270118_595cr8bs_1_1.bkp tag=TAG20270118T082324
 channel ORA_DISK_2: restored backup piece 1
 channel ORA_DISK_2: restore complete, elapsed time: 00:00:18
 Finished restore at 18-JAN-27
@@ -383,13 +383,13 @@ allocated channel: ORA_DISK_2
 channel ORA_DISK_2: SID=619 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
-input archived log thread=1 sequence=39 RECID=38 STAMP=1255001207
-input archived log thread=1 sequence=40 RECID=39 STAMP=1255001228
+input archived log thread=1 sequence=39 RECID=38 STAMP=1255001373
+input archived log thread=1 sequence=40 RECID=39 STAMP=1255001394
 channel ORA_DISK_1: starting piece 1 at 18-JAN-27
 channel ORA_DISK_2: starting archived log backup set
 channel ORA_DISK_2: specifying archived log(s) in backup set
 [... 44 lignes omises ...]
-piece handle=/sauvegardes/ORCL_20270118_5k5crj4u_1_1.bkp tag=TAG20270118T112726 comment=NONE
+piece handle=/sauvegardes/ORCL_20270118_5k5crja4_1_1.bkp tag=TAG20270118T113012 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 18-JAN-27
 
@@ -455,7 +455,7 @@ SQL> SELECT name, scn, time FROM v$restore_point;
 
 NAME                   SCN TIME
 --------------- ---------- --------------------------------
-AVANT_MENAGE       1000989 18-JAN-27 12.57.28.000000000 PM
+AVANT_MENAGE       1000989 18-JAN-27 01.00.14.000000000 PM
 ```
 
 Puis, après la catastrophe, le même voyage que ce matin. Seule la façon de désigner l'instant change :
@@ -477,9 +477,9 @@ Database Buffers             314572800 bytes
 Redo Buffers                   7876608 bytes
 
 RMAN> RUN {
-2> SET UNTIL RESTORE POINT avant_menage;
-3> RESTORE DATABASE;
-4> RECOVER DATABASE;
+2>   SET UNTIL RESTORE POINT avant_menage;
+3>   RESTORE DATABASE;
+4>   RECOVER DATABASE;
 5> }
 executing command: SET until clause
 
@@ -497,14 +497,14 @@ channel ORA_DISK_1: restoring datafile 00002 to /u01/app/oracle/oradata/ORCL/sys
 channel ORA_DISK_1: restoring datafile 00003 to /u01/app/oracle/oradata/ORCL/undotbs01.dbf
 channel ORA_DISK_1: restoring datafile 00004 to /u01/app/oracle/oradata/ORCL/users01.dbf
 channel ORA_DISK_1: restoring datafile 00008 to /u01/app/oracle/oradata/ORCL/soins01.dbf
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_5j5crj4e_1_1.bkp
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_5j5crj9k_1_1.bkp
 channel ORA_DISK_2: starting datafile backup set restore
 channel ORA_DISK_2: specifying datafile(s) to restore from backup set
 channel ORA_DISK_2: restoring datafile 00001 to /u01/app/oracle/oradata/ORCL/system01.dbf
 channel ORA_DISK_2: restoring datafile 00005 to /u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel ORA_DISK_2: restoring datafile 00007 to /u02/oradata/ORCL/photos01.dbf
-channel ORA_DISK_2: reading from backup piece /sauvegardes/ORCL_20270118_5i5crj4e_1_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_5j5crj4e_1_1.bkp tag=TAG20270118T112710
+channel ORA_DISK_2: reading from backup piece /sauvegardes/ORCL_20270118_5i5crj9k_1_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_5j5crj9k_1_1.bkp tag=TAG20270118T112956
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:18
 [... 2 lignes omises ...]
@@ -518,7 +518,7 @@ datafile 6 not processed because file is read-only
 
 starting media recovery
 
-archived log for thread 1 with sequence 2 is already on disk as file /u01/app/oracle/archivelog/1_2_1255001228.dbf
+archived log for thread 1 with sequence 2 is already on disk as file /u01/app/oracle/archivelog/1_2_1255001394.dbf
 media recovery complete, elapsed time: 00:00:01
 Finished recover at 18-JAN-27
 
@@ -585,8 +585,8 @@ Database Buffers             314572800 bytes
 Redo Buffers                   7876608 bytes
 
 RMAN> RUN {
-2> SET UNTIL TIME "TO_DATE('18/01/2027 08:30:00', 'DD/MM/YYYY HH24:MI:SS')";
-3> RESTORE DATABASE;
+2>   SET UNTIL TIME "TO_DATE('18/01/2027 08:30:00', 'DD/MM/YYYY HH24:MI:SS')";
+3>   RESTORE DATABASE;
 4> }
 executing command: SET until clause
 
@@ -600,7 +600,7 @@ channel ORA_DISK_2: SID=632 device type=DISK
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of restore command at 01/18/2027 13:22:48
+RMAN-03002: failure of restore command at 01/18/2027 13:25:34
 RMAN-20207: UNTIL TIME or RECOVERY WINDOW is before RESETLOGS time
 ```
 
@@ -644,9 +644,9 @@ allocated channel: ORA_DISK_2
 channel ORA_DISK_2: SID=636 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
-input archived log thread=1 sequence=39 RECID=38 STAMP=1255001207
-input archived log thread=1 sequence=40 RECID=39 STAMP=1255001228
-input archived log thread=1 sequence=1 RECID=40 STAMP=1255001229
+input archived log thread=1 sequence=39 RECID=38 STAMP=1255001373
+input archived log thread=1 sequence=40 RECID=39 STAMP=1255001394
+input archived log thread=1 sequence=1 RECID=40 STAMP=1255001395
 channel ORA_DISK_1: starting piece 1 at 18-JAN-27
 channel ORA_DISK_2: starting archived log backup set
 channel ORA_DISK_2: specifying archived log(s) in backup set

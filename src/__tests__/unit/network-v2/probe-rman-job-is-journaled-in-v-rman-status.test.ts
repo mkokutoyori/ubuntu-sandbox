@@ -16,6 +16,7 @@
  * the commands that follow the block. probe-rman-job-journal-measured-on-rman-23 holds the rest of that capture.
  * A second capture corrected two of them again: the autobackup of a RUN block is a level 2 row under its BACKUP (only PLUS ARCHIVELOG puts it at level 1), and the lines printed
  * before the automatic channel opened belong to no row (probe-rman-output-session-lines-and-run-block-autobackup).
+ * Measured on 19.3 (container ora19): a line longer than 128 characters is cut at 128 in V$RMAN_OUTPUT, the rest is not journaled.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -82,9 +83,9 @@ describe('an RMAN job is journaled in V$RMAN_STATUS, V$RMAN_OUTPUT and V$RMAN_BA
     const lines = rows(`SELECT rman_status_recid, NVL(output, ' ') FROM v$rman_output ORDER BY recid;`);
     const journaled = lines.filter(([owner]) => owner === '0' || owner === command[0] || owner === autobackup[0]).map(([, output]) => output);
     expect(lines.filter(([owner]) => owner === autobackup[0]).map(([, output]) => output)[0]).toMatch(/^Starting Control File and SPFILE Autobackup at /);
-    expect(journaled.join('')).toBe(printed.map(line => line.trim()).join(''));
-    expect(journaled.length).toBeGreaterThan(printed.length - 1);
-    expect(Math.max(...journaled.map(output => output.length))).toBeLessThanOrEqual(130);
+    expect(journaled.join('')).toBe(printed.map(line => line.trim().slice(0, 128)).join(''));
+    expect(journaled.length).toBe(printed.length - 1);
+    expect(Math.max(...journaled.map(output => output.length))).toBe(128);
   });
 
   it('V$RMAN_BACKUP_JOB_DETAILS sums the BACKUP commands of the session', () => {

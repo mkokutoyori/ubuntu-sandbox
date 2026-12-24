@@ -213,6 +213,12 @@ export interface OrderByItem extends ASTNode {
 
 // ── Table References ────────────────────────────────────────────────
 
+export interface VersionsClause {
+  readonly kind: 'TIMESTAMP' | 'SCN';
+  readonly low: Expression | null;
+  readonly high: Expression | null;
+}
+
 export interface TableRef extends ASTNode {
   type: 'TableRef';
   schema?: string;
@@ -222,6 +228,7 @@ export interface TableRef extends ASTNode {
   partition?: string;
   partitionFor?: Expression[];
   subpartition?: string;
+  versions?: VersionsClause;
   asOf?: { kind: 'TIMESTAMP' | 'SCN'; expr: Expression };
   sample?: { percent: number; block: boolean; seed?: number };
   pivot?: PivotClause;
@@ -1134,6 +1141,7 @@ export interface ExplainPlanStatement extends ASTNode {
   type: 'ExplainPlanStatement';
   statementId?: string;
   targetTable?: string;
+  targetTableOffset?: number;
   statement: Statement;
 }
 

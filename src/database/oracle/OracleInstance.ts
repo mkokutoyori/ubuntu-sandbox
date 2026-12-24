@@ -2624,30 +2624,38 @@ export class OracleInstance {
       if (this._state !== 'OPEN') return this._state === 'SHUTDOWN' ? ORACLE_ERRORS.ORA_01034 : ORACLE_ERRORS.ORA_01109;
       // A log switch triggers a (media-recovery) checkpoint in real Oracle.
       this.performCheckpoint();
-      const closed = this.closeCurrentLog(this.getCurrentScn(), this._hostClock.nowMs());
-      this._redoSequence++;
-      const oldGroupNum = this._currentRedoGroup;
-      const position = this._redoLogGroups.findIndex(g => g.group === oldGroupNum);
-      const nextGroup = this._redoLogGroups[(position + 1) % this._redoLogGroups.length];
-      this._currentRedoGroup = nextGroup.group;
-      nextGroup.status = 'CURRENT';
-      nextGroup.sequence = this._redoSequence;
-      this.openRedoGroup(nextGroup, closed.nextScn, closed.nextTime);
-      this.logAlert(`Thread 1 advanced to log sequence ${this._redoSequence}`);
-      this.getBus().publish({
-        topic: 'oracle.instance.redo-log-switched',
-        payload: {
-          ...this.ref(),
-          oldGroup: oldGroupNum,
-          newGroup: this._currentRedoGroup,
-          sequence: this._redoSequence,
-          closed,
-        },
-      });
-      if (this._archiveLogMode) this.archiveClosedLog(closed);
-      this.forgetOverwrittenRedo();
+      this.advanceRedoLog();
       return `System altered.`;
     });
+  }
+
+  archiveUnsentRedo(): void {
+    this.atHostTime(() => this.advanceRedoLog());
+  }
+
+  private advanceRedoLog(): void {
+    const closed = this.closeCurrentLog(this.getCurrentScn(), this._hostClock.nowMs());
+    this._redoSequence++;
+    const oldGroupNum = this._currentRedoGroup;
+    const position = this._redoLogGroups.findIndex(g => g.group === oldGroupNum);
+    const nextGroup = this._redoLogGroups[(position + 1) % this._redoLogGroups.length];
+    this._currentRedoGroup = nextGroup.group;
+    nextGroup.status = 'CURRENT';
+    nextGroup.sequence = this._redoSequence;
+    this.openRedoGroup(nextGroup, closed.nextScn, closed.nextTime);
+    this.logAlert(`Thread 1 advanced to log sequence ${this._redoSequence}`);
+    this.getBus().publish({
+      topic: 'oracle.instance.redo-log-switched',
+      payload: {
+        ...this.ref(),
+        oldGroup: oldGroupNum,
+        newGroup: this._currentRedoGroup,
+        sequence: this._redoSequence,
+        closed,
+      },
+    });
+    if (this._archiveLogMode) this.archiveClosedLog(closed);
+    this.forgetOverwrittenRedo();
   }
 
   private closeCurrentLog(nextScn: number, nextAt: number): RedoLogSwitchClosedLog {

@@ -74,6 +74,7 @@ export function maximumBytesPerCharacter(characterSet: string): number {
 const encoder = new TextEncoder();
 
 
+const CLOCK_TIMESTAMP_FUNCTIONS: ReadonlySet<string> = new Set(['SYSTIMESTAMP', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP']);
 const CONTEXT_FUNCTIONS: ReadonlySet<string> = new Set(['SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'USER', 'UID', 'SYS_CONTEXT', 'USERENV', 'SYS_GUID', 'DBTIMEZONE', 'SESSIONTIMEZONE']);
 
 const NUMBER_RESULT_FUNCTIONS: ReadonlySet<string> = new Set([
@@ -414,6 +415,10 @@ class ExpressionTyper {
     if (expr.schema === undefined && CLOB_PRESERVING_FUNCTIONS.has(name) && args[0] !== undefined && argType(0).baseType === 'CLOB') return argType(0);
     if (expr.schema?.toUpperCase() === 'DBMS_LOB' && name === 'SUBSTR') return oracleVarchar2(EXTENDED_VARCHAR2_BYTES);
     if (expr.schema?.toUpperCase() === 'UTL_RAW' && (name === 'CONCAT' || name === 'REVERSE' || name === 'SUBSTR')) return parseOracleType('RAW(2000)');
+    if (CLOCK_TIMESTAMP_FUNCTIONS.has(name) && expr.schema === undefined) {
+      const [digits] = args;
+      return parseOracleType(name === 'LOCALTIMESTAMP' ? 'TIMESTAMP' : 'TIMESTAMP WITH TIME ZONE', digits?.type === 'Literal' ? Number(digits.value) : 6);
+    }
     if (ARGUMENT_TYPED_FUNCTIONS.has(name)) {
       const type = argType(0);
       return isNumeric(type) ? numericResult([type]) : type;

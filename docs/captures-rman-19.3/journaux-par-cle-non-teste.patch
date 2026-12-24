@@ -1,0 +1,491 @@
+diff --git a/src/terminal/subshells/rman/commands/CatalogCommand.ts b/src/terminal/subshells/rman/commands/CatalogCommand.ts
+index 96cf20989..99ab8e411 100644
+--- a/src/terminal/subshells/rman/commands/CatalogCommand.ts
++++ b/src/terminal/subshells/rman/commands/CatalogCommand.ts
+@@ -24,6 +24,7 @@ import { BackupSetFactory } from '../catalog/BackupSetFactory';
+ import { Scn } from '../values/Scn';
+ import { RmanTag } from '../values/RmanTag';
+ import { classifyCatalogable, type CatalogableKind } from '../core/pieceValidation';
++import { inCurrentIncarnation, parseArchivedLogRange, selectArchivedLogs, unknownArchivedLogLines } from '../core/archivedLogRange';
+ import { NO_ARCHIVED_LOG } from '../core/datafileCopyListing';
+ import { ORACLE_CONFIG, ORACLE_ERRORS, missingFileOsLines, oracleError } from '@/database/oracle/OracleConfig';
+ import { RMAN_CATALOG_CONFIRMATION_PROMPT, RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack, rmanStackAfter } from '../core/RmanMessages';
+@@ -247,15 +248,16 @@ export class UncatalogByNameCommand implements IRmanCommand<string[]> {
+ 
+   execute(args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
+     if (this._kind === 'ARCHIVELOG_ALL') return ok(this._uncatalogLogs(cmdCtx, undefined));
+-    const path = unquoted(args[0] ?? '');
+-    if ((cmdCtx.ctx.getArchivedLogs?.() ?? []).some(log => log.path === path)) return ok(this._uncatalogLogs(cmdCtx, path));
+-    const failure = rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'uncatalog', formatFailureTime(rmanWall(cmdCtx.ctx)));
+-    return err(rmanStack(failure, RMAN_ERRORS.RMAN_20240, rmanMessage(RMAN_ERRORS.RMAN_06046, path)));
++    const range = parseArchivedLogRange(args[0] ?? 'ALL');
++    const known = cmdCtx.ctx.getArchivedLogs?.() ?? [];
++    const unknown = unknownArchivedLogLines(known, range);
++    if (unknown !== null) return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'uncatalog', formatFailureTime(rmanWall(cmdCtx.ctx))), ...unknown));
++    return ok(this._uncatalogLogs(cmdCtx, new Set(selectArchivedLogs(known, range, () => 0, inCurrentIncarnation(cmdCtx.ctx)).map(log => log.path))));
+   }
+ 
+-  private _uncatalogLogs(cmdCtx: RmanCommandContext, only: string | undefined): string[] {
++  private _uncatalogLogs(cmdCtx: RmanCommandContext, only: ReadonlySet<string> | undefined): string[] {
+     const { ctx } = cmdCtx;
+-    const logs = (ctx.getArchivedLogs?.() ?? []).filter(log => only === undefined || log.path === only);
++    const logs = (ctx.getArchivedLogs?.() ?? []).filter(log => only === undefined || only.has(log.path));
+     if (logs.length === 0) return [NO_ARCHIVED_LOG, ''];
+     const lines = logs.flatMap((log, index) => {
+       ctx.recordArchivedLogDeleted?.(log.path);
+diff --git a/src/terminal/subshells/rman/commands/ChangeCopyCommands.ts b/src/terminal/subshells/rman/commands/ChangeCopyCommands.ts
+index 937d82a43..b7fdf2e8a 100644
+--- a/src/terminal/subshells/rman/commands/ChangeCopyCommands.ts
++++ b/src/terminal/subshells/rman/commands/ChangeCopyCommands.ts
+@@ -3,8 +3,8 @@ import { ok, err, type Result } from '../core/Result';
+ import type { RmanError } from '../core/RmanError';
+ import type { IRmanCommand, RmanCommandContext } from './types';
+ import { formatFailureTime, rmanWall } from '../core/pureUtils';
+-import { inCurrentIncarnation, parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
+-import { RMAN_ERRORS, rmanMessage, rmanStackAfter } from '../core/RmanMessages';
++import { inCurrentIncarnation, parseArchivedLogRange, selectArchivedLogs, timesBackedUp, unknownArchivedLogLines } from '../core/archivedLogRange';
++import { RMAN_ERRORS, rmanMessage, rmanStack, rmanStackAfter } from '../core/RmanMessages';
+ import { changeAvailability, type AvailabilityStatus } from '../core/availabilityChange';
+ import { archivedLogAvailability, channelWidth, pieceAvailability } from '../core/pieceAvailability';
+ import { chosenCopies } from '../core/copyChoice';
+@@ -26,7 +26,10 @@ export class ChangeArchivelogStatusCommand implements IRmanCommand<string[]> {
+     const status = statusOf(args[1] ?? '');
+     const snapshot = catalog.listAll();
+     if (snapshot.ok === false) return snapshot;
+-    const selected = selectArchivedLogs(ctx.getArchivedLogs?.() ?? [], parseArchivedLogRange(args[0] ?? 'ALL'), log => timesBackedUp(snapshot.value.sets, log), inCurrentIncarnation(ctx));
++    const range = parseArchivedLogRange(args[0] ?? 'ALL');
++    const unknown = unknownArchivedLogLines(ctx.getArchivedLogs?.() ?? [], range);
++    if (unknown !== null) return err(rmanStackAfter(leadLines(status, pool), rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, status.toLowerCase(), formatFailureTime(rmanWall(ctx))), ...unknown));
++    const selected = selectArchivedLogs(ctx.getArchivedLogs?.() ?? [], range, log => timesBackedUp(snapshot.value.sets, log), inCurrentIncarnation(ctx));
+     if (selected.length === 0) return ok([...leadLines(status, pool), NO_ARCHIVED_LOG, '']);
+     return ok([
+       ...leadLines(status, pool),
+@@ -36,6 +39,14 @@ export class ChangeArchivelogStatusCommand implements IRmanCommand<string[]> {
+   }
+ }
+ 
++export class KeepArchivelogCommand implements IRmanCommand<string[]> {
++  readonly name = 'CHANGE ARCHIVELOG KEEP';
++
++  execute(_args: string[], { ctx }: RmanCommandContext): Result<string[], RmanError> {
++    return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'KEEP', formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_06529));
++  }
++}
++
+ export class ChangeCopyStatusCommand implements IRmanCommand<string[]> {
+   readonly name = 'CHANGE COPY';
+ 
+diff --git a/src/terminal/subshells/rman/commands/CrosscheckSelectionCommand.ts b/src/terminal/subshells/rman/commands/CrosscheckSelectionCommand.ts
+index 9136da90a..63758c9f1 100644
+--- a/src/terminal/subshells/rman/commands/CrosscheckSelectionCommand.ts
++++ b/src/terminal/subshells/rman/commands/CrosscheckSelectionCommand.ts
+@@ -7,7 +7,7 @@ import type { BackupSet } from '../catalog/types';
+ import { JobBuilder } from '../job/JobBuilder';
+ import type { RmanJob } from '../job/types';
+ import { isCrosscheckable } from '../core/availabilityChange';
+-import { archivedLogTimeFailure, inCurrentIncarnation, parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
++import { archivedLogTimeFailure, inCurrentIncarnation, parseArchivedLogRange, selectArchivedLogs, timesBackedUp, unknownArchivedLogLines } from '../core/archivedLogRange';
+ import { rmanNowMs } from '../core/pureUtils';
+ import { NO_ARCHIVED_LOG, NO_BACKUP, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY } from '../core/datafileCopyListing';
+ 
+@@ -40,6 +40,8 @@ export class CrosscheckSelectionCommand implements IRmanCommand<void> {
+       case 'ARCHIVELOG': {
+         const range = parseArchivedLogRange(target, rmanNowMs(ctx), ctx.hostZoneName?.());
+         if (range.timeError !== undefined) return refused(archivedLogTimeFailure(range.timeError));
++        const unknown = unknownArchivedLogLines(ctx.getArchivedLogs?.() ?? [], range);
++        if (unknown !== null) return refused(unknown);
+         const selected = selectArchivedLogs(ctx.getArchivedLogs?.()?.filter(isAvailable) ?? [], range, log => timesBackedUp(recorded, log), inCurrentIncarnation(ctx));
+         return JobBuilder.crosscheck('ARCHIVELOG', selected.length === 0 ? { emptyMessage: range.backedUpTimes === undefined && range.onTape !== true ? NO_ARCHIVED_LOG : '' } : { logs: selected.map(log => log.path).join('\n') });
+       }
+diff --git a/src/terminal/subshells/rman/commands/DeleteCommand.ts b/src/terminal/subshells/rman/commands/DeleteCommand.ts
+index 9f306fba9..3ee2492b2 100644
+--- a/src/terminal/subshells/rman/commands/DeleteCommand.ts
++++ b/src/terminal/subshells/rman/commands/DeleteCommand.ts
+@@ -22,7 +22,7 @@ import { archivedLogStamp, formatFailureTime, oracleStamp, rmanNowMs, rmanWall }
+ import { channelsInForce } from '../core/channelAllocation';
+ import { withChannelTallies } from '../core/channelTally';
+ import { dropBackupSet } from '../core/dropBackupSet';
+-import { inCurrentIncarnation, parseArchivedLogRange, selectArchivedLogs, timesBackedUp, type ArchivedLogRange } from '../core/archivedLogRange';
++import { unknownArchivedLogLines, inCurrentIncarnation, parseArchivedLogRange, selectArchivedLogs, timesBackedUp, type ArchivedLogRange } from '../core/archivedLogRange';
+ import { archivedLogLines } from '../core/backupSetReport';
+ import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStackAfter } from '../core/RmanMessages';
+ import { archivedLogDeletionRule, archivedLogKeptLines, deletionPolicyAllows } from '../policy/archivedLogDeletionPolicy';
+@@ -143,6 +143,8 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
+         return ok({ listing: [], proceed: () => engine.run(JobBuilder.deleteObsolete(keys, NO_OBSOLETE_BACKUP, { silentListing: true, logRecids })) });
+       }
+       case 'ARCHIVELOG': {
++        const unknown = this.unknownArchivelog(args, cmdCtx);
++        if (unknown !== null) return err(unknown);
+         const planned = this.archivelogPlan(this.archivelogCandidates(args, cmdCtx).candidates, cmdCtx);
+         if (planned.selected.length === 0) return ok(null);
+         return ok({
+@@ -240,7 +242,14 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
+     return { expiredOnly, channel, selected, kept, mismatched, listing };
+   }
+ 
++  private unknownArchivelog(args: string[], cmdCtx: RmanCommandContext): RmanError | null {
++    const unknown = unknownArchivedLogLines(cmdCtx.ctx.getArchivedLogs?.() ?? [], parseArchivedLogRange(args[0] ?? 'ALL'));
++    return unknown === null ? null : this.failure(cmdCtx, unknown);
++  }
++
+   private archivelogRun(args: string[], cmdCtx: RmanCommandContext, stage: 'all' | 'proceed'): Result<string[], RmanError> {
++    const unknown = this.unknownArchivelog(args, cmdCtx);
++    if (unknown !== null) return err(unknown);
+     const { range, candidates } = this.archivelogCandidates(args, cmdCtx);
+     const { expiredOnly, channel, selected, kept, mismatched, listing } = this.archivelogPlan(candidates, cmdCtx);
+     if (candidates.length === 0) return ok([...channel, (range.backedUpTimes === undefined && range.onTape !== true) || expiredOnly ? NO_ARCHIVED_LOG : '', '']);
+diff --git a/src/terminal/subshells/rman/commands/ListBackupCommand.ts b/src/terminal/subshells/rman/commands/ListBackupCommand.ts
+index 7bf9ea24a..02bbd2948 100644
+--- a/src/terminal/subshells/rman/commands/ListBackupCommand.ts
++++ b/src/terminal/subshells/rman/commands/ListBackupCommand.ts
+@@ -18,7 +18,7 @@ import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
+ import { formatFailureTime, formatOracleDate, rmanNowMs, rmanWall } from '../core/pureUtils';
+ import { archivedLogLines, backupSetLines, backupSummaryLines, lvCode, setStatusCode, type IncludedFileFocus } from '../core/backupSetReport';
+ import { likeRegExp } from '@/database/oracle/functions/likePattern';
+-import { archivedLogTimeFailure, inCurrentIncarnation, parseArchivedLogRange, selectArchivedLogs, selectBackedUpArchivedLogs, timesBackedUp, type ArchivedLogRange } from '../core/archivedLogRange';
++import { unknownArchivedLogLines, archivedLogTimeFailure, inCurrentIncarnation, parseArchivedLogRange, selectArchivedLogs, selectBackedUpArchivedLogs, timesBackedUp, type ArchivedLogRange } from '../core/archivedLogRange';
+ import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
+ import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
+ import { unknownTargetFailure } from '../core/unknownTarget';
+@@ -146,6 +146,8 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
+       if (/\bTAG\s+\S/i.test(args[0] ?? '')) return ok(['']);
+       if (range.timeError !== undefined) return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx))), ...archivedLogTimeFailure(range.timeError)));
+       if (/\bCOMPLETED\b/i.test(args[0] ?? '') && range.completed === undefined) return err(unreadableTime(ctx));
++      const unknown = unknownArchivedLogLines(ctx.getArchivedLogs(), range);
++      if (unknown !== null) return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx))), ...unknown));
+       return ok(this._archivedLogCopies(range, snap.value.sets, ctx, false, /^ALL\b/i.test(args[0] ?? 'ALL')));
+     }
+     if (this.variant === 'ARCHIVELOG') {
+diff --git a/src/terminal/subshells/rman/commands/RmanCommandDispatcher.ts b/src/terminal/subshells/rman/commands/RmanCommandDispatcher.ts
+index 584d667d9..4fa30d045 100644
+--- a/src/terminal/subshells/rman/commands/RmanCommandDispatcher.ts
++++ b/src/terminal/subshells/rman/commands/RmanCommandDispatcher.ts
+@@ -12,7 +12,7 @@ import type { IRmanCommand, RmanCommandContext } from './types';
+ import { BackupCommand } from './BackupCommand';
+ import { RestoreCommand, RestoreArchivelogCommand } from './RestoreCommand';
+ import { FlashbackCommand } from './FlashbackCommand';
+-import { ARCHIVED_LOG_FILTER_PATTERN, ARCHIVED_LOG_RANGE_PATTERN, ARCHIVED_LOG_SCN_RANGE_PATTERN, ARCHIVED_LOG_TIME_OR_LIKE_PATTERN } from '../core/archivedLogRange';
++import { ARCHIVED_LOG_FILTER_PATTERN, ARCHIVED_LOG_NAMED_PATTERN, ARCHIVED_LOG_RANGE_PATTERN, ARCHIVED_LOG_SCN_RANGE_PATTERN, ARCHIVED_LOG_TIME_OR_LIKE_PATTERN } from '../core/archivedLogRange';
+ import { RecoverCommand } from './RecoverCommand';
+ import { containerDatabaseError, containerDatabaseNamed, containerDatabaseRefusal, type ContainerDatabaseNamed } from '../core/pluggableName';
+ import type { RmanJob } from '../job/types';
+@@ -35,7 +35,7 @@ import { ConvertCommand } from './ConvertCommand';
+ import { DebugOffCommand, ScriptFileCommand, SendCommand } from './SessionUtilityCommands';
+ import { DuplicateCommand } from './DuplicateCommand';
+ import { ChangeCommand } from './ChangeCommand';
+-import { ChangeArchivelogStatusCommand, ChangeCopyStatusCommand } from './ChangeCopyCommands';
++import { ChangeArchivelogStatusCommand, KeepArchivelogCommand, ChangeCopyStatusCommand } from './ChangeCopyCommands';
+ import { ListBackupFilteredCommand } from './ListBackupFilteredCommand';
+ import { SetCommand } from './SetCommand';
+ import { HostCommand } from './HostCommand';
+@@ -63,6 +63,7 @@ import { JobBuilder } from '../job/JobBuilder';
+ import { isSqlStatement } from '../core/sqlStatement';
+ import { DescribeCommand, SqlStatementCommand } from './SqlStatementCommand';
+ import { NO_BACKUP } from '../core/datafileCopyListing';
++import { canonicalSpelling, datafilesByNumber } from '../core/statementSpelling';
+ import { promptSyntaxError } from '../grammar/syntaxRefusal';
+ import { backupNameRefusal } from '../core/backupNameRefusal';
+ 
+@@ -115,8 +116,8 @@ function singleSpaced(statement: string): string {
+ }
+ 
+ function normalizedBackupLine(line: string): string {
+-  return backupClausesLast(STATEMENT_SYNONYMS.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), logSequenceAliasRemoved(quotedBareTags(singleSpaced(line.trim())))).replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
+-    (_, verb: string, compressed: string | undefined, rest: string) => `${verb} ${rest}${compressed ? ' COMPRESSED' : ''}`));
++  return canonicalSpelling(backupClausesLast(STATEMENT_SYNONYMS.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), quotedBareTags(canonicalSpelling(singleSpaced(line.trim())))).replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
++    (_, verb: string, compressed: string | undefined, rest: string) => `${verb} ${rest}${compressed ? ' COMPRESSED' : ''}`)));
+ }
+ 
+ interface DispatchEntry {
+@@ -157,7 +158,9 @@ export class RmanCommandDispatcher {
+ 
+   dispatch(line: string, cmdCtx: RmanCommandContext): Result<string[], RmanError> {
+     if (isSqlStatement(line)) return this._sql.execute([line], cmdCtx);
+-    const trimmed = normalizedBackupLine(line);
++    const byNumber = datafilesByNumber(normalizedBackupLine(line), cmdCtx.ctx.getDatafiles());
++    if ('refusal' in byNumber) return this._refusedDatafile(byNumber, cmdCtx);
++    const trimmed = byNumber.statement;
+     const allocated = new Set([...(cmdCtx.userChannels?.keys() ?? [])].map(name => name.toUpperCase()));
+     const unknownName = backupNameRefusal(typedBackupLine(line), allocated);
+     const nameRefusal = unknownName === null ? null
+@@ -228,6 +231,13 @@ export class RmanCommandDispatcher {
+     return err(this.unrecognizedError(trimmed));
+   }
+ 
++  private _refusedDatafile({ verb, refusal }: { readonly verb: string; readonly refusal: string }, cmdCtx: RmanCommandContext): Result<string[], RmanError> {
++    const job = verb === 'backup' ? JobBuilder.backupDatabase({ refusal }) : containerRefusalJob({ verb, action: verb, name: null }, refusal);
++    if (job === null) return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, verb === 'switch' ? 'switch to copy' : verb, formatFailureTime(rmanWall(cmdCtx.ctx))), ...refusal.split('\n')));
++    const run = cmdCtx.engine.run(job);
++    return run.ok ? ok([]) : (run as Result<string[], RmanError>);
++  }
++
+   unrecognizedError(trimmed: string): RmanError {
+     return promptSyntaxError(trimmed) ?? rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, trimmed);
+   }
+@@ -371,7 +381,7 @@ export class RmanCommandDispatcher {
+       { pattern: /^ADVISE FAILURE( .*)?$/i,          command: new AdviseFailureCommand() },
+       { pattern: /^REPAIR FAILURE((?: USING ADVISE OPTION \d+)?(?: PREVIEW| NOPROMPT)?)$/i, command: new RepairFailureCommand() },
+       { pattern: /^CHANGE FAILURE( (?:ALL|CRITICAL|HIGH|LOW|UNKNOWN|\d+(?:\s*,\s*\d+)*)(?: EXCLUDE FAILURE \d+(?:\s*,\s*\d+)*)?) (CLOSED|PRIORITY (?:HIGH|LOW))(?: NOPROMPT)?$/i, command: new ChangeFailureCommand() },
+-      { pattern: new RegExp(`^LIST ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN}${ARCHIVED_LOG_FILTER_PATTERN}|${ARCHIVED_LOG_TIME_OR_LIKE_PATTERN})$`, 'i'), command: new ListBackupCommand('ARCHIVELOG') },
++      { pattern: new RegExp(`^LIST ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN}${ARCHIVED_LOG_FILTER_PATTERN}|${ARCHIVED_LOG_TIME_OR_LIKE_PATTERN}|${ARCHIVED_LOG_NAMED_PATTERN})$`, 'i'), command: new ListBackupCommand('ARCHIVELOG') },
+       { pattern: new RegExp(`^LIST EXPIRED (BACKUP(?:SET)?(?: ${BACKUP_SCOPE})?)(?: (SUMMARY|BY FILE))(${MAINTENANCE_FILTERS})(?: RECOVERABLE)?$`, 'i'), command: new ListRepositoryCommand('BACKUP', true) },
+       { pattern: new RegExp(`^LIST EXPIRED (${BACKUP_TARGET})(?: RECOVERABLE)?$`, 'i'), command: new ListRepositoryCommand('BACKUP', true) },
+       { pattern: new RegExp(`^LIST (?!.* DEVICE TYPE )(BACKUPPIECE .+)$`, 'i'), command: new ListRepositoryCommand('BACKUP', false) },
+@@ -398,7 +408,7 @@ export class RmanCommandDispatcher {
+       { pattern: /^VALIDATE COPY OF DATABASE$/i,          command: new ValidateCommand('COPY_OF_DATABASE') },
+       { pattern: /^VALIDATE CONTROLFILECOPY ALL$/i,       command: new ValidateCommand('CONTROLFILECOPY') },
+       { pattern: /^VALIDATE CONTROLFILECOPY '([^']+)'$/i, command: new ValidateCommand('CONTROLFILECOPY') },
+-      { pattern: /^(VALIDATE ARCHIVELOG ALL)$/i,          command: new ValidateCommand('ARCHIVELOG') },
++      { pattern: new RegExp(`^VALIDATE ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN}|${ARCHIVED_LOG_TIME_OR_LIKE_PATTERN})$`, 'i'),          command: new ValidateCommand('ARCHIVELOG') },
+       { pattern: /^(VALIDATE (?:RECOVERY AREA|DB_RECOVERY_FILE_DEST))$/i, command: new ValidateCommand('RECOVERY_AREA') },
+       { pattern: /^(VALIDATE RECOVERY FILES)$/i,          command: new ValidateCommand('RECOVERY_FILES') },
+       { pattern: /^VALIDATE TABLESPACE ([^\s,]+(?:\s*,\s*[^\s,]+)*)$/i,          command: new ValidateCommand('TABLESPACE') },
+@@ -424,13 +434,13 @@ export class RmanCommandDispatcher {
+       { pattern: new RegExp(`^CHANGE (${COPY_TARGET}) (UNAVAILABLE|AVAILABLE)$`, 'i'), command: new ChangeCopyStatusCommand() },
+       { pattern: new RegExp(`^CHANGE (${BACKUP_TARGET}) (UNAVAILABLE|AVAILABLE)$`, 'i'), command: new ChangeCommand() },
+       { pattern: new RegExp(`^CHANGE (BACKUP(?:SET)?(?: ${BACKUP_SCOPE})?${MAINTENANCE_FILTERS}|BACKUPSET [\\d\\s,]+) (NOKEEP|KEEP FOREVER|KEEP UNTIL TIME '[^']+')$`, 'i'), command: new ChangeCommand() },
+-      { pattern: new RegExp(`^CROSSCHECK (?:COPY OF )?ARCHIVELOG ((?:${ARCHIVED_LOG_RANGE_PATTERN}|${ARCHIVED_LOG_TIME_OR_LIKE_PATTERN})(?: DEVICE TYPE (?:DISK|SBT))?)$`, 'i'), command: new CrosscheckSelectionCommand('ARCHIVELOG') },
++      { pattern: new RegExp(`^CROSSCHECK (?:COPY OF )?ARCHIVELOG ((?:${ARCHIVED_LOG_RANGE_PATTERN}|${ARCHIVED_LOG_TIME_OR_LIKE_PATTERN}|${ARCHIVED_LOG_NAMED_PATTERN})(?: DEVICE TYPE (?:DISK|SBT))?)$`, 'i'), command: new CrosscheckSelectionCommand('ARCHIVELOG') },
+       { pattern: new RegExp(`^DELETE (?:NOPROMPT )?EXPIRED ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN}(?: DEVICE TYPE (?:DISK|SBT))?)$`, 'i'), command: new DeleteCommand('EXPIRED_ARCHIVELOG') },
+       { pattern: new RegExp(`^DELETE (?:NOPROMPT )?COPY OF ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN})$`, 'i'), command: new DeleteCommand('ARCHIVELOG') },
+       { pattern: new RegExp(`^DELETE FORCE (?:NOPROMPT )?COPY OF ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN})$`, 'i'), command: new DeleteCommand('ARCHIVELOG', false, true) },
+       { pattern: /^DELETE (?:NOPROMPT )?OBSOLETE(?:\s+(.+))?$/i,     command: new DeleteCommand('OBSOLETE') },
+-      { pattern: new RegExp(`^DELETE (?:NOPROMPT )?ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN}(?: DEVICE TYPE (?:DISK|SBT))?)$`, 'i'), command: new DeleteCommand('ARCHIVELOG') },
+-      { pattern: new RegExp(`^DELETE FORCE (?:NOPROMPT )?ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN}(?: DEVICE TYPE (?:DISK|SBT))?)$`, 'i'), command: new DeleteCommand('ARCHIVELOG', false, true) },
++      { pattern: new RegExp(`^DELETE (?:NOPROMPT )?ARCHIVELOG ((?:${ARCHIVED_LOG_RANGE_PATTERN}|${ARCHIVED_LOG_NAMED_PATTERN})(?: DEVICE TYPE (?:DISK|SBT))?)$`, 'i'), command: new DeleteCommand('ARCHIVELOG') },
++      { pattern: new RegExp(`^DELETE FORCE (?:NOPROMPT )?ARCHIVELOG ((?:${ARCHIVED_LOG_RANGE_PATTERN}|${ARCHIVED_LOG_NAMED_PATTERN})(?: DEVICE TYPE (?:DISK|SBT))?)$`, 'i'), command: new DeleteCommand('ARCHIVELOG', false, true) },
+       { pattern: /^SHOW ALL$/i,                       command: new ShowCommand('ALL') },
+       { pattern: /^SHOW RETENTION POLICY$/i,          command: new ShowCommand('RETENTION_POLICY') },
+       { pattern: /^SHOW DEFAULT DEVICE TYPE$/i,       command: new ShowCommand('DEFAULT_DEVICE_TYPE') },
+@@ -456,7 +466,8 @@ export class RmanCommandDispatcher {
+       { pattern: /^SHOW ARCHIVELOG DELETION POLICY$/i, command: new ShowCommand('ARCHIVELOG_DELETION_POLICY') },
+       { pattern: /^SHOW CHANNEL(?:\s+FOR DEVICE TYPE (DISK|SBT))?$/i, command: new ShowCommand('CHANNEL') },
+       { pattern: /^CHANGE ARCHIVELOG ALL CROSSCHECK$/i, command: new CrosscheckCommand('ARCHIVELOG') },
+-      { pattern: new RegExp(`^CHANGE ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN}) (UNAVAILABLE|AVAILABLE)$`, 'i'), command: new ChangeArchivelogStatusCommand() },
++      { pattern: new RegExp(`^CHANGE ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN}|${ARCHIVED_LOG_NAMED_PATTERN}) (UNAVAILABLE|AVAILABLE)$`, 'i'), command: new ChangeArchivelogStatusCommand() },
++      { pattern: new RegExp(`^CHANGE ARCHIVELOG (?:${ARCHIVED_LOG_RANGE_PATTERN}|${ARCHIVED_LOG_NAMED_PATTERN}) (?:NOKEEP|KEEP (?:FOREVER|UNTIL .+))$`, 'i'), command: new KeepArchivelogCommand() },
+       { pattern: /^CROSSCHECK COPY$/i,                command: new CrosscheckCommand('COPY') },
+       { pattern: /^CROSSCHECK (?:DATAFILECOPY ALL|COPY OF DATABASE)$/i,    command: new CrosscheckCommand('DATAFILECOPY') },
+       { pattern: /^HELP$/i,                      command: new HelpCommand() },
+@@ -483,7 +494,7 @@ export class RmanCommandDispatcher {
+       { pattern: /^DUPLICATE (?:TARGET )?DATABASE TO (\S+)(?:\s+(.*))?$/i, command: new DuplicateCommand() },
+       { pattern: /^DUPLICATE (?:TARGET )?DATABASE FOR STANDBY(?:\s+(.+))?$/i, command: new DuplicateCommand('STANDBY') },
+       // CHANGE BACKUP|BACKUPSET: status and keep attributes; DELETE and UNCATALOG go through the confirmation of DELETE
+-      { pattern: /^CHANGE ARCHIVELOG ('[^']+') UNCATALOG$/i,        command: new UncatalogByNameCommand('ARCHIVELOG') },
++      { pattern: new RegExp(`^CHANGE ARCHIVELOG (?!ALL )(${ARCHIVED_LOG_RANGE_PATTERN}|${ARCHIVED_LOG_NAMED_PATTERN}) UNCATALOG$`, 'i'),        command: new UncatalogByNameCommand('ARCHIVELOG') },
+       { pattern: /^CHANGE ARCHIVELOG ALL UNCATALOG$/i,              command: new UncatalogByNameCommand('ARCHIVELOG_ALL') },
+       // SET NEWNAME (RUN-block binding consumed by RESTORE / DUPLICATE)
+       { pattern: /^SET NEWNAME FOR DATAFILE (\d+) TO ('[^']+')$/i,  command: new SetCommand('NEWNAME') },
+diff --git a/src/terminal/subshells/rman/commands/ValidateCommand.ts b/src/terminal/subshells/rman/commands/ValidateCommand.ts
+index 8aa909190..2a87ea6ea 100644
+--- a/src/terminal/subshells/rman/commands/ValidateCommand.ts
++++ b/src/terminal/subshells/rman/commands/ValidateCommand.ts
+@@ -24,6 +24,8 @@ import { JobBuilder } from '../job/JobBuilder';
+ import type { RmanJob } from '../job/types';
+ import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
+ import { excludedFromWholeDatabase, parseBackupOptions, sectionSizeBytes } from './BackupCommand';
++import { archivedLogTimeFailure, inCurrentIncarnation, parseArchivedLogRange, selectArchivedLogs } from '../core/archivedLogRange';
++import { rmanNowMs } from '../core/pureUtils';
+ import { channelRateBytes } from '../core/channelLimits';
+ import { channelSettingsInForce } from '../core/channelAllocation';
+ 
+@@ -99,14 +101,16 @@ export class ValidateCommand implements IRmanCommand<void> {
+         const sets = cmdCtx.catalog.listAll();
+         if (sets.ok === false) return sets;
+         const area = cmdCtx.ctx.getSpfileParam('db_recovery_file_dest');
+-        const logs = cmdCtx.ctx.getArchivedLogs?.() ?? [];
++        const range = parseArchivedLogRange(this.scope === 'ARCHIVELOG' ? args[0] ?? 'ALL' : 'ALL', rmanNowMs(cmdCtx.ctx), cmdCtx.ctx.hostZoneName?.());
++        if (range.timeError !== undefined) return engine.run(JobBuilder.refused(JobBuilder.validate({ scope: this.scope }), archivedLogTimeFailure(range.timeError).join('\n')));
++        const logs = selectArchivedLogs(cmdCtx.ctx.getArchivedLogs?.() ?? [], range, () => 0, inCurrentIncarnation(cmdCtx.ctx));
+         const logsUnmeasured = this.scope === 'RECOVERY_AREA'
+           ? logs.some(log => area !== undefined && log.path.startsWith(`${area}/`))
+           : logs.some(log => !cmdCtx.ctx.vfs.fileExists(log.path));
+         const holdsFiles = logsUnmeasured
+           || (this.scope !== 'ARCHIVELOG' && sets.value.sets.some(set => set.type === 'DATAFILECOPY' || (this.scope === 'RECOVERY_AREA' && set.type !== 'CONTROLFILECOPY')));
+         if (holdsFiles) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, args[0] ?? this.scope));
+-        return engine.run(JobBuilder.validate({ scope: this.scope }));
++        return engine.run(JobBuilder.validate({ scope: this.scope, ...(this.scope === 'ARCHIVELOG' ? { logs: logs.map(log => log.path) } : {}) }));
+       }
+       case 'DATAFILECOPY':
+         return engine.run(JobBuilder.validate({ scope: 'COPY', ...(args[0] === undefined ? {} : { copyPath: args[0] }) }));
+diff --git a/src/terminal/subshells/rman/core/RmanMessages.ts b/src/terminal/subshells/rman/core/RmanMessages.ts
+index 4a1930d83..928598052 100644
+--- a/src/terminal/subshells/rman/core/RmanMessages.ts
++++ b/src/terminal/subshells/rman/core/RmanMessages.ts
+@@ -128,6 +128,8 @@ export const RMAN_ERRORS = {
+   RMAN_05037: 'RMAN-05037: FOR DB_UNIQUE_NAME option cannot be used in nocatalog mode',
+   RMAN_20240: 'RMAN-20240: archived log not found in the repository',
+   RMAN_06046: 'RMAN-06046: archived log name: %s',
++  RMAN_06125: 'RMAN-06125: error while looking up archived log key: %s',
++  RMAN_06529: 'RMAN-06529: CHANGE ... KEEP not supported for ARCHIVELOG',
+   RMAN_05060: 'RMAN-05060: block specifier must be specified to recover block',
+   RMAN_06588: 'RMAN-06588: number of patterns (%s) to DB_FILE_NAME_CONVERT should be even',
+   RMAN_06039: 'RMAN-06039: SET NEWNAME command has not been issued for datafile %s',
+diff --git a/src/terminal/subshells/rman/core/archivedLogRange.ts b/src/terminal/subshells/rman/core/archivedLogRange.ts
+index 35378a4e7..360e15f55 100644
+--- a/src/terminal/subshells/rman/core/archivedLogRange.ts
++++ b/src/terminal/subshells/rman/core/archivedLogRange.ts
+@@ -1,6 +1,7 @@
+ import { IncarnationLineage, type IncarnationSource, type RedoOfIncarnation } from '@/database/oracle/storage/IncarnationLineage';
+ import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+ import { likeRegExp } from '@/database/oracle/functions/likePattern';
++import { RMAN_ERRORS, rmanMessage } from './RmanMessages';
+ import { completedWithin, parseCompletedClause, parseRmanTime, type CompletedWindow } from './completedTime';
+ 
+ export interface ArchivedLogRange {
+@@ -17,6 +18,7 @@ export interface ArchivedLogRange {
+   readonly like?: string;
+   readonly completed?: CompletedWindow;
+   readonly timeError?: ArchivedLogTimeError;
++  readonly named?: ReadonlyArray<string>;
+ }
+ 
+ export type ArchivedLogTimeError = 'UNREADABLE' | 'FORMAT';
+@@ -29,6 +31,7 @@ export interface RangedArchivedLog {
+   readonly firstTime?: number;
+   readonly nextTime?: number;
+   readonly path?: string;
++  readonly recid?: number;
+   readonly incarnation?: number;
+ }
+ 
+@@ -42,6 +45,10 @@ const QUOTED_TIME = `(?:'[^']*'|"[^"]*")`;
+ 
+ export const ARCHIVED_LOG_TIME_PATTERN = `(?:FROM TIME ${QUOTED_TIME}(?: UNTIL TIME ${QUOTED_TIME})?|UNTIL TIME ${QUOTED_TIME})`;
+ 
++const NAMED_ARCHIVED_LOG = `(?:\\d+|${QUOTED_TIME})`;
++
++export const ARCHIVED_LOG_NAMED_PATTERN = `${NAMED_ARCHIVED_LOG}(?: ?, ?${NAMED_ARCHIVED_LOG})*`;
++
+ export const ARCHIVED_LOG_TIME_OR_LIKE_PATTERN = `(?:${ARCHIVED_LOG_TIME_PATTERN}|LIKE '[^']*')`;
+ 
+ export function archivedLogTimeFailure(error: ArchivedLogTimeError): string[] {
+@@ -68,6 +75,8 @@ export function parseArchivedLogRange(specification: string, nowMs?: number, zon
+     const match = keyword.exec(specification);
+     return match === null ? undefined : Number(match[1]);
+   };
++  const [named] = new RegExp(`^${ARCHIVED_LOG_NAMED_PATTERN}(?=\\s|$)`).exec(specification.trim()) ?? [];
++  if (named !== undefined) return { named: named.match(new RegExp(NAMED_ARCHIVED_LOG, 'g')) ?? [] };
+   return {
+     fromSequence: read(/\bFROM SEQUENCE (\d+)/i),
+     untilSequence: read(/\bUNTIL SEQUENCE (\d+)/i),
+@@ -105,9 +114,20 @@ function namesSequences(range: ArchivedLogRange): boolean {
+   return range.sequence !== undefined || range.fromSequence !== undefined || range.untilSequence !== undefined;
+ }
+ 
++function archivedLogNamed<T extends RangedArchivedLog>(logs: ReadonlyArray<T>, item: string): T | undefined {
++  return /^\d/.test(item) ? logs.find(log => log.recid === Number(item)) : logs.find(log => log.path === item.slice(1, -1));
++}
++
++export function unknownArchivedLogLines(logs: ReadonlyArray<RangedArchivedLog>, range: ArchivedLogRange): string[] | null {
++  const missing = range.named?.find(item => archivedLogNamed(logs, item) === undefined);
++  if (missing === undefined) return null;
++  return [RMAN_ERRORS.RMAN_20240, /^\d/.test(missing) ? rmanMessage(RMAN_ERRORS.RMAN_06125, missing) : rmanMessage(RMAN_ERRORS.RMAN_06046, missing.slice(1, -1))];
++}
++
+ export function selectArchivedLogs<T extends RangedArchivedLog>(
+   logs: ReadonlyArray<T>, range: ArchivedLogRange, backupCount: (log: T) => number = () => 0, inIncarnation: IncarnationTest = () => true,
+ ): T[] {
++  if (range.named !== undefined) return range.named.flatMap(item => archivedLogNamed(logs, item) ?? []);
+   const ceiling = scnCeiling(range);
+   return logs.filter(log => (!namesSequences(range) || inIncarnation(log))
+     && range.onTape !== true
+diff --git a/src/terminal/subshells/rman/core/statementSpelling.ts b/src/terminal/subshells/rman/core/statementSpelling.ts
+new file mode 100644
+index 000000000..0fc763ae3
+--- /dev/null
++++ b/src/terminal/subshells/rman/core/statementSpelling.ts
+@@ -0,0 +1,59 @@
++import { RMAN_ERRORS, rmanMessage } from './RmanMessages';
++
++const QUOTED = `(?:'[^']*'|"[^"]*")`;
++const RESTORE_OPTION = `(?:PREVIEW(?: SUMMARY| RECALL)?|VALIDATE(?: HEADER)?|FORCE|CHECK READONLY|FROM TAG ${QUOTED}|UNTIL (?:SCN \\d+|SEQUENCE \\d+(?: THREAD \\d+)?|TIME ${QUOTED}|RESTORE POINT (?:${QUOTED}|[A-Za-z_][\\w$#]*)))`;
++const RESTORED_OBJECT = `(?:DATABASE|TABLESPACE [^\\s,]+(?: ?, ?[^\\s,]+)*|DATAFILE (?:\\d+|${QUOTED})(?: ?, ?(?:\\d+|${QUOTED}))*|ARCHIVELOG (?:ALL|(?:FROM |UNTIL )?SEQUENCE \\d+(?: UNTIL SEQUENCE \\d+)?(?: THREAD \\d+)?)|CONTROLFILE|SPFILE)`;
++
++const SPELLINGS: ReadonlyArray<readonly [RegExp, string]> = [
++  [/\bLOGSEQ\b/gi, 'SEQUENCE'],
++  [/\b(ARCHIVELOG) LOW SEQUENCE\b/gi, '$1 FROM SEQUENCE'],
++  [/\b(ARCHIVELOG(?: FROM SEQUENCE \d+)?) HIGH SEQUENCE\b/gi, '$1 UNTIL SEQUENCE'],
++  [/^(FLASHBACK DATABASE) UNTIL (?=(?:SCN|SEQUENCE|TIME)\b)/i, '$1 TO '],
++  [/^(BACKUP(?: VALIDATE)?) \( ?([^()]*?) ?\)(?= ?;?$)/i, '$1 $2'],
++  [/^(BACKUP(?: VALIDATE)?(?: CHECK LOGICAL)?) (?:FULL|NOCHECKSUM|POOL \d+) (?=\S)/i, '$1 '],
++  [/^(BACKUP VALIDATE(?: CHECK LOGICAL)?) (?:FORCE|REUSE|CUMULATIVE|AS (?:COMPRESSED )?BACKUPSET) (?=\S)/i, '$1 '],
++  [/^(VALIDATE) (DATABASE|TABLESPACE \S+|DATAFILE \d+(?: ?, ?\d+)*) CHECK LOGICAL(?= ?;?$)/i, '$1 CHECK LOGICAL $2'],
++  [/^(CHANGE) (ARCHIVELOG .+) (?:CROSSCHECK|VALIDATE)(?= ?;?$)/i, 'CROSSCHECK $2'],
++  [/^(CHANGE) (ARCHIVELOG .+) DELETE(?= ?;?$)/i, 'DELETE $2'],
++  [/^(LIST ARCHIVELOG .+) RECOVERABLE(?= ?;?$)/i, '$1'],
++];
++
++const KEEPS_ITS_TEXT = /^(?:CREATE|REPLACE|RUN|SQL|SEND|HOST|EXECUTE|PRINT|SET|CONFIGURE)\b/i;
++const OPTIONS_BEFORE_RESTORED_OBJECT = new RegExp(`^(RESTORE|RECOVER)((?: ${RESTORE_OPTION})+) (${RESTORED_OBJECT})(?=[ ;]|$)`, 'i');
++const RESTORE_ON_DISK = /^(RESTORE|RECOVER) DEVICE TYPE DISK (?=\S)/i;
++
++function outsideQuotes(text: string, respell: (plain: string) => string): string {
++  const quoted: string[] = [];
++  const plain = text.replace(/'[^']*'|"[^"]*"/g, literal => `'${quoted.push(literal) - 1}'`);
++  return respell(plain).replace(/'(\d+)'/g, (_, index: string) => quoted[Number(index)]);
++}
++
++export function canonicalSpelling(statement: string): string {
++  if (KEEPS_ITS_TEXT.test(statement)) return statement;
++  const respelled = outsideQuotes(statement, plain => SPELLINGS.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), plain));
++  return respelled.replace(RESTORE_ON_DISK, '$1 ').replace(OPTIONS_BEFORE_RESTORED_OBJECT, '$1 $3$2');
++}
++
++interface NamedDatafile {
++  readonly fileNo: number;
++  readonly path: string;
++}
++
++const READS_DATAFILES = /^(?:BACKUP|RESTORE|RECOVER|BLOCKRECOVER|VALIDATE|LIST|REPORT|CROSSCHECK|DELETE|CHANGE|SWITCH)\b/i;
++const DATAFILES_BY_NAME = new RegExp(`\\bDATAFILE ((?:\\d+|${QUOTED})(?: ?, ?(?:\\d+|${QUOTED}))*)`, 'gi');
++
++export type DatafilesByNumber = { readonly statement: string } | { readonly verb: string; readonly refusal: string };
++
++export function datafilesByNumber(statement: string, known: ReadonlyArray<NamedDatafile>): DatafilesByNumber {
++  if (!READS_DATAFILES.test(statement)) return { statement };
++  let unknown: string | undefined;
++  const numbered = statement.replace(DATAFILES_BY_NAME, (whole: string, items: string) => `${whole.slice(0, 'DATAFILE '.length)}${items.replace(new RegExp(QUOTED, 'g'), literal => {
++    const path = literal.slice(1, -1);
++    const file = known.find(candidate => candidate.path === path);
++    if (file === undefined) unknown ??= path;
++    return String(file?.fileNo ?? literal);
++  })}`);
++  if (unknown === undefined) return { statement: numbered };
++  const verb = /^\w+/.exec(statement)?.[0].toLowerCase() ?? '';
++  return { verb, refusal: [RMAN_ERRORS.RMAN_20201, rmanMessage(RMAN_ERRORS.RMAN_06010, unknown)].join('\n') };
++}
+diff --git a/src/terminal/subshells/rman/job/JobBuilder.ts b/src/terminal/subshells/rman/job/JobBuilder.ts
+index 18095372b..c5304b1a1 100644
+--- a/src/terminal/subshells/rman/job/JobBuilder.ts
++++ b/src/terminal/subshells/rman/job/JobBuilder.ts
+@@ -205,6 +205,7 @@ export const JobBuilder = {
+     skipOffline?: boolean;
+     tablespace?: string;
+     copyPath?: string;
++    logs?: readonly string[];
+     fileNos?: readonly number[];
+     sectionSize?: number;
+     blocks?: readonly number[];
+@@ -226,6 +227,7 @@ export const JobBuilder = {
+     if (opts.blocks !== undefined) params.blocks = opts.blocks.join(',');
+     if (opts.bsKey !== undefined)  params.bsKey  = String(opts.bsKey);
+     if (opts.copyPath !== undefined) params.copyPath = opts.copyPath;
++    if (opts.logs !== undefined) params.logs = opts.logs.join('\n');
+     return _make(opts.flavor === 'BACKUP' ? 'BACKUP_DATABASE' : 'VALIDATE', [], params);
+   },
+ 
+diff --git a/src/terminal/subshells/rman/job/RmanJobEngine.ts b/src/terminal/subshells/rman/job/RmanJobEngine.ts
+index dcc2bd032..70fef3beb 100644
+--- a/src/terminal/subshells/rman/job/RmanJobEngine.ts
++++ b/src/terminal/subshells/rman/job/RmanJobEngine.ts
+@@ -2837,7 +2837,8 @@ export class RmanJobEngine implements IRmanJobEngine {
+   private _validateRecoveryFiles(job: RmanJob, scope: 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES'): Result<void, RmanError> {
+     const note = (message: string): void => { this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_recovery_files', pct: 30, message }); };
+     const afterSequence = job.params?.afterSequence === undefined ? undefined : Number(job.params.afterSequence);
+-    const logs = scope === 'RECOVERY_AREA' ? [] : this._archivedLogs().filter(log => afterSequence === undefined || log.sequence > afterSequence);
++    const wanted = job.params?.logs === undefined ? undefined : new Set(job.params.logs.split('\n'));
++    const logs = scope === 'RECOVERY_AREA' ? [] : this._archivedLogs().filter(log => (wanted === undefined || wanted.has(log.path)) && (afterSequence === undefined || log.sequence > afterSequence));
+     if (logs.length > 0) {
+       if (scope === 'RECOVERY_FILES') {
+         note(NO_DATAFILE_COPY);

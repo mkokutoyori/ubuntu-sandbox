@@ -41,8 +41,12 @@ describe('CONFIGURE CHANNEL options are stored and shown', () => {
     const output = await rman('CONFIGURE CHANNEL 2 DEVICE TYPE DISK MAXPIECESIZE 2G;', 'CONFIGURE CHANNEL DEVICE TYPE DISK RATE 10M;', 'SHOW CHANNEL;');
     expect(channelLines(output)).toEqual(['CONFIGURE CHANNEL 2 DEVICE TYPE DISK MAXPIECESIZE 2 G;', 'CONFIGURE CHANNEL DEVICE TYPE DISK RATE 10 M;']);
   });
-  it('puts the format and the options of the default channel on one line', async () => {
+  it('replaces the format of the default channel with the options typed after it, as the numbered channels do', async () => {
     const output = await rman("CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%U';", 'CONFIGURE CHANNEL DEVICE TYPE DISK MAXOPENFILES   8;', 'SHOW ALL;');
+    expect(channelLines(output)).toEqual(['CONFIGURE CHANNEL DEVICE TYPE DISK MAXOPENFILES 8;']);
+  });
+  it('puts the format and the options typed together on one line', async () => {
+    const output = await rman("CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%U' MAXOPENFILES   8;", 'SHOW ALL;');
     expect(channelLines(output)).toEqual(["CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT   '/backup/%U' MAXOPENFILES 8;"]);
   });
   it('replaces the options of a channel when it is configured again', async () => {

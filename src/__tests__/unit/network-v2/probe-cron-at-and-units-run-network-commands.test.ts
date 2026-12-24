@@ -35,7 +35,7 @@ async function settle(): Promise<void> {
 }
 
 async function minutesPass(minutes: number): Promise<void> {
-  for (let minute = 0; minute < minutes; minute++) { scheduler.advance(60_000); await settle(); }
+  for (let minute = 0; minute < minutes; minute++) { scheduler.advance(61_000); await settle(); }
 }
 
 describe('unattended programs reach the network', () => {

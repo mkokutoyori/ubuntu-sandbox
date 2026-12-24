@@ -1,4 +1,4 @@
-import type { ExecutionPlan, PlanNode } from './ExecutionPlan';
+import { hasNoCost, hasNoEstimate, type ExecutionPlan, type PlanNode } from './ExecutionPlan';
 
 export interface PlanFormatOptions {
   predicate: boolean;
@@ -16,21 +16,25 @@ const PRESETS: Record<string, PlanFormatOptions> = {
 };
 PRESETS.SERIAL = PRESETS.TYPICAL;
 PRESETS.ALL = PRESETS.TYPICAL;
+PRESETS.ADVANCED = PRESETS.TYPICAL;
 
-export function parsePlanFormat(format: string | null | undefined): PlanFormatOptions {
-  const tokens = (format ?? 'TYPICAL').trim().split(/\s+/).filter(Boolean);
-  const base = tokens.find(t => PRESETS[t.toUpperCase()]);
-  const options: PlanFormatOptions = { ...PRESETS[base ? base.toUpperCase() : 'TYPICAL'] };
+const UNRENDERED_SECTIONS: ReadonlySet<string> = new Set(['PARTITION', 'PARALLEL', 'PROJECTION', 'ALIAS', 'REMOTE', 'OUTLINE', 'ADAPTIVE']);
+
+export function parsePlanFormat(format: string | null | undefined): PlanFormatOptions | null {
+  const tokens = (format ?? '').trim().split(/[\s,]+/).filter(Boolean).map(token => token.toUpperCase());
+  const levels = tokens.filter(token => PRESETS[token]);
+  const options: PlanFormatOptions = { ...PRESETS[levels[0] ?? 'TYPICAL'] };
   for (const token of tokens) {
-    const sign = token[0];
-    if (sign !== '+' && sign !== '-') continue;
-    const on = sign === '+';
-    switch (token.slice(1).toUpperCase()) {
+    if (levels.includes(token)) continue;
+    const on = !token.startsWith('-');
+    const section = token.replace(/^[+-]/, '');
+    switch (section) {
       case 'PREDICATE': options.predicate = on; break;
       case 'NOTE': options.note = on; break;
       case 'BYTES': options.bytes = on; break;
       case 'COST': options.cost = on; break;
       case 'ROWS': options.rows = on; break;
+      default: if (!UNRENDERED_SECTIONS.has(section)) return null;
     }
   }
   return options;
@@ -53,9 +57,10 @@ function lpad(text: string, width: number): string {
   return text.length >= width ? text : ' '.repeat(width - text.length) + text;
 }
 
+const OPTION_IN_NAME = /^(?:SORT|WINDOW) |^HASH (?:GROUP BY|UNIQUE)$/;
+
 function operationOf(node: PlanNode): string {
-  if (node.operation === 'INDEX') return `INDEX ${node.options}`;
-  return node.options ? `${node.operation} ${node.options}` : node.operation;
+  return node.options === '' && OPTION_IN_NAME.test(node.operation) ? node.operation : `${node.operation} ${node.options}`;
 }
 
 function planHash(plan: ExecutionPlan): number {
@@ -68,13 +73,14 @@ function planHash(plan: ExecutionPlan): number {
   return hash >>> 0;
 }
 
-function hasBytes(node: PlanNode): boolean {
-  return node.operation !== 'INDEX' && node.operation !== 'FAST DUAL';
+function hasBytes(node: PlanNode, nodes: readonly PlanNode[]): boolean {
+  if (hasNoEstimate(node) || node.operation === 'FAST DUAL' || node.bytes === 0) return false;
+  return node.operation !== 'INDEX' || nodes.find(({ id }) => id === node.parentId)?.operation !== 'TABLE ACCESS';
 }
 
 export function formatPlan(plan: ExecutionPlan, options: PlanFormatOptions, statisticsMissing: boolean): string[] {
   const nodes = plan.nodes;
-  const withBytes = options.bytes && nodes.some(n => n.depth > 0 && hasBytes(n));
+  const withBytes = options.bytes && nodes.some(n => n.depth > 0 && hasBytes(n, nodes));
   const predicated = new Set(nodes.filter(n => n.accessPredicates || n.filterPredicates).map(n => n.id));
   const operationWidth = Math.max(18, 1 + Math.max(...nodes.map(n => n.depth + operationOf(n).length)));
   const nameWidth = Math.max(4, ...nodes.map(n => (n.objectName ?? '').length)) + 2;
@@ -89,14 +95,15 @@ export function formatPlan(plan: ExecutionPlan, options: PlanFormatOptions, stat
     header.push(title);
     body.forEach((row, i) => row.push(cell(nodes[i])));
   };
-  if (options.rows) addColumn(' Rows  ', n => `${lpad(abbreviate(n.cardinality, 1000), 6)} `);
-  if (withBytes) addColumn(' Bytes ', n => (hasBytes(n) ? `${lpad(abbreviate(n.bytes, 1024), 6)} ` : '       '));
-  if (options.cost) addColumn(' Cost (%CPU)', n => ` ${lpad(String(n.cost), 5)} ${lpad('(0)', 5)}`);
-  if (options.time) addColumn(' Time     ', () => ' 00:00:01 ');
+  if (options.rows) addColumn(' Rows  ', n => (hasNoEstimate(n) ? '       ' : `${lpad(abbreviate(n.cardinality, 1000), 6)} `));
+  if (withBytes) addColumn(' Bytes ', n => (hasBytes(n, nodes) ? `${lpad(abbreviate(n.bytes, 1024), 6)} ` : '       '));
+  if (options.cost) addColumn(' Cost (%CPU)', n => (hasNoCost(n) ? ' '.repeat(12) : ` ${lpad(String(n.cost), 5)} ${lpad('(0)', 5)}`));
+  if (options.time) addColumn(' Time     ', n => (hasNoCost(n) ? ' '.repeat(10) : ' 00:00:01 '));
 
   const line = (cells: string[]): string => `|${cells.join('|')}|`;
   const rule = '-'.repeat(line(header).length);
-  const out: string[] = [`Plan hash value: ${planHash(plan)}`, '', rule, line(header), rule];
+  const insertsValues = nodes.length === 2 && nodes[1].operation === 'LOAD TABLE CONVENTIONAL';
+  const out: string[] = [insertsValues ? '' : `Plan hash value: ${planHash(plan)}`, ...(insertsValues ? [] : ['']), rule, line(header), rule];
   for (const row of body) out.push(line(row));
   out.push(rule);
 
