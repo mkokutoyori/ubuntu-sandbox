@@ -1,3 +1,18 @@
+/*
+ * Le SAD, le SPD et le chemin de donnees xfrm d'une passerelle Linux, et ce que `ip xfrm` en imprime.
+ *
+ * Mesure de depart : `ip xfrm state add` rangeait des chaines que rien ne lisait, `ip xfrm state` seul
+ * imprimait l'usage, la liste tronquait les cles, et un paquet de transit partait en clair quelle que soit
+ * la politique posee.
+ *
+ * L'AUTORITE : iproute2 v5.15.0 (ip/ipxfrm.c, xfrm_state.c, xfrm_policy.c, xfrm_monitor.c, lib/utils.c) pour
+ * les textes, les refus et les sorties 1/2/255 ; iptables 1.8.7 (extensions/libxt_policy.c) pour `-m policy` ;
+ * la configuration du noyau 5.15.0-130 d'Ubuntu (CONFIG_XFRM_SUB_POLICY=n, donc aucun `ptype main`).
+ *
+ * Discrimination (sources remises au commit c67a52f4a) : 15 cas, 13 tombent. Passent des deux cotes :
+ *  - « witness: without any policy » : temoin, il prouve le laboratoire ;
+ *  - « a source rewritten by MASQUERADE » : non-regression, avant le correctif rien n'etait jamais chiffre.
+ */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { IP_PROTO_ICMP } from '@/network/core/types';
 import type { VirtualTimeScheduler } from '@/events/Scheduler';

@@ -1,3 +1,23 @@
+/*
+ * charon (strongSwan 5.9.5, Ubuntu 22.04) en passerelle : repondeur, pieges, reserves d'adresses, cles
+ * publiques, renouvellement et detection de pair mort.
+ *
+ * Mesure de depart : une offre IKE recue sur 500 restait sans reponse, un second `ipsec up` effacait les
+ * politiques des autres connexions, le trafic de transit n'etait jamais chiffre, et `leftauth=pubkey`
+ * s'arretait sur « no private key found ».
+ *
+ * L'AUTORITE : le source de strongSwan 5.9.5 : sa/ikev2/tasks/ike_init.c, ike_auth.c, child_create.c,
+ * child_delete.c, sa/ikev1/tasks/aggressive_mode.c, main_mode.c, quick_delete.c, authenticators
+ * psk_authenticator.c et pubkey_authenticator.c, sa/trap_manager.c, kernel/kernel_interface.c (reqid),
+ * plugins/kernel_netlink/kernel_netlink_ipsec.c (priorites, drapeaux, modeles), attributes/mem_pool.c,
+ * plugins/stroke/stroke_list.c, certificate_printer.c.
+ *
+ * Discrimination (sources remises au commit c67a52f4a) : les 13 cas tombent, tous montent un tunnel entre
+ * deux passerelles strongSwan, ce qu'aucune ne savait accepter. Les temoins sont internes a chaque cas : la
+ * cle juste monte la ou la fausse est refusee, le mode principal la ou l'agressif est refuse.
+ * « a child deleted by the peer » publie lui-meme les deux evenements du moteur dans l'ordre d'un pair
+ * IKEv1 (un DELETE par CHILD_SA, puis celui de l'IKE_SA) : c'est le contrat entre le moteur et charon.
+ */
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { LinuxServer } from '@/network/devices/LinuxServer';
 import type { VirtualTimeScheduler } from '@/events/Scheduler';
@@ -135,6 +155,35 @@ describe('the life of a tunnel', () => {
     expect(await charonLog(lab.westGateway)).toContainEqual(expect.stringMatching(/^\[KNL\] creating rekey job for CHILD_SA ESP\/0x[0-9a-f]{8}\/198\.51\.100\.1$/));
     expect(await on(lab.westGateway, 'sudo ip xfrm state')).not.toBe(before);
     expect(await on(lab.west, 'ping -c 1 10.2.0.10')).toContain('1 received');
+  });
+
+  it('a child deleted by the peer is closed alone, then the DELETE of the IKE_SA takes the rest', async () => {
+    const old = (ends: Readonly<Record<string, string>>): string[] => conn('site', ends, ['keyexchange=ikev1', 'authby=secret', ...SUITE, 'auto=add']);
+    await strongswan(lab.eastGateway, old(EAST), [SECRET]);
+    await strongswan(lab.westGateway, old(WEST), [SECRET]);
+    await on(lab.westGateway, 'sudo ipsec up site');
+    const [, own, far] = /SPIs: ([0-9a-f]{8})_i ([0-9a-f]{8})_o/.exec(await on(lab.eastGateway, 'sudo ipsec status')) ?? [];
+    const ref = { deviceId: lab.eastGateway.id, peerIp: '198.51.100.1', reason: 'peer' as const };
+    lab.eastGateway.getBus().publish({ topic: 'ipsec.sa.deleted', payload: { ...ref, spiInbound: Number.parseInt(own, 16) } });
+    expect((await charonLog(lab.eastGateway)).slice(-2)).toEqual([
+      `[IKE] received DELETE for ESP CHILD_SA with SPI ${far}`,
+      `[IKE] closing CHILD_SA site{1} with SPIs ${own}_i (0 bytes) ${far}_o (0 bytes) and TS 10.2.0.0/24 === 10.1.0.0/24`,
+    ]);
+    expect(await on(lab.eastGateway, 'sudo ipsec status')).toContain('(1 up, 0 connecting)');
+    expect(await on(lab.eastGateway, 'sudo ip xfrm state')).toBe('');
+    lab.eastGateway.getBus().publish({ topic: 'ipsec.ike.sa-deleted', payload: ref });
+    expect((await charonLog(lab.eastGateway)).at(-2)).toBe('[IKE] received DELETE for IKE_SA site[1]');
+    expect(await on(lab.eastGateway, 'sudo ipsec status')).toContain('(0 up, 0 connecting)');
+  });
+
+  it('a transfer larger than the MTU crosses the tunnel, and a host behind it learns the reduced path MTU', async () => {
+    await strongswan(lab.eastGateway, site(EAST, 'auto=add'), [SECRET]);
+    await strongswan(lab.westGateway, site(WEST, 'auto=start'), [SECRET]);
+    await on(lab.east, 'sudo apt install -y nginx; seq 1 5000 | sudo tee /var/www/html/big.txt > /dev/null; sudo systemctl start nginx');
+    expect((await on(lab.west, 'curl -s http://10.2.0.10/big.txt | wc -c')).trim()).toBe('23893');
+    expect((await on(lab.westGateway, 'curl -s http://10.2.0.10/big.txt | wc -c')).trim()).toBe('23893');
+    expect(await on(lab.west, 'ping -c 2 -M do -s 1460 10.2.0.10')).toMatch(/Frag needed and DF set \(mtu = \d+\)/);
+    expect(lab.wan.filter(packet => !isEsp(packet) && packet.protocol !== 17)).toEqual([]);
   });
 
   it('dpdaction=restart declares the silent peer dead and brings the tunnel back with keyingtries=%forever', async () => {

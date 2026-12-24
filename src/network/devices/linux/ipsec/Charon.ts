@@ -350,11 +350,16 @@ export class Charon {
       bus.subscribe('ipsec.sa.installed', ({ payload }) => { if (own(payload)) this.childInstalled(payload.peerIp); }),
       bus.subscribe('ipsec.ike.sa-installed', ({ payload }) => { if (own(payload)) this.ikeInstalled(payload.peerIp, payload.localIp); }),
       bus.subscribe('ipsec.sa.deleted', ({ payload }) => {
-        if (own(payload) && payload.reason !== 'replaced' && payload.reason !== 'manual') this.lost(payload.peerIp, payload.reason);
+        if (own(payload) && payload.reason !== 'replaced' && payload.reason !== 'manual') {
+          this.childDeleted(payload.peerIp, payload.spiInbound, payload.reason);
+        }
       }),
       bus.subscribe('ipsec.ike.sa-deleted', ({ payload }) => {
-        if (!own(payload) || payload.reason !== 'peer') return;
-        for (const sa of this.sasWith(payload.peerIp)) this.publish(this.nextWorkerThread(), this.deletedByPeerLines(sa));
+        if (!own(payload) || payload.reason === 'replaced' || payload.reason === 'manual') return;
+        if (payload.reason === 'peer') {
+          for (const sa of this.sasWith(payload.peerIp)) this.publish(this.nextWorkerThread(), this.deletedByPeerLines(sa));
+        }
+        this.lost(payload.peerIp, payload.reason);
       }),
       bus.subscribe('ipsec.dpd.peer-down', ({ payload }) => {
         if (own(payload)) this.publish(this.nextWorkerThread(), [dbg1('IKE', `giving up after ${RETRANSMIT_TRIES} retransmits`)]);
@@ -376,19 +381,42 @@ export class Charon {
     }
   }
 
-  private lost(peerIp: string, reason: string): void {
-    for (const sa of this.sasWith(peerIp)) {
-      const action = (reason === 'dpd' ? sa.resolved.dpd?.action : sa.resolved.conn.settings.get('closeaction'))?.toLowerCase();
-      this.release(sa);
-      if (action === 'hold') this.trap(sa.name);
-      if (action !== 'restart' || (reason !== 'dpd' && reason !== 'peer')) continue;
-      this.publish(this.nextWorkerThread(), [dbg1('IKE', `restarting CHILD_SA ${sa.name}`)]);
-      this.later(0, () => this.persist(sa.name));
+  private childDeleted(peerIp: string, spiInbound: number, reason: string): void {
+    for (const ike of this.sasWith(peerIp)) {
+      const child = ike.children.find(candidate => candidate.sa.spiIn >>> 0 === spiInbound >>> 0);
+      if (child === undefined) continue;
+      if (reason === 'peer') {
+        this.publish(this.nextWorkerThread(), [
+          dbg1('IKE', `received DELETE for ESP CHILD_SA with SPI ${hex(child.sa.spiOut, 8)}`), this.closingLine(child),
+          ...(ike.version === 1 ? [] : [
+            dbg1('IKE', `sending DELETE for ESP CHILD_SA with SPI ${hex(child.sa.spiIn, 8)}`), dbg1('IKE', 'CHILD_SA closed')]),
+        ]);
+      }
+      this.dropChild(ike, child);
+      if (reason === 'peer') this.applyAction(ike.name, ike.resolved.conn.settings.get('closeaction'));
     }
   }
 
+  private lost(peerIp: string, reason: string): void {
+    for (const sa of this.sasWith(peerIp)) {
+      const hadChildren = sa.children.length > 0;
+      this.release(sa);
+      if (!hadChildren) continue;
+      if (reason === 'dpd') this.applyAction(sa.name, sa.resolved.dpd?.action);
+      if (reason === 'peer') this.applyAction(sa.name, sa.resolved.conn.settings.get('closeaction'));
+    }
+  }
+
+  private applyAction(name: string, declared: string | undefined): void {
+    const action = declared?.toLowerCase();
+    if (action === 'hold') this.trap(name);
+    if (action !== 'restart') return;
+    this.publish(this.nextWorkerThread(), [dbg1('IKE', `restarting CHILD_SA ${name}`)]);
+    this.later(0, () => this.persist(name));
+  }
+
   private persist(name: string): void {
-    if (this.sasOf(name).length > 0) return;
+    if (this.sasOf(name).some(sa => sa.children.length > 0)) return;
     const outcome = this.up(name);
     const conn = this.connection(name);
     const forever = conn?.settings.get('keyingtries') === '%forever';
@@ -830,21 +858,25 @@ export class Charon {
       this.initiating.delete(peer);
     }
     if (engine.hasIkeSA(peer)) {
-      this.replaceChild(engine, ike, thread);
+      this.adoptNewChildren(engine, ike, thread);
       return;
     }
     this.publish(thread, [dbg1('IKE', `giving up after ${RETRANSMIT_TRIES} retransmits`)]);
     this.lost(peer, 'dpd');
   }
 
-  private replaceChild(engine: IPSecEngine, ike: IkeSa, thread: number): void {
-    const sa = engine.getIPSecSAs(ike.peer.toString())[0];
-    if (sa === undefined || ike.children.some(child => child.sa === sa)) return;
-    const replaced = [...ike.children];
-    const proposal = this.selectedEsp(ike.resolved, sa);
-    const child = this.installChild(engine, ike, sa, proposal);
-    const lines = [dbg1('CFG', `selected proposal: ${formatStrongswanProposal(proposal)}`), dbg0('IKE', `CHILD_SA ${this.childText(child)}`)];
-    for (const old of replaced) {
+  private adoptNewChildren(engine: IPSecEngine, ike: IkeSa, thread: number): void {
+    const live = engine.getIPSecSAs(ike.peer.toString());
+    const superseded = ike.children.filter(child => !live.includes(child.sa));
+    const lines: CharonLine[] = [];
+    for (const sa of live) {
+      if (ike.children.some(child => child.sa === sa)) continue;
+      const proposal = this.selectedEsp(ike.resolved, sa);
+      const child = this.installChild(engine, ike, sa, proposal);
+      lines.push(dbg1('CFG', `selected proposal: ${formatStrongswanProposal(proposal)}`), dbg0('IKE', `CHILD_SA ${this.childText(child)}`));
+    }
+    if (lines.length === 0) return;
+    for (const old of superseded) {
       lines.push(this.closingLine(old), dbg1('IKE', `sending DELETE for ESP CHILD_SA with SPI ${hex(old.sa.spiIn, 8)}`));
       this.dropChild(ike, old);
     }
@@ -870,7 +902,7 @@ export class Charon {
   private childInstalled(peerIp: string): void {
     const engine = this.engine;
     if (engine === null || this.initiating.has(peerIp) || this.halfOpen.has(peerIp)) return;
-    for (const ike of this.sasWith(peerIp)) this.replaceChild(engine, ike, this.nextWorkerThread());
+    for (const ike of this.sasWith(peerIp)) this.adoptNewChildren(engine, ike, this.nextWorkerThread());
   }
 
   private ikeInstalled(peerIp: string, localIp: string): void {
