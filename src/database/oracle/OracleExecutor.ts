@@ -101,6 +101,7 @@ import { TransactionManager } from './transaction/TransactionManager';
 import { PrivilegeEnforcer, type DmlOperation } from './security/PrivilegeEnforcer';
 import { collectSelectColumnUsage, collectExpressionColumns, BARE_STAR, type SelectColumnUsage } from './security/SelectColumnUsage';
 import type { FgaPolicy } from './OracleCatalog';
+import { auditedBinds, bindsOfCursor, type CursorBind } from './cursor/CursorBinds';
 import { resolveRlsColumnMasks, resolveRlsPredicate, type RlsHost, type RlsOperation, type RlsPolicyRecord, type ReferencedColumns } from './security/RlsPredicateApplier';
 import { compareValues as compareOracleValues } from './functions/valueUtils';
 import { BINARY_FLOATING_CONSTANTS, binaryFloatingAsNumber, binaryFloatingText, binaryFloatingTypeOf, parseBinaryFloating, strongerBinaryFloatingType, toBinaryFloating } from './functions/binaryFloating';
@@ -966,6 +967,11 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private _lastSqlText = '';
+  private cursorBinds: readonly CursorBind[] = [];
+
+  private auditedBindText(): string | null {
+    return this.recursiveDepth > 0 || this.executionDepth > 1 ? null : auditedBinds(this.cursorBinds);
+  }
 
   private staticCursorText: string | undefined = undefined;
 
@@ -1002,6 +1008,9 @@ export class OracleExecutor extends BaseExecutor {
     const { sqlId, hashValue } = identity;
     const hardParse = this.instance.getRuntimeState().sqlCache.get(sqlId)?.invalidated ?? true;
     this._lastSqlText = executed;
+    const sessionCall = this.recursiveDepth === 0 && this.executionDepth === 0;
+    const binds = sessionCall ? bindsOfCursor(text, this.sqlplusBinds) : [];
+    if (sessionCall) this.cursorBinds = binds;
     const session = this.context.session as OracleSession | undefined;
     this.bus.publish({
       topic: 'oracle.sql.parsed',
@@ -1015,6 +1024,7 @@ export class OracleExecutor extends BaseExecutor {
         module: session?.module ?? null,
         action: session?.action ?? null,
         hardParse,
+        binds,
       },
     });
     return { sqlId, hashValue, hardParse };
@@ -1348,6 +1358,7 @@ export class OracleExecutor extends BaseExecutor {
       returncode,
       privUsed: privileges.join(', ') || null,
       sqlText: fullSqlText.length > 2000 ? fullSqlText.slice(0, 2000) : fullSqlText,
+      sqlBind: this.auditedBindText(),
       statementType: action,
       osUsername: session?.osUser ?? 'oracle',
       userhost: session?.machine ?? 'localhost',
@@ -1827,6 +1838,7 @@ export class OracleExecutor extends BaseExecutor {
         objectName: policy.objectName,
         policyName: policy.policyName,
         sqlText: extended ? (this._lastSqlText || this.statementText(statement)) : null,
+        sqlBind: extended ? this.auditedBindText() : null,
         statementType: action,
         trail: trail.startsWith('XML') ? 'XML' : 'DB',
         scn: this.instance.getCurrentScn(),
@@ -1875,7 +1887,7 @@ export class OracleExecutor extends BaseExecutor {
       const sessionSid = (this.context.session as OracleSession | undefined)?.sid;
       catalog.recordAudit({
         sessionId: session?.auditSessionId ?? 0, username: this.auditedUser(), actionName: action, objName: objInfo.name,
-        objOwner: objInfo.owner, returncode, privUsed: privilegeUsed, sqlText, statementType: action, osUsername,
+        objOwner: objInfo.owner, returncode, privUsed: privilegeUsed, sqlText, sqlBind: this.auditedBindText(), statementType: action, osUsername,
         userhost, terminal, timestamp, statementId: this.statementCounter, scn: this.instance.getCurrentScn(), ...details,
       }, { process: sessionSid === undefined ? null : this.instance.auditProcessOf(sessionSid) });
     }

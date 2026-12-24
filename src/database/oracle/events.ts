@@ -1,3 +1,4 @@
+import type { CursorBind } from './cursor/CursorBinds';
 import type { AdministrativeRole } from './security/OracleSession';
 /**
  * Oracle — reactive event taxonomy (Phase 7 of the reactive refactor).
@@ -220,6 +221,7 @@ export interface OracleSqlParsedPayload extends OracleSessionRef {
   module: string | null;
   action: string | null;
   hardParse: boolean;
+  binds: readonly CursorBind[];
 }
 
 export interface OracleStatisticsNotedPayload extends OracleSessionRef {

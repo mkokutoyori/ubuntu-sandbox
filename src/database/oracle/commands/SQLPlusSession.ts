@@ -515,9 +515,7 @@ export class SQLPlusSession {
       }
       return rendered;
     });
-    if (isBlock || returningTail !== null) {
-      this.statementBinds = new Map(names.map(name => [name, this.bindVariables.get(name) as { type: string; value: never }]));
-    }
+    this.statementBinds = new Map(names.map(name => [name, this.bindVariables.get(name) as { type: string; value: never }]));
     return replaced;
   }
 
@@ -2163,6 +2161,8 @@ export class SQLPlusSession {
     const serverBinds = this.bindsForServer();
     if (this.executor) this.executor.sqlplusBinds = serverBinds;
     const serverStatement = this.characterSet().toServer(sql);
+    const cursorText = this.statementBinds === null || /^\s*(?:BEGIN|DECLARE|CALL)\b/i.test(sentToServer)
+      ? undefined : this.characterSet().toServer(sentToServer.replace(/;\s*$/, ''));
     const output: string[] = [...scanned.warnings, ...(this.settings.verify ? this.verifyLines(cased) : [])];
     const sliceMs = this.lineDepth === 1 ? this.lineSliceMs : Infinity;
     const startTime = hostNowMs();
@@ -2275,8 +2275,8 @@ export class SQLPlusSession {
 
     try {
       return follow(this.netSession
-        ? this.executeOverOracleNet(serverStatement, undefined, serverBinds)
-        : this.db.executeSqlSliced(this.executor, serverStatement, sliceMs));
+        ? this.executeOverOracleNet(serverStatement, cursorText, serverBinds)
+        : this.db.executeSqlSliced(this.executor, serverStatement, sliceMs, cursorText));
     } catch (err: unknown) {
       return failedOnServer(err);
     }
