@@ -95,7 +95,8 @@ interface ArchivedLogRow {
 const PIECE_STATUS_CODES = { AVAILABLE: 'A', UNAVAILABLE: 'U', EXPIRED: 'X', DELETED: 'D' } as const;
 
 export function setStatusCode(set: BackupSet): string {
-  return PIECE_STATUS_CODES[set.pieces[0]?.status ?? 'AVAILABLE'];
+  const codes = new Set(set.pieces.map(piece => PIECE_STATUS_CODES[piece.status]));
+  return codes.size > 1 ? 'M' : [...codes][0] ?? 'A';
 }
 
 /** Render the LV column (TY column already always 'B' for backupset). */

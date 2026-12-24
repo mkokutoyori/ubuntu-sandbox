@@ -4,7 +4,7 @@ import { implicitToDate } from '@/database/oracle/functions/valueUtils';
 import { parseDateText } from '@/database/oracle/functions/dateSupport';
 import { tokenizeDateInputFormat } from '@/database/oracle/functions/dateFormatModel';
 
-const MS_PER_DAY = 86_400_000;
+export const MS_PER_DAY = 86_400_000;
 
 export interface CompletedWindow {
   readonly after: number;

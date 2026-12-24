@@ -4,7 +4,7 @@ import { useNetworkStore } from '@/store/networkStore';
 import { LabWorkbench } from '../LabWorkbench';
 import { configureLinux, configureWindows } from '../ecommerceLumiere/hosts';
 import { publishWebSite } from '../ecommerceLumiere/services';
-import { MILLS } from './plan';
+import { MILLS, RECIPE, RECIPE_FILE, SALES_ACCOUNT } from './plan';
 
 export interface MillsLab {
   readonly bench: LabWorkbench;
@@ -15,6 +15,18 @@ const routerInterface = (name: string, address: string, mask: string, ...extra: 
   [`interface ${name}`, `ip address ${address} ${mask}`, ...extra, 'no shutdown', 'exit'];
 
 const backboneRoute = (subnet: string, nextHop: string): string[] => [`ip route ${subnet} ${MILLS.pointToPointMask} ${nextHop}`];
+
+async function openExtranet(bench: LabWorkbench, server: Equipment): Promise<void> {
+  const { login, password } = SALES_ACCOUNT;
+  await bench.shell(server,
+    'sudo apt install -y vsftpd',
+    "sudo sed -i 's/^#write_enable=YES/write_enable=YES/' /etc/vsftpd.conf",
+    'sudo systemctl restart vsftpd',
+    `sudo useradd -m -s /bin/bash ${login}`,
+    `echo '${login}:${password}' | sudo chpasswd`);
+  await bench.writeFile(server, `/home/${login}/${RECIPE_FILE}`, RECIPE, '600');
+  await bench.shell(server, `sudo chown ${login}:${login} /home/${login}/${RECIPE_FILE}`);
+}
 
 export async function buildMills(): Promise<MillsLab> {
   await loadDevicePlatform('firewall-fortinet');
@@ -38,6 +50,8 @@ export async function buildMills(): Promise<MillsLab> {
   const desk = place('windows-pc', 'PC-DIRECTION', 200, 520);
   const erp = place('linux-server', 'SRV-ERP', 400, 520);
 
+  const extranet = place('linux-server', 'SRV-EXTRANET', 480, 240);
+
   const box = place('router-cisco', 'BOX-HOTEL', 100, 80);
   const hotelSwitch = place('switch-generic', 'SW-HOTEL', 60, 220);
   const windowsRoamer = place('windows-pc', 'NOMADE-WIN', 40, 380);
@@ -51,6 +65,7 @@ export async function buildMills(): Promise<MillsLab> {
   const laboratory = place('linux-server', 'SRV-LABO', 1200, 420);
 
   bench.connect(west, 'GigabitEthernet0/0', fortigate, 'wan1');
+  bench.connect(west, 'GigabitEthernet0/1', extranet, 'eth0');
   bench.connect(west, 'GigabitEthernet0/2', core, 'eth0');
   bench.connect(core, 'eth1', north, 'GigabitEthernet0/2');
   bench.connect(core, 'eth2', east, 'GigabitEthernet0/2');
@@ -72,6 +87,7 @@ export async function buildMills(): Promise<MillsLab> {
   const { core: backbone, treval, hotel, pointToPointMask: link, lanMask } = MILLS;
   await bench.shell(west, 'enable', 'configure terminal', 'hostname R-OUEST',
     ...routerInterface('GigabitEthernet0/0', treval.gateway, link),
+    ...routerInterface('GigabitEthernet0/1', MILLS.extranet.gateway, link),
     ...routerInterface('GigabitEthernet0/2', backbone.west, backbone.mask),
     ...backboneRoute(hotel.subnet, backbone.north), ...backboneRoute(MILLS.kermaric.subnet, backbone.north),
     ...backboneRoute(MILLS.ancelin.subnet, backbone.east), ...backboneRoute(MILLS.brezac.subnet, backbone.east),
@@ -80,14 +96,14 @@ export async function buildMills(): Promise<MillsLab> {
     ...routerInterface('GigabitEthernet0/0', hotel.gateway, link),
     ...routerInterface('GigabitEthernet0/1', MILLS.kermaric.gateway, link),
     ...routerInterface('GigabitEthernet0/2', backbone.north, backbone.mask),
-    ...backboneRoute(treval.subnet, backbone.west),
+    ...backboneRoute(treval.subnet, backbone.west), ...backboneRoute(MILLS.extranet.subnet, backbone.west),
     ...backboneRoute(MILLS.ancelin.subnet, backbone.east), ...backboneRoute(MILLS.brezac.subnet, backbone.east),
     'end', 'write memory');
   await bench.shell(east, 'enable', 'configure terminal', 'hostname R-EST',
     ...routerInterface('GigabitEthernet0/0', MILLS.ancelin.gateway, link),
     ...routerInterface('GigabitEthernet0/1', MILLS.brezac.gateway, link),
     ...routerInterface('GigabitEthernet0/2', backbone.east, backbone.mask),
-    ...backboneRoute(treval.subnet, backbone.west),
+    ...backboneRoute(treval.subnet, backbone.west), ...backboneRoute(MILLS.extranet.subnet, backbone.west),
     ...backboneRoute(hotel.subnet, backbone.north), ...backboneRoute(MILLS.kermaric.subnet, backbone.north),
     'end', 'write memory');
   await bench.shell(box, 'enable', 'configure terminal', 'hostname BOX-HOTEL',
@@ -104,8 +120,10 @@ export async function buildMills(): Promise<MillsLab> {
   await configureLinux(bench, linuxRoamer, hotel.linux, 24, hotel.lanGateway, [], 'nomade-lnx');
   await configureWindows(bench, kermaricDesk, MILLS.kermaric.desk, 24, MILLS.kermaric.lanGateway, [], 'PC-KERMARIC');
   await configureLinux(bench, ancelinDesk, MILLS.ancelin.desk, 24, MILLS.ancelin.lanGateway, [], 'pc-ancelin');
+  await configureLinux(bench, extranet, MILLS.extranet.public, MILLS.extranet.prefix, MILLS.extranet.gateway, [], 'srv-extranet');
   await configureLinux(bench, laboratory, MILLS.brezac.server, 24, MILLS.brezac.lanGateway, [], 'srv-labo');
   await publishWebSite(bench, erp, 'Moulins de Treval - commandes de farine');
+  await openExtranet(bench, extranet);
   await publishWebSite(bench, laboratory, 'Laboratoire de Brezac - analyses des bles');
   return { bench, devices };
 }

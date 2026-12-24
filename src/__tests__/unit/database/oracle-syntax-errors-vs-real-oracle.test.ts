@@ -51,7 +51,7 @@ describe('syntax errors', () => {
     ['SELECT (1 FROM dual;', 10, 'ORA-00907: missing right parenthesis'],
     ['DROP zsy;', 5, 'ORA-00950: invalid DROP option'],
     ['CREATE TABLE zz3 (a);', 18, 'ORA-02263: need to specify the datatype for this column'],
-    ['SELECT 1) FROM dual;', 8, "ORA-03048: SQL reserved word ')' is not syntactically valid following 'SELECT"],
+    ['SELECT 1) FROM dual;', 8, 'ORA-00923: FROM keyword not found where expected'],
     ['ALTER TABLE zsy;', 14, 'ORA-02210: no options specified for ALTER TABLE'],
   ])('%s points at %i with %s', async (statement, marker, message) => {
     const result = await failure(statement);

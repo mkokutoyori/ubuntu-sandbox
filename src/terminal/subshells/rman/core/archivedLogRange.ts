@@ -1,7 +1,6 @@
 import { IncarnationLineage, type IncarnationSource, type RedoOfIncarnation } from '@/database/oracle/storage/IncarnationLineage';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { likeRegExp } from '@/database/oracle/functions/likePattern';
-import { RMAN_ERRORS } from './RmanMessages';
 import { completedWithin, parseCompletedClause, parseRmanTime, type CompletedWindow } from './completedTime';
 
 export interface ArchivedLogRange {
@@ -12,6 +11,7 @@ export interface ArchivedLogRange {
   readonly fromScn?: number;
   readonly untilScn?: number;
   readonly backedUpTimes?: number;
+  readonly onTape?: boolean;
   readonly fromTime?: number;
   readonly untilTime?: number;
   readonly like?: string;
@@ -19,7 +19,7 @@ export interface ArchivedLogRange {
   readonly timeError?: ArchivedLogTimeError;
 }
 
-export type ArchivedLogTimeError = 'EMPTY' | 'UNREADABLE' | 'FORMAT';
+export type ArchivedLogTimeError = 'UNREADABLE' | 'FORMAT';
 
 export interface RangedArchivedLog {
   readonly thread: number;
@@ -45,43 +45,43 @@ export const ARCHIVED_LOG_TIME_PATTERN = `(?:FROM TIME ${QUOTED_TIME}(?: UNTIL T
 export const ARCHIVED_LOG_TIME_OR_LIKE_PATTERN = `(?:${ARCHIVED_LOG_TIME_PATTERN}|LIKE '[^']*')`;
 
 export function archivedLogTimeFailure(error: ArchivedLogTimeError): string[] {
-  if (error === 'EMPTY') return [RMAN_ERRORS.RMAN_06539];
   return [error === 'UNREADABLE' ? ORACLE_ERRORS.ORA_01858 : ORACLE_ERRORS.ORA_01861];
 }
 
 function timeLiteralError(raw: string | undefined, nowMs: number, zone?: string): ArchivedLogTimeError | undefined {
   if (raw === undefined) return undefined;
   const text = raw.slice(1, -1).trim();
-  if (text === '') return 'EMPTY';
   if (/^\d{4}-\d\d-\d\d/.test(text)) return 'FORMAT';
   return parseRmanTime(raw, nowMs, zone) === null ? 'UNREADABLE' : undefined;
 }
 
 export function parseArchivedLogRange(specification: string, nowMs?: number, zone?: string): ArchivedLogRange {
-  const rawTime = (keyword: RegExp): string | undefined => keyword.exec(specification)?.[1];
-  const timeOf = (keyword: RegExp): number | undefined => {
-    const raw = rawTime(keyword);
+  const rawTime = (...forms: readonly RegExp[]): string | undefined => forms.map(form => form.exec(specification)?.[1]).find(found => found !== undefined);
+  const from = [new RegExp(`\\bFROM TIME (${QUOTED_TIME})`, 'i'), new RegExp(`\\bTIME BETWEEN (${QUOTED_TIME}) AND ${QUOTED_TIME}`, 'i')];
+  const until = [new RegExp(`\\bUNTIL TIME (${QUOTED_TIME})`, 'i'), new RegExp(`\\bTIME BETWEEN ${QUOTED_TIME} AND (${QUOTED_TIME})`, 'i')];
+  const timeOf = (raw: string | undefined): number | undefined => {
     return raw === undefined || nowMs === undefined ? undefined : parseRmanTime(raw, nowMs, zone) ?? undefined;
   };
-  const fromRaw = rawTime(new RegExp(`\\bFROM TIME (${QUOTED_TIME})`, 'i'));
-  const untilRaw = rawTime(new RegExp(`\\bUNTIL TIME (${QUOTED_TIME})`, 'i'));
+  const fromRaw = rawTime(...from);
+  const untilRaw = rawTime(...until);
   const timeError = nowMs === undefined ? undefined : timeLiteralError(fromRaw, nowMs, zone) ?? timeLiteralError(untilRaw, nowMs, zone);
   const read = (keyword: RegExp): number | undefined => {
     const match = keyword.exec(specification);
     return match === null ? undefined : Number(match[1]);
   };
   return {
-    fromSequence: read(/\bFROM SEQUENCE (\d+)/i),
-    untilSequence: read(/\bUNTIL SEQUENCE (\d+)/i),
+    fromSequence: read(/\bFROM SEQUENCE (\d+)/i) ?? read(/\bSEQUENCE BETWEEN (\d+) AND \d+/i),
+    untilSequence: read(/\bUNTIL SEQUENCE (\d+)/i) ?? read(/\bSEQUENCE BETWEEN \d+ AND (\d+)/i),
     sequence: read(/(?:^|\s)SEQUENCE (\d+)/i) ?? undefined,
     thread: read(/\bTHREAD (\d+)/i),
     fromScn: read(/\bFROM SCN (\d+)/i) ?? read(/\bSCN BETWEEN (\d+) AND \d+/i),
     untilScn: read(/\bUNTIL SCN (\d+)/i) ?? read(/\bSCN BETWEEN \d+ AND (\d+)/i),
+    onTape: / DEVICE TYPE SBT$/i.test(specification) || undefined,
     backedUpTimes: read(/(?<!NOT\s)\bBACKED UP (\d+) TIMES/i),
-    fromTime: timeOf(new RegExp(`\\bFROM TIME (${QUOTED_TIME})`, 'i')),
-    untilTime: timeOf(new RegExp(`\\bUNTIL TIME (${QUOTED_TIME})`, 'i')),
+    fromTime: timeOf(fromRaw),
+    untilTime: timeOf(untilRaw),
     ...(timeError === undefined ? {} : { timeError }),
-    like: /\bLIKE '([^']*)'/i.exec(specification)?.[1],
+    like: /\bLIKE (['"])(.*?)\1/i.exec(specification)?.[2],
     completed: nowMs === undefined ? undefined : parseCompletedClause(/\bCOMPLETED\s+(?:AFTER|BEFORE|BETWEEN)\s+.+$/i.exec(specification)?.[0] ?? '', nowMs, zone) ?? undefined,
   };
 }
@@ -111,6 +111,7 @@ export function selectArchivedLogs<T extends RangedArchivedLog>(
 ): T[] {
   const ceiling = scnCeiling(range);
   return logs.filter(log => (!namesSequences(range) || inIncarnation(log))
+    && range.onTape !== true
     && (range.backedUpTimes === undefined || backupCount(log) >= range.backedUpTimes)
     && (range.thread === undefined || log.thread === range.thread)
     && (range.fromSequence === undefined || log.sequence >= range.fromSequence)

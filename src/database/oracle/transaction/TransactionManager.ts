@@ -39,15 +39,15 @@ export interface SnapshotableStorage {
 }
 
 /** One attributed row change; `seq` is a global order across sessions. */
-export type UndoRecord =
+export type UndoRecord = { readonly statement?: number } & (
   | { seq: number; schema: string; table: string; kind: 'insert'; row: StorageRow }
   | { seq: number; schema: string; table: string; kind: 'delete'; row: StorageRow }
-  | { seq: number; schema: string; table: string; kind: 'update'; before: StorageRow; after: StorageRow };
+  | { seq: number; schema: string; table: string; kind: 'update'; before: StorageRow; after: StorageRow });
 
 /** Global mutation order, shared by every session of every instance. */
 let undoSeqSource = 1;
 
-function rowSignature(row: StorageRow): string {
+export function rowSignature(row: StorageRow): string {
   let key = '';
   for (const cell of row) {
     if (cell === null || cell === undefined) key += 'N;';
@@ -151,6 +151,7 @@ export class TransactionManager implements UndoSink {
   private txIdCounter = 0;
   private txId = 0;
   private startedAt = 0;
+  private statement = 0;
 
   constructor(
     private readonly storage: SnapshotableStorage,
@@ -170,7 +171,7 @@ export class TransactionManager implements UndoSink {
   recordInsert(schema: string, tableName: string, row: StorageRow): void {
     if (!this.active || this.applyingUndo) return;
     this.undoLog.push({
-      seq: undoSeqSource++, schema: schema.toUpperCase(), table: tableName.toUpperCase(),
+      seq: undoSeqSource++, statement: this.statement, schema: schema.toUpperCase(), table: tableName.toUpperCase(),
       kind: 'insert', row: [...row],
     });
   }
@@ -178,7 +179,7 @@ export class TransactionManager implements UndoSink {
   recordDelete(schema: string, tableName: string, row: StorageRow): void {
     if (!this.active || this.applyingUndo) return;
     this.undoLog.push({
-      seq: undoSeqSource++, schema: schema.toUpperCase(), table: tableName.toUpperCase(),
+      seq: undoSeqSource++, statement: this.statement, schema: schema.toUpperCase(), table: tableName.toUpperCase(),
       kind: 'delete', row: copyWithSerial(row),
     });
   }
@@ -186,10 +187,12 @@ export class TransactionManager implements UndoSink {
   recordUpdate(schema: string, tableName: string, before: StorageRow, after: StorageRow): void {
     if (!this.active || this.applyingUndo) return;
     this.undoLog.push({
-      seq: undoSeqSource++, schema: schema.toUpperCase(), table: tableName.toUpperCase(),
+      seq: undoSeqSource++, statement: this.statement, schema: schema.toUpperCase(), table: tableName.toUpperCase(),
       kind: 'update', before: [...before], after: [...after],
     });
   }
+
+  startStatement(): void { this.statement += 1; }
 
   /** This session's uncommitted changes for one table (for the coordinator). */
   undoRecordsFor(schema: string, tableName: string): readonly UndoRecord[] {

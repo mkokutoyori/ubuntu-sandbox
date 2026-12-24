@@ -8,12 +8,13 @@ import {
   DEFAULT_LISTENER, LISTENER_PARAMETER_FILE, listenerAddresses, type ListenerParameterFile,
 } from '@/database/oracle/listener/ListenerConfiguration';
 import { isListenerSetting, parseSetting, traceLevelNamed, type SettingRefusal } from '@/database/oracle/listener/ListenerSettings';
+import { withoutNetMessageFile } from '@/database/oracle/client/MissingMessageFile';
 import { netParameter, withoutBlanks } from '@/network/oracle-net/NetParameterFile';
 import { readConnectAddresses } from '@/network/oracle-net/wire/ConnectDescriptor';
 import { renderDateFormat } from '@/database/oracle/functions/dateFormatModel';
 import { DEFAULT_HOST_CLOCK, hostWallDate } from '@/database/oracle/time/OracleHostClock';
 import { getOracleDatabase, hostClockOf, initOracleFilesystem } from './database';
-import { isLocalAddress, listenerAcceptsConnection, netAdministrationFile } from './oracleNet';
+import { isLocalAddress, listenerAcceptsConnection, netAdministrationFile, readsNetMessageFile } from './oracleNet';
 
 export const LSNRCTL_PROMPT = 'LSNRCTL> ';
 
@@ -145,8 +146,12 @@ export class ListenerControlUtility {
     return ['', `${ORACLE_BANNER.LSNRCTL_HEADER} on ${netUtilityDate(this.device)}`, '', ORACLE_BANNER.LSNRCTL_COPYRIGHT, ''];
   }
 
-  welcome(): string[] {
-    return [...this.banner(), 'Welcome to LSNRCTL, type "help" for information.', ''];
+  welcome(): string {
+    return `${text(this.banner())}${this.shown(['Welcome to LSNRCTL, type "help" for information.', ''])}`;
+  }
+
+  shown(lines: readonly string[]): string {
+    return readsNetMessageFile(this.device, this.session) ? text(lines) : withoutNetMessageFile(text(lines));
   }
 
   run(words: readonly string[]): ListenerReply {
@@ -366,20 +371,21 @@ export interface NetUtilityRun {
   readonly exitCode: number;
 }
 
+const text = (lines: readonly string[]): string => lines.map((line) => `${line}\n`).join('');
+
 const wordsOf = (line: string): string[] => line.trim().split(/\s+/).filter((word) => word !== '');
 
 export function runListenerControl(device: HostCapableDevice, args: readonly string[], stdin?: string, session?: LinuxShellSession): NetUtilityRun {
   const utility = new ListenerControlUtility(device, session);
-  const text = (lines: readonly string[]): string => lines.map((line) => `${line}\n`).join('');
   if (args.length > 0) {
     const reply = utility.run(args);
-    return { output: text([...utility.banner(), ...reply.lines]), exitCode: reply.failed === true ? 1 : 0 };
+    return { output: `${text(utility.banner())}${utility.shown(reply.lines)}`, exitCode: reply.failed === true ? 1 : 0 };
   }
-  let output = text(utility.welcome());
+  let output = utility.welcome();
   let failed = false;
   for (const line of stdin === undefined || stdin === '' ? [] : stdin.replace(/\n$/, '').split('\n')) {
     const reply = utility.run(wordsOf(line));
-    output += `${LSNRCTL_PROMPT}${text(reply.lines)}`;
+    output += `${LSNRCTL_PROMPT}${utility.shown(reply.lines)}`;
     if (reply.exit === true) return { output, exitCode: 0 };
     failed = reply.failed === true;
   }

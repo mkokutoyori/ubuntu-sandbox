@@ -38,7 +38,7 @@ describe('renderPSCellValue', () => {
   it('formats Date as the en-US general date, seconds included, and drops them for FileSystem rows', () => {
     const d = new Date(2026, 4, 15, 11, 10, 12);
     expect(renderPSCellValue(d)).toBe('5/15/2026 11:10:12 AM');
-    expect(renderPSCellValue(d, true)).toBe('05/15/2026 11:10:12');
+    expect(renderPSCellValue(d, true)).toBe('5/15/2026 11:10 AM');
   });
 
   it('uses 12-hour clock with AM/PM markers', () => {

@@ -7,6 +7,7 @@
  * as expected.
  */
 
+import { hasNoCost, hasNoEstimate } from '../plan/ExecutionPlan';
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
@@ -23,7 +24,7 @@ registerView({
           n.id, n.parentId, n.position, n.depth,
           n.operation, n.options,
           n.objectOwner, n.objectName, n.objectType,
-          n.cost, n.cardinality, n.bytes,
+          hasNoCost(n) ? null : n.cost, hasNoEstimate(n) ? null : n.cardinality, hasNoEstimate(n) ? null : n.bytes,
           n.cpuCost, n.ioCost,
           n.accessPredicates, n.filterPredicates, n.projection,
           n.objectAlias,

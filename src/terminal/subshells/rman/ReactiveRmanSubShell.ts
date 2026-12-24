@@ -1,7 +1,10 @@
+import { oracleInstanceKey } from '@/terminal/commands/database';
+import { localInstanceNamedBy } from '@/database/oracle/client/LocalInstance';
 import { ChannelSessions } from './core/channelSessions';
 import { writtenName } from '@/database/oracle/naming/QuotedNames';
 import type { ClientProcess, HostCapableDevice } from '@/network/equipment/HostCapabilities';
-import { fileLines, scriptTranscript } from './core/scriptTranscript';
+import type { ReadFailure } from './core/commandFileTranscript';
+import { INCLUDE_COMMAND, fileLines, scriptTranscript } from './core/scriptTranscript';
 import { rmanNumbersMessages, rmanUsesNoCatalog } from './RmanCommandLine';
 import { ORACLE_ERRORS, oracleErrorCode } from '@/database/oracle/OracleConfig';
 import { clientCharacterSetIn } from '@/database/oracle/nls/ClientCharacterSet';
@@ -49,11 +52,13 @@ import type { Equipment } from '@/network';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { RmanSpool } from './RmanSpool';
 import { backupPieceListing } from './core/backupPieceListing';
-import { RMAN_CURRENT_LOG_ARCHIVED, RMAN_DELETE_CONFIRMATION_PROMPT, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, RMAN_INVALID_RESPONSE, RMAN_REPOSITORY_NOTICE, RMAN_SCRIPT_BODY_KEYWORDS, rmanErrorCode, rmanMessage, rmanStack } from './core/RmanMessages';
+import { readsRepositoryWhileSetting, repositoryNoticeInPlace } from './core/repositoryNotice';
+import { RMAN_CURRENT_LOG_ARCHIVED, RMAN_DELETE_CONFIRMATION_PROMPT, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, RMAN_INVALID_RESPONSE, RMAN_REPOSITORY_NOTICE, rmanErrorCode, rmanMessage, rmanStack } from './core/RmanMessages';
 import { echoGap, echoedCommand } from './core/batchEcho';
-import { RmanStatementReader, positionInStatement, type ReadStatement } from './core/statementReader';
-import { unknownWordSyntaxError } from './core/storedScriptSyntax';
-import { isDescribe, isSqlStatement } from './core/sqlStatement';
+import { closingBraceAt, oneLineBlockStatements } from './core/blockBody';
+import { RmanStatementReader, opensABlock, statementEnds, positionInStatement, type ReadStatement } from './core/statementReader';
+import { expectedAfter, isRefusedBeforeItsEnd } from './grammar/syntaxRefusal';
+import { endsWithItsLine, isDescribe, isPlsqlBlock, isSqlStatement } from './core/sqlStatement';
 import type { DeletionPreview } from './commands/DeleteCommand';
 
 function scriptReader(ctx: IRmanOracleContext): (path: string) => string | null {
@@ -65,16 +70,22 @@ function scriptReader(ctx: IRmanOracleContext): (path: string) => string | null 
 }
 
 const REPOSITORY_LOOKUP_ERROR = /^RMAN-202\d\d: /;
-const TARGET_LOOKUP_FAILURE = /^RMAN-(?:20201|20202|20215|20242|20230|06587)\b/;
+const TARGET_LOOKUP_FAILURE = /^RMAN-(?:20201|20202|20215|20242|20230|20232|06587|06950|07537)\b/;
 
 const SILENT_OPERATIONS: ReadonlySet<string> = new Set(['CROSSCHECK', 'DELETE_EXPIRED', 'DELETE_OBSOLETE']);
-const REPOSITORY_READING_LINES: ReadonlySet<string> = new Set(['executing command: SET MAX CORRUPT', 'executing command: SET encryption']);
 const writesPieces = (operation: string): boolean => operation.startsWith('BACKUP_') || operation === 'AUTOBACKUP_CONTROLFILE';
 const DEVICE_ALLOCATION_ERROR = oracleErrorCode(ORACLE_ERRORS.ORA_19554);
 const CATALOG_DEFAULT_CHANNEL = rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG, '');
 const CATALOG_OPEN_CHANNEL = rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG_OPEN_CHANNEL, '');
 const ANNOUNCED_JOB = /^Starting (?:backup|restore|recover|validate) at /;
-const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|ADVISE|REPAIR|REPORT|SWITCH|SQL|DELETE|SHUTDOWN|CHANGE|CATALOG|CONVERT|SEND|ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE)\b/i;
+const LEAVING_COMMAND = /^(?:EXIT|QUIT)\s*;?$/i;
+const REPOSITORY_COMMAND = /^(SHOW|CROSSCHECK|CONFIGURE|LIST|ADVISE|REPAIR|REPORT|SWITCH|SQL|DELETE|SHUTDOWN|CHANGE|CATALOG|CONVERT|SEND|ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE)\b/i;
+
+function columnNamedIn(output: readonly string[]): number | null {
+  const [head, tail] = rmanMessage(RMAN_ERRORS.RMAN_01007_AT, 1, '\u0000').split('\u0000');
+  const position = output.find(entry => entry.startsWith(head) && entry.endsWith(tail));
+  return position === undefined ? null : Number(position.slice(head.length, position.length - tail.length));
+}
 
 export interface RmanLaunch {
   readonly user?: string;
@@ -101,7 +112,13 @@ export class ReactiveRmanSubShell implements ISubShell {
   private _hostShellRequested = false;
   private _disposed   = false;
   private readonly _completer: RmanCompleter | null;
-  private readonly _reader = new RmanStatementReader(text => unknownWordSyntaxError(text) !== null);
+  private _echoing = false;
+  private _includeDepth = 0;
+  private _includeJustClosed = false;
+  private _closingRecorded = false;
+  private _closingBlanks: number | null = null;
+  private readonly _newReader = (): RmanStatementReader => new RmanStatementReader(text => isRefusedBeforeItsEnd(text, 'prompt'));
+  private readonly _reader = this._newReader();
   private _blockLine = 1;
   private readonly _typed: string[] = [];
   private _readsCommandFile = false;
@@ -166,9 +183,11 @@ export class ReactiveRmanSubShell implements ISubShell {
   ): { subShell: ReactiveRmanSubShell; banner: string[]; exited: boolean } {
     const localId = (device as { id?: string }).id ?? 'default';
     const clientNls = clientNlsOf(launch.environment ?? (() => undefined));
+    const localInstance = localInstanceNamedBy(launch.environment);
+    const bequeathLogonError = localInstance.kind === 'refused' ? (): string => localInstance.error : launch.bequeathLogonError;
     const targetIdx = args.findIndex(a => a.toUpperCase() === 'TARGET');
     const clientLogonError = rmanClientLogonError(clientNls);
-    const bequeathError = clientLogonError === null && targetIdx !== -1 && args[targetIdx + 1] === '/' ? launch.bequeathLogonError?.() : undefined;
+    const bequeathError = clientLogonError === null && targetIdx !== -1 && args[targetIdx + 1] === '/' ? bequeathLogonError?.() : undefined;
     const refusal = clientLogonError !== null
       ? { connection: rmanCommandLineConnection(args), error: clientLogonError }
       : { connection: bequeathError === undefined ? null : 'target' as const, error: bequeathError ?? '' };
@@ -178,8 +197,8 @@ export class ReactiveRmanSubShell implements ISubShell {
     const resolved = identifier
       ? LinuxRmanContext.forTarget(device, identifier, credentialsOf(cible), launch.user)
       : null;
-    const targetId = resolved?.ok === true ? resolved.deviceId : localId;
-    const ctx = resolved?.ok === true ? resolved.ctx : LinuxRmanContext.forDevice(device, launch.user);
+    const targetId = resolved?.ok === true ? resolved.deviceId : oracleInstanceKey(localId, localInstance);
+    const ctx = resolved?.ok === true ? resolved.ctx : LinuxRmanContext.forDevice(device, launch.user, localInstance);
     const bus = device.getBus();
     const sessionId = `${localId}-${simulationNowMs().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
@@ -193,7 +212,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       // Device-scoped config — CONFIGURE statements persist across sessions.
       .withConfig(DeviceConfigRegistry.get(targetId))
       .withClientNls(clientNls)
-      .withBequeathLogonError(launch.bequeathLogonError);
+      .withBequeathLogonError(bequeathLogonError);
     const retargetable = new RetargetableRmanContext(device, ctx, undefined, launch.user, clientCharacterSetIn(clientNls));
     const session = new RmanSession(builder.build(), retargetable);
     const banner  = session.getBanner();
@@ -225,7 +244,7 @@ export class ReactiveRmanSubShell implements ISubShell {
 
     const loggerActor   = new RmanLoggerActor(bus, sessionId);
     const deviceId      = (device as { id?: string }).id ?? '';
-    const oracleWatcher = deviceId ? new OracleInstanceWatcherActor(bus, deviceId, session) : null;
+    const oracleWatcher = deviceId && localInstance.kind !== 'idle' ? new OracleInstanceWatcherActor(bus, deviceId, session) : null;
     const subShell = new ReactiveRmanSubShell(session, new RmanSpool(ctx.vfs), scriptReader(ctx), loggerActor, oracleWatcher);
     if (targetIdx !== -1 && refusedConnection === null && rmanUsesNoCatalog(args)) {
       banner.splice(Math.max(0, banner.length - 1), 0, RMAN_REPOSITORY_NOTICE);
@@ -253,17 +272,17 @@ export class ReactiveRmanSubShell implements ISubShell {
     return this._pendingDeletion === null && (this._reader.pending || this._session.continuing?.() === true);
   }
 
+  get awaitsConfirmation(): boolean { return this._pendingDeletion !== null; }
+
   endOfInput(): string[] | null {
     if (!this.continuing() || (this._session.continuing?.() !== true && this._reader.pendingText() === '')) return null;
-    const list = this._session.continuing?.() === true ? RMAN_SCRIPT_BODY_KEYWORDS : this._expectedAfter(this._reader.pendingText());
+    const list = this._session.continuing?.() === true ? expectedAfter('', 'block') : expectedAfter(this._reader.pendingText(), 'prompt');
     this._reader.clear();
-    return this._formatRmanError(rmanStack(RMAN_ERRORS.RMAN_00558, rmanMessage(RMAN_ERRORS.RMAN_01009_FOUND_KEYWORD, 'exit', list), RMAN_ERRORS.RMAN_01007_END_OF_INPUT));
+    return this._endOfInputAfter(list);
   }
 
-  private _expectedAfter(statement: string): string {
-    const error = this._session.parseError?.(`${statement} foo;`) ?? null;
-    const message = error === null ? '' : rmanErrorMessage(error);
-    return /expecting one of: "(.*)"$/m.exec(message)?.[1] ?? ';';
+  private _endOfInputAfter(expected: string): string[] {
+    return this._formatRmanError(rmanStack(RMAN_ERRORS.RMAN_00558, rmanMessage(RMAN_ERRORS.RMAN_01009_FOUND_KEYWORD, 'exit', expected), RMAN_ERRORS.RMAN_01007_END_OF_INPUT));
   }
 
   private _completionContext(line: string): { readonly text: string; readonly shift: number } {
@@ -304,16 +323,47 @@ export class ReactiveRmanSubShell implements ISubShell {
     this._repositoryNoticePrinted = true;
   }
 
-  parseFailureOf(line: string): string[] | null {
-    const text = line.trim();
-    if (this._spool.isCommand(text) || /^@@?\s*\S/.test(text)) return null;
-    const error = this._session.parseError?.(line) ?? null;
+  readFailureOf(lines: readonly string[]): ReadFailure | null {
+    const reader = this._newReader();
+    let inBlock = false;
+    for (const [index, line] of lines.entries()) {
+      if (inBlock || (!reader.pending && opensABlock(line))) {
+        inBlock = closingBraceAt(line) < 0;
+        continue;
+      }
+      for (const unit of reader.read(line)) {
+        const text = unit.kind === 'line' ? unit.text : unit.statement.text;
+        const output = this._parseFailureOf(text);
+        if (output === null) continue;
+        const column = columnNamedIn(output);
+        if (column === null || unit.kind === 'line') return { line: index + 1, column, output };
+        const position = positionInStatement(unit.statement, column);
+        const lastLine = unit.statement.pieces[unit.statement.pieces.length - 1].line;
+        return { line: index + 1 - lastLine + position.line, column: position.column, output };
+      }
+    }
+    const pending = inBlock ? '' : reader.pendingText();
+    return pending === '' ? null : { line: lines.length + 1, column: null, output: this._endOfInputAfter(expectedAfter(pending, 'prompt')) };
+  }
+
+  recordRefusedFile(lines: readonly string[], output: readonly string[]): void {
+    this.recordCommandFile(lines, false);
+    this._session.recordPrinted?.(output);
+  }
+
+  recordEndOfFile(blanks: number): void {
+    this._closingBlanks = blanks;
+  }
+
+  private _parseFailureOf(text: string): string[] | null {
+    if (this._spool.isCommand(text.trim()) || INCLUDE_COMMAND.test(text.trim()) || isPlsqlBlock(text)) return null;
+    const error = this._session.parseError?.(text) ?? null;
     return error === null ? null : this._formatRmanError(error);
   }
 
-  recordCommandFile(lines: readonly string[]): void {
+  recordCommandFile(lines: readonly string[], readToTheEnd: boolean): void {
     this._readsCommandFile = true;
-    this._session.recordCommandFile?.(lines);
+    this._session.recordCommandFile?.(lines, readToTheEnd);
   }
 
   processLine(line: string): StatementLineResult {
@@ -322,17 +372,21 @@ export class ReactiveRmanSubShell implements ISubShell {
 
   private _processTypedLine(line: string): StatementLineResult {
     const answering = this._pendingDeletion !== null;
+    this._echoing = this.echoesCommands || this._includeDepth > 0;
+    this._includeJustClosed = false;
     const connected = this._isConnected();
     const recorded = !this._readsCommandFile && connected;
     if (recorded && !answering) this._typed.push(line);
-    if (/^\s*(?:EXIT|QUIT)\s*;?\s*$/i.test(line) && this._typed.length === 1) this._recordTyped('\n');
+    if (LEAVING_COMMAND.test(line.trim()) && this._typed.length === 1) {
+      this._recordTyped(line.trimEnd().endsWith(';') ? '' : '\n');
+    }
     const processed = this._processLine(line);
     const result = { ...processed, output: this._resyncAnnounced(processed.output).map(writtenName) };
     if (!connected && !this._readsCommandFile && this._isConnected()) this._session.recordPrompt?.(1);
     if (recorded && !this.continuing() && this._pendingDeletion === null && !result.exit) {
       this._recordTyped();
-      const failed = result.output.some(entry => entry === RMAN_ERRORS.RMAN_00571);
-      this._session.recordPrompt?.(echoGap(failed, false, true));
+      const misread = result.output.some(entry => rmanErrorCode(entry) === 558);
+      if (!this._includeJustClosed) this._session.recordPrompt?.(this._includeDepth > 0 ? 1 : echoGap(misread || endsWithItsLine(line), false, this.echoesCommands));
     }
     return this._numbersMessages ? { ...result, output: withMessageNumbers(result.output) } : result;
   }
@@ -355,7 +409,12 @@ export class ReactiveRmanSubShell implements ISubShell {
     const output: string[] = [];
     const statements: string[][] | undefined = units[0]?.kind === 'statement' ? [] : undefined;
     let hostShell: SubShellResult['hostShell'];
-    for (const unit of units) {
+    const ends = this._typed.length === 1 && units.length > 1 ? statementEnds(line) : [];
+    if (this._echoing && ends[0] !== undefined) this._typed[0] = line.slice(0, ends[0]);
+    for (const [index, unit] of units.entries()) {
+      if (index > 0 && !this._readsCommandFile) {
+        this._session.recordTyped?.(this._echoing && ends[index - 1] !== undefined ? line.slice(ends[index - 1], ends[index] ?? line.length) : null);
+      }
       const result = unit.kind === 'line' ? this._runStatement(unit.text) : this._runReadStatement(unit.statement);
       if (output.length > 0 && output.at(-1) !== '' && result.output.length > 0 && unit.kind === 'statement' && isSqlStatement(unit.statement.text)) output.push('');
       output.push(...result.output);
@@ -378,10 +437,9 @@ export class ReactiveRmanSubShell implements ISubShell {
     const result = this._runStatement(statement.text);
     const single = statement.pieces.length === 1 && statement.pieces[0].line === 1 && statement.pieces[0].column === 1 && !/^\s/.test(statement.text);
     if (single) return result;
-    const [head, tail] = rmanMessage(RMAN_ERRORS.RMAN_01007_AT, 1, '\u0000').split('\u0000');
     const output = result.output.map(entry => {
-      const column = entry.startsWith(head) && entry.endsWith(tail) ? Number(entry.slice(head.length, entry.length - tail.length)) : Number.NaN;
-      if (!Number.isInteger(column)) return entry;
+      const column = columnNamedIn([entry]);
+      if (column === null) return entry;
       const position = positionInStatement(statement, column);
       return rmanMessage(RMAN_ERRORS.RMAN_01007_AT, position.line, position.column);
     });
@@ -389,8 +447,8 @@ export class ReactiveRmanSubShell implements ISubShell {
   }
 
   private _needsRepository(statement: string): boolean {
-    if (REPOSITORY_COMMAND.test(statement)) return true;
-    return this._session.isTargetConnected?.() === true && (isSqlStatement(statement) || isDescribe(statement));
+    if (REPOSITORY_COMMAND.test(statement) || isDescribe(statement)) return true;
+    return this._session.isTargetConnected?.() === true && isSqlStatement(statement);
   }
 
   private _runStatement(line: string): SubShellResult {
@@ -401,11 +459,13 @@ export class ReactiveRmanSubShell implements ISubShell {
     this._outputBuffer.length = 0;
     this._blankAfterChannel = false;
 
-    const include = /^@@?\s*(\S+?);?$/.exec(trimmed);
+    const include = INCLUDE_COMMAND.exec(trimmed);
     const includedText = include === null ? null : this._readScript(include[1]);
     if (includedText !== null) {
+      this._typed.length = 0;
+      this.includeOpened(trimmed);
       const transcript: string[] = [];
-      Array.from(scriptTranscript(this, fileLines(includedText), transcript, { fromFile: false, asInclude: true, closing: false, readScript: this._readScript }));
+      Array.from(scriptTranscript(this, fileLines(includedText), transcript, { asInclude: true, closing: false, readScript: this._readScript }));
       return { output: transcript, exit: false, prompt: this.getPrompt() };
     }
 
@@ -422,6 +482,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     }
     if (MOUNT_COMMAND.test(trimmed.toUpperCase())) this._automaticChannelsAnnounced.clear();
 
+    if (LEAVING_COMMAND.test(trimmed) && this._session.continuing?.() !== true) this._recordClosing(2);
     const preview = this._session.deletionPreview?.(trimmed);
     if (preview?.ok === true && preview.value !== null) {
       this._pendingDeletion = preview.value;
@@ -433,16 +494,24 @@ export class ReactiveRmanSubShell implements ISubShell {
       return { output: shown, exit: false, prompt: this.getPrompt() };
     }
 
+    const inBlock = this._session.blockStatements?.() ?? oneLineBlockStatements(trimmed);
+    const connected = this._isConnected();
     const result = this._session.processLine(line);
+    const running = (inBlock?.length === 1 ? inBlock[0] : trimmed).toUpperCase();
+    const readsRepository = [trimmed, ...(inBlock ?? [])].some(statement => this._needsRepository(statement));
 
     if (result.ok === false) {
       const parseFailure = result.error.code === 'RMAN_01009' || result.error.code === 'RMAN_00558' || rmanErrorCode(result.error.message.split('\n')[0]) === 558;
-      const failureNotice = !parseFailure && !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog && this._needsRepository(trimmed);
+      const failureNotice = !parseFailure && !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog && readsRepository;
       if (failureNotice) this._repositoryNoticePrinted = true;
       const announced = this._noticeAhead(result.error.preamble ?? []);
-      const preamble = announced.length > 0 ? this._channels.apply(trimmed.toUpperCase(), this._session.automaticChannelCount?.() ?? 1, announced) : [];
+      const preamble = [
+        ...(announced.length > 0 ? this._channels.apply(running, this._session.automaticChannelCount?.() ?? 1, announced) : []),
+        ...([RMAN_ERRORS.RMAN_06471, ORACLE_ERRORS.ORA_27211].some(cause => result.error.message.includes(cause)) ? this._channels.abandoned() : []),
+      ];
       const named = (line: string): string => (this._channels.isOpen && line.startsWith(CATALOG_DEFAULT_CHANNEL) ? CATALOG_OPEN_CHANNEL + line.slice(CATALOG_DEFAULT_CHANNEL.length) : line);
-      const failed = [...(failureNotice ? [RMAN_REPOSITORY_NOTICE] : []), ...preamble, ...this._formatRmanError(result.error)].map(named);
+      const settingReads = this._firstReadBySetting(preamble);
+      const failed = [...repositoryNoticeInPlace([...(failureNotice ? [RMAN_REPOSITORY_NOTICE] : []), ...preamble, ...(settingReads ? [RMAN_REPOSITORY_NOTICE] : [])]), ...this._formatRmanError(result.error)].map(named);
       this._printed(failed);
       return {
         output: failed,
@@ -457,12 +526,12 @@ export class ReactiveRmanSubShell implements ISubShell {
     const exitNow = this._shouldExit || statement === 'EXIT' || statement === 'QUIT';
 
     const printsNotice = !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog
-      && this._needsRepository(trimmed) && result.value.length > 0;
+      && readsRepository && result.value.length > 0;
     if (printsNotice) this._repositoryNoticePrinted = true;
-    const readingAt = this._repositoryNoticePrinted || this._session.usesRecoveryCatalog ? -1 : result.value.findIndex(line => REPOSITORY_READING_LINES.has(line));
-    const reported = readingAt === -1 ? result.value : [...result.value.slice(0, readingAt + 1), RMAN_REPOSITORY_NOTICE, ...result.value.slice(readingAt + 1)];
-    if (readingAt !== -1) this._repositoryNoticePrinted = true;
-    const output = this._channels.apply(upper, this._session.automaticChannelCount?.() ?? 1, this._noticeAhead([...(printsNotice ? [RMAN_REPOSITORY_NOTICE] : []), ...reported, ...this._outputBuffer]));
+    const settingReads = this._firstReadBySetting(result.value);
+    const rereads = !connected && this._isConnected() && this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog;
+    const reported = rereads || settingReads ? [...result.value, RMAN_REPOSITORY_NOTICE] : result.value;
+    const output = this._channels.apply(running, this._session.automaticChannelCount?.() ?? 1, repositoryNoticeInPlace(this._noticeAhead([...(printsNotice ? [RMAN_REPOSITORY_NOTICE] : []), ...reported, ...this._outputBuffer])));
     this._outputBuffer.length = 0;
     this._pendingDeletion = this._session.takeSuspendedDeletion?.() ?? null;
     this._printed(output);
@@ -498,7 +567,27 @@ export class ReactiveRmanSubShell implements ISubShell {
   private _recordTyped(ending = ''): void {
     const typed = this._typed.splice(0).join('\n');
     const statement = /^\s*CONNECT\b/i.test(typed) ? echoedCommand(typed, []) : typed;
-    if (statement.trim() !== '') this._session.recordTyped?.(`${statement}${ending}`);
+    if (statement.trim() !== '') this._session.recordTyped?.(this._echoing ? `${statement}${ending}` : null);
+  }
+
+  private _recordClosing(blanks: number): void {
+    if (this._closingRecorded) return;
+    this._closingRecorded = true;
+    for (let count = 0; count < blanks; count++) this._session.recordPrompt?.(1);
+  }
+
+  includeOpened(line: string): void {
+    if (this._readsCommandFile || !this._isConnected()) return;
+    this._session.recordTyped?.(this.echoesCommands || this._includeDepth > 0 ? line : null);
+    this._includeDepth += 1;
+  }
+
+  includeClosed(): void {
+    if (this._includeDepth === 0) return;
+    this._includeDepth -= 1;
+    this._session.recordPrompt?.(1);
+    this._session.recordPrompt?.(this._includeDepth > 0 ? 1 : echoGap(false, false, this.echoesCommands));
+    this._includeJustClosed = true;
   }
 
   private _printed(printed: readonly string[]): void {
@@ -520,7 +609,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     for (const u of this._unsubs) u();
     this._oracleWatcher?.stop();
     this._loggerActor?.stop();
-    if (!this._readsCommandFile) this._session.recordPrompt?.(1);
+    this._recordClosing(this._closingBlanks ?? 3);
     this._session.dispose();
   }
 
@@ -629,8 +718,8 @@ export class ReactiveRmanSubShell implements ISubShell {
         this._push(`media recovery complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
         break;
       case 'VALIDATION_REPORT':
-        if (e.completion !== 'none') this._push(`channel ORA_DISK_1: ${e.completion ?? 'validation'} complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
-        if (e.completion !== 'none' && e.throttleMs !== undefined) this._push(`channel ORA_DISK_1: throttle time: ${formatElapsed(e.throttleMs).replace(/^0/, '')}`);
+        if (e.completion !== 'none') this._push(`channel ${e.channelId ?? FIRST_AUTOMATIC_CHANNEL}: ${e.completion ?? 'validation'} complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
+        if (e.completion !== 'none' && e.throttleMs !== undefined) this._push(`channel ${e.channelId ?? FIRST_AUTOMATIC_CHANNEL}: throttle time: ${formatElapsed(e.throttleMs).replace(/^0/, '')}`);
         if (e.files.length > 0 && e.listing === 'archived logs') {
           this._push('List of Archived Logs');
           this._push('=====================');
@@ -690,6 +779,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       case 'DELETE_DONE':
         if (e.deleted > 0) this._push(e.kind === 'UNCATALOG' ? `Uncataloged ${e.deleted} objects` : `Deleted ${e.deleted} ${e.kind === 'EXPIRED' ? 'EXPIRED ' : ''}objects`);
         else if (e.emptyMessage) this._push(e.emptyMessage);
+        if (e.moreToCome === true) this._push('');
         break;
       case 'CROSSCHECK_PIECE':
         if (e.kind === 'archived log') {
@@ -713,7 +803,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         this._push('');
         break;
       case 'JOB_FAILED':
-        if (TARGET_LOOKUP_FAILURE.test(rmanErrorMessage(e.error))) {
+        if (SILENT_OPERATIONS.has(e.operation) || TARGET_LOOKUP_FAILURE.test(rmanErrorMessage(e.error))) {
           if (this._blankAfterChannel && this._outputBuffer[this._outputBuffer.length - 1] === '') this._outputBuffer.pop();
         } else if (this._outputBuffer[this._outputBuffer.length - 1] !== '' && !writesPieces(e.operation) && !this._duplicating) this._push('');
         for (const name of this._userChannelNames()) this._push(`released channel: ${name}`);
@@ -763,6 +853,12 @@ export class ReactiveRmanSubShell implements ISubShell {
   private _maintenanceCommandRunning = false;
   private readonly _automaticChannelsAnnounced = new Set<string>();
   private readonly _channels: AutomaticChannelSession;
+  private _firstReadBySetting(lines: readonly string[]): boolean {
+    if (this._repositoryNoticePrinted || this._session.usesRecoveryCatalog || !readsRepositoryWhileSetting(lines)) return false;
+    this._repositoryNoticePrinted = true;
+    return true;
+  }
+
   private _noticeAhead(lines: readonly string[]): string[] {
     if (!this._noticeBeforeUserChannel) {
       const restoring = this._repositoryNoticePrinted || this._session.usesRecoveryCatalog ? -1 : lines.findIndex((line, index) => line.startsWith('Starting restore at ') && /^(?:allocated|using) channel/.test(lines[index + 1] ?? ''));

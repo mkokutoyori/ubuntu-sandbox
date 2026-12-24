@@ -29,7 +29,7 @@
  *   - la ligne « validate found one or more corrupt blocks », et le
  *     fait qu'un VALIDATE DATABASE qui TROUVE de la corruption la
  *     RAPPORTE au lieu d'avorter — un fichier ABSENT, lui, reste un
- *     echec (ORA-19505 / ORA-27037).
+ *     echec (RMAN-06056 : could not access datafile 4, mesure sur 19.3).
  *
  * CORRUPTION_CHANGE# vaut 0 : la documentation reserve ce champ au SCN
  * d'une corruption LOGIQUE et impose 0 pour une corruption media, qui
@@ -131,8 +131,8 @@ describe('le registre de corruption porte ce que VALIDATE a trouve', () => {
     const srv = lab.prod;
     sh(srv, `rm -f ${USERS}`);
     const out = rman(srv, ['VALIDATE DATABASE;', 'EXIT;']);
-    expect(out).toContain(`ORA-19505: failed to identify file "${USERS}"`);
-    expect(out).toContain('ORA-27037: unable to obtain file status');
+    expect(out).toContain('RMAN-06056: could not access datafile 4');
+    expect(out).not.toContain('Finished validate');
   });
 
   it('TEMOIN — une base intacte ne remplit pas le registre', () => {

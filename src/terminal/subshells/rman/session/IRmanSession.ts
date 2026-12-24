@@ -22,9 +22,10 @@ export interface IRmanSession {
   deletionPreview?(line: string): Result<DeletionPreview | null, RmanError>;
   recordPrinted?(lines: readonly string[]): void;
   readonly channelSessions?: ChannelSessions;
-  recordTyped?(statement: string): void;
+  blockStatements?(): readonly string[] | null;
+  recordTyped?(statement: string | null): void;
   recordPrompt?(blankLines: number): void;
-  recordCommandFile?(lines: readonly string[]): void;
+  recordCommandFile?(lines: readonly string[], readToTheEnd: boolean): void;
   launchTarget?(target: string): string;
   takeResyncNotice?(): readonly string[];
   takeSuspendedDeletion?(): DeletionPreview | null;
