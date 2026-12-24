@@ -11,7 +11,7 @@
  * MITM ferait après avoir sniffé un tunnel IPsec.
  *
  * Points de contrôle vérifiés :
- *   - `show crypto ipsec sa` expose `#pkts replay failed (rcv): N` et ce
+ *   - `show crypto ipsec sa detail` expose `#pkts replay failed (rcv): N` et ce
  *     compteur suit à l'unité près le nombre de trames ESP ré-injectées ;
  *   - un log `ipsec:anti-replay` (%CRYPTO-4-PKT_REPLAY_ERR) est émis à
  *     chaque drop, avec SPI, séquence et pair — équivalent syslog IOS ;
@@ -195,16 +195,16 @@ describe('Scenario 8 — IPsec anti-replay detection and prevention', () => {
       const out = await clock.advanceUntilSettled(pc2.executeCommand('ping -c 5 192.168.1.10'));
       expect(out).toContain('5 received');
 
-      const sa1 = await r1.executeCommand('show crypto ipsec sa');
-      const sa2 = await r2.executeCommand('show crypto ipsec sa');
+      const sa1 = await r1.executeCommand('show crypto ipsec sa detail');
+      const sa2 = await r2.executeCommand('show crypto ipsec sa detail');
       expect(readReplayCounter(sa1)).toBe(0);
       expect(readReplayCounter(sa2)).toBe(0);
     });
 
-    it('show crypto ipsec sa exposes the RFC-4303 replay counter with IOS labelling', async () => {
+    it('show crypto ipsec sa detail exposes the RFC-4303 replay counter with IOS labelling', async () => {
       const { r1, pc2, clock } = await buildTunnel();
       await clock.advanceUntilSettled(pc2.executeCommand('ping -c 2 192.168.1.10'));
-      const sa = await r1.executeCommand('show crypto ipsec sa');
+      const sa = await r1.executeCommand('show crypto ipsec sa detail');
       expect(sa).toMatch(/#pkts replay failed \(rcv\):\s*\d+/);
       expect(sa).toMatch(/#pkts replay rollover \(send\)/);
     });
@@ -217,10 +217,10 @@ describe('Scenario 8 — IPsec anti-replay detection and prevention', () => {
       await clock.advanceUntilSettled(pc2.executeCommand('ping -c 3 192.168.1.10'));
       expect(probe.espFrames.length).toBeGreaterThan(0);
 
-      const before = readReplayCounter(await r1.executeCommand('show crypto ipsec sa'));
+      const before = readReplayCounter(await r1.executeCommand('show crypto ipsec sa detail'));
       const port = r1.getPort('GigabitEthernet0/1') as Port;
       port.receiveFrame(probe.espFrames[0]);
-      const after = readReplayCounter(await r1.executeCommand('show crypto ipsec sa'));
+      const after = readReplayCounter(await r1.executeCommand('show crypto ipsec sa detail'));
       expect(after - before).toBe(1);
     });
 
@@ -229,11 +229,11 @@ describe('Scenario 8 — IPsec anti-replay detection and prevention', () => {
       const probe = probeInboundEsp(r1, 'GigabitEthernet0/1');
       await clock.advanceUntilSettled(pc2.executeCommand('ping -c 3 192.168.1.10'));
 
-      const decapsBefore = readDecapsCounter(await r1.executeCommand('show crypto ipsec sa'));
+      const decapsBefore = readDecapsCounter(await r1.executeCommand('show crypto ipsec sa detail'));
       const port = r1.getPort('GigabitEthernet0/1') as Port;
       port.receiveFrame(probe.espFrames[0]);
       port.receiveFrame(probe.espFrames[0]);
-      const decapsAfter = readDecapsCounter(await r1.executeCommand('show crypto ipsec sa'));
+      const decapsAfter = readDecapsCounter(await r1.executeCommand('show crypto ipsec sa detail'));
       expect(decapsAfter).toBe(decapsBefore);
     });
 
@@ -262,11 +262,11 @@ describe('Scenario 8 — IPsec anti-replay detection and prevention', () => {
       await clock.advanceUntilSettled(pc2.executeCommand('ping -c 4 192.168.1.10'));
       expect(probe.espFrames.length).toBeGreaterThanOrEqual(4);
 
-      const before = readReplayCounter(await r1.executeCommand('show crypto ipsec sa'));
+      const before = readReplayCounter(await r1.executeCommand('show crypto ipsec sa detail'));
       const port = r1.getPort('GigabitEthernet0/1') as Port;
       const injected = probe.espFrames.slice(0, 4);
       for (const f of injected) port.receiveFrame(f);
-      const after = readReplayCounter(await r1.executeCommand('show crypto ipsec sa'));
+      const after = readReplayCounter(await r1.executeCommand('show crypto ipsec sa detail'));
       expect(after - before).toBe(injected.length);
     });
 
@@ -275,10 +275,10 @@ describe('Scenario 8 — IPsec anti-replay detection and prevention', () => {
       const probe = probeInboundEsp(r1, 'GigabitEthernet0/1');
       await clock.advanceUntilSettled(pc2.executeCommand('ping -c 2 192.168.1.10'));
 
-      const before = readReplayCounter(await r1.executeCommand('show crypto ipsec sa'));
+      const before = readReplayCounter(await r1.executeCommand('show crypto ipsec sa detail'));
       const port = r1.getPort('GigabitEthernet0/1') as Port;
       for (let i = 0; i < 6; i++) port.receiveFrame(probe.espFrames[0]);
-      const after = readReplayCounter(await r1.executeCommand('show crypto ipsec sa'));
+      const after = readReplayCounter(await r1.executeCommand('show crypto ipsec sa detail'));
       expect(after - before).toBe(6);
     });
   });
@@ -353,10 +353,10 @@ describe('Scenario 8 — IPsec anti-replay detection and prevention', () => {
       if (!sas || sas.length === 0 || sas[0].replayWindowSize !== 0) {
         return;
       }
-      const before = readReplayCounter(await r1.executeCommand('show crypto ipsec sa'));
+      const before = readReplayCounter(await r1.executeCommand('show crypto ipsec sa detail'));
       const port = r1.getPort('GigabitEthernet0/1') as Port;
       for (let i = 0; i < 3; i++) port.receiveFrame(probe.espFrames[0]);
-      const after = readReplayCounter(await r1.executeCommand('show crypto ipsec sa'));
+      const after = readReplayCounter(await r1.executeCommand('show crypto ipsec sa detail'));
       expect(after).toBe(before);
     });
   });
@@ -372,7 +372,7 @@ describe('Scenario 8 — IPsec anti-replay detection and prevention', () => {
       for (let i = 0; i < N; i++) port.receiveFrame(probe.espFrames[0]);
 
       const sa = inboundSaOnReceiver(r1);
-      const cliCount = readReplayCounter(await r1.executeCommand('show crypto ipsec sa'));
+      const cliCount = readReplayCounter(await r1.executeCommand('show crypto ipsec sa detail'));
       expect(cliCount).toBe(sa.pktsReplay);
       expect(cliCount).toBeGreaterThanOrEqual(N);
     });

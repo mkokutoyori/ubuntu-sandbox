@@ -30,6 +30,7 @@ import { sshPublicKeyFromBlob } from '@/network/devices/linux/network/SshKeygenM
 import { base64ToBytes } from '@/crypto/encoding';
 import { decodeRsaPublicKey, parseHexKeyString } from '@/network/ipsec/RsaPublicKeyDer';
 import { ipsecLab, type IpsecLab } from './_helpers/ipsecLab';
+import { ikeFailures } from '@/__tests__/support/ikeDiagnostics';
 
 let clock: VirtualTimeScheduler;
 
@@ -151,7 +152,7 @@ describe('IKE authentication rsa-encr', () => {
     await install(lab.r2, '10.0.12.1', r1Key);
     expect(await ping(lab)).not.toContain('2 received');
     expect(ike.filter((m) => m.step === 'offer').length).toBe(0);
-    expect(await lab.r1.executeCommand('show crypto isakmp sa detail')).toContain('RSA public key of the peer not found');
+    expect(ikeFailures(lab.r1)).toContain('RSA public key of the peer not found');
   });
 
   it('with a WRONG key for the responder, the responder cannot decrypt the nonce and refuses', async () => {
@@ -164,7 +165,7 @@ describe('IKE authentication rsa-encr', () => {
     expect(await ping(lab)).not.toContain('2 received');
     expect(ike.some((m) => m.step === 'offer')).toBe(true);
     expect(ike.some((m) => m.step === 'accept')).toBe(false);
-    expect(await lab.r2.executeCommand('show crypto isakmp sa detail')).toContain('RSA nonce decryption failed');
+    expect(ikeFailures(lab.r2)).toContain('RSA nonce decryption failed');
   });
 
   it('without the initiator\'s public key the responder refuses', async () => {
@@ -175,7 +176,7 @@ describe('IKE authentication rsa-encr', () => {
     await install(lab.r1, '10.0.12.2', r2Key);
     expect(await ping(lab)).not.toContain('2 received');
     expect(ike.some((m) => m.step === 'accept')).toBe(false);
-    expect(await lab.r2.executeCommand('show crypto isakmp sa detail')).toContain('RSA public key of the peer not found');
+    expect(ikeFailures(lab.r2)).toContain('RSA public key of the peer not found');
   });
 
   it('a responder with no RSA key pair of its own refuses', async () => {
@@ -187,6 +188,6 @@ describe('IKE authentication rsa-encr', () => {
     await lab.r2.executeCommand('end');
     await install(lab.r1, '10.0.12.2', r2Key);
     expect(await ping(lab)).not.toContain('2 received');
-    expect(await lab.r2.executeCommand('show crypto isakmp sa detail')).toContain('RSA key pair not found');
+    expect(ikeFailures(lab.r2)).toContain('RSA key pair not found');
   });
 });

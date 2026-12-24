@@ -129,7 +129,7 @@ describe('Scénario 7 (debug) — debug crypto isakmp / debug crypto ipsec', () 
     it('`show crypto isakmp sa` expose l\'en-tête IOS et l\'absence de SA', async () => {
       const out = await run('show crypto isakmp sa');
       expect(out).toMatch(/dst\s+src\s+state\s+conn-id\s+status/);
-      expect(out).toMatch(/no IKEv1 SAs|MM_NO_STATE/);
+      expect(out).not.toMatch(/QM_IDLE|ACTIVE/);
     });
 
     it('`show crypto ipsec sa` ne montre aucune SA IPsec', async () => {

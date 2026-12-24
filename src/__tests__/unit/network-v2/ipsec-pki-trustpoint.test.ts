@@ -18,6 +18,7 @@ import { Logger } from '@/network/core/Logger';
 import { getSecurityConfig } from '@/network/devices/shells/cisco/CiscoSecurityCommands';
 import { pingOnSimulatedClock } from '../../support/fastPing';
 import { buildLab, configureBase, buildCa, enrollTrustpoint, configureX509Profile, seedPcs } from './_helpers/pkiIpsecLab';
+import { ikeFailures } from '@/__tests__/support/ikeDiagnostics';
 
 beforeEach(() => {
   resetCounters();
@@ -81,7 +82,7 @@ describe('crypto pki trustpoint — real CA enrollment wired to IKE cert auth', 
     await seedPcs(l.pc1, l.pc2);
 
     await pingOnSimulatedClock(l.pc1, 'ping -c 1 192.168.2.10');
-    const detail = await l.r1.executeCommand('show crypto isakmp sa detail');
+    const detail = ikeFailures(l.r1);
     expect(detail).toMatch(/Certificate unknown/i);
   });
 });

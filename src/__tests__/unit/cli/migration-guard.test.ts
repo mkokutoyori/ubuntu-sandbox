@@ -184,12 +184,10 @@ describe('un descendant n\'est pas un CONCURRENT', () => {
     expect(out).not.toContain('Invalid input');
   });
 
-  it('le descendant EXISTE bien dans le trie — sans lui le cas ne prouve rien', () => {
+  it('le descendant EXISTE bien — sans lui le cas ne prouve rien', () => {
     resetCounters(); resetDeviceCounters(); MACAddress.resetCounter();
     const router = new CiscoRouter('router-cisco', 'R1', 0, 0);
-    const shell = router.getShell() as unknown as { enumerateAllCommandPaths(): string[] };
-
-    expect(shell.enumerateAllCommandPaths()).toContain('show crypto ipsec sa interface');
+    expect((router as unknown as { cliHelp(input: string): string }).cliHelp('show crypto ipsec sa ')).toMatch(/^\s*interface\s/m);
   });
 
   it('une correspondance EXACTE l\'emporte sur un prefixe concurrent', async () => {

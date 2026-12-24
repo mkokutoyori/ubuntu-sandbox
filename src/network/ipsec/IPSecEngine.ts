@@ -75,6 +75,15 @@ import { rsaEncryptPkcs1, rsaDecryptPkcs1 } from '@/crypto/rsa';
 import { systemRandom } from '../../crypto/random';
 import { renderCryptoSessions, type CryptoSession, type CryptoSessionMode } from './CryptoSessionView';
 import {
+  ISAKMP_CONN_ID_BASE, renderIosCryptoMaps, renderIosEngineConnections, renderIosIkev2Sas, renderIosIkev2Sessions,
+  renderIosIpsecSas, renderIosIsakmpDetail, type AccessListRules,
+} from './views/CiscoCryptoViews';
+import { dhGroupBits } from './views/IkeAlgorithms';
+import type {
+  IkeAuthentication, IkeSaView, IkeVersion, IpsecDefaultsView, IpsecPolicyView, IpsecSaView, LivenessView,
+} from './views/IpsecReadModel';
+import { localEnd, remoteEnd, type SelectorEnd } from './views/SelectorText';
+import {
   IPSecSignalStore,
   makeReadonlyIPSecObservables,
   projectIkeSAs,
@@ -645,6 +654,11 @@ const DEFAULT_TRANSFORM_SETS: readonly TransformSet[] = Object.freeze([
 export const DEFAULT_OPTIONAL_RETRY_SECONDS = 300;
 const IKE_DEFERRED_TIMEOUT_MS = 30_000;
 export const EZVPN_TRANSFORM_PREFIX = '#$!ezvpn-';
+
+export interface CryptoMapScope {
+  readonly tag?: string;
+  readonly interfaceName?: string;
+}
 
 export class IPSecEngine implements IProtocolEngine {
   readonly ezvpn = new EzvpnServer();
@@ -4665,43 +4679,156 @@ export class IPSecEngine implements IProtocolEngine {
   // ══════════════════════════════════════════════════════════════════
 
   showCryptoISAKMPSA(): string {
-    if (this.ikeSADB.size === 0) {
-      return 'IPv4 Crypto ISAKMP SA\ndst             src             state          conn-id status\n\nThere are no IKEv1 SAs (no SA established)';
-    }
     const lines = ['IPv4 Crypto ISAKMP SA', 'dst             src             state          conn-id status'];
-    for (const [, sa] of this.ikeSADB) {
+    for (const sa of this.ikeSecurityAssociations(1)) {
       lines.push(
-        `${padToWidth(sa.peerIP, 16)}${padToWidth(sa.localIP, 16)}${padToWidth(sa.status, 15)}${padToWidth(String(this.connIdOf(sa)), 8)}ACTIVE`,
+        `${padToWidth(sa.remoteAddress, 16)}${padToWidth(sa.localAddress, 16)}${padToWidth(sa.state, 15)}${padToWidth(String(sa.connId), 8)}ACTIVE`,
       );
     }
+    lines.push('', 'IPv6 Crypto ISAKMP SA', '');
     return lines.join('\n');
   }
 
   showCryptoISAKMPSADetail(): string {
-    const base = this.showCryptoISAKMPSA();
-    const extra: string[] = [];
-    for (const [, sa] of this.ikeSADB) {
-      extra.push('');
-      extra.push(`Crypto ISAKMP SA towards ${sa.peerIP}`);
-      extra.push(`   Status: ${sa.status}, role: ${sa.role}`);
-      if (sa.failureReason) {
-        extra.push(`   Last negotiation failure: ${sa.failureReason} (phase ${sa.failedPhase ?? 1})`);
-      }
-      extra.push(`   Exchange mode: ${sa.exchangeMode || 'main'}`);
-      extra.push(`   Encryption: ${sa.encryption}, Hash: ${sa.hash}, DH Group: ${sa.group}`);
-      extra.push(`   Lifetime: ${sa.lifetime}s, created ${Math.floor((simulationNowMs() - sa.created) / 1000)}s ago`);
-      if (sa.natT) {
-        extra.push(`   NAT-T: enabled, port 4500`);
-        extra.push(`   NAT-T keepalive interval: ${this.natKeepaliveInterval}s`);
-      }
-      if (sa.dpdEnabled && this.dpdConfig) {
-        extra.push(`   DPD: keepalive ${this.dpdConfig.interval} ${this.dpdConfig.retries} ${this.dpdConfig.mode}`);
-        if (sa.dpdTimeouts !== undefined && sa.dpdTimeouts > 0) {
-          extra.push(`   DPD: ${sa.dpdTimeouts} consecutive timeout(s)`);
-        }
+    return renderIosIsakmpDetail(this.ikeSecurityAssociations(1));
+  }
+
+  private livenessView(): LivenessView | null {
+    if (this.dpdConfig === null) return null;
+    return { intervalSeconds: this.dpdConfig.interval, retries: this.dpdConfig.retries, onDemand: this.dpdConfig.mode === 'on-demand' };
+  }
+
+  private cookieText(spi: string): string {
+    return spi.replace(/^0x/, '').toUpperCase().padStart(16, '0');
+  }
+
+  private isakmpAuthentication(sa: IKE_SA, entry: CryptoMapEntry | undefined): IkeAuthentication {
+    if (this.certAuthOf(entry)) return 'rsa-sig';
+    const policy = this.effectiveIsakmpPolicies().find((candidate) => candidate.group === sa.group
+      && canonicalIsakmpWord(candidate.encryption) === canonicalIsakmpWord(sa.encryption)
+      && canonicalIsakmpWord(candidate.hash) === canonicalIsakmpWord(sa.hash));
+    return policy?.auth === 'rsa-sig' || policy?.auth === 'rsa-encr' ? policy.auth : 'pre-share';
+  }
+
+  ikeSecurityAssociations(version?: IkeVersion): IkeSaView[] {
+    const now = simulationNowMs();
+    const views: IkeSaView[] = [];
+    const common = (sa: IKE_SA | IKEv2_SA, entry: CryptoMapEntry | undefined) => ({
+      connId: this.connIdOf(sa), localAddress: sa.localIP, remoteAddress: sa.peerIP, port: sa.natT ? 4500 : 500,
+      lifetimeSeconds: sa.lifetime, ageSeconds: Math.min(sa.lifetime, Math.floor((now - sa.created) / 1000)),
+      establishedAtMs: sa.created, natTraversal: sa.natT, livenessRequests: sa.dpdSeq ?? 0,
+      localIdentity: entry?.localIdentity ?? sa.localIP,
+      remoteIdentity: entry?.requirePeerIdentity && entry.acceptedPeerIdentities?.length === 1
+        ? entry.acceptedPeerIdentities[0] : sa.peerIP,
+      peerName: entry?.ikePeerName ?? null,
+    });
+    if (version !== 2) {
+      for (const [peer, sa] of this.ikeSADB) {
+        const entry = this.entryNegotiatedWith(peer);
+        views.push({
+          ...common(sa, entry), version: 1, state: sa.status, initiator: sa.role === 'initiator',
+          established: sa.status === 'QM_IDLE' || sa.status === 'AM_ACTIVE',
+          encryption: sa.encryption, integrity: sa.hash, dhGroup: sa.group,
+          authentication: this.isakmpAuthentication(sa, entry), liveness: sa.dpdEnabled ? this.livenessView() : null,
+          localSpi: this.cookieText(sa.spi), remoteSpi: null, failureReason: sa.failureReason,
+        });
       }
     }
-    return base + extra.join('\n');
+    if (version !== 1) {
+      for (const [peer, sa] of this.ikev2SADB) {
+        const entry = this.entryNegotiatedWith(peer);
+        views.push({
+          ...common(sa, entry), version: 2, state: sa.status, initiator: sa.role === 'Initiator', established: sa.status === 'READY',
+          encryption: sa.encryptionUsed, integrity: sa.integrityUsed, dhGroup: sa.dhGroupUsed,
+          authentication: this.certAuthOf(entry) ? 'rsa-sig' : 'pre-share',
+          liveness: sa.dpdEnabled
+            ? { intervalSeconds: sa.dpdIntervalSec ?? 0, retries: sa.dpdRetries ?? 0, onDemand: sa.dpdMode === 'on-demand' } : null,
+          localSpi: this.cookieText(sa.spiLocal), remoteSpi: this.cookieText(sa.spiRemote),
+        });
+      }
+    }
+    return views;
+  }
+
+  private entryNegotiatedWith(peer: string): CryptoMapEntry | undefined {
+    return this.negotiatedEntries.get(peer) ?? this.findEntryForPeer(peer, null) ?? undefined;
+  }
+
+  private policyOfSa(peer: string, sa: IPSec_SA): { interfaceName: string; policyName: string; entry?: CryptoMapEntry } {
+    const interfaceName = sa.outIface || this.router._ipsecEgressInterfaceFor(peer) || '';
+    const mapName = this.ifaceCryptoMap.get(interfaceName);
+    const map = mapName === undefined ? undefined : this.cryptoMaps.get(mapName);
+    if (map !== undefined) {
+      const entries = [...map.staticEntries.values()].filter((entry) => entry.peers.includes(peer) || entry.peers.includes('0.0.0.0'));
+      const entry = entries.find((candidate) => candidate.aclName === sa.aclName) ?? entries[0];
+      return { interfaceName, policyName: map.name, entry };
+    }
+    const tunnel = this.tunnelProtection.has(interfaceName) ? interfaceName : [...this.tunnelProtection.keys()][0];
+    if (tunnel !== undefined) return { interfaceName: tunnel, policyName: `${tunnel}-head-0` };
+    return { interfaceName, policyName: this.findCryptoMapName() ?? '' };
+  }
+
+  ipsecSecurityAssociations(peerIP?: string): IpsecSaView[] {
+    const now = simulationNowMs();
+    const views: IpsecSaView[] = [];
+    for (const [peer, sas] of this.ipsecSADB) {
+      if (peerIP !== undefined && peer !== peerIP) continue;
+      for (const sa of sas) {
+        const { interfaceName, policyName, entry } = this.policyOfSa(peer, sa);
+        const ageSeconds = Math.floor((now - sa.created) / 1000);
+        const remaining = (bytes: number): number | null =>
+          (sa.lifetimeKB > 0 ? Math.max(0, sa.lifetimeKB - Math.ceil(bytes / 1024)) : null);
+        const connIds = this.ipsecConnIdsOf(sa);
+        views.push({
+          sa, interfaceName, policyName, policySequence: entry?.seq ?? 0,
+          policyKind: (entry as { template?: string } | undefined)?.template ? 'template' : 'isakmp',
+          ikeVersion: this.ikev2SADB.has(peer) ? 2 : 1,
+          inboundConnId: connIds.inbound, outboundConnId: connIds.outbound,
+          ageSeconds, remainingSeconds: Math.max(0, sa.lifetime - ageSeconds),
+          inboundRemainingKilobytes: remaining(sa.bytesDecaps), outboundRemainingKilobytes: remaining(sa.bytesEncaps),
+        });
+      }
+    }
+    return views;
+  }
+
+  ipsecPolicies(): IpsecPolicyView[] {
+    return [...this.cryptoMaps.values()].map((map) => ({
+      name: map.name,
+      interfaces: [...this.ifaceCryptoMap].filter(([, name]) => name === map.name).map(([iface]) => iface),
+      entries: [...map.staticEntries.values()].filter((entry) => !entry.managedBy).sort((a, b) => a.seq - b.seq)
+        .map((entry) => ({
+          sequence: entry.seq, entry,
+          currentPeer: entry.peers.find((peer) => this.hasIkeSA(peer)) ?? entry.peers[0] ?? null,
+          lifetimeSeconds: entry.saLifetimeSeconds ?? this.globalSALifetimeSeconds, lifetimeKilobytes: this.globalSALifetimeKB,
+          transformSets: entry.transformSets.length > 0
+            ? entry.transformSets.map((name) => ({ name, transforms: this.transformSets.get(name)?.transforms ?? [] }))
+            : this.transformSetsOf(entry),
+        })),
+      dynamicReferences: [...map.dynamicEntries].sort((a, b) => a[0] - b[0]).map(([sequence, mapName]) => ({ sequence, mapName })),
+    }));
+  }
+
+  protectedTunnels(): Array<{ interfaceName: string; profileName: string }> {
+    return [...this.tunnelProtection].map(([interfaceName, protection]) => ({ interfaceName, profileName: protection.profileName }));
+  }
+
+  ipsecDefaults(): IpsecDefaultsView {
+    return {
+      lifetimeSeconds: this.globalSALifetimeSeconds, lifetimeKilobytes: this.globalSALifetimeKB,
+      replayWindowSize: this.replayCheckingDisabled ? 0 : this.replayWindowSize,
+      liveness: this.livenessView(), natTraversal: this.natTraversalPolicy !== 'disable',
+    };
+  }
+
+  configuredCryptoMapEntries(): CryptoMapEntry[] {
+    return [...this.cryptoMaps.values()].flatMap((map) => [...map.staticEntries.values()]);
+  }
+
+  forgetIkev2Objects(prefix: string): void {
+    for (const store of [this.ikev2Proposals, this.ikev2Profiles]) {
+      for (const name of [...store.keys()]) if (name.startsWith(prefix)) store.delete(name);
+    }
   }
 
   showCryptoISAKMP(): string {
@@ -4725,7 +4852,7 @@ export class IPSecEngine implements IProtocolEngine {
       `\tencryption algorithm:   ${this.formatEncForPolicy(p.encryption)}`,
       `\thash algorithm:         ${this.formatHashForPolicy(p.hash)}`,
       `\tauthentication method:  ${p.auth === 'pre-share' ? 'Pre-Shared Key' : p.auth === 'rsa-sig' ? 'Rivest-Shamir-Adleman Signature' : p.auth === 'rsa-encr' ? 'Rivest-Shamir-Adleman Encryption' : p.auth}`,
-      `\tDiffie-Hellman group:   #${p.group} (${this.dhGroupBits(p.group)} bit)`,
+      `\tDiffie-Hellman group:   #${p.group} (${dhGroupBits(p.group)} bit)`,
       `\tlifetime:               ${p.lifetime} seconds, no volume limit`,
     ];
   }
@@ -4760,14 +4887,6 @@ export class IPSecEngine implements IProtocolEngine {
     return [...peers].flatMap(([ip, peer]) => [`Peer: ${ip} Port: ${peer.port}`, `Phase1 id: ${peer.identity}`]).join('\n');
   }
 
-  private dhGroupBits(group: number): number {
-    const map: Record<number, number> = {
-      1: 768, 2: 1024, 5: 1536, 14: 2048, 15: 3072, 16: 4096,
-      19: 256, 20: 384, 21: 521, 24: 2048,
-    };
-    return map[group] || group * 256;
-  }
-
   private formatEncForPolicy(enc: string): string {
     if (enc === 'aes 256') return 'AES - Advanced Encryption Standard (256 bit keys).';
     if (enc === 'aes 192') return 'AES - Advanced Encryption Standard (192 bit keys).';
@@ -4787,116 +4906,18 @@ export class IPSecEngine implements IProtocolEngine {
     return map[hash] || hash.toUpperCase();
   }
 
-  showCryptoIPSecSA(): string {
-    const lines: string[] = [];
-    for (const [peerIP, sas] of this.ipsecSADB) {
-      for (const sa of sas) {
-        const iface = sa.outIface || this.findInterfaceForPeer(peerIP) || 'GigabitEthernet0/1';
-        const mapName = this.ifaceCryptoMap.get(iface) || this.findCryptoMapName() || 'CMAP';
-        lines.push('');
-        lines.push(`interface: ${iface}`);
-        lines.push(`    Crypto map tag: ${mapName}, local addr ${sa.localIP}`);
-        lines.push('');
-        lines.push(`   protected vrf: (none)`);
-        lines.push(`   local  ident (addr/mask/prot/port): (${this.getACLSrc(sa.aclName)})`);
-        lines.push(`   remote ident (addr/mask/prot/port): (${this.getACLDst(sa.aclName)})`);
-        const port = sa.natT ? '4500' : '500';
-        lines.push(`   current_peer ${peerIP} port ${port}`);
-        lines.push(`    PERMIT, flags={origin_is_acl,}`);
-        lines.push(`   #pkts encaps: ${sa.pktsEncaps}, #pkts encrypt: ${sa.pktsEncaps}, #pkts digest: ${sa.pktsEncaps}`);
-        lines.push(`   #pkts decaps: ${sa.pktsDecaps}, #pkts decrypt: ${sa.pktsDecaps}, #pkts verify: ${sa.pktsDecaps}`);
-        lines.push(`   #pkts compressed: 0, #pkts decompressed: 0`);
-        lines.push(`   #pkts not compressed: 0, #pkts compr. failed: 0`);
-        lines.push(`   #pkts not decompressed: 0, #pkts decompress failed: 0`);
-        lines.push(`   #pkts replay rollover (send): 0, #pkts replay rollover (rcv) 0`);
-        lines.push(`   #pkts replay failed (rcv): ${sa.pktsReplay}`);
-        lines.push(`   #send errors ${sa.sendErrors}, #recv errors ${sa.recvErrors}`);
-        lines.push('');
-        lines.push(`    local crypto endpt.: ${sa.localIP} remote crypto endpt.: ${peerIP}`);
-        lines.push(`    plaintext mtu ${sa.ipMTU}, path mtu ${sa.pathMTU}, ip mtu ${sa.pathMTU}, ip mtu idb ${iface}`);
-        lines.push(`    current outbound spi: ${spiHex(sa.spiOut)}(${sa.spiOut})`);
-        if (sa.natT) {
-          lines.push(`    UDP encap: src port 4500, dst port 4500`);
-        }
-        lines.push('');
-        if (sa.hasESP) {
-          lines.push(`    inbound esp sas:`);
-          lines.push(`     spi: ${spiHex(sa.spiIn)}(${sa.spiIn})`);
-          lines.push(`       transform: ${this.formatTransforms(sa.transforms.filter(t => t.startsWith('esp')))} ,`);
-          lines.push(`       in use settings ={${sa.mode}, }`);
-          lines.push(`       ...`);
-          lines.push(`    outbound esp sas:`);
-          lines.push(`     spi: ${spiHex(sa.spiOut)}(${sa.spiOut})`);
-          lines.push(`       transform: ${this.formatTransforms(sa.transforms.filter(t => t.startsWith('esp')))} ,`);
-          lines.push(`       in use settings ={${sa.mode}, }`);
-        }
-        if (sa.hasAH) {
-          lines.push(`    inbound ah sas:`);
-          lines.push(`     spi: ${spiHex(sa.spiIn)}(${sa.spiIn}) (ah)`);
-          lines.push(`       transform: ${this.formatTransforms(sa.transforms.filter(t => t.startsWith('ah')))} ,`);
-          lines.push(`       in use settings ={${sa.mode}, }`);
-          lines.push(`    outbound ah sas:`);
-          lines.push(`     spi: ${spiHex(sa.spiOut)}(${sa.spiOut}) (ah)`);
-          lines.push(`       transform: ${this.formatTransforms(sa.transforms.filter(t => t.startsWith('ah')))} ,`);
-          lines.push(`       in use settings ={${sa.mode}, }`);
-        }
-      }
-    }
-    return lines.length ? lines.join('\n') : 'No IPSec SAs established.';
+  showCryptoIPSecSA(peerIP?: string, interfaceName?: string): string {
+    return this.renderIpsecSas(false, peerIP, interfaceName);
   }
 
-  showCryptoIPSecSADetail(): string {
-    const base = this.showCryptoIPSecSA();
-    if (base === 'No IPSec SAs established.') return base;
-    const extra: string[] = [];
-    for (const [, sas] of this.ipsecSADB) {
-      for (const sa of sas) {
-        const elapsedSec = Math.floor((simulationNowMs() - sa.created) / 1000);
-        const remainingSec = Math.max(0, sa.lifetime - elapsedSec);
-        const usedKB = Math.floor((sa.bytesEncaps + sa.bytesDecaps) / 1024);
-        const remainingKB = Math.max(0, sa.lifetimeKB - usedKB);
-        extra.push('');
-        extra.push(`   sa timing: remaining key lifetime (k/sec): (${remainingKB}/${remainingSec})`);
-        extra.push(`   SA lifetime: ${sa.lifetime} seconds, ${sa.lifetimeKB} kilobytes`);
-        extra.push(`   Replay window size: ${sa.replayWindowSize}`);
-        if (sa.esnEnabled) {
-          extra.push(`   Extended Sequence Number (ESN): Y`);
-          extra.push(`   Outbound sequence number: ${sa.outboundSeqNumHigh}:${sa.outboundSeqNum}`);
-        } else {
-          extra.push(`   Extended Sequence Number (ESN): N`);
-          extra.push(`   Outbound sequence number: ${sa.outboundSeqNum}`);
-        }
-        extra.push(`   Sequence Counter Overflow flag: ${sa.seqOverflowFlag ? 'Y' : 'N'}`);
-        if (sa.pfsGroup) {
-          extra.push(`   PFS (Y/N): Y, DH group: ${sa.pfsGroup}`);
-        } else {
-          extra.push(`   PFS (Y/N): N`);
-        }
-        // Cryptographic keys (simulated)
-        const ck = sa.cryptoKeys;
-        if (ck.espEncAlgorithm !== 'null') {
-          extra.push(`   ESP encryption: ${ck.espEncAlgorithm} (${ck.espEncKeyLength}-bit key)`);
-        }
-        if (ck.espAuthAlgorithm !== 'none' && !isCombinedModeAuthentication(ck.espAuthAlgorithm)) {
-          extra.push(`   ESP authentication: ${ck.espAuthAlgorithm} (${ck.espAuthKeyLength}-bit key)`);
-        }
-        if (ck.ahAuthAlgorithm !== 'none') {
-          extra.push(`   AH authentication: ${ck.ahAuthAlgorithm} (${ck.ahAuthKeyLength}-bit key)`);
-        }
-        // DF bit, DSCP/ECN, fragment checking
-        extra.push(`   DF bit policy: ${sa.dfBitPolicy}`);
-        extra.push(`   DSCP mode: ${sa.dscpEcnConfig.dscpMode}${sa.dscpEcnConfig.dscpMode === 'set' ? ' (value=' + sa.dscpEcnConfig.dscpValue + ')' : ''}`);
-        extra.push(`   ECN support: ${sa.dscpEcnConfig.ecnEnabled ? 'Y' : 'N'}`);
-        extra.push(`   Stateful fragment checking: ${sa.statefulFragCheck ? 'Y' : 'N'}`);
-        extra.push(`   Path MTU: ${sa.pathMTU}, IP MTU: ${sa.ipMTU}`);
-        // Traffic selectors
-        const ts = sa.trafficSelectors;
-        if (ts.srcAddress || ts.dstAddress) {
-          extra.push(`   Traffic selectors: src=${ts.srcAddress || 'any'}/${ts.srcWildcard || '0'} dst=${ts.dstAddress || 'any'}/${ts.dstWildcard || '0'} proto=${ts.protocol || 'any'}`);
-        }
-      }
-    }
-    return base + extra.join('\n');
+  showCryptoIPSecSADetail(peerIP?: string, interfaceName?: string): string {
+    return this.renderIpsecSas(true, peerIP, interfaceName);
+  }
+
+  private renderIpsecSas(detail: boolean, peerIP?: string, interfaceName?: string): string {
+    const views = this.ipsecSecurityAssociations(peerIP)
+      .filter((view) => interfaceName === undefined || view.interfaceName === interfaceName);
+    return views.length === 0 ? 'No IPSec SAs established.' : renderIosIpsecSas(views, detail);
   }
 
   showCryptoIPSecProfile(): string {
@@ -4939,32 +4960,6 @@ export class IPSecEngine implements IProtocolEngine {
     return null;
   }
 
-  private getACLSrc(aclName: string): string {
-    const acl = (this.router as any)._getAccessListsInternal?.()?.find((a: any) =>
-      (a.name === aclName || String(a.id) === aclName));
-    if (acl?.entries?.[0]) {
-      const e = acl.entries[0];
-      return `${e.srcIP}/${this.wildcardToMask(e.srcWildcard)}/0/0`;
-    }
-    return '0.0.0.0/0.0.0.0/0/0';
-  }
-
-  private getACLDst(aclName: string): string {
-    const acl = (this.router as any)._getAccessListsInternal?.()?.find((a: any) =>
-      (a.name === aclName || String(a.id) === aclName));
-    if (acl?.entries?.[0]) {
-      const e = acl.entries[0];
-      if (e.dstIP) return `${e.dstIP}/${this.wildcardToMask(e.dstWildcard || { getOctets: () => [0,0,0,0] })}/0/0`;
-    }
-    return '0.0.0.0/0.0.0.0/0/0';
-  }
-
-  private wildcardToMask(wc: any): string {
-    if (!wc?.getOctets) return '255.255.255.255';
-    const octets = wc.getOctets().map((o: number) => (~o & 0xff));
-    return octets.join('.');
-  }
-
   /**
    * Build SA traffic selectors from an ACL (RFC 4301 §4.4.2 field #12).
    * Extracts the first matching ACE's source/destination selectors.
@@ -5003,85 +4998,40 @@ export class IPSecEngine implements IProtocolEngine {
     return lines.join('\n');
   }
 
-  showCryptoMap(): string {
-    const lines: string[] = [];
-    for (const [, cmap] of this.cryptoMaps) {
-      for (const [, entry] of [...cmap.staticEntries.entries()].sort((a, b) => a[0] - b[0])) {
-        if (entry.managedBy) continue;
-        lines.push(`Crypto Map "${cmap.name}" ${entry.seq} ipsec-isakmp`);
-        lines.push(`\tPeer = ${entry.peers.join(', ')}`);
-        lines.push(`\tExtended IP access list ${entry.aclName}`);
-        lines.push(`\tSecurity association lifetime: ${this.globalSALifetimeKB} kilobytes/${entry.saLifetimeSeconds || this.globalSALifetimeSeconds} seconds`);
-        if (entry.pfsGroup) {
-          lines.push(`\tPFS (Y/N): Y`);
-          lines.push(`\tDH group: ${entry.pfsGroup}`);
-        } else {
-          lines.push(`\tPFS (Y/N): N`);
-        }
-        lines.push(`\tTransform sets={`);
-        for (const ts of entry.transformSets) {
-          lines.push(`\t\t${ts}: { ${this.transformSets.get(ts)?.transforms.join(' ') || ''} },`);
-        }
-        lines.push(`\t}`);
-        const appliedOn: string[] = [];
-        for (const [iface, mapName] of this.ifaceCryptoMap) {
-          if (mapName === cmap.name) appliedOn.push(iface);
-        }
-        lines.push(`\tInterfaces using crypto map ${cmap.name}:`);
-        for (const iface of appliedOn) lines.push(`\t\t${iface}`);
-      }
-      for (const [seq, dynMapName] of cmap.dynamicEntries) {
-        lines.push(`Crypto Map "${cmap.name}" ${seq} ipsec-isakmp dynamic ${dynMapName}`);
-      }
-    }
-    return lines.length ? lines.join('\n') : 'No crypto maps configured.';
+  showCryptoMap(scope: CryptoMapScope = {}, rulesOf: AccessListRules = () => []): string {
+    const policies = this.ipsecPolicies().filter((policy) =>
+      (scope.tag === undefined || policy.name === scope.tag)
+      && (scope.interfaceName === undefined || policy.interfaces.includes(scope.interfaceName)));
+    return renderIosCryptoMaps(policies, rulesOf) || 'No crypto maps configured.';
   }
 
   showCryptoIKEv2SA(): string {
     if (this.ikev2SADB.size === 0) return 'There are no IKEv2 SAs.';
-    const lines = [
-      'IPv4 Crypto IKEv2 SA',
-      '',
-      `Tunnel-id Local                 Remote                fvrf/ivrf            Status       Role`,
-    ];
-    let tid = 1;
-    for (const [, sa] of this.ikev2SADB) {
-      lines.push(`${padToWidth(String(tid++), 10)}${padToWidth(sa.localIP, 22)}${padToWidth(sa.peerIP, 22)}none/none            ${padToWidth(sa.status, 13)}${sa.role}`);
-    }
-    return lines.join('\n');
+    return renderIosIkev2Sas(this.ikeSecurityAssociations(2), false);
   }
 
   showCryptoIKEv2SADetail(): string {
-    const base = this.showCryptoIKEv2SA();
-    const extra: string[] = [];
-    for (const [peerIP, sa] of this.ikev2SADB) {
-      const childCount = (this.ipsecSADB.get(peerIP) || []).length;
-      extra.push('');
-      extra.push(`IKEv2 SA Details for ${sa.peerIP}`);
-      extra.push(`  Role: ${sa.role}`);
-      extra.push(`  Local SPI  : ${sa.spiLocal.replace('0x', '').padStart(16, '0')}`);
-      extra.push(`  Remote SPI : ${sa.spiRemote.replace('0x', '').padStart(16, '0')}`);
-      extra.push(`  Encryption : ${this.formatIKEv2Algo(sa.encryptionUsed)}`);
-      extra.push(`  Integrity  : ${sa.integrityUsed.toUpperCase()}`);
-      extra.push(`  DH group ${sa.dhGroupUsed}`);
-      extra.push(`  Status     : ${sa.status}`);
-      extra.push(`  Auth method: pre-share`);
-      if (sa.natT) extra.push(`  NAT-T      : enabled (port 4500)`);
-      extra.push(`  Lifetime: ${sa.lifetime}s, created ${Math.floor((simulationNowMs() - sa.created) / 1000)}s ago`);
-      if (sa.dpdEnabled) {
-        extra.push(`  DPD: enabled, interval ${sa.dpdIntervalSec}s, retries ${sa.dpdRetries}${sa.dpdMode === 'on-demand' ? ' (on-demand)' : ''}`);
-      }
-      extra.push(`  Child SA count: ${childCount}`);
-    }
-    return base + '\n' + extra.join('\n');
+    if (this.ikev2SADB.size === 0) return 'There are no IKEv2 SAs.';
+    return renderIosIkev2Sas(this.ikeSecurityAssociations(2), true);
   }
 
-  private formatIKEv2Algo(algo: string): string {
-    return algo.toUpperCase();
+  showCryptoIKEv2Session(detail = false): string {
+    if (this.ikev2SADB.size === 0) return 'There are no IKEv2 SAs.';
+    return renderIosIkev2Sessions(this.ikeSecurityAssociations(2), this.ipsecSecurityAssociations(), detail);
+  }
+
+  showCryptoIKEv2SessionDetail(): string {
+    return this.showCryptoIKEv2Session(true);
+  }
+
+  showCryptoEngineConnections(): string {
+    return renderIosEngineConnections(this.ipsecSecurityAssociations(), this.ikeSecurityAssociations());
   }
 
   private connIds = new WeakMap<object, number>();
-  private lastConnId = 0;
+  private lastConnId = ISAKMP_CONN_ID_BASE;
+  private ipsecConnIds = new WeakMap<object, { inbound: number; outbound: number }>();
+  private lastIpsecConnId = 0;
 
   private connIdOf(sa: object): number {
     let id = this.connIds.get(sa);
@@ -5093,17 +5043,21 @@ export class IPSecEngine implements IProtocolEngine {
     return id;
   }
 
+  private ipsecConnIdsOf(sa: object): { inbound: number; outbound: number } {
+    let ids = this.ipsecConnIds.get(sa);
+    if (ids === undefined) {
+      ids = { inbound: this.lastIpsecConnId + 1, outbound: this.lastIpsecConnId + 2 };
+      this.lastIpsecConnId += 2;
+      this.ipsecConnIds.set(sa, ids);
+    }
+    return ids;
+  }
+
   private flowText(sa: IPSec_SA): string {
     const selector = sa.trafficSelectors;
-    if (!selector) return `permit ip ${this.getACLSrcNet(sa.aclName)} ${this.getACLDstNet(sa.aclName)}`;
     const protocol = ({ 0: 'ip', 1: 'icmp', 6: 'tcp', 17: 'udp' } as Record<number, string>)[selector.protocol] ?? String(selector.protocol);
-    const side = (address: string, wildcard: string): string => {
-      if (!address || address === 'any') return '0.0.0.0/0.0.0.0';
-      if (!wildcard || wildcard === '0.0.0.0') return `host ${address}`;
-      const mask = wildcard.split('.').map((octet) => 255 - Number(octet)).join('.');
-      return `${address}/${mask}`;
-    };
-    return `permit ${protocol} ${side(selector.srcAddress, selector.srcWildcard)} ${side(selector.dstAddress, selector.dstWildcard)}`;
+    const side = (end: SelectorEnd): string => (end.mask === '255.255.255.255' ? `host ${end.address}` : `${end.address}/${end.mask}`);
+    return `permit ${protocol} ${side(localEnd(selector))} ${side(remoteEnd(selector))}`;
   }
 
   cryptoSessions(): CryptoSession[] {
@@ -5160,48 +5114,6 @@ export class IPSecEngine implements IProtocolEngine {
     return renderCryptoSessions(this.cryptoSessions(), mode);
   }
 
-  private getACLSrcNet(aclName: string): string {
-    const acl = (this.router as any)._getAccessListsInternal?.()?.find((a: any) =>
-      a.name === aclName || String(a.id) === aclName);
-    if (acl?.entries?.[0]) {
-      const e = acl.entries[0];
-      return `${e.srcIP} ${e.srcWildcard}`;
-    }
-    return '0.0.0.0 255.255.255.255';
-  }
-
-  private getACLDstNet(aclName: string): string {
-    const acl = (this.router as any)._getAccessListsInternal?.()?.find((a: any) =>
-      a.name === aclName || String(a.id) === aclName);
-    if (acl?.entries?.[0]) {
-      const e = acl.entries[0];
-      if (e.dstIP) return `${e.dstIP} ${e.dstWildcard}`;
-    }
-    return '0.0.0.0 255.255.255.255';
-  }
-
-  private formatTransforms(transforms: string[]): string {
-    // Convert CLI names to Cisco IOS display names
-    return transforms.map(t => {
-      const map: Record<string, string> = {
-        'esp-aes': 'esp-aes',
-        'esp-aes 256': 'esp-256-aes',
-        'esp-aes 192': 'esp-192-aes',
-        'esp-3des': 'esp-3des',
-        'esp-sha-hmac': 'esp-sha-hmac',
-        'esp-sha256-hmac': 'esp-sha256-hmac',
-        'esp-sha384-hmac': 'esp-sha384-hmac',
-        'esp-sha512-hmac': 'esp-sha512-hmac',
-        'esp-md5-hmac': 'esp-md5-hmac',
-        'esp-gcm 256': 'esp-gcm-256',
-        'esp-gcm': 'esp-gcm',
-        'ah-sha256-hmac': 'ah-sha256-hmac',
-        'ah-sha-hmac': 'ah-sha-hmac',
-      };
-      return map[t] || t;
-    }).join(' ');
-  }
-
   showCryptoEngineBrief(): string {
     const lines: string[] = [
       'crypto engine name:  Cisco Software Crypto Engine',
@@ -5254,6 +5166,7 @@ export class IPSecEngine implements IProtocolEngine {
     if (this.ikev2Proposals.size === 0) return 'No IKEv2 proposals configured.';
     const lines: string[] = [];
     for (const [name, prop] of this.ikev2Proposals) {
+      if (name.startsWith('#')) continue;
       lines.push(`IKEv2 Proposal: ${name}`);
       lines.push(`  Encryption  : ${prop.encryption.length > 0 ? prop.encryption.join(', ') : '(none)'}`);
       lines.push(`  Integrity   : ${prop.integrity.length > 0 ? prop.integrity.join(', ') : '(none)'}`);
@@ -5279,6 +5192,7 @@ export class IPSecEngine implements IProtocolEngine {
     if (this.ikev2Profiles.size === 0) return 'No IKEv2 profiles configured.';
     const lines: string[] = [];
     for (const [name, prof] of this.ikev2Profiles) {
+      if (name.startsWith('#')) continue;
       lines.push(`IKEv2 Profile: ${name}`);
       const matchId = prof.matchIdentityRemoteAddress
         ? `address ${prof.matchIdentityRemoteAddress}`
@@ -5437,6 +5351,10 @@ export class IPSecEngine implements IProtocolEngine {
 
   getTransformSets(): readonly TransformSet[] {
     return [...this.transformSets.values()];
+  }
+
+  getIPSecProfiles(): readonly IPSecProfile[] {
+    return [...this.ipsecProfiles.values()];
   }
 
   getIPSecSAs(peerIP: string): readonly IPSec_SA[] {
