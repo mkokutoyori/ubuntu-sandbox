@@ -47,7 +47,7 @@ function socle(): CommandTable {
 function legacyPaths(): Set<string> {
   resetCounters(); resetDeviceCounters(); MACAddress.resetCounter();
 
-  const router = new CiscoRouter('router-cisco', 'R1', 0, 0);
+  const router = new CiscoRouter('R1', 0, 0);
   const shell = router.getShell() as unknown as {
     enumerateAllExecutablePaths?: () => string[];
   };
@@ -114,7 +114,7 @@ describe('ce que la migration rapporte, mesure', () => {
    */
   it('le trie est FINI — plus un seul chemin executable', () => {
     resetCounters(); resetDeviceCounters(); MACAddress.resetCounter();
-    const shell = new CiscoRouter('router-cisco', 'R1', 0, 0).getShell() as unknown as {
+    const shell = new CiscoRouter('R1', 0, 0).getShell() as unknown as {
       enumerateAllExecutablePaths?: () => string[];
     };
 
@@ -137,7 +137,7 @@ describe('elaguer un chemin ne touche PAS ce qui pend dessous', () => {
    */
   it('`clear logging persistent` survit a la migration de son PARENT', async () => {
     resetCounters(); resetDeviceCounters(); MACAddress.resetCounter();
-    const router = new CiscoRouter('router-cisco', 'R1', 0, 0);
+    const router = new CiscoRouter('R1', 0, 0);
     const shell = router.getShell() as unknown as {
       migratedPaths(): readonly string[];
     };
@@ -174,7 +174,7 @@ describe('elaguer un chemin ne touche PAS ce qui pend dessous', () => {
 describe('un descendant n\'est pas un CONCURRENT', () => {
   it('`show crypto ipsec sa` s\'execute malgre `show crypto ipsec sa interface`', async () => {
     resetCounters(); resetDeviceCounters(); MACAddress.resetCounter();
-    const router = new CiscoRouter('router-cisco', 'R1', 0, 0);
+    const router = new CiscoRouter('R1', 0, 0);
     const cli = router as unknown as { executeCommand(c: string): Promise<string> };
     await cli.executeCommand('enable');
 
@@ -186,13 +186,13 @@ describe('un descendant n\'est pas un CONCURRENT', () => {
 
   it('le descendant EXISTE bien — sans lui le cas ne prouve rien', () => {
     resetCounters(); resetDeviceCounters(); MACAddress.resetCounter();
-    const router = new CiscoRouter('router-cisco', 'R1', 0, 0);
+    const router = new CiscoRouter('R1', 0, 0);
     expect((router as unknown as { cliHelp(input: string): string }).cliHelp('show crypto ipsec sa ')).toMatch(/^\s*interface\s/m);
   });
 
   it('une correspondance EXACTE l\'emporte sur un prefixe concurrent', async () => {
     resetCounters(); resetDeviceCounters(); MACAddress.resetCounter();
-    const router = new CiscoRouter('router-cisco', 'R1', 0, 0);
+    const router = new CiscoRouter('R1', 0, 0);
     const cli = router as unknown as { executeCommand(c: string): Promise<string> };
     await cli.executeCommand('enable');
 
@@ -252,7 +252,7 @@ describe('une commande d\'EXEC migree garde sa DELEGATION', () => {
 
   it('la famille `clear` a donc pu MIGRER', () => {
     resetCounters(); resetDeviceCounters(); MACAddress.resetCounter();
-    const router = new CiscoRouter('router-cisco', 'R1', 0, 0);
+    const router = new CiscoRouter('R1', 0, 0);
     const shell = router.getShell() as unknown as { migratedPaths(): readonly string[] };
 
     for (const chemin of ['clear counters', 'clear logging', 'clear ip arp']) {
