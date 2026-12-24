@@ -52,10 +52,10 @@ export class CrosscheckSelectionCommand implements IRmanCommand<void> {
         if (/^(?:CONTROLFILECOPY|COPY OF CONTROLFILE)\b/i.test(target)) {
           return JobBuilder.crosscheck('CONTROLFILECOPY', choice.copies.length === 0 ? { emptyMessage: NO_CONTROLFILE_COPY } : { setKeys: keysOf(choice.copies) });
         }
-        const everything = /^COPY$/i.test(target);
+        const noLogKnown = !(ctx.getArchivedLogs?.() ?? []).some(isAvailable);
         return JobBuilder.crosscheck('COPY', {
           setKeys: keysOf(choice.copies),
-          ...(choice.archivedLogs.length > 0 ? { logs: choice.archivedLogs.map(log => log.path).join('\n') } : everything ? {} : { withoutLogs: true }),
+          ...(choice.archivedLogs.length > 0 ? { logs: choice.archivedLogs.map(log => log.path).join('\n') } : noLogKnown || /^COPY$/i.test(target) ? {} : { withoutLogs: true }),
         });
       }
     }

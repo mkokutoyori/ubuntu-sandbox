@@ -1,5 +1,5 @@
 /**
- * VALIDATE DATAFILE n SECTION SIZE measured on RMAN 23.26.4 (container ora_scratch, datafiles 7 (896 blocks) and 11, 12 forms): a datafile larger than the section is validated in
+ * VALIDATE DATAFILE n SECTION SIZE measured on RMAN 19.3.0.0.0 (container ora19; first captured on 23.26.4, container ora_scratch, datafiles 7 (896 blocks) and 11, 12 forms): a datafile larger than the section is validated in
  * sections of size/8 KB blocks (floor: `100k` gives 12), each one a full `starting validation of datafile` / `specifying datafile(s) for validation` / `input datafile` /
  * `validating blocks a through b` / `validation complete` block, then ONE `List of Datafiles` whose Blocks Examined (and Other) lose one block per section after the first (7 sections: 890
  * for 896; 2 sections: 895); a section as large as the file, `section size 0` and several files give the ordinary output. Syntax: `section size;` expects "integer, " at the semicolon,
@@ -57,7 +57,7 @@ describe('VALIDATE DATAFILE ... SECTION SIZE', () => {
   it('refuses the clause without a number, with the unit glued to a letter and glued to SECTION', () => {
     expect(run('VALIDATE DATAFILE 4 SECTION SIZE;')).toMatch(/RMAN-01009: syntax error: found ";": expecting one of: "integer, "\nRMAN-01007: at line 1 column 33 file: standard input/);
     expect(run('VALIDATE DATAFILE 4 SECTION 1M;')).toMatch(/RMAN-01009: syntax error: found "integer": expecting one of: "size"\nRMAN-01007: at line 1 column 29 /);
-    expect(run('VALIDATE DATAFILE 4 SECTION SIZE 1X;')).toMatch(/found "identifier": expecting one of: "check, device, from, g, k, mirror, m, noexclude, nonlogged, section, skip offline, skip readonly, skipinaccessible, ;"\nRMAN-01008: the bad identifier was: X\nRMAN-01007: at line 1 column 35 /);
+    expect(run('VALIDATE DATAFILE 4 SECTION SIZE 1X;')).toMatch(/found "identifier": expecting one of: "check, device, from, g, k, mirror, m, noexclude, nonlogged, section, skipoffline, skip readonly, skipinaccessible, ;"\nRMAN-01008: the bad identifier was: X\nRMAN-01007: at line 1 column 35 /);
   });
 
   it('CHECK LOGICAL does not take the clause', () => {

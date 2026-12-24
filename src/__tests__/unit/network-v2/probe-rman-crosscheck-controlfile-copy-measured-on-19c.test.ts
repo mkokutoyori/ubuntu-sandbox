@@ -1,5 +1,5 @@
 /**
- * CROSSCHECK of control file copies measured on RMAN 23.26.4 (container ora, 17 forms, one copy made with `backup as copy current controlfile tag cfc1`): `crosscheck copy of controlfile [tag t]`,
+ * CROSSCHECK of control file copies measured on RMAN 19.3.0.0.0 (container ora19; first captured on 23.26.4, container ora, 17 forms, one copy made with `backup as copy current controlfile tag cfc1`): `crosscheck copy of controlfile [tag t]`,
  * `crosscheck controlfilecopy tag t|'name'` and `crosscheck copy tag t` print `validation succeeded for control file copy` / `control file copy file name=... RECID= STAMP=` / `Crosschecked 1 objects` on a
  * freshly allocated channel (the simulator answered `unknown command`); an unknown tag or file name is RMAN-20220 (+ RMAN-06090 with the name, a relative name resolved under $ORACLE_HOME/dbs) after the
  * channel; `crosscheck copy of controlfile tag nope` is only `specification does not match any control file copy in the repository`; `crosscheck controlfilecopy all` is a syntax error that expects
