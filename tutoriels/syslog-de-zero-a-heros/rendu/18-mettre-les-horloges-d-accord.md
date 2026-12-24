@@ -49,9 +49,9 @@ Heureusement, nous avions pris une précaution au chapitre 15 : noter **deux** h
 
 ```console
 root@srv-logs:~# grep porte /var/log/alertes.log
-ecrit 2027-01-04T09:11:45+00:00 recu 2027-01-04T09:11:45.475229+00:00 pc-admin ERR root: on sonne a la porte
-ecrit 2027-01-04T09:19:45+00:00 recu 2027-01-04T09:12:45.476688+00:00 srv-web ERR root: la porte est ouverte
-ecrit 2027-01-04T09:13:45+00:00 recu 2027-01-04T09:13:45.478133+00:00 pc-admin ERR root: la porte est refermee
+ecrit 2027-01-04T09:11:45+00:00 recu 2027-01-04T09:11:45.480042+00:00 pc-admin ERR root: on sonne a la porte
+ecrit 2027-01-04T09:19:45+00:00 recu 2027-01-04T09:12:45.481500+00:00 srv-web ERR root: la porte est ouverte
+ecrit 2027-01-04T09:13:45+00:00 recu 2027-01-04T09:13:45.482946+00:00 pc-admin ERR root: la porte est refermee
 ```
 
 La ligne du milieu se trahit : écrite à **09:19:45**, reçue à **09:12:45**. Un message arrivé avant d'avoir été écrit, voilà qui n'existe pas. Quand l'heure d'écriture est en avance sur l'heure de réception, l'horloge de l'expéditeur avance, il n'y a pas d'autre explication.
@@ -161,7 +161,7 @@ Laissons-lui quelques secondes, et demandons-lui qui il écoute :
 root@srv-web:~# chronyc sources
 MS Name/IP address         Stratum Poll Reach LastRx Last sample
 ===============================================================================
-^* 192.168.50.10                 8   6    37     7    -70ns[   -0ns] +/-   18us
+^* 192.168.50.10                 8   6    37     7    +70ns[ +500ns] +/-   18us
 ```
 
 Le `^*` en début de ligne est tout ce qui compte. `^` désigne un serveur, `*` celui que la machine a **choisi**. Un `?` à la place de l'étoile voudrait dire « il ne répond pas, ou pas encore ». Suit la strate du serveur, 8, et à la fin de la ligne l'écart mesuré : quelques **milliardièmes** de seconde (`ns`).
@@ -174,9 +174,9 @@ Et les sept minutes d'avance ?
 
 ```console
 root@srv-web:~# grep chronyd /var/log/syslog | tail -n 3
-Jan  4 09:20:51 srv-web chronyd[129]: Selected source 192.168.50.10 (srv-logs)
-Jan  4 09:13:51 srv-web chronyd[129]: System clock wrong by -419.999721 seconds
-Jan  4 09:13:51 srv-web chronyd[129]: System clock was stepped by -419.999721 seconds
+Jan  4 09:20:51 srv-web chronyd[145]: Selected source 192.168.50.10 (srv-logs)
+Jan  4 09:13:51 srv-web chronyd[145]: System clock wrong by -419.999908 seconds
+Jan  4 09:13:51 srv-web chronyd[145]: System clock was stepped by -419.999908 seconds
 ```
 
 Lisez bien ces trois lignes : elles sont dans l'ordre du fichier, et pourtant l'heure **recule** de sept minutes entre la première et la deuxième. `chrony` a trouvé 420 secondes d'écart, et il a sauté (*stepped*) à la bonne heure. Un `sort` sur ce fichier mélangerait tout.
@@ -202,7 +202,7 @@ root@srv-web:~# logger -p user.err "la porte grince"
 
 ```console
 root@srv-logs:~# tail -n 1 /var/log/alertes.log
-ecrit 2027-01-04T09:14:02+00:00 recu 2027-01-04T09:14:02.479140+00:00 srv-web ERR root: la porte grince
+ecrit 2027-01-04T09:14:02+00:00 recu 2027-01-04T09:14:02.484028+00:00 srv-web ERR root: la porte grince
 ```
 
 Écrite et reçue à la même seconde. Il reste une vieille dette à régler. Au chapitre 6, un message au format RFC 5424 avouait `isSynced="0"`, « mon horloge n'est réglée sur personne ». Et aujourd'hui ?
@@ -211,7 +211,7 @@ ecrit 2027-01-04T09:14:02+00:00 recu 2027-01-04T09:14:02.479140+00:00 srv-web ER
 root@srv-web:~# timedatectl | grep synchronized
 System clock synchronized: yes
 root@srv-web:~# logger --rfc5424 -s "je suis a l'heure"
-<13>1 2027-01-04T09:14:04.479000+00:00 srv-web root - - [timeQuality tzKnown="1" isSynced="1" syncAccuracy="4518"] je suis a l'heure
+<13>1 2027-01-04T09:14:04.484000+00:00 srv-web root - - [timeQuality tzKnown="1" isSynced="1" syncAccuracy="4518"] je suis a l'heure
 ```
 
 `isSynced="1"` ! La machine annonce même la précision qu'elle garantit, `syncAccuracy`, en microsecondes. Faisons-en profiter `PC-ADMIN` :
@@ -230,9 +230,9 @@ SW-BUREAU#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-BUREAU(config)#ntp server 192.168.50.10
 SW-BUREAU(config)#end
-*Jan  4 09:14:04.480: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 09:14:04.484: %SYS-5-CONFIG_I: Configured from console by console
 SW-BUREAU#show clock detail
-*09:14:04.480 UTC Mon Jan 4 2027
+*09:14:04.485 UTC Mon Jan 4 2027
 Time source is No time source
 ```
 
@@ -243,7 +243,7 @@ SW-SERVEURS#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#ntp server 192.168.50.10
 SW-SERVEURS(config)#end
-*Jan  4 09:14:04.480: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 09:14:04.485: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -257,11 +257,11 @@ Un café, sept minutes de patience, et on revient :
 
 ```ios
 SW-BUREAU#show clock detail
-09:21:04.492 UTC Mon Jan 4 2027
+09:21:04.497 UTC Mon Jan 4 2027
 Time source is NTP (192.168.50.10)
 SW-BUREAU#show ntp associations
   address         ref clock     st  when poll reach delay offset disp
-*~192.168.50.10   192.168.50.10 8   36    64   177   0.0   -0.0  65.0
+*~192.168.50.10   192.168.50.10 8   36    64   177   0.0    0.0  67.6
  * sys.peer, # selected, + candidate, - outlyer, x falseticker, ~ configured
 ```
 
@@ -271,16 +271,16 @@ L'astérisque a disparu de l'horloge. (Celui de la seconde commande n'a rien à 
 SW-BUREAU#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-BUREAU(config)#end
-Jan  4 09:21:04.492: %SYS-5-CONFIG_I: Configured from console by console
+Jan  4 09:21:04.497: %SYS-5-CONFIG_I: Configured from console by console
 SW-BUREAU#show logging | include CONFIG_I
 *Jan  4 08:05:00.000: %SYS-5-CONFIG_I: Configured from memory by console
 *Jan  4 08:12:34.228: %SYS-5-CONFIG_I: Configured from console by console
 *Jan  4 08:12:35.228: %SYS-5-CONFIG_I: Configured from console by console
-*Jan  4 08:57:16.432: %SYS-5-CONFIG_I: Configured from console by console
-*Jan  4 09:03:08.449: %SYS-5-CONFIG_I: Configured from console by console
-*Jan  4 09:08:38.459: %SYS-5-CONFIG_I: Configured from console by console
-*Jan  4 09:14:04.480: %SYS-5-CONFIG_I: Configured from console by console
-Jan  4 09:21:04.492: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 08:57:16.437: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 09:03:08.454: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 09:08:38.464: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 09:14:04.484: %SYS-5-CONFIG_I: Configured from console by console
+Jan  4 09:21:04.497: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Toutes les anciennes lignes portent l'astérisque, la dernière ne l'a plus. Désormais, son absence est une **garantie** : l'heure de cette ligne vaut celle du collecteur. Et le jour où il reviendra, vous saurez que l'équipement a perdu son serveur de temps.

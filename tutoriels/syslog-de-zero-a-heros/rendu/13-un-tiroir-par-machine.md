@@ -10,11 +10,11 @@ Entrez dans la réserve de la Brûlerie. Les sacs de café y sont rangés par or
 
 ```console
 root@srv-logs:~# wc -l /var/log/syslog
-245 /var/log/syslog
+307 /var/log/syslog
 root@srv-logs:~# grep -c srv-web /var/log/syslog
-60
+76
 root@srv-logs:~# grep -c srv-logs /var/log/syslog
-141
+175
 ```
 
 La commande `wc -l` compte les lignes d'un fichier, et `grep -c` compte celles qui contiennent un texte. Voyez comme `srv-web` est noyé dans la masse : la plus grosse part des lignes vient de `srv-logs` lui-même, qui n'a pourtant rien de passionnant à raconter.
@@ -167,7 +167,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-BUREAU(config)#interface FastEthernet0/5
 SW-BUREAU(config-if)#description Imprimante du bureau
 SW-BUREAU(config-if)#end
-*Jan  4 08:57:16.432: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 08:57:16.437: %SYS-5-CONFIG_I: Configured from console by console
 SW-BUREAU#copy running-config startup-config
 Destination filename [startup-config]?
 Building configuration...
@@ -275,8 +275,8 @@ Attendons le passage de la tâche planifiée de `SRV-FICHIERS`, puis cherchons :
 root@srv-logs:~# ls /var/log/machines
 pc-admin  SRV-FICHIERS.mirabelle.lan  srv-web  SW-BUREAU
 root@srv-logs:~# grep -h 'Failed password\|Transfert-Echecs' /var/log/machines/*/messages.log | sort
-Jan  4 08:57:22 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5176] Echec de connexion pour Administrator via sshd.exe (evenement 1100)
-Jan  4 08:57:22 srv-web sshd[105]: Failed password for invalid user stagiaire from 192.168.10.20 port 55640 ssh2
+Jan  4 08:57:22 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5284] Echec de connexion pour Administrator via sshd.exe (evenement 1100)
+Jan  4 08:57:22 srv-web sshd[121]: Failed password for invalid user stagiaire from 192.168.10.20 port 49622 ssh2
 ```
 
 Le tiroir de `SRV-FICHIERS` est apparu avec son premier message. Et notre méthode du chapitre 12 marche toujours : dans le shell, `*` signifie « tous les dossiers », donc `/var/log/machines/*/messages.log` désigne les journaux de toutes les machines à la fois. Si vous ne vous intéressez qu'à l'une d'elles, vous ouvrez son tiroir. Si vous cherchez une histoire qui en traverse plusieurs, vous les ouvrez toutes. Nous avons gagné sur les deux tableaux.

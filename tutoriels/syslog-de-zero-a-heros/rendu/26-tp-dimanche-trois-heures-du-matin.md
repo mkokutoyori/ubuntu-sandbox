@@ -63,7 +63,7 @@ Prenez votre temps. Le café est chaud.
 ```console
 root@srv-logs:~/enquete# nuit=$(date -d yesterday +%F)
 root@srv-logs:~/enquete# zgrep -h "^$nuit" /var/log/cables.log*
-2027-01-17T03:02:11.852+00:00 SW-SERVEURS Interface FastEthernet0/1, changed state to down
+2027-01-17T03:02:12.005+00:00 SW-SERVEURS Interface FastEthernet0/1, changed state to down
 2027-01-17T03:10:00.010+00:00 SW-BUREAU Interface FastEthernet0/1, changed state to up
 2027-01-17T03:10:00.010+00:00 SW-SERVEURS Interface FastEthernet0/1, changed state to up
 2027-01-17T03:10:00.010+00:00 R-MIRABELLE Interface GigabitEthernet0/0, changed state to up
@@ -87,8 +87,8 @@ SW-BUREAU#enable
 SW-BUREAU#show logging | include 0/1,
 *Jan  4 08:05:00.000: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
 *Jan  4 08:05:00.000: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
-Jan 17 03:02:11.852: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to down
-Jan 17 03:02:11.852: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
+Jan 17 03:02:12.005: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to down
+Jan 17 03:02:12.005: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
 Jan 17 03:10:00.010: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
 Jan 17 03:10:00.010: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
 ```
@@ -151,10 +151,10 @@ root@srv-logs:~/enquete# cd /var/log/machines
 root@srv-logs:/var/log/machines# zgrep -h "^${nuit}T03" srv-web/messages.log* | grep 'Failed password' | wc -l
 40
 root@srv-logs:/var/log/machines# zgrep -h "^${nuit}T03" srv-web/messages.log* | grep 'Failed password' | cut -c12-19,33- | sed -n '1,3p;$p'
-03:14:00 srv-web info sshd[1456]: Failed password for invalid user admin from 192.168.10.20 port 45942 ssh2
-03:15:00 srv-web info sshd[1457]: Failed password for invalid user admin from 192.168.10.20 port 58298 ssh2
-03:16:00 srv-web info sshd[1458]: Failed password for invalid user admin from 192.168.10.20 port 51338 ssh2
-03:53:00 srv-web info sshd[1498]: Failed password for invalid user admin from 192.168.10.20 port 33506 ssh2
+03:14:01 srv-web info sshd[2506]: Failed password for invalid user admin from 192.168.10.20 port 49230 ssh2
+03:15:01 srv-web info sshd[2507]: Failed password for invalid user admin from 192.168.10.20 port 38026 ssh2
+03:16:01 srv-web info sshd[2508]: Failed password for invalid user admin from 192.168.10.20 port 36150 ssh2
+03:53:01 srv-web info sshd[2551]: Failed password for invalid user admin from 192.168.10.20 port 53182 ssh2
 root@srv-logs:/var/log/machines# zgrep -h "^${nuit}T03" srv-web/messages.log* | grep -c Accepted
 0
 ```
@@ -165,9 +165,9 @@ L'adresse est `192.168.10.20`, celle de `PC-ADMIN`. Que raconte-t-il, à la mêm
 
 ```console
 root@srv-logs:/var/log/machines# zgrep -h "^${nuit}T03:14" pc-admin/messages.log* | grep CRON | cut -c12-19,33-
-03:14:00 pc-admin info CRON[1447]: pam_unix(cron:session): session opened for user neveu(uid=1001) by (uid=0)
-03:14:00 pc-admin info CRON[1448]: (neveu) CMD (/usr/local/bin/copie-photos 2>/dev/null)
-03:14:00 pc-admin info CRON[1447]: pam_unix(cron:session): session closed for user neveu
+03:14:01 pc-admin info CRON[2535]: pam_unix(cron:session): session opened for user neveu(uid=1001) by (uid=0)
+03:14:01 pc-admin info CRON[2536]: (neveu) CMD (/usr/local/bin/copie-photos 2>/dev/null)
+03:14:01 pc-admin info CRON[2535]: pam_unix(cron:session): session closed for user neveu
 ```
 
 Un nom, un programme. Il ne reste qu'à l'ouvrir :

@@ -23,7 +23,7 @@ Avant de taper la commande, posons un micro sur le câble de `SRV-LOGS`, comme a
 
 ```console
 root@srv-logs:~# tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.1 > /tmp/routeur.txt 2>/dev/null &
-[1] 60
+[1] 65
 ```
 
 À vous de jouer, sur `R-MIRABELLE` :
@@ -51,7 +51,7 @@ Allons voir ce que le micro a entendu, et ce que `SRV-LOGS` en a fait :
 
 ```console
 root@srv-logs:~# cat /tmp/routeur.txt
-08:12:30.227985 IP 192.168.50.1.49153 > 192.168.50.10.514: SYSLOG local7.notice, length: 99
+08:12:30.227782 IP 192.168.50.1.49153 > 192.168.50.10.514: SYSLOG local7.notice, length: 99
 E....3@.@.]...2...2
 .....k..<189>12: 000002: *Jan  4 2027 08:12:30.227 UTC: %SYS-5-CONFIG_I: Configured from console by console
 [1]+  Done                    tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.1 > /tmp/routeur.txt 2>/dev/null
@@ -96,7 +96,7 @@ R-MIRABELLE#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-MIRABELLE(config)#interface GigabitEthernet0/2
 R-MIRABELLE(config-if)#no shutdown
-000003: *Jan  4 2027 08:12:31.228 UTC: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down
+000003: *Jan  4 2027 08:12:31.227 UTC: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down
 R-MIRABELLE(config-if)#shutdown
 R-MIRABELLE(config-if)#end
 ```
@@ -105,9 +105,9 @@ La console n'affiche que le `LINK-3-UPDOWN` : depuis le chapitre 4, elle ne mont
 
 ```console
 root@srv-logs:~# grep 192.168.50.1 /var/log/syslog | tail -n 3
-Jan  4 08:12:31 192.168.50.1 13: 000003: *Jan  4 2027 08:12:31.228 UTC: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down
-Jan  4 08:12:31 192.168.50.1 14: 000004: *Jan  4 2027 08:12:31.228 UTC: %LINK-5-CHANGED: Interface GigabitEthernet0/2, changed state to administratively down
-Jan  4 08:12:31 192.168.50.1 15: 000005: *Jan  4 2027 08:12:31.228 UTC: %SYS-5-CONFIG_I: Configured from console by console
+Jan  4 08:12:31 192.168.50.1 13: 000003: *Jan  4 2027 08:12:31.227 UTC: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down
+Jan  4 08:12:31 192.168.50.1 14: 000004: *Jan  4 2027 08:12:31.227 UTC: %LINK-5-CHANGED: Interface GigabitEthernet0/2, changed state to administratively down
+Jan  4 08:12:31 192.168.50.1 15: 000005: *Jan  4 2027 08:12:31.227 UTC: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Les trois messages sont arrivés : la tentative d'allumer l'interface, son extinction, et la configuration modifiée. Leurs compteurs se suivent, sans trou.
@@ -129,7 +129,7 @@ logging origin-id hostname
 
 ```console
 root@srv-logs:~# tail -n 1 /var/log/syslog
-Jan  4 08:12:32 192.168.50.1 16: R-MIRABELLE: 000006: *Jan  4 2027 08:12:32.228 UTC: %SYS-5-CONFIG_I: Configured from console by console
+Jan  4 08:12:32 192.168.50.1 16: R-MIRABELLE: 000006: *Jan  4 2027 08:12:32.227 UTC: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Le nom `R-MIRABELLE` est maintenant **dans** le message, juste après le compteur. Remarquez qu'il n'apparaît que dans les messages envoyés au serveur : la documentation précise que l'origine n'est jamais ajoutée aux destinations locales (console, moniteur, tampon), où elle ne servirait à rien.
@@ -155,7 +155,7 @@ R-MIRABELLE#show logging | include Trap
 
 ```console
 root@srv-logs:~# grep R-MIRABELLE /var/log/syslog | tail -n 2
-Jan  4 08:12:32 192.168.50.1 16: R-MIRABELLE: 000006: *Jan  4 2027 08:12:32.228 UTC: %SYS-5-CONFIG_I: Configured from console by console
+Jan  4 08:12:32 192.168.50.1 16: R-MIRABELLE: 000006: *Jan  4 2027 08:12:32.227 UTC: %SYS-5-CONFIG_I: Configured from console by console
 Jan  4 08:12:33 192.168.50.1 17: R-MIRABELLE: 000007: *Jan  4 2027 08:12:33.228 UTC: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down
 ```
 
@@ -211,7 +211,7 @@ root@srv-logs:~# awk '{print $4}' /var/log/syslog | sort | uniq -c
       7 192.168.50.1
       1 192.168.50.2
      10 pc-admin
-     94 srv-logs
+    110 srv-logs
      37 srv-web
 ```
 
@@ -270,8 +270,8 @@ rsyslogd: version 8.2610.0, config validation run (level 1), master config /etc/
 rsyslogd: End of config validation run. Bye.
 root@srv-logs:~# systemctl restart rsyslog
 root@srv-logs:~# ss -ulnp | grep 10514
-UNCONN 0      0            0.0.0.0:10514      0.0.0.0:*    users:(("rsyslogd",pid=61,fd=8))
-UNCONN 0      0               [::]:10514         [::]:*    users:(("rsyslogd",pid=61,fd=9))
+UNCONN 0      0            0.0.0.0:10514      0.0.0.0:*    users:(("rsyslogd",pid=66,fd=8))
+UNCONN 0      0               [::]:10514         [::]:*    users:(("rsyslogd",pid=66,fd=9))
 ```
 
 `rsyslogd` écoute maintenant sur deux ports UDP : le 514 pour tout le monde, le 10514 pour Cisco.

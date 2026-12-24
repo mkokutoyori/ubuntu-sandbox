@@ -72,8 +72,8 @@ PS C:\Users\Administrator> Get-Content C:\Scripts\dernier-echec.txt
 root@srv-logs:~# systemctl stop rsyslog
 root@srv-logs:~# ss -tln
 State    Recv-Q   Send-Q     Local Address:Port     Peer Address:Port  Process
-LISTEN   0        128              0.0.0.0:22            0.0.0.0:*
 LISTEN   0        4096       127.0.0.53%lo:53            0.0.0.0:*
+LISTEN   0        128              0.0.0.0:22            0.0.0.0:*
 LISTEN   0        128                 [::]:22               [::]:*
 ```
 
@@ -112,7 +112,7 @@ Encore un passage de la tâche…
 
 ```console
 root@srv-logs:~# grep Transfert /var/log/auth.log | tail -n 1
-Jan  4 08:29:45 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5160] Echec de connexion pour Administrator via sshd.exe (evenement 1047)
+Jan  4 08:29:45 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5268] Echec de connexion pour Administrator via sshd.exe (evenement 1047)
 ```
 
 L'événement 1047 est arrivé, **avec l'heure de l'échec**, et non celle de son arrivée : merci `-Timestamp`. Laissons passer deux tours de plus et comptons combien de fois chaque numéro figure dans `auth.log`. L'option `-o` de `grep` n'affiche que le morceau de ligne qui correspond, et `uniq -c` compte les lignes identiques :
@@ -276,12 +276,12 @@ Les machines Linux et les équipements Cisco envoient leurs messages à l'instan
 
 ```console
 root@srv-logs:~# grep -h 'Failed password\|Transfert-Echecs\|UPDOWN' /var/log/auth.log /var/log/cisco.log | sort | tail -n 8
-Jan  4 08:51:55 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5172] Echec de connexion pour Administrator via sshd.exe (evenement 1091)
+Jan  4 08:51:55 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5280] Echec de connexion pour Administrator via sshd.exe (evenement 1091)
 Jan  4 08:51:55 SW-BUREAU %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
 Jan  4 08:51:55 SW-BUREAU %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to down
-Jan  4 08:51:55 srv-web sshd[101]: Failed password for root from 192.168.10.20 port 32892 ssh2
-Jan  4 08:51:55 srv-web sshd[102]: Failed password for invalid user test from 192.168.10.20 port 32906 ssh2
-Jan  4 08:51:55 srv-web sshd[103]: Failed password for invalid user stagiaire from 192.168.10.20 port 32914 ssh2
+Jan  4 08:51:55 srv-web sshd[117]: Failed password for root from 192.168.10.20 port 38702 ssh2
+Jan  4 08:51:55 srv-web sshd[118]: Failed password for invalid user test from 192.168.10.20 port 38710 ssh2
+Jan  4 08:51:55 srv-web sshd[119]: Failed password for invalid user stagiaire from 192.168.10.20 port 38726 ssh2
 Jan  4 08:52:03 SW-BUREAU %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
 Jan  4 08:52:03 SW-BUREAU %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
 ```
@@ -320,9 +320,9 @@ Dans un journal classique, le nom de la machine est le quatrième mot de la lign
 
 ```console
 root@srv-logs:~# cat /var/log/auth.log /var/log/syslog /var/log/cisco.log | awk '{print $4}' | sort | uniq -c | sort -rn
-    133 srv-logs
-     77 srv-web
-     47 pc-admin
+    162 srv-logs
+     95 srv-web
+     66 pc-admin
       8 192.168.50.1
       7 SRV-FICHIERS.mirabelle.lan
       5 SW-BUREAU
