@@ -61,6 +61,7 @@ import { IPAddress as WireAddress } from '../../../core/types';
 import { ChronyCommandServer } from './ChronyCommandServer';
 import { ChronyNts, type ChronyNtsHost } from './ChronyNts';
 import { ChronyDaemonView } from './ChronyDaemonView';
+import { ChronyNameResolution, type ChronyResolverPort } from './ChronyNameResolution';
 import { UDP_PORT_NTP, type NtpVersion } from '../../../ntp/types';
 import { parseChronyConf, readChronySourceFile, searchChronyDirs, type ChronyConf, type ChronyConfFiles, CHRONY_CONF_DEBIAN, CHRONY_VERSION, CHRONYD_FEATURES, scanDoubles } from './ChronyConfig';
 import { parseChronySourceLine, type ChronyAccessTarget, type ChronySource } from './ChronyCmdParse';
@@ -84,6 +85,7 @@ export interface ChronyHost extends ChronyNtsHost {
   bindNtpPort?(port: number): boolean;
   releaseNtpPort?(port: number): void;
   daemonExited?(reason: string): void;
+  resolver?: ChronyResolverPort;
   bindCommandAddress?(address: string, port: number, listener: UdpListener): boolean;
   releaseCommandAddress?(address: string, port: number): void;
   sendUdpDatagram?(request: UdpSendRequest): boolean;
@@ -101,15 +103,27 @@ const CHRONY_PROFILE: Partial<NtpPlatformProfile> = {
   pollModel: 'chrony',
 };
 
+const DEFAULT_POOL_SOURCES = 4;
+const MAX_POOL_SOURCES = 16;
+
+interface NameBinding {
+  readonly source: ChronySource;
+  readonly addresses: Set<string>;
+}
+
 export class LinuxChronyService implements ServiceSocketServer {
   private actif = false;
   private conf: ChronyConf = parseChronyConf('');
   private demarreALe = 0;
 
   private readonly nts: ChronyNts;
+  private readonly resolution: ChronyNameResolution | null;
+  private readonly bindings = new Map<string, NameBinding>();
 
   constructor(private readonly host: ChronyHost) {
     this.nts = new ChronyNts(host, () => this.conf.ntpPort);
+    this.resolution = host.resolver === undefined ? null
+      : new ChronyNameResolution(host.resolver, (name) => this.log('warning', `Invalid host ${name}`));
   }
 
   getNts(): ChronyNts { return this.nts; }
@@ -169,6 +183,7 @@ export class LinuxChronyService implements ServiceSocketServer {
     agent.setProfile(CHRONY_PROFILE);
     agent.setNtsSupport(this.nts);
     agent.setDaemonLog((severity, message) => this.log(severity, message));
+    agent.setSourceNamer((address) => this.sourceName(address));
     this.appliquer();
     this.actif = true;
     this.demarreALe = simulationNowMs();
@@ -179,6 +194,7 @@ export class LinuxChronyService implements ServiceSocketServer {
     agent.getReference().reset();
     this.readDriftFile();
     agent.start();
+    this.resolution?.resolve();
     return { ok: true };
   }
 
@@ -284,6 +300,8 @@ export class LinuxChronyService implements ServiceSocketServer {
   stop(): void {
     if (!this.actif) return;
     this.closeCommandChannel();
+    this.resolution?.reset();
+    this.bindings.clear();
     this.nts.shutdown((ip) => this.host.ntp().getAssociation(ip)?.port ?? UDP_PORT_NTP);
     this.host.ntp().setNtsSupport(null);
     this.actif = false;
@@ -314,26 +332,26 @@ export class LinuxChronyService implements ServiceSocketServer {
     if (conf.fatal !== null) return { ok: false, erreur: conf.fatal };
     this.conf = conf;
     this.appliquer();
+    this.resolution?.resolve();
     return { ok: true };
   }
 
   reloadSources(): void {
     if (!this.actif) return;
-    const agent = this.host.ntp();
     const previous = this.sourceDirDefinitions;
-    const current = this.sourceDirSources().filter((source) => isValidIPv4(source.hote));
+    const current = this.sourceDirSources();
     this.sourceDirDefinitions = new Map(current.map((source) => [source.hote, JSON.stringify(source)]));
     const declared = new Set(this.conf.sources.map((source) => source.hote));
     for (const [host, definition] of previous) {
       if (declared.has(host) || this.sourceDirDefinitions.get(host) === definition) continue;
-      this.nts.untrack(host);
-      agent.removeServer(host);
+      this.withdraw(host);
     }
     for (const source of current) {
       if (!declared.has(source.hote) && previous.get(source.hote) !== this.sourceDirDefinitions.get(source.hote)) {
-        this.installSource(source);
+        this.declare(source);
       }
     }
+    this.resolution?.resolve();
   }
 
   resetSources(): void {
@@ -394,8 +412,9 @@ export class LinuxChronyService implements ServiceSocketServer {
   removeSource(ip: string): boolean {
     const agent = this.host.ntp();
     if (agent.getAssociation(ip) === undefined) return false;
-    this.nts.untrack(ip);
-    agent.removeServer(ip);
+    const name = this.sourceName(ip);
+    if (name !== ip) this.withdraw(name);
+    else this.removeAddress(ip);
     return true;
   }
 
@@ -441,9 +460,9 @@ export class LinuxChronyService implements ServiceSocketServer {
   addSource(kind: 'server' | 'peer' | 'pool', host: string, options: string): { ok: true } | { ok: false; status: string } {
     const source = parseChronySourceLine(kind, options === '' ? host : `${host} ${options}`);
     if (source === null) return { ok: false, status: 'Invalid syntax for add command' };
-    if (!isValidIPv4(host)) return { ok: false, status: 'Invalid host/IP address' };
-    if (this.host.ntp().getAssociation(host) !== undefined) return { ok: false, status: 'already' };
-    this.installSource(source);
+    if (this.host.ntp().getAssociation(host) !== undefined || this.bindings.has(host)) return { ok: false, status: 'already' };
+    this.declare(source);
+    this.resolution?.resolve();
     return { ok: true };
   }
 
@@ -463,18 +482,80 @@ export class LinuxChronyService implements ServiceSocketServer {
   private declaredSources(): ChronySource[] {
     const sources = [...this.conf.sources];
     const fromDirectories = this.sourceDirSources();
-    this.sourceDirDefinitions = new Map(fromDirectories.filter((source) => isValidIPv4(source.hote))
-      .map((source) => [source.hote, JSON.stringify(source)]));
+    this.sourceDirDefinitions = new Map(fromDirectories.map((source) => [source.hote, JSON.stringify(source)]));
     for (const source of fromDirectories) {
       if (!sources.some((s) => s.hote === source.hote)) sources.push(source);
     }
     return sources;
   }
 
+  sourceName(address: string): string {
+    for (const [name, binding] of this.bindings) if (binding.addresses.has(address)) return name;
+    return address;
+  }
+
+  unresolvedSources(): number {
+    return [...this.bindings.values()].reduce((total, binding) => total + this.missing(binding), 0);
+  }
+
+  private missing(binding: NameBinding): number {
+    if (binding.source.genre !== 'pool') return binding.addresses.size > 0 ? 0 : 1;
+    const most = this.poolSize(binding.source);
+    const agent = this.host.ntp();
+    const confirmed = [...binding.addresses].filter((address) => (agent.getAssociation(address)?.goodReceived ?? 0) > 0).length;
+    return confirmed >= most ? 0 : Math.min(2 * most, MAX_POOL_SOURCES) - binding.addresses.size;
+  }
+
+  private poolSize(source: ChronySource): number {
+    return Math.min(MAX_POOL_SOURCES, Math.max(1, source.maxsources ?? DEFAULT_POOL_SOURCES));
+  }
+
+  private declare(source: ChronySource): readonly string[] {
+    if (isValidIPv4(source.hote)) {
+      this.installSource(source);
+      return [source.hote];
+    }
+    const known = this.bindings.get(source.hote);
+    const binding: NameBinding = { source, addresses: known?.addresses ?? new Set() };
+    this.bindings.set(source.hote, binding);
+    for (const address of binding.addresses) this.installSource({ ...source, hote: address });
+    this.resolution?.forget(source.hote);
+    this.resolution?.append({
+      name: source.hote,
+      wanted: () => (this.bindings.get(source.hote) === binding
+        ? Math.min(this.missing(binding), this.room(binding)) : 0),
+      install: (address) => this.bind(binding, address),
+    });
+    return [...binding.addresses];
+  }
+
+  private room(binding: NameBinding): number {
+    return (binding.source.genre === 'pool' ? this.poolSize(binding.source) : 1) - binding.addresses.size;
+  }
+
+  private bind(binding: NameBinding, address: string): boolean {
+    if (this.host.ntp().getAssociation(address) !== undefined) return false;
+    binding.addresses.add(address);
+    this.installSource({ ...binding.source, hote: address });
+    return true;
+  }
+
+  private withdraw(host: string): void {
+    const binding = this.bindings.get(host);
+    this.resolution?.forget(host);
+    this.bindings.delete(host);
+    for (const address of binding?.addresses ?? [host]) this.removeAddress(address);
+  }
+
+  private removeAddress(address: string): void {
+    this.nts.untrack(address);
+    this.host.ntp().removeServer(address);
+  }
+
   private installSource(source: ChronySource): void {
     const agent = this.host.ntp();
     const existed = agent.getAssociation(source.hote) !== undefined;
-    const restored = this.nts.track(source, simulationNowMs());
+    const restored = this.nts.track(source, simulationNowMs(), this.sourceName(source.hote));
     const options = {
       iburst: source.iburst, burst: source.burst, minpoll: source.minpoll, maxpoll: source.maxpoll,
       online: existed ? !source.offline : false, version: source.version as NtpVersion | undefined,
@@ -493,16 +574,6 @@ export class LinuxChronyService implements ServiceSocketServer {
     if (!existed && !source.offline) agent.setSourceOnline(source.hote, true);
   }
 
-  /**
-   * Traduit le fichier en associations sur l'agent.
-   *
-   * Une source est ecartee lorsque son nom n'est pas une adresse : ce
-   * simulateur n'a pas de resolveur cote demon, et un `pool
-   * 2.debian.pool.ntp.org` ne peut donc PAS etre interroge. Il reste
-   * declare dans la configuration — c'est ce que le fichier de Debian
-   * contient a l'installation — et `chronyc sources` le montre absent
-   * plutot que d'inventer une adresse.
-   */
   /**
    * Charger le fichier de cles sur l'agent.
    *
@@ -549,16 +620,18 @@ export class LinuxChronyService implements ServiceSocketServer {
     this.chargerCles();
     this.nts.apply(this.conf.nts);
     const voulues = new Set<string>();
-    for (const s of this.declaredSources()) {
-      if (!isValidIPv4(s.hote)) continue;
-      voulues.add(s.hote);
-      this.installSource(s);
+    const declared = this.declaredSources();
+    for (const name of [...this.bindings.keys()]) {
+      if (!declared.some((source) => source.hote === name)) this.withdraw(name);
+    }
+    for (const s of declared) {
+      for (const address of this.declare(s)) voulues.add(address);
     }
     // Ce que le fichier ne declare plus doit disparaitre : sans cela un
     // `reload` ne serait qu'un ajout, et retirer une ligne du fichier
     // n'aurait aucun effet.
     for (const ip of [...agent.getConfig().associations.keys()]) {
-      if (!voulues.has(ip)) { this.nts.untrack(ip); agent.removeServer(ip); }
+      if (!voulues.has(ip)) this.removeAddress(ip);
     }
     // `makestep <seuil> <limite>` est un reglage de la DISCIPLINE, pas
     // une commande : il decide a quel ecart chronyd saute au lieu de

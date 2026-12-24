@@ -116,6 +116,10 @@ Refusé : RMAN nous rappelle que le format doit contenir `%F`. Notre réglage pr
 Le format des sauvegardes automatiques du fichier de contrôle doit contenir **`%F`** : c'est ce qui permet à RMAN de retrouver la dernière sauvegarde automatique même quand il a perdu le fichier de contrôle. Et notez quelque part le **DBID** de vos bases : il fait partie du nom.
 :::
 
+::: info
+La sauvegarde automatique ne suit pas seulement vos `BACKUP`. Sur une base en ARCHIVELOG, l'instance la refait **toute seule** quand le contenu du fichier de contrôle change pour de bon : quelques minutes après l'ajout ou la suppression d'un tablespace, l'ajout d'un fichier ou d'un groupe de journaux, et à chaque ouverture `RESETLOGS` (nous y viendrons au chapitre 19). Aucune session RMAN n'est ouverte, personne ne vous prévient : seul le journal d'alerte en garde la trace, avec la ligne `Control autobackup written to DISK device`. Ne soyez donc pas surpris si, un jour, un numéro d'ordre semble avoir été sauté.
+:::
+
 ### Le bilan : SHOW ALL
 
 Pour voir tous les réglages d'un coup, il y a `SHOW ALL`. Pour bien vérifier qu'ils sont enregistrés dans la base et pas dans notre session, quittez RMAN, relancez-le et reconnectez-vous avant de taper :
@@ -177,7 +181,7 @@ RMAN> BACKUP DATABASE TAG 'reglee';
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=107 device type=DISK
 channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00001 name=/u01/app/oracle/oradata/ORCL/system01.dbf
@@ -222,7 +226,7 @@ RMAN> BACKUP DATAFILE 4 FORMAT '/home/oracle/users_%U.bkp';
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=110 device type=DISK
 channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
@@ -252,7 +256,7 @@ RMAN> RUN {
 4> }
 using target database control file instead of recovery catalog
 allocated channel: c1
-channel c1: SID=100 device type=DISK
+channel c1: SID=113 device type=DISK
 
 Starting backup at 21-DEC-26
 channel c1: starting full datafile backup set
@@ -260,7 +264,7 @@ channel c1: specifying datafile(s) in backup set
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 channel c1: starting piece 1 at 21-DEC-26
 channel c1: finished piece 1 at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T171055_kb62tack_.bkp tag=TAG20261221T171055 comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T171055_6upk0us2_.bkp tag=TAG20261221T171055 comment=NONE
 channel c1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
@@ -341,7 +345,7 @@ RMAN> BACKUP TABLESPACE refuge_data;
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=120 device type=DISK
 channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf

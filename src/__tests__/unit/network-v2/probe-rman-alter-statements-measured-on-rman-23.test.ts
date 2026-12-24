@@ -12,6 +12,8 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman/ReactiveRmanSubShell';
 
+const FIRST_STATEMENT = 'using target database control file instead of recovery catalog';
+
 let lab: RmanLab;
 
 beforeEach(async () => {
@@ -36,15 +38,15 @@ describe('ALTER at the RMAN prompt', () => {
 
   it('ALTER DATABASE ARCHIVELOG on an open database is ORA-01126 behind a sql statement stack', () => {
     const out = session()('ALTER DATABASE ARCHIVELOG;');
-    expect(out).toMatch(/^RMAN-00571[^\n]*\nRMAN-00569[^\n]*\nRMAN-00571[^\n]*\nRMAN-03002: failure of sql statement command at \S+ \S+\nORA-01126: [^\n]+$/);
+    expect(out).toMatch(/^using target database control file instead of recovery catalog\nRMAN-00571[^\n]*\nRMAN-00569[^\n]*\nRMAN-00571[^\n]*\nRMAN-03002: failure of sql statement command at \S+ \S+\nORA-01126: [^\n]+$/);
   });
 
   it('ALTER SYSTEM SWITCH LOGFILE is processed', () => {
-    expect(session()('ALTER SYSTEM SWITCH LOGFILE;')).toBe('Statement processed');
+    expect(session()('ALTER SYSTEM SWITCH LOGFILE;')).toBe(`${FIRST_STATEMENT}\nStatement processed`);
   });
 
   it('ALTER DATABASE FORCE LOGGING is processed', () => {
-    expect(session()('ALTER DATABASE FORCE LOGGING;')).toBe('Statement processed');
+    expect(session()('ALTER DATABASE FORCE LOGGING;')).toBe(`${FIRST_STATEMENT}\nStatement processed`);
   });
 
   it('WITNESS: MOUNT and OPEN keep their own output', () => {

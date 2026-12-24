@@ -146,7 +146,7 @@ describe('Scénario 2 — politiques de redémarrage automatique', () => {
     expect(exec.execute('systemctl is-active loopd').trim()).toBe('failed');
 
     const refused = exec.execute('systemctl start loopd');
-    expect(refused).toContain('start-limit-hit');
+    expect(refused).toContain('Job for loopd.service failed because a fatal signal was delivered to the control process.');
     expect(exec.serviceMgr.status('loopd')!.state).toBe('failed');
 
     exec.execute('systemctl reset-failed loopd');

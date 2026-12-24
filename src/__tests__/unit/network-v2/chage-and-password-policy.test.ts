@@ -259,6 +259,6 @@ describe('auth.log coherence — aging events', () => {
     await srv.executeCommand('chage -M 30 bob');
 
     const authLog = await srv.executeCommand('cat /var/log/auth.log');
-    expect(authLog).toContain("changed password expiry for bob");
+    expect(authLog).toContain('changed password expiry for bob');
   });
 });

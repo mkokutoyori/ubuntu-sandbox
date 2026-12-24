@@ -4,6 +4,7 @@
  * DELETE and UNCATALOG are the DeleteCommand's confirmation flow (see the dispatcher).
  */
 
+import { automaticChannelOpening } from '../core/channelAllocation';
 import { KEPT_FOREVER } from '../catalog/keep';
 import { recidOf } from '../catalog/recovery/CatalogedRepository';
 import { ok, err, type Result } from '../core/Result';
@@ -16,12 +17,11 @@ import { selectBackupSetsByFilter } from '../core/backupSelection';
 import type { BackupSet } from '../catalog/types';
 import { NO_BACKUP } from '../core/datafileCopyListing';
 
-const CHANNEL = ['allocated channel: ORA_DISK_1', 'channel ORA_DISK_1: SID=100 device type=DISK'];
 
 export class ChangeCommand implements IRmanCommand<string[]> {
   readonly name = 'CHANGE';
 
-  execute(args: string[], { catalog, ctx, recoveryCatalog }: RmanCommandContext): Result<string[], RmanError> {
+  execute(args: string[], { catalog, ctx, recoveryCatalog, pool }: RmanCommandContext): Result<string[], RmanError> {
     const scope = args[0] ?? '';
     const action = (args[1] ?? '').toUpperCase().replace(/\s+/g, ' ');
     const snapshot = catalog.listAll();
@@ -29,7 +29,7 @@ export class ChangeCommand implements IRmanCommand<string[]> {
     const catalogued = snapshot.value.sets.filter(set => set.type !== 'DATAFILECOPY' && set.type !== 'CONTROLFILECOPY');
     const verb = action === 'AVAILABLE' || action === 'UNAVAILABLE' ? action.toLowerCase() : 'keep';
     const withChannel = action !== 'UNAVAILABLE';
-    const channel = withChannel ? CHANNEL : [];
+    const channel = withChannel ? automaticChannelOpening(pool) : [];
 
     const pieceKeys = /^BACKUPPIECE\s+(\d+(?:\s*,\s*\d+)*)$/i.exec(scope)?.[1];
     if (pieceKeys !== undefined) {

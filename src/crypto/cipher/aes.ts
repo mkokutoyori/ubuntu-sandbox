@@ -52,6 +52,17 @@ const RCON = new Uint8Array(11);
   }
 })();
 
+function multiplesOf(factor: number): Uint8Array {
+  return Uint8Array.from({ length: 256 }, (_, value) => gmul(value, factor));
+}
+
+const TIMES_2 = multiplesOf(2);
+const TIMES_3 = multiplesOf(3);
+const TIMES_9 = multiplesOf(9);
+const TIMES_11 = multiplesOf(11);
+const TIMES_13 = multiplesOf(13);
+const TIMES_14 = multiplesOf(14);
+
 // ─── Key schedule ─────────────────────────────────────────────────────────
 
 interface AesKey {
@@ -97,27 +108,27 @@ function addRoundKey(s: Uint8Array, w: Uint8Array, round: number): void {
 
 function shiftRows(s: Uint8Array): void {
   // Row r (bytes at r, r+4, r+8, r+12) rotates left by r.
-  for (let r = 1; r < 4; r++) {
-    const row = [s[r], s[r + 4], s[r + 8], s[r + 12]];
-    for (let c = 0; c < 4; c++) s[r + 4 * c] = row[(c + r) % 4];
-  }
+  let kept = s[1]; s[1] = s[5]; s[5] = s[9]; s[9] = s[13]; s[13] = kept;
+  kept = s[2]; s[2] = s[10]; s[10] = kept;
+  kept = s[6]; s[6] = s[14]; s[14] = kept;
+  kept = s[15]; s[15] = s[11]; s[11] = s[7]; s[7] = s[3]; s[3] = kept;
 }
 
 function invShiftRows(s: Uint8Array): void {
-  for (let r = 1; r < 4; r++) {
-    const row = [s[r], s[r + 4], s[r + 8], s[r + 12]];
-    for (let c = 0; c < 4; c++) s[r + 4 * c] = row[(c - r + 4) % 4];
-  }
+  let kept = s[13]; s[13] = s[9]; s[9] = s[5]; s[5] = s[1]; s[1] = kept;
+  kept = s[2]; s[2] = s[10]; s[10] = kept;
+  kept = s[6]; s[6] = s[14]; s[14] = kept;
+  kept = s[3]; s[3] = s[7]; s[7] = s[11]; s[11] = s[15]; s[15] = kept;
 }
 
 function mixColumns(s: Uint8Array): void {
   for (let c = 0; c < 4; c++) {
     const i = c * 4;
     const a0 = s[i], a1 = s[i + 1], a2 = s[i + 2], a3 = s[i + 3];
-    s[i] = gmul(a0, 2) ^ gmul(a1, 3) ^ a2 ^ a3;
-    s[i + 1] = a0 ^ gmul(a1, 2) ^ gmul(a2, 3) ^ a3;
-    s[i + 2] = a0 ^ a1 ^ gmul(a2, 2) ^ gmul(a3, 3);
-    s[i + 3] = gmul(a0, 3) ^ a1 ^ a2 ^ gmul(a3, 2);
+    s[i] = TIMES_2[a0] ^ TIMES_3[a1] ^ a2 ^ a3;
+    s[i + 1] = a0 ^ TIMES_2[a1] ^ TIMES_3[a2] ^ a3;
+    s[i + 2] = a0 ^ a1 ^ TIMES_2[a2] ^ TIMES_3[a3];
+    s[i + 3] = TIMES_3[a0] ^ a1 ^ a2 ^ TIMES_2[a3];
   }
 }
 
@@ -125,10 +136,10 @@ function invMixColumns(s: Uint8Array): void {
   for (let c = 0; c < 4; c++) {
     const i = c * 4;
     const a0 = s[i], a1 = s[i + 1], a2 = s[i + 2], a3 = s[i + 3];
-    s[i] = gmul(a0, 14) ^ gmul(a1, 11) ^ gmul(a2, 13) ^ gmul(a3, 9);
-    s[i + 1] = gmul(a0, 9) ^ gmul(a1, 14) ^ gmul(a2, 11) ^ gmul(a3, 13);
-    s[i + 2] = gmul(a0, 13) ^ gmul(a1, 9) ^ gmul(a2, 14) ^ gmul(a3, 11);
-    s[i + 3] = gmul(a0, 11) ^ gmul(a1, 13) ^ gmul(a2, 9) ^ gmul(a3, 14);
+    s[i] = TIMES_14[a0] ^ TIMES_11[a1] ^ TIMES_13[a2] ^ TIMES_9[a3];
+    s[i + 1] = TIMES_9[a0] ^ TIMES_14[a1] ^ TIMES_11[a2] ^ TIMES_13[a3];
+    s[i + 2] = TIMES_13[a0] ^ TIMES_9[a1] ^ TIMES_14[a2] ^ TIMES_11[a3];
+    s[i + 3] = TIMES_11[a0] ^ TIMES_13[a1] ^ TIMES_9[a2] ^ TIMES_14[a3];
   }
 }
 

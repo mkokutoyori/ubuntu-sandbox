@@ -1,8 +1,6 @@
-import {
-  concat, encodeContextConstructed, encodeEnumerated, encodeRawOctetString, encodeSequence, encodeTLV, parseAll, parseTLV,
-  type ParsedTLV,
-} from '@/network/devices/windows/server/ad/ldap/Ber';
+import { encodeContextConstructed, encodeEnumerated, encodeRawOctetString, encodeSequence, encodeTLV, parseAll, parseTLV, type ParsedTLV } from '@/network/devices/windows/server/ad/ldap/Ber';
 import { decodeOid, encodeOid } from '../GssToken';
+import { concatBytes } from '@/crypto/encoding';
 
 export const SPNEGO_MECHANISM_OID = '1.3.6.1.5.5.2';
 
@@ -57,7 +55,7 @@ export function encodeNegTokenInit(init: { mechTypes: readonly string[]; mechTok
     ...optionalOctetString(MIC_FIELD, init.mechListMic),
   ];
   const choice = encodeContextConstructed(NEG_TOKEN_INIT_CHOICE, [encodeSequence(fields)]);
-  return encodeTLV('application', 0, true, concat([encodeOid(SPNEGO_MECHANISM_OID), choice]));
+  return encodeTLV('application', 0, true, concatBytes([encodeOid(SPNEGO_MECHANISM_OID), choice]));
 }
 
 export function encodeNegTokenResp(resp: {

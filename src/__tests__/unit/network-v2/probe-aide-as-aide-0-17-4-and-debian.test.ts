@@ -188,7 +188,7 @@ describe('the Debian packaging', () => {
     expect(await run('zcat /var/lib/aide/aide.db | head -1')).toBe('@@begin_db');
     await run('echo "10.0.0.9 leurre" >> /etc/hosts');
     const report = await run('aide -c /etc/aide/aide.conf --check');
-    expect(report).toMatch(/\nf >\.\.\.\. m\.\.\.H\.\. \. : \/etc\/hosts\n/);
+    expect(report).toMatch(/\nf >\.\.\.\. mc\.\.H\.\. \. : \/etc\/hosts\n/);
     expect(report).toContain('f+++++++++++++++++: /var/lib/aide/aide.db');
     expect(report).toContain(' WHIRLPOOL : ');
   });

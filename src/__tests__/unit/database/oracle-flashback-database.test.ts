@@ -17,14 +17,13 @@ import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
-import { __resetBrokers } from '@/terminal/commands/DgmgrlCommands';
 import { BackupKey, DeviceCatalogRegistry } from '@/terminal/subshells/rman';
 import { addStandbyRedoLogs, buildRmanLab, type RmanLab } from '../../support/rmanLab';
 
 let lab: RmanLab;
 
 beforeEach(async () => {
-  resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances(); Logger.reset(); BackupKey._reset(); DeviceCatalogRegistry._reset(); __resetBrokers();
+  resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances(); Logger.reset(); BackupKey._reset(); DeviceCatalogRegistry._reset();
   lab = await buildRmanLab();
   lab.sql(lab.prod, 'SHUTDOWN IMMEDIATE;');
   lab.sql(lab.prod, 'STARTUP MOUNT;');

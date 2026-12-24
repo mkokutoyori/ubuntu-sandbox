@@ -1,4 +1,6 @@
 import type { PSProviders } from '@/powershell/providers/PSProviders';
+import { configFilePath, policyValue, userConfigPath, type PolicyScope, type PowerShellPolicySource } from '@/powershell/policySettings';
+import { UnauthorizedAccessError } from '@/powershell/runtime/semantics/DotNetIoMessages';
 
 export type ExecutionPolicy =
   | 'AllSigned' | 'Bypass' | 'Default' | 'RemoteSigned'
@@ -22,17 +24,15 @@ export const SETTABLE_SCOPES: readonly ExecutionPolicyScope[] = [
 
 export const PROCESS_POLICY_VARIABLE = 'PSExecutionPolicyPreference';
 
-const SHELL_ID_SUBKEY = 'SOFTWARE\\Microsoft\\PowerShell\\1\\ShellIds\\Microsoft.PowerShell';
-const POLICY_SUBKEY = 'SOFTWARE\\Policies\\Microsoft\\Windows\\PowerShell';
-const CURRENT_VERSION_KEY = 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion';
+const CONFIG_SETTING = 'Microsoft.PowerShell:ExecutionPolicy';
 
-const SCOPE_KEY: Record<ExecutionPolicyScope, string | null> = {
-  MachinePolicy: `HKLM:\\${POLICY_SUBKEY}`,
-  UserPolicy: `HKCU:\\${POLICY_SUBKEY}`,
-  Process: null,
-  CurrentUser: `HKCU:\\${SHELL_ID_SUBKEY}`,
-  LocalMachine: `HKLM:\\${SHELL_ID_SUBKEY}`,
-};
+export const SHIPPED_POWERSHELL_CONFIG = `${JSON.stringify({
+  [CONFIG_SETTING]: 'RemoteSigned',
+  WindowsPowerShellCompatibilityModuleDenyList: ['PSScheduledJob', 'BestPractices', 'UpdateServices'],
+}, null, 2)}\n`;
+
+const GROUP_POLICY_SCOPE: Partial<Record<ExecutionPolicyScope, PolicyScope>> = { MachinePolicy: 'machine', UserPolicy: 'user' };
+const CONFIG_FILE_SCOPE: Partial<Record<ExecutionPolicyScope, PolicyScope>> = { LocalMachine: 'machine', CurrentUser: 'user' };
 
 export function matchExecutionPolicy(raw: string): ExecutionPolicy | null {
   const lower = raw.trim().toLowerCase();
@@ -44,11 +44,34 @@ export function matchExecutionPolicyScope(raw: string): ExecutionPolicyScope | n
   return EXECUTION_POLICY_SCOPES.find(s => s.toLowerCase() === lower) ?? null;
 }
 
-export function platformDefaultPolicy(providers: PSProviders): ExecutionPolicy {
-  if (!providers.registry) return 'Unrestricted';
-  const values = providers.registry.getItemPropertyValues?.(CURRENT_VERSION_KEY) ?? {};
-  const installationType = String(values['InstallationType'] ?? 'Client');
-  return installationType.toLowerCase() === 'server' ? 'RemoteSigned' : 'Restricted';
+function policySource(providers: PSProviders): PowerShellPolicySource {
+  const { filesystem, registry, environment } = providers;
+  return {
+    registry: { getItemPropertyValues: (path) => registry?.getItemPropertyValues?.(path) ?? null },
+    readFile: (path) => filesystem?.exists(path) ? filesystem.readFile(path) : null,
+    userConfigPath: userConfigPath(environment?.get('USERPROFILE') ?? 'C:\\Users\\User'),
+  };
+}
+
+function readConfig(source: PowerShellPolicySource, path: string): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(source.readFile(path) ?? '{}');
+    return parsed !== null && typeof parsed === 'object' ? parsed as Record<string, unknown> : {};
+  } catch {
+    return {};
+  }
+}
+
+function groupPolicy(source: PowerShellPolicySource, scope: PolicyScope): unknown {
+  const enabled = policyValue(source, 'ScriptExecution', 'EnableScripts', [scope]);
+  if (enabled === undefined) return undefined;
+  return enabled === false || Number(enabled) === 0 ? 'Restricted' : policyValue(source, 'ScriptExecution', 'ExecutionPolicy', [scope]);
+}
+
+function parsedPolicy(raw: unknown): ExecutionPolicy {
+  if (raw === undefined || raw === null || raw === '') return 'Undefined';
+  const policy = matchExecutionPolicy(String(raw));
+  return policy === null || policy === 'Default' || policy === 'Undefined' ? 'Restricted' : policy;
 }
 
 export interface ProcessPolicyPort {
@@ -59,15 +82,11 @@ export interface ProcessPolicyPort {
 export function storedPolicy(
   providers: PSProviders, scope: ExecutionPolicyScope, process: ProcessPolicyPort,
 ): ExecutionPolicy {
-  if (scope === 'Process') {
-    const raw = process.read();
-    return raw === null || raw === '' ? 'Undefined' : matchExecutionPolicy(raw) ?? 'Undefined';
-  }
-  const key = SCOPE_KEY[scope];
-  if (key === null) return 'Undefined';
-  const values = providers.registry?.getItemPropertyValues?.(key) ?? {};
-  const raw = values['ExecutionPolicy'];
-  return raw === undefined ? 'Undefined' : matchExecutionPolicy(String(raw)) ?? 'Undefined';
+  if (scope === 'Process') return parsedPolicy(process.read());
+  const source = policySource(providers);
+  const group = GROUP_POLICY_SCOPE[scope];
+  if (group !== undefined) return parsedPolicy(groupPolicy(source, group));
+  return parsedPolicy(readConfig(source, configFilePath(source, CONFIG_FILE_SCOPE[scope]!))[CONFIG_SETTING]);
 }
 
 export interface EffectivePolicy {
@@ -78,42 +97,59 @@ export interface EffectivePolicy {
 export function effectiveExecutionPolicy(
   providers: PSProviders, process: ProcessPolicyPort,
 ): EffectivePolicy {
+  if (!providers.registry) return { policy: 'Unrestricted', scope: null };
   for (const scope of EXECUTION_POLICY_SCOPES) {
-    const stored = storedPolicy(providers, scope, process);
-    if (stored === 'Undefined') continue;
-    if (stored === 'Default') return { policy: platformDefaultPolicy(providers), scope };
-    return { policy: stored, scope };
+    const policy = storedPolicy(providers, scope, process);
+    if (policy !== 'Undefined') return { policy, scope };
   }
-  return { policy: platformDefaultPolicy(providers), scope: null };
+  return { policy: 'Restricted', scope: null };
+}
+
+const GROUP_POLICY_ONLY = 'Cannot set execution policy. Execution policies at the MachinePolicy or UserPolicy scopes must be set through Group Policy.';
+const ELEVATION_ADVICE = 'To change the execution policy for the default (LocalMachine) scope, start PowerShell with the "Run as administrator" option. '
+  + 'To change the execution policy for the current user, run "Set-ExecutionPolicy -Scope CurrentUser".';
+
+const overridden = (effective: ExecutionPolicy): string =>
+  'PowerShell updated your execution policy successfully, but the setting is overridden by a policy defined at a more specific scope.  '
+  + `Due to the override, your shell will retain its current effective execution policy of ${effective}. `
+  + 'Type "Get-ExecutionPolicy -List" to view your execution policy settings. For more information please see "Get-Help Set-ExecutionPolicy".';
+
+function writeConfigPolicy(providers: PSProviders, scope: PolicyScope, policy: ExecutionPolicy): void {
+  const { filesystem } = providers;
+  if (filesystem === null) return;
+  const source = policySource(providers);
+  const path = configFilePath(source, scope);
+  const config = readConfig(source, path);
+  if (policy === 'Undefined') {
+    if (!filesystem.exists(path)) return;
+    delete config[CONFIG_SETTING];
+  } else {
+    config[CONFIG_SETTING] = policy;
+  }
+  const directory = path.slice(0, path.lastIndexOf('\\'));
+  if (!filesystem.exists(directory)) filesystem.createDir(directory);
+  filesystem.writeFile(path, JSON.stringify(config));
 }
 
 export function writeExecutionPolicy(
   providers: PSProviders, scope: ExecutionPolicyScope,
-  policy: ExecutionPolicy, process: ProcessPolicyPort,
+  requested: ExecutionPolicy, process: ProcessPolicyPort,
 ): string | null {
-  if (!SETTABLE_SCOPES.includes(scope)) {
-    return `Cannot set execution policy in the ${scope} scope: it is defined by Group Policy.`;
-  }
+  if (!SETTABLE_SCOPES.includes(scope)) return GROUP_POLICY_ONLY;
+  const policy = requested === 'Default' ? 'Restricted' : requested;
   if (scope === 'Process') {
     process.write(policy === 'Undefined' ? null : policy);
-    return null;
+  } else {
+    try {
+      writeConfigPolicy(providers, CONFIG_FILE_SCOPE[scope]!, policy);
+    } catch (error) {
+      if (error instanceof UnauthorizedAccessError) return `${error.message}\n${ELEVATION_ADVICE}`;
+      throw error;
+    }
   }
-  const key = SCOPE_KEY[scope]!;
-  const registry = providers.registry;
-  if (!registry) return 'No registry provider on this device.';
-  const outcomes: string[] = [];
-  if (policy === 'Undefined') outcomes.push(registry.removeItemProperty(key, 'ExecutionPolicy'));
-  else {
-    if (!registry.testPath(key)) outcomes.push(registry.newItem(key, true));
-    outcomes.push(registry.setItemProperty(key, 'ExecutionPolicy', policy));
-  }
-  if (outcomes.some(outcome => outcome.includes('Requested registry access is not allowed'))) {
-    return `Access to the registry key '${key.replace(/^HKLM:\\/, 'HKEY_LOCAL_MACHINE\\')}' is denied. `
-      + 'To change the execution policy for the default (LocalMachine) scope, start PowerShell '
-      + 'with the "Run as administrator" option. To change the execution policy for the current user, '
-      + 'run "Set-ExecutionPolicy -Scope CurrentUser".';
-  }
-  return null;
+  if (policy === 'Undefined') return null;
+  const effective = effectiveExecutionPolicy(providers, process).policy;
+  return effective === policy ? null : overridden(effective);
 }
 
 const FWLINK = 'https://go.microsoft.com/fwlink/?LinkID=135170';

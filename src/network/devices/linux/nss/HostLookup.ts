@@ -60,4 +60,6 @@ export async function getHostByName(nss: NameServiceSwitch, name: string): Promi
   return { name: found.entry.name, aliases: found.entry.aliases };
 }
 
+export const isTemporaryLookupFailure = (value: HostLookupFailure): boolean => value.failure === GAI_AGAIN;
+
 export const isHostLookupFailure = (value: object): value is HostLookupFailure => 'failure' in value;

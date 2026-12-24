@@ -4,7 +4,8 @@ export type { TestFs, TestEnv, TestEvaluation, TestResultKind } from './TestEval
 export { runExpr } from './ExprEvaluator';
 
 
-export { runSleep, parseSleepOperand, SleepError } from './Sleep';
+export { runSleep } from './Sleep';
+export { parseDuration } from './Duration';
 export type { SleepResult } from './Sleep';
 
 export { formatTimes, measure, DEFAULT_TIME_FORMAT, POSIX_TIME_FORMAT } from '@/bash/runtime/TimeReport';

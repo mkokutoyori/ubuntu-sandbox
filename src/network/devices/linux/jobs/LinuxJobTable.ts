@@ -106,23 +106,21 @@ export class LinuxJobTable {
   isCurrent(id: number): boolean { return this.currentId === id; }
   isPrevious(id: number): boolean { return this.previousId === id; }
 
-  /**
-   * Resolve a bash jobspec — %N, %+, %-, %% — to a job entry. Returns
-   * null when no match (caller emits "no such job").
-   */
   resolve(spec: string): JobEntry | null {
-    if (!spec.startsWith('%')) return null;
-    const rest = spec.slice(1);
-    if (rest === '' || rest === '+' || rest === '%') {
-      return this.currentId !== null ? this.jobs.get(this.currentId) ?? null : null;
-    }
-    if (rest === '-') {
-      return this.previousId !== null ? this.jobs.get(this.previousId) ?? null : null;
-    }
-    if (/^\d+$/.test(rest)) {
-      return this.jobs.get(parseInt(rest, 10)) ?? null;
-    }
-    return null;
+    const found = this.search(spec);
+    return found === 'ambiguous' ? null : found;
+  }
+
+  search(spec: string): JobEntry | 'ambiguous' | null {
+    if (spec === '') return null;
+    const word = spec.startsWith('%') ? spec.slice(1) : spec;
+    const at = (id: number | null): JobEntry | null => (id === null ? null : this.jobs.get(id) ?? null);
+    if (/^\d+$/.test(word)) return at(Number(word));
+    if (word === '' || word[0] === '%' || word[0] === '+') return at(this.currentId);
+    if (word[0] === '-') return at(this.previousId);
+    const text = word.slice(1).toLowerCase();
+    const matches = this.list().filter((job) => (word[0] === '?' ? job.command.toLowerCase().includes(text) : job.command.startsWith(word)));
+    return matches.length > 1 ? 'ambiguous' : matches[0] ?? null;
   }
 
   private peekPrevious(): number | null {

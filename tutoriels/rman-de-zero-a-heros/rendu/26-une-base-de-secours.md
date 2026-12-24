@@ -152,7 +152,7 @@ oracle@srv-ora:~$ rman target sys/oracle@refuge auxiliary sys/oracle@secours log
 DUPLICATE TARGET DATABASE FOR STANDBY
   FROM ACTIVE DATABASE DORECOVER NOFILENAMECHECK;
 FIN
-RMAN> 2> RMAN>
+RMAN> RMAN>
 oracle@srv-ora:~$ echo $?
 0
 oracle@srv-ora:~$ grep -E '^(Starting|Finished|database|media recovery)' /home/oracle/logs/secours.log
@@ -175,7 +175,6 @@ Avez-vous remarqué ce qui **manque**, par rapport au chapitre 25 ? Il n'y a pas
 
 ```console
 oracle@srv-ora:~$ grep -i standby /home/oracle/logs/secours.log
-RMAN> DUPLICATE TARGET DATABASE FOR STANDBY
    restore clone from service  'refuge' standby controlfile;
    sql clone 'alter database mount standby database';
 sql statement: alter database mount standby database
@@ -633,9 +632,9 @@ ARC0: Archival started
 STARTING ARCH PROCESSES COMPLETE
 Attempt to start background Managed Standby Recovery process
 Background Managed Standby Recovery process started
-Media Recovery Log /u01/app/oracle/archivelog/1_15_1255092676.dbf
+Media Recovery Log /u01/app/oracle/archivelog/1_15_1255092680.dbf
 Media Recovery Waiting for T-1.S-16
-Media Recovery Log /u01/app/oracle/archivelog/1_16_1255092676.dbf
+Media Recovery Log /u01/app/oracle/archivelog/1_16_1255092680.dbf
 Media Recovery Waiting for T-1.S-17
 
 10 rows selected.
@@ -686,11 +685,11 @@ connected to target database: ORCL (DBID=1603570525)
 RMAN> BACKUP ARCHIVELOG ALL;
 [... 27 lignes omises ...]
 Finished backup at 19-JAN-27
-[... 6 lignes omises ...]
+[... 5 lignes omises ...]
 RMAN> DELETE NOPROMPT ARCHIVELOG ALL;
 [... 6 lignes omises ...]
 RMAN-08120: warning: archived log not deleted, not yet applied by standby
-RMAN-08515: archived log file name=/u01/app/oracle/archivelog/1_17_1255092676.dbf thread=1 sequence=17
+RMAN-08515: archived log file name=/u01/app/oracle/archivelog/1_17_1255092680.dbf thread=1 sequence=17
 [... 120 lignes omises ...]
 Deleted 23 objects
 [... 2 lignes omises ...]
@@ -731,14 +730,14 @@ input datafile file number=00003 name=/u01/app/oracle/oradata/ORCL/undotbs01.dbf
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 input datafile file number=00008 name=/u01/app/oracle/oradata/ORCL/soins01.dbf
 [... 2 lignes omises ...]
-piece handle=/sauvegardes/ORCL_20270119_8r5cuigo_1_1.bkp tag=DEPUIS_SECOURS comment=NONE
+piece handle=/sauvegardes/ORCL_20270119_985cuih5_1_1.bkp tag=DEPUIS_SECOURS comment=NONE
 [... 2 lignes omises ...]
-piece handle=/sauvegardes/ORCL_20270119_8q5cuigo_1_1.bkp tag=DEPUIS_SECOURS comment=NONE
+piece handle=/sauvegardes/ORCL_20270119_975cuih5_1_1.bkp tag=DEPUIS_SECOURS comment=NONE
 [... 1 ligne omise ...]
 Finished backup at 19-JAN-27
 
 Starting Control File and SPFILE Autobackup at 19-JAN-27
-piece handle=/sauvegardes/c-1603570525-20270119-0b comment=NONE
+piece handle=/sauvegardes/c-1603570525-20270119-0d comment=NONE
 Finished Control File and SPFILE Autobackup at 19-JAN-27
 ```
 
@@ -771,8 +770,9 @@ ORA-16475: succeeded with warnings, check alert log for more details
 `TO STANDBY` signifie « je peux devenir secours ». La vérification a réussi, avec un avertissement. Allons le lire :
 
 ```console
-oracle@srv-ora:~$ tail -1 $ORACLE_BASE/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log
+oracle@srv-ora:~$ tail -2 $ORACLE_BASE/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log
 SWITCHOVER VERIFY WARNING: no standby redo logfiles configured. Standby redo logfiles are recommended configuration for physical standby database.
+ORA-16475 signalled during: ALTER DATABASE SWITCHOVER TO secours VERIFY...
 ```
 
 Oracle nous recommande des **journaux de secours** (*standby redo logs*). Avec eux, la base de secours reçoit le travail au fil de l'eau, sans attendre la fermeture du journal. C'est un très bon conseil pour une vraie production, et cela ne nous empêche pas de basculer :
@@ -998,15 +998,15 @@ SQL> SELECT standby_became_primary_scn FROM v$database;
 
 STANDBY_BECAME_PRIMARY_SCN
 --------------------------
-                   1001333
+                   1001357
 
 SQL> SELECT incarnation#, resetlogs_change#, status
   2    FROM v$database_incarnation ORDER BY incarnation# DESC FETCH FIRST 2 ROWS ONLY;
 
 INCARNATION# RESETLOGS_CHANGE# STATUS
 ------------ ----------------- -------
-          10           1001336 CURRENT
-           9           1001261 PARENT
+          10           1001360 CURRENT
+           9           1001267 PARENT
 ```
 
 **3.** `srv-ora` revient à la vie :
@@ -1039,7 +1039,7 @@ SELECT standby_became_primary_scn FROM v$database;
 FIN
 )
 oracle@srv-ora:~$ echo "retour au SCN $SCN"
-retour au SCN                    1001333
+retour au SCN                    1001357
 oracle@srv-ora:~$ sqlplus -s / as sysdba <<FIN
 FLASHBACK DATABASE TO SCN $SCN;
 ALTER DATABASE CONVERT TO PHYSICAL STANDBY;
@@ -1157,7 +1157,7 @@ connected to target database: ORCL (DBID=1603570525)
 RMAN> BACKUP DATABASE PLUS ARCHIVELOG;
 [... 68 lignes omises ...]
 Starting Control File and SPFILE Autobackup at 19-JAN-27
-piece handle=/sauvegardes/c-1603570525-20270119-0c comment=NONE
+piece handle=/sauvegardes/c-1603570525-20270119-0e comment=NONE
 Finished Control File and SPFILE Autobackup at 19-JAN-27
 ```
 

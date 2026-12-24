@@ -1,10 +1,10 @@
 /**
  * Unit tests — systemctl show / get-default / set-property / mask.
  *
- * The debug transcript returned "Unknown command verb show." and
- * "...get-default.", so the service config display side of the
- * set/show pattern was dead. These verbs must now work and reflect
- * writes (set-property → show).
+ * The texts are those of systemd 249 (systemctl-show.c, bus-unit-util.c):
+ * an unknown unit still answers with its stub's values (`MainPID=0`), a
+ * quota is shown as `CPUQuotaPerSecUSec=`, and an unknown or malformed
+ * assignment is refused by systemctl itself.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -41,9 +41,9 @@ describe('systemctl show', () => {
     expect(out).toContain('FragmentPath=');
   });
 
-  it('show on an unknown unit prints empty values, exit 0', () => {
+  it('show on an unknown unit prints the values of its stub, exit 0', () => {
     const out = exec.execute('systemctl show -p MainPID nope');
-    expect(out.trim()).toBe('MainPID=');
+    expect(out.trim()).toBe('MainPID=0');
   });
 
   it('a bare option invocation lists units instead of erroring', () => {
@@ -59,18 +59,18 @@ describe('systemctl set-property → show (set/show)', () => {
 
   it('a set property is reflected by show', () => {
     exec.execute('systemctl set-property cron CPUQuota=50%');
-    expect(exec.execute('systemctl show -p CPUQuota cron').trim())
-      .toBe('CPUQuota=50%');
+    expect(exec.execute('systemctl show -p CPUQuotaPerSecUSec cron').trim())
+      .toBe('CPUQuotaPerSecUSec=500ms');
   });
 
   it('rejects an unknown property', () => {
     expect(exec.execute('systemctl set-property cron CleInconnue=1'))
-      .toContain('unknown property');
+      .toBe('Unknown assignment: CleInconnue=1');
   });
 
   it('rejects a malformed value', () => {
     expect(exec.execute('systemctl set-property cron CPUQuota=abc'))
-      .toContain('Failed to parse');
+      .toBe("CPU quota 'abc' invalid.");
   });
 });
 

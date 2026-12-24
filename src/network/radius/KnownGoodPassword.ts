@@ -2,7 +2,7 @@ import { md5 } from '@/crypto/hash/md5';
 import { sha1 } from '@/crypto/hash/sha1';
 import { sha224, sha256 } from '@/crypto/hash/sha256';
 import { sha384, sha512 } from '@/crypto/hash/sha512';
-import { base64ToBytes, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
+import { base64ToBytes, concatBytes, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
 import { verifyCrypt } from '@/crypto/passwords';
 import { ntPasswordHash } from './mschapv2';
 
@@ -44,13 +44,6 @@ function normalise(value: string, minimum: number): Uint8Array {
   return utf8ToBytes(value);
 }
 
-function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
-  const out = new Uint8Array(a.length + b.length);
-  out.set(a);
-  out.set(b, a.length);
-  return out;
-}
-
 function equal(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
   let difference = 0;
@@ -66,9 +59,9 @@ function verifierFor(kind: Kind, value: string): (clear: string) => boolean {
   const known = normalise(value, MINIMUM_LENGTH[kind] ?? 0);
   switch (kind) {
     case 'md5': return (clear) => known.length === 16 && equal(md5(utf8ToBytes(clear)), known);
-    case 'smd5': return (clear) => known.length > 16 && equal(md5(concat(utf8ToBytes(clear), known.subarray(16))), known.subarray(0, 16));
+    case 'smd5': return (clear) => known.length > 16 && equal(md5(concatBytes([utf8ToBytes(clear), known.subarray(16)])), known.subarray(0, 16));
     case 'sha': return (clear) => known.length === 20 && equal(sha1(utf8ToBytes(clear)), known);
-    case 'ssha': return (clear) => known.length > 20 && equal(sha1(concat(utf8ToBytes(clear), known.subarray(20))), known.subarray(0, 20));
+    case 'ssha': return (clear) => known.length > 20 && equal(sha1(concatBytes([utf8ToBytes(clear), known.subarray(20)])), known.subarray(0, 20));
     case 'nt': return (clear) => known.length === 16 && equal(ntPasswordHash(clear), known);
     default: {
       const digest = SHA2_BY_LENGTH[known.length];

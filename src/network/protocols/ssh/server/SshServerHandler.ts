@@ -46,7 +46,7 @@ import { certificateKeyEvidence, certificateOfMaterial } from './UserCertificate
 import {
   keygenBlobDigest, keygenKeyFacts, keygenPrivateKey, sshPublicKeyBlob, sshPublicKeyFromBlob,
 } from '@/network/devices/linux/network/SshKeygenMaterial';
-import { base64ToBytes, bytesToBase64, bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
+import { base64ToBytes, bytesToBase64, bytesToFileText, fileTextToBytes, concatBytes } from '@/crypto/encoding';
 import {
   SshTransport, transportLink, type SshServerHostKey, type SshTransportConfig,
 } from '../transport/SshTransport';
@@ -109,9 +109,7 @@ class ChannelLines {
 }
 
 function decodeStdin(chunks: readonly Uint8Array[]): string {
-  const merged = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.length, 0));
-  let at = 0;
-  for (const chunk of chunks) { merged.set(chunk, at); at += chunk.length; }
+  const merged = concatBytes(chunks);
   return bytesToFileText(merged);
 }
 
@@ -878,7 +876,7 @@ export class SshServerHandler {
     const rootAllowed = this.ctx.rootMayLogIn?.('password') ?? this.ctx.config.permitRootLogin;
     if (user === 'root' && method !== 'publickey' && !rootAllowed) {
       if (passwordBacked && !credentialless && !challenge) {
-        await this.ctx.auth.refuseThroughPam?.(user, password, peer);
+        await this.ctx.auth.authenticateDecoy?.(user, password, peer);
       }
       this.eventBus.emit({
         kind: 'auth_failure',
@@ -894,6 +892,9 @@ export class SshServerHandler {
 
     const policyRefusal = userExists ? this.ctx.userPolicyRefusal?.(user, clientIp) ?? null : null;
     if (policyRefusal !== null) {
+      if (passwordBacked && !credentialless && !challenge) {
+        await this.ctx.auth.authenticateDecoy?.(user, password, peer);
+      }
       this.eventBus.emit({
         kind: 'auth_failure',
         port: this.ctx.clientPort?.(clientIp),
@@ -918,7 +919,7 @@ export class SshServerHandler {
 
     if (!userExists) {
       if (passwordBacked && !credentialless && !challenge) {
-        await this.ctx.auth.refuseThroughPam?.(user, password, peer);
+        await this.ctx.auth.authenticateDecoy?.(user, password, peer);
       }
       this.eventBus.emit({
         kind: 'auth_failure',

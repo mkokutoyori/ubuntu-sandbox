@@ -18,7 +18,7 @@
 
 
 import type { StartupOutcome } from '../security/audit/InstanceLifecycleAudit';
-import { getSqlPlusColumnWidthMode } from './SqlPlusColumnWidthMode';
+import { getSqlPlusColumnWidthMode } from '@/store/sqlPlusColumnWidthMode';
 import { PARAMETER_NAME_LENGTH, PARAMETER_TYPE_NAME_LENGTH, PARAMETER_TYPE_NAMES, PARAMETER_VALUE_LENGTH, paramType, effectiveParameterValues, parameterBytes, parameterDisplay } from '../views/_params';
 import { hostBannerTime, hostNowDate, hostNowMs, withHostClock, type OracleHostClock } from '../time/OracleHostClock';
 
@@ -28,7 +28,7 @@ import { OracleExecutor } from '../OracleExecutor';
 import { through, settle } from '../../engine/executor/Continuation';
 import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '../security/types';
 import type { AdministrativeRole } from '../security/OracleSession';
-import type { ResultSet, ColumnMeta } from '../../engine/executor/ResultSet';
+import { anonymousBlockFailed, type ResultSet, type ColumnMeta } from '../../engine/executor/ResultSet';
 import { ORACLE_CONFIG, ORACLE_ERRORS, diagnosticHome, oracleError, oracleErrorCode, sessionTraceFileName } from '../OracleConfig';
 import { archiveLogListDestination, localArchiveDestination } from '../storage/ArchivedLogNaming';
 import { anonymousBlockOfExecute } from '../cursor/cursorLifecycle';
@@ -80,7 +80,7 @@ import { binaryFloatingLiteral, binaryFloatingTypeNamed } from '../functions/bin
 import { LocatedStatementFailure, locateStatementError } from './ErrorPosition';
 import { dictionaryColumns, relationCatalogOf, relationColumns, type DescribedColumn } from './RelationColumns';
 import type { DirectPathReply, DirectPathRequest } from '../sqlloader/DirectPathLoad';
-import { describeObject, type DescribedArgument, type DescribedObject, type DescribedSubprogram } from './DescribeObject';
+import { describedColumnsTable, describeObject, type DescribedArgument, type DescribedObject, type DescribedSubprogram } from './DescribeObject';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { blanksToTabs } from './TerminalTabs';
 import { scanSubstitutions, verifyListing, type ScannedText } from './SqlPlusSubstitution';
@@ -1991,7 +1991,7 @@ export class SQLPlusSession {
           if (this.settings.feedback) feedbackLines.push('', ...(result.rows.length >= this.settings.feedbackRows ? [result.rows.length === 1 ? '1 row selected.' : `${result.rows.length} rows selected.`, ''] : []));
         }
       } else if (result.report !== undefined) {
-        output.push(...instanceReportLines(result.report));
+        output.push(...instanceReportLines(result.report).map((line) => (ORACLE_ERROR_LINE.test(line) ? this.wrapErrorMessage(line) : line)));
       } else if (result.message) {
         const failedBlock = this.blockErrorLines(sentToServer, result.message);
         if (failedBlock) {
@@ -2083,7 +2083,7 @@ export class SQLPlusSession {
     const source = this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource.written : sql;
     const executed = anonymousBlockOfExecute(source);
     if (executed === null && !/^\s*(?:DECLARE|BEGIN)\b/i.test(source)) return null;
-    if (!/^(?:ORA|PLS)-\d+/.test(message) || message.endsWith('PL/SQL procedure successfully completed.')) return null;
+    if (!anonymousBlockFailed(message)) return null;
     const lines = executed !== null ? [executed] : source.replace(/\s+$/, '').split('\n');
     const position = /^ORA-06550: line (\d+), column (\d+)/.exec(message);
     const line = position ? Math.min(Math.max(Number(position[1]), 1), lines.length) : 1;
@@ -3063,35 +3063,7 @@ export class SQLPlusSession {
 
   /** Render a column list in classic SQL*Plus DESCRIBE format. */
   private formatDescribe(cols: ReadonlyArray<DescribedColumn>): SQLPlusResult {
-    const output: string[] = [];
-    const typeWidth = Math.max(1, Math.round(0.4 * (this.settings.linesize - 11)));
-    const nameWidth = Math.max(1, this.settings.linesize - 11 - typeWidth);
-    const numbered = this.settings.describeLinenum;
-    const lead = numbered ? ' '.repeat(11) : ' ';
-    const shownNameWidth = numbered ? nameWidth - 10 : nameWidth;
-    output.push(`${lead}${padToWidth('Name', shownNameWidth + 1)}Null?    Type`);
-    output.push(`${lead}${'-'.repeat(shownNameWidth)} -------- ${'-'.repeat(typeWidth)}`);
-    let lineNumber = 0;
-    for (const col of cols) {
-      lineNumber++;
-      const nullable = col.nullable ? '' : 'NOT NULL';
-      let typeStr = col.type;
-      if (col.type.startsWith('INTERVAL')) {
-        typeStr = col.type;
-      } else if (col.type.startsWith('TIMESTAMP') && col.precision !== undefined) {
-        typeStr = col.type.replace('TIMESTAMP', `TIMESTAMP(${col.precision})`);
-      } else if (col.precision !== undefined) {
-        if (col.scale !== undefined && col.scale !== 0) typeStr += `(${col.precision},${col.scale})`;
-        else typeStr += col.charSemantics ? `(${col.precision} CHAR)` : `(${col.precision})`;
-      } else if (col.type === 'NUMBER' && col.scale !== undefined && col.scale !== 0) {
-        typeStr += `(38,${col.scale})`;
-      }
-      if (col.type === 'UROWID' && (col.precision === undefined || col.precision === 4000)) typeStr = 'ROWID';
-      const prefix = numbered ? `${String(lineNumber).padStart(5)}      ` : ' ';
-      const typeLines = Array.from({ length: Math.max(1, Math.ceil(typeStr.length / typeWidth)) }, (_, i) => typeStr.slice(i * typeWidth, (i + 1) * typeWidth));
-      output.push(`${prefix}${padToWidth(col.name, shownNameWidth + 1)}${padToWidth(nullable, 9)}${typeLines[0]}`);
-      for (const continuation of typeLines.slice(1)) output.push(`${prefix.replace(/\S/g, ' ')}${' '.repeat(shownNameWidth + 1 + 9)}${continuation}`);
-    }
+    const output = describedColumnsTable(cols, this.settings.linesize, this.settings.describeLinenum);
     return { output: [...this.displayed(output, 'tabbed'), ''], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
 

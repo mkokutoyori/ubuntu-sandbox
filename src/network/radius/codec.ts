@@ -4,7 +4,7 @@
  * `authenticators.ts`; this module only turns a `RadiusPacket` into the
  * exact bytes a real NAS/server would put on the wire, and back.
  */
-import { bytesToHex, bytesToUtf8, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
+import { bytesToHex, bytesToUtf8, concatBytes, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
 import { IPv6Address } from '../core/types';
 import {
   RADIUS_CODE, RADIUS_ATTR,
@@ -321,10 +321,3 @@ function bytesToUint32(bytes: Uint8Array): number {
   return ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0;
 }
 
-function concatBytes(chunks: Uint8Array[]): Uint8Array {
-  const total = chunks.reduce((sum, c) => sum + c.length, 0);
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const c of chunks) { out.set(c, offset); offset += c.length; }
-  return out;
-}

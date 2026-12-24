@@ -14,7 +14,6 @@
 
 import type { Errno } from '@/network/core/Errno';
 import { simulationNowMs } from '../../core/SystemClock';
-import { kernelHostname } from './KernelHostname';
 import { VirtualFileSystem } from './VirtualFileSystem';
 import { uptimeHeader } from './system/SystemInfo';
 import type { IEventBus } from '@/events/EventBus';
@@ -26,9 +25,7 @@ import {
 } from './iam/LinuxUserAccount';
 import { LinuxGroup, type GroupEntry } from './iam/LinuxGroup';
 import type { LinuxIamDomainEvent } from './iam/events';
-import { LoginDefs, loginDefsValue } from './iam/fs/LoginDefs';
-import { strtolWhole } from '../../core/CRuntime';
-import { UseraddDefaults } from './iam/fs/UseraddDefaults';
+import { LoginDefs } from './iam/fs/LoginDefs';
 import { IamFilesystem } from './iam/fs/IamFilesystem';
 import { IAM_PATHS } from './iam/fs/IamPaths';
 import { BASE_GROUP_MASTER, BASE_PASSWD_MASTER } from './iam/fs/UbuntuAccountFiles';
@@ -59,9 +56,6 @@ import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 // Re-export the structural contracts so existing importers keep working.
 export type { UserEntry } from './iam/LinuxUserAccount';
 export type { GroupEntry } from './iam/LinuxGroup';
-
-/** Default primary GID used by `useradd -N` (no user-private group). */
-const DEFAULT_USER_GID = 100;
 
 /**
  * Options accepted by {@link LinuxUserManager.useradd}.
@@ -107,6 +101,7 @@ export interface ShadowToolEnvironment {
   processOf(uid: number): number | null;
   openLog(): (program: string, priority: 'info' | 'warning' | 'err', message: string) => void;
   moveLastLogin(from: number, to: number): void;
+  resetLastLogin(uid: number): void;
   runCommand(path: string, args: readonly string[]): void;
   authenticate(service: string, user: string, ask: (prompt: string) => string | null): PamVerdict;
   changePasswordThroughPam(service: string, name: string, password: string): PamVerdict;
@@ -116,7 +111,7 @@ export interface ShadowToolCaller { readonly uid: number; readonly name: string;
 
 const ADMITTED: PamVerdict = { messages: [], failure: null };
 const UNATTENDED: ShadowToolEnvironment = {
-  callingPid: () => 1, workingDirectory: () => '/', processOf: () => null, openLog: () => () => {}, moveLastLogin: () => {}, runCommand: () => {},
+  callingPid: () => 1, workingDirectory: () => '/', processOf: () => null, openLog: () => () => {}, moveLastLogin: () => {}, resetLastLogin: () => {}, runCommand: () => {},
   authenticate: () => ADMITTED, changePasswordThroughPam: () => ADMITTED,
 };
 const ROOT_CALLER: ShadowToolCaller = { uid: 0, name: 'root', tty: null };
@@ -141,8 +136,6 @@ export class LinuxUserManager {
 
   /** System-wide policy (`/etc/login.defs`) — drives UID/GID allocation. */
   private readonly loginDefs: LoginDefs;
-  /** `useradd` fallback defaults (`/etc/default/useradd`). */
-  private readonly useraddDefaults: UseraddDefaults;
   /** Keeps the on-disk account database, config and spools coherent. */
   private readonly iamFs: IamFilesystem;
   /**
@@ -154,7 +147,6 @@ export class LinuxUserManager {
 
   constructor(private vfs: VirtualFileSystem) {
     this.loginDefs = LoginDefs.defaults();
-    this.useraddDefaults = UseraddDefaults.defaults();
     this.iamFs = new IamFilesystem(vfs);
     this.passwordPolicy = PasswordPolicy.defaults();
     this.initDefaults();
@@ -163,11 +155,6 @@ export class LinuxUserManager {
   /** The system login policy (`/etc/login.defs`). */
   getLoginDefs(): LoginDefs {
     return this.loginDefs;
-  }
-
-  /** The `useradd` fallback defaults (`/etc/default/useradd`). */
-  getUseraddDefaults(): UseraddDefaults {
-    return this.useraddDefaults;
   }
 
   /** The host's password policy (quality / aging / lockout). */
@@ -199,7 +186,7 @@ export class LinuxUserManager {
       workingDirectory: () => environment.workingDirectory(),
       caller: () => caller,
       processOf: (uid) => environment.processOf(uid),
-      log: environment.openLog(),
+      log: this.syslogAbsent ? () => {} : environment.openLog(),
       lockRefusal: (program, path, setuid) => {
         if (caller.uid !== 0 && !setuid) return `${program}: Permission denied.\n${program}: cannot lock ${path}; try again later.`;
         return this.iamFs.accountFileRefusal(program, path, environment.callingPid());
@@ -207,6 +194,7 @@ export class LinuxUserManager {
       publish: (event) => this.publish(event),
       createMailbox: (path, uid, gid) => { createMailbox(this.vfs, path, { uid, gid }); },
       moveLastLogin: (from, to) => environment.moveLastLogin(from, to),
+      resetLastLogin: (uid) => environment.resetLastLogin(uid),
       runCommand: (path, args) => environment.runCommand(path, args),
       authenticate: (service, ask) => environment.authenticate(service, caller.name, ask),
       changePasswordThroughPam: (service, name, password) => {
@@ -220,6 +208,18 @@ export class LinuxUserManager {
     const result = run(this.toolHost(caller));
     this.reloadIfChanged();
     return result;
+  }
+
+  private syslogAbsent = false;
+
+  whileSyslogIsAbsent<T>(work: () => T): T {
+    const outer = this.syslogAbsent;
+    this.syslogAbsent = true;
+    try {
+      return work();
+    } finally {
+      this.syslogAbsent = outer;
+    }
   }
 
   private refusalOf(run: (host: ShadowToolHost) => ShadowToolResult): string {
@@ -252,7 +252,7 @@ export class LinuxUserManager {
     for (const line of BASE_GROUP_MASTER.split('\n')) {
       const [name, , gid] = line.split(':');
       if (name === undefined || name === '') continue;
-      this.addGroup(new LinuxGroup({ name, gid: Number(gid), systemGroup: true }));
+      this.addGroup(new LinuxGroup({ name, gid: Number(gid), password: '*', systemGroup: true }));
     }
     for (const account of SERVER_ACCOUNT_SEED.accounts) {
       this.addUser(new LinuxUserAccount({ ...account, password: '*', locked: false, systemAccount: true }));
@@ -262,7 +262,7 @@ export class LinuxUserManager {
 
     // Seed the policy / defaults configuration and the skeleton directory,
     // the PAM password-policy stack, then materialise the account database.
-    this.iamFs.seedConfiguration(this.loginDefs, this.useraddDefaults);
+    this.iamFs.seedConfiguration(this.loginDefs);
     this.iamFs.seedPasswordPolicy();
     this.syncToFilesystem();
   }
@@ -678,7 +678,7 @@ export class LinuxUserManager {
     this.syncToFilesystem();
     this.publish({
       topic: 'linux.iam.user.password-changed',
-      payload: { deviceId: this.deviceId, username, uid: user.uid, disabled: false },
+      payload: { deviceId: this.deviceId, username, uid: this.users.get(username)!.uid, disabled: false },
     });
     return '';
   }

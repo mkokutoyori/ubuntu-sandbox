@@ -78,6 +78,11 @@ export class UtmpSync {
     this.ensure(BTMP_PATH, 0o660);
   }
 
+  beginBoot(at: Date): void {
+    this.writeFile(UTMP_PATH, []);
+    this.appendRebootMark(at);
+  }
+
   appendRebootMark(at: Date): void {
     const boot = new Utmpx();
     boot.type = UT.BOOT_TIME;

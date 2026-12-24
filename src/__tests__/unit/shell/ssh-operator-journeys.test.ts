@@ -289,7 +289,7 @@ describe('SSH operator journeys — multi-step end-to-end scenarios', () => {
 
   test('§J09 — Disaster recovery: power-off server, fail, power-on, reconnect, verify state', async () => {
     const { winA, linuxSrv } = await buildLan();
-    await linuxSrv.executeCommand('echo persistent > /tmp/state.txt');
+    await linuxSrv.executeCommand('echo persistent > /var/tmp/state.txt');
     linuxSrv.powerOff();
     const t = new WindowsTerminalSession('t', winA);
     await t.init();
@@ -297,7 +297,7 @@ describe('SSH operator journeys — multi-step end-to-end scenarios', () => {
     expectAnyLine(t, /No route to host/);
     linuxSrv.powerOn();
     await winSshLogin(t, 'ssh alice@10.0.0.3', 'alice');
-    await typeSub(t, 'cat /tmp/state.txt');
+    await typeSub(t, 'cat /var/tmp/state.txt');
     expectAnyLine(t, /persistent/);
   });
 

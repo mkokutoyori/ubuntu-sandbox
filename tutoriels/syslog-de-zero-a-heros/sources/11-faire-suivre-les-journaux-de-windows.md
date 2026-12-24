@@ -252,7 +252,7 @@ Windows a en effet une **stratégie d'exécution**, qui décide quels scripts Po
 
 {{step:ch11-strategie}}
 
-Sur un Windows Server, la stratégie par défaut est `RemoteSigned` : un script écrit sur la machine elle-même peut tourner librement, mais un script venu d'Internet doit être **signé** par son auteur. Le nôtre a été écrit sur place, il passe. La liste montre où cette stratégie pourrait être réglée (par une stratégie de groupe, pour l'utilisateur, pour toute la machine...) ; partout `Undefined`, c'est donc la valeur par défaut qui s'applique.
+À l'installation, PowerShell 7 choisit `RemoteSigned` pour toute la machine : un script écrit sur la machine elle-même peut tourner librement, mais un script venu d'Internet doit être **signé** par son auteur. Le nôtre a été écrit sur place, il passe. La liste montre tous les endroits où cette stratégie peut être réglée, du plus prioritaire au moins prioritaire : par une stratégie de groupe (`MachinePolicy` et `UserPolicy`), pour le PowerShell en cours, pour l'utilisateur, et enfin pour toute la machine. Le premier qui n'est pas `Undefined` gagne : ici, le dernier de la liste.
 
 ### Le message de la tâche, sur le fil
 

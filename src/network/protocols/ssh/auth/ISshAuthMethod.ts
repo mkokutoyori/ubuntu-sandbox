@@ -45,7 +45,7 @@ export interface KeyboardInteractiveChallenge extends KeyboardInteractiveRound {
 export interface ISshAuthContext {
   checkPassword(user: string, password: string): boolean;
   checkPasswordAsync?(user: string, password: string, peer?: SshPeer): Promise<boolean>;
-  refuseThroughPam?(user: string, password: string, peer?: SshPeer): Promise<void>;
+  authenticateDecoy?(user: string, password: string, peer?: SshPeer): Promise<void>;
   checkPublicKey(user: string, publicKey: string): boolean;
   checkPublicKeyAsync?(user: string, publicKey: string): Promise<boolean>;
   getAttemptsRemaining(): number;

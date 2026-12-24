@@ -268,6 +268,7 @@ export class FortiShell {
 
   private readonly tree: FortiConfigTree;
   private readonly nav: FortiNavigator;
+  private committedDevice: FortiCommitDevice | null = null;
   private readonly socle: FortiSocle;
   private readonly diagnostics = new FortiDiagnostics();
   private declareLocalCertificate(
@@ -293,12 +294,13 @@ export class FortiShell {
     const spec = this.tree.spec(['vpn', 'certificate', 'local']);
     if (!spec) return;
     const store = this.fw.getCertificateStore();
-    this.tree.seedOnFirstRead(spec, () => {
+    this.tree.seedOnFirstRead(spec, store.localNames(), () => {
       for (const name of store.localNames()) {
-        const entry = store.local(name);
-        if (!entry || entry.source !== 'factory') continue;
-        this.declareLocalCertificate(
-          name, entry.certificatePem, entry.privateKeyPem, 'factory');
+        if (!store.isFactoryLocal(name)) continue;
+        const object = this.tree.table(spec).ensure(name);
+        object.setOnFirstRead('certificate', () => store.local(name)?.certificatePem ?? '');
+        object.setOnFirstRead('private-key', () => store.local(name)?.privateKeyPem ?? '');
+        object.set('source', ['factory']);
       }
     });
   }
@@ -352,7 +354,7 @@ export class FortiShell {
       validator,
       commitContext: () => this.commitContext(),
       onConfigured: (change) => {
-        this.logConfigurationChange(change);
+        if (!this.fw.isRestoringConfiguration()) this.logConfigurationChange(change);
         this.fw.refreshLiveState();
       },
       expandVariables: (value) => this.expandVariables(value),
@@ -1023,6 +1025,11 @@ export class FortiShell {
   }
 
   private commitDevice(): FortiCommitDevice {
+    this.committedDevice ??= this.buildCommittedDevice();
+    return this.committedDevice;
+  }
+
+  private buildCommittedDevice(): FortiCommitDevice {
     const device = buildCommitDevice(this.fw, this.tree);
     return {
       ...device,
@@ -1056,8 +1063,7 @@ export class FortiShell {
       const spec = this.tree.spec(path);
       for (const name of spec?.predefined ?? []) push(name, 'Predefined object.');
 
-      const table = this.tree.existingTable(path);
-      for (const key of table?.keys() ?? []) push(key, `Configured ${path[1] ?? target}.`);
+      for (const key of this.tree.existingKeys(path)) push(key, `Configured ${path[1] ?? target}.`);
 
       if (target === 'system interface') {
         for (const port of this.fw.getPortNames()) push(port, 'Physical interface.');

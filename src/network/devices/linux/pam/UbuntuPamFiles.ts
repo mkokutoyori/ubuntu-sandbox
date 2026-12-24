@@ -189,6 +189,20 @@ const PAM_D_NEWUSERS = [
   '',
 ].join('\n');
 
+const PAM_D_ATD = [
+  '#',
+  '# The PAM configuration file for the at daemon',
+  '#',
+  '',
+  '@include common-auth',
+  '@include common-account',
+  'session    required   pam_loginuid.so',
+  '@include common-session-noninteractive',
+  'session    required   pam_limits.so',
+  'auth\trequired\tpam_env.so user_readenv=1',
+  '',
+].join('\n');
+
 const PAM_D_OTHER = [
   '#',
   '# /etc/pam.d/other - specify the PAM fallback behaviour',
@@ -1280,6 +1294,7 @@ export interface UbuntuPamFile {
 }
 
 export const UBUNTU_PAM_FILES: readonly UbuntuPamFile[] = [
+  { path: '/etc/pam.d/atd', content: PAM_D_ATD, mode: 0o644 },
   { path: '/etc/pam.d/chfn', content: PAM_D_CHFN, mode: 0o644 },
   { path: '/etc/pam.d/chpasswd', content: PAM_D_CHPASSWD, mode: 0o644 },
   { path: '/etc/pam.d/chsh', content: PAM_D_CHSH, mode: 0o644 },

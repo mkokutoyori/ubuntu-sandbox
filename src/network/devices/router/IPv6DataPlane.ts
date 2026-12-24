@@ -16,7 +16,7 @@ import { stampUdpChecksum } from '../../layers/transport/UdpChecksum';
 import { selectIpv6SourceAddress } from '../../layers/internet/Ipv6Egress';
 import { ipv6PacketBytes } from '../../layers/internet/Ipv6Ingress';
 import { MTU } from '../../core/constants';
-import { ICMPV6_UNREACH_PORT, mayGenerateICMPv6Error } from '../../core/IcmpErrors';
+import { ICMPV6_UNREACH_PORT, icmpv6ErrorLength, mayGenerateICMPv6Error } from '../../core/IcmpErrors';
 import {
   IPv6Address, IPv6Packet, ICMPv6Packet, MACAddress, UDPPacket,
   NDPNeighborSolicitation, NDPNeighborAdvertisement, NDPRouterSolicitation,
@@ -1172,7 +1172,7 @@ export class IPv6DataPlane {
       IP_PROTO_ICMPV6,
       this.defaultHopLimit,
       icmpError,
-      48,
+      icmpv6ErrorLength(offendingPkt),
     );
 
     // Routed for the same reason the echo reply is: a Hop Limit Exceeded

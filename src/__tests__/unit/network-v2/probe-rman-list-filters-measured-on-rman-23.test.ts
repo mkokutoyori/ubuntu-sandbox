@@ -46,7 +46,7 @@ describe('filters combine in any order (list backup [of scope] [summary] then ta
     ["list backup completed after 'sysdate-1' tag 'NOSUCH';", false],
   ])('%s', (statement, lists) => {
     const out = batch("backup database tag 'T1';", statement);
-    const after = out.slice(out.lastIndexOf(`RMAN> ${statement}`));
+    const after = out.slice(out.indexOf('Finished backup'));
     expect(after.includes('List of Backup Sets')).toBe(lists);
     if (!lists) expect(after).toContain('specification does not match any backup in the repository');
   });

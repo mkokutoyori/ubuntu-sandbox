@@ -5,13 +5,14 @@ describe('at — deferred jobs fire on the simulated clock', () => {
   let exec: LinuxCommandExecutor;
   beforeEach(() => { exec = new LinuxCommandExecutor(true); });
 
-  it('a job scheduled for now+1min runs only once the clock reaches it', () => {
+  it('a job scheduled for now+1min runs at the start of the next minute', () => {
+    const secondsLeft = 60 - exec.simulatedDate().getSeconds();
     exec.execute("echo 'echo done > /tmp/at1.txt' | at now + 1 minute");
     expect(exec.execute('atq')).toMatch(/^\d+\s/m);
     expect(exec.execute('ls /tmp/at1.txt')).toMatch(/No such file/);
 
-    exec.advanceTime(59_000);
-    expect(exec.execute('ls /tmp/at1.txt')).toMatch(/No such file/);
+    if (secondsLeft > 1) exec.advanceTime((secondsLeft - 1) * 1000);
+    if (secondsLeft > 1) expect(exec.execute('ls /tmp/at1.txt')).toMatch(/No such file/);
 
     exec.advanceTime(2_000);
     expect(exec.execute('cat /tmp/at1.txt')).toContain('done');

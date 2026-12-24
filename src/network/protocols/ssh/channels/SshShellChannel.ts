@@ -1,5 +1,5 @@
 import type { CompletionItem } from '@/terminal/completion/sql/types';
-import { bytesToUtf8 } from '@/crypto/encoding';
+import { bytesToUtf8, concatBytes } from '@/crypto/encoding';
 import { AGENT_FORWARDING_REQUEST } from '../agent/AgentWire';
 import type { EditorKeyInput } from '@/network/devices/linux/editors/EditorKeyInput';
 import type { EditorView } from '@/network/devices/linux/editors/EditorView';
@@ -23,16 +23,6 @@ interface PendingLine {
   readonly resolve: (result: ExecResult) => void;
   chunks: Uint8Array[];
   streaming: boolean;
-}
-
-function joinBytes(chunks: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.length, 0));
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.length;
-  }
-  return out;
 }
 
 const QUIET_TURNS_BEFORE_SETTLED = 12;
@@ -306,7 +296,7 @@ export class SshShellChannel
     const pending = this.pendingLine;
     this.pendingLine = null;
     if (pending === null) return;
-    const bytes = joinBytes(pending.chunks);
+    const bytes = concatBytes(pending.chunks);
     const stdout = lineFeeds(bytesToUtf8(bytes.subarray(0, summary.stdoutBytes)));
     const stderr = lineFeeds(bytesToUtf8(bytes.subarray(summary.stdoutBytes, summary.stdoutBytes + summary.stderrBytes)));
     const result: ExecResult = {

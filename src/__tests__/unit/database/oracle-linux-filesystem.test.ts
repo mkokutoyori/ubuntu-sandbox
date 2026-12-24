@@ -283,7 +283,7 @@ describe('Group 4: Dynamic state synchronization to VFS', () => {
 
     const afterShutdown = await server.executeCommand(`cat ${alertPath}`);
     expect(afterShutdown).toContain('Shutting down');
-    expect(afterShutdown).toContain('shut down');
+    expect(afterShutdown).toContain('Instance shutdown complete');
 
     // Restart
     db.instance.startup();

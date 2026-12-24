@@ -7,6 +7,8 @@
  * Measured before (git stash push -u -- src/network): 6 of the 7 cases fall. systemctl printed the text of nginx itself, a reload of a stopped
  * unit had a message systemd does not have, and reload-or-restart, try-restart and their aliases were unknown verbs.
  * Passes either way: the witness (a valid configuration is reloaded in silence).
+ * The eighth case came later: src/core/execute.c exec_context_init/exec_params give the output of a service the priority LOG_DAEMON|LOG_INFO
+ * (SyslogLevel= defaults to info), so the words of nginx are info and only the job result is err. It falls on the parent commit.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -38,6 +40,15 @@ describe('systemctl and a daemon that refuses its configuration', () => {
     expect((await run('systemctl restart nginx; echo $?')).trim())
       .toBe(`Job for nginx.service failed because the control process exited with error code.\n${DETAILS}\n1`);
     expect(await run('journalctl -u nginx --no-pager')).toMatch(/nginx: configuration file \/etc\/nginx\/nginx\.conf test failed\n.*Control process exited, code=exited, status=1\/FAILURE/);
+  });
+
+  it('the words of the daemon are journaled at the level info, the failure of the job at the level err', async () => {
+    await run('echo "foo;" > /etc/nginx/conf.d/x.conf');
+    await run('systemctl restart nginx');
+    const errors = await run('journalctl -u nginx -p err --no-pager');
+    expect(errors).toContain('Failed to start A high performance web server');
+    expect(errors).not.toContain('[emerg]');
+    expect(await run('journalctl -u nginx -p info --no-pager')).toContain('nginx: [emerg] unknown directive "foo"');
   });
 
   it('apache2 answers the same way, through apachectl', async () => {

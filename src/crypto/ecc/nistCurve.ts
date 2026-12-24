@@ -1,5 +1,6 @@
 import type { HashAlgorithm } from '../hash';
 import { hmac } from '@/crypto/mac';
+import { concatBytes } from '@/crypto/encoding';
 
 export interface CurvePoint { readonly x: bigint; readonly y: bigint }
 
@@ -149,11 +150,7 @@ export class NistCurve {
   nonce(privateScalar: bigint, messageHash: Uint8Array): bigint {
     const drbgHash = this.hash;
     const hm = (key: Uint8Array, ...parts: Uint8Array[]): Uint8Array => {
-      let total = 0;
-      for (const part of parts) total += part.length;
-      const message = new Uint8Array(total);
-      let at = 0;
-      for (const part of parts) { message.set(part, at); at += part.length; }
+      const message = concatBytes(parts);
       return hmac(drbgHash, key, message);
     };
     const x = bigToBytes(privateScalar, this.fieldBytes);

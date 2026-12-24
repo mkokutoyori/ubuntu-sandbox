@@ -1,356 +1,437 @@
+import { civilUtcMs } from './CivilUtc';
+import { dateTokens, type DateToken, type LocalZoneName, type Meridian, type RelativeUnit } from './GnuDateTokens';
 import { TimeZone } from './TimeZone';
-import { partsAt, utcMsForLocal } from './TimeZoneRegistry';
+import { isDaylightSavingAt, offsetSecondsAt, partsAt, utcMsForLocal } from './TimeZoneRegistry';
 
 export interface GnuDateContext {
   readonly nowMs: number;
   readonly zone: TimeZone | null;
+  readonly abbreviationAt?: (zone: TimeZone, atMs: number) => string;
 }
 
-const MONTH_NAMES: Readonly<Record<string, number>> = {
-  january: 1, jan: 1, february: 2, feb: 2, march: 3, mar: 3, april: 4, apr: 4, may: 5,
-  june: 6, jun: 6, july: 7, jul: 7, august: 8, aug: 8, september: 9, sept: 9, sep: 9,
-  october: 10, oct: 10, november: 11, nov: 11, december: 12, dec: 12,
-};
+const DAY_MS = 86_400_000;
+const QUARTER_MS = 90 * DAY_MS;
+const DAYLIGHT_SEARCH_STRIDE_MS = 601_200_000;
+const DAYLIGHT_SEARCH_STEPS = 60;
+const LAST_INSTANT_MS = 8.64e15;
+const WIDEST_ZONE_MINUTES = 24 * 60;
 
-const WEEKDAY_NAMES: Readonly<Record<string, number>> = {
-  sunday: 0, sun: 0, monday: 1, mon: 1, tuesday: 2, tues: 2, tue: 2,
-  wednesday: 3, wednes: 3, wed: 3, thursday: 4, thurs: 4, thur: 4, thu: 4,
-  friday: 5, fri: 5, saturday: 6, sat: 6,
-};
-
-const ORDINAL_WORDS: Readonly<Record<string, number>> = {
-  next: 1, last: -1, this: 0, first: 1, third: 3, fourth: 4, fifth: 5, sixth: 6,
-  seventh: 7, eighth: 8, ninth: 9, tenth: 10, eleventh: 11, twelfth: 12,
-};
-
-const ZONE_OFFSET_MINUTES: Readonly<Record<string, number>> = {
-  utc: 0, gmt: 0, ut: 0, z: 0, wet: 0, west: 60, bst: 60, cet: 60, cest: 120, met: 60, mest: 120,
-  eet: 120, eest: 180, msk: 180, est: -300, edt: -240, cst: -360, cdt: -300, mst: -420,
-  mdt: -360, pst: -480, pdt: -420, akst: -540, akdt: -480, hst: -600, jst: 540, kst: 540,
-  nzst: 720, nzdt: 780, sast: 120, cat: 120, eat: 180, wat: 60,
-};
-
-type UnitKind = 'second' | 'minute' | 'hour' | 'day' | 'week' | 'fortnight' | 'month' | 'year';
-
-const UNIT_WORDS: Readonly<Record<string, UnitKind>> = {
-  second: 'second', seconds: 'second', sec: 'second', secs: 'second',
-  minute: 'minute', minutes: 'minute', min: 'minute', mins: 'minute',
-  hour: 'hour', hours: 'hour', day: 'day', days: 'day', week: 'week', weeks: 'week',
-  fortnight: 'fortnight', fortnights: 'fortnight',
-  month: 'month', months: 'month', year: 'year', years: 'year',
-};
-
-const WORD = '[a-z]+';
-const UNIT_PATTERN = '(seconds?|secs?|minutes?|mins?|hours?|days?|weeks?|fortnights?|months?|years?)\\b';
-
-interface Parsed {
-  epochSeconds: number | null;
-  year: number | null;
-  month: number | null;
-  day: number | null;
-  time: { hour: number; minute: number; second: number; milli: number } | null;
-  weekday: { day: number; ordinal: number } | null;
-  years: number;
-  months: number;
-  days: number;
-  hours: number;
-  minutes: number;
-  seconds: number;
-  relativeSeen: boolean;
-  zoneMinutes: number | null;
+interface WallClock {
+  readonly year: number;
+  readonly month: number;
+  readonly day: number;
+  readonly hour: number;
+  readonly minute: number;
+  readonly second: number;
 }
 
-function emptyParse(): Parsed {
+type Holding<K extends DateToken['kind'], Token> = Token extends { readonly kind: infer Kinds } ? (K extends Kinds ? Token : never) : never;
+type KindOf<K extends DateToken['kind']> = Holding<K, DateToken>;
+
+class InvalidDate extends Error {}
+
+class DateItems {
+  epochSeconds: number | null = null;
+  year: { value: number; digits: number };
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+  meridian: Meridian = '24';
+  zoneMinutes = 0;
+  localDaylight: boolean | null = null;
+  weekday = 0;
+  weekdayOrdinal = 0;
+  relativeSeen = false;
+  dates = 0;
+  times = 0;
+  days = 0;
+  zones = 0;
+  localZones = 0;
+  dsts = 0;
+  unspecifiedZones = 0;
+  readonly relative: Record<RelativeUnit, number> = { year: 0, month: 0, day: 0, hour: 0, minute: 0, second: 0 };
+
+  private at = 0;
+
+  constructor(private readonly tokens: readonly DateToken[], now: WallClock, nowMilli: number) {
+    this.year = { value: now.year, digits: 0 };
+    this.month = now.month;
+    this.day = now.day;
+    this.hour = now.hour;
+    this.minute = now.minute;
+    this.second = now.second + nowMilli / 1000;
+    if (this.takeSymbol('@')) {
+      this.epochSeconds = this.seconds(true);
+      if (this.peek().kind !== 'end') throw new InvalidDate();
+      return;
+    }
+    while (this.peek().kind !== 'end') this.item();
+  }
+
+  private peek(ahead = 0): DateToken {
+    return this.tokens[Math.min(this.at + ahead, this.tokens.length - 1)];
+  }
+
+  private follows<K extends DateToken['kind']>(kind: K): KindOf<K> | null {
+    const token = this.peek();
+    return token.kind === kind ? token as KindOf<K> : null;
+  }
+
+  private take<K extends DateToken['kind']>(kind: K): KindOf<K> | null {
+    const token = this.follows(kind);
+    if (token !== null) this.at++;
+    return token;
+  }
+
+  private expect<K extends DateToken['kind']>(kind: K): KindOf<K> {
+    const token = this.take(kind);
+    if (token === null) throw new InvalidDate();
+    return token;
+  }
+
+  private takeSymbol(symbol: string): boolean {
+    if (this.follows('symbol')?.symbol !== symbol) return false;
+    this.at++;
+    return true;
+  }
+
+  private seconds(signedToo: boolean): number {
+    const token = this.take('unsigned') ?? this.take('unsigned-decimal')
+      ?? (signedToo ? this.take('signed') ?? this.take('signed-decimal') : null);
+    if (token === null) throw new InvalidDate();
+    return token.value;
+  }
+
+  private item(): void {
+    const token = this.peek();
+    this.at++;
+    switch (token.kind) {
+      case 'unsigned': return this.numberItem(token);
+      case 'signed': return this.relativeItem(token.value, this.expect('unit'));
+      case 'signed-decimal':
+      case 'unsigned-decimal': {
+        const named = this.expect('unit');
+        if (named.unit !== 'second') throw new InvalidDate();
+        return this.relativeItem(token.value, named);
+      }
+      case 'unit': return this.relativeItem(1, token);
+      case 'ordinal': return this.ordinalItem(token.value);
+      case 'day-shift': return this.addRelative('day', token.value);
+      case 'day':
+        this.takeSymbol(',');
+        return this.weekdayItem(0, token.value);
+      case 'month': return this.monthItem(token.value);
+      case 'zone': return this.zoneItem(token.value, true);
+      case 'T': return this.zoneItem(-7 * 60, false);
+      case 'daylight-zone': return this.setZone(token.value + 60);
+      case 'local':
+        this.unspecifiedZones++;
+        return undefined;
+      case 'local-zone':
+        this.localZones++;
+        this.localDaylight = token.daylight;
+        if (this.take('dst') !== null) {
+          this.localDaylight = true;
+          this.dsts++;
+        }
+        return undefined;
+      default: throw new InvalidDate();
+    }
+  }
+
+  private ordinalItem(value: number): void {
+    const named = this.take('unit');
+    if (named !== null) this.relativeItem(value, named);
+    else this.weekdayItem(value, this.expect('day').value);
+  }
+
+  private weekdayItem(ordinal: number, weekday: number): void {
+    this.weekdayOrdinal = ordinal;
+    this.weekday = weekday;
+    this.days++;
+  }
+
+  private relativeItem(amount: number, { unit, value }: KindOf<'unit'>): void {
+    this.addRelative(unit, amount * value * (this.take('ago')?.value ?? 1));
+  }
+
+  private addRelative(unit: RelativeUnit, amount: number): void {
+    this.relative[unit] += amount;
+    this.relativeSeen = true;
+  }
+
+  private zoneItem(minutes: number, mayBeShifted: boolean): void {
+    const shift = this.take('signed');
+    if (shift === null) return this.setZone(mayBeShifted && this.take('dst') !== null ? minutes + 60 : minutes);
+    const named = this.take('unit');
+    if (named !== null) {
+      this.setZone(minutes);
+      return this.addRelative(named.unit, shift.value * named.value);
+    }
+    if (!mayBeShifted) throw new InvalidDate();
+    return this.setZone(minutes + this.offsetMinutes(shift));
+  }
+
+  private setZone(minutes: number): void {
+    this.zoneMinutes = minutes;
+    this.zones++;
+  }
+
+  private offsetMinutes(offset: KindOf<'signed'>): number {
+    const { value, digits } = offset;
+    let minutes: number;
+    if (this.takeSymbol(':')) {
+      const typed = this.expect('unsigned').value;
+      minutes = value * 60 + (value < 0 || Object.is(value, -0) ? -typed : typed);
+    } else {
+      const compact = digits <= 2 ? value * 100 : value;
+      minutes = Math.trunc(compact / 100) * 60 + compact % 100;
+    }
+    if (Math.abs(minutes) > WIDEST_ZONE_MINUTES) throw new InvalidDate();
+    return minutes;
+  }
+
+  private monthItem(value: number): void {
+    this.dates++;
+    this.month = value;
+    const dayAfterDash = this.take('signed');
+    if (dayAfterDash !== null) {
+      const year = this.expect('signed');
+      this.day = -dayAfterDash.value;
+      this.year = { value: -year.value, digits: year.digits };
+      return;
+    }
+    this.day = this.expect('unsigned').value;
+    if (this.takeSymbol(',')) this.year = this.expect('unsigned');
+  }
+
+  private numberItem(first: KindOf<'unsigned'>): void {
+    const next = this.peek();
+    switch (next.kind) {
+      case 'meridian':
+        this.at++;
+        return this.timeItem(first.value, 0, 0, next.meridian);
+      case 'day':
+        this.at++;
+        return this.weekdayItem(first.value, next.value);
+      case 'unit':
+        this.at++;
+        return this.relativeItem(first.value, next);
+      case 'month':
+        this.at++;
+        return this.dayMonthItem(first.value, next.value);
+      case 'signed':
+        this.at++;
+        return this.numberThenSigned(first, next);
+      case 'symbol':
+        if (this.takeSymbol(':')) return this.clockItem(first.value, true);
+        if (this.takeSymbol('/')) return this.slashedDate(first);
+        break;
+      default: break;
+    }
+    return this.bareNumber(first);
+  }
+
+  private numberThenSigned(first: KindOf<'unsigned'>, second: KindOf<'signed'>): void {
+    const named = this.take('unit');
+    if (named !== null) {
+      this.bareNumber(first);
+      return this.addRelative(named.unit, second.value * named.value);
+    }
+    const third = this.take('signed');
+    if (third === null) {
+      this.setZone(this.offsetMinutes(second));
+      return this.timeItem(first.value, 0, 0, '24');
+    }
+    this.dates++;
+    this.year = first;
+    this.month = -second.value;
+    this.day = -third.value;
+    if (this.take('T') === null) return undefined;
+    const hour = this.expect('unsigned').value;
+    if (this.takeSymbol(':')) return this.clockItem(hour, false);
+    this.setZone(this.offsetMinutes(this.expect('signed')));
+    return this.timeItem(hour, 0, 0, '24');
+  }
+
+  private clockItem(hour: number, mayHaveMeridian: boolean): void {
+    const minute = this.expect('unsigned').value;
+    const second = this.takeSymbol(':') ? this.seconds(false) : 0;
+    const meridian = mayHaveMeridian ? this.take('meridian') : null;
+    if (meridian !== null) return this.timeItem(hour, minute, second, meridian.meridian);
+    const offset = this.take('signed');
+    if (offset !== null) this.setZone(this.offsetMinutes(offset));
+    return this.timeItem(hour, minute, second, '24');
+  }
+
+  private timeItem(hour: number, minute: number, second: number, meridian: Meridian): void {
+    this.hour = hour;
+    this.minute = minute;
+    this.second = second;
+    this.meridian = meridian;
+    this.times++;
+  }
+
+  private slashedDate(first: KindOf<'unsigned'>): void {
+    const second = this.expect('unsigned');
+    const third = this.takeSymbol('/') ? this.expect('unsigned') : null;
+    this.dates++;
+    if (third !== null && first.digits >= 4) {
+      this.year = first;
+      this.month = second.value;
+      this.day = third.value;
+      return;
+    }
+    this.month = first.value;
+    this.day = second.value;
+    if (third !== null) this.year = third;
+  }
+
+  private dayMonthItem(day: number, month: number): void {
+    this.dates++;
+    this.day = day;
+    this.month = month;
+    const dashedYear = this.take('signed');
+    if (dashedYear !== null) this.year = { value: -dashedYear.value, digits: dashedYear.digits };
+    else this.year = this.take('unsigned') ?? this.year;
+  }
+
+  private bareNumber({ value, digits }: KindOf<'unsigned'>): void {
+    if (this.dates > 0 && this.year.digits === 0 && !this.relativeSeen && (this.times > 0 || digits > 2)) {
+      this.year = { value, digits };
+      return;
+    }
+    if (digits > 4) {
+      this.dates++;
+      this.day = value % 100;
+      this.month = Math.floor(value / 100) % 100;
+      this.year = { value: Math.floor(value / 10_000), digits: digits - 4 };
+      return;
+    }
+    if (digits <= 2) this.timeItem(value, 0, 0, '24');
+    else this.timeItem(Math.floor(value / 100), value % 100, 0, '24');
+  }
+
+  contradictsItself(): boolean {
+    return (this.times | this.dates | this.days | this.dsts
+      | (this.unspecifiedZones + this.localZones + this.zones)) > 1;
+  }
+
+  civilYear(): number {
+    const { value, digits } = this.year;
+    if (value >= 0 && digits === 2) return value + (value < 69 ? 2000 : 1900);
+    return Math.abs(value);
+  }
+
+  hourOfDay(): number {
+    if (this.meridian === '24') {
+      if (this.hour > 23) throw new InvalidDate();
+      return this.hour;
+    }
+    if (this.hour < 1 || this.hour > 12) throw new InvalidDate();
+    return this.hour % 12 + (this.meridian === 'pm' ? 12 : 0);
+  }
+}
+
+function wallMs(wall: WallClock): number {
+  return civilUtcMs(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second);
+}
+
+function sameClock(left: WallClock, right: WallClock): boolean {
+  return left.year === right.year && left.month === right.month && left.day === right.day
+    && left.hour === right.hour && left.minute === right.minute && left.second === right.second;
+}
+
+function instantOf(zone: TimeZone, wall: WallClock, daylight: boolean | null): number {
+  const local = wallMs(wall);
+  if (!(Math.abs(local) < LAST_INSTANT_MS - DAY_MS)) throw new InvalidDate();
+  const instant = utcMsForLocal(zone, local);
+  if (daylight === null || isDaylightSavingAt(zone, instant) === daylight) return instant;
+  for (let step = 1; step <= DAYLIGHT_SEARCH_STEPS; step++) {
+    for (const direction of [-1, 1]) {
+      const neighbour = instant + direction * step * DAYLIGHT_SEARCH_STRIDE_MS;
+      if (isDaylightSavingAt(zone, neighbour) === daylight) return local - offsetSecondsAt(zone, neighbour) * 1000;
+    }
+  }
+  return instant;
+}
+
+function localZoneNames(zone: TimeZone, context: GnuDateContext): readonly LocalZoneName[] {
+  if (context.abbreviationAt === undefined) return [];
+  const nameAt = (atMs: number): LocalZoneName => (
+    { name: context.abbreviationAt!(zone, atMs), daylight: isDaylightSavingAt(zone, atMs) });
+  const current = nameAt(context.nowMs);
+  for (let quarter = 1; quarter <= 3; quarter++) {
+    const later = nameAt(context.nowMs + quarter * QUARTER_MS);
+    if (later.daylight === current.daylight) continue;
+    return later.name === current.name ? [{ name: current.name, daylight: null }] : [current, later];
+  }
+  return [current];
+}
+
+function splitZonePrefix(text: string): { readonly zone: TimeZone | null; readonly rest: string } {
+  const match = /^TZ="((?:[^"\\]|\\["\\])*)"\s*/.exec(text);
+  if (match === null) return { zone: null, rest: text };
   return {
-    epochSeconds: null, year: null, month: null, day: null, time: null, weekday: null,
-    years: 0, months: 0, days: 0, hours: 0, minutes: 0, seconds: 0,
-    relativeSeen: false, zoneMinutes: null,
+    zone: TimeZone.parse(match[1].replace(/\\(.)/g, '$1')) ?? TimeZone.UTC,
+    rest: text.slice(match[0].length),
   };
 }
 
-function addRelative(p: Parsed, unit: UnitKind, amount: number): void {
-  p.relativeSeen = true;
-  switch (unit) {
-    case 'second': p.seconds += amount; break;
-    case 'minute': p.minutes += amount; break;
-    case 'hour': p.hours += amount; break;
-    case 'day': p.days += amount; break;
-    case 'week': p.days += 7 * amount; break;
-    case 'fortnight': p.days += 14 * amount; break;
-    case 'month': p.months += amount; break;
-    case 'year': p.years += amount; break;
+function resolveItems(items: DateItems, zone: TimeZone, context: GnuDateContext): number {
+  if (items.epochSeconds !== null) return items.epochSeconds * 1000;
+  if (items.contradictsItself()) throw new InvalidDate();
+  const absolute = items.dates > 0 || items.days > 0;
+  const clockKept = items.times > 0 || (items.relativeSeen && !absolute);
+  const second = clockKept ? Math.floor(items.second) : 0;
+  const milli = clockKept ? Math.floor((items.second - second) * 1000 + 1e-6) : 0;
+  const typed: WallClock = {
+    year: items.civilYear(), month: items.month, day: items.day,
+    hour: clockKept ? items.hourOfDay() : 0, minute: clockKept ? items.minute : 0, second,
+  };
+  let daylight = absolute || items.times > 0 ? null : isDaylightSavingAt(zone, context.nowMs);
+  if (items.localZones > 0) daylight = items.localDaylight;
+  let instant = instantOf(zone, typed, daylight);
+  const exists = sameClock(partsAt(zone, instant), typed)
+    && (daylight === null || isDaylightSavingAt(zone, instant) === daylight);
+  let offset = offsetSecondsAt(zone, instant);
+  if (!exists) {
+    if (items.zones === 0 || !sameClock(partsAt(TimeZone.UTC, wallMs(typed)), typed)) throw new InvalidDate();
+    offset = items.zoneMinutes * 60;
+    instant = wallMs(typed) - offset * 1000;
   }
-}
-
-function meridianHour(hour: number, meridian: string | undefined): number | null {
-  if (meridian === undefined) return hour <= 23 ? hour : null;
-  if (hour < 1 || hour > 12) return null;
-  const pm = meridian.startsWith('p');
-  return (hour % 12) + (pm ? 12 : 0);
-}
-
-function daysInMonth(year: number, month: number): number {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate();
-}
-
-function expandYear(value: string): number {
-  const year = Number(value);
-  if (value.length > 2) return year;
-  return year < 69 ? 2000 + year : 1900 + year;
-}
-
-class Scanner {
-  private rest: string;
-
-  constructor(text: string) {
-    this.rest = text;
+  let day = typed.day;
+  if (items.days > 0 && items.dates === 0) {
+    const today = new Date(wallMs(typed)).getUTCDay();
+    const ordinal = items.weekdayOrdinal - (items.weekdayOrdinal > 0 && today !== items.weekday ? 1 : 0);
+    day += (items.weekday - today + 7) % 7 + 7 * ordinal;
+    instant = instantOf(zone, { ...typed, day }, null);
+    offset = offsetSecondsAt(zone, instant);
   }
-
-  get remaining(): string { return this.rest; }
-
-  done(): boolean { return this.rest.length === 0; }
-
-  skipSeparators(): void {
-    this.rest = this.rest.replace(/^[\s,]+/, '');
+  const { relative } = items;
+  if (relative.year !== 0 || relative.month !== 0 || relative.day !== 0) {
+    instant = instantOf(zone, {
+      ...typed, year: typed.year + relative.year, month: typed.month + relative.month, day: day + relative.day,
+    }, daylight);
+    offset = offsetSecondsAt(zone, instant);
   }
-
-  take(pattern: RegExp): RegExpExecArray | null {
-    const match = pattern.exec(this.rest);
-    if (match === null) return null;
-    this.rest = this.rest.slice(match[0].length);
-    return match;
-  }
-
-  peek(pattern: RegExp): RegExpExecArray | null {
-    return pattern.exec(this.rest);
-  }
-
-  advance(length: number): void {
-    this.rest = this.rest.slice(length);
-  }
-}
-
-function takeTime(scan: Scanner, p: Parsed): boolean {
-  const clock = scan.take(/^(\d{1,2}):(\d{2})(?::(\d{2})(?:[.,](\d+))?)?(?:\s*([ap])\.?m\.?)?(?![\d:])/);
-  if (clock !== null) {
-    const hour = meridianHour(Number(clock[1]), clock[5]);
-    const minute = Number(clock[2]);
-    const second = clock[3] === undefined ? 0 : Number(clock[3]);
-    if (hour === null || minute > 59 || second > 60 || p.time !== null) return false;
-    const milli = clock[4] === undefined ? 0 : Math.floor(Number(`0.${clock[4]}`) * 1000);
-    p.time = { hour, minute, second, milli };
-    return true;
-  }
-  const bare = scan.take(/^(\d{1,2})\s*([ap])\.?m\.?\b/);
-  if (bare !== null) {
-    const hour = meridianHour(Number(bare[1]), bare[2]);
-    if (hour === null || p.time !== null) return false;
-    p.time = { hour, minute: 0, second: 0, milli: 0 };
-    return true;
-  }
-  return false;
-}
-
-function takeNumericDate(scan: Scanner, p: Parsed): boolean | null {
-  const iso = scan.peek(/^(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)/);
-  const slashYmd = scan.peek(/^(\d{4})\/(\d{1,2})\/(\d{1,2})(?!\d)/);
-  const slashMdy = scan.peek(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?!\d)/);
-  const slashMd = scan.peek(/^(\d{1,2})\/(\d{1,2})(?![\d/])/);
-  const basic = scan.peek(/^(\d{4})(\d{2})(\d{2})(?!\d)/);
-  let year: number | null = null;
-  let month: number;
-  let day: number;
-  let consumed: string;
-  if (iso !== null || slashYmd !== null) {
-    const m = (iso ?? slashYmd)!;
-    year = Number(m[1]); month = Number(m[2]); day = Number(m[3]); consumed = m[0];
-  } else if (slashMdy !== null) {
-    month = Number(slashMdy[1]); day = Number(slashMdy[2]); year = expandYear(slashMdy[3]);
-    consumed = slashMdy[0];
-  } else if (slashMd !== null) {
-    month = Number(slashMd[1]); day = Number(slashMd[2]); consumed = slashMd[0];
-  } else if (basic !== null) {
-    year = Number(basic[1]); month = Number(basic[2]); day = Number(basic[3]); consumed = basic[0];
-  } else {
-    return null;
-  }
-  if (p.month !== null || p.day !== null) return false;
-  scan.advance(consumed.length);
-  p.year = year;
-  p.month = month;
-  p.day = day;
-  return true;
-}
-
-function takeMonthFirst(scan: Scanner, p: Parsed): boolean {
-  const named = scan.take(new RegExp(`^(${Object.keys(MONTH_NAMES).sort((a, b) => b.length - a.length).join('|')})\\b\\.?`));
-  if (named === null) return false;
-  if (p.month !== null) return false;
-  p.month = MONTH_NAMES[named[1]];
-  const day = scan.take(/^\s*(\d{1,2})(?:st|nd|rd|th)?(?![\d:])/);
-  if (day !== null) p.day = Number(day[1]);
-  else p.day = 1;
-  const year = scan.take(/^,?\s*(\d{4})(?![\d:])/);
-  if (year !== null) p.year = Number(year[1]);
-  return true;
-}
-
-function takeDayFirst(scan: Scanner, p: Parsed): boolean {
-  const names = Object.keys(MONTH_NAMES).sort((a, b) => b.length - a.length).join('|');
-  const match = scan.take(new RegExp(`^(\\d{1,2})(?:st|nd|rd|th)?[\\s-]*(${names})\\b\\.?(?:[\\s,-]*(\\d{4})(?![\\d:]))?`));
-  if (match === null) return false;
-  if (p.month !== null) return false;
-  p.day = Number(match[1]);
-  p.month = MONTH_NAMES[match[2]];
-  if (match[3] !== undefined) p.year = Number(match[3]);
-  return true;
-}
-
-function takeFractionalSeconds(scan: Scanner, p: Parsed): boolean {
-  const match = scan.take(/^(?:([+-])\s*)?(\d+)[.,](\d+)\s*(?:seconds?|secs?)\b(\s+ago\b)?/);
-  if (match === null) return false;
-  const backwards = (match[1] === '-') !== (match[4] !== undefined);
-  addRelative(p, 'second', Number(`${match[2]}.${match[3]}`) * (backwards ? -1 : 1));
-  return true;
-}
-
-function takeSignedRelative(scan: Scanner, p: Parsed): boolean {
-  const match = scan.take(new RegExp(`^([+-])\\s*(\\d+)\\s*${UNIT_PATTERN}(\\s+ago\\b)?`));
-  if (match === null) return false;
-  let amount = Number(match[2]) * (match[1] === '-' ? -1 : 1);
-  if (match[4] !== undefined) amount = -amount;
-  addRelative(p, UNIT_WORDS[match[3]], amount);
-  return true;
-}
-
-function takeUnsignedRelative(scan: Scanner, p: Parsed): boolean {
-  const match = scan.take(new RegExp(`^(\\d+)\\s*${UNIT_PATTERN}(\\s+ago\\b)?`));
-  if (match === null) return false;
-  let amount = Number(match[1]);
-  if (match[3] !== undefined) amount = -amount;
-  addRelative(p, UNIT_WORDS[match[2]], amount);
-  return true;
-}
-
-function takeZoneOffset(scan: Scanner, p: Parsed): boolean {
-  if (p.time === null || p.zoneMinutes !== null) return false;
-  const match = scan.take(/^\s*([+-])(\d{2}):?(\d{2})(?![\d])/);
-  if (match === null) return false;
-  p.zoneMinutes = (match[1] === '-' ? -1 : 1) * (Number(match[2]) * 60 + Number(match[3]));
-  return true;
-}
-
-function takeBareNumber(scan: Scanner, p: Parsed): boolean {
-  const match = scan.take(/^(\d{3,4})(?![\d:])/);
-  if (match === null) return false;
-  const digits = match[1];
-  if (p.month !== null && p.year === null && digits.length === 4) {
-    p.year = Number(digits);
-    return true;
-  }
-  if (p.time !== null) return false;
-  const hour = Number(digits.slice(0, digits.length - 2));
-  const minute = Number(digits.slice(-2));
-  if (hour > 23 || minute > 59) return false;
-  p.time = { hour, minute, second: 0, milli: 0 };
-  return true;
-}
-
-function takeWord(scan: Scanner, p: Parsed, pendingOrdinal: { value: number | null }): boolean {
-  const word = scan.take(new RegExp(`^(${WORD})\\.?`));
-  if (word === null) return false;
-  const text = word[1];
-  const ordinal = pendingOrdinal.value;
-  pendingOrdinal.value = null;
-  if (text in ORDINAL_WORDS) {
-    pendingOrdinal.value = ORDINAL_WORDS[text];
-    return true;
-  }
-  if (ordinal !== null && text in UNIT_WORDS) {
-    addRelative(p, UNIT_WORDS[text], ordinal);
-    return true;
-  }
-  if (text in WEEKDAY_NAMES) {
-    p.weekday = { day: WEEKDAY_NAMES[text], ordinal: ordinal ?? 0 };
-    return true;
-  }
-  if (ordinal !== null) return false;
-  switch (text) {
-    case 'now': p.relativeSeen = true; return true;
-    case 'today': p.relativeSeen = true; return true;
-    case 'tomorrow': addRelative(p, 'day', 1); return true;
-    case 'yesterday': addRelative(p, 'day', -1); return true;
-    case 't': return true;
-    default: break;
-  }
-  if (text in ZONE_OFFSET_MINUTES && p.zoneMinutes === null) {
-    p.zoneMinutes = ZONE_OFFSET_MINUTES[text];
-    return true;
-  }
-  return false;
-}
-
-function parseItems(text: string): Parsed | null {
-  const p = emptyParse();
-  const scan = new Scanner(text.trim().toLowerCase());
-  const ordinal: { value: number | null } = { value: null };
-  scan.skipSeparators();
-  const epoch = scan.take(/^@(-?\d+(?:[.,]\d+)?)\s*$/);
-  if (epoch !== null) {
-    p.epochSeconds = Number(epoch[1].replace(',', '.'));
-    return p;
-  }
-  let guard = 0;
-  while (!scan.done()) {
-    if (guard++ > 64) return null;
-    const date = takeNumericDate(scan, p);
-    if (date === false) return null;
-    const ok = date === true
-      || takeTime(scan, p)
-      || takeZoneOffset(scan, p)
-      || takeFractionalSeconds(scan, p)
-      || takeSignedRelative(scan, p)
-      || takeUnsignedRelative(scan, p)
-      || takeDayFirst(scan, p)
-      || takeMonthFirst(scan, p)
-      || takeBareNumber(scan, p)
-      || takeWord(scan, p, ordinal);
-    if (!ok) return null;
-    scan.skipSeparators();
-  }
-  if (ordinal.value !== null) return null;
-  return p;
+  if (items.zones > 0) instant -= (items.zoneMinutes * 60 - offset) * 1000;
+  return instant + milli + relative.hour * 3_600_000 + relative.minute * 60_000 + relative.second * 1000;
 }
 
 export function parseGnuDate(spec: string, context: GnuDateContext): number | null {
-  const p = parseItems(spec);
-  if (p === null) return null;
-  if (p.epochSeconds !== null) return Math.floor(p.epochSeconds * 1000);
-  const zone = context.zone;
-  const now = zone === null
-    ? partsAt(TimeZone.UTC, context.nowMs)
-    : partsAt(zone, context.nowMs);
-  const dateGiven = p.month !== null;
-  const timeKept = p.time !== null || (p.relativeSeen && !dateGiven && p.weekday === null);
-  const year = p.year ?? now.year;
-  const month = p.month ?? now.month;
-  const day = p.day ?? now.day;
-  if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) return null;
-  const time = p.time ?? (timeKept
-    ? { hour: now.hour, minute: now.minute, second: now.second, milli: new Date(context.nowMs).getUTCMilliseconds() }
-    : { hour: 0, minute: 0, second: 0, milli: 0 });
-  const relativeSeconds = Math.floor(p.seconds);
-  let wall = Date.UTC(
-    year + p.years, month - 1 + p.months, day + p.days,
-    time.hour + p.hours, time.minute + p.minutes, time.second + relativeSeconds, time.milli + Math.floor((p.seconds - relativeSeconds) * 1000),
-  );
-  if (p.weekday !== null && !dateGiven) {
-    const current = new Date(wall).getUTCDay();
-    const { day: target, ordinal } = p.weekday;
-    const shift = ((target - current + 7) % 7)
-      + 7 * (ordinal - (ordinal > 0 && current !== target ? 1 : 0));
-    wall += shift * 86_400_000;
+  const { zone: typedZone, rest } = splitZonePrefix(spec.trimStart());
+  const zone = typedZone ?? context.zone ?? TimeZone.UTC;
+  const tokens = dateTokens(rest === '' ? '0' : rest, localZoneNames(zone, context));
+  if (tokens === null) return null;
+  try {
+    const items = new DateItems(tokens, partsAt(zone, context.nowMs), new Date(context.nowMs).getUTCMilliseconds());
+    const instant = Math.floor(resolveItems(items, zone, context) + 1e-6);
+    return Math.abs(instant) <= LAST_INSTANT_MS ? instant : null;
+  } catch (error) {
+    if (error instanceof InvalidDate) return null;
+    throw error;
   }
-  if (p.zoneMinutes !== null) return wall - p.zoneMinutes * 60_000;
-  return zone === null ? wall : utcMsForLocal(zone, wall);
 }

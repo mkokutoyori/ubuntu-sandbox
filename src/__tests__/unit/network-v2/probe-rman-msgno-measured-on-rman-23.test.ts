@@ -46,7 +46,7 @@ describe('rman target / msgno', () => {
   const run = (flag: string, statements: string): string => lab.prod.executeShellCommandSync(`printf '${statements}' | rman target / ${flag}`);
 
   it('prefixes the lines of a show and of a backup', () => {
-    const out = run('msgno', "show retention policy;\nbackup datafile 4 tag M1;\n");
+    const out = run('msgno', "set echo on;\nshow retention policy;\nbackup datafile 4 tag M1;\n");
     expect(out).toContain('RMAN-06009: using target database control file instead of recovery catalog');
     expect(out).toContain('RMAN-01005: CONFIGURE RETENTION POLICY TO REDUNDANCY 1; # default');
     expect(out).toMatch(/^RMAN-08038: channel ORA_DISK_1: starting piece 1 at /m);

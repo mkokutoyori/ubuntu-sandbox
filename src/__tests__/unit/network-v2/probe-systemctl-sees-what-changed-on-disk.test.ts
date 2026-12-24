@@ -18,7 +18,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 
 const UNIT = '/etc/systemd/system/neuf.service';
-const WARNING = "Warning: The unit file, source configuration file or drop-ins of neuf.service changed on disk. Run 'systemctl daemon-reload' to reload units.";
+const WARNING = "\u001b[0;1;31mWarning:\u001b[0m The unit file, source configuration file or drop-ins of neuf.service changed on disk. Run 'systemctl daemon-reload' to reload units.";
 let server: LinuxServer;
 const run = (line: string): Promise<string> => server.executeCommand(line);
 const sleeping = async (): Promise<string> => (await run('ps -eo args | grep "^/bin/sleep"')).trim();
@@ -41,6 +41,7 @@ describe('unit files and the disk', () => {
   });
 
   it('a running unit keeps its loaded version, and the restart says so', async () => {
+    await run('export SYSTEMD_COLORS=1');
     await run(`systemctl start neuf; sed -i s/100/200/ ${UNIT}`);
     expect(await run('systemctl restart neuf')).toBe(WARNING);
     expect(await sleeping()).toBe('/bin/sleep 100');

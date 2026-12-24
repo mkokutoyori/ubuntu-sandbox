@@ -1,3 +1,4 @@
+import { concatBytes } from '@/crypto/encoding';
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -53,11 +54,7 @@ export class SshWriter {
   }
 
   toBytes(): Uint8Array {
-    const total = this.chunks.reduce((sum, c) => sum + c.length, 0);
-    const out = new Uint8Array(total);
-    let offset = 0;
-    for (const c of this.chunks) { out.set(c, offset); offset += c.length; }
-    return out;
+    return concatBytes(this.chunks);
   }
 }
 

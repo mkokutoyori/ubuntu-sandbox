@@ -28,6 +28,7 @@ export interface TraceHopHooks {
   onHop?: (hop: TracerouteHopResult) => void;
   shouldStop?: () => boolean;
   compressedWaitMs?: number;
+  probesInSequence?: boolean;
 }
 
 export async function collectTraceHops(
@@ -53,10 +54,11 @@ export async function collectTraceHops(
         ...(outcome.code === undefined ? {} : { code: outcome.code }),
         ...(outcome.extensions ? { extensions: outcome.extensions } : {}),
       });
+      if (outcome.timeout && hooks?.probesInSequence === true) PathClock.wait(hooks.compressedWaitMs ?? 0);
       if (outcome.reached) destinationReached = true;
     }
 
-    if (probes.some(p => !p.responded)) PathClock.wait(hooks?.compressedWaitMs ?? 0);
+    if (hooks?.probesInSequence !== true && probes.some(p => !p.responded)) PathClock.wait(hooks?.compressedWaitMs ?? 0);
 
     const firstResponded = probes.find(p => p.responded);
     const firstUnreachable = probes.find(p => p.unreachable);

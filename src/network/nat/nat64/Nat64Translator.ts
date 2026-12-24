@@ -5,6 +5,7 @@ import {
 } from '@/network/core/types';
 import { IPV4_FLAG_MF, isIPv4Fragment } from '@/network/core/Ipv4Fragmentation';
 import { IPV6_FRAGMENT_HEADER_BYTES, fragmentIPv6, ipv6FirstFragmentView, ipv6FragmentCapacity, ipv6FragmentOf, type IPv6FragmentHeader } from '@/network/layers/internet/Ipv6Fragmentation';
+import { IPV6_MINIMUM_MTU, icmpv6ErrorLength } from '@/network/core/IcmpErrors';
 import { recomputeL4Checksum } from '@/network/nat/rewrite';
 
 const IP_PROTO_TCP = 6;
@@ -92,7 +93,6 @@ export type Nat64DropReason =
   | 'not-in-prefix' | 'non-global-destination' | 'unsupported-protocol' | 'pool-exhausted'
   | 'no-binding' | 'filtered' | 'unsupported-icmp' | 'fragment-without-head';
 
-const IPV6_MINIMUM_MTU = 1280;
 const HEADER_GROWTH = 20;
 const IPV6_HEADER_BYTES = 40;
 const ICMP_ERROR_HEADER_BYTES = 8;
@@ -508,7 +508,7 @@ export class Nat64Translator {
       ...(mapped.pointer === undefined ? {} : { pointer: mapped.pointer }),
     };
     const out = createIPv6Packet(embedded.reporter, new IPv6Address(embedded.binding.v6Address),
-      IP_PROTO_ICMPV6, packet.ttl, payload, ICMP_ERROR_HEADER_BYTES + IPV6_HEADER_BYTES + embedded.packet.payloadLength,
+      IP_PROTO_ICMPV6, packet.ttl, payload, icmpv6ErrorLength(embedded.packet),
       { trafficClass: packet.tos });
     return { ok: true, packet: out };
   }

@@ -162,7 +162,7 @@ export interface WinCommandContext {
     opts?: { dataSize?: number; df?: boolean; pauseAfterErrorReplyMs?: number; ipOptions?: readonly IPv4Option[] }): Promise<PingResult[]>;
   executeTraceroute(
     target: IPAddress, maxHops?: number, timeoutMs?: number,
-    hooks?: { onHop?: (hop: TracerouteHop) => void; shouldStop?: () => boolean },
+    hooks?: { onHop?: (hop: TracerouteHop) => void; shouldStop?: () => boolean; compressedWaitMs?: number; probesInSequence?: boolean },
   ): Promise<TracerouteHop[]>;
 
   // TCP/IP stack reset
@@ -219,7 +219,7 @@ export interface WinCommandContext {
 
   executeTraceroute6?(
     target: IPv6Address, maxHops?: number, timeoutMs?: number,
-    hooks?: { onHop?: (hop: TracerouteHop) => void; shouldStop?: () => boolean },
+    hooks?: { onHop?: (hop: TracerouteHop) => void; shouldStop?: () => boolean; compressedWaitMs?: number; probesInSequence?: boolean },
     sourceIp?: IPv6Address,
   ): Promise<TracerouteHop[]>;
 

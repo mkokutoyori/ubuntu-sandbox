@@ -32,7 +32,7 @@ describe('power commands', () => {
   it('--help only helps', async () => {
     await run('systemctl stop cron');
     expect((await run('shutdown --help')).split('\n')[0]).toBe('shutdown [OPTIONS...] [TIME] [WALL...]');
-    expect((await run('poweroff --help')).split('\n').slice(0, 3)).toEqual(['poweroff [OPTIONS...]', '', 'Power off the system.']);
+    expect((await run('poweroff --help')).split('\n').slice(0, 3)).toEqual(['poweroff [OPTIONS...]', '', '\x1b[0;1;39mPower off the system.\x1b[0m']);
     expect(await run('systemctl is-active cron')).toBe('inactive');
   });
 

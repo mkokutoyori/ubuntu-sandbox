@@ -41,6 +41,19 @@ exactement comment `acl ipv6` a pu creer une liste IPv4 sans que rien
 ne le signale. Retire avec la refutation ci-dessus.
 
 
+## Routeur Cisco (IOS)
+
+### [ios] `interface range loopback 1 - 3` ne cree pas les loopbacks absentes
+La plage ouvre celles qui existent et refuse une borne inexistante (`% Invalid interface range.`). Les sous-interfaces, elles, sont creees, ce que
+l'exemple `interface range fastethernet0/0.11 - fastethernet0/0.60` de la reference MPLS dit en toutes lettres.
+**Bloque** : la reference du depot (Catalyst 9600) dit seulement « configure a range of loopback interfaces », sans dire si elle cree ;
+`www.cisco.com` repond 403 a un acces automatise. Il faut une capture, ou le PDF « Interface and Hardware Component Command Reference » dans `official_docs/`.
+
+### [ios] deux interfaces acceptent la meme adresse sans un mot
+**Mesure** : `ip address 10.0.0.1 255.255.255.0` sur Gi0/0 puis Gi0/1 : les deux la portent. Un vrai IOS refuse un reseau deja porte par une autre interface.
+**Bloque** : le texte exact, et surtout la regle quand l'autre interface est `shutdown` (refus a la frappe, ou au `no shutdown`), ne sont dans aucun
+document de `official_docs/` ; meme blocage 403 que ci-dessus.
+
 ## Diagnostic reseau
 
 ## Pare-feu FortiGate
@@ -299,19 +312,6 @@ dans `/var/log/vsftpd.log` (`logging.c` de vsftpd 3.0.5, lisible dans le
 tarball `vsftpd_3.0.5.orig.tar.gz` de archive.ubuntu.com) ; le simulateur
 n'ecrit rien.
 
-### [linux] le gestionnaire de services ne lit pas les fichiers `<unite>.d/*.conf`
-
-Mesure en portant `systemctl cat` (systemd 249, `systemctl-edit.c` et
-`pretty-print.c`, `cat_files`) : `cat` montre maintenant les complements
-(`/etc/systemd/system/ssh.service.d/override.conf`) comme systemd les
-liste, mais `LinuxServiceManager.daemonReload` ne lit que le fragment
-principal. Un `Restart=always` ou un `ExecStart=` vide puis redefini dans
-un complement est ignore, de meme que le `Conflicts=` des complements que
-pose `iptables-persistent` (`NetfilterPersistentPackageFiles.ts`), et
-`systemctl edit` n'existe pas. Le corriger veut dire fusionner les
-complements dans l'analyse de l'unite (une cle vide remet une liste a zero,
-comme `ExecStart=`).
-
 ### [linux] chronyd ecoute le port 123 sans directive `allow`
 
 Mesure en preparant le chapitre 20 du livre de securite Linux : `ss -ulnp`
@@ -559,21 +559,12 @@ minutes environ le bloc `ORA-39171: Job is experiencing a resumable wait.` / `Re
 ligne : une instruction ne peut pas attendre qu'un administrateur agrandisse le quota. Il y faut `ALTER SESSION ENABLE RESUMABLE`, `DBA_RESUMABLE` et une
 instruction que l'on puisse suspendre.
 
-### [oracle] RMAN : les canaux n'ouvrent aucune session serveur ; V$SESSION_LONGOPS reste vide pour RMAN
-**Mesure** (lab refuge.json du livre RMAN, SRV-ORA, en preparant le chapitre 14) : depuis que RMAN ouvre sa propre session
-(`rman@<hote> (TNS V1-V3)` dans V$SESSION, ligne SESSION de V$RMAN_STATUS), ses canaux n'en ouvrent toujours aucune :
-`channel ORA_DISK_1: SID=100 device type=DISK` annonce un SID qu'aucune ligne de V$SESSION ne porte. Ce SID est invente a
-cinq endroits qui disent le meme fait chacun a sa facon (`channel/ReactiveChannelPool.ts` `_sidCounter = 100`,
-`core/automaticChannelSession.ts`, `core/maintenanceChannels.ts` `nextSid`, `core/unknownTarget.ts` `COPY_CHANNEL`,
-`commands/ChangeCommand.ts` `CHANNEL`). Trois choses en dependent et ne sont pas faites : V$SESSION_LONGOPS (la reference
-19c, « Tuning RMAN Performance », donne ses lignes `RMAN: full datafile backup`, `RMAN: aggregate input|output` avec le SID
-du canal), la forme `id=<chaine>, ch=<canal>` que SET COMMAND ID ecrit dans CLIENT_INFO des canaux, et l'attribution
-des lignes de V$RMAN_OUTPUT d'un bloc RUN a chacune de ses commandes : le terminal imprime la sortie du bloc d'un seul
-tenant apres le bloc, a travers sa couche de texte des canaux (`allocated channel` / `using channel`), si bien que toutes
-ses lignes vont a la derniere commande journalisee du bloc.
-**Pourquoi ce n'est pas ferme** : c'est la couche des canaux entiere (allocation, reutilisation, liberation, texte) qui doit
-passer d'un compteur local a de vraies sessions du serveur, a travers les deux chemins (local et Oracle Net) ; les 68
-lignes `SID=100` des rendus du livre changent avec elle.
+### [oracle] RMAN : V$SESSION_LONGOPS reste vide, et V$RMAN_OUTPUT donne la sortie d'un bloc RUN a sa derniere commande
+**Mesure** : les canaux ouvrent maintenant de vraies sessions du serveur (SID, CLIENT_INFO), mais aucune ligne `RMAN: full datafile
+backup` / `RMAN: aggregate input|output` n'est ecrite dans V$SESSION_LONGOPS, et le terminal imprime la sortie d'un bloc RUN d'un
+seul tenant apres le bloc : toutes ses lignes vont a la derniere commande journalisee du bloc.
+**Pourquoi ce n'est pas ferme** : une sauvegarde du simulateur se termine dans la commande qui la lance, il n'y a pas de duree a
+montrer ; les lignes d'une operation terminee sont a relever sur la 19.9 de reference avant d'etre ecrites.
 
 ### [oracle] RMAN : DUPLICATE sans cible (BACKUP LOCATION) et ses clauses non mesurees sont refusees
 **Mesure** (19.3, captures p48 a p50) : `DUPLICATE DATABASE TO x BACKUP LOCATION '...'` marche sans base cible, a partir des seules
@@ -910,20 +901,6 @@ n'existent pas (refuses comme verbes inconnus). **Pourquoi ce n'est pas ferme** 
 espace (interfaces, `lo`, tables de sockets, netfilter, `/proc/sys/net`) et l'appartenance d'un processus a un espace ; les
 tests de linux-ip-netns.test.ts ajoutent une route via `eth0` dans un espace neuf et devront alors deplacer l'interface d'abord.
 
-### [cli] `cliTabCandidates('interface Fa')` rend le type ET les huit ports
-`cisco-huawei-dynamic-tab-completion.test.ts` (« cliTabCandidates complète
-le type, puis les ports réels ») attend `['interface FastEthernet']` et
-recoit en plus `interface FastEthernet0/1` … `0/8`.
-**Mesure** : rouge sur la base de la branche, sans aucune modification de
-la session (vu pendant la regression du popup de completion des
-sous-shells, qui ne touche pas au CLI reseau). Le prefixe commun reste
-`interface FastEthernet`, donc Tab au niveau de la session complete
-encore comme IOS ; c'est la liste des candidats qui differe.
-**Pourquoi ce n'est pas ferme** : hors du changement en cours. Il faut
-d'abord decider ce que la liste doit contenir (ce que `?` annonce sur
-`interface Fa?` dans une capture IOS reelle, pas la memoire) avant de
-corriger le moteur ou le test.
-
 ### [vacl] `match ipv6 address` : refus CORRECT, entree gardee comme garde-fou
 Cette entree ne demande RIEN. Elle est ecrite pour empecher qu'on
 « corrige » un refus qui est juste.
@@ -988,6 +965,14 @@ qu'il n'est pas dans sudoers ; l'invite reapparait apres chaque refus de mot de 
 message d'echec d'authentification. **Pourquoi ce n'est pas ferme** : la sortie exacte (ordre des ecritures sur stdout et stderr, retours
 a la ligne selon que le mot de passe vient d'un tube ou d'un terminal, cache d'horodatage de 15 minutes) demande de lire tgetpass.c et
 sudo_auth.c de sudo 1.9.9 ; le livre n'affirme rien sur l'invite en attendant.
+
+### [bash] une connexion `/dev/tcp` ne coule pas dans une commande qui tourne
+
+`cat <&3` sur une connexion `/dev/tcp` lit tout ce que le pair envoie jusqu'a la fin, au delai de `timeout` ou a Ctrl-C, puis l'affiche d'un coup : un vrai `cat` l'affiche au
+fur et a mesure. De meme `cat <&3 &` ne recoit que ce qui est deja arrive au moment ou il est lance, `commande > /dev/tcp/H/P &` n'envoie rien, et `bash -i >& /dev/tcp/H/P 0>&1`
+(un shell interactif dont le clavier est la connexion) ne lit pas ses lignes sur elle. Vu en ecrivant `ShellNetworkPort`. Pourquoi ouvert : une commande recoit aujourd'hui son
+entree entiere et rend sa sortie entiere ; la faire lire et ecrire pendant qu'elle tourne demande que chaque commande qui lit son entree devienne un processus a flux (un chantier
+sur toutes les coreutils), pas un ajout a la redirection.
 
 ### [bash] ce qui suit `su` ou `sudo su` sur la meme ligne tourne tout de suite
 
@@ -1103,13 +1088,12 @@ Brulerie (`linux-server`) :
 - **`syslog.socket` et `Alias=`** : jammy active rsyslog par `syslog.socket` (unite du paquet systemd) a travers l'alias
   `/etc/systemd/system/syslog.service -> /lib/systemd/system/rsyslog.service`, d'ou `TriggeredBy: ● syslog.socket` ; le simulateur n'a ni
   la socket, ni les alias de `[Install]`, et `UNIT_ALIASES` (`LinuxProcessCommands.ts`) ecrit en dur les alias que les unites declarent.
-- **`Tasks: N (limit: M)`** : la limite est `DefaultTasksMax=15%` de `min(pid_max, threads-max)` ; `Tasks: 1`, `Memory:` et `CPU:` sont
-  derives du PID, pas mesures.
+- **Plafonds autres que `MemoryMax=`** : `TasksMax=`, `CPUQuota=`, `CPUWeight=`, `IO*=` et les `IPAddress*=` sont acceptes, ecrits en
+  drop-in et relus par `show`/`status` comme sur la vraie machine, mais rien ne les applique : le simulateur n'a ni ordonnanceur ni
+  controleur de cgroup. La memoire des unites est la somme des RSS de leurs processus, le temps CPU celui que le simulateur leur compte.
 - **`WantedBy=`** : `enable` lie toujours dans `multi-user.target.wants`, les timers compris (`timers.target.wants` sur une vraie machine).
 - **SysV** : sur jammy, `systemctl enable` d'une unite qui a un script `/etc/init.d` ecrit d'abord `Synchronizing state of X.service with
   SysV service script with /lib/systemd/systemd-sysv-install.` et `Executing: ...` ; ni les scripts ni ces lignes n'existent.
-- **`systemctl status` sans unite** : `● localhost` est ecrit en dur, `Since:` en format JavaScript, sans l'arbre des cgroups de
-  `show_system_status`.
 - **Deux versions de systemd sur une machine** : `journalctl`, `loginctl`, `hostnamectl` et `systemd-id128` annoncent systemd 255
   (`JOURNALCTL_VERSION` et `SYSTEMD_FEATURES` de `JournalctlTool.ts`, dont ils sont portes) et le journal porte `_RUNTIME_SCOPE` (ajoute en
   252), quand `systemctl`, `networkctl`, `resolvectl`, dpkg et la banniere d'amorcage annoncent la version du paquet systemd installe
@@ -1130,7 +1114,7 @@ amorcage (local-fs.target), et `reboot` ne demonte ni ne remonte rien. Non ferme
 processus `mount` ni les dependances entre cibles ; le correctif s'en est tenu a remote-fs.target, que le lab Oracle de reference
 utilise.
 
-### [systemd] le catalogue des unites ne porte pas le `Type=` de jammy, et ce que `status` d'une unite de timer omet
+### [systemd] le catalogue des unites ne porte pas le `Type=` de jammy, et l'audit d'une `oneshot`
 Mesure sur un `linux-server` importe (`journalctl -b _PID=1`, `systemctl status`), apres que l'amorcage ecrit les lignes des unites
 qu'il demarre (sonde `probe-linux-boot-journals-units-like-systemd-249.test.ts`) et qu'une unite `oneshot` va au bout de sa commande
 (sonde `probe-systemd-oneshot-runs-to-completion.test.ts`) :
@@ -1141,16 +1125,20 @@ qu'il demarre (sonde `probe-linux-boot-journals-units-like-systemd-249.test.ts`)
 - **`RemainAfterExit=yes`** des six `oneshot` du catalogue (`networking`, `ufw`, `netfilter-persistent`, `apparmor`, `nfs-kernel-server`,
   `postgresql`) : il garde l'etat que le simulateur montrait deja (actives apres leur demarrage) et n'est pas lu dans les fichiers des
   paquets, pour la meme raison.
-- **`ExecStartPre=` / `ExecStartPost=`** ne sont pas modelises (le `mkdir -p /run/fail2ban` de fail2ban, le `sshd -t` de ssh n'est qu'un
-  controle enregistre a part).
-- **Unite sans `[Install]`** : le service qu'un timer declenche (`systemd-tmpfiles-clean.service`, `apt-daily.service`...) est ecrit sans
-  section `[Install]` ; `systemctl status` le dit `disabled; vendor preset: enabled` la ou systemd dit `static`, et n'ecrit ni
-  `TriggeredBy: ● <timer>` ni ses `Docs:`.
+- **`Type=notify`** : une unite de l'utilisateur est active des que son programme est lance, comme `simple` ; systemd attend `READY=1` sur
+  la socket `NOTIFY_SOCKET`, que ni `systemd-notify` ni les demons du simulateur n'ecrivent.
 - **Audit** : une `oneshot` qui retourne a `inactive` n'ecrit que `SERVICE_START` ; `unit_notify` (unit.c) ecrit aussi `SERVICE_STOP`.
-- **`systemctl show`** : `ExecMainPID`, `ExecMainCode`, `ExecMainStatus` sortent vides.
 **Pourquoi ce n'est pas ferme** : il faut les fichiers d'unite de jammy (paquets cron 3.0pl1, at 3.2.5, fail2ban 0.11.2, apparmor,
-ifupdown, ufw, netfilter-persistent, nfs-kernel-server, postgresql-common) ; `static`, `TriggeredBy:` et l'audit sont l'increment suivant
-du modele des unites.
+ifupdown, ufw, netfilter-persistent, nfs-kernel-server, postgresql-common) ; l'audit est l'increment suivant du modele des unites.
+
+### [systemd] `systemd-analyze` ne sait pas dire la duree du demarrage
+
+Mesure : `systemd-analyze`, `time`, `blame`, `critical-chain` et `plot` repondent `Unknown command verb`, quand analyze.c (v249) y lit les
+instants `UserspaceTimestamp`, `FinishTimestamp` et ceux de chaque unite. `calendar`, `timestamp` et `timespan` sont portes.
+**Pourquoi ce n'est pas ferme** : l'amorcage du simulateur est instantane, donc chaque duree vaudrait zero et `blame` serait vide ; il faut
+un demarrage qui dure (le temps de chaque unite, l'ordre des cibles), et aucune capture d'une vraie jammy ne donne ces durees ici.
+`unit-files` (l'ordre de sortie est celui d'une table de hachage) et `dump` (tout l'etat interne du gestionnaire, `unit_dump()`) repondent encore
+`Unknown command verb` ; les autres verbes sont portes.
 
 ### [ssh] ce que sshd 8.9 ecrit encore et que le simulateur n'ecrit pas, ou ecrit autrement
 Les lignes de preauthentification (`Connection closed by authenticating|invalid user`), `ROOT LOGIN REFUSED FROM ... port N` et la cle de
@@ -1846,11 +1834,13 @@ fichier ; `$HOME` suit l'utilisateur courant. Reste, de l'entree d'origine :
 remplacer par un flux d'octets avec un terminateur explicite est un lot en soi, et le corpus `exec` evite ces cas
 (`EXEC_FILTERS`).
 
-### [bash] `SHELLOPTS` et `BASHOPTS` en lecture seule
-Mesure contre bash 5.2.21 : `declare -p SHELLOPTS` rend `declare -r SHELLOPTS=...` et `SHELLOPTS=x` est refuse ; le simulateur ne
-marque pas la variable en lecture seule. Site : `src/bash/runtime/Environment.ts` (le miroir des options). **Non ferme** : `set -o`
-et `shopt -s` reecrivent ce miroir par le meme chemin qu'une affectation ; il faut un ecrivain interne distinct, en cours avec les
-options des commandes internes.
+### [bash] `bind` et `suspend` : la commande repond, l'effet manque
+Mesure contre bash 5.2.21 pour l'interpretation des options et les messages. `bind` dans un shell interactif est accepte (un `.bashrc` importe
+en contient) mais aucune liaison de touches n'est appliquee ni listee (`bind -p`, `bind -l`, `bind '"\C-x": …'` ne disent rien) : la ligne de saisie du
+terminal est celle de la page, pas une readline avec sa table de fonctions. `suspend` dans un shell non connecte qui a le controle des jobs devrait
+rendre la main au shell parent avec `[1]+  Stopped`. **Non ferme** : il faut, pour le premier, une table des fonctions de readline que l'editeur de
+ligne du terminal lirait (la liste fait 200 noms et chacun a son effet) ; pour le second, un shell fils qui survive arrete (`bash` tape seul n'ouvre
+pas encore un shell imbrique).
 
 ### [bash] `coproc` n'existe pas
 Mesure contre bash 5.2.21 : `coproc C { echo hi; }; read -u ${C[0]} x` rend `hi` sur le vrai, et une erreur de syntaxe (code 2) sur
@@ -3126,19 +3116,6 @@ C'était FAUX, et la phase 20 l'a fermé en s'appuyant sur trois briques
 qui existaient — le point d'accroche unique du DNAT (qui inscrit déjà
 son choix dans la session, donc la persistance était gratuite),
 `FirewallPing` et `dialTcp`.
-
-### [debug] `diagnose debug flow show iprope` est refuse
-Les trois options de `show` sont desormais LUES (`function-name`, `console`,
-`iprope`) au lieu d'etre confondues, mais `iprope` est refuse en nommant ce
-qui manque : un vrai FortiGate ajoute a la trace les lignes de consultation
-de la table `iprope` (le mecanisme noyau de choix de politique), et ce
-simulateur n'en produit aucune.
-**Mesure** : `diagnose debug flow show iprope enable` rend `Command fail`
-avec la raison ; la trace de `diagnose debug enable` ne change pas.
-**Report** : ecrire ces lignes demanderait d'inventer un journal de
-consultation que le moteur de politiques ne tient pas. La politique retenue
-EST deja nommee dans la trace (`Allowed by Policy-2`), donc l'option
-n'apporterait qu'un texte fabrique.
 
 ### [durcissement] `config system replacemsg` ne porte que le groupe `admin`
 Un vrai FortiGate en a une vingtaine (`auth`, `http`, `ftp`, `mail`,
@@ -5484,10 +5461,6 @@ Measured: `bgp default ?` now offers `ipv4-unicast` and `local-preference` and `
 
 `column` evaluates -t and -s only; -o, -c, -x, -J, -N, -n, -R, -H, -E, -l, -e, -d, -L and the tree options are accepted (table of util-linux 2.37 from memory; the dev container has no `column` to compare with) and ignored. `awk -W version` prints nothing where mawk prints its banner (version and compile-time limits); the banner of Ubuntu 22.04's mawk 1.3.4-20200120 was not available to copy.
 
-## lsof: an unknown option is ignored
-
-`lsof -q` and `lsof --zorglub` list files. The real lsof (4.95 in the dev container; Ubuntu 22.04 ships 4.93.2) has its own parser: it reports every bad character (`lsof: illegal option character: z`, then `illegal process group ID: lub` for the rest of `--zorglub`, which it reads as `-g lub`), prints a version banner whose text depends on the release, then a usage block, status 1. Faithful refusal needs that whole parser (`+`/`-` options with attached or separate arguments); a table in the style of the GNU guard would give a wrong second line. Not written.
-
 ## Huawei VRP: `Too many parameters` has no echoed line and caret
 
 `display acl all zorglub` answers a bare `Error: Too many parameters found at '^' position.`: `normaliserErreurVrp` decorates Incomplete, Unrecognized and Wrong parameter with the typed line and a caret, not this family, because the position of the extra word is known only to the handler. The declared ceiling `allowArgs` + `tropDeParametres` does render it fully but only supports one fixed ceiling per node.
@@ -5506,7 +5479,7 @@ Measured with `<cmd> zorglub` in system-view: `local-user a password cipher b`, 
 
 ## hostnamectl: what the recording could not reach
 
-`hostnamectl` is the port of hostnamectl.c and the daemon behind it (hostnamed.c, systemd 255) and is replayed against the real tool talking to the real systemd-hostnamed and polkitd on a private D-Bus (`hostnamectl-oracle`, 260 invocations in 14 scenarios). The sandbox of the recording has no DMI table hostnamed accepts and no PID 1 systemd, so not measured: the Hardware Vendor / Model / Firmware Version / Firmware Date / Firmware Age rows and the matching JSON keys when they come from the machine and not from `/etc/machine-info` (the machine model of the simulator, `Sysfs.ts`, has the data; the udev route hostnamed takes to read it was not reproduced), `OS Support End` / `OS Support Remaining` (`SUPPORT_END` of os-release is not read), and `--host` / `--machine` on a target that exists: `-M` always answers `Failed to connect to bus: Host is down` (the simulator has no local container) and `-H` always reports the transport as not connected, with the wording measured for an unreachable host, where the real tool would speak D-Bus over `ssh ... systemd-stdio-bridge`. A caller who is not root always meets the non-interactive polkit answer (`Interactive authentication required.`); on a real terminal pkttyagent would ask for a password. The daemon exits after 30 seconds without a call and loses what it cached (the host name source): the simulator forgets it after the same delay of simulated time but never restarts a process, and `/etc/machine-info` is parsed for plain, single- and double-quoted values only (no `$'...'` form, no line continuation). The chassis of a machine that is neither virtual nor containerised is the one its identity model carries, where hostnamed reads the DMI chassis type, the ACPI profile and the device tree.
+`hostnamectl` is the port of hostnamectl.c and the daemon behind it (hostnamed.c, systemd 255) and is replayed against the real tool talking to the real systemd-hostnamed and polkitd on a private D-Bus (`hostnamectl-oracle`, 260 invocations in 14 scenarios). The sandbox of the recording has no DMI table hostnamed accepts and no PID 1 systemd, so not measured: the Hardware Vendor / Model / Firmware Version / Firmware Date / Firmware Age rows and the matching JSON keys when they come from the machine and not from `/etc/machine-info` (the machine model of the simulator, `Sysfs.ts`, has the data; the udev route hostnamed takes to read it was not reproduced), `OS Support End` / `OS Support Remaining` (`SUPPORT_END` of os-release is not read), and `--host` / `--machine` on a target that exists: `-M` always answers `Failed to connect to bus: Host is down` (the simulator has no local container) and `-H` always reports the transport as not connected, with the wording measured for an unreachable host, where the real tool would speak D-Bus over `ssh ... systemd-stdio-bridge`. The daemon exits after 30 seconds without a call and loses what it cached (the host name source): the simulator forgets it after the same delay of simulated time but never restarts a process, and `/etc/machine-info` is parsed for plain, single- and double-quoted values only (no `$'...'` form, no line continuation). The chassis of a machine that is neither virtual nor containerised is the one its identity model carries, where hostnamed reads the DMI chassis type, the ACPI profile and the device tree.
 
 ## ls: options accepted without effect
 
@@ -5708,7 +5681,7 @@ ptx is ported from coreutils 9.4 and measured on 134 cases. Known limits: `-W` w
 
 ## lsof (lot 22)
 
-lsof now parses the lsof 4.95 grammar and selects rows by OR (default) or AND (-a) over -p, -u, -c, -d, -i, -s, +d/+D and file operands, with -t, -F and exit status 1 for an empty selection (probe-linux-lsof-grammar measured on 69 cases against the real lsof; probe-linux-lsof-selection pins the semantics). Still not listed or honoured: the real lsof prints many more rows per process (txt, mem, rtd, 0u...), the simulator lists cwd, sockets and deleted log handles only; `-R`, `-g` (accepted, nothing printed), `-o`, `-r` repeat mode, `-w`, `+L` link counts, `-U` (no Unix sockets are listed), NFS and the hostname/service resolution of `-i @host` beyond IP literals and localhost.
+lsof now parses the lsof 4.95 grammar and selects rows by OR (default) or AND (-a) over -p, -u, -c, -d, -i, -s, +d/+D and file operands, with -t, -F and exit status 1 for an empty selection (probe-linux-lsof-grammar measured on 69 cases against the real lsof; probe-linux-lsof-selection pins the semantics). Still not listed or honoured: the real lsof prints many more rows per process (txt, mem, rtd, 0u...), the simulator lists cwd, the regular files held open and sockets only; `-R`, `-g` (accepted, nothing printed), `-o`, `-r` repeat mode, `-w`, `-U` (no Unix sockets are listed), NFS and the hostname/service resolution of `-i @host` beyond IP literals and localhost.
 
 ## tar (lot 23)
 
@@ -5981,12 +5954,12 @@ en changeaient de comportement (iptables, ip6tables, ifconfig, lsblk, timedatect
 **Mesure** (source FreeRADIUS v3.2.x `src/modules/rlm_sql/rlm_sql.c`, `raddb/mods-config/sql/main/oracle/queries.conf`) : le module est charge (driver `rlm_sql_oracle` sur une vraie session Oracle Net, validation des reglages), `%{sql:...}` evalue et valide a l'ecriture (commit apres chaque instruction de modification, comme `OCI_COMMIT_ON_SUCCESS`), `sql` dans `accounting` execute les requetes de `accounting { type { start|stop|interim-update|accounting-on|accounting-off { query = ... } } }` dans l'ordre (la premiere qui affecte une ligne met fin au traitement) et `sql` dans `post-auth` execute les `query` de `post-auth { }` (journal `postauth_table`, `%{reply:Packet-Type}` Access-Accept ou Access-Reject selon la section ou le groupe `Post-Auth-Type REJECT`, sonde `probe-freeradius-sql-postauth`) et `read_clients` charge les NAS de la table `nas`, et `sql` dans `session` compte les sessions ouvertes par `simul_count_query` (sonde `probe-freeradius-sql-session`) et `sql` dans `authorize` lit les lignes `id, username, attribute, value, op` des requetes `authorize_check_query`, `authorize_reply_query`, `group_membership_query`, `authorize_group_check_query`, `authorize_group_reply_query` pour en faire les memes entrees que le fichier `users` (sondes `probe-freeradius-sql-accounting` et `probe-freeradius-sql-authorize`).
 **Restent** : (1) `simul_verify_query` est evaluee (sonde `probe-freeradius-sql-session`) : un NAS inconnu ou de type `other` est cru sur parole comme `rad_check_ts` de `session.c`, un autre type lance `checkrad`, un script que le simulateur ne modelise pas : le module echoue. `delete_stale_sessions` n'agit que sur `rad_check_ts = 0`, que aucun type de NAS pris en charge ne rend : accepte, sans rien a supprimer. Le signalement multilink (`[MPP attempt]`, exemption par `Port-Limit`) est rendu; (2) les groupes et les profils suivent `mod_authorize` et `rlm_sql_process_groups` de `rlm_sql.c` (v3.2.x, lu) : groupes lus si `Fall-Through = Yes` ou (`read_groups` et pas de Fall-Through), la boucle ne continue que tant que le Fall-Through du groupe est Yes, puis le profil (User-Profile, sinon `default_user_profile`) est traite comme un NOM D'UTILISATEUR dont `group_membership_query` donne les groupes (sondes `probe-freeradius-sql-authorize` et `-profiles`) ; les attributs de reponse des entrees sont appliques par la grammaire du fichier `users` (ajout), la ou `radius_pairmove` remplace pour `:=` ; (3) la construction `map` n'existe PAS dans FreeRADIUS 3.2.x (`src/main/modcall.c` ne la connait pas, `rlm_sql.c` de la branche `v3.2.x` n'a aucun `map_proc`) : elle vient de la 4.0 ; le simulateur vise 3.0/3.2 et la refuse comme le vrai serveur (`Failed to find "map" as a module or policy.`) ; `read_clients` lit `client_query` au demarrage et au rechargement avec la grammaire de clients.conf (sonde `probe-freeradius-sql-read-clients`), mais la colonne `server` (serveur virtuel du client) n'est evaluee que pour refuser un serveur inexistant (le client rejoint la liste globale sinon, meme si le premier listener du serveur nomme une liste `clients =`), un nom d'hote (`ipaddr`, nom de section `client`, `nasname`) est resolu par le resolveur synchrone de la machine (`executor.resolvedHost` : `/etc/hosts` et NSS), sonde `probe-freeradius-client-hostname` ; un nom que seul un serveur DNS connait reste refuse (`Failed parsing client address`) : le vrai serveur le resout par DNS a la lecture, et `loadConfig` est synchrone et appele par huit chemins (demarrage, rechargement, `-C`, `-XC`...), donc il faut pre-resoudre les noms au point d'entree asynchrone, dans `executor.resolvedNames` a la maniere de Linux ; (4) `pool { spare }` et `cleanup_interval` sont evalues comme le gestionnaire de `fr_connection_pool_check` (connection.c) : a chaque requete, au plus une fois par seconde, une connexion est ouverte sous `spare`, ou fermee au-dessus (et au-dessus de `min`) pas avant `cleanup_interval` secondes apres la derniere ouverture, le delai croissant a chaque fermeture ; la file de connexions en attente (`pending`, `max_pending`) n'est pas modelisee, une ouverture etant immediate. `start`, `min`, `max`, `uses`, `lifetime`, `retry_delay` et `idle_timeout` (et les noms 3.0 `num_sql_socks`, `max_queries`, `lifetime`, `connect_failure_retry_delay`) sont evalues (sondes `probe-freeradius-sql-pool` avec horloge injectee et `probe-freeradius-sql-pool-sessions` sur `V$SESSION`).
 
-### [oracle] Data Guard Broker : ce que le fast-start failover ne fait pas encore
-**Mesure** (references : pages ENABLE/DISABLE FAST_START FAILOVER, SHOW FAST_START FAILOVER, SHOW OBSERVER, START/STOP OBSERVER, scenario 6 et depannage de l'observateur de la documentation 26ai, pages d'erreur ORA-16693, 16844, 16827, 16819, 16647, 16636) : le mode Zero Data Loss est reel (voir CLAUDE.md). **Restent** : (1) le mode Potential Data Loss est reel (retard de transport mesure, `FastStartFailoverLagLimit` compare par l'observateur) ; le retard d'APPLICATION (`Apply Lag`) reste constant a 0 ; (2) `START OBSERVER` tient le terminal interactif (plan de flux `dgmgrl`) ; dans un script ou un heredoc, les commandes qui suivent un START OBSERVER d'avant-plan sont ignorees (la page : « commands that come after it are ignored ») ; `IN BACKGROUND` dit `Submitted command` sans verifier le portefeuille ; (3) `REINSTATE DATABASE` est reel (flashback avant le SCN de divergence, conversion en standby, resynchronisation), et l'observateur reinstalle seul l'ancienne primaire (le FSFO reste actif apres sa bascule, seul un `FAILOVER` manuel le desactive) ; (4) les conditions de bascule numeriques (`ENABLE FAST_START FAILOVER CONDITION 240`) sont evaluees contre le journal d'alerte de la primaire, et `Stuck Archiver` aussi (l'ecriture d'un journal archive refusee par un disque plein ecrit ORA-19504 et ORA-00257 dans le journal d'alerte et leve `archiverStuck`), et `Corrupted Controlfile` (en-tete perdu : ORA-00227, ORA-00202) et `Corrupted Dictionary` (fichier SYSTEM ecrase : ORA-01578) a un checkpoint, et `Inaccessible Logfile` (un COMMIT qui ne peut ecrire aucun membre du groupe courant ecrit ORA-00345 et ORA-00312), et `Datafile Write Errors` aussi (un checkpoint dont l'ecriture d'un fichier de donnees echoue, disque plein, ecrit ORA-01114 et leve `datafileWriteError`), donc toutes les conditions de sante nommees sont evaluees (les ORA sont ceux des titres des pages d'erreur ; la page ne dit pas lesquels le broker attend ; la corruption est detectee par un verificateur planifie chaque minute et a chaque checkpoint, les erreurs d'ecriture (archiveur, fichiers de donnees, journaux) au moment de l'ecriture, comme les processus d'Oracle) ; seul ORA-240 peut etre nomme comme condition (page 26ai) ; `Succeeded.` est celui de l'exemple 3 de la reference 12.2 ; une condition deja posee (ou retiree sans avoir ete posee) : la reference 11.2 dit qu'aucune erreur n'est levee, les references 12.2, 19c et 21c disent qu'une erreur est levee sans en donner le code, et aucun transcript lu ne le donne ; le simulateur affiche la 19c et leve donc ORA-16524 (code INFERE : la 11.2 et le brevet de la fonction disent qu'aucune erreur n'est levee) ; a remplacer des qu'une capture d'une version qui la leve donne le vrai code. `FastStartFailoverTarget` existe (une cible designee parmi plusieurs standbys, relue par `SHOW DATABASE`), mais pas d'`OBSERVE ONLY`, de `DISABLE ... FORCE` distinct ; (5) les standby redo logs sont des fichiers, la prerequis de la page ENABLE est evaluee (`ORA-16789`, `ORA-16693`) et le redo d'un COMMIT synchrone remplit un groupe (`ACTIVE`, `DBID`, `USED`), libere a l'arrivee de l'archive ; le contenu des fichiers reste une etiquette (le redo reel est dans les `.srl` du repertoire d'archives) et la `SEQUENCE#` est celle de la derniere archive recue + 1 ; (6) `ORA-16636` (STOP OBSERVER avec cible en erreur) n'est pas produit.
+### [oracle] Data Guard Broker : formes de `dgmgrl` que le simulateur refuse encore
+**Mesure** (paire reelle 19.9.1, primaire ORCLCDB et standby ORCLSTB, et le texte de `help <commande>` de dgmgrl 19c, que le simulateur affiche mot pour mot) : le demarrage du broker, CREATE/ADD/ENABLE/DISABLE/REMOVE, EDIT ... SET PROPERTY/STATE/PROTECTION MODE, SHOW, VALIDATE DATABASE, SWITCHOVER, FAILOVER, REINSTATE, le fast-start failover, ses conditions et l'observateur suivent la capture. **Restent**, annonces par `help` et refuses comme une erreur de syntaxe : `EDIT ... RESET PROPERTY`, `EDIT ... RENAME TO`, `EDIT ... SET PARAMETER`, `CONVERT DATABASE`, `MIGRATE`, `EXPORT`/`IMPORT CONFIGURATION`, `SPOOL`, les variantes de `VALIDATE` autres que `DATABASE`, `SHOW CONFIGURATION LAG` et `WHEN PRIMARY IS`, `START OBSERVING`, les membres `FAR_SYNC` et `RECOVERY_APPLIANCE`, `ENABLE FAST_START FAILOVER OBSERVE ONLY`. **Pourquoi** : chacune demande sa propre capture sur une paire de bases (la grammaire est connue, pas les sorties), et far sync, la standby snapshot (`CONVERT`) et la mise a jour (`MIGRATE`) sont des sous-systemes qui n'existent pas encore. Le contenu des fichiers `dr1`/`dr2` et des standby redo logs reste une etiquette ; `ORA-16636` (STOP OBSERVER avec la cible en erreur) et `ORA-16698` (membre ajoute dont LOG_ARCHIVE_DEST_n porte deja SERVICE) ne sont pas produits.
 
 ### [logind] loginctl : ce qui n'est pas encore fait
 **Mesure** (source systemd v255 `src/login/loginctl.c`, `logind-dbus.c`, `logind-session-dbus.c`, `logind-user-dbus.c`, `logind-seat-dbus.c`, `logind.c`/`logind-core.c`, `bus-print-properties.c`, `format-table.c`, `time-util.c` ; la version est celle que `journalctl --version` et `hostnamectl` annoncent deja, 255) : les verbes, leurs nombres d'arguments, les options getopt, les tables (`list-sessions` a huit colonnes, `list-users` avec LINGER et STATE, `-o json`), les ecrans `*-status` en tables verticales, la sortie des `show-*` dans l'ordre des vtables D-Bus (`-p`, `-P`, `-a`, `--value`, `-p Nom=valeur`), les erreurs de recherche (`No session 'x' known`, `Failed to look up user x: No such process`) et le linger (fichier `/var/lib/systemd/linger/<nom>`) sont ceux de `loginctl` ; `lock-session` et `lock-sessions` fixent `LockedHint`.
-**Restent** : (1) l'autorisation polkit n'est modelisee que comme « root, ou proprietaire de la session pour terminate/kill » (`good_user` de `bus_verify_polkit_async`) ; les actions `set-self-linger`, `lock-sessions`, `attach`, `flush-devices`, `terminate-seat` n'ont pas de politique par defaut lue : elles demandent root ; (2) les ecrans `session-status` et `user-status` n'affichent pas les lignes de journal de l'unite (`show_journal_by_unit`) ; la liste des processus de la portee est celle des descendants du leader sshd/shell, sans l'arbre de cgroup ; (3) `-H` et `-M` repondent `Failed to connect to bus: Host is down` sans tenter de connexion (meme reponse que `hostnamectl -M`) ; (4) `-s help` ne liste que les douze signaux que le gestionnaire de processus connait, et un signal valide (1 a 64) que le simulateur ne sait pas livrer est accepte sans effet ; tout signal que le simulateur sait livrer, hors `SIGCONT` et `SIGCHLD`, ferme la session (le shell interactif ignorerait `SIGTERM`) ; (5) `Sessions:` de `user-status` et `seat-status` n'est pas replie a la largeur du terminal (`TABLE_STRV_WRAPPED`) ; (6) les valeurs `OnExternalPower=yes` et `RuntimeDirectorySize` (10 % de `MemTotal`) du gestionnaire sont celles que la source calcule pour une machine sans batterie, non confrontees a une capture ; (7) `IdleHint` est toujours `no` : aucune session ne declare d'inactivite.
+**Restent** : (2) les ecrans `session-status` et `user-status` n'affichent pas les lignes de journal de l'unite (`show_journal_by_unit`) ; la liste des processus de la portee est celle des descendants du leader sshd/shell, sans l'arbre de cgroup ; (3) `-H` et `-M` repondent `Failed to connect to bus: Host is down` sans tenter de connexion (meme reponse que `hostnamectl -M`) ; (4) `-s help` ne liste que les douze signaux que le gestionnaire de processus connait, et un signal valide (1 a 64) que le simulateur ne sait pas livrer est accepte sans effet ; tout signal que le simulateur sait livrer, hors `SIGCONT` et `SIGCHLD`, ferme la session (le shell interactif ignorerait `SIGTERM`) ; (5) `Sessions:` de `user-status` et `seat-status` n'est pas replie a la largeur du terminal (`TABLE_STRV_WRAPPED`) ; (6) les valeurs `OnExternalPower=yes` et `RuntimeDirectorySize` (10 % de `MemTotal`) du gestionnaire sont celles que la source calcule pour une machine sans batterie, non confrontees a une capture ; (7) `IdleHint` est toujours `no` : aucune session ne declare d'inactivite.
 
 ### [macchanger] les listes de fabricants sont minimales
 **Mesure** (macchanger 1.7.0, `src/maclist.c`, `src/main.c`) : la commande existe et suit la source, mais `OUI.list` (3 entrees : Cisco, VMware x2) et `wireless.list` (1 entree : Agere) sont reduites a quelques attributions IEEE : le paquet Debian/Ubuntu, inatteignable ici, livre les listes completes (des dizaines de milliers de lignes). Un `-a`/`-A` tire donc parmi 4 fabricants, et `-s` affiche `(unknown)` pour presque tout. Le noyau n'applique ni `EBUSY` (interface montante) ni les limites des pilotes : seuls root et la validite de l'adresse (ni multicast ni nulle) sont verifies.
@@ -6813,7 +6786,7 @@ ORA-00942, ORA-01722, ORA-00001, ORA-00979 and ORA-30562 now speak 19c (measured
 
 
 - [oracle-public-synonyms] Measured on the real 19.9 container (battery b46): DBA_OBJECTS lists the PUBLIC synonyms of the dictionary (CAT, COL, DICT, DICTIONARY, IND, SEQ, SYN, TAB and the thousands of others) and the SYS views behind them; the simulator lists none of them, so `select object_type, owner from dba_objects where object_name in ('TAB','CAT')` answers no rows where the real box answers one VIEW owned by SYS and two PUBLIC synonyms. Not closed: the enumerator has no registry of dictionary synonyms to read from, and inventing a subset would make DBA_OBJECTS, DBA_SYNONYMS and name resolution disagree.
-- [rman-batch] Measured on RMAN 23.26.4 and not closed (probe `probe-rman-batch-echo-and-set-echo-measured-on-rman-23` covers stdin and cmdfile echo, SET ECHO, the closing lines): the RUN-block and stored-script continuation prompts in piped input (`2> `), the `RMAN Client Diagnostic Trace file` line the real tool prints after each error stack and `RMAN Command Id` lines, the `**end-of-file**` line, and the exact count of `RMAN Client Diagnostic Trace file` lines. Done: a cmdfile is parsed before it runs (a syntax error on any line shows the lines up to it and runs nothing), the first runtime failure ends it, blank lines are numbered (probe `probe-rman-cmdfile-parse-and-stop-measured-on-rman-23`); statements spread over several lines are not pre-parsed.
+- [rman-batch] Measured on RMAN 23.26.4 and not closed (probe `probe-rman-batch-echo-and-set-echo-measured-on-rman-23` covers stdin and cmdfile echo, SET ECHO, the closing lines): the `RMAN Client Diagnostic Trace file` line the real tool prints after each error stack and `RMAN Command Id` lines, and the exact count of `RMAN Client Diagnostic Trace file` lines. Done: the echo of piped input follows 19c (probe `probe-rman-piped-input-echo-measured-on-19c`); a cmdfile is parsed before it runs (a syntax error on any line shows the lines up to it and runs nothing), the first runtime failure ends it, blank lines are numbered (probe `probe-rman-cmdfile-parse-and-stop-measured-on-rman-23`); statements spread over several lines are not pre-parsed.
 
 - [rman-filesperset] FILESPERSET is built for datafile, tablespace and database backups (probe `probe-rman-filesperset-measured-on-rman-23`; files go largest first to the least loaded set that has room, sets are listed by decreasing load, RMAN-06018 on a duplicate, RMAN-06580 with AS COPY). Not built: the per-container grouping of a CDB (a set never mixes CDB$ROOT and PDB files on the reference container; the simulator's database is not a CDB), and `backup archivelog ... filesperset n`.
 
@@ -7544,12 +7517,29 @@ what the 257th autobackup of the day does; the simulator writes a three-digit `1
   to decide what is obsolete. An obsolete log that the policy protects is still deleted. Not closed because where RMAN prints the `RMAN-08138` pair in
   a `DELETE OBSOLETE` output (in the listing, or among the deletions) is not sourced.
 
-## NFS client: no attribute cache, so one shell line repeats LOOKUP and GETATTR
+### [linux] les outils de comptes n'entrent pas dans une autre racine (`-R CHROOT_DIR`, `-P PREFIX_DIR`)
 
-Measured on `echo hello > /mnt/share/report.txt` (tcpdump on the wire): 27 LOOKUP/GETATTR pairs before the CREATE and the WRITE, because every
-path question of the VFS (type, owner, mode, existence) goes to the server. A Linux client answers them from its attribute and name caches
-(`acregmin=3`, `acdirmin=30`, `lookupcache=all`, nfs(5)) and revalidates at open() (close-to-open). The missing brick is that cache in
-`src/network/nfs/NfsMountedFileSystem.ts`, with the machine's clock for the ages. Next in line, not blocked.
+Mesure : `useradd -R /srv/racine tim` et `useradd -P /srv/racine tim` (shadow 4.8.1, `libmisc/root_flag.c` et `prefix_flag.c`) sont refuses,
+avec les controles d'argument de la source (option repetee, chemin relatif, repertoire absent) mais sans que la base de comptes de
+`/srv/racine/etc` soit lue. `unable to chroot to directory` y est donc une limite du simulateur, pas une reponse de la source.
+**Pourquoi ce n'est pas ferme** : aucun processus du simulateur n'a de racine propre (`chroot(2)` n'existe pas, `VirtualFileSystem` n'a qu'une
+racine et `LinuxUserManager` ne lit que `/etc`) ; il faut une racine par processus, dont `chroot`, `sshd ChrootDirectory` et `lastlog -R`
+seraient aussi les lecteurs. C'est un sous-systeme.
+
+### [oracle] `orapki` manque dans `$ORACLE_HOME/bin`
+
+`orapki` s'execute, mais `ls /u01/app/oracle/product/19c/dbhome_1/bin` ne le montre pas : les programmes de ce repertoire portent des modes releves (`ORACLE_HOME_PROGRAMS`), et aucun
+listing lu ne donne celui d'`orapki` (un script, pas un binaire edite par les makefiles, donc le 0751 des autres ne se deduit pas). Bloque par l'autorite : a poser des qu'un `ls -l`
+d'une vraie installation est disponible.
+
+### [linux] au demarrage, les adresses et les routes posees a la main sont gardees ; `halt` coupe l'alimentation
+
+Mesure : `ip addr add 10.0.0.2/24 dev eth0` puis `reboot` rend encore l'adresse, ou un vrai noyau repart sans elle et la recoit de
+`/etc/netplan` ou d'un bail. Tout le reste de la memoire (parametres du noyau, `/run`, regles netfilter, processus, points de montage) est bien perdu.
+De meme `halt` arrete la machine comme `poweroff`, alors qu'une machine reelle reste sous tension, processeur arrete.
+**Pourquoi ce n'est pas ferme** : l'export d'une topologie ecrit les adresses des ports, pas des fichiers netplan, et l'import les relit comme un demarrage :
+perdre l'adresse au boot demande que chaque adresse posee par l'interface graphique ou par un laboratoire soit d'abord ecrite dans la configuration persistante,
+et que tous les laboratoires livres soient repris. C'est un chantier, pas une correction. Pour `halt`, `Equipment` ne connait que deux etats, allume et eteint.
 
 ## [FortiGate] Restes de la preparation des chapitres 18 a 29 du livre
 
@@ -7588,6 +7578,27 @@ path question of the VFS (type, owner, mode, existence) goes to the server. A Li
 - `CloudBlockLevel`, `MAPSReporting`, `PUAProtection`, `EnableNetworkProtection`, `EnableControlledFolderAccess` et les regles ASR sont acceptes, ranges au registre et relus, sans effet : ils demandent le service en ligne de Microsoft, un catalogue de reputation ou l'interception des appels d'un programme, trois sous-systemes qui n'existent pas ici.
 - La synchronisation automatique de WSUS et ses regles d'approbation (`SynchronizeAutomatically`, `CreateInstallApprovalRule`) ne sont pas exposees sur l'objet de `Get-WsusServer` ; le livre passe par une tache planifiee.
 
+### [linux] timedated, localed et polkit : ce que le portage de systemd 249 laisse de cote
+
+- **Le clavier de la console et celui de X11 ne se convertissent pas l'un l'autre.** `set-keymap` et
+  `set-x11-keymap` de systemd passent par `kbd-model-map` (`keymap-util.c`), mais Debian et Ubuntu
+  remplacent cette lecture par la leur (`Use-Debian-specific-config-files.patch`). Le texte du correctif
+  est hors d'atteinte d'ici (salsa.debian.org, git.launchpad.net et sources.debian.org refusent) : le
+  simulateur garde un seul clavier, `/etc/default/keyboard`, et `--no-convert` ne change rien.
+- **`timedatectl ntp-servers` et `revert`** demandent systemd-networkd pour un lien ; ils sont refuses.
+- **`/usr/share/zoneinfo` n'a pas de fichiers TZif.** `ln -sf /usr/share/zoneinfo/X /etc/localtime` ne
+  change donc pas le fuseau ; `timedatectl set-timezone` et `/etc/timezone` le changent. C'est un arbre
+  de plusieurs centaines de fichiers binaires a produire depuis la base IANA.
+- **Le nom du fichier `ntp-units.d` du paquet chrony** n'est pas connu ici ; la liste des unites NTP est
+  dans `LinuxTimedatedPlatform.ts` (`NTP_UNITS`).
+- **`hwclock --directisa`** est accepte et passe par `/dev/rtc0`, comme sur une machine ou le bus ISA
+  n'est pas accessible ; le numero PNP du pilote dans `/sys/class/rtc/rtc0/name` et le numero majeur de
+  `/dev/rtc0` (attribue dynamiquement par le noyau) ne viennent pas d'une capture.
+- **polkit** : les lignes que polkitd ecrit lui-meme au journal manquent ; un `systemctl` lance par un
+  script sur un terminal recoit le refus au lieu de la question ; dans `a; b`, une question refusee pour
+  `a` saute celles de `b` ; `enable --now a b` accorde pour une partie des unites abandonne tout le
+  `--now`. Les questions sont posees AVANT la ligne, parce que l'executeur est synchrone.
+- **`systemctl --now enable x`** est lu comme `list-units`.
 ### [oracle] Catalogue de recuperation RMAN : ce que le schema ne porte pas encore
 `CREATE CATALOG` cree 29 tables et 29 vues RC_ (formes relevees sur 19.3). Manquent, face au vrai schema : les vues des copies proxy
 (`RC_PROXY_*`), des PDB (`RC_PDBS`, `RC_PLUGGABLE_*`), les agregats `RC_BACKUP_*_SUMMARY` / `RC_BACKUP_*_DETAILS`, les vues des fichiers
@@ -7601,6 +7612,27 @@ Les catalogues prives virtuels (`GRANT CATALOG`, `CREATE VIRTUAL CATALOG`) repon
 `probe-oracle-sqlplus-silencieux-et-rman-a-froid.test.ts`, cas « 60 sauvegardes de suite laissent la boucle d'evenements respirer » : le plus
 long silence mesure est de 452 ms seul dans son processus, avant comme apres le catalogue de recuperation (`git stash`). La borne du test
 est 150 ms ; reste a profiler si c'est le cout du premier demarrage de l'instance ou une sauvegarde qui ne rend pas la main.
+
+### [linux] Vingt commandes ecrivent `Name or service not known` sans connaitre la cause
+Sans serveur de noms, glibc interroge 127.0.0.1 et rend `EAI_AGAIN` : `ping`, `ssh`, `wget`, `nc`, `traceroute`, `telnet`, `radclient`... disent
+alors `Temporary failure in name resolution`. La source DNS du NSS rend bien `TRYAGAIN` et `getAddrInfo` (`linux/nss/HostLookup.ts`) la bonne
+phrase (lue par `getent`, `hostname`, `host`, chronyd), mais `resolveHostname()` ne rend qu'une adresse ou `null` et une vingtaine de commandes
+ecrivent la phrase en dur (`grep "Name or service not known" src/`). **Pourquoi ce n'est pas ferme** : le port de resolution partage par toutes
+les commandes doit d'abord rendre la cause, chantier de la taille d'un sous-systeme.
+
+### [linux] chronyd ne remplace pas une source devenue injoignable
+Un nom est resolu au demarrage et reessaye tant qu'il manque (`ChronyNameResolution`), mais ni `NSR_HandleBadSource` (nouvelle resolution d'une
+source muette, au plus toutes les 7 x 2^9 s), ni la directive `refresh`, ni `chronyc refresh` ne relancent la resolution d'un nom deja resolu, et un
+`pool` garde au plus `maxsources` adresses au lieu d'en essayer le double. **Pourquoi ce n'est pas ferme** : `ntp_core.c` decide qu'une source est
+mauvaise d'apres des compteurs que l'agent NTP partage ne tient pas.
+
+### [logrotate] `/etc/cron.daily/logrotate` n'est pas pose
+
+Le paquet jammy (3.19.0-1ubuntu1.1) livre `/etc/cron.daily/logrotate` a cote de `logrotate.timer` (liste de fichiers de
+packages.ubuntu.com). Le minuteur et le service sont poses, avec le texte des `examples/` de logrotate 3.19.0 ; le script de
+cron, lui, est une version de Debian qui differe de `examples/logrotate.cron`, et son texte n'a pas pu etre lu
+(archive.ubuntu.com, deb.debian.org et salsa.debian.org refuses d'ici). Il ne change rien sur une machine sous systemd, ou
+c'est le minuteur qui tourne. A poser des que le texte est lisible.
 
 ### [vrp] `ssh client first-time enable` est accepte et ignore
 

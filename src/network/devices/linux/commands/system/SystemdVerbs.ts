@@ -1,6 +1,8 @@
 export interface SystemdVerb {
   readonly name: string;
+  readonly minArguments?: number | null;
   readonly maxArguments: number | null;
+  readonly isDefault?: boolean;
 }
 
 const CLOSEST_VERB_DISTANCE_LIMIT = 5;
@@ -53,12 +55,16 @@ export type VerbResolution<T extends SystemdVerb> =
 
 export function resolveVerb<T extends SystemdVerb>(operands: readonly string[], verbs: readonly T[]): VerbResolution<T> {
   const name = operands[0];
-  if (name === undefined) return { error: 'Command verb required.' };
+  if (name === undefined) {
+    const fallback = verbs.find((verb) => verb.isDefault === true);
+    return fallback === undefined ? { error: 'Command verb required.' } : { verb: fallback };
+  }
   const exact = verbs.find((verb) => verb.name === name);
   if (exact === undefined) {
     const guess = prefixVerb(name, verbs) ?? closestVerb(name, verbs);
     return { error: guess === null ? `Unknown command verb '${name}'.` : `Unknown command verb '${name}', did you mean '${guess.name}'?` };
   }
+  if (exact.minArguments !== undefined && exact.minArguments !== null && operands.length < exact.minArguments) return { error: 'Too few arguments.' };
   if (exact.maxArguments !== null && operands.length > exact.maxArguments) return { error: 'Too many arguments.' };
   return { verb: exact };
 }

@@ -1,13 +1,9 @@
 import type { LinuxService } from '../service/LinuxService';
 import { parseBoolean } from './ConfigFiles';
+import { CAPABILITY_NAMES } from '../pam/PamLinuxHost';
 import { isSyscallSet, syscallsIn } from './SyscallFilterSets';
 
-const CAPABILITIES = [
-  'CHOWN', 'DAC_OVERRIDE', 'DAC_READ_SEARCH', 'FOWNER', 'FSETID', 'KILL', 'SETGID', 'SETUID', 'SETPCAP', 'LINUX_IMMUTABLE', 'NET_BIND_SERVICE',
-  'NET_BROADCAST', 'NET_ADMIN', 'NET_RAW', 'IPC_LOCK', 'IPC_OWNER', 'SYS_MODULE', 'SYS_RAWIO', 'SYS_CHROOT', 'SYS_PTRACE', 'SYS_PACCT',
-  'SYS_ADMIN', 'SYS_BOOT', 'SYS_NICE', 'SYS_RESOURCE', 'SYS_TIME', 'SYS_TTY_CONFIG', 'MKNOD', 'LEASE', 'AUDIT_WRITE', 'AUDIT_CONTROL',
-  'SETFCAP', 'MAC_OVERRIDE', 'MAC_ADMIN', 'SYSLOG', 'WAKE_ALARM', 'BLOCK_SUSPEND', 'AUDIT_READ', 'PERFMON', 'BPF', 'CHECKPOINT_RESTORE',
-].map((name) => `CAP_${name}`);
+const CAPABILITIES = CAPABILITY_NAMES.map((name) => name.toUpperCase());
 
 const NAMESPACES = ['cgroup', 'ipc', 'net', 'mnt', 'pid', 'user', 'uts'];
 
@@ -81,7 +77,7 @@ const DYNAMIC_USER_SETTINGS: ReadonlySet<string> = new Set(['PrivateTmp', 'Remov
 const MOUNT_SETTINGS = ['PrivateDevices', 'PrivateTmp', 'ProtectControlGroups', 'ProtectKernelTunables', 'ProtectKernelModules'];
 
 export function sandboxOf(u: LinuxService): UnitSandbox {
-  const { settings } = u;
+  const settings = u.settings?.directives ?? {};
   const last = (setting: string): string | undefined => settings[setting]?.[settings[setting].length - 1];
   const plain = (setting: string): boolean => (u.dynamicUser && DYNAMIC_USER_SETTINGS.has(setting)) || isTrue(last(setting));
   const written = choice<HomeProtection>(last('ProtectHome'), ['read-only', 'tmpfs']);

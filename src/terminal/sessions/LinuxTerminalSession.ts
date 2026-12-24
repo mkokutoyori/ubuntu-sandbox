@@ -1,3 +1,7 @@
+import {
+  closeUnitEdit, fullScreenEditor, isFullScreenEditor, openUnitEdit, parseUnitEditArguments, unitEditorWords,
+  type UnitEditRequest, type UnitEditSession,
+} from '@/network/devices/linux/systemd/UnitEdit';
 import { plainPrompt } from '@/bash/runtime/PromptString';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
@@ -68,7 +72,6 @@ import type { VipwEdit } from '@/network/devices/linux/shadow/Vipw';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
 import { RdpDesktopShell } from '@/shell/adapters/RdpDesktopShell';
 import { sudoersTextSyntax } from '@/network/devices/linux/iam/VisudoCheck';
-import { editorOf, type SystemctlEditSession } from '@/network/devices/linux/systemd/SystemctlEdit';
 import { parseVisudoArguments } from '@/network/devices/linux/commands/iam/Visudo';
 import { SUDOERS_PATH } from '@/network/devices/linux/iam/SudoPolicyEngine';
 import { validateCrontabContent } from '@/network/devices/linux/cron/CrontabParser';
@@ -88,6 +91,8 @@ import {
 } from '@/shell/input';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman/ReactiveRmanSubShell';
+import { AtSubShell } from '@/terminal/subshells/AtSubShell';
+import type { InteractiveHandoff, InteractiveHandoffPort } from '@/network/devices/linux/InteractiveHandoff';
 import { NsupdateSubShell } from '@/terminal/subshells/NsupdateSubShell';
 import { nsupdateNamesAFile } from '@/network/dns/update/NsupdateScript';
 import { parseNsupdateKeyOption } from '@/network/dns/update/NsupdateScript';
@@ -95,6 +100,11 @@ import type { TsigKey } from '@/network/dns/tsig/Tsig';
 import { FtpSubShell } from '@/terminal/subshells/FtpSubShell';
 import { FtpClientSession } from '@/network/ftp/FtpClientSession';
 import { AdrciSubShell } from '@/terminal/subshells/AdrciSubShell';
+import { DEFAULT_OS_CONTEXT } from '@/database/oracle/security/types';
+import { ListenerControlUtility } from '@/terminal/commands/ListenerControlUtility';
+import { ListenerControlSubShell } from '@/terminal/subshells/ListenerControlSubShell';
+import { DgmgrlSubShell } from '@/terminal/subshells/DgmgrlSubShell';
+import { DgmgrlClient, dgmgrlConversation, type DgmgrlConversation } from '@/terminal/commands/DgmgrlCommands';
 import { adrciBanner, adrciInterpreterOn } from '@/terminal/commands/adrci';
 import { NslookupSubShell } from '@/terminal/subshells/NslookupSubShell';
 import { BindNslookupInterpreter } from '@/network/devices/linux/commands/dns/BindNslookupInterpreter';
@@ -199,11 +209,6 @@ const VISUDO_CHOICES = [
 ];
 
 const PAGERS: ReadonlySet<string> = new Set(['less', 'more']);
-
-function editorNamed(command: string): 'nano' | 'vi' | 'vim' {
-  const name = command.toLowerCase();
-  return name.includes('nano') ? 'nano' : name.includes('vim') ? 'vim' : name.includes('vi') ? 'vi' : 'nano';
-}
 
 export class LinuxTerminalSession extends TerminalSession {
   currentPath: string;
@@ -985,12 +990,13 @@ export class LinuxTerminalSession extends TerminalSession {
         return;
       }
       if (parts[0] === 'lsnrctl') {
-        handleLsnrctl(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+        if (parts.length === 1) this.enterListenerControl();
+        else handleLsnrctl(this.device, words.slice(1), (text, type) => this.addLine(text, type), this.shell ?? undefined);
         this.notify();
         return;
       }
       if (parts[0] === 'tnsping') {
-        handleTnsping(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+        handleTnsping(this.device, words.slice(1), (text, type) => this.addLine(text, type), this.shell ?? undefined);
         this.notify();
         return;
       }
@@ -1008,6 +1014,12 @@ export class LinuxTerminalSession extends TerminalSession {
       if (parts[0] === 'adrci') {
         if (parts.length === 1) this.enterAdrci();
         else handleAdrci(this.device, words.slice(1), (text, type) => this.addLine(text, type));
+        this.notify();
+        return;
+      }
+      const conversation = parts[0] === 'dgmgrl' ? dgmgrlConversation(words.slice(1)) : null;
+      if (conversation !== null) {
+        this.enterDgmgrl(conversation);
         this.notify();
         return;
       }
@@ -1037,32 +1049,11 @@ export class LinuxTerminalSession extends TerminalSession {
     try {
       const shell = this.ensureRootBash();
       if (shell) {
-        const interactiveExecutor = (this.device as { executor?: {
-          interactiveTerminal: boolean;
-          interactiveOutput: ((line: string) => void) | null;
-          takeInteractiveHandoff(): import('@/network/devices/linux/commands/crypto/InteractiveHandoff').InteractiveHandoff | null;
-        } }).executor;
-        if (interactiveExecutor) {
-          interactiveExecutor.interactiveTerminal = true;
-          interactiveExecutor.interactiveOutput = (line) => { this.addLine(line); this.notify(); };
-        }
-        let result;
-        try {
-          result = await this.inForeground(() => shell.processLine(trimmed));
-        } finally {
-          if (interactiveExecutor) {
-            interactiveExecutor.interactiveTerminal = false;
-            interactiveExecutor.interactiveOutput = null;
-          }
-        }
-        const handoff = interactiveExecutor?.takeInteractiveHandoff() ?? null;
-        if (handoff) {
+        const result = await this.withInteractiveTerminal(() => this.inForeground(() => shell.processLine(trimmed)));
+        const handoff = this.interactiveHandoff();
+        if (handoff !== null) {
           for (const line of result.output) this.addLine(line);
-          this.activeSubShell = handoff.kind === 'tls-client'
-            ? new OpenSslSClientSubShell(handoff.channel, handoff.version, (line) => { this.addLine(line); this.notify(); })
-            : new OpenSslSServerSubShell(handoff.controller);
-          this._inputBuf = '';
-          this.notify();
+          this.enterHandoff(handoff);
           return;
         }
         // Shell explicitly asked for a clear (clear / cls / reset), OR
@@ -1131,6 +1122,46 @@ export class LinuxTerminalSession extends TerminalSession {
     }
   }
 
+  private handoffPort(): InteractiveHandoffPort | undefined {
+    return (this.device as { executor?: InteractiveHandoffPort }).executor;
+  }
+
+  private interactiveHandoff(): InteractiveHandoff | null {
+    return this.handoffPort()?.takeInteractiveHandoff() ?? null;
+  }
+
+  private async withInteractiveTerminal<T>(run: () => Promise<T>): Promise<T> {
+    const port = this.handoffPort();
+    if (port === undefined) return run();
+    port.interactiveTerminal = true;
+    port.interactiveOutput = (line) => { this.addLine(line); this.notify(); };
+    try {
+      return await run();
+    } finally {
+      port.interactiveTerminal = false;
+      port.interactiveOutput = null;
+    }
+  }
+
+  protected override executeInFlow(command: string): Promise<string> {
+    return this.withInteractiveTerminal(() => super.executeInFlow(command));
+  }
+
+  private enterHandoff(handoff: InteractiveHandoff): void {
+    switch (handoff.kind) {
+      case 'tls-client':
+        this.activeSubShell = new OpenSslSClientSubShell(handoff.channel, handoff.version, (line) => { this.addLine(line); this.notify(); });
+        break;
+      case 'at':
+        this.activeSubShell = new AtSubShell(handoff.typing);
+        break;
+      default:
+        this.activeSubShell = new OpenSslSServerSubShell(handoff.controller);
+    }
+    this._inputBuf = '';
+    this.notify();
+  }
+
   // ── Tab completion ──────────────────────────────────────────────
 
   protected override appendAcceptedGhost(ghost: string): void {
@@ -1152,7 +1183,9 @@ export class LinuxTerminalSession extends TerminalSession {
     // Tab completion must run in *this* terminal's session context so that
     // path completion sees the per-session cwd, not the device-wide shared one.
     const out = this.rootCompletion.handleTab(this.input, this.rootCompletionSource(), false);
-    if (!out.changed && out.suggestions === null) return;
+    const said = this.shell && this.device instanceof LinuxMachine ? this.device.takeCompletionOutput(this.shell) : '';
+    for (const line of said === '' ? [] : said.split('\n')) this.addLine(line);
+    if (said === '' && !out.changed && out.suggestions === null) return;
     this.input = out.input;
     this.tabSuggestions = out.suggestions ? [...out.suggestions] : null;
     this.notify();
@@ -1223,12 +1256,12 @@ export class LinuxTerminalSession extends TerminalSession {
     if (head !== 'nano' && head !== 'vi' && head !== 'vim') return false;
     const arguments_ = restricted ? ['-R', ...parts.slice(1)] : parts.slice(1);
     if (!elevated || !this.shell || this.shell.uid === 0) return this.openEditor(head, arguments_);
-    return this.beginElevatedEditor(cmd, head, arguments_);
+    return this.beginElevated(cmd, 'enter_editor', { editorCmd: head, args: arguments_ });
   }
 
   private _editorElevation: { user: string; uid: number; gid: number } | null = null;
 
-  private beginElevatedEditor(command: string, editorCmd: 'nano' | 'vi' | 'vim', args: string[]): boolean {
+  private beginElevated(command: string, entry: 'enter_editor' | 'enter_unit_edit', payload: unknown): boolean {
     const shell = this.shell;
     if (!shell) return false;
     const steps = this.buildDeviceFlowSteps(command, shell.user, shell.uid);
@@ -1237,82 +1270,25 @@ export class LinuxTerminalSession extends TerminalSession {
       ? {
         ...step,
         action: async (ctx: FlowContext) => {
-          ctx.metadata.set('enter_editor', JSON.stringify({ editorCmd, args }));
+          ctx.metadata.set(entry, JSON.stringify(payload));
         },
       }
       : step)), command);
     return true;
   }
 
-  private _pendingUnitEdit: { readonly edit: SystemctlEditSession; readonly remaining: readonly string[] } | null = null;
-
-  private tryUnitEdit(commandLine: string): boolean {
-    const dev = this.device;
-    const shell = this.shell;
-    if (!(dev instanceof LinuxMachine) || !shell) return false;
-    const words = splitShellWords(commandLine).words;
-    const elevated = words[0] === 'sudo';
-    const [command, verb, ...args] = elevated ? words.slice(1) : words;
-    if (command !== 'systemctl' || verb !== 'edit' || args.includes('--help')) return false;
-    if (!elevated || shell.uid === 0) {
-      const file = this.beginUnitEdit(dev, args, shell.uid);
-      if (file !== null) this.openEditor(this.unitEditor(), [file]);
-      this.notify();
-      return true;
-    }
-    const steps = this.buildDeviceFlowSteps(commandLine, shell.user, shell.uid);
-    if (steps === null) return false;
-    this.startFlowFromSteps(steps.map((step) => (step.type === 'execute' && step.action
-      ? {
-        ...step,
-        action: async (ctx: FlowContext) => {
-          const file = this.beginUnitEdit(dev, args, 0);
-          if (file !== null) ctx.metadata.set('enter_editor', JSON.stringify({ editorCmd: this.unitEditor(), args: [file] }));
-        },
-      }
-      : step)), commandLine);
-    return true;
-  }
-
-  private unitEditor(): 'nano' | 'vi' | 'vim' {
-    return editorNamed(editorOf((name) => this.shell?.env.get(name)));
-  }
-
-  private beginUnitEdit(dev: LinuxMachine, args: readonly string[], uid: number): string | null {
-    const edit = dev.beginSystemctlEdit(args, uid);
-    if ('refusal' in edit) {
-      this.addLines(edit.refusal);
-      return null;
-    }
-    const [first, ...remaining] = edit.files.map(({ temporaryPath }) => temporaryPath);
-    this._pendingUnitEdit = { edit, remaining };
-    return first;
-  }
-
-  private finishUnitEdit(): void {
-    const pending = this._pendingUnitEdit;
-    this._pendingUnitEdit = null;
-    this.inputMode = { type: 'normal' };
-    if (pending === null) return;
-    const [next, ...remaining] = pending.remaining;
-    if (next !== undefined) {
-      this._pendingUnitEdit = { edit: pending.edit, remaining };
-      if (this.shell?.uid === 0) this.openEditor(this.unitEditor(), [next]);
-      else this.openEditorAsRoot(this.unitEditor(), [next]);
-      return;
-    }
-    this.addLines(pending.edit.conclude());
-    this.notify();
-  }
-
   private openEditorAsRoot(editorCmd: 'nano' | 'vi' | 'vim', args: string[]): boolean {
+    return this.withElevatedEditor(() => this.openEditor(editorCmd, args));
+  }
+
+  private withElevatedEditor(open: () => boolean): boolean {
     const shell = this.shell;
     if (!shell) return false;
     this._editorElevation = { user: shell.user, uid: shell.uid, gid: shell.gid };
     shell.user = 'root';
     shell.uid = 0;
     shell.gid = 0;
-    if (this.openEditor(editorCmd, args)) return true;
+    if (open()) return true;
     this.restoreAfterElevatedEditor();
     return false;
   }
@@ -1436,7 +1412,8 @@ export class LinuxTerminalSession extends TerminalSession {
 
   /** L'éditeur que `sensible-editor` choisirait : `$VISUAL`, puis `$EDITOR`. */
   private preferredEditor(): 'nano' | 'vi' | 'vim' {
-    return editorNamed(this.shell?.env.get('VISUAL') || this.shell?.env.get('EDITOR') || 'nano');
+    const v = (this.shell?.env.get('VISUAL') || this.shell?.env.get('EDITOR') || 'nano').toLowerCase();
+    return v.includes('nano') ? 'nano' : v.includes('vim') ? 'vim' : v.includes('vi') ? 'vi' : 'nano';
   }
 
   /**
@@ -1646,6 +1623,53 @@ export class LinuxTerminalSession extends TerminalSession {
     this.notify();
   }
 
+  private _pendingUnitEdit: UnitEditSession | null = null;
+
+  private tryUnitEdit(commandLine: string): boolean {
+    if (!(this.device instanceof LinuxMachine) || !this.shell || /[;&|<>`$()]/.test(commandLine)) return false;
+    const { words } = splitShellWords(commandLine);
+    const elevated = words[0] === 'sudo';
+    const [program, ...args] = elevated ? words.slice(1) : words;
+    if (program !== 'systemctl') return false;
+    const request = parseUnitEditArguments(args);
+    const shell = this.shell;
+    const editor = elevated ? 'nano' : unitEditorWords((name) => shell.env.get(name))[0];
+    if (request === null || !isFullScreenEditor(editor)) return false;
+    if (!elevated || shell.uid === 0) {
+      this.openUnitEditor(request, unitEditorWords((name) => (elevated ? undefined : shell.env.get(name))));
+      return true;
+    }
+    return this.beginElevated(commandLine, 'enter_unit_edit', request);
+  }
+
+  private openUnitEditor(request: UnitEditRequest, editorWords: readonly string[]): boolean {
+    const dev = this.device;
+    const editor = fullScreenEditor(editorWords[0]);
+    if (!(dev instanceof LinuxMachine) || !this.shell || editor === null) return false;
+    const opening = dev.editUnitsInSession(this.shell, (host) => openUnitEdit(request, host));
+    if ('messages' in opening) {
+      this.shell.lastExitCode = 1;
+      this.addLines([...opening.messages]);
+      this.notify();
+      return false;
+    }
+    this._pendingUnitEdit = opening.session;
+    if (this.openEditor(editor, [...editorWords.slice(1), ...opening.session.files.map(({ temporary }) => temporary)])) return true;
+    this.finishUnitEdit();
+    return false;
+  }
+
+  private finishUnitEdit(): void {
+    const pending = this._pendingUnitEdit;
+    this._pendingUnitEdit = null;
+    this.inputMode = { type: 'normal' };
+    if (pending === null || !(this.device instanceof LinuxMachine) || !this.shell) return;
+    const { messages, exitCode } = this.device.editUnitsInSession(this.shell, (host) => closeUnitEdit(pending, host));
+    this.shell.lastExitCode = exitCode;
+    this.addLines(messages);
+    this.notify();
+  }
+
   private openEditor(editorCmd: 'nano' | 'vi' | 'vim', args: string[]): boolean {
     const parsed = parseEditorArgs(editorCmd, args);
     if (parsed === null) return false;
@@ -1724,11 +1748,11 @@ export class LinuxTerminalSession extends TerminalSession {
    * corresponds to an abort (nano ^X→N, vim :q!), exit code 1.
    */
   override editorExit(saved: boolean = true, notice: string = ''): void {
+    if (this._pendingUnitEdit) this.finishUnitEdit();
     this.restoreAfterElevatedEditor();
     if (this._pendingCrontabEdit) { this.finishCrontabEdit(saved); return; }
     if (this._pendingVisudoEdit) { this.finishVisudoEdit(saved); return; }
     if (this.pendingVipwEdit) { this.finishVipwEdit(); return; }
-    if (this._pendingUnitEdit) { this.finishUnitEdit(); return; }
     this.inputMode = { type: 'normal' };
     if (notice !== '') this.addLines(notice.replace(/\n$/, '').split('\n'));
     const tail = this._pendingChainAfterEditor;
@@ -1899,6 +1923,12 @@ export class LinuxTerminalSession extends TerminalSession {
 
   /** Post-flow hook: sync device state and handle special actions (e.g. enter sqlplus). */
   protected override onFlowComplete(ctx: FlowContext): void {
+    const handoff = this.interactiveHandoff();
+    if (handoff !== null) {
+      this.syncDeviceState();
+      this.enterHandoff(handoff);
+      return;
+    }
     const captureTool = ctx.metadata.get('enter_capture_tool') as string | undefined;
     if (captureTool) {
       const { command, argv } = JSON.parse(captureTool) as { command: string; argv: string[] };
@@ -1910,6 +1940,12 @@ export class LinuxTerminalSession extends TerminalSession {
     if (editorLaunch) {
       const { editorCmd, args } = JSON.parse(editorLaunch) as { editorCmd: 'nano' | 'vi' | 'vim'; args: string[] };
       this.openEditorAsRoot(editorCmd, args);
+      return;
+    }
+    const unitEdit = ctx.metadata.get('enter_unit_edit') as string | undefined;
+    if (unitEdit) {
+      const request = JSON.parse(unitEdit) as UnitEditRequest;
+      this.withElevatedEditor(() => this.openUnitEditor(request, unitEditorWords(() => undefined)));
       return;
     }
     const rmanArgs = ctx.metadata.get('enter_rman') as string | undefined;
@@ -2243,6 +2279,23 @@ export class LinuxTerminalSession extends TerminalSession {
     const shell = new AdrciSubShell(adrciInterpreterOn(this.device));
     for (const line of adrciBanner(this.device)) this.addLine(line);
     this.activeSubShell = shell;
+    this._inputBuf = '';
+  }
+
+  private enterListenerControl(): void {
+    const utility = new ListenerControlUtility(this.device, this.shell ?? undefined);
+    for (const line of utility.welcome()) this.addLine(line);
+    this.activeSubShell = new ListenerControlSubShell(utility, () => (this.device as { syncTcpsListener?: () => void }).syncTcpsListener?.());
+    this._inputBuf = '';
+  }
+
+  private enterDgmgrl({ logon, silent }: DgmgrlConversation): void {
+    const caller = this.device.oracleCaller?.('dgmgrl', this.shell?.user ?? this.currentUser) ?? DEFAULT_OS_CONTEXT;
+    const client = new DgmgrlClient(this.device, caller, silent, {
+      files: this.device.oracleClientFiles?.(this.shell ?? undefined),
+    });
+    for (const line of [...client.banner(), ...(logon === null ? [] : client.connect(logon).lines)]) this.addLine(line);
+    this.activeSubShell = new DgmgrlSubShell(client, this.device.getId());
     this._inputBuf = '';
   }
 
@@ -2895,7 +2948,7 @@ export class LinuxTerminalSession extends TerminalSession {
       void Promise.resolve(intercepted).then((result) => {
         if (result.clearInput) this._inputBuf = '';
         for (const outputLine of result.output) this.addLine(outputLine);
-        if (result.exit) this.exitSubShell();
+        if (result.exit) this.exitSubShell(result.exitCode);
         else this.notify();
       });
       return true;

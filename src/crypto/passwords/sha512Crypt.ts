@@ -2,6 +2,7 @@ import { sha256, sha512 } from '../hash';
 import { utf8ToBytes } from '../encoding';
 import { systemRandom, type RandomSource } from '../random';
 import { ITOA64 } from './itoa64';
+import { concatBytes } from '@/crypto/encoding';
 
 const MAX_SALT_LENGTH = 16;
 const DEFAULT_ROUNDS = 5000;
@@ -36,16 +37,6 @@ const SHA256_VARIANT: ShaCryptVariant = {
   tail: { middle: 31, low: 30, count: 3 },
   checksumLength: 43,
 };
-
-function concat(...parts: Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
-  return out;
-}
 
 function repeated(block: Uint8Array, length: number): Uint8Array {
   const out = new Uint8Array(length);
@@ -94,23 +85,30 @@ function computeShaCrypt(variant: ShaCryptVariant, password: string, salt: strin
   const saltText = salt.slice(0, MAX_SALT_LENGTH);
   const key = utf8ToBytes(password);
   const saltBytes = utf8ToBytes(saltText);
-  const alternate = hash(concat(key, saltBytes, key));
+  const alternate = hash(concatBytes([key, saltBytes, key]));
   const initial: Uint8Array[] = [key, saltBytes];
   let remaining = key.length;
   for (; remaining > variant.digestLength; remaining -= variant.digestLength) initial.push(alternate);
   initial.push(alternate.subarray(0, remaining));
   for (let bits = key.length; bits > 0; bits >>= 1) initial.push((bits & 1) === 1 ? alternate : key);
-  let digest = hash(concat(...initial));
+  let digest = hash(concatBytes(initial));
   const keyDigest = hash(repeated(key, key.length * key.length));
   const keyBytes = repeated(keyDigest, key.length);
   const saltDigest = hash(repeated(saltBytes, saltBytes.length * (16 + digest[0])));
   const saltSequence = repeated(saltDigest, saltBytes.length);
+  const material = new Uint8Array(2 * keyBytes.length + saltSequence.length + variant.digestLength);
+  let filled = 0;
+  const append = (part: Uint8Array): void => {
+    material.set(part, filled);
+    filled += part.length;
+  };
   for (let round = 0; round < effectiveRounds; round++) {
-    const parts: Uint8Array[] = [(round & 1) === 1 ? keyBytes : digest];
-    if (round % 3 !== 0) parts.push(saltSequence);
-    if (round % 7 !== 0) parts.push(keyBytes);
-    parts.push((round & 1) === 1 ? digest : keyBytes);
-    digest = hash(concat(...parts));
+    filled = 0;
+    append((round & 1) === 1 ? keyBytes : digest);
+    if (round % 3 !== 0) append(saltSequence);
+    if (round % 7 !== 0) append(keyBytes);
+    append((round & 1) === 1 ? digest : keyBytes);
+    digest = hash(material.subarray(0, filled));
   }
   let checksum = '';
   for (const [high, middle, low] of variant.triples) checksum += encode24(digest[high], digest[middle], digest[low], 4);

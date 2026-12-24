@@ -379,7 +379,7 @@ describe('§5 — SSH refused when remote sshd service is stopped', () => {
 
   const rows: Row[] = [
     {
-      name: 'after `sudo systemctl stop ssh` on the target → Connection refused',
+      name: 'after `systemctl stop ssh` on the target → Connection refused',
       setup: (l) => { void l.pc2.executeCommand('sudo systemctl stop ssh'); },
       on: l => l.pc1,
       cmd: 'ssh alice@10.0.0.2',
@@ -448,6 +448,17 @@ describe('§6 — sshd process killed directly: supervisor brings it back', () =
         const ps = await l.pc2.executeCommand('pgrep sshd');
         const pid = ps.trim().split(/\s+/)[0];
         await l.pc2.executeCommand(`kill -9 ${pid}`);
+        await waitForRestartSec();
+      },
+      on: l => l.pc1,
+      cmd: 'ssh alice@10.0.0.2',
+      contains: ['Welcome to Ubuntu'],
+      excludes: [/Connection refused/],
+    },
+    {
+      name: 'pkill -9 -f sshd — same supervisor-driven recovery',
+      setup: async (l) => {
+        await l.pc2.executeCommand('pkill -9 -f sshd');
         await waitForRestartSec();
       },
       on: l => l.pc1,
@@ -1026,7 +1037,7 @@ describe('§15 — service ↔ process table reactive coherence', () => {
 
   const rows: Row[] = [
     {
-      name: 'after `sudo systemctl stop ssh`, no sshd process remains',
+      name: 'after `systemctl stop ssh`, no sshd process remains',
       setup: (l) => { void l.pc1.executeCommand('sudo systemctl stop ssh'); },
       on: l => l.pc1,
       cmd: 'pgrep sshd',

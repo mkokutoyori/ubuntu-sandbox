@@ -146,6 +146,10 @@ export class HostLifecycle {
     this.transition('running', now);
   }
 
+  rebootEarlier(elapsedMs: number): void {
+    this.reboot(this.clock() - elapsedMs);
+  }
+
   /** Suspend to RAM: `running → suspended`. */
   suspend(now: number = this.clock()): void {
     if (this.state !== 'running') return;

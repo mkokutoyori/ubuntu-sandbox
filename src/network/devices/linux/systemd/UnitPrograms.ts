@@ -1,145 +1,267 @@
-import type { Eventual } from '@/events/Eventual';
-import type { LinuxService } from '../service/LinuxService';
-import { runSleep } from '../coreutils/Sleep';
-import { argvWithEnvironment, type ExecCommand } from './ExecCommand';
-import { fullUnitName } from './DependencyGraph';
-import { wordsOf } from './ConfigFiles';
-import { EXIT_CHDIR, EXIT_EXEC, EXIT_NAMESPACE, EXIT_USER } from './ExitStatus';
-import { confinementOf, directoryEnvironmentOf, missingPathOf, type UnitConfinement } from './UnitConfinement';
+import type { BackgroundChunk } from '@/bash/interpreter/BashInterpreter';
+import type { ProcessEnd } from '../process/SteppedProcess';
+import type { VirtualFileSystem } from '../VirtualFileSystem';
+import type { ExecCommand } from './ExecCommand';
+import { expandedArguments } from './ExecCommand';
+import { EXIT_CHDIR, EXIT_EXEC, EXIT_GROUP, EXIT_NAMESPACE, EXIT_USER, exitStatusLabel } from './ExitStatus';
+import { parseEnvironmentFile } from './EnvironmentFile';
+import type { ServiceSettings, ServiceStream } from './ServiceSettings';
+import { missingPathOf, type OwnedDirectory, type UnitConfinement } from './UnitConfinement';
+import type { UnitProcess } from './ServiceRun';
+import type { ProcessAccount, UnitProcesses } from './UnitProcesses';
 
-export interface UnitProcess {
-  readonly argv: readonly string[];
-  readonly environment: Record<string, string>;
+export interface UnitIdentity {
+  readonly id: string;
   readonly user: string;
-  readonly directory: string;
-  readonly umask: number | null;
-  readonly pid: number;
-  readonly confinement: UnitConfinement | null;
-  readonly holdsNobody?: boolean;
-  readonly group: string | null;
+  readonly group: string;
+  readonly ownsAccount: boolean;
   readonly supplementaryGroups: readonly string[];
+  readonly umask: number;
+  readonly confinement: UnitConfinement;
+  readonly directories: readonly OwnedDirectory[];
+  readonly directoryVariables: Readonly<Record<string, string>>;
 }
 
-export interface ProgramOutcome {
-  readonly output: string;
-  readonly exitCode: number;
-  readonly elapsedMs?: number;
+interface StepRefusal {
+  readonly step: number;
+  readonly reason: string;
+  readonly explanation: string;
 }
 
-export type ProgramNature = 'missing' | 'forbidden' | 'script' | 'command' | 'daemon';
-
-export interface UnitProgramHost {
-  natureOf(path: string, user: string): ProgramNature;
-  isDirectory(path: string): boolean;
-  exists(path: string): boolean;
-  within<T>(confinement: UnitConfinement | null, task: () => T): T;
-  forget(unit: string): void;
-  readFile(path: string): string | null;
+export interface UnitProgramsHost {
+  readonly vfs: VirtualFileSystem;
+  readonly processes: UnitProcesses;
   managerEnvironment(): Readonly<Record<string, string>>;
-  account(user: string): { readonly uid: number; readonly gid: number; readonly home: string; readonly shell: string } | null;
-  run(process: UnitProcess, patient: boolean): Eventual<ProgramOutcome>;
-  loops(path: string, argv: readonly string[]): boolean;
-  after(delayMs: number, task: () => void): void;
-  journal(unit: string, identifier: string, line: string, pid: number, priority?: number): void;
+  account(name: string): { readonly name: string; readonly uid: number; readonly gid: number; readonly home: string; readonly shell: string } | null;
+  groupId(name: string): number | null;
+  within<T>(confinement: UnitConfinement | null, task: () => T): T;
+  forgetConfinement(unit: string): void;
+  executable(path: string, account: ProcessAccount): { readonly path: string } | { readonly error: string };
+  journal(unit: string, identifier: string, line: string, pid: number, priority: number): void;
+  report(unit: string, message: string): void;
+  complain(unit: string, path: string, pid: number, message: string): void;
 }
 
-export interface SpawnFailure {
-  readonly exitCode: number;
-  readonly lines: readonly string[];
-}
+const INFO = 6;
+const LEVEL_PREFIX = /^<([0-7])>/;
+const basename = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 
-const NEVER_ENDING: Readonly<Record<string, (args: readonly string[]) => boolean>> = {
-  tail: (args) => args.some((word) => /^-[A-Za-z]*[fF]|^--follow/.test(word)),
-  nc: (args) => args.some((word) => /^-[A-Za-z]*l/.test(word)),
-  tcpdump: (args) => !args.some((word) => /^-[A-Za-z]*c/.test(word)),
-  watch: () => true, top: () => true, python3: () => true, socat: () => true,
-};
+class JournalStream {
+  private pending = '';
 
-const assignment = (text: string): [string, string] | null => {
-  const equals = text.indexOf('=');
-  return equals > 0 ? [text.slice(0, equals), text.slice(equals + 1)] : null;
-};
+  constructor(private readonly line: (text: string, priority: number) => void) {}
 
-function environmentFileEntries(text: string): [string, string][] {
-  return text.split('\n').map((line) => line.trim()).filter((line) => line !== '' && !/^[#;]/.test(line))
-    .map((line) => assignment(line)).filter((entry): entry is [string, string] => entry !== null)
-    .map(([name, value]) => [name.trim(), wordsOf(value, true, true).join(' ')]);
-}
-
-export function unitEnvironment(u: LinuxService, host: UnitProgramHost, extra: Readonly<Record<string, string>>): Record<string, string> {
-  const environment: Record<string, string> = { ...host.managerEnvironment() };
-  if ((u.settings.User ?? []).length > 0) {
-    const account = host.account(u.user);
-    Object.assign(environment, { USER: u.user, LOGNAME: u.user, HOME: account?.home ?? '/', SHELL: account?.shell ?? '/bin/sh' });
+  write(text: string): void {
+    const lines = (this.pending + text).split('\n');
+    this.pending = lines.pop() ?? '';
+    for (const line of lines) this.send(line);
   }
-  for (const value of u.settings.Environment ?? []) {
-    for (const word of wordsOf(value, true, true)) {
-      const entry = assignment(word);
-      if (entry !== null) environment[entry[0]] = entry[1];
+
+  end(): void {
+    if (this.pending !== '') this.send(this.pending);
+    this.pending = '';
+  }
+
+  private send(raw: string): void {
+    const line = raw.trim();
+    const prefix = LEVEL_PREFIX.exec(line);
+    const text = prefix === null ? line : line.slice(prefix[0].length);
+    if (text !== '') this.line(text, prefix === null ? INFO : Number(prefix[1]));
+  }
+}
+
+export class UnitPrograms {
+  constructor(private readonly host: UnitProgramsHost) {}
+
+  spawn(
+    unit: UnitIdentity, settings: ServiceSettings, command: ExecCommand, mainPid: number | null,
+    extra: Readonly<Record<string, string>>, ended: (end: ProcessEnd) => void,
+  ): UnitProcess | string {
+    const { host } = this;
+    const identity = host.account(unit.user);
+    const group = unit.group === '' ? identity?.gid ?? null : host.groupId(unit.group);
+    const acting = command.keepsPrivileges ? { name: 'root', uid: 0, gid: 0 } : { name: identity?.name ?? 'root', uid: identity?.uid ?? 0, gid: group ?? identity?.gid ?? 0 };
+    const files = this.environmentFiles(settings);
+    if (files === null) {
+      host.report(unit.id, 'Failed to load environment files: No such file or directory');
+      return 'No such file or directory';
+    }
+    const environment = this.environmentOf(unit, settings, files, mainPid, extra);
+    const directory = settings.workingDirectory;
+    const wanted = directory === null ? '/' : directory.path === '~' ? identity?.home ?? '/' : directory.path;
+    const confinement = command.escapesSandbox ? null : unit.confinement;
+    const { located, directoryIsThere } = host.within(confinement, () => ({
+      located: host.executable(command.path, acting),
+      directoryIsThere: host.vfs.getType(host.vfs.normalizePath(wanted, '/')) === 'directory',
+    }));
+    const path = 'path' in located ? located.path : command.path;
+    const supplementary = command.keepsPrivileges ? [] : unit.supplementaryGroups.map((name) => host.groupId(name));
+    const expanded = expandedArguments(command, environment);
+    const argv = command.argv[0] === command.path ? [path, ...expanded.slice(1)] : expanded;
+    const identifier = settings.syslogIdentifier ?? basename(path);
+    const outputs = this.outputs(unit.id, settings, identifier, acting);
+    const process = host.processes.spawn({
+      unit: unit.id.replace(/\.service$/, ''), path, argv, account: { ...acting, supplementaryGids: supplementary.flatMap((gid) => gid ?? []) }, directory: directoryIsThere ? wanted : '/', environment,
+      confinement, umask: unit.umask,
+      written: (chunks, pid) => outputs.write(chunks, pid),
+      refused: (reason, pid) => this.complainAboutStep(unit.id, pid, EXIT_EXEC, path, reason),
+      ended: (end) => {
+        outputs.end();
+        ended(end);
+      },
+    });
+    return {
+      pid: process.pid,
+      begin: () => {
+        const refusal = this.refusal(unit, settings, command, confinement, { identity: identity !== null, groups: group !== null && !supplementary.includes(null), directory: directoryIsThere }, located);
+        if (refusal === null) {
+          process.begin(null);
+          return;
+        }
+        host.complain(unit.id, command.path, process.pid, refusal.explanation);
+        this.complainAboutStep(unit.id, process.pid, refusal.step, command.path, refusal.reason);
+        process.begin(refusal.step);
+      },
+    };
+  }
+
+  argumentsOf(unit: UnitIdentity, settings: ServiceSettings, command: ExecCommand): string[] {
+    return expandedArguments(command, this.environmentOf(unit, settings, this.environmentFiles(settings) ?? {}, null, {}));
+  }
+
+  private environmentOf(
+    unit: UnitIdentity, settings: ServiceSettings, files: Readonly<Record<string, string>>, mainPid: number | null, extra: Readonly<Record<string, string>>,
+  ): Record<string, string> {
+    const identity = this.host.account(unit.user);
+    return {
+      ...this.host.managerEnvironment(),
+      ...(mainPid === null ? {} : { MAINPID: String(mainPid) }),
+      ...unit.directoryVariables,
+      ...extra,
+      ...(unit.ownsAccount && identity !== null ? this.accountVariables(identity) : {}),
+      ...settings.environment,
+      ...files,
+    };
+  }
+
+  createDirectories(unit: UnitIdentity): void {
+    const { vfs } = this.host;
+    const account = this.host.account(unit.user);
+    const uid = account?.uid ?? 0;
+    const gid = (unit.group === '' ? null : this.host.groupId(unit.group)) ?? account?.gid ?? 0;
+    for (const { path, permissions } of unit.directories) {
+      if (vfs.exists(path)) vfs.chmod(path, permissions);
+      else vfs.mkdirp(path, permissions, 0, 0);
+      const directory = vfs.resolveInode(path);
+      if (directory !== null && (directory.uid !== uid || directory.gid !== gid)) vfs.chownRecursive(path, uid, gid);
     }
   }
-  for (const value of u.settings.EnvironmentFile ?? []) {
-    for (const [name, text] of environmentFileEntries(host.readFile(value.replace(/^-/, '')) ?? '')) environment[name] = text;
+
+  releaseDirectories(unit: UnitIdentity, keepsRuntime: boolean): void {
+    this.host.forgetConfinement(unit.id);
+    if (keepsRuntime) return;
+    for (const { path } of unit.directories) if (path.startsWith('/run/')) this.host.vfs.rmrf(path);
   }
-  return Object.assign(environment, directoryEnvironmentOf(u), extra);
-}
 
-const lastOf = (values: readonly string[] | undefined): string | undefined => values?.[values.length - 1];
-
-function directoryOf(u: LinuxService, host: UnitProgramHost): string {
-  const wanted = lastOf(u.settings.WorkingDirectory)?.replace(/^-/, '') ?? '/';
-  return wanted === '~' ? host.account(u.user)?.home ?? '/' : wanted;
-}
-
-export function confinementFor(u: LinuxService, command: ExecCommand): UnitConfinement | null {
-  return command.fullyPrivileged ? null : confinementOf(u, fullUnitName(u.name));
-}
-
-export function processOf(u: LinuxService, command: ExecCommand, host: UnitProgramHost, extra: Readonly<Record<string, string>>, pid: number): UnitProcess {
-  const environment = unitEnvironment(u, host, extra);
-  const umask = lastOf(u.settings.UMask);
-  return {
-    argv: argvWithEnvironment(command, environment), environment,
-    user: command.fullyPrivileged || command.keepsUser ? 'root' : u.user,
-    group: command.fullyPrivileged || command.keepsUser ? null : lastOf(u.settings.Group) ?? null,
-    supplementaryGroups: command.fullyPrivileged || command.keepsUser ? [] : (u.settings.SupplementaryGroups ?? []).flatMap((value) => value.split(/\s+/)).filter((word) => word !== ''),
-    directory: directoryOf(u, host), umask: umask === undefined ? null : parseInt(umask, 8), pid,
-    confinement: confinementFor(u, command),
-  };
-}
-
-export function spawnFailureOf(u: LinuxService, command: ExecCommand, host: UnitProgramHost): SpawnFailure | null {
-  const failed = (exitCode: number, step: string, reason: string, ...before: string[]): SpawnFailure => (
-    { exitCode, lines: [...before, `Failed at step ${step} spawning ${command.path}: ${reason}`] });
-  if (host.account(u.user) === null && !u.dynamicUser) {
-    return failed(EXIT_USER, 'USER', 'No such process', 'Failed to determine user credentials: No such process');
+  networkAnswer(unit: string): Promise<void> | null {
+    return this.host.processes.networkAnswer(unit);
   }
-  const confinement = confinementFor(u, command);
-  const missing = confinement === null ? null : missingPathOf(confinement, (path) => host.exists(path));
-  if (missing !== null) {
-    return failed(EXIT_NAMESPACE, 'NAMESPACE', 'No such file or directory', `Failed to set up mount namespacing: ${missing}: No such file or directory`);
+
+  signalGroup(unit: string, signal: 'SIGTERM' | 'SIGKILL'): number {
+    return this.host.processes.signalGroup(unit, signal);
   }
-  const directory = directoryOf(u, host);
-  const found = host.within(confinement, () => ({ nature: host.natureOf(command.path, u.user), directory: host.isDirectory(directory) }));
-  if (found.nature === 'missing') return failed(EXIT_EXEC, 'EXEC', 'No such file or directory', `Failed to locate executable ${command.path}: No such file or directory`);
-  if (found.nature === 'forbidden') return failed(EXIT_EXEC, 'EXEC', 'Permission denied', `Failed to locate executable ${command.path}: Permission denied`);
-  if (!found.directory && !(lastOf(u.settings.WorkingDirectory) ?? '').startsWith('-')) {
-    return failed(EXIT_CHDIR, 'CHDIR', 'No such file or directory', 'Changing to the requested working directory failed: No such file or directory');
+
+  members(unit: string): readonly number[] {
+    return this.host.processes.members(unit);
   }
-  return null;
-}
 
-export function sleepSecondsOf(argv: readonly string[]): number | null {
-  if (!/(^|\/)sleep$/.test(argv[0])) return null;
-  const slept = runSleep(argv.slice(1));
-  return slept.exitCode === 0 ? slept.seconds : null;
-}
+  survivor(unit: string): number | null {
+    return this.host.processes.members(unit)[0] ?? null;
+  }
 
-export function neverEnds(argv: readonly string[]): boolean {
-  const name = argv[0].slice(argv[0].lastIndexOf('/') + 1);
-  return NEVER_ENDING[name]?.(argv.slice(1)) ?? sleepSecondsOf(argv) === Infinity;
-}
+  whenGone(pid: number, gone: (end: ProcessEnd) => void): void {
+    this.host.processes.whenGone(pid, gone);
+  }
 
-export function identifierOf(u: LinuxService, command: ExecCommand): string {
-  return lastOf(u.settings.SyslogIdentifier) || command.path.slice(command.path.lastIndexOf('/') + 1);
+  removeFile(path: string): void {
+    this.host.vfs.deleteFile(path);
+  }
+
+  private complainAboutStep(unit: string, pid: number, step: number, path: string, reason: string): void {
+    this.host.complain(unit, path, pid, `Failed at step ${exitStatusLabel(step)} spawning ${path}: ${reason}`);
+  }
+
+  private accountVariables(account: { readonly name: string; readonly home: string; readonly shell: string }): Record<string, string> {
+    const { name, home, shell } = account;
+    return {
+      ...(home === '/' ? {} : { HOME: home }), LOGNAME: name, USER: name,
+      ...(/\/(nologin|false|true)$/.test(shell) || shell === '' ? {} : { SHELL: shell }),
+    };
+  }
+
+  private environmentFiles(settings: ServiceSettings): Record<string, string> | null {
+    const values: Record<string, string> = {};
+    for (const { path, optional } of settings.environmentFiles) {
+      const content = this.host.vfs.readFile(path);
+      if (content !== null) Object.assign(values, parseEnvironmentFile(content));
+      else if (!optional) return null;
+    }
+    return values;
+  }
+
+  private refusal(
+    unit: UnitIdentity, settings: ServiceSettings, command: ExecCommand, confinement: UnitConfinement | null,
+    found: { readonly identity: boolean; readonly groups: boolean; readonly directory: boolean }, located: { readonly path: string } | { readonly error: string },
+  ): StepRefusal | null {
+    const absent = 'No such file or directory';
+    if (!found.identity) return { step: EXIT_USER, reason: 'No such process', explanation: 'Failed to determine user credentials: No such process' };
+    if (!found.groups) return { step: EXIT_GROUP, reason: 'No such process', explanation: 'Failed to determine group credentials: No such process' };
+    const missing = confinement === null ? null : missingPathOf(confinement, (path) => this.host.vfs.exists(path));
+    if (missing !== null) return { step: EXIT_NAMESPACE, reason: absent, explanation: `Failed to set up mount namespacing: ${missing}: ${absent}` };
+    if ('error' in located) return { step: EXIT_EXEC, reason: located.error, explanation: `Failed to locate executable ${command.path}: ${located.error}` };
+    if (found.directory || settings.workingDirectory?.optional === true) return null;
+    return { step: EXIT_CHDIR, reason: absent, explanation: `Changing to the requested working directory failed: ${absent}` };
+  }
+
+  private outputs(unit: string, settings: ServiceSettings, identifier: string, account: ProcessAccount): { write(chunks: readonly BackgroundChunk[], pid: number): void; end(): void } {
+    const { host } = this;
+    let writer = 0;
+    const streams = new Map<ServiceStream, { write(text: string): void; end(): void }>();
+    const opened = (stream: ServiceStream): { write(text: string): void; end(): void } => {
+      const known = streams.get(stream);
+      if (known !== undefined) return known;
+      const sink = stream.kind === 'file' ? this.fileSink(stream, account)
+        : stream.kind === 'null' ? { write: () => undefined, end: () => undefined }
+          : new JournalStream((line, priority) => host.journal(unit, identifier, line, writer, priority));
+      streams.set(stream, sink);
+      return sink;
+    };
+    const out = settings.standardOutput.kind === 'inherit' ? { kind: 'null' as const } : settings.standardOutput;
+    const error = settings.standardError.kind === 'inherit' ? out : settings.standardError;
+    return {
+      write: (chunks, pid) => {
+        writer = pid;
+        for (const { fd, text } of chunks) opened(fd === 1 ? out : error).write(text);
+      },
+      end: () => { for (const sink of streams.values()) sink.end(); },
+    };
+  }
+
+  private fileSink(stream: Extract<ServiceStream, { kind: 'file' }>, account: ProcessAccount): { write(text: string): void; end(): void } {
+    const { vfs } = this.host;
+    if (stream.mode === 'truncate') vfs.writeFile(stream.path, '', 0, 0, 0o022);
+    let offset = 0;
+    return {
+      write: (text) => {
+        if (stream.mode !== 'file') {
+          vfs.writeFile(stream.path, text, account.uid, account.gid, 0o022, true);
+          return;
+        }
+        const current = vfs.readFile(stream.path) ?? '';
+        vfs.writeFile(stream.path, current.slice(0, offset) + text + current.slice(offset + text.length), 0, 0, 0o022);
+        offset += text.length;
+      },
+      end: () => undefined,
+    };
+  }
 }

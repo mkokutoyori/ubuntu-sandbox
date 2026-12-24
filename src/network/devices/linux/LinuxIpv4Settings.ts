@@ -5,6 +5,7 @@ import { modelledRetransmitTimeoutMs, type TcpRetryPolicy } from '@/network/tcp/
 
 export const LINUX_RTO_MIN_MS = 200;
 export const LINUX_RTO_MAX_MS = 120_000;
+const KERNEL_HZ = 250;
 
 export interface KernelIpFacts {
   readonly forwarding: boolean;
@@ -36,6 +37,7 @@ export const LINUX_IPV4_KNOBS: readonly KernelByteKnob[] = [
   { name: 'tcp_fastopen', initial: 1, minimum: 0, maximum: 0x7fffffff },
   { name: 'tcp_syncookies', initial: 1, minimum: 0, maximum: 2 },
   { name: 'tcp_tw_reuse', initial: 2, minimum: 0, maximum: 2 },
+  { name: 'tcp_fin_timeout', initial: 60, minimum: 0, maximum: Math.floor(2_147_483_647 / KERNEL_HZ) },
   { name: 'ip_default_ttl', initial: 64, minimum: 1, maximum: 255 },
   { name: 'tcp_syn_retries', initial: 6, minimum: 1, maximum: 127 },
   { name: 'tcp_synack_retries', initial: 5, minimum: 0, maximum: 255 },
@@ -241,6 +243,10 @@ export class LinuxIpv4Settings extends KernelKnobStore {
 
   get timeWaitReuse(): number {
     return this.get('tcp_tw_reuse');
+  }
+
+  get finWaitTimeoutMs(): number {
+    return this.get('tcp_fin_timeout') * 1000;
   }
 
   get restartsAfterIdle(): boolean {

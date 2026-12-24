@@ -1,9 +1,6 @@
-import {
-  type BerNode, parseTLV, parseAll, encodeTLV, concat,
-  encodeInteger, encodeEnumerated, encodeBoolean, encodeOctetString, encodeRawOctetString,
-  encodeSequence, decodeInteger, decodeBoolean, decodeOctetString,
-} from '@/network/devices/windows/server/ad/ldap/Ber';
+import { type BerNode, parseTLV, parseAll, encodeTLV, encodeInteger, encodeEnumerated, encodeBoolean, encodeOctetString, encodeRawOctetString, encodeSequence, decodeInteger, decodeBoolean, decodeOctetString } from '@/network/devices/windows/server/ad/ldap/Ber';
 import { encodeFilter, type LdapFilter } from '@/network/devices/windows/server/ad/ldap/LdapFilter';
+import { concatBytes } from '@/crypto/encoding';
 
 export const ControlOid = {
   MANAGEDSAIT: '2.16.840.1.113730.3.4.2',
@@ -179,7 +176,7 @@ export interface VlvInfo {
 export function createVlvControlValue(info: VlvInfo): Uint8Array {
   const parts = [encodeInteger(info.beforeCount), encodeInteger(info.afterCount)];
   if (info.attrValue === null) {
-    parts.push(context(0, true, concat([encodeInteger(info.offset), encodeInteger(info.count)])));
+    parts.push(context(0, true, concatBytes([encodeInteger(info.offset), encodeInteger(info.count)])));
   } else {
     parts.push(context(1, false, new TextEncoder().encode(info.attrValue)));
   }

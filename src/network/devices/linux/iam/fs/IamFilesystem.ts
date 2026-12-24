@@ -20,12 +20,11 @@ import type { VirtualFileSystem } from '../../VirtualFileSystem';
 import type { LinuxUserAccount } from '../LinuxUserAccount';
 import type { LinuxGroup } from '../LinuxGroup';
 import type { LoginDefs } from './LoginDefs';
-import type { UseraddDefaults } from './UseraddDefaults';
 import type { PasswordPolicy } from '../policy/PasswordPolicy';
 import type { PasswordQualityPolicy } from '../policy/PasswordQualityPolicy';
 import { UBUNTU_PAM_FILES } from '../../pam/UbuntuPamFiles';
 import { IAM_PATHS, ACCOUNT_DB_BACKUPS } from './IamPaths';
-import { UBUNTU_ADDUSER_CONF, UBUNTU_ROOT_FILES, UBUNTU_SKEL_FILES } from './UbuntuAccountFiles';
+import { DEBIAN_DELUSER_CONF, UBUNTU_ADDUSER_CONF, UBUNTU_ROOT_FILES, UBUNTU_SKEL_FILES, UBUNTU_USERADD_DEFAULTS } from './UbuntuAccountFiles';
 import { strerror, type Errno } from '@/network/core/Errno';
 
 export class IamFilesystem {
@@ -38,14 +37,16 @@ export class IamFilesystem {
    * Idempotent: existing files are never clobbered, so operator edits and
    * later boots are preserved.
    */
-  seedConfiguration(loginDefs: LoginDefs, useraddDefaults: UseraddDefaults): void {
+  seedConfiguration(loginDefs: LoginDefs): void {
     this.vfs.mkdirp(IAM_PATHS.defaultDir, 0o755, 0, 0);
     this.vfs.mkdirp(IAM_PATHS.skel, 0o755, 0, 0);
     this.vfs.mkdirp(IAM_PATHS.mailSpoolDir, 0o755, 0, 0);
 
     this.writeIfAbsent(IAM_PATHS.loginDefs, loginDefs.render(), 0o644);
-    this.writeIfAbsent(IAM_PATHS.useraddDefaults, useraddDefaults.render(), 0o644);
+    this.writeIfAbsent(IAM_PATHS.useraddDefaults, UBUNTU_USERADD_DEFAULTS, 0o644);
+    for (const path of [IAM_PATHS.subuid, IAM_PATHS.subgid]) this.writeIfAbsent(path, '', 0o644);
     this.writeIfAbsent(IAM_PATHS.adduserConf, UBUNTU_ADDUSER_CONF, 0o644);
+    this.writeIfAbsent(IAM_PATHS.deluserConf, DEBIAN_DELUSER_CONF, 0o644);
 
     for (const file of UBUNTU_SKEL_FILES) {
       this.writeIfAbsent(`${IAM_PATHS.skel}/${file.name}`, file.content, 0o644);

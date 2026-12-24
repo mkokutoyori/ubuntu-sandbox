@@ -8,16 +8,15 @@
  * formatting so `uptime` and `w` cannot drift apart again.
  */
 
+import { gnuStrftime } from '../time/GnuStrftime';
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 
 import type { HostLifecycle } from '../../host/lifecycle';
 import type { KernelInfo } from '../../host/identity';
-import { formatOffsetCompact } from '../../../core/time/TimeZoneRegistry';
 import { parseGnuDate } from '../../../core/time/GnuDateInput';
 import { TimeZone } from '../../../core/time/TimeZone';
-import { abreviationA, decalageA } from '../time/TimezoneDatabase';
+import { abbreviationInTzdata, abreviationA, decalageA } from '../time/TimezoneDatabase';
 import { IDLE_LOAD_AVERAGE } from './LoadAverage';
-import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 
 
@@ -142,127 +141,9 @@ export function cmdUname(args: string[], hostname: string, kernel: KernelInfo): 
   return parts.length > 0 ? parts.join(' ') : kernel.sysname;
 }
 
-const FULL_MONTHS = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-];
-const FULL_DAYS = [
-  'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday',
-];
-
-/** Day of year, 1-366. */
-function dayOfYear(d: Date): number {
-  const start = Date.UTC(d.getUTCFullYear(), 0, 0);
-  const diff = d.getTime() - start;
-  return Math.floor(diff / 86_400_000);
-}
-
-/**
- * Full strftime — every conversion from GNU date(1)'s SPECIFIERS table
- * that survives a TZ=UTC sandbox. Pre-fix this supported only nine
- * specifiers (`%Y %m %d %H %M %S %s %F %T`), so any script with `%a`,
- * `%b`, `%j`, `%p`, `%I`, `%w`, `%u`, `%U`, `%R`, `%c`, `%D`, etc.
- * came back with the placeholder unreplaced — visibly wrong, but
- * easy to miss when the format string itself was short.
- */
-function strftime(fmt: string, d: Date, rendu: DateRendering = UTC_RENDERING): string {
-  const Y = d.getUTCFullYear();
-  const M = d.getUTCMonth();
-  const D = d.getUTCDate();
-  const H = d.getUTCHours();
-  const m = d.getUTCMinutes();
-  const S = d.getUTCSeconds();
-  const dow = d.getUTCDay();
-  const I12 = ((H + 11) % 12) + 1;
-  const p = H >= 12 ? 'PM' : 'AM';
-  // %V is ISO 8601 week; approximate via the Thursday-anchor rule.
-  const thursday = new Date(Date.UTC(Y, M, D + 4 - (dow || 7)));
-  const yearStart = Date.UTC(thursday.getUTCFullYear(), 0, 1);
-  const weekISO = Math.ceil(((thursday.getTime() - yearStart) / 86_400_000 + 1) / 7);
-
-  const map: Record<string, string> = {
-    'Y': String(Y),
-    'y': two(Y % 100),
-    'C': two(Math.floor(Y / 100)),
-    'm': two(M + 1),
-    'd': two(D),
-    'e': padToWidth(String(D), 2, 'right'),
-    'j': String(dayOfYear(d)).padStart(3, '0'),
-    'H': two(H),
-    'k': padToWidth(String(H), 2, 'right'),
-    'I': two(I12),
-    'l': padToWidth(String(I12), 2, 'right'),
-    'M': two(m),
-    'S': two(S),
-    'p': p,
-    'P': p.toLowerCase(),
-    'a': DAYS[dow],
-    'A': FULL_DAYS[dow],
-    'b': MONTHS[M],
-    'h': MONTHS[M],
-    'B': FULL_MONTHS[M],
-    'q': String(Math.floor(M / 3) + 1),
-    'w': String(dow),
-    'u': String(dow === 0 ? 7 : dow),
-    'U': two(Math.floor((dayOfYear(d) + 6 - dow) / 7)),
-    'V': two(weekISO),
-    'N': String(d.getUTCMilliseconds()).padStart(3, '0') + '000000',
-    'Z': rendu.abbr,
-    'z': formatOffsetCompact(rendu.offsetMin),
-    'F': `${Y}-${two(M + 1)}-${two(D)}`,
-    'T': `${two(H)}:${two(m)}:${two(S)}`,
-    'R': `${two(H)}:${two(m)}`,
-    'r': `${two(I12)}:${two(m)}:${two(S)} ${p}`,
-    'D': `${two(M + 1)}/${two(D)}/${two(Y % 100)}`,
-    'c': `${DAYS[dow]} ${MONTHS[M]} ${String(D).padStart(2, ' ')} ${two(H)}:${two(m)}:${two(S)} ${Y}`,
-    'x': `${two(M + 1)}/${two(D)}/${two(Y % 100)}`,
-    'X': `${two(H)}:${two(m)}:${two(S)}`,
-    'n': '\n',
-    't': '\t',
-    's': String(Math.floor(rendu.epochMs / 1000)),
-    '%': '%',
-  };
-  map.G = String(thursday.getUTCFullYear());
-  map.g = two(thursday.getUTCFullYear() % 100);
-  map.W = two(Math.floor((dayOfYear(d) + 6 - ((dow + 6) % 7)) / 7));
-  const offsetMin = rendu.offsetMin;
-  const sign = offsetMin < 0 ? '-' : '+';
-  const absolute = Math.abs(offsetMin);
-  const hh = two(Math.floor(absolute / 60));
-  const mm = two(absolute % 60);
-  map[':z'] = `${sign}${hh}:${mm}`;
-  map['::z'] = `${sign}${hh}:${mm}:00`;
-  map[':::z'] = mm === '00' ? `${sign}${hh}` : `${sign}${hh}:${mm}`;
-  const textual = new Set(['a', 'A', 'b', 'B', 'h', 'p', 'P', 'Z', 'c', 'x', 'X', 'D', 'F', 'T', 'R', 'r', 'n', 't', '%', ':z', '::z', ':::z', 'z']);
-  const spacePadded = new Set(['e', 'k', 'l']);
-  return fmt.replace(/%([-_0^#]*)(\d*)[EO]?(:{0,3}z|[A-Za-z%])/g, (whole, flags: string, width: string, conv: string) => {
-    let value = conv === 'N' && width !== '' ? map.N.slice(0, Number(width)).padEnd(Number(width), '0') : map[conv];
-    if (value === undefined) return whole;
-    if (flags.includes('^') || (flags.includes('#') && /[aAbBhZ]/.test(conv))) value = value.toUpperCase();
-    else if (flags.includes('#') && (conv === 'p')) value = value.toLowerCase();
-    const numeric = !textual.has(conv);
-    let pad = numeric ? (spacePadded.has(conv) ? ' ' : '0') : ' ';
-    if (flags.includes('_')) pad = ' ';
-    if (flags.includes('0')) pad = '0';
-    if (flags.includes('-')) {
-      return numeric || spacePadded.has(conv) ? value.replace(/^[0 ]+(?=.)/, '') : value;
-    }
-    const natural = numeric || spacePadded.has(conv) ? value.replace(/^[0 ]+(?=.)/, '') : value;
-    const naturalWidth = numeric || spacePadded.has(conv) ? Math.max(value.length, 1) : value.length;
-    const target = width === '' ? naturalWidth : Number(width);
-    if (numeric || spacePadded.has(conv)) {
-      if (width === '' && !flags.includes('_') && !flags.includes('0')) return value;
-      const signed = natural.startsWith('-') ? '-' : '';
-      const digits = signed === '' ? natural : natural.slice(1);
-      return signed + digits.padStart(Math.max(target - signed.length, 0), pad);
-    }
-    return value.padStart(target, pad === '0' ? '0' : ' ');
-  });
-}
-
 export function parseDateSpec(spec: string, nowMs: number, timezone?: string): Date | null {
   const zone = timezone === undefined ? null : TimeZone.parse(timezone);
-  const parsed = parseGnuDate(spec, { nowMs, zone });
+  const parsed = parseGnuDate(spec, { nowMs, zone, abbreviationAt: abbreviationInTzdata });
   return parsed === null ? null : new Date(parsed);
 }
 
@@ -306,7 +187,10 @@ export function positionalSetSpec(token: string, nowMs: number): string | null {
 export function formatLocalTime(fmt: string, atMs: number, timezone?: string, zoneName?: string): string {
   const rendu = renderingIn(timezone, atMs);
   const shown = zoneName === undefined ? rendu : { ...rendu, abbr: zoneName };
-  return strftime(fmt, new Date(atMs + rendu.offsetMin * 60_000), shown);
+  return gnuStrftime(fmt, {
+    epochMs: atMs, offsetSeconds: shown.offsetMin * 60, abbreviation: shown.abbr,
+    nanoseconds: Math.floor(((atMs % 1000) + 1000) % 1000) * 1_000_000,
+  });
 }
 
 export function cmdTty(currentTty: string): string {

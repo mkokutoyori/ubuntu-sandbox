@@ -1,5 +1,6 @@
 import type { HttpMessage } from '@/network/http/semantics/types';
 import { nginxReason } from './NginxStatus';
+import { concatBytes } from '@/crypto/encoding';
 
 export interface ByteSpan {
   readonly start: number;
@@ -119,9 +120,7 @@ export function applyRangeFilter(
     parts.push(encoder.encode(head), body.slice(start, end));
   }
   parts.push(encoder.encode(`\r\n--${boundary}--\r\n`));
-  const joined = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let offset = 0;
-  for (const part of parts) { joined.set(part, offset); offset += part.length; }
+  const joined = concatBytes(parts);
   res.body = joined;
   res.headers.set('Content-Type', `multipart/byteranges; boundary=${boundary}`);
   res.headers.delete('Content-Range');

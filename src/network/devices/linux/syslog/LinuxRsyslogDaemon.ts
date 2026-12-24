@@ -110,10 +110,7 @@ export class LinuxRsyslogDaemon implements ServiceSocketServer {
       capturing = true;
     });
     if ('code' in outcome) {
-      this.engine = null;
-      this.holder.engine = null;
-      this.host.dispose();
-      this.bound.clear();
+      this.forgetEngine();
       const exitLines = outcome.exitText === undefined ? [] : [outcome.exitText];
       return { started: false, lines: [...lines, ...activation, ...exitLines], fatalCode: outcome.code, runFailed: outcome.exitText === undefined };
     }
@@ -137,6 +134,17 @@ export class LinuxRsyslogDaemon implements ServiceSocketServer {
     if (engine === null) return;
     if (engine.isStarted) engine.internal(LOG_INFO, RS_RET.NO_ERRCODE, this.statusText(`exiting on signal ${signal}.`), false, LOG_SYSLOG_FACILITY);
     engine.stop();
+    this.forgetEngine();
+  }
+
+  vanish(): void {
+    const engine = this.engine;
+    if (engine === null) return;
+    this.host.dieSuddenly(() => engine.vanish());
+    this.forgetEngine();
+  }
+
+  private forgetEngine(): void {
     this.engine = null;
     this.holder.engine = null;
     this.host.dispose();

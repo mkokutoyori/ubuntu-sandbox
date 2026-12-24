@@ -107,7 +107,7 @@ Qui lance tout cela ? Souvenez-vous des minuteurs du chapitre précédent :
 `apt-daily.timer` rafraîchit la liste des paquets deux fois par jour, et `apt-daily-upgrade.timer` lance chaque matin, entre 6 h et 7 h, le programme `unattended-upgrade`, qui applique les règles de `50unattended-upgrades`. Les colonnes `LAST` et `PASSED` sont à `n/a` : notre serveur vient d'être démarré, les minuteurs ne se sont encore jamais déclenchés.
 
 ::: info
-Pourquoi « entre 6 h et 7 h » ? L'unité demande 6 h précises, avec un délai aléatoire d'une heure au plus, tiré à chaque passage : votre machine n'affichera donc pas la même minute que la nôtre. Pour ne pas attendre demain matin, c'est nous qui allons lancer le programme à la main, exactement comme le ferait le minuteur.
+Pourquoi « entre 6 h et 7 h » ? L'unité demande 6 h précises, mais elle contient aussi la ligne `RandomizedDelaySec=60m` : un délai aléatoire d'une heure au plus, tiré à chaque passage, pour que tous les serveurs Ubuntu du monde ne se jettent pas sur les dépôts à la même seconde. Votre machine n'affichera donc pas la même minute que la nôtre. Pour ne pas attendre demain matin, c'est nous qui allons lancer le programme à la main, exactement comme le ferait le minuteur.
 :::
 
 ### Un essai à blanc

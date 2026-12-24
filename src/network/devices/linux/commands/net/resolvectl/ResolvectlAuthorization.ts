@@ -1,36 +1,22 @@
-import type { PolkitRequest } from '../../../polkit/PolkitAuthority';
+import {
+  REVERT_LINK, SET_DEFAULT_ROUTE, SET_DNS_OVER_TLS, SET_DNS_SERVERS, SET_DNSSEC, SET_DOMAINS, SET_LLMNR, SET_MDNS, SET_NEGATIVE_TRUST_ANCHORS,
+} from '../../../polkit/PolkitPolicies';
 
-interface GuardedSetter {
-  readonly action: string;
-  readonly message: string;
-  readonly subject: string;
-}
-
-const RESOLVE_ACTION = 'org.freedesktop.resolve1';
+interface GuardedSetter { readonly action: string; readonly subject: string }
 
 export const LINK_SETTERS: Readonly<Record<string, GuardedSetter>> = {
-  dns: { action: `${RESOLVE_ACTION}.set-dns-servers`, message: 'Authentication is required to set DNS servers.', subject: 'DNS' },
-  domain: { action: `${RESOLVE_ACTION}.set-domains`, message: 'Authentication is required to set domains.', subject: 'domain' },
-  'default-route': { action: `${RESOLVE_ACTION}.set-default-route`, message: 'Authentication is required to set default route.', subject: 'default route' },
-  llmnr: { action: `${RESOLVE_ACTION}.set-llmnr`, message: 'Authentication is required to enable or disable LLMNR.', subject: 'LLMNR' },
-  mdns: { action: `${RESOLVE_ACTION}.set-mdns`, message: 'Authentication is required to enable or disable multicast DNS.', subject: 'MulticastDNS' },
-  dnsovertls: { action: `${RESOLVE_ACTION}.set-dns-over-tls`, message: 'Authentication is required to enable or disable DNS over TLS.', subject: 'DNSOverTLS' },
-  dnssec: { action: `${RESOLVE_ACTION}.set-dnssec`, message: 'Authentication is required to enable or disable DNSSEC.', subject: 'DNSSEC' },
-  nta: {
-    action: `${RESOLVE_ACTION}.set-dnssec-negative-trust-anchors`, message: 'Authentication is required to set DNSSEC Negative Trust Anchors.', subject: 'DNSSEC NTA',
-  },
+  dns: { action: SET_DNS_SERVERS, subject: 'DNS' },
+  domain: { action: SET_DOMAINS, subject: 'domain' },
+  'default-route': { action: SET_DEFAULT_ROUTE, subject: 'default route' },
+  llmnr: { action: SET_LLMNR, subject: 'LLMNR' },
+  mdns: { action: SET_MDNS, subject: 'MulticastDNS' },
+  dnsovertls: { action: SET_DNS_OVER_TLS, subject: 'DNSOverTLS' },
+  dnssec: { action: SET_DNSSEC, subject: 'DNSSEC' },
+  nta: { action: SET_NEGATIVE_TRUST_ANCHORS, subject: 'DNSSEC NTA' },
 };
+
+export const settingAction = (verb: string): string => (verb === 'revert' ? REVERT_LINK : LINK_SETTERS[verb].action);
 
 export function settingFailure(verb: string, reason: string): string {
   return verb === 'revert' ? `Failed to revert interface configuration: ${reason}` : `Failed to set ${LINK_SETTERS[verb].subject} configuration: ${reason}`;
-}
-
-export function resolvectlPolkitRequests(args: readonly string[]): PolkitRequest[] {
-  const [verb, ...operands] = args.filter((word) => !word.startsWith('-'));
-  const refused = (reason: string): string => settingFailure(verb, reason);
-  if (verb === 'revert' && operands.length === 1) {
-    return [{ action: `${RESOLVE_ACTION}.revert`, message: 'Authentication is required to reset name resolution settings.', refused }];
-  }
-  const setter = verb === undefined ? undefined : LINK_SETTERS[verb];
-  return setter === undefined || operands.length < 2 ? [] : [{ action: setter.action, message: setter.message, refused }];
 }

@@ -24,14 +24,14 @@ import { DbId } from '../values/DbId';
 import { ok, err, type Result } from '../core/Result';
 import type {
   IRmanOracleContext, DatafileInfo, TempfileInfo, VfsAdapter, ConnectTargetOutcome, MountedControlFilePort, RecordedBackupPiece,
-  SqlStatementOutcome, SqlQueryOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership,
+  SqlStatementOutcome, SqlQueryOutcome, SqlReportOutcome, DescribeOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership,
 } from './IRmanOracleContext';
 import type { DatabaseFileRequest, ShippedDatabaseFile } from '@/database/oracle/ShippedDatabaseFile';
 import type { MountedDatabaseDescription } from '@/adapters/OracleDatabaseDuplication';
 import type { OracleNetResult } from '@/network/oracle-net/wire/OracleNetCall';
 import type { HostCapableDevice } from '@/network';
 import { resolveOracleConnectTarget } from '@/terminal/commands/oracleNet';
-import type { ConnectPeerOutcome } from './IRmanOracleContext';
+import type { ChannelSessionDescription, HostCommandOutcome, ConnectPeerOutcome } from './IRmanOracleContext';
 import type { Equipment } from '@/network';
 import type { RmanError } from '../core/RmanError';
 import { rmanCreatedFileExists, rmanFileCreateFailed } from '../core/RmanMessages';
@@ -43,6 +43,10 @@ import type { RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/or
 import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '@/database/oracle/security/types';
 import { getOracleDatabase } from '@/terminal/commands/database';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, parameterFilePath } from '@/database/oracle/OracleConfig';
+import { dataColumnsOf, type SessionDisplay } from '@/database/oracle/commands/QueryResultRenderer';
+import { describeObject } from '@/database/oracle/commands/DescribeObject';
+import { anonymousBlockFailed, type ResultSet } from '@/database/engine/executor/ResultSet';
+import { isPlsqlBlock } from '../core/sqlStatement';
 import { ParserError } from '@/database/engine/parser/ParserError';
 import { syntaxErrorMessage } from '@/database/oracle/commands/ErrorPosition';
 import { simulationNowMs } from '@/network/core/SystemClock';
@@ -75,7 +79,10 @@ interface FsCapableEquipment {
   setOverwrittenFileRanges?(path: string, ranges: readonly ByteRange[]): void;
 }
 
+const LOB_CHARACTERS_SHOWN = 80;
+
 interface SqlAnswer {
+  readonly isQuery?: boolean;
   readonly columns?: ReadonlyArray<{ readonly name: string }>;
   readonly rows?: ReadonlyArray<ReadonlyArray<unknown>>;
   readonly message?: string;
@@ -84,8 +91,13 @@ interface SqlAnswer {
 
 const ORADATA_BASE = `${ORACLE_CONFIG.BASE}/oradata`;
 
+const sqlLiteral = (text: string): string => `'${text.replace(/'/g, "''")}'`;
+
 function rmanCallerOn(device: Equipment, user?: string): OsSecurityContext {
-  return (device as HostCapableDevice).oracleCaller?.('rman', user) ?? DEFAULT_OS_CONTEXT;
+  const host = device as HostCapableDevice;
+  const caller = host.oracleCaller?.('rman', user) ?? DEFAULT_OS_CONTEXT;
+  const clientPid = host.clientProgram?.()?.pid;
+  return clientPid === undefined ? caller : { ...caller, clientPid };
 }
 
 const epochOf = (value: unknown): number => new Date(value as string | Date).getTime();
@@ -94,6 +106,8 @@ export class LinuxRmanContext implements IRmanOracleContext {
   readonly vfs: VfsAdapter;
   private _sysdbaExecutor: import('@/database/oracle/OracleExecutor').OracleExecutor | null = null;
   private _rmanSid: number | null = null;
+  private _pollingSid: number | null = null;
+  private readonly _peerSessions = new Map<number, OracleNetSession>();
   private _rmanStatusRow: RmanStatusKey | null = null;
 
   private constructor(
@@ -102,6 +116,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     private readonly _netSession: OracleNetSession | null = null,
     private readonly _launchingUser?: string,
     private readonly _connectIdentifier?: string,
+    private readonly _dialPeerSession?: () => OracleNetSession | null,
   ) {
     this.vfs    = this._buildVfsAdapter();
   }
@@ -120,9 +135,10 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return this._oracle?.instance.hostClock().nowMs() ?? device.hostWallClock?.().nowMs() ?? simulationNowMs();
   }
 
-  runHostCommand(command: string): string {
-    const device = this._device as unknown as { runHostCommandSync?: (line: string) => string };
-    return device.runHostCommandSync?.(command) ?? '';
+  runHostCommand(command: string): HostCommandOutcome {
+    const device = this._device as unknown as { runHostCommandSync?: (line: string) => string; hostCommandExitCode?: () => number };
+    const output = device.runHostCommandSync?.(command) ?? '';
+    return { output, exitCode: device.hostCommandExitCode?.() ?? 0 };
   }
 
   spendHostTime(ms: number): void {
@@ -181,7 +197,13 @@ export class LinuxRmanContext implements IRmanOracleContext {
     }
     return {
       ok: true,
-      ctx: new LinuxRmanContext(targetDevice, resolved.db, session, launchingUser, identifier),
+      ctx: new LinuxRmanContext(targetDevice, resolved.db, session, launchingUser, identifier, () => {
+        const again = resolveOracleConnectTarget(localDevice as unknown as HostCapableDevice, identifier, getOracleDatabase);
+        if (again.ok === false || again.session === undefined) return null;
+        if (LinuxRmanContext.logonOn(again.session, localDevice, credentials, launchingUser) === null) return again.session;
+        again.session.close();
+        return null;
+      }),
       deviceId,
       remote: resolved.remote,
     };
@@ -206,9 +228,14 @@ export class LinuxRmanContext implements IRmanOracleContext {
   }
 
   disconnect(): void {
-    if (this._netSession === null || !this._netSession.isOpen()) return;
-    callOverOracleNet(this._netSession, { call: OracleNetCallId.Logoff, body: {} });
-    this._netSession.close();
+    for (const sid of [...this._peerSessions.keys()]) this.closeChannelSession(sid);
+    if (this._netSession !== null) LinuxRmanContext.logoffFrom(this._netSession);
+  }
+
+  private static logoffFrom(session: OracleNetSession): void {
+    if (!session.isOpen()) return;
+    callOverOracleNet(session, { call: OracleNetCallId.Logoff, body: {} });
+    session.close();
   }
 
   static forDevice(device: Equipment, launchingUser?: string): LinuxRmanContext {
@@ -330,7 +357,22 @@ export class LinuxRmanContext implements IRmanOracleContext {
   }
 
   flashbackDatabase(target: FlashbackTarget): string {
-    return this._oracle?.instance.flashbackDatabase(target) ?? ORACLE_ERRORS.ORA_01034;
+    const instance = this._oracle?.instance;
+    if (instance === undefined) return ORACLE_ERRORS.ORA_01034;
+    const statement = this.flashbackStatementOf(target);
+    if (statement === null) return instance.flashbackDatabase(target);
+    instance.logAlertEvent(statement);
+    const answer = instance.flashbackDatabase(target);
+    if (answer.startsWith('ORA-')) instance.logStatementFailure(statement, answer);
+    else instance.logStatementCompletion(statement);
+    return answer;
+  }
+
+  private flashbackStatementOf(target: FlashbackTarget): string | null {
+    if (target.kind === 'SCN' && !target.before) return `RMAN flashback database to scn ${target.value}`;
+    if (target.kind !== 'RESTORE_POINT' || target.before) return null;
+    const point = this._oracle?.instance.getRestorePoints().find((candidate) => candidate.name === target.name);
+    return point === undefined ? null : `RMAN flashback database to before scn ${point.scn + 1} in incarnation ${point.incarnation}`;
   }
 
   getRestorePoints() {
@@ -466,6 +508,28 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return { ok: true, columns: (executed.result.columns ?? []).map(column => column.name), rows: executed.result.rows ?? [] };
   }
 
+  reportSqlStatement(statement: string): SqlReportOutcome {
+    const executed = this._executeSql(statement);
+    if (executed.ok === false) return executed;
+    const { result } = executed;
+    if (isPlsqlBlock(statement) && result.message !== undefined && anonymousBlockFailed(result.message)) return { ok: false, error: result.message };
+    if (result.isQuery !== true) return { ok: true, columns: null };
+    const session = this._sysdbaExecutor?.getContext().session as SessionDisplay | undefined;
+    return { ok: true, columns: dataColumnsOf(result as unknown as ResultSet, session, this._sysdbaExecutor?.serverZone(), LOB_CHARACTERS_SHOWN) };
+  }
+
+  describeObject(objectName: string): DescribeOutcome {
+    if (this._netSession) {
+      const answer = callOverOracleNet(this._netSession, { call: OracleNetCallId.Describe, body: { objectName } });
+      if (answer.status === OracleNetCallStatus.Error) return { ok: false, error: answer.error };
+      return answer.result?.described ? { ok: true, described: answer.result.described } : { ok: false, error: ORACLE_ERRORS.ORA_03113 };
+    }
+    const oracle = this._oracle;
+    if (!oracle) return { ok: false, error: ORACLE_ERRORS.ORA_01034 };
+    const executor = this._rmanExecutor(oracle);
+    return { ok: true, described: describeObject(oracle, executor, executor.getContext().currentSchema, objectName) };
+  }
+
   private _executeSql(statement: string): { readonly ok: true; readonly result: SqlAnswer } | { readonly ok: false; readonly error: string } {
     if (this._netSession) return this._executeOverOracleNet(statement);
     const oracle = this._oracle;
@@ -570,6 +634,14 @@ export class LinuxRmanContext implements IRmanOracleContext {
   getSessionTracePath(): string | undefined {
     const sid = this.attachRmanSession();
     return sid === null || !this._oracle ? undefined : this._oracle.instance.sessionTracePath(this._oracle.instance.getServerProcess(sid)?.pid ?? 0);
+  }
+
+  recordControlFileAutobackupFailure(reason: readonly string[], byServer: boolean): void {
+    this._oracle?.instance.controlFileAutobackupFailed(reason, byServer);
+  }
+
+  recordControlFileAutobackup(handle: string): void {
+    this._oracle?.instance.controlFileAutobackupWritten(handle);
   }
 
   recordBlockMediaRecovery(): void {
@@ -702,8 +774,8 @@ export class LinuxRmanContext implements IRmanOracleContext {
   attachRmanSession(): number | null {
     if (this._rmanSid !== null) return this._rmanSid;
     if (this._netSession) {
-      const sid = Number(this.askRemoteScalar("SELECT SYS_CONTEXT('USERENV', 'SID') AS SID FROM DUAL", 'SID'));
-      this._rmanSid = Number.isInteger(sid) && sid > 0 ? sid : null;
+      this._rmanSid = LinuxRmanContext.sidServing(this._netSession);
+      this._pollingSid = this.openChannelSession();
       return this._rmanSid;
     }
     const oracle = this._oracle;
@@ -712,13 +784,67 @@ export class LinuxRmanContext implements IRmanOracleContext {
       const connection = oracle.connectAsSysdba(rmanCallerOn(this._device, this._launchingUser));
       this._sysdbaExecutor = connection.executor;
       this._rmanSid = connection.sid;
+      this._pollingSid = this.openChannelSession();
     } catch {
       return null;
     }
     return this._rmanSid;
   }
 
+  private static sidServing(session: OracleNetSession): number | null {
+    const answer = executeOverOracleNet(session, "SELECT SYS_CONTEXT('USERENV', 'SID') AS SID FROM DUAL");
+    const sid = Number(answer.status === OracleNetCallStatus.Error ? NaN : answer.result?.rows[0]?.[0]);
+    return Number.isInteger(sid) && sid > 0 ? sid : null;
+  }
+
+  openChannelSession(): number | null {
+    if (this._netSession !== null) {
+      const session = this._dialPeerSession?.() ?? null;
+      if (session === null) return null;
+      const sid = LinuxRmanContext.sidServing(session);
+      if (sid === null) session.close();
+      else this._peerSessions.set(sid, session);
+      return sid;
+    }
+    if (!this._oracle || this._oracle.instance.state === 'SHUTDOWN') return null;
+    try {
+      return this._oracle.connectAsSysdba(rmanCallerOn(this._device, this._launchingUser)).sid;
+    } catch {
+      return null;
+    }
+  }
+
+  closeChannelSession(sid: number): void {
+    const peer = this._peerSessions.get(sid);
+    if (peer !== undefined) {
+      LinuxRmanContext.logoffFrom(peer);
+      this._peerSessions.delete(sid);
+    } else if (this._netSession === null && this.isChannelSessionOpen(sid)) this._oracle?.disconnect(sid);
+  }
+
+  isChannelSessionOpen(sid: number): boolean {
+    if (this._netSession !== null) return this._peerSessions.get(sid)?.isOpen() === true;
+    return this._oracle?.getConnections().some(connection => connection.sid === sid) === true;
+  }
+
+  describeChannelSession(sid: number, { module, clientInfo }: ChannelSessionDescription): void {
+    const peer = this._peerSessions.get(sid);
+    if (peer !== undefined) {
+      const calls = [
+        ...(module === undefined ? [] : [`SET_MODULE(${sqlLiteral(module)}, NULL);`]),
+        ...(clientInfo === undefined ? [] : [`SET_CLIENT_INFO(${clientInfo === null ? 'NULL' : sqlLiteral(clientInfo)});`]),
+      ];
+      executeOverOracleNet(peer, `BEGIN ${calls.map(call => `DBMS_APPLICATION_INFO.${call}`).join(' ')} END;`);
+      return;
+    }
+    const session = this._oracle?.getSession(sid);
+    if (module !== undefined) session?.setModule(module, null);
+    if (clientInfo !== undefined) session?.setClientInfo(clientInfo);
+  }
+
   detachRmanSession(): void {
+    if (this._pollingSid !== null) this.closeChannelSession(this._pollingSid);
+    this._pollingSid = null;
     if (this._rmanSid !== null && !this._netSession) this._oracle?.disconnect(this._rmanSid);
     this._rmanSid = null;
     this._sysdbaExecutor = null;
@@ -759,7 +885,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
   }
 
   setRmanClientInfo(info: string | null): void {
-    const value = info === null ? 'NULL' : `'${info.replace(/'/g, "''")}'`;
+    const value = info === null ? 'NULL' : sqlLiteral(info);
     this.runSqlStatement(`BEGIN DBMS_APPLICATION_INFO.SET_CLIENT_INFO(${value}); END;`);
   }
 

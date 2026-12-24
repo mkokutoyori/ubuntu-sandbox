@@ -1,3 +1,4 @@
+import { concatBytes } from '@/crypto/encoding';
 const LENGTH_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
 const LENGTH_EXTRA = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
 const DISTANCE_BASE = [
@@ -241,12 +242,7 @@ export class GzipStreamWriter {
       out.push(...this.header());
       this.headerWritten = true;
     }
-    const data = new Uint8Array(this.pendingBytes);
-    let offset = 0;
-    for (const chunk of this.pending) {
-      data.set(chunk, offset);
-      offset += chunk.length;
-    }
+    const data = concatBytes(this.pending);
     this.pending.length = 0;
     this.pendingBytes = 0;
     if (data.length > 0 || final || sync) out.push(...deflateSegment(data, this.level, final, sync));
@@ -287,7 +283,7 @@ export function gzipCompress(data: Uint8Array, level: number, origin: GzipOrigin
     offset += GZIP_PENDING_FLUSH_BYTES;
   } while (offset < data.length);
   parts.push(writer.finish());
-  return concatenate(parts);
+  return concatBytes(parts);
 }
 
 function zlibHeader(level: number): [number, number] {
@@ -660,7 +656,7 @@ export class ZlibInflateStream {
     try {
       return this.consume(chunk, produced);
     } catch (error) {
-      if (error instanceof ZlibError) error.partial = concatenate([...produced, error.partial ?? new Uint8Array(0)]);
+      if (error instanceof ZlibError) error.partial = concatBytes([...produced, error.partial ?? new Uint8Array(0)]);
       throw error;
     }
   }
@@ -716,17 +712,6 @@ export interface GzipDecoded {
   readonly complete: boolean;
 }
 
-function concatenate(parts: readonly Uint8Array[]): Uint8Array {
-  const total = parts.reduce((sum, part) => sum + part.length, 0);
-  const result = new Uint8Array(total);
-  let offset = 0;
-  for (const part of parts) {
-    result.set(part, offset);
-    offset += part.length;
-  }
-  return result;
-}
-
 export function gzipDecompressTolerant(data: Uint8Array, maxOutput = Number.MAX_SAFE_INTEGER): GzipDecoded {
   const parts: Uint8Array[] = [];
   let position = 0;
@@ -745,19 +730,19 @@ export function gzipDecompressTolerant(data: Uint8Array, maxOutput = Number.MAX_
     const member = Uint8Array.from(decoded);
     if (!inflated.complete) {
       parts.push(member);
-      return { output: concatenate(parts), complete: false };
+      return { output: concatBytes(parts), complete: false };
     }
     const trailer = inflated.offset;
     if (trailer + 8 > data.length) {
       parts.push(member);
-      return { output: concatenate(parts), complete: false };
+      return { output: concatBytes(parts), complete: false };
     }
     const expected = (data[trailer] | (data[trailer + 1] << 8) | (data[trailer + 2] << 16) | (data[trailer + 3] << 24)) >>> 0;
     if (crc32(member) !== expected) throw new ZlibError('crc error');
     parts.push(member);
     position = trailer + 8;
   }
-  return { output: concatenate(parts), complete: true };
+  return { output: concatBytes(parts), complete: true };
 }
 
 export function gzipDecompress(data: Uint8Array, maxOutput = Number.MAX_SAFE_INTEGER): Uint8Array {

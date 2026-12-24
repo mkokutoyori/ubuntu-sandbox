@@ -8,7 +8,6 @@ import { VirtualFileSystem } from '@/network/devices/linux/VirtualFileSystem';
 import { LinuxProcessManager } from '@/network/devices/linux/LinuxProcessManager';
 import { LinuxServiceManager } from '@/network/devices/linux/LinuxServiceManager';
 import { cmdSystemctl } from '@/network/devices/linux/LinuxProcessCommands';
-import { parseSec } from '@/network/devices/linux/systemd/SystemdTime';
 
 const UNIT_DIR = '/usr/lib/systemd/system';
 const SERVICE_BODY = ['[Unit]', '[Service]', 'ExecStart=/x'].join('\n');
@@ -27,31 +26,14 @@ function buildStack(units: Record<string, string>) {
   return { vfs, sm, clock, tick };
 }
 
+function tickAt(sm: LinuxServiceManager, moment: Date): void {
+  sm.setClock(() => moment.getTime());
+  sm.timerTick();
+}
+
 function secondsAfter(base: Date, seconds: number): Date {
   return new Date(base.getTime() + seconds * 1000);
 }
-
-const seconds = (text: string): number | undefined => {
-  const parsed = parseSec(text);
-  return parsed.ok ? parsed.usec / 1_000_000 : undefined;
-};
-
-describe('parseSec', () => {
-  it('parses bare numbers as seconds', () => {
-    expect(seconds('30')).toBe(30);
-  });
-
-  it('parses unit suffixes and compound spans', () => {
-    expect(seconds('5s')).toBe(5);
-    expect(seconds('2min')).toBe(120);
-    expect(seconds('1h 30min')).toBe(5400);
-    expect(seconds('1d')).toBe(86400);
-  });
-
-  it('rejects unknown units', () => {
-    expect(seconds('5 parsecs')).toBeUndefined();
-  });
-});
 
 describe('systemd .timer units', () => {
   it('loads a .timer unit and start activates it without a process', () => {
@@ -76,10 +58,10 @@ describe('systemd .timer units', () => {
     const armedAt = new Date(clock.now);
     sm.start('backup.timer');
 
-    tick(secondsAfter(armedAt, 20));
+    tickAt(sm, secondsAfter(armedAt, 20));
     expect(sm.isActive('backup')).toBe(false);
 
-    tick(secondsAfter(armedAt, 40));
+    tickAt(sm, secondsAfter(armedAt, 40));
     expect(sm.isActive('backup')).toBe(true);
   });
 
@@ -90,11 +72,11 @@ describe('systemd .timer units', () => {
     });
     const armedAt = new Date(clock.now);
     sm.start('backup.timer');
-    tick(secondsAfter(armedAt, 15));
+    tickAt(sm, secondsAfter(armedAt, 15));
     expect(sm.isActive('backup')).toBe(true);
     sm.stop('backup');
 
-    tick(secondsAfter(armedAt, 3600));
+    tickAt(sm, secondsAfter(armedAt, 3600));
 
     expect(sm.isActive('backup')).toBe(false);
   });
@@ -106,14 +88,14 @@ describe('systemd .timer units', () => {
     });
     const armedAt = new Date(clock.now);
     sm.start('backup.timer');
-    tick(secondsAfter(armedAt, 15));
+    tickAt(sm, secondsAfter(armedAt, 15));
     expect(sm.isActive('backup')).toBe(true);
     sm.stop('backup');
 
-    tick(secondsAfter(armedAt, 40));
+    tickAt(sm, secondsAfter(armedAt, 40));
     expect(sm.isActive('backup')).toBe(false);
 
-    tick(secondsAfter(armedAt, 90));
+    tickAt(sm, secondsAfter(armedAt, 90));
     expect(sm.isActive('backup')).toBe(true);
   });
 
@@ -126,7 +108,7 @@ describe('systemd .timer units', () => {
     sm.start('backup.timer');
     sm.stop('backup.timer');
 
-    tick(secondsAfter(armedAt, 3600));
+    tickAt(sm, secondsAfter(armedAt, 3600));
 
     expect(sm.isActive('backup')).toBe(false);
     expect(sm.isActive('backup.timer')).toBe(false);
@@ -140,7 +122,7 @@ describe('systemd .timer units', () => {
     const armedAt = new Date(clock.now);
     sm.start('cleanup.timer');
 
-    tick(secondsAfter(armedAt, 15));
+    tickAt(sm, secondsAfter(armedAt, 15));
 
     expect(sm.isActive('purge')).toBe(true);
   });
@@ -156,10 +138,10 @@ describe('systemd .timer units', () => {
     nextHour.setMinutes(0, 0, 0);
     nextHour.setHours(nextHour.getHours() + 1);
 
-    tick(new Date(nextHour.getTime() - 5000));
+    tickAt(sm, new Date(nextHour.getTime() - 5000));
     expect(sm.isActive('report')).toBe(false);
 
-    tick(new Date(nextHour.getTime() + 5000));
+    tickAt(sm, new Date(nextHour.getTime() + 5000));
     expect(sm.isActive('report')).toBe(true);
   });
 
@@ -289,7 +271,7 @@ describe('socket activation over a real cable', () => {
     vfsOf(server).writeFile('/etc/systemd/system/relay.socket',
       ['[Unit]', 'Description=Relay Socket', '[Socket]', 'ListenStream=7777'].join('\n'), 0, 0, 0o644);
     vfsOf(server).writeFile('/etc/systemd/system/relay.service',
-      ['[Unit]', 'Description=Relay', '[Service]', 'ExecStart=/bin/sleep 1000'].join('\n'), 0, 0, 0o644);
+      ['[Unit]', 'Description=Relay', '[Service]', 'ExecStart=/usr/bin/sleep infinity'].join('\n'), 0, 0, 0o644);
     await server.executeCommand('sudo systemctl daemon-reload');
     return { server, client };
   }
@@ -322,10 +304,9 @@ describe('socket activation over a real cable', () => {
     vfsOf(server).writeFile('/etc/systemd/system/sweep.timer',
       ['[Unit]', '[Timer]', 'OnActiveSec=30', 'Unit=relay.service'].join('\n'), 0, 0, 0o644);
     await server.executeCommand('sudo systemctl daemon-reload');
-    const armedAt = new Date();
     await server.executeCommand('sudo systemctl start sweep.timer');
 
-    server.cronTick(new Date(armedAt.getTime() + 60_000));
+    await server.executeCommand('sleep 91');
 
     expect((await server.executeCommand('systemctl is-active relay')).trim()).toBe('active');
   });

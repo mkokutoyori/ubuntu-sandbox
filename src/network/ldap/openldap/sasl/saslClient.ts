@@ -5,6 +5,7 @@ import {
 } from './saslTypes';
 import type { ChannelBindingKind } from '../ldapOptions';
 import type { GssClientEnvironment } from '@/network/kerberos/gssapi/GssClientEnvironment';
+import { concatBytes } from '@/crypto/encoding';
 
 const ERROR_STRINGS: Readonly<Record<number, string>> = {
   [SaslRc.CONTINUE]: 'another step is needed in authentication',
@@ -429,13 +430,7 @@ export class SaslClientConn {
       }
       chunks.push(encoded.data);
     }
-    const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
-    const out = new Uint8Array(total);
-    let position = 0;
-    for (const chunk of chunks) {
-      out.set(chunk, position);
-      position += chunk.length;
-    }
+    const out = concatBytes(chunks);
     return { rc: SaslRc.OK, out };
   }
 

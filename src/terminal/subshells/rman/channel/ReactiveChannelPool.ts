@@ -12,12 +12,12 @@ import { RmanSubject, type RmanObservable } from '../reactive/RmanSubject';
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IChannelPool } from './IChannelPool';
+import { ChannelSessions } from '../core/channelSessions';
 import type { ChannelConfig, ChannelHandle, ChannelState, ChannelStats } from './types';
 import type { RmanEvent } from '../core/types';
 
 export class ReactiveChannelPool implements IChannelPool {
   private readonly _handles = new Map<string, { handle: ChannelHandle; state: ChannelState }>();
-  private _sidCounter = 100;
 
   private readonly _alloc$ = new RmanSubject<Extract<RmanEvent, { type: 'CHANNEL_ALLOCATED' }>>();
   private readonly _rel$   = new RmanSubject<Extract<RmanEvent, { type: 'CHANNEL_RELEASED' }>>();
@@ -29,7 +29,12 @@ export class ReactiveChannelPool implements IChannelPool {
 
   private _stats: ChannelStats = { totalAllocated: 0, totalReleased: 0, currentBusy: 0, errors: 0 };
 
-  constructor(private readonly _configs: ReadonlyArray<ChannelConfig>) {}
+  constructor(
+    private readonly _configs: ReadonlyArray<ChannelConfig>,
+    private readonly _sessions: ChannelSessions = new ChannelSessions({}),
+  ) {}
+
+  sidOf(channelId: string): number { return this._sessions.sidOf(channelId); }
 
   allocate(alias?: string): Result<ChannelHandle, RmanError> {
     for (const cfg of this._configs) {
@@ -39,7 +44,7 @@ export class ReactiveChannelPool implements IChannelPool {
       if (busyCount < cfg.parallelism) {
         const idx = busyCount + 1;
         const id = alias ?? `${cfg.id}_${idx}`;
-        const sid = this._sidCounter++;
+        const sid = this._sessions.sidOf(id);
         const handle: ChannelHandle = Object.freeze({
           id, deviceType: cfg.deviceType, sid, allocatedAt: simulationNowMs(),
         });
@@ -61,6 +66,7 @@ export class ReactiveChannelPool implements IChannelPool {
     if (!entry) return ok(undefined); // idempotent
     entry.state = 'RELEASED';
     this._handles.delete(handle.id);
+    if (!handle.id.startsWith('ORA_')) this._sessions.release(handle.id);
     this._stats = {
       ...this._stats,
       totalReleased: this._stats.totalReleased + 1,

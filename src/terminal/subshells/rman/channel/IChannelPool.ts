@@ -16,6 +16,7 @@ export interface IChannelPool {
    */
   allocate(alias?: string): Result<ChannelHandle, RmanError>;
   release(handle: ChannelHandle): Result<void, RmanError>;
+  sidOf(channelId: string): number;
   getStats(): ChannelStats;
   /** Read-only view of the persistent channel configuration. */
   getConfigs(): ReadonlyArray<import('./types').ChannelConfig>;

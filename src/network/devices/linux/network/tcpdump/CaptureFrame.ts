@@ -418,7 +418,7 @@ function synthExtendedIcmpBytes(icmp: ICMPPacket): number[] {
 
 function synthIcmpBytes(icmp: ICMPPacket, expectedLength: number): number[] {
   if (icmp.extensions !== undefined && icmp.extensions.length > 0 && icmp.originalPacket !== undefined) return synthExtendedIcmpBytes(icmp);
-  const quoted = icmp.originalPacket === undefined ? undefined : synthIpv4Bytes(icmp.originalPacket);
+  const quoted = icmp.originalPacket === undefined ? undefined : synthIpv4Bytes(icmp.originalPacket).slice(0, Math.max(0, expectedLength - 8));
   const message = icmpWireBytes({
     type: icmpTypeNumber(icmp.icmpType), code: icmp.code, id: icmp.id, sequence: icmp.sequence,
     mtu: icmp.mtu, pointer: icmp.pointer, gateway: icmp.gateway === undefined ? undefined : ipv4ToBytes(icmp.gateway.toString()),
@@ -577,7 +577,7 @@ function synthIcmpv6Bytes(icmp: ICMPv6Packet, sourceIp: string, destinationIp: s
   } else {
     rest = [0, 0, 0, 0];
   }
-  if (icmp.invokingPacket !== undefined && type >= 1 && type <= 4) rest.push(...synthIpv6Bytes(icmp.invokingPacket));
+  if (icmp.invokingPacket !== undefined && type >= 1 && type <= 4) rest.push(...synthIpv6Bytes(icmp.invokingPacket).slice(0, Math.max(0, expectedLength - 4 - rest.length)));
   if (expectedLength > 4) padTo(rest, expectedLength - 4);
   return icmpv6WireBytes(type, icmp.code, rest, sourceIp, destinationIp);
 }

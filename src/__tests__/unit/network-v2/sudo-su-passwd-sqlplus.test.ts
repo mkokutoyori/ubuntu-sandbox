@@ -892,8 +892,8 @@ describe('Group 8: SQLPlus terminal integration', () => {
 describe('Group 9: Edge cases and security', () => {
   it('should not allow empty username in useradd', async () => {
     const server = new LinuxServer('linux-server', 'SRV1');
-    const result = await server.executeCommand('useradd');
-    expect(result).toContain('Usage: useradd');
+    expect(await server.executeCommand('useradd')).toMatch(/^Usage: useradd \[options\] LOGIN\n/);
+    expect(await server.executeCommand('echo $?')).toBe('2');
   });
 
   it('should reject duplicate useradd', async () => {

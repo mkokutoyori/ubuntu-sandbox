@@ -129,6 +129,9 @@ function applyAssociationOptions(
   association.hpoll = Math.max(Math.min(association.hpoll, association.maxpoll), association.minpoll);
 }
 
+const KERNEL_ERROR_GROWTH_MICROS = 500;
+const KERNEL_MAX_ERROR_MICROS = 16_000_000;
+
 export class NtpAgent {
   private config: NtpConfig = createDefaultNtpConfig();
   private readonly emitting = new Set<string>();
@@ -436,6 +439,8 @@ export class NtpAgent {
     this.daemonLog = log;
     this.selector.setLog(log);
   }
+
+  setSourceNamer(namer: (address: string) => string): void { this.selector.setSourceNamer(namer); }
 
   setLogChangeThreshold(seconds: number): void { this.logChangeThresholdSec = seconds; }
 
@@ -1748,6 +1753,14 @@ export class NtpAgent {
   getReference(): ReferenceTracking { return this.reference; }
 
   getRootDispersionMs(): number { return this.currentRootDispersionMs(); }
+
+  kernelMaxErrorMicros(): number | null {
+    if (!this.isSynced()) return null;
+    const { system, lastSyncMs } = this.config;
+    const sinceUpdate = Math.max(0, Math.floor((simulationNowMs() - lastSyncMs) / 1000));
+    const micros = Math.floor((system.rootDelayMs / 2 + system.rootDispersionMs) * 1000) + KERNEL_ERROR_GROWTH_MICROS * sinceUpdate;
+    return micros >= KERNEL_MAX_ERROR_MICROS ? null : micros;
+  }
 
   getPrecisionExponent(): number { return this.config.system.precision; }
 

@@ -96,9 +96,9 @@ RMAN> RESTORE DATABASE PREVIEW SUMMARY;
 Starting restore at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=564 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=565 device type=DISK
 
 List of Backups
 ===============
@@ -109,9 +109,9 @@ Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 170     B  F  A DISK        18-JAN-27       1       1       NO         TAG20270118T082038
 171     B  A  A DISK        18-JAN-27       1       1       NO         TAG20270118T082054
 
-recovery will be done up to SCN 1000958
-Media recovery start SCN is 1000955
-Recovery must be done beyond SCN 1000956 to clear datafile fuzziness
+recovery will be done up to SCN 1000959
+Media recovery start SCN is 1000956
+Recovery must be done beyond SCN 1000957 to clear datafile fuzziness
 Finished restore at 18-JAN-27
 ```
 
@@ -132,9 +132,9 @@ RMAN> RESTORE DATABASE VALIDATE HEADER;
 Starting restore at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=568 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=569 device type=DISK
 
 List of Backup Sets
 ===================
@@ -148,14 +148,14 @@ BS Key  Type LV Size       Device Type Elapsed Time Completion Time
   List of Datafiles in backup set 93
   File LV Type Ckp SCN    Ckp Time  Abs Fuz SCN Sparse Name
   ---- -- ---- ---------- --------- ----------- ------ ----
-  6       Full 1000778    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/archives01.dbf
+  6       Full 1000779    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/archives01.dbf
 
 BS Key  Type LV Size       Device Type Elapsed Time Completion Time
 ------- ---- -- ---------- ----------- ------------ ---------------
 169     Full    555.06M    DISK        00:00:11     18-JAN-27
 [... 19 lignes omises ...]
-  5       Full 1000955    18-JAN-27              NO    /u01/app/oracle/oradata/ORCL/refuge01.dbf
-  7       Full 1000955    18-JAN-27              NO    /u02/oradata/ORCL/photos01.dbf
+  5       Full 1000956    18-JAN-27              NO    /u01/app/oracle/oradata/ORCL/refuge01.dbf
+  7       Full 1000956    18-JAN-27              NO    /u02/oradata/ORCL/photos01.dbf
 
 validation succeeded for backup piece
 Finished restore at 18-JAN-27
@@ -176,9 +176,9 @@ RMAN> RESTORE DATABASE;
 Starting restore at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=572 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=573 device type=DISK
 
 channel ORA_DISK_1: starting datafile backup set restore
 channel ORA_DISK_1: specifying datafile(s) to restore from backup set
@@ -226,9 +226,9 @@ RMAN> RESTORE DATABASE;
 Starting restore at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=576 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=577 device type=DISK
 
 skipping datafile 1; already restored to file /u01/app/oracle/oradata/ORCL/system01.dbf
 skipping datafile 2; already restored to file /u01/app/oracle/oradata/ORCL/sysaux01.dbf
@@ -253,13 +253,13 @@ SQL> SELECT file#, error, change#, time FROM v$recover_file;
 
      FILE# ERROR                 CHANGE# TIME
 ---------- ------------------ ---------- ---------
-         1                       1000955 18-JAN-27
-         2                       1000956 18-JAN-27
-         3                       1000956 18-JAN-27
-         4                       1000956 18-JAN-27
-         5                       1000955 18-JAN-27
-         7                       1000955 18-JAN-27
-         8                       1000956 18-JAN-27
+         1                       1000956 18-JAN-27
+         2                       1000957 18-JAN-27
+         3                       1000957 18-JAN-27
+         4                       1000957 18-JAN-27
+         5                       1000956 18-JAN-27
+         7                       1000956 18-JAN-27
+         8                       1000957 18-JAN-27
 
 7 rows selected.
 ```
@@ -275,9 +275,9 @@ RMAN> RECOVER DATABASE;
 Starting recover at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=581 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=582 device type=DISK
 datafile 6 not processed because file is read-only
 
 starting media recovery
@@ -415,9 +415,9 @@ RMAN> RESTORE DATABASE;
 Starting restore at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=587 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=588 device type=DISK
 
 channel ORA_DISK_1: starting datafile backup set restore
 channel ORA_DISK_1: specifying datafile(s) to restore from backup set
@@ -497,7 +497,7 @@ oracle@srv-ora:~$ ls -l /sauvegardes
 total 0
 oracle@srv-ora:~$ df -h /sauvegardes
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/sda1        48G  9.1M   48G   1% /
+/dev/sda1        48G  9.2M   48G   1% /
 ```
 
 Le dossier est vide, et `df` nous dit pourquoi : `/sauvegardes` n'est plus le partage de `srv-sauv`, mais un simple dossier du disque local. Le partage n'a pas été remonté.
@@ -524,9 +524,9 @@ RMAN> RESTORE DATABASE;
 Starting restore at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=591 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=592 device type=DISK
 
 skipping datafile 6; already restored to file /u01/app/oracle/oradata/ORCL/archives01.dbf
 channel ORA_DISK_1: starting datafile backup set restore
@@ -535,7 +535,8 @@ channel ORA_DISK_1: restoring datafile 00002 to /u01/app/oracle/oradata/ORCL/sys
 channel ORA_DISK_1: restoring datafile 00003 to /u01/app/oracle/oradata/ORCL/undotbs01.dbf
 channel ORA_DISK_1: restoring datafile 00004 to /u01/app/oracle/oradata/ORCL/users01.dbf
 channel ORA_DISK_1: restoring datafile 00008 to /u01/app/oracle/oradata/ORCL/soins01.dbf
-[... 2 lignes omises ...]
+[... 1 ligne omise ...]
+channel ORA_DISK_2: starting datafile backup set restore
 channel ORA_DISK_2: specifying datafile(s) to restore from backup set
 channel ORA_DISK_2: restoring datafile 00001 to /u01/app/oracle/oradata/ORCL/system01.dbf
 channel ORA_DISK_2: restoring datafile 00005 to /u01/app/oracle/oradata/ORCL/refuge01.dbf

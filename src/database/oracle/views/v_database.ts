@@ -5,6 +5,7 @@
 
 
 
+import { brokerConfigurationOf } from '../dataguard/broker/BrokerConfiguration';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
@@ -18,7 +19,7 @@ registerView({
     const created = new Date(instance.getRuntimeState().startedAt).toISOString();
     const dbid = instance.getDbId();
     const incarnation = instance.getCurrentIncarnation();
-    const brokerStarted = instance.getAllParameters().get('dg_broker_start')?.toUpperCase() === 'TRUE';
+    const brokerManaged = instance.brokerRunning && brokerConfigurationOf(instance).enabled;
     const openMode = instance.state !== 'OPEN' ? 'MOUNTED'
       : instance.databaseRole === 'PHYSICAL STANDBY'
         ? (instance.managedRecoveryActive ? 'READ ONLY WITH APPLY' : 'READ ONLY')
@@ -90,12 +91,12 @@ registerView({
         dbid, instance.databaseName, created, incarnation.resetScn, incarnation.resetTime, 1, created,
         instance.archiveLogMode ? 'ARCHIVELOG' : 'NOARCHIVELOG',
         instance.getCheckpointScn(), instance.archiveLogMode ? instance.getCheckpointScn() : 0,
-        instance.databaseRole === 'PRIMARY' ? instance.controlFile.origin : 'STANDBY', created, 1, instance.getCheckpointScn(), instance.getCheckpointTime(),
+        instance.databaseRole === 'PRIMARY' ? instance.controlFile.origin : 'STANDBY', created, instance.controlFileSequence, instance.getCheckpointScn(), instance.getCheckpointTime(),
         instance.openResetlogsState, created, openMode,
         instance.protectionMode, instance.protectionLevel, 'ENABLED',
         instance.getActivationId(), instance.getActivationId(), instance.databaseRole,
         instance.archiveLogMode ? instance.getCheckpointScn() : 0, 'DISABLED',
-        instance.switchoverStatus, brokerStarted ? 'ENABLED' : 'DISABLED', 'NONE',
+        instance.switchoverStatus, brokerManaged ? 'ENABLED' : 'DISABLED', 'NONE',
         supp.min, yesNo(supp.pk), yesNo(supp.ui),
         yesNo(instance.forceLogging), 13, 'Linux x86 64-bit', incarnation.key, incarnation.key,
         openMode === 'MOUNTED' && instance.databaseRole === 'PRIMARY' ? 0 : instance.scnForQuery(), instance.flashbackMode,

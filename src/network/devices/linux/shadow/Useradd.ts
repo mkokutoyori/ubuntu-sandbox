@@ -278,6 +278,7 @@ function main(session: AccountSession, args: readonly string[]): void {
   const expire = request.expire ?? session.dayNumber(defaults.expire) ?? -1;
   const ownGroup = flags.has('U');
 
+  session.onFailure(() => session.log(`failed adding user '${name}', data deleted`));
   if (session.passwd.locate(name) !== undefined) session.fail(E_NAME_IN_USE, `user '${name}' already exists`);
   if (ownGroup && session.group.locate(name) !== undefined) {
     session.fail(E_NAME_IN_USE, `group ${name} exists - if you want to add this user to that group, use -g.`);
@@ -345,6 +346,7 @@ function main(session: AccountSession, args: readonly string[]): void {
       session.log(`add '${name}' to shadow group '${group.name}'`);
     }
   }
+  if (!flags.has('l') && !session.isRelocated && !session.passwd.records.some((other) => other.uid === uid && other.name !== name)) session.host.resetLastLogin(uid);
   const homeCreated = makesHome && createHome(session, home, uid, gid, defaults.skel);
   if (!system && defaults.mailSpool.toLowerCase() === 'yes') createMail(session, name, uid, gid);
   session.announce({

@@ -92,7 +92,7 @@ Connection to 192.168.20.20 22 port [tcp/ssh] succeeded!
 Depuis `SRV-TILLEULS`, cette fois avec le nom de la machine plutôt que son adresse : `nc` affiche les deux.
 
 ```console
-root@srv-tilleuls:/srv/dossiers# nc -zv -w 2 srv-sauvegarde 22
+root@srv-tilleuls:~# nc -zv -w 2 srv-sauvegarde 22
 Connection to srv-sauvegarde (192.168.20.20) 22 port [tcp/ssh] succeeded!
 ```
 
@@ -136,7 +136,7 @@ Le refus a-t-il été noté ? Le journal d'UFW est `/var/log/ufw.log` ; cherchon
 
 ```console
 root@srv-sauvegarde:~# grep 'SRC=192.168.10.20' /var/log/ufw.log | tail -n 1
-Dec 24 05:54:47 srv-sauvegarde kernel: [ 7285.324555] [UFW BLOCK] IN=eth0 OUT= MAC=02:00:00:00:00:44:02:00:00:00:00:02:08:00 SRC=192.168.10.20 DST=192.168.20.20 LEN=60 TOS=0x00 PREC=0x00 TTL=127 ID=19239 DF PROTO=TCP SPT=49153 DPT=22 WINDOW=65535 RES=0x00 SYN URGP=0
+Dec 23 16:00:34 srv-sauvegarde kernel: [ 7264.024920] [UFW BLOCK] IN=eth0 OUT= MAC=02:00:00:00:00:44:02:00:00:00:00:02:08:00 SRC=192.168.10.20 DST=192.168.20.20 LEN=60 TOS=0x00 PREC=0x00 TTL=127 ID=19239 DF PROTO=TCP SPT=49153 DPT=22 WINDOW=65535 RES=0x00 SYN URGP=0
 ```
 
 Vous savez lire cette ligne depuis le chapitre 17 : `[UFW BLOCK]`, un paquet jeté, venu de `192.168.10.20` (`SRC`), vers notre serveur (`DST`), en TCP, vers le port 22 (`DPT`), avec le drapeau `SYN` : une tentative d'ouverture de connexion. Remarquez le champ `TTL=127`. Windows envoie ses paquets avec une durée de vie de 128, et chaque routeur traversé la diminue de 1 : le paquet est passé par `R-TILLEULS`. La consigne 4 est remplie.
@@ -179,7 +179,7 @@ Mettons-nous une dernière fois à la place du pirate. Sur `PC-PIRATE`, scannons
 
 ```console
 root@pc-pirate:~# nmap -Pn -p 21,22,80,3389 192.168.20.10 192.168.20.20 192.168.10.10 192.168.10.20
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-24 05:55 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-23 16:00 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.0000050s latency).
 PORT     STATE    SERVICE

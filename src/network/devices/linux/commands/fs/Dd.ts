@@ -98,6 +98,7 @@ interface Operands {
   output: string;
   blockSize: number;
   outBlockSize: number;
+  copiesInBlocks: boolean;
   count: number | null;
   seek: number;
   skip: number;
@@ -120,7 +121,7 @@ function tryHelp(message: string): Refusal {
 
 function parseOperands(args: string[]): Operands | Refusal {
   const o: Operands = {
-    input: '', output: '', blockSize: DEFAULT_BLOCK, outBlockSize: DEFAULT_BLOCK,
+    input: '', output: '', blockSize: DEFAULT_BLOCK, outBlockSize: DEFAULT_BLOCK, copiesInBlocks: false,
     count: null, seek: 0, skip: 0, countInBytes: false, seekInBytes: false, skipInBytes: false,
     warnings: [], status: 'default', notrunc: false,
   };
@@ -146,7 +147,7 @@ function parseOperands(args: string[]): Operands | Refusal {
       case 'bs': {
         const n = number(1n);
         if (typeof n !== 'number') return n;
-        o.blockSize = n; o.outBlockSize = n; blockSizeSet = true;
+        o.blockSize = n; o.outBlockSize = n; blockSizeSet = true; o.copiesInBlocks = true;
         break;
       }
       case 'ibs': case 'obs': {
@@ -242,6 +243,19 @@ function writtenContent(opened: OpenedOutput, offset: number, end: number, paylo
   return concatBytes([content, new Uint8Array(offset - content.length), payload]);
 }
 
+function fillingUp(exec: LinuxCommandExecutor, o: Operands, asked: number): { readonly written: number } | null {
+  const abs = exec.vfs.normalizePath(o.output, exec.getCwd());
+  const existing = exec.vfs.resolveInode(abs);
+  if (existing !== null && existing.type !== 'file') return null;
+  const offset = o.seekInBytes ? o.seek : o.seek * o.outBlockSize;
+  const before = existing?.size ?? 0;
+  const kept = o.notrunc ? before : Math.min(before, offset);
+  const free = exec.vfs.freeBytes(abs) + before - kept;
+  const overwritten = Math.max(0, kept - offset);
+  const room = Math.max(0, free - Math.max(0, offset - kept)) + overwritten;
+  return asked > room ? { written: room } : null;
+}
+
 function runDdMerged(
   exec: LinuxCommandExecutor, args: string[], stdin?: string,
 ): { output: string; exitCode: number; data?: string } {
@@ -270,10 +284,23 @@ function runDdMerged(
   const available = source === null
     ? (countLimit ?? 0)
     : Math.max(0, source.length - skipOffset);
-  const wanted = countLimit === null ? available : Math.min(available, countLimit);
+  const endless = source === null && ZERO_SOURCES.has(o.input) && countLimit === null;
+  const sink = !o.output || STANDARD_OUTPUTS.has(o.output) || SINKS.has(o.output);
+  const asked = countLimit === null ? available : Math.min(available, countLimit);
+  const fill = sink ? null : fillingUp(exec, o, endless ? Infinity : asked);
+  const wanted = fill?.written ?? asked;
 
   const full = Math.floor(wanted / o.blockSize);
   const partial = wanted % o.blockSize === 0 ? 0 : 1;
+  const done = (): { output: string; exitCode: number } => fill === null
+    ? { output: report(o, full, partial, wanted, startMs), exitCode: 0 }
+    : {
+      output: [
+        `dd: error writing ${quoteShell(o.output)}: No space left on device`,
+        report(o, full, partial === 1 && !o.copiesInBlocks ? 1 : 0, wanted, startMs, `${full + 1}+0`),
+      ].filter((line) => line !== '').join('\n'),
+      exitCode: 1,
+    };
 
   if (!o.output || STANDARD_OUTPUTS.has(o.output)) {
     const bytes = source === null ? exec.vfs.readFileBytes(o.input, wanted) : bytesToFileText(source.subarray(skipOffset, skipOffset + wanted));
@@ -298,7 +325,7 @@ function runDdMerged(
     const ranges = [...exec.vfs.overwrittenRanges(abs), ...(wanted > 0 ? [{ offset, length: wanted, ...(zeros ? { zeros } : {}) }] : [])];
     exec.vfs.writeFile(abs, bytesToFileText(opened.content), exec.userMgr.currentUid, exec.userMgr.currentGid, exec.getUmask(), false, size);
     exec.vfs.setOverwrittenRanges(abs, ranges);
-    return { output: report(o, full, partial, wanted, startMs), exitCode: 0 };
+    return done();
   }
   const payload = (length: number): Uint8Array => source === null
     ? fileTextToBytes(exec.vfs.readFileBytes(o.input, length))
@@ -323,7 +350,7 @@ function runDdMerged(
       exitCode: 1,
     };
   }
-  return { output: report(o, full, partial, wanted, startMs), exitCode: 0 };
+  return done();
 }
 
 export const ddCommand: LinuxCommand = {

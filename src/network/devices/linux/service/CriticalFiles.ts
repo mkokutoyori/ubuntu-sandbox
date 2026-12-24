@@ -166,7 +166,7 @@ const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
     'shred', 'shuf', 'smbclient', 'snmpbulkget', 'snmpbulkwalk', 'snmpdelta', 'snmpget', 'snmpgetnext', 'snmpinform', 'snmpset', 'snmpstatus',
     'snmptable', 'snmptrap', 'snmpwalk', 'split', 'sshpass', 'stat', 'stdbuf', 'strings', 'sum', 'systemd-analyze', 'systemd-id128', 'tac', 'taskset',
     'tcpdump', 'telnet', 'test', 'timeout', 'top', 'tput', 'tracepath', 'traceroute', 'traceroute6', 'tree', 'truncate', 'tsort', 'tty', 'unexpand',
-    'unlink', 'unzip', 'uptime', 'users', 'vi', 'vim', 'vmstat', 'w', 'watch', 'wg', 'wg-quick', 'whatis', 'whereis', 'which', 'who', 'xfreerdp', 'xxd', 'yes', 'zip',
+    'unlink', 'unzip', 'uptime', 'users', 'vi', 'vim', 'vmstat', 'w', 'watch', 'wg', 'wg-quick', 'whatis', 'whereis', 'which', 'who', 'xfreerdp', 'xxd', 'yes', 'zegrep', 'zfgrep', 'zgrep', 'zip',
   ],
   '/usr/sbin': [
     'addgroup', 'adduser', 'anacron', 'arp', 'chpasswd', 'deluser', 'dmidecode', 'dnsmasq', 'exportfs', 'faillock', 'freeradius', 'groupdel',
@@ -222,7 +222,7 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   systemctl: '/bin/systemctl', service: '/usr/sbin/service',
   crontab: '/usr/bin/crontab', 'run-parts': '/usr/bin/run-parts',
   auditctl: '/sbin/auditctl', augenrules: '/sbin/augenrules', auditd: '/sbin/auditd', autrace: '/sbin/autrace', ausearch: '/sbin/ausearch', aureport: '/sbin/aureport',
-  reboot: '/sbin/reboot', shutdown: '/sbin/shutdown', logger: '/usr/bin/logger',
+  reboot: '/sbin/reboot', poweroff: '/sbin/poweroff', halt: '/sbin/halt', shutdown: '/sbin/shutdown', logger: '/usr/bin/logger',
   journalctl: '/bin/journalctl', dmesg: '/bin/dmesg', logrotate: '/usr/sbin/logrotate',
   rsyslogd: '/usr/sbin/rsyslogd',
   // Les outils d'administration vivent dans `sbin` : `which lsmod`
@@ -230,7 +230,7 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   // commande, sinon la machine se contredit sur l'emplacement.
   lsmod: '/sbin/lsmod', modinfo: '/sbin/modinfo',
   modprobe: '/sbin/modprobe',
-  swapon: '/sbin/swapon', swapoff: '/sbin/swapoff', mkswap: '/sbin/mkswap',
+  hwclock: '/usr/sbin/hwclock', swapon: '/sbin/swapon', swapoff: '/sbin/swapoff', mkswap: '/sbin/mkswap',
   lid: '/usr/sbin/lid', conntrack: '/usr/sbin/conntrack',
   vsftpd: '/usr/sbin/vsftpd',
   'fail2ban-client': '/usr/bin/fail2ban-client', ufw: '/usr/sbin/ufw',

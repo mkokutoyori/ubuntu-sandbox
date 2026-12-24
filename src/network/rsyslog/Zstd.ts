@@ -1,3 +1,4 @@
+import { concatBytes } from '@/crypto/encoding';
 const MAGIC = [0x28, 0xb5, 0x2f, 0xfd];
 const WINDOW_DESCRIPTOR = 0x38;
 const MAX_BLOCK = 128 * 1024;
@@ -22,12 +23,7 @@ export class ZstdStreamWriter {
       out.push(...this.header());
       this.headerWritten = true;
     }
-    const data = new Uint8Array(this.pendingBytes);
-    let offset = 0;
-    for (const chunk of this.pending) {
-      data.set(chunk, offset);
-      offset += chunk.length;
-    }
+    const data = concatBytes(this.pending);
     this.pending.length = 0;
     this.pendingBytes = 0;
     if (data.length === 0 && last) out.push(...blockHeader(0, true));

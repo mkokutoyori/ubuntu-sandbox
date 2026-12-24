@@ -77,9 +77,9 @@ import type { SnoopingConfig } from '../../igmp-snooping/types';
 import type { CiscoSwitch } from '../CiscoSwitch';
 import type { PromptMap } from './PromptBuilder';
 import { CISCO_SWITCH_PROMPTS } from './PromptBuilder';
+import { distinctOutput } from './cli/interfaceRange';
 import { CLIStateMachine, CISCO_SWITCH_MODES } from './CLIStateMachine';
 import { MACAddress, IPAddress, SubnetMask } from '../../core/types';
-import { decouperPlages, completerBorne, etendreEntre } from './cli/interfaceRange';
 import { renderSecretField, renderPasswordField, renderCiscoUsernameLines } from './cisco/ciscoPasswordRender';
 import { formatCiscoPing, UNKNOWN_TARGET, type ParsedPing } from './cisco/ciscoPing';
 import { resolveHostnameFor } from '../NameResolution';
@@ -135,6 +135,7 @@ import { renderMacAce, type MacAce } from '../switch/MacAccessList';
 import { CISCO_ERRORS, resolveCiscoInterfaceName } from './cli-utils';
 import {
   estTypeSansNumero, typesInterfaceEnMotsCles, NOM_INTERFACE_TAPE,
+  INTERFACE_RANGE_KEYWORD, interfaceRangeKeyword,
   DUPLEX_PLACE, SPEED_PLACE,
 } from './cisco/CiscoConfigCommands';
 import { getNtpAgent, getSnmpService } from '../../equipment/RouterServiceCapabilities';
@@ -608,7 +609,7 @@ const CATALYST_INTERFACE_TYPES: readonly { keyword: string; description: string 
   { keyword: 'Loopback', description: 'Loopback interface' },
   { keyword: 'Port-channel', description: 'Ethernet Channel of interfaces' },
   { keyword: 'Vlan', description: 'Catalyst VLANs' },
-  { keyword: 'range', description: 'interface range command' },
+  INTERFACE_RANGE_KEYWORD,
 ];
 
 const PORT_SECURITY_PLACES: Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[]>> = {
@@ -737,11 +738,9 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
   }
 
   // ─── Switch-specific state ───────────────────────────────────────
-  private selectedInterface: string | null = null;
   private selectedVrfName: string | null = null;
 
   setSelectedVRF(name: string): void { this.selectedVrfName = name; }
-  private selectedInterfaceRange: string[] = [];
   private selectedVlan: number | null = null;
   private hsrpVersionByIface = new Map<string, 1 | 2>();
   private trackObjects = new TrackObjectRegistry();
@@ -884,7 +883,9 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     const before = dbg?.isStpEnabled() ? new Map(sw._getSTPStates()) : null;
     let out: string;
     try {
-      out = this.diffuserSurPlage(sw, input) ?? (this.executeOnDevice(sw, input) as string);
+      out = this.isSpreadOverRange(input)
+        ? distinctOutput(this.spreadOverRange(sw, input) as string[])
+        : (this.executeOnDevice(sw, input) as string);
     } catch (e) {
       // The one place a `require*` refusal becomes an answer. IOS's own
       // wording for a command the platform does not have — an unmanaged
@@ -921,6 +922,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     this.mode = 'user';
     this.selectedInterface = null;
     this.selectedInterfaceRange = [];
+    this.interfaceRangeMode = false;
     this.selectedVlan = null;
     this.selectedAcl = null;
     this.selectedArpAcl = null;
@@ -939,6 +941,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       mode: this.mode,
       selectedInterface: this.selectedInterface,
       selectedInterfaceRange: [...this.selectedInterfaceRange],
+      interfaceRangeMode: this.interfaceRangeMode,
       selectedVlan: this.selectedVlan,
       selectedArpAcl: this.selectedArpAcl,
       selectedAccessMap: this.selectedAccessMap,
@@ -982,6 +985,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     this.adopterUtilisateurDeSession(s.sessionUser ?? null);
     this.selectedInterface = s.selectedInterface;
     this.selectedInterfaceRange = [...s.selectedInterfaceRange];
+    this.interfaceRangeMode = s.interfaceRangeMode ?? false;
     this.selectedVlan = s.selectedVlan;
     this.selectedArpAcl = s.selectedArpAcl;
     this.selectedAccessMap = s.selectedAccessMap as typeof this.selectedAccessMap;
@@ -1069,7 +1073,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
   protected clearFields(fields: string[]): void {
     for (const f of fields) {
       if (f === 'selectedInterface') this.selectedInterface = null;
-      if (f === 'selectedInterfaceRange') this.selectedInterfaceRange = [];
+      if (f === 'selectedInterfaceRange') { this.selectedInterfaceRange = []; this.interfaceRangeMode = false; }
       if (f === 'selectedVlan') this.selectedVlan = null;
       if (f === 'selectedAcl') { this.selectedAcl = null; this.selectedArpAcl = null; }
       if (f === 'selectedDhcpPool') this.selectedDhcpPool = null;
@@ -2989,7 +2993,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       if (args.length < 1) return CISCO_ERRORS.INCOMPLETE;
 
       if (args[0].toLowerCase() === 'range') {
-        return this.handleInterfaceRange(args.slice(1));
+        return this.enterInterfaceRange(args.slice(1));
       }
 
       const virt = this.virtualInterfaceName(args.join(' '));
@@ -3001,21 +3005,23 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
         }
         this.selectedInterface = virt;
         this.selectedInterfaceRange = [virt];
+        this.interfaceRangeMode = false;
         this.mode = 'config-if';
         return '';
       }
 
-      const portName = this.resolveInterfaceName(args[0]);
+      const portName = this.resolveInterfaceName(args.join(''));
       if (!portName || !this.d().getPort(portName)) {
         // Un TYPE sans numero est un nom INCOMPLET, pas un nom invalide.
         // L'aide vient de proposer `FastEthernet` : lui repondre que ce
         // nom n'existe pas la dementirait, alors qu'il manque seulement
         // le numero. Le routeur repond deja ainsi.
         if (args.length === 1 && estTypeSansNumero(args[0])) return CISCO_ERRORS.INCOMPLETE;
-        return `% Invalid interface name "${args[0]}"`;
+        return `% Invalid interface name "${args.join(' ')}"`;
       }
       this.selectedInterface = portName;
       this.selectedInterfaceRange = [portName];
+      this.interfaceRangeMode = false;
       this.mode = 'config-if';
       return '';
     });
@@ -3035,13 +3041,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
         }),
         keywordsFor: () => [
           ...typesInterfaceEnMotsCles(CATALYST_INTERFACE_TYPES),
-          {
-            keyword: 'range', description: 'interface range command',
-            argument: {
-              name: 'plage', type: 'REST' as const,
-              description: 'Interfaces in the range', literal: 'IFACE',
-            },
-          },
+          interfaceRangeKeyword(CATALYST_INTERFACE_TYPES.filter(({ keyword }) => keyword.endsWith('Ethernet'))),
         ],
       });
   }
@@ -7208,104 +7208,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
   }
 
   protected override resolveInterfaceName(input: string): string | null {
-    const lower = input.trim().replace(/\s+/g, '').toLowerCase();
-
-    for (const name of this.d().getPortNames()) {
-      if (name.toLowerCase() === lower) return name;
-    }
-
-    const prefixMap: Record<string, string> = {
-      'fa': 'FastEthernet',
-      'fas': 'FastEthernet',
-      'fast': 'FastEthernet',
-      'faste': 'FastEthernet',
-      'fastet': 'FastEthernet',
-      'fasteth': 'FastEthernet',
-      'fastetherr': 'FastEthernet',
-      'fastethernet': 'FastEthernet',
-      'gi': 'GigabitEthernet',
-      'gig': 'GigabitEthernet',
-      'giga': 'GigabitEthernet',
-      'gigab': 'GigabitEthernet',
-      'gigabi': 'GigabitEthernet',
-      'gigabit': 'GigabitEthernet',
-      'gigabite': 'GigabitEthernet',
-      'gigabitet': 'GigabitEthernet',
-      'gigabiteth': 'GigabitEthernet',
-      'gigabitethernet': 'GigabitEthernet',
-      'eth': 'eth',
-    };
-
-    const match = lower.match(/^([a-z]+)([\d/.-]+)$/);
-    if (!match) return null;
-
-    const [, prefix, numbers] = match;
-    const fullPrefix = prefixMap[prefix];
-    if (!fullPrefix) return null;
-
-    const resolved = `${fullPrefix}${numbers}`;
-
-    for (const name of this.d().getPortNames()) {
-      if (name === resolved) return name;
-    }
-
-    return null;
-  }
-
-  private handleInterfaceRange(args: string[]): string {
-    if (args.length < 1) return CISCO_ERRORS.INCOMPLETE;
-
-    const segments = decouperPlages(args.join(' '), '-');
-    if (!segments) return '% Invalid interface range.';
-
-    const noms = this.d().getPortNames();
-    const interfaces: string[] = [];
-    for (const segment of segments) {
-      const premier = this.resolveInterfaceName(segment.premier);
-      if (!premier) return '% Invalid interface range.';
-      const dernier = segment.dernier === null
-        ? null
-        : this.resolveInterfaceName(completerBorne(segment.premier, segment.dernier));
-      if (segment.dernier !== null && !dernier) return '% Invalid interface range.';
-      const etendue = etendreEntre(noms, premier, dernier);
-      if (!etendue) return '% No valid interfaces in range.';
-      for (const nom of etendue) if (!interfaces.includes(nom)) interfaces.push(nom);
-    }
-
-    if (interfaces.length === 0) return '% No valid interfaces in range.';
-    this.selectedInterface = interfaces[0];
-    this.selectedInterfaceRange = interfaces;
-    this.mode = 'config-if';
-    return '';
-  }
-
-  private static readonly HORS_PLAGE = new Set(['exit', 'end', 'interface', 'do']);
-
-  private diffuserSurPlage(sw: CiscoSwitch, input: string): string | null {
-    if (this.mode !== 'config-if') return null;
-    const membres = [...this.selectedInterfaceRange];
-    if (membres.length < 2) return null;
-    const trimmed = input.trim();
-    if (!trimmed || trimmed.endsWith('?')) return null;
-    const tete = trimmed.replace(/^no\s+/i, '').split(/\s+/)[0].toLowerCase();
-    if (CiscoSwitchShell.HORS_PLAGE.has(tete)) return null;
-
-    const modeAvant = this.mode;
-    const sorties: string[] = [];
-    try {
-      for (const membre of membres) {
-        this.selectedInterface = membre;
-        this.selectedInterfaceRange = [membre];
-        this.mode = modeAvant;
-        const sortie = this.executeOnDevice(sw, input) as string;
-        if (sortie && sortie.trim()) sorties.push(sortie);
-      }
-    } finally {
-      this.selectedInterface = membres[0];
-      this.selectedInterfaceRange = membres;
-      this.mode = modeAvant;
-    }
-    return [...new Set(sorties)].join('\n');
+    return this.resolvePortName(input);
   }
 
   selectedPortChannelIds(): number[] {

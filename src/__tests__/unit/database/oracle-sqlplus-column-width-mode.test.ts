@@ -21,7 +21,7 @@ beforeEach(() => {
 
 
 import { afterEach } from 'vitest';
-import { getSqlPlusColumnWidthMode, setSqlPlusColumnWidthMode } from '@/database/oracle/commands/SqlPlusColumnWidthMode';
+import { getSqlPlusColumnWidthMode, setSqlPlusColumnWidthMode } from '@/store/sqlPlusColumnWidthMode';
 import { defaultSettingsRegistry } from '@/components/settings/defaultSettingsRegistry';
 
 afterEach(() => setSqlPlusColumnWidthMode('realistic'));

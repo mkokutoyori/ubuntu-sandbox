@@ -1,8 +1,6 @@
 import { strerror } from '@/network/core/Errno';
-import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { actorOf, type ShellContext } from '../LinuxFileCommands';
-import { MATERIALIZED_FILE_LIMIT } from '../VirtualFileSystem';
 import { Streams, docsResult, parseSizeWithSuffix, quoteLocale, quoteShell, usageFailure, type CoreutilsRun } from './CoreutilsKit';
 
 const LONG_OPTIONS: readonly LongOption[] = [
@@ -127,18 +125,7 @@ export function runTruncate(ctx: ShellContext, args: readonly string[], onFile: 
       return streams.result();
     }
     onFile(path.value);
-    const kept = fileTextToBytes(node?.content ?? '');
-    let content: string;
-    let declared: number | undefined;
-    if (target <= MATERIALIZED_FILE_LIMIT) {
-      const bytes = new Uint8Array(target);
-      bytes.set(kept.subarray(0, target));
-      content = bytesToFileText(bytes);
-    } else {
-      content = bytesToFileText(kept);
-      declared = target;
-    }
-    if (!ctx.vfs.writeFile(path.value, content, ctx.uid, ctx.gid, ctx.umask, false, declared)) fail('No space left on device');
+    if (!ctx.vfs.truncateFile(path.value, target, ctx.uid, ctx.gid, ctx.umask)) fail('No space left on device');
   }
   return streams.result();
 }

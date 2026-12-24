@@ -324,7 +324,7 @@ export class BashParser {
       if (this.check(TokenType.ASSIGNMENT_WORD)
           && words.length > 0
           && isDeclarationCommand(words[0])) {
-        assignments.push(this.parseAssignment());
+        assignments.push({ ...this.parseAssignment(), operand: true });
         continue;
       }
       words.push(this.parseWord());

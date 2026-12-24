@@ -3,6 +3,7 @@ import { ExitSignal, ToolOutput, type ToolResult } from '../audit/tools/AuditToo
 import { CryptoCipher, parseKeyProgramOutput, type CryptoProviderName, type KeyProgramOutput } from '@/network/rsyslog/crypto/CryptoProvider';
 import { ENCINFO_SUFFIX, EncryptionInfoReader } from '@/network/rsyslog/crypto/EncryptionInfo';
 import { removeToolPadding } from '@/network/rsyslog/crypto/Padding';
+import { concatBytes } from '@/crypto/encoding';
 
 export const RSCRYUTIL_VERSION = '8.2610.0';
 
@@ -231,12 +232,7 @@ export function runRscryutil(host: RscryutilHost, argv: string[], program = 'rsc
 
 function finish(out: ToolOutput, chunks: Uint8Array[], exitCode: number): ToolResult {
   const decoder = new TextDecoder('utf-8');
-  const merged = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.length, 0));
-  let at = 0;
-  for (const chunk of chunks) {
-    merged.set(chunk, at);
-    at += chunk.length;
-  }
+  const merged = concatBytes(chunks);
   if (merged.length > 0) out.printf(decoder.decode(merged));
   return { stdout: out.stdout, stderr: out.stderr, exitCode, interleaved: out.interleaved };
 }

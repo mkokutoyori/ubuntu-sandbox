@@ -75,14 +75,17 @@ export class LinuxLastlogRegistry {
   clearUser(user: string): void {
     const uid = this.uidOf(user);
     if (uid === undefined) return;
-    if (this.recordBytes(uid) === null) return;
-    this.splice(uid, new Uint8Array(LASTLOG_RECORD_SIZE));
+    this.forget(uid);
   }
 
   move(from: number, to: number): void {
     const record = this.recordBytes(from);
     if (record !== null) this.splice(to, record);
-    else if (this.recordBytes(to) !== null) this.splice(to, new Uint8Array(LASTLOG_RECORD_SIZE));
+    else this.forget(to);
+  }
+
+  forget(uid: number): void {
+    if (this.recordBytes(uid) !== null) this.splice(uid, new Uint8Array(LASTLOG_RECORD_SIZE));
   }
 
   filePath(): string {

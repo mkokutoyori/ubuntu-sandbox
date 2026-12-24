@@ -157,6 +157,7 @@ function tcpPeer(socket: TcpSocket, leftover = ''): Peer {
   return {
     write: (text) => { socket.write(wireStringOfFileText(text)); },
     close: () => { socket.close(); },
+    shutdownWrite: () => { socket.shutdownWrite(); },
     onData: (handler) => {
       if (pending !== '') handler(fileTextOfWireString(pending));
       pending = '';

@@ -46,7 +46,7 @@ export class AuditdLogWriter {
   }
 
   start(): boolean {
-    this.handle = null;
+    this.closeHandle();
     this.fixDiskPermissions();
     if (this.openAuditLog()) return false;
     this.setupPercentages();
@@ -57,7 +57,7 @@ export class AuditdLogWriter {
   }
 
   shutdown(): void {
-    this.handle = null;
+    this.closeHandle();
   }
 
   write(line: string): void {
@@ -160,7 +160,7 @@ export class AuditdLogWriter {
       needSpaceCheck = true;
     }
     if (needReopen) {
-      this.handle = null;
+      this.closeHandle();
       this.fixDiskPermissions();
       if (this.openAuditLog()) {
         this.env.syslog('ERR', 'Could not reopen a log after reconfigure');
@@ -272,7 +272,7 @@ export class AuditdLogWriter {
   }
 
   private closeLog(): void {
-    this.handle = null;
+    this.closeHandle();
   }
 
   private suspendLogging(): void {
@@ -469,7 +469,7 @@ export class AuditdLogWriter {
     if (this.handle !== null) {
       vfs.chmod(config.logFile, config.logGroup !== 0 ? 0o440 : 0o400);
       vfs.chown(config.logFile, 0, config.logGroup);
-      this.handle = null;
+      this.closeHandle();
     }
     const numLogs = requestedLogs === 0 ? config.numLogs : requestedLogs;
     this.knownLogs = 0;
@@ -551,5 +551,10 @@ export class AuditdLogWriter {
     vfs.chown(path, 0, config.logGroup);
     this.handle = opened;
     return false;
+  }
+
+  private closeHandle(): void {
+    this.handle?.close();
+    this.handle = null;
   }
 }

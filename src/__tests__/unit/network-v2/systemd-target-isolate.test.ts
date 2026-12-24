@@ -26,7 +26,7 @@ function buildStack(units: Record<string, string>) {
   return { vfs, sm };
 }
 
-const SERVICE_BODY = ['[Unit]', '[Service]', 'ExecStart=/x', '[Install]', 'WantedBy=multi-user.target'].join('\n');
+const SERVICE_BODY = ['[Unit]', '[Service]', 'ExecStart=/usr/bin/sleep infinity', '[Install]', 'WantedBy=multi-user.target'].join('\n');
 
 describe('systemd targets — loading and activation', () => {
   it('loads .target unit files as first-class units', () => {

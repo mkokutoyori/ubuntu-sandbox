@@ -39,6 +39,7 @@ export interface ShadowToolHost {
   publish(event: LinuxIamDomainEvent): void;
   createMailbox(path: string, uid: number, gid: number): void;
   moveLastLogin(from: number, to: number): void;
+  resetLastLogin(uid: number): void;
   runCommand(path: string, args: readonly string[]): void;
   authenticate(service: string, ask: (prompt: string) => string | null): PamVerdict;
   changePasswordThroughPam(service: string, name: string, password: string): PamVerdict;
@@ -91,8 +92,13 @@ export class AccountSession {
   warn(text: string): void { this.err += `${text}\n`; }
   complain(text: string): void { this.warn(`${this.program}: ${text}`); }
 
+  private failed: () => void = () => {};
+
+  onFailure(settle: () => void): void { this.failed = settle; }
+
   fail(status: number, text?: string): never {
     if (text !== undefined) this.complain(text);
+    this.failed();
     throw new ToolExit(status);
   }
 

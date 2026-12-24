@@ -1,4 +1,4 @@
-import { decodeBackslashEscapes } from './EscapeSequences';
+import { decodeBackslashEscapes, type EscapeDialect } from './EscapeSequences';
 
 export interface PrintfClock {
   nowMs(): number;
@@ -19,21 +19,91 @@ interface Specification {
   readonly timePattern?: string;
 }
 
-type Piece = { readonly literal: string } | { readonly specification: Specification } | { readonly stop: true };
+type Piece = { readonly literal: string } | { readonly specification: Specification } | { readonly stop: true } | { readonly refusal: PrintfComplaint } | { readonly warning: string };
+
+export type NumericFault = 'not-a-number' | 'trailing-text' | 'out-of-range';
+
+export interface PrintfComplaint {
+  readonly message: string;
+  readonly status: number;
+}
+
+export interface PrintfDialect {
+  readonly formatEscapes: EscapeDialect;
+  readonly argumentEscapes: EscapeDialect;
+  readonly conversions: string;
+  readonly timeFormats: boolean;
+  readonly paddedEscapes: boolean;
+  readonly emptyCharacter: string;
+  numericFault(argument: string, fault: NumericFault): PrintfComplaint;
+  directiveFault(directive: string, endsTheFormat: boolean): PrintfComplaint;
+  brokenEscape(literal: string): { readonly at: number; readonly reason: string } | null;
+  digitlessEscape(code: string): string | null;
+  quoteWord(value: string): string;
+  ignoredArguments(first: string): string | null;
+  allowsConversion(flags: string, hasPrecision: boolean, conversion: string): boolean;
+}
 
 const INT64_MAX = (1n << 63n) - 1n;
 const INT64_MIN = -(1n << 63n);
 
-class FormatError extends Error {}
+function invalidNumber(argument: string): string {
+  if (/^0[0-9]/.test(argument)) return `${argument}: invalid octal number`;
+  return `${argument}: ${/^0[xX]/.test(argument) ? 'invalid hex number' : 'invalid number'}`;
+}
 
-function parseFormat(format: string): Piece[] {
+const BASH_PRINTF: PrintfDialect = {
+  formatEscapes: 'printf-format',
+  argumentEscapes: 'printf-b',
+  conversions: 'diouxXcsbqfFeEgGaA',
+  timeFormats: true,
+  paddedEscapes: true,
+  emptyCharacter: '\0',
+  numericFault: (argument, fault) => (fault === 'out-of-range'
+    ? { message: `warning: ${argument}: Numerical result out of range`, status: 0 }
+    : { message: invalidNumber(argument), status: 1 }),
+  directiveFault: (directive, endsTheFormat) => ({
+    message: endsTheFormat ? `\`${directive}': missing format character` : `\`${directive.slice(-1)}': invalid format character`,
+    status: 1,
+  }),
+  brokenEscape: () => null,
+  digitlessEscape: (code) => `missing ${code === 'x' ? 'hex' : 'unicode'} digit for \\${code}`,
+  quoteWord: quote,
+  ignoredArguments: () => null,
+  allowsConversion: () => true,
+};
+
+export const DASH_PRINTF: PrintfDialect = {
+  ...BASH_PRINTF,
+  formatEscapes: 'dash-printf-format',
+  argumentEscapes: 'dash',
+  conversions: 'diouxXcsbfFeEgGaA',
+  timeFormats: false,
+  numericFault: (argument, fault) => ({
+    message: `${argument}: ${{ 'not-a-number': 'expected numeric value', 'trailing-text': 'not completely converted', 'out-of-range': 'Numerical result out of range' }[fault]}`,
+    status: 1,
+  }),
+  directiveFault: (directive) => ({
+    message: /^%[-#+ 0]*[*0-9]*(?:\.[*0-9]*)?$/.test(directive) ? 'missing format character' : `${directive}: invalid directive`,
+    status: 2,
+  }),
+  digitlessEscape: () => null,
+};
+
+function parseFormat(format: string, dialect: PrintfDialect): Piece[] {
   const pieces: Piece[] = [];
   let literal = '';
   const flushLiteral = (): void => {
     if (literal === '') return;
-    const decoded = decodeBackslashEscapes(literal, 'printf-format');
+    const broken = dialect.brokenEscape(literal);
+    const decoded = decodeBackslashEscapes(broken === null ? literal : literal.slice(0, broken.at), dialect.formatEscapes);
     pieces.push({ literal: decoded.text });
     if (decoded.stopped) pieces.push({ stop: true });
+    for (const code of decoded.digitless) {
+      const warning = dialect.digitlessEscape(code);
+      if (warning !== null) pieces.push({ warning });
+    }
+    if (broken !== null) pieces.push({ refusal: { message: broken.reason, status: 1 } });
     literal = '';
   };
   let index = 0;
@@ -71,16 +141,24 @@ function parseFormat(format: string): Piece[] {
       }
     }
     while (index < format.length && 'hlLjzt'.includes(format[index])) index++;
+    const refuse = (): Piece[] => [...pieces, { refusal: dialect.directiveFault(format.slice(directiveStart, index + 1), index >= format.length) }];
     if (format[index] === '(') {
-      const close = format.indexOf(')T', index);
-      if (close < 0) throw new FormatError("`(': missing format character");
+      if (!dialect.timeFormats) return refuse();
+      const close = format.indexOf(')', index);
+      if (close < 0 || format[close + 1] !== 'T') {
+        pieces.push({ warning: `warning: \`${close < 0 ? '' : format[close + 1] ?? ''}': invalid time format specification` });
+        literal = '%';
+        index = directiveStart + 1;
+        continue;
+      }
       pieces.push({ specification: { flags, width, precision, conversion: 'T', timePattern: format.slice(index + 1, close) } });
       index = close + 2;
       continue;
     }
     const conversion = format[index];
-    if (conversion === undefined) throw new FormatError(`\`${format.slice(directiveStart)}': missing format character`);
-    if (!'diouxXcsbqfFeEgGaA'.includes(conversion)) throw new FormatError(`\`${conversion}': invalid format character`);
+    if (conversion === undefined || !dialect.conversions.includes(conversion)) return refuse();
+    if (!dialect.paddedEscapes && 'bq'.includes(conversion) && index > directiveStart + 1) return refuse();
+    if (!dialect.allowsConversion(flags, precision !== null, conversion)) return refuse();
     pieces.push({ specification: { flags, width, precision, conversion } });
     index++;
   }
@@ -88,7 +166,7 @@ function parseFormat(format: string): Piece[] {
   return pieces;
 }
 
-function parseInteger(argument: string, errors: string[]): bigint {
+function parseInteger(argument: string, fault: (fault: NumericFault) => void): bigint {
   if (argument === '') return 0n;
   if (argument[0] === "'" || argument[0] === '"') {
     const character = Array.from(argument.slice(1))[0];
@@ -96,19 +174,20 @@ function parseInteger(argument: string, errors: string[]): bigint {
   }
   const match = /^\s*([+-]?)(0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)/.exec(argument);
   if (match === null) {
-    errors.push(`${argument}: invalid number`);
+    fault('not-a-number');
     return 0n;
   }
   const digits = match[2];
   let value = /^0[xX]/.test(digits) ? BigInt(digits) : digits.length > 1 && digits[0] === '0' ? BigInt(`0o${digits.slice(1)}`) : BigInt(digits);
   if (match[1] === '-') value = -value;
-  if (match[0].length !== argument.length && argument.slice(match[0].length).trim() !== '') errors.push(`${argument}: invalid number`);
+  if (match[0].length !== argument.length && argument.slice(match[0].length).trim() !== '') fault('trailing-text');
+  if (value > INT64_MAX || value < INT64_MIN) fault('out-of-range');
   if (value > INT64_MAX) value = INT64_MAX;
   if (value < INT64_MIN) value = INT64_MIN;
   return value;
 }
 
-function parseFloatArgument(argument: string, errors: string[]): number {
+function parseFloatArgument(argument: string, fault: (fault: NumericFault) => void): number {
   if (argument === '') return 0;
   if (argument[0] === "'" || argument[0] === '"') {
     const character = Array.from(argument.slice(1))[0];
@@ -116,13 +195,13 @@ function parseFloatArgument(argument: string, errors: string[]): number {
   }
   const special = /^\s*([+-]?)(inf(?:inity)?|nan)$/i.exec(argument);
   if (special !== null) return special[2].toLowerCase().startsWith('inf') ? (special[1] === '-' ? -Infinity : Infinity) : NaN;
-  if (/^\s*[+-]?0[xX]/.test(argument)) return Number(parseInteger(argument, errors));
+  if (/^\s*[+-]?0[xX]/.test(argument)) return Number(parseInteger(argument, fault));
   const match = /^\s*[+-]?(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)/.exec(argument);
   if (match === null) {
-    errors.push(`${argument}: invalid number`);
+    fault('not-a-number');
     return 0;
   }
-  if (match[0].length !== argument.length && argument.slice(match[0].length).trim() !== '') errors.push(`${argument}: invalid number`);
+  if (match[0].length !== argument.length && argument.slice(match[0].length).trim() !== '') fault('trailing-text');
   return Number(match[0]);
 }
 
@@ -239,15 +318,17 @@ function signed(text: string, negative: boolean, flags: string): string {
   return text;
 }
 
-export function formatPrintf(format: string, args: readonly string[], clock?: PrintfClock): PrintfResult {
+export function formatPrintf(
+  format: string, args: readonly string[], clock?: PrintfClock, dialect: PrintfDialect = BASH_PRINTF,
+): PrintfResult {
   const errors: string[] = [];
-  let pieces: Piece[];
-  try {
-    pieces = parseFormat(format);
-  } catch (e) {
-    if (e instanceof FormatError) return { output: '', status: 1, errors: [e.message] };
-    throw e;
-  }
+  let status = 0;
+  const complain = (complaint: PrintfComplaint): void => {
+    errors.push(complaint.message);
+    status = Math.max(status, complaint.status);
+  };
+  const pieces = parseFormat(format, dialect);
+  const integerOf = (argument: string): bigint => parseInteger(argument, (fault) => complain(dialect.numericFault(argument, fault)));
   const conversions = pieces.filter((piece) => 'specification' in piece).length;
   let output = '';
   let cursor = 0;
@@ -257,12 +338,17 @@ export function formatPrintf(format: string, args: readonly string[], clock?: Pr
     const startCursor = cursor;
     for (const piece of pieces) {
       if ('stop' in piece) { stopped = true; break; }
+      if ('refusal' in piece) {
+        complain(piece.refusal);
+        return { output, status, errors };
+      }
+      if ('warning' in piece) { errors.push(piece.warning); continue; }
       if ('literal' in piece) { output += piece.literal; continue; }
       const specification = piece.specification;
-      let width = specification.width === '*' ? Number(parseInteger(next() ?? '0', errors)) : specification.width ?? 0;
+      let width = specification.width === '*' ? Number(integerOf(next() ?? '0')) : specification.width ?? 0;
       let flags = specification.flags;
       if (width < 0) { flags += '-'; width = -width; }
-      const precision = specification.precision === '*' ? Number(parseInteger(next() ?? '0', errors)) : specification.precision;
+      const precision = specification.precision === '*' ? Number(integerOf(next() ?? '0')) : specification.precision;
       const explicit: Specification = { ...specification, flags };
       const argument = next();
       const conversion = specification.conversion;
@@ -271,7 +357,7 @@ export function formatPrintf(format: string, args: readonly string[], clock?: Pr
       switch (conversion) {
         case 'd':
         case 'i': {
-          const value = parseInteger(argument ?? '0', errors);
+          const value = integerOf(argument ?? '0');
           let digits = (value < 0n ? -value : value).toString();
           if (precision !== null) digits = precision === 0 && value === 0n ? '' : digits.padStart(precision, '0');
           text = signed(digits, value < 0n, flags);
@@ -282,7 +368,7 @@ export function formatPrintf(format: string, args: readonly string[], clock?: Pr
         case 'o':
         case 'x':
         case 'X': {
-          const value = BigInt.asUintN(64, parseInteger(argument ?? '0', errors));
+          const value = BigInt.asUintN(64, integerOf(argument ?? '0'));
           let digits = value.toString(conversion === 'u' ? 10 : conversion === 'o' ? 8 : 16);
           if (conversion === 'X') digits = digits.toUpperCase();
           if (precision !== null) digits = precision === 0 && value === 0n ? '' : digits.padStart(precision, '0');
@@ -295,7 +381,7 @@ export function formatPrintf(format: string, args: readonly string[], clock?: Pr
           break;
         }
         case 'c':
-          text = argument === undefined || argument === '' ? '' : Array.from(argument)[0];
+          text = argument === undefined || argument === '' ? dialect.emptyCharacter : Array.from(argument)[0];
           break;
         case 's': {
           const value = argument ?? '';
@@ -303,7 +389,8 @@ export function formatPrintf(format: string, args: readonly string[], clock?: Pr
           break;
         }
         case 'b': {
-          const decoded = decodeBackslashEscapes(argument ?? '', 'printf-b');
+          const decoded = decodeBackslashEscapes(argument ?? '', dialect.argumentEscapes);
+          errors.push(...decoded.digitless.map((code) => dialect.digitlessEscape(code)).filter((warning) => warning !== null));
           text = precision === null ? decoded.text : decoded.text.slice(0, precision);
           output += pad(text, explicit, width, false);
           if (decoded.stopped) { stopped = true; }
@@ -311,16 +398,16 @@ export function formatPrintf(format: string, args: readonly string[], clock?: Pr
           break;
         }
         case 'q':
-          text = quote(argument ?? '');
+          text = argument === undefined && !dialect.paddedEscapes ? '' : dialect.quoteWord(argument ?? '');
           break;
         case 'T': {
-          const stamp = argument === undefined || argument === '' ? -1n : parseInteger(argument, errors);
+          const stamp = argument === undefined || argument === '' ? -1n : integerOf(argument);
           const epochMs = stamp < 0n ? (clock?.nowMs() ?? Date.now()) : Number(stamp) * 1000;
           text = clock !== undefined ? clock.format(specification.timePattern ?? '', epochMs) : new Date(epochMs).toISOString();
           break;
         }
         default: {
-          const value = parseFloatArgument(argument ?? '0', errors);
+          const value = parseFloatArgument(argument ?? '0', (fault) => complain(dialect.numericFault(argument ?? '', fault)));
           const upper = conversion === conversion.toUpperCase();
           const places = precision ?? 6;
           let body: string;
@@ -340,5 +427,6 @@ export function formatPrintf(format: string, args: readonly string[], clock?: Pr
     if (stopped) break;
     if (conversions === 0 || cursor === startCursor) break;
   } while (cursor < args.length);
-  return { output, status: errors.length > 0 ? 1 : 0, errors };
+  const ignored = !stopped && cursor < args.length ? dialect.ignoredArguments(args[cursor]) : null;
+  return { output, status, errors: ignored === null ? errors : [...errors, ignored] };
 }

@@ -102,6 +102,53 @@ describe('GecosInfo', () => {
 });
 
 // ═══════════════════════════════════════════════════════════════════
+// useradd option parser
+// ═══════════════════════════════════════════════════════════════════
+
+describe('useradd options', () => {
+  const server = (): LinuxServer => new LinuxServer('linux-server', 'SRV1');
+  const entry = async (machine: LinuxServer, name: string): Promise<string> =>
+    machine.executeCommand(`grep ^${name}: /etc/passwd`);
+
+  it('takes the login name wherever the options stand', async () => {
+    const machine = server();
+    await machine.executeCommand('useradd -m -s /bin/bash zoe');
+    await machine.executeCommand('useradd yan -s /bin/bash');
+    expect(await entry(machine, 'zoe')).toContain(':/home/zoe:/bin/bash');
+    expect(await entry(machine, 'yan')).toContain(':/home/yan:/bin/bash');
+  });
+
+  it('prints its usage when no name is supplied', async () => {
+    const machine = server();
+    expect(await machine.executeCommand('useradd -m')).toMatch(/^Usage: useradd \[options\] LOGIN\n/);
+  });
+
+  it('takes the short options with their values', async () => {
+    const machine = server();
+    await machine.executeCommand('groupadd staff2');
+    await machine.executeCommand("useradd -m -r -o -u 1000 -g staff2 -G sudo,adm -s /bin/zsh -c 'Jo Bloggs' -p HASH jo");
+    expect(await entry(machine, 'jo')).toMatch(/^jo:x:1000:\d+:Jo Bloggs:\/home\/jo:\/bin\/zsh$/);
+    expect(await machine.executeCommand('id -nG jo')).toBe('staff2 adm sudo');
+    expect(await machine.executeCommand('grep ^jo: /etc/shadow')).toBe('jo:HASH:' + (await machine.executeCommand("grep ^jo: /etc/shadow | cut -d: -f3-")));
+  });
+
+  it('takes the long options, with = or a separate word', async () => {
+    const machine = server();
+    await machine.executeCommand("useradd --create-home --system --comment='Big Name' --uid 2000 x");
+    expect(await entry(machine, 'x')).toMatch(/^x:x:2000:\d+:Big Name:/);
+    expect(await machine.executeCommand('ls -d /home/x')).toBe('/home/x');
+  });
+
+  it('refuses a UID that is not a number', async () => {
+    expect(await server().executeCommand('useradd -u abc x; echo $?')).toBe("useradd: invalid user ID 'abc'\n3");
+  });
+
+  it('refuses an empty name in the list of groups', async () => {
+    expect(await server().executeCommand('useradd -G sudo,,adm x; echo $?')).toBe("useradd: group '' does not exist\n6");
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════
 // adduser option parser
 // ═══════════════════════════════════════════════════════════════════
 
@@ -153,7 +200,7 @@ describe('parseAdduserArgs', () => {
   });
 
   it('treats --disabled-login as disabling the password', () => {
-    expect(parseAdduserArgs(['--disabled-login', 'svc']).disabledPassword).toBe(true);
+    expect(parseAdduserArgs(['--disabled-login', 'svc']).disabledLogin).toBe(true);
   });
 
   it('parses the --opt=value long form', () => {
@@ -448,11 +495,11 @@ describe('adduser — faithful Debian behaviour', () => {
 
   it('adds an existing user to an existing group (add-to-group overload)', async () => {
     const srv = new LinuxServer('linux-server', 'SRV1');
-    await srv.executeCommand('adduser bob');
-    const out = await srv.executeCommand('adduser bob sudo');
-    expect(out).toContain("Adding user `bob' to group `sudo' ...");
+    await srv.executeCommand('adduser zoe');
+    const out = await srv.executeCommand('adduser zoe sudo');
+    expect(out).toContain("Adding user `zoe' to group `sudo' ...");
     expect(out).toContain('Done.');
-    const groups = await srv.executeCommand('groups bob');
+    const groups = await srv.executeCommand('groups zoe');
     expect(groups).toContain('sudo');
   });
 

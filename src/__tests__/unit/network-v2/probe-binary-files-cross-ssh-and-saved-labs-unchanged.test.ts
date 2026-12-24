@@ -56,7 +56,7 @@ describe('bytes that are not text', () => {
     srv.powerOn();
     await srv.executeCommand('head -c 150000 /dev/urandom > /root/hasard; head -c 100000 /dev/zero > /root/zeros; cat /root/hasard /root/zeros /root/hasard > /root/melange');
     const before = await srv.executeCommand('sha256sum /root/hasard /root/melange');
-    for (const options of [{}, { moment: true }]) {
+    for (const options of [{}, { moment: 'frozen' }] as const) {
       const text = JSON.stringify(exportTopology('essai', new Map<string, Equipment>([[srv.id, srv]]), [], options));
       expect(text.length).toBeLessThan(1_200_000);
       const { deviceInstances } = await importTopology(JSON.parse(text));

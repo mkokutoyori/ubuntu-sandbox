@@ -84,7 +84,9 @@ export interface ConnectDescriptorRequest {
   readonly userName: string;
 }
 
-export const PING_ACCEPTED = '(ERR=0)(ALIAS=LISTENER)';
+export function pingAccepted(listener: string): string {
+  return `(ERR=0)(ALIAS=${listener})`;
+}
 
 export function renderPingDescriptor({ host, port }: ConnectAddress): string {
   return `(DESCRIPTION=(CONNECT_DATA=(COMMAND=ping))(ADDRESS=(PROTOCOL=TCP)(HOST=${host})(PORT=${port})))`;

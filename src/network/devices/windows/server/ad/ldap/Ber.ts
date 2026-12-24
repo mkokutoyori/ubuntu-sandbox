@@ -1,3 +1,4 @@
+import { concatBytes } from '@/crypto/encoding';
 /**
  * Ber — ASN.1 BER (Basic Encoding Rules) codec, X.690 §8, restricted to
  * the subset RFC 4511 §5.1 requires of LDAP: definite-length encoding
@@ -87,14 +88,6 @@ export function encodeTLV(tagClass: BerTagClass, tagNumber: number, constructed:
   out.set(tag, 0);
   out.set(len, tag.length);
   out.set(content, tag.length + len.length);
-  return out;
-}
-
-export function concat(parts: Uint8Array[]): Uint8Array {
-  const total = parts.reduce((n, p) => n + p.length, 0);
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const p of parts) { out.set(p, offset); offset += p.length; }
   return out;
 }
 
@@ -200,10 +193,10 @@ export function encodeNull(): Uint8Array {
 }
 
 export function encodeSequence(children: Uint8Array[]): Uint8Array {
-  return encodeTLV('universal', UNIVERSAL_TAG.SEQUENCE, true, concat(children));
+  return encodeTLV('universal', UNIVERSAL_TAG.SEQUENCE, true, concatBytes(children));
 }
 export function encodeSet(children: Uint8Array[]): Uint8Array {
-  return encodeTLV('universal', UNIVERSAL_TAG.SET, true, concat(children));
+  return encodeTLV('universal', UNIVERSAL_TAG.SET, true, concatBytes(children));
 }
 
 /** Context-specific tag carrying raw content directly (e.g. `[0] OCTET STRING` for a simple bind password). */
@@ -215,7 +208,7 @@ export function encodeContextPrimitiveString(tagNumber: number, s: string): Uint
 }
 /** Context-specific tag wrapping a SEQUENCE/SET/CHOICE of children (constructed). */
 export function encodeContextConstructed(tagNumber: number, children: Uint8Array[]): Uint8Array {
-  return encodeTLV('context', tagNumber, true, concat(children));
+  return encodeTLV('context', tagNumber, true, concatBytes(children));
 }
 export function encodeApplication(tagNumber: number, constructed: boolean, content: Uint8Array): Uint8Array {
   return encodeTLV('application', tagNumber, constructed, content);

@@ -34,13 +34,7 @@ export interface FortiConfigChange {
 function changedAttributes(
   snapshot: FortiObjectSnapshot, object: FortiObject,
 ): readonly string[] {
-  const changed: string[] = [];
-  for (const spec of object.spec.attributes) {
-    const before = (snapshot.values.get(spec.name) ?? []).join(' ');
-    const after = (object.explicit(spec.name) ?? []).join(' ');
-    if (before !== after) changed.push(spec.name);
-  }
-  return changed;
+  return object.spec.attributes.map((spec) => spec.name).filter((name) => object.differsFrom(snapshot, name));
 }
 
 export interface NavigatorDeps {

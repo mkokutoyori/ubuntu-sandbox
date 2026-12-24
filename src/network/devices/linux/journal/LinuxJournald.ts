@@ -1,11 +1,12 @@
 import { buildRecord, distinctPayloads, type JournalFile } from './JournalFileSet';
-import { JournalStorage, type SpaceInfo } from './JournalStorage';
+import { JournalStorage, type JournalOnDisk, type SpaceInfo } from './JournalStorage';
 import { defaultJournaldSettings, JournaldServer, type JournaldHost, type JournaldSettings, type ProcessFacts, type Ucred, type StdoutStream, type WriteTarget } from './JournaldServer';
 import { type JournalFileInfo, type VacuumResult, type VacuumSpec } from './JournalctlTool';
 import { type JournalRecord } from './JournalRecord';
-import { concat, formatBytes, utf8 } from './JournalText';
+import { formatBytes, utf8 } from './JournalText';
 import type { SealKey } from './seal/SealChain';
 import type { ForwardedMessage } from './JournalForwarders';
+import { concatBytes } from '@/crypto/encoding';
 
 export interface JournaldPlatform {
   nowUsec(): number;
@@ -53,7 +54,7 @@ function hex128(seed: string): string {
 }
 
 export class LinuxJournald {
-  private readonly identityOrigin: string;
+  private readonly foundingBootId: string;
   private readonly storage: JournalStorage;
   private readonly server: JournaldServer;
   private readonly listeners = new Set<(record: JournalRecord) => void>();
@@ -64,12 +65,12 @@ export class LinuxJournald {
   private unstoredSequence = 1;
 
   constructor(private readonly platform: JournaldPlatform, settings: JournaldSettings = defaultJournaldSettings(), firstSeqnum = 1) {
-    this.identityOrigin = platform.bootId();
+    this.foundingBootId = platform.bootId();
     const host: JournaldHost = {
       probe: pid => platform.probe(pid),
       identity: () => ({ bootId: this.bootId, machineId: platform.machineId(), hostname: platform.hostname() }),
       cgroupRoot: () => '/',
-      newStreamId: () => hex128(`stream:${this.identityOrigin}:${this.streamCounter++}`),
+      newStreamId: () => hex128(`stream:${this.bootId}:${this.streamCounter++}`),
       write: (items, priority, target) => this.store(items, priority, target),
       monotonicUsec: () => Math.max(1, platform.nowUsec() - platform.bootUsec()),
       availableBytes: () => this.storage.availableBytes(),
@@ -88,7 +89,7 @@ export class LinuxJournald {
       persistent: () => platform.persistentStorage(),
       trustedClock: () => platform.trustedClock(),
       filesystem: () => platform.filesystem(),
-      fileIds: (stem, serial) => ({ fileId: hex128(`file:${this.identityOrigin}:${stem}:${serial}`), seqnumId: hex128(`seqnum:${this.identityOrigin}`), machineId: platform.machineId() }),
+      fileIds: (stem, serial) => ({ fileId: hex128(`file:${this.foundingBootId}:${stem}:${serial}`), seqnumId: hex128(`seqnum:${this.foundingBootId}`), machineId: platform.machineId() }),
       filesChanged: () => platform.filesChanged?.(),
       sealingKey: platform.sealingKey === undefined ? undefined : () => platform.sealingKey!(),
       schedule: platform.schedule === undefined ? undefined : (delayMs, callback) => platform.schedule!(delayMs, callback),
@@ -98,6 +99,10 @@ export class LinuxJournald {
 
   reconfigure(): void {
     this.storage.reconfigure();
+  }
+
+  adopt(onDisk: readonly JournalOnDisk[]): void {
+    this.storage.adopt(onDisk);
   }
 
   private realtimeNow(): number {
@@ -115,7 +120,7 @@ export class LinuxJournald {
     const ident = this.identifierOf(identifier, ucred);
     const origin = ucred !== null ? `${ident ?? ''}[${ucred.pid}]: ` : ident !== null ? `${ident}: ` : '';
     const header = utf8(`<${priority}>${this.platform.syslogTimestamp(Math.floor(realtime / 1_000_000))} ${origin}`);
-    this.platform.forwardSyslog(concat(header, message), ucred, realtime);
+    this.platform.forwardSyslog(concatBytes([header, message]), ucred, realtime);
   }
 
   private forwarded(priority: number, identifier: string | Uint8Array | null, message: Uint8Array, ucred: Ucred | null): ForwardedMessage {
@@ -129,6 +134,10 @@ export class LinuxJournald {
     };
   }
 
+  get bootId(): string {
+    return this.platform.bootId();
+  }
+
   monotonicAt(realtimeUsec: number): number {
     return Math.max(0, realtimeUsec - Math.floor(this.platform.bootUsec()));
   }
@@ -140,8 +149,6 @@ export class LinuxJournald {
     const record = stored ?? buildRecord(distinctPayloads(items), realtime, monotonic, this.unstoredSequence++, this.storage.seqnumId, this.bootId);
     for (const listener of [...this.listeners]) listener(record);
   }
-
-  get bootId(): string { return this.platform.bootId(); }
 
   withStamp<T>(realtimeUsec: number, action: () => T): T {
     this.stamp = { realtimeUsec };
@@ -165,7 +172,7 @@ export class LinuxJournald {
   }
 
   copyEntry(fields: ReadonlyArray<readonly [string, Uint8Array]>, realtimeUsec: number, monotonicUsec: number, bootId: string): JournalRecord | null {
-    const items = fields.map(([name, value]) => concat(utf8(`${name}=`), value));
+    const items = fields.map(([name, value]) => concatBytes([utf8(`${name}=`), value]));
     return this.storage.write(items, 6, 0, realtimeUsec, monotonicUsec, bootId);
   }
 

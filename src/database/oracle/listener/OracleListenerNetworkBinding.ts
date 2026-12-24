@@ -1,4 +1,5 @@
 import type { ListenerControl } from './ListenerControl';
+import { listensEverywhere } from './ListenerConfiguration';
 import { OracleNetService, type OracleNetCallHandler, type OracleNetSocket } from '@/network/oracle-net/OracleNetService';
 
 interface TcpStackLike {
@@ -81,6 +82,8 @@ export class OracleListenerNetworkBinding {
     const identity = { pid: this.pid, processName: TNSLSNR_PROCESS };
     for (const addr of LISTEN_ADDRESSES) {
       try { stack.closeListener(port, addr); } catch { /* rien à reprendre */ }
+    }
+    for (const addr of this.listenAddresses()) {
       stack.listen(port, {
         onAccept: (socket) => this.service.accept(socket),
         identity,
@@ -90,6 +93,11 @@ export class OracleListenerNetworkBinding {
     this.attached = true;
   }
 
+  private listenAddresses(): readonly string[] {
+    const host = this.listener.endpointHost;
+    return listensEverywhere(host) ? LISTEN_ADDRESSES : [host];
+  }
+
   detach(): void {
     if (!this.attached) return;
     const stack = this.host.getTcpStack();
@@ -97,7 +105,7 @@ export class OracleListenerNetworkBinding {
     // l'écoute qui l'a posée. `lsnrctl stop` ferme donc le port pour de
     // bon — plus de doublon manuel à défaire à côté, et plus d'entrée
     // décorative laissée derrière (§P2c).
-    for (const addr of LISTEN_ADDRESSES) {
+    for (const addr of this.listenAddresses()) {
       try { stack.closeListener(this.boundPort!, addr); } catch { /* idempotent */ }
     }
     this.boundPort = null;

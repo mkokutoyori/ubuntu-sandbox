@@ -256,10 +256,11 @@ function basicLocationPolicyRules(bytes: readonly number[], at: number, length: 
   return text;
 }
 
-function timeAttribute(bytes: readonly number[], at: number, length: number): string {
+export type LocalTime = (format: string, epochMs: number) => string;
+
+function timeAttribute(bytes: readonly number[], at: number, length: number, localTime: LocalTime): string {
   if (length !== 4) return `ERROR: length ${length} != 4`;
-  const date = new Date(u32(bytes, at) * 1000);
-  return `${DAYS[date.getUTCDay()]} ${MONTHS[date.getUTCMonth()]} ${String(date.getUTCDate()).padStart(2, ' ')} ${String(date.getUTCHours()).padStart(2, '0')}:${String(date.getUTCMinutes()).padStart(2, '0')}:${String(date.getUTCSeconds()).padStart(2, '0')} ${date.getUTCFullYear()}`;
+  return localTime('%a %b %e %H:%M:%S %Y', u32(bytes, at) * 1000);
 }
 
 function vector64(bytes: readonly number[], at: number, length: number): string {
@@ -296,7 +297,7 @@ function strangeAttribute(code: number, bytes: readonly number[], at: number, le
   }
 }
 
-function attributeValue(printer: string, code: number, bytes: readonly number[], at: number, length: number, name: AddressName): string {
+function attributeValue(printer: string, code: number, bytes: readonly number[], at: number, length: number, name: AddressName, localTime: LocalTime): string {
   switch (printer) {
     case 'print_attr_string': return stringAttribute(code, bytes, at, length);
     case 'print_attr_num': return numberAttribute(code, bytes, at, length);
@@ -309,14 +310,14 @@ function attributeValue(printer: string, code: number, bytes: readonly number[],
     case 'print_attr_location_information': return locationInformation(bytes, at, length);
     case 'print_attr_location_data': return locationData(bytes, at, length);
     case 'print_basic_location_policy_rules': return basicLocationPolicyRules(bytes, at, length);
-    case 'print_attr_time': return timeAttribute(bytes, at, length);
+    case 'print_attr_time': return timeAttribute(bytes, at, length, localTime);
     case 'print_attr_vector64': return vector64(bytes, at, length);
     case 'print_attr_strange': return strangeAttribute(code, bytes, at, length);
     default: return '';
   }
 }
 
-function attributesText(bytes: readonly number[], start: number, total: number, verbose: number, name: AddressName): string {
+function attributesText(bytes: readonly number[], start: number, total: number, verbose: number, name: AddressName, localTime: LocalTime): string {
   let text = '';
   let at = start;
   let left = total;
@@ -331,7 +332,7 @@ function attributesText(bytes: readonly number[], start: number, total: number, 
     text += ', Value: ';
     if (type < RADIUS_ATTRIBUTES.length && length > 2 && RADIUS_ATTRIBUTES[type].printer !== null) {
       try {
-        text += attributeValue(RADIUS_ATTRIBUTES[type].printer, type, bytes, at + 2, length - 2, name);
+        text += attributeValue(RADIUS_ATTRIBUTES[type].printer, type, bytes, at + 2, length - 2, name, localTime);
       } catch (error) {
         if (!(error instanceof Truncated)) throw error;
         text += TRUNCATED;
@@ -344,7 +345,7 @@ function attributesText(bytes: readonly number[], start: number, total: number, 
   return text;
 }
 
-export function radiusText(bytes: readonly number[], length: number, verbose: number, name: AddressName): string {
+export function radiusText(bytes: readonly number[], length: number, verbose: number, name: AddressName, localTime: LocalTime): string {
   try {
     u8(bytes, MINIMUM_LENGTH - 1);
     let size = u16(bytes, 2);
@@ -354,7 +355,7 @@ export function radiusText(bytes: readonly number[], length: number, verbose: nu
     const commandName = lookup(RADIUS_COMMAND_VALUES, code, 'Unknown Command');
     if (verbose < 1) return `RADIUS, ${commandName} (${code}), id: 0x${hex2(u8(bytes, 1))} length: ${size}`;
     let text = `RADIUS, length: ${size}\n\t${commandName} (${code}), id: 0x${hex2(u8(bytes, 1))}, Authenticator: ${bytes.slice(4, 20).map(hex2).join('')}`;
-    if (size > MINIMUM_LENGTH) text += attributesText(bytes, MINIMUM_LENGTH, size - MINIMUM_LENGTH, verbose, name);
+    if (size > MINIMUM_LENGTH) text += attributesText(bytes, MINIMUM_LENGTH, size - MINIMUM_LENGTH, verbose, name, localTime);
     return text;
   } catch (error) {
     if (!(error instanceof Truncated)) throw error;

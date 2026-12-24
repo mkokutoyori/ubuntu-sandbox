@@ -19,7 +19,7 @@ Sur Ubuntu, les programmes qui tournent en permanence en arrière-plan s'appelle
 La commande `systemctl list-units` liste les unités que systemd a chargées. Demandons-lui les services, et seulement ceux qui tournent :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# systemctl list-units --type=service --state=running
+root@srv-tilleuls:~# systemctl list-units --type=service --state=running
   UNIT                     LOAD   ACTIVE SUB     DESCRIPTION
   atd.service              loaded active running Deferred execution scheduler
   chrony.service           loaded active running chrony, an NTP client/server
@@ -55,13 +55,13 @@ Treize services. Passons-les en revue, car vous devez savoir à quoi sert chaque
 Tous ces services ne sont pas joignables depuis le réseau. Pour savoir lesquels attendent des connexions, revenons à la commande `ss` du chapitre 15, cette fois avec l'option `-p` (*process*), qui affiche le programme qui écoute :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# ss -tlnp
+root@srv-tilleuls:~# ss -tlnp
 State     Recv-Q    Send-Q       Local Address:Port        Peer Address:Port    Process
-LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=352,fd=3))
-LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=358,fd=4))
-LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=368,fd=3),("nginx",pid=367,fd=3),("nginx",pid=366,fd=3))
-LISTEN    0         32                 0.0.0.0:21               0.0.0.0:*        users:(("vsftpd",pid=370,fd=3))
-LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=352,fd=4))
+LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=26,fd=3))
+LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=32,fd=4))
+LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=42,fd=3),("nginx",pid=41,fd=3),("nginx",pid=40,fd=3))
+LISTEN    0         32                 0.0.0.0:21               0.0.0.0:*        users:(("vsftpd",pid=44,fd=3))
+LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=26,fd=4))
 ```
 
 Quatre programmes écoutent en TCP : `sshd` sur le port 22, `nginx` sur le port 80, `vsftpd` sur le port 21, et `systemd-resolve` sur le port 53, mais seulement à l'adresse `127.0.0.53`, celle de la boucle locale : il ne répond qu'aux programmes de la machine elle-même. Les trois autres sont nos portes sur le réseau.
@@ -81,26 +81,53 @@ Au chapitre 4, je vous ai promis de vous montrer pourquoi le FTP est si mal vu. 
 - enfin, `tcpdump -r` relit la capture, `-A` affiche le contenu des paquets en texte, et `grep` ne garde que les lignes intéressantes.
 
 ```console
-root@srv-tilleuls:/srv/dossiers# tcpdump -i lo -c 30 -w /tmp/ftp.pcap tcp port 21 &
-[1] 372
+root@srv-tilleuls:~# tcpdump -i lo -c 30 -w /tmp/ftp.pcap tcp port 21 &
+[1] 49
 tcpdump: listening on lo, link-type EN10MB (Ethernet), snapshot length 262144 bytes
-root@srv-tilleuls:/srv/dossiers# curl -s ftp://camille:Camille2024@127.0.0.1/
--rw-r--r--    1 1000     1001          220 Dec 24 03:53 .bash_logout
--rw-r--r--    1 1000     1001         3771 Dec 24 03:53 .bashrc
--rw-r--r--    1 1000     1001          807 Dec 24 03:53 .profile
--rw-------    1 1000     1001           28 Dec 24 03:53 .bash_history
-drwx------    2 1000     1001         4096 Dec 24 03:54 .ssh
+root@srv-tilleuls:~# curl -s ftp://camille:Camille2024@127.0.0.1/
+-rw-r--r--    1 1000     1001          220 Dec 23 14:00 .bash_logout
+-rw-r--r--    1 1000     1001         3771 Dec 23 14:00 .bashrc
+-rw-r--r--    1 1000     1001          807 Dec 23 14:00 .profile
+-rw-------    1 1000     1001           28 Dec 23 14:00 .bash_history
+drwx------    2 1000     1001         4096 Dec 23 14:00 .ssh
 30 packets captured
 30 packets received by filter
 0 packets dropped by kernel
-root@srv-tilleuls:/srv/dossiers# tcpdump -r /tmp/ftp.pcap -A | grep -E "USER|PASS|230"
+root@srv-tilleuls:~# tcpdump -r /tmp/ftp.pcap -A | grep -E "USER|PASS|230"
 reading from file /tmp/ftp.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-05:55:03.182000 IP localhost.52398 > localhost.ftp: Flags [P.], seq 1:15, ack 21, win 511, options [nop,nop,TS val 7234250 ecr 7234250], length 14: FTP: USER camille
-.nb..nb.USER camille
-05:55:03.182000 IP localhost.52398 > localhost.ftp: Flags [P.], seq 15:33, ack 55, win 511, options [nop,nop,TS val 7234250 ecr 7234250], length 18: FTP: PASS Camille2024
-.nb..nb.PASS Camille2024
-05:55:03.182000 IP localhost.ftp > localhost.52398: Flags [P.], seq 55:78, ack 33, win 511, options [nop,nop,TS val 7234250 ecr 7234250], length 23: FTP: 230 Login successful.
-.nb..nb.230 Login successful.
+16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [S], seq 2051456443, win 65535, options [mss 65496,sackOK,TS val 7230800 ecr 0,nop,wscale 7], length 0
+16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [S.], seq 1551289467, ack 2051456444, win 65535, options [mss 65496,sackOK,TS val 7230800 ecr 7230800,nop,wscale 7], length 0
+16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [.], ack 1, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
+16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [P.], seq 1:21, ack 1, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 20: FTP: 220 (vsFTPd 3.0.5)
+16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [.], ack 21, win 510, options [nop,nop,TS val 7230800 ecr 7230800], length 0
+16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [P.], seq 1:15, ack 21, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 14: FTP: USER camille
+.nUP.nUPUSER camille
+16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [P.], seq 21:55, ack 15, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 34: FTP: 331 Please specify the password.
+16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [.], ack 55, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
+16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [.], ack 15, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
+16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [P.], seq 15:33, ack 55, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 18: FTP: PASS Camille2024
+.nUP.nUPPASS Camille2024
+16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [P.], seq 55:78, ack 33, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 23: FTP: 230 Login successful.
+.nUP.nUP230 Login successful.
+16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [.], ack 78, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
+16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [.], ack 33, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
+16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [P.], seq 33:38, ack 78, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 5: FTP: PWD
+16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [P.], seq 78:124, ack 38, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 46: FTP: 257 "/home/camille" is the current directory
+16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [.], ack 124, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
+16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [.], ack 38, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
+16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [P.], seq 38:44, ack 124, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 6: FTP: EPSV
+16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [P.], seq 124:172, ack 44, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 48: FTP: 229 Entering Extended Passive Mode (|||34752|)
+16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [.], ack 172, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
+16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [.], ack 44, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
+16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [P.], seq 44:52, ack 172, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 8: FTP: TYPE A
+16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [P.], seq 172:202, ack 52, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 30: FTP: 200 Switching to ASCII mode.
+16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [.], ack 202, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
+16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [.], ack 52, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
+16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [P.], seq 52:58, ack 202, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 6: FTP: LIST
+16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [P.], seq 202:241, ack 58, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 39: FTP: 150 Here comes the directory listing.
+16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [.], ack 241, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
+16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [P.], seq 241:265, ack 58, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 24: FTP: 226 Directory send OK.
+16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [.], ack 265, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
 [1]+  Done                    tcpdump -i lo -c 30 -w /tmp/ftp.pcap tcp port 21
 ```
 
@@ -115,18 +142,18 @@ Vous vous demandez peut-être pourquoi le mot de passe de Camille fonctionne enc
 Regardons d'abord ce que systemd sait de `vsftpd` :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# systemctl status vsftpd
+root@srv-tilleuls:~# systemctl status vsftpd
 ● vsftpd.service - vsftpd FTP server
      Loaded: loaded (/lib/systemd/system/vsftpd.service; enabled; vendor preset: enabled)
-     Active: active (running) since Thu 2026-12-24 05:54:42 UTC; 21s ago
-   Main PID: 370 (vsftpd)
+     Active: active (running) since Wed 2026-12-23 16:00:28 UTC; 11s ago
+   Main PID: 44 (vsftpd)
       Tasks: 1 (limit: 4665)
      Memory: 4.0M
-        CPU: 380ms
+        CPU: 0
      CGroup: /system.slice/vsftpd.service
-             └─370 /usr/sbin/vsftpd /etc/vsftpd.conf
+             └─44 /usr/sbin/vsftpd /etc/vsftpd.conf
 
-Dec 24 05:54:42 srv-tilleuls systemd[1]: Started vsftpd FTP server.
+Dec 23 16:00:28 srv-tilleuls systemd[1]: Started vsftpd FTP server.
 ```
 
 La ligne `Loaded` dit d'où vient la description du service (`/lib/systemd/system/vsftpd.service`) et, surtout, qu'il est `enabled` : **activé**, c'est-à-dire démarré automatiquement à chaque boot. `vendor preset: enabled` indique le choix par défaut d'Ubuntu, celui qui s'applique à l'installation du paquet. La ligne `Active` dit qu'il tourne en ce moment (`active (running)`).
@@ -139,15 +166,15 @@ Retenez bien la différence, car c'est le piège classique :
 Il faut donc les deux. L'option `--now` de `disable` fait les deux à la fois. Vérifions avant et après, depuis le serveur lui-même, avec `nc` sur l'adresse de boucle locale (UFW laisse toujours passer ce trafic interne) :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# nc -zv 127.0.0.1 21
+root@srv-tilleuls:~# nc -zv 127.0.0.1 21
 Connection to 127.0.0.1 21 port [tcp/ftp] succeeded!
-root@srv-tilleuls:/srv/dossiers# systemctl disable --now vsftpd
+root@srv-tilleuls:~# systemctl disable --now vsftpd
 Removed /etc/systemd/system/multi-user.target.wants/vsftpd.service.
-root@srv-tilleuls:/srv/dossiers# systemctl is-active vsftpd
+root@srv-tilleuls:~# systemctl is-active vsftpd
 inactive
-root@srv-tilleuls:/srv/dossiers# systemctl is-enabled vsftpd
+root@srv-tilleuls:~# systemctl is-enabled vsftpd
 disabled
-root@srv-tilleuls:/srv/dossiers# nc -zv 127.0.0.1 21
+root@srv-tilleuls:~# nc -zv 127.0.0.1 21
 nc: connect to 127.0.0.1 port 21 (tcp) failed: Connection refused
 ```
 
@@ -182,19 +209,19 @@ Si cette question apparaît un jour sur votre écran alors que vous n'avez rien 
 Un service désactivé peut encore être démarré à la main, ou par un autre service qui en dépendrait. Pour l'interdire tout à fait, systemd propose de le **masquer** :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# systemctl mask vsftpd
+root@srv-tilleuls:~# systemctl mask vsftpd
 Created symlink /etc/systemd/system/vsftpd.service → /dev/null.
-root@srv-tilleuls:/srv/dossiers# systemctl start vsftpd
+root@srv-tilleuls:~# systemctl start vsftpd
 Failed to start vsftpd.service: Unit vsftpd.service is masked.
-root@srv-tilleuls:/srv/dossiers# systemctl status vsftpd
+root@srv-tilleuls:~# systemctl status vsftpd
 ○ vsftpd.service
      Loaded: masked (Reason: Unit vsftpd.service is masked.)
-     Active: inactive (dead) since Thu 2026-12-24 05:55:03 UTC; now
+     Active: inactive (dead) since Wed 2026-12-23 16:00:40 UTC; now
 
-Dec 24 05:54:42 srv-tilleuls systemd[1]: Started vsftpd FTP server.
-Dec 24 05:55:03 srv-tilleuls systemd[1]: Stopping vsftpd FTP server...
-Dec 24 05:55:03 srv-tilleuls systemd[1]: vsftpd.service: Deactivated successfully.
-Dec 24 05:55:03 srv-tilleuls systemd[1]: Stopped vsftpd FTP server.
+Dec 23 16:00:28 srv-tilleuls systemd[1]: Started vsftpd FTP server.
+Dec 23 16:00:40 srv-tilleuls systemd[1]: Stopping vsftpd FTP server...
+Dec 23 16:00:40 srv-tilleuls systemd[1]: vsftpd.service: Deactivated successfully.
+Dec 23 16:00:40 srv-tilleuls systemd[1]: Stopped vsftpd FTP server.
 ```
 
 Masquer, c'est remplacer la description du service par un lien vers `/dev/null`, le « trou noir » de Linux. systemd ne trouve plus rien à démarrer, et le dit : `Unit vsftpd.service is masked`. La ligne `Loaded` l'annonce aussi, avec la raison. C'est la bonne solution pour un service qu'on doit garder installé, mais qui ne doit démarrer sous aucun prétexte.
@@ -204,9 +231,9 @@ Masquer, c'est remplacer la description du service par un lien vers `/dev/null`,
 Mais nous, nous n'avons plus du tout besoin du FTP. Alors autant faire le ménage complet : on démasque (sans quoi le lien vers `/dev/null` resterait derrière nous), puis on **purge** le paquet, ce qui retire le programme et ses fichiers de configuration :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# systemctl unmask vsftpd
+root@srv-tilleuls:~# systemctl unmask vsftpd
 Removed /etc/systemd/system/vsftpd.service.
-root@srv-tilleuls:/srv/dossiers# apt purge -y vsftpd
+root@srv-tilleuls:~# apt purge -y vsftpd
 Reading package lists... Done
 Building dependency tree... Done
 Reading state information... Done
@@ -215,9 +242,9 @@ The following packages will be REMOVED:
 0 upgraded, 0 newly installed, 1 to remove and 78 not upgraded.
 Removing vsftpd (3.0.5-0ubuntu1.1) ...
 Purging configuration files for vsftpd (3.0.5-0ubuntu1.1) ...
-root@srv-tilleuls:/srv/dossiers# ls /etc/vsftpd.conf
+root@srv-tilleuls:~# ls /etc/vsftpd.conf
 ls: cannot access '/etc/vsftpd.conf': No such file or directory
-root@srv-tilleuls:/srv/dossiers# systemctl status vsftpd
+root@srv-tilleuls:~# systemctl status vsftpd
 Unit vsftpd.service could not be found.
 ```
 
@@ -232,16 +259,16 @@ Avant de désinstaller un service sur un vrai serveur, assurez-vous que personne
 Un paquet installé n'est pas forcément un service qui tourne. Cherchons ce qui dort sur le serveur. Au chapitre 4, `dpkg -l` nous avait montré la liste des paquets ; filtrons-la sur `snmp` et `telnet`, deux noms qui doivent toujours attirer l'œil :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# dpkg -l | grep -E "snmp|telnet"
+root@srv-tilleuls:~# dpkg -l | grep -E "snmp|telnet"
 ii  inetutils-telnet       2:2.2-2                                       amd64        telnet client
 ii  snmp                   5.9.1+dfsg-1ubuntu2.8                         amd64        SNMP (Simple Network Management Protocol) applications
 ii  snmpd                  5.9.1+dfsg-1ubuntu2.8                         amd64        SNMP (Simple Network Management Protocol) agents
 ii  snmptrapd              5.9.1+dfsg-1ubuntu2.8                         amd64        SNMP trap daemon
-root@srv-tilleuls:/srv/dossiers# systemctl is-enabled snmpd
+root@srv-tilleuls:~# systemctl is-enabled snmpd
 disabled
-root@srv-tilleuls:/srv/dossiers# systemctl is-active snmpd
+root@srv-tilleuls:~# systemctl is-active snmpd
 inactive
-root@srv-tilleuls:/srv/dossiers# apt purge -y snmpd snmptrapd
+root@srv-tilleuls:~# apt purge -y snmpd snmptrapd
 Reading package lists... Done
 Building dependency tree... Done
 Reading state information... Done
@@ -265,13 +292,13 @@ Les paquets `snmp` et `inetutils-telnet`, eux, contiennent des **clients**, pas 
 Vous avez croisé trois états pour une unité : `enabled`, `disabled` et `masked`. Il en existe un quatrième, très courant, que montre la commande `systemctl list-unit-files`. Celle-ci liste les fichiers d'unité installés, avec leur état de démarrage. Regardons ceux qui concernent les mises à jour automatiques d'Ubuntu, dont nous parlerons au chapitre suivant :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# systemctl list-unit-files apt-daily.service apt-daily.timer
+root@srv-tilleuls:~# systemctl list-unit-files apt-daily.service apt-daily.timer
 UNIT FILE         STATE   VENDOR PRESET
 apt-daily.service static  -
 apt-daily.timer   enabled enabled
 
 2 unit files listed.
-root@srv-tilleuls:/srv/dossiers# systemctl cat apt-daily.timer
+root@srv-tilleuls:~# systemctl cat apt-daily.timer
 # /lib/systemd/system/apt-daily.timer
 [Unit]
 Description=Daily apt download activities
@@ -297,7 +324,7 @@ Un minuteur, c'est la façon moderne de faire ce que faisait `cron`. Pensez à l
 Refaisons l'inventaire du début :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# systemctl list-units --type=service --state=running
+root@srv-tilleuls:~# systemctl list-units --type=service --state=running
   UNIT                     LOAD   ACTIVE SUB     DESCRIPTION
   atd.service              loaded active running Deferred execution scheduler
   chrony.service           loaded active running chrony, an NTP client/server
@@ -316,12 +343,12 @@ LOAD   = Reflects whether the unit definition was properly loaded.
 ACTIVE = The high-level unit activation state, i.e. generalization of SUB.
 SUB    = The low-level unit activation state, values depend on unit type.
 12 loaded units listed.
-root@srv-tilleuls:/srv/dossiers# ss -tlnp
+root@srv-tilleuls:~# ss -tlnp
 State     Recv-Q    Send-Q       Local Address:Port        Peer Address:Port    Process
-LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=352,fd=3))
-LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=358,fd=4))
-LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=368,fd=3),("nginx",pid=367,fd=3),("nginx",pid=366,fd=3))
-LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=352,fd=4))
+LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=26,fd=3))
+LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=32,fd=4))
+LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=42,fd=3),("nginx",pid=41,fd=3),("nginx",pid=40,fd=3))
+LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=26,fd=4))
 ```
 
 Douze services au lieu de treize, et trois programmes qui écoutent en TCP au lieu de quatre : `sshd` et `nginx` pour le réseau, `systemd-resolve` pour la machine elle-même. Chaque programme restant a une raison d'être, que vous savez expliquer. C'est le but de cet exercice : pas un serveur vide, mais un serveur dont on connaît chaque recoin.

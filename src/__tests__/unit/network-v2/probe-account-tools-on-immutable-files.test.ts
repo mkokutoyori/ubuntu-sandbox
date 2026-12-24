@@ -26,7 +26,7 @@ describe('the account tools cannot open an immutable database', () => {
   it('usermod, userdel, chsh and chfn on /etc/passwd', async () => {
     const s = await lab();
     await s.executeCommand('chattr +i /etc/passwd');
-    expect(await s.executeCommand('usermod -s /bin/bash camille; echo $?')).toBe('usermod: cannot open /etc/passwd\n1');
+    expect(await s.executeCommand('usermod -s /bin/dash camille; echo $?')).toBe('usermod: cannot open /etc/passwd\n1');
     expect(await s.executeCommand('userdel camille; echo $?')).toBe('userdel: cannot open /etc/passwd\n1');
     expect(await s.executeCommand('chsh -s /bin/sh camille; echo $?')).toBe('chsh: cannot open /etc/passwd\n1');
     expect(await s.executeCommand('chfn -r 12 camille; echo $?')).toBe('chfn: cannot open /etc/passwd\n1');
@@ -78,6 +78,6 @@ describe('the exit status of the group tools and usermod', () => {
 
   it('WITNESS: a database that is not immutable is written', async () => {
     const s = await lab();
-    expect(await s.executeCommand('usermod -s /bin/bash camille; echo $?; getent passwd camille | cut -d: -f7')).toBe('0\n/bin/bash');
+    expect(await s.executeCommand('usermod -s /bin/dash camille; echo $?; getent passwd camille | cut -d: -f7')).toBe('0\n/bin/dash');
   });
 });

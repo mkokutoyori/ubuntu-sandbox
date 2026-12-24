@@ -227,7 +227,7 @@ describe('the transport decides the network attributes and the service banners',
 });
 
 describe('V$SESSION background rows, as on 19c', () => {
-  it('PMON, SMON, DBW0 and LGWR have no user, their own idle wait and the background consumer group', async () => {
+  it('the background processes have no user, their own idle wait and the background consumer group', async () => {
     const { server } = buildLab();
     const out = values(await sysdba(server, ["SELECT nvl(username,'<null>') || '|' || substr(program, instr(program,'(')) || '|' || event || '|' || resource_consumer_group FROM v$session WHERE type = 'BACKGROUND' ORDER BY sid;"]));
     expect(out).toEqual([
@@ -235,6 +235,11 @@ describe('V$SESSION background rows, as on 19c', () => {
       '<null>|(SMON)|smon timer|_ORACLE_BACKGROUND_GROUP_',
       '<null>|(DBW0)|rdbms ipc message|_ORACLE_BACKGROUND_GROUP_',
       '<null>|(LGWR)|rdbms ipc message|_ORACLE_BACKGROUND_GROUP_',
+      '<null>|(CKPT)|rdbms ipc message|_ORACLE_BACKGROUND_GROUP_',
+      '<null>|(RECO)|rdbms ipc message|_ORACLE_BACKGROUND_GROUP_',
+      '<null>|(SVCB)|wait for unread message on broadcast channel|_ORACLE_BACKGROUND_GROUP_',
+      '<null>|(MMON)|rdbms ipc message|_ORACLE_BACKGROUND_GROUP_',
+      '<null>|(MMNL)|rdbms ipc message|_ORACLE_BACKGROUND_GROUP_',
     ]);
   });
 });

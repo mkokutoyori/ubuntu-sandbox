@@ -1,8 +1,8 @@
 import type { StandbyCriterion } from '@/database/oracle/dataguard/StandbyContact';
 import type { FlashbackTarget } from '@/database/oracle/OracleInstance';
 import type {
-  IRmanOracleContext, VfsAdapter, DatafileInfo, TempfileInfo, ConnectTargetOutcome, ConnectPeerOutcome, RecordedBackupPiece,
-  MountedControlFilePort, SqlStatementOutcome, SqlQueryOutcome, RmanCredentials, ArchivedLogKeys, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership,
+  ChannelSessionDescription, HostCommandOutcome, IRmanOracleContext, VfsAdapter, DatafileInfo, TempfileInfo, ConnectTargetOutcome, ConnectPeerOutcome, RecordedBackupPiece,
+  MountedControlFilePort, SqlStatementOutcome, SqlQueryOutcome, SqlReportOutcome, DescribeOutcome, RmanCredentials, ArchivedLogKeys, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership,
 } from './IRmanOracleContext';
 import type { RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/oracle/events';
 import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
@@ -42,7 +42,7 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   hostZoneName(): string { return this._current.hostZoneName?.() ?? 'UTC'; }
   hostNowMs(): number { return this._current.hostNowMs(); }
   spendHostTime(ms: number): void { this._current.spendHostTime?.(ms); }
-  runHostCommand(command: string): string { return this._current.runHostCommand?.(command) ?? ''; }
+  runHostCommand(command: string): HostCommandOutcome { return this._current.runHostCommand(command); }
   get vfs(): VfsAdapter { return this._current.vfs; }
 
   getDatafiles(): ReadonlyArray<DatafileInfo> { return this._current.getDatafiles(); }
@@ -99,12 +99,18 @@ export class RetargetableRmanContext implements IRmanOracleContext {
     return this._current.runSqlStatement(statement);
   }
   querySqlStatement(statement: string): SqlQueryOutcome { return this._current.querySqlStatement(statement); }
+  reportSqlStatement(statement: string): SqlReportOutcome { return this._current.reportSqlStatement(statement); }
+  describeObject(objectName: string): DescribeOutcome { return this._current.describeObject(objectName); }
   recordBackupPiece(piece: RecordedBackupPiece): void { this._current.recordBackupPiece(piece); }
   recordAggregateInput(blocks: number, startedAt: number, updatedAt: number): void { this._current.recordAggregateInput?.(blocks, startedAt, updatedAt); }
   recordBackupPieceDeleted(handle: string): void { this._current.recordBackupPieceDeleted(handle); }
   recordBackupPieceExpired(handle: string, expired: boolean): void { this._current.recordBackupPieceExpired(handle, expired); }
   attachRmanSession(): number | null { return this._current.attachRmanSession(); }
   detachRmanSession(): void { this._current.detachRmanSession(); }
+  openChannelSession(): number | null { return this._current.openChannelSession(); }
+  closeChannelSession(sid: number): void { this._current.closeChannelSession(sid); }
+  isChannelSessionOpen(sid: number): boolean { return this._current.isChannelSessionOpen(sid); }
+  describeChannelSession(sid: number, description: ChannelSessionDescription): void { this._current.describeChannelSession(sid, description); }
   createRmanStatusRow(row: Omit<RmanStatusRow, 'recid' | 'stamp'>): RmanStatusKey | null { return this._current.createRmanStatusRow(row); }
   updateRmanStatusRow(row: RmanStatusRow): void { this._current.updateRmanStatusRow(row); }
   setRmanStatusRow(key: RmanStatusKey | null): void { this._current.setRmanStatusRow(key); }
@@ -124,6 +130,8 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   getFailureRegistry(): FailureRegistry | undefined { return this._current.getFailureRegistry(); }
   getSegmentAt(fileNo: number, block: number): SegmentOwnership | undefined { return this._current.getSegmentAt(fileNo, block); }
   getSessionTracePath(): string | undefined { return this._current.getSessionTracePath(); }
+  recordControlFileAutobackup(handle: string): void { this._current.recordControlFileAutobackup(handle); }
+  recordControlFileAutobackupFailure(reason: readonly string[], byServer: boolean): void { this._current.recordControlFileAutobackupFailure(reason, byServer); }
   recordBlockMediaRecovery(): void { this._current.recordBlockMediaRecovery(); }
   getBlockCorruptions(): ReadonlyArray<KnownBlockCorruption> {
     return this._current.getBlockCorruptions();

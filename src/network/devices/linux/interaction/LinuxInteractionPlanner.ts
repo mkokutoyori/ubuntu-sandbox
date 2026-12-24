@@ -29,10 +29,8 @@ import { ufwConfirmationSteps } from './UfwInteraction';
 import { googleAuthenticatorSteps, type EnrolmentDialogue } from './GoogleAuthenticatorInteraction';
 import { shadowToolSteps, sshAddSteps, type TerminalProgram } from './TerminalDialogueInteraction';
 import { rmInteractionSteps, type RmDryRun } from './RmInteraction';
+import { polkitSteps, type PolkitDevice } from './PolkitInteraction';
 import { aptConfirmationSteps } from './AptInteraction';
-import { polkitSteps, type PolkitDialogue } from './PolkitInteraction';
-import type { PolkitRequest } from '../polkit/PolkitAuthority';
-import { POLKIT_CLIENTS } from '../polkit/PolkitRequests';
 import type { PamDialogue } from '../pam/PamDialogue';
 import { PamReturn, pamStrError } from '../pam/PamReturnCode';
 
@@ -49,7 +47,7 @@ export interface SudoPasswordChallenge {
   readonly wrong: string;
 }
 
-export interface LinuxPlannerDevice {
+export interface LinuxPlannerDevice extends PolkitDevice {
   canSudo(): boolean;
   checkPassword?(user: string, password: string): boolean;
   authenticateSudo?(user: string, password: string): boolean;
@@ -70,7 +68,6 @@ export interface LinuxPlannerDevice {
   rmQuestions?(args: string[], answers: readonly string[]): RmDryRun | null;
   typeAheadOnTerminal?(lines: readonly string[]): void;
   beginOtpEnrolment?(args: readonly string[]): EnrolmentDialogue;
-  polkitChallenge?(words: readonly string[]): { readonly requests: readonly PolkitRequest[]; readonly dialogue: PolkitDialogue } | null;
   sshAddOnTerminal?(args: readonly string[]): TerminalProgram | null;
   newgrpNeedsPassword?(args: readonly string[]): boolean;
 }
@@ -322,7 +319,7 @@ function sudoPlan(
       return { steps: [...asked, executeCommandStep(fullCommand)] };
     }
 
-    const withPassword = !req.disabledPassword;
+    const withPassword = !req.disabledPassword && !req.disabledLogin;
     const withGecos = req.gecos === undefined;
     return {
       steps: [
@@ -401,7 +398,7 @@ function rootAdduserPlan(
   if (req.mode !== 'create-user' || !req.name || req.system) return null;
   if (device.userExists?.(req.name) ?? false) return null;
 
-  const withPassword = !req.disabledPassword;
+  const withPassword = !req.disabledPassword && !req.disabledLogin;
   const withGecos = req.gecos === undefined;
   if (!withPassword && !withGecos) return null;
 
@@ -413,16 +410,23 @@ function rootAdduserPlan(
   };
 }
 
+function commandsOfLine(line: string): string[][] {
+  const unquoted = line.replace(/'[^']*'|"[^"]*"/g, "''");
+  return unquoted.split(/\|\||&&|[|;&]/).map((segment) => segment.trim().split(/\s+/));
+}
+
+function polkitPlan(device: LinuxPlannerDevice, commandLine: string): CommandInteractionPlan | null {
+  const challenge = device.polkitChallengeFor?.(commandsOfLine(commandLine)) ?? null;
+  return challenge === null ? null : { steps: [...polkitSteps(device, challenge), executeCommandStep(commandLine)] };
+}
+
 function pipelinedSudoPlan(
   device: LinuxPlannerDevice,
   fullCommand: string,
   currentUser: string,
 ): CommandInteractionPlan | null {
   if (device.sudoChallengeFor === undefined && !device.canSudo()) return null;
-  const unquoted = fullCommand.replace(/'[^']*'|"[^"]*"/g, "''");
-  const segments = unquoted.split(/\|\||&&|[|;&]/).map((segment) => segment.trim());
-  const challenges = segments.map((segment) => {
-    const words = segment.split(/\s+/);
+  const challenges = commandsOfLine(fullCommand).map((words) => {
     const invocation = words[0] === 'sudo' ? sudoInvocationOf(words.slice(1)) : null;
     return invocation !== null && sudoAsksForPassword(invocation) ? challengeOf(device, words.slice(1), invocation, currentUser) : null;
   });
@@ -460,13 +464,8 @@ export function buildLinuxInteractionPlan(
   if (parts[0] !== 'sudo' && !isRoot) {
     const piped = pipelinedSudoPlan(device, trimmed, ctx.currentUser);
     if (piped) return piped;
-  }
-
-  if (POLKIT_CLIENTS.has(parts[0]) && !isRoot && !/[;&|<>`$()]/.test(trimmed)) {
-    const challenge = device.polkitChallenge?.(tokenize(trimmed)) ?? null;
-    return challenge === null || challenge.requests.length === 0
-      ? null
-      : { steps: [...polkitSteps(challenge.requests, challenge.dialogue), executeCommandStep(trimmed)] };
+    const asked = polkitPlan(device, trimmed);
+    if (asked) return asked;
   }
 
   if (parts[0] === 'su' && !isRoot) {

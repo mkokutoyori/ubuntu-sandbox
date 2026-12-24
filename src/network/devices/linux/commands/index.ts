@@ -111,7 +111,7 @@ import { iptablesCommand } from './net/Iptables';
 import { ipsetCommand } from './net/Ipset';
 import { ip6tablesCommand } from './net/Ip6tables';
 import { adduserCommand, addgroupCommand } from './iam/Adduser';
-import { deluserCommand } from './iam/Deluser';
+import { delgroupCommand, deluserCommand } from './iam/Deluser';
 import { faillockCommand } from './iam/Faillock';
 import { lastlogCommand } from './iam/Lastlog';
 import { visudoCommand } from './iam/Visudo';
@@ -125,7 +125,6 @@ import { ausyscallCommand } from './audit/Ausyscall';
 import { aulastCommand } from './audit/Aulast';
 import { aulastlogCommand } from './audit/Aulastlog';
 import { logrotateCommand } from './system/Logrotate';
-import { rebootCommand } from './system/Reboot';
 import { dmesgCommand } from './system/Dmesg';
 import { ufwCommand } from './system/Ufw';
 import { chownCommand } from './fs/Chown';
@@ -159,6 +158,7 @@ import { uptimeCommand } from './system/Uptime';
 import { unameCommand } from './system/Uname';
 import { hostnamectlCommand } from './system/Hostnamectl';
 import { systemdId128Command } from './system/SystemdId128';
+import { hwclockCommand } from './system/Hwclock';
 import { timedatectlCommand } from './system/Timedatectl';
 import { localectlCommand } from './system/Localectl';
 import { chronycCommand } from './system/Chronyc';
@@ -311,6 +311,7 @@ export {
   usermodCommand,
   userdelCommand,
   deluserCommand,
+  delgroupCommand,
   groupaddCommand,
   groupmodCommand,
   groupdelCommand,
@@ -341,7 +342,6 @@ export {
   aulastCommand,
   aulastlogCommand,
   logrotateCommand,
-  rebootCommand,
   dmesgCommand,
   ufwCommand,
   chownCommand,
@@ -381,6 +381,7 @@ export {
   hostnamectlCommand,
   systemdId128Command,
   timedatectlCommand,
+  hwclockCommand,
   localectlCommand,
   chronycCommand,
   ntpqCommand,
@@ -550,6 +551,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   usermodCommand,
   userdelCommand,
   deluserCommand,
+  delgroupCommand,
   groupaddCommand,
   groupmodCommand,
   groupdelCommand,
@@ -580,7 +582,6 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   aulastCommand,
   aulastlogCommand,
   logrotateCommand,
-  rebootCommand,
   dmesgCommand,
   ufwCommand,
   chownCommand,
@@ -620,6 +621,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   hostnamectlCommand,
   systemdId128Command,
   timedatectlCommand,
+  hwclockCommand,
   localectlCommand,
   chronycCommand,
   ntpqCommand,

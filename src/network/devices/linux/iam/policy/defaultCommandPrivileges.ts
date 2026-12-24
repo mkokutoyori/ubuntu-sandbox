@@ -14,7 +14,7 @@ import { CommandPrivilegePolicy, Deny } from './CommandPrivilegePolicy';
  * both describe the same real-world rule, kept in sync by hand rather than
  * by a shared reference.
  */
-const ACCOUNT_MANAGEMENT = ['adduser', 'addgroup', 'deluser', 'faillock'] as const;
+const ACCOUNT_MANAGEMENT = ['faillock'] as const;
 
 const AUDIT_TOOLS = ['ausearch', 'aureport', 'auditctl', 'augenrules', 'logrotate'] as const;
 
@@ -40,6 +40,7 @@ export function createDefaultCommandPrivileges(): CommandPrivilegePolicy {
       ...ACCOUNT_MANAGEMENT, ...AUDIT_TOOLS, ...FIREWALL_SAVE_RESTORE_TOOLS,
       ...FS_MKFS_TOOLS, ...LVM_TOOLS,
     ])
+    .declare(['adduser', 'addgroup'], { deny: Deny.asRootOnlyAccountChange })
     .declare('chpasswd', { deny: Deny.accountsLocked('/etc/passwd') })
     .declare('crontab', {
       appliesWhen: (args, actor) => {

@@ -21,6 +21,7 @@ import type { TrafficProtection } from '@/network/tls/trafficProtection';
 import { suiteInfo, type Tls13Traffic } from '@/network/tls/suite13';
 import { nextTrafficSecret } from '@/network/tls/keySchedule';
 import { decodeHandshakeMessage } from '@/network/tls/messages';
+import { concatBytes } from '@/crypto/encoding';
 
 function isLegacy(traffic: TrafficProtection): traffic is Exclude<TrafficProtection, string | Tls13Traffic> {
   return typeof traffic !== 'string' && 'kind' in traffic && traffic.kind === 'legacy';
@@ -138,9 +139,7 @@ export function decryptApplicationData(
       }
     }
   }
-  const plaintext = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-  let offset = 0;
-  for (const part of parts) { plaintext.set(part, offset); offset += part.length; }
+  const plaintext = concatBytes(parts);
   return peerKeyUpdates === 0 ? { plaintext, nextSeq: seq } : { plaintext, nextSeq: seq, peerKeyUpdates, peerRequestedKeyUpdate };
 }
 

@@ -49,6 +49,7 @@ function hostFor(scenario: Scenario, run: Run, sink: { packets: Uint8Array[]; st
   const login = Object.entries(scenario.env.users).find(([, uid]) => uid === scenario.env.uid)?.[0] ?? null;
   return {
     nowMicros: () => scenario.env.now * 1_000_000 + scenario.env.usec,
+    clockMaxErrorMicros: () => null,
     clock: hostClock(scenario.env.TZ),
     hostname: () => (scenario.env.hostname.length > 255 ? null : scenario.env.hostname),
     pid: () => scenario.env.pid,

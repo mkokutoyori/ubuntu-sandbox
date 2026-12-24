@@ -2,7 +2,7 @@ import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../Getopt';
 import { discoverDropIns } from '../../systemd/ConfigFiles';
-import { unitSpecifiers } from '../../systemd/UnitSpecifiers';
+import { expandSpecifiers } from '../../systemd/UnitSpecifiers';
 import { systemdVersionText } from '../../systemd/SystemdVersion';
 import { TmpfilesConfig } from '../../tmpfiles/TmpfilesConfig';
 import { OPERATION_CLEAN, OPERATION_CREATE, OPERATION_REMOVE, TmpfilesRun } from '../../tmpfiles/TmpfilesRun';
@@ -124,7 +124,7 @@ function runTmpfiles(ctx: LinuxCommandContext, args: string[]): Result {
     readFile: (path) => vfs.readFile(path),
     uidOf: (name) => numeric(name) ?? userMgr.getUser(name)?.uid ?? null,
     gidOf: (name) => numeric(name) ?? userMgr.getGroup(name)?.gid ?? null,
-    specifiers: unitSpecifiers('', executor.serviceMgr.specifierSource()),
+    specifiers: (text) => expandSpecifiers(text, '', executor.serviceMgr.specifierHost()) ?? text,
     boot: request.boot, includePrefixes: request.includePrefixes, excludePrefixes: request.excludePrefixes, report,
   });
   const readArguments = (): string | null => {

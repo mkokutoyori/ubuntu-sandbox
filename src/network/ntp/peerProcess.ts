@@ -61,7 +61,7 @@ export function clockFilter(
   const aged: NtpFilterStage[] = [];
   for (let i = 0; i < NTP_STAGES - 1; i++) {
     const stage = peer.filter[i];
-    aged.push({ ...stage, dispersionMs: stage.dispersionMs + NTP_PHI * (nowMs - peer.updateMs) });
+    aged.push({ ...stage, dispersionMs: Math.min(NTP_MAX_DISPERSION_MS, stage.dispersionMs + NTP_PHI * (nowMs - peer.updateMs)) });
   }
   peer.filter = [{ t: nowMs, offsetMs, delayMs, dispersionMs }, ...aged];
   const sorted = [...peer.filter].sort((a, b) => {

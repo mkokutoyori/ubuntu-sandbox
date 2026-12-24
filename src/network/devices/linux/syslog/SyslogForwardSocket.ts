@@ -8,7 +8,7 @@ export interface ForwardedSyslogMessage {
 
 export type ForwardedSyslogReceiver = (message: ForwardedSyslogMessage) => void;
 
-const SUPERVISOR_QUEUE_LENGTH = 512;
+export const SYSLOG_SOCKET_QUEUE_LENGTH = 512;
 
 export class SyslogForwardSocket {
   private receiver: ForwardedSyslogReceiver | null = null;
@@ -42,6 +42,6 @@ export class SyslogForwardSocket {
       return;
     }
     if (this.everAttached) return;
-    if (this.pending.length < SUPERVISOR_QUEUE_LENGTH) this.pending.push(message);
+    if (this.pending.length < SYSLOG_SOCKET_QUEUE_LENGTH) this.pending.push(message);
   }
 }

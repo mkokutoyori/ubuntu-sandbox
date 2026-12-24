@@ -59,7 +59,7 @@ describe('SPOOL LOG', () => {
 
   it('works in a batch cmdfile too', async () => {
     await lab.prod.executeCommand(`printf "CONNECT TARGET /;\\nSPOOL LOG TO '/tmp/b.log';\\nLIST BACKUP SUMMARY;\\n" > /tmp/b.rman`);
-    await lab.prod.executeCommand('rman target / cmdfile=/tmp/b.rman');
+    await lab.prod.executeCommand('rman cmdfile=/tmp/b.rman');
     expect(await cat('/tmp/b.log')).toContain('specification does not match any backup in the repository');
   });
 });

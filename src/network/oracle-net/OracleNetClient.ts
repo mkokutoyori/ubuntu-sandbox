@@ -9,7 +9,7 @@ import {
 } from './wire/NsPacket';
 import type { OracleNetServerIdentity } from './wire/OracleNetCall';
 import { NsDataAssembler, NsPacketStream, encodeDataPackets } from './wire/NsStream';
-import { PING_ACCEPTED, renderConnectDescriptor, renderPingDescriptor, type ConnectDescriptorRequest } from './wire/ConnectDescriptor';
+import { renderConnectDescriptor, renderPingDescriptor, type ConnectDescriptorRequest } from './wire/ConnectDescriptor';
 
 export interface OracleNetTransportSocket {
   readonly everEstablished: boolean;
@@ -82,7 +82,7 @@ export class OracleNetClient {
     if ('error' in opened) return opened.error;
     opened.socket.close();
     const answer = opened.frames.find((packet) => readNsHeader(packet)?.type === NsPacketType.Refuse);
-    return answer !== undefined && decodeRefuse(answer)?.refuseData.includes(PING_ACCEPTED) === true ? null : ORACLE_ERRORS.ORA_12547;
+    return answer !== undefined && decodeRefuse(answer)?.refuseData.includes('(ERR=0)') === true ? null : ORACLE_ERRORS.ORA_12547;
   }
 
   connect(

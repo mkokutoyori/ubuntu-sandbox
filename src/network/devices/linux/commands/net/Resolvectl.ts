@@ -10,7 +10,8 @@ import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { commandResultOf, completeLinesResultOf } from '../ToolOutputShape';
 import { readResolvectlArguments, type ResolvectlSettings } from './resolvectl/ResolvectlArguments';
-import { LINK_SETTERS, settingFailure } from './resolvectl/ResolvectlAuthorization';
+import { LINK_SETTERS, settingAction, settingFailure } from './resolvectl/ResolvectlAuthorization';
+import { polkitRefusal } from '../../systemd/BusError';
 import { nativeHelp } from './resolvectl/ResolvectlHelp';
 import { isLoopback, linkNamed, type ResolvectlRun } from './resolvectl/ResolvectlHost';
 import { runOpenpgp, runQuery, runService, runTlsa } from './resolvectl/ResolvectlQuery';
@@ -168,8 +169,9 @@ function runLinkVerb(run: ResolvectlRun, verb: string, operands: readonly string
   if ('failure' in change) return say(run, change.failure);
   const refusal = isLoopback(link) ? `Link ${link} is loopback device.` : 'refusal' in change ? change.refusal : null;
   if (refusal !== null || 'refusal' in change) return say(run, settingFailure(verb, refusal!));
-  const unauthorized = run.ctx.executor.polkitRefusal('resolvectl', [verb, ...operands]);
-  if (unauthorized !== null) return say(run, unauthorized);
+  const unauthorized = polkitRefusal(run.ctx.executor.askPolkit(settingAction(verb), true));
+  if (unauthorized !== null) return say(run, settingFailure(verb, unauthorized.message));
+  if (run.ctx.executor.rehearsesPolkit) return true;
   change.apply(run.service.linkConfig(link));
   if (change.journal !== null) journal(run, `${link}: ${change.journal}`);
   return settle(run);
@@ -180,8 +182,9 @@ function revert(run: ResolvectlRun, operands: readonly string[]): boolean {
   if (link === undefined) return false;
   if (link === null) return say(run, 'Interface argument required.');
   if (isLoopback(link)) return say(run, settingFailure('revert', `Link ${link} is loopback device.`));
-  const unauthorized = run.ctx.executor.polkitRefusal('resolvectl', ['revert', link]);
-  if (unauthorized !== null) return say(run, unauthorized);
+  const unauthorized = polkitRefusal(run.ctx.executor.askPolkit(settingAction('revert'), true));
+  if (unauthorized !== null) return say(run, settingFailure('revert', unauthorized.message));
+  if (run.ctx.executor.rehearsesPolkit) return true;
   run.ctx.net.revertResolverLink(link);
   return settle(run);
 }
@@ -323,6 +326,7 @@ export const resolvectlCommand: LinuxCommand = {
   manSection: 1,
   usage: 'resolvectl [OPTIONS...] COMMAND ...',
   help: 'resolvectl - Resolve domain names, IPV4 and IPv6 addresses, DNS resource records, and services; introspect and reconfigure the DNS resolver',
+  rehearseForPolkit: (ctx, args) => (args.some((word) => word === 'revert' || word in LINK_SETTERS) ? execute(ctx, args) : undefined),
   run: async (ctx, args) => commandResultOf(await execute(ctx, args)).interleaved,
   runWithStatus: async (ctx, args) => completeLinesResultOf(await execute(ctx, args)),
 };

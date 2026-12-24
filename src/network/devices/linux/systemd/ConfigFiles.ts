@@ -24,17 +24,20 @@ export type ConfigWarn = (text: string, priority?: number, located?: boolean) =>
 
 export type ConfigHandler = (value: string, at: ConfigPosition, warn: ConfigWarn) => void;
 
-export interface ConfigSpec {
-  readonly mainFile: string;
-  readonly dropInName: string;
+export interface ConfigGrammar {
   readonly sections: readonly string[];
   readonly ignoredSections?: readonly string[];
   readonly knownKeys?: ReadonlySet<string>;
   readonly handlers: ReadonlyMap<string, ConfigHandler>;
 }
 
-const LOG_ERR = 3;
-const LOG_WARNING = 4;
+export interface ConfigSpec extends ConfigGrammar {
+  readonly mainFile: string;
+  readonly dropInName: string;
+}
+
+export const LOG_ERR = 3;
+export const LOG_WARNING = 4;
 const DROP_IN_ROOTS = ['/etc/systemd', '/run/systemd', '/usr/local/lib/systemd', '/usr/lib/systemd'] as const;
 const BOOLEAN_TRUE = new Set(['1', 'yes', 'y', 'true', 't', 'on']);
 const BOOLEAN_FALSE = new Set(['0', 'no', 'n', 'false', 'f', 'off']);
@@ -43,44 +46,65 @@ const BYTE_ORDER_MARK = '﻿';
 
 const C_ESCAPES: Readonly<Record<string, string>> = { a: '\x07', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v', '\\': '\\', '"': '"', "'": "'", s: ' ' };
 
-function cUnescape(text: string, at: number): { value: string; next: number } {
+interface UnescapedCharacter {
+  readonly value: string;
+  readonly next: number;
+  readonly valid: boolean;
+}
+
+function cUnescape(text: string, at: number): UnescapedCharacter {
   const character = text[at + 1];
-  if (character === undefined) return { value: '\\', next: at + 1 };
-  if (character in C_ESCAPES) return { value: C_ESCAPES[character], next: at + 2 };
+  if (character === undefined) return { value: '\\', next: at + 1, valid: false };
+  if (character in C_ESCAPES) return { value: C_ESCAPES[character], next: at + 2, valid: true };
   const hex = /^x([0-9a-fA-F]{2})/.exec(text.slice(at + 1));
-  if (hex !== null) return { value: String.fromCharCode(parseInt(hex[1], 16)), next: at + 4 };
+  if (hex !== null) return { value: String.fromCharCode(parseInt(hex[1], 16)), next: at + 4, valid: true };
   const octal = /^([0-3][0-7]{2})/.exec(text.slice(at + 1));
-  if (octal !== null) return { value: String.fromCharCode(parseInt(octal[1], 8)), next: at + 4 };
-  return { value: `\\${character}`, next: at + 2 };
+  if (octal !== null) return { value: String.fromCharCode(parseInt(octal[1], 8)), next: at + 4, valid: true };
+  return { value: `\\${character}`, next: at + 2, valid: false };
+}
+
+export interface WordRules {
+  readonly unquote: boolean;
+  readonly cunescape?: boolean;
+  readonly strict?: boolean;
+}
+
+export type FirstWord = { readonly word: string; readonly next: number } | 'end' | 'invalid';
+
+export function firstWordOf(text: string, from: number, { unquote, cunescape = false, strict = false }: WordRules): FirstWord {
+  let at = from;
+  while (at < text.length && /\s/.test(text[at])) at++;
+  if (at >= text.length) return 'end';
+  let word = '';
+  let quote: string | null = null;
+  while (at < text.length) {
+    const character = text[at];
+    if (cunescape && character === '\\') {
+      const escaped = cUnescape(text, at);
+      if (strict && !escaped.valid) return 'invalid';
+      word += escaped.value;
+      at = escaped.next;
+      continue;
+    }
+    at++;
+    if (unquote && quote === null && (character === '"' || character === "'")) quote = character;
+    else if (quote !== null && character === quote) quote = null;
+    else if (quote === null && /\s/.test(character)) {
+      while (at < text.length && /\s/.test(text[at])) at++;
+      return { word, next: at };
+    } else word += character;
+  }
+  return strict && quote !== null ? 'invalid' : { word, next: at };
 }
 
 export function wordsOf(value: string, unquote: boolean, cunescape = false): string[] {
   const words: string[] = [];
-  let current = '';
-  let quote: string | null = null;
-  let started = false;
-  for (let index = 0; index < value.length; index++) {
-    const character = value[index];
-    if (cunescape && character === '\\') {
-      const escaped = cUnescape(value, index);
-      current += escaped.value;
-      index = escaped.next - 1;
-      started = true;
-    } else if (unquote && quote === null && (character === '"' || character === "'")) {
-      quote = character;
-      started = true;
-    } else if (quote !== null && character === quote) quote = null;
-    else if (quote === null && /\s/.test(character)) {
-      if (started) words.push(current);
-      current = '';
-      started = false;
-    } else {
-      current += character;
-      started = true;
-    }
+  for (let at = 0; ;) {
+    const found = firstWordOf(value, at, { unquote, cunescape });
+    if (typeof found === 'string') return words;
+    words.push(found.word);
+    at = found.next;
   }
-  if (started) words.push(current);
-  return words;
 }
 
 export function parseBoolean(text: string): boolean | null {
@@ -147,7 +171,7 @@ class FileParser {
   private section: string | null = null;
   private sectionIgnored = false;
 
-  constructor(private readonly file: string, private readonly spec: ConfigSpec, private readonly out: ConfigDiagnostic[]) {}
+  constructor(private readonly file: string, private readonly spec: ConfigGrammar, private readonly out: ConfigDiagnostic[]) {}
 
   private diagnostic(line: number, priority: number, message: string, located = true): void {
     this.out.push({ priority, file: this.file, line, message: located ? `${this.file}:${line}: ${message}` : message });
@@ -266,15 +290,21 @@ export function parseUnitBag(file: string, text: string, options: UnitBagOptions
   return bag;
 }
 
-export function discoverDropIns(source: ConfigSource, directories: readonly string[]): Array<{ name: string; path: string }> {
+export function discoverDropIns(source: ConfigSource, directories: readonly string[], extension = '.conf'): Array<{ name: string; path: string }> {
   const chosen = new Map<string, string>();
   for (const directory of directories) {
     for (const entry of source.listDirectory(directory) ?? []) {
-      if (!entry.name.endsWith('.conf') || chosen.has(entry.name)) continue;
+      if (!entry.name.endsWith(extension) || chosen.has(entry.name)) continue;
       chosen.set(entry.name, `${directory}/${entry.name}`);
     }
   }
   return [...chosen.keys()].sort().map((name) => ({ name, path: chosen.get(name) as string }));
+}
+
+export function configDiagnostics(file: string, text: string, grammar: ConfigGrammar): ConfigDiagnostic[] {
+  const diagnostics: ConfigDiagnostic[] = [];
+  new FileParser(file, grammar, diagnostics).parse(text);
+  return diagnostics;
 }
 
 export function readSystemdConfig(source: ConfigSource, spec: ConfigSpec): ConfigDiagnostic[] {

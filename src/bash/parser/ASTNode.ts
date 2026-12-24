@@ -288,6 +288,7 @@ export interface Assignment extends ASTBase {
    * numeric for indexed arrays, string-key for associative arrays).
    */
   subscript?: string;
+  operand?: boolean;
 }
 
 // ─── Redirection ────────────────────────────────────────────────

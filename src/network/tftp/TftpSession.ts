@@ -16,10 +16,10 @@ import {
   type TftpEndpoint, type TftpUdpDelivery,
   TFTP_PORT, TFTP_DEFAULT_BLKSIZE, TFTP_DEFAULT_TIMEOUT_SEC, TFTP_MAX_RETRIES, TFTP_ERROR_MESSAGES,
 } from './types';
-import { encodeTftpPacket, decodeTftpPacket, concatBytes } from './codec';
+import { encodeTftpPacket, decodeTftpPacket } from './codec';
 import { negotiateOptions } from './options';
 import { randomTftpTransferId } from './events';
-import { binaryStringToBytes as stringToBytes, bytesToBinaryString as bytesToString } from '@/crypto/encoding';
+import { binaryStringToBytes as stringToBytes, bytesToBinaryString as bytesToString, concatBytes } from '@/crypto/encoding';
 
 
 

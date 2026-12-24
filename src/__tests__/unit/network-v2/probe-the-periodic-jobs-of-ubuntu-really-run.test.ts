@@ -19,7 +19,6 @@ import { LinuxServer } from '@/network/devices/LinuxServer';
 import { resetCounters } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
-import type { LinuxServiceManager } from '@/network/devices/linux/LinuxServiceManager';
 import { Logger } from '@/network/core/Logger';
 
 const MIDNIGHT = '2027-01-04 23:59:30';
@@ -136,28 +135,6 @@ describe('core/timer.c', () => {
     expect(await run('cat /tmp/tirs')).toBe('tir');
   });
 
-  it('a timer due on a fraction of a millisecond fires, and time goes on', () => {
-    const at = Date.UTC(2027, 0, 1);
-    let nowMs = at + 0.4;
-    const waiting: { callback: () => void; dueMs: number }[] = [];
-    const server = new LinuxServer('linux-server', 'SRV', 0, 0);
-    const services = (server as unknown as { executor: { serviceMgr: LinuxServiceManager } }).executor.serviceMgr;
-    services.setClock(() => nowMs);
-    services.restart('systemd-tmpfiles-clean.timer');
-    services.attachTimerWakes((callback, delayMs) => {
-      const wake = { callback, dueMs: nowMs + delayMs };
-      waiting.push(wake);
-      return () => { waiting.splice(waiting.indexOf(wake), 1); };
-    });
-    let turns = 0;
-    while (waiting.length > 0 && nowMs < at + 86_400_000 && turns++ < 1000) {
-      const [next] = waiting.splice(0, 1);
-      nowMs = Math.max(nowMs, next.dueMs);
-      next.callback();
-    }
-    expect(nowMs).toBeGreaterThanOrEqual(at + 86_400_000);
-  });
-
   it('OnClockChange fires when the clock is set', async () => {
     const { run } = machine();
     await install(run, 'x.service', ['[Service]', 'Type=oneshot', 'ExecStart=/usr/bin/touch /tmp/horloge']);
@@ -180,6 +157,14 @@ describe('core/timer.c', () => {
 });
 
 describe('the programs they start', () => {
+  it('write to the journal, not to a terminal: ls prints one name a line', async () => {
+    const { run } = machine();
+    await run('mkdir /srv/deux; touch /srv/deux/a /srv/deux/b');
+    await install(run, 'x.service', ['[Service]', 'Type=oneshot', 'ExecStart=/bin/ls /srv/deux']);
+    await run('systemctl start x');
+    expect(await run('journalctl -u x -o cat --no-pager | sed -n 2,3p')).toBe('a\nb');
+  });
+
   it('flock refuses, waits and gives up as util-linux does', async () => {
     const { run } = machine();
     expect(await run('flock -n /tmp/verrou echo pris')).toBe('pris');

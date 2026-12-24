@@ -1,77 +1,78 @@
 import type { InteractionStep } from '@/shell/interaction/CommandInteraction';
-import type { PolkitRequest } from '../polkit/PolkitAuthority';
+import {
+  agentBanner, agentIdentityList, agentOpening, chosenIdentity, readableIdentity,
+  type PolkitDecision, type PolkitIdentity, type PolkitQuestion,
+} from '../polkit/Polkit';
 
-export interface PolkitDialogue {
-  administrators(): readonly string[];
-  readableName(user: string): string;
-  keepsAuthorizations(request: PolkitRequest): boolean;
-  remembers(action: string): boolean;
-  authenticate(user: string, password: string): boolean;
-  conclude(request: PolkitRequest, authenticated: boolean): void;
+export interface PolkitChallenge {
+  readonly questions: ReadonlyArray<PolkitQuestion & { readonly decisive: boolean }>;
+  readonly identities: readonly PolkitIdentity[];
+  alreadyGranted(action: string, granted: ReadonlySet<string>): boolean;
 }
 
-const inRed = (text: string): string => `\x1b[1;31m${text}\x1b[0m`;
+export interface PolkitDevice {
+  polkitChallengeFor?(commands: ReadonlyArray<readonly string[]>): PolkitChallenge | null;
+  authenticateForPolkit?(account: string, password: string): boolean;
+  decidePolkitQuestion?(decision: PolkitDecision): void;
+}
 
-let dialogues = 0;
+let dialogueCounter = 0;
 
-function requestSteps(request: PolkitRequest, dialogue: PolkitDialogue): InteractionStep[] {
-  const administrators = dialogue.administrators();
-  const end = `polkit-${dialogues++}`;
-  const choice = `${end}-identity`;
-  let identity: string | null = administrators.length === 1 ? administrators[0] : null;
-  let accepted = false;
-  const identitySteps: InteractionStep[] = administrators.length === 1
-    ? [{ kind: 'output', lines: [`Authenticating as: ${dialogue.readableName(administrators[0])}`] }]
-    : [
+export function polkitSteps(device: PolkitDevice, challenge: PolkitChallenge): InteractionStep[] {
+  const dialogue = `polkit-${dialogueCounter++}`;
+  const { identities } = challenge;
+  const granted = new Set<string>();
+  const over = `${dialogue}-over`;
+  let identity: PolkitIdentity | null = identities[0];
+  let closing: string[] = [];
+  const decide = (decision: PolkitDecision): void => device.decidePolkitQuestion?.(decision);
+  const steps = challenge.questions.flatMap((question, index): InteractionStep[] => {
+    const next = `${dialogue}-${index}`;
+    const refused = question.decisive ? over : next;
+    let decision: PolkitDecision = 'denied';
+    const whoAnswers: InteractionStep[] = identities.length === 1
+      ? [{ kind: 'output', lines: [`Authenticating as: ${readableIdentity(identities[0])}`] }]
+      : [
+        { kind: 'output', lines: agentIdentityList(identities) },
+        {
+          kind: 'text', allowEmpty: true, prompt: `Choose identity to authenticate as (1-${identities.length}): `,
+          validate: (answer) => {
+            identity = chosenIdentity(identities, answer);
+            if (identity === null) {
+              decide('denied');
+              closing = [`Invalid response \`${answer}'.`, agentBanner('AUTHENTICATION CANCELED')];
+            }
+            return { valid: true };
+          },
+        },
+        { kind: 'branch', to: () => (identity === null ? `${next}-closing` : null) },
+      ];
+    return [
       {
-        kind: 'output',
-        lines: ['Multiple identities can be used for authentication:', ...administrators.map((name, index) => ` ${index + 1}.  ${dialogue.readableName(name)}`)],
+        kind: 'branch',
+        to: () => {
+          if (!challenge.alreadyGranted(question.action, granted)) return null;
+          decide('granted');
+          return next;
+        },
       },
+      { kind: 'output', lines: agentOpening(question) },
+      ...whoAnswers,
       {
-        kind: 'text',
-        prompt: `Choose identity to authenticate as (1-${administrators.length}): `,
-        allowEmpty: true,
-        storeAs: choice,
-        validate: (typed) => {
-          identity = /^\s*\d+$/.test(typed) ? administrators[Number(typed) - 1] ?? null : null;
+        kind: 'password', prompt: 'Password: ',
+        validate: (password) => {
+          decision = identity !== null && device.authenticateForPolkit?.(identity.name, password) === true ? 'granted' : 'denied';
+          if (decision === 'granted') granted.add(question.action);
+          decide(decision);
+          closing = [agentBanner(`AUTHENTICATION ${decision === 'granted' ? 'COMPLETE' : 'FAILED'}`)];
           return { valid: true };
         },
       },
-      {
-        kind: 'run',
-        run: async (rt) => {
-          if (identity !== null) return;
-          dialogue.conclude(request, false);
-          rt.output(`Invalid response \`${rt.values.get(choice) ?? ''}'.\n${inRed('==== AUTHENTICATION CANCELED ===')}`);
-        },
-      },
-      { kind: 'branch', to: () => (identity === null ? end : null) },
+      { kind: 'label', name: `${next}-closing` },
+      { kind: 'output', get lines(): string[] { return closing; } },
+      { kind: 'branch', to: () => (decision === 'granted' ? next : refused) },
+      { kind: 'label', name: next },
     ];
-  return [
-    { kind: 'branch', to: () => (dialogue.keepsAuthorizations(request) && dialogue.remembers(request.action) ? end : null) },
-    { kind: 'output', lines: [inRed(`==== AUTHENTICATING FOR ${request.action} ===`), request.message] },
-    ...identitySteps,
-    {
-      kind: 'password',
-      prompt: 'Password:',
-      validate: (password) => {
-        accepted = dialogue.authenticate(identity!, password);
-        dialogue.conclude(request, accepted);
-        return { valid: true };
-      },
-    },
-    {
-      kind: 'output',
-      get lines(): string[] {
-        return accepted
-          ? [inRed('==== AUTHENTICATION COMPLETE ===')]
-          : ['polkit-agent-helper-1: pam_authenticate failed: Authentication failure', inRed('==== AUTHENTICATION FAILED ===')];
-      },
-    },
-    { kind: 'label', name: end },
-  ];
-}
-
-export function polkitSteps(requests: readonly PolkitRequest[], dialogue: PolkitDialogue): InteractionStep[] {
-  return requests.flatMap((request) => requestSteps(request, dialogue));
+  });
+  return [...steps, { kind: 'label', name: over }];
 }

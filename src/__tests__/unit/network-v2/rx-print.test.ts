@@ -7,6 +7,7 @@
  * the line with " [|rx]" and a soft ND_TCHECK inside a body prints " [|fs]" and still closes with the length. Measured with git stash on TcpdumpFormat.ts: 296 of the 402 real records fall (rx and the
  * truncated-ip line), the direct printer cases pass either way.
  */
+import { formatLocalTime } from '@/network/devices/linux/system/SystemInfo';
 import { describe, expect, it } from 'vitest';
 import vectors from '../../support/oracle/tcpdump-rx-vectors-4.99.4.json';
 import { decodeCapturedBytes } from '@/network/devices/linux/network/tcpdump/CaptureFrame';
@@ -23,7 +24,7 @@ function header(type: number, flags: number, call: number, sequence: number, ser
 }
 
 function context(verbose: number, cache = new RxCache()): RxContext {
-  return { verbose, source: 1, destination: 2, cache, intoa: (address) => String(address) };
+  return { verbose, source: 1, destination: 2, cache, localTime: formatLocalTime, intoa: (address) => String(address) };
 }
 
 const ackPacket = [

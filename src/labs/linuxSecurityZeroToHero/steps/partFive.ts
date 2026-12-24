@@ -9,7 +9,7 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
     /^LISTEN +0 +32 +0\.0\.0\.0:21 +0\.0\.0\.0:\* +users:\(\("vsftpd",pid=\d+,fd=\d+\)\)/m,
     /^LISTEN +0 +511 +0\.0\.0\.0:80 +0\.0\.0\.0:\* +users:\(\("nginx",/m, /127\.0\.0\.53%lo:53 .*systemd-resolve/,
   ]),
-  linux('ch20-capture', 'SRV-TILLEULS', 'tcpdump -i lo -c 30 -w /tmp/ftp.pcap tcp port 21 &\ncurl -s ftp://camille:Camille2024@127.0.0.1/\ntcpdump -r /tmp/ftp.pcap -A | grep -E "USER|PASS|230"', [
+  linux('ch20-capture', 'SRV-TILLEULS', 'tcpdump -i lo -c 30 -w /tmp/ftp.pcap tcp port 21 &\ncurl -s ftp://camille:Camille2024@127.0.0.1/\ntcpdump -r /tmp/ftp.pcap -A | grep -E "USER|PASS|230 "', [
     /FTP: USER camille$/m, /FTP: PASS Camille2024$/m, /FTP: 230 Login successful\.$/m, /^-rw-r--r-- +1 1000 +1001 +3771 .* \.bashrc$/m,
   ]),
   linux('ch20-ftp-etat', 'SRV-TILLEULS', 'systemctl status vsftpd', [

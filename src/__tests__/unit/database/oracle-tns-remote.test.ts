@@ -321,8 +321,8 @@ describe('remote connections honour the configured listener port', () => {
     const { client, dbhost } = lan();
     const path = '/u01/app/oracle/product/19c/dbhome_1/network/admin/listener.ora';
     const conf = dbhost.readFileForEditor(path)!;
-    dbhost.writeFileFromEditor(path, conf.replace('(PORT = 1521)', '(PORT = 1530)'));
     handleLsnrctl(dbhost, ['stop'], () => {});
+    dbhost.writeFileFromEditor(path, conf.replace('(PORT = 1521)', '(PORT = 1530)'));
     handleLsnrctl(dbhost, ['start'], () => {});
 
     const refused = SqlPlusSubShell.create(client, ['system/oracle@//10.0.0.2:1521/ORCL']);

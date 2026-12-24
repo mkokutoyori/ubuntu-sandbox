@@ -239,11 +239,8 @@ describe('getent hosts', () => {
       new IPAddress('10.0.0.42'),
       new SubnetMask('255.255.255.0'));
 
-    // Scanning every device in the simulation was the old fallback and was
-    // deliberately removed (docs/PRD-Frame-Only-Refactor.md P6): with no
-    // nameserver configured, the dns source has nothing to ask.
     const direct = pc.executor.nss.lookup('hosts', s => s.gethostbyname?.('pc2'));
-    expect(direct.status).toBe('NOTFOUND');
+    expect(direct.status).toBe('TRYAGAIN');
 
     const r = await getent(pc, 'hosts pc2');
     expect(r.exitCode).toBe(2);
