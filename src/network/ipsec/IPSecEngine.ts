@@ -3022,7 +3022,7 @@ export class IPSecEngine implements IProtocolEngine {
       peers: [],   // determined by tunnel destination
       transformSets: [profile.transformSetName],
       aclName: '',
-      saLifetimeSeconds: profile.saLifetimeSeconds,
+      saLifetimeSeconds: profile.saLifetimeSeconds, saLifetimeKilobytes: profile.saLifetimeKilobytes,
     };
   }
 
@@ -4063,7 +4063,7 @@ export class IPSecEngine implements IProtocolEngine {
       policies, ikev2Proposals, transforms,
       pfsGroup: entry.pfsGroup === '' ? undefined : entry.pfsGroup,
       lifetimeSec: entry.saLifetimeSeconds ?? this.globalSALifetimeSeconds,
-      lifetimeKB: this.globalSALifetimeKB,
+      lifetimeKB: entry.saLifetimeKilobytes ?? this.globalSALifetimeKB,
       ipsecSpiIn: spiInitIn,
       natTHint: this.natTraversalDecision(apparentSrcIP !== localIP),
       ppkIdentity: entry.ppk && entry.ppk.mode !== 'disable' && entry.ppk.secret.length > 0 ? entry.ppk.identity : undefined,
@@ -5146,7 +5146,7 @@ export class IPSecEngine implements IProtocolEngine {
     const selectors = this.narrowForEntry(offer.trafficSelectors, entry);
     if (selectors === null || (context.version === 1 && !sameProposal(offer.trafficSelectors, selectors))) return 'TS_UNACCEPTABLE';
     const lifetimeSec = Math.min(offer.lifetimeSec ?? this.globalSALifetimeSeconds, entry?.saLifetimeSeconds ?? this.globalSALifetimeSeconds);
-    const lifetimeKB = Math.min(offer.lifetimeKB ?? this.globalSALifetimeKB, this.globalSALifetimeKB);
+    const lifetimeKB = Math.min(offer.lifetimeKB ?? this.globalSALifetimeKB, entry?.saLifetimeKilobytes ?? this.globalSALifetimeKB);
     const spiRespIn = randomSPI();
     const { transforms } = chosen;
     this.installIpsecSALocal(srcIp, this.buildIpsecSAStruct({
@@ -5662,7 +5662,8 @@ export class IPSecEngine implements IProtocolEngine {
         .map((entry) => ({
           sequence: entry.seq, entry,
           currentPeer: entry.peers.find((peer) => this.hasIkeSA(peer)) ?? entry.peers[0] ?? null,
-          lifetimeSeconds: entry.saLifetimeSeconds ?? this.globalSALifetimeSeconds, lifetimeKilobytes: this.globalSALifetimeKB,
+          lifetimeSeconds: entry.saLifetimeSeconds ?? this.globalSALifetimeSeconds,
+          lifetimeKilobytes: entry.saLifetimeKilobytes ?? this.globalSALifetimeKB,
           transformSets: entry.transformSets.length > 0
             ? entry.transformSets.map((name) => ({ name, transforms: this.transformSets.get(name)?.transforms ?? [] }))
             : this.transformSetsOf(entry),
@@ -6337,6 +6338,7 @@ export class IPSecEngine implements IProtocolEngine {
       lines.push(`crypto ipsec profile ${prof.name}`);
       if (prof.transformSetName) lines.push(` set transform-set ${prof.transformSetName}`);
       if (prof.saLifetimeSeconds) lines.push(` set security-association lifetime seconds ${prof.saLifetimeSeconds}`);
+      if (prof.saLifetimeKilobytes) lines.push(` set security-association lifetime kilobytes ${prof.saLifetimeKilobytes}`);
     }
     for (const [, cmap] of this.cryptoMaps) {
       for (const [, entry] of [...cmap.staticEntries].sort((a, b) => a[0] - b[0])) {
@@ -6347,6 +6349,7 @@ export class IPSecEngine implements IProtocolEngine {
         if (entry.aclName) lines.push(` match address ${entry.aclName}`);
         if (entry.pfsGroup) lines.push(` set pfs ${entry.pfsGroup}`);
         if (entry.saLifetimeSeconds) lines.push(` set security-association lifetime seconds ${entry.saLifetimeSeconds}`);
+        if (entry.saLifetimeKilobytes) lines.push(` set security-association lifetime kilobytes ${entry.saLifetimeKilobytes}`);
         if (entry.ikev2ProfileName) lines.push(` set ikev2-profile ${entry.ikev2ProfileName}`);
         if (entry.identityName) lines.push(` set identity ${entry.identityName}`);
       }
