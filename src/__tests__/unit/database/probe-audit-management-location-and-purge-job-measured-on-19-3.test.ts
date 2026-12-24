@@ -4,7 +4,8 @@
  * stay in an exported lab.
  *
  * Before the change SET_AUDIT_TRAIL_LOCATION answered success whatever it was given and changed nothing, the view had eight
- * rows, the job belonged to SYS, and the constants were numbered 1 to 8. All 5 cases fall (git stash on the sources).
+ * rows, the job belonged to SYS, and the constants were numbered 1 to 8. The timestamp argument was
+ * evaluated by a query that landed in the trail. All 6 cases fall (git stash on the sources).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -72,6 +73,15 @@ describe('DBMS_AUDIT_MGMT', () => {
       .toEqual(["AUDSYS|PLSQL_BLOCK|Audit clean job = 'MENAGE'|BEGIN AUDSYS.DBMS_AUDIT_MGMT.CLEAN_AUDIT_TRAIL(51, TRUE, 1);  END;"]);
     sql("EXEC DBMS_SCHEDULER.RUN_JOB('AUDSYS.MENAGE')");
     expect(lines("SELECT action_name FROM unified_audit_trail WHERE object_name = 'ZK';")).toEqual([]);
+  });
+
+  it('does not record the queries it runs for itself', () => {
+    sql('CREATE AUDIT POLICY zp ACTIONS SELECT;');
+    sql('AUDIT POLICY zp;');
+    sql('CONNECT / AS SYSDBA');
+    sql('SELECT 1 FROM dual;');
+    sql(`EXEC DBMS_AUDIT_MGMT.SET_LAST_ARCHIVE_TIMESTAMP(${UNIFIED}, SYSTIMESTAMP - INTERVAL '90' DAY)`);
+    expect(lines("SELECT sql_text FROM unified_audit_trail WHERE object_name = 'DUAL';")).toEqual(['SELECT 1 FROM dual']);
   });
 
   it('keeps its settings in an exported lab', async () => {

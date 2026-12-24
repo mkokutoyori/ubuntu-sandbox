@@ -431,18 +431,23 @@ export class OracleDatabase implements SqlCommandHost {
       drainServiceSessions: (service, termination, seconds) => this.drainServiceSessions(service, termination, seconds),
       runDataPumpJob: (user, request) => runDataPumpJob(this, user, request),
       evaluateTimestamp: expression => this.evaluateTimestamp(expression),
-      relationColumns: (schema, relation) => this.executeSql(this.auditEvaluator('SYS'), `SELECT * FROM "${schema}"."${relation}" WHERE 1 = 0`).columns,
+      relationColumns: (schema, relation) => this.evaluatedInternally('SYS', `SELECT * FROM "${schema}"."${relation}" WHERE 1 = 0`).columns,
       evaluateCondition: (condition, user) => this.evaluateCondition(condition, user),
     };
   }
 
+  private evaluatedInternally(user: string, query: string): ResultSet {
+    const evaluator = this.auditEvaluator(user);
+    return evaluator.withoutAudit(() => this.executeSql(evaluator, query));
+  }
+
   private evaluateCondition(condition: string, user: string): boolean {
-    const result = this.executeSql(this.auditEvaluator(user), `SELECT COUNT(*) FROM DUAL WHERE (${condition})`);
+    const result = this.evaluatedInternally(user, `SELECT COUNT(*) FROM DUAL WHERE (${condition})`);
     return Number(result.rows[0]?.[0] ?? 0) > 0;
   }
 
   private evaluateTimestamp(expression: string): Date | null {
-    const result = this.executeSql(this.auditEvaluator('SYS'), `SELECT CAST((${expression}) AS TIMESTAMP) FROM DUAL`);
+    const result = this.evaluatedInternally('SYS', `SELECT CAST((${expression}) AS TIMESTAMP) FROM DUAL`);
     const cell = result.rows[0]?.[0];
     if (cell instanceof Date) return cell;
     const parsed = new Date(String(cell));
