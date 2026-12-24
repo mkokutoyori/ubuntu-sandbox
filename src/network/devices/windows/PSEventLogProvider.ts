@@ -53,15 +53,11 @@ export interface EventLogMetadata {
   keywordsFilter?: string;
   created: Date;
   sources?: string[];
+  nextRecordId?: number;
 }
 
 // ─── Seed helpers ─────────────────────────────────────────────────────────────
 
-/** Per-device RecordId counters. A shared module-level counter made the
- *  same logical event get different RecordIds on two devices (the second
- *  device's numbering was offset by the first device's entry count) —
- *  breaking pc/server transcript coherence. Each provider now numbers
- *  its own entries from a fixed base. */
 const RECORD_ID_BASE = 1000;
 
 export const MIN_LOG_BYTES = 1_048_576;
@@ -82,6 +78,21 @@ export function archiveStamp(date: Date): string {
   return `${date.getUTCFullYear()}-${two(date.getUTCMonth() + 1)}-${two(date.getUTCDate())}`
     + `-${two(date.getUTCHours())}-${two(date.getUTCMinutes())}-${two(date.getUTCSeconds())}`
     + `-${String(date.getUTCMilliseconds()).padStart(3, '0')}`;
+}
+
+function numbering(): () => number {
+  let next = RECORD_ID_BASE;
+  return () => next++;
+}
+
+function takeRecordId(meta: EventLogMetadata): number {
+  const taken = meta.nextRecordId ?? entriesEnd(meta.entries);
+  meta.nextRecordId = taken + 1;
+  return taken;
+}
+
+function entriesEnd(entries: readonly EventLogEntry[]): number {
+  return entries.reduce((end, { index }) => Math.max(end, index + 1), RECORD_ID_BASE);
 }
 
 function entry(
@@ -171,7 +182,7 @@ export interface SavedEventLogs {
     readonly created: Date | string;
     readonly entries: ReadonlyArray<Omit<EventLogEntry, 'timeGenerated'> & { readonly timeGenerated: Date | string }>;
   }>;
-  readonly nextRecordId: number;
+  readonly nextRecordId?: number;
 }
 
 export class PSEventLogProvider {
@@ -190,9 +201,6 @@ export class PSEventLogProvider {
     this.forwarder = fn;
   }
   private logs: Map<string, EventLogMetadata>;
-  /** Per-instance RecordId counter (see RECORD_ID_BASE note above). */
-  private recordId = RECORD_ID_BASE;
-  private nextIndex = (): number => this.recordId++;
   private readonly bootEntries: ReadonlySet<EventLogEntry>;
   /** Windows filesystem the `.evtx` files are written onto, when wired. */
   private fs: EvtxFilesystem | null = null;
@@ -201,15 +209,15 @@ export class PSEventLogProvider {
     this.logs = new Map();
     this.logs.set('system', {
       logName: 'System', created: simulationDate(), maxSizeKB: 20480, overflow: 'OverwriteOlder',
-      entries: buildSystemLog(this.nextIndex),
+      entries: buildSystemLog(numbering()),
     });
     this.logs.set('application', {
       logName: 'Application', created: simulationDate(), maxSizeKB: 20480, overflow: 'OverwriteOlder',
-      entries: buildApplicationLog(this.nextIndex),
+      entries: buildApplicationLog(numbering()),
     });
     this.logs.set('security', {
       logName: 'Security', created: simulationDate(), maxSizeKB: 131072, overflow: 'OverwriteOlder',
-      entries: buildSecurityLog(this.nextIndex),
+      entries: buildSecurityLog(numbering()),
     });
     this.logs.set('setup', {
       logName: 'Setup', created: simulationDate(), maxSizeKB: 1028, overflow: 'OverwriteAsNeeded',
@@ -253,19 +261,20 @@ export class PSEventLogProvider {
   }
 
   savedLogs(): SavedEventLogs {
-    return { logs: [...this.logs.values()].map((meta) => ({ ...meta, entries: [...meta.entries] })), nextRecordId: this.recordId };
+    return { logs: [...this.logs.values()].map((meta) => ({ ...meta, nextRecordId: meta.nextRecordId ?? entriesEnd(meta.entries), entries: [...meta.entries] })) };
   }
 
   restoreLogs(saved: SavedEventLogs, startedAgain: boolean): void {
     const boot = startedAgain ? BOOT_LOGS.map((name) => ({ name, entries: (this.logs.get(name)?.entries ?? []).filter((entry) => this.bootEntries.has(entry)) })) : [];
     this.logs = new Map(saved.logs.map((meta) => [meta.logName.toLowerCase(), {
       ...meta,
+      nextRecordId: meta.nextRecordId ?? saved.nextRecordId,
       created: new Date(meta.created),
       entries: meta.entries.map((entry) => ({ ...entry, timeGenerated: new Date(entry.timeGenerated) })),
     }]));
-    this.recordId = saved.nextRecordId;
     for (const { name, entries } of boot) {
-      this.logs.get(name)?.entries.push(...entries.map((entry) => ({ ...entry, index: this.nextIndex() })));
+      const meta = this.logs.get(name);
+      meta?.entries.push(...entries.map((entry) => ({ ...entry, index: takeRecordId(meta) })));
     }
     this.materialize();
   }
@@ -536,7 +545,7 @@ export class PSEventLogProvider {
     const ts = new Date(this.now());
     if (!this.makeRoom(meta, ts)) return '';
     const entry: EventLogEntry = {
-      index: this.nextIndex(),
+      index: takeRecordId(meta),
       timeGenerated: ts,
       entryType,
       source,

@@ -63,6 +63,7 @@ function resolveOption(switchName: string): UserOption | null {
 }
 
 export interface NetUserContext {
+  promptedPassword?: () => string | null;
   hostname: string;
   userManager: WindowsUserManager;
   timezone?: string;
@@ -112,6 +113,8 @@ export function cmdNetUser(ctx: NetUserContext, args: string[]): string {
   const username = positional[0];
   if (!username) return 'The syntax of this command is:\n\nNET USER [username [password | *] [options]] [/DOMAIN]\n         username {password | *} /ADD [options] [/DOMAIN]\n         username [/DELETE] [/DOMAIN]';
 
+  const password = positional[1] === PROMPTED_PASSWORD ? ctx.promptedPassword?.() ?? '' : positional[1];
+
   const applyOptions = (): string => {
     for (const [option, value] of options) {
       const failure = ctx.userManager.setUserProperty(username, option, value);
@@ -125,7 +128,7 @@ export function cmdNetUser(ctx: NetUserContext, args: string[]): string {
       const invalid = ctx.userManager.validateUserOption(option, value);
       if (invalid) return netError(invalid);
     }
-    const failure = ctx.userManager.createUser(username, positional[1] || '');
+    const failure = ctx.userManager.createUser(username, password || '');
     if (failure) return netError(failure);
     const optionFailure = applyOptions();
     if (optionFailure) return optionFailure;
@@ -143,7 +146,7 @@ export function cmdNetUser(ctx: NetUserContext, args: string[]): string {
     const optionFailure = applyOptions();
     if (optionFailure) return optionFailure;
     if (positional.length >= 2) {
-      const failure = ctx.userManager.setUserProperty(username, 'password', positional[1]);
+      const failure = ctx.userManager.setUserProperty(username, 'password', password);
       if (failure) return netError(failure);
     }
     return 'The command completed successfully.';
@@ -151,6 +154,8 @@ export function cmdNetUser(ctx: NetUserContext, args: string[]): string {
 
   return formatUserDetails(ctx, username);
 }
+
+const PROMPTED_PASSWORD = '*';
 
 const NET_GROUP_SYNTAX = 'The syntax of this command is:\n\nNET GROUP [groupname [/COMMENT:"text"]] [/DOMAIN]\n          groupname {/ADD [/COMMENT:"text"] | /DELETE}  [/DOMAIN]\n          groupname username [...] {/ADD | /DELETE} [/DOMAIN]';
 const NET_GROUP_NOT_ON_DC = netErrorWithHelp(3515);

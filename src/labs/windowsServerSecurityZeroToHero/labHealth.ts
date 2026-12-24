@@ -83,9 +83,18 @@ const endOfPartFour = (lab: string): readonly TutorialStep[] => [...closedServer
   server('controle-du-lendemain', 'Get-Content C:\\Administration\\controle.txt', [/^Services modifies\s+:\s*$/m], { advanceMs: 86_400_000 }),
 ])];
 
+const endOfPartSix = (lab: string): readonly TutorialStep[] => [...endOfPartFour(lab), ...health(lab, [
+  server('audit', 'auditpol /get "/category:Detailed Tracking,Object Access"', [/^\s+File System\s+Success and Failure$/m, /^\s+Process Creation\s+Success$/m]),
+  server('journaux', 'Get-Content C:\\Administration\\controle.txt', [/^Audit modifie\s+:\s*$/m, /^Dernier envoi\s+: il y a \d+ minute/m]),
+  server('administrateurs', 'net localgroup Administrators', [/^adm-tech$/m], { forbids: [/support/] }),
+  server('trace', 'net user passage Un-simple-passage-1 /add\nnet user passage /delete', [/The command completed successfully/]),
+  linux('copie', 'SRV-SAUVEGARDE', `grep ' 4720 ' /var/log/distants/${ARPEGE.servers.windows}.log | grep -c 'passage'`, [/^1$/m], { advanceMs: 120_000 }),
+])];
+
 export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '00-cabinet.json': departure('00-cabinet'),
   '10-fin-de-la-partie-2.json': endOfPartTwo('10-fin-de-la-partie-2'),
   '17-fin-de-la-partie-3.json': endOfPartThree('17-fin-de-la-partie-3'),
   '21-fin-de-la-partie-4.json': endOfPartFour('21-fin-de-la-partie-4'),
+  '26-fin-de-la-partie-6.json': endOfPartSix('26-fin-de-la-partie-6'),
 };

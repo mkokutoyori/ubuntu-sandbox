@@ -108,17 +108,19 @@ Remarquez les trois essais. **Trois**, pas cinq : il connaissait notre limite de
 L'intrus avait donc trouvé le mot de passe du technicien ?
 :::
 
-Non, et c'est le plus joli indice de l'enquête. Cherchons toutes les ouvertures de session de `adm-tech` :
+Non, et c'est le plus joli indice de l'enquête. Cherchons les dernières ouvertures de session de `adm-tech`, réussies ou non :
 
 {{step:ch26-technicien}}
 
-Une réussite dans l'après-midi, trois échecs le soir, et **rien** ensuite. Or `adm-tech` agit quatre minutes plus tard. La seule explication : la session de l'après-midi n'avait jamais été fermée. L'intrus n'a pas forcé la porte, il a trouvé la chaise encore tiède.
+Trois échecs, trois **4625**, et ensuite **rien**. Pas un seul 4624. Or `adm-tech` agit quatre minutes plus tard. La seule explication : une session était déjà ouverte, celle que le technicien n'avait pas fermée l'après-midi. L'intrus n'a pas forcé la porte, il a trouvé la chaise encore tiède.
 
 #### 7. Les commandes
 
 {{step:ch26-programmes}}
 
-La ligne de commande vaut toutes les explications : la création, les pouvoirs, puis la gomme. On y lit même le mot de passe choisi pour `support`. L'inconvénient du chapitre 24 est devenu un avantage, et c'est exactement pour cela que ce fichier est illisible aux curieux.
+La ligne de commande vaut toutes les explications : une console élevée, la création du compte, puis ses pouvoirs. Dans le placard, l'UAC n'a rien arrêté : devant l'écran d'un administrateur, il suffit de répondre « oui ». On y lit même le mot de passe choisi pour `support`. L'inconvénient du chapitre 24 est devenu un avantage, et c'est exactement pour cela que ce fichier est illisible aux curieux.
+
+Il manque `wevtutil`. La gomme a emporté sa propre ligne, écrite juste avant l'effacement et pas encore envoyée. Le 1102 parle pour elle.
 
 #### 8. Prévu de revenir
 

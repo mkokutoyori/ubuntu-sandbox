@@ -147,7 +147,7 @@ import { askForElevation, elevationDemandOf, type ElevationAnswer, type Elevatio
 import { DoskeyTable } from './windows/cli/DoskeyTable';
 import { runPowerShellShim, createShimState, powerShellFileCall, powerShellInlineScript, powerShellProcessPolicy, type PsShimState } from './windows/PowerShellCmdShim';
 import { PSInterpreter, PSRuntimeError, createClientCmdletOverlay } from '@/powershell/interpreter/PSInterpreter';
-import { answeredOrStopped, NativeCommandNeedsAsync, translateNativeAnswer, nativeNotRecognized, quoteNativeArgument, type ReplayAwait, type StartedWork } from '@/powershell/nativeAsync';
+import { answeredOrStopped, NativeCommandNeedsAsync, PendingHostStep, translateNativeAnswer, nativeNotRecognized, quoteNativeArgument, type ReplayAwait, type StartedWork } from '@/powershell/nativeAsync';
 import { createWindowsPSProviders } from '@/powershell/providers/WindowsPSProviders';
 import { PROCESS_POLICY_VARIABLE, type ExecutionPolicy } from '@/powershell/executionPolicy';
 import { VpnPhonebook, type PhonebookScope } from './windows/vpnPhonebook';
@@ -181,7 +181,7 @@ import { moduleOfCommand, positionalParameterNames, pipelineParameterName, pipel
 import type { PipelineAuditPort } from './windows/PipelineAuditPort';
 import type { TranscriptPort } from './windows/TranscriptPort';
 import { WindowsShellSession } from './windows/shell/WindowsShellSession';
-import { WindowsUserManager, domainAccountNames, WELL_KNOWN_GROUP_SIDS } from './windows/WindowsUserManager';
+import { WindowsUserManager, domainAccountNames, isSystemAccount, WELL_KNOWN_GROUP_SIDS } from './windows/WindowsUserManager';
 import { WindowsSecurityAudit } from './windows/WindowsSecurityAudit';
 import { accountNameOf } from './windows/PrincipalName';
 import { createAuditIdentity, SYSTEM_SID, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
@@ -659,17 +659,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       try {
         return interpreter.resumeInteractive();
       } catch (e) {
-        if (await interpreter.settleAwaited(e)) continue;
-        if (!(e instanceof NativeCommandNeedsAsync)) {
-          if (e instanceof PSRuntimeError) return e.message;
-          throw e;
-        }
-        const answer = await this.runProgram(e.commandLine, e.stdin ?? undefined);
-        interpreter.provideNativeResult({
-          output: translateNativeAnswer(e.command, answer.output),
-          exitCode: answer.exitCode,
-          notRecognized: nativeNotRecognized(e.command, answer.output),
-        });
+        if (e instanceof PendingHostStep) await this.answerHostStep(interpreter, e);
+        else if (e instanceof PSRuntimeError) return e.message;
+        else throw e;
       }
     }
   }
@@ -6451,11 +6443,34 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const pid = WinSys.runScheduledProgram(task, this.procMgr, now);
     if (!task.command) return;
     const instanceId = this.logTaskLaunched(task, pid, trigger);
-    if (pid !== null && this.executePowerShellCommand(task.command, pid)) {
-      this.procMgr.killProcess(pid, true, true);
-      task.instance = undefined;
+    const runspace = pid === null ? null : this.powerShellRunspaceFor(task.command, pid);
+    if (runspace === null || pid === null) {
+      this.logTaskCompleted(task, instanceId);
+      return;
     }
-    this.logTaskCompleted(task, instanceId);
+    this.driveRunspace(runspace, () => this.enterTaskPrincipal(task), () => {
+      this.procMgr.killProcess(pid, true, true);
+      if (task.instance?.pid === pid) task.instance = undefined;
+      this.logTaskCompleted(task, instanceId);
+    });
+  }
+
+  private enterTaskPrincipal(task: WinSys.WinScheduledTask): () => void {
+    const principal = task.runAsUser ?? '';
+    const account = isSystemAccount(principal) ? principal : this.userMgr.getUser(principal.slice(principal.lastIndexOf('\\') + 1))?.name;
+    if (account === undefined) return () => undefined;
+    const { currentUser } = this.userMgr;
+    const { logonElevation, domainSession } = this;
+    if (account.toLowerCase() !== currentUser.toLowerCase()) {
+      this.userMgr.setCurrentUser(account);
+      this.domainSession = null;
+    }
+    this.logonElevation = isSystemAccount(account) || task.principal?.runLevel === 'Highest' ? 'full' : 'filtered';
+    return () => {
+      this.userMgr.currentUser = currentUser;
+      this.domainSession = domainSession;
+      this.logonElevation = logonElevation;
+    };
   }
 
   endScheduledTask(task: WinSys.WinScheduledTask): boolean {
@@ -6521,9 +6536,20 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return this.clockPort.monotonic() - this.bootMonotonicMs;
   }
 
+  private netUserPassword: string | null = null;
+
+  offerNetUserPassword(password: string): void { this.netUserPassword = password; }
+
+  private takeNetUserPassword(): string | null {
+    const typed = this.netUserPassword;
+    this.netUserPassword = null;
+    return typed;
+  }
+
   private netUserContext(): NetUserContext {
     return {
       hostname: this.hostname, userManager: this.userMgr, directoryStore: this.getDirectoryStore(), timezone: this.identity.timezone,
+      promptedPassword: () => this.takeNetUserPassword(),
       enumerated: (kind, target) => this.announceGroupEnumeration(kind, target, 'C:\\Windows\\System32\\net1.exe'),
     };
   }
@@ -6627,20 +6653,48 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
   }
 
-  private executePowerShellCommand(command: string, processId: number): boolean {
+  private powerShellRunspaceFor(command: string, processId: number): PSInterpreter | null {
     const [program = '', ...args] = splitCmdArgs(command.trim());
-    if (!/^(?:.*\\)?(?:powershell|pwsh)(?:\.exe)?$/i.test(program)) return false;
+    if (!/^(?:.*\\)?(?:powershell|pwsh)(?:\.exe)?$/i.test(program)) return null;
     const call = powerShellFileCall(args) ?? powerShellInlineScript(splitCmdArgs(command.trim(), true).slice(1));
-    if (call === null) return false;
+    if (call === null) return null;
     const processPolicy = powerShellProcessPolicy(args);
-    if ('error' in processPolicy) return true;
     const runspace = new PSInterpreter(
       createWindowsPSProviders(this), { edition: this.getWindowsEdition(), registry: this.cmdletOverlay },
     );
     runspace.setVariable('PID', processId);
+    if ('error' in processPolicy) return runspace;
     if (processPolicy.policy !== null) runspace.setVariable(PROCESS_POLICY_VARIABLE, processPolicy.policy);
-    runspace.executeInteractive(call);
-    return true;
+    runspace.beginInteractive(call);
+    return runspace;
+  }
+
+  private driveRunspace(runspace: PSInterpreter, enter: () => () => void, finished: () => void): void {
+    const leave = enter();
+    let pending: Promise<void> | null = null;
+    try {
+      runspace.resumeInteractive();
+    } catch (step) {
+      if (step instanceof PendingHostStep) pending = this.answerHostStep(runspace, step);
+    } finally {
+      if (pending === null) leave();
+    }
+    if (pending === null) {
+      finished();
+      return;
+    }
+    void pending.finally(leave).then(() => this.driveRunspace(runspace, enter, finished), finished);
+  }
+
+  private async answerHostStep(interpreter: PSInterpreter, step: PendingHostStep): Promise<void> {
+    if (await interpreter.settleAwaited(step)) return;
+    if (!(step instanceof NativeCommandNeedsAsync)) throw step;
+    const answer = await this.runProgram(step.commandLine, step.stdin ?? undefined);
+    interpreter.provideNativeResult({
+      output: translateNativeAnswer(step.command, answer.output),
+      exitCode: answer.exitCode,
+      notRecognized: nativeNotRecognized(step.command, answer.output),
+    });
   }
 
   /** `sc failure ... actions= run/<delay>` fires: a transient `powershell.exe`
@@ -6648,8 +6702,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private runRecoveryCommand(command: string): void {
     if (!command) return;
     const proc = this.procMgr.spawnProcess('powershell.exe', 620, 'NT AUTHORITY\\SYSTEM', { systemOwned: true });
-    this.executePowerShellCommand(command, proc.pid);
-    this.procMgr.killProcess(proc.pid, true, true);
+    const finished = (): void => { this.procMgr.killProcess(proc.pid, true, true); };
+    const runspace = this.powerShellRunspaceFor(command, proc.pid);
+    if (runspace === null) finished();
+    else this.driveRunspace(runspace, () => () => undefined, finished);
   }
 
   private cmdSysteminfoChecked(args: string[]): string {

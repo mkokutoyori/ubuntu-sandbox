@@ -31,6 +31,7 @@ import type { RemoteScript, RemoteStreamItem } from '@/powershell/runtime/PSRunt
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import { WinRmPowerShellShell } from '@/shell/adapters/WinRmPowerShellShell';
 import { MSTSC_COMMAND, launchRemoteDesktop, typedLinePrompt, type CredentialPrompt, type RemoteDesktopLaunch } from './RemoteDesktopLaunch';
+import { asksNetUserPassword, readNetUserPassword } from './NetUserPassword';
 import { launchRunasWindow, runasWindowRequest } from './RunasLaunch';
 import { openElevatedLaunch } from './ElevatedLaunch';
 import { PowerShellConsolePrograms, type ConsoleProgramOutcome } from './PowerShellConsolePrograms';
@@ -259,6 +260,10 @@ export class PowerShellSubShell implements ISubShell, ScriptHost {
     // cwd / env (terminal_gap.md §7.x).
     if (this.device instanceof WindowsPC) this.device.notePowerShellPrompt(this.getPrompt());
     const shown: string[] = [];
+    if (this.device instanceof WindowsPC && asksNetUserPassword(trimmed)
+      && !await readNetUserPassword(this.device, this.windowsPrompt(this.device, shown))) {
+      return { output: shown, exit: false, prompt: this.getPrompt() };
+    }
     if (this.device instanceof WindowsPC) this.device.attachElevationPrompt(this.windowsPrompt(this.device, shown));
     let progress = await this.inOwnSession(() => this.startCommand(effective + afterFinalBacktick));
     let consoleOutcome: ConsoleProgramOutcome | null = null;

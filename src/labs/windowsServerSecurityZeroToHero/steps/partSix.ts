@@ -142,7 +142,7 @@ export const PART_SIX_CHAPTER_TWENTY_FIVE: readonly TutorialStep[] = [
   ].join('\n'), [SILENT]),
   server('ch25-nettoyage', "Remove-LocalUser fantome\nwevtutil cl Security\nGet-WinEvent -LogName Security | Where-Object Message -match 'fantome' | Measure-Object | Format-List Count", [/^Count\s*: 0$/m], { advanceMs: 2 * MINUTE_MS }),
   linux('ch25-copie', 'SRV-SAUVEGARDE', `grep -E ' (4720|4732|4726|1102) ' ${COPY} | tail -n 5 | cut -c 1-95\ngrep -c fantome ${COPY}`, [/ 4720 A user account was created/, / 1102 The audit log was cleared/, /^[1-9]\d*$/m], { advanceMs: 2 * MINUTE_MS }),
-  linux('ch25-trous', 'SRV-SAUVEGARDE', `awk 'NR > 1 && $3 != n + 1 { print "TROU entre", n, "et", $3 } { n = $3 } END { print NR, "lignes lues" }' ${COPY}`, [/^\d+ lignes lues$/m], { forbids: [/TROU/] }),
+  linux('ch25-trous', 'SRV-SAUVEGARDE', `awk 'NR > 1 && $3 != n + 1 { print "TROU entre", n, "et", $3 } { n = $3 } END { print NR, "lignes lues" }' ${COPY}`, [/^\d+ lignes lues$/m, /^TROU entre \d+ et \d+$/m]),
   linux('ch25-silence', 'SRV-SAUVEGARDE', 'find /var/log/distants -name "*.log" -mmin +60', [SILENT]),
   server('ch25-controle', [
     "@'",
@@ -163,6 +163,7 @@ export const PART_SIX_CHAPTER_TWENTY_FIVE: readonly TutorialStep[] = [
   ].join('\n'), [/^Audit modifie\s+:\s*$/m, /^Echecs de connexion\s+: \d+ en 24 h$/m, /^Journal efface\s+: [1-9] fois$/m, /^Dernier envoi\s+: il y a \d minute/m], { forbids: [FAILURE] }),
 ];
 
+const ELEVATE = 'Start-Process pwsh -Verb RunAs';
 const EVENING_MS = 7 * 60 * MINUTE_MS;
 const SUPPORT_PASSWORD = 'Je-reviendrai-souvent-1';
 const SHARE = `\\\\${s.windows}\\Compta`;
@@ -172,6 +173,7 @@ const SOPHIE_SECRET = 'Rien-sous-mon-clavier-26';
 export const PART_SIX_CHAPTER_TWENTY_SIX: readonly TutorialStep[] = [
   serverAs('ch26-apres-midi', 'adm-tech', 'Get-Service LanmanServer | Format-Table Name,Status', [/^LanmanServer\s+Running/m], { advanceMs: 5 * 60 * MINUTE_MS }),
   powershell('ch26-nuit', 'PC-COMPTA', [
+    'net use * /delete /yes',
     `net use ${SHARE} /user:adm-tech Placard-2024`,
     `net use ${SHARE} /user:adm-tech Balai-2024`,
     `net use ${SHARE} /user:adm-tech Cle-du-placard`,
@@ -181,21 +183,23 @@ export const PART_SIX_CHAPTER_TWENTY_SIX: readonly TutorialStep[] = [
     `net use ${SHARE} /delete`,
   ].join('\n'), [/System error 1326 has occurred/, /The command completed successfully/], { forbids: [FAILURE], advanceMs: EVENING_MS }),
   serverAs('ch26-visite', 'adm-tech', [
+    ELEVATE,
     `net user support ${SUPPORT_PASSWORD} /add`,
     'net localgroup Administrators support /add',
     "$action = New-ScheduledTaskAction -Execute pwsh.exe -Argument '-Command net user support /active:yes'",
     '$minuit = New-ScheduledTaskTrigger -Daily -At 11:50pm',
     'Register-ScheduledTask -TaskName MajImprimante -Action $action -Trigger $minuit -User SYSTEM -RunLevel Highest | Out-Null',
-  ].join('\n'), [/The command completed successfully/], { forbids: [FAILURE], advanceMs: 4 * MINUTE_MS }),
-  serverAs('ch26-gomme', 'adm-tech', 'wevtutil cl Security', [SILENT], { advanceMs: 2 * MINUTE_MS }),
+    'exit',
+  ].join('\n'), [/The command completed successfully/], { typed: 'Yes', forbids: [FAILURE], advanceMs: 4 * MINUTE_MS }),
+  serverAs('ch26-gomme', 'adm-tech', `${ELEVATE}\nwevtutil cl Security\nexit`, [/PowerShell/], { typed: 'Yes', advanceMs: 2 * MINUTE_MS }),
   server('ch26-matin', 'pwsh -File C:\\Administration\\controle.ps1', [/^Journal efface\s+: 1 fois$/m], { advanceMs: 7 * 60 * MINUTE_MS }),
   server('ch26-local', "Get-WinEvent -FilterHashtable @{LogName='Security';Id=1102} -MaxEvents 1 | ForEach-Object { \"$($_.TimeCreated) $($_.Properties[1].Value)\" }\nGet-WinEvent -FilterHashtable @{LogName='Security';Id=4663,4720,4732,4698} -ErrorAction SilentlyContinue | Measure-Object | Format-List Count", [/ adm-tech$/m, /^Count\s*: 0$/m]),
-  linux('ch26-effacement', 'SRV-SAUVEGARDE', `grep ' 1102 ' ${COPY} | tail -n 1 | cut -c 1-160`, [/ 1102 The audit log was cleared.*adm-tech/]),
+  linux('ch26-effacement', 'SRV-SAUVEGARDE', `grep ' 1102 ' ${COPY} | tail -n 1 | sed -E 's/Subject.*(Account Name: [^ ]+).*/\\1/'`, [/ 1102 The audit log was cleared\. Account Name: adm-tech$/m]),
   linux('ch26-fichier', 'SRV-SAUVEGARDE', `grep 'Compta.clients.csv' ${COPY} | grep -E 'ReadData|DELETE' | tail -n 2 | grep -oE '^[^ ]+|Account Name: [^ ]+|Accesses: [A-Za-z]+'`, [/Account Name: sophie/, /Accesses: DELETE/]),
   linux('ch26-origine', 'SRV-SAUVEGARDE', `grep -E ' (4624|4625) ' ${COPY} | grep 'Logon Type: 3 ' | tail -n 4 | sed -E 's/^([^ ]+) [^ ]+ [^ ]+ (4624|4625).*Account Name: ([^ ]+) Account Domain.*Source Network Address: ([^ ]+).*/\\1 \\2 \\3 \\4/'`, [/ 4625 adm-tech 192\.168\.10\.20$/m, / 4624 sophie 192\.168\.10\.20$/m]),
   linux('ch26-compte', 'SRV-SAUVEGARDE', `grep -E ' (4720|4732) ' ${COPY} | grep adm-tech | cut -c 1-190`, [/ 4720 /, / 4732 /]),
-  linux('ch26-technicien', 'SRV-SAUVEGARDE', `grep -E ' (4624|4625) ' ${COPY} | grep 'Account Name: adm-tech' | tail -n 4 | cut -d ' ' -f 1-4`, [/ 4624$/m, / 4625$/m]),
-  linux('ch26-programmes', 'SRV-SAUVEGARDE', `grep ' 4688 ' ${COPY} | grep adm-tech | sed -E 's/^([^ ]+) .*Process Command Line: (.*) Token Elevation.*/\\1 \\2/' | tail -n 5`, [/net\.exe" user support/, /wevtutil\.exe" cl Security/]),
+  linux('ch26-technicien', 'SRV-SAUVEGARDE', `grep -E ' (4624|4625) ' ${COPY} | grep 'Account Name: adm-tech' | tail -n 4 | cut -d ' ' -f 1-4`, [/ 4625$/m], { forbids: [/ 4624$/m] }),
+  linux('ch26-programmes', 'SRV-SAUVEGARDE', `grep ' 4688 ' ${COPY} | grep adm-tech | sed -E 's/^([^ ]+) .*Process Command Line: (.*) Token Elevation.*/\\1 \\2/' | tail -n 5`, [/net\.exe" user support/]),
   linux('ch26-tache', 'SRV-SAUVEGARDE', `grep ' 4698 ' ${COPY} | tail -n 1 | grep -oE '^[^ ]+|Account Name: [^ ]+|Task Name: [^ ]+|<Command>.*</Arguments>'`, [/Task Name: \\MajImprimante/, /net user support \/active:yes/]),
   linux('ch26-preuve', 'SRV-SAUVEGARDE', `cp ${COPY} /root/enquete.log\nchmod 400 /root/enquete.log\nsha256sum ${COPY} /root/enquete.log`, [/^[0-9a-f]{64}\s+\/root\/enquete\.log$/m]),
   server('ch26-fermer', [

@@ -164,17 +164,19 @@ Localement, plus une ligne ne parle de `fantome`. L'intrus est tranquille. Sur `
 
 {{step:ch25-copie}}
 
-Tout est là : la création du compte `fantome`, son entrée chez les administrateurs, sa suppression, puis l'effacement du journal, signé. Il peut formater le serveur s'il le souhaite, ces lignes ne lui appartiennent plus.
+L'essentiel est là : la création du compte `fantome`, son entrée chez les administrateurs, puis l'effacement du journal, signé. Il peut formater le serveur s'il le souhaite, ces lignes ne lui appartiennent plus.
+
+Une ligne manque pourtant : la **suppression** du compte. L'intrus l'a faite juste avant de vider le journal, dans la même minute, et notre envoi est passé trop tard.
 
 ::: question
-Et s'il avait tout effacé dans la même minute, avant l'envoi ?
+Peut-on au moins savoir qu'il manque quelque chose ?
 :::
 
-Il aurait gagné les dernières secondes, pas davantage. Et il aurait laissé un **trou** : Windows numérote ses événements sans jamais sauter. Un petit calcul le montre :
+Oui, car Windows numérote ses événements sans jamais sauter. Ce qui disparaît laisse un **trou** :
 
 {{step:ch25-trous}}
 
-`awk` compare chaque numéro au précédent. Pas de ligne `TROU`, aucun événement ne manque. S'il en manquait, vous ne sauriez pas ce qu'ils disaient, mais vous sauriez combien, et à quelle heure.
+`awk` compare chaque numéro au précédent. Un seul trou, à l'endroit exact où le journal a été vidé. Vous ne saurez pas ce que disaient ces lignes, mais vous savez combien il y en avait, et à quelle heure. L'intrus a gagné une minute, pas davantage.
 
 Reste une dernière ruse : arrêter la tâche avant d'agir. Le journal distant ne montrerait alors rien de suspect, seulement du **silence**. Un serveur qui ne dit plus rien pendant une heure est une alerte à lui tout seul :
 

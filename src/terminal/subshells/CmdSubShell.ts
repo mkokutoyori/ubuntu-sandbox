@@ -12,6 +12,7 @@ import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
 import type { ISubShell, SubShellResult } from './ISubShell';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { MSTSC_COMMAND, launchRemoteDesktop, typedLinePrompt } from './RemoteDesktopLaunch';
+import { asksNetUserPassword, readNetUserPassword } from './NetUserPassword';
 import { launchRunasWindow, runasWindowRequest } from './RunasLaunch';
 
 export class CmdSubShell implements ISubShell {
@@ -82,6 +83,12 @@ export class CmdSubShell implements ISubShell {
       return { output: [], exit: false, prompt: this.getPrompt(), clearScreen: true };
     }
 
+    const typed: string[] = [];
+    if (this.device instanceof WindowsPC && asksNetUserPassword(trimmed)
+      && !await readNetUserPassword(this.device, typedLinePrompt(this.device, typed))) {
+      return { output: typed, exit: false, prompt: this.getPrompt() };
+    }
+
     // Execute via device's CMD interpreter
     try {
       const result = await (this.device as any).executeCmdCommand(trimmed);
@@ -90,7 +97,7 @@ export class CmdSubShell implements ISubShell {
         : [];
 
       return {
-        output,
+        output: [...typed, ...output],
         exit: false,
         prompt: this.getPrompt(),
       };
