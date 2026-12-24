@@ -1,11 +1,15 @@
-import { DependencyGraph, unitName } from '@/network/devices/linux/systemd/DependencyGraph';
+import { unitName, type DependencyKind } from '@/network/devices/linux/systemd/DependencyGraph';
+
+export interface OrderedUnits {
+  edges(unit: string, kind: Extract<DependencyKind, 'after' | 'before'>): readonly string[];
+}
 
 export interface OrderingResult {
   readonly order: string[];
   readonly cycle: string[] | null;
 }
 
-export function orderUnits(units: readonly string[], graph: DependencyGraph): OrderingResult {
+export function orderUnits(units: readonly string[], graph: OrderedUnits): OrderingResult {
   const members = new Set(units.map(unitName));
   const predecessors = new Map<string, Set<string>>();
   for (const unit of members) predecessors.set(unit, new Set());

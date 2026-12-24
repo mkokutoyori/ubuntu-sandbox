@@ -184,6 +184,13 @@ export class LinuxLogManager {
     }
   }
 
+  private journaldPid: number | null = null;
+
+  journaldStarted(pid: number | undefined): void {
+    this.journaldPid = pid ?? null;
+    this.journald.start();
+  }
+
   endJournal(): void {
     this.journald.stop();
   }
@@ -369,7 +376,7 @@ export class LinuxLogManager {
       bootId: () => this.bootId(),
       hostname: () => this.currentHostname(),
       probe: (pid) => this.probeFacts(pid),
-      journaldPid: () => null,
+      journaldPid: () => this.journaldPid,
       persistentStorage: () => this.persistentJournal(),
       filesystem: () => ({ sizeBytes: this.vfs.getCapacityBytes(), availableBytes: this.vfs.freeBytes() }),
       trustedClock: () => !this.seeding,
@@ -886,7 +893,7 @@ export class LinuxLogManager {
       this.addEntry({ priority: km.level, facility: FACILITY_NAMES.kern, unit: '', tag: 'kernel', message: km.msg, pid: 0, hostname: this.currentHostname() }, bt.getTime() + km.offset * 1000);
     }
 
-    this.journald.withStamp(bt.getTime() * 1000 + 2_000_000, () => this.journald.start());
+    this.journald.withStamp(bt.getTime() * 1000 + 2_000_000, () => this.journald.bind());
 
     this.addEntry({ priority: 6, facility: 3, unit: 'systemd', tag: 'systemd', message: systemdBootBanner(), pid: 1, hostname: this.currentHostname() }, bt.getTime() + 2_100);
 

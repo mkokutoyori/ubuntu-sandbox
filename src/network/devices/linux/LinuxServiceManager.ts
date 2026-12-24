@@ -2853,16 +2853,20 @@ export class LinuxServiceManager {
   }
 
   private startEnabledServices(): void {
-    this.reachTargetsBelowDefault();
-    const reached = new Set(this.dependencyGraph().activationClosure(this.defaultTarget()));
-    for (const u of socketsFirst([...this.units.values()], ({ name }) => name)) {
-      const wanted = u.enabled === 'enabled' ? this.isWantedAtBoot(u, reached) : u.enabled === 'static' && this.isWantedByDistribution(u, reached);
-      if (wanted && u.state !== 'active' && !u.name.endsWith('.target')) {
+    const reached = this.dependencyGraph().activationClosure(this.defaultTarget());
+    const wanted = [...this.units.values()].filter((u) => reached.has(unitName(u.name)) && u.name.endsWith('.target')
+      || (u.enabled === 'enabled' ? this.isWantedAtBoot(u, reached) : u.enabled === 'static' && this.isWantedByDistribution(u, reached)));
+    const names = socketsFirst(wanted.map((u) => unitName(u.name)), (name) => name);
+    const { order } = orderUnits(names, this.inspector().bootOrder());
+    for (const name of new Set([...order, ...names])) {
+      const u = this.unitNamed(name);
+      if (u === undefined || u.state === 'active') continue;
+      if (u.name.endsWith('.target')) this.activate(u);
+      else {
         this.startSocketsOf(u);
         this.startOne(u.name);
       }
     }
-    this.activateDefaultTarget();
   }
 
   private activateDefaultTarget(): void {

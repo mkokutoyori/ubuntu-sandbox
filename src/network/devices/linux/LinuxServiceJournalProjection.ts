@@ -96,6 +96,7 @@ export class LinuxServiceJournalProjection {
   private journalStarted(p: ServiceLifecyclePayload): void {
     if (p.deviceId !== this.deviceId) return;
     this.startJobs.delete(p.name);
+    if (p.name === 'systemd-journald') this.logManager.journaldStarted(p.mainPid);
     if (p.name === 'systemd-logind') for (const line of SEAT_LINES) this.logManager.logAuth('systemd-logind', line, p.mainPid, 'systemd-logind.service');
     this.journalJob(p, p.type === 'oneshot' ? 'Finished %s.' : wordingOf(p.name).started);
   }
