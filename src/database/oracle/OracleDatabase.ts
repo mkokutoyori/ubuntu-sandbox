@@ -55,6 +55,7 @@ import {
 } from './DbLinkSession';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 import { SecurityEngine } from './security/SecurityEngine';
+import type { SitePasswordFunction } from './security/PasswordVerifier';
 import { provisionPredefinedProfiles } from './security/classicProfiles';
 import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from './security/types';
 import { ADMINISTRATIVE_AUDIT_SESSION_ID, OracleSession, connectAuthenticationType, type AdministrativeRole, type AuthenticationMethod } from './security/OracleSession';
@@ -501,6 +502,24 @@ export class OracleDatabase implements SqlCommandHost {
     return INSTANCE_DOWN_LINES;
   }
 
+  private sitePasswordFunction(name: string): SitePasswordFunction {
+    const unit = this.storedUnits.get(`SYS.${name}`);
+    if (unit?.type !== 'FUNCTION') return { kind: 'missing' };
+    const takesThreeTexts = unit.parameters.length === 3 && unit.parameters.every(parameter => /CHAR/i.test(parameter.dataType));
+    if (!takesThreeTexts || unit.returnType?.toUpperCase() !== 'BOOLEAN') return { kind: 'invalid-signature' };
+    return {
+      kind: 'callable',
+      fault: candidate => {
+        try {
+          const answer = this.execScalarFunctionCall(this.executorWithoutSession(), name, [candidate.username, candidate.password, candidate.oldPassword ?? null]);
+          return answer.value === 'TRUE' ? null : '';
+        } catch (failure) {
+          return failure instanceof Error ? failure.message.split('\n')[0] : String(failure);
+        }
+      },
+    };
+  }
+
   executorWithoutSession(user = 'SYS'): OracleExecutor {
     return this.auditEvaluator(user);
   }
@@ -853,6 +872,10 @@ export class OracleDatabase implements SqlCommandHost {
     this.instance.onInstanceEvent(event => this.fireInstanceTriggers(event));
     this.instance.lockManager.setObjectIdResolver((schema, table) => this.catalog.objectIdOf(schema, table));
     this.securityEngine = new SecurityEngine(this.catalog);
+    this.securityEngine.setPasswordSite({
+      databaseName: () => this.instance.databaseName,
+      functionNamed: name => this.sitePasswordFunction(name),
+    });
     if (!shared) {
       this.catalog.setStoredUnitsProvider(() => this.getStoredUnits());
       this.catalog.setStoredUnitsDropper(schema => this.dropUnitsOfSchema(schema));
@@ -1017,8 +1040,12 @@ export class OracleDatabase implements SqlCommandHost {
         const storedPassword = this.catalog.getStoredPassword(authUser);
         let authResult = this.securityEngine.authenticate(authUser, password, this.catalog, storedPassword);
         if (!authResult.success && authResult.errorCode === 28001 && newPassword !== undefined && upperProxy === undefined) {
-          const changed = this.catalog.changeUserPassword(authUser, newPassword);
-          if (!changed.ok) failLogon(changed.errorCode ?? 28007, changed.error ?? ORACLE_ERRORS.ORA_01017);
+          try {
+            this.catalog.changeUserPassword(authUser, newPassword, password);
+          } catch (refusal) {
+            if (!(refusal instanceof OracleError)) throw refusal;
+            failLogon(oracleErrorCode(refusal.message), refusal.message);
+          }
           this.instance.getBus().publish({
             topic: 'oracle.user.activity',
             payload: {

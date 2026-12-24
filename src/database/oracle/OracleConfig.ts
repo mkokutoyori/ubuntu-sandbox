@@ -299,6 +299,7 @@ export const ORACLE_ERRORS = {
   ORA_00978: 'ORA-00978: nested group function without GROUP BY',
   ORA_30929: 'ORA-30929: ORDER SIBLINGS BY clause not allowed here',
   ORA_01428: "ORA-01428: argument '%s' is out of range",
+  ORA_07443: 'ORA-07443: function %s not found',
   ORA_06575: 'ORA-06575: Package or function %s is in an invalid state',
   ORA_01468: 'ORA-01468: a predicate may reference only one outer-joined table',
   ORA_32039: 'ORA-32039: recursive WITH clause must have column alias list',
@@ -798,7 +799,23 @@ export const ORACLE_ERRORS = {
   /** Password has expired */
   ORA_28009: 'ORA-28009: connection as SYS should be as SYSDBA or SYSOPER',
   ORA_28001: 'ORA-28001: the password has expired',
+  ORA_28003: 'ORA-28003: password verification for the specified password failed',
+  ORA_28004: 'ORA-28004: invalid argument for function specified in PASSWORD_VERIFY_FUNCTION %s',
   ORA_28007: 'ORA-28007: the password cannot be reused',
+  ORA_28008: 'ORA-28008: invalid old password',
+  ORA_28206: 'ORA-28206: password length less than %s bytes',
+  ORA_28207: 'ORA-28207: password contains the user name',
+  ORA_28208: 'ORA-28208: password contains the user name in reverse',
+  ORA_28209: 'ORA-28209: password contains the server name',
+  ORA_28210: 'ORA-28210: password too simple',
+  ORA_28211: 'ORA-28211: new password should differ from the old password by %s or more characters',
+  ORA_28212: 'ORA-28212: password must NOT contain a double-quotation',
+  ORA_28213: 'ORA-28213: password must contain %s or more letters',
+  ORA_28214: 'ORA-28214: password must contain %s or more uppercase characters',
+  ORA_28215: 'ORA-28215: password must contain %s or more lowercase characters',
+  ORA_28216: 'ORA-28216: password must contain %s or more digits',
+  ORA_28217: 'ORA-28217: password must contain %s or more special characters',
+  ORA_28221: 'ORA-28221: REPLACE not specified',
 
   // ── DDL Errors ──
   /** Cannot truncate table with FK references */

@@ -2382,7 +2382,11 @@ export abstract class BaseParser {
     const quota: { size: string; tablespace: string }[] = [];
 
     while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
-      if (this.matchKeyword('IDENTIFIED')) {
+      if (this.matchKeyword('NO')) {
+        this.expectKeyword('AUTHENTICATION');
+        authenticationKind = 'NONE';
+      }
+      else if (this.matchKeyword('IDENTIFIED')) {
         if (this.matchKeyword('BY')) {
           authenticationKind = 'PASSWORD';
           if (this.matchKeyword('VALUES')) {
