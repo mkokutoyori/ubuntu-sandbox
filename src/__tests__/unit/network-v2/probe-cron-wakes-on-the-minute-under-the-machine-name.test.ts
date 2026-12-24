@@ -1,7 +1,7 @@
 /*
  * Mesure : une ligne « 0 7 * * * » partait a 07:00:58, a la phase ou la machine avait demarre, et le courriel de cron
  * signait « Cron <root@Server1> » d'une machine renommee, le nom etant lu une fois au demarrage du demon. Debian cron
- * (cron.c) dort jusqu'au debut de la minute suivante et do_command.c appelle gethostname() a chaque courriel.
+ * (cron.c) dort jusqu'a une seconde apres le debut de la minute suivante et do_command.c appelle gethostname() a chaque courriel.
  * Les 2 cas tombent sur l'arbre parent.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -12,12 +12,12 @@ let clock: VirtualTimeScheduler;
 beforeEach(() => { clock = new VirtualTimeScheduler(); __setDefaultScheduler(clock); });
 
 describe('cron keeps the minute and the name of the machine', () => {
-  it('starts a job in the first second of the minute', async () => {
+  it('starts a job one second into the minute', async () => {
     const server = new LinuxServer('linux-server', 's');
     clock.advance(37_000);
     await server.executeCommand("echo '* * * * * root date +\\%S >> /tmp/seconds' > /etc/cron.d/seconds");
     for (let minute = 0; minute < 3; minute++) clock.advance(60_000);
-    expect((await server.executeCommand('cat /tmp/seconds')).trim().split('\n')).toEqual(['00', '00', '00']);
+    expect((await server.executeCommand('cat /tmp/seconds')).trim().split('\n')).toEqual(['01', '01', '01']);
   });
 
   it('signs its mail with the current host name', async () => {
