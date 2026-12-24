@@ -41,6 +41,19 @@ exactement comment `acl ipv6` a pu creer une liste IPv4 sans que rien
 ne le signale. Retire avec la refutation ci-dessus.
 
 
+## Routeur Cisco (IOS)
+
+### [ios] `interface range loopback 1 - 3` ne cree pas les loopbacks absentes
+La plage ouvre celles qui existent et refuse une borne inexistante (`% Invalid interface range.`). Les sous-interfaces, elles, sont creees, ce que
+l'exemple `interface range fastethernet0/0.11 - fastethernet0/0.60` de la reference MPLS dit en toutes lettres.
+**Bloque** : la reference du depot (Catalyst 9600) dit seulement « configure a range of loopback interfaces », sans dire si elle cree ;
+`www.cisco.com` repond 403 a un acces automatise. Il faut une capture, ou le PDF « Interface and Hardware Component Command Reference » dans `official_docs/`.
+
+### [ios] deux interfaces acceptent la meme adresse sans un mot
+**Mesure** : `ip address 10.0.0.1 255.255.255.0` sur Gi0/0 puis Gi0/1 : les deux la portent. Un vrai IOS refuse un reseau deja porte par une autre interface.
+**Bloque** : le texte exact, et surtout la regle quand l'autre interface est `shutdown` (refus a la frappe, ou au `no shutdown`), ne sont dans aucun
+document de `official_docs/` ; meme blocage 403 que ci-dessus.
+
 ## Diagnostic reseau
 
 ## Pare-feu FortiGate

@@ -132,6 +132,7 @@ export interface ArgumentSpec {
    * gestionnaire attend aussi l'adresse materielle.
    */
   readonly restMinWords?: number;
+  readonly restCompletePattern?: RegExp;
 }
 
 export interface ArgumentTypeDefinition {
