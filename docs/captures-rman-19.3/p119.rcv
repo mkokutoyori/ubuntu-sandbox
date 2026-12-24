@@ -1,0 +1,8 @@
+list archivelog from time "";
+list archivelog from time '';
+list archivelog until time "";
+crosscheck archivelog from time "";
+validate archivelog from time '';
+list backup completed after "";
+restore database until time "" preview;
+report obsolete recovery window of 0 days;

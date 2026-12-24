@@ -45,31 +45,38 @@ export function describeServerOutput(settings: ServerOutputSettings): string {
   return settings.enabled ? `serveroutput ON SIZE ${settings.size === null ? 'UNLIMITED' : settings.size} FORMAT ${settings.format}` : 'serveroutput OFF';
 }
 
-const wrapAtWords = (line: string, width: number): string[] => {
-  const out: string[] = [];
-  let rest = line;
+const piecesAtWords = (text: string, width: number): string[] => {
+  const pieces: string[] = [];
+  let rest = text.replace(/^ +/, '');
   while (rest.length > width) {
-    const cut = rest.lastIndexOf(' ', width);
-    if (cut <= 0) { out.push(rest.slice(0, width)); rest = rest.slice(width); continue; }
-    out.push(rest.slice(0, cut));
-    rest = rest.slice(cut + 1).trimStart();
+    const space = rest.lastIndexOf(' ', width);
+    const taken = space > 0 ? space : width;
+    pieces.push(rest.slice(0, taken));
+    rest = space > 0 ? rest.slice(taken).replace(/^ +/, '') : rest.slice(taken);
   }
-  out.push(rest);
-  return out;
+  return rest === '' ? pieces : [...pieces, rest];
 };
 
-export function formatServerOutput(lines: readonly string[], format: ServerOutputFormat, linesize: number): string[] {
-  const width = Math.max(1, linesize);
-  return lines.flatMap(raw => {
-    const line = raw.replace(/\s+$/, '');
-    if (format === 'WORD_WRAPPED') {
-      const trimmed = line.trim();
-      return trimmed === '' ? [] : wrapAtWords(trimmed, width);
-    }
-    if (format === 'TRUNCATED') return [line.slice(0, width)];
-    if (line.length <= width) return [line];
-    const pieces: string[] = [];
-    for (let at = 0; at < line.length; at += width) pieces.push(line.slice(at, at + width).replace(/\s+$/, ''));
-    return pieces;
-  });
+const piecesOfWidth = (text: string, width: number): string[] =>
+  Array.from({ length: Math.max(1, Math.ceil(text.length / width)) }, (_, index) => text.slice(index * width, (index + 1) * width));
+
+function printedPieces(text: string, format: ServerOutputFormat, width: number): string[] {
+  if (format === 'WORD_WRAPPED') return piecesAtWords(text, width);
+  return format === 'WRAPPED' ? piecesOfWidth(text, width) : [text.slice(0, width)];
+}
+
+export interface ServerOutputLayout {
+  readonly format: ServerOutputFormat;
+  readonly linesize: number;
+  readonly repeatsFinalBreaks: boolean;
+}
+
+export function formatServerOutput(lines: readonly string[], layout: ServerOutputLayout): string[] {
+  const width = Math.max(1, layout.linesize);
+  return lines.flatMap(text => {
+    const pieces = printedPieces(text, layout.format, width);
+    if (!layout.repeatsFinalBreaks || pieces.length === 0) return pieces;
+    const last = pieces[pieces.length - 1];
+    return [...pieces.slice(0, -1), last.replace(/\n+$/, breaks => breaks + breaks).slice(0, Math.max(width, last.length))];
+  }).flatMap(piece => piece.replace(/ +$/, '').split('\n'));
 }

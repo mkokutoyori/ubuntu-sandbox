@@ -109,9 +109,7 @@ export class BackupCommand implements IRmanCommand<void> {
     const rate = parallel ? undefined : channelRateBytes(channel.options);
     if (!parallel && opts.format === undefined && channel.format !== undefined) opts.format = channel.format;
 
-    // Tablespaces exclus via CONFIGURE EXCLUDE FOR TABLESPACE — appliqués
-    // automatiquement à BACKUP DATABASE / INCREMENTAL DATABASE.
-    const excluded = [...(cmdCtx.config?.snapshot().excludedTablespaces ?? [])];
+    const wholeDatabase = (job: RmanJob): RmanJob => JobBuilder.withoutTablespaces(job, excludedFromWholeDatabase(cmdCtx, all));
 
     const includesControlfile = opts.includeControlfile === true && !opts.asCopy && (this.mode === 'database' || this.mode === 'tablespace' || this.mode === 'datafile');
     const leadingControlfile = includesControlfile && !parallel;
@@ -128,7 +126,7 @@ export class BackupCommand implements IRmanCommand<void> {
     const grouped = (job: RmanJob): RmanJob => (filesPerSet !== undefined && filesPerSet > 0 && SET_GROUPING_MODES.has(this.mode) ? JobBuilder.withFilesPerSet(job, filesPerSet) : job);
     const throttled = (job: RmanJob): RmanJob => (rate !== undefined && !opts.asCopy ? JobBuilder.withRate(job, rate) : job);
     const placed = (job: RmanJob): RmanJob => (opts.destination === undefined ? job : JobBuilder.withDestination(job, opts.destination));
-    const compressing = (job: RmanJob): RmanJob => (job.params?.compressed === 'true' ? JobBuilder.withCompressionAlgorithm(job, configured?.compressionAlgorithm ?? 'BASIC') : job);
+    const compressing = (job: RmanJob): RmanJob => (job.params?.compressed === 'true' ? JobBuilder.withCompressionAlgorithm(job, cmdCtx.setCompressionAlgorithm?.value ?? configured?.compressionAlgorithm ?? 'BASIC') : job);
     const run = (job: RmanJob): Result<void, RmanError> => engine.run(compressing(placed(throttled(duplexed(grouped(sectioned(sized(joinedSystemFiles !== undefined ? (job.operation === 'BACKUP_ARCHIVELOG' ? job : JobBuilder.withSystemFiles(job, joinedSystemFiles)) : keepsLogs || systemSet ? JobBuilder.withBanner(job, { start: true, finish: false }) : leadingControlfile ? JobBuilder.withBanner(JobBuilder.continuingSet(job), { start: false, finish: true }) : job))))))));
     if (leadingControlfile) {
       opts.tag ??= RmanTag.generate(rmanWall(cmdCtx.ctx)).label;
@@ -147,7 +145,7 @@ export class BackupCommand implements IRmanCommand<void> {
     };
     switch (this.mode) {
       case 'database': {
-        result = withArchivedLogs(() => run(JobBuilder.backupDatabase({ ...opts, excludeTablespaces: excluded })));
+        result = withArchivedLogs(() => run(wholeDatabase(JobBuilder.backupDatabase(opts))));
         if (!result.ok) return result;
         break;
       }
@@ -193,7 +191,8 @@ export class BackupCommand implements IRmanCommand<void> {
         const scopeArg = args.slice(1).find(arg => arg !== undefined && arg.toUpperCase() !== 'CUMULATIVE' && /^[\w$#]+(?:\s*,\s*[\w$#]+)*$/.test(arg.trim()));
         const tablespaces = this.mode === 'incrementalTablespace' && scopeArg ? scopeArg.split(',').map(name => name.trim()) : undefined;
         const fileNos = this.mode === 'incrementalDatafile' && scopeArg ? scopeArg.split(',').map(no => Number(no.trim())) : undefined;
-        result = withArchivedLogs(() => run(JobBuilder.backupIncremental(requested, { ...clauseOpts, tablespaces, fileNos })));
+        const incremental = JobBuilder.backupIncremental(requested, { ...clauseOpts, tablespaces, fileNos });
+        result = withArchivedLogs(() => run(this.mode === 'incremental' ? wholeDatabase(incremental) : incremental));
         break;
       }
       case 'controlfile':
@@ -322,6 +321,10 @@ const SET_GROUPING_MODES: ReadonlySet<BackupMode> = new Set<BackupMode>(['databa
 export function copiesOf(text: string): number | undefined {
   const match = /\bCOPIES\s+(\d+)/i.exec(text);
   return match === null ? undefined : Number(match[1]);
+}
+
+export function excludedFromWholeDatabase(cmdCtx: Pick<RmanCommandContext, 'config'>, clauses = ''): ReadonlyArray<string> {
+  return /\bNOEXCLUDE\b/i.test(clauses) ? [] : [...(cmdCtx.config?.snapshot().excludedTablespaces ?? [])];
 }
 
 export function filesPerSetOf(text: string): number | undefined {

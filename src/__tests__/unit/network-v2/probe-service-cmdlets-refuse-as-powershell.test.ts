@@ -120,7 +120,7 @@ describe('the other refusals', () => {
   });
 
   it('a service that does not accept the stop control is refused by Stop()', async () => {
-    expect(await as('Administrator', 'Stop-Service winlogon')).toBe(
-      "Stop-Service: Service 'Windows Logon Application (winlogon)' cannot be stopped due to the following error: Cannot stop 'winlogon' service on computer '.'.");
+    expect(await as('Administrator', 'Stop-Service LSM')).toBe(
+      "Stop-Service: Service 'Local Session Manager (LSM)' cannot be stopped due to the following error: Cannot stop 'LSM' service on computer '.'.");
   });
 });

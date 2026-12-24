@@ -16,6 +16,7 @@ import type { CatalogRow, CatalogValue } from './records';
 export interface CatalogReading {
   records(table: string): readonly CatalogRow[];
   forgetBackupSet(bsKey: number): void;
+  forgetBackupPiece(bpKey: number): void;
   setPieceStatus(bpKey: number, status: string): void;
   setBackupSetKeep(bsKey: number, limit: KeepLimit, zone: string | undefined): void;
 }
@@ -46,9 +47,12 @@ export class CatalogedRepository implements IRmanCatalogRepository {
     return ok(undefined);
   }
 
-  deleteBackupSet(bsKey: number): Result<void, RmanError> {
-    if (this._isLocal(bsKey)) return this.local.deleteBackupSet(this._localSetKey(bsKey));
-    this.reading()?.forgetBackupSet(bsKey);
+  deleteBackupSet(bsKey: number, bpKeys?: ReadonlyArray<number>): Result<void, RmanError> {
+    const recorded = this._sets().find(candidate => candidate.bsKey === bsKey)?.pieces ?? [];
+    const doomed = recorded.filter(piece => bpKeys === undefined || bpKeys.includes(piece.key.bpKey));
+    if (this._isLocal(bsKey)) return this.local.deleteBackupSet(this._localSetKey(bsKey), bpKeys === undefined ? undefined : doomed.map(recidOf));
+    if (doomed.length === recorded.length) this.reading()?.forgetBackupSet(bsKey);
+    else for (const piece of doomed) this.reading()?.forgetBackupPiece(piece.key.bpKey);
     return ok(undefined);
   }
 

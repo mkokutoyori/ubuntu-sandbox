@@ -1,0 +1,25 @@
+{
+  "title": "Administrer et sécuriser une base Oracle, de zéro à héros",
+  "subtitle": "Tenir une base Oracle 19c au quotidien et la protéger, pas à pas, avec l'Hôtel des Trois Sapins",
+  "byline": "Un tutoriel Ubuntu Sandbox",
+  "footer": "Administrer et sécuriser une base Oracle, de zéro à héros",
+  "coverNote": "Tous les exercices se font dans le simulateur, à partir du lab labs/00-hotel.json",
+  "emblem": "emblem.svg",
+  "output": "oracle-administrer-securiser-de-zero-a-heros.pdf",
+  "chapters": [
+    "rendu/00-avant-propos.md",
+    "rendu/01-a-quoi-sert-un-dba.md",
+    "rendu/02-le-laboratoire.md",
+    "rendu/03-l-instance-et-la-base.md",
+    "rendu/04-sqlplus-sans-douleur.md",
+    "rendu/05-le-dictionnaire.md",
+    "rendu/06-demarrer-et-arreter.md",
+    "rendu/07-tp-l-etat-des-lieux.md",
+    "rendu/08-les-parametres.md",
+    "rendu/09-les-tablespaces.md",
+    "rendu/23-penser-comme-un-attaquant.md",
+    "rendu/24-les-comptes.md",
+    "rendu/25-les-profils.md",
+    "rendu/26-les-privileges.md"
+  ]
+}

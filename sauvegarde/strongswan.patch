@@ -1,0 +1,3131 @@
+diff --git a/TODO.md b/TODO.md
+index d567bb42d..a94bf7fd2 100644
+--- a/TODO.md
++++ b/TODO.md
+@@ -3245,31 +3245,42 @@ lignes d'etat ; une capture sur le WAN voit 2 datagrammes IKE.
+ reels (3 messages agressifs, transactions XAuth/mode-config, mode
+ rapide), ce qui touche les routeurs et le pare-feu qui le partagent.
+ 
+-### [strongswan] charon n'est qu'initiateur
+-Une offre IKE recue sur 500 est ignoree : le moteur ne repond que si une
+-carte de chiffrement est appliquee a une interface, et charon n'en pose
+-aucune. Une passerelle strongSwan (repondeur, `rightsourceip` et ses
+-reserves, `ipsec leases`, PSK agressif cote repondeur refuse par defaut
+-— `Aggressive Mode PSK disabled for security reasons`) n'est pas
+-construite.
+-**Mesure** : un routeur IOS qui initie vers un poste strongSwan en
+-`auto=add` n'obtient aucune reponse.
+-**Report** : la partie repondeur de `stroke_config`/`ike_cfg` (choix de
+-la connexion par adresses et identites) reste a porter.
+-
+-### [strongswan] verbes de `ipsec` non construits, certificat client, EAP autre que MSCHAPv2
+-`listalgs`, `listpubkeys`, `listcerts` et les autres `list*`, `listplugins`,
+-`listcounters`, `resetcounters`, `leases`, `down-srcip`, `stroke`,
+-`scepclient` et `pki` repondent « unknown command » alors que le vrai
+-script les connait. Une connexion `leftauth=pubkey` (le defaut d'`authby`)
+-s'arrete sur `no private key found for '...'` : `leftcert` et
+-`/etc/ipsec.d/private` ne sont pas lus. `leftauth=eap-mschapv2` (et `eap`)
++### [strongswan] un pair n'a qu'une CHILD_SA dans le moteur IKE partage
++`IPSecEngine` garde une seule SA IPsec par adresse de pair
++(`installIpsecSALocal` remplace la precedente) et un seul couple de
++selecteurs par SA. Une `leftsubnet=`/`rightsubnet=` a plusieurs reseaux
++n'installe donc que le premier, deux `conn` vers le meme pair se
++remplacent, un second `ipsec up` remplace la CHILD_SA au lieu d'en ajouter
++une, et `ipsec down 'nom{n}'` n'est pas construit. `keymat` donne aussi la
++meme cle aux deux sens, que `ip xfrm state` montre telle quelle.
++**Mesure** : `leftsubnet=10.1.0.0/24,10.4.0.0/24` ne monte que
++`10.1.0.0/24` dans `ipsec statusall`.
++**Report** : la negociation du moteur est en cours de reecriture dans une
++autre branche ; la base de SA par pair doit suivre ce chantier.
++
++### [xfrm] ce que le noyau Linux du simulateur refuse encore
++`ip xfrm` et le chemin de donnees sont ceux d'IPv4 et d'ESP. IPv6 repond
++« Address family not supported by protocol », `proto ah` et `proto comp`
++« Protocol not supported » (l'ICV d'AH est l'entree AH de ce fichier),
++`mark`, `if_id`, `ctx`, `coa`, `offload`, `output-mark`, `tfcpad`,
++`extra-flag`, `allocspi`, `policy set` et la cle GRE d'un selecteur
++« Operation not supported », et `-m policy --next` est une option
++inconnue. `type=passthrough|drop` de strongSwan n'installe pas de
++politique.
++**Mesure** : `ip xfrm state add src 2001:db8::1 ...` sort 2.
++**Report** : chacun demande sa brique (chemin IPv6 d'ESP, marque portee par
++le paquet jusqu'a la recherche de politique, interfaces xfrm).
++
++### [strongswan] verbes de `ipsec` non construits, EAP autre que MSCHAPv2
++`listalgs`, `listpubkeys`, `listcrls` et les autres `list*` que
++`listcerts`/`listcacerts`, `listplugins`, `listcounters`, `resetcounters`,
++`down-srcip`, `stroke`, `scepclient` et `pki` repondent « unknown command »
++alors que le vrai script les connait. `leftauth=eap-mschapv2` (et `eap`)
+ avec `rightauth=pubkey` est negocie depuis le 2026-12-17 (sonde
+ `probe-strongswan-eap-mschapv2-fortigate`) ; restent hors du chemin EAP :
+ les autres methodes (`eap-md5`, `eap-tls`, `eap-peap`, `eap-ttls`,
+ `eap-radius`), `rightauth=psk` avec un client EAP, et l'IKEv1 (refuses par
+-« configuration uses unsupported authentication »). `/etc/ipsec.d/cacerts`
+-n'est lu qu'en PEM (le DER des vrais `.der`/`.crt` ne l'est pas), aucune
++« configuration uses unsupported authentication »). Aucune
+ CRL de `/etc/ipsec.d/crls` n'est consultee (le statut d'un certificat est
+ toujours « not available »), et l'identite affichee d'une extremite
+ `%defaultroute` sans `leftid` est omise dans `statusall` la ou stroke
+@@ -3278,7 +3289,7 @@ borne a trois essais, faute de quoi `ipsec up` ne rendrait jamais la main.
+ **Mesure** : `sudo ipsec listalgs` repond `/usr/sbin/ipsec: unknown
+ command`, sortie 2.
+ **Report** : chacun demande sa brique (inventaire d'algorithmes du
+-moteur, cle privee et certificat client de charon, methodes EAP du moteur).
++moteur, methodes EAP du moteur).
+ 
+ ### [identite] `diagnose firewall auth list` ne rend pas la ligne `flag(...)`
+ Une vraie machine ecrit `flag(10): auth` ou `flag(30): radius idle` — un
+diff --git a/src/__tests__/support/linuxGatewayLab.ts b/src/__tests__/support/linuxGatewayLab.ts
+new file mode 100644
+index 000000000..3d77c5161
+--- /dev/null
++++ b/src/__tests__/support/linuxGatewayLab.ts
+@@ -0,0 +1,78 @@
++import { LinuxServer } from '@/network/devices/LinuxServer';
++import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
++import { Cable } from '@/network/hardware/Cable';
++import { IP_PROTO_ESP, type IPv4Packet } from '@/network/core/types';
++
++export interface LinuxGatewayLab {
++  readonly west: LinuxServer;
++  readonly westGateway: LinuxServer;
++  readonly eastGateway: LinuxServer;
++  readonly east: LinuxServer;
++  readonly wan: IPv4Packet[];
++}
++
++export async function type(device: LinuxServer, commands: readonly string[]): Promise<string[]> {
++  const outputs: string[] = [];
++  for (const command of commands) outputs.push(await device.executeCommand(command));
++  return outputs;
++}
++
++export async function linuxGatewayLab(): Promise<LinuxGatewayLab> {
++  const west = new LinuxServer('linux-server', 'WEST', 0, 0);
++  const westGateway = new LinuxServer('linux-server', 'GW-WEST', 100, 0);
++  const eastGateway = new LinuxServer('linux-server', 'GW-EAST', 200, 0);
++  const east = new LinuxServer('linux-server', 'EAST', 300, 0);
++  new Cable('west').connect(west.getPort('eth0')!, westGateway.getPort('eth1')!);
++  new Cable('wan').connect(westGateway.getPort('eth0')!, eastGateway.getPort('eth0')!);
++  new Cable('east').connect(eastGateway.getPort('eth1')!, east.getPort('eth0')!);
++  await type(west, ['sudo ip addr add 10.1.0.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 10.1.0.1']);
++  await type(east, ['sudo ip addr add 10.2.0.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 10.2.0.1']);
++  await type(westGateway, [
++    'sudo ip addr add 198.51.100.1/24 dev eth0', 'sudo ip addr add 10.1.0.1/24 dev eth1', 'sudo ip link set eth0 up', 'sudo ip link set eth1 up',
++    'sudo sysctl -w net.ipv4.ip_forward=1', 'sudo ip route add 10.2.0.0/24 via 198.51.100.2',
++  ]);
++  await type(eastGateway, [
++    'sudo ip addr add 198.51.100.2/24 dev eth0', 'sudo ip addr add 10.2.0.1/24 dev eth1', 'sudo ip link set eth0 up', 'sudo ip link set eth1 up',
++    'sudo sysctl -w net.ipv4.ip_forward=1', 'sudo ip route add 10.1.0.0/24 via 198.51.100.1',
++  ]);
++  const wan: IPv4Packet[] = [];
++  westGateway.getPort('eth0')!.attachTap(({ frame }) => {
++    const packet = frame.payload as IPv4Packet;
++    if (packet?.type === 'ipv4') wan.push(packet);
++  });
++  return { west, westGateway, eastGateway, east, wan };
++}
++
++export const isEsp = (packet: IPv4Packet): boolean => packet.protocol === IP_PROTO_ESP;
++
++export function simulatedClock(): VirtualTimeScheduler {
++  const scheduler = new VirtualTimeScheduler();
++  scheduler.setEpochOrigin(Date.UTC(2026, 11, 28, 7, 30));
++  __setDefaultScheduler(scheduler);
++  return scheduler;
++}
++
++export async function typeOnClock(clock: VirtualTimeScheduler, device: LinuxServer, command: string): Promise<string> {
++  let answer: string | undefined;
++  void device.executeCommand(command).then((output) => { answer = output; });
++  for (let step = 0; step < 600 && answer === undefined; step++) {
++    await new Promise((resolve) => { setTimeout(resolve, 0); });
++    if (answer === undefined) clock.advance(100);
++  }
++  if (answer === undefined) throw new Error(`no answer to ${command}`);
++  return answer;
++}
++
++export async function strongswan(gateway: LinuxServer, conf: readonly string[], secrets: readonly string[]): Promise<void> {
++  const file = (lines: readonly string[]): string => lines.map((line) => `'${line}'`).join(' ');
++  await type(gateway, [
++    'sudo apt install -y strongswan',
++    `printf '%s\\n' ${file(conf)} | sudo tee /etc/ipsec.conf`,
++    `printf '%s\\n' ${file(secrets)} | sudo tee /etc/ipsec.secrets`,
++    'sudo ipsec restart',
++  ]);
++}
++
++export async function charonLog(gateway: LinuxServer): Promise<string[]> {
++  return (await gateway.executeCommand("sudo grep 'charon:' /var/log/syslog")).split('\n').map((line) => line.replace(/^.*? charon: \d\d/, ''));
++}
+diff --git a/src/__tests__/unit/network-v2/probe-charon-answers-peers-like-strongswan-5-9-5.test.ts b/src/__tests__/unit/network-v2/probe-charon-answers-peers-like-strongswan-5-9-5.test.ts
+new file mode 100644
+index 000000000..8bd87c2af
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-charon-answers-peers-like-strongswan-5-9-5.test.ts
+@@ -0,0 +1,275 @@
++/*
++ * charon (strongSwan 5.9.5, Ubuntu 22.04) en passerelle : repondeur, pieges, reserves d'adresses, cles
++ * publiques, renouvellement et detection de pair mort.
++ *
++ * Mesure de depart : une offre IKE recue sur 500 restait sans reponse, un second `ipsec up` effacait les
++ * politiques des autres connexions, le trafic de transit n'etait jamais chiffre, et `leftauth=pubkey`
++ * s'arretait sur « no private key found ».
++ *
++ * L'AUTORITE : le source de strongSwan 5.9.5 : sa/ikev2/tasks/ike_init.c, ike_auth.c, child_create.c,
++ * child_delete.c, sa/ikev1/tasks/aggressive_mode.c, main_mode.c, quick_delete.c, authenticators
++ * psk_authenticator.c et pubkey_authenticator.c, sa/trap_manager.c, kernel/kernel_interface.c (reqid),
++ * plugins/kernel_netlink/kernel_netlink_ipsec.c (priorites, drapeaux, modeles), attributes/mem_pool.c,
++ * plugins/stroke/stroke_list.c, certificate_printer.c.
++ *
++ * Discrimination (sources remises au commit c67a52f4a) : les 13 cas tombent, tous montent un tunnel entre
++ * deux passerelles strongSwan, ce qu'aucune ne savait accepter. Les temoins sont internes a chaque cas : la
++ * cle juste monte la ou la fausse est refusee, le mode principal la ou l'agressif est refuse.
++ * « a child deleted by the peer » publie lui-meme les deux evenements du moteur dans l'ordre d'un pair
++ * IKEv1 (un DELETE par CHILD_SA, puis celui de l'IKE_SA) : c'est le contrat entre le moteur et charon.
++ */
++import { beforeEach, describe, expect, it } from 'vitest';
++import type { LinuxServer } from '@/network/devices/LinuxServer';
++import type { VirtualTimeScheduler } from '@/events/Scheduler';
++import { charonLog, isEsp, linuxGatewayLab, simulatedClock, strongswan, type, typeOnClock, type LinuxGatewayLab } from '../../support/linuxGatewayLab';
++
++const SUITE = ['ike=aes256-sha256-modp2048!', 'esp=aes256-sha256-modp2048!'];
++const WEST = { left: '198.51.100.1', leftsubnet: '10.1.0.0/24', right: '198.51.100.2', rightsubnet: '10.2.0.0/24' };
++const EAST = { left: '198.51.100.2', leftsubnet: '10.2.0.0/24', right: '198.51.100.1', rightsubnet: '10.1.0.0/24' };
++const SECRET = '198.51.100.1 198.51.100.2 : PSK "Seigle2026!"';
++
++const conn = (name: string, ends: Readonly<Record<string, string>>, options: readonly string[]): string[] =>
++  [`conn ${name}`, ...Object.entries(ends).map(([key, value]) => `  ${key}=${value}`), ...options.map(option => `  ${option}`)];
++const site = (ends: Readonly<Record<string, string>>, ...options: string[]): string[] =>
++  conn('site', ends, ['keyexchange=ikev2', 'authby=secret', ...SUITE, ...options]);
++
++let clock: VirtualTimeScheduler;
++let lab: LinuxGatewayLab;
++const on = (device: LinuxServer, command: string): Promise<string> => typeOnClock(clock, device, command);
++
++beforeEach(async () => {
++  clock = simulatedClock();
++  lab = await linuxGatewayLab();
++});
++
++describe('charon answers a peer', () => {
++  it('auto=add responds, logs the responder lines, and the hosts behind both gateways talk through ESP', async () => {
++    await strongswan(lab.eastGateway, site(EAST, 'auto=add'), [SECRET]);
++    await strongswan(lab.westGateway, site(WEST, 'auto=add'), [SECRET]);
++    const up = (await on(lab.westGateway, 'sudo ipsec up site')).split('\n');
++    expect(up.slice(0, 6)).toEqual([
++      'initiating IKE_SA site[1] to 198.51.100.2',
++      'selected proposal: IKE:AES_CBC_256/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048',
++      "authentication of '198.51.100.1' (myself) with pre-shared key",
++      'establishing CHILD_SA site{1}',
++      "authentication of '198.51.100.2' with pre-shared key successful",
++      'IKE_SA site[1] established between 198.51.100.1[198.51.100.1]...198.51.100.2[198.51.100.2]',
++    ]);
++    const log = await charonLog(lab.eastGateway);
++    expect(log.slice(0, 7)).toEqual([
++      '[IKE] 198.51.100.1 is initiating an IKE_SA',
++      '[CFG] selected proposal: IKE:AES_CBC_256/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048',
++      '[CFG] looking for peer configs matching 198.51.100.2[198.51.100.2]...198.51.100.1[198.51.100.1]',
++      "[CFG] selected peer config 'site'",
++      "[IKE] authentication of '198.51.100.1' with pre-shared key successful",
++      "[IKE] authentication of '198.51.100.2' (myself) with pre-shared key",
++      '[IKE] IKE_SA site[1] established between 198.51.100.2[198.51.100.2]...198.51.100.1[198.51.100.1]',
++    ]);
++    expect(await on(lab.west, 'ping -c 2 10.2.0.10')).toContain('2 received');
++    expect(await on(lab.east, 'ping -c 1 10.1.0.10')).toContain('1 received');
++    expect(lab.wan.filter(isEsp)).toHaveLength(6);
++    const status = await on(lab.eastGateway, 'sudo ipsec statusall');
++    expect(status).toMatch(/site\[1\]: IKEv2 SPIs: [0-9a-f]{16}_i [0-9a-f]{16}_r\*, pre-shared key reauthentication in/);
++    expect(status).toMatch(/site\{1\}: {2}INSTALLED, TUNNEL, reqid 1, ESP SPIs: [0-9a-f]{8}_i [0-9a-f]{8}_o/);
++    expect(status).toMatch(/MODP_2048, 252 bytes_i \(3 pkts, \ds ago\), 252 bytes_o \(3 pkts, \ds ago\), rekeying in/);
++    expect(await on(lab.eastGateway, 'ip route show table 220')).toContain('10.1.0.0/24 via 198.51.100.1 dev eth0 proto static src 10.2.0.1');
++  });
++
++  it('the SAD and the SPD are those of the tunnel, with the priorities of kernel_netlink_ipsec.c', async () => {
++    await strongswan(lab.eastGateway, site(EAST, 'auto=add'), [SECRET]);
++    await strongswan(lab.westGateway, site(WEST, 'auto=start'), [SECRET]);
++    const spis = /ESP SPIs: ([0-9a-f]{8})_i ([0-9a-f]{8})_o/.exec(await on(lab.westGateway, 'sudo ipsec status')) ?? [];
++    const states = (await on(lab.westGateway, 'sudo ip xfrm state')).split('\n');
++    expect(states.slice(0, 3)).toEqual([
++      'src 198.51.100.1 dst 198.51.100.2', `\tproto esp spi 0x${spis[2]} reqid 1 mode tunnel`, '\treplay-window 0 flag af-unspec',
++    ]);
++    expect(states.slice(6, 9)).toEqual([
++      'src 198.51.100.2 dst 198.51.100.1', `\tproto esp spi 0x${spis[1]} reqid 1 mode tunnel`, '\treplay-window 32 flag af-unspec',
++    ]);
++    expect(states[3]).toMatch(/^\tauth-trunc hmac\(sha256\) 0x[0-9a-f]{64} 128$/);
++    const policies = (await on(lab.westGateway, 'sudo ip xfrm policy')).split('\n');
++    expect(policies.slice(0, 6)).toEqual([
++      'src 10.1.0.0/24 dst 10.2.0.0/24 ', '\tdir out priority 375423 ',
++      '\ttmpl src 198.51.100.1 dst 198.51.100.2', `\t\tproto esp spi 0x${spis[2]} reqid 1 mode tunnel`,
++      'src 10.2.0.0/24 dst 10.1.0.0/24 ', '\tdir fwd priority 375423 ',
++    ]);
++    expect(policies.filter(line => line.startsWith('\tsocket '))).toHaveLength(8);
++    await on(lab.westGateway, 'sudo ipsec down site');
++    expect(await on(lab.westGateway, 'sudo ip xfrm state')).toBe('');
++    expect(await on(lab.westGateway, 'sudo ip xfrm policy list nosock')).toBe('');
++    expect(await on(lab.eastGateway, 'sudo ip xfrm state')).toBe('');
++  });
++
++  it('a transit packet that meets a trap raises the tunnel, only the first packet is lost', async () => {
++    await strongswan(lab.eastGateway, site(EAST, 'auto=add'), [SECRET]);
++    await strongswan(lab.westGateway, site(WEST, 'auto=route'), [SECRET]);
++    expect(await on(lab.west, 'ping -c 3 10.2.0.10')).toContain('2 received');
++    expect(await charonLog(lab.westGateway))
++      .toContain('[KNL] creating acquire job for policy 10.1.0.10/32[icmp/8] === 10.2.0.10/32[icmp] with reqid {1}');
++  });
++
++  it('a wrong key is refused on both sides in the words of psk_authenticator.c, an unknown peer has no IKE config', async () => {
++    await strongswan(lab.eastGateway, site(EAST, 'auto=add'), ['198.51.100.1 198.51.100.2 : PSK "autre"']);
++    await strongswan(lab.westGateway, site(WEST, 'auto=add'), [SECRET]);
++    expect(await on(lab.westGateway, 'sudo ipsec up site')).toContain('received AUTHENTICATION_FAILED notify error');
++    expect((await charonLog(lab.eastGateway)).at(-1)).toBe("[IKE] tried 1 shared key for '198.51.100.2' - '198.51.100.1', but MAC mismatched");
++    await strongswan(lab.eastGateway, site({ ...EAST, right: '198.51.100.77' }, 'auto=add'), [SECRET]);
++    expect(await on(lab.westGateway, 'sudo ipsec up site')).toContain('received NO_PROPOSAL_CHOSEN notify error');
++    expect((await charonLog(lab.eastGateway)).at(-1))
++      .toBe('[IKE] no IKE config found for 198.51.100.2...198.51.100.1, sending NO_PROPOSAL_CHOSEN');
++  });
++
++  it('PSK in aggressive mode is refused by default', async () => {
++    const old = (ends: Readonly<Record<string, string>>, ...options: string[]) => conn('site', ends, ['keyexchange=ikev1', 'authby=secret', 'auto=add', ...options]);
++    await strongswan(lab.eastGateway, old(EAST), [SECRET]);
++    await strongswan(lab.westGateway, old(WEST, 'aggressive=yes'), [SECRET]);
++    expect(await on(lab.westGateway, 'sudo ipsec up site')).toContain('received AUTHENTICATION_FAILED error notify');
++    expect((await charonLog(lab.eastGateway)).slice(-2)).toEqual([
++      '[IKE] 198.51.100.1 is initiating a Aggressive Mode IKE_SA', '[IKE] Aggressive Mode PSK disabled for security reasons',
++    ]);
++    await strongswan(lab.westGateway, old(WEST), [SECRET]);
++    expect(await on(lab.westGateway, 'sudo ipsec up site')).toContain("connection 'site' established successfully");
++    expect(await charonLog(lab.eastGateway)).toContain('[IKE] 198.51.100.1 is initiating a Main Mode IKE_SA');
++  });
++
++  it('right=%any with rightsourceip leases an address, ipsec leases shows it online then offline', async () => {
++    await strongswan(lab.eastGateway, conn('rw', { left: EAST.left, leftsubnet: EAST.leftsubnet, right: '%any', rightsourceip: '10.3.0.0/24' },
++      ['keyexchange=ikev2', 'authby=secret', 'auto=add']), [': PSK "rw"']);
++    await strongswan(lab.westGateway, conn('home', { leftid: 'carol@treval.fr', leftsourceip: '%config', right: WEST.right, rightsubnet: WEST.rightsubnet },
++      ['keyexchange=ikev2', 'authby=secret', 'auto=add']), [': PSK "rw"']);
++    expect(await on(lab.westGateway, 'sudo ipsec up home')).toContain('installing new virtual IP 10.3.0.1');
++    expect(await on(lab.westGateway, 'ping -c 1 10.2.0.10')).toContain('1 received');
++    expect(await on(lab.eastGateway, 'sudo ipsec leases'))
++      .toBe("Leases in pool '10.3.0.0/24', usage: 1/254, 1 online\n         10.3.0.1   online   'carol@treval.fr'");
++    await on(lab.westGateway, 'sudo ipsec down home');
++    expect(await on(lab.eastGateway, 'sudo ipsec leases')).toContain('1/254, 0 online');
++  });
++});
++
++describe('the life of a tunnel', () => {
++  it('the child is rekeyed before it expires, and traffic still passes after the first lifetime', async () => {
++    await strongswan(lab.eastGateway, site(EAST, 'auto=add'), [SECRET]);
++    await strongswan(lab.westGateway, site(WEST, 'auto=start'), [SECRET]);
++    const before = await on(lab.westGateway, 'sudo ip xfrm state');
++    clock.advance(3_700_000);
++    expect(await charonLog(lab.westGateway)).toContainEqual(expect.stringMatching(/^\[KNL\] creating rekey job for CHILD_SA ESP\/0x[0-9a-f]{8}\/198\.51\.100\.1$/));
++    expect(await on(lab.westGateway, 'sudo ip xfrm state')).not.toBe(before);
++    expect(await on(lab.west, 'ping -c 1 10.2.0.10')).toContain('1 received');
++  });
++
++  it('a child deleted by the peer is closed alone, then the DELETE of the IKE_SA takes the rest', async () => {
++    const old = (ends: Readonly<Record<string, string>>): string[] => conn('site', ends, ['keyexchange=ikev1', 'authby=secret', ...SUITE, 'auto=add']);
++    await strongswan(lab.eastGateway, old(EAST), [SECRET]);
++    await strongswan(lab.westGateway, old(WEST), [SECRET]);
++    await on(lab.westGateway, 'sudo ipsec up site');
++    const [, own, far] = /SPIs: ([0-9a-f]{8})_i ([0-9a-f]{8})_o/.exec(await on(lab.eastGateway, 'sudo ipsec status')) ?? [];
++    const ref = { deviceId: lab.eastGateway.id, peerIp: '198.51.100.1', reason: 'peer' as const };
++    lab.eastGateway.getBus().publish({ topic: 'ipsec.sa.deleted', payload: { ...ref, spiInbound: Number.parseInt(own, 16) } });
++    expect((await charonLog(lab.eastGateway)).slice(-2)).toEqual([
++      `[IKE] received DELETE for ESP CHILD_SA with SPI ${far}`,
++      `[IKE] closing CHILD_SA site{1} with SPIs ${own}_i (0 bytes) ${far}_o (0 bytes) and TS 10.2.0.0/24 === 10.1.0.0/24`,
++    ]);
++    expect(await on(lab.eastGateway, 'sudo ipsec status')).toContain('(1 up, 0 connecting)');
++    expect(await on(lab.eastGateway, 'sudo ip xfrm state')).toBe('');
++    lab.eastGateway.getBus().publish({ topic: 'ipsec.ike.sa-deleted', payload: ref });
++    expect((await charonLog(lab.eastGateway)).at(-2)).toBe('[IKE] received DELETE for IKE_SA site[1]');
++    expect(await on(lab.eastGateway, 'sudo ipsec status')).toContain('(0 up, 0 connecting)');
++  });
++
++  it('a transfer larger than the MTU crosses the tunnel, and a host behind it learns the reduced path MTU', async () => {
++    await strongswan(lab.eastGateway, site(EAST, 'auto=add'), [SECRET]);
++    await strongswan(lab.westGateway, site(WEST, 'auto=start'), [SECRET]);
++    await on(lab.east, 'sudo apt install -y nginx; seq 1 5000 | sudo tee /var/www/html/big.txt > /dev/null; sudo systemctl start nginx');
++    expect((await on(lab.west, 'curl -s http://10.2.0.10/big.txt | wc -c')).trim()).toBe('23893');
++    expect((await on(lab.westGateway, 'curl -s http://10.2.0.10/big.txt | wc -c')).trim()).toBe('23893');
++    expect(await on(lab.west, 'ping -c 2 -M do -s 1460 10.2.0.10')).toMatch(/Frag needed and DF set \(mtu = \d+\)/);
++    expect(lab.wan.filter(packet => !isEsp(packet) && packet.protocol !== 17)).toEqual([]);
++  });
++
++  it('dpdaction=restart declares the silent peer dead and brings the tunnel back with keyingtries=%forever', async () => {
++    await strongswan(lab.eastGateway, site(EAST, 'auto=add'), [SECRET]);
++    await strongswan(lab.westGateway, site(WEST, 'auto=start', 'dpdaction=restart', 'dpddelay=30', 'keyingtries=%forever'), [SECRET]);
++    await on(lab.eastGateway, 'sudo ip link set eth0 down');
++    clock.advance(300_000);
++    expect(await on(lab.westGateway, 'sudo ipsec status')).toContain('(0 up, 0 connecting)');
++    expect(await charonLog(lab.westGateway)).toContain('[IKE] restarting CHILD_SA site');
++    await on(lab.eastGateway, 'sudo ip link set eth0 up');
++    clock.advance(400_000);
++    expect(await on(lab.westGateway, 'sudo ipsec status')).toContain('(1 up, 0 connecting)');
++  });
++});
++
++describe('several connections and public keys', () => {
++  it('two connections with their own suites stay up together', async () => {
++    const third = lab.east;
++    const extra = { left: '198.51.100.1', right: '10.2.0.10' };
++    await type(third, ['sudo ip route add 198.51.100.0/24 via 10.2.0.1']);
++    await strongswan(lab.eastGateway, site(EAST, 'auto=add'), [SECRET]);
++    await strongswan(third, conn('host', { left: '10.2.0.10', right: '198.51.100.1' },
++      ['keyexchange=ikev1', 'authby=secret', 'ike=aes128-sha1-modp1536!', 'esp=aes128-sha1!', 'auto=add']), ['10.2.0.10 198.51.100.1 : PSK "deux"']);
++    await strongswan(lab.westGateway, [
++      ...site({ ...WEST, rightsubnet: '10.9.0.0/24' }, 'auto=add'),
++      ...conn('host', extra, ['keyexchange=ikev1', 'authby=secret', 'ike=aes128-sha1-modp1536!', 'esp=aes128-sha1!', 'auto=add']),
++    ], [SECRET, '198.51.100.1 10.2.0.10 : PSK "deux"']);
++    await on(lab.eastGateway, "sudo sed -i 's/leftsubnet=10.2.0.0/leftsubnet=10.9.0.0/' /etc/ipsec.conf; sudo ipsec restart");
++    expect(await on(lab.westGateway, 'sudo ipsec up site')).toContain('established successfully');
++    expect(await on(lab.westGateway, 'sudo ipsec up host')).toContain('established successfully');
++    const status = await on(lab.westGateway, 'sudo ipsec statusall');
++    expect(status).toContain('Security Associations (2 up, 0 connecting):');
++    expect(status).toContain('site[1]: IKE proposal: AES_CBC_256/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048');
++    expect(status).toContain('host[2]: IKE proposal: AES_CBC_128/HMAC_SHA1_96/PRF_HMAC_SHA1/MODP_1536');
++    expect(await on(third, 'sudo ipsec status')).toContain('(1 up, 0 connecting)');
++  });
++
++  describe('leftauth=pubkey', () => {
++    const DN = (name: string): string => `C=FR, O=Treval, CN=${name}.treval.fr`;
++    const signed = (ends: Readonly<Record<string, string>>, own: string, peer: string): string[] =>
++      conn('site', ends, ['keyexchange=ikev2', 'leftauth=pubkey', 'rightauth=pubkey', ...SUITE, `leftcert=${own}.crt`, `rightid="${DN(peer)}"`, 'auto=add']);
++
++    beforeEach(async () => {
++      const issue = (name: string): string[] => [
++        `openssl genrsa -out /root/${name}.pem 2048`,
++        `openssl req -new -key /root/${name}.pem -subj "/C=FR/O=Treval/CN=${name}.treval.fr" -out /root/${name}.csr`,
++        `openssl x509 -req -in /root/${name}.csr -CA /root/ca.crt -CAkey /root/ca.key -CAcreateserial -days 365 -out /root/${name}.crt`,
++      ];
++      for (const gateway of [lab.westGateway, lab.eastGateway]) await type(gateway, ['sudo apt install -y strongswan']);
++      await type(lab.westGateway, [
++        'openssl req -x509 -newkey rsa:2048 -nodes -keyout /root/ca.key -out /root/ca.crt -days 3650 -subj "/C=FR/O=Treval/CN=AC Treval"',
++        ...issue('west'), ...issue('east'),
++      ]);
++      const install = async (gateway: LinuxServer, name: string): Promise<void> => {
++        for (const [from, to] of [['ca.crt', 'cacerts/ca.crt'], [`${name}.crt`, `certs/${name}.crt`], [`${name}.pem`, `private/${name}.pem`]]) {
++          const text = await lab.westGateway.executeCommand(`cat /root/${from}`);
++          await gateway.executeCommand(`printf '%s\\n' '${text}' | sudo tee /etc/ipsec.d/${to}`);
++        }
++      };
++      await install(lab.westGateway, 'west');
++      await install(lab.eastGateway, 'east');
++    });
++
++    it('certificates and keys of /etc/ipsec.d authenticate both ends, listcerts shows the private key', async () => {
++      await strongswan(lab.eastGateway, signed(EAST, 'east', 'west'), [': RSA east.pem']);
++      await strongswan(lab.westGateway, signed(WEST, 'west', 'east'), [': RSA west.pem']);
++      const up = await on(lab.westGateway, 'sudo ipsec up site');
++      expect(up).toContain(`authentication of '${DN('west')}' (myself) with RSA signature successful`);
++      expect(up).toContain(`authentication of '${DN('east')}' with RSA signature successful`);
++      expect(up).toContain(`established between 198.51.100.1[${DN('west')}]...198.51.100.2[${DN('east')}]`);
++      expect(await charonLog(lab.eastGateway)).toContain(`[IKE] received end entity cert "${DN('west')}"`);
++      expect(await on(lab.west, 'ping -c 1 10.2.0.10')).toContain('1 received');
++      const listing = await on(lab.westGateway, 'sudo ipsec listcerts');
++      expect(listing).toContain(`\nList of X.509 End Entity Certificates\n\n  subject:  "${DN('west')}"\n  issuer:   "C=FR, O=Treval, CN=AC Treval"`);
++      expect(listing).toContain('  pubkey:    RSA 2048 bits, has private key');
++      expect(await on(lab.westGateway, 'sudo ipsec listcacerts')).toContain('  flags:     CA self-signed ');
++    });
++
++    it('a rightid that the certificate does not carry is refused by each side in turn', async () => {
++      await strongswan(lab.eastGateway, signed(EAST, 'east', 'west'), [': RSA east.pem']);
++      await strongswan(lab.westGateway, signed(WEST, 'west', 'autre'), [': RSA west.pem']);
++      expect(await on(lab.westGateway, 'sudo ipsec up site')).toContain(`constraint check failed: identity '${DN('autre')}' required `);
++      await strongswan(lab.eastGateway, signed(EAST, 'east', 'autre'), [': RSA east.pem']);
++      await strongswan(lab.westGateway, signed(WEST, 'west', 'east'), [': RSA west.pem']);
++      expect(await on(lab.westGateway, 'sudo ipsec up site')).toContain('received AUTHENTICATION_FAILED notify error');
++      expect(await charonLog(lab.eastGateway)).toContain(`[CFG] constraint check failed: identity '${DN('autre')}' required `);
++    });
++  });
++});
+diff --git a/src/__tests__/unit/network-v2/probe-linux-xfrm-forwards-and-prints-like-iproute2-5-15.test.ts b/src/__tests__/unit/network-v2/probe-linux-xfrm-forwards-and-prints-like-iproute2-5-15.test.ts
+new file mode 100644
+index 000000000..e803fb297
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-linux-xfrm-forwards-and-prints-like-iproute2-5-15.test.ts
+@@ -0,0 +1,200 @@
++/*
++ * Le SAD, le SPD et le chemin de donnees xfrm d'une passerelle Linux, et ce que `ip xfrm` en imprime.
++ *
++ * Mesure de depart : `ip xfrm state add` rangeait des chaines que rien ne lisait, `ip xfrm state` seul
++ * imprimait l'usage, la liste tronquait les cles, et un paquet de transit partait en clair quelle que soit
++ * la politique posee.
++ *
++ * L'AUTORITE : iproute2 v5.15.0 (ip/ipxfrm.c, xfrm_state.c, xfrm_policy.c, xfrm_monitor.c, lib/utils.c) pour
++ * les textes, les refus et les sorties 1/2/255 ; iptables 1.8.7 (extensions/libxt_policy.c) pour `-m policy` ;
++ * la configuration du noyau 5.15.0-130 d'Ubuntu (CONFIG_XFRM_SUB_POLICY=n, donc aucun `ptype main`).
++ *
++ * Discrimination (sources remises au commit c67a52f4a) : 15 cas, 13 tombent. Passent des deux cotes :
++ *  - « witness: without any policy » : temoin, il prouve le laboratoire ;
++ *  - « a source rewritten by MASQUERADE » : non-regression, avant le correctif rien n'etait jamais chiffre.
++ */
++import { beforeEach, describe, expect, it } from 'vitest';
++import { IP_PROTO_ICMP } from '@/network/core/types';
++import type { VirtualTimeScheduler } from '@/events/Scheduler';
++import { isEsp, linuxGatewayLab, simulatedClock, type, typeOnClock, type LinuxGatewayLab } from '../../support/linuxGatewayLab';
++
++const CIPHER_KEY = `0x${'11'.repeat(32)}`;
++const DIGEST_KEY = `0x${'22'.repeat(32)}`;
++const WEST_TO_EAST = 'src 198.51.100.1 dst 198.51.100.2';
++const EAST_TO_WEST = 'src 198.51.100.2 dst 198.51.100.1';
++
++const state = (path: string, spi: string, extra = '', cipherKey = CIPHER_KEY): string =>
++  `sudo ip xfrm state add ${path} proto esp spi ${spi} reqid 1 mode tunnel auth sha256 ${DIGEST_KEY} enc 'cbc(aes)' ${cipherKey}${extra}`;
++const policy = (selector: string, direction: string, path: string): string =>
++  `sudo ip xfrm policy add ${selector} dir ${direction} tmpl ${path} proto esp reqid 1 mode tunnel`;
++const OUT_WEST = 'src 10.1.0.0/24 dst 10.2.0.0/24';
++const OUT_EAST = 'src 10.2.0.0/24 dst 10.1.0.0/24';
++
++async function handMadeTunnel(lab: LinuxGatewayLab, eastCipherKey = CIPHER_KEY): Promise<string[]> {
++  return [
++    ...await type(lab.westGateway, [
++      state(WEST_TO_EAST, '0x1001'), state(EAST_TO_WEST, '0x1002', ' replay-window 32'),
++      policy(OUT_WEST, 'out', WEST_TO_EAST), policy(OUT_EAST, 'fwd', EAST_TO_WEST), policy(OUT_EAST, 'in', EAST_TO_WEST),
++    ]),
++    ...await type(lab.eastGateway, [
++      state(WEST_TO_EAST, '0x1001', '', eastCipherKey), state(EAST_TO_WEST, '0x1002', '', eastCipherKey),
++      policy(OUT_EAST, 'out', EAST_TO_WEST), policy(OUT_WEST, 'fwd', WEST_TO_EAST), policy(OUT_WEST, 'in', WEST_TO_EAST),
++    ]),
++  ];
++}
++
++let clock: VirtualTimeScheduler;
++let lab: LinuxGatewayLab;
++const pingEast = (): Promise<string> => typeOnClock(clock, lab.west, 'ping -c 1 10.2.0.10');
++
++beforeEach(async () => {
++  clock = simulatedClock();
++  lab = await linuxGatewayLab();
++});
++
++describe('a tunnel laid by hand between two Linux gateways', () => {
++  it('witness: without any policy the two LANs reach each other in clear', async () => {
++    expect(await pingEast()).toContain('1 received');
++    expect(lab.wan.some(isEsp)).toBe(false);
++    expect(lab.wan.filter(packet => packet.protocol === IP_PROTO_ICMP)).toHaveLength(2);
++  });
++
++  it('forwarded traffic is encapsulated both ways and the clear packet never reaches the WAN', async () => {
++    expect((await handMadeTunnel(lab)).filter(output => output !== '')).toEqual([]);
++    expect(await pingEast()).toContain('1 received');
++    expect(lab.wan.map(packet => `${packet.sourceIP} ${packet.destinationIP} ${packet.protocol}`)).toEqual([
++      '198.51.100.1 198.51.100.2 50', '198.51.100.2 198.51.100.1 50',
++    ]);
++  });
++
++  it('the hexadecimal keys drive the cipher: another key on the far side loses the packet', async () => {
++    await handMadeTunnel(lab, `0x${'33'.repeat(32)}`);
++    expect(await pingEast()).toContain('0 received');
++    expect(lab.wan.filter(isEsp)).toHaveLength(1);
++  });
++
++  it('a clear packet that an inbound policy covers is dropped', async () => {
++    await type(lab.westGateway, [policy(OUT_EAST, 'fwd', EAST_TO_WEST)]);
++    expect(await pingEast()).toContain('0 received');
++    expect(lab.wan.filter(packet => packet.protocol === IP_PROTO_ICMP)).toHaveLength(2);
++    await type(lab.westGateway, ['sudo ip xfrm policy flush']);
++    expect(await pingEast()).toContain('1 received');
++  });
++
++  it('a decapsulated packet without a fwd policy is refused, as the kernel does', async () => {
++    await handMadeTunnel(lab);
++    await type(lab.eastGateway, ['sudo ip xfrm policy delete src 10.1.0.0/24 dst 10.2.0.0/24 dir fwd']);
++    expect(await pingEast()).toContain('0 received');
++  });
++
++  it('a policy without its state drops the packet instead of sending it in clear', async () => {
++    await handMadeTunnel(lab);
++    await type(lab.westGateway, ['sudo ip xfrm state flush']);
++    expect(await pingEast()).toContain('0 received');
++    expect(lab.wan).toEqual([]);
++  });
++
++  it('a source rewritten by MASQUERADE no longer matches the policy and leaves in clear', async () => {
++    await handMadeTunnel(lab);
++    await type(lab.westGateway, ['sudo iptables -t nat -A POSTROUTING -o eth0 -j MASQUERADE']);
++    await pingEast();
++    expect(lab.wan.filter(isEsp)).toEqual([]);
++    expect(lab.wan[0]?.sourceIP.toString()).toBe('198.51.100.1');
++  });
++});
++
++describe('ip xfrm prints what ipxfrm.c of iproute2 5.15 prints', () => {
++  beforeEach(async () => { await handMadeTunnel(lab); });
++
++  it('state list', async () => {
++    await pingEast();
++    expect((await lab.westGateway.executeCommand('sudo ip xfrm state')).split('\n')).toEqual([
++      'src 198.51.100.2 dst 198.51.100.1',
++      '\tproto esp spi 0x00001002 reqid 1 mode tunnel',
++      '\treplay-window 32 ',
++      `\tauth-trunc hmac(sha256) ${DIGEST_KEY} 96`,
++      `\tenc cbc(aes) ${CIPHER_KEY}`,
++      '\tanti-replay context: seq 0x1, oseq 0x0, bitmap 0x00000001',
++      '\tsel src 0.0.0.0/0 dst 0.0.0.0/0 ',
++      'src 198.51.100.1 dst 198.51.100.2',
++      '\tproto esp spi 0x00001001 reqid 1 mode tunnel',
++      '\treplay-window 0 ',
++      `\tauth-trunc hmac(sha256) ${DIGEST_KEY} 96`,
++      `\tenc cbc(aes) ${CIPHER_KEY}`,
++      '\tanti-replay context: seq 0x0, oseq 0x1, bitmap 0x00000000',
++      '\tsel src 0.0.0.0/0 dst 0.0.0.0/0 ',
++    ]);
++  });
++
++  it('policy list, newest first', async () => {
++    expect((await lab.westGateway.executeCommand('sudo ip xfrm policy')).split('\n').slice(0, 4)).toEqual([
++      'src 10.2.0.0/24 dst 10.1.0.0/24 ', '\tdir in priority 0 ',
++      '\ttmpl src 198.51.100.2 dst 198.51.100.1', '\t\tproto esp reqid 1 mode tunnel',
++    ]);
++    expect(await lab.westGateway.executeCommand('sudo ip xfrm policy list dir out')).toContain('src 10.1.0.0/24 dst 10.2.0.0/24 \n\tdir out priority 0 ');
++  });
++
++  it('-s adds sizes, lifetimes and counters', async () => {
++    await pingEast();
++    const text = await lab.westGateway.executeCommand('sudo ip -s xfrm state get src 198.51.100.2 dst 198.51.100.1 proto esp spi 0x1002');
++    expect(text).toContain('\tproto esp spi 0x00001002(4098) reqid 1(0x00000001) mode tunnel\n\treplay-window 32 seq 0x00000000 flag  (0x00000000)');
++    expect(text).toContain(`enc cbc(aes) ${CIPHER_KEY} (256 bits)`);
++    expect(text).toContain('\tlifetime config:\n\t  limit: soft (INF)(bytes), hard (INF)(bytes)');
++    expect(text).toMatch(/\tlifetime current:\n\t {2}84\(bytes\), 1\(packets\)\n\t {2}add 2026-12-28 07:30:0\d use 2026-12-28 07:30:0\d/);
++    expect(text).toContain('\tstats:\n\t  replay-window 0 replay 0 failed 0');
++  });
++
++  it('count, flush, and the refusals of ip and of the kernel with their exit status', async () => {
++    const answer = (command: string): Promise<string> => lab.westGateway.executeCommand(`${command}; echo $?`);
++    expect(await lab.westGateway.executeCommand('sudo ip xfrm state count')).toBe('\t SAD count 2');
++    expect(await lab.westGateway.executeCommand('sudo ip xfrm policy count')).toBe('\t SPD IN  1 OUT 1 FWD 1');
++    expect(await answer(state(WEST_TO_EAST, '0x1001'))).toBe('RTNETLINK answers: File exists\n2');
++    expect(await answer('sudo ip xfrm state add src 192.0.2.1 dst 192.0.2.2 proto esp spi 5 enc aes 0x11')).toBe('RTNETLINK answers: Invalid argument\n2');
++    expect(await answer('sudo ip xfrm state add src 192.0.2.1 dst 192.0.2.2 proto esp spi 5 enc rot13 0x11')).toBe('RTNETLINK answers: Function not implemented\n2');
++    expect(await answer('sudo ip xfrm state add src 192.0.2.1')).toBe('Error: argument "XFRM-PROTO" is required\n255');
++    expect(await answer('sudo ip xfrm state zorglub')).toBe('Command "zorglub" is unknown, try "ip xfrm state help".\n255');
++    expect(await answer('sudo ip xfrm state delete dst 192.0.2.2 proto esp spi 5')).toBe('RTNETLINK answers: No such process\n2');
++    expect(await answer('sudo ip xfrm state flush')).toMatch(/^\n?0$/);
++    expect(await lab.westGateway.executeCommand('sudo ip xfrm state')).toBe('');
++  });
++
++  it('a state whose hard limit is reached leaves the SAD', async () => {
++    await type(lab.westGateway, ['sudo ip xfrm state flush', state(WEST_TO_EAST, '0x1001', ' limit time-hard 60')]);
++    clock.advance(59_000);
++    expect(await lab.westGateway.executeCommand('sudo ip xfrm state count')).toBe('\t SAD count 1');
++    clock.advance(2_000);
++    expect(await lab.westGateway.executeCommand('sudo ip xfrm state count')).toBe('\t SAD count 0');
++  });
++
++  it('ip xfrm monitor shows an addition and a flush', async () => {
++    const seen: string[] = [];
++    const stop = lab.westGateway.monitorXfrm(['SA'], { stats: false, oneline: false }, (block) => { seen.push(block); });
++    await type(lab.westGateway, [state('src 192.0.2.1 dst 192.0.2.2', '7'), 'sudo ip xfrm state flush', 'sudo ip xfrm policy flush']);
++    stop();
++    expect(seen.map(block => block.split('\n')[0])).toEqual(['src 192.0.2.1 dst 192.0.2.2', 'Flushed state proto 0']);
++  });
++});
++
++describe('iptables -m policy (libxt_policy.c 1.8.7) tells tunnelled traffic from clear traffic in FORWARD', () => {
++  beforeEach(async () => {
++    await type(lab.westGateway, [
++      'sudo iptables -P FORWARD DROP',
++      'sudo iptables -A FORWARD -s 10.2.0.0/24 -m policy --dir in --pol ipsec --proto esp -j ACCEPT',
++      'sudo iptables -A FORWARD -d 10.2.0.0/24 -m policy --dir out --pol ipsec --mode tunnel --tunnel-dst 198.51.100.2 -j ACCEPT',
++    ]);
++  });
++
++  it('the clear packet is dropped, the tunnelled one passes', async () => {
++    expect(await pingEast()).toContain('0 received');
++    await handMadeTunnel(lab);
++    expect(await pingEast()).toContain('1 received');
++  });
++
++  it('listing, saving and the missing --dir', async () => {
++    expect(await lab.westGateway.executeCommand('sudo iptables -L FORWARD -n')).toContain('policy match dir in pol ipsec proto 50');
++    expect(await lab.westGateway.executeCommand('sudo iptables -S FORWARD'))
++      .toContain('-A FORWARD -d 10.2.0.0/24 -m policy --dir out --pol ipsec --mode tunnel --tunnel-dst 198.51.100.2 -j ACCEPT');
++    expect(await lab.westGateway.executeCommand('sudo iptables -A INPUT -m policy --pol ipsec -j ACCEPT'))
++      .toContain('policy match: neither --dir in nor --dir out specified');
++  });
++});
+diff --git a/src/network/devices/linux/ipsec/CharonCertificates.ts b/src/network/devices/linux/ipsec/CharonCertificates.ts
+new file mode 100644
+index 000000000..9acd484be
+--- /dev/null
++++ b/src/network/devices/linux/ipsec/CharonCertificates.ts
+@@ -0,0 +1,99 @@
++import { sha1 } from '@/crypto/hash';
++import { encodeSubjectPublicKeyInfo, colonSeparatedHex, subjectKeyIdentifierOf } from '../../../pki/der/X509Der';
++import type { PkiPublicKey } from '../../../pki/PkiKeyPair';
++import type { X509Certificate } from '../../../pki/X509Certificate';
++import { strongswanDn } from './StrongswanCredentials';
++
++export interface ListedCertificate {
++  readonly certificate: X509Certificate;
++  readonly hasPrivateKey: boolean;
++}
++
++export interface CertificatePrinting {
++  readonly nowMs: number;
++  readonly clockText: (epochMs: number) => string;
++  readonly delta: (seconds: number) => string;
++}
++
++export type CertificateCaption = 'X.509 End Entity Certificate' | 'X.509 CA Certificate';
++
++const EXTENDED_USAGE_FLAGS: readonly (readonly [RegExp, string])[] = Object.freeze([
++  [/^(ocspSigning|OCSPSigning)$/, 'ocspSigning'], [/^serverAuth$/, 'serverAuth'], [/^clientAuth$/, 'clientAuth'],
++]);
++
++const lowerHex = (text: string): string => text.toLowerCase();
++
++function keyText(key: PkiPublicKey): string {
++  if (key.algorithm === 'ecdsa') return 'ECDSA 256 bits';
++  if (key.algorithm === 'ed25519') return 'ED25519 256 bits';
++  const modulus = (key.material.split(':')[1] ?? '').replace(/^0+/, '');
++  const leading = Number.parseInt(modulus[0] ?? '0', 16);
++  return `RSA ${modulus.length * 4 - Math.clz32(leading) + 28} bits`;
++}
++
++function serialText(serial: string): string {
++  const digits = serial.replace(/[^0-9a-f]/gi, '').replace(/^(00)+(?=..)/, '');
++  return ((digits.length % 2 === 1 ? `0${digits}` : digits).toLowerCase().match(/../g) ?? []).join(':');
++}
++
++function flagsOf(certificate: X509Certificate): string[] {
++  const extensions = certificate.extensions;
++  return [
++    ...(extensions?.basicConstraints?.cA ? ['CA'] : []),
++    ...(extensions?.keyUsage?.includes('cRLSign') ? ['CRLSign'] : []),
++    ...EXTENDED_USAGE_FLAGS.filter(([usage]) => extensions?.extKeyUsage?.some(name => usage.test(name))).map(([, flag]) => flag),
++    ...(certificate.subject === certificate.issuer ? ['self-signed'] : []),
++  ];
++}
++
++function certificateLines({ certificate, hasPrivateKey }: ListedCertificate, printing: CertificatePrinting): string[] {
++  const { extensions, notBefore, notAfter, publicKey } = certificate;
++  const remaining = (epochMs: number): string => printing.delta((epochMs - printing.nowMs) / 1000);
++  const alternatives = (extensions?.subjectAltName ?? []).map(name => name.replace(/^(DNS|IP|email|URI):/, ''));
++  const flags = flagsOf(certificate);
++  const lines = [
++    `  subject:  "${strongswanDn(certificate.subject)}"`,
++    `  issuer:   "${strongswanDn(certificate.issuer)}"`,
++    `  validity:  not before ${printing.clockText(notBefore)}, `
++      + (printing.nowMs < notBefore ? `not valid yet (valid in ${remaining(notBefore)})` : 'ok'),
++    `             not after  ${printing.clockText(notAfter)}, `
++      + (printing.nowMs > notAfter ? `expired (${remaining(notAfter)} ago)` : `ok (expires in ${remaining(notAfter)})`),
++    `  serial:    ${serialText(certificate.serialNumber)}`,
++  ];
++  if (alternatives.length > 0) lines.push(`  altNames:  ${alternatives.join(', ')}`);
++  if (flags.length > 0) lines.push(`  flags:     ${flags.map(flag => `${flag} `).join('')}`);
++  (extensions?.crlDistributionPoints ?? []).forEach((uri, index) => {
++    lines.push(index === 0 ? `  CRL URIs:  ${uri}` : `           ${uri}`);
++  });
++  (extensions?.authorityInfoAccess ?? []).filter(access => access.method === 'OCSP').forEach((access, index) => {
++    lines.push(index === 0 ? `  OCSP URIs: ${access.uri}` : `           ${access.uri}`);
++  });
++  if (extensions?.basicConstraints?.pathLenConstraint !== undefined) {
++    lines.push(`  pathlen:   ${extensions.basicConstraints.pathLenConstraint}`);
++  }
++  if (extensions?.authorityKeyIdentifier?.keyid !== undefined) {
++    lines.push(`  authkeyId: ${lowerHex(extensions.authorityKeyIdentifier.keyid)}`);
++  }
++  if (extensions?.subjectKeyIdentifier !== undefined) lines.push(`  subjkeyId: ${lowerHex(extensions.subjectKeyIdentifier)}`);
++  lines.push(
++    `  pubkey:    ${keyText(publicKey)}${hasPrivateKey ? ', has private key' : ''}`,
++    `  keyid:     ${lowerHex(colonSeparatedHex(sha1(encodeSubjectPublicKeyInfo(publicKey))))}`,
++    `  subjkey:   ${lowerHex(subjectKeyIdentifierOf(publicKey))}`,
++  );
++  return lines;
++}
++
++function groupedByIssuer(certificates: readonly ListedCertificate[]): ListedCertificate[] {
++  const unique = certificates.filter((listed, index) =>
++    certificates.findIndex(other => other.certificate.signature === listed.certificate.signature) === index);
++  const issuers = [...new Set(unique.map(listed => listed.certificate.issuer))];
++  return issuers.flatMap(issuer => unique.filter(listed => listed.certificate.issuer === issuer));
++}
++
++export function certificateListing(
++  caption: CertificateCaption, certificates: readonly ListedCertificate[], printing: CertificatePrinting,
++): string {
++  const shown = groupedByIssuer(certificates);
++  if (shown.length === 0) return '';
++  return ['', `List of ${caption}s`, ...shown.flatMap(listed => ['', ...certificateLines(listed, printing)])].join('\n');
++}
+diff --git a/src/network/devices/linux/ipsec/CharonKernel.ts b/src/network/devices/linux/ipsec/CharonKernel.ts
+new file mode 100644
+index 000000000..08d2cc211
+--- /dev/null
++++ b/src/network/devices/linux/ipsec/CharonKernel.ts
+@@ -0,0 +1,199 @@
++import type { IPAddress, IPv4Packet } from '../../../core/types';
++import { UDP_PORT_IKE_NAT_T } from '../../../core/types';
++import type { IPSecEngine } from '../../../ipsec/IPSecEngine';
++import type { CryptoMapEntry, IPSec_SA } from '../../../ipsec/IPSecTypes';
++import { algorithmsOfKeys } from '../xfrm/XfrmAlgorithms';
++import { countersOfSa } from '../xfrm/StaticSaCarrier';
++import type { XfrmDatabase } from '../xfrm/XfrmDatabase';
++import {
++  ANY_ADDRESS, ANY_SELECTOR, NO_LIMITS,
++  type XfrmCarrier, type XfrmDirection, type XfrmMode, type XfrmPolicy, type XfrmSealed, type XfrmState, type XfrmStateFlag,
++} from '../xfrm/XfrmTypes';
++import { TrafficSelector, xfrmSelectorOf } from './TrafficSelector';
++
++const PRIORITY_BASE = 200000;
++const PREFIX_BIT_WEIGHT = 512;
++const REPLAY_WINDOW = 32;
++
++export interface ChildEndpoints {
++  readonly local: TrafficSelector;
++  readonly remote: TrafficSelector;
++  readonly localHost: IPAddress;
++  readonly peer: IPAddress;
++  readonly mode: XfrmMode;
++  readonly reqid: number;
++}
++
++export interface InstalledPolicies {
++  readonly endpoints: ChildEndpoints;
++  readonly trap: boolean;
++  readonly spiOut: number;
++}
++
++export interface ChildLifetime {
++  readonly rekeySeconds: number;
++  readonly lifeSeconds: number;
++}
++
++export interface SourceRouting {
++  addRoute(endpoints: ChildEndpoints, source: IPAddress): void;
++  removeRoute(remote: TrafficSelector): void;
++  sourceFor(endpoints: ChildEndpoints): IPAddress | null;
++}
++
++function priorityOf(endpoints: ChildEndpoints, trap: boolean): number {
++  return 2 * PRIORITY_BASE - (endpoints.local.prefix + endpoints.remote.prefix) * PREFIX_BIT_WEIGHT - (trap ? 0 : 1);
++}
++
++export class ReqidAllocator {
++  private counter = 0;
++  private readonly released: number[] = [];
++  private readonly entries = new Map<string, { readonly reqid: number; references: number }>();
++
++  acquire(local: TrafficSelector, remote: TrafficSelector): number {
++    const key = `${local}|${remote}`;
++    let entry = this.entries.get(key);
++    if (entry === undefined) {
++      entry = { reqid: this.released.shift() ?? ++this.counter, references: 0 };
++      this.entries.set(key, entry);
++    }
++    entry.references++;
++    return entry.reqid;
++  }
++
++  release(reqid: number): void {
++    for (const [key, entry] of this.entries) {
++      if (entry.reqid !== reqid) continue;
++      entry.references--;
++      if (entry.references > 0) return;
++      this.entries.delete(key);
++      this.released.push(reqid);
++      return;
++    }
++  }
++}
++
++export class IkeSaCarrier implements XfrmCarrier {
++  constructor(
++    private readonly engine: IPSecEngine, private readonly sa: IPSec_SA, private readonly direction: 'in' | 'out',
++    private readonly entry: CryptoMapEntry, private readonly egress: string,
++  ) {}
++
++  seal(packet: IPv4Packet): XfrmSealed {
++    this.engine.lastEncapICMP = null;
++    const packets = this.engine.processOutbound(packet, this.egress, this.entry) ?? [];
++    return { packets, pathMtu: packets.length > 0 ? null : this.engine.lastEncapICMP?.mtu ?? null };
++  }
++
++  open(outer: IPv4Packet): IPv4Packet | null {
++    return this.engine.processInboundESP(outer);
++  }
++
++  counters() {
++    return countersOfSa(this.sa, this.direction);
++  }
++}
++
++export class CharonKernel {
++  readonly reqids = new ReqidAllocator();
++  private readonly mappings = new Map<string, InstalledPolicies[]>();
++
++  constructor(private readonly xfrm: XfrmDatabase, private readonly routing: SourceRouting) {}
++
++  installPolicies(endpoints: ChildEndpoints, trap: boolean, spiOut: number): InstalledPolicies {
++    const installed: InstalledPolicies = { endpoints, trap, spiOut };
++    const key = this.keyOf(endpoints);
++    const mapped = this.mappings.get(key) ?? [];
++    const position = mapped.findIndex(other => priorityOf(other.endpoints, other.trap) >= priorityOf(endpoints, trap));
++    mapped.splice(position === -1 ? mapped.length : position, 0, installed);
++    this.mappings.set(key, mapped);
++    if (mapped[0] === installed) this.program(installed);
++    return installed;
++  }
++
++  removePolicies(installed: InstalledPolicies): void {
++    const key = this.keyOf(installed.endpoints);
++    const mapped = this.mappings.get(key) ?? [];
++    const wasEffective = mapped[0] === installed;
++    const remaining = mapped.filter(other => other !== installed);
++    if (remaining.length === mapped.length) return;
++    if (remaining.length > 0) {
++      this.mappings.set(key, remaining);
++      if (wasEffective) this.program(remaining[0]);
++      return;
++    }
++    this.mappings.delete(key);
++    const { local, remote, mode } = installed.endpoints;
++    for (const direction of this.directions(mode)) {
++      const selector = direction === 'out' ? xfrmSelectorOf(local, remote) : xfrmSelectorOf(remote, local);
++      const policy = this.xfrm.findPolicy(direction, selector);
++      if (policy !== undefined) this.xfrm.deletePolicy(policy);
++    }
++    if (mode !== 'tunnel') return;
++    this.routing.removeRoute(remote);
++    const heir = [...this.mappings.values()].map(others => others[0]).find(other => other.endpoints.remote.toString() === remote.toString());
++    if (heir !== undefined) this.routeFor(heir.endpoints);
++  }
++
++  installStates(
++    engine: IPSecEngine, sa: IPSec_SA, endpoints: ChildEndpoints, entry: CryptoMapEntry, egress: string, lifetime: ChildLifetime,
++  ): XfrmState[] {
++    const flags: ReadonlySet<XfrmStateFlag> = new Set(endpoints.mode === 'tunnel' ? ['af-unspec'] : []);
++    const stateFor = (direction: 'in' | 'out'): XfrmState => ({
++      source: direction === 'in' ? endpoints.peer : endpoints.localHost,
++      destination: direction === 'in' ? endpoints.localHost : endpoints.peer,
++      spi: (direction === 'in' ? sa.spiIn : sa.spiOut) >>> 0,
++      mode: endpoints.mode, reqid: endpoints.reqid, replayWindow: direction === 'in' ? REPLAY_WINDOW : 0, flags,
++      algorithms: algorithmsOfKeys(sa.cryptoKeys),
++      selector: endpoints.mode === 'tunnel' ? { ...ANY_SELECTOR, specified: false }
++        : direction === 'in' ? xfrmSelectorOf(endpoints.remote, endpoints.local) : xfrmSelectorOf(endpoints.local, endpoints.remote),
++      encapsulation: sa.natT
++        ? { sourcePort: UDP_PORT_IKE_NAT_T, destinationPort: UDP_PORT_IKE_NAT_T, originalAddress: ANY_ADDRESS } : null,
++      limits: { ...NO_LIMITS, softAddSeconds: lifetime.rekeySeconds, hardAddSeconds: lifetime.lifeSeconds },
++      sequence: 0,
++      carrier: new IkeSaCarrier(engine, sa, direction, entry, egress),
++    });
++    const states = [stateFor('in'), stateFor('out')];
++    for (const state of states) this.xfrm.addState(state);
++    return states;
++  }
++
++  removeStates(states: readonly XfrmState[]): void {
++    for (const state of states) this.xfrm.deleteState(state);
++  }
++
++  private keyOf(endpoints: ChildEndpoints): string {
++    return `${endpoints.local}|${endpoints.remote}`;
++  }
++
++  private directions(mode: XfrmMode): XfrmDirection[] {
++    return mode === 'tunnel' ? ['in', 'fwd', 'out'] : ['in', 'out'];
++  }
++
++  private program(installed: InstalledPolicies): void {
++    const { local, remote, localHost, peer, mode, reqid } = installed.endpoints;
++    const tunnelled = mode === 'tunnel';
++    for (const direction of this.directions(mode)) {
++      const outbound = direction === 'out';
++      const policy: Omit<XfrmPolicy, 'index'> = {
++        direction, socket: false, selectorFamily: 'inet', action: 'allow', flags: { localOk: false, icmp: false }, limits: NO_LIMITS,
++        selector: outbound ? xfrmSelectorOf(local, remote) : xfrmSelectorOf(remote, local),
++        priority: priorityOf(installed.endpoints, installed.trap),
++        templates: [{
++          source: !tunnelled ? ANY_ADDRESS : outbound ? localHost : peer,
++          destination: !tunnelled ? ANY_ADDRESS : outbound ? peer : localHost,
++          spi: outbound ? installed.spiOut >>> 0 : 0, reqid, mode, optional: false,
++        }],
++      };
++      this.xfrm.addPolicy(policy, true);
++    }
++    if (!tunnelled) return;
++    this.routing.removeRoute(remote);
++    this.routeFor(installed.endpoints);
++  }
++
++  private routeFor(endpoints: ChildEndpoints): void {
++    const source = this.routing.sourceFor(endpoints);
++    if (source !== null) this.routing.addRoute(endpoints, source);
++  }
++}
+diff --git a/src/network/devices/linux/ipsec/CharonPools.ts b/src/network/devices/linux/ipsec/CharonPools.ts
+new file mode 100644
+index 000000000..42993dc04
+--- /dev/null
++++ b/src/network/devices/linux/ipsec/CharonPools.ts
+@@ -0,0 +1,74 @@
++import { IPAddress } from '../../../core/types';
++
++interface Lease {
++  readonly identity: string;
++  readonly address: IPAddress;
++  online: number;
++}
++
++const ADDRESS_COLUMN = 15;
++
++export class AddressPool {
++  private readonly leases: Lease[] = [];
++
++  private constructor(readonly name: string, private readonly base: number, readonly size: number) {}
++
++  static parse(name: string): AddressPool | null {
++    const range = /^(\S+)-(\S+)$/.exec(name);
++    if (range !== null) {
++      const from = IPAddress.tryParse(range[1])?.toUint32();
++      const to = IPAddress.tryParse(range[2])?.toUint32();
++      return from === undefined || to === undefined || to < from ? null : new AddressPool(name, from, to - from + 1);
++    }
++    const [address, bits] = name.split('/');
++    const base = IPAddress.tryParse(address)?.toUint32();
++    const prefix = bits === undefined ? 32 : Number(bits);
++    if (base === undefined || !Number.isInteger(prefix) || prefix < 0 || prefix > 32) return null;
++    const total = 2 ** (32 - prefix);
++    const network = base - (base % total);
++    if (total <= 2) return new AddressPool(name, base, total - (base - network));
++    const first = Math.max(base, network + 1);
++    return new AddressPool(name, first, network + total - 1 - first);
++  }
++
++  acquire(identity: string): IPAddress | null {
++    const known = this.leases.find(lease => lease.identity === identity && lease.online === 0);
++    if (known !== undefined) {
++      known.online++;
++      return known.address;
++    }
++    const address = this.leases.length < this.size
++      ? IPAddress.fromUint32(this.base + this.leases.length) : this.reclaimed();
++    if (address === null) return null;
++    this.leases.push({ identity, address, online: 1 });
++    return address;
++  }
++
++  private reclaimed(): IPAddress | null {
++    const index = this.leases.findIndex(lease => lease.online === 0);
++    return index === -1 ? null : this.leases.splice(index, 1)[0].address;
++  }
++
++  release(identity: string, address: IPAddress): void {
++    const lease = this.leases.find(candidate => candidate.identity === identity && candidate.address.equals(address));
++    if (lease !== undefined && lease.online > 0) lease.online--;
++  }
++
++  get online(): number {
++    return this.leases.filter(lease => lease.online > 0).length;
++  }
++
++  get offline(): number {
++    return this.leases.length - this.online;
++  }
++
++  listing(address: IPAddress | null): string[] {
++    const shown = this.leases.filter(lease => address === null || lease.address.equals(address));
++    const rows = shown.map(lease =>
++      `  ${lease.address.toString().padStart(ADDRESS_COLUMN)}   ${lease.online > 0 ? 'online' : 'offline'}   '${lease.identity}'`);
++    return [
++      `Leases in pool '${this.name}', usage: ${this.leases.length}/${this.size}, ${this.online} online`,
++      ...(rows.length > 0 ? rows : ['  no matching leases found']),
++    ];
++  }
++}
+diff --git a/src/network/devices/linux/ipsec/TrafficSelector.ts b/src/network/devices/linux/ipsec/TrafficSelector.ts
+new file mode 100644
+index 000000000..9ac50e9c8
+--- /dev/null
++++ b/src/network/devices/linux/ipsec/TrafficSelector.ts
+@@ -0,0 +1,71 @@
++import { IPAddress, SubnetMask } from '../../../core/types';
++import type { SATrafficSelector } from '../../../ipsec/IPSecTypes';
++import { ANY_SELECTOR, type XfrmSelector } from '../xfrm/XfrmTypes';
++
++function prefixOfWildcard(wildcard: string): number {
++  if (wildcard === '') return 32;
++  const mask = wildcard.split('.').map(octet => 255 - Number(octet)).join('.');
++  return new SubnetMask(mask).toCIDR();
++}
++
++export class TrafficSelector {
++  private constructor(readonly network: IPAddress, readonly mask: SubnetMask) {}
++
++  static parse(text: string): TrafficSelector | null {
++    const [address, bits] = text.trim().replace(/\[[^\]]*\]$/, '').split('/');
++    if (!IPAddress.isValid(address)) return null;
++    const prefix = bits === undefined ? 32 : Number.parseInt(bits, 10);
++    if (!Number.isInteger(prefix) || prefix < 0 || prefix > 32) return null;
++    const mask = SubnetMask.fromCIDR(prefix);
++    return new TrafficSelector(new IPAddress(address).networkAddress(mask), mask);
++  }
++
++  static host(address: IPAddress): TrafficSelector {
++    return new TrafficSelector(address, SubnetMask.fromCIDR(32));
++  }
++
++  static ofSide(address: string, wildcard: string): TrafficSelector {
++    if (address === '') return new TrafficSelector(new IPAddress('0.0.0.0'), SubnetMask.fromCIDR(0));
++    const mask = SubnetMask.fromCIDR(prefixOfWildcard(wildcard));
++    return new TrafficSelector(new IPAddress(address).networkAddress(mask), mask);
++  }
++
++  static localOf(selector: SATrafficSelector): TrafficSelector {
++    return TrafficSelector.ofSide(selector.srcAddress, selector.srcWildcard);
++  }
++
++  static remoteOf(selector: SATrafficSelector): TrafficSelector {
++    return TrafficSelector.ofSide(selector.dstAddress, selector.dstWildcard);
++  }
++
++  get prefix(): number {
++    return this.mask.toCIDR();
++  }
++
++  contains(address: IPAddress): boolean {
++    return address.networkAddress(this.mask).equals(this.network);
++  }
++
++  covers(other: TrafficSelector): boolean {
++    return other.prefix >= this.prefix && this.contains(other.network);
++  }
++
++  narrowedTo(negotiated: TrafficSelector): TrafficSelector {
++    return this.covers(negotiated) ? negotiated : this;
++  }
++
++  wildcard(): string {
++    return this.mask.toString().split('.').map(octet => 255 - Number(octet)).join('.');
++  }
++
++  toString(): string {
++    return `${this.network}/${this.prefix}`;
++  }
++}
++
++export function xfrmSelectorOf(source: TrafficSelector, destination: TrafficSelector): XfrmSelector {
++  return {
++    ...ANY_SELECTOR, source: source.network, sourcePrefix: source.prefix,
++    destination: destination.network, destinationPrefix: destination.prefix,
++  };
++}
+diff --git a/src/network/devices/linux/netfilter/XtPolicy.ts b/src/network/devices/linux/netfilter/XtPolicy.ts
+new file mode 100644
+index 000000000..a8fc556d8
+--- /dev/null
++++ b/src/network/devices/linux/netfilter/XtPolicy.ts
+@@ -0,0 +1,113 @@
++import { IPAddress, IP_PROTO_AH, IP_PROTO_ESP, SubnetMask } from '../../../core/types';
++import { parseUnsigned } from '../xfrm/XfrmArguments';
++
++const PROTOCOL_NUMBERS: Readonly<Record<string, number>> = Object.freeze({ ah: IP_PROTO_AH, esp: IP_PROTO_ESP, ipcomp: 108 });
++const DEFAULT_PROTOCOL_NAMES: ReadonlyMap<number, string> = new Map(Object.entries(PROTOCOL_NUMBERS).map(([name, number]) => [number, name]));
++const ELEMENT_OPTIONS = ['--reqid', '--spi', '--proto', '--mode', '--tunnel-dst', '--tunnel-src'] as const;
++
++export interface PolicyElement {
++  readonly reqid: number;
++  readonly spi: number;
++  readonly mode: 'transport' | 'tunnel';
++  readonly source: IPAddress;
++  readonly destination: IPAddress;
++}
++
++export interface PolicyPath {
++  readonly inbound: readonly PolicyElement[];
++  readonly outbound: readonly PolicyElement[];
++}
++
++type Options = ReadonlyMap<string, string>;
++
++const protocolNumber = (text: string): number | null => PROTOCOL_NUMBERS[text] ?? parseUnsigned(text);
++
++function hostMask(text: string): { readonly address: IPAddress; readonly mask: SubnetMask } | null {
++  const [host, bits] = text.split('/');
++  const address = IPAddress.tryParse(host);
++  if (address === null) return null;
++  try {
++    const mask = bits === undefined ? SubnetMask.fromCIDR(32) : /^\d+$/.test(bits) ? SubnetMask.fromCIDR(Number(bits)) : new SubnetMask(bits);
++    return { address: address.networkAddress(mask), mask };
++  } catch {
++    return null;
++  }
++}
++
++export function policyMatchProblem(options: Options, negated: ReadonlySet<string>): string | null {
++  const direction = options.get('--dir');
++  if (direction !== undefined && direction !== 'in' && direction !== 'out') return `policy_match: invalid dir "${direction}"`;
++  const policy = options.get('--pol');
++  if (policy !== undefined && policy !== 'none' && policy !== 'ipsec') return `policy match: invalid policy "${policy}"`;
++  const mode = options.get('--mode');
++  if (mode !== undefined && mode !== 'tunnel' && mode !== 'transport') return `policy match: invalid mode "${mode}"`;
++  const protocol = options.get('--proto');
++  if (protocol !== undefined && !DEFAULT_PROTOCOL_NAMES.has(protocolNumber(protocol) ?? -1)) return 'policy match: protocol must be ah/esp/ipcomp';
++  for (const name of ['--reqid', '--spi']) {
++    const value = options.get(name);
++    if (value !== undefined && parseUnsigned(value) === null) return `policy: Bad value for "${name}" option: "${value}"`;
++  }
++  for (const name of ['--tunnel-src', '--tunnel-dst']) {
++    const value = options.get(name);
++    if (value !== undefined && hostMask(value) === null) return `host/network \`${value.split('/')[0]}' not found`;
++  }
++  if (direction === undefined) return 'policy match: neither --dir in nor --dir out specified';
++  const described = ELEMENT_OPTIONS.some(name => options.has(name));
++  if (policy === 'none') {
++    return options.has('--strict') ? 'policy match: policy none but --strict given' : null;
++  }
++  if (options.has('--strict') && !described) {
++    return 'policy match: empty policy element 0. --strict is in effect, but at least one of '
++      + 'reqid, spi, tunnel-src, tunnel-dst, proto or mode is required.';
++  }
++  const tunnels = options.has('--tunnel-src') || options.has('--tunnel-dst');
++  const excludesTunnel = mode !== undefined && (mode === 'tunnel') === negated.has('--mode');
++  return tunnels && excludesTunnel ? 'policy match: --tunnel-src/--tunnel-dst is only valid in tunnel mode' : null;
++}
++
++function elementMatches(element: PolicyElement, options: Options, negated: ReadonlySet<string>): boolean {
++  const holds = (name: string, test: (value: string) => boolean): boolean => {
++    const value = options.get(name);
++    return value === undefined || test(value) !== negated.has(name);
++  };
++  const within = (address: IPAddress) => (value: string): boolean => {
++    const wanted = hostMask(value);
++    return wanted !== null && address.networkAddress(wanted.mask).equals(wanted.address);
++  };
++  return holds('--tunnel-src', within(element.source)) && holds('--tunnel-dst', within(element.destination))
++    && holds('--proto', value => protocolNumber(value) === IP_PROTO_ESP)
++    && holds('--mode', value => value === element.mode)
++    && holds('--spi', value => parseUnsigned(value) === element.spi)
++    && holds('--reqid', value => parseUnsigned(value) === element.reqid);
++}
++
++export function policyMatches(path: PolicyPath | undefined, options: Options, negated: ReadonlySet<string>): boolean {
++  const elements = (options.get('--dir') === 'in' ? path?.inbound : path?.outbound) ?? [];
++  if (options.get('--pol') === 'none') return elements.length === 0;
++  if (elements.length === 0) return false;
++  if (options.has('--strict') && elements.length !== 1) return false;
++  return elements.some(element => elementMatches(element, options, negated));
++}
++
++export function policyMatchText(options: Options, negated: ReadonlySet<string>, form: 'list' | 'save', numeric: boolean): string {
++  const prefix = form === 'save' ? '--' : '';
++  const parts = [`${prefix}dir ${options.get('--dir')}`, `${prefix}pol ${options.get('--pol') === 'none' ? 'none' : 'ipsec'}`];
++  if (options.has('--strict')) parts.push(`${prefix}strict`);
++  for (const name of ELEMENT_OPTIONS) {
++    const value = options.get(name);
++    if (value === undefined) continue;
++    const shown = ((): string => {
++      if (name === '--reqid') return String(parseUnsigned(value));
++      if (name === '--spi') return `0x${(parseUnsigned(value) ?? 0).toString(16)}`;
++      if (name === '--proto') {
++        const number = protocolNumber(value) ?? 0;
++        return numeric ? String(number) : DEFAULT_PROTOCOL_NAMES.get(number) ?? String(number);
++      }
++      if (name === '--mode') return value;
++      const wanted = hostMask(value);
++      return wanted === null ? value : `${wanted.address}${wanted.mask.toCIDR() === 32 ? '' : `/${wanted.mask.toCIDR()}`}`;
++    })();
++    parts.push(`${negated.has(name) ? '! ' : ''}${prefix}${name.slice(2)} ${shown}`);
++  }
++  return `${form === 'list' ? 'policy match ' : ''}${parts.join(' ')}`;
++}
+diff --git a/src/network/devices/linux/xfrm/IpXfrmCommand.ts b/src/network/devices/linux/xfrm/IpXfrmCommand.ts
+new file mode 100644
+index 000000000..94207a1a0
+--- /dev/null
++++ b/src/network/devices/linux/xfrm/IpXfrmCommand.ts
+@@ -0,0 +1,586 @@
++import type { IPAddress } from '../../../core/types';
++import { resolveAlgorithms, type RequestedAlgorithms } from './XfrmAlgorithms';
++import {
++  duplicateArgument, invalidArgument, kernelRefusal, keyMaterial, missingArgument,
++  XfrmArguments, XfrmCommandError, type XfrmId, type XfrmProtocolNames,
++} from './XfrmArguments';
++import type { XfrmDatabase, XfrmFault } from './XfrmDatabase';
++import { parseXfrmMonitor } from './XfrmMonitor';
++import { sadCountText, spdCountText, xfrmPolicyText, xfrmStateText, type XfrmPrintOptions } from './XfrmFormat';
++import {
++  ANY_ADDRESS, ANY_SELECTOR, NO_LIMITS, sameSelector,
++  type XfrmDirection, type XfrmEncapsulation, type XfrmPolicy, type XfrmPolicyFlags, type XfrmSelector, type XfrmState, type XfrmStateFlag, type XfrmTemplate,
++} from './XfrmTypes';
++
++export interface IpXfrmContext {
++  readonly database: XfrmDatabase;
++  readonly names: XfrmProtocolNames;
++  hasDevice(name: string): boolean;
++  clockText(epochMs: number): string;
++}
++
++export interface IpXfrmOptions {
++  readonly stats: boolean;
++  readonly oneline: boolean;
++}
++
++export interface IpXfrmResult {
++  readonly output: string;
++  readonly exitCode: number;
++}
++
++const FAULT_TEXT: Readonly<Record<XfrmFault, string>> = Object.freeze({
++  EEXIST: 'File exists', ESRCH: 'No such process', ENOENT: 'No such file or directory', EINVAL: 'Invalid argument',
++});
++const REPLAY_WINDOW_MAX = 4096;
++const XFRM_USAGE = 'Usage: ip xfrm XFRM-OBJECT { COMMAND | help }\nwhere  XFRM-OBJECT := state | policy | monitor';
++
++const LIMIT_USAGE = [
++  'LIMIT-LIST := [ LIMIT-LIST ] limit LIMIT',
++  'LIMIT := { time-soft | time-hard | time-use-soft | time-use-hard } SECONDS |',
++  '         { byte-soft | byte-hard } SIZE | { packet-soft | packet-hard } COUNT',
++];
++const UPSPEC_USAGE = [
++  'UPSPEC := proto { { tcp | udp | sctp | dccp } [ sport PORT ] [ dport PORT ] |',
++  '                  { icmp | ipv6-icmp | mobility-header } [ type NUMBER ] [ code NUMBER ] |',
++  '                  gre [ key { DOTTED-QUAD | NUMBER } ] | PROTO }',
++];
++
++const STATE_USAGE = [
++  'Usage: ip xfrm state { add | update } ID [ ALGO-LIST ] [ mode MODE ]',
++  '        [ mark MARK [ mask MASK ] ] [ reqid REQID ] [ seq SEQ ]',
++  '        [ replay-window SIZE ] [ replay-seq SEQ ] [ replay-oseq SEQ ]',
++  '        [ replay-seq-hi SEQ ] [ replay-oseq-hi SEQ ]',
++  '        [ flag FLAG-LIST ] [ sel SELECTOR ] [ LIMIT-LIST ] [ encap ENCAP ]',
++  '        [ coa ADDR[/PLEN] ] [ ctx CTX ] [ extra-flag EXTRA-FLAG-LIST ]',
++  '        [ offload [dev DEV] dir DIR ]',
++  '        [ output-mark OUTPUT-MARK [ mask MASK ] ]',
++  '        [ if_id IF_ID ] [ tfcpad LENGTH ]',
++  'Usage: ip xfrm state allocspi ID [ mode MODE ] [ mark MARK [ mask MASK ] ]',
++  '        [ reqid REQID ] [ seq SEQ ] [ min SPI max SPI ]',
++  'Usage: ip xfrm state { delete | get } ID [ mark MARK [ mask MASK ] ]',
++  'Usage: ip xfrm state deleteall [ ID ] [ mode MODE ] [ reqid REQID ]',
++  '        [ flag FLAG-LIST ]',
++  'Usage: ip xfrm state list [ nokeys ] [ ID ] [ mode MODE ] [ reqid REQID ]',
++  '        [ flag FLAG-LIST ]',
++  'Usage: ip xfrm state flush [ proto XFRM-PROTO ]',
++  'Usage: ip xfrm state count',
++  'ID := [ src ADDR ] [ dst ADDR ] [ proto XFRM-PROTO ] [ spi SPI ]',
++  'XFRM-PROTO := esp | ah | comp | route2 | hao',
++  'ALGO-LIST := [ ALGO-LIST ] ALGO',
++  'ALGO := { enc | auth } ALGO-NAME ALGO-KEYMAT |',
++  '        auth-trunc ALGO-NAME ALGO-KEYMAT ALGO-TRUNC-LEN |',
++  '        aead ALGO-NAME ALGO-KEYMAT ALGO-ICV-LEN |',
++  '        comp ALGO-NAME',
++  'MODE := transport | tunnel | beet | ro | in_trigger',
++  'FLAG-LIST := [ FLAG-LIST ] FLAG',
++  'FLAG := noecn | decap-dscp | nopmtudisc | wildrecv | icmp | af-unspec | align4 | esn',
++  'EXTRA-FLAG-LIST := [ EXTRA-FLAG-LIST ] EXTRA-FLAG',
++  'EXTRA-FLAG := dont-encap-dscp | oseq-may-wrap',
++  'SELECTOR := [ src ADDR[/PLEN] ] [ dst ADDR[/PLEN] ] [ dev DEV ] [ UPSPEC ]',
++  ...UPSPEC_USAGE,
++  ...LIMIT_USAGE,
++  'ENCAP := { espinudp | espinudp-nonike | espintcp } SPORT DPORT OADDR',
++  'DIR := in | out',
++].join('\n');
++
++const POLICY_USAGE = [
++  'Usage: ip xfrm policy { add | update } SELECTOR dir DIR [ ctx CTX ]',
++  '\t[ mark MARK [ mask MASK ] ] [ index INDEX ] [ ptype PTYPE ]',
++  '\t[ action ACTION ] [ priority PRIORITY ] [ flag FLAG-LIST ]',
++  '\t[ if_id IF_ID ] [ LIMIT-LIST ] [ TMPL-LIST ]',
++  'Usage: ip xfrm policy { delete | get } { SELECTOR | index INDEX } dir DIR',
++  '\t[ ctx CTX ] [ mark MARK [ mask MASK ] ] [ ptype PTYPE ]',
++  '\t[ if_id IF_ID ]',
++  'Usage: ip xfrm policy { deleteall | list } [ nosock ] [ SELECTOR ] [ dir DIR ]',
++  '\t[ index INDEX ] [ ptype PTYPE ] [ action ACTION ] [ priority PRIORITY ]',
++  '\t[ flag FLAG-LIST ]',
++  'Usage: ip xfrm policy flush [ ptype PTYPE ]',
++  'Usage: ip xfrm policy count',
++  'Usage: ip xfrm policy set [ hthresh4 LBITS RBITS ] [ hthresh6 LBITS RBITS ]',
++  'SELECTOR := [ src ADDR[/PLEN] ] [ dst ADDR[/PLEN] ] [ dev DEV ] [ UPSPEC ]',
++  ...UPSPEC_USAGE,
++  'DIR := in | out | fwd',
++  'PTYPE := main | sub',
++  'ACTION := allow | block',
++  'FLAG-LIST := [ FLAG-LIST ] FLAG',
++  'FLAG := localok | icmp',
++  ...LIMIT_USAGE,
++  'TMPL-LIST := [ TMPL-LIST ] tmpl TMPL',
++  'TMPL := ID [ mode MODE ] [ reqid REQID ] [ level LEVEL ]',
++  'ID := [ src ADDR ] [ dst ADDR ] [ proto XFRM-PROTO ] [ spi SPI ]',
++  'XFRM-PROTO := esp | ah | comp | route2 | hao',
++  'MODE := transport | tunnel | beet | ro | in_trigger',
++  'LEVEL := required | use',
++].join('\n');
++
++const STATE_VERBS = ['add', 'update', 'allocspi', 'delete', 'deleteall', 'delall', 'list', 'show', 'lst', 'get', 'flush', 'count', 'help'] as const;
++const POLICY_VERBS = ['add', 'update', 'delete', 'deleteall', 'delall', 'list', 'show', 'lst', 'get', 'flush', 'count', 'set', 'help'] as const;
++const UNSUPPORTED_ATTRIBUTES: ReadonlySet<string> = new Set([
++  'mark', 'ctx', 'coa', 'offload', 'output-mark', 'if_id', 'tfcpad', 'extra-flag',
++]);
++
++const matching = <T extends string>(verbs: readonly T[], word: string): T | undefined => verbs.find(verb => verb.startsWith(word));
++
++function required(fault: XfrmFault | null): void {
++  if (fault !== null) throw kernelRefusal(FAULT_TEXT[fault]);
++}
++
++class IpXfrmSession {
++  private readonly database: XfrmDatabase;
++
++  constructor(private readonly context: IpXfrmContext, private readonly options: IpXfrmOptions) {
++    this.database = context.database;
++  }
++
++  run(words: readonly string[]): string {
++    const object = words[0];
++    if (object === undefined) throw new XfrmCommandError(XFRM_USAGE);
++    if ('state'.startsWith(object) || 'sa'.startsWith(object)) return this.state(words.slice(1));
++    if ('policy'.startsWith(object)) return this.policy(words.slice(1));
++    if ('monitor'.startsWith(object)) { parseXfrmMonitor(words.slice(1)); return ''; }
++    throw new XfrmCommandError(XFRM_USAGE);
++  }
++
++  private printing(nokeys = false): XfrmPrintOptions {
++    return {
++      ...this.options, nokeys,
++      protocolName: number => this.context.names.protocolName(number) ?? String(number),
++      clockText: epochMs => this.context.clockText(epochMs),
++    };
++  }
++
++  private stateText(state: XfrmState, nokeys = false): string {
++    return xfrmStateText(state, {
++      addedAtMs: this.database.addedAtMs(state), usedAtMs: state.carrier.counters().usedAtMs,
++    }, this.printing(nokeys));
++  }
++
++  private policyText(policy: XfrmPolicy): string {
++    return xfrmPolicyText(policy, {
++      addedAtMs: this.database.addedAtMs(policy), usedAtMs: this.database.policyUsedAtMs(policy),
++    }, this.printing());
++  }
++
++  private state(words: readonly string[]): string {
++    if (words.length === 0) return this.listStates(new XfrmArguments([]));
++    const args = new XfrmArguments(words.slice(1));
++    switch (matching(STATE_VERBS, words[0])) {
++      case 'add': return this.modifyState(args, false);
++      case 'update': return this.modifyState(args, true);
++      case 'allocspi': throw kernelRefusal('Operation not supported');
++      case 'delete': this.database.deleteState(this.namedState(args)); return '';
++      case 'get': return this.stateText(this.namedState(args));
++      case 'deleteall':
++      case 'delall':
++        for (const state of this.selectedStates(args).states) this.database.deleteState(state);
++        return '';
++      case 'list':
++      case 'show':
++      case 'lst':
++        return this.listStates(args);
++      case 'flush': return this.flushStates(args);
++      case 'count': return sadCountText(this.database.states(), this.options);
++      case 'help': throw new XfrmCommandError(STATE_USAGE);
++      default: throw new XfrmCommandError(`Command "${words[0]}" is unknown, try "ip xfrm state help".`);
++    }
++  }
++
++  private listStates(args: XfrmArguments): string {
++    const { states, nokeys } = this.selectedStates(args);
++    return states.map(state => this.stateText(state, nokeys)).join('\n');
++  }
++
++  private flushStates(args: XfrmArguments): string {
++    let protocol: string | null = null;
++    while (args.remaining) {
++      const word = args.take();
++      if (word !== 'proto') throw invalidArgument('unknown', word);
++      if (protocol !== null) throw duplicateArgument('proto', word);
++      protocol = args.xfrmProtocol();
++    }
++    if (protocol === null || protocol === 'esp' || protocol === 'ipsec-any') this.database.flushStates();
++    return '';
++  }
++
++  private selectedStates(args: XfrmArguments): { readonly states: readonly XfrmState[]; readonly nokeys: boolean } {
++    let nokeys = false;
++    let id: XfrmId | null = null;
++    let states = this.database.states();
++    while (args.remaining) {
++      const word = args.peek();
++      if (word === 'nokeys') { args.take(); nokeys = true; continue; }
++      if (word === 'mode') { args.take(); const mode = args.mode(); states = states.filter(state => state.mode === mode); continue; }
++      if (word === 'reqid') {
++        args.take();
++        const reqid = args.number('REQID value is invalid');
++        states = states.filter(state => state.reqid === reqid);
++        continue;
++      }
++      if (word === 'flag') {
++        args.take();
++        const flags = args.stateFlags();
++        states = states.filter(state => [...flags].some(flag => state.flags.has(flag)));
++        continue;
++      }
++      if (id !== null) throw invalidArgument('unknown', word ?? '');
++      const wanted = args.id(true);
++      if (args.peek() === word) throw missingArgument('ID');
++      id = wanted;
++      states = states.filter(state => inPrefix(state.source, wanted.source, wanted.sourcePrefix)
++        && inPrefix(state.destination, wanted.destination, wanted.destinationPrefix)
++        && (wanted.protocol === null || wanted.protocol === 'esp' || wanted.protocol === 'ipsec-any')
++        && (wanted.spi === null || state.spi === wanted.spi));
++    }
++    return { states, nokeys };
++  }
++
++  private namedState(args: XfrmArguments): XfrmState {
++    let id: XfrmId | null = null;
++    while (args.remaining) {
++      const word = args.peek() ?? '';
++      if (word === 'mark') throw kernelRefusal('Operation not supported');
++      if (id !== null) throw invalidArgument('unknown', word);
++      id = args.id(false);
++    }
++    const state = id === null || id.protocol !== 'esp' ? undefined : this.database.states().find(candidate =>
++      candidate.destination.equals(id.destination ?? ANY_ADDRESS) && candidate.spi === (id.spi ?? 0));
++    if (state === undefined) throw kernelRefusal(FAULT_TEXT.ESRCH);
++    return state;
++  }
++
++  private modifyState(args: XfrmArguments, update: boolean): string {
++    let id: XfrmId | null = null;
++    let mode: XfrmState['mode'] = 'transport';
++    let reqid = 0;
++    let sequence = 0;
++    let replayWindow = 0;
++    let inboundSequence = 0;
++    let outboundSequence = 0;
++    let flags: ReadonlySet<XfrmStateFlag> = new Set();
++    let selector: XfrmSelector | null = null;
++    let limits = NO_LIMITS;
++    let encapsulation: XfrmEncapsulation | null = null;
++    let compression = false;
++    let unsupported = false;
++    const requested: { -readonly [K in keyof RequestedAlgorithms]: RequestedAlgorithms[K] } = { cipher: null, digest: null, aead: null };
++
++    while (args.remaining) {
++      const word = args.peek() ?? '';
++      if (UNSUPPORTED_ATTRIBUTES.has(word)) throw kernelRefusal('Operation not supported');
++      switch (word) {
++        case 'mode': args.take(); mode = args.mode(); break;
++        case 'reqid': args.take(); reqid = args.number('REQID value is invalid'); break;
++        case 'seq': args.take(); sequence = args.number('SEQ value is invalid'); break;
++        case 'replay-window': args.take(); replayWindow = args.number('value after "replay-window" is invalid'); break;
++        case 'replay-seq': args.take(); inboundSequence = args.number('value after "replay-seq" is invalid'); break;
++        case 'replay-oseq': args.take(); outboundSequence = args.number('value after "replay-oseq" is invalid'); break;
++        case 'replay-seq-hi': args.take(); unsupported ||= args.number('value after "replay-seq-hi" is invalid') !== 0; break;
++        case 'replay-oseq-hi': args.take(); unsupported ||= args.number('value after "replay-oseq-hi" is invalid') !== 0; break;
++        case 'flag': args.take(); flags = args.stateFlags(); break;
++        case 'sel': args.take(); selector = args.selector(this.context.names, name => this.context.hasDevice(name)); break;
++        case 'limit': args.take(); limits = args.limit(limits); break;
++        case 'encap': args.take(); encapsulation = this.encapsulation(args); break;
++        case 'enc': {
++          args.take();
++          if (requested.cipher !== null || requested.aead !== null) throw duplicateArgument('ALGO-TYPE', word);
++          const name = args.takeOr('ALGO-NAME');
++          requested.cipher = { name, key: keyMaterial(args.takeOr('ALGO-KEYMAT')) };
++          break;
++        }
++        case 'auth':
++        case 'auth-trunc': {
++          args.take();
++          if (requested.digest !== null || requested.aead !== null) throw duplicateArgument('ALGO-TYPE', word);
++          const name = args.takeOr('ALGO-NAME');
++          const key = keyMaterial(args.takeOr('ALGO-KEYMAT'));
++          const truncationBits = word === 'auth' ? null : args.number('ALGO-TRUNC-LEN value is invalid');
++          requested.digest = { name, key, truncationBits };
++          break;
++        }
++        case 'aead': {
++          args.take();
++          if (requested.cipher !== null || requested.digest !== null || requested.aead !== null) throw duplicateArgument('ALGO-TYPE', word);
++          const name = args.takeOr('ALGO-NAME');
++          const key = keyMaterial(args.takeOr('ALGO-KEYMAT'));
++          requested.aead = { name, key, icvBits: args.number('ALGO-ICV-LEN value is invalid') };
++          break;
++        }
++        case 'comp': args.take(); args.takeOr('ALGO-NAME'); compression = true; break;
++        default:
++          if (id !== null) throw invalidArgument('unknown', word);
++          id = args.id(false);
++      }
++    }
++    if (flags.has('esn') && replayWindow === 0) throw new XfrmCommandError('Error: esn flag set without replay-window.');
++    if (replayWindow > REPLAY_WINDOW_MAX) {
++      throw new XfrmCommandError(`Error: replay-window (${replayWindow}) > XFRMA_REPLAY_ESN_MAX (${REPLAY_WINDOW_MAX}).`);
++    }
++    if (id === null) throw new XfrmCommandError('Not enough information: ID is required', 1);
++    this.requireAlgorithms(id, requested, compression);
++    if (unsupported) throw kernelRefusal('Operation not supported');
++    if (id.protocol !== 'esp') throw kernelRefusal('Protocol not supported');
++    const resolved = resolveAlgorithms(requested);
++    if (resolved === 'unknown') throw kernelRefusal('Function not implemented');
++    if (resolved === 'invalid') throw kernelRefusal(FAULT_TEXT.EINVAL);
++    required(this.database.addStaticState({
++      source: id.source ?? ANY_ADDRESS, destination: id.destination ?? ANY_ADDRESS, spi: id.spi ?? 0, mode, reqid, replayWindow, flags,
++      algorithms: resolved.algorithms, keys: resolved.keys, encapsulation, limits, sequence, inboundSequence, outboundSequence,
++      selector: selector ?? { ...ANY_SELECTOR, specified: !flags.has('af-unspec') },
++    }, update));
++    return '';
++  }
++
++  private requireAlgorithms(id: XfrmId, requested: RequestedAlgorithms, compression: boolean): void {
++    const { cipher, digest, aead } = requested;
++    const problem = ((): string | null => {
++      switch (id.protocol) {
++        case 'esp':
++          if (compression) return 'ALGO-TYPE value "comp" is invalid with XFRM-PROTO value "esp"';
++          return cipher === null && aead === null ? 'ALGO-TYPE value "enc" or "aead" is required with XFRM-PROTO value "esp"' : null;
++        case 'ah':
++          if (cipher !== null || aead !== null || compression) {
++            return 'ALGO-TYPE values "enc", "aead", and "comp" are invalid with XFRM-PROTO value "ah"';
++          }
++          return digest === null ? 'ALGO-TYPE value "auth" or "auth-trunc" is required with XFRM-PROTO value "ah"' : null;
++        case 'comp':
++          if (cipher !== null || digest !== null || aead !== null) {
++            return 'ALGO-TYPE values "enc", "auth", "auth-trunc", and "aead" are invalid with XFRM-PROTO value "comp"';
++          }
++          return compression ? null : 'ALGO-TYPE value "comp" is required with XFRM-PROTO value "comp"';
++        default:
++          return cipher !== null || digest !== null || aead !== null || compression
++            ? `ALGO is invalid with XFRM-PROTO value "${id.protocol}"` : null;
++      }
++    })();
++    if (problem !== null) throw new XfrmCommandError(problem, 1);
++  }
++
++  private encapsulation(args: XfrmArguments): XfrmEncapsulation {
++    const type = args.take();
++    if (type === 'espinudp-nonike' || type === 'espintcp') throw kernelRefusal('Protocol not supported');
++    if (type !== 'espinudp') throw invalidArgument('ENCAP-TYPE value is invalid', type);
++    const sourcePort = args.number('SPORT value after "encap" is invalid', 0xffff);
++    const destinationPort = args.number('DPORT value after "encap" is invalid', 0xffff);
++    return { sourcePort, destinationPort, originalAddress: args.prefix().address };
++  }
++
++  private policy(words: readonly string[]): string {
++    if (words.length === 0) return this.listPolicies(new XfrmArguments([]));
++    const args = new XfrmArguments(words.slice(1));
++    switch (matching(POLICY_VERBS, words[0])) {
++      case 'add': return this.modifyPolicy(args, false);
++      case 'update': return this.modifyPolicy(args, true);
++      case 'delete': this.database.deletePolicy(this.namedPolicy(args)); return '';
++      case 'get': return this.policyText(this.namedPolicy(args));
++      case 'deleteall':
++      case 'delall':
++        for (const policy of this.selectedPolicies(args)) if (!policy.socket) this.database.deletePolicy(policy);
++        return '';
++      case 'list':
++      case 'show':
++      case 'lst':
++        return this.listPolicies(args);
++      case 'flush':
++        while (args.remaining) {
++          const word = args.take();
++          if (word !== 'ptype') throw invalidArgument('unknown', word);
++          this.policyType(args);
++        }
++        this.database.flushPolicies();
++        return '';
++      case 'count': return spdCountText(this.database.policies(), this.options);
++      case 'set': throw kernelRefusal('Operation not supported');
++      case 'help': throw new XfrmCommandError(POLICY_USAGE);
++      default: throw new XfrmCommandError(`Command "${words[0]}" is unknown, try "ip xfrm policy help".`);
++    }
++  }
++
++  private listPolicies(args: XfrmArguments): string {
++    return this.selectedPolicies(args).map(policy => this.policyText(policy)).join('\n');
++  }
++
++  private policyType(args: XfrmArguments): void {
++    const word = args.take();
++    if (word === 'sub') throw kernelRefusal(FAULT_TEXT.EINVAL);
++    if (word !== 'main') throw invalidArgument('PTYPE value is invalid', word);
++  }
++
++  private direction(args: XfrmArguments): XfrmDirection {
++    const word = args.take();
++    if (word === 'in' || word === 'out' || word === 'fwd') return word;
++    throw invalidArgument('DIR value is invalid', word);
++  }
++
++  private action(args: XfrmArguments): XfrmPolicy['action'] {
++    const word = args.take();
++    if (word === 'allow' || word === 'block') return word;
++    throw invalidArgument('ACTION value is invalid\n', word);
++  }
++
++  private policyFlags(args: XfrmArguments): XfrmPolicyFlags {
++    let localOk = false;
++    let icmp = false;
++    for (;;) {
++      if (args.peek() === 'localok') localOk = true;
++      else if (args.peek() === 'icmp') icmp = true;
++      else return { localOk, icmp };
++      args.take();
++    }
++  }
++
++  private selectedPolicies(args: XfrmArguments): readonly XfrmPolicy[] {
++    let policies = this.database.policies();
++    let selected = false;
++    while (args.remaining) {
++      const word = args.peek() ?? '';
++      switch (word) {
++        case 'dir': { args.take(); const direction = this.direction(args); policies = policies.filter(p => !p.socket && p.direction === direction); break; }
++        case 'index': { args.take(); const index = args.number('INDEX value is invalid'); policies = policies.filter(p => p.index === index); break; }
++        case 'ptype': args.take(); this.policyType(args); break;
++        case 'action': { args.take(); const action = this.action(args); policies = policies.filter(p => p.action === action); break; }
++        case 'priority': {
++          args.take();
++          const priority = args.number('PRIORITY value is invalid');
++          policies = policies.filter(p => p.priority === priority);
++          break;
++        }
++        case 'flag': {
++          args.take();
++          const flags = this.policyFlags(args);
++          policies = policies.filter(p => (flags.localOk && p.flags.localOk) || (flags.icmp && p.flags.icmp));
++          break;
++        }
++        case 'nosock': args.take(); policies = policies.filter(p => !p.socket); break;
++        default: {
++          if (selected) throw invalidArgument('unknown', word);
++          selected = true;
++          const wanted = args.selector(this.context.names, name => this.context.hasDevice(name));
++          if (args.peek() === word) throw invalidArgument('unknown', word);
++          policies = policies.filter(p => inPrefix(p.selector.source, wanted.source, wanted.sourcePrefix)
++            && inPrefix(p.selector.destination, wanted.destination, wanted.destinationPrefix)
++            && (wanted.protocol === 0 || p.selector.protocol === wanted.protocol)
++            && (wanted.sourcePort === null || p.selector.sourcePort === wanted.sourcePort)
++            && (wanted.destinationPort === null || p.selector.destinationPort === wanted.destinationPort)
++            && (wanted.device === null || p.selector.device === wanted.device));
++        }
++      }
++    }
++    return policies;
++  }
++
++  private namedPolicy(args: XfrmArguments): XfrmPolicy {
++    let direction: XfrmDirection | null = null;
++    let selector: XfrmSelector | null = null;
++    let index: number | null = null;
++    while (args.remaining) {
++      const word = args.peek() ?? '';
++      if (UNSUPPORTED_ATTRIBUTES.has(word)) throw kernelRefusal('Operation not supported');
++      switch (word) {
++        case 'dir':
++          args.take();
++          if (direction !== null) throw duplicateArgument('dir', word);
++          direction = this.direction(args);
++          break;
++        case 'index': args.take(); index = args.number('INDEX value is invalid'); break;
++        case 'ptype': args.take(); this.policyType(args); break;
++        default:
++          if (selector !== null) throw invalidArgument('unknown', word);
++          selector = args.selector(this.context.names, name => this.context.hasDevice(name));
++      }
++    }
++    if (direction === null) throw new XfrmCommandError('Not enough information: DIR is required.', 1);
++    if (selector === null && index === null) {
++      throw new XfrmCommandError('Not enough information: either SELECTOR or INDEX is required.', 1);
++    }
++    if (selector !== null && index !== null) {
++      throw new XfrmCommandError('Error: either "SELECTOR" is duplicate, or "INDEX" is a garbage.');
++    }
++    const found = this.database.policies().find(policy => !policy.socket && policy.direction === direction
++      && (selector === null ? policy.index === index : sameSelector(policy.selector, selector)));
++    if (found === undefined) throw kernelRefusal(FAULT_TEXT.ENOENT);
++    return found;
++  }
++
++  private modifyPolicy(args: XfrmArguments, update: boolean): string {
++    let direction: XfrmDirection | null = null;
++    let selector: XfrmSelector | null = null;
++    let action: XfrmPolicy['action'] = 'allow';
++    let priority = 0;
++    let index = 0;
++    let flags: XfrmPolicyFlags = { localOk: false, icmp: false };
++    let limits = NO_LIMITS;
++    const templates: XfrmTemplate[] = [];
++    while (args.remaining) {
++      const word = args.peek() ?? '';
++      if (UNSUPPORTED_ATTRIBUTES.has(word)) throw kernelRefusal('Operation not supported');
++      switch (word) {
++        case 'dir':
++          args.take();
++          if (direction !== null) throw duplicateArgument('dir', word);
++          direction = this.direction(args);
++          break;
++        case 'index': args.take(); index = args.number('INDEX value is invalid'); break;
++        case 'ptype': args.take(); this.policyType(args); break;
++        case 'action': args.take(); action = this.action(args); break;
++        case 'priority': args.take(); priority = args.number('PRIORITY value is invalid'); break;
++        case 'flag': args.take(); flags = this.policyFlags(args); break;
++        case 'limit': args.take(); limits = args.limit(limits); break;
++        case 'tmpl': args.take(); templates.push(this.template(args)); break;
++        default:
++          if (selector !== null) throw duplicateArgument('unknown', word);
++          selector = args.selector(this.context.names, name => this.context.hasDevice(name));
++      }
++    }
++    if (direction === null) throw new XfrmCommandError('Not enough information: DIR is required.', 1);
++    const added = this.database.addPolicy({
++      direction, socket: false, selector: selector ?? ANY_SELECTOR, selectorFamily: 'inet', action, priority, flags, limits, templates, index,
++    }, update);
++    if (typeof added === 'string') required(added);
++    return '';
++  }
++
++  private template(args: XfrmArguments): XfrmTemplate {
++    let id: XfrmId | null = null;
++    let mode: XfrmTemplate['mode'] = 'transport';
++    let reqid = 0;
++    let optional = false;
++    let known = true;
++    if (!args.remaining) args.take();
++    while (known && args.remaining) {
++      switch (args.peek()) {
++        case 'mode': args.take(); mode = args.mode(); break;
++        case 'reqid': args.take(); reqid = args.number('REQID value is invalid'); break;
++        case 'level': {
++          args.take();
++          const level = args.take();
++          if (level !== 'required' && level !== 'use') throw invalidArgument('LEVEL value is invalid\n', level);
++          optional = level === 'use';
++          break;
++        }
++        default:
++          if (id !== null) known = false;
++          else id = args.id(false);
++      }
++    }
++    if (id !== null && id.protocol !== 'esp' && id.protocol !== null) throw kernelRefusal('Protocol not supported');
++    return {
++      source: id?.source ?? ANY_ADDRESS, destination: id?.destination ?? ANY_ADDRESS, spi: id?.spi ?? 0, reqid, mode, optional,
++    };
++  }
++}
++
++function inPrefix(address: IPAddress, network: IPAddress | null, bits: number): boolean {
++  if (network === null || bits === 0) return true;
++  const shift = 32 - bits;
++  return (address.toUint32() >>> shift) === (network.toUint32() >>> shift);
++}
++
++export function executeIpXfrm(context: IpXfrmContext, options: IpXfrmOptions, words: readonly string[]): IpXfrmResult {
++  try {
++    return { output: new IpXfrmSession(context, options).run(words), exitCode: 0 };
++  } catch (error) {
++    if (error instanceof XfrmCommandError) return { output: error.message, exitCode: error.exitCode };
++    throw error;
++  }
++}
+diff --git a/src/network/devices/linux/xfrm/StaticSaCarrier.ts b/src/network/devices/linux/xfrm/StaticSaCarrier.ts
+new file mode 100644
+index 000000000..b74e9167e
+--- /dev/null
++++ b/src/network/devices/linux/xfrm/StaticSaCarrier.ts
+@@ -0,0 +1,106 @@
++import { computeIPv4Checksum, UDP_PORT_IKE_NAT_T } from '../../../core/types';
++import type { ESPPacket, IPAddress, IPv4Packet, UDPPacket } from '../../../core/types';
++import { computeEspIcv, IPSecEngine } from '../../../ipsec/IPSecEngine';
++import type { IPSec_SA, SACryptoKeys } from '../../../ipsec/IPSecTypes';
++import type { XfrmCarrier, XfrmCounters, XfrmEncapsulation, XfrmMode, XfrmSealed } from './XfrmTypes';
++
++const IPV4_HEADER_BYTES = 20;
++
++export interface StaticSaRequest {
++  readonly source: IPAddress;
++  readonly destination: IPAddress;
++  readonly spi: number;
++  readonly mode: XfrmMode;
++  readonly keys: SACryptoKeys;
++  readonly truncationBits: number | null;
++  readonly replayWindow: number;
++  readonly extendedSequence: boolean;
++  readonly inboundSequence: number;
++  readonly outboundSequence: number;
++  readonly encapsulation: XfrmEncapsulation | null;
++}
++
++export function countersOfSa(sa: IPSec_SA, direction: 'in' | 'out' | 'both'): XfrmCounters {
++  const inbound = direction !== 'out';
++  const outbound = direction !== 'in';
++  const packets = (inbound ? sa.pktsDecaps : 0) + (outbound ? sa.pktsEncaps : 0);
++  return {
++    bytes: (inbound ? sa.bytesDecaps : 0) + (outbound ? sa.bytesEncaps : 0),
++    packets,
++    usedAtMs: packets === 0 ? null : sa.lastActivityMs,
++    inboundSequence: inbound ? sa.replayWindowLastSeq : 0,
++    outboundSequence: outbound ? sa.outboundSeqNum : 0,
++    inboundSequenceHigh: inbound ? sa.replayWindowLastSeqHigh : 0,
++    outboundSequenceHigh: outbound ? sa.outboundSeqNumHigh : 0,
++    replayBitmap: inbound ? [...sa.replayBitmap].map(word => word >>> 0) : [],
++    replayed: inbound ? sa.pktsReplay : 0,
++    integrityFailures: inbound ? sa.recvErrors - sa.pktsReplay : 0,
++  };
++}
++
++function withChecksum(packet: IPv4Packet): IPv4Packet {
++  return { ...packet, headerChecksum: computeIPv4Checksum({ ...packet, headerChecksum: 0 }) };
++}
++
++export class StaticSaCarrier implements XfrmCarrier {
++  private readonly key: string;
++  private readonly sa: IPSec_SA;
++
++  constructor(private readonly engine: IPSecEngine, private readonly request: StaticSaRequest) {
++    this.key = `static|${request.destination}|${request.spi}`;
++    this.sa = engine.installStaticSA({
++      key: this.key, source: request.source, destination: request.destination, spi: request.spi,
++      mode: request.mode === 'tunnel' ? 'Tunnel' : 'Transport', cryptoKeys: request.keys,
++      replayWindow: request.replayWindow, extendedSequence: request.extendedSequence,
++      inboundSequence: request.inboundSequence, outboundSequence: request.outboundSequence,
++      udpEncapsulated: request.encapsulation !== null,
++    });
++  }
++
++  seal(packet: IPv4Packet): XfrmSealed {
++    const sealed = this.engine.sealWithStaticSA(this.key, packet);
++    return { pathMtu: sealed.pathMtu, packets: sealed.packets.map(outer => this.dressed(outer)) };
++  }
++
++  open(outer: IPv4Packet): IPv4Packet | null {
++    const esp = outer.payload as ESPPacket;
++    const verified = this.verified(esp);
++    if (verified === null) {
++      this.sa.recvErrors++;
++      return null;
++    }
++    return this.engine.openWithStaticSA(this.key, { ...outer, payload: verified });
++  }
++
++  counters(): XfrmCounters {
++    return countersOfSa(this.sa, 'both');
++  }
++
++  release(): void {
++    this.engine.removeStaticSA(this.key);
++  }
++
++  private verified(esp: ESPPacket): ESPPacket | null {
++    if (this.request.keys.espEncKey !== '' && esp.ciphertext === undefined) return null;
++    if (this.request.truncationBits === null) return esp;
++    const expected = computeEspIcv(this.request.keys, esp);
++    if (expected === undefined) return esp;
++    return esp.icv === expected.slice(0, this.request.truncationBits / 4) ? { ...esp, icv: expected } : null;
++  }
++
++  private dressed(outer: IPv4Packet): IPv4Packet {
++    const encapsulated = outer.payload.type === 'udp' ? outer.payload as UDPPacket : null;
++    const esp = (encapsulated === null ? outer.payload : encapsulated.payload) as ESPPacket;
++    if (esp.type !== 'esp') return outer;
++    const signed: ESPPacket = this.request.truncationBits === null || esp.icv === undefined
++      ? esp : { ...esp, icv: esp.icv.slice(0, this.request.truncationBits / 4) };
++    const payload = encapsulated === null ? signed : {
++      ...encapsulated,
++      sourcePort: this.request.encapsulation?.sourcePort ?? UDP_PORT_IKE_NAT_T,
++      destinationPort: this.request.encapsulation?.destinationPort ?? UDP_PORT_IKE_NAT_T,
++      payload: signed,
++    };
++    const saved = this.request.mode === 'transport' ? IPV4_HEADER_BYTES : 0;
++    return withChecksum({ ...outer, payload, totalLength: outer.totalLength - saved });
++  }
++}
+diff --git a/src/network/devices/linux/xfrm/XfrmAlgorithms.ts b/src/network/devices/linux/xfrm/XfrmAlgorithms.ts
+new file mode 100644
+index 000000000..d6820c71e
+--- /dev/null
++++ b/src/network/devices/linux/xfrm/XfrmAlgorithms.ts
+@@ -0,0 +1,124 @@
++import type { SACryptoKeys } from '../../../ipsec/IPSecTypes';
++import type { XfrmAlgorithm } from './XfrmTypes';
++
++interface CipherEntry {
++  readonly name: string;
++  readonly alias: string | null;
++  readonly engine: (keyBits: number) => string;
++  readonly keyBits: readonly number[];
++}
++
++interface DigestEntry {
++  readonly name: string;
++  readonly alias: string | null;
++  readonly engine: string;
++  readonly truncationBits: number;
++  readonly fullBits: number;
++}
++
++interface AeadEntry {
++  readonly name: string;
++  readonly engine: (keyBits: number) => string;
++  readonly keyBits: readonly number[];
++  readonly saltBits: number;
++  readonly icvBits: number;
++}
++
++const CIPHERS: readonly CipherEntry[] = Object.freeze([
++  { name: 'ecb(cipher_null)', alias: 'cipher_null', engine: () => 'null', keyBits: [0] },
++  { name: 'cbc(des)', alias: 'des', engine: () => 'des-cbc', keyBits: [64] },
++  { name: 'cbc(des3_ede)', alias: 'des3_ede', engine: () => '3des-cbc', keyBits: [192] },
++  { name: 'cbc(aes)', alias: 'aes', engine: (bits: number) => `aes-cbc-${bits}`, keyBits: [128, 192, 256] },
++]);
++
++const DIGESTS: readonly DigestEntry[] = Object.freeze([
++  { name: 'hmac(md5)', alias: 'md5', engine: 'hmac-md5', truncationBits: 96, fullBits: 128 },
++  { name: 'hmac(sha1)', alias: 'sha1', engine: 'hmac-sha-1', truncationBits: 96, fullBits: 160 },
++  { name: 'hmac(sha256)', alias: 'sha256', engine: 'hmac-sha-256', truncationBits: 96, fullBits: 256 },
++  { name: 'hmac(sha384)', alias: null, engine: 'hmac-sha-384', truncationBits: 192, fullBits: 384 },
++  { name: 'hmac(sha512)', alias: null, engine: 'hmac-sha-512', truncationBits: 256, fullBits: 512 },
++]);
++
++const AEADS: readonly AeadEntry[] = Object.freeze([
++  { name: 'rfc4106(gcm(aes))', engine: (bits: number) => `aes-gcm-${bits}`, keyBits: [160, 224, 288], saltBits: 32, icvBits: 128 },
++  { name: 'rfc7539esp(chacha20,poly1305)', engine: () => 'chacha20-poly1305', keyBits: [288], saltBits: 32, icvBits: 128 },
++]);
++
++const STRONGSWAN_TRUNCATION_BITS: Readonly<Record<string, number>> = Object.freeze({
++  'hmac-md5': 96, 'hmac-sha-1': 96, 'hmac-sha-256': 128, 'hmac-sha-384': 192, 'hmac-sha-512': 256,
++});
++
++export type XfrmAlgorithmFault = 'unknown' | 'invalid';
++
++export interface RequestedAlgorithms {
++  readonly cipher: { readonly name: string; readonly key: string } | null;
++  readonly digest: { readonly name: string; readonly key: string; readonly truncationBits: number | null } | null;
++  readonly aead: { readonly name: string; readonly key: string; readonly icvBits: number } | null;
++}
++
++const bitsOf = (hexKey: string): number => hexKey.length * 4;
++
++function named<T extends { readonly name: string; readonly alias?: string | null }>(table: readonly T[], name: string): T | undefined {
++  return table.find(entry => entry.name === name || (entry.alias !== undefined && entry.alias !== null && entry.alias === name));
++}
++
++export function resolveAlgorithms(
++  requested: RequestedAlgorithms,
++): { readonly algorithms: XfrmAlgorithm[]; readonly keys: SACryptoKeys } | XfrmAlgorithmFault {
++  const algorithms: XfrmAlgorithm[] = [];
++  const keys: SACryptoKeys = {
++    espEncAlgorithm: 'null', espEncKey: '', espEncKeyLength: 0,
++    espAuthAlgorithm: 'none', espAuthKey: '', espAuthKeyLength: 0,
++    ahAuthAlgorithm: 'none', ahAuthKey: '', ahAuthKeyLength: 0,
++  };
++  if (requested.digest !== null) {
++    const entry = named(DIGESTS, requested.digest.name);
++    if (entry === undefined) return 'unknown';
++    const truncationBits = requested.digest.truncationBits ?? entry.truncationBits;
++    if (truncationBits > entry.fullBits) return 'invalid';
++    keys.espAuthAlgorithm = entry.engine;
++    keys.espAuthKey = requested.digest.key;
++    keys.espAuthKeyLength = bitsOf(requested.digest.key);
++    algorithms.push({ kind: 'auth-trunc', name: entry.name, key: requested.digest.key, truncationBits });
++  }
++  if (requested.aead !== null) {
++    const entry = AEADS.find(candidate => candidate.name === requested.aead?.name);
++    if (entry === undefined || entry.icvBits !== requested.aead.icvBits) return 'unknown';
++    if (!entry.keyBits.includes(bitsOf(requested.aead.key))) return 'invalid';
++    const saltDigits = entry.saltBits / 4;
++    keys.espEncKey = requested.aead.key.slice(0, -saltDigits);
++    keys.espEncSalt = requested.aead.key.slice(-saltDigits);
++    keys.espEncKeyLength = bitsOf(keys.espEncKey);
++    keys.espEncAlgorithm = entry.engine(keys.espEncKeyLength);
++    algorithms.push({ kind: 'aead', name: entry.name, key: requested.aead.key, icvBits: entry.icvBits });
++  }
++  if (requested.cipher !== null) {
++    const entry = named(CIPHERS, requested.cipher.name);
++    if (entry === undefined) return 'unknown';
++    if (!entry.keyBits.includes(bitsOf(requested.cipher.key))) return 'invalid';
++    keys.espEncKey = requested.cipher.key;
++    keys.espEncKeyLength = bitsOf(requested.cipher.key);
++    keys.espEncAlgorithm = entry.engine(keys.espEncKeyLength);
++    algorithms.push({ kind: 'enc', name: entry.name, key: requested.cipher.key });
++  }
++  return { algorithms, keys };
++}
++
++export function algorithmsOfKeys(keys: SACryptoKeys): XfrmAlgorithm[] {
++  const algorithms: XfrmAlgorithm[] = [];
++  const digest = DIGESTS.find(entry => entry.engine === keys.espAuthAlgorithm);
++  if (digest !== undefined) {
++    algorithms.push({
++      kind: 'auth-trunc', name: digest.name, key: keys.espAuthKey,
++      truncationBits: STRONGSWAN_TRUNCATION_BITS[digest.engine] ?? digest.truncationBits,
++    });
++  }
++  const aead = AEADS.find(entry => entry.engine(keys.espEncKeyLength) === keys.espEncAlgorithm);
++  if (aead !== undefined) {
++    algorithms.push({ kind: 'aead', name: aead.name, key: `${keys.espEncKey}${keys.espEncSalt ?? ''}`, icvBits: aead.icvBits });
++    return algorithms;
++  }
++  const cipher = CIPHERS.find(entry => entry.engine(keys.espEncKeyLength) === keys.espEncAlgorithm);
++  if (cipher !== undefined) algorithms.push({ kind: 'enc', name: cipher.name, key: keys.espEncKey });
++  return algorithms;
++}
+diff --git a/src/network/devices/linux/xfrm/XfrmArguments.ts b/src/network/devices/linux/xfrm/XfrmArguments.ts
+new file mode 100644
+index 000000000..bcf901dee
+--- /dev/null
++++ b/src/network/devices/linux/xfrm/XfrmArguments.ts
+@@ -0,0 +1,243 @@
++import { IPAddress, IP_PROTO_ICMP, IP_PROTO_TCP, IP_PROTO_UDP, SubnetMask } from '../../../core/types';
++import { PortNumber } from '../../../core/ports/PortNumber';
++import {
++  ANY_ADDRESS, ANY_SELECTOR, XFRM_STATE_FLAGS,
++  type XfrmLimits, type XfrmMode, type XfrmSelector, type XfrmStateFlag,
++} from './XfrmTypes';
++
++export type XfrmProtocol = 'esp' | 'ah' | 'comp' | 'route2' | 'hao' | 'ipsec-any';
++
++const XFRM_PROTOCOLS: readonly XfrmProtocol[] = Object.freeze(['esp', 'ah', 'comp', 'route2', 'hao', 'ipsec-any']);
++const U32_MAX = 0xffffffff;
++const FAILURE = 255;
++const PORTED_PROTOCOLS: ReadonlySet<number> = new Set([0, IP_PROTO_TCP, IP_PROTO_UDP, 132, 33]);
++const TYPED_PROTOCOLS: ReadonlySet<number> = new Set([IP_PROTO_ICMP, 58, 135]);
++
++export class XfrmCommandError extends Error {
++  constructor(message: string, readonly exitCode: number = FAILURE) { super(message); }
++}
++
++export const invalidArgument = (reason: string, word: string): XfrmCommandError =>
++  new XfrmCommandError(`Error: argument "${word}" is wrong: ${reason}`);
++export const missingArgument = (name: string): XfrmCommandError =>
++  new XfrmCommandError(`Error: argument "${name}" is required`);
++export const duplicateArgument = (name: string, word: string): XfrmCommandError =>
++  new XfrmCommandError(`Error: duplicate "${name}": "${word}" is the second value.`);
++export const kernelRefusal = (reason: string): XfrmCommandError => new XfrmCommandError(`RTNETLINK answers: ${reason}`, 2);
++
++export interface XfrmProtocolNames {
++  protocolNumber(name: string): number | null;
++  protocolName(number: number): string | null;
++}
++
++export interface XfrmId {
++  readonly source: IPAddress | null;
++  readonly sourcePrefix: number;
++  readonly destination: IPAddress | null;
++  readonly destinationPrefix: number;
++  readonly protocol: XfrmProtocol | null;
++  readonly spi: number | null;
++}
++
++export class XfrmArguments {
++  private position = 0;
++
++  constructor(private readonly words: readonly string[]) {}
++
++  get remaining(): boolean { return this.position < this.words.length; }
++  peek(): string | undefined { return this.words[this.position]; }
++
++  take(): string {
++    if (!this.remaining) throw new XfrmCommandError('Command line is not complete. Try option "help"');
++    return this.words[this.position++];
++  }
++
++  takeOr(missing: string): string {
++    if (!this.remaining) throw missingArgument(missing);
++    return this.words[this.position++];
++  }
++
++  number(reason: string, maximum = U32_MAX): number {
++    const word = this.take();
++    const value = parseUnsigned(word);
++    if (value === null || value > maximum) throw invalidArgument(reason, word);
++    return value;
++  }
++
++  mode(): XfrmMode {
++    const word = this.take();
++    if (word !== '' && 'transport'.startsWith(word)) return 'transport';
++    if (word !== '' && 'tunnel'.startsWith(word)) return 'tunnel';
++    if (word !== '' && ['ro', 'in_trigger', 'beet'].some(mode => mode.startsWith(word))) throw kernelRefusal('Protocol not supported');
++    throw invalidArgument('MODE value is invalid', word);
++  }
++
++  prefix(): { readonly address: IPAddress; readonly bits: number } {
++    const word = this.take();
++    if (['default', 'any', 'all'].includes(word)) return { address: ANY_ADDRESS, bits: 0 };
++    const [text, length, ...rest] = word.split('/');
++    if (text.includes(':')) throw kernelRefusal('Address family not supported by protocol');
++    const address = IPAddress.tryParse(text);
++    const bits = length === undefined ? 32 : prefixBits(length);
++    if (address === null || bits === null || rest.length > 0) {
++      throw new XfrmCommandError(`Error: any valid prefix is expected rather than "${word}".`, 1);
++    }
++    return { address, bits };
++  }
++
++  id(loose: boolean): XfrmId {
++    let source: { readonly address: IPAddress; readonly bits: number } | null = null;
++    let destination: { readonly address: IPAddress; readonly bits: number } | null = null;
++    let protocol: XfrmProtocol | null = null;
++    let spi: number | null = null;
++    let known = true;
++    while (known && this.remaining) {
++      switch (this.peek()) {
++        case 'src': this.take(); source = this.prefix(); break;
++        case 'dst': this.take(); destination = this.prefix(); break;
++        case 'proto': this.take(); protocol = this.xfrmProtocol(); break;
++        case 'spi': this.take(); spi = this.number('SPI value is invalid'); break;
++        default: known = false;
++      }
++    }
++    if (!loose && protocol === null) throw missingArgument('XFRM-PROTO');
++    if (spi !== null && protocol === 'comp' && spi >= 0x10000) {
++      throw new XfrmCommandError('SPI value is too large with XFRM-PROTO value "comp"', 1);
++    }
++    return {
++      source: source?.address ?? null, sourcePrefix: source?.bits ?? 0,
++      destination: destination?.address ?? null, destinationPrefix: destination?.bits ?? 0, protocol, spi,
++    };
++  }
++
++  xfrmProtocol(): XfrmProtocol {
++    const word = this.take();
++    const protocol = XFRM_PROTOCOLS.find(candidate => candidate === word);
++    if (protocol === undefined) throw invalidArgument('XFRM-PROTO value is invalid', word);
++    return protocol;
++  }
++
++  selector(names: XfrmProtocolNames, hasDevice: (name: string) => boolean): XfrmSelector {
++    let selector: XfrmSelector = ANY_SELECTOR;
++    let upperTaken = false;
++    let known = true;
++    while (known && this.remaining) {
++      switch (this.peek()) {
++        case 'src': {
++          this.take();
++          const { address, bits } = this.prefix();
++          selector = { ...selector, source: address, sourcePrefix: bits };
++          break;
++        }
++        case 'dst': {
++          this.take();
++          const { address, bits } = this.prefix();
++          selector = { ...selector, destination: address, destinationPrefix: bits };
++          break;
++        }
++        case 'dev': {
++          this.take();
++          const device = this.take();
++          if (device !== 'none' && !hasDevice(device)) throw invalidArgument('DEV value is invalid', device);
++          selector = { ...selector, device: device === 'none' ? null : device };
++          break;
++        }
++        default: {
++          const before = this.position;
++          if (!upperTaken) selector = this.upperLayer(selector, names);
++          upperTaken = true;
++          known = this.position > before;
++        }
++      }
++    }
++    return selector;
++  }
++
++  private upperLayer(base: XfrmSelector, names: XfrmProtocolNames): XfrmSelector {
++    let selector = base;
++    let kind: 'port' | 'type' | null = null;
++    let known = true;
++    const port = (reason: string): number | null => {
++      const value = this.number(reason, 0xffff);
++      return value === 0 ? null : new PortNumber(value).value;
++    };
++    while (known && this.remaining) {
++      switch (this.peek()) {
++        case 'proto': {
++          this.take();
++          const word = this.take();
++          const number = word === 'any' ? 0 : names.protocolNumber(word) ?? parseUnsigned(word);
++          if (number === null || number > 255) throw invalidArgument('PROTO value is invalid', word);
++          selector = { ...selector, protocol: number };
++          break;
++        }
++        case 'sport': this.take(); kind = 'port'; selector = { ...selector, sourcePort: port('value after "sport" is invalid') }; break;
++        case 'dport': this.take(); kind = 'port'; selector = { ...selector, destinationPort: port('value after "dport" is invalid') }; break;
++        case 'type': this.take(); kind = 'type'; selector = { ...selector, sourcePort: this.number('value after "type" is invalid', 255) }; break;
++        case 'code': this.take(); kind = 'type'; selector = { ...selector, destinationPort: this.number('value after "code" is invalid', 255) }; break;
++        case 'key': throw kernelRefusal('Operation not supported');
++        default: known = false;
++      }
++    }
++    const shown = names.protocolName(selector.protocol) ?? String(selector.protocol);
++    if (kind === 'port' && !PORTED_PROTOCOLS.has(selector.protocol)) {
++      throw new XfrmCommandError(`"sport" and "dport" are invalid with PROTO value "${shown}"`, 1);
++    }
++    if (kind === 'type' && !TYPED_PROTOCOLS.has(selector.protocol)) {
++      throw new XfrmCommandError(`"type" and "code" are invalid with PROTO value "${shown}"`, 1);
++    }
++    return selector;
++  }
++
++  limit(limits: XfrmLimits): XfrmLimits {
++    const word = this.take();
++    const field = LIMIT_FIELDS[word];
++    if (field === undefined) throw invalidArgument('LIMIT value is invalid', word);
++    return { ...limits, [field]: this.number(`value after "${word}" is invalid`, Number.MAX_SAFE_INTEGER) };
++  }
++
++  stateFlags(): ReadonlySet<XfrmStateFlag> {
++    const flags = new Set<XfrmStateFlag>();
++    const word = this.peek();
++    if (word !== undefined && word.length > 2 && word.startsWith('0x')) {
++      const mask = this.number('FLAG value is invalid', 0xff);
++      XFRM_STATE_FLAGS.forEach((flag, index) => { if ((mask & (1 << index)) !== 0) flags.add(flag); });
++      return flags;
++    }
++    for (;;) {
++      const flag = XFRM_STATE_FLAGS.find(candidate => candidate === this.peek());
++      if (flag === undefined) return flags;
++      this.take();
++      flags.add(flag);
++    }
++  }
++}
++
++const LIMIT_FIELDS: Readonly<Record<string, keyof XfrmLimits | undefined>> = Object.freeze({
++  'time-soft': 'softAddSeconds', 'time-hard': 'hardAddSeconds', 'time-use-soft': 'softUseSeconds', 'time-use-hard': 'hardUseSeconds',
++  'byte-soft': 'softBytes', 'byte-hard': 'hardBytes', 'packet-soft': 'softPackets', 'packet-hard': 'hardPackets',
++});
++
++export function parseUnsigned(word: string): number | null {
++  if (/^0x[0-9a-f]+$/i.test(word)) return Number.parseInt(word, 16);
++  if (/^0[0-7]+$/.test(word)) return Number.parseInt(word, 8);
++  return /^\d+$/.test(word) ? Number.parseInt(word, 10) : null;
++}
++
++function prefixBits(text: string): number | null {
++  if (/^\d+$/.test(text)) return Number(text) <= 32 ? Number(text) : null;
++  try {
++    return new SubnetMask(text).toCIDR();
++  } catch {
++    return null;
++  }
++}
++
++export function keyMaterial(word: string): string {
++  if (word.length > 2 && word.startsWith('0x')) {
++    const digits = word.slice(2);
++    if (!/^[0-9a-f]+$/i.test(digits)) throw invalidArgument('ALGO-KEYMAT value is invalid', word);
++    return (digits.length % 2 === 1 ? `0${digits}` : digits).toLowerCase();
++  }
++  return [...new TextEncoder().encode(word)].map(byte => byte.toString(16).padStart(2, '0')).join('');
++}
+diff --git a/src/network/devices/linux/xfrm/XfrmDatabase.ts b/src/network/devices/linux/xfrm/XfrmDatabase.ts
+new file mode 100644
+index 000000000..5c943a2dd
+--- /dev/null
++++ b/src/network/devices/linux/xfrm/XfrmDatabase.ts
+@@ -0,0 +1,396 @@
++import { IP_PROTO_ESP, IP_PROTO_UDP } from '../../../core/types';
++import type { ESPPacket, IPAddress, IPv4Packet, UDPPacket } from '../../../core/types';
++import { IPSecEngine } from '../../../ipsec/IPSecEngine';
++import type { SACryptoKeys } from '../../../ipsec/IPSecTypes';
++import { StaticSaCarrier } from './StaticSaCarrier';
++import {
++  ANY_SELECTOR, sameSelector, selectorMatches, type XfrmDirection, type XfrmLimits, type XfrmPolicy, type XfrmSealed, type XfrmState, type XfrmTemplate,
++} from './XfrmTypes';
++
++const INDEX_STEP = 8;
++const ACQUIRE_EXPIRES_MS = 165_000;
++const DIRECTION_INDEX: Readonly<Record<XfrmDirection, number>> = Object.freeze({ in: 0, out: 1, fwd: 2 });
++
++export type XfrmFault = 'EEXIST' | 'ESRCH' | 'ENOENT' | 'EINVAL';
++
++export type XfrmEvent =
++  | { readonly kind: 'state-added' | 'state-updated' | 'state-deleted' | 'state-expired'; readonly state: XfrmState }
++  | { readonly kind: 'policy-added' | 'policy-updated' | 'policy-deleted' | 'policy-expired'; readonly policy: XfrmPolicy }
++  | { readonly kind: 'state-flushed' | 'policy-flushed' }
++  | { readonly kind: 'acquire'; readonly policy: XfrmPolicy; readonly template: XfrmTemplate; readonly packet: IPv4Packet; readonly device: string };
++
++export interface XfrmKeyManager {
++  acquire(policy: XfrmPolicy, packet: IPv4Packet): void;
++}
++
++export interface XfrmDatabaseHost {
++  nowMs(): number;
++  staticEngine(): IPSecEngine;
++}
++
++export interface XfrmDecapsulated {
++  readonly packet: IPv4Packet;
++  readonly state: XfrmState;
++}
++
++export interface StaticStateRequest extends Omit<XfrmState, 'carrier'> {
++  readonly keys: SACryptoKeys;
++  readonly inboundSequence: number;
++  readonly outboundSequence: number;
++}
++
++export type XfrmPolicyRequest = Omit<XfrmPolicy, 'index'> & { readonly index?: number };
++
++interface Expiring {
++  readonly addedAtMs: number;
++  usedAtMs: number | null;
++}
++
++function isUnset(address: IPAddress): boolean {
++  return address.toUint32() === 0;
++}
++
++function lifetimeElapsed(limits: XfrmLimits, age: Expiring, nowMs: number): boolean {
++  const added = limits.hardAddSeconds > 0 && nowMs - age.addedAtMs >= limits.hardAddSeconds * 1000;
++  const used = limits.hardUseSeconds > 0 && age.usedAtMs !== null && nowMs - age.usedAtMs >= limits.hardUseSeconds * 1000;
++  return added || used;
++}
++
++export class XfrmDatabase {
++  private readonly stateAges = new Map<XfrmState, Expiring>();
++  private readonly policyAges = new Map<XfrmPolicy, Expiring>();
++  private stateList: XfrmState[] = [];
++  private policyList: XfrmPolicy[] = [];
++  private lookupOrder: XfrmPolicy[] = [];
++  private indexGenerator = 0;
++  private keyManager: XfrmKeyManager | null = null;
++  private espLoaded = false;
++  private readonly larvalUntilMs = new Map<number, number>();
++  private readonly bypassedPorts = new Set<number>();
++  private readonly transformed = new WeakSet<IPv4Packet>();
++  private readonly listeners = new Set<(event: XfrmEvent) => void>();
++
++  constructor(private readonly host: XfrmDatabaseHost) {}
++
++  subscribe(listener: (event: XfrmEvent) => void): () => void {
++    this.listeners.add(listener);
++    return () => { this.listeners.delete(listener); };
++  }
++
++  private announce(event: XfrmEvent): void {
++    for (const listener of [...this.listeners]) listener(event);
++  }
++
++  register(manager: XfrmKeyManager | null): void {
++    this.keyManager = manager;
++    this.larvalUntilMs.clear();
++    if (manager !== null) this.espLoaded = true;
++  }
++
++  get active(): boolean {
++    return this.policyList.length > 0 || this.stateList.length > 0;
++  }
++
++  states(): readonly XfrmState[] {
++    this.expire();
++    return this.stateList;
++  }
++
++  policies(): readonly XfrmPolicy[] {
++    this.expire();
++    return this.policyList;
++  }
++
++  addedAtMs(entry: XfrmState | XfrmPolicy): number {
++    return (this.stateAges.get(entry as XfrmState) ?? this.policyAges.get(entry as XfrmPolicy))?.addedAtMs ?? 0;
++  }
++
++  policyUsedAtMs(policy: XfrmPolicy): number | null {
++    return this.policyAges.get(policy)?.usedAtMs ?? null;
++  }
++
++  addState(state: XfrmState): XfrmFault | null {
++    if (this.findState(state.destination, state.spi) !== undefined) return 'EEXIST';
++    this.insertState(state);
++    this.announce({ kind: 'state-added', state });
++    return null;
++  }
++
++  addStaticState(request: StaticStateRequest, update: boolean): XfrmFault | null {
++    this.expire();
++    const existing = this.findState(request.destination, request.spi);
++    if (update && existing === undefined) return 'ESRCH';
++    if (!update && existing !== undefined) return 'EEXIST';
++    if (existing !== undefined) this.dropState(existing);
++    const { keys, inboundSequence, outboundSequence, ...state } = request;
++    const digest = request.algorithms.find(algorithm => algorithm.kind === 'auth-trunc');
++    const added: XfrmState = {
++      ...state,
++      carrier: new StaticSaCarrier(this.host.staticEngine(), {
++        source: request.source, destination: request.destination, spi: request.spi, mode: request.mode, keys,
++        truncationBits: digest?.kind === 'auth-trunc' ? digest.truncationBits : null,
++        replayWindow: request.replayWindow, extendedSequence: request.flags.has('esn'),
++        inboundSequence, outboundSequence, encapsulation: request.encapsulation,
++      }),
++    };
++    this.insertState(added);
++    this.announce({ kind: update ? 'state-updated' : 'state-added', state: added });
++    return null;
++  }
++
++  private insertState(state: XfrmState): void {
++    this.larvalUntilMs.delete(state.reqid);
++    this.espLoaded = true;
++    this.stateList = [state, ...this.stateList];
++    this.stateAges.set(state, { addedAtMs: this.host.nowMs(), usedAtMs: null });
++  }
++
++  private dropState(state: XfrmState): void {
++    this.stateList = this.stateList.filter(candidate => candidate !== state);
++    this.stateAges.delete(state);
++    state.carrier.release?.();
++  }
++
++  findState(destination: IPAddress, spi: number): XfrmState | undefined {
++    return this.stateList.find(state => state.spi === spi && state.destination.equals(destination));
++  }
++
++  deleteState(state: XfrmState): void {
++    if (!this.stateList.includes(state)) return;
++    this.dropState(state);
++    this.announce({ kind: 'state-deleted', state });
++  }
++
++  flushStates(): void {
++    const flushed = this.stateList.length > 0;
++    for (const state of this.stateList) this.dropState(state);
++    if (flushed) this.announce({ kind: 'state-flushed' });
++  }
++
++  addPolicy(request: XfrmPolicyRequest, update: boolean): XfrmPolicy | XfrmFault {
++    this.expire();
++    const replaced = request.socket ? undefined : this.findPolicy(request.direction, request.selector);
++    if (replaced !== undefined && !update) return 'EEXIST';
++    const policy: XfrmPolicy = { ...request, index: replaced?.index ?? (request.index || this.nextIndex(request.direction)) };
++    if (replaced !== undefined) this.dropPolicy(replaced);
++    this.policyList = [policy, ...this.policyList];
++    this.policyAges.set(policy, { addedAtMs: this.host.nowMs(), usedAtMs: null });
++    if (!policy.socket) {
++      const position = this.lookupOrder.findIndex(candidate => candidate.priority > policy.priority);
++      this.lookupOrder.splice(position === -1 ? this.lookupOrder.length : position, 0, policy);
++      this.announce({ kind: replaced === undefined ? 'policy-added' : 'policy-updated', policy });
++    }
++    return policy;
++  }
++
++  private nextIndex(direction: XfrmDirection): number {
++    const index = this.indexGenerator | DIRECTION_INDEX[direction];
++    this.indexGenerator += INDEX_STEP;
++    return index === 0 ? INDEX_STEP : index;
++  }
++
++  private dropPolicy(policy: XfrmPolicy): void {
++    this.policyList = this.policyList.filter(candidate => candidate !== policy);
++    this.lookupOrder = this.lookupOrder.filter(candidate => candidate !== policy);
++    this.policyAges.delete(policy);
++  }
++
++  findPolicy(direction: XfrmDirection, selector: XfrmPolicy['selector']): XfrmPolicy | undefined {
++    return this.policyList.find(policy => !policy.socket && policy.direction === direction && sameSelector(policy.selector, selector));
++  }
++
++  deletePolicy(policy: XfrmPolicy): void {
++    if (!this.policyList.includes(policy)) return;
++    this.dropPolicy(policy);
++    if (!policy.socket) this.announce({ kind: 'policy-deleted', policy });
++  }
++
++  flushPolicies(): void {
++    const flushed = this.lookupOrder.length > 0;
++    for (const policy of [...this.lookupOrder]) this.dropPolicy(policy);
++    if (flushed) this.announce({ kind: 'policy-flushed' });
++  }
++
++  bypassSockets(ports: readonly number[]): void {
++    for (const port of ports) this.bypassedPorts.add(port);
++    for (const family of ['inet6', 'inet'] as const) {
++      for (const direction of ports.flatMap(() => ['out', 'in'] as const)) {
++        this.addPolicy({
++          direction, socket: true, selector: ANY_SELECTOR, selectorFamily: family, action: 'allow', priority: 0,
++          flags: { localOk: false, icmp: false }, templates: [], index: 0,
++          limits: {
++            softBytes: 0, hardBytes: 0, softPackets: 0, hardPackets: 0,
++            softAddSeconds: 0, hardAddSeconds: 0, softUseSeconds: 0, hardUseSeconds: 0,
++          },
++        }, false);
++      }
++    }
++  }
++
++  releaseSockets(): void {
++    this.bypassedPorts.clear();
++    for (const policy of this.policyList.filter(candidate => candidate.socket)) this.dropPolicy(policy);
++  }
++
++  private bypasses(packet: IPv4Packet, port: 'sourcePort' | 'destinationPort'): boolean {
++    if (this.transformed.has(packet)) return true;
++    if (packet.protocol !== IP_PROTO_UDP) return false;
++    const udp = packet.payload as UDPPacket | undefined;
++    return udp?.[port] !== undefined && this.bypassedPorts.has(udp[port]);
++  }
++
++  private lookup(direction: XfrmDirection, packet: IPv4Packet, device: string | null): XfrmPolicy | null {
++    const policy = this.lookupOrder.find(candidate => candidate.direction === direction
++      && selectorMatches(candidate.selector, packet, device));
++    if (policy === undefined) return null;
++    const age = this.policyAges.get(policy);
++    if (age !== undefined && age.usedAtMs === null) age.usedAtMs = this.host.nowMs();
++    return policy;
++  }
++
++  outputPolicy(packet: IPv4Packet, device: string): XfrmPolicy | null {
++    if (this.lookupOrder.length === 0 || this.bypasses(packet, 'sourcePort')) return null;
++    this.expire();
++    return this.lookup('out', packet, device);
++  }
++
++  output(packet: IPv4Packet, device: string): XfrmSealed | null {
++    const policy = this.outputPolicy(packet, device);
++    if (policy === null || (policy.action === 'allow' && policy.templates.length === 0)) return null;
++    if (policy.action === 'block') return { packets: [], pathMtu: null };
++    let carried: readonly IPv4Packet[] = [packet];
++    let sealed = false;
++    for (const template of policy.templates) {
++      const state = this.stateFor(template, packet, device);
++      if (state === undefined) {
++        if (template.optional) continue;
++        this.acquire(policy, template, packet, device);
++        return { packets: [], pathMtu: null };
++      }
++      const next: IPv4Packet[] = [];
++      for (const piece of carried) {
++        const outcome = state.carrier.seal(piece);
++        if (outcome.packets.length === 0) return outcome;
++        next.push(...outcome.packets);
++      }
++      this.touch(state);
++      carried = next;
++      sealed = true;
++    }
++    if (!sealed) return null;
++    for (const outer of carried) this.transformed.add(outer);
++    return { packets: carried, pathMtu: null };
++  }
++
++  private acquire(policy: XfrmPolicy, template: XfrmTemplate, packet: IPv4Packet, device: string): void {
++    const nowMs = this.host.nowMs();
++    const larval = this.larvalUntilMs.get(template.reqid);
++    if (larval !== undefined && nowMs < larval) return;
++    this.announce({ kind: 'acquire', policy, template, packet, device });
++    if (this.keyManager === null) return;
++    this.larvalUntilMs.set(template.reqid, nowMs + ACQUIRE_EXPIRES_MS);
++    this.keyManager.acquire(policy, packet);
++  }
++
++  bundleFor(packet: IPv4Packet, device: string): readonly XfrmState[] {
++    const policy = this.outputPolicy(packet, device);
++    if (policy === null || policy.action === 'block') return [];
++    return policy.templates.flatMap(template => this.stateFor(template, packet, device) ?? []);
++  }
++
++  private touch(state: XfrmState): void {
++    const age = this.stateAges.get(state);
++    if (age !== undefined && age.usedAtMs === null) age.usedAtMs = this.host.nowMs();
++  }
++
++  private stateFor(template: XfrmTemplate, packet: IPv4Packet, device: string): XfrmState | undefined {
++    const tunnelled = template.mode === 'tunnel';
++    const destination = tunnelled || !isUnset(template.destination) ? template.destination : packet.destinationIP;
++    const source = isUnset(template.source) ? null : template.source;
++    return this.stateList.find(state => state.mode === template.mode && state.reqid === template.reqid
++      && (template.spi === 0 || state.spi === template.spi)
++      && state.destination.equals(destination)
++      && (source === null ? tunnelled || state.source.equals(packet.sourceIP) || isUnset(state.source) : state.source.equals(source))
++      && (!state.selector.specified || selectorMatches(state.selector, packet, device)));
++  }
++
++  encapsulatedEsp(packet: IPv4Packet): IPv4Packet | null {
++    if (packet.protocol !== IP_PROTO_UDP) return null;
++    const udp = packet.payload as UDPPacket | undefined;
++    const esp = udp?.payload as ESPPacket | undefined;
++    if (udp === undefined || esp?.type !== 'esp' || !this.bypassedPorts.has(udp.destinationPort)) return null;
++    const state = this.findState(packet.destinationIP, esp.spi);
++    if (state === undefined || state.encapsulation === null) return null;
++    return { ...packet, protocol: IP_PROTO_ESP, payload: esp };
++  }
++
++  input(outer: IPv4Packet): XfrmDecapsulated | null | undefined {
++    if (!this.espLoaded) return undefined;
++    this.expire();
++    const esp = outer.payload as ESPPacket;
++    const state = esp?.type === 'esp' ? this.findState(outer.destinationIP, esp.spi) : undefined;
++    if (state === undefined) return null;
++    const packet = state.carrier.open(outer);
++    if (packet === null) return null;
++    this.touch(state);
++    return { packet, state };
++  }
++
++  permits(direction: 'in' | 'fwd', packet: IPv4Packet, path: readonly XfrmState[], device: string): boolean {
++    if (path.length === 0 && this.lookupOrder.length === 0) return true;
++    if (direction === 'in' && this.bypasses(packet, 'destinationPort')) return true;
++    if (path.some(state => state.selector.specified && !selectorMatches(state.selector, packet, device))) return false;
++    this.expire();
++    const policy = this.lookup(direction, packet, device);
++    if (policy === null) return path.every(state => state.mode === 'transport');
++    if (policy.action === 'block') return false;
++    let reached = 0;
++    for (const template of [...policy.templates].reverse()) {
++      if (template.optional && template.mode === 'transport') continue;
++      const next = this.satisfiedAt(template, path, reached);
++      if (next === null) {
++        if (template.optional && path.length === reached) continue;
++        return false;
++      }
++      reached = next;
++    }
++    return path.slice(reached).every(state => state.mode === 'transport');
++  }
++
++  private satisfiedAt(template: XfrmTemplate, path: readonly XfrmState[], from: number): number | null {
++    for (let index = from; index < path.length; index++) {
++      if (this.satisfies(template, path[index])) return index + 1;
++      if (path[index].mode !== 'transport') return null;
++    }
++    return null;
++  }
++
++  private satisfies(template: XfrmTemplate, state: XfrmState): boolean {
++    if (template.mode !== state.mode) return false;
++    if (template.spi !== 0 && template.spi !== state.spi) return false;
++    if (template.reqid !== 0 && template.reqid !== state.reqid) return false;
++    if (template.mode === 'transport') return true;
++    return template.destination.equals(state.destination) && (isUnset(template.source) || template.source.equals(state.source));
++  }
++
++  private expire(): void {
++    const nowMs = this.host.nowMs();
++    for (const state of this.stateList) {
++      const age = this.stateAges.get(state);
++      if (age === undefined) continue;
++      const { limits } = state;
++      const counted = limits.hardBytes === Infinity && limits.hardPackets === Infinity ? null : state.carrier.counters();
++      const spent = counted !== null && (counted.bytes >= limits.hardBytes || counted.packets >= limits.hardPackets);
++      if (!spent && !lifetimeElapsed(limits, age, nowMs)) continue;
++      this.dropState(state);
++      this.announce({ kind: 'state-expired', state });
++    }
++    for (const policy of this.lookupOrder) {
++      const age = this.policyAges.get(policy);
++      if (age === undefined || !lifetimeElapsed(policy.limits, age, nowMs)) continue;
++      this.dropPolicy(policy);
++      this.announce({ kind: 'policy-expired', policy });
++    }
++  }
++}
++
+diff --git a/src/network/devices/linux/xfrm/XfrmFormat.ts b/src/network/devices/linux/xfrm/XfrmFormat.ts
+new file mode 100644
+index 000000000..0c1faa17e
+--- /dev/null
++++ b/src/network/devices/linux/xfrm/XfrmFormat.ts
+@@ -0,0 +1,157 @@
++import { IP_PROTO_ICMP } from '../../../core/types';
++import type { XfrmAlgorithm, XfrmDirection, XfrmLimits, XfrmPolicy, XfrmSelector, XfrmState, XfrmStateFlag, XfrmTemplate } from './XfrmTypes';
++import { XFRM_STATE_FLAGS } from './XfrmTypes';
++
++export interface XfrmPrintOptions {
++  readonly stats: boolean;
++  readonly oneline: boolean;
++  readonly nokeys: boolean;
++  readonly protocolName: (protocol: number) => string;
++  readonly clockText: (epochMs: number) => string;
++}
++
++export interface XfrmTimes {
++  readonly addedAtMs: number;
++  readonly usedAtMs: number | null;
++}
++
++const ESN_BITMAP_WORDS_PER_LINE = 8;
++const STATE_FLAG_BITS: ReadonlyMap<XfrmStateFlag, number> = new Map(XFRM_STATE_FLAGS.map((flag, index) => [flag, 1 << index]));
++
++const hex8 = (value: number): string => (value >>> 0).toString(16).padStart(8, '0');
++const mask8 = (value: number): string => value.toString(2).padStart(8, '0');
++const limitText = (value: number): string => (value === Infinity ? '(INF)' : String(value));
++
++function idLines(
++  source: string, destination: string, spi: number, showSpi: boolean, reqid: number, mode: string, options: XfrmPrintOptions,
++): string[] {
++  const spiText = showSpi || options.stats ? `spi 0x${hex8(spi)}${options.stats ? `(${spi >>> 0})` : ''} ` : '';
++  const reqidText = `reqid ${reqid}${options.stats ? `(0x${hex8(reqid)})` : ''} `;
++  return [`src ${source} dst ${destination}`, `\tproto esp ${spiText}${reqidText}mode ${mode}`];
++}
++
++export function xfrmSelectorText(selector: XfrmSelector, family: 'inet' | 'inet6', options: XfrmPrintOptions): string {
++  const shown = (address: string): string => (family === 'inet6' ? '::' : address);
++  let text = `src ${shown(selector.source.toString())}/${selector.sourcePrefix} dst ${shown(selector.destination.toString())}/${selector.destinationPrefix} `;
++  if (selector.protocol !== 0) text += `proto ${options.protocolName(selector.protocol)} `;
++  const [first, second] = selector.protocol === IP_PROTO_ICMP ? ['type', 'code'] : ['sport', 'dport'];
++  if (selector.sourcePort !== null) text += `${first} ${selector.sourcePort} `;
++  if (selector.destinationPort !== null) text += `${second} ${selector.destinationPort} `;
++  if (selector.device !== null) text += `dev ${selector.device} `;
++  if (options.stats) text += 'uid 0';
++  return text;
++}
++
++function algorithmLine(algorithm: XfrmAlgorithm, options: XfrmPrintOptions): string {
++  const key = algorithm.key === '' ? '' : `0x${algorithm.key}${options.stats ? ` (${algorithm.key.length * 4} bits)` : ''}`;
++  const lead = `\t${algorithm.kind} ${algorithm.name} ${options.nokeys ? '<<Keys hidden>>' : key}`;
++  if (algorithm.kind === 'auth-trunc') return `${lead} ${algorithm.truncationBits}`;
++  return algorithm.kind === 'aead' ? `${lead} ${algorithm.icvBits}` : lead;
++}
++
++function lifetimeLines(limits: XfrmLimits, bytes: number, packets: number, times: XfrmTimes, options: XfrmPrintOptions): string[] {
++  return [
++    '\tlifetime config:',
++    `\t  limit: soft ${limitText(limits.softBytes)}(bytes), hard ${limitText(limits.hardBytes)}(bytes)`,
++    `\t  limit: soft ${limitText(limits.softPackets)}(packets), hard ${limitText(limits.hardPackets)}(packets)`,
++    `\t  expire add: soft ${limits.softAddSeconds}(sec), hard ${limits.hardAddSeconds}(sec)`,
++    `\t  expire use: soft ${limits.softUseSeconds}(sec), hard ${limits.hardUseSeconds}(sec)`,
++    '\tlifetime current:',
++    `\t  ${bytes}(bytes), ${packets}(packets)`,
++    `\t  add ${options.clockText(times.addedAtMs)} use ${times.usedAtMs === null ? '-' : options.clockText(times.usedAtMs)}`,
++  ];
++}
++
++function replayLines(state: XfrmState): string[] {
++  const counters = state.carrier.counters();
++  const extended = state.flags.has('esn') || state.replayWindow > 32;
++  const hex = (value: number): string => (value >>> 0).toString(16);
++  if (!extended) {
++    return [`\tanti-replay context: seq 0x${hex(counters.inboundSequence)}, oseq 0x${hex(counters.outboundSequence)}, `
++      + `bitmap 0x${hex8(counters.replayBitmap[0] ?? 0)}`];
++  }
++  const words = Math.ceil(state.replayWindow / 32);
++  const bitmap = Array.from({ length: words }, (_, index) => hex8(counters.replayBitmap[words - 1 - index] ?? 0));
++  const lines = [
++    '\tanti-replay esn context:',
++    `\t seq-hi 0x${hex(counters.inboundSequenceHigh)}, seq 0x${hex(counters.inboundSequence)}, `
++      + `oseq-hi 0x${hex(counters.outboundSequenceHigh)}, oseq 0x${hex(counters.outboundSequence)}`,
++    `\t replay_window ${state.replayWindow}, bitmap-length ${words}`,
++  ];
++  for (let start = 0; start < words; start += ESN_BITMAP_WORDS_PER_LINE) {
++    lines.push(`\t ${bitmap.slice(start, start + ESN_BITMAP_WORDS_PER_LINE).map(word => `${word} `).join('')}`);
++  }
++  return lines;
++}
++
++export function joinXfrmLines(lines: readonly string[], options: Pick<XfrmPrintOptions, 'oneline'>): string {
++  return options.oneline ? lines.map(line => `${line}\\`).join('') : lines.join('\n');
++}
++
++export function xfrmStateText(state: XfrmState, times: XfrmTimes, options: XfrmPrintOptions): string {
++  const flags = XFRM_STATE_FLAGS.filter(flag => state.flags.has(flag));
++  const bits = flags.reduce((mask, flag) => mask | (STATE_FLAG_BITS.get(flag) ?? 0), 0);
++  let window = `\treplay-window ${state.replayWindow > 32 || state.flags.has('esn') ? 0 : state.replayWindow} `;
++  if (options.stats) window += `seq 0x${String(state.sequence).padStart(8, '0')} `;
++  if (options.stats || flags.length > 0) window += `flag ${flags.join(' ')}`;
++  if (options.stats) window += ` (0x${mask8(bits)})`;
++  const lines = [
++    ...idLines(state.source.toString(), state.destination.toString(), state.spi, true, state.reqid, state.mode, options),
++    window,
++    ...state.algorithms.map(algorithm => algorithmLine(algorithm, options)),
++  ];
++  if (state.encapsulation !== null) {
++    lines.push(`\tencap type espinudp sport ${state.encapsulation.sourcePort} dport ${state.encapsulation.destinationPort}`
++      + ` addr ${state.encapsulation.originalAddress}`);
++  }
++  lines.push(...replayLines(state));
++  if (state.selector.specified) lines.push(`\tsel ${xfrmSelectorText(state.selector, 'inet', options)}`);
++  if (options.stats) {
++    const counters = state.carrier.counters();
++    lines.push(...lifetimeLines(state.limits, counters.bytes, counters.packets, times, options),
++      '\tstats:', `\t  replay-window 0 replay ${counters.replayed} failed ${counters.integrityFailures}`);
++  }
++  return joinXfrmLines(lines, options);
++}
++
++function templateLines(template: XfrmTemplate, options: XfrmPrintOptions): string[] {
++  const [head, detail] = idLines(template.source.toString(), template.destination.toString(), template.spi, template.spi !== 0,
++    template.reqid, template.mode, options);
++  const lines = [`\ttmpl ${head}`, `\t${detail}`];
++  if (options.stats || template.optional) {
++    lines.push(`\t\tlevel ${template.optional ? 'use' : 'required'} ${options.stats ? 'share any ' : ''}`);
++  }
++  if (options.stats) lines.push('\t\tenc-mask ffffffff auth-mask ffffffff comp-mask ffffffff');
++  return lines;
++}
++
++export function xfrmPolicyText(policy: XfrmPolicy, times: XfrmTimes, options: XfrmPrintOptions): string {
++  const flags = [...(policy.flags.localOk ? ['localok'] : []), ...(policy.flags.icmp ? ['icmp'] : [])];
++  const bits = (policy.flags.localOk ? 1 : 0) | (policy.flags.icmp ? 2 : 0);
++  let head = `\t${policy.socket ? 'socket' : 'dir'} ${policy.direction} `;
++  if (policy.action === 'block') head += 'action block ';
++  else if (options.stats) head += 'action allow ';
++  if (options.stats) head += `index ${policy.index} `;
++  head += `priority ${policy.priority} `;
++  if (options.stats) head += 'share any ';
++  if (options.stats || flags.length > 0) head += `flag ${flags.join(' ')}`;
++  if (options.stats) head += ` (0x${mask8(bits)})`;
++  return joinXfrmLines([
++    xfrmSelectorText(policy.selector, policy.selectorFamily, options),
++    head,
++    ...(options.stats ? lifetimeLines(policy.limits, 0, 0, times, options) : []),
++    ...policy.templates.flatMap(template => templateLines(template, options)),
++  ], options);
++}
++
++export function sadCountText(states: readonly XfrmState[], options: Pick<XfrmPrintOptions, 'stats'>): string {
++  return `\t SAD count ${states.length}${options.stats ? ' (buckets count 8 Max 1048576)' : ''}`;
++}
++
++export function spdCountText(policies: readonly XfrmPolicy[], options: Pick<XfrmPrintOptions, 'stats' | 'oneline'>): string {
++  const count = (direction: XfrmDirection, socket: boolean): number => policies
++    .filter(policy => policy.direction === direction && policy.socket === socket).length;
++  const line = `\t SPD IN  ${count('in', false)} OUT ${count('out', false)} FWD ${count('fwd', false)}`
++    + (options.stats ? ` (Sock: IN ${count('in', true)} OUT ${count('out', true)} FWD ${count('fwd', true)})` : '');
++  return joinXfrmLines([line], options);
++}
+diff --git a/src/network/devices/linux/xfrm/XfrmMonitor.ts b/src/network/devices/linux/xfrm/XfrmMonitor.ts
+new file mode 100644
+index 000000000..98e5f1325
+--- /dev/null
++++ b/src/network/devices/linux/xfrm/XfrmMonitor.ts
+@@ -0,0 +1,70 @@
++import { XfrmCommandError } from './XfrmArguments';
++import type { XfrmEvent } from './XfrmDatabase';
++import type { IpXfrmContext, IpXfrmOptions } from './IpXfrmCommand';
++import { joinXfrmLines, xfrmPolicyText, xfrmSelectorText, xfrmStateText, type XfrmPrintOptions } from './XfrmFormat';
++import { flowSelectorOf } from './XfrmTypes';
++
++type MonitoredGroup = 'acquire' | 'expire' | 'SA' | 'policy' | 'aevent' | 'report';
++
++const GROUPS: readonly MonitoredGroup[] = Object.freeze(['acquire', 'expire', 'SA', 'aevent', 'policy', 'report']);
++const MONITOR_USAGE = 'Usage: ip xfrm monitor [ nokeys ] [ all-nsid ] [ all | OBJECTS | help ]\n'
++  + 'OBJECTS := { acquire | expire | SA | aevent | policy | report }';
++
++export interface XfrmMonitorRequest {
++  readonly groups: ReadonlySet<MonitoredGroup>;
++  readonly nokeys: boolean;
++}
++
++export function parseXfrmMonitor(words: readonly string[]): XfrmMonitorRequest {
++  const groups = new Set<MonitoredGroup>();
++  let nokeys = false;
++  for (const word of words) {
++    if (word === 'nokeys') { nokeys = true; continue; }
++    if (word === 'all' || (word !== '' && 'all-nsid'.startsWith(word))) continue;
++    const group = GROUPS.find(candidate => word !== '' && candidate.startsWith(word));
++    if (group !== undefined) { groups.add(group); continue; }
++    if (word !== '' && 'help'.startsWith(word)) throw new XfrmCommandError(MONITOR_USAGE);
++    throw new XfrmCommandError(`Argument "${word}" is unknown, try "ip xfrm monitor help".`);
++  }
++  return { groups: groups.size === 0 ? new Set(GROUPS) : groups, nokeys };
++}
++
++function groupOf(event: XfrmEvent): MonitoredGroup {
++  if (event.kind === 'acquire') return 'acquire';
++  if (event.kind === 'state-expired' || event.kind === 'policy-expired') return 'expire';
++  return event.kind.startsWith('state') ? 'SA' : 'policy';
++}
++
++const VERBS: Readonly<Record<string, string>> = Object.freeze({ added: '', updated: 'Updated ', deleted: 'Deleted ', expired: 'Expired ' });
++
++export function xfrmEventText(
++  event: XfrmEvent, request: XfrmMonitorRequest, context: IpXfrmContext, options: IpXfrmOptions,
++): string | null {
++  if (!request.groups.has(groupOf(event))) return null;
++  const printing: XfrmPrintOptions = {
++    ...options, nokeys: request.nokeys,
++    protocolName: number => context.names.protocolName(number) ?? String(number),
++    clockText: epochMs => context.clockText(epochMs),
++  };
++  switch (event.kind) {
++    case 'state-flushed': return joinXfrmLines(['Flushed state proto 0'], options);
++    case 'policy-flushed': return joinXfrmLines(['Flushed policy '], options);
++    case 'acquire': {
++      const spi = event.template.spi === 0 ? '' : `spi 0x${event.template.spi.toString(16).padStart(8, '0')} `;
++      const [head, ...rest] = xfrmPolicyText(event.policy, { addedAtMs: context.database.addedAtMs(event.policy), usedAtMs: null },
++        { ...printing, oneline: false }).split('\n');
++      return joinXfrmLines([
++        `acquire proto esp ${spi}`, `  sel ${xfrmSelectorText(flowSelectorOf(event.packet, event.device), 'inet', printing)}`,
++        `  policy ${head}`, ...rest.map(line => `    ${line}`), '',
++      ], options);
++    }
++    default: {
++      const verb = VERBS[event.kind.split('-')[1]] ?? '';
++      const text = 'state' in event
++        ? xfrmStateText(event.state, { addedAtMs: context.database.addedAtMs(event.state), usedAtMs: event.state.carrier.counters().usedAtMs }, printing)
++        : xfrmPolicyText(event.policy, { addedAtMs: context.database.addedAtMs(event.policy), usedAtMs: null }, printing);
++      const expiry = event.kind.endsWith('expired') ? options.oneline ? '\thard 1\\' : '\n\thard 1' : '';
++      return `${verb}${text}${expiry}`;
++    }
++  }
++}
+diff --git a/src/network/devices/linux/xfrm/XfrmTypes.ts b/src/network/devices/linux/xfrm/XfrmTypes.ts
+new file mode 100644
+index 000000000..239a28240
+--- /dev/null
++++ b/src/network/devices/linux/xfrm/XfrmTypes.ts
+@@ -0,0 +1,167 @@
++import { IPAddress, IP_PROTO_ICMP, IP_PROTO_TCP, IP_PROTO_UDP, SubnetMask, icmpTypeNumber } from '../../../core/types';
++import type { ICMPPacket, IPv4Packet, UDPPacket } from '../../../core/types';
++
++export type XfrmDirection = 'in' | 'out' | 'fwd';
++export type XfrmMode = 'transport' | 'tunnel';
++export type XfrmAction = 'allow' | 'block';
++export type XfrmStateFlag = 'noecn' | 'decap-dscp' | 'nopmtudisc' | 'wildrecv' | 'icmp' | 'af-unspec' | 'align4' | 'esn';
++
++export const XFRM_STATE_FLAGS: readonly XfrmStateFlag[] = Object.freeze([
++  'noecn', 'decap-dscp', 'nopmtudisc', 'wildrecv', 'icmp', 'af-unspec', 'align4', 'esn',
++]);
++
++export interface XfrmSelector {
++  readonly specified: boolean;
++  readonly source: IPAddress;
++  readonly sourcePrefix: number;
++  readonly destination: IPAddress;
++  readonly destinationPrefix: number;
++  readonly protocol: number;
++  readonly sourcePort: number | null;
++  readonly destinationPort: number | null;
++  readonly device: string | null;
++}
++
++export const ANY_ADDRESS = new IPAddress('0.0.0.0');
++
++export const ANY_SELECTOR: XfrmSelector = Object.freeze({
++  specified: true, source: ANY_ADDRESS, sourcePrefix: 0, destination: ANY_ADDRESS, destinationPrefix: 0,
++  protocol: 0, sourcePort: null, destinationPort: null, device: null,
++});
++
++export type XfrmAlgorithm =
++  | { readonly kind: 'enc'; readonly name: string; readonly key: string }
++  | { readonly kind: 'auth-trunc'; readonly name: string; readonly key: string; readonly truncationBits: number }
++  | { readonly kind: 'aead'; readonly name: string; readonly key: string; readonly icvBits: number };
++
++export interface XfrmEncapsulation {
++  readonly sourcePort: number;
++  readonly destinationPort: number;
++  readonly originalAddress: IPAddress;
++}
++
++export interface XfrmLimits {
++  readonly softBytes: number;
++  readonly hardBytes: number;
++  readonly softPackets: number;
++  readonly hardPackets: number;
++  readonly softAddSeconds: number;
++  readonly hardAddSeconds: number;
++  readonly softUseSeconds: number;
++  readonly hardUseSeconds: number;
++}
++
++export const NO_LIMITS: XfrmLimits = Object.freeze({
++  softBytes: Infinity, hardBytes: Infinity, softPackets: Infinity, hardPackets: Infinity,
++  softAddSeconds: 0, hardAddSeconds: 0, softUseSeconds: 0, hardUseSeconds: 0,
++});
++
++export interface XfrmCounters {
++  readonly bytes: number;
++  readonly packets: number;
++  readonly usedAtMs: number | null;
++  readonly inboundSequence: number;
++  readonly outboundSequence: number;
++  readonly inboundSequenceHigh: number;
++  readonly outboundSequenceHigh: number;
++  readonly replayBitmap: readonly number[];
++  readonly replayed: number;
++  readonly integrityFailures: number;
++}
++
++export interface XfrmSealed {
++  readonly packets: readonly IPv4Packet[];
++  readonly pathMtu: number | null;
++}
++
++export interface XfrmCarrier {
++  seal(packet: IPv4Packet): XfrmSealed;
++  open(outer: IPv4Packet): IPv4Packet | null;
++  counters(): XfrmCounters;
++  release?(): void;
++}
++
++export interface XfrmState {
++  readonly source: IPAddress;
++  readonly destination: IPAddress;
++  readonly spi: number;
++  readonly mode: XfrmMode;
++  readonly reqid: number;
++  readonly replayWindow: number;
++  readonly flags: ReadonlySet<XfrmStateFlag>;
++  readonly algorithms: readonly XfrmAlgorithm[];
++  readonly selector: XfrmSelector;
++  readonly encapsulation: XfrmEncapsulation | null;
++  readonly limits: XfrmLimits;
++  readonly sequence: number;
++  readonly carrier: XfrmCarrier;
++}
++
++export interface XfrmTemplate {
++  readonly source: IPAddress;
++  readonly destination: IPAddress;
++  readonly spi: number;
++  readonly reqid: number;
++  readonly mode: XfrmMode;
++  readonly optional: boolean;
++}
++
++export interface XfrmPolicyFlags {
++  readonly localOk: boolean;
++  readonly icmp: boolean;
++}
++
++export interface XfrmPolicy {
++  readonly direction: XfrmDirection;
++  readonly socket: boolean;
++  readonly selector: XfrmSelector;
++  readonly selectorFamily: 'inet' | 'inet6';
++  readonly action: XfrmAction;
++  readonly priority: number;
++  readonly flags: XfrmPolicyFlags;
++  readonly limits: XfrmLimits;
++  readonly templates: readonly XfrmTemplate[];
++  readonly index: number;
++}
++
++function covers(network: IPAddress, prefix: number, address: IPAddress): boolean {
++  if (prefix === 0) return true;
++  const mask = SubnetMask.fromCIDR(prefix);
++  return address.networkAddress(mask).equals(network.networkAddress(mask));
++}
++
++function selectorPorts(packet: IPv4Packet): readonly [number, number] {
++  if (packet.protocol === IP_PROTO_ICMP) {
++    const icmp = packet.payload as ICMPPacket;
++    return [icmpTypeNumber(icmp.icmpType), icmp.code ?? 0];
++  }
++  if (packet.protocol !== IP_PROTO_TCP && packet.protocol !== IP_PROTO_UDP) return [0, 0];
++  const transport = packet.payload as UDPPacket;
++  return [transport.sourcePort, transport.destinationPort];
++}
++
++export function selectorMatches(selector: XfrmSelector, packet: IPv4Packet, device: string | null): boolean {
++  if (!covers(selector.source, selector.sourcePrefix, packet.sourceIP)) return false;
++  if (!covers(selector.destination, selector.destinationPrefix, packet.destinationIP)) return false;
++  if (selector.device !== null && selector.device !== device) return false;
++  if (selector.protocol !== 0 && selector.protocol !== packet.protocol) return false;
++  if (selector.sourcePort === null && selector.destinationPort === null) return true;
++  const [source, destination] = selectorPorts(packet);
++  return (selector.sourcePort === null || selector.sourcePort === source)
++    && (selector.destinationPort === null || selector.destinationPort === destination);
++}
++
++export function flowSelectorOf(packet: IPv4Packet, device: string): XfrmSelector {
++  const [sourcePort, destinationPort] = selectorPorts(packet);
++  return {
++    specified: true, source: packet.sourceIP, sourcePrefix: 32, destination: packet.destinationIP, destinationPrefix: 32,
++    protocol: packet.protocol, sourcePort, destinationPort, device,
++  };
++}
++
++export function sameSelector(a: XfrmSelector, b: XfrmSelector): boolean {
++  return a.source.equals(b.source) && a.sourcePrefix === b.sourcePrefix
++    && a.destination.equals(b.destination) && a.destinationPrefix === b.destinationPrefix
++    && a.protocol === b.protocol && a.sourcePort === b.sourcePort && a.destinationPort === b.destinationPort
++    && a.device === b.device;
++}

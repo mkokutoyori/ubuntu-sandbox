@@ -28,6 +28,12 @@ export function quoteNativeArgument(argument: string): string {
   return NEEDS_QUOTES.test(argument) ? `"${argument.replace(/"/g, '\\"')}"` : argument;
 }
 
+const LEGACY_QUOTING = /^(?:cmd|cscript|wscript)(?:\.exe)?$|\.(?:bat|cmd|js|vbs|wsf)$/i;
+
+function legacyQuotedArgument(argument: string): string {
+  return argument === '' || (/\s/.test(argument) && !argument.startsWith('"')) ? `"${argument}"` : argument;
+}
+
 export abstract class PendingHostStep extends PSRuntimeError {}
 
 export class PipelineStopped extends Error {
@@ -69,7 +75,7 @@ export class NativeCommandNeedsAsync extends PendingHostStep {
     this.command = command;
     this.argv = argv;
     this.stdin = stdin;
-    this.commandLine = [command, ...argv.map(quoteNativeArgument)].join(' ').trim();
+    this.commandLine = [command, ...argv.map(LEGACY_QUOTING.test(command) ? legacyQuotedArgument : quoteNativeArgument)].join(' ').trim();
   }
 }
 

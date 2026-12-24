@@ -59,7 +59,7 @@ export class FtpSubShell implements ISubShell {
 
   processLine(line: string): SubShellResult {
     const trimmed = line.trim();
-    if (!trimmed) return done(['']);
+    if (!trimmed) return done([]);
 
     const [cmd, ...rest] = trimmed.split(/\s+/);
     const lower = cmd.toLowerCase();
@@ -106,7 +106,7 @@ export class FtpSubShell implements ISubShell {
         this.deps.client.enterPassiveMode();
         const { reply, lines } = this.deps.client.list(rest[0], 'LIST');
         if (!reply) return done(['Not connected.']);
-        return done(lines.length > 0 ? lines : ['']);
+        return done(lines);
       }
 
       case 'lls': {
@@ -147,7 +147,7 @@ export class FtpSubShell implements ISubShell {
       }
 
       case 'clear':
-        return { output: [''], exit: false, prompt: 'ftp> ', clearScreen: true };
+        return { output: [], exit: false, prompt: 'ftp> ', clearScreen: true };
 
       default:
         return done([`?Invalid command`]);

@@ -8,7 +8,8 @@
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
-import { psValueToString } from '@/powershell/runtime/PSExpansion';
+import { psValueToString, toCultureString } from '@/powershell/runtime/PSExpansion';
+import { isTruthy } from './CollectionCmdlets';
 import { asHashtable as markHashtable } from '@/powershell/runtime/PSHashtable';
 
 function toArray(val: PSValue): PSValue[] {
@@ -67,7 +68,7 @@ export class ConvertFromJsonCmdlet implements ICmdlet {
 export class ConvertToCsvCmdlet implements ICmdlet {
   readonly name = 'convertto-csv';
   readonly aliases = [] as const;
-  readonly parameters = ['Delimiter', 'NoTypeInformation'] as const;
+  readonly parameters = ['Delimiter', 'IncludeTypeInformation', 'NoTypeInformation'] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const arr = toArray(ctx.pipeInput);
@@ -75,31 +76,28 @@ export class ConvertToCsvCmdlet implements ICmdlet {
 
     const delim = ctx.named['delimiter'] !== undefined
       ? psValueToString(ctx.named['delimiter']) : ',';
-    const first   = arr[0] as Record<string, PSValue>;
-    const headers = Object.keys(first);
-    const lines: string[] = [];
-    if (ctx.named['notypeinformation'] !== true) {
-      lines.push('#TYPE System.Management.Automation.PSCustomObject');
-    }
-    lines.push(headers.map(h => `"${h}"`).join(delim));
-    for (const row of arr) {
-      const r = row as Record<string, PSValue>;
-      lines.push(headers.map(h => `"${psValueToString(r[h] ?? '')}"`).join(delim));
-    }
-    return lines;
+    return serializeCsv(arr, delim, includesTypeInformation(ctx));
   }
 }
 
-function serializeCsv(arr: PSValue[], delim: string, noTypeInfo: boolean): string[] {
+function includesTypeInformation(ctx: CmdletContext): boolean {
+  return isTruthy(ctx.named['includetypeinformation'] ?? false);
+}
+
+function quotedCsvField(text: string): string {
+  return `"${text.replaceAll('"', '""')}"`;
+}
+
+function serializeCsv(arr: PSValue[], delim: string, withTypeInfo: boolean): string[] {
   if (arr.length === 0) return [];
   const first   = arr[0] as Record<string, PSValue>;
   const headers = Object.keys(first);
   const lines: string[] = [];
-  if (!noTypeInfo) lines.push('#TYPE System.Management.Automation.PSCustomObject');
-  lines.push(headers.map(h => `"${h}"`).join(delim));
+  if (withTypeInfo) lines.push('#TYPE System.Management.Automation.PSCustomObject');
+  lines.push(headers.map(quotedCsvField).join(delim));
   for (const row of arr) {
     const r = row as Record<string, PSValue>;
-    lines.push(headers.map(h => `"${psValueToString(r[h] ?? '')}"`).join(delim));
+    lines.push(headers.map(h => quotedCsvField(toCultureString(r[h] ?? ''))).join(delim));
   }
   return lines;
 }
@@ -109,7 +107,7 @@ function serializeCsv(arr: PSValue[], delim: string, noTypeInfo: boolean): strin
 export class ExportCsvCmdlet implements ICmdlet {
   readonly name = 'export-csv';
   readonly displayName = 'Export-Csv';
-    readonly parameters = ['Path', 'LiteralPath', 'Delimiter', 'NoTypeInformation', 'Append', 'Encoding', 'Force', 'InputObject'] as const;
+    readonly parameters = ['Path', 'LiteralPath', 'Delimiter', 'IncludeTypeInformation', 'NoTypeInformation', 'Append', 'Encoding', 'Force', 'InputObject'] as const;
     readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = [] as const;
 
@@ -119,14 +117,14 @@ export class ExportCsvCmdlet implements ICmdlet {
     const fs = ctx.providers.filesystem;
     if (!fs) { ctx.emitError('Export-Csv: no filesystem provider in this context'); return null; }
     const delim = ctx.named['delimiter'] !== undefined ? psValueToString(ctx.named['delimiter']) : ',';
-    const noTypeInfo = ctx.named['notypeinformation'] === true || ctx.named['notypeinformation'] === 'true';
+    const withTypeInfo = includesTypeInformation(ctx);
     const arr = toArray(ctx.pipeInput ?? ctx.positional[1] ?? ctx.named['inputobject']);
-    const lines = serializeCsv(arr, delim, noTypeInfo);
+    const lines = serializeCsv(arr, delim, withTypeInfo);
     const text = lines.join('\n') + (lines.length > 0 ? '\n' : '');
     if ((ctx.named['append'] === true || ctx.named['append'] === 'true')) {
       const existing = (() => { try { return fs.readFile(path); } catch { return ''; } })();
       if (existing.length > 0) {
-        const body = noTypeInfo ? lines.slice(1) : lines.slice(2);
+        const body = lines.slice(withTypeInfo ? 2 : 1);
         fs.appendFile(path, body.join('\n') + '\n');
         return null;
       }

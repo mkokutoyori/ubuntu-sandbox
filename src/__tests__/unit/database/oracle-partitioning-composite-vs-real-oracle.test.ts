@@ -84,7 +84,7 @@ describe('composite partitioning', () => {
     expect(await sql('SELECT COUNT(*) FROM zp.c SUBPARTITION (nosuch);')).toContain('ORA-14251');
   });
   it('refuses a row no subpartition accepts with the composite key', async () => {
-    expect(flat(await sql("INSERT INTO zp.b VALUES (30, 'E');"))).toContain('ORA-14400: no partition found in table ZP.B for inserted partition key [30, "E"]');
+    expect(flat(await sql("INSERT INTO zp.b VALUES (30, 'E');"))).toContain('ORA-14400: inserted partition key does not map to any partition');
   });
   it('truncates, drops and renames a subpartition', async () => {
     expect(await sql('ALTER TABLE zp.c TRUNCATE SUBPARTITION pe_lo;')).toContain('Table truncated.');

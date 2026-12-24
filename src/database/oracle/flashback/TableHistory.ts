@@ -1,44 +1,85 @@
-
-
 import type { StorageRow } from '../../engine/storage/BaseStorage';
-import { hostNowMs } from '../time/OracleHostClock';
+import type { UndoRecord } from '../transaction/TransactionManager';
 
-interface HistoryEntry {
-  scn: number;
-  timeMs: number;
-  rows: StorageRow[];
+export interface TableCommit {
+  readonly scn: number;
+  readonly timeMs: number;
+  readonly transactionId: string;
+  readonly changes: readonly UndoRecord[];
 }
 
-const MAX_ENTRIES_PER_TABLE = 64;
+export type HistoryMoment = Pick<TableCommit, 'scn' | 'timeMs'>;
+
+interface HistoryStart extends HistoryMoment {
+  readonly reason: 'DEFINITION' | 'UNDO';
+}
+
+interface KeptHistory {
+  start: HistoryStart;
+  commits: TableCommit[];
+}
+
+const MAX_CHANGES_PER_TABLE = 100_000;
+const ORIGIN: HistoryStart = { scn: 0, timeMs: Number.NEGATIVE_INFINITY, reason: 'DEFINITION' };
+
+const keyOf = (schema: string, table: string): string => `${schema.toUpperCase()}.${table.toUpperCase()}`;
+
+function widened(change: UndoRecord, value: StorageRow[number]): UndoRecord {
+  return change.kind === 'update'
+    ? { ...change, before: [...change.before, value], after: [...change.after, value] }
+    : { ...change, row: [...change.row, value] };
+}
 
 export class TableHistory {
-  private entries = new Map<string, HistoryEntry[]>();
+  private readonly tables = new Map<string, KeptHistory>();
 
-  private key(schema: string, table: string): string {
-    return `${schema.toUpperCase()}.${table.toUpperCase()}`;
+  private historyOf(key: string): KeptHistory {
+    let kept = this.tables.get(key);
+    if (kept === undefined) {
+      kept = { start: ORIGIN, commits: [] };
+      this.tables.set(key, kept);
+    }
+    return kept;
   }
 
-  capture(schema: string, table: string, scn: number, rows: readonly StorageRow[]): void {
-    const k = this.key(schema, table);
-    let list = this.entries.get(k);
-    if (!list) { list = []; this.entries.set(k, list); }
-    list.push({ scn, timeMs: hostNowMs(), rows: [...rows] });
-    if (list.length > MAX_ENTRIES_PER_TABLE) list.shift();
+  record(commit: TableCommit): void {
+    const byTable = new Map<string, UndoRecord[]>();
+    for (const change of commit.changes) {
+      const key = keyOf(change.schema, change.table);
+      const known = byTable.get(key);
+      if (known === undefined) byTable.set(key, [change]); else known.push(change);
+    }
+    for (const [key, changes] of byTable) {
+      const kept = this.historyOf(key);
+      kept.commits.push({ ...commit, changes });
+      this.releaseOldUndo(kept);
+    }
   }
 
-  stateAtScn(schema: string, table: string, scn: number): StorageRow[] | null {
-    const list = this.entries.get(this.key(schema, table)) ?? [];
-    const hit = list.find(e => e.scn >= scn);
-    return hit ? hit.rows.map(r => [...r]) : null;
+  private releaseOldUndo(kept: KeptHistory): void {
+    let held = kept.commits.reduce((total, commit) => total + commit.changes.length, 0);
+    while (held > MAX_CHANGES_PER_TABLE && kept.commits.length > 1) {
+      const released = kept.commits.shift()!;
+      held -= released.changes.length;
+      kept.start = { scn: released.scn, timeMs: released.timeMs, reason: 'UNDO' };
+    }
   }
 
-  stateAtTime(schema: string, table: string, timeMs: number): StorageRow[] | null {
-    const list = this.entries.get(this.key(schema, table)) ?? [];
-    const hit = list.find(e => e.timeMs > timeMs);
-    return hit ? hit.rows.map(r => [...r]) : null;
+  restart(schema: string, table: string, at: HistoryMoment): void {
+    this.tables.set(keyOf(schema, table), { start: { ...at, reason: 'DEFINITION' }, commits: [] });
   }
 
-  drop(schema: string, table: string): void {
-    this.entries.delete(this.key(schema, table));
+  widen(schema: string, table: string, value: StorageRow[number]): void {
+    const kept = this.tables.get(keyOf(schema, table));
+    if (kept === undefined) return;
+    kept.commits = kept.commits.map((commit) => ({ ...commit, changes: commit.changes.map((change) => widened(change, value)) }));
+  }
+
+  startOf(schema: string, table: string): HistoryStart {
+    return this.tables.get(keyOf(schema, table))?.start ?? ORIGIN;
+  }
+
+  commitsNewestFirst(schema: string, table: string): readonly TableCommit[] {
+    return [...this.tables.get(keyOf(schema, table))?.commits ?? []].reverse();
   }
 }

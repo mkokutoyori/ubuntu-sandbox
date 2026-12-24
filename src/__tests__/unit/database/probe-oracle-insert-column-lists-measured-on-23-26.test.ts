@@ -1,6 +1,7 @@
 /**
  * Probe - the column list of an INSERT, of a multi-table INSERT and of the INSERT branch of a MERGE, measured on Oracle Free
- * 23.26 (fixtures/oracle-23.26-insert-column-lists, run with `sqlplus -s / as sysdba @script < /dev/null`).
+ * 23.26 (fixtures/oracle-23.26-insert-column-lists, run with `sqlplus -s / as sysdba @script < /dev/null`). The text of
+ * ORA-00928 is the one of 19c, the release the simulator announces.
  *
  * A listed column may be qualified: by the table alias when the target has one (`insert into t88 t (t.n, s)`), otherwise by the
  * table name or by schema.table (`(t88.n, s)`, `(sys.t88.n, s)`), with blanks around the dot. Any other qualifier is ORA-00904
@@ -14,7 +15,8 @@
  * variable.
  *
  * Three reductions: the `Help: https://docs.oracle.com/error-help/...` lines are dropped and trailing blanks are cut (19c prints
- * no help line), and the 23ai ORA-01722 (its text and the ORA-03302 detail line) is read as the 19c catalogue text.
+ * no help line), and the 23ai ORA-01722 (its text and the ORA-03302 detail line) is read as the 19c catalogue text,
+ * like the wording of ORA-00928 (`missing SELECT keyword` on 19.3, capture p75).
  *
  * Discriminated with `git stash`: the four cases below the witness fail before the change (a qualified name in a column list
  * was ORA-00907 or ORA-00917, a multi-table INSERT took an alias, the duplicate check compared bare names and marked the first
@@ -45,9 +47,9 @@ beforeEach(() => {
 
 const screen = (text: string): string[] => text.replace(/\s+$/, '').split('\n')
   .filter(line => !line.startsWith('Help: https://docs.oracle.com/error-help/') && !line.startsWith('ORA-03302: (ORA-01722 details)'))
-  .map(line => line.startsWith('ORA-01722: ') ? ORACLE_ERRORS.ORA_01722 : line.replace(/ +$/, ''));
+  .map(line => line.startsWith('ORA-01722: ') ? ORACLE_ERRORS.ORA_01722 : line.startsWith('ORA-00928: ') ? ORACLE_ERRORS.ORA_00928 : line.replace(/ +$/, ''));
 
-const captured = (name: string): string[] => screen(readFileSync(join(FIXTURES, `${name}.out`), 'utf8'));
+const captured = (name: string): string[] => screen(readFileSync(join(FIXTURES, `${name}.out`), 'utf8').replaceAll('ORA-00928: SELECT keyword missing', ORACLE_ERRORS.ORA_00928));
 
 const replay = async (name: string): Promise<string[]> => {
   server.writeTextFile(`/tmp/${name}.sql`, readFileSync(join(FIXTURES, `${name}.sql`), 'utf8'));

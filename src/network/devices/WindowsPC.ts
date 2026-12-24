@@ -15,6 +15,7 @@
  */
 
 import { ikePayloadLength } from '../ipsec/exchange/IkeWire';
+import { launchedImage } from './windows/serviceImage';
 import type { NetUtilityRun } from '@/terminal/commands/ListenerControlUtility';
 import { DEFENDER_SERVICE, DefenderEngine } from './windows/defender/DefenderEngine';
 import { DEFENDER_LOG, DEFENDER_SOURCE } from './windows/defender/DefenderEvents';
@@ -49,6 +50,7 @@ import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { parseDialAddress } from '@/network/tcp/dial';
 import type { SyslogConnection } from '@/powershell/providers/PSProviders';
 import { likeDate } from '@/powershell/runtime/dotnetDateTime';
+import { restoreScheduledTask, type ScheduledTaskSnapshot } from './windows/scheduledTaskSnapshot';
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 
 import { WINDOWS_DHCP_CLIENT_PERSONALITY } from '../dhcp/DhcpClientPersonality';
@@ -143,7 +145,7 @@ import { buildLogonToken, type AccessToken, type TokenLogon } from './windows/se
 import { UAC_POLICY_KEY, tokenIsFiltered, uacSettingsFrom, type UacSettings } from './windows/security/UacPolicy';
 import { askForElevation, elevationDemandOf, type ElevationAnswer, type ElevationPrompt } from './windows/security/ElevationConsent';
 import { DoskeyTable } from './windows/cli/DoskeyTable';
-import { runPowerShellShim, createShimState, powerShellFileCall, powerShellProcessPolicy, type PsShimState } from './windows/PowerShellCmdShim';
+import { runPowerShellShim, createShimState, powerShellFileCall, powerShellInlineScript, powerShellProcessPolicy, type PsShimState } from './windows/PowerShellCmdShim';
 import { PSInterpreter, PSRuntimeError, createClientCmdletOverlay } from '@/powershell/interpreter/PSInterpreter';
 import { answeredOrStopped, NativeCommandNeedsAsync, translateNativeAnswer, nativeNotRecognized, type ReplayAwait, type StartedWork } from '@/powershell/nativeAsync';
 import { createWindowsPSProviders } from '@/powershell/providers/WindowsPSProviders';
@@ -771,6 +773,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.fs.attachProcesses({
       driveDirectory: letter => this.driveDirectory(letter),
       directoriesInUse: () => this.directoriesInUse(),
+      imagesInUse: () => this.procMgr?.runningImages() ?? [],
     });
     this.fs.attachRemoteVolumes({
       volumeAt: letter => this.networkDriveAt(letter),
@@ -803,6 +806,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     // under `HKLM:\SYSTEM\CurrentControlSet\Services`, so `sc qc` and
     // `reg query` cannot end up describing the same service differently.
     this.svcMgr.attachRegistrySink(this.registry);
+    this.svcMgr.attachImageLocator({ locate: (commandLine) => launchedImage(commandLine, (path) => this.fs.isFile(path)) });
     this.procMgr = new WindowsProcessManager();
     this.procMgr.attachServiceManager(this.svcMgr, () => this.simulatedDate().getTime());
     // Une seule horloge pour la machine : celle que `Get-Date` lit est
@@ -1359,6 +1363,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   private scheduledTriggerTimer: symbol | null = null;
+
+  restoreScheduledTasks(snapshots: readonly ScheduledTaskSnapshot[]): void {
+    this.scheduledTasks.clear();
+    for (const snapshot of snapshots) {
+      this.scheduledTasks.set(snapshot.taskName.toLowerCase(), restoreScheduledTask(snapshot, this.simulatedDate()));
+    }
+    this.armScheduledTaskTrigger();
+  }
 
   private armScheduledTaskTrigger(): void {
     if (this.scheduledTriggerTimer !== null) this.hostTimers.clear(this.scheduledTriggerTimer);
@@ -5517,7 +5529,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'sqlplus':
       case 'tnsping':  return this.runOracleClient(cmd, args, stdin ?? this._scenarioStdin);
       default:
-        return `'${cmd}' is not recognized as an internal or external command,\noperable program or batch file.`;
+        return `'${parts[0]}' is not recognized as an internal or external command,\noperable program or batch file.`;
     }
   }
 
@@ -6267,7 +6279,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const pid = WinSys.runScheduledProgram(task, this.procMgr, now);
     if (!task.command) return;
     const instanceId = this.logTaskLaunched(task, pid, trigger);
-    if (pid !== null && this.executePowerShellFileCommand(task.command, pid)) {
+    if (pid !== null && this.executePowerShellCommand(task.command, pid)) {
       this.procMgr.killProcess(pid, true, true);
       task.instance = undefined;
     }
@@ -6442,10 +6454,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
   }
 
-  private executePowerShellFileCommand(command: string, processId: number): boolean {
+  private executePowerShellCommand(command: string, processId: number): boolean {
     const [program = '', ...args] = splitCmdArgs(command.trim());
     if (!/^(?:.*\\)?(?:powershell|pwsh)(?:\.exe)?$/i.test(program)) return false;
-    const call = powerShellFileCall(args);
+    const call = powerShellFileCall(args) ?? powerShellInlineScript(splitCmdArgs(command.trim(), true).slice(1));
     if (call === null) return false;
     const processPolicy = powerShellProcessPolicy(args);
     if ('error' in processPolicy) return true;
@@ -6463,7 +6475,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private runRecoveryCommand(command: string): void {
     if (!command) return;
     const proc = this.procMgr.spawnProcess('powershell.exe', 620, 'NT AUTHORITY\\SYSTEM', { systemOwned: true });
-    this.executePowerShellFileCommand(command, proc.pid);
+    this.executePowerShellCommand(command, proc.pid);
     this.procMgr.killProcess(proc.pid, true, true);
   }
 

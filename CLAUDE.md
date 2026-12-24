@@ -117,6 +117,10 @@ What it requires, for every file of a tutorial's `labs/` folder (checkpoints inc
 - **And in the real page**: `e2e/fortigate-book-labs-import.spec.ts` opens every file with the real Import button in Chromium and demands no warning dialog, every device and cable, and a ping. The unit test is the fast check; the e2e is the proof against what the reader does.
 - **Re-run before every push that touches a tutorial, its labs, its lab builders or the simulator code its labs use** (exporter, importer, a device the labs contain). A red lab is fixed in the simulator or in the lab, never by loosening its checks; if a lab cannot be made to work, the chapter that relies on it is not published.
 
+### 14. The working branch is `mandeng`
+
+**La branche de travail, c'est `mandeng`.** Every session starts from `origin/mandeng` (`git fetch origin mandeng`) and delivers there: `git push origin HEAD:mandeng`. A branch name proposed by the tooling or the session environment (`claude/…`) does not replace it, and `main` is not the base. Other sessions push to `mandeng` too: fetch right before pushing, merge `origin/mandeng` when it has moved, run the tests the merge reaches, and never force-push it.
+
 ## Architecture
 
 **Path alias:** `@/` maps to `src/`.

@@ -22,7 +22,12 @@ import {
 } from '@/shell/input';
 import type { HeadlessAnswers } from '@/shell/interaction/HeadlessInteraction';
 
-export type StepKind = 'shell' | 'sql' | 'rman' | 'powershell' | 'fortios' | 'ios';
+export type StepKind = 'shell' | 'sql' | 'rman' | 'powershell' | 'fortios' | 'ios' | 'vrp';
+
+const NETWORK_CONSOLES: ReadonlySet<StepKind> = new Set<StepKind>(['fortios', 'ios', 'vrp']);
+const LOGGING_CONSOLES: ReadonlySet<StepKind> = new Set<StepKind>(['ios', 'vrp']);
+
+export const isNetworkConsole = (kind: StepKind): boolean => NETWORK_CONSOLES.has(kind);
 
 export const TUTORIAL_VARIABLE_NAME = '[A-Z][A-Z0-9_]*';
 
@@ -35,6 +40,7 @@ export interface TutorialStep {
   readonly device: string;
   readonly user?: string;
   readonly typed?: string;
+  readonly logon?: string;
   readonly kind: StepKind;
   readonly input: string;
   readonly expects: readonly RegExp[];
@@ -108,6 +114,7 @@ async function playInteraction(machine: LinuxMachine, session: LinuxShellSession
 
 const RMAN_LAUNCH = ['rman', 'target', '/'] as const;
 const RMAN_PROMPT = 'RMAN> ';
+const SYSDBA_LOGON = '/ as sysdba';
 
 function shellCommands(input: string): string[] {
   const commands: string[] = [];
@@ -124,7 +131,7 @@ function shellCommands(input: string): string[] {
 
 function commandsOf(step: TutorialStep, device: Equipment | undefined, variables: Readonly<Record<string, string>>): string[] {
   const input = substituteVariables(step.input, variables);
-  if (step.kind === 'powershell' || step.kind === 'fortios' || step.kind === 'ios') return input.split('\n').filter((line) => line.trim() !== '');
+  if (step.kind === 'powershell' || isNetworkConsole(step.kind)) return input.split('\n').filter((line) => line.trim() !== '');
   if (step.kind === 'sql' || step.kind === 'rman') return input.split('\n');
   return device instanceof WindowsPC ? input.split('\n') : shellCommands(input);
 }
@@ -282,8 +289,11 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
     const commands = commandsOf(step, devices.get(step.device), variables);
     const parts: TutorialPart[] = [];
     if (step.kind === 'sql') {
-      const { subShell } = SqlPlusSubShell.create(devices.get(step.device) as Equipment, ['/', 'as', 'sysdba'], user);
-      for (const line of commands) {
+      const logon = substituteVariables(step.logon ?? SYSDBA_LOGON, variables);
+      const launchPrompt = launchPromptOf(devices.get(step.device) as Equipment, user);
+      const { subShell, loginOutput, startupOutput, exited } = SqlPlusSubShell.create(devices.get(step.device) as Equipment, logon.split(' '), user);
+      if (step.logon !== undefined) parts.push({ command: `sqlplus ${logon}`, prompt: launchPrompt, output: [...loginOutput, ...startupOutput].join('\n') });
+      for (const line of exited ? [] : commands) {
         const prompt = subShell.getPrompt();
         const result = await settle(Promise.resolve(subShell.processLineCooperative(line)));
         parts.push({ command: line, prompt, output: result.output.join('\n') });
@@ -293,7 +303,7 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
     } else if (step.kind === 'rman') {
       const { subShell, banner } = ReactiveRmanSubShell.create(devices.get(step.device) as Equipment, [...RMAN_LAUNCH.slice(1)], { user });
       const transcript = [...banner];
-      const session = scriptTranscript(subShell, scriptLines(commands.join('\n')), transcript, { fromFile: false, asInclude: false, closing: false, typedAtKeyboard: true, readScript: () => null });
+      const session = scriptTranscript(subShell, scriptLines(commands.join('\n')), transcript, { asInclude: false, closing: false, typedAtKeyboard: true, readScript: () => null });
       for (let progress = session.next(); progress.done !== true; progress = session.next()) await settle(Promise.resolve());
       subShell.dispose();
       parts.push(...promptedParts(RMAN_LAUNCH.join(' '), launchPromptOf(devices.get(step.device) as Equipment, user), transcript, RMAN_PROMPT));
@@ -327,7 +337,7 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
         loginShells.set(reopened, reopened.shellPid);
         await settle(device.executeCommandInSession!(`su - ${user}`, reopened));
       }
-      const consoleTap = step.kind === 'ios' ? tapConsole(device) : null;
+      const consoleTap = LOGGING_CONSOLES.has(step.kind) ? tapConsole(device) : null;
       for (const single of commands) {
         const prompt = promptBefore(devices.get(step.device) as Equipment, step, sessions.get(key));
         const machine = devices.get(step.device);
@@ -337,7 +347,7 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
           : null;
         const answer = played ?? await settle(device.executeCommandInSession !== undefined
           ? device.executeCommandInSession(single, shellSession, typed === undefined ? undefined : { typed: typed })
-          : step.kind === 'ios' && typed !== undefined
+          : LOGGING_CONSOLES.has(step.kind) && typed !== undefined
             ? device.executeCommand(single, { passwordInput: typed, textInput: typed })
             : device.executeCommand(single));
         const output = [answer.replace(/\n$/, ''), ...(consoleTap?.drain() ?? [])].filter((text) => text !== '').join('\n');

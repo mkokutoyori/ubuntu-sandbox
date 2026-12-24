@@ -1,13 +1,14 @@
 import type { HostCapableDevice } from '@/network';
 import type { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
 import { ORACLE_BANNER, ORACLE_CONFIG, TNS_ERRORS } from '@/database/oracle/OracleConfig';
+import { withoutNetMessageFile } from '@/database/oracle/client/MissingMessageFile';
 import { netParameter, onOneLine } from '@/network/oracle-net/NetParameterFile';
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { PathClock } from '@/network/core/time/PathClock';
 import { initOracleFilesystem } from './database';
 import { netUtilityDate, type NetUtilityRun } from './ListenerControlUtility';
 import {
-  clientAddressOf, namingMethods, netAdministrationFile, parseConnectIdentifier, pingOracleListener, type TnsDescriptor,
+  clientAddressOf, namingMethods, netAdministrationFile, parseConnectIdentifier, pingOracleListener, readsNetMessageFile, type TnsDescriptor,
 } from './oracleNet';
 
 interface ResolvedTarget {
@@ -54,8 +55,12 @@ const elapsedClock = (): number => getDefaultScheduler().now() + PathClock.horiz
 export function runTnsping(device: HostCapableDevice, args: readonly string[], session?: LinuxShellSession): NetUtilityRun {
   initOracleFilesystem(device);
   const header = isWindows(device) ? ORACLE_BANNER.TNSPING_WINDOWS_HEADER : ORACLE_BANNER.TNSPING_HEADER;
-  const lines = ['', `${header} on ${netUtilityDate(device)}`, '', ORACLE_BANNER.TNSPING_COPYRIGHT, ''];
-  const finish = (exitCode: number): NetUtilityRun => ({ output: `${lines.join('\n')}\n`, exitCode });
+  const banner = ['', `${header} on ${netUtilityDate(device)}`, '', ORACLE_BANNER.TNSPING_COPYRIGHT, '', ''].join('\n');
+  const lines: string[] = [];
+  const finish = (exitCode: number): NetUtilityRun => {
+    const body = `${lines.join('\n')}\n`;
+    return { output: `${banner}${readsNetMessageFile(device, session) ? body : withoutNetMessageFile(body)}`, exitCode };
+  };
   const [identifier, count] = args;
   if (identifier === undefined) {
     lines.push(TNS_ERRORS.TNS_03502);

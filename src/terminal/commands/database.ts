@@ -6,6 +6,9 @@
  */
 
 
+import { PASSWORD_MANAGEMENT_SCRIPT } from '@/database/oracle/security/passwordManagementScript';
+import { localInstanceNamedBy, ORACLE_HOME_PROGRAMS, ORACLE_PROFILE_SCRIPT, type LocalInstance } from '@/database/oracle/client/LocalInstance';
+import { spelledName } from '@/database/oracle/naming/QuotedNames';
 import type { Errno } from '@/network/core/Errno';
 import { damagedBlocksIn } from '@/database/oracle/storage/DamagedBlocks';
 import { declaredBytesOfImage } from '@/database/oracle/storage/OracleFileSize';
@@ -87,6 +90,42 @@ function logWriterOf(database: OracleDatabase): ClientProgram {
   return { pid: process?.pid ?? 0, name: 'oracle', user: 'oracle' };
 }
 
+function readParameterFilesOn(db: OracleDatabase, deviceId: string): void {
+  const hostFiles = () => EquipmentRegistry.getInstance().getById(deviceId) as unknown as {
+    readFileAsOracle?: (path: string) => string | null;
+    readFileForEditor?: (path: string) => string | null;
+  } | null;
+  db.instance.setDeviceFileReader((path) => {
+    const host = hostFiles();
+    if (typeof host?.readFileAsOracle === 'function') return host.readFileAsOracle(path) ?? null;
+    return typeof host?.readFileForEditor === 'function' ? host.readFileForEditor(path) ?? null : null;
+  });
+  db.instance.setHostFileProbe((path) => {
+    const host = hostFiles();
+    return typeof host?.readFileForEditor === 'function' ? host.readFileForEditor(path) !== null : null;
+  });
+}
+
+const idleInstances: Map<string, OracleDatabase> = new Map();
+
+export function oracleInstanceKey(deviceId: string, instance: LocalInstance): string {
+  return instance.kind === 'idle' ? `${deviceId}/${instance.sid}` : deviceId;
+}
+
+export function localOracleDatabase(deviceId: string, instance: LocalInstance): OracleDatabase {
+  if (instance.kind !== 'idle') return getOracleDatabase(deviceId);
+  const key = oracleInstanceKey(deviceId, instance);
+  const known = idleInstances.get(key);
+  if (known !== undefined) return known;
+  const idle = new OracleDatabase({ sid: instance.sid });
+  readParameterFilesOn(idle, deviceId);
+  const clock = hostClockOf(EquipmentRegistry.getInstance().getById(deviceId));
+  if (clock !== null) idle.instance.setHostClock(clock);
+  idle.instance.setHostIdentity(() => hostIdentityOf(deviceId));
+  idleInstances.set(key, idle);
+  return idle;
+}
+
 /**
  * Get or create an Oracle database for a device.
  * Automatically starts the instance and installs demo schemas on first access.
@@ -148,19 +187,7 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
         lastRecid: config.recordWrites(),
       };
     });
-    // Device VFS reader for server-side reads (UTL_FILE, external tables,
-    // BFILE, CREATE PFILE/SPFILE FROM …) — runs as the `oracle` OS user
-    // under host DAC, falling back to the editor path on devices that do
-    // not model the oracle identity. Injected here so the database layer
-    // never imports network/Equipment directly.
-    db.instance.setDeviceFileReader((path) => {
-      const dev = EquipmentRegistry.getInstance().getById(deviceId) as unknown as {
-        readFileAsOracle?: (p: string) => string | null;
-        readFileForEditor?: (p: string) => string | null;
-      } | null;
-      if (typeof dev?.readFileAsOracle === 'function') return dev.readFileAsOracle(path) ?? null;
-      return typeof dev?.readFileForEditor === 'function' ? dev.readFileForEditor(path) ?? null : null;
-    });
+    readParameterFilesOn(db, deviceId);
     // Writer / remover for UTL_FILE, external tables, BFILE, Data Pump:
     // server-side file I/O runs as the `oracle` OS user and is subject to
     // host DAC (`*AsOracle`), so a file written by UTL_FILE.PUT_LINE lands
@@ -200,17 +227,6 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
       const run = (dev as unknown as { runSshCommandSync?: (u: string, c: string) => { output: string; exitCode: number } | null } | null)?.runSshCommandSync;
       return typeof run === 'function' ? run.call(dev, 'oracle', cmd) : null;
     });
-    // Existence probe for the MOUNT-time control file check and the
-    // OPEN-time datafile check. Returns null (= skip the checks) when no
-    // device with a filesystem backs this database — files can only go
-    // missing from a disk that exists.
-    db.instance.setHostFileProbe((path) => {
-      const dev = EquipmentRegistry.getInstance().getById(deviceId);
-      const read = (dev as unknown as { readFileForEditor?: (p: string) => string | null } | null)?.readFileForEditor;
-      if (typeof read !== 'function') return null;
-      return read.call(dev, path) !== null;
-    });
-
     const duplicated = db;
     db.setDuplicationPort({
       describe: () => describeMountedDatabase(duplicated, factoryOracleDatabase(), savedRmanRepository(deviceId)),
@@ -365,6 +381,12 @@ export interface SqlPlusInvocation {
   readonly startScript: string | null;
 }
 
+const QUOTED_LOGON = /\sas\s+\w+$/i;
+
+export function withSplitLogon(args: readonly string[]): string[] {
+  return args.flatMap((arg) => (QUOTED_LOGON.test(arg.trim()) && !SQL_ARGUMENT.test(arg) ? arg.trim().split(/\s+/) : [arg]));
+}
+
 export function readsStandardInput(line: string): boolean {
   return /<</.test(line) || /(^|\s)<\s*\S/.test(line);
 }
@@ -440,7 +462,8 @@ export function createSQLPlusSession(
   options: SqlPlusSessionOptions = {},
 ): { session: SQLPlusSession; banner: string[]; loginOutput: string[] } {
   const clientOnly = options.clientOnly === true;
-  const localDb = clientOnly ? new OracleDatabase() : getOracleDatabase(deviceId);
+  const localInstance = localInstanceNamedBy(clientOnly ? undefined : options.environment);
+  const localDb = clientOnly ? new OracleDatabase() : localOracleDatabase(deviceId, localInstance);
   let db = localDb;
   const localDevice = EquipmentRegistry.getInstance().getById(deviceId) as
     import('@/network').HostCapableDevice | null;
@@ -453,7 +476,7 @@ export function createSQLPlusSession(
   let asSysdba = false;
   let netError: string | null = null;
 
-  const filtered = args.filter(a => !a.startsWith('-'));
+  const filtered = withSplitLogon(args).filter(a => !a.startsWith('-'));
   const asSysdbaIdx = filtered.findIndex(a => a.toUpperCase() === 'AS');
   const requestedPrivilege = asSysdbaIdx === -1 ? undefined : filtered[asSysdbaIdx + 1]?.toUpperCase();
   if (requestedPrivilege === 'SYSDBA') {
@@ -471,6 +494,7 @@ export function createSQLPlusSession(
   let netSession: import('@/network/oracle-net/OracleNetClient').OracleNetSession | null = null;
   let failoverEnabled = false;
   let connectService: string | null = null;
+  if (connectIdentifier === null && connArg && localInstance.kind === 'refused') netError = localInstance.error;
   if (connectIdentifier && localDevice) {
     const res = resolveOracleConnectTarget(localDevice, connectIdentifier, getOracleDatabase);
     if (res.ok === false) { netError = res.error; }
@@ -483,6 +507,7 @@ export function createSQLPlusSession(
 
   const session = new SQLPlusSession(db, localDb);
   session.setClientOnly(clientOnly);
+  if (localInstance.kind === 'refused') session.refuseBequeath(localInstance.error);
   // A connect identifier means the session came in through the listener:
   // its dedicated server process is forked LOCAL=NO, not bequeath.
   if (viaOracleNet) {
@@ -528,8 +553,8 @@ export function createSQLPlusSession(
       // (user/pass@//host:port/service); the @-part was already
       // extracted above as the connect identifier.
       const slash = connArg.indexOf('/');
-      username = connArg.slice(0, slash);
-      password = connArg.slice(slash + 1).replace(/@.*$/, '');
+      username = spelledName(connArg.slice(0, slash));
+      password = connArg.slice(slash + 1).replace(/@.*$/, '').replace(/^"(.*)"$/, '$1');
     } else if (connArg !== 'AS') {
       username = connArg;
       // Would need password prompt — default to empty for now
@@ -549,6 +574,8 @@ export function createSQLPlusSession(
     // password-file authentication; `sqlplus / as sysdba` is a local
     // bequeath connection (username/password empty → OS authentication).
     loginOutput = session.logOn(username || 'SYS', password, true);
+  } else if (connArg === '/') {
+    loginOutput = session.logOnAsOsUser();
   } else if (username) {
     loginOutput = session.logOn(username, password);
   }
@@ -685,6 +712,7 @@ export function removeOracleDatabase(deviceId: string): void {
     try { db.instance.terminate(); } catch { /* ignore */ }
   }
   oracleInstances.delete(deviceId);
+  for (const key of [...idleInstances.keys()]) if (key.startsWith(`${deviceId}/`)) idleInstances.delete(key);
   announceOracleInstances();
   // Tear down the RMAN device-scoped catalog + config so a subsequent
   // getOracleDatabase(deviceId) starts fresh.
@@ -732,6 +760,7 @@ export function resetAllOracleInstances(): void {
     try { db.instance.terminate(); } catch { /* ignore */ }
   }
   oracleInstances.clear();
+  idleInstances.clear();
   identitiesAwaitingTheirDatabase.clear();
   oracleFilesystemInitialized.clear();
   DeviceCatalogRegistry._reset();
@@ -747,20 +776,6 @@ export function resetAllOracleInstances(): void {
  * Safe to call multiple times — skips if already initialized.
  */
 const oracleFilesystemInitialized = new Set<string>();
-
-const ORACLE_HOME_PROGRAMS: Readonly<Record<string, number>> = {
-  sqlplus: 0o755,
-  rman: 0o751,
-  lsnrctl: 0o751,
-  tnsping: 0o751,
-  expdp: 0o751,
-  impdp: 0o751,
-  sqlldr: 0o751,
-  orapwd: 0o751,
-  adrci: 0o751,
-  dgmgrl: 0o751,
-  dbca: 0o750,
-};
 
 const ORACLE_HOME_SCRIPTS: Readonly<Record<string, number>> = {
   dbstart: 0o750,
@@ -832,7 +847,7 @@ SQLNET.EXPIRE_TIME = 10
 
     // ── /etc config ─────────────────────────────────────────────
     [`/etc/oratab`]: `${sid}:${oracleHome}:Y\n`,
-    [`/etc/profile.d/oracle.sh`]:
+    [ORACLE_PROFILE_SCRIPT]:
 `export ORACLE_HOME=${oracleHome}
 export ORACLE_SID=${sid}
 export ORACLE_BASE=${oracleBase}
@@ -916,6 +931,8 @@ REM   Recompiles all invalid PL/SQL objects.
 -- Recompilation logic simulated
 SELECT 'All objects recompiled successfully.' FROM DUAL;
 `,
+
+    [`${oracleHome}/rdbms/admin/utlpwdmg.sql`]: PASSWORD_MANAGEMENT_SCRIPT,
 
     // ── Datafiles ($ORACLE_BASE/oradata/ORCL/) ────────────────
     [`${oradata}/system01.dbf`]: '[ORACLE DATAFILE - SYSTEM tablespace - 800M]',

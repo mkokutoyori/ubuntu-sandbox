@@ -1,0 +1,89 @@
+
+Recovery Manager: Release 19.0.0.0.0 - Production on Thu Dec 24 07:06:41 2026
+Version 19.3.0.0.0
+
+Copyright (c) 1982, 2019, Oracle and/or its affiliates.  All rights reserved.
+
+connected to target database: ORCL (DBID=1780439976)
+
+RMAN> 
+Starting validate at 24-DEC-26
+using target database control file instead of recovery catalog
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+channel ORA_DISK_1: starting validation of datafile backup set
+channel ORA_DISK_1: reading from backup piece /opt/oracle/fra/ORCL/backupset/2026_12_24/o1_mf_nnndf_P113_olsk3r66_.bkp
+channel ORA_DISK_1: piece handle=/opt/oracle/fra/ORCL/backupset/2026_12_24/o1_mf_nnndf_P113_olsk3r66_.bkp tag=P113
+channel ORA_DISK_1: restored backup piece 1
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+Finished validate at 24-DEC-26
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of datafile backup set
+channel ORA_DISK_1: reading from backup piece /opt/oracle/fra/ORCL/backupset/2026_12_24/o1_mf_nnndf_P113_olsk3r66_.bkp
+channel ORA_DISK_1: piece handle=/opt/oracle/fra/ORCL/backupset/2026_12_24/o1_mf_nnndf_P113_olsk3r66_.bkp tag=P113
+channel ORA_DISK_1: restored backup piece 1
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:00
+channel ORA_DISK_1: starting validation of datafile backup set
+channel ORA_DISK_1: reading from backup piece /opt/oracle/bk/c-1780439976-20261224-19
+channel ORA_DISK_1: piece handle=/opt/oracle/bk/c-1780439976-20261224-19 tag=TAG20261224T070633
+channel ORA_DISK_1: restored backup piece 1
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+Finished validate at 24-DEC-26
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of datafile
+channel ORA_DISK_1: specifying datafile(s) for validation
+input datafile file number=00004 name=/opt/oracle/oradata/ORCL/undotbs01.dbf
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+4    OK     0              1            43544           4838784   
+  File Name: /opt/oracle/oradata/ORCL/undotbs01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              0               
+  Index      0              0               
+  Other      0              43519           
+
+Finished validate at 24-DEC-26
+
+RMAN> 
+
+Recovery Manager complete.
+
+Recovery Manager: Release 19.0.0.0.0 - Production on Thu Dec 24 07:06:46 2026
+Version 19.3.0.0.0
+
+Copyright (c) 1982, 2019, Oracle and/or its affiliates.  All rights reserved.
+
+connected to target database: ORCL (DBID=1780439976)
+
+RMAN> validate backupset 555;
+2> validate backupset 555, 556;
+3> validate datafile 4;
+4> 
+Starting validate at 24-DEC-26
+using target database control file instead of recovery catalog
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+channel ORA_DISK_1: starting validation of datafile backup set
+channel ORA_DISK_1: reading from backup piece /opt/oracle/fra/ORCL/backupset/2026_12_24/o1_mf_nnndf_P113_olsk3r66_.bkp
+channel ORA_DISK_1: piece handle=/opt/oracle/fra/ORCL/backupset/2026_12_24/o1_mf_nnndf_P113_olsk3r66_.bkp tag=P113
+channel ORA_DISK_1: restored backup piece 1
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:00
+Finished validate at 24-DEC-26
+
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of datafile backup set
+channel ORA_DISK_1: reading from backup piece /opt/oracle/fra/ORCL/backupset/2026_12_24/o1_mf_nnndf_P113_olsk3r66_.bkp
+channel ORA_DISK_1: piece handle=/opt/oracle/fra/ORCL/backupset/2026_12_24/o1_mf_nnndf_P113_olsk3r66_.bkp tag=P113
+channel ORA_DISK_1: restored backup piece 1
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:00

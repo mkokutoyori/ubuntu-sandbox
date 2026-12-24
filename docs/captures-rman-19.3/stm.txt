@@ -1,0 +1,67 @@
+alter table agb_t zorglub
+alter table agb_t add c varchar2(3) zorglub
+alter table agb_t drop column d zorglub
+alter table agb_t modify d varchar2(3) zorglub
+alter table agb_t rename column d to e zorglub
+alter table agb_t rename to agb_u zorglub
+alter table agb_t read only zorglub
+alter table agb_t add (c number) zorglub
+alter table agb_t move zorglub
+alter table agb_t enable row movement zorglub
+alter table agb_t modify constraint agb_c not deferrable
+alter table agb_t drop constraint agb_c zorglub
+alter tablespace users online zorglub
+alter tablespace users autoextend on zorglub
+alter tablespace users nologging zorglub
+set transaction read only zorglub
+set transaction zorglub
+set role none zorglub
+savepoint a zorglub
+rollback zorglub
+rollback to a zorglub
+commit zorglub
+commit work zorglub
+select 1 a b from dual
+select 1 from dual zorglub zorglub
+select 1 from dual)
+select 1 from dual where 1=1 zorglub
+select 1 from dual order by 1 zorglub
+drop table agb_t zorglub
+drop view agb_v zorglub
+drop user agb_u zorglub
+drop role agb_r zorglub
+drop sequence agb_s zorglub
+drop index agb_i zorglub
+create sequence agb_s zorglub
+create role agb_r zorglub
+create synonym agb_y for agb_t zorglub
+create index agb_i on agb_t(d) zorglub
+create view agb_v as select 1 x from dual zorglub zorglub
+create table agb_w (a number) zorglub
+create table agb_w as select 1 x from dual zorglub zorglub
+create user agb_u identified by x zorglub
+alter user agb_u identified by x zorglub
+alter user system account unlock zorglub
+alter session set nls_date_format='YYYY' zorglub
+alter system checkpoint zorglub
+alter system switch logfile zorglub
+alter system set open_cursors=300 zorglub
+alter index agb_i rebuild zorglub
+alter sequence agb_s zorglub
+alter view agb_v compile zorglub
+insert into agb_t values (1,'a') zorglub
+insert into agb_t values (1,'a'))
+delete from agb_t where 1=0 zorglub
+update agb_t set d='a' where 1=0 zorglub
+truncate table agb_t zorglub
+comment on table agb_t is 'a' zorglub
+lock table agb_t in share mode zorglub
+rename agb_t to agb_u zorglub
+analyze table agb_t compute statistics zorglub
+purge recyclebin zorglub
+flashback table agb_t to before drop zorglub
+grant select on agb_t to system zorglub
+revoke select on agb_t from system zorglub
+audit select on agb_t zorglub
+explain plan for select 1 from dual zorglub zorglub
+zorglub

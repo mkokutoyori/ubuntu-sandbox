@@ -23,7 +23,9 @@ export type PlanOperation =
   | 'HASH GROUP BY' | 'HASH UNIQUE' | 'WINDOW SORT' | 'WINDOW BUFFER'
   | 'FILTER' | 'COUNT' | 'VIEW' | 'CONCATENATION' | 'UNION-ALL' | 'INTERSECTION'
   | 'CONNECT BY' | 'COLLECTION ITERATOR' | 'FAST DUAL'
-  | 'LOAD TABLE CONVENTIONAL' | 'UPDATE' | 'DELETE';
+  | 'LOAD TABLE CONVENTIONAL' | 'UPDATE' | 'DELETE'
+  | 'CREATE TABLE STATEMENT' | 'LOAD AS SELECT' | 'OPTIMIZER STATISTICS GATHERING'
+  | 'CREATE INDEX STATEMENT' | 'SORT CREATE INDEX';
 
 /** Sub-classifier added to the OPERATION column by Oracle (TABLE
  *  ACCESS FULL, INDEX RANGE SCAN, etc.). */
@@ -57,6 +59,17 @@ export class PlanNode {
   get objectAlias(): string | null {
     return this.objectName ? `${this.objectName}@SEL$1` : null;
   }
+}
+
+const UNESTIMATED: ReadonlySet<PlanOperation> = new Set(['UPDATE', 'DELETE', 'LOAD TABLE CONVENTIONAL', 'LOAD AS SELECT', 'COUNT', 'FILTER', 'UNION-ALL']);
+const UNCOSTED: ReadonlySet<PlanOperation> = new Set(['SORT AGGREGATE', 'SORT CREATE INDEX']);
+
+export function hasNoEstimate(node: PlanNode): boolean {
+  return UNESTIMATED.has(node.operation) || node.options.startsWith('BUILD ');
+}
+
+export function hasNoCost(node: PlanNode): boolean {
+  return hasNoEstimate(node) || UNCOSTED.has(node.operation);
 }
 
 export class ExecutionPlan {

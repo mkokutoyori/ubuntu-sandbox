@@ -60,7 +60,7 @@ describe('static SQL in a procedure', () => {
     expect(out).toContain('Procedure created.');
   });
   it('ALTER PROCEDURE COMPILE passes once the table exists', async () => {
-    const out = await sql(...proc('b2', 'BEGIN SELECT x FROM nowhere; END;'), 'CREATE TABLE nowhere (x NUMBER);', 'ALTER PROCEDURE b2 COMPILE;', "SELECT status FROM user_objects WHERE object_name = 'B2';");
+    const out = await sql(...proc('b2', 'n NUMBER; BEGIN SELECT x INTO n FROM nowhere; END;'), 'CREATE TABLE nowhere (x NUMBER);', 'ALTER PROCEDURE b2 COMPILE;', "SELECT status FROM user_objects WHERE object_name = 'B2';");
     expect(out).toContain('Procedure altered.');
     expect(flat(out)).toContain('STATUS ------- VALID');
   });

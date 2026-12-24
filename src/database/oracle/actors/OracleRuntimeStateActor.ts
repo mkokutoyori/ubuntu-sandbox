@@ -21,7 +21,7 @@ import {
   DEFAULT_RUNTIME_BUDGET,
 } from '../views/OracleRuntimeState';
 import { hostNowMs } from '../time/OracleHostClock';
-import type { BackupDatafileRecord, OracleRmanOutputPayload, OracleRmanStatusPayload, RmanStatusKey, RmanStatusRow, OracleConnectionTracedPayload, OracleSqlParsedPayload, OracleSqlParseFailedPayload, OracleStatisticsNotedPayload, RedoLogSwitchClosedLog } from '../events';
+import type { BackupDatafileRecord, OracleRmanOutputExpiredPayload, OracleRmanOutputPayload, OracleRmanStatusPayload, RmanStatusKey, RmanStatusRow, OracleConnectionTracedPayload, OracleSqlParsedPayload, OracleSqlParseFailedPayload, OracleStatisticsNotedPayload, RedoLogSwitchClosedLog } from '../events';
 
 /** Trim an array in place to its budget (FIFO eviction). */
 function capArray<T>(arr: T[], max: number): void {
@@ -455,6 +455,11 @@ export class OracleRuntimeStateActor {
         capArray(this.state.rmanOutput, this.budget.rmanOutput);
       })),
 
+      this.bus.subscribe('oracle.rman.output.expired', scoped<OracleRmanOutputExpiredPayload>((p) => {
+        const kept = this.state.rmanOutput.filter(line => line.stamp >= p.beforeStamp);
+        this.state.rmanOutput.splice(0, this.state.rmanOutput.length, ...kept);
+      })),
+
       this.bus.subscribe('oracle.backup.deleted', scoped<{
         deviceId: string; handle: string;
       }>((p) => {
@@ -483,7 +488,9 @@ export class OracleRuntimeStateActor {
         deviceId: string; path: string; expired: boolean;
       }>((p) => {
         for (const record of this.state.archivedLogs) {
-          if (record.name === p.path) record.expired = p.expired;
+          if (record.name !== p.path) continue;
+          record.expired = p.expired;
+          if (p.expired) record.unavailable = false;
         }
       })),
 
@@ -491,7 +498,9 @@ export class OracleRuntimeStateActor {
         deviceId: string; path: string; unavailable: boolean;
       }>((p) => {
         for (const record of this.state.archivedLogs) {
-          if (record.name === p.path) record.unavailable = p.unavailable;
+          if (record.name !== p.path) continue;
+          record.unavailable = p.unavailable;
+          record.expired = false;
         }
       })),
 

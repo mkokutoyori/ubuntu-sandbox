@@ -128,7 +128,7 @@ export function cmdIpconfig(ctx: WinCommandContext, args: string[]): string {
   }
   if (restLower.includes('/flushdns')) {
     ctx.dnsCache.flush();
-    return 'Windows IP Configuration\n\nSuccessfully flushed the DNS Resolver Cache.';
+    return '\nWindows IP Configuration\n\nSuccessfully flushed the DNS Resolver Cache.';
   }
   if (restLower.includes('/displaydns')) {
     return renderDisplayDns(dnsCacheRowsOf(ctx.dnsCache.entries()));
@@ -138,7 +138,7 @@ export function cmdIpconfig(ctx: WinCommandContext, args: string[]): string {
     // during this call; only the promise that reports the server's rcode
     // settles later, and `ipconfig` never printed that rcode anyway.
     void ctx.registerHostInDomainDns?.();
-    return 'Windows IP Configuration\n\nRegistration of the DNS resource records for all adapters of this computer\nhas been initiated. Any errors will be reported in the Event Viewer in 15 minutes.';
+    return '\nWindows IP Configuration\n\nRegistration of the DNS resource records for all adapters of this computer\nhas been initiated. Any errors will be reported in the Event Viewer in 15 minutes.';
   }
   if (restLower.includes('/showclassid6')) return ipconfigShowClassId(ctx, rest, '/showclassid6', true);
   if (restLower.includes('/setclassid6')) return ipconfigSetClassId(ctx, rest, '/setclassid6', true);
@@ -170,7 +170,7 @@ function windowsZoneOf(ctx: WinCommandContext, portName: string): number {
 }
 
 function ipconfigBasic(ctx: WinCommandContext): string {
-  const lines: string[] = ['Windows IP Configuration', ''];
+  const lines: string[] = ['', 'Windows IP Configuration', '', ''];
   for (const [name, port] of ctx.ports) {
     const suffix = ctx.getConnectionDnsSuffix(name);
     const ip = port.getIPAddress();
@@ -197,7 +197,7 @@ function ipconfigBasic(ctx: WinCommandContext): string {
     }
     lines.push('');
   }
-  return lines.join('\n');
+  return lines.slice(0, -1).join('\n');
 }
 
 // ─── /all output ──────────────────────────────────────────────────
@@ -218,6 +218,7 @@ function pushWinsServers(lines: string[], servers: readonly string[]): void {
 function ipconfigAll(ctx: WinCommandContext): string {
   const suffix = ctx.getDnsSuffix();
   const lines: string[] = [
+    '',
     'Windows IP Configuration',
     '',
     `   Host Name . . . . . . . . . . . . : ${ctx.hostname}`,
@@ -293,13 +294,13 @@ function ipconfigAll(ctx: WinCommandContext): string {
     }
     lines.push('');
   }
-  return lines.join('\n');
+  return lines.slice(0, -1).join('\n');
 }
 
 // ─── /release ─────────────────────────────────────────────────────
 
 function ipconfigRelease(ctx: WinCommandContext, args: string[]): string {
-  const lines: string[] = ['Windows IP Configuration', ''];
+  const lines: string[] = ['', 'Windows IP Configuration', ''];
   const adapterFilter = parseAdapterArg(args, '/release');
 
   let released = false;
@@ -366,12 +367,12 @@ function ipconfigRenew(ctx: WinCommandContext, args: string[]): string {
   const targets = adapterFilter ? matchingPortNames(ctx, adapterFilter) : ['eth0'].filter(n => ctx.ports.has(n));
 
   if (adapterFilter && targets.length === 0) {
-    return `Windows IP Configuration\n\nNo adapter matched "${adapterFilter}".`;
+    return `\nWindows IP Configuration\n\nNo adapter matched "${adapterFilter}".`;
   }
 
   ctx.autoDiscoverDHCPServers();
 
-  const lines: string[] = ['Windows IP Configuration', ''];
+  const lines: string[] = ['', 'Windows IP Configuration', ''];
   const failed = new Set<string>();
 
   for (const name of targets) {
@@ -429,10 +430,10 @@ function ipconfigRelease6(ctx: WinCommandContext, args: string[]): string {
   const targets = matchingPortNames(ctx, adapterFilter);
 
   if (adapterFilter && targets.length === 0) {
-    return `Windows IP Configuration\n\nNo adapter matched "${adapterFilter}".`;
+    return `\nWindows IP Configuration\n\nNo adapter matched "${adapterFilter}".`;
   }
 
-  const lines: string[] = ['Windows IP Configuration', ''];
+  const lines: string[] = ['', 'Windows IP Configuration', ''];
   for (const name of targets) {
     const port = ctx.ports.get(name)!;
     const released = port.releaseDynamicIPv6Addresses();
@@ -461,10 +462,10 @@ function ipconfigRenew6(ctx: WinCommandContext, args: string[]): string {
   const targets = matchingPortNames(ctx, adapterFilter);
 
   if (adapterFilter && targets.length === 0) {
-    return `Windows IP Configuration\n\nNo adapter matched "${adapterFilter}".`;
+    return `\nWindows IP Configuration\n\nNo adapter matched "${adapterFilter}".`;
   }
 
-  const lines: string[] = ['Windows IP Configuration', ''];
+  const lines: string[] = ['', 'Windows IP Configuration', ''];
   for (const name of targets) {
     ctx.sendRouterSolicitation(name);
     const port = ctx.ports.get(name)!;
@@ -481,7 +482,7 @@ function ipconfigRenew6(ctx: WinCommandContext, args: string[]): string {
 
 function ipconfigShowClassId(ctx: WinCommandContext, args: string[], switchName: string, isV6: boolean): string {
   const adapterFilter = parseAdapterArg(args, switchName);
-  const lines: string[] = ['Windows IP Configuration', ''];
+  const lines: string[] = ['', 'Windows IP Configuration', ''];
   const targets = adapterFilter ? matchingPortNames(ctx, adapterFilter) : [...ctx.ports.keys()];
 
   if (adapterFilter && targets.length === 0) {
@@ -511,7 +512,7 @@ function ipconfigSetClassId(ctx: WinCommandContext, args: string[], switchName: 
 
   const targets = matchingPortNames(ctx, adapterArg);
   if (targets.length === 0) {
-    return `Windows IP Configuration\n\nNo adapter matched "${adapterArg}".`;
+    return `\nWindows IP Configuration\n\nNo adapter matched "${adapterArg}".`;
   }
 
   for (const name of targets) {
@@ -519,7 +520,7 @@ function ipconfigSetClassId(ctx: WinCommandContext, args: string[], switchName: 
     else ctx.setClassId(name, classId);
   }
 
-  return `Windows IP Configuration\n\nDHCP ClassId successfully set on adapter "${adapterArg}".`;
+  return `\nWindows IP Configuration\n\nDHCP ClassId successfully set on adapter "${adapterArg}".`;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────

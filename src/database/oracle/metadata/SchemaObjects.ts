@@ -1,7 +1,7 @@
 import type { OracleDatabase } from '../OracleDatabase';
-import type { MetadataObjectType } from './MetadataExtractor';
+import type { DictionaryObjectType } from './DictionaryDdl';
 
-export type SchemaObjectKind = Extract<MetadataObjectType,
+export type SchemaObjectKind = Extract<DictionaryObjectType,
   'VIEW' | 'SEQUENCE' | 'INDEX' | 'SYNONYM' | 'TRIGGER' | 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'PACKAGE_BODY'>;
 
 export interface SchemaObjectRef {

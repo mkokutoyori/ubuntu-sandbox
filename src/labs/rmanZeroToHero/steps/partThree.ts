@@ -226,7 +226,7 @@ export const PART_THREE_STEPS: readonly TutorialStep[] = [
   rman('ch22-b-journaux', 'BACKUP ARCHIVELOG ALL;', [/^channel ORA_DISK_1: starting archived log backup set$/m, /^Finished Control File and SPFILE Autobackup at /m], NO_RMAN_ERROR),
   oracle('ch22-b-panne', ORA, `rm ${ARCHIVED_LOGS}/*\nrm ${ORADATA}/refuge01.dbf ${ORADATA}/soins01.dbf\nls -l ${ARCHIVED_LOGS}`, [/^total 0$/m]),
   sql('ch22-b-constat', 'COLUMN name FORMAT a45\nSELECT status FROM v$instance;\nSELECT d.file#, d.name, h.error\n  FROM v$datafile d\n  JOIN v$datafile_header h ON h.file# = d.file#\n WHERE h.error IS NOT NULL;', [/^OPEN$/m, /^\s+5 \S+refuge01\.dbf\s+FILE NOT FOUND$/m, /^\s+8 \S+soins01\.dbf\s+FILE NOT FOUND$/m], NO_ORA_ERROR),
-  sql('ch22-b-offline', `ALTER DATABASE DATAFILE 5, 8 OFFLINE;\n${LOST_FILES}`, [/^\s+5 OFFLINE FILE NOT FOUND$/m, /^\s+8 OFFLINE FILE NOT FOUND$/m], NO_ORA_ERROR),
+  sql('ch22-b-offline', `ALTER DATABASE DATAFILE 5, 8 OFFLINE;\n${LOST_FILES}`, [/^\s+5 OFFLINE\s+FILE NOT FOUND$/m, /^\s+8 OFFLINE\s+FILE NOT FOUND$/m], NO_ORA_ERROR),
   rman('ch22-b-rman', 'RESTORE DATAFILE 5, 8;\nRECOVER DATAFILE 5, 8;\nALTER DATABASE DATAFILE 5, 8 ONLINE;', [/^channel ORA_DISK_\d: restoring archived log\narchived log thread=1 sequence=\d+$/m, /^media recovery complete/m, /^Statement processed$/m], NO_RMAN_ERROR),
   sql('ch22-b-verif', `${GIFTS_TOTAL}\n${LOST_FILES}`, [/^\s+3311\s+34220\.5$/m, /^no rows selected$/m], NO_ORA_ERROR),
   rman('ch22-b-06059', 'BACKUP DATABASE PLUS ARCHIVELOG;', [/^RMAN-03002: failure of backup plus archivelog command at /m, /^RMAN-06059: expected archived log not found, /m, /^ORA-19625: error identifying file \S+\.dbf$/m], { forbids: [/backup set complete/] }),

@@ -106,11 +106,15 @@ Six variables, pas une de plus. Un `PATH` réduit à `/usr/bin:/bin`, un shell `
 Et si j'écris quand même `rman target / cmdfile=…` directement dans la crontab ?
 :::
 
-Sur un vrai serveur Oracle, `rman` n'est ni dans `/usr/bin` ni dans `/bin` : le shell de cron répond `rman: not found`, et la sauvegarde n'a jamais lieu. Et même trouvé, RMAN ne saurait pas à quelle base `target /` doit se connecter, faute d'`ORACLE_SID`. C'est l'erreur classique de la première sauvegarde planifiée : la commande marche parfaitement quand on la tape, et jamais la nuit.
+Essayons, le script et le journal sont prêts :
 
-::: info
-Le simulateur est plus indulgent que Linux sur ce point : il trouve `rman` même quand le `PATH` ne le contient pas. Ne comptez pas sur cette indulgence, un vrai serveur ne l'aura pas. Faites comme si de rien n'était, et préparez l'environnement vous-même.
-:::
+{{step:ch14-cron-direct}}
+
+On laisse passer une minute, puis on lit ce que la tâche a écrit :
+
+{{step:ch14-cron-direct-lu}}
+
+`rman` n'est ni dans `/usr/bin` ni dans `/bin` : le shell de cron ne le trouve pas, et la sauvegarde n'a jamais lieu. Écrire le chemin complet ne suffirait pas : sans `ORACLE_HOME`, RMAN ne trouve pas ses fichiers de messages et s'arrête aussitôt ; sans `ORACLE_SID`, il ne sait pas à quelle base `target /` doit se connecter et répond `ORA-12162`. C'est l'erreur classique de la première sauvegarde planifiée : la commande marche parfaitement quand on la tape, et jamais la nuit.
 
 La solution est un petit script shell, une « enveloppe », qui prépare l'environnement avant d'appeler RMAN :
 

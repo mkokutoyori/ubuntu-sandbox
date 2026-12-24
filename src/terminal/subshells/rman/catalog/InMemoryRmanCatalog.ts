@@ -82,9 +82,18 @@ export class InMemoryRmanCatalog implements IRmanCatalogRepository {
     this._deletedCopies.push(copy);
   }
 
-  deleteBackupSet(bsKey: number): Result<void, RmanError> {
+  deleteBackupSet(bsKey: number, bpKeys?: ReadonlyArray<number>): Result<void, RmanError> {
     const set = this._sets.get(bsKey);
     if (!set) return err({ code: 'BACKUP_KEY_NOT_FOUND', message: `BS ${bsKey} not found`, key: String(bsKey) });
+    const kept = bpKeys === undefined ? [] : set.pieces.filter(piece => !bpKeys.includes(piece.key.bpKey));
+    if (kept.length > 0) {
+      this._sets.set(bsKey, Object.freeze({ ...set, pieces: Object.freeze(kept) }));
+      for (const piece of set.pieces.filter(candidate => !kept.includes(candidate))) {
+        this._pieces.delete(pieceKeyStr(piece.key));
+        this._changes$.next({ type: 'CATALOG_UPDATED', operation: 'DELETE', key: piece.key });
+      }
+      return ok(undefined);
+    }
     for (const p of set.pieces) this._pieces.delete(pieceKeyStr(p.key));
     this._sets.delete(bsKey);
     if (set.type === 'DATAFILECOPY' || set.type === 'CONTROLFILECOPY') this.rememberDeletedCopy(set);
