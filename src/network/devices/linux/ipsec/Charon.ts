@@ -72,7 +72,7 @@ export interface CharonHost {
   interfaceMtu(iface: string): number | undefined;
   bindUdp(port: number, listener: (delivery: CharonDelivery) => void): boolean;
   closeUdp(port: number): void;
-  sendUdp(destination: IPAddress, port: number, payload: unknown): boolean;
+  sendUdp(destination: IPAddress, port: number, payload: unknown, destinationPort?: number): boolean;
   addVirtualIp(iface: string, address: IPAddress): void;
   removeVirtualIp(iface: string, address: IPAddress): void;
   addRoute(table: number, network: IPAddress, mask: SubnetMask, nextHop: IPAddress, source: IPAddress): void;
@@ -630,7 +630,7 @@ export class Charon {
       engine.processInboundESP(espPacket);
       return;
     }
-    engine.handleIkeDatagram(delivery.sourceIP.toString(), delivery.destinationIP.toString(), delivery.udp.payload);
+    engine.handleIkeDatagram(delivery.sourceIP.toString(), delivery.destinationIP.toString(), delivery.udp.payload, delivery.udp.sourcePort);
   }
 
   private resolve(conn: IpsecConn): ResolvedConn | null {
@@ -984,7 +984,7 @@ export class Charon {
       interfaceDown: (iface) => host.interfaceDown(iface),
       interfaceMtu: (iface) => host.interfaceMtu(iface),
       egressInterfaceFor: (destination) => host.egressFor(destination)?.interfaceName,
-      sendUdp: (destination, port, payload) => host.sendUdp(destination, port, payload),
+      sendUdp: (destination, port, payload, destinationPort) => host.sendUdp(destination, port, payload, destinationPort),
     });
   }
 }

@@ -121,10 +121,10 @@ async function seedPcs(pc1: LinuxPC, pc2: LinuxPC): Promise<void> {
 async function bounceCryptoOnPeers(r1: CiscoRouter, r2: CiscoRouter): Promise<void> {
   await r1.executeCommand('enable');
   await r1.executeCommand('clear crypto sa');
-  await r1.executeCommand('clear crypto isakmp');
+  await r1.executeCommand('clear crypto ikev2 sa');
   await r2.executeCommand('enable');
   await r2.executeCommand('clear crypto sa');
-  await r2.executeCommand('clear crypto isakmp');
+  await r2.executeCommand('clear crypto ikev2 sa');
 }
 
 beforeEach(() => {

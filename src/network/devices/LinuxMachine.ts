@@ -22,6 +22,7 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import { ikePayloadLength } from '../ipsec/exchange/IkeWire';
 import { mentionsNetworkPath } from '@/bash/runtime/ShellConnection';
 import { ShellNetworkPort } from './linux/ShellNetworkPort';
 import type { ClientProcess, ClientProgram } from '../equipment/HostCapabilities';
@@ -1362,9 +1363,9 @@ export abstract class LinuxMachine extends EndHost
         if (sourceIP instanceof IPAddress && destinationIP instanceof IPAddress) listener({ sourceIP, destinationIP, udp });
       }, 'charon', { pid: this.charonPid ?? undefined, uid: 0 }) !== false,
       closeUdp: (port) => this.udpClose(port),
-      sendUdp: (destination, port, payload) => this.sendUdpDatagram({
-        destination, destinationPort: port, sourcePort: port, payload,
-        payloadBytes: payload instanceof Uint8Array ? payload.length : 64,
+      sendUdp: (destination, port, payload, destinationPort = port) => this.sendUdpDatagram({
+        destination, destinationPort, sourcePort: port, payload,
+        payloadBytes: ikePayloadLength(payload),
       }),
       addVirtualIp: (iface, address) => { this.addSecondaryInterfaceIP(iface, address, SubnetMask.fromCIDR(32)); },
       removeVirtualIp: (iface, address) => { this.removeSecondaryInterfaceIP(iface, address); },

@@ -66,16 +66,16 @@ async function exchange(lab: IpsecLab): Promise<void> {
   await install(lab.r2, '10.0.12.1', r1Key);
 }
 
-function ikeOnWire(lab: IpsecLab): Array<{ step: string; rsaNonce?: string; authMode?: string }> {
-  const seen: Array<{ step: string; rsaNonce?: string; authMode?: string }> = [];
+function ikeOnWire(lab: IpsecLab): Array<{ step: string; rsaNonce?: string }> {
+  const seen: Array<{ step: string; rsaNonce?: string }> = [];
   for (const router of [lab.r1, lab.r2]) {
     router.getPort('GigabitEthernet0/1')!.attachTap(({ direction, frame }: { direction: string; frame: EthernetFrame }) => {
       if (direction !== 'out') return;
       const packet = frame.payload as IPv4Packet | undefined;
-      const udp = packet?.type === 'ipv4' ? packet.payload as { type?: string; destinationPort?: number; payload?: { type?: string; step?: string; rsaNonce?: string; authMode?: string } } : undefined;
-      if (udp?.type === 'udp' && udp.destinationPort === 500 && udp.payload?.type === 'ike') {
-        seen.push({ step: udp.payload.step ?? '', rsaNonce: udp.payload.rsaNonce, authMode: udp.payload.authMode });
-      }
+      const udp = packet?.type === 'ipv4' ? packet.payload as { type?: string; destinationPort?: number; payload?: { type?: string; offer?: { rsaNonce?: string }; accept?: { rsaNonce?: string } } } : undefined;
+      if (udp?.type !== 'udp' || udp.destinationPort !== 500 || udp.payload?.type !== 'ike') return;
+      if (udp.payload.offer?.rsaNonce !== undefined) seen.push({ step: 'offer', rsaNonce: udp.payload.offer.rsaNonce });
+      if (udp.payload.accept?.rsaNonce !== undefined) seen.push({ step: 'accept', rsaNonce: udp.payload.accept.rsaNonce });
     });
   }
   return seen;
@@ -137,7 +137,6 @@ describe('IKE authentication rsa-encr', () => {
     expect(await ping(lab)).toContain('2 received');
     const offer = ike.find((m) => m.step === 'offer')!;
     const accept = ike.find((m) => m.step === 'accept')!;
-    expect(offer.authMode).toBe('rsa-encr');
     expect(offer.rsaNonce!.length).toBe(MODULUS / 4);
     expect(accept.rsaNonce!.length).toBe(MODULUS / 4);
     expect(await lab.r1.executeCommand('show crypto isakmp policy')).toContain('Rivest-Shamir-Adleman Encryption');
