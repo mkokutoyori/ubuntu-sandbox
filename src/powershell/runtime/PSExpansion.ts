@@ -10,8 +10,8 @@
 
 import { PSRuntimeError } from './PSRuntimeError';
 import type { PSEnvironment, PSValue } from './PSEnvironment';
-import { formatDouble } from './dotnetNumber';
 import { formatDotNetDate } from './dotnetDateFormat';
+import { formatDouble } from './dotnetNumber';
 import { PSChar, PSNumber, formatNumeric } from './semantics/PSNumber';
 import { formatTimeSpan, isTimeSpan } from './dotnetTimeSpan';
 

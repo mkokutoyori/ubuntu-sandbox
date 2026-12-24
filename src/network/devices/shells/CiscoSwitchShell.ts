@@ -28,6 +28,7 @@ import { CommandTrie, formatInvalidInput } from './CommandTrie';
 import { isValidIPv4 } from '../../core/ip';
 import type { CommandSpec } from '@/cli/CommandTable';
 import type { FhrpPlacement } from './cisco/fhrpInterfaceSpecs';
+import { ciscoConfigReplayLines } from './cisco/ciscoConfigReplay';
 import { trackEntrySpecs, type TrackEntryHost } from './cisco/CiscoTrackCommands';
 import { vrfRunningConfigLines, vrfStoreOf, type VrfHost } from './cisco/ciscoVrfStore';
 import { vrfInterfaceSpecs, vrfModeSpecs } from './cisco/vrfSpecs';
@@ -875,6 +876,14 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
   }
 
   // ─── ISwitchShell ────────────────────────────────────────────────
+
+  protected override loadStartupConfigAtBoot(sw: CiscoSwitch): boolean {
+    const saved = sw.getStartupConfig();
+    if (saved === null || this.bootIgnoresStartupConfig(sw)) return false;
+    this.beginExecSession(15);
+    for (const line of ciscoConfigReplayLines(saved)) this.execute(sw, line);
+    return true;
+  }
 
   execute(sw: CiscoSwitch, input: string): string {
     const dbg = (sw as unknown as { getDebugService?: () => { subscribe(l: (line: string) => void): () => void; isStpEnabled(): boolean } }).getDebugService?.();

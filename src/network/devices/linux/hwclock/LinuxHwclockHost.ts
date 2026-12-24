@@ -17,7 +17,7 @@ export function hwclockHostOf(executor: LinuxCommandExecutor): HwclockHost {
   const refusedToUsers = uid === 0 ? null : strerror('EPERM');
   return {
     clock: hostClock(zone),
-    systemMicros: () => Math.round(executor.commandClockMs() * 1000),
+    systemMicros: () => Math.round(executor.wallClockMs() * 1000),
     setSystemMicros: (micros) => {
       if (refusedToUsers === null) executor.setSystemTime(micros / 1000);
       return refusedToUsers;
@@ -25,7 +25,7 @@ export function hwclockHostOf(executor: LinuxCommandExecutor): HwclockHost {
     setKernelTimezone: () => refusedToUsers,
     sleepMicros: (micros) => executor.waitInCommand(micros / 1e6),
     parseDate: (text) => {
-      const parsed = parseGnuDate(text, { nowMs: executor.commandClockMs(), zone: TimeZone.parse(zone), abbreviationAt: abbreviationInTzdata });
+      const parsed = parseGnuDate(text, { nowMs: executor.wallClockMs(), zone: TimeZone.parse(zone), abbreviationAt: abbreviationInTzdata });
       return parsed === null ? null : Math.floor(parsed / 1000);
     },
     openRefusal: (file) => {

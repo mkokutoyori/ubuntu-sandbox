@@ -16,6 +16,7 @@ import { ARP_TIMEOUT_DEFAULT_SEC } from '../../../arp/ArpCache';
 import type { Router } from '../../Router';
 import type { DefaultInformationOriginate } from '../../router/RouterOSPFIntegration';
 import { iosClockConfigLines } from './CiscoCommonShow';
+import { restartLines } from './ciscoRestartCause';
 import { getDeviceClock } from '@/network/equipment/RouterServiceCapabilities';
 import { loadIntervalLabel, DEFAULT_LOAD_INTERVAL_SEC } from '../../../hardware/PortLoad';
 import { dhcpRunningConfigLines, dhcpSnoopingInterfaceLines, dhcpSnoopingRunningConfigLines } from '../../../dhcp/dhcpRunningConfig';
@@ -94,6 +95,7 @@ export function showVersion(
     `ROM: System Bootstrap, Version 15.0(1r)M15`,
     '',
     `${router._getHostnameInternal()} uptime is ${formatIosUptime(uptimeMs)}`,
+    ...restartLines(router),
     `System image file is "flash:${hw.flashImage}"`,
     '',
     ...licenseTable(),

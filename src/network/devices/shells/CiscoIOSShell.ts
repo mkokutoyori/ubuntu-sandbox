@@ -2276,18 +2276,8 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
   protected override loadStartupConfigAtBoot(device: Router): boolean {
     device._resetConfigurableStateForReload();
     if (this.bootIgnoresStartupConfig(device)) return false;
+    if (this.startupAliases) this.aliases.restore(this.startupAliases);
     return device._restoreStartupConfig();
-  }
-
-  protected override performImmediateReload(): string {
-    const out = super.performImmediateReload();
-    if (this.startupAliases) this.aliases.restore(this.startupAliases);
-    return out;
-  }
-
-  protected override performScheduledReload(device: Router): void {
-    super.performScheduledReload(device);
-    if (this.startupAliases) this.aliases.restore(this.startupAliases);
   }
 
   // `cmdExit` n'est PAS redefinie ici : la copie qui s'y trouvait ne

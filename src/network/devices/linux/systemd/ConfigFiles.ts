@@ -1,3 +1,4 @@
+import { rememberingText } from '@/network/core/Remembered';
 import { parseSec } from './SystemdTime';
 import { parseSize } from './ParseSize';
 
@@ -229,7 +230,7 @@ export interface Assignment {
   readonly line: number;
 }
 
-export function assignmentsOf(text: string): Assignment[] {
+export const assignmentsOf: (text: string) => readonly Assignment[] = rememberingText((text) => {
   const out: Assignment[] = [];
   let section: string | null = null;
   for (const { line, text: content } of logicalLines(text)) {
@@ -237,8 +238,8 @@ export function assignmentsOf(text: string): Assignment[] {
     if (parsed.kind === 'section') section = parsed.name;
     else if (parsed.kind === 'assignment' && section !== null) out.push({ section, key: parsed.key, value: parsed.value, line });
   }
-  return out;
-}
+  return Object.freeze(out);
+});
 
 export type UnitBag = Map<string, Map<string, string[]>>;
 

@@ -115,6 +115,7 @@ class KernelLogReader implements InputInstance {
   stop(): void {
     this.handle?.close();
     this.handle = null;
+    this.limiter?.close();
     if (this.settings.consoleLogLevel !== -1) this.context.host.kernelLog?.restoreConsoleLogLevel();
   }
 

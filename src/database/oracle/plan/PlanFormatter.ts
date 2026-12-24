@@ -57,9 +57,11 @@ function lpad(text: string, width: number): string {
   return text.length >= width ? text : ' '.repeat(width - text.length) + text;
 }
 
+const PREDICATE_INDENT = ' '.repeat(14);
 const OPTION_IN_NAME = /^(?:SORT|WINDOW) |^HASH (?:GROUP BY|UNIQUE)$/;
 
 function operationOf(node: PlanNode): string {
+  if (node.options === 'CARTESIAN') return `${node.operation} CARTESIAN`;
   return node.options === '' && OPTION_IN_NAME.test(node.operation) ? node.operation : `${node.operation} ${node.options}`;
 }
 
@@ -76,6 +78,23 @@ function planHash(plan: ExecutionPlan): number {
 function hasBytes(node: PlanNode, nodes: readonly PlanNode[]): boolean {
   if (hasNoEstimate(node) || node.operation === 'FAST DUAL' || node.bytes === 0) return false;
   return node.operation !== 'INDEX' || nodes.find(({ id }) => id === node.parentId)?.operation !== 'TABLE ACCESS';
+}
+
+function cpuShare({ cost, ioCost }: PlanNode): string {
+  const cpu = Math.max(0, cost - ioCost);
+  return `(${cost === 0 ? 0 : Math.ceil((cpu * 100) / cost)})`;
+}
+
+function wrappedPredicate(text: string, width: number): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(/ (?=\S)/)) {
+    const candidate = line === '' ? word : `${line} ${word}`;
+    if (line === '' || candidate.length <= width || !line.includes('(')) { line = candidate; continue; }
+    lines.push(lines.length === 0 ? line : `${PREDICATE_INDENT}${line}`);
+    line = word;
+  }
+  return [...lines, lines.length === 0 ? line : `${PREDICATE_INDENT}${line}`];
 }
 
 export function formatPlan(plan: ExecutionPlan, options: PlanFormatOptions, statisticsMissing: boolean): string[] {
@@ -97,7 +116,7 @@ export function formatPlan(plan: ExecutionPlan, options: PlanFormatOptions, stat
   };
   if (options.rows) addColumn(' Rows  ', n => (hasNoEstimate(n) ? '       ' : `${lpad(abbreviate(n.cardinality, 1000), 6)} `));
   if (withBytes) addColumn(' Bytes ', n => (hasBytes(n, nodes) ? `${lpad(abbreviate(n.bytes, 1024), 6)} ` : '       '));
-  if (options.cost) addColumn(' Cost (%CPU)', n => (hasNoCost(n) ? ' '.repeat(12) : ` ${lpad(String(n.cost), 5)} ${lpad('(0)', 5)}`));
+  if (options.cost) addColumn(' Cost (%CPU)', n => (hasNoCost(n) ? ' '.repeat(12) : ` ${lpad(String(n.cost), 5)} ${lpad(cpuShare(n), 5)}`));
   if (options.time) addColumn(' Time     ', n => (hasNoCost(n) ? ' '.repeat(10) : ' 00:00:01 '));
 
   const line = (cells: string[]): string => `|${cells.join('|')}|`;
@@ -110,17 +129,18 @@ export function formatPlan(plan: ExecutionPlan, options: PlanFormatOptions, stat
   if (options.predicate && predicated.size > 0) {
     out.push('', 'Predicate Information (identified by operation id):', '-'.repeat(51), '');
     for (const node of nodes) {
-      if (node.accessPredicates) out.push(`${lpad(String(node.id), 4)} - access(${node.accessPredicates})`);
+      if (node.accessPredicates) out.push(...wrappedPredicate(`${lpad(String(node.id), 4)} - access(${node.accessPredicates})`, rule.length - 2));
       if (node.filterPredicates) {
-        out.push(node.accessPredicates
-          ? `       filter(${node.filterPredicates})`
-          : `${lpad(String(node.id), 4)} - filter(${node.filterPredicates})`);
+        out.push(...wrappedPredicate(`${node.accessPredicates ? '      ' : `${lpad(String(node.id), 4)} -`} filter(${node.filterPredicates})`, rule.length - 2));
       }
     }
   }
 
-  if (options.note && statisticsMissing && nodes.some(n => n.operation === 'TABLE ACCESS' && n.options === 'FULL')) {
-    out.push('', 'Note', '-----', '   - dynamic statistics used: dynamic sampling (level=2)');
-  }
+  const sampled = statisticsMissing && nodes.some(n => (n.operation === 'TABLE ACCESS' && n.options !== 'BY INDEX ROWID') || (n.operation === 'INDEX' && n.options !== 'UNIQUE SCAN'));
+  const notes = [
+    ...(sampled ? ['   - dynamic statistics used: dynamic sampling (level=2)'] : []),
+    ...(plan.adaptive ? ['   - this is an adaptive plan'] : []),
+  ];
+  if (options.note && notes.length > 0) out.push('', 'Note', '-----', ...notes);
   return out;
 }

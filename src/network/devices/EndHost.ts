@@ -3234,6 +3234,10 @@ export abstract class EndHost extends Equipment {
     }
   }
 
+  protected askUnansweredNeighboursAgain(): void {
+    this.inFlightFwdARPs.clear();
+  }
+
   /** Queue a forwarded packet and send an ARP request for the next hop. */
   private fwdQueueAndResolve(pkt: IPv4Packet, outPort: string, nextHopIP: IPAddress, port: Port): void {
     const key = nextHopIP.toString();
@@ -5677,6 +5681,25 @@ export abstract class EndHost extends Equipment {
     opts.onResolved?.(ip, targetStr !== ip.toString() ? targetStr : undefined);
     const outcome = await this.executePingStream(ip, opts);
     return outcome.resolved ? { resolved: true } : { resolved: false, reason: 'unreachable' };
+  }
+
+  async pingStream6(
+    target: IPv6Address,
+    opts: {
+      count: number;
+      timeoutMs: number;
+      intervalMs: number;
+      echo?: Echo6Options;
+      onResult: (result: PingResult | null) => void;
+      shouldStop: () => boolean;
+      sleep: (ms: number) => Promise<void>;
+    },
+  ): Promise<void> {
+    for (let seq = 1; (opts.count <= 0 || seq <= opts.count) && !opts.shouldStop(); seq++) {
+      const [result] = await this.executePing6Sequence(target, 1, opts.timeoutMs, { ...opts.echo, firstSeq: seq });
+      opts.onResult(result ?? null);
+      if (seq !== opts.count) await opts.sleep(opts.intervalMs);
+    }
   }
 
   isBroadcastDestination(targetIP: IPAddress): boolean {

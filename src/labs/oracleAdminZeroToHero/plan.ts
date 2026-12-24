@@ -23,6 +23,7 @@ export const HOSTS = {
 export const SWITCH_NAME = 'SW-HOTEL';
 
 export const SCRIPT_DIR = '/home/oracle/scripts';
+export const ALERT_LOG = '/u01/app/oracle/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log';
 export const APPLICATION_SCRIPT = '/opt/reservations/arrivees.sh';
 
 export const HOTEL = {
@@ -33,5 +34,5 @@ export const HOTEL = {
 } as const;
 
 export const STARTING_LAB = '00-hotel.json';
-export const ACCOUNTS_LAB = '04-comptes-en-ordre.json';
+export const chapterLab = (chapter: number): string => `chapitre-${String(chapter).padStart(2, '0')}.json`;
 export const LAB_DEVICES = [...Object.values(HOSTS).map((host) => host.device), SWITCH_NAME];

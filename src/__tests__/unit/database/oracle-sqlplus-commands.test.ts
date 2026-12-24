@@ -908,6 +908,11 @@ describe('SQL statement execution', () => {
     expect(line3.output.some(l => l.includes('2'))).toBe(true);
   });
 
+  test('numbers the lines of a long statement on three characters', () => {
+    const prompts = ['SELECT', ...Array.from({ length: 9 }, (_, index) => `${index},`)].map(line => session.processLine(line).prompt);
+    expect(prompts.slice(7)).toEqual(['  9  ', ' 10  ', ' 11  ']);
+  });
+
   test('SQL without connection returns SP2-0640 (measured on Oracle Free 23.26.4)', () => {
     cmd('DISCONNECT');
     const result = cmd('SELECT 1 FROM DUAL;');

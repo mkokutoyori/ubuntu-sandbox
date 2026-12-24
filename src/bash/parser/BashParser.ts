@@ -41,7 +41,7 @@ function isDeclarationCommand(w: Word): boolean {
 }
 import { ParserError } from './ParserError';
 import type {
-  Program, CommandList, AndOrList, AndOrPart, Pipeline, Command,
+  Program, CommandList, AndOrList, AndOrPart, Pipeline, Command, TimedAs,
   SimpleCommand, IfClause, ElifClause, ForClause, WhileClause, UntilClause,
   CaseClause, CaseItem, CaseTerminator, FunctionDef, BraceGroup, Subshell,
   DoubleBracket, DBExpr, ArithmeticCommand, CStyleForClause,
@@ -212,16 +212,18 @@ export class BashParser {
   private parsePipeline(): Pipeline {
     const pos = this.peek().position;
     let negated = false;
-    let timed: Pipeline['timed'];
+    let timed: TimedAs | undefined;
     for (;;) {
       if (this.checkWord('!') && this.canStartCommand(this.peekAt(1))) {
         negated = !negated;
         this.advance();
       } else if (this.dialect === 'bash' && this.checkWord('time')) {
         timed = this.parseTimeSpecification() ?? timed ?? 'shell';
-      } else break;
+      } else {
+        break;
+      }
     }
-    if (timed !== undefined && this.atListTerminator()) return { ...makePipeline([], pos), timed, ...(negated ? { negated } : {}) };
+    if (timed !== undefined && this.atListTerminator()) return { ...makePipeline([makeSimpleCommand([])], pos), timed };
     const commands: Command[] = [this.parseCommand()];
 
     while (this.check(TokenType.PIPE)) {
@@ -236,16 +238,19 @@ export class BashParser {
     return pipeline;
   }
 
-  private parseTimeSpecification(): Pipeline['timed'] {
-    this.advance();
-    const posix = this.checkWord('-p');
-    if (posix) this.advance();
-    if (this.checkWord('--')) this.advance();
-    return posix ? 'posix' : undefined;
-  }
-
   private atListTerminator(): boolean {
     return !this.canStartCommand(this.peek()) || this.check(TokenType.RPAREN) || this.check(TokenType.RBRACE);
+  }
+
+  private parseTimeSpecification(): TimedAs | undefined {
+    this.advance();
+    let posix = false;
+    for (const option of ['-p', '--']) {
+      if (!this.checkWord(option)) continue;
+      posix = true;
+      this.advance();
+    }
+    return posix ? 'posix' : undefined;
   }
 
   private canStartCommand(tok: Token | undefined): boolean {

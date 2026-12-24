@@ -35,7 +35,7 @@ Crypto ISAKMP debugging is on
 ```powershell
 PS C:\Users\User> ping -n 1 10.30.0.10
 Pinging 10.30.0.10 with 32 bytes of data:
-Reply from 10.30.0.10: bytes=32 time=<1ms TTL=62
+Reply from 10.30.0.10: bytes=32 time<1ms TTL=62
 
 Ping statistics for 10.30.0.10:
     Packets: Sent = 1, Received = 1, Lost = 0 (0% loss),
@@ -444,8 +444,8 @@ Building configuration...
 ```powershell
 PS C:\Users\User> ping -n 2 10.30.0.10
 Pinging 10.30.0.10 with 32 bytes of data:
-Reply from 10.30.0.10: bytes=32 time=<1ms TTL=62
-Reply from 10.30.0.10: bytes=32 time=<1ms TTL=62
+Reply from 10.30.0.10: bytes=32 time<1ms TTL=62
+Reply from 10.30.0.10: bytes=32 time<1ms TTL=62
 
 Ping statistics for 10.30.0.10:
     Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),

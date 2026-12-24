@@ -56,12 +56,21 @@ export class AlertLog {
     const text = writtenName(message);
     const clock = this.clock();
     const atMs = clock.nowMs();
-    const previous = this.recorded[this.recorded.length - 1];
-    const entry: AlertLogEntry = {
+    return this.record({
       recordId: this.recorded.length + 1, atMs, wallIso: hostWallDate(clock, atMs).toISOString().slice(0, -1), offset: hostOffsetLabel(clock), text,
-    };
+    });
+  }
+
+  adopt(entries: readonly AlertLogEntry[]): void {
+    this.recorded.length = 0;
+    this.lines.length = 0;
+    for (const entry of entries) this.record({ ...entry });
+  }
+
+  private record(entry: AlertLogEntry): string {
+    const previous = this.recorded[this.recorded.length - 1];
     this.recorded.push(entry);
-    const written = text.split('\n');
+    const written = entry.text.split('\n');
     if (previous === undefined || second(previous) !== second(entry)) written.unshift(`${entry.wallIso}000${entry.offset}`);
     this.lines.push(...written);
     return written.join('\n');

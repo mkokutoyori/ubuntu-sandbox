@@ -1,4 +1,5 @@
 import type { Expression } from '../../engine/parser/ASTNode';
+import { constantOf } from './PlanConstant';
 
 const COMPARISONS: Readonly<Record<string, string>> = { '=': '=', '<': '<', '>': '>', '<=': '<=', '>=': '>=', '<>': '<>', '!=': '<>', '^=': '<>' };
 const NEGATED: Readonly<Record<string, string>> = { '=': '<>', '<>': '=', '<': '>=', '>=': '<', '>': '<=', '<=': '>' };
@@ -29,13 +30,19 @@ function joined(texts: readonly (string | null)[], separator: string): string | 
   return texts.length === 0 || texts.includes(null) ? null : texts.join(separator);
 }
 
-function operandText(expr: Expression): string | null {
+export function indexedKeyText(text: string): string {
+  return text.toUpperCase().replace(/["\s]/g, '');
+}
+
+export function operandText(expr: Expression): string | null {
+  const day = constantOf(expr)?.day ?? null;
+  if (day !== null) return `TO_DATE(' ${day}', 'syyyy-mm-dd hh24:mi:ss')`;
   switch (expr.type) {
     case 'ParenExpr': { const inner = operandText(expr.expr); return inner === null ? null : `(${inner})`; }
     case 'Identifier': {
       const name = expr.name.toUpperCase();
       if (name === 'ROWNUM') return name;
-      return expr.table === undefined ? `"${name}"` : `"${expr.table.toUpperCase()}"."${name}"`;
+      return `${expr.table === undefined ? '' : `"${expr.table.toUpperCase()}".`}"${name}"${expr.outerJoin === true ? '(+)' : ''}`;
     }
     case 'Literal':
       if (expr.dataType === 'string') return `'${String(expr.value).replace(/'/g, "''")}'`;
@@ -66,7 +73,13 @@ function comparisonText(expr: Expression, negated: boolean): string | null {
       const operand = operandText(expr.expr);
       return operand === null ? null : `${operand} IS ${expr.negated !== negated ? 'NOT ' : ''}NULL`;
     }
-    case 'LikeExpr': return expr.escape === undefined ? joined([operandText(expr.expr), operandText(expr.pattern)], expr.negated !== negated ? ' NOT LIKE ' : ' LIKE ') : null;
+    case 'LikeExpr': {
+      if (expr.escape !== undefined) return null;
+      const refused = expr.negated !== negated;
+      const text = joined([operandText(expr.expr), operandText(expr.pattern)], refused ? ' NOT LIKE ' : ' LIKE ');
+      const openStart = !refused && expr.expr.type === 'Identifier' && expr.pattern.type === 'Literal' && /^[%_]/.test(String(expr.pattern.value));
+      return openStart ? joined([text, operandText(expr.expr)], ' AND ')?.concat(' IS NOT NULL') ?? null : text;
+    }
     default: return null;
   }
 }

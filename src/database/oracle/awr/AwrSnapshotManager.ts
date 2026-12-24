@@ -15,7 +15,10 @@
 
 
 import type { OracleInstance } from '../OracleInstance';
-import { AwrSnapshot, type SqlStatSnapshot, type SysStatSnapshot } from './AwrSnapshot';
+import { AwrSnapshot, SQL_COUNTERS, type SqlCounters, type SqlStatSnapshot, type SysStatSnapshot } from './AwrSnapshot';
+import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
+import { packageFailure } from '../packages/packageFailure';
+import type { RuntimeSqlRecord } from '../views/OracleRuntimeState';
 import { hostNowDate, hostNowMs } from '../time/OracleHostClock';
 import { STATISTICS } from '../statistics/SystemStatistics';
 
@@ -24,8 +27,34 @@ export interface SnapshotSettings {
   intervalMinutes: number;
   /** Retention window in minutes. Default 8 days (11520). */
   retentionMinutes: number;
-  /** Topnsql captured per snapshot. Default 30. */
-  topnSql: number;
+  topnSql: number | null;
+}
+
+export interface AwrBaseline {
+  id: number;
+  name: string;
+  startSnapId: number;
+  endSnapId: number;
+  createdAt: Date;
+}
+
+export interface AwrContents {
+  settings: SnapshotSettings;
+  baselines: AwrBaseline[];
+  snapshots: AwrSnapshot[];
+}
+
+const SHIPPED_SETTINGS: SnapshotSettings = { intervalMinutes: 60, retentionMinutes: 8 * 24 * 60, topnSql: null };
+const DEFAULT_TOP_SQL = 30;
+const SMALLEST_INTERVAL = 10;
+const SMALLEST_RETENTION = 1440;
+const LONGEST_SETTING = 52_560_000;
+
+const loadOf = ({ sqlId, loads }: RuntimeSqlRecord): string => `${sqlId}#${loads}`;
+const countersOf = (sql: RuntimeSqlRecord): SqlCounters => Object.fromEntries(SQL_COUNTERS.map(name => [name, sql[name]])) as SqlCounters;
+
+function since(total: SqlCounters, earlier: SqlCounters | undefined): SqlCounters {
+  return Object.fromEntries(SQL_COUNTERS.map(name => [name, earlier === undefined ? total[name] : Math.max(0, total[name] - earlier[name])])) as SqlCounters;
 }
 
 export class AwrSnapshotManager {
@@ -33,10 +62,10 @@ export class AwrSnapshotManager {
   private nextSnapId = 1;
   private lastEndInterval: Date;
   /** Tracks previous SQL stats so deltas can be computed. */
-  private lastSqlSnapshot = new Map<string, SqlStatSnapshot>();
-  private settings: SnapshotSettings = {
-    intervalMinutes: 60, retentionMinutes: 8 * 24 * 60, topnSql: 30,
-  };
+  private lastSqlSnapshot = new Map<string, SqlCounters>();
+  private settings: SnapshotSettings = SHIPPED_SETTINGS;
+  private baselines: AwrBaseline[] = [];
+  private nextBaselineId = 1;
 
   constructor(private readonly instance: OracleInstance) {
     this.lastEndInterval = instance.startupTime ?? hostNowDate();
@@ -55,20 +84,7 @@ export class AwrSnapshotManager {
       .filter(statistic => statistic.name !== 'logons current')
       .map(statistic => ({ statId: statistic.id, statName: statistic.name, value: runtime.statistics.systemValue(statistic.name) }));
 
-    // Snapshot the top SQL cache rows.
-    const sqlStats: SqlStatSnapshot[] = [];
-    for (const sql of runtime.sqlCache.values()) {
-      sqlStats.push({
-        sqlId: sql.sqlId, text: sql.text, parsingSchema: sql.parsingSchema,
-        executions: sql.executions, elapsedMicros: sql.elapsedMicros,
-        cpuMicros: sql.cpuMicros, bufferGets: sql.bufferGets,
-        diskReads: sql.diskReads, rowsProcessed: sql.rowsProcessed,
-      });
-    }
-    // Keep only the top-N most expensive.
-    sqlStats.sort((a, b) => b.elapsedMicros - a.elapsedMicros);
-    sqlStats.splice(this.settings.topnSql);
-    for (const s of sqlStats) this.lastSqlSnapshot.set(s.sqlId, s);
+    const sqlStats = this.topSqlSince([...runtime.sqlCache.values()]);
 
     const snap = new AwrSnapshot({
       snapId: this.nextSnapId++,
@@ -96,6 +112,48 @@ export class AwrSnapshotManager {
     return snap.snapId;
   }
 
+  private topSqlSince(cursors: readonly RuntimeSqlRecord[]): SqlStatSnapshot[] {
+    const active = cursors.map(sql => {
+      const total = countersOf(sql);
+      return {
+        sqlId: sql.sqlId, text: sql.text, commandType: sql.commandType, parsingSchema: sql.parsingSchema, module: sql.module, action: sql.action,
+        total, delta: since(total, this.lastSqlSnapshot.get(loadOf(sql))),
+      };
+    }).filter(({ delta }) => delta.executions > 0);
+    this.lastSqlSnapshot = new Map(cursors.map(sql => [loadOf(sql), countersOf(sql)]));
+    const limit = this.settings.topnSql ?? DEFAULT_TOP_SQL;
+    const kept = new Set(SQL_COUNTERS.flatMap(name => [...active].sort((a, b) => b.delta[name] - a.delta[name]).slice(0, limit)));
+    return active.filter(stat => kept.has(stat));
+  }
+
+  createBaseline(startSnapId: number, endSnapId: number, name: string): void {
+    if (startSnapId >= endSnapId || !this.getSnapshot(startSnapId) || !this.getSnapshot(endSnapId)) {
+      throw packageFailure(oracleError(ORACLE_ERRORS.ORA_13506, startSnapId, endSnapId));
+    }
+    if (this.baselines.some(baseline => baseline.name === name)) throw packageFailure(oracleError(ORACLE_ERRORS.ORA_13528, name));
+    this.baselines.push({ id: this.nextBaselineId++, name, startSnapId, endSnapId, createdAt: hostNowDate() });
+  }
+
+  dropBaseline(name: string): void {
+    if (!this.baselines.some(baseline => baseline.name === name)) throw packageFailure(oracleError(ORACLE_ERRORS.ORA_13526, name));
+    this.baselines = this.baselines.filter(baseline => baseline.name !== name);
+  }
+
+  getBaselines(): readonly AwrBaseline[] { return this.baselines; }
+
+  contents(): AwrContents | null {
+    return this.settings === SHIPPED_SETTINGS && this.snapshots.length === 0 ? null
+      : { settings: this.settings, baselines: this.baselines, snapshots: this.snapshots };
+  }
+
+  adoptContents(contents: AwrContents): void {
+    this.settings = contents.settings;
+    this.baselines = contents.baselines;
+    this.snapshots = contents.snapshots;
+    this.nextSnapId = Math.max(0, ...this.snapshots.map(snapshot => snapshot.snapId)) + 1;
+    this.nextBaselineId = Math.max(0, ...this.baselines.map(baseline => baseline.id)) + 1;
+  }
+
   /** DROP_SNAPSHOT_RANGE — remove snapshots in [low, high]. */
   dropSnapshotRange(low: number, high: number): number {
     const before = this.snapshots.length;
@@ -105,6 +163,13 @@ export class AwrSnapshotManager {
 
   /** MODIFY_SNAPSHOT_SETTINGS — change interval / retention / topnsql. */
   modifySettings(s: Partial<SnapshotSettings>): void {
+    const { retentionMinutes, intervalMinutes } = s;
+    if (retentionMinutes && (retentionMinutes < SMALLEST_RETENTION || retentionMinutes > LONGEST_SETTING)) {
+      throw packageFailure(oracleError(ORACLE_ERRORS.ORA_13510, retentionMinutes, SMALLEST_RETENTION, LONGEST_SETTING));
+    }
+    if (intervalMinutes && (intervalMinutes < SMALLEST_INTERVAL || intervalMinutes > LONGEST_SETTING)) {
+      throw packageFailure(oracleError(ORACLE_ERRORS.ORA_13511, intervalMinutes, SMALLEST_INTERVAL, LONGEST_SETTING));
+    }
     this.settings = { ...this.settings, ...s };
     this.purgeOld();
   }
@@ -120,7 +185,9 @@ export class AwrSnapshotManager {
   // ── Internal ──────────────────────────────────────────────────────
 
   private purgeOld(): void {
+    if (this.settings.retentionMinutes === 0) return;
     const cutoff = hostNowMs() - this.settings.retentionMinutes * 60_000;
-    this.snapshots = this.snapshots.filter(s => s.endInterval.getTime() >= cutoff);
+    const pinned = (snapId: number): boolean => this.baselines.some(({ startSnapId, endSnapId }) => startSnapId <= snapId && snapId <= endSnapId);
+    this.snapshots = this.snapshots.filter(s => s.endInterval.getTime() >= cutoff || pinned(s.snapId));
   }
 }

@@ -26,6 +26,8 @@ export interface SchedulerJobInit {
   autoDrop?: boolean;
 }
 
+export type SchedulerJobFields = Omit<SchedulerJob, 'enable' | 'disable' | 'recordStart' | 'recordEnd'>;
+
 export class SchedulerJob {
   readonly owner: string;
   readonly creator: string;
@@ -78,6 +80,10 @@ export class SchedulerJob {
     this.maxFailures = init.maxFailures ?? null;
     this.autoDrop = init.autoDrop ?? true;
     this.nextRunDate = null;
+  }
+
+  static withFields(fields: SchedulerJobFields): SchedulerJob {
+    return Object.assign(new SchedulerJob(fields), fields);
   }
 
   enable(): void {

@@ -66,6 +66,7 @@ import { decodeBrokerCommand } from '../dataguard/BrokerCommandCodec';
 
 export const BROKER_COMMAND_PARAMETER = '_dg_broker_command';
 
+const UNQUOTED_IN_ALERT: ReadonlySet<number> = new Set([INTEGER_PARAMETER, BOOLEAN_PARAMETER, BIG_INTEGER_PARAMETER]);
 const ALTER_SYSTEM_OPTIONS: ReadonlySet<string> = new Set([
   'SET', 'RESET', 'FLUSH', 'SWITCH', 'CHECKPOINT', 'KILL', 'DISCONNECT', 'ARCHIVE', 'ENABLE', 'DISABLE', 'SUSPEND', 'RESUME', 'QUIESCE', 'UNQUIESCE',
   'REGISTER', 'DUMP', 'SHUTDOWN', 'CANCEL', 'ENABLE', 'RESTRICTED', 'FLUSH', 'CHECK', 'REWRITE', 'STOP', 'START', 'RELOCATE', 'AFFINITY', 'SECURITY', 'ADD', 'DROP', 'LOGFILE',
@@ -223,6 +224,17 @@ export class InstanceAdminExecutor {
     return `${ORACLE_ERRORS.ORA_02097}\n${oracleError(ORACLE_ERRORS.ORA_30012, wanted)}`;
   }
 
+  private journalParameterChange(parameter: string, given: string, stmt: AlterSystemStatement): void {
+    const name = parameter.toLowerCase();
+    const quoted = !UNQUOTED_IN_ALERT.has(paramType(given, name));
+    const options = [
+      ...(stmt.comment === undefined ? [] : [`COMMENT='${stmt.comment}'`]),
+      ...(stmt.deferred === true ? ['DEFERRED'] : []),
+      `SCOPE=${stmt.scope ?? 'BOTH'}`,
+    ];
+    this.instance.logAlertEvent(`ALTER SYSTEM SET ${name}=${quoted ? `'${given}'` : given.toUpperCase()} ${options.join(' ')};`);
+  }
+
   executeAlterSystem(stmt: AlterSystemStatement): ResultSet {
     this.deps.privileges.requireSystemPrivilege('ALTER SYSTEM');
     if (stmt.action === 'SET' && stmt.parameter && stmt.value !== undefined) {
@@ -247,6 +259,7 @@ export class InstanceAdminExecutor {
         throw oracleFailure([ORACLE_ERRORS.ORA_32017, ORACLE_ERRORS.ORA_32028].join('\n'));
       }
       this.instance.setParameter(stmt.parameter, isSyslogLevel ? stmt.value.toUpperCase() : stmt.value, scope, stmt.comment);
+      this.journalParameterChange(parameterName, given, stmt);
       return emptyResult('System altered.');
     }
     if (stmt.action === 'SWITCH LOGFILE') {
@@ -311,6 +324,7 @@ export class InstanceAdminExecutor {
       this.requireWritableSpfile(stmt.scope as 'MEMORY' | 'SPFILE' | 'BOTH' | undefined);
       if (stmt.scope !== 'MEMORY' && !this.instance.spfileSpecifies(name)) throw oracleFailure(ORACLE_ERRORS.ORA_32010);
       this.instance.resetParameter(name, stmt.scope as 'MEMORY' | 'SPFILE' | 'BOTH' | undefined);
+      this.instance.logAlertEvent(`ALTER SYSTEM RESET ${name.toLowerCase()} SCOPE=${stmt.scope ?? 'BOTH'};`);
       return emptyResult('System altered.');
     }
     if (stmt.action === 'UNKNOWN') throw oracleFailure(ORACLE_ERRORS.ORA_00921);
