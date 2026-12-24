@@ -27,7 +27,6 @@ import { JOB_TYPE } from '@/powershell/providers/JobTable';
 import { psValueToString, registeredDisplay, toCultureString } from '@/powershell/runtime/PSExpansion';
 import { eventDefaultView } from './eventlog/EventViews';
 import { formatDouble } from '@/powershell/runtime/dotnetNumber';
-import { PSEnumValue } from '@/powershell/runtime/semantics/PSEnum';
 import { PSNumber } from '@/powershell/runtime/semantics/PSNumber';
 import { formatTimeSpan, isTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
 
@@ -686,7 +685,7 @@ export function formatTable(objects: PSObject[], args: string): string {
   const cells = objects.map(obj => columns.map(col => cellValue(obj, col)));
   const numeric = columns.map((_, index) => {
     const raws = cells.map(row => row[index].raw).filter(raw => raw !== null && raw !== undefined && raw !== '');
-    return raws.length > 0 && raws.every(raw => typeof raw === 'number' || (raw instanceof PSNumber && !(raw instanceof PSEnumValue)) || raw instanceof Date);
+    return raws.length > 0 && raws.every(raw => typeof raw === 'number' || raw instanceof PSNumber || raw instanceof Date);
   });
   const tableColumns: Array<TableColumn<number>> = columns.map((col, index) => ({
     header: col,
