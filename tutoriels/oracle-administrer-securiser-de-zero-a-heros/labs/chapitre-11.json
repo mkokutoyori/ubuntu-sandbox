@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "Oracle de zero a heros - Hotel des Trois Sapins",
-  "exportedAt": "2026-12-24T12:17:41.210Z",
+  "exportedAt": "2026-12-24T13:06:49.966Z",
   "devices": [
     {
-      "id": "1798445149000-1",
+      "id": "1798445154000-1",
       "type": "switch-generic",
       "name": "SW-HOTEL",
       "x": 420,
@@ -110,7 +110,7 @@
       ]
     },
     {
-      "id": "1798445149000-2",
+      "id": "1798445154000-2",
       "type": "linux-server",
       "name": "SRV-ORA",
       "x": 120,
@@ -350,33 +350,6 @@
       "removedPaths": [
         "/var/log/journal/b17544de305ea2d5ad6d64497f4e0c83"
       ],
-      "linuxServices": [
-        {
-          "name": "apparmor",
-          "enabled": "enabled",
-          "active": false
-        },
-        {
-          "name": "systemd-journald",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-audit.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-dev-log.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald.socket",
-          "enabled": "static",
-          "active": false
-        }
-      ],
       "oracle": {
         "users": [
           {
@@ -549,7 +522,7 @@
                 "nextSize": "5M",
                 "creation": {
                   "scn": 1001206,
-                  "timeMs": 1798445149000
+                  "timeMs": 1798445154000
                 },
                 "fileNo": 8
               }
@@ -599,7 +572,7 @@
           "format": "ORACLE-SIM-DATAPUMP",
           "version": 1,
           "mode": "FULL",
-          "exportedAt": "2026-12-28T08:06:50.000Z",
+          "exportedAt": "2026-12-28T08:07:10.000Z",
           "tables": [
             {
               "schema": "SCOTT",
@@ -1865,36 +1838,6 @@
           {
             "kind": "INDEX",
             "owner": "HOTEL",
-            "name": "SYS_C010043",
-            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010043\" ON \"HOTEL\".\"CHAMBRES\" (\"CHAMBRE_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HOTEL",
-            "name": "SYS_C010045",
-            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010045\" ON \"HOTEL\".\"CLIENTS\" (\"CLIENT_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HOTEL",
-            "name": "SYS_C010050",
-            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010050\" ON \"HOTEL\".\"RESERVATIONS\" (\"RESERVATION_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HOTEL",
-            "name": "SYS_C010056",
-            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010056\" ON \"HOTEL\".\"FACTURES\" (\"FACTURE_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HOTEL",
-            "name": "SYS_C010061",
-            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010061\" ON \"HOTEL\".\"EMPLOYES\" (\"EMPLOYE_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HOTEL",
             "name": "PASSAGES_BADGE",
             "ddl": "CREATE INDEX \"HOTEL\".\"PASSAGES_BADGE\" ON \"HOTEL\".\"PASSAGES\" (\"BADGE\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 COMPUTE STATISTICS \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_INDEX\""
           }
@@ -1914,36 +1857,6 @@
             "kind": "SEQUENCE",
             "owner": "HR",
             "name": "LOCATIONS_SEQ"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010000"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010001"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010003"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010005"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010007"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010012"
           },
           {
             "kind": "PROCEDURE",
@@ -2189,7 +2102,7 @@
                     "lockedAt": null,
                     "lockReason": null,
                     "lastSuccessAt": {
-                      "$date": "2026-12-28T08:05:49.000Z"
+                      "$date": "2026-12-28T08:05:54.000Z"
                     }
                   }
                 ]
@@ -2602,134 +2515,134 @@
           },
           {
             "recordId": 50,
-            "atMs": 1798445123000,
-            "wallIso": "2026-12-28T08:05:23.000",
+            "atMs": 1798445125000,
+            "wallIso": "2026-12-28T08:05:25.000",
             "offset": "+00:00",
             "text": "ORA-1653: unable to extend table HOTEL.OBJETS_TROUVES by 128 in tablespace PLACARD "
           },
           {
             "recordId": 51,
-            "atMs": 1798445123000,
-            "wallIso": "2026-12-28T08:05:23.000",
+            "atMs": 1798445125000,
+            "wallIso": "2026-12-28T08:05:25.000",
             "offset": "+00:00",
             "text": "ALTER DATABASE DATAFILE '/u01/app/oracle/oradata/ORCL/placard01.dbf' AUTOEXTEND ON NEXT 1M MAXSIZE 20M"
           },
           {
             "recordId": 52,
-            "atMs": 1798445123000,
-            "wallIso": "2026-12-28T08:05:23.000",
+            "atMs": 1798445125000,
+            "wallIso": "2026-12-28T08:05:25.000",
             "offset": "+00:00",
             "text": "Completed: ALTER DATABASE DATAFILE '/u01/app/oracle/oradata/ORCL/placard01.dbf' AUTOEXTEND ON NEXT 1M MAXSIZE 20M"
           },
           {
             "recordId": 53,
-            "atMs": 1798445143000,
-            "wallIso": "2026-12-28T08:05:43.000",
+            "atMs": 1798445146000,
+            "wallIso": "2026-12-28T08:05:46.000",
             "offset": "+00:00",
             "text": "Extending datafile /u01/app/oracle/oradata/ORCL/placard01.dbf from 2097152 to 3145728 bytes (tablespace PLACARD AUTOEXTEND)"
           },
           {
             "recordId": 54,
-            "atMs": 1798445146000,
-            "wallIso": "2026-12-28T08:05:46.000",
+            "atMs": 1798445150000,
+            "wallIso": "2026-12-28T08:05:50.000",
             "offset": "+00:00",
             "text": "Extending datafile /u01/app/oracle/oradata/ORCL/placard01.dbf from 3145728 to 4194304 bytes (tablespace PLACARD AUTOEXTEND)"
           },
           {
             "recordId": 55,
-            "atMs": 1798445147000,
-            "wallIso": "2026-12-28T08:05:47.000",
+            "atMs": 1798445151000,
+            "wallIso": "2026-12-28T08:05:51.000",
             "offset": "+00:00",
             "text": "Extending datafile /u01/app/oracle/oradata/ORCL/placard01.dbf from 4194304 to 5242880 bytes (tablespace PLACARD AUTOEXTEND)"
           },
           {
             "recordId": 56,
-            "atMs": 1798445148000,
-            "wallIso": "2026-12-28T08:05:48.000",
+            "atMs": 1798445153000,
+            "wallIso": "2026-12-28T08:05:53.000",
             "offset": "+00:00",
             "text": "Extending datafile /u01/app/oracle/oradata/ORCL/placard01.dbf from 5242880 to 6291456 bytes (tablespace PLACARD AUTOEXTEND)"
           },
           {
             "recordId": 57,
-            "atMs": 1798445149000,
-            "wallIso": "2026-12-28T08:05:49.000",
+            "atMs": 1798445154000,
+            "wallIso": "2026-12-28T08:05:54.000",
             "offset": "+00:00",
             "text": "ALTER DATABASE MOVE DATAFILE '/u01/app/oracle/oradata/ORCL/placard01.dbf' TO '/u01/app/oracle/oradata/ORCL/objets_trouves01.dbf'"
           },
           {
             "recordId": 58,
-            "atMs": 1798445149000,
-            "wallIso": "2026-12-28T08:05:49.000",
+            "atMs": 1798445154000,
+            "wallIso": "2026-12-28T08:05:54.000",
             "offset": "+00:00",
             "text": "Completed: ALTER DATABASE MOVE DATAFILE '/u01/app/oracle/oradata/ORCL/placard01.dbf' TO '/u01/app/oracle/oradata/ORCL/objets_trouves01.dbf'"
           },
           {
             "recordId": 59,
-            "atMs": 1798445149000,
-            "wallIso": "2026-12-28T08:05:49.000",
+            "atMs": 1798445154000,
+            "wallIso": "2026-12-28T08:05:54.000",
             "offset": "+00:00",
             "text": "ALTER TABLESPACE placard OFFLINE"
           },
           {
             "recordId": 60,
-            "atMs": 1798445149000,
-            "wallIso": "2026-12-28T08:05:49.000",
+            "atMs": 1798445154000,
+            "wallIso": "2026-12-28T08:05:54.000",
             "offset": "+00:00",
             "text": "Completed: ALTER TABLESPACE placard OFFLINE"
           },
           {
             "recordId": 61,
-            "atMs": 1798445149000,
-            "wallIso": "2026-12-28T08:05:49.000",
+            "atMs": 1798445154000,
+            "wallIso": "2026-12-28T08:05:54.000",
             "offset": "+00:00",
             "text": "ALTER TABLESPACE placard ONLINE"
           },
           {
             "recordId": 62,
-            "atMs": 1798445149000,
-            "wallIso": "2026-12-28T08:05:49.000",
+            "atMs": 1798445154000,
+            "wallIso": "2026-12-28T08:05:54.000",
             "offset": "+00:00",
             "text": "Completed: ALTER TABLESPACE placard ONLINE"
           },
           {
             "recordId": 63,
-            "atMs": 1798445149000,
-            "wallIso": "2026-12-28T08:05:49.000",
+            "atMs": 1798445154000,
+            "wallIso": "2026-12-28T08:05:54.000",
             "offset": "+00:00",
             "text": "DROP TABLESPACE placard"
           },
           {
             "recordId": 64,
-            "atMs": 1798445149000,
-            "wallIso": "2026-12-28T08:05:49.000",
+            "atMs": 1798445154000,
+            "wallIso": "2026-12-28T08:05:54.000",
             "offset": "+00:00",
             "text": "ORA-1549 signalled during: DROP TABLESPACE placard..."
           },
           {
             "recordId": 65,
-            "atMs": 1798445149000,
-            "wallIso": "2026-12-28T08:05:49.000",
+            "atMs": 1798445154000,
+            "wallIso": "2026-12-28T08:05:54.000",
             "offset": "+00:00",
             "text": "DROP TABLESPACE placard INCLUDING CONTENTS AND DATAFILES"
           },
           {
             "recordId": 66,
-            "atMs": 1798445149000,
-            "wallIso": "2026-12-28T08:05:49.000",
+            "atMs": 1798445154000,
+            "wallIso": "2026-12-28T08:05:54.000",
             "offset": "+00:00",
             "text": "Completed: DROP TABLESPACE placard INCLUDING CONTENTS AND DATAFILES"
           },
           {
             "recordId": 67,
-            "atMs": 1798445149000,
-            "wallIso": "2026-12-28T08:05:49.000",
+            "atMs": 1798445154000,
+            "wallIso": "2026-12-28T08:05:54.000",
             "offset": "+00:00",
             "text": "CREATE TABLESPACE hotel_factures\n  DATAFILE '/u01/app/oracle/oradata/ORCL/factures01.dbf' SIZE 5M AUTOEXTEND ON NEXT 5M MAXSIZE 30M"
           },
           {
             "recordId": 68,
-            "atMs": 1798445149000,
-            "wallIso": "2026-12-28T08:05:49.000",
+            "atMs": 1798445154000,
+            "wallIso": "2026-12-28T08:05:54.000",
             "offset": "+00:00",
             "text": "Completed: CREATE TABLESPACE hotel_factures\n  DATAFILE '/u01/app/oracle/oradata/ORCL/factures01.dbf' SIZE 5M AUTOEXTEND ON NEXT 5M MAXSIZE 30M"
           }
@@ -2737,7 +2650,7 @@
       }
     },
     {
-      "id": "1798445149000-3",
+      "id": "1798445154000-3",
       "type": "linux-server",
       "name": "SRV-APPLI",
       "x": 270,
@@ -2935,37 +2848,10 @@
       ],
       "removedPaths": [
         "/var/log/journal/2e3673de1e0bced1f0f63e1c86c8f7cf"
-      ],
-      "linuxServices": [
-        {
-          "name": "apparmor",
-          "enabled": "enabled",
-          "active": false
-        },
-        {
-          "name": "systemd-journald",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-audit.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-dev-log.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald.socket",
-          "enabled": "static",
-          "active": false
-        }
       ]
     },
     {
-      "id": "1798445149000-4",
+      "id": "1798445154000-4",
       "type": "linux-server",
       "name": "SRV-COFFRE",
       "x": 420,
@@ -3150,37 +3036,10 @@
       ],
       "removedPaths": [
         "/var/log/journal/65ae255d8c49b4b5858bdaeb53d17dd8"
-      ],
-      "linuxServices": [
-        {
-          "name": "apparmor",
-          "enabled": "enabled",
-          "active": false
-        },
-        {
-          "name": "systemd-journald",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-audit.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-dev-log.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald.socket",
-          "enabled": "static",
-          "active": false
-        }
       ]
     },
     {
-      "id": "1798445149000-5",
+      "id": "1798445154000-5",
       "type": "linux-pc",
       "name": "PC-VISITEUR",
       "x": 570,
@@ -3358,37 +3217,10 @@
       ],
       "removedPaths": [
         "/var/log/journal/f84977272ed9507d6267a66a3f6c117e"
-      ],
-      "linuxServices": [
-        {
-          "name": "apparmor",
-          "enabled": "enabled",
-          "active": false
-        },
-        {
-          "name": "systemd-journald",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-audit.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-dev-log.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald.socket",
-          "enabled": "static",
-          "active": false
-        }
       ]
     },
     {
-      "id": "1798445149000-6",
+      "id": "1798445154000-6",
       "type": "linux-pc",
       "name": "PC-ADMIN",
       "x": 720,
@@ -3566,69 +3398,42 @@
       ],
       "removedPaths": [
         "/var/log/journal/fca78d953324a74525a2293f3b7db51a"
-      ],
-      "linuxServices": [
-        {
-          "name": "apparmor",
-          "enabled": "enabled",
-          "active": false
-        },
-        {
-          "name": "systemd-journald",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-audit.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-dev-log.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald.socket",
-          "enabled": "static",
-          "active": false
-        }
       ]
     }
   ],
   "connections": [
     {
-      "sourceDeviceId": "1798445149000-2",
+      "sourceDeviceId": "1798445154000-2",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798445149000-1",
+      "targetDeviceId": "1798445154000-1",
       "targetInterfaceId": "eth1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798445149000-3",
+      "sourceDeviceId": "1798445154000-3",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798445149000-1",
+      "targetDeviceId": "1798445154000-1",
       "targetInterfaceId": "eth2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798445149000-4",
+      "sourceDeviceId": "1798445154000-4",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798445149000-1",
+      "targetDeviceId": "1798445154000-1",
       "targetInterfaceId": "eth3",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798445149000-5",
+      "sourceDeviceId": "1798445154000-5",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798445149000-1",
+      "targetDeviceId": "1798445154000-1",
       "targetInterfaceId": "eth4",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798445149000-6",
+      "sourceDeviceId": "1798445154000-6",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798445149000-1",
+      "targetDeviceId": "1798445154000-1",
       "targetInterfaceId": "eth5",
       "type": "ethernet"
     }

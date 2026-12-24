@@ -48,7 +48,7 @@ Rien de plus. Allons voir sur `SRV-LOGS` si quelque chose est arrivé de `SRV-WE
 root@srv-logs:~# grep srv-web /var/log/syslog | tail -n 4
 Jan  4 08:11:56 srv-web rsyslogd: rsyslogd's groupid changed to 101
 Jan  4 08:11:56 srv-web rsyslogd: rsyslogd's userid changed to 100
-Jan  4 08:11:56 srv-web rsyslogd: [origin software="rsyslogd" swVersion="8.2610.0" x-pid="82" x-info="https://www.rsyslog.com"] start
+Jan  4 08:11:56 srv-web rsyslogd: [origin software="rsyslogd" swVersion="8.2610.0" x-pid="87" x-info="https://www.rsyslog.com"] start
 Jan  4 08:11:56 srv-web systemd[1]: Started System Logging Service.
 ```
 
@@ -60,7 +60,7 @@ Comme au chapitre précédent, posons un micro sur le câble de `SRV-LOGS`, avec
 
 ```console
 root@srv-logs:~# tcpdump -n -A -c 1 -i eth0 udp port 514 > /tmp/relais.txt 2>/dev/null &
-[1] 57
+[1] 62
 ```
 
 Sur `SRV-WEB`, notez bien qu'il n'y a **pas** d'option `-n` : `logger` confie simplement son message au rsyslog de la machine, comme au chapitre 3. Puis regardons la fin du journal local :
@@ -75,9 +75,9 @@ Le message est dans le journal de `SRV-WEB`, comme d'habitude : faire suivre une
 
 ```console
 root@srv-logs:~# cat /tmp/relais.txt
-08:11:57.223723 IP 192.168.50.20.37568 > 192.168.50.10.514: SYSLOG user.notice, length: 60
+08:11:57.223605 IP 192.168.50.20.54138 > 192.168.50.10.514: SYSLOG user.notice, length: 60
 E..X%}@.@./...2...2
-.....D.:<13>Jan  4 08:11:57 srv-web brulerie: Commande 1187 expediee
+.z...D..<13>Jan  4 08:11:57 srv-web brulerie: Commande 1187 expediee
 [1]+  Done                    tcpdump -n -A -c 1 -i eth0 udp port 514 > /tmp/relais.txt 2>/dev/null
 root@srv-logs:~# tail -n 1 /var/log/syslog
 Jan  4 08:11:57 srv-web brulerie: Commande 1187 expediee
@@ -124,7 +124,7 @@ Aucune connexion ! rsyslog est pourtant redémarré, sans erreur. Mais il est é
 root@srv-web:~# logger -p auth.notice -t badge "Badge 12 accepte a la porte de l'atelier"
 root@srv-web:~# logger -t brulerie "Ce message reste ici"
 root@srv-web:~# ss -tnp | grep ':514'
-ESTAB 0      0      192.168.50.20:49840 192.168.50.10:514  users:(("rsyslogd",pid=84,fd=5))
+ESTAB 0      0      192.168.50.20:56548 192.168.50.10:514  users:(("rsyslogd",pid=89,fd=5))
 ```
 
 Cette fois, la connexion est là, à l'état `ESTAB` (*established*, établie). Lisez-la de gauche à droite : elle part d'un port choisi au hasard sur `SRV-WEB` vers le port 514 de `SRV-LOGS`, et elle appartient bien à `rsyslogd`. Côté `SRV-LOGS` :
@@ -160,7 +160,7 @@ rsyslogd: version 8.2610.0, config validation run (level 1), master config /etc/
 rsyslogd: End of config validation run. Bye.
 root@srv-web:~# systemctl restart rsyslog
 root@srv-web:~# ss -tnp | grep ':514'
-ESTAB 0      0      192.168.50.20:49846 192.168.50.10:514  users:(("rsyslogd",pid=87,fd=4))
+ESTAB 0      0      192.168.50.20:56564 192.168.50.10:514  users:(("rsyslogd",pid=92,fd=4))
 ```
 
 La connexion est ouverte aussitôt, cette fois. Vous devinez pourquoi : avec le sélecteur `*.*`, les messages de démarrage de rsyslog lui-même sont à envoyer, et il n'a pas attendu.
@@ -179,7 +179,7 @@ Que devient la connexion, côté `SRV-WEB` ?
 
 ```console
 root@srv-web:~# ss -tnp | grep ':514'
-CLOSE-WAIT 1      0      192.168.50.20:49846 192.168.50.10:514  users:(("rsyslogd",pid=87,fd=4))
+CLOSE-WAIT 1      0      192.168.50.20:56564 192.168.50.10:514  users:(("rsyslogd",pid=92,fd=4))
 ```
 
 Elle existe toujours, mais son état a changé : `CLOSE-WAIT`. Une connexion TCP se ferme en deux moitiés, une par sens. `SRV-LOGS` a fermé la sienne : il a envoyé un paquet qui dit « je n'ai plus rien à dire ». Le système de `SRV-WEB` l'a bien reçu ; c'est le `1` de la deuxième colonne, l'information qui attend que le programme la lise. Mais `rsyslogd` ne lit jamais cette connexion, il ne fait qu'y écrire. Il ne s'apercevra de rien avant son prochain envoi. Provoquons-le, avec deux messages, puis lisons ce que `rsyslogd` a écrit à son propre sujet :
@@ -362,7 +362,7 @@ root@srv-logs:~# tail -n 1 /var/log/syslog
 Jan  4 08:12:30 pc-admin brulerie: Inventaire du stock de cafe vert
 root@srv-logs:~# awk '{print $4}' /var/log/syslog | sort | uniq -c
      10 pc-admin
-     94 srv-logs
+    110 srv-logs
      37 srv-web
 ```
 

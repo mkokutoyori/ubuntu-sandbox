@@ -16,6 +16,10 @@ export function numberRows(table: object, rows: readonly StorageRow[]): number[]
   return serials;
 }
 
+export function serialOf(row: StorageRow): number | undefined {
+  return rowSerials.get(row);
+}
+
 export function restartNumbering(table: object): void {
   lastSerials.delete(table);
 }

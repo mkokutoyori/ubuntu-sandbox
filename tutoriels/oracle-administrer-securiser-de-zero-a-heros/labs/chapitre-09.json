@@ -1,7 +1,7 @@
 {
   "version": 1,
   "projectName": "Oracle de zero a heros - Hotel des Trois Sapins",
-  "exportedAt": "2026-12-24T12:17:32.003Z",
+  "exportedAt": "2026-12-24T13:06:40.242Z",
   "devices": [
     {
       "id": "1798445100000-1",
@@ -349,28 +349,6 @@
       ],
       "removedPaths": [
         "/var/log/journal/b17544de305ea2d5ad6d64497f4e0c83"
-      ],
-      "linuxServices": [
-        {
-          "name": "apparmor",
-          "enabled": "enabled",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-audit.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-dev-log.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald.socket",
-          "enabled": "static",
-          "active": false
-        }
       ],
       "oracle": {
         "users": [
@@ -1628,38 +1606,6 @@
             "name": "FBTB_TILL_TXN_DETAIL_HIST"
           }
         ],
-        "objects": [
-          {
-            "kind": "INDEX",
-            "owner": "HOTEL",
-            "name": "SYS_C010043",
-            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010043\" ON \"HOTEL\".\"CHAMBRES\" (\"CHAMBRE_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HOTEL",
-            "name": "SYS_C010045",
-            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010045\" ON \"HOTEL\".\"CLIENTS\" (\"CLIENT_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HOTEL",
-            "name": "SYS_C010050",
-            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010050\" ON \"HOTEL\".\"RESERVATIONS\" (\"RESERVATION_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HOTEL",
-            "name": "SYS_C010056",
-            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010056\" ON \"HOTEL\".\"FACTURES\" (\"FACTURE_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HOTEL",
-            "name": "SYS_C010061",
-            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010061\" ON \"HOTEL\".\"EMPLOYES\" (\"EMPLOYE_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
-          }
-        ],
         "droppedObjects": [
           {
             "kind": "SEQUENCE",
@@ -1675,36 +1621,6 @@
             "kind": "SEQUENCE",
             "owner": "HR",
             "name": "LOCATIONS_SEQ"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010000"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010001"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010003"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010005"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010007"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010012"
           },
           {
             "kind": "PROCEDURE",
@@ -2484,28 +2400,6 @@
       ],
       "removedPaths": [
         "/var/log/journal/2e3673de1e0bced1f0f63e1c86c8f7cf"
-      ],
-      "linuxServices": [
-        {
-          "name": "apparmor",
-          "enabled": "enabled",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-audit.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-dev-log.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald.socket",
-          "enabled": "static",
-          "active": false
-        }
       ]
     },
     {
@@ -2694,28 +2588,6 @@
       ],
       "removedPaths": [
         "/var/log/journal/65ae255d8c49b4b5858bdaeb53d17dd8"
-      ],
-      "linuxServices": [
-        {
-          "name": "apparmor",
-          "enabled": "enabled",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-audit.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-dev-log.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald.socket",
-          "enabled": "static",
-          "active": false
-        }
       ]
     },
     {
@@ -2897,28 +2769,6 @@
       ],
       "removedPaths": [
         "/var/log/journal/f84977272ed9507d6267a66a3f6c117e"
-      ],
-      "linuxServices": [
-        {
-          "name": "apparmor",
-          "enabled": "enabled",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-audit.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-dev-log.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald.socket",
-          "enabled": "static",
-          "active": false
-        }
       ]
     },
     {
@@ -3100,28 +2950,6 @@
       ],
       "removedPaths": [
         "/var/log/journal/fca78d953324a74525a2293f3b7db51a"
-      ],
-      "linuxServices": [
-        {
-          "name": "apparmor",
-          "enabled": "enabled",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-audit.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-dev-log.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald.socket",
-          "enabled": "static",
-          "active": false
-        }
       ]
     }
   ],

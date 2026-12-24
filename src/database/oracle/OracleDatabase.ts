@@ -1520,7 +1520,10 @@ export class OracleDatabase implements SqlCommandHost {
         let slice: ResultSet;
         try {
           this.catalog.compilingLanguage = executor.messageLanguage();
-          slice = this.atHostTime(() => scope.run(run));
+          slice = this.atHostTime(() => scope.run(() => {
+            if (activeMs > 0) this.noticeSessionTermination(executor);
+            return run();
+          }));
         } catch (e: unknown) {
           activeMs += performance.now() - startedAt;
           if (topLevel && e instanceof Error) e.message = writtenName(e.message);

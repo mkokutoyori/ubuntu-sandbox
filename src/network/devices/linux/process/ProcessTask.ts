@@ -90,6 +90,8 @@ export interface ProcessTask {
   readonly nsUts: number;
   readonly oomAdj: number;
   readonly oomScore: number;
+  readonly allowedCpus: readonly number[];
+  readonly cpuCount: number;
   readonly autogroupId: number;
   readonly autogroupNice: number;
   readonly smapPss: number;

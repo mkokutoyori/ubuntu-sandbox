@@ -47,23 +47,26 @@ export class PrivilegeChecker {
   private rolesHeldBy(grantee: string): readonly string[] {
     const snapshot = this.snapshot;
     if (snapshot === null) return this.catalog.getRoleGrants().filter((grant) => grant.grantee === grantee).map((grant) => grant.role);
-    if (snapshot.rolesByGrantee === null) {
-      const byGrantee = new Map<string, string[]>();
-      for (const grant of this.catalog.getRoleGrants()) {
-        const held = byGrantee.get(grant.grantee);
-        if (held === undefined) byGrantee.set(grant.grantee, [grant.role]);
-        else held.push(grant.role);
-      }
-      snapshot.rolesByGrantee = byGrantee;
-    }
+    snapshot.rolesByGrantee ??= this.rolesByGrantee();
     return snapshot.rolesByGrantee.get(grantee) ?? [];
+  }
+
+  private rolesByGrantee(): Map<string, string[]> {
+    const byGrantee = new Map<string, string[]>();
+    for (const grant of this.catalog.getRoleGrants()) {
+      const held = byGrantee.get(grant.grantee);
+      if (held === undefined) byGrantee.set(grant.grantee, [grant.role]);
+      else held.push(grant.role);
+    }
+    return byGrantee;
   }
 
   private roleClosure(seeds: readonly string[], visited: Set<string>): string[] {
     const queue = [...seeds];
+    const outsideSnapshot = this.snapshot === null ? this.rolesByGrantee() : null;
     while (queue.length > 0) {
       const current = queue.shift()!;
-      for (const role of this.rolesHeldBy(current)) {
+      for (const role of outsideSnapshot === null ? this.rolesHeldBy(current) : outsideSnapshot.get(current) ?? []) {
         if (!visited.has(role)) {
           visited.add(role);
           queue.push(role);

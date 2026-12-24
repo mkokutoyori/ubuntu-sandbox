@@ -14,7 +14,9 @@ type Outcome = { readonly output: string; readonly exitCode: number; readonly st
 
 function nprocOutcome(ctx: LinuxCommandContext, args: string[]): Outcome {
   let ignore = 0n;
+  let installed = false;
   for (const item of shortOptions(args, '', LONG_OPTIONS)) {
+    if (item.kind === 'option' && item.long === 'all') installed = true;
     if (item.kind !== 'option' || item.long !== 'ignore') continue;
     const text = item.argument ?? '';
     if (!/^\d+$/.test(text)) {
@@ -27,7 +29,7 @@ function nprocOutcome(ctx: LinuxCommandContext, args: string[]): Outcome {
       return { output: '', stderr: line, interleaved: line, exitCode: 1 };
     }
   }
-  const cpus = BigInt(ctx.executor.hardware.cpu.logicalCpus);
+  const cpus = BigInt(installed ? ctx.executor.hardware.cpu.logicalCpus : ctx.executor.schedulableCpus());
   return { output: String(ignore >= cpus ? 1n : cpus - ignore), exitCode: 0 };
 }
 

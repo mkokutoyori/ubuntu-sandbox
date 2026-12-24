@@ -1056,6 +1056,20 @@ export class PSRuntime {
     this.startInteractive(code, true);
   }
 
+  private runsScriptFile = false;
+
+  beginProcess(code: string, fromFile: boolean): void {
+    this.runsScriptFile = fromFile;
+    this.startInteractive(code, false);
+  }
+
+  processExitCode(failure: unknown): number {
+    if (failure instanceof ExitSignal) return failure.code;
+    if (failure !== null) return 1;
+    const scriptCode = this.runsScriptFile ? Number(this.global.get('LASTEXITCODE') ?? 0) : 0;
+    return scriptCode !== 0 ? scriptCode : this.global.get('?') === false ? 1 : 0;
+  }
+
   private startInteractive(code: string, driven: boolean): void {
     this.outputLines = [];
     this.indexFunctionSources(code);

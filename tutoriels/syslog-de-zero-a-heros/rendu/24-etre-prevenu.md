@@ -31,10 +31,10 @@ Return-Path: <root@srv-logs.mirabelle.lan>
 X-Original-To: patron
 Delivered-To: patron@srv-logs.mirabelle.lan
 Received: by srv-logs.mirabelle.lan (Postfix, from userid 0)
-	id 44D9040002; Sat,  9 Jan 2027 08:45:56 +0000 (UTC)
+	id 4AF3840002; Sat,  9 Jan 2027 08:45:56 +0000 (UTC)
 To: patron
 Subject: Premier essai
-Message-Id: <20270109084556.44D9040002@srv-logs.mirabelle.lan>
+Message-Id: <20270109084556.4AF3840002@srv-logs.mirabelle.lan>
 Date: Sat,  9 Jan 2027 08:45:56 +0000 (UTC)
 From: root <root@srv-logs.mirabelle.lan>
 
@@ -100,9 +100,9 @@ From: <rsyslog>
 To: <patron>
 Subject: [crit] srv-web brulerie
 X-Mailer: rsyslog-ommail
-Message-Id: <20270109084602.4517840004@srv-logs.mirabelle.lan>
+Message-Id: <20270109084602.4B32040004@srv-logs.mirabelle.lan>
 
-2027-01-09T08:46:01.283000+00:00
+2027-01-09T08:46:01.307000+00:00
  Fumee dans l'atelier
 ```
 
@@ -167,7 +167,7 @@ root@srv-logs:/var/log/machines# grep ^Subject: /var/mail/patron | uniq -c
       1 Subject: [crit] srv-web brulerie
      21 Subject: [crit] pc-admin four
 root@srv-logs:/var/log/machines# grep Fuite /var/log/alertes.log
-ecrit 2027-01-09T08:49:11.398000+00:00 recu 2027-01-09T08:49:12.399647+00:00 srv-web CRIT brulerie: Fuite d'eau dans la reserve
+ecrit 2027-01-09T08:49:11.323000+00:00 recu 2027-01-09T08:49:12.324164+00:00 srv-web CRIT brulerie: Fuite d'eau dans la reserve
 ```
 
 Un seul courriel de plus pour le four, au lieu de vingt. Bravo ! Et la fuite d'eau ?
@@ -242,7 +242,7 @@ Le message est-il perdu ? `mailq` (*mail queue*) montre les lettres en attente :
 ```console
 root@srv-logs:/var/log/machines# mailq
 -Queue ID-  --Size-- ----Arrival Time---- -Sender/Recipient-------
-6801040033      192 Sat Jan  9 09:02:21  rsyslog
+5573040033      192 Sat Jan  9 09:02:21  rsyslog
                                          patron
 
 -- 0 Kbytes in 1 Request.
@@ -256,9 +256,9 @@ root@srv-logs:/var/log/machines# systemctl start postfix
 root@srv-logs:/var/log/machines# mailq
 Mail queue is empty
 root@srv-logs:/var/log/machines# tail -n 5 /var/mail/patron
-Message-Id: <20270109090226.6801040034@srv-logs.mirabelle.lan>
+Message-Id: <20270109090226.5573040034@srv-logs.mirabelle.lan>
 
-2027-01-09T09:02:21.426000+00:00
+2027-01-09T09:02:21.350000+00:00
  Plus de courant dans la boutique
 ```
 
@@ -266,11 +266,11 @@ Et si vous cherchez un jour où est passé un courriel, vous savez déjà où re
 
 ```console
 root@srv-logs:/var/log/machines# tail -n 5 /var/log/mail.log
-Jan  9 09:02:26 srv-logs postfix/pickup[3100]: 6801040034: uid=100 from=<rsyslog>
-Jan  9 09:02:26 srv-logs postfix/cleanup[3101]: 6801040034: message-id=<20270109090226.6801040034@srv-logs.mirabelle.lan>
-Jan  9 09:02:26 srv-logs postfix/qmgr[3102]: 6801040034: from=<rsyslog@srv-logs.mirabelle.lan>, size=372, nrcpt=1 (queue active)
-Jan  9 09:02:26 srv-logs postfix/local[3103]: 6801040034: to=<patron@srv-logs.mirabelle.lan>, orig_to=<patron>, relay=local, delay=0, delays=0/0/0/0, dsn=2.0.0, status=sent (delivered to mailbox)
-Jan  9 09:02:26 srv-logs postfix/qmgr[3102]: 6801040034: removed
+Jan  9 09:02:26 srv-logs postfix/pickup[3100]: 5573040034: uid=100 from=<rsyslog>
+Jan  9 09:02:26 srv-logs postfix/cleanup[3101]: 5573040034: message-id=<20270109090226.5573040034@srv-logs.mirabelle.lan>
+Jan  9 09:02:26 srv-logs postfix/qmgr[3102]: 5573040034: from=<rsyslog@srv-logs.mirabelle.lan>, size=372, nrcpt=1 (queue active)
+Jan  9 09:02:26 srv-logs postfix/local[3103]: 5573040034: to=<patron@srv-logs.mirabelle.lan>, orig_to=<patron>, relay=local, delay=0, delays=0/0/0/0, dsn=2.0.0, status=sent (delivered to mailbox)
+Jan  9 09:02:26 srv-logs postfix/qmgr[3102]: 5573040034: removed
 ```
 
 `status=sent` : la lettre est dans la boîte.
@@ -321,10 +321,10 @@ X-Cron-Env: <SHELL=/bin/sh>
 X-Cron-Env: <HOME=/root>
 X-Cron-Env: <PATH=/usr/bin:/bin>
 X-Cron-Env: <LOGNAME=root>
-Message-Id: <20270110070000.007D040036@srv-logs.mirabelle.lan>
-Date: Sun, 10 Jan 2027 07:00:00 +0000 (UTC)
+Message-Id: <20270110070001.003E840036@srv-logs.mirabelle.lan>
+Date: Sun, 10 Jan 2027 07:00:01 +0000 (UTC)
 
-<11>Jan 10 07:00:00 bilan: disque plein a 84 %
+<11>Jan 10 07:00:01 bilan: disque plein a 84 %
 ```
 
 L'objet nomme la machine et la commande, et la dernière ligne dit tout. `<11>` est la priorité que nous avons appris à calculer au chapitre 6 : 1 × 8 + 3, soit `user` et `err`.
