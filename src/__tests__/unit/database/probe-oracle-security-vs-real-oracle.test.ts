@@ -121,6 +121,7 @@ const REPLAYS: readonly Replay[] = [
     known: {
       15: 'the reference is 23ai: PRIVATE_TARGET is a column of its DBA_HOST_ACES, the 19c view has none',
       19: 'the harness drops the blank line of a NULL result on the reference, the simulator keeps the row',
+      44: 'the reference is 23ai, without the /sys/acls/oracle-sysman-ocm-Resolve-Access.xml entry of ORACLE_OCM that 19.3 ships',
     },
   },
   {

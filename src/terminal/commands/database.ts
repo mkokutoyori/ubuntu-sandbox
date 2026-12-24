@@ -35,6 +35,7 @@ import { ORACLE_CREATED_FILE_MODE } from '@/database/oracle/storage/OracleFileMo
 import { OracleRedoTransport } from '@/adapters/OracleRedoTransport';
 import { OracleManagedRecovery } from '@/adapters/OracleManagedRecovery';
 import type { UtlFileStatus } from '@/database/oracle/UtlFileEngine';
+import { oracleServerNetwork, type NetworkedDevice } from '@/network/oracle-net/OracleServerNetwork';
 import { answerBrokerCommand } from '@/adapters/OracleBrokerDmon';
 import { OracleControlFileAutobackup } from '@/adapters/OracleControlFileAutobackup';
 import { OracleRoleTransition } from '@/adapters/OracleRoleTransition';
@@ -258,6 +259,9 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     // Database links resolve their USING clause through the same Oracle
     // Net client as sqlplus@/tnsping — alias in this device's
     // tnsnames.ora or EZConnect, possibly to a remote topology host.
+    const machine = EquipmentRegistry.getInstance().getById(deviceId);
+    if (machine !== undefined) db.setServerNetwork(oracleServerNetwork(machine as unknown as NetworkedDevice));
+
     db.setDbLinkResolver((connectString, client) => {
       const local = EquipmentRegistry.getInstance().getById(deviceId);
       if (!local) {

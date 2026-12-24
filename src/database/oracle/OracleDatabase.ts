@@ -111,6 +111,7 @@ import { FraudScenarioSimulator } from './security/audit/FraudScenarioSimulator'
 import { builtinPackageRegistry } from './packages';
 import { runDataPumpJob } from './datapump/DataPumpJob';
 import { UtlFileEngine } from './UtlFileEngine';
+import { UtlNetworkEngine, type ServerNetwork } from './network/UtlNetworkEngine';
 import { DynamicSqlCursors, type DynamicSqlServices } from './plsql/DynamicSqlCursors';
 import { DBMS_SQL_CONSTANTS, DBMS_SQL_MEMBERS, isDynamicSqlFunction } from './plsql/DbmsSqlPackage';
 import { blockCompilationMessage } from './plsql/blockCompilationMessage';
@@ -498,6 +499,7 @@ export class OracleDatabase implements SqlCommandHost {
     const executor = new OracleExecutor(this.storage, this.catalog, this.instance, context);
     executor.setCommandHost(this);
     executor.setDatabaseRef(this);
+    executor.utlNetwork = this.networkPackagesOf(executor);
     executor.refreshMaterializedView(o, name, complete);
   }
 
@@ -544,6 +546,7 @@ export class OracleDatabase implements SqlCommandHost {
     const evaluator = new OracleExecutor(this.storage, this.catalog, this.instance, context);
     evaluator.setCommandHost(this);
     evaluator.setDatabaseRef(this);
+    evaluator.utlNetwork = this.networkPackagesOf(evaluator);
     return evaluator;
   }
 
@@ -831,6 +834,21 @@ export class OracleDatabase implements SqlCommandHost {
     return this.sessions.get(sid);
   }
 
+  private serverNetwork: ServerNetwork | null = null;
+
+  setServerNetwork(network: ServerNetwork): void {
+    this.serverNetwork = network;
+  }
+
+  private networkPackagesOf(executor: OracleExecutor): UtlNetworkEngine {
+    return new UtlNetworkEngine(() => this.serverNetwork, {
+      mayExecute: packageName => executor.mayExecutePackage(packageName),
+      allows: (host, port, privileges) => executor.mayReach(host, port, privileges),
+    });
+  }
+
+  private readonly logonPasswords = new Map<number, string>();
+
   private readonly utlFiles = new WeakMap<OracleExecutor, UtlFileEngine>();
   private readonly dynamicSql = new WeakMap<OracleExecutor, DynamicSqlCursors>();
 
@@ -1115,6 +1133,7 @@ export class OracleDatabase implements SqlCommandHost {
         osCtx,
       };
       this.connections.set(sid, connInfo);
+      if (proxyUser === undefined) this.logonPasswords.set(sid, password);
 
       // Register session in SecurityEngine with the same sid/serial used by OracleDatabase
       const sessionId = String(sid);
@@ -1165,6 +1184,7 @@ export class OracleDatabase implements SqlCommandHost {
       executor.setSessionId(String(sid));
       executor.setCommandHost(this);
       executor.setDatabaseRef(this);
+      executor.utlNetwork = this.networkPackagesOf(executor);
       connInfo.executor = executor;
       this.fireLogonTriggers(sid, executor, transport === 'tcp' ? osCtx.clientIp ?? null : null);
       return { sid, executor, previousLogon };
@@ -1268,6 +1288,7 @@ export class OracleDatabase implements SqlCommandHost {
       executor.setSessionId(String(sid));
       executor.setCommandHost(this);
       executor.setDatabaseRef(this);
+      executor.utlNetwork = this.networkPackagesOf(executor);
       connInfo.executor = executor;
       if (auth?.followsStartup !== true) this.fireLogonTriggers(sid, executor, connInfo.transport === 'tcp' ? osCtx.clientIp ?? null : null);
       return { sid, executor };
@@ -1342,6 +1363,7 @@ export class OracleDatabase implements SqlCommandHost {
       executor.setSessionId(String(sid));
       executor.setCommandHost(this);
       executor.setDatabaseRef(this);
+      executor.utlNetwork = this.networkPackagesOf(executor);
       connInfo.executor = executor;
       if (auth?.followsStartup !== true) this.fireLogonTriggers(sid, executor, connInfo.transport === 'tcp' ? osCtx.clientIp ?? null : null);
       return { sid, executor };
@@ -1357,6 +1379,8 @@ export class OracleDatabase implements SqlCommandHost {
       const triggerFailure = ending === 'LOGOFF' ? this.fireLogoffTriggers(conn?.executor) : null;
       if (conn) {
         if (conn.executor) this.utlFiles.get(conn.executor)?.endSession();
+        conn.executor?.utlNetwork?.endSession();
+        this.logonPasswords.delete(sid);
         if (ending === 'LOGOFF') conn.executor?.commitOnLogoff();
         else {
           conn.executor?.rollbackOnDeadConnection();
@@ -2310,6 +2334,7 @@ export class OracleDatabase implements SqlCommandHost {
       callBuiltin: (name: string, argumentsText: string, callingUnit: string | null) =>
         this.routeBuiltinPackageCall(executor, argumentsText ? `${name}(${argumentsText})` : `${name}`, output, callingUnit),
       utlFile: this.utlFileOf(executor),
+      utlNetwork: executor.utlNetwork,
       returnResult: cursor => executor.noteImplicitResult({ isQuery: true, columns: (cursor.columnMeta ?? []) as ColumnMeta[], rows: (cursor.rows ?? []).slice(cursor.position + 1).map(row => row.map(cell => this.scalarToCell(cell))) as Row[] }),
       columnType: dottedName => this.anchoredColumnType((ctx.currentSchema ?? 'SYS').toUpperCase(), dottedName),
       beginAutonomousScope: () => executor.beginAutonomousScope(),
@@ -2488,7 +2513,7 @@ export class OracleDatabase implements SqlCommandHost {
     const res = this.dbLinkResolver(link.host, { pid: this.instance.getServerProcess(sid)?.pid ?? 0, name: 'oracle', user: 'oracle' });
     if (res.ok === false) throw new Error(res.error);
     const username = link.username ?? currentUser;
-    const password = link.password ?? '';
+    const password = link.password ?? this.logonPasswords.get(sid) ?? '';
     const { terminal } = this.connections.get(sid)?.osCtx ?? DEFAULT_OS_CONTEXT;
     return openDbLinkSession(res, username, password, {
       ...DEFAULT_OS_CONTEXT, terminal, hostname: this.instance.hostName(), program: `oracle@${this.instance.hostName()} (TNS V1-V3)`, clientPid: this.instance.getServerProcess(sid)?.pid,
@@ -2541,7 +2566,7 @@ export class OracleDatabase implements SqlCommandHost {
     const schema = ((executor as OracleExecutor).getContext().currentSchema ?? 'SYS').toUpperCase();
     const dot = name.lastIndexOf('.');
     if (eventFunction(name.toUpperCase()) !== undefined || isDynamicSqlFunction(name)) return true;
-    if (dot > 0) return this.packageDeclaresFunction(executor as OracleExecutor, name.slice(0, dot), name.slice(dot + 1));
+    if (dot > 0 && this.packageDeclaresFunction(executor as OracleExecutor, name.slice(0, dot), name.slice(dot + 1))) return true;
     return this.resolveStoredUnit(schema, name)?.type === 'FUNCTION';
   }
 
