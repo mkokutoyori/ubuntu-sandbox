@@ -113,7 +113,7 @@ import { systemdColorsEnabled, systemdPalette } from './linux/systemd/SystemdCol
 import { journalctlHost } from './linux/journal/LinuxJournalctlHost';
 import { runJournalctl } from './linux/journal/JournalctlTool';
 import { cursorOf } from './linux/journal/JournalRecord';
-import { RSYSLOG_SEEDED_FILES, RSYSLOG_ROTATE_PATH, RSYSLOG_ROTATE_UBUNTU, RSYSLOG_PACKAGE_LOG_FILES, RSYSLOG_SPOOL_DIR } from './linux/syslog/RsyslogFiles';
+import { RSYSLOG_SEEDED_FILES, RSYSLOG_ROTATE_PATH, RSYSLOG_ROTATE_UBUNTU } from './linux/syslog/RsyslogFiles';
 import { NtpAgent, type NtpHost } from '../ntp/NtpAgent';
 import { sendDynamicUpdate } from '../dns/update/DynamicUpdateClient';
 import { LinuxChronyService, CHRONY_CONF_PATH } from './linux/time/LinuxChronyService';
@@ -2284,24 +2284,11 @@ export abstract class LinuxMachine extends EndHost
   private rsyslogTimers: ClockTimers | null = null;
   private rsyslogSignalTrap: (() => void) | null = null;
 
-  private configureRsyslogPackage(vfs: typeof this.executor.vfs): void {
+  private configureRsyslogPackage(): void {
     const accounts = this.executor.userMgr;
     this.executor.handleAdduser(['--system', '--group', '--no-create-home', '--quiet', 'syslog']);
     if (!accounts.getUserGroups('syslog').some((group) => group.name === 'adm')) this.executor.handleAdduser(['syslog', 'adm']);
-    const syslog = accounts.getUser('syslog');
-    const syslogGroup = accounts.getGroup('syslog');
-    const adm = accounts.getGroup('adm');
-    if (syslog === undefined || syslogGroup === undefined || adm === undefined) return;
-    if (!vfs.exists(RSYSLOG_SPOOL_DIR)) vfs.mkdirp(RSYSLOG_SPOOL_DIR, 0o700, syslog.uid, adm.gid);
-    vfs.chmod(RSYSLOG_SPOOL_DIR, 0o700);
-    vfs.chown(RSYSLOG_SPOOL_DIR, syslog.uid, adm.gid);
-    vfs.chown('/var/log', 0, syslogGroup.gid);
-    vfs.chmod('/var/log', 0o775);
-    for (const path of RSYSLOG_PACKAGE_LOG_FILES) {
-      if (!vfs.exists(path)) continue;
-      vfs.chmod(path, 0o640);
-      vfs.chown(path, syslog.uid, adm.gid);
-    }
+    this.executor.execute('systemd-tmpfiles --create 00rsyslog.conf');
   }
 
   private configureCronPackage(vfs: typeof this.executor.vfs): void {
@@ -2337,7 +2324,7 @@ export abstract class LinuxMachine extends EndHost
       vfs.writeFile(RSYSLOG_ROTATE_PATH, RSYSLOG_ROTATE_UBUNTU, 0, 0, 0o022, true);
       vfs.chmod(RSYSLOG_ROTATE_PATH, 0o755);
     }
-    this.executor.duringImageBuild(() => this.configureRsyslogPackage(vfs));
+    this.executor.duringImageBuild(() => this.configureRsyslogPackage());
     for (const module of RSYSLOG_BINARY_MODULES) {
       const path = `${RSYSLOG_MODULE_DIRECTORY}/${module}.so`;
       if (!vfs.exists(path)) vfs.writeFile(path, '', 0, 0, 0o022, true);
