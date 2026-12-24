@@ -174,7 +174,7 @@ export class RasDialer {
     return true;
   }
 
-  xfrmInput(packet: IPv4Packet): IPv4Packet | null | undefined {
+  xfrmInput(packet: IPv4Packet): null | undefined {
     const engine = this.engine;
     if (engine === null) return undefined;
     const inner = engine.processInboundESP(packet);

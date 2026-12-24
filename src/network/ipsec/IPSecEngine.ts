@@ -753,6 +753,20 @@ function multicastSAKey(spi: number, groupAddress: string): string {
   return `${spi}|${groupAddress}`;
 }
 
+export interface StaticSaSpec {
+  readonly key: string;
+  readonly source: IPAddress;
+  readonly destination: IPAddress;
+  readonly spi: number;
+  readonly mode: 'Tunnel' | 'Transport';
+  readonly cryptoKeys: SACryptoKeys;
+  readonly replayWindow: number;
+  readonly extendedSequence: boolean;
+  readonly inboundSequence: number;
+  readonly outboundSequence: number;
+  readonly udpEncapsulated: boolean;
+}
+
 export type IkeConfigVerdict = IkeConfigReply | string | undefined;
 
 export type IkeConfigMethod = (
@@ -5413,6 +5427,78 @@ export class IPSecEngine implements IProtocolEngine {
       failureReason: reason,
       failedPhase: phase,
     });
+  }
+
+  installStaticSA(spec: StaticSaSpec): IPSec_SA {
+    const sa: IPSec_SA = {
+      ...this.buildIpsecSAStruct({
+        peerIP: spec.destination.toString(), localIP: spec.source.toString(), spiIn: spec.spi, spiOut: spec.spi,
+        cryptoKeys: spec.cryptoKeys, lifetime: Infinity, lifetimeKB: 0, mode: spec.mode,
+        trafficSelectors: defaultTrafficSelectors(), transforms: [], aclName: '', natT: spec.udpEncapsulated,
+        outIface: spec.source.toString(), hasESP: true, hasAH: false,
+      }),
+      replayWindowSize: spec.replayWindow,
+      replayBitmap: createReplayBitmap(spec.replayWindow),
+      esnEnabled: spec.extendedSequence,
+      outboundSeqNum: spec.outboundSequence,
+      replayWindowLastSeq: spec.inboundSequence,
+      seqOverflowFlag: true,
+    };
+    this.ipsecSADB.set(spec.key, [sa]);
+    return sa;
+  }
+
+  removeStaticSA(key: string): void {
+    for (const sa of this.ipsecSADB.get(key) ?? []) {
+      if (this.spiToSA.get(sa.spiIn) === sa) this.spiToSA.delete(sa.spiIn);
+    }
+    this.ipsecSADB.delete(key);
+  }
+
+  sealWithStaticSA(key: string, packet: IPv4Packet): { packets: IPv4Packet[]; pathMtu: number | null } {
+    const sa = this.getBestIPSecSA(key);
+    if (sa === null) return { packets: [], pathMtu: null };
+    this.lastEncapICMP = null;
+    const packets = this.processOutbound(packet, sa.outIface, {
+      seq: 0, type: 'ipsec-isakmp', peers: [key], transformSets: [], aclName: '',
+    }) ?? [];
+    return { packets, pathMtu: packets.length > 0 ? null : this.lastEncapICMP?.mtu ?? null };
+  }
+
+  openWithStaticSA(key: string, outer: IPv4Packet): IPv4Packet | null {
+    const sa = this.getBestIPSecSA(key);
+    if (sa === null) return null;
+    this.spiToSA.set(sa.spiIn, sa);
+    return this.processInboundESP(outer);
+  }
+
+  ikeHeaderOf(peerIP: string): Pick<IkeHeader, 'version' | 'initiatorSpi' | 'responderSpi'> | undefined {
+    return this.ikeContexts.get(peerIP);
+  }
+
+  renewIkeSA(peerIP: string): boolean {
+    return this.rekeyIkeInPlace(peerIP);
+  }
+
+  renewChildSA(peerIP: string, spiIn: number, entry: CryptoMapEntry): boolean {
+    const sa = this.spiToSA.get(spiIn);
+    const context = this.ikeContexts.get(peerIP);
+    if (sa === undefined || context === undefined || !this.hasIkeSA(peerIP)) return false;
+    const localIP = this.getLocalIP(sa.outIface) || sa.localIP;
+    this.initiateIkeWire(peerIP, entry, localIP, localIP, sa.outIface, context.version, 'child', sa.trafficSelectors);
+    return !this.spiToSA.has(spiIn);
+  }
+
+  openChildSA(peerIP: string, entry: CryptoMapEntry, egressIface: string): boolean {
+    const context = this.ikeContexts.get(peerIP);
+    if (context === undefined || !this.hasIkeSA(peerIP)) return false;
+    const localIP = this.getLocalIP(egressIface) || context.localIP;
+    return this.initiateIkeWire(peerIP, entry, localIP, localIP, egressIface, context.version, 'child');
+  }
+
+  closeChildSA(peerIP: string, spiIn: number): void {
+    if (this.hasIkeSA(peerIP)) this.announceDelete(peerIP, spiIn);
+    this.dropChildren(peerIP, (sa) => sa.spiIn === spiIn, 'manual');
   }
 
   // ── NAT path detection ─────────────────────────────────────────

@@ -70,7 +70,7 @@ import { TimeZone } from '../core/time/TimeZone';
 import { readSshdConfig } from '../protocols/ssh/server/SshdConfigText';
 import { tracerouteHostOf, type TracerouteHost } from './linux/commands/net/Traceroute';
 import { pingHostOf, type PingHost, type PingTiming } from './linux/commands/net/Ping';
-import { EndHost, ARP_MCAST_SOLICIT, ARP_RETRANS_TIME_MS, type PingResult, type ARPEntry, type HostRouteEntry, type HostPolicyRule, type TraceProbeMethod, type TraceSocketOptions, type EchoOptions, type Echo6Options, type EchoRoute, type TcpExchangeSocketOptions, type RouterAdvertisementAcceptance, type DnsExchange, type UdpDelivery } from './EndHost';
+import { EndHost, ARP_MCAST_SOLICIT, ARP_RETRANS_TIME_MS, type PingResult, type ARPEntry, type HostRouteEntry, type HostPolicyRule, type TraceProbeMethod, type TraceSocketOptions, type EchoOptions, type Echo6Options, type EchoRoute, type TcpExchangeSocketOptions, type RouterAdvertisementAcceptance, type DnsExchange, type UdpDelivery, type SealedDatagram, type OpenedDatagram } from './EndHost';
 import { classifyIpv4Destination } from '@/network/layers/internet/InternetLayer';
 import { LacpAgent } from '@/network/lacp/LacpAgent';
 import { selectBundleMember } from '@/network/lacp/loadBalance';
@@ -216,7 +216,6 @@ import type {
   IpInterfaceInfo,
   IpRouteEntry,
   IpNeighborEntry,
-  IpXfrmContext,
   IpMonitorObject,
   NetnsExecResult,
 } from './linux/LinuxIpCommand';
@@ -361,6 +360,13 @@ import type { SshKeygenTerminal } from '@/network/protocols/ssh/SshKeygenCommand
 import { SSHD_LISTEN_BACKLOG } from './linux/ports/ListenBacklogs';
 import { SystemTrustStore } from './linux/pki/SystemTrustStore';
 import { Charon, type CharonHost } from './linux/ipsec/Charon';
+import { IPSecEngine } from '../ipsec/IPSecEngine';
+import { ipsecEngineHostFor } from '../ipsec/IpsecEngineHost';
+import type { IpXfrmContext, IpXfrmOptions } from './linux/xfrm/IpXfrmCommand';
+import { parseXfrmMonitor, xfrmEventText } from './linux/xfrm/XfrmMonitor';
+import { XfrmDatabase } from './linux/xfrm/XfrmDatabase';
+import type { XfrmState } from './linux/xfrm/XfrmTypes';
+import type { PolicyElement } from './linux/netfilter/XtPolicy';
 import { jobFailedMessage } from './linux/systemd/DependencyGraph';
 import type { DaemonLogSeverity } from '../ntp/ChronySelection';
 import { sudoRunCommand } from './linux/iam/SudoCommandLine';
@@ -517,7 +523,7 @@ export abstract class LinuxMachine extends EndHost
   }
 
   protected override rejectsBySourceRoute(portName: string, packet: IPv4Packet, arrival?: ArrivalMacHeader): boolean {
-    const martian = this.martianOnInput(portName, packet);
+    const martian = this.martianOnInput(portName, packet, this.securityPathOf(arrival).length > 0);
     if (martian === 'source') {
       if (this.deviceConf.logsMartians(portName)) this.logMartianSource(portName, packet, arrival);
       return true;
@@ -531,7 +537,7 @@ export abstract class LinuxMachine extends EndHost
     return this.refusesSourceRouteOption(portName, packet);
   }
 
-  private martianOnInput(portName: string, packet: IPv4Packet): 'source' | 'destination' | null {
+  private martianOnInput(portName: string, packet: IPv4Packet, secured: boolean): 'source' | 'destination' | null {
     const source = packet.sourceIP;
     const destination = packet.destinationIP;
     const destinationClass = classifyIpv4Destination(destination);
@@ -544,7 +550,7 @@ export abstract class LinuxMachine extends EndHost
     if (destination.getOctets()[0] === 0) return 'destination';
     if (destination.isLoopback()) return 'destination';
     if (source.isLoopback()) return 'source';
-    return this.failsReversePath(portName, packet) ? 'source' : null;
+    return !secured && this.failsReversePath(portName, packet) ? 'source' : null;
   }
 
   private failsReversePath(portName: string, packet: IPv4Packet): boolean {
@@ -725,7 +731,21 @@ export abstract class LinuxMachine extends EndHost
   protected readonly commands: LinuxCommandRegistry;
 
   /** XFRM (IPsec) SAD/SPD — consumed by `ip xfrm state/policy`. */
-  protected xfrmCtx: IpXfrmContext = { states: [], policies: [] };
+  readonly xfrm = new XfrmDatabase({
+    nowMs: () => simulationNowMs(),
+    staticEngine: () => this.staticSaEngine(),
+  });
+  private staticSaEngineInstance: IPSecEngine | null = null;
+  private readonly securityPaths = new WeakMap<ArrivalMacHeader, readonly XfrmState[]>();
+  protected xfrmCtx: IpXfrmContext = {
+    database: this.xfrm,
+    names: {
+      protocolNumber: (name) => nssCaptureNames(this.executor.nss).protocolNumber(name),
+      protocolName: (number) => nssCaptureNames(this.executor.nss).protocolName(number),
+    },
+    hasDevice: (name) => this.ports.has(name),
+    clockText: (epochMs) => this.xfrmClockText(epochMs),
+  };
 
   /** Stable ifindex assignment; seeded lazily, never recomputed from list position. */
   private ifIndexMap: Map<string, number> | null = null;
@@ -1327,7 +1347,7 @@ export abstract class LinuxMachine extends EndHost
   private startCharon(): void {
     if (this.charon.running) return;
     const starter = this.executor.serviceMgr.status('strongswan-starter')?.mainPid;
-    const child = this.executor.processMgr.spawn({ command: '/usr/lib/ipsec/charon', user: 'root', uid: 0, gid: 0, ppid: starter });
+    const child = this.executor.processMgr.spawn({ command: '/usr/lib/ipsec/charon', user: 'root', uid: 0, gid: 0, ppid: starter, serviceName: 'strongswan-starter' });
     this.charonPid = child.pid;
     this.charon.start();
   }
@@ -1379,6 +1399,13 @@ export abstract class LinuxMachine extends EndHost
         if (!this.getPolicyRules().some(rule => rule.priority === priority)) this.addPolicyRule({ priority, table });
       },
       removeRule: (priority) => { this.removePolicyRule(priority); },
+      schedule: (delayMs, task) => {
+        const scheduler = this.getScheduler();
+        const handle = scheduler.setTimeout(task, delayMs);
+        return () => scheduler.clear(handle);
+      },
+      serviceName: (port, protocol) => nssCaptureNames(this.executor.nss).serviceName(port, protocol),
+      xfrm: this.xfrm,
     };
   }
 
@@ -1390,12 +1417,72 @@ export abstract class LinuxMachine extends EndHost
     this.getBus().publish({ topic: 'host.address.changed', payload: { ...this.hostRef(), iface: name, ip: ip.toString(), cidr, added: false } });
   }
 
-  protected override xfrmOutput(packet: IPv4Packet): IPv4Packet[] | null {
-    return this.charon.xfrmOutput(packet);
+  private xfrmClockText(epochMs: number): string {
+    const date = new Date(this.executor.simulatedDate().getTime() - simulationNowMs() + epochMs);
+    const two = (value: number): string => String(value).padStart(2, '0');
+    return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} `
+      + `${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}`;
   }
 
-  protected override xfrmInput(packet: IPv4Packet): IPv4Packet | null | undefined {
-    return this.charon.xfrmInput(packet);
+  private staticSaEngine(): IPSecEngine {
+    if (this.staticSaEngineInstance !== null) return this.staticSaEngineInstance;
+    const engine = new IPSecEngine(ipsecEngineHostFor({
+      id: this.id,
+      name: this.name,
+      hostname: () => this.getHostname(),
+      localAddresses: () => [],
+      interfaceAddress: (source) => IPAddress.tryParse(source),
+      interfaceDown: () => false,
+      interfaceMtu: () => undefined,
+      egressInterfaceFor: () => undefined,
+      sendUdp: () => false,
+    }));
+    engine.setEventBus(this.getBus());
+    this.staticSaEngineInstance = engine;
+    return engine;
+  }
+
+  protected override xfrmOutput(packet: IPv4Packet, outPort: string): SealedDatagram | null {
+    return this.xfrm.output(packet, outPort);
+  }
+
+  protected override xfrmInput(packet: IPv4Packet, arrival?: ArrivalMacHeader): OpenedDatagram | null | undefined {
+    const opened = this.xfrm.input(packet);
+    if (opened === null || opened === undefined) return opened;
+    const header: ArrivalMacHeader = {
+      source: arrival?.source ?? MACAddress.broadcast(), destination: arrival?.destination ?? MACAddress.broadcast(),
+    };
+    this.securityPaths.set(header, [...this.securityPathOf(arrival), opened.state]);
+    return { packet: opened.packet, arrival: header };
+  }
+
+  private policyPathFacts(packet: IPv4Packet, outPort: string | null, arrival?: ArrivalMacHeader): Pick<PacketFacts, 'policyPath'> {
+    if (!this.xfrm.active) return {};
+    const elements = (states: readonly XfrmState[]): PolicyElement[] => states.map(({ reqid, spi, mode, source, destination }) =>
+      ({ reqid, spi, mode, source, destination }));
+    return {
+      policyPath: {
+        inbound: elements(this.securityPathOf(arrival)),
+        outbound: outPort === null ? [] : elements(this.xfrm.bundleFor(packet, outPort)),
+      },
+    };
+  }
+
+  private securityPathOf(arrival: ArrivalMacHeader | undefined): readonly XfrmState[] {
+    return arrival === undefined ? [] : this.securityPaths.get(arrival) ?? [];
+  }
+
+  protected override espInUdp(packet: IPv4Packet): IPv4Packet | null {
+    return this.xfrm.encapsulatedEsp(packet);
+  }
+
+  protected override admitsBySecurityPolicy(
+    direction: 'in' | 'fwd', packet: IPv4Packet, inPort: string, arrival?: ArrivalMacHeader,
+  ): boolean {
+    if (inPort === 'lo' || this.xfrm.permits(direction, packet, this.securityPathOf(arrival), inPort)) return true;
+    Logger.info(this.id, 'ipv4:xfrm-policy',
+      `${this.name}: xfrm ${direction} policy refused ${packet.sourceIP} → ${packet.destinationIP} on ${inPort}`);
+    return false;
   }
 
   private openRadiusUtilsSockets(): () => void {
@@ -6057,6 +6144,7 @@ export abstract class LinuxMachine extends EndHost
   ): 'accept' | 'drop' | 'reject' {
     return this.runFilterTable(this.executor.iptables, {
       direction, iface: portName, outIface: outPortName, ...this.packetFacts(ipPkt), mark: this.egressMark,
+      ...this.policyPathFacts(ipPkt, direction === 'in' ? null : outPortName ?? portName, arrival),
       ...(arrival === undefined ? {} : { macAddress: arrival.source.toString(), destinationMac: arrival.destination.toString() }),
     }, ipPkt);
   }
@@ -6269,9 +6357,10 @@ export abstract class LinuxMachine extends EndHost
   }
 
   private postRoutingFacts(inPort: string | undefined, outPort: string, ipPkt: IPv4Packet): PacketInfo {
+    const facts = { ...this.packetFacts(ipPkt), ...this.policyPathFacts(ipPkt, outPort) };
     return inPort === undefined
-      ? { direction: 'out', iface: outPort, ...this.packetFacts(ipPkt) }
-      : { direction: 'forward', iface: inPort, outIface: outPort, ...this.packetFacts(ipPkt) };
+      ? { direction: 'out', iface: outPort, ...facts }
+      : { direction: 'forward', iface: inPort, outIface: outPort, ...facts };
   }
 
   private traverseNat(
@@ -7650,6 +7739,16 @@ export abstract class LinuxMachine extends EndHost
     listener: (line: string) => void,
   ): () => void {
     return this.executor.logMgr.followDmesg(opts, listener);
+  }
+
+  monitorXfrm(
+    words: readonly string[], options: IpXfrmOptions, listener: (block: string) => void,
+  ): () => void {
+    const request = parseXfrmMonitor(words);
+    return this.xfrm.subscribe((event) => {
+      const block = xfrmEventText(event, request, this.xfrmCtx, options);
+      if (block !== null) listener(block);
+    });
   }
 
   monitorNetlink(

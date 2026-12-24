@@ -50,6 +50,10 @@ const GROUPS: Readonly<Record<string, GroupKeyword>> = Object.freeze({
   ecp384: { name: 'ECP_384', group: 20 },
 });
 
+export function groupName(group: number): string {
+  return Object.values(GROUPS).find(keyword => keyword.group === group)?.name ?? `(${group})`;
+}
+
 export interface StrongswanProposal {
   readonly protocol: ProposalProtocol;
   readonly encryption: readonly EncryptionKeyword[];
