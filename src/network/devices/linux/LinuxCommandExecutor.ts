@@ -2265,6 +2265,7 @@ export class LinuxCommandExecutor {
     const holders = new Set<number>(this.socketDescriptorSignatures.keys());
     for (const entry of this.socketTable?.getAll() ?? []) if (entry.pid !== undefined) holders.add(entry.pid);
     for (const socket of this.localDatagramSockets.rows()) for (const holder of socket.holders) holders.add(holder);
+    for (const process of this.processMgr.list()) if ((this.processMgr.get(process.pid)?.openFiles?.length ?? 0) > 0) holders.add(process.pid);
     for (const pid of holders) {
       if (this.processMgr.get(pid) === undefined) {
         this.socketDescriptorSignatures.delete(pid);
