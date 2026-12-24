@@ -2,7 +2,7 @@ import type { TutorialStep } from '@/labs/tutorial/engine';
 import { oracleStepBuilders } from '@/labs/tutorial/oracleSteps';
 import { HOSTS } from '../plan';
 
-const { oracle, sql } = oracleStepBuilders(HOSTS.oracle.device);
+const { oracle, sql, logon } = oracleStepBuilders(HOSTS.oracle.device);
 
 const ORA = HOSTS.oracle.device;
 const WIDE_PAGE = 'SET LINESIZE 100 PAGESIZE 50';
@@ -72,4 +72,18 @@ export const PART_THREE_STEPS: readonly TutorialStep[] = [
   oracle('ch20-curieux', ORA, "strings /u01/app/oracle/exports/hotel.dmp | grep -c 'Anne Dupin'", [/^[1-9]\d*$/m]),
   oracle('ch20-menage', ORA, 'rm /u01/app/oracle/exports/hotel.dmp /u01/app/oracle/exports/hotel.sql\nls /u01/app/oracle/exports', [/hotel_exp\.log/, /ecole_imp\.log/], { forbids: [/hotel\.dmp$/m, /cannot/] }),
   oracle('ch20-exo', ORA, `cat > /home/oracle/semaine.par <<'FIN'\ndirectory=hotel_exports\ndumpfile=semaine.dmp\nlogfile=semaine.log\ntables=clients,reservations\nquery=reservations:"WHERE arrivee >= DATE '2026-12-28'"\nFIN\nexpdp hotel/hotel parfile=/home/oracle/semaine.par`, [/^\. \. exported "HOTEL"\."RESERVATIONS"\s+\S+ KB\s+[1-7] rows$/m, /successfully completed/]),
+
+  sql('ch21-avant', `${WIDE_PAGE}\nCOLUMN name FORMAT a28\nSELECT name, cpu_managed FROM v$rsrc_plan WHERE is_top_plan = 'TRUE';`, [/^INTERNAL_PLAN\s+OFF$/m]),
+  sql('ch21-livres', `${WIDE_PAGE}\nCOLUMN group_or_subplan FORMAT a24\nSELECT group_or_subplan, mgmt_p1 FROM dba_rsrc_plan_directives\nWHERE plan = 'DEFAULT_PLAN' ORDER BY mgmt_p1 DESC;`, [/^SYS_GROUP\s+90$/m]),
+  sql('ch21-sans-chantier', "EXEC DBMS_RESOURCE_MANAGER.CREATE_CONSUMER_GROUP('RECEPTION', 'La reception')", [/^ORA-29371: /m]),
+  sql('ch21-groupes', "BEGIN\n  DBMS_RESOURCE_MANAGER.CREATE_PENDING_AREA;\n  DBMS_RESOURCE_MANAGER.CREATE_CONSUMER_GROUP('RECEPTION', 'Les clients attendent');\n  DBMS_RESOURCE_MANAGER.CREATE_CONSUMER_GROUP('COMPTABILITE', 'Peut attendre un peu');\n  DBMS_RESOURCE_MANAGER.CREATE_PLAN('PLAN_HOTEL', 'La reception d''abord');\n  DBMS_RESOURCE_MANAGER.CREATE_PLAN_DIRECTIVE('PLAN_HOTEL', 'RECEPTION', 'Priorite', mgmt_p1 => 70);\n  DBMS_RESOURCE_MANAGER.CREATE_PLAN_DIRECTIVE('PLAN_HOTEL', 'COMPTABILITE', 'Le reste', mgmt_p1 => 20);\n  DBMS_RESOURCE_MANAGER.SUBMIT_PENDING_AREA;\nEND;\n/", [/^ORA-29377: consumer group OTHER_GROUPS is not part of top-plan PLAN_HOTEL$/m]),
+  sql('ch21-autres', "BEGIN\n  DBMS_RESOURCE_MANAGER.CREATE_PLAN_DIRECTIVE('PLAN_HOTEL', 'OTHER_GROUPS', 'Tous les autres', mgmt_p1 => 10);\n  DBMS_RESOURCE_MANAGER.SUBMIT_PENDING_AREA;\nEND;\n/", [/^PL\/SQL procedure successfully completed\.$/m], NO_REFUSAL),
+  sql('ch21-ranger', "BEGIN\n  DBMS_RESOURCE_MANAGER.CREATE_PENDING_AREA;\n  DBMS_RESOURCE_MANAGER.SET_CONSUMER_GROUP_MAPPING('ORACLE_USER', 'KARIM', 'RECEPTION');\n  DBMS_RESOURCE_MANAGER.SET_CONSUMER_GROUP_MAPPING('ORACLE_USER', 'HOTEL', 'RECEPTION');\n  DBMS_RESOURCE_MANAGER.SET_CONSUMER_GROUP_MAPPING('ORACLE_USER', 'LUCIE', 'COMPTABILITE');\n  DBMS_RESOURCE_MANAGER.SUBMIT_PENDING_AREA;\nEND;\n/", [/^PL\/SQL procedure successfully completed\.$/m], NO_REFUSAL),
+  sql('ch21-activer', `ALTER SYSTEM SET resource_manager_plan = 'PLAN_HOTEL';\n${WIDE_PAGE}\nCOLUMN name FORMAT a28\nSELECT name, cpu_managed FROM v$rsrc_plan WHERE is_top_plan = 'TRUE';`, [/^System altered\.$/m, /^PLAN_HOTEL\s+ON$/m]),
+  logon('ch21-lucie', ORA, 'oracle', 'lucie/compta', 'SELECT COUNT(*) FROM hotel.factures;', [/^\s+\d+$/m], { window: 'lucie' }),
+  logon('ch21-karim', ORA, 'oracle', 'karim/karim', 'SELECT COUNT(*) FROM hotel.chambres;', [/^\s+8$/m], { window: 'karim' }),
+  sql('ch21-qui', `${WIDE_PAGE}\nCOLUMN username FORMAT a10\nCOLUMN resource_consumer_group FORMAT a24\nSELECT username, resource_consumer_group FROM v$session\nWHERE username IN ('KARIM', 'LUCIE', 'SYS') AND type = 'USER' ORDER BY username;`, [/^KARIM\s+RECEPTION$/m, /^LUCIE\s+COMPTABILITE$/m, /^SYS\s+OTHER_GROUPS$/m]),
+  sql('ch21-directives', `${WIDE_PAGE}\nCOLUMN group_or_subplan FORMAT a16\nCOLUMN comments FORMAT a24\nSELECT group_or_subplan, mgmt_p1, comments FROM dba_rsrc_plan_directives\nWHERE plan = 'PLAN_HOTEL' ORDER BY mgmt_p1 DESC;`, [/^RECEPTION\s+70 Priorite$/m, /^OTHER_GROUPS\s+10 /m]),
+  sql('ch21-forcer', "ALTER SYSTEM SET resource_manager_plan = 'FORCE:PLAN_HOTEL';\nSHOW PARAMETER resource_manager_plan", [/^System altered\.$/m, /FORCE:PLAN_HOTEL/]),
+  sql('ch21-exo', "BEGIN\n  DBMS_RESOURCE_MANAGER.CREATE_PENDING_AREA;\n  DBMS_RESOURCE_MANAGER.CREATE_CONSUMER_GROUP('NUIT', 'Les travaux de nuit');\n  DBMS_RESOURCE_MANAGER.CREATE_PLAN('PLAN_NUIT', 'De minuit a six heures');\n  DBMS_RESOURCE_MANAGER.CREATE_PLAN_DIRECTIVE('PLAN_NUIT', 'NUIT', 'Les gros traitements', mgmt_p1 => 60);\n  DBMS_RESOURCE_MANAGER.CREATE_PLAN_DIRECTIVE('PLAN_NUIT', 'OTHER_GROUPS', 'Les autres', mgmt_p1 => 40);\n  DBMS_RESOURCE_MANAGER.SUBMIT_PENDING_AREA;\nEND;\n/\nALTER SYSTEM SET resource_manager_plan = 'PLAN_NUIT';\nALTER SYSTEM SET resource_manager_plan = '';", [/^PL\/SQL procedure successfully completed\.$/m, /^System altered\.$/m], NO_REFUSAL),
 ];
