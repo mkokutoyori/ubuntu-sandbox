@@ -112,7 +112,7 @@ describe('PowerShell resolves a native program like a program', () => {
     expect(await ps('hostname.exe')).toBe('WIN-NAT');
     expect(await ps('& "C:\\Windows\\System32\\hostname.exe"')).toBe('WIN-NAT');
     expect(await ps('C:\\Windows\\System32\\hostname.exe')).toBe('WIN-NAT');
-    expect(await ps('ipconfig.exe | Select-Object -First 1')).toBe('Windows IP Configuration');
+    expect(await ps('(ipconfig.exe)[1]')).toBe('Windows IP Configuration');
   });
 
   it('does not take where.exe for the Where-Object alias', async () => {
