@@ -152,7 +152,7 @@ oracle@srv-ora:~$ rman target sys/oracle@refuge auxiliary sys/oracle@secours log
 DUPLICATE TARGET DATABASE FOR STANDBY
   FROM ACTIVE DATABASE DORECOVER NOFILENAMECHECK;
 FIN
-RMAN> 2> RMAN>
+RMAN> RMAN>
 oracle@srv-ora:~$ echo $?
 0
 oracle@srv-ora:~$ grep -E '^(Starting|Finished|database|media recovery)' /home/oracle/logs/secours.log
@@ -175,7 +175,6 @@ Avez-vous remarqué ce qui **manque**, par rapport au chapitre 25 ? Il n'y a pas
 
 ```console
 oracle@srv-ora:~$ grep -i standby /home/oracle/logs/secours.log
-RMAN> DUPLICATE TARGET DATABASE FOR STANDBY
    restore clone from service  'refuge' standby controlfile;
    sql clone 'alter database mount standby database';
 sql statement: alter database mount standby database
@@ -686,7 +685,7 @@ connected to target database: ORCL (DBID=1603570525)
 RMAN> BACKUP ARCHIVELOG ALL;
 [... 27 lignes omises ...]
 Finished backup at 19-JAN-27
-[... 6 lignes omises ...]
+[... 5 lignes omises ...]
 RMAN> DELETE NOPROMPT ARCHIVELOG ALL;
 [... 6 lignes omises ...]
 RMAN-08120: warning: archived log not deleted, not yet applied by standby
@@ -731,9 +730,9 @@ input datafile file number=00003 name=/u01/app/oracle/oradata/ORCL/undotbs01.dbf
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 input datafile file number=00008 name=/u01/app/oracle/oradata/ORCL/soins01.dbf
 [... 2 lignes omises ...]
-piece handle=/sauvegardes/ORCL_20270119_995cuih1_1_1.bkp tag=DEPUIS_SECOURS comment=NONE
+piece handle=/sauvegardes/ORCL_20270119_985cuih5_1_1.bkp tag=DEPUIS_SECOURS comment=NONE
 [... 2 lignes omises ...]
-piece handle=/sauvegardes/ORCL_20270119_985cuih1_1_1.bkp tag=DEPUIS_SECOURS comment=NONE
+piece handle=/sauvegardes/ORCL_20270119_975cuih5_1_1.bkp tag=DEPUIS_SECOURS comment=NONE
 [... 1 ligne omise ...]
 Finished backup at 19-JAN-27
 

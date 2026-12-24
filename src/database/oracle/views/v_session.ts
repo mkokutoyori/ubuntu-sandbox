@@ -1,9 +1,8 @@
 /**
  * V$SESSION — active sessions + Oracle background processes.
  *
- * Real sessions come from the SecurityEngine session tracker; the four
- * mandatory background processes (PMON/SMON/DBW0/LGWR) are always shown,
- * matching a real instance. Falls back to a synthetic user session only
+ * Real sessions come from the SecurityEngine session tracker; every
+ * background process of the instance has its own. Falls back to a synthetic user session only
  * when no session has been registered yet.
  *
  * Column shape follows Oracle 19c V$SESSION: every commonly-queried
@@ -17,13 +16,15 @@ import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
 import { processAddr } from './_processAddr';
-import { BACKGROUND_SESSIONS } from './_sessionCounts';
+import type { BackgroundProcess } from '../OracleInstance';
 import { hostNowDate } from '../time/OracleHostClock';
 import { BACKGROUND_SERVICE, USERS_SERVICE } from '../services/DatabaseServiceRegistry';
 
 const BACKGROUND_CONSUMER_GROUP = '_ORACLE_BACKGROUND_GROUP_';
 const RDBMS_IPC_MESSAGE = 'rdbms ipc message';
-const BACKGROUND_IDLE_EVENTS: Readonly<Record<string, string>> = { PMON: 'pmon timer', SMON: 'smon timer' };
+const BACKGROUND_IDLE_EVENTS: Readonly<Record<string, string>> = {
+  PMON: 'pmon timer', SMON: 'smon timer', SVCB: 'wait for unread message on broadcast channel',
+};
 
 registerView({
   name: 'V$SESSION',
@@ -104,32 +105,28 @@ registerView({
     const now = hostNowDate().toISOString();
     const saddr = (sid: number) => `00000000${sid.toString(16).padStart(8, '0').toUpperCase()}`;
     const fallbackPaddr = (sid: number) => `0000FFFF${(sid * 17).toString(16).padStart(8, '0').toUpperCase()}`;
-    const bgPidByName = new Map(instance.getBackgroundProcesses().map(p => [p.name, p.pid]));
-    const bgPaddr = (name: string, sid: number) => {
-      const pid = bgPidByName.get(name);
-      return pid !== undefined ? processAddr(pid) : fallbackPaddr(sid);
-    };
     const paddr = (sid: number) => {
       const pid = instance.getServerProcess(sid)?.pid;
       return pid !== undefined ? processAddr(pid) : fallbackPaddr(sid);
     };
 
     const userNumber = (name: string): number | null => catalog.getUser(name)?.userId ?? null;
-    const bgRow = (sid: number, name: string): (string | number | null)[] => [
-      saddr(sid), sid, 1, 0, bgPaddr(name, sid),
+    const startedAt = instance.startupTime?.toISOString() ?? now;
+    const bgRow = ({ sid, name, pid }: BackgroundProcess): (string | number | null)[] => [
+      saddr(sid), sid, 1, 0, processAddr(pid),
       0, null, 0, 2147483644, null, null, 'ACTIVE',
-      'DEDICATED', 0, 'SYS', 'oracle', String(instance.getBackgroundProcesses().find(process => process.name === name)?.pid ?? sid),
+      'DEDICATED', 0, 'SYS', 'oracle', String(pid),
       instance.hostName(), 0, 'UNKNOWN', `oracle@${instance.hostName()} (${name})`, 'BACKGROUND',
       null, 0, null, null, null, null, null, 0, null, null, null,
       null, null, null, null, 0, 0, 0, 0, 0,
-      now, 0, 'NO', 'NONE', 'NONE', 'NO',
+      startedAt, 0, 'NO', 'NONE', 'NONE', 'NO',
       BACKGROUND_CONSUMER_GROUP, 'DISABLED', 'ENABLED', 'ENABLED',
       0, BACKGROUND_IDLE_EVENTS[name] ?? RDBMS_IPC_MESSAGE, 6, 'Idle', 0, 0, 'WAITING',
       'NO HOLDER', null, 'DISABLED', BACKGROUND_SERVICE, 1,
     ];
 
     const bgRows: (string | number | null)[][] =
-      BACKGROUND_SESSIONS.map((name, index) => bgRow(index + 1, name));
+      instance.getBackgroundProcesses().map(bgRow);
 
     if (activeSessions.length > 0) {
       const userRows = activeSessions.map(s => {

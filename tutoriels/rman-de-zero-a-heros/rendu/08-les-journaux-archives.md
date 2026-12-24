@@ -59,7 +59,7 @@ Starting backup at 21-DEC-26
 current log archived
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=125 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
 input archived log thread=1 sequence=2 RECID=1 STAMP=1252602481
@@ -125,7 +125,7 @@ Starting backup at 21-DEC-26
 current log archived
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=130 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
 input archived log thread=1 sequence=2 RECID=1 STAMP=1252602481
@@ -156,7 +156,7 @@ Starting backup at 21-DEC-26
 current log archived
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=133 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
 input archived log thread=1 sequence=5 RECID=4 STAMP=1252602663
@@ -187,7 +187,7 @@ Starting backup at 21-DEC-26
 current log archived
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=136 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
 input archived log thread=1 sequence=2 RECID=1 STAMP=1252602481
@@ -251,14 +251,13 @@ oracle@srv-ora:~$ rman target /
 connected to target database: ORCL (DBID=1603570525)
 
 RMAN> ALTER SYSTEM SWITCH LOGFILE;
+using target database control file instead of recovery catalog
 Statement processed
 
 RMAN> ALTER SYSTEM SWITCH LOGFILE;
 Statement processed
 
 RMAN> LIST ARCHIVELOG ALL;
-using target database control file instead of recovery catalog
-
 List of Archived Log Copies for database with db_unique_name ORCL
 =====================================================================
 
@@ -281,7 +280,7 @@ connected to target database: ORCL (DBID=1603570525)
 RMAN> DELETE NOPROMPT ARCHIVELOG ALL;
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=143 device type=DISK
 RMAN-08138: warning: archived log not deleted - must create more backups
 RMAN-08515: archived log file name=/u01/app/oracle/archivelog/1_7_1252283503.dbf thread=1 sequence=7
 RMAN-08138: warning: archived log not deleted - must create more backups
@@ -302,7 +301,7 @@ Starting backup at 21-DEC-26
 current log archived
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=146 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
 input archived log thread=1 sequence=7 RECID=6 STAMP=1252602667
@@ -329,7 +328,7 @@ connected to target database: ORCL (DBID=1603570525)
 RMAN> DELETE NOPROMPT ARCHIVELOG ALL;
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=149 device type=DISK
 List of Archived Log Copies for database with db_unique_name ORCL
 =====================================================================
 
@@ -379,7 +378,7 @@ Starting backup at 21-DEC-26
 current log archived
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=152 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
 input archived log thread=1 sequence=10 RECID=9 STAMP=1252602669
@@ -455,6 +454,7 @@ oracle@srv-ora:~$ rman target /
 connected to target database: ORCL (DBID=1603570525)
 
 RMAN> ALTER SYSTEM SWITCH LOGFILE;
+using target database control file instead of recovery catalog
 Statement processed
 
 RMAN> ALTER SYSTEM SWITCH LOGFILE;
@@ -486,7 +486,7 @@ Starting backup at 21-DEC-26
 current log archived
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=157 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
 input archived log thread=1 sequence=12 RECID=11 STAMP=1252602699

@@ -67,6 +67,8 @@ export type ConnectTransport = 'beq' | 'tcp';
  *  - `beq` (local `sqlplus / as sysdba`) → OS authentication (dba group);
  *  - `tcp` (remote / Oracle Net) → password-file authentication.
  */
+const FIRST_USER_SID = 13;
+
 export type DbLinkResolver = (connectString: string, client: ClientProgram) =>
   | { ok: true; db: OracleDatabase; session?: OracleNetSession }
   | { ok: false; error: string };
@@ -264,7 +266,7 @@ export class OracleDatabase implements SqlCommandHost {
   private connections: Map<number, ConnectionInfo> = new Map();
   private readonly severedConnections = new WeakMap<OracleExecutor, TerminationError>();
   // SIDs 1-4 are reserved for simulated background processes (PMON/SMON/DBW0/LGWR)
-  private sidCounter: number = 5;
+  private sidCounter: number = FIRST_USER_SID;
   /** Stored PL/SQL units (procedures, functions, packages) */
   private storedUnits: Map<string, StoredPLSQLUnit> = new Map();
   /** User-defined packages, keyed "SCHEMA.NAME". */

@@ -181,7 +181,7 @@ RMAN> BACKUP DATABASE TAG 'reglee';
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=107 device type=DISK
 channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00001 name=/u01/app/oracle/oradata/ORCL/system01.dbf
@@ -226,7 +226,7 @@ RMAN> BACKUP DATAFILE 4 FORMAT '/home/oracle/users_%U.bkp';
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=110 device type=DISK
 channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
@@ -256,7 +256,7 @@ RMAN> RUN {
 4> }
 using target database control file instead of recovery catalog
 allocated channel: c1
-channel c1: SID=100 device type=DISK
+channel c1: SID=113 device type=DISK
 
 Starting backup at 21-DEC-26
 channel c1: starting full datafile backup set
@@ -264,7 +264,7 @@ channel c1: specifying datafile(s) in backup set
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 channel c1: starting piece 1 at 21-DEC-26
 channel c1: finished piece 1 at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T171055_b5qpsit3_.bkp tag=TAG20261221T171055 comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T171055_6upk0us2_.bkp tag=TAG20261221T171055 comment=NONE
 channel c1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
@@ -345,7 +345,7 @@ RMAN> BACKUP TABLESPACE refuge_data;
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=120 device type=DISK
 channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf

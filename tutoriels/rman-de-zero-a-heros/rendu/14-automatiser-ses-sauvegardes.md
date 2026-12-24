@@ -68,7 +68,7 @@ Starting backup at 13-JAN-27
 current log archived
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=386 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
 input archived log thread=1 sequence=17 RECID=16 STAMP=1254590149
@@ -118,7 +118,7 @@ oracle@srv-ora:~$ tail -12 /home/oracle/logs/casse.log
 Starting backup at 13-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=389 device type=DISK
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
@@ -275,8 +275,8 @@ Un journal daté du jour est apparu, écrit à 2 h 30. Côté système, cron a l
 
 ```console
 root@srv-ora:~# grep CRON /var/log/syslog | grep oracle | tail -3
-Jan 13 17:16:50 srv-ora CRON[333]: (oracle) CMD (env > /home/oracle/logs/env_cron.txt)
-Jan 14 02:30:50 srv-ora CRON[379]: (oracle) CMD (/home/oracle/rman/nuit.sh)
+Jan 13 17:16:50 srv-ora CRON[661]: (oracle) CMD (env > /home/oracle/logs/env_cron.txt)
+Jan 14 02:30:50 srv-ora CRON[707]: (oracle) CMD (/home/oracle/rman/nuit.sh)
 ```
 
 La dernière ligne, `CMD`, dit que la tâche d'`oracle` a été lancée à 2 h 30. Elle ne dit pas si elle a réussi : pour cron, le travail est fait dès que la commande est partie. Pas de message de `logger` non plus, c'est bon signe. La réponse définitive est dans le journal :
@@ -467,7 +467,7 @@ SQL> SELECT recid, row_level, operation, command_id
 
      RECID  ROW_LEVEL OPERATION                         COMMAND_ID
 ---------- ---------- --------------------------------- -------------------
-       295          0 RMAN                              2027-01-14T08:16:57
+       295          0 RMAN                              2027-01-14T08:16:58
        296          1 BACKUP                            nuit
        297          1 BACKUP                            nuit
        298          1 BACKUP                            nuit
@@ -554,7 +554,7 @@ Nous sommes jeudi matin. Laissons passer les nuits jusqu'à lundi matin :
 
 ```console
 oracle@srv-ora:~$ date
-Mon Jan 18 08:17:45 UTC 2027
+Mon Jan 18 08:17:46 UTC 2027
 oracle@srv-ora:~$ ls /home/oracle/logs
 casse.log	       env_cron.txt	  nuit_20270115.log  nuit_20270118.log
 dimanche_20270117.log  nuit_20270114.log  nuit_20270116.log  nuit.log

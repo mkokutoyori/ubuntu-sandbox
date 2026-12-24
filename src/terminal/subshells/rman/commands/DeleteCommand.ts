@@ -10,6 +10,7 @@
  *   - 'ARCHIVELOG' : remove every archived log via VFS (no-op when empty)
  */
 
+import { automaticChannelOpening } from '../core/channelAllocation';
 import { dbUniqueNameOf } from '../core/databaseRole';
 import { recidOf } from '../catalog/recovery/CatalogedRepository';
 import { obsoleteTableLines } from '../core/obsoleteTable';
@@ -130,13 +131,13 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     const { catalog, ctx } = cmdCtx;
     const verb = this.uncatalog ? 'uncatalog' : 'delete';
     const failedAt = formatFailureTime(rmanWall(ctx));
-    const unknown = unknownCopyTargetFailure(args[0] ?? '', ctx.getDatafiles(), verb, failedAt, !this.uncatalog);
+    const unknown = unknownCopyTargetFailure(args[0] ?? '', ctx.getDatafiles(), verb, failedAt, this.uncatalog ? undefined : () => automaticChannelOpening(cmdCtx.pool));
     if (unknown !== null) return unknown;
     const tag = /\bTAG '([^']+)'$/i.exec(args[0] ?? '')?.[1]?.toUpperCase();
     const snap = catalog.listAll();
     if (!this.datafilesOnly || tag === undefined || snap.ok === false || snap.value.sets.some(set => set.type === 'DATAFILECOPY' && set.tag.label.toUpperCase() === tag)) return null;
     const stack = rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, verb, failedAt), RMAN_ERRORS.RMAN_20232);
-    return this.uncatalog ? stack : { ...stack, preamble: ['allocated channel: ORA_DISK_1', 'channel ORA_DISK_1: SID=100 device type=DISK'] };
+    return this.uncatalog ? stack : { ...stack, preamble: automaticChannelOpening(cmdCtx.pool) };
   }
 
   preview(args: string[], cmdCtx: RmanCommandContext): Result<DeletionPreview | null, RmanError> {
@@ -237,7 +238,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     const archived = everything && tag === undefined ? this.archivelogPlan([], cmdCtx, expiredOnly) : null;
     const logs = archived?.selected ?? [];
     const nothingArchived = tag === undefined ? logs.length === 0 : (cmdCtx.ctx.getArchivedLogs?.() ?? []).length === 0;
-    const channel = ['allocated channel: ORA_DISK_1', 'channel ORA_DISK_1: SID=100 device type=DISK'];
+    const channel = automaticChannelOpening(cmdCtx.pool);
     const missing = [
       ...(!controlfileOnly && datafileCopies.length === 0 ? [NO_DATAFILE_COPY] : []),
       ...(wantsControlfile && controlfileCopies.length === 0 ? [NO_CONTROLFILE_COPY] : []),
@@ -293,7 +294,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     const range = parseArchivedLogRange(args[0] ?? 'ALL');
     const candidates = selectArchivedLogs(
       (ctx.getArchivedLogs?.() ?? []).filter(log => !expiredOnly || log.expired === true), range, log => timesBackedUp(snap.value.sets, log), inCurrentIncarnation(ctx));
-    const channel = ['allocated channel: ORA_DISK_1', 'channel ORA_DISK_1: SID=100 device type=DISK'];
+    const channel = automaticChannelOpening(cmdCtx.pool);
     const onDisk = expiredOnly || this.force ? candidates : candidates.filter(log => ctx.vfs.fileExists(log.path));
     const mismatched = expiredOnly || this.force ? [] : candidates.filter(log => !ctx.vfs.fileExists(log.path));
     const rule = expiredOnly || this.force ? null : archivedLogDeletionRule(cmdCtx.config?.snapshot());

@@ -113,7 +113,7 @@ FIN
 connected to target database: ORCL (DBID=1603570525)
 connected to auxiliary database: ESSAI (not mounted)
 
-RMAN> EXIT
+RMAN>
 
 Recovery Manager complete.
 ```
@@ -134,8 +134,7 @@ DUPLICATE TARGET DATABASE TO essai FROM ACTIVE DATABASE;
 FIN
 connected to target database: ORCL (DBID=1603570525)
 connected to auxiliary database: ESSAI (not mounted)
-[... 1 ligne omise ...]
-RMAN> DUPLICATE TARGET DATABASE TO essai FROM ACTIVE DATABASE;
+[... 2 lignes omises ...]
 Starting Duplicate Db at 19-JAN-27
 [... 71 lignes omises ...]
 sql statement: alter system set  db_name =  ''ESSAI'' comment= ''Reset to original value by RMAN'' scope=spfile
@@ -200,8 +199,7 @@ FIN
 connected to target database: ORCL (DBID=1603570525)
 connected to auxiliary database: ESSAI (not mounted)
 [... 1 ligne omise ...]
-RMAN> DUPLICATE TARGET DATABASE TO essai
-2> FROM ACTIVE DATABASE NOFILENAMECHECK;
+RMAN> 2>
 Starting Duplicate Db at 19-JAN-27
 [... 156 lignes omises ...]
 sql statement: alter system set  db_name =  ''ESSAI'' comment= ''Reset to original value by RMAN'' scope=spfile
@@ -259,7 +257,7 @@ oracle@srv-ora:~$ rman target sys/oracle@refuge auxiliary sys/oracle@essai log=/
 DUPLICATE TARGET DATABASE TO essai
   FROM ACTIVE DATABASE NOFILENAMECHECK;
 FIN
-RMAN> 2> RMAN>
+RMAN> RMAN>
 oracle@srv-ora:~$ echo $?
 0
 ```
@@ -290,7 +288,7 @@ SQL> SELECT name, dbid, open_mode FROM v$database;
 
 NAME            DBID OPEN_MODE
 --------- ---------- --------------------
-ESSAI     3513946895 READ WRITE
+ESSAI     3429911705 READ WRITE
 
 SQL> SELECT COUNT(*), SUM(montant) FROM refuge.dons;
 
@@ -403,7 +401,7 @@ Une seule condition : l'auxiliaire doit lire les sauvegardes **au même endroit*
 root@srv-secours:~# mkdir /sauvegardes
 root@srv-secours:~# mount -t nfs srv-sauv:/srv/sauvegardes /sauvegardes
 root@srv-secours:~# ls /sauvegardes | wc -l
-190
+189
 ```
 
 Pendant ce temps, Bernard a de nouveau frappé. Il a voulu « enlever les gros dons, qui faussent la moyenne » :
@@ -462,18 +460,18 @@ oracle@srv-ora:~$ rman target sys/oracle@refuge auxiliary sys/oracle@essai log=/
 DUPLICATE TARGET DATABASE TO essai
   UNTIL TIME 'SYSDATE - 30/1440' NOFILENAMECHECK;
 FIN
-RMAN> 2> RMAN>
+RMAN> RMAN>
 oracle@srv-ora:~$ echo $?
 0
 oracle@srv-ora:~$ grep 'reading from' /home/oracle/logs/copie.log
 channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/c-1603570525-20270119-0a
-channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270119_8l5cucea_1_1.bkp
-channel ORA_AUX_DISK_2: reading from backup piece /sauvegardes/ORCL_20270119_8m5cucea_1_1.bkp
-channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_7g5cse7u_1_1.bkp
-channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270119_8n5cuceq_1_1.bkp
-channel ORA_AUX_DISK_2: reading from backup piece /sauvegardes/ORCL_20270119_8r5cud0b_1_1.bkp
-channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270119_8s5cud0b_1_1.bkp
-channel ORA_AUX_DISK_2: reading from backup piece /sauvegardes/ORCL_20270119_8u5cugf1_1_1.bkp
+channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270119_8k5cucea_1_1.bkp
+channel ORA_AUX_DISK_2: reading from backup piece /sauvegardes/ORCL_20270119_8l5cucea_1_1.bkp
+channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_7f5cse7v_1_1.bkp
+channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270119_8m5cuceq_1_1.bkp
+channel ORA_AUX_DISK_2: reading from backup piece /sauvegardes/ORCL_20270119_8q5cud0a_1_1.bkp
+channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270119_8r5cud0a_1_1.bkp
+channel ORA_AUX_DISK_2: reading from backup piece /sauvegardes/ORCL_20270119_8t5cugf0_1_1.bkp
 oracle@srv-ora:~$ grep -E '^(Starting|Finished|database|media recovery)' /home/oracle/logs/copie.log
 Starting Duplicate Db at 19-JAN-27
 Starting restore at 19-JAN-27
@@ -495,7 +493,7 @@ SQL> SELECT name, dbid, open_mode FROM v$database;
 
 NAME            DBID OPEN_MODE
 --------- ---------- --------------------
-ESSAI     2453735260 READ WRITE
+ESSAI     1181785728 READ WRITE
 
 SQL> SELECT COUNT(*), SUM(montant) FROM refuge.dons;
 
@@ -623,7 +621,7 @@ echo "Copie prete"
 SCRIPT
 oracle@srv-ora:~$ chmod 700 /home/oracle/rman/copie_essai.sh
 oracle@srv-ora:~$ ls -l /home/oracle/rman/copie_essai.sh
--rwx------ 1 oracle oinstall 766 Jan 19 14:22 /home/oracle/rman/copie_essai.sh
+-rwx------ 1 oracle oinstall 766 Jan 19 14:23 /home/oracle/rman/copie_essai.sh
 ```
 
 Rien de neuf, sauf peut-être deux choses. SQL*Plus se connecte à l'auxiliaire avec `sys/oracle@essai as sysdba` : il peut donc éteindre et rallumer une base qui se trouve sur une autre machine. Et le script commence par un `BACKUP ARCHIVELOG ALL`, car les dix dernières minutes ne sont pas forcément sauvegardées : c'est la vérification de tout à l'heure, faite d'avance.
@@ -648,7 +646,7 @@ SQL> SELECT name, dbid, open_mode FROM v$database;
 
 NAME            DBID OPEN_MODE
 --------- ---------- --------------------
-ESSAI     3124187585 READ WRITE
+ESSAI     2783519156 READ WRITE
 
 SQL> SELECT COUNT(*), SUM(montant) FROM refuge.dons;
 

@@ -82,7 +82,7 @@ describe('logs backed up and missing from disk', () => {
   });
   it('preview recall answers like preview', () => {
     backUpFirstTwoAndRemoveThem();
-    const strip = (text: string): string => text.replace(/Production on .*$/m, '').replace(/^RMAN> .*$/gm, '');
+    const strip = (text: string): string => text.replace(/Production on .*$/m, '').replace(/^RMAN> .*$/gm, '').replace(/SID=\d+/, 'SID=N');
     expect(strip(rman('RESTORE ARCHIVELOG ALL PREVIEW RECALL;'))).toBe(strip(rman('RESTORE ARCHIVELOG ALL PREVIEW;')));
   });
 });

@@ -11,6 +11,7 @@
 
 
 
+import { DEFAULT_LISTENER } from '../listener/ListenerConfiguration';
 import type { OracleBlockCorruptionType } from '../events';
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import {
@@ -85,6 +86,10 @@ export class OracleRuntimeStateActor {
         deviceId: string; sid: string; newState: 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN';
       }>((p) => {
         if (p.newState === 'SHUTDOWN') this.clearVolatileState();
+      })),
+
+      this.bus.subscribe('oracle.instance.background-process-started', scoped<{ deviceId: string; sessionSid: number }>((p) => {
+        this.state.statistics.logon(p.sessionSid);
       })),
 
       this.bus.subscribe('oracle.session.connected', scoped<{
@@ -491,8 +496,9 @@ export class OracleRuntimeStateActor {
       })),
 
       this.bus.subscribe('oracle.listener.event', scoped<{
-        deviceId: string; state: 'running' | 'stopped'; endpoint: string;
+        deviceId: string; listener: string; state: 'running' | 'stopped'; endpoint: string;
       }>((p) => {
+        if (p.listener !== DEFAULT_LISTENER) return;
         this.state.listenerState = p.state;
         this.state.listenerEndpoint = p.endpoint;
       })),

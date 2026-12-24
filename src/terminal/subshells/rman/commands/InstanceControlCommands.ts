@@ -123,16 +123,3 @@ function stagesReached(from: string, to: string): string[] {
   if (from !== 'OPEN' && to === 'OPEN') reached.push('database opened');
   return reached;
 }
-
-export class AlterStatementCommand implements IRmanCommand<string[]> {
-  readonly name = 'ALTER';
-  execute(args: string[], ctx: RmanCommandContext): Result<string[], RmanError> {
-    const outcome = ctx.ctx.runSqlStatement?.((args[0] ?? '').replace(/^alter\b/i, 'alter'));
-    const failed = outcome?.ok === false ? outcome.error : (outcome?.lines ?? []).find(line => /^ORA-\d/.test(line));
-    if (failed === undefined) return ok(['Statement processed']);
-    return err(rmanStack(
-      rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'sql statement', formatFailureTime(rmanWall(ctx.ctx))),
-      failed,
-    ));
-  }
-}

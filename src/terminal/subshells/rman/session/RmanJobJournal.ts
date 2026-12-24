@@ -231,7 +231,6 @@ export class RmanJobJournal {
     if (this._blockCommandId === null) return;
     this._promptCommandId = this._blockCommandId;
     this._blockCommandId = null;
-    this._ctx.setRmanClientInfo?.(null);
   }
 
   close(): void {

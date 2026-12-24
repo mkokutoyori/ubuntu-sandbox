@@ -1,3 +1,4 @@
+import { ChannelSessions } from '../core/channelSessions';
 import type { FileRenaming, MountedDatabaseDescription } from '@/adapters/OracleDatabaseDuplication';
 import type { ShippedDatabaseFile } from '@/database/oracle/ShippedDatabaseFile';
 import { ORACLE_ERRORS, missingDatafilePath, missingFileOsLines, oracleError, oracleErrorCode, passwordFilePath } from '@/database/oracle/OracleConfig';
@@ -30,6 +31,7 @@ export interface DuplicationPort {
   readonly target: IRmanOracleContext;
   readonly auxiliary: IRmanOracleContext;
   readonly channels: number;
+  readonly targetSidOf: (channel: string) => number;
   readonly backupSets: readonly BackupSet[];
   readonly resetlogsIdOf: (log: ArchivedLogRecord) => number | undefined;
   readonly archivedLogs: () => readonly ArchivedLogRecord[];
@@ -73,6 +75,7 @@ function patternsOf(parameter: string | undefined): string[] {
 
 export class Duplication {
   private readonly channelNames: readonly string[];
+  private readonly auxiliaryChannels: ChannelSessions;
   private readonly originalName: string;
   private readonly originalUniqueName: string;
   private channelsOpen = false;
@@ -83,6 +86,7 @@ export class Duplication {
   private description: MountedDatabaseDescription | null = null;
 
   constructor(private readonly request: DuplicationRequest, private readonly port: DuplicationPort) {
+    this.auxiliaryChannels = new ChannelSessions(port.auxiliary);
     this.channelNames = Array.from({ length: port.channels }, (_, index) => `ORA_AUX_DISK_${index + 1}`);
     this.originalName = (port.auxiliary.getSpfileParam('db_name') ?? port.auxiliary.dbName).toUpperCase();
     this.originalUniqueName = port.auxiliary.getSpfileParam('db_unique_name') ?? this.originalName;
@@ -150,10 +154,14 @@ export class Duplication {
     this.announceChannels(this.channelNames);
   }
 
+  private sidOf(channel: string): number {
+    return channel.startsWith('ORA_AUX_') ? this.auxiliaryChannels.sidOf(channel) : this.port.targetSidOf(channel);
+  }
+
   private announceChannels(names: readonly string[]): void {
-    names.forEach((name, index) => {
+    names.forEach((name) => {
       this.port.say(`allocated channel: ${name}`);
-      this.port.say(`channel ${name}: SID=${100 + index} device type=DISK`);
+      this.port.say(`channel ${name}: SID=${this.sidOf(name)} device type=DISK`);
     });
   }
 
@@ -631,6 +639,7 @@ export class Duplication {
     const targetChannels = this.channelNames.map((name) => name.replace('_AUX', ''));
     if (this.targetChannelsOpen) targetChannels.forEach((name) => this.port.say(`released channel: ${name}`));
     this.channelNames.forEach((name) => this.port.say(`released channel: ${name}`));
+    this.auxiliaryChannels.releaseAutomatic();
     this.channelsOpen = false;
     this.announceChannels(targetChannels);
     received.forEach((log, index) => {

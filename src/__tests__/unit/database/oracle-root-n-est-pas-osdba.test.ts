@@ -54,7 +54,7 @@ describe('qui est OSDBA', () => {
   });
 
   it('root starts rman without a target, and CONNECT TARGET / typed in the session gets ORA-01017 under the error stack', async () => {
-    expect(await server.executeCommand("printf 'exit\\n' | rman; echo exit=$?")).toMatch(/RMAN> exit\n\nRecovery Manager complete\.\nexit=0$/);
+    expect(await server.executeCommand("printf 'exit\\n' | rman; echo exit=$?")).toMatch(/RMAN> \n\nRecovery Manager complete\.\nexit=0$/);
     const connect = await server.executeCommand("printf 'connect target /\\nexit\\n' | rman; echo exit=$?");
     expect(connect).toContain('RMAN-00571: ===========================================================\nRMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============\nRMAN-00571: ===========================================================\nORA-01017: invalid username/password; logon denied\n');
     expect(connect).not.toContain('connected to target database');

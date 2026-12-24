@@ -98,8 +98,8 @@ const masked = (output: string): string[] => output.split('\n')
 
 describe('pluggable database name', () => {
   it('answers like the real tool for fourteen statements typed in one session', () => {
-    lab.sh(lab.prod, `printf '${STATEMENTS.join('\\n')}\\n' > /tmp/pdb.rman`);
+    lab.sh(lab.prod, `printf 'set echo on;\\n${STATEMENTS.join('\\n')}\\n' > /tmp/pdb.rman`);
     const output = lab.sh(lab.prod, 'rman target / < /tmp/pdb.rman');
-    expect(masked(output).filter(line => !/^RMAN> *$/.test(line))).toEqual(EXPECTED.filter(line => !/^RMAN> *$/.test(line)));
+    expect(masked(output).filter(line => !/^RMAN> *$|^echo set on$/.test(line))).toEqual(EXPECTED.filter(line => !/^RMAN> *$/.test(line)));
   });
 });

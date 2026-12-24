@@ -9,6 +9,7 @@ export interface ClientReply {
   readonly lines: string[];
   readonly prompt: ClientPrompt | null;
   readonly exitCode: number;
+  readonly errorsFrom?: number;
 }
 
 export interface PromptingClient {

@@ -70,7 +70,7 @@ describe('BACKUP VALIDATE with a SKIP clause and SKIP OFFLINE', () => {
 
 describe('VALIDATE PLUGGABLE DATABASE', () => {
   it('ROOT after PLUGGABLE DATABASE is the two-word keyword "database root"', () => {
-    const out = batch('validate pluggable database root;');
+    const out = batch('set echo on;\nvalidate pluggable database root;');
     expect(out).toContain('RMAN> validate pluggable database root;');
     expect(out).toContain('RMAN-01009: syntax error: found "database root": expecting one of: "database"');
     expect(out).toContain('RMAN-01007: at line 1 column 20 file: standard input');

@@ -140,8 +140,8 @@ SQL> SELECT original_name, object_name, type
 
 ORIGINAL_NAME  OBJECT_NAME                      TYPE
 -------------- -------------------------------- ------
-ADOPTIONS      BIN$VopJzyfJyA2hICSiOPfw9w==$0   TABLE
-SYS_C010054    BIN$bdiIMJGA7mNJqj17M0MTx1==$0   INDEX
+ADOPTIONS      BIN$mteiEELBG8UZ48eDzPOzf1==$0   TABLE
+SYS_C010054    BIN$5rcaKRvMi6Xz3clIIVi8mp==$0   INDEX
 ```
 
 Comme sur votre bureau, `DROP TABLE` ne détruit pas : il range dans une **corbeille**, sous un nom barbare qui commence par `BIN$`. On l'en ressort ainsi :
@@ -220,7 +220,7 @@ Sur le disque, cela donne un nouveau type de fichier, le **journal de flashback*
 ```console
 oracle@srv-ora:~$ ls -lh /u01/app/oracle/fast_recovery_area/ORCL/flashback
 total 201M
--rw-r----- 1 oracle oinstall 201M Jan 19 08:41 o1_mf_biroelce_.flb
+-rw-r----- 1 oracle oinstall 201M Jan 19 08:41 o1_mf_ysi72xvx_.flb
 ```
 
 ```sqlplus
@@ -424,9 +424,9 @@ RMAN> FLASHBACK DATABASE TO RESTORE POINT avant_migration;
 Starting flashback at 19-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=907 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=908 device type=DISK
 starting media recovery
 media recovery complete, elapsed time: 00:00:01
 Finished flashback at 19-JAN-27
@@ -636,9 +636,9 @@ RMAN> FLASHBACK DATABASE TO TIME 'SYSDATE-3';
 Starting flashback at 19-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=931 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=932 device type=DISK
 
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
@@ -658,9 +658,9 @@ RMAN> FLASHBACK DATABASE TO RESTORE POINT avant_import;
 Starting flashback at 19-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=935 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=936 device type=DISK
 starting media recovery
 media recovery complete, elapsed time: 00:00:01
 Finished flashback at 19-JAN-27

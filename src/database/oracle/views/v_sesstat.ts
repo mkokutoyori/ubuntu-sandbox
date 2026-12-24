@@ -7,10 +7,10 @@ import { listedSessionSids, sessionStatisticValue } from './_statistics';
 registerView({
   name: 'V$SESSTAT',
   comment: 'Session statistics',
-  query({ catalog, runtime, sessionSid }) {
+  query({ instance, catalog, runtime, sessionSid }) {
     return queryResult(
       [col.num('SID'), col.num('STATISTIC#'), col.num('VALUE')],
-      listedSessionSids(catalog, sessionSid).flatMap(sid =>
+      listedSessionSids(catalog, instance, sessionSid).flatMap(sid =>
         STATISTICS.map(statistic => [sid, statistic.number, sessionStatisticValue(statistic.name, sid, runtime)])),
     );
   },

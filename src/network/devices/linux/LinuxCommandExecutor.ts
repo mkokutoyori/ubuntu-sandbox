@@ -1,3 +1,4 @@
+import type { NetUtilityRun } from '@/terminal/commands/ListenerControlUtility';
 import { aclAccountNames, type AclCommandHost } from './acl/AclHost';
 import type { ClientProcess, ClientProgram } from '@/network/equipment/HostCapabilities';
 import { runGetfacl } from './acl/GetfaclCommand';
@@ -942,6 +943,7 @@ export interface ForegroundResult {
   exitCode: number;
   stderr?: string;
   interleaved?: string;
+  chunks?: readonly WrittenChunk[];
 }
 
 const UNIX_FILE_DEVICE_MAJOR = 254;
@@ -957,8 +959,11 @@ const RUNS_IN_CURRENT_SHELL: ReadonlySet<string> = new Set(['umask', 'eval', 'so
 
 const SYSTEMCTL_STATE_QUERIES: ReadonlySet<string> = new Set(['status', 'cat', 'is-active', 'is-enabled', 'is-failed', 'is-system-running']);
 
+const ORACLE_CONSOLES: ReadonlySet<string> = new Set(['sqlplus', 'rman', 'dgmgrl', 'lsnrctl', 'tnsping']);
+
 function printsResultOnFailure(cmd: string, args: readonly string[], exitCode: number): boolean {
   if (exitCode === 0) return false;
+  if (ORACLE_CONSOLES.has(cmd)) return true;
   if (cmd === 'cmp' || cmd === 'grep' || cmd === 'egrep' || cmd === 'fgrep') return exitCode === 1;
   return cmd === 'systemctl' && args.some((arg) => SYSTEMCTL_STATE_QUERIES.has(arg));
 }
@@ -1490,11 +1495,11 @@ export class LinuxCommandExecutor {
 
   _oracleBootstrap: ((args: string[], stdin?: string) => SqlPlusRun | null) | null = null;
   /** Optional Oracle listener hook — backs `lsnrctl`. */
-  _oracleListener: ((args: string[]) => string) | null = null;
+  _oracleListener: ((args: string[], stdin?: string) => NetUtilityRun) | null = null;
   /** Optional Oracle TNS hook — backs `tnsping`. */
-  _oracleTnsping: ((args: string[]) => string) | null = null;
+  _oracleTnsping: ((args: string[]) => NetUtilityRun) | null = null;
   /** Optional Oracle utility hook — backs `expdp` / `impdp` / `adrci`. */
-  _oracleUtil: ((cmd: string, args: string[], stdin?: string) => string | { output: string; exitCode: number } | null) | null = null;
+  _oracleUtil: ((cmd: string, args: string[], stdin?: string) => string | ForegroundResult | null) | null = null;
   /** Optional Oracle RMAN hook — backs `rman` (batch via stdin / @script). */
   oracleCaller(program: string, user: string = this.userMgr.currentUser): OsSecurityContext {
     const users = this.userMgr;
@@ -9331,7 +9336,7 @@ export class LinuxCommandExecutor {
       }
       case 'lsnrctl': {
         if (this.isServer && this._oracleListener) {
-          return { output: this._oracleListener(args), exitCode: 0 };
+          return this._oracleListener(args, stdin);
         }
         return { output: 'LSNRCTL: command not found on this host', exitCode: 1 };
       }
@@ -9346,10 +9351,7 @@ export class LinuxCommandExecutor {
         };
       }
       case 'tnsping': {
-        if (this._oracleTnsping) {
-          const output = this._oracleTnsping(args);
-          return { output, exitCode: /TNS-\d|TNS:/.test(output) ? 1 : 0 };
-        }
+        if (this._oracleTnsping) return this._oracleTnsping(args);
         const target = args[0] || '';
         return {
           output:
