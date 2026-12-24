@@ -914,6 +914,7 @@ export const ORACLE_ERRORS = {
   SP2_0750: 'SP2-0750: You may need to set ORACLE_HOME to your Oracle software directory',
   RMAN_MESSAGE_FILE_NOT_FOUND: 'Message file RMAN<lang>.msb not found',
   RMAN_VERIFY_ORACLE_HOME: 'Verify that ORACLE_HOME is set properly',
+  SQLLDR_MESSAGE_FILE_NOT_FOUND: 'Message 2100 not found; No message file for product=RDBMS, facility=UL',
   UDE_00013_WITHOUT_MESSAGE_FILE: 'UDE-00013: Message 13 not found; No message file for product=RDBMS, facility=UDE',
   UDE_00019: 'UDE-00019: You may need to set ORACLE_HOME to your Oracle software directory',
   UDI_00013_WITHOUT_MESSAGE_FILE: 'UDI-00013: Message 13 not found; No message file for product=RDBMS, facility=UDI',
@@ -1192,7 +1193,6 @@ export const LRM_ERRORS = {
   LRM_00113: "LRM-00113: error when processing file '%s'",
   LRM_00118: "LRM-00118: syntax error at '=' at the end of input",
   LRM_00121: "LRM-00121: '%s' is not an allowable value for '%s'",
-} as const;
   LRM_00122: "LRM-00122: value '%s' for '%s' must be between '%s' and '%s'",
 } as const;
 
@@ -1209,6 +1209,7 @@ export const DBV_ERRORS = {
   DBV_00103: 'DBV-00103: Specified BLOCKSIZE (%s) differs from actual (%s)',
   DBV_00107: 'DBV-00107: Unknown header format (%s) (%s)',
   DBV_00111: 'DBV-00111: OCI failure (%s) (%s)',
+} as const;
 
 export const SQLLDR_ERRORS = {
   COMMAND_LINE: 'SQL*Loader-100: Syntax error on command-line',
