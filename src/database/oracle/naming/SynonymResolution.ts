@@ -38,6 +38,7 @@ export interface RelationSource extends SynonymLookup {
   tableExists(schema: string, name: string): boolean;
   getTableMeta(schema: string, name: string): { columns: readonly { name: string; invisible?: boolean }[] } | undefined;
   viewExists(schema: string, name: string): boolean;
+  getViewMeta(schema: string, name: string): { columns?: readonly string[] } | undefined;
 }
 
 export interface RelationCatalog {
@@ -66,6 +67,8 @@ export function tableColumnNames(storage: RelationSource, catalog: RelationCatal
     exists: candidate => isRelation(storage, catalog, candidate),
     publicFallback: qualifier === null,
   });
+  if (target.name === 'DUAL') return ['DUMMY'];
+  if (storage.viewExists(target.schema, target.name)) return storage.getViewMeta(target.schema, target.name)?.columns?.map(column => column.toUpperCase()) ?? null;
   const meta = storage.tableExists(target.schema, target.name) ? storage.getTableMeta(target.schema, target.name) : undefined;
   return meta === undefined ? null : meta.columns.map(column => column.name.toUpperCase());
 }

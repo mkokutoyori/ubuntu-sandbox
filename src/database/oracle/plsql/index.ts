@@ -3,6 +3,7 @@ import { PlsqlInterpreter } from './PlsqlInterpreter';
 import { booleanMisuse } from './BooleanMisuse';
 import { PlsqlException } from './PlsqlException';
 import { PlsqlLexParseError } from './PlsqlLexer';
+import type { PlsqlCompilationError } from './unitSource';
 import { GotoSignal, type PlsqlHost, type Scalar } from './PlsqlValue';
 
 export { PlsqlLexParseError } from './PlsqlLexer';
@@ -20,6 +21,7 @@ export interface PlsqlRunOutcome {
   parseErrorLine?: number;
   parseErrorColumn?: number;
   error: PlsqlException | null;
+  compilation?: readonly PlsqlCompilationError[];
 }
 
 export interface PlsqlVariableRun {
@@ -65,6 +67,8 @@ export function* runAnonymousBlockSteps(source: string, host: PlsqlHost, binds?:
   }
   const misuse = booleanMisuse(block);
   if (misuse !== null) return { ok: false, parseError: false, error: misuse };
+  const compilation = host.compilationErrors?.(block, source, new Set(binds?.keys() ?? [])) ?? [];
+  if (compilation.length > 0) return { ok: false, parseError: false, error: null, compilation };
   const interp = new PlsqlInterpreter(host);
   try {
     yield* (binds && binds.size > 0 ? interp.runStepsWithBinds(block, binds) : interp.runSteps(block));

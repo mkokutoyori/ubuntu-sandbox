@@ -7498,7 +7498,7 @@ export class OracleExecutor extends BaseExecutor {
     meta.constraints = meta.constraints.filter(c => c !== target);
   }
 
-  private userDefinedTypeNamed(name: string): boolean {
+  userDefinedTypeNamed(name: string): boolean {
     const bare = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : name;
     const types = this.instance.types;
     return types.getObjectTypes().some(type => type.typeName.toUpperCase() === bare) || types.getCollectionTypes().some(type => type.typeName.toUpperCase() === bare);
@@ -10297,6 +10297,39 @@ export class OracleExecutor extends BaseExecutor {
     for (const trigger of this.storage.getAllTriggers()) {
       if (trigger.tableSchema.toUpperCase() === schema && trigger.tableName.toUpperCase() === tableName && mentions(trigger)) trigger.valid = false;
     }
+  }
+
+  sequenceVisible(qualifier: string | null, name: string): boolean {
+    const target = this.resolveSequenceTarget(qualifier ?? this.context.currentSchema, name, qualifier !== null);
+    return this.storage.sequenceExists(target.schema, target.name);
+  }
+
+  accessFailure(qualifier: string | null, name: string, operation: DmlOperation): string | null {
+    try {
+      const { schema, name: target } = this.resolveTableTarget(qualifier ?? undefined, name);
+      if (this.storage.getViewMeta(schema, target) || this.storage.getTableMeta(schema, target)) this.privileges.requireObjectAccess(schema, target, operation);
+      return null;
+    } catch (error) {
+      return error instanceof OracleError ? error.message : null;
+    }
+  }
+
+  private static readonly unknownFunctions = new Map<string, boolean>();
+
+  isUnknownSqlFunction(name: string): boolean {
+    const known = OracleExecutor.unknownFunctions.get(name);
+    if (known !== undefined) return known;
+    const position = { offset: 0, line: 1, column: 1 };
+    let unknown = false;
+    if (!isAggregateFunction(name) && resolveWindowFunction(name) === undefined) {
+      try {
+        this.evaluateExpression({ type: 'FunctionCall', name, args: [], position } as FunctionCallExpr, [], []);
+      } catch (error) {
+        unknown = error instanceof OracleError && error.message.startsWith(oracleError(ORACLE_ERRORS.ORA_00904, writtenName(name)));
+      }
+    }
+    OracleExecutor.unknownFunctions.set(name, unknown);
+    return unknown;
   }
 
   private isStoredFunctionName(name: string): boolean {

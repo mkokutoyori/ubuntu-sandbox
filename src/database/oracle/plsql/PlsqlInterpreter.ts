@@ -35,6 +35,8 @@ interface BoundStaticSql {
   readonly cursorText: string | undefined;
 }
 
+export const DBMS_OUTPUT_ARITY: Readonly<Record<string, readonly number[]>> = { PUT_LINE: [1], PUT: [1], NEW_LINE: [0], ENABLE: [0, 1], DISABLE: [0], GET_LINE: [2], GET_LINES: [2] };
+
 const VALUE_PRESERVING_SQL_BUILTINS = new Set([
   'NVL', 'NVL2', 'COALESCE', 'NULLIF', 'DECODE', 'GREATEST', 'LEAST',
 ]);
@@ -897,7 +899,7 @@ export class PlsqlInterpreter {
 
     if (up.startsWith('DBMS_OUTPUT.')) {
       const member = up.slice('DBMS_OUTPUT.'.length);
-      const arity: Record<string, readonly number[]> = { PUT_LINE: [1], PUT: [1], NEW_LINE: [0], ENABLE: [0, 1], DISABLE: [0], GET_LINE: [2], GET_LINES: [2] };
+      const arity = DBMS_OUTPUT_ARITY;
       if (arity[member] === undefined) throw new PlsqlException('USER_DEFINED', 6550, `PLS-00302: component '${member}' must be declared`);
       if (!arity[member].includes(args.length)) throw new PlsqlException('USER_DEFINED', 6550, `PLS-00306: wrong number or types of arguments in call to '${member}'`);
     }

@@ -341,6 +341,7 @@ export class PlsqlParser {
   }
 
   private parseTypeRef(): TypeRef {
+    const at = this.cur().pos;
     let name = this.advance().value;
     while (this.isOp('.') && this.peek(1).type === 'ident' && !(this.peek(2).type === 'op' && this.peek(2).value === '%')) {
       this.advance();
@@ -354,7 +355,7 @@ export class PlsqlParser {
       this.advance();
       const kindTok = this.advance().upper;
       const kind = kindTok === 'ROWTYPE' ? 'ROWTYPE' : 'TYPE';
-      return { name: kind === 'ROWTYPE' ? 'ROWTYPE' : 'TYPE', args: [], anchored: { target: name.toUpperCase(), kind } };
+      return { name: kind === 'ROWTYPE' ? 'ROWTYPE' : 'TYPE', args: [], anchored: { target: name.toUpperCase(), kind }, at };
     }
     const args: number[] = [];
     if (this.isOp('(')) {
@@ -397,7 +398,7 @@ export class PlsqlParser {
       if (t.type === 'eof') break;
       const line = t.line;
       const s = this.parseStatement();
-      if (s) { (s as { line?: number }).line = line; stmts.push(s); }
+      if (s) { (s as { line?: number }).line = line; s.at = t.pos; stmts.push(s); }
     }
     return stmts;
   }
@@ -430,8 +431,8 @@ export class PlsqlParser {
         case 'RAISE': return this.parseRaise();
         case 'OPEN': return this.parseOpen();
         case 'FETCH': return this.parseFetch();
-        case 'CLOSE': { this.advance(); const c = this.parseDottedName(); this.eatOp(';'); return { kind: 'close', cursorName: c }; }
-        case 'SELECT': return this.parseSelectInto();
+        case 'CLOSE': { this.advance(); const cursorAt = this.cur().pos; const c = this.parseDottedName(); this.eatOp(';'); return { kind: 'close', cursorName: c, cursorAt }; }
+        case 'SELECT': case 'WITH': return this.parseSelectInto();
         case 'INSERT': case 'UPDATE': case 'DELETE': case 'MERGE':
         case 'COMMIT': case 'ROLLBACK': case 'SAVEPOINT': case 'SET':
         case 'LOCK': return this.parseEmbeddedSql();
@@ -503,6 +504,7 @@ export class PlsqlParser {
     }
 
     this.i = save;
+    const cursorAt = this.cur().pos;
     const cursorName = this.parseDottedName();
     const args: CallArg[] = [];
     if (this.isOp('(')) {
@@ -515,7 +517,7 @@ export class PlsqlParser {
     this.eatKw('END'); this.eatKw('LOOP');
     if (this.cur().type === 'ident') this.advance();
     this.eatOp(';');
-    return { kind: 'forCursor', label, varName, cursorName, args, query: null, body };
+    return { kind: 'forCursor', label, varName, cursorName, cursorAt, args, query: null, body };
   }
 
   /**
@@ -638,6 +640,7 @@ export class PlsqlParser {
 
   private parseOpen(): Stmt {
     this.eatKw('OPEN');
+    const cursorAt = this.cur().pos;
     const name = this.parseDottedName();
     if (this.isKw('FOR')) {
       this.advance();
@@ -661,11 +664,12 @@ export class PlsqlParser {
     const args: CallArg[] = [];
     if (this.isOp('(')) { this.advance(); this.parseCallArgs(args); this.eatOp(')'); }
     this.eatOp(';');
-    return { kind: 'open', cursorName: name, args };
+    return { kind: 'open', cursorName: name, cursorAt, args };
   }
 
   private parseFetch(): Stmt {
     this.eatKw('FETCH');
+    const cursorAt = this.cur().pos;
     const cursorName = this.parseDottedName();
     let bulk = false;
     let limit: Expr | null = null;
@@ -676,7 +680,7 @@ export class PlsqlParser {
     while (this.isOp(',')) { this.advance(); intoTargets.push(this.parseAssignTarget()); }
     if (this.isKw('LIMIT')) { this.advance(); limit = this.parseExpr(); }
     this.eatOp(';');
-    return { kind: 'fetch', cursorName, intoTargets, bulk, limit };
+    return { kind: 'fetch', cursorName, cursorAt, intoTargets, bulk, limit };
   }
 
   private parseSelectInto(): Stmt {
@@ -810,11 +814,13 @@ export class PlsqlParser {
   }
 
   private parseAssignTarget(): AssignTarget {
-    let target: AssignTarget = { kind: 'ident', name: this.advance().upper };
+    const first = this.advance();
+    let target: AssignTarget = { kind: 'ident', name: first.upper, at: first.pos };
     for (;;) {
       if (this.isOp('.')) {
         this.advance();
-        target = { kind: 'member', object: target, name: this.advance().upper };
+        const component = this.advance();
+        target = { kind: 'member', object: target, name: component.upper, at: component.pos };
       } else if (this.isOp('(')) {
         this.advance();
         const index = this.parseExpr();
@@ -961,24 +967,25 @@ export class PlsqlParser {
       } else if (this.isOp('.')) {
         this.advance();
         if (this.isOp('(')) break;
-        const nm = this.advance().upper;
+        const component = this.advance();
+        const nm = component.upper;
         if (this.isOp('(')) {
           this.advance();
           const args: CallArg[] = [];
           this.parseCallArgs(args);
           this.eatOp(')');
           const base = e.kind === 'ident' ? e.name : exprToName(e);
-          e = { kind: 'call', name: base + '.' + nm, args };
+          e = { kind: 'call', name: base + '.' + nm, args, at: startOf(e) };
         } else {
-          e = { kind: 'member', object: e, name: nm };
+          e = { kind: 'member', object: e, name: nm, at: component.pos };
         }
       } else if (this.isOp('(')) {
         this.advance();
         const args: CallArg[] = [];
         this.parseCallArgs(args);
         this.eatOp(')');
-        if (e.kind === 'ident') e = { kind: 'call', name: e.name, args };
-        else if (e.kind === 'member') e = { kind: 'call', name: exprToName(e), args };
+        if (e.kind === 'ident') e = { kind: 'call', name: e.name, args, at: e.at };
+        else if (e.kind === 'member') e = { kind: 'call', name: exprToName(e), args, at: startOf(e) };
         else if (e.kind === 'call' && args.length === 1) e = { kind: 'index', collection: e, index: args[0].value };
         else e = { kind: 'index', collection: e, index: args[0]?.value ?? { kind: 'null' } };
       } else break;
@@ -1034,7 +1041,7 @@ export class PlsqlParser {
         }
       }
       this.advance();
-      return { kind: 'ident', name: t.upper };
+      return { kind: 'ident', name: t.upper, at: t.pos };
     }
     const previous = this.toks[this.i - 1];
     const afterAssignment = previous === undefined || (previous.type === 'op' && previous.value === ':=') || previous.type === 'ident';
@@ -1058,6 +1065,11 @@ export class PlsqlParser {
     this.eatKw('END');
     return { kind: 'case', selector, whens, elseExpr };
   }
+}
+
+function startOf(e: Expr): number | undefined {
+  if (e.kind === 'member') return startOf(e.object);
+  return e.kind === 'ident' || e.kind === 'call' ? e.at : undefined;
 }
 
 function exprToName(e: Expr): string {

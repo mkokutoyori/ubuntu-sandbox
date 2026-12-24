@@ -11,7 +11,6 @@
 
 import { isNlsParameter, type NlsSettings } from './nls/NlsSettings';
 import { messageTranslatorOf } from './nls/MessageLanguage';
-import { followSynonyms } from './naming/SynonymResolution';
 import { hostOffsetSpec, hostTimestampTzText, hostWallDate, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
 
 import { IDLE_INSTANCE_ORACLE_PID, OracleInstance } from './OracleInstance';
@@ -119,14 +118,28 @@ import type { PlsqlHost, StoredUnitLike, Scalar, PackageSection, PackageRuntimeH
 import { compilePackageSection, declarationNames } from './plsql';
 import type { Declaration } from './plsql/PlsqlAst';
 import { renderDateFormat } from './functions/dateFormatModel';
-import { compileStoredUnit, absoluteLineOf, staticSqlErrors, type RelationCheck, semanticErrors } from './plsql/unitSource';
-import { relationVisible, tableColumnNames } from './naming/SynonymResolution';
+import { DBMS_OUTPUT_ARITY } from './plsql/PlsqlInterpreter';
+import { compileStoredUnit, absoluteLineOf, staticSqlErrors, anonymousBlockErrors, type RelationCheck, semanticErrors } from './plsql/unitSource';
+import { followSynonyms, relationVisible, tableColumnNames } from './naming/SynonymResolution';
 import { parsePlsql } from './plsql/PlsqlParser';
 import type { PlsqlCompilationError } from './plsql/unitSource';
 import { PlsqlLexParseError, withStandardLiterals } from './plsql/PlsqlLexer';
 import { storedErrorText } from './plsql/ExpectedSymbols';
 
 const TRIGGER_PLACEHOLDER_GROWTH = 3;
+
+function triggerPosition(body: string, rewrittenOffset: number): { line: number; position: number } {
+  let shift = 0;
+  for (const placeholder of body.matchAll(/:(?:NEW|OLD)\."?([\w$#\uE000-\uEFFF]+)"?/gi)) {
+    if (placeholder.index! + shift + placeholder[0].length + TRIGGER_PLACEHOLDER_GROWTH > rewrittenOffset) break;
+    shift += TRIGGER_PLACEHOLDER_GROWTH;
+  }
+  const original = Math.max(0, rewrittenOffset - shift);
+  const before = body.slice(0, original);
+  return { line: before.split('\n').length, position: original - (before.lastIndexOf('\n') + 1) + 1 };
+}
+
+const SUPPLIED_PACKAGE = /^(?:DBMS_|UTL_|CTX_|APEX_|OWA|HTP$|HTF$|STANDARD$|XML)/i;
 import { SchedulerManager } from './scheduler/SchedulerManager';
 import { FlashbackArchive, FlashbackArchiveTablespace } from './flashback/FlashbackArchive';
 import { InMemorySegment } from './resultcache/InMemoryManager';
@@ -1710,21 +1723,16 @@ export class OracleDatabase implements SqlCommandHost {
     try {
       const program = parsePlsql(rewritten);
       const lines = body.split('\n');
-      const sqlErrors = staticSqlErrors(program, lines, this.relationCheckFor(trigger.schema));
+      const relations = this.relationCheckFor(trigger.schema);
+      const sqlErrors = staticSqlErrors(program, lines, relations);
       if (sqlErrors.length > 0) return sqlErrors;
-      const placeholders = [...rewritten.matchAll(/\bTRG_(?:NEW|OLD)_[\w$#\uE000-\uEFFF]+/gi)].map(placeholder => ({ name: placeholder[0], mode: 'IN' as const, dataType: 'VARCHAR2' }));
-      return semanticErrors({ name: trigger.name, parameters: placeholders }, program, lines, new Set([...this.storedUnitNames(), ...EVENT_FUNCTION_NAMES, ...TRIGGER_PREDICATES]));
+      const placeholders = new Set([...rewritten.matchAll(/\bTRG_(?:NEW|OLD)_[\w$#\uE000-\uEFFF]+/gi)].map(placeholder => placeholder[0].toUpperCase()));
+      const known = new Set([...this.storedUnitNames(), ...EVENT_FUNCTION_NAMES, ...TRIGGER_PREDICATES]);
+      return semanticErrors(program, placeholders, offset => triggerPosition(body, offset), { known, dictionary: relations, packageMember: false });
     } catch (e) {
       const text = e instanceof Error ? e.message : String(e);
       if (e instanceof PlsqlLexParseError && e.offset >= 0) {
-        let shift = 0;
-        for (const placeholder of body.matchAll(/:(?:NEW|OLD)\."?([\w$#\uE000-\uEFFF]+)"?/gi)) {
-          if (placeholder.index! + shift + placeholder[0].length + TRIGGER_PLACEHOLDER_GROWTH > e.offset) break;
-          shift += TRIGGER_PLACEHOLDER_GROWTH;
-        }
-        const original = Math.max(0, e.offset - shift);
-        const before = body.slice(0, original);
-        return [{ line: before.split('\n').length, position: original - (before.lastIndexOf('\n') + 1) + 1, text: storedErrorText(text) }];
+        return [{ ...triggerPosition(body, e.offset), text: storedErrorText(text) }];
       }
       const line = e instanceof PlsqlLexParseError && e.line > 0 ? e.line : 1;
       return [{ line, position: 1, text }];
@@ -2065,6 +2073,9 @@ export class OracleDatabase implements SqlCommandHost {
       }
 
       flush();
+      if (outcome.compilation !== undefined) {
+        return emptyResult(outcome.compilation.map(({ line, position, text }) => `${oracleError(ORACLE_ERRORS.ORA_06550, line, position, '', '').split('\n')[0]}\n${text}`).join('\n'));
+      }
       if (!outcome.ok && outcome.error) {
         const compileFailure = /^PLS-(00221|00201|00302|00306|00363|00905): (?:(?:identifier |component |expression |wrong number or types of arguments in call to )?'([^']+)'|object (?:[\w$#\uE000-\uEFFF]+\.)?([\w$#\uE000-\uEFFF]+) is invalid)/.exec(outcome.error.message)
           ?? (/^PLS-(00382): expression is of wrong type$/.exec(outcome.error.message) as RegExpExecArray | null);
@@ -2120,6 +2131,7 @@ export class OracleDatabase implements SqlCommandHost {
       }
     };
     const host: PlsqlHost = {
+      compilationErrors: (program, source, hostBinds) => anonymousBlockErrors(program, source, hostBinds, new Set([...this.storedUnitNames(), ...EVENT_FUNCTION_NAMES, ...TRIGGER_PREDICATES]), this.relationCheckFor((ctx.currentSchema ?? 'SYS').toUpperCase(), executor)),
       schemaExists: name => this.catalog.userExists(name),
       objectVisible: (qualifier, name) => executor.objectVisibleToAssert(qualifier, name),
       statementColumns: (statement: string) => {
@@ -2907,8 +2919,19 @@ export class OracleDatabase implements SqlCommandHost {
     }
   }
 
-  private relationCheckFor(schema: string): RelationCheck {
+  private relationCheckFor(schema: string, session: OracleExecutor | null = null): RelationCheck {
+    const executor = session ?? this.executorWithoutSession(schema);
     return {
+      sequenceExists: (qualifier, name) => executor.sequenceVisible(qualifier, name),
+      functionUnknown: name => executor.isUnknownSqlFunction(name),
+      namesCallable: name => this.hasStoredFunction(executor, name) || this.resolveStoredUnit(schema, name.toUpperCase()) !== undefined
+        || this.resolvePackageHandle(executor, name.toUpperCase()) !== undefined || executor.userDefinedTypeNamed(name) || this.unitBehindSynonym(schema, name.toUpperCase()) !== undefined,
+      packageLacks: (packageName, member) => {
+        const stored = this.resolvePackageHandle(executor, packageName);
+        return stored === undefined ? packageName === 'DBMS_OUTPUT' && DBMS_OUTPUT_ARITY[member] === undefined : !stored.publicNames.has(member);
+      },
+      namesQualifier: name => SUPPLIED_PACKAGE.test(name) || builtinPackageRegistry.hasPackage(name) || this.catalog.userExists(name),
+      accessFailure: session === null ? undefined : (qualifier, name, operation) => session.accessFailure(qualifier, name, operation),
       exists: (qualifier, name) => relationVisible(this.storage, this.catalog, schema, qualifier, name),
       columns: (qualifier, name) => tableColumnNames(this.storage, this.catalog, schema, qualifier, name),
     };

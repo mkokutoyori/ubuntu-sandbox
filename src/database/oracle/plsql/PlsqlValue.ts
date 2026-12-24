@@ -1,3 +1,4 @@
+import type { PlsqlCompilationError } from './unitSource';
 import type { TypeRef, Block, CursorDecl, SubprogramDecl } from './PlsqlAst';
 import { PlsqlException } from './PlsqlException';
 import type { OracleClockReading } from '../time/OracleHostClock';
@@ -220,6 +221,7 @@ export interface PlsqlHost {
   sessionUser(): string;
   messageInSessionLanguage?(message: string): string;
   collectionType?(name: string): CollectionTypeDef | undefined;
+  compilationErrors?(program: Block, source: string, hostBinds: ReadonlySet<string>): readonly PlsqlCompilationError[];
   statementColumns?(sql: string): ReadonlySet<string>;
   columnListOffsets?(sql: string): ReadonlySet<number>;
   schemaExists?(name: string): boolean;
