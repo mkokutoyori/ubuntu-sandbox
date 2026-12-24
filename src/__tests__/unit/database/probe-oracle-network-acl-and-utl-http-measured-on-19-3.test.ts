@@ -4,7 +4,8 @@
  * Captured there: the shipped entries (GSMADMIN_INTERNAL and GGSYS may resolve every host, ORACLE_OCM may resolve localhost);
  * ORA-24247 inside ORA-29273 with the frames of SYS.UTL_HTTP; ORA-12541 only once the ACL lets the call pass; `connect` and `http`
  * open UTL_HTTP but not UTL_INADDR; an entry on the name does not cover the address; `192.168.60.*` covers the addresses; the first
- * entry that names the caller decides; a definer-rights function calls with the entries of its owner; SYS is not checked; ports
+ * entry that names the caller decides; a definer-rights function calls with the entries of its owner; the UTL_ packages are
+ * executable by PUBLIC and USER_HOST_ACES shows an account only what concerns it (the answer after a REVOKE was not measured there); SYS is not checked; ports
  * that overlap and a star inside a name are ORA-24244; the request reaches the listener even when no answer comes back (ORA-29276).
  * Not reproduced: the 60 seconds that ORA-29276 takes, UTL_TCP, UTL_SMTP and HTTPURITYPE.
  * Discriminated against the code before the change: every case falls (UTL_HTTP was unknown to SQL, the shipped list was shorter).
@@ -148,5 +149,17 @@ END;
   it('opens a link without credentials with those of the session', async () => {
     const { guest } = await lab();
     expect(await guest("CREATE DATABASE LINK mirror USING 'srv-ora:1521/ORCL';\nSELECT username FROM user_users@mirror;")).toMatch(/^GUEST$/m);
+  });
+
+  it('belongs to PUBLIC, shows each account its own entries and disappears once revoked', async () => {
+    const { admin, guest, ace } = await lab();
+    const holders = await admin("SELECT table_name FROM dba_tab_privs WHERE grantee = 'PUBLIC' AND table_name LIKE 'UTL|_%' ESCAPE '|' ORDER BY 1;");
+    expect(holders.trim().split(/\s+/)).toEqual(['UTL_FILE', 'UTL_HTTP', 'UTL_INADDR', 'UTL_SMTP', 'UTL_TCP']);
+    expect(await guest('SELECT COUNT(*) FROM user_host_aces;')).toMatch(/^\s*0\s*$/m);
+    await ace('APPEND', 'srv-appli', 'http', 'GUEST');
+    expect(await guest("SELECT host || '|' || privilege || '|' || status FROM user_host_aces;")).toMatch(/^srv-appli\|HTTP\|GRANTED$/m);
+    await admin('REVOKE EXECUTE ON utl_http FROM PUBLIC;');
+    expect(await guest(WEATHER)).toContain('ORA-00904');
+    expect(await guest("BEGIN DBMS_OUTPUT.PUT_LINE(utl_http.request('http://srv-appli/meteo.txt')); END;\n/")).toContain("PLS-00201: identifier 'UTL_HTTP' must be declared");
   });
 });

@@ -841,7 +841,10 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   private networkPackagesOf(executor: OracleExecutor): UtlNetworkEngine {
-    return new UtlNetworkEngine(() => this.serverNetwork, { allows: (host, port, privileges) => executor.mayReach(host, port, privileges) });
+    return new UtlNetworkEngine(() => this.serverNetwork, {
+      mayExecute: packageName => executor.mayExecutePackage(packageName),
+      allows: (host, port, privileges) => executor.mayReach(host, port, privileges),
+    });
   }
 
   private readonly logonPasswords = new Map<number, string>();

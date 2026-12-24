@@ -68,6 +68,7 @@ const PACKAGES: Readonly<Record<string, typeof HTTP>> = { UTL_HTTP: HTTP, UTL_IN
 export function callNetworkPackage(engine: UtlNetworkEngine, qualifiedName: string, given: readonly CallArg[], site: PackageCallSite): PackageOutcome {
   const [, unit, member] = /^(?:SYS\.)?(UTL_HTTP|UTL_INADDR)\.(\w+)$/.exec(qualifiedName) ?? [];
   if (unit === undefined) return { handled: false };
+  if (!engine.mayExecute(unit)) throw new PlsqlException('USER_DEFINED', 6550, oracleError(ORACLE_ERRORS.PLS_00201, unit));
   const routine = PACKAGES[unit][member];
   if (routine === undefined) throw new PlsqlException('USER_DEFINED', 6550, oracleError(ORACLE_ERRORS.PLS_00302, member));
   return answered(routine.run(engine, new PackageArguments(routine.parameters, given, site)));

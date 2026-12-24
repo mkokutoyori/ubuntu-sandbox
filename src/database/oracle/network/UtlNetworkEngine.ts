@@ -29,6 +29,7 @@ export interface ServerNetwork {
 }
 
 export interface NetworkGate {
+  mayExecute(packageName: string): boolean;
   allows(host: string, port: number | null, privileges: readonly NetworkPrivilege[]): boolean;
 }
 
@@ -98,6 +99,10 @@ export class UtlNetworkEngine {
   private lastHandle = 0;
 
   constructor(private readonly machine: () => ServerNetwork | null, private readonly gate: NetworkGate) {}
+
+  mayExecute(packageName: string): boolean {
+    return this.gate.mayExecute(packageName);
+  }
 
   private get network(): ServerNetwork | null {
     return this.machine();

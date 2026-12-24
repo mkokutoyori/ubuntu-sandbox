@@ -74,7 +74,7 @@ export interface ScalarFunctionHost {
   callOut?(): import('../network/UtlNetworkEngine').UtlNetworkEngine | undefined;
 }
 
-const PACKAGES_WITHOUT_PUBLIC_EXECUTE: ReadonlySet<string> = new Set(['DBMS_CRYPTO', 'DBMS_LOCK', 'DBMS_FLASHBACK']);
+const PACKAGES_CHECKED_FOR_EXECUTE: ReadonlySet<string> = new Set(['DBMS_CRYPTO', 'DBMS_LOCK', 'DBMS_FLASHBACK', 'UTL_HTTP', 'UTL_INADDR']);
 
 function parseBfileLocator(v: CellValue): { dir: string; file: string } | null {
   if (typeof v !== 'string' || !v.startsWith('BFILE:')) return null;
@@ -204,7 +204,7 @@ export class ScalarFunctionEvaluator {
     // A qualified name (PKG.FN) only matches built-in package members; plain
     // scalar builtins must not shadow it (SELECT NO_PKG.UPPER(...) is 904).
     const qualifier = expr.schema?.toUpperCase();
-    if (qualifier !== undefined && PACKAGES_WITHOUT_PUBLIC_EXECUTE.has(qualifier) && this.host.packageExecutable?.(qualifier) === false) return this.resolveNonBuiltin(`${qualifier}.${name}`, args, expr, columns);
+    if (qualifier !== undefined && PACKAGES_CHECKED_FOR_EXECUTE.has(qualifier) && this.host.packageExecutable?.(qualifier) === false) return this.resolveNonBuiltin(`${qualifier}.${name}`, args, expr, columns);
     const registered = qualifier === 'DBMS_LOB' && ['SUBSTR', 'INSTR', 'COMPARE'].includes(name) ? this.registry.resolve(name, qualifier) : undefined;
     if (registered !== undefined) return registered(args, this.functionContext());
     if (qualifier && !BUILTIN_PACKAGES.has(qualifier)) {

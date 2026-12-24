@@ -449,6 +449,7 @@ import './dba_dv_rule_set_rule';
 import './dba_network_acls';
 import './dba_network_acl_privileges';
 import './dba_host_aces';
+import './user_host_aces';
 // Data Redaction (DBMS_REDACT — 12c+)
 import './redaction_policies';
 import './redaction_columns';

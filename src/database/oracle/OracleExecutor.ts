@@ -9560,6 +9560,10 @@ export class OracleExecutor extends BaseExecutor {
 
   utlNetwork: UtlNetworkEngine | undefined;
 
+  mayExecutePackage(packageName: string): boolean {
+    return this.privileges.canExecuteSysPackage(packageName);
+  }
+
   mayReach(host: string, port: number | null, privileges: readonly NetworkPrivilege[]): boolean {
     const { currentUser } = this.context;
     const session = this.context.session as OracleSession | undefined;
