@@ -21,6 +21,7 @@ export function scheduledTaskOf({ runAt, lastRunTime, startDate, ...task }: Sche
     ...(missedForGood ? { missedRuns: (task.missedRuns ?? 0) + 1 } : {}),
     lastRunTime: read(lastRunTime),
     startDate: read(startDate),
+    ...(task.lastResult === undefined ? {} : { lastResult: Number(task.lastResult) }),
   };
 }
 

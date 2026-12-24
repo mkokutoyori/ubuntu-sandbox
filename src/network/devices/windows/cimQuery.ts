@@ -1,6 +1,6 @@
 import { hasWildcard, wildcardMatches } from '@/powershell/runtime/PSWildcard';
 
-function cimNotFoundByProperty(
+export function cimNotFoundByProperty(
   cimClass: string, property: string, wanted: string,
 ): string {
   return `No ${cimClass} objects found with property '${property}' equal to '${wanted}'.`

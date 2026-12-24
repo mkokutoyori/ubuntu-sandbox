@@ -90,6 +90,10 @@ export class PSInterpreter {
     return this.runtime.executeInteractive(code);
   }
 
+  beginProcess(code: string, fromFile: boolean): void { this.runtime.beginProcess(code, fromFile); }
+
+  processExitCode(failure: unknown): number { return this.runtime.processExitCode(failure); }
+
   beginInteractive(code: string): void { this.runtime.beginInteractive(code); }
 
   resumeInteractive(): string { return this.runtime.resumeInteractive(); }
