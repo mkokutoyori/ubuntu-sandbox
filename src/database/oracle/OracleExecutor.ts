@@ -1139,12 +1139,14 @@ export class OracleExecutor extends BaseExecutor {
     this.noteStatistic('redo size', renderRedoStream(journalised.map(change => ({ ...change, scn }))).length);
   }
 
-  private noteSegmentRead(schema: string, tableName: string, rowCount: number, fullScan: boolean): void {
+  private noteSegmentAccess(schema: string, tableName: string, rowCount: number, fullScan: boolean): void {
+    const blocks = fullScan ? highWaterBlocksOf(this.requireTableMeta(schema, tableName)).table : blocksOfRows(rowCount);
+    this.noteLogicalReads(blocks);
     if (fullScan) {
       this.noteStatistic('table scans (short tables)', 1);
       this.noteStatistic('table scan rows gotten', rowCount);
     }
-    this.noteStatistic('physical reads', this.instance.bufferCache.read(`${schema}.${tableName}`, blocksOfRows(rowCount)));
+    this.noteStatistic('physical reads', this.instance.bufferCache.read(`${schema}.${tableName}`, blocks));
   }
 
   private noteTableAccesses(stmt: SelectStatement, indexedRows: number | null): void {
@@ -1154,8 +1156,7 @@ export class OracleExecutor extends BaseExecutor {
       const { schema, name } = this.resolveTableTarget(reference.schema, reference.name);
       if (!this.storage.tableExists(schema, name) || this.storage.getViewMeta(schema, name)) continue;
       const rowCount = indexedRows ?? this.storage.getRows(schema, name).length;
-      this.noteLogicalReads(rowCount);
-      this.noteSegmentRead(schema, name, rowCount, indexedRows === null);
+      this.noteSegmentAccess(schema, name, rowCount, indexedRows === null);
     }
   }
 
@@ -6779,9 +6780,8 @@ export class OracleExecutor extends BaseExecutor {
 
     const indexed = this.indexedRowSet(stmt.table, schema, tableName, stmt.where);
     const candidates = indexed === null ? this.storage.getRows(schema, tableName).length : indexed.size;
-    this.noteLogicalReads(candidates);
     this.requireReadableBlocks(schema, tableName, indexed === null ? null : [...indexed]);
-    this.noteSegmentRead(schema, tableName, candidates, indexed === null);
+    this.noteSegmentAccess(schema, tableName, candidates, indexed === null);
     const updatedColumns = stmt.assignments.map((a) => a.column.toUpperCase());
     const returned: StorageRow[] = [];
     this.fireStatementTriggers(schema, tableName, tableMeta, 'UPDATE', 'BEFORE', updatedColumns);
@@ -6909,9 +6909,8 @@ export class OracleExecutor extends BaseExecutor {
     const visible = this.rlsRowGuard(schema, tableName, 'DELETE', tableMeta.columns);
     const indexed = this.indexedRowSet(stmt.table, schema, tableName, stmt.where);
     const candidates = indexed === null ? this.storage.getRows(schema, tableName).length : indexed.size;
-    this.noteLogicalReads(candidates);
     this.requireReadableBlocks(schema, tableName, indexed === null ? null : [...indexed]);
-    this.noteSegmentRead(schema, tableName, candidates, indexed === null);
+    this.noteSegmentAccess(schema, tableName, candidates, indexed === null);
     const targetPartition = this.partitions.targetMatcher(tableMeta, stmt.table.partition, stmt.table.partitionFor, stmt.table.subpartition);
     const rowidInWhere = this.rowidWanted;
     const evaluated = this.qualifiedForAlias(tableMeta.columns, stmt.table.alias ?? stmt.table.name);
@@ -8002,6 +8001,7 @@ export class OracleExecutor extends BaseExecutor {
         this.requireRoom(schema, target || this.storage.tablespaceOf(meta), this.spaceQuota.tableBlocks(meta), stmt.name);
         if (target) meta.tablespace = target;
         meta.segmentCreated = true;
+        this.storage.lowerHighWaterMark(schema, tableName);
         if (!action.online) this.invalidateGlobalIndexes(schema, tableName);
       } else if (action.action === 'STORAGE') {
         if (action.initialAt !== undefined) throw this.positionedFailure(action.initialAt, ORACLE_ERRORS.ORA_02203);
@@ -8068,6 +8068,7 @@ export class OracleExecutor extends BaseExecutor {
       } else if (action.action === 'SHRINK_SPACE') {
         const shrunk = this.requireTableMeta(schema, tableName);
         if (action.table === true && shrunk.rowMovement !== true && (shrunk.segmentCreated === true || shrunk.rowCount > 0)) this.refuse(ORACLE_ERRORS.ORA_10636);
+        if (action.table === true && action.compact !== true) this.storage.lowerHighWaterMark(schema, tableName);
       } else if (action.action === 'ADD_SUPPLEMENTAL_LOG_GROUP') {
         (this.catalog as OracleCatalog).addSupplementalLogGroup({
           owner: schema,
@@ -9439,8 +9440,7 @@ export class OracleExecutor extends BaseExecutor {
     this.enforceCallBudget();
   }
 
-  private noteLogicalReads(rowCount: number): void {
-    const blocks = blocksOfRows(rowCount);
+  private noteLogicalReads(blocks: number): void {
     this.noteStatistic('consistent gets', blocks);
     this.noteStatistic('session logical reads', blocks);
     if (this.callBudget === null) return;
