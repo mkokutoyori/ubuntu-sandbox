@@ -25,8 +25,8 @@ import { resetAllOracleInstances } from '@/terminal/commands/database';
 
 beforeEach(() => { resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances(); Logger.reset(); });
 
-const sqlAs = (server: LinuxServer, user: string, body: string) => server.executeCommand(`sudo -u ${user} sqlplus -s / as sysdba <<'EOF'\n${body}\nEOF`);
-const rmanAs = (server: LinuxServer, user: string, body: string) => server.executeCommand(`sudo -u ${user} rman target / <<'EOF'\n${body}\nEOF`);
+const sqlAs = (server: LinuxServer, user: string, body: string) => server.executeCommand(`sudo -iu ${user} sqlplus -s / as sysdba <<'EOF'\n${body}\nEOF`);
+const rmanAs = (server: LinuxServer, user: string, body: string) => server.executeCommand(`sudo -iu ${user} rman target / <<'EOF'\n${body}\nEOF`);
 
 async function machine(): Promise<LinuxServer> {
   const server = new LinuxServer('linux-server', 'DB');
@@ -69,7 +69,7 @@ describe('a bequeath logon needs the dba group', () => {
 
   it('a user outside dba is refused by dgmgrl with ORA-01017, and every command answers not logged on', async () => {
     const server = await machine();
-    const out = String(await server.executeCommand(`sudo -u intern dgmgrl / <<'EOF'\nshow configuration;\nEOF`));
+    const out = String(await server.executeCommand(`sudo -iu intern dgmgrl / <<'EOF'\nshow configuration;\nEOF`));
     expect(out).toContain('Welcome to DGMGRL, type "help" for information.\nORA-01017: invalid username/password; logon denied\n\n');
     expect(out).toContain('not logged on');
     expect(out).not.toContain('Connected');
@@ -78,7 +78,7 @@ describe('a bequeath logon needs the dba group', () => {
 
   it('witness: a member of dba reaches the broker with dgmgrl', async () => {
     const server = await machine();
-    const out = String(await server.executeCommand(`sudo -u dbaop dgmgrl / <<'EOF'\nshow configuration;\nEOF`));
+    const out = String(await server.executeCommand(`sudo -iu dbaop dgmgrl / <<'EOF'\nshow configuration;\nEOF`));
     expect(out).toContain('Connected');
     expect(out).not.toContain('not logged on');
   });

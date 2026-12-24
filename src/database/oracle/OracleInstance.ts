@@ -45,6 +45,7 @@ import { inconsistentControlFiles, latestControlFileVersion, type ControlFileCop
 import type { SavedInstanceRecords } from './persistence/SavedInstanceRecords';
 import { parseRedoStream, renderRedoStream } from './storage/RedoStream';
 import { REDO_BLOCK_SIZE, redoBlocksHolding, redoBlocksOfFile } from './storage/OracleFileSize';
+import { derivedSessions } from './staticParameters';
 import { ALL_INSTANCES, PARAMETERS_THE_INSTANCE_WRITES_FROM_MEMORY, ServerParameterFile, databaseCreationParameterFile, isInstanceTunedParameter, parameterFileTimestamp, parameterItems, renderMemoryParameterFile, type MemoryParameterLine } from './ServerParameterFile';
 import { OracleError } from '../engine/types/DatabaseError';
 import { ListenerControl } from './listener/ListenerControl';
@@ -2624,30 +2625,38 @@ export class OracleInstance {
       if (this._state !== 'OPEN') return this._state === 'SHUTDOWN' ? ORACLE_ERRORS.ORA_01034 : ORACLE_ERRORS.ORA_01109;
       // A log switch triggers a (media-recovery) checkpoint in real Oracle.
       this.performCheckpoint();
-      const closed = this.closeCurrentLog(this.getCurrentScn(), this._hostClock.nowMs());
-      this._redoSequence++;
-      const oldGroupNum = this._currentRedoGroup;
-      const position = this._redoLogGroups.findIndex(g => g.group === oldGroupNum);
-      const nextGroup = this._redoLogGroups[(position + 1) % this._redoLogGroups.length];
-      this._currentRedoGroup = nextGroup.group;
-      nextGroup.status = 'CURRENT';
-      nextGroup.sequence = this._redoSequence;
-      this.openRedoGroup(nextGroup, closed.nextScn, closed.nextTime);
-      this.logAlert(`Thread 1 advanced to log sequence ${this._redoSequence}`);
-      this.getBus().publish({
-        topic: 'oracle.instance.redo-log-switched',
-        payload: {
-          ...this.ref(),
-          oldGroup: oldGroupNum,
-          newGroup: this._currentRedoGroup,
-          sequence: this._redoSequence,
-          closed,
-        },
-      });
-      if (this._archiveLogMode) this.archiveClosedLog(closed);
-      this.forgetOverwrittenRedo();
+      this.advanceRedoLog();
       return `System altered.`;
     });
+  }
+
+  archiveUnsentRedo(): void {
+    this.atHostTime(() => this.advanceRedoLog());
+  }
+
+  private advanceRedoLog(): void {
+    const closed = this.closeCurrentLog(this.getCurrentScn(), this._hostClock.nowMs());
+    this._redoSequence++;
+    const oldGroupNum = this._currentRedoGroup;
+    const position = this._redoLogGroups.findIndex(g => g.group === oldGroupNum);
+    const nextGroup = this._redoLogGroups[(position + 1) % this._redoLogGroups.length];
+    this._currentRedoGroup = nextGroup.group;
+    nextGroup.status = 'CURRENT';
+    nextGroup.sequence = this._redoSequence;
+    this.openRedoGroup(nextGroup, closed.nextScn, closed.nextTime);
+    this.logAlert(`Thread 1 advanced to log sequence ${this._redoSequence}`);
+    this.getBus().publish({
+      topic: 'oracle.instance.redo-log-switched',
+      payload: {
+        ...this.ref(),
+        oldGroup: oldGroupNum,
+        newGroup: this._currentRedoGroup,
+        sequence: this._redoSequence,
+        closed,
+      },
+    });
+    if (this._archiveLogMode) this.archiveClosedLog(closed);
+    this.forgetOverwrittenRedo();
   }
 
   private closeCurrentLog(nextScn: number, nextAt: number): RedoLogSwitchClosedLog {
@@ -2807,6 +2816,10 @@ export class OracleInstance {
     // overrides instance_name to the node's own hostname.
     p.set('cluster_database', 'FALSE');
 
+    p.set('undo_management', this.config.undoManagement);
+    p.set('undo_retention', '900');
+    p.set('sessions', String(derivedSessions(this.config.processes)));
+
     // Memory
     for (const automaticallyTuned of ['db_cache_size', 'shared_pool_size', 'java_pool_size', 'large_pool_size', 'streams_pool_size', 'memory_target', 'memory_max_target']) p.set(automaticallyTuned, '0');
 
@@ -2942,6 +2955,7 @@ export class OracleInstance {
     if (databaseName !== undefined && databaseName !== this.config.sid && !specified.has('db_unique_name')) restarted.set('db_unique_name', databaseName);
     if (restarted.get('db_unique_name') !== this.config.sid && !specified.has('service_names')) restarted.set('service_names', restarted.get('db_unique_name') ?? this.config.serviceName);
     BROKER_CONFIGURATION_FILES.filter(([name]) => !specified.has(name)).forEach(([name, prefix]) => restarted.set(name, brokerConfigurationFile(prefix, restarted.get('db_unique_name') ?? this.config.sid)));
+    if (!specified.has('sessions')) restarted.set('sessions', String(derivedSessions(Number(restarted.get('processes')))));
     restarted.set('spfile', this._spfilePath ?? '');
     this._parameters = restarted;
     this._startupSpecified = new Set(specified.keys());
@@ -2970,7 +2984,7 @@ export class OracleInstance {
   resetParameter(name: string, scope?: 'MEMORY' | 'SPFILE' | 'BOTH'): void {
     this.atHostTime(() => {
       const key = name.toLowerCase();
-      const effectiveScope = scope ?? this.defaultParameterScope();
+      const effectiveScope = scope ?? 'SPFILE';
       const oldValue = this._parameters.get(key);
       const baseline = this._defaultParams.get(key);
       if ((effectiveScope === 'MEMORY' || effectiveScope === 'BOTH') && baseline !== undefined) {
@@ -2978,7 +2992,7 @@ export class OracleInstance {
         this._updateComments.delete(key);
       }
       if ((effectiveScope === 'SPFILE' || effectiveScope === 'BOTH') && this._spfile.reset(key)) this.writeServerParameterFile();
-      this._modifiedParams.delete(key);
+      if (effectiveScope !== 'SPFILE') this._modifiedParams.delete(key);
       if (key === 'service_names' && effectiveScope !== 'SPFILE') this.followServiceNames(oldValue, this._parameters.get(key) ?? '');
       this.getBus().publish({
         topic: 'oracle.instance.parameter-changed',
@@ -3006,7 +3020,7 @@ export class OracleInstance {
         this._spfile.set(key, parameterItems(key, value).map((item) => (bigInteger ? parameterBytes(item) : item)), comment ?? null);
         this.writeServerParameterFile();
       }
-      this._modifiedParams.add(key);
+      if (effectiveScope !== 'SPFILE') this._modifiedParams.add(key);
       if (key === 'service_names' && effectiveScope !== 'SPFILE') this.followServiceNames(oldValue, value);
       if (key === 'dg_broker_start' && effectiveScope !== 'SPFILE') this.syncBrokerProcesses();
       this.getBus().publish({

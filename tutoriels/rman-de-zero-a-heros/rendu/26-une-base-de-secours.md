@@ -632,9 +632,9 @@ ARC0: Archival started
 STARTING ARCH PROCESSES COMPLETE
 Attempt to start background Managed Standby Recovery process
 Background Managed Standby Recovery process started
-Media Recovery Log /u01/app/oracle/archivelog/1_15_1255092680.dbf
+Media Recovery Log /u01/app/oracle/archivelog/1_15_1255092853.dbf
 Media Recovery Waiting for T-1.S-16
-Media Recovery Log /u01/app/oracle/archivelog/1_16_1255092680.dbf
+Media Recovery Log /u01/app/oracle/archivelog/1_16_1255092853.dbf
 Media Recovery Waiting for T-1.S-17
 
 10 rows selected.
@@ -658,7 +658,7 @@ oracle@srv-ora:~$ rman target /
 connected to target database: ORCL (DBID=1603570525)
 
 RMAN> CONFIGURE ARCHIVELOG DELETION POLICY
-2> TO APPLIED ON ALL STANDBY BACKED UP 1 TIMES TO DISK;
+2>   TO APPLIED ON ALL STANDBY BACKED UP 1 TIMES TO DISK;
 using target database control file instead of recovery catalog
 old RMAN configuration parameters:
 CONFIGURE ARCHIVELOG DELETION POLICY TO BACKED UP 1 TIMES TO DISK;
@@ -689,9 +689,11 @@ Finished backup at 19-JAN-27
 RMAN> DELETE NOPROMPT ARCHIVELOG ALL;
 [... 6 lignes omises ...]
 RMAN-08120: warning: archived log not deleted, not yet applied by standby
-RMAN-08515: archived log file name=/u01/app/oracle/archivelog/1_17_1255092680.dbf thread=1 sequence=17
-[... 120 lignes omises ...]
-Deleted 23 objects
+RMAN-08515: archived log file name=/u01/app/oracle/archivelog/1_17_1255092853.dbf thread=1 sequence=17
+[... 118 lignes omises ...]
+Deleted 11 objects
+[... 3 lignes omises ...]
+Deleted 12 objects
 [... 2 lignes omises ...]
 ```
 
@@ -730,9 +732,9 @@ input datafile file number=00003 name=/u01/app/oracle/oradata/ORCL/undotbs01.dbf
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 input datafile file number=00008 name=/u01/app/oracle/oradata/ORCL/soins01.dbf
 [... 2 lignes omises ...]
-piece handle=/sauvegardes/ORCL_20270119_985cuih5_1_1.bkp tag=DEPUIS_SECOURS comment=NONE
+piece handle=/sauvegardes/ORCL_20270119_985cuimi_1_1.bkp tag=DEPUIS_SECOURS comment=NONE
 [... 2 lignes omises ...]
-piece handle=/sauvegardes/ORCL_20270119_975cuih5_1_1.bkp tag=DEPUIS_SECOURS comment=NONE
+piece handle=/sauvegardes/ORCL_20270119_975cuimi_1_1.bkp tag=DEPUIS_SECOURS comment=NONE
 [... 1 ligne omise ...]
 Finished backup at 19-JAN-27
 

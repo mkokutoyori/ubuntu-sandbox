@@ -166,3 +166,7 @@ function parseOracleBaseType(typeName: string, precision?: number, scale?: numbe
       return { name: upper, baseType: 'VARCHAR', precision: 4000, nullable: true };
   }
 }
+
+export function isCharacterType(type: ColumnDataType): boolean {
+  return type.baseType === 'VARCHAR' || type.baseType === 'CHAR';
+}

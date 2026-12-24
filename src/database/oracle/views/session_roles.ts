@@ -14,30 +14,15 @@
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2 } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
+import { rolesEnabledFor } from '../security/enabledRoles';
 
 registerView({
   name: 'SESSION_ROLES',
   comment: 'Roles enabled in the current session',
   query({ catalog, currentUser, enabledRoles }) {
-    const grants = catalog.getRoleGrants();
-    const roleNames = new Set(catalog.getAllRoles().map(r => r.name.toUpperCase()));
-    const enabled = new Set<string>();
-    const queue: string[] = [currentUser.toUpperCase()];
-    while (queue.length) {
-      const grantee = queue.shift()!;
-      for (const g of grants) {
-        if (g.grantee.toUpperCase() !== grantee) continue;
-        const role = g.role.toUpperCase();
-        if (!roleNames.has(role) || enabled.has(role)) continue;
-        if (grantee === currentUser.toUpperCase()
-            && enabledRoles && !enabledRoles.has(role)) continue;
-        enabled.add(role);
-        queue.push(role); // walk nested role grants
-      }
-    }
     return queryResult(
       [{ name: 'ROLE', dataType: oracleVarchar2(128) }],
-      [...enabled].map(r => [r])
+      [...rolesEnabledFor(catalog, currentUser, enabledRoles)].map(r => [r])
     );
   },
 });

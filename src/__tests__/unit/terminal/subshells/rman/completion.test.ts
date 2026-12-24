@@ -1,27 +1,17 @@
 /*
- * Sonde — la completion de RMAN. RMAN n'avait aucune completion : Tab ne proposait rien.
- * Source du vocabulaire : le repartiteur de commandes de la session (RmanCommandDispatcher) et ce que ses commandes lisent
- * (BackupCommand, RestoreCommand, RecoverCommand, ConfigureCommand, DuplicateCommand, ReportCommand, RmanSpool) ; la grammaire est
- * dans rman/completion/RmanGrammar.ts. Les valeurs sont VIVANTES : etiquettes et cles des jeux de sauvegarde lus dans le catalogue,
- * tablespaces et numeros de fichiers lus dans le contexte Oracle, scripts memorises.
- *
- * Coherence : « tout mot propose doit s'executer » — le cas de couverture deroule CHAQUE phrase modele (chaque choix, chaque clause
- * facultative incluse ou non, valeurs d'exemple dans les emplacements) et verifie que le repartiteur la reconnait. Il ne verifie PAS
- * que la commande reussit (une sauvegarde sans catalogue connecte echoue) : il verifie que la phrase proposee n'est jamais « unknown command ».
- * Les commandes que la SESSION traite avant le repartiteur (RUN, EXIT, QUIT, CONNECT, SPOOL, CREATE/REPLACE SCRIPT) sont verifiees a part.
- *
- * Discrimine par `git stash push -u -- src/terminal` : les 10 cas tombent avant (le fichier ne se charge meme pas : RmanGrammar n'existe pas) ; le TEMOIN « sans catalogue
- * aucune valeur n'est inventee » ne discrimine donc que par la structure, il prouve qu'un emplacement sans valeur reste vide une fois la completion presente.
+ * La completion de RMAN lit l'automate de grammaire appris sur Oracle 19.3 (grammar/rmanGrammarTable.ts), celui qui refuse aussi les commandes :
+ * un mot n'est propose que si la vraie machine l'accepte a cette place. Auparavant 80 phrases modeles ecrites a la main repondaient a cote ;
+ * 157 des 716 phrases qu'elles engendraient etaient refusees par la 19.3 (BACKUP DATABASE COMPRESSED, RECOVER ... UNTIL CANCEL, HELP, ...).
+ * Les mots que la grammaire accepte mais que la Backup and Recovery Reference 19c ne nomme pas (hors liste des mots reserves) ne sont pas proposes.
+ * Les valeurs sont VIVANTES : etiquettes et cles lues dans le depot, tablespaces et fichiers dans la base, scripts dans le catalogue.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman/ReactiveRmanSubShell';
-import { RmanCommandDispatcher } from '@/terminal/subshells/rman/commands/RmanCommandDispatcher';
-import { RMAN_TEMPLATES } from '@/terminal/subshells/rman/completion/RmanGrammar';
 import { BackupKey } from '@/terminal/subshells/rman/values/BackupKey';
 import { ok } from '@/terminal/subshells/rman/core/Result';
 import { DbId } from '@/terminal/subshells/rman/values/DbId';
 import type { IRmanOracleContext } from '@/terminal/subshells/rman/integration/IRmanOracleContext';
-import { parseGrammarTemplate, type GrammarItem } from '@/terminal/completion';
+import corpus from '../../../network-v2/rman-grammar-19c-corpus.json';
 import { buildRmanLab } from '../../../../support/rmanLab';
 import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
@@ -50,34 +40,6 @@ function ctx(): IRmanOracleContext {
 const open = () => ReactiveRmanSubShell.fromContext(['target', '/'], ctx()).subShell;
 const at = (shell: ReactiveRmanSubShell, line: string): string[] => shell.getCompletions(line);
 
-const SAMPLES: Readonly<Record<string, string>> = {
-  tablespace: 'USERS', datafile: '4', tag: 'T1', backupset: '1', number: '2', scn: '1000', size: '10M',
-  time: '2024-01-01 00:00:00', file: '/tmp/x', format: '/tmp/%U', command: 'ls', statement: 'select 1 from dual',
-  name: 'c1', database: 'ORCL', user: 'scott', script: 'S1', comment: 'nightly', algorithm: 'AES256', compression: 'LOW', connect_string: '/',
-};
-
-function expand(items: readonly GrammarItem[]): string[][] {
-  let sentences: string[][] = [[]];
-  for (const item of items) {
-    const variants: string[][] = (() => {
-      switch (item.kind) {
-        case 'word': return [[item.spellings[0]]];
-        case 'slot': {
-          const sample = SAMPLES[item.name] ?? 'x';
-          return [[item.quoted ? `'${sample}'` : sample]];
-        }
-        case 'optional': case 'repeat': return [[], ...expand(item.sequence)];
-        case 'choice': return item.alternatives.flatMap((alternative) => expand(alternative));
-      }
-    })();
-    sentences = sentences.flatMap((head) => variants.map((tail) => [...head, ...tail]));
-    if (sentences.length > 400) sentences = sentences.filter((_, index) => index % Math.ceil(sentences.length / 400) === 0);
-  }
-  return sentences;
-}
-
-const SESSION_LEVEL = /^(RUN|EXIT|QUIT|CONNECT|SPOOL|CREATE (GLOBAL )?SCRIPT|REPLACE (GLOBAL )?SCRIPT)\b/i;
-
 describe('RMAN completion', () => {
   beforeEach(() => BackupKey._reset());
 
@@ -97,64 +59,76 @@ describe('RMAN completion', () => {
   it('offers the units after BACKUP, with the options that follow a unit', () => {
     const shell = open();
     expect(at(shell, 'BACKUP ')).toEqual(expect.arrayContaining(['DATABASE', 'TABLESPACE', 'DATAFILE', 'ARCHIVELOG', 'INCREMENTAL', 'CURRENT', 'AS', 'VALIDATE']));
-    expect(at(shell, 'BACKUP DATABASE ')).toEqual(expect.arrayContaining(['PLUS', 'TAG', 'FORMAT', 'KEEP', 'COMPRESSED']));
+    expect(at(shell, 'BACKUP DATABASE ')).toEqual(expect.arrayContaining(['PLUS', 'TAG', 'FORMAT', 'KEEP', 'INCLUDE']));
   });
 
   it('fills tablespaces and datafile numbers from the Oracle context', () => {
     const shell = open();
-    expect(at(shell, 'BACKUP TABLESPACE ')).toEqual(['SYSTEM', 'SYSAUX', 'USERS']);
+    expect(at(shell, 'BACKUP TABLESPACE ')).toEqual(['SYSTEM', 'SYSAUX', 'USERS', 'ROOT']);
     expect(at(shell, 'RESTORE TABLESPACE SYS')).toEqual(['SYSTEM', 'SYSAUX']);
     expect(at(shell, 'RESTORE DATAFILE ')).toEqual(['1', '2', '4']);
   });
 
   it('fills tags and backup set keys from the catalog once backups exist', () => {
     const shell = open();
-    expect(at(shell, 'DELETE BACKUPSET ')).toEqual([]);
+    expect(at(shell, 'DELETE BACKUPSET ').filter((text) => /\d/.test(text))).toEqual([]);
     shell.processLine('CONFIGURE CONTROLFILE AUTOBACKUP OFF;');
     shell.processLine("BACKUP DATABASE TAG 'WEEKLY';");
     shell.processLine("BACKUP TABLESPACE USERS TAG 'DAILY';");
     expect(at(shell, 'DELETE BACKUP TAG ')).toEqual(["'WEEKLY'", "'DAILY'"]);
     expect(at(shell, "RESTORE DATABASE FROM TAG 'W")).toEqual(["'WEEKLY'"]);
-    expect(at(shell, 'CHANGE BACKUPSET ').length).toBe(3);
-    expect(at(shell, 'CHANGE BACKUPSET 1 ')).toEqual(['AVAILABLE', 'UNAVAILABLE']);
+    expect(at(shell, 'CHANGE BACKUPSET ').filter((text) => /\d/.test(text)).length).toBe(3);
+    expect(at(shell, 'CHANGE BACKUPSET 1 ')).toEqual(expect.arrayContaining(['AVAILABLE', 'UNAVAILABLE', 'CROSSCHECK', 'DELETE', 'UNCATALOG', 'VALIDATE']));
   });
 
   it('follows CONFIGURE down to its fixed value lists', () => {
     const shell = open();
     expect(at(shell, 'CONFIGURE RETENTION POLICY TO ')).toEqual(['REDUNDANCY', 'RECOVERY', 'NONE']);
-    expect(at(shell, 'CONFIGURE ENCRYPTION ALGORITHM ')).toEqual(["'AES128'", "'AES192'", "'AES256'"]);
+    expect(at(shell, 'CONFIGURE ENCRYPTION ALGORITHM ')).toEqual(["'AES128'", "'AES192'", "'AES256'", 'CLEAR']);
     expect(at(shell, 'CONFIGURE DEVICE TYPE ')).toEqual(['DISK', 'SBT']);
   });
 
-  it('reports a finished sentence as complete and an unfinished one as not', () => {
-    const complete = (line: string): boolean => {
-      const { subShell } = ReactiveRmanSubShell.fromContext([], ctx());
-      return (subShell as unknown as { _completer: { isComplete(line: string): boolean } })._completer.isComplete(line);
-    };
-    expect(complete('BACKUP DATABASE')).toBe(true);
-    expect(complete('BACKUP DATABASE TAG')).toBe(false);
-    expect(complete('LIST BACKUP SUMMARY')).toBe(true);
+  it('offers no word that RMAN 19.3 does not list at the same place, on every refusal of the captured corpus', () => {
+    const shell = open();
+    const endsAPhraseOrIsAcceptedUnlisted = /(?:until restore|from service|from preplugin|skip readonly|delete from|flashback table|using copy)$/i;
+    let offeredWords = 0;
+    const wrong = (corpus.refusals as [string, string, number, number, string?][])
+      .filter(([, found, expected]) => found === '}' && expected >= 0)
+      .flatMap(([statement, , expected]) => {
+        const listed = corpus.expected[expected].split(', ').map((word) => word.replace(/ /g, ''));
+        const offered = shell.getCompletionItems(`${statement} `).filter((item) => /^[A-Z_]+$/.test(item.text) && !['SBT', 'USERS', 'SYSTEM', 'SYSAUX'].includes(item.text));
+        offeredWords += offered.length;
+        return offered
+          .filter(({ text }) => !listed.some((word) => word.includes(text.toLowerCase())) && !endsAPhraseOrIsAcceptedUnlisted.test(`${statement} ${text}`))
+          .map(({ text }) => `${statement} ${text}`);
+      });
+    expect(offeredWords).toBeGreaterThan(5000);
+    expect(wrong).toEqual([]);
   });
 
-  it('every sentence the grammar can produce is recognised by the command dispatcher', () => {
-    const dispatcher = new RmanCommandDispatcher();
-    const rejected: string[] = [];
-    let checked = 0;
-    for (const template of RMAN_TEMPLATES) {
-      for (const words of expand(parseGrammarTemplate(template))) {
-        const sentence = words.join(' ');
-        if (SESSION_LEVEL.test(sentence)) continue;
-        checked++;
-        if (!dispatcher.recognizes(sentence)) rejected.push(sentence);
-      }
-    }
-    expect(checked).toBeGreaterThan(200);
-    expect(rejected).toEqual([]);
+  it.each([
+    ['BACKUP DATABASE ', 'COMPRESSED'], ['BACKUP DATABASE ', 'MAXPIECESIZE'], ['RECOVER DATABASE UNTIL ', 'CANCEL'], ['STARTUP ', 'OPEN'],
+    ['', 'HELP'], ['', 'EXECUTE'], ['LIST ', 'RAFTLOG'],
+  ])('after "%s", %s is not offered: 19.3 refuses it there, or its reference does not name it', (typed, word) => {
+    expect(at(open(), typed)).not.toContain(word);
+  });
+
+  it('completes the second word of a phrase that the lexer reads as one', () => {
+    expect(at(open(), 'BACKUP DATABASE SKIP ')).toEqual(expect.arrayContaining(['OFFLINE', 'READONLY', 'INACCESSIBLE']));
+  });
+
+  it('follows the grammar of a block inside RUN', () => {
+    const shell = open();
+    expect(at(shell, 'RUN { SET UNTIL ')).toEqual(expect.arrayContaining(['SCN', 'SEQUENCE', 'TIME']));
+    expect(at(shell, 'RUN { SWITCH ')).toContain('DATAFILE');
+    shell.processLine('RUN {');
+    expect(at(shell, 'EXECUTE ')).toContain('SCRIPT');
+    expect(at(shell, '')).not.toContain('CONNECT');
   });
 
   it('TEMOIN — without a recovery catalog nothing is invented for a value slot', () => {
     const { subShell } = ReactiveRmanSubShell.fromContext([], ctx());
-    expect(at(subShell, 'BACKUP DATABASE TAG ')).toEqual([]);
+    expect(at(subShell, 'BACKUP DATABASE TAG ').filter((text) => text.startsWith("'"))).toEqual([]);
     expect(at(subShell, 'SET DBID ')).toEqual([]);
   });
 });
@@ -168,14 +142,14 @@ describe('RMAN completion — stored scripts need a recovery catalog', () => {
     lab.sql(lab.dr, 'GRANT RECOVERY_CATALOG_OWNER TO rman;');
     lab.sql(lab.dr, 'GRANT CONNECT, RESOURCE TO rman;');
     const { subShell } = ReactiveRmanSubShell.create(lab.prod, ['target', '/']);
-    expect(at(subShell, 'EXECUTE SCRIPT ')).toEqual([]);
+    expect(at(subShell, 'RUN { EXECUTE SCRIPT ')).toEqual([]);
     subShell.processLine(`CONNECT CATALOG rman/rman@${lab.drIp}:1521/ORCL`);
     subShell.processLine('CREATE CATALOG;');
     subShell.processLine('REGISTER DATABASE;');
     subShell.processLine('CREATE SCRIPT nightly { BACKUP DATABASE; }');
     subShell.processLine('CREATE GLOBAL SCRIPT weekly { BACKUP DATABASE; }');
-    expect(at(subShell, 'EXECUTE SCRIPT ')).toEqual(['nightly', 'weekly']);
-    expect(at(subShell, 'EXECUTE GLOBAL SCRIPT we')).toEqual(['weekly']);
+    expect(at(subShell, 'RUN { EXECUTE SCRIPT ')).toEqual(['nightly', 'weekly']);
+    expect(at(subShell, 'RUN { EXECUTE GLOBAL SCRIPT we')).toEqual(['weekly']);
   }, 60_000);
 });
 

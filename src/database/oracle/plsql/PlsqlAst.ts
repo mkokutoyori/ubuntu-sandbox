@@ -1,6 +1,9 @@
 export interface TypeRef {
   name: string;
   args: number[];
+  qualifier?: string;
+  range?: { low: number; high: number };
+  notNull?: boolean;
   anchored?: { target: string; kind: 'TYPE' | 'ROWTYPE' };
   at?: number;
 }
@@ -73,7 +76,8 @@ export interface TypeDecl {
   def:
     | { form: 'record'; fields: { name: string; type: TypeRef; init: Expr | null }[] }
     | { form: 'table'; element: TypeRef; indexed: boolean; stringKeys?: boolean }
-    | { form: 'varray'; element: TypeRef; limit: number };
+    | { form: 'varray'; element: TypeRef; limit: number }
+    | { form: 'subtype'; base: TypeRef };
 }
 
 export interface ParamDecl {

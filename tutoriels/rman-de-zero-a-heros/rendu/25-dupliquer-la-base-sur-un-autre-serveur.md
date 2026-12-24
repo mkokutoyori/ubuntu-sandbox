@@ -35,7 +35,7 @@ Commençons par faire connaissance avec `srv-secours`. Son horloge est restée a
 
 ```console
 root@srv-secours:~# date -s '+23 days'
-Tue Jan 19 12:51:40 UTC 2027
+Tue Jan 19 12:54:34 UTC 2027
 ```
 
 Une installation toute neuve d'Oracle nous attend sur cette machine, avec sa petite base livrée d'usine :
@@ -142,7 +142,7 @@ sql statement: alter system set  db_name =  ''ESSAI'' comment= ''Reset to origin
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of Duplicate Db command at 01/19/2027 12:51:41
+RMAN-03002: failure of Duplicate Db command at 01/19/2027 12:54:35
 RMAN-05501: aborting duplication of target database
 RMAN-05001: auxiliary file name /u01/app/oracle/oradata/ORCL/refuge02.dbf conflicts with a file used by the target database
 RMAN-05001: auxiliary file name /u01/app/oracle/oradata/ORCL/soins01.dbf conflicts with a file used by the target database
@@ -207,7 +207,7 @@ sql statement: alter system set  db_name =  ''ESSAI'' comment= ''Reset to origin
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of Duplicate Db command at 01/19/2027 12:51:42
+RMAN-03002: failure of Duplicate Db command at 01/19/2027 12:54:36
 RMAN-05501: aborting duplication of target database
 RMAN-03015: error occurred in stored script Memory Script
 ORA-19660: some files in the backup set could not be verified
@@ -234,7 +234,7 @@ Créons le répertoire, en `root`, et rallumons l'instance :
 root@srv-secours:~# mkdir -p /u02/oradata/ORCL
 root@srv-secours:~# chown -R oracle:oinstall /u02
 root@srv-secours:~# ls -ld /u02/oradata/ORCL
-drwxr-xr-x 2 oracle oinstall 4096 Jan 19 12:51 /u02/oradata/ORCL
+drwxr-xr-x 2 oracle oinstall 4096 Jan 19 12:54 /u02/oradata/ORCL
 ```
 
 ```sqlplus
@@ -288,7 +288,7 @@ SQL> SELECT name, dbid, open_mode FROM v$database;
 
 NAME            DBID OPEN_MODE
 --------- ---------- --------------------
-ESSAI     3429911705 READ WRITE
+ESSAI     2026808631 READ WRITE
 
 SQL> SELECT COUNT(*), SUM(montant) FROM refuge.dons;
 
@@ -433,7 +433,7 @@ SQL> SELECT TO_CHAR(SYSDATE, 'HH24:MI') AS maintenant,
 
 MAINT DERNI
 ----- -----
-14:07 14:00
+14:10 14:00
 ```
 
 Le dernier journal a été fermé à 14 h, quand notre tâche horaire du chapitre 14 est passée le sauvegarder. L'instant qui nous intéresse est plus ancien : tout est là. Si ce n'était pas le cas, RMAN s'arrêterait sur `RMAN-06053: unable to perform media recovery because of missing log`, et il suffirait de lancer un `BACKUP ARCHIVELOG ALL` avant de recommencer.
@@ -465,13 +465,13 @@ oracle@srv-ora:~$ echo $?
 0
 oracle@srv-ora:~$ grep 'reading from' /home/oracle/logs/copie.log
 channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/c-1603570525-20270119-0a
-channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270119_8k5cucea_1_1.bkp
-channel ORA_AUX_DISK_2: reading from backup piece /sauvegardes/ORCL_20270119_8l5cucea_1_1.bkp
-channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_7f5cse7v_1_1.bkp
-channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270119_8m5cuceq_1_1.bkp
-channel ORA_AUX_DISK_2: reading from backup piece /sauvegardes/ORCL_20270119_8q5cud0a_1_1.bkp
-channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270119_8r5cud0a_1_1.bkp
-channel ORA_AUX_DISK_2: reading from backup piece /sauvegardes/ORCL_20270119_8t5cugf0_1_1.bkp
+channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270119_8k5cucjn_1_1.bkp
+channel ORA_AUX_DISK_2: reading from backup piece /sauvegardes/ORCL_20270119_8l5cucjn_1_1.bkp
+channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_7f5csed9_1_1.bkp
+channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270119_8m5cuck8_1_1.bkp
+channel ORA_AUX_DISK_2: reading from backup piece /sauvegardes/ORCL_20270119_8q5cucui_1_1.bkp
+channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270119_8r5cucui_1_1.bkp
+channel ORA_AUX_DISK_2: reading from backup piece /sauvegardes/ORCL_20270119_8t5cugf1_1_1.bkp
 oracle@srv-ora:~$ grep -E '^(Starting|Finished|database|media recovery)' /home/oracle/logs/copie.log
 Starting Duplicate Db at 19-JAN-27
 Starting restore at 19-JAN-27
@@ -493,7 +493,7 @@ SQL> SELECT name, dbid, open_mode FROM v$database;
 
 NAME            DBID OPEN_MODE
 --------- ---------- --------------------
-ESSAI     1181785728 READ WRITE
+ESSAI     1611069522 READ WRITE
 
 SQL> SELECT COUNT(*), SUM(montant) FROM refuge.dons;
 
@@ -621,7 +621,7 @@ echo "Copie prete"
 SCRIPT
 oracle@srv-ora:~$ chmod 700 /home/oracle/rman/copie_essai.sh
 oracle@srv-ora:~$ ls -l /home/oracle/rman/copie_essai.sh
--rwx------ 1 oracle oinstall 766 Jan 19 14:23 /home/oracle/rman/copie_essai.sh
+-rwx------ 1 oracle oinstall 766 Jan 19 14:25 /home/oracle/rman/copie_essai.sh
 ```
 
 Rien de neuf, sauf peut-être deux choses. SQL*Plus se connecte à l'auxiliaire avec `sys/oracle@essai as sysdba` : il peut donc éteindre et rallumer une base qui se trouve sur une autre machine. Et le script commence par un `BACKUP ARCHIVELOG ALL`, car les dix dernières minutes ne sont pas forcément sauvegardées : c'est la vérification de tout à l'heure, faite d'avance.
@@ -646,7 +646,7 @@ SQL> SELECT name, dbid, open_mode FROM v$database;
 
 NAME            DBID OPEN_MODE
 --------- ---------- --------------------
-ESSAI     2783519156 READ WRITE
+ESSAI     1515968163 READ WRITE
 
 SQL> SELECT COUNT(*), SUM(montant) FROM refuge.dons;
 

@@ -102,7 +102,7 @@ describe('RmanSession — multi-line + RUN blocks', () => {
     s.connect();
     const r = s.processLine('}');
     expect(r.ok).toBe(false);
-    if (r.ok === false) expect(r.error.code).toBe('RMAN_01009');
+    if (r.ok === false) expect(r.error.message).toContain('RMAN-01009: syntax error: found "}": expecting one of: "advise, allocate, alter, analyze,');
   });
 
   it('ignores comment-only and blank lines silently', () => {

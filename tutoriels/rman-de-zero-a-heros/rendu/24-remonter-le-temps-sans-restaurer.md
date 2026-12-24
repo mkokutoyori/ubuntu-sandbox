@@ -140,8 +140,8 @@ SQL> SELECT original_name, object_name, type
 
 ORIGINAL_NAME  OBJECT_NAME                      TYPE
 -------------- -------------------------------- ------
-ADOPTIONS      BIN$mteiEELBG8UZ48eDzPOzf1==$0   TABLE
-SYS_C010054    BIN$5rcaKRvMi6Xz3clIIVi8mp==$0   INDEX
+ADOPTIONS      BIN$OanJ5mBU7zSzKubSWo21TF==$0   TABLE
+SYS_C010054    BIN$7VTYH3KvHW5bHjX8Gidd48==$0   INDEX
 ```
 
 Comme sur votre bureau, `DROP TABLE` ne détruit pas : il range dans une **corbeille**, sous un nom barbare qui commence par `BIN$`. On l'en ressort ainsi :
@@ -220,7 +220,7 @@ Sur le disque, cela donne un nouveau type de fichier, le **journal de flashback*
 ```console
 oracle@srv-ora:~$ ls -lh /u01/app/oracle/fast_recovery_area/ORCL/flashback
 total 201M
--rw-r----- 1 oracle oinstall 201M Jan 19 08:41 o1_mf_ysi72xvx_.flb
+-rw-r----- 1 oracle oinstall 201M Jan 19 08:43 o1_mf_ge4mflir_.flb
 ```
 
 ```sqlplus
@@ -533,7 +533,7 @@ SQL> SELECT TO_CHAR(oldest_flashback_time, 'DD/MM HH24:MI') AS depuis,
 
 DEPUIS      RETENTION_TARGET         MO
 ----------- ---------------- ----------
-19/01 09:21             1440        200
+19/01 09:24             1440        200
 ```
 
 La vue **`V$FLASHBACK_DATABASE_LOG`** répond à **la** question à se poser avant tout voyage : *jusqu'où puis-je remonter ?* Ici, à l'activation, pas une minute avant.
@@ -643,7 +643,7 @@ channel ORA_DISK_2: SID=932 device type=DISK
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of flashback command at 01/19/2027 12:51:20
+RMAN-03002: failure of flashback command at 01/19/2027 12:54:13
 RMAN-06796: Not enough flashback database log data to do FLASHBACK.
 ```
 

@@ -1,0 +1,585 @@
+
+Table created.
+
+
+View created.
+
+
+Sequence created.
+
+
+Index created.
+
+
+Session altered.
+
+@@@
+alter index agb_i rename to agb_j zorglub
+                                  *
+ERROR at line 1:
+ORA-14047: ALTER TABLE|INDEX RENAME may not be combined with other operations
+
+
+@@@
+alter index agb_i unusable zorglub
+                  *
+ERROR at line 1:
+ORA-14048: a partition maintenance operation may not be combined with other
+operations
+
+
+@@@
+alter index agb_i invisible zorglub
+                  *
+ERROR at line 1:
+ORA-14141: ALTER INDEX VISIBLE|INVISIBLE may not be combined with other
+operations
+
+
+@@@
+rollback work zorglub
+              *
+ERROR at line 1:
+ORA-02181: invalid option to ROLLBACK WORK
+
+
+@@@
+drop user agb_u cascade zorglub
+                        *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+drop tablespace agb_ts zorglub
+                       *
+ERROR at line 1:
+ORA-02173: invalid option for DROP TABLESPACE
+
+
+@@@
+drop tablespace agb_ts including contents zorglub
+                                          *
+ERROR at line 1:
+ORA-02173: invalid option for DROP TABLESPACE
+
+
+@@@
+drop synonym agb_y zorglub
+                   *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+drop directory agb_d zorglub
+                     *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+drop profile agb_p zorglub
+                   *
+ERROR at line 1:
+ORA-00950: invalid DROP option
+
+
+@@@
+drop trigger agb_g zorglub
+                   *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+drop procedure agb_q zorglub
+                     *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+drop package agb_k zorglub
+                   *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+drop materialized view agb_m zorglub
+                             *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+drop public synonym agb_y zorglub
+                          *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+alter sequence agb_s increment by 2 zorglub
+                                    *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+create sequence agb_s2 increment by 2 zorglub
+                                      *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+create role agb_r not identified zorglub
+                                 *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+@@@
+create role agb_r identified by x zorglub
+                                  *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+@@@
+alter role dba not identified zorglub
+                              *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+@@@
+create directory agb_d as '/tmp' zorglub
+                                 *
+ERROR at line 1:
+ORA-00901: invalid CREATE command
+
+
+@@@
+create profile agb_p limit sessions_per_user 1 zorglub
+                                               *
+ERROR at line 1:
+ORA-02376: invalid or redundant resource
+
+
+@@@
+alter profile default limit sessions_per_user unlimited zorglub
+                                                        *
+ERROR at line 1:
+ORA-02376: invalid or redundant resource
+
+
+@@@
+create tablespace agb_ts datafile '/tmp/agb.dbf' size 1m zorglub
+                                                         *
+ERROR at line 1:
+ORA-02180: invalid option for CREATE TABLESPACE
+
+
+@@@
+alter table agb_t set unused column d zorglub
+                                      *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+alter table agb_t set unused (d) zorglub
+                                 *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+alter table agb_t drop (d) zorglub
+                           *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+alter table agb_t drop unused columns zorglub
+                                      *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+alter table agb_t drop primary key zorglub
+                                   *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+@@@
+alter table agb_t rename constraint agb_c to agb_c2 zorglub
+*
+ERROR at line 1:
+ORA-23290: This operation may not be combined with any other operation
+
+
+@@@
+alter table agb_t modify (d varchar2(3)) zorglub
+                                         *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+@@@
+alter table agb_t add constraint agb_c3 check (id>0) zorglub
+                                                     *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+@@@
+alter table agb_t disable constraint agb_c zorglub
+                                           *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+alter table agb_t nologging zorglub
+                            *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+@@@
+alter table agb_t truncate partition p1 zorglub
+                                        *
+ERROR at line 1:
+ORA-14054: invalid ALTER TABLE TRUNCATE PARTITION option
+
+
+@@@
+alter table agb_t drop partition p1 zorglub
+                                    *
+ERROR at line 1:
+ORA-14048: a partition maintenance operation may not be combined with other
+operations
+
+
+@@@
+alter table agb_t shrink space zorglub
+                               *
+ERROR at line 1:
+ORA-10630: Illegal syntax specified with SHRINK clause
+
+
+@@@
+alter trigger agb_g disable zorglub
+                            *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+alter procedure agb_q compile zorglub
+                              *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+alter package agb_k compile zorglub
+                            *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+alter user system default role all zorglub
+                                   *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+@@@
+alter user system quota 1m on users zorglub
+                                    *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+@@@
+alter user system password expire zorglub
+                                  *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+@@@
+grant dba to system with admin option zorglub
+                                      *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+grant select on agb_t to system with grant option zorglub
+                                                  *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+grant dba zorglub
+      *
+ERROR at line 1:
+ORA-00990: missing or invalid privilege
+
+
+@@@
+revoke dba from system zorglub
+                       *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+alter system set open_cursors=300 scope=memory zorglub
+                                               *
+ERROR at line 1:
+ORA-02065: illegal option for ALTER SYSTEM
+
+
+@@@
+alter system kill session '1,2' zorglub
+                                *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+alter system archive log current zorglub
+                                 *
+ERROR at line 1:
+ORA-00946: missing TO keyword
+
+
+@@@
+alter system flush shared_pool zorglub
+                               *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+alter system reset open_cursors zorglub
+                                *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+alter database open zorglub
+                    *
+ERROR at line 1:
+ORA-02288: invalid OPEN mode
+
+
+@@@
+alter database datafile 1 online zorglub
+                                 *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+alter database backup controlfile to trace zorglub
+                                           *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+alter database default tablespace users zorglub
+                                        *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+alter session enable parallel dml zorglub
+*
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+@@@
+truncate table agb_t drop storage zorglub
+                                  *
+ERROR at line 1:
+ORA-03291: Invalid truncate option - missing STORAGE keyword
+
+
+@@@
+truncate table agb_t reuse storage zorglub
+                                   *
+ERROR at line 1:
+ORA-03291: Invalid truncate option - missing STORAGE keyword
+
+
+@@@
+create or replace view agb_v as select 1 x from dual with read only zorglub
+                                                                    *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+create global temporary table agb_w (a number) on commit preserve rows zorglub
+                                                                       *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+@@@
+create table agb_w (a number) tablespace users zorglub
+                                               *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+@@@
+create unique index agb_i2 on agb_t(id,d) tablespace users zorglub
+                                                           *
+ERROR at line 1:
+ORA-02158: invalid CREATE INDEX option
+
+
+@@@
+create database link agb_l connect to a identified by b using 'x' zorglub
+                                                                  *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+create materialized view agb_m as select 1 x from dual zorglub zorglub
+                                                               *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+drop database link agb_l zorglub
+                         *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+noaudit select on agb_t zorglub
+                        *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+analyze table agb_t validate structure zorglub
+                                       *
+ERROR at line 1:
+ORA-01490: invalid ANALYZE command
+
+
+@@@
+set constraints all immediate zorglub
+                              *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+set constraint all deferred zorglub
+                            *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+merge into agb_t a using dual on (1=0) when matched then update set d='a' zorglub
+                                                                          *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+with x as (select 1 a from dual) select * from x zorglub zorglub
+                                                         *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+create pfile='/tmp/agb.ora' from spfile zorglub
+                                        *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+savepoint
+*
+ERROR at line 1:
+ORA-03001: unimplemented feature
+
+
+@@@
+comment on column agb_t.d is 'a' zorglub
+                                 *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+
+Session altered.
+
+
+Table dropped.
+
+drop table agb_u purge
+           *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+drop table agb_w purge
+           *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+View dropped.
+
+
+Sequence dropped.
+
+drop role agb_r2
+          *
+ERROR at line 1:
+ORA-01919: role 'AGB_R2' does not exist
+
+
+drop role agb_r
+          *
+ERROR at line 1:
+ORA-01919: role 'AGB_R' does not exist
+
+
+drop synonym agb_y
+             *
+ERROR at line 1:
+ORA-01434: private synonym to be dropped does not exist
+
+

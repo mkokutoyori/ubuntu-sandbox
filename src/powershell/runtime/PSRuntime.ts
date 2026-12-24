@@ -596,7 +596,7 @@ export class PSRuntime {
       return;
     }
     if (result instanceof Date) {
-      this.outputLines.push(displayedDate(result));
+      this.outputLines.push('', displayedDate(result), '');
       return;
     }
     const items = Array.isArray(result) ? result as PSValue[] : [result];

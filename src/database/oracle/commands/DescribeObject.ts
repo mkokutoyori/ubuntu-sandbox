@@ -5,6 +5,8 @@ import { identifierNamed, objectNameParts } from './SqlPlusObjectName';
 import { writtenName } from '../naming/QuotedNames';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { dictionaryColumns, relationColumns, type DescribedColumn } from './RelationColumns';
+import { describedType, typeRefText } from './DescribedType';
+import { builtinPackageSpec } from '../packages/BuiltinPackageSpecs';
 
 export interface DescribedArgument {
   readonly name: string;
@@ -64,19 +66,38 @@ function describedAsStored(
   const columns = relationColumns(db, executor, schema, name);
   if (columns !== null) return { kind: 'columns', columns };
 
+  const displayed = (subprogram: { readonly returnType?: string; readonly parameters: readonly DescribedArgument[] }): { returnType?: string; parameters: DescribedArgument[] } => {
+    const columnsOf = (relation: string): readonly DescribedColumn[] => {
+      const path = relation.split('.');
+      const table = path[path.length - 1];
+      const owner = path.length > 1 ? path[0] : currentSchema;
+      return relationColumns(db, executor, owner, table) ?? relationColumns(db, executor, 'SYS', table) ?? [];
+    };
+    const plain = (declared: string): string => {
+      const subtype = db.packageSubtype(currentSchema, declared);
+      return subtype === undefined ? declared : typeRefText(subtype);
+    };
+    return {
+      ...(subprogram.returnType !== undefined ? { returnType: describedType(plain(subprogram.returnType), columnsOf) } : {}),
+      parameters: subprogram.parameters.map(parameter => ({ ...parameter, dataType: describedType(plain(parameter.dataType), columnsOf) })),
+    };
+  };
+
   const unit = db.getStoredUnit(schema, name) ?? db.getStoredUnit('SYS', name);
   if (unit) {
     const members = unit.type === 'PACKAGE' ? db.describePackage(unit.schema, unit.name) : undefined;
-    if (members) return { kind: 'package', members };
+    if (members) return { kind: 'package', members: members.map(member => ({ ...member, ...displayed(member) })) };
     return {
       kind: 'unit',
       type: unit.type,
       name: unit.name,
       typed: objectName.trim(),
-      ...(unit.returnType !== undefined ? { returnType: unit.returnType } : {}),
-      parameters: unit.parameters.map((parameter) => ({
-        name: parameter.name, dataType: parameter.dataType, mode: parameter.mode, hasDefault: Boolean(parameter.defaultValue),
-      })),
+      ...displayed({
+        ...(unit.returnType !== undefined ? { returnType: unit.returnType } : {}),
+        parameters: unit.parameters.map((parameter) => ({
+          name: parameter.name, dataType: parameter.dataType, mode: parameter.mode, hasDefault: Boolean(parameter.defaultValue),
+        })),
+      }),
     };
   }
 
@@ -93,6 +114,12 @@ function describedAsStored(
         ...(attribute.scale !== null ? { scale: attribute.scale } : {}),
       })),
     };
+  }
+
+  const builtin = builtinPackageSpec(name);
+  if (builtin !== null && (parts.length === 1 ? schema === 'SYS' || builtin.hasPublicSynonym : schema === 'SYS')
+    && db.catalog.canDescribeSysPackage(executor?.getContext().currentUser ?? currentSchema, name, builtin.grantees)) {
+    return { kind: 'package', members: builtin.members };
   }
 
   if (db.storage.getSequence(schema, name)) return { kind: 'sequence' };

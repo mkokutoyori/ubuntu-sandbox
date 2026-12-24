@@ -71,13 +71,13 @@ allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=386 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
-input archived log thread=1 sequence=17 RECID=16 STAMP=1254590149
+input archived log thread=1 sequence=17 RECID=16 STAMP=1254590252
 channel ORA_DISK_1: starting piece 1 at 13-JAN-27
 channel ORA_DISK_1: finished piece 1 at 13-JAN-27
-piece handle=/sauvegardes/ORCL_20270113_365cf1m5_1_1.bkp tag=TAG20270113T171549 comment=NONE
+piece handle=/sauvegardes/ORCL_20270113_365cf1pc_1_1.bkp tag=TAG20270113T171732 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 channel ORA_DISK_1: deleting archived log(s)
-archived log file name=/u01/app/oracle/archivelog/1_17_1252283503.dbf RECID=16 STAMP=1254590149
+archived log file name=/u01/app/oracle/archivelog/1_17_1252283503.dbf RECID=16 STAMP=1254590252
 Finished backup at 13-JAN-27
 
 Starting backup at 13-JAN-27
@@ -85,7 +85,7 @@ using channel ORA_DISK_1
 skipping datafile 6; already backed up 2 time(s)
 channel ORA_DISK_1: starting incremental level 1 datafile backup set
 [... 24 lignes omises ...]
-archived log file name=/u01/app/oracle/archivelog/1_18_1252283503.dbf RECID=17 STAMP=1254590151
+archived log file name=/u01/app/oracle/archivelog/1_18_1252283503.dbf RECID=17 STAMP=1254590254
 Finished backup at 13-JAN-27
 
 Starting Control File and SPFILE Autobackup at 13-JAN-27
@@ -122,7 +122,7 @@ channel ORA_DISK_1: SID=389 device type=DISK
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of backup command at 01/13/2027 17:15:53
+RMAN-03002: failure of backup command at 01/13/2027 17:17:36
 RMAN-20201: datafile not found in the recovery catalog
 RMAN-06010: error while looking up datafile: 99
 
@@ -159,7 +159,7 @@ RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
 RMAN-00558: error encountered while parsing input commands
-RMAN-01009: syntax error: found "identifier": expecting one of: "application, archivelog, as, auxiliary, backuppiece, backupset, backup, channel, check, consistent, controlfilecopy, copies, copy, cumulative, current, database, database root, datafilecopy, datafile, datapump, datapump backup, db_file_name_convert, db_recovery_file_dest, device, diskratio, duration, filesperset, force, format, for, from, full, incremental, keep, maxsetsize, nochecksum, noexclude, nokeep, not, passwordfile, pluggable, pool, proxy, raftlog, recovery, reuse, section, skip offline, skip readonly, skipinaccessible, spfile, tablespace, tag, to, unplug into, validate, xml backup, "
+RMAN-01009: syntax error: found "identifier": expecting one of: "application, archivelog, as, auxiliary, backuppiece, backupset, backup, channel, check, consistent, controlfilecopy, copies, copy, cumulative, current, database, database root, datafilecopy, datafile, datapump, db_file_name_convert, db_recovery_file_dest, device, diskratio, duration, filesperset, force, format, for, from, full, incremental, keep, maxsetsize, nochecksum, noexclude, nokeep, not, passwordfile, pluggable, pool, proxy, recovery, reuse, section, skipoffline, skip readonly, skipinaccessible, spfile, tablespace, tag, to, validate, ("
 RMAN-01008: the bad identifier was: DATABSE
 RMAN-01007: at line 1 column 8 file: /home/oracle/rman/faute.rman
 
@@ -218,11 +218,24 @@ Six variables, pas une de plus. Un `PATH` réduit à `/usr/bin:/bin`, un shell `
 Et si j'écris quand même `rman target / cmdfile=…` directement dans la crontab ?
 :::
 
-Sur un vrai serveur Oracle, `rman` n'est ni dans `/usr/bin` ni dans `/bin` : le shell de cron répond `rman: not found`, et la sauvegarde n'a jamais lieu. Et même trouvé, RMAN ne saurait pas à quelle base `target /` doit se connecter, faute d'`ORACLE_SID`. C'est l'erreur classique de la première sauvegarde planifiée : la commande marche parfaitement quand on la tape, et jamais la nuit.
+Essayons, le script et le journal sont prêts :
 
-::: info
-Le simulateur est plus indulgent que Linux sur ce point : il trouve `rman` même quand le `PATH` ne le contient pas. Ne comptez pas sur cette indulgence, un vrai serveur ne l'aura pas. Faites comme si de rien n'était, et préparez l'environnement vous-même.
-:::
+```console
+oracle@srv-ora:~$ echo '* * * * * rman target / cmdfile=/home/oracle/rman/nuit.rman > /home/oracle/logs/direct.txt 2>&1' | crontab -
+oracle@srv-ora:~$ crontab -l
+* * * * * rman target / cmdfile=/home/oracle/rman/nuit.rman > /home/oracle/logs/direct.txt 2>&1
+```
+
+On laisse passer une minute, puis on lit ce que la tâche a écrit :
+
+```console
+oracle@srv-ora:~$ cat /home/oracle/logs/direct.txt
+/bin/sh: 1: rman: not found
+oracle@srv-ora:~$ rm /home/oracle/logs/direct.txt
+oracle@srv-ora:~$ crontab -r
+```
+
+`rman` n'est ni dans `/usr/bin` ni dans `/bin` : le shell de cron ne le trouve pas, et la sauvegarde n'a jamais lieu. Écrire le chemin complet ne suffirait pas : sans `ORACLE_HOME`, RMAN ne trouve pas ses fichiers de messages et s'arrête aussitôt ; sans `ORACLE_SID`, il ne sait pas à quelle base `target /` doit se connecter et répond `ORA-12162`. C'est l'erreur classique de la première sauvegarde planifiée : la commande marche parfaitement quand on la tape, et jamais la nuit.
 
 La solution est un petit script shell, une « enveloppe », qui prépare l'environnement avant d'appeler RMAN :
 
@@ -262,21 +275,22 @@ Il ne reste plus qu'à attendre 2 h 30. Dans le simulateur, inutile de veiller :
 
 ```console
 oracle@srv-ora:~$ date
-Thu Jan 14 08:16:57 UTC 2027
+Thu Jan 14 08:19:42 UTC 2027
 oracle@srv-ora:~$ ls -l /home/oracle/logs
 total 16
--rw-r--r-- 1 oracle oinstall  837 Jan 13 17:15 casse.log
--rw-r--r-- 1 oracle oinstall  100 Jan 13 17:16 env_cron.txt
+-rw-r--r-- 1 oracle oinstall  837 Jan 13 17:17 casse.log
+-rw-r--r-- 1 oracle oinstall  100 Jan 13 17:18 env_cron.txt
 -rw-r--r-- 1 oracle oinstall 3182 Jan 14 02:30 nuit_20270114.log
--rw-r--r-- 1 oracle oinstall 3182 Jan 13 17:15 nuit.log
+-rw-r--r-- 1 oracle oinstall 3182 Jan 13 17:17 nuit.log
 ```
 
 Un journal daté du jour est apparu, écrit à 2 h 30. Côté système, cron a laissé sa trace dans `/var/log/syslog` :
 
 ```console
 root@srv-ora:~# grep CRON /var/log/syslog | grep oracle | tail -3
-Jan 13 17:16:50 srv-ora CRON[661]: (oracle) CMD (env > /home/oracle/logs/env_cron.txt)
-Jan 14 02:30:50 srv-ora CRON[707]: (oracle) CMD (/home/oracle/rman/nuit.sh)
+Jan 13 17:18:01 srv-ora CRON[756]: (oracle) CMD (env > /home/oracle/logs/env_cron.txt)
+Jan 13 17:19:01 srv-ora CRON[762]: (oracle) CMD (rman target / cmdfile=/home/oracle/rman/nuit.rman > /home/oracle/logs/direct.txt 2>&1)
+Jan 14 02:30:01 srv-ora CRON[833]: (oracle) CMD (/home/oracle/rman/nuit.sh)
 ```
 
 La dernière ligne, `CMD`, dit que la tâche d'`oracle` a été lancée à 2 h 30. Elle ne dit pas si elle a réussi : pour cron, le travail est fait dès que la commande est partie. Pas de message de `logger` non plus, c'est bon signe. La réponse définitive est dans le journal :
@@ -313,12 +327,12 @@ SQL> SELECT recid, parent_recid, row_level, operation, status, object_type,
 
      RECID PARENT_RECID  ROW_LEVEL OPERATION                         STATUS    OBJECT_TYPE DEBUT
 ---------- ------------ ---------- --------------------------------- --------- ----------- --------
-       289                       0 RMAN                              COMPLETED             02:30:50
-       290          289          1 BACKUP                            COMPLETED ARCHIVELOG  02:30:50
-       291          289          1 BACKUP                            COMPLETED DB INCR     02:30:51
-       292          289          1 BACKUP                            COMPLETED ARCHIVELOG  02:30:52
-       293          289          1 CONTROL FILE AND SPFILE AUTOBACK  COMPLETED             02:30:53
-       294          289          1 DELETE OBSOLETE                   COMPLETED             02:30:54
+       289                       0 RMAN                              COMPLETED             02:30:01
+       290          289          1 BACKUP                            COMPLETED ARCHIVELOG  02:30:01
+       291          289          1 BACKUP                            COMPLETED DB INCR     02:30:02
+       292          289          1 BACKUP                            COMPLETED ARCHIVELOG  02:30:03
+       293          289          1 CONTROL FILE AND SPFILE AUTOBACK  COMPLETED             02:30:04
+       294          289          1 DELETE OBSOLETE                   COMPLETED             02:30:05
 
 6 rows selected.
 ```
@@ -357,10 +371,10 @@ SQL> SELECT recid, row_type, operation, status, TO_CHAR(start_time, 'DD/MM HH24:
 
      RECID ROW_TYPE OPERATION STATUS                DEBUT
 ---------- -------- --------- --------------------- -----------
-       260 SESSION  RMAN      COMPLETED WITH ERRORS 13/01 17:15
-       261 COMMAND  VALIDATE  FAILED                13/01 17:15
-       287 SESSION  RMAN      COMPLETED WITH ERRORS 13/01 17:15
-       288 COMMAND  BACKUP    FAILED                13/01 17:15
+       260 SESSION  RMAN      COMPLETED WITH ERRORS 13/01 17:17
+       261 COMMAND  VALIDATE  FAILED                13/01 17:17
+       287 SESSION  RMAN      COMPLETED WITH ERRORS 13/01 17:17
+       288 COMMAND  BACKUP    FAILED                13/01 17:17
 ```
 
 Quatre lignes, qui vont par paires. Les deux premières datent du chapitre 13 : c'est le `VALIDATE BACKUPSET 98` qui avait buté sur la pièce abîmée. Les deux suivantes sont celles de `casse.rman`. Dans chaque paire, la commande est `FAILED`, ce qui n'étonne personne. Mais la session, elle, est `COMPLETED WITH ERRORS` : RMAN est allé au bout de son travail, normalement, en rencontrant une erreur en chemin. Une session entière `FAILED`, c'est une session qui n'a pas pu finir, parce qu'on l'a tuée ou que la machine s'est arrêtée sous elle.
@@ -417,11 +431,11 @@ SQL> SELECT session_key, command_id, input_type, status,
 
 SESSION_KEY COMMAND_ID          INPUT_TYPE    STATUS    LU       ECRIT    DUREE
 ----------- ------------------- ------------- --------- -------- -------- --------
-        254 2027-01-13T17:15:21 DB FULL       COMPLETED 1.71G    0.00K    00:00:00
-        264 2027-01-13T17:15:21 DB INCR       COMPLETED 1.69G    1.32G    00:00:28
-        281 2027-01-13T17:15:49 DB INCR       COMPLETED 1.69G    989.91K  00:00:04
-        287 2027-01-13T17:15:53 DATAFILE FULL FAILED    0.00K    0.00K    00:00:00
-        289 2027-01-14T02:30:50 DB INCR       COMPLETED 1.69G    989.91K  00:00:04
+        254 2027-01-13T17:17:00 DB FULL       COMPLETED 1.71G    0.00K    00:00:02
+        264 2027-01-13T17:17:02 DB INCR       COMPLETED 1.69G    1.32G    00:00:28
+        281 2027-01-13T17:17:32 DB INCR       COMPLETED 1.69G    989.91K  00:00:04
+        287 2027-01-13T17:17:36 DATAFILE FULL FAILED    0.00K    0.00K    00:00:00
+        289 2027-01-14T02:30:01 DB INCR       COMPLETED 1.69G    989.91K  00:00:04
 ```
 
 C'est la vue que les administrateurs consultent le matin, café en main :
@@ -467,7 +481,7 @@ SQL> SELECT recid, row_level, operation, command_id
 
      RECID  ROW_LEVEL OPERATION                         COMMAND_ID
 ---------- ---------- --------------------------------- -------------------
-       295          0 RMAN                              2027-01-14T08:16:58
+       295          0 RMAN                              2027-01-14T08:19:43
        296          1 BACKUP                            nuit
        297          1 BACKUP                            nuit
        298          1 BACKUP                            nuit
@@ -554,7 +568,7 @@ Nous sommes jeudi matin. Laissons passer les nuits jusqu'à lundi matin :
 
 ```console
 oracle@srv-ora:~$ date
-Mon Jan 18 08:17:46 UTC 2027
+Mon Jan 18 08:20:31 UTC 2027
 oracle@srv-ora:~$ ls /home/oracle/logs
 casse.log	       env_cron.txt	  nuit_20270115.log  nuit_20270118.log
 dimanche_20270117.log  nuit_20270114.log  nuit_20270116.log  nuit.log

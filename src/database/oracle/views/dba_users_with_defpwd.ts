@@ -13,8 +13,8 @@ import { registerView } from './registry';
 
 /** Canonical default passwords shipped by Oracle (CPU October 2012). */
 const DEFAULT_PASSWORDS: Record<string, string> = {
-  SYS: 'oracle', SYSTEM: 'oracle', DBSNMP: 'dbsnmp',
-  SCOTT: 'tiger', HR: 'hr', OE: 'oe', SH: 'sh', IX: 'ix', PM: 'pm', BI: 'bi',
+  DBSNMP: 'dbsnmp',
+  SCOTT: 'tiger', HR: 'hr', OE: 'oe', SH: 'sh', IX: 'ix', PM: 'pm',
   OUTLN: 'outln', XDB: 'xdb', WMSYS: 'wmsys', ANONYMOUS: 'anonymous',
   CTXSYS: 'ctxsys', MDSYS: 'mdsys', OLAPSYS: 'olapsys',
   FCUBSLIVE: 'fcubs', APPQOSSYS: 'appqossys',

@@ -12,6 +12,7 @@
  * canonical ORCL/OPEN defaults so RMAN remains usable on a plain device.
  */
 
+import { MS_PER_DAY } from '../core/completedTime';
 import type { StandbyCriterion } from '@/database/oracle/dataguard/StandbyContact';
 import type { FlashbackTarget } from '@/database/oracle/OracleInstance';
 import { declaredBytesOfImage } from '@/database/oracle/storage/OracleFileSize';
@@ -41,7 +42,8 @@ import type { OnlineRedoLog } from '@/database/oracle/OracleInstance';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import type { RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/oracle/events';
 import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '@/database/oracle/security/types';
-import { getOracleDatabase } from '@/terminal/commands/database';
+import { getOracleDatabase, localOracleDatabase } from '@/terminal/commands/database';
+import { localInstanceNamedBy, type LocalInstance } from '@/database/oracle/client/LocalInstance';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, parameterFilePath } from '@/database/oracle/OracleConfig';
 import { dataColumnsOf, type SessionDisplay } from '@/database/oracle/commands/QueryResultRenderer';
 import { describeObject } from '@/database/oracle/commands/DescribeObject';
@@ -238,9 +240,9 @@ export class LinuxRmanContext implements IRmanOracleContext {
     session.close();
   }
 
-  static forDevice(device: Equipment, launchingUser?: string): LinuxRmanContext {
+  static forDevice(device: Equipment, launchingUser?: string, instance: LocalInstance = localInstanceNamedBy(undefined)): LinuxRmanContext {
     const oracle = (() => {
-      try { return getOracleDatabase((device as { id?: string }).id ?? ''); }
+      try { return localOracleDatabase((device as { id?: string }).id ?? '', instance); }
       catch { return null; }
     })();
     return new LinuxRmanContext(device, oracle, null, launchingUser);
@@ -880,6 +882,18 @@ export class LinuxRmanContext implements IRmanOracleContext {
       payload: {
         deviceId: (this._device as { id?: string }).id ?? '', sid: oracle.instance.config.sid,
         line: { ...line, recid, stamp: oracle.instance.stampAt(this.hostNowMs()) },
+      },
+    });
+  }
+
+  expireRmanOutput(keptDays: number): void {
+    const oracle = this._oracle;
+    if (!oracle) return;
+    oracle.instance.getBus().publish({
+      topic: 'oracle.rman.output.expired',
+      payload: {
+        deviceId: (this._device as { id?: string }).id ?? '', sid: oracle.instance.config.sid,
+        beforeStamp: keptDays === 0 ? Number.MAX_SAFE_INTEGER : oracle.instance.stampAt(this.hostNowMs() - keptDays * MS_PER_DAY),
       },
     });
   }
