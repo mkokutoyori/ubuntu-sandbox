@@ -1,0 +1,2615 @@
+{
+  "version": 1,
+  "projectName": "Oracle de zero a heros - Hotel des Trois Sapins",
+  "exportedAt": "2026-12-24T12:09:30.730Z",
+  "devices": [
+    {
+      "id": "1798445100000-1",
+      "type": "switch-generic",
+      "name": "SW-HOTEL",
+      "x": 420,
+      "y": 120,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:01"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:02"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:03"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:04"
+        },
+        {
+          "name": "eth4",
+          "mac": "02:00:00:00:00:05"
+        },
+        {
+          "name": "eth5",
+          "mac": "02:00:00:00:00:06"
+        },
+        {
+          "name": "eth6",
+          "mac": "02:00:00:00:00:07"
+        },
+        {
+          "name": "eth7",
+          "mac": "02:00:00:00:00:08"
+        },
+        {
+          "name": "eth8",
+          "mac": "02:00:00:00:00:09"
+        },
+        {
+          "name": "eth9",
+          "mac": "02:00:00:00:00:0a"
+        },
+        {
+          "name": "eth10",
+          "mac": "02:00:00:00:00:0b"
+        },
+        {
+          "name": "eth11",
+          "mac": "02:00:00:00:00:0c"
+        },
+        {
+          "name": "eth12",
+          "mac": "02:00:00:00:00:0d"
+        },
+        {
+          "name": "eth13",
+          "mac": "02:00:00:00:00:0e"
+        },
+        {
+          "name": "eth14",
+          "mac": "02:00:00:00:00:0f"
+        },
+        {
+          "name": "eth15",
+          "mac": "02:00:00:00:00:10"
+        },
+        {
+          "name": "eth16",
+          "mac": "02:00:00:00:00:11"
+        },
+        {
+          "name": "eth17",
+          "mac": "02:00:00:00:00:12"
+        },
+        {
+          "name": "eth18",
+          "mac": "02:00:00:00:00:13"
+        },
+        {
+          "name": "eth19",
+          "mac": "02:00:00:00:00:14"
+        },
+        {
+          "name": "eth20",
+          "mac": "02:00:00:00:00:15"
+        },
+        {
+          "name": "eth21",
+          "mac": "02:00:00:00:00:16"
+        },
+        {
+          "name": "eth22",
+          "mac": "02:00:00:00:00:17"
+        },
+        {
+          "name": "eth23",
+          "mac": "02:00:00:00:00:18"
+        }
+      ]
+    },
+    {
+      "id": "1798445100000-2",
+      "type": "linux-server",
+      "name": "SRV-ORA",
+      "x": 120,
+      "y": 300,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:19",
+          "ipAddress": "192.168.60.10",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:1a"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:1b"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:1c"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "srv-ora",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "srv-ora\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBFp5MkzbErKiBn5o4cO7UiBmF3MC3+Ap7NNu2/quNtF1BXFFB+KLb0alUiGkE4opLQ5uhBP9U7vVwSP3TXD5Pq8= root@Server1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQRaeTJM2xKyogZ+aOHDu1IgZhdzAt/g\nKezTbtv6rjbRdQVxRQfii29GpVIhpBOKKS0OboQT/VO71cEj901w+T6vAAAAqG4nOpBuJz\nqQAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBFp5MkzbErKiBn5o\n4cO7UiBmF3MC3+Ap7NNu2/quNtF1BXFFB+KLb0alUiGkE4opLQ5uhBP9U7vVwSP3TXD5Pq\n8AAAAgb8mcFna5l5Y8Mea4GSJaNQdahZPq40theH6ISunuLwcAAAAMcm9vdEBTZXJ2ZXIx\nAQIDBA==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH7gTyzyiPr9xeqGsaDfkP8/RKVE39m3ooaCn3F0v9HR root@Server1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACB+4E8s8oj6/cXqhrGg35D/P0SlRN/Zt6KGgp9xdL/R0QAAAJDUeGsW1Hhr\nFgAAAAtzc2gtZWQyNTUxOQAAACB+4E8s8oj6/cXqhrGg35D/P0SlRN/Zt6KGgp9xdL/R0Q\nAAAECVbldh15R7HP4TujAZol7T+TcN2kMXPLrgYzNnxgobQn7gTyzyiPr9xeqGsaDfkP8/\nRKVE39m3ooaCn3F0v9HRAAAADHJvb3RAU2VydmVyMQE=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/hosts",
+          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tSRV-ORA\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tlocalhost ip6-localhost ip6-loopback\n192.168.60.10 srv-ora\n192.168.60.20 srv-appli\n192.168.60.30 srv-coffre\n192.168.60.100 pc-admin\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=3db8bdbd-ffa1-cca5-0fee-089e920ca5b9 / ext4 relatime,errors=remount-ro 0 1\nUUID=3ab8b904-cfc0-a977-f5c8-f25174905412 /boot ext4 defaults 0 2\nUUID=35b6728e-3b64-c823-cb27-3497109c3770 /u01 ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "622e0d9c2920a59daab5b19f50ecd50c\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 292
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [192.168.60.10/24]\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/postfix/main.cf",
+          "content": "# See /usr/share/postfix/main.cf.dist for a commented, more complete version\n\n\n# Debian specific:  Specifying a file name will cause the first\n# line of that file to be used as the name.  The Debian default\n# is /etc/mailname.\n#myorigin = /etc/mailname\n\nsmtpd_banner = $myhostname ESMTP $mail_name (Ubuntu)\nbiff = no\n\n# appending .domain is the MUA's job.\nappend_dot_mydomain = no\n\n# Uncomment the next line to generate \"delayed mail\" warnings\n#delay_warning_time = 4h\n\nreadme_directory = no\n\n# See http://www.postfix.org/COMPATIBILITY_README.html -- default to 3.6 on\n# fresh installs.\ncompatibility_level = 3.6\n\n\n\nsmtpd_relay_restrictions = permit_mynetworks permit_sasl_authenticated defer_unauth_destination\nmyhostname = Server1\nalias_maps = hash:/etc/aliases\nalias_database = hash:/etc/aliases\nmydestination = $myhostname, Server1, localhost.localdomain, , localhost\nrelayhost = \nmynetworks = 127.0.0.0/8 [::ffff:127.0.0.0]/104 [::1]/128\nmailbox_size_limit = 0\nrecipient_delimiter = +\ninet_interfaces = all\ninet_protocols = all\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/home/oracle/scripts/hotel_schema.sql",
+          "content": "SET ECHO OFF\nCREATE TABLESPACE hotel_data DATAFILE '/u01/app/oracle/oradata/ORCL/hotel01.dbf' SIZE 20M;\nCREATE USER hotel IDENTIFIED BY hotel DEFAULT TABLESPACE hotel_data QUOTA UNLIMITED ON hotel_data;\nGRANT CONNECT, RESOURCE, CREATE VIEW TO hotel;\nCREATE TABLE hotel.chambres (chambre_id NUMBER PRIMARY KEY, categorie VARCHAR2(12) NOT NULL, prix_nuit NUMBER(6,2) NOT NULL);\nCREATE TABLE hotel.clients (client_id NUMBER PRIMARY KEY, nom VARCHAR2(20) NOT NULL, courriel VARCHAR2(28), carte VARCHAR2(19));\nCREATE TABLE hotel.reservations (reservation_id NUMBER PRIMARY KEY, client_id NUMBER NOT NULL REFERENCES hotel.clients (client_id), chambre_id NUMBER NOT NULL REFERENCES hotel.chambres (chambre_id), arrivee DATE NOT NULL, nuits NUMBER(3) NOT NULL);\nCREATE TABLE hotel.factures (facture_id NUMBER PRIMARY KEY, reservation_id NUMBER NOT NULL REFERENCES hotel.reservations (reservation_id), montant NUMBER(8,2) NOT NULL, payee CHAR(1) NOT NULL);\nCREATE TABLE hotel.employes (employe_id NUMBER PRIMARY KEY, nom VARCHAR2(20) NOT NULL, service VARCHAR2(12) NOT NULL, salaire NUMBER(7,2) NOT NULL, compte VARCHAR2(12));\nEXIT\n",
+          "uid": 54321,
+          "gid": 54321,
+          "mode": 420
+        },
+        {
+          "path": "/home/oracle/scripts/hotel_donnees.sql",
+          "content": "SET ECHO OFF\nINSERT INTO hotel.chambres VALUES (101, 'SIMPLE', 68);\nINSERT INTO hotel.chambres VALUES (102, 'SIMPLE', 68);\nINSERT INTO hotel.chambres VALUES (103, 'DOUBLE', 92);\nINSERT INTO hotel.chambres VALUES (104, 'DOUBLE', 92);\nINSERT INTO hotel.chambres VALUES (201, 'DOUBLE', 98);\nINSERT INTO hotel.chambres VALUES (202, 'DOUBLE', 98);\nINSERT INTO hotel.chambres VALUES (203, 'FAMILLE', 135);\nINSERT INTO hotel.chambres VALUES (301, 'SUITE', 210);\nINSERT INTO hotel.clients VALUES (1, 'Anne Dupin', 'anne.dupin@exemple.fr', '4970-1012-3456-7890');\nINSERT INTO hotel.clients VALUES (2, 'Paul Roche', 'paul.roche@exemple.fr', '4970-2023-4567-8901');\nINSERT INTO hotel.clients VALUES (3, 'Ines Moreau', 'ines.moreau@exemple.fr', '4970-3034-5678-9012');\nINSERT INTO hotel.clients VALUES (4, 'Marc Lefort', 'marc.lefort@exemple.fr', '4970-4045-6789-0123');\nINSERT INTO hotel.clients VALUES (5, 'Sofia Rossi', 'sofia.rossi@exemple.it', '4970-5056-7890-1234');\nINSERT INTO hotel.clients VALUES (6, 'Jean Petit', 'jean.petit@exemple.fr', '4970-6067-8901-2345');\nINSERT INTO hotel.reservations VALUES (1, 1, 301, DATE '2026-12-24', 5);\nINSERT INTO hotel.reservations VALUES (2, 2, 103, DATE '2026-12-26', 2);\nINSERT INTO hotel.reservations VALUES (3, 3, 203, DATE '2026-12-27', 7);\nINSERT INTO hotel.reservations VALUES (4, 4, 101, DATE '2026-12-28', 1);\nINSERT INTO hotel.reservations VALUES (5, 5, 201, DATE '2026-12-28', 4);\nINSERT INTO hotel.reservations VALUES (6, 6, 102, DATE '2026-12-29', 2);\nINSERT INTO hotel.reservations VALUES (7, 1, 301, DATE '2027-02-13', 7);\nINSERT INTO hotel.reservations VALUES (8, 2, 104, DATE '2027-03-05', 2);\nINSERT INTO hotel.factures VALUES (1, 1, 1050, 'O');\nINSERT INTO hotel.factures VALUES (2, 2, 184, 'O');\nINSERT INTO hotel.factures VALUES (3, 3, 945, 'N');\nINSERT INTO hotel.factures VALUES (4, 4, 68, 'N');\nINSERT INTO hotel.factures VALUES (5, 5, 392, 'N');\nINSERT INTO hotel.employes VALUES (1, 'Odile Sapin', 'DIRECTION', 4200, 'ODILE');\nINSERT INTO hotel.employes VALUES (2, 'Karim Benali', 'RECEPTION', 2100, 'KARIM');\nINSERT INTO hotel.employes VALUES (3, 'Lucie Martin', 'COMPTA', 2600, 'LUCIE');\nINSERT INTO hotel.employes VALUES (4, 'Nadia Costa', 'RECEPTION', 2050, NULL);\nINSERT INTO hotel.employes VALUES (5, 'Bruno Faure', 'CUISINE', 2450, NULL);\nCOMMIT;\nEXIT\n",
+          "uid": 54321,
+          "gid": 54321,
+          "mode": 420
+        },
+        {
+          "path": "/home/oracle/scripts/hotel_comptes.sql",
+          "content": "SET ECHO OFF\nDROP USER hr CASCADE;\nDROP USER fcubslive CASCADE;\nCREATE USER odile IDENTIFIED BY sapin DEFAULT TABLESPACE users;\nGRANT CREATE SESSION, SELECT ANY TABLE TO odile;\nCREATE USER karim IDENTIFIED BY karim DEFAULT TABLESPACE users;\nGRANT CREATE SESSION, SELECT ANY TABLE, UPDATE ANY TABLE TO karim;\nCREATE USER lucie IDENTIFIED BY compta DEFAULT TABLESPACE users;\nGRANT CREATE SESSION, SELECT ANY TABLE TO lucie;\nCREATE USER tom IDENTIFIED BY tom DEFAULT TABLESPACE users;\nGRANT DBA TO tom;\nGRANT SELECT ON hotel.employes TO PUBLIC;\nEXIT\n",
+          "uid": 54321,
+          "gid": 54321,
+          "mode": 420
+        },
+        {
+          "path": "/var/lib/chrony/chrony.drift",
+          "content": "            0.000000       1000000.000000\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/u01/app/oracle/product/19c/dbhome_1/dbs/spfileORCL.ora",
+          "content": "ORCL.__data_transfer_cache_size=0\nORCL.__db_cache_size=314572800\nORCL.__inmemory_ext_roarea=0\nORCL.__inmemory_ext_rwarea=0\nORCL.__java_pool_size=0\nORCL.__large_pool_size=4194304\nORCL.__oracle_base='/u01/app/oracle'#ORACLE_BASE set from environment\nORCL.__pga_aggregate_target=134217728\nORCL.__sga_target=536870912\nORCL.__shared_io_pool_size=0\nORCL.__shared_pool_size=201326592\nORCL.__streams_pool_size=0\nORCL.__unified_pga_pool_size=0\n*.audit_file_dest='/u01/app/oracle/admin/ORCL/adump'\n*.audit_trail='DB'\n*.compatible='19.0.0'\n*.control_files='/u01/app/oracle/oradata/ORCL/control01.ctl','/u01/app/oracle/oradata/ORCL/control02.ctl'\n*.db_block_size=8192\n*.db_domain='localdomain'\n*.db_name='ORCL'\n*.db_recovery_file_dest_size=4G\n*.db_recovery_file_dest='/u01/app/oracle/fast_recovery_area'\n*.diagnostic_dest='/u01/app/oracle'\n*.dispatchers='(PROTOCOL=TCP) (SERVICE=ORCLXDB)'\n*.local_listener='(ADDRESS=(PROTOCOL=TCP)(HOST=localhost)(PORT=1521))'\n*.log_archive_dest_1='LOCATION=/u01/app/oracle/archivelog'\n*.nls_language='AMERICAN'\n*.nls_territory='AMERICA'\n*.open_cursors=300\n*.pga_aggregate_target=128M\n*.processes=300\n*.remote_login_passwordfile='EXCLUSIVE'\n*.sessions=472\n*.sga_target=512M\n*.undo_management='AUTO'\n*.undo_retention=900\n*.undo_tablespace='UNDOTBS1'\n",
+          "uid": 54321,
+          "gid": 54321,
+          "mode": 420
+        }
+      ],
+      "directories": [
+        {
+          "path": "/home/oracle/logs",
+          "uid": 54321,
+          "gid": 54321,
+          "mode": 493
+        },
+        {
+          "path": "/home/oracle/scripts",
+          "uid": 54321,
+          "gid": 54321,
+          "mode": 493
+        },
+        {
+          "path": "/tmp/.X11-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/tmp/.ICE-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/tmp/.XIM-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/tmp/.font-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/tmp/.Test-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/var/lib/systemd/pstore",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/var/lib/systemd/coredump",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/var/lib/dbus",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/var/lib/private",
+          "uid": 0,
+          "gid": 0,
+          "mode": 448
+        },
+        {
+          "path": "/var/cache/private",
+          "uid": 0,
+          "gid": 0,
+          "mode": 448
+        }
+      ],
+      "symlinks": [
+        {
+          "path": "/var/lib/dbus/machine-id",
+          "target": "/etc/machine-id",
+          "uid": 0,
+          "gid": 0
+        }
+      ],
+      "removedPaths": [
+        "/var/log/journal/b17544de305ea2d5ad6d64497f4e0c83"
+      ],
+      "linuxServices": [
+        {
+          "name": "apparmor",
+          "enabled": "enabled",
+          "active": false
+        },
+        {
+          "name": "systemd-journald-audit.socket",
+          "enabled": "static",
+          "active": false
+        },
+        {
+          "name": "systemd-journald-dev-log.socket",
+          "enabled": "static",
+          "active": false
+        },
+        {
+          "name": "systemd-journald.socket",
+          "enabled": "static",
+          "active": false
+        }
+      ],
+      "oracle": {
+        "users": [
+          {
+            "record": {
+              "username": "HOTEL",
+              "userId": 107,
+              "defaultTablespace": "HOTEL_DATA",
+              "temporaryTablespace": "TEMP",
+              "accountStatus": "OPEN",
+              "lockDate": null,
+              "expiryDate": null,
+              "created": "2026-12-28T08:05:00.000Z",
+              "profile": "DEFAULT",
+              "authenticationType": "PASSWORD"
+            },
+            "password": "hotel"
+          },
+          {
+            "record": {
+              "username": "ODILE",
+              "userId": 108,
+              "defaultTablespace": "USERS",
+              "temporaryTablespace": "TEMP",
+              "accountStatus": "OPEN",
+              "lockDate": null,
+              "expiryDate": null,
+              "created": "2026-12-28T08:05:00.000Z",
+              "profile": "DEFAULT",
+              "authenticationType": "PASSWORD"
+            },
+            "password": "sapin"
+          },
+          {
+            "record": {
+              "username": "KARIM",
+              "userId": 109,
+              "defaultTablespace": "USERS",
+              "temporaryTablespace": "TEMP",
+              "accountStatus": "OPEN",
+              "lockDate": null,
+              "expiryDate": null,
+              "created": "2026-12-28T08:05:00.000Z",
+              "profile": "DEFAULT",
+              "authenticationType": "PASSWORD"
+            },
+            "password": "karim"
+          },
+          {
+            "record": {
+              "username": "LUCIE",
+              "userId": 110,
+              "defaultTablespace": "USERS",
+              "temporaryTablespace": "TEMP",
+              "accountStatus": "OPEN",
+              "lockDate": null,
+              "expiryDate": null,
+              "created": "2026-12-28T08:05:00.000Z",
+              "profile": "DEFAULT",
+              "authenticationType": "PASSWORD"
+            },
+            "password": "compta"
+          },
+          {
+            "record": {
+              "username": "TOM",
+              "userId": 111,
+              "defaultTablespace": "USERS",
+              "temporaryTablespace": "TEMP",
+              "accountStatus": "OPEN",
+              "lockDate": null,
+              "expiryDate": null,
+              "created": "2026-12-28T08:05:00.000Z",
+              "profile": "DEFAULT",
+              "authenticationType": "PASSWORD"
+            },
+            "password": "tom"
+          }
+        ],
+        "droppedUsers": [
+          "HR",
+          "FCUBSLIVE"
+        ],
+        "tablespaces": [
+          {
+            "name": "HOTEL_DATA",
+            "number": 5,
+            "type": "PERMANENT",
+            "status": "ONLINE",
+            "datafiles": [
+              {
+                "path": "/u01/app/oracle/oradata/ORCL/hotel01.dbf",
+                "size": "20M",
+                "autoextend": false,
+                "creation": {
+                  "scn": 1000367,
+                  "timeMs": 1798445100000
+                },
+                "fileNo": 5
+              }
+            ],
+            "blockSize": 8192,
+            "logging": true,
+            "forceLogging": false,
+            "extentManagement": "LOCAL",
+            "segmentSpaceManagement": "AUTO",
+            "allocationType": "SYSTEM",
+            "bigfile": false,
+            "encrypted": false,
+            "flashbackOn": true,
+            "initialExtent": 65536,
+            "nextExtent": null,
+            "minExtentLength": 65536
+          }
+        ],
+        "quotas": [
+          {
+            "username": "HOTEL",
+            "tablespace": "HOTEL_DATA",
+            "maxBytes": -1
+          }
+        ],
+        "dump": {
+          "format": "ORACLE-SIM-DATAPUMP",
+          "version": 1,
+          "mode": "FULL",
+          "exportedAt": "2026-12-28T08:05:00.000Z",
+          "tables": [
+            {
+              "schema": "HOTEL",
+              "name": "CHAMBRES",
+              "columns": [
+                {
+                  "name": "CHAMBRE_ID",
+                  "dataType": {
+                    "name": "NUMBER",
+                    "baseType": "NUMERIC",
+                    "nullable": false
+                  },
+                  "ordinalPosition": 0
+                },
+                {
+                  "name": "CATEGORIE",
+                  "dataType": {
+                    "name": "VARCHAR2",
+                    "baseType": "VARCHAR",
+                    "precision": 12,
+                    "nullable": false
+                  },
+                  "ordinalPosition": 1
+                },
+                {
+                  "name": "PRIX_NUIT",
+                  "dataType": {
+                    "name": "NUMBER",
+                    "baseType": "NUMERIC",
+                    "precision": 6,
+                    "scale": 2,
+                    "nullable": false
+                  },
+                  "ordinalPosition": 2
+                }
+              ],
+              "constraints": [
+                {
+                  "name": "SYS_C010043",
+                  "type": "PRIMARY_KEY",
+                  "columns": [
+                    "CHAMBRE_ID"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true,
+                  "indexName": "SYS_C010043"
+                },
+                {
+                  "name": "SYS_C010041",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "CATEGORIE"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                },
+                {
+                  "name": "SYS_C010042",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "PRIX_NUIT"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                }
+              ],
+              "tablespace": "HOTEL_DATA",
+              "indexes": [
+                {
+                  "name": "SYS_C010043",
+                  "tableName": "CHAMBRES",
+                  "columns": [
+                    "CHAMBRE_ID"
+                  ],
+                  "unique": true,
+                  "tablespace": "HOTEL_DATA"
+                }
+              ],
+              "rows": [
+                [
+                  101,
+                  "SIMPLE",
+                  68
+                ],
+                [
+                  102,
+                  "SIMPLE",
+                  68
+                ],
+                [
+                  103,
+                  "DOUBLE",
+                  92
+                ],
+                [
+                  104,
+                  "DOUBLE",
+                  92
+                ],
+                [
+                  201,
+                  "DOUBLE",
+                  98
+                ],
+                [
+                  202,
+                  "DOUBLE",
+                  98
+                ],
+                [
+                  203,
+                  "FAMILLE",
+                  135
+                ],
+                [
+                  301,
+                  "SUITE",
+                  210
+                ]
+              ]
+            },
+            {
+              "schema": "HOTEL",
+              "name": "CLIENTS",
+              "columns": [
+                {
+                  "name": "CLIENT_ID",
+                  "dataType": {
+                    "name": "NUMBER",
+                    "baseType": "NUMERIC",
+                    "nullable": false
+                  },
+                  "ordinalPosition": 0
+                },
+                {
+                  "name": "NOM",
+                  "dataType": {
+                    "name": "VARCHAR2",
+                    "baseType": "VARCHAR",
+                    "precision": 20,
+                    "nullable": false
+                  },
+                  "ordinalPosition": 1
+                },
+                {
+                  "name": "COURRIEL",
+                  "dataType": {
+                    "name": "VARCHAR2",
+                    "baseType": "VARCHAR",
+                    "precision": 28,
+                    "nullable": true
+                  },
+                  "ordinalPosition": 2
+                },
+                {
+                  "name": "CARTE",
+                  "dataType": {
+                    "name": "VARCHAR2",
+                    "baseType": "VARCHAR",
+                    "precision": 19,
+                    "nullable": true
+                  },
+                  "ordinalPosition": 3
+                }
+              ],
+              "constraints": [
+                {
+                  "name": "SYS_C010045",
+                  "type": "PRIMARY_KEY",
+                  "columns": [
+                    "CLIENT_ID"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true,
+                  "indexName": "SYS_C010045"
+                },
+                {
+                  "name": "SYS_C010044",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "NOM"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                }
+              ],
+              "tablespace": "HOTEL_DATA",
+              "indexes": [
+                {
+                  "name": "SYS_C010045",
+                  "tableName": "CLIENTS",
+                  "columns": [
+                    "CLIENT_ID"
+                  ],
+                  "unique": true,
+                  "tablespace": "HOTEL_DATA"
+                }
+              ],
+              "rows": [
+                [
+                  1,
+                  "Anne Dupin",
+                  "anne.dupin@exemple.fr",
+                  "4970-1012-3456-7890"
+                ],
+                [
+                  2,
+                  "Paul Roche",
+                  "paul.roche@exemple.fr",
+                  "4970-2023-4567-8901"
+                ],
+                [
+                  3,
+                  "Ines Moreau",
+                  "ines.moreau@exemple.fr",
+                  "4970-3034-5678-9012"
+                ],
+                [
+                  4,
+                  "Marc Lefort",
+                  "marc.lefort@exemple.fr",
+                  "4970-4045-6789-0123"
+                ],
+                [
+                  5,
+                  "Sofia Rossi",
+                  "sofia.rossi@exemple.it",
+                  "4970-5056-7890-1234"
+                ],
+                [
+                  6,
+                  "Jean Petit",
+                  "jean.petit@exemple.fr",
+                  "4970-6067-8901-2345"
+                ]
+              ]
+            },
+            {
+              "schema": "HOTEL",
+              "name": "RESERVATIONS",
+              "columns": [
+                {
+                  "name": "RESERVATION_ID",
+                  "dataType": {
+                    "name": "NUMBER",
+                    "baseType": "NUMERIC",
+                    "nullable": false
+                  },
+                  "ordinalPosition": 0
+                },
+                {
+                  "name": "CLIENT_ID",
+                  "dataType": {
+                    "name": "NUMBER",
+                    "baseType": "NUMERIC",
+                    "nullable": false
+                  },
+                  "ordinalPosition": 1
+                },
+                {
+                  "name": "CHAMBRE_ID",
+                  "dataType": {
+                    "name": "NUMBER",
+                    "baseType": "NUMERIC",
+                    "nullable": false
+                  },
+                  "ordinalPosition": 2
+                },
+                {
+                  "name": "ARRIVEE",
+                  "dataType": {
+                    "name": "DATE",
+                    "baseType": "DATE",
+                    "nullable": false
+                  },
+                  "ordinalPosition": 3
+                },
+                {
+                  "name": "NUITS",
+                  "dataType": {
+                    "name": "NUMBER",
+                    "baseType": "NUMERIC",
+                    "precision": 3,
+                    "nullable": false
+                  },
+                  "ordinalPosition": 4
+                }
+              ],
+              "constraints": [
+                {
+                  "name": "SYS_C010050",
+                  "type": "PRIMARY_KEY",
+                  "columns": [
+                    "RESERVATION_ID"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true,
+                  "indexName": "SYS_C010050"
+                },
+                {
+                  "name": "SYS_C010046",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "CLIENT_ID"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                },
+                {
+                  "name": "SYS_C010051",
+                  "type": "FOREIGN_KEY",
+                  "columns": [
+                    "CLIENT_ID"
+                  ],
+                  "refTable": "CLIENTS",
+                  "refColumns": [
+                    "CLIENT_ID"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                },
+                {
+                  "name": "SYS_C010047",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "CHAMBRE_ID"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                },
+                {
+                  "name": "SYS_C010052",
+                  "type": "FOREIGN_KEY",
+                  "columns": [
+                    "CHAMBRE_ID"
+                  ],
+                  "refTable": "CHAMBRES",
+                  "refColumns": [
+                    "CHAMBRE_ID"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                },
+                {
+                  "name": "SYS_C010048",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "ARRIVEE"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                },
+                {
+                  "name": "SYS_C010049",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "NUITS"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                }
+              ],
+              "tablespace": "HOTEL_DATA",
+              "indexes": [
+                {
+                  "name": "SYS_C010050",
+                  "tableName": "RESERVATIONS",
+                  "columns": [
+                    "RESERVATION_ID"
+                  ],
+                  "unique": true,
+                  "tablespace": "HOTEL_DATA"
+                }
+              ],
+              "rows": [
+                [
+                  1,
+                  1,
+                  301,
+                  {
+                    "$date": "2026-12-24T00:00:00.000Z"
+                  },
+                  5
+                ],
+                [
+                  2,
+                  2,
+                  103,
+                  {
+                    "$date": "2026-12-26T00:00:00.000Z"
+                  },
+                  2
+                ],
+                [
+                  3,
+                  3,
+                  203,
+                  {
+                    "$date": "2026-12-27T00:00:00.000Z"
+                  },
+                  7
+                ],
+                [
+                  4,
+                  4,
+                  101,
+                  {
+                    "$date": "2026-12-28T00:00:00.000Z"
+                  },
+                  1
+                ],
+                [
+                  5,
+                  5,
+                  201,
+                  {
+                    "$date": "2026-12-28T00:00:00.000Z"
+                  },
+                  4
+                ],
+                [
+                  6,
+                  6,
+                  102,
+                  {
+                    "$date": "2026-12-29T00:00:00.000Z"
+                  },
+                  2
+                ],
+                [
+                  7,
+                  1,
+                  301,
+                  {
+                    "$date": "2027-02-13T00:00:00.000Z"
+                  },
+                  7
+                ],
+                [
+                  8,
+                  2,
+                  104,
+                  {
+                    "$date": "2027-03-05T00:00:00.000Z"
+                  },
+                  2
+                ]
+              ]
+            },
+            {
+              "schema": "HOTEL",
+              "name": "FACTURES",
+              "columns": [
+                {
+                  "name": "FACTURE_ID",
+                  "dataType": {
+                    "name": "NUMBER",
+                    "baseType": "NUMERIC",
+                    "nullable": false
+                  },
+                  "ordinalPosition": 0
+                },
+                {
+                  "name": "RESERVATION_ID",
+                  "dataType": {
+                    "name": "NUMBER",
+                    "baseType": "NUMERIC",
+                    "nullable": false
+                  },
+                  "ordinalPosition": 1
+                },
+                {
+                  "name": "MONTANT",
+                  "dataType": {
+                    "name": "NUMBER",
+                    "baseType": "NUMERIC",
+                    "precision": 8,
+                    "scale": 2,
+                    "nullable": false
+                  },
+                  "ordinalPosition": 2
+                },
+                {
+                  "name": "PAYEE",
+                  "dataType": {
+                    "name": "CHAR",
+                    "baseType": "CHAR",
+                    "precision": 1,
+                    "nullable": false
+                  },
+                  "ordinalPosition": 3
+                }
+              ],
+              "constraints": [
+                {
+                  "name": "SYS_C010056",
+                  "type": "PRIMARY_KEY",
+                  "columns": [
+                    "FACTURE_ID"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true,
+                  "indexName": "SYS_C010056"
+                },
+                {
+                  "name": "SYS_C010053",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "RESERVATION_ID"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                },
+                {
+                  "name": "SYS_C010057",
+                  "type": "FOREIGN_KEY",
+                  "columns": [
+                    "RESERVATION_ID"
+                  ],
+                  "refTable": "RESERVATIONS",
+                  "refColumns": [
+                    "RESERVATION_ID"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                },
+                {
+                  "name": "SYS_C010054",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "MONTANT"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                },
+                {
+                  "name": "SYS_C010055",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "PAYEE"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                }
+              ],
+              "tablespace": "HOTEL_DATA",
+              "indexes": [
+                {
+                  "name": "SYS_C010056",
+                  "tableName": "FACTURES",
+                  "columns": [
+                    "FACTURE_ID"
+                  ],
+                  "unique": true,
+                  "tablespace": "HOTEL_DATA"
+                }
+              ],
+              "rows": [
+                [
+                  1,
+                  1,
+                  1050,
+                  "O"
+                ],
+                [
+                  2,
+                  2,
+                  184,
+                  "O"
+                ],
+                [
+                  3,
+                  3,
+                  945,
+                  "N"
+                ],
+                [
+                  4,
+                  4,
+                  68,
+                  "N"
+                ],
+                [
+                  5,
+                  5,
+                  392,
+                  "N"
+                ]
+              ]
+            },
+            {
+              "schema": "HOTEL",
+              "name": "EMPLOYES",
+              "columns": [
+                {
+                  "name": "EMPLOYE_ID",
+                  "dataType": {
+                    "name": "NUMBER",
+                    "baseType": "NUMERIC",
+                    "nullable": false
+                  },
+                  "ordinalPosition": 0
+                },
+                {
+                  "name": "NOM",
+                  "dataType": {
+                    "name": "VARCHAR2",
+                    "baseType": "VARCHAR",
+                    "precision": 20,
+                    "nullable": false
+                  },
+                  "ordinalPosition": 1
+                },
+                {
+                  "name": "SERVICE",
+                  "dataType": {
+                    "name": "VARCHAR2",
+                    "baseType": "VARCHAR",
+                    "precision": 12,
+                    "nullable": false
+                  },
+                  "ordinalPosition": 2
+                },
+                {
+                  "name": "SALAIRE",
+                  "dataType": {
+                    "name": "NUMBER",
+                    "baseType": "NUMERIC",
+                    "precision": 7,
+                    "scale": 2,
+                    "nullable": false
+                  },
+                  "ordinalPosition": 3
+                },
+                {
+                  "name": "COMPTE",
+                  "dataType": {
+                    "name": "VARCHAR2",
+                    "baseType": "VARCHAR",
+                    "precision": 12,
+                    "nullable": true
+                  },
+                  "ordinalPosition": 4
+                }
+              ],
+              "constraints": [
+                {
+                  "name": "SYS_C010061",
+                  "type": "PRIMARY_KEY",
+                  "columns": [
+                    "EMPLOYE_ID"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true,
+                  "indexName": "SYS_C010061"
+                },
+                {
+                  "name": "SYS_C010058",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "NOM"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                },
+                {
+                  "name": "SYS_C010059",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "SERVICE"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                },
+                {
+                  "name": "SYS_C010060",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "SALAIRE"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                }
+              ],
+              "tablespace": "HOTEL_DATA",
+              "indexes": [
+                {
+                  "name": "SYS_C010061",
+                  "tableName": "EMPLOYES",
+                  "columns": [
+                    "EMPLOYE_ID"
+                  ],
+                  "unique": true,
+                  "tablespace": "HOTEL_DATA"
+                }
+              ],
+              "rows": [
+                [
+                  1,
+                  "Odile Sapin",
+                  "DIRECTION",
+                  4200,
+                  "ODILE"
+                ],
+                [
+                  2,
+                  "Karim Benali",
+                  "RECEPTION",
+                  2100,
+                  "KARIM"
+                ],
+                [
+                  3,
+                  "Lucie Martin",
+                  "COMPTA",
+                  2600,
+                  "LUCIE"
+                ],
+                [
+                  4,
+                  "Nadia Costa",
+                  "RECEPTION",
+                  2050,
+                  null
+                ],
+                [
+                  5,
+                  "Bruno Faure",
+                  "CUISINE",
+                  2450,
+                  null
+                ]
+              ]
+            }
+          ],
+          "users": [
+            {
+              "name": "SCOTT",
+              "password": "tiger",
+              "defaultTablespace": "USERS",
+              "temporaryTablespace": "TEMP",
+              "profile": "DEFAULT",
+              "sysPrivileges": [
+                "CREATE SESSION",
+                "CREATE TABLE",
+                "CREATE VIEW",
+                "CREATE SEQUENCE",
+                "UNLIMITED TABLESPACE"
+              ],
+              "roles": [
+                {
+                  "role": "CONNECT",
+                  "adminOption": false
+                },
+                {
+                  "role": "RESOURCE",
+                  "adminOption": false
+                }
+              ],
+              "quotas": []
+            },
+            {
+              "name": "HOTEL",
+              "password": "hotel",
+              "defaultTablespace": "HOTEL_DATA",
+              "temporaryTablespace": "TEMP",
+              "profile": "DEFAULT",
+              "sysPrivileges": [
+                "CREATE VIEW"
+              ],
+              "roles": [
+                {
+                  "role": "CONNECT",
+                  "adminOption": false
+                },
+                {
+                  "role": "RESOURCE",
+                  "adminOption": false
+                }
+              ],
+              "quotas": [
+                {
+                  "tablespace": "HOTEL_DATA",
+                  "maxBytes": -1
+                }
+              ]
+            }
+          ]
+        },
+        "droppedTables": [
+          {
+            "schema": "HR",
+            "name": "REGIONS"
+          },
+          {
+            "schema": "HR",
+            "name": "COUNTRIES"
+          },
+          {
+            "schema": "HR",
+            "name": "LOCATIONS"
+          },
+          {
+            "schema": "HR",
+            "name": "DEPARTMENTS"
+          },
+          {
+            "schema": "HR",
+            "name": "JOBS"
+          },
+          {
+            "schema": "HR",
+            "name": "EMPLOYEES"
+          },
+          {
+            "schema": "HR",
+            "name": "JOB_HISTORY"
+          },
+          {
+            "schema": "FCUBSLIVE",
+            "name": "STTM_CUSTOMER"
+          },
+          {
+            "schema": "FCUBSLIVE",
+            "name": "STTM_CUST_ACCOUNT"
+          },
+          {
+            "schema": "FCUBSLIVE",
+            "name": "STTB_ACCOUNT"
+          },
+          {
+            "schema": "FCUBSLIVE",
+            "name": "STTM_KYC_MASTER"
+          },
+          {
+            "schema": "FCUBSLIVE",
+            "name": "STTM_KYC_RETAIL"
+          },
+          {
+            "schema": "FCUBSLIVE",
+            "name": "SMTB_USER"
+          },
+          {
+            "schema": "FCUBSLIVE",
+            "name": "ACTB_HISTORY"
+          },
+          {
+            "schema": "FCUBSLIVE",
+            "name": "ACTB_ACCBAL_HISTORY"
+          },
+          {
+            "schema": "FCUBSLIVE",
+            "name": "CLTB_ACCOUNT_APPS_MASTER"
+          },
+          {
+            "schema": "FCUBSLIVE",
+            "name": "CLTB_ACCOUNT_SCHEDULES"
+          },
+          {
+            "schema": "FCUBSLIVE",
+            "name": "CYTB_RATES_HISTORY"
+          },
+          {
+            "schema": "FCUBSLIVE",
+            "name": "DETB_RTL_TELLER"
+          },
+          {
+            "schema": "FCUBSLIVE",
+            "name": "FBTB_TILL_TXN_DETAIL_HIST"
+          }
+        ],
+        "objects": [
+          {
+            "kind": "INDEX",
+            "owner": "HOTEL",
+            "name": "SYS_C010043",
+            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010043\" ON \"HOTEL\".\"CHAMBRES\" (\"CHAMBRE_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
+          },
+          {
+            "kind": "INDEX",
+            "owner": "HOTEL",
+            "name": "SYS_C010045",
+            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010045\" ON \"HOTEL\".\"CLIENTS\" (\"CLIENT_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
+          },
+          {
+            "kind": "INDEX",
+            "owner": "HOTEL",
+            "name": "SYS_C010050",
+            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010050\" ON \"HOTEL\".\"RESERVATIONS\" (\"RESERVATION_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
+          },
+          {
+            "kind": "INDEX",
+            "owner": "HOTEL",
+            "name": "SYS_C010056",
+            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010056\" ON \"HOTEL\".\"FACTURES\" (\"FACTURE_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
+          },
+          {
+            "kind": "INDEX",
+            "owner": "HOTEL",
+            "name": "SYS_C010061",
+            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010061\" ON \"HOTEL\".\"EMPLOYES\" (\"EMPLOYE_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
+          }
+        ],
+        "droppedObjects": [
+          {
+            "kind": "SEQUENCE",
+            "owner": "HR",
+            "name": "EMPLOYEES_SEQ"
+          },
+          {
+            "kind": "SEQUENCE",
+            "owner": "HR",
+            "name": "DEPARTMENTS_SEQ"
+          },
+          {
+            "kind": "SEQUENCE",
+            "owner": "HR",
+            "name": "LOCATIONS_SEQ"
+          },
+          {
+            "kind": "INDEX",
+            "owner": "HR",
+            "name": "SYS_C010000"
+          },
+          {
+            "kind": "INDEX",
+            "owner": "HR",
+            "name": "SYS_C010001"
+          },
+          {
+            "kind": "INDEX",
+            "owner": "HR",
+            "name": "SYS_C010003"
+          },
+          {
+            "kind": "INDEX",
+            "owner": "HR",
+            "name": "SYS_C010005"
+          },
+          {
+            "kind": "INDEX",
+            "owner": "HR",
+            "name": "SYS_C010007"
+          },
+          {
+            "kind": "INDEX",
+            "owner": "HR",
+            "name": "SYS_C010012"
+          },
+          {
+            "kind": "PROCEDURE",
+            "owner": "HR",
+            "name": "ADD_EMPLOYEE"
+          },
+          {
+            "kind": "FUNCTION",
+            "owner": "HR",
+            "name": "GET_EMPLOYEE_NAME"
+          }
+        ],
+        "grants": {
+          "system": {
+            "granted": [
+              {
+                "grantee": "HOTEL",
+                "privilege": "CREATE VIEW",
+                "grantable": false
+              },
+              {
+                "grantee": "ODILE",
+                "privilege": "CREATE SESSION",
+                "grantable": false
+              },
+              {
+                "grantee": "ODILE",
+                "privilege": "SELECT ANY TABLE",
+                "grantable": false
+              },
+              {
+                "grantee": "KARIM",
+                "privilege": "CREATE SESSION",
+                "grantable": false
+              },
+              {
+                "grantee": "KARIM",
+                "privilege": "SELECT ANY TABLE",
+                "grantable": false
+              },
+              {
+                "grantee": "KARIM",
+                "privilege": "UPDATE ANY TABLE",
+                "grantable": false
+              },
+              {
+                "grantee": "LUCIE",
+                "privilege": "CREATE SESSION",
+                "grantable": false
+              },
+              {
+                "grantee": "LUCIE",
+                "privilege": "SELECT ANY TABLE",
+                "grantable": false
+              },
+              {
+                "grantee": "TOM",
+                "privilege": "UNLIMITED TABLESPACE",
+                "grantable": false
+              }
+            ],
+            "revoked": [
+              {
+                "grantee": "HR",
+                "privilege": "CREATE SESSION",
+                "grantable": false
+              },
+              {
+                "grantee": "HR",
+                "privilege": "CREATE TABLE",
+                "grantable": false
+              },
+              {
+                "grantee": "HR",
+                "privilege": "CREATE VIEW",
+                "grantable": false
+              },
+              {
+                "grantee": "HR",
+                "privilege": "CREATE SEQUENCE",
+                "grantable": false
+              },
+              {
+                "grantee": "HR",
+                "privilege": "UNLIMITED TABLESPACE",
+                "grantable": false
+              },
+              {
+                "grantee": "FCUBSLIVE",
+                "privilege": "CREATE SESSION",
+                "grantable": false
+              },
+              {
+                "grantee": "FCUBSLIVE",
+                "privilege": "CREATE TABLE",
+                "grantable": false
+              },
+              {
+                "grantee": "FCUBSLIVE",
+                "privilege": "CREATE VIEW",
+                "grantable": false
+              },
+              {
+                "grantee": "FCUBSLIVE",
+                "privilege": "CREATE SEQUENCE",
+                "grantable": false
+              },
+              {
+                "grantee": "FCUBSLIVE",
+                "privilege": "UNLIMITED TABLESPACE",
+                "grantable": false
+              }
+            ]
+          },
+          "table": {
+            "granted": [
+              {
+                "grantee": "PUBLIC",
+                "privilege": "INHERIT PRIVILEGES",
+                "grantable": false,
+                "objectSchema": "SYS",
+                "objectName": "HOTEL",
+                "grantor": "HOTEL"
+              },
+              {
+                "grantee": "PUBLIC",
+                "privilege": "INHERIT PRIVILEGES",
+                "grantable": false,
+                "objectSchema": "SYS",
+                "objectName": "ODILE",
+                "grantor": "ODILE"
+              },
+              {
+                "grantee": "PUBLIC",
+                "privilege": "INHERIT PRIVILEGES",
+                "grantable": false,
+                "objectSchema": "SYS",
+                "objectName": "KARIM",
+                "grantor": "KARIM"
+              },
+              {
+                "grantee": "PUBLIC",
+                "privilege": "INHERIT PRIVILEGES",
+                "grantable": false,
+                "objectSchema": "SYS",
+                "objectName": "LUCIE",
+                "grantor": "LUCIE"
+              },
+              {
+                "grantee": "PUBLIC",
+                "privilege": "INHERIT PRIVILEGES",
+                "grantable": false,
+                "objectSchema": "SYS",
+                "objectName": "TOM",
+                "grantor": "TOM"
+              },
+              {
+                "grantee": "PUBLIC",
+                "privilege": "SELECT",
+                "grantable": false,
+                "objectSchema": "HOTEL",
+                "objectName": "EMPLOYES",
+                "grantor": "HOTEL"
+              }
+            ],
+            "revoked": []
+          },
+          "role": {
+            "granted": [
+              {
+                "grantee": "HOTEL",
+                "role": "CONNECT",
+                "adminOption": false
+              },
+              {
+                "grantee": "HOTEL",
+                "role": "RESOURCE",
+                "adminOption": false
+              },
+              {
+                "grantee": "TOM",
+                "role": "DBA",
+                "adminOption": false
+              }
+            ],
+            "revoked": [
+              {
+                "grantee": "HR",
+                "role": "CONNECT",
+                "adminOption": false
+              },
+              {
+                "grantee": "HR",
+                "role": "RESOURCE",
+                "adminOption": false
+              },
+              {
+                "grantee": "FCUBSLIVE",
+                "role": "CONNECT",
+                "adminOption": false
+              },
+              {
+                "grantee": "FCUBSLIVE",
+                "role": "RESOURCE",
+                "adminOption": false
+              }
+            ]
+          },
+          "column": {
+            "granted": [],
+            "revoked": []
+          }
+        },
+        "parameters": {
+          "memory": {},
+          "spfile": {
+            "sessions": "472",
+            "undo_management": "AUTO",
+            "undo_retention": "900"
+          }
+        },
+        "security": {
+          "passwords": {
+            "lastChanged": {
+              "$map": [
+                [
+                  "SYSTEM",
+                  {
+                    "$date": "2026-12-28T08:05:00.000Z"
+                  }
+                ],
+                [
+                  "HOTEL",
+                  {
+                    "$date": "2026-12-28T08:05:00.000Z"
+                  }
+                ],
+                [
+                  "ODILE",
+                  {
+                    "$date": "2026-12-28T08:05:00.000Z"
+                  }
+                ],
+                [
+                  "KARIM",
+                  {
+                    "$date": "2026-12-28T08:05:00.000Z"
+                  }
+                ],
+                [
+                  "LUCIE",
+                  {
+                    "$date": "2026-12-28T08:05:00.000Z"
+                  }
+                ],
+                [
+                  "TOM",
+                  {
+                    "$date": "2026-12-28T08:05:00.000Z"
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "oracleIdentity": {
+        "dbid": 1052093951,
+        "scn": 1000802,
+        "incarnations": [
+          {
+            "key": 1,
+            "resetScn": 1,
+            "resetTime": "2026-12-28T08:05:00.000Z",
+            "status": "CURRENT",
+            "priorKey": 0
+          }
+        ],
+        "archiveLogMode": false,
+        "forceLogging": false
+      }
+    },
+    {
+      "id": "1798445100000-3",
+      "type": "linux-server",
+      "name": "SRV-APPLI",
+      "x": 270,
+      "y": 300,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:1d",
+          "ipAddress": "192.168.60.20",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:1e"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:1f"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:20"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "srv-appli",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "srv-appli\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBCjXHYyXX/nY6RxHJfdtaGx+UOtoMYzbXGD23KTjf5+Q8mxb6b0wAaqTV1xRgLVq7C2TVok0ky2GnRXnEdczvxQ= root@Server2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQQo1x2Ml1/52OkcRyX3bWhsflDraDGM\n21xg9tyk43+fkPJsW+m9MAGqk1dcUYC1auwtk1aJNJMthp0V5xHXM78UAAAAqHIWPYJyFj\n2CAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBCjXHYyXX/nY6RxH\nJfdtaGx+UOtoMYzbXGD23KTjf5+Q8mxb6b0wAaqTV1xRgLVq7C2TVok0ky2GnRXnEdczvx\nQAAAAgVxLIPE5IIIA18M/wAO9yxNqQAy8XpDymSh460q8S4NYAAAAMcm9vdEBTZXJ2ZXIy\nAQIDBA==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJHg2kw3iLl7c5YncpyDUjyitN7LFGK+7eewD8TkKgEJ root@Server2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACCR4NpMN4i5e3OWJ3Kcg1I8orTeyxRivu3nsA/E5CoBCQAAAJCbB1TImwdU\nyAAAAAtzc2gtZWQyNTUxOQAAACCR4NpMN4i5e3OWJ3Kcg1I8orTeyxRivu3nsA/E5CoBCQ\nAAAEBl7U/mDljBkzS0avph0LtvoLAnCKaKwtdYfUKrwiFh2pHg2kw3iLl7c5YncpyDUjyi\ntN7LFGK+7eewD8TkKgEJAAAADHJvb3RAU2VydmVyMgE=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/hosts",
+          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tSRV-APPLI\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tlocalhost ip6-localhost ip6-loopback\n192.168.60.10 srv-ora\n192.168.60.20 srv-appli\n192.168.60.30 srv-coffre\n192.168.60.100 pc-admin\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=8f8ad5e2-0728-23db-64bc-fd6afb174273 / ext4 relatime,errors=remount-ro 0 1\nUUID=8e8ad44f-4c54-e565-4126-faebae2fa35b /boot ext4 defaults 0 2\nUUID=978d2111-5065-04e5-3383-4529c35b2854 /u01 ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "652e12553b2815658e9b84f655c15e13\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 292
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [192.168.60.20/24]\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/postfix/main.cf",
+          "content": "# See /usr/share/postfix/main.cf.dist for a commented, more complete version\n\n\n# Debian specific:  Specifying a file name will cause the first\n# line of that file to be used as the name.  The Debian default\n# is /etc/mailname.\n#myorigin = /etc/mailname\n\nsmtpd_banner = $myhostname ESMTP $mail_name (Ubuntu)\nbiff = no\n\n# appending .domain is the MUA's job.\nappend_dot_mydomain = no\n\n# Uncomment the next line to generate \"delayed mail\" warnings\n#delay_warning_time = 4h\n\nreadme_directory = no\n\n# See http://www.postfix.org/COMPATIBILITY_README.html -- default to 3.6 on\n# fresh installs.\ncompatibility_level = 3.6\n\n\n\nsmtpd_relay_restrictions = permit_mynetworks permit_sasl_authenticated defer_unauth_destination\nmyhostname = Server2\nalias_maps = hash:/etc/aliases\nalias_database = hash:/etc/aliases\nmydestination = $myhostname, Server2, localhost.localdomain, , localhost\nrelayhost = \nmynetworks = 127.0.0.0/8 [::ffff:127.0.0.0]/104 [::1]/128\nmailbox_size_limit = 0\nrecipient_delimiter = +\ninet_interfaces = all\ninet_protocols = all\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/lib/chrony/chrony.drift",
+          "content": "            0.000000       1000000.000000\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/opt/reservations/arrivees.sh",
+          "content": "#!/bin/bash\n# /opt/reservations/arrivees.sh : la liste des arrivees, affichee a la reception\nsqlplus -s hotel/hotel@srv-ora:1521/ORCL <<'SQL'\nSET LINESIZE 80 PAGESIZE 50\nSELECT c.nom, r.chambre_id, r.arrivee, r.nuits FROM reservations r JOIN clients c ON c.client_id = r.client_id WHERE r.arrivee >= DATE '2026-12-28' ORDER BY r.arrivee, r.chambre_id;\nSQL\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        }
+      ],
+      "directories": [
+        {
+          "path": "/tmp/.X11-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/tmp/.ICE-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/tmp/.XIM-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/tmp/.font-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/tmp/.Test-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/var/lib/systemd/pstore",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/var/lib/systemd/coredump",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/var/lib/dbus",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/var/lib/private",
+          "uid": 0,
+          "gid": 0,
+          "mode": 448
+        },
+        {
+          "path": "/var/cache/private",
+          "uid": 0,
+          "gid": 0,
+          "mode": 448
+        },
+        {
+          "path": "/opt/reservations",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        }
+      ],
+      "symlinks": [
+        {
+          "path": "/var/lib/dbus/machine-id",
+          "target": "/etc/machine-id",
+          "uid": 0,
+          "gid": 0
+        }
+      ],
+      "removedPaths": [
+        "/var/log/journal/2e3673de1e0bced1f0f63e1c86c8f7cf"
+      ],
+      "linuxServices": [
+        {
+          "name": "apparmor",
+          "enabled": "enabled",
+          "active": false
+        },
+        {
+          "name": "systemd-journald-audit.socket",
+          "enabled": "static",
+          "active": false
+        },
+        {
+          "name": "systemd-journald-dev-log.socket",
+          "enabled": "static",
+          "active": false
+        },
+        {
+          "name": "systemd-journald.socket",
+          "enabled": "static",
+          "active": false
+        }
+      ]
+    },
+    {
+      "id": "1798445100000-4",
+      "type": "linux-server",
+      "name": "SRV-COFFRE",
+      "x": 420,
+      "y": 300,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:21",
+          "ipAddress": "192.168.60.30",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:22"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:23"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:24"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "srv-coffre",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "srv-coffre\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBPOyqLkWlFzXxMu+JxacDWEmgjfaPKJGHUEyCQ87sP20GqjN2/gVxMAYJ+tTdYIbNBJunO4oENQmIP2+kVMV6Nc= root@Server3\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQTzsqi5FpRc18TLvicWnA1hJoI32jyi\nRh1BMgkPO7D9tBqozdv4FcTAGCfrU3WCGzQSbpzuKBDUJiD9vpFTFejXAAAAqGAxsIBgMb\nCAAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBPOyqLkWlFzXxMu+\nJxacDWEmgjfaPKJGHUEyCQ87sP20GqjN2/gVxMAYJ+tTdYIbNBJunO4oENQmIP2+kVMV6N\ncAAAAgfhdi3yodxHSvCLLpgZ71odKHSx4SloCsZ6q6uWPrwZgAAAAMcm9vdEBTZXJ2ZXIz\nAQIDBA==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGx5O1Uo8GuSQ1igUhhUkXTqiHEb7PIrOh9fJt+zQRA8 root@Server3\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACBseTtVKPBrkkNYoFIYVJF06ohxG+zyKzofXybfs0EQPAAAAJD2ZXyl9mV8\npQAAAAtzc2gtZWQyNTUxOQAAACBseTtVKPBrkkNYoFIYVJF06ohxG+zyKzofXybfs0EQPA\nAAAEAOzJOKtz8r0c8SlWM/mWKc7q8WyUYz0pKts3AGwvkCk2x5O1Uo8GuSQ1igUhhUkXTq\niHEb7PIrOh9fJt+zQRA8AAAADHJvb3RAU2VydmVyMwE=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/hosts",
+          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tSRV-COFFRE\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tlocalhost ip6-localhost ip6-loopback\n192.168.60.10 srv-ora\n192.168.60.20 srv-appli\n192.168.60.30 srv-coffre\n192.168.60.100 pc-admin\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=caa78953-d0f4-6429-a163-c3edd3e3d948 / ext4 relatime,errors=remount-ro 0 1\nUUID=cba78ae6-7633-8923-28c3-8dba2b8e34f0 /boot ext4 defaults 0 2\nUUID=5aaf27c8-6cc1-3efb-c9d3-dc1c120667a1 /u01 ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "642e10c217ceef25f5f3329440b82481\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 292
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [192.168.60.30/24]\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/postfix/main.cf",
+          "content": "# See /usr/share/postfix/main.cf.dist for a commented, more complete version\n\n\n# Debian specific:  Specifying a file name will cause the first\n# line of that file to be used as the name.  The Debian default\n# is /etc/mailname.\n#myorigin = /etc/mailname\n\nsmtpd_banner = $myhostname ESMTP $mail_name (Ubuntu)\nbiff = no\n\n# appending .domain is the MUA's job.\nappend_dot_mydomain = no\n\n# Uncomment the next line to generate \"delayed mail\" warnings\n#delay_warning_time = 4h\n\nreadme_directory = no\n\n# See http://www.postfix.org/COMPATIBILITY_README.html -- default to 3.6 on\n# fresh installs.\ncompatibility_level = 3.6\n\n\n\nsmtpd_relay_restrictions = permit_mynetworks permit_sasl_authenticated defer_unauth_destination\nmyhostname = Server3\nalias_maps = hash:/etc/aliases\nalias_database = hash:/etc/aliases\nmydestination = $myhostname, Server3, localhost.localdomain, , localhost\nrelayhost = \nmynetworks = 127.0.0.0/8 [::ffff:127.0.0.0]/104 [::1]/128\nmailbox_size_limit = 0\nrecipient_delimiter = +\ninet_interfaces = all\ninet_protocols = all\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/lib/chrony/chrony.drift",
+          "content": "            0.000000       1000000.000000\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        }
+      ],
+      "directories": [
+        {
+          "path": "/tmp/.X11-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/tmp/.ICE-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/tmp/.XIM-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/tmp/.font-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/tmp/.Test-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/var/lib/systemd/pstore",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/var/lib/systemd/coredump",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/var/lib/dbus",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/var/lib/private",
+          "uid": 0,
+          "gid": 0,
+          "mode": 448
+        },
+        {
+          "path": "/var/cache/private",
+          "uid": 0,
+          "gid": 0,
+          "mode": 448
+        }
+      ],
+      "symlinks": [
+        {
+          "path": "/var/lib/dbus/machine-id",
+          "target": "/etc/machine-id",
+          "uid": 0,
+          "gid": 0
+        }
+      ],
+      "removedPaths": [
+        "/var/log/journal/65ae255d8c49b4b5858bdaeb53d17dd8"
+      ],
+      "linuxServices": [
+        {
+          "name": "apparmor",
+          "enabled": "enabled",
+          "active": false
+        },
+        {
+          "name": "systemd-journald-audit.socket",
+          "enabled": "static",
+          "active": false
+        },
+        {
+          "name": "systemd-journald-dev-log.socket",
+          "enabled": "static",
+          "active": false
+        },
+        {
+          "name": "systemd-journald.socket",
+          "enabled": "static",
+          "active": false
+        }
+      ]
+    },
+    {
+      "id": "1798445100000-5",
+      "type": "linux-pc",
+      "name": "PC-VISITEUR",
+      "x": 570,
+      "y": 300,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:25",
+          "ipAddress": "192.168.60.66",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:26"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:27"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:28"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "pc-visiteur",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "pc-visiteur\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKiDynrkhPVcsr+aXk6lXU/fywLCuEC5oDjcry3u3XkRYr3cmQGL5hOffvMBGC4DjJE4+eLaikV101MHKdWQn9E= root@PC1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQSog8p65IT1XLK/ml5OpV1P38sCwrhA\nuaA43K8t7t15EWK93JkBi+YTn37zARguA4yROPni2opFddNTBynVkJ/RAAAAqA1WCxkNVg\nsZAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKiDynrkhPVcsr+a\nXk6lXU/fywLCuEC5oDjcry3u3XkRYr3cmQGL5hOffvMBGC4DjJE4+eLaikV101MHKdWQn9\nEAAAAhAKhURB3StAEmyN7LXGAhYHNgeKmTUJnEYUtOCwE3RPaeAAAACHJvb3RAUEMxAQID\nBAUGBw==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDzXWaGwsZYN2HpcHQitGYtgNJojwaj8mfvgcAmOaOCS root@PC1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACA811mhsLGWDdh6XB0IrRmLYDSaI8Go/Jn74HAJjmjgkgAAAJAtDNF7LQzR\newAAAAtzc2gtZWQyNTUxOQAAACA811mhsLGWDdh6XB0IrRmLYDSaI8Go/Jn74HAJjmjgkg\nAAAEBcYZg+iPPeQkH7LoN3N+2iWsP7rE61QZSCxIvbsSXz1TzXWaGwsZYN2HpcHQitGYtg\nNJojwaj8mfvgcAmOaOCSAAAACHJvb3RAUEMxAQIDBAU=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/hosts",
+          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tpc-visiteur\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tlocalhost ip6-localhost ip6-loopback\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=361babf3-1402-6fd1-5d02-df633926e606 / ext4 relatime,errors=remount-ro 0 1\nUUID=371bad86-cd9e-ab67-74f3-d48b8d5b2993 /boot ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "59f6ec6a089b4249d4dc3c0281acfd73\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 292
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [192.168.60.66/24]\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/var/lib/chrony/chrony.drift",
+          "content": "            0.000000       1000000.000000\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        }
+      ],
+      "directories": [
+        {
+          "path": "/tmp/.X11-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/tmp/.ICE-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/tmp/.XIM-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/tmp/.font-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/tmp/.Test-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/var/lib/systemd/pstore",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/var/lib/systemd/coredump",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/var/lib/dbus",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/var/lib/private",
+          "uid": 0,
+          "gid": 0,
+          "mode": 448
+        },
+        {
+          "path": "/var/cache/private",
+          "uid": 0,
+          "gid": 0,
+          "mode": 448
+        }
+      ],
+      "symlinks": [
+        {
+          "path": "/var/lib/dbus/machine-id",
+          "target": "/etc/machine-id",
+          "uid": 0,
+          "gid": 0
+        }
+      ],
+      "removedPaths": [
+        "/var/log/journal/f84977272ed9507d6267a66a3f6c117e"
+      ],
+      "linuxServices": [
+        {
+          "name": "apparmor",
+          "enabled": "enabled",
+          "active": false
+        },
+        {
+          "name": "systemd-journald-audit.socket",
+          "enabled": "static",
+          "active": false
+        },
+        {
+          "name": "systemd-journald-dev-log.socket",
+          "enabled": "static",
+          "active": false
+        },
+        {
+          "name": "systemd-journald.socket",
+          "enabled": "static",
+          "active": false
+        }
+      ]
+    },
+    {
+      "id": "1798445100000-6",
+      "type": "linux-pc",
+      "name": "PC-ADMIN",
+      "x": 720,
+      "y": 300,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:29",
+          "ipAddress": "192.168.60.100",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:2a"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:2b"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:2c"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "pc-admin",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "pc-admin\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAlk1pHyJX+o4zv2KpkZcsyTywwVQTE6R2u96C5HaXoO1eR+R2BBM/V9eRPFsjo1NIPNdeQJ9L5MnIkOOR0lvf4= root@PC2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQQJZNaR8iV/qOM79iqZGXLMk8sMFUEx\nOkdrveguR2l6DtXkfkdgQTP1fXkTxbI6NTSDzXXkCfS+TJyJDjkdJb3+AAAAqPc8CWP3PA\nljAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAlk1pHyJX+o4zv2\nKpkZcsyTywwVQTE6R2u96C5HaXoO1eR+R2BBM/V9eRPFsjo1NIPNdeQJ9L5MnIkOOR0lvf\n4AAAAhAL4hfV7dNF+TYagdt8XTSLNX7QgVeOK6xpxHHgdxDGC1AAAACHJvb3RAUEMyAQID\nBAUGBw==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICz6hpO6JcCBL6eIVD4kAtaUw3A90KMKS7jPZJbD5dH+ root@PC2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACAs+oaTuiXAgS+niFQ+JALWlMNwPdCjCku4z2SWw+XR/gAAAJB4VIh7eFSI\newAAAAtzc2gtZWQyNTUxOQAAACAs+oaTuiXAgS+niFQ+JALWlMNwPdCjCku4z2SWw+XR/g\nAAAECNWf0gmh6iu9785IL6P6+5Q5Dfe+bnsXhJ8aYvNFEdZyz6hpO6JcCBL6eIVD4kAtaU\nw3A90KMKS7jPZJbD5dH+AAAACHJvb3RAUEMyAQIDBAU=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/hosts",
+          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tPC-ADMIN\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tlocalhost ip6-localhost ip6-loopback\n192.168.60.10 srv-ora\n192.168.60.20 srv-appli\n192.168.60.30 srv-coffre\n192.168.60.100 pc-admin\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=26162e9c-d81d-bb37-b675-5e475627dd80 / ext4 relatime,errors=remount-ro 0 1\nUUID=29163355-7f07-b845-4e9b-0b20a476f9a6 /boot ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "58f6ead7ce254a6dd4421661f97b0b27\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 292
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [192.168.60.100/24]\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/var/lib/chrony/chrony.drift",
+          "content": "            0.000000       1000000.000000\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        }
+      ],
+      "directories": [
+        {
+          "path": "/tmp/.X11-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/tmp/.ICE-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/tmp/.XIM-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/tmp/.font-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/tmp/.Test-unix",
+          "uid": 0,
+          "gid": 0,
+          "mode": 1023
+        },
+        {
+          "path": "/var/lib/systemd/pstore",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/var/lib/systemd/coredump",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/var/lib/dbus",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/var/lib/private",
+          "uid": 0,
+          "gid": 0,
+          "mode": 448
+        },
+        {
+          "path": "/var/cache/private",
+          "uid": 0,
+          "gid": 0,
+          "mode": 448
+        }
+      ],
+      "symlinks": [
+        {
+          "path": "/var/lib/dbus/machine-id",
+          "target": "/etc/machine-id",
+          "uid": 0,
+          "gid": 0
+        }
+      ],
+      "removedPaths": [
+        "/var/log/journal/fca78d953324a74525a2293f3b7db51a"
+      ],
+      "linuxServices": [
+        {
+          "name": "apparmor",
+          "enabled": "enabled",
+          "active": false
+        },
+        {
+          "name": "systemd-journald-audit.socket",
+          "enabled": "static",
+          "active": false
+        },
+        {
+          "name": "systemd-journald-dev-log.socket",
+          "enabled": "static",
+          "active": false
+        },
+        {
+          "name": "systemd-journald.socket",
+          "enabled": "static",
+          "active": false
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "sourceDeviceId": "1798445100000-2",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1798445100000-1",
+      "targetInterfaceId": "eth1",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1798445100000-3",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1798445100000-1",
+      "targetInterfaceId": "eth2",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1798445100000-4",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1798445100000-1",
+      "targetInterfaceId": "eth3",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1798445100000-5",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1798445100000-1",
+      "targetInterfaceId": "eth4",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1798445100000-6",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1798445100000-1",
+      "targetInterfaceId": "eth5",
+      "type": "ethernet"
+    }
+  ]
+}
