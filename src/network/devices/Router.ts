@@ -35,6 +35,7 @@
  *   - SNMP-ready performance counters
  */
 
+import { espInUdp } from '../ipsec/EspInUdp';
 import { ikePayloadLength, ikePortFor } from '../ipsec/exchange/IkeWire';
 import { yieldWhenSliceIsSpent } from '@/events/CooperativeYield';
 import type { IkeRsaProvider } from '../ipsec/IPSecTypes';
@@ -3166,22 +3167,11 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       return;
     }
     // NAT-T: ESP-in-UDP on port 4500 (RFC 3948)
-    if (ipPkt.protocol === IP_PROTO_UDP && this.ipsecEngine) {
-      const udp = ipPkt.payload as UDPPacket;
-      if (udp && udp.type === 'udp' && udp.destinationPort === UDP_PORT_IKE_NAT_T) {
-        const esp = udp.payload as ESPPacket;
-        if (esp && esp.type === 'esp') {
-          // Reconstruct as ESP packet for IPSec processing
-          const espPkt: IPv4Packet = {
-            ...ipPkt,
-            protocol: IP_PROTO_ESP,
-            payload: esp,
-          };
-          const inner = this.ipsecEngine.processInboundESP(espPkt);
-          if (inner) this.processIPv4(inPort, inner, true);
-          return;
-        }
-      }
+    const natTraversal = this.ipsecEngine ? espInUdp(ipPkt) : null;
+    if (natTraversal !== null) {
+      const inner = this.ipsecEngine!.processInboundESP(natTraversal);
+      if (inner) this.processIPv4(inPort, inner, true);
+      return;
     }
 
     if (ipPkt.protocol === IP_PROTO_TCP) {

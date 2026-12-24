@@ -1969,7 +1969,7 @@ export class Firewall extends Equipment {
     return this.ipsec.observables.ikeSAs.get()
       .filter(sa => this.ipsec.negotiatedEntryFor(sa.peerIp) === entry && this.ipsec.hasIkeSA(sa.peerIp))
       .map(sa => ({
-        peer: sa.peerIp, local: sa.localIp, createdAt: sa.createdAt,
+        peer: sa.peerIp, peerPort: this.ipsec.peerPortOf(sa.peerIp), local: sa.localIp, createdAt: sa.createdAt,
         natTraversal: this.ipsec.getIPSecSAs(sa.peerIp)[0]?.natT === true,
       }));
   }

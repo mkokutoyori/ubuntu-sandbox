@@ -177,9 +177,13 @@ function childProposalLength(message: IkeExchangeMessage): number {
   return sets.reduce((total, set) => total + 12 + set.transforms.length * 12, 8);
 }
 
+const CERTIFICATE_FIXED_BYTES = 640;
+
 function certificateLength(message: IkeExchangeMessage): number {
   const payload = message.offer?.certPayload ?? message.accept?.certPayload ?? message.certPayload;
-  return payload === undefined ? 0 : Math.round(JSON.stringify(payload.cert).length * 0.7) + payload.authSignature.length / 2 + 13;
+  if (payload === undefined) return 0;
+  const { subject = '', issuer = '' } = payload.cert as { subject?: string; issuer?: string };
+  return CERTIFICATE_FIXED_BYTES + subject.length + issuer.length + payload.authSignature.length / 2 + 13;
 }
 
 function encryptedShape(message: IkeExchangeMessage): { first: number; length: number } {

@@ -1,3 +1,4 @@
+import { peerAddress } from '../../../../../ipsec/IPSecEngine';
 import type {
   GatewaySecurityAssociation, IpsecTunnelTable, Phase1Tunnel, Phase2Tunnel,
 } from '../../../vpn/IpsecTunnelTable';
@@ -115,13 +116,13 @@ function renderDialupGateway(
 
 function gatewayIdentity(
   tunnel: Phase1Tunnel,
-  gateway: Pick<GatewaySecurityAssociation, 'peer' | 'local' | 'natTraversal'>, host: IkeGatewayView,
+  gateway: Pick<GatewaySecurityAssociation, 'peer' | 'peerPort' | 'local' | 'natTraversal'>, host: IkeGatewayView,
 ): readonly string[] {
   const port = gateway.natTraversal ? NAT_TRAVERSAL_PORT : IKE_PORT;
   return [
     `version: ${tunnel.ikeVersion}`,
     `interface: ${tunnel.boundInterface} ${host.interfaceIndex(tunnel.boundInterface)}`,
-    `addr: ${gateway.local}:${port} -> ${gateway.peer}:${port}`,
+    `addr: ${gateway.local}:${port} -> ${peerAddress(gateway.peer)}:${gateway.peerPort ?? port}`,
   ];
 }
 
