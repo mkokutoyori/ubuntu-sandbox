@@ -168,7 +168,7 @@ const EVENING_MS = 7 * 60 * MINUTE_MS;
 const SUPPORT_PASSWORD = 'Je-reviendrai-souvent-1';
 const SHARE = `\\\\${s.windows}\\Compta`;
 const LEFT_BEHIND = 'C:\\Users\\Public\\clients.csv';
-const SOPHIE_SECRET = 'Rien-sous-mon-clavier-26';
+export const SOPHIE_AFTER_THE_NIGHT = 'Rien-sous-mon-clavier-26';
 
 export const PART_SIX_CHAPTER_TWENTY_SIX: readonly TutorialStep[] = [
   serverAs('ch26-apres-midi', 'adm-tech', 'Get-Service LanmanServer | Format-Table Name,Status', [/^LanmanServer\s+Running/m], { advanceMs: 5 * 60 * MINUTE_MS }),
@@ -208,7 +208,7 @@ export const PART_SIX_CHAPTER_TWENTY_SIX: readonly TutorialStep[] = [
     'Remove-LocalUser support',
     'Get-LocalGroupMember Administrators | Format-Table Name,ObjectClass',
   ].join('\n'), [/^TaskName\s*: MajImprimante$/m, /adm-tech/], { forbids: [FAILURE, /support/] }),
-  server('ch26-secrets', 'net user sophie *', [/The command completed successfully/], { typed: `${SOPHIE_SECRET}\n${SOPHIE_SECRET}` }),
+  server('ch26-secrets', 'net user sophie *', [/The command completed successfully/], { typed: `${SOPHIE_AFTER_THE_NIGHT}\n${SOPHIE_AFTER_THE_NIGHT}` }),
   powershell('ch26-retour', 'PC-COMPTA', [
     `net use ${SHARE} /user:marie '${HARDENED_PASSWORDS.marie}'`,
     `Move-Item ${LEFT_BEHIND} ${SHARE}\\clients.csv`,
