@@ -141,11 +141,11 @@ root@srv-labo:~/chimie# cat entete iv chiffre > corps
 root@srv-labo:~/chimie# openssl dgst -sha256 -mac HMAC -macopt hexkey:$(cat cle-hmac.txt) -binary corps | head -c 16 > sceau
 root@srv-labo:~/chimie# cat corps sceau > paquet.esp
 root@srv-labo:~/chimie# xxd paquet.esp
-00000000: c0ff ee01 0000 0001 3544 9c1c d464 df3d  ........5D...d.=
-00000010: 1f7a cd22 cb86 ecf9 4a09 e6d3 2db2 f6b7  .z."....J...-...
-00000020: 4b96 6ccd 6ab3 220f 1fba c993 55e5 7e79  K.l.j.".....U.~y
-00000030: 8844 8065 e7bd 13c4 9eac 17b4 9281 8216  .D.e............
-00000040: fe38 551d 8aba 14b2                      .8U.....
+00000000: c0ff ee01 0000 0001 c350 de16 2290 b56a  .........P.."..j
+00000010: 5349 170e 08b2 ee75 a217 3dfe c7f5 14e7  SI.....u..=.....
+00000020: efe3 8437 4018 a581 4e8c bbc3 7310 0af5  ...7@...N...s...
+00000030: ef22 1b5d f8c6 ebdc 0866 b94e c93d d151  .".].....f.N.=.Q
+00000040: 81d5 3182 3f75 b8af                      ..1.?u..
 ```
 
 Le voilà. Soixante-douze octets. Suivez du doigt sur la première ligne : `c0ff ee01`, le SPI ; `0000 0001`, le numéro de séquence ; et tout de suite après, l'IV. Puis viennent les deux blocs chiffrés, et enfin les seize octets du sceau, que l'on appelle l'**ICV** (*Integrity Check Value*).
@@ -169,10 +169,10 @@ root@srv-labo:~/chimie# xxd -p -s 4 -l 4 paquet.esp
 
 ```console
 root@srv-labo:~/chimie# tail -c 16 paquet.esp | xxd -p
-9eac17b492818216fe38551d8aba14b2
+0866b94ec93dd15181d531823f75b8af
 root@srv-labo:~/chimie# head -c -16 paquet.esp > corps-recu
 root@srv-labo:~/chimie# openssl dgst -sha256 -mac HMAC -macopt hexkey:$(cat cle-hmac.txt) -binary corps-recu | head -c 16 | xxd -p
-9eac17b492818216fe38551d8aba14b2
+0866b94ec93dd15181d531823f75b8af
 ```
 
 Deux lignes identiques : le paquet est intact, et il vient de quelqu'un qui a la clé.
@@ -338,7 +338,7 @@ L'espion a gardé votre paquet fait maison, et il est têtu. Il veut le rejouer.
 ```console
 root@srv-labo:~/chimie# (head -c 7 paquet.esp; printf '\x02'; tail -c +9 paquet.esp) > suspect.esp
 root@srv-labo:~/chimie# xxd -l 16 suspect.esp
-00000000: c0ff ee01 0000 0002 3544 9c1c d464 df3d  ........5D...d.=
+00000000: c0ff ee01 0000 0002 c350 de16 2290 b56a  .........P.."..j
 ```
 
 1. Le numéro de séquence voyage en clair, l'espion l'a changé sans difficulté. La passerelle va-t-elle tomber dans le panneau ? Prouvez votre réponse avec les commandes que vous connaissez.
@@ -351,10 +351,10 @@ root@srv-labo:~/chimie# xxd -l 16 suspect.esp
 
 ```console
 root@srv-labo:~/chimie# tail -c 16 suspect.esp | xxd -p
-9eac17b492818216fe38551d8aba14b2
+0866b94ec93dd15181d531823f75b8af
 root@srv-labo:~/chimie# head -c -16 suspect.esp > corps-suspect
 root@srv-labo:~/chimie# openssl dgst -sha256 -mac HMAC -macopt hexkey:$(cat cle-hmac.txt) -binary corps-suspect | head -c 16 | xxd -p
-2c49c67d384aa9d75d8d12b0e81742bc
+2ec61da1cbfbc6fa8a598bc6af3aa8e7
 ```
 
 Rien à voir. Le paquet est jeté, sans même être ouvert. L'espion a le choix entre rejouer le paquet intact, et se faire arrêter par le numéro, ou changer le numéro, et se faire arrêter par le sceau. Les deux défenses se tiennent par la main.

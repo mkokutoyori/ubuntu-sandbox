@@ -249,6 +249,26 @@ const THREE_BRANDS: readonly TutorialStep[] = [
   vrp('ch12-huawei-ipsec', 'R-ANCELIN', `display ipsec sa remote ${treval.public}`, [/Sequence number +: 20/, /Acl group +: 3001/, /Flow destination +: 10\.10\.0\.0/]),
   fortios('ch12-fgt-vue', 'FGT-TREVAL', 'diagnose vpn tunnel list name VPN-ANCELIN', [/pfs=enabled dh=19 enc=aes256-sha256/]),
   linux('ch12-triangle', 'SRV-ERP', `for ip in ${kermaric.desk} ${ancelin.desk}; do ping -c 2 -q $ip | grep packets; done`, [/(?:^.*, 0% packet loss.*\n?){2}/m]),
+
+  fortios('ch12-defauts-fgt', 'FGT-TREVAL', 'config vpn ipsec phase1-interface\nedit "BROUILLON"\nset interface "wan1"\nset remote-gw 198.51.100.77\nset psksecret "Brouillon-0000"\nnext\nend\nconfig vpn ipsec phase2-interface\nedit "BROUILLON-P2"\nset phase1name "BROUILLON"\nnext\nend', [/new entry 'BROUILLON-P2' added/], FORTIOS_REFUSED),
+  fortios('ch12-defauts-fgt-vue', 'FGT-TREVAL', 'show full-configuration vpn ipsec phase1-interface BROUILLON | grep ike-version\nshow full-configuration vpn ipsec phase1-interface BROUILLON | grep proposal\nshow full-configuration vpn ipsec phase1-interface BROUILLON | grep dhgrp\nshow full-configuration vpn ipsec phase2-interface BROUILLON-P2', [/set ike-version 1$/m, /set dhgrp 14 5$/m, /set src-subnet 0\.0\.0\.0 0\.0\.0\.0/, /set keylifeseconds 43200/]),
+  fortios('ch12-defauts-fgt-fin', 'FGT-TREVAL', 'config vpn ipsec phase2-interface\ndelete "BROUILLON-P2"\nend\nconfig vpn ipsec phase1-interface\ndelete "BROUILLON"\nend', SILENT, FORTIOS_REFUSED),
+  vrp('ch12-defauts-huawei', 'R-ANCELIN', 'system-view\nike proposal 99\ndisplay this\nquit\nundo ike proposal 99\nike peer BROUILLON\nquit\ndisplay ike peer name BROUILLON | include version|DPD\nundo ike peer BROUILLON\nquit', [/encryption-algorithm des$/m, /dh group1$/m, /Version one and two/], VRP_REFUSED),
+  ios('ch12-defauts-cisco', 'R-KERMARIC', 'configure terminal\ncrypto isakmp policy 99\nend\nshow crypto isakmp policy\nconfigure terminal\nno crypto isakmp policy 99\nend', [/priority 99\n\s+encryption algorithm:\s+DES/, /Rivest-Shamir-Adleman Signature/, /#1 \(768 bit\)/], REFUSED),
+
+  fortios('ch12-panne-poser', 'FGT-TREVAL', 'config vpn ipsec phase2-interface\nedit "VPN-ANCELIN-P2"\nset dhgrp 14\nnext\nend\ndiagnose vpn ike gateway clear name VPN-ANCELIN', SILENT, FORTIOS_REFUSED),
+  linux('ch12-panne-commande', 'PC-ANCELIN', `curl -s http://${treval.server}/`, [/commandes de farine/]),
+  vrp('ch12-panne-avant', 'R-ANCELIN', 'display ike sa | include 203.0.113.2', [/v2:2/, /v2:1/]),
+  linux('ch12-panne-heure', 'PC-ANCELIN', `curl -s -m 5 http://${treval.server}/ || echo 'rien'`, [/^rien$/m], { advanceMs: 3_600_000 }),
+  vrp('ch12-panne-apres', 'R-ANCELIN', 'display ike sa | include 203.0.113.2\ndisplay ipsec sa brief', [/v2:1/], { forbids: [/203\.0\.113\.2 .*v2:2/, /203\.0\.113\.2 +203\.0\.113\.14|203\.0\.113\.14 +203\.0\.113\.2 /] }),
+  fortios('ch12-panne-bilan', 'FGT-TREVAL', 'execute log filter category event\nexecute log filter field subtype vpn\nexecute log filter field action tunnel-down\nexecute log filter start-line 17\nexecute log display\nexecute log filter reset', [/^1 logs returned\.$/m, /vpntunnel="VPN-ANCELIN".*duration=3600 /], FORTIOS_REFUSED),
+  fortios('ch12-panne-raison', 'FGT-TREVAL', 'execute log filter category event\nexecute log filter field subtype vpn\nexecute log filter field level error\nexecute log filter start-line 11\nexecute log display\nexecute log filter reset', [/^1 logs returned\.$/m, /msg="IPsec phase 2 error".*vpntunnel="VPN-ANCELIN" status="negotiate_error" reason="peer SA proposal not match local policy"/], FORTIOS_REFUSED),
+  vrp('ch12-panne-comparer-huawei', 'R-ANCELIN', 'display ipsec policy name MOULINS | include Peer|secrecy|time', [/Perfect forward secrecy: DH group 19/]),
+  fortios('ch12-panne-comparer-fgt', 'FGT-TREVAL', 'show full-configuration vpn ipsec phase2-interface VPN-ANCELIN-P2', [/set dhgrp 14$/m]),
+  fortios('ch12-panne-reparer', 'FGT-TREVAL', 'config vpn ipsec phase2-interface\nedit "VPN-ANCELIN-P2"\nset dhgrp 19\nnext\nend', SILENT, FORTIOS_REFUSED),
+  linux('ch12-panne-reparee', 'PC-ANCELIN', `curl -s -m 5 http://${treval.server}/`, [/commandes de farine/]),
+  vrp('ch12-panne-preuve', 'R-ANCELIN', 'display ike sa | include 203.0.113.2', [/v2:2/, /v2:1/], { advanceMs: 3_700_000 }),
+  linux('ch12-panne-preuve-commande', 'PC-ANCELIN', `curl -s -m 5 http://${treval.server}/`, [/commandes de farine/]),
 ];
 
 const POLICIES_OR_ROUTES: readonly TutorialStep[] = [
