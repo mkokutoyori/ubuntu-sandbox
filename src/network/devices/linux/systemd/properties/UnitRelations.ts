@@ -24,10 +24,12 @@ export interface RelatedUnit {
 
 export class UnitRelations {
   private readonly referenced = new Set<string>();
+  private readonly withoutDefaults: ReadonlySet<string>;
   private readonly edges = new Map<string, Map<UnitRelation, Set<string>>>();
 
   constructor(units: Iterable<RelatedUnit>) {
     const related = [...units];
+    this.withoutDefaults = new Set(related.filter(({ settings }) => !settings.boolean('DefaultDependencies', true)).map(({ unit }) => fullUnitName(unit.name)));
     for (const each of related) this.declare(each);
     for (const each of related) this.addDefaultDependencies(each);
   }
@@ -74,7 +76,7 @@ export class UnitRelations {
     const type = unitSuffix(unit.name);
     if (type === 'service' || type === 'socket') this.addExecutionDependencies(id, related);
     if (type === 'service' && settings.has('Sockets')) for (const socket of settings.words('Sockets')) { this.link(id, 'Wants', socket); this.link(id, 'After', socket); }
-    if (!settings.boolean('DefaultDependencies', true)) return;
+    if (this.withoutDefaults.has(id)) return;
     if (type === 'target') this.orderAfterPulledUnits(id);
     else this.requireAfter(id, 'sysinit.target');
     if (type === 'service') this.link(id, 'After', 'basic.target');
@@ -94,7 +96,7 @@ export class UnitRelations {
   }
 
   private orderAfterPulledUnits(id: string): void {
-    const ordered = new Set([...this.of(id, 'Before'), ...this.of(id, 'After')]);
+    const ordered = new Set([...this.of(id, 'Before'), ...this.of(id, 'After'), ...this.withoutDefaults]);
     for (const other of PULLED_BY_TARGETS.flatMap((kind) => this.of(id, kind))) if (!ordered.has(other)) this.link(id, 'After', other);
   }
 

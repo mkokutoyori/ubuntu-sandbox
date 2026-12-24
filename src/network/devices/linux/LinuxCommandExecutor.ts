@@ -437,7 +437,7 @@ import { everySshOption, firstSshOption } from '../../protocols/ssh/SshClientOpt
 import type { SshAlgorithmPreferences } from '../../protocols/ssh/transport/SshTransport';
 import { sshOptionValues, sshReplyWithoutSession } from '../../protocols/ssh/SshClientCommandLine';
 import { OPENSSH_UBUNTU_22_04 } from '../../protocols/ssh/OpenSshRelease';
-import { KERNEL_HOSTNAME_PATH, kernelHostname, staticHostname } from './KernelHostname';
+import { KERNEL_HOSTNAME_PATH, STATIC_HOSTNAME_PATH, kernelHostname, staticHostname } from './KernelHostname';
 import { systemdArchitecture } from './systemd/SystemdArchitecture';
 import { copyRlimits, defaultRlimits, renderProcPidLimits, rlimitOf, setRlimit, type ResourceLimits } from './limits/ResourceLimits';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
@@ -1643,6 +1643,7 @@ export class LinuxCommandExecutor {
     hardware?: HardwareProfile,
     lifecycle?: HostLifecycle,
     identity?: SystemIdentity,
+    hostname?: string,
   ) {
     this.hardware = hardware ?? HardwareProfile.defaultFor(isServer ? 'server' : 'workstation');
     this.lifecycle = lifecycle ?? new HostLifecycle();
@@ -1683,6 +1684,7 @@ export class LinuxCommandExecutor {
       references: (name) => this.iptables.setReferences(name) + this.ip6tables.setReferences(name),
     });
     this.firewall = new LinuxFirewallManager(this.vfs, this.iptables, this.ip6tables);
+    if (hostname !== undefined) this.vfs.writeFile(STATIC_HOSTNAME_PATH, `${hostname}\n`, 0, 0, 0o022);
     this.logMgr = new LinuxLogManager(this.vfs, this.bootFacts(), () => this.identity.machineId, () => this.identity.bootId);
     this.logMgr.setClock(this.wallNow);
     this.logMgr.setPidSource(() => this.processMgr.reservePid());
@@ -2135,7 +2137,7 @@ export class LinuxCommandExecutor {
   private openServiceJournal(): void {
     this.serviceJournal?.dispose();
     this.serviceJournal = this.bus === null || this.attachedDeviceId === null ? null
-      : new LinuxServiceJournalProjection(this.bus, this.logMgr, this.attachedDeviceId, (name) => this.serviceMgr.status(name)?.description || `${name}.service`);
+      : new LinuxServiceJournalProjection(this.bus, this.logMgr, this.attachedDeviceId, (name) => this.serviceMgr.status(name)?.description || `${name}.service`, this.serviceMgr.takeFirstBootEvents());
   }
 
   /**
@@ -2200,7 +2202,7 @@ export class LinuxCommandExecutor {
     for (const leaf of tree.leaves()) {
       const slash = leaf.path.lastIndexOf('/');
       if (slash > 0) this.vfs.mkdirp(leaf.path.slice(0, slash), 0o755, 0, 0);
-      this.vfs.registerGeneratedFile(leaf.path, leaf.read);
+      this.vfs.registerGeneratedFile(leaf.path, leaf.read, leaf.mode);
     }
     this.registerArpSysctls();
     this.registerNetProcFiles();
