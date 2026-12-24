@@ -8,6 +8,9 @@
  *
  * Measured before: `pwsh -Command`, `-EncodedCommand` and `cmd.exe /c` ran nothing and stayed Running for ever, every event 201 said
  * "with return code 0", LastTaskResult was 0 after any run and `schtasks` printed 0x0.
+ *
+ * Of the 11 cases, 8 fall on the parent tree. Passing either way: `-Command` (it already ran there), the call without a name and the task
+ * that never ran (non-regression).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { WindowsPC } from '@/network/devices/WindowsPC';
