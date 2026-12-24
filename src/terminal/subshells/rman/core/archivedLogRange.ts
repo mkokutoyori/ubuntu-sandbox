@@ -78,7 +78,7 @@ export function parseArchivedLogRange(specification: string, nowMs?: number, zon
     thread: read(/\bTHREAD (\d+)/i),
     fromScn: read(/\bFROM SCN (\d+)/i) ?? read(/\bSCN BETWEEN (\d+) AND \d+/i),
     untilScn: read(/\bUNTIL SCN (\d+)/i) ?? read(/\bSCN BETWEEN \d+ AND (\d+)/i),
-    onTape: / DEVICE TYPE SBT$/i.test(specification),
+    onTape: / DEVICE TYPE SBT$/i.test(specification) || undefined,
     backedUpTimes: read(/(?<!NOT\s)\bBACKED UP (\d+) TIMES/i),
     fromTime: timeOf(new RegExp(`\\bFROM TIME (${QUOTED_TIME})`, 'i')),
     untilTime: timeOf(new RegExp(`\\bUNTIL TIME (${QUOTED_TIME})`, 'i')),
