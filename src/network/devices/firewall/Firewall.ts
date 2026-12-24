@@ -250,7 +250,7 @@ import type {
 import type { SslVpnPortal, SslVpnSettings } from './vpn/SslVpnPortal';
 import type { IPSecEngine } from '../../ipsec/IPSecEngine';
 import { ikePayloadLength } from '../../ipsec/exchange/IkeWire';
-import { bringUpTunnel, cryptoEntryFor, programIpsecEngine } from './vpn/IpsecProgramming';
+import { bringUpTunnel, cryptoEntriesFor, programIpsecEngine } from './vpn/IpsecProgramming';
 import { RouterHostsTable } from '../router/dns/RouterHostsTable';
 import type { VdomServices } from './pipeline/stages/coreStages';
 import { ScheduleStore, type ScheduleObject } from './model/ScheduleObject';
@@ -1223,6 +1223,11 @@ export class Firewall extends Equipment {
     }, selection);
   }
 
+  override powerOff(): void {
+    super.powerOff();
+    this.ipsec.clearAllSAs();
+  }
+
   shutdownNow(): void { this.powerOff(); }
 
   rebootNow(): void {
@@ -1964,10 +1969,9 @@ export class Firewall extends Equipment {
   }
 
   ikeGatewaysOf(tunnel: string): readonly GatewaySecurityAssociation[] {
-    const entry = cryptoEntryFor(this.ipsec, tunnel);
-    if (!entry) return [];
+    const entries = cryptoEntriesFor(this.ipsec, tunnel);
     return this.ipsec.observables.ikeSAs.get()
-      .filter(sa => this.ipsec.negotiatedEntryFor(sa.peerIp) === entry && this.ipsec.hasIkeSA(sa.peerIp))
+      .filter(sa => entries.some(entry => entry === this.ipsec.negotiatedEntryFor(sa.peerIp)) && this.ipsec.hasIkeSA(sa.peerIp))
       .map(sa => ({
         peer: sa.peerIp, peerPort: this.ipsec.peerPortOf(sa.peerIp), local: sa.localIp, createdAt: sa.createdAt,
         natTraversal: this.ipsec.getIPSecSAs(sa.peerIp)[0]?.natT === true,
@@ -2057,7 +2061,7 @@ export class Firewall extends Equipment {
   private tunnelNegotiatedBy(entry: CryptoMapEntry): { tunnel: Phase1Tunnel; vdom: string } | undefined {
     for (const vdom of this.vdoms.names()) {
       for (const tunnel of this.getVdom(vdom).tunnels.all()) {
-        if (cryptoEntryFor(this.ipsec, tunnel.name) === entry) return { tunnel, vdom };
+        if (cryptoEntriesFor(this.ipsec, tunnel.name).includes(entry)) return { tunnel, vdom };
       }
     }
     return undefined;

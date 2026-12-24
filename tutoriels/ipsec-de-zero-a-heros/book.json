@@ -12,6 +12,15 @@
     "rendu/02-le-laboratoire.md",
     "rendu/03-la-boite-a-outils-du-cryptographe.md",
     "rendu/04-se-mettre-d-accord-en-public.md",
-    "rendu/05-sous-le-capot-d-ipsec.md"
+    "rendu/05-sous-le-capot-d-ipsec.md",
+    "rendu/06-notre-premier-tunnel.md",
+    "rendu/07-lire-une-negociation.md",
+    "rendu/08-ikev2.md",
+    "rendu/09-choisir-ses-algorithmes.md",
+    "rendu/10-la-vie-d-un-tunnel.md",
+    "rendu/12-trois-marques-une-langue.md",
+    "rendu/13-politiques-ou-routes.md",
+    "rendu/14-la-taille-compte.md",
+    "rendu/15-tp-gaspard-fait-le-menage.md"
   ]
 }

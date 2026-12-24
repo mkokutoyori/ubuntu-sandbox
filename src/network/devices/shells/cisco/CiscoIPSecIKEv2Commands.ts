@@ -222,7 +222,16 @@ export function buildIKEv2PolicyCommands(trie: CommandTrie, ctx: CiscoShellConte
     const priority = ctx.getSelectedIKEv2Policy();
     if (priority === null) return '% No IKEv2 policy selected';
     const pol = eng(ctx).getOrCreateIKEv2Policy(priority);
-    pol.proposalNames.push(...args);
+    pol.proposalNames.push(...args.filter((name) => !pol.proposalNames.includes(name)));
+    return '';
+  });
+
+  trie.registerGreedy('no proposal', 'Remove an IKEv2 proposal from the policy', (args) => {
+    const priority = ctx.getSelectedIKEv2Policy();
+    if (priority === null) return '% No IKEv2 policy selected';
+    if (args.length < 1) return '% Incomplete command.';
+    const pol = eng(ctx).getOrCreateIKEv2Policy(priority);
+    pol.proposalNames = pol.proposalNames.filter((name) => !args.includes(name));
     return '';
   });
 
@@ -514,6 +523,7 @@ export function ikev2PolicySpecs(ctx: CiscoShellContext): CommandSpec[] {
       buildIKEv2PolicyCommands(collector as unknown as CommandTrie, ctx),
     {
       modes: ['config-ikev2-policy'], minPrivilege: 15,
+      undoFromNegatedPaths: true,
       argumentFor: (path) => IKEV2_POLICY_ARGUMENTS[path],
     },
   );

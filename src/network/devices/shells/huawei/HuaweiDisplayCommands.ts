@@ -1322,6 +1322,7 @@ export function renderHuaweiInterfaceExtras(router: Router, port: any, portName:
     lines.push(` arp expire-time ${arpExpireTime}`);
   }
   if (typeof port.getMTU === 'function' && port.getMTU() !== 1500) lines.push(` mtu ${port.getMTU()}`);
+  if (typeof port.getTcpAdjustMss === 'function' && port.getTcpAdjustMss() !== null) lines.push(` tcp adjust-mss ${port.getTcpAdjustMss()}`);
   if (typeof port.getBandwidthKbps === 'function' && port.getBandwidthKbps() > 0) lines.push(` bandwidth ${port.getBandwidthKbps()}`);
   if (port.configuredMacAddress) lines.push(` mac-address ${port.configuredMacAddress}`);
   if (port.loopbackInternal) lines.push(` loopback internal`);

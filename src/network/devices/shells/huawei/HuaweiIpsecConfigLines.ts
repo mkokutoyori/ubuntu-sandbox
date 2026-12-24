@@ -38,7 +38,14 @@ function ikeProposalLines(policy: ISAKMPPolicy): string[] {
   ];
 }
 
-function ikePeerLines(peer: VrpKeyringPeer): string[] {
+function livenessLines(engine: IPSecEngine): string[] {
+  const liveness = engine.getDPDConfig();
+  return liveness === null ? [] : [
+    ` dpd type ${liveness.mode}`, ` dpd idle-time ${liveness.interval}`, ` dpd retry-limit ${liveness.retries}`,
+  ];
+}
+
+function ikePeerLines(engine: IPSecEngine, peer: VrpKeyringPeer): string[] {
   return [
     '#', `ike peer ${peer.name}`,
     ...(peer.onlyVersion ? [` undo version ${peer.onlyVersion === 1 ? 2 : 1}`] : []),
@@ -51,6 +58,7 @@ function ikePeerLines(peer: VrpKeyringPeer): string[] {
     ...(peer.remoteId ? [` remote-id ${peer.remoteId}`] : []),
     ...(peer.localAddress ? [` local-address ${peer.localAddress}`] : []),
     ...(peer.address && peer.address !== '0.0.0.0' ? [` remote-address ${peer.address}`] : []),
+    ...livenessLines(engine),
   ];
 }
 
@@ -100,7 +108,7 @@ export function huaweiIpsecConfigLines(engine: IPSecEngine): string[] {
   return [
     ...(globals.length > 0 ? ['#', ...globals] : []),
     ...engine.getISAKMPPolicies().flatMap(ikeProposalLines),
-    ...vrpKeyringPeers(engine).flatMap(ikePeerLines),
+    ...vrpKeyringPeers(engine).flatMap((peer) => ikePeerLines(engine, peer)),
     ...engine.getTransformSets().flatMap(ipsecProposalLines),
     ...engine.ipsecPolicies().flatMap((policy) => policy.entries.flatMap(({ entry }) => policyLines(policy.name, entry))),
     ...engine.getIPSecProfiles().flatMap((profile) => [
