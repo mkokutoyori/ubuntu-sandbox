@@ -32,7 +32,8 @@ import type { WindowsServer } from '@/network/devices/WindowsServer';
 import type { DirectoryStore } from '@/network/devices/windows/server/ad/DirectoryStore';
 import { MAIL_FOLDER_NAMES, type Mailbox as MailboxRecord } from '@/network/devices/windows/server/exchange/MailboxStore';
 import { domainOf } from '@/network/smtp/relay';
-import { PSRegistryProvider, WINDOWS_CLIENT_PRODUCT_IDENTITY, WINDOWS_SERVER_PRODUCT_IDENTITY } from '@/network/devices/windows/PSRegistryProvider';
+import { PSRegistryProvider, WINDOWS_CLIENT_PRODUCT_IDENTITY, WINDOWS_SERVER_PRODUCT_IDENTITY, type RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
+import type { RegistryAce, RegistryRight } from '@/network/devices/windows/RegistryAccess';
 import { PSEventLogProvider } from '@/network/devices/windows/PSEventLogProvider';
 import {
   LOOPBACK_IFINDEX, toDisplayName, toPortName, formatLinkSpeedMbps, withWindowsZone,
@@ -1846,33 +1847,43 @@ class WindowsRegistryAdapter implements IRegistryProvider {
   // executor can share the same in-memory hive (see WindowsPSProviders ctor).
   constructor(
     private readonly reg: PSRegistryProvider,
-    private readonly mayWriteMachineHive: () => boolean,
+    private readonly mayAccess: (path: string, right: RegistryRight) => boolean,
   ) {}
 
-  private refused(cmdlet: string, path: string, mustExist: boolean): string | null {
-    if (!this.reg.targetsMachineHive(path) || this.mayWriteMachineHive()) return null;
-    if (mustExist && !this.reg.testPath(path)) return null;
-    return `${cmdlet}: Requested registry access is not allowed.`;
+  private refused(cmdlet: string, path: string, right: RegistryRight): string | null {
+    return this.mayAccess(path, right) ? null : `${cmdlet}: Requested registry access is not allowed.`;
   }
 
-  testPath(path: string): boolean              { return this.reg.testPath(path); }
-  getItem(path: string): string                 { return this.reg.getItem(path); }
-  getChildItem(path: string): string            { return this.reg.getChildItem(path); }
+  private refusedOnKey(cmdlet: string, path: string, right: RegistryRight): string | null {
+    return this.reg.testPath(path) ? this.refused(cmdlet, path, right) : null;
+  }
+
+  testPath(path: string): boolean { return this.reg.testPath(path); }
+  keyInfo(path: string) { return this.reg.keyInfo(path); }
+  childKeyInfos(path: string) { return this.reg.childKeyInfos(path); }
+  readRefusal(path: string): string | null { return this.mayAccess(path, 'ReadKey') ? null : 'Requested registry access is not allowed.'; }
+  securityOf(path: string) { return this.reg.securityOf(path); }
+  secure(path: string, security: { readonly isProtected: boolean; readonly rules: readonly RegistryAce[] }): string {
+    const refusal = this.refusedOnKey('Set-Acl', path, 'ChangePermissions');
+    if (refusal !== null) return refusal;
+    this.reg.secure(path, security);
+    return '';
+  }
   newItem(path: string, force: boolean): string {
-    return this.refused('New-Item', path, false) ?? this.reg.newItem(path, force);
+    return this.refused('New-Item', path, 'CreateSubKey') ?? this.reg.newItem(path, force);
   }
   removeItem(path: string, recurse: boolean): string {
-    return this.refused('Remove-Item', path, true) ?? this.reg.removeItem(path, recurse);
+    return this.refusedOnKey('Remove-Item', path, 'Delete') ?? this.reg.removeItem(path, recurse);
   }
   getItemProperty(path: string, name?: string): string { return this.reg.getItemProperty(path, name); }
   getItemPropertyValues(path: string) { return this.reg.getItemPropertyValues(path); }
-  setItemProperty(path: string, name: string, value: string | number): string {
-    return this.refused('Set-ItemProperty', path, true) ?? this.reg.setItemProperty(path, name, value);
+  setItemProperty(path: string, name: string, value: string | number, type?: RegistryValueType): string {
+    return this.refusedOnKey('Set-ItemProperty', path, 'SetValue') ?? this.reg.setItemProperty(path, name, value, type);
   }
   removeItemProperty(path: string, name: string): string {
-    return this.refused('Remove-ItemProperty', path, true) ?? this.reg.removeItemProperty(path, name);
+    return this.refusedOnKey('Remove-ItemProperty', path, 'SetValue') ?? this.reg.removeItemProperty(path, name);
   }
-  getPSDrive(): string                           { return this.reg.getPSDrive(); }
+  getPSDrive(): string { return this.reg.getPSDrive(); }
 }
 
 // ── Event-log adapter (minimal — returns parsed shape where possible) ──────
@@ -4166,7 +4177,7 @@ export function createWindowsPSProviders(
       advance: (ms) => (pc as unknown as { advanceTime: (ms: number) => void }).advanceTime(ms),
     }),
     users:          new WindowsUserAdapter(pc),
-    registry:       new WindowsRegistryAdapter(reg, () => pc.getUserManager().isCurrentUserAdmin()),
+    registry:       new WindowsRegistryAdapter(reg, (path, right) => pc.mayAccessRegistry(path, right)),
     eventLog:       new WindowsEventLogAdapter(log),
     directoryAudit: pc.directoryAudit(),
     pipelineAudit:  pc.pipelineAudit(),

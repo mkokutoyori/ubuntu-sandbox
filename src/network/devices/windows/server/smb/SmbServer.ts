@@ -41,6 +41,7 @@ export interface SmbServerContext {
   /** DFS Namespaces role, when this server hosts one — answers `dfs_referral`. Absent on a server that hosts no namespace, which then refuses the referral. */
   dfsNamespaces?: () => import('../dfs/DfsNamespace').DfsNamespaceRegistry | null;
   networkTokenFiltered?: (username: string) => boolean;
+  acceptsNtlmV1?: () => boolean;
 }
 
 interface TreeInfo { shareName: string }
@@ -215,8 +216,13 @@ export class SmbServerHandler {
           const details = {
             workstation: String(parsed.workstation ?? clientComputerName), ipAddress: clientIp,
             ...(clientPort === undefined ? {} : { ipPort: String(clientPort) }), processId: '0x0', processName: '-',
-            ...NTLM_NETWORK_LOGON,
+            ...NTLM_NETWORK_LOGON, ...(parsed.ntlmV1 === true ? { lmPackage: 'NTLM V1' } : {}),
           };
+          if (parsed.ntlmV1 === true && this.ctx.acceptsNtlmV1?.() === false) {
+            this.ctx.userMgr.recordNetworkLogon(username, false, details, 'bad-password');
+            refuse('STATUS_LOGON_FAILURE');
+            return;
+          }
           const lockedOut = account !== undefined && this.ctx.userMgr.isLockedOut(username);
           if (account && account.enabled) localFailure = this.ctx.userMgr.checkCredentials(username, password, 3, false, false, details);
           if (account && account.enabled && localFailure === null) {

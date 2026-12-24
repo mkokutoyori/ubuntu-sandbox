@@ -15,7 +15,7 @@ function parentOf(path: string): string {
   return parentPathOf(path) || path;
 }
 
-function identities(who: FsPrincipal): ReadonlySet<string> {
+export function identities(who: FsPrincipal): ReadonlySet<string> {
   return new Set([
     who.name.toLowerCase(), 'everyone', 'authenticated users', 'users', 'interactive',
     ...who.groups.map((group) => group.toLowerCase()),

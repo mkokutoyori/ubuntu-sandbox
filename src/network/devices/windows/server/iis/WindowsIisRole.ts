@@ -18,7 +18,7 @@ import type { WindowsFileSystem } from '@/network/devices/windows/WindowsFileSys
 import type { WindowsCertStore } from '@/network/devices/windows/CertStore';
 import { contentTypeForPath } from '@/network/http/HttpTypes';
 import { Http1ServerSession } from '@/network/http/http1/Http1ServerSession';
-import { HttpsServerSession } from '@/network/http/https/HttpsServerSession';
+import { HttpsServerSession, type HttpsServerConfig } from '@/network/http/https/HttpsServerSession';
 import { buildHttpsServerConfig } from './IisHttpsBinding';
 import { createResponse, type HttpMessage } from '@/network/http/semantics/types';
 import { httpSysError } from '@/network/http/semantics/httpSys';
@@ -184,6 +184,8 @@ export class WindowsIisRole {
     return { ok: true, message: '' };
   }
 
+  tlsPolicy: () => Partial<HttpsServerConfig> = () => ({});
+
   startSite(name: string): IisOpResult {
     const site = this.sites.get(name);
     if (!site) return { ok: false, message: `Start-Website : A website named "${name}" does not exist.` };
@@ -217,7 +219,7 @@ export class WindowsIisRole {
     const entry = this.certStore.get(site.certificateThumbprint);
     if (!entry) return;
     const httpsServer = new HttpsServerSession(
-      this.host.getTcpStack(), site.httpsPort, buildHttpsServerConfig(entry), (req) => this.buildResponse(site, req),
+      this.host.getTcpStack(), site.httpsPort, buildHttpsServerConfig(entry, this.tlsPolicy()), (req) => this.buildResponse(site, req),
     );
     httpsServer.start(this.identity);
     site.httpsServer = httpsServer;

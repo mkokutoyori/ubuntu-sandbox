@@ -32,6 +32,7 @@ import { RegistryDnsParameterStore } from './windows/server/dns/DnsServerParamet
 import { DNS_ANALYTICAL_LOG, DNS_SERVER_EVENT_SOURCE } from './windows/server/dns/DnsAnalyticLog';
 import { WindowsDhcpServerRole } from './windows/server/dhcp/WindowsDhcpServerRole';
 import { WindowsNpsRole } from './windows/server/nps/WindowsNpsRole';
+import { schannelServerPolicy } from './windows/SchannelProtocols';
 import { WindowsIisRole } from './windows/server/iis/WindowsIisRole';
 import { WindowsSnmpService, windowsSnmpHost } from './windows/server/snmp/WindowsSnmpService';
 import { WindowsAdcsRole } from './windows/server/adcs/CaRole';
@@ -384,6 +385,7 @@ export class WindowsServer extends WindowsPC {
     if (!this.iisRoleInstance) {
       this.iisRoleInstance = new WindowsIisRole(this, this.getFileSystem(), this.getCertStore(),
         () => this.registry.getItemPropertyValues('HKLM\\SYSTEM\\CurrentControlSet\\Services\\HTTP\\Parameters') ?? {});
+      this.iisRoleInstance.tlsPolicy = () => schannelServerPolicy(this.registry);
       this.iisRoleInstance.verifyCredentials = (user, password) => this.resolveLocalOrDomainCredentials(user, password, 3, false).ok;
       this.reconcileListeners();
     }

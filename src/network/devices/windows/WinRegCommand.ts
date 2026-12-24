@@ -7,6 +7,7 @@ import {
   type RegistryValueType,
 } from './PSRegistryProvider';
 import { parseRegFile, renderRegFile } from './WinRegFile';
+import type { RegistryRight } from './RegistryAccess';
 import { REG_HELP, REG_OPERATION_HELP } from './WinRegHelp';
 
 export interface WinRegistry {
@@ -16,12 +17,11 @@ export interface WinRegistry {
   deleteValue(address: RegistryAddress, name: string): boolean;
   deleteAllValues(address: RegistryAddress): boolean;
   deleteKey(address: RegistryAddress): boolean;
-  writesUserHive(address: RegistryAddress): boolean;
 }
 
 export interface WinRegHost {
   readonly registry: WinRegistry;
-  readonly isAdmin: boolean;
+  readonly mayAccess: (address: RegistryAddress, right: RegistryRight) => boolean;
   readonly computerName: string;
   readonly files: {
     read(path: string): string | null;
@@ -168,7 +168,7 @@ function isRestricted(address: RegistryAddress): boolean {
 }
 
 function canWrite(address: RegistryAddress, host: WinRegHost): boolean {
-  return host.isAdmin || host.registry.writesUserHive(address);
+  return host.mayAccess(address, 'WriteKey');
 }
 
 function headerOf(address: RegistryAddress, typed: string): string {
@@ -269,7 +269,7 @@ function queryOperation(host: WinRegHost, args: readonly string[]): RegResult {
 
   const walk: Walk = { host, switches, matches: matcherOf(switches), lines: [], count: 0 };
   visit(walk, address, headerOf(address, typed), true);
-  const withFooter = switches.search !== null || filtersValues(switches) || switches.recursive;
+  const withFooter = switches.search !== null || switches.recursive;
   if (switches.search === null && filtersValues(switches) && walk.count === 0) return failure(NOT_FOUND);
   const lines = [...walk.lines, ''];
   if (withFooter) lines.push(`End of search: ${walk.count} match(es) found.`);

@@ -6,7 +6,7 @@ import {
   SAMBA_CLIENT_MAX_PROTOCOL, SAMBA_CLIENT_MIN_PROTOCOL, type SmbProtocol,
 } from '@/network/devices/windows/server/smb/SmbDialect';
 
-export interface SmbclientTransport { dialects: SmbProtocol[]; encrypt: boolean; sign: boolean; port?: number }
+export interface SmbclientTransport { dialects: SmbProtocol[]; encrypt: boolean; sign: boolean; port?: number; ntlmV1?: boolean }
 
 interface SmbclientFailure { connectFailure?: SmbConnectFailureReason; logonFailed?: boolean; lockedOut?: boolean; accountDisabled?: boolean; logonTypeNotGranted?: boolean; badShare?: boolean; denied?: boolean; negotiationFailed?: boolean; encryptionUnsupported?: boolean }
 
@@ -34,6 +34,7 @@ interface ParsedSmbclient {
   maxProtocol: SmbProtocol;
   encrypt: boolean;
   sign: boolean;
+  ntlmV1: boolean;
   port: number;
   directory: string | null;
   warnings: string[];
@@ -50,7 +51,7 @@ function invalidOption(option: string, reason: string): string {
 function parse(args: string[]): ParsedSmbclient | string {
   const parsed: ParsedSmbclient = {
     list: null, service: null, user: 'root', password: null, noPass: false, commands: null, ip: null, grepable: false,
-    minProtocol: SAMBA_CLIENT_MIN_PROTOCOL, maxProtocol: SAMBA_CLIENT_MAX_PROTOCOL, encrypt: false, sign: false, port: 0, directory: null, warnings: [],
+    minProtocol: SAMBA_CLIENT_MIN_PROTOCOL, maxProtocol: SAMBA_CLIENT_MAX_PROTOCOL, encrypt: false, sign: false, ntlmV1: false, port: 0, directory: null, warnings: [],
   };
   const positional: string[] = [];
   for (let i = 0; i < args.length; i++) {
@@ -110,16 +111,29 @@ function setProtocol(parsed: ParsedSmbclient, parameter: keyof typeof PROTOCOL_P
   return true;
 }
 
+const SAMBA_BOOLEANS: Readonly<Record<string, boolean>> = {
+  yes: true, true: true, on: true, 1: true, no: false, false: false, off: false, 0: false,
+};
+
+function setNtlmV2(parsed: ParsedSmbclient, name: string, text: string): boolean {
+  parsed.warnings.push(`WARNING: The "${name}" option is deprecated`);
+  const wanted = SAMBA_BOOLEANS[text.toLowerCase()];
+  if (wanted === undefined) return false;
+  parsed.ntlmV1 = !wanted;
+  return true;
+}
+
 function applyOption(parsed: ParsedSmbclient, option: string): boolean {
   const equals = option.indexOf('=');
   if (equals === -1) return false;
   const name = option.slice(0, equals).trim().toLowerCase().replace(/\s+/g, ' ');
+  if (name === 'client ntlmv2 auth') return setNtlmV2(parsed, option.slice(0, equals).trim(), option.slice(equals + 1).trim());
   if (name !== 'client min protocol' && name !== 'client max protocol') return false;
   return setProtocol(parsed, name, option.slice(equals + 1).trim());
 }
 
 function transportOf(parsed: ParsedSmbclient): SmbclientTransport {
-  return { dialects: protocolsBetween(parsed.minProtocol, parsed.maxProtocol), encrypt: parsed.encrypt, sign: parsed.sign, ...(parsed.port === 0 ? {} : { port: parsed.port }) };
+  return { dialects: protocolsBetween(parsed.minProtocol, parsed.maxProtocol), encrypt: parsed.encrypt, sign: parsed.sign, ntlmV1: parsed.ntlmV1, ...(parsed.port === 0 ? {} : { port: parsed.port }) };
 }
 
 function negotiationFailure(server: string, parsed: ParsedSmbclient, status: string): string {

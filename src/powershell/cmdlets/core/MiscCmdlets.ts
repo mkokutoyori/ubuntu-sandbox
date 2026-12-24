@@ -12,6 +12,7 @@ import type { CmdletContext } from '../CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { VolumeInfo } from '@/powershell/providers/PSProviders';
 import { isRegistryPath } from '@/network/devices/windows/PSRegistryProvider';
+import { registryAccessRule } from './RegistryKeyObject';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { asHashtable } from '@/powershell/runtime/PSHashtable';
 import { builtinEnumValue } from '@/powershell/runtime/semantics/PSEnum';
@@ -124,6 +125,7 @@ export class NewObjectCmdlet implements ICmdlet {
         AuditFlags: psValueToString(flags ?? 'Success'),
       } as Record<string, PSValue>;
     }
+    if (tname.includes('registryaccessrule')) return registryAccessRule(newObjectCtorArgs(ctx));
     // Real .NET FileSystemAccessRule has two commonly-used overloads: the
     // short (identity, fileSystemRights, accessControlType) and the long
     // (identity, fileSystemRights, inheritanceFlags, propagationFlags,

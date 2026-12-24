@@ -22,6 +22,7 @@ import { commandInfoView } from './CommandInfoView';
 import { fileSystemChildrenTable } from './FileSystemView';
 import { appendComputerName, remotingView, showsComputerName } from './RemotingViews';
 import { processView } from './ProcessView';
+import { registryKeyView } from './RegistryView';
 import { isHashtable } from '@/powershell/runtime/PSHashtable';
 import { JOB_TYPE } from '@/powershell/providers/JobTable';
 import { psValueToString, registeredDisplay, toCultureString } from '@/powershell/runtime/PSExpansion';
@@ -808,7 +809,7 @@ function hotFixView(objects: PSObject[]): string | null {
 }
 
 function predefinedView(objects: PSObject[]): string | null {
-  const dictionary = dictionaryView(objects) ?? jobView(objects) ?? hotFixView(objects);
+  const dictionary = dictionaryView(objects) ?? jobView(objects) ?? hotFixView(objects) ?? registryKeyView(objects);
   if (dictionary !== null) return dictionary;
   const remoting = remotingView(objects);
   if (remoting !== null) return remoting;

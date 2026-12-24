@@ -11,6 +11,9 @@ import { installedPackageValues, rollupPackageName } from './updates/InstalledUp
 import { cumulativeUpdate } from './updates/WindowsReleases';
 import { WINDOWS_CULTURES, cultureRegistryValues } from './WindowsRegionalSettings';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import {
+  inheritedRules, MACHINE_HIVE_RULES, rulesPermit, userHiveRules, type RegistryAce, type RegistryRight, type RegistrySecurity,
+} from './RegistryAccess';
 
 // ─── Data Structures ─────────────────────────────────────────────────────────
 
@@ -28,6 +31,19 @@ export interface RegistryKey {
   name: string;
   subkeys: Map<string, RegistryKey>;
   values: Map<string, RegistryValue>;
+  security?: { owner: string; isProtected: boolean; rules: readonly RegistryAce[] };
+}
+
+function childKey(parent: RegistryKey, name: string): RegistryKey {
+  const existing = parent.subkeys.get(name.toLowerCase());
+  if (existing !== undefined) return existing;
+  const created = makeKey(name);
+  parent.subkeys.set(name.toLowerCase(), created);
+  return created;
+}
+
+function descendant(root: RegistryKey, path: string): RegistryKey {
+  return path.split('\\').reduce(childKey, root);
 }
 
 function makeKey(name: string): RegistryKey {
@@ -181,6 +197,17 @@ const UAC_POLICY_DEFAULTS: ReadonlyArray<readonly [string, string | number]> = [
   ['ValidateAdminCodeSignatures', 0],
 ];
 
+const AUTOSTART_KEYS = ['Run', 'RunOnce'] as const;
+
+const LSA_DEFAULTS: ReadonlyArray<readonly [string, number]> = [
+  ['auditbasedirectories', 0], ['auditbaseobjects', 0], ['crashonauditfail', 0], ['disabledomaincreds', 0], ['everyoneincludesanonymous', 0],
+  ['forceguest', 0], ['LimitBlankPasswordUse', 1], ['NoLmHash', 1], ['restrictanonymous', 0], ['restrictanonymoussam', 1],
+];
+
+const LANMAN_SERVER_DEFAULTS: ReadonlyArray<readonly [string, number]> = [
+  ['enableforcedlogoff', 1], ['enablesecuritysignature', 0], ['requiresecuritysignature', 0],
+];
+
 function seedClasses(classes: RegistryKey): void {
   for (const [extension, progId, openCommand] of FILE_ASSOCIATIONS) {
     const extensionKey = classes.subkeys.get(extension) ?? makeKey(extension);
@@ -240,6 +267,8 @@ function buildHKLM(product: WindowsProductIdentity): RegistryKey {
   policies.subkeys.set('system', systemPolicies);
   for (const [name, value] of UAC_POLICY_DEFAULTS) seedValue(systemPolicies, name, value, typeof value === 'number' ? 'DWord' : 'String');
 
+  for (const name of AUTOSTART_KEYS) childKey(currentVersionWin, name);
+
   // HKLM:\SOFTWARE\Classes
   const classes = makeKey('Classes');
   software.subkeys.set('classes', classes);
@@ -271,6 +300,10 @@ function buildHKLM(product: WindowsProductIdentity): RegistryKey {
   seedValue(rdpTcp, 'PortNumber', 3389, 'DWord');
   seedValue(rdpTcp, 'SecurityLayer', 1, 'DWord');
   seedValue(rdpTcp, 'UserAuthentication', 1, 'DWord');
+  for (const [name, value] of LSA_DEFAULTS) seedValue(childKey(control, 'Lsa'), name, value, 'DWord');
+  descendant(control, 'SecurityProviders\\WDigest');
+  seedValue(descendant(control, 'SecurityProviders\\SCHANNEL\\Protocols\\SSL 2.0\\Client'), 'DisabledByDefault', 1, 'DWord');
+  for (const [name, value] of LANMAN_SERVER_DEFAULTS) seedValue(descendant(services, 'LanmanServer\\Parameters'), name, value, 'DWord');
 
   // HKLM:\HARDWARE
   const hardware = makeKey('HARDWARE');
@@ -319,9 +352,10 @@ function buildHKCU(): RegistryKey {
   windows.subkeys.set('currentversion', currentVersion);
 
   // HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings
+  for (const name of AUTOSTART_KEYS) childKey(currentVersion, name);
   const internetSettings = makeKey('Internet Settings');
   currentVersion.subkeys.set('internet settings', internetSettings);
-  seedValue(internetSettings, 'ProxyEnable', 0);
+  seedValue(internetSettings, 'ProxyEnable', 0, 'DWord');
   seedValue(internetSettings, 'ProxyServer', '');
   seedValue(internetSettings, 'ProxyOverride', '<local>');
 
@@ -342,6 +376,17 @@ function buildHKCU(): RegistryKey {
   root.subkeys.set('console', makeKey('Console'));
 
   return root;
+}
+
+const NUMERIC_KIND_TYPE: Partial<Record<RegistryValueType, string>> = { DWord: 'System.UInt32', QWord: 'System.UInt64' };
+const NUMERIC_KIND_MAXIMUM: Partial<Record<RegistryValueType, number>> = { DWord: 0xffffffff, DWordBigEndian: 0xffffffff, QWord: Number.MAX_SAFE_INTEGER };
+
+function convertedValue(value: string | number, type: RegistryValueType): string | number | null {
+  const maximum = NUMERIC_KIND_MAXIMUM[type];
+  if (maximum === undefined) return String(value);
+  const text = String(value).trim();
+  const parsed = text === '' ? 0 : Number(text);
+  return Number.isInteger(parsed) && Math.abs(parsed) <= maximum ? (parsed < 0 && type !== 'QWord' ? parsed >>> 0 : parsed) : null;
 }
 
 const POWERSHELL_DEFAULT = '(default)';
@@ -432,6 +477,14 @@ function parseRegistryPath(path: string): ParsedRegPath | null {
 
 // ─── Registry Provider ────────────────────────────────────────────────────────
 
+export interface RegistryKeyInfo {
+  readonly drive: string;
+  readonly segments: readonly string[];
+  readonly fullName: string;
+  readonly values: readonly RegistryValue[];
+  readonly subkeyNames: readonly string[];
+}
+
 /**
  * Ce qu'une écriture dans la base a changé — de quoi remplir un 4657,
  * dont l'intérêt tient entièrement à l'ancienne et à la nouvelle valeur.
@@ -445,9 +498,40 @@ export interface RegistryValueChange {
 
 export class PSRegistryProvider {
   private hklm: RegistryKey;
-  private hkcu: RegistryKey = buildHKCU();
+  private readonly userHives = new Map<string, RegistryKey>();
   private hku: RegistryKey = buildHKU();
   currentUserSid: () => string = () => 'S-1-5-21-1000000000-1000000000-1000000000-1001';
+  accountOfSid: (sid: string) => string = (sid) => sid;
+  signedInUserSids: () => readonly string[] = () => [this.currentUserSid()];
+  private actingSid: string | null = null;
+
+  private get hkcu(): RegistryKey {
+    return this.userHive(this.actingSid ?? this.currentUserSid());
+  }
+
+  private userHive(sid: string): RegistryKey {
+    const wanted = sid.toUpperCase();
+    const existing = this.userHives.get(wanted);
+    if (existing !== undefined) return existing;
+    const created = buildHKCU();
+    this.userHives.set(wanted, created);
+    return created;
+  }
+
+  otherUserHiveSids(): string[] {
+    return [...this.userHives.keys()].filter((sid) => sid !== this.currentUserSid().toUpperCase());
+  }
+
+  asUser<T>(sid: string, action: () => T): T {
+    const previous = this.actingSid;
+    this.actingSid = sid;
+    try { return action(); } finally { this.actingSid = previous; }
+  }
+
+  private loadedUserHive(name: string): RegistryKey | null {
+    const signedIn = this.signedInUserSids().some((sid) => sid.toUpperCase() === name.toUpperCase());
+    return signedIn ? this.userHive(name) : null;
+  }
 
   /**
    * Notifié après toute écriture, quel qu'en soit le chemin — `reg add`
@@ -505,61 +589,31 @@ export class PSRegistryProvider {
     return this.navigateTo(parsed) !== null;
   }
 
-  getItem(path: string): string {
+  keyInfo(path: string): RegistryKeyInfo | null {
     const parsed = parseRegistryPath(path);
-    if (!parsed) return `Get-Item : Cannot find path '${path}' because it does not exist.`;
-    const key = this.navigateTo(parsed);
-    if (!key) return `Get-Item : Cannot find path '${path}' because it does not exist.`;
-
-    const hivePath = parsed.hive === 'HKLM' ? 'HKLM:' : 'HKCU:';
-    const fullPath = parsed.segments.length
-      ? `${hivePath}\\${parsed.segments.join('\\')}`
-      : hivePath;
-    const subkeyCount = key.subkeys.size;
-    const valueCount = key.values.size;
-
-    return [
-      '',
-      `    Hive: ${parsed.segments.length > 0 ? `${hivePath}\\${parsed.segments.slice(0, -1).join('\\')}` : parsed.hive}`,
-      '',
-      'Name                           Property',
-      '----                           --------',
-      `${padToWidth(key.name, 30)} (${subkeyCount} subkeys, ${valueCount} values) [${fullPath}]`,
-    ].join('\n');
+    const key = parsed === null ? null : this.navigateTo(parsed);
+    return parsed === null || key === null ? null : this.infoOf(parsed, key);
   }
 
-  getChildItem(path: string): string {
+  childKeyInfos(path: string): RegistryKeyInfo[] | null {
     const parsed = parseRegistryPath(path);
-    if (!parsed) return `Get-ChildItem : Cannot find path '${path}' because it does not exist.`;
-    const key = this.navigateTo(parsed);
-    if (!key) return `Get-ChildItem : Cannot find path '${path}' because it does not exist.`;
-
-    const hivePath = parsed.hive === 'HKLM' ? 'HKLM:' : 'HKCU:';
-    const parentPath = parsed.segments.length
-      ? `${hivePath}\\${parsed.segments.join('\\')}`
-      : hivePath;
-
-    if (key.subkeys.size === 0) return '';
-
-    const lines: string[] = [
-      '',
-      `    Hive: ${parentPath}`,
-      '',
-      'Name                           Property',
-      '----                           --------',
-    ];
-
-    for (const [, child] of key.subkeys) {
-      const valueCount = child.values.size;
-      const prop = valueCount > 0 ? Array.from(child.values.values()).map(v => shownName(v.name)).join(', ') : '';
-      lines.push(`${padToWidth(child.name, 30)} ${prop}`);
-    }
-
-    return lines.join('\n');
+    const key = parsed === null ? null : this.navigateTo(parsed);
+    if (parsed === null || key === null) return null;
+    return [...key.subkeys.values()].sort((left, right) => byRegistryName(left.name, right.name))
+      .map((child) => this.infoOf({ hive: parsed.hive, segments: [...parsed.segments, child.name] }, child));
   }
 
-  targetsMachineHive(path: string): boolean {
-    return parseRegistryPath(path)?.hive === 'HKLM';
+  private infoOf(parsed: ParsedRegPath, key: RegistryKey): RegistryKeyInfo {
+    const named = parsed.segments.length === 0 ? [] : [...this.namesAlong(parsed.hive, parsed.segments.slice(0, -1)), key.name];
+    return {
+      drive: parsed.hive, segments: named, fullName: [HIVE_FULL_NAME[parsed.hive], ...named].join('\\'),
+      values: [...key.values.values()].map((value) => ({ ...value, name: shownName(value.name) })),
+      subkeyNames: [...key.subkeys.values()].map((child) => child.name).sort(byRegistryName),
+    };
+  }
+
+  private namesAlong(hive: ParsedRegPath['hive'], segments: readonly string[]): string[] {
+    return this.keysAlong(this.hiveRoot(hive), segments).slice(1).map((key) => key.name);
   }
 
   newItem(path: string, force: boolean): string {
@@ -576,10 +630,8 @@ export class PSRegistryProvider {
       }
     }
 
-    const key = this.ensurePath(parsed);
-    const hivePath = parsed.hive === 'HKLM' ? 'HKLM:' : 'HKCU:';
-    const fullPath = `${hivePath}\\${parsed.segments.join('\\')}`;
-    return `\n\n    Hive: ${hivePath}\\${parsed.segments.slice(0, -1).join('\\') || ''}\n\nName                           Property\n----                           --------\n${padToWidth(key.name, 30)}\n`;
+    this.ensurePath(parsed);
+    return '';
   }
 
   removeItem(path: string, recurse: boolean): string {
@@ -674,7 +726,8 @@ export class PSRegistryProvider {
       case 'HKCC': return this.descend(this.hklm, [...PSRegistryProvider.HARDWARE_PROFILE, ...address.segments], create);
       case 'HKU': {
         const [first, ...rest] = address.segments;
-        if (first !== undefined && first.toLowerCase() === this.currentUserSid().toLowerCase()) return this.descend(this.hkcu, rest, create);
+        const loaded = first === undefined ? null : this.loadedUserHive(first);
+        if (loaded !== null) return this.descend(loaded, rest, create);
         return this.descend(this.hku, address.segments, create && first !== undefined && this.hku.subkeys.has(first.toLowerCase()));
       }
       case 'HKCR': return null;
@@ -687,13 +740,80 @@ export class PSRegistryProvider {
     return user ?? this.classesParts(address.segments, true).machine;
   }
 
-  writesUserHive(address: RegistryAddress): boolean {
+  permits(address: RegistryAddress, identities: ReadonlySet<string>, right: RegistryRight): boolean {
+    const [root, segments] = this.securedPath(address);
+    return rulesPermit(this.rulesAlong(root, segments), identities, right);
+  }
+
+  permitsPath(path: string, identities: ReadonlySet<string>, right: RegistryRight): boolean {
+    const parsed = parseRegistryPath(path);
+    return parsed === null || this.permits({ root: parsed.hive, segments: parsed.segments, machine: null }, identities, right);
+  }
+
+  securityOf(path: string): RegistrySecurity | null {
+    const parsed = parseRegistryPath(path);
+    const key = parsed === null ? null : this.navigateTo(parsed);
+    if (parsed === null || key === null) return null;
+    const chain = this.keysAlong(this.hiveRoot(parsed.hive), parsed.segments);
+    const owner = [...chain].reverse().find((link) => link.security !== undefined)?.security?.owner ?? 'NT AUTHORITY\\SYSTEM';
+    return { owner: key.security?.owner ?? owner, isProtected: key.security?.isProtected === true, rules: this.rulesOf(chain, parsed.hive === 'HKLM') };
+  }
+
+  secure(path: string, security: { readonly isProtected: boolean; readonly rules: readonly RegistryAce[]; readonly owner?: string }): boolean {
+    const parsed = parseRegistryPath(path);
+    const key = parsed === null ? null : this.navigateTo(parsed);
+    if (key === null) return false;
+    key.security = {
+      owner: security.owner ?? this.securityOf(path)!.owner, isProtected: security.isProtected,
+      rules: security.rules.filter((rule) => rule.inherited !== true),
+    };
+    return true;
+  }
+
+  explicitSecurityOf(path: string): RegistrySecurity | null {
+    const parsed = parseRegistryPath(path);
+    return (parsed === null ? null : this.navigateTo(parsed)?.security) ?? null;
+  }
+
+  private securedPath(address: RegistryAddress): [RegistryKey, readonly string[]] {
     switch (address.root) {
-      case 'HKCU': return true;
-      case 'HKU': return address.segments[0]?.toLowerCase() === this.currentUserSid().toLowerCase();
-      case 'HKCR': return this.classesParts(address.segments, false).user !== null;
-      default: return false;
+      case 'HKLM': return [this.hklm, address.segments];
+      case 'HKCU': return [this.hkcu, address.segments];
+      case 'HKCC': return [this.hklm, [...PSRegistryProvider.HARDWARE_PROFILE, ...address.segments]];
+      case 'HKU': {
+        const loaded = address.segments.length === 0 ? null : this.loadedUserHive(address.segments[0]);
+        return loaded === null ? [this.hku, address.segments] : [loaded, address.segments.slice(1)];
+      }
+      case 'HKCR': return this.classesParts(address.segments, false).user === null
+        ? [this.hklm, ['SOFTWARE', 'Classes', ...address.segments]] : [this.hkcu, ['Software', 'Classes', ...address.segments]];
     }
+  }
+
+  private keysAlong(root: RegistryKey, segments: readonly string[]): RegistryKey[] {
+    const chain = [root];
+    for (const segment of segments) {
+      const child = chain[chain.length - 1].subkeys.get(segment.toLowerCase());
+      if (child === undefined) break;
+      chain.push(child);
+    }
+    return chain;
+  }
+
+  private rulesAlong(root: RegistryKey, segments: readonly string[]): readonly RegistryAce[] {
+    return this.rulesOf(this.keysAlong(root, segments), root === this.hklm || root === this.hku);
+  }
+
+  private rulesOf(chain: readonly RegistryKey[], machineHive: boolean): readonly RegistryAce[] {
+    const root = machineHive ? MACHINE_HIVE_RULES : userHiveRules(this.accountOfSid(this.sidOfHive(chain[0]) ?? this.currentUserSid()));
+    return chain.reduce<readonly RegistryAce[]>((parent, key, depth) => {
+      if (depth === 0) return key.security?.rules ?? root;
+      const explicit = key.security?.rules ?? [];
+      return key.security?.isProtected === true ? explicit : [...explicit, ...inheritedRules(parent)];
+    }, []);
+  }
+
+  private sidOfHive(root: RegistryKey): string | undefined {
+    return [...this.userHives].find(([, hive]) => hive === root)?.[0];
   }
 
   subkeyNames(path: string): readonly string[] {
@@ -705,10 +825,11 @@ export class PSRegistryProvider {
     if (address.root !== 'HKCR') {
       const key = this.plainKey(address, false);
       if (key === null) return null;
+      const loaded = address.root === 'HKU' && address.segments.length === 0 ? this.signedInUserSids() : [];
       return {
         name: address.segments.length === 0 ? REGISTRY_ROOT_NAMES[address.root] : key.name,
         values: [...key.values.values()],
-        subkeys: [...key.subkeys.values()].map(child => child.name).sort(byRegistryName),
+        subkeys: [...[...key.subkeys.values()].map(child => child.name), ...loaded].sort(byRegistryName),
       };
     }
     const { machine, user } = this.classesParts(address.segments, false);
@@ -846,16 +967,19 @@ export class PSRegistryProvider {
     this.notifyChanged({ path, name, previous, next: value });
   }
 
-  setItemProperty(path: string, name: string, value: string | number): string {
+  setItemProperty(path: string, name: string, value: string | number, requested?: RegistryValueType): string {
     const parsed = parseRegistryPath(path);
     if (!parsed) return `Set-ItemProperty : Cannot find path '${path}' because it does not exist.`;
     const key = this.navigateTo(parsed);
     if (!key) return `Set-ItemProperty : Cannot find path '${path}' because it does not exist.`;
     const stored = storedName(name);
-    const type: RegistryValue['type'] = typeof value === 'number' ? 'DWord' : 'String';
-    const previous = key.values.get(stored.toLowerCase())?.value;
-    key.values.set(stored.toLowerCase(), { name: stored, value, type });
-    this.notifyChanged({ path, name: stored, previous, next: value });
+    const existing = key.values.get(stored.toLowerCase());
+    const kept = requested === undefined && existing !== undefined ? convertedValue(value, existing.type) : null;
+    const type = requested ?? (kept !== null && existing !== undefined ? existing.type : typeof value === 'number' ? 'DWord' : 'String');
+    const converted = kept ?? convertedValue(value, type);
+    if (converted === null) return `Set-ItemProperty : Cannot convert value "${value}" to type "${NUMERIC_KIND_TYPE[type]}". Error: "The input string '${value}' was not in a correct format."`;
+    key.values.set(stored.toLowerCase(), { name: existing?.name ?? stored, value: converted, type });
+    this.notifyChanged({ path, name: stored, previous: existing?.value, next: converted });
     return '';
   }
 

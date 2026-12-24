@@ -12,6 +12,8 @@
  *     → all nulls, used by the standalone PSInterpreter (no Windows device)
  */
 
+import type { RegistryKeyInfo, RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
+import type { RegistryAce, RegistrySecurity } from '@/network/devices/windows/RegistryAccess';
 import type { DefenderEngine } from '@/network/devices/windows/defender/DefenderEngine';
 
 import type { JobOrigin } from './JobTable';
@@ -1517,8 +1519,11 @@ export interface IFileSystemProvider {
 
 export interface IRegistryProvider {
   testPath(path: string): boolean;
-  getItem(path: string): string;
-  getChildItem(path: string): string;
+  keyInfo(path: string): RegistryKeyInfo | null;
+  childKeyInfos(path: string): RegistryKeyInfo[] | null;
+  readRefusal(path: string): string | null;
+  securityOf(path: string): RegistrySecurity | null;
+  secure(path: string, security: { readonly isProtected: boolean; readonly rules: readonly RegistryAce[] }): string;
   newItem(path: string, force: boolean): string;
   removeItem(path: string, recurse: boolean): string;
   getItemProperty(path: string, name?: string): string;
@@ -1529,7 +1534,7 @@ export interface IRegistryProvider {
    * parsing the human-readable formatted string.
    */
   getItemPropertyValues?(path: string): Record<string, string | number> | null;
-  setItemProperty(path: string, name: string, value: string | number): string;
+  setItemProperty(path: string, name: string, value: string | number, type?: RegistryValueType): string;
   removeItemProperty(path: string, name: string): string;
   getPSDrive(): string;
 }
