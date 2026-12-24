@@ -123,6 +123,12 @@ Anne Dupin est dedans, en clair. Son adresse et sa carte bancaire aussi.
 Un dump contient **toutes vos données, sans aucune protection**. Les comptes, les rôles et les droits que vous réglez avec soin dans la base n'existent plus une fois le fichier copié sur une clé USB. Dossier fermé (`700`), transfert chiffré, suppression dès que possible. Data Pump sait chiffrer ses fichiers (`encryption_password`), mais cela demande l'option payante *Advanced Security*.
 :::
 
+Joignons le geste à la parole. L'école est livrée, le carton n'a plus de raison d'être :
+
+{{step:ch20-menage}}
+
+Les journaux restent : ils racontent ce qui est parti, sans rien révéler des clients.
+
 ### À vous de jouer
 
 Le comptable veut les clients et les réservations à venir, celles dont l'arrivée est prévue à partir du 28 décembre 2026. Produisez un fichier `semaine.dmp` qui ne contient que cela. Deux indices : le paramètre `query` accepte une clause `WHERE`, et une commande longue se range très bien dans un **fichier de paramètres** (`parfile`).

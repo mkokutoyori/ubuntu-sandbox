@@ -30,6 +30,7 @@ import { BOOK_CHAPTERS } from '@/labs/oracleAdminZeroToHero/parts';
 import { LAB_HEALTH } from '@/labs/oracleAdminZeroToHero/labHealth';
 
 const BOOK_DIR = resolve(process.cwd(), 'tutoriels/oracle-administrer-securiser-de-zero-a-heros');
+const LARGEST_INDENTED_LAB = 2_000_000;
 const LAB_DIR = join(BOOK_DIR, 'labs');
 const SOURCE_DIR = join(BOOK_DIR, 'sources');
 const RENDER_DIR = join(BOOK_DIR, 'rendu');
@@ -79,7 +80,9 @@ async function reopened(file: string): Promise<Map<string, Equipment>> {
 function writeLab(file: string): void {
   const { deviceInstances, connections } = useNetworkStore.getState();
   mkdirSync(LAB_DIR, { recursive: true });
-  writeFileSync(join(LAB_DIR, file), `${JSON.stringify(exportTopology(PROJECT_NAME, deviceInstances, connections), null, 2)}\n`);
+  const topology = exportTopology(PROJECT_NAME, deviceInstances, connections);
+  const dense = JSON.stringify(topology);
+  writeFileSync(join(LAB_DIR, file), `${dense.length > LARGEST_INDENTED_LAB ? dense : JSON.stringify(topology, null, 2)}\n`);
 }
 
 function writeChapters(run: TutorialRun): void {

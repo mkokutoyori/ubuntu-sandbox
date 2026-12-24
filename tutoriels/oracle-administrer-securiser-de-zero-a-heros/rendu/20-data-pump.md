@@ -11,7 +11,7 @@ Premier réflexe à prendre : c'est **le serveur** qui emballe, pas votre poste.
 ```console
 oracle@srv-ora:~$ mkdir -m 700 /u01/app/oracle/exports
 oracle@srv-ora:~$ ls -ld /u01/app/oracle/exports
-drwx------ 2 oracle oinstall 4096 Dec 28 08:12 /u01/app/oracle/exports
+drwx------ 2 oracle oinstall 4096 Dec 28 08:05 /u01/app/oracle/exports
 ```
 
 `-m 700` réserve le dossier au compte `oracle`. Vous verrez à la fin du chapitre pourquoi je ne plaisante pas avec ce détail.
@@ -36,7 +36,7 @@ Avant de remplir un disque, demandons un devis :
 
 ```console
 oracle@srv-ora:~$ expdp hotel/hotel directory=hotel_exports estimate_only=yes nologfile=yes
-Export: Release 19.0.0.0.0 - Production on Mon Dec 28 08:12:05 2026
+Export: Release 19.0.0.0.0 - Production on Mon Dec 28 08:05:00 2026
 Version 19.3.0.0.0
 
 Connected to: Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production
@@ -51,7 +51,7 @@ Processing object type SCHEMA_EXPORT/TABLE/TABLE_DATA
 .  estimated "HOTEL"."FACTURES"                             64 KB
 .  estimated "HOTEL"."RESERVATIONS"                         64 KB
 Total estimation using BLOCKS method: 14.31 MB
-Job "HOTEL"."SYS_EXPORT_SCHEMA_01" successfully completed at Mon Dec 28 08:12:05 2026 elapsed 0 00:00:00
+Job "HOTEL"."SYS_EXPORT_SCHEMA_01" successfully completed at Mon Dec 28 08:05:00 2026 elapsed 0 00:00:00
 ```
 
 `estimate_only=yes` ne produit aucun fichier. Le total additionne la place occupée par les tables ; le vrai fichier sera généralement plus petit, car il ne contient pas les blocs vides.
@@ -60,7 +60,7 @@ Job "HOTEL"."SYS_EXPORT_SCHEMA_01" successfully completed at Mon Dec 28 08:12:05
 
 ```console
 oracle@srv-ora:~$ expdp hotel/hotel directory=hotel_exports dumpfile=hotel.dmp logfile=hotel_exp.log
-Export: Release 19.0.0.0.0 - Production on Mon Dec 28 08:12:05 2026
+Export: Release 19.0.0.0.0 - Production on Mon Dec 28 08:05:00 2026
 Version 19.3.0.0.0
 
 Connected to: Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production
@@ -87,7 +87,7 @@ Master table "HOTEL"."SYS_EXPORT_SCHEMA_01" successfully loaded/unloaded
 ******************************************************************************
 Dump file set for HOTEL.SYS_EXPORT_SCHEMA_01 is:
   /u01/app/oracle/exports/hotel.dmp
-Job "HOTEL"."SYS_EXPORT_SCHEMA_01" successfully completed at Mon Dec 28 08:12:05 2026 elapsed 0 00:00:00
+Job "HOTEL"."SYS_EXPORT_SCHEMA_01" successfully completed at Mon Dec 28 08:05:00 2026 elapsed 0 00:00:00
 ```
 
 C'est long, mais régulier. Trois morceaux à repérer :
@@ -105,8 +105,8 @@ J'écris le mot de passe dans la commande pour garder des exemples courts. Sur u
 ```console
 oracle@srv-ora:~$ ls -lh /u01/app/oracle/exports
 total 12M
--rw-rw-rw- 1 oracle oinstall 2.0K Dec 28 08:12 hotel_exp.log
--rw-rw---- 1 oracle oinstall  12M Dec 28 08:12 hotel.dmp
+-rw-rw-rw- 1 oracle oinstall 2.0K Dec 28 08:05 hotel_exp.log
+-rw-rw---- 1 oracle oinstall  12M Dec 28 08:05 hotel.dmp
 ```
 
 Le carton d'un côté, le journal de l'autre. Gardez toujours les deux ensemble.
@@ -143,7 +143,7 @@ Respirez. On déballe **une seule** table :
 
 ```console
 oracle@srv-ora:~$ impdp hotel/hotel directory=hotel_exports dumpfile=hotel.dmp logfile=hotel_imp.log tables=factures
-Import: Release 19.0.0.0.0 - Production on Mon Dec 28 08:12:05 2026
+Import: Release 19.0.0.0.0 - Production on Mon Dec 28 08:05:00 2026
 Version 19.3.0.0.0
 
 Connected to: Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production
@@ -157,7 +157,7 @@ Processing object type SCHEMA_EXPORT/TABLE/INDEX/STATISTICS/INDEX_STATISTICS
 Processing object type SCHEMA_EXPORT/TABLE/CONSTRAINT/REF_CONSTRAINT
 Processing object type SCHEMA_EXPORT/TABLE/STATISTICS/TABLE_STATISTICS
 Processing object type SCHEMA_EXPORT/STATISTICS/MARKER
-Job "HOTEL"."SYS_IMPORT_TABLE_01" successfully completed at Mon Dec 28 08:12:05 2026 elapsed 0 00:00:00
+Job "HOTEL"."SYS_IMPORT_TABLE_01" successfully completed at Mon Dec 28 08:05:00 2026 elapsed 0 00:00:00
 ```
 
 ```sqlplus
@@ -180,7 +180,7 @@ Une erreur que vous rencontrerez tôt ou tard :
 
 ```console
 oracle@srv-ora:~$ impdp hotel/hotel directory=hotel_exports dumpfile=hotel.dmp nologfile=yes tables=clients
-Import: Release 19.0.0.0.0 - Production on Mon Dec 28 08:12:05 2026
+Import: Release 19.0.0.0.0 - Production on Mon Dec 28 08:05:00 2026
 Version 19.3.0.0.0
 
 Connected to: Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production
@@ -195,7 +195,7 @@ Processing object type SCHEMA_EXPORT/TABLE/CONSTRAINT/CONSTRAINT
 Processing object type SCHEMA_EXPORT/TABLE/INDEX/STATISTICS/INDEX_STATISTICS
 Processing object type SCHEMA_EXPORT/TABLE/STATISTICS/TABLE_STATISTICS
 Processing object type SCHEMA_EXPORT/STATISTICS/MARKER
-Job "HOTEL"."SYS_IMPORT_TABLE_01" completed with 1 error(s) at Mon Dec 28 08:12:05 2026 elapsed 0 00:00:00
+Job "HOTEL"."SYS_IMPORT_TABLE_01" completed with 1 error(s) at Mon Dec 28 08:05:00 2026 elapsed 0 00:00:00
 ```
 
 `ORA-39151` : la table `CLIENTS` existe, Data Pump n'y touche pas. Prudent ! Le paramètre `table_exists_action` lui dit quoi faire à la place :
@@ -215,7 +215,7 @@ Vous recevez un fichier d'un collègue. Que contient-il ? `sqlfile` écrit dans 
 
 ```console
 oracle@srv-ora:~$ impdp hotel/hotel directory=hotel_exports dumpfile=hotel.dmp nologfile=yes sqlfile=hotel.sql
-Import: Release 19.0.0.0.0 - Production on Mon Dec 28 08:12:05 2026
+Import: Release 19.0.0.0.0 - Production on Mon Dec 28 08:05:00 2026
 Version 19.3.0.0.0
 
 Connected to: Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production
@@ -227,7 +227,7 @@ Processing object type SCHEMA_EXPORT/TABLE/GRANT/OWNER_GRANT/OBJECT_GRANT
 Processing object type SCHEMA_EXPORT/TABLE/INDEX/INDEX
 Processing object type SCHEMA_EXPORT/TABLE/CONSTRAINT/CONSTRAINT
 Processing object type SCHEMA_EXPORT/TABLE/CONSTRAINT/REF_CONSTRAINT
-Job "HOTEL"."SYS_SQL_FILE_FULL_01" successfully completed at Mon Dec 28 08:12:05 2026 elapsed 0 00:00:00
+Job "HOTEL"."SYS_SQL_FILE_FULL_01" successfully completed at Mon Dec 28 08:05:00 2026 elapsed 0 00:00:00
 oracle@srv-ora:~$ grep -c 'CREATE TABLE' /u01/app/oracle/exports/hotel.sql
 7
 ```
@@ -253,7 +253,7 @@ Puis on déballe, en changeant l'adresse sur le carton. `remap_schema=hotel:ecol
 
 ```console
 oracle@srv-ora:~$ impdp tom/tom directory=hotel_exports dumpfile=hotel.dmp logfile=ecole_imp.log remap_schema=hotel:ecole tables=hotel.chambres,hotel.sejours
-Import: Release 19.0.0.0.0 - Production on Mon Dec 28 08:12:05 2026
+Import: Release 19.0.0.0.0 - Production on Mon Dec 28 08:05:00 2026
 Version 19.3.0.0.0
 
 Connected to: Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production
@@ -268,7 +268,7 @@ Processing object type SCHEMA_EXPORT/TABLE/CONSTRAINT/CONSTRAINT
 Processing object type SCHEMA_EXPORT/TABLE/INDEX/STATISTICS/INDEX_STATISTICS
 Processing object type SCHEMA_EXPORT/TABLE/STATISTICS/TABLE_STATISTICS
 Processing object type SCHEMA_EXPORT/STATISTICS/MARKER
-Job "TOM"."SYS_IMPORT_TABLE_01" successfully completed at Mon Dec 28 08:12:05 2026 elapsed 0 00:00:00
+Job "TOM"."SYS_IMPORT_TABLE_01" successfully completed at Mon Dec 28 08:05:00 2026 elapsed 0 00:00:00
 ```
 
 C'est Tom, l'administrateur, qui lance l'import : écrire chez quelqu'un d'autre demande des droits que `hotel` n'a pas. Remarquez aussi que nous ne livrons que **deux tables**. Ni les clients, ni leurs cartes bancaires, ni les factures.
@@ -305,6 +305,16 @@ Anne Dupin est dedans, en clair. Son adresse et sa carte bancaire aussi.
 Un dump contient **toutes vos données, sans aucune protection**. Les comptes, les rôles et les droits que vous réglez avec soin dans la base n'existent plus une fois le fichier copié sur une clé USB. Dossier fermé (`700`), transfert chiffré, suppression dès que possible. Data Pump sait chiffrer ses fichiers (`encryption_password`), mais cela demande l'option payante *Advanced Security*.
 :::
 
+Joignons le geste à la parole. L'école est livrée, le carton n'a plus de raison d'être :
+
+```console
+oracle@srv-ora:~$ rm /u01/app/oracle/exports/hotel.dmp /u01/app/oracle/exports/hotel.sql
+oracle@srv-ora:~$ ls /u01/app/oracle/exports
+ecole_imp.log  hotel_exp.log  hotel_imp.log
+```
+
+Les journaux restent : ils racontent ce qui est parti, sans rien révéler des clients.
+
 ### À vous de jouer
 
 Le comptable veut les clients et les réservations à venir, celles dont l'arrivée est prévue à partir du 28 décembre 2026. Produisez un fichier `semaine.dmp` qui ne contient que cela. Deux indices : le paramètre `query` accepte une clause `WHERE`, et une commande longue se range très bien dans un **fichier de paramètres** (`parfile`).
@@ -320,7 +330,7 @@ tables=clients,reservations
 query=reservations:"WHERE arrivee >= DATE '2026-12-28'"
 FIN
 oracle@srv-ora:~$ expdp hotel/hotel parfile=/home/oracle/semaine.par
-Export: Release 19.0.0.0.0 - Production on Mon Dec 28 08:12:05 2026
+Export: Release 19.0.0.0.0 - Production on Mon Dec 28 08:05:00 2026
 Version 19.3.0.0.0
 
 Connected to: Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production
@@ -339,7 +349,7 @@ Master table "HOTEL"."SYS_EXPORT_TABLE_01" successfully loaded/unloaded
 ******************************************************************************
 Dump file set for HOTEL.SYS_EXPORT_TABLE_01 is:
   /u01/app/oracle/exports/semaine.dmp
-Job "HOTEL"."SYS_EXPORT_TABLE_01" successfully completed at Mon Dec 28 08:12:05 2026 elapsed 0 00:00:00
+Job "HOTEL"."SYS_EXPORT_TABLE_01" successfully completed at Mon Dec 28 08:05:00 2026 elapsed 0 00:00:00
 ```
 
 Un paramètre par ligne, et plus de guillemets à protéger du shell. Le fichier se garde, se relit et se rejoue le mois prochain. Un planificateur vous vient à l'esprit ? Relisez le chapitre 15 : un job de type `EXECUTABLE` ferait très bien l'affaire.
