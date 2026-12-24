@@ -1566,14 +1566,12 @@ describe('29. Negative paths — privilege denial and bad input', () => {
     { sql: 'GRANT SELECT ON hr.employees TO guest;',                                want: /ORA-01031/ },
     { sql: 'CONNECT / AS SYSDBA',                                                   want: /\bConnected\b/i },
     // Malformed statements — must raise a parse error (ORA-00900-class).
-    { sql: 'CREATE USER WHERE id = 1;',                                              want: /ORA-00(900|922|911|903)/ },
-    { sql: 'GRANT CREATE SESSION;',                                                  want: /ORA-00(900|905|903|922)/ },
-    { sql: 'REVOKE FROM alice;',                                                      want: /ORA-00(900|990|903)/ },
-    { sql: 'CREATE ROLE 123role;',                                                   want: /ORA-(00900|00903|00922|01935)/ },
-    // Bare `ALTER USER alice;` is technically incomplete in Oracle
-    // (ORA-00922) but the simulator treats it as a successful no-op.
-    { sql: 'ALTER USER alice;',                                                      want: /(User altered\.|ORA-00922|ORA-00905)/i },
-    { sql: 'AUDIT;',                                                                  want: /ORA-00(900|942|905|903)/ },
+    { sql: 'CREATE USER WHERE id = 1;',                                              want: /ORA-01935: missing user or role name/ },
+    { sql: 'GRANT CREATE SESSION;',                                                  want: /ORA-00905: missing keyword/ },
+    { sql: 'REVOKE FROM alice;',                                                      want: /ORA-00990: missing or invalid privilege/ },
+    { sql: 'CREATE ROLE 123role;',                                                   want: /ORA-01937: missing or invalid role name/ },
+    { sql: 'ALTER USER alice;',                                                      want: /ORA-02157: no options specified for ALTER USER/ },
+    { sql: 'AUDIT;',                                                                  want: /ORA-00956: missing or invalid auditing option/ },
     // Quoted reserved word: either creates fresh (in stricter parsers
     // §3's CREATE was rejected) or conflicts (§3 already created the
     // user under the permissive parser path).

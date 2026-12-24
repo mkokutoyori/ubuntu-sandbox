@@ -1651,7 +1651,7 @@ describe('§24 — Oracle DB processes visible across the LAN via ssh', () => {
       name: 'sqlplus from pc over ssh connects to ORCL',
       setup: (l) => { void l.srv1.executeCommand('sqlplus / as sysdba'); },
       on: l => l.pc1,
-      cmd: 'echo "SELECT 1 FROM DUAL;" | ssh alice@10.0.0.10 sqlplus -s system/oracle@ORCL',
+      cmd: 'echo "SELECT 1 FROM DUAL;" | ssh alice@10.0.0.10 ". /etc/profile; sqlplus -s system/oracle@ORCL"',
       contains: [/1\s*$/m],
     },
   ];

@@ -29,6 +29,29 @@ import type {
 
 const withoutHints = (tokens: Token[]): Token[] => tokens.filter(token => token.type !== TokenType.HINT);
 
+const JOIN_KINDS = ['JOIN', 'INNER', 'LEFT', 'RIGHT', 'FULL', 'CROSS'] as const;
+
+const CLAUSE_CONTINUATIONS: ReadonlyMap<string, readonly string[]> = new Map<string, readonly string[]>([
+  ['LIMIT', []], ['FETCH', ['FIRST', 'NEXT']], ['INNER', ['JOIN']], ['CROSS', ['JOIN', 'APPLY']], ['NATURAL', JOIN_KINDS],
+  ['LEFT', ['JOIN', 'OUTER']], ['RIGHT', ['JOIN', 'OUTER']], ['FULL', ['JOIN', 'OUTER']],
+]);
+
+const JOINED_RELATION_STARTS: ReadonlySet<TokenType> = new Set([TokenType.IDENTIFIER, TokenType.QUOTED_IDENTIFIER, TokenType.KEYWORD, TokenType.LPAREN]);
+
+export const NO_ALTER_USER_OPTION = 'No options specified for ALTER USER';
+export const INVALID_RELATIONAL_OPERATOR = 'Invalid relational operator';
+
+const ARITHMETIC_OPERATORS: ReadonlySet<string> = new Set(['+', '-', '*', '/', '||']);
+
+function isScalarOnly(expression: Expression): boolean {
+  switch (expression.type) {
+    case 'ParenExpr': return isScalarOnly(expression.expr);
+    case 'Identifier': case 'Literal': case 'BindVariable': return true;
+    case 'BinaryExpr': return ARITHMETIC_OPERATORS.has(expression.operator);
+    default: return false;
+  }
+}
+
 export abstract class BaseParser {
   protected tokens: Token[] = [];
   protected pos: number = 0;
@@ -60,6 +83,7 @@ export abstract class BaseParser {
       if (this.check(TokenType.SEMICOLON)) { this.advance(); continue; }
       statements.push(this.parseStatement());
       if (this.check(TokenType.SEMICOLON)) this.advance();
+      else if (!this.check(TokenType.EOF)) throw this.error(`Unexpected token after statement: ${this.current().value}`);
     }
     return statements;
   }
@@ -154,7 +178,7 @@ export abstract class BaseParser {
     }
 
     if (this.matchKeyword('WHERE')) {
-      where = this.parseExpression();
+      where = this.parseCondition();
     }
 
     // Oracle CONNECT BY — handled by dialect
@@ -168,7 +192,7 @@ export abstract class BaseParser {
     }
 
     if (this.matchKeyword('HAVING')) {
-      having = this.parseExpression();
+      having = this.parseCondition();
     }
 
     let orderSiblings = false;
@@ -210,7 +234,7 @@ export abstract class BaseParser {
     const recursive = this.matchKeyword('RECURSIVE');
     const ctes: CTEDefinition[] = [];
     do {
-      const cteName = this.expectIdentifier();
+      const cteName = this.expectPrincipalName();
       let columns: string[] | undefined;
       if (this.match(TokenType.LPAREN)) {
         columns = [];
@@ -645,7 +669,7 @@ export abstract class BaseParser {
     let using: string[] | undefined;
 
     if (joinType !== 'CROSS' && this.matchKeyword('ON')) {
-      on = this.parseExpression();
+      on = this.parseCondition();
     } else if (joinType !== 'CROSS' && this.matchKeyword('USING')) {
       this.expect(TokenType.LPAREN);
       using = [];
@@ -826,7 +850,7 @@ export abstract class BaseParser {
     this.expectKeyword('SET');
     const assignments = this.parseAssignmentList();
     let where: Expression | undefined;
-    if (this.matchKeyword('WHERE')) where = this.parseExpression();
+    if (this.matchKeyword('WHERE')) where = this.parseCondition();
     const returning = this.parseReturningClause();
     return { type: 'UpdateStatement', position: pos, table, assignments, where, returning: returning || undefined };
   }
@@ -839,7 +863,7 @@ export abstract class BaseParser {
     this.matchKeyword('FROM');
     const table = this.parseDmlTarget();
     let where: Expression | undefined;
-    if (this.matchKeyword('WHERE')) where = this.parseExpression();
+    if (this.matchKeyword('WHERE')) where = this.parseCondition();
     const returning = this.parseReturningClause();
     return { type: 'DeleteStatement', position: pos, table, where, returning: returning || undefined };
   }
@@ -1735,7 +1759,7 @@ export abstract class BaseParser {
   }
 
   protected parseCreateUser(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').CreateUserStatement {
-    const username = this.expectIdentifier();
+    const username = this.expectPrincipalName();
     let password: string | undefined;
     let authenticationKind: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL' | undefined;
     let externalName: string | undefined;
@@ -1804,7 +1828,7 @@ export abstract class BaseParser {
   }
 
   protected parseCreateRole(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').CreateRoleStatement {
-    const name = this.expectIdentifier();
+    const name = this.expectPrincipalName();
     return { type: 'CreateRoleStatement', position: pos, name, ...this.parseRoleAuthentication() };
   }
 
@@ -2252,7 +2276,8 @@ export abstract class BaseParser {
 
   protected parseAlterUser(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').AlterUserStatement {
     this.expectKeyword('USER');
-    const username = this.expectIdentifier();
+    const username = this.expectPrincipalName();
+    if (this.check(TokenType.SEMICOLON) || this.check(TokenType.EOF)) throw this.error(NO_ALTER_USER_OPTION);
     let password: string | undefined;
     let accountLock: boolean | undefined;
     let accountUnlock: boolean | undefined;
@@ -2416,13 +2441,13 @@ export abstract class BaseParser {
   }
 
   protected parseDropUser(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').DropUserStatement {
-    const username = this.expectIdentifier();
+    const username = this.expectPrincipalName();
     const cascade = this.matchKeyword('CASCADE');
     return { type: 'DropUserStatement', position: pos, username, cascade: cascade || undefined };
   }
 
   protected parseDropRole(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').DropRoleStatement {
-    const name = this.expectIdentifier();
+    const name = this.expectPrincipalName();
     return { type: 'DropRoleStatement', position: pos, name };
   }
 
@@ -2614,8 +2639,7 @@ export abstract class BaseParser {
       }
       let name: string | undefined;
       if (this.matchWord('NAME')) name = this.expectStringLiteralText();
-      if (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) throw this.error(`Unexpected token: ${this.current().value}`);
-      this.consumeRestOfStatement();
+      if (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) throw this.error(`Unexpected token after statement: ${this.current().value}`);
       return { type: 'SetTransactionStatement', position: pos, readOnly, isolationLevel, name, rollbackSegment };
     }
     if (this.matchKeyword('CONSTRAINTS') || this.matchKeyword('CONSTRAINT')) {
@@ -3011,8 +3035,17 @@ export abstract class BaseParser {
 
   // ── Expression Parser (Pratt / Precedence Climbing) ───────────────
 
+  private conditionExpected = false;
+
+  protected parseCondition(): Expression {
+    this.conditionExpected = true;
+    try { return this.parseOr(); } finally { this.conditionExpected = false; }
+  }
+
   protected parseExpression(): Expression {
-    return this.parseOr();
+    const outer = this.conditionExpected;
+    this.conditionExpected = false;
+    try { return this.parseOr(); } finally { this.conditionExpected = outer; }
   }
 
   protected parseOr(): Expression {
@@ -3040,7 +3073,16 @@ export abstract class BaseParser {
       const pos = this.tokens[this.pos - 1].position;
       return { type: 'UnaryExpr', position: pos, operator: 'NOT', operand: this.parseNot() };
     }
-    return this.parseComparison();
+    if (!this.conditionExpected) return this.parseComparison();
+    this.conditionExpected = false;
+    const parenthesised = this.check(TokenType.LPAREN);
+    const condition = this.parseComparison();
+    this.conditionExpected = true;
+    if (isScalarOnly(condition)) {
+      if (parenthesised && condition.type === 'ParenExpr') this.pos--;
+      throw this.error(INVALID_RELATIONAL_OPERATOR);
+    }
+    return condition;
   }
 
   protected parseComparison(): Expression {
@@ -3381,7 +3423,7 @@ export abstract class BaseParser {
     }
 
     // Identifier, function call, or sequence.NEXTVAL/CURRVAL
-    const reservedClauseWords = ['FROM', 'WHERE', 'GROUP', 'HAVING', 'ORDER', 'UNION', 'INTERSECT', 'MINUS', 'FOR', 'UPDATE'];
+    const reservedClauseWords = ['THEN', 'AND', 'OR', 'IS', 'LIKE', 'BETWEEN', 'BY', 'AS', 'INTO', 'ELSE', 'FROM', 'WHERE', 'GROUP', 'HAVING', 'ORDER', 'UNION', 'INTERSECT', 'MINUS', 'FOR', 'UPDATE'];
     if (token.type === TokenType.KEYWORD && reservedClauseWords.includes(token.value.toUpperCase())) {
       throw this.error(`Unexpected token in expression: ${token.value} (${token.type})`);
     }
@@ -3390,7 +3432,9 @@ export abstract class BaseParser {
     }
 
     // Star (in expression context, e.g., COUNT(*))
-    if (token.type === TokenType.STAR) {
+    const previousType = this.tokens[this.pos - 1]?.type;
+    const followsAnOperator = previousType === TokenType.ARITHMETIC_OP || previousType === TokenType.STAR;
+    if (token.type === TokenType.STAR && !followsAnOperator) {
       this.advance();
       return { type: 'Star', position: pos };
     }
@@ -3808,7 +3852,15 @@ export abstract class BaseParser {
     if (this.check(TokenType.IDENTIFIER) && !this.isStatementBoundary()) {
       return this.advance().value;
     }
-    return undefined;
+    return this.clauseWordUsedAsAlias();
+  }
+
+  protected clauseWordUsedAsAlias(): string | undefined {
+    if (!this.check(TokenType.KEYWORD)) return undefined;
+    const next = this.peekNext();
+    const continuations = CLAUSE_CONTINUATIONS.get(this.current().value);
+    const opensClause = this.checkKeyword('JOIN') ? next !== undefined && JOINED_RELATION_STARTS.has(next.type) : continuations?.includes(next?.value.toUpperCase() ?? '') ?? true;
+    return opensClause ? undefined : this.advance().value;
   }
 
   /** Check if the current token starts a new clause (WHERE, ORDER, etc.). */
@@ -3916,6 +3968,11 @@ export abstract class BaseParser {
       throw this.error(`Expected keyword '${keyword}'`, keyword, this.current().value);
     }
     return this.tokens[this.pos - 1];
+  }
+
+  protected expectPrincipalName(): string {
+    if (this.check(TokenType.KEYWORD) && RESERVED_WORDS.has(this.current().value.toUpperCase())) throw this.error('Expected identifier');
+    return this.expectIdentifier();
   }
 
   protected expectIdentifier(): string {

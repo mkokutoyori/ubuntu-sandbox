@@ -96,6 +96,7 @@ export function cmdLocate(ctx: ShellContext, args: string[]): string {
 export function cmdCommand(
   ctx: ShellContext,
   args: string[],
+  searchedPath: (name: string) => string | null,
 ): { output: string; exitCode: number } {
   let verbose = false;
   let vOnly = false;
@@ -110,7 +111,8 @@ export function cmdCommand(
   const name = args[i];
   if (!name) return { output: '', exitCode: 0 };
 
-  const path = resolveCommandPath(ctx, name);
+  const path = !name.includes('/') ? searchedPath(name)
+    : ctx.vfs.exists(ctx.vfs.normalizePath(name, ctx.cwd)) ? name : null;
   if (vOnly || verbose) {
     if (!path) {
       return { output: verbose ? `bash: command: ${name}: not found\n` : '', exitCode: 1 };
@@ -122,22 +124,6 @@ export function cmdCommand(
   return path
     ? { output: '', exitCode: 0 }
     : { output: `${name}: command not found\n`, exitCode: 127 };
-}
-
-/** Resolve a command name to a filesystem path, or null when unknown. */
-function resolveCommandPath(
-  ctx: ShellContext,
-  name: string,
-): string | null {
-  // Absolute / relative path → consult the VFS directly.
-  if (name.includes('/')) {
-    return ctx.vfs.exists(ctx.vfs.normalizePath(name, ctx.cwd)) ? name : null;
-  }
-  // Standard bin directories on the VFS.
-  for (const dir of ['/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin']) {
-    if (ctx.vfs.exists(`${dir}/${name}`)) return `${dir}/${name}`;
-  }
-  return null;
 }
 
 export function cmdUpdatedb(ctx: ShellContext): string {

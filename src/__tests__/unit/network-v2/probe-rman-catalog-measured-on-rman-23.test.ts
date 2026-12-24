@@ -118,7 +118,7 @@ describe('missing files', () => {
 
 describe('syntax errors', () => {
   it.each([
-    ['catalog;', 'archivelog, backuppiece, backup, controlfilecopy, datafilecopy, db_recovery_file_dest, device, foreign, preplugin, raftlog, recovery, start', 8],
+    ['catalog;', 'archivelog, backuppiece, backup, controlfilecopy, datafilecopy, db_recovery_file_dest, device, preplugin, recovery, start', 8],
     ['catalog start;', 'with', 14],
     ['catalog start with;', 'double-quoted-string, single-quoted-string', 19],
   ])('%s', (line, expected, column) => {

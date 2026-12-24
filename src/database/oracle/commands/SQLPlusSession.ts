@@ -363,7 +363,7 @@ function argumentTable(parameters: readonly DescribedArgument[]): string[] {
   return [
     ' Argument Name                  Type                    In/Out Default?',
     ' ------------------------------ ----------------------- ------ --------',
-    ...parameters.map(p => ` ${padToWidth(p.name, 31)}${padToWidth(p.dataType, 24)}${padToWidth(p.mode === 'IN OUT' ? 'IN/OUT' : p.mode, 6)}${p.hasDefault ? ' DEFAULT' : ''}`),
+    ...parameters.map(p => ` ${p.name.padEnd(30)} ${p.dataType.padEnd(23)} ${padToWidth(p.mode === 'IN OUT' ? 'IN/OUT' : p.mode, 6)}${p.hasDefault ? ' DEFAULT' : ''}`),
   ];
 }
 
@@ -538,6 +538,7 @@ export class SQLPlusSession {
   private statisticsSession: { readonly link: DbLinkSession; readonly sid: number; readonly statistics: TracedStatistics } | null = null;
   private serverCurrentSchema: string | null = null;
   private clientOnly = false;
+  private bequeathRefusal: string | null = null;
   private failoverEnabled = false;
 
   private readonly commands: SqlPlusCommand[];
@@ -830,6 +831,10 @@ export class SQLPlusSession {
    * Attempt to connect with username/password.
    * Returns output lines.
    */
+  refuseBequeath(error: string): void {
+    this.bequeathRefusal = error;
+  }
+
   setClientOnly(clientOnly: boolean): void {
     this.clientOnly = clientOnly;
   }
@@ -2112,6 +2117,7 @@ export class SQLPlusSession {
     }
     const echoed = srcLines[line - 1] ?? '';
     const wrapped = this.wrapErrorMessage(message);
+    if (message === ORACLE_ERRORS.ORA_01756) return ['ERROR:', wrapped];
     if (INSTANCE_LIFECYCLE_STATEMENT.test(sql) && !located.parse) return message === ORACLE_ERRORS.ORA_01034 ? ['ERROR:', wrapped] : [wrapped];
     if (SESSION_PARAMETER_STATEMENT.test(sql) && !located.parse && message !== ORACLE_ERRORS.ORA_02248 && message !== ORACLE_ERRORS.ORA_02183 && message !== ORACLE_ERRORS.ORA_02096 && message !== ORACLE_ERRORS.ORA_00922) return ['ERROR:', wrapped];
     return [
@@ -3036,7 +3042,7 @@ export class SQLPlusSession {
     members: readonly DescribedSubprogram[],
   ): SQLPlusResult {
     const output: string[] = [];
-    for (const m of [...members].sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const m of [...members].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
       output.push(m.kind === 'FUNCTION'
         ? `FUNCTION ${m.name} RETURNS ${m.returnType ?? 'VARCHAR2'}`
         : `PROCEDURE ${m.name}`);
@@ -3096,6 +3102,10 @@ export class SQLPlusSession {
       this.transport = 'beq';
       this.connectIdentifier = null;
       this.connectService = null;
+      if (this.bequeathRefusal !== null && privilege !== undefined) {
+        this.leaveCurrentConnection();
+        return this.connectFailed([this.bequeathRefusal], wasConnected);
+      }
       if (sysdba) {
         this.leaveCurrentConnection();
         const loginOutput = this.login('SYS', '', true);
@@ -3147,6 +3157,7 @@ export class SQLPlusSession {
       this.transport = 'beq';
       this.connectIdentifier = null;
       this.connectService = null;
+      if (this.bequeathRefusal !== null) return this.connectFailed([this.bequeathRefusal], wasConnected);
     }
 
     // `proxy[client]` — the proxy authenticates, the client owns the

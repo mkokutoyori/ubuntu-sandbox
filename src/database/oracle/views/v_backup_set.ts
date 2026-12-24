@@ -54,7 +54,7 @@ registerView({
         backupSetTypeCode(b.type),
         b.controlfileIncluded ? 'YES' : 'NO',
         b.type === 'INCREMENTAL' ? b.incrementalLevel : null,
-        runtime.backups.filter(x => x.setId === b.setId).length,
+        new Set(runtime.backups.filter(x => x.setId === b.setId).map(x => x.pieceNo)).size,
         new Date(b.startedAt).toISOString(),
         new Date(b.completedAt).toISOString(),
         Math.max(1, Math.round((b.completedAt - b.startedAt) / 1000)),

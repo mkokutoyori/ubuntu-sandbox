@@ -28,6 +28,11 @@ export const SESSION_TIMEOUT_NOT_NUMBER = 'TIMEOUT value is not a number';
 
 const ALTER_SESSION_OPTIONS: ReadonlySet<string> = new Set(['ENABLE', 'DISABLE', 'FORCE', 'ADVISE', 'SYNC', 'SET', 'CLOSE']);
 
+export const NO_SESSION_PARAMETER = 'Nothing after ALTER SESSION SET';
+export const FLUSH_GLOBAL_ALONE = 'Nothing after FLUSH GLOBAL';
+const FLUSH_TARGETS: readonly string[] = ['SHARED_POOL', 'BUFFER_POOL', 'FLASH_CACHE', 'BUFFER_CACHE', 'GLOBAL', 'PASSWORDFILE_METADATA_CACHE', 'REDO'];
+const BUFFER_POOLS: readonly string[] = ['DEFAULT', 'KEEP', 'RECYCLE', 'POOL_2K', 'POOL_4K', 'POOL_8K', 'POOL_16K', 'POOL_32K', 'ALL'];
+
 const CONTROL_FILE_LIMITS = ['MAXLOGFILES', 'MAXLOGMEMBERS', 'MAXLOGHISTORY', 'MAXDATAFILES', 'MAXINSTANCES'] as const;
 const LOG_FILE_UNITS = ['K', 'M', 'G'] as const;
 const DEFAULT_LOG_FILE_BYTES = 104_857_600;
@@ -53,22 +58,22 @@ export class OracleParser extends BaseParser {
 
     if (this.matchKeyword('START')) {
       this.expectKeyword('WITH');
-      const startWith = this.parseExpression();
+      const startWith = this.parseCondition();
       this.expectKeyword('CONNECT');
       this.expectKeyword('BY');
       const noCycle = this.matchKeyword('NOCYCLE');
-      const condition = this.parseExpression();
+      const condition = this.parseCondition();
       return { type: 'ConnectByClause', position: pos, condition, noCycle, startWith };
     }
 
     if (this.matchKeyword('CONNECT')) {
       this.expectKeyword('BY');
       const noCycle = this.matchKeyword('NOCYCLE');
-      const condition = this.parseExpression();
+      const condition = this.parseCondition();
       let startWith = undefined;
       if (this.matchKeyword('START')) {
         this.expectKeyword('WITH');
-        startWith = this.parseExpression();
+        startWith = this.parseCondition();
       }
       return { type: 'ConnectByClause', position: pos, condition, noCycle, startWith };
     }
@@ -268,7 +273,9 @@ export class OracleParser extends BaseParser {
       return { type: 'AlterSessionStatement', position: pos, closeDbLink };
     }
     if (this.matchKeyword('SET')) {
+      if (this.check(TokenType.EOF) || this.check(TokenType.SEMICOLON)) throw new ParserError(NO_SESSION_PARAMETER, pos);
       param = this.expectIdentifierOrKeyword().toUpperCase();
+      if (this.check(TokenType.EOF) || this.check(TokenType.SEMICOLON)) throw this.error("Expected '='");
       this.matchOperator(TokenType.COMPARISON_OP, '=');
       if (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
         const token = this.advance();
@@ -497,6 +504,35 @@ export class OracleParser extends BaseParser {
 
   protected override foldUnquotedAlias(alias: string): string { return alias.toUpperCase(); }
 
+  private parseFlushTarget(statementStart: SourcePosition): { parameter: string; value?: string } {
+    const word = this.checkKeywordOrIdentifier() ? this.current().value.toUpperCase() : '';
+    if (!FLUSH_TARGETS.includes(word)) throw new ParserError(`Missing ${FLUSH_TARGETS.join('/').replace('GLOBAL', 'GLOBAL CONTEXT').replace('/REDO', '')} keyword`, statementStart);
+    this.advance();
+    if (word === 'BUFFER_CACHE' || word === 'FLASH_CACHE') {
+      if (!this.matchWord('LOCAL')) this.matchWord('GLOBAL');
+    } else if (word === 'GLOBAL') {
+      if (this.check(TokenType.EOF) || this.check(TokenType.SEMICOLON)) throw this.error(FLUSH_GLOBAL_ALONE);
+      this.advance();
+    } else if (word === 'BUFFER_POOL') {
+      const pool = this.current().value.toUpperCase();
+      if (!BUFFER_POOLS.includes(pool)) throw new ParserError(`Missing ${BUFFER_POOLS.join('/')} keyword`, statementStart);
+      this.advance();
+      return { parameter: word, value: pool };
+    } else if (word === 'REDO') {
+      this.expectKeyword('TO');
+      const target = this.expectIdentifierOrString();
+      if (this.matchWord('NO')) this.expectWord('CONFIRM');
+      else if (!this.matchWord('CONFIRM')) return { parameter: word, value: target };
+      this.expectWord('APPLY');
+      return { parameter: word, value: target };
+    }
+    return { parameter: word };
+  }
+
+  private checkKeywordOrIdentifier(): boolean {
+    return this.check(TokenType.KEYWORD) || this.check(TokenType.IDENTIFIER);
+  }
+
   protected override parseOptionalAlias(): string | undefined {
     // Check for alias (optional AS keyword)
     if (this.checkKeyword('ON') || this.checkKeyword('USING') || this.checkKeyword('WHEN') ||
@@ -510,7 +546,7 @@ export class OracleParser extends BaseParser {
     if (this.check(TokenType.IDENTIFIER)) {
       return this.advance().value;
     }
-    return undefined;
+    return this.clauseWordUsedAsAlias();
   }
 
   protected override parseDialectCreate(pos: SourcePosition, orReplace: boolean): Statement | null {
@@ -1103,8 +1139,7 @@ export class OracleParser extends BaseParser {
       return { type: 'AlterSystemStatement', position: pos, action: 'SET', parameter, value, scope, ...(comment === undefined ? {} : { comment }) };
     }
     if (this.matchKeyword('FLUSH')) {
-      const target = this.expectIdentifier();
-      return { type: 'AlterSystemStatement', position: pos, action: 'FLUSH', parameter: target };
+      return { type: 'AlterSystemStatement', position: pos, action: 'FLUSH', ...this.parseFlushTarget(pos) };
     }
     if (this.matchKeyword('SWITCH')) {
       this.expectKeyword('LOGFILE');

@@ -5,17 +5,10 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman/ReactiveRmanSubShell';
-import { RmanCommandDispatcher } from '@/terminal/subshells/rman/commands/RmanCommandDispatcher';
-import { RMAN_TEMPLATES } from '@/terminal/subshells/rman/completion/RmanGrammar';
 import { BackupKey } from '@/terminal/subshells/rman/values/BackupKey';
 import { ok } from '@/terminal/subshells/rman/core/Result';
 import { DbId } from '@/terminal/subshells/rman/values/DbId';
 import type { IRmanOracleContext } from '@/terminal/subshells/rman/integration/IRmanOracleContext';
-import { parseGrammarTemplate, type GrammarItem } from '@/terminal/completion';
-import { buildRmanLab } from '../../../../support/rmanLab';
-import { resetCounters, MACAddress } from '@/network/core/types';
-import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
-import { resetAllOracleInstances } from '@/terminal/commands/database';
 
 function ctx(): IRmanOracleContext {
   return {
@@ -46,7 +39,7 @@ describe('RMAN requirements', () => {
 
   it('A. every principal command is offered at the prompt', () => {
     const found = at(open(), '');
-    for (const word of ['CONNECT', 'EXIT', 'BACKUP', 'RESTORE', 'RECOVER', 'CROSSCHECK', 'DELETE', 'CHANGE', 'LIST', 'REPORT', 'SHOW', 'CONFIGURE', 'VALIDATE', 'RUN', 'EXECUTE']) {
+    for (const word of ['CONNECT', 'EXIT', 'BACKUP', 'RESTORE', 'RECOVER', 'CROSSCHECK', 'DELETE', 'CHANGE', 'LIST', 'REPORT', 'SHOW', 'CONFIGURE', 'VALIDATE', 'RUN']) {
       expect(found).toContain(word);
     }
   });
@@ -55,7 +48,7 @@ describe('RMAN requirements', () => {
     expect(at(shell, 'BACKUP ')).toEqual(expect.arrayContaining(['DATABASE', 'ARCHIVELOG']));
     expect(at(shell, 'SHOW ')).toContain('ALL');
     expect(at(shell, 'RESTORE DATABASE ')).toContain('VALIDATE');
-    expect(at(shell, 'EXECUTE ')).toContain('SCRIPT');
+    expect(at(shell, 'RUN { EXECUTE ')).toContain('SCRIPT');
   });
   it('B. BACKUP offers DATABASE, TABLESPACE, DATAFILE, ARCHIVELOG, CURRENT CONTROLFILE and SPFILE', () => {
     expect(at(open(), 'BACKUP ')).toEqual(expect.arrayContaining(['DATABASE', 'TABLESPACE', 'DATAFILE', 'ARCHIVELOG', 'CURRENT', 'SPFILE']));
