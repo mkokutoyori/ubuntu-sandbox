@@ -112,7 +112,7 @@ import { collationFor, type Collation } from './nls/Collation';
 import { rowAddresses } from './storage/RowLocator';
 import { highWaterBlocksOf, usedBlocksOf } from './storage/SegmentCatalog';
 import { EXTENT_BLOCKS, SpaceQuota, type QuotaRefusal, type TableGrowth } from './storage/SpaceQuota';
-import { composeExtendedRowid } from './executor/RowId';
+import { composeExtendedRowid, decodeRowid, rowidFormat } from './executor/RowId';
 import { DirectPathLoad, type DirectPathReply, type DirectPathRequest } from './sqlloader/DirectPathLoad';
 import { ConstraintValidator } from './constraints/ConstraintValidator';
 import { UserAdminExecutor } from './executor/UserAdminExecutor';
@@ -1457,6 +1457,40 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private executionDepth = 0;
+
+  private implicitResults: ResultSet[] = [];
+
+  noteImplicitResult(result: ResultSet): void {
+    this.implicitResults.push(result);
+  }
+
+  takeImplicitResults(): readonly ResultSet[] {
+    const taken = this.implicitResults;
+    this.implicitResults = [];
+    return taken;
+  }
+
+  valueOfConstant(expression: Expression): CellValue {
+    try {
+      return this.evaluateExpression(expression, [], []);
+    } catch (failure) {
+      if (failure instanceof OracleError) return null;
+      throw failure;
+    }
+  }
+
+  describeQuery(query: SelectStatement): ResultSet['columns'] {
+    const outer = { rowid: this.rowidWanted, rowScn: this.rowScnWanted };
+    const { rowid, rowScn } = this.pseudoColumnsOf(query);
+    this.rowidWanted = rowid;
+    this.rowScnWanted = rowScn;
+    try {
+      return this.runRecursive(() => this.executeSelect(withoutRows(query))).columns;
+    } finally {
+      this.rowidWanted = outer.rowid;
+      this.rowScnWanted = outer.rowScn;
+    }
+  }
 
   private recursiveDepth = 0;
 
@@ -3203,6 +3237,25 @@ export class OracleExecutor extends BaseExecutor {
     return candidates === null ? null : new Set(candidates);
   }
 
+  private requireOwnRowids(schema: string, tableName: string, tableOffset: number, where: Expression): void {
+    if (where.type !== 'BinaryExpr') return;
+    if (where.operator.toUpperCase() === 'AND') { this.requireOwnRowids(schema, tableName, tableOffset, where.left); this.requireOwnRowids(schema, tableName, tableOffset, where.right); return; }
+    if (where.operator !== '=') return;
+    const isRowid = (side: Expression): side is IdentifierExpr => side.type === 'Identifier' && side.name.toUpperCase() === 'ROWID';
+    const [rowid, sought] = isRowid(where.left) ? [where.left, where.right] : [where.right, where.left];
+    if (!isRowid(rowid)) return;
+    const packageValue = sought.type === 'Identifier' && sought.table !== undefined && this.isStoredFunctionName(`${sought.table}.${sought.name}`);
+    if (sought.type !== 'Literal' && !packageValue) return;
+    const value = this.evaluateExpression(sought, [], []);
+    if (value === null) return;
+    const text = String(value);
+    if (!/^[A-Za-z0-9+/]{18}$/.test(text)) {
+      if (rowidFormat(text) === null) throw this.positionedFailure(sought.position.offset, ORACLE_ERRORS.ORA_01410);
+      return;
+    }
+    if (decodeRowid(text)?.objectId !== (this.catalog as OracleCatalog).objectIdOf(schema, tableName)) throw this.positionedFailure(tableOffset, ORACLE_ERRORS.ORA_01410);
+  }
+
   private tryIndexAccessPath(
     ref: import('../engine/parser/ASTNode').TableReference,
     where: Expression,
@@ -3212,6 +3265,7 @@ export class OracleExecutor extends BaseExecutor {
     const schema = this.resolveSchema(ref.schema);
     const tableName = ref.name.toUpperCase();
     if (!this.storage.tableExists(schema, tableName)) return null;
+    if (this.rowidWanted) this.requireOwnRowids(schema, tableName, ref.position.offset, where);
     if (loadedRows !== this.storage.getRows(schema, tableName)) return null;
     const meta = this.storage.getTableMeta(schema, tableName);
     if (!meta) return null;

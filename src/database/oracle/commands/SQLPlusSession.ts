@@ -811,6 +811,7 @@ export class SQLPlusSession {
       ...(result.serverOutputLines === undefined ? {} : { serverOutputLines: result.serverOutputLines.map(fromServer) }),
       ...(result.printedBefore === undefined ? {} : { printedBefore: result.printedBefore.map(fromServer) }),
       ...(result.warnings === undefined ? {} : { warnings: result.warnings.map(fromServer) }),
+      ...(result.implicitResults === undefined ? {} : { implicitResults: result.implicitResults.map((implicit) => this.receivedResult(implicit)) }),
     };
   }
 
@@ -2136,12 +2137,12 @@ export class SQLPlusSession {
       let blockFailed = false;
       if (result.isQuery && result.columns.length > 0) {
         if (result.rows.length === 0) {
-          if (this.settings.feedback) output.push('', this.clientText('no rows selected'), '');
+          output.push(...this.queryFeedbackLines(0));
           this.reportPosition.emptyReport(this.settings.pagesize, this.settings.feedback);
         } else {
           if (!this.settings.feedbackOnly && (traced === null || this.settings.autotrace.mode !== 'TRACEONLY')) for (const line of this.formatQueryResult(result)) output.push(line);
           if (this.settings.feedback) this.reportPosition.feedbackPrinted(result.rows.length >= this.settings.feedbackRows ? undefined : 1);
-          if (this.settings.feedback) feedbackLines.push('', ...(result.rows.length >= this.settings.feedbackRows ? [this.feedbackText(result.rows.length === 1 ? '1 row selected.' : `${result.rows.length} rows selected.`), ''] : []));
+          feedbackLines.push(...this.queryFeedbackLines(result.rows.length));
         }
       } else if (result.report !== undefined) {
         output.push(...instanceReportLines(result.report).map((line) => (ORACLE_ERROR_LINE.test(line) ? this.wrapErrorMessage(line) : this.clientText(line))));
@@ -2151,7 +2152,7 @@ export class SQLPlusSession {
           blockFailed = true;
           this.lastSqlCode = oracleErrorCode(result.message);
           if (result.printedBefore) output.push(...this.printedServerOutput(result.printedBefore));
-          output.push(...failedBlock, ...ERROR_BLOCK_END);
+          output.push(...(result.message.startsWith(ORACLE_ERRORS.ORA_24344) ? [...this.errorReport([result.message]), '', this.clientText('Warning: PL/SQL compilation errors.'), ''] : [...failedBlock, ...ERROR_BLOCK_END]));
         } else if (result.serverOutputLines !== undefined) {
           output.push(...this.printedServerOutput(result.serverOutputLines));
           if (this.settings.feedback) output.push('', this.feedbackText(result.message.slice(result.serverOutputLines.join('\n').length).replace(/^\n\n/, '')), '');
@@ -2161,6 +2162,8 @@ export class SQLPlusSession {
           this.reportPosition.feedbackPrinted();
         }
       }
+
+      result.implicitResults?.forEach((implicit, index) => output.push(...this.implicitResultLines(implicit, index + 1)));
 
       if (result.warnings) {
         for (const w of result.warnings) output.push(`WARNING: ${w}`);
@@ -2243,7 +2246,7 @@ export class SQLPlusSession {
     if (executed === null && !/^\s*(?:DECLARE|BEGIN)\b/i.test(source)) return null;
     if (!anonymousBlockFailed(message)) return null;
     const lines = executed !== null ? [executed] : source.replace(/\s+$/, '').split('\n');
-    const position = /^ORA-06550: line (\d+), column (\d+)/.exec(message);
+    const position = message.includes('\nORA-06512: at line ') ? null : /^ORA-06550: line (\d+), column (\d+)/.exec(message);
     const line = position ? Math.min(Math.max(Number(position[1]), 1), lines.length) : 1;
     const column = position ? Math.max(Number(position[2]), 1) : 1;
     const echoed = lines[line - 1] ?? '';
@@ -2296,6 +2299,16 @@ export class SQLPlusSession {
       out.push(current);
       return out.join('\n');
     }).join('\n');
+  }
+
+  private queryFeedbackLines(rowCount: number): string[] {
+    if (!this.settings.feedback) return [];
+    if (rowCount === 0) return ['', this.clientText('no rows selected'), ''];
+    return ['', ...(rowCount >= this.settings.feedbackRows ? [this.feedbackText(rowCount === 1 ? '1 row selected.' : `${rowCount} rows selected.`), ''] : [])];
+  }
+
+  private implicitResultLines(result: ResultSet, number: number): string[] {
+    return [`ResultSet #${number}`, ...(result.rows.length === 0 ? [] : this.formatQueryResult(result)), ...this.queryFeedbackLines(result.rows.length)];
   }
 
   private formatQueryResult(result: ResultSet, overrides: Partial<RenderSettings> = {}): string[] {

@@ -73,5 +73,6 @@ export function withWrittenNames(result: ResultSet): ResultSet {
     ...(result.message === undefined ? {} : { message: writtenName(result.message) }),
     ...(result.serverOutputLines === undefined ? {} : { serverOutputLines: result.serverOutputLines.map(writtenName) }),
     ...(result.warnings === undefined ? {} : { warnings: result.warnings.map(writtenName) }),
+    ...(result.implicitResults === undefined ? {} : { implicitResults: result.implicitResults.map(withWrittenNames) }),
   };
 }
