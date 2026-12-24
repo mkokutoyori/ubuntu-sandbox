@@ -69,7 +69,7 @@ function scriptReader(ctx: IRmanOracleContext): (path: string) => string | null 
 }
 
 const REPOSITORY_LOOKUP_ERROR = /^RMAN-202\d\d: /;
-const TARGET_LOOKUP_FAILURE = /^RMAN-(?:20201|20202|20215|20242|20230|06587)\b/;
+const TARGET_LOOKUP_FAILURE = /^RMAN-(?:20201|20202|20215|20242|20230|20232|06587|06950|07537)\b/;
 
 const SILENT_OPERATIONS: ReadonlySet<string> = new Set(['CROSSCHECK', 'DELETE_EXPIRED', 'DELETE_OBSOLETE']);
 const REPOSITORY_READING_LINES: ReadonlySet<string> = new Set(['executing command: SET MAX CORRUPT', 'executing command: SET encryption']);
