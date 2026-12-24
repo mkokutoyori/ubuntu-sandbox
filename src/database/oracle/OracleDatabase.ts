@@ -18,7 +18,7 @@ import { mountedRefusesChange, standbyRefusesStatement, readOnlyRefusal } from '
 import { idleInstanceRefuses, mountedRefusesQuery, unmountedRefusesQuery } from './MountedStateGuard';
 import type { ActiveSessionInfo } from './security/SessionLimitTracker';
 import {
-  lostContactError, refusedTerminationAlertEntry, terminationAlertEntries, terminationError,
+  lostContactError, PLAN_IDLE_LIMIT_TERMINATION, refusedTerminationAlertEntry, terminationAlertEntries, terminationError,
   type KillOutcome, type SessionTermination, type TerminationError, type TerminationRequester,
 } from './security/SessionTermination';
 import {
@@ -91,6 +91,7 @@ import { isStaticParameter } from './staticParameters';
 import { valuesRefusingOthers } from './parameterValidValues';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, missingFileOsLines, osAdditionalInformation, osErrorLines, sessionTraceFileName } from './OracleConfig';
 import { getDefaultScheduler } from '@/events/Scheduler';
+import { TimerSet } from '@/events/TimerSet';
 import { ParserError } from '../engine/parser/ParserError';
 import { SYS_PACKAGE_NAMES } from './naming/SysPackages';
 import { PUBLIC_PACKAGE_NAMES, PUBLIC_SYS_TYPE_NAMES } from './naming/SysPublicNames';
@@ -702,12 +703,38 @@ export class OracleDatabase implements SqlCommandHost {
   drainServiceSessions(service: string, termination: SessionTermination, seconds: number): void {
     const pending = this.sessionsOfService(service).map(session => `${session.sid},${session.serial}`);
     getDefaultScheduler().setTimeout(() => {
-      const svcb = this.instance.getBackgroundProcesses().find(process => process.name === 'SVCB');
-      const requester: TerminationRequester = { name: 'SVCB', orapid: svcb?.orapid ?? 0, ospid: svcb?.pid ?? 0 };
+      const requester = this.backgroundRequester('SVCB');
       for (const session of this.sessionsOfService(service)) {
         if (pending.includes(`${session.sid},${session.serial}`)) this.terminateSession(session, termination, requester);
       }
     }, seconds * 1000);
+  }
+
+  private backgroundRequester(name: 'SVCB' | 'DBRM'): TerminationRequester {
+    const process = this.instance.getBackgroundProcesses().find(candidate => candidate.name === name);
+    return { name, orapid: process?.orapid ?? 0, ospid: process?.pid ?? 0 };
+  }
+
+  private readonly idleLimitTimers = new TimerSet(getDefaultScheduler);
+
+  private enforcePlanIdleLimits(): void {
+    this.idleLimitTimers.clearAll();
+    const { resourceManager } = this.instance;
+    const { sessions } = this.securityEngine;
+    let nextDue = Infinity;
+    for (const session of sessions.getAllSessions()) {
+      if (session.type !== 'USER' || session.terminationError !== null) continue;
+      const limit = resourceManager.idleLimitSeconds(session.resourceConsumerGroup);
+      if (limit === null) continue;
+      const remaining = limit + 1 - sessions.idleSeconds(session);
+      if (remaining > 0) {
+        nextDue = Math.min(nextDue, remaining);
+        continue;
+      }
+      resourceManager.recordIdleKill(session.resourceConsumerGroup);
+      this.terminateSession(session, PLAN_IDLE_LIMIT_TERMINATION, this.backgroundRequester('DBRM'));
+    }
+    if (nextDue !== Infinity) this.idleLimitTimers.setTimeout(() => this.enforcePlanIdleLimits(), nextDue * 1000);
   }
 
   private sessionsOfService(service: string): ActiveSessionInfo[] {
@@ -952,7 +979,8 @@ export class OracleDatabase implements SqlCommandHost {
     this.consumerGroupSwitcher = new ConsumerGroupSwitcher(
       () => this.instance.getDeviceId(),
       this.securityEngine, this.instance.resourceManager,
-      (sid) => this.sessions.get(sid));
+      (sid) => this.sessions.get(sid),
+      () => this.enforcePlanIdleLimits());
     this.instance.onBusChanged((bus) => this.consumerGroupSwitcher.attach(bus));
     this.instance.resourceManager.onSubmitted(() => this.consumerGroupSwitcher.remapAll());
     // Statistics + plan generator — both need storage.
@@ -1607,6 +1635,7 @@ export class OracleDatabase implements SqlCommandHost {
     const sent = cursorText ?? (keepsTerminator ? written.trim() : written.replace(/;\s*$/, ''));
 
     this.idleMonitor.sweep();
+    this.enforcePlanIdleLimits();
     this.noticeSessionTermination(executor);
     this.securityEngine.sessions.noteCall(String(executor.boundSid));
 

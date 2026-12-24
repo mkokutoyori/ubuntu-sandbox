@@ -103,6 +103,7 @@ export const BACKGROUND_PROCESS_DESCRIPTIONS: Readonly<Record<string, string>> =
   CKPT: 'checkpoint',
   CLMN: 'process cleanup',
   CTWR: 'Change Tracking Writer',
+  DBRM: 'DataBase Resource Manager',
   DBW0: 'db writer process 0',
   DIA0: 'diagnosibility process 0',
   DIAG: 'diagnosibility process',

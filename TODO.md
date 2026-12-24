@@ -7814,9 +7814,8 @@ chantier de sous-systeme, comme indique.
   ne sait pas ce que chaque operation a rendu. Le chapitre 18 le dit au lecteur. Chantier.
 - **Rapport AWR** : `awrrpt.sql` et `DBMS_WORKLOAD_REPOSITORY.AWR_REPORT_TEXT` n'existent pas, et aucun instantane horaire n'est pris tout seul. Le chapitre 19
   le dit. Chantier.
-- **Resource Manager** : `switch_time`, `switch_elapsed_time`, `CANCEL_SQL` (ORA-00040), `active_sess_pool_p1` et `max_idle_time` sont ranges et affiches, pas
-  appliques. Il n'y a pas de processeur a partager dans la simulation ; `max_idle_time` serait faisable a cote de `IDLE_TIME`
-  (`IdleSessionMonitor`), mais le texte et le delai rendus par 19.3 restent a mesurer. `utilization_limit` : meme etat. Le chapitre 21 avertit le lecteur.
+- **Resource Manager** : `switch_time`, `switch_elapsed_time`, `CANCEL_SQL` (ORA-00040), `active_sess_pool_p1` et `max_idle_blocker_time` sont ranges et affiches, pas
+  appliques. Il n'y a pas de processeur a partager dans la simulation, et `max_idle_blocker_time` demande une vraie file d'attente de verrous. `utilization_limit` : meme etat. Le chapitre 21 avertit le lecteur.
 - **`DBMS_SCHEDULER.EVALUATE_CALENDAR_STRING`** manque.
 - **Verrous de ligne** : un UPDATE en conflit dans un bloc PL/SQL ou par une connexion Oracle Net echoue tout de suite (ORA-00054) ; `WAIT n` rend ORA-30006
   sans attendre ; ORA-00060 n'est pas ecrit dans le journal d'alerte. L'executeur est synchrone.

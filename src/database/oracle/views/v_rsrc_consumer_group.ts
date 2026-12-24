@@ -4,7 +4,7 @@ import { registerView } from './registry';
 
 const BACKGROUND_GROUP = '_ORACLE_BACKGROUND_GROUP_';
 
-const COLUMNS: readonly ColumnSpec[] = [['ID', 'num'], ['NAME', 'str', 32], ['ACTIVE_SESSIONS', 'num'], ['REQUESTS', 'num']];
+const COLUMNS: readonly ColumnSpec[] = [['ID', 'num'], ['NAME', 'str', 32], ['ACTIVE_SESSIONS', 'num'], ['REQUESTS', 'num'], ['IDLE_SESSIONS_KILLED', 'num']];
 
 registerView({
   name: 'V$RSRC_CONSUMER_GROUP',
@@ -17,9 +17,9 @@ registerView({
     const rows = [
       ...groups.map(name => ({
         ID: rm.groupId(name), NAME: name, ACTIVE_SESSIONS: sessions.filter(session => session.resourceConsumerGroup === name).length,
-        REQUESTS: rm.requestsOf(name),
+        REQUESTS: rm.requestsOf(name), IDLE_SESSIONS_KILLED: rm.idleSessionsKilledIn(name),
       })),
-      { ID: 0, NAME: BACKGROUND_GROUP, ACTIVE_SESSIONS: background, REQUESTS: background },
+      { ID: 0, NAME: BACKGROUND_GROUP, ACTIVE_SESSIONS: background, REQUESTS: background, IDLE_SESSIONS_KILLED: 0 },
     ].sort((a, b) => (a.NAME < b.NAME ? -1 : a.NAME > b.NAME ? 1 : 0));
     return queryResult(columnsOf(COLUMNS), rowsOf(COLUMNS, rows));
   },

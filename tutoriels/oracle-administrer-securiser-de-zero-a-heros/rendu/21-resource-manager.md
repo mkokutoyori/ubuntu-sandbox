@@ -275,7 +275,7 @@ Une directive accepte bien d'autres limites. Les plus utiles :
 Commencez sans elles. Un plan simple, compris de tous, vaut mieux qu'un chef-d'œuvre que personne n'ose modifier.
 
 ::: warning
-**Dans votre laboratoire, n'attendez rien de ces quatre lignes.** Le simulateur enregistre ces quatre limites sans les faire respecter : elles apparaissent dans `DBA_RSRC_PLAN_DIRECTIVES`, mais aucune session n'attendra, ne sera coupée ni changée de file. Il en va de même des pourcentages, puisque son processeur n'est jamais saturé. Sur une vraie base 19c, tout cela s'applique. Pour couper réellement une session inactive ici, utilisez plutôt `IDLE_TIME` dans un profil : nous en parlerons au chapitre 25.
+**Dans votre laboratoire, une seule de ces quatre lignes agit : `max_idle_time`.** Une seconde après la limite, la session est coupée ; à sa commande suivante, l'utilisateur lit `ORA-03135: connection lost contact`, et le journal d'alerte note `Reason = resource manager max_idle_time`. Les trois autres apparaissent dans `DBA_RSRC_PLAN_DIRECTIVES`, mais aucune session n'attendra ni ne sera changée de file. Il en va de même des pourcentages, puisque le processeur du simulateur n'est jamais saturé. Sur une vraie base 19c, tout cela s'applique. Un profil sait lui aussi couper les sessions inactives, avec `IDLE_TIME` : nous en parlerons au chapitre 25.
 :::
 
 ### À vous de jouer
