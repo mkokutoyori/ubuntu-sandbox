@@ -308,6 +308,20 @@ const figures = {
     ],
     arrows: [{ from: 'yan', to: 'box' }, { from: 'box', to: 'fgt' }],
   }),
+
+  certificat: boxes({
+    width: 640, height: 260,
+    items: [
+      { id: 'ac', x: 225, y: 10, w: 190, h: 56, text: 'Moulins Root CA\nsigne avec ca.key', ...SECRET },
+      { id: 'fgt', x: 10, y: 120, w: 180, h: 56, text: 'Certificat n° 1000\n203.0.113.2', ...SEALED },
+      { id: 'ker', x: 230, y: 120, w: 180, h: 56, text: 'Certificat n° 1001\n203.0.113.10', ...SEALED },
+      { id: 'bre', x: 450, y: 120, w: 180, h: 56, text: 'Certificat n° 1002\n203.0.113.18', ...SEALED },
+      { id: 'kf', x: 10, y: 206, w: 180, h: 40, text: 'clé privée : reste au FortiGate', ...MUTED },
+      { id: 'kk', x: 230, y: 206, w: 180, h: 40, text: 'clé privée : reste au routeur', ...MUTED },
+      { id: 'kb', x: 450, y: 206, w: 180, h: 40, text: 'clé privée : reste à Brézac', ...MUTED },
+    ],
+    arrows: [{ from: 'ac', to: 'fgt', vertical: true }, { from: 'ac', to: 'ker', vertical: true }, { from: 'ac', to: 'bre', vertical: true }],
+  }),
 };
 
 for (const [name, svg] of Object.entries(figures)) writeFileSync(join(here, `${name}.svg`), `${svg}\n`);

@@ -35,10 +35,10 @@ export function openBookAt(epochMs: number): void {
   blankCanvas();
 }
 
-export function exportCanvas(projectName: string, file: string): void {
+export function exportCanvas(projectName: string, file: string, options: Parameters<typeof exportTopology>[3] = {}): void {
   const { deviceInstances, connections } = useNetworkStore.getState();
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify(exportTopology(projectName, deviceInstances, connections), null, 2)}\n`);
+  writeFileSync(file, `${JSON.stringify(exportTopology(projectName, deviceInstances, connections, options), null, 2)}\n`);
 }
 
 export async function openedLikeTheImportButton(file: string): Promise<{ devices: Map<string, Equipment>; topology: TopologyExport; warnings: string[]; errors: string[] }> {
