@@ -1,3 +1,4 @@
+import { cimNotFoundByProperty } from '@/network/devices/windows/cimQuery';
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
@@ -68,7 +69,7 @@ export class GetNetLbfoTeamCmdlet implements ICmdlet {
     const out: NicTeamInfo[] = [];
     for (const n of demandes) {
       const trouves = teams.filter(t => matchesPattern(t.name, n));
-      if (trouves.length === 0) ctx.emitError(`No MSFT_NetLbfoTeam objects found with property 'Name' equal to '${n}'.`);
+      if (trouves.length === 0) ctx.emitError(cimNotFoundByProperty('MSFT_NetLbfoTeam', 'Name', n));
       out.push(...trouves);
     }
     return out.map(teamToPSObject) as PSValue;
