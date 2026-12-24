@@ -4,7 +4,8 @@ import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
 import { HOSTS, SCRIPT_DIR } from '../plan';
 
 const ORA = HOSTS.oracle.device;
-const { oracle, sql } = oracleStepBuilders(ORA);
+const PC = HOSTS.admin.device;
+const { oracle, sql, logon } = oracleStepBuilders(ORA);
 
 const WIDE_PAGE = 'SET LINESIZE 100 PAGESIZE 50';
 const PARAMETER_PAGE = `${WIDE_PAGE}\nCOLUMN name FORMAT a28\nCOLUMN value FORMAT a34`;
@@ -102,4 +103,25 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   sql('ch11-exo-lire', 'SELECT group#, members FROM v$log ORDER BY group#;', [/^\s+1\s+1$/m]),
   sql('ch11-exo-membres', `ALTER DATABASE ADD LOGFILE MEMBER '${RECOVERY}/redo01b.log' TO GROUP 1;\nALTER DATABASE ADD LOGFILE MEMBER '${RECOVERY}/redo02b.log' TO GROUP 2;\nALTER DATABASE ADD LOGFILE MEMBER '${RECOVERY}/redo03b.log' TO GROUP 3;\nALTER DATABASE ADD LOGFILE MEMBER '${RECOVERY}/redo04b.log' TO GROUP 4;`, [/^Database altered\.$/m], NO_REFUSAL),
   sql('ch11-exo-verifier', `SELECT group#, members FROM v$log ORDER BY group#;\n${WIDE_PAGE}\nCOLUMN member FORMAT a56\nSELECT group#, member FROM v$logfile ORDER BY group#, member;`, [/^\s+4\s+2$/m, /redo04b\.log$/m]),
+
+  oracle('ch12-status', ORA, 'lsnrctl status', [/^Alias\s+LISTENER$/m, /status READY, has 1 handler/]),
+  oracle('ch12-listener-ora', ORA, 'cat $ORACLE_HOME/network/admin/listener.ora', [/PORT\s*=\s*1521/]),
+  logon('ch12-distance', PC, 'user', 'karim/karim@srv-ora/ORCL', `${WIDE_PAGE}\nCOLUMN qui FORMAT a8\nCOLUMN depuis FORMAT a10\nCOLUMN adresse FORMAT a16\nCOLUMN service FORMAT a10\nSELECT USER AS qui,\n       SYS_CONTEXT('USERENV', 'HOST') AS depuis,\n       SYS_CONTEXT('USERENV', 'IP_ADDRESS') AS adresse,\n       SYS_CONTEXT('USERENV', 'SERVICE_NAME') AS service\nFROM dual;`, [/^KARIM\s+pc-admin\s+192\.168\.60\.100\s+ORCL$/m]),
+  oracle('ch12-tnsnames', ORA, 'cat $ORACLE_HOME/network/admin/tnsnames.ora', [/SERVICE_NAME\s*=\s*ORCL/]),
+  oracle('ch12-alias', ORA, "cat >> $ORACLE_HOME/network/admin/tnsnames.ora <<'EOF'\nHOTEL =\n  (DESCRIPTION =\n    (ADDRESS = (PROTOCOL = TCP)(HOST = srv-ora)(PORT = 1521))\n    (CONNECT_DATA =\n      (SERVER = DEDICATED)\n      (SERVICE_NAME = ORCL)\n    )\n  )\nEOF\ntnsping hotel", [/^OK \(\d+ msec\)$/m]),
+  logon('ch12-par-alias', ORA, 'oracle', 'karim/karim@hotel', 'SELECT COUNT(*) AS chambres FROM hotel.chambres;', [/^\s+8$/m]),
+  oracle('ch12-12154', ORA, 'sqlplus -L -s karim/karim@hotell', [/^ORA-12154: TNS:could not resolve the connect identifier specified$/m]),
+  oracle('ch12-12514', ORA, 'sqlplus -L -s karim/karim@srv-ora/hotell', [/^ORA-12514: TNS:listener does not currently know of service requested in connect$/m]),
+  oracle('ch12-12541', ORA, 'sqlplus -L -s karim/karim@srv-ora:1522/ORCL', [/^ORA-12541: TNS:no listener$/m]),
+  oracle('ch12-stop', ORA, 'lsnrctl stop\nsqlplus -L -s karim/karim@srv-ora/ORCL', [/^The command completed successfully$/m, /^ORA-12541: TNS:no listener$/m]),
+  sql('ch12-local', "SELECT 'la base va tres bien' AS message FROM dual;", [/^la base va tres bien$/m]),
+  oracle('ch12-start', ORA, 'lsnrctl start', [/^The command completed successfully$/m], { head: 12 }),
+  sql('ch12-register', 'ALTER SYSTEM REGISTER;', [/^System altered\.$/m]),
+  sql('ch12-services', `${WIDE_PAGE}\nCOLUMN name FORMAT a18\nCOLUMN network_name FORMAT a18\nSELECT name, network_name FROM v$active_services ORDER BY name;`, [/^ORCL\s+ORCL$/m]),
+  sql('ch12-creer-service', "BEGIN\n  DBMS_SERVICE.CREATE_SERVICE(service_name => 'reception', network_name => 'reception');\n  DBMS_SERVICE.START_SERVICE('reception');\nEND;\n/", [/^PL\/SQL procedure successfully completed\.$/m]),
+  logon('ch12-par-service', PC, 'user', 'karim/karim@srv-ora/reception', "SELECT SYS_CONTEXT('USERENV', 'SERVICE_NAME') AS service FROM dual;", [/^reception$/m]),
+  oracle('ch12-journal', ORA, 'grep establish /u01/app/oracle/diag/tnslsnr/srv-ora/listener/trace/listener.log | tail -n 3', [/establish/]),
+  sql('ch12-exo-service', "BEGIN\n  DBMS_SERVICE.CREATE_SERVICE(service_name => 'compta', network_name => 'compta');\n  DBMS_SERVICE.START_SERVICE('compta');\nEND;\n/", [/^PL\/SQL procedure successfully completed\.$/m]),
+  oracle('ch12-exo-alias', ORA, "cat >> $ORACLE_HOME/network/admin/tnsnames.ora <<'EOF'\nCOMPTA =\n  (DESCRIPTION =\n    (ADDRESS = (PROTOCOL = TCP)(HOST = srv-ora)(PORT = 1521))\n    (CONNECT_DATA = (SERVICE_NAME = compta))\n  )\nEOF\ntnsping compta", [/^OK \(\d+ msec\)$/m]),
+  logon('ch12-exo-lucie', ORA, 'oracle', 'lucie/compta@compta', "COLUMN qui FORMAT a10\nCOLUMN service FORMAT a10\nSELECT USER AS qui, SYS_CONTEXT('USERENV', 'SERVICE_NAME') AS service FROM dual;", [/^LUCIE\s+compta$/m]),
 ];
