@@ -38,18 +38,11 @@ Vues et CLI :
 - IOS `crypto isakmp aggressive-mode disable` accepte mais jamais evalue : apres la commande sur R-KERMARIC, R-ANCELIN en `exchange-mode aggressive` monte encore son tunnel (IPSecEngine.aggressiveMode n'est qu'un drapeau d'emission).
 ## Runner partie 2 : src/__tests__/unit/labs/_scratch_p2.test.ts (non commite), sortie /tmp/lv/p2.out et p2.fail, FROM=ch08 pour filtrer
 # ipsec-swan : reste a faire (worktree /home/user/wt-swan, sans push)
-
-1. FAIT : fusion de mandeng d97b61ad4 commitee (wip), Charon.ts adapte au moteur message par message.
-   Sondes charon / xfrm / strongswan : 57/57 attendus apres correction du test DELETE IKEv1 (a relancer).
-2. EN COURS : 202 fichiers (/tmp/ip-swan/t3.txt, journal /tmp/ip-swan/t3.log). Echecs vus : ezvpn-client-triggers
-   (flow restrict), fortigate-zero-to-hero-labs 04, 05, 11. A comparer avec mandeng seul (/tmp/ip-swan/base, base.log).
-3. Fusionner le nouveau mandeng (EspInUdp.ts identique, pairs « adresse:port » derriere un NAT : dans Charon.ts,
-   lire l'adresse avec peerAddress() avant tout `new IPAddress(peerIp)`), puis rejouer NOMADE-LNX
-   (/tmp/ip-swan/run.sh /tmp/ip-nom/p1.json /tmp/ip-nom/n1.txt /tmp/ip-swan/n.out) : ping 2/2 attendu.
-4. Plusieurs CHILD_SA sous une IKE_SA (conns de meme configuration de pair, `ipsec down nom{n}`) : modification prete,
-   non appliquee, dans /tmp/ip-swan/m3.py (python3 depuis la racine du worktree) ; a tester, sonde a ecrire, TODO.md a jour.
-5. Typecheck sous `flock /tmp/heavy.lock` (la derniere fois tsc a ete tue faute de memoire ; base mesuree 250).
-6. Rapport final.
+FAIT et commite : fusion du nouveau mandeng, Charon.ts adapte, ESP dans UDP 4500 (NOMADE-LNX ping 2/2),
+plusieurs CHILD_SA par IKE_SA, renouvellements sur place ; sondes 18/18 et 15/15.
+1. Grand ensemble : /tmp/ip-swan/t5.txt, journal /tmp/ip-swan/t5.log.
+2. Typecheck (tsc tue faute de memoire) : comparer a mandeng.
+3. Rejouer /tmp/ip-swan/c.txt et d.txt. 4. Rapport.
 # Chantier du livre « IPsec, de zero a heros » (modele : tutoriels/rman-de-zero-a-heros)
 Trois agents : vues (ecrans Huawei VRP + Cisco), strongswan (passerelle, repondeur, ip xfrm, cles publiques), livre (partie 1 et infrastructure). Moteur IKE par etapes : session principale.
 ## Table des matieres
