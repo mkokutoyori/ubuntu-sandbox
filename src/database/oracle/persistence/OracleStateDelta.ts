@@ -416,7 +416,7 @@ const SECURITY_STORES: readonly SecurityStore[] = [
   { name: 'logins', hostIn: (db) => db.catalog.getSecurityEngine()?.loginTracker, fields: ['attempts'] },
   { name: 'passwords', hostIn: (db) => db.catalog.getSecurityEngine()?.passwords, fields: ['history', 'lastChanged', 'forceExpired', 'expiredAt'] },
   { name: 'networkAcls', hostIn: (db) => db.instance.networkAcls, fields: ['acls', 'assignments', 'sequence'] },
-  { name: 'redaction', hostIn: (db) => db.instance.redaction, fields: ['policies', 'columns'] },
+  { name: 'redaction', hostIn: (db) => db.instance.redaction, fields: ['policies', 'columns', 'expressions'] },
 ];
 
 const security: DeltaSection = {
