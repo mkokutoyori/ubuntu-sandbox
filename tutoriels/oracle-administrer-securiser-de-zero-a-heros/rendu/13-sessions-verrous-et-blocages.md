@@ -26,7 +26,7 @@ Grant succeeded.
 
 ```sqlplus
 oracle@srv-ora:~$ sqlplus karim/karim
-Last Successful login time: Mon Dec 28 2026 08:17:03 +00:00
+Last Successful login time: Mon Dec 28 2026 08:17:10 +00:00
 
 Connected to:
 Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production
@@ -49,7 +49,7 @@ Il n'a pas tapé `COMMIT`. Le téléphone a sonné.
 
 ```sqlplus
 oracle@srv-ora:~$ sqlplus lucie/compta
-Last Successful login time: Mon Dec 28 2026 08:17:03 +00:00
+Last Successful login time: Mon Dec 28 2026 08:17:10 +00:00
 
 Connected to:
 Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production
@@ -112,9 +112,9 @@ SQL> SELECT sid, serial#, username, status, blocking_session, event, seconds_in_
 
        SID    SERIAL# USERNAME STATUS   BLOCKING_SESSION EVENT                            SECONDES
 ---------- ---------- -------- -------- ---------------- ------------------------------ ----------
-        26      30306 KARIM    INACTIVE                  SQL*Net message from client             0
-        27      12221 LUCIE    ACTIVE                 26 enq: TX - row lock contention          95
-        28      37609 SYS      ACTIVE                    SQL*Net message from client             0
+        26      48254 KARIM    INACTIVE                  SQL*Net message from client             0
+        27       6592 LUCIE    ACTIVE                 26 enq: TX - row lock contention          95
+        28      42448 SYS      ACTIVE                    SQL*Net message from client             0
 ```
 
 Lisons ligne par ligne :
@@ -332,7 +332,7 @@ SQL> SELECT a.username AS attend, b.username AS bloque, b.sid, b.serial#, b.mach
 
 ATTEND   BLOQUE          SID    SERIAL# MACHINE    STATUS
 -------- -------- ---------- ---------- ---------- --------
-LUCIE    KARIM            26      30306 srv-ora    INACTIVE
+LUCIE    KARIM            26      48254 srv-ora    INACTIVE
 ```
 
 Avant toute chose, on **téléphone**. « Karim, vous avez une modification en cours, je peux ? » Fermer une session, c'est annuler tout ce qu'elle n'a pas validé. Peut-être une ligne, peut-être une matinée de saisie.
@@ -340,7 +340,7 @@ Avant toute chose, on **téléphone**. « Karim, vous avez une modification en c
 Karim ne répond pas. La transaction dure depuis vingt minutes, la comptabilité est arrêtée : vous tranchez.
 
 ```sqlplus
-SQL> ALTER SYSTEM KILL SESSION '26,30306' IMMEDIATE;
+SQL> ALTER SYSTEM KILL SESSION '26,48254' IMMEDIATE;
 
 System altered.
 ```
@@ -374,7 +374,7 @@ SELECT nuits FROM hotel.reservations WHERE reservation_id = 5
 ERROR at line 1:
 ORA-03135: connection lost contact
 Process ID: 89
-Session ID: 26 Serial number: 30306
+Session ID: 26 Serial number: 48254
 ```
 
 ::: error
@@ -414,7 +414,7 @@ SQL> SELECT prix_nuit FROM hotel.chambres WHERE chambre_id = 101;
 
 ```sqlplus
 oracle@srv-ora:~$ sqlplus hotel/hotel
-Last Successful login time: Mon Dec 28 2026 09:08:03 +00:00
+Last Successful login time: Mon Dec 28 2026 08:57:01 +00:00
 
 Connected to:
 Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production
@@ -440,7 +440,7 @@ SQL> SELECT b.username AS bloque, a.username AS attend, a.seconds_in_wait AS sec
 
 BLOQUE   ATTEND     SECONDES ORDRE
 -------- -------- ---------- --------------------------------------------------
-HOTEL    HOTEL           420 ALTER SYSTEM KILL SESSION '33,18552';
+HOTEL    HOTEL           420 ALTER SYSTEM KILL SESSION '33,3612';
 ```
 
 Pour écrire une apostrophe dans un texte SQL, on la double : c'est ce qui donne ces drôles de `'''`. Gardez cette requête sous la main, elle vous servira toute votre carrière.

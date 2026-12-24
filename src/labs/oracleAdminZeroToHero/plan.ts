@@ -23,6 +23,7 @@ export const HOSTS = {
 export const SWITCH_NAME = 'SW-HOTEL';
 
 export const SCRIPT_DIR = '/home/oracle/scripts';
+export const ALERT_LOG = '/u01/app/oracle/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log';
 export const APPLICATION_SCRIPT = '/opt/reservations/arrivees.sh';
 
 export const HOTEL = {
