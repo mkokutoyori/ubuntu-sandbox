@@ -455,7 +455,7 @@ Dernier réglage : notre poste d'observation. `ECOUTE` va nous servir de juge pe
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n icmp -w ping.pcap &
-[1] 59
+[1] 60
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -499,7 +499,7 @@ Une énigme, pour vérifier que vous avez bien tout en tête. Relancez le magné
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n icmp -w enigme.pcap &
-[1] 60
+[1] 61
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 

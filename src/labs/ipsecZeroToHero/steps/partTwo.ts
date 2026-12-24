@@ -4,7 +4,9 @@ import { PRE_SHARED_KEYS } from '../keys';
 import { MILLS } from '../plan';
 import { IOS_CONFIGURED, VRP_CONFIGURED, listen, stopAndRead } from './listening';
 
-const { treval, kermaric, ancelin } = MILLS;
+const { treval, kermaric, ancelin, extranet } = MILLS;
+const SILO = '10.21.0.1';
+const CATALOGUE = `curl.exe -s -m 5 -o NUL -w "%{http_code} %{size_download} octets\\n" http://${treval.server}/catalogue.txt`;
 const NO_LOSS = /, 0% packet loss/;
 const ALL_LOST = /, 100% packet loss/;
 const LINK_LAN = '0.0.0.255';
@@ -93,8 +95,141 @@ const IKEV2: readonly TutorialStep[] = [
   powershell('ch08-exo-verifier', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [REPLIES(2)]),
 ];
 
+const ALGORITHMS: readonly TutorialStep[] = [
+  ios('ch09-menu', 'R-KERMARIC', 'configure terminal\ncrypto isakmp policy 99\nencryption ?\nhash ?\ngroup ?\nexit\nno crypto isakmp policy 99\nend', [/3des +Three key triple DES/, /md5 +Message Digest 5/, /19 +Diffie-Hellman group 19/], REFUSED),
+  ios('ch09-pfs-cisco', 'R-KERMARIC', 'configure terminal\ncrypto map MOULINS 10 ipsec-isakmp\nset pfs group14\nend\nwrite memory\nclear crypto session', [/^\[OK\]$/m], REFUSED),
+  linux('ch09-pfs-seul', 'PC-ANCELIN', `ping -c 2 ${kermaric.desk}`, [ALL_LOST]),
+  vrp('ch09-pfs-huawei', 'R-ANCELIN', 'system-view\nipsec policy MOULINS 10 isakmp\npfs dh-group14\nquit\nquit\nsave', [/Save the configuration successfully\./], VRP_REFUSED),
+  ios('ch09-pfs-raz', 'R-KERMARIC', 'clear crypto session', SILENT),
+  listen('ch09-pfs-ecoute', 'pfs.pcap', 'udp port 500'),
+  powershell('ch09-pfs-ping', 'PC-KERMARIC', `ping -n 1 ${ancelin.desk}`, [REPLIES(1)]),
+  stopAndRead('ch09-pfs-lecture', "tcpdump -n -v -r pfs.pcap | grep -o 'length [0-9]*' | tail -n 9 | nl", [/7\s+length 472/, /9\s+length 104/]),
+  ios('ch09-pfs-vue', 'R-KERMARIC', `show crypto ipsec sa peer ${ancelin.public} | include PFS`, [/PFS \(Y\/N\): Y, DH group: group14/]),
+  fortios('ch09-gcm-fgt', 'FGT-TREVAL', 'config vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nset proposal aes256-sha384\nset dhgrp 19\nnext\nend\nconfig vpn ipsec phase2-interface\nedit "VPN-KERMARIC-P2"\nset proposal aes256gcm\nset pfs enable\nset dhgrp 19\nnext\nend', SILENT, FORTIOS_REFUSED),
+  ios('ch09-gcm-cisco', 'R-KERMARIC', 'configure terminal\ncrypto ikev2 proposal PROP-MOULINS\nintegrity sha384\ngroup 19\nexit\ncrypto ipsec transform-set AES256-GCM esp-gcm 256\nmode tunnel\nexit\ncrypto map MOULINS 20 ipsec-isakmp\nset transform-set AES256-GCM\nset pfs group19\nend\nwrite memory\nclear crypto session', [/^\[OK\]$/m], REFUSED),
+  fortios('ch09-gcm-raz', 'FGT-TREVAL', 'diagnose vpn ike gateway clear name VPN-KERMARIC', SILENT),
+  listen('ch09-gcm-ecoute', 'gcm.pcap', 'esp'),
+  linux('ch09-gcm-ping', 'SRV-ERP', `ping -c 2 ${kermaric.desk}`, [NO_LOSS]),
+  linux('ch09-cbc-ping', 'PC-ANCELIN', `ping -c 2 ${kermaric.desk}`, [NO_LOSS]),
+  stopAndRead('ch09-gcm-lecture', 'tcpdump -n -r gcm.pcap', [/203\.0\.113\.2 > 203\.0\.113\.10: ESP\(.*length 120$/m, /203\.0\.113\.14 > 203\.0\.113\.10: ESP\(.*length 136$/m]),
+  ios('ch09-gcm-ike', 'R-KERMARIC', `show crypto ikev2 sa\nshow crypto ipsec sa peer ${treval.public} | include PFS|transform|IV|mtu`, [/PRF: SHA384, Hash: SHA384, DH Grp:19/, /IV size: 8 bytes/, /plaintext mtu 1446/]),
+];
+
+const TUNNEL_LIFE: readonly TutorialStep[] = [
+  ios('ch10-duree-cisco', 'R-KERMARIC', 'configure terminal\ncrypto map MOULINS 10 ipsec-isakmp\nset security-association lifetime seconds 600\nend\nclear crypto session', [IOS_CONFIGURED], REFUSED),
+  listen('ch10-ecoute', 'vie.pcap', `host ${ancelin.public}`),
+  powershell('ch10-ping-1', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
+  ios('ch10-jeune', 'R-KERMARIC', `show crypto ipsec sa peer ${ancelin.public} | include outbound spi|remaining|encaps`, [/\/599\)/], { advanceMs: 1_000 }),
+  ios('ch10-vieux', 'R-KERMARIC', `show crypto ipsec sa peer ${ancelin.public} | include outbound spi|remaining|encaps`, [/\/9\)/], { advanceMs: 590_000 }),
+  ios('ch10-neuf', 'R-KERMARIC', `show crypto ipsec sa peer ${ancelin.public} | include outbound spi|remaining|encaps`, [/\/59\d\)|\/58\d\)/], { advanceMs: 20_000 }),
+  powershell('ch10-ping-2', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
+  stopAndRead('ch10-lecture', 'tcpdump -n -r vie.pcap | tail -n 11', [/oakley-quick\[E\]$/m, /seq=0x1\)/]),
+  ios('ch10-duree-retour', 'R-KERMARIC', 'configure terminal\ncrypto map MOULINS 10 ipsec-isakmp\nno set security-association lifetime seconds\nend\nclear crypto session', [IOS_CONFIGURED], REFUSED),
+
+  powershell('ch10-amnesie-avant', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
+  vrp('ch10-amnesie-coupure', 'R-ANCELIN', 'display clock', [/./], { powerSwitch: { device: 'R-ANCELIN', to: 'off' } }),
+  vrp('ch10-amnesie-retour', 'R-ANCELIN', 'display ike sa', [/Number of IKE SA : 0/], { powerSwitch: { device: 'R-ANCELIN', to: 'on' } }),
+  powershell('ch10-amnesie-ping', 'PC-KERMARIC', `ping -n 4 ${ancelin.desk}`, [NO_REPLY(4)], { advanceMs: 60_000 }),
+  ios('ch10-amnesie-vue', 'R-KERMARIC', `show crypto isakmp sa\nshow crypto ipsec sa peer ${ancelin.public} | include caps`, [/QM_IDLE/]),
+  ios('ch10-amnesie-clear', 'R-KERMARIC', 'clear crypto session', SILENT),
+  powershell('ch10-amnesie-apres', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
+
+  ios('ch10-dpd-cisco', 'R-KERMARIC', 'configure terminal\ncrypto isakmp keepalive 10 3 periodic\nend\nwrite memory\nclear crypto session', [/^\[OK\]$/m], REFUSED),
+  vrp('ch10-dpd-huawei', 'R-ANCELIN', 'system-view\nike peer KERMARIC\ndpd type periodic\ndpd idle-time 10\nquit\nquit\nsave', [/Save the configuration successfully\./], VRP_REFUSED),
+  listen('ch10-dpd-ecoute', 'mort.pcap', `udp port 500 and host ${ancelin.public}`),
+  powershell('ch10-dpd-ping', 'PC-KERMARIC', `ping -n 1 ${ancelin.desk}`, [REPLIES(1)]),
+  vrp('ch10-dpd-panne', 'R-ANCELIN', 'display clock', [/./], { powerSwitch: { device: 'R-ANCELIN', to: 'off' } }),
+  ios('ch10-dpd-constat', 'R-KERMARIC', 'show crypto isakmp sa\nshow logging | include DPD', [/DPD: peer 203\.0\.113\.14 declared dead/], { advanceMs: 60_000 }),
+  vrp('ch10-dpd-retour', 'R-ANCELIN', 'display ike sa', [/Number of IKE SA : 0/], { powerSwitch: { device: 'R-ANCELIN', to: 'on' } }),
+  powershell('ch10-dpd-guerison', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)], { advanceMs: 60_000 }),
+  stopAndRead('ch10-dpd-lecture', 'tcpdump -n -r mort.pcap | tail -n +11', [/ inf\[E\]$/m, /ident$/m]),
+
+  listen('ch10-adieu-ecoute', 'adieu.pcap', `udp port 500 and host ${treval.public}`),
+  powershell('ch10-adieu-ping', 'PC-DIRECTION', `ping -n 1 ${kermaric.desk}`, [REPLIES(1)], { advanceMs: 1_000 }),
+  ios('ch10-adieu', 'R-KERMARIC', 'clear crypto ikev2 sa', SILENT, { advanceMs: 1_000 }),
+  stopAndRead('ch10-adieu-lecture', 'tcpdump -n -r adieu.pcap', [/inf2/]),
+  fortios('ch10-adieu-fgt', 'FGT-TREVAL', 'get vpn ipsec tunnel summary', [/selectors\(total,up\)/]),
+  powershell('ch10-adieu-reprise', 'PC-DIRECTION', `ping -n 1 ${kermaric.desk}`, [REPLIES(1)]),
+];
+
+const THREE_BRANDS: readonly TutorialStep[] = [
+  vrp('ch12-huawei-phase1', 'R-ANCELIN', `system-view\nike proposal 20\nencryption-algorithm aes-256\nauthentication-algorithm sha2-256\nintegrity-algorithm hmac-sha2-256\nauthentication-method pre-share\ndh group19\nquit\nike peer TREVAL\nundo version 1\npre-shared-key cipher ${PRE_SHARED_KEYS.trevalAncelin}\nike-proposal 20\nremote-address ${treval.public}\ndpd type periodic\nquit`, [VRP_CONFIGURED], VRP_REFUSED),
+  vrp('ch12-huawei-phase2', 'R-ANCELIN', `acl number 3001\nrule 5 permit ip source 10.30.0.0 ${LINK_LAN} destination 10.10.0.0 ${LINK_LAN}\nquit\nipsec policy MOULINS 20 isakmp\nsecurity acl 3001\nike-peer TREVAL\nproposal AES256-SHA256\npfs dh-group19\nquit\nquit\nsave\ndisplay ike peer brief`, [/TREVAL +v2 +main +20 +IP +203\.0\.113\.2/], VRP_REFUSED),
+  fortios('ch12-fgt-tunnel', 'FGT-TREVAL', `config vpn ipsec phase1-interface\nedit "VPN-ANCELIN"\nset interface "wan1"\nset ike-version 2\nset peertype any\nset proposal aes256-sha256\nset dhgrp 19\nset remote-gw ${ancelin.public}\nset psksecret "${PRE_SHARED_KEYS.trevalAncelin}"\nnext\nend\nconfig vpn ipsec phase2-interface\nedit "VPN-ANCELIN-P2"\nset phase1name "VPN-ANCELIN"\nset proposal aes256-sha256\nset pfs enable\nset dhgrp 19\nset src-subnet 10.10.0.0 255.255.255.0\nset dst-subnet 10.30.0.0 255.255.255.0\nnext\nend`, [/new entry 'VPN-ANCELIN-P2' added/], FORTIOS_REFUSED),
+  fortios('ch12-fgt-acheminer', 'FGT-TREVAL', 'config firewall address\nedit "NET-ANCELIN"\nset subnet 10.30.0.0 255.255.255.0\nnext\nend\nconfig router static\nedit 11\nset dst 10.30.0.0 255.255.255.0\nset device "VPN-ANCELIN"\nnext\nend\nconfig firewall policy\nedit 20\nset name "Treval-vers-Ancelin"\nset srcintf "port1"\nset dstintf "VPN-ANCELIN"\nset srcaddr "NET-TREVAL"\nset dstaddr "NET-ANCELIN"\nset action accept\nset schedule "always"\nset service "ALL"\nnext\nedit 21\nset name "Ancelin-vers-Treval"\nset srcintf "VPN-ANCELIN"\nset dstintf "port1"\nset srcaddr "NET-ANCELIN"\nset dstaddr "NET-TREVAL"\nset action accept\nset schedule "always"\nset service "ALL"\nnext\nend', [/new entry '21' added/], FORTIOS_REFUSED),
+  linux('ch12-commandes', 'PC-ANCELIN', `curl -s http://${treval.server}/`, [/commandes de farine/]),
+  vrp('ch12-huawei-ike', 'R-ANCELIN', 'display ike sa', [/203\.0\.113\.2:500 +RD\|ST\|A +v2:1/, /203\.0\.113\.2:500 +RD\|ST\|A +v2:2/]),
+  vrp('ch12-huawei-ipsec', 'R-ANCELIN', `display ipsec sa remote ${treval.public}`, [/Sequence number +: 20/, /Acl group +: 3001/, /Flow destination +: 10\.10\.0\.0/]),
+  fortios('ch12-fgt-vue', 'FGT-TREVAL', 'diagnose vpn tunnel list name VPN-ANCELIN', [/pfs=enabled dh=19 enc=aes256-sha256/]),
+  linux('ch12-triangle', 'SRV-ERP', `for ip in ${kermaric.desk} ${ancelin.desk}; do ping -c 2 -q $ip | grep packets; done`, [/(?:^.*, 0% packet loss.*\n?){2}/m]),
+];
+
+const POLICIES_OR_ROUTES: readonly TutorialStep[] = [
+  ios('ch13-silo', 'R-KERMARIC', 'configure terminal\ninterface Loopback10\ndescription Automate du silo\nip address 10.21.0.1 255.255.255.0\nend', [IOS_CONFIGURED], REFUSED),
+  linux('ch13-silo-absent', 'PC-ANCELIN', `ping -c 2 ${SILO}`, [ALL_LOST]),
+  ios('ch13-silo-acl', 'R-KERMARIC', `configure terminal\nip access-list extended KERMARIC-ANCELIN\npermit ip 10.21.0.0 ${LINK_LAN} 10.30.0.0 ${LINK_LAN}\nend\nwrite memory\nshow access-lists KERMARIC-ANCELIN`, [/20 permit ip 10\.21\.0\.0/], REFUSED),
+  vrp('ch13-silo-huawei', 'R-ANCELIN', `system-view\nacl number 3000\nrule 10 permit ip source 10.30.0.0 ${LINK_LAN} destination 10.21.0.0 ${LINK_LAN}\nquit\nquit\nsave`, [/Save the configuration successfully\./], VRP_REFUSED),
+  linux('ch13-silo-pings', 'PC-ANCELIN', `ping -c 2 ${SILO}\nping -c 2 ${kermaric.desk}`, [NO_LOSS]),
+  ios('ch13-silo-session', 'R-KERMARIC', 'show crypto isakmp sa\nshow crypto session', [/permit ip 10\.21\.0\.0\/255\.255\.255\.0 10\.30\.0\.0/, /permit ip 10\.20\.0\.0\/255\.255\.255\.0 10\.30\.0\.0/]),
+  vrp('ch13-silo-sa', 'R-ANCELIN', 'display ipsec sa brief', [/Number of IPSec SA: \d/]),
+  fortios('ch13-fgt-routes', 'FGT-TREVAL', 'get router info routing-table static', [/10\.20\.0\.0\/24.*VPN-KERMARIC/, /10\.30\.0\.0\/24.*VPN-ANCELIN/]),
+  fortios('ch13-fgt-http', 'FGT-TREVAL', 'config firewall policy\nedit 21\nset service "HTTP"\nnext\nend', SILENT, FORTIOS_REFUSED),
+  linux('ch13-fgt-filtre', 'PC-ANCELIN', `curl -s http://${treval.server}/\nping -c 2 ${treval.server}`, [/commandes de farine/, ALL_LOST]),
+  fortios('ch13-fgt-ping', 'FGT-TREVAL', 'config firewall policy\nedit 21\nset service "HTTP" "PING"\nnext\nend', SILENT, FORTIOS_REFUSED),
+  linux('ch13-fgt-filtre-ok', 'PC-ANCELIN', `ping -c 2 ${treval.server}`, [NO_LOSS]),
+  ios('ch13-nat', 'R-KERMARIC', `configure terminal\naccess-list 100 permit ip 10.20.0.0 ${LINK_LAN} any\nip nat inside source list 100 interface GigabitEthernet0/0 overload\ninterface GigabitEthernet0/0\nip nat outside\nexit\ninterface GigabitEthernet0/1\nip nat inside\nend`, [IOS_CONFIGURED], REFUSED),
+  powershell('ch13-nat-pings', 'PC-KERMARIC', `ping -n 1 ${extranet.public}\nping -n 2 ${ancelin.desk}`, [REPLIES(1), /Destination net unreachable/]),
+  ios('ch13-nat-table', 'R-KERMARIC', 'show ip nat translations', [/10\.20\.0\.10:\d+ +10\.30\.0\.10/]),
+  ios('ch13-exemption', 'R-KERMARIC', `configure terminal\nip access-list extended SORTIE-INTERNET\ndeny ip 10.20.0.0 ${LINK_LAN} 10.10.0.0 ${LINK_LAN}\ndeny ip 10.20.0.0 ${LINK_LAN} 10.30.0.0 ${LINK_LAN}\npermit ip 10.20.0.0 ${LINK_LAN} any\nexit\nno ip nat inside source list 100 interface GigabitEthernet0/0 overload\nno access-list 100\nip nat inside source list SORTIE-INTERNET interface GigabitEthernet0/0 overload\nend\nclear ip nat translation *\nwrite memory`, [/^\[OK\]$/m], REFUSED),
+  powershell('ch13-exemption-pings', 'PC-KERMARIC', `ping -n 1 ${extranet.public}\nping -n 1 ${ancelin.desk}\nping -n 1 ${treval.desk}`, [/(?:[\s\S]*Received = 1, Lost = 0){3}/]),
+];
+
+const SIZE_MATTERS: readonly TutorialStep[] = [
+  listen('ch14-ecoute', 'taille.pcap', 'esp'),
+  linux('ch14-ping-84', 'PC-ANCELIN', `ping -c 1 ${kermaric.desk}`, [NO_LOSS]),
+  stopAndRead('ch14-ping-156', 'tcpdump -n -v -c 1 -r taille.pcap', [/proto ESP \(50\), length 156\)/, /length 136$/m]),
+  linux('ch14-limite', 'PC-ANCELIN', `ping -c 1 -M do -s 1410 ${kermaric.desk}\nping -c 1 -M do -s 1411 ${kermaric.desk}`, [NO_LOSS, /Frag needed and DF set \(mtu = 1438\)/]),
+  linux('ch14-memoire', 'PC-ANCELIN', `ip route get ${kermaric.desk}`, [/mtu 1438/]),
+  powershell('ch14-limite-windows', 'PC-KERMARIC', `ping -n 1 -f -l 1410 ${ancelin.desk}\nping -n 1 -f -l 1411 ${ancelin.desk}`, [REPLIES(1), /Packet needs to be fragmented but DF set\./]),
+  linux('ch14-limite-gcm', 'SRV-ERP', `ping -c 1 -M do -s 1418 ${kermaric.desk}\nping -c 1 -M do -s 1419 ${kermaric.desk}`, [NO_LOSS, /mtu = 1446/]),
+  linux('ch14-catalogue', 'SRV-ERP', "head -c 20000 /dev/zero | tr '\\0' 'b' > /var/www/site/catalogue.txt\nls -l /var/www/site/catalogue.txt", [/ 20000 /]),
+  powershell('ch14-catalogue-ok', 'PC-KERMARIC', CATALOGUE, [/^200 20000 octets$/m]),
+  linux('ch14-coulisses', 'SRV-ERP', 'iptables -A INPUT -p icmp --icmp-type fragmentation-needed -j DROP\nip route flush cache', SILENT),
+  powershell('ch14-trou-noir', 'PC-KERMARIC', `curl.exe -s http://${treval.server}/\n${CATALOGUE}`, [/commandes de farine/, /^000 0 octets$/m]),
+  ios('ch14-mss', 'R-KERMARIC', 'configure terminal\ninterface GigabitEthernet0/1\nip tcp adjust-mss 1360\nend\nwrite memory', [/^\[OK\]$/m], REFUSED),
+  linux('ch14-mss-ecoute', 'SRV-ERP', 'tcpdump -i eth0 -n -c 2 -w syn.pcap tcp port 80 &', [/^tcpdump: listening on eth0/m]),
+  powershell('ch14-mss-ok', 'PC-KERMARIC', CATALOGUE, [/^200 20000 octets$/m]),
+  linux('ch14-mss-syn', 'SRV-ERP', 'tcpdump -n -r syn.pcap', [/mss 1360/]),
+  vrp('ch14-mss-huawei', 'R-ANCELIN', 'system-view\ninterface GigabitEthernet0/0/1\ntcp adjust-mss 1360\nquit\nquit\nsave', [/Save the configuration successfully\./], VRP_REFUSED),
+  linux('ch14-iptables', 'SRV-ERP', 'iptables -D INPUT -p icmp --icmp-type fragmentation-needed -j DROP\niptables -S INPUT', [/^-P INPUT ACCEPT$/m], { forbids: [/fragmentation-needed/] }),
+];
+
+const GASPARD_CLEANS_UP: readonly TutorialStep[] = [
+  powershell('ch15-silo-avant', 'PC-DIRECTION', `ping -n 1 ${SILO}`, [/Received = 0|unreachable/]),
+  ios('ch15-silo-cisco', 'R-KERMARIC', `configure terminal\nip access-list extended KERMARIC-TREVAL\npermit ip 10.21.0.0 ${LINK_LAN} 10.10.0.0 ${LINK_LAN}\nend\nwrite memory`, [/^\[OK\]$/m], REFUSED),
+  fortios('ch15-silo-fgt', 'FGT-TREVAL', 'config vpn ipsec phase2-interface\nedit "VPN-SILO-P2"\nset phase1name "VPN-KERMARIC"\nset proposal aes256gcm\nset pfs enable\nset dhgrp 19\nset src-subnet 10.10.0.0 255.255.255.0\nset dst-subnet 10.21.0.0 255.255.255.0\nnext\nend\nconfig firewall address\nedit "NET-SILO"\nset subnet 10.21.0.0 255.255.255.0\nnext\nend\nconfig router static\nedit 12\nset dst 10.21.0.0 255.255.255.0\nset device "VPN-KERMARIC"\nnext\nend\nconfig firewall policy\nedit 12\nset name "Treval-vers-Silo"\nset srcintf "port1"\nset dstintf "VPN-KERMARIC"\nset srcaddr "NET-TREVAL"\nset dstaddr "NET-SILO"\nset action accept\nset schedule "always"\nset service "ALL"\nnext\nend', [/new entry '12' added/], FORTIOS_REFUSED),
+  powershell('ch15-silo-apres', 'PC-DIRECTION', `ping -n 2 ${SILO}\nping -n 1 ${kermaric.desk}`, [REPLIES(2), REPLIES(1)]),
+  fortios('ch15-silo-resume', 'FGT-TREVAL', 'get vpn ipsec tunnel summary', [/'VPN-KERMARIC' .*selectors\(total,up\): 2\/2/]),
+
+  fortios('ch15-coulisses-treval', 'FGT-TREVAL', 'config router static\ndelete 11\nend', SILENT, FORTIOS_REFUSED),
+  ios('ch15-coulisses-kermaric', 'R-KERMARIC', `configure terminal\nip access-list extended SORTIE-INTERNET\nno deny ip 10.20.0.0 ${LINK_LAN} 10.30.0.0 ${LINK_LAN}\nend\nclear crypto session`, [IOS_CONFIGURED], REFUSED),
+  linux('ch15-panne-commandes', 'PC-ANCELIN', `curl -s -m 5 http://${treval.server}/ || echo 'rien'`, [/^rien$/m]),
+  powershell('ch15-panne-ancelin', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [NO_REPLY(2)]),
+  vrp('ch15-indice-huawei', 'R-ANCELIN', `display ike sa\ndisplay ipsec sa remote ${treval.public} | include packet`, [/v2:1/, /Outpacket count/]),
+  fortios('ch15-indice-fgt', 'FGT-TREVAL', 'get vpn ipsec tunnel summary\nget router info routing-table static', [/'VPN-ANCELIN'/], { forbids: [/10\.30\.0\.0\/24/] }),
+  fortios('ch15-reparer-fgt', 'FGT-TREVAL', 'config router static\nedit 11\nset dst 10.30.0.0 255.255.255.0\nset device "VPN-ANCELIN"\nnext\nend', [/new entry '11' added/], FORTIOS_REFUSED),
+  linux('ch15-verifier-commandes', 'PC-ANCELIN', `curl -s -m 5 http://${treval.server}/`, [/commandes de farine/]),
+  ios('ch15-indice-cisco', 'R-KERMARIC', 'show crypto session\nshow access-lists SORTIE-INTERNET', [/permit ip 10\.20\.0\.0 0\.0\.0\.255 any/]),
+  ios('ch15-reparer-cisco', 'R-KERMARIC', `configure terminal\nip access-list extended SORTIE-INTERNET\n15 deny ip 10.20.0.0 ${LINK_LAN} 10.30.0.0 ${LINK_LAN}\nend\nclear ip nat translation *\nwrite memory\nshow access-lists SORTIE-INTERNET`, [/15 deny ip 10\.20\.0\.0/, /^\[OK\]$/m], REFUSED),
+  powershell('ch15-verifier-ancelin', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
+  linux('ch15-ronde-ancelin', 'PC-ANCELIN', `for ip in ${kermaric.desk} ${SILO} ${treval.server}; do ping -c 2 -q $ip | grep packets; done`, [/(?:^.*, 0% packet loss.*\n?){3}/m]),
+  linux('ch15-ronde-treval', 'SRV-ERP', `for ip in ${kermaric.desk} ${SILO} ${ancelin.desk}; do ping -c 2 -q $ip | grep packets; done`, [/(?:^.*, 0% packet loss.*\n?){3}/m]),
+  ios('ch15-ronde-cisco', 'R-KERMARIC', 'show crypto session', [/Peer: 203\.0\.113\.14 port 500/, /Peer: 203\.0\.113\.2 port 500/]),
+];
+
 const READING_PAUSE_MS = 20_000;
 
 export const PART_TWO_STEPS: readonly TutorialStep[] = [
-  ...READING_IKEV1, ...IKEV2,
+  ...READING_IKEV1, ...IKEV2, ...ALGORITHMS, ...TUNNEL_LIFE,
+  ...THREE_BRANDS, ...POLICIES_OR_ROUTES, ...SIZE_MATTERS, ...GASPARD_CLEANS_UP,
 ].map((step) => ({ advanceMs: READING_PAUSE_MS, ...step }));

@@ -38,6 +38,7 @@ Vues et CLI :
 - IOS `crypto isakmp aggressive-mode disable` accepte mais jamais evalue : apres la commande sur R-KERMARIC, R-ANCELIN en `exchange-mode aggressive` monte encore son tunnel (IPSecEngine.aggressiveMode n'est qu'un drapeau d'emission).
 ## Runner partie 2 : src/__tests__/unit/labs/_scratch_p2.test.ts (non commite), sortie /tmp/lv/p2.out et p2.fail, FROM=ch08 pour filtrer
 - FortiOS : plusieurs phase2-interface (IpsecProgramming.ts) corrige, regression en cours /tmp/lv/fw.log ; etapes ch12-ch15 ecrites dans partTwo.ts, prose a ecrire
+- Partie 2 terminee : regression, typecheck, PDF, e2e faits. Reste le chapitre 11 (agent wt-swan).
 # ipsec-swan : reste a faire (worktree /home/user/wt-swan, sans push)
 FAIT et commite : fusion du nouveau mandeng, Charon.ts adapte, ESP dans UDP 4500 (NOMADE-LNX ping 2/2),
 plusieurs CHILD_SA par IKE_SA, renouvellements sur place ; sondes 18/18 et 15/15.

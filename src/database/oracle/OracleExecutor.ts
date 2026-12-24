@@ -1000,7 +1000,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private publishParsedCursor(text: string, identity: SqlIdentity, commandType: number | null, executed = text): ParsedCursor {
     const { sqlId, hashValue } = identity;
-    const hardParse = !this.instance.getRuntimeState().sqlCache.has(sqlId);
+    const hardParse = this.instance.getRuntimeState().sqlCache.get(sqlId)?.invalidated ?? true;
     this._lastSqlText = executed;
     const session = this.context.session as OracleSession | undefined;
     this.bus.publish({
@@ -1295,6 +1295,17 @@ export class OracleExecutor extends BaseExecutor {
       const outsideSchemas = fields['username'] !== undefined || fields['roleName'] !== undefined || fields['profileName'] !== undefined;
       if (this.instance.isOpen) this.logSegmentChanges(outsideSchemas || !obj.name ? null : { schema: obj.owner ?? this.context.currentSchema, table: obj.name });
       this.emitDdl(ddlKind, obj.name ?? '', outsideSchemas ? null : obj.owner);
+      if (obj.name && (t === 'AlterTableStatement' || t === 'DropTableStatement' || t === 'TruncateTableStatement')) this.invalidateCursorsOn(obj.owner ?? this.context.currentSchema, obj.name);
+    }
+  }
+
+  private invalidateCursorsOn(schema: string, tableName: string): void {
+    const [owner, table] = [schema.toUpperCase(), tableName.toUpperCase()];
+    const objects = new Set([`${owner}.${table}`, ...this.storage.getIndexes(owner, table).map(index => `${indexOwnerOf(index, owner)}.${index.name}`)]);
+    for (const cursor of this.instance.getRuntimeState().sqlCache.values()) {
+      if (cursor.invalidated || !this.instance.planCache.get(cursor.sqlId)?.nodes.some(node => objects.has(`${node.objectOwner}.${node.objectName}`))) continue;
+      cursor.invalidations++;
+      cursor.invalidated = true;
     }
   }
 
@@ -8831,6 +8842,7 @@ export class OracleExecutor extends BaseExecutor {
     this.requireRoom(indexSchema, created.tablespace ?? this.storage.tablespaceOf(meta), this.spaceQuota.indexBlocks(meta, created.columns), stmt.table);
     this.storage.createIndex(indexSchema, created);
     this.instance.statistics?.gatherIndexStats(indexSchema, indexName);
+    this.invalidateCursorsOn(meta.schema, meta.name);
     return emptyResult('Index created.');
   }
 
@@ -8843,6 +8855,8 @@ export class OracleExecutor extends BaseExecutor {
     this.privileges.requireIndexOperation(schema, 'DROP ANY INDEX');
     const enforcing = this.storage.getAllTables().some(table => table.constraints.some(constraint => (constraint.type === 'PRIMARY_KEY' || constraint.type === 'UNIQUE') && (constraint.indexOwner ?? table.schema) === schema && (constraint.indexName ?? constraint.name) === indexName));
     if (enforcing) throw oracleFailure(ORACLE_ERRORS.ORA_02429);
+    const dropped = this.storage.getIndexes(schema).find(index => index.name === indexName);
+    if (dropped) this.invalidateCursorsOn(indexedTableSchemaOf(dropped, schema), dropped.tableName);
     this.storage.dropIndex(schema, indexName);
     return emptyResult('Index dropped.');
   }
@@ -9540,6 +9554,7 @@ export class OracleExecutor extends BaseExecutor {
     if (!target) throw oracleFailure(ORACLE_ERRORS.ORA_01418);
     this.privileges.requireIndexOperation(schema, 'ALTER ANY INDEX');
     const tableSchema = indexedTableSchemaOf(target, schema);
+    this.invalidateCursorsOn(tableSchema, target.tableName);
     if (stmt.action === 'INVALID_OPTION') refuseIndex(ORACLE_ERRORS.ORA_02243);
     if (stmt.action === 'REBUILD') {
       const base = this.requireTableMeta(tableSchema, target.tableName);

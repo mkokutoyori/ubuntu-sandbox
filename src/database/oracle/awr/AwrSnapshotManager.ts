@@ -50,11 +50,11 @@ const SMALLEST_INTERVAL = 10;
 const SMALLEST_RETENTION = 1440;
 const LONGEST_SETTING = 52_560_000;
 
+const loadOf = ({ sqlId, loads }: RuntimeSqlRecord): string => `${sqlId}#${loads}`;
 const countersOf = (sql: RuntimeSqlRecord): SqlCounters => Object.fromEntries(SQL_COUNTERS.map(name => [name, sql[name]])) as SqlCounters;
 
 function since(total: SqlCounters, earlier: SqlCounters | undefined): SqlCounters {
-  const restarted = earlier === undefined || earlier.executions > total.executions;
-  return Object.fromEntries(SQL_COUNTERS.map(name => [name, restarted ? total[name] : Math.max(0, total[name] - earlier[name])])) as SqlCounters;
+  return Object.fromEntries(SQL_COUNTERS.map(name => [name, earlier === undefined ? total[name] : Math.max(0, total[name] - earlier[name])])) as SqlCounters;
 }
 
 export class AwrSnapshotManager {
@@ -117,10 +117,10 @@ export class AwrSnapshotManager {
       const total = countersOf(sql);
       return {
         sqlId: sql.sqlId, text: sql.text, commandType: sql.commandType, parsingSchema: sql.parsingSchema, module: sql.module, action: sql.action,
-        total, delta: since(total, this.lastSqlSnapshot.get(sql.sqlId)),
+        total, delta: since(total, this.lastSqlSnapshot.get(loadOf(sql))),
       };
     }).filter(({ delta }) => delta.executions > 0);
-    this.lastSqlSnapshot = new Map(cursors.map(sql => [sql.sqlId, countersOf(sql)]));
+    this.lastSqlSnapshot = new Map(cursors.map(sql => [loadOf(sql), countersOf(sql)]));
     const limit = this.settings.topnSql ?? DEFAULT_TOP_SQL;
     const kept = new Set(SQL_COUNTERS.flatMap(name => [...active].sort((a, b) => b.delta[name] - a.delta[name]).slice(0, limit)));
     return active.filter(stat => kept.has(stat));

@@ -94,6 +94,8 @@ Donc, plus de phase 1 et de phase 2 ?
 
 Elles existent toujours, mais elles ont changé de nom. L'ancienne phase 1 s'appelle l'**IKE SA**, l'ancienne phase 2 une **Child SA** (« SA enfant »). La première naît avec un enfant ; si l'on a besoin d'un second tunnel entre les deux mêmes passerelles, un échange de deux messages, `CREATE_CHILD_SA`, suffit. Dans les couloirs, tout le monde continue de dire « phase 1 » et « phase 2 ». Faites de même.
 
+<figure><img src="figures/ikev1-ikev2.svg" alt="Neuf messages d'un côté, quatre de l'autre. Le bleu est chiffré."/><figcaption>Neuf messages d'un côté, quatre de l'autre. Le bleu est chiffré.</figcaption></figure>
+
 ### Les vues
 
 {{step:ch08-cisco-sa}}

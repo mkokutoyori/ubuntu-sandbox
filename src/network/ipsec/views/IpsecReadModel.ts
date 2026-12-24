@@ -5,6 +5,7 @@ export type IkeAuthentication = 'pre-share' | 'rsa-sig' | 'rsa-encr';
 
 export interface LivenessView {
   readonly intervalSeconds: number;
+  readonly retryIntervalSeconds: number | null;
   readonly retries: number;
   readonly onDemand: boolean;
 }
@@ -20,6 +21,7 @@ export interface IkeSaView {
   readonly initiator: boolean;
   readonly encryption: string;
   readonly integrity: string;
+  readonly prf?: string;
   readonly dhGroup: number;
   readonly authentication: IkeAuthentication;
   readonly lifetimeSeconds: number;

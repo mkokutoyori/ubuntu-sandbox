@@ -1,7 +1,7 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import { oracleStepBuilders } from '@/labs/tutorial/oracleSteps';
 import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
-import { HOSTS, SCRIPT_DIR } from '../plan';
+import { ALERT_LOG, HOSTS, SCRIPT_DIR } from '../plan';
 
 const ORA = HOSTS.oracle.device;
 const PC = HOSTS.admin.device;
@@ -11,7 +11,6 @@ const WIDE_PAGE = 'SET LINESIZE 100 PAGESIZE 50';
 const PARAMETER_PAGE = `${WIDE_PAGE}\nCOLUMN name FORMAT a28\nCOLUMN value FORMAT a34`;
 const DATA = ORACLE_CONFIG.ORADATA;
 const RECOVERY = ORACLE_CONFIG.FRA;
-const ALERT_LOG = '/u01/app/oracle/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log';
 const SESSION_PAGE = 'SET LINESIZE 110\nCOLUMN username FORMAT a8\nCOLUMN event FORMAT a30\nCOLUMN machine FORMAT a10\nCOLUMN attend FORMAT a8\nCOLUMN bloque FORMAT a8';
 const FILE_PAGE = `${WIDE_PAGE}\nCOLUMN tablespace_name FORMAT a14\nCOLUMN file_name FORMAT a42`;
 const SEGMENT_PAGE = `${WIDE_PAGE}\nCOLUMN owner FORMAT a8\nCOLUMN segment_name FORMAT a16\nCOLUMN segment_type FORMAT a12\nCOLUMN tablespace_name FORMAT a14`;

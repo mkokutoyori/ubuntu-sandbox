@@ -225,6 +225,74 @@ const figures = {
       { from: 'p1a', to: 'p1b', vertical: true }, { from: 'p1b', to: 'sa1', vertical: true }, { from: 'sa1', to: 'p2', vertical: true }, { from: 'p2', to: 'sa2', vertical: true },
     ],
   }),
+
+  'ikev1-ikev2': boxes({
+    width: 640, height: 290,
+    items: [
+      caption('v1', 10, 4, 300, 'IKEv1, mode principal : neuf messages'),
+      bar('v1a', 10, 30, 300, '1 et 2 : quels algorithmes ?', { ...CLEAR, h: 34 }),
+      bar('v1b', 10, 80, 300, '3 et 4 : Diffie-Hellman', { ...CLEAR, h: 34 }),
+      bar('v1c', 10, 130, 300, '5 et 6 : qui es-tu ? Prouve-le', { ...SEALED, h: 34 }),
+      bar('v1d', 10, 180, 300, '7, 8 et 9 : quoi protéger ? (mode rapide)', { ...SEALED, h: 34 }),
+      bar('v1e', 10, 240, 300, 'Le premier paquet ESP', { ...SAFE, h: 34 }),
+      caption('v2', 330, 4, 300, 'IKEv2 : quatre messages'),
+      bar('v2a', 330, 30, 300, '1 et 2 : IKE_SA_INIT\nalgorithmes et Diffie-Hellman', { ...CLEAR, h: 84 }),
+      bar('v2b', 330, 130, 300, '3 et 4 : IKE_AUTH\nidentités, preuves et premier tunnel', { ...SEALED, h: 84 }),
+      bar('v2c', 330, 240, 300, 'Le premier paquet ESP', { ...SAFE, h: 34 }),
+    ],
+    arrows: [
+      { from: 'v1a', to: 'v1b', vertical: true }, { from: 'v1b', to: 'v1c', vertical: true }, { from: 'v1c', to: 'v1d', vertical: true }, { from: 'v1d', to: 'v1e', vertical: true },
+      { from: 'v2a', to: 'v2b', vertical: true }, { from: 'v2b', to: 'v2c', vertical: true },
+    ],
+  }),
+
+  'politique-ou-route': boxes({
+    width: 640, height: 250,
+    items: [
+      caption('pol', 10, 4, 620, 'Par politique : une liste, à la porte de sortie (Cisco, Huawei)'),
+      { id: 'p1', x: 10, y: 36, w: 130, h: 56, text: 'Paquet vers\n10.30.0.10', ...PAPER },
+      { id: 'p2', x: 180, y: 36, w: 130, h: 56, text: 'Route\npar défaut', ...MUTED },
+      { id: 'p3', x: 350, y: 36, w: 130, h: 56, text: 'La crypto ACL\nle reconnaît', ...CLEAR },
+      { id: 'p4', x: 520, y: 36, w: 110, h: 56, text: 'ESP', ...SEALED },
+      caption('rou', 10, 130, 620, 'Par route : le tunnel est une interface (FortiGate)'),
+      { id: 'r1', x: 10, y: 162, w: 130, h: 56, text: 'Paquet vers\n10.30.0.10', ...PAPER },
+      { id: 'r2', x: 180, y: 162, w: 130, h: 56, text: 'Route vers\nVPN-ANCELIN', ...CLEAR },
+      { id: 'r3', x: 350, y: 162, w: 130, h: 56, text: 'La politique\nautorise', ...MUTED },
+      { id: 'r4', x: 520, y: 162, w: 110, h: 56, text: 'ESP', ...SEALED },
+    ],
+    arrows: [
+      { from: 'p1', to: 'p2' }, { from: 'p2', to: 'p3' }, { from: 'p3', to: 'p4' },
+      { from: 'r1', to: 'r2' }, { from: 'r2', to: 'r3' }, { from: 'r3', to: 'r4' },
+    ],
+  }),
+
+  'taille-esp': boxes({
+    width: 640, height: 130,
+    items: [
+      caption('avant', 5, 4, 300, 'Le ping, à la sortie du poste : 84 octets'),
+      { id: 'nu', x: 185, y: 28, w: 230, h: 34, text: 'Le paquet d’origine : 84', ...CLEAR },
+      ...row(82, 40, 5, [
+        ['ip', 60, 'IP\n20', PAPER], ['esp', 50, 'ESP\n8', MUTED], ['iv', 70, 'Vecteur\n16', MUTED],
+        ['corps', 230, 'Le paquet d’origine, chiffré\n84', SEALED],
+        ['pad', 100, 'Remplissage\n10 + 2', SEALED], ['icv', 65, 'Sceau\n16', SAFE], ['tot', 55, '= 156', SECRET],
+      ]),
+    ],
+    arrows: [],
+  }),
+
+  'trou-noir-mtu': boxes({
+    width: 640, height: 200,
+    items: [
+      { id: 'srv', x: 5, y: 60, w: 110, h: 70, text: 'SRV-ERP\nle catalogue', ...PAPER },
+      { id: 'fgt', x: 285, y: 60, w: 120, h: 70, text: 'FGT-TREVAL\nmaximum 1 446', ...SAFE },
+      { id: 'pc', x: 525, y: 60, w: 110, h: 70, text: 'PC-KERMARIC\nattend…', ...PAPER },
+      { id: 'gros', x: 140, y: 20, w: 125, h: 34, text: '1 500 octets, DF', ...CLEAR },
+      { id: 'icmp', x: 140, y: 140, w: 125, h: 44, text: 'ICMP « 1 446 ! »\njeté par le filtre', ...SECRET },
+    ],
+    arrows: [
+      { from: 'srv', to: 'fgt' }, { from: 'fgt', to: 'pc', dashed: true, label: 'rien' }, { from: 'fgt', to: 'icmp', dashed: true },
+    ],
+  }),
 };
 
 for (const [name, svg] of Object.entries(figures)) writeFileSync(join(here, `${name}.svg`), `${svg}\n`);

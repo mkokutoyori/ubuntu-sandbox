@@ -1,5 +1,5 @@
 import { BOOK_CHAPTERS } from './parts';
-import { APPLICATION_SCRIPT, HOSTS, STARTING_LAB } from './plan';
+import { ALERT_LOG, APPLICATION_SCRIPT, HOSTS, SCRIPT_DIR, STARTING_LAB } from './plan';
 
 export interface LabCheck {
   readonly device: string;
@@ -45,9 +45,13 @@ const EVIDENCE: readonly Evidence[] = [
   counted(11, 16, 'passages', "dba_tables WHERE owner = 'HOTEL' AND table_name = 'PASSAGES'", 1),
   counted(12, 16, 'membres', 'v$logfile WHERE group# IN (1, 2, 3)', 6),
   counted(14, 16, 'lucie', "dba_tab_privs WHERE grantee = 'LUCIE' AND privilege = 'UPDATE' AND table_name = 'RESERVATIONS'", 1),
+  { from: 15, to: 16, check: { device: ORA, command: `grep -c "ORA-1653" ${ALERT_LOG}\nls ${SCRIPT_DIR}/ronde.sh`, expects: [/^[1-9]\d*$/m, /ronde\.sh/], forbids: [/No such file/] } },
   counted(16, 16, 'jobs', "dba_scheduler_jobs WHERE owner = 'HOTEL' AND state = 'SCHEDULED'", 2),
   counted(18, 22, 'index', "dba_indexes WHERE owner = 'HOTEL' AND index_name = 'SEJOURS_CLIENT_DATE' AND status = 'VALID'", 1),
   counted(19, 22, 'statistiques', "dba_tab_statistics WHERE owner = 'HOTEL' AND table_name = 'DOSSIERS' AND num_rows = 70000", 1),
+  counted(20, 22, 'awr', "dba_hist_baseline WHERE baseline_name = 'journee_normale'", 1),
+  counted(21, 22, 'ecole', "dba_tables WHERE owner = 'ECOLE' AND table_name IN ('CHAMBRES', 'SEJOURS')", 2),
+  counted(22, 22, 'plan', "dba_rsrc_plan_directives WHERE plan = 'PLAN_HOTEL'", 3),
   counted(23, 24, 'tom', "dba_users WHERE username IN ('TOM', 'SCOTT') AND account_status = 'OPEN'", 2),
   counted(25, LAST_CHAPTER, 'scott', "dba_users WHERE username = 'SCOTT'", 0),
   counted(25, 30, 'tom', "dba_users WHERE username = 'TOM' AND account_status = 'LOCKED'", 1),

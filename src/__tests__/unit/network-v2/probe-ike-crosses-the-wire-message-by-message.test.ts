@@ -8,7 +8,8 @@
  * (ESP layout: IV, padding to the block, two trailer bytes, ICV), tcpdump 4.99.1 print-isakmp.c for the text, and the IOS troubleshooting
  * guide for MM_KEY_EXCH, IKMP_BAD_MESSAGE and "proxy identities not supported".
  *
- * Discriminated on the previous commit: 9 of the 10 cases fall; the witness (the tunnel carries a ping) passes either way.
+ * Discriminated on the previous commit: 9 of the first 10 cases fall, the witness (the tunnel carries a ping) passes
+ * either way; the 4 cases of the third block fall on the commit that introduced the staged exchange.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetCounters, MACAddress, type EthernetFrame, type IPv4Packet, type UDPPacket } from '@/network/core/types';
@@ -160,6 +161,42 @@ describe('IKEv2', () => {
     const seen = watchIke(lab.r1);
     expect(await ping(lab)).toContain('2 received');
     expect(seen[0].message.header.version).toBe(1);
+  });
+});
+
+describe('what the first version of the exchange left behind', () => {
+  it('IKEv2 with AES-GCM agrees on a pseudo-random function instead of an integrity algorithm (RFC 5282)', async () => {
+    const lab = await ipsecLab();
+    const combined = ['crypto ikev2 proposal PROP', 'no integrity', 'encryption aes-gcm-256', 'prf sha384', 'group 19'];
+    await configure(lab.r1, ...IKEV2('10.0.12.2'), ...combined);
+    await configure(lab.r2, ...IKEV2('10.0.12.1'), ...combined);
+    expect(await ping(lab)).toContain('2 received');
+    expect(await lab.r1.executeCommand('show crypto ikev2 sa')).toMatch(/PRF: SHA384, Hash: None/);
+    expect(await lab.r1.executeCommand('show running-config')).toContain(' prf sha384');
+  });
+
+  it('crypto isakmp aggressive-mode disable refuses the Aggressive Mode of a peer', async () => {
+    const lab = await ipsecLab();
+    await configure(lab.r2, 'crypto isakmp aggressive-mode disable');
+    (lab.r1 as unknown as { _getIPSecEngineInternal(): { setAggressiveMode(on: boolean): void } })._getIPSecEngineInternal().setAggressiveMode(true);
+    const seen = watchIke(lab.r1);
+    expect(await ping(lab)).toContain('0 received');
+    expect(seen.map(({ message }) => message.kind)).toContain('aggressive');
+    expect(await lab.r2.executeCommand('show running-config')).toContain('crypto isakmp aggressive-mode disable');
+  });
+
+  it('fragments cut by the sender are encrypted one by one and the datagram arrives', async () => {
+    const lab = await ipsecLab();
+    await ping(lab);
+    expect(await pingOnSimulatedClock(lab.pc1, 'ping -c 2 -s 3000 -M dont 192.168.2.10')).toContain('2 received');
+  });
+
+  it('an IKEv2 SA lives a day by default', async () => {
+    const lab = await ipsecLab();
+    await configure(lab.r1, ...IKEV2('10.0.12.2'));
+    await configure(lab.r2, ...IKEV2('10.0.12.1'));
+    await ping(lab);
+    expect(await lab.r1.executeCommand('show crypto ikev2 sa')).toContain('Life/Active Time: 86400/');
   });
 });
 

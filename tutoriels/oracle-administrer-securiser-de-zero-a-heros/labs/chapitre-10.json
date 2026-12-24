@@ -1,7 +1,7 @@
 {
   "version": 1,
   "projectName": "Oracle de zero a heros - Hotel des Trois Sapins",
-  "exportedAt": "2026-12-24T13:11:47.871Z",
+  "exportedAt": "2026-12-24T14:25:14.104Z",
   "devices": [
     {
       "id": "1798445100000-1",
@@ -521,7 +521,7 @@
                 "nextSize": "5M",
                 "creation": {
                   "scn": 1001206,
-                  "timeMs": 1798445152000
+                  "timeMs": 1798445155000
                 },
                 "fileNo": 8
               }
@@ -567,7 +567,7 @@
           "format": "ORACLE-SIM-DATAPUMP",
           "version": 1,
           "mode": "FULL",
-          "exportedAt": "2026-12-28T08:05:52.000Z",
+          "exportedAt": "2026-12-28T08:05:55.000Z",
           "tables": [
             {
               "schema": "SCOTT",
@@ -2019,7 +2019,7 @@
                     "lockedAt": null,
                     "lockReason": null,
                     "lastSuccessAt": {
-                      "$date": "2026-12-28T08:05:52.000Z"
+                      "$date": "2026-12-28T08:05:55.000Z"
                     }
                   }
                 ]
@@ -2063,6 +2063,287 @@
                   "TOM",
                   {
                     "$date": "2026-12-28T08:05:00.000Z"
+                  }
+                ]
+              ]
+            }
+          },
+          "optimizerStatistics": {
+            "modifications": {
+              "$map": [
+                [
+                  "HR.REGIONS",
+                  {
+                    "inserts": 4,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "HR.COUNTRIES",
+                  {
+                    "inserts": 10,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "HR.LOCATIONS",
+                  {
+                    "inserts": 8,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "HR.DEPARTMENTS",
+                  {
+                    "inserts": 11,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "HR.JOBS",
+                  {
+                    "inserts": 19,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "HR.EMPLOYEES",
+                  {
+                    "inserts": 20,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "HR.JOB_HISTORY",
+                  {
+                    "inserts": 5,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "SCOTT.DEPT",
+                  {
+                    "inserts": 4,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "SCOTT.EMP",
+                  {
+                    "inserts": 14,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "SCOTT.SALGRADE",
+                  {
+                    "inserts": 5,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.STTM_CUSTOMER",
+                  {
+                    "inserts": 12,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.STTM_KYC_MASTER",
+                  {
+                    "inserts": 12,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.STTM_KYC_RETAIL",
+                  {
+                    "inserts": 8,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.SMTB_USER",
+                  {
+                    "inserts": 6,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.STTM_CUST_ACCOUNT",
+                  {
+                    "inserts": 20,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.STTB_ACCOUNT",
+                  {
+                    "inserts": 20,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.CYTB_RATES_HISTORY",
+                  {
+                    "inserts": 14,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.ACTB_HISTORY",
+                  {
+                    "inserts": 24,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.ACTB_ACCBAL_HISTORY",
+                  {
+                    "inserts": 25,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.CLTB_ACCOUNT_APPS_MASTER",
+                  {
+                    "inserts": 3,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.CLTB_ACCOUNT_SCHEDULES",
+                  {
+                    "inserts": 29,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.DETB_RTL_TELLER",
+                  {
+                    "inserts": 5,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.FBTB_TILL_TXN_DETAIL_HIST",
+                  {
+                    "inserts": 7,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "HOTEL.OBJETS_TROUVES",
+                  {
+                    "inserts": 20000,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:55.000Z"
+                    }
+                  }
+                ],
+                [
+                  "KARIM.PENSE_BETE",
+                  {
+                    "inserts": 1,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:55.000Z"
+                    }
                   }
                 ]
               ]
@@ -2432,134 +2713,134 @@
           },
           {
             "recordId": 50,
-            "atMs": 1798445125000,
-            "wallIso": "2026-12-28T08:05:25.000",
+            "atMs": 1798445127000,
+            "wallIso": "2026-12-28T08:05:27.000",
             "offset": "+00:00",
             "text": "ORA-1653: unable to extend table HOTEL.OBJETS_TROUVES by 128 in tablespace PLACARD "
           },
           {
             "recordId": 51,
-            "atMs": 1798445125000,
-            "wallIso": "2026-12-28T08:05:25.000",
+            "atMs": 1798445127000,
+            "wallIso": "2026-12-28T08:05:27.000",
             "offset": "+00:00",
             "text": "ALTER DATABASE DATAFILE '/u01/app/oracle/oradata/ORCL/placard01.dbf' AUTOEXTEND ON NEXT 1M MAXSIZE 20M"
           },
           {
             "recordId": 52,
-            "atMs": 1798445125000,
-            "wallIso": "2026-12-28T08:05:25.000",
+            "atMs": 1798445127000,
+            "wallIso": "2026-12-28T08:05:27.000",
             "offset": "+00:00",
             "text": "Completed: ALTER DATABASE DATAFILE '/u01/app/oracle/oradata/ORCL/placard01.dbf' AUTOEXTEND ON NEXT 1M MAXSIZE 20M"
           },
           {
             "recordId": 53,
-            "atMs": 1798445146000,
-            "wallIso": "2026-12-28T08:05:46.000",
+            "atMs": 1798445149000,
+            "wallIso": "2026-12-28T08:05:49.000",
             "offset": "+00:00",
             "text": "Extending datafile /u01/app/oracle/oradata/ORCL/placard01.dbf from 2097152 to 3145728 bytes (tablespace PLACARD AUTOEXTEND)"
           },
           {
             "recordId": 54,
-            "atMs": 1798445149000,
-            "wallIso": "2026-12-28T08:05:49.000",
+            "atMs": 1798445152000,
+            "wallIso": "2026-12-28T08:05:52.000",
             "offset": "+00:00",
             "text": "Extending datafile /u01/app/oracle/oradata/ORCL/placard01.dbf from 3145728 to 4194304 bytes (tablespace PLACARD AUTOEXTEND)"
           },
           {
             "recordId": 55,
-            "atMs": 1798445150000,
-            "wallIso": "2026-12-28T08:05:50.000",
+            "atMs": 1798445153000,
+            "wallIso": "2026-12-28T08:05:53.000",
             "offset": "+00:00",
             "text": "Extending datafile /u01/app/oracle/oradata/ORCL/placard01.dbf from 4194304 to 5242880 bytes (tablespace PLACARD AUTOEXTEND)"
           },
           {
             "recordId": 56,
-            "atMs": 1798445151000,
-            "wallIso": "2026-12-28T08:05:51.000",
+            "atMs": 1798445155000,
+            "wallIso": "2026-12-28T08:05:55.000",
             "offset": "+00:00",
             "text": "Extending datafile /u01/app/oracle/oradata/ORCL/placard01.dbf from 5242880 to 6291456 bytes (tablespace PLACARD AUTOEXTEND)"
           },
           {
             "recordId": 57,
-            "atMs": 1798445152000,
-            "wallIso": "2026-12-28T08:05:52.000",
+            "atMs": 1798445155000,
+            "wallIso": "2026-12-28T08:05:55.000",
             "offset": "+00:00",
             "text": "ALTER DATABASE MOVE DATAFILE '/u01/app/oracle/oradata/ORCL/placard01.dbf' TO '/u01/app/oracle/oradata/ORCL/objets_trouves01.dbf'"
           },
           {
             "recordId": 58,
-            "atMs": 1798445152000,
-            "wallIso": "2026-12-28T08:05:52.000",
+            "atMs": 1798445155000,
+            "wallIso": "2026-12-28T08:05:55.000",
             "offset": "+00:00",
             "text": "Completed: ALTER DATABASE MOVE DATAFILE '/u01/app/oracle/oradata/ORCL/placard01.dbf' TO '/u01/app/oracle/oradata/ORCL/objets_trouves01.dbf'"
           },
           {
             "recordId": 59,
-            "atMs": 1798445152000,
-            "wallIso": "2026-12-28T08:05:52.000",
+            "atMs": 1798445155000,
+            "wallIso": "2026-12-28T08:05:55.000",
             "offset": "+00:00",
             "text": "ALTER TABLESPACE placard OFFLINE"
           },
           {
             "recordId": 60,
-            "atMs": 1798445152000,
-            "wallIso": "2026-12-28T08:05:52.000",
+            "atMs": 1798445155000,
+            "wallIso": "2026-12-28T08:05:55.000",
             "offset": "+00:00",
             "text": "Completed: ALTER TABLESPACE placard OFFLINE"
           },
           {
             "recordId": 61,
-            "atMs": 1798445152000,
-            "wallIso": "2026-12-28T08:05:52.000",
+            "atMs": 1798445155000,
+            "wallIso": "2026-12-28T08:05:55.000",
             "offset": "+00:00",
             "text": "ALTER TABLESPACE placard ONLINE"
           },
           {
             "recordId": 62,
-            "atMs": 1798445152000,
-            "wallIso": "2026-12-28T08:05:52.000",
+            "atMs": 1798445155000,
+            "wallIso": "2026-12-28T08:05:55.000",
             "offset": "+00:00",
             "text": "Completed: ALTER TABLESPACE placard ONLINE"
           },
           {
             "recordId": 63,
-            "atMs": 1798445152000,
-            "wallIso": "2026-12-28T08:05:52.000",
+            "atMs": 1798445155000,
+            "wallIso": "2026-12-28T08:05:55.000",
             "offset": "+00:00",
             "text": "DROP TABLESPACE placard"
           },
           {
             "recordId": 64,
-            "atMs": 1798445152000,
-            "wallIso": "2026-12-28T08:05:52.000",
+            "atMs": 1798445155000,
+            "wallIso": "2026-12-28T08:05:55.000",
             "offset": "+00:00",
             "text": "ORA-1549 signalled during: DROP TABLESPACE placard..."
           },
           {
             "recordId": 65,
-            "atMs": 1798445152000,
-            "wallIso": "2026-12-28T08:05:52.000",
+            "atMs": 1798445155000,
+            "wallIso": "2026-12-28T08:05:55.000",
             "offset": "+00:00",
             "text": "DROP TABLESPACE placard INCLUDING CONTENTS AND DATAFILES"
           },
           {
             "recordId": 66,
-            "atMs": 1798445152000,
-            "wallIso": "2026-12-28T08:05:52.000",
+            "atMs": 1798445155000,
+            "wallIso": "2026-12-28T08:05:55.000",
             "offset": "+00:00",
             "text": "Completed: DROP TABLESPACE placard INCLUDING CONTENTS AND DATAFILES"
           },
           {
             "recordId": 67,
-            "atMs": 1798445152000,
-            "wallIso": "2026-12-28T08:05:52.000",
+            "atMs": 1798445155000,
+            "wallIso": "2026-12-28T08:05:55.000",
             "offset": "+00:00",
             "text": "CREATE TABLESPACE hotel_factures\n  DATAFILE '/u01/app/oracle/oradata/ORCL/factures01.dbf' SIZE 5M AUTOEXTEND ON NEXT 5M MAXSIZE 30M"
           },
           {
             "recordId": 68,
-            "atMs": 1798445152000,
-            "wallIso": "2026-12-28T08:05:52.000",
+            "atMs": 1798445155000,
+            "wallIso": "2026-12-28T08:05:55.000",
             "offset": "+00:00",
             "text": "Completed: CREATE TABLESPACE hotel_factures\n  DATAFILE '/u01/app/oracle/oradata/ORCL/factures01.dbf' SIZE 5M AUTOEXTEND ON NEXT 5M MAXSIZE 30M"
           }

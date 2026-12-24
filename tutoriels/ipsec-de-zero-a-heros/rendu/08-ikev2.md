@@ -170,7 +170,7 @@ R-KERMARIC(config-crypto-map)#set transform-set AES256-SHA256
 R-KERMARIC(config-crypto-map)#set ikev2-profile PROFIL-TREVAL
 R-KERMARIC(config-crypto-map)#match address KERMARIC-TREVAL
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 08:24:15.907: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:24:15.707: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -182,7 +182,7 @@ Une seule carte par interface, mais autant de **lignes** que de correspondants :
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w ikev2.pcap ip &
-[1] 60
+[1] 62
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -195,19 +195,19 @@ PS C:\Users\User> curl.exe -s http://10.10.0.20/
 
 ```console
 root@ecoute:~# kill %1
-root@ecoute:~# 17 packets captured
-17 packets received by filter
+root@ecoute:~# 15 packets captured
+15 packets received by filter
 0 packets dropped by kernel
 tcpdump -n -r ikev2.pcap -c 8
 reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:24:37.907477 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
-08:24:37.907494 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
-08:24:37.907505 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
-08:24:37.907514 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
-08:24:37.907519 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x760c7d7e,seq=0x1), length 104
-08:24:37.907527 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0xe8469d5b,seq=0x1), length 104
-08:24:37.907533 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x760c7d7e,seq=0x2), length 104
-08:24:37.907542 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x760c7d7e,seq=0x3), length 168
+08:24:37.707477 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
+08:24:37.707494 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
+08:24:37.707505 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
+08:24:37.707514 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
+08:24:37.707520 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xdb48b79c,seq=0x1), length 104
+08:24:37.707527 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0xc3bbaa84,seq=0x1), length 104
+08:24:37.707533 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xdb48b79c,seq=0x2), length 104
+08:24:37.707542 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xdb48b79c,seq=0x3), length 168
 [1]+  Done                    tcpdump -i eth0 -n -w ikev2.pcap ip
 ```
 
@@ -216,7 +216,7 @@ Comptez : `ikev2_init`, deux messages ; `ikev2_auth`, deux messages ; et ESP dé
 ```console
 root@ecoute:~# tcpdump -n -v -c 4 -r ikev2.pcap udp port 500
 reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:24:37.907477 IP (tos 0x0, ttl 63, id 43115, offset 0, flags [DF], proto UDP (17), length 460)
+08:24:37.707477 IP (tos 0x0, ttl 63, id 43115, offset 0, flags [DF], proto UDP (17), length 460)
     203.0.113.10.500 > 203.0.113.2.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[I]:
     (sa: len=44
         (p: #1 protoid=isakmp transform=4 len=44
@@ -225,10 +225,10 @@ reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 26214
             (t: #3 type=integ id=#12 )
             (t: #4 type=dh id=modp2048 )))
     (v2ke: len=256 group=modp2048)
-    (nonce: len=32 data=(a70e624dadcaafac46a2...1664cc0478ec59160e4fad546725db5cfe77eb69))
+    (nonce: len=32 data=(d3bce04f3d1691ca5ca8...c6288d1e8edbcb015cbf7f98284692fa03e0b1d6))
     (n: prot_id=#0 type=16388(nat_detection_source_ip))
     (n: prot_id=#0 type=16389(nat_detection_destination_ip))
-08:24:37.907494 IP (tos 0x0, ttl 63, id 30912, offset 0, flags [DF], proto UDP (17), length 460)
+08:24:37.707494 IP (tos 0x0, ttl 63, id 30912, offset 0, flags [DF], proto UDP (17), length 460)
     203.0.113.2.500 > 203.0.113.10.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[R]:
     (sa: len=44
         (p: #1 protoid=isakmp transform=4 len=44
@@ -237,13 +237,13 @@ reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 26214
             (t: #3 type=integ id=#12 )
             (t: #4 type=dh id=modp2048 )))
     (v2ke: len=256 group=modp2048)
-    (nonce: len=32 data=(5805016e7a83ea904af7...61518c42b00efdba99f80a1d0eedb95007a2538d))
+    (nonce: len=32 data=(f7b7b399e2af1fa2a934...e3cbd9c9d78bab1551c9660a806a51fa5a9c8579))
     (n: prot_id=#0 type=16388(nat_detection_source_ip))
     (n: prot_id=#0 type=16389(nat_detection_destination_ip))
-08:24:37.907505 IP (tos 0x0, ttl 63, id 43116, offset 0, flags [DF], proto UDP (17), length 252)
+08:24:37.707505 IP (tos 0x0, ttl 63, id 43116, offset 0, flags [DF], proto UDP (17), length 252)
     203.0.113.10.500 > 203.0.113.2.500: isakmp 2.0 msgid 00000001: child_sa  ikev2_auth[I]:
     (v2e: len=192)
-08:24:37.907514 IP (tos 0x0, ttl 63, id 30913, offset 0, flags [DF], proto UDP (17), length 252)
+08:24:37.707514 IP (tos 0x0, ttl 63, id 30913, offset 0, flags [DF], proto UDP (17), length 252)
     203.0.113.2.500 > 203.0.113.10.500: isakmp 2.0 msgid 00000001: child_sa  ikev2_auth[R]:
     (v2e: len=192)
 ```
@@ -258,6 +258,8 @@ Donc, plus de phase 1 et de phase 2 ?
 
 Elles existent toujours, mais elles ont changé de nom. L'ancienne phase 1 s'appelle l'**IKE SA**, l'ancienne phase 2 une **Child SA** (« SA enfant »). La première naît avec un enfant ; si l'on a besoin d'un second tunnel entre les deux mêmes passerelles, un échange de deux messages, `CREATE_CHILD_SA`, suffit. Dans les couloirs, tout le monde continue de dire « phase 1 » et « phase 2 ». Faites de même.
 
+<figure><img src="figures/ikev1-ikev2.svg" alt="Neuf messages d'un côté, quatre de l'autre. Le bleu est chiffré."/><figcaption>Neuf messages d'un côté, quatre de l'autre. Le bleu est chiffré.</figcaption></figure>
+
 ### Les vues
 
 ```ios
@@ -267,7 +269,7 @@ R-KERMARIC#show crypto ikev2 sa
 Tunnel-id Local                 Remote                fvrf/ivrf            Status
 1         203.0.113.10/500      203.0.113.2/500       none/none            READY
       Encr: AES-CBC, keysize: 256, PRF: SHA256, Hash: SHA256, DH Grp:14, Auth sign: PSK, Auth verify: PSK
-      Life/Active Time: 3600/60 sec
+      Life/Active Time: 86400/60 sec
 
  IPv6 Crypto IKEv2  SA
 R-KERMARIC#show crypto ikev2 session
@@ -278,10 +280,10 @@ Session-id:1, Status:UP-ACTIVE, IKE count:1, CHILD count:1
 Tunnel-id Local                 Remote                fvrf/ivrf            Status
 1         203.0.113.10/500      203.0.113.2/500       none/none            READY
       Encr: AES-CBC, keysize: 256, PRF: SHA256, Hash: SHA256, DH Grp:14, Auth sign: PSK, Auth verify: PSK
-      Life/Active Time: 3600/60 sec
+      Life/Active Time: 86400/60 sec
 Child sa: local selector  10.20.0.0/0 - 10.20.0.255/65535
           remote selector 10.10.0.0/0 - 10.10.0.255/65535
-          ESP spi in/out: 0xE8469D5B/0x760C7D7E
+          ESP spi in/out: 0xC3BBAA84/0xDB48B79C
 
  IPv6 Crypto IKEv2 Session
 ```
@@ -339,7 +341,7 @@ Un détail vous a peut-être gratté. Dans `IKE_SA_INIT`, on envoie sa valeur Di
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w groupes.pcap udp port 500 &
-[1] 61
+[1] 63
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -367,8 +369,8 @@ Aucune coupure. Pourtant, il s'est passé quelque chose :
 
 ```console
 root@ecoute:~# kill %1
-root@ecoute:~# 10 packets captured
-10 packets received by filter
+root@ecoute:~# 8 packets captured
+8 packets received by filter
 0 packets dropped by kernel
 tcpdump -n -v -r groupes.pcap | grep -E 'ikev2_|v2ke|type=17'
 reading from file groupes.pcap, link-type EN10MB (Ethernet), snapshot length 262144
@@ -395,7 +397,7 @@ Mais retirons le second choix :
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w refus.pcap udp port 500 &
-[1] 63
+[1] 65
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -456,9 +458,8 @@ R-KERMARIC(config)#ip access-list extended KERMARIC-TREVAL
 R-KERMARIC(config-ext-nacl)#no permit ip 10.20.0.0 0.0.0.255 10.10.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#permit ip 10.20.0.0 0.0.0.255 host 10.10.0.20
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 08:28:45.907: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:28:45.707: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 08:28:45.907: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.14 (manual)
 ```
 
 ```powershell
@@ -499,9 +500,8 @@ R-KERMARIC(config)#ip access-list extended KERMARIC-TREVAL
 R-KERMARIC(config-ext-nacl)#no permit ip 10.20.0.0 0.0.0.255 host 10.10.0.20
 R-KERMARIC(config-ext-nacl)#permit ip 10.20.0.0 0.0.0.255 10.10.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 08:29:49.908: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:29:49.707: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 08:29:49.908: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.2 (manual)
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -535,9 +535,8 @@ R-KERMARIC(config)#crypto ikev2 keyring CLES
 R-KERMARIC(config-ikev2-keyring)#peer TREVAL
 R-KERMARIC(config-ikev2-keyring-peer)#pre-shared-key Froment-Dore-2460
 R-KERMARIC(config-ikev2-keyring-peer)#end
-*Dec 28 08:30:29.908: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:30:29.708: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 08:30:29.908: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.2 (manual)
 ```
 
 ### Exercice : une clé retapée de mémoire
@@ -552,7 +551,7 @@ R-KERMARIC#clear crypto session
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w exercice.pcap udp port 500 &
-[1] 67
+[1] 69
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -572,10 +571,10 @@ root@ecoute:~# 4 packets captured
 0 packets dropped by kernel
 tcpdump -n -r exercice.pcap
 reading from file exercice.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:31:09.908180 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
-08:31:09.908196 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
-08:31:09.908206 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
-08:31:09.908212 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
+08:31:09.708060 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
+08:31:09.708075 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
+08:31:09.708086 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
+08:31:09.708091 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
 [1]+  Done                    tcpdump -i eth0 -n -w exercice.pcap udp port 500
 ```
 
@@ -595,9 +594,8 @@ R-KERMARIC(config)#crypto ikev2 keyring CLES
 R-KERMARIC(config-ikev2-keyring)#peer TREVAL
 R-KERMARIC(config-ikev2-keyring-peer)#pre-shared-key Froment-Dore-2406
 R-KERMARIC(config-ikev2-keyring-peer)#end
-*Dec 28 08:32:13.908: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:32:13.708: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 08:32:13.908: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.2 (manual)
 R-KERMARIC#write memory
 Building configuration...
 [OK]

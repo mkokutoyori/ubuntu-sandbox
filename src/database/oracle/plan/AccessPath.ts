@@ -71,6 +71,12 @@ function equalityKeys(part: Expression): readonly (string | null)[] {
   return comparisonsOf(part).filter(({ operator, value }) => operator === '=' && columnReference(value) === null).map(({ subject }) => keyOf(subject));
 }
 
+function filteredColumns(part: Expression): readonly string[] {
+  if (part.type === 'InExpr') return [columnReference(part.expr)?.column].filter(column => column !== undefined);
+  const compared = comparisonsOf(part).filter(({ value }) => columnReference(value) === null).map(({ subject }) => columnReference(subject)?.column);
+  return [...compared, ...rangeBounds(part).map(({ column }) => column.column)].filter(column => column !== undefined);
+}
+
 function keyOf(expr: Expression): string | null {
   const column = columnReference(expr);
   if (column !== null) return column.column;
@@ -104,6 +110,7 @@ export class AccessPathChooser {
   choose(request: AccessRequest): AccessPath {
     const lookup: ColumnLookup = ({ column }) => this.statistics.column(request.schema, request.table, column);
     const table = this.statistics.table(request.schema, request.table);
+    for (const column of request.conjuncts.flatMap(filteredColumns)) this.statistics.noteUse(request.schema, request.table, column);
     const probes = request.probes ?? [];
     const probeShare = probes.reduce((share, { column }) => share / (lookup({ table: null, column })?.distinct ?? table.rows), 1);
     const share = conjunctionSelectivity(request.conjuncts, lookup) * probeShare;

@@ -420,7 +420,7 @@ const SECURITY_STORES: readonly SecurityStore[] = [
   { name: 'networkAcls', hostIn: (db) => db.instance.networkAcls, fields: ['acls', 'assignments', 'sequence'] },
   {
     name: 'optimizerStatistics', hostIn: (db) => db.instance.statistics ?? undefined,
-    fields: ['tableStats', 'columnStats', 'histogramBuckets', 'indexStats', 'modifications', 'partitionStats', 'partitionIndexStats', 'partitionColumnStats', 'lockedStatistics'],
+    fields: ['tableStats', 'columnStats', 'histogramBuckets', 'indexStats', 'modifications', 'partitionStats', 'partitionIndexStats', 'partitionColumnStats', 'lockedStatistics', 'columnsUsed'],
   },
   { name: 'keystore', hostIn: (db) => db.instance.keystore, fields: ['databaseKeyId'] },
   { name: 'redaction', hostIn: (db) => db.instance.redaction, fields: ['policies', 'columns', 'expressions'] },
