@@ -266,10 +266,10 @@ tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 
 ```powershell
 PS C:\Users\User> ping -n 4 10.30.0.10
 Pinging 10.30.0.10 with 32 bytes of data:
-Reply from 10.30.0.10: bytes=32 time=<1ms TTL=62
-Reply from 10.30.0.10: bytes=32 time=<1ms TTL=62
-Reply from 10.30.0.10: bytes=32 time=<1ms TTL=62
-Reply from 10.30.0.10: bytes=32 time=<1ms TTL=62
+Reply from 10.30.0.10: bytes=32 time<1ms TTL=62
+Reply from 10.30.0.10: bytes=32 time<1ms TTL=62
+Reply from 10.30.0.10: bytes=32 time<1ms TTL=62
+Reply from 10.30.0.10: bytes=32 time<1ms TTL=62
 
 Ping statistics for 10.30.0.10:
     Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),
@@ -630,8 +630,8 @@ Et maintenant, l'autre sens :
 ```powershell
 PS C:\Users\User> ping -n 2 10.30.0.10
 Pinging 10.30.0.10 with 32 bytes of data:
-Reply from 10.30.0.10: bytes=32 time=<1ms TTL=62
-Reply from 10.30.0.10: bytes=32 time=<1ms TTL=62
+Reply from 10.30.0.10: bytes=32 time<1ms TTL=62
+Reply from 10.30.0.10: bytes=32 time<1ms TTL=62
 
 Ping statistics for 10.30.0.10:
     Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),

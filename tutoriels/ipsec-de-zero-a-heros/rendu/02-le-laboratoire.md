@@ -381,8 +381,8 @@ Il a son adresse, `10.10.0.10`, et sa passerelle par défaut, `10.10.0.1` : le F
 ```powershell
 PS C:\Users\User> ping -n 2 10.10.0.1
 Pinging 10.10.0.1 with 32 bytes of data:
-Reply from 10.10.0.1: bytes=32 time=<1ms TTL=64
-Reply from 10.10.0.1: bytes=32 time=<1ms TTL=64
+Reply from 10.10.0.1: bytes=32 time<1ms TTL=64
+Reply from 10.10.0.1: bytes=32 time<1ms TTL=64
 
 Ping statistics for 10.10.0.1:
     Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
