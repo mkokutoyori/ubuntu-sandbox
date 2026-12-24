@@ -69,6 +69,7 @@ const EVIDENCE: readonly Evidence[] = [
   counted(37, LAST_CHAPTER, 'mailing', "dba_views WHERE owner = 'HOTEL' AND view_name = 'MAILING'", 1),
   { from: 38, to: LAST_CHAPTER, check: { device: HOSTS.visitor.device, command: `tnsping ${HOSTS.oracle.address}/ORCL`, expects: [/TNS-12547/], forbids: [/^OK/m] } },
   { from: 39, to: LAST_CHAPTER, check: { device: HOSTS.oracle.device, command: 'grep ENCRYPTION_SERVER /u01/app/oracle/product/19c/dbhome_1/network/admin/sqlnet.ora', expects: [/REQUIRED/] } },
+  { from: 40, to: LAST_CHAPTER, check: { device: HOSTS.oracle.device, command: "sqlplus -s karim/'\"Neige-Bleue-26\"' <<< 'SELECT hotel.meteo FROM dual;'", expects: [/^Soleil, -4 degres/m] } },
 ];
 
 const evidenceFor = (chapter: number): readonly LabCheck[] => EVIDENCE.filter(({ from, to }) => from <= chapter && chapter <= to).map(({ check }) => check);
