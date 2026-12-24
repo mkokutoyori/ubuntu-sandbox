@@ -28,6 +28,7 @@ import { queryMulticastDns } from '@/network/dns/transport/MulticastDnsTransport
 import { buildLegacyQueryMessage, nextDnsTransactionId } from '@/network/dns/compat/DnsWireCompat';
 import { LLMNR_BINDING, readLlmnrBits } from '@/network/llmnr/types';
 import { nextCandidateName } from '@/network/mdns/types';
+import { configureResolved, enableLinkLocalNames } from '@/__tests__/support/linkLocalResolution';
 
 beforeEach(() => {
   resetCounters();
@@ -53,7 +54,7 @@ type Pc = LinuxPC & {
 };
 
 /** Deux machines sur un lien ; `sameName` leur donne le même nom d'hôte. */
-function lab(sameName: boolean): { a: Pc; b: Pc; sw: GenericSwitch } {
+async function lab(sameName: boolean): Promise<{ a: Pc; b: Pc; sw: GenericSwitch }> {
   const sw = new GenericSwitch('switch-generic', 'sw', 8, 0, 0);
   const a = new LinuxPC('linux-pc', 'alpha', 0, 0);
   const b = new LinuxPC('linux-pc', sameName ? 'alpha' : 'bravo', 0, 0);
@@ -62,6 +63,7 @@ function lab(sameName: boolean): { a: Pc; b: Pc; sw: GenericSwitch } {
   new Cable('c2').connect(b.getPorts()[0], sw.getPorts()[1]);
   a.getPorts()[0].configureIP(new IPAddress('10.0.0.1'), MASK);
   b.getPorts()[0].configureIP(new IPAddress('10.0.0.2'), MASK);
+  for (const pc of [a, b]) await configureResolved(pc, { LLMNR: 'yes' });
   return { a: a as Pc, b: b as Pc, sw };
 }
 
@@ -77,7 +79,7 @@ async function askLlmnr(from: LinuxPC, name: string) {
 
 describe('Scénario 1 — LLMNR vérifie que le nom est bien à lui', () => {
   it('deux noms distincts : chacun conclut à l\'unicité', async () => {
-    const { a, b } = lab(false);
+    const { a, b } = await lab(false);
     await Promise.all([a.getLlmnrAgent().whenReady(), b.getLlmnrAgent().whenReady()]);
 
     expect(a.getLlmnrAgent().nameState()).toBe('unique');
@@ -85,7 +87,7 @@ describe('Scénario 1 — LLMNR vérifie que le nom est bien à lui', () => {
   }, LONG);
 
   it('deux machines du même nom : les deux constatent le conflit', async () => {
-    const { a, b } = lab(true);
+    const { a, b } = await lab(true);
     await Promise.all([a.getLlmnrAgent().whenReady(), b.getLlmnrAgent().whenReady()]);
 
     // LLMNR n'arbitre pas : personne ne gagne le nom, les deux savent
@@ -95,7 +97,7 @@ describe('Scénario 1 — LLMNR vérifie que le nom est bien à lui', () => {
   }, LONG);
 
   it('un hôte seul sur le lien garde son nom', async () => {
-    const { a, b } = lab(true);
+    const { a, b } = await lab(true);
     b.getLlmnrAgent().stop();
     a.getLlmnrAgent().start();
     await a.getLlmnrAgent().whenReady();
@@ -109,7 +111,7 @@ describe('Scénario 1 — LLMNR vérifie que le nom est bien à lui', () => {
 
 describe('Scénario 2 — le bit C dit la vérité sur le fil', () => {
   it('un nom non disputé répond avec C à zéro', async () => {
-    const { a, b } = lab(false);
+    const { a, b } = await lab(false);
     await Promise.all([a.getLlmnrAgent().whenReady(), b.getLlmnrAgent().whenReady()]);
 
     const reponse = await askLlmnr(a, 'bravo');
@@ -123,7 +125,7 @@ describe('Scénario 2 — le bit C dit la vérité sur le fil', () => {
   }, LONG);
 
   it('un nom disputé répond avec C à un', async () => {
-    const { a, b } = lab(true);
+    const { a, b } = await lab(true);
     await Promise.all([a.getLlmnrAgent().whenReady(), b.getLlmnrAgent().whenReady()]);
 
     const reponse = await askLlmnr(a, 'alpha');
@@ -135,7 +137,7 @@ describe('Scénario 2 — le bit C dit la vérité sur le fil', () => {
   }, LONG);
 
   it('la réponse reste utilisable malgré le conflit', async () => {
-    const { a, b } = lab(true);
+    const { a, b } = await lab(true);
     await Promise.all([a.getLlmnrAgent().whenReady(), b.getLlmnrAgent().whenReady()]);
 
     const reponse = await askLlmnr(a, 'alpha');
@@ -148,7 +150,7 @@ describe('Scénario 2 — le bit C dit la vérité sur le fil', () => {
 
 describe('Scénario 3 — le bit T pendant la vérification', () => {
   it('un répondeur qui vérifie encore répond en tentative', async () => {
-    const { a, b } = lab(false);
+    const { a, b } = await lab(false);
     // On interroge sans attendre `whenReady` : la vérification de `b` est
     // encore en cours, et c'est précisément ce que le bit T annonce.
     expect(b.getLlmnrAgent().nameState()).toBe('tentative');
@@ -162,7 +164,7 @@ describe('Scénario 3 — le bit T pendant la vérification', () => {
   }, LONG);
 
   it('une fois la vérification finie, T retombe', async () => {
-    const { a, b } = lab(false);
+    const { a, b } = await lab(false);
     await b.getLlmnrAgent().whenReady();
 
     const reponse = await askLlmnr(a, 'bravo');
@@ -172,10 +174,10 @@ describe('Scénario 3 — le bit T pendant la vérification', () => {
 
 describe('Scénario 4 — mDNS sonde puis renomme', () => {
   it('le second arrivé prend `alpha-2.local`', async () => {
-    const { a, b } = lab(true);
-    a.getMdnsAgent().start();
+    const { a, b } = await lab(true);
+    await enableLinkLocalNames(a);
     await a.getMdnsAgent().whenReady();
-    b.getMdnsAgent().start();
+    await enableLinkLocalNames(b);
     await b.getMdnsAgent().whenReady();
 
     expect(a.getMdnsAgent().ownName()).toBe('alpha.local');
@@ -187,9 +189,8 @@ describe('Scénario 4 — mDNS sonde puis renomme', () => {
   }, LONG);
 
   it('des noms distincts ne déclenchent aucun renommage', async () => {
-    const { a, b } = lab(false);
-    a.getMdnsAgent().start();
-    b.getMdnsAgent().start();
+    const { a, b } = await lab(false);
+    await Promise.all([enableLinkLocalNames(a), enableLinkLocalNames(b)]);
     await Promise.all([a.getMdnsAgent().whenReady(), b.getMdnsAgent().whenReady()]);
 
     expect(a.getMdnsAgent().ownName()).toBe('alpha.local');
@@ -197,10 +198,10 @@ describe('Scénario 4 — mDNS sonde puis renomme', () => {
   }, LONG);
 
   it('le nom de repli est réellement résoluble sur le lien', async () => {
-    const { a, b } = lab(true);
-    a.getMdnsAgent().start();
+    const { a, b } = await lab(true);
+    await enableLinkLocalNames(a);
     await a.getMdnsAgent().whenReady();
-    b.getMdnsAgent().start();
+    await enableLinkLocalNames(b);
     await b.getMdnsAgent().whenReady();
     await pause(120);
 
@@ -224,9 +225,8 @@ describe('Scénario 4 — mDNS sonde puis renomme', () => {
 
 describe('Scénario 5 — deux sondages simultanés se départagent', () => {
   it('l\'un obtient le nom, l\'autre se rabat — jamais les deux', async () => {
-    const { a, b } = lab(true);
-    a.getMdnsAgent().start();
-    b.getMdnsAgent().start();
+    const { a, b } = await lab(true);
+    await Promise.all([enableLinkLocalNames(a), enableLinkLocalNames(b)]);
     await Promise.all([a.getMdnsAgent().whenReady(), b.getMdnsAgent().whenReady()]);
 
     const noms = [a.getMdnsAgent().ownName(), b.getMdnsAgent().ownName()].sort();
@@ -239,13 +239,13 @@ describe('Scénario 5 — deux sondages simultanés se départagent', () => {
   }, LONG);
 
   it('un hôte qui sonde encore ne répond pas pour le nom', async () => {
-    const { a, b } = lab(false);
-    b.getMdnsAgent().start();
+    const { a, b } = await lab(false);
+    await enableLinkLocalNames(b);
     expect(b.getMdnsAgent().nameState()).toBe('probing');
 
     // Répondre pendant le sondage reviendrait à affirmer une possession
     // qu'on est justement en train de vérifier.
-    await a.executeCommand('sudo resolvectl mdns eth0 yes');
+    await enableLinkLocalNames(a);
     const out = await a.executeCommand('resolvectl query bravo.local; echo rc=$?');
     expect(out).toContain('rc=1');
   }, LONG);

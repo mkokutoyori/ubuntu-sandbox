@@ -1,0 +1,58 @@
+import { MANUAL_PAGES, type ManualPage } from './ManualPages';
+
+const SECTION_ORDER = ['1', 'n', 'l', '8', '3', '2', '5', '4', '9', '6', '7'];
+const DESCRIPTION_COLUMN = 20;
+
+export interface CommandManual {
+  readonly name: string;
+  readonly section: string;
+  readonly synopsis: string;
+  readonly summary: string;
+  readonly body: string;
+}
+
+export interface ManualHost {
+  commandManual(name: string): CommandManual | null;
+  commandNames(): readonly string[];
+}
+
+const sectionRank = (section: string): number => {
+  const rank = SECTION_ORDER.indexOf(section[0]);
+  return rank < 0 ? SECTION_ORDER.length : rank;
+};
+
+const documentsCommand = ({ section }: ManualPage): boolean => section[0] === '1' || section[0] === '8';
+
+export function pageOfCommand(manual: CommandManual): ManualPage {
+  return { name: manual.name, section: manual.section, description: manual.summary, manual: '', source: '', date: '', synopsis: [manual.synopsis] };
+}
+
+export class ManualDatabase {
+  constructor(private readonly host: ManualHost) {}
+
+  pagesNamed(name: string, section: string | null = null): ManualPage[] {
+    return this.all().filter((page) => page.name === name && (section === null || page.section.startsWith(section)))
+      .sort((a, b) => sectionRank(a.section) - sectionRank(b.section));
+  }
+
+  search(matches: (page: ManualPage) => boolean): ManualPage[] {
+    return this.all().filter(matches).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) || (a.section < b.section ? -1 : 1));
+  }
+
+  bodyOf(page: ManualPage): string | null {
+    return documentsCommand(page) ? this.host.commandManual(page.name)?.body ?? null : null;
+  }
+
+  private all(): ManualPage[] {
+    const shipped = new Set(MANUAL_PAGES.filter(documentsCommand).map((page) => page.name));
+    const own = this.host.commandNames().filter((name) => !shipped.has(name)).flatMap((name) => this.host.commandManual(name) ?? []);
+    return [...MANUAL_PAGES, ...own.map(pageOfCommand)];
+  }
+}
+
+export function whatisLine({ name, section, description }: ManualPage, width: number, long: boolean): string {
+  const shown = !long && name.length > width / 2 ? `${name.slice(0, Math.floor(width / 2) - 3)}...` : name;
+  const head = `${`${shown} (${section})`.padEnd(DESCRIPTION_COLUMN)} - `;
+  const room = width - head.length;
+  return head + (!long && description.length > room ? `${description.slice(0, room - 3)}...` : description);
+}

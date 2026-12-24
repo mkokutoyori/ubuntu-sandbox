@@ -304,6 +304,7 @@ export interface LinuxNetKernel {
   /** Réécrit `/run/systemd/resolve/` après un changement de configuration. */
   publishResolvedState(): void;
   /** Ce que networkd (fichiers `.network`, netplan) pose sur un lien : serveurs, domaines, `UseDNS=`. */
+  revertResolverLink(iface: string): void;
   declareResolverLink(iface: string, declaration: import('./net/ResolvedService').ResolverLinkDeclaration): void;
   /** Ouvre ou ferme les ports LLMNR/mDNS selon la configuration courante. */
   syncLinkLocalResponders(): void;

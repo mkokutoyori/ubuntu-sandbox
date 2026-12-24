@@ -86,8 +86,12 @@ function keySchedule(key: Uint8Array): number[][] {
 }
 
 /** The DES f-function: expand, key-mix, S-box substitute, permute. */
-function feistel(r: number[], subkey: number[]): number[] {
-  const x = permute(r, E).map((bit, i) => bit ^ subkey[i]); // 48 bits
+function feistel(r: number[], subkey: number[], salt: number): number[] {
+  const expanded = permute(r, E);
+  for (let i = 0; i < 24 && salt >>> i !== 0; i++) {
+    if (((salt >>> i) & 1) !== 0) [expanded[i], expanded[i + 24]] = [expanded[i + 24], expanded[i]];
+  }
+  const x = expanded.map((bit, i) => bit ^ subkey[i]);
   const out: number[] = [];
   for (let s = 0; s < 8; s++) {
     const block = x.slice(s * 6, s * 6 + 6);
@@ -99,12 +103,12 @@ function feistel(r: number[], subkey: number[]): number[] {
   return permute(out, P); // 32 bits
 }
 
-function crypt(block: Uint8Array, subkeys: number[][]): Uint8Array {
+function crypt(block: Uint8Array, subkeys: number[][], salt = 0): Uint8Array {
   const bits = permute(bytesToBits(block), IP);
   let l = bits.slice(0, 32);
   let r = bits.slice(32, 64);
   for (let round = 0; round < 16; round++) {
-    const f = feistel(r, subkeys[round]);
+    const f = feistel(r, subkeys[round], salt);
     const next = l.map((bit, i) => bit ^ f[i]);
     l = r;
     r = next;
@@ -121,6 +125,13 @@ function checkSizes(key: Uint8Array, block: Uint8Array): void {
 export function desEncryptBlock(key: Uint8Array, block: Uint8Array): Uint8Array {
   checkSizes(key, block);
   return crypt(block, keySchedule(key));
+}
+
+export function desEncryptSaltedChain(key: Uint8Array, salt: number, count: number): Uint8Array {
+  const subkeys = keySchedule(key);
+  let block: Uint8Array = new Uint8Array(BLOCK_SIZE);
+  for (let round = 0; round < count; round++) block = crypt(block, subkeys, salt);
+  return block;
 }
 
 /** Decrypt a single 8-byte block. */

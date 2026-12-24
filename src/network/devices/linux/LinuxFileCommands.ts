@@ -512,7 +512,7 @@ export function cmdLs(ctx: ShellContext, args: string[]): LsStreams {
     if (headed) out.push(`${index > 0 || listedFiles.length > 0 ? '\n' : ''}${headingCell(ctx, directory.name, directory.absPath, opts)}`);
     else if (opts.recursive && (index > 0 || listedFiles.length > 0)) out.push('');
     const listing = listDir(ctx, directory.absPath, directory.name, opts, diagnostics);
-    if (listing !== null) out.push(listing);
+    if (listing !== null && (listing !== '' || !headed)) out.push(listing);
   });
   const listed = out.join(eol);
   const text = opts.painter === null ? listed : opts.painter.finish(listed.trimEnd());

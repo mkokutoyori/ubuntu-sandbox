@@ -103,9 +103,10 @@ describe('the prompt uses the real home from the filesystem, never a guessed pat
     const channel = await shellAs('svc', 'admin', { m: true, d: '/opt/svcdata', s: '/bin/bash' });
     const res = await channel.runLine('pwd') as { stdout: string; prompt?: string };
     expect(res.stdout.trim()).toBe('/opt/svcdata');
-    expect(res.prompt).toContain('svc@');
-    expect(res.prompt).toContain(':~');
-    expect(res.prompt).not.toContain('/home/svc');
+    const prompt = (res.prompt ?? '').replace(/\u001b\[[\d;]*m/g, '');
+    expect(prompt).toContain('svc@');
+    expect(prompt).toContain(':~');
+    expect(prompt).not.toContain('/home/svc');
   }, 30000);
 
   it('the directory the prompt collapses really exists on disk', async () => {

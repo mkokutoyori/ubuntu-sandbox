@@ -65,7 +65,7 @@ export function parseFallocateSize(text: string): number | null {
   return Number.isSafeInteger(value) ? value : null;
 }
 
-export function humanSizeForFallocate(bytes: number): string {
+export function humanSizeWithUnit(bytes: number): string {
   let unit = 0;
   while (unit < HUMAN_UNITS.length - 1 && bytes >= 1024 ** (unit + 1)) unit++;
   const value = bytes / 1024 ** unit;
@@ -187,7 +187,7 @@ export function runFallocate(exec: LinuxCommandExecutor, args: string[]): Outcom
   }
   if (flags.has('v')) {
     const shown = length ?? span;
-    return { output: `${path}: ${humanSizeForFallocate(shown)} (${shown} bytes) ${verb}.`, exitCode: 0 };
+    return { output: `${path}: ${humanSizeWithUnit(shown)} (${shown} bytes) ${verb}.`, exitCode: 0 };
   }
   return { output: '', exitCode: 0 };
 }

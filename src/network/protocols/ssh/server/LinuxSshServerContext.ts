@@ -877,8 +877,7 @@ export class LinuxSshServerContext implements ISshServerContext {
     }
     const lastLogin = session === undefined ? '' : this.previousLoginLine(session.user, policy.printLastLog);
     if (!policy.printMotd) return lastLogin;
-    const motd = this.vfs.readFile('/etc/motd');
-    return `${lastLogin}${motd ?? `Welcome to ${hostnameOf(this.hostnameSource)}\n`}`;
+    return `${lastLogin}${this.vfs.readFile('/etc/motd') ?? ''}`;
   }
 
   private previousLoginLine(user: string, printLastLog: boolean): string {

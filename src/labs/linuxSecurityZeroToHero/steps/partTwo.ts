@@ -49,7 +49,10 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   linux('ch06-sel', 'SRV-TILLEULS', 'openssl passwd -6 -salt Ab3dEf9h chaton\nopenssl passwd -6 -salt Q7rTz2Lp chaton\nopenssl passwd -6 -salt $SEL chaton', [
     /^\$6\$Ab3dEf9h\$[./\w]{86}$/m, /^\$6\$Q7rTz2Lp\$[./\w]{86}$/m,
   ]),
-  linux('ch06-pam-password', 'SRV-TILLEULS', "grep '^password' /etc/pam.d/common-password", [/^password\trequisite\t+pam_pwquality\.so retry=3$/m, /pam_unix\.so obscure use_authtok try_first_pass yescrypt$/m]),
+  linux('ch06-pam-password', 'SRV-TILLEULS', "grep '^password' /etc/pam.d/common-password", [/^password\t\[success=1 default=ignore\]\tpam_unix\.so obscure yescrypt$/m], { forbids: [/pwquality/] }),
+  linux('ch06-pwquality-paquet', 'SRV-TILLEULS', "apt-get install -y libpam-pwquality | tail -n 1\ngrep '^password' /etc/pam.d/common-password", [
+    /^Setting up libpam-pwquality \(1\.4\.4-1build2\) \.\.\.$/m, /^password\trequisite\t+pam_pwquality\.so retry=3$/m, /pam_unix\.so obscure use_authtok try_first_pass yescrypt$/m,
+  ]),
   linux('ch06-pwquality', 'SRV-TILLEULS', [
     "sed -i -e 's/^# minlen = 8/minlen = 14/' -e 's/^# minclass = 0/minclass = 3/' -e 's/^# usercheck = 1/usercheck = 1/' -e 's/^# dictcheck = 1/dictcheck = 1/' -e 's/^# enforce_for_root/enforce_for_root/' /etc/security/pwquality.conf",
     "grep -v '^#' /etc/security/pwquality.conf | grep -v '^$'",
@@ -58,6 +61,7 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
     /^(New password: )?BAD PASSWORD: The password is shorter than 14 characters$/m, /^passwd: Have exhausted maximum number of retries for service$/m, /^passwd: password unchanged$/m,
   ]),
   linuxAs('julien', 'ch06-passwd-accepte', 'SRV-TILLEULS', `printf 'chaton\\n${JULIEN_PHRASE}\\n${JULIEN_PHRASE}\\n' | passwd`, [/passwd: password updated successfully$/m]),
+  linux('ch06-yescrypt', 'SRV-TILLEULS', "grep '^julien:' /etc/shadow", [/^julien:\$y\$j9T\$[./\w]+\$[./\w]{43}:\d+:0:99999:7:::$/m]),
   linux('ch06-chage-l', 'SRV-TILLEULS', 'chage -l julien', [/^Password expires\t+: never$/m, /^Maximum number of days between password change\t+: 99999$/m]),
   linux('ch06-chage-d0', 'SRV-TILLEULS', 'chage -d 0 lea\nchage -l lea | head -n 1', [/^Last password change\t+: password must be changed$/m]),
   linux('ch06-faillock-conf', 'SRV-TILLEULS', "sed -i -e 's/^# deny = 3/deny = 5/' -e 's/^# unlock_time = 600/unlock_time = 900/' /etc/security/faillock.conf\ngrep -E '^(deny|unlock_time)' /etc/security/faillock.conf", [/^deny = 5\nunlock_time = 900$/m]),

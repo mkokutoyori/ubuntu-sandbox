@@ -85,6 +85,23 @@ function rewritten(packet: IPv6Packet, tuple: Tuple): IPv6Packet {
   return result;
 }
 
+export function allocatePoolEndpoint(
+  pool: Pick<Nat66Pool, 'from' | 'to'>, wanted: number, keepsPort: boolean, isFree: (address: bigint, port: number) => boolean,
+): { readonly address: bigint; readonly port: number } | undefined {
+  const width = EPHEMERAL_TO - EPHEMERAL_FROM + 1;
+  for (let address = pool.from; address <= pool.to; address++) {
+    if (keepsPort) {
+      if (isFree(address, wanted)) return { address, port: wanted };
+      continue;
+    }
+    for (let offset = 0; offset < width; offset++) {
+      const port = wanted >= EPHEMERAL_FROM && offset === 0 ? wanted : EPHEMERAL_FROM + ((wanted + offset) % width);
+      if (isFree(address, port)) return { address, port };
+    }
+  }
+  return undefined;
+}
+
 export class Nat66Table {
   private readonly mappings = new Map<string, Nat66StaticMapping>();
   private readonly prefixPairs = new Map<string, { inbound: Nptv6Mapping; outbound: Nptv6Mapping }>();
@@ -176,22 +193,9 @@ export class Nat66Table {
   }
 
   private poolTuple(tuple: Tuple, pool: Nat66Pool): Tuple | undefined {
-    const echo = tuple.protocol === IP_PROTO_ICMPV6;
-    for (let address = pool.from; address <= pool.to; address++) {
-      if (echo) {
-        const candidate = { ...tuple, source: address };
-        if (!this.allocated.has(tupleKey(reversed(candidate)))) return this.reserve(candidate);
-        continue;
-      }
-      for (let offset = 0; offset <= EPHEMERAL_TO - EPHEMERAL_FROM; offset++) {
-        const port = tuple.sourcePort >= EPHEMERAL_FROM && offset === 0
-          ? tuple.sourcePort
-          : EPHEMERAL_FROM + ((tuple.sourcePort + offset) % (EPHEMERAL_TO - EPHEMERAL_FROM + 1));
-        const candidate = { ...tuple, source: address, sourcePort: port };
-        if (!this.allocated.has(tupleKey(reversed(candidate)))) return this.reserve(candidate);
-      }
-    }
-    return undefined;
+    const held = allocatePoolEndpoint(pool, tuple.sourcePort, tuple.protocol === IP_PROTO_ICMPV6,
+      (source, sourcePort) => !this.allocated.has(tupleKey(reversed({ ...tuple, source, sourcePort }))));
+    return held === undefined ? undefined : this.reserve({ ...tuple, source: held.address, sourcePort: held.port });
   }
 
   private reserve(candidate: Tuple): Tuple {

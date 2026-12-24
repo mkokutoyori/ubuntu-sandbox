@@ -95,6 +95,10 @@
  * ports: 15 answers differed at the first replay, all closed (`get` and `show` inside a nested table, the empty entry and the unnamed list, `warning-duration-type`).
  * The NAT64 corpus (`fortios-nat64-corpus.txt`, 210 lines) types `system dns64`, the nat64 pools, the nat64 virtual IPs and the nat64 policies of
  * FortiOS 7.6: the 13 answers that differed on the first replay are closed but one (`iprope6 list`), two show the state of the box.
+ * The NAT46 corpus (`fortios-nat46-corpus.txt`, 376 lines) types the nat46 pools, virtual IPs, policies and central rules: 330 answers matched on the
+ * first replay, one is left (`set type load-balance`). The policy `get` corpus (`fortios-policyget-corpus.txt`) reads a policy in 13 states: which
+ * fields `get` lists, in which order, and the refusals of central NAT facing a virtual IP. Lines marked `typed on the simulator only` create the
+ * objects the reference box already held.
  *
  * Triage of 2026-12-23: 268 answers were still listed as known divergences over the 33 corpora. 143 were closed in the simulator, 109 describe the
  * state of the reference box and not the syntax (evaluation licence, single port, counters, clock, entries left by an earlier session, the next line
@@ -308,6 +312,18 @@ const SETS: FixtureSet[] = [
     known: readJson<KnownDivergences>('fortios-7.6.2-webcat-known-divergences.json'),
   },
   {
+    name: 'policy get corpus',
+    corpus: readLines('fortios-policyget-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-policyget-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-policyget-known-divergences.json'),
+  },
+  {
+    name: 'nat46 corpus',
+    corpus: readLines('fortios-nat46-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-nat46-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-nat46-known-divergences.json'),
+  },
+  {
     name: 'nat64 corpus',
     corpus: readLines('fortios-nat64-corpus.txt'),
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-nat64-capture.json').entries,
@@ -377,7 +393,7 @@ describe.each(SETS)('the simulator answers like a real FortiOS 7.6.2 to malforme
       if (known[String(answer.index)] !== undefined) continue;
       expect(answers.get(answer.index)!.output, answer.command).toBe(normalise(answer.output ?? ''));
     }
-    const refused = firstTwenty.filter((answer) => /Command fail|Unknown action/.test(answer.output ?? '')).length;
-    expect(accepted === true ? refused === 0 : refused > 2).toBe(true);
+    const refusals = (answers: readonly CapturedAnswer[]): number => answers.filter((answer) => /Command fail|Unknown action/.test(answer.output ?? '')).length;
+    expect(accepted === true ? refusals(firstTwenty) === 0 : refusals(capture) > 2).toBe(true);
   }, 120_000);
 });

@@ -227,8 +227,8 @@ describe('SSH LAN — advanced scenarios', () => {
   });
 
   // 77
-  it('S77 — MOTD is readable through a remote `cat /etc/motd`', async () => {
-    const motd = await sshExec(lan.pc1, PC2_IP, 'cat /etc/motd');
+  it('S77 — MOTD is readable through a remote `run-parts /etc/update-motd.d`', async () => {
+    const motd = await sshExec(lan.pc1, PC2_IP, 'run-parts /etc/update-motd.d');
     expect(motd.stdout.toLowerCase()).toContain('ubuntu');
   });
 

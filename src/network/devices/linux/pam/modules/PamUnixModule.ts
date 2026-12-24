@@ -1,5 +1,8 @@
+import { usesLegacyMethod, type CryptMethod } from '@/crypto/passwords';
+import { searchKey } from '../PamFileSearch';
 import { daysSinceEpoch, type LinuxPamHost, type PamShadowRecord } from '../PamLinuxHost';
 import { PamFlag, PamReturn } from '../PamReturnCode';
+import { obscureRemark } from './ObscurePassword';
 import type { PamConversationFlow, PamHandle } from '../PamHandle';
 import type { PamModuleImplementation } from '../PamModule';
 
@@ -16,7 +19,10 @@ interface UnixControl {
   noPassExpiry: boolean;
   noDelay: boolean;
   useAuthtok: boolean;
-  minLength: number | null;
+  minLength: number;
+  obscure: boolean;
+  method: CryptMethod;
+  rounds: number | null;
   remember: number | null;
 }
 
@@ -28,15 +34,41 @@ interface FailedAuth {
   count: number;
 }
 
+const DEFAULT_MINIMUM_LENGTH = 6;
+const DES_MINIMUM_CEILING = 8;
+const LOGIN_DEFS = '/etc/login.defs';
+const METHODS: readonly CryptMethod[] = ['md5', 'bigcrypt', 'sha256', 'sha512', 'blowfish', 'des', 'gost_yescrypt', 'yescrypt'];
+const MAX_SHA_ROUNDS = 9_999_999;
+
 const FLAG_TOKENS: ReadonlySet<string> = new Set([
-  'shadow', 'md5', 'bigcrypt', 'sha256', 'sha512', 'blowfish', 'des', 'gost_yescrypt', 'yescrypt', 'nodelay',
-  'nis', 'noreap', 'broken_shadow', 'obscure', 'use_first_pass', 'try_first_pass',
+  'shadow', 'nodelay',
+  'nis', 'noreap', 'broken_shadow', 'use_first_pass', 'try_first_pass',
 ]);
+
+function presetMethod(pamh: PamHandle<LinuxPamHost>): Pick<UnixControl, 'method' | 'rounds'> {
+  const read = (key: string): string | null => searchKey((path) => pamh.host.readFile(path), LOGIN_DEFS, key);
+  const wanted = read('ENCRYPT_METHOD');
+  if (wanted === null) return { method: 'des', rounds: null };
+  const method = METHODS.find((known) => wanted.toLowerCase().startsWith(known));
+  if (method === undefined) {
+    pamh.syslog('warning', `unrecognized ENCRYPT_METHOD value [${wanted}]`);
+    return { method: 'des', rounds: null };
+  }
+  const rounds = method === 'sha256' || method === 'sha512' ? read('SHA_CRYPT_MAX_ROUNDS') : null;
+  return { method, rounds: rounds === null ? null : Number.parseInt(rounds, 10) || 0 };
+}
+
+function saneRounds(method: CryptMethod, rounds: number | null): number | null {
+  if (method === 'yescrypt' || method === 'gost_yescrypt') return rounds === null || rounds < 3 || rounds > 11 ? 5 : rounds;
+  if (method === 'blowfish') return rounds === null || rounds < 4 || rounds > 31 ? 5 : rounds;
+  if (method !== 'sha256' && method !== 'sha512') return null;
+  return rounds === null || rounds < 1000 ? null : Math.min(rounds, MAX_SHA_ROUNDS);
+}
 
 function parseControl(pamh: PamHandle<LinuxPamHost>, flags: number, args: readonly string[]): UnixControl {
   const control: UnixControl = {
     nullok: false, nullresetok: false, likeauth: false, audit: false, debug: false, quiet: false,
-    noPassExpiry: false, noDelay: false, useAuthtok: false, minLength: null, remember: null,
+    noPassExpiry: false, noDelay: false, useAuthtok: false, minLength: DEFAULT_MINIMUM_LENGTH, obscure: false, ...presetMethod(pamh), remember: null,
   };
   for (const argument of args) {
     if (argument === 'nullok') control.nullok = true;
@@ -48,12 +80,20 @@ function parseControl(pamh: PamHandle<LinuxPamHost>, flags: number, args: readon
     else if (argument === 'no_pass_expiry') control.noPassExpiry = true;
     else if (argument === 'nodelay') control.noDelay = true;
     else if (argument === 'use_authtok') control.useAuthtok = true;
+    else if (argument === 'obscure') control.obscure = true;
     else if (argument.startsWith('minlen=')) control.minLength = Number.parseInt(argument.slice(7), 10) || 0;
     else if (argument.startsWith('remember=')) control.remember = Math.min(400, Number.parseInt(argument.slice(9), 10) || 0);
-    else if (argument.startsWith('rounds=') || argument.startsWith('authtok_type=')) continue;
+    else if (METHODS.some((method) => method === argument)) control.method = argument as CryptMethod;
+    else if (argument.startsWith('rounds=')) control.rounds = Number.parseInt(argument.slice(7), 10) || 0;
+    else if (argument.startsWith('authtok_type=')) continue;
     else if (!FLAG_TOKENS.has(argument)) pamh.syslog('err', `unrecognized option [${argument}]`);
   }
+  if (control.method === 'des' && control.minLength > DES_MINIMUM_CEILING) {
+    pamh.syslog('notice', 'Password minlen reset to 8 characters');
+    control.minLength = DES_MINIMUM_CEILING;
+  }
   if ((flags & PamFlag.DISALLOW_NULL_AUTHTOK) !== 0) control.nullok = false;
+  control.rounds = saneRounds(control.method, control.rounds);
   return control;
 }
 
@@ -65,7 +105,7 @@ export function shadowExpiry(
   shadow: PamShadowRecord, today: number, debug: (message: string) => void = () => {},
 ): { code: number; daysLeft: number } {
   if (shadow.expire !== -1 && today >= shadow.expire) return { code: PamReturn.ACCT_EXPIRED, daysLeft: -1 };
-  if (shadow.lastChange === 0) return { code: PamReturn.NEW_AUTHTOK_REQD, daysLeft: 0 };
+  if (shadow.lastChange === 0 || usesLegacyMethod(shadow.hash)) return { code: PamReturn.NEW_AUTHTOK_REQD, daysLeft: 0 };
   if (today < shadow.lastChange) {
     debug('has password changed in future');
     return { code: PamReturn.SUCCESS, daysLeft: -1 };
@@ -102,7 +142,7 @@ function verifyUser(pamh: PamHandle<LinuxPamHost>, name: string): { code: number
 function passwordHash(pamh: PamHandle<LinuxPamHost>, name: string): string | null {
   const user = pamh.host.accounts.findUser(name);
   if (user === null) return null;
-  return user.shadow?.hash ?? 'x';
+  return user.shadow?.hash ?? user.passwd ?? 'x';
 }
 
 function blankPassword(pamh: PamHandle<LinuxPamHost>, control: UnixControl, name: string): boolean {
@@ -311,10 +351,11 @@ function* approvePassword(
   if (fresh.length > 127) {
     message = 'You must choose a shorter password.';
   } else if (!iAmRoot) {
-    if (control.minLength !== null && fresh.length < control.minLength) message = 'You must choose a longer password.';
+    if (fresh.length < control.minLength) message = 'You must choose a longer password.';
     if (control.remember !== null && pamh.user !== null && pamh.host.accounts.rememberedPasswordUsed(pamh.user, fresh, control.remember)) {
       message = 'Password has been already used. Choose another.';
     }
+    if (message === null && old !== null && control.obscure) message = obscureRemark(old, fresh, control.method === 'des');
   }
   if (message !== null) {
     yield* say(message);
@@ -402,7 +443,7 @@ function* chauthtok(pamh: PamHandle<LinuxPamHost>, flags: number, args: readonly
     }
     if (control.remember !== null && oldToken !== null) pamh.host.accounts.rememberPassword(name, oldToken, control.remember);
     if (!pamh.host.accounts.shadowReplaceable()) return PamReturn.AUTHTOK_ERR;
-    pamh.host.accounts.setPassword(name, chosen);
+    pamh.host.accounts.setPassword(name, chosen, { method: control.method, rounds: control.rounds });
     pamh.syslog('notice', `password changed for ${name}`);
     return PamReturn.SUCCESS;
   }
