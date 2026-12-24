@@ -270,7 +270,7 @@ Extended IP access list SORTIE-INTERNET
     30 permit ip 10.20.0.0 0.0.0.255 any (3 matches)
 ```
 
-Vers Ancelin, la session est `DOWN` : elle n'a même pas été demandée. Et la liste du NAT a perdu un `deny` : il reste Tréval, il manque `10.30.0.0`. Le trafic vers Ancelin est traduit, donc il ne ressemble plus à ce que la crypto ACL attend.
+Les deux sessions sont `DOWN`. Pour Tréval, c'est normal, personne n'appelle. Pour Ancelin, nous venons d'appeler, et la demande n'est jamais partie. Et la liste du NAT a perdu un `deny` : il reste Tréval, il manque `10.30.0.0`. Le trafic vers Ancelin est traduit, donc il ne ressemble plus à ce que la crypto ACL attend.
 
 - **Symptôme** : l'opérateur répond, aucune négociation ne part.
 - **Commande** : `show access-lists SORTIE-INTERNET`.
