@@ -36,7 +36,7 @@ import {
   GdoiMessage, GdoiGroupRegister, GdoiGroupConfig, isGdoiMessage,
 } from './IPSecTypes';
 import {
-  UNSET_SPI, isIkeExchange, type IkeAcceptPart, type IkeDatagram, type IkeExchangeMessage, type IkeHeader, type IkeOfferPart,
+  UNSET_SPI, isIkeDatagram, isIkeExchange, type IkeAcceptPart, type IkeDatagram, type IkeExchangeMessage, type IkeHeader, type IkeOfferPart,
 } from './exchange/IkeExchange';
 import { encapsulatedLength, largestInnerLength, type Encapsulation } from './EncapsulatedSize';
 import { PathClock } from '../core/time/PathClock';
@@ -641,6 +641,11 @@ function sameProposal(proposed: SATrafficSelector | undefined, accepted: SATraff
     && sameSide(sideRange(seen.dstAddress, seen.dstWildcard), sideRange(accepted.dstAddress, accepted.dstWildcard));
 }
 
+export function peerAddress(peer: string): string {
+  const separator = peer.indexOf(':');
+  return separator < 0 ? peer : peer.slice(0, separator);
+}
+
 function dhGroupNumber(name: string | undefined): number | null {
   const digits = /(\d+)$/.exec(name ?? '');
   return digits === null ? null : Number(digits[1]);
@@ -649,6 +654,8 @@ function dhGroupNumber(name: string | undefined): number | null {
 function randomIkeSpi(): string {
   return `0x${bytesToHex(systemRandom(8))}`;
 }
+
+const DYNAMIC_ENTRY_SEQUENCE = -1;
 
 const CERTIFICATE_KEY_SEED = 'cert-auth-key';
 
@@ -870,6 +877,8 @@ export class IPSecEngine implements IProtocolEngine {
   private readonly ikeContexts = new Map<string, IkeContext>();
   private readonly childFailures = new Map<string, string>();
   private readonly translatedPorts = new Map<string, number>();
+  private readonly peerBySpi = new Map<string, string>();
+  private readonly openingPorts = new Map<string, number>();
   private natKeepaliveInterval: number = 0;
   private readonly natKeepaliveTimers: Map<string, symbol> = new Map();
   private dpdConfig: DPDConfig | null = null;
@@ -1429,7 +1438,8 @@ export class IPSecEngine implements IProtocolEngine {
    * annoncée, l'initiateur non. On lit la table `ip host` de
    * l'équipement, la même que le reste de ce fichier consulte déjà.
    */
-  private hostnamesFor(ip: string): string[] {
+  private hostnamesFor(peer: string): string[] {
+    const ip = peerAddress(peer);
     try {
       return this.router._getHostsTable().entries()
         .filter((e) => e.ip === ip).map((e) => e.name);
@@ -1453,7 +1463,7 @@ export class IPSecEngine implements IProtocolEngine {
         }
       }
     }
-    for (const c of candidateIPs) {
+    for (const c of candidateIPs.map(peerAddress)) {
       // Exact d'abord, puis en minuscules : une adresse ne change pas,
       // un nom d'hôte est insensible à la casse et l'identité annoncée
       // par le pair peut être écrite autrement que la clé configurée.
@@ -1497,7 +1507,7 @@ export class IPSecEngine implements IProtocolEngine {
         this.cancelNatTKeepalive(peerIP);
         return;
       }
-      this.router._sendNatTKeepalive(peerIP);
+      this.router._sendNatTKeepalive(peerAddress(peerIP));
     }, periodMs);
     this.natKeepaliveTimers.set(peerIP, token);
   }
@@ -2070,8 +2080,26 @@ export class IPSecEngine implements IProtocolEngine {
 
   handleIkeDatagram(srcIp: string, destinationIp: string, payload: unknown, sourcePort: number = UDP_PORT_IKE): void {
     if (!this.ikeEnabled) return;
-    if (sourcePort === UDP_PORT_IKE || sourcePort === UDP_PORT_IKE_NAT_T) this.translatedPorts.delete(srcIp);
-    else this.translatedPorts.set(srcIp, sourcePort);
+    const peer = this.peerBehind(srcIp, sourcePort, payload);
+    if (sourcePort === UDP_PORT_IKE || sourcePort === UDP_PORT_IKE_NAT_T) this.translatedPorts.delete(peer);
+    else this.translatedPorts.set(peer, sourcePort);
+    this.handleFromPeer(peer, destinationIp, payload);
+  }
+
+  private peerBehind(address: string, sourcePort: number, payload: unknown): string {
+    if (!isIkeDatagram(payload) || payload.header === undefined) return address;
+    const { initiatorSpi } = payload.header;
+    const known = this.peerBySpi.get(initiatorSpi);
+    if (known !== undefined && peerAddress(known) === address) return known;
+    if (this.pendingIke.has(address) || !isIkeExchange(payload) || payload.number !== 1) return address;
+    const occupied = this.ikeContexts.get(address)?.natT === true && this.openingPorts.get(address) !== sourcePort;
+    const peer = occupied ? `${address}:${sourcePort}` : address;
+    this.peerBySpi.set(initiatorSpi, peer);
+    this.openingPorts.set(peer, sourcePort);
+    return peer;
+  }
+
+  private handleFromPeer(srcIp: string, destinationIp: string, payload: unknown): void {
     if (isIkeExchange(payload)) {
       this.handleIkeMessage(srcIp, destinationIp, payload);
       return;
@@ -2142,6 +2170,7 @@ export class IPSecEngine implements IProtocolEngine {
 
   private dropIkeSA(peerIP: string, reason: SaRemovalReason): boolean {
     this.cancelNatTKeepalive(peerIP);
+    this.peerBySpi.delete(this.ikeContexts.get(peerIP)?.initiatorSpi ?? '');
     this.ikeContexts.delete(peerIP);
     let removed = false;
     for (const store of [this.ikeSADB, this.ikev2SADB]) {
@@ -2436,7 +2465,7 @@ export class IPSecEngine implements IProtocolEngine {
 
     const toDelete: string[] = [];
     for (const [peerIP] of this.ikeSADB) {
-      const egress = this.router._ipsecEgressInterfaceFor(peerIP);
+      const egress = this.router._ipsecEgressInterfaceFor(peerAddress(peerIP));
       if (egress === undefined || egress === portName) toDelete.push(peerIP);
     }
     for (const ip of toDelete) {
@@ -2958,7 +2987,7 @@ export class IPSecEngine implements IProtocolEngine {
         if (!dynEntry.aclName || this.matchACL(dynEntry.aclName, pkt)) {
           // Build a synthetic CryptoMapEntry for the dynamic case
           return {
-            seq: -1,
+            seq: DYNAMIC_ENTRY_SEQUENCE,
             type: 'ipsec-isakmp',
             peers: ['0.0.0.0'],   // any peer
             transformSets: dynEntry.transformSets,
@@ -2970,6 +2999,11 @@ export class IPSecEngine implements IProtocolEngine {
       }
     }
     return null;
+  }
+
+  awaitsItsPeer(entry: CryptoMapEntry, pkt: IPv4Packet): boolean {
+    return entry.seq === DYNAMIC_ENTRY_SEQUENCE
+      && ![...this.ipsecSADB.values()].some((sas) => sas.some((sa) => selectorsCover(sa.trafficSelectors, pkt)));
   }
 
   findAllMatchingCryptoEntries(pkt: IPv4Packet, egressIface: string): CryptoMapEntry[] {
@@ -3144,7 +3178,7 @@ export class IPSecEngine implements IProtocolEngine {
       // fails gracefully if no peer actually answers.
       for (const peerIP of entry.peers) {
         try {
-          const route = (this.router as any).lookupRoute?.(new IPAddress(peerIP));
+          const route = (this.router as any).lookupRoute?.(new IPAddress(peerAddress(peerIP)));
           if (route) return peerIP;
         } catch {
           // lookupRoute throws or no route — peer unreachable, try next backup
@@ -3281,7 +3315,7 @@ export class IPSecEngine implements IProtocolEngine {
 
     /** Helper: create outer IP packet with SA-derived TOS and flags. */
     const makeOuterPkt = (proto: number, payload: ESPPacket | AHPacket | UDPPacket, size: number): IPv4Packet => {
-      const pkt = createIPv4Packet(localIP!, new IPAddress(sa.peerIP), proto, 64, payload, size - IPV4_HEADER_BYTES);
+      const pkt = createIPv4Packet(localIP!, new IPAddress(peerAddress(sa.peerIP)), proto, 64, payload, size - IPV4_HEADER_BYTES);
       pkt.tos = outerTos;
       pkt.flags = outerFlags;
       pkt.headerChecksum = computeIPv4Checksum(pkt);
@@ -3944,7 +3978,7 @@ export class IPSecEngine implements IProtocolEngine {
   }
 
   private sendIke(destIp: string, payload: IkeDatagram): boolean {
-    return this.router._sendIkeUdp(destIp, payload, this.translatedPorts.get(destIp));
+    return this.router._sendIkeUdp(peerAddress(destIp), payload, this.translatedPorts.get(destIp));
   }
 
   private sendExchange(destIp: string, message: Omit<IkeExchangeMessage, 'type' | 'step'>): boolean {
@@ -4398,6 +4432,7 @@ export class IPSecEngine implements IProtocolEngine {
   }
 
   private ikeUp(peerIP: string, localIP: string, lifetimeSec: number, context: IkeContext): void {
+    this.peerBySpi.set(context.initiatorSpi, peerIP);
     this.ikeContexts.set(peerIP, context);
     if (context.entry) this.negotiatedEntries.set(peerIP, context.entry);
     if (context.natT) this.rearmNatTKeepalive(peerIP, context.version);
@@ -4720,7 +4755,7 @@ export class IPSecEngine implements IProtocolEngine {
   private detectsNat(srcIp: string, session: ResponderNegotiation): boolean {
     const { offer, dstIp } = session;
     return this.natTraversalDecision(
-      offer.natTHint || (offer.natSource !== undefined && srcIp !== offer.natSource) || dstIp !== offer.destination);
+      offer.natTHint || (offer.natSource !== undefined && peerAddress(srcIp) !== offer.natSource) || dstIp !== offer.destination);
   }
 
   private deriveResponderSecret(session: ResponderNegotiation, received: IkeKeyExchangePayload | undefined): string | null {
@@ -4850,7 +4885,8 @@ export class IPSecEngine implements IProtocolEngine {
     const certAuth = this.certAuthOf(session.peerEntry);
     return {
       pskProof: this.ikePskProof(session.psk), rsaNonce: session.rsaReplyNonce,
-      certPayload: certAuth && session.rsaReplyNonce === undefined ? this.responderCertificate(certAuth, session) : undefined,
+      certPayload: certAuth && session.rsaReplyNonce === undefined && session.eapUser === undefined
+        ? this.responderCertificate(certAuth, session) : undefined,
     };
   }
 
@@ -5188,6 +5224,7 @@ export class IPSecEngine implements IProtocolEngine {
   ): void {
     const sa = this.ikev2SADB.get(peerIP);
     if (sa === undefined) return;
+    this.peerBySpi.set(initiatorSpi, peerIP);
     this.ikeContexts.set(peerIP, { ...context, initiatorSpi, responderSpi, weInitiated, dhSecret, nextMessageId: 0 });
     const now = simulationNowMs();
     this.ikev2SADB.set(peerIP, {
@@ -5275,7 +5312,8 @@ export class IPSecEngine implements IProtocolEngine {
     return `${ip}/${mask}/0/0`;
   }
 
-  private findIKEv2PSK(peerIP: string): string | null {
+  private findIKEv2PSK(peer: string): string | null {
+    const peerIP = peerAddress(peer);
     for (const kr of this.ikev2Keyrings.values()) {
       for (const peer of kr.peers.values()) {
         if (peer.address === peerIP || peer.address === '0.0.0.0') {
@@ -5309,7 +5347,7 @@ export class IPSecEngine implements IProtocolEngine {
 
   private entriesForPeer(identity: string, srcIp: string): CryptoMapEntry[] {
     const out: CryptoMapEntry[] = [];
-    for (const wanted of [identity, srcIp]) {
+    for (const wanted of [identity, peerAddress(srcIp)]) {
       for (const cmap of this.cryptoMaps.values()) {
         for (const [, entry] of cmap.staticEntries) {
           if ((entry.peers.includes(wanted) || entry.peers.includes('0.0.0.0')) && !out.includes(entry)) out.push(entry);
@@ -5744,7 +5782,7 @@ export class IPSecEngine implements IProtocolEngine {
 
   private findInterfaceForPeer(peerIP: string): string | null {
     try {
-      const route = (this.router as any).lookupRoute(new IPAddress(peerIP));
+      const route = (this.router as any).lookupRoute(new IPAddress(peerAddress(peerIP)));
       if (route?.iface) return route.iface;
     } catch { /* ignore */ }
     return null;
@@ -6158,6 +6196,14 @@ export class IPSecEngine implements IProtocolEngine {
     const iface = this.findInterfaceForPeer(peer);
     const mapName = iface ? this.ifaceCryptoMap.get(iface) : undefined;
     return mapName ? this.mapClientPolicies.get(mapName) ?? null : null;
+  }
+
+  peerOfInboundSpi(spi: number): string | undefined {
+    return this.spiToSA.get(spi)?.peerIP;
+  }
+
+  peerPortOf(peerIP: string): number | undefined {
+    return this.translatedPorts.get(peerIP);
   }
 
   negotiatedEntryFor(peerIP: string): CryptoMapEntry | undefined {
