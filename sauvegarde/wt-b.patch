@@ -1,0 +1,2247 @@
+diff --git a/TODO.md b/TODO.md
+index 44747b283..fa5237e94 100644
+--- a/TODO.md
++++ b/TODO.md
+@@ -2326,6 +2326,32 @@ le tue, la commande rend la main, la file de la machine est liberee). Reste :
+ laisse derriere lui ; la preemption generale a ete restreinte aux clients dont la
+ fin ne laisse rien (voir la mesure sur `openssl s_server`).
+ 
++## Serveurs Windows
++
++### [wbadmin] les verbes dont aucune sortie capturee n'est accessible
++`wbadmin enable|disable backup`, `delete backup`, `delete catalog`,
++`delete systemstatebackup`, `stop job`, `get disks`, `restore catalog`,
++`start sysrecovery` et `-itemtype:App|Volume` repondent « Command syntax
++incorrect » au lieu d'agir ; `-nonRecurseInclude`, `-user`, `-password`
++et `-noInheritAcl` sont refuses de meme.
++**Mesure** : `wbadmin enable backup -addtarget:D: -schedule:01:00 -quiet`
++sur un serveur ou la fonctionnalite est installee.
++**Pourquoi ce n'est pas ferme** : `official_docs/` donne la syntaxe, pas
++le texte affiche, et aucune capture n'a ete trouvee (regle 8 : pas de
++texte devine). `ERROR - No operation is currently in progress.` de
++`get status` est a confronter a une capture le jour ou une existe.
++Une sauvegarde planifiee se fait par une tache qui lance `wbadmin start
++backup`.
++
++### [vssadmin] un cliche ne survit pas a l'export de la topologie
++`ShadowCopyStore` fige l'arbre des fichiers en memoire ; l'export n'ecrit
++que les fichiers vivants.
++**Mesure** : `vssadmin create shadow /for=C:`, export, import,
++`vssadmin list shadows` repond `No items found`.
++**Pourquoi ce n'est pas ferme** : il faudrait ecrire dans le JSON une
++seconde arborescence par cliche, donc d'abord un format qui n'enregistre
++que les differences avec le volume vivant.
++
+ ## Gestion (SNMP, NTP, syslog)
+ 
+ ### [snmp] `snmp-server host <ip> vrf <nom>` est lu comme la communaute
+diff --git a/src/__tests__/unit/network-v2/probe-windows-image-backup-and-shadow-copies.test.ts b/src/__tests__/unit/network-v2/probe-windows-image-backup-and-shadow-copies.test.ts
+new file mode 100644
+index 000000000..57358dd5c
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-windows-image-backup-and-shadow-copies.test.ts
+@@ -0,0 +1,155 @@
++/*
++ * wbadmin (Windows Server Backup), vssadmin and the smbclient that fetches the image. Measured on 9fd167692: `wbadmin` and `vssadmin` were not
++ * recognized, `Install-WindowsFeature Windows-Server-Backup` found no feature, `\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy1` was dialled as a
++ * network server, smbclient had neither -A nor recurse/prompt/mget/lcd (samba 4.15.13, source3/client/client.c and
++ * auth/credentials/credentials.c), PowerShell cut `-backupTarget:D:` in two arguments,
++ * and a topology export lost every file of D:. All ten cases fall there.
++ * Texts: windows-commands (official_docs) for the syntax, captured sessions for the output.
++ */
++import { beforeEach, describe, expect, it } from 'vitest';
++import { WindowsServer } from '@/network/devices/WindowsServer';
++import { WindowsPC } from '@/network/devices/WindowsPC';
++import { LinuxServer } from '@/network/devices/LinuxServer';
++import { Cable } from '@/network/hardware/Cable';
++import { IPAddress, SubnetMask, resetCounters } from '@/network/core/types';
++import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
++import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
++import { exportTopology, importTopology } from '@/store/topologySerializer';
++import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
++import { restoreProductionDefaults } from '../../support/productionDefaults';
++
++beforeEach(() => {
++  restoreProductionDefaults();
++  resetCounters();
++  resetDeviceCounters();
++  EquipmentRegistry.resetInstance();
++});
++
++const versionOf = (text: string): string => [...text.matchAll(/Version identifier: (\S+)/g)].at(-1)![1];
++
++async function preparedServer(): Promise<{ server: WindowsServer; cmd: (line: string) => Promise<string> }> {
++  const server = new WindowsServer('SRV');
++  const cmd = async (line: string): Promise<string> => String(await server.executeCmdCommand(line));
++  server.getRoleManager().install('Windows-Server-Backup');
++  await cmd('mkdir C:\\Compta');
++  await cmd('echo 1;Dupain;1250> C:\\Compta\\clients.csv');
++  await cmd('icacls C:\\Compta /inheritance:r /grant Administrators:(OI)(CI)F');
++  return { server, cmd };
++}
++
++describe('wbadmin', () => {
++  it('exists only where the feature is installed', async () => {
++    const server = new WindowsServer('SRV');
++    expect(String(await server.executeCmdCommand('wbadmin get versions'))).toMatch(/not recognized/);
++    server.getRoleManager().install('Windows-Server-Backup');
++    expect(String(await server.executeCmdCommand('wbadmin get versions'))).toMatch(/^ERROR - No backup was found\.$/m);
++  });
++
++  it('backs a folder up on another volume and gives a deleted file back with its rights', async () => {
++    const { cmd } = await preparedServer();
++    const made = await cmd('wbadmin start backup -backupTarget:D: -include:C:\\Compta -quiet');
++    expect(made).toMatch(/^The backup operation successfully completed\.$/m);
++    const rights = await cmd('icacls C:\\Compta\\clients.csv');
++    await cmd('del C:\\Compta\\clients.csv');
++    const version = versionOf(await cmd('wbadmin get versions'));
++    const back = await cmd(`wbadmin start recovery -version:${version} -items:C:\\Compta\\clients.csv -itemType:File -quiet`);
++    expect(back).toMatch(/^Total files recovered: 1$/m);
++    expect(await cmd('type C:\\Compta\\clients.csv')).toContain('1;Dupain;1250');
++    expect(await cmd('icacls C:\\Compta\\clients.csv')).toBe(rights);
++  });
++
++  it('is a copy of the instant of the backup, and an erased target has nothing to give', async () => {
++    const { cmd } = await preparedServer();
++    await cmd('wbadmin start backup -backupTarget:D: -include:C:\\Compta -quiet');
++    const version = versionOf(await cmd('wbadmin get versions'));
++    await cmd('echo illisible> C:\\Compta\\clients.csv');
++    await cmd(`wbadmin start recovery -version:${version} -items:C:\\Compta -itemType:File -recursive -overwrite:Overwrite -quiet`);
++    expect(await cmd('type C:\\Compta\\clients.csv')).toContain('Dupain');
++    await cmd('rmdir /s /q D:\\WindowsImageBackup');
++    expect(await cmd('wbadmin get versions -backupTarget:D:')).toMatch(/No backup was found/);
++    expect(await cmd(`wbadmin start recovery -version:${version} -items:C:\\Compta -itemType:File -recursive -quiet`)).toMatch(/^ERROR - /m);
++  });
++
++  it('brings the accounts and the registry back with the system state', async () => {
++    const { server, cmd } = await preparedServer();
++    await cmd('net user hugo Des-pommes-et-des-poires-7 /add');
++    await cmd('reg add HKLM\\SOFTWARE\\Arpege /v Mode /d avant /f');
++    await cmd('wbadmin start systemstatebackup -backupTarget:D: -quiet');
++    await cmd('net user hugo /delete');
++    await cmd('net user intrus Des-pommes-et-des-poires-8 /add');
++    await cmd('reg add HKLM\\SOFTWARE\\Arpege /v Mode /d apres /f');
++    await cmd(`wbadmin start systemstaterecovery -version:${versionOf(await cmd('wbadmin get versions'))} -quiet`);
++    expect(server.getUserManager().getUser('hugo')).toBeDefined();
++    expect(server.getUserManager().getUser('intrus')).toBeUndefined();
++    expect(await cmd('reg query HKLM\\SOFTWARE\\Arpege /v Mode')).toMatch(/REG_SZ\s+avant/);
++  });
++
++  it('is refused to an account that is not an administrator', async () => {
++    const { server, cmd } = await preparedServer();
++    await cmd('net user hugo Des-pommes-et-des-poires-7 /add');
++    server.getUserManager().setCurrentUser('hugo');
++    expect(await cmd('wbadmin get versions')).toMatch(/^ERROR - Access is denied\./m);
++  });
++});
++
++describe('from PowerShell', () => {
++  it('a value attached to its switch by a colon stays one argument', async () => {
++    const { server } = await preparedServer();
++    const shell = PowerShellSubShell.create(server).subShell;
++    const lines = async (line: string): Promise<string> => (await shell.processLine(line)).output.join('\n');
++    await lines('$place = "D:"');
++    expect(await lines('wbadmin start backup -backupTarget:$place "-include:C:\\Compta" -quiet')).toMatch(/^The backup operation successfully completed\.$/m);
++    expect(await lines('wbadmin get versions -backupTarget:D:')).toMatch(/^Version identifier: /m);
++  });
++});
++
++describe('vssadmin', () => {
++  it('keeps the previous content of a file readable through the device path, and forgets it once deleted', async () => {
++    const { cmd } = await preparedServer();
++    const device = /Shadow Copy Volume Name: (\S+)/.exec(await cmd('vssadmin create shadow /for=C:'))![1];
++    await cmd('echo illisible> C:\\Compta\\clients.csv');
++    await cmd(`copy /y ${device}\\Compta\\clients.csv C:\\Compta\\clients.csv`);
++    expect(await cmd('type C:\\Compta\\clients.csv')).toContain('Dupain');
++    expect(await cmd(`del ${device}\\Compta\\clients.csv`)).toMatch(/write protected/);
++    await cmd('vssadmin delete shadows /all /quiet');
++    expect(await cmd('vssadmin list shadows')).toMatch(/No items found that satisfy the query\./);
++  });
++
++  it('creates a shadow copy on a server edition only', async () => {
++    const client = new WindowsPC('windows-pc', 'PC');
++    client.getUserManager().setCurrentUser('Administrator');
++    expect(String(await client.executeCmdCommand('vssadmin create shadow /for=C:'))).toMatch(/Error: Invalid command\./);
++  });
++});
++
++describe('the copy leaves the machine', () => {
++  it('smbclient fetches the whole tree with a credentials file, over the wire', async () => {
++    const { server, cmd } = await preparedServer();
++    const vault = new LinuxServer('linux-server', 'VAULT');
++    new Cable('c').connect(server.getPort('eth0') ?? server.getPorts()[0], vault.getPort('eth0')!);
++    const mask = new SubnetMask('255.255.255.0');
++    server.configureInterface(server.getPorts()[0].getName(), new IPAddress('10.0.0.1'), mask);
++    vault.configureInterface('eth0', new IPAddress('10.0.0.2'), mask);
++    await cmd('wbadmin start backup -backupTarget:D: -include:C:\\Compta -quiet');
++    await cmd('net user sauvegarde Une-copie-loin-du-feu-3 /add');
++    await cmd('icacls D:\\WindowsImageBackup /grant sauvegarde:(OI)(CI)RX');
++    await cmd('net share Copies=D:\\WindowsImageBackup /grant:sauvegarde,READ');
++    await vault.executeCommand("printf 'username = sauvegarde\\npassword = Une-copie-loin-du-feu-3\\n' > /tmp/id");
++    const fetched = await vault.executeCommand("mkdir -p /srv/c && cd /srv/c && smbclient //10.0.0.1/Copies -A /tmp/id -c 'recurse; prompt; mget *'");
++    expect(fetched).toMatch(/^getting file \\SRV\\Backup .*\.vhdx of size \d+ as SRV\/Backup .*\.vhdx \(/m);
++    expect(await vault.executeCommand('find /srv/c -name "*.vhdx" | wc -l')).toMatch(/^1\s*$/);
++    expect(await vault.executeCommand("smbclient //10.0.0.1/Copies -A /tmp/id -c 'mget *'")).toBe('NT_STATUS_NO_SUCH_FILE listing \\*');
++    expect(await vault.executeCommand("smbclient //10.0.0.1/Copies -A /tmp/absent -c ls")).toContain('ERROR: Unable to open credentials file!');
++  });
++
++  it('a file of D: survives an export of the topology', async () => {
++    const server = new WindowsServer('SRV');
++    await server.executeCmdCommand('mkdir D:\\Copies');
++    await server.executeCmdCommand('echo garde> D:\\Copies\\essai.txt');
++    const saved = exportTopology('p', new Map([[server.getId(), server]]) as never, []);
++    EquipmentRegistry.resetInstance();
++    const { deviceInstances } = await importTopology(JSON.parse(JSON.stringify(saved)));
++    const back = [...deviceInstances.values()][0] as unknown as WindowsServer;
++    expect(String(await back.executeCmdCommand('type D:\\Copies\\essai.txt'))).toContain('garde');
++  });
++});
+diff --git a/src/labs/windowsServerSecurityZeroToHero/labHealth.ts b/src/labs/windowsServerSecurityZeroToHero/labHealth.ts
+index bc6dce4b3..542a30bb9 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/labHealth.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/labHealth.ts
+@@ -89,7 +89,7 @@ const endOfPartSix = (lab: string): readonly TutorialStep[] => [...endOfPartFour
+   server('audit', 'auditpol /get "/category:Detailed Tracking,Object Access"', [/^\s+File System\s+Success and Failure$/m, /^\s+Process Creation\s+Success$/m]),
+   server('journaux', 'Get-Content C:\\Administration\\controle.txt', [/^Audit modifie\s+:\s*$/m, /^Dernier envoi\s+: il y a \d+ minute/m]),
+   server('administrateurs', 'net localgroup Administrators', [/^adm-tech$/m], { forbids: [/support/] }),
+-  server('trace', 'net user passage Un-simple-passage-1 /add\nnet user passage /delete', [/The command completed successfully/]),
++  server('trace', 'net user passage Juste-une-minute-2 /add\nnet user passage /delete', [/The command completed successfully/]),
+   linux('copie', 'SRV-SAUVEGARDE', `grep ' 4720 ' /var/log/distants/${ARPEGE.servers.windows}.log | grep -c 'passage'`, [/^1$/m], { advanceMs: 120_000 }),
+ ])];
+ 
+diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partNine.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partNine.ts
+new file mode 100644
+index 000000000..75c4fabf3
+--- /dev/null
++++ b/src/labs/windowsServerSecurityZeroToHero/steps/partNine.ts
+@@ -0,0 +1,123 @@
++import type { TutorialStep } from '@/labs/tutorial/engine';
++import { ARPEGE } from '../plan';
++import { attackerAs, dotted, ios, linux, powershell, server } from './builders';
++import { configure } from './partFive';
++
++const MINUTE_MS = 60_000;
++const DAY_MS = 86_400_000;
++const { windows, backup } = ARPEGE.servers;
++const SILENT = /^\s*$/;
++const FAILURE = /ERROR -|not recognized|Access is denied|cannot find/i;
++
++export const BACKUP_ACCOUNT = { login: 'sauvegarde', password: 'Une-copie-loin-du-feu-3' } as const;
++const VAULT = '/srv/copies';
++const VERSION = "$version = (wbadmin get versions | Select-String 'Version identifier: (.*)' | Select-Object -Last 1).Matches.Groups[1].Value";
++const RECOVER = '"-version:$version"';
++
++const LINUX_USER_PASSWORD = 'admin';
++const BRING_OUT = `cp -r "$(ls -d ${VAULT}/* | tail -n 1)" /home/user/retour\nchmod -R u+w /home/user/retour\nchown -R user:user /home/user/retour`;
++const PUT_AWAY = 'rm -rf /home/user/retour\nls /home/user/retour 2> /dev/null || echo Rien ne traine';
++const FETCH = `scp -r user@${backup}:retour/SRV-ARPEGE D:\\WindowsImageBackup\\\nwbadmin get versions -backupTarget:D:`;
++
++export const PART_NINE_CHAPTER_THIRTY_FIVE: readonly TutorialStep[] = [
++  server('ch35-inventaire', 'Get-ChildItem C:\\Compta -File | Format-Table Name,Length,LastWriteTime\nGet-ChildItem C:\\Administration | Format-Table Name\nGet-Volume | Format-Table DriveLetter,Size,SizeRemaining', [/^clients\.csv\s+\d+/m, /^controle\.ps1\s*$/m, /^D\s/m]),
++  server('ch35-absent', 'wbadmin get versions', [/not recognized/]),
++  server('ch35-installer', 'Install-WindowsFeature Windows-Server-Backup\nwbadmin get versions', [/^True\s+No/m, /^ERROR - No backup was found\.$/m]),
++  server('ch35-premiere', 'wbadmin start backup -backupTarget:D: "-include:C:\\Compta,C:\\Administration" -systemState -quiet', [/^The backup operation successfully completed\.$/m, /^Log of files successfully backed up:$/m], { forbids: [FAILURE] }),
++  server('ch35-versions', 'wbadmin get versions', [/^Backup target: Fixed Disk labeled D:$/m, /^Can recover: .*System State/m]),
++  server('ch35-disque', 'Get-ChildItem D:\\WindowsImageBackup -Recurse | Format-Table Name,Length', [/^SRV-ARPEGE\s*$/m, /\.vhdx\s+\d+/, /^GlobalCatalog/m]),
++  server('ch35-compte', [
++    `New-LocalUser ${BACKUP_ACCOUNT.login} -Description 'Vient chercher les copies' -Password (Read-Host 'Mot de passe' -AsSecureString) -PasswordNeverExpires | Out-Null`,
++    `icacls D:\\WindowsImageBackup /inheritance:r /grant "Administrators:(OI)(CI)F" /grant "SYSTEM:(OI)(CI)F" /grant "${BACKUP_ACCOUNT.login}:(OI)(CI)RX"`,
++    `New-SmbShare -Name Sauvegardes$ -Path D:\\WindowsImageBackup -ReadAccess ${BACKUP_ACCOUNT.login} -EncryptData $true | Format-Table Name,Path`,
++    'Get-SmbShareAccess Sauvegardes$ | Format-Table AccountName,AccessRight',
++  ].join('\n'), [/Successfully processed 1 files/, /sauvegarde\s+Read/], { typed: BACKUP_ACCOUNT.password, forbids: [/Everyone/] }),
++  linux('ch35-coffre', 'SRV-SAUVEGARDE', [
++    `mkdir -p ${VAULT}`,
++    `chmod 700 ${VAULT}`,
++    'cat > /root/.arpege <<FIN',
++    `username = ${BACKUP_ACCOUNT.login}`,
++    `password = ${BACKUP_ACCOUNT.password}`,
++    'FIN',
++    'chmod 600 /root/.arpege',
++    'ls -l /root/.arpege',
++  ].join('\n'), [/^-rw-------\s+1 root root/m]),
++  linux('ch35-tirer', 'SRV-SAUVEGARDE', [
++    "cat > /usr/local/bin/copier-arpege <<'FIN'",
++    '#!/bin/bash',
++    `jour=${VAULT}/$(date +%F)`,
++    'mkdir -p "$jour" && cd "$jour" || exit 1',
++    `smbclient '//${windows}/Sauvegardes$' -A /root/.arpege -c 'recurse; prompt; mget *' || exit 1`,
++    'find . -type f -exec sha256sum {} + > empreintes.txt',
++    'chmod -R a-w "$jour"',
++    'FIN',
++    'chmod 700 /usr/local/bin/copier-arpege',
++    'copier-arpege',
++    `du -sh ${VAULT}/*`,
++  ].join('\n'), [/getting file \\SRV-ARPEGE\\.*\.vhdx of size \d+ as SRV-ARPEGE\/Backup/, /\/srv\/copies\/\d{4}-\d\d-\d\d$/m], { forbids: [/NT_STATUS/] }),
++  linux('ch35-empreinte', 'SRV-SAUVEGARDE', `cd ${VAULT}/* && sha256sum -c empreintes.txt`, [/\.vhdx: OK$/m, /GlobalCatalog: OK$/m], { forbids: [/FAILED/] }),
++  linux('ch35-lecture-seule', 'SRV-SAUVEGARDE', `echo essai > /tmp/essai.txt\nsmbclient '//${windows}/Sauvegardes$' -A /root/.arpege -c 'put /tmp/essai.txt essai.txt'\nsmbclient '//${windows}/Compta' -A /root/.arpege -c ls`, [/NT_STATUS_ACCESS_DENIED opening remote file \\essai\.txt/, /tree connect failed: NT_STATUS_ACCESS_DENIED/]),
++  server('ch35-hors-de-portee', `net view \\\\${backup}\n445,2049,22 | ForEach-Object { Test-NetConnection ${backup} -Port $_ -WarningAction SilentlyContinue } | Format-Table RemotePort,TcpTestSucceeded`, [/System error/, /^\s+445\s+False/m, /^\s+22\s+True/m]),
++  server('ch35-tache', [
++    '$action = New-ScheduledTaskAction -Execute pwsh.exe -Argument "-Command wbadmin start backup -backupTarget:D: \'-include:C:\\Compta,C:\\Administration\' -systemState -quiet > C:\\Administration\\sauvegarde.txt"',
++    '$heure = New-ScheduledTaskTrigger -Daily -At 1am',
++    'Register-ScheduledTask -TaskName Arpege-Sauvegarde -Action $action -Trigger $heure -User SYSTEM -RunLevel Highest | Format-Table TaskName,State',
++  ].join('\n'), [/^Arpege-Sauvegarde\s+Ready/m]),
++  linux('ch35-cron', 'SRV-SAUVEGARDE', "echo '30 3 * * * root /usr/local/bin/copier-arpege > /var/log/copier-arpege.log 2>&1' > /etc/cron.d/copier-arpege\ncat /etc/cron.d/copier-arpege", [/^30 3 \* \* \* root/m]),
++  server('ch35-lendemain', 'Get-Content C:\\Administration\\sauvegarde.txt | Select-String successfully\nwbadmin get versions | Select-String identifier', [/The backup operation successfully completed\./, /Version identifier.*\n+.*Version identifier/], { advanceMs: DAY_MS }),
++  linux('ch35-deux-copies', 'SRV-SAUVEGARDE', `ls ${VAULT}\ntail -n 2 /var/log/copier-arpege.log`, [/\d{4}-\d\d-\d\d\s+\d{4}-\d\d-\d\d/, /KiloBytes\/sec/], { forbids: [/NT_STATUS/] }),
++];
++
++export const PART_NINE_CHAPTER_THIRTY_SIX: readonly TutorialStep[] = [
++  server('ch36-gaffe', 'Remove-Item C:\\Compta\\clients.csv\nGet-ChildItem C:\\Compta', [SILENT]),
++  server('ch36-version', `${VERSION}\n$version\nwbadmin get items ${RECOVER}`, [/^\d\d\/\d\d\/\d{4}-\d\d:\d\d$/m, /mounted at C: \(Selected Files\)/]),
++  server('ch36-a-cote', `${VERSION}\nNew-Item -ItemType Directory C:\\Retour | Out-Null\nwbadmin start recovery ${RECOVER} -items:C:\\Compta\\clients.csv -itemType:File -recoveryTarget:C:\\Retour -quiet\nGet-Content C:\\Retour\\clients.csv`, [/^Total files recovered: 1$/m, /Boulangerie Dupain/], { forbids: [FAILURE] }),
++  server('ch36-a-sa-place', `${VERSION}\nwbadmin start recovery ${RECOVER} -items:C:\\Compta\\clients.csv -itemType:File -overwrite:Overwrite -quiet | Select-String recovered\nicacls C:\\Compta\\clients.csv\nRemove-Item C:\\Retour -Recurse`, [/Total files recovered: 1/, /Successfully processed 1 files/], { forbids: [FAILURE] }),
++  server('ch36-dossier', `${VERSION}\nicacls C:\\Compta | Set-Content C:\\Administration\\droits-avant.txt\nRemove-Item C:\\Compta -Recurse -Force\nwbadmin start recovery ${RECOVER} -items:C:\\Compta -itemType:File -recursive -overwrite:Overwrite -quiet | Select-String 'Total'\nCompare-Object (Get-Content C:\\Administration\\droits-avant.txt) (icacls C:\\Compta)\nGet-SmbShare Compta | Format-Table Name,Path`, [/Total files recovered: \d+/, /^Compta\s+C:\\Compta/m], { forbids: [FAILURE, /=>|<=/] }),
++  server('ch36-cliche', 'vssadmin create shadow /for=C:\nvssadmin list shadows', [/Successfully created shadow copy for 'C:\\'/, /Shadow Copy Volume: \\\\\?\\GLOBALROOT\\Device\\HarddiskVolumeShadowCopy\d+/]),
++  server('ch36-cliche-lire', [
++    "Set-Content C:\\Compta\\clients.csv 'id;client;solde'",
++    "$cliche = (vssadmin list shadows | Select-String 'Shadow Copy Volume: (.*)' | Select-Object -Last 1).Matches.Groups[1].Value.Trim()",
++    'Copy-Item "$cliche\\Compta\\clients.csv" C:\\Compta\\clients.csv',
++    'Get-Content C:\\Compta\\clients.csv',
++  ].join('\n'), [/Boulangerie Dupain/], { forbids: [FAILURE] }),
++  server('ch36-cliche-taille', 'vssadmin list shadowstorage\nGet-ScheduledTask -TaskName Arpege-* | Format-Table TaskName,State', [/Maximum Shadow Copy Storage space/, /^Arpege-Sauvegarde/m]),
++  server('ch36-etat-casse', "Remove-Item 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Lsa' -Recurse -Force\nRemove-LocalUser sauvegarde\nGet-LocalUser | Format-Table Name,Enabled", [/^Administrator\s+True/m], { forbids: [/^sauvegarde/m] }),
++  server('ch36-etat', `${VERSION}\nwbadmin start systemstaterecovery ${RECOVER} -quiet`, [/A computer restart is required/], { typed: 'Y', forbids: [FAILURE] }),
++  server('ch36-etat-apres', "Get-LocalUser sauvegarde | Format-Table Name,Enabled\nGet-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Lsa' | Format-List LmCompatibilityLevel,RunAsPPL", [/^sauvegarde\s+True/m, /^LmCompatibilityLevel\s*: \d/m]),
++  server('ch36-disque-mort', 'Remove-Item D:\\WindowsImageBackup\\* -Recurse -Force\nwbadmin get versions -backupTarget:D:', [/ERROR - No backup was found\./]),
++  linux('ch36-rendre', 'SRV-SAUVEGARDE', `cd ${VAULT} && ls\ncd "$(ls -d ${VAULT}/* | tail -n 1)" && sha256sum --quiet -c empreintes.txt && echo COPIE INTACTE`, [/^COPIE INTACTE$/m]),
++  linux('ch36-sortir', 'SRV-SAUVEGARDE', `${BRING_OUT}\nls -l /home/user/retour`, [/^d\S+\s+\d+ user\s+user.* SRV-ARPEGE$/m]),
++  server('ch36-ramener', FETCH, [/\.vhdx\s+100%/, /Version identifier: /], { typed: LINUX_USER_PASSWORD, forbids: [FAILURE] }),
++  server('ch36-preuve', `${VERSION}\nRemove-Item C:\\Compta\\clients.csv\nwbadmin start recovery ${RECOVER} -items:C:\\Compta\\clients.csv -itemType:File -overwrite:Overwrite -quiet | Select-String Total\nGet-Content C:\\Compta\\clients.csv`, [/Total files recovered: 1/, /Boulangerie Dupain/], { forbids: [FAILURE] }),
++  linux('ch36-ranger', 'SRV-SAUVEGARDE', PUT_AWAY, [/^Rien ne traine$/m]),
++];
++
++const CUT = { server: 'FastEthernet0/2', uplink: 'FastEthernet0/1' } as const;
++const COPY = `/var/log/distants/${windows}.log`;
++
++export const PART_NINE_CHAPTER_THIRTY_SEVEN: readonly TutorialStep[] = [
++  server('ch37-degats', [
++    "Get-ChildItem C:\\Compta -File | ForEach-Object { Set-Content $_.FullName '#### illisible ####'; Rename-Item $_.FullName \"$($_.Name).perdu\" }",
++    "Set-Content C:\\Compta\\LISEZ-MOI.txt 'Vos fichiers sont illisibles. Ceci est un exercice.'",
++    'vssadmin delete shadows /all /quiet',
++    'Remove-Item D:\\WindowsImageBackup\\* -Recurse -Force',
++  ].join('\n'), [SILENT, /vssadmin/]),
++  server('ch37-constat', 'Get-ChildItem C:\\Compta | Format-Table Name,Length,LastWriteTime\nGet-Content C:\\Compta\\LISEZ-MOI.txt,C:\\Compta\\clients.csv.perdu\nwbadmin get versions -backupTarget:D:\nvssadmin list shadows', [/clients\.csv\.perdu/, /Ceci est un exercice/, /No backup was found/, /No items found/], { advanceMs: 2 * MINUTE_MS }),
++  ios('ch37-isoler', 'SW-SERVEURS', `enable\n${configure(`interface ${CUT.server}\ndescription SRV-ARPEGE isole\nshutdown`)}\nshow interfaces ${CUT.server} status`, [/disabled/]),
++  powershell('ch37-isole', 'PC-ADMIN', `Test-NetConnection ${windows} -Port 445 -WarningAction SilentlyContinue | Format-List TcpTestSucceeded\nping -n 1 ${backup}`, [/^TcpTestSucceeded : False$/m, new RegExp(`Reply from ${dotted(backup)}`)]),
++  linux('ch37-coffre', 'SRV-SAUVEGARDE', `for jour in ${VAULT}/*; do cd $jour; echo $jour $(sha256sum -c empreintes.txt | grep -c ': OK$') fichiers intacts; done`, [/\/srv\/copies\/\d{4}-\d\d-\d\d \d+ fichiers intacts/]),
++  linux('ch37-journal', 'SRV-SAUVEGARDE', `grep ' 4688 ' ${COPY} | grep 'vssadmin.exe' | grep delete | tail -n 1 | grep -oE '^[^ ]+|Account Name: [^ ]+|Process Command Line: .* Token' | sed 's/<109>1 //; s/ Token//'`, [/Account Name: /, /vssadmin.* delete shadows/]),
++  linux('ch37-premier', 'SRV-SAUVEGARDE', `grep ' 4663 ' ${COPY} | grep 'Compta.*clients.csv' | grep WriteData | tail -n 1 | cut -d ' ' -f 2-5`, [/^\d{4}-\d\d-\d\dT\S+ SRV-ARPEGE Security/m]),
++  server('ch37-nettoyer', 'pwsh -File C:\\Administration\\controle.ps1\nGet-LocalGroupMember Administrators | Format-Table Name\nGet-ScheduledTask | Where-Object TaskPath -eq \\ | Format-Table TaskName,State', [/^Services modifies\s+:/m, /Administrator/]),
++  ios('ch37-ilot', 'SW-SERVEURS', `enable\n${configure(`interface ${CUT.uplink}\nshutdown\ninterface ${CUT.server}\nno shutdown`)}\nshow interfaces status`, [/Fa0\/1\s.*disabled/, /Fa0\/2\s.*connected/]),
++  linux('ch37-sortir', 'SRV-SAUVEGARDE', BRING_OUT, [SILENT]),
++  server('ch37-ramener', FETCH, [/\.vhdx\s+100%/, /Version identifier: /], { typed: LINUX_USER_PASSWORD, forbids: [FAILURE] }),
++  server('ch37-restaurer', `${VERSION}\nRemove-Item C:\\Compta\\* -Recurse -Force\nwbadmin start recovery ${RECOVER} -items:C:\\Compta -itemType:File -recursive -overwrite:Overwrite -quiet | Select-String 'Total'`, [/Total files recovered: \d+/, /Total files failed: 0/], { forbids: [FAILURE] }),
++  server('ch37-verifier', 'Get-ChildItem C:\\Compta | Format-Table Name,Length\nGet-Content C:\\Compta\\clients.csv\nCompare-Object (Get-Content C:\\Administration\\droits-avant.txt) (icacls C:\\Compta)\nGet-SmbShare Compta,Sauvegardes$ | Format-Table Name,Path', [/^clients\.csv\s+\d+/m, /Boulangerie Dupain/, /^Compta\s+C:\\Compta/m], { forbids: [/perdu/, /=>|<=/] }),
++  server('ch37-nouvelle-copie', 'wbadmin start backup -backupTarget:D: "-include:C:\\Compta,C:\\Administration" -systemState -quiet | Select-String successfully\nvssadmin create shadow /for=C:', [/The backup operation successfully completed/, /Successfully created shadow copy/], { forbids: [FAILURE] }),
++  linux('ch37-coffre-ferme', 'SRV-SAUVEGARDE', `${PUT_AWAY}\ncopier-arpege | tail -n 1\nls ${VAULT}`, [/^Rien ne traine$/m, /KiloBytes\/sec/], { forbids: [/NT_STATUS/] }),
++  ios('ch37-rouvrir', 'SW-SERVEURS', `enable\n${configure(`interface ${CUT.uplink}\nno shutdown\ninterface ${CUT.server}\nno description`)}\nshow interfaces status`, [/Fa0\/1\s.*connected/]),
++  powershell('ch37-bureaux', 'PC-ADMIN', `Test-NetConnection ${windows} -Port 445 -WarningAction SilentlyContinue | Format-List TcpTestSucceeded`, [/^TcpTestSucceeded : True$/m], { advanceMs: MINUTE_MS }),
++  attackerAs('ch37-pirate', 'user', `nmap -Pn ${windows}\nnmap -Pn ${backup}`, [/1000 filtered/], { forbids: [/\/tcp\s+open/] }),
++];
+diff --git a/src/network/core/DeferredContent.ts b/src/network/core/DeferredContent.ts
+index a28c5ba87..445df1dd0 100644
+--- a/src/network/core/DeferredContent.ts
++++ b/src/network/core/DeferredContent.ts
+@@ -3,7 +3,7 @@ export interface ContentHolder {
+   size: number;
+ }
+ 
+-const pending = new WeakSet<ContentHolder>();
++const pending = new WeakMap<ContentHolder, () => string>();
+ 
+ export function isContentDeferred(holder: ContentHolder): boolean {
+   return pending.has(holder);
+@@ -11,7 +11,7 @@ export function isContentDeferred(holder: ContentHolder): boolean {
+ 
+ export function deferContent(holder: ContentHolder, produce: () => string, declaredSize: number): void {
+   holder.size = declaredSize;
+-  pending.add(holder);
++  pending.set(holder, produce);
+   Object.defineProperty(holder, 'content', {
+     configurable: true,
+     enumerable: true,
+@@ -28,3 +28,11 @@ export function deferContent(holder: ContentHolder, produce: () => string, decla
+     },
+   });
+ }
++
++export function copyContent(from: ContentHolder, to: ContentHolder): void {
++  const produce = pending.get(from);
++  if (produce === undefined) {
++    Object.defineProperty(to, 'content', { value: from.content, writable: true, enumerable: true, configurable: true });
++    to.size = from.size;
++  } else deferContent(to, produce, from.size);
++}
+diff --git a/src/network/devices/WindowsPC.ts b/src/network/devices/WindowsPC.ts
+index 374c3f32d..210040925 100644
+--- a/src/network/devices/WindowsPC.ts
++++ b/src/network/devices/WindowsPC.ts
+@@ -220,6 +220,11 @@ import { findInvalidWindowsArgument, invalidArgumentError, SYSTEMINFO_SWITCHES }
+ import { cmdTracert, tracertHostOf, type TracertHost } from './windows/WinTracert';
+ import { cmdRoute } from './windows/WinRoute';
+ import { cmdWevtutil } from './windows/WinWevtutil';
++import { cmdVssadmin, type VssadminMachine } from './windows/backup/WinVssadmin';
++import { cmdWbadmin, type WbadminMachine } from './windows/backup/WinWbadmin';
++import { ShadowCopyStore } from './windows/backup/ShadowCopyStore';
++import { WindowsImageBackup } from './windows/backup/WindowsImageBackup';
++import { WindowsSystemState } from './windows/backup/SystemState';
+ import { cmdWhoami } from './windows/WinWhoami';
+ import { cmdNetHelpmsg, systemError } from './windows/WinNetMessages';
+ import { cmdNetUser, cmdNetLocalgroup, cmdNetGroup, type NetUserContext } from './windows/WinNetUser';
+@@ -234,7 +239,7 @@ import {
+   cmdNetUse, establishMapping, nextFreeDrive, observedMappingStatus, plainNetworkError, releaseMapping, restorePersistentMappings, type NetUseEntry,
+ } from './windows/WinNetUse';
+ import { NetworkDrive } from './windows/NetworkDrive';
+-import { RemoteVolumeError } from './windows/RemoteVolume';
++import { RemoteVolumeError, type RemoteVolume } from './windows/RemoteVolume';
+ import { cmdNetView } from './windows/WinNetView';
+ import { requestDfsReferral, requestShareEnum } from './windows/server/smb/SmbClient';
+ import { hostRegistrationRequest } from './windows/domain/DnsHostRegistration';
+@@ -3795,7 +3800,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+     return entry === undefined || entry.local === '' ? null : this.networkDriveFor(entry);
+   }
+ 
+-  private networkShareAt(server: string, share: string): NetworkDrive {
++  private networkShareAt(server: string, share: string): RemoteVolume {
++    if (server === '?' && share.toUpperCase() === 'GLOBALROOT') return this.shadowCopies;
+     const remote = `\\\\${server}\\${share}`;
+     const key = remote.toLowerCase();
+     let entry = [...this.netUseTable.values()].find(held => held.remote.toLowerCase() === key) ?? this.implicitShares.get(key);
+@@ -5485,6 +5491,12 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+         fs: this.fs, cwd: this.cwd, userManager: this.userMgr,
+         descriptorChanged: (path, previous) => this.announceDescriptorChange(path, previous),
+       }, args);
++      case 'vssadmin':
++      case 'vssadmin.exe': return cmdVssadmin(fileCtx, this.shadowCopyMachine(), args);
++      case 'wbadmin':
++      case 'wbadmin.exe':
++        if (this.hasImageBackup()) return cmdWbadmin(fileCtx, this.imageBackupMachine(), args);
++        break;
+       case 'runas':   return this.cmdRunas(args);
+       case 'vol':     return this.cmdVol(args);
+       case 'chcp':    return this.cmdChcp(args);
+@@ -7916,6 +7928,41 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+     restart: () => { this.power.restartForUpdates(); },
+   });
+ 
++  private shadowCopyStore: ShadowCopyStore | null = null;
++
++  get shadowCopies(): ShadowCopyStore {
++    this.shadowCopyStore ??= new ShadowCopyStore(this.fs, () => this.simulatedDate().getTime());
++    return this.shadowCopyStore;
++  }
++
++  protected hasImageBackup(): boolean { return false; }
++
++  private shadowCopyMachine(): VssadminMachine {
++    return {
++      shadows: this.shadowCopies,
++      isAdmin: this.userMgr.isCurrentUserAdmin(),
++      isServer: this.getWindowsEdition() === 'server',
++      volumes: this.fs.listDrives(),
++      localTime: (ms) => ZonedDate.in(ms, this.identity.timezone),
++    };
++  }
++
++  private imageBackupMachine(): WbadminMachine {
++    return {
++      backup: new WindowsImageBackup({
++        fs: this.fs,
++        shadows: this.shadowCopies,
++        systemState: new WindowsSystemState(this.registry, () => this.userMgr),
++        hostname: () => this.hostname.toUpperCase(),
++        nowMs: () => this.simulatedDate().getTime(),
++      }),
++      mayBackUp: this.userMgr.isCurrentUserAdmin(),
++      localTime: (ms) => ZonedDate.in(ms, this.identity.timezone),
++      nowMs: () => this.simulatedDate().getTime(),
++      requestRestart: () => { this.power.restartForUpdates(); },
++    };
++  }
++
+   private localFileActor(): FileActor {
+     const user = this.userMgr.currentUser || 'Administrator';
+     const host = this.powerShellHostPids.at(-1);
+diff --git a/src/network/devices/WindowsServer.ts b/src/network/devices/WindowsServer.ts
+index 0dbfa1456..6c4b8de0a 100644
+--- a/src/network/devices/WindowsServer.ts
++++ b/src/network/devices/WindowsServer.ts
+@@ -235,6 +235,8 @@ export class WindowsServer extends WindowsPC {
+   /** PRD Phase 2 (§5 P2): Server Manager's role/feature model. */
+   getRoleManager(): RoleManager { return this.roleManager; }
+ 
++  protected override hasImageBackup(): boolean { return this.roleManager.isInstalled('Windows-Server-Backup'); }
++
+   /** PRD Phase 5 (§5 P5): the real AD DS directory, once `Install-ADDSForest` has promoted this server. */
+   getDirectoryStore(): DirectoryStore | null { return this.directoryStore ?? null; }
+ 
+diff --git a/src/network/devices/linux/commands/net/Smbclient.ts b/src/network/devices/linux/commands/net/Smbclient.ts
+index 2b641946f..669afb55f 100644
+--- a/src/network/devices/linux/commands/net/Smbclient.ts
++++ b/src/network/devices/linux/commands/net/Smbclient.ts
+@@ -33,6 +33,9 @@ function smbclientHost(ctx: LinuxCommandContext): SmbclientHost {
+       return content === null ? null : { content, size: vfs.resolveInode(absolute(path))?.size ?? content.length };
+     },
+     writeLocal: (path, content) => vfs.writeFile(absolute(path), content, ctx.executor.userMgr.currentUid, ctx.executor.userMgr.currentGid, 0o022),
++    isLocalDirectory: (path) => vfs.resolveInode(absolute(path))?.type === 'directory',
++    makeLocalDirectory: (path) => vfs.mkdirp(absolute(path), 0o755, ctx.executor.userMgr.currentUid, ctx.executor.userMgr.currentGid),
++    resolveLocal: (directory, path) => (directory === '' ? path : vfs.normalizePath(path, directory)),
+     nowMs: () => ctx.executor.simulatedDate().getTime(),
+   };
+ }
+@@ -47,7 +50,7 @@ export const smbclientCommand: LinuxCommand = {
+   needsNetworkContext: true,
+   manSection: 1,
+   complete: makeArgCompleter({
+-    flags: ['-L', '--list', '-N', '--no-pass', '-U', '--user', '-c', '--command', '-I', '--ip-address', '-g', '--grepable', '-q', '--quiet', '-p', '--port', '-m', '--max-protocol', '--option', '--client-protection'],
++    flags: ['-L', '--list', '-N', '--no-pass', '-U', '--user', '-A', '--authentication-file', '-c', '--command', '-I', '--ip-address', '-g', '--grepable', '-q', '--quiet', '-p', '--port', '-m', '--max-protocol', '--option', '--client-protection'],
+     hostsAtBarePosition: true,
+   }),
+   usage: 'smbclient [OPTIONS] service <password>',
+diff --git a/src/network/devices/windows/WinFileCommands.ts b/src/network/devices/windows/WinFileCommands.ts
+index 900b893c1..ccd5a0acb 100644
+--- a/src/network/devices/windows/WinFileCommands.ts
++++ b/src/network/devices/windows/WinFileCommands.ts
+@@ -199,7 +199,7 @@ export function cmdDel(ctx: WinFileCommandContext, args: string[]): string {
+   const pattern = pathParts.join(' ');
+ 
+   // Check for wildcard
+-  if (pattern.includes('*') || pattern.includes('?')) {
++  if (/[*?]/.test(pattern.replace(/^\\\\\?\\/, ''))) {
+     const count = ctx.fs.deleteGlob(ctx.cwd, pattern);
+     return count > 0 ? '' : 'Could Not Find ' + pattern;
+   }
+diff --git a/src/network/devices/windows/backup/BackupImage.ts b/src/network/devices/windows/backup/BackupImage.ts
+new file mode 100644
+index 000000000..502f2b34f
+--- /dev/null
++++ b/src/network/devices/windows/backup/BackupImage.ts
+@@ -0,0 +1,110 @@
++import type { WindowsFileSystem, WinACE, WinAuditACE, WinFSEntry } from '../WindowsFileSystem';
++
++export interface ImageNode {
++  readonly name: string;
++  readonly type: 'file' | 'directory';
++  readonly content?: string;
++  readonly size: number;
++  readonly modified: number;
++  readonly created: number;
++  readonly attributes: readonly string[];
++  readonly owner: string;
++  readonly acl: readonly WinACE[];
++  readonly aclProtected: boolean;
++  readonly sacl: readonly WinAuditACE[];
++  readonly children?: readonly ImageNode[];
++}
++
++const IMAGE_SIGNATURE = 'vhdxfile';
++
++export function imageOf(entry: WinFSEntry, excluded: (relative: string) => boolean, relative = ''): ImageNode {
++  const common = {
++    name: entry.name, type: entry.type, size: entry.size, modified: entry.mtime.getTime(), created: entry.ctime.getTime(),
++    attributes: [...entry.attributes], owner: entry.owner, acl: entry.acl, aclProtected: entry.aclProtected === true, sacl: entry.sacl ?? [],
++  };
++  if (entry.type === 'file') return { ...common, content: entry.content };
++  const children = [...entry.children.values()]
++    .map(child => ({ child, path: relative === '' ? child.name : `${relative}\\${child.name}` }))
++    .filter(({ path }) => !excluded(path));
++  return { ...common, children: children.map(({ child, path }) => imageOf(child, excluded, path)) };
++}
++
++export function selectedImageOf(root: WinFSEntry, selections: readonly string[], excluded: (relative: string) => boolean): ImageNode {
++  const wanted = selections.map(path => path.toLowerCase());
++  const leadsTo = (relative: string): boolean => {
++    const key = relative.toLowerCase();
++    return wanted.some(path => path === '' || key === path || key.startsWith(`${path}\\`) || path.startsWith(`${key}\\`));
++  };
++  return imageOf(root, relative => !leadsTo(relative) || excluded(relative));
++}
++
++export const packImage = (volume: string, root: ImageNode): string => `${IMAGE_SIGNATURE}${JSON.stringify({ volume, root })}`;
++
++export function unpackImage(content: string): { volume: string; root: ImageNode } | null {
++  if (!content.startsWith(IMAGE_SIGNATURE)) return null;
++  try {
++    return JSON.parse(content.slice(IMAGE_SIGNATURE.length)) as { volume: string; root: ImageNode };
++  } catch {
++    return null;
++  }
++}
++
++export function nodeAt(root: ImageNode, relative: string): ImageNode | null {
++  let current: ImageNode | undefined = root;
++  for (const part of relative.split('\\').filter(Boolean)) {
++    current = current?.children?.find(child => child.name.toLowerCase() === part.toLowerCase());
++  }
++  return current ?? null;
++}
++
++export type ExistingFilePolicy = 'Overwrite' | 'CreateCopy' | 'Skip';
++
++export interface RecoveryOptions {
++  readonly recursive: boolean;
++  readonly existing: ExistingFilePolicy;
++  readonly restoreAcl: boolean;
++  readonly copyPrefix: string;
++}
++
++export interface RecoveryTally {
++  readonly recovered: string[];
++  readonly failed: Array<{ path: string; error: string }>;
++  bytes: number;
++}
++
++function dress(fs: WindowsFileSystem, path: string, node: ImageNode, restoreAcl: boolean): void {
++  const entry = fs.resolve(path);
++  if (entry === null) return;
++  entry.mtime = new Date(node.modified);
++  if (!fs.isRemote(path)) entry.ctime = new Date(node.created);
++  entry.attributes = new Set(node.attributes);
++  if (restoreAcl && !fs.isRemote(path)) fs.applySecurityDescriptor(path, { owner: node.owner, acl: node.acl, aclProtected: node.aclProtected, sacl: node.sacl });
++}
++
++export function recoverNode(fs: WindowsFileSystem, node: ImageNode, folder: string, options: RecoveryOptions, tally: RecoveryTally, top = true): void {
++  const base = folder.endsWith('\\') ? folder : `${folder}\\`;
++  if (node.type === 'directory') {
++    const path = `${base}${node.name}`;
++    const isNew = !fs.exists(path);
++    fs.mkdirp(path);
++    for (const child of node.children ?? []) {
++      if (child.type === 'directory' && !options.recursive) continue;
++      recoverNode(fs, child, path, options, tally, false);
++    }
++    if (isNew || top) dress(fs, path, node, options.restoreAcl);
++    return;
++  }
++  let path = `${base}${node.name}`;
++  if (fs.exists(path)) {
++    if (options.existing === 'Skip') return;
++    if (options.existing === 'CreateCopy') path = `${base}${options.copyPrefix} ${node.name}`;
++  }
++  const written = fs.createFile(path, node.content ?? '');
++  if (!written.ok) {
++    tally.failed.push({ path, error: written.error ?? '' });
++    return;
++  }
++  dress(fs, path, node, options.restoreAcl);
++  tally.recovered.push(path);
++  tally.bytes += node.size;
++}
+diff --git a/src/network/devices/windows/backup/ShadowCopyStore.ts b/src/network/devices/windows/backup/ShadowCopyStore.ts
+new file mode 100644
+index 000000000..3dbf88ce5
+--- /dev/null
++++ b/src/network/devices/windows/backup/ShadowCopyStore.ts
+@@ -0,0 +1,162 @@
++import { copyContent } from '@/network/core/DeferredContent';
++import { newGuid } from '@/powershell/runtime/newGuid';
++import type { RemoteNode, RemoteVolume, RemoteVolumeInformation } from '../RemoteVolume';
++import { ERROR_FILE_NOT_FOUND, ERROR_WRITE_PROTECT } from '../win32ErrorText';
++import type { WindowsFileSystem, WinFSEntry } from '../WindowsFileSystem';
++
++const DEVICE_PREFIX = 'HarddiskVolumeShadowCopy';
++const DEFAULT_STORAGE_SHARE = 0.1;
++
++export const GLOBAL_ROOT = '\\\\?\\GLOBALROOT';
++
++export type ShadowCopyKind = 'ClientAccessible' | 'ApplicationRollback';
++
++export interface ShadowCopy {
++  readonly id: string;
++  readonly setId: string;
++  readonly volume: string;
++  readonly deviceNumber: number;
++  readonly createdMs: number;
++  readonly kind: ShadowCopyKind;
++  readonly root: WinFSEntry;
++}
++
++export interface ShadowStorage {
++  readonly volume: string;
++  readonly usedBytes: number;
++  readonly maximumBytes: number;
++  readonly capacityBytes: number;
++}
++
++export function frozenTree(entry: WinFSEntry): WinFSEntry {
++  const { content: _content, ...held } = Object.getOwnPropertyDescriptors(entry);
++  const copy = Object.defineProperties({}, held) as WinFSEntry;
++  copy.children = new Map([...entry.children].map(([key, child]) => [key, frozenTree(child)]));
++  copy.attributes = new Set(entry.attributes);
++  copy.acl = entry.acl.map(ace => ({ ...ace }));
++  if (entry.sacl) copy.sacl = entry.sacl.map(ace => ({ ...ace }));
++  copyContent(entry, copy);
++  return copy;
++}
++
++export function entryAt(root: WinFSEntry, relative: string): WinFSEntry | null {
++  let current: WinFSEntry | undefined = root;
++  for (const part of relative.split('\\').filter(Boolean)) current = current?.children.get(part.toLowerCase());
++  return current ?? null;
++}
++
++const shadowDevicePath = (shadow: ShadowCopy): string => `${GLOBAL_ROOT}\\Device\\${DEVICE_PREFIX}${shadow.deviceNumber}`;
++
++const nodeOf = (entry: WinFSEntry): RemoteNode => ({
++  name: entry.name,
++  isDirectory: entry.type === 'directory',
++  size: entry.size,
++  modified: entry.mtime.getTime(),
++  created: entry.ctime.getTime(),
++  attributes: [...entry.attributes],
++});
++
++export class ShadowCopyStore implements RemoteVolume {
++  readonly remote = GLOBAL_ROOT;
++
++  private readonly shadows: ShadowCopy[] = [];
++  private readonly maximums = new Map<string, number>();
++  private nextDevice = 1;
++
++  constructor(private readonly fs: WindowsFileSystem, private readonly nowMs: () => number) {}
++
++  devicePathOf(shadow: ShadowCopy): string { return shadowDevicePath(shadow); }
++
++  create(volume: string, kind: ShadowCopyKind = 'ClientAccessible'): ShadowCopy | null {
++    const live = this.fs.resolve(`${volume}\\`);
++    if (live === null) return null;
++    const shadow: ShadowCopy = {
++      id: `{${newGuid()}}`, setId: `{${newGuid()}}`, volume, kind,
++      deviceNumber: this.nextDevice++, createdMs: this.nowMs(), root: frozenTree(live),
++    };
++    this.shadows.push(shadow);
++    if (kind === 'ClientAccessible') this.makeRoom(volume);
++    return shadow;
++  }
++
++  copies(): readonly ShadowCopy[] { return this.shadows; }
++
++  list(path: string): ReturnType<RemoteVolume['list']> {
++    const entry = this.locate(path);
++    if (entry === null) return { ok: false, error: ERROR_FILE_NOT_FOUND };
++    return { ok: true, entries: [...entry.children.values()].map(nodeOf) };
++  }
++
++  release(shadow: ShadowCopy): void {
++    const index = this.shadows.indexOf(shadow);
++    if (index >= 0) this.shadows.splice(index, 1);
++  }
++
++  storageOf(volume: string): ShadowStorage {
++    const capacityBytes = this.fs.getDriveCapacity(volume);
++    return {
++      volume, capacityBytes,
++      usedBytes: this.shadows.filter(shadow => shadow.volume === volume).reduce((sum, shadow) => sum + this.differenceOf(shadow), 0),
++      maximumBytes: this.maximums.get(volume) ?? Math.floor(capacityBytes * DEFAULT_STORAGE_SHARE),
++    };
++  }
++
++  limitStorage(volume: string, maximumBytes: number): void {
++    this.maximums.set(volume, maximumBytes);
++    this.makeRoom(volume);
++  }
++
++  stat(path: string): ReturnType<RemoteVolume['stat']> {
++    const entry = this.locate(path);
++    return entry === null ? { ok: false, error: ERROR_FILE_NOT_FOUND } : { ok: true, node: nodeOf(entry), canonical: path };
++  }
++
++  read(path: string): ReturnType<RemoteVolume['read']> {
++    const entry = this.locate(path);
++    return entry?.type === 'file' ? { ok: true, content: entry.content } : { ok: false, error: ERROR_FILE_NOT_FOUND };
++  }
++
++  write(): ReturnType<RemoteVolume['write']> { return this.readOnly(); }
++  mkdir(): ReturnType<RemoteVolume['mkdir']> { return this.readOnly(); }
++  remove(): ReturnType<RemoteVolume['remove']> { return this.readOnly(); }
++  removeDirectory(): ReturnType<RemoteVolume['removeDirectory']> { return this.readOnly(); }
++  rename(): ReturnType<RemoteVolume['rename']> { return this.readOnly(); }
++  setAttributes(): ReturnType<RemoteVolume['setAttributes']> { return this.readOnly(); }
++  setModified(): ReturnType<RemoteVolume['setModified']> { return this.readOnly(); }
++
++  volumeInfo(): { ok: boolean; volume: RemoteVolumeInformation } {
++    return { ok: true, volume: { label: '', serial: this.fs.getVolumeSerialNumber('C'), capacity: this.fs.getDriveCapacity('C'), free: 0 } };
++  }
++
++  private readOnly(): { ok: false; error: string } { return { ok: false, error: ERROR_WRITE_PROTECT }; }
++
++  private locate(path: string): WinFSEntry | null {
++    const match = /^Device\\HarddiskVolumeShadowCopy(\d+)(?:\\(.*))?$/i.exec(path);
++    const shadow = match === null ? undefined : this.shadows.find(held => held.deviceNumber === Number(match[1]));
++    return shadow === undefined ? null : entryAt(shadow.root, match?.[2] ?? '');
++  }
++
++  private differenceOf(shadow: ShadowCopy): number {
++    const live = this.fs.resolve(`${shadow.volume}\\`);
++    return live === null ? 0 : changedBytes(shadow.root, live);
++  }
++
++  private makeRoom(volume: string): void {
++    for (;;) {
++      const held = this.shadows.filter(shadow => shadow.volume === volume && shadow.kind === 'ClientAccessible');
++      const storage = this.storageOf(volume);
++      if (held.length === 0 || storage.usedBytes <= storage.maximumBytes) return;
++      this.release(held[0]);
++    }
++  }
++}
++
++function changedBytes(frozen: WinFSEntry, live: WinFSEntry | undefined): number {
++  if (frozen.type === 'file') {
++    const same = live !== undefined && live.type === 'file' && live.size === frozen.size && live.mtime.getTime() === frozen.mtime.getTime();
++    return same ? 0 : frozen.size;
++  }
++  let changed = 0;
++  for (const [key, child] of frozen.children) changed += changedBytes(child, live?.children.get(key));
++  return changed;
++}
+diff --git a/src/network/devices/windows/backup/SystemState.ts b/src/network/devices/windows/backup/SystemState.ts
+new file mode 100644
+index 000000000..e4114efb0
+--- /dev/null
++++ b/src/network/devices/windows/backup/SystemState.ts
+@@ -0,0 +1,84 @@
++import { parseRegFile, renderRegFile } from '../WinRegFile';
++import { parseRegistryAddress, type PSRegistryProvider, type RegistryAddress } from '../PSRegistryProvider';
++import type { WindowsGroup, WindowsUser, WindowsUserManager } from '../WindowsUserManager';
++import type { SystemStatePort } from './WindowsImageBackup';
++
++const MACHINE_HIVES = ['HKEY_LOCAL_MACHINE\\SOFTWARE', 'HKEY_LOCAL_MACHINE\\SYSTEM'];
++
++interface SavedAccounts {
++  readonly users: readonly WindowsUser[];
++  readonly groups: readonly WindowsGroup[];
++  readonly passwords: Readonly<Record<string, string>>;
++  readonly nextRelativeId: number;
++}
++
++interface SavedState {
++  readonly hives: readonly string[];
++  readonly accounts: SavedAccounts;
++}
++
++const revived = (user: WindowsUser): WindowsUser => ({
++  ...user,
++  passwordLastSet: new Date(user.passwordLastSet),
++  lastLogon: user.lastLogon === null ? null : new Date(user.lastLogon),
++  lockedUntil: user.lockedUntil === null ? null : new Date(user.lockedUntil),
++  accountExpires: user.accountExpires === null ? null : new Date(user.accountExpires),
++});
++
++export class WindowsSystemState implements SystemStatePort {
++  constructor(private readonly registry: PSRegistryProvider, private readonly accounts: () => WindowsUserManager) {}
++
++  capture(): string {
++    const manager = this.accounts();
++    const users = manager.getAllUsers();
++    const state: SavedState = {
++      hives: MACHINE_HIVES.map(hive => renderRegFile(this.registry, this.addressOf(hive))),
++      accounts: {
++        users,
++        groups: manager.getAllGroups(),
++        passwords: Object.fromEntries(users.map(user => [user.name, manager.getPlaintextPassword(user.name)] as const).filter((held): held is readonly [string, string] => held[1] !== null)),
++        nextRelativeId: manager.nextRelativeId,
++      },
++    };
++    return JSON.stringify(state);
++  }
++
++  restore(saved: string): void {
++    const state = JSON.parse(saved) as SavedState;
++    for (const [index, hive] of MACHINE_HIVES.entries()) this.restoreHive(this.addressOf(hive), state.hives[index]);
++    const manager = this.accounts();
++    const missing = (live: ReadonlyArray<{ name: string }>, held: ReadonlyArray<{ name: string }>): string[] => {
++      const known = new Set(held.map(({ name }) => name.toLowerCase()));
++      return live.map(({ name }) => name).filter(name => !known.has(name.toLowerCase()));
++    };
++    const { users, groups, passwords, nextRelativeId } = state.accounts;
++    manager.restoreAccounts(users.map(revived), groups, {
++      users: missing(manager.getAllUsers(), users), groups: missing(manager.getAllGroups(), groups),
++    }, passwords, nextRelativeId);
++  }
++
++  private addressOf(path: string): RegistryAddress { return parseRegistryAddress(path)!; }
++
++  private restoreHive(hive: RegistryAddress, text: string): void {
++    const keys = parseRegFile(text);
++    if (keys === null) throw new Error('unreadable hive');
++    const held = new Set(keys.map(key => key.path.toLowerCase()));
++    this.dropUnknown(hive, `HKEY_LOCAL_MACHINE\\${hive.segments.join('\\')}`, held);
++    for (const key of keys) {
++      const address = this.addressOf(key.path);
++      this.registry.createKey(address);
++      const names = new Set(key.values.map(value => value.name.toLowerCase()));
++      for (const value of this.registry.keyView(address)?.values ?? []) if (!names.has(value.name.toLowerCase())) this.registry.deleteValue(address, value.name);
++      for (const value of key.values) this.registry.setValue(address, value.name, value.type, value.value);
++    }
++  }
++
++  private dropUnknown(address: RegistryAddress, path: string, held: ReadonlySet<string>): void {
++    for (const name of this.registry.keyView(address)?.subkeys ?? []) {
++      const child: RegistryAddress = { ...address, segments: [...address.segments, name] };
++      const childPath = `${path}\\${name}`;
++      if (held.has(childPath.toLowerCase())) this.dropUnknown(child, childPath, held);
++      else this.registry.deleteKey(child);
++    }
++  }
++}
+diff --git a/src/network/devices/windows/backup/WinVssadmin.ts b/src/network/devices/windows/backup/WinVssadmin.ts
+new file mode 100644
+index 000000000..b797114ee
+--- /dev/null
++++ b/src/network/devices/windows/backup/WinVssadmin.ts
+@@ -0,0 +1,135 @@
++import { formatDotNetDate } from '@/powershell/runtime/dotnetDateFormat';
++import { interfaceGuidFor } from '@/network/devices/host/hardware/HardwareIdentity';
++import { askLine } from '../WinCommandInput';
++import type { WinFileCommandContext } from '../WinFileCommands';
++import type { ShadowCopy, ShadowCopyStore } from './ShadowCopyStore';
++
++export interface VssadminMachine {
++  readonly shadows: ShadowCopyStore;
++  readonly isAdmin: boolean;
++  readonly isServer: boolean;
++  readonly volumes: readonly string[];
++  localTime(ms: number): Date;
++}
++
++const BANNER = 'vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool\n(C) Copyright 2001-2013 Microsoft Corp.\n';
++const NOT_ELEVATED = `Error: You don't have the correct permissions to run this command.  Please run this utility from a command\nwindow that has elevated administrator privileges.`;
++const NOTHING_FOUND = 'No items found that satisfy the query.';
++const PROVIDER = 'Microsoft Software Shadow Copy provider 1.0';
++const PROVIDER_VIEW = `Provider name: '${PROVIDER}'\n   Provider type: System\n   Provider Id: {b5946137-7b9f-4925-af80-51abd60b20d5}\n   Version: 1.0.0.7\n`;
++const FOREIGN_CONTEXT = 'Error: Snapshots were found, but they were outside of your allowed context.  Try removing them with the\nbackup application which created them.';
++
++const HELP: readonly (readonly [string, string])[] = [
++  ['Delete Shadows', 'Delete volume shadow copies'],
++  ['List Providers', 'List registered volume shadow copy providers'],
++  ['List Shadows', 'List existing volume shadow copies'],
++  ['List ShadowStorage', 'List volume shadow copy storage associations'],
++  ['List Volumes', 'List volumes eligible for shadow copies'],
++  ['Resize ShadowStorage', 'Resize a volume shadow copy storage association'],
++];
++
++const DELETE_SYNTAX = 'Delete Shadows /For=ForVolumeSpec [/Oldest] [/Quiet]\nDelete Shadows /Shadow=ShadowId [/Quiet]\nDelete Shadows /All';
++
++const UNITS: Readonly<Record<string, number>> = { B: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3, TB: 1024 ** 4 };
++
++function threeDigits(bytes: number): string {
++  const units = ['bytes', 'KB', 'MB', 'GB', 'TB'];
++  let value = bytes;
++  let unit = 0;
++  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
++  if (unit === 0) return `${value} ${units[0]}`;
++  return `${value.toFixed(value >= 100 ? 0 : value >= 10 ? 1 : 2)} ${units[unit]}`;
++}
++
++export async function cmdVssadmin(ctx: WinFileCommandContext, machine: VssadminMachine, args: string[]): Promise<string> {
++  const refuse = (text: string): string => { ctx.setExitCode(2); return `${BANNER}\n${text}`; };
++  const verb = args.slice(0, 2).join(' ').toLowerCase();
++  if (args.length === 0 || args[0] === '/?') {
++    const listed = machine.isServer ? [['Create Shadow', 'Create a new volume shadow copy'] as const, ...HELP] : HELP;
++    return `${BANNER}\n---- Commands Supported ----\n\n${listed.map(([name, text]) => `${name.padEnd(22)}- ${text}`).join('\n')}\n`;
++  }
++  if (!machine.isAdmin) return refuse(NOT_ELEVATED);
++  const options = new Map<string, string>();
++  for (const word of args.slice(2)) {
++    const parsed = /^\/([a-z]+)(?:=(.*))?$/i.exec(word);
++    if (parsed === null) return refuse('Error: Invalid option value.');
++    options.set(parsed[1].toLowerCase(), parsed[2] ?? '');
++  }
++  const volume = options.has('for') ? /^([a-z]):\\?$/i.exec(options.get('for') ?? '')?.[1].toUpperCase() : undefined;
++  if (options.has('for') && (volume === undefined || !machine.volumes.includes(`${volume}:`))) return refuse('Error: Either the specified volume was not found or it is not a local volume.');
++  const volumeName = (letter: string): string => `\\\\?\\Volume${interfaceGuidFor(ctx.hostname, `volume:${letter}`).toLowerCase()}\\`;
++  const matching = (): ShadowCopy[] => machine.shadows.copies()
++    .filter(shadow => volume === undefined || shadow.volume === `${volume}:`)
++    .filter(shadow => !options.has('shadow') || shadow.id.toLowerCase() === (options.get('shadow') ?? '').toLowerCase());
++
++  switch (verb) {
++    case 'create shadow': {
++      if (!machine.isServer) return refuse('Error: Invalid command.');
++      if (volume === undefined) return refuse('Error: Invalid command.');
++      const shadow = machine.shadows.create(`${volume}:`);
++      if (shadow === null) return refuse('Error: Either the specified volume was not found or it is not a local volume.');
++      return `${BANNER}\nSuccessfully created shadow copy for '${volume}:\\'\n    Shadow Copy ID: ${shadow.id}\n    Shadow Copy Volume Name: ${machine.shadows.devicePathOf(shadow)}\n`;
++    }
++    case 'list shadows': {
++      const found = matching();
++      if (found.length === 0) return `${BANNER}\n${NOTHING_FOUND}\n`;
++      return `${BANNER}\n${found.map(shadow => describe(shadow, machine, volumeName(shadow.volume), ctx.hostname)).join('\n')}`;
++    }
++    case 'list volumes':
++      return `${BANNER}\n${machine.volumes.map(letter => `Volume path: ${letter}\\\n    Volume name: ${volumeName(letter)}`).join('\n')}\n`;
++    case 'list providers':
++      return `${BANNER}\n${PROVIDER_VIEW}`;
++    case 'list shadowstorage': {
++      const held = machine.volumes.filter(letter => (volume === undefined || letter === `${volume}:`) && machine.shadows.copies().some(shadow => shadow.volume === letter));
++      if (held.length === 0) return `${BANNER}\n${NOTHING_FOUND}\n`;
++      return `${BANNER}\n${held.map(letter => {
++        const { usedBytes, maximumBytes, capacityBytes } = machine.shadows.storageOf(letter);
++        const size = (bytes: number): string => `${threeDigits(bytes)} (${Math.floor((bytes * 100) / capacityBytes)}%)`;
++        const name = `(${letter})${volumeName(letter)}`;
++        return `Shadow Copy Storage association\n   For volume: ${name}\n   Shadow Copy Storage volume: ${name}\n   Used Shadow Copy Storage space: ${size(usedBytes)}\n   Allocated Shadow Copy Storage space: ${size(usedBytes)}\n   Maximum Shadow Copy Storage space: ${size(maximumBytes)}\n`;
++      }).join('\n')}`;
++    }
++    case 'resize shadowstorage': {
++      if (volume === undefined || (options.get('on') ?? '').toUpperCase().replace(/\\$/, '') !== `${volume}:`) return refuse('Error: Invalid option value.');
++      const { capacityBytes } = machine.shadows.storageOf(`${volume}:`);
++      const wanted = (options.get('maxsize') ?? 'UNBOUNDED').toUpperCase();
++      const share = /^(\d+)%$/.exec(wanted);
++      const size = /^(\d+)(B|KB|MB|GB|TB)$/.exec(wanted);
++      if (wanted !== 'UNBOUNDED' && share === null && size === null) return refuse('Error: Invalid option value.');
++      machine.shadows.limitStorage(`${volume}:`, wanted === 'UNBOUNDED' ? Number.POSITIVE_INFINITY : share !== null ? Math.floor((capacityBytes * Number(share[1])) / 100) : Number(size![1]) * UNITS[size![2]]);
++      return `${BANNER}\nSuccessfully resized the shadow copy storage association\n`;
++    }
++    case 'delete shadows': {
++      if (volume === undefined && !options.has('all') && !options.has('shadow')) return refuse(`Error: Invalid command.\n\n${DELETE_SYNTAX}`);
++      const found = matching();
++      const visible = found.filter(shadow => shadow.kind === 'ClientAccessible').slice(0, options.has('oldest') ? 1 : undefined);
++      if (found.length === 0) return `${BANNER}\n${NOTHING_FOUND}\n`;
++      if (visible.length === 0) return refuse(FOREIGN_CONTEXT);
++      const output = [BANNER];
++      if (!options.has('quiet')) {
++        const answer = await askLine(ctx, output, `Do you really want to delete ${visible.length} shadow copies (Y/N): [N]? `);
++        if ((answer ?? '').trim().toLowerCase() !== 'y') return output.join('\n');
++      }
++      for (const shadow of visible) machine.shadows.release(shadow);
++      return [...output, ...(options.has('quiet') ? [] : ['', `Successfully deleted ${visible.length} shadow copies.`, ''])].join('\n');
++    }
++    default:
++      return refuse('Error: Invalid command.');
++  }
++}
++
++function describe(shadow: ShadowCopy, machine: VssadminMachine, volumeName: string, hostname: string): string {
++  return [
++    `Contents of shadow copy set ID: ${shadow.setId}`,
++    `   Contained 1 shadow copies at creation time: ${formatDotNetDate(machine.localTime(shadow.createdMs), 'M/d/yyyy h:mm:ss tt')}`,
++    `      Shadow Copy ID: ${shadow.id}`,
++    `         Original Volume: (${shadow.volume})${volumeName}`,
++    `         Shadow Copy Volume: ${machine.shadows.devicePathOf(shadow)}`,
++    `         Originating Machine: ${hostname}`,
++    `         Service Machine: ${hostname}`,
++    `         Provider: '${PROVIDER}'`,
++    `         Type: ${shadow.kind}`,
++    '         Attributes: Persistent, Client-accessible, No auto release, No writers, Differential',
++    '',
++  ].join('\n');
++}
+diff --git a/src/network/devices/windows/backup/WinWbadmin.ts b/src/network/devices/windows/backup/WinWbadmin.ts
+new file mode 100644
+index 000000000..24b971042
+--- /dev/null
++++ b/src/network/devices/windows/backup/WinWbadmin.ts
+@@ -0,0 +1,265 @@
++import { formatDotNetDate } from '@/powershell/runtime/dotnetDateFormat';
++import { askLine } from '../WinCommandInput';
++import type { WinFileCommandContext } from '../WinFileCommands';
++import { driveLetterOf, uncRootOf } from '../windowsPath';
++import { ERROR_ACCESS_DENIED } from '../win32ErrorText';
++import type { ExistingFilePolicy } from './BackupImage';
++import { versionIdentifier, type BackupRequest, type BackupVersion, type WindowsImageBackup } from './WindowsImageBackup';
++
++export interface WbadminMachine {
++  readonly backup: WindowsImageBackup;
++  readonly mayBackUp: boolean;
++  localTime(ms: number): Date;
++  nowMs(): number;
++  requestRestart(): void;
++}
++
++const BANNER = 'wbadmin 1.0 - Backup command-line tool\n(C) Copyright Microsoft Corporation. All rights reserved.\n';
++
++const COMMANDS = `---- Commands Supported ----
++
++START BACKUP              -- Runs a one-time backup.
++GET VERSIONS              -- Lists details of backups that can be recovered
++                              from a specified location.
++GET ITEMS                 -- Lists items contained in a backup.
++GET STATUS                -- Reports the status of the currently running
++                              operation.
++START RECOVERY            -- Runs a recovery.
++START SYSTEMSTATEBACKUP   -- Runs a system state backup.
++START SYSTEMSTATERECOVERY -- Runs a system state recovery.`;
++
++const SYNTAX: Readonly<Record<string, string>> = {
++  'start backup': `Syntax: WBADMIN START BACKUP
++    [-backupTarget:{<BackupTargetLocation> | <TargetNetworkShare>}]
++    [-include:<ItemsToInclude>]
++    [-nonRecurseInclude:<ItemsToInclude>]
++    [-exclude:<ItemsToExclude>]
++    [-nonRecurseExclude:<ItemsToExclude>]
++    [-allCritical]
++    [-systemState]
++    [-noVerify]
++    [-user:<UserName>]
++    [-password:<Password>]
++    [-noInheritAcl]
++    [-vssFull | -vssCopy]
++    [-quiet]`,
++  'get versions': `Syntax: WBADMIN GET VERSIONS
++    [-backupTarget:{<BackupDestinationVolume> | <NetworkSharePath>}]
++    [-machine:<BackupMachineName>]`,
++  'get items': `Syntax: WBADMIN GET ITEMS
++    -version:<VersionIdentifier>
++    [-backupTarget:{<BackupDestinationVolume> | <NetworkSharePath>}]
++    [-machine:<BackupMachineName>]`,
++  'get status': 'Syntax: WBADMIN GET STATUS',
++  'start recovery': `Syntax: WBADMIN START RECOVERY
++    -version:<VersionIdentifier>
++    -items:{<VolumesToRecover> | <AppsToRecover> | <FilesOrFoldersToRecover>}
++    -itemtype:{Volume | App | File}
++    [-backupTarget:{<VolumeHostingBackup> | <NetworkShareHostingBackup>}]
++    [-machine:<BackupMachineName>]
++    [-recoveryTarget:{<TargetVolumeForRecovery> | <TargetPathForRecovery>}]
++    [-recursive]
++    [-overwrite:{Overwrite | CreateCopy | Skip}]
++    [-notRestoreAcl]
++    [-skipBadClusterCheck]
++    [-noRollForward]
++    [-quiet]`,
++  'start systemstatebackup': 'Syntax: WBADMIN START SYSTEMSTATEBACKUP\n    -backupTarget:<VolumeName>\n    [-quiet]',
++  'start systemstaterecovery': `Syntax: WBADMIN START SYSTEMSTATERECOVERY
++    -version:<VersionIdentifier>
++    [-backupTarget:{<VolumeHostingBackup> | <NetworkShareHostingBackup>}]
++    [-machine:<BackupMachineName>]
++    [-quiet]`,
++};
++
++const OPTIONS: Readonly<Record<string, readonly string[]>> = {
++  'start backup': ['backuptarget', 'include', 'exclude', 'allcritical', 'systemstate', 'noverify', 'vssfull', 'vsscopy', 'quiet'],
++  'get versions': ['backuptarget', 'machine'],
++  'get items': ['version', 'backuptarget', 'machine'],
++  'get status': [],
++  'start recovery': ['version', 'items', 'itemtype', 'backuptarget', 'machine', 'recoverytarget', 'recursive', 'overwrite', 'notrestoreacl', 'quiet'],
++  'start systemstatebackup': ['backuptarget', 'quiet'],
++  'start systemstaterecovery': ['version', 'backuptarget', 'machine', 'quiet'],
++};
++
++const NETWORK_NOTE = `Note: The backed up data cannot be securely protected at this destination.
++Backups stored on a remote shared folder might be accessible by other
++people on the network. You should only save your backups to a location
++where you trust the other users who have access to the location or on a
++network that has additional security precautions in place.
++`;
++
++const SYSTEM_WRITERS = ['System Writer', 'Registry Writer', 'COM+ REGDB Writer', 'WMI Writer'];
++
++const POLICIES: Readonly<Record<string, ExistingFilePolicy>> = { overwrite: 'Overwrite', createcopy: 'CreateCopy', skip: 'Skip' };
++
++class Refusal extends Error {}
++
++const commaList = (text: string | undefined): string[] => (text ?? '').split(',').map(part => part.trim()).filter(part => part !== '');
++
++function sizeText(bytes: number): string {
++  const units = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
++  let value = bytes;
++  let unit = 0;
++  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
++  return unit === 0 ? `${value} ${units[0]}` : `${value.toFixed(2)} ${units[unit]}`;
++}
++
++export async function cmdWbadmin(ctx: WinFileCommandContext, machine: WbadminMachine, args: string[]): Promise<string> {
++  const output: string[] = [BANNER];
++  try {
++    await dispatch(ctx, machine, args, output);
++  } catch (refusal) {
++    if (!(refusal instanceof Refusal)) throw refusal;
++    ctx.setExitCode(-1);
++    output.push(`ERROR - ${refusal.message}`);
++  }
++  return output.join('\n');
++}
++
++async function dispatch(ctx: WinFileCommandContext, machine: WbadminMachine, args: string[], output: string[]): Promise<void> {
++  if (args.length === 0) throw new Refusal('Command incomplete. See the list below.\nFor Help for this command, type WBADMIN <command> /?.\n\n' + COMMANDS);
++  if (args[0] === '/?') { output.push(COMMANDS); return; }
++  const verb = args.slice(0, 2).join(' ').toLowerCase();
++  const syntax = SYNTAX[verb];
++  if (syntax === undefined) throw new Refusal(`Command syntax incorrect. Error: ${args[1] ?? args[0]}. See the command\nsyntax below.\n\n${COMMANDS}`);
++  const wrong = (text: string): Refusal => new Refusal(`Command syntax incorrect. Error: ${text}. See the command\nsyntax below.\n\n${syntax}`);
++  const options = new Map<string, string>();
++  for (const word of args.slice(2)) {
++    const parsed = /^[-/]([A-Za-z]+)(?::(.*))?$/s.exec(word);
++    if (parsed === null || !OPTIONS[verb].includes(parsed[1].toLowerCase())) throw wrong(word);
++    options.set(parsed[1].toLowerCase(), (parsed[2] ?? '').replace(/^"(.*)"$/, '$1'));
++  }
++  if (!machine.mayBackUp) throw new Refusal(ERROR_ACCESS_DENIED);
++  const need = (name: string): string => {
++    const value = options.get(name.toLowerCase());
++    if (value === undefined || value === '') throw wrong(`-${name}`);
++    return value;
++  };
++  const agreed = async (question: string): Promise<boolean> => {
++    if (options.has('quiet')) return true;
++    output.push(question);
++    const answer = await askLine(ctx, output, '[Y] Yes [N] No ');
++    return (answer ?? '').trim().toLowerCase().startsWith('y');
++  };
++  const chosen = (): BackupVersion => {
++    const version = machine.backup.find(need('version'), options.get('backuptarget'), options.get('machine'));
++    if (version === null) throw new Refusal('No backup was found.');
++    return version;
++  };
++  const shortTime = (ms: number): string => formatDotNetDate(machine.localTime(ms), 'M/d/yyyy h:mm tt');
++
++  switch (verb) {
++    case 'get versions': {
++      const versions = machine.backup.versions(options.get('backuptarget'), options.get('machine'));
++      if (versions.length === 0) throw new Refusal('No backup was found.\n');
++      for (const version of versions) output.push(describe(version, shortTime(version.createdMs)));
++      return;
++    }
++    case 'get items':
++      output.push(itemsOf(chosen()));
++      return;
++    case 'get status':
++      throw new Refusal('No operation is currently in progress.');
++    case 'start backup':
++    case 'start systemstatebackup': {
++      const target = need('backupTarget');
++      const request: BackupRequest = {
++        target,
++        include: commaList(options.get('include')).map(path => ctx.fs.normalizePath(path, ctx.cwd)).map(path => (path.length === 3 ? path.slice(0, 2) : path)),
++        exclude: commaList(options.get('exclude')).map(path => ctx.fs.normalizePath(path, ctx.cwd)),
++        systemState: options.has('systemstate') || verb === 'start systemstatebackup',
++        bareMetal: options.has('allcritical'),
++      };
++      if (request.include.length === 0 && !request.systemState && !request.bareMetal) throw wrong('-include');
++      if (request.include.includes(`${driveLetterOf(target)}:`)) throw wrong('-backupTarget');
++      await runBackup(machine, request, output, agreed, verb === 'start systemstatebackup', shortTime);
++      return;
++    }
++    case 'start recovery': {
++      if (need('itemtype').toLowerCase() !== 'file') throw wrong(`-itemtype:${options.get('itemtype')}`);
++      const existing = POLICIES[(options.get('overwrite') ?? 'CreateCopy').toLowerCase()];
++      if (existing === undefined) throw wrong(`-overwrite:${options.get('overwrite')}`);
++      await runRecovery(machine, chosen(), commaList(need('items')), {
++        folder: options.has('recoverytarget') ? need('recoveryTarget') : null,
++        recursive: options.has('recursive'), existing, restoreAcl: !options.has('notrestoreacl'),
++      }, output, agreed, shortTime);
++      return;
++    }
++    case 'start systemstaterecovery': {
++      const version = chosen();
++      if (!version.systemState) throw new Refusal('No backup was found.');
++      if (!await agreed('Do you want to start the system state recovery operation?')) return;
++      const refusal = machine.backup.recoverSystemState(version);
++      if (refusal !== null) throw new Refusal(refusal);
++      output.push('A computer restart is required to complete the system state recovery operation.', 'Press [Y] to restart the computer now.');
++      const answer = await askLine(ctx, output, '[Y] Yes ');
++      if ((answer ?? '').trim().toLowerCase().startsWith('y')) machine.requestRestart();
++    }
++  }
++}
++
++function describe(version: BackupVersion, time: string): string {
++  const remote = uncRootOf(version.target) !== null;
++  const kinds = ['Volume(s)', 'File(s)', ...(version.systemState ? ['Application(s)', 'System State'] : []), ...(version.bareMetal ? ['Bare Metal Recovery'] : [])];
++  return [
++    `Backup time: ${time}`,
++    remote ? `Backup location: Network Share labeled ${version.target}` : `Backup target: Fixed Disk labeled ${version.target}`,
++    `Version identifier: ${versionIdentifier(version.createdMs)}`,
++    `Can recover: ${kinds.join(', ')}`,
++    ...(version.snapshotId === undefined ? [] : [`Snapshot ID: ${version.snapshotId}`]),
++    '',
++  ].join('\n');
++}
++
++const itemsOf = (version: BackupVersion): string => version.volumes
++  .map(({ volume, file, selections }) => `Volume ID = {${file.replace(/\.vhdx$/, '')}}\nVolume '', mounted at ${volume}${selections.includes('') ? '' : ' (Selected Files)'}\n`)
++  .join('\n');
++
++async function runBackup(
++  machine: WbadminMachine, request: BackupRequest, output: string[], agreed: (question: string) => Promise<boolean>, stateOnly: boolean, shortTime: (ms: number) => string,
++): Promise<void> {
++  const volumes = [...new Set([...request.include.map(path => `${driveLetterOf(path)}:`), ...(request.bareMetal ? ['C:'] : [])])];
++  const named = volumes.map(volume => `(${volume})${request.include.includes(volume) || (request.bareMetal && volume === 'C:') ? '' : ' (Selected Files)'}`).join(',');
++  if (uncRootOf(request.target) !== null) output.push('', NETWORK_NOTE);
++  output.push('Retrieving volume information...');
++  output.push(stateOnly ? `This will back up the system state from volume(s) (C:) to ${request.target}.` : `This will back up ${[named, ...(request.systemState ? ['System State'] : [])].filter(Boolean).join(',')} to ${request.target}.`);
++  if (!await agreed('Do you want to start the backup operation?')) return;
++  const done = machine.backup.run(request);
++  if (typeof done === 'string') throw new Refusal(done);
++  if (!stateOnly) output.push(`The backup operation to ${request.target} is starting.`);
++  output.push('Creating a shadow copy of the volumes specified for backup...');
++  if (request.systemState) output.push(...SYSTEM_WRITERS.map(writer => `The backup of files reported by '${writer}' is complete.`));
++  for (const volume of volumes) {
++    if (request.include.includes(volume)) output.push(`Creating a backup of volume (${volume}), copied (100%).`);
++    else output.push(`Please wait while files to backup for volume (${volume}) are identified.`, 'This might take several minutes.', 'Scanning the file system...', `Found (${done.files}) files.`, `Creating a backup of volume (${volume}), copied (100%).`);
++  }
++  output.push('Summary of the backup operation:', '------------------', '', 'The backup operation successfully completed.');
++  if (request.systemState) output.push(`The backup of the system state successfully completed [${shortTime(done.version.createdMs)}].`);
++  output.push(...volumes.map(volume => `The backup of volume (${volume}) completed successfully.`));
++  output.push('Log of files successfully backed up:', done.log, '');
++}
++
++async function runRecovery(
++  machine: WbadminMachine, version: BackupVersion, items: readonly string[],
++  options: { folder: string | null; recursive: boolean; existing: ExistingFilePolicy; restoreAcl: boolean },
++  output: string[], agreed: (question: string) => Promise<boolean>, shortTime: (ms: number) => string,
++): Promise<void> {
++  const parent = items[0].slice(0, Math.max(3, items[0].lastIndexOf('\\')));
++  const folder = options.folder ?? parent;
++  const shown = `${folder.replace(/\\+$/, '')}\\`;
++  output.push('Retrieving volume information...', `You have chosen to recover the file(s) ${items.join(', ')} from the`, `backup created on ${shortTime(version.createdMs)} to ${folder}.`);
++  if (!await agreed('Do you want to continue?')) return;
++  const done = machine.backup.recover(version, items, options.folder, {
++    recursive: options.recursive, existing: options.existing, restoreAcl: options.restoreAcl,
++    copyPrefix: `${formatDotNetDate(machine.localTime(machine.nowMs()), 'yyyy-MM-dd HH-mm')} Copy of`,
++  });
++  if (typeof done === 'string') throw new Refusal(done);
++  output.push('Preparing to recover files...', '');
++  output.push(...items.map(item => `Successfully recovered ${item} to ${shown}.`));
++  output.push(...done.failed.map(({ path, error }) => `${path}: ${error}`));
++  output.push('The recovery operation completed.', 'Summary of the recovery operation:', '--------------------', '');
++  output.push(...items.map(item => `Recovery of ${item} to ${shown} successfully completed.`));
++  output.push(`Total bytes recovered: ${sizeText(done.bytes)}`, `Total files recovered: ${done.recovered.length}`, `Total files failed: ${done.failed.length}`, '');
++  output.push('Log of files successfully recovered:', done.log, '');
++}
+diff --git a/src/network/devices/windows/backup/WindowsImageBackup.ts b/src/network/devices/windows/backup/WindowsImageBackup.ts
+new file mode 100644
+index 000000000..2802df367
+--- /dev/null
++++ b/src/network/devices/windows/backup/WindowsImageBackup.ts
+@@ -0,0 +1,192 @@
++import { newGuid } from '@/powershell/runtime/newGuid';
++import { formatDotNetDate } from '@/powershell/runtime/dotnetDateFormat';
++import { driveLetterOf, uncRootOf } from '../windowsPath';
++import { ERROR_FILE_CORRUPT, ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND } from '../win32ErrorText';
++import type { WindowsFileSystem } from '../WindowsFileSystem';
++import { nodeAt, packImage, recoverNode, selectedImageOf, unpackImage, type ImageNode, type RecoveryOptions, type RecoveryTally } from './BackupImage';
++import type { ShadowCopyStore } from './ShadowCopyStore';
++
++const IMAGE_FOLDER = 'WindowsImageBackup';
++const LOCAL_CATALOG = 'C:\\System Volume Information\\WindowsImageBackup\\Catalog\\GlobalCatalog';
++const LOG_FOLDER = 'C:\\Windows\\Logs\\WindowsServerBackup';
++const SYSTEM_STATE_FILE = 'SystemState.xml';
++const NEVER_BACKED_UP = ['system volume information', '$recycle.bin', 'windowsimagebackup', 'pagefile.sys', 'hiberfil.sys'];
++
++export interface BackupVersion {
++  readonly createdMs: number;
++  readonly machine: string;
++  readonly target: string;
++  readonly folder: string;
++  readonly snapshotId?: string;
++  readonly volumes: readonly { readonly volume: string; readonly file: string; readonly selections: readonly string[] }[];
++  readonly systemState: boolean;
++  readonly bareMetal: boolean;
++}
++
++export interface SystemStatePort {
++  capture(): string;
++  restore(state: string): void;
++}
++
++export interface BackupHost {
++  readonly fs: WindowsFileSystem;
++  readonly shadows: ShadowCopyStore;
++  readonly systemState: SystemStatePort;
++  hostname(): string;
++  nowMs(): number;
++}
++
++export interface BackupRequest {
++  readonly target: string;
++  readonly include: readonly string[];
++  readonly exclude: readonly string[];
++  readonly systemState: boolean;
++  readonly bareMetal: boolean;
++}
++
++export interface BackupOutcome {
++  readonly version: BackupVersion;
++  readonly log: string;
++  readonly files: number;
++}
++
++const utc = (ms: number): Date => {
++  const instant = new Date(ms);
++  return new Date(instant.getUTCFullYear(), instant.getUTCMonth(), instant.getUTCDate(), instant.getUTCHours(), instant.getUTCMinutes(), instant.getUTCSeconds());
++};
++
++export const versionIdentifier = (ms: number): string => formatDotNetDate(utc(ms), 'MM/dd/yyyy-HH:mm');
++
++const isRemoteTarget = (target: string): boolean => uncRootOf(target) !== null;
++const targetRoot = (target: string): string => target.replace(/\\+$/, '');
++const relativeOf = (path: string): string => path.slice(3).replace(/\\+$/, '');
++
++const countFiles = (node: ImageNode): number => (node.type === 'file' ? 1 : (node.children ?? []).reduce((sum, child) => sum + countFiles(child), 0));
++
++const matcher = (pattern: string): ((path: string) => boolean) => {
++  const key = pattern.toLowerCase();
++  if (!key.includes('*')) return path => path === key || path.startsWith(`${key}\\`);
++  const expression = new RegExp(`^${key.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^\\\\]*')}$`);
++  return path => expression.test(path);
++};
++
++export class WindowsImageBackup {
++  constructor(private readonly host: BackupHost) {}
++
++  versions(target?: string, machine: string = this.host.hostname()): readonly BackupVersion[] {
++    if (target === undefined) return this.readCatalog(LOCAL_CATALOG);
++    return this.readCatalog(this.catalogOf(target, machine)).map(version => this.relocated(version, target));
++  }
++
++  find(identifier: string, target?: string, machine?: string): BackupVersion | null {
++    return [...this.versions(target, machine)].reverse().find(version => versionIdentifier(version.createdMs) === identifier) ?? null;
++  }
++
++  run(request: BackupRequest): BackupOutcome | string {
++    const { fs, shadows } = this.host;
++    const root = targetRoot(request.target);
++    if (!fs.isDirectory(isRemoteTarget(root) ? root : `${root}\\`)) return ERROR_PATH_NOT_FOUND;
++    const missing = request.include.find(path => !fs.exists(path.length === 2 ? `${path}\\` : path) && !path.includes('*'));
++    if (missing !== undefined) return ERROR_FILE_NOT_FOUND;
++    const createdMs = this.host.nowMs();
++    const volumes = [...new Set([...request.include.map(path => `${driveLetterOf(path)}:`), ...(request.bareMetal || request.systemState ? ['C:'] : [])])];
++    const home = `${root}\\${IMAGE_FOLDER}\\${this.host.hostname()}`;
++    const folder = `Backup ${formatDotNetDate(utc(createdMs), 'yyyy-MM-dd HHmmss')}`;
++    return fs.withoutInspection(() => {
++      if (isRemoteTarget(root)) for (const stale of fs.listDirectory(home)) if (stale.name.startsWith('Backup ')) fs.rmdirRecursive(`${home}\\${stale.name}`);
++      const made = fs.mkdirp(`${home}\\${folder}`);
++      if (!made.ok) return made.error ?? ERROR_PATH_NOT_FOUND;
++      const written: Array<BackupVersion['volumes'][number]> = [];
++      let files = 0;
++      for (const volume of volumes) {
++        const shadow = shadows.create(volume, 'ApplicationRollback');
++        if (shadow === null) return ERROR_PATH_NOT_FOUND;
++        const selections = request.bareMetal && volume === 'C:' ? [''] : request.include.filter(path => driveLetterOf(path) === volume[0]).map(relativeOf);
++        const excluded = [...NEVER_BACKED_UP, ...request.exclude.filter(path => driveLetterOf(path) === volume[0]).map(relativeOf)].map(matcher);
++        const image = selectedImageOf(shadow.root, selections, relative => excluded.some(matches => matches(relative.toLowerCase())));
++        shadows.release(shadow);
++        const file = `${newGuid()}.vhdx`;
++        const stored = fs.createFile(`${home}\\${folder}\\${file}`, packImage(volume, image));
++        if (!stored.ok) return stored.error ?? ERROR_PATH_NOT_FOUND;
++        files += countFiles(image);
++        written.push({ volume, file, selections });
++      }
++      if (request.systemState || request.bareMetal) fs.createFile(`${home}\\${folder}\\${SYSTEM_STATE_FILE}`, this.host.systemState.capture());
++      const version: BackupVersion = {
++        createdMs, machine: this.host.hostname(), target: root, folder: `${home}\\${folder}`, volumes: written,
++        ...(isRemoteTarget(root) ? {} : { snapshotId: `{${newGuid()}}` }),
++        systemState: request.systemState || request.bareMetal, bareMetal: request.bareMetal,
++      };
++      const others = this.versions().filter(held => !(isRemoteTarget(root) && held.target.toLowerCase() === root.toLowerCase()));
++      this.writeCatalog(LOCAL_CATALOG, [...others, version]);
++      this.writeCatalog(this.catalogOf(root, this.host.hostname()), isRemoteTarget(root) ? [version] : [...this.versions(root), version]);
++      return { version, files, log: this.writeLog('Backup', createdMs, written.flatMap(({ volume, selections }) => selections.map(path => `${volume}\\${path}`))) };
++    });
++  }
++
++  recover(version: BackupVersion, items: readonly string[], folder: string | null, options: RecoveryOptions): (RecoveryTally & { readonly log: string }) | string {
++    const { fs } = this.host;
++    const tally: RecoveryTally = { recovered: [], failed: [], bytes: 0 };
++    const refusal = fs.withoutInspection(() => {
++      for (const item of items) {
++        const volume = `${driveLetterOf(item)}:`;
++        const stored = version.volumes.find(held => held.volume === volume);
++        if (stored === undefined) return ERROR_FILE_NOT_FOUND;
++        const read = fs.readFile(`${version.folder}\\${stored.file}`);
++        if (!read.ok) return read.error ?? ERROR_FILE_NOT_FOUND;
++        const image = unpackImage(read.content ?? '');
++        if (image === null) return ERROR_FILE_CORRUPT;
++        const node = nodeAt(image.root, relativeOf(item));
++        if (node === null) return ERROR_FILE_NOT_FOUND;
++        recoverNode(fs, node, folder ?? item.slice(0, Math.max(3, item.lastIndexOf('\\'))), options, tally);
++      }
++      return null;
++    });
++    if (refusal !== null) return refusal;
++    return { ...tally, log: this.writeLog('FileRestore', this.host.nowMs(), tally.recovered) };
++  }
++
++  recoverSystemState(version: BackupVersion): string | null {
++    const read = this.host.fs.withoutInspection(() => this.host.fs.readFile(`${version.folder}\\${SYSTEM_STATE_FILE}`));
++    if (!read.ok) return read.error ?? ERROR_FILE_NOT_FOUND;
++    try {
++      this.host.systemState.restore(read.content ?? '');
++      return null;
++    } catch {
++      return ERROR_FILE_CORRUPT;
++    }
++  }
++
++  private catalogOf(target: string, machine: string): string {
++    return `${targetRoot(target)}\\${IMAGE_FOLDER}\\${machine}\\Catalog\\GlobalCatalog`;
++  }
++
++  private relocated(version: BackupVersion, target: string): BackupVersion {
++    const root = targetRoot(target);
++    return { ...version, target: root, folder: `${root}\\${IMAGE_FOLDER}\\${version.machine}\\${version.folder.slice(version.folder.lastIndexOf('\\') + 1)}` };
++  }
++
++  private readCatalog(path: string): readonly BackupVersion[] {
++    const { fs } = this.host;
++    const read = fs.withoutInspection(() => fs.readFile(path));
++    if (!read.ok) return [];
++    try {
++      return JSON.parse(read.content ?? '[]') as BackupVersion[];
++    } catch {
++      return [];
++    }
++  }
++
++  private writeCatalog(path: string, versions: readonly BackupVersion[]): void {
++    const { fs } = this.host;
++    fs.mkdirp(path.slice(0, path.lastIndexOf('\\')));
++    fs.createFile(path, JSON.stringify(versions));
++  }
++
++  private writeLog(kind: string, ms: number, paths: readonly string[]): string {
++    const path = `${LOG_FOLDER}\\${kind}-${formatDotNetDate(utc(ms), 'dd-MM-yyyy_HH-mm-ss')}.log`;
++    this.host.fs.mkdirp(LOG_FOLDER);
++    this.host.fs.createFile(path, `${paths.join('\r\n')}\r\n`);
++    return path;
++  }
++}
+diff --git a/src/network/devices/windows/server/featureCatalog.ts b/src/network/devices/windows/server/featureCatalog.ts
+index 8c59ccaf1..0d9ee3fdc 100644
+--- a/src/network/devices/windows/server/featureCatalog.ts
++++ b/src/network/devices/windows/server/featureCatalog.ts
+@@ -74,6 +74,13 @@ export const WINDOWS_FEATURE_CATALOG: readonly WindowsFeatureDef[] = [
+     featureType: 'Role',
+     services: ['IAS'], psModule: 'NPS',
+   },
++  {
++    name: 'Windows-Server-Backup', displayName: 'Windows Server Backup',
++    featureType: 'Feature',
++    services: ['wbengine'], psModule: 'WindowsServerBackup',
++    images: { wbengine: 'C:\\Windows\\System32\\wbengine.exe' },
++    serviceDisplayNames: { wbengine: 'Block Level Backup Engine Service' },
++  },
+   {
+     name: 'Web-Server', displayName: 'Web Server (IIS)',
+     featureType: 'Role',
+diff --git a/src/network/devices/windows/win32ErrorText.ts b/src/network/devices/windows/win32ErrorText.ts
+index 7b4de544c..d41b44edb 100644
+--- a/src/network/devices/windows/win32ErrorText.ts
++++ b/src/network/devices/windows/win32ErrorText.ts
+@@ -11,5 +11,7 @@ export const ERROR_INVALID_PARAMETER = 'The parameter is incorrect.';
+ export const ERROR_NOT_SUPPORTED = 'The request is not supported.';
+ export const ERROR_BAD_NETPATH = 'The network path was not found.';
+ export const CMD_UNC_CURRENT_DIRECTORY = 'CMD does not support UNC paths as current directories.';
++export const ERROR_WRITE_PROTECT = 'The media is write protected.';
++export const ERROR_FILE_CORRUPT = 'The file or directory is corrupted and unreadable.';
+ export const ERROR_NOT_SAME_DEVICE = 'The system cannot move the file to a different disk drive.';
+ export const ERROR_DUPLICATE_NAME = 'A duplicate file name exists, or the file cannot be found.';
+diff --git a/src/network/smb/SmbclientRun.ts b/src/network/smb/SmbclientRun.ts
+index 8baeaa3d6..a97d08433 100644
+--- a/src/network/smb/SmbclientRun.ts
++++ b/src/network/smb/SmbclientRun.ts
+@@ -16,6 +16,9 @@ export interface SmbclientHost {
+   connect(ip: string, share: string, username: string, password: string, transport: SmbclientTransport): { ok: boolean; connection?: SmbConnection } & SmbclientFailure;
+   readLocal(path: string): { content: string; size: number } | null;
+   writeLocal(path: string, content: string): boolean;
++  isLocalDirectory(path: string): boolean;
++  makeLocalDirectory(path: string): boolean;
++  resolveLocal(directory: string, path: string): string;
+   nowMs(): number;
+ }
+ 
+@@ -27,6 +30,7 @@ interface ParsedSmbclient {
+   user: string;
+   password: string | null;
+   noPass: boolean;
++  credentialsFile: string | null;
+   commands: string | null;
+   ip: string | null;
+   grepable: boolean;
+@@ -50,7 +54,7 @@ function invalidOption(option: string, reason: string): string {
+ 
+ function parse(args: string[]): ParsedSmbclient | string {
+   const parsed: ParsedSmbclient = {
+-    list: null, service: null, user: 'root', password: null, noPass: false, commands: null, ip: null, grepable: false,
++    list: null, service: null, user: 'root', password: null, noPass: false, credentialsFile: null, commands: null, ip: null, grepable: false,
+     minProtocol: SAMBA_CLIENT_MIN_PROTOCOL, maxProtocol: SAMBA_CLIENT_MAX_PROTOCOL, encrypt: false, sign: false, ntlmV1: false, port: 0, directory: null, warnings: [],
+   };
+   const positional: string[] = [];
+@@ -69,6 +73,9 @@ function parse(args: string[]): ParsedSmbclient | string {
+     else if (arg === '-U' || arg === '--user') applyUser(parsed, value() ?? '');
+     else if (arg.startsWith('--user=')) applyUser(parsed, arg.slice(7));
+     else if (arg.startsWith('-U') && arg.length > 2) applyUser(parsed, arg.slice(2));
++    else if (arg === '-A' || arg === '--authentication-file') parsed.credentialsFile = value();
++    else if (arg.startsWith('--authentication-file=')) parsed.credentialsFile = arg.slice(22);
++    else if (arg.startsWith('-A') && arg.length > 2) parsed.credentialsFile = arg.slice(2);
+     else if (arg === '-m' || arg === '--max-protocol') setProtocol(parsed, 'client max protocol', value() ?? '');
+     else if (arg.startsWith('--max-protocol=')) setProtocol(parsed, 'client max protocol', arg.slice(15));
+     else if (arg.startsWith('-m') && arg.length > 2) setProtocol(parsed, 'client max protocol', arg.slice(2));
+@@ -155,6 +162,21 @@ function applyUser(parsed: ParsedSmbclient, text: string): void {
+   }
+ }
+ 
++function applyCredentials(parsed: ParsedSmbclient, text: string): void {
++  let password: string | null = null;
++  let username: string | null = null;
++  for (const line of text.split('\n')) {
++    const equals = line.indexOf('=');
++    if (equals === -1) continue;
++    const value = line.slice(equals + 1).replace(/^[ \t]+/, '');
++    const name = line.slice(0, equals).trim().toLowerCase();
++    if (name === 'password') password = value;
++    else if (name === 'username') username = value;
++  }
++  if (password !== null) parsed.password = password;
++  if (username !== null) applyUser(parsed, username);
++}
++
+ function serviceParts(service: string): { host: string; share: string } | null {
+   const match = /^(?:\/\/|\\\\)([^/\\]+)[/\\]([^/\\]+)$/.exec(service);
+   return match === null ? null : { host: match[1], share: match[2] };
+@@ -222,6 +244,11 @@ function rate(bytes: number, elapsedMs: number, average: boolean): string {
+ export async function runSmbclient(host: SmbclientHost, args: string[]): Promise<SmbclientOutcome> {
+   const parsed = parse(args);
+   if (typeof parsed === 'string') return { output: parsed, exitCode: 1 };
++  if (parsed.credentialsFile !== null) {
++    const file = host.readLocal(parsed.credentialsFile);
++    if (file === null) return { output: 'ERROR: Unable to open credentials file!\nFailed to set parse authentication file!', exitCode: 1 };
++    applyCredentials(parsed, file.content);
++  }
+   const outcome = await runParsed(host, parsed);
+   if (parsed.warnings.length === 0) return outcome;
+   return { output: [...parsed.warnings, outcome.output].filter((line) => line !== '').join('\n'), exitCode: outcome.exitCode };
+@@ -285,10 +312,55 @@ async function listShares(host: SmbclientHost, parsed: ParsedSmbclient, name: st
+   return { output: [...lines, ...workgroup].join('\n'), exitCode: 0 };
+ }
+ 
++const maskPattern = (mask: string): RegExp =>
++  new RegExp(`^${mask.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`, 'i');
++
+ function shellSession(host: SmbclientHost, connection: SmbConnection, share: string, script: string | null): SmbclientOutcome {
+   const out: string[] = [];
+   let directory = '\\';
++  let localDirectory = '';
++  let recurse = false;
++  let prompt = true;
+   let exitCode = 0;
++  const received = { bytes: 0, elapsedMs: 0 };
++  const localPath = (path: string): string => host.resolveLocal(localDirectory, path);
++
++  const download = (remote: string, local: string): boolean => {
++    const started = host.nowMs();
++    const result = connection.read(wire(remote));
++    const elapsed = host.nowMs() - started;
++    if (!result.ok || result.content === undefined) { out.push(`${ntStatusOf(result.error)} opening remote file ${remote}`); return false; }
++    if (!host.writeLocal(localPath(local), result.content)) { out.push(`Error opening local file ${local}`); return false; }
++    received.bytes += result.content.length;
++    received.elapsedMs += elapsed;
++    out.push(`getting file ${remote} of size ${result.content.length} as ${local} (${rate(result.content.length, elapsed, false)} KiloBytes/sec) (average ${rate(received.bytes, received.elapsedMs, true)} KiloBytes/sec)`);
++    return true;
++  };
++
++  const downloadMatching = (mask: string): boolean => {
++    const inside = directory === '\\' ? 1 : directory.length + 1;
++    const queue = [remotePath(directory, mask)];
++    let complete = true;
++    for (let position = 0; position < queue.length; position++) {
++      const cut = queue[position].lastIndexOf('\\');
++      const folder = queue[position].slice(0, cut);
++      const listed = connection.list(wire(folder));
++      if (!listed.ok || listed.entries === undefined) { out.push(`${ntStatusOf(listed.error)} listing ${queue[position]}`); complete = false; continue; }
++      const pattern = maskPattern(queue[position].slice(cut + 1));
++      const matching = listed.entries.filter((entry) => pattern.test(entry.name) && (recurse || !entry.isDirectory));
++      if (matching.length === 0 && position === 0) { out.push(`NT_STATUS_NO_SUCH_FILE listing ${queue[position]}`); complete = false; }
++      for (const entry of matching) {
++        const remote = `${folder}\\${entry.name}`;
++        const local = remote.slice(inside).replace(/\\/g, '/');
++        if (entry.isDirectory) queue.push(`${remote}\\*`);
++        if (prompt) { out.push(`Get ${entry.isDirectory ? 'directory' : 'file'} ${entry.name}? `); continue; }
++        if (entry.isDirectory) host.makeLocalDirectory(localPath(local));
++        else download(remote, local);
++      }
++    }
++    return complete;
++  };
++
+   if (script === null) return { output: `Try "help" to get a list of possible commands.`, exitCode: 0 };
+   for (const line of splitCommands(script)) {
+     const [verb, ...rest] = tokens(line);
+@@ -316,7 +388,7 @@ function shellSession(host: SmbclientHost, connection: SmbConnection, share: str
+         const mask = rest[0] ?? '*';
+         const listed = connection.list(wire(directory));
+         if (!listed.ok || listed.entries === undefined) { out.push(`${remotePath(directory, mask)} ${ntStatusOf(listed.error)}`); exitCode = 1; break; }
+-        const pattern = new RegExp(`^${mask.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`, 'i');
++        const pattern = maskPattern(mask);
+         const entries = [{ name: '.', isDirectory: true, size: 0, modified: host.nowMs(), created: host.nowMs(), attributes: [] } as SmbListEntry,
+           { name: '..', isDirectory: true, size: 0, modified: host.nowMs(), created: host.nowMs(), attributes: [] } as SmbListEntry, ...listed.entries]
+           .filter((entry) => pattern.test(entry.name));
+@@ -349,7 +421,7 @@ function shellSession(host: SmbclientHost, connection: SmbConnection, share: str
+       }
+       case 'put': {
+         const local = rest[0] ?? '';
+-        const localFile = host.readLocal(local);
++        const localFile = host.readLocal(localPath(local));
+         if (localFile === null) { out.push(`${local} does not exist`); exitCode = 1; break; }
+         const remote = remotePath(directory, rest[1] ?? local.split('/').pop() ?? local);
+         const started = host.nowMs();
+@@ -361,13 +433,23 @@ function shellSession(host: SmbclientHost, connection: SmbConnection, share: str
+       }
+       case 'get': {
+         const remote = remotePath(directory, rest[0] ?? '');
+-        const started = host.nowMs();
+-        const result = connection.read(wire(remote));
+-        const elapsed = host.nowMs() - started;
+-        if (!result.ok || result.content === undefined) { out.push(`${ntStatusOf(result.error)} opening remote file ${remote}`); exitCode = 1; break; }
+-        const local = rest[1] ?? remote.split('\\').pop() ?? remote;
+-        if (!host.writeLocal(local, result.content)) { out.push(`Error opening local file ${local}`); exitCode = 1; break; }
+-        out.push(`getting file ${remote} of size ${result.content.length} as ${local} (${rate(result.content.length, elapsed, false)} KiloBytes/sec) (average ${rate(result.content.length, elapsed, true)} KiloBytes/sec)`);
++        if (!download(remote, rest[1] ?? remote.split('\\').pop() ?? remote)) exitCode = 1;
++        break;
++      }
++      case 'mget':
++        for (const mask of rest.length === 0 ? ['*'] : rest) if (!downloadMatching(mask)) exitCode = 1;
++        break;
++      case 'recurse':
++        recurse = !recurse;
++        break;
++      case 'prompt':
++        prompt = !prompt;
++        break;
++      case 'lcd': {
++        if (rest.length === 0) break;
++        const target = localPath(rest[0]);
++        if (host.isLocalDirectory(target)) localDirectory = target;
++        else out.push(`chdir to ${rest[0]} failed (No such file or directory)`);
+         break;
+       }
+       default:
+diff --git a/src/powershell/runtime/PSRuntime.ts b/src/powershell/runtime/PSRuntime.ts
+index 4fb8e8be8..1d18379c4 100644
+--- a/src/powershell/runtime/PSRuntime.ts
++++ b/src/powershell/runtime/PSRuntime.ts
+@@ -3619,8 +3619,12 @@ export class PSRuntime {
+       const next = sequence[index + 1]?.position?.offset ?? node.span?.end;
+       if (item.type === 'CommandParameter') {
+         const parameter = item as PSCommandParameter;
+-        argv.push(`-${parameter.text ?? parameter.name}`);
+-        if (parameter.value !== null) argv.push(...this.nativeWords(node, parameter.value, parameterValues.get(parameter) ?? null, next));
++        const name = `-${parameter.text ?? parameter.name}`;
++        const words = parameter.value === null ? [] : this.nativeWords(node, parameter.value, parameterValues.get(parameter) ?? null, next);
++        const after = (parameter.position?.offset ?? 0) + name.length;
++        const switchWord = node.span?.source[after] === ':' ? `${name}:` : name;
++        const attached = switchWord !== name && words.length > 0 && parameter.value?.position?.offset === after + 1;
++        argv.push(...(attached ? [`${switchWord}${words[0]}`, ...words.slice(1)] : [switchWord, ...words]));
+         continue;
+       }
+       const span = spans[argumentIndex++] ?? 0;
+diff --git a/src/store/topologySerializer.ts b/src/store/topologySerializer.ts
+index 2ba7c0c40..5cf10a26f 100644
+--- a/src/store/topologySerializer.ts
++++ b/src/store/topologySerializer.ts
+@@ -741,7 +741,7 @@ function captureWindowsFiles(device: WindowsPC, twin: WindowsPC): TopologyFileEx
+   const fs = device.getFileSystem();
+   const pristine = twin.getFileSystem();
+   const out: TopologyFileExport[] = [];
+-  for (const dir of fs.listDirectoryRecursive('C:\\')) {
++  for (const dir of fs.listDrives().flatMap((letter) => fs.listDirectoryRecursive(`${letter}\\`))) {
+     for (const e of dir.entries) {
+       if (e.entry.type !== 'file') continue;
+       const path = dir.path.endsWith('\\') ? dir.path + e.name : `${dir.path}\\${e.name}`;
+@@ -760,7 +760,8 @@ function captureWindowsFiles(device: WindowsPC, twin: WindowsPC): TopologyFileEx
+ function captureWindowsRemovals(device: WindowsPC, twin: WindowsPC): string[] {
+   const fs = device.getFileSystem();
+   const missing: string[] = [];
+-  for (const dir of twin.getFileSystem().listDirectoryRecursive('C:\\')) {
++  const pristine = twin.getFileSystem();
++  for (const dir of pristine.listDrives().flatMap((letter) => pristine.listDirectoryRecursive(`${letter}\\`))) {
+     for (const e of dir.entries) {
+       const path = dir.path.endsWith('\\') ? dir.path + e.name : `${dir.path}\\${e.name}`;
+       if (isCapturableWindowsPath(path) && !fs.exists(path)) missing.push(path);
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/35-sauvegarder.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/35-sauvegarder.md
+new file mode 100644
+index 000000000..8283bde67
+--- /dev/null
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/35-sauvegarder.md
+@@ -0,0 +1,184 @@
++# Partie 9 : Le jour où tout brûle {.part}
++
++::: part-intro
++Les défauts du premier état des lieux corrigés, un domaine en ordre, des journaux lus chaque matin. Reste une question que le patron n'a jamais posée, parce qu'il croit connaître la réponse : « Et si on perdait tout ? » Cette partie y répond en trois temps. On fabrique une copie, on prouve qu'elle sert à quelque chose, puis on la joue pour de vrai, un matin où plus un fichier ne s'ouvre. 
++
++Laboratoire de départ : le vôtre, dans l'état où la partie précédente l'a laissé.
++:::
++
++## Sauvegarder
++
++Dans le placard, à côté de `SRV-ARPEGE`, il y a une machine que nous croisons depuis le premier jour sans jamais lui avoir demandé son métier : `SRV-SAUVEGARDE`. Son nom promet beaucoup. Nous y avons rangé des journaux. Des sauvegardes, il n'y en a aucune.
++
++::: question
++Le cabinet a une machine qui s'appelle « sauvegarde ». Que manque-t-il pour avoir une sauvegarde ?
++:::
++
++Une copie, d'abord. Puis une copie *récente*. Puis une copie que l'incendie, le voleur ou le pirate n'atteint pas en même temps que l'original. Ce chapitre s'occupe des trois.
++
++### Qu'est-ce qui nous manquerait ?
++
++On ne sauvegarde pas « le serveur ». On sauvegarde ce qu'on ne saurait pas refabriquer. Faisons le tour :
++
++{{step:ch35-inventaire}}
++
++- `C:\Compta` : le travail de Marie et de Sophie. Personne ne peut le réinventer. C'est la première urgence ;
++- `C:\Administration` : nos scripts et nos états de référence. Des heures de travail, et la mémoire de ce livre ;
++- les comptes, les droits, les services, le registre : ce que Windows appelle l'**état du système** (*system state*). On pourrait tout refaire à la main. En une semaine, en oubliant la moitié.
++
++Windows lui-même, en revanche, se réinstalle. L'économiser rend la copie plus petite, donc plus rapide, donc plus fréquente.
++
++Deux questions à poser au patron, dans ses mots à lui :
++
++1. « Combien de travail acceptez-vous de refaire ? » Une journée. C'est l'âge maximal de la dernière copie, le **RPO** des documents techniques.
++2. « Combien de temps le cabinet peut-il attendre ? » Une demi-journée. C'est la durée maximale de la remise en route, le **RTO**.
++
++Ces deux chiffres décident de tout le reste. Une copie par nuit suffit ; et nous mesurerons la remise en route au chapitre suivant.
++
++### L'outil de la maison
++
++Windows Server a son propre outil de sauvegarde. Il n'est pas installé :
++
++{{step:ch35-absent}}
++
++Comme toute fonctionnalité, il s'ajoute :
++
++{{step:ch35-installer}}
++
++`No backup was found` : la phrase la plus honnête de ce serveur depuis dix ans.
++
++L'outil s'appelle `wbadmin`. Il existe aussi en version fenêtres (*Sauvegarde Windows Server*, dans les outils d'administration), qui fait la même chose avec plus de clics.
++
++### La première copie
++
++{{step:ch35-premiere}}
++
++Lisons la commande :
++
++- `-backupTarget:D:` : la destination, le second disque ;
++- `-include:` : les dossiers à prendre, séparés par une virgule. Les guillemets sont pour PowerShell, qui sinon couperait à la virgule ;
++- `-systemState` : l'état du système en plus ;
++- `-quiet` : ne pas demander confirmation.
++
++::: info
++Une ligne mérite qu'on s'y arrête : « *Creating a shadow copy of the volumes* ». Pendant la copie, Sophie continue de taper. Si l'outil lisait les fichiers un par un, il attraperait une moitié d'avant et une moitié d'après. Windows fige donc une **photo** du disque et copie la photo. Nous nous servirons directement de ces photos au chapitre suivant.
++:::
++
++Que possède-t-on maintenant ?
++
++{{step:ch35-versions}}
++
++Trois lignes à savoir lire. `Version identifier` est le nom de cette copie : il faudra le donner pour restaurer. `Can recover` dit ce qu'elle contient. `Backup target` dit où elle est.
++
++{{step:ch35-disque}}
++
++Un dossier par machine, un dossier par date, et dedans un disque virtuel (`.vhdx`). Tout tient dans `D:\WindowsImageBackup`.
++
++### Trois, deux, un
++
++::: question
++La copie est sur `D:`. Quels accidents survit-elle ?
++:::
++
++| Accident | La copie sur `D:` |
++|:---|:---|
++| Marie efface un fichier | sauvée |
++| Le disque `C:` meurt | sauvée |
++| Le serveur brûle, ou on le vole | perdue avec lui |
++| Un pirate administrateur efface tout | perdue avec le reste |
++
++`D:` est dans la même boîte que `C:`. C'est une photocopie rangée dans le même tiroir que l'original.
++
++La règle du métier tient en trois chiffres, **3-2-1** :
++
++- **3** exemplaires des données (l'original et deux copies) ;
++- **2** supports différents ;
++- **1** exemplaire ailleurs, hors de portée.
++
++Nous avons l'original et une copie. Il manque la troisième, et c'est la plus importante.
++
++### Pousser ou tirer
++
++L'idée naturelle : `SRV-ARPEGE` envoie sa copie à `SRV-SAUVEGARDE`. `wbadmin` sait le faire (`-backupTarget:\\machine\partage`). Réfléchissez deux secondes à ce que cela suppose : pour écrire là-bas, `SRV-ARPEGE` doit posséder un droit d'écriture là-bas. Le jour où un pirate est administrateur de `SRV-ARPEGE`, il hérite de ce droit. Il efface la copie d'abord, le reste ensuite. C'est exactement ce que font les rançongiciels, et ils le font en premier.
++
++Alors inversons. Le serveur ne pousse rien : c'est le coffre qui **vient chercher**. `SRV-SAUVEGARDE` a le droit de lire chez `SRV-ARPEGE` ; `SRV-ARPEGE` n'a aucun droit chez `SRV-SAUVEGARDE`.
++
++Il faut donc un compte pour le visiteur, qui lit et ne fait que lire. Le mot de passe se tape sans s'afficher (`Une-copie-loin-du-feu-3` dans ce laboratoire) :
++
++{{step:ch35-compte}}
++
++Tout ce que nous avons appris est dans ces quatre commandes : un compte par usage (chapitre 5), des droits NTFS au plus juste (chapitre 7), un partage caché, nominatif et chiffré (chapitre 8).
++
++::: warning
++Une sauvegarde contient **tout** : la comptabilité, mais aussi les comptes de l'état du système. Qui lit la copie lit le serveur. Elle mérite autant de protection que l'original, et `Everyone` n'a rien à y faire.
++:::
++
++### Le coffre vient chercher
++
++Sur `SRV-SAUVEGARDE`. D'abord un dossier que seul `root` peut ouvrir, et le mot de passe dans un fichier que seul `root` peut lire. Le mettre dans la ligne de commande serait le montrer à tous ceux qui regardent la liste des programmes :
++
++{{step:ch35-coffre}}
++
++Puis le script :
++
++{{step:ch35-tirer}}
++
++`recurse` descend dans les dossiers, `prompt` coupe les questions, `mget *` prend tout. Chaque passage a son dossier, nommé par la date. À la fin, deux gestes : une **empreinte** de chaque fichier, puis `chmod -R a-w` pour qu'une maladresse ne modifie plus rien.
++
++L'empreinte sert à cela :
++
++{{step:ch35-empreinte}}
++
++`OK` partout : ce qui est dans le coffre est, au bit près, ce qui a été reçu. Dans six mois, la même commande dira si un disque fatigué a grignoté la copie.
++
++### Prouver que c'est hors de portée
++
++Une affirmation de sécurité se teste. Le visiteur peut-il écrire chez nous ? Peut-il lire autre chose que les copies ?
++
++{{step:ch35-lecture-seule}}
++
++Deux refus. Et dans l'autre sens, que peut faire un administrateur de `SRV-ARPEGE` contre le coffre ?
++
++{{step:ch35-hors-de-portee}}
++
++Aucun partage, aucun montage. Il reste SSH, et `SRV-ARPEGE` n'en a ni la clé ni le mot de passe.
++
++::: info
++Dans une plus grande maison, on irait plus loin : une copie sur un support débranché, rangé hors des murs, ou un stockage « immuable » qui refuse l'effacement pendant un nombre de jours fixé. Pour le cabinet, le patron emportera un disque externe chez lui à chaque fin de semaine. Le même script, un autre dossier.
++:::
++
++### Toutes les nuits, sans y penser
++
++Une sauvegarde qui dépend de la mémoire de quelqu'un s'arrête à la première semaine de vacances. Côté Windows, une tâche à une heure du matin :
++
++{{step:ch35-tache}}
++
++Côté coffre, le passage à trois heures et demie, quand la première est finie depuis longtemps :
++
++{{step:ch35-cron}}
++
++Laissons passer une nuit, puis vérifions les deux :
++
++{{step:ch35-lendemain}}
++
++{{step:ch35-deux-copies}}
++
++Deux versions sur `D:`, deux dossiers dans le coffre. Personne n'a rien tapé.
++
++::: question
++Et si, une nuit, la copie échoue ?
++:::
++
++C'est la panne la plus fréquente, et la plus sournoise : elle ne fait aucun bruit. On la découvre le jour où l'on a besoin de la copie. Ajoutez donc `Get-Content C:\Administration\sauvegarde.txt` à votre lecture du matin, juste après le contrôle du chapitre 21. Dix secondes.
++
++Il nous reste à commettre l'erreur de tout le monde : croire que nous avons terminé.
++
++::: summary
++- On sauvegarde ce qu'on ne sait pas refabriquer : les données, nos scripts, l'**état du système**.
++- **RPO** : combien de travail on accepte de perdre. **RTO** : combien de temps on accepte d'attendre.
++- `wbadmin start backup` fabrique la copie, `wbadmin get versions` la montre.
++- **3-2-1** : trois exemplaires, deux supports, un ailleurs.
++- Le coffre **tire**, le serveur ne pousse pas : celui qui prend le serveur ne doit rien pouvoir faire aux copies.
++- Un compte de lecture, un partage chiffré, un mot de passe dans un fichier fermé, une empreinte par fichier.
++- Une copie automatique se lit chaque matin, parce qu'une copie ratée ne prévient pas.
++:::
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/36-restaurer.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/36-restaurer.md
+new file mode 100644
+index 000000000..e59af37b1
+--- /dev/null
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/36-restaurer.md
+@@ -0,0 +1,135 @@
++## Restaurer
++
++Une sauvegarde jamais restaurée n'existe pas. C'est une croyance.
++
++Des entreprises très sérieuses l'ont découvert avec dix ans de copies parfaites : du mauvais dossier, chiffrées avec une clé perdue, ou illisibles depuis le changement de disque. Tous les voyants étaient verts. Aujourd'hui, nous allons casser des choses exprès, en commençant petit.
++
++### Un fichier
++
++Le cas de tous les jours. Quelqu'un a cliqué où il ne fallait pas :
++
++{{step:ch36-gaffe}}
++
++Plus rien. Pas de corbeille non plus : un fichier effacé sur un partage n'y passe jamais.
++
++Première étape : choisir la copie. On prend la dernière, et on demande ce qu'elle contient. Plutôt que de recopier l'identifiant à la main, laissons PowerShell le lire :
++
++{{step:ch36-version}}
++
++::: question
++On restaure tout de suite, à sa place ?
++:::
++
++Non. Un réflexe à prendre pour toujours : **on restaure d'abord à côté**. Si la copie est vieille, ou si elle n'est pas celle qu'on croyait, on ne veut pas écraser par-dessus le peu qui reste.
++
++{{step:ch36-a-cote}}
++
++C'est bien lui, trois clients, les bons montants. On peut le remettre à sa place :
++
++{{step:ch36-a-sa-place}}
++
++Regardez la réponse d'`icacls` : les droits du chapitre 7 sont revenus avec le fichier. Un simple `Copy-Item` depuis une clé USB ne les aurait pas ramenés.
++
++`-overwrite` décide de ce qui arrive quand un fichier du même nom existe déjà : `Overwrite` l'écrase, `Skip` le garde, et `CreateCopy`, la valeur par défaut, garde les deux.
++
++### Un dossier entier
++
++Un cran au-dessus. Nous notons d'abord les droits du dossier, puis nous supprimons tout, pour de bon :
++
++{{step:ch36-dossier}}
++
++`-recursive` descend dans les sous-dossiers. La comparaison ne dit rien, et c'est ce qu'on veut : les droits d'avant et d'après sont identiques. Le partage `Compta`, lui, n'avait pas bougé ; il pointait simplement vers un trou.
++
++### La photo du disque
++
++Pour une bêtise de dix heures du matin, la copie d'une heure du matin est un peu ancienne. Les **clichés instantanés** (*shadow copies*) comblent ce trou. C'est la photo que `wbadmin` prenait en coulisses ; rien n'interdit d'en prendre une nous-mêmes :
++
++{{step:ch36-cliche}}
++
++La photo est instantanée et ne pèse presque rien : Windows ne copie que les morceaux qui changent *ensuite*. Elle n'a pas de lettre de lecteur, seulement ce long nom qui commence par `\\?\GLOBALROOT`. PowerShell s'en contente :
++
++{{step:ch36-cliche-lire}}
++
++Quelqu'un avait vidé le fichier ; il est revenu dans l'état de la photo.
++
++{{step:ch36-cliche-taille}}
++
++L'espace est limité : quand il est plein, les plus anciennes photos disparaissent.
++
++::: warning
++Un cliché n'est **pas** une sauvegarde. Il vit sur le disque qu'il photographie : si `C:` meurt, il meurt avec. Et une seule commande d'administrateur les supprime tous. Gardez-les pour les petites bêtises.
++:::
++
++### L'état du système
++
++Troisième cran. Cette fois, ce n'est pas un fichier : quelqu'un a fait le ménage dans le registre et dans les comptes.
++
++{{step:ch36-etat-casse}}
++
++Une clé entière a disparu, celle qui portait nos réglages d'authentification, et le compte `sauvegarde` avec elle. On pourrait les refaire à la main, à condition de savoir ce qui manque. C'est tout le problème : d'habitude, on ne le sait pas.
++
++{{step:ch36-etat}}
++
++Le serveur doit redémarrer : on ne change pas le registre d'un système en marche comme une ampoule allumée. Après le redémarrage :
++
++{{step:ch36-etat-apres}}
++
++::: info
++Tout l'état revient, le bon comme le mauvais. Un compte créé après la copie disparaît ; un mot de passe changé depuis redevient l'ancien. Et si la copie date d'*après* l'arrivée d'un pirate, elle ramène aussi le pirate. D'où la question du chapitre suivant : quelle date choisir ?
++:::
++
++::: info
++Sur un contrôleur de domaine, c'est une autre histoire. L'annuaire ne se restaure que hors service, dans un mode de démarrage spécial, avec le mot de passe de restauration choisi au chapitre 27. La vraie protection de l'annuaire, c'est un deuxième contrôleur.
++:::
++
++### Le disque des copies est mort
++
++Dernier cran, le pire. Le second disque a rendu l'âme, et les copies avec lui :
++
++{{step:ch36-disque-mort}}
++
++Reste le coffre. Un contrôle avant de s'en servir :
++
++{{step:ch36-rendre}}
++
++::: question
++Comment ramener la copie ? Le compte `sauvegarde` ne sait que lire chez nous, et le serveur n'a aucun droit sur le coffre.
++:::
++
++C'est voulu, et ce sera un peu pénible. Une restauration est rare et se fait à la main, par quelqu'un qui tape un mot de passe et qui l'emporte en partant. On sort du coffre une copie de la copie, puis on va la chercher depuis le serveur :
++
++{{step:ch36-sortir}}
++
++{{step:ch36-ramener}}
++
++`wbadmin` reconnaît la copie revenue comme si elle n'était jamais partie. On essaie, sinon rien n'est prouvé :
++
++{{step:ch36-preuve}}
++
++Et on range : la copie sortie du coffre ne doit pas traîner.
++
++{{step:ch36-ranger}}
++
++### Le chronomètre
++
++Nous avions promis au patron deux chiffres. Le premier est tenu par construction : une copie par nuit, donc une journée de travail au pire. Le second se **mesure**. Refaites la dernière manœuvre montre en main, en partant de la phrase « tout est perdu », et notez la durée, y compris les cinq minutes passées à chercher le mot de passe du coffre.
++
++Écrivez ensuite la marche à suivre sur une feuille. En papier. Le jour où elle servira, le serveur qui contiendrait le fichier sera éteint :
++
++1. quelle machine, quel dossier, quel compte ;
++2. les commandes, dans l'ordre ;
++3. où se trouvent les mots de passe ;
++4. qui prévenir ;
++5. la durée du dernier essai, et sa date.
++
++Et refaites l'essai tous les trois mois. Une restauration répétée est une formalité ; une restauration découverte est une épreuve.
++
++::: summary
++- Une sauvegarde jamais restaurée n'est qu'une croyance.
++- On restaure **à côté**, on regarde, puis on remet à sa place.
++- `wbadmin start recovery` rend un fichier, un dossier (`-recursive`), avec ses **droits**.
++- Un **cliché** (`vssadmin create shadow`) répare une bêtise récente. Il n'est pas une sauvegarde.
++- `wbadmin start systemstaterecovery` rend le registre et les comptes, et demande un redémarrage.
++- La copie du coffre se ramène à la main : le confort en moins est la protection en plus.
++- La durée de remise en route se mesure, et la marche à suivre se garde sur papier.
++:::
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/37-tp-le-jour-ou-tout-brule.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/37-tp-le-jour-ou-tout-brule.md
+new file mode 100644
+index 000000000..91e83b963
+--- /dev/null
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/37-tp-le-jour-ou-tout-brule.md
+@@ -0,0 +1,161 @@
++## TP : le jour où tout brûle
++
++Le téléphone sonne avant votre café. C'est Marie : « Tous mes fichiers ont changé de nom. Et il y a une lettre. »
++
++Vous savez ce que c'est. Un **rançongiciel** entre comme n'importe quel intrus, attend, détruit les copies qu'il trouve, chiffre les fichiers, puis réclame de l'argent. Le chiffrement n'est que le dernier acte, et le seul qui se voie.
++
++::: warning
++Rien de malveillant ici, et rien à télécharger. Nous **simulons les dégâts** dans le laboratoire : des fichiers d'essai écrasés et renommés avec les commandes de tous les jours. Une donnée écrasée est aussi perdue qu'une donnée chiffrée sans la clé, et l'exercice de restauration est le même. Ne jouez jamais cette scène sur une machine qui sert à quelqu'un.
++:::
++
++### La scène
++
++Quelqu'un a laissé une session d'administrateur ouverte sur le serveur. C'est vous qui jouez le mauvais rôle, une dernière fois :
++
++{{step:ch37-degats}}
++
++Trois gestes, dans l'esprit de ces attaques : les fichiers, puis les clichés, puis les copies du disque `D:`. Rien de tout cela n'a demandé un outil spécial.
++
++### Le cahier des charges
++
++Vous êtes le technicien. Le patron est derrière vous. Dans l'ordre :
++
++1. **Constater**, sans rien toucher. Que reste-t-il sur le serveur ?
++2. **Isoler** le serveur, sans l'éteindre.
++3. **Contrôler le coffre.** Les copies sont-elles là, intactes ?
++4. **Comprendre** : quand, avec quel compte, avec quels programmes ? Le serveur est suspect ; où lisez-vous ?
++5. **Choisir** la copie à restaurer, et justifier la date.
++6. **Restaurer** sans exposer le coffre ni les postes.
++7. **Vérifier** les données, les droits, le partage. Refaire une copie tout de suite.
++8. **Rouvrir**, puis dire au patron combien de travail est perdu.
++
++### Indices
++
++- le commutateur `SW-SERVEURS` coupe une prise avec `shutdown` ; le serveur est sur `Fa0/2`, la montée vers le routeur sur `Fa0/1` ;
++- les empreintes du chapitre 35 se vérifient avec `sha256sum -c` ;
++- `/var/log/distants/192.168.20.10.log` ne dépend pas du serveur touché ;
++- 4688 dit quel programme a démarré, 4663 quel fichier a été ouvert ;
++- la marche à suivre est celle de la fin du chapitre 36. Elle est sur votre feuille, n'est-ce pas ?
++
++### Correction
++
++#### 1. Constater
++
++{{step:ch37-constat}}
++
++Fichiers illisibles, plus de copie sur `D:`, plus de cliché. Si le cabinet s'était arrêté à la sauvegarde sur le second disque, l'histoire finirait ici.
++
++On photographie l'écran, on note l'heure, et on ne touche à rien d'autre. Pas de redémarrage, pas de nettoyage, et surtout pas de réponse à la lettre.
++
++::: question
++Et si on payait ?
++:::
++
++Payer ne garantit rien : ni la clé, ni qu'elle marche, ni que les données volées ne seront pas vendues, ni qu'ils ne reviendront pas. L'ANSSI et la police déconseillent de payer. Et nous n'en avons pas besoin.
++
++#### 2. Isoler
++
++On ne l'éteint pas : la mémoire contient des traces. On débranche le réseau, par le commutateur :
++
++{{step:ch37-isoler}}
++
++{{step:ch37-isole}}
++
++Le serveur n'atteint plus personne, personne ne l'atteint. Le coffre, lui, répond toujours. Le pire est contenu, on peut respirer et réfléchir.
++
++#### 3. Le coffre
++
++La question dont tout dépend :
++
++{{step:ch37-coffre}}
++
++Intact. L'attaquant était administrateur du serveur, il a effacé tout ce qu'il pouvait voir, et il n'a **rien pu faire** ici. Il n'avait ni compte, ni partage, ni clé. C'est la décision de « tirer » plutôt que « pousser », prise au chapitre 35, qui vient de sauver le cabinet.
++
++#### 4. Comprendre
++
++On n'interroge pas le serveur : on lit la copie de ses journaux, partie avant la coupure.
++
++{{step:ch37-journal}}
++
++{{step:ch37-premier}}
++
++Une heure, un compte, une ligne de commande. Il ne s'agit pas d'accuser une personne, vous connaissez la règle depuis le chapitre 26 : le journal nomme un **compte**. La session restée ouverte, voilà la vraie cause.
++
++Reste à savoir si l'intrus a laissé de quoi revenir. Sur la console du serveur, toujours débranché :
++
++{{step:ch37-nettoyer}}
++
++Pas de service ajouté, pas d'administrateur inconnu, pas de tâche étrangère. Au moindre doute, dans la vraie vie, on ne nettoie pas : on réinstalle Windows, puis on restaure les données. Un système dont on n'est pas sûr ne se répare pas, il se remplace. Et l'on change les mots de passe de tous les comptes qui ont ouvert une session sur la machine.
++
++#### 5. Choisir la date
++
++La dernière copie du coffre est de la nuit, les dégâts sont du matin : elle est saine. Mais méfiez-vous : souvent, l'intrus était là depuis trois semaines. Ses fichiers à lui sont alors aussi dans les copies. On restaure donc les **données** de la dernière nuit, et le **système** d'une date antérieure à son arrivée. C'est pour cela qu'on garde plusieurs copies, et des journaux qui disent quand il est entré.
++
++#### 6. Restaurer sur un îlot
++
++Il faut que le serveur parle au coffre, et à personne d'autre. On coupe la montée vers le routeur et on rallume la prise du serveur : les deux machines se retrouvent sur une île.
++
++{{step:ch37-ilot}}
++
++Puis la manœuvre du chapitre 36, à la lettre :
++
++{{step:ch37-sortir}}
++
++{{step:ch37-ramener}}
++
++{{step:ch37-restaurer}}
++
++#### 7. Vérifier
++
++{{step:ch37-verifier}}
++
++Les clients sont là, les droits sont ceux d'avant (la comparaison est muette), les partages pointent au bon endroit. Aucun `.perdu`, aucune lettre.
++
++Avant toute autre chose, on se refait un filet :
++
++{{step:ch37-nouvelle-copie}}
++
++{{step:ch37-coffre-ferme}}
++
++#### 8. Rouvrir
++
++{{step:ch37-rouvrir}}
++
++{{step:ch37-bureaux}}
++
++Et la question rituelle, depuis Internet :
++
++{{step:ch37-pirate}}
++
++Le rapport au patron tient en quatre lignes :
++
++> Ce matin, les fichiers de la comptabilité ont été détruits depuis une session d'administrateur restée ouverte. Le serveur a été isolé aussitôt. Les données ont été restaurées depuis la copie de la nuit : le travail de ce matin est à refaire, rien d'autre n'est perdu. Aucune rançon n'a été payée. À partir d'aujourd'hui, les sessions d'administrateur se ferment toutes seules.
++
++Si des données personnelles ont pu être lues ou emportées, il reste un devoir : prévenir la CNIL dans les soixante-douze heures, et porter plainte. Un cabinet comptable y est presque toujours obligé. Mieux vaut avoir écrit le numéro sur la feuille.
++
++### Et maintenant ?
++
++Rappelez-vous le premier chapitre. Un serveur que tout le monde ouvrait avec `Arpege2020`, un pirate qui voyait cinq portes béantes, un compte oublié qui commandait tout. Le patron disait : « Il marche très bien, on n'y touche pas. »
++
++Vous savez aujourd'hui :
++
++- faire l'état des lieux d'une machine que vous n'avez pas installée ;
++- donner à chacun son compte, et à chaque compte le strict nécessaire ;
++- fermer ce qui ne sert pas, et surveiller ce qui reste ouvert ;
++- tenir à jour, au même endroit, des machines et des gens ;
++- lire ce qui s'est passé, dans un journal que l'intrus ne peut pas effacer ;
++- et tout perdre un matin sans que ce soit grave.
++
++Le dernier point est celui qui permet de dormir. La sécurité n'est pas l'art de ne jamais tomber. C'est celui de tomber de moins haut, de l'entendre, et de se relever avant le déjeuner.
++
++Marie vous a apporté un café. Avec trois sucres, cette fois : elle a changé de mot de passe.
++
++::: summary
++- Constater, **isoler sans éteindre**, contrôler le coffre, comprendre, restaurer, vérifier, rouvrir : dans cet ordre.
++- Un rançongiciel détruit d'abord les copies qu'il peut atteindre. Celle qui sauve est celle qu'il **ne peut pas** atteindre.
++- On enquête sur les journaux distants, jamais sur ceux de la machine touchée.
++- On restaure les données récentes et un système **antérieur à l'intrusion** ; au moindre doute, on réinstalle.
++- On restaure sur un îlot : le serveur et le coffre, personne d'autre.
++- On ne paie pas. On prévient, on porte plainte, on écrit ce qui s'est passé.
++- La sécurité ne promet pas qu'il n'arrivera rien. Elle promet qu'on s'en relèvera.
++:::
