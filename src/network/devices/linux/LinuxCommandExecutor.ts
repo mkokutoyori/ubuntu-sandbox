@@ -375,6 +375,7 @@ import {
 import { resolveSshTarget } from '@/terminal/ssh/wireSshLogin';
 import { OPENSSH_SSH } from '@/terminal/ssh/sshDialect';
 import { ORACLE_OS_USER } from '@/database/oracle/OracleConfig';
+import { runOerr } from '@/database/oracle/messages/oerr';
 import { isOracleHomeProgram, missingHomeReport, ORACLE_HOME_BIN, ORACLE_PROFILE_SCRIPT } from '@/database/oracle/client/LocalInstance';
 import { parseRmanInvocation } from '@/terminal/subshells/rman/RmanInvocation';
 import { BSD_TELNET, telnetWireFailure } from '@/terminal/subshells/telnetDialect';
@@ -10061,6 +10062,8 @@ export class LinuxCommandExecutor {
           nowMs: () => simulationNowMs(),
         });
       }
+      case 'oerr':
+        return runOerr(args, (name) => this.commandEnvironment()[name]);
       case 'orapwd':
         return runOrapwd(args, this.oracleClientFiles(), stdin);
       case 'dbca':
