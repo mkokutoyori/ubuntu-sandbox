@@ -1,0 +1,1137 @@
+diff --git a/e2e/tutorial-book-labs-import.spec.ts b/e2e/tutorial-book-labs-import.spec.ts
+index 8f63b884e..a744157e8 100644
+--- a/e2e/tutorial-book-labs-import.spec.ts
++++ b/e2e/tutorial-book-labs-import.spec.ts
+@@ -205,3 +205,17 @@ test('21-fin-de-la-partie-4.json (Windows Server security book, end of part 4) o
+   expect(await runOnLabDevice(page, 'PC-PIRATE', 'nmap -Pn 192.168.20.10')).toMatch(/1000 filtered/);
+   expect(opened.pageErrors).toEqual([]);
+ });
++
++const WINDOWS_SECURITY_PART_SEVEN_LAB = join(process.cwd(), 'tutoriels/securiser-windows-server-de-zero-a-heros/labs/31-fin-de-la-partie-7.json');
++
++test('31-fin-de-la-partie-7.json (Windows Server security book, end of part 7) opens through the Import button, every device and cable, with a domain whose members, policies and controller hold', async ({ page }) => {
++  const opened = await openLabThroughImportButton(page, WINDOWS_SECURITY_PART_SEVEN_LAB);
++  expect(opened.missingCables).toEqual([]);
++  expect(opened.cables).toBe(opened.expectedCables);
++  expect(await runOnLabDevice(page, 'PC-COMPTA', 'ping -n 2 192.168.20.30')).toMatch(/\(0% loss\)/);
++  expect(await runOnLabDevice(page, 'PC-COMPTA', 'Test-ComputerSecureChannel')).toMatch(/^True$/m);
++  expect(await runOnLabDevice(page, 'PC-COMPTA', 'gpresult /r /scope computer')).toMatch(/^\s+Postes - protections$/m);
++  expect(await runOnLabDevice(page, 'SRV-DOMAINE', 'pwsh -File C:\\Administration\\domaine.ps1')).toMatch(/^Chefs en plus ou en moins : *$/m);
++  expect(await runOnLabDevice(page, 'PC-PIRATE', 'nmap -Pn 192.168.20.30')).toMatch(/1000 filtered/);
++  expect(opened.pageErrors).toEqual([]);
++});
+diff --git a/src/__tests__/unit/labs/windows-server-security-zero-to-hero.test.ts b/src/__tests__/unit/labs/windows-server-security-zero-to-hero.test.ts
+index 46d2da732..15ff072db 100644
+--- a/src/__tests__/unit/labs/windows-server-security-zero-to-hero.test.ts
++++ b/src/__tests__/unit/labs/windows-server-security-zero-to-hero.test.ts
+@@ -69,12 +69,12 @@ describe('Livre Administrer et securiser un serveur Windows, de zero a heros', (
+     }
+   }, 300_000);
+ 
+-  it.each(CHECKPOINT_LABS)('builds the checkpoint lab $file by replaying the book through $through', async ({ file, through }) => {
++  it.each(CHECKPOINT_LABS)('builds the checkpoint lab $file by replaying the book through $through', async ({ file, through, devices: expectedDevices }) => {
+     const { devices } = await openedLikeTheImportButton(DEPARTURE_LAB);
+     expect(stepFailures(await runTutorial(devices, stepsThrough(through))), file).toEqual([]);
+     const { deviceInstances, connections } = useNetworkStore.getState();
+     const topology = exportTopology(PROJECT_NAME, deviceInstances, connections);
+-    expect(topology.devices.map((device) => device.name).sort()).toEqual([...ARPEGE_DEVICES].sort());
++    expect(topology.devices.map((device) => device.name).sort()).toEqual([...expectedDevices].sort());
+     if (process.env.UPDATE_LABS === '1') writeFileSync(join(LAB_DIR, file), `${JSON.stringify(topology, null, 2)}\n`);
+   }, 1_800_000);
+ 
+diff --git a/src/__tests__/unit/network-v2/probe-windows-domain-accounts-tickets-and-runas.test.ts b/src/__tests__/unit/network-v2/probe-windows-domain-accounts-tickets-and-runas.test.ts
+new file mode 100644
+index 000000000..46c82df7d
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-windows-domain-accounts-tickets-and-runas.test.ts
+@@ -0,0 +1,156 @@
++/*
++ * What a domain account does once the domain exists: the ticket that opens a share, the window runas opens, the account cmdlets, the order of GPO links.
++ * Sources read: learn.microsoft.com New-GPLink / Set-GPLink (-Order: a new link goes last, the other links are renumbered, link 1 wins),
++ * Get-ADGroupMember (-Recursive returns the members that hold no other object, not the groups), Set-ADUser, Search-ADAccount,
++ * runas; RFC 4120 §3.3.3 (flags of a service ticket). Win32 codes 5, 1326 and 1331 come from the table WIN32_MESSAGES.
++ * Discrimination: run on the previous code, 12 of the 14 cases fall. Two pass either way: the WITNESS « a member reaches the controller » and
++ * « a known account without the right is refused by the share » (non-regression: the refusal existed, with another reason).
++ */
++import { beforeEach, describe, expect, it } from 'vitest';
++import { restoreProductionDefaults } from '../../support/productionDefaults';
++import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
++import { LabWorkbench } from '@/labs/LabWorkbench';
++import { configureWindowsAddressing, staticAddressing } from '@/labs/hostAddressing';
++import { runTutorial, type TutorialStep } from '@/labs/tutorial/engine';
++import { loadDevicePlatform, type Equipment } from '@/network';
++import { resetForestRegistry } from '@/network/devices/windows/server/ad/forest/Forest';
++
++const ADMINISTRATOR = 'Une-clef-pour-tout-le-cabinet!';
++const MARIE = 'Trois-cafes-sans-sucre!';
++const PAUL = 'Le-chat-de-Marie-dort!';
++const secure = (text: string): string => `(ConvertTo-SecureString "${text}" -AsPlainText -Force)`;
++const POSTES = 'OU=Postes,DC=arpege,DC=lan';
++
++let devices: Map<string, Equipment>;
++let counter = 0;
++
++async function on(device: string, input: string, typed?: string | readonly string[]): Promise<string> {
++  const step = { id: `d${counter++}`, device, kind: 'powershell', input, expects: [], ...(typed === undefined ? {} : { typed }) } as TutorialStep;
++  const run = await runTutorial(devices, [step]);
++  return run.records.flatMap(record => record.parts.map(part => part.output)).join('\n');
++}
++
++async function domain(): Promise<void> {
++  await Promise.all(['windows-server', 'windows-pc', 'switch-cisco'].map(kind => loadDevicePlatform(kind as never)));
++  const bench = new LabWorkbench();
++  const sw = bench.place('switch-cisco', 'SW', 200, 200);
++  const dc = bench.place('windows-server', 'DC', 100, 100);
++  const files = bench.place('windows-server', 'FILES', 100, 300);
++  const pc = bench.place('windows-pc', 'PC', 300, 100);
++  bench.connect(dc, 'eth0', sw, 'FastEthernet0/1');
++  bench.connect(pc, 'eth0', sw, 'FastEthernet0/2');
++  bench.connect(files, 'eth0', sw, 'FastEthernet0/3');
++  await configureWindowsAddressing(bench, dc, staticAddressing('10.0.0.10', 24, '10.0.0.1', ['10.0.0.10'], 'DC', []));
++  await configureWindowsAddressing(bench, pc, staticAddressing('10.0.0.20', 24, '10.0.0.1', ['10.0.0.10'], 'PC', []));
++  await configureWindowsAddressing(bench, files, staticAddressing('10.0.0.30', 24, '10.0.0.1', ['10.0.0.10'], 'FILES', []));
++  devices = new Map([['DC', dc], ['PC', pc], ['FILES', files]]);
++  await on('DC', `Set-LocalUser -Name Administrator -Password ${secure(ADMINISTRATOR)}`);
++  await on('DC', 'Install-WindowsFeature AD-Domain-Services -IncludeManagementTools');
++  await on('DC', `Install-ADDSForest -DomainName arpege.lan -DomainNetbiosName ARPEGE -SafeModeAdministratorPassword ${secure(ADMINISTRATOR)} -Force`);
++  await on('DC', `New-ADOrganizationalUnit Postes -Path "DC=arpege,DC=lan"`);
++  await on('DC', `New-ADUser marie -AccountPassword ${secure(MARIE)} -Enabled $true\nNew-ADUser paul -AccountPassword ${secure(PAUL)} -Enabled $true`);
++  await on('DC', 'New-ADGroup Comptabilite -GroupScope Global\nAdd-ADGroupMember Comptabilite marie');
++  for (const member of ['PC', 'FILES']) await on(member, 'Add-Computer -DomainName arpege.lan -Credential ARPEGE\\Administrator -Restart', ADMINISTRATOR);
++  await on('FILES', 'New-Item -ItemType Directory C:\\Compta | Out-Null\nSet-Content C:\\Compta\\clients.txt "Boulangerie Dupain"\nicacls C:\\Compta /grant "ARPEGE\\Comptabilite:(OI)(CI)M"\nNew-SmbShare -Name Compta -Path C:\\Compta -ChangeAccess ARPEGE\\Comptabilite');
++}
++
++const as = (user: string, commands: string): string => `runas /user:${user} powershell\n${commands}\nexit`;
++
++beforeEach(async () => {
++  __setDefaultScheduler(new VirtualTimeScheduler());
++  restoreProductionDefaults();
++  resetForestRegistry();
++  await domain();
++}, 120_000);
++
++describe('a domain session', () => {
++  it('WITNESS: a member reaches the controller', async () => {
++    expect(await on('PC', 'Test-ComputerSecureChannel')).toMatch(/^True$/m);
++  });
++
++  it('runas opens a window under the domain account', async () => {
++    expect(await on('PC', as('ARPEGE\\marie', 'whoami'), MARIE)).toMatch(/^ARPEGE\\marie$/m);
++  });
++
++  it('opens a share with a ticket and never types the password again, klist shows both tickets', async () => {
++    const shown = await on('PC', as('ARPEGE\\marie', 'Get-Content \\\\FILES\\Compta\\clients.txt\nGet-Content \\\\FILES\\Compta\\clients.txt\nklist'), MARIE);
++    expect(shown).toMatch(/Boulangerie Dupain/);
++    expect(shown).toMatch(/Cached Tickets: \(2\)/);
++    expect(shown).toMatch(/Server: krbtgt\/ARPEGE\.LAN @ ARPEGE\.LAN/);
++    expect(shown).toMatch(/Server: cifs\/FILES @ ARPEGE\.LAN/);
++    expect(shown.match(/forwardable renewable/g)).toHaveLength(2);
++  });
++
++  it('the file server records a Kerberos logon', async () => {
++    await on('PC', as('ARPEGE\\marie', 'Get-Content \\\\FILES\\Compta\\clients.txt'), MARIE);
++    expect(await on('FILES', "Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624} -MaxEvents 3 | ForEach-Object { $_.Properties[5].Value + ' ' + $_.Properties[10].Value }")).toMatch(/^marie Kerberos$/m);
++  });
++
++  it('a known account without the right is refused by the share, error 5', async () => {
++    expect(await on('PC', as('ARPEGE\\paul', 'net use \\\\FILES\\Compta'), PAUL)).toMatch(/System error 5 has occurred/);
++  });
++
++  it('a disabled account is refused with 1331, a wrong password with 1326', async () => {
++    expect(await on('PC', as('ARPEGE\\marie', 'whoami'), 'Pas-le-bon-mot-de-passe')).toMatch(/^1326: /m);
++    await on('DC', 'Disable-ADAccount marie');
++    expect(await on('PC', as('ARPEGE\\marie', 'whoami'), MARIE)).toMatch(/^1331: /m);
++  });
++});
++
++describe('the account cmdlets', () => {
++  it('Set-ADUser -PasswordNeverExpires is found by Search-ADAccount, and undone', async () => {
++    await on('DC', 'Set-ADUser paul -PasswordNeverExpires $true');
++    const found = await on('DC', 'Search-ADAccount -PasswordNeverExpires -UsersOnly | Format-Table Name');
++    expect(found).toMatch(/^paul\s*$/m);
++    expect(found).not.toMatch(/marie/);
++    await on('DC', 'Set-ADUser paul -PasswordNeverExpires $false');
++    expect(await on('DC', 'Search-ADAccount -PasswordNeverExpires -UsersOnly | Format-Table Name')).not.toMatch(/paul/);
++  });
++
++  it('Search-ADAccount -AccountDisabled lists the disabled accounts only', async () => {
++    await on('DC', 'Disable-ADAccount paul');
++    const disabled = await on('DC', 'Search-ADAccount -AccountDisabled -UsersOnly | Format-Table Name');
++    expect(disabled).toMatch(/^paul\s*$/m);
++    expect(disabled).not.toMatch(/marie/);
++  });
++
++  it('Set-ADUser writes the description and the change at next logon', async () => {
++    await on('DC', 'Set-ADUser marie -Description "Comptable" -ChangePasswordAtLogon $true');
++    const shown = await on('DC', 'Get-ADUser marie -Properties Description,pwdLastSet | Format-List Description');
++    expect(shown).toMatch(/Description\s*: Comptable/);
++  });
++
++  it('Get-ADGroupMember -Recursive gives the people, not the groups', async () => {
++    await on('DC', "Add-ADGroupMember 'Domain Admins' Comptabilite");
++    expect(await on('DC', "Get-ADGroupMember 'Domain Admins' | Format-Table SamAccountName")).toMatch(/^Comptabilite\s*$/m);
++    const people = await on('DC', "Get-ADGroupMember 'Domain Admins' -Recursive | Format-Table SamAccountName");
++    expect(people).toMatch(/^marie\s*$/m);
++    expect(people).not.toMatch(/Comptabilite/);
++  });
++
++  it('Get-ADUser -Properties whenCreated prints the date of creation', async () => {
++    expect(await on('DC', 'Get-ADUser marie -Properties whenCreated | Format-List whenCreated')).toMatch(/whenCreated\s*: \d+\/\d+\/\d{4}/);
++  });
++
++  it('the domain password policy takes a time span', async () => {
++    await on('DC', 'Set-ADDefaultDomainPasswordPolicy arpege.lan -LockoutThreshold 10 -LockoutDuration 00:15:00 -LockoutObservationWindow 00:15:00');
++    expect(await on('DC', 'Get-ADDefaultDomainPasswordPolicy | Format-List LockoutDuration')).toMatch(/LockoutDuration\s*: 00:15:00/);
++  });
++});
++
++describe('the links of a container', () => {
++  const orders = (): Promise<string> => on('DC', `(Get-GPInheritance '${POSTES}').GpoLinks | ForEach-Object { "$($_.Order) $($_.DisplayName)" }`);
++
++  it('a new link goes last, also when the GPO comes down the pipeline', async () => {
++    await on('DC', `New-GPO Un | New-GPLink -Target '${POSTES}' | Out-Null\nNew-GPO Deux | New-GPLink -Target '${POSTES}' | Out-Null`);
++    expect(await orders()).toMatch(/1 Un\s+2 Deux/);
++  });
++
++  it('-Order inserts the link and renumbers the others, and so does a removal', async () => {
++    await on('DC', ['Un', 'Deux', 'Trois'].map(name => `New-GPO ${name} | Out-Null\nNew-GPLink ${name} -Target '${POSTES}' | Out-Null`).join('\n'));
++    await on('DC', `Set-GPLink Trois -Target '${POSTES}' -Order 1 | Out-Null`);
++    expect(await orders()).toMatch(/1 Trois\s+2 Un\s+3 Deux/);
++    await on('DC', `Remove-GPLink Trois -Target '${POSTES}' | Out-Null`);
++    expect(await orders()).toMatch(/1 Un\s+2 Deux/);
++  });
++});
+diff --git a/src/labs/windowsServerSecurityZeroToHero/labHealth.ts b/src/labs/windowsServerSecurityZeroToHero/labHealth.ts
+index 6aef30727..503430635 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/labHealth.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/labHealth.ts
+@@ -1,6 +1,7 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
+-import { ARPEGE, HARDENED_PASSWORDS } from './plan';
+-import { dotted, ios, linux, powershell, server } from './steps/builders';
++import { ARPEGE, DOMAIN_PASSWORDS, HARDENED_PASSWORDS } from './plan';
++import { DOMAIN_SERVER } from './domainServer';
++import { administrator, dotted, ios, linux, powershell, server } from './steps/builders';
+ import { MARIE_CREDENTIALS, MSTSC, TECHNICIAN_CREDENTIALS } from './steps/partThree';
+ import { reach, reached } from './steps/partThreeFirewall';
+ 
+@@ -83,9 +84,24 @@ const endOfPartFour = (lab: string): readonly TutorialStep[] => [...closedServer
+   server('controle-du-lendemain', 'Get-Content C:\\Administration\\controle.txt', [/^Services modifies\s+:\s*$/m], { advanceMs: 86_400_000 }),
+ ])];
+ 
++const runas = (login: string, command: string): string => `runas /user:ARPEGE\\${login} powershell\n${command}\nexit`;
++
++const endOfPartSeven = (lab: string): readonly TutorialStep[] => [...network(lab), ...health(lab, [
++  administrator('domaine', DOMAIN_SERVER, 'Get-ADDomain | Format-List DNSRoot\nGet-Service NTDS,Kdc,DNS', [/^DNSRoot : arpege\.lan$/m, /^Running NTDS/m, /^Running Kdc/m, /^Running DNS/m]),
++  administrator('controle-du-domaine', DOMAIN_SERVER, 'pwsh -File C:\\Administration\\domaine.ps1', [/^Chefs en plus ou en moins :\s*$/m, /^Mots de passe eternels\s+:\s*$/m, /^Strategies debranchees\s+:\s*$/m]),
++  administrator('membres', 'PC-COMPTA', 'Test-ComputerSecureChannel\ngpresult /r /scope computer', [/^True$/m, /^\s+Postes - protections$/m, /^\s+Postes - LAPS$/m]),
++  administrator('crieurs-muets', 'PC-COMPTA', 'gpupdate /force\nGet-NetUDPEndpoint | Where-Object LocalPort -in 5353,5355', [/completed successfully/], { forbids: [/^\s+535[35]\s*$/m] }),
++  administrator('marie-lit', 'PC-COMPTA', runas('marie', 'Get-Content \\\\SRV-ARPEGE\\Compta\\clients.csv'), [/Boulangerie Dupain/], { typed: HARDENED_PASSWORDS.marie }),
++  administrator('paul-refuse', 'PC-COMPTA', runas('paul', 'net use \\\\SRV-ARPEGE\\Compta'), [/System error 5 has occurred/], { typed: HARDENED_PASSWORDS.paul }),
++  administrator('vieux-mot-de-passe', 'PC-COMPTA', 'net use \\\\PC-ADMIN\\C$ /user:PC-ADMIN\\Administrator Arpege2020', [/System error 1326 has occurred/]),
++  administrator('laps', 'PC-ADMIN', runas('depannage', 'Get-LapsADPassword PC-COMPTA -AsPlainText'), [/^ComputerName\s+: PC-COMPTA$/m, /^Password\s+: \S{20}$/m], { typed: DOMAIN_PASSWORDS.support }),
++  linux('pirate-dehors', 'PC-PIRATE', `nmap -Pn ${s.controller}\nnmap -Pn ${s.windows}`, [/1000 filtered/], { forbids: [/\/tcp\s+open/] }),
++])];
++
+ export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
+   '00-cabinet.json': departure('00-cabinet'),
+   '10-fin-de-la-partie-2.json': endOfPartTwo('10-fin-de-la-partie-2'),
+   '17-fin-de-la-partie-3.json': endOfPartThree('17-fin-de-la-partie-3'),
+   '21-fin-de-la-partie-4.json': endOfPartFour('21-fin-de-la-partie-4'),
++  '31-fin-de-la-partie-7.json': endOfPartSeven('31-fin-de-la-partie-7'),
+ };
+diff --git a/src/labs/windowsServerSecurityZeroToHero/plan.ts b/src/labs/windowsServerSecurityZeroToHero/plan.ts
+index 30bb298cb..6b176247d 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/plan.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/plan.ts
+@@ -15,6 +15,8 @@ export const ARPEGE_DEVICES = [
+   'R-ARPEGE', 'SW-POSTES', 'SW-SERVEURS', 'PC-ADMIN', 'PC-COMPTA', 'SRV-ARPEGE', 'SRV-SAUVEGARDE', 'PC-PIRATE',
+ ] as const;
+ 
++export const ARPEGE_DOMAIN_DEVICES = [...ARPEGE_DEVICES, 'SRV-DOMAINE'] as const;
++
+ export const ARPEGE_LINKS = 7;
+ 
+ export const STAFF = [
+diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/index.ts b/src/labs/windowsServerSecurityZeroToHero/steps/index.ts
+index 4272e573e..6381753ba 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/steps/index.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/steps/index.ts
+@@ -1,4 +1,5 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
++import { ARPEGE_DEVICES, ARPEGE_DOMAIN_DEVICES } from '../plan';
+ import { PART_ONE_CHAPTER_FOUR, PART_ONE_CHAPTER_THREE, PART_ONE_STEPS } from './partOne';
+ import {
+   PART_TWO_CHAPTER_EIGHT, PART_TWO_CHAPTER_FIVE, PART_TWO_CHAPTER_NINE, PART_TWO_CHAPTER_SEVEN, PART_TWO_CHAPTER_SIX, PART_TWO_CHAPTER_TEN,
+@@ -21,11 +22,11 @@ export const BOOK_STEPS: readonly TutorialStep[] = [...PART_ONE_STEPS, ...PART_O
+   ...PART_SEVEN_CHAPTER_TWENTY_SEVEN, ...PART_SEVEN_CHAPTER_TWENTY_EIGHT, ...PART_SEVEN_CHAPTER_TWENTY_NINE, ...PART_SEVEN_CHAPTER_THIRTY,
+   ...PART_SEVEN_CHAPTER_THIRTY_ONE];
+ 
+-export const CHECKPOINT_LABS: ReadonlyArray<{ readonly file: string; readonly through: string }> = [
+-  { file: '10-fin-de-la-partie-2.json', through: 'ch10-contre-visite' },
+-  { file: '17-fin-de-la-partie-3.json', through: 'ch17-pirate-fin' },
+-  { file: '21-fin-de-la-partie-4.json', through: 'ch21-pirate' },
+-  { file: '31-fin-de-la-partie-7.json', through: 'ch31-pirate' },
++export const CHECKPOINT_LABS: ReadonlyArray<{ readonly file: string; readonly through: string; readonly devices: readonly string[] }> = [
++  { file: '10-fin-de-la-partie-2.json', through: 'ch10-contre-visite', devices: ARPEGE_DEVICES },
++  { file: '17-fin-de-la-partie-3.json', through: 'ch17-pirate-fin', devices: ARPEGE_DEVICES },
++  { file: '21-fin-de-la-partie-4.json', through: 'ch21-pirate', devices: ARPEGE_DEVICES },
++  { file: '31-fin-de-la-partie-7.json', through: 'ch31-pirate', devices: ARPEGE_DOMAIN_DEVICES },
+ ];
+ 
+ export function stepsThrough(stepId: string): readonly TutorialStep[] {
+diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partSeven.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partSeven.ts
+index 616f04f4e..fe5e3e975 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/steps/partSeven.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/steps/partSeven.ts
+@@ -110,7 +110,7 @@ export const PART_SEVEN_CHAPTER_THIRTY: readonly TutorialStep[] = [
+   administrator('ch30-marie', 'PC-COMPTA', 'runas /user:ARPEGE\\marie powershell\nGet-LapsADPassword PC-COMPTA -AsPlainText\nexit', [/denied/], { typed: HARDENED_PASSWORDS.marie }),
+   administrator('ch30-ancien', 'PC-COMPTA', 'net use \\\\PC-ADMIN\\C$ /user:PC-ADMIN\\Administrator Arpege2020', [/1326/]),
+   administrator('ch30-essayer', 'PC-COMPTA', 'runas /user:PC-COMPTA\\Administrator powershell\nwhoami\nexit', [/^PC-COMPTA\\Administrator$/im], { typed: '$POSTE_COMPTA', forbids: [/RUNAS ERROR/] }),
+-  administrator('ch30-changer', 'PC-ADMIN', 'runas /user:ARPEGE\\adm-domaine powershell\nSet-LapsADPasswordExpirationTime PC-COMPTA\nexit', [/PasswordReset/], { typed: DOMAIN_PASSWORDS.domainAdministrator }),
++  domain('ch30-changer', 'Set-LapsADPasswordExpirationTime PC-COMPTA', [/^CN=PC-COMPTA.*PasswordReset/m]),
+   administrator('ch30-nouveau', 'PC-COMPTA', "Invoke-LapsPolicyProcessing\nGet-WinEvent -LogName 'Microsoft-Windows-LAPS/Operational' -MaxEvents 5 | Format-Table Id,TimeCreated", [/^10020\s/m]),
+   domain('ch30-table', "Get-ADComputer -Filter * -SearchBase 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan' | ForEach-Object { Get-LapsADPassword $_.Name } | Format-Table ComputerName,PasswordUpdateTime,ExpirationTimestamp", [/^PC-COMPTA\s/m, /^PC-ADMIN\s/m]),
+ ];
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/book.json b/tutoriels/securiser-windows-server-de-zero-a-heros/book.json
+index 2d32da724..5aeea6360 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/book.json
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/book.json
+@@ -28,6 +28,11 @@
+     "rendu/18-les-mises-a-jour.md",
+     "rendu/19-l-antivirus.md",
+     "rendu/20-les-services-inutiles.md",
+-    "rendu/21-tp-le-cousin-qui-s-y-connait.md"
++    "rendu/21-tp-le-cousin-qui-s-y-connait.md",
++    "rendu/27-un-domaine-pour-le-cabinet.md",
++    "rendu/28-un-compte-pour-chacun.md",
++    "rendu/29-des-reglages-pour-tous.md",
++    "rendu/30-laps.md",
++    "rendu/31-tp-la-remplacante-pressee.md"
+   ]
+ }
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/27-un-domaine-pour-le-cabinet.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/27-un-domaine-pour-le-cabinet.md
+new file mode 100644
+index 000000000..49cad9cad
+--- /dev/null
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/27-un-domaine-pour-le-cabinet.md
+@@ -0,0 +1,214 @@
++# Partie 7 : Un annuaire pour tout le monde {.part}
++
++::: part-intro
++Jusqu'ici, nous avons soigné **un** serveur. Mais un cabinet, c'est aussi des postes, et chacun vit sa vie dans son coin : ses comptes, ses mots de passe, ses réglages. Dans cette partie, nous allons leur donner un cerveau commun, **Active Directory**. Nous créerons un domaine, nous y ferons entrer les machines et les gens, nous distribuerons des réglages à tous les postes d'un seul geste, et nous réglerons enfin son compte à `Arpege2020`.
++
++Laboratoire de départ : `labs/26-fin-de-la-partie-6.json`.
++:::
++
++## Un domaine pour le cabinet
++
++Lundi, 8 h 30. Marie a oublié le mot de passe de son poste. Vous le changez. À 8 h 35, elle rappelle : son poste s'ouvre, mais plus le partage `Compta`. Bien sûr : vous aviez changé le mot de passe **du poste**, et le serveur, lui, a toujours l'ancien. Il y a deux Marie, une sur chaque machine, qui n'ont en commun que le prénom.
++
++Avec trois machines, on en rit. Avec trente, on démissionne.
++
++### Le problème des machines solitaires
++
++Regardons comment vit le poste de la comptabilité :
++
++{{step:ch27-poste}}
++
++`WORKGROUP`, le « groupe de travail », est un bien grand mot : c'est juste le nom que porte une machine Windows qui n'appartient à personne. Et voyez cette liste de comptes : `alice`, `bob`, `carl`, `dave`… Personne ne porte ces prénoms au cabinet. Ce poste a été préparé par quelqu'un, pour quelqu'un d'autre, et personne n'est jamais venu voir.
++
++Chaque machine a **sa** base de comptes, la SAM du chapitre 5. Cela a trois conséquences :
++
++- pour **embaucher** quelqu'un, il faut créer son compte sur chaque machine ;
++- pour s'en **séparer**, il faut penser à toutes les machines, et en oublier une suffit. Souvenez-vous de `stagiaire` ;
++- pour **changer un réglage**, il faut passer partout.
++
++### L'annuaire, le domaine et son contrôleur
++
++La solution existe depuis longtemps. On installe un serveur qui tient **la** liste des utilisateurs et des ordinateurs, et toutes les autres machines acceptent de lui faire confiance. Trois mots à distinguer :
++
++| Mot | Ce que c'est | Au cabinet |
++|-----|--------------|------------|
++| **Active Directory** | l'annuaire : une base de données de comptes, de groupes et de machines | un seul, pour tous |
++| **domaine** | l'ensemble des machines et des comptes décrits par cet annuaire | `arpege.lan`, ou `ARPEGE` en court |
++| **contrôleur de domaine** | le serveur qui héberge l'annuaire et vérifie les mots de passe | `SRV-DOMAINE` |
++
++Une analogie : dans un immeuble sans gardien, chaque appartement a sa serrure et sa clé. Le domaine, c'est l'hôtel. La réception connaît tous les clients, fabrique les cartes, et les annule en une seconde. Chaque porte ne demande qu'une chose : « est-ce que la réception est d'accord ? »
++
++::: question
++Pourquoi ne pas installer l'annuaire sur `SRV-ARPEGE` ? Il est déjà là, et il est bien fermé.
++:::
++
++Justement parce qu'il sert à autre chose. Un contrôleur de domaine garde la clé de **toutes** les portes. Plus un serveur rend de services, plus il a de raisons d'être attaqué : partages de fichiers, bureau à distance, WSUS… Celui qui entrerait par l'une de ces portes-là aurait tout le domaine d'un coup. La règle est donc simple : **un contrôleur de domaine ne fait que cela**.
++
++### Une machine neuve
++
++Il nous faut un nouveau serveur. Dans le simulateur, posez un **Windows Server** sur le canevas, appelez-le `SRV-DOMAINE`, et câblez son `eth0` sur le port `FastEthernet0/4` de `SW-SERVEURS`. Ouvrez une console PowerShell : c'est un serveur sorti du carton.
++
++Et que fait-on d'un serveur sorti du carton, depuis le chapitre 5 ? Le ménage. On retire les comptes d'exemple, on lui donne un nom, et un vrai mot de passe :
++
++{{step:ch27-menage}}
++
++Le mot de passe que j'ai tapé est `Une-boussole-sous-la-neige-7`. Prenez soin de celui-ci : dans quelques minutes, ce compte deviendra l'administrateur du domaine entier.
++
++Ensuite, une adresse **fixe**. Un contrôleur dont l'adresse change, c'est une réception d'hôtel qui déménage la nuit :
++
++{{step:ch27-adresse}}
++
++Regardez bien la deuxième ligne : le serveur DNS de cette machine, c'est **elle-même**. Ce n'est pas une erreur, et nous allons comprendre pourquoi. Après le redémarrage, vérifions le nom et le réseau :
++
++{{step:ch27-muet}}
++
++Le nom est bon, mais le poste de la comptabilité ne répond pas. Un câble mal branché ? Non : souvenez-vous du chapitre 23. Notre routeur ne laisse passer entre les deux réseaux que ce que nous avons autorisé, et personne ne lui a parlé de ce nouveau serveur. Il fait exactement son travail, et c'est à nous de faire le nôtre.
++
++Les postes parleront sans cesse à leur contrôleur, dans les deux sens et sur beaucoup de ports. Sur `R-ARPEGE`, nous ouvrons donc le passage vers **cette seule adresse**, avant les lignes qui interdisent :
++
++{{step:ch27-routeur}}
++
++Un numéro devant chaque ligne la glisse à la bonne place : `80` avant le refus numéro 100, `35` avant le refus numéro 40.
++
++{{step:ch27-ping}}
++
++::: question
++« Tout ouvrir » vers le contrôleur, n'est-ce pas contraire à tout ce que nous avons appris ?
++:::
++
++Ce le serait si nous nous arrêtions là. Le tri fin, port par port, se fera sur le serveur lui-même, à la fin de ce chapitre. Et Internet reste dehors : ces deux lignes ne concernent que les bureaux.
++
++### Créer le domaine
++
++L'annuaire est un **rôle** de Windows Server : une fonction livrée avec le système, mais pas installée d'office.
++
++{{step:ch27-role}}
++
++Cette commande apporte les programmes, rien de plus. Le serveur a désormais tout ce qu'il faut pour devenir contrôleur, il ne l'est pas encore. L'étape suivante s'appelle la **promotion** :
++
++{{step:ch27-foret}}
++
++Détaillons :
++
++- `-DomainName arpege.lan` : le nom complet du domaine. On choisit un nom qui n'existe pas sur Internet, ou un sous-domaine d'un nom que l'on possède ;
++- `-DomainNetbiosName ARPEGE` : le nom court, celui que l'on tapera devant les comptes, comme dans `ARPEGE\marie` ;
++- `-SafeModeAdministratorPassword` : un mot de passe **de secours**, pour réparer l'annuaire le jour où il refusera de démarrer. Il ne sert jamais, sauf ce jour-là. Écrivez-le et rangez-le au coffre ;
++- `Forest` : une **forêt** est un ensemble de domaines qui se font confiance. La nôtre n'a qu'un arbre, et cela suffit à la plupart des entreprises.
++
++Le serveur redémarre tout seul. À la reconnexion, quelque chose a changé :
++
++{{step:ch27-domaine}}
++
++`whoami` ne répond plus `SRV-DOMAINE\Administrator`, mais `ARPEGE\Administrator`. Le compte local a été **absorbé** par l'annuaire. Il ouvre maintenant toutes les machines du domaine, y compris celles qui n'y sont pas encore.
++
++Trois services travaillent ensemble :
++
++| Service | Son métier |
++|---------|------------|
++| `NTDS` | la base de données de l'annuaire |
++| `Kdc` | il délivre les tickets **Kerberos** : on en parle au prochain chapitre |
++| `DNS` | il dit aux machines où trouver les deux autres |
++
++### Pourquoi le DNS est au cœur de tout
++
++Quand un poste démarre, il doit trouver son contrôleur de domaine. Il ne connaît pas son adresse ; il ne connaît que le nom du domaine. Alors il pose une question au DNS : « qui rend le service LDAP pour `arpege.lan` ? »
++
++{{step:ch27-srv}}
++
++Un enregistrement **SRV** ne donne pas l'adresse d'une machine, mais celle d'un **service** : le nom du serveur et le port, ici 389. Le contrôleur a écrit cet enregistrement lui-même, dans son propre DNS.
++
++::: warning
++Neuf pannes de domaine sur dix sont des pannes de DNS. Un poste qui interroge le DNS de la box ou celui d'un fournisseur d'accès ne trouvera **jamais** `arpege.lan`, puisque ce nom n'existe que chez nous. Avant de chercher plus loin, vérifiez quel serveur DNS utilise la machine en panne.
++:::
++
++### Ranger avant de remplir
++
++Une armoire vide se range en deux minutes, une armoire pleine jamais. Les tiroirs d'un annuaire s'appellent des **unités d'organisation** (OU) :
++
++{{step:ch27-unites}}
++
++Un tiroir `Cabinet`, et quatre dedans. La notation `OU=Postes,OU=Cabinet,DC=arpege,DC=lan` se lit de droite à gauche, comme une adresse postale : le pays, la ville, la rue. C'est le **nom distinctif** d'un objet. Il est unique dans l'annuaire.
++
++Pourquoi séparer les postes, les serveurs et les gens ? Parce que nous appliquerons des réglages **par tiroir**, au chapitre 29. On range donc selon ce que l'on voudra régler ensemble, et non selon l'organigramme.
++
++### Faire entrer les machines
++
++Au tour du poste de la comptabilité. Deux gestes : lui indiquer le bon DNS, puis demander à entrer.
++
++{{step:ch27-joindre-compta}}
++
++Le mot de passe demandé est celui de `ARPEGE\Administrator` : n'entre pas qui veut. `-OUPath` range la machine directement dans son tiroir. Après le redémarrage :
++
++{{step:ch27-membre}}
++
++`Test-ComputerSecureChannel` répond `True` : le poste et le contrôleur partagent un secret, un mot de passe que **la machine** a reçu en entrant et qu'elle change toute seule. Eh oui, dans un domaine, les ordinateurs aussi ont un compte. `nltest /dsgetdc` montre quel contrôleur le poste a trouvé.
++
++Même chose pour le poste d'administration :
++
++{{step:ch27-joindre-admin}}
++
++Et pour notre serveur de fichiers, dans un autre tiroir :
++
++{{step:ch27-joindre-serveur}}
++
++Faisons l'appel :
++
++{{step:ch27-ordinateurs}}
++
++Quatre machines, chacune à sa place. Le contrôleur s'est rangé tout seul dans `Domain Controllers`.
++
++### Qui commande, maintenant ?
++
++Entrer dans un domaine n'est pas anodin. Regardez les administrateurs du poste de Marie :
++
++{{step:ch27-maitres}}
++
++Un nouveau membre est apparu : `ARPEGE\Domain Admins`. Quiconque est dans ce groupe est administrateur de **toutes** les machines du domaine. C'est pratique : un seul compte pour tout administrer. C'est dangereux pour exactement la même raison.
++
++::: warning
++On n'ouvre **jamais** de session avec un compte de `Domain Admins` sur un poste de travail. Un poste lit des courriels et des clés USB ; s'il est piégé, le pirate ramasse ce qui traîne dans sa mémoire, y compris de quoi se faire passer pour vous. Un administrateur du domaine ne se connecte qu'au contrôleur.
++:::
++
++### Refermer la porte du contrôleur
++
++Notre serveur sort du carton, et nous savons depuis le chapitre 15 ce que cela veut dire :
++
++{{step:ch27-ports}}
++
++Onze ports, et un pare-feu qui laisse tout entrer. Une partie de ces ports est la raison d'être du serveur :
++
++| Port | Service | Qui en a besoin |
++|------|---------|-----------------|
++| 53 | DNS | toutes les machines du domaine |
++| 88 | Kerberos | toutes |
++| 135, et de 49152 à 65535 | RPC | toutes |
++| 389, 636 | LDAP, l'annuaire, en clair ou chiffré | toutes |
++| 445 | SMB : les stratégies s'y téléchargent | toutes |
++| 464 | changement de mot de passe | toutes |
++| 3268, 3269 | catalogue global, l'annuaire de la forêt | toutes |
++| 22, 5985 | SSH et WinRM | personne : on administre ce serveur devant sa console |
++
++Appliquons la méthode du chapitre 16 : on autorise d'abord ce qui est nécessaire, depuis les deux réseaux du cabinet, et on bloque ensuite tout le reste.
++
++{{step:ch27-fermer}}
++
++Le poste de Marie est-il toujours membre du domaine ?
++
++{{step:ch27-toujours-membre}}
++
++Oui, et il trouve `srv-arpege.arpege.lan` : en entrant dans le domaine, notre serveur a inscrit lui-même son nom dans le DNS. Et le pirate ?
++
++{{step:ch27-pirate}}
++
++Mille ports, mille silences. La clé de toutes les portes est bien gardée.
++
++::: summary
++- Hors domaine, chaque machine a **ses** comptes. Un domaine les remplace par un annuaire commun, **Active Directory**, tenu par un **contrôleur de domaine**.
++- Un contrôleur de domaine ne rend **aucun autre service**, et son adresse est fixe.
++- `Install-WindowsFeature` apporte le rôle, `Install-ADDSForest` crée le domaine. Le mot de passe de restauration va au coffre.
++- Les machines trouvent le contrôleur par le **DNS**, avec des enregistrements **SRV** : chaque membre doit interroger le DNS du domaine.
++- Les **unités d'organisation** rangent les objets selon les réglages qu'on voudra leur donner.
++- `Add-Computer -DomainName` fait entrer une machine ; `Test-ComputerSecureChannel` vérifie le lien.
++- `Domain Admins` est administrateur **partout** : on ne s'en sert que sur le contrôleur.
++- Le pare-feu du contrôleur n'ouvre ses ports qu'aux réseaux du cabinet.
++:::
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/28-un-compte-pour-chacun.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/28-un-compte-pour-chacun.md
+new file mode 100644
+index 000000000..1370003d8
+--- /dev/null
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/28-un-compte-pour-chacun.md
+@@ -0,0 +1,148 @@
++## Un compte pour chacun
++
++L'hôtel a sa réception. Il lui manque des clients. Dans ce chapitre, Marie, Paul et Sophie reçoivent **un** compte, qui les suivra partout, et nous découvrons comment le serveur les reconnaît sans jamais voir passer leur mot de passe.
++
++### Trois comptes, une bonne fois
++
++Sur `SRV-DOMAINE` :
++
++{{step:ch28-comptes}}
++
++La forme ressemble au `New-LocalUser` du chapitre 5, avec deux nouveautés :
++
++- `-Path` indique le tiroir ;
++- `-UserPrincipalName` donne au compte une écriture en forme d'adresse, `marie@arpege.lan`. `ARPEGE\marie` et `marie@arpege.lan` désignent la même personne.
++
++Ces comptes n'existent qu'à **un** endroit. Le matin où Marie oubliera son mot de passe, vous le changerez ici, et toutes les machines seront au courant.
++
++### Un groupe, pas une liste
++
++Nous l'avons dit au chapitre 5 et nous le répéterons jusqu'à la dernière page : on ne donne jamais de droits à une personne, on en donne à un **groupe**.
++
++{{step:ch28-groupe}}
++
++Sophie et Marie sont à la comptabilité, Paul non. Le groupe est `Global` : il contient des comptes de **notre** domaine et peut recevoir des droits partout. Le préfixe `GG-` ne sert à rien pour Windows ; il sert à celui qui lira la liste dans deux ans.
++
++### Ouvrir le partage au domaine
++
++Où en est `C:\Compta` ?
++
++{{step:ch28-droits}}
++
++Le groupe `SRV-ARPEGE\Comptables` date du chapitre 5. C'est un groupe **local** : il contient la Marie du serveur, pas celle du domaine. Aux yeux de Windows, ce sont deux inconnues, avec deux SID différents. Il faut donc ouvrir la porte au nouveau groupe, et il y en a toujours deux à ouvrir, le NTFS et le partage :
++
++{{step:ch28-ouvrir}}
++
++::: info
++Dans une grande entreprise, on intercale un étage : le groupe **global** contient les gens (« la comptabilité »), un groupe **local** porte les droits (« modifier Compta »), et l'on met le premier dans le second. Cela s'appelle **AGDLP**. L'intérêt : quand la direction voudra lire les comptes, on ajoutera un groupe à un groupe, sans toucher aux dossiers. À trois employés, un étage suffit.
++:::
++
++### Kerberos, ou le ticket de cinéma
++
++Marie s'installe à son poste. `runas` ouvre une console sous son identité, comme si elle venait de se connecter :
++
++{{step:ch28-marie}}
++
++Elle n'a donné son mot de passe **qu'une fois**, à son propre poste. Pourtant le serveur lui a ouvert le partage, sans rien lui demander. Comment sait-il que c'est elle ?
++
++`klist` montre la réponse : deux **tickets**. Le système s'appelle **Kerberos**, et il fonctionne comme un cinéma où il y aurait deux guichets :
++
++1. Le matin, Marie prouve son identité au contrôleur de domaine. Il lui remet un **ticket d'accès** (`krbtgt`), valable dix heures. C'est un bracelet, comme dans un festival.
++2. Quand elle veut le partage de `SRV-ARPEGE`, son poste montre le bracelet au contrôleur et demande un ticket **pour ce serveur-là**. C'est la seconde ligne : `cifs/SRV-ARPEGE`, `cifs` étant le nom Kerberos du partage de fichiers.
++3. Le poste présente ce ticket au serveur. Seul le contrôleur a pu le fabriquer, car il est chiffré avec un secret que lui et `SRV-ARPEGE` sont seuls à connaître. Le serveur le déchiffre, lit « marie », et ouvre.
++
++À aucun moment le mot de passe, ni même son empreinte, n'a voyagé jusqu'au serveur de fichiers. Si `SRV-ARPEGE` était piégé demain, le pirate n'y trouverait que des tickets périmés dans la journée.
++
++::: info
++Les tickets portent une heure, et le contrôleur refuse ceux qui viennent d'une machine dont l'horloge s'écarte de plus de **cinq minutes** de la sienne. Si un poste refuse soudain toute connexion au domaine, regardez l'heure avant d'accuser le réseau.
++:::
++
++Paul, lui, n'est pas à la comptabilité :
++
++{{step:ch28-paul}}
++
++`System error 5` : accès refusé. Notez bien la nuance. Kerberos a très bien reconnu Paul ; c'est le **partage** qui ne le laisse pas entrer. S'identifier et avoir le droit sont deux choses différentes.
++
++Le serveur a noté ces visites :
++
++{{step:ch28-ouvertures}}
++
++Les deux dernières ouvertures de session sont venues par `Kerberos`. Paul y est aussi : il s'est bien identifié, même si on ne lui a rien donné. Avant le domaine, vous auriez lu `NTLM` à cette place : l'ancien système, qui repose sur l'empreinte du mot de passe.
++
++### Fermer les anciens comptes
++
++Marie, Paul et Sophie existent maintenant deux fois sur `SRV-ARPEGE`. Un compte dont plus personne ne se sert est un compte que personne ne surveille :
++
++{{step:ch28-anciens}}
++
++Désactivés, et non supprimés : dans un mois, si personne ne s'est plaint, on les effacera. `adm-tech` reste, et `julien` aussi, puisque leur travail concerne ce serveur seulement.
++
++### Les règles du domaine
++
++Le chapitre 6 avait imposé des règles de mot de passe… au serveur. Le domaine a les siennes, et elles sont plutôt molles :
++
++{{step:ch28-regles}}
++
++Sept caractères, et `LockoutThreshold` à **0** : on pouvait essayer des mots de passe toute la nuit. Quatorze caractères, et un verrou de quinze minutes après dix erreurs. Cette fois, la règle vaut pour **tous** les comptes du domaine, sur toutes les machines, d'un seul coup.
++
++::: warning
++Pourquoi dix essais, et non trois ? Parce qu'un téléphone resté configuré avec l'ancien mot de passe suffit à en gaspiller cinq avant le café. Et parce qu'un pirate peut verrouiller exprès tout le cabinet. Dix erreurs arrêtent très bien une machine qui en essaie des milliers, sans punir quelqu'un qui a mal dormi.
++:::
++
++### Le chef a deux casquettes, et le dépanneur une seule
++
++Le compte `ARPEGE\Administrator` a tous les pouvoirs et n'appartient à personne en particulier. Nous avons vu au chapitre 17 ce qu'il en coûte. Créons donc un compte nominatif pour administrer le domaine :
++
++{{step:ch28-chef}}
++
++Le second groupe, **Protected Users**, ne donne aucun droit : il en **retire**. Ses membres ne peuvent plus s'identifier avec NTLM, leurs secrets ne restent pas dans la mémoire des machines, et leur bracelet ne vaut que quatre heures. C'est exactement ce qu'il faut pour un compte aussi précieux.
++
++Reste le quotidien : débloquer une imprimante, installer un logiciel. Faut-il être maître du domaine pour cela ? Surtout pas !
++
++{{step:ch28-depanneur}}
++
++`GG-Support` n'a encore aucun pouvoir. Donnons-lui les postes, et rien que les postes :
++
++{{step:ch28-poste-support}}
++
++Trois niveaux apparaissent, et c'est l'une des idées les plus importantes de ce livre :
++
++| Niveau | Compte | Peut administrer | Se connecte sur |
++|--------|--------|------------------|-----------------|
++| 0 | `adm-domaine` | l'annuaire | `SRV-DOMAINE` seulement |
++| 1 | `adm-tech` | les serveurs | `SRV-ARPEGE` |
++| 2 | `depannage` | les postes | les postes |
++
++Un compte ne descend jamais d'étage. Si un poste est piégé, le pirate volera au pire `depannage`, et il restera bloqué au rez-de-chaussée.
++
++### Le jour du départ
++
++Sophie quitte le cabinet, vendredi à midi. Combien de machines faut-il visiter ?
++
++{{step:ch28-depart}}
++
++Aucune. Essayons d'ouvrir son poste :
++
++{{step:ch28-porte}}
++
++La porte est fermée partout, à la même seconde. Rappelez-vous `stagiaire`, dont le compte traînait encore bien après son départ : une ligne aurait suffi.
++
++::: info
++On **désactive** le compte d'un salarié qui part, on ne le supprime pas tout de suite. Ses fichiers portent son SID ; supprimé, le compte emporterait son nom, et vous ne liriez plus qu'une suite de chiffres.
++:::
++
++Fausse alerte, d'ailleurs : Sophie avait seulement pris son après-midi. Nous la réactivons, et nous en profitons pour vérifier quels comptes restent désactivés :
++
++{{step:ch28-retour}}
++
++`Guest`, l'invité que nous n'avons jamais invité, et `krbtgt`, le compte dont le secret signe tous les bracelets. Il est toujours désactivé, c'est normal : personne ne doit ouvrir de session avec lui.
++
++::: summary
++- Un compte de domaine existe **une fois** et sert partout. `ARPEGE\marie` et `marie@arpege.lan` désignent la même personne.
++- Les droits vont à des **groupes** du domaine, sur le NTFS **et** sur le partage.
++- Avec **Kerberos**, le serveur reçoit un **ticket**, jamais le mot de passe. `klist` montre les tickets. Les horloges doivent s'accorder à cinq minutes près.
++- `Set-ADDefaultDomainPasswordPolicy` règle les mots de passe et le verrouillage de tout le domaine.
++- **Protected Users** durcit les comptes les plus précieux.
++- **Trois étages** : l'annuaire, les serveurs, les postes. Un compte n'en change jamais.
++- `Disable-ADAccount` ferme toutes les portes d'une personne en une ligne.
++:::
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/29-des-reglages-pour-tous.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/29-des-reglages-pour-tous.md
+new file mode 100644
+index 000000000..163378855
+--- /dev/null
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/29-des-reglages-pour-tous.md
+@@ -0,0 +1,142 @@
++## Des réglages pour tous
++
++Au chapitre 15, nous avons fait taire LLMNR et mDNS sur le serveur, ces crieurs publics qui demandent leur chemin au premier venu. Et j'avais ajouté : « il faudra le même réglage sur tous les postes ». Puis nous étions passés à autre chose, un peu lâchement. C'est le moment de tenir parole.
++
++### L'administrateur à roulettes
++
++Voici le poste de Marie, qui crie toujours :
++
++{{step:ch29-avant}}
++
++La première commande ne répond rien : aucune stratégie. Les ports 5353 et 5355 sont ouverts.
++
++La mauvaise solution consiste à prendre sa chaise à roulettes et à visiter chaque bureau. On en oublie un, on se trompe sur un autre, et le poste acheté en mars ne recevra jamais rien. Ce qu'il nous faut, c'est une règle écrite **une fois**, à un seul endroit, et que toutes les machines viennent lire.
++
++### Les stratégies de groupe
++
++Cette règle s'appelle une **stratégie de groupe**, en anglais *Group Policy Object*, ou **GPO**. C'est une liste de réglages, rangée dans l'annuaire. Un domaine tout neuf en contient déjà deux :
++
++{{step:ch29-existantes}}
++
++`Default Domain Policy` porte notamment les règles de mot de passe que nous avons durcies au chapitre précédent. Vous aviez donc déjà modifié une GPO sans le savoir.
++
++::: warning
++Ne mettez pas vos propres réglages dans ces deux-là. Le jour où quelque chose ira de travers, vous voudrez débrancher **un** réglage, pas toute la politique du domaine. Une GPO par sujet, avec un nom qui dit ce qu'elle fait.
++:::
++
++Créons la nôtre :
++
++{{step:ch29-creer}}
++
++Elle existe, et elle est vide. Remplissons-la :
++
++{{step:ch29-remplir}}
++
++Une GPO ordinaire écrit tout simplement des valeurs dans le **registre** des machines, celui du chapitre 22. Nous en avons mis cinq :
++
++| Valeur | Effet |
++|--------|-------|
++| `EnableMulticast` à 0 | plus de LLMNR |
++| `EnableMDNS` à 0 | plus de mDNS |
++| `InactivityTimeoutSecs` à 600 | l'écran se verrouille après dix minutes sans personne |
++| `legalnoticecaption`, `legalnoticetext` | un avertissement s'affiche avant l'ouverture de session |
++
++Les deux premières sont une promesse tenue. La troisième règle le problème le plus banal du monde : Marie part déjeuner, son poste reste ouvert, et le livreur attend dans le couloir.
++
++::: info
++En entreprise, on règle tout cela à la souris, dans la *Console de gestion des stratégies de groupe* (`gpmc.msc`), où chaque réglage a un nom lisible et une explication. Derrière chaque case à cocher, il y a une valeur de registre comme les nôtres. PowerShell a un avantage : le script reste, et l'on peut le relire.
++:::
++
++### Une règle que personne ne lit
++
++Allons voir le poste. `gpupdate /force` lui demande de relire ses stratégies tout de suite, et `gpresult` dit lesquelles il a appliquées :
++
++{{step:ch29-rien}}
++
++Seulement `Default Domain Policy`. La nôtre a été ignorée. Avons-nous raté quelque chose ?
++
++Oui : nous avons écrit une loi, mais nous n'avons pas dit **à qui** elle s'applique. Une GPO ne fait rien tant qu'elle n'est pas **liée** à un tiroir de l'annuaire. Et voilà pourquoi nous avons rangé avant de remplir :
++
++{{step:ch29-lier}}
++
++Tout ce qui se trouve dans `Postes`, aujourd'hui ou dans trois ans, obéira. De retour chez Marie :
++
++{{step:ch29-appliquer}}
++
++Et les crieurs ?
++
++{{step:ch29-silence}}
++
++Silence. Le poste d'administration, lui, n'attendait que cela :
++
++{{step:ch29-admin}}
++
++Un réglage écrit une fois, deux postes corrigés. Le jour où le cabinet en achètera un troisième, il suffira de le faire entrer dans le domaine, dans le bon tiroir.
++
++### À quel rythme ?
++
++::: question
++Faudra-t-il taper `gpupdate` sur chaque poste ? Dans ce cas, on n'a pas gagné grand-chose !
++:::
++
++Heureusement, non. Une machine relit ses stratégies :
++
++- quand elle **démarre**, et quand quelqu'un ouvre une session ;
++- toutes les **90 minutes**, plus un délai au hasard jusqu'à 30 minutes, pour que trois cents postes n'appellent pas le contrôleur à la même seconde ;
++- toutes les **5 minutes** pour un contrôleur de domaine.
++
++`gpupdate /force` n'est là que pour les impatients et les auteurs de tutoriels.
++
++### Et si quelqu'un triche ?
++
++Supposons qu'un logiciel, ou un cousin, remette la valeur à 1 :
++
++{{step:ch29-tricher}}
++
++La valeur a changé, puis la stratégie est repassée derrière. C'est une propriété précieuse : une GPO n'est pas un réglage que l'on pose, c'est un réglage que l'on **maintient**. Un poste dérangé finit par rentrer dans le rang.
++
++::: info
++Pour ne pas fatiguer les machines, un poste ne réécrit pas une GPO qui n'a pas changé depuis la dernière fois ; `/force` l'y oblige. Un réglage trafiqué peut donc survivre au passage des 90 minutes, jusqu'à la prochaine modification de la GPO. Le réglage *Configure registry policy processing* permet de tout réappliquer à chaque passage, même sans changement.
++:::
++
++### Qui gagne ?
++
++Que se passe-t-il quand deux GPO disent le contraire ? Les stratégies s'appliquent dans un ordre fixe, et **la dernière appliquée l'emporte** :
++
++1. la stratégie **locale** de la machine ;
++2. celles du **site** ;
++3. celles du **domaine** ;
++4. celles des **OU**, de la plus haute à la plus proche de la machine.
++
++C'est du bon sens : la règle la plus proche connaît le mieux la situation. Les postes de la comptabilité peuvent ainsi faire exception à une règle du cabinet. Dans un même tiroir, c'est le lien numéro **1** (`Order : 1`) qui gagne.
++
++Deux façons de forcer le destin existent, à employer avec modération :
++
++- un lien `Enforced` ne se laisse pas contredire par les tiroirs du dessous ;
++- un tiroir peut bloquer l'héritage. Il se coupe alors de tout ce qui vient d'en haut, sauf des liens `Enforced`.
++
++::: warning
++Si vous vous surprenez à combiner les deux, arrêtez-vous et rangez votre annuaire. Chaque exception est un piège pour votre successeur, qui sera peut-être vous.
++:::
++
++### Relire ce qu'on a écrit
++
++Six mois plus tard, personne ne se rappelle ce que contient `Postes - protections`. Posez-lui la question :
++
++{{step:ch29-lire}}
++
++Et quand un poste ne se comporte pas comme prévu, suivez toujours le même chemin :
++
++1. `gpresult /r /scope computer` : la GPO est-elle dans la liste ?
++2. Si elle n'y est pas : la machine est-elle dans le bon tiroir ? Le lien existe-t-il, est-il activé ?
++3. Si elle y est : une autre GPO, plus proche, dit-elle le contraire ?
++
++::: summary
++- Une **GPO** est une liste de réglages rangée dans l'annuaire ; la plupart sont des valeurs de **registre**.
++- Une GPO par sujet, avec un nom parlant. On ne surcharge pas les deux GPO d'origine.
++- Sans **lien** vers un domaine ou une OU, une GPO ne fait rien.
++- Une machine relit ses stratégies au démarrage, puis toutes les 90 à 120 minutes ; `gpupdate /force` accélère, `gpresult /r` montre ce qui s'applique.
++- Ordre d'application : **locale, site, domaine, OU**. La plus proche l'emporte, sauf lien `Enforced`.
++- Une GPO **maintient** un réglage : ce qu'on trafique à la main finit par être remis en place.
++- LLMNR et mDNS se coupent sur **tous** les postes, pas seulement sur le serveur.
++:::
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/30-laps.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/30-laps.md
+new file mode 100644
+index 000000000..79f89dbe8
+--- /dev/null
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/30-laps.md
+@@ -0,0 +1,136 @@
++## La fin d'un vieux mot de passe
++
++Vous souvenez-vous d'une réplique du chapitre 13 ? « Attendez, `Arpege2020` ? On ne l'avait pas changé, celui-là ? » Sur le serveur, si. Sur les postes, non. Le compte `Administrator` de `PC-ADMIN` et celui de `PC-COMPTA` ont toujours le même mot de passe, qui figure dans l'avant-propos de ce livre, première ligne de la liste des bêtises.
++
++Voyons ce que cela permet.
++
++### Un poste ouvre l'autre
++
++Imaginez qu'une pièce jointe ait piégé le poste de la comptabilité. Le pirate y trouve le mot de passe de l'administrateur local. Son premier réflexe : l'essayer chez le voisin.
++
++{{step:ch30-voisin}}
++
++Il se promène dans le disque de `PC-ADMIN`, le poste d'où l'on administre tout. Aucune faille, aucun virus : une clé qui ouvre deux portes. Cette technique porte un nom, le **mouvement latéral**, et c'est ainsi qu'un incident sur un poste devient un incident sur une entreprise. Le pirate n'a même pas toujours besoin du mot de passe : l'empreinte rangée dans la SAM lui suffit.
++
++::: question
++Il n'y a qu'à mettre un mot de passe différent sur chaque poste !
++:::
++
++Exactement. Mais qui va les inventer, les noter, les changer tous les mois ? Vous connaissez la fin de l'histoire : un fichier `mots-de-passe.xlsx` sur un partage. La consigne est bonne, il lui manque quelqu'un de patient pour l'appliquer.
++
++### LAPS
++
++Ce quelqu'un s'appelle **LAPS**, *Local Administrator Password Solution*, et il est livré avec Windows. Son principe tient en quatre phrases :
++
++1. chaque poste **invente** un long mot de passe au hasard pour son administrateur local ;
++2. il le **dépose** dans l'annuaire, chiffré, dans la fiche de son propre compte d'ordinateur ;
++3. il le **change** tout seul, à intervalle régulier ;
++4. seules les personnes que vous désignez peuvent le **lire**.
++
++Personne ne connaît ce mot de passe, et personne n'a besoin de le connaître avant le jour où il faudra s'en servir.
++
++### Préparer l'annuaire
++
++La fiche d'un ordinateur n'a pas de case « mot de passe LAPS ». Il faut en ajouter, et donc modifier le **schéma**, c'est-à-dire la définition même de ce que l'annuaire sait ranger :
++
++{{step:ch30-schema}}
++
++::: warning
++Une modification de schéma concerne toute la forêt et ne s'annule pas. C'est sans danger ici, puisque c'est Microsoft qui l'a écrite, mais on ne le fait jamais à la légère, ni un vendredi soir.
++:::
++
++Les cases existent. Qui a le droit d'y écrire ? L'ordinateur lui-même, et seulement dans **sa** fiche :
++
++{{step:ch30-permission}}
++
++Et qui a le droit de lire ? C'est la question la plus importante du chapitre. Un tiroir plein de mots de passe d'administrateur mérite qu'on regarde qui en a la clé :
++
++{{step:ch30-lecteurs}}
++
++Le système et les administrateurs du domaine : personne d'autre. Nous voulons y ajouter le support, puisque c'est lui qui dépanne les postes (chapitre 28) :
++
++{{step:ch30-support}}
++
++::: info
++Dans un vieil annuaire, `Find-LapsADExtendedRights` réserve parfois des surprises : un groupe de stagiaires de 2014 qui avait reçu « tous les droits » sur les postes. C'est pourquoi on lance cette commande **avant** de déposer le premier mot de passe.
++:::
++
++### La stratégie
++
++Comment dire à tous les postes de se servir de LAPS ? Vous avez la réponse depuis le chapitre 29 :
++
++{{step:ch30-politique}}
++
++Remarquez la première ligne : `New-GPO … | New-GPLink …` crée la stratégie et la lie dans la foulée. Impossible d'oublier le lien. Les quatre réglages :
++
++| Valeur | Sens |
++|--------|------|
++| `BackupDirectory` à 2 | déposer le mot de passe dans Active Directory |
++| `PasswordAgeDays` à 30 | en changer tous les trente jours |
++| `PasswordLength` à 20 | vingt caractères |
++| `ADPasswordEncryptionPrincipal` | le chiffrer pour `GG-Support` : même quelqu'un qui volerait la base de l'annuaire ne lirait rien |
++
++Les postes l'appliquent :
++
++{{step:ch30-appliquer}}
++
++Le journal de LAPS se lit de bas en haut : il commence (10003), rappelle sa politique (10021), dépose le nouveau mot de passe dans l'annuaire (10018), et **ensuite seulement** le met en place sur le compte (10020). L'ordre compte : dans l'autre sens, une coupure de réseau au mauvais moment laisserait un poste avec un mot de passe que personne ne connaît.
++
++{{step:ch30-appliquer-admin}}
++
++### Se servir du mot de passe
++
++Le poste de Marie a perdu le réseau, il faut ouvrir une session locale. Le dépanneur demande la clé :
++
++{{step:ch30-depannage}}
++
++Vingt caractères tirés au hasard, valables jusqu'à la date indiquée. Le vôtre est différent du mien, évidemment : c'est tout l'intérêt. Et si Marie essaie, par curiosité ?
++
++{{step:ch30-marie}}
++
++Refusé. Plus surprenant : `ARPEGE\Administrator` lui-même obtiendrait une fiche sans mot de passe, avec la mention `Unauthorized`. Nous avons chiffré pour `GG-Support`, et l'administrateur du domaine n'en fait pas partie. Chacun son étage.
++
++Retour chez notre pirate, toujours sur le poste de la comptabilité, avec sa vieille clé :
++
++{{step:ch30-ancien}}
++
++`Arpege2020` est mort. Même s'il vole le nouveau mot de passe de `PC-COMPTA`, celui-ci n'ouvrira que `PC-COMPTA`. Le mouvement latéral s'arrête à la porte du bureau.
++
++Vérifions que la bonne clé, elle, fonctionne. Au moment de la question, collez le mot de passe que `Get-LapsADPassword` vous a donné :
++
++{{step:ch30-essayer}}
++
++### Après le dépannage
++
++Le mot de passe a servi : le dépanneur l'a vu, l'a peut-être noté sur un papier. Il faut le jeter. Depuis `SRV-DOMAINE`, on avance simplement sa date de péremption :
++
++{{step:ch30-changer}}
++
++`PC-COMPTA` le découvrira à son prochain passage. LAPS passe toutes les heures, mais on peut le presser :
++
++{{step:ch30-nouveau}}
++
++Nouveau mot de passe, trente jours devant lui. Le papier du dépanneur ne vaut plus rien.
++
++Et pour savoir si tout le parc est couvert, un tableau, **sans** aucun mot de passe dedans :
++
++{{step:ch30-table}}
++
++Une ligne sans date, dans un tel tableau, serait un poste que LAPS n'a jamais visité, donc un poste qui ouvre peut-être encore avec `Arpege2020`.
++
++::: info
++LAPS sait aussi gérer le compte de restauration des contrôleurs de domaine, celui du chapitre 27 (`ADBackupDSRMPassword`). Pour un compte d'administrateur renommé ou supplémentaire, le réglage `AdministratorAccountName` indique lequel surveiller.
++:::
++
++### Les comptes locaux, au fond
++
++Une dernière question se pose : à quoi sert encore le compte local `Administrator`, maintenant que le support a `GG-Support` ? À un seul moment, celui où le poste **ne joint plus le domaine** : carte réseau en panne, câble coupé, relation de confiance rompue. C'est une issue de secours. On la garde fermée, avec une clé unique, et on vérifie de temps en temps qu'elle s'ouvre.
++
++::: summary
++- Le même mot de passe d'administrateur local sur tous les postes permet le **mouvement latéral** : un poste piégé ouvre tous les autres.
++- **LAPS** donne à chaque machine un mot de passe unique, aléatoire, renouvelé, rangé chiffré dans l'annuaire.
++- Ordre des opérations : `Update-LapsADSchema`, `Set-LapsADComputerSelfPermission`, contrôle avec `Find-LapsADExtendedRights`, lecture pour le support, puis une **GPO**.
++- `Get-LapsADPassword -AsPlainText` lit le mot de passe, si l'on fait partie des lecteurs.
++- Après usage, `Set-LapsADPasswordExpirationTime` le périme.
++- Le compte local n'est plus qu'une **issue de secours**, pour le jour où le domaine est injoignable.
++:::
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/31-tp-la-remplacante-pressee.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/31-tp-la-remplacante-pressee.md
+new file mode 100644
+index 000000000..e5ee59149
+--- /dev/null
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/31-tp-la-remplacante-pressee.md
+@@ -0,0 +1,155 @@
++## TP : la remplaçante pressée
++
++Le domaine tourne, les postes obéissent, les vieux mots de passe sont morts. Il faut donc que quelqu'un vienne tout casser. Vous connaissez la règle : l'énoncé, les indices, la correction, dans cet ordre.
++
++### Le cahier des charges
++
++Vous partez trois jours en formation. Une remplaçante assure l'intérim, pleine de bonne volonté et débordée. Paul n'arrive pas à installer un logiciel, Marie se plaint d'une imprimante, un prestataire réclame un accès « tout de suite ». Elle dépanne tout le monde, vite.
++
++C'est vous qui jouez son rôle. D'abord sur `SRV-DOMAINE` :
++
++{{step:ch31-visite}}
++
++Puis sur `PC-COMPTA` :
++
++{{step:ch31-visite-poste}}
++
++Oubliez tout, revenez de formation. Votre mission :
++
++1. **Les chefs.** Qui est aujourd'hui tout-puissant dans le domaine ? Qui ne devrait pas l'être ?
++2. **Les éternels.** Quels comptes ont un mot de passe qui n'expire jamais ? Un compte vous est inconnu : depuis quand existe-t-il ?
++3. **Le poste.** Marie dit que « ça marche beaucoup mieux ». Mauvais signe. Que s'est-il passé sur `PC-COMPTA` ?
++4. **La cause.** Pourquoi la stratégie `Postes - protections` ne fait-elle plus son travail ?
++5. **Réparez** le domaine et le poste, sans empêcher personne de travailler.
++6. **Une embauche.** Hugo Perrin arrive lundi à la comptabilité. Préparez son compte.
++7. **Le contrôle du matin.** Écrivez un script qui surveille l'annuaire comme celui du chapitre 21 surveille le serveur, et prouvez qu'il voit clair.
++8. **La contre-visite.** Marie travaille-t-elle ? Que voit le pirate ?
++
++### Indices
++
++- quatre groupes commandent tout : `Domain Admins`, `Enterprise Admins`, `Schema Admins` et `Administrators` ;
++- un groupe peut contenir un groupe : `Get-ADGroupMember -Recursive` va jusqu'aux personnes ;
++- `Search-ADAccount` cherche les comptes par leur **état** ;
++- `gpresult /r /scope computer` montre les stratégies appliquées, `Get-GPInheritance` montre celles qui **devraient** l'être ;
++- `whenCreated` est une propriété que `Get-ADUser` n'affiche que si on la demande ;
++- `-ChangePasswordAtLogon` oblige à choisir un nouveau mot de passe à la première ouverture de session.
++
++### Correction
++
++#### 1. Les chefs
++
++{{step:ch31-chefs}}
++
++Le chapitre 28 avait laissé deux personnes dans `Domain Admins`. Elles sont trois : `paul` est devenu maître du cabinet, pour installer **un** logiciel. Et une inconnue, `assistance`, est dans `Enterprise Admins`, le seul groupe plus puissant encore.
++
++La liste `Administrators` les répète tous, puisque les deux autres groupes y sont contenus. Sans `-Recursive`, vous n'y auriez vu que des noms de groupes, tous légitimes. Retenez cette commande : ces quatre groupes se relisent **chaque semaine**, et la liste doit tenir sur les doigts d'une main.
++
++#### 2. Les éternels
++
++{{step:ch31-eternels}}
++
++Paul cumule : tout-puissant, et avec un mot de passe qui n'expirera jamais. Quant à `assistance`, elle est rangée parmi le personnel, elle est active, et sa date de création tombe pendant votre absence. Un compte au nom vague, créé pour un prestataire dont personne n'a noté le nom : `stagiaire` a fait des petits.
++
++#### 3. Le poste
++
++{{step:ch31-poste}}
++
++Trois anomalies :
++
++- `gpresult` ne cite plus que `Postes - LAPS` et la stratégie du domaine : `Postes - protections` a disparu ;
++- `ARPEGE\marie` est administratrice de son poste. Le prochain programme qu'elle ouvrira par erreur aura tous les droits ;
++- les ports 5353 et 5355 parlent de nouveau.
++
++#### 4. La cause
++
++La GPO n'a pas été supprimée, sinon quelqu'un l'aurait remarqué. Demandons au tiroir ce qui s'applique à lui :
++
++{{step:ch31-heritage}}
++
++`Enabled : False`. Le lien existe toujours, mais il est **débranché**. C'est ce qu'on fait pour tester (« est-ce la stratégie qui bloque l'imprimante ? »), et ce qu'on oublie de défaire. L'écran, d'ailleurs, ne se verrouillait plus non plus après dix minutes. Voilà ce qui « marchait beaucoup mieux ».
++
++#### 5. Réparer
++
++Le domaine d'abord : c'est là que se trouve le danger.
++
++{{step:ch31-reparer}}
++
++`assistance` est désactivée **avant** d'être retirée du groupe : on coupe d'abord l'accès, on range ensuite. Nous la gardons quelques jours, le temps d'identifier le prestataire et de lire ce qu'il a fait.
++
++::: question
++Et Paul, avec son logiciel ?
++:::
++
++Il l'aura. Le dépanneur passera l'installer, avec le compte `depannage` ou le mot de passe LAPS de la machine. Il y a presque toujours une façon de rendre service sans donner les clés du bâtiment. Et comme Paul a été administrateur du domaine pendant trois jours, on lui demande aussi de changer son mot de passe.
++
++Le poste ensuite :
++
++{{step:ch31-reparer-poste}}
++
++`Postes - protections` est revenue dans la liste, et les deux ports se sont tus. Une dernière précaution, si vous êtes prudent : le compte `krbtgt`. Quelqu'un qui a été administrateur du domaine a pu en copier le secret et fabriquer ses propres bracelets. Dans une vraie enquête, on renouvelle son mot de passe **deux fois**, puisque l'annuaire accepte encore le précédent.
++
++#### 6. Bienvenue, Hugo
++
++{{step:ch31-embauche}}
++
++Deux commandes, et Hugo a son poste, son partage et toutes les règles du cabinet : le groupe lui donne les droits, le tiroir lui donne les réglages. `-ChangePasswordAtLogon $true` fait du mot de passe provisoire un mot de passe jetable : vous ne connaîtrez pas le vrai, et c'est très bien ainsi.
++
++#### 7. Le contrôle du matin
++
++Même recette qu'au chapitre 21 : une photographie du domaine en bonne santé, et un script qui compare.
++
++{{step:ch31-controle}}
++
++Trois lignes, qui doivent rester vides. Chacune correspond à une bêtise de la remplaçante. C'est une bonne méthode, d'ailleurs : après chaque incident, on ajoute au contrôle la ligne qui l'aurait vu.
++
++On le confie à la tâche de 6 heures, et l'on provoque une anomalie :
++
++{{step:ch31-planifier}}
++
++Le lendemain matin :
++
++{{step:ch31-lendemain}}
++
++`Schema Admins : depannage`. Le rapport nomme le groupe et l'intrus. Nous le retirons, et la ligne redevient vide.
++
++::: info
++`Schema Admins` devrait d'ailleurs être **vide** en temps normal. On y met quelqu'un le jour où l'on modifie le schéma, comme pour LAPS, et on l'en retire le soir. Si vous avez envie de le faire, n'oubliez pas de refaire la photographie !
++:::
++
++#### 8. La contre-visite
++
++Marie, depuis son poste où elle n'est plus administratrice :
++
++{{step:ch31-marie}}
++
++Et l'adversaire, devant le contrôleur :
++
++{{step:ch31-pirate}}
++
++### Bilan de la partie
++
++Où sont passés nos problèmes de machines solitaires ?
++
++| Avant | Maintenant |
++|-------|------------|
++| un compte par personne **et par machine** | un compte par personne |
++| le mot de passe voyageait vers chaque serveur | un ticket Kerberos, valable quelques heures |
++| les réglages se faisaient à la main, poste par poste | des GPO, maintenues toutes seules |
++| `Arpege2020` ouvrait tous les postes | LAPS : une clé par poste, renouvelée |
++| un départ oublié laissait un compte actif | `Disable-ADAccount`, une ligne |
++
++En échange, nous avons mis tous nos œufs dans le même panier. Celui qui prend le contrôleur prend tout. C'est pourquoi `SRV-DOMAINE` ne fait qu'un métier, n'ouvre que ses ports, ne reçoit que `adm-domaine`, et se fait surveiller tous les matins. Une entreprise un peu plus grande en installerait un **deuxième**, copie conforme du premier, pour que le cabinet ne s'arrête pas le jour où celui-ci tombera en panne.
++
++Il reste un angle mort. Le contrôleur, le serveur et les postes sont protégés tant qu'ils sont **allumés et debout**. Que se passe-t-il si quelqu'un emporte le disque sous le bras ? C'est la question de la partie suivante.
++
++La fin du laboratoire est enregistrée dans `labs/31-fin-de-la-partie-7.json`.
++
++::: summary
++- `Domain Admins`, `Enterprise Admins`, `Schema Admins`, `Administrators` : quatre listes à relire souvent, avec `-Recursive`.
++- `Search-ADAccount` trouve les comptes désactivés, verrouillés, ou dont le mot de passe n'expire jamais.
++- Une GPO qui « ne marche plus » : `gpresult` d'abord, puis `Get-GPInheritance`. Un lien peut être **débranché** sans être supprimé.
++- Un utilisateur n'est pas administrateur de son poste, même pour rendre service.
++- On coupe l'accès d'un compte suspect **avant** de le ranger, et on ne le supprime pas tout de suite.
++- Une arrivée : un compte dans le bon tiroir, dans le bon groupe, avec un mot de passe provisoire à changer.
++- Après chaque incident, on ajoute au **contrôle du matin** la ligne qui l'aurait vu.
++:::
