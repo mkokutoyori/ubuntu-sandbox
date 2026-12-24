@@ -1,3 +1,31 @@
+diff --git a/src/network/capture/wire/WireDecoder.ts b/src/network/capture/wire/WireDecoder.ts
+index 73b979e1d..79abd2835 100644
+--- a/src/network/capture/wire/WireDecoder.ts
++++ b/src/network/capture/wire/WireDecoder.ts
+@@ -1,6 +1,6 @@
+ import {
+   ETHERTYPE_ARP, ETHERTYPE_IPV4, ETHERTYPE_IPV6, IP_PROTO_ICMP, IP_PROTO_ICMPV6, IP_PROTO_IPV6_FRAGMENT, IP_PROTO_TCP, IP_PROTO_UDP,
+-  IP_PROTO_UDPLITE, IPAddress, IPv6Address, MACAddress, decodeIPv4Options, icmpTypeOfNumber, icmpv6TypeOfNumber,
++  IP_PROTO_ESP, IP_PROTO_UDPLITE, IPAddress, IPv6Address, MACAddress, decodeIPv4Options, icmpTypeOfNumber, icmpv6TypeOfNumber,
+   type ARPPacket, type Dot1QTag, type EthernetFrame, type ICMPPacket, type ICMPv6Packet, type IPv4Packet, type IPv6Packet,
+   type NDPMessage, type NDPOption, type UDPLitePacket, type UDPPacket,
+ } from '@/network/core/types';
+@@ -19,6 +19,7 @@ import { ETHERTYPE_VTP } from '@/network/vtp/types';
+ import { ETHERTYPE_LLDP } from '@/network/lldp/types';
+ import { ETHERTYPE_LACP } from '@/network/lacp/types';
+ import { PVST_SNAP_HEADER, STP_LLC_HEADER } from '@/network/stp/StpWire';
++import { espPacketOfBytes } from '@/network/ipsec/EspWire';
+ import { ETHERTYPE_STP } from '@/network/stp/types';
+ import { ETHERTYPE_MPLS_UNICAST } from '@/network/mpls/MplsLabel';
+ import { decodeLabelStack } from '@/network/mpls/LabelStack';
+@@ -286,6 +287,7 @@ function decodeIpv4Upper(protocol: number, upper: Uint8Array, endpoints: Endpoin
+   if (protocol === IP_PROTO_TCP) return decodeTcp(upper, endpoints);
+   if (protocol === IP_PROTO_UDP) return decodeUdp(upper, endpoints);
+   if (protocol === IP_PROTO_UDPLITE) return decodeUdpLite(upper);
++  if (protocol === IP_PROTO_ESP && endpoints.complete) return espPacketOfBytes(upper) ?? undecodedPayload(upper.slice());
+   return undecodedPayload(upper.slice());
+ }
+ 
 diff --git a/src/network/devices/firewall/vendors/fortios/log/fortiLogFormat.ts b/src/network/devices/firewall/vendors/fortios/log/fortiLogFormat.ts
 index 3591712f1..31839d6e3 100644
 --- a/src/network/devices/firewall/vendors/fortios/log/fortiLogFormat.ts
@@ -55,6 +83,68 @@ index 0d16252c1..fc9ccb26e 100644
      }
    }
  
+diff --git a/src/network/devices/router/NATEngine.ts b/src/network/devices/router/NATEngine.ts
+index 61f39eec7..32169c971 100644
+--- a/src/network/devices/router/NATEngine.ts
++++ b/src/network/devices/router/NATEngine.ts
+@@ -197,6 +197,7 @@ export const DEFAULT_NAT_TIMEOUTS: Readonly<NatTimeouts> = Object.freeze({
+ export class NATEngine {
+   private insideIfaces = new Set<string>();
+   private outsideIfaces = new Set<string>();
++  private insideImplied = false;
+   private staticEntries: NatStaticEntry[] = [];
+   private pools = new Map<string, NatPool>();
+   private dynamicRules: NatDynamicRule[] = [];
+@@ -335,6 +336,12 @@ export class NATEngine {
+     this.fragmentLifetimeMs = (iface) => reassembly.lifetimeMs(iface);
+   }
+ 
++  implyInsideInterfaces(): void { this.insideImplied = true; }
++
++  private comesFromInside(iface: string): boolean {
++    return this.insideIfaces.has(iface) || (this.insideImplied && iface !== '' && !this.outsideIfaces.has(iface));
++  }
++
+   isInsideInterface(iface: string): boolean  { return this.insideIfaces.has(iface); }
+   isOutsideInterface(iface: string): boolean { return this.outsideIfaces.has(iface); }
+ 
+@@ -756,7 +763,7 @@ export class NATEngine {
+     const isHairpin = opts?.isHairpin ?? false;
+     if (!this.outsideIfaces.has(outIface) && !isHairpin) return null;
+     // Only translate traffic originating from inside
+-    if (!this.insideIfaces.has(inIface)) return null;
++    if (!this.comesFromInside(inIface)) return null;
+ 
+     const srcIP   = pkt.sourceIP.toString();
+     const srcPort = getPacketSrcPort(pkt);
+diff --git a/src/network/devices/shells/huawei/HuaweiNATCommands.ts b/src/network/devices/shells/huawei/HuaweiNATCommands.ts
+index f16a0a7ca..ff3b0bd22 100644
+--- a/src/network/devices/shells/huawei/HuaweiNATCommands.ts
++++ b/src/network/devices/shells/huawei/HuaweiNATCommands.ts
+@@ -36,6 +36,7 @@ export function registerHuaweiNATInterfaceCommands(trie: CommandTrie, ctx: Huawe
+     const ifName = ctx.getSelectedInterface();
+     if (!ifName) return 'Error: No interface selected.';
+     ctx.r()._getNATEngine().setOutsideInterface(ifName);
++    ctx.r()._getNATEngine().implyInsideInterfaces();
+     ctx.r()._getNATEngine().addStaticEntry({ localIP, globalIP });
+     return '';
+   });
+@@ -62,6 +63,7 @@ export function registerHuaweiNATInterfaceCommands(trie: CommandTrie, ctx: Huawe
+     const ifName = ctx.getSelectedInterface();
+     if (!ifName) return 'Error: No interface selected.';
+     engine.setOutsideInterface(ifName);
++    engine.implyInsideInterfaces();
+     const noPat = args.includes('no-pat');
+     if (args[1]?.toLowerCase() === 'address-group' && args[2]) {
+       const poolName = stripQ(args[2]);
+@@ -99,6 +101,7 @@ export function registerHuaweiNATInterfaceCommands(trie: CommandTrie, ctx: Huawe
+     const ifName = ctx.getSelectedInterface();
+     if (!ifName) return 'Error: No interface selected.';
+     ctx.r()._getNATEngine().setOutsideInterface(ifName);
++    ctx.r()._getNATEngine().implyInsideInterfaces();
+     const res = ctx.r()._getNATEngine().addStaticEntry({ localIP, globalIP, protocol: proto as 'tcp' | 'udp', localPort, globalPort });
+     if (res.ok === false) return `Error: NAT server conflict (${res.reason}).`;
+     return '';
 diff --git a/src/network/ipsec/CryptoSessionView.ts b/src/network/ipsec/CryptoSessionView.ts
 index f425355b6..5bcd36268 100644
 --- a/src/network/ipsec/CryptoSessionView.ts
@@ -109,11 +199,70 @@ index f425355b6..5bcd36268 100644
      lines.push(`Session status: ${sessionStatus(session)}`);
      lines.push(detail
        ? `Peer: ${session.peer} port ${session.port} fvrf: (none) ivrf: (none)`
+diff --git a/src/network/ipsec/EspWire.ts b/src/network/ipsec/EspWire.ts
+index 8988d2781..ca1c39947 100644
+--- a/src/network/ipsec/EspWire.ts
++++ b/src/network/ipsec/EspWire.ts
+@@ -1,16 +1,29 @@
+-import { hexToBytes } from '@/crypto';
++import { bytesToHex, hexToBytes } from '@/crypto';
+ import { u32 } from '@/network/core/WireBytes';
+-import type { ESPPacket, IPv4Packet } from '@/network/core/types';
++import { createIPv4Packet, IPAddress, type ESPPacket, type IPv4Packet } from '@/network/core/types';
+ 
+ const ALIGNMENT_BYTES = 4;
+ const TRAILER_BYTES = 2;
+ const NEXT_HEADER_IPV4 = 4;
++const HEADER_BYTES = 8;
++const UNKNOWN_ADDRESS = '0.0.0.0';
+ 
+ function trailerBytes(payloadBytes: number): number[] {
+   const padLength = (ALIGNMENT_BYTES - ((payloadBytes + TRAILER_BYTES) % ALIGNMENT_BYTES)) % ALIGNMENT_BYTES;
+   return [...Array.from({ length: padLength }, (_, index) => index + 1), padLength, NEXT_HEADER_IPV4];
+ }
+ 
++export function espPacketOfBytes(bytes: Uint8Array): ESPPacket | null {
++  if (bytes.length < HEADER_BYTES) return null;
++  const header = new DataView(bytes.buffer, bytes.byteOffset, HEADER_BYTES);
++  const unknown = new IPAddress(UNKNOWN_ADDRESS);
++  return {
++    type: 'esp', spi: header.getUint32(0), sequenceNumber: header.getUint32(4),
++    innerPacket: createIPv4Packet(unknown, unknown, 0, 0, { type: 'esp-encrypted' }, 0),
++    ciphertext: bytesToHex(bytes.subarray(HEADER_BYTES)),
++  };
++}
++
+ export function espPacketBytes(esp: ESPPacket, innerBytes: (packet: IPv4Packet) => number[]): number[] {
+   const header = [...u32(esp.spi >>> 0), ...u32(esp.sequenceNumber >>> 0)];
+   const icv = esp.icv === undefined ? [] : Array.from(hexToBytes(esp.icv));
 diff --git a/src/network/ipsec/IPSecEngine.ts b/src/network/ipsec/IPSecEngine.ts
-index db2004645..e8a17efec 100644
+index db2004645..b310830ea 100644
 --- a/src/network/ipsec/IPSecEngine.ts
 +++ b/src/network/ipsec/IPSecEngine.ts
-@@ -888,6 +888,13 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -335,6 +335,8 @@ function ikeKeyLength(enc: string): number | null {
+   return m ? Number(m[1]) : null;
+ }
+ 
++const ESP_AEAD_TAG_DIGITS = 32;
++
+ interface EspAead {
+   seal(key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, plaintext: Uint8Array): { ciphertext: Uint8Array; tag: Uint8Array };
+   open(key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, ciphertext: Uint8Array, tag: Uint8Array): Uint8Array | null;
+@@ -420,6 +422,13 @@ export function sealAndSignEsp(cryptoKeys: SACryptoKeys, esp: ESPPacket): void {
+   esp.icv = computeEspIcv(cryptoKeys, esp);
+ }
+ 
++function withDetachedIcv(cryptoKeys: SACryptoKeys, esp: ESPPacket): ESPPacket {
++  if (esp.icv !== undefined || esp.ciphertext === undefined) return esp;
++  const digits = espAeadFor(cryptoKeys.espEncAlgorithm) === undefined ? computeEspIcv(cryptoKeys, esp)?.length ?? 0 : ESP_AEAD_TAG_DIGITS;
++  if (digits === 0 || esp.ciphertext.length <= digits) return esp;
++  return { ...esp, ciphertext: esp.ciphertext.slice(0, -digits), icv: esp.ciphertext.slice(-digits) };
++}
++
+ /** Decrypt an inbound ESP payload, rebuilding the real inner packet, or null. */
+ export function openEsp(cryptoKeys: SACryptoKeys, esp: ESPPacket): IPv4Packet | null {
+   if (esp.ciphertext === undefined) return esp.innerPacket;
+@@ -888,6 +897,13 @@ export class IPSecEngine implements IProtocolEngine {
        .sort((a, b) => a.priority - b.priority);
    }
  
@@ -127,7 +276,20 @@ index db2004645..e8a17efec 100644
    private transformSetsOf(entry: { transformSets: string[] }): TransformSet[] {
      const named = entry.transformSets.map((n) => this.transformSets.get(n)).filter(Boolean) as TransformSet[];
      if (named.length > 0 || entry.transformSets.length > 0) return named;
-@@ -4015,7 +4022,9 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -3572,8 +3588,10 @@ export class IPSecEngine implements IProtocolEngine {
+   // ══════════════════════════════════════════════════════════════════
+ 
+   processInboundESP(outerPkt: IPv4Packet): IPv4Packet | null {
+-    const esp = outerPkt.payload as ESPPacket;
+-    if (!esp || esp.type !== 'esp') return null;
++    const received = outerPkt.payload as ESPPacket;
++    if (!received || received.type !== 'esp') return null;
++    const known = this.spiToSA.get(received.spi);
++    const esp = known === undefined ? received : withDetachedIcv(known.inboundKeys, received);
+ 
+     // Observability: run the inbound FilterChain in shadow mode so
+     // every real ESP packet is recorded on the bus. The chain outcome
+@@ -4015,7 +4033,9 @@ export class IPSecEngine implements IProtocolEngine {
    ): boolean {
      const transforms: IkeTransformProposal[] = this.transformSetsOf(entry)
        .map((t) => ({ name: t.name, transforms: t.transforms, mode: t.mode }));
@@ -138,7 +300,7 @@ index db2004645..e8a17efec 100644
        .map((p) => ({ priority: p.priority, encryption: p.encryption, hash: p.hash, group: p.group, auth: p.auth, lifetime: p.lifetime }));
      const ikev2Proposals = this.ikev2ProposalsOffered(entry);
      const haveIke = version === 2 ? ikev2Proposals.length > 0 : policies.length > 0;
-@@ -4087,6 +4096,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4087,6 +4107,7 @@ export class IPSecEngine implements IProtocolEngine {
        eapPeer: eapClient === undefined ? undefined : new PeapMsChapV2InnerAuthPeer(eapClient.identity, eapClient.password),
      };
      this.pendingIke.set(peerIP, pending);
@@ -146,7 +308,7 @@ index db2004645..e8a17efec 100644
      this.childFailures.delete(peerIP);
  
      const reusable = scope === 'ike' ? undefined : this.ikeContexts.get(peerIP);
-@@ -4628,7 +4638,10 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4628,7 +4649,10 @@ export class IPSecEngine implements IProtocolEngine {
    }
  
    private announceFailure(peerIP: string, phase: 1 | 2, reason: string): void {
@@ -158,7 +320,7 @@ index db2004645..e8a17efec 100644
    }
  
    private recordChildFailure(peerIP: string, reason: string): void {
-@@ -4675,18 +4688,22 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4675,18 +4699,22 @@ export class IPSecEngine implements IProtocolEngine {
        this.cryptoSyslog('informational', 'IKMP_MODE_FAILURE', `Processing of Aggressive mode failed with peer at ${srcIp}`);
        return;
      }
@@ -182,7 +344,7 @@ index db2004645..e8a17efec 100644
        }
        return;
      }
-@@ -4786,11 +4803,11 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4786,11 +4814,11 @@ export class IPSecEngine implements IProtocolEngine {
      return acceptable === undefined ? 'No matching IKEv2 proposal' : null;
    }
  
@@ -196,7 +358,7 @@ index db2004645..e8a17efec 100644
        for (const [index, off] of session.offer.policies.entries()) {
          this.dbgIsakmp(`ISAKMP:(0): Checking ISAKMP transform ${index + 1} against priority ${mine.priority} policy`);
          this.dbgPolicyAttributes(off);
-@@ -5393,6 +5410,9 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5393,6 +5421,9 @@ export class IPSecEngine implements IProtocolEngine {
      return (egress === undefined ? null : this.router._ipsecLocalIp(egress)) ?? '';
    }
  
@@ -206,7 +368,7 @@ index db2004645..e8a17efec 100644
    private createFailedIKESA(peerIP: string, role: 'initiator' | 'responder', reason: string, stage: IKESAStatus = 'MM_NO_STATE'): void {
      if (this.deferredIke.has(peerIP)) queueMicrotask(() => this.settleIke(peerIP, false));
      const phase: 1 | 2 = /No matching (transform|IPSec)|Child SA|Phase 2/i.test(reason) ? 2 : 1;
-@@ -5411,6 +5431,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5411,6 +5442,7 @@ export class IPSecEngine implements IProtocolEngine {
        if (!existing.failureReason || (isSpecific(reason) && !currentSpecific) || (!isSpecific(reason) && !currentSpecific)) {
          existing.failureReason = reason;
          existing.failedPhase = phase;
@@ -214,7 +376,7 @@ index db2004645..e8a17efec 100644
          existing.status = stage === 'QM_IDLE' ? 'MM_NO_STATE' : stage;
        }
        return;
-@@ -5424,6 +5445,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5424,6 +5456,7 @@ export class IPSecEngine implements IProtocolEngine {
        role,
        natT: false,
        dpdEnabled: false,
@@ -222,7 +384,7 @@ index db2004645..e8a17efec 100644
        failureReason: reason,
        failedPhase: phase,
      });
-@@ -5569,9 +5591,11 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5569,9 +5602,11 @@ export class IPSecEngine implements IProtocolEngine {
      });
      if (version !== 2) {
        for (const [peer, sa] of this.ikeSADB) {
@@ -235,7 +397,7 @@ index db2004645..e8a17efec 100644
            established: sa.status === 'QM_IDLE' || sa.status === 'AM_ACTIVE',
            encryption: sa.encryption, integrity: sa.hash, dhGroup: sa.group,
            authentication: this.isakmpAuthentication(sa, entry), liveness: sa.dpdEnabled ? this.livenessView() : null,
-@@ -5911,8 +5935,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5911,8 +5946,7 @@ export class IPSecEngine implements IProtocolEngine {
      return ids;
    }
  
@@ -245,7 +407,7 @@ index db2004645..e8a17efec 100644
      const protocol = ({ 0: 'ip', 1: 'icmp', 6: 'tcp', 17: 'udp' } as Record<number, string>)[selector.protocol] ?? String(selector.protocol);
      const side = (end: SelectorEnd): string => (end.mask === '255.255.255.255' ? `host ${end.address}` : `${end.address}/${end.mask}`);
      return `permit ${protocol} ${side(localEnd(selector))} ${side(remoteEnd(selector))}`;
-@@ -5953,7 +5976,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5953,7 +5987,7 @@ export class IPSecEngine implements IProtocolEngine {
          peer, port: natT ? 4500 : 500, interfaceName, phase1Id: peer,
          uptimeSeconds: Math.floor((now - created) / 1000), ike,
          flows: ipsec.map((sa) => ({
@@ -254,7 +416,7 @@ index db2004645..e8a17efec 100644
            decapsulated: sa.pktsDecaps, decapsulationDrops: sa.recvErrors,
            encapsulated: sa.pktsEncaps, encapsulationDrops: sa.sendErrors,
            remainingKilobytes: Math.max(0, sa.lifetimeKB - Math.floor((sa.bytesEncaps + sa.bytesDecaps) / 1024)),
-@@ -5961,9 +5984,30 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5961,9 +5995,30 @@ export class IPSecEngine implements IProtocolEngine {
          })),
        });
      }
