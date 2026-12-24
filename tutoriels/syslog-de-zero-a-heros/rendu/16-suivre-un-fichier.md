@@ -117,7 +117,7 @@ Arrêtons-le, et regardons dans son dossier de travail :
 ```console
 root@srv-web:~# systemctl stop rsyslog
 root@srv-web:~# ls /var/spool/rsyslog
-imfile-state:2132  imfile-state:2133  vers-srv-logs.da-engine
+imfile-state:2172  imfile-state:2173  vers-srv-logs.da-engine
 root@srv-web:~# cat /var/spool/rsyslog/imfile-state*
 { "filename": "\/var\/log\/nginx\/error.log", "prev_was_nl": 0, "curr_offs": 392, "strt_offs": 392, "inode_gen": 0, "line_number": 2 }{ "filename": "\/var\/log\/nginx\/access.log", "prev_was_nl": 0, "curr_offs": 372, "strt_offs": 372, "inode_gen": 0, "line_number": 4 }
 ```

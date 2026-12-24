@@ -10,7 +10,7 @@ Depuis le début de ce livre, nos journaux voyagent sur des cartes postales. REL
 
 ```console
 root@srv-logs:~# tcpdump -n -A -i eth0 tcp port 2514 > /tmp/ecoute.txt 2>/dev/null &
-[1] 95
+[1] 96
 ```
 
 Sur `PC-ADMIN`, quelqu'un se connecte à la boutique. Il est pressé, il pense déjà à la suite, et il tape son **mot de passe** à la place de son nom :
@@ -25,7 +25,7 @@ Cela vous est déjà arrivé ? À moi aussi. Or, que fait sshd d'un nom qu'il ne
 ```console
 root@srv-logs:~# kill %1
 root@srv-logs:~# grep -a -o 'Failed password.*' /tmp/ecoute.txt
-Failed password for invalid user Arabica-Moka-1904 from 192.168.10.20 port 54124 ssh2
+Failed password for invalid user Arabica-Moka-1904 from 192.168.10.20 port 36868 ssh2
 [1]+  Done                    tcpdump -n -A -i eth0 tcp port 2514 > /tmp/ecoute.txt 2>/dev/null
 ```
 
@@ -231,7 +231,7 @@ La carte postale est arrivée, dans une enveloppe. Le curieux y voit-il encore q
 
 ```console
 root@srv-logs:/etc/rsyslog.tls# tcpdump -n -A -i eth0 tcp port 2514 > /tmp/ecoute.txt 2>/dev/null &
-[1] 97
+[1] 98
 ```
 
 ```console

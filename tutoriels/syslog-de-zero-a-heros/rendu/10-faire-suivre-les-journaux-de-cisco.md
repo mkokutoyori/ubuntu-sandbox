@@ -51,7 +51,7 @@ Allons voir ce que le micro a entendu, et ce que `SRV-LOGS` en a fait :
 
 ```console
 root@srv-logs:~# cat /tmp/routeur.txt
-08:12:30.227916 IP 192.168.50.1.49153 > 192.168.50.10.514: SYSLOG local7.notice, length: 99
+08:12:30.227985 IP 192.168.50.1.49153 > 192.168.50.10.514: SYSLOG local7.notice, length: 99
 E....3@.@.]...2...2
 .....k..<189>12: 000002: *Jan  4 2027 08:12:30.227 UTC: %SYS-5-CONFIG_I: Configured from console by console
 [1]+  Done                    tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.1 > /tmp/routeur.txt 2>/dev/null
@@ -96,7 +96,7 @@ R-MIRABELLE#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-MIRABELLE(config)#interface GigabitEthernet0/2
 R-MIRABELLE(config-if)#no shutdown
-000003: *Jan  4 2027 08:12:31.227 UTC: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down
+000003: *Jan  4 2027 08:12:31.228 UTC: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down
 R-MIRABELLE(config-if)#shutdown
 R-MIRABELLE(config-if)#end
 ```
@@ -105,8 +105,8 @@ La console n'affiche que le `LINK-3-UPDOWN` : depuis le chapitre 4, elle ne mont
 
 ```console
 root@srv-logs:~# grep 192.168.50.1 /var/log/syslog | tail -n 3
-Jan  4 08:12:31 192.168.50.1 13: 000003: *Jan  4 2027 08:12:31.227 UTC: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down
-Jan  4 08:12:31 192.168.50.1 14: 000004: *Jan  4 2027 08:12:31.227 UTC: %LINK-5-CHANGED: Interface GigabitEthernet0/2, changed state to administratively down
+Jan  4 08:12:31 192.168.50.1 13: 000003: *Jan  4 2027 08:12:31.228 UTC: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down
+Jan  4 08:12:31 192.168.50.1 14: 000004: *Jan  4 2027 08:12:31.228 UTC: %LINK-5-CHANGED: Interface GigabitEthernet0/2, changed state to administratively down
 Jan  4 08:12:31 192.168.50.1 15: 000005: *Jan  4 2027 08:12:31.228 UTC: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
@@ -211,7 +211,7 @@ root@srv-logs:~# awk '{print $4}' /var/log/syslog | sort | uniq -c
       7 192.168.50.1
       1 192.168.50.2
      10 pc-admin
-     89 srv-logs
+     94 srv-logs
      37 srv-web
 ```
 

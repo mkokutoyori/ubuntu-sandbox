@@ -63,7 +63,7 @@ Prenez votre temps. Le café est chaud.
 ```console
 root@srv-logs:~/enquete# nuit=$(date -d yesterday +%F)
 root@srv-logs:~/enquete# zgrep -h "^$nuit" /var/log/cables.log*
-2027-01-17T03:02:11.864+00:00 SW-SERVEURS Interface FastEthernet0/1, changed state to down
+2027-01-17T03:02:11.852+00:00 SW-SERVEURS Interface FastEthernet0/1, changed state to down
 2027-01-17T03:10:00.010+00:00 SW-BUREAU Interface FastEthernet0/1, changed state to up
 2027-01-17T03:10:00.010+00:00 SW-SERVEURS Interface FastEthernet0/1, changed state to up
 2027-01-17T03:10:00.010+00:00 R-MIRABELLE Interface GigabitEthernet0/0, changed state to up
@@ -87,8 +87,8 @@ SW-BUREAU#enable
 SW-BUREAU#show logging | include 0/1,
 *Jan  4 08:05:00.000: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
 *Jan  4 08:05:00.000: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
-Jan 17 03:02:11.864: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to down
-Jan 17 03:02:11.864: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
+Jan 17 03:02:11.852: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to down
+Jan 17 03:02:11.852: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
 Jan 17 03:10:00.010: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
 Jan 17 03:10:00.010: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
 ```
@@ -138,7 +138,7 @@ System image file is "flash:c3560-ipservicesk9-mz.122-55.SE12.bin"
 System serial number            : FOC1235X78Z
 ```
 
-`SW-SERVEURS` tourne depuis plus d'une semaine : lui n'a rien senti. Ce n'est pas le quartier qui a été plongé dans le noir, c'est **une prise**.
+`SW-SERVEURS` tourne depuis deux semaines : lui n'a rien senti. Ce n'est pas le quartier qui a été plongé dans le noir, c'est **une prise**.
 
 Ici, les journaux ont dit tout ce qu'ils savaient. Il reste à se lever, à marcher jusqu'au placard, et à regarder. Le routeur est branché sur une multiprise, à hauteur de genou. Et le planning punaisé sur la porte indique que l'équipe de ménage passe le dimanche, dès trois heures, avant l'ouverture de l'atelier. Un aspirateur a besoin d'une prise, lui aussi.
 
@@ -151,10 +151,10 @@ root@srv-logs:~/enquete# cd /var/log/machines
 root@srv-logs:/var/log/machines# zgrep -h "^${nuit}T03" srv-web/messages.log* | grep 'Failed password' | wc -l
 40
 root@srv-logs:/var/log/machines# zgrep -h "^${nuit}T03" srv-web/messages.log* | grep 'Failed password' | cut -c12-19,33- | sed -n '1,3p;$p'
-03:14:00 srv-web info sshd[1455]: Failed password for invalid user admin from 192.168.10.20 port 60492 ssh2
-03:15:00 srv-web info sshd[1456]: Failed password for invalid user admin from 192.168.10.20 port 47488 ssh2
-03:16:00 srv-web info sshd[1457]: Failed password for invalid user admin from 192.168.10.20 port 40422 ssh2
-03:53:00 srv-web info sshd[1497]: Failed password for invalid user admin from 192.168.10.20 port 33860 ssh2
+03:14:00 srv-web info sshd[1456]: Failed password for invalid user admin from 192.168.10.20 port 52314 ssh2
+03:15:00 srv-web info sshd[1457]: Failed password for invalid user admin from 192.168.10.20 port 52312 ssh2
+03:16:00 srv-web info sshd[1458]: Failed password for invalid user admin from 192.168.10.20 port 53016 ssh2
+03:53:00 srv-web info sshd[1498]: Failed password for invalid user admin from 192.168.10.20 port 37812 ssh2
 root@srv-logs:/var/log/machines# zgrep -h "^${nuit}T03" srv-web/messages.log* | grep -c Accepted
 0
 ```
@@ -165,9 +165,9 @@ L'adresse est `192.168.10.20`, celle de `PC-ADMIN`. Que raconte-t-il, à la mêm
 
 ```console
 root@srv-logs:/var/log/machines# zgrep -h "^${nuit}T03:14" pc-admin/messages.log* | grep CRON | cut -c12-19,33-
-03:14:00 pc-admin info CRON[1446]: pam_unix(cron:session): session opened for user neveu(uid=1001) by (uid=0)
-03:14:00 pc-admin info CRON[1447]: (neveu) CMD (/usr/local/bin/copie-photos 2>/dev/null)
-03:14:00 pc-admin info CRON[1446]: pam_unix(cron:session): session closed for user neveu
+03:14:00 pc-admin info CRON[1447]: pam_unix(cron:session): session opened for user neveu(uid=1001) by (uid=0)
+03:14:00 pc-admin info CRON[1448]: (neveu) CMD (/usr/local/bin/copie-photos 2>/dev/null)
+03:14:00 pc-admin info CRON[1447]: pam_unix(cron:session): session closed for user neveu
 ```
 
 Un nom, un programme. Il ne reste qu'à l'ouvrir :

@@ -186,9 +186,9 @@ Laissons-lui une minute pour se remettre, et comparons :
 
 ```console
 root@srv-logs:~# grep branche /var/log/alertes.log
-ecrit 2027-01-04T09:08:40+00:00 recu 2027-01-04T09:08:40.459795+00:00 pc-admin ERR root: tout est branche
-ecrit 2027-01-04T09:08:40+00:00 recu 2027-01-04T09:08:40.459862+00:00 pc-admin ERR root: tout est branche
-ecrit 2027-01-04T09:08:45+00:00 recu 2027-01-04T09:09:15.462152+00:00 pc-admin ERR root: je suis debranche
+ecrit 2027-01-04T09:08:40+00:00 recu 2027-01-04T09:08:40.459865+00:00 pc-admin ERR root: tout est branche
+ecrit 2027-01-04T09:08:40+00:00 recu 2027-01-04T09:08:40.459931+00:00 pc-admin ERR root: tout est branche
+ecrit 2027-01-04T09:08:45+00:00 recu 2027-01-04T09:09:15.462221+00:00 pc-admin ERR root: je suis debranche
 ```
 
 Pour le premier message, les deux heures se confondent. (Il est en double, vous savez pourquoi.) Pour le second, il s'est écoulé **trente secondes** entre l'écriture et la réception. Le message attendait dans la file de `PC-ADMIN`, que nous avons installée au chapitre 9.

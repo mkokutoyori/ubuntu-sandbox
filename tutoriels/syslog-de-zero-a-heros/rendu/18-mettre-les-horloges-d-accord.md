@@ -49,9 +49,9 @@ Heureusement, nous avions pris une précaution au chapitre 15 : noter **deux** h
 
 ```console
 root@srv-logs:~# grep porte /var/log/alertes.log
-ecrit 2027-01-04T09:11:45+00:00 recu 2027-01-04T09:11:45.475160+00:00 pc-admin ERR root: on sonne a la porte
-ecrit 2027-01-04T09:19:45+00:00 recu 2027-01-04T09:12:45.476618+00:00 srv-web ERR root: la porte est ouverte
-ecrit 2027-01-04T09:13:45+00:00 recu 2027-01-04T09:13:45.478063+00:00 pc-admin ERR root: la porte est refermee
+ecrit 2027-01-04T09:11:45+00:00 recu 2027-01-04T09:11:45.475229+00:00 pc-admin ERR root: on sonne a la porte
+ecrit 2027-01-04T09:19:45+00:00 recu 2027-01-04T09:12:45.476688+00:00 srv-web ERR root: la porte est ouverte
+ecrit 2027-01-04T09:13:45+00:00 recu 2027-01-04T09:13:45.478133+00:00 pc-admin ERR root: la porte est refermee
 ```
 
 La ligne du milieu se trahit : écrite à **09:19:45**, reçue à **09:12:45**. Un message arrivé avant d'avoir été écrit, voilà qui n'existe pas. Quand l'heure d'écriture est en avance sur l'heure de réception, l'horloge de l'expéditeur avance, il n'y a pas d'autre explication.
@@ -161,7 +161,7 @@ Laissons-lui quelques secondes, et demandons-lui qui il écoute :
 root@srv-web:~# chronyc sources
 MS Name/IP address         Stratum Poll Reach LastRx Last sample
 ===============================================================================
-^* 192.168.50.10                 8   6    37     7   -330ns[ -500ns] +/-   18us
+^* 192.168.50.10                 8   6    37     7    -70ns[   -0ns] +/-   18us
 ```
 
 Le `^*` en début de ligne est tout ce qui compte. `^` désigne un serveur, `*` celui que la machine a **choisi**. Un `?` à la place de l'étoile voudrait dire « il ne répond pas, ou pas encore ». Suit la strate du serveur, 8, et à la fin de la ligne l'écart mesuré : quelques **milliardièmes** de seconde (`ns`).
@@ -174,9 +174,9 @@ Et les sept minutes d'avance ?
 
 ```console
 root@srv-web:~# grep chronyd /var/log/syslog | tail -n 3
-Jan  4 09:20:51 srv-web chronyd[128]: Selected source 192.168.50.10 (srv-logs)
-Jan  4 09:13:51 srv-web chronyd[128]: System clock wrong by -419.999790 seconds
-Jan  4 09:13:51 srv-web chronyd[128]: System clock was stepped by -419.999790 seconds
+Jan  4 09:20:51 srv-web chronyd[129]: Selected source 192.168.50.10 (srv-logs)
+Jan  4 09:13:51 srv-web chronyd[129]: System clock wrong by -419.999721 seconds
+Jan  4 09:13:51 srv-web chronyd[129]: System clock was stepped by -419.999721 seconds
 ```
 
 Lisez bien ces trois lignes : elles sont dans l'ordre du fichier, et pourtant l'heure **recule** de sept minutes entre la première et la deuxième. `chrony` a trouvé 420 secondes d'écart, et il a sauté (*stepped*) à la bonne heure. Un `sort` sur ce fichier mélangerait tout.
@@ -202,7 +202,7 @@ root@srv-web:~# logger -p user.err "la porte grince"
 
 ```console
 root@srv-logs:~# tail -n 1 /var/log/alertes.log
-ecrit 2027-01-04T09:14:02+00:00 recu 2027-01-04T09:14:02.479071+00:00 srv-web ERR root: la porte grince
+ecrit 2027-01-04T09:14:02+00:00 recu 2027-01-04T09:14:02.479140+00:00 srv-web ERR root: la porte grince
 ```
 
 Écrite et reçue à la même seconde. Il reste une vieille dette à régler. Au chapitre 6, un message au format RFC 5424 avouait `isSynced="0"`, « mon horloge n'est réglée sur personne ». Et aujourd'hui ?
@@ -261,7 +261,7 @@ SW-BUREAU#show clock detail
 Time source is NTP (192.168.50.10)
 SW-BUREAU#show ntp associations
   address         ref clock     st  when poll reach delay offset disp
-*~192.168.50.10   192.168.50.10 8   36    64   177   0.0    0.0  65.9
+*~192.168.50.10   192.168.50.10 8   36    64   177   0.0   -0.0  65.0
  * sys.peer, # selected, + candidate, - outlyer, x falseticker, ~ configured
 ```
 

@@ -147,6 +147,6 @@ Remarquez ce qui n'y figure pas : le neveu. Son nom, vous l'avez dit au patron, 
 - Un rapport tient en cinq lignes : quoi, quand, comment, preuve, suite.
 :::
 
-La vitrine est réparée, Margot a reçu des excuses et un paquet de moka, et le neveu nettoie les machines à café jusqu'à Pâques. La semaine se termine bien.
+La vitrine est réparée, Margot a reçu des excuses et un paquet de moka, et le neveu nettoie les machines à café jusqu'à Pâques. Tout est bien qui finit bien.
 
 Puis vient le dimanche.

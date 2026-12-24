@@ -156,9 +156,9 @@ root@pc-admin:~/autorite# logger -t brulerie "Avec papiers"
 
 ```console
 root@srv-logs:~# grep -r 'papiers' /var/log/machines --include=messages.log
-/var/log/machines/pc-admin/messages.log:2027-01-06T09:23:53.656000+00:00 pc-admin notice brulerie: Avec papiers
+/var/log/machines/pc-admin/messages.log:2027-01-06T09:23:53.655000+00:00 pc-admin notice brulerie: Avec papiers
 root@srv-logs:~# tail -n 1 /var/log/ufw.log
-Jan  6 09:23:56 srv-logs kernel: [177566.656413] [UFW BLOCK] IN=eth0 OUT= MAC=02:00:00:00:00:40:02:00:00:00:00:02:08:00 SRC=192.168.10.20 DST=192.168.50.10 LEN=60 TOS=0x00 PREC=0x00 TTL=63 ID=21215 DF PROTO=TCP SPT=44894 DPT=514 WINDOW=65535 RES=0x00 SYN URGP=0
+Jan  6 09:23:56 srv-logs kernel: [177566.655300] [UFW BLOCK] IN=eth0 OUT= MAC=02:00:00:00:00:40:02:00:00:00:00:02:08:00 SRC=192.168.10.20 DST=192.168.50.10 LEN=60 TOS=0x00 PREC=0x00 TTL=63 ID=21213 DF PROTO=TCP SPT=43240 DPT=514 WINDOW=65535 RES=0x00 SYN URGP=0
 ```
 
 Le premier n'est pas entré, le second est à sa place. Et le pare-feu a noté la tentative dans son propre journal, `ufw.log` : `SRC` donne l'adresse du curieux, `DPT` la porte où il a frappé. Un refus est aussi une information.
@@ -174,15 +174,15 @@ Permission denied, please try again.
 SW-BUREAU#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-BUREAU(config)#end
-Jan  6 09:23:58.658: %SYS-5-CONFIG_I: Configured from console by console
+Jan  6 09:23:58.656: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Laissons à la tâche planifiée de Windows le temps de passer :
 
 ```console
 root@srv-logs:~# tail -q -n 1 /var/log/machines/{SW-BUREAU,SRV-FICHIERS*}/messages.log
-2027-01-06T09:23:58.658+00:00 SW-BUREAU notice %SYS-5-CONFIG_I: Configured from console by console
-2027-01-06T09:23:58.657000+00:00 SRV-FICHIERS.mirabelle.lan warning Transfert-Echecs.ps1[7500] Echec de connexion pour Administrator via sshd.exe (evenement 4604)
+2027-01-06T09:23:58.656+00:00 SW-BUREAU notice %SYS-5-CONFIG_I: Configured from console by console
+2027-01-06T09:23:58.656000+00:00 SRV-FICHIERS.mirabelle.lan warning Transfert-Echecs.ps1[7500] Echec de connexion pour Administrator via sshd.exe (evenement 4604)
 ```
 
 Les deux sont là.
@@ -217,12 +217,12 @@ root@srv-web:/etc/rsyslog.tls# logger -t brulerie "Fin de la demonstration"
 
 ```console
 root@srv-logs:~# grep 'Preuve\|demonstration' /var/log/machines/srv-web/messages.log
-2027-01-06T09:29:58.666000+00:00 srv-web notice brulerie: Preuve 1
-2027-01-06T09:29:58.666000+00:00 srv-web notice brulerie: Preuve 2
-2027-01-06T09:29:58.666000+00:00 srv-web notice brulerie: Preuve 3
-2027-01-06T09:29:58.666000+00:00 srv-web notice brulerie: Preuve 4
-2027-01-06T09:29:58.666000+00:00 srv-web notice brulerie: Preuve 5
-2027-01-06T10:29:58.789000+00:00 srv-web notice brulerie: Fin de la demonstration
+2027-01-06T09:29:58.665000+00:00 srv-web notice brulerie: Preuve 1
+2027-01-06T09:29:58.665000+00:00 srv-web notice brulerie: Preuve 2
+2027-01-06T09:29:58.665000+00:00 srv-web notice brulerie: Preuve 3
+2027-01-06T09:29:58.665000+00:00 srv-web notice brulerie: Preuve 4
+2027-01-06T09:29:58.665000+00:00 srv-web notice brulerie: Preuve 5
+2027-01-06T10:29:58.788000+00:00 srv-web notice brulerie: Fin de la demonstration
 ```
 
 Cinq preuves envoyées, cinq preuves reçues, dans l'ordre. Regardez surtout l'heure : elles portent celle où elles ont été **écrites**, une heure avant leur arrivée. C'est la file d'attente de `SRV-WEB` qui les a gardées au chaud, et RELP qui s'est assuré qu'elles étaient bien livrées.
@@ -352,7 +352,7 @@ Deux nuits passent…
 root@srv-logs:~# date
 Fri Jan  8 08:00:01 UTC 2027
 root@srv-logs:~# cat /var/log/alertes.log
-ecrit 2027-01-08T07:00:00.002000+00:00 recu 2027-01-08T07:00:00.002000+00:00 srv-logs ERR bilan: plus de nouvelles de srv-web
+ecrit 2027-01-08T07:00:00.001000+00:00 recu 2027-01-08T07:00:00.001000+00:00 srv-logs ERR bilan: plus de nouvelles de srv-web
 root@srv-logs:~# ls /var/log/*.log-*
 /var/log/alertes.log-20270108	/var/log/cables.log-20270108
 /var/log/boutique.log-20270108	/var/log/cisco.log-20270108

@@ -42,7 +42,7 @@ Affichons les trois dernières lignes du fichier `syslog` avec la commande `tail
 root@srv-web:~# tail -n 3 /var/log/syslog
 Jan  4 08:05:00 srv-web systemd[1]: Started Daily Cleanup of Temporary Directories.
 Jan  4 08:05:00 srv-web systemd[1]: Reached target Multi-User System.
-Jan  4 08:05:00 srv-web chronyd[46]: Invalid host 2.debian.pool.ntp.org
+Jan  4 08:05:00 srv-web chronyd[47]: Invalid host 2.debian.pool.ntp.org
 ```
 
 Prenons la dernière ligne et coupons-la en morceaux :
@@ -96,18 +96,22 @@ root@srv-web:~# systemctl status rsyslog
 ● rsyslog.service - System Logging Service
      Loaded: loaded (/lib/systemd/system/rsyslog.service; enabled; vendor preset: enabled)
      Active: active (running) since Mon 2027-01-04 08:05:00 UTC; 2s ago
-   Main PID: 48 (rsyslogd)
+TriggeredBy: ● syslog.socket
+       Docs: man:rsyslogd(8)
+             man:rsyslog.conf(5)
+             https://www.rsyslog.com/doc/
+   Main PID: 49 (rsyslogd)
       Tasks: 1 (limit: 4665)
      Memory: 4.3M
         CPU: 0
      CGroup: /system.slice/rsyslog.service
-             └─48 /usr/sbin/rsyslogd -n -iNONE
+             └─49 /usr/sbin/rsyslogd -n -iNONE
 
 Jan 04 08:05:00 srv-web systemd[1]: Starting System Logging Service...
-Jan 04 08:05:00 srv-web rsyslogd[48]: imuxsock: Acquired UNIX socket '/run/systemd/journal/syslog' (fd 3) from systemd.  [v8.2610.0]
-Jan 04 08:05:00 srv-web rsyslogd[48]: rsyslogd's groupid changed to 101
-Jan 04 08:05:00 srv-web rsyslogd[48]: rsyslogd's userid changed to 100
-Jan 04 08:05:00 srv-web rsyslogd[48]: [origin software="rsyslogd" swVersion="8.2610.0" x-pid="48" x-info="https://www.rsyslog.com"] start
+Jan 04 08:05:00 srv-web rsyslogd[49]: imuxsock: Acquired UNIX socket '/run/systemd/journal/syslog' (fd 3) from systemd.  [v8.2610.0]
+Jan 04 08:05:00 srv-web rsyslogd[49]: rsyslogd's groupid changed to 101
+Jan 04 08:05:00 srv-web rsyslogd[49]: rsyslogd's userid changed to 100
+Jan 04 08:05:00 srv-web rsyslogd[49]: [origin software="rsyslogd" swVersion="8.2610.0" x-pid="49" x-info="https://www.rsyslog.com"] start
 Jan 04 08:05:00 srv-web systemd[1]: Started System Logging Service.
 ```
 
@@ -119,7 +123,7 @@ Voilà justement qui explique les droits des fichiers de journaux :
 root@srv-web:~# ls -l /var/log/syslog /var/log/auth.log /var/log/kern.log
 -rw-r----- 1 syslog adm  303 Jan  4 08:05 /var/log/auth.log
 -rw-r----- 1 syslog adm 1979 Jan  4 08:05 /var/log/kern.log
--rw-r----- 1 syslog adm 6062 Jan  4 08:05 /var/log/syslog
+-rw-r----- 1 syslog adm 6435 Jan  4 08:05 /var/log/syslog
 ```
 
 Les fichiers appartiennent à l'utilisateur `syslog`, celui sous lequel tourne `rsyslogd`, qui seul peut y écrire (`rw-`), et au groupe `adm` (comme *administration*), dont les membres peuvent les lire (`r--`). Les autres utilisateurs de la machine (`---`) n'y ont pas accès : un journal contient des informations sensibles, et on ne le laisse pas à la portée du premier venu.
@@ -200,14 +204,14 @@ Deux échecs, et pour chacun le même petit message : `Permission denied, please
 root@srv-web:~# grep sshd /var/log/auth.log
 Jan  4 08:05:00 srv-web sshd[45]: Server listening on 0.0.0.0 port 22.
 Jan  4 08:05:00 srv-web sshd[45]: Server listening on :: port 22.
-Jan  4 08:05:02 srv-web sshd[66]: Invalid user admin from 192.168.10.20 port 46612
+Jan  4 08:05:02 srv-web sshd[66]: Invalid user admin from 192.168.10.20 port 49990
 Jan  4 08:05:02 srv-web sshd[66]: pam_unix(sshd:auth): check pass; user unknown
 Jan  4 08:05:02 srv-web sshd[66]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.10.20
-Jan  4 08:05:02 srv-web sshd[66]: Failed password for invalid user admin from 192.168.10.20 port 46612 ssh2
-Jan  4 08:05:02 srv-web sshd[66]: Connection closed by invalid user admin 192.168.10.20 port 46612 [preauth]
+Jan  4 08:05:02 srv-web sshd[66]: Failed password for invalid user admin from 192.168.10.20 port 49990 ssh2
+Jan  4 08:05:02 srv-web sshd[66]: Connection closed by invalid user admin 192.168.10.20 port 49990 [preauth]
 Jan  4 08:05:02 srv-web sshd[67]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.10.20  user=margot
-Jan  4 08:05:02 srv-web sshd[67]: Failed password for margot from 192.168.10.20 port 46626 ssh2
-Jan  4 08:05:02 srv-web sshd[67]: Connection closed by authenticating user margot 192.168.10.20 port 46626 [preauth]
+Jan  4 08:05:02 srv-web sshd[67]: Failed password for margot from 192.168.10.20 port 49994 ssh2
+Jan  4 08:05:02 srv-web sshd[67]: Connection closed by authenticating user margot 192.168.10.20 port 49994 [preauth]
 ```
 
 Le serveur a tout vu, et il est bavard ! Lisons ces lignes dans l'ordre :
@@ -247,11 +251,11 @@ On lit le journal de systemd avec la commande `journalctl`. Sans option, elle af
 
 ```console
 root@srv-web:~# journalctl -n 5
-Jan 04 08:05:02 srv-web sshd[66]: Failed password for invalid user admin from 192.168.10.20 port 46612 ssh2
-Jan 04 08:05:02 srv-web sshd[66]: Connection closed by invalid user admin 192.168.10.20 port 46612 [preauth]
+Jan 04 08:05:02 srv-web sshd[66]: Failed password for invalid user admin from 192.168.10.20 port 49990 ssh2
+Jan 04 08:05:02 srv-web sshd[66]: Connection closed by invalid user admin 192.168.10.20 port 49990 [preauth]
 Jan 04 08:05:02 srv-web sshd[67]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.10.20  user=margot
-Jan 04 08:05:02 srv-web sshd[67]: Failed password for margot from 192.168.10.20 port 46626 ssh2
-Jan 04 08:05:02 srv-web sshd[67]: Connection closed by authenticating user margot 192.168.10.20 port 46626 [preauth]
+Jan 04 08:05:02 srv-web sshd[67]: Failed password for margot from 192.168.10.20 port 49994 ssh2
+Jan 04 08:05:02 srv-web sshd[67]: Connection closed by authenticating user margot 192.168.10.20 port 49994 [preauth]
 ```
 
 On y retrouve, sans surprise, la fin de notre tentative d'intrusion. Là où `journalctl` devient vraiment intéressant, c'est avec ses filtres. L'option `-t` sélectionne les messages par étiquette, comme notre `brulerie` :
@@ -276,14 +280,14 @@ Jan 04 08:05:00 srv-web systemd[1]: Starting OpenBSD Secure Shell server...
 Jan 04 08:05:00 srv-web systemd[1]: Started OpenBSD Secure Shell server.
 Jan 04 08:05:00 srv-web sshd[45]: Server listening on 0.0.0.0 port 22.
 Jan 04 08:05:00 srv-web sshd[45]: Server listening on :: port 22.
-Jan 04 08:05:02 srv-web sshd[66]: Invalid user admin from 192.168.10.20 port 46612
+Jan 04 08:05:02 srv-web sshd[66]: Invalid user admin from 192.168.10.20 port 49990
 Jan 04 08:05:02 srv-web sshd[66]: pam_unix(sshd:auth): check pass; user unknown
 Jan 04 08:05:02 srv-web sshd[66]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.10.20
-Jan 04 08:05:02 srv-web sshd[66]: Failed password for invalid user admin from 192.168.10.20 port 46612 ssh2
-Jan 04 08:05:02 srv-web sshd[66]: Connection closed by invalid user admin 192.168.10.20 port 46612 [preauth]
+Jan 04 08:05:02 srv-web sshd[66]: Failed password for invalid user admin from 192.168.10.20 port 49990 ssh2
+Jan 04 08:05:02 srv-web sshd[66]: Connection closed by invalid user admin 192.168.10.20 port 49990 [preauth]
 Jan 04 08:05:02 srv-web sshd[67]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.10.20  user=margot
-Jan 04 08:05:02 srv-web sshd[67]: Failed password for margot from 192.168.10.20 port 46626 ssh2
-Jan 04 08:05:02 srv-web sshd[67]: Connection closed by authenticating user margot 192.168.10.20 port 46626 [preauth]
+Jan 04 08:05:02 srv-web sshd[67]: Failed password for margot from 192.168.10.20 port 49994 ssh2
+Jan 04 08:05:02 srv-web sshd[67]: Connection closed by authenticating user margot 192.168.10.20 port 49994 [preauth]
 ```
 
 On y voit son démarrage, puis toute notre tentative d'intrusion, sans avoir eu à fouiller `auth.log`.
@@ -293,7 +297,8 @@ L'option `-p` (comme *priority*) ne garde que les messages d'une gravité donné
 ```console
 root@srv-web:~# logger -t brulerie -p local0.err "Four numero 2 en surchauffe"
 root@srv-web:~# journalctl -p warning -b
-Jan 04 08:05:00 srv-web chronyd[46]: Invalid host 2.debian.pool.ntp.org
+Jan 04 08:05:00 srv-web systemd[1]: Assertion failed for Load AppArmor profiles.
+Jan 04 08:05:00 srv-web chronyd[47]: Invalid host 2.debian.pool.ntp.org
 Jan 04 08:05:02 srv-web brulerie[65]: Badge refuse a la porte de l'atelier
 Jan 04 08:05:02 srv-web brulerie[68]: Four numero 2 en surchauffe
 ```

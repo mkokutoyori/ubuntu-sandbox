@@ -84,7 +84,7 @@ La boutique est fermée. Et sur `SRV-LOGS` ?
 
 ```console
 root@srv-logs:~# tail -n 1 /var/log/alertes.log
-ecrit 2027-01-04T09:10:28+00:00 recu 2027-01-04T09:10:28.470849+00:00 srv-web ERR systemd[1]: Failed to start A high performance web server and a reverse proxy server.
+ecrit 2027-01-04T09:10:28+00:00 recu 2027-01-04T09:10:28.470918+00:00 srv-web ERR systemd[1]: Failed to start A high performance web server and a reverse proxy server.
 ```
 
 L'alerte est **déjà là**. Ce n'est pas nginx qui parle, c'est `systemd`, le programme qui démarre tous les autres (chapitre 3) : il n'a pas réussi à lancer un service, et pour lui c'est une erreur. Notre règle « gravité 3 ou moins » a fait le travail. Le deuxième souhait ne demande donc aucune ligne de configuration, et il vaut pour **tous** les services, sur toutes les machines Linux.
