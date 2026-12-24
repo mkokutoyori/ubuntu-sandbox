@@ -1,4 +1,4 @@
-import { computeIPv4Checksum, UDP_PORT_IKE_NAT_T } from '../../../core/types';
+import { computeIPv4Checksum, IP_PROTO_UDP, UDP_PORT_IKE_NAT_T } from '../../../core/types';
 import type { ESPPacket, IPAddress, IPv4Packet, UDPPacket } from '../../../core/types';
 import { computeEspIcv, IPSecEngine } from '../../../ipsec/IPSecEngine';
 import type { IPSec_SA, SACryptoKeys } from '../../../ipsec/IPSecTypes';
@@ -89,7 +89,7 @@ export class StaticSaCarrier implements XfrmCarrier {
   }
 
   private dressed(outer: IPv4Packet): IPv4Packet {
-    const encapsulated = outer.payload.type === 'udp' ? outer.payload as UDPPacket : null;
+    const encapsulated = outer.protocol === IP_PROTO_UDP ? outer.payload as UDPPacket : null;
     const esp = (encapsulated === null ? outer.payload : encapsulated.payload) as ESPPacket;
     if (esp.type !== 'esp') return outer;
     const signed: ESPPacket = this.request.truncationBits === null || esp.icv === undefined
