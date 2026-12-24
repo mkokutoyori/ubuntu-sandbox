@@ -284,7 +284,7 @@ export class OracleSession {
     this.networkServices = init.osContext.networkServices ?? null;
     this.clientCharacterSet = init.osContext.nls?.characterSet ?? CLIENT_CHARACTER_SET_WITHOUT_NLS_LANG;
     this.ipAddress = this.transport === 'tcp' ? init.osContext.clientIp ?? null : null;
-    this.networkProtocol = this.transport === 'tcp' ? 'tcp' : null;
+    this.networkProtocol = this.transport !== 'tcp' ? null : init.osContext.overTls === true ? 'tcps' : 'tcp';
 
     this.instanceId = init.instance.instanceId;
     this.instanceName = init.instance.instanceName;

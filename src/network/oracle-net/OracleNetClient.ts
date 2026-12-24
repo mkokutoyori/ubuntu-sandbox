@@ -80,7 +80,7 @@ type PresentedConnect =
   | { readonly socket: OracleNetTransportSocket; readonly stream: NsPacketStream; readonly frames: Uint8Array[] };
 
 export class OracleNetClient {
-  constructor(private readonly transport: OracleNetTransport, private readonly services: OfferReading | null = null) {}
+  constructor(private readonly transport: OracleNetTransport, private readonly services: OfferReading | null = null, private readonly secured = false) {}
 
   ping(ip: IPAddress, port: PortNumber): string | null {
     const opened = this.present(ip, port, renderPingDescriptor({ host: ip.toString(), port: port.value }));
@@ -135,6 +135,7 @@ export class OracleNetClient {
     if (services === null) return { guard: null };
     if ('fault' in services) return { error: services.fault === 'LEVEL' ? ORACLE_ERRORS.ORA_12699 : ORACLE_ERRORS.ORA_12649 };
     if (!wantsNegotiation(services) && (serverFlags & NsConnectFlag.ServicesWanted) === 0) return { guard: null };
+    if (this.secured && services.offer.encryption.level === 'REQUIRED') return { error: ORACLE_ERRORS.ORA_12696 };
     const negotiation = new NativeClientNegotiation(services.offer);
     const assembler = new NsDataAssembler();
     const replies: Uint8Array[] = [];
@@ -149,7 +150,8 @@ export class OracleNetClient {
     };
     send(negotiation.request());
     const reply = replies.shift();
-    const outcome = reply === undefined ? { error: ORACLE_ERRORS.ORA_12537 } : negotiation.settle(reply);
+    const outcome = reply === undefined ? { error: this.secured ? ORACLE_ERRORS.ORA_28865 : ORACLE_ERRORS.ORA_12537 } : negotiation.settle(reply);
+    if (this.secured && 'channel' in outcome && outcome.channel?.services.encryption) return { error: ORACLE_ERRORS.ORA_12696 };
     if (!('error' in outcome) && outcome.key !== null) send(outcome.key);
     stop();
     return 'error' in outcome ? outcome : { guard: outcome.channel };

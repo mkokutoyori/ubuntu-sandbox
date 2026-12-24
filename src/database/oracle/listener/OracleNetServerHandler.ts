@@ -205,6 +205,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
       clientIp: context.peer.remoteIp,
       clientPort: context.peer.remotePort,
       ...(body.identity?.pid === undefined ? {} : { clientPid: body.identity.pid }),
+      ...(context.overTls === true ? { overTls: true } : {}),
       ...(context.networkServices === undefined ? {} : { networkServices: context.networkServices }),
       ...(body.identity?.nls === undefined ? {} : { nls: body.identity.nls }),
     };

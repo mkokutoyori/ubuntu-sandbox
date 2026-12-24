@@ -325,6 +325,7 @@ export const ORACLE_ERRORS = {
   ORA_13511: 'ORA-13511: invalid INTERVAL %s, must be in the range (%s, %s)',
   ORA_13526: 'ORA-13526: baseline (%s) does not exist',
   ORA_13528: 'ORA-13528: name (%s) is already used by an existing baseline',
+  ORA_28865: 'ORA-28865: SSL connection closed',
   ORA_02263: 'ORA-02263: need to specify the datatype for this column',
   ORA_00938: 'ORA-00938: not enough arguments for function',
   ORA_00939: 'ORA-00939: too many arguments for function',
@@ -845,6 +846,7 @@ export const ORACLE_ERRORS = {
   ORA_12649: 'ORA-12649: Unknown encryption or data integrity algorithm',
   ORA_12650: 'ORA-12650: No common encryption or data integrity algorithm',
   ORA_12660: 'ORA-12660: Encryption or crypto-checksumming parameters incompatible',
+  ORA_12696: 'ORA-12696: Double Encryption Turned On, login disallowed',
   ORA_12699: 'ORA-12699: Native service internal error',
 
   // ── Account Errors ──
