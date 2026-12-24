@@ -17,9 +17,16 @@
     "rendu/07-tp-l-etat-des-lieux.md",
     "rendu/08-les-parametres.md",
     "rendu/09-les-tablespaces.md",
+    "rendu/10-segments-extents-blocs.md",
+    "rendu/11-undo-temp-journaux.md",
+    "rendu/12-le-listener.md",
     "rendu/23-penser-comme-un-attaquant.md",
     "rendu/24-les-comptes.md",
     "rendu/25-les-profils.md",
-    "rendu/26-les-privileges.md"
+    "rendu/26-les-privileges.md",
+    "rendu/27-les-roles.md",
+    "rendu/28-les-comptes-d-administration.md",
+    "rendu/29-le-moindre-privilege.md",
+    "rendu/30-tp-le-grand-menage.md"
   ]
 }

@@ -3043,7 +3043,9 @@ export class OracleDatabase implements SqlCommandHost {
         return (packageName === 'DBMS_OUTPUT' && DBMS_OUTPUT_ARITY[member] === undefined) || (packageName === 'DBMS_SQL' && !DBMS_SQL_MEMBERS.has(member));
       },
       namesQualifier: name => PUBLIC_PACKAGE_NAMES.has(name.toUpperCase()) || SYS_PACKAGE_NAMES.has(name.toUpperCase()) || name.toUpperCase() === 'STANDARD' || builtinPackageRegistry.hasPackage(name) || this.catalog.userExists(name),
-      accessFailure: session === null ? undefined : (qualifier, name, operation) => session.accessFailure(qualifier, name, operation),
+      accessFailure: (qualifier, name, operation) => session === null
+        ? executor.accessFailureWithoutRoles(qualifier, name, operation)
+        : session.accessFailure(qualifier, name, operation),
       exists: (qualifier, name) => relationVisible(this.storage, this.catalog, schema, qualifier, name),
       columns: (qualifier, name) => tableColumnNames(this.storage, this.catalog, schema, qualifier, name),
     };

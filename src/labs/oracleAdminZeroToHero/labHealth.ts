@@ -29,7 +29,7 @@ export const LAB_HEALTH: Readonly<Record<string, readonly LabCheck[]>> = {
   [ACCOUNTS_LAB]: [
     ...HOTEL_IS_OPEN,
     { device: HOSTS.application.device, command: APPLICATION_SCRIPT, expects: [/^Marc Lefort\s+101/m] },
-    { device: ORA, command: asSysdba("SELECT username, account_status FROM dba_users WHERE username IN ('SCOTT','TOM');"), expects: [/^TOM\s*\n?\s*LOCKED/m], forbids: [/^SCOTT/m] },
+    { device: ORA, command: asSysdba("SELECT 'restants ' || COUNT(*) FROM dba_users WHERE username IN ('SCOTT','TOM');"), expects: [/^restants 0$/m] },
     { device: ORA, command: asSysdba('CONNECT karim/"Neige-Bleue-26"', 'SELECT COUNT(*) FROM hotel.chambres;', 'SELECT * FROM hotel.factures;'), expects: [/^\s+8$/m, /ORA-00942/] },
   ],
 };
