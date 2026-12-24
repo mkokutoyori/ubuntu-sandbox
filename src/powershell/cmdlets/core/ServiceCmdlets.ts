@@ -17,7 +17,8 @@ import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { PSScriptBlock } from '@/powershell/parser/PSASTNode';
 import type { ServiceInfo, IServiceProvider } from '@/powershell/providers/PSProviders';
-import { declaredAs, psValueToString } from '@/powershell/runtime/PSExpansion';
+import { builtinEnumValue } from '@/powershell/runtime/semantics/PSEnum';
+import { declaredAs, psValueToString, registerPSDisplayFormatter } from '@/powershell/runtime/PSExpansion';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import { wildcardToRegex, wildcardMatches, hasWildcard } from '@/powershell/runtime/PSWildcard';
 import { ServiceControlError } from '@/network/devices/windows/WindowsServiceManager';
@@ -82,34 +83,56 @@ function extractName(item: PSValue): string {
   return psValueToString(item);
 }
 
-/**
- * Re-shape a ServiceInfo into the PS-style PSObject Get-Service publishes.
- * Capitalised property names matter — downstream `Group-Object Status`,
- * `Where-Object { $_.Status -eq "Running" }`, formatters etc. all key on
- * the canonical names rather than the TypeScript-friendly lowercase ones.
- */
-function toPSObject(s: ServiceInfo): Record<string, PSValue> {
+const LOCAL_MACHINE = '.';
+
+const CONTROLLER_SERVICE_TYPES: Readonly<Record<string, string>> = {
+  WIN32_OWN_PROCESS: 'Win32OwnProcess', WIN32_SHARE_PROCESS: 'Win32ShareProcess', KERNEL_DRIVER: 'KernelDriver',
+};
+
+const SERVICE_CONTROLLER = 'System.ServiceProcess.ServiceController';
+
+registerPSDisplayFormatter(SERVICE_CONTROLLER, service => psValueToString(service.ServiceName));
+
+function toPSObject(svc: IServiceProvider, s: ServiceInfo): Record<string, PSValue> {
+  const delayed = s.startType === 'AutomaticDelayedStart';
+  const controllers = (names: readonly string[]): PSValue =>
+    names.map(name => svc.getService(name)).filter((found): found is ServiceInfo => found !== null).map(found => toPSObject(svc, found)) as PSValue;
+  const required = controllers(s.dependencies);
+  const running = s.state !== 'Stopped';
   return declaredAs({
-    Status:              s.state,
-    Name:                s.name,
-    DisplayName:         s.displayName,
+    UserName:            s.account,
     Description:         s.description,
-    ServiceType:         s.serviceType,
-    StartType:           s.startType,
-    BinaryPath:          s.binaryPath,
-    Account:             s.account,
-    DependentServices:   [...s.dependents] as PSValue,
-    ServicesDependedOn:  [...s.dependencies] as PSValue,
-    CanPauseAndContinue: s.canPauseAndContinue,
-  }, 'System.ServiceProcess.ServiceController');
+    DelayedAutoStart:    delayed,
+    BinaryPathName:      s.binaryPath,
+    StartupType:         s.startType,
+    Name:                s.name,
+    RequiredServices:    required,
+    CanPauseAndContinue: running && s.canPauseAndContinue,
+    CanShutdown:         running && s.canShutdown,
+    CanStop:             s.canStop,
+    DisplayName:         s.displayName,
+    DependentServices:   s.dependents.map(name => dependentReference(svc, name)) as PSValue,
+    MachineName:         LOCAL_MACHINE,
+    ServiceName:         s.name,
+    ServicesDependedOn:  required,
+    StartType:           builtinEnumValue('ServiceStartMode', delayed ? 'Automatic' : s.startType),
+    ServiceHandle:       null,
+    Status:              builtinEnumValue('ServiceControllerStatus', s.state),
+    ServiceType:         CONTROLLER_SERVICE_TYPES[s.serviceType] ?? s.serviceType,
+    Site:                null,
+    Container:           null,
+  }, SERVICE_CONTROLLER);
 }
 
-// Helper: pipeline-friendly conversion. We RETURN an array (to feed downstream
-// stages like `| Group-Object Status`) rather than calling ctx.emit() per item,
-// because emit() in this runtime appends straight to outputLines and bypasses
-// the pipeline.
-function asPSObjects(list: ServiceInfo[]): PSValue {
-  return list.map(toPSObject) as PSValue;
+function dependentReference(svc: IServiceProvider, name: string): Record<string, PSValue> {
+  const found = svc.getService(name);
+  return declaredAs({
+    Name: name, DisplayName: found?.displayName ?? name, ServiceName: name, Status: builtinEnumValue('ServiceControllerStatus', found?.state ?? 'Stopped'),
+  }, SERVICE_CONTROLLER);
+}
+
+function asPSObjects(svc: IServiceProvider, list: ServiceInfo[]): PSValue {
+  return list.map(found => toPSObject(svc, found)) as PSValue;
 }
 
 const noServiceFoundForGivenName = (name: string): string => `Cannot find any service with service name '${name}'.`;
@@ -126,8 +149,6 @@ function servicesNamed(ctx: CmdletContext, svc: IServiceProvider, name: string |
   return out;
 }
 
-const LOCAL_MACHINE = '.';
-
 const controllerMessages = {
   openService: (name: string) => `Cannot open '${name}' service on computer '${LOCAL_MACHINE}'.`,
   cannotStart: (name: string) => `Cannot start service '${name}' on computer '${LOCAL_MACHINE}'.`,
@@ -140,6 +161,8 @@ const serviceResources = {
   couldNotSetService: (s: ServiceInfo, error: string) => `Service '${s.displayName} (${s.name})' cannot be configured due to the following error: ${error}`,
   couldNotStopService: (s: ServiceInfo, error: string) => `Service '${s.displayName} (${s.name})' cannot be stopped due to the following error: ${error}`,
   couldNotStartService: (s: ServiceInfo, error: string) => `Service '${s.displayName} (${s.name})' cannot be started due to the following error: ${error}`,
+  couldNotNewService: (name: string, displayName: string, error: string) => `Service '${displayName} (${name})' cannot be created due to the following error: ${error}`,
+  couldNotRemoveService: (s: ServiceInfo, error: string) => `Service '${s.displayName} (${s.name})' cannot be removed due to the following error: ${error}`,
   serviceHasDependentServices: (s: ServiceInfo) => `Cannot stop service '${s.displayName} (${s.name})' because it has dependent services. It can only be stopped if the Force flag is set.`,
 };
 
@@ -157,6 +180,8 @@ function startFailure(service: ServiceInfo, code: number): string | null {
   switch (code) {
     case ServiceControlError.None:
     case ServiceControlError.ServiceAlreadyRunning: return null;
+    case ServiceControlError.FileNotFound:
+    case ServiceControlError.ServiceMarkedForDelete:
     case ServiceControlError.ServiceDisabled: return serviceResources.couldNotStartService(service, controllerMessages.cannotStart(service.name));
     default: return serviceResources.couldNotStartService(service, controllerMessages.openService(service.name));
   }
@@ -178,17 +203,18 @@ export class GetServiceCmdlet implements ICmdlet {
 
   execute(ctx: CmdletContext): PSValue {
     const svc = requireServices(ctx);
-    // -DisplayName filter (wildcard-capable). Applied before -Name so the
-    // two parameters compose cleanly when both are present.
-    const displayPattern = ctx.named['displayname'] !== undefined
-      ? psValueToString(ctx.named['displayname']) : null;
-    if (displayPattern !== null) {
-      const pat = wildcardToRegex(displayPattern);
-      return asPSObjects(this.sift(ctx, svc.listServices().filter(s => pat.test(s.displayName))));
-    }
-    const name = pickServiceName(ctx);
-    if (name === null) return asPSObjects(this.sift(ctx, svc.listServices()));
-    return asPSObjects(this.sift(ctx, servicesNamed(ctx, svc, name)));
+    const displayPattern = ctx.named['displayname'];
+    const name = displayPattern === undefined ? pickServiceName(ctx) : null;
+    const matching = displayPattern !== undefined
+      ? svc.listServices().filter(s => wildcardToRegex(psValueToString(displayPattern)).test(s.displayName))
+      : name === null ? svc.listServices() : servicesNamed(ctx, svc, name);
+    return asPSObjects(svc, this.related(ctx, svc, this.sift(ctx, matching)));
+  }
+
+  private related(ctx: CmdletContext, svc: IServiceProvider, services: ServiceInfo[]): ServiceInfo[] {
+    const wanted = (ctx.named['dependentservices'] === true) ? 'dependents' : (ctx.named['requiredservices'] === true) ? 'dependencies' : null;
+    if (wanted === null) return services;
+    return services.flatMap(service => service[wanted]).map(name => svc.getService(name)).filter((s): s is ServiceInfo => s !== null);
   }
 
   private sift(ctx: CmdletContext, services: ServiceInfo[]): ServiceInfo[] {
@@ -351,8 +377,12 @@ export class NewServiceCmdlet implements ICmdlet {
         ? (Array.isArray(dependsOnRaw) ? dependsOnRaw.map(psValueToString) : [psValueToString(dependsOnRaw)])
         : undefined,
     });
-    if (msg) ctx.emit(msg);
-    return null;
+    if (msg) {
+      ctx.emitError(serviceResources.couldNotNewService(name, ctx.named['displayname'] ? psValueToString(ctx.named['displayname']) : name, msg));
+      return null;
+    }
+    const created = svc.getService(name);
+    return created === null ? null : toPSObject(svc, created);
   }
 }
 
@@ -368,9 +398,9 @@ export class RemoveServiceCmdlet implements ICmdlet {
       return null;
     }
     const names = Array.isArray(name) ? name : [name];
-    for (const n of names) {
-      const msg = svc.removeService(n);
-      if (msg) ctx.emit(msg);
+    for (const service of servicesNamed(ctx, svc, names)) {
+      const msg = svc.removeService(service.name);
+      if (msg) ctx.emitError(serviceResources.couldNotRemoveService(service, msg));
     }
     return null;
   }

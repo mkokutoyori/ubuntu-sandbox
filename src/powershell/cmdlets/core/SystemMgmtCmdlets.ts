@@ -686,6 +686,7 @@ export class GetCimInstanceCmdlet implements ICmdlet {
       return svcs.listServices().map(s => ({
         Name:        s.name,
         DisplayName: s.displayName,
+        Description: s.description,
         State:       wmiServiceState(s.state as ServiceState),
         Status:      'OK',
         StartMode:   wmiStartMode(s.startType as ServiceStartType),

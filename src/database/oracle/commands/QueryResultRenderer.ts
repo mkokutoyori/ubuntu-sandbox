@@ -1,3 +1,4 @@
+import type { PagePosition } from './ReportPosition';
 import { getSqlPlusColumnWidthMode } from '@/store/sqlPlusColumnWidthMode';
 import { asTypeInstance } from '../functions/TypeInstance';
 import { formatNumberModel } from '../functions/numberFormatModel';
@@ -5,7 +6,7 @@ import { binaryFloatingDisplay, binaryFloatingTypeOf, type BinaryFloatingType } 
 import type { ResultSet } from '../../engine/executor/ResultSet';
 import type { TimeZone } from '@/network/core/time/TimeZone';
 import { coerceDateValue } from '../functions/dateSupport';
-import { renderDateFormat } from '../functions/dateFormatModel';
+import { dateColumnWidth, withFractionDigits, renderDateFormat } from '../functions/dateFormatModel';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { formatInterval, intervalPrecisionOf, parseIntervalText, type IntervalPrecision } from '../functions/intervalValue';
 import { alphanumericFormatWidth, findColumnFormat } from './ColumnCommand';
@@ -61,6 +62,7 @@ export interface PageTitles {
 }
 
 export interface RenderSettings {
+  bytesPerCharacter?: number;
   heading: boolean;
   pagesize: number;
   linesize: number;
@@ -111,17 +113,20 @@ interface TimestampDisplay { precision: number; zone: boolean }
 
 function wordWrap(text: string, width: number): string[] {
   const lines: string[] = [];
-  let current = '';
-  for (const word of text.split(/\s+/).filter(candidate => candidate !== '')) {
-    if (current !== '' && current.length + 1 + word.length <= width) { current += ` ${word}`; continue; }
-    if (current !== '') lines.push(current);
-    let rest = word;
-    while (rest.length > width) { lines.push(rest.slice(0, width)); rest = rest.slice(width); }
-    current = rest;
+  for (const paragraph of text.split('\n')) {
+    let rest = paragraph.trim();
+    while (rest !== '') {
+      const breakAt = rest.length <= width ? rest.length : rest.slice(0, width + 1).search(/\s+\S*$/);
+      const taken = breakAt > 0 ? breakAt : width;
+      lines.push(rest.slice(0, taken));
+      rest = rest.slice(taken).trimStart();
+    }
   }
-  if (current !== '') lines.push(current);
   return lines.length === 0 ? [''] : lines;
 }
+
+const chunksOf = (line: string, width: number): string[] =>
+  (line.length <= width ? [line] : Array.from({ length: Math.ceil(line.length / width) }, (_, i) => line.slice(i * width, (i + 1) * width)));
 
 type BodyEntry =
   | { readonly kind: 'row'; readonly row: number; readonly lines: readonly string[]; readonly atPageTop: readonly string[] }
@@ -147,6 +152,11 @@ export class QueryResultRenderer {
   ) {}
 
   private readonly absentCells = new WeakSet<string[]>();
+  private lastPosition: PagePosition = { line: 0, page: 0 };
+
+  get reached(): PagePosition {
+    return this.lastPosition;
+  }
 
   render(result: ResultSet): string[] {
     const plan = this.planColumns(result);
@@ -187,7 +197,7 @@ export class QueryResultRenderer {
   }
 
   private dateDisplayWidth(): number {
-    return renderDateFormat(DATE_SAMPLE, this.settings.dateFormat, 'date', { language: this.settings.dateLanguage }).length;
+    return dateColumnWidth(DATE_SAMPLE, this.settings.dateFormat, this.settings.dateLanguage, this.settings.bytesPerCharacter ?? 1);
   }
 
   private declaredWidth(dataType: ResultSet['columns'][number]['dataType'] | undefined): number | undefined {
@@ -255,7 +265,9 @@ export class QueryResultRenderer {
     const blankLines = newpage === 'NONE' ? 0 : newpage;
     const headings = this.settings.heading && pagesize - blankLines >= MINIMUM_LINES_FOR_HEADINGS ? header : [];
     const topCount = this.pageTitle('top', 1, 1, result, 0, -1).length;
-    const bottomCount = this.pageTitle('bottom', 1, 1, result, 0, -1).length;
+    const bottomTitle = this.settings.titles?.bottom;
+    const bottomPrinted = this.pageTitle('bottom', 1, 1, result, 0, -1).length > 0;
+    const bottomCount = bottomTitle?.source === null ? 0 : this.pageTitle('bottom', 1, 1, result, 0, -1).length;
     const pageRoom = Math.max(1, pagesize - blankLines - topCount - bottomCount);
     const capacity = Math.max(1, pageRoom - headings.length);
     const nextRow: number[] = new Array(body.length + 1).fill(-1);
@@ -289,7 +301,7 @@ export class QueryResultRenderer {
       printedOnPage = leading.length > 0;
     };
     const closePage = (): void => {
-      if (bottomCount === 0) return;
+      if (!bottomPrinted) return;
       while (used < room) { emit(''); used++; }
       const following = nextRow[position] >= 0 ? nextRow[position] : lastRow;
       this.pageTitle('bottom', page, pagesize - blankLines - bottomCount + 1, result, following, lastRow).forEach(emit);
@@ -332,6 +344,8 @@ export class QueryResultRenderer {
       used += reportFooter.lines.length + 1;
     }
     closePage();
+    const headed = room === pageRoom ? 0 : headings.length;
+    this.lastPosition = { page, line: bottomCount > 0 ? pagesize : blankLines + topCount + headed + used };
     return output;
   }
 
@@ -555,18 +569,12 @@ export class QueryResultRenderer {
   private renderCellLines(value: unknown, col: RenderColumn): string[] {
     if (col.characterFormatOnNumber && value !== null && value !== undefined) return ['#'.repeat(col.width)];
     const text = this.renderValue(value, col.format, col.numeric, col.isDate, col.timestamp, col.isLong === true, col.nullText, col.interval, col.floating);
-    if (text.includes('\n')) {
-      return text.split('\n').flatMap(line => (line.length <= col.width ? [line] : Array.from({ length: Math.ceil(line.length / col.width) }, (_, i) => line.slice(i * col.width, (i + 1) * col.width))));
-    }
-    if (text.length <= col.width) return [text];
-    if (col.numeric && value !== null && value !== undefined) return ['#'.repeat(col.width)];
-    if (col.wrap === 'TRUNCATED' || (col.wrap === undefined && !this.settings.wrap)) return [text.slice(0, col.width)];
+    const overflows = col.numeric && value !== null && value !== undefined && text.length > col.width;
+    if (overflows) return ['#'.repeat(col.width)];
+    const cut = col.wrap === 'TRUNCATED' || (col.wrap === undefined && !this.settings.wrap);
+    if (cut) return [text.split('\n')[0].slice(0, col.width)];
     if (col.wrap === 'WORD_WRAPPED') return wordWrap(text, col.width);
-    const chunks: string[] = [];
-    for (let i = 0; i < text.length; i += col.width) {
-      chunks.push(text.slice(i, i + col.width));
-    }
-    return chunks;
+    return text.split('\n').flatMap(line => chunksOf(line, col.width));
   }
 
   private renderTimestamp(value: string, display: TimestampDisplay): string | null {
@@ -577,7 +585,7 @@ export class QueryResultRenderer {
     const digits = display.precision;
     const model = (display.zone ? this.settings.timestampTzFormat : this.settings.timestampFormat)
       ?? (display.zone ? 'DD-MON-RR HH.MI.SSXFF AM TZR' : 'DD-MON-RR HH.MI.SSXFF AM');
-    const sized = model.replace(/(X?)FF(?![1-9])/gi, (_, radix: string) => (digits > 0 ? `${radix}FF${digits}` : ''));
+    const sized = withFractionDigits(model, digits);
     const zone = match[3] === undefined || match[3] === 'Z' ? '+00:00' : match[3];
     return renderDateFormat(wall, sized, 'timestamp', { language: this.settings.dateLanguage, fraction: (match[2] ?? '').padEnd(digits, '0').slice(0, digits), zone });
   }

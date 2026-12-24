@@ -14,25 +14,22 @@ export type ProfileLimitValue = 'UNLIMITED' | string; // number as string
 
 /** All recognised Oracle profile resource / password parameters. */
 export const ALL_PROFILE_PARAMETERS = [
-  // Resource parameters
+  'COMPOSITE_LIMIT',
   'SESSIONS_PER_USER',
   'CPU_PER_SESSION',
   'CPU_PER_CALL',
-  'CONNECT_TIME',
-  'IDLE_TIME',
   'LOGICAL_READS_PER_SESSION',
   'LOGICAL_READS_PER_CALL',
+  'IDLE_TIME',
+  'CONNECT_TIME',
   'PRIVATE_SGA',
-  'COMPOSITE_LIMIT',
-  // Password parameters
   'FAILED_LOGIN_ATTEMPTS',
   'PASSWORD_LIFE_TIME',
   'PASSWORD_REUSE_TIME',
   'PASSWORD_REUSE_MAX',
+  'PASSWORD_VERIFY_FUNCTION',
   'PASSWORD_LOCK_TIME',
   'PASSWORD_GRACE_TIME',
-  'PASSWORD_VERIFY_FUNCTION',
-  // 12c+ profile parameters
   'INACTIVE_ACCOUNT_TIME',
 ] as const;
 

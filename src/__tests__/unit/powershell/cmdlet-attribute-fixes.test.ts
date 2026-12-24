@@ -178,7 +178,7 @@ describe('Format-Wide / Out-String', () => {
       'Get-Service | Select-Object -First 6 | Format-Wide Name -Column 2');
     expect(out).not.toContain('Status=');
     expect(out).not.toContain(';');
-    expect(out).toMatch(/Tcpip/);
+    expect(out).toMatch(/BITS/);
   });
   it('Format-Wide -Column N controls columns', async () => {
     expect(await run(shell(), '1..10 | Format-Wide -Column 5'))
@@ -242,7 +242,7 @@ describe('Format-Table / Format-List — calculated props, *, headers', () => {
     const out = await j(shell(),
       'Get-Service | Select-Object -First 2 Name, Status | Format-Table Name, Status -HideTableHeaders');
     expect(out).not.toMatch(/^Name/);
-    expect(out).toMatch(/Tcpip/);
+    expect(out).toMatch(/BITS/);
   });
   it('Format-List * expands to all properties (not literal "* :")', async () => {
     const out = await j(shell(),

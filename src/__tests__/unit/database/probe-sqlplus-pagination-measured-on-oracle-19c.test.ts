@@ -236,7 +236,7 @@ describe('SQL*Plus cuts a result set into pages as Oracle 19c does', () => {
     resetAllOracleInstances();
     const server = new LinuxServer('linux-server', 'db', 100, 100);
     for (const capture of CAPTURES) {
-      const shell = SqlPlusSubShell.create(server, ['system/oracle']).subShell;
+      const shell = SqlPlusSubShell.create(server, ['-s', 'system/oracle']).subShell;
       shell.processLine('SET FEEDBACK OFF');
       printed.set(capture.name, capture.cases.map(([statement]) => shell.processLine(statement).output.map(line => line.trimEnd())));
       shell.dispose();

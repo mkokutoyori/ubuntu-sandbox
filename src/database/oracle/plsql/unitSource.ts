@@ -1,9 +1,13 @@
+import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
+import { writtenName } from '../naming/QuotedNames';
 import { storedErrorText } from './ExpectedSymbols';
 import { parsePlsql } from './PlsqlParser';
 import { PlsqlLexParseError } from './PlsqlLexer';
 import type { StoredUnitLike } from './PlsqlValue';
-import type { Block, Declaration, Expr, Stmt } from './PlsqlAst';
-import { PSEUDO_COLUMNS, relationReferences } from './SqlRelationReferences';
+import type { AssignTarget, Block, Declaration, Stmt } from './PlsqlAst';
+import { relationReferences } from './SqlRelationReferences';
+import { anchoredTypeFailure, recordComponents, semanticFailures, type SemanticFailure, type SemanticSettings } from './SemanticNames';
+import { selectedColumnCount, staticSqlFailure, type StaticSqlDictionary, type StaticSqlFailure } from './StaticSqlCheck';
 
 export interface PlsqlCompilationError {
   line: number;
@@ -46,17 +50,25 @@ export function absoluteLineOf(unit: StoredUnitLike, relativeLine: number): numb
   return flat.slice(0, at).split('\n').length + relativeLine - 1;
 }
 
-function staticSqlOf(statement: Stmt, out: string[]): void {
-  if (statement.kind === 'selectInto') out.push(statement.sql.replace(/\s+FROM\s+/i, ' \u0000FROM '));
-  else if (statement.kind === 'sql') out.push(statement.sql);
-  else if (statement.kind === 'forCursor' && statement.query !== null) out.push(statement.query);
-  else if (statement.kind === 'openFor') out.push(statement.query);
+interface StaticSqlUse {
+  readonly sql: string;
+  readonly into?: readonly AssignTarget[];
+  readonly bulk?: boolean;
+  readonly alone: boolean;
+}
+
+function staticSqlOf(statement: Stmt, out: StaticSqlUse[]): void {
+  if (statement.kind === 'block') { staticSqlOfBlock(statement, out); return; }
+  if (statement.kind === 'selectInto') out.push({ sql: statement.sql.replace(/\s+FROM\s+/i, ' \u0000FROM '), into: statement.intoTargets, bulk: statement.bulk, alone: true });
+  else if (statement.kind === 'sql') out.push({ sql: statement.sql, alone: true });
+  else if (statement.kind === 'forCursor' && statement.query !== null) out.push({ sql: statement.query, alone: false });
+  else if (statement.kind === 'openFor' && statement.dynamic === undefined) out.push({ sql: statement.query, alone: false });
   for (const child of childStatements(statement)) staticSqlOf(child, out);
 }
 
-function staticSqlOfBlock(block: Block, out: string[]): void {
+function staticSqlOfBlock(block: Block, out: StaticSqlUse[]): void {
   for (const declaration of block.declarations) {
-    if (declaration.kind === 'cursor') out.push(declaration.query);
+    if (declaration.kind === 'cursor') out.push({ sql: declaration.query, alone: false });
     if (declaration.kind === 'subprogram' && declaration.block) staticSqlOfBlock(declaration.block, out);
   }
   for (const statement of block.body) staticSqlOf(statement, out);
@@ -77,60 +89,49 @@ function positionOf(offset: number, lineStarts: readonly number[]): { line: numb
   return { line: line + 1, position: offset - lineStarts[line] + 1 };
 }
 
-const WHERE_WORDS = new Set(['AND', 'OR', 'NOT', 'IN', 'IS', 'NULL', 'LIKE', 'BETWEEN', 'EXISTS', 'ANY', 'ALL', 'TRUE', 'FALSE', 'DATE', 'TIMESTAMP', 'INTERVAL', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'ESCAPE', 'FOR', 'UPDATE', 'NOWAIT', 'SKIP', 'LOCKED', 'DAY', 'MONTH', 'YEAR', 'HOUR', 'MINUTE', 'SECOND', 'TO', 'DUAL']);
-const COMPLEX_WHERE = /\b(?:SELECT|ORDER|GROUP|HAVING|CONNECT|START|UNION|MINUS|INTERSECT|FETCH|OFFSET)\b/i;
+const INTO_CLAUSE = /\b(?:BULK\s+COLLECT\s+)?INTO\s+(?:"[^"]*"|:?[\w$#\uE000-\uEFFF]+)(?:\s*\.\s*(?:"[^"]*"|[\w$#\uE000-\uEFFF]+)|\s*\([^()]*\))*(?:\s*,\s*(?:"[^"]*"|:?[\w$#\uE000-\uEFFF]+)(?:\s*\.\s*(?:"[^"]*"|[\w$#\uE000-\uEFFF]+)|\s*\([^()]*\))*)*/i;
 
-function unknownWhereName(sql: string, known: ReadonlySet<string>, declared: ReadonlySet<string>): { name: string; offset: number } | null {
-  const where = /\bWHERE\b/i.exec(sql);
-  if (where === null) return null;
-  const start = where.index + where[0].length;
-  const masked = sql.slice(start).replace(/'(?:[^']|'')*'/g, quoted => ' '.repeat(quoted.length)).replace(/"[^"]*"/g, quoted => ' '.repeat(quoted.length));
-  if (COMPLEX_WHERE.test(masked)) return null;
-  for (const token of masked.matchAll(/(?<![\w$#.:"@])([A-Za-z_][\w$#]*)(?![\w$#]*\s*[.(@])/g)) {
-    const upper = token[1].toUpperCase();
-    if (WHERE_WORDS.has(upper) || PSEUDO_COLUMNS.has(upper) || PLSQL_PSEUDO_NAMES.has(upper) || known.has(upper) || declared.has(upper)) continue;
-    return { name: token[1], offset: start + token.index };
-  }
-  return null;
+function withoutInto(sql: string): string {
+  return sql.replace(INTO_CLAUSE, clause => clause.replace(/[^\n]/g, ' '));
 }
 
-function unknownColumn(sql: string, table: string[], declared: ReadonlySet<string>): { name: string; offset: number } | null {
-  const known = new Set(table);
-  const update = /^\s*UPDATE\s+(?:[\w$#]+\s*\.\s*)?[\w$#]+(?:\s+[\w$#]+)?\s+SET\s+([\s\S]*?)(?:\bWHERE\b|$)/i.exec(sql);
-  if (update !== null) {
-    for (const assignment of update[1].matchAll(/(?:^|,)\s*([\w$#]+)\s*=/g)) {
-      if (!known.has(assignment[1].toUpperCase())) return { name: assignment[1], offset: update.index + update[0].indexOf(update[1]) + assignment.index + assignment[0].indexOf(assignment[1]) };
-    }
-    return unknownWhereName(sql, known, declared);
-  }
-  const select = /^\s*SELECT\s+([\w$#\s,]+?)\s+(?:INTO\s+[\w$#\s,.]+?\s+)?FROM\s+(?:[\w$#]+\s*\.\s*)?[\w$#]+(?:\s+[\w$#]+)?\s*(?:WHERE\b[\s\S]*)?$/i.exec(sql);
-  if (select !== null && !/\b(?:JOIN|UNION|GROUP|ORDER|CONNECT)\b/i.test(sql)) {
-    for (const item of select[1].matchAll(/[\w$#]+/g)) {
-      const upper = item[0].toUpperCase();
-      if (upper === 'DISTINCT' || upper === 'ALL' || upper === 'AS' || PSEUDO_COLUMNS.has(upper) || /^\d/.test(upper) || known.has(upper)) continue;
-      if (select[1].slice(0, item.index).trimEnd().match(/\w$/) !== null && !select[1].slice(0, item.index).trimEnd().endsWith(',')) continue;
-      return { name: item[0], offset: select.index + select[0].indexOf(select[1]) + item.index };
-    }
-    return unknownWhereName(sql, known, declared);
-  }
-  return null;
+function undeclaredTarget(use: StaticSqlUse, sql: string, declared: ReadonlySet<string>): { name: string; offset: number; fromOffset: number } | null {
+  const target = use.into?.find(candidate => candidate.kind === 'ident' && /^[A-Z]/.test(candidate.name) && !declared.has(candidate.name));
+  const into = target === undefined ? null : INTO_CLAUSE.exec(sql);
+  if (target === undefined || target.kind !== 'ident' || into === null) return null;
+  const name = new RegExp(`(?<![\\w$#.])${target.name.replace(/[$]/g, '\\$&')}(?![\\w$#])`, 'i').exec(into[0]);
+  const end = into.index + into[0].length;
+  return name === null ? null : { name: target.name, offset: into.index + name.index, fromOffset: end + /^\s*/.exec(sql.slice(end))![0].length };
 }
 
-export function staticSqlErrors(program: Block, sourceLines: readonly string[], relationExists: RelationCheck): PlsqlCompilationError[] {
-  const statements: string[] = [];
+function intoFailure(use: StaticSqlUse, sql: string, scalars: ReadonlySet<string>): StaticSqlFailure | null {
+  if (use.into === undefined) return null;
+  const selected = selectedColumnCount(withoutInto(sql));
+  const [only] = use.into;
+  const single = use.into.length === 1;
+  if (selected === null || selected === use.into.length || (single && !(only.kind === 'ident' && scalars.has(only.name.toUpperCase())))) return null;
+  const into = INTO_CLAUSE.exec(sql);
+  const from = into === null ? null : /\S/.exec(sql.slice(into.index + into[0].length));
+  if (into === null || from === null) return null;
+  return { text: selected > use.into.length ? ORACLE_ERRORS.ORA_00947 : ORACLE_ERRORS.ORA_00913, offset: into.index + into[0].length + from.index };
+}
+
+export function staticSqlErrors(program: Block, sourceLines: readonly string[], relationExists: RelationCheck, hostBinds: ReadonlySet<string> = new Set()): PlsqlCompilationError[] {
+  const statements: StaticSqlUse[] = [];
   staticSqlOfBlock(program, statements);
   const { text, lineStarts } = flatSource(sourceLines);
   const errors: PlsqlCompilationError[] = [];
-  const declared = new Set<string>();
+  const declared = new Set<string>(hostBinds);
   declaredNames(program, declared);
+  const scalars = scalarNames(program);
+  const records = recordComponents(program, relationExists);
   let cursor = 0;
-  for (let sql of statements) {
-    const needle = new RegExp(sql.trim().replace(/;+$/, '').split(/\s+/).map(word => (word === '\u0000FROM' ? '(?:INTO\\s+[\\w.,\\s]+?\\s+)?FROM' : word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('\\s+'), 'i');
+  for (const use of statements) {
+    const needle = new RegExp(use.sql.trim().replace(/;+$/, '').split(/\s+/).map(word => (word === '\u0000FROM' ? '(?:INTO\\s+[\\w.,\\s]+?\\s+)?FROM' : word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\bTRG_(NEW|OLD)_([\w$#\uE000-\uEFFF]+)/gi, ':$1\\s*\\.\\s*"?$2"?'))).join('\\s+'), 'i');
     const found = needle.exec(text.slice(cursor));
     if (found === null) continue;
     const statementStart = cursor + found.index;
     cursor = statementStart + found[0].length;
-    sql = sql.replace(/\u0000FROM/, 'FROM');
     const cursorAttribute = /\bSQL\s*(%)\s*(?:ROWCOUNT|FOUND|NOTFOUND|ISOPEN|BULK_ROWCOUNT)\b/i.exec(found[0]);
     if (cursorAttribute !== null) {
       const statement = positionOf(statementStart, lineStarts);
@@ -150,22 +151,43 @@ export function staticSqlErrors(program: Block, sourceLines: readonly string[], 
       );
       continue;
     }
-    const first = references[0];
-    const columns = first === undefined ? (/\bFROM\s+DUAL\b/i.test(found[0]) ? ['DUMMY'] : null) : relationExists.columns(first.qualifier, first.name);
-    if (columns === null || /^\s*(?:INSERT|MERGE|DELETE)\b/i.test(sql)) continue;
-    const unknown = unknownColumn(found[0], columns, declared);
-    if (unknown !== null) {
+    const unnamed = undeclaredTarget(use, found[0], declared);
+    if (unnamed !== null) {
       const statement = positionOf(statementStart, lineStarts);
       errors.push(
-        { ...positionOf(statementStart + unknown.offset, lineStarts), text: `PL/SQL: ORA-00904: "${unknown.name.toUpperCase()}": invalid identifier`, statement },
+        { ...positionOf(statementStart + unnamed.offset, lineStarts), text: oracleError(ORACLE_ERRORS.PLS_00201, writtenName(unnamed.name)), statement },
+        { ...positionOf(statementStart + unnamed.fromOffset, lineStarts), text: `PL/SQL: ${ORACLE_ERRORS.ORA_00904_UNNAMED}`, statement },
         { ...statement, text: 'PL/SQL: SQL Statement ignored', statement },
       );
+      continue;
+    }
+    const sql = use.into === undefined ? found[0] : withoutInto(found[0]);
+    const failure = staticSqlFailure(sql, declared, records, relationExists) ?? intoFailure(use, found[0], scalars);
+    if (failure !== null) {
+      const statement = positionOf(statementStart, lineStarts);
+      errors.push(
+        { ...positionOf(statementStart + failure.offset, lineStarts), text: `PL/SQL: ${failure.text}`, statement },
+        { ...statement, text: 'PL/SQL: SQL Statement ignored', statement },
+      );
+      continue;
+    }
+    if (use.alone && use.into === undefined && /^\s*(?:SELECT|WITH)\b/i.test(found[0])) {
+      const statement = positionOf(statementStart, lineStarts);
+      errors.push({ ...statement, text: ORACLE_ERRORS.PLS_00428, statement });
     }
   }
   return errors;
 }
 
-const STANDALONE_CALLS = new Set(['RAISE_APPLICATION_ERROR', 'COMMIT', 'ROLLBACK', 'SAVEPOINT', 'NULL']);
+const SCALAR_TYPES = /^(?:NUMBER|INTEGER|INT|SMALLINT|PLS_INTEGER|BINARY_INTEGER|NATURAL|POSITIVE|FLOAT|VARCHAR2|VARCHAR|NVARCHAR2|CHAR|NCHAR|DATE|TIMESTAMP|BOOLEAN|CLOB|BLOB|RAW|ROWID|BINARY_FLOAT|BINARY_DOUBLE)$/i;
+
+function scalarNames(program: Block): Set<string> {
+  const names = new Set<string>();
+  for (const declaration of program.declarations) {
+    if (declaration.kind === 'var' && (declaration.type.anchored === undefined ? SCALAR_TYPES.test(declaration.type.name) : declaration.type.anchored.kind === 'TYPE')) names.add(declaration.name.toUpperCase());
+  }
+  return names;
+}
 
 function declaredNames(block: Block, into: Set<string>): void {
   for (const declaration of block.declarations) declareNames(declaration, into);
@@ -183,6 +205,7 @@ function declareNames(declaration: Declaration, into: Set<string>): void {
 }
 
 function statementDeclarations(statement: Stmt, into: Set<string>): void {
+  if (statement.kind === 'block') { declaredNames(statement, into); return; }
   if (statement.kind === 'forNum' || statement.kind === 'forCursor') into.add(statement.varName.toUpperCase());
   for (const child of childStatements(statement)) statementDeclarations(child, into);
 }
@@ -192,102 +215,58 @@ function childStatements(statement: Stmt): Stmt[] {
     case 'if': return [...statement.branches.flatMap(b => b.body), ...(statement.elseBody ?? [])];
     case 'case': return [...statement.whens.flatMap(w => w.body), ...(statement.elseBody ?? [])];
     case 'loop': case 'while': case 'forNum': case 'forCursor': return statement.body;
+    case 'block': return [...statement.body, ...statement.handlers.flatMap(handler => handler.body)];
     default: return [];
   }
 }
 
-const PLSQL_PSEUDO_NAMES = new Set(['SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'USER', 'UID', 'SQLCODE', 'SQLERRM', 'ROWNUM', 'LEVEL', 'TRUE', 'FALSE', 'NULL', 'DBTIMEZONE', 'SESSIONTIMEZONE']);
-
-function expressionNames(expression: Expr | null, out: string[]): void {
-  if (expression === null) return;
-  switch (expression.kind) {
-    case 'ident': out.push(expression.name.toUpperCase()); break;
-    case 'unary': expressionNames(expression.operand, out); break;
-    case 'binary': expressionNames(expression.left, out); expressionNames(expression.right, out); break;
-    case 'isnull': expressionNames(expression.operand, out); break;
-    case 'between': expressionNames(expression.operand, out); expressionNames(expression.low, out); expressionNames(expression.high, out); break;
-    case 'in': expressionNames(expression.operand, out); for (const item of expression.list) expressionNames(item, out); break;
-    case 'like': expressionNames(expression.operand, out); expressionNames(expression.pattern, out); if (expression.escape !== undefined) expressionNames(expression.escape, out); break;
-    default: break;
-  }
-}
-
-function undeclaredInExpressions(statement: Stmt, declared: ReadonlySet<string>, known: ReadonlySet<string>, out: string[]): void {
-  const names: string[] = [];
-  if (statement.kind === 'assign') expressionNames(statement.value, names);
-  else if (statement.kind === 'return') expressionNames(statement.value, names);
-  else if (statement.kind === 'if') for (const branch of statement.branches) expressionNames(branch.cond, names);
-  else if (statement.kind === 'while') expressionNames(statement.cond, names);
-  for (const name of names) if (!declared.has(name) && !known.has(name) && !PLSQL_PSEUDO_NAMES.has(name)) out.push(name);
-  for (const child of childStatements(statement)) undeclaredInExpressions(child, declared, known, out);
-}
-
-function undeclaredReferences(statement: Stmt, declared: ReadonlySet<string>, known: ReadonlySet<string>, out: string[]): void {
-  if (statement.kind === 'call' && !statement.name.includes('.')) {
-    const name = statement.name.toUpperCase();
-    if (!declared.has(name) && !known.has(name) && !STANDALONE_CALLS.has(name)) out.push(name);
-  } else if (statement.kind === 'assign' && statement.target.kind === 'ident') {
-    const name = statement.target.name.toUpperCase();
-    if (!declared.has(name)) out.push(name);
-  }
-  for (const child of childStatements(statement)) undeclaredReferences(child, declared, known, out);
-}
-
-export function semanticErrors(unit: Pick<StoredUnitLike, 'name' | 'parameters'>, program: Block, sourceLines: readonly string[], known: ReadonlySet<string>): PlsqlCompilationError[] {
-  const declared = new Set<string>(unit.parameters.map(p => p.name.toUpperCase()));
-  declared.add(unit.name.split('.').pop()!.toUpperCase());
-  declaredNames(program, declared);
-  const found: string[] = [];
-  const walk = (block: Block): void => {
-    for (const statement of block.body) undeclaredReferences(statement, declared, known, found);
-    for (const handler of block.handlers) for (const statement of handler.body) undeclaredReferences(statement, declared, known, found);
-    for (const declaration of block.declarations) if (declaration.kind === 'subprogram' && declaration.block) walk(declaration.block);
-  };
-  walk(program);
-  const inExpressions: string[] = [];
-  if (!unit.name.includes('.')) {
-    const walkExpressions = (block: Block): void => {
-      for (const statement of block.body) undeclaredInExpressions(statement, declared, known, inExpressions);
-      for (const handler of block.handlers) for (const statement of handler.body) undeclaredInExpressions(statement, declared, known, inExpressions);
-      for (const declaration of block.declarations) if (declaration.kind === 'subprogram' && declaration.block) walkExpressions(declaration.block);
-    };
-    walkExpressions(program);
-  }
+export function semanticErrors(program: Block, parameters: ReadonlySet<string>, positionAt: (offset: number) => { line: number; position: number } | null, settings: SemanticSettings): PlsqlCompilationError[] {
   const errors: PlsqlCompilationError[] = [];
-  const { text: flat, lineStarts: flatStarts } = flatSource(sourceLines);
-  for (const name of [...new Set(inExpressions)].filter(candidate => !found.includes(candidate))) {
-    const occurrence = new RegExp(`(?:^|[^\\w.])(${name})\\b`, 'i').exec(flat.replace(/'(?:[^']|'')*'/g, match => ' '.repeat(match.length)));
-    if (occurrence === null) continue;
-    const identifierAt = occurrence.index + occurrence[0].length - name.length;
-    const boundaries = [...flat.slice(0, identifierAt).matchAll(/(?:;|\b(?:BEGIN|THEN|ELSE|LOOP|AS|IS)\b)\s*/gi)];
-    const last = boundaries[boundaries.length - 1];
-    const statementAt = last === undefined ? identifierAt : last.index! + last[0].length;
-    const statement = positionOf(statementAt, flatStarts);
-    errors.push(
-      { ...positionOf(identifierAt, flatStarts), text: `PLS-00201: identifier '${name}' must be declared`, statement },
-      { ...statement, text: 'PL/SQL: Statement ignored', statement },
-    );
-  }
-  for (const name of [...new Set(found)]) {
-    const pattern = new RegExp(`(?:^|[^\\w.])${name}\\b`, 'i');
-    let line = 2;
-    let position = 1;
-    for (let i = 0; i < sourceLines.length; i++) {
-      const text = i === 0 ? sourceLines[i].replace(/^\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:NON)?EDITIONABLE\s+)?/i, '') : sourceLines[i];
-      const match = pattern.exec(text);
-      if (match) { line = i + 1; position = match.index + (match[0].length - name.length) + 1; break; }
-    }
-    errors.push({ line, position, text: `PLS-00201: identifier '${name}' must be declared` }, { line, position, text: 'PL/SQL: Statement ignored' });
+  for (const failure of semanticFailures(program, parameters, settings)) {
+    const at = positionAt(failure.offset);
+    const statement = positionAt(failure.statementOffset ?? failure.offset);
+    if (at === null || statement === null) continue;
+    errors.push({ ...at, text: failure.text, statement }, { ...statement, text: `PL/SQL: ${failure.ofSql ? 'SQL ' : ''}Statement ignored`, statement });
   }
   return errors;
 }
 
-export interface RelationCheck {
-  exists(qualifier: string | null, name: string): boolean;
-  columns(qualifier: string | null, name: string): string[] | null;
+export function anonymousBlockErrors(program: Block, source: string, hostBinds: ReadonlySet<string>, known: ReadonlySet<string>, relations: RelationCheck): PlsqlCompilationError[] {
+  const lines = source.split('\n');
+  const { lineStarts } = flatSource(lines);
+  const at = (offset: number): { line: number; position: number } => positionOf(offset, lineStarts);
+  const staticErrors = staticSqlErrors(program, lines, relations, hostBinds);
+  const anchor = anchoredFailure(program, hostBinds, relations);
+  if (anchor !== null) return withAnchorFailure(staticErrors, { ...at(anchor.offset), text: anchor.text });
+  return inSourceOrder([...semanticErrors(program, hostBinds, at, { known, dictionary: relations, packageMember: false }), ...staticErrors]);
 }
 
-const ANY_RELATION: RelationCheck = { exists: () => true, columns: () => null };
+function anchoredFailure(program: Block, parameters: ReadonlySet<string>, relations: RelationCheck): SemanticFailure | null {
+  const declared = new Set(parameters);
+  declaredNames(program, declared);
+  return anchoredTypeFailure(program, declared, relations, (qualifier, name) => relations.exists(qualifier, name));
+}
+
+function withAnchorFailure(errors: readonly PlsqlCompilationError[], failure: PlsqlCompilationError): PlsqlCompilationError[] {
+  const before = errors.filter(error => precedes(error.statement ?? error, failure));
+  return [...before, failure, { line: 0, position: 0, text: 'PL/SQL: Compilation unit analysis terminated' }];
+}
+
+function precedes(left: { line: number; position: number }, right: { line: number; position: number }): boolean {
+  return left.line < right.line || (left.line === right.line && left.position < right.position);
+}
+
+function inSourceOrder(errors: PlsqlCompilationError[]): PlsqlCompilationError[] {
+  return errors.sort((a, b) => (a.statement ?? a).line - (b.statement ?? b).line || (a.statement ?? a).position - (b.statement ?? b).position);
+}
+
+export interface RelationCheck extends StaticSqlDictionary {
+  exists(qualifier: string | null, name: string): boolean;
+}
+
+const ANY_RELATION: RelationCheck = {
+  exists: () => true, columns: () => null, sequenceExists: () => true, functionUnknown: () => false, namesCallable: () => true, namesQualifier: () => true, packageLacks: () => false,
+};
 
 function sourcePositionOf(unit: StoredUnitLike, sourceLines: readonly string[], offset: number): { line: number; position: number } | null {
   const body = unit.body.trim().replace(/;+\s*$/, '');
@@ -310,7 +289,7 @@ function invalidCallErrors(unit: StoredUnitLike, sourceLines: readonly string[],
   const bodyStart = header === null ? 0 : header.index + header[0].length;
   for (const [name, qualified] of invalidUnits) {
     if (name === unit.name.toUpperCase()) continue;
-    const occurrence = new RegExp(`(?:^|[^\\w.])(${name.replace(/[$#]/g, '\\$&')})(?![\\w$#])`, 'i').exec(code.slice(bodyStart));
+    const occurrence = new RegExp(`(?:^|[^\\w.])(${name.replace(/[$#]/g, '\\$&')})(?![\\w$#\\uE000-\\uEFFF])`, 'i').exec(code.slice(bodyStart));
     if (occurrence === null) continue;
     const identifierAt = bodyStart + occurrence.index + occurrence[0].length - name.length;
     const boundaries = [...code.slice(0, identifierAt).matchAll(/(?:;|\b(?:BEGIN|THEN|ELSE|LOOP)\b)\s*/gi)];
@@ -321,6 +300,17 @@ function invalidCallErrors(unit: StoredUnitLike, sourceLines: readonly string[],
       { ...statement, text: 'PL/SQL: Statement ignored', statement },
       { ...at, text: `PLS-00905: object ${qualified} is invalid`, statement },
     );
+  }
+  return errors;
+}
+
+function defaultedOutputErrors(unit: StoredUnitLike, sourceLines: readonly string[]): PlsqlCompilationError[] {
+  const defaulted = new Set(unit.parameters.filter((parameter) => parameter.mode !== 'IN' && parameter.defaultValue !== undefined).map((parameter) => parameter.name.toUpperCase()));
+  const errors: PlsqlCompilationError[] = [];
+  if (defaulted.size === 0) return errors;
+  const { text, lineStarts } = flatSource(sourceLines);
+  for (const word of text.matchAll(/(?<=[(,]\s*)[\w$#\uE000-\uEFFF]+(?=\s)/g)) {
+    if (defaulted.delete(word[0].toUpperCase())) errors.push({ ...positionOf(word.index, lineStarts), text: ORACLE_ERRORS.PLS_00230 });
   }
   return errors;
 }
@@ -336,10 +326,18 @@ export function compileStoredUnit(unit: StoredUnitLike, sourceLines: readonly st
       { line: 0, position: 0, text: 'PL/SQL: Compilation unit analysis terminated' },
     ] };
   }
+  const defaulted = defaultedOutputErrors(unit, sourceLines);
+  if (defaulted.length > 0) return { ok: false, errors: defaulted };
   try {
     const program = parsePlsql(`DECLARE ${buildSubprogramSource(unit)} BEGIN NULL; END;`);
-    const errors = [...semanticErrors(unit, program, sourceLines, knownProcedures), ...staticSqlErrors(program, sourceLines, relationExists), ...invalidCallErrors(unit, sourceLines, invalidUnits)]
-      .sort((a, b) => (a.statement ?? a).line - (b.statement ?? b).line || (a.statement ?? a).position - (b.statement ?? b).position);
+    const parameters = new Set([...parameterNames, unit.name.split('.').pop()!.toUpperCase()]);
+    const at = (offset: number): { line: number; position: number } | null => sourcePositionOf(unit, sourceLines, offset);
+    const staticErrors = staticSqlErrors(program, sourceLines, relationExists);
+    const anchor = anchoredFailure(program, parameters, relationExists);
+    const anchorAt = anchor === null ? null : at(anchor.offset);
+    if (anchor !== null && anchorAt !== null) return { ok: false, errors: withAnchorFailure(staticErrors, { ...anchorAt, text: anchor.text }) };
+    const settings = { known: knownProcedures, dictionary: relationExists, packageMember: unit.name.includes('.') };
+    const errors = inSourceOrder([...semanticErrors(program, parameters, at, settings), ...staticErrors, ...invalidCallErrors(unit, sourceLines, invalidUnits)]);
     return errors.length === 0 ? { ok: true, errors: [] } : { ok: false, errors };
   } catch (e) {
     const text = e instanceof Error ? e.message : String(e);

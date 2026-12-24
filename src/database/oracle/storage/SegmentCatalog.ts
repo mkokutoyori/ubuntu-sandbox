@@ -37,6 +37,11 @@ export function averageRowLengthOf(meta: { readonly rowLengthSamples?: number; r
   return meta.rowLengthSamples ? Math.round((meta.rowLengthTotal ?? 0) / meta.rowLengthSamples) : DEFAULT_ROW_LENGTH;
 }
 
+export function highWaterBlocksOf(meta: TableMeta): { readonly table: number; readonly index: number } {
+  const peak = Math.max(meta.peakRowCount ?? 0, meta.rowCount);
+  return { table: tableHighWaterBlocks(peak, averageRowLengthOf(meta)), index: indexSegmentBlocks(peak, DEFAULT_KEY_LENGTH) };
+}
+
 export function estimateTablespaceUsedBytes(storage: OracleStorage, tablespace: string): number {
   const target = tablespace.toUpperCase();
   let blocks = 0;

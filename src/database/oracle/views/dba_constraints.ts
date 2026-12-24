@@ -55,7 +55,7 @@ registerView({
           c.deferrable ? 'DEFERRABLE' : 'NOT DEFERRABLE', c.initiallyDeferred ? 'DEFERRED' : 'IMMEDIATE',
           enabled && c.validated !== false ? 'VALIDATED' : 'NOT VALIDATED',
           (c.generated ?? GENERATED_NAME.test(c.name)) ? 'GENERATED NAME' : 'USER NAME',
-          null, null, null, c.lastChange ?? hostNowDate(),
+          null, c.rely ? 'RELY' : null, null, c.lastChange ?? hostNowDate(),
           backedByIndex ? c.indexOwner ?? t.schema : null, backedByIndex ? indexName : null, null, null, null,
         ]);
       }
@@ -71,7 +71,7 @@ registerView({
           c.deferrable ? 'DEFERRABLE' : 'NOT DEFERRABLE', c.initiallyDeferred ? 'DEFERRED' : 'IMMEDIATE',
           enabled && c.validated !== false ? 'VALIDATED' : 'NOT VALIDATED',
           (c.generated ?? GENERATED_NAME.test(c.name)) ? 'GENERATED NAME' : 'USER NAME',
-          null, null, null, c.lastChange ?? hostNowDate(), null, null, null, null, null,
+          null, c.rely ? 'RELY' : null, null, c.lastChange ?? hostNowDate(), null, null, null, null, null,
         ]);
       }
     }

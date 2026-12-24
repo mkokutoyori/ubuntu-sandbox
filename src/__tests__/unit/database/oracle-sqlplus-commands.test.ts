@@ -130,10 +130,10 @@ describe('DISCONNECT', () => {
     expect(session.isConnected()).toBe(false);
   });
 
-  test('DISCONNECT when not connected returns message', () => {
+  test('DISCONNECT when not connected prints nothing, as 19c', () => {
     cmd('DISCONNECT');
     const result = cmd('DISCONNECT');
-    expect(result.output.some(l => l.includes('Not connected'))).toBe(true);
+    expect(result.output).toEqual([]);
   });
 });
 

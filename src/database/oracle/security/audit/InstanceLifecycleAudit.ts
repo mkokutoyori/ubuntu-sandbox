@@ -15,7 +15,7 @@ export interface StartupOutcome {
   readonly returncode: number;
 }
 
-const SQLPLUS_SGA_QUERY = "SELECT DECODE(null,'','Total System Global Area','') NAME_COL_PLUS_SHOW_SGA,   SUM(VALUE), DECODE (null,'', 'bytes','') units_col_plus_show_sga FROM V$SGA"
+export const SQLPLUS_SGA_QUERY = "SELECT DECODE(null,'','Total System Global Area','') NAME_COL_PLUS_SHOW_SGA,   SUM(VALUE), DECODE (null,'', 'bytes','') units_col_plus_show_sga FROM V$SGA"
   + "    UNION ALL    SELECT NAME NAME_COL_PLUS_SHOW_SGA , VALUE,    DECODE (null,'', 'bytes','') units_col_plus_show_sga FROM V$SGA";
 
 const alterDatabase = (clause: string, returncode: number, identifiesDatabase: boolean): LifecycleStep =>

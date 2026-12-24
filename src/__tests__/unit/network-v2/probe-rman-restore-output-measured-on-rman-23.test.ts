@@ -82,7 +82,7 @@ describe('RESTORE output', () => {
     s.text("BACKUP DATABASE TAG 'B1';");
     const text = s.text('RESTORE DATAFILE 4;');
     expect(text).toMatch(new RegExp(`${SET_HEAD.replace(/[()]/g, '\\$&')}channel ORA_DISK_1: restoring datafile 00004 to \\S+\\nchannel ORA_DISK_1: reading from backup piece (\\S+)\\n`));
-    expect(text).toMatch(/\nORA-19870: error while restoring backup piece \S+\nORA-19573: cannot obtain exclusive enqueue for datafile 4\nORA-19890: data file already in use\nORA-45909: Restore, recover or block media recovery may be in progress\.$/);
+    expect(text).toMatch(/\nORA-19870: error while restoring backup piece \S+\nORA-19573: cannot obtain exclusive enqueue for datafile 4\nORA-19890: data file already in use\nORA-45909: restore, recover or block media recovery may be in progress$/);
   });
 
   it('WITNESS: after the media recovery a new restore is real again', () => {

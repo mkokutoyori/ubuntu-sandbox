@@ -1,3 +1,4 @@
+import { declaredNoneditionable } from './views/dba_source';
 import { recycledConstraintNames } from './metadata/RecycledTable';
 import { FIRST_CREATED_USER_ID_19C, ADMINISTRATIVE_ACCOUNT_GRANTS_19C, MAINTAINED_ACCOUNTS_19C, MAINTAINED_ACCOUNTS_CREATED_19C, MAINTAINED_USER_IDS_19C } from './security/maintainedAccounts19c';
 import { captureFields } from './triggers/memento';
@@ -21,6 +22,7 @@ import { relationReferences } from './plsql/SqlRelationReferences';
 
 
 import type { NlsSettings } from './nls/NlsSettings';
+import { DEFAULT_MESSAGE_LANGUAGE, messageTranslatorOf } from './nls/MessageLanguage';
 import { PrivilegeCaptureManager } from './security/PrivilegeCaptureManager';
 import type { UnifiedAuditPolicy } from './security/audit/unified/UnifiedAuditPolicy';
 import type { AuditManagement } from './security/audit/management/AuditManagement';
@@ -97,7 +99,7 @@ export interface EnumeratedObject {
   type: string; created: Date; lastDdl: Date;
   timestamp: string; status: 'VALID' | 'INVALID';
   temporary: 'Y' | 'N'; generated: 'Y' | 'N'; secondary: 'N';
-  namespace: number; oracleMaintained: 'Y' | 'N';
+  namespace: number; oracleMaintained: 'Y' | 'N'; editionable?: boolean;
 }
 
 /** Audit trail entry shape */
@@ -422,13 +424,15 @@ export class OracleCatalog extends BaseCatalog {
     return `${owner}.${name}.${type}`;
   }
 
+  compilingLanguage = DEFAULT_MESSAGE_LANGUAGE;
+
   setCompilationErrors(owner: string, name: string, type: string, errors: PlsqlCompilationError[]): void {
     const key = OracleCatalog.compilationErrorsKey(owner, name, type);
     if (errors.length === 0) {
       this.compilationErrors.delete(key);
       return;
     }
-    this.compilationErrors.set(key, { owner, name, type, errors });
+    this.compilationErrors.set(key, { owner, name, type, errors: errors.map((error) => ({ ...error, text: messageTranslatorOf(this.compilingLanguage).error(error.text) })) });
   }
 
   clearCompilationErrors(owner: string, name: string, type: string): void {
@@ -1000,7 +1004,7 @@ export class OracleCatalog extends BaseCatalog {
     const hits = this.unifiedPolicies.matching({
       user, action: 'LOGON', returncode, privilegesUsed: [privilege], objectOwner: null, objectName: null,
       objectType: null, component: 'Standard', topLevel: true,
-      grantedRoles: this.securityEngine?.privileges.getGrantedRoles(user) ?? [],
+      grantedRoles: () => this.securityEngine?.privileges.getGrantedRoles(user) ?? [],
     }, unified.conditionHolds, context.unifiedAudit?.enablements ?? null);
     if (hits.length === 0 && !unified.mandatory) return;
     this.recordUnifiedAudit({
@@ -1029,7 +1033,7 @@ export class OracleCatalog extends BaseCatalog {
     const hits = this.unifiedPolicies.matching({
       user, action: 'LOGOFF', returncode: 0, privilegesUsed: [privilege], objectOwner: null, objectName: null,
       objectType: null, component: 'Standard', topLevel: true,
-      grantedRoles: this.securityEngine?.privileges.getGrantedRoles(user) ?? [],
+      grantedRoles: () => this.securityEngine?.privileges.getGrantedRoles(user) ?? [],
     }, unified.conditionHolds, context.unifiedAudit?.enablements ?? null);
     if (hits.length === 0 && !unified.mandatory) return;
     this.recordUnifiedAudit({
@@ -1072,7 +1076,7 @@ export class OracleCatalog extends BaseCatalog {
     const username = user.toUpperCase();
     const hits = this.unifiedPolicies.matching({
       user: username, action, returncode: 0, privilegesUsed: [], objectOwner: null, objectName: null, objectType: null,
-      component, topLevel: true, grantedRoles: this.securityEngine?.privileges.getGrantedRoles(username) ?? [],
+      component, topLevel: true, grantedRoles: () => this.securityEngine?.privileges.getGrantedRoles(username) ?? [],
     }, () => true, unifiedAudit?.enablements ?? null);
     if (hits.length === 0) return;
     this.recordUnifiedAudit({
@@ -2080,7 +2084,7 @@ export class OracleCatalog extends BaseCatalog {
     return fromRegistry ?? null; // Unknown view — fall through to table lookup
   }
 
-  private canAccessDictionaryViews(user: string): boolean {
+  canAccessDictionaryViews(user: string): boolean {
     if (user === 'SYS') return true;
     const engine = this.getSecurityEngine();
     if (!engine) return true;
@@ -2280,7 +2284,7 @@ export class OracleCatalog extends BaseCatalog {
         type: 'VIEW', created, lastDdl,
         timestamp: ts(created), status: this.getCompilationErrors(v.schema, v.name, 'VIEW') === undefined && !this.isStale('VIEW', v.schema, v.name) && this.viewReferencesAreResolvable(v) ? 'VALID' : 'INVALID',
         temporary: 'N', generated: 'N', secondary: 'N',
-        namespace: 1, oracleMaintained: SYS_SCHEMAS.has(v.schema) ? 'Y' : 'N',
+        namespace: 1, oracleMaintained: SYS_SCHEMAS.has(v.schema) ? 'Y' : 'N', editionable: v.noneditionable !== true,
       });
     }
 
@@ -2405,7 +2409,7 @@ export class OracleCatalog extends BaseCatalog {
         type: 'TRIGGER', created, lastDdl,
         timestamp: ts(created), status: t.valid === false ? 'INVALID' : 'VALID',
         temporary: 'N', generated: 'N', secondary: 'N',
-        namespace: 3, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
+        namespace: 3, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N', editionable: !declaredNoneditionable(t.sourceText ?? ''),
       });
     }
 
@@ -2417,7 +2421,7 @@ export class OracleCatalog extends BaseCatalog {
         type: 'TRIGGER', created, lastDdl,
         timestamp: ts(created), status: t.valid ? 'VALID' : 'INVALID',
         temporary: 'N', generated: 'N', secondary: 'N',
-        namespace: 3, oracleMaintained: SYS_SCHEMAS.has(t.owner) ? 'Y' : 'N',
+        namespace: 3, oracleMaintained: SYS_SCHEMAS.has(t.owner) ? 'Y' : 'N', editionable: !declaredNoneditionable(t.sourceText ?? ''),
       });
     }
 
@@ -2430,7 +2434,7 @@ export class OracleCatalog extends BaseCatalog {
         type: u.type, created: u.created, lastDdl: u.created,
         timestamp: ts(u.created), status: u.status,
         temporary: 'N', generated: 'N', secondary: 'N',
-        namespace: u.type === 'PACKAGE BODY' || u.type === 'TYPE BODY' ? 2 : 1, oracleMaintained: SYS_SCHEMAS.has(u.schema) ? 'Y' : 'N',
+        namespace: u.type === 'PACKAGE BODY' || u.type === 'TYPE BODY' ? 2 : 1, oracleMaintained: SYS_SCHEMAS.has(u.schema) ? 'Y' : 'N', editionable: !declaredNoneditionable(u.sourceLines[0] ?? ''),
       });
     }
     return out;
