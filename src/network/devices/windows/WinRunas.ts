@@ -114,6 +114,10 @@ export async function runRunasNonInteractive(host: RunasHost, args: string[]): P
   return runAsUser(host, userName, command);
 }
 
+export function runasPasswordPrompt(userName: string): string {
+  return `Enter the password for ${userName}:`;
+}
+
 /** Real runas.exe's wrong-password message — a single attempt, no retry (unlike SSH). */
 export function runasIncorrectPasswordMessage(command: string): string {
   return `RUNAS ERROR: Unable to run - ${command}.\n1326: The user name or password is incorrect.`;

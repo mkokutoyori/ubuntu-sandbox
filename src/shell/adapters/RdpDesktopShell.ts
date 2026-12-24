@@ -5,14 +5,18 @@ import { ShellContext } from '../ShellContext';
 import type { RichOutputLine, LineType } from '@/terminal/core/types';
 import { styleWindowsOutput } from '@/terminal/core/windowsOutputStyle';
 import { CONTINUATION_PROMPT } from '@/terminal/subshells/PowerShellSubShell';
-import type { RdpRemoteDesktop } from '@/network/devices/windows/server/rdp/RdpClient';
-import type { RdpDesktopScreen } from '@/network/devices/windows/server/rdp/RdpMessages';
+import type { RdpDesktop, RdpDesktopScreen } from '@/network/devices/windows/server/rdp/RdpMessages';
+
+export interface DesktopWindow extends RdpDesktop {
+  readonly prompt: string;
+  close(): void;
+}
 
 export interface RdpDesktopShellOptions {
   readonly device: Equipment;
   readonly user: string;
   readonly computerName: string;
-  readonly desktop: RdpRemoteDesktop;
+  readonly desktop: DesktopWindow;
   readonly closedByServer?: (errorInfo: number | null) => { readonly output: readonly string[]; readonly exitCode: number };
 }
 
@@ -33,7 +37,7 @@ export class RdpDesktopShell extends AbstractShell {
   protected override eofEndsSession = false;
   protected override passesTypedLines = true;
 
-  private readonly desktop: RdpRemoteDesktop;
+  private readonly desktop: DesktopWindow;
   private readonly closedByServer: RdpDesktopShellOptions['closedByServer'];
 
   constructor(opts: RdpDesktopShellOptions) {

@@ -64,9 +64,13 @@ Le TTL passe de 255 (le routeur répond lui-même) à 127 (le paquet a traversé
 
 {{step:role-ad}}
 
+Le compte `Administrator` de cette machine va devenir l'administrateur de tout le domaine, **avec le mot de passe qu'il a aujourd'hui**. Donnons-lui-en un vrai avant de promouvoir :
+
+{{step:mot-de-passe-dc1}}
+
 {{step:foret}}
 
-👀 **Lire la sortie** : `Success.` et `RebootRequired False`. Sur une vraie machine, la promotion redémarre le serveur ; le simulateur n'a pas de redémarrage : le domaine est actif immédiatement.
+👀 **Lire la sortie** : `Success.`, puis la promotion redémarre le serveur toute seule. Au retour, le domaine est actif. Le mot de passe donné à `-SafeModeAdministratorPassword` n'est pas celui du domaine : il sert au mode de réparation de l'annuaire, le jour où il ne démarre plus. Dans ce lab, les deux sont identiques pour n'en retenir qu'un ; dans la vraie vie, on les choisit différents.
 
 {{step:verif-foret}}
 

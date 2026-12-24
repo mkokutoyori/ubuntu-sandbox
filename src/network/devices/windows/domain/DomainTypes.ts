@@ -6,6 +6,7 @@
  * duration of that logon (consumed by `whoami`, and by SMB/WinRM domain
  * authentication).
  */
+import type { TokenDomainGroup } from '@/network/devices/windows/security/AccessToken';
 
 export interface DomainMembership {
   readonly dnsName: string;
@@ -38,6 +39,12 @@ export interface DomainSession {
   readonly sam: string;
   /** Domain group sAMAccountNames the session's user is a direct member of. */
   readonly groups: string[];
+  readonly token?: DomainTokenIdentity;
+}
+
+export interface DomainTokenIdentity {
+  readonly userSid: string;
+  readonly groups: readonly TokenDomainGroup[];
 }
 
 /**

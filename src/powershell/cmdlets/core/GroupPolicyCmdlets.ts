@@ -16,7 +16,25 @@ function requireGpo(ctx: CmdletContext, cmdletName: string): IGpoProvider {
 }
 
 function gpoToPSObject(g: GpoInfo): Record<string, PSValue> {
-  return { Id: g.id, DisplayName: g.name, Description: g.description, Links: g.links.join('; ') };
+  const version = (count: number): string => `AD Version: ${count}, SysVol Version: ${count}`;
+  const date = (iso: string): PSValue => (iso === '' ? '' : new Date(iso)) as unknown as PSValue;
+  return {
+    DisplayName: g.name, DomainName: g.domainName, Owner: `${g.netbiosName}\\Domain Admins`, Id: g.id,
+    GpoStatus: 'AllSettingsEnabled', Description: g.description,
+    CreationTime: date(g.createdAt), ModificationTime: date(g.modifiedAt),
+    UserVersion: version(g.versions.user), ComputerVersion: version(g.versions.computer), WmiFilter: '',
+  };
+}
+
+function linkToPSObject(gpo: IGpoProvider, name: string, target: string): PSValue {
+  const info = gpo.getGpo(name);
+  const inheritance = gpo.getGpInheritance(target);
+  const link = inheritance?.gpoLinks.find(l => l.displayName.toLowerCase() === name.toLowerCase());
+  if (!info || !inheritance || !link) return null;
+  return {
+    GpoId: info.id, DisplayName: info.name, Enabled: link.enabled, Enforced: link.enforced,
+    Target: inheritance.dn, Order: link.order,
+  };
 }
 
 function registryValueToPSObject(v: GpRegistryValueInfo): Record<string, PSValue> {
@@ -159,7 +177,7 @@ export class NewGPLinkCmdlet implements ICmdlet {
     if (options === 'invalid') return null;
     const res = gpo.newGPLink(name, target, options);
     if (!res.ok) { ctx.emitError(`New-GPLink : ${res.message}`); return null; }
-    return null;
+    return linkToPSObject(gpo, name, target);
   }
 }
 
@@ -179,7 +197,7 @@ export class SetGPLinkCmdlet implements ICmdlet {
     if (options === 'invalid') return null;
     const res = gpo.setGpLink(name, target, options);
     if (!res.ok) { ctx.emitError(`Set-GPLink : ${res.message}`); return null; }
-    return null;
+    return linkToPSObject(gpo, name, target);
   }
 }
 
@@ -221,7 +239,8 @@ export class SetGPRegistryValueCmdlet implements ICmdlet {
     if (!domainMatches(ctx, gpo, 'Set-GPRegistryValue')) return null;
     const res = gpo.setGpRegistryValue(name, key, valueName, type, value);
     if (!res.ok) { ctx.emitError(`Set-GPRegistryValue : ${res.message}`); return null; }
-    return null;
+    const changed = gpo.getGpo(name);
+    return changed ? gpoToPSObject(changed) : null;
   }
 }
 

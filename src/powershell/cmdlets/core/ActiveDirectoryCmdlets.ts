@@ -34,6 +34,8 @@ import { type AdFunctionalLevel, adFunctionalLevelKeywords, parseAdFunctionalLev
 import { OU_PROPERTIES, OU_PROPERTY_PARAMETERS } from '@/network/devices/windows/server/ad/adOrganizationalUnit';
 import { ACCOUNT_CONTROL_FLAGS, USER_FLAGS, USER_FLAG_PARAMETERS, USER_PROPERTIES, USER_PROPERTY_PARAMETERS, accountExpiresValue } from '@/network/devices/windows/server/ad/adUser';
 import { OU_DEFAULT_PROPERTIES, USER_DEFAULT_PROPERTIES, GROUP_DEFAULT_PROPERTIES, COMPUTER_DEFAULT_PROPERTIES, adView } from './adPropertySets';
+import { rootDnOf } from '@/network/devices/windows/domain/DcHostnameDiscovery';
+import { promotionRestartsComputer } from '@/network/devices/windows/server/ad/adPromotionPolicy';
 import { IPAddress } from '@/network/core/types';
 import type { RemoteDirectoryTarget } from '@/powershell/providers/adRemoteDirectory';
 import { GROUP_PROPERTIES, GROUP_PROPERTY_PARAMETERS, formatMemberTimeToLive, groupCategoryNames, groupScopeNames, parseGroupCategory, parseGroupScope } from '@/network/devices/windows/server/ad/adGroup';
@@ -272,7 +274,7 @@ function filterAdObjects<T extends Record<string, PSValue>>(items: T[], filterRa
 function userToPSObject(u: AdUserInfo): Record<string, PSValue> {
   return {
     SamAccountName: u.sam, UserPrincipalName: u.upn, DistinguishedName: u.dn, SID: u.sid,
-    Enabled: u.enabled, MemberOf: u.memberOf.join(', '), Name: u.fullName || u.sam,
+    Enabled: u.enabled, MemberOf: [...u.memberOfDns], Name: u.commonName || u.sam, ObjectGUID: u.guid,
     ObjectClass: 'user', Department: u.department, Title: u.title, EmailAddress: u.emailAddress,
     PasswordLastSet: (u.passwordLastSet ? new Date(u.passwordLastSet) : '') as unknown as PSValue,
     ServicePrincipalNames: [...u.servicePrincipalNames],
@@ -337,7 +339,7 @@ function computerToPSObject(c: AdComputerInfo): Record<string, PSValue> {
   return {
     Name: c.name, SamAccountName: c.sam ?? `${c.name}$`, DistinguishedName: c.dn, Enabled: c.enabled, ObjectClass: 'computer',
     DNSHostName: suffix ? `${c.name}.${suffix}` : c.name,
-    ServicePrincipalNames: [...c.servicePrincipalNames],
+    ServicePrincipalNames: [...c.servicePrincipalNames], SID: c.sid ?? '', ObjectGUID: c.guid ?? '',
   };
 }
 function ouToPSObject(ou: AdOrgUnitInfo): Record<string, PSValue> {
@@ -388,13 +390,17 @@ function booleanArg(ctx: CmdletContext, key: string): boolean | undefined {
   return undefined;
 }
 
+function restartAfterPromotion(ctx: CmdletContext): void {
+  if (promotionRestartsComputer(ctx.named['norebootoncompletion'] === true)) ctx.providers.power?.request('restart');
+}
+
 // ── Install-ADDSForest ───────────────────────────────────────────────────────
 
 export class InstallADDSForestCmdlet implements ICmdlet {
   readonly name = 'install-addsforest';
   readonly aliases = [] as const;
   readonly parameters = ['DomainName', 'DomainNetbiosName', 'SafeModeAdministratorPassword', 'InstallDns',
-    'DomainMode', 'ForestMode', 'DatabasePath', 'LogPath', 'SysvolPath', 'Force', 'WhatIf', 'Confirm'] as const;
+    'DomainMode', 'ForestMode', 'DatabasePath', 'LogPath', 'SysvolPath', 'NoRebootOnCompletion', 'Force', 'WhatIf', 'Confirm'] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const ad = requireAd(ctx, 'Install-ADDSForest');
@@ -424,6 +430,7 @@ export class InstallADDSForestCmdlet implements ICmdlet {
     });
     if (!res.ok) { ctx.emitError(res.message); return null; }
     if (res.message) { ctx.emit(res.message); return null; }
+    restartAfterPromotion(ctx);
     return { Message: 'Success.', Context: 'DCPromo', RebootRequired: false, Status: 0 } as Record<string, PSValue>;
   }
 }
@@ -433,7 +440,8 @@ export class InstallADDSForestCmdlet implements ICmdlet {
 export class InstallADDSDomainControllerCmdlet implements ICmdlet {
   readonly name = 'install-addsdomaincontroller';
   readonly aliases = [] as const;
-  readonly parameters = ['DomainName', 'DomainNetbiosName', 'Credential', 'Server', 'SafeModeAdministratorPassword', 'InstallDns', 'Force'] as const;
+  readonly parameters = ['DomainName', 'DomainNetbiosName', 'Credential', 'Server', 'SafeModeAdministratorPassword', 'InstallDns', 'SiteName', 'CreateDnsDelegation',
+    'DatabasePath', 'LogPath', 'SysvolPath', 'NoRebootOnCompletion', 'Force', 'WhatIf', 'Confirm'] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const ad = requireAd(ctx, 'Install-ADDSDomainController');
@@ -455,8 +463,11 @@ export class InstallADDSDomainControllerCmdlet implements ICmdlet {
     }
     const { username, password: credentialPassword } = credential;
     const netbiosName = ctx.named['domainnetbiosname'] !== undefined ? psValueToString(ctx.named['domainnetbiosname']) : undefined;
-    const res = ad.installDomainController(domainName, netbiosName, server, username, credentialPassword, password, { installDns: installDnsOf(ctx) });
+    const res = ad.installDomainController(domainName, netbiosName, server, username, credentialPassword, password, {
+      installDns: installDnsOf(ctx), ...(ctx.named['sitename'] === undefined ? {} : { siteName: psValueToString(ctx.named['sitename']) }),
+    });
     if (!res.ok) { ctx.emitError(res.message); return null; }
+    restartAfterPromotion(ctx);
     return { Message: 'Success.', Context: 'DCPromo', RebootRequired: false, Status: 0 } as Record<string, PSValue>;
   }
 }
@@ -1100,7 +1111,8 @@ export class GetADGroupMemberCmdlet implements ICmdlet {
     if (!identity) { ctx.emitError("Get-ADGroupMember : Cannot process command because of one or more missing mandatory parameters: Identity."); return null; }
     if (!ad.getGroup(identity)) { ctx.emitError(`Get-ADGroupMember : Cannot find an object with identity: '${identity}'.`); return null; }
     return ad.getGroupMembers(identity).map(m => ({
-      SamAccountName: m.sam, Name: /^CN=((?:\\,|[^,])+)/i.exec(m.dn)?.[1].replace(/\\,/g, ',') ?? m.sam, DistinguishedName: m.dn, objectClass: m.objectClass,
+      distinguishedName: m.dn, name: /^CN=((?:\\,|[^,])+)/i.exec(m.dn)?.[1].replace(/\\,/g, ',') ?? m.sam, objectClass: m.objectClass,
+      objectGUID: m.guid, SamAccountName: m.sam, SID: m.sid,
     } as Record<string, PSValue>)) as PSValue;
   }
 }
@@ -2235,14 +2247,14 @@ function passwordPolicyPatchFrom(ctx: CmdletContext): Partial<AdPasswordPolicyIn
  */
 function policyToPSObject(p: AdPasswordPolicyInfo): Record<string, PSValue> {
   return {
-    MinPasswordLength: p.minPasswordLength,
-    PasswordHistoryCount: p.passwordHistoryCount,
-    MaxPasswordAge: makeTimeSpan(p.maxPasswordAgeDays * 86400000) as unknown as PSValue,
-    MinPasswordAge: makeTimeSpan(p.minPasswordAgeDays * 86400000) as unknown as PSValue,
-    LockoutThreshold: p.lockoutThreshold,
+    ComplexityEnabled: p.complexityEnabled,
     LockoutDuration: makeTimeSpan(p.lockoutDurationMinutes * 60000) as unknown as PSValue,
     LockoutObservationWindow: makeTimeSpan(p.lockoutObservationWindowMinutes * 60000) as unknown as PSValue,
-    ComplexityEnabled: p.complexityEnabled,
+    LockoutThreshold: p.lockoutThreshold,
+    MaxPasswordAge: makeTimeSpan(p.maxPasswordAgeDays * 86400000) as unknown as PSValue,
+    MinPasswordAge: makeTimeSpan(p.minPasswordAgeDays * 86400000) as unknown as PSValue,
+    MinPasswordLength: p.minPasswordLength,
+    PasswordHistoryCount: p.passwordHistoryCount,
     ReversibleEncryptionEnabled: p.reversibleEncryptionEnabled,
   };
 }
@@ -2259,7 +2271,8 @@ export class GetADDefaultDomainPasswordPolicyCmdlet implements ICmdlet {
 
   execute(ctx: CmdletContext): PSValue {
     const ad = requireAd(ctx, 'Get-ADDefaultDomainPasswordPolicy');
-    return policyToPSObject(ad.getDefaultDomainPasswordPolicy());
+    const { ComplexityEnabled, ...rest } = policyToPSObject(ad.getDefaultDomainPasswordPolicy());
+    return { ComplexityEnabled, DistinguishedName: rootDnOf(ad.getDomain()?.dnsRoot ?? ''), ...rest };
   }
 }
 

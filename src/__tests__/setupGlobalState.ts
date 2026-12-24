@@ -8,6 +8,7 @@
 // by virtually every test regardless of subsystem — subsystem-specific
 // singletons (Oracle instances, PKI CA registry, AD forest registry, …)
 // stay the responsibility of the tests that actually use them.
+import { __setPromotionLeniencies } from '@/network/devices/windows/server/ad/adPromotionPolicy';
 import { __setSuperuserIsOsdba } from '@/network/devices/linux/OracleOsAuthentication';
 import { __setOpenNoarchivelogBackupAllowed } from '@/terminal/subshells/rman/job/NoarchivelogBackupPolicy';
 import { beforeEach } from 'vitest';
@@ -72,6 +73,7 @@ beforeEach(() => {
   // rend ici, une suite de fidélité appelant
   // `__setLegacyRouterPortCount(null)`.
   __setLegacyRouterPortCount(4);
+  __setPromotionLeniencies(true);
   __setSuperuserIsOsdba(true);
   __setOpenNoarchivelogBackupAllowed(true);
 });

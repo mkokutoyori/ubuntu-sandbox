@@ -75,7 +75,8 @@ async function promoteAndCreateUser(page: Page, dcId: string): Promise<void> {
   await typeCmdIn(page, dcId, 'powershell');
   await typeCmdIn(page, dcId, 'Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools -IncludeAllSubFeature -Restart:$false');
   await typeCmdIn(page, dcId, 'Install-WindowsFeature DNS');
-  await typeCmdIn(page, dcId, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -Force:$true');
+  await typeCmdIn(page, dcId, 'net user Administrator "DSRM@Mandeng2025!"');
+  await typeCmdIn(page, dcId, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -NoRebootOnCompletion -Force:$true');
   await typeCmdIn(page, dcId, 'New-ADUser -Name "Jean Admin" -SamAccountName jadmin -AccountPassword (ConvertTo-SecureString "User@Mandeng2025!" -AsPlainText -Force) -Enabled $true');
   await page.waitForTimeout(500);
 }

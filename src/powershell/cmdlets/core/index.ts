@@ -275,6 +275,11 @@ import {
   SetNpsAccountingConfigurationCmdlet,
 } from './NpsCmdlets';
 import {
+  UpdateLapsADSchemaCmdlet, SetLapsADComputerSelfPermissionCmdlet, SetLapsADReadPasswordPermissionCmdlet,
+  SetLapsADResetPasswordPermissionCmdlet, FindLapsADExtendedRightsCmdlet, SetLapsADPasswordExpirationTimeCmdlet,
+  GetLapsADPasswordCmdlet, InvokeLapsPolicyProcessingCmdlet, ResetLapsPasswordCmdlet,
+} from './LapsCmdlets';
+import {
   NewGPOCmdlet, GetGPOCmdlet, RemoveGPOCmdlet, RenameGPOCmdlet, NewGPLinkCmdlet, SetGPLinkCmdlet, RemoveGPLinkCmdlet,
   SetGPRegistryValueCmdlet, GetGPRegistryValueCmdlet, RemoveGPRegistryValueCmdlet, SetGPInheritanceCmdlet, GetGPInheritanceCmdlet, InvokeGPUpdateCmdlet,
 } from './GroupPolicyCmdlets';
@@ -652,6 +657,15 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(new RemoveComputerCmdlet());
   registry.register(new RenameComputerCmdlet());
   registry.register(new TestComputerSecureChannelCmdlet());
+  registry.register(new UpdateLapsADSchemaCmdlet());
+  registry.register(new SetLapsADComputerSelfPermissionCmdlet());
+  registry.register(new SetLapsADReadPasswordPermissionCmdlet());
+  registry.register(new SetLapsADResetPasswordPermissionCmdlet());
+  registry.register(new FindLapsADExtendedRightsCmdlet());
+  registry.register(new SetLapsADPasswordExpirationTimeCmdlet());
+  registry.register(new GetLapsADPasswordCmdlet());
+  registry.register(new InvokeLapsPolicyProcessingCmdlet());
+  registry.register(new ResetLapsPasswordCmdlet());
   registry.register(new InstallADServiceAccountCmdlet());
   registry.register(new TestADServiceAccountCmdlet());
   // Real Get-ADDomainController: `-Discover` is a client-side DC-locator

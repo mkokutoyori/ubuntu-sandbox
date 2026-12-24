@@ -51,7 +51,8 @@ test.describe('Scénario 1 (e2e) — promotion d\'un DC mandeng.lan', () => {
     let text = await modalText(page);
     expect(text).toMatch(/Success/);
 
-    await typeCmd(page, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -Force:$true');
+    await typeCmd(page, 'net user Administrator "DSRM@Mandeng2025!"');
+    await typeCmd(page, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -NoRebootOnCompletion -Force:$true');
     await page.waitForTimeout(600);
     text = await modalText(page);
     expect(text).not.toMatch(/not recognized/i);
@@ -59,7 +60,8 @@ test.describe('Scénario 1 (e2e) — promotion d\'un DC mandeng.lan', () => {
 
   test('après promotion, Get-ADDomain reflète mandeng.lan / MANDENG', async ({ page }) => {
     await typeCmd(page, 'Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools -IncludeAllSubFeature -Restart:$false');
-    await typeCmd(page, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -Force:$true');
+    await typeCmd(page, 'net user Administrator "DSRM@Mandeng2025!"');
+    await typeCmd(page, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -NoRebootOnCompletion -Force:$true');
     await page.waitForTimeout(600);
     await typeCmd(page, 'Get-ADDomain');
     await page.waitForTimeout(400);
@@ -70,7 +72,8 @@ test.describe('Scénario 1 (e2e) — promotion d\'un DC mandeng.lan', () => {
 
   test('les services AD (ADWS, DNS, KDC, Netlogon, NTDS, W32Time) sont Running après promotion', async ({ page }) => {
     await typeCmd(page, 'Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools -IncludeAllSubFeature -Restart:$false');
-    await typeCmd(page, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -Force:$true');
+    await typeCmd(page, 'net user Administrator "DSRM@Mandeng2025!"');
+    await typeCmd(page, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -NoRebootOnCompletion -Force:$true');
     await page.waitForTimeout(600);
     for (const svc of ['ADWS', 'DNS', 'KDC', 'Netlogon', 'NTDS', 'W32Time']) {
       await typeCmd(page, `Get-Service -Name ${svc}`);
