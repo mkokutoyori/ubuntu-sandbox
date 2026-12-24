@@ -2626,9 +2626,9 @@ export class LinuxServiceManager {
   }
 
   private unitsInBootOrder(units: Iterable<LinuxService>): LinuxService[] {
-    const ordered = socketsFirst([...units], ({ name }) => name);
     const early = (unit: LinuxService): boolean => unit.before.includes('sysinit.target');
-    return [...ordered.filter(early), ...ordered.filter((unit) => !early(unit))];
+    const all = [...units];
+    return socketsFirst([...all.filter(early), ...all.filter((unit) => !early(unit))], ({ name }) => name);
   }
 
   private startEnabledServices(): void {

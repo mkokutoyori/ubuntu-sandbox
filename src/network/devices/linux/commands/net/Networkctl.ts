@@ -83,7 +83,7 @@ function buildDeps(ctx: LinuxCommandContext): LinkStateDeps {
     net: ctx.net,
     netplan: ctx.netConfig.readNetplan(),
     isManagedByNetworkManager: (iface) => ctx.netConfig.isManagedByNetworkManager(iface),
-    resolvConf: ctx.executor.vfs.readFile('/etc/resolv.conf'),
+    resolverServers: (iface) => ctx.net.getResolvedService().linkConfig(iface).dnsServers,
     resolveFiles: (iface) => ctx.netConfig.resolveNetworkdFiles(iface),
     networkdActive: ctx.executor.serviceMgr.isActive('systemd-networkd'),
     governedByNetworkd: (iface) => ctx.netConfig.isGovernedByNetworkd(iface),

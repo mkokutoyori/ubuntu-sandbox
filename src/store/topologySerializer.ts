@@ -28,6 +28,7 @@
  *                    across the round-trip, not just the narrow fields above.
  */
 
+import { ETC_RESOLV_CONF } from '@/network/devices/linux/net/ResolvConfPaths';
 import { EXT4_EXTENTS_FL } from '@/network/devices/linux/fs/Ext4InodeFlags';
 import { MESSAGES } from '@/i18n/messages';
 import {
@@ -1670,8 +1671,14 @@ function restoreLinuxFiles(
     if (current !== null) vfs.rmrf(link.path);
     vfs.createSymlink(link.path, link.target, link.uid, link.gid);
   }
-  restoreFileContents(vfs, files);
+  restoreFileContents(vfs, files.filter((file) => !holdsFormerResolverState(file)));
   for (const d of directories) if (d.attributes !== undefined) vfs.setInodeFlags(d.path, d.attributes);
+}
+
+const FORMER_RESOLVER_HEADING = '# This file is managed by systemd-networkd.\n';
+
+function holdsFormerResolverState(file: TopologyFileExport): boolean {
+  return file.path === ETC_RESOLV_CONF && file.content.startsWith(FORMER_RESOLVER_HEADING);
 }
 
 function restoreFileContents(vfs: VirtualFileSystem, files: readonly TopologyFileExport[]): void {
@@ -1683,6 +1690,7 @@ function restoreFileContents(vfs: VirtualFileSystem, files: readonly TopologyFil
       const content = unpackedContent(f);
       const parent = f.path.slice(0, f.path.lastIndexOf('/')) || '/';
       if (!vfs.exists(parent)) vfs.mkdirp(parent, 0o755, owner.uid, owner.gid);
+      if (vfs.lstat(f.path)?.type === 'symlink') vfs.deleteFile(f.path);
       if (!vfs.writeFile(f.path, content.text, 0, 0, 0o022, false, f.size ?? content.bytes)) continue;
       vfs.chown(f.path, owner.uid, owner.gid);
       if (f.mode !== undefined) vfs.chmod(f.path, f.mode);

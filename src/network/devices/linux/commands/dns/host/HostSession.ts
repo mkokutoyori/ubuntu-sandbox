@@ -1,3 +1,4 @@
+import { ETC_RESOLV_CONF } from '@/network/devices/linux/net/ResolvConfPaths';
 import { DnsRcode } from '@/network/dns/wire/DnsHeaderFlags';
 import { RRType } from '@/network/dns/wire/RRType';
 import type { DnsMessage } from '@/network/dns/wire/DnsMessage';
@@ -16,7 +17,6 @@ const MAX_TIMEOUT_MS = 2_147_483_647;
 const MAX_NAME_WIRE_LENGTH = 255;
 const MAX_SERVER_ADDRESSES = 8;
 const MAX_NAMESERVERS = 20;
-const RESOLV_CONF = '/etc/resolv.conf';
 const BARE_SEARCH_LINE = /^\s*(search|domain)\s*$/m;
 const IS_TRANSFER = (type: number): boolean => type === RRType.AXFR || type === RRType.IXFR;
 
@@ -107,7 +107,7 @@ export class HostSession {
   private async configure(): Promise<void> {
     const text = this.port.resolvConf();
     if (text !== null && BARE_SEARCH_LINE.test(text)) {
-      emit(this.out, 'stderr', `host: parse of ${RESOLV_CONF} failed\n`);
+      emit(this.out, 'stderr', `host: parse of ${ETC_RESOLV_CONF} failed\n`);
       throw new HostExit(1);
     }
     const configuration = parseResolvConf(text ?? '');

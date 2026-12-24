@@ -1,12 +1,11 @@
 import { emit } from '../../../kerberos/Krb5ToolOutput';
-import { RUN_STUB_RESOLV, RUN_UPSTREAM_RESOLV } from '../../../net/ResolvedService';
+import { ETC_RESOLV_CONF, RUN_STUB_RESOLV, RUN_UPSTREAM_RESOLV } from '../../../net/ResolvConfPaths';
 import { parseBoolean } from '../../../systemd/ConfigFiles';
 import { renderTable, type TableCell } from '../../../systemd/SystemdTable';
 import { columnsOf, isLoopback, linksOf, type ResolvectlRun } from './ResolvectlHost';
 
 export type StatusMode = 'dns' | 'domain' | 'default-route' | 'llmnr' | 'mdns' | 'dnsovertls' | 'dnssec' | 'nta';
 
-const ETC_RESOLV_CONF = '/etc/resolv.conf';
 const STATIC_RESOLV_CONF = '/usr/lib/systemd/resolv.conf';
 const LIST_INDENT = 'Global: '.length;
 

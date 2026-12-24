@@ -160,7 +160,7 @@ describe('isc-dhcp-server : un vrai bail sur le fil', () => {
 
     const routes = await pc.executeCommand('ip route');
     expect(routes).toContain('default via 192.168.60.254');
-    const resolv = await pc.executeCommand('cat /etc/resolv.conf');
+    const resolv = await pc.executeCommand('cat /run/systemd/resolve/resolv.conf');
     expect(resolv).toContain('192.168.60.1');
     expect(resolv).toContain('lab.local');
   });

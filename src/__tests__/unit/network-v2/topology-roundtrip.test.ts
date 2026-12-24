@@ -74,7 +74,7 @@ describe('topology round-trip: enriched state survives export → import', () =>
     const srv = new LinuxServer('linux-server', 'srv1', 0, 0);
     srv.powerOn();
     await srv.executeCommand('bash -c "echo 192.168.1.10 web.local >> /etc/hosts"');
-    await srv.executeCommand('bash -c "echo nameserver 8.8.8.8 > /etc/resolv.conf"');
+    await srv.executeCommand('bash -c "rm /etc/resolv.conf; echo nameserver 8.8.8.8 > /etc/resolv.conf"');
 
     const exp = exportTopology('t', new Map([[srv.getId(), srv]]), []);
     const r = await importTopology(exp);

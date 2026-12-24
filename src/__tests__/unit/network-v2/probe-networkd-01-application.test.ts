@@ -181,10 +181,10 @@ describe('Scénario 3 — DNS', () => {
     ecrire('/etc/systemd/network/10-eth0.network', RESEAU_STATIQUE);
     await redemarrer();
 
-    const resolv = await pc.executeCommand('cat /etc/resolv.conf');
+    const resolv = await pc.executeCommand('cat /run/systemd/resolve/resolv.conf');
     expect(resolv).toContain('nameserver 9.9.9.9');
     expect(resolv).toContain('search lab.local');
-    expect(resolv, 'le fichier annonce qui le gère').toContain('systemd-networkd');
+    expect(resolv, 'le fichier annonce qui le gère').toContain('managed by man:systemd-resolved(8)');
   }, LONG);
 
   it('networkctl montre le résolveur que le système utilise vraiment', async () => {

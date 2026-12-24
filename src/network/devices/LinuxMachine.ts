@@ -145,7 +145,6 @@ import { IPV4_DEVICE_CONF_KNOBS, Ipv4DeviceConf } from './linux/Ipv4DeviceConf';
 import { MTU } from '../core/constants';
 import { IPV6_DEVICE_CONF_KNOBS, Ipv6DeviceConf } from './linux/Ipv6DeviceConf';
 import { IPV6_NEIGHBOR_CONF_KNOBS, Ipv6NeighborConf } from './linux/Ipv6NeighborConf';
-import { addNameserver, addSearchDomain, removeNameserver, removeSearchDomain } from './linux/ResolvConfEdit';
 import type { TimerHandle } from '@/events/Scheduler';
 import type { NeighborParameters } from './host/NeighborCache';
 import type { NDPRouterAdvertisement } from '../core/types';
@@ -264,15 +263,14 @@ import { parseResolvConf } from './linux/nss/ResolvConf';
 import {
   ResolvedService,
   RESOLVED_CONF_PATH,
-  RUN_STUB_RESOLV,
-  RUN_UPSTREAM_RESOLV,
   STUB_ADDRESS,
-  resolvConfFollowsResolved,
+  type ResolverEntryKind,
   type ResolverLinkDeclaration,
   type ResolvedQtype,
   type ResolvedQueryOutcome,
   type UpstreamAnswer,
 } from './linux/net/ResolvedService';
+import { ETC_RESOLV_CONF, RUN_STUB_RESOLV, RUN_UPSTREAM_RESOLV } from './linux/net/ResolvConfPaths';
 import { synthesizeAnswer, type HostAddress, type SynthesisHost } from './linux/net/ResolvedSynthesis';
 import { RRType } from '../dns/wire/RRType';
 import { DnsValidator, type DnssecStatus } from '../dns/dnssec/DnsValidator';
@@ -638,34 +636,39 @@ export abstract class LinuxMachine extends EndHost
       if (option.optionType === 'rdnss') {
         for (const address of option.addresses) {
           const text = address.isLinkLocal() ? `${address.toString()}%${portName}` : address.toString();
-          this.adoptResolverEntry(`rdnss:${portName}:${text}`, option.lifetime, (file) => addNameserver(file, text), (file) => removeNameserver(file, text));
+          this.adoptResolverEntry(portName, 'servers', text, option.lifetime);
         }
       } else if (option.optionType === 'dnssl') {
         for (const domain of option.domains) {
-          this.adoptResolverEntry(`dnssl:${portName}:${domain}`, option.lifetime, (file) => addSearchDomain(file, domain), (file) => removeSearchDomain(file, domain));
+          this.adoptResolverEntry(portName, 'domains', domain, option.lifetime);
         }
       }
     }
   }
   private readonly resolverEntryTimers = new Map<string, TimerHandle>();
-  private adoptResolverEntry(key: string, lifetimeSec: number, add: (file: string) => string, remove: (file: string) => string): void {
+  private readonly raResolverEntries = new Map<string, Record<ResolverEntryKind, Set<string>>>();
+  private adoptResolverEntry(iface: string, kind: ResolverEntryKind, value: string, lifetimeSec: number): void {
     const scheduler = this.getScheduler();
+    const key = `${kind}:${iface}:${value}`;
     const armed = this.resolverEntryTimers.get(key);
     if (armed !== undefined) scheduler.clear(armed);
     this.resolverEntryTimers.delete(key);
-    const edit = (change: (file: string) => string): void => {
-      this.executor.vfs.writeFile('/etc/resolv.conf', change(this.executor.readFile('/etc/resolv.conf') ?? ''), 0, 0, 0o022);
-    };
     if (lifetimeSec === 0) {
-      edit(remove);
+      this.withdrawAdvertisedResolverEntry(iface, kind, value);
       return;
     }
-    edit(add);
+    const learned = this.raResolverEntries.get(iface) ?? { servers: new Set(), domains: new Set() };
+    learned[kind].add(value);
+    this.raResolverEntries.set(iface, learned);
+    this.syncResolvedLink(iface);
     if (lifetimeSec === 0xffffffff) return;
     this.resolverEntryTimers.set(key, scheduler.setTimeout(() => {
       this.resolverEntryTimers.delete(key);
-      edit(remove);
+      this.withdrawAdvertisedResolverEntry(iface, kind, value);
     }, lifetimeSec * 1000));
+  }
+  private withdrawAdvertisedResolverEntry(iface: string, kind: ResolverEntryKind, value: string): void {
+    if (this.raResolverEntries.get(iface)?.[kind].delete(value)) this.syncResolvedLink(iface);
   }
   protected override neighborParameters(iface: string): NeighborParameters {
     return this.ipv6NeighborConf.parameters(iface);
@@ -747,7 +750,6 @@ export abstract class LinuxMachine extends EndHost
   public readonly dhcpd6: LinuxDhcpd6Service;
 
   /** Configured DNS resolver IP (from /etc/resolv.conf). */
-  protected dnsResolverIP = '';
 
   protected readonly radiusHost: ReturnType<LinuxMachine['buildRadiusHost']>;
   readonly charon: Charon;
@@ -972,7 +974,7 @@ export abstract class LinuxMachine extends EndHost
     // modelled by the legacy fallback).
     this.executor.dnsNss.setWireResolver({
       nameservers: () => {
-        const content = this.executor.readFile('/etc/resolv.conf') ?? '';
+        const content = this.executor.readFile(ETC_RESOLV_CONF) ?? '';
         return [...content.matchAll(/^\s*nameserver\s+(\S+)/gm)]
           .map(m => m[1])
           // Le stub répond pour de vrai désormais : son adresse passe.
@@ -981,11 +983,11 @@ export abstract class LinuxMachine extends EndHost
           .slice(0, 3);
       },
       searchDomains: () => {
-        const content = this.executor.readFile('/etc/resolv.conf') ?? '';
+        const content = this.executor.readFile(ETC_RESOLV_CONF) ?? '';
         return parseResolvConf(content).search;
       },
       ndots: () => {
-        const content = this.executor.readFile('/etc/resolv.conf') ?? '';
+        const content = this.executor.readFile(ETC_RESOLV_CONF) ?? '';
         return parseResolvConf(content).ndots;
       },
       query: (serverIp, name, qtype) => {
@@ -4199,13 +4201,6 @@ export abstract class LinuxMachine extends EndHost
   private readonly dhcpv6ResolverEntries = new Map<string, { servers: readonly string[]; domain: string | null }>();
   private readonly declaredResolverLinks = new Map<string, ResolverLinkDeclaration>();
 
-  private withdrawDhcpResolverEntries(previous: { servers: readonly string[]; domain: string | null } | undefined, text: string): string {
-    if (previous === undefined) return text;
-    let kept = text;
-    for (const server of previous.servers) kept = removeNameserver(kept, server);
-    return previous.domain === null ? kept : removeSearchDomain(kept, previous.domain);
-  }
-
   declareResolverLink(iface: string, declaration: ResolverLinkDeclaration): void {
     this.declaredResolverLinks.set(iface, declaration);
     this.syncResolvedLink(iface);
@@ -4213,7 +4208,7 @@ export abstract class LinuxMachine extends EndHost
 
   revertResolverLink(iface: string): void {
     this.getResolvedService().revertLink(iface);
-    if (this.declaredResolverLinks.has(iface) || this.dhcpResolverEntries.has(iface) || this.dhcpv6ResolverEntries.has(iface)) this.syncResolvedLink(iface);
+    if (this.declaredResolverLinks.has(iface) || this.dhcpResolverEntries.has(iface) || this.dhcpv6ResolverEntries.has(iface) || this.raResolverEntries.has(iface)) this.syncResolvedLink(iface);
   }
 
   private syncResolvedLink(iface: string): void {
@@ -4222,8 +4217,9 @@ export abstract class LinuxMachine extends EndHost
       ? []
       : [this.dhcpResolverEntries.get(iface), this.dhcpv6ResolverEntries.get(iface)].flatMap((entry) => (entry === undefined ? [] : [entry]));
     const link = this.getResolvedService().linkConfig(iface);
-    link.dnsServers = [...new Set([...(declared?.servers ?? []), ...learned.flatMap((entry) => entry.servers)])];
-    link.domains = [...new Set([...(declared?.domains ?? []), ...learned.flatMap((entry) => (entry.domain === null ? [] : [entry.domain]))])];
+    const advertised = declared?.useDns === false ? undefined : this.raResolverEntries.get(iface);
+    link.dnsServers = [...new Set([...(declared?.servers ?? []), ...learned.flatMap((entry) => entry.servers), ...(advertised?.servers ?? [])])];
+    link.domains = [...new Set([...(declared?.domains ?? []), ...learned.flatMap((entry) => (entry.domain === null ? [] : [entry.domain])), ...(advertised?.domains ?? [])])];
     link.fromNetworkd = true;
     this.publishResolvedState();
   }
@@ -4242,15 +4238,8 @@ export abstract class LinuxMachine extends EndHost
     const dns = lease?.dnsServers ?? [];
     if (dns.length === 0) return;
     const domain = lease?.domainName || null;
-    const previous = this.dhcpResolverEntries.get(iface);
     this.dhcpResolverEntries.set(iface, { servers: [...dns], domain });
     this.syncResolvedLink(iface);
-    if (dns[0]) this.dnsResolverIP = dns[0];
-    if (resolvConfFollowsResolved(this.executor.vfs)) return;
-    let text = this.withdrawDhcpResolverEntries(previous, this.executor.readFile('/etc/resolv.conf') ?? '');
-    if (domain !== null) text = addSearchDomain(text, domain);
-    for (const ip of dns) text = addNameserver(text, ip);
-    this.executor.vfs.writeFile('/etc/resolv.conf', text, 0, 0, 0o022);
   }
 
   protected override onDhcpv6LeaseConfigured(
@@ -4259,12 +4248,6 @@ export abstract class LinuxMachine extends EndHost
     if (dnsServers.length === 0) return;
     this.dhcpv6ResolverEntries.set(iface, { servers: [...dnsServers], domain: domainName });
     this.syncResolvedLink(iface);
-    if (!this.dnsResolverIP && dnsServers[0]) this.dnsResolverIP = dnsServers[0];
-    if (resolvConfFollowsResolved(this.executor.vfs)) return;
-    let text = this.executor.readFile('/etc/resolv.conf') ?? '';
-    if (domainName) text = addSearchDomain(text, domainName);
-    for (const ip of dnsServers) text = addNameserver(text, ip);
-    this.executor.vfs.writeFile('/etc/resolv.conf', text, 0, 0, 0o022);
   }
 
   private publishDhcpTimeSources(iface: string, servers: readonly string[]): void {
@@ -4281,16 +4264,7 @@ export abstract class LinuxMachine extends EndHost
   protected override onDhcpLeaseReleased(iface: string): void {
     if (dhclientPidFor(this.executor.processMgr, iface) === undefined) this.executor.announceNetworkdDhcpLeaseLost(iface);
     this.publishDhcpTimeSources(iface, []);
-    const previous = this.dhcpResolverEntries.get(iface);
-    this.dhcpResolverEntries.delete(iface);
-    if (previous !== undefined) this.syncResolvedLink(iface);
-    if (resolvConfFollowsResolved(this.executor.vfs)) {
-      this.dnsResolverIP = this.getResolvedService().selectServer('.').server ?? '';
-      return;
-    }
-    const text = this.withdrawDhcpResolverEntries(previous, this.executor.readFile('/etc/resolv.conf') ?? '');
-    this.executor.vfs.writeFile('/etc/resolv.conf', text, 0, 0, 0o022);
-    this.dnsResolverIP = /^nameserver\s+(\S+)/m.exec(text)?.[1] ?? '';
+    if (this.dhcpResolverEntries.delete(iface)) this.syncResolvedLink(iface);
   }
 
   override destinationPolicy(): DestinationPolicy {

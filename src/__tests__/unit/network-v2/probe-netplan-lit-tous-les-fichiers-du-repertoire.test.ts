@@ -106,7 +106,7 @@ describe('Probe — netplan reads every file of the directory', () => {
     const { write, run } = lab();
     write('/etc/netplan/50-lab.yaml', LAB_50);
     await run('sudo netplan apply');
-    const resolver = await run('cat /etc/resolv.conf');
+    const resolver = await run('cat /run/systemd/resolve/resolv.conf');
     expect(resolver).toContain('nameserver 10.10.0.53');
     expect(resolver).toContain('nameserver 10.10.0.54');
     expect(resolver).toContain('search lab.local');

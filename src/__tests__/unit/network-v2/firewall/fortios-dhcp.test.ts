@@ -114,7 +114,7 @@ describe('config system dhcp server', () => {
     await runOn(poste, ['sudo dhclient eth0']);
 
     expect(await poste.executeCommand('ip route')).toMatch(/default via 192\.168\.1\.1/);
-    expect(await poste.executeCommand('cat /etc/resolv.conf'))
+    expect(await poste.executeCommand('cat /run/systemd/resolve/resolv.conf'))
       .toMatch(/nameserver 192\.168\.1\.53/);
   });
 

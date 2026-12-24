@@ -507,7 +507,7 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
       await taper(fw, ['config system interface', 'edit port1', 'set dhcp-relay-service enable', 'set dhcp-relay-ip "10.10.10.10"', 'next', 'end']);
       await linuxPc.executeCommand('sudo ip addr flush dev eth0');
       await linuxPc.executeCommand('sudo dhclient eth0');
-      const resolv = await linuxPc.executeCommand('cat /etc/resolv.conf');
+      const resolv = await linuxPc.executeCommand('cat /run/systemd/resolve/resolv.conf');
       expect(resolv).toMatch(/search corp\.local/);
       expect(resolv).toMatch(/nameserver 10\.10\.10\.10/);
     });

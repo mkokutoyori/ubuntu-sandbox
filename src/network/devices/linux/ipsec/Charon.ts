@@ -1,3 +1,4 @@
+import { ETC_RESOLV_CONF } from '@/network/devices/linux/net/ResolvConfPaths';
 import { IPAddress, SubnetMask, IP_PROTO_UDP, UDP_PORT_IKE, UDP_PORT_IKE_NAT_T } from '../../../core/types';
 import type { IPv4Packet, UDPPacket } from '../../../core/types';
 import type { IEventBus } from '@/events/EventBus';
@@ -27,7 +28,6 @@ import {
 
 export const IPSEC_CONF_PATH = '/etc/ipsec.conf';
 export const IPSEC_SECRETS_PATH = '/etc/ipsec.secrets';
-const RESOLV_CONF_PATH = '/etc/resolv.conf';
 const RESOLVCONF_EXEC = '/sbin/resolvconf';
 const ROUTING_TABLE = 220;
 const RETRANSMIT_TRIES = 5;
@@ -860,19 +860,19 @@ export class Charon {
 
   private installDns(server: IPAddress): string {
     if (this.host.vfs.exists(RESOLVCONF_EXEC)) return `installing DNS server ${server} via resolvconf`;
-    const previous = this.host.vfs.readFile(RESOLV_CONF_PATH) ?? '';
-    if (this.host.vfs.exists(RESOLV_CONF_PATH)) this.host.vfs.deleteFile(RESOLV_CONF_PATH);
-    this.host.vfs.writeFile(RESOLV_CONF_PATH, `nameserver ${server}   # by strongSwan\n${previous}`, 0, 0, 0o022);
-    return `installing DNS server ${server} to ${RESOLV_CONF_PATH}`;
+    const previous = this.host.vfs.readFile(ETC_RESOLV_CONF) ?? '';
+    if (this.host.vfs.exists(ETC_RESOLV_CONF)) this.host.vfs.deleteFile(ETC_RESOLV_CONF);
+    this.host.vfs.writeFile(ETC_RESOLV_CONF, `nameserver ${server}   # by strongSwan\n${previous}`, 0, 0, 0o022);
+    return `installing DNS server ${server} to ${ETC_RESOLV_CONF}`;
   }
 
   private removeDns(server: IPAddress): void {
-    const current = this.host.vfs.readFile(RESOLV_CONF_PATH);
+    const current = this.host.vfs.readFile(ETC_RESOLV_CONF);
     if (current == null) return;
     const marker = `nameserver ${server}   # by strongSwan`;
     const kept = current.split('\n').filter(line => !line.startsWith(marker)).join('\n');
-    this.host.vfs.deleteFile(RESOLV_CONF_PATH);
-    this.host.vfs.writeFile(RESOLV_CONF_PATH, kept, 0, 0, 0o022);
+    this.host.vfs.deleteFile(ETC_RESOLV_CONF);
+    this.host.vfs.writeFile(ETC_RESOLV_CONF, kept, 0, 0, 0o022);
   }
 
   private release(sa: IkeSa): void {

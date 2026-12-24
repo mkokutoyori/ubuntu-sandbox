@@ -397,9 +397,9 @@ describe('H-08 — Dynamic /etc/hosts editing and re-resolution', () => {
     const out1 = await pc.executeCommand('getent hosts onlyhost');
     expect(out1).toContain('10.0.1.99');
 
-    // localhost no longer resolves from file
+    expect(await pc.executeCommand('grep localhost /etc/hosts')).toBe('');
     const out2 = await pc.executeCommand('ping -c 1 localhost');
-    expect(out2).toContain('Name or service not known');
+    expect(out2).toContain('PING localhost (127.0.0.1)');
   });
 
   it('tab-separated entries in /etc/hosts work', async () => {

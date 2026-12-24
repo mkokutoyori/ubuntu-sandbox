@@ -13,6 +13,7 @@
  */
 
 import { simulationNowMs } from '@/network/core/SystemClock';
+import { RUN_STUB_RESOLV, RUN_UPSTREAM_RESOLV } from './ResolvConfPaths';
 import { isLoopbackServer, parseDnsServerWord } from './DnsServerWord';
 import { isLocalhostName } from './ResolvedSynthesis';
 
@@ -135,10 +136,6 @@ export function defaultGlobalConfig(): ResolvedGlobalConfig {
 /** L'adresse du stub. Le résolveur NSS ne laisse passer qu'elle en 127.*. */
 export const STUB_ADDRESS = '127.0.0.53';
 export const RESOLVED_CONF_PATH = '/etc/systemd/resolved.conf';
-export const RUN_STUB_RESOLV = '/run/systemd/resolve/stub-resolv.conf';
-export const RUN_UPSTREAM_RESOLV = '/run/systemd/resolve/resolv.conf';
-const ETC_RESOLV_CONF = '/etc/resolv.conf';
-const RESOLVED_RUN_DIRECTORY = 'run/systemd/resolve/';
 const RESOLV_CONF_MAX_SERVERS = 3;
 const TOO_MANY_SERVERS = '# Too many DNS servers configured, the following entries may be ignored.\n';
 const STUB_PURPOSE = `# This is a dynamic resolv.conf file for connecting local clients to the
@@ -170,15 +167,12 @@ ${purpose}#
 `;
 }
 
+export type ResolverEntryKind = 'servers' | 'domains';
+
 export interface ResolverLinkDeclaration {
   readonly servers: readonly string[];
   readonly domains: readonly string[];
   readonly useDns: boolean;
-}
-
-export function resolvConfFollowsResolved(vfs: { lstat(path: string): { type: string; target: string } | null }): boolean {
-  const node = vfs.lstat(ETC_RESOLV_CONF);
-  return node !== null && node.type === 'symlink' && node.target.includes(RESOLVED_RUN_DIRECTORY);
 }
 
 export type ResolvedQtype = string;

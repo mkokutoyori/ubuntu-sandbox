@@ -65,8 +65,7 @@ export interface LinkStateDeps {
   net: LinuxNetKernel;
   netplan: NetplanConfig | null;
   isManagedByNetworkManager(iface: string): boolean;
-  /** Contenu de `/etc/resolv.conf`, ou null s'il est absent. */
-  resolvConf: string | null;
+  resolverServers(iface: string): readonly string[];
   /** Fichiers `.network`/`.link` qui s'appliquent au lien (phase 3). */
   resolveFiles?(iface: string): { networkFile: string | null; linkFile: string | null };
   /** True si systemd-networkd tourne. Arrêté, plus personne ne configure. */
@@ -84,11 +83,6 @@ export const LOOPBACK_MTU = 65536;
  */
 export function isOnline(operational: OperationalState): boolean {
   return operational === 'routable' || operational === 'degraded' || operational === 'enslaved';
-}
-
-function parseResolvConf(text: string | null): string[] {
-  if (!text) return [];
-  return [...text.matchAll(/^\s*nameserver\s+(\S+)/gim)].map((m) => m[1]);
 }
 
 function maskToPrefix(mask: string): number {
@@ -204,7 +198,6 @@ export function deriveLinkState(deps: LinkStateDeps, name: string): LinkState | 
   const operational = deriveOperational(deps, name);
   const files = deps.resolveFiles?.(name) ?? { networkFile: null, linkFile: null };
   const lease = deps.net.getDhcpClient().getState(name)?.lease ?? null;
-  const dns = lease?.dnsServers?.length ? [...lease.dnsServers] : parseResolvConf(deps.resolvConf);
   const gateway = lease?.defaultGateway ?? deps.net.getDefaultGateway()?.toString() ?? null;
 
   return {
@@ -219,7 +212,7 @@ export function deriveLinkState(deps: LinkStateDeps, name: string): LinkState | 
     mtu: port.getMTU(),
     addresses: linkAddresses(deps, name),
     gateway,
-    dns,
+    dns: [...deps.resolverServers(name)],
     networkFile: files.networkFile,
     linkFile: files.linkFile,
     managedByNetworkManager: deps.isManagedByNetworkManager(name),

@@ -130,9 +130,10 @@ describe('Scénario 4 — les huit timers d\'usine', () => {
     const pc = new LinuxPC('linux-pc', 'pc1', 0, 0);
     pc.powerOn();
     const out = await pc.executeCommand('systemctl list-timers');
-    expect(out).toContain('8 timers listed.');
+    expect(out).toContain('10 timers listed.');
     for (const u of ['anacron.timer', 'apt-daily.timer', 'apt-daily-upgrade.timer', 'fstrim.timer',
-      'motd-news.timer', 'e2scrub_all.timer', 'systemd-tmpfiles-clean.timer', 'logrotate.timer']) {
+      'motd-news.timer', 'e2scrub_all.timer', 'systemd-tmpfiles-clean.timer', 'logrotate.timer',
+      'update-notifier-download.timer', 'update-notifier-motd.timer']) {
       expect(out).toContain(u);
     }
   });
@@ -142,7 +143,7 @@ describe('Scénario 4 — les huit timers d\'usine', () => {
     pc.powerOn();
     const rows = (await pc.executeCommand('systemctl list-timers'))
       .split('\n').filter((l) => l.includes('.timer'));
-    expect(rows).toHaveLength(8);
+    expect(rows).toHaveLength(10);
     for (const row of rows) expect(row).toMatch(/^\w{3} \d{4}-\d{2}-\d{2}/);
   });
 

@@ -30,6 +30,7 @@ import { VfsPath, type PathActor } from './VfsPath';
 import { fnmatch, globPaths } from './fs/Glob';
 import { PACKAGED_AT_DENY } from './at/AtPermissions';
 import { AT_JOB_DIRECTORY, AT_OUTPUT_DIRECTORY, AT_SEQUENCE_FILE } from './at/AtSpool';
+import { ETC_RESOLV_CONF, PACKAGED_RESOLV_CONF_TARGET } from './net/ResolvConfPaths';
 import { GAI_CONF_FACTORY, GAI_CONF_PATH } from './network/GaiConf';
 import { SYSTEM_CONFIG_DEFAULTS, SYSTEM_CONFIG_DIRECTORY, SYSTEM_CONFIG_FILE } from '../../ldap/openldap/ldapOptions';
 import { LIBSASL2_MODULES_PLUGINS, SASL_PLUGIN_DIRECTORY, pluginFilePaths } from '../../ldap/openldap/sasl/saslFiles';
@@ -706,7 +707,7 @@ export class VirtualFileSystem {
       0o644, 0, 0);
     this.createFileAt('/etc/sudoers', UBUNTU_SUDOERS, 0o440, 0, 0);
     this.createFileAt('/etc/sudoers.d/README', UBUNTU_SUDOERS_D_README, 0o440, 0, 0);
-    this.createFileAt('/etc/resolv.conf', '', 0o644, 0, 0);
+    this.createSymlink(ETC_RESOLV_CONF, PACKAGED_RESOLV_CONF_TARGET, 0, 0);
 
     // UFW default config files
     this.createFileAt('/etc/host.conf', '# The "order" line is only used by old versions of the C library.\norder hosts,bind\nmulti on\n', 0o644, 0, 0);

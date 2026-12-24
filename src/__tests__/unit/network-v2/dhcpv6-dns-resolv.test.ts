@@ -54,7 +54,7 @@ describe('le temoin IPv4, monte dans le meme simulateur', () => {
     new Cable('c').connect(r.getPort('GigabitEthernet0/0')!, h.getPort('eth0')!);
     await h.executeCommand('sudo dhclient eth0');
 
-    const resolv = await h.executeCommand('cat /etc/resolv.conf');
+    const resolv = await h.executeCommand('cat /run/systemd/resolve/resolv.conf');
     expect(resolv).toContain('nameserver 10.0.0.53');
     expect(resolv).toContain('search lab.local');
   });
@@ -63,20 +63,20 @@ describe('le temoin IPv4, monte dans le meme simulateur', () => {
 describe('un bail DHCPv6 apprend aussi le resolveur', () => {
   it('le server de noms du pool atteint /etc/resolv.conf', async () => {
     const { h } = await laboV6();
-    const resolv = await h.executeCommand('cat /etc/resolv.conf');
+    const resolv = await h.executeCommand('cat /run/systemd/resolve/resolv.conf');
     expect(resolv).toContain('nameserver 2001:db8:aa::53');
   });
 
   it('le nom de domaine devient la line search', async () => {
     const { h } = await laboV6();
-    const resolv = await h.executeCommand('cat /etc/resolv.conf');
+    const resolv = await h.executeCommand('cat /run/systemd/resolve/resolv.conf');
     expect(resolv).toContain('search lab.local');
   });
 
   it('un pool sans server de noms n\'ecrit rien', async () => {
     const { h } = await laboV6({ dns: false });
-    const resolv = await h.executeCommand('cat /etc/resolv.conf');
-    expect(resolv.trim()).toBe('');
+    const resolv = await h.executeCommand('cat /run/systemd/resolve/resolv.conf');
+    expect(resolv).not.toMatch(/^nameserver/m);
   });
 });
 
@@ -102,7 +102,7 @@ describe('les deux familles cohabitent', () => {
     await h.executeCommand('sudo dhclient eth0');
     await h.executeCommand('sudo dhclient -6 eth0');
 
-    const resolv = await h.executeCommand('cat /etc/resolv.conf');
+    const resolv = await h.executeCommand('cat /run/systemd/resolve/resolv.conf');
     expect(resolv).toContain('nameserver 10.0.0.53');
     expect(resolv).toContain('nameserver 2001:db8:aa::53');
   });
@@ -110,7 +110,7 @@ describe('les deux familles cohabitent', () => {
   it('deux leases v6 de suite n\'ecrivent pas la line deux fois', async () => {
     const { h } = await laboV6();
     await h.executeCommand('sudo dhclient -6 eth0');
-    const resolv = await h.executeCommand('cat /etc/resolv.conf');
+    const resolv = await h.executeCommand('cat /run/systemd/resolve/resolv.conf');
     const lines = resolv.split('\n').filter((l) => l.includes('2001:db8:aa::53'));
     expect(lines.length).toBe(1);
   });
