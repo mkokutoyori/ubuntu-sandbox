@@ -36,7 +36,7 @@ import {
   auditedOptionsOf, auditedPolicyAction, mandatorilyAudited, mandatorilyAuditedPackageOwner, sessionAction, transactionText, unifiedActionName, unifiedObjectOf,
 } from './security/audit/unified/UnifiedAuditTarget';
 import {
-  auditedGrants, relationAccesses, tableDefinitionReads, viewDefinitionReads, type AuditedAccess, type AuditedGrant, type AuditedObject, type RelationResolver,
+  auditedGrants, namesUsedIn, relationAccesses, tableDefinitionReads, viewDefinitionReads, type AuditedAccess, type AuditedGrant, type AuditedObject, type RelationResolver,
 } from './security/audit/AuditedAccess';
 import { withoutPasswords } from './security/audit/PasswordMask';
 import {
@@ -101,7 +101,8 @@ import { TransactionManager } from './transaction/TransactionManager';
 import { PrivilegeEnforcer, type DmlOperation } from './security/PrivilegeEnforcer';
 import { collectSelectColumnUsage, collectExpressionColumns, BARE_STAR, type SelectColumnUsage } from './security/SelectColumnUsage';
 import { UNIFIED_AUDIT_OWNER, UNIFIED_AUDIT_TABLE, UNIFIED_AUDIT_VIEW, type FgaPolicy } from './OracleCatalog';
-import { auditedBinds, bindsOfCursor, type CursorBind } from './cursor/CursorBinds';
+import type { StaticCursor } from './plsql/staticSqlText';
+import { auditedBinds, auditedValues, bindsOfCursor, type CursorBind } from './cursor/CursorBinds';
 import { resolveRlsColumnMasks, resolveRlsPredicate, type RlsHost, type RlsOperation, type RlsPolicyRecord, type ReferencedColumns } from './security/RlsPredicateApplier';
 import { compareValues as compareOracleValues } from './functions/valueUtils';
 import { BINARY_FLOATING_CONSTANTS, binaryFloatingAsNumber, binaryFloatingText, binaryFloatingTypeOf, parseBinaryFloating, strongerBinaryFloatingType, toBinaryFloating } from './functions/binaryFloating';
@@ -841,8 +842,9 @@ export class OracleExecutor extends BaseExecutor {
     const { rowid, rowScn } = this.pseudoColumnsOf(statement);
     this.rowidWanted = rowid;
     this.rowScnWanted = rowScn;
-    const staticText = this.staticCursorText;
-    this.staticCursorText = undefined;
+    const cursor = this.staticCursor;
+    const staticText = cursor?.text;
+    this.staticCursor = undefined;
     const parsed = this.emitSqlParsed(statement, staticText);
     this.privileges.takeUsedPrivileges();
     this.statementCounter += 1;
@@ -867,7 +869,7 @@ export class OracleExecutor extends BaseExecutor {
         } catch (e: unknown) {
           const code = e instanceof OracleError ? parseInt(e.code.replace('ORA-', ''), 10) : 600;
           const message = e instanceof Error ? e.message : String(e);
-          this.recordAuditForStatement(statement, code, fgaHits);
+          this.auditAs(cursor, () => this.recordAuditForStatement(statement, code, fgaHits));
           this.recordSysOperation(statement, topLevelText, code);
           this.executionDepth -= 1;
           releaseClock();
@@ -883,7 +885,7 @@ export class OracleExecutor extends BaseExecutor {
       (result) => {
         this.closeStatementWork(work);
         if (parsed !== null) this.concludeCursor(parsed, sessionCursor, null, result, activeMs, work, idleCursorAfter(statement, result.rows.length));
-        this.recordAuditForStatement(statement, 0, fgaHits);
+        this.auditAs(cursor, () => this.recordAuditForStatement(statement, 0, fgaHits));
         this.recordSysOperation(statement, topLevelText, 0);
         this.executionDepth -= 1;
         releaseClock();
@@ -970,15 +972,27 @@ export class OracleExecutor extends BaseExecutor {
   private cursorBinds: readonly CursorBind[] = [];
 
   private auditedBindText(): string | null {
+    if (this.auditedCursor !== undefined) return auditedValues(this.auditedCursor.binds);
     return this.recursiveDepth > 0 || this.executionDepth > 1 ? null : auditedBinds(this.cursorBinds);
   }
 
-  private staticCursorText: string | undefined = undefined;
+  private staticCursor: StaticCursor | undefined = undefined;
+  private auditedCursor: StaticCursor | undefined = undefined;
 
-  withStaticCursorText<T>(text: string | undefined, run: () => T): T {
-    const previous = this.staticCursorText;
-    this.staticCursorText = text;
-    try { return run(); } finally { this.staticCursorText = previous; }
+  private auditAs(cursor: StaticCursor | undefined, record: () => void): void {
+    const outer = this.auditedCursor;
+    this.auditedCursor = cursor;
+    try { record(); } finally { this.auditedCursor = outer; }
+  }
+
+  private auditedSqlText(): string {
+    return this.auditedCursor?.text ?? this._lastSqlText;
+  }
+
+  withStaticCursor<T>(cursor: StaticCursor | undefined, run: () => T): T {
+    const previous = this.staticCursor;
+    this.staticCursor = cursor;
+    try { return run(); } finally { this.staticCursor = previous; }
   }
 
   private emitSqlParsed(statement: Statement, cursorText: string | undefined): ParsedCursor | null {
@@ -1347,7 +1361,7 @@ export class OracleExecutor extends BaseExecutor {
     const policies = catalog.unifiedPolicies.matching(event, policy => this.auditConditionHolds(policy), unifiedAudit?.enablements ?? null);
     if (policies.length === 0 && !mandatory) return;
 
-    const fullSqlText = withoutPasswords(this._lastSqlText || '');
+    const fullSqlText = withoutPasswords(this.auditedSqlText());
     catalog.recordUnifiedAudit({
       applicationContexts: this.capturedContexts(username),
       sessionId: session?.auditSessionId ?? 0,
@@ -1495,7 +1509,7 @@ export class OracleExecutor extends BaseExecutor {
       objectType: object.owner && object.name ? catalog.resolveObjectType(object.owner, object.name) : null, privilegesUsed,
     });
     this.recordUnifiedAction(action, object, returncode, privilegesUsed);
-    this.writeClassicRecord(action, object, returncode, decision.audited, decision.privilegeUsed, this._lastSqlText, {});
+    this.writeClassicRecord(action, object, returncode, decision.audited, decision.privilegeUsed, this.auditedSqlText(), {});
   }
 
   private classicDecision(subject: AuditSubject): AuditDecision {
@@ -1680,7 +1694,7 @@ export class OracleExecutor extends BaseExecutor {
     this.recordFgaHits(statement, fgaHits);
     if (effectiveAction === null) return;
 
-    const text = this._lastSqlText || this.statementText(statement);
+    const text = this.auditedSqlText() || this.statementText(statement);
     if (statement.type === 'GrantStatement' || statement.type === 'RevokeStatement') {
       this.writeClassicGrants(statement, effectiveAction, objInfo, returncode, audited, privilegeUsed, text);
       return;
@@ -1716,7 +1730,7 @@ export class OracleExecutor extends BaseExecutor {
         objectType: object.owner && object.name ? catalog.resolveObjectType(object.owner, object.name) : null,
         privilegesUsed: this.privilegesFor(object, used),
       });
-      if (audited) this.writeClassicRecord(action, object, returncode, audited, privilegeUsed, this._lastSqlText, {});
+      if (audited) this.writeClassicRecord(action, object, returncode, audited, privilegeUsed, this.auditedSqlText(), {});
     }
   }
 
@@ -1791,9 +1805,11 @@ export class OracleExecutor extends BaseExecutor {
     if (!meta) return true;
     const columns = meta.columns.map((c, i) => ({ ...c, name: c.name, ordinalPosition: i, _qualifiedNames: [c.name, `${table}.${c.name}`] } as unknown as StorageColMeta));
     let predicate: Expression;
+    let probe: SelectStatement;
     try {
       const tokens = new OracleLexer().tokenize(`SELECT 1 FROM DUAL WHERE ${condition}`);
-      predicate = (new OracleParser().parse(tokens) as SelectStatement).where!;
+      probe = new OracleParser().parse(tokens) as SelectStatement;
+      predicate = probe.where!;
     } catch {
       throw oracleFailure(ORACLE_ERRORS.ORA_28138);
     }
@@ -1801,6 +1817,8 @@ export class OracleExecutor extends BaseExecutor {
       try { return this.evaluateCondition3VL(predicate, row, columns) === true; }
       catch { throw oracleFailure(ORACLE_ERRORS.ORA_28138); }
     };
+    const readsColumns = [...namesUsedIn(probe) ?? []].some(name => meta.columns.some(column => column.name === name.toUpperCase()));
+    if (access.action === 'SELECT' && !readsColumns) return holds([]);
     if (access.action === 'INSERT') return this.rowsToInsert(statement as InsertStatement, meta).some(holds);
     const where = access.action === 'SELECT' ? access.within?.where : (statement as UpdateStatement | DeleteStatement).where;
     const assignments = access.action === 'UPDATE' ? (statement as UpdateStatement).assignments : [];
@@ -1846,7 +1864,7 @@ export class OracleExecutor extends BaseExecutor {
         objectSchema: policy.objectSchema,
         objectName: policy.objectName,
         policyName: policy.policyName,
-        sqlText: extended ? (this._lastSqlText || this.statementText(statement)) : null,
+        sqlText: extended ? (this.auditedSqlText() || this.statementText(statement)) : null,
         sqlBind: extended ? this.auditedBindText() : null,
         statementType: action,
         trail: trail.startsWith('XML') ? 'XML' : 'DB',
@@ -1930,7 +1948,7 @@ export class OracleExecutor extends BaseExecutor {
       mandatory: mandatorilyAuditedPackageOwner(name) !== null, ...(this.blockText === null ? {} : { sqlText: this.blockText }),
     });
     if (!audited) return;
-    this.writeClassicRecord(action, info, returncode, true, null, this._lastSqlText || '', {});
+    this.writeClassicRecord(action, info, returncode, true, null, this.auditedSqlText(), {});
   }
 
   private auditedObjectOf(statement: Statement, info: { name: string | null; owner: string | null }): { name: string | null; owner: string | null } {

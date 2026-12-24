@@ -130,6 +130,7 @@ import { PlanGenerator } from './plan/PlanGenerator';
 import { PlsqlException, findPredefinedException } from './plsql/PlsqlException';
 import { runAnonymousBlockSteps, runBlockWithVariables, PlsqlInterpreter, type PlsqlRunOutcome } from './plsql';
 import type { PlsqlHost, StoredUnitLike, Scalar, PackageSection, PackageRuntimeHandle, PackageSessionState } from './plsql';
+import type { StaticCursor } from './plsql/staticSqlText';
 import { compilePackageSection, declarationNames } from './plsql';
 import type { Declaration, TypeRef } from './plsql/PlsqlAst';
 import { renderDateFormat } from './functions/dateFormatModel';
@@ -2240,10 +2241,10 @@ export class OracleDatabase implements SqlCommandHost {
         const args = found.length !== null ? [found.length] : found.precision !== null ? [found.precision, ...(found.scale !== null ? [found.scale] : [])] : [];
         return { form: found.collType === 'VARRAY' ? 'varray' : 'table', element: { name: found.elemTypeName, args }, indexed: false, limit: found.upperBound };
       },
-      runSql: (s: string, cursorText?: string) => {
+      runSql: (s: string, cursor?: StaticCursor) => {
         let r: ReturnType<typeof this.executeSql>;
         try {
-          r = executor.runRecursive(() => executor.withStaticCursorText(cursorText, () => this.executeSql(executor, s)));
+          r = executor.runRecursive(() => executor.withStaticCursor(cursor, () => this.executeSql(executor, s)));
         } catch (error) {
           if (error instanceof ParserError) {
             const { message } = locateStatementError(s, s, error, relationCatalogOf(this, executor, ctx.currentSchema));
@@ -2265,11 +2266,11 @@ export class OracleDatabase implements SqlCommandHost {
           columnMeta: r.columns,
         };
       },
-      runSqlReturning: (s: string, cursorText?: string) => {
+      runSqlReturning: (s: string, cursor?: StaticCursor) => {
         executor.returningCollector = [];
         executor.returningTypes = [];
         try {
-          const r = host.runSql(s, cursorText);
+          const r = host.runSql(s, cursor);
           return { affectedRows: r.affectedRows ?? 0, returned: withDateTimes({ columns: executor.returningTypes.map(dataType => ({ name: '', dataType })), rows: executor.returningCollector }) };
         } finally {
           executor.returningCollector = null;
@@ -2357,7 +2358,7 @@ export class OracleDatabase implements SqlCommandHost {
         const block = blockWithVariables(source);
         const variables = new Map([...binds].map(([name, bind]) => [block.variables.get(name) ?? name, bind]));
         executor.sqlplusBinds = variables;
-        try { host.runSql(block.source, source); } finally { executor.sqlplusBinds = outer; }
+        try { host.runSql(block.source, { text: source, binds: [] }); } finally { executor.sqlplusBinds = outer; }
       },
       openCursorLimit: () => Number(this.instance.getParameter('open_cursors') ?? '300'),
     };

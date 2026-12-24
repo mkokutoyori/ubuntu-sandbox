@@ -49,7 +49,7 @@ function relationsIn(node: unknown, found: FoundRelation[], within?: SelectState
 
 const DEEPEST_VIEW = 16;
 
-function namesUsedIn(block: SelectStatement | undefined): ReadonlySet<string> | null {
+export function namesUsedIn(block: SelectStatement | undefined): ReadonlySet<string> | null {
   if (block === undefined) return null;
   const usage = collectSelectColumnUsage(block);
   return usage.stars.size > 0 ? null : new Set([...usage.unqualified, ...[...usage.qualified.values()].flatMap(names => [...names])]);
