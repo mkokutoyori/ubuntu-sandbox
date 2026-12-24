@@ -8,7 +8,7 @@
 - Echecs dans 3 fichiers de la regression MSS, NON attribues : comparer avec la base (journaux livre-mesures/reg3.log et reg4.log) :
   new_firewall/fortigate-battery-03-security-pbr-ipsec-qos (cas 141), le fichier du cas OCSP, probe-ike-crosses-the-wire-message-by-message ("two lines of the crypto list are two pairs of SAs").
 
-## En cours : chapitres 7 a 10 faits et commites ; reste 12, 13, 14, 15 (TP)
+## Chapitres 6-10, 12-15 faits et commites ; reste : regression fw.log, PDF, e2e, typecheck
 Ordre : 07 lire IKEv1, 08 IKEv2, 09 algorithmes, 10 vie d'un tunnel, (11 strongSwan, plus tard), 12 Huawei-FortiGate, 13 politiques ou routes, 14 MTU, 15 TP. Point de controle 02-fin-partie-2.json.
 La premiere source de la partie 2 porte `# Partie 2 : Construire comme un pro {.part}` et part-intro.
 
