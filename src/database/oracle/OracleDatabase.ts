@@ -430,6 +430,7 @@ export class OracleDatabase implements SqlCommandHost {
       drainServiceSessions: (service, termination, seconds) => this.drainServiceSessions(service, termination, seconds),
       runDataPumpJob: (user, request) => runDataPumpJob(this, user, request),
       evaluateTimestamp: expression => this.evaluateTimestamp(expression),
+      relationColumns: (schema, relation) => this.executeSql(this.auditEvaluator('SYS'), `SELECT * FROM "${schema}"."${relation}" WHERE 1 = 0`).columns,
       evaluateCondition: (condition, user) => this.evaluateCondition(condition, user),
     };
   }
