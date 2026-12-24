@@ -78,7 +78,7 @@ import { selectBundleMember } from '@/network/lacp/loadBalance';
 import { adOperPortKey, buildActorState } from '@/network/lacp/types';
 import { LinuxBond, renderProcNetBonding, slaveViewFrom, xmitHashToLoadBalance } from './linux/net/LinuxBonding';
 import { PortNumber } from '../core/ports/PortNumber';
-import { noFlags, tcpFlagBits, type TcpSegment, type TcpWireOutcome } from '../tcp/types';
+import { tcpFlagBits, type TcpSegment, type TcpWireOutcome } from '../tcp/types';
 import { tcpOptionKindNumber } from '../tcp/TcpOptionsCodec';
 import { ipv6PacketBytes } from '../layers/internet/Ipv6Ingress';
 import type { UserAccountHost, ShellIdentityHost, FileEditorHost } from '../equipment/HostCapabilities';
@@ -187,7 +187,6 @@ import {
   type ICMPv6Packet,
   icmpTypeNumber,
   icmpv6TypeNumber,
-  ipv4HeaderBytesFor,
 } from '../core/types';
 
 // Linux kernel / userspace
@@ -242,8 +241,6 @@ import { bindDnsUdpServer, DNS_PORT } from '../dns/transport/DnsUdpTransport';
 /** Le listener TNS d'Oracle — §P2c de docs/PRD-Sockets-Une-Seule-Verite.md. */
 const TNS_PORT = 1521;
 const STUB_DEVICE = 'lo';
-const TCP_BASE_HEADER_BYTES = 5 * 4;
-const BARE_SYN_IP_BYTES = ipv4HeaderBytesFor(undefined) + TCP_BASE_HEADER_BYTES;
 import type { WalletHost } from '../oracle-net/WalletTool';
 import { DnsRcode } from '../dns/wire/DnsHeaderFlags';
 import type { DnsMessage } from '../dns/wire/DnsMessage';
@@ -6265,26 +6262,6 @@ export abstract class LinuxMachine extends EndHost
       });
     }
     return verdict;
-  }
-
-  /**
-   * Would an inbound TCP connection to `dstPort` from `srcIP` survive the
-   * INPUT firewall chain? Lets in-network service clients (e.g. the
-   * Oracle Net listener path, which resolves to the target database by
-   * reference rather than forging a SYN packet) still honour iptables —
-   * exactly like a real host where `-A INPUT -p tcp --dport 1521 -j DROP`
-   * makes the listener unreachable. A DROP looks like a dead port
-   * (timeout); a REJECT actively refuses the connection.
-   */
-  firewallAcceptsInboundTcp(srcIP: string, dstIP: string, dstPort: number): 'accept' | 'drop' | 'reject' {
-    // The ingress interface is the one that owns the targeted address, so
-    // `-i <iface>` rules match the way they would for a real SYN.
-    const ownPort = this.getPorts().find((p) => p.getIPAddress()?.toString() === dstIP);
-    const iface = ownPort?.getName() ?? this.getPorts()[0]?.getName() ?? '';
-    return this.executor.iptables.filterPacket({
-      direction: 'in', protocol: 6, srcIP, dstIP, srcPort: 0, dstPort, iface,
-      tcpFlags: tcpFlagBits({ ...noFlags(), syn: true }), tcpOptions: [], fragmentOffset: 0, ipPacketBytes: BARE_SYN_IP_BYTES,
-    });
   }
 
   /**

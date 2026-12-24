@@ -71,5 +71,6 @@ export function runTnsping(device: HostCapableDevice, args: readonly string[], s
 
 function tnspingFailure(failure: string): string {
   if (failure === ORACLE_ERRORS.ORA_12547) return TNS_ERRORS.TNS_12547;
+  if (failure === ORACLE_ERRORS.ORA_12170) return TNS_ERRORS.TNS_12535;
   return /ORA-28759|ORA-29024/.test(failure) ? failure : TNS_ERRORS.TNS_12541;
 }
