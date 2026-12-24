@@ -113,6 +113,8 @@ Mesures : /tmp/ip/p4/*.txt (scripts) *.out, lanceur /tmp/ip/p4/run.sh LAB SCRIPT
   5. Regression /tmp/ip/p4/reg.lst, typecheck compare a la base, figures a regarder (arbre-depannage, dix-etapes, cinq-temps-audit).
 - labHealth '04' : 'sans-tunnel' (PC-ANCELIN vers Brezac = 100% perte) contredira le tunnel neuf du ch. 27 : a adapter pour le lab 04.
 - 27 commite. Suite : 28, annexes 29-31, puis points 3-5 de la liste. Lab /tmp/ip/p4/l27.json.
+- 28 + rendus 22-28 + lab 04 commites ; livre entier 4/4 vert. Suite : annexes 29-31, sante des labs, regression, typecheck, figures.
+- Annexes 29-31 ecrites, a committer apres rendu. Defaut mesure non corrige : VRP display ike error-info ne note jamais un echec de phase 2 (IKEv2 TS / proposition).
 # Plan ipsec-swan (chapitres 7 a 15), etat au moment de la limite
 Worktree /home/user/wt-swan, branche ipsec-swan, pas de push. Ne pas committer _scratch_*.
 

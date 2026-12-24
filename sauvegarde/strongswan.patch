@@ -193,6 +193,44 @@ index 000000000..626cf0a62
 +    expect(await policyAfter('authentication pre-share')).toMatch(/authentication method: +Pre-Shared Key/);
 +  });
 +});
+diff --git a/src/__tests__/unit/network-v2/probe-iptables-knows-the-protocols-of-etc-protocols.test.ts b/src/__tests__/unit/network-v2/probe-iptables-knows-the-protocols-of-etc-protocols.test.ts
+new file mode 100644
+index 000000000..996ad9dbf
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-iptables-knows-the-protocols-of-etc-protocols.test.ts
+@@ -0,0 +1,32 @@
++/*
++ * `iptables -p <name>`. Measured before the fix: `iptables -A INPUT -p esp -j DROP` answered `unknown protocol "esp"`, so the most
++ * ordinary firewall rule of an IPsec gateway could not be typed.
++ *
++ * Authority: iptables 1.8.7, libxtables/xtables.c, xtables_parse_protocol(): a number up to 255, then `all`, then getprotobyname()
++ * (/etc/protocols, aliases included), then xtables_chain_protos (tcp, udp, icmp, icmpv6, esp, ah, ipv6-mh, mh...), and at last
++ * `unknown protocol "%s" specified`; iptables lowers the case of the name first (Canonicalize into lower case).
++ *
++ * Discriminated on the previous commit: 7 of 8 cases fall. The WITNESS (the number 50) passes either way.
++ */
++import { describe, it, expect } from 'vitest';
++import { LinuxServer } from '@/network/devices/LinuxServer';
++
++async function refusalOf(protocol: string): Promise<string> {
++  const server = new LinuxServer('linux-server', 'GW', 0, 0);
++  return server.executeCommand(`iptables -A INPUT -p ${protocol} -j DROP`);
++}
++
++describe('the protocols iptables knows', () => {
++  it.each(['esp', 'ah', 'gre', 'ospf', 'mh', 'ESP'])('accepts -p %s', async (protocol) => {
++    expect(await refusalOf(protocol)).toBe('');
++  });
++
++  it('WITNESS: accepts a number', async () => {
++    expect(await refusalOf('50')).toBe('');
++  });
++
++  it('refuses the others in its own words', async () => {
++    expect(await refusalOf('zorglub')).toBe("iptables v1.8.7 (nf_tables): unknown protocol \"zorglub\" specified\n"
++      + "Try `iptables -h' or 'iptables --help' for more information.");
++  });
++});
 diff --git a/src/labs/ipsecZeroToHero/steps/partTwo.ts b/src/labs/ipsecZeroToHero/steps/partTwo.ts
 index cd5037647..8067e44f8 100644
 --- a/src/labs/ipsecZeroToHero/steps/partTwo.ts
@@ -506,6 +544,68 @@ index 0d16252c1..be0a17ac7 100644
 +  if (/No matching transform|NO_PROPOSAL|No matching (ISAKMP|IKE)|PFS mismatch|TS_UNACCEPTABLE/i.test(reason)) return 'peer SA proposal not match local policy';
    return reason;
  }
+ 
+diff --git a/src/network/devices/linux/LinuxIptablesManager.ts b/src/network/devices/linux/LinuxIptablesManager.ts
+index 9e49a6a4e..f8140384a 100644
+--- a/src/network/devices/linux/LinuxIptablesManager.ts
++++ b/src/network/devices/linux/LinuxIptablesManager.ts
+@@ -28,6 +28,7 @@ import {
+   dscpListing, lengthListing, mssListing, parseDscp, parseLengthRange, parseMssRange, parseTos, tosListing, tosMatches, parseTimeWindow, timeWindowHolds, timeWindowListing,
+ } from './IptablesTimeLength';
+ 
++import { ETC_PROTOCOLS } from './nss/SystemFiles';
+ import type { VirtualFileSystem } from './VirtualFileSystem';
+ import {
+   IPAddress, IPv6Address, SubnetMask,
+@@ -506,9 +507,22 @@ const NAT_PORT_PROTOCOLS: ReadonlySet<number> = new Set([IP_PROTO_TCP, IP_PROTO_
+ type ChainOutcome = FirewallVerdict | NatResult;
+ 
+ const VALID_TABLES = new Set<string>(['filter', 'nat', 'mangle', 'raw']);
++const ANY_PROTOCOL = 0;
++const IP_PROTO_MOBILITY = 135;
++
++function protocolNumbersOf(protocolsFile: string): Record<string, number> {
++  const numbers: Record<string, number> = {};
++  for (const line of protocolsFile.split('\n')) {
++    const [name, number, ...aliases] = line.replace(/#.*/, '').split(/\s+/).filter((word) => word !== '');
++    if (number === undefined) continue;
++    for (const spelling of [name, ...aliases]) numbers[spelling] ??= Number(number);
++  }
++  return numbers;
++}
++
+ const PROTOCOL_NUMBERS: Readonly<Record<string, number>> = {
+-  tcp: IP_PROTO_TCP, udp: IP_PROTO_UDP, icmp: IP_PROTO_ICMP,
+-  icmpv6: IP_PROTO_ICMPV6, 'ipv6-icmp': IP_PROTO_ICMPV6, udplite: IP_PROTO_UDPLITE,
++  ...protocolNumbersOf(ETC_PROTOCOLS),
++  icmpv6: IP_PROTO_ICMPV6, mh: IP_PROTO_MOBILITY, 'ipv6-mh': IP_PROTO_MOBILITY, all: ANY_PROTOCOL,
+ };
+ 
+ function protocolNumberOf(text: string): number | null {
+@@ -888,8 +902,9 @@ export class LinuxIptablesManager {
+ 
+   private ruleMatchesPacket(rule: IptablesRule, pkt: PacketInfo, state: ConnectionState): boolean {
+     // Protocol check
+-    if (rule.protocol && rule.protocol !== 'all') {
+-      const matches = pkt.protocol === (protocolNumberOf(rule.protocol) ?? -1);
++    const wantedProtocol = protocolNumberOf(rule.protocol) ?? ANY_PROTOCOL;
++    if (wantedProtocol !== ANY_PROTOCOL) {
++      const matches = pkt.protocol === wantedProtocol;
+       if (rule.negProtocol ? matches : !matches) return false;
+     }
+ 
+@@ -2431,9 +2446,9 @@ export class LinuxIptablesManager {
+           i++;
+           if (i >= args.length) return 'iptables: option "-p" requires an argument';
+           if (isNeg) rule.negProtocol = true;
+-          rule.protocol = args[i];
+-          if (rule.protocol !== 'all' && protocolNumberOf(rule.protocol) === null) {
+-            return `iptables v1.8.7 (nf_tables): unknown protocol "${rule.protocol}"`;
++          rule.protocol = args[i].toLowerCase();
++          if (protocolNumberOf(rule.protocol) === null) {
++            return this.parameterProblem(`unknown protocol "${rule.protocol}" specified`);
+           }
+           break;
  
 diff --git a/src/network/devices/shells/cisco/CiscoIPSecIKEv1Commands.ts b/src/network/devices/shells/cisco/CiscoIPSecIKEv1Commands.ts
 index 235d621a4..45b48b030 100644
