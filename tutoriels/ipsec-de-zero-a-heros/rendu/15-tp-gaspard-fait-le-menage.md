@@ -47,10 +47,10 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended SORTIE-INTERNET
 R-KERMARIC(config-ext-nacl)#no deny ip 10.20.0.0 0.0.0.255 10.30.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 09:16:24.814: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 09:16:25.364: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 09:16:24.814: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.14 (manual)
-*Dec 28 09:16:24.814: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.2 (manual)
+*Dec 28 09:16:25.364: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.14 (manual)
+*Dec 28 09:16:25.364: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.2 (manual)
 ```
 
 Lundi, huit heures. Ancelin ne peut plus commander de farine :
@@ -92,7 +92,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended KERMARIC-TREVAL
 R-KERMARIC(config-ext-nacl)#permit ip 10.21.0.0 0.0.0.255 10.10.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 09:14:44.814: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 09:14:45.314: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -265,7 +265,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended SORTIE-INTERNET
 R-KERMARIC(config-ext-nacl)#15 deny ip 10.20.0.0 0.0.0.255 10.30.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 09:19:10.814: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 09:19:11.364: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear ip nat translation *
 R-KERMARIC#write memory
 Building configuration...

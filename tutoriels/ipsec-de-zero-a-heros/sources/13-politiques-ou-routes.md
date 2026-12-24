@@ -14,6 +14,8 @@ Un paquet arrive sur la passerelle, à destination de `10.30.0.10`. Doit-il entr
 
 `10.20.0.0/24 … VPN-KERMARIC`. Un tunnel dans une table de routage, entre deux routes ordinaires.
 
+<figure><img src="figures/politique-ou-route.svg" alt="Le même paquet, deux façons de le conduire au tunnel."/><figcaption>Le même paquet, deux façons de le conduire au tunnel.</figcaption></figure>
+
 ::: question
 Alors, lequel est le meilleur ?
 :::

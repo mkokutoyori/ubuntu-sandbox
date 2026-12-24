@@ -23,6 +23,8 @@ S       10.30.0.0/24 [10/0] is directly connected, VPN-ANCELIN
 
 `10.20.0.0/24 … VPN-KERMARIC`. Un tunnel dans une table de routage, entre deux routes ordinaires.
 
+<figure><img src="figures/politique-ou-route.svg" alt="Le même paquet, deux façons de le conduire au tunnel."/><figcaption>Le même paquet, deux façons de le conduire au tunnel.</figcaption></figure>
+
 ::: question
 Alors, lequel est le meilleur ?
 :::
@@ -46,7 +48,7 @@ R-KERMARIC(config)#interface Loopback10
 R-KERMARIC(config-if)#description Automate du silo
 R-KERMARIC(config-if)#ip address 10.21.0.1 255.255.255.0
 R-KERMARIC(config-if)#end
-*Dec 28 09:02:48.710: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 09:02:49.110: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Ancelin veut le superviser. Le tunnel existe, il marche, essayons :
@@ -67,7 +69,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended KERMARIC-ANCELIN
 R-KERMARIC(config-ext-nacl)#permit ip 10.21.0.0 0.0.0.255 10.30.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 09:03:30.210: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 09:03:30.610: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -146,12 +148,12 @@ Avec Ancelin, **une** seule phase 1, et **deux** flux (`IPSEC FLOW`). À chaque 
 IPSec SA information:
   Src address      Dst address      SPI         VPN  Protocol  Algorithm
   ----------------------------------------------------------------------------------
-  203.0.113.2      203.0.113.14     571757350        ESP       E:AES-256 A:SHA2_256_128
-  203.0.113.14     203.0.113.2      1284011563       ESP       E:AES-256 A:SHA2_256_128
-  203.0.113.10     203.0.113.14     3605440943       ESP       E:AES-256 A:SHA2_256_128
-  203.0.113.14     203.0.113.10     2315633480       ESP       E:AES-256 A:SHA2_256_128
-  203.0.113.10     203.0.113.14     536755795        ESP       E:AES-256 A:SHA2_256_128
-  203.0.113.14     203.0.113.10     1854727479       ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.2      203.0.113.14     3258963562       ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.14     203.0.113.2      308462032        ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.10     203.0.113.14     2339171184       ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.14     203.0.113.10     3505382807       ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.10     203.0.113.14     2669388907       ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.14     203.0.113.10     2429744241       ESP       E:AES-256 A:SHA2_256_128
 
   Number of IPSec SA: 6
   ----------------------------------------------------------------------------------
@@ -227,7 +229,7 @@ R-KERMARIC(config-if)#exit
 R-KERMARIC(config)#interface GigabitEthernet0/1
 R-KERMARIC(config-if)#ip nat inside
 R-KERMARIC(config-if)#end
-*Dec 28 09:06:54.711: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 09:06:55.111: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```powershell
@@ -277,7 +279,7 @@ R-KERMARIC(config)#no ip nat inside source list 100 interface GigabitEthernet0/0
 R-KERMARIC(config)#no access-list 100
 R-KERMARIC(config)#ip nat inside source list SORTIE-INTERNET interface GigabitEthernet0/0 overload
 R-KERMARIC(config)#end
-*Dec 28 09:07:55.711: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 09:07:56.111: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear ip nat translation *
 R-KERMARIC#write memory
 Building configuration...

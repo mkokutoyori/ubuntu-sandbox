@@ -34,7 +34,7 @@ R-KERMARIC(config-isakmp)#group ?
 R-KERMARIC(config-isakmp)#exit
 R-KERMARIC(config)#no crypto isakmp policy 99
 R-KERMARIC(config)#end
-*Dec 28 08:32:53.908: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:32:54.308: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Tout est là, le meilleur et le pire, sans la moindre étiquette. `des` y figure à côté d'`aes`, comme si l'un valait l'autre. Un routeur est un serveur de restaurant très poli : il vous apportera le poisson de la semaine dernière sans sourciller, si c'est ce que vous commandez.
@@ -98,12 +98,12 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto map MOULINS 10 ipsec-isakmp
 R-KERMARIC(config-crypto-map)#set pfs group14
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 08:33:13.908: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:33:14.308: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
 R-KERMARIC#clear crypto session
-*Dec 28 08:33:13.908: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.2 (manual)
+*Dec 28 08:33:14.308: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.2 (manual)
 ```
 
 Tentons alors un appel depuis Ancelin, qui n'est au courant de rien :
@@ -138,7 +138,7 @@ Save the configuration successfully.
 
 ```ios
 R-KERMARIC#clear crypto session
-*Dec 28 08:34:15.408: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.14 (manual)
+*Dec 28 08:34:15.808: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.14 (manual)
 ```
 
 Que voit-on passer ? Comparons les tailles des neuf messages :
@@ -224,12 +224,12 @@ R-KERMARIC(config)#crypto map MOULINS 20 ipsec-isakmp
 R-KERMARIC(config-crypto-map)#set transform-set AES256-GCM
 R-KERMARIC(config-crypto-map)#set pfs group19
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 08:36:15.408: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:36:15.808: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
 R-KERMARIC#clear crypto session
-*Dec 28 08:36:15.408: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.14 (manual)
+*Dec 28 08:36:15.808: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.14 (manual)
 ```
 
 Il n'y a pas de `hmac` dans ce transform-set, et ce n'est pas un oubli : GCM porte son sceau en lui. Vous remarquerez aussi que nous gardons `aes-cbc-256` et passons à SHA-384 pour la **négociation** elle-même. Les deux choix, phase 1 et phase 2, sont indépendants.
@@ -275,14 +275,14 @@ root@ecoute:~# 8 packets captured
 0 packets dropped by kernel
 tcpdump -n -r gcm.pcap
 reading from file gcm.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:37:15.408686 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0xbb1e4125,seq=0x1), length 120
-08:37:15.408693 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x25ea39dd,seq=0x1), length 120
-08:37:16.408702 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0xbb1e4125,seq=0x2), length 120
-08:37:16.408709 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x25ea39dd,seq=0x2), length 120
-08:37:36.408820 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xffc7dde9,seq=0x1), length 136
-08:37:36.408828 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xcd6e78b5,seq=0x1), length 136
-08:37:37.408836 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xffc7dde9,seq=0x2), length 136
-08:37:37.408843 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xcd6e78b5,seq=0x2), length 136
+08:37:15.808686 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0xeff15d58,seq=0x1), length 120
+08:37:15.808693 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xb5ba5cba,seq=0x1), length 120
+08:37:16.808702 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0xeff15d58,seq=0x2), length 120
+08:37:16.808709 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xb5ba5cba,seq=0x2), length 120
+08:37:36.808820 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x279ec911,seq=0x1), length 136
+08:37:36.808828 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xcd4df496,seq=0x1), length 136
+08:37:37.808836 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x279ec911,seq=0x2), length 136
+08:37:37.808843 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xcd4df496,seq=0x2), length 136
 [1]+  Done                    tcpdump -i eth0 -n -w gcm.pcap esp
 ```
 

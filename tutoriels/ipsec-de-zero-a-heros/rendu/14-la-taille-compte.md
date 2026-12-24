@@ -33,8 +33,8 @@ root@ecoute:~# 2 packets captured
 0 packets dropped by kernel
 tcpdump -n -v -c 1 -r taille.pcap
 reading from file taille.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-09:08:55.711957 IP (tos 0x0, ttl 62, id 44931, offset 0, flags [DF], proto ESP (50), length 156)
-    203.0.113.14 > 203.0.113.10: ESP(spi=0x6e8ce537,seq=0x4), length 136
+09:08:56.111958 IP (tos 0x0, ttl 62, id 44931, offset 0, flags [DF], proto ESP (50), length 156)
+    203.0.113.14 > 203.0.113.10: ESP(spi=0x90d2f471,seq=0x4), length 136
 [1]+  Done                    tcpdump -i eth0 -n -w taille.pcap esp
 ```
 
@@ -50,6 +50,8 @@ reading from file taille.pcap, link-type EN10MB (Ethernet), snapshot length 2621
 | Longueur du remplissage, type du contenu | 2 |
 | Sceau HMAC-SHA-256, tronqué | 16 |
 | **Total** | **156** |
+
+<figure><img src="figures/taille-esp.svg" alt="Le même ping, avant et après la passerelle."/><figcaption>Le même ping, avant et après la passerelle.</figcaption></figure>
 
 Ce surpoids, une soixantaine d'octets, est à peu près constant. Pour un petit paquet, c'est énorme ; pour un gros, c'est 4 %.
 
@@ -169,6 +171,8 @@ La page d'accueil arrive. Le catalogue : `000`, zéro octet.
 
 Que se passe-t-il ? Le serveur envoie un gros paquet. La passerelle de Tréval répond « trop grand, 1 446 maximum ». Mais le message ICMP est **jeté** par le filtre de Gaspard. Le serveur, sans nouvelles, renvoie le même gros paquet. Encore. Et encore. Jusqu'à ce que quelqu'un se lasse. Les petits paquets, eux, passent toujours : la connexion s'ouvre, la page d'accueil s'affiche, les `ping` répondent, et l'administrateur jure que « le réseau va très bien ».
 
+<figure><img src="figures/trou-noir-mtu.svg" alt="Le message qui aurait tout arrangé n'arrive jamais."/><figcaption>Le message qui aurait tout arrangé n'arrive jamais.</figcaption></figure>
+
 ::: remember
 Petit : ça passe. Gros : ça se fige. Si vous lisez un jour « la page se charge à moitié », « le partage de fichiers s'ouvre mais la copie se bloque », « le bureau à distance reste noir », pensez **MTU** avant toute autre chose. La preuve se fait en deux `ping` : un petit, puis un gros avec DF.
 :::
@@ -185,7 +189,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#interface GigabitEthernet0/1
 R-KERMARIC(config-if)#ip tcp adjust-mss 1360
 R-KERMARIC(config-if)#end
-*Dec 28 09:12:20.813: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 09:12:21.313: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -216,8 +220,8 @@ root@srv-erp:~# 2 packets captured
 0 packets dropped by kernel
 tcpdump -n -r syn.pcap
 reading from file syn.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-09:13:00.713611 IP 10.20.0.10.49156 > 10.10.0.20.80: Flags [S], seq 2885055407, win 65535, options [mss 1360,sackOK,TS val 6180800 ecr 0,nop,wscale 7], length 0
-09:13:00.713611 IP 10.10.0.20.80 > 10.20.0.10.49156: Flags [S.], seq 4273383144, ack 2885055408, win 65535, options [mss 1460,sackOK,TS val 6180800 ecr 6180800,nop,wscale 7], length 0
+09:13:01.313611 IP 10.20.0.10.49156 > 10.10.0.20.80: Flags [S], seq 1396224269, win 65535, options [mss 1360,sackOK,TS val 6181300 ecr 0,nop,wscale 7], length 0
+09:13:01.313611 IP 10.10.0.20.80 > 10.20.0.10.49156: Flags [S.], seq 2411310991, ack 1396224270, win 65535, options [mss 1460,sackOK,TS val 6181300 ecr 6181300,nop,wscale 7], length 0
 [1]+  Done                    tcpdump -i eth0 -n -c 2 -w syn.pcap tcp port 80
 ```
 
