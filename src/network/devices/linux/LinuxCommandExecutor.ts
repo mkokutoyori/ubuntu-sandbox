@@ -43,6 +43,8 @@ import type { SqlPlusRun } from '@/terminal/commands/database';
 import type { ClientFiles } from '@/database/oracle/commands/ClientFiles';
 import { runOrapwd } from '@/database/oracle/passwordfile/Orapwd';
 import { runOrapki } from '../../oracle-net/orapki';
+import { runMkstore } from '../../oracle-net/mkstore';
+import type { WalletHost } from '../../oracle-net/WalletTool';
 import { simulationNowMs } from '../../core/SystemClock';
 import { superuserAdmittedAsOsdba } from './OracleOsAuthentication';
 import { nssAddress, resolveHostnameFor } from '../NameResolution';
@@ -1075,6 +1077,8 @@ function loginShellProgram(shell: string): ShellProgram {
 }
 
 const OWNER_WRITES_GROUP_READS_UMASK = 0o026;
+const OWNER_ONLY_UMASK = 0o077;
+const WALLET_DIRECTORY_MODE = 0o700;
 
 const KIB_PER_THREAD = 128;
 const MIN_THREADS = 20;
@@ -1598,6 +1602,7 @@ export class LinuxCommandExecutor {
   mailSubmission: MailSubmissionService | null = null;
   /** Optional Oracle TNS hook — backs `tnsping`. */
   _oracleTnsping: ((args: string[]) => NetUtilityRun) | null = null;
+  _layOracleHome: (() => void) | null = null;
   /** Optional Oracle utility hook — backs `expdp` / `impdp` / `adrci`. */
   _oracleUtil: ((cmd: string, args: string[], stdin?: string) => string | ForegroundResult | null) | null = null;
   /** Optional Oracle RMAN hook — backs `rman` (batch via stdin / @script). */
@@ -6489,6 +6494,20 @@ export class LinuxCommandExecutor {
     };
   }
 
+  oracleWalletHost(): WalletHost {
+    this._layOracleHome?.();
+    const files = this.fileAccess();
+    const absolute = (path: string): string => files.normalizePath(path, this.cwd);
+    const { read, write } = this.oracleClientFiles();
+    return {
+      read,
+      write: (path, content, secret) => write(path, content, secret ? OWNER_ONLY_UMASK : OWNER_WRITES_GROUP_READS_UMASK),
+      makeDirectory: (path) => files.exists(absolute(path)) || files.mkdir(absolute(path), WALLET_DIRECTORY_MODE, this.userMgr.currentUid, this.userMgr.currentGid),
+      remove: (path) => { files.deleteFile(absolute(path)); },
+      nowMs: () => simulationNowMs(),
+    };
+  }
+
   oracleDatafileFiles(): DbVerifyFiles {
     const files = this.fileAccess();
     const client = this.oracleClientFiles();
@@ -10489,13 +10508,10 @@ export class LinuxCommandExecutor {
         return { output: `${cmd}: command not found`, exitCode: 127 };
       }
       case 'orapki': {
-        return runOrapki(args, {
-          read: (path) => this.vfs.readFile(path),
-          write: (path, content, secret) => this.vfs.writeFile(path, content, this.userMgr.currentUid, this.userMgr.currentGid, secret ? 0o077 : 0o022),
-          makeDirectory: (path) => { if (!this.vfs.exists(path)) this.vfs.mkdirp(path, 0o755, this.userMgr.currentUid, this.userMgr.currentGid); },
-          nowMs: () => simulationNowMs(),
-        });
+        return runOrapki(args, this.oracleWalletHost(), stdin);
       }
+      case 'mkstore':
+        return runMkstore(args, this.oracleWalletHost(), stdin);
       case 'oerr':
         return runOerr(args, (name) => this.commandEnvironment()[name]);
       case 'orapwd':

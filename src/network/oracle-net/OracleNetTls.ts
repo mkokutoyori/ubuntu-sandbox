@@ -34,6 +34,7 @@ export function secureOracleNetSocket(
   return {
     remoteIp: stream.remoteIp,
     remotePort: stream.remotePort,
+    encrypted: true,
     send: (data) => stream.write(typeof data === 'string' ? data : bytesToFileText(data as Uint8Array)),
     close: () => stream.close(),
     onData: (handler) => stream.onData(handler),

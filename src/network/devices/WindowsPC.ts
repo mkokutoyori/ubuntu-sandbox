@@ -5163,7 +5163,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const result = runOrapki(args, {
       read: (path) => this.readOracleClientPath(path),
       write: (path, content) => this.fs.createFile(windowsPath(path), content).ok,
-      makeDirectory: (path) => { this.fs.mkdirp(windowsPath(path)); },
+      makeDirectory: (path) => { this.fs.mkdirp(windowsPath(path)); return true; },
+      remove: (path) => { this.fs.deleteFile(windowsPath(path)); },
       nowMs: () => simulationNowMs(),
     });
     return result.output;

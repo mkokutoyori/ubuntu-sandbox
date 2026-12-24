@@ -244,6 +244,7 @@ const TNS_PORT = 1521;
 const STUB_DEVICE = 'lo';
 const TCP_BASE_HEADER_BYTES = 5 * 4;
 const BARE_SYN_IP_BYTES = ipv4HeaderBytesFor(undefined) + TCP_BASE_HEADER_BYTES;
+import type { WalletHost } from '../oracle-net/WalletTool';
 import { DnsRcode } from '../dns/wire/DnsHeaderFlags';
 import type { DnsMessage } from '../dns/wire/DnsMessage';
 import { normalizeDnsName } from '../dns/wire/DnsName';
@@ -6499,6 +6500,10 @@ export abstract class LinuxMachine extends EndHost
   launchOracleProgram(program: string, assignments: Readonly<Record<string, string>>, session?: LinuxShellSession): OracleProgramLaunch | null {
     const prepare = (): OracleProgramLaunch | null => this.executor.prepareOracleProgram(program, { ...this.executor.commandEnvironment(), ...assignments });
     return session !== undefined && !session.disposed ? this.sessionSwap.withinSync(session, prepare) : prepare();
+  }
+
+  oracleWalletHost(): WalletHost {
+    return this.executor.oracleWalletHost();
   }
 
   oracleClientFiles(session?: LinuxShellSession): ClientFiles {

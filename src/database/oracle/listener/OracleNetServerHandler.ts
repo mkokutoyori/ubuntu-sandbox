@@ -5,6 +5,7 @@ import {
   OracleNetCallId, OracleNetCallStatus, decodeRequest, encodeResponse, oracleNetTraffic,
   type OracleNetLogonRequest, type OracleNetRequest, type OracleNetServerIdentity, type OracleNetShipRedoRequest,
 } from '@/network/oracle-net/wire/OracleNetCall';
+import { LogonSecret } from '@/network/oracle-net/wire/LogonSecret';
 import type { DatabaseFileRequest, ShippedDatabaseFile } from '../ShippedDatabaseFile';
 import { configurationsDisagree, dataGuardMembers, type StandbyStatusRequest } from '../dataguard/StandbyContact';
 import type { OsSecurityContext } from '../security/types';
@@ -33,6 +34,7 @@ function errorText(error: unknown): string {
 
 export class OracleNetServerHandler implements OracleNetCallHandler {
   private readonly sessions = new Map<string, ServerSession>();
+  private readonly logonKeys = new Map<string, { readonly secret: LogonSecret; readonly clientKey: string }>();
 
   constructor(
     private readonly resolveDatabase: () => OracleDatabase | null,
@@ -77,8 +79,16 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
         },
       });
     }
+    if (decoded.call === OracleNetCallId.SessionKey) {
+      const secret = new LogonSecret();
+      this.logonKeys.set(key, { secret, clientKey: decoded.body.AUTH_SESSKEY });
+      return encodeResponse({ status: OracleNetCallStatus.Ok, result: { columns: [], rows: [], isQuery: false, sessionKey: secret.publicKey } });
+    }
     if (decoded.call === OracleNetCallId.Logon) {
-      return this.logon(database, key, decoded.body, context);
+      const revealed = this.revealedCredentials(key, decoded.body);
+      return revealed === null
+        ? encodeResponse({ status: OracleNetCallStatus.Error, error: ORACLE_ERRORS.ORA_01017 })
+        : this.logon(database, key, revealed, context);
     }
     if (decoded.call === OracleNetCallId.Execute) {
       const binds = decoded.body.binds ?? [];
@@ -168,6 +178,16 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
     }
   }
 
+  private revealedCredentials(key: string, body: OracleNetLogonRequest): OracleNetLogonRequest | null {
+    const exchange = this.logonKeys.get(key);
+    this.logonKeys.delete(key);
+    if (exchange === undefined) return null;
+    const password = exchange.secret.reveal(body.password, exchange.clientKey);
+    const newPassword = body.newPassword === undefined ? undefined : exchange.secret.reveal(body.newPassword, exchange.clientKey);
+    if (password === null || newPassword === null) return null;
+    return { ...body, password, ...(newPassword === undefined ? {} : { newPassword }) };
+  }
+
   private logon(
     database: OracleDatabase,
     key: string,
@@ -185,6 +205,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
       clientIp: context.peer.remoteIp,
       clientPort: context.peer.remotePort,
       ...(body.identity?.pid === undefined ? {} : { clientPid: body.identity.pid }),
+      ...(context.networkServices === undefined ? {} : { networkServices: context.networkServices }),
       ...(body.identity?.nls === undefined ? {} : { nls: body.identity.nls }),
     };
     try {
@@ -300,6 +321,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
   }
 
   connectionClosed(context: OracleNetCallContext): void {
+    this.logonKeys.delete(sessionKeyOf(context));
     const database = this.resolveDatabase();
     if (database !== null) this.closeSession(database, sessionKeyOf(context), 'LOGOFF BY CLEANUP');
   }

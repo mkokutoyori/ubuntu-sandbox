@@ -25,6 +25,7 @@ export enum OracleNetCallId {
   DirectPath = 9,
   DatabaseFile = 10,
   StandbyStatus = 11,
+  SessionKey = 12,
 }
 
 export enum OracleNetCallStatus {
@@ -52,6 +53,10 @@ export function oracleNetClientIdentity(context: OsSecurityContext): OracleNetCl
     ...(context.nls === undefined ? {} : { nls: context.nls }),
     ...(context.clientPid === undefined ? {} : { pid: context.clientPid }),
   };
+}
+
+export interface OracleNetSessionKeyRequest {
+  readonly AUTH_SESSKEY: string;
 }
 
 export interface OracleNetLogonRequest {
@@ -120,6 +125,7 @@ export interface OracleNetResult {
   readonly nlsLanguage?: string;
   readonly binds?: readonly OracleNetBind[];
   readonly logon?: OracleNetLogonGreeting;
+  readonly sessionKey?: string;
   readonly described?: DescribedObject;
   readonly directPath?: DirectPathReply;
   readonly fileText?: string;
@@ -130,6 +136,7 @@ export interface OracleNetResult {
 
 export type OracleNetRequest =
   | { readonly call: OracleNetCallId.Logon; readonly body: OracleNetLogonRequest }
+  | { readonly call: OracleNetCallId.SessionKey; readonly body: OracleNetSessionKeyRequest }
   | { readonly call: OracleNetCallId.Execute; readonly body: OracleNetExecuteRequest }
   | { readonly call: OracleNetCallId.ExecuteStatement; readonly body: OracleNetStatementRequest }
   | { readonly call: OracleNetCallId.ShipRedo; readonly body: OracleNetShipRedoRequest }
@@ -164,6 +171,9 @@ export function decodeRequest(payload: Uint8Array): OracleNetRequest | null {
   }
   if (call === OracleNetCallId.Logon) {
     return { call, body: body as OracleNetLogonRequest };
+  }
+  if (call === OracleNetCallId.SessionKey) {
+    return { call, body: body as OracleNetSessionKeyRequest };
   }
   if (call === OracleNetCallId.Execute) {
     return { call, body: body as OracleNetExecuteRequest };

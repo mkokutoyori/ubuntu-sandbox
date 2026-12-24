@@ -838,6 +838,12 @@ export const ORACLE_ERRORS = {
   ORA_12162: 'ORA-12162: TNS:net service name is incorrectly specified',
   ORA_12547: 'ORA-12547: TNS:lost contact',
   ORA_12541: 'ORA-12541: TNS:no listener',
+  ORA_12537: 'ORA-12537: TNS:connection closed',
+  ORA_12578: 'ORA-12578: TNS:wallet open failed',
+  ORA_12649: 'ORA-12649: Unknown encryption or data integrity algorithm',
+  ORA_12650: 'ORA-12650: No common encryption or data integrity algorithm',
+  ORA_12660: 'ORA-12660: Encryption or crypto-checksumming parameters incompatible',
+  ORA_12699: 'ORA-12699: Native service internal error',
 
   // ── Account Errors ──
   /** Account is locked */
