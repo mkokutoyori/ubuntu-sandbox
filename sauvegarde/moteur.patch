@@ -12,10 +12,18 @@ index 08ee65605..9b694cdf1 100644
        expect(await (await privileged()).executeCommand(command))
          .toContain('has no trace point on this platform');
 diff --git a/src/__tests__/unit/network-v2/cisco-debug-no-empty-promise.test.ts b/src/__tests__/unit/network-v2/cisco-debug-no-empty-promise.test.ts
-index f22371fc2..a3aa30abb 100644
+index f22371fc2..c6e11d8b1 100644
 --- a/src/__tests__/unit/network-v2/cisco-debug-no-empty-promise.test.ts
 +++ b/src/__tests__/unit/network-v2/cisco-debug-no-empty-promise.test.ts
-@@ -86,13 +86,12 @@ describe('a family with no trace point is refused, and says which brick is missi
+@@ -59,6 +59,7 @@ function categoriesSansEmetteur(): string[] {
+   // Le moteur IPSec emet par un aiguillage, pas par un litteral.
+   emises.add('crypto.ipsec');
+   emises.add('crypto.isakmp');
++  emises.add('crypto.ikev2');
+   return declarees.filter((c) => !emises.has(c));
+ }
+ 
+@@ -86,13 +87,12 @@ describe('a family with no trace point is refused, and says which brick is missi
      expect(await r.executeCommand('show debugging')).toBe('No debug flags are enabled');
    });
  

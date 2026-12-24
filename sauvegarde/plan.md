@@ -70,6 +70,11 @@ Mesures : /tmp/ip/p4/*.txt (scripts) *.out, lanceur /tmp/ip/p4/run.sh LAB SCRIPT
 - FGT journal : in_spi sans guillemets quand il n'a que des chiffres.
 - charon : rightid jamais verifie cote initiateur ; identite FQDN affichee avec son '@' (vrai charon : sans). A voir avec la branche livre.
 - FGT : refus d'identite (peertype one / peerid) comme repondeur : rien au journal VPN.
+## Ou j'en suis
+- Moteur commite en WIP : E1 show crypto session DOWN / DOWN-NEGOTIATING ; E2 VRP ike-proposal du pair + version v2 dans les echecs ; E3 journal FGT (cookies, spi entre guillemets, selecteurs up) ; E4 nat outbound VRP sans `nat inside` ; E5 ESP d'un pcap rejoue par tcpreplay. Sondes a ecrire, regression a faire.
+- NON fait : iptables TCPMSS, rightid de charon, @ des identites.
+- Mesures faites : a (visite), b (phase 1), c (phase 2/data), d (rejeu, identite), e (IKEv2 Kermaric-Ancelin).
+- Ensuite : chapitres 22 a 28 et annexes (aucun ecrit). Audit : `display local-user` d'Ancelin montre alice, bob, carl, dave : constat a relever.
 # ipsec-swan : reste a faire (worktree /home/user/wt-swan, sans push)
 FAIT et commite : fusion du nouveau mandeng, Charon.ts adapte, ESP dans UDP 4500 (NOMADE-LNX ping 2/2),
 plusieurs CHILD_SA par IKE_SA, renouvellements sur place ; sondes 18/18 et 15/15.

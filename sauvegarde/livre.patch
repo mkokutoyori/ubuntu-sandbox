@@ -1,3 +1,131 @@
+diff --git a/src/__tests__/unit/network-v2/_caConfiguration.ts b/src/__tests__/unit/network-v2/_caConfiguration.ts
+new file mode 100644
+index 000000000..6f7c60698
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/_caConfiguration.ts
+@@ -0,0 +1,24 @@
++import type { LinuxServer } from '@/network/devices/LinuxServer';
++
++const configuration = (directory: string): string => `[ca]
++default_ca=d
++[d]
++dir=${directory}
++database=$dir/index.txt
++new_certs_dir=$dir/newcerts
++serial=$dir/serial
++crlnumber=$dir/crlnumber
++default_md=sha256
++policy=p
++default_days=30
++default_crl_days=30
++[p]
++commonName=supplied
++organizationName=optional
++countryName=optional`;
++
++export async function prepareAuthority(server: LinuxServer, directory: string): Promise<void> {
++  await server.executeCommand(`mkdir -p ${directory}/newcerts`);
++  await server.executeCommand(`sh -c 'echo 1000 > ${directory}/serial; echo 1000 > ${directory}/crlnumber; : > ${directory}/index.txt'`);
++  await server.executeCommand(`cat > ca.cnf <<'EOF'\n${configuration(directory)}\nEOF`);
++}
+diff --git a/src/__tests__/unit/network-v2/crl-der-openssl-oracle.test.ts b/src/__tests__/unit/network-v2/crl-der-openssl-oracle.test.ts
+index 606591b92..4404c2df3 100644
+--- a/src/__tests__/unit/network-v2/crl-der-openssl-oracle.test.ts
++++ b/src/__tests__/unit/network-v2/crl-der-openssl-oracle.test.ts
+@@ -18,6 +18,7 @@ import { spawnSync } from 'node:child_process';
+ import { mkdtempSync, writeFileSync, readFileSync, mkdirSync } from 'node:fs';
+ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
++import { prepareAuthority } from './_caConfiguration';
+ import { LinuxServer } from '@/network/devices/LinuxServer';
+ import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
+ 
+@@ -30,8 +31,7 @@ const CA = '/etc/ssl/CA';
+ async function simulatedAuthority(): Promise<LinuxServer> {
+   const srv = new LinuxServer('linux-server', 'R'); srv.powerOn();
+   const sh = (c: string): Promise<string> => srv.executeCommand(c);
+-  await sh(`mkdir -p ${CA}`);
+-  await sh(`sh -c 'echo 1000 > ${CA}/serial; echo 1000 > ${CA}/crlnumber; : > ${CA}/index.txt'`);
++  await prepareAuthority(srv, CA);
+   await sh(`openssl req -x509 -newkey rsa:1024 -nodes -keyout ${CA}/ca.key -out ${CA}/ca.crt -days 365 -subj "/CN=Lab CA"`);
+   for (const name of ['revoked', 'good']) {
+     await sh(`openssl req -new -newkey rsa:1024 -nodes -keyout /tmp/${name}.key -out /tmp/${name}.csr -subj "/CN=${name}.lab"`);
+diff --git a/src/__tests__/unit/network-v2/der-files-openssl-oracle.test.ts b/src/__tests__/unit/network-v2/der-files-openssl-oracle.test.ts
+index 0bffa816d..973d5aab3 100644
+--- a/src/__tests__/unit/network-v2/der-files-openssl-oracle.test.ts
++++ b/src/__tests__/unit/network-v2/der-files-openssl-oracle.test.ts
+@@ -14,6 +14,7 @@ import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
+ import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
++import { prepareAuthority } from './_caConfiguration';
+ import { LinuxServer } from '@/network/devices/LinuxServer';
+ import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
+ 
+@@ -109,9 +110,8 @@ describe('fichiers DER ↔ openssl réel', () => {
+     const srv = newServer('L1');
+     const CA = '/etc/ssl/CA';
+     const sh = (c: string): Promise<string> => srv.executeCommand(c);
+-    await sh(`mkdir -p ${CA}`);
+-    await sh(`sh -c 'echo 1000 > ${CA}/serial; echo 1000 > ${CA}/crlnumber; : > ${CA}/index.txt'`);
+-    await sh(`openssl req -x509 -newkey rsa:1024 -nodes -keyout ${CA}/ca.key -out ${CA}/ca.crt -days 365 -subj "/CN=Lab CA"`);
++    await prepareAuthority(srv, CA);
++      await sh(`openssl req -x509 -newkey rsa:1024 -nodes -keyout ${CA}/ca.key -out ${CA}/ca.crt -days 365 -subj "/CN=Lab CA"`);
+     await sh(`openssl ca -config ca.cnf -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -gencrl -out /tmp/c.crl`);
+     await sh('openssl crl -in /tmp/c.crl -outform DER -out /tmp/c.der');
+     const der = exported(srv, '/tmp/c.der', 'c-crl.der');
+diff --git a/src/__tests__/unit/network-v2/ocsp-der-openssl-oracle.test.ts b/src/__tests__/unit/network-v2/ocsp-der-openssl-oracle.test.ts
+index cd380b7a0..2e37130b0 100644
+--- a/src/__tests__/unit/network-v2/ocsp-der-openssl-oracle.test.ts
++++ b/src/__tests__/unit/network-v2/ocsp-der-openssl-oracle.test.ts
+@@ -20,6 +20,7 @@ import { mkdtempSync, writeFileSync, readFileSync, mkdirSync } from 'node:fs';
+ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
+ import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
++import { prepareAuthority } from './_caConfiguration';
+ import { LinuxServer } from '@/network/devices/LinuxServer';
+ import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
+ 
+@@ -50,8 +51,7 @@ function exportText(srv: LinuxServer, path: string, name: string): string {
+ async function simulatedAuthority(tag: string): Promise<Lab> {
+   const srv = new LinuxServer('linux-server', tag); srv.powerOn();
+   const sh = (c: string): Promise<string> => srv.executeCommand(c);
+-  await sh(`mkdir -p ${CA}`);
+-  await sh(`sh -c 'echo 1000 > ${CA}/serial; : > ${CA}/index.txt'`);
++  await prepareAuthority(srv, CA);
+   await sh(`openssl req -x509 -newkey rsa:1024 -nodes -keyout ${CA}/ca.key -out ${CA}/ca.crt -days 365 -subj "/CN=Lab CA"`);
+   for (const name of ['good', 'revoked']) {
+     await sh(`openssl req -new -newkey rsa:1024 -nodes -keyout /tmp/${name}.key -out /tmp/${name}.csr -subj "/CN=${name}.lab"`);
+diff --git a/src/__tests__/unit/network-v2/openssl-ca-confirmation-probe.test.ts b/src/__tests__/unit/network-v2/openssl-ca-confirmation-probe.test.ts
+index 317730a54..5afa25523 100644
+--- a/src/__tests__/unit/network-v2/openssl-ca-confirmation-probe.test.ts
++++ b/src/__tests__/unit/network-v2/openssl-ca-confirmation-probe.test.ts
+@@ -16,6 +16,7 @@ import { spawnSync } from 'node:child_process';
+ import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
+ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
++import { prepareAuthority } from './_caConfiguration';
+ import { LinuxServer } from '@/network/devices/LinuxServer';
+ import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
+ import { play } from './_opensslPlan';
+@@ -48,7 +49,7 @@ function realRun(answers: string, flags: string[]): string {
+ async function simulatedRun(answers: string, flags: string): Promise<{ srv: LinuxServer; text: string }> {
+   const srv = new LinuxServer('linux-server', 'S'); srv.powerOn();
+   const sh = (c: string): Promise<string> => srv.executeCommand(c);
+-  await sh(`mkdir -p ${CA}`);
++  await prepareAuthority(srv, CA);
+   await sh(`openssl req -x509 -newkey rsa:1024 -nodes -keyout ${CA}/ca.key -out ${CA}/ca.crt -days 365 -subj "/CN=Real CA"`);
+   await sh('openssl req -new -newkey rsa:1024 -nodes -keyout /tmp/l.key -out /tmp/l.csr -subj "/C=FR/O=Lab/CN=www.lab"');
+   const text = await sh(`sh -c "printf '${answers}' | openssl ca -config ca.cnf -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -in /tmp/l.csr -out /tmp/l.crt -days 30 ${flags} 2>&1"`);
+@@ -58,7 +59,7 @@ async function simulatedRun(answers: string, flags: string): Promise<{ srv: Linu
+ describe('openssl ca : confirmations', () => {
+   it('témoin : -batch signe et inscrit le certificat à l\'index', async () => {
+     const { srv } = await simulatedRun('', '-batch');
+-    expect(await srv.executeCommand(`cat ${CA}/index.txt`)).toMatch(/^V\t.*\t1000\tunknown\t\/C=FR\/O=Lab\/CN=www\.lab$/m);
++    expect(await srv.executeCommand(`cat ${CA}/index.txt`)).toMatch(/^V\t.*\t1000\tunknown\t\/CN=www\.lab\/O=Lab\/C=FR$/m);
+   });
+ 
+   it('oui puis oui : trace identique à openssl réel', async () => {
 diff --git a/src/__tests__/unit/network-v2/probe-nat-keepalive-and-esp-in-udp-on-the-wire.test.ts b/src/__tests__/unit/network-v2/probe-nat-keepalive-and-esp-in-udp-on-the-wire.test.ts
 new file mode 100644
 index 000000000..88bb4b8e1
@@ -478,10 +606,10 @@ index 81f9ca5bb..989170b2b 100644
    crl: ['-CAfile'],
 diff --git a/src/network/crypto/openssl/OpenSslCa.ts b/src/network/crypto/openssl/OpenSslCa.ts
 new file mode 100644
-index 000000000..82f0fe880
+index 000000000..9ba7bec21
 --- /dev/null
 +++ b/src/network/crypto/openssl/OpenSslCa.ts
-@@ -0,0 +1,98 @@
+@@ -0,0 +1,112 @@
 +import { attributeTypeNamed, opensslDistinguishedName, multilineDistinguishedName, splitDistinguishedName, renderDistinguishedName, type NameAttribute } from '@/network/pki/der/DistinguishedName';
 +import type { X509Certificate } from '@/network/pki/X509Certificate';
 +import { certificateText } from './OpenSslCertificateText';
@@ -502,7 +630,10 @@ index 000000000..82f0fe880
 +  readonly uniqueSubject: boolean;
 +}
 +
-+const lookupFailed = (section: string, name: string): string => `variable lookup failed for ${section}::${name}`;
++const lookupFailed = (host: OpenSslHost, section: string, name: string): string => withErrors(host, `variable lookup failed for ${section}::${name}`, [{
++  code: 0x0700006c, library: 'configuration file routines', routine: 'NCONF_get_string', reason: 'no value',
++  file: '../crypto/conf/conf_lib.c', line: 315, data: `group=${section} name=${name}`,
++}]);
 +const isYes = (text: string | undefined, fallback: boolean): boolean => (text === undefined ? fallback : /^[yYtT1]/.test(text) || (!/^[nNfF0]/.test(text) && fallback));
 +
 +export function loadCaConfiguration(host: OpenSslHost, file: string, requestedSection: string | undefined): Loaded<CaConfiguration> {
@@ -511,7 +642,7 @@ index 000000000..82f0fe880
 +  if (text.ok === false) return refused(`${using}\n${text.error}`);
 +  const config = parseOpensslConfig(text.value);
 +  const section = requestedSection ?? configString(config, 'ca', 'default_ca');
-+  if (section === undefined) return refused(`${using}\n${lookupFailed('ca', 'default_ca')}`);
++  if (section === undefined) return refused(`${using}\n${lookupFailed(host, 'ca', 'default_ca')}`);
 +  const copy = configString(config, section, 'copy_extensions') ?? 'none';
 +  if (copy !== 'none' && copy !== 'copy' && copy !== 'copyall') return refused(`${using}\nInvalid extension copy option: "${copy}"`);
 +  return loaded({
@@ -523,9 +654,20 @@ index 000000000..82f0fe880
 +
 +export const caSetting = (ca: CaConfiguration, name: string): string | undefined => configString(ca.config, ca.section, name);
 +
-+export function requiredCaSetting(ca: CaConfiguration, name: string): Loaded<string> {
++export function requiredCaSetting(host: OpenSslHost, ca: CaConfiguration, name: string): Loaded<string> {
 +  const value = caSetting(ca, name);
-+  return value === undefined ? refused(lookupFailed(ca.section, name)) : loaded(value);
++  return value === undefined ? refused(lookupFailed(host, ca.section, name)) : loaded(value);
++}
++
++export function rotateCaFiles(host: OpenSslHost, ca: CaConfiguration, paths: readonly string[]): void {
++  for (const path of paths) {
++    const before = host.readFile(path);
++    if (before !== null) host.writeFile(`${path}.old`, before);
++    if (path !== caSetting(ca, 'database')) continue;
++    const attributes = host.readFile(`${path}.attr`);
++    if (attributes !== null) host.writeFile(`${path}.attr.old`, attributes);
++    host.writeFile(`${path}.attr`, `unique_subject = ${ca.uniqueSubject ? 'yes' : 'no'}\n`);
++  }
 +}
 +
 +export function indexProblem(host: OpenSslHost, path: string): string | null {
@@ -534,9 +676,9 @@ index 000000000..82f0fe880
 +    : withErrors(host, '', openFailed(path, 'r', errno)) + `\nProblem with index file: ${path} (could not load/parse file)`;
 +}
 +
-+export function subjectUnderPolicy(ca: CaConfiguration, requestedPolicy: string | undefined, request: string, issuer: string): Loaded<string> {
++export function subjectUnderPolicy(host: OpenSslHost, ca: CaConfiguration, requestedPolicy: string | undefined, request: string, issuer: string): Loaded<string> {
 +  const name = requestedPolicy ?? caSetting(ca, 'policy');
-+  if (name === undefined) return refused(lookupFailed(ca.section, 'policy'));
++  if (name === undefined) return refused(lookupFailed(host, ca.section, 'policy'));
 +  const rules: readonly PolicyRule[] | undefined = ca.config.sections.get(name);
 +  if (rules === undefined) return refused(`unable to find 'section' for ${name}`);
 +  const asked = splitDistinguishedName(request);
@@ -581,7 +723,7 @@ index 000000000..82f0fe880
 +export const certificateWithText = (cert: X509Certificate, pem: string): string =>
 +  `${certificateText(cert, opensslDistinguishedName).join('\n')}\n${pem}`;
 diff --git a/src/network/crypto/openssl/OpenSslEngine.ts b/src/network/crypto/openssl/OpenSslEngine.ts
-index d4e7dffd3..fbfe4e722 100644
+index d4e7dffd3..41b19c394 100644
 --- a/src/network/crypto/openssl/OpenSslEngine.ts
 +++ b/src/network/crypto/openssl/OpenSslEngine.ts
 @@ -28,7 +28,7 @@ import { encodeOcspRequest, decodeOcspRequest, encodeOcspResponse, decodeOcspRes
@@ -598,7 +740,7 @@ index d4e7dffd3..fbfe4e722 100644
    briefReport, connectionRefused, failedHandshakeReport, isDnsName, lookupFailed, peerVerification, type PeerVerification,
  } from './OpenSslSClientReport';
 +import { openFailed, printErrors, storeOpenFailed, withErrors } from './OpenSslErrorQueue';
-+import { caSetting, certificateDetails, certificateWithText, indexProblem, loadCaConfiguration, requiredCaSetting, subjectUnderPolicy } from './OpenSslCa';
++import { caSetting, certificateDetails, certificateWithText, indexProblem, loadCaConfiguration, requiredCaSetting, rotateCaFiles, subjectUnderPolicy } from './OpenSslCa';
 +import type { CertificateExtensions } from './X509v3Config';
  import { runReq } from './OpenSslReq';
  import { runVerify } from './OpenSslVerify';
@@ -664,7 +806,7 @@ index d4e7dffd3..fbfe4e722 100644
 +      ...(opts.has('-in') || opts.has('-infiles') ? ['new_certs_dir', 'serial'] : []),
 +    ];
 +    for (const name of demanded) {
-+      const value = requiredCaSetting(configured, name);
++      const value = requiredCaSetting(host, configured, name);
 +      if (value.ok === false) return fail(using + value.error);
 +      settings.set(name, value.value);
 +    }
@@ -694,7 +836,7 @@ index d4e7dffd3..fbfe4e722 100644
  
    // ── révocation ──
    const aRevoquer = opts.get('-revoke');
-@@ -741,10 +764,11 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
+@@ -741,10 +764,12 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
        reason = CRL_REASON_NAMES.find((name) => name.toLowerCase() === reasonText.toLowerCase());
        if (reason === undefined) return fail(`Unknown CRL reason ${reasonText}`);
      }
@@ -703,12 +845,13 @@ index d4e7dffd3..fbfe4e722 100644
      entree.revocation = reason ? `${dateIndex(host.now())},${reason}` : dateIndex(host.now());
 -    ecrireIndex(host, index);
 -    return { output: '', stderr: `Revoking Certificate ${shownSerial(cert.serialNumber)}.\nDatabase updated`, exitCode: 0 };
++    if (configured !== undefined) rotateCaFiles(host, configured, [databasePath]);
 +    ecrireIndex(host, index, databasePath);
 +    return { output: '', stderr: `${using}Revoking Certificate ${shownSerial(cert.serialNumber)}.\nDatabase updated`, exitCode: 0 };
    }
  
    // ── publication de la CRL ──
-@@ -754,12 +778,14 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
+@@ -754,12 +779,14 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
      // personne : n'importe qui pouvait en écrire une, et rien ne pouvait
      // la distinguer de celle de l'autorité. C'est ce qui manquait pour
      // que `verify -crl_check` puisse exister.
@@ -726,13 +869,14 @@ index d4e7dffd3..fbfe4e722 100644
      const crlNumber = crlNumberText === null ? undefined : Number.parseInt(crlNumberText.trim() || '0', 16);
      if (crlNumber !== undefined && Number.isNaN(crlNumber)) return fail('error while loading CRL number');
      const crl = CertificateRevocationList.sign({
-@@ -780,15 +806,15 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
+@@ -780,15 +807,16 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
        }),
        ...(crlNumber !== undefined ? { crlNumber } : {}),
      }, cleCa);
 -    if (crlNumber !== undefined) {
 -      host.writeFile(CA_CRL_NUMBER, `${(crlNumber + 1).toString(16).toUpperCase().padStart(2, '0')}\n`);
 +    if (crlNumber !== undefined && crlNumberPath !== undefined) {
++      if (configured !== undefined) rotateCaFiles(host, configured, [crlNumberPath]);
 +      host.writeFile(crlNumberPath, `${(crlNumber + 1).toString(16).toUpperCase().padStart(2, '0')}\n`);
      }
      const pem = crlToPem(crl);
@@ -746,7 +890,7 @@ index d4e7dffd3..fbfe4e722 100644
    }
  
    // ── signature d'une demande ──
-@@ -804,35 +830,59 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
+@@ -804,35 +832,61 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
      const digits = value.toString(16).toUpperCase();
      return digits.length % 2 === 1 ? `0${digits}` : digits;
    };
@@ -773,8 +917,10 @@ index d4e7dffd3..fbfe4e722 100644
 +  const issuedExtensions = configured?.copy === 'copyall' ? { ...caExtensions.extensions, ...requested } : caExtensions.extensions;
 +  const checkedSoFar = `${using}Check that the request matches the signature\nSignature ok\n`;
 +  const issuedSubject = configured === undefined ? null
-+    : subjectUnderPolicy(configured, textOption(opts, '-policy'), textOption(opts, '-subj')?.replace(/^\//, '').replace(/\//g, ',') ?? csr.subject, ca.subject);
-+  if (issuedSubject?.ok === false) return fail(checkedSoFar + issuedSubject.error);
++    : subjectUnderPolicy(host, configured, textOption(opts, '-policy'), textOption(opts, '-subj')?.replace(/^\//, '').replace(/\//g, ',') ?? csr.subject, ca.subject);
++  if (issuedSubject?.ok === false) {
++    return fail([`${checkedSoFar}The Subject's Distinguished Name is as follows`, ...subjectAttributeLines(csr.subject), issuedSubject.error].join('\n'));
++  }
 +  const subject = issuedSubject?.value ?? csr.subject;
    const startText = opts.get('-startdate');
    const endText = opts.get('-enddate');
@@ -814,7 +960,7 @@ index d4e7dffd3..fbfe4e722 100644
    const batch = opts.has('-batch');
    const typed = (host.stdin() ?? '').split('\n');
    if (typed[typed.length - 1] === '') typed.pop();
-@@ -841,8 +891,7 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
+@@ -841,8 +895,7 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
      `Using configuration from ${typeof opts.get('-config') === 'string' ? opts.get('-config') : '/usr/lib/ssl/openssl.cnf'}`,
      'Check that the request matches the signature',
      'Signature ok',
@@ -824,11 +970,12 @@ index d4e7dffd3..fbfe4e722 100644
      `Certificate is to be certified until ${opensslDate(cert.notAfter)}${jours > 0 ? ` (${jours} days)` : ''}`,
    ].join('\n') + '\n';
    const declined = (prompt: string, refusal: string): OpenSslResult | null => {
-@@ -863,17 +912,19 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
+@@ -863,17 +916,20 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
    }
    trace += `Write out database with 1 new entries\nDatabase updated`;
  
 -  host.writeFile(CA_SERIAL, evenHex(serieCourante + 1) + '\n');
++  if (configured !== undefined) rotateCaFiles(host, configured, [serialPath, databasePath]);
 +  host.writeFile(serialPath, evenHex(serieCourante + 1) + '\n');
    index.push({
      etat: 'V',
