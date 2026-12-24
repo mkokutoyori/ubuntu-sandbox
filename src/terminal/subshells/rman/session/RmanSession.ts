@@ -53,7 +53,7 @@ import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { rmanClientLogonError, rmanSessionLogonFailure, type RmanConnection } from '../RmanClientNls';
 import { MaintenanceChannels, isMaintenanceAllocation } from '../core/maintenanceChannels';
 import { databaseNotCatalogedError, notConnectedToTargetError } from '../core/notConnected';
-import { allocateChannelOutsideRunError, switchDatafileOutsideBlockError, firstRefusedStatement, incompleteStatementError, maintenanceChannelIncompleteError, releaseChannelNameError, runBodySyntaxError, scriptBodySyntaxError, scriptStatementError, statementGateError, strayWordStatementError, topLevelSyntaxError } from '../core/storedScriptSyntax';
+import { openingSyntaxError, promptSyntaxError } from '../grammar/syntaxRefusal';
 
 const NO_IDENTIFIER = ORACLE_ERRORS.ORA_12154;
 
@@ -102,7 +102,6 @@ function withoutComment(line: string): string {
   return line.slice(0, commentStart(line, null));
 }
 
-const SESSION_HANDLED_STATEMENT = /^(?:EXIT|QUIT|CONNECT\s+(?:TARGET|CATALOG|AUXILIARY)\b|RELEASE\s+CHANNEL\b|SET\s+(?:UNTIL|NEWNAME|MAXCORRUPT|BACKUP\s+COPIES|ARCHIVELOG\s+DESTINATION)\b)/;
 
 const CATALOG_STATEMENT = /^(?:(?:CREATE|DROP|UPGRADE)\s+CATALOG\b|CREATE\s+VIRTUAL\b|GRANT\b|REVOKE\b|UNREGISTER\b|SET\s+DBID\b|LIST\s+(?:DB_UNIQUE_NAME|INCARNATION)\b|LIST\s+(?:(?:ALL|GLOBAL)\s+)?SCRIPT\b|(?:CREATE|REPLACE|PRINT|DELETE)\s+(?:GLOBAL\s+)?SCRIPT\b)/i;
 const CATALOGED_REPOSITORY_STATEMENT = /^(?:LIST|REPORT)\b/i;
@@ -270,22 +269,10 @@ export class RmanSession implements IRmanSession {
   }
 
   parseError(line: string): RmanError | null {
-    if (line.trim() === ';') return topLevelSyntaxError(';');
-    const cleaned = withoutComment(line).trim().replace(/;$/, '').trim();
-    if (cleaned === '' || this._block !== null || this._scriptCapture !== null || this._scriptHead !== null || SCRIPT_HEAD.test(cleaned)) return null;
-    const cleanedUpper = cleaned.toUpperCase();
-    if (/^EXECUTE\b/.test(cleanedUpper)) return topLevelSyntaxError('execute');
-    if (isSqlStatement(cleaned)) return null;
-    const verdict = allocateChannelOutsideRunError(cleaned) ?? maintenanceChannelIncompleteError(cleaned) ?? this._statementSyntaxError(cleaned);
-    if (verdict !== null) return verdict;
-    const stray = releaseChannelNameError(cleaned) ?? strayWordStatementError(cleaned);
-    if (stray !== null) return stray;
-    if (SESSION_HANDLED_STATEMENT.test(cleanedUpper)) return null;
-    return this._dispatcher.recognizes(cleaned) ? null : this._dispatcher.unrecognizedError(cleaned);
-  }
-
-  private _statementSyntaxError(cleaned: string): RmanError | null {
-    return incompleteStatementError(cleaned) ?? switchDatafileOutsideBlockError(cleaned) ?? statementGateError(cleaned);
+    if (this._block !== null || this._scriptCapture !== null || this._scriptHead !== null) return null;
+    const uncommented = withoutComment(line).trim();
+    if (uncommented === '' || SCRIPT_HEAD.test(uncommented)) return openingSyntaxError(uncommented);
+    return isSqlStatement(uncommented) ? null : promptSyntaxError(uncommented);
   }
 
   processLine(line: string): Result<string[], RmanError> {
@@ -303,13 +290,15 @@ export class RmanSession implements IRmanSession {
       this._scriptHead = null;
       return this.processLine(`${head} ${line.trimStart()}`);
     }
+    const scriptRefusal = SCRIPT_HEAD.test(trimmed) || SCRIPT_OPENING.test(trimmed) ? openingSyntaxError(uncommented) : null;
+    if (scriptRefusal !== null) return err(scriptRefusal);
     if (SCRIPT_HEAD.test(trimmed)) {
       this._scriptHead = uncommented.trimEnd();
       return ok([]);
     }
     const scriptOpening = SCRIPT_OPENING.exec(trimmed);
     if (scriptOpening !== null && closingBraceAt(scriptOpening[5]) < 0) {
-      const body = BlockBody.openedAtFirstLine(scriptStatementError);
+      const body = BlockBody.openedAtFirstLine();
       this._scriptCapture = {
         verb: `${scriptOpening[1]}${scriptOpening[2] === undefined ? '' : ' GLOBAL'}`.toUpperCase() as 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL', name: scriptOpening[3], comment: scriptOpening[4] ?? '',
         body, text: [`{${line.trimEnd().slice(line.indexOf('{') + 1)}`],
@@ -329,35 +318,25 @@ export class RmanSession implements IRmanSession {
     }
 
     if (this._block !== null || /^(?:RUN(?![\w$#])\s*(?:\{|$)|\{)/i.test(trimmed)) return this._blockLine(uncommented, trimmed);
-    if (trimmed === '}' || trimmed === ';') return err(topLevelSyntaxError(trimmed));
 
     // One-shot line — strip optional trailing semicolon.
     const cleaned = trimmed.endsWith(';') ? trimmed.slice(0, -1).trim() : trimmed;
     const cleanedUpper = cleaned.toUpperCase();
     if (isSqlStatement(cleaned)) return this._dispatchOnTarget(cleaned);
 
-    if (/^EXECUTE\b/.test(cleanedUpper)) return err(topLevelSyntaxError('execute'));
-
-    const allocateOutside = allocateChannelOutsideRunError(cleaned);
-    if (allocateOutside !== null) return err(allocateOutside);
-    const maintenanceIncomplete = maintenanceChannelIncompleteError(cleaned);
-    if (maintenanceIncomplete !== null) return err(maintenanceIncomplete);
+    const refusal = promptSyntaxError(trimmed);
+    if (refusal !== null) return err(refusal);
     if (isMaintenanceAllocation(cleaned)) return this._maintenanceChannels.allocate(cleaned, formatFailureTime(this.wallNow?.()));
     if (cleanedUpper === 'RELEASE CHANNEL' && this._maintenanceChannels.allocated) return ok(this._maintenanceChannels.release());
     if (cleanedUpper === 'RELEASE CHANNEL' && this._userChannels.size === 0) {
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'release', formatFailureTime(this.wallNow?.())), RMAN_ERRORS.RMAN_06474));
     }
-    const incomplete = this._statementSyntaxError(cleaned);
-    if (incomplete !== null) return err(incomplete);
-    const stray = releaseChannelNameError(cleaned) ?? strayWordStatementError(cleaned);
-    if (stray !== null) return err(stray);
     if (/^SET\s+(?:UNTIL|NEWNAME|MAXCORRUPT|BACKUP\s+COPIES|ARCHIVELOG\s+DESTINATION)\b/.test(cleanedUpper)) return err(rmanStack(RMAN_ERRORS.RMAN_03031));
 
-    const oneLineScript = /^(?:CREATE|REPLACE)\s+(?:GLOBAL\s+)?SCRIPT\b[^{]*\{/i.exec(cleaned);
-    if (oneLineScript !== null && cleaned.endsWith('}')) {
-      const bodyStart = oneLineScript[0].length;
-      const refused = firstRefusedStatement(cleaned.slice(bodyStart, -1));
-      if (refused !== null) return err(scriptBodySyntaxError(refused.found, 1, bodyStart + refused.index + 1));
+    const oneLineScript = /^((?:CREATE|REPLACE)\s+(?:GLOBAL\s+)?SCRIPT\b[^{]*\{)(.*)\}$/is.exec(cleaned);
+    if (oneLineScript !== null) {
+      const refused = BlockBody.openedAtFirstLine().close(' '.repeat(oneLineScript[1].length) + oneLineScript[2], oneLineScript[1].length + oneLineScript[2].length);
+      if (refused !== null) return err(refused);
     }
 
     if (cleanedUpper === 'EXIT' || cleanedUpper === 'QUIT') {
@@ -470,7 +449,7 @@ export class RmanSession implements IRmanSession {
 
   private _blockLine(line: string, trimmed: string): Result<string[], RmanError> {
     const opening = this._block === null;
-    const block = this._block ?? new BlockBody(runBodySyntaxError);
+    const block = this._block ?? new BlockBody();
     const body = opening || (block.statements.length === 0 && trimmed.startsWith('{')) ? withoutBlockOpening(line) : line;
     const brace = closingBraceAt(body);
     this._block = brace < 0 ? block : null;

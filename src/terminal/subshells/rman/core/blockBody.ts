@@ -1,7 +1,7 @@
 import type { RmanError } from './RmanError';
 import { RmanStatementReader } from './statementReader';
 import { isPlsqlBlock } from './sqlStatement';
-import { emptyBlockError, unterminatedStatementError } from './storedScriptSyntax';
+import { blockSyntaxError, braceBeforeTheEndError, isRefusedBeforeItsEnd } from '../grammar/syntaxRefusal';
 
 export interface BodyStatement {
   readonly text: string;
@@ -10,17 +10,13 @@ export interface BodyStatement {
   readonly column: number;
 }
 
-export type BodyCheck = (source: string, line: number, column: number) => RmanError | null;
-
 export class BlockBody {
-  private readonly _reader = new RmanStatementReader();
+  private readonly _reader = new RmanStatementReader(text => isRefusedBeforeItsEnd(text, 'block'));
   private readonly _statements: string[] = [];
   private _line = 0;
 
-  constructor(private readonly _check: BodyCheck) {}
-
-  static openedAtFirstLine(check: BodyCheck): BlockBody {
-    const body = new BlockBody(check);
+  static openedAtFirstLine(): BlockBody {
+    const body = new BlockBody();
     body._line = 1;
     return body;
   }
@@ -32,7 +28,7 @@ export class BlockBody {
   add(typed: string): RmanError | null {
     this._line++;
     for (const statement of this._read(typed)) {
-      const error = this._check(statement.source, statement.line, statement.column);
+      const error = blockSyntaxError(statement.source, statement.line, statement.column);
       if (error !== null) return error;
       if (statement.text !== '') this._statements.push(statement.text);
     }
@@ -42,8 +38,8 @@ export class BlockBody {
   close(typed: string, brace: number): RmanError | null {
     const error = this.add(typed.slice(0, brace));
     if (error !== null) return error;
-    if (this.unfinished !== '') return unterminatedStatementError(this.unfinished, this._line, brace + 1);
-    return this._line === 1 && this._statements.length === 0 ? emptyBlockError(brace + 1) : null;
+    if (this.unfinished !== '') return braceBeforeTheEndError(this.unfinished, this._line, brace + 1);
+    return this._line === 1 && this._statements.length === 0 ? braceBeforeTheEndError('', 1, brace + 1) : null;
   }
 
   private _read(typed: string): BodyStatement[] {

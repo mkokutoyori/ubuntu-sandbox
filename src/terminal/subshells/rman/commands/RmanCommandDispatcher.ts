@@ -57,12 +57,12 @@ import {
   PrintScriptCommand, ExecuteScriptCommand, ListScriptNamesCommand,
 } from './ScriptCommands';
 import { parseListBackup } from '../core/listBackupGrammar';
-import { RMAN_ERRORS, RMAN_LIST_KEYWORDS, retentionPolicyLines, rmanFailure, rmanMessage, rmanStack, rmanStackAfter } from '../core/RmanMessages';
+import { RMAN_ERRORS, retentionPolicyLines, rmanFailure, rmanMessage, rmanStack, rmanStackAfter } from '../core/RmanMessages';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
 import { JobBuilder } from '../job/JobBuilder';
 import { isSqlStatement } from '../core/sqlStatement';
 import { DescribeCommand, SqlStatementCommand } from './SqlStatementCommand';
-import { backupTailVerdict, listArchivelogTailError, listCopyTailError, recoverableArchivelogTailError, spoolLogWordError, listBackupClauseOrderError, listSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
+import { backupNameRefusal } from '../core/backupNameRefusal';
 
 function quotedBareTags(line: string): string {
   return /^(?:BACKUP|RUN|CREATE|REPLACE|SQL)\b/i.test(line) ? line : line.replace(/\bTAG\s+(?!['"])([A-Za-z_][\w$#]*)(?=\s|;|$)/gi, "TAG '$1'");
@@ -117,10 +117,6 @@ interface DispatchEntry {
   command: IRmanCommand<unknown>;
 }
 
-const DEVICE_FIRST_OF_OTHER_WORDS = 'application, archivelog, controlfile, database, database root, datafile, foreign, plugin file, pluggable, raftlog, spfile, tablespace, ;';
-const DEVICE_FIRST_OF_DATABASE_WORDS = 'application, archivelog, controlfile, database, database root, datafile, foreign, plugin file, pluggable, raftlog, root, skip, spfile, tablespace, double-quoted-string, identifier, single-quoted-string, ;';
-
-const LIST_WORDS: ReadonlySet<string> = new Set(RMAN_LIST_KEYWORDS.split(', ').concat('failure'));
 
 function pluggableRefusalJob(verb: string, refusal: string): RmanJob | null {
   switch (verb) {
@@ -155,10 +151,9 @@ export class RmanCommandDispatcher {
     if (isSqlStatement(line)) return this._sql.execute([line], cmdCtx);
     const trimmed = normalizedBackupLine(line);
     const allocated = new Set([...(cmdCtx.userChannels?.keys() ?? [])].map(name => name.toUpperCase()));
-    const backupTail = backupTailVerdict(typedBackupLine(line), allocated);
-    if (backupTail?.kind === 'syntax') return err(backupTail.error);
-    if (backupTail !== null) {
-      const refusal = rmanMessage(backupTail.kind === 'pluggable' ? RMAN_ERRORS.RMAN_06813 : RMAN_ERRORS.RMAN_06033, backupTail.name);
+    const unknownName = backupNameRefusal(typedBackupLine(line), allocated);
+    if (unknownName !== null) {
+      const refusal = rmanMessage(unknownName.kind === 'pluggable' ? RMAN_ERRORS.RMAN_06813 : RMAN_ERRORS.RMAN_06033, unknownName.name);
       const refused = cmdCtx.engine.run(JobBuilder.backupDatabase({ refusal }));
       return refused.ok ? ok([]) : (refused as Result<string[], RmanError>);
     }
@@ -182,44 +177,27 @@ export class RmanCommandDispatcher {
     if (/^LIST\s+DEVICE\s+TYPE\s+\w+\s+(?:ARCHIVELOG|COPY)\b/i.test(trimmed)) {
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(cmdCtx.ctx))), RMAN_ERRORS.RMAN_06142));
     }
-    if (/^VALIDATE\s+PLUGGABLE\s+DATABASE\s+ROOT\s*;?$/i.test(trimmed)) {
-      return err(rmanStack(RMAN_ERRORS.RMAN_00558, rmanMessage(RMAN_ERRORS.RMAN_01009_FOUND_KEYWORD, 'database root', 'database'), rmanMessage(RMAN_ERRORS.RMAN_01007_AT, 1, 20)));
-    }
-    const copyTail = listCopyTailError(line);
-    if (copyTail !== null) return err(copyTail);
     const failureAt = rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(cmdCtx.ctx)));
     if (/^LIST\s+EXPIRED\s+EXPIRED\b/i.test(trimmed)) return err(rmanStack(failureAt, rmanMessage(RMAN_ERRORS.RMAN_06543, 'expired', 'expired')));
     if (/^LIST\s+PREPLUGIN\s+BACKUP\b/i.test(trimmed)) return err(rmanStack(failureAt, RMAN_ERRORS.RMAN_07546));
-    const recoverableTail = recoverableArchivelogTailError(line);
-    if (recoverableTail !== null) return err(recoverableTail);
-    const deviceFirst = /^LIST\s+(?:DEVICE\s+TYPE\s+(?:DISK|SBT)|RECOVERABLE)\s+BACKUP(?:SET)?\s+(?!OF\b)([^\s;]+)/i.exec(line.trim());
-    if (deviceFirst !== null) {
-      return err(rmanStack(RMAN_ERRORS.RMAN_00558, rmanMessage(RMAN_ERRORS.RMAN_01009_FOUND_KEYWORD, deviceFirst[1].toLowerCase(), 'of, ;'), rmanMessage(RMAN_ERRORS.RMAN_01007_AT, 1, deviceFirst[0].length - deviceFirst[1].length + 1)));
-    }
-    const deviceFirstOf = /^LIST\s+(?:DEVICE\s+TYPE\s+(?:DISK|SBT)|RECOVERABLE)\s+BACKUP(?:SET)?\s+OF\s+(DATABASE|CONTROLFILE|SPFILE|ARCHIVELOG\s+ALL)\s+([^\s;]+)/i.exec(line.trim());
-    if (deviceFirstOf !== null) {
-      const expected = /^DATABASE$/i.test(deviceFirstOf[1]) ? DEVICE_FIRST_OF_DATABASE_WORDS : DEVICE_FIRST_OF_OTHER_WORDS;
-      return err(rmanStack(RMAN_ERRORS.RMAN_00558, rmanMessage(RMAN_ERRORS.RMAN_01009_FOUND_KEYWORD, deviceFirstOf[2].toLowerCase(), expected), rmanMessage(RMAN_ERRORS.RMAN_01007_AT, 1, deviceFirstOf[0].length - deviceFirstOf[2].length + 1)));
-    }
     if (/^BACKUP\s+(?:VALIDATE\s+)?ARCHIVELOG\b.*\bPLUS\s+ARCHIVELOG$/i.test(trimmed)) {
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'backup plus archivelog', formatFailureTime(rmanWall(cmdCtx.ctx))), RMAN_ERRORS.RMAN_06042));
     }
     const forName = /^(SHOW|LIST|REPORT\s+SCHEMA)\b(.*?)\s+FOR\s+DB_UNIQUE_NAME\s+\S+$/i.exec(trimmed);
     if (forName !== null && !cmdCtx.recoveryCatalog) {
       const withoutClause = `${forName[1]}${forName[2]}`;
-      if (this.recognizes(withoutClause) || parseListBackup(withoutClause)?.kind === 'request') {
+      if (this.recognizes(withoutClause) || parseListBackup(withoutClause) !== null) {
         return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, forName[1].split(/\s/)[0].toLowerCase(), formatFailureTime(rmanWall(cmdCtx.ctx))), RMAN_ERRORS.RMAN_05037));
       }
     }
     const listBackup = parseListBackup(trimmed);
-    if (listBackup?.kind === 'syntax') return err(listBackup.error);
     const readsControlFile = cmdCtx.recoveryCatalog ? null : CONTROL_FILE_LISTING.exec(trimmed);
-    if (readsControlFile !== null && cmdCtx.ctx.getInstanceState?.() === 'NOMOUNT' && (listBackup?.kind === 'request' || this.recognizes(trimmed))) {
+    if (readsControlFile !== null && cmdCtx.ctx.getInstanceState?.() === 'NOMOUNT' && (listBackup !== null || this.recognizes(trimmed))) {
       const policy = POLICY_DRIVEN_REPORT.test(trimmed) ? retentionPolicyLines(cmdCtx.policy.describe()) : [];
       return err(rmanStackAfter(policy, rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, readsControlFile[1].toLowerCase(), formatFailureTime(rmanWall(cmdCtx.ctx))), ORACLE_ERRORS.ORA_01507));
     }
-    if (listBackup?.kind === 'request') {
-      const { request } = listBackup;
+    if (listBackup !== null) {
+      const request = listBackup;
       const args = [request.scope, request.completed, request.recoverable ? 'RECOVERABLE' : undefined, request.device === undefined ? undefined : `DEVICE TYPE ${request.device}`, request.tag].filter((x): x is string => x !== undefined);
       return new ListBackupFilteredCommand(request.view).execute(args, cmdCtx);
     }
@@ -241,18 +219,6 @@ export class RmanCommandDispatcher {
   }
 
   unrecognizedError(trimmed: string): RmanError {
-    const spoolWord = spoolLogWordError(trimmed);
-    if (spoolWord !== null) return spoolWord;
-    const archivelogTail = listArchivelogTailError(trimmed, ARCHIVED_LOG_RANGE_PATTERN);
-    if (archivelogTail !== null) return archivelogTail;
-    const clauseOrder = listBackupClauseOrderError(trimmed);
-    if (clauseOrder !== null) return clauseOrder;
-    const unknownWord = unknownWordSyntaxError(trimmed);
-    if (unknownWord !== null) return unknownWord;
-    const listWord = /^LIST\s+(\S+)/i.exec(trimmed)?.[1];
-    if (listWord !== undefined && !LIST_WORDS.has(listWord.toLowerCase())) {
-      return listSyntaxError(listWord.toLowerCase(), trimmed.indexOf(listWord) + 1);
-    }
     return rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, trimmed);
   }
 

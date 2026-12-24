@@ -50,11 +50,11 @@ import type { Equipment } from '@/network';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { RmanSpool } from './RmanSpool';
 import { backupPieceListing } from './core/backupPieceListing';
-import { RMAN_CURRENT_LOG_ARCHIVED, RMAN_DELETE_CONFIRMATION_PROMPT, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, RMAN_INVALID_RESPONSE, RMAN_REPOSITORY_NOTICE, RMAN_SCRIPT_BODY_KEYWORDS, rmanErrorCode, rmanMessage, rmanStack } from './core/RmanMessages';
+import { RMAN_CURRENT_LOG_ARCHIVED, RMAN_DELETE_CONFIRMATION_PROMPT, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, RMAN_INVALID_RESPONSE, RMAN_REPOSITORY_NOTICE, rmanErrorCode, rmanMessage, rmanStack } from './core/RmanMessages';
 import { echoGap, echoedCommand } from './core/batchEcho';
 import { closingBraceAt } from './core/blockBody';
 import { RmanStatementReader, opensABlock, statementEnds, positionInStatement, type ReadStatement } from './core/statementReader';
-import { unknownWordSyntaxError } from './core/storedScriptSyntax';
+import { expectedAfter, isRefusedBeforeItsEnd } from './grammar/syntaxRefusal';
 import { endsWithItsLine, isDescribe, isPlsqlBlock, isSqlStatement } from './core/sqlStatement';
 import type { DeletionPreview } from './commands/DeleteCommand';
 
@@ -116,7 +116,7 @@ export class ReactiveRmanSubShell implements ISubShell {
   private _includeJustClosed = false;
   private _closingRecorded = false;
   private _closingBlanks: number | null = null;
-  private readonly _newReader = (): RmanStatementReader => new RmanStatementReader(text => unknownWordSyntaxError(text) !== null);
+  private readonly _newReader = (): RmanStatementReader => new RmanStatementReader(text => isRefusedBeforeItsEnd(text, 'prompt'));
   private readonly _reader = this._newReader();
   private _blockLine = 1;
   private readonly _typed: string[] = [];
@@ -275,19 +275,13 @@ export class ReactiveRmanSubShell implements ISubShell {
 
   endOfInput(): string[] | null {
     if (!this.continuing() || (this._session.continuing?.() !== true && this._reader.pendingText() === '')) return null;
-    const list = this._session.continuing?.() === true ? RMAN_SCRIPT_BODY_KEYWORDS : this._expectedAfter(this._reader.pendingText());
+    const list = this._session.continuing?.() === true ? expectedAfter('', 'block') : expectedAfter(this._reader.pendingText(), 'prompt');
     this._reader.clear();
     return this._endOfInputAfter(list);
   }
 
   private _endOfInputAfter(expected: string): string[] {
     return this._formatRmanError(rmanStack(RMAN_ERRORS.RMAN_00558, rmanMessage(RMAN_ERRORS.RMAN_01009_FOUND_KEYWORD, 'exit', expected), RMAN_ERRORS.RMAN_01007_END_OF_INPUT));
-  }
-
-  private _expectedAfter(statement: string): string {
-    const error = this._session.parseError?.(`${statement} foo;`) ?? null;
-    const message = error === null ? '' : rmanErrorMessage(error);
-    return /expecting one of: "(.*)"$/m.exec(message)?.[1] ?? ';';
   }
 
   private _completionContext(line: string): { readonly text: string; readonly shift: number } {
@@ -348,7 +342,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       }
     }
     const pending = inBlock ? '' : reader.pendingText();
-    return pending === '' ? null : { line: lines.length + 1, column: null, output: this._endOfInputAfter(this._expectedAfter(pending)) };
+    return pending === '' ? null : { line: lines.length + 1, column: null, output: this._endOfInputAfter(expectedAfter(pending, 'prompt')) };
   }
 
   recordRefusedFile(lines: readonly string[], output: readonly string[]): void {
