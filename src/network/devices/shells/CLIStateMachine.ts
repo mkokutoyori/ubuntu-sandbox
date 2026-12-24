@@ -105,8 +105,8 @@ export const CISCO_IOS_MODES: ModeHierarchy = {
   'user':                      { parent: null },
   'privileged':                { parent: 'user' },
   'config':                    { parent: 'privileged' },
-  'config-if':                 { parent: 'config', clearOnExit: ['selectedInterface'] },
-  'config-subif':              { parent: 'config', clearOnExit: ['selectedInterface'] },
+  'config-if':                 { parent: 'config', clearOnExit: ['selectedInterface', 'selectedInterfaceRange'] },
+  'config-subif':              { parent: 'config', clearOnExit: ['selectedInterface', 'selectedInterfaceRange'] },
   'config-line':               { parent: 'config' },
   // La vue en cours de declaration est oubliee en sortant, comme le pool
   // DHCP ou l'ACL selectionnee : sans quoi un `secret` tape plus tard

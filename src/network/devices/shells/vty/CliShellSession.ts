@@ -38,8 +38,8 @@ export interface VtySnapshot {
   mode: unknown;
   // ── Selection context (sub-mode pointers) ─────────────────────────
   selectedInterface: string | null;
-  /** Switch-only: `interface range ...` — Router shells leave this []. */
   selectedInterfaceRange: string[];
+  interfaceRangeMode?: boolean;
   /** Switch-only: `vlan N` config context — Router shells leave this null. */
   selectedVlan: number | null;
   /** Switch-only: ARP ACL context (Cisco `arp access-list`) — Router shells leave this null. */

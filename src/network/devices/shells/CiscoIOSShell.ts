@@ -145,12 +145,14 @@ import {
   natConfigFamily, natStaticErrorMessage, networkPrefixLength,
 } from '@/cli/commands/nat/natConfigFamily';
 import { natClearFamily } from '@/cli/commands/nat/natClearFamily';
+import { distinctOutput, parseSubinterfaceRange, type SegmentPlage } from './cli/interfaceRange';
 import { natShowFamily } from '@/cli/commands/nat/natShowFamily';
 import { showIpOspfNeighbor, routerIpRouteView } from './cisco/CiscoOspfCommands';
 import {
   type CiscoShellMode, type CiscoShellContext,
   buildConfigCommands, buildConfigIfCommands, configIfSpecs, dhcpGlobalSpecs,
   registerInterfaceEntry, INTERFACE_TYPES, typesInterfaceEnMotsCles, NOM_INTERFACE_TAPE,
+  INTERFACE_RANGE_KEYWORD, ROUTER_RANGE_TYPES, interfaceRangeKeyword, openSubinterface,
 } from './cisco/CiscoConfigCommands';
 import {
   dhcpPoolSpecs,
@@ -713,7 +715,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
           pattern: NOM_INTERFACE_TAPE,
           literal: 'IFACE', alternatives: INTERFACE_TYPES,
         }),
-        keywordsFor: () => typesInterfaceEnMotsCles(INTERFACE_TYPES),
+        keywordsFor: () => [...typesInterfaceEnMotsCles(INTERFACE_TYPES), interfaceRangeKeyword(ROUTER_RANGE_TYPES)],
       }));
   }
 
@@ -739,7 +741,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
           undo: (_s: unknown, args: Record<string, string>) => retirer(args.interface),
         };
       }
-      if (spec.path.length === 3 && mots.length === 2) {
+      if (spec.path.length === 3 && mots.length === 2 && mots[1] !== INTERFACE_RANGE_KEYWORD.keyword) {
         return {
           ...spec, undoDescription,
           undo: (_s: unknown, args: Record<string, string>) =>
@@ -1294,7 +1296,6 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
   }
 
   // ─── Router-specific state ───────────────────────────────────────
-  private selectedInterface: string | null = null;
   /** Real config-driven HSRP/VRRP/GLBP state (router-only; L2 switches none). */
   private get fhrp(): FhrpRepository { return this.d().getFhrpRepository(); }
   private readonly keyChains = new KeyChainRepository();
@@ -1984,7 +1985,11 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       router.getTrackService().isUp(parseInt(trackId, 10)));
     this.attachDebugSource((router as unknown as { getDebugService?: () => { subscribe(l: (line: string) => void): () => void } }).getDebugService?.());
     if (rawInput.trim() === '' && !this.isCollectingBanner()) return this.drainDebugConsole();
-    return this.executeOnDevice(router, rawInput);
+    if (!this.isSpreadOverRange(rawInput)) return this.executeOnDevice(router, rawInput);
+    const outputs = this.spreadOverRange(router, rawInput);
+    return outputs.every((output): output is string => typeof output === 'string')
+      ? distinctOutput(outputs)
+      : Promise.all(outputs).then(distinctOutput);
   }
 
   getPrompt(router: Router): string {
@@ -2000,7 +2005,24 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
   override getMode(): CiscoShellMode { return this.mode as CiscoShellMode; }
 
   getSelectedInterface(): string | null { return this.selectedInterface; }
-  setSelectedInterface(iface: string | null): void { this.selectedInterface = iface; }
+  setSelectedInterface(iface: string | null): void {
+    this.selectedInterface = iface;
+    this.selectedInterfaceRange = iface === null ? [] : [iface];
+    this.interfaceRangeMode = false;
+  }
+  getSelectedInterfaceRange(): string[] { return [...this.selectedInterfaceRange]; }
+
+  protected override rangeSegmentMembers(segment: SegmentPlage): string[] | string {
+    const range = parseSubinterfaceRange(segment);
+    if (!range) return super.rangeSegmentMembers(segment);
+    const members: string[] = [];
+    for (let index = range.first; index <= range.last; index++) {
+      const name = openSubinterface(this, `${range.parent}.${index}`);
+      if (!name) return '% Invalid interface range.';
+      members.push(name);
+    }
+    return members;
+  }
 
   getSelectedDHCPPool(): string | null { return this.selectedDHCPPool; }
   setSelectedDHCPPool(pool: string | null): void { this.selectedDHCPPool = pool; }
@@ -2080,7 +2102,8 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     return {
       mode: this.mode,
       selectedInterface: this.selectedInterface,
-      selectedInterfaceRange: [],
+      selectedInterfaceRange: [...this.selectedInterfaceRange],
+      interfaceRangeMode: this.interfaceRangeMode,
       selectedVlan: null,
       selectedArpAcl: null,
       selectedAccessMap: null,
@@ -2128,6 +2151,8 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     this.activeParserView = s.activeParserView ?? null;
     this.adopterUtilisateurDeSession(s.sessionUser ?? null);
     this.selectedInterface = s.selectedInterface;
+    this.selectedInterfaceRange = [...s.selectedInterfaceRange];
+    this.interfaceRangeMode = s.interfaceRangeMode ?? false;
     this.selectedRoutingProto = s.selectedRoutingProto as typeof this.selectedRoutingProto;
     this.selectedTrack = s.selectedTrack;
     this.selectedIpSla = s.selectedIpSla;
@@ -2351,6 +2376,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
   protected clearFields(fields: string[]): void {
     for (const f of fields) {
       if (f === 'selectedInterface') this.selectedInterface = null;
+      if (f === 'selectedInterfaceRange') { this.selectedInterfaceRange = []; this.interfaceRangeMode = false; }
       if (f === 'selectedParserView') this.selectedParserView = null;
       if (f === 'selectedDHCPPool') this.selectedDHCPPool = null;
       if (f === 'selectedTrack') this.selectedTrack = null;
