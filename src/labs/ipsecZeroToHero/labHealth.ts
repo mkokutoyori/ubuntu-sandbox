@@ -33,7 +33,15 @@ const gatewaysReachEachOther = (lab: string): readonly TutorialStep[] => health(
   administrator('passerelle-kermaric', 'PC-KERMARIC', `ping -n 2 ${kermaric.lanGateway}`, [/Received = 2, Lost = 0/]),
   linux('passerelle-ancelin', 'PC-ANCELIN', `ping -c 2 ${ancelin.lanGateway}`, [NO_LOSS]),
   linux('passerelle-brezac', 'SRV-LABO', `ping -c 2 ${brezac.lanGateway}`, [NO_LOSS]),
+]);
+
+const ancelinCannotReachBrezac = (lab: string): readonly TutorialStep[] => health(lab, [
   linux('sans-tunnel', 'PC-ANCELIN', `ping -c 2 ${brezac.server}`, [/100% packet loss/]),
+]);
+
+const ancelinReachesBrezac = (lab: string): readonly TutorialStep[] => health(lab, [
+  linux('tunnel-ancelin-brezac', 'PC-ANCELIN', `ping -c 3 ${brezac.server}`, [/3 packets transmitted, [23] received/]),
+  linux('tunnel-brezac-ancelin', 'SRV-LABO', `ping -c 2 ${ancelin.desk}`, [NO_LOSS]),
 ]);
 
 const kermaricReachesAncelin = (lab: string): readonly TutorialStep[] => health(lab, [
@@ -75,7 +83,7 @@ const workbenchIsReady = (lab: string): readonly TutorialStep[] => health(lab, [
 
 export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '00-depart.json': [...internetWorks('00'), ...gatewaysAreBlank('00')],
-  '01-fin-partie-1.json': [...internetWorks('01'), ...gatewaysReachEachOther('01'), ...kermaricReachesAncelin('01'), ...workbenchIsReady('01')],
-  '02-fin-partie-2.json': [...internetWorks('02'), ...gatewaysReachEachOther('02'), ...kermaricReachesAncelin('02'), ...kermaricReachesTreval('02'), ...theTriangleIsClosed('02'), ...brezacReachesTreval('02'), ...workbenchIsReady('02')],
-  '04-fin-partie-4.json': [...internetWorks('04'), ...gatewaysReachEachOther('04'), ...theFourMillsTalk('04'), ...theTriangleIsClosed('04'), ...brezacReachesTreval('04')],
+  '01-fin-partie-1.json': [...internetWorks('01'), ...gatewaysReachEachOther('01'), ...ancelinCannotReachBrezac('01'), ...kermaricReachesAncelin('01'), ...workbenchIsReady('01')],
+  '02-fin-partie-2.json': [...internetWorks('02'), ...gatewaysReachEachOther('02'), ...ancelinCannotReachBrezac('02'), ...kermaricReachesAncelin('02'), ...kermaricReachesTreval('02'), ...theTriangleIsClosed('02'), ...brezacReachesTreval('02'), ...workbenchIsReady('02')],
+  '04-fin-partie-4.json': [...internetWorks('04'), ...gatewaysReachEachOther('04'), ...theFourMillsTalk('04'), ...ancelinReachesBrezac('04'), ...theTriangleIsClosed('04'), ...brezacReachesTreval('04')],
 };
