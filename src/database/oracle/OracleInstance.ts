@@ -35,6 +35,7 @@ import type { OracleDatabaseConfig } from '../engine/types/DatabaseConfig';
 import { corruptBlockLines, datafileFailure, lostDatafileLines, oracleFailure } from './OracleFailure';
 import type { DamagedBlock } from './storage/DamagedBlocks';
 import { blocksOfRows } from './storage/BlockModel';
+import { TdeKeystore, type KeystoreConfiguration } from './security/TdeKeystore';
 import { FailureRegistry, type FailureFinding } from './diagnostics/FailureRegistry';
 import { defaultOracleConfig } from '../engine/types/DatabaseConfig';
 import { BACKGROUND_PROCESS_DESCRIPTIONS, backgroundProcessCommand, oracleErrorCode, ORACLE_CONFIG, ORACLE_OS_USER, ORACLE_ERRORS, diagnosticHome, genericServerParameterFilePath, missingFileOsLines, oracleError, osErrorLines, parameterFilePath, sessionTraceFileName, TNS_ERRORS } from './OracleConfig';
@@ -726,6 +727,23 @@ export class OracleInstance {
     return this._hostIdentity().hostName;
   }
 
+  readonly keystore = new TdeKeystore({
+    read: (path) => this.readDeviceFile(path),
+    write: (path, content, mode) => this.createDeviceFile(path, content, mode) === null,
+    makeDirectory: (path) => this._deviceDirectoryMaker?.(path) ?? true,
+    now: () => hostNowDate(),
+    configuration: () => this.keystoreConfiguration(),
+  });
+
+  private keystoreConfiguration(): KeystoreConfiguration {
+    const root = String(this.getParameter('wallet_root') ?? '');
+    const managed = /KEYSTORE_CONFIGURATION\s*=\s*FILE/i.test(String(this.getParameter('tde_configuration') ?? ''));
+    if (root !== '') return { directory: `${root}/tde`, displayed: managed ? `${root}/tde/` : '', managed };
+    const written = /^\s*ENCRYPTION_WALLET_LOCATION\s*=[\s\S]*?DIRECTORY\s*=\s*([^)\s]+)\s*\)/im.exec(this.readDeviceFile(`${ORACLE_CONFIG.HOME}/network/admin/sqlnet.ora`) ?? '');
+    const directory = written?.[1] ?? `${ORACLE_CONFIG.BASE}/admin/${this.config.sid}/wallet`;
+    return { directory, displayed: directory, managed: false };
+  }
+
   readonly osAuditTrail = new OsAuditTrail({
     directory: () => String(this.getParameter('audit_file_dest') ?? ORACLE_CONFIG.AUDIT_DIR),
     identity: process => this.auditProcessIdentity(process),
@@ -1058,14 +1076,14 @@ export class OracleInstance {
     return Math.min(this._currentScn, this._lastChangeScn.get(`${schema}.${table}`) ?? this._changeBaselineScn);
   }
 
-  appendRedo(changes: readonly UndoRecord[], scn: number): void {
+  appendRedo(changes: readonly UndoRecord[], scn: number, written: readonly (UndoRecord | SegmentRedo)[] = changes): void {
     const atMs = this._hostClock.nowMs();
     this.noteScnMoment(scn, atMs);
     for (const change of changes) {
       this._lastChangeScn.set(`${change.schema}.${change.table}`, scn);
       for (const row of change.kind === 'update' ? [change.before, change.after] : [change.row]) flattenRowStrings(row);
-      this._redoBuffer.push({ ...change, scn, atMs });
     }
+    for (const change of written) this._redoBuffer.push({ ...change, scn, atMs });
   }
 
   private _loggedSegments: SegmentPlacements | null = null;
@@ -1977,6 +1995,7 @@ export class OracleInstance {
 
   private followStateWithServices(oldState: InstanceState, newState: InstanceState): void {
     if (newState === 'SHUTDOWN') {
+      this.keystore.forgetKeys();
       this.databaseServices.instanceStopped();
       return;
     }

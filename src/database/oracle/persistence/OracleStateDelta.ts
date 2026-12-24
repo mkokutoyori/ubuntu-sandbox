@@ -11,7 +11,10 @@ export type { SchemaObjectKind, SchemaObjectRef };
 import { ROOT_CONTAINER_ID, ROOT_CONTAINER_NAME, type ServiceAttributes } from '../services/DatabaseServiceRegistry';
 import type { ApplicationContextDefinition, ApplicationContextType } from '../security/ApplicationContexts';
 
-import { adoptFields, changedFields, type SavedFields } from './FieldState';
+import type { AwrContents } from '../awr/AwrSnapshotManager';
+import type { ResourceContents } from '../resource/ResourceManager';
+import type { SchedulerContents } from '../scheduler/SchedulerManager';
+import { adoptFields, changedFields, revived, saved, type SavedFields, type SavedValue } from './FieldState';
 
 export interface SchemaObjectState extends SchemaObjectRef {
   ddl: string;
@@ -37,6 +40,9 @@ export interface OracleDelta {
   contexts?: Array<{ namespace: string; schema: string; package: string; type: ApplicationContextType; created: string }>;
   droppedContexts?: string[];
   security?: Readonly<Record<string, SavedFields>>;
+  scheduler?: SavedValue;
+  awr?: SavedValue;
+  resourcePlans?: SavedValue;
 }
 
 interface RoleGrantRow { grantee: string; role: string; adminOption: boolean }
@@ -99,6 +105,7 @@ const accounts: DeltaSection = {
       db.catalog.createUser(reviveUser(u.record));
       if (u.password !== undefined) db.catalog.setPassword(u.record.username, u.password);
     }
+    db.catalog.resumeUserIds();
   },
 };
 
@@ -178,17 +185,25 @@ function replay(db: OracleDatabase, statement: string, subject: string): void {
   }
 }
 
+function writtenObjects(db: OracleDatabase): SchemaObjectRef[] {
+  const enforcing = new Set(db.storage.getSchemas().flatMap((schema) => db.storage.getTableNames(schema)
+    .flatMap((name) => db.storage.getTableMeta(schema, name)?.constraints ?? [])
+    .filter((constraint) => constraint.generated === true && constraint.indexName !== undefined)
+    .map((constraint) => key({ kind: 'INDEX', owner: schema, name: constraint.indexName! }))));
+  return listSchemaObjects(db).filter((ref) => !enforcing.has(key(ref)));
+}
+
 const schemaObjects: DeltaSection = {
   capture(live, factory) {
-    const factoryDdl = new Map(listSchemaObjects(factory).map((ref) => [key(ref), ddlOf(factory, ref)]));
-    const liveRefs = listSchemaObjects(live);
+    const factoryDdl = new Map(writtenObjects(factory).map((ref) => [key(ref), ddlOf(factory, ref)]));
+    const liveRefs = writtenObjects(live);
     const objects: SchemaObjectState[] = [];
     for (const ref of liveRefs) {
       const ddl = ddlOf(live, ref);
       if (ddl !== null && factoryDdl.get(key(ref)) !== ddl) objects.push({ ...ref, ddl });
     }
     const liveKeys = new Set(liveRefs.map(key));
-    const droppedObjects = listSchemaObjects(factory).filter((ref) => !liveKeys.has(key(ref)));
+    const droppedObjects = writtenObjects(factory).filter((ref) => !liveKeys.has(key(ref)));
     return {
       ...(objects.length > 0 ? { objects } : {}),
       ...(droppedObjects.length > 0 ? { droppedObjects } : {}),
@@ -403,7 +418,12 @@ const SECURITY_STORES: readonly SecurityStore[] = [
   { name: 'logins', hostIn: (db) => db.catalog.getSecurityEngine()?.loginTracker, fields: ['attempts'] },
   { name: 'passwords', hostIn: (db) => db.catalog.getSecurityEngine()?.passwords, fields: ['history', 'lastChanged', 'forceExpired', 'expiredAt'] },
   { name: 'networkAcls', hostIn: (db) => db.instance.networkAcls, fields: ['acls', 'assignments', 'sequence'] },
-  { name: 'redaction', hostIn: (db) => db.instance.redaction, fields: ['policies', 'columns'] },
+  {
+    name: 'optimizerStatistics', hostIn: (db) => db.instance.statistics ?? undefined,
+    fields: ['tableStats', 'columnStats', 'histogramBuckets', 'indexStats', 'modifications', 'partitionStats', 'partitionIndexStats', 'partitionColumnStats', 'lockedStatistics', 'columnsUsed'],
+  },
+  { name: 'keystore', hostIn: (db) => db.instance.keystore, fields: ['databaseKeyId'] },
+  { name: 'redaction', hostIn: (db) => db.instance.redaction, fields: ['policies', 'columns', 'expressions'] },
 ];
 
 const security: DeltaSection = {
@@ -426,9 +446,41 @@ const security: DeltaSection = {
   },
 };
 
+const scheduler: DeltaSection = {
+  capture(live) {
+    const contents = live.scheduler.contents();
+    return Object.values(contents).every(held => held.length === 0) ? {} : { scheduler: saved(contents) };
+  },
+  restore(db, delta) {
+    if (delta.scheduler !== undefined) db.scheduler.adoptContents(revived(delta.scheduler) as SchedulerContents);
+  },
+};
+
+const workloadRepository: DeltaSection = {
+  capture(live) {
+    const contents = live.instance.awrManager.contents();
+    return contents === null ? {} : { awr: saved(contents) };
+  },
+  restore(db, delta) {
+    if (delta.awr !== undefined) db.instance.awrManager.adoptContents(revived(delta.awr) as AwrContents);
+  },
+};
+
+const resourcePlans: DeltaSection = {
+  capture(live, factory) {
+    const contents = saved(live.instance.resourceManager.contents());
+    return sig(contents) === sig(saved(factory.instance.resourceManager.contents())) ? {} : { resourcePlans: contents };
+  },
+  restore(db, delta) {
+    if (delta.resourcePlans !== undefined) db.instance.resourceManager.adoptContents(revived(delta.resourcePlans) as ResourceContents);
+  },
+};
+
 const SECTIONS: readonly DeltaSection[] = [
-  profiles, roles, accounts, tablespaces, quotas, tables, schemaObjects, grants, parameters, services, contexts, security,
+  profiles, roles, accounts, tablespaces, quotas, tables, schemaObjects, grants, parameters, services, contexts, security, scheduler, workloadRepository, resourcePlans,
 ];
+
+const LAST_STORAGE_SECTION = tables;
 
 export function captureOracleDelta(live: OracleDatabase, factory: OracleDatabase): OracleDelta | null {
   const delta = Object.assign({}, ...SECTIONS.map((s) => s.capture(live, factory))) as OracleDelta;
@@ -439,8 +491,11 @@ export function captureOracleDelta(live: OracleDatabase, factory: OracleDatabase
   return empty ? null : delta;
 }
 
-export function restoreOracleDelta(db: OracleDatabase, delta: OracleDelta): void {
+export function restoreOracleDelta(db: OracleDatabase, delta: OracleDelta, storageRestored: () => void = () => undefined): void {
   db.instance.systemTriggers.withoutFiring(() => {
-    for (const section of SECTIONS) section.restore(db, delta);
+    for (const section of SECTIONS) {
+      section.restore(db, delta);
+      if (section === LAST_STORAGE_SECTION) storageRestored();
+    }
   });
 }

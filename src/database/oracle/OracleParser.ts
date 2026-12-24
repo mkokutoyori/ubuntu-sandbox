@@ -335,6 +335,8 @@ export class OracleParser extends BaseParser {
     let tag: string | undefined;
     let backupId: string | undefined;
     let withBackup = false;
+    let newPassword: string | undefined;
+    let forceKeystore = false;
 
     const peek = (): string => this.current().value.toUpperCase();
 
@@ -343,12 +345,12 @@ export class OracleParser extends BaseParser {
         this.expectKeyword('KEYSTORE');
         this.expectKeyword('FROM');
         this.expectKeyword('KEYSTORE');
-        location = this.expectIdentifierOrString();
+        if (this.check(TokenType.STRING_LITERAL)) location = this.expectIdentifierOrString();
         operation = 'CREATE_AUTO_LOGIN_KEYSTORE';
       } else {
         this.matchKeyword('LOCAL');
         this.expectKeyword('KEYSTORE');
-        location = this.expectIdentifierOrString();
+        if (this.check(TokenType.STRING_LITERAL)) location = this.expectIdentifierOrString();
         operation = 'CREATE_KEYSTORE';
       }
     } else if (this.matchKeyword('SET')) {
@@ -363,6 +365,10 @@ export class OracleParser extends BaseParser {
           tag = this.expectIdentifierOrString();
         }
       }
+    } else if (this.matchKeyword('ALTER')) {
+      this.expectKeyword('KEYSTORE');
+      this.expectKeyword('PASSWORD');
+      operation = 'ALTER_PASSWORD';
     } else if (this.matchKeyword('BACKUP')) {
       this.expectKeyword('KEYSTORE');
       operation = 'BACKUP_KEYSTORE';
@@ -384,6 +390,8 @@ export class OracleParser extends BaseParser {
       if (this.matchKeyword('IDENTIFIED')) {
         this.expectKeyword('BY');
         password = this.expectIdentifierOrString();
+      } else if (this.matchKeyword('SET')) {
+        newPassword = this.expectIdentifierOrString();
       } else if (this.matchKeyword('TO')) {
         toLocation = this.expectIdentifierOrString();
       } else if (this.matchKeyword('WITH')) {
@@ -393,8 +401,10 @@ export class OracleParser extends BaseParser {
         // Some variants place USING here (CREATE AUTO_LOGIN ... USING tag).
         if (peek() === 'TAG') { this.advance(); tag = this.expectIdentifierOrString(); }
         else backupId = this.expectIdentifierOrString();
-      } else if (this.matchKeyword('FORCE') || this.matchKeyword('KEYSTORE')
-                 || this.matchKeyword('CONTAINER')) {
+      } else if (this.matchKeyword('FORCE')) {
+        this.expectKeyword('KEYSTORE');
+        forceKeystore = true;
+      } else if (this.matchKeyword('CONTAINER')) {
         // Tolerated keyword chatter — consume the value if any.
         if (peek() === '=') this.advance();
         if (this.check(TokenType.IDENTIFIER) || this.check(TokenType.STRING_LITERAL)) this.advance();
@@ -406,7 +416,7 @@ export class OracleParser extends BaseParser {
 
     return {
       type: 'AdministerKeyManagementStatement', position: pos,
-      operation, location, toLocation, password, tag, backupId, withBackup,
+      operation, location, toLocation, password, newPassword, forceKeystore, tag, backupId, withBackup,
     };
   }
 
@@ -949,9 +959,9 @@ export class OracleParser extends BaseParser {
     if (this.matchKeyword('COALESCE')) return { kind: 'COALESCE' };
     if (this.matchKeyword('ENCRYPTION')) {
       if (!this.matchKeyword('ONLINE')) this.matchKeyword('OFFLINE');
-      if (this.matchKeyword('USING')) readQuoted();
-      this.matchKeyword('ENCRYPT');
-      return { kind: 'ENCRYPT' };
+      const algorithm = this.matchKeyword('USING') ? this.parseEncryptionAlgorithm() : undefined;
+      const verb = this.matchWord('DECRYPT') ? 'DECRYPT' : this.matchWord('REKEY') ? 'REKEY' : (this.matchWord('ENCRYPT'), 'ENCRYPT');
+      return { kind: 'ENCRYPTION', verb, algorithm };
     }
     if (this.checkKeyword('DEFAULT')) {
       while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
@@ -1311,6 +1321,7 @@ export class OracleParser extends BaseParser {
     let segmentSpaceManagement: 'AUTO' | 'MANUAL' | undefined;
     let allocationType: 'SYSTEM' | 'UNIFORM' | 'USER' | undefined;
     let encrypted: boolean | undefined;
+    let encryptionAlgorithm: import('../engine/parser/ASTNode').EncryptionAlgorithmName | undefined;
     let blockSize: string | undefined;
     let uniformSize: string | undefined;
     let safety = 200;
@@ -1340,7 +1351,7 @@ export class OracleParser extends BaseParser {
       }
       if (this.matchKeyword('ENCRYPTION')) {
         encrypted = true;
-        // USING 'algorithm' DEFAULT STORAGE (ENCRYPT) — swallow.
+        if (this.matchKeyword('USING')) encryptionAlgorithm = this.parseEncryptionAlgorithm();
         while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF) && !this.checkKeyword('LOGGING') && !this.checkKeyword('NOLOGGING')) {
           this.advance();
         }
@@ -1354,7 +1365,7 @@ export class OracleParser extends BaseParser {
       type: 'CreateTablespaceStatement', position: pos,
       name, temporary: temporary || undefined, undo: undo || undefined,
       datafile, size, autoextend, ...(moreDatafiles.length > 0 ? { moreDatafiles } : {}), ...(uniformSize === undefined ? {} : { uniformSize }),
-      logging, extentManagement, segmentSpaceManagement, allocationType, encrypted, bigfile, blockSize,
+      logging, extentManagement, segmentSpaceManagement, allocationType, encrypted, encryptionAlgorithm, bigfile, blockSize,
     };
   }
 

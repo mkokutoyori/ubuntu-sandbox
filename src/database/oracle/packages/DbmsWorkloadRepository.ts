@@ -14,6 +14,20 @@
 
 import { builtinPackageRegistry, type IPackageRoutine, type PackageCallContext } from './PackageRegistry';
 import type { AwrSnapshotManager } from '../awr/AwrSnapshotManager';
+import { OracleError } from '../../engine/types/DatabaseError';
+import { withinPackage } from './packageFailure';
+
+const PACKAGE = 'DBMS_WORKLOAD_REPOSITORY';
+
+function withStack(lines: readonly number[], run: () => void): null {
+  try {
+    run();
+  } catch (error) {
+    if (!(error instanceof OracleError)) throw error;
+    throw new OracleError(Number(error.code.replace('ORA-', '')), [error.message.replace(/^ORA-\d+:\s*/, ''), ...lines.map(line => withinPackage(PACKAGE, line))].join('\n'));
+  }
+  return null;
+}
 
 function manager(ctx: PackageCallContext): AwrSnapshotManager | null {
   return ctx.services.awr ?? null;
@@ -21,6 +35,7 @@ function manager(ctx: PackageCallContext): AwrSnapshotManager | null {
 
 class CreateSnapshot implements IPackageRoutine {
   readonly fullName = 'DBMS_WORKLOAD_REPOSITORY.CREATE_SNAPSHOT';
+  readonly parameters = ['FLUSH_LEVEL', 'DBID', 'SOURCE_NAME'];
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const mgr = manager(ctx);
     if (!mgr) return null;
@@ -32,6 +47,7 @@ class CreateSnapshot implements IPackageRoutine {
 
 class DropSnapshotRange implements IPackageRoutine {
   readonly fullName = 'DBMS_WORKLOAD_REPOSITORY.DROP_SNAPSHOT_RANGE';
+  readonly parameters = ['LOW_SNAP_ID', 'HIGH_SNAP_ID', 'DBID'];
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const mgr = manager(ctx);
     if (!mgr) return null;
@@ -44,18 +60,34 @@ class DropSnapshotRange implements IPackageRoutine {
 
 class ModifySnapshotSettings implements IPackageRoutine {
   readonly fullName = 'DBMS_WORKLOAD_REPOSITORY.MODIFY_SNAPSHOT_SETTINGS';
+  readonly parameters = ['RETENTION', 'INTERVAL', 'TOPNSQL', 'DBID'];
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const mgr = manager(ctx);
     if (!mgr) return null;
     const retention = args[0] ? parseInt(args[0], 10) : undefined;
     const interval  = args[1] ? parseInt(args[1], 10) : undefined;
     const topnsql   = args[2] ? parseInt(args[2], 10) : undefined;
-    mgr.modifySettings({
+    return withStack([213, 265], () => mgr.modifySettings({
       ...(retention !== undefined ? { retentionMinutes: retention } : {}),
       ...(interval !== undefined  ? { intervalMinutes: interval } : {}),
       ...(topnsql !== undefined   ? { topnSql: topnsql } : {}),
-    });
-    return 'Snapshot settings modified';
+    }));
+  }
+}
+
+class CreateBaseline implements IPackageRoutine {
+  readonly fullName = 'DBMS_WORKLOAD_REPOSITORY.CREATE_BASELINE';
+  readonly parameters = ['START_SNAP_ID', 'END_SNAP_ID', 'BASELINE_NAME', 'DBID', 'EXPIRATION'];
+  invoke([start, end, name]: string[], ctx: PackageCallContext): string | null {
+    return withStack([362, 400], () => manager(ctx)?.createBaseline(Number(start), Number(end), name));
+  }
+}
+
+class DropBaseline implements IPackageRoutine {
+  readonly fullName = 'DBMS_WORKLOAD_REPOSITORY.DROP_BASELINE';
+  readonly parameters = ['BASELINE_NAME', 'CASCADE', 'DBID'];
+  invoke([name]: string[], ctx: PackageCallContext): string | null {
+    return withStack([1054], () => manager(ctx)?.dropBaseline(name));
   }
 }
 
@@ -64,5 +96,7 @@ export class DbmsWorkloadRepository {
     builtinPackageRegistry.register(new CreateSnapshot());
     builtinPackageRegistry.register(new DropSnapshotRange());
     builtinPackageRegistry.register(new ModifySnapshotSettings());
+    builtinPackageRegistry.register(new CreateBaseline());
+    builtinPackageRegistry.register(new DropBaseline());
   }
 }

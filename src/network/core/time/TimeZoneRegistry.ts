@@ -32,8 +32,21 @@ function formatterFor(zone: TimeZone): Intl.DateTimeFormat {
 
 const lastParts = new Map<string, { second: number; parts: LocalParts }>();
 
+const YEAR_1900_MS = Date.UTC(1900, 0, 1);
+const YEAR_10000_MS = Date.UTC(10_000, 0, 1);
+
+function universalPartsAt(atMs: number): LocalParts {
+  const at = new Date(atMs);
+  return {
+    year: at.getUTCFullYear(), month: at.getUTCMonth() + 1, day: at.getUTCDate(),
+    hour: at.getUTCHours(), minute: at.getUTCMinutes(), second: at.getUTCSeconds(), weekday: at.getUTCDay(),
+  };
+}
+
 export function partsAt(zone: TimeZone, atMs: number): LocalParts {
   if (zone.rule !== null) return partsAt(TimeZone.UTC, atMs + zone.rule.offsetSecondsAt(atMs) * 1000);
+
+  if (zone.name === 'UTC' && atMs >= YEAR_1900_MS && atMs < YEAR_10000_MS) return universalPartsAt(atMs);
 
   const second = Math.floor(atMs / 1000);
   const remembered = lastParts.get(zone.name);

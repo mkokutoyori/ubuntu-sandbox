@@ -2,7 +2,7 @@ import type { OracleDatabase } from '../OracleDatabase';
 import type { OracleExecutor } from '../OracleExecutor';
 import type { RelationCatalog } from './ErrorPosition';
 
-export interface DescribedColumn { name: string; nullable: boolean; type: string; precision?: number; scale?: number; charSemantics?: boolean }
+export interface DescribedColumn { name: string; nullable: boolean; type: string; precision?: number; scale?: number; charSemantics?: boolean; encrypted?: boolean }
 
 export function relationColumns(db: OracleDatabase, executor: OracleExecutor | null, schema: string, name: string): DescribedColumn[] | null {
   const tableMeta = db.storage.getTableMeta(schema, name);
@@ -14,6 +14,7 @@ export function relationColumns(db: OracleDatabase, executor: OracleExecutor | n
       precision: c.dataType.precision,
       scale: c.dataType.scale,
       charSemantics: c.dataType.charSemantics,
+      ...(c.encryption === undefined ? {} : { encrypted: true }),
     }));
   }
   if (!db.storage.getViewMeta(schema, name) || executor === null) return null;

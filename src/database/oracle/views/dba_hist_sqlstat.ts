@@ -1,46 +1,26 @@
-/**
- * DBA_HIST_SQLSTAT — historical per-SQL execution stats per snapshot.
- */
-
-
-
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
-import { hostNowMs } from '../time/OracleHostClock';
+import { SQL_COUNTERS, type SqlCounters } from '../awr/AwrSnapshot';
+
+const COUNTER_COLUMN: Record<keyof SqlCounters, string> = {
+  executions: 'EXECUTIONS', parseCalls: 'PARSE_CALLS', elapsedMicros: 'ELAPSED_TIME', cpuMicros: 'CPU_TIME',
+  bufferGets: 'BUFFER_GETS', diskReads: 'DISK_READS', rowsProcessed: 'ROWS_PROCESSED',
+};
 
 registerView({
   name: 'DBA_HIST_SQLSTAT',
   comment: 'Historical SQL execution stats',
-  query({ runtime }) {
-    const now = hostNowMs();
-    const elapsedHours = Math.max(1, Math.floor((now - runtime.startedAt) / 3_600_000));
-    const buckets = Math.min(elapsedHours, 50);
-    const rows: (string | number)[][] = [];
-    const sqlValues = [...runtime.sqlCache.values()];
-    for (let b = 0; b < buckets; b++) {
-      const snapId = elapsedHours - b;
-      sqlValues.forEach(s => {
-        rows.push([
-          snapId, s.sqlId, 0,
-          s.executions, s.elapsedMicros, s.cpuMicros,
-          s.bufferGets, s.diskReads, s.rowsProcessed,
-        ]);
-      });
-    }
+  query({ instance }) {
     return queryResult(
       [
-        col.num('SNAP_ID'),
-        col.str('SQL_ID', 13),
-        col.num('PLAN_HASH_VALUE'),
-        col.num('EXECUTIONS_DELTA'),
-        col.num('ELAPSED_TIME_DELTA'),
-        col.num('CPU_TIME_DELTA'),
-        col.num('BUFFER_GETS_DELTA'),
-        col.num('DISK_READS_DELTA'),
-        col.num('ROWS_PROCESSED_DELTA'),
+        col.num('SNAP_ID'), col.num('DBID'), col.num('INSTANCE_NUMBER'), col.str('SQL_ID', 13), col.str('MODULE', 64), col.str('ACTION', 64), col.str('PARSING_SCHEMA_NAME', 128),
+        ...SQL_COUNTERS.flatMap(name => [col.num(`${COUNTER_COLUMN[name]}_TOTAL`), col.num(`${COUNTER_COLUMN[name]}_DELTA`)]),
       ],
-      rows
+      instance.awrManager.getSnapshots().flatMap(snapshot => snapshot.sqlStats.map(sql => [
+        snapshot.snapId, instance.getDbId(), snapshot.instanceNumber, sql.sqlId, sql.module, sql.action, sql.parsingSchema,
+        ...SQL_COUNTERS.flatMap(name => [sql.total[name], sql.delta[name]]),
+      ])),
     );
   },
 });

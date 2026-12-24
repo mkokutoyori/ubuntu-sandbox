@@ -10,7 +10,7 @@ describe('Linux processes are backed by the rich OSProcess model', () => {
     expect(live).toBeInstanceOf(OSProcess);
     const rich = live as unknown as OSProcess;
     expect(rich.euid).toBe(0);
-    expect(rich.rlimits).toBeDefined();
+    expect(live.rlimits.get('nofile')).toEqual({ soft: 1024, hard: 1_048_576 });
     expect(typeof rich.numThreads).toBe('number');
     expect(Array.isArray(rich.openFiles)).toBe(true);
   });

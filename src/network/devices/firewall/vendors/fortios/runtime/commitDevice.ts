@@ -595,6 +595,9 @@ export function buildCommitDevice(
       applyLogRolling(policy) {
         fw.getLogRoller().apply(policy);
       },
+      silenceLogEvents(subtypes) {
+        fw.getLogStore().silenceEvents(subtypes);
+      },
       applyLogSettings(patch) {
         fw.getLogSettings().apply(patch);
       },

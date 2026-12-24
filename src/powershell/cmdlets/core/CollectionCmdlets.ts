@@ -13,11 +13,13 @@ import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import { isScriptBlockValue, type PSScriptBlock } from '@/powershell/parser/PSASTNode';
-import { psValueToString } from '@/powershell/runtime/PSExpansion';
+import { psValueToString, withTypeName } from '@/powershell/runtime/PSExpansion';
+import { asHashtable } from '@/powershell/runtime/PSHashtable';
+import { PSRuntimeError } from '@/powershell/runtime/PSRuntimeError';
 import { languageEquals } from '@/powershell/runtime/semantics/PSCompare';
 import { describeScalarType } from '@/powershell/runtime/semantics/PSTypes';
 import { hasWildcard, wildcardMatches, wildcardToRegex } from '@/powershell/runtime/PSWildcard';
-import { formatTable as renderTable, formatList as renderList, type PSObject } from '@/network/devices/windows/PSPipeline';
+import { GROUP_INFO_NO_ELEMENT_TYPE, GROUP_INFO_TYPE, formatTable as renderTable, formatList as renderList, type PSObject } from '@/network/devices/windows/PSPipeline';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { parentPathOf } from '@/network/devices/windows/windowsPath';
 
@@ -370,12 +372,28 @@ export class SelectObjectCmdlet implements ICmdlet {
 
 // ─── Sort-Object ──────────────────────────────────────────────────────────
 
-function compareSortKeys(left: PSValue, right: PSValue, ignoreCase: boolean): number {
-  const leftNumber = Number(left), rightNumber = Number(right);
-  const numeric = !isNaN(leftNumber) && !isNaN(rightNumber) && left !== null && left !== '' && right !== null && right !== '';
-  if (numeric) return leftNumber - rightNumber;
-  const leftText = String(left ?? ''), rightText = String(right ?? '');
-  return ignoreCase ? leftText.toLowerCase().localeCompare(rightText.toLowerCase()) : leftText.localeCompare(rightText);
+function keyOfItem(ctx: CmdletContext, item: PSValue, keyArg: PSValue): PSValue {
+  if (keyArg === null || keyArg === undefined) return item;
+  if (typeof keyArg === 'object' && (keyArg as Record<string, unknown>).type === 'ScriptBlock') {
+    return ctx.invokeBlock(keyArg as PSScriptBlock, item);
+  }
+  const prop = psValueToString(keyArg);
+  if (item !== null && typeof item === 'object' && !Array.isArray(item)) {
+    const rec = item as Record<string, PSValue>;
+    const k = Object.keys(rec).find(x => x.toLowerCase() === prop.toLowerCase());
+    return k !== undefined ? rec[k] : null;
+  }
+  if (typeof item === 'string' && prop.toLowerCase() === 'length') return item.length;
+  if (Array.isArray(item) && (prop.toLowerCase() === 'length' || prop.toLowerCase() === 'count')) return (item as PSValue[]).length;
+  return item;
+}
+
+function compareKeys(first: PSValue, second: PSValue, ignoreCase: boolean): number {
+  const a = Number(first), b = Number(second);
+  const numeric = !isNaN(a) && !isNaN(b) && first !== null && first !== '' && second !== null && second !== '';
+  if (numeric) return a - b;
+  const left = String(first ?? ''), right = String(second ?? '');
+  return ignoreCase ? left.toLowerCase().localeCompare(right.toLowerCase()) : left.localeCompare(right);
 }
 
 export class SortObjectCmdlet implements ICmdlet {
@@ -397,29 +415,13 @@ export class SortObjectCmdlet implements ICmdlet {
       : (ctx.positional.length ? flattenProps(ctx.positional) : []);
     const keyArgs: PSValue[] = keysRaw.length ? keysRaw : [null];
 
-    const keyVal = (item: PSValue, keyArg: PSValue): PSValue => {
-      if (keyArg === null || keyArg === undefined) return item;
-      if (typeof keyArg === 'object' && (keyArg as Record<string, unknown>).type === 'ScriptBlock') {
-        return ctx.invokeBlock(keyArg as PSScriptBlock, item);
-      }
-      const prop = psValueToString(keyArg);
-      if (item !== null && typeof item === 'object' && !Array.isArray(item)) {
-        const rec = item as Record<string, PSValue>;
-        const k = Object.keys(rec).find(x => x.toLowerCase() === prop.toLowerCase());
-        return k !== undefined ? rec[k] : null;
-      }
-      if (typeof item === 'string' && prop.toLowerCase() === 'length') return item.length;
-      if (Array.isArray(item) && (prop.toLowerCase() === 'length' || prop.toLowerCase() === 'count'))
-        return (item as PSValue[]).length;
-      return item;
-    };
 
     // Stable multi-key sort (PowerShell's Sort-Object is stable).
     const sorted = input
       .map((v, i) => [v, i] as [PSValue, number])
       .sort(([a, ia], [b, ib]) => {
         for (const ka of keyArgs) {
-          const c = compareSortKeys(keyVal(a, ka), keyVal(b, ka), ci);
+          const c = compareKeys(keyOfItem(ctx, a, ka), keyOfItem(ctx, b, ka), ci);
           if (c !== 0) return desc ? -c : c;
         }
         return ia - ib; // stable
@@ -430,7 +432,7 @@ export class SortObjectCmdlet implements ICmdlet {
     if (uniq) {
       const seen = new Set<string>();
       result = sorted.filter(item => {
-        const joined = keyArgs.map(k => psValueToString(keyVal(item, k))).join(GROUP_KEY_DELIMITER);
+        const joined = keyArgs.map(k => psValueToString(keyOfItem(ctx, item, k))).join(GROUP_KEY_DELIMITER);
         const key = ci ? joined.toLowerCase() : joined;
         if (seen.has(key)) return false;
         seen.add(key);
@@ -490,44 +492,75 @@ export class MeasureObjectCmdlet implements ICmdlet {
 
 // ─── Group-Object ─────────────────────────────────────────────────────────
 
+interface KeyedGroup {
+  readonly keys: readonly PSValue[];
+  readonly members: PSValue[];
+}
+
+function keyType(value: PSValue): string | null {
+  return value === null || value === undefined ? null : describeScalarType(value)?.fullName ?? typeof value;
+}
+
+function haveOneTypePerKey(groups: readonly KeyedGroup[]): boolean {
+  return (groups[0]?.keys ?? []).every((_, index) => {
+    const types = new Set(groups.map(group => keyType(group.keys[index])).filter(type => type !== null));
+    return types.size <= 1;
+  });
+}
+
 export class GroupObjectCmdlet implements ICmdlet {
   readonly name = 'group-object';
+  readonly displayName = 'Group-Object';
   readonly parameters = ['Property', 'InputObject', 'NoElement', 'AsHashTable', 'AsString', 'CaseSensitive', 'Culture'] as const;
   readonly aliases = ['group'] as const;
 
   execute(ctx: CmdletContext): PSValue {
-    const input = toArray(ctx.pipeInput);
-    const noElement = isTruthy(ctx.named['noelement'] ?? false);
-
-    const keyArg = ctx.named['property'] ?? ctx.positional[0];
-    const sb = isScriptBlockValue(keyArg) ? (keyArg as PSScriptBlock) : null;
-    const props = sb ? [] : stringArgs(ctx.positional, ctx.named, 'property');
-
-    const ignoreCase = !isTruthy(ctx.named['casesensitive'] ?? false);
-    const keysOf = (item: PSValue): PSValue[] => {
-      if (sb) return [ctx.invokeBlock(sb, item)];
-      if (props.length === 0) return [item];
-      const rec = item as Record<string, PSValue>;
-      return props.map(p => {
-        const k = Object.keys(rec).find(x => x.toLowerCase() === p.toLowerCase());
-        return k ? rec[k] : null;
-      });
-    };
-    const compare = (left: PSValue[], right: PSValue[]): number =>
-      left.map((key, index) => compareSortKeys(key, right[index], ignoreCase)).find(order => order !== 0) ?? 0;
-
-    const groups: { readonly keys: PSValue[]; readonly members: PSValue[] }[] = [];
-    for (const entry of input.map(item => ({ item, keys: keysOf(item) })).sort((a, b) => compare(a.keys, b.keys))) {
-      const last = groups[groups.length - 1];
-      if (last && compare(last.keys, entry.keys) === 0) last.members.push(entry.item);
-      else groups.push({ keys: entry.keys, members: [entry.item] });
+    const input = toArray(ctx.pipeInput ?? ctx.named['inputobject']).filter(item => item !== null && item !== undefined);
+    const keyArgs = flattenProps(ctx.named['property'] !== undefined ? toArray(ctx.named['property']) : ctx.positional);
+    const asHashtableWanted = isTruthy(ctx.named['ashashtable'] ?? false);
+    const asString = isTruthy(ctx.named['asstring'] ?? false);
+    if (input.length === 0) return [];
+    if (asString && !asHashtableWanted) {
+      throw new PSRuntimeError('The command cannot be run because the AsString parameter requires that you specify the AsHashtable parameter.', 'System.ArgumentException');
+    }
+    if (asHashtableWanted && !asString && keyArgs.length > 1) {
+      throw new PSRuntimeError('The command cannot be run because using the AsHashTable parameter with more than one property requires adding the AsString parameter.', 'System.ArgumentException');
     }
 
-    return groups.map(({ keys, members }) => {
-      const obj: Record<string, PSValue> = { Name: keys.map(psValueToString).join(', '), Count: members.length };
-      if (!noElement) obj['Group'] = members;
-      return obj;
-    });
+    const groups = this.grouped(ctx, input, keyArgs.length === 0 ? [null] : keyArgs, !isTruthy(ctx.named['casesensitive'] ?? false));
+    const nameOf = (group: KeyedGroup): string => group.keys.map(psValueToString).join(', ');
+    if (asHashtableWanted) return asHashtable(Object.fromEntries(groups.map(group => [nameOf(group), group.members]))) as PSValue;
+
+    const noElement = isTruthy(ctx.named['noelement'] ?? false);
+    return groups.map(group => withTypeName({
+      Values: [...group.keys], Count: group.members.length, Group: noElement ? [] : group.members, Name: nameOf(group),
+    }, noElement ? GROUP_INFO_NO_ELEMENT_TYPE : GROUP_INFO_TYPE));
+  }
+
+  private grouped(ctx: CmdletContext, input: readonly PSValue[], keyArgs: readonly PSValue[], ignoreCase: boolean): KeyedGroup[] {
+    const compare = (a: KeyedGroup, b: KeyedGroup): number => {
+      for (let index = 0; index < a.keys.length; index++) {
+        const order = compareKeys(a.keys[index], b.keys[index], ignoreCase);
+        if (order !== 0) return order;
+      }
+      return 0;
+    };
+    const groups: KeyedGroup[] = [];
+    const byText = new Map<string, KeyedGroup>();
+    for (const item of input) {
+      const keys = keyArgs.map(keyArg => keyOfItem(ctx, item, keyArg));
+      const joined = keys.map(psValueToString).join(GROUP_KEY_DELIMITER);
+      const text = ignoreCase ? joined.toLowerCase() : joined;
+      const known = byText.get(text);
+      if (known !== undefined) {
+        known.members.push(item);
+        continue;
+      }
+      const group: KeyedGroup = { keys, members: [item] };
+      groups.push(group);
+      byText.set(text, group);
+    }
+    return haveOneTypePerKey(groups) ? groups.sort(compare) : groups;
   }
 }
 

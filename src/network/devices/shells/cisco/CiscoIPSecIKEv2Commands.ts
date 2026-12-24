@@ -11,6 +11,7 @@
 
 import { CommandTrie } from '../CommandTrie';
 import type { CiscoShellContext } from './CiscoConfigCommands';
+import { IOS_DPD_RETRIES } from './CiscoIPSecIKEv1Commands';
 import type { CommandSpec } from '@/cli/CommandTable';
 import type { ArgumentSpec } from '@/cli/ArgumentTypes';
 import type { AdapterKeyword } from '@/cli/commands/trieAdapter';
@@ -65,9 +66,13 @@ export function ikev2GlobalSpecs(ctx: CiscoShellContext): CommandSpec[] {
             { keyword: 'periodic', description: 'Send DPD at the configured interval' },
           ],
         }],
-      description: 'Global IKEv2 DPD interval / retry',
+      description: 'Global IKEv2 DPD interval / retry', undoOmitsArguments: true, undoDescription: 'Disable IKEv2 DPD',
+      undo: () => { eng(ctx).setIkev2GlobalDpd(null); return ''; },
       run: (_session, args) => {
-        eng(ctx).setIkev2GlobalDpd(Number(args.interval), Number(args.retry), args.mode.toLowerCase());
+        eng(ctx).setIkev2GlobalDpd({
+          interval: Number(args.interval), retryInterval: Number(args.retry), retries: IOS_DPD_RETRIES,
+          mode: args.mode.toLowerCase() === 'on-demand' ? 'on-demand' : 'periodic',
+        });
         return '';
       },
     },
@@ -208,7 +213,7 @@ export function buildIKEv2ProposalCommands(trie: CommandTrie, ctx: CiscoShellCon
   trie.registerGreedy('prf', 'Set pseudo-random function', (args) => {
     const name = ctx.getSelectedIKEv2Proposal();
     if (!name) return '';
-    const prop = eng(ctx).getOrCreateIKEv2Proposal(name) as unknown as Record<string, unknown>;
+    const prop = eng(ctx).getOrCreateIKEv2Proposal(name);
     prop.prf = args.map((a: string) => a.toLowerCase());
     return '';
   });
@@ -222,7 +227,16 @@ export function buildIKEv2PolicyCommands(trie: CommandTrie, ctx: CiscoShellConte
     const priority = ctx.getSelectedIKEv2Policy();
     if (priority === null) return '% No IKEv2 policy selected';
     const pol = eng(ctx).getOrCreateIKEv2Policy(priority);
-    pol.proposalNames.push(...args);
+    pol.proposalNames.push(...args.filter((name) => !pol.proposalNames.includes(name)));
+    return '';
+  });
+
+  trie.registerGreedy('no proposal', 'Remove an IKEv2 proposal from the policy', (args) => {
+    const priority = ctx.getSelectedIKEv2Policy();
+    if (priority === null) return '% No IKEv2 policy selected';
+    if (args.length < 1) return '% Incomplete command.';
+    const pol = eng(ctx).getOrCreateIKEv2Policy(priority);
+    pol.proposalNames = pol.proposalNames.filter((name) => !args.includes(name));
     return '';
   });
 
@@ -358,8 +372,9 @@ export function buildIKEv2ProfileCommands(trie: CommandTrie, ctx: CiscoShellCont
     const prof = eng(ctx).getOrCreateIKEv2Profile(name);
     prof.dpd = {
       interval: parseInt(args[0] ?? '10', 10),
-      retry: parseInt(args[1] ?? '2', 10),
-      mode: args[2] ?? 'periodic',
+      retryInterval: parseInt(args[1] ?? '2', 10),
+      retries: IOS_DPD_RETRIES,
+      mode: args[2]?.toLowerCase() === 'on-demand' ? 'on-demand' : 'periodic',
     };
     return '';
   });
@@ -514,6 +529,7 @@ export function ikev2PolicySpecs(ctx: CiscoShellContext): CommandSpec[] {
       buildIKEv2PolicyCommands(collector as unknown as CommandTrie, ctx),
     {
       modes: ['config-ikev2-policy'], minPrivilege: 15,
+      undoFromNegatedPaths: true,
       argumentFor: (path) => IKEV2_POLICY_ARGUMENTS[path],
     },
   );

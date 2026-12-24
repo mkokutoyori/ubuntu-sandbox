@@ -11,6 +11,7 @@ import { storedValueLength } from '../storage/BlockModel';
 import { filterMatches, type ObjectFilter, type TableQuery } from './DataPumpFilters';
 import { collectDumpObjects, type DumpObject } from './DumpObjects';
 import { DataPumpImport, type DataObjectRenderer, type ImportReport } from './DataPumpImport';
+import type { SealedPart } from './DumpSealing';
 import type { ObjectPath } from './objectPaths';
 
 /** Serialized cell — Dates need an explicit envelope to survive JSON. */
@@ -67,6 +68,7 @@ export interface DataPumpDump {
   users?: DumpUserEntry[];
   objects?: DumpObject[];
   source?: { databaseName: string; scn: number };
+  sealed?: SealedPart;
 }
 
 export interface TransferFilters {

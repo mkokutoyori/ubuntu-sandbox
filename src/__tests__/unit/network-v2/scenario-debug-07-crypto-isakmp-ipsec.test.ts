@@ -75,7 +75,7 @@ describe('Scénario 7 (debug) — debug crypto isakmp / debug crypto ipsec', () 
       'enable', 'configure terminal',
       `interface ${wan}`, `ip address ${wanIp} 255.255.255.0`, 'no shutdown', 'exit',
       `interface ${lan}`, `ip address ${lanIp} 255.255.255.0`, 'no shutdown', 'exit',
-      'crypto isakmp policy 10',
+      'crypto logging session', 'crypto isakmp policy 10',
       `encryption ${chiffrement}`, `hash ${hachage}`, 'authentication pre-share',
       `group ${groupe}`, 'lifetime 86400', 'exit',
       `crypto isakmp key Mandeng2025 address ${peer}`,
@@ -129,7 +129,7 @@ describe('Scénario 7 (debug) — debug crypto isakmp / debug crypto ipsec', () 
     it('`show crypto isakmp sa` expose l\'en-tête IOS et l\'absence de SA', async () => {
       const out = await run('show crypto isakmp sa');
       expect(out).toMatch(/dst\s+src\s+state\s+conn-id\s+status/);
-      expect(out).toMatch(/no IKEv1 SAs|MM_NO_STATE/);
+      expect(out).not.toMatch(/QM_IDLE|ACTIVE/);
     });
 
     it('`show crypto ipsec sa` ne montre aucune SA IPsec', async () => {
@@ -156,26 +156,36 @@ describe('Scénario 7 (debug) — debug crypto isakmp / debug crypto ipsec', () 
   });
 
   describe('mismatch de politique Phase 1', () => {
+    const kribiInitiates = () => pingOnSimulatedClock(pcKribi, 'ping -c 2 -W 1 192.168.10.101');
+
     it('`debug crypto isakmp` devrait tracer la vérification des transformes', async () => {
       await run('debug crypto isakmp');
-      await traficInteressant();
+      await kribiInitiates();
 
       expect(lignes.some((l) => /Checking ISAKMP transform 1 against priority 10 policy/i.test(l))).toBe(true);
     }, LONG);
 
     it('le mismatch devrait produire `atts are NOT acceptable`', async () => {
       await run('debug crypto isakmp');
-      await traficInteressant();
+      await kribiInitiates();
 
       expect(lignes.some((l) => /atts are NOT acceptable/i.test(l))).toBe(true);
     }, LONG);
 
     it('le mismatch devrait produire `no offers accepted!` et `phase 1 SA policy not acceptable!`', async () => {
       await run('debug crypto isakmp');
-      await traficInteressant();
+      await kribiInitiates();
 
       expect(lignes.some((l) => /no offers accepted!/i.test(l))).toBe(true);
       expect(lignes.some((l) => /phase 1 SA policy not acceptable!/i.test(l))).toBe(true);
+    }, LONG);
+
+    it('l initiateur, lui, ne voit que la notification du repondeur', async () => {
+      await run('debug crypto isakmp');
+      await traficInteressant();
+
+      expect(lignes.some((l) => /processing NOTIFY PROPOSAL_NOT_CHOSEN/.test(l))).toBe(true);
+      expect(lignes.some((l) => /no offers accepted!/i.test(l))).toBe(false);
     }, LONG);
 
     it('le debug détaille les attributs proposés par le voisin', async () => {

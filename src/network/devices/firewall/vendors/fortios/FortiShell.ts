@@ -1266,7 +1266,7 @@ export class FortiShell {
       ].join('\n');
     }
     if (path === 'vpn ipsec tunnel summary') {
-      return renderVpnTunnelSummary(this.fw.getTunnelTable());
+      return renderVpnTunnelSummary(this.fw.getTunnelTable(), this.fw);
     }
     if (path.startsWith('vpn ipsec tunnel name ')) {
       const wanted = path.slice('vpn ipsec tunnel name '.length).trim();
@@ -1862,7 +1862,7 @@ export class FortiShell {
         : FortiMessages.unimplementedAction(`vpn certificate local generate ${rest[0]}`,
           'this build generates RSA requests only.');
     }
-    const [name, size, subject, country, state, city, org, unit, email, san] = rest.slice(1);
+    const [name, size, subject, country, state, city, org, unit, email, san] = rest.slice(1).map(unquote);
     if (name === undefined || size === undefined || subject === undefined) {
       return FortiMessages.incomplete(
         'a certificate name, a key size and a subject');

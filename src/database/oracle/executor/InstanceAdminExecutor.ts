@@ -20,13 +20,14 @@ import type { ProtectionMode } from '../dataguard/DataGuardConfiguration';
 import { parseOracleTimeZone } from '../time/OracleTimeZone';
 import { type ResultSet, emptyResult } from '../../engine/executor/ResultSet';
 import type {
+  EncryptionAlgorithmName,
   Expression, StartupStatement, ShutdownStatement, FlashbackStatement, CreateRestorePointStatement, DropRestorePointStatement, AlterSystemStatement,
   AlterDatabaseStatement, CreateTablespaceStatement, DropTablespaceStatement,
   AlterTablespaceStatement, AlterTablespaceAction, CreateControlFileStatement, CreatePfileSpfileStatement,
   CreateDiskgroupStatement, DropDiskgroupStatement, AlterDiskgroupStatement,
 } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
-import type { DatafileEntry, OracleStorage } from '../OracleStorage';
+import type { DatafileEntry, OracleStorage, TablespaceEncryption, TablespaceMeta } from '../OracleStorage';
 import type { OracleCatalog } from '../OracleCatalog';
 import type { OracleInstance } from '../OracleInstance';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
@@ -34,9 +35,10 @@ import { errnoNumber, strerror } from '@/network/core/Errno';
 import { ORACLE_CONFIG, ORACLE_ERRORS, missingDatafilePath, missingFileOsLines, oracleError, oracleErrorCode, osAdditionalInformation, parameterFilePath, sessionTraceFileName } from '../OracleConfig';
 import { instantMsOf } from '../functions/dateSupport';
 import { hostZoneOf } from '../time/OracleHostClock';
-import { datafileFailure, oracleFailure } from '../OracleFailure';
+import { DEFAULT_TABLESPACE_ALGORITHM, knownTdeAlgorithm } from '../security/TdeCipher';
+import { datafileFailure, oracleFailure, oracleFailureAt } from '../OracleFailure';
 import { ServerParameterFile } from '../ServerParameterFile';
-import { parseSize } from '../views/_fileSize';
+import { bytesToBlocks, parseSize } from '../views/_fileSize';
 import { changeTrackingFileBytes } from '../storage/ChangeTrackingFile';
 import { controlFileBody, controlFileStructureOf, mergeControlFileImage, parseControlFileImage } from '../storage/ControlFileImage';
 import { renderControlFileTrace, type ControlFileTraceForm } from '../storage/ControlFileTrace';
@@ -66,6 +68,7 @@ import { decodeBrokerCommand } from '../dataguard/BrokerCommandCodec';
 
 export const BROKER_COMMAND_PARAMETER = '_dg_broker_command';
 
+const UNQUOTED_IN_ALERT: ReadonlySet<number> = new Set([INTEGER_PARAMETER, BOOLEAN_PARAMETER, BIG_INTEGER_PARAMETER]);
 const ALTER_SYSTEM_OPTIONS: ReadonlySet<string> = new Set([
   'SET', 'RESET', 'FLUSH', 'SWITCH', 'CHECKPOINT', 'KILL', 'DISCONNECT', 'ARCHIVE', 'ENABLE', 'DISABLE', 'SUSPEND', 'RESUME', 'QUIESCE', 'UNQUIESCE',
   'REGISTER', 'DUMP', 'SHUTDOWN', 'CANCEL', 'ENABLE', 'RESTRICTED', 'FLUSH', 'CHECK', 'REWRITE', 'STOP', 'START', 'RELOCATE', 'AFFINITY', 'SECURITY', 'ADD', 'DROP', 'LOGFILE',
@@ -223,6 +226,17 @@ export class InstanceAdminExecutor {
     return `${ORACLE_ERRORS.ORA_02097}\n${oracleError(ORACLE_ERRORS.ORA_30012, wanted)}`;
   }
 
+  private journalParameterChange(parameter: string, given: string, stmt: AlterSystemStatement): void {
+    const name = parameter.toLowerCase();
+    const quoted = !UNQUOTED_IN_ALERT.has(paramType(given, name));
+    const options = [
+      ...(stmt.comment === undefined ? [] : [`COMMENT='${stmt.comment}'`]),
+      ...(stmt.deferred === true ? ['DEFERRED'] : []),
+      `SCOPE=${stmt.scope ?? 'BOTH'}`,
+    ];
+    this.instance.logAlertEvent(`ALTER SYSTEM SET ${name}=${quoted ? `'${given}'` : given.toUpperCase()} ${options.join(' ')};`);
+  }
+
   executeAlterSystem(stmt: AlterSystemStatement): ResultSet {
     this.deps.privileges.requireSystemPrivilege('ALTER SYSTEM');
     if (stmt.action === 'SET' && stmt.parameter && stmt.value !== undefined) {
@@ -247,6 +261,7 @@ export class InstanceAdminExecutor {
         throw oracleFailure([ORACLE_ERRORS.ORA_32017, ORACLE_ERRORS.ORA_32028].join('\n'));
       }
       this.instance.setParameter(stmt.parameter, isSyslogLevel ? stmt.value.toUpperCase() : stmt.value, scope, stmt.comment);
+      this.journalParameterChange(parameterName, given, stmt);
       return emptyResult('System altered.');
     }
     if (stmt.action === 'SWITCH LOGFILE') {
@@ -311,6 +326,7 @@ export class InstanceAdminExecutor {
       this.requireWritableSpfile(stmt.scope as 'MEMORY' | 'SPFILE' | 'BOTH' | undefined);
       if (stmt.scope !== 'MEMORY' && !this.instance.spfileSpecifies(name)) throw oracleFailure(ORACLE_ERRORS.ORA_32010);
       this.instance.resetParameter(name, stmt.scope as 'MEMORY' | 'SPFILE' | 'BOTH' | undefined);
+      this.instance.logAlertEvent(`ALTER SYSTEM RESET ${name.toLowerCase()} SCOPE=${stmt.scope ?? 'BOTH'};`);
       return emptyResult('System altered.');
     }
     if (stmt.action === 'UNKNOWN') throw oracleFailure(ORACLE_ERRORS.ORA_00921);
@@ -563,7 +579,7 @@ export class InstanceAdminExecutor {
 
   executeCreateTablespace(stmt: CreateTablespaceStatement): ResultSet {
     this.deps.privileges.requireSystemPrivilege('CREATE TABLESPACE');
-    if (stmt.encrypted) this.requireOpenTdeWallet();
+    const encryption = stmt.encrypted ? this.newTablespaceEncryption(stmt.encryptionAlgorithm) : undefined;
     if (this.storage.getTablespace(stmt.name) !== undefined && this.storage.getTablespace(stmt.name) !== null) throw oracleFailure(ORACLE_ERRORS.ORA_01543, stmt.name.toUpperCase());
     const requested = [{ path: stmt.datafile, size: stmt.size, autoextend: stmt.autoextend }, ...(stmt.moreDatafiles ?? [])];
     for (const file of requested) {
@@ -598,6 +614,7 @@ export class InstanceAdminExecutor {
       segmentSpaceManagement: stmt.segmentSpaceManagement,
       allocationType: stmt.allocationType,
       encrypted: stmt.encrypted,
+      encryption,
       ...(uniformBytes === undefined ? {} : { initialExtent: uniformBytes, nextExtent: uniformBytes, minExtentLength: uniformBytes }),
     });
     this.bus.publish({
@@ -740,9 +757,13 @@ export class InstanceAdminExecutor {
       case 'BEGIN_BACKUP': case 'END_BACKUP':
       case 'SHRINK_SPACE': case 'COALESCE':
         return;
-      case 'ENCRYPT': {
-        this.requireOpenTdeWallet();
-        storage.setTablespaceEncrypted(name, true);
+      case 'ENCRYPTION': {
+        const algorithm = this.encryptionAlgorithm(action.algorithm);
+        const masterKeyId = this.instance.keystore.requireMasterKey();
+        if ((action.verb === 'ENCRYPT') === ts.encrypted) throw oracleFailure(ORACLE_ERRORS.ORA_28370);
+        const keyVersion = (ts.encryption?.keyVersion ?? 0) + 1;
+        storage.setTablespaceEncryption(name, action.verb === 'DECRYPT' ? null : { key: storage.newDataKey(algorithm, masterKeyId), keyVersion, blocksEncrypted: ts.datafiles.reduce((total, file) => total + bytesToBlocks(parseSize(file.size)) - 1, 0) });
+        this.logTablespaceConversion(ts, action.verb, keyVersion);
         this.bus.publish({
           topic: 'oracle.storage.tablespace-encrypted',
           payload: { deviceId: this.deviceId, sid: this.sid, name },
@@ -752,11 +773,34 @@ export class InstanceAdminExecutor {
     }
   }
 
-  private requireOpenTdeWallet(): void {
-    const wallet = this.catalog.getTdeWallet();
-    if (!wallet || wallet.status !== 'OPEN') {
-      throw new OracleError(28365, 'wallet is not open');
-    }
+  private encryptionAlgorithm(written: EncryptionAlgorithmName | undefined): string {
+    const known = knownTdeAlgorithm(written?.name.replace(/^'|'$/g, '') ?? DEFAULT_TABLESPACE_ALGORITHM);
+    if (known === null) throw oracleFailureAt(written?.offset, ORACLE_ERRORS.ORA_28339);
+    return known;
+  }
+
+  private newTablespaceEncryption(written: EncryptionAlgorithmName | undefined): TablespaceEncryption {
+    const algorithm = this.encryptionAlgorithm(written);
+    const { keystore } = this.instance;
+    if (!keystore.keyEverSet() && keystore.activeKeyId() === null) throw oracleFailure(ORACLE_ERRORS.ORA_28361);
+    return { key: this.storage.newDataKey(algorithm, keystore.requireMasterKey()), keyVersion: 0, blocksEncrypted: 0 };
+  }
+
+  private logTablespaceConversion(ts: TablespaceMeta, verb: 'ENCRYPT' | 'DECRYPT' | 'REKEY', keyVersion: number): void {
+    const place = `${ts.name} (tsn 0/${ts.number})`;
+    const perFile = ts.datafiles.flatMap(({ path, fileNo }) => [
+      `Auto-renaming original file ${path} to aux file ${path}_new..`,
+      `Rekeying datafile ${path} (${fileNo ?? 0}) to ${path}_new`,
+      `Rekey operation committed for file ${path}_new`,
+      `About to zero out original file "${path}"`,
+      `Successfully zero'ed out original file "${path}"`,
+      `Successfully deleted original file "${path}"`,
+      `Auto online renaming aux file ${path}_new to original filename ${path} (this could take some time)..`,
+      `Moving datafile ${path}_new (${fileNo ?? 0}) to ${path}`,
+      `Move operation committed for file ${path}`,
+      `Completed renaming aux file to original filename ${path}`,
+    ]);
+    for (const line of [`About to ${verb.toLowerCase()} tablespace ${place}`, ...perFile, `Completed rekey for tablespace ${place} from key version ${keyVersion - 1} to ${keyVersion}.`]) this.instance.logAlertEvent(line);
   }
 
   // ── Parameter files ───────────────────────────────────────────────

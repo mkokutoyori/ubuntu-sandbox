@@ -22,6 +22,9 @@ const ALLOWED_VALUES: Readonly<Record<string, ReadonlySet<string>>> = {
   CONTENT: new Set(['ALL', 'DATA_ONLY', 'METADATA_ONLY']),
   TABLE_EXISTS_ACTION: new Set(['SKIP', 'APPEND', 'TRUNCATE', 'REPLACE']),
   ESTIMATE: new Set(['BLOCKS', 'STATISTICS']),
+  ENCRYPTION: new Set(['ALL', 'DATA_ONLY', 'ENCRYPTED_COLUMNS_ONLY', 'METADATA_ONLY', 'NONE']),
+  ENCRYPTION_ALGORITHM: new Set(['AES128', 'AES192', 'AES256']),
+  ENCRYPTION_MODE: new Set(['DUAL', 'PASSWORD', 'TRANSPARENT']),
 };
 const INTEGERS = new Set(['PARALLEL', 'STATUS']);
 const LOGON = /^\s*(\S+)\s+as\s+(\w+)\s*$/i;
@@ -64,7 +67,7 @@ export function parseDataPumpArguments(tool: DataPumpTool, args: readonly string
     if (inFile !== null) return refused(inFile, oracleError(LRM_ERRORS.LRM_00113, parameterFile));
     for (const [keyword, value] of typed) parameters.set(keyword, value);
   }
-  return { ok: true, logon, attach, parameters, display: [shown, ...rest].filter(part => part !== '').join(' ') };
+  return { ok: true, logon, attach, parameters, display: [shown, ...rest.map(maskEncryptionPassword)].filter(part => part !== '').join(' ') };
 }
 
 function takeLogon(args: readonly string[]): { logon: DataPumpLogon | null; shown: string; rest: readonly string[] } {
@@ -81,6 +84,10 @@ function takeLogon(args: readonly string[]): { logon: DataPumpLogon | null; show
   const credentials = first.replace(/^"([^"]*)"$/, '$1');
   const masked = maskPassword(credentials);
   return { logon: { words: [credentials], hasPassword: credentials.split('@')[0].includes('/') }, shown: credentials === first ? masked : `"${masked}"`, rest: args.slice(1) };
+}
+
+function maskEncryptionPassword(entry: string): string {
+  return entry.replace(/^(encryption_password=).*$/is, '$1********');
 }
 
 function maskPassword(credentials: string): string {

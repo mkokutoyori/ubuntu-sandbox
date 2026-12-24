@@ -37,7 +37,7 @@ const INTERFACE_PREFIXES: ReadonlyArray<readonly [string, string]> = [
   ['Serial', 'Se'], ['Tunnel', 'Tu'], ['Loopback', 'Lo'], ['Virtual-Access', 'Vi'],
 ];
 
-function abbreviated(name: string): string {
+export function shortCryptoInterfaceName(name: string): string {
   for (const [long, short] of INTERFACE_PREFIXES) if (name.startsWith(long)) return short + name.slice(long.length);
   return name;
 }
@@ -58,7 +58,7 @@ function statusCode(session: CryptoSession): string {
   return 'D';
 }
 
-function clock(seconds: number): string {
+export function formatClockDuration(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${pad(Math.floor(total / 3600))}:${pad(Math.floor((total % 3600) / 60))}:${pad(total % 60)}`;
@@ -72,8 +72,8 @@ function brief(sessions: readonly CryptoSession[]): string {
     `${padToWidth('Peer', 20)}${padToWidth('I/F', 13)}${padToWidth('Username', 17)}${padToWidth('Group/Phase1_id', 25)}${padToWidth('Uptime', 9)}Status`,
   ];
   for (const session of sessions) {
-    lines.push(`${padToWidth(session.peer, 20)}${padToWidth(abbreviated(session.interfaceName), 13)}${padToWidth('-', 17)}`
-      + `${padToWidth(session.phase1Id, 25)}${padToWidth(clock(session.uptimeSeconds), 9)}${statusCode(session)}`);
+    lines.push(`${padToWidth(session.peer, 20)}${padToWidth(shortCryptoInterfaceName(session.interfaceName), 13)}${padToWidth('-', 17)}`
+      + `${padToWidth(session.phase1Id, 25)}${padToWidth(formatClockDuration(session.uptimeSeconds), 9)}${statusCode(session)}`);
   }
   return lines.join('\n');
 }
@@ -84,7 +84,7 @@ function full(sessions: readonly CryptoSession[], detail: boolean): string {
   sessions.forEach((session, index) => {
     if (index > 0) lines.push('');
     lines.push(`Interface: ${session.interfaceName}`);
-    if (detail) lines.push(`Uptime: ${clock(session.uptimeSeconds)}`);
+    if (detail) lines.push(`Uptime: ${formatClockDuration(session.uptimeSeconds)}`);
     lines.push(`Session status: ${sessionStatus(session)}`);
     lines.push(detail
       ? `Peer: ${session.peer} port ${session.port} fvrf: (none) ivrf: (none)`
@@ -92,7 +92,7 @@ function full(sessions: readonly CryptoSession[], detail: boolean): string {
     if (detail) lines.push(`      Phase1_id: ${session.phase1Id}`, '      Desc: (none)');
     for (const ike of session.ike) {
       lines.push(`  IKE SA: local ${ike.local}/${session.port} remote ${ike.remote}/${session.port} ${ike.active ? 'Active' : 'Inactive'}`);
-      if (detail) lines.push(`          Capabilities:${ike.capabilities} connid:${ike.connId} lifetime:${clock(ike.remainingSeconds)}`);
+      if (detail) lines.push(`          Capabilities:${ike.capabilities} connid:${ike.connId} lifetime:${formatClockDuration(ike.remainingSeconds)}`);
     }
     for (const flow of session.flows) {
       lines.push(`  IPSEC FLOW: ${flow.permit}`);

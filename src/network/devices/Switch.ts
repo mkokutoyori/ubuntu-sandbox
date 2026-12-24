@@ -1119,6 +1119,13 @@ export abstract class Switch extends Equipment {
 
   override powerOn(): void {
     const alreadyRunning = this.getIsPoweredOn();
+    if (!alreadyRunning) {
+      this.retireShell();
+      this.shell = this.createShell();
+      this.attachLoggingBus(this.getBus());
+      this.shell.beginBoot?.(this);
+      this._ntpAgent?.restart();
+    }
     super.powerOn();
     if (alreadyRunning) return;
     // Reset volatile state (simulates DRAM loss)
@@ -1133,13 +1140,8 @@ export abstract class Switch extends Equipment {
       cfg.accessVlan = 1;
       cfg.trunkNativeVlan = 1;
       cfg.trunkAllowedVlans = VlanSet.all();
-      const port = this.getPort(portName);
-      if (port) port.setUp(true);
+      this.getPort(portName)?.setAdminShutdown(false);
     }
-    // Reset shell FSM to user mode
-    this.retireShell();
-    this.shell = this.createShell();
-    this.attachLoggingBus(this.getBus());
     this.startMACAgingProcess();
     // Reset volatile DAI runtime (keep config — it lives in NVRAM via running-config).
     this.arpErrDisabledPorts.clear();
@@ -1149,9 +1151,8 @@ export abstract class Switch extends Equipment {
     this.initArpInspection();
     this.initPortSecurity();
     // Restore startup config (NVRAM) if available
-    if (this.startupConfig) {
-      this.restoreFromStartupConfig();
-    }
+    if (this.shell.bootFromNvram) this.shell.bootFromNvram(this);
+    else this.restoreFromStartupConfig();
   }
 
   // ─── VLAN Database API ────────────────────────────────────────────

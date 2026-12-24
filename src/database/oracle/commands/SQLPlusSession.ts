@@ -319,6 +319,7 @@ export interface SQLPlusResult {
   hostShell?: boolean;
   hostShellCommand?: string;
   continuation?: () => SQLPlusResult;
+  waiting?: boolean;
   pendingInput?: { readonly kind: 'password'; readonly promptText: string };
   logonFailed?: boolean;
   exitCode?: number;
@@ -682,7 +683,7 @@ export class SQLPlusSession {
       output.push(...ran.output);
       if (ran.exit) return { ...ran, output };
     }
-    return { output, exit: false, needsMoreInput: this.collecting(), prompt: this.collecting() ? `  ${this.lineNumber}  ` : this.promptText() };
+    return { output, exit: false, needsMoreInput: this.collecting(), prompt: this.collecting() ? this.linePrompt() : this.promptText() };
   }
 
   processStartScript(name: string): SQLPlusResult {
@@ -1442,7 +1443,7 @@ export class SQLPlusSession {
       }
       this.sqlBuffer += '\n' + typedLine;
       this.lineNumber++;
-      return { output: [], exit: false, needsMoreInput: true, prompt: `  ${this.lineNumber}  ` };
+      return { output: [], exit: false, needsMoreInput: true, prompt: this.linePrompt() };
     }
 
     // Fresh input line
@@ -1490,7 +1491,7 @@ export class SQLPlusSession {
       this.plsqlDepth = 0;
       this.sqlBuffer = typedLine;
       this.lineNumber = 2;
-      return { output: [], exit: false, needsMoreInput: true, prompt: `  ${this.lineNumber}  ` };
+      return { output: [], exit: false, needsMoreInput: true, prompt: this.linePrompt() };
     }
 
     if (this.isSqlStart(upper)) {
@@ -1984,7 +1985,7 @@ export class SQLPlusSession {
 
     // Count initial depth
     this.updatePLSQLDepth(line);
-    return { output: [], exit: false, needsMoreInput: true, prompt: `  ${this.lineNumber}  ` };
+    return { output: [], exit: false, needsMoreInput: true, prompt: this.linePrompt() };
   }
 
   private handlePLSQLLine(trimmed: string, raw: string): SQLPlusResult {
@@ -1995,7 +1996,7 @@ export class SQLPlusSession {
     this.sqlBuffer += '\n' + raw;
     this.lineNumber++;
     this.updatePLSQLDepth(trimmed);
-    return { output: [], exit: false, needsMoreInput: true, prompt: `  ${this.lineNumber}  ` };
+    return { output: [], exit: false, needsMoreInput: true, prompt: this.linePrompt() };
   }
 
   private updatePLSQLDepth(line: string): void {
@@ -2033,7 +2034,7 @@ export class SQLPlusSession {
     const entered = { sqlBuffer: this.sqlBuffer, lineNumber: this.lineNumber, plsqlMode: this.plsqlMode, plsqlUnitMode: this.plsqlUnitMode, plsqlDepth: this.plsqlDepth };
     this.lastStatement = this.sqlBuffer;
     this.editLine = Math.max(0, this.lastStatement.split('\n').length - 1);
-    const stillEntering = (result: SQLPlusResult): SQLPlusResult => ({ ...result, needsMoreInput: true, prompt: `  ${this.lineNumber}  ` });
+    const stillEntering = (result: SQLPlusResult): SQLPlusResult => ({ ...result, needsMoreInput: true, prompt: this.linePrompt() });
     if (text.trim() === '') return stillEntering(this.ok());
     this.sqlBuffer = '';
     this.lineNumber = 0;
@@ -2261,7 +2262,7 @@ export class SQLPlusSession {
         return finish(this.receivedResult(result));
       }
       return {
-        output: [], exit: false, needsMoreInput: false, prompt: this.promptText(),
+        output: [], exit: false, needsMoreInput: false, prompt: this.promptText(), waiting: result.waiting,
         continuation: () => {
           try {
             return follow(next());
@@ -3796,7 +3797,7 @@ export class SQLPlusSession {
         return { output, spooled: [], exit: true, exitCode: inner.exitCode, needsMoreInput: false, prompt: inner.prompt };
       }
     }
-    return { output, spooled: [], exit: false, needsMoreInput: this.collecting(), prompt: this.collecting() ? `  ${this.lineNumber}  ` : this.promptText() };
+    return { output, spooled: [], exit: false, needsMoreInput: this.collecting(), prompt: this.collecting() ? this.linePrompt() : this.promptText() };
   }
 
   // ── COLUMN ──────────────────────────────────────────────────────
@@ -4052,6 +4053,10 @@ export class SQLPlusSession {
 
   getPrompt(): string {
     return this.characterSet().shown(this.promptText());
+  }
+
+  private linePrompt(): string {
+    return `${String(this.lineNumber).padStart(3)}  `;
   }
 
   private promptText(): string {

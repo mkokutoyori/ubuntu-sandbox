@@ -82,8 +82,9 @@ describe('le FortiGate dial-up n admet que l echange qu il declare', () => {
       ...phase('set remote-gw 203.0.113.1'), 'diagnose vpn tunnel up T']);
     const ike = wanPackets(server)
       .filter(packet => packet.protocol === IP_PROTO_UDP && (packet.payload as UDPPacket).destinationPort === 500)
-      .map(packet => (packet.payload as UDPPacket).payload as { step?: string; version?: number });
-    expect(ike.find(message => message.step === 'offer')?.version).toBe(2);
+      .map(packet => (packet.payload as UDPPacket).payload as { header?: { version: number } });
+    expect(ike.length).toBeGreaterThan(0);
+    expect(ike.every(message => message.header?.version === 2)).toBe(true);
     expect(server.getIpsecEngine().ikev2SAFor('203.0.113.2')).toBeDefined();
   });
 });

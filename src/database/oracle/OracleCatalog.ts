@@ -1,6 +1,6 @@
 import { declaredNoneditionable } from './views/dba_source';
 import { recycledConstraintNames } from './metadata/RecycledTable';
-import { FIRST_CREATED_USER_ID_19C, ADMINISTRATIVE_ACCOUNT_GRANTS_19C, MAINTAINED_ACCOUNTS_19C, MAINTAINED_ACCOUNTS_CREATED_19C, MAINTAINED_USER_IDS_19C } from './security/maintainedAccounts19c';
+import { FIRST_CREATED_USER_ID_19C, RESERVED_USER_IDS_FROM, ADMINISTRATIVE_ACCOUNT_GRANTS_19C, MAINTAINED_ACCOUNTS_19C, MAINTAINED_ACCOUNTS_CREATED_19C, MAINTAINED_USER_IDS_19C } from './security/maintainedAccounts19c';
 import { captureFields } from './triggers/memento';
 import type { SystemTrigger } from './triggers/SystemTrigger';
 import type { OsAuditProcess } from './security/audit/OsAuditTrail';
@@ -918,6 +918,10 @@ export class OracleCatalog extends BaseCatalog {
     return this.nextUserId++;
   }
 
+  resumeUserIds(): void {
+    this.nextUserId = Math.max(this.nextUserId, ...this.getAllUsers().map((user) => user.userId + 1).filter((next) => next < RESERVED_USER_IDS_FROM));
+  }
+
   // ── Audit trail recording ──────────────────────────────────────
 
   /** Record an audit trail entry */
@@ -1617,96 +1621,9 @@ export class OracleCatalog extends BaseCatalog {
     }
   }
 
-  // ── Transparent Data Encryption (TDE) ────────────────────────────
-  //
-  // The simulator does not encrypt anything for real, but it tracks the
-  // wallet / master-key / per-column metadata that DBAs would manage
-  // through `ADMINISTER KEY MANAGEMENT` and `ALTER TABLE … ENCRYPT`.
-  // Views (V$ENCRYPTION_KEYS, V$ENCRYPTION_WALLET,
-  // DBA_ENCRYPTED_COLUMNS) read live state from here — no hard-coded
-  // rows. Empty until an admin configures TDE, exactly like a real DB.
-
-  private tdeWallet: {
-    location: string;
-    status: 'OPEN' | 'CLOSED' | 'OPEN_NO_MASTER_KEY';
-    walletType: 'PASSWORD' | 'AUTOLOGIN' | 'LOCAL_AUTOLOGIN';
-    fullyBackedUp: boolean;
-  } | null = null;
-
-  private tdeKeys: {
-    keyId: string;
-    tag: string;
-    creator: string;
-    creationTime: Date;
-    activationTime: Date;
-    active: boolean;
-  }[] = [];
-
-  private encryptedColumns: {
-    owner: string;
-    tableName: string;
-    columnName: string;
-    encryptionAlg: string;
-    salt: boolean;
-    integrityAlg: string;
-  }[] = [];
-
-  configureTdeWallet(loc: string, type: 'PASSWORD' | 'AUTOLOGIN' | 'LOCAL_AUTOLOGIN' = 'PASSWORD'): void {
-    this.tdeWallet = { location: loc, status: 'OPEN_NO_MASTER_KEY', walletType: type, fullyBackedUp: false };
-  }
-
-  openTdeWallet(): void {
-    if (!this.tdeWallet) throw new Error('ORA-28365: wallet is not open');
-    this.tdeWallet.status = this.tdeKeys.length > 0 ? 'OPEN' : 'OPEN_NO_MASTER_KEY';
-  }
-
-  closeTdeWallet(): void {
-    if (this.tdeWallet) this.tdeWallet.status = 'CLOSED';
-  }
-
-  addTdeMasterKey(tag: string, creator: string): { keyId: string } {
-    if (!this.tdeWallet || this.tdeWallet.status === 'CLOSED') {
-      throw new Error('ORA-28365: wallet is not open');
-    }
-    const now = hostNowDate();
-    // Synthesise a 78-char base64-like key id from time + sequence — real
-    // Oracle uses a UUID-style identifier; reproducibility is fine here.
-    const seq = (this.tdeKeys.length + 1).toString().padStart(4, '0');
-    const keyId = `AbCdEf${now.getTime().toString(36).padStart(12, '0').toUpperCase()}${seq}==`;
-    for (const k of this.tdeKeys) k.active = false;
-    this.tdeKeys.push({ keyId, tag, creator: creator.toUpperCase(), creationTime: now, activationTime: now, active: true });
-    this.tdeWallet.status = 'OPEN';
-    return { keyId };
-  }
-
-  setColumnEncryption(owner: string, tableName: string, columnName: string, alg = 'AES192', salt = true, integrity = 'SHA-1'): void {
-    const o = owner.toUpperCase(), t = tableName.toUpperCase(), c = columnName.toUpperCase();
-    const existing = this.encryptedColumns.find(e => e.owner === o && e.tableName === t && e.columnName === c);
-    if (existing) { existing.encryptionAlg = alg; existing.salt = salt; existing.integrityAlg = integrity; return; }
-    this.encryptedColumns.push({ owner: o, tableName: t, columnName: c, encryptionAlg: alg, salt, integrityAlg: integrity });
-  }
-
-  clearColumnEncryption(owner: string, tableName: string, columnName: string): boolean {
-    const o = owner.toUpperCase(), t = tableName.toUpperCase(), c = columnName.toUpperCase();
-    const idx = this.encryptedColumns.findIndex(e => e.owner === o && e.tableName === t && e.columnName === c);
-    if (idx < 0) return false;
-    this.encryptedColumns.splice(idx, 1);
-    return true;
-  }
-
-  getTdeWallet(): { location: string; status: string; walletType: string; fullyBackedUp: boolean } | null {
-    return this.tdeWallet;
-  }
-  getTdeMasterKeys(): readonly { keyId: string; tag: string; creator: string; creationTime: Date; activationTime: Date; active: boolean }[] {
-    return this.tdeKeys;
-  }
-  getEncryptedColumns(): readonly { owner: string; tableName: string; columnName: string; encryptionAlg: string; salt: boolean; integrityAlg: string }[] {
-    return this.encryptedColumns;
-  }
-
   // ── Database Vault ───────────────────────────────────────────────
   //
-  // Identical pattern to TDE: the catalog holds the realms / roles /
+  // The catalog holds the realms / roles /
   // command rules / factors that an admin would register via
   // DBMS_MACADM. Views read live state. Empty by default — DV is not
   // configured on a fresh install.
@@ -1761,6 +1678,7 @@ export class OracleCatalog extends BaseCatalog {
     enabled: boolean;
     /** Columns that activate the policy (DBMS_RLS sec_relevant_cols). */
     secRelevantCols: string[];
+    secRelevantColsAllRows: boolean;
     policyType: 'STATIC' | 'SHARED_STATIC' | 'CONTEXT_SENSITIVE' | 'SHARED_CONTEXT_SENSITIVE' | 'DYNAMIC';
     /** DBMS_RLS `update_check`: the written row must satisfy the predicate. */
     updateCheck: boolean;
@@ -1778,6 +1696,7 @@ export class OracleCatalog extends BaseCatalog {
     statementTypes?: string; policyType?: string;
     policyGroup?: string;
     secRelevantCols?: string;
+    secRelevantColsAllRows?: boolean;
     updateCheck?: string | boolean;
   }): void {
     const parts = p.policyFunction.split('.');
@@ -1805,6 +1724,7 @@ export class OracleCatalog extends BaseCatalog {
       },
       enabled: true,
       secRelevantCols: (p.secRelevantCols || '').split(',').map(c => c.trim().toUpperCase()).filter(Boolean),
+      secRelevantColsAllRows: p.secRelevantColsAllRows === true,
       policyType: (p.policyType || 'DYNAMIC') as 'DYNAMIC',
       updateCheck: typeof p.updateCheck === 'boolean'
         ? p.updateCheck

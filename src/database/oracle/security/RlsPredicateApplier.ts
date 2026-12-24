@@ -27,7 +27,8 @@
 
 import type { Expression, SelectStatement } from '../../engine/parser/ASTNode';
 import type { CellValue } from '../../engine/storage/BaseStorage';
-import { OracleError } from '../../engine/types/DatabaseError';
+import { oracleFailure } from '../OracleFailure';
+import { ORACLE_ERRORS } from '../OracleConfig';
 import { OracleLexer } from '../OracleLexer';
 import { OracleParser } from '../OracleParser';
 
@@ -44,6 +45,7 @@ export interface RlsPolicyRecord {
   statementTypes: { sel: boolean; ins: boolean; upd: boolean; del: boolean; idx: boolean };
   enabled: boolean;
   secRelevantCols: string[];
+  secRelevantColsAllRows: boolean;
   updateCheck: boolean;
 }
 
@@ -143,10 +145,35 @@ export function resolveRlsPredicate(
   const applicable = host.policies().filter(p =>
     p.enabled && p.objectOwner === owner && p.objectName === obj
     && appliesTo(p, operation) && isRelevant(p, referenced)
+    && !p.secRelevantColsAllRows
     && (!onlyWithCheckOption || p.updateCheck));
-  if (applicable.length === 0) return null;
+  const parts = predicatesOf(host, owner, obj, applicable).map(({ predicate }) => predicate);
+  if (parts.length === 0) return null;
+  return parts.reduce((left, right) => ({
+    type: 'BinaryExpr', operator: 'AND', left, right,
+  } as Expression));
+}
 
-  const parts: Expression[] = [];
+export interface RlsColumnMask {
+  readonly columns: readonly string[];
+  readonly predicate: Expression;
+}
+
+export function resolveRlsColumnMasks(host: RlsHost, schema: string, objectName: string, referenced: ReferencedColumns = undefined): readonly RlsColumnMask[] {
+  const owner = schema.toUpperCase();
+  const obj = objectName.toUpperCase();
+  const applicable = host.policies().filter(p =>
+    p.enabled && p.secRelevantColsAllRows && p.objectOwner === owner && p.objectName === obj
+    && appliesTo(p, 'SELECT') && isRelevant(p, referenced));
+  if (applicable.length === 0) return [];
+  const user = host.currentUser();
+  if (user === 'SYS' || host.isExempt(user) || evaluating.has(`${owner}.${obj}`)) return [];
+  return predicatesOf(host, owner, obj, applicable).map(({ policy, predicate }) => ({ columns: policy.secRelevantCols, predicate }));
+}
+
+function predicatesOf(host: RlsHost, owner: string, obj: string, applicable: readonly RlsPolicyRecord[]): { policy: RlsPolicyRecord; predicate: Expression }[] {
+  const key = `${owner}.${obj}`;
+  const parts: { policy: RlsPolicyRecord; predicate: Expression }[] = [];
   evaluating.add(key);
   try {
     for (const policy of applicable) {
@@ -155,24 +182,21 @@ export function resolveRlsPredicate(
         : `${policy.pfOwner}.${policy.pfFunction}`;
       const called = host.callFunction(fn, [owner, obj]);
       if (!called.handled) {
-        throw new OracleError(28113, `policy predicate has error for policy ${policy.policyName}`);
+        throw oracleFailure(ORACLE_ERRORS.ORA_28113);
       }
       const text = called.value === null || called.value === undefined ? '' : String(called.value);
       if (text.trim() === '') continue;
       const parsed = parsePredicate(text);
       if (!parsed) {
-        throw new OracleError(28113, `policy predicate has error for policy ${policy.policyName}`);
+        throw oracleFailure(ORACLE_ERRORS.ORA_28113);
       }
-      parts.push(parsed);
+      parts.push({ policy, predicate: parsed });
     }
   } finally {
     evaluating.delete(key);
   }
 
-  if (parts.length === 0) return null;
-  return parts.reduce((left, right) => ({
-    type: 'BinaryExpr', operator: 'AND', left, right,
-  } as Expression));
+  return parts;
 }
 
 /** Drops the parsed-predicate cache. Test seam. */

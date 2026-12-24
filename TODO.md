@@ -10,6 +10,37 @@ Format : `[famille] intitulé` puis constat / mesure / raison du report.
 
 ---
 
+## Routeur Huawei AR (VRP), IPsec
+
+### [ike] un pair sans `version` initie en IKEv1, la ou un AR initie en IKEv2
+Extrait du guide AR V200R009 (EDOC1000174118) : les deux versions sont
+actives par defaut, l'appareil INITIE en IKEv2 et repond aux deux.
+**Mesure** : `ike peer P` sans `undo version`, un ping sortant vers un
+Cisco IKEv1 : `display ike sa` rend `v1:1` avec `ST`, il a initie en IKEv1. La reponse aux deux versions, elle,
+est faite (sonde `huawei-ipsec-views-vrp-format`), de meme que
+`undo version 1` et `undo version 2`.
+**Pourquoi ce n'est pas ferme** : le choix de la version de l'initiateur est
+dans `negotiateTunnel` d'`IPSecEngine`, en cours de reecriture dans une autre
+branche ; le changer coupe aussi tout tunnel Huawei vers un pair IKEv1 seul
+qui ne porte pas `undo version 2`, lab du livre IPsec compris.
+
+### [ike] `ike-proposal N` ne restreint pas IKEv1, `local-address` ne choisit pas la source
+Les deux sont acceptees, rangees et rendues (une vraie machine les garde),
+mais l'offre IKEv1 porte toutes les propositions de la machine et l'adresse
+source reste celle de l'interface de sortie. En IKEv2 la proposition nommee
+est la seule offerte. **Pourquoi** : meme raison, `initiateIkeWire`.
+
+### [ike] vues non attestees : `display ike statistics`, `display ipsec profile`
+Aucune sortie verbatim n'est joignable (support.huawei.com rend une page
+vide, les blogs sont hors du reseau autorise). `display ike statistics`
+n'existe donc pas et `display ipsec profile`, `display ipsec session`,
+`display ike global-config`, `display ike pre-shared-key`,
+`display ipsec dynamic-policy`, `display ikev2 proposal|policy|profile` et
+`display ike v2 proposal|policy|profile|keyring` gardent leur texte d'avant,
+dont une partie est celui d'IOS. Le journal emis par `reset ike sa`
+(`%CRYPTO-5-IKMP_SA_NOT_AUTH`, `LoggingConfig.ts`) est aussi un mnemonique
+IOS. Il faut une capture d'AR pour chacun.
+
 ## Commutateur Huawei (VRP)
 
 ### [acl] VRP n'a pas d'ACL IPv6, et `acl ipv6` est refusee
@@ -800,6 +831,15 @@ et `schema.f` est lu comme une colonne. Avec des parentheses (`c##t86a.f()`) la 
 **Pourquoi ce n'est pas ferme** : c'est la resolution des noms dans l'evaluateur d'expressions SQL (colonne d'abord, puis
 fonction du schema), pas le chemin d'appel PL/SQL que #86 a aligne ; a reprendre avec la position de l'etoile.
 
+### [horloge] un `sleep` dans une tache cron ne fait pas attendre les autres machines
+**Mesure** : `/etc/cron.d/x` lance a 03:14 un script de 40 tours `sshpass … ssh admin@srv-web; sleep 5`. Sur la machine qui
+l'execute, chaque commande est bien datee cinq secondes plus tard que la precedente ; sur SRV-WEB, les quarante refus de
+sshd portent tous 03:14:00 a 03:14:03.
+**Pourquoi ce n'est pas ferme** : une tache sans terminal (cron, at, unite) compte ses pauses dans sa propre portee
+(`LinuxCommandExecutor.waitScopes`, lue par `pendingWaitMs`), pour ne pas figer le shell du premier plan, qui partage le meme
+executeur. Faire vraiment attendre la tache sur l'ordonnanceur demande un executeur par processus ; c'est un chantier du modele
+de temps, pas un correctif. Le livre Syslog s'en passe : sa tache cron revient chaque minute au lieu de dormir.
+
 ### [horloge] le temps de vol des trames s'ajoute a l'horloge de simulation
 **Mesure** : `PathClock.horizon()` est le maximum des arrivees et ne redescend
 jamais ; `schedulerWallClock` et `simulationNowMs` l'ajoutent a l'heure de
@@ -1175,8 +1215,7 @@ Brulerie (`linux-server`) :
   (249.11-0ubuntu3 a l'image, `systemd/SystemdVersion.ts`).
 - **Deux instants d'amorcage** : `HostLifecycle` (lu par `/proc/uptime`, `uptime`, `w`) et `LinuxLogManager.bootTime` (lu par le monotone
   du journal) different : apres un import, `/proc/uptime` vaut `0.00 0.00` quand `journalctl -o short-monotonic` date les lignes a 30 s.
-**Pourquoi ce n'est pas ferme** : la limite de taches demande le modele `threads-max` ;
-aligner les outils 255 sur 249 demande de relire chacun contre sa source 249 ; les deux horloges d'amorcage sont un changement du chemin
+**Pourquoi ce n'est pas ferme** : aligner les outils 255 sur 249 demande de relire chacun contre sa source 249 ; les deux horloges d'amorcage sont un changement du chemin
 d'amorcage (voir « Amorcage d'une machine posee sur le canevas » plus haut).
 
 ### [systemd] montages reseau a l'amorcage : seules les lignes de l'unite `.mount` sont ecrites
@@ -1537,6 +1576,26 @@ de `/var/lib/apt/periodic`. Restent, mesures en le portant :
   deduisent pas du source sans l'executer ; les fichiers ignores d'apt.conf.d ne
   donnent pas la notice `N: Ignoring file ...` ; `apt` et `apt-get` ne lisent pas
   encore apt.conf (seul unattended-upgrade le fait).
+
+### [linux] des limites de ressources lues partout, appliquees par personne
+Chaque processus porte ses seize limites : `ulimit`, `prlimit`, `/proc/<pid>/limits`, `pam_limits` et `Limit*=` d'une unite les lisent et les
+changent (sonde `probe-resource-limits-belong-to-each-process`). `nofile`, `nproc`, `nice` et `rtprio` decident ; `fsize` arrete la redirection
+du shell, `cp`, `dd`, `tee`, `truncate` et `fallocate` (sonde `probe-the-file-size-limit-stops-the-writer`). Les autres limites sont acceptees
+et affichees comme sur la vraie machine, sans effet.
+`fsize` n'arrete pas encore les programmes qui ecrivent eux-memes un autre fichier (`sort -o`, `split`, `tar`, `gzip`, `curl -o`, `sed -i`...) :
+le systeme de fichiers virtuel ne sait pas distinguer leur ecriture de celle d'un demon qu'ils font travailler (`logger` et rsyslogd, `systemctl`
+et un service), et il faut d'abord que chaque ecriture nomme son processus. Quand le DERNIER maillon d'un tube est tue, le vrai bash decrit
+tout le tube, une ligne par maillon avec son PID ; le simulateur n'ecrit que la ligne du programme tue.
+**Pourquoi ce n'est pas ferme** : `cpu` et `rttime` demandent un ordonnanceur qui consomme du temps processeur ; `as`, `data`, `stack`, `memlock`
+et `rss` un modele de la memoire demandee par chaque programme ; `core` des images memoire ; `msgqueue` les files POSIX ; `sigpending` des
+signaux temps reel en file.
+`cat` sous `ulimit -n 3` n'echoue pas non plus au chargement de sa libc (`error while loading shared libraries`).
+
+### [linux] des disques sans noeud dans `/dev`, et deux outils absents
+**Mesure** : `ls -l /dev/sda` repond `No such file or directory` quand `lsblk` liste `sda` en 8:0 ; `/proc/partitions` n'existe pas ;
+`findmnt -o TARGET,MAJ:MIN` repond `unknown column: MAJ:MIN` ; `mountpoint` n'existe pas.
+**Pourquoi ce n'est pas ferme** : le systeme de fichiers virtuel ne sait creer que des peripheriques caractere, et `dd`, `mkfs`, `fdisk` et `mount`
+devraient alors lire et ecrire le contenu d'un vrai peripherique bloc.
 
 ### [linux] reglages du noyau encore absents ou partiels
 Les reglages que le chapitre 22 du livre de securite Linux avait trouves absents
@@ -2205,7 +2264,7 @@ Autres ecarts mesures, non fermes :
 - `/dev/pts/N` et `/proc/tty/drivers` n'existent pas comme fichiers : `ps` lit le numero de terminal dans
   `ttyDeviceNumber`. `/proc/sys/kernel/pid_max` existe (inscriptible, 301 a 4194304, sonde `probe-kernel-pid-max`) et
   fixe l'allocation des pids et la largeur de la colonne PID ; `kernel.random.boot_id` et `kernel.random.uuid` existent
-  (sonde `probe-identifiant-de-demarrage-unique`) et `systemd-id128` les lit (sonde `probe-systemd-id128` : seul le chemin d'erreur d'un `/etc/machine-id` ILLISIBLE ou invalide n'est pas releve sur le vrai) ; `kernel.threads-max` et le reste de `/proc/sys/kernel` ne sont pas livres.
+  (sonde `probe-identifiant-de-demarrage-unique`) et `systemd-id128` les lit (sonde `probe-systemd-id128` : seul le chemin d'erreur d'un `/etc/machine-id` ILLISIBLE ou invalide n'est pas releve sur le vrai) ; `kernel.threads-max` existe (sonde `probe-util-linux-process-tools-act-on-real-processes`) ; le reste de `/proc/sys/kernel` n'est pas livre.
 
 ### [lab NTP] ecarts residuels mesures en montant le lab du tutoriel NTP (etape 0)
 Mesure en rejouant la section 0 du tutoriel (R-EDGE, SW-CORE, SW-HW, cinq Ubuntu, DC01, PC-WIN), l'exercice 0, puis un
@@ -3316,31 +3375,29 @@ lignes d'etat ; une capture sur le WAN voit 2 datagrammes IKE.
 reels (3 messages agressifs, transactions XAuth/mode-config, mode
 rapide), ce qui touche les routeurs et le pare-feu qui le partagent.
 
-### [strongswan] charon n'est qu'initiateur
-Une offre IKE recue sur 500 est ignoree : le moteur ne repond que si une
-carte de chiffrement est appliquee a une interface, et charon n'en pose
-aucune. Une passerelle strongSwan (repondeur, `rightsourceip` et ses
-reserves, `ipsec leases`, PSK agressif cote repondeur refuse par defaut
-— `Aggressive Mode PSK disabled for security reasons`) n'est pas
-construite.
-**Mesure** : un routeur IOS qui initie vers un poste strongSwan en
-`auto=add` n'obtient aucune reponse.
-**Report** : la partie repondeur de `stroke_config`/`ike_cfg` (choix de
-la connexion par adresses et identites) reste a porter.
+### [xfrm] ce que le noyau Linux du simulateur refuse encore
+`ip xfrm` et le chemin de donnees sont ceux d'IPv4 et d'ESP. IPv6 repond
+« Address family not supported by protocol », `proto ah` et `proto comp`
+« Protocol not supported » (l'ICV d'AH est l'entree AH de ce fichier),
+`mark`, `if_id`, `ctx`, `coa`, `offload`, `output-mark`, `tfcpad`,
+`extra-flag`, `allocspi`, `policy set` et la cle GRE d'un selecteur
+« Operation not supported », et `-m policy --next` est une option
+inconnue. `type=passthrough|drop` de strongSwan n'installe pas de
+politique.
+**Mesure** : `ip xfrm state add src 2001:db8::1 ...` sort 2.
+**Report** : chacun demande sa brique (chemin IPv6 d'ESP, marque portee par
+le paquet jusqu'a la recherche de politique, interfaces xfrm).
 
-### [strongswan] verbes de `ipsec` non construits, certificat client, EAP autre que MSCHAPv2
-`listalgs`, `listpubkeys`, `listcerts` et les autres `list*`, `listplugins`,
-`listcounters`, `resetcounters`, `leases`, `down-srcip`, `stroke`,
-`scepclient` et `pki` repondent « unknown command » alors que le vrai
-script les connait. Une connexion `leftauth=pubkey` (le defaut d'`authby`)
-s'arrete sur `no private key found for '...'` : `leftcert` et
-`/etc/ipsec.d/private` ne sont pas lus. `leftauth=eap-mschapv2` (et `eap`)
+### [strongswan] verbes de `ipsec` non construits, EAP autre que MSCHAPv2
+`listalgs`, `listpubkeys`, `listcrls` et les autres `list*` que
+`listcerts`/`listcacerts`, `listplugins`, `listcounters`, `resetcounters`,
+`down-srcip`, `stroke`, `scepclient` et `pki` repondent « unknown command »
+alors que le vrai script les connait. `leftauth=eap-mschapv2` (et `eap`)
 avec `rightauth=pubkey` est negocie depuis le 2026-12-17 (sonde
 `probe-strongswan-eap-mschapv2-fortigate`) ; restent hors du chemin EAP :
 les autres methodes (`eap-md5`, `eap-tls`, `eap-peap`, `eap-ttls`,
 `eap-radius`), `rightauth=psk` avec un client EAP, et l'IKEv1 (refuses par
-« configuration uses unsupported authentication »). `/etc/ipsec.d/cacerts`
-n'est lu qu'en PEM (le DER des vrais `.der`/`.crt` ne l'est pas), aucune
+« configuration uses unsupported authentication »). Aucune
 CRL de `/etc/ipsec.d/crls` n'est consultee (le statut d'un certificat est
 toujours « not available »), et l'identite affichee d'une extremite
 `%defaultroute` sans `leftid` est omise dans `statusall` la ou stroke
@@ -3349,7 +3406,7 @@ borne a trois essais, faute de quoi `ipsec up` ne rendrait jamais la main.
 **Mesure** : `sudo ipsec listalgs` repond `/usr/sbin/ipsec: unknown
 command`, sortie 2.
 **Report** : chacun demande sa brique (inventaire d'algorithmes du
-moteur, cle privee et certificat client de charon, methodes EAP du moteur).
+moteur, methodes EAP du moteur).
 
 ### [identite] `diagnose firewall auth list` ne rend pas la ligne `flag(...)`
 Une vraie machine ecrit `flag(10): auth` ou `flag(30): radius idle` — un
@@ -7430,10 +7487,6 @@ The book does not rely on any of them.
   it in the `PSExecutionPolicyPreference` ENVIRONMENT variable, so a child process inherits it and
   `$env:PSExecutionPolicyPreference` reads it; the simulator keeps it in a session variable
   (`PROCESS_POLICY_VARIABLE`, `executionPolicy.ts`).
-- **A scheduled action with an invalid `-ExecutionPolicy`.** At cmd.exe the command line is refused
-  with the CommandLineParameterParser.cs text and exit code 64; a scheduled action with the same
-  argument runs nothing and logs a normal completion, where the real process exits with 64 and 201
-  carries that return code.
 - **The refusal of `pwsh -File` under Restricted** is not checked against a capture (the text the
   ConsoleHost prints for a script it may not load, and its exit code).
 - **Send-SyslogMessage (Posh-SYSLOG 4.1.5).** The Verbose stream follows the module's source line by
@@ -7675,6 +7728,22 @@ cron, lui, est une version de Debian qui differe de `examples/logrotate.cron`, e
 (archive.ubuntu.com, deb.debian.org et salsa.debian.org refuses d'ici). Il ne change rien sur une machine sous systemd, ou
 c'est le minuteur qui tourne. A poser des que le texte est lisible.
 
+### [linux] cron, at et `mail` deposent un courriel meme quand Postfix est arrete
+
+`sendmail` (rsyslog `ommail`, ligne de commande) passe par le `maildrop` de Postfix 3.6.4 et attend le demarrage du service,
+visible par `mailq`. cron, at et `mail` ecrivent encore directement dans la boite (`linux/mail/MailContent.ts` face a
+`linux/mail/Sendmail.ts`), donc le message arrive sans Postfix. De plus les ports 587 et 465 sont ouverts, alors que le
+`master.cf` livre les laisse en commentaire. **Pourquoi ce n'est pas ferme** : une vingtaine de sondes de cron et d'at lisent
+la boite sans demarrer Postfix ; les faire passer par la file demande de les revoir une a une.
+
+
+### [powershell] trois ecarts mesures en ecrivant le chapitre 23 du livre Syslog
+
+`Get-Command ssh` et `Get-Command scp` ne trouvent rien alors que les programmes s'executent ; entre deux requetes web
+identiques attendues dans une meme instruction, un effet de bord ne se voit pas dans la seconde reponse (`latestReply`) ;
+`ConvertFrom-Json -DateKind` n'existe pas. **Pourquoi ce n'est pas ferme** : les deux premiers viennent du rejeu des
+instructions et de l'absence de table des applications Windows, deux chantiers a part ; le troisieme est a prendre avec eux.
+
 ### [vrp] `ssh client first-time enable` est accepte et ignore
 
 Mesure le 2026-12-23 : depuis un `router-huawei` neuf, `stelnet 10.0.0.2` accepte la
@@ -7717,3 +7786,25 @@ l'en-tete d'un bloc ecrase et les sommes de controle sont derivees de l'adresse 
 (19c a un SCN par bloc). Un bloc 1 abime rend, dans 19c, toutes les pages suivantes `Bad header` avec un numero de fichier faux ; ici seul ce bloc est
 declare corrompu. `dbv blocksize=512` sur un journal en ligne declare chaque page corrompue ou en flux dans 19c ; ici `start read (-1)`. **Pourquoi ce n'est
 pas ferme** : il faudrait des blocs reels sur le disque simule.
+
+### [oracle] Ce que les chapitres 8 a 22 du livre d'administration ont rencontre et n'ont pas ferme
+
+Releve en decembre 2026 sur le conteneur 19.3 et sur le simulateur ; aucun chapitre ne s'appuie dessus. Pas ferme faute de temps ou parce que c'est un
+chantier de sous-systeme, comme indique.
+- **`DBMS_XPLAN.DISPLAY_CURSOR` manque** (ORA-00907 sur `format =>`), avec `GATHER_PLAN_STATISTICS`, E-Rows et A-Rows. L'executeur ne suit pas le plan : il
+  ne sait pas ce que chaque operation a rendu. Le chapitre 18 le dit au lecteur. Chantier.
+- **Rapport AWR** : `awrrpt.sql` et `DBMS_WORKLOAD_REPOSITORY.AWR_REPORT_TEXT` n'existent pas, et aucun instantane horaire n'est pris tout seul. Le chapitre 19
+  le dit. Chantier.
+- **Resource Manager** : `switch_time`, `switch_elapsed_time`, `CANCEL_SQL` (ORA-00040), `active_sess_pool_p1` et `max_idle_time` sont ranges et affiches, pas
+  appliques. Il n'y a pas de processeur a partager dans la simulation.
+- **`DBMS_SCHEDULER.EVALUATE_CALENDAR_STRING`** manque.
+- **Verrous de ligne** : un UPDATE en conflit dans un bloc PL/SQL ou par une connexion Oracle Net echoue tout de suite (ORA-00054) ; `WAIT n` rend ORA-30006
+  sans attendre ; ORA-00060 n'est pas ecrit dans le journal d'alerte. L'executeur est synchrone.
+- **Cout de l'optimiseur** : un parcours complet de 60 000 lignes coute 216 pour 223 en 19.3, sans part de CPU.
+- **Vues et colonnes** : `DBA_UNDO_EXTENTS` et `DBA_LOCKS` manquent ; `V$UNDOSTAT` est vide ; `V$TRANSACTION`
+  donne `START_TIME` au format ISO ; les noms de segments d'annulation n'ont pas leur suffixe ; `V$SYSTEM_EVENT` ne range pas toutes les classes d'attente ;
+  l'ordre de `DBA_AUTOTASK_CLIENT` n'est pas celui de 19.3 ; `V$SQL` n'a ni `CHILD_NUMBER` ni `PLAN_HASH_VALUE` remplis.
+- **`DBMS_SPACE.SPACE_USAGE`** ne rend rien ; les segments d'index gardent la taille de pointe de la table apres `TRUNCATE` ou `MOVE`.
+- **Refus absents** : ORA-30013 quand on supprime le tablespace d'annulation actif, ORA-01723 dans un CTAS, ORA-00068 hors de `open_cursors` et
+  `optimizer_index_cost_adj`. `ALTER SYSTEM SET … SID='*'` n'est pas lu. `tracefile_identifier` ne change pas `V$DIAG_INFO`.
+- **`SELECT … AS OF`** dans les secondes qui suivent un CTAS rend ORA-01466 ; **`ALTER DATABASE MOVE DATAFILE`** vers `/tmp` laisse ORA-01157.

@@ -28,7 +28,7 @@
  *                    across the round-trip, not just the narrow fields above.
  */
 
-import { captureScheduledTasks, type ScheduledTaskSnapshot } from '@/network/devices/windows/scheduledTaskSnapshot';
+import { ciscoConfigReplayLines } from '@/network/devices/shells/cisco/ciscoConfigReplay';
 import { EXT4_EXTENTS_FL } from '@/network/devices/linux/fs/Ext4InodeFlags';
 import { MESSAGES } from '@/i18n/messages';
 import {
@@ -47,6 +47,7 @@ import type { NetemSpec } from '@/network/hardware/Netem';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import type { VpnPhonebookSnapshot } from '@/network/devices/windows/vpnPhonebook';
+import type { ScheduledTaskSnapshot } from '@/network/devices/windows/ScheduledTaskSnapshot';
 import type { WindowsUser, WindowsGroup } from '@/network/devices/windows/WindowsUserManager';
 import { parseRegistryAddress, type PSRegistryProvider, type RegistryAddress, type RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
 import type { WindowsService } from '@/network/devices/windows/WindowsServiceManager';
@@ -62,7 +63,7 @@ import {
   captureHardLinks, captureInodeTable, extendedAttributesOf, factoryTimesOf, restoreExtendedAttributes, restoreHardLinks, restoreInodeTable,
   sameExtendedAttributes, type SavedExtendedAttributes, type SavedInode,
 } from './linuxInodeState';
-import { resumeSimulationClockAt, simulationDate, simulationNowMs } from '@/network/core/SystemClock';
+import { resumeSimulationClockAt, simulationDate, simulationNowMs, withSimulationClockHeldAt } from '@/network/core/SystemClock';
 import { isContentDeferred } from '@/network/core/DeferredContent';
 import type { DHCPClientLease } from '@/network/dhcp/types';
 import { followSavedAccountNumbers } from './linuxAccountNumbers';
@@ -389,9 +390,9 @@ interface TopologyDeviceExport {
   registry?: TopologyRegistryExport;
   /** Services whose configuration or state is no longer the factory one. */
   windowsServices?: TopologyWindowsServiceExport[];
-  windowsScheduledTasks?: ScheduledTaskSnapshot[];
   windowsFirewallRules?: TopologyFirewallExport;
   windowsVpnConnections?: readonly VpnPhonebookSnapshot[];
+  windowsScheduledTasks?: readonly ScheduledTaskSnapshot[];
   vlans?: TopologyVlanExport[];
   switchports?: TopologySwitchportExport[];
   /** `show running-config`/`display current-configuration` text (Router/Switch). */
@@ -734,7 +735,7 @@ function captureLinuxSymlinks(device: LinuxMachine, twin: LinuxMachine): Topolog
  * VFS with a different API, which is why this is a second walk rather
  * than a shared one; the RULE is the same, only the traversal differs.
  */
-function captureWindowsFiles(device: WindowsPC, twin: WindowsPC): TopologyFileExport[] {
+function captureWindowsFiles(device: WindowsPC, twin: WindowsPC, moment: boolean): TopologyFileExport[] {
   const fs = device.getFileSystem();
   const pristine = twin.getFileSystem();
   const out: TopologyFileExport[] = [];
@@ -748,7 +749,7 @@ function captureWindowsFiles(device: WindowsPC, twin: WindowsPC): TopologyFileEx
       if (!read.ok || read.content === undefined) continue;
       const base = pristine.readFile(path);
       if (base.ok && base.content === read.content) continue;
-      out.push({ path, ...deflatedContent(read.content) });
+      out.push({ path, ...deflatedContent(read.content), ...(moment ? { mtime: e.entry.mtime.getTime() } : {}) });
     }
   }
   return out;
@@ -778,6 +779,7 @@ function restoreWindowsFiles(
     const parent = f.path.slice(0, f.path.lastIndexOf('\\'));
     if (parent) fs.mkdirp(parent);
     fs.withoutInspection(() => fs.createFile(f.path, unpackedContent(f).text));
+    if (f.mtime !== undefined) fs.stampModified(f.path, f.mtime);
   }
 }
 
@@ -1519,7 +1521,7 @@ function captureDevice(
       const roles = captureWindowsServerRoles(device, twin);
       if (roles) entry.windowsRoles = roles;
     }
-    const files = captureWindowsFiles(device, twin);
+    const files = captureWindowsFiles(device, twin, moment);
     if (files.length > 0) entry.files = files;
     const removed = captureWindowsRemovals(device, twin);
     if (removed.length > 0) entry.removedPaths = removed;
@@ -1546,14 +1548,12 @@ function captureDevice(
     if (capabilities) entry.windowsCapabilities = capabilities;
     const services = captureWindowsServices(device, twin);
     if (services.length > 0) entry.windowsServices = services;
-    const scheduledTasks = captureScheduledTasks(device.scheduledTasks);
-    if (JSON.stringify(scheduledTasks) !== JSON.stringify(captureScheduledTasks(twin.scheduledTasks))) {
-      entry.windowsScheduledTasks = scheduledTasks;
-    }
     const firewall = captureWindowsFirewallRules(device, twin);
     if (firewall) entry.windowsFirewallRules = firewall;
     const vpnConnections = device.vpnPhonebook.snapshot();
     if (vpnConnections.length > 0) entry.windowsVpnConnections = vpnConnections;
+    const scheduledTasks = device.savedScheduledTasks();
+    if (JSON.stringify(scheduledTasks) !== JSON.stringify(twin.savedScheduledTasks())) entry.windowsScheduledTasks = scheduledTasks;
   }
   if (device instanceof Switch) {
     const vlans = captureVlans(device);
@@ -1732,75 +1732,73 @@ function restoreSwitchVlans(sw: Switch, devData: TopologyDeviceExport): void {
  * re-entrancy risk.
  */
 export async function replayVendorConfig(device: Router | Switch, text: string): Promise<void> {
-  const huawei = device.getOSType() === 'huawei-vrp';
   const wasOff = !device.getIsPoweredOn();
   if (wasOff) device.powerOn();
-
-  const enterBase = huawei ? ['system-view'] : ['enable', 'configure terminal'];
-  // Cisco's shell auto-bubbles a top-level directive typed from inside a
-  // sub-mode (e.g. `access-list …` right after `interface X`'s block); the
-  // Huawei shell does not, and dispatches it against the wrong view instead
-  // of erroring — so between an indented block and the next top-level line,
-  // explicitly return to (and re-enter) the base config view for both
-  // vendors. For Cisco this is a harmless no-op re-affirmation of a
-  // transition the shell already made on its own.
-  const toBase = huawei ? ['return', 'system-view'] : ['end', 'configure terminal'];
-
-  await device.loadStartupConfig(async () => {
-    for (const line of enterBase) await device.executeCommand(line);
-    let isBase = true;
-
-    const enableInterface = huawei ? 'undo shutdown' : 'no shutdown';
-    let interfaceOpen = false;
-    let interfaceShut = false;
-    const closeInterface = async (): Promise<void> => {
-      if (interfaceOpen && !interfaceShut) await device.executeCommand(enableInterface);
-      interfaceOpen = false;
-      interfaceShut = false;
-    };
-
-    const viewAtIndent = new Map<number, string>();
-    const leaveNestedViews = async (indent: number): Promise<void> => {
-      const expected = viewAtIndent.get(indent);
-      if (expected === undefined) { viewAtIndent.set(indent, device.getPrompt()); return; }
-      for (let depth = 0; depth < MAX_NESTED_VIEWS && device.getPrompt() !== expected; depth++) await device.executeCommand('quit');
-      for (const deeper of [...viewAtIndent.keys()]) if (deeper > indent) viewAtIndent.delete(deeper);
-    };
-
-    let wasIndented = false;
-    for (const raw of text.split('\n')) {
-      const line = raw.trim();
-      if (!line || line.startsWith('Building configuration') || line.startsWith('Current configuration')) continue;
-      if (line === '!' || line === '#') {
-        await closeInterface();
-        if (!isBase) { for (const l of toBase) await device.executeCommand(l); isBase = true; }
-        wasIndented = false;
-        continue;
-      }
-      const indented = /^\s/.test(raw);
-      if (!indented && wasIndented && !isBase) {
-        await closeInterface();
-        for (const l of toBase) await device.executeCommand(l);
-        isBase = true;
-      }
-      if (!indented) { await closeInterface(); viewAtIndent.clear(); }
-      else if (huawei) await leaveNestedViews(raw.length - raw.trimStart().length);
-      await device.executeCommand(line);
-      if (!indented) {
-        isBase = false;
-        interfaceOpen = /^interface\s/.test(line);
-      } else if (line === 'shutdown') {
-        interfaceShut = true;
-      }
-      wasIndented = indented;
-    }
-    await closeInterface();
-    for (const line of huawei ? ['return'] : ['end']) {
-      await device.executeCommand(line);
-    }
-  });
-
+  await device.loadStartupConfig(() => (device.getOSType() === 'huawei-vrp'
+    ? replayVrpConfig(device, text)
+    : replayIosConfig(device, text)));
   if (wasOff) device.powerOff();
+}
+
+async function replayIosConfig(device: Router | Switch, text: string): Promise<void> {
+  await device.executeCommand('enable');
+  for (const line of ciscoConfigReplayLines(text)) await device.executeCommand(line);
+}
+
+async function replayVrpConfig(device: Router | Switch, text: string): Promise<void> {
+  await device.executeCommand('system-view');
+  let isBase = true;
+  let interfaceOpen = false;
+  let interfaceShut = false;
+  const closeInterface = async (): Promise<void> => {
+    if (interfaceOpen && !interfaceShut) await device.executeCommand('undo shutdown');
+    interfaceOpen = false;
+    interfaceShut = false;
+  };
+  const toBase = async (): Promise<void> => {
+    if (isBase) return;
+    await device.executeCommand('return');
+    await device.executeCommand('system-view');
+    isBase = true;
+  };
+
+  const viewAtIndent = new Map<number, string>();
+  const leaveNestedViews = async (indent: number): Promise<void> => {
+    const expected = viewAtIndent.get(indent);
+    if (expected === undefined) { viewAtIndent.set(indent, device.getPrompt()); return; }
+    for (let depth = 0; depth < MAX_NESTED_VIEWS && device.getPrompt() !== expected; depth++) await device.executeCommand('quit');
+    for (const deeper of [...viewAtIndent.keys()]) if (deeper > indent) viewAtIndent.delete(deeper);
+  };
+
+  let wasIndented = false;
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (line === '!' || line === '#') {
+      await closeInterface();
+      await toBase();
+      wasIndented = false;
+      continue;
+    }
+    const indented = /^\s/.test(raw);
+    if (!indented) {
+      await closeInterface();
+      if (wasIndented) await toBase();
+      viewAtIndent.clear();
+    } else {
+      await leaveNestedViews(raw.length - raw.trimStart().length);
+    }
+    await device.executeCommand(line);
+    if (!indented) {
+      isBase = false;
+      interfaceOpen = /^interface\s/.test(line);
+    } else if (line === 'shutdown') {
+      interfaceShut = true;
+    }
+    wasIndented = indented;
+  }
+  await closeInterface();
+  await device.executeCommand('return');
 }
 
 function savedInstant(text: string | undefined): number | null {
@@ -1812,6 +1810,15 @@ function installationInstant(devices: Iterable<Equipment>): string | undefined {
   const births = [...devices].flatMap((device) => (device instanceof LinuxMachine ? [linuxVfs(device).resolveInode(INSTALLED_WITNESS)?.mtime ?? Infinity] : []));
   const first = Math.min(...births);
   return Number.isFinite(first) ? new Date(first).toISOString() : undefined;
+}
+
+function installedDevice(saved: TopologyDeviceExport): Equipment {
+  const device = createDevice(saved.type, saved.x, saved.y, saved.name);
+  device.setName(saved.name);
+  device.setHostname(saved.hostname ?? saved.name);
+  if (saved.isPoweredOn) device.powerOn();
+  else device.powerOff();
+  return device;
 }
 
 export async function importTopology(json: TopologyExport): Promise<ImportResult> {
@@ -1843,16 +1850,9 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
   const deviceInstances = new Map<string, Equipment>();
 
   for (const devData of json.devices) {
-    if (clock !== null && installed !== null && !(startsAgain && devData.inodes === undefined)) resumeSimulationClockAt(installed);
-    const device = createDevice(devData.type, devData.x, devData.y, devData.name);
-    device.setName(devData.name);
-    device.setHostname(devData.hostname ?? devData.name);
-
-    if (devData.isPoweredOn) {
-      device.powerOn();
-    } else {
-      device.powerOff();
-    }
+    const device = clock !== null && installed !== null && !(startsAgain && devData.inodes === undefined)
+      ? withSimulationClockHeldAt(installed, () => installedDevice(devData))
+      : installedDevice(devData);
     if (clock !== null) resumeSimulationClockAt(clock);
 
     // Before anything is cabled: the burned-in addresses. A switch that
@@ -2048,7 +2048,6 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
       // hive. Replaying the captured registry afterwards means the machine
       // ends up showing exactly what was saved, projection included.
       if (devData.windowsServices) restoreWindowsServices(device, devData.windowsServices);
-      if (devData.windowsScheduledTasks) device.restoreScheduledTasks(devData.windowsScheduledTasks);
       if (devData.windowsFirewallRules) {
         restoreWindowsFirewallRules(device, devData.windowsFirewallRules);
       }
@@ -2058,6 +2057,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
         device.reapplyTimeConfiguration();
       }
       if (devData.windowsTeams) restoreWindowsTeams(device, devData.windowsTeams);
+      if (devData.windowsScheduledTasks) device.restoreScheduledTasks(devData.windowsScheduledTasks);
     }
     if (device instanceof Firewall && devData.runningConfigText) {
       for (const rejected of await device.replayConfig(devData.runningConfigText)) {
@@ -2081,6 +2081,9 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
 
   for (const device of deviceInstances.values()) {
     if (device instanceof LinuxMachine) device.mountFstabFileSystems();
+  }
+  for (const device of deviceInstances.values()) {
+    if (device instanceof LinuxMachine) device.reachItsPeersAgain();
   }
 
   for (const devData of json.devices) {

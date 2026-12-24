@@ -27,7 +27,6 @@ import { JOB_TYPE } from '@/powershell/providers/JobTable';
 import { psValueToString, registeredDisplay, toCultureString } from '@/powershell/runtime/PSExpansion';
 import { eventDefaultView } from './eventlog/EventViews';
 import { formatDouble } from '@/powershell/runtime/dotnetNumber';
-import { PSEnumValue } from '@/powershell/runtime/semantics/PSEnum';
 import { PSNumber } from '@/powershell/runtime/semantics/PSNumber';
 import { formatTimeSpan, isTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
 
@@ -686,7 +685,7 @@ export function formatTable(objects: PSObject[], args: string): string {
   const cells = objects.map(obj => columns.map(col => cellValue(obj, col)));
   const numeric = columns.map((_, index) => {
     const raws = cells.map(row => row[index].raw).filter(raw => raw !== null && raw !== undefined && raw !== '');
-    return raws.length > 0 && raws.every(raw => typeof raw === 'number' || (raw instanceof PSNumber && !(raw instanceof PSEnumValue)) || raw instanceof Date);
+    return raws.length > 0 && raws.every(raw => typeof raw === 'number' || raw instanceof PSNumber || raw instanceof Date);
   });
   const tableColumns: Array<TableColumn<number>> = columns.map((col, index) => ({
     header: col,
@@ -807,8 +806,37 @@ function hotFixView(objects: PSObject[]): string | null {
   return ['', ...renderTable(objects, HOTFIX_COLUMNS, { gap: 1, rule: true, ruleFitsHeader: true, padTrailing: false }), ''].join('\n');
 }
 
+export const GROUP_INFO_TYPE = 'Microsoft.PowerShell.Commands.GroupInfo';
+export const GROUP_INFO_NO_ELEMENT_TYPE = 'Microsoft.PowerShell.Commands.GroupInfoNoElement';
+
+const CONSOLE_COLUMNS = 120;
+const FORMAT_ENUMERATION_LIMIT = 4;
+const GROUP_NAME_COLUMNS: ReadonlyArray<TableColumn<PSObject>> = [
+  { header: 'Count', width: 5, align: 'right', value: row => psValueToString(row.Count as PSValue) },
+  { header: 'Name', width: 25, value: row => cut(String(row.Name ?? ''), 25) },
+];
+const GROUP_MEMBERS_WIDTH = CONSOLE_COLUMNS - 5 - 25 - 2;
+
+function groupMember(value: unknown): string {
+  if (value === null || typeof value !== 'object' || registeredDisplay(value) !== null || (value as Record<string, unknown>).__pscustomobject__ !== true) return renderObjectShort(value);
+  return `@{${renderObjectShort(value)}}`;
+}
+
+function groupMembers(row: PSObject): string {
+  const members = (row as unknown as { Group: readonly unknown[] }).Group;
+  const shown = members.slice(0, FORMAT_ENUMERATION_LIMIT).map(groupMember);
+  return cut(`{${[...shown, ...(members.length > FORMAT_ENUMERATION_LIMIT ? ['…'] : [])].join(', ')}}`, GROUP_MEMBERS_WIDTH);
+}
+
+function groupInfoView(objects: PSObject[]): string | null {
+  const type = (objects[0] as Record<string, unknown>).__type;
+  if (type !== GROUP_INFO_TYPE && type !== GROUP_INFO_NO_ELEMENT_TYPE) return null;
+  const columns = type === GROUP_INFO_TYPE ? [...GROUP_NAME_COLUMNS, { header: 'Group', value: groupMembers }] : GROUP_NAME_COLUMNS;
+  return ['', ...renderTable(objects, columns, { gap: 1, rule: true, ruleFitsHeader: true, padTrailing: false }), ''].join('\n');
+}
+
 function predefinedView(objects: PSObject[]): string | null {
-  const dictionary = dictionaryView(objects) ?? jobView(objects) ?? hotFixView(objects);
+  const dictionary = dictionaryView(objects) ?? jobView(objects) ?? hotFixView(objects) ?? groupInfoView(objects);
   if (dictionary !== null) return dictionary;
   const remoting = remotingView(objects);
   if (remoting !== null) return remoting;

@@ -22,6 +22,7 @@ import { rtListing, rtProblem } from './netfilter/Ip6tRt';
 import { applyConnmarkTarget, applyMarkTarget, isMarkMatch, isMarkTarget, markMatchText, markTargetListing, markTargetSave } from './netfilter/XtMark';
 import { LOG_FLAG_OPTIONS, LOG_TARGET_OPTIONS, logTargetProblem, xtLogInfo, xtLogListing, xtLogSave, type XtLogInfo } from './netfilter/XtLog';
 import type { IpsetManager } from './ipset/IpsetManager';
+import { policyMatchProblem, policyMatches, policyMatchText, type PolicyPath } from './netfilter/XtPolicy';
 import { HashlimitTables, hashlimitListing, parseHashlimit } from './IptablesHashlimit';
 import {
   dscpListing, lengthListing, mssListing, parseDscp, parseLengthRange, parseMssRange, parseTos, tosListing, tosMatches, parseTimeWindow, timeWindowHolds, timeWindowListing,
@@ -69,6 +70,7 @@ export interface PacketInfo {
   addressTypeOf?: (ip: string) => string;
   related?: ConnectionTuple;
   mark?: number;
+  policyPath?: PolicyPath;
 }
 
 export type PacketFacts = Omit<PacketInfo, 'direction' | 'iface' | 'outIface'>;
@@ -77,7 +79,7 @@ const IPTABLES_MATCH_MODULES = new Set([
   'state', 'conntrack', 'multiport', 'limit', 'mac', 'iprange', 'comment',
   'tcp', 'udp', 'icmp', 'icmp6', 'addrtype', 'mark', 'recent',
   'connmark', 'owner', 'pkttype', 'length', 'ttl', 'hashlimit', 'string', 'time', 'connlimit', 'dscp', 'tos', 'tcpmss', 'set',
-  'hl', 'rt',
+  'hl', 'rt', 'policy',
 ]);
 
 const FAMILY_OF_MATCH_MODULE: Readonly<Record<string, 4 | 6>> = { ttl: 4, hl: 6, rt: 6 };
@@ -113,6 +115,9 @@ const MODULE_OPTIONS: Readonly<Record<string, Readonly<Record<string, ModuleOpti
   pkttype: { '--pkt-type': 'IM' },
   length: { '--length': 'IM' },
   set: { '--match-set': 'I2' },
+  policy: {
+    '--dir': '', '--pol': '', '--strict': 'F', '--reqid': 'I', '--spi': 'I', '--proto': 'I', '--mode': 'I', '--tunnel-src': 'I', '--tunnel-dst': 'I',
+  },
   tcpmss: { '--mss': 'IM' },
   dscp: { '--dscp': 'I', '--dscp-class': 'I' },
   tos: { '--tos': 'IM' },
@@ -156,6 +161,7 @@ const DECIDED_MODULE_OPTIONS: Readonly<Record<string, readonly string[]>> = {
   connmark: ['--mark'],
   pkttype: ['--pkt-type'],
   set: ['--match-set'],
+  policy: ['--dir', '--pol', '--strict', '--reqid', '--spi', '--proto', '--mode', '--tunnel-src', '--tunnel-dst'],
   hashlimit: [
     '--hashlimit-upto', '--hashlimit-above', '--hashlimit-burst', '--hashlimit-mode', '--hashlimit-name', '--hashlimit-srcmask',
     '--hashlimit-dstmask', '--hashlimit-htable-size', '--hashlimit-htable-max', '--hashlimit-htable-gcinterval', '--hashlimit-htable-expire',
@@ -1035,6 +1041,7 @@ export class LinuxIptablesManager {
         if (holds === inverted(equal)) return false;
       }
       if (m.module === 'rt') return false;
+      if (m.module === 'policy' && !policyMatches(pkt.policyPath, m.options, m.negated ?? new Set())) return false;
       if (m.module === 'length') {
         const range = parseLengthRange(m.options.get('--length') ?? '');
         if (typeof range === 'string' || pkt.ipPacketBytes === undefined) return false;
@@ -1671,6 +1678,7 @@ export class LinuxIptablesManager {
         const [option, sign] = modes.find(([name]) => o.has(name)) ?? ['--ttl-eq', '=='];
         return `TTL match TTL ${inverts(m, option) ? '!=' : sign} ${o.get(option) ?? ''}`;
       }
+      case 'policy': return policyMatchText(o, m.negated ?? new Set(), 'list', numeric);
       case 'mark': return `mark match${inverts(m, '--mark') ? ' !' : ''} ${markMatchText(o.get('--mark') ?? '0')}`;
       case 'connmark': return `connmark match ${inverts(m, '--mark') ? '!' : ''} ${markMatchText(o.get('--mark') ?? '0')}`;
       case 'pkttype': return `PKTTYPE ${inverts(m, '--pkt-type') ? '!' : ''}= ${pkttypeOf(o.get('--pkt-type') ?? '') ?? o.get('--pkt-type') ?? ''}`;
@@ -1794,6 +1802,10 @@ export class LinuxIptablesManager {
     }
     for (const m of rule.matches) {
       p.push(`-m ${m.module}`);
+      if (m.module === 'policy') {
+        p.push(policyMatchText(m.options, m.negated ?? new Set(), 'save', false));
+        continue;
+      }
       for (const [opt, val] of m.options) {
         p.push(`${inverts(m, opt) ? '! ' : ''}${val === '' ? opt : `${opt} ${m.module === 'set' ? val : isMarkMatch(m.module) ? markMatchText(val) : this.quote(val)}`}`);
       }
@@ -2379,6 +2391,7 @@ export class LinuxIptablesManager {
       const window = parseTimeWindow(options, negated);
       if (typeof window === 'string') return window;
     }
+    if (module === 'policy') return policyMatchProblem(options, negated);
     if (module === 'length') {
       const range = parseLengthRange(options.get('--length') ?? '');
       if (typeof range === 'string') return range;

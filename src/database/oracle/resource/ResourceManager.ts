@@ -182,6 +182,8 @@ function mappingKey(attribute: MappingAttribute, session: SessionMappingIdentity
   }
 }
 
+export type ResourceContents = Pick<ResourceCatalog, 'groups' | 'plans' | 'directives' | 'mappings' | 'priorities'>;
+
 export class ResourceManager {
   private current = ResourceCatalog.seeded();
   private pending: ResourceCatalog | null = null;
@@ -388,6 +390,16 @@ export class ResourceManager {
     const directive = this.current.directives.find(candidate => candidate.plan === this.topPlan && candidate.groupOrSubplan === group.toUpperCase());
     if (!directive || directive.switchTime === null || directive.switchGroup === null) return null;
     return executionSeconds >= directive.switchTime ? directive.switchGroup : null;
+  }
+
+  contents(): ResourceContents {
+    const { groups, plans, directives, mappings, priorities } = this.current;
+    return { groups, plans, directives, mappings, priorities };
+  }
+
+  adoptContents({ groups, plans, directives, mappings, priorities }: ResourceContents): void {
+    this.current = new ResourceCatalog(groups, plans, directives, mappings, priorities);
+    this.nextObjectId = Math.max(...[...groups.values(), ...plans.values()].map(({ id }) => id)) + 1;
   }
 
   private requirePending(): ResourceCatalog {

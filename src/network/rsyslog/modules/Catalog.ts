@@ -12,6 +12,7 @@ import { imudp } from './Imudp';
 import { omdiscard } from './Omdiscard';
 import { omfile } from './Omfile';
 import { omfwd } from './Omfwd';
+import { ommail } from './Ommail';
 import { omrelp } from './Omrelp';
 import { omusrmsg } from './Omusrmsg';
 
@@ -29,7 +30,7 @@ export class BuiltinModuleCatalog implements ModuleCatalog {
     private readonly fileExistsAt: (path: string) => boolean,
     additional: readonly EngineModule[] = [],
   ) {
-    for (const module of [omfile, omfwd, omusrmsg, omdiscard, imudp, imtcp, imptcp, imuxsock, imklog, immark, imfile, impstats, imrelp, omrelp, ...PARSER_MODULES, ...additional]) this.modules.set(module.name, module);
+    for (const module of [omfile, omfwd, omusrmsg, omdiscard, imudp, imtcp, imptcp, imuxsock, imklog, immark, imfile, impstats, imrelp, omrelp, ommail, ...PARSER_MODULES, ...additional]) this.modules.set(module.name, module);
   }
 
   find(cnfName: string): EngineModule | undefined {

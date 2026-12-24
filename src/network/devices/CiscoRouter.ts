@@ -80,6 +80,7 @@ import {
   chassisSerial, CISCO_HARDWARE_PROFILES, licenseTable,
   formatIosUptime,
 } from './shells/cisco/CiscoCommonShow';
+import { restartLines } from './shells/cisco/ciscoRestartCause';
 
 const CISCO_UDP_OWNERS: ReadonlyMap<number, string> = new Map([
   [UDP_PORT_HSRP, 'hsrp'],
@@ -476,6 +477,7 @@ export class CiscoRouter extends Router {
     return [this.hsrpAgent, this.vrrpAgent, this.glbpAgent];
   }
   getNtpAgent(): NtpAgent { return this.ntpAgent; }
+  protected override restartNtp(): void { this.ntpAgent.restart(); }
   getGlbpAgent(): GlbpAgent { return this.glbpAgent; }
   getBfdAgent(): BfdAgent { return this.bfdAgent; }
   getIgmpAgent(): IgmpAgent { return this.igmpAgent; }
@@ -685,7 +687,7 @@ export class CiscoRouter extends Router {
       ...ciscoSoftwareBanner(C2900_SOFTWARE),
       '',
       `${this.hostname} uptime is ${formatIosUptime(this.getUptimeMs())}`,
-      'System returned to ROM by power-on',
+      ...restartLines(this),
       'Last reload reason: power-on',
       '',
       '',

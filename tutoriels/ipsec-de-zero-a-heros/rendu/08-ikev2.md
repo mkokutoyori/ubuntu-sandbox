@@ -1,0 +1,625 @@
+## IKEv2, la nouvelle génération
+
+IKEv1 date de 1998. Il a été écrit par un comité, et cela se voit : deux phases, des modes, des variantes, neuf messages, et des options que chaque constructeur a comprises à sa façon. En 2005, l'IETF a tout repris au propre. Le résultat s'appelle **IKEv2**, il tient aujourd'hui dans la RFC 7296, et il fait la même chose en **quatre messages**.
+
+Le deuxième tunnel des Moulins sera donc moderne. Il part du siège, où trône le pare-feu FortiGate de Tréval, et rejoint le Cisco de Kermaric. À la clé, une petite révolution : Kermaric va enfin pouvoir ouvrir l'application de commandes de Maëlle.
+
+### La feuille, d'abord
+
+| | Tréval | Kermaric |
+|---|---|---|
+| Passerelle | `203.0.113.2` | `203.0.113.10` |
+| Réseau à protéger | `10.10.0.0/24` | `10.20.0.0/24` |
+| Version | IKEv2 | *idem* |
+| Chiffrement, intégrité | AES-256, SHA-256 | *idem* |
+| Diffie-Hellman | groupe 14 | *idem* |
+| Clé pré-partagée | `Froment-Dore-2406` | *idem* |
+| ESP | AES-256, SHA-256 | *idem* |
+
+::: warning
+Une **clé différente par tunnel**. Si celle de Kermaric fuit, Ancelin n'a rien à craindre. Une clé unique pour toute l'entreprise, c'est un passe-partout que l'on photocopie à chaque nouveau site.
+:::
+
+### Tréval : un tunnel est une interface
+
+Le FortiGate a une vision du tunnel très différente de celle du Cisco. Pour lui, un tunnel est une **interface réseau**, comme un port, sauf qu'aucun câble n'y est branché. On la crée avec la phase 1 :
+
+```fortios
+FGT-TREVAL # config vpn ipsec phase1-interface
+FGT-TREVAL (phase1-interface) # edit "VPN-KERMARIC"
+new entry 'VPN-KERMARIC' added
+FGT-TREVAL (VPN-KERMARIC) # set interface "wan1"
+FGT-TREVAL (VPN-KERMARIC) # set ike-version 2
+FGT-TREVAL (VPN-KERMARIC) # set peertype any
+FGT-TREVAL (VPN-KERMARIC) # set proposal aes256-sha256
+FGT-TREVAL (VPN-KERMARIC) # set dhgrp 14
+FGT-TREVAL (VPN-KERMARIC) # set remote-gw 203.0.113.10
+FGT-TREVAL (VPN-KERMARIC) # set psksecret "Froment-Dore-2406"
+FGT-TREVAL (VPN-KERMARIC) # next
+FGT-TREVAL (phase1-interface) # end
+```
+
+Vous lisez déjà cela couramment. `proposal aes256-sha256` réunit le chiffrement et l'intégrité en un mot, `peertype any` signifie que l'on ne vérifie pas d'identité particulière au-delà de l'adresse et de la clé, et `psksecret` porte bien son nom.
+
+La phase 2 se range à part, et désigne sa phase 1 par son nom :
+
+```fortios
+FGT-TREVAL # config vpn ipsec phase2-interface
+FGT-TREVAL (phase2-interface) # edit "VPN-KERMARIC-P2"
+new entry 'VPN-KERMARIC-P2' added
+FGT-TREVAL (VPN-KERMARIC-P2) # set phase1name "VPN-KERMARIC"
+FGT-TREVAL (VPN-KERMARIC-P2) # set proposal aes256-sha256
+FGT-TREVAL (VPN-KERMARIC-P2) # set pfs disable
+FGT-TREVAL (VPN-KERMARIC-P2) # set src-subnet 10.10.0.0 255.255.255.0
+FGT-TREVAL (VPN-KERMARIC-P2) # set dst-subnet 10.20.0.0 255.255.255.0
+FGT-TREVAL (VPN-KERMARIC-P2) # next
+FGT-TREVAL (phase2-interface) # end
+```
+
+`src-subnet` et `dst-subnet` : les sélecteurs, sans masque à l'envers cette fois.
+
+Sur un Cisco, nous aurions presque fini. Ici, il manque deux choses. D'abord, une **route** : puisque le tunnel est une interface, il faut dire quel trafic y envoyer.
+
+```fortios
+FGT-TREVAL # config router static
+FGT-TREVAL (static) # edit 10
+new entry '10' added
+FGT-TREVAL (10) # set dst 10.20.0.0 255.255.255.0
+FGT-TREVAL (10) # set device "VPN-KERMARIC"
+FGT-TREVAL (10) # next
+FGT-TREVAL (static) # end
+```
+
+Ensuite, des **politiques** (*policies*) : c'est un pare-feu, et un pare-feu refuse tout ce qui n'est pas explicitement autorisé. Il en faut **deux**, une par sens, car l'un comme l'autre peut prendre la parole le premier.
+
+```fortios
+FGT-TREVAL # config firewall address
+FGT-TREVAL (address) # edit "NET-TREVAL"
+new entry 'NET-TREVAL' added
+FGT-TREVAL (NET-TREVAL) # set subnet 10.10.0.0 255.255.255.0
+FGT-TREVAL (NET-TREVAL) # next
+FGT-TREVAL (address) # edit "NET-KERMARIC"
+new entry 'NET-KERMARIC' added
+FGT-TREVAL (NET-KERMARIC) # set subnet 10.20.0.0 255.255.255.0
+FGT-TREVAL (NET-KERMARIC) # next
+FGT-TREVAL (address) # end
+FGT-TREVAL # config firewall policy
+FGT-TREVAL (policy) # edit 10
+new entry '10' added
+FGT-TREVAL (10) # set name "Treval-vers-Kermaric"
+FGT-TREVAL (10) # set srcintf "port1"
+FGT-TREVAL (10) # set dstintf "VPN-KERMARIC"
+FGT-TREVAL (10) # set srcaddr "NET-TREVAL"
+FGT-TREVAL (10) # set dstaddr "NET-KERMARIC"
+FGT-TREVAL (10) # set action accept
+FGT-TREVAL (10) # set schedule "always"
+FGT-TREVAL (10) # set service "ALL"
+FGT-TREVAL (10) # next
+FGT-TREVAL (policy) # edit 11
+new entry '11' added
+FGT-TREVAL (11) # set name "Kermaric-vers-Treval"
+FGT-TREVAL (11) # set srcintf "VPN-KERMARIC"
+FGT-TREVAL (11) # set dstintf "port1"
+FGT-TREVAL (11) # set srcaddr "NET-KERMARIC"
+FGT-TREVAL (11) # set dstaddr "NET-TREVAL"
+FGT-TREVAL (11) # set action accept
+FGT-TREVAL (11) # set schedule "always"
+FGT-TREVAL (11) # set service "ALL"
+FGT-TREVAL (11) # next
+FGT-TREVAL (policy) # end
+```
+
+```fortios
+FGT-TREVAL # get vpn ipsec tunnel summary
+'VPN-KERMARIC' 203.0.113.10:0  selectors(total,up): 1/0  rx(pkt,err): 0/0  tx(pkt,err): 0/0
+```
+
+`selectors(total,up): 1/0` : un sélecteur configuré, zéro debout. Normal, l'autre côté n'existe pas encore.
+
+::: remember
+Sur un FortiGate, un tunnel, c'est **quatre** pièces : phase 1, phase 2, route, politiques. Quand « le tunnel est monté mais rien ne passe », il manque l'une des deux dernières neuf fois sur dix.
+:::
+
+### Kermaric : les poupées russes
+
+IOS a, pour IKEv2, un vocabulaire tout neuf. Il emboîte des boîtes dans des boîtes ; ne vous laissez pas impressionner. D'abord les algorithmes :
+
+```ios
+R-KERMARIC#configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+R-KERMARIC(config)#crypto ikev2 proposal PROP-MOULINS
+R-KERMARIC(config-ikev2-proposal)#encryption aes-cbc-256
+R-KERMARIC(config-ikev2-proposal)#integrity sha256
+R-KERMARIC(config-ikev2-proposal)#group 14
+R-KERMARIC(config-ikev2-proposal)#exit
+R-KERMARIC(config)#crypto ikev2 policy POL-MOULINS
+R-KERMARIC(config-ikev2-policy)#proposal PROP-MOULINS
+R-KERMARIC(config-ikev2-policy)#exit
+```
+
+La **proposition** (*proposal*) contient les algorithmes, et la **politique** (*policy*) dit quelles propositions utiliser. Remarquez que l'on ne parle plus de clé pré-partagée ici : en IKEv2, la façon de se reconnaître n'est pas un sujet de négociation.
+
+Puis le correspondant :
+
+```ios
+R-KERMARIC(config)#crypto ikev2 keyring CLES
+R-KERMARIC(config-ikev2-keyring)#peer TREVAL
+R-KERMARIC(config-ikev2-keyring-peer)#address 203.0.113.2
+R-KERMARIC(config-ikev2-keyring-peer)#pre-shared-key Froment-Dore-2406
+R-KERMARIC(config-ikev2-keyring-peer)#exit
+R-KERMARIC(config-ikev2-keyring)#exit
+R-KERMARIC(config)#crypto ikev2 profile PROFIL-TREVAL
+R-KERMARIC(config-ikev2-profile)#match identity remote address 203.0.113.2 255.255.255.255
+R-KERMARIC(config-ikev2-profile)#authentication remote pre-share
+R-KERMARIC(config-ikev2-profile)#authentication local pre-share
+R-KERMARIC(config-ikev2-profile)#keyring local CLES
+R-KERMARIC(config-ikev2-profile)#exit
+```
+
+Le **trousseau** (*keyring*) contient les clés, une par correspondant. Le **profil** (*profile*) dit : « quand celui qui se présente est `203.0.113.2`, authentifie-le par clé pré-partagée, fais de même, et prends la clé dans le trousseau `CLES` ».
+
+Et enfin l'assemblage. La crypto map `MOULINS` a déjà une ligne 10, pour Ancelin. On ajoute une ligne 20 :
+
+```ios
+R-KERMARIC(config)#ip access-list extended KERMARIC-TREVAL
+R-KERMARIC(config-ext-nacl)#permit ip 10.20.0.0 0.0.0.255 10.10.0.0 0.0.0.255
+R-KERMARIC(config-ext-nacl)#exit
+R-KERMARIC(config)#crypto map MOULINS 20 ipsec-isakmp
+R-KERMARIC(config-crypto-map)#set peer 203.0.113.2
+R-KERMARIC(config-crypto-map)#set transform-set AES256-SHA256
+R-KERMARIC(config-crypto-map)#set ikev2-profile PROFIL-TREVAL
+R-KERMARIC(config-crypto-map)#match address KERMARIC-TREVAL
+R-KERMARIC(config-crypto-map)#end
+*Dec 28 08:24:15.607: %SYS-5-CONFIG_I: Configured from console by console
+R-KERMARIC#write memory
+Building configuration...
+[OK]
+```
+
+Une seule carte par interface, mais autant de **lignes** que de correspondants : voilà pourquoi elles sont numérotées. La recette ESP `AES256-SHA256` est réutilisée telle quelle ; IKEv2 ne change **rien** à ESP. La seule nouveauté est `set ikev2-profile`, qui dit à cette ligne-là de négocier à la nouvelle mode.
+
+### Quatre messages
+
+```console
+root@ecoute:~# tcpdump -i eth0 -n -w ikev2.pcap ip &
+[1] 62
+tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+```
+
+```powershell
+PS C:\Users\User> curl.exe -s http://10.10.0.20/
+<html><body><h1>Moulins de Treval - commandes de farine</h1></body></html>
+```
+
+*Moulins de Tréval, commandes de farine*. L'application du siège, dans un navigateur de Kermaric. Si vous saviez depuis combien de temps on attendait cela là-bas !
+
+```console
+root@ecoute:~# kill %1
+root@ecoute:~# 15 packets captured
+15 packets received by filter
+0 packets dropped by kernel
+tcpdump -n -r ikev2.pcap -c 8
+reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 262144
+08:24:37.607477 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
+08:24:37.607494 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
+08:24:37.607505 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
+08:24:37.607514 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
+08:24:37.607519 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xabc2af3c,seq=0x1), length 104
+08:24:37.607527 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0xedb84625,seq=0x1), length 104
+08:24:37.607533 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xabc2af3c,seq=0x2), length 104
+08:24:37.607542 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xabc2af3c,seq=0x3), length 168
+[1]+  Done                    tcpdump -i eth0 -n -w ikev2.pcap ip
+```
+
+Comptez : `ikev2_init`, deux messages ; `ikev2_auth`, deux messages ; et ESP démarre. Dépliez-les :
+
+```console
+root@ecoute:~# tcpdump -n -v -c 4 -r ikev2.pcap udp port 500
+reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 262144
+08:24:37.607477 IP (tos 0x0, ttl 63, id 43115, offset 0, flags [DF], proto UDP (17), length 460)
+    203.0.113.10.500 > 203.0.113.2.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[I]:
+    (sa: len=44
+        (p: #1 protoid=isakmp transform=4 len=44
+            (t: #1 type=encr id=aes (type=keylen value=0100))
+            (t: #2 type=prf id=#5 )
+            (t: #3 type=integ id=#12 )
+            (t: #4 type=dh id=modp2048 )))
+    (v2ke: len=256 group=modp2048)
+    (nonce: len=32 data=(ddf35caca77bc6cfea0e...1d596a34aeea1df2182092bc8c278c729795daac))
+    (n: prot_id=#0 type=16388(nat_detection_source_ip))
+    (n: prot_id=#0 type=16389(nat_detection_destination_ip))
+08:24:37.607494 IP (tos 0x0, ttl 63, id 30912, offset 0, flags [DF], proto UDP (17), length 460)
+    203.0.113.2.500 > 203.0.113.10.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[R]:
+    (sa: len=44
+        (p: #1 protoid=isakmp transform=4 len=44
+            (t: #1 type=encr id=aes (type=keylen value=0100))
+            (t: #2 type=prf id=#5 )
+            (t: #3 type=integ id=#12 )
+            (t: #4 type=dh id=modp2048 )))
+    (v2ke: len=256 group=modp2048)
+    (nonce: len=32 data=(1c9d951ffc4fd832280d...23d90a7f8e17ac8e8737e59a3cf19a394d3e1a13))
+    (n: prot_id=#0 type=16388(nat_detection_source_ip))
+    (n: prot_id=#0 type=16389(nat_detection_destination_ip))
+08:24:37.607505 IP (tos 0x0, ttl 63, id 43116, offset 0, flags [DF], proto UDP (17), length 252)
+    203.0.113.10.500 > 203.0.113.2.500: isakmp 2.0 msgid 00000001: child_sa  ikev2_auth[I]:
+    (v2e: len=192)
+08:24:37.607514 IP (tos 0x0, ttl 63, id 30913, offset 0, flags [DF], proto UDP (17), length 252)
+    203.0.113.2.500 > 203.0.113.10.500: isakmp 2.0 msgid 00000001: child_sa  ikev2_auth[R]:
+    (v2e: len=192)
+```
+
+**`IKE_SA_INIT`** fait d'un coup ce qui prenait quatre messages : la proposition (`encr`, `prf`, `integ`, `dh`) **et** la valeur Diffie-Hellman (`v2ke`) partent ensemble. `tcpdump` affiche certains algorithmes par leur numéro officiel : `prf #5` est HMAC-SHA-256, `integ #12` est HMAC-SHA-256 tronqué à 128 bits. Suivent les deux notifications qui détectent un NAT, avec leur nom cette fois.
+
+**`IKE_AUTH`** est un bloc scellé (`v2e`, chiffré, 192 octets) qui contient les identités, les preuves… et la négociation du premier tunnel. Oui, la phase 2 est dedans !
+
+::: question
+Donc, plus de phase 1 et de phase 2 ?
+:::
+
+Elles existent toujours, mais elles ont changé de nom. L'ancienne phase 1 s'appelle l'**IKE SA**, l'ancienne phase 2 une **Child SA** (« SA enfant »). La première naît avec un enfant ; si l'on a besoin d'un second tunnel entre les deux mêmes passerelles, un échange de deux messages, `CREATE_CHILD_SA`, suffit. Dans les couloirs, tout le monde continue de dire « phase 1 » et « phase 2 ». Faites de même.
+
+<figure><img src="figures/ikev1-ikev2.svg" alt="Neuf messages d'un côté, quatre de l'autre. Le bleu est chiffré."/><figcaption>Neuf messages d'un côté, quatre de l'autre. Le bleu est chiffré.</figcaption></figure>
+
+### Les vues
+
+```ios
+R-KERMARIC#show crypto ikev2 sa
+ IPv4 Crypto IKEv2  SA
+
+Tunnel-id Local                 Remote                fvrf/ivrf            Status
+1         203.0.113.10/500      203.0.113.2/500       none/none            READY
+      Encr: AES-CBC, keysize: 256, PRF: SHA256, Hash: SHA256, DH Grp:14, Auth sign: PSK, Auth verify: PSK
+      Life/Active Time: 86400/60 sec
+
+ IPv6 Crypto IKEv2  SA
+R-KERMARIC#show crypto ikev2 session
+ IPv4 Crypto IKEv2 Session
+
+Session-id:1, Status:UP-ACTIVE, IKE count:1, CHILD count:1
+
+Tunnel-id Local                 Remote                fvrf/ivrf            Status
+1         203.0.113.10/500      203.0.113.2/500       none/none            READY
+      Encr: AES-CBC, keysize: 256, PRF: SHA256, Hash: SHA256, DH Grp:14, Auth sign: PSK, Auth verify: PSK
+      Life/Active Time: 86400/60 sec
+Child sa: local selector  10.20.0.0/0 - 10.20.0.255/65535
+          remote selector 10.10.0.0/0 - 10.10.0.255/65535
+          ESP spi in/out: 0xEDB84625/0xABC2AF3C
+
+ IPv6 Crypto IKEv2 Session
+```
+
+`READY`. Et, plus bas, les sélecteurs, écrits comme des **plages** : de `10.20.0.0` à `10.20.0.255`. C'est ainsi qu'IKEv2 les transporte.
+
+::: warning
+Cherchez ce tunnel dans `show crypto isakmp sa` : il n'y est pas.
+
+```ios
+R-KERMARIC#show crypto isakmp sa
+IPv4 Crypto ISAKMP SA
+dst             src             state          conn-id status
+203.0.113.14    203.0.113.10    QM_IDLE        1005    ACTIVE
+
+IPv6 Crypto ISAKMP SA
+```
+
+Cette commande ne parle que d'IKEv1. Plus d'une personne a déclaré mort un tunnel IKEv2 en pleine forme, faute de regarder dans la bonne liste. `show crypto ipsec sa`, elle, montre tous les tunnels, quelle que soit la version.
+:::
+
+Côté Tréval :
+
+```fortios
+FGT-TREVAL # get vpn ipsec tunnel summary
+'VPN-KERMARIC' 203.0.113.10:0  selectors(total,up): 1/1  rx(pkt,err): 6/0  tx(pkt,err): 5/0
+FGT-TREVAL # diagnose vpn ike gateway list name VPN-KERMARIC
+vd: root/0
+name: VPN-KERMARIC
+version: 2
+interface: wan1 8
+addr: 203.0.113.2:500 -> 203.0.113.10:500
+created: 100s ago
+IKE SA: created 1/1
+IPsec SA: created 1/1
+```
+
+`1/1`, et des compteurs `rx` et `tx` qui montent. Dans l'autre sens, depuis le poste de la direction :
+
+```powershell
+PS C:\Users\User> ping -n 2 10.20.0.10
+Pinging 10.20.0.10 with 32 bytes of data:
+Reply from 10.20.0.10: bytes=32 time<1ms TTL=126
+Reply from 10.20.0.10: bytes=32 time<1ms TTL=126
+
+Ping statistics for 10.20.0.10:
+    Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
+Approximate round trip times in milli-seconds:
+    Minimum = 0ms, Maximum = 0ms, Average = 0ms
+```
+
+### Quand les groupes ne sont pas d'accord
+
+Un détail vous a peut-être gratté. Dans `IKE_SA_INIT`, on envoie sa valeur Diffie-Hellman **avant** de savoir quel groupe l'autre accepte. Et si l'on se trompe ? Faisons préférer le groupe 19 à Tréval, en gardant le 14 en second choix :
+
+```console
+root@ecoute:~# tcpdump -i eth0 -n -w groupes.pcap udp port 500 &
+[1] 63
+tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+```
+
+```fortios
+FGT-TREVAL # config vpn ipsec phase1-interface
+FGT-TREVAL (phase1-interface) # edit "VPN-KERMARIC"
+FGT-TREVAL (VPN-KERMARIC) # set dhgrp 19 14
+FGT-TREVAL (VPN-KERMARIC) # next
+FGT-TREVAL (phase1-interface) # end
+FGT-TREVAL # diagnose vpn ike gateway clear name VPN-KERMARIC
+```
+
+```powershell
+PS C:\Users\User> ping -n 1 10.20.0.10
+Pinging 10.20.0.10 with 32 bytes of data:
+Reply from 10.20.0.10: bytes=32 time<1ms TTL=126
+
+Ping statistics for 10.20.0.10:
+    Packets: Sent = 1, Received = 1, Lost = 0 (0% loss),
+Approximate round trip times in milli-seconds:
+    Minimum = 0ms, Maximum = 0ms, Average = 0ms
+```
+
+Aucune coupure. Pourtant, il s'est passé quelque chose :
+
+```console
+root@ecoute:~# kill %1
+root@ecoute:~# 8 packets captured
+8 packets received by filter
+0 packets dropped by kernel
+tcpdump -n -v -r groupes.pcap | grep -E 'ikev2_|v2ke|type=17'
+reading from file groupes.pcap, link-type EN10MB (Ethernet), snapshot length 262144
+    203.0.113.2.500 > 203.0.113.10.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[I]:
+    (v2ke: len=65 group=#19)
+    203.0.113.10.500 > 203.0.113.2.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[R]:
+    (n: prot_id=#0 type=17(invalid_ke_payload))
+    203.0.113.2.500 > 203.0.113.10.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[I]:
+    (v2ke: len=256 group=modp2048)
+    203.0.113.10.500 > 203.0.113.2.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[R]:
+    (v2ke: len=256 group=modp2048)
+    203.0.113.2.500 > 203.0.113.10.500: isakmp 2.0 msgid 00000001: child_sa  ikev2_auth[I]:
+    203.0.113.10.500 > 203.0.113.2.500: isakmp 2.0 msgid 00000001: child_sa  ikev2_auth[R]:
+[1]+  Done                    tcpdump -i eth0 -n -w groupes.pcap udp port 500
+```
+
+C'est un vrai dialogue. « J'ai pris le groupe 19, voici ma valeur. — *Invalid KE payload* : pas celui-là, je veux du 14. — Très bien, je recommence : voici ma valeur en 14. — Parfait. » Un aller-retour de plus, et tout rentre dans l'ordre.
+
+::: info
+`INVALID_KE_PAYLOAD` n'est donc **pas** une erreur : c'est une correction. Si vous le voyez une fois au début d'une négociation qui aboutit, passez votre chemin.
+:::
+
+Mais retirons le second choix :
+
+```console
+root@ecoute:~# tcpdump -i eth0 -n -w refus.pcap udp port 500 &
+[1] 65
+tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+```
+
+```fortios
+FGT-TREVAL # config vpn ipsec phase1-interface
+FGT-TREVAL (phase1-interface) # edit "VPN-KERMARIC"
+FGT-TREVAL (VPN-KERMARIC) # set dhgrp 19
+FGT-TREVAL (VPN-KERMARIC) # next
+FGT-TREVAL (phase1-interface) # end
+FGT-TREVAL # diagnose vpn ike gateway clear name VPN-KERMARIC
+```
+
+```powershell
+PS C:\Users\User> ping -n 1 10.20.0.10
+Pinging 10.20.0.10 with 32 bytes of data:
+Request timed out.
+
+Ping statistics for 10.20.0.10:
+    Packets: Sent = 1, Received = 0, Lost = 1 (100% loss),
+```
+
+```console
+root@ecoute:~# kill %1
+root@ecoute:~# 6 packets captured
+6 packets received by filter
+0 packets dropped by kernel
+tcpdump -n -v -r refus.pcap | grep -E 'ikev2_|v2ke|type=14'
+reading from file refus.pcap, link-type EN10MB (Ethernet), snapshot length 262144
+    203.0.113.2.500 > 203.0.113.10.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[I]:
+    (v2ke: len=65 group=#19)
+    203.0.113.10.500 > 203.0.113.2.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[R]:
+    (n: prot_id=#0 type=14(no_protocol_chosen))
+    203.0.113.2.500 > 203.0.113.10.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[I]:
+    (v2ke: len=65 group=#19)
+    203.0.113.10.500 > 203.0.113.2.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[R]:
+    (n: prot_id=#0 type=14(no_protocol_chosen))
+[1]+  Done                    tcpdump -i eth0 -n -w refus.pcap udp port 500
+```
+
+`no_protocol_chosen` : **rien** de ce que vous proposez ne me va. Celle-là est une vraie panne, et c'est la cousine du `MM_NO_STATE` du chapitre précédent. Quel progrès, tout de même : IKEv2 *dit* pourquoi il refuse.
+
+```fortios
+FGT-TREVAL # config vpn ipsec phase1-interface
+FGT-TREVAL (phase1-interface) # edit "VPN-KERMARIC"
+FGT-TREVAL (VPN-KERMARIC) # set dhgrp 14
+FGT-TREVAL (VPN-KERMARIC) # next
+FGT-TREVAL (phase1-interface) # end
+```
+
+### Le rétrécissement
+
+Souvenez-vous de l'énigme du matin : en IKEv1, des sélecteurs différents donnaient un tunnel qui ne montait que d'un côté. IKEv2 a une réponse plus élégante, le **rétrécissement** (*narrowing*). Restreignons Kermaric au seul serveur de commandes :
+
+```ios
+R-KERMARIC#configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+R-KERMARIC(config)#ip access-list extended KERMARIC-TREVAL
+R-KERMARIC(config-ext-nacl)#no permit ip 10.20.0.0 0.0.0.255 10.10.0.0 0.0.0.255
+R-KERMARIC(config-ext-nacl)#permit ip 10.20.0.0 0.0.0.255 host 10.10.0.20
+R-KERMARIC(config-ext-nacl)#end
+*Dec 28 08:28:45.607: %SYS-5-CONFIG_I: Configured from console by console
+R-KERMARIC#clear crypto session
+```
+
+```powershell
+PS C:\Users\User> ping -n 1 10.10.0.20
+Pinging 10.10.0.20 with 32 bytes of data:
+Reply from 10.10.0.20: bytes=32 time<1ms TTL=62
+
+Ping statistics for 10.10.0.20:
+    Packets: Sent = 1, Received = 1, Lost = 0 (0% loss),
+Approximate round trip times in milli-seconds:
+    Minimum = 0ms, Maximum = 0ms, Average = 0ms
+PS C:\Users\User> ping -n 1 10.10.0.10
+Pinging 10.10.0.10 with 32 bytes of data:
+Request timed out.
+
+Ping statistics for 10.10.0.10:
+    Packets: Sent = 1, Received = 0, Lost = 1 (100% loss),
+```
+
+Le serveur répond, le poste de la direction non. Que s'est-il négocié ?
+
+```ios
+R-KERMARIC#show crypto ikev2 session | include selector
+Child sa: local selector  10.20.0.0/0 - 10.20.0.255/65535
+          remote selector 10.10.0.20/0 - 10.10.0.20/65535
+```
+
+Tréval proposait `10.10.0.0` à `10.10.0.255`. Le tunnel ne couvre que `10.10.0.20` : la **partie commune** des deux règlements. Personne n'a refusé, tout le monde s'est accordé sur l'intersection.
+
+::: warning
+C'est pratique, et c'est un piège : le tunnel est debout, tous les voyants sont au vert, et la moitié des postes ne passent pas. Quand « ça marche pour certains », lisez les sélecteurs **négociés**, pas ceux que vous avez configurés.
+:::
+
+```ios
+R-KERMARIC#configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+R-KERMARIC(config)#ip access-list extended KERMARIC-TREVAL
+R-KERMARIC(config-ext-nacl)#no permit ip 10.20.0.0 0.0.0.255 host 10.10.0.20
+R-KERMARIC(config-ext-nacl)#permit ip 10.20.0.0 0.0.0.255 10.10.0.0 0.0.0.255
+R-KERMARIC(config-ext-nacl)#end
+*Dec 28 08:29:49.607: %SYS-5-CONFIG_I: Configured from console by console
+R-KERMARIC#clear crypto session
+R-KERMARIC#write memory
+Building configuration...
+[OK]
+```
+
+```fortios
+FGT-TREVAL # diagnose vpn ike gateway clear name VPN-KERMARIC
+```
+
+### IKEv1 ou IKEv2 ?
+
+| | IKEv1 | IKEv2 |
+|---|---|---|
+| Messages avant le premier paquet | 9 | 4 |
+| Mode agressif | possible, dangereux | n'existe pas |
+| Refus expliqués | rarement | oui |
+| Sélecteurs différents | échec ou demi-panne | rétrécissement |
+| Traversée de NAT, détection de pair mort | ajoutées après coup | d'origine |
+| Statut | déclaré obsolète par la RFC 9395 (2023) | à utiliser |
+
+La question est vite réglée. Pour tout tunnel **nouveau**, IKEv2. Celui de Kermaric à Ancelin restera en IKEv1 quelque temps encore, parce que vous en rencontrerez longtemps, et qu'il faut bien s'entraîner sur quelque chose.
+
+### Exercez-vous
+
+À Kermaric, quelqu'un a retapé la clé de Tréval de mémoire :
+
+```ios
+R-KERMARIC#configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+R-KERMARIC(config)#crypto ikev2 keyring CLES
+R-KERMARIC(config-ikev2-keyring)#peer TREVAL
+R-KERMARIC(config-ikev2-keyring-peer)#pre-shared-key Froment-Dore-2460
+R-KERMARIC(config-ikev2-keyring-peer)#end
+*Dec 28 08:30:29.608: %SYS-5-CONFIG_I: Configured from console by console
+R-KERMARIC#clear crypto session
+```
+
+### Exercice : une clé retapée de mémoire
+
+1. Prévoyez, sans rien taper : combien de messages `isakmp` verra-t-on dans la capture ?
+2. Vérifiez avec `ECOUTE` et un `ping` depuis `PC-KERMARIC` vers `10.10.0.10`.
+3. Que dit `show crypto ikev2 sa` ? Réparez.
+
+#### Correction
+
+**1.** La clé ne sert qu'à prouver son identité, donc dans `IKE_AUTH`. `IKE_SA_INIT` va réussir : on attend **quatre** messages, comme pour un succès. C'est l'absence d'ESP derrière qui trahit la panne.
+
+```console
+root@ecoute:~# tcpdump -i eth0 -n -w exercice.pcap udp port 500 &
+[1] 69
+tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+```
+
+```powershell
+PS C:\Users\User> ping -n 1 10.10.0.10
+Pinging 10.10.0.10 with 32 bytes of data:
+Request timed out.
+
+Ping statistics for 10.10.0.10:
+    Packets: Sent = 1, Received = 0, Lost = 1 (100% loss),
+```
+
+```console
+root@ecoute:~# kill %1
+root@ecoute:~# 4 packets captured
+4 packets received by filter
+0 packets dropped by kernel
+tcpdump -n -r exercice.pcap
+reading from file exercice.pcap, link-type EN10MB (Ethernet), snapshot length 262144
+08:31:09.608059 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
+08:31:09.608075 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
+08:31:09.608086 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
+08:31:09.608091 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
+[1]+  Done                    tcpdump -i eth0 -n -w exercice.pcap udp port 500
+```
+
+Quatre messages, et le silence. L'espion, lui, ne sait même pas que cela a échoué : le refus est à l'intérieur du dernier message, chiffré.
+
+**3.** La liste est vide : IKEv2 ne garde pas d'association à moitié construite.
+
+```ios
+R-KERMARIC#show crypto ikev2 sa
+There are no IKEv2 SAs.
+```
+
+```ios
+R-KERMARIC#configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+R-KERMARIC(config)#crypto ikev2 keyring CLES
+R-KERMARIC(config-ikev2-keyring)#peer TREVAL
+R-KERMARIC(config-ikev2-keyring-peer)#pre-shared-key Froment-Dore-2406
+R-KERMARIC(config-ikev2-keyring-peer)#end
+*Dec 28 08:32:13.608: %SYS-5-CONFIG_I: Configured from console by console
+R-KERMARIC#clear crypto session
+R-KERMARIC#write memory
+Building configuration...
+[OK]
+```
+
+```powershell
+PS C:\Users\User> ping -n 2 10.10.0.10
+Pinging 10.10.0.10 with 32 bytes of data:
+Reply from 10.10.0.10: bytes=32 time<1ms TTL=126
+Reply from 10.10.0.10: bytes=32 time<1ms TTL=126
+
+Ping statistics for 10.10.0.10:
+    Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
+Approximate round trip times in milli-seconds:
+    Minimum = 0ms, Maximum = 0ms, Average = 0ms
+```
+
+::: summary
+- IKEv2 monte un tunnel en **quatre messages** : `IKE_SA_INIT` (algorithmes et Diffie-Hellman), puis `IKE_AUTH` (identités et premier tunnel).
+- Phase 1 devient **IKE SA**, phase 2 devient **Child SA**. ESP ne change pas.
+- **FortiGate** : phase1-interface, phase2-interface, route, politiques (deux).
+- **Cisco** : proposal et policy pour les algorithmes, keyring et profile pour le correspondant, `set ikev2-profile` dans la crypto map.
+- `show crypto ikev2 sa` pour IKEv2 ; `show crypto isakmp sa` ne montre qu'IKEv1.
+- `INVALID_KE_PAYLOAD` : « reprends avec ce groupe-là ». `NO_PROPOSAL_CHOSEN` : « rien ne me va ».
+- **Rétrécissement** : le tunnel couvre l'intersection des sélecteurs. Lisez ceux qui sont négociés.
+- Une clé pré-partagée par tunnel, et IKEv2 pour tout ce qui est neuf.
+:::

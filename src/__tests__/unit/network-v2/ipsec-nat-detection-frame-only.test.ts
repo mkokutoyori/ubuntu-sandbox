@@ -109,8 +109,8 @@ describe('NAT on an IPsec path is detected from the IKE exchange itself', () => 
     expect(
       detailR1,
       'the responder saw a source address that did not match the claimed identity — that is the detection',
-    ).toContain('NAT-T');
-    expect(detailR2).toContain('NAT-T');
+    ).toMatch(/^\d+ .* ACTIVE .* \d\d:\d\d:\d\d D?N$/m);
+    expect(detailR2).toMatch(/^\d+ .* ACTIVE .* \d\d:\d\d:\d\d D?N$/m);
   }, 40000);
 
   it('the tunnel still carries traffic under the same conditions', async () => {

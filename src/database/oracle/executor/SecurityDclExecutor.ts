@@ -305,14 +305,13 @@ export class SecurityDclExecutor {
           throw new OracleError(1749, 'you may not GRANT/REVOKE privileges to/from yourself');
         }
       }
+      this.assertGrantedColumnsExist(schema, objName, privileges.flatMap(priv => stmt.privilegeColumns?.[priv.toUpperCase()] ?? []));
       for (const grantee of grantees) {
         for (const priv of privileges) {
           const cols = stmt.privilegeColumns?.[priv.toUpperCase()];
           if (cols && cols.length > 0) {
             // Column-level grant: only DBA_COL_PRIVS, not DBA_TAB_PRIVS.
             for (const c of cols) {
-              const colExists = this.storage.getTableMeta(schema, objName)?.columns.some(co => co.name === c.toUpperCase());
-              if (!colExists) throw new OracleError(904, `"${c.toUpperCase()}": invalid identifier`);
               catalog.grantColumnPrivilege(grantee, priv, schema, objName, c, this.grantorFor(schema, objName, priv, user), stmt.withGrantOption);
             }
           } else {
@@ -355,6 +354,13 @@ export class SecurityDclExecutor {
       }
     }
     return emptyResult('Grant succeeded.');
+  }
+
+  private assertGrantedColumnsExist(schema: string, objectName: string, columns: readonly string[]): void {
+    const known = this.storage.getTableMeta(schema, objectName)?.columns.map(column => column.name)
+      ?? this.storage.getViewMeta?.(schema, objectName)?.columns ?? [];
+    const unknown = columns.find(column => !known.some(name => name.toUpperCase() === column.toUpperCase()));
+    if (unknown !== undefined) throw this.failure(ORACLE_ERRORS.ORA_00904, unknown.toUpperCase());
   }
 
   private assertKnownPrivilegeNames(names: string[]): void {
@@ -700,45 +706,24 @@ export class SecurityDclExecutor {
 
   executeAdministerKeyManagement(stmt: AdministerKeyManagementStatement): ResultSet {
     this.privileges.requireSystemPrivilege('ADMINISTER KEY MANAGEMENT');
-    const catalog = this.catalog;
-    const creator = this.context.currentUser;
-
+    const { keystore } = this.deps.instance;
+    const password = stmt.password ?? null;
+    const credentials = { password, force: stmt.forceKeystore === true };
+    const backup = { requested: stmt.withBackup === true, identifier: stmt.backupId };
     switch (stmt.operation) {
-      case 'CREATE_KEYSTORE': {
-        if (!stmt.location) throw new OracleError(46651, 'keystore location is required');
-        catalog.configureTdeWallet(stmt.location, 'PASSWORD');
-        return emptyResult('keystore altered.\nThe operation succeeded.');
-      }
-      case 'OPEN_KEYSTORE': {
-        catalog.openTdeWallet();
-        return emptyResult('keystore altered.\nThe operation succeeded.');
-      }
-      case 'CLOSE_KEYSTORE': {
-        catalog.closeTdeWallet();
-        return emptyResult('keystore altered.\nThe operation succeeded.');
-      }
-      case 'SET_KEY': {
-        const tag = stmt.tag ?? '';
-        catalog.addTdeMasterKey(tag, creator);
-        return emptyResult('keystore altered.\nThe operation succeeded.');
-      }
-      case 'CREATE_AUTO_LOGIN_KEYSTORE': {
-        const w = catalog.getTdeWallet();
-        if (!w) {
-          if (!stmt.location) throw new OracleError(46651, 'keystore location is required');
-          catalog.configureTdeWallet(stmt.location, 'AUTOLOGIN');
-        }
-        return emptyResult('keystore altered.\nThe operation succeeded.');
-      }
-      case 'BACKUP_KEYSTORE':
-      case 'MERGE_KEYSTORE':
-      case 'EXPORT_KEYS':
-      case 'IMPORT_KEYS':
-        // No state mutation needed — succeed with the canonical message.
-        return emptyResult('keystore altered.\nThe operation succeeded.');
-      default:
-        return emptyResult('keystore altered.\nThe operation succeeded.');
+      case 'CREATE_KEYSTORE': keystore.create(stmt.location, password ?? ''); break;
+      case 'CREATE_AUTO_LOGIN_KEYSTORE': keystore.createAutoLogin(stmt.location, password ?? ''); break;
+      case 'OPEN_KEYSTORE':
+        keystore.open(password ?? '');
+        this.storage.openPendingImages();
+        break;
+      case 'CLOSE_KEYSTORE': keystore.close(password); break;
+      case 'SET_KEY': this.storage.rewrapDataKeys(keystore.setKey(stmt.tag ?? null, this.context.currentUser.toUpperCase(), credentials, backup)); break;
+      case 'ALTER_PASSWORD': keystore.changePassword(credentials, stmt.newPassword ?? '', backup); break;
+      case 'BACKUP_KEYSTORE': keystore.backUp(credentials, stmt.backupId, stmt.toLocation); break;
+      default: throw this.failure(ORACLE_ERRORS.ORA_00900);
     }
+    return emptyResult('keystore altered.');
   }
 
   // ── COMMENT ON … IS … ────────────────────────────────────────────

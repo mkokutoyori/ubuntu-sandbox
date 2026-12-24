@@ -301,8 +301,7 @@ describe('3.6 — Centralized Constants', () => {
 
     it('IKE SA lifetime defaults are reasonable', () => {
       expect(IPSEC_CONSTANTS.DEFAULT_IKE_SA_LIFETIME_S).toBe(86_400); // 24h
-      expect(IPSEC_CONSTANTS.DEFAULT_IKEV2_SA_LIFETIME_S).toBe(28_800); // 8h
-      expect(IPSEC_CONSTANTS.DEFAULT_IKEV2_SA_LIFETIME_S).toBeLessThan(IPSEC_CONSTANTS.DEFAULT_IKE_SA_LIFETIME_S);
+      expect(IPSEC_CONSTANTS.DEFAULT_IKEV2_SA_LIFETIME_S).toBe(86_400);
     });
   });
 });

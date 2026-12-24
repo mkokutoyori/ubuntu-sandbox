@@ -18,7 +18,7 @@ export type PlanOperation =
   | 'MERGE STATEMENT'
   | 'TABLE ACCESS' | 'INDEX' | 'INDEX UNIQUE SCAN' | 'INDEX RANGE SCAN'
   | 'INDEX FULL SCAN' | 'INDEX FAST FULL SCAN' | 'INDEX SKIP SCAN'
-  | 'NESTED LOOPS' | 'HASH JOIN' | 'MERGE JOIN' | 'CARTESIAN'
+  | 'BUFFER' | 'NESTED LOOPS' | 'HASH JOIN' | 'MERGE JOIN' | 'CARTESIAN'
   | 'SORT ORDER BY' | 'SORT AGGREGATE' | 'SORT GROUP BY' | 'SORT UNIQUE'
   | 'HASH GROUP BY' | 'HASH UNIQUE' | 'WINDOW SORT' | 'WINDOW BUFFER'
   | 'FILTER' | 'COUNT' | 'VIEW' | 'CONCATENATION' | 'UNION-ALL' | 'INTERSECTION'
@@ -81,16 +81,18 @@ export class ExecutionPlan {
   readonly sqlText: string;
   readonly nodes: PlanNode[];
   readonly createdAt: Date;
+  readonly adaptive: boolean;
 
   constructor(init: {
     sqlId: string; sqlText: string; nodes: PlanNode[];
-    planHashValue?: number; createdAt?: Date;
+    planHashValue?: number; createdAt?: Date; adaptive?: boolean;
   }) {
     this.sqlId = init.sqlId;
     this.sqlText = init.sqlText;
     this.nodes = init.nodes;
     this.planHashValue = init.planHashValue ?? ExecutionPlan.hash(init.sqlText, init.nodes);
     this.createdAt = init.createdAt ?? hostNowDate();
+    this.adaptive = init.adaptive ?? false;
   }
 
   /** Total cost — sum of node costs, like Oracle's SELECT STATEMENT COST. */

@@ -50,7 +50,8 @@ import type { OperationResult } from './linux/LinuxServiceManager';
 import { reverseNameOf } from './linux/network/ReverseName';
 import { SmtpServer, SMTP_PORT, SMTP_SUBMISSION_PORT, SMTP_SUBMISSION_TLS_PORT } from '../smtp/SmtpServer';
 import { createDnsLookupAdapter } from '../smtp/DnsLookupAdapter';
-import { PostfixService } from './linux/mail/PostfixService';
+import { POSTFIX_PROCESS_LIMIT, PostfixService } from './linux/mail/PostfixService';
+import { maildropDirectory } from './linux/mail/MaildropDirectory';
 import { provisionPostfix } from './linux/mail/PostfixFiles';
 import { selfSignedSmtpCert, type TlsServerConfig } from '../smtp/starttls';
 import { yieldWhenSliceIsSpent } from '@/events/CooperativeYield';
@@ -131,6 +132,7 @@ export class LinuxServer extends LinuxMachine {
     };
     provisionPostfix({ vfs: this.executor.vfs }, this.getHostname());
     this.postfix = this.createPostfix();
+    this.executor.mailSubmission = this.postfix;
     const smtpConfig = { hostname: this.getHostname(), eventBus: this.getBus(), policy: this.postfix };
     this.smtpServer = new SmtpServer(this.getTcpStack(), smtpConfig, SMTP_PORT, { tls: smtpTls });
     this.smtpSubmissionServer = new SmtpServer(this.getTcpStack(), smtpConfig, SMTP_SUBMISSION_PORT, { tls: smtpTls });
@@ -370,6 +372,9 @@ export class LinuxServer extends LinuxMachine {
       nextPid: () => pid++,
       tcp: () => this.getTcpStack(),
       scheduler: () => this.getScheduler(),
+      ownsAddress: (address) => IPAddress.tryParse(address)?.isLoopback() === true || address === '::1'
+        || this.getInterfaces().some((port) => port.getIPAddress()?.toString() === address),
+      maildrop: maildropDirectory(executor.vfs),
       localAddress: () => this.getInterfaces().find(port => port.getIPAddress() !== null)?.getIPAddress()?.toString(),
       dns: () => {
         const server = /^\s*nameserver\s+(\S+)/m.exec(executor.readFile('/etc/resolv.conf') ?? '')?.[1];
@@ -384,16 +389,17 @@ export class LinuxServer extends LinuxMachine {
   getSmtpImplicitTlsServer(): SmtpServer { return this.smtpImplicitTlsServer; }
 
   enableSmtpService(): void {
-    this.smtpServer.start();
-    this.smtpSubmissionServer.start();
-    this.smtpImplicitTlsServer.start();
-    this.postfix.watchSessions();
+    const pid = this.executor.serviceMgr.status('postfix')?.mainPid;
+    const identity = pid === undefined ? undefined : { pid, processName: 'master' };
+    for (const server of [this.smtpServer, this.smtpSubmissionServer, this.smtpImplicitTlsServer]) server.start(identity, POSTFIX_PROCESS_LIMIT);
+    this.postfix.start();
   }
 
   disableSmtpService(): void {
     this.smtpServer.stop();
     this.smtpSubmissionServer.stop();
     this.smtpImplicitTlsServer.stop();
+    this.postfix.stop();
   }
 
   spawnSystemProcess(user: string, command: string): number {

@@ -67,6 +67,12 @@ export function columnsReferencedBy(expr: Expression): string[] {
   return [...names];
 }
 
+export function columnReferencesOf(expr: Expression): string[] {
+  const usage: SelectColumnUsage = { qualified: new Map(), unqualified: new Set(), stars: new Set() };
+  walk(expr, usage);
+  return [...usage.unqualified, ...[...usage.qualified].flatMap(([qualifier, names]) => [...names].map(name => `${qualifier}.${name}`))];
+}
+
 function record(usage: SelectColumnUsage, qualifier: string | undefined, name: string): void {
   const col = name.toUpperCase();
   if (!qualifier) { usage.unqualified.add(col); return; }
