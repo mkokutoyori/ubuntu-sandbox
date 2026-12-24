@@ -1,7 +1,7 @@
 {
   "version": 1,
   "projectName": "Oracle de zero a heros - Hotel des Trois Sapins",
-  "exportedAt": "2026-12-24T12:51:13.379Z",
+  "exportedAt": "2026-12-24T13:03:02.968Z",
   "devices": [
     {
       "id": "1798448964000-1",
@@ -3025,6 +3025,190 @@
               ]
             }
           }
+        },
+        "scheduler": {
+          "programs": [],
+          "schedules": [],
+          "jobs": [
+            {
+              "owner": "HOTEL",
+              "creator": "SYS",
+              "databaseRole": "PRIMARY",
+              "jobName": "PHOTO_DE_NUIT",
+              "jobType": "STORED_PROCEDURE",
+              "jobAction": "HOTEL.PHOTO_OCCUPATION",
+              "programOwner": null,
+              "scheduleOwner": null,
+              "createdAt": {
+                "$date": "2026-12-28T09:09:24.000Z"
+              },
+              "startDate": {
+                "$date": "2026-12-28T09:09:24.000Z"
+              },
+              "repeatInterval": "FREQ=DAILY; BYHOUR=4; BYMINUTE=0",
+              "endDate": null,
+              "enabled": true,
+              "state": "SCHEDULED",
+              "comments": "taux d'occupation, demande de Mme Sapin",
+              "jobClass": "DEFAULT_JOB_CLASS",
+              "programName": null,
+              "scheduleName": null,
+              "maxRunDuration": null,
+              "maxRuns": null,
+              "maxFailures": null,
+              "autoDrop": true,
+              "runCount": 3,
+              "failureCount": 1,
+              "lastStartDate": {
+                "$date": "2026-12-31T03:00:00.000Z"
+              },
+              "lastEndDate": {
+                "$date": "2026-12-31T03:00:00.000Z"
+              },
+              "lastRunDurationMs": 0,
+              "nextRunDate": {
+                "$date": "2026-12-31T04:00:24.000Z"
+              }
+            },
+            {
+              "owner": "HOTEL",
+              "creator": "SYS",
+              "databaseRole": "PRIMARY",
+              "jobName": "MENAGE_DU_MOIS",
+              "jobType": "STORED_PROCEDURE",
+              "jobAction": "HOTEL.MENAGE_OCCUPATION",
+              "programOwner": null,
+              "scheduleOwner": null,
+              "createdAt": {
+                "$date": "2026-12-31T03:00:00.000Z"
+              },
+              "startDate": {
+                "$date": "2026-12-31T03:00:00.000Z"
+              },
+              "repeatInterval": "FREQ=MONTHLY; BYMONTHDAY=1; BYHOUR=5; BYMINUTE=0",
+              "endDate": null,
+              "enabled": true,
+              "state": "SCHEDULED",
+              "comments": "",
+              "jobClass": "DEFAULT_JOB_CLASS",
+              "programName": null,
+              "scheduleName": null,
+              "maxRunDuration": null,
+              "maxRuns": null,
+              "maxFailures": null,
+              "autoDrop": true,
+              "runCount": 0,
+              "failureCount": 0,
+              "lastStartDate": {
+                "$date": "2026-12-31T03:00:00.000Z"
+              },
+              "lastEndDate": {
+                "$date": "2026-12-31T03:00:00.000Z"
+              },
+              "lastRunDurationMs": 0,
+              "nextRunDate": {
+                "$date": "2027-01-01T05:00:00.000Z"
+              }
+            }
+          ],
+          "runs": [
+            {
+              "runId": 1,
+              "owner": "HOTEL",
+              "jobName": "PHOTO_DE_NUIT",
+              "status": "SUCCEEDED",
+              "startedAt": {
+                "$date": "2026-12-28T09:09:24.000Z"
+              },
+              "endedAt": {
+                "$date": "2026-12-28T09:09:24.000Z"
+              },
+              "durationMs": 0,
+              "errorCode": 0,
+              "errorMessage": null,
+              "output": ""
+            },
+            {
+              "runId": 2,
+              "owner": "HOTEL",
+              "jobName": "PHOTO_DE_NUIT",
+              "status": "SUCCEEDED",
+              "startedAt": {
+                "$date": "2026-12-29T02:30:24.000Z"
+              },
+              "endedAt": {
+                "$date": "2026-12-29T02:30:24.000Z"
+              },
+              "durationMs": 0,
+              "errorCode": 0,
+              "errorMessage": null,
+              "output": ""
+            },
+            {
+              "runId": 3,
+              "owner": "HOTEL",
+              "jobName": "PHOTO_DE_NUIT",
+              "status": "SUCCEEDED",
+              "startedAt": {
+                "$date": "2026-12-30T02:30:24.000Z"
+              },
+              "endedAt": {
+                "$date": "2026-12-30T02:30:24.000Z"
+              },
+              "durationMs": 0,
+              "errorCode": 0,
+              "errorMessage": null,
+              "output": ""
+            },
+            {
+              "runId": 4,
+              "owner": "HOTEL",
+              "jobName": "PHOTO_DE_NUIT",
+              "status": "FAILED",
+              "startedAt": {
+                "$date": "2026-12-31T02:30:24.000Z"
+              },
+              "endedAt": {
+                "$date": "2026-12-31T02:30:24.000Z"
+              },
+              "durationMs": 0,
+              "errorCode": 6575,
+              "errorMessage": "ORA-06575: Package or function PHOTO_OCCUPATION is in an invalid state",
+              "output": ""
+            },
+            {
+              "runId": 5,
+              "owner": "HOTEL",
+              "jobName": "PHOTO_DE_NUIT",
+              "status": "SUCCEEDED",
+              "startedAt": {
+                "$date": "2026-12-31T03:00:00.000Z"
+              },
+              "endedAt": {
+                "$date": "2026-12-31T03:00:00.000Z"
+              },
+              "durationMs": 0,
+              "errorCode": 0,
+              "errorMessage": null,
+              "output": ""
+            },
+            {
+              "runId": 6,
+              "owner": "HOTEL",
+              "jobName": "MENAGE_DU_MOIS",
+              "status": "SUCCEEDED",
+              "startedAt": {
+                "$date": "2026-12-31T03:00:00.000Z"
+              },
+              "endedAt": {
+                "$date": "2026-12-31T03:00:00.000Z"
+              },
+              "durationMs": 0,
+              "errorCode": 0,
+              "errorMessage": null,
+              "output": ""
+            }
+          ]
         }
       },
       "oracleIdentity": {
