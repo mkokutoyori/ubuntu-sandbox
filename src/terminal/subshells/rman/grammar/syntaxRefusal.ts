@@ -18,15 +18,15 @@ export interface SyntaxRefusal {
   readonly badIdentifier?: string;
 }
 
-const HANDED_TO_ANOTHER_READER: ReadonlySet<string> = new Set([
+export const HANDED_TO_ANOTHER_READER: ReadonlySet<string> = new Set([
   'alter', 'analyze', 'associate statistics', 'audit', 'begin', 'call', 'comment', 'commit', 'create', 'declare', 'delete from', 'disassociate statistics', 'drop', 'explain plan',
   'flashback table', 'grant', 'insert', 'lock', 'merge', 'noaudit', 'purge', 'rename', 'revoke', 'rollback', 'savepoint', 'select', 'set constraint', 'set role', 'set transaction', 'truncate', 'update',
   '@', 'connect', 'exit', 'quit',
 ]);
 
-const CONNECTION_ROLES = 'auxiliary, catalog, target';
+export const CONNECTION_ROLES = 'auxiliary, catalog, target';
 
-const REFUSED_IN_A_BLOCK: ReadonlySet<string> = new Set(['connect', 'exit', 'quit']);
+export const REFUSED_IN_A_BLOCK: ReadonlySet<string> = new Set(['connect', 'exit', 'quit']);
 
 function handedToAnotherReader(terminal: string, state: number, root: RmanGrammarRoot): boolean {
   if (!HANDED_TO_ANOTHER_READER.has(terminal)) return false;

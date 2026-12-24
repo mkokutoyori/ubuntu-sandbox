@@ -98,6 +98,14 @@ function phraseAt(lexemes: readonly RmanLexeme[], at: number): Phrase | undefine
   }));
 }
 
+const SPELLING_BY_PHRASE: ReadonlyMap<string, readonly string[]> = new Map(
+  [...PHRASES_BY_FIRST_WORD.values()].flat().map(({ name, words }): [string, readonly string[]] => [name, words]),
+);
+
+export function wordsOf(terminal: string): readonly string[] {
+  return terminal === THE_WORD_IDENTIFIER ? ['identifier'] : (SPELLING_BY_PHRASE.get(terminal) ?? [terminal]);
+}
+
 export function rmanLexemes(source: string): RmanLexeme[] {
   const simple = simpleLexemes(source);
   const lexemes: RmanLexeme[] = [];

@@ -2,14 +2,14 @@
  * RMAN maintenance statements (LIST, CROSSCHECK, CHANGE, DELETE, EXPIRED, BACKUPPIECE, COPY, DEVICE TYPE), the tape configuration and
  * CONFIGURE RMAN OUTPUT, captured on a real Oracle 19.3 with the scripts p99 to p112 of the campaign. The scripts and the untouched answers are in
  * rman-maintenance-19c-corpus.json; the whole script runs, and each statement is compared with its own answer. Statements that run without being
- * compared: syntax errors whose expected-word tables still come from release 23, answers that depend on the archived logs of the machine, the order of
+ * compared: answers that depend on the archived logs of the machine, the order of
  * the pieces of BACKUPPIECE TAG (it follows no rule on 19.3) and SBT_LIBRARY=oracle.disksbt, the test tape library, which is not simulated.
- * Normalized on both sides: keys, stamps, SID, DBID, times, sizes, piece suffixes, data file names and the lists of expected words.
+ * Normalized on both sides: keys, stamps, SID, DBID, times, sizes, piece suffixes and data file names.
  *
- * Discrimination: 294 of the 369 cases fail before the change; within one script an extra or missing prompt also shifts the answers after it.
- * The 75 others pass either way. Witnesses, proving the lab: the CONFIGURE statements on DISK, "backup datafile 4 tag nn", the duplexed backup, "host",
+ * Discrimination: 309 of the 380 cases fail before the change; within one script an extra or missing prompt also shifts the answers after it.
+ * The 71 others pass either way. Witnesses, proving the lab: the CONFIGURE statements on DISK, "backup datafile 4 tag nn", the duplexed backup, "host",
  * "catalog". Non-regression: CROSSCHECK and DELETE of a tag that exists, "list expired copy", SHOW CHANNEL when nothing is stored, the SBT device
- * type already stored apart from DISK, and the two incomplete CONFIGURE RMAN statements, whose expected words are the same in release 23.
+ * type already stored apart from DISK.
  */
 
 import { beforeAll, describe, expect, it } from 'vitest';
