@@ -170,7 +170,7 @@ R-KERMARIC(config-crypto-map)#set transform-set AES256-SHA256
 R-KERMARIC(config-crypto-map)#set ikev2-profile PROFIL-TREVAL
 R-KERMARIC(config-crypto-map)#match address KERMARIC-TREVAL
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 08:24:15.707: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:24:15.807: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -200,14 +200,14 @@ root@ecoute:~# 17 packets captured
 0 packets dropped by kernel
 tcpdump -n -r ikev2.pcap -c 8
 reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:24:37.707477 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
-08:24:37.707494 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
-08:24:37.707505 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
-08:24:37.707514 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
-08:24:37.707520 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x164e608a,seq=0x1), length 104
-08:24:37.707527 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x952ff343,seq=0x1), length 104
-08:24:37.707533 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x164e608a,seq=0x2), length 104
-08:24:37.707542 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x164e608a,seq=0x3), length 168
+08:24:37.807477 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
+08:24:37.807494 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
+08:24:37.807505 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
+08:24:37.807514 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
+08:24:37.807520 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xed1ea9e1,seq=0x1), length 104
+08:24:37.807527 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0xc4d5a564,seq=0x1), length 104
+08:24:37.807533 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xed1ea9e1,seq=0x2), length 104
+08:24:37.807542 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xed1ea9e1,seq=0x3), length 168
 [1]+  Done                    tcpdump -i eth0 -n -w ikev2.pcap ip
 ```
 
@@ -216,7 +216,7 @@ Comptez : `ikev2_init`, deux messages ; `ikev2_auth`, deux messages ; et ESP dé
 ```console
 root@ecoute:~# tcpdump -n -v -c 4 -r ikev2.pcap udp port 500
 reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:24:37.707477 IP (tos 0x0, ttl 63, id 43115, offset 0, flags [DF], proto UDP (17), length 460)
+08:24:37.807477 IP (tos 0x0, ttl 63, id 43115, offset 0, flags [DF], proto UDP (17), length 460)
     203.0.113.10.500 > 203.0.113.2.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[I]:
     (sa: len=44
         (p: #1 protoid=isakmp transform=4 len=44
@@ -225,10 +225,10 @@ reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 26214
             (t: #3 type=integ id=#12 )
             (t: #4 type=dh id=modp2048 )))
     (v2ke: len=256 group=modp2048)
-    (nonce: len=32 data=(0952ab7c45ba71caa170...f54020a74fa732c3622b0a8bf5d1808b06d16e13))
+    (nonce: len=32 data=(8a748a569d6b1d8e4c03...4eed1b7df94b72e0a8d96c976437ed097a03545b))
     (n: prot_id=#0 type=16388(nat_detection_source_ip))
     (n: prot_id=#0 type=16389(nat_detection_destination_ip))
-08:24:37.707494 IP (tos 0x0, ttl 63, id 30912, offset 0, flags [DF], proto UDP (17), length 460)
+08:24:37.807494 IP (tos 0x0, ttl 63, id 30912, offset 0, flags [DF], proto UDP (17), length 460)
     203.0.113.2.500 > 203.0.113.10.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[R]:
     (sa: len=44
         (p: #1 protoid=isakmp transform=4 len=44
@@ -237,13 +237,13 @@ reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 26214
             (t: #3 type=integ id=#12 )
             (t: #4 type=dh id=modp2048 )))
     (v2ke: len=256 group=modp2048)
-    (nonce: len=32 data=(c9afa4ab7610c42291a4...2dd0f28e4a94287980a90d926be6b3a0746bdbbe))
+    (nonce: len=32 data=(dc844c46a5d6708fdccf...b8e47103b767d401d4d7596ba38c7d9a633bf1e9))
     (n: prot_id=#0 type=16388(nat_detection_source_ip))
     (n: prot_id=#0 type=16389(nat_detection_destination_ip))
-08:24:37.707505 IP (tos 0x0, ttl 63, id 43116, offset 0, flags [DF], proto UDP (17), length 252)
+08:24:37.807505 IP (tos 0x0, ttl 63, id 43116, offset 0, flags [DF], proto UDP (17), length 252)
     203.0.113.10.500 > 203.0.113.2.500: isakmp 2.0 msgid 00000001: child_sa  ikev2_auth[I]:
     (v2e: len=192)
-08:24:37.707514 IP (tos 0x0, ttl 63, id 30913, offset 0, flags [DF], proto UDP (17), length 252)
+08:24:37.807514 IP (tos 0x0, ttl 63, id 30913, offset 0, flags [DF], proto UDP (17), length 252)
     203.0.113.2.500 > 203.0.113.10.500: isakmp 2.0 msgid 00000001: child_sa  ikev2_auth[R]:
     (v2e: len=192)
 ```
@@ -281,7 +281,7 @@ Tunnel-id Local                 Remote                fvrf/ivrf            Statu
       Life/Active Time: 3600/60 sec
 Child sa: local selector  10.20.0.0/0 - 10.20.0.255/65535
           remote selector 10.10.0.0/0 - 10.10.0.255/65535
-          ESP spi in/out: 0x952FF343/0x164E608A
+          ESP spi in/out: 0xC4D5A564/0xED1EA9E1
 
  IPv6 Crypto IKEv2 Session
 ```
@@ -456,9 +456,9 @@ R-KERMARIC(config)#ip access-list extended KERMARIC-TREVAL
 R-KERMARIC(config-ext-nacl)#no permit ip 10.20.0.0 0.0.0.255 10.10.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#permit ip 10.20.0.0 0.0.0.255 host 10.10.0.20
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 08:28:45.707: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:28:45.807: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 08:28:45.707: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.14 (manual)
+*Dec 28 08:28:45.807: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.14 (manual)
 ```
 
 ```powershell
@@ -499,9 +499,9 @@ R-KERMARIC(config)#ip access-list extended KERMARIC-TREVAL
 R-KERMARIC(config-ext-nacl)#no permit ip 10.20.0.0 0.0.0.255 host 10.10.0.20
 R-KERMARIC(config-ext-nacl)#permit ip 10.20.0.0 0.0.0.255 10.10.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 08:29:49.708: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:29:49.808: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 08:29:49.708: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.2 (manual)
+*Dec 28 08:29:49.808: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.2 (manual)
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -535,9 +535,9 @@ R-KERMARIC(config)#crypto ikev2 keyring CLES
 R-KERMARIC(config-ikev2-keyring)#peer TREVAL
 R-KERMARIC(config-ikev2-keyring-peer)#pre-shared-key Froment-Dore-2460
 R-KERMARIC(config-ikev2-keyring-peer)#end
-*Dec 28 08:30:29.708: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:30:29.808: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 08:30:29.708: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.2 (manual)
+*Dec 28 08:30:29.808: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.2 (manual)
 ```
 
 ### Exercice : une clé retapée de mémoire
@@ -572,10 +572,10 @@ root@ecoute:~# 4 packets captured
 0 packets dropped by kernel
 tcpdump -n -r exercice.pcap
 reading from file exercice.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:31:09.708180 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
-08:31:09.708196 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
-08:31:09.708206 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
-08:31:09.708212 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
+08:31:09.808180 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
+08:31:09.808196 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
+08:31:09.808206 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
+08:31:09.808212 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
 [1]+  Done                    tcpdump -i eth0 -n -w exercice.pcap udp port 500
 ```
 
@@ -595,9 +595,9 @@ R-KERMARIC(config)#crypto ikev2 keyring CLES
 R-KERMARIC(config-ikev2-keyring)#peer TREVAL
 R-KERMARIC(config-ikev2-keyring-peer)#pre-shared-key Froment-Dore-2406
 R-KERMARIC(config-ikev2-keyring-peer)#end
-*Dec 28 08:32:13.708: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:32:13.808: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 08:32:13.708: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.2 (manual)
+*Dec 28 08:32:13.808: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.2 (manual)
 R-KERMARIC#write memory
 Building configuration...
 [OK]

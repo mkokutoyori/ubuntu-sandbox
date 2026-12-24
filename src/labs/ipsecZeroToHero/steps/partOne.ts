@@ -67,7 +67,7 @@ const TOOLBOX: readonly TutorialStep[] = [
   linux('ch03-cle', 'SRV-LABO', 'openssl rand -hex 32 > cle.txt\nopenssl rand -hex 16 > iv.txt\ncat cle.txt iv.txt', [HEX_KEY, /^[0-9a-f]{32}$/m]),
   linux('ch03-chiffrer', 'SRV-LABO', `${CBC} -in recette.txt -out recette.enc\nxxd recette.enc`, [DUMP_LINE], { forbids: [/Froment|padding/] }),
   linux('ch03-dechiffrer', 'SRV-LABO', `${CBC} -d -in recette.enc`, [/^Froment tendre de Kermaric : 70 %$/m]),
-  linux('ch03-mauvaise-cle', 'SRV-LABO', 'openssl enc -aes-256-cbc -K $(openssl rand -hex 32) -iv $(cat iv.txt) -d -in recette.enc -out /dev/null', [/./], { forbids: [/Froment/] }),
+  linux('ch03-mauvaise-cle', 'SRV-LABO', 'openssl enc -aes-256-cbc -K $(openssl rand -hex 32) -iv $(cat iv.txt) -d -in recette.enc -out /dev/null', [/bad decrypt|^\s*$/], { forbids: [/Froment/] }),
   linux('ch03-tailles', 'SRV-LABO', 'ls -l recette.txt recette.enc', [/ 110 .* recette\.txt$/m, / 112 .* recette\.enc$/m]),
   linux('ch03-ecb', 'SRV-LABO', "printf 'Froment : 40 t.\\n%.0s' 1 2 3 > semaine.txt\ncat semaine.txt\nopenssl enc -aes-256-ecb -K $(cat cle.txt) -in semaine.txt | xxd", [/^00000000: ((?:[0-9a-f]{4} ){8}).*\n00000010: \1.*\n00000020: \1/m]),
   linux('ch03-cbc', 'SRV-LABO', `${CBC} -in semaine.txt | xxd`, [DUMP_LINE], { forbids: [/^00000000: ((?:[0-9a-f]{4} ){8}).*\n00000010: \1/m] }),
