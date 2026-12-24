@@ -436,8 +436,8 @@ function oracleNetClientFor(localDevice: HostCapableDevice, dstIp: string, port:
     const verdict = error === ORACLE_ERRORS.ORA_12541 ? tnsWireVerdict(localDevice, dstIp, port) : null;
     return verdict ?? (handshakeFailed ? ORACLE_ERRORS.ORA_29024 : error);
   };
-  const services = protocol === 'tcps' ? null : readNativeServicesOffer(clientConfigFile(localDevice, 'sqlnet.ora'), 'CLIENT');
-  return { client: new OracleNetClient(observed, services), port: portNumber, explained };
+  const services = readNativeServicesOffer(clientConfigFile(localDevice, 'sqlnet.ora'), 'CLIENT');
+  return { client: new OracleNetClient(observed, services, protocol === 'tcps'), port: portNumber, explained };
 }
 
 function openOracleNetSession(

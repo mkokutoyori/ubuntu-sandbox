@@ -926,6 +926,7 @@ export class OracleDatabase implements SqlCommandHost {
       authenticationType: s.authenticationType,
       clientCharacterSet: s.clientCharacterSet,
       networkServices: s.networkServices,
+      networkProtocol: s.networkProtocol,
       userenv: (attribute: string) => s.userenv(attribute),
     })));
     // Resource Manager — active consumer-group switcher reacting to

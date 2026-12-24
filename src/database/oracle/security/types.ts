@@ -112,6 +112,7 @@ export interface OsSecurityContext {
   clientPid?: number;
   nls?: ClientNls;
   networkServices?: NativeServicesInUse;
+  overTls?: boolean;
 }
 
 export const DEFAULT_OS_CONTEXT: OsSecurityContext = {

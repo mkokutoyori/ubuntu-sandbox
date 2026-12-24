@@ -26,6 +26,7 @@ export interface OracleNetCallContext {
   readonly hostName?: string;
   readonly userName?: string;
   readonly networkServices?: NativeServicesInUse;
+  readonly overTls?: boolean;
 }
 
 export interface OracleNetCallHandler {
@@ -132,17 +133,18 @@ class OracleNetConnection {
       programName: descriptor?.programName,
       hostName: descriptor?.hostName,
       userName: descriptor?.userName,
+      ...(this.socket.encrypted === true ? { overTls: true } : {}),
     };
     this.sduSize = Math.min(body.sduSize, NS_SDU_SIZE);
-    const offered = this.socket.encrypted === true ? null : this.listener.nativeServices();
+    const offered = this.listener.nativeServices();
     this.negotiation = null;
-    this.expectsServices = offered !== null;
+    this.expectsServices = true;
     this.socket.send(encodeAccept({
       version: Math.min(body.version, NS_VERSION_19C),
       serviceOptions: NS_SERVICE_OPTIONS,
       sduSize: this.sduSize,
       maxTduSize: Math.min(body.maxTduSize, NS_MAX_TDU_SIZE),
-      connectFlags: offered !== null && wantsNegotiation(offered) ? NsConnectFlag.ServicesWanted : NsConnectFlag.ServicesDisabled,
+      connectFlags: wantsNegotiation(offered) ? NsConnectFlag.ServicesWanted : NsConnectFlag.ServicesDisabled,
       acceptData: ACCEPT_DATA,
     }));
   }
@@ -171,7 +173,7 @@ class OracleNetConnection {
       return true;
     }
     const offered = this.listener.nativeServices();
-    if ('fault' in offered) {
+    if ('fault' in offered || (this.socket.encrypted === true && offered.offer.encryption.level === 'REQUIRED')) {
       if (!isNativeServicesPacket(request)) return false;
       this.socket.close();
       return true;

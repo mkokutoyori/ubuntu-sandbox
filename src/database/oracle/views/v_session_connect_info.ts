@@ -11,8 +11,8 @@ const BEQUEATH_BANNERS = [
   `Encryption service for Linux: ${SERVICE_RELEASE}`,
   `Crypto-checksumming service for Linux: ${SERVICE_RELEASE}`,
 ];
-const tcpBanners = (services: NativeServicesInUse | null | undefined): readonly string[] => [
-  `TCP/IP NT Protocol Adapter for Linux: ${SERVICE_RELEASE}`,
+const tcpBanners = (services: NativeServicesInUse | null | undefined, protocol: string | null): readonly string[] => [
+  `${protocol === 'tcps' ? 'Authentication service' : 'TCP/IP NT Protocol Adapter'} for Linux: ${SERVICE_RELEASE}`,
   `Encryption service for Linux: ${SERVICE_RELEASE}`,
   ...(services?.encryption ? [`${services.encryption} Encryption service adapter for Linux: ${SERVICE_RELEASE}`] : []),
   `Crypto-checksumming service for Linux: ${SERVICE_RELEASE}`,
@@ -48,7 +48,7 @@ registerView({
       ],
       sessions.flatMap(s => {
         const live = liveBySid.get(s.sid);
-        const banners = live?.transport === 'tcp' ? tcpBanners(live.networkServices) : BEQUEATH_BANNERS;
+        const banners = live?.transport === 'tcp' ? tcpBanners(live.networkServices, live.networkProtocol) : BEQUEATH_BANNERS;
         const driver = /^sqlplus/i.test(s.program) ? SQLPLUS_DRIVER : null;
         return banners.map(banner => [
           s.sid, s.serial, live?.authenticationType ?? 'DATABASE', s.osUser, banner,

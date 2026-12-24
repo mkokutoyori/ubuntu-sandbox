@@ -615,6 +615,7 @@ export class OracleInstance {
     authenticationType: string;
     clientCharacterSet: string;
     networkServices: { readonly encryption: string | null; readonly integrity: string | null } | null;
+    networkProtocol: string | null;
     userenv(attribute: string): string | number | null;
   }>) | null = null;
   setLiveSessionProvider(fn: NonNullable<typeof this._liveSessionProvider>): void {

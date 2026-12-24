@@ -6,7 +6,7 @@ import { tlsServerStream } from '../tls/TlsServerStream';
 import { CertificateVerifier } from '../pki/CertificateVerifier';
 import type { X509Certificate } from '../pki/X509Certificate';
 import type { PkiPrivateKey } from '../pki/PkiKeyPair';
-import { bytesToFileText } from '@/crypto/encoding';
+import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 import type { IPAddress } from '../core/types';
 import type { OracleNetSocket } from './OracleNetService';
 import type { OracleNetTransport, OracleNetTransportSocket } from './OracleNetClient';
@@ -37,7 +37,7 @@ export function secureOracleNetSocket(
     encrypted: true,
     send: (data) => stream.write(typeof data === 'string' ? data : bytesToFileText(data as Uint8Array)),
     close: () => stream.close(),
-    onData: (handler) => stream.onData(handler),
+    onData: (handler) => stream.onData((text) => handler(fileTextToBytes(text))),
     onClose: (handler) => stream.onClose((reason) => handler(reason)),
   };
 }
