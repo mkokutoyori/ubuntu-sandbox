@@ -14,7 +14,7 @@ import { RestoreCommand, RestoreArchivelogCommand } from './RestoreCommand';
 import { FlashbackCommand } from './FlashbackCommand';
 import { ARCHIVED_LOG_FILTER_PATTERN, ARCHIVED_LOG_RANGE_PATTERN, ARCHIVED_LOG_SCN_RANGE_PATTERN, ARCHIVED_LOG_TIME_OR_LIKE_PATTERN } from '../core/archivedLogRange';
 import { RecoverCommand } from './RecoverCommand';
-import { pluggableNameError, pluggableNameOf } from '../core/pluggableName';
+import { containerDatabaseError, containerDatabaseNamed, containerDatabaseRefusal, type ContainerDatabaseNamed } from '../core/pluggableName';
 import type { RmanJob } from '../job/types';
 import { CrosscheckCommand } from './CrosscheckCommand';
 import { CrosscheckSelectionCommand } from './CrosscheckSelectionCommand';
@@ -62,6 +62,7 @@ import { formatFailureTime, rmanWall } from '../core/pureUtils';
 import { JobBuilder } from '../job/JobBuilder';
 import { isSqlStatement } from '../core/sqlStatement';
 import { DescribeCommand, SqlStatementCommand } from './SqlStatementCommand';
+import { NO_BACKUP } from '../core/datafileCopyListing';
 import { backupNameRefusal } from '../core/backupNameRefusal';
 
 function quotedBareTags(line: string): string {
@@ -118,11 +119,12 @@ interface DispatchEntry {
 }
 
 
-function pluggableRefusalJob(verb: string, refusal: string): RmanJob | null {
+function containerRefusalJob({ verb, action }: ContainerDatabaseNamed, refusal: string): RmanJob | null {
   switch (verb) {
     case 'restore': return JobBuilder.refused(JobBuilder.restoreDatabase({}), refusal);
     case 'recover': return JobBuilder.refused(JobBuilder.recoverDatabase({}), refusal);
     case 'validate': return JobBuilder.refused(JobBuilder.validate({ scope: 'DATABASE' }), refusal);
+    case 'flashback': return JobBuilder.refused(JobBuilder.flashbackDatabase({ kind: 'SCN', value: '0', before: false }), refusal);
     case 'crosscheck': return JobBuilder.refused(JobBuilder.crosscheck('BACKUP'), refusal);
     case 'delete': return JobBuilder.refused(JobBuilder.deleteExpired(), refusal);
     default: return null;
@@ -152,15 +154,17 @@ export class RmanCommandDispatcher {
     const trimmed = normalizedBackupLine(line);
     const allocated = new Set([...(cmdCtx.userChannels?.keys() ?? [])].map(name => name.toUpperCase()));
     const unknownName = backupNameRefusal(typedBackupLine(line), allocated);
-    if (unknownName !== null) {
-      const refusal = rmanMessage(unknownName.kind === 'pluggable' ? RMAN_ERRORS.RMAN_06813 : RMAN_ERRORS.RMAN_06033, unknownName.name);
-      const refused = cmdCtx.engine.run(JobBuilder.backupDatabase({ refusal }));
+    const nameRefusal = unknownName === null ? null
+      : unknownName.kind === 'channel' ? rmanMessage(RMAN_ERRORS.RMAN_06033, unknownName.name ?? '') : containerDatabaseRefusal(cmdCtx.ctx, unknownName.name);
+    if (nameRefusal !== null) {
+      const refused = cmdCtx.engine.run(JobBuilder.backupDatabase({ refusal: nameRefusal }));
       return refused.ok ? ok([]) : (refused as Result<string[], RmanError>);
     }
-    const pluggable = pluggableNameOf(trimmed);
-    if (pluggable !== null) {
-      const refused = pluggableRefusalJob(pluggable.verb, rmanMessage(RMAN_ERRORS.RMAN_06813, pluggable.name));
-      if (refused === null) return err(pluggableNameError(pluggable.verb, pluggable.name, rmanWall(cmdCtx.ctx)));
+    const container = unknownName === null ? containerDatabaseNamed(trimmed) : null;
+    const containerRefusal = container === null ? null : containerDatabaseRefusal(cmdCtx.ctx, container.name);
+    if (container !== null && containerRefusal !== null) {
+      const refused = containerRefusalJob(container, containerRefusal);
+      if (refused === null) return err(containerDatabaseError(cmdCtx.ctx, container.action, containerRefusal));
       const run = cmdCtx.engine.run(refused);
       return run.ok ? ok([]) : (run as Result<string[], RmanError>);
     }
@@ -179,7 +183,7 @@ export class RmanCommandDispatcher {
     }
     const failureAt = rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(cmdCtx.ctx)));
     if (/^LIST\s+EXPIRED\s+EXPIRED\b/i.test(trimmed)) return err(rmanStack(failureAt, rmanMessage(RMAN_ERRORS.RMAN_06543, 'expired', 'expired')));
-    if (/^LIST\s+PREPLUGIN\s+BACKUP\b/i.test(trimmed)) return err(rmanStack(failureAt, RMAN_ERRORS.RMAN_07546));
+    if (/^LIST\s+(?:EXPIRED\s+)?PREPLUGIN\s+BACKUP\b/i.test(trimmed)) return ok([NO_BACKUP, '']);
     if (/^BACKUP\s+(?:VALIDATE\s+)?ARCHIVELOG\b.*\bPLUS\s+ARCHIVELOG$/i.test(trimmed)) {
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'backup plus archivelog', formatFailureTime(rmanWall(cmdCtx.ctx))), RMAN_ERRORS.RMAN_06042));
     }
@@ -345,11 +349,7 @@ export class RmanCommandDispatcher {
       { pattern: /^RECOVER (DATAFILE) (\d+(?:\s*,\s*\d+)*)(?:\s+(.*))?$/i,   command: new RecoverCommand() },
       { pattern: /^LIST RESTORE POINT (ALL|'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)$/i,    command: new ListBackupCommand('RESTORE_POINT') },
       { pattern: /^LIST EXPIRED COPY(?: OF (DATABASE|DATAFILE \d+|TABLESPACE \S+|CONTROLFILE))? RECOVERABLE$/i, command: new ListBackupCommand('EXPIRED_COPY_RECOVERABLE') },
-      { pattern: /^LIST RAFTLOG ALL$/i, command: new ListBackupCommand('RAFTLOG') },
-      { pattern: /^LIST EXPIRED EXPIRED\b.*$/i, command: new ListBackupCommand('RAFTLOG') },
-      { pattern: /^LIST PREPLUGIN BACKUP\b.*$/i, command: new ListBackupCommand('RAFTLOG') },
       { pattern: /^LIST FOREIGN ARCHIVELOG ALL$/i, command: new ListBackupCommand('FOREIGN_ARCHIVELOG') },
-      { pattern: /^LIST BACKUP OF PLUGGABLE DATABASE (\S+)$/i, command: new ListBackupCommand('PLUGGABLE') },
       { pattern: new RegExp(`^LIST BACKUP (OF (?:${LIST_BACKUP_SCOPE})) (COMPLETED (?:BEFORE|AFTER|BETWEEN) .+)$`, 'i'), command: new ListBackupFilteredCommand('DETAIL') },
       { pattern: /^LIST BACKUP LIKE '[^']*'$/i, command: new ListBackupCommand('LIKE_REFUSED') },
       { pattern: new RegExp(`^LIST (${COPY_TARGET})$`, 'i'), command: new ListRepositoryCommand('COPY', false) },
@@ -390,9 +390,8 @@ export class RmanCommandDispatcher {
       { pattern: /^VALIDATE DATAFILECOPY '([^']+)'$/i,        command: new ValidateCommand('DATAFILECOPY') },
       { pattern: /^VALIDATE COPY OF DATAFILE (\d+)$/i,        command: new ValidateCommand('COPY_OF_DATAFILE') },
       { pattern: /^VALIDATE COPY OF TABLESPACE (\S+)$/i,      command: new ValidateCommand('COPY_OF_TABLESPACE') },
-      { pattern: /^VALIDATE DATABASE(?: ROOT)?$/i,            command: new ValidateCommand('DATABASE') },
+      { pattern: /^VALIDATE DATABASE$/i,            command: new ValidateCommand('DATABASE') },
       { pattern: /^VALIDATE DATABASE SKIP (INACCESSIBLE|READONLY|OFFLINE)$/i, command: new ValidateCommand('DATABASE') },
-      { pattern: /^VALIDATE PLUGGABLE DATABASE ('[^']*'|"[^"]*"|(?!ROOT$)[A-Za-z_][\w$#]*)$/i, command: new ValidateCommand('PLUGGABLE') },
       { pattern: /^VALIDATE COPY OF DATABASE$/i,          command: new ValidateCommand('COPY_OF_DATABASE') },
       { pattern: /^VALIDATE CONTROLFILECOPY ALL$/i,       command: new ValidateCommand('CONTROLFILECOPY') },
       { pattern: /^VALIDATE CONTROLFILECOPY '([^']+)'$/i, command: new ValidateCommand('CONTROLFILECOPY') },

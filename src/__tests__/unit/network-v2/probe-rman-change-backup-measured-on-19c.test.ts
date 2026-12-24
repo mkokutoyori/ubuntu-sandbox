@@ -1,5 +1,5 @@
 /**
- * CHANGE BACKUP / BACKUPSET measured on RMAN 23.26.4 (container ora, no recovery catalog, pty transcripts). UNAVAILABLE prints no channel line and `changed backup piece unavailable` per piece then
+ * CHANGE BACKUP / BACKUPSET measured on RMAN 19.3.0.0.0 (container ora19; first captured on 23.26.4, container ora, no recovery catalog, pty transcripts). UNAVAILABLE prints no channel line and `changed backup piece unavailable` per piece then
  * `Changed n objects to UNAVAILABLE status`; AVAILABLE, KEEP and NOKEEP use the channel; `KEEP UNTIL TIME` prints `keep attributes for the backup are changed`, `backup will be obsolete on date` and
  * `backup set key=K RECID=K STAMP=S` per set, NOKEEP `keep attributes for the backup are deleted`; LIST BACKUP then shows `Keep: BACKUP_LOGS        Until: <date>` after the piece and the S column
  * of the summary reads U for an unavailable set; KEEP FOREVER (here and in BACKUP) is refused with RMAN-06522; no match prints `specification does not match any backup in the repository`;
@@ -35,7 +35,7 @@ describe('CHANGE BACKUP', () => {
   it('UNAVAILABLE changes the pieces without a channel line and the summary shows U', () => {
     const s = session();
     const out = s.text("CHANGE BACKUP TAG 'T1' UNAVAILABLE;");
-    expect(out).toMatch(/^changed backup piece unavailable\nbackup piece handle=\S+ RECID=\d+ STAMP=\d+\nChanged 1 objects to UNAVAILABLE status\n$/);
+    expect(out).toMatch(/^changed backup piece unavailable\nbackup piece handle=\S+ RECID=\d+ STAMP=\d+\nChanged 1 objects to UNAVAILABLE status\n\n$/);
     expect(s.text('LIST BACKUP SUMMARY;')).toMatch(/\n\d+ +B +F +U DISK[^\n]* T1\n/);
   });
 
@@ -61,7 +61,7 @@ describe('CHANGE BACKUP', () => {
 
   it('KEEP FOREVER is refused with RMAN-06522, in CHANGE and in BACKUP', () => {
     const s = session();
-    expect(s.text("CHANGE BACKUP TAG 'T1' KEEP FOREVER;")).toMatch(/RMAN-03002: failure of keep command at \S+ \S+\nRMAN-06522: KEEP FOREVER option is not supported without the recovery catalog$/);
+    expect(s.text("CHANGE BACKUP TAG 'T1' KEEP FOREVER;")).toMatch(/RMAN-03002: failure of KEEP command at \S+ \S+\nRMAN-06522: KEEP FOREVER option is not supported without the recovery catalog$/);
     expect(s.text('BACKUP TABLESPACE USERS KEEP FOREVER;')).toContain('RMAN-06522');
   });
 

@@ -2626,7 +2626,6 @@ export class RmanJobEngine implements IRmanJobEngine {
 
   private _doValidate(job: RmanJob): Result<void, RmanError> {
     const params = job.params ?? {};
-    if (params.validateScope === 'PLUGGABLE') return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_06813, params.pluggable ?? '')));
     if (params.validateScope === 'BACKUPSET') return this._validateBackupset(job, params.bsKey);
     if (params.validateScope === 'CONTROLFILE' || params.validateScope === 'SPFILE') return this._validateSystemFile(job, params.validateScope);
     if (params.validateScope === 'COPY') return this._validateDatafileCopies(job);
