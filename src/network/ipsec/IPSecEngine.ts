@@ -38,6 +38,7 @@ import {
 import {
   UNSET_SPI, isIkeDatagram, isIkeExchange, type IkeAcceptPart, type IkeDatagram, type IkeExchangeMessage, type IkeHeader, type IkeOfferPart,
 } from './exchange/IkeExchange';
+import { selectorOfPairs, selectorPairs } from './SelectorPairs';
 import { encapsulatedLength, largestInnerLength, type Encapsulation } from './EncapsulatedSize';
 import { PathClock } from '../core/time/PathClock';
 import { VENDOR_ID } from './exchange/IkeWire';
@@ -578,6 +579,12 @@ function narrowSelectors(
 ): SATrafficSelector | null {
   if (!local) return proposed ?? defaultTrafficSelectors();
   if (!proposed) return local;
+  const narrowed = selectorPairs(local).flatMap((own) =>
+    selectorPairs(proposed).flatMap((offered) => narrowPair(offered, own) ?? []));
+  return local.furtherPairs === undefined ? narrowed[0] ?? null : selectorOfPairs(narrowed);
+}
+
+function narrowPair(proposed: SATrafficSelector, local: SATrafficSelector): SATrafficSelector | null {
   const src = intersectSide(
     { address: proposed.dstAddress, wildcard: proposed.dstWildcard },
     { address: local.srcAddress, wildcard: local.srcWildcard });
@@ -586,7 +593,7 @@ function narrowSelectors(
     { address: local.dstAddress, wildcard: local.dstWildcard });
   if (!src || !dst) return null;
   return {
-    ...local,
+    ...local, furtherPairs: undefined,
     srcAddress: src.address, srcWildcard: src.wildcard,
     dstAddress: dst.address, dstWildcard: dst.wildcard,
   };
@@ -599,6 +606,7 @@ function mirrorSelectors(selector: SATrafficSelector): SATrafficSelector {
     srcAddress: selector.dstAddress, srcWildcard: selector.dstWildcard,
     dstAddress: selector.srcAddress, dstWildcard: selector.srcWildcard,
     srcPort: selector.dstPort, dstPort: selector.srcPort,
+    furtherPairs: selector.furtherPairs?.map(mirrorSelectors),
   };
 }
 
@@ -615,6 +623,10 @@ function sideCovers(address: string, wildcard: string, ip: string): boolean {
 }
 
 function selectorsCover(selector: SATrafficSelector, pkt: IPv4Packet): boolean {
+  return selectorPairs(selector).some((pair) => pairCovers(pair, pkt));
+}
+
+function pairCovers(selector: SATrafficSelector, pkt: IPv4Packet): boolean {
   return sideCovers(selector.srcAddress, selector.srcWildcard, pkt.sourceIP.toString())
     && sideCovers(selector.dstAddress, selector.dstWildcard, pkt.destinationIP.toString())
     && (selector.protocol === 0 || selector.protocol === pkt.protocol);
@@ -625,6 +637,12 @@ function sameSide(a: { base: number; wildcard: number }, b: { base: number; wild
 }
 
 function sameSelectors(a: SATrafficSelector, b: SATrafficSelector): boolean {
+  const others = selectorPairs(b);
+  const pairs = selectorPairs(a);
+  return pairs.length === others.length && pairs.every((pair) => others.some((other) => samePair(pair, other)));
+}
+
+function samePair(a: SATrafficSelector, b: SATrafficSelector): boolean {
   return sameSide(sideRange(a.srcAddress, a.srcWildcard), sideRange(b.srcAddress, b.srcWildcard))
     && sameSide(sideRange(a.dstAddress, a.dstWildcard), sideRange(b.dstAddress, b.dstWildcard))
     && a.protocol === b.protocol;
@@ -3149,9 +3167,9 @@ export class IPSecEngine implements IProtocolEngine {
   private getBestIPSecSA(peerIP: string, pkt?: IPv4Packet, wanted?: SATrafficSelector): IPSec_SA | null {
     const sas = this.ipsecSADB.get(peerIP) ?? [];
     if (pkt === undefined) return sas[0] ?? null;
-    return sas.find((sa) => selectorsCover(sa.trafficSelectors, pkt))
-      ?? sas.find((sa) => wanted !== undefined && selectorsOverlap(sa.trafficSelectors, wanted))
-      ?? null;
+    const covering = sas.find((sa) => selectorsCover(sa.trafficSelectors, pkt));
+    if (covering !== undefined) return sas.filter((sa) => sameSelectors(sa.trafficSelectors, covering.trafficSelectors)).pop() ?? covering;
+    return sas.find((sa) => wanted !== undefined && selectorsOverlap(sa.trafficSelectors, wanted)) ?? null;
   }
 
   private encapsulate(innerPkt: IPv4Packet, sa: IPSec_SA, egressIface: string, prefragmented = false): IPv4Packet | null {
@@ -3898,9 +3916,11 @@ export class IPSecEngine implements IProtocolEngine {
     };
   }
 
-  private installIpsecSALocal(peerKey: string, sa: IPSec_SA): void {
+  private installIpsecSALocal(peerKey: string, sa: IPSec_SA, offer: IkeOfferPart, offered: 'spiIn' | 'spiOut'): void {
     const existing = this.ipsecSADB.get(peerKey) ?? [];
-    const kept = existing.filter((old) => !sameSelectors(old.trafficSelectors, sa.trafficSelectors));
+    const succeeds = (old: IPSec_SA): boolean => (offer.rekeyedSpi !== undefined ? old[offered] === offer.rekeyedSpi
+      : offer.additionalChild !== true && sameSelectors(old.trafficSelectors, sa.trafficSelectors));
+    const kept = existing.filter((old) => !succeeds(old));
     for (const old of existing) if (!kept.includes(old)) this.spiToSA.delete(old.spiIn);
     this.ipsecSADB.set(peerKey, [...kept, sa]);
     this.spiToSA.set(sa.spiIn, sa);
@@ -3988,6 +4008,7 @@ export class IPSecEngine implements IProtocolEngine {
     peerIP: string, entry: CryptoMapEntry,
     localIP: string, apparentSrcIP: string, egressIface: string,
     version: 1 | 2, scope: IkeNegotiationScope = 'full', childSelectors?: SATrafficSelector,
+    succession: Pick<IkeOfferMessage, 'rekeyedSpi' | 'additionalChild'> = {},
   ): boolean {
     const transforms: IkeTransformProposal[] = this.transformSetsOf(entry)
       .map((t) => ({ name: t.name, transforms: t.transforms, mode: t.mode }));
@@ -4024,7 +4045,7 @@ export class IPSecEngine implements IProtocolEngine {
       ipsecSpiIn: spiInitIn,
       natTHint: this.natTraversalDecision(apparentSrcIP !== localIP),
       ppkIdentity: entry.ppk && entry.ppk.mode !== 'disable' && entry.ppk.secret.length > 0 ? entry.ppk.identity : undefined,
-      trafficSelectors: childSelectors ?? this.selectorsForEntry(entry),
+      trafficSelectors: childSelectors ?? this.selectorsForEntry(entry), ...succession,
       configRequest: this.configRequests.get(peerIP)
         ?? (this.mapClientPolicies.get(this.ifaceCryptoMap.get(egressIface) ?? '')?.initiate ? { wantAddress: true } : undefined),
     };
@@ -4175,7 +4196,8 @@ export class IPSecEngine implements IProtocolEngine {
     }
     return {
       transforms: offer.transforms, pfsGroup: offer.pfsGroup, lifetimeSec: offer.lifetimeSec, lifetimeKB: offer.lifetimeKB,
-      ipsecSpiIn: offer.ipsecSpiIn, trafficSelectors: offer.trafficSelectors, keyExchange,
+      ipsecSpiIn: offer.ipsecSpiIn, rekeyedSpi: offer.rekeyedSpi, additionalChild: offer.additionalChild,
+      trafficSelectors: offer.trafficSelectors, keyExchange,
     };
   }
 
@@ -4584,7 +4606,7 @@ export class IPSecEngine implements IProtocolEngine {
       transforms, aclName: pending.entry.aclName,
       pfsGroup: pending.entry.pfsGroup, natT: pending.natT, outIface: pending.egressIface,
       hasESP: transforms.some((t) => t.startsWith('esp')), hasAH: transforms.some((t) => t.startsWith('ah')),
-    }));
+    }), pending.offer, 'spiIn');
     Logger.info(this.router.id, 'ipsec:sa-up',
       `${this.router.name}: IPSec SA UP with ${srcIp} [${transforms.join(',')}]`);
     pending.over = true;
@@ -5106,7 +5128,7 @@ export class IPSecEngine implements IProtocolEngine {
       trafficSelectors: selectors, transforms, aclName: entry?.aclName || '',
       pfsGroup: entry?.pfsGroup ?? offer.pfsGroup, natT: context.natT, outIface: this.findInterfaceForPeer(srcIp) || '',
       hasESP: transforms.some((t) => t.startsWith('esp')), hasAH: transforms.some((t) => t.startsWith('ah')),
-    }));
+    }), offer, 'spiOut');
     this.childFailures.delete(srcIp);
     Logger.info(this.router.id, 'ipsec:sa-up',
       `${this.router.name}: IPSec SA UP with ${srcIp} [${transforms.join(',')}]`);
@@ -5447,7 +5469,7 @@ export class IPSecEngine implements IProtocolEngine {
     const context = this.ikeContexts.get(peerIP);
     if (sa === undefined || context === undefined || !this.hasIkeSA(peerIP)) return false;
     const localIP = this.getLocalIP(sa.outIface) || sa.localIP;
-    this.initiateIkeWire(peerIP, entry, localIP, localIP, sa.outIface, context.version, 'child', sa.trafficSelectors);
+    this.initiateIkeWire(peerIP, entry, localIP, localIP, sa.outIface, context.version, 'child', sa.trafficSelectors, { rekeyedSpi: spiIn });
     return !this.spiToSA.has(spiIn);
   }
 
@@ -5455,7 +5477,7 @@ export class IPSecEngine implements IProtocolEngine {
     const context = this.ikeContexts.get(peerIP);
     if (context === undefined || !this.hasIkeSA(peerIP)) return false;
     const localIP = this.getLocalIP(egressIface) || context.localIP;
-    return this.initiateIkeWire(peerIP, entry, localIP, localIP, egressIface, context.version, 'child');
+    return this.initiateIkeWire(peerIP, entry, localIP, localIP, egressIface, context.version, 'child', undefined, { additionalChild: true });
   }
 
   closeChildSA(peerIP: string, spiIn: number): void {
