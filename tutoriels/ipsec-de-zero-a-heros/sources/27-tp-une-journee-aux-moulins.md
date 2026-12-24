@@ -5,7 +5,7 @@ Voici le dernier TP du cours. Il ne ressemble pas aux autres. Il n'annonce pas c
 Trois pannes, une demande nouvelle, un rapport à rendre avant 18 heures. Et une seule règle, celle du chapitre 22 : on lit, on pose le livre, on cherche, et l'on ne regarde la solution qu'ensuite.
 
 ::: info
-**Avant de commencer.** Enregistrez votre laboratoire. Ressortez vos cinq questions : *les passerelles se joignent-elles ? quelqu'un demande-t-il ? la phase 1 ? la phase 2, pour le bon réseau ? les compteurs, dans les deux sens ?* Prenez une feuille, tracez quatre colonnes : heure, ce que je vois, ce que j'en conclus, ce que je change. Vous la rendrez ce soir.
+**Avant de commencer.** Enregistrez votre laboratoire. Ressortez vos cinq questions : *les passerelles se joignent-elles ? quelqu'un demande-t-il ? la phase 1 ? la phase 2, pour le bon réseau ? les compteurs, dans les deux sens ?* Prenez une feuille, tracez quatre colonnes : heure, ce que je vois, ce que j'en conclus, ce que je change. Vous la rendrez ce soir. Et ne cherchez pas à faire coïncider l'horloge du laboratoire avec celle du récit : elle avance à son rythme, au gré de vos commandes.
 :::
 
 ### 8 h 30 : la ronde
