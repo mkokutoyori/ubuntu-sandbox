@@ -56,8 +56,8 @@ SQL> BEGIN
   7      repeat_interval => 'FREQ=DAILY; BYHOUR=2; BYMINUTE=30',
   8      enabled         => TRUE,
   9      comments        => 'taux d''occupation, demande de Mme Sapin');
-  10  END;
-  11  /
+ 10  END;
+ 11  /
 
 PL/SQL procedure successfully completed.
 ```
@@ -364,7 +364,7 @@ SQL> BEGIN
   7      repeat_interval => 'FREQ=MONTHLY; BYMONTHDAY=1; BYHOUR=5; BYMINUTE=0',
   8      enabled         => TRUE);
   9  END;
-  10  /
+ 10  /
 
 PL/SQL procedure successfully completed.
 ```

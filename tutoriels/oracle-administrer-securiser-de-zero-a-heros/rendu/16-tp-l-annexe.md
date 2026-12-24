@@ -226,7 +226,7 @@ SQL> BEGIN
   7      repeat_interval => 'FREQ=DAILY; BYHOUR=5; BYMINUTE=0; BYSECOND=0',
   8      enabled         => TRUE);
   9  END;
-  10  /
+ 10  /
 
 PL/SQL procedure successfully completed.
 ```
