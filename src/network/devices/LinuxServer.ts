@@ -135,6 +135,7 @@ export class LinuxServer extends LinuxMachine {
     this.smtpImplicitTlsServer = new SmtpServer(this.getTcpStack(), smtpConfig, SMTP_SUBMISSION_TLS_PORT, { tls: smtpTls, implicitTls: true });
 
     installOracleClientHooks(this as unknown as HostCapableDevice, this.executor);
+    this.executor._oracleProvision = () => initOracleFilesystem(this as unknown as HostCapableDevice);
     this.executor._oracleBootstrap = (args: string[], stdin?: string) =>
       SqlPlusSubShell.runBatch(this, args, sqlPlusBatchInput(args, stdin), this.localOracleCaller('sqlplus'), {
         silent: isSilentSqlPlus(args), environment: (name) => this.executor.commandEnvironment()[name],

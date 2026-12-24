@@ -17,13 +17,13 @@ import { resetAllOracleInstances } from '@/terminal/commands/database';
 
 let lab: RmanLab;
 const sh = (command: string) => lab.prod.executeCommand(command);
-const sql = (text: string) => sh(`sudo -u oracle sqlplus -s / as sysdba <<'S'\nSET LINESIZE 200 PAGESIZE 0 FEEDBACK OFF\n${text}\nS`);
-const rman = (script: string) => sh(`sudo -u oracle rman target / <<'R'\n${script}\nR`);
+const sql = (text: string) => sh(`sudo -iu oracle sqlplus -s / as sysdba <<'S'\nSET LINESIZE 200 PAGESIZE 0 FEEDBACK OFF\n${text}\nS`);
+const rman = (script: string) => sh(`sudo -iu oracle rman target / <<'R'\n${script}\nR`);
 const LAST_SESSION = '(SELECT MAX(recid) FROM v$rman_status WHERE row_level = 0)';
 
 async function runFile(script: string): Promise<string> {
   await sh(`cat > /tmp/block.rman <<'F'\n${script}\nF`);
-  return sh('sudo -u oracle rman target / cmdfile=/tmp/block.rman');
+  return sh('sudo -iu oracle rman target / cmdfile=/tmp/block.rman');
 }
 
 async function rows(): Promise<string[]> {
@@ -95,7 +95,7 @@ describe('V$RMAN_OUTPUT', () => {
   });
 
   it('does not record a CONNECT typed before the session exists', async () => {
-    await sh("sudo -u oracle rman <<'R'\nCONNECT TARGET /\nREPORT OBSOLETE;\nR");
+    await sh("sudo -iu oracle rman <<'R'\nCONNECT TARGET /\nREPORT OBSOLETE;\nR");
     const lines = await output();
     expect(lines[0]).toContain('connected to target database: ORCL');
     expect(lines.slice(1, 4)).toEqual(['RMAN: [ ]', 'RMAN: [REPORT OBSOLETE;]', 'RMAN: [ ]']);

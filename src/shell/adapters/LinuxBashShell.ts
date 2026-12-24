@@ -53,6 +53,19 @@ interface LinuxDevice {
   getHostname(): string;
 }
 
+const EXEC_FAILED = 126;
+const LITERAL_ASSIGNMENT = /^([A-Za-z_]\w*)=([^\s'"`$\\;|&<>()]*)\s+/;
+
+function withoutAssignments(line: string): { readonly command: string; readonly assignments: Readonly<Record<string, string>> } {
+  const assignments: Record<string, string> = {};
+  let command = line.trimStart();
+  for (let next = LITERAL_ASSIGNMENT.exec(command); next !== null; next = LITERAL_ASSIGNMENT.exec(command)) {
+    assignments[next[1]] = next[2];
+    command = command.slice(next[0].length);
+  }
+  return { command, assignments };
+}
+
 export class LinuxBashShell extends AbstractShell {
   readonly kind = 'bash';
 
@@ -129,6 +142,12 @@ export class LinuxBashShell extends AbstractShell {
     return dev.getCompletions ? dev.getCompletions(line) : [];
   }
 
+  private refuseLaunch(refusal: { readonly output: string; readonly exitCode: number }): ShellLineResult {
+    if (this.session) this.session.lastExitCode = refusal.exitCode;
+    const lines = refusal.output.replace(/\n$/, '').split('\n');
+    return { output: refusal.exitCode >= EXEC_FAILED ? lines.map((text) => `bash: ${text}`) : lines };
+  }
+
   protected async dispatch(line: string): Promise<ShellLineResult> {
     const readIntercept = await this.tryInteractiveRead(line);
     if (readIntercept) return readIntercept;
@@ -138,14 +157,18 @@ export class LinuxBashShell extends AbstractShell {
     // adapter for that interpreter pointed at the same device, so the
     // user lands in the child's real prompt instead of a single-shot
     // command transcript.
-    const subShellKind = ShellFactory.launcherKindFor(line, this.kind);
+    const typed = withoutAssignments(line);
+    const subShellKind = ShellFactory.launcherKindFor(typed.command, this.kind);
     if (subShellKind) {
+      const machine = this.device instanceof LinuxMachine ? this.device : null;
+      const launch = machine?.launchOracleProgram(subShellKind, typed.assignments, this.session ?? undefined) ?? null;
+      if (launch?.kind === 'refused') return this.refuseLaunch(launch);
       const child = ShellFactory.tryCreateChild(subShellKind, {
         device: this.device,
         user: this.session?.user ?? this.user,
         parent: this,
-        launchLine: line,
-        ...(this.device instanceof LinuxMachine ? { env: this.device.exportedEnvironment(this.session ?? undefined) } : {}),
+        launchLine: typed.command,
+        ...(machine === null ? {} : { env: launch?.environment ?? { ...machine.exportedEnvironment(this.session ?? undefined), ...typed.assignments } }),
       });
       if (child) {
         // Some adapters (SqlPlusShell, RmanShell) expose `isReady` and

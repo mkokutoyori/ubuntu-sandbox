@@ -1,3 +1,5 @@
+import { oracleInstanceKey } from '@/terminal/commands/database';
+import { localInstanceNamedBy } from '@/database/oracle/client/LocalInstance';
 import { scriptLines, scriptTranscript } from './core/scriptTranscript';
 import { rmanNumbersMessages, rmanUsesNoCatalog } from './RmanCommandLine';
 import { ORACLE_ERRORS, oracleErrorCode } from '@/database/oracle/OracleConfig';
@@ -148,9 +150,11 @@ export class ReactiveRmanSubShell implements ISubShell {
   ): { subShell: ReactiveRmanSubShell; banner: string[]; exited: boolean } {
     const localId = (device as { id?: string }).id ?? 'default';
     const clientNls = clientNlsOf(launch.environment ?? (() => undefined));
+    const localInstance = localInstanceNamedBy(launch.environment);
+    const bequeathLogonError = localInstance.kind === 'refused' ? (): string => localInstance.error : launch.bequeathLogonError;
     const targetIdx = args.findIndex(a => a.toUpperCase() === 'TARGET');
     const clientLogonError = rmanClientLogonError(clientNls);
-    const bequeathError = clientLogonError === null && targetIdx !== -1 && args[targetIdx + 1] === '/' ? launch.bequeathLogonError?.() : undefined;
+    const bequeathError = clientLogonError === null && targetIdx !== -1 && args[targetIdx + 1] === '/' ? bequeathLogonError?.() : undefined;
     const refusal = clientLogonError !== null
       ? { connection: rmanCommandLineConnection(args), error: clientLogonError }
       : { connection: bequeathError === undefined ? null : 'target' as const, error: bequeathError ?? '' };
@@ -160,8 +164,8 @@ export class ReactiveRmanSubShell implements ISubShell {
     const resolved = identifier
       ? LinuxRmanContext.forTarget(device, identifier, credentialsOf(cible), launch.user)
       : null;
-    const targetId = resolved?.ok === true ? resolved.deviceId : localId;
-    const ctx = resolved?.ok === true ? resolved.ctx : LinuxRmanContext.forDevice(device, launch.user);
+    const targetId = resolved?.ok === true ? resolved.deviceId : oracleInstanceKey(localId, localInstance);
+    const ctx = resolved?.ok === true ? resolved.ctx : LinuxRmanContext.forDevice(device, launch.user, localInstance);
     const bus = device.getBus();
     const sessionId = `${localId}-${simulationNowMs().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
@@ -175,7 +179,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       // Device-scoped config — CONFIGURE statements persist across sessions.
       .withConfig(DeviceConfigRegistry.get(targetId))
       .withClientNls(clientNls)
-      .withBequeathLogonError(launch.bequeathLogonError);
+      .withBequeathLogonError(bequeathLogonError);
     const retargetable = new RetargetableRmanContext(device, ctx, undefined, launch.user);
     const session = new RmanSession(builder.build(), retargetable);
     const banner  = session.getBanner();
@@ -207,7 +211,7 @@ export class ReactiveRmanSubShell implements ISubShell {
 
     const loggerActor   = new RmanLoggerActor(bus, sessionId);
     const deviceId      = (device as { id?: string }).id ?? '';
-    const oracleWatcher = deviceId ? new OracleInstanceWatcherActor(bus, deviceId, session) : null;
+    const oracleWatcher = deviceId && localInstance.kind !== 'idle' ? new OracleInstanceWatcherActor(bus, deviceId, session) : null;
     const subShell = new ReactiveRmanSubShell(session, new RmanSpool(ctx.vfs), scriptReader(ctx), loggerActor, oracleWatcher);
     if (targetIdx !== -1 && refusedConnection === null && rmanUsesNoCatalog(args)) {
       banner.splice(Math.max(0, banner.length - 1), 0, RMAN_REPOSITORY_NOTICE);

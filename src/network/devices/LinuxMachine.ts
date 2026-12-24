@@ -185,7 +185,7 @@ import {
 } from '../core/types';
 
 // Linux kernel / userspace
-import { LinuxCommandExecutor, afterPrompts, type ForegroundResult, type SudoChallenge } from './linux/LinuxCommandExecutor';
+import { LinuxCommandExecutor, afterPrompts, type ForegroundResult, type OracleProgramLaunch, type SudoChallenge } from './linux/LinuxCommandExecutor';
 import { SIGNAL_NUMBERS, type Signal } from './linux/LinuxProcessManager';
 import { sampleVmstat } from './linux/system/Vmstat';
 import { sampleMpstat, mpstatBanner, type MpstatArgs } from './linux/system/Mpstat';
@@ -6257,6 +6257,11 @@ export abstract class LinuxMachine extends EndHost
   exportedEnvironment(session?: LinuxShellSession): Readonly<Record<string, string>> {
     const read = (): Readonly<Record<string, string>> => ({ ...this.executor.commandEnvironment() });
     return session !== undefined && !session.disposed ? this.sessionSwap.withinSync(session, read, { capture: false }) : read();
+  }
+
+  launchOracleProgram(program: string, assignments: Readonly<Record<string, string>>, session?: LinuxShellSession): OracleProgramLaunch | null {
+    const prepare = (): OracleProgramLaunch | null => this.executor.prepareOracleProgram(program, { ...this.executor.commandEnvironment(), ...assignments });
+    return session !== undefined && !session.disposed ? this.sessionSwap.withinSync(session, prepare) : prepare();
   }
 
   oracleClientFiles(session?: LinuxShellSession): ClientFiles {

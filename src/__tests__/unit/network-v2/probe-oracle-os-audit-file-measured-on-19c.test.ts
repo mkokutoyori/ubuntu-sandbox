@@ -220,7 +220,7 @@ describe('the OS audit trail as 19c writes it', () => {
     await sysdba(server, ['AUDIT SESSION;']);
     await shell(server, 'groupadd dba; useradd -m intern');
     await clearTrail(server);
-    const out = await shell(server, `printf 'show user\\nexit\\n' | sudo -u intern sqlplus -s / as sysdba`);
+    const out = await shell(server, `printf 'show user\\nexit\\n' | sudo -iu intern sqlplus -s / as sysdba`);
     expect(out.split('\n').slice(0, 2)).toEqual(['ERROR:', 'ORA-01017: invalid username/password; logon denied']);
     const [file] = await auditFiles(server);
     expect(file.text).toMatch(/^Unix process pid: \d+, image: oracle@srv-oracle \(TNS V1-V3\)$/m);

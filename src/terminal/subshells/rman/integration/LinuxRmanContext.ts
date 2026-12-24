@@ -44,7 +44,8 @@ import type { OnlineRedoLog } from '@/database/oracle/OracleInstance';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import type { RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/oracle/events';
 import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '@/database/oracle/security/types';
-import { getOracleDatabase } from '@/terminal/commands/database';
+import { getOracleDatabase, localOracleDatabase } from '@/terminal/commands/database';
+import { localInstanceNamedBy, type LocalInstance } from '@/database/oracle/client/LocalInstance';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, parameterFilePath } from '@/database/oracle/OracleConfig';
 import { ParserError } from '@/database/engine/parser/ParserError';
 import { syntaxErrorMessage } from '@/database/oracle/commands/ErrorPosition';
@@ -217,9 +218,9 @@ export class LinuxRmanContext implements IRmanOracleContext {
     this._netSession.close();
   }
 
-  static forDevice(device: Equipment, launchingUser?: string): LinuxRmanContext {
+  static forDevice(device: Equipment, launchingUser?: string, instance: LocalInstance = localInstanceNamedBy(undefined)): LinuxRmanContext {
     const oracle = (() => {
-      try { return getOracleDatabase((device as { id?: string }).id ?? ''); }
+      try { return localOracleDatabase((device as { id?: string }).id ?? '', instance); }
       catch { return null; }
     })();
     return new LinuxRmanContext(device, oracle, null, launchingUser);
