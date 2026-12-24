@@ -496,8 +496,12 @@ export class OracleDatabase implements SqlCommandHost {
 
   runFgaHandler(executor: BaseExecutor, handlerSchema: string, handlerModule: string, objectSchema: string, objectName: string, policyName: string): void {
     const target = handlerModule.includes('.') || handlerSchema === '' ? handlerModule : `${handlerSchema}.${handlerModule}`;
-    const result = this.executeSql(executor as OracleExecutor, `BEGIN ${target}('${objectSchema}', '${objectName}', '${policyName}'); END;`);
-    if (!result.isQuery && result.message && /^\s*(ORA-|PLS-)\d/.test(result.message)) throw new Error(result.message);
+    const session = executor as OracleExecutor;
+    const call = `BEGIN ${target}('${objectSchema}', '${objectName}', '${policyName}'); END;`;
+    const result = session.withDefinerRights(handlerSchema || objectSchema, () => this.executeSql(session, call));
+    if (result.isQuery || !result.message || !/^\s*(ORA-|PLS-)\d/.test(result.message)) return;
+    const message = `${ORACLE_ERRORS.ORA_28144}\n${result.message.trim()}`;
+    throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
   }
 
   instanceDownLines(): readonly string[] {

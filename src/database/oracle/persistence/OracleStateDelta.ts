@@ -42,6 +42,7 @@ export interface OracleDelta {
   droppedContexts?: string[];
   security?: Readonly<Record<string, SavedFields>>;
   scheduler?: SavedValue;
+  auditTrails?: SavedFields;
   awr?: SavedValue;
   resourcePlans?: SavedValue;
 }
@@ -482,8 +483,22 @@ const resourcePlans: DeltaSection = {
   },
 };
 
+const AUDIT_TRAILS = ['auditTrail', 'fgaTrail', 'unifiedAuditTrail'] as const;
+
+const auditTrails: DeltaSection = {
+  capture(live, factory) {
+    const changed = changedFields(
+      { host: live.catalog, provisionedAt: live.catalog.provisionedAt }, { host: factory.catalog, provisionedAt: factory.catalog.provisionedAt }, AUDIT_TRAILS,
+    );
+    return Object.keys(changed).length === 0 ? {} : { auditTrails: changed };
+  },
+  restore(db, delta) {
+    adoptFields(db.catalog, delta.auditTrails ?? {}, AUDIT_TRAILS);
+  },
+};
+
 const SECTIONS: readonly DeltaSection[] = [
-  profiles, roles, accounts, tablespaces, quotas, tables, schemaObjects, grants, parameters, services, contexts, security, scheduler, workloadRepository, resourcePlans,
+  profiles, roles, accounts, tablespaces, quotas, tables, schemaObjects, grants, parameters, services, contexts, security, scheduler, workloadRepository, resourcePlans, auditTrails,
 ];
 
 const LAST_STORAGE_SECTION = tables;
@@ -498,8 +513,10 @@ export function captureOracleDelta(live: OracleDatabase, factory: OracleDatabase
 }
 
 export function restoreOracleDelta(db: OracleDatabase, delta: OracleDelta, storageRestored: () => void = () => undefined): void {
+  const factoryTrails = Object.fromEntries(AUDIT_TRAILS.map((name) => [name, saved((db.catalog as unknown as Record<string, unknown>)[name])]));
   db.instance.systemTriggers.withoutFiring(() => {
     for (const section of SECTIONS) {
+      if (section === auditTrails) adoptFields(db.catalog, factoryTrails, AUDIT_TRAILS);
       section.restore(db, delta);
       if (section === LAST_STORAGE_SECTION) storageRestored();
     }

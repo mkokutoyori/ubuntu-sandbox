@@ -100,7 +100,7 @@ import { DeadlockError } from './lock/LockManager';
 import { TransactionManager } from './transaction/TransactionManager';
 import { PrivilegeEnforcer, type DmlOperation } from './security/PrivilegeEnforcer';
 import { collectSelectColumnUsage, collectExpressionColumns, BARE_STAR, type SelectColumnUsage } from './security/SelectColumnUsage';
-import type { FgaPolicy } from './OracleCatalog';
+import { UNIFIED_AUDIT_OWNER, UNIFIED_AUDIT_TABLE, UNIFIED_AUDIT_VIEW, type FgaPolicy } from './OracleCatalog';
 import { auditedBinds, bindsOfCursor, type CursorBind } from './cursor/CursorBinds';
 import { resolveRlsColumnMasks, resolveRlsPredicate, type RlsHost, type RlsOperation, type RlsPolicyRecord, type ReferencedColumns } from './security/RlsPredicateApplier';
 import { compareValues as compareOracleValues } from './functions/valueUtils';
@@ -1448,6 +1448,7 @@ export class OracleExecutor extends BaseExecutor {
       return { owner: belongsToSys ? 'SYS' : written.schema, name: upper };
     },
     viewQuery: ({ owner, name }) => (owner === null || name === null ? undefined : this.storage.getViewMeta(owner, name)?.queryAST),
+    viewColumns: ({ owner, name }) => (owner === null || name === null ? undefined : this.storage.getViewMeta(owner, name)?.columns),
   };
 
   recordSqlPlusLogonCalls(): void {
@@ -1832,7 +1833,7 @@ export class OracleExecutor extends BaseExecutor {
       catalog.recordFgaAudit({
         sessionId: parseInt(this._sessionId, 10) || 0,
         timestamp: hostNowDate(),
-        dbUser: this.context.currentSchema,
+        dbUser: this.auditedUser(),
         osUser: 'oracle',
         objectSchema: policy.objectSchema,
         objectName: policy.objectName,
@@ -6258,9 +6259,23 @@ export class OracleExecutor extends BaseExecutor {
    */
   private resolveDmlTarget(qualifier: string | null | undefined, name: string): ObjectName {
     if (/^(?:G?V|X)\$/i.test(name) && !this.storage.getTableMeta(this.resolveSchema(qualifier), name.toUpperCase())) throw oracleFailure(ORACLE_ERRORS.ORA_02030);
+    this.protectAuditStore(qualifier, name);
     const target = this.resolveTableTarget(qualifier, name);
     if (this.catalog.getMaterializedView(target.schema, target.name)) this.refuse(ORACLE_ERRORS.ORA_01732);
     return target;
+  }
+
+  private protectAuditStore(qualifier: string | null | undefined, name: string, offset?: number): void {
+    const object = name.toUpperCase();
+    const at = (): number => offset ?? this.offsetOfWord(object, 0) ?? 0;
+    const administrator = this.auditedUser() === 'SYS';
+    if (qualifier?.toUpperCase() === UNIFIED_AUDIT_OWNER && object === UNIFIED_AUDIT_TABLE) {
+      throw administrator ? this.positionedFailure(at(), ORACLE_ERRORS.ORA_46385, UNIFIED_AUDIT_OWNER, UNIFIED_AUDIT_TABLE) : missingRelation();
+    }
+    if (object !== UNIFIED_AUDIT_VIEW || (qualifier && qualifier.toUpperCase() !== UNIFIED_AUDIT_OWNER)) return;
+    if (administrator) throw this.positionedFailure(at(), ORACLE_ERRORS.ORA_01732);
+    const readable = (this.catalog as OracleCatalog).canReadUnifiedAuditTrail(this.auditedUser(), null);
+    throw readable ? this.positionedFailure(at(), ORACLE_ERRORS.ORA_01031) : missingRelation();
   }
 
   private resolveTableTarget(qualifier: string | null | undefined, name: string): ObjectName {
@@ -7816,6 +7831,7 @@ export class OracleExecutor extends BaseExecutor {
 
     // Cross-schema drop requires DROP ANY TABLE; own-schema needs no extra priv.
     this.privileges.requireTableOperation(schema, tableName, 'DROP ANY TABLE', []);
+    this.protectAuditStore(schema, tableName);
 
     if (!this.storage.tableExists(schema, tableName)) {
       throw missingRelation();
@@ -7902,6 +7918,7 @@ export class OracleExecutor extends BaseExecutor {
     this.storage.dropTable(schema, tableName);
     (this.catalog as OracleCatalog).forgetObjectPrivileges(schema, tableName);
     (this.catalog as OracleCatalog).forgetRlsPolicies(schema, tableName);
+    (this.catalog as OracleCatalog).forgetFgaPolicies(schema, tableName);
     this.instance.redaction.dropPolicy(schema, tableName);
     // Drop any external-table metadata so DBA_EXTERNAL_TABLES/LOCATIONS
     // stay coherent with the table actually existing.
@@ -7913,6 +7930,7 @@ export class OracleExecutor extends BaseExecutor {
     const schema = this.resolveSchema(stmt.schema);
     const tableName = stmt.name.toUpperCase();
     this.privileges.requireTableOperation(schema, tableName, 'DROP ANY TABLE', []);
+    this.protectAuditStore(schema, tableName);
     this.requireTableMeta(schema, tableName);
     const truncated = this.truncationOrder(schema, tableName, stmt.cascade === true, stmt.nameOffset);
     for (const table of truncated) this.requireDecipherable(schema, table);
@@ -8049,6 +8067,7 @@ export class OracleExecutor extends BaseExecutor {
     const schema = this.resolveSchema(stmt.schema);
     const tableName = stmt.name.toUpperCase();
     this.privileges.requireTableOperation(schema, tableName, 'ALTER ANY TABLE', ['ALTER']);
+    this.protectAuditStore(schema, tableName, 0);
     if (!this.storage.tableExists(schema, tableName)) {
       throw missingRelation();
     }

@@ -168,6 +168,7 @@ export function seedCatalogRoleObjectGrants(catalog: OracleCatalog): void {
   for (const role of ['EXP_FULL_DATABASE', 'IMP_FULL_DATABASE']) {
     for (const privilege of ['READ', 'WRITE']) catalog.grantTablePrivilege(role, privilege, 'SYS', 'DATA_PUMP_DIR');
   }
+  for (const role of ['AUDIT_ADMIN', 'AUDIT_VIEWER']) catalog.grantTablePrivilege(role, 'READ', 'AUDSYS', 'UNIFIED_AUDIT_TRAIL');
   const views = listRegisteredViews();
   for (const v of views) {
     const upper = v.name.toUpperCase();
