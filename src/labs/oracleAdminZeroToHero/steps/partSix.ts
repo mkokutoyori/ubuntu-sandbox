@@ -20,6 +20,11 @@ const ODILE_READS_A_CARD = connectedTo('odile/"trois sapins dans la brume"', 'SE
 const SERVICES_OF_MY_SESSION = connectedTo('system/Refuge-Altitude-2450', "SET PAGESIZE 0 LINESIZE 100\nSELECT network_service_banner FROM v$session_connect_info\nWHERE sid = SYS_CONTEXT('USERENV', 'SID');");
 const KARIM = 'CONNECT karim/"Neige-Bleue-26"';
 const HOST_ACES = 'SET LINESIZE 100\nCOLUMN host FORMAT a14\nCOLUMN privilege FORMAT a10\nCOLUMN principal FORMAT a18\nSELECT host, lower_port, privilege, principal, grant_type\nFROM dba_host_aces ORDER BY 1, 4;';
+const OUR_HOST_ACES = "SET LINESIZE 100\nCOLUMN host FORMAT a14\nCOLUMN privilege FORMAT a10\nCOLUMN principal FORMAT a18\nSELECT host, privilege, principal FROM dba_host_aces\nWHERE principal IN ('PUBLIC', 'HOTEL');";
+const asPaul = (command: string): string => `su - paul -c "${command}"`;
+const PAUL_AS_SYSDBA = asPaul("sqlplus -L -s / as sysdba <<< 'SHOW USER'");
+const ADMIN_LOGS_ON = "sqlplus -L -s system/Refuge-Altitude-2450@srv-ora/ORCL <<< 'SHOW USER'";
+const SECRETS_OPEN_TO_ALL = "find /u01/app/oracle -type f -perm /o=r \\( -name '*.dbf' -o -name '*.ctl' -o -name 'redo*.log' -o -name 'orapw*' -o -name '*.sso' -o -name '*.p12' \\)";
 const DATABASE_LINKS = 'SET LINESIZE 100\nCOLUMN owner FORMAT a8\nCOLUMN db_link FORMAT a12\nCOLUMN username FORMAT a10\nCOLUMN host FORMAT a18\nSELECT owner, db_link, username, host FROM dba_db_links;';
 const hostAce = (verb: 'APPEND' | 'REMOVE', host: string, principal: string, port?: number): string => [
   'BEGIN', `  DBMS_NETWORK_ACL_ADMIN.${verb}_HOST_ACE(`, `    host => '${host}',`,
@@ -114,4 +119,35 @@ export const PART_SIX_STEPS: readonly TutorialStep[] = [
   sql('ch39-lien-droits', "COLUMN grantee FORMAT a24\nCOLUMN privilege FORMAT a30\nSELECT grantee, privilege FROM dba_sys_privs\nWHERE privilege LIKE 'CREATE%DATABASE LINK' ORDER BY 2, 1;", [/^DBA\s+CREATE PUBLIC DATABASE LINK$/m], { forbids: [/^(KARIM|LUCIE|HOTEL|APPLI)\s/m] }),
   sql('ch39-exo-lucie', `GRANT EXECUTE ON hotel.meteo TO comptabilite;\nCONNECT lucie/"Renne-Rouge-26"\nSELECT hotel.meteo FROM dual;\nSELECT COUNT(*) FROM user_host_aces;`, [/^Soleil, -4 degres, neige fraiche$/m, /^\s+0$/m]),
   sql('ch39-exo-surveillance', `CONNECT / as sysdba\nCOLUMN qui FORMAT a14\nCOLUMN ou FORMAT a24\nCOLUMN quoi FORMAT a10\nSELECT principal AS qui, host || ':' || lower_port AS ou, privilege AS quoi\nFROM dba_host_aces\nWHERE principal NOT IN (SELECT username FROM dba_users WHERE oracle_maintained = 'Y')\nUNION ALL\nSELECT owner, db_link, 'LIEN' FROM dba_db_links WHERE username IS NOT NULL;`, [/^HOTEL\s+srv-appli:80\s+HTTP$/m], { forbids: [/PUBLIC|LIEN/] }),
+
+  oracle('ch40-oradata', ORA, 'ls -l /u01/app/oracle/oradata/ORCL', [/^-rw-r----- .* oracle oinstall .*hotel01\.dbf$/m]),
+  root('ch40-paul-refuse', ORA, asPaul('cp /u01/app/oracle/oradata/ORCL/hotel01.dbf .'), [/Permission denied/]),
+  oracle('ch40-chmod', ORA, 'chmod -R 755 /u01/app/oracle/oradata /u01/app/oracle/admin\nls -l /u01/app/oracle/oradata/ORCL | grep hotel', [/^-rwxr-xr-x .*hotel01\.dbf$/m]),
+  root('ch40-paul-vole', ORA, asPaul('cp /u01/app/oracle/oradata/ORCL/hotel01.dbf /u01/app/oracle/admin/ORCL/wallet/cwallet.sso . && ls -l'), [/cwallet\.sso$/m, /hotel01\.dbf$/m], { forbids: [/denied/] }),
+  root('ch40-chercher', ORA, SECRETS_OPEN_TO_ALL, [/hotel01\.dbf$/m, /cwallet\.sso$/m, /\.ctl$/m]),
+  root('ch40-reparer', ORA, `cd /u01/app/oracle\nfind oradata admin -type d -exec chmod 750 {} +\nfind oradata admin -type f -exec chmod 640 {} +\nchmod 700 admin/ORCL/wallet\nchmod 600 admin/ORCL/wallet/*\nshred -u /home/paul/hotel01.dbf /home/paul/cwallet.sso\ncd\n${SECRETS_OPEN_TO_ALL} | wc -l`, [/^0$/m]),
+  root('ch40-dba', ORA, 'getent group dba\nusermod -aG dba paul\ngetent group dba', [/^dba:x:\d+:oracle$/m, /^dba:x:\d+:oracle,paul$/m]),
+  root('ch40-paul-sys', ORA, PAUL_AS_SYSDBA, [/^USER is "SYS"$/m]),
+  root('ch40-retirer', ORA, `gpasswd -d paul dba\n${PAUL_AS_SYSDBA}`, [/^ORA-01017/m]),
+  root('ch40-sudo', ORA, `cat > /usr/local/bin/etat-listener <<'EOF'\n#!/bin/bash\nexport ORACLE_HOME=${ORACLE_CONFIG.HOME}\nexec $ORACLE_HOME/bin/lsnrctl status\nEOF\nchmod 755 /usr/local/bin/etat-listener\necho 'paul ALL=(oracle) NOPASSWD: /usr/local/bin/etat-listener' > /etc/sudoers.d/paul\nchmod 440 /etc/sudoers.d/paul\nvisudo -c`, [/sudoers\.d\/paul: parsed OK$/m]),
+  root('ch40-sudo-test', ORA, `${asPaul('sudo -u oracle /usr/local/bin/etat-listener | tail -n 5')}\n${asPaul(`sudo -n -u oracle ${ORACLE_CONFIG.HOME}/bin/lsnrctl stop`)}`, [/^The command completed successfully$/m, /^sudo: a password is required$/m]),
+  root('ch40-ecoute', ORA, 'ss -tulnp', [/:1521\s.*tnslsnr/, /:1812\s.*freeradius/, /:22\s.*sshd/]),
+  root('ch40-radius', ORA, 'systemctl disable --now freeradius\nsystemctl is-active freeradius\nsystemctl is-enabled freeradius\nss -tulnp | grep -c radius', [/^inactive$/m, /^disabled$/m, /^0$/m]),
+  root('ch40-ufw-regles', ORA, `ufw status\nufw allow from ${HOSTS.admin.address} to any port 22 proto tcp\nfor ip in ${HOSTS.application.address} ${HOSTS.admin.address} ${HOSTS.vault.address}; do\n  ufw allow from $ip to any port 1521 proto tcp\ndone\nufw default deny incoming`, [/^Status: inactive$/m, /^Default incoming policy changed to 'deny'$/m]),
+  root('ch40-ufw-activer', ORA, 'ufw --force enable\nufw status', [/^Status: active$/m, /^1521\/tcp\s+ALLOW\s+192\.168\.60\.20\s*$/m]),
+  visitor('ch40-visiteur', `nmap -Pn -p 1521 ${HOSTS.oracle.address}`, [/^1521\/tcp\s+filtered\s/m]),
+  visitor('ch40-visiteur-tnsping', `tnsping ${HOSTS.oracle.address}/ORCL`, [/^TNS-12535: TNS:operation timed out$/m], { tail: 1 }),
+  root('ch40-appli', APPLI, APPLICATION_SCRIPT, [/^Marc Lefort\s+101/m]),
+  admin('ch40-admin', ADMIN_LOGS_ON, [/^USER is "SYSTEM"$/m]),
+  root('ch40-journal', ORA, 'tail -n 1 /var/log/ufw.log', [/\[UFW BLOCK\].*SRC=192\.168\.60\.66 .*DPT=1521 /]),
+  root('ch40-tp-bruno', ORA, `ufw allow 1521/tcp\nsed -i 's/ENCRYPTION_SERVER = REQUIRED/ENCRYPTION_SERVER = REQUESTED/' ${CLIENT_SQLNET}\nusermod -aG dba bob\nchmod 644 ${ORACLE_CONFIG.HOME}/dbs/orapwORCL\nsu - oracle -c "sqlplus -s / as sysdba" <<'FIN'\n${hostAce('APPEND', '*', 'PUBLIC')}\nFIN`, [/^Rule added$/m, /^PL\/SQL procedure successfully completed\.$/m]),
+  visitor('ch40-tp-visiteur', `nmap -Pn -p 1521 ${HOSTS.oracle.address} | grep tcp\ntnsping ${HOSTS.oracle.address}/ORCL | tail -n 1`, [/^1521\/tcp\s+open\s/m, /^TNS-12547: TNS:lost contact$/m]),
+  root('ch40-tp-ufw', ORA, 'ufw status | grep 1521\nufw delete allow 1521/tcp\nufw status | grep -c Anywhere', [/^1521\/tcp\s+ALLOW\s+Anywhere/m, /^0$/m]),
+  oracle('ch40-tp-chiffrement', ORA, `cd $ORACLE_HOME/network/admin\ngrep ENCRYPTION_SERVER sqlnet.ora\nsed -i 's/ENCRYPTION_SERVER = REQUESTED/ENCRYPTION_SERVER = REQUIRED/' sqlnet.ora\ngrep ENCRYPTION_SERVER sqlnet.ora`, [/= REQUESTED$/m, /= REQUIRED$/m]),
+  sql('ch40-tp-aces', `${OUR_HOST_ACES}\n${hostAce('REMOVE', '*', 'PUBLIC')}\n${OUR_HOST_ACES}`, [/^\*\s+HTTP\s+PUBLIC/m, /^srv-appli\s+HTTP\s+HOTEL/m]),
+  root('ch40-tp-dba', ORA, 'getent group dba\ngpasswd -d bob dba\ngetent group dba', [/oracle,bob$/m, /:oracle$/m]),
+  root('ch40-tp-fichiers', ORA, `${SECRETS_OPEN_TO_ALL}\nchmod 640 ${ORACLE_CONFIG.HOME}/dbs/orapwORCL\n${SECRETS_OPEN_TO_ALL} | wc -l`, [/dbs\/orapwORCL$/m, /^0$/m]),
+  root('ch40-tp-appli', APPLI, APPLICATION_SCRIPT, [/^Marc Lefort\s+101/m]),
+  admin('ch40-tp-admin', ADMIN_LOGS_ON, [/^USER is "SYSTEM"$/m]),
+  visitor('ch40-tp-dehors', `nmap -Pn -p 22,1521 ${HOSTS.oracle.address} | grep tcp\ntnsping ${HOSTS.oracle.address}/ORCL | tail -n 1`, [/^22\/tcp\s+filtered/m, /^1521\/tcp\s+filtered/m, /^TNS-12535/m]),
 ];
