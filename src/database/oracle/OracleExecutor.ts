@@ -127,7 +127,7 @@ import { ROW_FOOTPRINT_BYTES } from './views/_fileSize';
 import { CallResourceBudget, SessionResourceMeter, type ResourceLimits } from './executor/CallResourceBudget';
 import { liveInternalIds, unusedColumnName } from './UnusedColumns';
 import { commonType, expressionType, maximumBytesPerCharacter } from './executor/ExpressionTypes';
-import { blocksOfRows } from './storage/BlockModel';
+import { allocateExtents, blocksOfRows } from './storage/BlockModel';
 import { centiseconds, type StatisticName } from './statistics/SystemStatistics';
 import { restoreRows, type UndoRecord } from './transaction/TransactionManager';
 import type { HistoryMoment, TableHistory } from './flashback/TableHistory';
@@ -6139,7 +6139,13 @@ export class OracleExecutor extends BaseExecutor {
     const capacity = this.storage.reserveTablespaceSpace(tablespace, ROW_FOOTPRINT_BYTES);
     if (capacity.ok) return;
     this.roomChecked = null;
-    throw new OracleError(1653, `unable to extend table ${schema}.${tableName} by ${Math.ceil(capacity.shortfallBytes / 8192)} in tablespace ${tablespace}`);
+    throw this.positionedFailure(this.offsetOfWord(tableName, 0) ?? 0, ORACLE_ERRORS.ORA_01653, schema, tableName, String(this.nextExtentBlocks(schema, tableName)), tablespace.toUpperCase());
+  }
+
+  private nextExtentBlocks(schema: string, tableName: string): number {
+    const allocated = allocateExtents(highWaterBlocksOf(this.requireTableMeta(schema, tableName)).table);
+    const following = allocateExtents(allocated.reduce((sum, blocks) => sum + blocks, 0) + 1);
+    return following[following.length - 1];
   }
 
   private keepIndexOrganised(schema: string, tableName: string, tableMeta: TableMeta): void {
@@ -6203,7 +6209,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private requireTablespaceOnline(schema: string, tableName: string): void {
     const unavailable = this.storage.firstUnavailableDatafile(schema, tableName);
-    if (unavailable !== null) throw datafileFailure(ORACLE_ERRORS.ORA_00376, unavailable);
+    if (unavailable !== null) throw datafileFailure(ORACLE_ERRORS.ORA_00376, unavailable, this.offsetOfWord(tableName, 0) ?? 0);
     this.requireDatafilePresent(schema, tableName, false);
   }
 
