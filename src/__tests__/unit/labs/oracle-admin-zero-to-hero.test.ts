@@ -1,16 +1,17 @@
 /*
  * Livre « Administrer et securiser une base Oracle, de zero a heros ». Le lab de l'Hotel des Trois Sapins est construit par src/labs/oracleAdminZeroToHero/build.ts,
- * exporte dans tutoriels/oracle-administrer-securiser-de-zero-a-heros/labs/00-hotel.json, puis chaque partie du livre rouvre SON fichier de lab et y tape toutes ses
- * etapes : chacune doit afficher ce que le texte annonce. Une partie qui « laisse » un lab (parts.ts, `leaves`) exporte l'etat ou elle finit ; la partie suivante en part,
- * et labHealth.ts verifie chaque fichier rouvert seul.
+ * exporte dans tutoriels/oracle-administrer-securiser-de-zero-a-heros/labs/00-hotel.json. Chaque chapitre a SON lab, chapitre-NN.json : l'hotel tel que le lecteur le
+ * trouve en ouvrant le chapitre. Le test rouvre ce fichier, y tape toutes les etapes du chapitre, et chacune doit afficher ce que le texte annonce ; l'etat ou le chapitre
+ * finit devient le lab du suivant. labHealth.ts verifie en plus chaque fichier rouvert seul.
  *
  * Regenerate the starting lab with:        UPDATE_LABS=1 npx vitest run --maxWorkers=1 src/__tests__/unit/labs/oracle-admin-zero-to-hero.test.ts -t "builds the lab"
- * Regenerate one part (and what it leaves): UPDATE_TUTORIAL=1 npx vitest run --maxWorkers=1 src/__tests__/unit/labs/oracle-admin-zero-to-hero.test.ts -t "part 2 replays"
+ * Regenerate one part (texts and labs):    UPDATE_TUTORIAL=1 npx vitest run --maxWorkers=1 src/__tests__/unit/labs/oracle-admin-zero-to-hero.test.ts -t "part 2 "
+ * Replay one chapter alone:                 npx vitest run --maxWorkers=1 src/__tests__/unit/labs/oracle-admin-zero-to-hero.test.ts -t "chapter 12 "
  * TUTORIAL_DUMP=<file> writes what every step printed.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { restoreProductionDefaults } from '../../support/productionDefaults';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs';
+import { appendFileSync, copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import { join, resolve } from 'path';
 import { useNetworkStore } from '@/store/networkStore';
 import { exportTopology, importTopology, type TopologyExport } from '@/store/topologySerializer';
@@ -25,7 +26,7 @@ import { runTutorial, type TutorialRun } from '@/labs/tutorial/engine';
 import { renderTutorial } from '@/labs/tutorial/render';
 import { buildHotel } from '@/labs/oracleAdminZeroToHero/build';
 import { BOOK_CLOCK_ORIGIN_MS, LAB_DEVICES, PROJECT_NAME, STARTING_LAB } from '@/labs/oracleAdminZeroToHero/plan';
-import { BOOK_PARTS } from '@/labs/oracleAdminZeroToHero/parts';
+import { BOOK_CHAPTERS } from '@/labs/oracleAdminZeroToHero/parts';
 import { LAB_HEALTH } from '@/labs/oracleAdminZeroToHero/labHealth';
 
 const BOOK_DIR = resolve(process.cwd(), 'tutoriels/oracle-administrer-securiser-de-zero-a-heros');
@@ -34,7 +35,7 @@ const SOURCE_DIR = join(BOOK_DIR, 'sources');
 const RENDER_DIR = join(BOOK_DIR, 'rendu');
 const STEP_REFERENCE = /\{\{step:([a-z0-9-]+)\}\}/g;
 const REFUSAL = /Command fail|not found|ORA-\d|SP2-\d|Failed to|No such file/i;
-const ALL_STEPS = BOOK_PARTS.flatMap((part) => part.steps);
+const ALL_STEPS = BOOK_CHAPTERS.flatMap((chapter) => chapter.steps);
 
 let scheduler: VirtualTimeScheduler;
 
@@ -61,8 +62,12 @@ function chapters(): Chapter[] {
   });
 }
 
+const savedInsideTheLab = (text: string): number[] => [...text.matchAll(/"exportedAt": "([^"]+)"/g)].slice(1).map((match) => Date.parse(match[1]));
+
 async function reopened(file: string): Promise<Map<string, Equipment>> {
-  const topology = JSON.parse(readFileSync(join(LAB_DIR, file), 'utf8')) as TopologyExport;
+  const text = readFileSync(join(LAB_DIR, file), 'utf8');
+  scheduler.setEpochOrigin(Math.max(BOOK_CLOCK_ORIGIN_MS, ...savedInsideTheLab(text)));
+  const topology = JSON.parse(text) as TopologyExport;
   const result = await importTopology(topology);
   expect(result.warnings).toEqual([]);
   expect(result.deviceInstances.size).toBe(topology.devices.length);
@@ -115,15 +120,24 @@ describe('Livre Administrer et securiser une base Oracle, de zero a heros', () =
     errors.mockRestore();
   }, 300_000);
 
-  const playable = BOOK_PARTS.filter((part) => part.steps.length > 0 && existsSync(join(LAB_DIR, part.lab)));
-  it.each(playable.map((part) => [part.name, part] as const))('%s replays every step on its reopened lab and each prints what the book says', async (_name, part) => {
-    const run = await runTutorial(await reopened(part.lab), part.steps);
+  it('gives every chapter its own lab', () => {
+    const written = chapters().map(({ name }) => Number(name.slice(0, 2))).filter((number) => number > 0 && number <= 45);
+    const files = new Set(readdirSync(LAB_DIR));
+    expect(BOOK_CHAPTERS.map((chapter) => chapter.number)).toEqual(written);
+    expect(BOOK_CHAPTERS.filter((chapter) => !files.has(chapter.lab)).map((chapter) => chapter.lab)).toEqual([]);
+  });
+
+  it.each(BOOK_CHAPTERS.map((chapter) => [chapter.part, chapter.number, chapter] as const))('part %i chapter %i replays every step on its own lab and each prints what the book says', async (_part, _number, chapter) => {
+    const updating = process.env.UPDATE_TUTORIAL === '1';
+    if (updating && chapter.startsFromScratch) copyFileSync(join(LAB_DIR, STARTING_LAB), join(LAB_DIR, chapter.lab));
+    const run = await runTutorial(await reopened(chapter.lab), chapter.steps);
     if (process.env.TUTORIAL_DUMP) {
-      writeFileSync(process.env.TUTORIAL_DUMP, run.records.map((record) => `### ${record.step.id} @${record.step.device}\n${record.parts.map((typed) => `${typed.prompt ?? ''}${typed.command}\n${typed.output}`).join('\n')}`).join('\n\n'));
+      appendFileSync(process.env.TUTORIAL_DUMP, run.records.map((record) => `### ${record.step.id} @${record.step.device}\n${record.parts.map((typed) => `${typed.prompt ?? ''}${typed.command}\n${typed.output}`).join('\n')}\n\n`).join(''));
     }
-    if (process.env.UPDATE_TUTORIAL === '1') {
+    if (updating) {
       writeChapters(run);
-      if (part.leaves !== undefined) writeLab(part.leaves);
+      const next = BOOK_CHAPTERS.find((candidate) => candidate.number === chapter.number + 1);
+      if (next !== undefined && !next.startsFromScratch) writeLab(next.lab);
     }
     const failures = run.records
       .filter((record) => record.missing.length > 0 || record.forbidden.length > 0)

@@ -99,7 +99,7 @@ SQL> SELECT name, ROUND(value/1024/1024) AS mo FROM v$pgastat WHERE name IN ('ag
 NAME                                       MO
 ---------------------------------- ----------
 aggregate PGA target parameter            128
-total PGA allocated                        28
+total PGA allocated                        27
 ```
 
 La première ligne est l'objectif que l'on a donné à Oracle pour l'ensemble des sessions, la seconde ce qu'il utilise vraiment.
@@ -110,13 +110,13 @@ Quittons la base un instant. Depuis le terminal Linux, l'utilisateur `oracle` pe
 
 ```console
 oracle@srv-ora:~$ ps -ef | grep -E "ora_(pmon|smon|dbw0|lgwr|ckpt|mmon|reco)" | grep -v grep
-oracle        62       1  0 08:05 ?        00:00:00 ora_pmon_ORCL
-oracle        63       1  0 08:05 ?        00:00:00 ora_smon_ORCL
-oracle        64       1  0 08:05 ?        00:00:00 ora_dbw0_ORCL
-oracle        65       1  0 08:05 ?        00:00:00 ora_lgwr_ORCL
-oracle        66       1  0 08:05 ?        00:00:00 ora_ckpt_ORCL
-oracle        67       1  0 08:05 ?        00:00:00 ora_reco_ORCL
-oracle        69       1  0 08:05 ?        00:00:00 ora_mmon_ORCL
+oracle        61       1  0 08:05 ?        00:00:00 ora_pmon_ORCL
+oracle        62       1  0 08:05 ?        00:00:00 ora_smon_ORCL
+oracle        63       1  0 08:05 ?        00:00:00 ora_dbw0_ORCL
+oracle        64       1  0 08:05 ?        00:00:00 ora_lgwr_ORCL
+oracle        65       1  0 08:05 ?        00:00:00 ora_ckpt_ORCL
+oracle        66       1  0 08:05 ?        00:00:00 ora_reco_ORCL
+oracle        68       1  0 08:05 ?        00:00:00 ora_mmon_ORCL
 ```
 
 Chaque ligne est un programme qui tourne en permanence. Leur nom se lit en trois morceaux : `ora`, le métier, et le nom de l'instance. Présentations :
