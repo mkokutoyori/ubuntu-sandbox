@@ -649,22 +649,10 @@ ROLLBACK laisse `redo size`, `redo entries` et `db block changes` ou ils etaient
 l'executeur garde (il faudrait le rendu des vecteurs d'annulation appliques, que `renderRedoStream` ne produit pas) ;
 chaque statistique ajoutee demande l'evenement qui la fait bouger.
 
-### [oracle] `ALTER SYSTEM FLUSH` : toute cible est acceptee, et les refus montrent le message interne du parseur
-**Mesure** : `alter system flush zorglub` repond `System altered.` ; `alter system flush` repond `ORA-00900: invalid
-SQL statement: Expected identifier` ; `flush buffer_cache local|global` et `flush global context` sont refuses
-(`ORA-00900 ... Unexpected token`). Seuls BUFFER_CACHE et SHARED_POOL agissent. Sur 23.26 : la liste des cibles est
-celle d'ORA-02000 (`SHARED_POOL/BUFFER_POOL/FLASH_CACHE/SQL_MONITOR/QUERY_HISTORY/BUFFER_CACHE/GLOBAL
-CONTEXT/PASSWORDFILE_METADATA_CACHE`, etoile en colonne 1, un identifiant entre guillemets ne compte pas),
-`BUFFER_POOL` demande `DEFAULT/KEEP/RECYCLE/POOL_2K/.../POOL_32K/ALL`, `LOCAL|GLOBAL` suit BUFFER_CACHE et
-FLASH_CACHE, `flush global` seul est ORA-00921 et `flush global zz` est accepte, un mot de trop est ORA-03049 (ORA-03048
-pour un mot reserve) ; `FLUSH SQL_MONITOR` vide V$SQL_MONITOR, qui ne liste que les instructions surveillees (indice
-`MONITOR`) ; `FLUSH REDO TO x` repond ORA-16445 base ouverte, ORA-00258 montee en NOARCHIVELOG, ORA-00946 sans TO,
-ORA-00921 sans cible, ORA-00922 apres la cible. Le simulateur liste toutes les instructions du cache dans V$SQL_MONITOR.
-Captures dans le carnet de la session (grammar01, monitor03).
-**Pourquoi ce n'est pas ferme** : ORA-03048/03049 et une partie de la liste des cibles sont de la redaction 23ai ;
-la reference est 19.9, injoignable d'ici. Rejouer les captures sur 19.9, puis fermer d'un seul tenant la grammaire,
-les effets (BUFFER_POOL DEFAULT/ALL videraient le cache, toute table etant dans DEFAULT ; SQL_MONITOR une generation
-du moniteur) et FLUSH REDO en ARCHIVELOG.
+### [oracle] `ALTER SYSTEM FLUSH REDO TO <standby>` : la reponse d'un envoi reussi n'est pas mesuree
+**Mesure** (19.3, p79 et p80) : ORA-16445 base ouverte, ORA-16474 quand aucune destination ne nomme la base cible. Avec une destination
+configuree, le simulateur archive le journal courant, ce qui l'envoie, puis repond `System altered.`.
+**Pourquoi ce n'est pas ferme** : il faudrait deux bases 19.3 en Data Guard ; un seul conteneur est disponible.
 
 ### [sqlplus] SET SERVEROUTPUT ON : les appels caches de DBMS_OUTPUT ne sont pas des curseurs
 **Mesure** (23.26, captures `hidden.sql` du carnet de la session #88) : sous `SET SERVEROUTPUT ON`, SQL*Plus envoie
@@ -6537,7 +6525,6 @@ The engines behind some of them stay in the code and are now unreachable from th
 
 - [oracle-dbms-output] Measured on Oracle Free 23.26.4 (b50-b53): after a DBMS_OUTPUT.GET_LINE on an empty buffer the real box answered status 0 with an empty line in one measured block (C of b57) where the simulator answers status 1; `PUT_LINE(boolean)` and `PUT_LINE(systimestamp)` are refused by the real compiler (PLS-00306 with ORA-06550 at the argument, the whole block rejected), the simulator prints them; a three-part unknown name (`select abc.def.ghi from dual`) is reported with its last two parts only and the marker under the second.
 
-- [oracle-syntax-errors] Measured on Oracle Free 23.26.4 (b62): the parser's own words reach the user for `or or` (accepted), `1 +* 2` (ORA-00923 instead of ORA-00936), `with as (...)` (ORA-00907 instead of ORA-00903), `select 1 from dual fetch|join|natural` (answered with the parser's wording, nothing by the real box), an unterminated quote (the real ORA-01756 is not raised, the string runs to the end of the line) and ORA-03078 (`unexpected right parenthesis after ,`); the ORA-03048 text of `)` is not wrapped at LINESIZE like the others.
 `firewall internet-service-custom` is built: a policy with `internet-service enable` and `internet-service-custom "<name>"` matches on the destination AND the protocol and ports of each entry (the pairs are not crossed), through the address and service matchers that already exist; such a policy needs neither `dstaddr` nor `service`. The FortiGuard side of the Internet Service (`internet-service-name`, `-id`, `-group`, `-fortiguard`) stays refused: it needs the database the real box ships. IPv6 entries (`addr-mode ipv6`, `dst6`) are not built.
 
 - [oracle-flashback-bounds] Measured on Oracle Free 23.26.4 (b63-b65): `VERSIONS BETWEEN SCN MINVALUE AND MAXVALUE` is refused with ORA-03049, and SYS gets ORA-08185 for FLASHBACK TABLE.

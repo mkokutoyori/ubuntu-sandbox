@@ -245,7 +245,8 @@ export class InstanceAdminExecutor {
     }
     if (stmt.action === 'FLUSH') {
       const target = stmt.parameter?.toUpperCase();
-      if (target === 'BUFFER_CACHE') this.instance.bufferCache.flush();
+      if (target === 'REDO') this.flushRedoTo(stmt.value ?? '');
+      if (target === 'BUFFER_CACHE' || (target === 'BUFFER_POOL' && ['DEFAULT', 'ALL'].includes(stmt.value ?? ''))) this.instance.bufferCache.flush();
       if (target === 'SHARED_POOL') this.instance.flushSharedPool();
       return emptyResult('System altered.');
     }
@@ -294,6 +295,15 @@ export class InstanceAdminExecutor {
     if (stmt.action === 'UNKNOWN') throw oracleFailure(ORACLE_ERRORS.ORA_00921);
     if (!ALTER_SYSTEM_OPTIONS.has(stmt.action.trim().split(/\s+/)[0].toUpperCase())) throw oracleFailure(ORACLE_ERRORS.ORA_02065);
     return emptyResult('System altered.');
+  }
+
+  private flushRedoTo(standby: string): void {
+    if (this.instance.state !== 'MOUNT') throw oracleFailure(ORACLE_ERRORS.ORA_16445);
+    if (!this.instance.archiveLogMode) throw oracleFailure(ORACLE_ERRORS.ORA_00258);
+    const named = standby.toUpperCase();
+    const destination = this.instance.standbyDestinations().find(entry => (entry.dbUniqueName ?? entry.target).toUpperCase() === named);
+    if (destination === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_16474);
+    this.instance.archiveUnsentRedo();
   }
 
   executeAlterDatabase(stmt: AlterDatabaseStatement): ResultSet {
