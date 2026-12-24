@@ -46,7 +46,7 @@ R-KERMARIC(config-isakmp)#lifetime 28800
 R-KERMARIC(config-isakmp)#exit
 R-KERMARIC(config)#crypto isakmp key Meule-Bise-1187 address 203.0.113.14
 R-KERMARIC(config)#end
-*Dec 28 08:01:08.305: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:01:08.005: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Vous reconnaissez la feuille, ligne par ligne :
@@ -108,7 +108,7 @@ R-KERMARIC(config-crypto-map)#exit
 R-KERMARIC(config)#interface GigabitEthernet0/0
 R-KERMARIC(config-if)#crypto map MOULINS
 R-KERMARIC(config-if)#end
-*Dec 28 08:02:08.305: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:02:08.005: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -292,23 +292,23 @@ root@ecoute:~# 17 packets captured
 0 packets dropped by kernel
 tcpdump -n -r premier.pcap
 reading from file premier.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:04:28.305997 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
-08:04:28.306003 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
-08:04:28.306014 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
-08:04:28.306028 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
-08:04:28.306034 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident[E]
-08:04:28.306038 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident[E]
-08:04:28.306046 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
-08:04:28.306053 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R oakley-quick[E]
-08:04:28.306058 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
-08:04:28.306063 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x5d2636ce,seq=0x1), length 104
-08:04:28.306071 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x0ce1a362,seq=0x1), length 104
-08:04:28.306078 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x5d2636ce,seq=0x2), length 104
-08:04:28.306084 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x0ce1a362,seq=0x2), length 104
-08:04:28.306090 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x5d2636ce,seq=0x3), length 104
-08:04:28.306096 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x0ce1a362,seq=0x3), length 104
-08:04:28.306102 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x5d2636ce,seq=0x4), length 104
-08:04:28.306109 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x0ce1a362,seq=0x4), length 104
+08:04:28.005997 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+08:04:28.006003 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
+08:04:28.006014 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+08:04:28.006028 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
+08:04:28.006034 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident[E]
+08:04:28.006038 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident[E]
+08:04:28.006046 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
+08:04:28.006053 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R oakley-quick[E]
+08:04:28.006058 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
+08:04:28.006063 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x1efcd1b6,seq=0x1), length 104
+08:04:28.006071 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xa9389ff8,seq=0x1), length 104
+08:04:28.006078 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x1efcd1b6,seq=0x2), length 104
+08:04:28.006084 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xa9389ff8,seq=0x2), length 104
+08:04:28.006090 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x1efcd1b6,seq=0x3), length 104
+08:04:28.006096 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xa9389ff8,seq=0x3), length 104
+08:04:28.006102 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x1efcd1b6,seq=0x4), length 104
+08:04:28.006109 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xa9389ff8,seq=0x4), length 104
 [1]+  Done                    tcpdump -i eth0 -n -w premier.pcap ip
 ```
 
@@ -356,11 +356,11 @@ interface: GigabitEthernet0/0
 
      local crypto endpt.: 203.0.113.10, remote crypto endpt.: 203.0.113.14
      plaintext mtu 1438, path mtu 1500, ip mtu 1500, ip mtu idb GigabitEthernet0/0
-     current outbound spi: 0x5D2636CE(1562785486)
+     current outbound spi: 0x1EFCD1B6(519885238)
      PFS (Y/N): N, DH group: none
 
      inbound esp sas:
-      spi: 0xCE1A362(216114018)
+      spi: 0xA9389FF8(2839060472)
         transform: esp-256-aes esp-sha256-hmac ,
         in use settings ={Tunnel, }
         conn id: 1, flow_id: SW:1, sibling_flags 80000040, crypto map: MOULINS
@@ -374,7 +374,7 @@ interface: GigabitEthernet0/0
      inbound pcp sas:
 
      outbound esp sas:
-      spi: 0x5D2636CE(1562785486)
+      spi: 0x1EFCD1B6(519885238)
         transform: esp-256-aes esp-sha256-hmac ,
         in use settings ={Tunnel, }
         conn id: 2, flow_id: SW:2, sibling_flags 80000040, crypto map: MOULINS
@@ -443,7 +443,7 @@ Interface: GigabitEthernet0/0/0
     Flow destination  : 10.20.0.0/255.255.255.0 0/0
 
     [Outbound ESP SAs]
-      SPI: 216114018 (0xce1a362)
+      SPI: 2839060472 (0xa9389ff8)
       Proposal: ESP-ENCRYPT-AES-256 SHA2-256-128
       SA remaining key duration (kilobytes/sec): 1843199/3500
       Outpacket count       : 4
@@ -454,7 +454,7 @@ Interface: GigabitEthernet0/0/0
       UDP encapsulation used for NAT traversal: N
 
     [Inbound ESP SAs]
-      SPI: 1562785486 (0x5d2636ce)
+      SPI: 519885238 (0x1efcd1b6)
       Proposal: ESP-ENCRYPT-AES-256 SHA2-256-128
       SA remaining key duration (kilobytes/sec): 1843199/3500
       Inpacket count        : 4
@@ -545,7 +545,7 @@ Puis remettez le tunnel à zéro à Kermaric, comme le ferait une coupure pendan
 
 ```ios
 R-KERMARIC#clear crypto session
-*Dec 28 08:08:32.606: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.14 (manual)
+*Dec 28 08:08:32.206: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.14 (manual)
 ```
 
 Le lendemain, Ancelin appelle : « Le tunnel est mort ! »
@@ -692,7 +692,7 @@ Save the configuration successfully.
 
 ```ios
 R-KERMARIC#clear crypto session
-*Dec 28 08:11:17.106: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.14 (manual)
+*Dec 28 08:11:16.706: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.14 (manual)
 ```
 
 Et surtout, on vérifie **dans le sens qui échouait** :
