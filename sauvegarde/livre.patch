@@ -131,10 +131,10 @@ index 000000000..200da2c0e
 +  trevalAncelin: 'Epeautre-Gris-3315',
 +} as const;
 diff --git a/src/labs/ipsecZeroToHero/labHealth.ts b/src/labs/ipsecZeroToHero/labHealth.ts
-index bce4f5466..04ca684fe 100644
+index bce4f5466..32801e192 100644
 --- a/src/labs/ipsecZeroToHero/labHealth.ts
 +++ b/src/labs/ipsecZeroToHero/labHealth.ts
-@@ -36,6 +36,12 @@ const gatewaysReachEachOther = (lab: string): readonly TutorialStep[] => health(
+@@ -36,6 +36,18 @@ const gatewaysReachEachOther = (lab: string): readonly TutorialStep[] => health(
    linux('sans-tunnel', 'PC-ANCELIN', `ping -c 2 ${brezac.server}`, [/100% packet loss/]),
  ]);
  
@@ -144,16 +144,42 @@ index bce4f5466..04ca684fe 100644
 +  linux('recette-par-le-tunnel', 'PC-ANCELIN', `ping -c 2 ${kermaric.desk}`, [NO_LOSS]),
 +]);
 +
++const kermaricReachesTreval = (lab: string): readonly TutorialStep[] => health(lab, [
++  administrator('tunnel-kermaric-treval', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 2, Lost = 0/]),
++  administrator('tunnel-treval-kermaric', 'PC-DIRECTION', `ping -n 2 ${kermaric.desk}`, [/Received = 2, Lost = 0/]),
++  administrator('commandes', 'PC-KERMARIC', `curl.exe -s http://${treval.server}/`, [/commandes de farine/]),
++]);
++
  const workbenchIsReady = (lab: string): readonly TutorialStep[] => health(lab, [
    linux('paillasse', 'SRV-LABO', 'ls /root/chimie', [/cle-hmac\.txt/, /paquet\.esp/]),
    linux('identite', 'GW-BREZAC', 'openssl dgst -sha256 -verify /root/identite.pub -signature /root/brezac.sig /root/brezac.pub', [/^Verified OK$/m]),
-@@ -43,5 +49,5 @@ const workbenchIsReady = (lab: string): readonly TutorialStep[] => health(lab, [
+@@ -43,5 +55,6 @@ const workbenchIsReady = (lab: string): readonly TutorialStep[] => health(lab, [
  
  export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
    '00-depart.json': [...internetWorks('00'), ...gatewaysAreBlank('00')],
 -  '01-fin-partie-1.json': [...internetWorks('01'), ...gatewaysReachEachOther('01'), ...workbenchIsReady('01')],
 +  '01-fin-partie-1.json': [...internetWorks('01'), ...gatewaysReachEachOther('01'), ...kermaricReachesAncelin('01'), ...workbenchIsReady('01')],
++  '02-fin-partie-2.json': [...internetWorks('02'), ...gatewaysReachEachOther('02'), ...kermaricReachesAncelin('02'), ...kermaricReachesTreval('02'), ...workbenchIsReady('02')],
  };
+diff --git a/src/labs/ipsecZeroToHero/steps/index.ts b/src/labs/ipsecZeroToHero/steps/index.ts
+index ef2969829..d31ffab43 100644
+--- a/src/labs/ipsecZeroToHero/steps/index.ts
++++ b/src/labs/ipsecZeroToHero/steps/index.ts
+@@ -1,5 +1,6 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
+ import { PART_ONE_STEPS } from './partOne';
++import { PART_TWO_STEPS } from './partTwo';
+ 
+ export interface BookPart {
+   readonly name: string;
+@@ -11,6 +12,7 @@ export const DEPARTURE_LAB = '00-depart.json';
+ 
+ export const BOOK_PARTS: readonly BookPart[] = [
+   { name: 'partie-1', steps: PART_ONE_STEPS, snapshot: '01-fin-partie-1.json' },
++  { name: 'partie-2', steps: PART_TWO_STEPS, snapshot: '02-fin-partie-2.json' },
+ ];
+ 
+ export const BOOK_STEPS: readonly TutorialStep[] = BOOK_PARTS.flatMap((part) => part.steps);
 diff --git a/src/labs/ipsecZeroToHero/steps/listening.ts b/src/labs/ipsecZeroToHero/steps/listening.ts
 new file mode 100644
 index 000000000..2bc0d391d
@@ -236,6 +262,111 @@ index 9c7377385..08ec35704 100644
 -  ...FOREWORD, ...WHY_ENCRYPT, ...LABORATORY, ...TOOLBOX, ...AGREEING_IN_PUBLIC, ...UNDER_THE_HOOD,
 +  ...FOREWORD, ...WHY_ENCRYPT, ...LABORATORY, ...TOOLBOX, ...AGREEING_IN_PUBLIC, ...UNDER_THE_HOOD, ...FIRST_TUNNEL,
  ].map((step) => ({ advanceMs: READING_PAUSE_MS, ...step }));
+diff --git a/src/labs/ipsecZeroToHero/steps/partTwo.ts b/src/labs/ipsecZeroToHero/steps/partTwo.ts
+new file mode 100644
+index 000000000..aa323cbb5
+--- /dev/null
++++ b/src/labs/ipsecZeroToHero/steps/partTwo.ts
+@@ -0,0 +1,99 @@
++import type { TutorialStep } from '@/labs/tutorial/engine';
++import { fortios, ios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
++import { PRE_SHARED_KEYS } from '../keys';
++import { MILLS } from '../plan';
++import { IOS_CONFIGURED, VRP_CONFIGURED, listen, stopAndRead } from './listening';
++
++const { treval, kermaric, ancelin } = MILLS;
++const NO_LOSS = /, 0% packet loss/;
++const ALL_LOST = /, 100% packet loss/;
++const LINK_LAN = '0.0.0.255';
++const REPLIES = (count: number): RegExp => new RegExp(`Received = ${count}, Lost = 0`);
++const NO_REPLY = (count: number): RegExp => new RegExp(`Received = 0, Lost = ${count}`);
++const REFUSED = { forbids: [/^%/m] };
++const VRP_REFUSED = { forbids: [/^Error/m] };
++const FORTIOS_REFUSED = { forbids: [/Command fail|command parse error|Unknown action/i] };
++
++const READING_IKEV1: readonly TutorialStep[] = [
++  ios('ch07-remise-a-zero', 'R-KERMARIC', 'enable\nclear crypto session', []),
++  listen('ch07-ecoute', 'ikev1.pcap', 'udp port 500'),
++  ios('ch07-debug', 'R-KERMARIC', 'debug crypto isakmp', [/Crypto ISAKMP debugging is on/]),
++  powershell('ch07-ping', 'PC-KERMARIC', `ping -n 1 ${ancelin.desk}`, [REPLIES(1)]),
++  stopAndRead('ch07-bavarde', 'tcpdump -n -v -r ikev1.pcap', [/type=enc value=aes/, /ke: key len=256/, /\[encrypted id\]/, /oakley-quick\[E\]/]),
++  linux('ch07-cookies', 'ECOUTE', 'tcpdump -n -vv -c 2 -r ikev1.pcap | grep cookie', [/cookie [0-9a-f]{16}->0000000000000000/, /cookie [0-9a-f]{16}->(?!0000000000000000)[0-9a-f]{16}/]),
++  ios('ch07-journal', 'R-KERMARIC', 'undebug all\nshow logging | include State', [/New State = IKE_I_MM_SA_SETUP/, /New State = IKE_I_MM_KEY_EXCH/, /IKE_P1_COMPLETE/]),
++  ios('ch07-journal-propositions', 'R-KERMARIC', 'show logging | include encryption|keylength|hash|auth|group|atts', [/atts are acceptable/, /has been authenticated/]),
++
++  ios('ch07-mauvaise-cle', 'R-KERMARIC', `configure terminal\ncrypto isakmp key Meule-Brise-1187 address ${ancelin.public}\nend\nclear crypto session`, [IOS_CONFIGURED], REFUSED),
++  powershell('ch07-mauvaise-cle-ping', 'PC-KERMARIC', `ping -n 1 ${ancelin.desk}`, [NO_REPLY(1)]),
++  ios('ch07-mauvaise-cle-etat', 'R-KERMARIC', 'show crypto isakmp sa', [/MM_KEY_EXCH/]),
++  ios('ch07-mauvais-hachage', 'R-KERMARIC', `configure terminal\ncrypto isakmp key ${PRE_SHARED_KEYS.kermaricAncelin} address ${ancelin.public}\ncrypto isakmp policy 10\nhash sha384\nend\nclear crypto session`, [IOS_CONFIGURED], REFUSED),
++  powershell('ch07-mauvais-hachage-ping', 'PC-KERMARIC', `ping -n 1 ${ancelin.desk}`, [NO_REPLY(1)]),
++  ios('ch07-mauvais-hachage-etat', 'R-KERMARIC', 'show crypto isakmp sa', [/MM_NO_STATE/]),
++  ios('ch07-reparer', 'R-KERMARIC', 'configure terminal\ncrypto isakmp policy 10\nhash sha256\nend\nclear crypto session', [IOS_CONFIGURED], REFUSED),
++
++  vrp('ch07-agressif', 'R-ANCELIN', 'system-view\nike peer KERMARIC\nexchange-mode aggressive\nquit\nquit\nreset ike sa', [VRP_CONFIGURED], VRP_REFUSED),
++  listen('ch07-agressif-ecoute', 'agressif.pcap', 'udp port 500'),
++  linux('ch07-agressif-ping', 'PC-ANCELIN', `ping -c 1 ${kermaric.desk}`, [NO_LOSS]),
++  stopAndRead('ch07-agressif-lecture', "tcpdump -n -v -r agressif.pcap | grep -E 'phase|hash: len|nonce|ke: key'", [/phase 1 I agg:/, /phase 1 R agg:/, /\(hash: len=32\)/]),
++  vrp('ch07-principal', 'R-ANCELIN', 'system-view\nike peer KERMARIC\nexchange-mode main\nquit\nquit\nreset ike sa\nsave', [/Save the configuration successfully\./], VRP_REFUSED),
++  linux('ch07-principal-ping', 'PC-ANCELIN', `ping -c 2 ${kermaric.desk}`, [NO_LOSS]),
++
++  vrp('ch07-exo-coulisses', 'R-ANCELIN', 'system-view\nike proposal 10\ndh group19\nquit\nquit\nreset ike sa', [VRP_CONFIGURED], VRP_REFUSED),
++  ios('ch07-exo-raz', 'R-KERMARIC', 'clear crypto session', []),
++  powershell('ch07-exo-panne', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [NO_REPLY(2)]),
++  ios('ch07-exo-etat', 'R-KERMARIC', 'show crypto isakmp sa', [/MM_NO_STATE/]),
++  vrp('ch07-exo-relire', 'R-ANCELIN', 'display ike proposal number 10', [/DH group/]),
++  vrp('ch07-exo-reparer', 'R-ANCELIN', 'system-view\nike proposal 10\ndh group14\nquit\nquit\nsave', [/Save the configuration successfully\./], VRP_REFUSED),
++  ios('ch07-exo-repartir', 'R-KERMARIC', 'clear crypto session\nwrite memory', [/^\[OK\]$/m]),
++  powershell('ch07-exo-verifier', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
++];
++
++const IKEV2: readonly TutorialStep[] = [
++  fortios('ch08-fgt-phase1', 'FGT-TREVAL', `config vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nset interface "wan1"\nset ike-version 2\nset peertype any\nset proposal aes256-sha256\nset dhgrp 14\nset remote-gw ${kermaric.public}\nset psksecret "${PRE_SHARED_KEYS.trevalKermaric}"\nnext\nend`, [], FORTIOS_REFUSED),
++  fortios('ch08-fgt-phase2', 'FGT-TREVAL', 'config vpn ipsec phase2-interface\nedit "VPN-KERMARIC-P2"\nset phase1name "VPN-KERMARIC"\nset proposal aes256-sha256\nset pfs disable\nset src-subnet 10.10.0.0 255.255.255.0\nset dst-subnet 10.20.0.0 255.255.255.0\nnext\nend', [], FORTIOS_REFUSED),
++  fortios('ch08-fgt-route', 'FGT-TREVAL', 'config router static\nedit 10\nset dst 10.20.0.0 255.255.255.0\nset device "VPN-KERMARIC"\nnext\nend', [], FORTIOS_REFUSED),
++  fortios('ch08-fgt-politiques', 'FGT-TREVAL', 'config firewall address\nedit "NET-TREVAL"\nset subnet 10.10.0.0 255.255.255.0\nnext\nedit "NET-KERMARIC"\nset subnet 10.20.0.0 255.255.255.0\nnext\nend\nconfig firewall policy\nedit 10\nset name "Treval-vers-Kermaric"\nset srcintf "port1"\nset dstintf "VPN-KERMARIC"\nset srcaddr "NET-TREVAL"\nset dstaddr "NET-KERMARIC"\nset action accept\nset schedule "always"\nset service "ALL"\nnext\nedit 11\nset name "Kermaric-vers-Treval"\nset srcintf "VPN-KERMARIC"\nset dstintf "port1"\nset srcaddr "NET-KERMARIC"\nset dstaddr "NET-TREVAL"\nset action accept\nset schedule "always"\nset service "ALL"\nnext\nend', [], FORTIOS_REFUSED),
++  fortios('ch08-fgt-resume', 'FGT-TREVAL', 'get vpn ipsec tunnel summary', [/'VPN-KERMARIC' 203\.0\.113\.10:0 +selectors\(total,up\): 1\/0/]),
++  ios('ch08-cisco-proposition', 'R-KERMARIC', 'configure terminal\ncrypto ikev2 proposal PROP-MOULINS\nencryption aes-cbc-256\nintegrity sha256\ngroup 14\nexit\ncrypto ikev2 policy POL-MOULINS\nproposal PROP-MOULINS\nexit', [IOS_CONFIGURED], REFUSED),
++  ios('ch08-cisco-profil', 'R-KERMARIC', `crypto ikev2 keyring CLES\npeer TREVAL\naddress ${treval.public}\npre-shared-key ${PRE_SHARED_KEYS.trevalKermaric}\nexit\nexit\ncrypto ikev2 profile PROFIL-TREVAL\nmatch identity remote address ${treval.public} 255.255.255.255\nauthentication remote pre-share\nauthentication local pre-share\nkeyring local CLES\nexit`, [], REFUSED),
++  ios('ch08-cisco-map', 'R-KERMARIC', `ip access-list extended KERMARIC-TREVAL\npermit ip 10.20.0.0 ${LINK_LAN} 10.10.0.0 ${LINK_LAN}\nexit\ncrypto map MOULINS 20 ipsec-isakmp\nset peer ${treval.public}\nset transform-set AES256-SHA256\nset ikev2-profile PROFIL-TREVAL\nmatch address KERMARIC-TREVAL\nend\nwrite memory`, [/^\[OK\]$/m], REFUSED),
++  listen('ch08-ecoute', 'ikev2.pcap', 'ip'),
++  powershell('ch08-premier', 'PC-KERMARIC', `curl.exe -s http://${treval.server}/`, [/commandes de farine/], { advanceMs: 2_000 }),
++  stopAndRead('ch08-lecture', 'tcpdump -n -r ikev2.pcap -c 8', [/ikev2_init\[I\]/, /ikev2_init\[R\]/, /ikev2_auth\[I\]/, /ikev2_auth\[R\]/, /ESP/]),
++  linux('ch08-bavarde', 'ECOUTE', 'tcpdump -n -v -c 4 -r ikev2.pcap udp port 500', [/v2ke: len=256 group=modp2048/, /nat_detection_source_ip/, /v2e: len=/]),
++  ios('ch08-cisco-sa', 'R-KERMARIC', 'show crypto ikev2 sa\nshow crypto ikev2 session', [/READY/, /DH Grp:14, Auth sign: PSK/, /Child sa: local selector +10\.20\.0\.0\/0 - 10\.20\.0\.255\/65535/]),
++  ios('ch08-cisco-isakmp', 'R-KERMARIC', 'show crypto isakmp sa', [], { forbids: [/203\.0\.113\.2 /] }),
++  fortios('ch08-fgt-etat', 'FGT-TREVAL', 'get vpn ipsec tunnel summary\ndiagnose vpn ike gateway list name VPN-KERMARIC', [/selectors\(total,up\): 1\/1/, /IKE SA: created 1\/1/]),
++  powershell('ch08-direction', 'PC-DIRECTION', `ping -n 2 ${kermaric.desk}`, [REPLIES(2)]),
++
++  listen('ch08-ke-ecoute', 'groupes.pcap', 'udp port 500'),
++  fortios('ch08-ke-groupes', 'FGT-TREVAL', 'config vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nset dhgrp 19 14\nnext\nend\ndiagnose vpn ike gateway clear name VPN-KERMARIC', [], { ...FORTIOS_REFUSED, advanceMs: 1_000 }),
++  powershell('ch08-ke-ping', 'PC-DIRECTION', `ping -n 1 ${kermaric.desk}`, [REPLIES(1)], { advanceMs: 1_000 }),
++  stopAndRead('ch08-ke-lecture', "tcpdump -n -v -r groupes.pcap | grep -E 'ikev2_|v2ke|type=17'", [/v2ke: len=65 group=#19/, /type=17/, /v2ke: len=256 group=modp2048/, /ikev2_auth\[R\]/]),
++  listen('ch08-aucun-ecoute', 'refus.pcap', 'udp port 500'),
++  fortios('ch08-aucun-groupes', 'FGT-TREVAL', 'config vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nset dhgrp 19\nnext\nend\ndiagnose vpn ike gateway clear name VPN-KERMARIC', [], { ...FORTIOS_REFUSED, advanceMs: 1_000 }),
++  powershell('ch08-aucun-ping', 'PC-DIRECTION', `ping -n 1 ${kermaric.desk}`, [NO_REPLY(1)], { advanceMs: 1_000 }),
++  stopAndRead('ch08-aucun-lecture', "tcpdump -n -v -r refus.pcap | grep -E 'ikev2_|v2ke|type=14'", [/no_protocol_chosen/], [/ikev2_auth/]),
++  fortios('ch08-aucun-reparer', 'FGT-TREVAL', 'config vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nset dhgrp 14\nnext\nend', [], FORTIOS_REFUSED),
++
++  ios('ch08-etroit', 'R-KERMARIC', `configure terminal\nip access-list extended KERMARIC-TREVAL\nno permit ip 10.20.0.0 ${LINK_LAN} 10.10.0.0 ${LINK_LAN}\npermit ip 10.20.0.0 ${LINK_LAN} host ${treval.server}\nend\nclear crypto session`, [IOS_CONFIGURED], REFUSED),
++  powershell('ch08-etroit-pings', 'PC-KERMARIC', `ping -n 1 ${treval.server}\nping -n 1 ${treval.desk}`, [REPLIES(1), NO_REPLY(1)]),
++  ios('ch08-etroit-session', 'R-KERMARIC', 'show crypto ikev2 session | include selector', [/remote selector 10\.10\.0\.20\/0 - 10\.10\.0\.20\/65535/]),
++  ios('ch08-etroit-reparer', 'R-KERMARIC', `configure terminal\nip access-list extended KERMARIC-TREVAL\nno permit ip 10.20.0.0 ${LINK_LAN} host ${treval.server}\npermit ip 10.20.0.0 ${LINK_LAN} 10.10.0.0 ${LINK_LAN}\nend\nclear crypto session\nwrite memory`, [/^\[OK\]$/m], REFUSED),
++  fortios('ch08-etroit-raz', 'FGT-TREVAL', 'diagnose vpn ike gateway clear name VPN-KERMARIC', []),
++
++  ios('ch08-exo-coulisses', 'R-KERMARIC', 'configure terminal\ncrypto ikev2 keyring CLES\npeer TREVAL\npre-shared-key Froment-Dore-2460\nend\nclear crypto session', [IOS_CONFIGURED], REFUSED),
++  listen('ch08-exo-ecoute', 'exercice.pcap', 'udp port 500'),
++  powershell('ch08-exo-panne', 'PC-KERMARIC', `ping -n 1 ${treval.desk}`, [NO_REPLY(1)]),
++  stopAndRead('ch08-exo-lecture', 'tcpdump -n -r exercice.pcap', [/ikev2_auth\[R\]/]),
++  ios('ch08-exo-etat', 'R-KERMARIC', 'show crypto ikev2 sa', [/There are no IKEv2 SAs\./]),
++  ios('ch08-exo-reparer', 'R-KERMARIC', `configure terminal\ncrypto ikev2 keyring CLES\npeer TREVAL\npre-shared-key ${PRE_SHARED_KEYS.trevalKermaric}\nend\nclear crypto session\nwrite memory`, [/^\[OK\]$/m], REFUSED),
++  powershell('ch08-exo-verifier', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [REPLIES(2)]),
++];
++
++const READING_PAUSE_MS = 20_000;
++
++export const PART_TWO_STEPS: readonly TutorialStep[] = [
++  ...READING_IKEV1, ...IKEV2,
++].map((step) => ({ advanceMs: READING_PAUSE_MS, ...step }));
 diff --git a/src/network/devices/Router.ts b/src/network/devices/Router.ts
 index c9832787a..3f1a6107a 100644
 --- a/src/network/devices/Router.ts
@@ -529,16 +660,18 @@ index d96dceeb5..c4ff1ebd0 100644
    static clamp(seg: TcpMssCarrier, maxMss: number): TcpMssClampResult {
      if (!Number.isFinite(maxMss) || maxMss <= 0) {
 diff --git a/tutoriels/ipsec-de-zero-a-heros/book.json b/tutoriels/ipsec-de-zero-a-heros/book.json
-index 3619e80d7..d0306e2f0 100644
+index 3619e80d7..33610da3e 100644
 --- a/tutoriels/ipsec-de-zero-a-heros/book.json
 +++ b/tutoriels/ipsec-de-zero-a-heros/book.json
-@@ -12,6 +12,7 @@
+@@ -12,6 +12,9 @@
      "rendu/02-le-laboratoire.md",
      "rendu/03-la-boite-a-outils-du-cryptographe.md",
      "rendu/04-se-mettre-d-accord-en-public.md",
 -    "rendu/05-sous-le-capot-d-ipsec.md"
 +    "rendu/05-sous-le-capot-d-ipsec.md",
-+    "rendu/06-notre-premier-tunnel.md"
++    "rendu/06-notre-premier-tunnel.md",
++    "rendu/07-lire-une-negociation.md",
++    "rendu/08-ikev2.md"
    ]
  }
 diff --git a/tutoriels/ipsec-de-zero-a-heros/labs/00-depart.json b/tutoriels/ipsec-de-zero-a-heros/labs/00-depart.json
@@ -2584,4 +2717,441 @@ index 000000000..84a2f9e8c
 +- `display ike sa` et `display ipsec sa` disent la même chose à Ancelin.
 +- On teste depuis un poste, ou avec `source`, et dans **les deux sens**.
 +- Des sélecteurs qui ne sont pas en miroir donnent un tunnel qui ne se monte que d'un côté.
++:::
+diff --git a/tutoriels/ipsec-de-zero-a-heros/sources/07-lire-une-negociation.md b/tutoriels/ipsec-de-zero-a-heros/sources/07-lire-une-negociation.md
+new file mode 100644
+index 000000000..5804f8c52
+--- /dev/null
++++ b/tutoriels/ipsec-de-zero-a-heros/sources/07-lire-une-negociation.md
+@@ -0,0 +1,196 @@
++# Partie 2 : Construire comme un pro {.part}
++
++::: part-intro
++Un tunnel tient debout, et vous savez dire s'il va bien. Il s'agit maintenant de comprendre **pourquoi** il tient, et surtout pourquoi, un jour, il ne tiendra plus. Nous allons lire les négociations mot à mot, passer à IKEv2, choisir des algorithmes que l'on n'aura pas honte de montrer à un auditeur, regarder un tunnel vieillir et mourir, et relier les trois premiers moulins entre eux. À la fin de cette partie, vous ne copierez plus des configurations : vous les écrirez.
++:::
++
++## Lire une négociation
++
++Le tunnel de Kermaric fonctionne depuis une heure. C'est le moment idéal pour le démonter.
++
++Il y a deux sortes de personnes devant un tunnel en panne. Les premières changent un réglage, essaient, en changent un autre, et finissent par ne plus savoir ce qui était juste au départ. Les secondes regardent **à quel message la conversation s'est arrêtée**, et savent aussitôt où chercher. Ce chapitre vous fait passer dans le second camp.
++
++### Neuf messages, deux temps
++
++Rappel du chapitre 5 : la phase 1 ouvre le bureau, la phase 2 négocie le tunnel. En IKEv1, le **mode principal** (*Main Mode*) prend six messages, le **mode rapide** (*Quick Mode*) en prend trois. Vous les avez vus défiler ; nous allons les ouvrir.
++
++Repartons d'un tunnel éteint, et branchons deux oreilles à la fois : la capture d'`ECOUTE`, et le **débogage** (*debug*) du routeur, qui raconte ce qu'il pense pendant qu'il négocie.
++
++{{step:ch07-remise-a-zero}}
++
++{{step:ch07-ecoute}}
++
++{{step:ch07-debug}}
++
++{{step:ch07-ping}}
++
++::: warning
++Sur un routeur de production chargé, un `debug` peut coûter cher en processeur. On l'allume, on provoque **une** négociation, on l'éteint. Et on préfère `debug crypto isakmp` à `debug all`, qui a déjà mis fin à quelques carrières.
++:::
++
++### Ce que l'espion peut lire
++
++L'option `-v` demande à `tcpdump` de déplier chaque message :
++
++{{step:ch07-bavarde}}
++
++Prenons-les deux par deux. Une négociation IKE, c'est toujours une question et une réponse.
++
++**Messages 1 et 2 : « voici ce que je sais faire ».** Dans `sa`, Kermaric énumère sa politique : `enc value=aes`, `hash value=sha2-256`, `group desc value=modp2048`, `auth value=preshared`. Les nombres sont en hexadécimal : `lifeduration value=7080` fait 28 800 secondes, `keylen value=0100` fait 256 bits. Votre feuille du chapitre 6, à la lettre près. Ancelin répond en répétant la proposition qu'il a retenue. Et tout cela en clair : rien de secret, après tout, dans le nom d'un algorithme.
++
++**Messages 3 et 4 : Diffie-Hellman.** `ke: key len=256` est la valeur publique, 256 octets, soit 2 048 bits : le groupe 14. `nonce` est un nombre tiré au hasard, qui garantit que deux négociations ne se ressemblent jamais. Quant aux deux `pay20`, `tcpdump` ne connaît que leur numéro : ce sont les empreintes d'adresses qui servent à **détecter un NAT** en chemin. Retenez leur existence, elles auront leur heure de gloire dans la partie 3.
++
++**Messages 5 et 6 : « et maintenant, prouvons-nous qui nous sommes ».** `[E]`, `encrypted id` : le bureau est fermé à clé, l'espion est dehors. À l'intérieur, chacun envoie son identité et une empreinte calculée avec la clé pré-partagée. La clé elle-même ne voyage **jamais**.
++
++**Messages 7, 8 et 9 : le mode rapide.** Trois messages chiffrés, qui portent un nouveau numéro, le `msgid`. Il y est question de sélecteurs, d'ESP et de SPI, mais l'espion n'en saura rien.
++
++Une dernière curiosité, avec `-vv` :
++
++{{step:ch07-cookies}}
++
++Le **cookie** est un numéro de dossier de huit octets. Dans le premier message, la moitié droite est à zéro : Ancelin n'a pas encore ouvert le sien. Dans la réponse, elle est remplie. Voilà comment deux passerelles qui mènent cinquante négociations de front ne les mélangent pas.
++
++### Ce que pense le routeur
++
++L'autre oreille, maintenant. On éteint le débogage et on relit le journal, en ne gardant que les changements d'**état** :
++
++{{step:ch07-journal}}
++
++Trois lignes, et tout le mode principal est là :
++
++| État | Ce qui vient de se passer | Messages |
++|---|---|---|
++| `MM_NO_STATE` | j'ai proposé, j'attends une réponse | 1 et 2 |
++| `MM_SA_SETUP` | nous sommes d'accord sur les algorithmes | 3 et 4 |
++| `MM_KEY_EXCH` | nous avons échangé nos valeurs Diffie-Hellman | 5 et 6 |
++| `QM_IDLE` | nous nous sommes reconnus ; phase 1 terminée | 7, 8, 9 |
++
++`MM` pour *Main Mode*, `QM` pour *Quick Mode*. Ces quatre noms sont ceux que `show crypto isakmp sa` affiche dans sa colonne `state`.
++
++::: remember
++L'état affiché est celui de la **dernière étape réussie**. Un tunnel bloqué vous dit donc, en un mot, ce qui a marché, et par soustraction ce qui ne marche pas.
++:::
++
++Le journal contient aussi l'examen de la proposition, critère par critère :
++
++{{step:ch07-journal-propositions}}
++
++`atts are acceptable` : les attributs me conviennent. Et, quatre messages plus loin, `SA has been authenticated`.
++
++### Casser pour apprendre : la mauvaise clé
++
++La théorie est belle, mais rien ne vaut une panne que l'on a soi-même provoquée. Une lettre de trop dans la clé, `Brise` au lieu de `Bise` :
++
++{{step:ch07-mauvaise-cle}}
++
++{{step:ch07-mauvaise-cle-ping}}
++
++{{step:ch07-mauvaise-cle-etat}}
++
++`MM_KEY_EXCH`. Lisez le tableau : les algorithmes sont bons, Diffie-Hellman est passé, mais personne n'a reconnu personne. C'est **la signature de la mauvaise clé pré-partagée**. Vous la reverrez.
++
++### Casser pour apprendre : le mauvais algorithme
++
++On remet la bonne clé, et on change le hachage d'un seul côté :
++
++{{step:ch07-mauvais-hachage}}
++
++{{step:ch07-mauvais-hachage-ping}}
++
++{{step:ch07-mauvais-hachage-etat}}
++
++`MM_NO_STATE` : la conversation est morte à la première phrase. Soit personne n'a répondu, soit la réponse était « rien de tout cela ne me convient ».
++
++::: question
++Comment distinguer les deux ? Un correspondant éteint, et un correspondant qui refuse ?
++:::
++
++En sortant l'oreille, justement. Un correspondant éteint ne renvoie aucun paquet ; un correspondant qui refuse en renvoie un. Et avant même la capture, un simple `ping` de son adresse publique vous met sur la voie.
++
++On répare :
++
++{{step:ch07-reparer}}
++
++### Le mode agressif, ou la politesse sacrifiée
++
++Certaines configurations anciennes utilisent un autre mode de phase 1, le **mode agressif** (*aggressive mode*). Son argument de vente : trois messages au lieu de six. Essayons-le, à Ancelin :
++
++{{step:ch07-agressif}}
++
++{{step:ch07-agressif-ecoute}}
++
++{{step:ch07-agressif-ping}}
++
++{{step:ch07-agressif-lecture}}
++
++`agg` à la place de `ident`, et tout est entassé dans les deux premiers messages : la valeur Diffie-Hellman, le nombre aléatoire… et, dans la réponse, une ligne nouvelle, **sans `[E]`** : `(hash: len=32)`.
++
++::: error
++Cette empreinte est calculée à partir de la clé pré-partagée, et elle vient de passer **en clair**. L'espion ne peut pas la « déchiffrer », mais il peut rentrer chez lui, essayer un milliard de clés, refaire le calcul pour chacune, et comparer. Sans jamais vous envoyer un paquet, donc sans que vous le sachiez.
++:::
++
++Si votre clé est `moulin2024`, elle ne tiendra pas la soirée. Si elle est longue et tirée au hasard, l'attaque est sans espoir ; mais qui parierait là-dessus ? Et ce n'est pas tout : il suffit à n'importe qui de **demander** une négociation agressive pour recevoir l'empreinte à domicile.
++
++En mode principal, la même empreinte existe, mais elle voyage dans les messages 5 et 6, sous enveloppe. Les trois messages économisés coûtent décidément très cher.
++
++::: warning
++N'utilisez pas le mode agressif avec une clé pré-partagée. Sur un routeur Cisco, `crypto isakmp aggressive-mode disable` existe pour refuser ces demandes. Si un partenaire vous l'impose, proposez-lui IKEv2, qui rend toute la question caduque.
++:::
++
++Revenons à la civilité, et vérifions :
++
++{{step:ch07-principal}}
++
++{{step:ch07-principal-ping}}
++
++### Exercez-vous
++
++Pendant que vous lisiez, Gaspard a voulu « renforcer un peu la sécurité » à Ancelin. Tapez ceci sans chercher à comprendre :
++
++{{step:ch07-exo-coulisses}}
++
++{{step:ch07-exo-raz}}
++
++Et voilà le tunnel par terre :
++
++{{step:ch07-exo-panne}}
++
++### Exercice : l'autopsie
++
++1. À Kermaric, quel est l'état de la phase 1 ? Que pouvez-vous en déduire, et que pouvez-vous **écarter** ?
++2. Trouvez ce que Gaspard a changé, sans lui demander.
++3. Réparez, et prouvez-le.
++4. La modification de Gaspard était-elle une mauvaise idée ?
++
++#### Correction
++
++**1.** L'état :
++
++{{step:ch07-exo-etat}}
++
++`MM_NO_STATE` : l'accord sur les algorithmes n'a pas eu lieu. On **écarte** donc la clé pré-partagée (il faudrait `MM_KEY_EXCH`), et toute la phase 2, que l'on n'a pas encore abordée : inutile d'aller relire les ACL.
++
++**2.** Reste la politique de phase 1. On la relit à Ancelin, en regard de la feuille :
++
++{{step:ch07-exo-relire}}
++
++`DH group : ECP-256`. C'est le groupe 19, une courbe elliptique. À Kermaric, on attend le groupe 14.
++
++**3.** La réparation, puis la preuve :
++
++{{step:ch07-exo-reparer}}
++
++{{step:ch07-exo-repartir}}
++
++{{step:ch07-exo-verifier}}
++
++**4.** L'idée était excellente : le groupe 19 est plus rapide que le 14, et au moins aussi solide. C'est la **méthode** qui était mauvaise. Un tunnel a deux bouts ; on ne modifie pas l'un sans l'autre, et on ne le fait pas un matin de livraison.
++
++::: summary
++- IKEv1 en mode principal : **six** messages pour la phase 1, **trois** pour la phase 2.
++- 1-2 : les algorithmes. 3-4 : Diffie-Hellman. 5-6 : les identités, chiffrées. 7-8-9 : le tunnel.
++- `tcpdump -v` déplie les messages ; `[E]` marque ceux qui sont chiffrés.
++- `MM_NO_STATE` : pas d'accord sur la phase 1, ou personne au bout. `MM_KEY_EXCH` : **mauvaise clé**. `QM_IDLE` : phase 1 réussie.
++- `debug crypto isakmp`, puis `undebug all` ; `show logging | include State` donne l'essentiel.
++- Le **mode agressif** expose une empreinte de la clé pré-partagée : on ne l'utilise pas.
++:::
+diff --git a/tutoriels/ipsec-de-zero-a-heros/sources/08-ikev2.md b/tutoriels/ipsec-de-zero-a-heros/sources/08-ikev2.md
+new file mode 100644
+index 000000000..dd16a52eb
+--- /dev/null
++++ b/tutoriels/ipsec-de-zero-a-heros/sources/08-ikev2.md
+@@ -0,0 +1,229 @@
++## IKEv2, la nouvelle génération
++
++IKEv1 date de 1998. Il a été écrit par un comité, et cela se voit : deux phases, des modes, des variantes, neuf messages, et des options que chaque constructeur a comprises à sa façon. En 2005, l'IETF a tout repris au propre. Le résultat s'appelle **IKEv2**, il tient aujourd'hui dans la RFC 7296, et il fait la même chose en **quatre messages**.
++
++Le deuxième tunnel des Moulins sera donc moderne. Il part du siège, où trône le pare-feu FortiGate de Tréval, et rejoint le Cisco de Kermaric. À la clé, une petite révolution : Kermaric va enfin pouvoir ouvrir l'application de commandes de Maëlle.
++
++### La feuille, d'abord
++
++| | Tréval | Kermaric |
++|---|---|---|
++| Passerelle | `203.0.113.2` | `203.0.113.10` |
++| Réseau à protéger | `10.10.0.0/24` | `10.20.0.0/24` |
++| Version | IKEv2 | *idem* |
++| Chiffrement, intégrité | AES-256, SHA-256 | *idem* |
++| Diffie-Hellman | groupe 14 | *idem* |
++| Clé pré-partagée | `Froment-Dore-2406` | *idem* |
++| ESP | AES-256, SHA-256 | *idem* |
++
++::: warning
++Une **clé différente par tunnel**. Si celle de Kermaric fuit, Ancelin n'a rien à craindre. Une clé unique pour toute l'entreprise, c'est un passe-partout que l'on photocopie à chaque nouveau site.
++:::
++
++### Tréval : un tunnel est une interface
++
++Le FortiGate a une vision du tunnel très différente de celle du Cisco. Pour lui, un tunnel est une **interface réseau**, comme un port, sauf qu'aucun câble n'y est branché. On la crée avec la phase 1 :
++
++{{step:ch08-fgt-phase1}}
++
++Vous lisez déjà cela couramment. `proposal aes256-sha256` réunit le chiffrement et l'intégrité en un mot, `peertype any` signifie que l'on ne vérifie pas d'identité particulière au-delà de l'adresse et de la clé, et `psksecret` porte bien son nom.
++
++La phase 2 se range à part, et désigne sa phase 1 par son nom :
++
++{{step:ch08-fgt-phase2}}
++
++`src-subnet` et `dst-subnet` : les sélecteurs, sans masque à l'envers cette fois.
++
++Sur un Cisco, nous aurions presque fini. Ici, il manque deux choses. D'abord, une **route** : puisque le tunnel est une interface, il faut dire quel trafic y envoyer.
++
++{{step:ch08-fgt-route}}
++
++Ensuite, des **politiques** (*policies*) : c'est un pare-feu, et un pare-feu refuse tout ce qui n'est pas explicitement autorisé. Il en faut **deux**, une par sens, car l'un comme l'autre peut prendre la parole le premier.
++
++{{step:ch08-fgt-politiques}}
++
++{{step:ch08-fgt-resume}}
++
++`selectors(total,up): 1/0` : un sélecteur configuré, zéro debout. Normal, l'autre côté n'existe pas encore.
++
++::: remember
++Sur un FortiGate, un tunnel, c'est **quatre** pièces : phase 1, phase 2, route, politiques. Quand « le tunnel est monté mais rien ne passe », il manque l'une des deux dernières neuf fois sur dix.
++:::
++
++### Kermaric : les poupées russes
++
++IOS a, pour IKEv2, un vocabulaire tout neuf. Il emboîte des boîtes dans des boîtes ; ne vous laissez pas impressionner. D'abord les algorithmes :
++
++{{step:ch08-cisco-proposition}}
++
++La **proposition** (*proposal*) contient les algorithmes, et la **politique** (*policy*) dit quelles propositions utiliser. Remarquez que l'on ne parle plus de clé pré-partagée ici : en IKEv2, la façon de se reconnaître n'est pas un sujet de négociation.
++
++Puis le correspondant :
++
++{{step:ch08-cisco-profil}}
++
++Le **trousseau** (*keyring*) contient les clés, une par correspondant. Le **profil** (*profile*) dit : « quand celui qui se présente est `203.0.113.2`, authentifie-le par clé pré-partagée, fais de même, et prends la clé dans le trousseau `CLES` ».
++
++Et enfin l'assemblage. La crypto map `MOULINS` a déjà une ligne 10, pour Ancelin. On ajoute une ligne 20 :
++
++{{step:ch08-cisco-map}}
++
++Une seule carte par interface, mais autant de **lignes** que de correspondants : voilà pourquoi elles sont numérotées. La recette ESP `AES256-SHA256` est réutilisée telle quelle ; IKEv2 ne change **rien** à ESP. La seule nouveauté est `set ikev2-profile`, qui dit à cette ligne-là de négocier à la nouvelle mode.
++
++### Quatre messages
++
++{{step:ch08-ecoute}}
++
++{{step:ch08-premier}}
++
++*Moulins de Tréval, commandes de farine*. L'application du siège, dans un navigateur de Kermaric. Si vous saviez depuis combien de temps on attendait cela là-bas !
++
++{{step:ch08-lecture}}
++
++Comptez : `ikev2_init`, deux messages ; `ikev2_auth`, deux messages ; et ESP démarre. Dépliez-les :
++
++{{step:ch08-bavarde}}
++
++**`IKE_SA_INIT`** fait d'un coup ce qui prenait quatre messages : la proposition (`encr`, `prf`, `integ`, `dh`) **et** la valeur Diffie-Hellman (`v2ke`) partent ensemble. `tcpdump` affiche certains algorithmes par leur numéro officiel : `prf #5` est HMAC-SHA-256, `integ #12` est HMAC-SHA-256 tronqué à 128 bits. Suivent les deux notifications qui détectent un NAT, avec leur nom cette fois.
++
++**`IKE_AUTH`** est un bloc scellé (`v2e`, chiffré, 192 octets) qui contient les identités, les preuves… et la négociation du premier tunnel. Oui, la phase 2 est dedans !
++
++::: question
++Donc, plus de phase 1 et de phase 2 ?
++:::
++
++Elles existent toujours, mais elles ont changé de nom. L'ancienne phase 1 s'appelle l'**IKE SA**, l'ancienne phase 2 une **Child SA** (« SA enfant »). La première naît avec un enfant ; si l'on a besoin d'un second tunnel entre les deux mêmes passerelles, un échange de deux messages, `CREATE_CHILD_SA`, suffit. Dans les couloirs, tout le monde continue de dire « phase 1 » et « phase 2 ». Faites de même.
++
++### Les vues
++
++{{step:ch08-cisco-sa}}
++
++`READY`. Et, plus bas, les sélecteurs, écrits comme des **plages** : de `10.20.0.0` à `10.20.0.255`. C'est ainsi qu'IKEv2 les transporte.
++
++::: warning
++Cherchez ce tunnel dans `show crypto isakmp sa` : il n'y est pas.
++
++{{step:ch08-cisco-isakmp}}
++
++Cette commande ne parle que d'IKEv1. Plus d'une personne a déclaré mort un tunnel IKEv2 en pleine forme, faute de regarder dans la bonne liste. `show crypto ipsec sa`, elle, montre tous les tunnels, quelle que soit la version.
++:::
++
++Côté Tréval :
++
++{{step:ch08-fgt-etat}}
++
++`1/1`, et des compteurs `rx` et `tx` qui montent. Dans l'autre sens, depuis le poste de la direction :
++
++{{step:ch08-direction}}
++
++### Quand les groupes ne sont pas d'accord
++
++Un détail vous a peut-être gratté. Dans `IKE_SA_INIT`, on envoie sa valeur Diffie-Hellman **avant** de savoir quel groupe l'autre accepte. Et si l'on se trompe ? Faisons préférer le groupe 19 à Tréval, en gardant le 14 en second choix :
++
++{{step:ch08-ke-ecoute}}
++
++{{step:ch08-ke-groupes}}
++
++{{step:ch08-ke-ping}}
++
++Aucune coupure. Pourtant, il s'est passé quelque chose :
++
++{{step:ch08-ke-lecture}}
++
++C'est un vrai dialogue. « J'ai pris le groupe 19, voici ma valeur. — *Invalid KE payload* : pas celui-là, je veux du 14. — Très bien, je recommence : voici ma valeur en 14. — Parfait. » Un aller-retour de plus, et tout rentre dans l'ordre.
++
++::: info
++`INVALID_KE_PAYLOAD` n'est donc **pas** une erreur : c'est une correction. Si vous le voyez une fois au début d'une négociation qui aboutit, passez votre chemin.
++:::
++
++Mais retirons le second choix :
++
++{{step:ch08-aucun-ecoute}}
++
++{{step:ch08-aucun-groupes}}
++
++{{step:ch08-aucun-ping}}
++
++{{step:ch08-aucun-lecture}}
++
++`no_protocol_chosen` : **rien** de ce que vous proposez ne me va. Celle-là est une vraie panne, et c'est la cousine du `MM_NO_STATE` du chapitre précédent. Quel progrès, tout de même : IKEv2 *dit* pourquoi il refuse.
++
++{{step:ch08-aucun-reparer}}
++
++### Le rétrécissement
++
++Souvenez-vous de l'énigme du matin : en IKEv1, des sélecteurs différents donnaient un tunnel qui ne montait que d'un côté. IKEv2 a une réponse plus élégante, le **rétrécissement** (*narrowing*). Restreignons Kermaric au seul serveur de commandes :
++
++{{step:ch08-etroit}}
++
++{{step:ch08-etroit-pings}}
++
++Le serveur répond, le poste de la direction non. Que s'est-il négocié ?
++
++{{step:ch08-etroit-session}}
++
++Tréval proposait `10.10.0.0` à `10.10.0.255`. Le tunnel ne couvre que `10.10.0.20` : la **partie commune** des deux règlements. Personne n'a refusé, tout le monde s'est accordé sur l'intersection.
++
++::: warning
++C'est pratique, et c'est un piège : le tunnel est debout, tous les voyants sont au vert, et la moitié des postes ne passent pas. Quand « ça marche pour certains », lisez les sélecteurs **négociés**, pas ceux que vous avez configurés.
++:::
++
++{{step:ch08-etroit-reparer}}
++
++{{step:ch08-etroit-raz}}
++
++### IKEv1 ou IKEv2 ?
++
++| | IKEv1 | IKEv2 |
++|---|---|---|
++| Messages avant le premier paquet | 9 | 4 |
++| Mode agressif | possible, dangereux | n'existe pas |
++| Refus expliqués | rarement | oui |
++| Sélecteurs différents | échec ou demi-panne | rétrécissement |
++| Traversée de NAT, détection de pair mort | ajoutées après coup | d'origine |
++| Statut | déclaré obsolète par la RFC 9395 (2023) | à utiliser |
++
++La question est vite réglée. Pour tout tunnel **nouveau**, IKEv2. Celui de Kermaric à Ancelin restera en IKEv1 quelque temps encore, parce que vous en rencontrerez longtemps, et qu'il faut bien s'entraîner sur quelque chose.
++
++### Exercez-vous
++
++À Kermaric, quelqu'un a retapé la clé de Tréval de mémoire :
++
++{{step:ch08-exo-coulisses}}
++
++### Exercice : une clé retapée de mémoire
++
++1. Prévoyez, sans rien taper : combien de messages `isakmp` verra-t-on dans la capture ?
++2. Vérifiez avec `ECOUTE` et un `ping` depuis `PC-KERMARIC` vers `10.10.0.10`.
++3. Que dit `show crypto ikev2 sa` ? Réparez.
++
++#### Correction
++
++**1.** La clé ne sert qu'à prouver son identité, donc dans `IKE_AUTH`. `IKE_SA_INIT` va réussir : on attend **quatre** messages, comme pour un succès. C'est l'absence d'ESP derrière qui trahit la panne.
++
++{{step:ch08-exo-ecoute}}
++
++{{step:ch08-exo-panne}}
++
++{{step:ch08-exo-lecture}}
++
++Quatre messages, et le silence. L'espion, lui, ne sait même pas que cela a échoué : le refus est à l'intérieur du dernier message, chiffré.
++
++**3.** La liste est vide : IKEv2 ne garde pas d'association à moitié construite.
++
++{{step:ch08-exo-etat}}
++
++{{step:ch08-exo-reparer}}
++
++{{step:ch08-exo-verifier}}
++
++::: summary
++- IKEv2 monte un tunnel en **quatre messages** : `IKE_SA_INIT` (algorithmes et Diffie-Hellman), puis `IKE_AUTH` (identités et premier tunnel).
++- Phase 1 devient **IKE SA**, phase 2 devient **Child SA**. ESP ne change pas.
++- **FortiGate** : phase1-interface, phase2-interface, route, politiques (deux).
++- **Cisco** : proposal et policy pour les algorithmes, keyring et profile pour le correspondant, `set ikev2-profile` dans la crypto map.
++- `show crypto ikev2 sa` pour IKEv2 ; `show crypto isakmp sa` ne montre qu'IKEv1.
++- `INVALID_KE_PAYLOAD` : « reprends avec ce groupe-là ». `NO_PROPOSAL_CHOSEN` : « rien ne me va ».
++- **Rétrécissement** : le tunnel couvre l'intersection des sélecteurs. Lisez ceux qui sont négociés.
++- Une clé pré-partagée par tunnel, et IKEv2 pour tout ce qui est neuf.
 +:::
