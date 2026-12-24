@@ -130,6 +130,8 @@ export function withSshdProcess(details: WindowsLogonDetails, pid: number | null
  */
 export type WindowsSshLogoffReporter = (user: string) => void;
 
+const SFTP_SERVER_IMAGE = 'C:\\Windows\\System32\\OpenSSH\\sftp-server.exe';
+
 export class WindowsSshServerContext implements ISshServerContext {
   readonly hostKey: SshHostKey;
   readonly config: Readonly<SshServerConfig>;
@@ -379,7 +381,9 @@ export class WindowsSshServerContext implements ISshServerContext {
 
   getFilesystem(userCtx: SshUserContext): ISftpFileSystem {
     return new WindowsSftpFSAdapter(
-      guardedFileSystem(this.wfs, principalOf(this.userManager, userCtx.username)), userCtx.uid, userCtx.gid);
+      guardedFileSystem(this.wfs, principalOf(this.userManager, userCtx.username), {
+        user: this.userManager.qualifiedAccountName(userCtx.username) ?? userCtx.username, process: SFTP_SERVER_IMAGE,
+      }), userCtx.uid, userCtx.gid);
   }
 
   getShell(_userCtx: SshUserContext, _cwd: string, opts?: Parameters<ISshServerContext['getShell']>[2]): ILinuxShell {

@@ -25,6 +25,7 @@ import { SYSTEM_CONFIG_PATH } from '@/powershell/policySettings';
 import { SHIPPED_POWERSHELL_CONFIG } from '@/powershell/executionPolicy';
 import { HostsFile } from '../HostsFile';
 import { accountNameOf } from './PrincipalName';
+import { fileRightsMask } from './FileRights';
 
 /**
  * `%SystemRoot%\System32\drivers\etc\services` content — rendered from the
@@ -60,26 +61,33 @@ const ROOT_ACL: readonly WinACE[] = [
   { principal: 'NT AUTHORITY\\Authenticated Users', type: 'allow', permissions: ['AppendData'] },
 ];
 
-function inheritedBy(parentAcl: readonly WinACE[], isDirectory: boolean): WinACE[] {
-  const children: WinACE[] = [];
-  for (const ace of parentAcl) {
-    const flags = ace.inherit ?? [];
+interface InheritableRule {
+  permissions: string[];
+  inherit?: readonly AceInheritFlag[];
+  inherited?: boolean;
+  generic?: boolean;
+}
+
+function inheritedBy<Rule extends InheritableRule>(parentRules: readonly Rule[], isDirectory: boolean): Rule[] {
+  const children: Rule[] = [];
+  for (const rule of parentRules) {
+    const { inherit: flags = [], generic, ...own } = rule;
     const objectInherit = flags.includes('OI');
     const containerInherit = flags.includes('CI');
     const noPropagate = flags.includes('NP');
-    const base = { principal: ace.principal, type: ace.type, permissions: [...ace.permissions], inherited: true };
+    const base = { ...own, permissions: [...rule.permissions], inherited: true } as unknown as Rule;
     if (!isDirectory) {
       if (objectInherit) children.push(base);
       continue;
     }
     if (containerInherit) {
       if (noPropagate) children.push(base);
-      else if (ace.generic) {
+      else if (generic) {
         children.push(base);
         children.push({ ...base, inherit: [...flags.filter((flag) => flag !== 'IO'), 'IO'], generic: true });
       } else children.push({ ...base, inherit: flags.filter((flag) => flag !== 'IO') });
     } else if (objectInherit && !noPropagate) {
-      children.push({ ...base, inherit: ['OI', 'IO'], ...(ace.generic ? { generic: true } : {}) });
+      children.push({ ...base, inherit: ['OI', 'IO'], ...(generic ? { generic: true } : {}) });
     }
   }
   return children;
@@ -112,6 +120,8 @@ export interface WinAuditACE {
   flags: Array<'success' | 'failure'>;
   /** Les droits surveillés — `ReadData`, `Delete`, `FullControl`… */
   permissions: string[];
+  inherit?: readonly AceInheritFlag[];
+  inherited?: boolean;
 }
 
 export interface WinFSEntry {
@@ -126,12 +136,6 @@ export interface WinFSEntry {
   owner: string;                        // owner principal (e.g. "BUILTIN\\Administrators")
   acl: WinACE[];                        // discretionary ACL
   aclProtected?: boolean;              // true = inheritance disabled, only explicit ACEs apply
-  /**
-   * SACL — la liste d'audit. Héritée du parent à la création, comme sur
-   * un vrai NTFS : on pose une SACL sur un répertoire et tout ce qui y
-   * naît la reçoit, sans quoi auditer un dossier ne dirait rien de son
-   * contenu.
-   */
   sacl?: WinAuditACE[];
 }
 
@@ -148,7 +152,7 @@ export interface WinSecurityDescriptor {
 }
 
 const copiedAce = (ace: WinACE): WinACE => ({ ...ace, permissions: [...ace.permissions], ...(ace.inherit ? { inherit: [...ace.inherit] } : {}) });
-const copiedAuditAce = (ace: WinAuditACE): WinAuditACE => ({ ...ace, flags: [...ace.flags], permissions: [...ace.permissions] });
+const copiedAuditAce = (ace: WinAuditACE): WinAuditACE => ({ ...ace, flags: [...ace.flags], permissions: [...ace.permissions], ...(ace.inherit ? { inherit: [...ace.inherit] } : {}) });
 
 export interface WindowsProcessDirectories {
   driveDirectory(letter: string): string;
@@ -158,7 +162,17 @@ export interface WindowsProcessDirectories {
 
 const directoryKey = (path: string): string => path.toLowerCase().replace(/\\+$/, '');
 
-export interface FileActor { readonly user: string; readonly process: string }
+export interface FileActor { readonly user: string; readonly process: string; readonly pid?: number }
+
+export type AuditedRight = 'read' | 'write' | 'delete';
+
+export interface FileAccessAuditor {
+  used(path: string, entry: WinFSEntry, right: AuditedRight, actor?: FileActor): void;
+  renamed(path: string, entry: WinFSEntry, actor?: FileActor): void;
+  refused(path: string, right: AuditedRight, actor?: FileActor): void;
+}
+
+const AUDITED_RIGHT_MASK: Readonly<Record<AuditedRight, number>> = { read: 0x1, write: 0x6, delete: 0x10000 };
 
 export interface FileContentInspector {
   written(path: string, content: string, actor?: FileActor): void;
@@ -191,6 +205,8 @@ export class WindowsFileSystem {
   private remoteVolumes: RemoteVolumes | null = null;
 
   private contentInspector: FileContentInspector | null = null;
+
+  private accessAuditor: FileAccessAuditor | null = null;
 
   private actor: FileActor | undefined;
 
@@ -533,12 +549,6 @@ export class WindowsFileSystem {
       attributes,
       owner: 'BUILTIN\\Administrators',
       acl: [],
-      // Seule la SACL est héritée. La DACL ne l'est délibérément pas :
-      // `checkAccess` traite une DACL vide comme ouverte, et lui faire
-      // hériter des entrées du parent transformerait discrètement tout
-      // le modèle de permissions. L'audit, lui, n'ouvre ni ne ferme
-      // rien — il n'a donc pas cet effet de bord.
-      ...(parent?.sacl?.length ? { sacl: parent.sacl.map((a) => ({ ...a })) } : {}),
     };
   }
 
@@ -569,8 +579,29 @@ export class WindowsFileSystem {
 
   withoutInspection<T>(work: () => T): T {
     const inspector = this.contentInspector;
+    const auditor = this.accessAuditor;
     this.contentInspector = null;
-    try { return work(); } finally { this.contentInspector = inspector; }
+    this.accessAuditor = null;
+    try { return work(); } finally {
+      this.contentInspector = inspector;
+      this.accessAuditor = auditor;
+    }
+  }
+
+  attachAccessAuditor(auditor: FileAccessAuditor): void { this.accessAuditor = auditor; }
+
+  private noteUse(absPath: string, entry: WinFSEntry, right: AuditedRight): void {
+    this.accessAuditor?.used(absPath, entry, right, this.actor);
+  }
+
+  noteRefusal(absPath: string, right: AuditedRight, actor: FileActor | undefined = this.actor): void {
+    if (this.resolve(absPath) !== null) this.accessAuditor?.refused(absPath, right, actor);
+  }
+
+  enumerateDirectory(absPath: string): WinDirEntry[] {
+    const entry = this.isRemote(absPath) ? null : this.resolve(absPath);
+    if (entry?.type === 'directory') this.noteUse(absPath, entry, 'read');
+    return this.listDirectory(absPath);
   }
 
   openRefusal(absPath: string): string | null {
@@ -689,17 +720,25 @@ export class WindowsFileSystem {
   private emptyDirectory(entry: WinFSEntry, absPath: string): string[] {
     const errors: string[] = [];
     for (const [key, child] of [...entry.children]) {
+      const childPath = absPath.endsWith('\\') ? absPath + child.name : `${absPath}\\${child.name}`;
       if (child.type === 'file') {
+        this.noteUse(childPath, child, 'delete');
         entry.children.delete(key);
         continue;
       }
-      const childPath = absPath.endsWith('\\') ? absPath + child.name : `${absPath}\\${child.name}`;
       errors.push(...this.emptyDirectory(child, childPath));
       const refusal = this.refusalToRemove(child, childPath);
-      if (refusal === null) entry.children.delete(key);
-      else errors.push(refusal);
+      if (refusal === null) {
+        this.noteUse(childPath, child, 'delete');
+        entry.children.delete(key);
+      } else errors.push(refusal);
     }
     return errors;
+  }
+
+  private noteTreeRemoval(absPath: string, entry: WinFSEntry): void {
+    for (const child of entry.children.values()) this.noteTreeRemoval(`${absPath}\\${child.name}`, child);
+    this.noteUse(absPath, entry, 'delete');
   }
   // ─── Resolution ──────────────────────────────────────────────────
 
@@ -839,6 +878,7 @@ export class WindowsFileSystem {
     const pair = this.resolveParent(absPath);
     if (!pair) return { ok: false, error: 'Cannot remove root.' };
     const [parent, childName] = pair;
+    this.noteUse(absPath, entry, 'delete');
     parent.children.delete(childName.toLowerCase());
     parent.mtime = this.now();
     return { ok: true };
@@ -858,6 +898,7 @@ export class WindowsFileSystem {
     if (refusal !== null) errors.push(refusal);
     if (errors.length > 0) return { ok: false, error: errors.join('\n') };
     const [parent, childName] = pair;
+    this.noteUse(absPath, entry, 'delete');
     parent.children.delete(childName.toLowerCase());
     parent.mtime = this.now();
     return { ok: true };
@@ -1024,6 +1065,7 @@ export class WindowsFileSystem {
     entry.size = content.length;
     parent.children.set(key, entry);
     parent.mtime = this.now();
+    this.noteUse(absPath, entry, 'write');
     this.inspectWritten(absPath, entry);
     return { ok: true };
   }
@@ -1047,6 +1089,7 @@ export class WindowsFileSystem {
       entry.mtime = this.now();
       // Modification re-asserts the archive bit (Windows semantics).
       entry.attributes.add('archive');
+      this.noteUse(absPath, entry, 'write');
       this.inspectWritten(absPath, entry);
       return { ok: true };
     }
@@ -1062,6 +1105,7 @@ export class WindowsFileSystem {
     if (entry.type !== 'file') return { ok: false, error: 'Access is denied.' };
     const infected = this.openRefusal(absPath);
     if (infected !== null) return { ok: false, error: infected };
+    this.noteUse(absPath, entry, 'read');
     return { ok: true, content: entry.content };
   }
 
@@ -1075,6 +1119,7 @@ export class WindowsFileSystem {
     const existing = parent.children.get(key);
     if (!existing) return { ok: false, error: 'The system cannot find the file specified.' };
     if (existing.type === 'directory' || this.runsImage(absPath)) return { ok: false, error: 'Access is denied.' };
+    this.noteUse(absPath, existing, 'delete');
     parent.children.delete(key);
     parent.mtime = this.now();
     return { ok: true };
@@ -1090,6 +1135,7 @@ export class WindowsFileSystem {
     const key = childName.toLowerCase();
     const existing = parent.children.get(key);
     if (!existing) return { ok: false, error: 'The system cannot find the path specified.' };
+    this.noteTreeRemoval(absPath, existing);
     parent.children.delete(key);
     parent.mtime = this.now();
     return { ok: true };
@@ -1130,7 +1176,7 @@ export class WindowsFileSystem {
         copy.owner = srcEntry.owner;
         copy.acl = srcEntry.acl.map((ace) => ({ ...ace, permissions: [...ace.permissions] }));
         copy.aclProtected = srcEntry.aclProtected;
-        copy.sacl = srcEntry.sacl?.map((ace) => ({ ...ace, flags: [...ace.flags], permissions: [...ace.permissions] }));
+        copy.sacl = srcEntry.sacl?.map(copiedAuditAce);
       }
     }
     return { ok: true };
@@ -1174,6 +1220,7 @@ export class WindowsFileSystem {
       return { ok: false, error: 'Access is denied.' };
     }
 
+    this.accessAuditor?.renamed(srcPath, srcEntry, this.actor);
     const srcPair = this.resolveParent(srcPath);
     if (srcPair) {
       const [srcParent, srcChildName] = srcPair;
@@ -1205,6 +1252,7 @@ export class WindowsFileSystem {
       return { ok: false, error: ERROR_SHARING_VIOLATION };
     }
 
+    this.accessAuditor?.renamed(absPath, entry, this.actor);
     parent.children.delete(oldKey);
     entry.name = newName;
     parent.children.set(newKey, entry);
@@ -1226,6 +1274,7 @@ export class WindowsFileSystem {
     const toDelete: string[] = [];
     for (const [key, child] of dir.children) {
       if (child.type === 'file' && regex.test(child.name)) {
+        this.noteUse(`${dirPath.replace(/\\$/, '')}\\${child.name}`, child, 'delete');
         toDelete.push(key);
       }
     }
@@ -1495,9 +1544,17 @@ export class WindowsFileSystem {
     return true;
   }
 
-  /** La SACL effective d'un objet — vide quand rien n'est audité. */
-  getSacl(absPath: string): WinAuditACE[] {
-    return [...(this.resolve(absPath)?.sacl ?? [])];
+  saclOf(absPath: string): WinAuditACE[] {
+    const entry = this.resolve(absPath);
+    if (!entry || this.isRemote(absPath)) return [];
+    const explicit = (entry.sacl ?? []).map(copiedAuditAce);
+    const parent = this.aclParentOf(absPath);
+    return parent === null ? explicit : [...explicit, ...inheritedBy(this.saclOf(parent), entry.type === 'directory')];
+  }
+
+  effectiveDescriptorOf(absPath: string): WinSecurityDescriptor | null {
+    const own = this.securityDescriptorOf(absPath);
+    return own === null ? null : { ...own, acl: this.aclOf(absPath), sacl: this.saclOf(absPath) };
   }
 
   /** Remplace la SACL d'un objet ; `Set-Acl` passe par là. */
@@ -1505,33 +1562,14 @@ export class WindowsFileSystem {
     if (this.isRemote(absPath)) return false;
     const entry = this.resolve(absPath);
     if (!entry) return false;
-    entry.sacl = rules.map((r) => ({ ...r, flags: [...r.flags], permissions: [...r.permissions] }));
+    entry.sacl = rules.map(copiedAuditAce);
     return true;
   }
 
-  /**
-   * L'objet est-il audité pour cet accès ?
-   *
-   * Un droit surveillé couvre l'accès demandé s'il le nomme, ou s'il
-   * vaut `FullControl` — comme dans une DACL. `Everyone` couvre tout le
-   * monde, ce qui est la façon habituelle de poser une SACL.
-   */
-  isAudited(absPath: string, principal: string, access: string): boolean {
-    const sacl = this.resolve(absPath)?.sacl ?? [];
-    if (sacl.length === 0) return false;
-    const who = principal.toLowerCase();
-    const want = access.toLowerCase();
-    return sacl.some((a) => {
-      const p = a.principal.toLowerCase();
-      if (p !== 'everyone' && p !== who && !who.endsWith(`\\${p}`)) return false;
-      if (!a.flags.includes('success')) return false;
-      return a.permissions.some((r) => {
-        const lr = r.toLowerCase();
-        return lr === 'fullcontrol' || lr === want
-          || (want === 'readdata' && (lr === 'read' || lr === 'readandexecute'))
-          || (want === 'delete' && (lr === 'modify' || lr === 'write'));
-      });
-    });
+  isAudited(absPath: string, identities: ReadonlySet<string>, right: AuditedRight, outcome: 'success' | 'failure'): boolean {
+    return this.saclOf(absPath).some((rule) => !(rule.inherit ?? []).includes('IO')
+      && rule.flags.includes(outcome) && identities.has(accountNameOf(rule.principal))
+      && (fileRightsMask(rule.permissions) & AUDITED_RIGHT_MASK[right]) !== 0);
   }
 
   addACE(absPath: string, ace: WinACE): boolean {

@@ -83,7 +83,7 @@ describe('Scénario 4 (Windows) — audit des objets et fichiers : 4663, 5140 et
       await run(sh, 'New-Item -Path "C:\\DonneesConfidentielles" -ItemType Directory -Force');
       await run(sh, [
         '$ACL = Get-Acl "C:\\DonneesConfidentielles" -Audit',
-        '$ACL.AddAuditRule((New-Object System.Security.AccessControl.FileSystemAuditRule("Everyone","FullControl","Success")))',
+        '$ACL.AddAuditRule((New-Object System.Security.AccessControl.FileSystemAuditRule("Everyone","FullControl","ContainerInherit,ObjectInherit","None","Success")))',
         'Set-Acl -Path "C:\\DonneesConfidentielles" -AclObject $ACL',
       ].join('\n'));
       await run(sh, '"Donnees confidentielles Mandeng" | Out-File "C:\\DonneesConfidentielles\\rapport-confidentiel.txt"');
@@ -100,7 +100,7 @@ describe('Scénario 4 (Windows) — audit des objets et fichiers : 4663, 5140 et
       await run(sh, 'New-Item -Path "C:\\DonneesConfidentielles" -ItemType Directory -Force');
       await run(sh, [
         '$ACL = Get-Acl "C:\\DonneesConfidentielles" -Audit',
-        '$ACL.AddAuditRule((New-Object System.Security.AccessControl.FileSystemAuditRule("Everyone","FullControl","Success")))',
+        '$ACL.AddAuditRule((New-Object System.Security.AccessControl.FileSystemAuditRule("Everyone","FullControl","ContainerInherit,ObjectInherit","None","Success")))',
         'Set-Acl -Path "C:\\DonneesConfidentielles" -AclObject $ACL',
       ].join('\n'));
       // Le fichier hérite de la SACL du répertoire, comme sur un vrai

@@ -238,7 +238,7 @@ function collect(ctx: WinFileCommandContext, target: Target, options: DirOptions
   const matches = nameMatcher(target.pattern);
   const blocks: Block[] = [];
   const walk = (directory: string): void => {
-    const listing = ctx.fs.listDirectory(directory);
+    const listing = ctx.fs.enumerateDirectory(directory);
     const candidates: Row[] = options.bare || isVolumeRoot(directory) ? [] : dotRows(ctx, directory);
     for (const { name, entry } of listing) {
       candidates.push({

@@ -43,8 +43,9 @@ import { SftpWireSession } from '@/network/protocols/ssh/sftp/SftpWireSession';
 import { attachSftpServer } from '@/network/protocols/ssh/sftp/server/LocalSftpServer';
 import { sftpProgramOf } from '@/network/protocols/ssh/server/SftpServicePlan';
 import { SshUserContext } from '@/network/protocols/ssh/SshUserContext';
-import { accessDenied, guardedFileSystem, identities, principalOf, type FsPrincipal, type FsRight } from './windows/WindowsFsAccess';
+import { accessDenied, accessIdentities, guardedFileSystem, principalOf, type FsPrincipal, type FsRight } from './windows/WindowsFsAccess';
 import type { RegistryRight } from './windows/RegistryAccess';
+import { fileSddl } from './windows/FileSddl';
 import { posixClientFlags, seedWindowsOpenSshFiles } from './windows/WindowsOpenSshFiles';
 import { keygenAgentOf } from '@/network/protocols/ssh/keygen/KeygenAgentPort';
 import { verboseConnectionOf, verboseTranscript, windowsClient } from '@/network/protocols/ssh/client/ConnectionTranscript';
@@ -151,7 +152,7 @@ import { askForElevation, elevationDemandOf, type ElevationAnswer, type Elevatio
 import { DoskeyTable } from './windows/cli/DoskeyTable';
 import { runPowerShellShim, createShimState, powerShellFileCall, powerShellInlineScript, powerShellProcessPolicy, type PsShimState } from './windows/PowerShellCmdShim';
 import { PSInterpreter, PSRuntimeError, createClientCmdletOverlay } from '@/powershell/interpreter/PSInterpreter';
-import { answeredOrStopped, NativeCommandNeedsAsync, translateNativeAnswer, nativeNotRecognized, type ReplayAwait, type StartedWork } from '@/powershell/nativeAsync';
+import { answeredOrStopped, NativeCommandNeedsAsync, translateNativeAnswer, nativeNotRecognized, quoteNativeArgument, type ReplayAwait, type StartedWork } from '@/powershell/nativeAsync';
 import { createWindowsPSProviders } from '@/powershell/providers/WindowsPSProviders';
 import { PROCESS_POLICY_VARIABLE, type ExecutionPolicy } from '@/powershell/executionPolicy';
 import { VpnPhonebook, type PhonebookScope } from './windows/vpnPhonebook';
@@ -162,7 +163,7 @@ import type { WinFileCommandContext } from './windows/WinFileCommands';
 import { cmdCopy, cmdMove } from './windows/WinCopy';
 import { cmdXcopy } from './windows/WinXcopy';
 import { cmdRobocopy } from './windows/WinRobocopy';
-import { WindowsFileSystem, type FileActor } from './windows/WindowsFileSystem';
+import { WindowsFileSystem, type AuditedRight, type FileAccessAuditor, type FileActor, type WinSecurityDescriptor } from './windows/WindowsFileSystem';
 import { firstReleaseMs } from './windows/updates/WindowsReleases';
 import { HostsFile } from './HostsFile';
 import { LlmnrAgent } from '../llmnr/LlmnrAgent';
@@ -370,7 +371,7 @@ import { cmdTzutil } from './windows/WinTzutil';
 import { cmdEventcreate } from './windows/WinEventcreate';
 import { cmdDir } from './windows/WinDir';
 import { cmdWhere } from './windows/WinWhere';
-import { programStem } from './windows/WinPrograms';
+import { programStem, shippedImagePath } from './windows/WinPrograms';
 import { commandExitCode } from './windows/cmdExitCode';
 import { cmdComp } from './windows/WinComp';
 import { PATHPING_HELP, parseWinPathpingArgs, runPathping } from './windows/WinPathping';
@@ -514,6 +515,7 @@ function refusalSeenBy(offered: { username: string; password: string } | undefin
   return offered === undefined && error === WINRM_BAD_CREDENTIALS ? WINRM_ACCESS_DENIED : error;
 }
 
+const SELF_ANNOUNCED_PROGRAMS = new Set(['powershell', 'pwsh']);
 const LAPS_CYCLE_MS = 3_600_000;
 
 interface DomainLogon {
@@ -865,6 +867,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.startScheduledTaskTicker();
     this.installOracleInstantClient();
     this.fs.attachContentInspector(this.defender);
+    this.fs.attachAccessAuditor(this.fileAccessAuditor());
   }
 
   // ─── LLMNR / mDNS (client DNS Windows) ──────────────────────────
@@ -1024,21 +1027,32 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       logName, this.userMgr.currentUser || 'Administrator', backupPath);
   }
 
-  /**
-   * 4663 — un objet audité vient d'être touché.
-   *
-   * Deux conditions, et les deux comptent : la sous-catégorie « File
-   * System » doit être activée *et* l'objet doit porter une SACL qui
-   * couvre cet accès. C'est ce couple qui fait de l'audit d'objets
-   * quelque chose d'utilisable : activer la stratégie sans poser de
-   * SACL noierait le journal sous chaque lecture de fichier du système.
-   */
-  auditObjectAccess(absPath: string, access: string, accessMask: string): void {
-    if (!this.auditPolicy.isEnabled('File System', 'success')) return;
-    const who = this.userMgr.currentUser || 'Administrator';
-    if (!this.fs.isAudited(absPath, who, access)) return;
-    this.securityAudit().objectAccessed(
-      absPath, access, accessMask, who);
+  private recordingFileAccess = false;
+
+  private recordFileAccess(path: string, right: AuditedRight, outcome: 'success' | 'failure', given: FileActor | undefined, removed: boolean): void {
+    if (this.recordingFileAccess || !this.auditPolicy.isEnabled('File System', outcome)) return;
+    const actor = given ?? this.localFileActor();
+    if (!this.fs.isAudited(path, accessIdentities(principalOf(this.userMgr, accountNameOf(actor.user))), right, outcome)) return;
+    const access = { path: this.fs.canonicalPath(path), right, user: actor.user, process: { pid: actor.pid ?? 0, name: actor.process } };
+    this.recordingFileAccess = true;
+    try {
+      if (outcome === 'failure') this.securityAudit().objectRefused(access);
+      else this.securityAudit().objectAccessed(access, removed);
+    } finally {
+      this.recordingFileAccess = false;
+    }
+  }
+
+  private fileAccessAuditor(): FileAccessAuditor {
+    return {
+      used: (path, _entry, right, actor) => this.recordFileAccess(path, right, 'success', actor, right === 'delete'),
+      renamed: (path, _entry, actor) => this.recordFileAccess(path, 'delete', 'success', actor, false),
+      refused: (path, right, actor) => this.recordFileAccess(path, right, 'failure', actor, false),
+    };
+  }
+
+  fileSddlOf(descriptor: WinSecurityDescriptor): string {
+    return fileSddl(descriptor, { sidOf: (principal) => this.userMgr.getGroup(accountNameOf(principal))?.sid ?? this.principalSid(principal) });
   }
 
   /**
@@ -1056,17 +1070,26 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   /** 5140 — un client a atteint un partage. */
-  auditShareAccessed(shareName: string, path: string, user: string, sourceAddress: string): void {
+  auditShareAccessed(shareName: string, path: string, user: string, sourceAddress: string, sourcePort?: number): void {
     if (!this.auditPolicy.isEnabled('File Share', 'success')) return;
     this.securityAudit().shareAccessed(
-      shareName, path, user, sourceAddress);
+      shareName, path, user, sourceAddress, sourcePort);
   }
 
-  /** 4670 — les permissions d'un objet du système de fichiers ont changé. */
-  auditPermissionChange(absPath: string, identity: string, permissions: string): void {
-    if (!this.auditPolicy.isEnabled('File System', 'success')) return;
-    this.securityAudit().permissionChanged(
-      absPath, identity, permissions, this.userMgr.currentUser || 'Administrator');
+  announceDescriptorChange(path: string, previous: WinSecurityDescriptor): void {
+    const current = this.fs.effectiveDescriptorOf(path);
+    if (current === null) return;
+    const previousSddl = this.fileSddlOf(previous);
+    const currentSddl = this.fileSddlOf(current);
+    if (currentSddl === previousSddl) return;
+    const actor = this.localFileActor();
+    this.getBus().publish({
+      topic: 'windows.filesystem.acl-changed',
+      payload: {
+        deviceId: this.id, path, previousSddl, currentSddl,
+        changedBy: this.userMgr.currentUser || 'Administrator', process: { pid: actor.pid ?? 0, name: actor.process },
+      },
+    });
   }
 
   /** Quand la transcription de cette machine a commencé, et où. */
@@ -1210,11 +1233,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private powerShellHostPids: number[] = [];
 
-  private spawnConsolePowerShell(): number {
+  private spawnConsolePowerShell(commandLine?: string): number {
     const console = this.procMgr.getProcessesByName('cmd.exe')[0] ?? this.procMgr.getProcessesByName('explorer.exe')[0];
     const user = this.userMgr.currentUser;
     return this.procMgr.spawnProcess('pwsh.exe', console?.pid ?? 4, this.userMgr.qualifiedAccountName(user) ?? user, {
-      session: 'Console', sessionId: 1, elevation: this.resolveElevationForCurrentUser(),
+      session: 'Console', sessionId: 1, elevation: this.resolveElevationForCurrentUser(), commandLine,
     }).pid;
   }
 
@@ -2412,6 +2435,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       dfsNamespaces: () => this.getDfsNamespaceRole(),
       networkTokenFiltered: (u) => this.uacFiltersToken(u, 'network'),
       acceptsNtlmV1: () => acceptsNtlmV1(this.registry),
+      shareConnected: (share, path, user, address, port) => this.auditShareAccessed(share, path, user, address, port),
     });
   }
 
@@ -3378,11 +3402,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   mayAccessRegistry(path: string, right: RegistryRight): boolean {
-    return this.userMgr.isCurrentUserAdmin() || this.registry.permitsPath(path, identities(this.currentPrincipal()), right);
+    return this.userMgr.isCurrentUserAdmin() || this.registry.permitsPath(path, accessIdentities(this.currentPrincipal()), right);
   }
 
   private readonly mayAccessRegistryKey = (address: RegistryAddress, right: RegistryRight): boolean =>
-    this.userMgr.isCurrentUserAdmin() || this.registry.permits(address, identities(this.currentPrincipal()), right);
+    this.userMgr.isCurrentUserAdmin() || this.registry.permits(address, accessIdentities(this.currentPrincipal()), right);
 
   private currentPrincipal(): FsPrincipal {
     return this.principalNamed(this.userMgr.currentUser);
@@ -5363,6 +5387,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
     const stem = this.programStemOf(parts[0]);
     const cmd = stem ?? parts[0].toLowerCase();
+    return this.asObservedProgram(cmd, parts.slice(1), expanded, () => this.executeResolvedCommand(expanded, parts, stem, cmd, stdin));
+  }
+
+  private async executeResolvedCommand(expanded: string, parts: string[], stem: string | null, cmd: string, stdin?: string): Promise<string> {
     let args = parts.slice(1);
 
     if (stem === 'mpcmdrun') return this.runMpCmdRun(args);
@@ -5444,13 +5472,16 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         const processPolicy = powerShellProcessPolicy(args);
         if ('error' in processPolicy) return processPolicy.error;
         return this.inChildProcess(() => this.withProcessExecutionPolicy(processPolicy.policy,
-          () => this.launchPowerShell(args, splitCmdArgs(expanded, true).slice(1))));
+          () => this.launchPowerShell(args, splitCmdArgs(expanded, true).slice(1))), expanded);
       }
       case 'ver':     return `\n${this.windowsVersionLine()}`;
       case 'hostname': return this.hostname;
       case 'systeminfo': return this.cmdSysteminfoChecked(args);
       case 'whoami':  return cmdWhoami({ hostname: this.hostname, logonDomain: this.getEnvVars().get('USERDOMAIN'), userManager: this.userMgr, domainSession: this.domainSession, token: () => this.currentAccessToken() }, args);
-      case 'icacls':  return cmdIcacls({ fs: this.fs, cwd: this.cwd, userManager: this.userMgr }, args);
+      case 'icacls':  return cmdIcacls({
+        fs: this.fs, cwd: this.cwd, userManager: this.userMgr,
+        descriptorChanged: (path, previous) => this.announceDescriptorChange(path, previous),
+      }, args);
       case 'runas':   return this.cmdRunas(args);
       case 'vol':     return this.cmdVol(args);
       case 'chcp':    return this.cmdChcp(args);
@@ -5861,11 +5892,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
   }
 
-  private async inChildProcess<T>(run: () => T | Promise<T>): Promise<T> {
+  private async inChildProcess<T>(run: () => T | Promise<T>, commandLine?: string): Promise<T> {
     const restoreLocation = this.captureLocation();
     const interpreter = this.getPowerShellInterpreter();
     const inheritedPid = interpreter.getVariable('PID');
-    const child = this.spawnConsolePowerShell();
+    const child = this.spawnConsolePowerShell(commandLine);
     interpreter.setVariable('PID', child);
     try {
       return await run();
@@ -6279,7 +6310,47 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return result.output;
   }
 
+  private awaitedProgram: { name: string; end: () => void; finished: boolean } | null = null;
+
+  private beginProgram(name: string, args: readonly string[], typedLine?: string): () => void {
+    const audited = this.auditPolicy.isEnabled('Process Creation', 'success') || this.auditPolicy.isEnabled('Process Termination', 'success');
+    const stem = name.toLowerCase().replace(/\.(?:exe|com)$/, '');
+    const imagePath = shippedImagePath(`${stem}.exe`) ?? shippedImagePath(`${stem}.com`);
+    if (!audited || imagePath === undefined || SELF_ANNOUNCED_PROGRAMS.has(stem)) return () => {};
+    const host = this.localFileActor();
+    return this.procMgr.announceTransient({
+      name: imagePath.slice(imagePath.lastIndexOf('\\') + 1), imagePath,
+      ppid: host.pid ?? 0, parentName: host.process, owner: host.user, elevation: this.resolveElevationForCurrentUser(),
+      commandLine: this.powerShellHostPids.length > 0 || typedLine === undefined
+        ? [`"${imagePath}"`, ...args.map(quoteNativeArgument)].join(' ') : typedLine,
+    });
+  }
+
   runSyncNativeCommand(cmd: string, args: string[]): string | null {
+    const name = cmd.toLowerCase();
+    if (this.awaitedProgram?.name === name && this.awaitedProgram.finished) {
+      this.awaitedProgram = null;
+      return this.runSyncProgram(cmd, args);
+    }
+    const end = this.beginProgram(name, args);
+    const output = this.runSyncProgram(cmd, args);
+    if (output === null) this.awaitedProgram = { name, end, finished: false };
+    else end();
+    return output;
+  }
+
+  private async asObservedProgram<T>(name: string, args: readonly string[], typedLine: string, work: () => Promise<T>): Promise<T> {
+    const awaited = this.awaitedProgram?.name === name.toLowerCase() && !this.awaitedProgram.finished ? this.awaitedProgram : null;
+    const end = awaited?.end ?? this.beginProgram(name, args, typedLine);
+    try {
+      return await work();
+    } finally {
+      end();
+      if (awaited !== null) awaited.finished = true;
+    }
+  }
+
+  private runSyncProgram(cmd: string, args: string[]): string | null {
     const lower = cmd.toLowerCase();
     this.commandExitStatus = null;
     if (lower === 'ssh-keyscan') {
@@ -6730,7 +6801,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.buildFileContext().setCwd(`C:\\Users\\${sessionUser}`);
     try {
       const output = this.sshDefaultShell().kind === 'powershell'
-        ? await this.inChildProcess(() => this.launchPowerShell(['-c', line], ['-c', line]))
+        ? await this.inChildProcess(() => this.launchPowerShell(['-c', line], ['-c', line]), `pwsh.exe -c ${line}`)
         : await this.executeCmdCommand(line, stdin);
       const level = batch.getErrorLevel();
       return { output, exitCode: level !== 0 ? level : this.lastNativeExitCode(output) };
@@ -7774,10 +7845,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     restart: () => { this.power.restartForUpdates(); },
   });
 
-  private defenderActor(): FileActor {
-    const user = this.userMgr.currentUser;
-    const process = this.powerShellHostPids.length > 0 ? 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' : 'C:\\Windows\\System32\\cmd.exe';
-    return { user: this.userMgr.qualifiedAccountName(user) ?? user, process };
+  private localFileActor(): FileActor {
+    const user = this.userMgr.currentUser || 'Administrator';
+    const host = this.powerShellHostPids.at(-1);
+    return {
+      user: this.userMgr.qualifiedAccountName(user) ?? user,
+      process: `${host === undefined ? 'C:\\Windows\\System32\\cmd.exe' : 'C:\\Program Files\\PowerShell\\7\\pwsh.exe'}`,
+      pid: host ?? this.procMgr.getProcessesByName('cmd.exe')[0]?.pid ?? 0,
+    };
   }
 
   readonly defender: DefenderEngine = new DefenderEngine({
@@ -7791,7 +7866,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       const local = ZonedDate.in(atMs, this.identity.timezone);
       return { weekday: local.getDay(), minute: local.getHours() * 60 + local.getMinutes() };
     },
-    actor: () => this.defenderActor(),
+    actor: () => this.localFileActor(),
     record: ({ id, level, message }) => { this.eventLog.writeEventLog(DEFENDER_LOG, DEFENDER_SOURCE, id, level, message); },
     definitionSources: {
       InternalDefinitionUpdateServer: (current) => this.updateAgent.intranetDefinitions(current),

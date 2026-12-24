@@ -482,8 +482,12 @@ export class PSParser {
       && next.position.offset === head.end;
   }
 
+  private startsDoubleDashedToken(): boolean {
+    return this.isIncrDecr() && !this.standsAlone();
+  }
+
   private startsCommandArgument(): boolean {
-    if (this.startsDashedGenericToken()) return true;
+    if (this.startsDashedGenericToken() || this.startsDoubleDashedToken()) return true;
     const t = this.peek().type;
     if ((t === PSTokenType.MINUS || t === PSTokenType.PLUS) && this.standsAlone()) return true;
     if (this.canStartExpression()) return true;
@@ -748,6 +752,7 @@ export class PSParser {
    */
   private parseCommandArgumentAtom(): PSExpression {
     if (this.startsDashedGenericToken()) return this.parseBareword(false, true);
+    if (this.startsDoubleDashedToken()) return this.parseBareword(false);
     const tok = this.peek();
     if ((tok.type === PSTokenType.MINUS || tok.type === PSTokenType.PLUS) && this.standsAlone()) {
       return this.parseBareword(false);
@@ -958,7 +963,7 @@ export class PSParser {
       && !this.isAtEnd() && !this.isTerminator()
       && !this.check(PSTokenType.PIPE)
       && !this.isRedirection()
-      && this.canStartExpression();
+      && (this.canStartExpression() || this.startsDoubleDashedToken());
     if (hasNamedParam || hasPositionalArg) {
       const params: PSCommandParameter[] = [];
       const args:   PSExpression[]       = [];
@@ -974,7 +979,7 @@ export class PSParser {
       takeParameters();
       while (!this.isAtEnd() && !this.isTerminator() && !this.check(PSTokenType.PIPE)
              && !this.isRedirection()
-             && (this.canStartExpression() || this.startsDashedGenericToken())) {
+             && (this.canStartExpression() || this.startsDashedGenericToken() || this.startsDoubleDashedToken())) {
         const argument = this.parseCommandArgument();
         args.push(argument);
         sequence.push(argument);
@@ -2016,6 +2021,7 @@ export class PSParser {
       }
 
       // Postfix ++ / -- : convert to assignment expression ($x++ → $x += 1)
+      if (expr.type === 'CommandExpression' && this.isIncrDecr()) break;
       if (this.check(PSTokenType.INCREMENT)) {
         const pos = this.pos_();
         this.advance();

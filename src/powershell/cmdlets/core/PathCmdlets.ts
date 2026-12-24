@@ -4,6 +4,7 @@
  * Test-Path delegates to the filesystem provider (or testPathHook via runtime).
  */
 
+import type { AceInheritFlag } from '@/network/devices/windows/WindowsFileSystem';
 import { rightsToken } from '@/network/devices/windows/WinIcacls';
 import { getWsmanItem, isWsmanPath, listWsmanItems, newWsmanItem, removeWsmanItem, setWsmanItem, wsmanItemExists } from './WsmanPaths';
 import { copyThroughSession } from './SessionCopy';
@@ -479,7 +480,7 @@ export class GetChildItemCmdlet implements ICmdlet {
       ctx.emitFailure(unauthorizedAccess(dir, 'DirUnauthorizedAccessError'));
       return [];
     }
-    const entries = fs.listDir(dir).filter(e => wanted(e.attributes ?? new Set<string>()));
+    const entries = (fs.enumerateDir?.(dir) ?? fs.listDir(dir)).filter(e => wanted(e.attributes ?? new Set<string>()));
     const out: PSValue[] = entries.map(e => entryObject(dir, e));
     if (recurse && (depth === undefined || level < depth)) {
       for (const e of entries) {
@@ -1937,11 +1938,11 @@ function propagationFlagsText(inherit: readonly string[]): string {
   return flags.length === 0 ? 'None' : flags.join(', ');
 }
 
-function inheritFlagsOf(inheritance: string, propagation: string): string[] {
+function inheritFlagsOf(inheritance: string, propagation: string): AceInheritFlag[] {
   const has = (text: string, word: string): boolean => text.toLowerCase().includes(word.toLowerCase());
   return [
-    ...(has(inheritance, 'ObjectInherit') ? ['OI'] : []), ...(has(inheritance, 'ContainerInherit') ? ['CI'] : []),
-    ...(has(propagation, 'InheritOnly') ? ['IO'] : []), ...(has(propagation, 'NoPropagateInherit') ? ['NP'] : []),
+    ...(has(inheritance, 'ObjectInherit') ? ['OI' as const] : []), ...(has(inheritance, 'ContainerInherit') ? ['CI' as const] : []),
+    ...(has(propagation, 'InheritOnly') ? ['IO' as const] : []), ...(has(propagation, 'NoPropagateInherit') ? ['NP' as const] : []),
   ];
 }
 
@@ -2012,7 +2013,9 @@ export class GetAclCmdlet implements ICmdlet {
       FileSystemRights:  a.permissions.join(', '),
       AuditFlags:        a.flags.map(f => f === 'success' ? 'Success' : 'Failure').join(', '),
       IdentityReference: a.principal,
-      IsInherited:       false,
+      IsInherited:       a.inherited === true,
+      InheritanceFlags:  inheritanceFlagsText(a.inherit ?? []),
+      PropagationFlags:  propagationFlagsText(a.inherit ?? []),
     } as unknown as PSValue));
     return accessControlObject({ path, owner: acl.owner, group: 'BUILTIN\\Administrators', isProtected: acl.protected === true }, accessArr, auditArr);
   }
@@ -2159,7 +2162,7 @@ export class SetAclCmdlet implements ICmdlet {
     // un descripteur, il ne l'ajoute pas au précédent.
     const audit = rec['Audit'];
     if (Array.isArray(audit) && fs.setAudit) {
-      fs.setAudit(path, audit.map(a => {
+      fs.setAudit(path, audit.filter(a => (a as unknown as Record<string, PSValue>)['IsInherited'] !== true).map(a => {
         const r = a as unknown as Record<string, PSValue>;
         const flagsRaw = psValueToString(r['AuditFlags'] ?? 'Success').toLowerCase();
         const flags: Array<'success' | 'failure'> = [];
@@ -2170,6 +2173,7 @@ export class SetAclCmdlet implements ICmdlet {
           flags: flags.length ? flags : ['success' as const],
           permissions: psValueToString(r['FileSystemRights'] ?? '')
             .split(',').map(x => x.trim()).filter(Boolean),
+          inherit: inheritFlagsOf(psValueToString(r['InheritanceFlags'] ?? 'None'), psValueToString(r['PropagationFlags'] ?? 'None')),
         };
       }).filter(r => r.principal));
     }

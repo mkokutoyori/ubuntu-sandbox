@@ -19,6 +19,16 @@ import type { ListenerIdentity } from '@/network/tcp/ListenerSocketSink';
 
 export type ProcessSession = 'Services' | 'Console';
 
+export interface TransientProgram {
+  readonly name: string;
+  readonly imagePath: string;
+  readonly ppid: number;
+  readonly parentName: string;
+  readonly owner: string;
+  readonly commandLine: string;
+  readonly elevation?: 'full' | 'default' | 'limited';
+}
+
 export interface WindowsProcess {
   pid: number;
   startedAtMs?: number;
@@ -139,6 +149,7 @@ export class WindowsProcessManager implements ServiceProcessHost {
         parentName: proc ? this.processes.get(proc.ppid)?.name : undefined,
         owner: proc?.owner,
         commandLine: proc?.commandLine,
+        imagePath: proc?.imagePath,
         elevation: proc?.elevation,
         forced,
       },
@@ -323,6 +334,18 @@ export class WindowsProcessManager implements ServiceProcessHost {
     this.processes.set(pid, proc);
     this.publishProcess(pid, name, true);
     return proc;
+  }
+
+  announceTransient(program: TransientProgram): () => void {
+    const pid = this.allocatePid();
+    const announce = (started: boolean): void => {
+      this.bus?.publish({
+        topic: started ? 'windows.process.started' : 'windows.process.stopped',
+        payload: { deviceId: this.deviceId, pid, started, forced: false, ...program },
+      });
+    };
+    announce(true);
+    return () => announce(false);
   }
 
   /**

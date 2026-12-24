@@ -14,6 +14,7 @@
 
 import type { RegistryKeyInfo, RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
 import type { RegistryAce, RegistrySecurity } from '@/network/devices/windows/RegistryAccess';
+import type { AceInheritFlag } from '@/network/devices/windows/WindowsFileSystem';
 import type { LapsGrant, LapsOutcome, LapsPasswordView, LapsTarget } from '@/network/devices/windows/laps/LapsDirectory';
 import type { DefenderEngine } from '@/network/devices/windows/defender/DefenderEngine';
 
@@ -1478,6 +1479,14 @@ export interface IRemotingProvider {
 
 // ─── Provider interfaces ────────────────────────────────────────────────────
 
+export interface AuditRule {
+  principal: string;
+  flags: Array<'success' | 'failure'>;
+  permissions: string[];
+  inherit?: readonly AceInheritFlag[];
+  inherited?: boolean;
+}
+
 export interface IFileSystemProvider {
   /** Check if a path exists (file or directory). */
   exists(path: string): boolean;
@@ -1491,6 +1500,7 @@ export interface IFileSystemProvider {
   appendFile(path: string, content: string): void;
   /** List directory entries. */
   listDir(path: string): DirEntry[];
+  enumerateDir?(path: string): DirEntry[];
   readDenied?(path: string): boolean;
   /** Create a new empty file. */
   createFile(path: string): void;
@@ -1530,8 +1540,8 @@ export interface IFileSystemProvider {
   setAclProtected(path: string, isProtected: boolean, preserveInherited?: boolean): boolean;
   replaceAcl?(path: string, aces: Array<{ principal: string; type: 'allow' | 'deny'; permissions: string[]; inherit?: readonly string[] }>): boolean;
   /** SACL — la liste d'audit, distincte de la DACL (`Get-Acl -Audit`). */
-  getAudit?(path: string): Array<{ principal: string; flags: Array<'success' | 'failure'>; permissions: string[] }>;
-  setAudit?(path: string, rules: Array<{ principal: string; flags: Array<'success' | 'failure'>; permissions: string[] }>): boolean;
+  getAudit?(path: string): AuditRule[];
+  setAudit?(path: string, rules: AuditRule[]): boolean;
 }
 
 export interface IRegistryProvider {

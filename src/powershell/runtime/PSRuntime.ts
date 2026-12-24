@@ -3347,7 +3347,7 @@ export class PSRuntime {
         const cur = (env.get(vname) as PSValue) ?? 0;
         const newVal = this.arithmetic(ce.name === '++' ? '+' : '-', cur, 1);
         env.update(vname, newVal);
-        return newVal;
+        return null;
       }
     }
 

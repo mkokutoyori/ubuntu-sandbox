@@ -9,7 +9,7 @@ import { stripLocalQualifier } from '../../LocalAccountName';
  */
 
 import type { TcpStream as TcpConnection } from '@/network/tcp/types';
-import type { FileActor, WindowsFileSystem, WinFSEntry } from '../../WindowsFileSystem';
+import type { AuditedRight, FileActor, WindowsFileSystem, WinFSEntry } from '../../WindowsFileSystem';
 import type { WindowsUserManager } from '../../WindowsUserManager';
 import type { SmbShareTable } from './SmbShareTable';
 import type { SmbSessionTable } from './SmbSessionTable';
@@ -41,6 +41,7 @@ export interface SmbServerContext {
   kerberosAuth?: (apReq: Uint8Array) => { sam: string; groups: string[] } | null;
   /** DFS Namespaces role, when this server hosts one — answers `dfs_referral`. Absent on a server that hosts no namespace, which then refuses the referral. */
   dfsNamespaces?: () => import('../dfs/DfsNamespace').DfsNamespaceRegistry | null;
+  shareConnected?(shareName: string, path: string, user: string, clientIp: string, clientPort: number | undefined): void;
   networkTokenFiltered?: (username: string) => boolean;
   acceptsNtlmV1?: () => boolean;
 }
@@ -86,6 +87,8 @@ function referralTargetsFor(
   const folder = segments.slice(2).join('\\');
   return (namespaces.resolve(namespacePath, folder) ?? []).map(asTarget);
 }
+
+const SYSTEM_PID = 4;
 
 const SESSION_SETUP_REFUSAL: Partial<Record<WindowsLogonFailureCause, SmbStatus>> = {
   'logon-type': 'STATUS_LOGON_TYPE_NOT_GRANTED',
@@ -144,8 +147,13 @@ export class SmbServerHandler {
     };
 
     const remoteActor = (tree: OpenTree): FileActor => ({
-      user: tree.user.includes('\\') ? tree.user : `${this.ctx.hostname.toUpperCase()}\\${tree.user}`, process: 'System',
+      user: tree.user.includes('\\') ? tree.user : `${this.ctx.hostname.toUpperCase()}\\${tree.user}`, process: 'System', pid: SYSTEM_PID,
     });
+
+    const refuseAccess = (tree: OpenTree, located: Located, right: AuditedRight): void => {
+      this.ctx.fs.noteRefusal(located.abs, right, remoteActor(tree));
+      denyAccess();
+    };
 
     const openWritableTree = (parsed: Record<string, unknown>): OpenTree | null => {
       const tree = openTree(parsed);
@@ -270,6 +278,7 @@ export class SmbServerHandler {
           if (encryptionDemanded && !encryptable && setting('RejectUnencryptedAccess', true)) { denyAccess(); return; }
           const treeId = nextTreeId++;
           trees.set(treeId, { shareName: share.name });
+          this.ctx.shareConnected?.(share.name, share.path, user, clientIp, clientPort);
           if (sessionId !== null) {
             this.ctx.sessions.addShare(sessionId, share.name);
             this.ctx.sessions.recordOpen(sessionId);
@@ -327,10 +336,10 @@ export class SmbServerHandler {
           const located = locate(tree, parsed.path); if (!located) return;
           const entry = existing(located); if (!entry) return;
           if (entry.type === 'directory') { refuse('STATUS_FILE_IS_A_DIRECTORY'); return; }
-          if (!this.ctx.fs.checkAccess(located.abs, tree.user, tree.groups, 'read', tree.denyOnly)) { denyAccess(); return; }
-          const infected = this.ctx.fs.actingAs(remoteActor(tree), () => this.ctx.fs.openRefusal(located.abs));
-          if (infected !== null) { refuse('STATUS_VIRUS_INFECTED'); return; }
-          reply({ ok: true, content: entry.content });
+          if (!this.ctx.fs.checkAccess(located.abs, tree.user, tree.groups, 'read', tree.denyOnly)) { refuseAccess(tree, located, 'read'); return; }
+          const opened = this.ctx.fs.actingAs(remoteActor(tree), () => this.ctx.fs.readFile(located.abs));
+          if (!opened.ok) { refuse('STATUS_VIRUS_INFECTED'); return; }
+          reply({ ok: true, content: opened.content });
           break;
         }
 
@@ -341,7 +350,7 @@ export class SmbServerHandler {
           const current = this.ctx.fs.resolve(located.abs);
           if (current) {
             if (current.type === 'directory') { refuse('STATUS_FILE_IS_A_DIRECTORY'); return; }
-            if (current.attributes.has('readonly') || !mayWrite(tree, located.abs)) { denyAccess(); return; }
+            if (current.attributes.has('readonly') || !mayWrite(tree, located.abs)) { refuseAccess(tree, located, 'write'); return; }
           } else {
             if (!parentDirectory(located)) return;
             if (!mayWrite(tree, located.parent)) { denyAccess(); return; }
@@ -361,8 +370,8 @@ export class SmbServerHandler {
           const located = locate(tree, parsed.path); if (!located) return;
           const entry = existing(located); if (!entry) return;
           if (entry.type !== 'directory') { refuse('STATUS_NOT_A_DIRECTORY'); return; }
-          if (!this.ctx.fs.checkAccess(located.abs, tree.user, tree.groups, 'read', tree.denyOnly)) { denyAccess(); return; }
-          reply({ ok: true, entries: this.ctx.fs.listDirectory(located.abs).map(({ name, entry: child }) => nodeOf(name, child)) });
+          if (!this.ctx.fs.checkAccess(located.abs, tree.user, tree.groups, 'read', tree.denyOnly)) { refuseAccess(tree, located, 'read'); return; }
+          reply({ ok: true, entries: this.ctx.fs.actingAs(remoteActor(tree), () => this.ctx.fs.enumerateDirectory(located.abs)).map(({ name, entry: child }) => nodeOf(name, child)) });
           break;
         }
 
@@ -394,9 +403,9 @@ export class SmbServerHandler {
           if (located.root) { refuse('STATUS_FILE_IS_A_DIRECTORY'); return; }
           const entry = existing(located); if (!entry) return;
           if (entry.type === 'directory') { refuse('STATUS_FILE_IS_A_DIRECTORY'); return; }
-          if (!mayWrite(tree, located.parent) && !mayWrite(tree, located.abs)) { denyAccess(); return; }
+          if (!mayWrite(tree, located.parent) && !mayWrite(tree, located.abs)) { refuseAccess(tree, located, 'delete'); return; }
           if (entry.attributes.has('readonly')) { refuse('STATUS_CANNOT_DELETE'); return; }
-          const result = this.ctx.fs.deleteFile(located.abs);
+          const result = this.ctx.fs.actingAs(remoteActor(tree), () => this.ctx.fs.deleteFile(located.abs));
           if (!result.ok) { refuse('STATUS_INVALID_PARAMETER', result.error); return; }
           reply({ ok: true });
           break;
@@ -408,10 +417,10 @@ export class SmbServerHandler {
           if (located.root) { denyAccess(); return; }
           const entry = existing(located); if (!entry) return;
           if (entry.type !== 'directory') { refuse('STATUS_NOT_A_DIRECTORY'); return; }
-          if (!mayWrite(tree, located.parent) && !mayWrite(tree, located.abs)) { denyAccess(); return; }
+          if (!mayWrite(tree, located.parent) && !mayWrite(tree, located.abs)) { refuseAccess(tree, located, 'delete'); return; }
           if (entry.children.size > 0) { refuse('STATUS_DIRECTORY_NOT_EMPTY'); return; }
           if (this.ctx.fs.isDirectoryInUse(located.abs)) { refuse('STATUS_SHARING_VIOLATION'); return; }
-          const result = this.ctx.fs.rmdir(located.abs);
+          const result = this.ctx.fs.actingAs(remoteActor(tree), () => this.ctx.fs.rmdir(located.abs));
           if (!result.ok) { refuse('STATUS_INVALID_PARAMETER', result.error); return; }
           reply({ ok: true });
           break;
@@ -431,13 +440,13 @@ export class SmbServerHandler {
           if (replaces && (occupant.type === 'directory' || entry.type === 'directory' || occupant.attributes.has('readonly'))) { denyAccess(); return; }
           const into = `${source.abs.toLowerCase()}\\`;
           if (entry.type === 'directory' && `${destination.abs.toLowerCase()}\\`.startsWith(into)) { refuse('STATUS_INVALID_PARAMETER'); return; }
-          if (!mayWrite(tree, source.parent) || !mayWrite(tree, destination.parent)) { denyAccess(); return; }
+          if (!mayWrite(tree, source.parent) || !mayWrite(tree, destination.parent)) { refuseAccess(tree, source, 'delete'); return; }
           if (entry.type === 'directory' && this.ctx.fs.isDirectoryInUse(source.abs)) { refuse('STATUS_SHARING_VIOLATION'); return; }
-          if (replaces) this.ctx.fs.deleteFile(destination.abs);
+          if (replaces) this.ctx.fs.actingAs(remoteActor(tree), () => this.ctx.fs.deleteFile(destination.abs));
           const leaf = destination.abs.slice(destination.abs.lastIndexOf('\\') + 1);
-          const result = occupant === entry
+          const result = this.ctx.fs.actingAs(remoteActor(tree), () => (occupant === entry
             ? this.ctx.fs.renameEntry(source.abs, leaf)
-            : this.ctx.fs.moveFile(source.abs, destination.abs);
+            : this.ctx.fs.moveFile(source.abs, destination.abs)));
           if (!result.ok) { refuse('STATUS_INVALID_PARAMETER', result.error); return; }
           reply({ ok: true });
           break;

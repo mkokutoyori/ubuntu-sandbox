@@ -126,20 +126,10 @@ function buildSecurityLog(next: () => number): EventLogEntry[] {
   return [
     entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4624, 'An account was successfully logged on.'),
     entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4624, 'An account was successfully logged on.'),
-    entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4648, 'A logon was attempted using explicit credentials.'),
     entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4672,
       'Special privileges assigned to new logon.',
       { SubjectUserName: 'SYSTEM', SubjectDomainName: 'NT AUTHORITY',
         PrivilegeList: BOOT_PRIVILEGE_LIST }),
-    // 4673 — un appel de service privilégié. Le noyau en émet au
-    // démarrage (l'ouverture de session du service local en fait un), et
-    // ce n'est pas une entrée de décor : c'est le même mécanisme que les
-    // 4624/4672 déjà présents ici.
-    entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4673,
-      'A privileged service was called.',
-      { SubjectUserName: 'SYSTEM', SubjectDomainName: 'NT AUTHORITY',
-        Service: 'Security', PrivilegeList: 'SeSecurityPrivilege',
-        ProcessName: 'C:\\Windows\\System32\\lsass.exe' }),
   ];
 }
 

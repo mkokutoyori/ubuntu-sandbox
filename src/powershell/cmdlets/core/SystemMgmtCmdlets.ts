@@ -124,9 +124,9 @@ export class RegisterScheduledTaskCmdlet implements ICmdlet {
 
   execute(ctx: CmdletContext): PSValue {
     const tasks = requireTasks(ctx);
-    const name = psValueToString(ctx.named['taskname'] ?? '');
+    const name = psValueToString(ctx.named['taskname'] ?? ctx.positional[0] ?? '');
     if (!name) { ctx.emitError('Register-ScheduledTask requires -TaskName'); return null; }
-    const taskPath = psValueToString(ctx.named['taskpath'] ?? '\\');
+    const taskPath = psValueToString(ctx.named['taskpath'] ?? ctx.positional[1] ?? '\\');
 
     const actionRaw = ctx.named['action'];
     const action = (Array.isArray(actionRaw) ? actionRaw[0] : actionRaw) as ScheduledTaskAction | undefined;

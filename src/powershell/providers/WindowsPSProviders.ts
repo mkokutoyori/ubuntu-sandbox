@@ -23,7 +23,7 @@ import { certificateThumbprint } from '@/network/pki/thumbprint';
 import type { DnsLookupFailure } from '@/network/devices/windows/dnsLookupFailure';
 import type { DhcpFailoverChanges, DhcpFailoverRequest } from '@/network/devices/windows/server/dhcp/WindowsDhcpServerRole';
 import { findWmiClass } from '@/network/devices/windows/WmiClasses';
-import { isAceInheritFlag } from '@/network/devices/windows/WindowsFileSystem';
+import { isAceInheritFlag, type WindowsFileSystem } from '@/network/devices/windows/WindowsFileSystem';
 import { CmdletRegistry } from '@/powershell/runtime/PSCmdletRegistry';
 import { RSAT_CAPABILITIES } from '@/powershell/cmdlets/core/rsatCapabilities';
 import { OPENSSH_CAPABILITIES, installOpenSsh, openSshCapabilityNamed, openSshInstalled, removeOpenSsh } from '@/network/devices/windows/openSshCapabilities';
@@ -218,7 +218,6 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
     const abs = this.abs(path);
     const r = this.fs().readFile(abs);
     if (!r.ok) throw dotNetIoError(abs, r.error);
-    this.pc.auditObjectAccess?.(abs, 'ReadData', '%%4416');
     return r.content ?? '';
   }
   tailFile(path: string, lines: number): string[] {
@@ -239,8 +238,9 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
     const r = this.fs().appendFile(abs, content);
     if (!r.ok) throw dotNetIoError(abs, r.error);
   }
-  listDir(path: string): DirEntry[] {
-    const entries = this.fs().listDirectory(this.abs(path));
+  listDir(path: string): DirEntry[] { return this.directoryEntries(this.fs().listDirectory(this.abs(path))); }
+  enumerateDir(path: string): DirEntry[] { return this.directoryEntries(this.fs().enumerateDirectory(this.abs(path))); }
+  private directoryEntries(entries: ReturnType<WindowsFileSystem['listDirectory']>): DirEntry[] {
     return entries.map(e => ({
       name: e.name,
       isDirectory: e.entry.type === 'directory',
@@ -267,9 +267,6 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
         : this.fs().rmdir(abs);
       if (!r.ok) throw r.error === undefined ? new Error(`Cannot remove ${path}`) : dotNetIoError(abs, r.error);
     } else {
-      // L'audit précède la suppression : après, il n'y a plus d'objet
-      // dont lire la SACL.
-      this.pc.auditObjectAccess?.(abs, 'Delete', '%%1537');
       const r = this.fs().deleteFile(abs);
       if (!r.ok) throw r.error === undefined ? new Error(`Cannot remove ${path}`) : dotNetIoError(abs, r.error);
     }
@@ -344,14 +341,12 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
     const e = this.fs().resolve(abs);
     if (!e || this.fs().isRemote(abs)) return false;
     const users = this.pc.getUserManager();
-    const previous = new Set(e.acl.map((ace) => JSON.stringify(ace)));
+    const previous = this.fs().effectiveDescriptorOf(abs);
     e.acl = aces.map((ace) => ({
       principal: users.qualifiedAccountName(ace.principal) ?? ace.principal, type: ace.type, permissions: [...ace.permissions],
       ...(ace.inherit && ace.inherit.length > 0 ? { inherit: ace.inherit.filter(isAceInheritFlag) } : {}),
     }));
-    for (const ace of e.acl) {
-      if (!previous.has(JSON.stringify(ace))) this.announceAclChange(abs, ace, true);
-    }
+    if (previous !== null) this.pc.announceDescriptorChange(abs, previous);
     return true;
   }
   setOwner(path: string, owner: string): boolean {
@@ -359,38 +354,19 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
   }
   addAce(path: string, ace: { principal: string; type: 'allow' | 'deny'; permissions: string[] }): boolean {
     const abs = this.abs(path);
-    const before = JSON.stringify(this.fs().getACL(abs));
+    const previous = this.fs().effectiveDescriptorOf(abs);
     const ok = this.fs().addACE(abs, { ...ace });
-    if (ok) this.announceAclChange(abs, ace, JSON.stringify(this.fs().getACL(abs)) !== before);
+    if (ok && previous !== null) this.pc.announceDescriptorChange(abs, previous);
     return ok;
   }
-  private announceAclChange(abs: string, ace: { principal: string; permissions: readonly string[] }, changed: boolean): void {
-    if (changed) this.pc.auditPermissionChange?.(abs, ace.principal, ace.permissions.join(', '));
-    this.pc.getBus().publish({
-      topic: 'windows.filesystem.acl-changed',
-      payload: {
-        deviceId: this.pc.id,
-        path: abs,
-        identity: ace.principal,
-        permissions: ace.permissions.join(', '),
-        changedBy: this.pc.getUserManager().currentUser,
-      },
-    });
-  }
   getAudit(path: string) {
-    return this.fs().getSacl(this.abs(path));
+    return this.fs().saclOf(this.abs(path));
   }
-  setAudit(path: string, rules: Array<{ principal: string; flags: Array<'success' | 'failure'>; permissions: string[] }>): boolean {
+  setAudit(path: string, rules: Parameters<WindowsFileSystem['setSacl']>[1]): boolean {
     const abs = this.abs(path);
-    const before = JSON.stringify(this.fs().getSacl(abs));
+    const previous = this.fs().effectiveDescriptorOf(abs);
     const ok = this.fs().setSacl(abs, rules);
-    // 4670 ne se déclenche que si le descripteur a *changé* : appliquer
-    // deux fois la même SACL ne modifie rien, et l'annoncer serait
-    // exactement le genre d'affirmation sans fondement qu'on traque.
-    if (ok && JSON.stringify(this.fs().getSacl(abs)) !== before) {
-      this.pc.auditPermissionChange?.(abs, rules.map((r) => r.principal).join(', '),
-        `SACL: ${rules.map((r) => r.permissions.join('/')).join(', ')}`);
-    }
+    if (ok && previous !== null) this.pc.announceDescriptorChange(abs, previous);
     return ok;
   }
   setAclProtected(path: string, isProtected: boolean, preserveInherited = false): boolean {
