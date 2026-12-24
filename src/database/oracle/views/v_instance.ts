@@ -58,7 +58,7 @@ registerView({
         'PRIMARY_INSTANCE',
         'NORMAL',                                                // ACTIVE_STATE
         'NO',
-        0, 'REGULAR', 'EE', null, getClusterForDevice(instance.getDeviceId()) ? 'RAC' : 'SINGLE INSTANCE',
+        0, 'REGULAR', 'EE', null, getClusterForDevice(instance.getDeviceId()) ? 'RAC' : 'SINGLE',
       ]]
     );
   },

@@ -35,6 +35,7 @@ export class ReactiveChannelPool implements IChannelPool {
   ) {}
 
   sidOf(channelId: string): number { return this._sessions.sidOf(channelId); }
+  automaticCount(): number { return this._sessions.automaticCount(); }
 
   allocate(alias?: string): Result<ChannelHandle, RmanError> {
     for (const cfg of this._configs) {

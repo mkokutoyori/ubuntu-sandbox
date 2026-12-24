@@ -197,15 +197,14 @@ export const JobBuilder = {
   /** BACKUP VALIDATE DATABASE — no piece written, no catalog change. */
   /** VALIDATE (12c+) — scope-aware validation without backup write. */
   validate(opts: {
-    scope: 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES' | 'PLUGGABLE';
+    scope: 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES';
     allFiles?: boolean;
-    pluggable?: string;
     skipReadOnly?: boolean;
     skipInaccessible?: boolean;
     skipOffline?: boolean;
     tablespace?: string;
     copyPath?: string;
-    fileNo?: number;
+    fileNos?: readonly number[];
     sectionSize?: number;
     blocks?: readonly number[];
     bsKey?: number;
@@ -222,21 +221,12 @@ export const JobBuilder = {
     if (opts.skipOffline) params.skipOffline = 'true';
     if (opts.allFiles) params.allFiles = 'true';
     if (opts.tablespace) params.tablespace = opts.tablespace.toUpperCase();
-    if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
+    if (opts.fileNos !== undefined) params.fileNo = opts.fileNos.join(',');
     if (opts.sectionSize !== undefined && opts.sectionSize > 0) params.sectionSize = String(opts.sectionSize);
     if (opts.blocks !== undefined) params.blocks = opts.blocks.join(',');
     if (opts.bsKey !== undefined)  params.bsKey  = String(opts.bsKey);
     if (opts.copyPath !== undefined) params.copyPath = opts.copyPath;
-    if (opts.flavor === 'BACKUP') {
-      return _make('BACKUP_DATABASE', opts.scope === 'CONTROLFILE' || opts.scope === 'SPFILE' ? [] : [
-        { name: 'start_validate', pct: 10, message: 'channel ORA_DISK_1: starting full datafile backup set' },
-        { name: 'validate_what', pct: 60, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
-      ], params);
-    }
-    return _make('VALIDATE', ['BACKUPSET', 'CONTROLFILE', 'SPFILE', 'COPY', 'CONTROLFILECOPY', 'ARCHIVELOG', 'RECOVERY_AREA', 'RECOVERY_FILES', 'PLUGGABLE'].includes(opts.scope) ? [] : [
-      { name: 'start_validate', pct: 10, message: 'channel ORA_DISK_1: starting validation of datafile' },
-      { name: 'validate_what',  pct: 60, message: 'channel ORA_DISK_1: specifying datafile(s) for validation' },
-    ], params);
+    return _make(opts.flavor === 'BACKUP' ? 'BACKUP_DATABASE' : 'VALIDATE', [], params);
   },
 
   validateArchivedLogsAsBackup(opts: { afterSequence?: number } = {}): RmanJob {
@@ -446,7 +436,7 @@ export const JobBuilder = {
     if (of.withoutLogs) params.withoutLogs = 'true';
     if (of.pieceKeys) params.pieceKeys = of.pieceKeys;
     if (of.logs) params.logs = of.logs;
-    if (of.emptyMessage) params.emptyMessage = of.emptyMessage;
+    if (of.emptyMessage !== undefined) params.emptyMessage = of.emptyMessage;
     return _make('CROSSCHECK', [], params);
   },
 
@@ -477,10 +467,10 @@ export const JobBuilder = {
    * deleteObsolete with an explicit set of bsKeys to delete. Callers
    * (DeleteCommand) compute the list via the active IRetentionPolicy.
    */
-  deleteObsolete(setKeys: number[] = [], emptyMessage?: string, mode: { retention?: boolean; requireKeys?: boolean; policyDescription?: string; listing?: ReadonlyArray<string>; preview?: boolean; expired?: boolean; silentListing?: boolean; logRecids?: ReadonlyArray<number>; uncatalog?: boolean } = {}): RmanJob {
+  deleteObsolete(setKeys: number[] = [], emptyMessage?: string, mode: { retention?: boolean; pieceKeys?: ReadonlyArray<number>; policyDescription?: string; listing?: ReadonlyArray<string>; preview?: boolean; expired?: boolean; silentListing?: boolean; logRecids?: ReadonlyArray<number>; uncatalog?: boolean } = {}): RmanJob {
     const params: Record<string, string> = { setKeys: setKeys.join(',') };
     if (emptyMessage) params.emptyMessage = emptyMessage;
-    if (mode.requireKeys) params.requireKeys = 'true';
+    if (mode.pieceKeys !== undefined && mode.pieceKeys.length > 0) params.pieceKeys = mode.pieceKeys.join(',');
     if (mode.preview) params.preview = 'true';
     if (mode.expired) params.expired = 'true';
     if (mode.uncatalog) params.uncatalog = 'true';

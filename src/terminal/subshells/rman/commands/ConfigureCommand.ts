@@ -21,17 +21,16 @@
 
 import { parseDeletionRule } from '../policy/archivedLogDeletionPolicy';
 import { ok, err, type Result } from '../core/Result';
-import { configureSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { RedundancyPolicy } from '../policy/RedundancyPolicy';
 import { RecoveryWindowPolicy } from '../policy/RecoveryWindowPolicy';
 import { NonePolicy } from '../policy/NonePolicy';
-import { COMPRESSION_ALGORITHMS, type ConfigDelta, type RmanConfig } from '../session/RmanConfig';
+import { COMPRESSION_ALGORITHMS, DEFAULT_OUTPUT_KEPT_DAYS, type ConfigDelta, type RmanConfig } from '../session/RmanConfig';
 import { ORACLE_CONFIG, ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { unknownTargetFailure } from '../core/unknownTarget';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
-import { configurationLines, DEFAULT_MARK, recordKey, type ConfiguredScope } from '../core/configurationLines';
+import { TAPE, configurationLines, DEFAULT_MARK, recordKey, type ConfiguredScope } from '../core/configurationLines';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
 
 const SET_SCOPES: ReadonlyArray<readonly [RegExp, ConfiguredScope]> = [
@@ -47,26 +46,33 @@ const SET_SCOPES: ReadonlyArray<readonly [RegExp, ConfiguredScope]> = [
   [/^ENCRYPTION FOR DATABASE\b/, 'ENCRYPTION_FOR_DATABASE'],
   [/^ENCRYPTION ALGORITHM\b/, 'ENCRYPTION_ALGORITHM'],
   [/^COMPRESSION ALGORITHM\b/, 'COMPRESSION_ALGORITHM'],
+  [/^RMAN OUTPUT\b/, 'RMAN_OUTPUT'],
   [/^ARCHIVELOG DELETION POLICY\b/, 'ARCHIVELOG_DELETION_POLICY'],
   [/^SNAPSHOT CONTROLFILE NAME\b/, 'SNAPSHOT_CONTROLFILE'],
   [/^AUXNAME\b/, 'AUXNAME'],
   [/^DB_UNIQUE_NAME\b/, 'DB_UNIQUE_NAME'],
 ];
 
+const selectorOf = (device: string): string => (device.toUpperCase() === 'SBT' ? TAPE : '');
+
 const RESETS: ReadonlyArray<readonly [RegExp, (cfg: RmanConfig) => ConfigDelta, string?]> = [
   [/^RETENTION POLICY CLEAR$/, cfg => cfg.setRetentionPolicy(new RedundancyPolicy(1))],
   [/^BACKUP OPTIMIZATION CLEAR$/, cfg => cfg.setBackupOptimization(false)],
   [/^DEFAULT DEVICE TYPE CLEAR$/, cfg => cfg.setDefaultDeviceType('DISK')],
-  [/^CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE (?:DISK|SBT) CLEAR$/, cfg => cfg.setControlfileAutobackupFormat('%F')],
+  [/^CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK CLEAR$/, cfg => cfg.setControlfileAutobackupFormat('%F')],
+  [/^CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE SBT CLEAR$/, cfg => cfg.setTapeSetting('autobackupFormat', '%F'), TAPE],
   [/^CONTROLFILE AUTOBACKUP CLEAR$/, cfg => cfg.setControlfileAutobackup(cfg.snapshot().controlfileAutobackupDefault)],
-  [/^DEVICE TYPE SBT CLEAR$/, cfg => cfg.setTapeDevice(null), 'SBT_TAPE'],
+  [/^DEVICE TYPE SBT CLEAR$/, cfg => cfg.setTapeDevice(null), TAPE],
   [/^DEVICE TYPE DISK CLEAR$/, cfg => { cfg.setDefaultBackupType('BACKUPSET'); cfg.setBackupTypeFirst(false); return cfg.setDeviceParallelism(1); }, 'DISK'],
-  [/^DATAFILE BACKUP COPIES FOR DEVICE TYPE (?:DISK|SBT) CLEAR$/, cfg => cfg.setDatafileBackupCopies(1)],
-  [/^ARCHIVELOG BACKUP COPIES FOR DEVICE TYPE (?:DISK|SBT) CLEAR$/, cfg => cfg.setArchivelogBackupCopies(1)],
+  [/^DATAFILE BACKUP COPIES FOR DEVICE TYPE DISK CLEAR$/, cfg => cfg.setDatafileBackupCopies(1)],
+  [/^DATAFILE BACKUP COPIES FOR DEVICE TYPE SBT CLEAR$/, cfg => cfg.setTapeSetting('datafileBackupCopies', 1), TAPE],
+  [/^ARCHIVELOG BACKUP COPIES FOR DEVICE TYPE DISK CLEAR$/, cfg => cfg.setArchivelogBackupCopies(1)],
+  [/^ARCHIVELOG BACKUP COPIES FOR DEVICE TYPE SBT CLEAR$/, cfg => cfg.setTapeSetting('archivelogBackupCopies', 1), TAPE],
   [/^MAXSETSIZE CLEAR$/, cfg => cfg.setMaxSetSize('UNLIMITED')],
   [/^ENCRYPTION FOR DATABASE CLEAR$/, cfg => cfg.setEncryptionForDatabase(false)],
   [/^ENCRYPTION ALGORITHM CLEAR$/, cfg => cfg.setEncryptionAlgorithm('AES128')],
   [/^COMPRESSION ALGORITHM CLEAR$/, cfg => cfg.setCompressionAlgorithm('BASIC')],
+  [/^RMAN OUTPUT CLEAR$/, cfg => cfg.setOutputKeptDays(DEFAULT_OUTPUT_KEPT_DAYS)],
   [/^ARCHIVELOG DELETION POLICY CLEAR$/, cfg => cfg.setArchivelogDeletionPolicy('NONE')],
   [/^SNAPSHOT CONTROLFILE NAME CLEAR$/, cfg => cfg.setSnapshotControlfile(undefined)],
 ];
@@ -129,7 +135,10 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     if (upper === 'CONTROLFILE AUTOBACKUP OFF') delta = cfg.setControlfileAutobackup(false);
     const mCfFmt = text.match(/^CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE (DISK|SBT) TO '([^']+)'$/i);
     if (mCfFmt && !mCfFmt[2].includes('%F')) return failure(rmanMessage(RMAN_ERRORS.RMAN_06492, mCfFmt[2]));
-    if (mCfFmt) delta = cfg.setControlfileAutobackupFormat(mCfFmt[2]);
+    if (mCfFmt) {
+      selector = selectorOf(mCfFmt[1]);
+      delta = selector === TAPE ? cfg.setTapeSetting('autobackupFormat', mCfFmt[2]) : cfg.setControlfileAutobackupFormat(mCfFmt[2]);
+    }
     // DEVICE TYPE PARALLELISM ───────────────────────────────────────
     const mPar = upper.match(/^DEVICE TYPE DISK(?: PARALLELISM (\d+))?(?: BACKUP TYPE TO (BACKUPSET|COMPRESSED BACKUPSET|COPY))?(?: PARALLELISM (\d+))?$/);
     if (mPar && (mPar[1] !== undefined || mPar[2] !== undefined || mPar[3] !== undefined) && !(mPar[1] !== undefined && mPar[3] !== undefined)) {
@@ -147,24 +156,26 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
       const requested = mTape[1] ?? mTape[3];
       const n = requested === undefined ? (kept?.parallelism ?? 1) : parseInt(requested, 10);
       if (n < 1 || n > 254) return failure(rmanMessage(RMAN_ERRORS.RMAN_06475, n));
-      selector = 'SBT_TAPE';
+      selector = TAPE;
       delta = cfg.setTapeDevice({ parallelism: n, backupType: (mTape[2] as 'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY' | undefined) ?? kept?.backupType ?? 'BACKUPSET', backupTypeFirst: mTape[1] === undefined && mTape[2] !== undefined });
     }
     const mChannel = text.match(/^CHANNEL(?:\s+(\d+))?\s+DEVICE TYPE\s+(DISK|SBT)\b\s*(.*)$/i);
     if (mChannel) {
-      selector = mChannel[1] ?? '';
+      const number = mChannel[1] ?? '';
+      const onTape = selectorOf(mChannel[2]) === TAPE;
+      selector = [selectorOf(mChannel[2]), number].filter(part => part !== '').join(' ');
       const rest = mChannel[3].trim();
       const format = rest.match(/\bFORMAT\s+'([^']+)'/i);
       if (/^CLEAR$/i.test(rest)) {
-        const previous = before.filter(entry => entry.scope === 'CHANNEL' && (selector === '' ? entry.text.startsWith('CONFIGURE CHANNEL DEVICE') : entry.text.startsWith(`CONFIGURE CHANNEL ${selector} DEVICE`)));
-        delta = cfg.clearChannel(selector);
+        const previous = before.filter(entry => entry.record === recordKey('CHANNEL', selector));
+        delta = onTape ? cfg.setTapeChannelOptions(number, undefined) : cfg.clearChannel(number);
         cfg.eraseRecord(recordKey('CHANNEL', selector));
         notes = [...previous.flatMap(entry => ['old RMAN configuration parameters:', plain(entry.text)]), 'old RMAN configuration parameters are successfully deleted'];
       }
       else {
-        if (format && selector === '') cfg.setChannelFormat(format[1]);
-        const kept = (selector === '' && format ? rest.replace(format[0], '') : rest).replace(/\s+/g, ' ').trim().replace(/'[^']*'|[A-Za-z_]+/g, word => word.startsWith("'") ? word : word.toUpperCase());
-        delta = cfg.setChannelOptions(selector, kept);
+        if (!onTape && number === '') cfg.setChannelFormat(format?.[1]);
+        const kept = (!onTape && number === '' && format ? rest.replace(format[0], '') : rest).replace(/\s+/g, ' ').trim().replace(/'[^']*'|[A-Za-z_]+/g, word => word.startsWith("'") ? word : word.toUpperCase());
+        delta = onTape ? cfg.setTapeChannelOptions(number, kept) : cfg.setChannelOptions(number, kept);
       }
     }
     // BACKUP COPIES ────────────────────────────────────────────────
@@ -172,13 +183,20 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     if (mDfC) {
       const n = parseInt(mDfC[2], 10);
       if (n < 1 || n > 4) return failure(rmanMessage(RMAN_ERRORS.RMAN_06411, n));
-      delta = cfg.setDatafileBackupCopies(n);
+      selector = selectorOf(mDfC[1]);
+      delta = selector === TAPE ? cfg.setTapeSetting('datafileBackupCopies', n) : cfg.setDatafileBackupCopies(n);
     }
     const mArC = upper.match(/^ARCHIVELOG BACKUP COPIES FOR DEVICE TYPE (DISK|SBT) TO (\d+)$/);
     if (mArC) {
       const n = parseInt(mArC[2], 10);
       if (n < 1 || n > 4) return failure(rmanMessage(RMAN_ERRORS.RMAN_06411, n));
-      delta = cfg.setArchivelogBackupCopies(n);
+      selector = selectorOf(mArC[1]);
+      delta = selector === TAPE ? cfg.setTapeSetting('archivelogBackupCopies', n) : cfg.setArchivelogBackupCopies(n);
+    }
+    const keptDays = /^RMAN OUTPUT TO KEEP FOR (\d+) DAYS$/.exec(upper)?.[1];
+    if (keptDays !== undefined) {
+      delta = cfg.setOutputKeptDays(Number(keptDays));
+      cmdCtx.ctx.expireRmanOutput?.(Number(keptDays));
     }
     // ARCHIVELOG DELETION POLICY ────────────────────────────────────
     if (upper === 'ARCHIVELOG DELETION POLICY TO NONE')
@@ -259,7 +277,7 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     if (upper === 'ENCRYPTION FOR DATABASE OFF') delta = cfg.setEncryptionForDatabase(false);
 
     if (!delta) {
-      return err(configureSyntaxError(`CONFIGURE ${text}`) ?? unknownWordSyntaxError(`CONFIGURE ${text}`) ?? rmanFailure(RMAN_ERRORS.RMAN_01009_CONFIGURE_CLAUSE, text));
+      return err(rmanFailure(RMAN_ERRORS.RMAN_01009_CONFIGURE_CLAUSE, text));
     }
 
     cmdCtx.bus.emit({

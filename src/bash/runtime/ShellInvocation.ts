@@ -289,7 +289,7 @@ export interface ShellStartup {
   readonly warning: string;
 }
 
-const BASH_DEFAULT_PATH = '/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin:/bin:/sbin:.';
+export const BASH_DEFAULT_PATH = '/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin:/bin:/sbin:.';
 const DASH_DEFAULT_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
 const SHELL_LEVEL_LIMIT = 1000;
 const LEGAL_NUMBER = /^[ \t\n\v\f\r]*[-+]?\d+[ \t]*$/;

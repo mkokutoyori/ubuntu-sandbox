@@ -123,7 +123,7 @@ export const RMAN_ERRORS = {
   RMAN_07553: 'RMAN-07553: warning: RECOVERY WINDOW is more than CONTROL_FILE_RECORD_KEEP_TIME',
   RMAN_06749: 'RMAN-06749: restore point %s does not exist.',
   RMAN_06543: 'RMAN-06543: duplicate or conflicting LIST options: %s and %s',
-  RMAN_07546: 'RMAN-07546: no preplugin container set',
+  RMAN_07537: 'RMAN-07537: command only allowed in a container database',
   RMAN_06142: 'RMAN-06142: DEVICE TYPE cannot be specified with this command',
   RMAN_05037: 'RMAN-05037: FOR DB_UNIQUE_NAME option cannot be used in nocatalog mode',
   RMAN_20240: 'RMAN-20240: archived log not found in the repository',
@@ -155,6 +155,12 @@ export const RMAN_ERRORS = {
   RMAN_06092: 'RMAN-06092: error while looking up backup piece',
   RMAN_20242: 'RMAN-20242: specification does not match any archived log in the repository',
   RMAN_06159: 'RMAN-06159: error while looking up backup set',
+  RMAN_06168: 'RMAN-06168: no backup pieces with this tag found: %s',
+  RMAN_06160: 'RMAN-06160: no backup pieces found for backup set key: %s',
+  RMAN_06478: "RMAN-06478: warning: datafile copy '%s' cannot be found on disk",
+  RMAN_06479: "RMAN-06479: warning: control file copy '%s' cannot be found on disk",
+  RMAN_06480: "RMAN-06480: warning: archived log '%s' cannot be found on disk",
+  RMAN_06481: "RMAN-06481: warning: backup piece '%s' cannot be found on the storage medium",
   RMAN_06207: 'RMAN-06207: warning: %s objects could not be deleted for %s channel(s) due',
   RMAN_06208: 'RMAN-06208:          to mismatched status.  Use CROSSCHECK command to fix status',
   RMAN_06210: 'RMAN-06210: List of Mismatched objects',
@@ -195,13 +201,15 @@ export const RMAN_ERRORS = {
   RMAN_20230: 'RMAN-20230: datafile copy not found in the repository',
   RMAN_20220: 'RMAN-20220: control file copy not found in the repository',
   RMAN_06090: 'RMAN-06090: error while looking up control file copy: %s',
-  RMAN_06539: 'RMAN-06539: invalid time specified in KEEP UNTIL clause',
   RMAN_06141: 'RMAN-06141: cannot specify ARCHIVELOG LIKE option with RESTORE',
   RMAN_06027: 'RMAN-06027: no archived logs found that match specification',
   RMAN_06763: 'RMAN-06763: specified encryption algorithm not supported',
   RMAN_06806: "RMAN-06806: compression algorithm '%s' of release %s not found",
   RMAN_06492: 'RMAN-06492: control file AUTOBACKUP format "%s" must specify a "%F" format specifier',
+  RMAN_06184: 'RMAN-06184: duplicate object in backup specifier: %s',
   RMAN_06183: 'RMAN-06183: datafile or datafile copy %s (file number %s) larger than MAXSETSIZE',
+  RMAN_06471: 'RMAN-06471: no configuration found to allocate channels for SBT_TAPE',
+  RMAN_06536: 'RMAN-06536: BACKED UP ... TIMES option is supported only for archived logs',
   RMAN_06535: 'RMAN-06535: LIST COPY OF SPFILE is not supported',
   RMAN_06603: 'RMAN-06603: TO DESTINATION option must be specified with RECOVERY AREA, RECOVERY FILES or DB_RECOVERY_FILE_DEST on disk device',
   RMAN_06917: 'RMAN-06917: skipping backup sets; RECOVERY FILES, RECOVERY AREA or DB_RECOVERY_FILE_DEST option cannot validate backup set',
@@ -239,12 +247,6 @@ export const RMAN_ERRORS = {
 
 export type RmanErrorKey = keyof typeof RMAN_ERRORS;
 
-export const RMAN_LIST_KEYWORDS = 'all, archivelog, backed, backuppiece, backupset, backup, blocking, completed, connected_users, controlfilecopy, copy, datafilecopy, db_unique_name, device, expired, foreign, global, guid, incarnation, like, proxy, preplugin, raftlog, recoverable, restore, script, tag, waiting';
-
-export const RMAN_TOP_LEVEL_KEYWORDS = 'advise, allocate, alter, analyze, associate statistics, audit, backup, begin, @, call, catalog, change, comment, commit, configure, connect, convert, copy, create, create catalog, create global, create or replace global, create or replace script, create script, crosscheck, declare, delete, delete from, describe, describe catalog, disassociate statistics, drop, drop catalog, drop database, duplicate, exit, explain plan, flashback, flashback table, grant, grant catalog, grant register, host, import, insert, list, lock, merge, mount, noaudit, open, print, purge, quit, recover, register, release';
-
-export const RMAN_SCRIPT_BODY_KEYWORDS = 'allocate, alter, analyze, associate statistics, audit, backup, begin, @, call, catalog, change, comment, commit, configure, convert, copy, create, crosscheck, declare, delete, delete from, describe, describe catalog, disassociate statistics, drop, drop database, duplicate, execute, explain plan, flashback, flashback table, grant, host, insert, lock, merge, mount, noaudit, open, purge, recover, release, rename, report, reset, restore, resync, revoke, rollback, savepoint, select, send, set, set constraint, set role, set transaction, show, shutdown, sql, startup, switch, transport, truncate, ';
-
 export const RMAN_ERROR_STACK_HEADER: readonly string[] = [
   RMAN_ERRORS.RMAN_00571,
   RMAN_ERRORS.RMAN_00569,
@@ -253,19 +255,19 @@ export const RMAN_ERROR_STACK_HEADER: readonly string[] = [
 
 export const RMAN_CURRENT_LOG_ARCHIVED = 'current log archived';
 
-const CROSSCHECK_COUNT = /^Crosschecked \d+ objects$/;
-const ECHO_SETTING = /^echo set (?:on|off)$/;
+const OBJECT_TALLY = /^(?:Crosschecked|Deleted|Changed|Uncataloged) \d+ .*objects\b/;
+const LAST_LISTED_ROW = /^(?: {8}(?:Name|Tag): |RMAN-06214: )/;
 
 export function closesWithABlank(line: string | undefined): boolean {
-  return line !== undefined && CROSSCHECK_COUNT.test(line);
+  return line !== undefined && (OBJECT_TALLY.test(line) || LAST_LISTED_ROW.test(line));
 }
 
 export function opensWithABlank(lines: readonly string[]): boolean {
   const printed = lines.filter(line => line !== '');
-  return printed[1] === RMAN_CURRENT_LOG_ARCHIVED || ECHO_SETTING.test(printed[0] ?? '');
+  return printed[1] === RMAN_CURRENT_LOG_ARCHIVED;
 }
 export function printsABlankFirst(lines: readonly string[]): boolean {
-  return /^List of (?:Backup Sets|Backups|Database Incarnations)$/.test(lines.find(line => line !== '') ?? '') || sqlAnswerOpensWithABlank(lines);
+  return /^List of (?:Backup Sets|Backups|Backup Pieces|Datafile Backups|Database Incarnations)$/.test(lines.find(line => line !== '') ?? '') || sqlAnswerOpensWithABlank(lines);
 }
 
 export function sqlAnswerOpensWithABlank(lines: readonly string[]): boolean {
@@ -282,6 +284,7 @@ export const RMAN_REPAIR_PROMPT = 'Do you really want to execute the above repai
 export const RMAN_OPEN_PROMPT = 'Do you want to open the database (enter YES or NO)? ';
 export const RMAN_CHANGE_FAILURE_PROMPT = 'Do you really want to change the above failures (enter YES or NO)? ';
 export const RMAN_UNREGISTER_CONFIRMATION_PROMPT = 'Do you really want to unregister the database (enter YES or NO)? ';
+export const RMAN_NO_RESPONSE = 'Error occurred getting response - assuming NO response';
 export const RMAN_INVALID_RESPONSE = '"%s" is an invalid response - please re-enter.';
 
 type ConnectedInstanceState = 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN' | undefined;
