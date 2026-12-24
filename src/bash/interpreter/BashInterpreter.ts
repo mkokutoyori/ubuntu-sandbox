@@ -1706,11 +1706,11 @@ export class BashInterpreter {
     return tail.unconditional || (node.redirections.length === 0 && !this.env.listTraps().some(([signal]) => !TRAPS_KEEPING_EXEC_IN_PLACE.has(signal)));
   }
 
-  private flushOutSubs(): void {
+  private *flushOutSubs(): Effects<void> {
     if (this.pendingOutSubs.length === 0) return;
     const pending = this.pendingOutSubs.splice(0);
     for (const sub of pending) {
-      this.log.write(1, this.executeSubcommand(`${sub.command} < ${sub.path}`));
+      this.log.write(1, yield* this.subcommandG(`${sub.command} < ${sub.path}`));
     }
   }
 
@@ -1895,7 +1895,7 @@ export class BashInterpreter {
       this.announceBackground(backgroundedPid);
     }
 
-    this.flushOutSubs();
+    yield* this.flushOutSubs();
 
     // ERR honours the same guarded-context gate as `set -e`.
     if (this.errexitSuppress === 0 && this.env.lastExitCode !== 0) {
