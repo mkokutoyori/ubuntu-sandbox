@@ -465,6 +465,7 @@ import { rscryutilHost } from './syslog/LinuxRscryutilHost';
 import { runRscryutil } from './syslog/RscryutilTool';
 import { journalctlHost } from './journal/LinuxJournalctlHost';
 import { runJournalctl, showJournalByUnit } from './journal/JournalctlTool';
+import type { OutputMode } from './journal/JournalOutput';
 import { runLoginctlOn, type LoginctlSessionAction } from './logind/LinuxLogindPlatform';
 import type { ToolOutput } from './kerberos/Krb5ToolOutput';
 import { commandResultOf } from './commands/ToolOutputShape';
@@ -2657,10 +2658,14 @@ export class LinuxCommandExecutor {
       open: (file) => {
         const holder = this.rsyslogProcess();
         const descriptor = holder?.addOpenFile(file.path, 'a', file.description);
+        const reveal = (): void => { if (holder !== undefined && this.materializedProcPids.has(holder.pid)) this.materializeProcFd(holder.pid); };
+        reveal();
         return {
           descriptor,
           close: () => {
-            if (descriptor !== undefined) holder?.closeOpenFile(descriptor);
+            if (descriptor === undefined) return;
+            holder?.closeOpenFile(descriptor);
+            reveal();
           },
         };
       },
@@ -5263,14 +5268,18 @@ export class LinuxCommandExecutor {
     return { output: '', stderr: told.join('\n'), exitCode: 0 };
   }
 
+  unitJournal(
+    unit: string, notBefore: { readonly realtimeUsec: number; readonly journalMark?: number } | undefined, lines: number, mode: OutputMode = 'short',
+    onTerminal = false, palette: SystemdPalette = this.systemdPalette(),
+  ): string {
+    const since = notBefore === undefined ? { monotonicUsec: 0 } : { monotonicUsec: this.logMgr.journald.monotonicAt(notBefore.realtimeUsec), seqnum: notBefore.journalMark };
+    return showJournalByUnit(journalctlHost(this, onTerminal, palette), unit, since, lines, mode);
+  }
+
   private systemctl(args: string[], onTerminal: boolean, palette: SystemdPalette): SysCtlResult {
     const restartsAuditd = args[0] === 'restart' && (args[1] ?? '').replace(/\.service$/, '') === 'auditd';
     if (restartsAuditd) this.auditRules.deleteAll();
-    const out = this.runSystemctl(args, () => cmdSystemctl(args, this.serviceMgr, palette.normal !== '', (unitId, notBefore) => showJournalByUnit(
-      journalctlHost(this, onTerminal, palette), unitId,
-      notBefore === undefined ? { monotonicUsec: 0 } : { monotonicUsec: this.logMgr.journald.monotonicAt(notBefore.realtimeUsec), seqnum: notBefore.journalMark },
-      10,
-    )));
+    const out = this.runSystemctl(args, () => cmdSystemctl(args, this.serviceMgr, palette.normal !== '', (unitId, notBefore) => this.unitJournal(unitId, notBefore, 10, 'short', onTerminal, palette)));
     const warning = restartsAuditd && out.exitCode === 0 ? this.auditdRulesetWarning() : '';
     return warning ? { output: warning, exitCode: 0 } : out;
   }

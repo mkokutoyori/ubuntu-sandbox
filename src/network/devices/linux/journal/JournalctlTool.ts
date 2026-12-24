@@ -481,7 +481,7 @@ function isBefore(record: JournalRecord, notBefore: JournalNotBefore): boolean {
   return notBefore.seqnum !== undefined && record.seqnum < notBefore.seqnum;
 }
 
-export function showJournalByUnit(host: JournalctlHost, unit: string, notBefore: JournalNotBefore, howMany: number): string {
+export function showJournalByUnit(host: JournalctlHost, unit: string, notBefore: JournalNotBefore, howMany: number, mode: OutputMode = 'short'): string {
   if (howMany <= 0 || !host.canReadJournal()) return '';
   const matches = new JournalMatches();
   addUnitMatches(matches, unit);
@@ -502,7 +502,7 @@ export function showJournalByUnit(host: JournalctlHost, unit: string, notBefore:
     const record = reader.current() as JournalRecord;
     if (isBefore(record, notBefore)) continue;
     if (chunks.length === 0) chunks.push('\n');
-    showJournalEntry(sink, record, 'short', flags, null, state, context);
+    showJournalEntry(sink, record, mode, flags, null, state, context);
   }
   return chunks.join('');
 }

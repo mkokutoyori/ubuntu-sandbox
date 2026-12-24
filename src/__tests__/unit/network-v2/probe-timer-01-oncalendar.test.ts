@@ -133,7 +133,7 @@ describe('Scénario 4 — les huit timers d\'usine', () => {
     expect(out).toContain('10 timers listed.');
     for (const u of ['anacron.timer', 'apt-daily.timer', 'apt-daily-upgrade.timer', 'fstrim.timer',
       'motd-news.timer', 'e2scrub_all.timer', 'systemd-tmpfiles-clean.timer', 'logrotate.timer',
-      'update-notifier-download.timer', 'update-notifier-motd.timer']) {
+      'dpkg-db-backup.timer', 'man-db.timer']) {
       expect(out).toContain(u);
     }
   });

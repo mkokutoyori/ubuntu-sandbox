@@ -15,15 +15,14 @@ export interface TableColumn {
   readonly align: 'left' | 'right';
 }
 
-const ERSATZ_DASH = '-';
 
 function cellText(cell: TableCell): string {
   switch (cell.kind) {
-    case 'string': return cell.value === null || cell.value === '' ? ERSATZ_DASH : cell.value;
+    case 'string': return cell.value === null || cell.value === '' ? '' : cell.value;
     case 'text': return cell.value;
     case 'uid': return String(cell.value);
     case 'boolean': return cell.value ? 'yes' : 'no';
-    case 'empty': return ERSATZ_DASH;
+    case 'empty': return '';
   }
 }
 

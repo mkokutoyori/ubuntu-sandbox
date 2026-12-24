@@ -1,8 +1,8 @@
 /**
- * `systemd-id128` (systemd 255, src/id128/id128.c + shared/verbs.c) : `new`, `machine-id`, `boot-id`, `invocation-id`, `show`. La commande n'existait pas
- * (« command not found »). Toutes les attentes ci-dessous sont des sorties RELEVEES du vrai binaire de la machine de reference (texte d'aide, messages de verbe,
+ * `systemd-id128` (systemd 249, src/id128/id128.c + shared/gpt.c + shared/verbs.c) : `new`, `machine-id`, `boot-id`, `invocation-id`, `show`. La commande n'existait pas
+ * (« command not found »). Les attentes viennent de sorties RELEVEES d'un binaire 255, puis ramenees a la source 249 que la machine annonce (aide sans -P, `show` ignore -a, 45 identifiants) (texte d'aide, messages de verbe,
  * tableau `show`, mode `-p`, erreurs de getopt) ; les identifiants propres a une application (`-a`) sont des vecteurs releves avec le machine-id et le boot-id
- * de cette machine, que le laboratoire reprend : machine-id 4c398f73..., application 4c398f73..., boot-id 9675cd6a... Le tableau de `show` (177 lignes) est
+ * de cette machine, que le laboratoire reprend : machine-id 4c398f73..., application 4c398f73..., boot-id 9675cd6a... Le tableau de `show` (45 lignes de gpt.c) est
  * extrait de la sortie de l'outil, pas ecrit a la main. Les verbes lisent les memes fichiers que le reste de la machine (/etc/machine-id,
  * /proc/sys/kernel/random/boot_id) : une seule identite.
  *
@@ -31,16 +31,15 @@ async function lab() {
 }
 
 const HELP = [
-  'systemd-id128 [OPTIONS...] COMMAND', '', 'Generate and print 128-bit identifiers.', '', 'Commands:',
+  'systemd-id128 [OPTIONS...] COMMAND', '', 'Generate and print 128bit identifiers.', '', 'Commands:',
   '  new                     Generate a new ID',
   '  machine-id              Print the ID of current machine',
   '  boot-id                 Print the ID of current boot',
   '  invocation-id           Print the ID of current invocation',
-  '  show [NAME|UUID]        Print one or more UUIDs',
+  '  show [NAME]             Print one or more well-known IDs',
   '  help                    Show this help', '', 'Options:',
   '  -h --help               Show this help',
   '  -p --pretty             Generate samples of program code',
-  '  -P --value              Only print the value',
   '  -a --app-specific=ID    Generate app-specific IDs',
   '  -u --uuid               Output in UUID format', '',
   'See the systemd-id128(1) man page for details.', 'rc=0',
@@ -67,10 +66,8 @@ describe('systemd-id128 identifiers', () => {
     expect(await (await lab())('systemd-id128 -u boot-id')).toBe('9675cd6a-8fde-4b5c-a21c-eb5f8900d4c3\nrc=0');
   });
 
-  it('-P prints the bare value, and a later -p wins over it', async () => {
-    const run = await lab();
-    expect(await run('systemd-id128 boot-id -pP')).toBe(`${BOOT}\nrc=0`);
-    expect(await run('systemd-id128 -P -p boot-id')).toBe(`${sample('XYZ', BOOT)}\nrc=0`);
+  it('-P does not exist yet', async () => {
+    expect(await (await lab())('systemd-id128 -P boot-id')).toBe("systemd-id128: invalid option -- 'P'\nrc=1");
   });
 
   it('-p prints the code samples', async () => {
@@ -93,10 +90,9 @@ describe('systemd-id128 identifiers', () => {
     expect(await run(`systemd-id128 --app ${APP} machine-id`)).toBe('f4dd390f092d4f33bb4ba96b4806be61\nrc=0');
   });
 
-  it('-a refuses an application id that does not parse, or that is all zeros', async () => {
+  it('-a refuses an application id that does not parse', async () => {
     const run = await lab();
     expect(await run('systemd-id128 -a zz machine-id')).toBe('Failed to parse "zz" as application-ID: Invalid argument\nrc=1');
-    expect(await run('systemd-id128 -a 00000000000000000000000000000000 machine-id')).toBe('Application ID cannot be all zeros.\nrc=1');
   });
 
   it('invocation-id fails outside a service, and cannot be combined with -a', async () => {
@@ -154,53 +150,52 @@ describe('systemd-id128 verbs and options', () => {
     ['-x', "systemd-id128: invalid option -- 'x'"],
     ['--bogus', "systemd-id128: unrecognized option '--bogus'"],
     ['-a', "systemd-id128: option requires an argument -- 'a'"],
-    ['--value=3 new', "systemd-id128: option '--value' doesn't allow an argument"],
+    ['--uuid=3 new', "systemd-id128: option '--uuid' doesn't allow an argument"],
   ])('option error %s', async (arg, message) => {
     expect(await (await lab())(`systemd-id128 ${arg}`)).toBe(`${message}\nrc=1`);
   });
 });
 
 describe('systemd-id128 show', () => {
-  it('lists the 177 known identifiers with a header', async () => {
+  it('lists the 45 known identifiers with a header', async () => {
     const lines = (await (await lab())('systemd-id128 show')).split('\n');
-    expect(lines[0]).toBe('NAME                        ID');
-    expect(lines[1]).toBe('root-alpha                  6523f8ae3eb14e2aa05a18b695ae656f');
-    expect(lines[177]).toBe('linux-generic               0fc63daf848347728e793d69d8477de4');
-    expect(lines).toHaveLength(179);
+    expect(lines[0]).toBe('NAME                  ID');
+    expect(lines[1]).toBe('root-x86              44479540f29741b29af7d131d5f0458a');
+    expect(lines[45]).toBe('linux-generic         0fc63daf848347728e793d69d8477de4');
+    expect(lines).toHaveLength(47);
   });
 
   it('shows named identifiers in a table sized to them', async () => {
-    expect(await (await lab())('systemd-id128 show root-alpha usr-alpha')).toBe([
-      'NAME       ID', 'root-alpha 6523f8ae3eb14e2aa05a18b695ae656f', 'usr-alpha  e18cf08c33ec4c0d8246c6c6fb3da024', 'rc=0'].join('\n'));
+    expect(await (await lab())('systemd-id128 show root-x86-64 usr-x86')).toBe([
+      'NAME        ID', 'root-x86-64 4f68bce3e8cd4db196e7fbcaf984b709', 'usr-x86     75250d768cc6458ebd66bd47cc81a812', 'rc=0'].join('\n'));
   });
 
   it('resolves a UUID, dashed or not, to its name, and an unknown one to XYZ', async () => {
     const run = await lab();
-    expect(await run('systemd-id128 show 6523f8ae-3eb1-4e2a-a05a-18b695ae656f')).toBe('NAME       ID\nroot-alpha 6523f8ae3eb14e2aa05a18b695ae656f\nrc=0');
+    expect(await run('systemd-id128 show 4f68bce3-e8cd-4db1-96e7-fbcaf984b709')).toBe('NAME        ID\nroot-x86-64 4f68bce3e8cd4db196e7fbcaf984b709\nrc=0');
     expect(await run('systemd-id128 show 00000000000000000000000000000000')).toBe('NAME ID\nXYZ  00000000000000000000000000000000\nrc=0');
   });
 
-  it('-u switches the column to UUIDs, -P keeps only the values', async () => {
+  it('-u switches the column to UUIDs', async () => {
     const run = await lab();
-    expect(await run('systemd-id128 -u show root-alpha usr-alpha')).toBe([
-      'NAME       ID', 'root-alpha 6523f8ae-3eb1-4e2a-a05a-18b695ae656f', 'usr-alpha  e18cf08c-33ec-4c0d-8246-c6c6fb3da024', 'rc=0'].join('\n'));
-    expect(await run('systemd-id128 show -P root-alpha')).toBe('6523f8ae3eb14e2aa05a18b695ae656f\nrc=0');
+    expect(await run('systemd-id128 -u show root-x86-64 usr-x86')).toBe([
+      'NAME        ID', 'root-x86-64 4f68bce3-e8cd-4db1-96e7-fbcaf984b709', 'usr-x86     75250d76-8cc6-458e-bd66-bd47cc81a812', 'rc=0'].join('\n'));
   });
 
   it('-p prints one sample per identifier, with the name as the macro', async () => {
-    expect(await (await lab())('systemd-id128 show -p root-alpha usr-alpha')).toBe(
-      `${sample('ROOT_ALPHA', '6523f8ae3eb14e2aa05a18b695ae656f')}\n\n${sample('USR_ALPHA', 'e18cf08c33ec4c0d8246c6c6fb3da024')}\nrc=0`);
+    expect(await (await lab())('systemd-id128 show -p root-x86-64 usr-x86')).toBe(
+      `${sample('ROOT_X86_64', '4f68bce3e8cd4db196e7fbcaf984b709')}\n\n${sample('USR_X86', '75250d768cc6458ebd66bd47cc81a812')}\nrc=0`);
   });
 
-  it('-a derives each identifier from the application id', async () => {
-    expect(await (await lab())(`systemd-id128 -a ${APP} show root-alpha`)).toBe('NAME       ID\nroot-alpha 285331bd141542798a880523faef3c97\nrc=0');
+  it('-a is not applied by show', async () => {
+    expect(await (await lab())(`systemd-id128 -a ${APP} show root-x86-64`)).toBe('NAME        ID\nroot-x86-64 4f68bce3e8cd4db196e7fbcaf984b709\nrc=0');
   });
 
   it('an unknown name prints nothing of the table and fails', async () => {
-    expect(await (await lab())('systemd-id128 show root-alpha nosuch')).toBe('Unknown identifier "nosuch".\nrc=1');
+    expect(await (await lab())('systemd-id128 show root-x86-64 nosuch')).toBe('Unknown identifier "nosuch".\nrc=1');
   });
 
   it('with -p, the identifiers before an unknown name were already printed', async () => {
-    expect(await (await lab())('systemd-id128 -p show root-alpha nosuch')).toBe(`${sample('ROOT_ALPHA', '6523f8ae3eb14e2aa05a18b695ae656f')}\nUnknown identifier "nosuch".\nrc=1`);
+    expect(await (await lab())('systemd-id128 -p show root-x86-64 nosuch')).toBe(`${sample('ROOT_X86_64', '4f68bce3e8cd4db196e7fbcaf984b709')}\nUnknown identifier "nosuch".\nrc=1`);
   });
 });

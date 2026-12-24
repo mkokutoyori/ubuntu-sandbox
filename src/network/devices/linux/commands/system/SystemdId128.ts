@@ -2,8 +2,8 @@ import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../Getopt';
 import { GPT_PARTITION_TYPES } from '../../system/GptPartitionTypes';
-import { MACHINE_ID_PATH, NULL_ID128, appSpecificId, parseId128, prettySample, toUuid } from '../../system/Id128';
-import { JOURNALCTL_VERSION, SYSTEMD_FEATURES } from '../../journal/JournalctlTool';
+import { MACHINE_ID_PATH, appSpecificId, parseId128, prettySample, toUuid } from '../../system/Id128';
+import { systemdVersionText } from '../../systemd/SystemdVersion';
 import { resolveVerb, type SystemdVerb } from './SystemdVerbs';
 
 type PrintMode = 'id128' | 'uuid' | 'pretty';
@@ -25,7 +25,6 @@ const LONG_OPTIONS: readonly LongOption[] = [
   { name: 'help', letter: 'h', takesArgument: false },
   { name: 'version', letter: '', takesArgument: false },
   { name: 'pretty', letter: 'p', takesArgument: false },
-  { name: 'value', letter: 'P', takesArgument: false },
   { name: 'app-specific', letter: 'a', takesArgument: true },
   { name: 'uuid', letter: 'u', takesArgument: false },
 ];
@@ -42,20 +41,19 @@ const VERBS: readonly SystemdVerb[] = [
 const HELP = [
   `${PROGRAM} [OPTIONS...] COMMAND`,
   '',
-  'Generate and print 128-bit identifiers.',
+  'Generate and print 128bit identifiers.',
   '',
   'Commands:',
   '  new                     Generate a new ID',
   '  machine-id              Print the ID of current machine',
   '  boot-id                 Print the ID of current boot',
   '  invocation-id           Print the ID of current invocation',
-  '  show [NAME|UUID]        Print one or more UUIDs',
+  '  show [NAME]             Print one or more well-known IDs',
   '  help                    Show this help',
   '',
   'Options:',
   '  -h --help               Show this help',
   '  -p --pretty             Generate samples of program code',
-  '  -P --value              Only print the value',
   '  -a --app-specific=ID    Generate app-specific IDs',
   '  -u --uuid               Output in UUID format',
   '',
@@ -83,7 +81,7 @@ function tableRows(rows: ReadonlyArray<readonly [string, string]>): string {
   return rows.map(([name, id]) => (id === '' ? name : `${name.padEnd(width)} ${id}`)).join('\n') + '\n';
 }
 
-function show(operands: readonly string[], mode: PrintMode, value: boolean, app: string | null): Run {
+function show(operands: readonly string[], mode: PrintMode): Run {
   const entries: Array<readonly [string, string]> = [];
   let stdout = '';
   const targets = operands.length === 0
@@ -98,13 +96,10 @@ function show(operands: readonly string[], mode: PrintMode, value: boolean, app:
     const target = targets[i];
     if (target === null) return { stdout, stderr: `Unknown identifier "${operands[i]}".\n`, exitCode: 1 };
     const [name, uuid] = target;
-    const id = app === null ? uuid : appSpecificId(uuid, app);
     if (mode === 'pretty') {
-      stdout += `${i === 0 ? '' : '\n'}${prettySample(name.replace(/-/g, '_').toUpperCase(), id)}`;
-    } else if (value) {
-      stdout += render(id, mode);
+      stdout += `${i === 0 ? '' : '\n'}${prettySample(name.replace(/-/g, '_').toUpperCase(), uuid)}`;
     } else {
-      entries.push([name, mode === 'id128' ? id : toUuid(id)]);
+      entries.push([name, mode === 'id128' ? uuid : toUuid(uuid)]);
     }
   }
   if (entries.length === 0) return success(stdout);
@@ -113,21 +108,18 @@ function show(operands: readonly string[], mode: PrintMode, value: boolean, app:
 
 function runSystemdId128(ctx: LinuxCommandContext, args: readonly string[]): Run {
   let mode: PrintMode = 'id128';
-  let value = false;
   let app: string | null = null;
   const operands: string[] = [];
-  for (const item of shortOptions(args, 'hpa:uP', LONG_OPTIONS)) {
+  for (const item of shortOptions(args, 'hpa:u', LONG_OPTIONS)) {
     if (item.kind === 'operand') { operands.push(item.value); continue; }
     if (item.kind !== 'option') return failure(getoptDiagnostic(PROGRAM, item));
-    if (item.long === 'version') return success(`${JOURNALCTL_VERSION}\n${SYSTEMD_FEATURES}\n`);
+    if (item.long === 'version') return success(`${systemdVersionText()}\n`);
     if (item.letter === 'h') return success(HELP);
-    if (item.letter === 'p') { mode = 'pretty'; value = false; }
-    else if (item.letter === 'P') { value = true; if (mode === 'pretty') mode = 'id128'; }
+    if (item.letter === 'p') mode = 'pretty';
     else if (item.letter === 'u') mode = 'uuid';
     else if (item.letter === 'a') {
       const parsed = parseId128(item.argument ?? '');
       if (parsed === null) return failure(`Failed to parse "${item.argument}" as application-ID: ${EINVAL}`);
-      if (parsed === NULL_ID128) return failure('Application ID cannot be all zeros.');
       app = parsed;
     }
   }
@@ -150,7 +142,7 @@ function runSystemdId128(ctx: LinuxCommandContext, args: readonly string[]): Run
       return id === null ? failure(`Failed to get invocation-ID: ${ENXIO}`) : success(render(id, mode));
     }
     case 'show':
-      return show(operands.slice(1), mode, value, app);
+      return show(operands.slice(1), mode);
     default:
       return success(HELP);
   }

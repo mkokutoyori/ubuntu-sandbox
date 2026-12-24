@@ -13,6 +13,8 @@
  * root meets polkit and gets `Interactive authentication required.` unless the daemon has nothing to change; an unknown verb is answered with the closest known one (prefix first, then Levenshtein distance
  * of 5 at most); -M names a container the machine does not have and -H a host that cannot be reached.
  * What the recording could not reach: the Hardware and Firmware rows (the sandbox has no DMI table hostnamed accepts), OS Support End and --host/--machine on a machine that exists; they are in TODO.md.
+ * The machine announces systemd 249.11: the replay brings the recording back to the 249 source (hostnamectl.c and method_describe of hostnamed.c, tag v249): no glyph after the chassis, `n/a` for an
+ * absent static host name, no HardwareSerial, FirmwareVersion, FirmwareVendor, MachineID nor BootID in the JSON, and the version line of the machine.
  * Measured before the change (git stash push -- src/network src/powershell): 14 of 14 scenarios fail with every one of the 260 invocations different (the old command knew set-hostname and a status without
  * Pretty hostname, Transient hostname, Deployment, Location, JSON or any refusal; it printed a status with two spaces too many and the architecture x86_64 where systemd says x86-64); the WITNESS passes either
  * way, it only counts the fixture.
@@ -89,7 +91,10 @@ const masked = (text: string): string => text
   .replace(/Linux \S+/g, 'Linux RELEASE')
   .replace(/"KernelRelease"\s*:\s*"[^"]*"/g, '"KernelRelease":"RELEASE"')
   .replace(/"KernelVersion"\s*:\s*"[^"]*"/g, '"KernelVersion":"VERSION"')
-  .replace(/systemd 255 \(255\.4-1ubuntu8\.\d+\)/g, 'systemd 255 (255.4-1ubuntuN)');
+  .replace(/systemd 2\d\d \(2.*\)\n[^\n]*/g, 'systemd VERSION')
+  .replace(/^( *Chassis: [a-z]+) \P{ASCII}+$/gmu, '$1')
+  .replace(/^( *Static hostname: )\(unset\)$/gm, '$1n/a')
+  .replace(/,\s*"(HardwareSerial|FirmwareVersion|FirmwareVendor|MachineID|BootID)"\s*:\s*(null|"[^"]*")/g, '');
 
 const shellWord = (word: string): string => (word === '' || /[^A-Za-z0-9_./=:@%+,-]/.test(word) ? `'${word.replace(/'/g, `'\\''`)}'` : word);
 
