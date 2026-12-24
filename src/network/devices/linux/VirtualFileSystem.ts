@@ -1247,6 +1247,15 @@ export class VirtualFileSystem {
     if (remote) return this.remoteInode(remote, path);
 
     if (path.startsWith(PROCESS_TREE)) this.refreshProcesses?.();
+    if (maxDepth === FULL_LINK_DEPTH && this.hasNoRemoteMount()) {
+      const place = placeOf(path);
+      const directory = place === null ? undefined : this.reachedDirectories.get(place.directory);
+      if (place !== null && directory !== undefined) {
+        const child = this.inodes.get(directory.children.get(place.name) ?? 0);
+        if (child === undefined) return null;
+        if (child.type !== 'symlink' || !followSymlinks) return child;
+      }
+    }
     const parts = pathComponents(path);
     let currentId = 1; // root inode
     let current = this.inodes.get(currentId)!;
