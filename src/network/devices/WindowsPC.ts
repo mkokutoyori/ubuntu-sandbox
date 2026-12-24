@@ -48,7 +48,7 @@ import { missingIdentityWarnings, resolveClientInvocation, splitSshCommandLine, 
 import { sshClientAlgorithms, sshClientAuthentication } from '@/network/protocols/ssh/SshConnectOptions';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { parseDialAddress } from '@/network/tcp/dial';
-import type { SyslogConnection } from '@/powershell/providers/PSProviders';
+import type { SocketConnection } from '@/powershell/providers/PSProviders';
 import { likeDate } from '@/powershell/runtime/dotnetDateTime';
 import { restoreScheduledTask, type ScheduledTaskSnapshot } from './windows/scheduledTaskSnapshot';
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
@@ -3238,7 +3238,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return { hostName: this.getHostname(), domainName: this.primaryDnsSuffix() };
   }
 
-  openSyslogConnection(server: string, port: number, transport: 'udp' | 'tcp'): SyslogConnection | { ok: false; error: string } {
+  openSocketConnection(server: string, port: number, transport: 'udp' | 'tcp'): SocketConnection | { ok: false; error: string } {
     const literal = parseDialAddress(server);
     const target = literal?.toString() ?? this.resolveDnsSync(server)[0];
     if (target === undefined) return { ok: false, error: `Unable to resolve the syslog server '${server}'.` };
@@ -3260,7 +3260,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
     return {
       ok: true, localAddress: socket.localIp,
-      send: (bytes) => { socket.write(String.fromCharCode(...bytes)); return true; },
+      send: (bytes) => { if (socket.closed) return false; socket.write(Array.from(bytes, (byte) => String.fromCharCode(byte)).join('')); return true; },
       close: () => socket.close(),
     };
   }

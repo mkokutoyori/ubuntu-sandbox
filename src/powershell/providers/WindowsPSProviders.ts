@@ -2552,7 +2552,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
   clearDnsClientCache(): void { this.pc.dnsCache.flush(); }
   invokeWebRequest(url: string, options?: import('@/network/devices/windows/webRequest').WebRequestOptions) { return this.pc.invokeWebRequest(url, options); }
   sendMailMessage(opts: Parameters<WindowsPC['sendMailMessage']>[0]) { return this.pc.sendMailMessage(opts); }
-  openSyslogConnection(server: string, port: number, transport: 'udp' | 'tcp') { return this.pc.openSyslogConnection(server, port, transport); }
+  openSocketConnection(server: string, port: number, transport: 'udp' | 'tcp') { return this.pc.openSocketConnection(server, port, transport); }
   ipGlobalProperties() { return this.pc.ipGlobalProperties(); }
   testPingProbe(target: string, count = 1, options: PingProbeOptions = {}) {
     const ip = this.resolveTargetSync(target);

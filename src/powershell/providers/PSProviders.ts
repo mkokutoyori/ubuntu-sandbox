@@ -155,7 +155,7 @@ export interface EventLogEntryInfo {
 
 export type { NetAdapterEntry };
 
-export interface SyslogConnection {
+export interface SocketConnection {
   readonly ok: true;
   readonly localAddress: string;
   send(bytes: Uint8Array): boolean;
@@ -1822,7 +1822,7 @@ export interface INetworkProvider {
     subject: string; body: string; smtpServer: string; port?: number;
     useSsl?: boolean; credential?: { username: string; password: string };
   }): { ok: boolean; error?: string };
-  openSyslogConnection?(server: string, port: number, transport: 'udp' | 'tcp'): SyslogConnection | { ok: false; error: string };
+  openSocketConnection?(server: string, port: number, transport: 'udp' | 'tcp'): SocketConnection | { ok: false; error: string };
   ipGlobalProperties?(): { hostName: string; domainName: string };
   /** Get-NetTCPConnection */
   getTcpConnections(): Array<{ localAddress: string; localPort: number; remoteAddress: string; remotePort: number; state: string; pid: number }>;
