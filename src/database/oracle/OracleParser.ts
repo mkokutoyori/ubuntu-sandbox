@@ -28,6 +28,9 @@ export const SESSION_TIMEOUT_NOT_NUMBER = 'TIMEOUT value is not a number';
 
 const ALTER_SESSION_OPTIONS: ReadonlySet<string> = new Set(['ENABLE', 'DISABLE', 'FORCE', 'ADVISE', 'SYNC', 'SET', 'CLOSE']);
 
+export const EXPLAINED_STATEMENT_MISSING = 'No statement to explain';
+export const EXPLAINED_STATEMENT_REFUSED = 'A statement EXPLAIN PLAN does not take';
+const EXPLAINED_VERBS: ReadonlySet<string> = new Set(['SELECT', 'WITH', '(', 'INSERT', 'UPDATE', 'DELETE', 'MERGE', 'CREATE', 'ALTER']);
 export const NO_SESSION_PARAMETER = 'Nothing after ALTER SESSION SET';
 export const FLUSH_GLOBAL_ALONE = 'Nothing after FLUSH GLOBAL';
 const FLUSH_TARGETS: readonly string[] = ['SHARED_POOL', 'BUFFER_POOL', 'FLASH_CACHE', 'BUFFER_CACHE', 'GLOBAL', 'PASSWORDFILE_METADATA_CACHE', 'REDO'];
@@ -1478,18 +1481,21 @@ export class OracleParser extends BaseParser {
     }
 
     let targetTable: string | undefined;
+    let targetTableOffset: number | undefined;
     if (this.matchKeyword('INTO')) {
+      targetTableOffset = this.current().position.offset;
       targetTable = this.expectIdentifier();
     }
 
     this.expectKeyword('FOR');
 
-    // Parse the inner statement (SELECT, INSERT, UPDATE, DELETE)
+    if (!EXPLAINED_VERBS.has(this.current().value.toUpperCase())) throw this.error(EXPLAINED_STATEMENT_MISSING);
     const statement = this.parseStatement();
+    if (statement.type === 'AlterTableStatement') throw this.error(EXPLAINED_STATEMENT_REFUSED);
 
     return {
       type: 'ExplainPlanStatement', position: pos,
-      statementId, targetTable, statement,
+      statementId, targetTable, targetTableOffset, statement,
     };
   }
 

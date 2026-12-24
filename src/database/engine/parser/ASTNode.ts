@@ -1141,6 +1141,7 @@ export interface ExplainPlanStatement extends ASTNode {
   type: 'ExplainPlanStatement';
   statementId?: string;
   targetTable?: string;
+  targetTableOffset?: number;
   statement: Statement;
 }
 

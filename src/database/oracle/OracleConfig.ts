@@ -394,6 +394,7 @@ export const ORACLE_ERRORS = {
   ORA_30051: 'ORA-30051: VERSIONS clause not allowed here',
   ORA_30054: 'ORA-30054: invalid upper limit snapshot expression',
   ORA_30055: 'ORA-30055: NULL snapshot expression not allowed here',
+  ORA_02404: 'ORA-02404: specified plan table not found',
   ORA_30041: 'ORA-30041: Cannot grant quota on the tablespace',
   ORA_01653: 'ORA-01653: unable to extend table %s.%s by %s in tablespace %s',
   /** Invalid number */
@@ -1225,6 +1226,13 @@ export const LRM_ERRORS = {
   LRM_00118: "LRM-00118: syntax error at '=' at the end of input",
   LRM_00121: "LRM-00121: '%s' is not an allowable value for '%s'",
   LRM_00122: "LRM-00122: value '%s' for '%s' must be between '%s' and '%s'",
+} as const;
+
+export const DBMS_XPLAN_ERRORS = {
+  FORMAT_NOT_VALID: "Error: format '%s' not valid for DBMS_XPLAN.DISPLAY()",
+  NO_PLAN_FOR_STATEMENT: "Error: cannot fetch plan for statement_id '%s'",
+  NO_LAST_PLAN: 'Error: cannot fetch last explain plan from PLAN_TABLE',
+  NO_PLAN_TABLE: "ERROR: cannot get definition for table '%s'\n%s",
 } as const;
 
 export const DBV_ERRORS = {

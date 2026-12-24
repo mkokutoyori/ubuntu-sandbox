@@ -1,0 +1,899 @@
+236 /opt/oracle/arch/1_30_1252768993.dbf 30
+
+Recovery Manager: Release 19.0.0.0.0 - Production on Thu Dec 24 07:38:46 2026
+Version 19.3.0.0.0
+
+Copyright (c) 1982, 2019, Oracle and/or its affiliates.  All rights reserved.
+
+connected to target database: ORCL (DBID=1780439976)
+
+RMAN> 
+echo set on
+
+
+RMAN> list archivelog 236;
+using target database control file instead of recovery catalog
+List of Archived Log Copies for database with db_unique_name ORCL
+=====================================================================
+
+Key     Thrd Seq     S Low Time 
+------- ---- ------- - ---------
+236     1    30      A 24-DEC-26
+        Name: /opt/oracle/arch/1_30_1252768993.dbf
+
+
+
+RMAN> list archivelog '/opt/oracle/arch/1_30_1252768993.dbf';
+List of Archived Log Copies for database with db_unique_name ORCL
+=====================================================================
+
+Key     Thrd Seq     S Low Time 
+------- ---- ------- - ---------
+236     1    30      A 24-DEC-26
+        Name: /opt/oracle/arch/1_30_1252768993.dbf
+
+
+
+RMAN> list archivelog 236, 236;
+List of Archived Log Copies for database with db_unique_name ORCL
+=====================================================================
+
+Key     Thrd Seq     S Low Time 
+------- ---- ------- - ---------
+236     1    30      A 24-DEC-26
+        Name: /opt/oracle/arch/1_30_1252768993.dbf
+
+236     1    30      A 24-DEC-26
+        Name: /opt/oracle/arch/1_30_1252768993.dbf
+
+
+
+RMAN> list archivelog 999999;
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of list command at 12/24/2026 07:38:48
+RMAN-20240: archived log not found in the repository
+RMAN-06125: error while looking up archived log key: 999999
+
+
+RMAN> list archivelog '/tmp/none.arc';
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of list command at 12/24/2026 07:38:48
+RMAN-20240: archived log not found in the repository
+RMAN-06046: archived log name: /tmp/none.arc
+
+
+RMAN> list archivelog low sequence 30;
+List of Archived Log Copies for database with db_unique_name ORCL
+=====================================================================
+
+Key     Thrd Seq     S Low Time 
+------- ---- ------- - ---------
+236     1    30      A 24-DEC-26
+        Name: /opt/oracle/arch/1_30_1252768993.dbf
+
+
+
+RMAN> list archivelog high sequence 30;
+List of Archived Log Copies for database with db_unique_name ORCL
+=====================================================================
+
+Key     Thrd Seq     S Low Time 
+------- ---- ------- - ---------
+219     1    12      A 23-DEC-26
+        Name: /opt/oracle/arch/1_12_1252768993.dbf
+
+225     1    13      A 23-DEC-26
+        Name: /opt/oracle/arch/1_13_1252768993.dbf
+
+221     1    14      A 23-DEC-26
+        Name: /opt/oracle/arch/1_14_1252768993.dbf
+
+229     1    15      A 23-DEC-26
+        Name: /opt/oracle/arch/1_15_1252768993.dbf
+
+224     1    16      A 23-DEC-26
+        Name: /opt/oracle/arch/1_16_1252768993.dbf
+
+226     1    17      A 23-DEC-26
+        Name: /opt/oracle/arch/1_17_1252768993.dbf
+
+227     1    18      A 23-DEC-26
+        Name: /opt/oracle/arch/1_18_1252768993.dbf
+
+222     1    19      A 23-DEC-26
+        Name: /opt/oracle/arch/1_19_1252768993.dbf
+
+228     1    20      A 23-DEC-26
+        Name: /opt/oracle/arch/1_20_1252768993.dbf
+
+223     1    21      A 23-DEC-26
+        Name: /opt/oracle/arch/1_21_1252768993.dbf
+
+220     1    22      A 23-DEC-26
+        Name: /opt/oracle/arch/1_22_1252768993.dbf
+
+218     1    23      A 23-DEC-26
+        Name: /opt/oracle/arch/1_23_1252768993.dbf
+
+230     1    24      A 24-DEC-26
+        Name: /opt/oracle/arch/1_24_1252768993.dbf
+
+231     1    25      A 24-DEC-26
+        Name: /opt/oracle/arch/1_25_1252768993.dbf
+
+232     1    26      A 24-DEC-26
+        Name: /opt/oracle/arch/1_26_1252768993.dbf
+
+233     1    27      A 24-DEC-26
+        Name: /opt/oracle/arch/1_27_1252768993.dbf
+
+234     1    28      A 24-DEC-26
+        Name: /opt/oracle/arch/1_28_1252768993.dbf
+
+235     1    29      A 24-DEC-26
+        Name: /opt/oracle/arch/1_29_1252768993.dbf
+
+236     1    30      A 24-DEC-26
+        Name: /opt/oracle/arch/1_30_1252768993.dbf
+
+
+
+RMAN> list archivelog low logseq 30 high logseq 30;
+List of Archived Log Copies for database with db_unique_name ORCL
+=====================================================================
+
+Key     Thrd Seq     S Low Time 
+------- ---- ------- - ---------
+236     1    30      A 24-DEC-26
+        Name: /opt/oracle/arch/1_30_1252768993.dbf
+
+
+
+RMAN> list archivelog sequence 30 recoverable;
+List of Archived Log Copies for database with db_unique_name ORCL
+=====================================================================
+
+Key     Thrd Seq     S Low Time 
+------- ---- ------- - ---------
+236     1    30      A 24-DEC-26
+        Name: /opt/oracle/arch/1_30_1252768993.dbf
+
+
+
+RMAN> list archivelog all recoverable;
+List of Archived Log Copies for database with db_unique_name ORCL
+=====================================================================
+
+Key     Thrd Seq     S Low Time 
+------- ---- ------- - ---------
+219     1    12      A 23-DEC-26
+        Name: /opt/oracle/arch/1_12_1252768993.dbf
+
+225     1    13      A 23-DEC-26
+        Name: /opt/oracle/arch/1_13_1252768993.dbf
+
+221     1    14      A 23-DEC-26
+        Name: /opt/oracle/arch/1_14_1252768993.dbf
+
+229     1    15      A 23-DEC-26
+        Name: /opt/oracle/arch/1_15_1252768993.dbf
+
+224     1    16      A 23-DEC-26
+        Name: /opt/oracle/arch/1_16_1252768993.dbf
+
+226     1    17      A 23-DEC-26
+        Name: /opt/oracle/arch/1_17_1252768993.dbf
+
+227     1    18      A 23-DEC-26
+        Name: /opt/oracle/arch/1_18_1252768993.dbf
+
+222     1    19      A 23-DEC-26
+        Name: /opt/oracle/arch/1_19_1252768993.dbf
+
+228     1    20      A 23-DEC-26
+        Name: /opt/oracle/arch/1_20_1252768993.dbf
+
+223     1    21      A 23-DEC-26
+        Name: /opt/oracle/arch/1_21_1252768993.dbf
+
+220     1    22      A 23-DEC-26
+        Name: /opt/oracle/arch/1_22_1252768993.dbf
+
+218     1    23      A 23-DEC-26
+        Name: /opt/oracle/arch/1_23_1252768993.dbf
+
+230     1    24      A 24-DEC-26
+        Name: /opt/oracle/arch/1_24_1252768993.dbf
+
+231     1    25      A 24-DEC-26
+        Name: /opt/oracle/arch/1_25_1252768993.dbf
+
+232     1    26      A 24-DEC-26
+        Name: /opt/oracle/arch/1_26_1252768993.dbf
+
+233     1    27      A 24-DEC-26
+        Name: /opt/oracle/arch/1_27_1252768993.dbf
+
+234     1    28      A 24-DEC-26
+        Name: /opt/oracle/arch/1_28_1252768993.dbf
+
+235     1    29      A 24-DEC-26
+        Name: /opt/oracle/arch/1_29_1252768993.dbf
+
+236     1    30      A 24-DEC-26
+        Name: /opt/oracle/arch/1_30_1252768993.dbf
+
+
+
+RMAN> crosscheck archivelog 236;
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=398 device type=DISK
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_30_1252768993.dbf RECID=236 STAMP=1252825707
+Crosschecked 1 objects
+
+
+
+RMAN> crosscheck archivelog '/opt/oracle/arch/1_30_1252768993.dbf';
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=398 device type=DISK
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_30_1252768993.dbf RECID=236 STAMP=1252825707
+Crosschecked 1 objects
+
+
+
+RMAN> crosscheck archivelog 999999;
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=398 device type=DISK
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of crosscheck command at 12/24/2026 07:38:49
+RMAN-20240: archived log not found in the repository
+RMAN-06125: error while looking up archived log key: 999999
+
+
+RMAN> crosscheck archivelog '/tmp/none.arc';
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=398 device type=DISK
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of crosscheck command at 12/24/2026 07:38:49
+RMAN-20240: archived log not found in the repository
+RMAN-06046: archived log name: /tmp/none.arc
+
+
+RMAN> change archivelog 236 crosscheck;
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=398 device type=DISK
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_30_1252768993.dbf RECID=236 STAMP=1252825707
+Crosschecked 1 objects
+
+
+
+RMAN> change archivelog 236 validate;
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=398 device type=DISK
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_30_1252768993.dbf RECID=236 STAMP=1252825707
+Crosschecked 1 objects
+
+
+
+RMAN> change archivelog 236 unavailable;
+changed archived log unavailable
+archived log file name=/opt/oracle/arch/1_30_1252768993.dbf RECID=236 STAMP=1252825707
+Changed 1 objects to UNAVAILABLE status
+
+
+
+RMAN> change archivelog 236 available;
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=398 device type=DISK
+changed archived log available
+archived log file name=/opt/oracle/arch/1_30_1252768993.dbf RECID=236 STAMP=1252825707
+Changed 1 objects to AVAILABLE status
+
+
+
+RMAN> change archivelog 999999 unavailable;
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of unavailable command at 12/24/2026 07:38:50
+RMAN-20240: archived log not found in the repository
+RMAN-06125: error while looking up archived log key: 999999
+
+
+RMAN> change archivelog 236 keep forever;
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=398 device type=DISK
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of KEEP command at 12/24/2026 07:38:50
+RMAN-06529: CHANGE ... KEEP not supported for ARCHIVELOG
+
+
+RMAN> change archivelog sequence 30 crosscheck;
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=398 device type=DISK
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_30_1252768993.dbf RECID=236 STAMP=1252825707
+Crosschecked 1 objects
+
+
+
+RMAN> change archivelog sequence 30 validate;
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=398 device type=DISK
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_30_1252768993.dbf RECID=236 STAMP=1252825707
+Crosschecked 1 objects
+
+
+
+RMAN> delete noprompt archivelog 999999;
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=398 device type=DISK
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of delete command at 12/24/2026 07:38:50
+RMAN-20240: archived log not found in the repository
+RMAN-06125: error while looking up archived log key: 999999
+
+
+RMAN> delete noprompt archivelog '/tmp/none.arc';
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=398 device type=DISK
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of delete command at 12/24/2026 07:38:51
+RMAN-20240: archived log not found in the repository
+RMAN-06046: archived log name: /tmp/none.arc
+
+
+RMAN> change archivelog 999999 delete;
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=398 device type=DISK
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of delete command at 12/24/2026 07:38:51
+RMAN-20240: archived log not found in the repository
+RMAN-06125: error while looking up archived log key: 999999
+
+
+RMAN> change archivelog 999999 uncatalog;
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of uncatalog command at 12/24/2026 07:38:51
+RMAN-20240: archived log not found in the repository
+RMAN-06125: error while looking up archived log key: 999999
+
+
+RMAN> change archivelog sequence 30 uncatalog;
+uncataloged archived log
+archived log file name=/opt/oracle/arch/1_30_1252768993.dbf RECID=236 STAMP=1252825707
+Uncataloged 1 objects
+
+
+
+RMAN> catalog archivelog '/opt/oracle/arch/1_30_1252768993.dbf';
+cataloged archived log
+archived log file name=/opt/oracle/arch/1_30_1252768993.dbf RECID=237 STAMP=1252827531
+
+
+RMAN> validate archivelog sequence 30;
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of archived log
+channel ORA_DISK_1: specifying archived log(s) for validation
+input archived log thread=1 sequence=30 RECID=237 STAMP=1252827531
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+List of Archived Logs
+=====================
+Thrd Seq     Status Blocks Failing Blocks Examined Name
+---- ------- ------ -------------- --------------- ---------------
+1    30      OK     0              22632           /opt/oracle/arch/1_30_1252768993.dbf
+Finished validate at 24-DEC-26
+
+
+RMAN> validate archivelog from sequence 30;
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of archived log
+channel ORA_DISK_1: specifying archived log(s) for validation
+input archived log thread=1 sequence=30 RECID=237 STAMP=1252827531
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+List of Archived Logs
+=====================
+Thrd Seq     Status Blocks Failing Blocks Examined Name
+---- ------- ------ -------------- --------------- ---------------
+1    30      OK     0              22632           /opt/oracle/arch/1_30_1252768993.dbf
+Finished validate at 24-DEC-26
+
+
+RMAN> validate archivelog sequence 999999;
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+specification does not match any archived log in the repository
+validate cancelled because there are no files to validate
+Finished validate at 24-DEC-26
+
+
+RMAN> validate archivelog like '%nope%';
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+specification does not match any archived log in the repository
+validate cancelled because there are no files to validate
+Finished validate at 24-DEC-26
+
+
+RMAN> backup validate datafile '/opt/oracle/oradata/ORCL/users01.dbf';
+Starting backup at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting full datafile backup set
+channel ORA_DISK_1: specifying datafile(s) in backup set
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4847735   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+Finished backup at 24-DEC-26
+
+
+RMAN> backup validate datafile '/tmp/none.dbf';
+Starting backup at 24-DEC-26
+using channel ORA_DISK_1
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of backup command at 12/24/2026 07:38:55
+RMAN-20201: datafile not found in the recovery catalog
+RMAN-06010: error while looking up datafile: /tmp/none.dbf
+
+
+RMAN> validate datafile '/opt/oracle/oradata/ORCL/users01.dbf';
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of datafile
+channel ORA_DISK_1: specifying datafile(s) for validation
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4847735   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+Finished validate at 24-DEC-26
+
+
+RMAN> validate datafile '/tmp/none.dbf';
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of validate command at 12/24/2026 07:38:56
+RMAN-20201: datafile not found in the recovery catalog
+RMAN-06010: error while looking up datafile: /tmp/none.dbf
+
+
+RMAN> list backup of datafile '/opt/oracle/oradata/ORCL/users01.dbf';
+specification does not match any backup in the repository
+
+
+RMAN> list backup of datafile '/tmp/none.dbf';
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of list command at 12/24/2026 07:38:56
+RMAN-20201: datafile not found in the recovery catalog
+RMAN-06010: error while looking up datafile: /tmp/none.dbf
+
+
+RMAN> list copy of datafile '/opt/oracle/oradata/ORCL/users01.dbf';
+List of Datafile Copies
+=======================
+
+Key     File S Completion Time Ckp SCN    Ckp Time        Sparse
+------- ---- - --------------- ---------- --------------- ------
+72      7    A 24-DEC-26       4840010    24-DEC-26       NO    
+        Name: /opt/oracle/fra/ORCL/datafile/o1_mf_users_olsk78ym_.dbf
+        Tag: C115
+
+
+
+RMAN> report need backup datafile '/opt/oracle/oradata/ORCL/users01.dbf';
+RMAN retention policy will be applied to the command
+RMAN retention policy is set to redundancy 1
+Report of files with less than 1 redundant backups
+File #bkps Name
+---- ----- -----------------------------------------------------
+
+
+RMAN> restore datafile '/opt/oracle/oradata/ORCL/users01.dbf' preview;
+Starting restore at 24-DEC-26
+using channel ORA_DISK_1
+
+List of Datafile Copies
+=======================
+
+Key     File S Completion Time Ckp SCN    Ckp Time        Sparse
+------- ---- - --------------- ---------- --------------- ------
+72      7    A 24-DEC-26       4840010    24-DEC-26       NO    
+        Name: /opt/oracle/fra/ORCL/datafile/o1_mf_users_olsk78ym_.dbf
+        Tag: C115
+
+
+List of Archived Log Copies for database with db_unique_name ORCL
+=====================================================================
+
+Key     Thrd Seq     S Low Time 
+------- ---- ------- - ---------
+237     1    30      A 24-DEC-26
+        Name: /opt/oracle/arch/1_30_1252768993.dbf
+
+recovery will be done up to SCN 4840010
+Media recovery start SCN is 4840010
+Recovery must be done beyond SCN 4840010 to clear datafile fuzziness
+Finished restore at 24-DEC-26
+
+
+RMAN> restore datafile '/tmp/none.dbf' preview;
+Starting restore at 24-DEC-26
+using channel ORA_DISK_1
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of restore command at 12/24/2026 07:38:56
+RMAN-20201: datafile not found in the recovery catalog
+RMAN-06010: error while looking up datafile: /tmp/none.dbf
+
+
+RMAN> restore preview datafile 7;
+Starting restore at 24-DEC-26
+using channel ORA_DISK_1
+
+List of Datafile Copies
+=======================
+
+Key     File S Completion Time Ckp SCN    Ckp Time        Sparse
+------- ---- - --------------- ---------- --------------- ------
+72      7    A 24-DEC-26       4840010    24-DEC-26       NO    
+        Name: /opt/oracle/fra/ORCL/datafile/o1_mf_users_olsk78ym_.dbf
+        Tag: C115
+
+
+List of Archived Log Copies for database with db_unique_name ORCL
+=====================================================================
+
+Key     Thrd Seq     S Low Time 
+------- ---- ------- - ---------
+237     1    30      A 24-DEC-26
+        Name: /opt/oracle/arch/1_30_1252768993.dbf
+
+recovery will be done up to SCN 4840010
+Media recovery start SCN is 4840010
+Recovery must be done beyond SCN 4840010 to clear datafile fuzziness
+Finished restore at 24-DEC-26
+
+
+RMAN> restore validate datafile '/opt/oracle/oradata/ORCL/users01.dbf';
+Starting restore at 24-DEC-26
+using channel ORA_DISK_1
+
+channel ORA_DISK_1: scanning datafile copy /opt/oracle/fra/ORCL/datafile/o1_mf_users_olsk78ym_.dbf
+Finished restore at 24-DEC-26
+
+
+RMAN> recover datafile '/tmp/none.dbf';
+Starting recover at 24-DEC-26
+using channel ORA_DISK_1
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of recover command at 12/24/2026 07:38:58
+RMAN-20201: datafile not found in the recovery catalog
+RMAN-06010: error while looking up datafile: /tmp/none.dbf
+
+
+RMAN> switch datafile '/tmp/none.dbf' to copy;
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of switch to copy command at 12/24/2026 07:38:58
+RMAN-20201: datafile not found in the recovery catalog
+RMAN-06010: error while looking up datafile: /tmp/none.dbf
+
+
+RMAN> flashback database to logseq 3;
+Starting flashback at 24-DEC-26
+using channel ORA_DISK_1
+
+
+starting media recovery
+media recovery failed
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of flashback command at 12/24/2026 07:38:59
+ORA-38757: Database must be mounted and not open to FLASHBACK.
+
+
+RMAN> flashback database until sequence 3;
+Starting flashback at 24-DEC-26
+using channel ORA_DISK_1
+
+
+starting media recovery
+media recovery failed
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of flashback command at 12/24/2026 07:38:59
+ORA-38757: Database must be mounted and not open to FLASHBACK.
+
+
+RMAN> flashback database until scn 3;
+Starting flashback at 24-DEC-26
+using channel ORA_DISK_1
+
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of flashback command at 12/24/2026 07:38:59
+RMAN-06796: Not enough flashback database log data to do FLASHBACK.
+
+
+RMAN> flashback database until logseq 3;
+Starting flashback at 24-DEC-26
+using channel ORA_DISK_1
+
+
+starting media recovery
+media recovery failed
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of flashback command at 12/24/2026 07:39:00
+ORA-38757: Database must be mounted and not open to FLASHBACK.
+
+
+RMAN> flashback database to scn 3;
+Starting flashback at 24-DEC-26
+using channel ORA_DISK_1
+
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of flashback command at 12/24/2026 07:39:00
+RMAN-06796: Not enough flashback database log data to do FLASHBACK.
+
+
+RMAN> validate corruption list;
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+validate cancelled because there are no files to validate
+Finished validate at 24-DEC-26
+
+
+RMAN> validate backupset 999999, 999998;
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of validate command at 12/24/2026 07:39:00
+RMAN-20215: backup set not found
+RMAN-06159: error while looking up backup set
+
+
+RMAN> validate database check logical;
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of datafile
+channel ORA_DISK_1: specifying datafile(s) for validation
+input datafile file number=00001 name=/opt/oracle/oradata/ORCL/system01.dbf
+input datafile file number=00003 name=/opt/oracle/oradata/ORCL/sysaux01.dbf
+input datafile file number=00004 name=/opt/oracle/oradata/ORCL/undotbs01.dbf
+input datafile file number=00008 name=/opt/oracle/oradata/ORCL/t200.dbf
+input datafile file number=00009 name=/opt/oracle/oradata/ORCL/t100.dbf
+input datafile file number=00011 name=/opt/oracle/oradata/ORCL/rcat01.dbf
+input datafile file number=00005 name=/opt/oracle/oradata/ORCL/refuge02.dbf
+input datafile file number=00002 name=/opt/oracle/oradata/ORCL/photos01.dbf
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+input datafile file number=00006 name=/opt/oracle/oradata/ORCL/users02.dbf
+input datafile file number=00010 name=/opt/oracle/oradata/ORCL/t15.dbf
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:03
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+1    OK     0              17828        121618          4849929   
+  File Name: /opt/oracle/oradata/ORCL/system01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              84945           
+  Index      0              13495           
+  Other      0              5332            
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+2    OK     0              1            3841            2043905   
+  File Name: /opt/oracle/oradata/ORCL/photos01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              0               
+  Index      0              0               
+  Other      0              3839            
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+3    OK     0              22070        78106           4849648   
+  File Name: /opt/oracle/oradata/ORCL/sysaux01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              7590            
+  Index      0              4922            
+  Other      0              43498           
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+4    OK     0              1            43544           4849929   
+  File Name: /opt/oracle/oradata/ORCL/undotbs01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              0               
+  Index      0              0               
+  Other      0              43519           
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+5    OK     0              1            6402            4081974   
+  File Name: /opt/oracle/oradata/ORCL/refuge02.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              33              
+  Index      0              5               
+  Other      0              6361            
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+6    OK     0              373          640             4839645   
+  File Name: /opt/oracle/oradata/ORCL/users02.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              55              
+  Index      0              13              
+  Other      0              199             
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4847735   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+8    OK     0              1            25601           2052073   
+  File Name: /opt/oracle/oradata/ORCL/t200.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              1406            
+  Index      0              0               
+  Other      0              24193           
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+9    OK     0              1            12801           2051631   
+  File Name: /opt/oracle/oradata/ORCL/t100.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              1406            
+  Index      0              0               
+  Other      0              11393           
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+10   OK     0              57           641             3096112   
+  File Name: /opt/oracle/oradata/ORCL/t15.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              5               
+  Index      0              0               
+  Other      0              578             
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+11   OK     0              10209        12800           4706683   
+  File Name: /opt/oracle/oradata/ORCL/rcat01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              564             
+  Index      0              484             
+  Other      0              1543            
+
+channel ORA_DISK_1: starting validation of datafile
+channel ORA_DISK_1: specifying datafile(s) for validation
+including current control file for validation
+including current SPFILE in backup set
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+List of Control File and SPFILE
+===============================
+File Type    Status Blocks Failing Blocks Examined
+------------ ------ -------------- ---------------
+SPFILE       OK     0              2               
+Control File OK     0              1048            
+Finished validate at 24-DEC-26
+
+
+RMAN> set until logseq 3;
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03031: this option of set command needs to be used inside a run block
+
+
+RMAN> set to restore point nope;
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03031: this option of set command needs to be used inside a run block
+
+
+RMAN> set incarnation 3;
+executing command: SET incarnation
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of set command at 12/24/2026 07:39:04
+RMAN-00600: internal error, arguments [8516] [KEY] [3] [] []
+
+
+RMAN> 
+
+Recovery Manager complete.

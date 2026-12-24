@@ -1,0 +1,442 @@
+List of Archived Log Copies for database with db_unique_name ORCL
+=====================================================================
+
+Key     Thrd Seq     S Low Time 
+------- ---- ------- - ---------
+219     1    12      A 23-DEC-26
+        Name: /opt/oracle/arch/1_12_1252768993.dbf
+
+225     1    13      A 23-DEC-26
+        Name: /opt/oracle/arch/1_13_1252768993.dbf
+
+221     1    14      A 23-DEC-26
+        Name: /opt/oracle/arch/1_14_1252768993.dbf
+
+229     1    15      A 23-DEC-26
+        Name: /opt/oracle/arch/1_15_1252768993.dbf
+
+224     1    16      A 23-DEC-26
+        Name: /opt/oracle/arch/1_16_1252768993.dbf
+
+226     1    17      A 23-DEC-26
+        Name: /opt/oracle/arch/1_17_1252768993.dbf
+
+227     1    18      A 23-DEC-26
+        Name: /opt/oracle/arch/1_18_1252768993.dbf
+
+222     1    19      A 23-DEC-26
+        Name: /opt/oracle/arch/1_19_1252768993.dbf
+
+228     1    20      A 23-DEC-26
+        Name: /opt/oracle/arch/1_20_1252768993.dbf
+
+223     1    21      A 23-DEC-26
+        Name: /opt/oracle/arch/1_21_1252768993.dbf
+
+220     1    22      A 23-DEC-26
+        Name: /opt/oracle/arch/1_22_1252768993.dbf
+
+218     1    23      A 23-DEC-26
+        Name: /opt/oracle/arch/1_23_1252768993.dbf
+
+230     1    24      A 24-DEC-26
+        Name: /opt/oracle/arch/1_24_1252768993.dbf
+
+231     1    25      A 24-DEC-26
+        Name: /opt/oracle/arch/1_25_1252768993.dbf
+
+232     1    26      A 24-DEC-26
+        Name: /opt/oracle/arch/1_26_1252768993.dbf
+
+233     1    27      A 24-DEC-26
+        Name: /opt/oracle/arch/1_27_1252768993.dbf
+
+234     1    28      A 24-DEC-26
+        Name: /opt/oracle/arch/1_28_1252768993.dbf
+
+235     1    29      A 24-DEC-26
+        Name: /opt/oracle/arch/1_29_1252768993.dbf
+
+237     1    30      A 24-DEC-26
+        Name: /opt/oracle/arch/1_30_1252768993.dbf
+
+238     1    31      A 24-DEC-26
+        Name: /opt/oracle/arch/1_31_1252768993.dbf
+
+239     1    32      A 24-DEC-26
+        Name: /opt/oracle/arch/1_32_1252768993.dbf
+
+240     1    33      A 24-DEC-26
+        Name: /opt/oracle/arch/1_33_1252768993.dbf
+
+241     1    34      A 24-DEC-26
+        Name: /opt/oracle/arch/1_34_1252768993.dbf
+
+
+RMAN> 
+
+Recovery Manager complete.
+crosscheck archivelog 238;
+crosscheck archivelog 238, 239;
+crosscheck archivelog '/opt/oracle/arch/1_31_1252768993.dbf';
+crosscheck archivelog '/opt/oracle/arch/1_31_1252768993.dbf', '/opt/oracle/arch/1_32_1252768993.dbf';
+crosscheck archivelog 99999;
+crosscheck archivelog '/nope.arc';
+crosscheck archivelog sequence 31;
+crosscheck archivelog sequence between 31 and 33;
+crosscheck archivelog from sequence = 34;
+crosscheck archivelog like '/opt%';
+crosscheck archivelog like '/nope%';
+crosscheck archivelog 238 device type disk;
+crosscheck archivelog all tag 'x';
+list archivelog 238;
+list archivelog '/opt/oracle/arch/1_31_1252768993.dbf';
+list archivelog 99999;
+list archivelog '/nope.arc';
+list copy of archivelog 238;
+change archivelog 238 validate;
+change archivelog '/opt/oracle/arch/1_31_1252768993.dbf' validate;
+change archivelog '/opt/oracle/arch/1_31_1252768993.dbf' unavailable;
+list archivelog 238;
+change archivelog 238 available;
+change archivelog 238, 239 keep forever;
+change archivelog '/opt/oracle/arch/1_31_1252768993.dbf' uncatalog;
+catalog archivelog '/opt/oracle/arch/1_31_1252768993.dbf';
+delete archivelog 239;
+delete noprompt archivelog 239;
+delete force noprompt archivelog '/opt/oracle/arch/1_31_1252768993.dbf';
+delete noprompt archivelog 99999;
+delete noprompt archivelog '/nope.arc';
+delete noprompt archivelog like '/nope%';
+delete noprompt force archivelog 240;
+delete noprompt archivelog sequence 34 device type disk;
+delete noprompt archivelog 239;
+crosscheck foreign archivelog all;
+delete noprompt foreign archivelog all;
+crosscheck backupset of database root;
+crosscheck archivelog sequence 31 incarnation 1;
+=====
+
+Recovery Manager: Release 19.0.0.0.0 - Production on Thu Dec 24 07:44:13 2026
+Version 19.3.0.0.0
+
+Copyright (c) 1982, 2019, Oracle and/or its affiliates.  All rights reserved.
+
+connected to target database: ORCL (DBID=1780439976)
+
+RMAN> 
+using target database control file instead of recovery catalog
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_31_1252768993.dbf RECID=238 STAMP=1252827850
+Crosschecked 1 objects
+
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_31_1252768993.dbf RECID=238 STAMP=1252827850
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_32_1252768993.dbf RECID=239 STAMP=1252827850
+Crosschecked 2 objects
+
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_31_1252768993.dbf RECID=238 STAMP=1252827850
+Crosschecked 1 objects
+
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_31_1252768993.dbf RECID=238 STAMP=1252827850
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_32_1252768993.dbf RECID=239 STAMP=1252827850
+Crosschecked 2 objects
+
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of crosscheck command at 12/24/2026 07:44:17
+RMAN-20240: archived log not found in the repository
+RMAN-06125: error while looking up archived log key: 99999
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of crosscheck command at 12/24/2026 07:44:17
+RMAN-20240: archived log not found in the repository
+RMAN-06046: archived log name: /nope.arc
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_31_1252768993.dbf RECID=238 STAMP=1252827850
+Crosschecked 1 objects
+
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_31_1252768993.dbf RECID=238 STAMP=1252827850
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_32_1252768993.dbf RECID=239 STAMP=1252827850
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_33_1252768993.dbf RECID=240 STAMP=1252827851
+Crosschecked 3 objects
+
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_34_1252768993.dbf RECID=241 STAMP=1252827852
+Crosschecked 1 objects
+
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_12_1252768993.dbf RECID=219 STAMP=1252803916
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_13_1252768993.dbf RECID=225 STAMP=1252803916
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_14_1252768993.dbf RECID=221 STAMP=1252803916
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_15_1252768993.dbf RECID=229 STAMP=1252803916
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_16_1252768993.dbf RECID=224 STAMP=1252803916
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_17_1252768993.dbf RECID=226 STAMP=1252803916
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_18_1252768993.dbf RECID=227 STAMP=1252803916
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_19_1252768993.dbf RECID=222 STAMP=1252803916
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_20_1252768993.dbf RECID=228 STAMP=1252803916
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_21_1252768993.dbf RECID=223 STAMP=1252803916
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_22_1252768993.dbf RECID=220 STAMP=1252803916
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_23_1252768993.dbf RECID=218 STAMP=1252803916
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_24_1252768993.dbf RECID=230 STAMP=1252808868
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_25_1252768993.dbf RECID=231 STAMP=1252808868
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_26_1252768993.dbf RECID=232 STAMP=1252810189
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_27_1252768993.dbf RECID=233 STAMP=1252821206
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_28_1252768993.dbf RECID=234 STAMP=1252822222
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_29_1252768993.dbf RECID=235 STAMP=1252822256
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_30_1252768993.dbf RECID=237 STAMP=1252827531
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_31_1252768993.dbf RECID=238 STAMP=1252827850
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_32_1252768993.dbf RECID=239 STAMP=1252827850
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_33_1252768993.dbf RECID=240 STAMP=1252827851
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_34_1252768993.dbf RECID=241 STAMP=1252827852
+Crosschecked 23 objects
+
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+specification does not match any archived log in the repository
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_31_1252768993.dbf RECID=238 STAMP=1252827850
+Crosschecked 1 objects
+
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+
+RMAN> 
+List of Archived Log Copies for database with db_unique_name ORCL
+=====================================================================
+
+Key     Thrd Seq     S Low Time 
+------- ---- ------- - ---------
+238     1    31      A 24-DEC-26
+        Name: /opt/oracle/arch/1_31_1252768993.dbf
+
+
+RMAN> 
+List of Archived Log Copies for database with db_unique_name ORCL
+=====================================================================
+
+Key     Thrd Seq     S Low Time 
+------- ---- ------- - ---------
+238     1    31      A 24-DEC-26
+        Name: /opt/oracle/arch/1_31_1252768993.dbf
+
+
+RMAN> 
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of list command at 12/24/2026 07:44:19
+RMAN-20240: archived log not found in the repository
+RMAN-06125: error while looking up archived log key: 99999
+
+RMAN> 
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of list command at 12/24/2026 07:44:19
+RMAN-20240: archived log not found in the repository
+RMAN-06046: archived log name: /nope.arc
+
+RMAN> 
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-00558: error encountered while parsing input commands
+RMAN-01009: syntax error: found "integer": expecting one of: "all, from, high, like, low, scn, sequence, time, until"
+RMAN-01007: at line 1 column 25 file: standard input
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_31_1252768993.dbf RECID=238 STAMP=1252827850
+Crosschecked 1 objects
+
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+validation succeeded for archived log
+archived log file name=/opt/oracle/arch/1_31_1252768993.dbf RECID=238 STAMP=1252827850
+Crosschecked 1 objects
+
+
+RMAN> 
+changed archived log unavailable
+archived log file name=/opt/oracle/arch/1_31_1252768993.dbf RECID=238 STAMP=1252827850
+Changed 1 objects to UNAVAILABLE status
+
+
+RMAN> 
+List of Archived Log Copies for database with db_unique_name ORCL
+=====================================================================
+
+Key     Thrd Seq     S Low Time 
+------- ---- ------- - ---------
+238     1    31      U 24-DEC-26
+        Name: /opt/oracle/arch/1_31_1252768993.dbf
+
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+changed archived log available
+archived log file name=/opt/oracle/arch/1_31_1252768993.dbf RECID=238 STAMP=1252827850
+Changed 1 objects to AVAILABLE status
+
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of KEEP command at 12/24/2026 07:44:21
+RMAN-06529: CHANGE ... KEEP not supported for ARCHIVELOG
+
+RMAN> 
+uncataloged archived log
+archived log file name=/opt/oracle/arch/1_31_1252768993.dbf RECID=238 STAMP=1252827850
+Uncataloged 1 objects
+
+
+RMAN> 
+cataloged archived log
+archived log file name=/opt/oracle/arch/1_31_1252768993.dbf RECID=242 STAMP=1252827861
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+List of Archived Log Copies for database with db_unique_name ORCL
+=====================================================================
+
+Key     Thrd Seq     S Low Time 
+------- ---- ------- - ---------
+239     1    32      A 24-DEC-26
+        Name: /opt/oracle/arch/1_32_1252768993.dbf
+
+
+Do you really want to delete the above objects (enter YES or NO)? "delete noprompt archivelog 239;" is an invalid response - please re-enter.
+
+Do you really want to delete the above objects (enter YES or NO)? "delete force noprompt archivelog '/opt/oracle/arch/1_31_1252768993.dbf';" is an invalid response - please re-enter.
+
+Do you really want to delete the above objects (enter YES or NO)? "delete noprompt archivelog 99999;" is an invalid response - please re-enter.
+
+Do you really want to delete the above objects (enter YES or NO)? "delete noprompt archivelog '/nope.arc';" is an invalid response - please re-enter.
+
+Do you really want to delete the above objects (enter YES or NO)? "delete noprompt archivelog like '/nope%';" is an invalid response - please re-enter.
+
+Do you really want to delete the above objects (enter YES or NO)? "delete noprompt force archivelog 240;" is an invalid response - please re-enter.
+
+Do you really want to delete the above objects (enter YES or NO)? "delete noprompt archivelog sequence 34 device type disk;" is an invalid response - please re-enter.
+
+Do you really want to delete the above objects (enter YES or NO)? "delete noprompt archivelog 239;" is an invalid response - please re-enter.
+
+Do you really want to delete the above objects (enter YES or NO)? "crosscheck foreign archivelog all;" is an invalid response - please re-enter.
+
+Do you really want to delete the above objects (enter YES or NO)? "delete noprompt foreign archivelog all;" is an invalid response - please re-enter.
+
+Do you really want to delete the above objects (enter YES or NO)? "crosscheck backupset of database root;" is an invalid response - please re-enter.
+
+Do you really want to delete the above objects (enter YES or NO)? "crosscheck archivelog sequence 31 incarnation 1;" is an invalid response - please re-enter.
+
+Do you really want to delete the above objects (enter YES or NO)? 
+Error occurred getting response - assuming NO response
+
+RMAN> 
+
+Recovery Manager complete.

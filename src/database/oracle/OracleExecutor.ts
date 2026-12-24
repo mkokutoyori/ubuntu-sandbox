@@ -21,7 +21,7 @@ import { SYS_PACKAGE_NAMES } from './naming/SysPackages';
 import { TypeInstance, typeInstanceCell } from './functions/TypeInstance';
 import { rawCell } from './functions/RawValue';
 import { MAINTAINED_ACCOUNTS_CREATED_19C } from './security/maintainedAccounts19c';
-import { ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
+import { DBMS_XPLAN_ERRORS, ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
 import { CONVERSION_ERROR_CODES } from './functions/ScalarFunctionEvaluator';
 import type { AuditEntry, UnifiedAuditEntry } from './OracleCatalog';
 import { OracleLexer } from './OracleLexer';
@@ -3596,17 +3596,19 @@ export class OracleExecutor extends BaseExecutor {
 
   private displayedPlanLines(tableName: string | null, statementId: string | null, format: string | null): string[] {
     if (tableName && tableName.toUpperCase() !== 'PLAN_TABLE') {
-      return [`ERROR: cannot get definition for table '${tableName.toUpperCase()}'\n${oracleError(ORACLE_ERRORS.ORA_00942)}`];
+      return [oracleError(DBMS_XPLAN_ERRORS.NO_PLAN_TABLE, tableName.toUpperCase(), ORACLE_ERRORS.ORA_00942)];
     }
+    const options = parsePlanFormat(format);
+    if (options === null) return [oracleError(DBMS_XPLAN_ERRORS.FORMAT_NOT_VALID, format ?? '')];
     const store = (this.context.session as import('./security/OracleSession').OracleSession | undefined)?.explainedPlans ?? [];
     const wanted = statementId === null || statementId === '' ? store[store.length - 1] : [...store].reverse().find(entry => entry.statementId === statementId);
     if (!wanted) {
-      return [statementId ? `Error: cannot fetch plan for statement_id '${statementId}'` : 'Error: cannot fetch last explain plan from PLAN_TABLE'];
+      return [statementId ? oracleError(DBMS_XPLAN_ERRORS.NO_PLAN_FOR_STATEMENT, statementId) : DBMS_XPLAN_ERRORS.NO_LAST_PLAN];
     }
     const statistics = this.instance.statistics;
-    const missing = wanted.plan.nodes.some(node => node.objectType === 'TABLE' && !(node.objectOwner === 'SYS' && node.objectName === 'DUAL')
+    const missing = wanted.plan.nodes.some(node => node.operation === 'TABLE ACCESS' && !(node.objectOwner === 'SYS' && node.objectName === 'DUAL')
       && !(node.objectOwner && node.objectName && statistics?.getTableStats(node.objectOwner, node.objectName)));
-    return formatPlan(wanted.plan, parsePlanFormat(format), missing);
+    return formatPlan(wanted.plan, options, missing);
   }
 
   private jsonTableColumns(ref: import('../engine/parser/ASTNode').JsonTableRef): StorageColMeta[] {
@@ -8761,6 +8763,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private executeExplainPlan(stmt: ExplainPlanStatement): ResultSet {
     const innerStmt = stmt.statement;
+    if (stmt.targetTable !== undefined && stmt.targetTable.toUpperCase() !== 'PLAN_TABLE') throw this.positionedFailure(stmt.targetTableOffset ?? 0, ORACLE_ERRORS.ORA_02404);
     this.resolveExplainedStatement(innerStmt);
     const columns = [
       { name: 'ID', dataType: 'NUMBER' },

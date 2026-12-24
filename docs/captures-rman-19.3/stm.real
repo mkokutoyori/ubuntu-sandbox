@@ -1,0 +1,521 @@
+
+Table created.
+
+
+View created.
+
+
+Sequence created.
+
+
+Index created.
+
+
+Session altered.
+
+@@@
+alter table agb_t zorglub
+                  *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+@@@
+alter table agb_t add c varchar2(3) zorglub
+                                    *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+@@@
+alter table agb_t drop column d zorglub
+                                *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+alter table agb_t modify d varchar2(3) zorglub
+                                       *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+@@@
+alter table agb_t rename column d to e zorglub
+*
+ERROR at line 1:
+ORA-23290: This operation may not be combined with any other operation
+
+
+@@@
+alter table agb_t rename to agb_u zorglub
+                                  *
+ERROR at line 1:
+ORA-14047: ALTER TABLE|INDEX RENAME may not be combined with other operations
+
+
+@@@
+alter table agb_t read only zorglub
+                            *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+@@@
+alter table agb_t add (c number) zorglub
+                                 *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+@@@
+alter table agb_t move zorglub
+                       *
+ERROR at line 1:
+ORA-14133: ALTER TABLE MOVE cannot be combined with other operations
+
+
+@@@
+alter table agb_t enable row movement zorglub
+                                      *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+@@@
+alter table agb_t modify constraint agb_c not deferrable
+                                          *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+alter table agb_t drop constraint agb_c zorglub
+                                        *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+@@@
+alter tablespace users online zorglub
+                              *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+alter tablespace users autoextend on zorglub
+                                     *
+ERROR at line 1:
+ORA-00900: invalid SQL statement
+
+
+@@@
+alter tablespace users nologging zorglub
+                                 *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+set transaction read only zorglub
+                          *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+set transaction zorglub
+                *
+ERROR at line 1:
+ORA-00900: invalid SQL statement
+
+
+@@@
+set role none zorglub
+              *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+savepoint a zorglub
+            *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+rollback zorglub
+         *
+ERROR at line 1:
+ORA-02181: invalid option to ROLLBACK WORK
+
+
+@@@
+rollback to a zorglub
+              *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+commit zorglub
+       *
+ERROR at line 1:
+ORA-02185: a token other than WORK follows COMMIT
+
+
+@@@
+commit work zorglub
+            *
+ERROR at line 1:
+ORA-02185: a token other than WORK follows COMMIT
+
+
+@@@
+select 1 a b from dual
+           *
+ERROR at line 1:
+ORA-00923: FROM keyword not found where expected
+
+
+@@@
+select 1 from dual zorglub zorglub
+                           *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+select 1 from dual)
+                  *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+select 1 from dual where 1=1 zorglub
+                             *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+select 1 from dual order by 1 zorglub
+                              *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+drop table agb_t zorglub
+                 *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+drop view agb_v zorglub
+                *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+drop user agb_u zorglub
+                *
+ERROR at line 1:
+ORA-00921: unexpected end of SQL command
+
+
+@@@
+drop role agb_r zorglub
+                *
+ERROR at line 1:
+ORA-00921: unexpected end of SQL command
+
+
+@@@
+drop sequence agb_s zorglub
+                    *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+drop index agb_i zorglub
+                 *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+create sequence agb_s zorglub
+                      *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+create role agb_r zorglub
+                  *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+@@@
+create synonym agb_y for agb_t zorglub
+                               *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+create index agb_i on agb_t(d) zorglub
+                               *
+ERROR at line 1:
+ORA-02158: invalid CREATE INDEX option
+
+
+@@@
+create view agb_v as select 1 x from dual zorglub zorglub
+                                                  *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+create table agb_w (a number) zorglub
+                              *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+@@@
+create table agb_w as select 1 x from dual zorglub zorglub
+                                                   *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+create user agb_u identified by x zorglub
+                                  *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+@@@
+alter user agb_u identified by x zorglub
+                                 *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+@@@
+alter user system account unlock zorglub
+                                 *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+@@@
+alter session set nls_date_format='YYYY' zorglub
+                                         *
+ERROR at line 1:
+ORA-02248: invalid option for ALTER SESSION
+
+
+@@@
+alter system checkpoint zorglub
+                        *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+alter system switch logfile zorglub
+                            *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+alter system set open_cursors=300 zorglub
+                                  *
+ERROR at line 1:
+ORA-02065: illegal option for ALTER SYSTEM
+
+
+@@@
+alter index agb_i rebuild zorglub
+                          *
+ERROR at line 1:
+ORA-02243: invalid ALTER INDEX or ALTER MATERIALIZED VIEW option
+
+
+@@@
+alter sequence agb_s zorglub
+                     *
+ERROR at line 1:
+ORA-02286: no options specified for ALTER SEQUENCE
+
+
+@@@
+alter view agb_v compile zorglub
+                         *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+@@@
+insert into agb_t values (1,'a') zorglub
+                                 *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+insert into agb_t values (1,'a'))
+                                *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+delete from agb_t where 1=0 zorglub
+                            *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+update agb_t set d='a' where 1=0 zorglub
+                                 *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+truncate table agb_t zorglub
+                     *
+ERROR at line 1:
+ORA-03291: Invalid truncate option - missing STORAGE keyword
+
+
+@@@
+comment on table agb_t is 'a' zorglub
+                              *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+lock table agb_t in share mode zorglub
+                               *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+rename agb_t to agb_u zorglub
+                      *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+analyze table agb_t compute statistics zorglub
+                                       *
+ERROR at line 1:
+ORA-00905: missing keyword
+
+
+@@@
+purge recyclebin zorglub
+                 *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+flashback table agb_t to before drop zorglub
+                                     *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+grant select on agb_t to system zorglub
+                                *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+revoke select on agb_t from system zorglub
+                                   *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+audit select on agb_t zorglub
+                      *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+explain plan for select 1 from dual zorglub zorglub
+                                            *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+@@@
+SP2-0042: unknown command "zorglub" - rest of line ignored.
+
+Session altered.
+
+
+Table dropped.
+
+drop table agb_u purge
+           *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+drop table agb_w purge
+           *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+View dropped.
+
+
+Sequence dropped.
+
+drop user agb_u
+          *
+ERROR at line 1:
+ORA-01918: user 'AGB_U' does not exist
+
+
+drop role agb_r
+          *
+ERROR at line 1:
+ORA-01919: role 'AGB_R' does not exist
+
+
+drop synonym agb_y
+             *
+ERROR at line 1:
+ORA-01434: private synonym to be dropped does not exist
+
+
