@@ -148,7 +148,7 @@ export class CharonKernel {
       selector: endpoints.mode === 'tunnel' ? { ...ANY_SELECTOR, specified: false }
         : direction === 'in' ? xfrmSelectorOf(endpoints.remote, endpoints.local) : xfrmSelectorOf(endpoints.local, endpoints.remote),
       encapsulation: sa.natT
-        ? { sourcePort: UDP_PORT_IKE_NAT_T, destinationPort: UDP_PORT_IKE_NAT_T, originalAddress: ANY_ADDRESS } : null,
+        ? { sourcePort: UDP_PORT_IKE_NAT_T, destinationPort: engine.peerPortOf(sa.peerIP) ?? UDP_PORT_IKE_NAT_T, originalAddress: ANY_ADDRESS } : null,
       limits: { ...NO_LIMITS, softAddSeconds: lifetime.rekeySeconds, hardAddSeconds: lifetime.lifeSeconds },
       sequence: 0,
       carrier: new IkeSaCarrier(engine, sa, direction, entry, egress),

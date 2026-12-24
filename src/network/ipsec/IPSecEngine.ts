@@ -5480,13 +5480,25 @@ export class IPSecEngine implements IProtocolEngine {
     return this.rekeyIkeInPlace(peerIP);
   }
 
-  renewChildSA(peerIP: string, spiIn: number): boolean {
+  renewChildSA(peerIP: string, spiIn: number, entry: CryptoMapEntry): boolean {
     const sa = this.spiToSA.get(spiIn);
     const context = this.ikeContexts.get(peerIP);
-    if (sa === undefined || context?.entry === undefined || !this.hasIkeSA(peerIP)) return false;
+    if (sa === undefined || context === undefined || !this.hasIkeSA(peerIP)) return false;
     const localIP = this.getLocalIP(sa.outIface) || sa.localIP;
-    this.initiateIkeWire(peerIP, context.entry, localIP, localIP, sa.outIface, context.version, 'child', sa.trafficSelectors);
+    this.initiateIkeWire(peerIP, entry, localIP, localIP, sa.outIface, context.version, 'child', sa.trafficSelectors);
     return !this.spiToSA.has(spiIn);
+  }
+
+  openChildSA(peerIP: string, entry: CryptoMapEntry, egressIface: string): boolean {
+    const context = this.ikeContexts.get(peerIP);
+    if (context === undefined || !this.hasIkeSA(peerIP)) return false;
+    const localIP = this.getLocalIP(egressIface) || context.localIP;
+    return this.initiateIkeWire(peerIP, entry, localIP, localIP, egressIface, context.version, 'child');
+  }
+
+  closeChildSA(peerIP: string, spiIn: number): void {
+    if (this.hasIkeSA(peerIP)) this.announceDelete(peerIP, spiIn);
+    this.dropChildren(peerIP, (sa) => sa.spiIn === spiIn, 'manual');
   }
 
   // ── NAT path detection ─────────────────────────────────────────

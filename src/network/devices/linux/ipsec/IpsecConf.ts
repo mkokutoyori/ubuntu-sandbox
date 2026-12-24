@@ -192,3 +192,17 @@ export function xauthSecretFor(
   }
   return null;
 }
+
+const CHILD_SETTINGS: ReadonlySet<string> = new Set([
+  'leftsubnet', 'rightsubnet', 'leftprotoport', 'rightprotoport', 'leftupdown', 'rightupdown', 'leftfirewall', 'rightfirewall',
+  'lefthostaccess', 'righthostaccess', 'esp', 'ah', 'type', 'auto', 'also', 'lifetime', 'keylife', 'lifebytes', 'lifepackets',
+  'marginbytes', 'marginpackets', 'closeaction', 'dpdaction', 'compress', 'mark', 'mark_in', 'mark_out', 'reqid', 'tfc', 'inactivity',
+  'installpolicy', 'replay_window',
+]);
+
+export function sharesPeerConfig(one: IpsecConn, other: IpsecConn): boolean {
+  if (one.name === other.name) return true;
+  const own = (conn: IpsecConn): string => [...conn.settings].filter(([key]) => !CHILD_SETTINGS.has(key))
+    .map(([key, value]) => `${key}=${value}`).sort().join('\n');
+  return own(one) === own(other);
+}

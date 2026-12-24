@@ -2,7 +2,7 @@ import { IPAddress, SubnetMask, IP_PROTO_ICMP, IP_PROTO_TCP, IP_PROTO_UDP, UDP_P
 import type { ICMPPacket, IPv4Packet, UDPPacket } from '../../../core/types';
 import type { IEventBus } from '@/events/EventBus';
 import { simulationNowMs } from '@/network/core/SystemClock';
-import { IPSecEngine } from '../../../ipsec/IPSecEngine';
+import { IPSecEngine, peerAddress } from '../../../ipsec/IPSecEngine';
 import { ipsecEngineHostFor } from '../../../ipsec/IpsecEngineHost';
 import { ikePortFor } from '../../../ipsec/exchange/IkeWire';
 import { isIkeExchange, type IkeExchangeKind, type IkeExchangeMessage } from '../../../ipsec/exchange/IkeExchange';
@@ -24,7 +24,7 @@ import type { VirtualFileSystem } from '../VirtualFileSystem';
 import type { XfrmDatabase, XfrmEvent } from '../xfrm/XfrmDatabase';
 import type { XfrmMode, XfrmPolicy, XfrmState } from '../xfrm/XfrmTypes';
 import {
-  authRoundsOf, hostOf, ikeVersionOf, isAggressive, parseIpsecConf, parseIpsecSecrets,
+  authRoundsOf, hostOf, ikeVersionOf, isAggressive, sharesPeerConfig, parseIpsecConf, parseIpsecSecrets,
   secretFor, xauthSecretFor, type AuthRound, type IpsecConn, type IpsecSecret,
 } from './IpsecConf';
 import {
@@ -114,6 +114,8 @@ export interface CharonHost {
 
 interface ChildSa {
   readonly name: string;
+  readonly resolved: ResolvedConn;
+  readonly entry: CryptoMapEntry;
   readonly uniqueId: number;
   readonly endpoints: ChildEndpoints;
   readonly sa: IPSec_SA;
@@ -133,6 +135,7 @@ interface VirtualAddressLease {
 
 interface IkeSa {
   readonly name: string;
+  readonly key: string;
   uniqueId: number;
   readonly resolved: ResolvedConn;
   readonly version: 1 | 2;
@@ -142,7 +145,6 @@ interface IkeSa {
   readonly localId: string;
   readonly remoteId: string;
   readonly egress: CharonEgress;
-  readonly entry: CryptoMapEntry;
   readonly proposal: SelectedProposal;
   establishedAt: number;
   renewal: { readonly kind: 'reauthentication' | 'rekeying'; readonly at: number } | null;
@@ -221,6 +223,10 @@ function randomBelow(bound: number): number {
 
 function hex(value: number, width: number): string {
   return (value >>> 0).toString(16).padStart(width, '0');
+}
+
+function spiText(spi: string | undefined): string {
+  return (spi ?? '').replace(/^0x/i, '').toLowerCase().padStart(16, '0');
 }
 
 export function timeDelta(seconds: number): string {
@@ -395,18 +401,19 @@ export class Charon {
         ]);
       }
       this.dropChild(ike, child);
-      if (reason === 'peer') this.applyAction(ike.name, ike.resolved.conn.settings.get('closeaction'));
+      if (reason === 'peer') this.applyAction(child.name, child.resolved.conn.settings.get('closeaction'));
     }
   }
 
   private lost(peerIp: string, reason: string): void {
     if (this.engine?.getIPSecSAs(peerIp).length) this.engine.clearSAsForPeer(peerIp, 'replaced');
     for (const sa of this.sasWith(peerIp)) {
-      const hadChildren = sa.children.length > 0;
+      const children = [...sa.children];
       this.release(sa);
-      if (!hadChildren) continue;
-      if (reason === 'dpd') this.applyAction(sa.name, sa.resolved.dpd?.action);
-      if (reason === 'peer') this.applyAction(sa.name, sa.resolved.conn.settings.get('closeaction'));
+      for (const { name, resolved } of children) {
+        if (reason === 'dpd') this.applyAction(name, resolved.dpd?.action);
+        if (reason === 'peer') this.applyAction(name, resolved.conn.settings.get('closeaction'));
+      }
     }
   }
 
@@ -419,7 +426,7 @@ export class Charon {
   }
 
   private persist(name: string): void {
-    if (this.sasOf(name).some(sa => sa.children.length > 0)) return;
+    if (this.sas.some(sa => sa.children.some(child => child.name === name))) return;
     const outcome = this.up(name);
     const conn = this.connection(name);
     const forever = conn?.settings.get('keyingtries') === '%forever';
@@ -473,7 +480,7 @@ export class Charon {
     const engine = this.engine;
     if (engine === null) return;
     for (const sa of [...this.sas]) {
-      engine.clearSAsForPeer(sa.peer.toString(), 'manual');
+      engine.clearSAsForPeer(sa.key, 'manual');
       this.release(sa);
     }
     this.unsubscribe?.();
@@ -496,12 +503,16 @@ export class Charon {
     return this.loaded.find(candidate => candidate.name === name);
   }
 
+  private headOf(conn: IpsecConn): IpsecConn {
+    return this.loaded.find(candidate => sharesPeerConfig(candidate, conn)) ?? conn;
+  }
+
   private sasOf(name: string): IkeSa[] {
     return this.sas.filter(sa => sa.name === name);
   }
 
   private sasWith(peerIp: string): IkeSa[] {
-    return this.sas.filter(sa => sa.peer.toString() === peerIp);
+    return this.sas.filter(sa => sa.key === peerIp);
   }
 
   peerNameOf(name: string): string | null {
@@ -563,7 +574,7 @@ export class Charon {
     this.publish(this.nextWorkerThread(), [dbg1('KNL',
       `creating acquire job for policy ${this.flowText(packet, 'source')} === ${this.flowText(packet, 'destination')} with reqid {${reqid}}`)]);
     const trapped = [...this.traps.entries()].find(([, trap]) => trap.policies.endpoints.reqid === reqid)?.[0];
-    const name = trapped ?? this.sas.find(sa => sa.children.some(child => child.endpoints.reqid === reqid))?.name;
+    const name = trapped ?? this.sas.flatMap(sa => sa.children).find(child => child.endpoints.reqid === reqid)?.name;
     if (name === undefined) {
       this.publish(this.nextWorkerThread(), [dbg1('CFG', `trap not found, unable to acquire reqid ${reqid}`)]);
       return;
@@ -598,7 +609,10 @@ export class Charon {
     const fail = () => ({ lines: [...lines, strokeReply(`establishing connection '${name}' failed`)], established: false });
     if (resolved === null) return fail();
 
-    for (const existing of this.sasOf(name)) { engine.clearSAsForPeer(existing.peer.toString(), 'manual'); this.release(existing); }
+    const shared = this.sas.find(sa => sharesPeerConfig(sa.resolved.conn, conn) && engine.hasIkeSA(sa.key));
+    if (shared !== undefined) return this.initiateChild(engine, shared, resolved);
+
+    for (const existing of this.sasOf(name)) { engine.clearSAsForPeer(existing.key, 'manual'); this.release(existing); }
 
     const right = hostOf(conn, 'right');
     const peer = IPAddress.tryParse(right)
@@ -609,9 +623,10 @@ export class Charon {
     }
     const egress = this.host.egressFor(peer);
     const uniqueId = this.nextIkeId++;
+    const ikeName = this.headOf(conn).name;
     const opening = dbg0('IKE', resolved.version === 1
-      ? `initiating ${isAggressive(conn) ? 'Aggressive' : 'Main'} Mode IKE_SA ${name}[${uniqueId}] to ${peer}`
-      : `initiating IKE_SA ${name}[${uniqueId}] to ${peer}`);
+      ? `initiating ${isAggressive(conn) ? 'Aggressive' : 'Main'} Mode IKE_SA ${ikeName}[${uniqueId}] to ${peer}`
+      : `initiating IKE_SA ${ikeName}[${uniqueId}] to ${peer}`);
     const retransmitLine = (sent: number) => dbg1('IKE', resolved.version === 1
       ? `sending retransmit ${sent} of request message ID 0, seq 1`
       : `retransmit ${sent} of request with message ID 0`);
@@ -706,7 +721,7 @@ export class Charon {
       return fail();
     }
 
-    const ikeProposal = this.selectedIke(engine, resolved, peer);
+    const ikeProposal = this.selectedIke(engine, resolved, peer.toString());
     lines.push(dbg1('CFG', `selected proposal: ${formatStrongswanProposal(ikeProposal)}`), ...ownAuth());
     if (credential !== null) lines.push(...authLines);
     else if (showsAuth) lines.push(dbg1('IKE', `authentication of '${serverId}' with ${PSK_METHOD} successful`));
@@ -735,7 +750,7 @@ export class Charon {
       }
     }
     const ikeSa = this.establish(engine, resolved, lines, {
-      uniqueId, initiator: true, peer, localHost: egress.sourceIp, localId, remoteId: serverId, egress, proposal: ikeProposal,
+      key: peer.toString(), uniqueId, initiator: true, peer, localHost: egress.sourceIp, localId, remoteId: serverId, egress, proposal: ikeProposal,
       localRounds, virtualIp, remoteXauthId: null, lease: null, dnsServers,
     });
     lines.push(...configured);
@@ -747,18 +762,43 @@ export class Charon {
     return { lines, established: true };
   }
 
+  private initiateChild(engine: IPSecEngine, ike: IkeSa, resolved: ResolvedConn): { lines: CharonLine[]; established: boolean } {
+    const { name } = resolved.conn;
+    const peer = ike.key;
+    const reqid = this.traps.get(name)?.policies.endpoints.reqid;
+    const lines = ike.version === 1 ? []
+      : [dbg0('IKE', `establishing CHILD_SA ${name}{${this.nextChildId}}${reqid === undefined ? '' : ` reqid ${reqid}`}`)];
+    const failed = strokeReply(`establishing connection '${name}' failed`);
+    this.focus(engine, [resolved], { peer: ike.peer, identity: ike.remoteId, localHost: ike.localHost, authLines: [], learnServer: () => {} });
+    const former = ike.children.filter(child => child.name === name);
+    this.exchangeWith(ike, () => engine.openChildSA(peer, this.entryOf(engine, resolved), ike.egress.interfaceName));
+    if (!engine.hasIkeSA(peer)) {
+      lines.push(dbg1('IKE', `giving up after ${RETRANSMIT_TRIES} retransmits`), failed);
+      this.lost(peer, 'dpd');
+      return { lines, established: false };
+    }
+    if (!this.adoptChild(engine, ike, lines)) {
+      lines.push(this.childRefusal(engine, ike.version, peer));
+      if (ike.version === 2) lines.push(dbg1('IKE', 'failed to establish CHILD_SA, keeping IKE_SA'));
+      return { lines: [...lines, failed], established: false };
+    }
+    const live = engine.getIPSecSAs(peer);
+    for (const child of former) if (!live.includes(child.sa)) this.dropChild(ike, child);
+    return { lines: [...lines, strokeReply(`connection '${name}' established successfully`)], established: true };
+  }
+
   private establish(
     engine: IPSecEngine, resolved: ResolvedConn, lines: CharonLine[],
-    facts: Pick<IkeSa, 'uniqueId' | 'initiator' | 'peer' | 'localHost' | 'localId' | 'remoteId' | 'egress' | 'proposal'
+    facts: Pick<IkeSa, 'key' | 'uniqueId' | 'initiator' | 'peer' | 'localHost' | 'localId' | 'remoteId' | 'egress' | 'proposal'
       | 'localRounds' | 'virtualIp' | 'remoteXauthId' | 'lease' | 'dnsServers'>,
   ): IkeSa {
     const { conn } = resolved;
     const nowMs = simulationNowMs();
-    lines.push(dbg0('IKE', `IKE_SA ${conn.name}[${facts.uniqueId}] established between `
+    lines.push(dbg0('IKE', `IKE_SA ${this.headOf(conn).name}[${facts.uniqueId}] established between `
       + `${facts.localHost}[${facts.localId}]...${facts.peer}[${facts.remoteId}]`));
-    const { spis, version } = this.negotiatedIke(engine, facts.peer);
+    const { spis, version } = this.negotiatedIke(engine, facts.key);
     const sa: IkeSa = {
-      ...facts, name: conn.name, resolved, version, entry: { ...this.entryOf(engine, resolved), peers: [facts.peer.toString()] },
+      ...facts, name: this.headOf(conn).name, resolved, version,
       establishedAt: nowMs, renewal: null, spis, children: [], cancelRenewal: () => {},
     };
     this.sas.push(sa);
@@ -776,10 +816,9 @@ export class Charon {
     if (sa.initiator) sa.cancelRenewal = this.later(renewIn * 1000, () => this.renew(sa));
   }
 
-  private negotiatedIke(engine: IPSecEngine, peer: IPAddress): { readonly version: 1 | 2; readonly spis: IkeSpis } {
-    const header = engine.ikeHeaderOf(peer.toString());
-    const digits = (spi: string | undefined): string => (spi ?? '').replace(/^0x/i, '').toLowerCase().padStart(16, '0');
-    return { version: header?.version ?? 2, spis: { initiator: digits(header?.initiatorSpi), responder: digits(header?.responderSpi) } };
+  private negotiatedIke(engine: IPSecEngine, key: string): { readonly version: 1 | 2; readonly spis: IkeSpis } {
+    const header = engine.ikeHeaderOf(key);
+    return { version: header?.version ?? 2, spis: { initiator: spiText(header?.initiatorSpi), responder: spiText(header?.responderSpi) } };
   }
 
   private renew(sa: IkeSa): void {
@@ -795,15 +834,18 @@ export class Charon {
       ]);
     }
     if (sa.renewal?.kind !== 'rekeying') {
-      this.publish(thread, this.initiate(sa.name).lines);
+      const names = new Set([sa.resolved.conn.name, ...sa.children.map(child => child.name)]);
+      engine.clearSAsForPeer(sa.key, 'manual');
+      this.release(sa);
+      for (const name of names) this.publish(thread, this.initiate(name).lines);
       return;
     }
-    if (this.exchangeWith(sa, () => engine.renewIkeSA(sa.peer.toString()))) this.ikeRekeyed(sa, true);
+    if (this.exchangeWith(sa, () => engine.renewIkeSA(sa.key))) this.ikeRekeyed(sa, true);
     else this.unanswered(engine, sa, thread);
   }
 
   private exchangeWith(sa: IkeSa, exchange: () => boolean): boolean {
-    const peer = sa.peer.toString();
+    const peer = sa.key;
     this.initiating.set(peer, { lines: [], opening: dbg0('IKE', '') });
     try {
       return exchange();
@@ -814,8 +856,8 @@ export class Charon {
 
   private unanswered(engine: IPSecEngine, sa: IkeSa, thread: number): void {
     this.publish(thread, [dbg1('IKE', `giving up after ${RETRANSMIT_TRIES} retransmits`)]);
-    engine.clearSAsForPeer(sa.peer.toString(), 'dpd');
-    this.lost(sa.peer.toString(), 'dpd');
+    engine.clearSAsForPeer(sa.key, 'dpd');
+    this.lost(sa.key, 'dpd');
   }
 
   private ikeRekeyed(sa: IkeSa, byUs: boolean): void {
@@ -829,7 +871,7 @@ export class Charon {
       dbg0('IKE', `IKE_SA ${sa.name}[${sa.uniqueId}] rekeyed between ${this.saEndpoints(sa)}`));
     sa.cancelRenewal();
     sa.establishedAt = simulationNowMs();
-    sa.spis = this.negotiatedIke(engine, sa.peer).spis;
+    sa.spis = this.negotiatedIke(engine, sa.key).spis;
     this.scheduleRenewal(sa, lines);
     const deleting = dbg0('IKE', `deleting ${former} between ${this.saEndpoints(sa)}`);
     lines.push(...(byUs ? [deleting, dbg1('IKE', `sending DELETE for ${former}`)] : [dbg1('IKE', `received DELETE for ${former}`), deleting]),
@@ -838,11 +880,10 @@ export class Charon {
   }
 
   private adoptChild(engine: IPSecEngine, ike: IkeSa, lines: CharonLine[]): boolean {
-    const sa = engine.getIPSecSAs(ike.peer.toString())[0];
+    const sa = engine.getIPSecSAs(ike.key).find(candidate => !ike.children.some(child => child.sa === candidate));
     if (sa === undefined) return false;
-    const proposal = this.selectedEsp(ike.resolved, sa);
-    lines.push(dbg1('CFG', `selected proposal: ${formatStrongswanProposal(proposal)}`));
-    const child = this.installChild(engine, ike, sa, proposal);
+    const child = this.installChild(engine, ike, sa);
+    lines.push(dbg1('CFG', `selected proposal: ${formatStrongswanProposal(child.proposal)}`));
     lines.push(dbg0('IKE', `CHILD_SA ${this.childText(child)}`));
     return true;
   }
@@ -852,8 +893,20 @@ export class Charon {
       + ` and TS ${child.endpoints.local} === ${child.endpoints.remote}`;
   }
 
-  private installChild(engine: IPSecEngine, ike: IkeSa, sa: IPSec_SA, proposal: SelectedProposal): ChildSa {
-    const { conn } = ike.resolved;
+  private childConfigOf(ike: IkeSa, sa: IPSec_SA): ResolvedConn {
+    const local = TrafficSelector.localOf(sa.trafficSelectors);
+    const remote = TrafficSelector.remoteOf(sa.trafficSelectors);
+    const fits = (resolved: ResolvedConn): boolean => (this.configuredLocal(resolved.conn)?.covers(local) ?? true)
+      && (this.configuredRemote(resolved.conn)?.covers(remote) ?? true);
+    if (fits(ike.resolved)) return ike.resolved;
+    return this.resolvedConnections().find(resolved => sharesPeerConfig(resolved.conn, ike.resolved.conn) && fits(resolved)) ?? ike.resolved;
+  }
+
+  private installChild(engine: IPSecEngine, ike: IkeSa, sa: IPSec_SA): ChildSa {
+    const resolved = this.childConfigOf(ike, sa);
+    const proposal = this.selectedEsp(resolved, sa);
+    const entry: CryptoMapEntry = { ...this.entryOf(engine, resolved), peers: [ike.key] };
+    const { conn } = resolved;
     const configuredLocal = this.configuredLocal(conn) ?? TrafficSelector.host(ike.virtualIp ?? ike.localHost);
     const configuredRemote = ike.lease === null
       ? this.configuredRemote(conn) ?? TrafficSelector.host(ike.peer) : TrafficSelector.host(ike.lease.address);
@@ -863,15 +916,15 @@ export class Charon {
       local, remote, localHost: ike.localHost, peer: ike.peer, mode: sa.mode === 'Transport' ? 'transport' : 'tunnel',
       reqid: this.kernel.reqids.acquire(local, remote),
     };
-    const life = Math.min(ike.resolved.lifetime, sa.lifetime);
-    const soft = life - ike.resolved.margin - randomBelow(ike.resolved.margin);
+    const life = Math.min(resolved.lifetime, sa.lifetime);
+    const soft = life - resolved.margin - randomBelow(resolved.margin);
     const rekeyIn = soft > 0 ? soft : Math.max(1, Math.floor(life / 2));
-    const rekeys = ike.resolved.rekeys;
+    const { rekeys } = resolved;
     const nowMs = simulationNowMs();
-    const states = this.kernel.installStates(engine, sa, endpoints, ike.entry, ike.egress.interfaceName,
+    const states = this.kernel.installStates(engine, sa, endpoints, entry, ike.egress.interfaceName,
       { rekeySeconds: rekeys ? rekeyIn : 0, lifeSeconds: life });
     const child: ChildSa = {
-      name: ike.name, uniqueId: this.nextChildId++, endpoints, sa, proposal, installedAt: nowMs,
+      name: conn.name, resolved, entry, uniqueId: this.nextChildId++, endpoints, sa, proposal, installedAt: nowMs,
       rekeyAt: rekeys ? nowMs + rekeyIn * 1000 : null, policies: this.kernel.installPolicies(endpoints, false, sa.spiOut), states,
       cancelRekey: rekeys && ike.initiator ? this.later(rekeyIn * 1000, () => this.rekeyChild(ike, child)) : () => {},
     };
@@ -883,12 +936,12 @@ export class Charon {
     const engine = this.engine;
     if (engine === null || !ike.children.includes(old) || !this.sas.includes(ike)) return;
     const thread = this.nextWorkerThread();
-    const peer = ike.peer.toString();
+    const peer = ike.key;
     this.publish(thread, [
       dbg1('KNL', `creating rekey job for CHILD_SA ESP/0x${hex(old.sa.spiIn, 8)}/${ike.localHost}`),
       dbg0('IKE', `establishing CHILD_SA ${old.name}{${this.nextChildId}} reqid ${old.endpoints.reqid}`),
     ]);
-    if (this.exchangeWith(ike, () => engine.renewChildSA(peer, old.sa.spiIn))) {
+    if (this.exchangeWith(ike, () => engine.renewChildSA(peer, old.sa.spiIn, old.entry))) {
       this.adoptNewChildren(engine, ike, thread, true);
       return;
     }
@@ -909,13 +962,12 @@ export class Charon {
   }
 
   private adoptNewChildren(engine: IPSecEngine, ike: IkeSa, thread: number, byUs: boolean): void {
-    const live = engine.getIPSecSAs(ike.peer.toString());
+    const live = engine.getIPSecSAs(ike.key);
     const superseded = ike.children.filter(child => !live.includes(child.sa));
     const lines: CharonLine[] = [];
     for (const sa of live) {
       if (ike.children.some(child => child.sa === sa)) continue;
-      const proposal = this.selectedEsp(ike.resolved, sa);
-      const child = this.installChild(engine, ike, sa, proposal);
+      const child = this.installChild(engine, ike, sa);
       const old = superseded.find(candidate => candidate.endpoints.reqid === child.endpoints.reqid);
       lines.push(...this.adoptionLines(ike, child, old, byUs));
       if (old !== undefined) this.dropChild(ike, old);
@@ -959,16 +1011,17 @@ export class Charon {
 
   private childInstalled(peerIp: string): void {
     const engine = this.engine;
-    if (engine === null || this.initiating.has(peerIp) || this.halfOpen.has(peerIp)) return;
+    if (engine === null || this.initiating.has(peerIp)) return;
     for (const ike of this.sasWith(peerIp)) this.adoptNewChildren(engine, ike, this.nextWorkerThread(), false);
   }
 
   private ikeInstalled(peerIp: string, localIp: string): void {
     const engine = this.engine;
-    const opened = this.halfOpen.get(peerIp);
+    const address = peerAddress(peerIp);
+    const opened = this.halfOpen.get(address);
     if (engine === null || opened === undefined || this.initiating.has(peerIp)) return;
-    this.halfOpen.delete(peerIp);
-    const peer = new IPAddress(peerIp);
+    this.halfOpen.delete(address);
+    const peer = new IPAddress(address);
     const localHost = IPAddress.tryParse(localIp) ?? opened.localHost;
     const negotiated = engine.negotiatedEntryFor(peerIp);
     const owner = negotiated === undefined ? undefined : this.entryOwners.get(negotiated);
@@ -981,7 +1034,7 @@ export class Charon {
     const localId = this.localIdentity(conn, localHost);
     const remoteId = opened.remoteId ?? authRoundsOf(conn, 'right')[0].identity ?? opened.identity;
     const credential = signing ? this.localCredential(conn) : null;
-    const lines: CharonLine[] = [dbg1('CFG', `selected proposal: ${formatStrongswanProposal(this.selectedIke(engine, resolved, peer))}`)];
+    const lines: CharonLine[] = [dbg1('CFG', `selected proposal: ${formatStrongswanProposal(this.selectedIke(engine, resolved, peerIp))}`)];
     lines.push(...this.selectionLines(resolved, opened.version, localHost, peer, remoteId));
     if (opened.version === 2) {
       lines.push(...(signing ? opened.authLines : [dbg1('IKE', `authentication of '${remoteId}' with ${PSK_METHOD} successful`)]));
@@ -999,8 +1052,8 @@ export class Charon {
       lines.push(...opened.authLines);
     }
     this.establish(engine, resolved, lines, {
-      uniqueId: opened.uniqueId, initiator: false, peer, localHost, localId, remoteId, egress,
-      proposal: this.selectedIke(engine, resolved, peer), localRounds, virtualIp: null,
+      key: peerIp, uniqueId: opened.uniqueId, initiator: false, peer, localHost, localId, remoteId, egress,
+      proposal: this.selectedIke(engine, resolved, peerIp), localRounds, virtualIp: null,
       remoteXauthId: opened.xauthId, lease: opened.lease, dnsServers: [],
     });
     lines.push(...opened.configLines);
@@ -1015,13 +1068,22 @@ export class Charon {
     const forward = () => engine.handleIkeDatagram(peerIp, delivery.destinationIP.toString(), message, delivery.udp.sourcePort);
     if (!isIkeExchange(message)) return forward();
     this.keyGroupRefused(peerIp, message);
-    if (message.offer?.trafficSelectors !== undefined) this.offeredSelectors.set(peerIp, message.offer.trafficSelectors);
+    if (message.offer?.trafficSelectors !== undefined) this.offeredSelectors.set(spiText(message.header.initiatorSpi), message.offer.trafficSelectors);
     const opens = message.number === 1 && OPENING_KINDS.has(message.kind);
     const identifies = message.offer?.identity !== undefined && this.halfOpen.has(peerIp);
     if ((opens || identifies) && !this.prepareResponder(engine, delivery, message)) return;
+    if (message.number === 1 && message.offer !== undefined && CHILD_KINDS.has(message.kind) && message.rekeyIke !== true) this.offerChildren(engine, message);
     forward();
-    const rekeyed = message.rekeyIke === true && message.offer !== undefined ? this.sasWith(peerIp)[0] : undefined;
-    if (rekeyed !== undefined && this.negotiatedIke(engine, rekeyed.peer).spis.initiator !== rekeyed.spis.initiator) this.ikeRekeyed(rekeyed, false);
+    const rekeyed = message.rekeyIke === true && message.offer !== undefined ? this.saOf(message) : undefined;
+    if (rekeyed !== undefined && this.negotiatedIke(engine, rekeyed.key).spis.initiator !== rekeyed.spis.initiator) this.ikeRekeyed(rekeyed, false);
+  }
+
+  private offerChildren(engine: IPSecEngine, message: IkeExchangeMessage): void {
+    const ike = this.saOf(message);
+    if (ike === undefined) return;
+    this.focus(engine, this.resolvedConnections().filter(resolved => sharesPeerConfig(resolved.conn, ike.resolved.conn)), {
+      peer: ike.peer, identity: ike.remoteId, localHost: ike.localHost, authLines: [], learnServer: () => {},
+    });
   }
 
   private keyGroupRefused(peerIp: string, message: IkeExchangeMessage): void {
@@ -1135,8 +1197,8 @@ export class Charon {
       attempt.group = message.offer?.keyExchange?.group ?? attempt.group;
       return;
     }
-    if (CHILD_KINDS.has(message.kind) && message.reject !== undefined) this.childRefused(peerIp, message.reject);
-    else if (message.accept?.childRejected !== undefined) this.childRefused(peerIp, message.accept.childRejected);
+    if (CHILD_KINDS.has(message.kind) && message.reject !== undefined) this.childRefused(message, message.reject);
+    else if (message.accept?.childRejected !== undefined) this.childRefused(message, message.accept.childRejected);
     else if (message.invalidKeGroup !== undefined) this.keyGroupUnacceptable(peerIp, message.invalidKeGroup);
     else if (message.reject !== undefined) this.rejected(peerIp, message.reject);
   }
@@ -1148,9 +1210,14 @@ export class Charon {
     this.publish(opened.thread, [dbg1('IKE', `DH group ${groupName(opened.group)} unacceptable, requesting ${groupName(wanted)}`)]);
   }
 
-  private childRefused(peerIp: string, reason: string): void {
-    const ike = this.sasWith(peerIp)[0];
-    const offered = this.offeredSelectors.get(peerIp);
+  private saOf(message: IkeExchangeMessage): IkeSa | undefined {
+    const wanted = spiText(message.header.initiatorSpi);
+    return this.sas.find(sa => sa.spis.initiator === wanted);
+  }
+
+  private childRefused(message: IkeExchangeMessage, reason: string): void {
+    const ike = this.saOf(message);
+    const offered = this.offeredSelectors.get(spiText(message.header.initiatorSpi));
     if (ike === undefined) return;
     const local = offered === undefined ? 'dynamic' : TrafficSelector.remoteOf(offered);
     const remote = offered === undefined ? 'dynamic' : TrafficSelector.localOf(offered);
@@ -1187,7 +1254,7 @@ export class Charon {
   }
 
   private assignConfiguration(peerIp: string, request: IkeConfigRequest, entry: CryptoMapEntry | null): IkeConfigReply | string {
-    const opened = this.halfOpen.get(peerIp);
+    const opened = this.halfOpen.get(peerAddress(peerIp));
     const owner = entry === null ? undefined : this.entryOwners.get(entry);
     const conn = owner === undefined ? undefined : this.connection(owner);
     if (opened === undefined || conn === undefined) return 'INTERNAL_ADDRESS_FAILURE';
@@ -1254,7 +1321,9 @@ export class Charon {
     const engine = this.engine;
     const thread = this.nextWorkerThread();
     const lines: CharonLine[] = [beforeStrokeListens(dbg1('CFG', `received stroke: terminate '${target}'`))];
-    const [, name, id] = /^(.*?)(?:\[(\d+|\*)\])?$/.exec(target) ?? [];
+    const childTarget = /^(.*?)\{(\d+|\*)?\}$/.exec(target);
+    if (childTarget !== null) return this.closeChildren(engine, thread, lines[0], childTarget[1], childTarget[2]);
+    const [, name, id] = /^(.*?)(?:\[(\d+|\*)?\])?$/.exec(target) ?? [];
     const matching = this.sas.filter(sa => (name === '' || sa.name === name) && (id === undefined || id === '*' || sa.uniqueId === Number(id)));
     const chosen = id === '*' ? matching : matching.slice(0, 1);
     if (engine === null || chosen.length === 0) {
@@ -1270,9 +1339,30 @@ export class Charon {
       lines.push(dbg0('IKE', `deleting IKE_SA ${sa.name}[${sa.uniqueId}] between ${this.saEndpoints(sa)}`));
       lines.push(dbg1('IKE', `sending DELETE for IKE_SA ${sa.name}[${sa.uniqueId}]`));
       if (sa.version === 2) lines.push(dbg0('IKE', 'IKE_SA deleted'));
-      engine.clearSAsForPeer(sa.peer.toString(), 'manual');
+      engine.clearSAsForPeer(sa.key, 'manual');
       this.release(sa);
       lines.push(strokeReply(`IKE_SA [${sa.uniqueId}] closed successfully`));
+    }
+    return this.publish(thread, lines);
+  }
+
+  private closeChildren(engine: IPSecEngine | null, thread: number, received: CharonLine, name: string, id: string | undefined): string[] {
+    const matching = this.sas.flatMap(ike => ike.children.map(child => ({ ike, child }))).filter(({ child }) => (
+      (name === '' || child.name === name) && (id === undefined || id === '*' || child.uniqueId === Number(id))));
+    const chosen = id === '*' ? matching : matching.slice(0, 1);
+    const lines: CharonLine[] = [received];
+    if (engine === null || chosen.length === 0) {
+      return this.publish(thread, [...lines, ...(id === undefined || id === '*'
+        ? [beforeStrokeListens(dbg1('CFG', `no CHILD_SA named '${name}' found`))] : [strokeReply(`closing CHILD_SA {${id}} failed`)])]);
+    }
+    for (const { ike, child } of chosen) {
+      lines.push(this.closingLine(child), dbg1('IKE', `sending DELETE for ESP CHILD_SA with SPI ${hex(child.sa.spiIn, 8)}`));
+      if (ike.version === 2) {
+        lines.push(dbg1('IKE', `received DELETE for ESP CHILD_SA with SPI ${hex(child.sa.spiOut, 8)}`), dbg1('IKE', 'CHILD_SA closed'));
+      }
+      engine.closeChildSA(ike.key, child.sa.spiIn);
+      this.dropChild(ike, child);
+      lines.push(strokeReply(`CHILD_SA {${child.uniqueId}} closed successfully`));
     }
     return this.publish(thread, lines);
   }
@@ -1292,7 +1382,8 @@ export class Charon {
   status(all: boolean, name?: string): string {
     const lines: string[] = [];
     if (all) lines.push(...this.statusHeader(name));
-    const shown = this.sas.filter(sa => name === undefined || sa.name === name);
+    const childrenShown = (sa: IkeSa): ChildSa[] => sa.children.filter(child => name === undefined || child.name === name);
+    const shown = this.sas.filter(sa => name === undefined || sa.name === name || childrenShown(sa).length > 0);
     const routed = [...this.traps.entries()].filter(([trap]) => name === undefined || trap === name);
     if (routed.length > 0) lines.push('Routed Connections:');
     for (const [trap, { uniqueId, policies }] of routed) {
@@ -1302,7 +1393,7 @@ export class Charon {
       lines.push(`${label}:   ${endpoints.local} === ${endpoints.remote}`);
     }
     lines.push(`Security Associations (${this.sas.length} up, 0 connecting):`);
-    for (const sa of shown) lines.push(...this.ikeSaLines(sa, all));
+    for (const sa of shown) lines.push(...this.ikeSaLines(sa, all, childrenShown(sa)));
     if (shown.length === 0) lines.push(name === undefined ? '  none' : '  no match');
     return lines.join('\n');
   }
@@ -1602,9 +1693,9 @@ export class Charon {
     return [];
   }
 
-  private selectedIke(engine: IPSecEngine, resolved: ResolvedConn, peer: IPAddress): SelectedProposal {
-    const v1 = engine.ikeSAFor(peer.toString());
-    const v2 = engine.ikev2SAFor(peer.toString());
+  private selectedIke(engine: IPSecEngine, resolved: ResolvedConn, key: string): SelectedProposal {
+    const v1 = engine.ikeSAFor(key);
+    const v2 = engine.ikev2SAFor(key);
     const match = resolved.ike.find(proposal => (v1 !== undefined
       && proposal.encryption.isakmp === v1.encryption && proposal.integrity.isakmp === v1.hash
       && proposal.group?.group === v1.group)
@@ -1640,6 +1731,7 @@ export class Charon {
     if (!this.sas.includes(sa)) return;
     this.sas = this.sas.filter(candidate => candidate !== sa);
     sa.cancelRenewal();
+    this.offeredSelectors.delete(sa.spis.initiator);
     for (const child of [...sa.children]) this.dropChild(sa, child);
     if (sa.lease !== null) sa.lease.pool.release(sa.lease.identity, sa.lease.address);
     if (sa.virtualIp !== null) this.host.removeVirtualIp(sa.egress.interfaceName, sa.virtualIp);
@@ -1667,7 +1759,7 @@ export class Charon {
     }
     lines.push('Connections:');
     for (const conn of this.connections()) {
-      if (name !== undefined && conn.name !== name) continue;
+      if ((name !== undefined && conn.name !== name) || this.headOf(conn) !== conn) continue;
       lines.push(...this.connectionLines(conn));
     }
     return lines;
@@ -1701,15 +1793,15 @@ export class Charon {
       return certificate === null ? line : `${line}\n${pad12(conn.name)}:    cert:  "${strongswanDn(certificate.subject)}"`;
     });
     lines.push(...authLines('left'), ...authLines('right'));
-    const local = conn.settings.get('leftsubnet') ?? 'dynamic';
-    const remote = conn.settings.get('rightsubnet') ?? 'dynamic';
-    const mode = (conn.settings.get('type') ?? 'tunnel').toUpperCase();
-    lines.push(`${pad12(conn.name)}:   child:  ${local} === ${remote} ${mode}`
-      + `${dpd ? `, dpdaction=${conn.settings.get('dpdaction')}` : ''}`);
+    for (const { name, settings } of this.connections().filter(candidate => this.headOf(candidate) === conn)) {
+      const mode = (settings.get('type') ?? 'tunnel').toUpperCase();
+      lines.push(`${pad12(name)}:   child:  ${settings.get('leftsubnet') ?? 'dynamic'} === ${settings.get('rightsubnet') ?? 'dynamic'} ${mode}`
+        + `${dpd ? `, dpdaction=${settings.get('dpdaction') ?? 'none'}` : ''}`);
+    }
     return lines;
   }
 
-  private ikeSaLines(sa: IkeSa, all: boolean): string[] {
+  private ikeSaLines(sa: IkeSa, all: boolean, children: readonly ChildSa[]): string[] {
     const now = simulationNowMs();
     const head = `${pad12(`${sa.name}[${sa.uniqueId}]`)}: ESTABLISHED ${timeDelta((now - sa.establishedAt) / 1000)} ago,`
       + ` ${sa.localHost}[${sa.localId}]...${sa.peer}[${sa.remoteId}]`;
@@ -1723,7 +1815,7 @@ export class Charon {
         + ` ${sa.spis.responder}_r${sa.initiator ? '' : '*'}, ${renewal}`);
       lines.push(`${pad12(`${sa.name}[${sa.uniqueId}]`)}: IKE proposal: ${formatStrongswanProposal(sa.proposal).slice(4)}`);
     }
-    for (const child of sa.children) {
+    for (const child of children) {
       const { endpoints, sa: ipsec } = child;
       const label = pad12(`${child.name}{${child.uniqueId}}`);
       lines.push(`${label}:  INSTALLED, ${endpoints.mode.toUpperCase()}, reqid ${endpoints.reqid}, ESP${ipsec.natT ? ' in UDP' : ''} SPIs:`
