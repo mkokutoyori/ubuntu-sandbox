@@ -32,6 +32,7 @@ export function oracleNetResultOf(result: ResultSet, currentSchema: string, nlsL
     isQuery: result.isQuery,
     message: result.message,
     report: result.report,
+    ...(result.implicitResults === undefined ? {} : { implicitResults: result.implicitResults.map((implicit) => oracleNetResultOf(implicit, currentSchema, nlsLanguage)) }),
     currentSchema,
     nlsLanguage,
   };
@@ -45,6 +46,7 @@ export function resultSetOf(result: OracleNetResult): ResultSet {
     isQuery: result.isQuery,
     message: result.message,
     report: result.report,
+    ...(result.implicitResults === undefined ? {} : { implicitResults: result.implicitResults.map(resultSetOf) }),
   };
 }
 

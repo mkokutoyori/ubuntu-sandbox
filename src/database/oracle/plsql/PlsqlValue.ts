@@ -1,6 +1,9 @@
 import type { PlsqlCompilationError } from './unitSource';
 import type { TypeRef, Block, CursorDecl, SubprogramDecl } from './PlsqlAst';
 import { PlsqlException } from './PlsqlException';
+import type { DateTimeKind } from './DateTimeValue';
+import type { DynamicSqlCursors } from './DynamicSqlCursors';
+import { DESCRIPTION_RECORD_TYPES } from './dynamicDescriptionTypes';
 import type { OracleClockReading } from '../time/OracleHostClock';
 
 export type Scalar = number | string | boolean | null | Date;
@@ -93,6 +96,10 @@ export interface CursorRuntime {
   columnMeta?: unknown[];
 }
 
+export function isCursorRuntime(value: unknown): value is CursorRuntime {
+  return typeof value === 'object' && value !== null && 'isOpen' in value && 'rowCount' in value;
+}
+
 export interface RecordTypeDef {
   fields: { name: string; type: TypeRef; init: import('./PlsqlAst').Expr | null }[];
 }
@@ -104,7 +111,22 @@ export interface CollectionTypeDef {
   limit: number | null;
 }
 
+const indexedTable = (name: string, ...args: number[]): CollectionTypeDef => ({ form: 'table', element: { name, args }, indexed: true, limit: null });
+
+const DBMS_SQL_COLLECTION_TYPES: Readonly<Record<string, CollectionTypeDef>> = {
+  VARCHAR2A: indexedTable('VARCHAR2', 32767), VARCHAR2S: indexedTable('VARCHAR2', 256), NUMBER_TABLE: indexedTable('NUMBER'), VARCHAR2_TABLE: indexedTable('VARCHAR2', 4000),
+  DATE_TABLE: indexedTable('DATE'), CLOB_TABLE: indexedTable('CLOB'), BLOB_TABLE: indexedTable('BLOB'), BFILE_TABLE: indexedTable('BFILE'),
+  BINARY_FLOAT_TABLE: indexedTable('BINARY_FLOAT'), BINARY_DOUBLE_TABLE: indexedTable('BINARY_DOUBLE'),
+  DESC_TAB: indexedTable('DBMS_SQL.DESC_REC'), DESC_TAB2: indexedTable('DBMS_SQL.DESC_REC2'), DESC_TAB3: indexedTable('DBMS_SQL.DESC_REC3'), DESC_TAB4: indexedTable('DBMS_SQL.DESC_REC4'),
+};
+
+const ofPackage = <T>(name: string, members: Readonly<Record<string, T>>): Record<string, T> =>
+  Object.fromEntries(Object.entries(members).flatMap(([member, definition]) => [[`${name}.${member}`, definition], [`SYS.${name}.${member}`, definition]]));
+
+const PREDEFINED_RECORD_TYPES: Readonly<Record<string, RecordTypeDef>> = ofPackage('DBMS_SQL', DESCRIPTION_RECORD_TYPES);
+
 const PREDEFINED_COLLECTION_TYPES: Readonly<Record<string, CollectionTypeDef>> = {
+  ...ofPackage('DBMS_SQL', DBMS_SQL_COLLECTION_TYPES),
   'DBMS_OUTPUT.CHARARR': { form: 'table', element: { name: 'VARCHAR2', args: [32767] }, indexed: true, limit: null },
   ...Object.fromEntries(['ODCINUMBERLIST', 'SYS.ODCINUMBERLIST'].map(name => [name, { form: 'varray', element: { name: 'NUMBER', args: [] }, indexed: false, limit: 32767 } as CollectionTypeDef])),
   ...Object.fromEntries(['ODCIVARCHAR2LIST', 'SYS.ODCIVARCHAR2LIST'].map(name => [name, { form: 'varray', element: { name: 'VARCHAR2', args: [4000] }, indexed: false, limit: 32767 } as CollectionTypeDef])),
@@ -145,7 +167,7 @@ export class Scope {
       const held = s.cursors.get(key);
       if (held !== undefined) return held;
       const value = s.vars.get(key)?.value as unknown;
-      return typeof value === 'object' && value !== null && 'isOpen' in value && 'rowCount' in value ? value as CursorRuntime : undefined;
+      return isCursorRuntime(value) ? value : undefined;
     });
   }
 
@@ -158,7 +180,7 @@ export class Scope {
   }
 
   findRecordType(name: string): RecordTypeDef | undefined {
-    return walkScopes(this, s => s.recordTypes.get(name.toUpperCase()));
+    return walkScopes(this, s => s.recordTypes.get(name.toUpperCase())) ?? PREDEFINED_RECORD_TYPES[name.toUpperCase()];
   }
 
   findCollectionType(name: string): CollectionTypeDef | undefined {
@@ -216,6 +238,8 @@ export interface PlsqlHost {
   takeOutputLines?(count: number): string[];
   setOutputBuffer?(enabled: boolean, limit?: number): void;
   formatDate?(date: Date): string;
+  parseDateTime?(text: string, kind: DateTimeKind): string;
+  numberText?(value: number): string;
   put(text: string): void;
   isServerOutput(): boolean;
   currentSchema(): string;
@@ -239,6 +263,9 @@ export interface PlsqlHost {
   callBuiltin(name: string, argumentsText: string, callingUnit: string | null): boolean;
   /** Server-side file I/O backing the UTL_FILE package, when available. */
   utlFile?: UtlFileApi;
+  dynamicSql?: DynamicSqlCursors;
+  returnResult?(cursor: CursorRuntime): void;
+  columnType?(dottedName: string): TypeRef | null;
   beginAutonomousScope?(): void;
   endAutonomousScope?(): void;
 }

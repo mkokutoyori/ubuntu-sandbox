@@ -228,6 +228,8 @@ export const CHAR_DUMP_TYPE = 96;
 export const VARCHAR2_DUMP_TYPE = 1;
 export const RAW_DUMP_TYPE = 23;
 
+export const numberStorageLength = (value: number): number => Number(/ Len=(\d+):/.exec(numberDump(value))?.[1] ?? 0);
+
 export function dumpText(v: CellValue, formatArg: CellValue | undefined, characterTypeCode = CHAR_DUMP_TYPE): string {
   if (v == null) return 'NULL';
   const format = formatArg == null ? 10 : Number(formatArg);
@@ -350,7 +352,7 @@ export const extendedFunctions: SqlFunctionBundle = {
   },
   ASCIISTR: ([v]) => (v == null ? null : [...String(v)].map(ch => (ch.charCodeAt(0) < 128 && ch !== '\\' ? ch : Array.from({ length: ch.length }, (_, i) => `\\${ch.charCodeAt(i).toString(16).toUpperCase().padStart(4, '0')}`).join(''))).join('')),
   SOUNDEX: ([v]) => (v == null ? null : soundex(String(v))),
-  VSIZE: ([v]) => (v == null ? null : typeof v === 'number' ? Math.ceil(String(Math.abs(v)).replace(/\D/g, '').replace(/^0+/, '').length / 2) + 1 : v instanceof RawValue ? rawBytes(v).length : encoder.encode(String(v)).length),
+  VSIZE: ([v]) => (v == null ? null : typeof v === 'number' ? numberStorageLength(v) : v instanceof RawValue ? rawBytes(v).length : encoder.encode(String(v)).length),
   DUMP: ([v, formatArg]) => dumpText(v, formatArg),
   UNISTR: ([v]) => (v == null ? null : String(v).replace(/\\([0-9A-Fa-f]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))),
   RAWTOHEX: ([v]) => (v == null ? null : v instanceof RawValue ? String(v) : [...encoder.encode(String(v))].map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase()),

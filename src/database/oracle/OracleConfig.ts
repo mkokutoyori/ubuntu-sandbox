@@ -294,6 +294,20 @@ export const ORACLE_ERRORS = {
 
   // ── Authentication & Session Errors ──
   /** Not logged on */
+  ORA_01000_RECURSIVE: [
+    'ORA-00604: error occurred at recursive SQL level 1', 'ORA-01000: maximum open cursors exceeded', 'ORA-00604: error occurred at recursive SQL level 1',
+    'ORA-01000: maximum open cursors exceeded', 'ORA-01000: maximum open cursors exceeded',
+  ].join('\n'),
+  ORA_01001: 'ORA-01001: invalid cursor',
+  ORA_01002: 'ORA-01002: fetch out of sequence',
+  ORA_01003: 'ORA-01003: no statement parsed',
+  ORA_01006: 'ORA-01006: bind variable does not exist',
+  ORA_01007: 'ORA-01007: variable not in select list',
+  ORA_01008: 'ORA-01008: not all variables bound',
+  ORA_01427: 'ORA-01427: single-row subquery returns more than one row',
+  ORA_06562: 'ORA-06562: type of out argument must match type of column or bind variable',
+  ORA_24344: 'ORA-24344: success with compilation error',
+  ORA_29471: 'ORA-29471: DBMS_SQL access denied',
   ORA_01012: 'ORA-01012: not logged on',
   ORA_01005: 'ORA-01005: null password given; logon denied',
   /** Invalid username/password */
@@ -717,6 +731,7 @@ export const ORACLE_ERRORS = {
   ORA_02329: 'ORA-02329: column of datatype LOB cannot be unique or a primary key',
   ORA_22859: 'ORA-22859: invalid modification of columns',
   ORA_22858: 'ORA-22858: invalid alteration of datatype',
+  ORA_06553_NOT_A_ROUTINE: 'ORA-06553: PLS-221: \'%s\' is not a procedure or is undefined',
   ORA_06553: 'ORA-06553: PLS-306: wrong number or types of arguments in call to \'%s\'',
   ORA_06577: 'ORA-06577: output parameter not a bind variable',
   ORA_06550: 'ORA-06550: line %s, column %s:\nPLS-%s: %s',
@@ -934,6 +949,7 @@ export const ORACLE_ERRORS = {
   ORA_00984: 'ORA-00984: column not allowed here',
   PLS_00428: 'PLS-00428: an INTO clause is expected in this SELECT statement',
   PLS_00204: "PLS-00204: function or pseudo-column '%s' may be used inside a SQL statement only",
+  PLS_00307: "PLS-00307: too many declarations of '%s' match this call",
   PLS_00306: "PLS-00306: wrong number or types of arguments in call to '%s'",
   PLS_00372: 'PLS-00372: In a procedure, RETURN statement cannot contain an expression',
   PLS_00376: 'PLS-00376: illegal EXIT/CONTINUE statement; it must appear inside a loop',

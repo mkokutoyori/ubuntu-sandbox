@@ -76,6 +76,7 @@ export function formatServerOutput(lines: readonly string[], layout: ServerOutpu
   return lines.flatMap(text => {
     const pieces = printedPieces(text, layout.format, width);
     if (!layout.repeatsFinalBreaks || pieces.length === 0) return pieces;
-    return [...pieces.slice(0, -1), pieces[pieces.length - 1].replace(/\n+$/, breaks => breaks + breaks)];
+    const last = pieces[pieces.length - 1];
+    return [...pieces.slice(0, -1), last.replace(/\n+$/, breaks => breaks + breaks).slice(0, Math.max(width, last.length))];
   }).flatMap(piece => piece.replace(/ +$/, '').split('\n'));
 }

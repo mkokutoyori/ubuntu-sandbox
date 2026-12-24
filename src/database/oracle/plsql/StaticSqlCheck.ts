@@ -62,6 +62,7 @@ class StaticSqlNames {
         const scope = this.scopeOf([statement.table], null);
         this.reach(statement.table, 'UPDATE');
         for (const assignment of statement.assignments) {
+          if (assignment.qualifier === undefined && assignment.column.toUpperCase() === 'ROW') { this.visit(assignment.value, scope); continue; }
           if (!this.isColumn(scope, assignment.column)) {
             this.note(invalidIdentifier(...(assignment.qualifier === undefined ? [] : assignment.qualifier.split('.')), assignment.column), assignment.position.offset);
           }

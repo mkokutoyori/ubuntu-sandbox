@@ -6,7 +6,7 @@ import { binaryFloatingDisplay, binaryFloatingTypeOf, type BinaryFloatingType } 
 import type { ResultSet } from '../../engine/executor/ResultSet';
 import type { TimeZone } from '@/network/core/time/TimeZone';
 import { coerceDateValue } from '../functions/dateSupport';
-import { dateColumnWidth, renderDateFormat } from '../functions/dateFormatModel';
+import { dateColumnWidth, withFractionDigits, renderDateFormat } from '../functions/dateFormatModel';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { formatInterval, intervalPrecisionOf, parseIntervalText, type IntervalPrecision } from '../functions/intervalValue';
 import { alphanumericFormatWidth, findColumnFormat } from './ColumnCommand';
@@ -585,7 +585,7 @@ export class QueryResultRenderer {
     const digits = display.precision;
     const model = (display.zone ? this.settings.timestampTzFormat : this.settings.timestampFormat)
       ?? (display.zone ? 'DD-MON-RR HH.MI.SSXFF AM TZR' : 'DD-MON-RR HH.MI.SSXFF AM');
-    const sized = model.replace(/(X?)FF(?![1-9])/gi, (_, radix: string) => (digits > 0 ? `${radix}FF${digits}` : ''));
+    const sized = withFractionDigits(model, digits);
     const zone = match[3] === undefined || match[3] === 'Z' ? '+00:00' : match[3];
     return renderDateFormat(wall, sized, 'timestamp', { language: this.settings.dateLanguage, fraction: (match[2] ?? '').padEnd(digits, '0').slice(0, digits), zone });
   }

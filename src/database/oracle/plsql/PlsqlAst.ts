@@ -7,6 +7,7 @@ export interface TypeRef {
 
 export type Expr =
   | { kind: 'num'; value: number }
+  | { kind: 'cell'; value: string | Date }
   | { kind: 'str'; value: string }
   | { kind: 'bool'; value: boolean }
   | { kind: 'null' }

@@ -125,6 +125,7 @@ export interface OracleNetResult {
   readonly fileText?: string;
   readonly mountedDatabase?: MountedDatabaseDescription;
   readonly standby?: StandbyContact;
+  readonly implicitResults?: readonly OracleNetResult[];
 }
 
 export type OracleNetRequest =

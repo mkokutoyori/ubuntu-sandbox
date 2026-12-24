@@ -80,7 +80,7 @@ export interface AdminConnectAuth {
   followsStartup?: boolean;
 }
 import type { ExecutionContext } from '../engine/executor/BaseExecutor';
-import type { ResultSet } from '../engine/executor/ResultSet';
+import type { ColumnMeta, ResultSet, Row } from '../engine/executor/ResultSet';
 import type { ColumnDataType } from '../engine/catalog/DataType';
 import { missingRelation, oracleFailure } from './OracleFailure';
 import { dependencyRows } from './views/dba_dependencies';
@@ -107,9 +107,17 @@ import { FraudScenarioSimulator } from './security/audit/FraudScenarioSimulator'
 import { builtinPackageRegistry } from './packages';
 import { runDataPumpJob } from './datapump/DataPumpJob';
 import { UtlFileEngine } from './UtlFileEngine';
+import { DynamicSqlCursors, type DynamicSqlServices } from './plsql/DynamicSqlCursors';
+import { DBMS_SQL_CONSTANTS, DBMS_SQL_MEMBERS, isDynamicSqlFunction } from './plsql/DbmsSqlPackage';
+import { blockCompilationMessage } from './plsql/blockCompilationMessage';
+import { parseDynamicSql } from './plsql/parseDynamicSql';
+import { blockWithVariables } from './plsql/placeholders';
 import type { UtlFileApi } from './plsql/PlsqlValue';
 import { OracleError } from '../engine/types/DatabaseError';
-import { tokenizeDateFormat } from './functions/dateFormatModel';
+import { tokenizeDateFormat, tokenizeDateInputFormat, withFractionDigits } from './functions/dateFormatModel';
+import { parseDateText, parseTimestampText } from './functions/dateSupport';
+import { implicitCharacterText } from './functions/numberFormatModel';
+import { dateTimeKindOf, DateTimeValue, type DateTimeKind } from './plsql/DateTimeValue';
 import { CATALOGUED_EVENT_ORDER, SystemTrigger, type TriggerEvent, type TriggerTiming } from './triggers/SystemTrigger';
 import { ErrorTriggerRefusal, EVENT_FUNCTION_NAMES, eventFunction, firesServerError, serverErrorStack, storedCodeEvent, type SystemEvent } from './triggers/systemEvents';
 import { captureFields } from './triggers/memento';
@@ -119,7 +127,7 @@ import { PlsqlException, findPredefinedException } from './plsql/PlsqlException'
 import { runAnonymousBlockSteps, runBlockWithVariables, PlsqlInterpreter, type PlsqlRunOutcome } from './plsql';
 import type { PlsqlHost, StoredUnitLike, Scalar, PackageSection, PackageRuntimeHandle, PackageSessionState } from './plsql';
 import { compilePackageSection, declarationNames } from './plsql';
-import type { Declaration } from './plsql/PlsqlAst';
+import type { Declaration, TypeRef } from './plsql/PlsqlAst';
 import { renderDateFormat } from './functions/dateFormatModel';
 import { DBMS_OUTPUT_ARITY } from './plsql/PlsqlInterpreter';
 import { compileStoredUnit, absoluteLineOf, staticSqlErrors, anonymousBlockErrors, type RelationCheck, semanticErrors } from './plsql/unitSource';
@@ -250,6 +258,24 @@ interface UserPackage {
   body: PackageSection | null;
   /** Members declared in the spec — the package's public surface. */
   publicNames: Set<string>;
+}
+
+const COMPILED_WITH_ERRORS = /^Warning: .* with compilation errors\./;
+const DEFAULT_DATE_FORMAT = 'DD-MON-RR';
+const DEFAULT_TIMESTAMP_FORMAT = 'DD-MON-RR HH.MI.SSXFF AM';
+
+function dateTimeCell(value: CellValue, type: ColumnDataType): Scalar {
+  const kind = dateTimeKindOf(type.name);
+  return (kind === null || value === null ? value : DateTimeValue.ofCell(value, kind)?.withPrecision(type.precision) ?? value) as Scalar;
+}
+
+function withDateTimes(result: Pick<ResultSet, 'columns' | 'rows'>): Scalar[][] {
+  const kinds = result.columns.map(column => dateTimeKindOf(column.dataType?.name ?? ''));
+  if (kinds.every(kind => kind === null)) return result.rows as Scalar[][];
+  return result.rows.map(row => row.map((cell, index) => {
+    const kind = kinds[index];
+    return (kind === null || kind === undefined || cell === null ? cell : DateTimeValue.ofCell(cell, kind)?.withPrecision(result.columns[index].dataType.precision) ?? cell) as Scalar;
+  }));
 }
 
 const MAX_TRIGGER_DEPTH = 50;
@@ -770,6 +796,7 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   private readonly utlFiles = new WeakMap<OracleExecutor, UtlFileEngine>();
+  private readonly dynamicSql = new WeakMap<OracleExecutor, DynamicSqlCursors>();
 
   readonly sodEvaluator: SodEvaluator;
   readonly dormantAnalyzer: DormantAccountAnalyzer;
@@ -1755,8 +1782,8 @@ export class OracleDatabase implements SqlCommandHost {
     const preset = new Map<string, Scalar>();
     columns.forEach((column, index) => {
       const name = column.name.toUpperCase();
-      if (newRow !== null) preset.set(`TRG_NEW_${name}`, newRow[index] as Scalar);
-      if (oldRow !== null) preset.set(`TRG_OLD_${name}`, oldRow[index] as Scalar);
+      if (newRow !== null) preset.set(`TRG_NEW_${name}`, dateTimeCell(newRow[index], column.dataType));
+      if (oldRow !== null) preset.set(`TRG_OLD_${name}`, dateTimeCell(oldRow[index], column.dataType));
     });
     preset.set('INSERTING', event === 'INSERT');
     preset.set('UPDATING', event === 'UPDATE');
@@ -1771,6 +1798,7 @@ export class OracleDatabase implements SqlCommandHost {
       if (value === null || value === undefined) return 'NULL';
       if (typeof value === 'number') return String(value);
       if (typeof value === 'boolean') return value ? '1' : '0';
+      if (value instanceof DateTimeValue) return value.sqlLiteral();
       if (value instanceof Date) return `TIMESTAMP '${value.toISOString().replace('T', ' ').replace('Z', '')}'`;
       return `'${value.replace(/'/g, "''")}'`;
     };
@@ -1814,7 +1842,7 @@ export class OracleDatabase implements SqlCommandHost {
     const changed: StorageRow = [...newRow];
     columns.forEach((column, index) => {
       const value = run.variables.get(`TRG_NEW_${column.name.toUpperCase()}`);
-      if (value !== undefined && typeof value !== 'boolean') changed[index] = value as CellValue;
+      if (value !== undefined && typeof value !== 'boolean') changed[index] = this.scalarToCell(value);
     });
     return changed;
   }
@@ -2065,19 +2093,9 @@ export class OracleDatabase implements SqlCommandHost {
     const callScope = executor.openCallScope();
 
     const conclude = (outcome: PlsqlRunOutcome): ResultSet => {
-      if (outcome.parseError) {
-        // Real Oracle reports compilation problems as ORA-06550 followed by
-        // the PLS- diagnostic. There is deliberately no fallback interpreter:
-        // the legacy regex-based engine was removed (it silently produced
-        // different semantics from the AST interpreter on the same source).
-        const detail = /^PLS-(\d+): ([\s\S]*)$/.exec(outcome.parseErrorMessage ?? oracleError(ORACLE_ERRORS.PLS_00103, 'end-of-file'));
-        return emptyResult(oracleError(ORACLE_ERRORS.ORA_06550, outcome.parseErrorLine ?? 1, outcome.parseErrorColumn ?? 1, detail?.[1] ?? '00103', detail?.[2] ?? ''));
-      }
-
-      flush();
-      if (outcome.compilation !== undefined) {
-        return emptyResult(outcome.compilation.map(({ line, position, text }) => `${oracleError(ORACLE_ERRORS.ORA_06550, line, position, '', '').split('\n')[0]}\n${text}`).join('\n'));
-      }
+      if (!outcome.parseError) flush();
+      const refused = blockCompilationMessage(outcome);
+      if (refused !== null) return emptyResult(refused);
       if (!outcome.ok && outcome.error) {
         const compileFailure = /^PLS-(00221|00201|00302|00306|00363|00905): (?:(?:identifier |component |expression |wrong number or types of arguments in call to )?'([^']+)'|object (?:[\w$#\uE000-\uEFFF]+\.)?([\w$#\uE000-\uEFFF]+) is invalid)/.exec(outcome.error.message)
           ?? (/^PLS-(00382): expression is of wrong type$/.exec(outcome.error.message) as RegExpExecArray | null);
@@ -2101,10 +2119,12 @@ export class OracleDatabase implements SqlCommandHost {
         if (ctx.serverOutput && output.length > 0) failed.printedBefore = [...output];
         return failed;
       }
+      const implicit = executor.takeImplicitResults();
+      const implicitResults = implicit.length === 0 ? {} : { implicitResults: implicit };
       if (ctx.serverOutput && output.length > 0) {
-        return { ...emptyResult(output.join('\n') + '\n\nPL/SQL procedure successfully completed.'), serverOutputLines: [...output] };
+        return { ...implicitResults, ...emptyResult(output.join('\n') + '\n\nPL/SQL procedure successfully completed.'), serverOutputLines: [...output] };
       }
-      return emptyResult('PL/SQL procedure successfully completed.');
+      return { ...implicitResults, ...emptyResult('PL/SQL procedure successfully completed.') };
     };
 
     const steps = runAnonymousBlockSteps(sql, host, executor.sqlplusBinds ?? undefined);
@@ -2177,11 +2197,13 @@ export class OracleDatabase implements SqlCommandHost {
           }
           throw error;
         }
+        if (!r.isQuery && r.message && COMPILED_WITH_ERRORS.test(r.message)) throw new Error(ORACLE_ERRORS.ORA_24344);
+        for (const implicit of r.implicitResults ?? []) executor.noteImplicitResult(implicit);
         if (!r.isQuery && r.message && /^\s*(ORA-|PLS-|SP2-)\d/.test(r.message)) {
           throw new Error(r.message);
         }
         return {
-          rows: r.rows as Scalar[][],
+          rows: withDateTimes(r),
           columns: r.columns.map(c => (c.alias ?? c.name)),
           isQuery: r.isQuery,
           affectedRows: r.affectedRows,
@@ -2191,9 +2213,10 @@ export class OracleDatabase implements SqlCommandHost {
       },
       runSqlReturning: (s: string, cursorText?: string) => {
         executor.returningCollector = [];
+        executor.returningTypes = [];
         try {
           const r = host.runSql(s, cursorText);
-          return { affectedRows: r.affectedRows ?? 0, returned: executor.returningCollector as Scalar[][] };
+          return { affectedRows: r.affectedRows ?? 0, returned: withDateTimes({ columns: executor.returningTypes.map(dataType => ({ name: '', dataType })), rows: executor.returningCollector }) };
         } finally {
           executor.returningCollector = null;
         }
@@ -2206,9 +2229,20 @@ export class OracleDatabase implements SqlCommandHost {
       takeOutputLines: (count: number) => { const taken = output.splice(0, count); output.length = 0; return taken; },
       isServerOutput: () => !!ctx.serverOutput,
       formatDate: (date: Date) => {
-        const session = ctx.session as { nlsDateFormat?: string; nls?: NlsSettings } | undefined;
-        return renderDateFormat(date, session?.nlsDateFormat ?? 'DD-MON-RR', 'date', { language: session?.nls?.get('NLS_DATE_LANGUAGE') });
+        const session = ctx.session as { nlsDateFormat?: string; nlsTimestampFormat?: string; nlsTimestampTzFormat?: string; nls?: NlsSettings } | undefined;
+        const language = session?.nls?.get('NLS_DATE_LANGUAGE');
+        if (!(date instanceof DateTimeValue) || date.kind === 'DATE') return renderDateFormat(date, session?.nlsDateFormat ?? DEFAULT_DATE_FORMAT, 'date', { language });
+        const zoned = date.kind === 'TIMESTAMP WITH TIME ZONE';
+        const format = zoned ? session?.nlsTimestampTzFormat ?? `${DEFAULT_TIMESTAMP_FORMAT} TZR` : session?.nlsTimestampFormat ?? DEFAULT_TIMESTAMP_FORMAT;
+        return renderDateFormat(date, withFractionDigits(format, date.fraction?.length ?? 0), 'timestamp', { language, fraction: date.fraction, zone: zoned ? date.zone ?? '+00:00' : undefined });
       },
+      parseDateTime: (text: string, kind: DateTimeKind) => {
+        const session = ctx.session as { nlsDateFormat?: string; nlsTimestampFormat?: string } | undefined;
+        return kind === 'DATE'
+          ? parseDateText(text, tokenizeDateInputFormat(session?.nlsDateFormat ?? DEFAULT_DATE_FORMAT))
+          : parseTimestampText(text, session?.nlsTimestampFormat ?? DEFAULT_TIMESTAMP_FORMAT);
+      },
+      numberText: (value: number) => implicitCharacterText(value, (ctx.session as { nls?: NlsSettings } | undefined)?.nls?.numberLocale()),
       currentSchema: () => ctx.currentSchema ?? 'SYS',
       sessionUser: () => executor.sessionUser(),
       messageInSessionLanguage: (message: string) => messageTranslatorOf(executor.messageLanguage()).error(message),
@@ -2219,9 +2253,12 @@ export class OracleDatabase implements SqlCommandHost {
       callBuiltin: (name: string, argumentsText: string, callingUnit: string | null) =>
         this.routeBuiltinPackageCall(executor, argumentsText ? `${name}(${argumentsText})` : `${name}`, output, callingUnit),
       utlFile: this.utlFileOf(executor),
+      returnResult: cursor => executor.noteImplicitResult({ isQuery: true, columns: (cursor.columnMeta ?? []) as ColumnMeta[], rows: (cursor.rows ?? []).slice(cursor.position + 1).map(row => row.map(cell => this.scalarToCell(cell))) as Row[] }),
+      columnType: dottedName => this.anchoredColumnType((ctx.currentSchema ?? 'SYS').toUpperCase(), dottedName),
       beginAutonomousScope: () => executor.beginAutonomousScope(),
       endAutonomousScope: () => executor.endAutonomousScope(),
     };
+    host.dynamicSql = this.dynamicSqlOf(executor, host);
     return { host, flush: () => { if (buf.pending) { output.push(buf.pending); buf.pending = ''; } } };
   }
 
@@ -2237,6 +2274,43 @@ export class OracleDatabase implements SqlCommandHost {
   private requireVisibleDirectory(user: string, dirName: string): void {
     if (this.catalog.getDirectory(dirName.toUpperCase()) && this.seesDirectory(user, dirName)) return;
     throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_06564), oracleError(ORACLE_ERRORS.ORA_06564, dirName.toUpperCase()));
+  }
+
+  private anchoredColumnType(currentSchema: string, dottedName: string): TypeRef | null {
+    const parts = dottedName.toUpperCase().split('.');
+    if (parts.length < 2) return null;
+    const [column, table, owner] = [parts[parts.length - 1], parts[parts.length - 2], parts[parts.length - 3] ?? currentSchema];
+    const type = this.storage.getTableMeta(owner, table)?.columns.find(candidate => candidate.name.toUpperCase() === column)?.dataType;
+    if (type === undefined) return null;
+    return { name: type.name, args: [type.precision, type.scale].filter((size): size is number => size !== undefined) };
+  }
+
+  private dynamicSqlInQuery(executor: OracleExecutor, member: string, args: readonly unknown[]): CellValue {
+    if (DBMS_SQL_CONSTANTS[member] !== undefined) throw new OracleError(6553, oracleError(ORACLE_ERRORS.ORA_06553_NOT_A_ROUTINE, member).replace(/^ORA-\d+: /, ''));
+    const { host } = this.buildPlsqlHost(executor, []);
+    return this.scalarToCell(new PlsqlInterpreter(host).callDynamicSqlFunction(member, args as Scalar[]));
+  }
+
+  private dynamicSqlOf(executor: OracleExecutor, host: PlsqlHost): DynamicSqlCursors {
+    const services: DynamicSqlServices = {
+      parse: statement => parseDynamicSql(statement, {
+        host, executor, dictionary: this.relationCheckFor((executor.getContext().currentSchema ?? 'SYS').toUpperCase(), executor),
+        relations: relationCatalogOf(this, executor, executor.getContext().currentSchema),
+      }),
+      runBlock: (source, binds) => {
+        const outer = executor.sqlplusBinds;
+        const block = blockWithVariables(source);
+        const variables = new Map([...binds].map(([name, bind]) => [block.variables.get(name) ?? name, bind]));
+        executor.sqlplusBinds = variables;
+        try { host.runSql(block.source, source); } finally { executor.sqlplusBinds = outer; }
+      },
+      openCursorLimit: () => Number(this.instance.getParameter('open_cursors') ?? '300'),
+    };
+    const existing = this.dynamicSql.get(executor);
+    if (existing !== undefined) { existing.serveWith(services); return existing; }
+    const cursors = new DynamicSqlCursors(services);
+    this.dynamicSql.set(executor, cursors);
+    return cursors;
   }
 
   private utlFileOf(executor: OracleExecutor): UtlFileApi {
@@ -2409,7 +2483,7 @@ export class OracleDatabase implements SqlCommandHost {
   hasStoredFunction(executor: import('../engine/executor/BaseExecutor').BaseExecutor, name: string): boolean {
     const schema = ((executor as OracleExecutor).getContext().currentSchema ?? 'SYS').toUpperCase();
     const dot = name.lastIndexOf('.');
-    if (eventFunction(name.toUpperCase()) !== undefined) return true;
+    if (eventFunction(name.toUpperCase()) !== undefined || isDynamicSqlFunction(name)) return true;
     if (dot > 0) return this.packageDeclaresFunction(executor as OracleExecutor, name.slice(0, dot), name.slice(dot + 1));
     return this.resolveStoredUnit(schema, name)?.type === 'FUNCTION';
   }
@@ -2440,6 +2514,8 @@ export class OracleDatabase implements SqlCommandHost {
     // surfaced — matching SQL*Plus, which only flushes the buffer after
     // top-level PL/SQL blocks.
     const output: string[] = [];
+
+    if (isDynamicSqlFunction(qualifiedName)) return { handled: true, value: this.dynamicSqlInQuery(oraExecutor, qualifiedName.split('.').pop()!.toUpperCase(), args) };
 
     // Package member function (pkg.fn / schema.pkg.fn) takes priority:
     // package state must come from the session's instance scope.
@@ -2522,6 +2598,7 @@ export class OracleDatabase implements SqlCommandHost {
   /** Narrow a PL/SQL value to a SQL cell value. */
   private scalarToCell(value: unknown): import('../engine/storage/BaseStorage').CellValue {
     if (value === null || value === undefined) return null;
+    if (value instanceof DateTimeValue) return value.toString();
     if (typeof value === 'number' || typeof value === 'string' || value instanceof Date) return value;
     if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
     return String(value);
@@ -2934,7 +3011,8 @@ export class OracleDatabase implements SqlCommandHost {
         || PUBLIC_SYS_TYPE_NAMES.has(name.toUpperCase()) || this.unitBehindSynonym(schema, name.toUpperCase()) !== undefined,
       packageLacks: (packageName, member) => {
         const stored = this.resolvePackageHandle(executor, packageName);
-        return stored === undefined ? packageName === 'DBMS_OUTPUT' && DBMS_OUTPUT_ARITY[member] === undefined : !stored.publicNames.has(member);
+        if (stored !== undefined) return !stored.publicNames.has(member);
+        return (packageName === 'DBMS_OUTPUT' && DBMS_OUTPUT_ARITY[member] === undefined) || (packageName === 'DBMS_SQL' && !DBMS_SQL_MEMBERS.has(member));
       },
       namesQualifier: name => PUBLIC_PACKAGE_NAMES.has(name.toUpperCase()) || SYS_PACKAGE_NAMES.has(name.toUpperCase()) || name.toUpperCase() === 'STANDARD' || builtinPackageRegistry.hasPackage(name) || this.catalog.userExists(name),
       accessFailure: session === null ? undefined : (qualifier, name, operation) => session.accessFailure(qualifier, name, operation),

@@ -22,6 +22,7 @@ type Components = ReadonlySet<string> | null;
 const PSEUDO_NAMES = new Set(['SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'USER', 'UID', 'SQLCODE', 'SQLERRM', 'ROWNUM', 'LEVEL', 'TRUE', 'FALSE', 'NULL', 'DBTIMEZONE', 'SESSIONTIMEZONE', 'SQL', 'DEFAULT', 'YEAR', 'MONTH', 'DAY', 'HOUR', 'MINUTE', 'SECOND']);
 const STANDALONE_CALLS = new Set(['RAISE_APPLICATION_ERROR', 'COMMIT', 'ROLLBACK', 'SAVEPOINT', 'NULL', 'SET', 'PIPE']);
 const CURSOR_STATEMENTS = new Set(['open', 'fetch', 'close']);
+const NAMED_PARTS = 2;
 const PLAIN_NAME = /^[A-Z\uE000-\uEFFF][\w$#\uE000-\uEFFF]*$/;
 
 class SemanticRefusal extends Error {
@@ -29,7 +30,7 @@ class SemanticRefusal extends Error {
 }
 
 function undeclared(name: string, offset: number): SemanticRefusal {
-  return new SemanticRefusal(oracleError(ORACLE_ERRORS.PLS_00201, writtenName(name)), offset);
+  return new SemanticRefusal(oracleError(ORACLE_ERRORS.PLS_00201, writtenName(name.split('.').slice(0, NAMED_PARTS).join('.'))), offset);
 }
 
 function missingComponent(name: string, offset: number): SemanticRefusal {
@@ -139,6 +140,7 @@ class SemanticNames {
       case 'assign': this.target(statement.target, scope); this.expression(statement.value, scope); return;
       case 'call':
         this.callee(statement.name.toUpperCase(), statement.offset, scope, true);
+        this.ambiguous(statement.name.toUpperCase(), statement.args, statement.offset);
         for (const argument of statement.args) this.expression(argument.value, scope);
         return;
       case 'if': for (const branch of statement.branches) this.expression(branch.cond, scope); return;
@@ -194,6 +196,12 @@ class SemanticNames {
   private component(record: string, name: string, offset: number | undefined, scope: ReadonlyMap<string, Components>): void {
     const components = scope.get(record) ?? null;
     if (components !== null && offset !== undefined && !components.has(name)) throw missingComponent(name, offset);
+  }
+
+  private ambiguous(name: string, args: readonly CallArg[], offset: number | undefined): void {
+    if (offset === undefined || !/^(?:SYS\.)?DBMS_SQL\.PARSE$/.test(name)) return;
+    const statement = args.find((argument, index) => (argument.name === null ? index === 1 : argument.name.toUpperCase() === 'STATEMENT'));
+    if (args.length === 3 && statement?.value.kind === 'null') throw new SemanticRefusal(oracleError(ORACLE_ERRORS.PLS_00307, 'PARSE'), offset);
   }
 
   private callee(name: string, offset: number | undefined, scope: ReadonlyMap<string, Components>, statement: boolean): void {
