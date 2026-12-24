@@ -3,7 +3,7 @@
  * slash, DESCRIBE, their errors, a RUN block, the echo and no target. The expected lines below are the captured ones.
  * Left out of the comparison: the times, the lists of expected keywords and the control file notice.
  *
- * Discriminated against the commit before: 21 of the 22 cases fail; the case named WITNESS passes either way.
+ * Discriminated against the commit before: 22 of the 23 cases fail; the case named WITNESS passes either way.
  */
 
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -1033,6 +1033,16 @@ const CAPTURES: readonly Capture[] = [
 describe('SQL statements at the RMAN prompt, as 19c runs them', () => {
   it.each(CAPTURES)('$name', async ({ launch, script, printed }) => {
     expect(await transcript(script, launch)).toEqual(printed);
+  });
+
+  it('hands the first word in lower case to the server, as the alert log shows', async () => {
+    const script = ["CREATE TABLESPACE zzrm DATAFILE '/tmp/zzrm.dbf' SIZE 1M;", 'Drop TABLESPACE zzrm INCLUDING CONTENTS AND DATAFILES;'];
+    server = await databaseServer();
+    await transcript(script, 'rman target /');
+    const log = (await server.executeCommand('cat /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log')).split('\n');
+    expect(log).toEqual(expect.arrayContaining([
+      "create TABLESPACE zzrm DATAFILE '/tmp/zzrm.dbf' SIZE 1M", 'Completed: drop TABLESPACE zzrm INCLUDING CONTENTS AND DATAFILES',
+    ]));
   });
 
   it('WITNESS: a repository command of the same lab', async () => {
