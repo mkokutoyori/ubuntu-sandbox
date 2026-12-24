@@ -109,6 +109,7 @@ export interface CryptoMapEntry {
   /** Huawei `ike-peer NAME` — named peer whose remote-address feeds `peers`. */
   ikePeerName?: string;
   isakmpPolicyPriority?: number;
+  ikev2ProposalNames?: readonly string[];
   localIdentity?: string;
   acceptedPeerIdentities?: readonly string[];
   requirePeerIdentity?: boolean;

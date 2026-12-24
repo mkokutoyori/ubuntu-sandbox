@@ -2,13 +2,14 @@
  * What the four gateways of the IPsec book say about a tunnel that is down. Lab: the checkpoint 02-fin-partie-2.json of the book.
  *
  * Measured before the fix: `show crypto session` was empty for a peer without SA and said DOWN while IKE was negotiating (Cisco IOS Security
- * Command Reference S to Z, Table 74: DOWN, DOWN-NEGOTIATING); a VRP ike peer offered every `ike proposal` instead of the one it names, and an
+ * Command Reference S to Z, Table 74: DOWN, DOWN-NEGOTIATING); a VRP ike peer offered and accepted every `ike proposal` instead of the one it names, and an
  * IKEv2 refusal was listed as v1; `get vpn ipsec stats tunnel` counted every selector up as soon as its tunnel was; the FortiGate VPN log named
  * the cookies of the previous SA (or none), announced the deletion of an SA that never existed and lost the quotes of an all-digit SPI;
  * a refused IKEv2 proposal or proof left nothing in the log of the responder; `nat outbound` translated nothing on VRP, which has no inside interface;
+ * what a router answered in TCP to a host behind a tunnel left in clear; iptables knew neither esp nor ah by name;
  * an ESP packet read back from a pcap and replayed was not seen as ESP by the gateway.
  *
- * Discriminated on 6d7fabfd1: 9 of 10 cases fall. The one that passes either way is the witness, the tunnel of the same lab that comes up.
+ * Discriminated on 6d7fabfd1: 12 of 13 cases fall. The one that passes either way is the witness, the tunnel of the same lab that comes up.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resolve } from 'path';
@@ -71,6 +72,29 @@ describe('the views of a tunnel that is down', () => {
     );
     expect(out[3]).toContain('transform=1');
     expect(out[3]).not.toContain('3des');
+  });
+
+  it('a VRP peer refuses in IKEv2 what only the proposal of another peer allows', async () => {
+    const out = await play(
+      [vrp, 'R-ANCELIN', 'system-view\nike proposal 30\nencryption-algorithm aes-128\nauthentication-algorithm sha2-512\nintegrity-algorithm hmac-sha2-512\ndh group14\nquit\nike peer TREVAL\nike-proposal 30\nquit\nike peer KERMARIC\nversion 2\nundo version 1\nike-proposal 20\nquit\nquit'],
+      [linux, 'SRV-ERP', 'ping -c 1 10.30.0.10'], [linux, 'PC-ANCELIN', 'ping -c 1 10.10.0.20'],
+    );
+    expect(out.slice(1).map((text) => text.includes('1 received'))).toEqual([false, false]);
+  });
+
+  it('the TCP a router answers through a tunnel is encrypted like its pings', async () => {
+    const out = await play(
+      [ios, 'R-KERMARIC', 'enable\nconfigure terminal\nip domain-name moulins.example\ncrypto key generate rsa modulus 2048\nline vty 0 4\ntransport input ssh\nend'],
+      [linux, 'SRV-ERP', 'ping -c 1 10.20.0.1'], [linux, 'SRV-ERP', 'nc -z -v -w 3 10.20.0.1 22'],
+    );
+    expect(out[1]).toContain('1 received');
+    expect(out[2]).toContain('succeeded');
+  });
+
+  it('iptables knows the protocols of /etc/protocols by name', async () => {
+    const [out] = await play([linux, 'GW-BREZAC', 'iptables -A INPUT -p esp -j ACCEPT\niptables -A INPUT -p zorglub -j ACCEPT\niptables -S INPUT']);
+    expect(out).toContain('-A INPUT -p esp -j ACCEPT');
+    expect(out).toContain('unknown protocol "zorglub"');
   });
 
   it('a refused IKEv2 negotiation is a v2 error on VRP, and the FortiGate that refused it logs it with the cookies of the attempt', async () => {

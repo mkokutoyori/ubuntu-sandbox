@@ -4138,10 +4138,15 @@ export class IPSecEngine implements IProtocolEngine {
 
   private ikev2ProposalsOffered(entry: CryptoMapEntry): IkeV2ProposalWire[] {
     const own = this.ikev2Proposals.get(entry.ikev2ProfileName ?? '');
+    const referenced = entry.ikev2ProposalNames;
     const named = [...this.ikev2Policies.values()].flatMap((policy) => policy.proposalNames ?? []);
     const offered = own ? [own] : named.map((name) => this.ikev2Proposals.get(name)).filter((p): p is IKEv2Proposal => p !== undefined);
-    return (offered.length > 0 ? offered : [...this.ikev2Proposals.values()])
+    return (offered.length > 0 && referenced === undefined ? offered : this.ikev2ProposalsAmong(referenced))
       .map((p) => ({ name: p.name, encryption: [...p.encryption], integrity: [...p.integrity], dhGroup: [...p.dhGroup], prf: [...(p.prf ?? [])] }));
+  }
+
+  private ikev2ProposalsAmong(names: readonly string[] | undefined): IKEv2Proposal[] {
+    return [...this.ikev2Proposals.values()].filter((proposal) => names === undefined || names.includes(proposal.name));
   }
 
   private initiatorHeader(pending: InitiatorNegotiation, messageId = pending.messageId): IkeHeader {
@@ -4706,7 +4711,7 @@ export class IPSecEngine implements IProtocolEngine {
       offer, responderSpi: randomIkeSpi(), dhSecret: null, natT: false, psk: '', peerEntry: null, ikeLifetime: 0, dstIp,
     };
     this.attemptedIke.set(srcIp, session);
-    const refusal = offer.version === 2 ? this.chooseIkev2(session) : this.chooseIsakmpPolicy(srcIp, session, candidates);
+    const refusal = offer.version === 2 ? this.chooseIkev2(session, candidates) : this.chooseIsakmpPolicy(srcIp, session, candidates);
     if (refusal !== null) {
       this.rejectIke(srcIp, refusal, msg);
       if (offer.version === 1) {
@@ -4793,10 +4798,12 @@ export class IPSecEngine implements IProtocolEngine {
     return null;
   }
 
-  private chooseIkev2(session: ResponderNegotiation): string | null {
+  private chooseIkev2(session: ResponderNegotiation, candidates: readonly CryptoMapEntry[]): string | null {
+    const referenced = candidates.length > 0 && candidates.every((entry) => entry.ikev2ProposalNames !== undefined)
+      ? candidates.flatMap((entry) => entry.ikev2ProposalNames ?? []) : undefined;
     const wanted = session.offer.keyExchange?.group;
     let acceptable: IkeV2Chosen | undefined;
-    for (const mine of this.ikev2Proposals.values()) {
+    for (const mine of this.ikev2ProposalsAmong(referenced)) {
       for (const off of session.offer.ikev2Proposals ?? []) {
         const algorithms = agreedIkev2Algorithms(mine, off);
         const groups = mine.dhGroup.filter((g) => off.dhGroup.includes(g));

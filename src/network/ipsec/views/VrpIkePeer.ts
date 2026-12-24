@@ -87,11 +87,18 @@ function proposalsFor(engine: IPSecEngine, peer: VrpKeyringPeer): ISAKMPPolicy[]
     .sort((a, b) => a.priority - b.priority);
 }
 
-function programIkev2(engine: IPSecEngine, peer: VrpKeyringPeer): string {
+interface ProgrammedPeer {
+  readonly profileName: string;
+  readonly proposalNames: readonly string[];
+}
+
+function programIkev2(engine: IPSecEngine, peer: VrpKeyringPeer): ProgrammedPeer {
   const profileName = `${VRP_PROGRAMMED_PREFIX}${peer.name}`;
+  const proposalNames: string[] = [];
   const policies = proposalsFor(engine, peer);
   for (const policy of policies) {
     const proposal = engine.getOrCreateIKEv2Proposal(`${profileName}-${policy.priority}`);
+    proposalNames.push(proposal.name);
     proposal.encryption = [ikev2Cipher(policy.encryption)];
     proposal.integrity = [hashNameOf(policy.hash) ?? policy.hash];
     proposal.dhGroup = [policy.group];
@@ -105,7 +112,7 @@ function programIkev2(engine: IPSecEngine, peer: VrpKeyringPeer): string {
     const liveness = engine.getDPDConfig();
     profile.dpd = liveness ?? undefined;
   }
-  return profileName;
+  return { profileName, proposalNames };
 }
 
 function localIdentityOf(peer: VrpKeyringPeer, fallbackName: string): string | undefined {
@@ -113,10 +120,11 @@ function localIdentityOf(peer: VrpKeyringPeer, fallbackName: string): string | u
   return peer.localId ?? fallbackName;
 }
 
-function applyToEntry(entry: CryptoMapEntry, peer: VrpKeyringPeer, fallbackName: string, profileName: string | undefined): void {
+function applyToEntry(entry: CryptoMapEntry, peer: VrpKeyringPeer, fallbackName: string, programmed: ProgrammedPeer | undefined): void {
   entry.ikeVersion = peer.onlyVersion;
   entry.exchangeMode = peer.onlyVersion === 2 ? undefined : peer.exchangeMode;
-  entry.ikev2ProfileName = peer.onlyVersion === 2 ? profileName : undefined;
+  entry.ikev2ProfileName = peer.onlyVersion === 2 ? programmed?.profileName : undefined;
+  entry.ikev2ProposalNames = programmed?.proposalNames;
   entry.isakmpPolicyPriority = peer.proposal;
   entry.localIdentity = localIdentityOf(peer, fallbackName);
   const checked = peer.remoteId !== undefined && peer.remoteIdType !== 'any' && peer.remoteIdType !== 'none';
@@ -127,7 +135,7 @@ function applyToEntry(entry: CryptoMapEntry, peer: VrpKeyringPeer, fallbackName:
 export function programVrpIkePeers(engine: IPSecEngine, sysname: string): void {
   engine.forgetIkev2Objects(VRP_PROGRAMMED_PREFIX);
   const fallbackName = vrpKeyring(engine).localName ?? sysname;
-  const profiles = new Map<string, string>();
+  const profiles = new Map<string, ProgrammedPeer>();
   for (const peer of vrpKeyringPeers(engine)) {
     if (peer.onlyVersion !== 1) profiles.set(peer.name, programIkev2(engine, peer));
   }
