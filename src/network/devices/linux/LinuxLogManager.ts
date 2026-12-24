@@ -308,6 +308,22 @@ export class LinuxLogManager {
     this.syncJournalFiles();
   }
 
+  startNewBoot(bootedAtMs: number): void {
+    this.seeding = true;
+    this.bootTime = new Date(bootedAtMs);
+    this.kernelRing = [];
+    this.dmesgBuffer = [];
+    this.kmsgReadSerial = this.nextKernelSerial;
+    if (!this.persistentJournal()) {
+      this.currentJournald = this.openJournald();
+      this.reloadJournaldConfig();
+      this.journald.onRecord((record) => this.onJournalRecord(record));
+    }
+    this.populateBootMessages(false);
+    this.seeding = false;
+    this.syncJournalFiles();
+  }
+
   private emptyTextLogs(directory = '/var/log'): void {
     for (const entry of this.vfs.listDirectory(directory) ?? []) {
       if (entry.name === '.' || entry.name === '..') continue;

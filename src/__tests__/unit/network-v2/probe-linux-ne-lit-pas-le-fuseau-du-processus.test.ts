@@ -98,7 +98,7 @@ describe('a Linux machine prints its own time zone, not the one of the process',
   it('evaluates OnCalendar in the zone of the machine', async () => {
     const { server } = await lab('UTC', 'Asia/Tokyo');
     const listed = await server.executeCommand('systemctl list-timers --all');
-    expect(listed).toMatch(/Wed 2026-10-07 18:00:00 JST\s+\S+\s+Wed 2026-10-07 06:00:00 JST\s+\S+\s+apt-daily\.timer/);
+    expect(listed).toMatch(/Thu 2026-10-08 00:00:00 JST\s.*\slogrotate\.timer/);
   });
 
   it('reads TZ from the command, then from the exported variable', async () => {

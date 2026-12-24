@@ -53,7 +53,7 @@ function hex128(seed: string): string {
 }
 
 export class LinuxJournald {
-  readonly bootId: string;
+  private readonly identityOrigin: string;
   private readonly storage: JournalStorage;
   private readonly server: JournaldServer;
   private readonly listeners = new Set<(record: JournalRecord) => void>();
@@ -64,12 +64,12 @@ export class LinuxJournald {
   private unstoredSequence = 1;
 
   constructor(private readonly platform: JournaldPlatform, settings: JournaldSettings = defaultJournaldSettings(), firstSeqnum = 1) {
-    this.bootId = platform.bootId();
+    this.identityOrigin = platform.bootId();
     const host: JournaldHost = {
       probe: pid => platform.probe(pid),
       identity: () => ({ bootId: this.bootId, machineId: platform.machineId(), hostname: platform.hostname() }),
       cgroupRoot: () => '/',
-      newStreamId: () => hex128(`stream:${this.bootId}:${this.streamCounter++}`),
+      newStreamId: () => hex128(`stream:${this.identityOrigin}:${this.streamCounter++}`),
       write: (items, priority, target) => this.store(items, priority, target),
       monotonicUsec: () => Math.max(1, platform.nowUsec() - platform.bootUsec()),
       availableBytes: () => this.storage.availableBytes(),
@@ -88,7 +88,7 @@ export class LinuxJournald {
       persistent: () => platform.persistentStorage(),
       trustedClock: () => platform.trustedClock(),
       filesystem: () => platform.filesystem(),
-      fileIds: (stem, serial) => ({ fileId: hex128(`file:${this.bootId}:${stem}:${serial}`), seqnumId: hex128(`seqnum:${this.bootId}`), machineId: platform.machineId() }),
+      fileIds: (stem, serial) => ({ fileId: hex128(`file:${this.identityOrigin}:${stem}:${serial}`), seqnumId: hex128(`seqnum:${this.identityOrigin}`), machineId: platform.machineId() }),
       filesChanged: () => platform.filesChanged?.(),
       sealingKey: platform.sealingKey === undefined ? undefined : () => platform.sealingKey!(),
       schedule: platform.schedule === undefined ? undefined : (delayMs, callback) => platform.schedule!(delayMs, callback),
@@ -140,6 +140,8 @@ export class LinuxJournald {
     const record = stored ?? buildRecord(distinctPayloads(items), realtime, monotonic, this.unstoredSequence++, this.storage.seqnumId, this.bootId);
     for (const listener of [...this.listeners]) listener(record);
   }
+
+  get bootId(): string { return this.platform.bootId(); }
 
   withStamp<T>(realtimeUsec: number, action: () => T): T {
     this.stamp = { realtimeUsec };

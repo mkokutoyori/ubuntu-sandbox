@@ -169,6 +169,10 @@ export class SystemIdentity {
     this.change('machine-id', this.machineId, machineId, () => { this.machineId = machineId; });
   }
 
+  startNewBoot(bootId: string): void {
+    this.bootId = bootId;
+  }
+
   // ─── Renderers ─────────────────────────────────────────────────────────
 
   /** `LANG=`-style content of `/etc/default/locale`. */

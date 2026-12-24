@@ -244,7 +244,7 @@ export class LinuxNetworkConfigManager {
     }
 
     if (plan.dhcp === 'yes' || plan.dhcp === 'ipv4') {
-      net.getDhcpClient().requestLease(plan.iface, {});
+      net.getDhcpClient().requestLease(plan.iface, { timeout: 0 });
       applied.push(`${plan.iface}: DHCPv4 client started`);
     }
     return applied;

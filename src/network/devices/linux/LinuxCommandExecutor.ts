@@ -38,7 +38,7 @@ import { mountUsageRefusal, umountBadUsage } from './commands/system/MountOption
 import { runFindmnt, type FindmntHost, type MountRow } from './commands/system/Findmnt';
 import { runUfw } from './commands/system/Ufw';
 import { CONFSTR_CS_PATH } from './commands/system/Getconf';
-import { dashedUuid, randomUuidBits } from '../host/hardware/HardwareIdentity';
+import { bootIdFor, dashedUuid, randomUuidBits } from '../host/hardware/HardwareIdentity';
 import { simulatedDigest } from '@/network/dns/dnssec/Digest';
 import { asStderrResult, gnuOptionSet, refuseUnknownGnuOption } from './GnuOptionGuard';
 import { TimeZone } from '@/network/core/time/TimeZone';
@@ -310,6 +310,7 @@ import { ManualDatabase, type CommandManual } from './manual/ManualDatabase';
 import { manualBodyFromHelp } from './manual/HelpToManual';
 import { MANUAL_PATH, runManual, runManualSearch, runMandb, type ManualEnvironment } from './manual/ManualCommands';
 import { EXT_FILESYSTEMS, mountAtBoot } from './ext4/Ext4Volumes';
+import { PathClock } from '@/network/core/time/PathClock';
 import { FileLocks } from './flock/FileLocks';
 import { lockDescriptor, lockFile, parseFlock, type FlockHost, type FlockResult } from './flock/FlockCommand';
 import type { ProgramNature, UnitProgramHost } from './systemd/UnitPrograms';
@@ -1920,6 +1921,38 @@ export class LinuxCommandExecutor {
     }
   }
 
+  private endLogins: () => void = () => undefined;
+
+  setLoginsEnder(end: () => void): void { this.endLogins = end; }
+
+  private powerCycle(): void {
+    this.utmpSync?.appendShutdown(new Date(this.wallNow()));
+    this.endLogins();
+    this.killProcessesLeftBehind();
+    PathClock.wait(REBOOT_MS);
+    const bootedAtMs = this.wallNow() - KERNEL_BOOT_MS;
+    this.lifecycle.reboot();
+    this.identity.startNewBoot(bootIdFor(`${this.identity.machineId}:${this.lifecycle.bootCountValue}:${bootedAtMs}`));
+    this.clearVolatileFiles();
+    this.logMgr.startNewBoot(bootedAtMs);
+    this.utmpSync?.appendRebootMark(this.lifecycle.bootedAt() ?? new Date(bootedAtMs));
+    this.mountFilesystemsAtBoot();
+  }
+
+  private killProcessesLeftBehind(): void {
+    for (const job of this.jobTable.list()) if (job.isRunning()) this.processMgr.kill(job.pid, 'SIGKILL');
+    this.reapDueBackgroundJobs();
+  }
+
+  private clearVolatileFiles(directory = '/run'): void {
+    for (const { name, inode } of this.vfs.listDirectory(directory) ?? []) {
+      if (name === '.' || name === '..') continue;
+      const path = `${directory}/${name}`;
+      if (inode.type === 'directory') this.clearVolatileFiles(path);
+      else if (inode.type === 'file' && path !== '/run/utmp') this.vfs.deleteFile(path);
+    }
+  }
+
   rebootCycle(): void {
     this.auditRules.rebootReset();
     this.sudoTickets.clear();
@@ -1930,8 +1963,7 @@ export class LinuxCommandExecutor {
     this.iptables.resetAll();
     this.ip6tables.resetAll();
     this.setUpMachineId();
-    this.mountFilesystemsAtBoot();
-    this.serviceMgr.rebootCycle();
+    this.serviceMgr.rebootCycle(() => this.powerCycle());
     this.bootKernelHostname();
     this.kernelDomainNameValue = '(none)';
   }
@@ -12013,6 +12045,8 @@ const CLASSICAL_JOB_NAME = /^[a-zA-Z0-9_-]+$/;
 const HIERARCHICAL_JOB_NAME = /^_?([a-z0-9_.]+-)+[a-z0-9]+$/;
 const TRADITIONAL_JOB_NAME = /^[a-z0-9][a-z0-9-]*$/;
 const DPKG_LEFTOVER = /^[a-z0-9-].*dpkg-(old|dist|new|tmp)$/;
+const REBOOT_MS = 12_000;
+const KERNEL_BOOT_MS = 6_000;
 const SCHEDULED_SHUTDOWN = '/run/systemd/shutdown/scheduled';
 const MOTD_SCRIPTS = '/etc/update-motd.d';
 const MOTD_SCRIPT_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';

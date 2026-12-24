@@ -523,6 +523,8 @@ export class VirtualFileSystem {
     // whoever opens a pty (SSH accept, local terminal); ptmx is the
     // always-present cloning device real Linux seeds at boot.
     this.mkdirp('/dev/pts', 0o755, 0, 0);
+    this.mkdirp('/dev/shm', 0o755, 0, 0);
+    this.chmod('/dev/shm', 0o1777);
     this.createCharDev('/dev/pts/ptmx', 'ptmx', 5, 2);
     // The local console VT is a static device node present from boot,
     // unlike pty slaves which come and go with sessions.

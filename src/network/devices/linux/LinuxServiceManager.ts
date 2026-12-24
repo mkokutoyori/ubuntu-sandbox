@@ -1953,9 +1953,10 @@ export class LinuxServiceManager {
     return target === id || templateOf(id.replace(/\.service$/, '')) !== null ? null : target.replace(/\.service$/, '');
   }
 
-  rebootCycle(): void {
+  rebootCycle(whileDown: () => void = () => undefined): void {
     this.environment.clear();
     this.stopEveryUnit();
+    whileDown();
     this.daemonReload();
     this.startEnabledServices();
   }
@@ -1981,7 +1982,7 @@ export class LinuxServiceManager {
       u.failedReason = undefined;
       u.lastExit = undefined;
       if (u.state === 'active' || u.state === 'activating') {
-        running.push(u.name);
+        if (u.state === 'active' || u.enabled === 'enabled') running.push(u.name);
         this.stopOne(u.name);
       } else if (u.state === 'failed') {
         u.state = 'inactive';

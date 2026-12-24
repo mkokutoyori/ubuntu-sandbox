@@ -873,6 +873,7 @@ export abstract class LinuxMachine extends EndHost
     booleanKnob('/proc/sys/net/ipv4/icmp_ignore_bogus_error_responses', () => this.ignoresBogusIcmpErrors(), (on) => this.setIgnoresBogusIcmpErrors(on));
     this.executor.setSessionTable(this.sessionTable);
     this.executor.setPowerSwitch(() => this.powerOff());
+    this.executor.setLoginsEnder(() => this.endLoginsAtShutdown());
     this.executor.setLoginctlAction(this.buildLoginctlAction());
     this.executor.setSshHostKeyProbe((ip, port, hostKeyAlgorithms) =>
       probeSshHostKey(this.tcpv2.connect(ip, port) as unknown as TcpStream | null, hostKeyAlgorithms));
@@ -3081,6 +3082,7 @@ export abstract class LinuxMachine extends EndHost
   private wireNetworkConfigLifecycle(): void {
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (event === 'start' && name === 'systemd-tmpfiles-setup') this.sessionTable.relistInUtmp();
+      if (event === 'start' && name === 'systemd-user-sessions') this.ensureLocalConsoleSession();
       if (event !== 'start' && event !== 'restart' && event !== 'reload') return;
       if (name === 'systemd-journald' && event !== 'restart') {
         this.executor.logMgr.reloadJournaldConfig(this.executor.processMgr.pidof('systemd-journald')[0] ?? 0);
@@ -3152,7 +3154,7 @@ export abstract class LinuxMachine extends EndHost
    * un pid que ni `ps` ni `systemctl status ssh` ne connaissaient.
    */
   sshdPid(): number {
-    return this.executor.processMgr.list({ comm: 'sshd' })[0]?.pid ?? LinuxMachine.SSHD_PID;
+    return this.executor.serviceMgr.status('ssh')?.mainPid ?? this.executor.processMgr.list({ comm: 'sshd' })[0]?.pid ?? LinuxMachine.SSHD_PID;
   }
 
   private sshDaemonPort(): SshDaemonPort {
@@ -3726,6 +3728,12 @@ export abstract class LinuxMachine extends EndHost
   }
 
   private readonly sshSessionsByPid = new Map<number, SshSession>();
+
+  private endLoginsAtShutdown(): void {
+    for (const session of [...this.sessionTable.list()]) {
+      if (session.tty === 'tty1' || !this.endSshSession(session, 'shutdown')) this.sessionTable.close(session.tty, 'shutdown');
+    }
+  }
 
   private endSshSession(session: SshSession, reason: string, signal?: ProcessSignal): boolean {
     if (session.closed) return false;

@@ -1012,7 +1012,7 @@ function captureIptables(device: LinuxMachine): { v4?: string; v6?: string } {
 
 /** The device's systemd manager, reached the way the shell reaches it. */
 function serviceMgrOf(device: LinuxMachine): {
-  list(): Array<{ name: string; enabled: string; state: string }>;
+  list(): Array<{ name: string; enabled: string; state: string; type: string; remainAfterExit: boolean }>;
   enable(n: string): unknown; disable(n: string): unknown;
   mask(n: string): unknown; unmask(n: string): unknown;
   start(n: string): unknown; stop(n: string): unknown;
@@ -1071,6 +1071,8 @@ function restoreWindowsTeams(device: WindowsPC, teams: TopologyWindowsTeamExport
   }
 }
 
+const endsByItself = (unit: { readonly type: string; readonly remainAfterExit: boolean }): boolean => unit.type === 'oneshot' && !unit.remainAfterExit;
+
 function captureLinuxServices(device: LinuxMachine, twin: LinuxMachine): TopologyLinuxServiceExport[] {
   const factory = new Map(serviceMgrOf(twin).list().map((u) => [u.name, u]));
   return serviceMgrOf(device).list()
@@ -1111,7 +1113,7 @@ function restoreLinuxServices(
     }
 
     const isActive = unit.state === 'active';
-    if (saved.active && !isActive) mgr.start(saved.name);
+    if (saved.active && !isActive && !endsByItself(unit)) mgr.start(saved.name);
     if (!saved.active && isActive) mgr.stop(saved.name);
   }
 }
