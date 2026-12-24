@@ -1,3 +1,5 @@
+import { exactName } from '../naming/QuotedNames';
+
 export const objectNameParts = (typed: string): string[] => {
   const parts = [''];
   let quoted = false;
@@ -10,7 +12,7 @@ export const objectNameParts = (typed: string): string[] => {
 };
 
 export const identifierNamed = (part: string): string =>
-  part.length > 1 && part.startsWith('"') && part.endsWith('"') ? part.slice(1, -1) : part.toUpperCase();
+  part.length > 1 && part.startsWith('"') && part.endsWith('"') ? exactName(part.slice(1, -1)) : part.toUpperCase();
 
 export const objectNameAsTyped = (typed: string): string => {
   const quote = typed.indexOf('"');

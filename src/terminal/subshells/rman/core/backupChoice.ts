@@ -8,7 +8,7 @@ import { RMAN_ERRORS, rmanMessage } from './RmanMessages';
 import { unknownTargetLines } from './unknownTarget';
 
 const QUOTED = `(?:'[^']*'|"[^"]*")`;
-const NAME = '[A-Za-z_][\\w$#]*';
+export const TABLESPACE_NAME = '[A-Za-z_\\uE000-\\uEFFF][\\w$#\\uE000-\\uEFFF]*';
 const NUMBERS = '\\d+(?:\\s*,\\s*\\d+)*';
 const PIECE = `(?:\\d+|${QUOTED})`;
 const BOUNDS = `(?:(?:BEFORE|AFTER) ${QUOTED}|BETWEEN ${QUOTED} AND ${QUOTED})`;
@@ -16,7 +16,7 @@ const BOUNDS = `(?:(?:BEFORE|AFTER) ${QUOTED}|BETWEEN ${QUOTED} AND ${QUOTED})`;
 const DEVICE = 'DEVICE TYPE (?:DISK|SBT)';
 
 export const MAINTENANCE_FILTERS = `(?: (?:TAG ${QUOTED}|LIKE ${QUOTED}|COMPLETED ${BOUNDS}|${DEVICE}|BACKED UP \\d+ TIMES TO (?:DEVICE TYPE )?(?:DISK|SBT)))*`;
-export const BACKUP_SCOPE = `OF (?:DATABASE|DATAFILE ${NUMBERS}|TABLESPACE ${NAME}(?:\\s*,\\s*${NAME})*|ARCHIVELOG ALL|CONTROLFILE|SPFILE)`;
+export const BACKUP_SCOPE = `OF (?:DATABASE|DATAFILE ${NUMBERS}|TABLESPACE ${TABLESPACE_NAME}(?:\\s*,\\s*${TABLESPACE_NAME})*|ARCHIVELOG ALL|CONTROLFILE|SPFILE)`;
 export const BACKUP_TARGET = `BACKUP(?:SET)?(?: ${BACKUP_SCOPE})?${MAINTENANCE_FILTERS}|BACKUPSET ${NUMBERS}(?: ${DEVICE})?|BACKUPPIECE (?:TAG ${QUOTED}|${PIECE}(?:\\s*,\\s*${PIECE})*)(?: ${DEVICE})?`;
 
 export const onTape = (target: string): boolean => /\sDEVICE TYPE SBT\b/i.test(outsideQuotes(target));

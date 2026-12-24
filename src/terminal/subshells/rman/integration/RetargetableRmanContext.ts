@@ -1,3 +1,4 @@
+import { clientCharacterSetIn, receivedDescription, type ClientCharacterSet } from '@/database/oracle/nls/ClientCharacterSet';
 import type { StandbyCriterion } from '@/database/oracle/dataguard/StandbyContact';
 import type { FlashbackTarget } from '@/database/oracle/OracleInstance';
 import type {
@@ -28,6 +29,7 @@ export class RetargetableRmanContext implements IRmanOracleContext {
     initial: LinuxRmanContext,
     private readonly _onRetarget?: (deviceId: string) => void,
     private readonly _launchingUser?: string,
+    private readonly characterSet: ClientCharacterSet = clientCharacterSetIn({ kind: 'unset' }),
   ) {
     this._current = initial;
     this._opened.push(initial);
@@ -99,8 +101,18 @@ export class RetargetableRmanContext implements IRmanOracleContext {
     return this._current.runSqlStatement(statement);
   }
   querySqlStatement(statement: string): SqlQueryOutcome { return this._current.querySqlStatement(statement); }
-  reportSqlStatement(statement: string): SqlReportOutcome { return this._current.reportSqlStatement(statement); }
-  describeObject(objectName: string): DescribeOutcome { return this._current.describeObject(objectName); }
+  reportSqlStatement(statement: string): SqlReportOutcome {
+    const outcome = this._current.reportSqlStatement(this.sent(statement));
+    if (outcome.ok === false) return { ok: false, error: this.received(outcome.error) };
+    return { ok: true, columns: outcome.columns?.map((column) => ({ ...column, name: this.received(column.name), texts: column.texts.map((text) => this.received(text)) })) ?? null };
+  }
+  describeObject(objectName: string): DescribeOutcome {
+    const outcome = this._current.describeObject(this.sent(objectName));
+    if (outcome.ok === false) return { ok: false, error: this.received(outcome.error) };
+    return { ok: true, described: receivedDescription(outcome.described, (text) => this.received(text)) };
+  }
+  private sent(typed: string): string { return this.characterSet.toServer(this.characterSet.typed(typed)); }
+  private received(text: string): string { return this.characterSet.shown(this.characterSet.fromServer(text)); }
   recordBackupPiece(piece: RecordedBackupPiece): void { this._current.recordBackupPiece(piece); }
   recordAggregateInput(blocks: number, startedAt: number, updatedAt: number): void { this._current.recordAggregateInput?.(blocks, startedAt, updatedAt); }
   recordBackupPieceDeleted(handle: string): void { this._current.recordBackupPieceDeleted(handle); }

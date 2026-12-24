@@ -72,6 +72,7 @@ export interface ColumnMeta {
   defaultOnNull?: boolean;
   invisible?: boolean;
   virtual?: { expr: object; text: string };
+  lobStorage?: import('../parser/ASTNode').LobStorageOptions;
 }
 
 export interface ConstraintMeta {
@@ -86,6 +87,7 @@ export interface ConstraintMeta {
   initiallyDeferred?: boolean;
   enabled?: boolean;
   validated?: boolean;
+  rely?: boolean;
   generated?: boolean;
   indexName?: string;
   indexOwner?: string;
@@ -154,12 +156,13 @@ export interface TableMeta {
   temporary?: boolean;
   onCommit?: 'DELETE_ROWS' | 'PRESERVE_ROWS';
   organizationIndex?: boolean;
+  indexOrganization?: import('../parser/ASTNode').IndexOrganizationOptions;
   readOnly?: boolean;
   rowCount: number;
   peakRowCount?: number;
   segmentCreated?: boolean;
   rowMovement?: boolean;
-  physical?: { pctFree?: number; pctUsed?: number; initTrans?: number; maxTrans?: number; logging?: boolean; cache?: boolean; parallel?: number };
+  physical?: import('../parser/ASTNode').PhysicalAttributes;
   rowLengthSamples?: number;
   rowLengthTotal?: number;
   /** Partitioning configuration, populated by CREATE TABLE … PARTITION BY. */
@@ -235,6 +238,7 @@ export interface ViewMeta {
   withReadOnly?: boolean;
   constraintName?: string;
   sourceText?: string;
+  noneditionable?: boolean;
   columnNullable?: boolean[];
 }
 

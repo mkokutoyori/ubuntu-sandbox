@@ -658,7 +658,11 @@ export class BatchInterpreter {
     const match = /^\s*((?:\/[a-z](?::\S+)?\s+)*?)\/[ck]\s*(.*)$/is.exec(rest);
     if (match === null) return success();
     let line = match[2].trim();
-    if (line.length >= 2 && line.startsWith('"') && line.endsWith('"') && !line.slice(1, -1).includes('"')) line = line.slice(1, -1);
+    const quotes = line.split('"').length - 1;
+    if (line.startsWith('"') && quotes >= 2 && (quotes > 2 || line.endsWith('"'))) {
+      const last = line.lastIndexOf('"');
+      line = line.slice(1, last) + line.slice(last + 1);
+    }
     const environment = new Map<string, string>();
     for (const name of this.host.env.names()) environment.set(name, this.host.env.get(name) ?? '');
     const restoreLocation = this.host.captureLocation();

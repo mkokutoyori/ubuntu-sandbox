@@ -30,6 +30,7 @@ export interface WindowsProcess {
    * argument ; les appelants qui en ont une vraie la passent.
    */
   commandLine?: string;
+  imagePath?: string;
   session: ProcessSession;
   sessionId: number;
   owner: string;
@@ -86,6 +87,8 @@ export interface ProcessLeakProfile {
 }
 
 const SERVICES_EXE_PID = 620;
+
+const processOwnerOf = (account: string): string => (/^(\.\\)?LocalSystem$/i.test(account) || account === '' ? 'NT AUTHORITY\\SYSTEM' : account);
 
 const CRITICAL_PROCESSES = new Set([
   'system', 'smss.exe', 'csrss.exe', 'wininit.exe',
@@ -161,7 +164,7 @@ export class WindowsProcessManager implements ServiceProcessHost {
     this.addSvchost(784, [0, 'NT AUTHORITY\\SYSTEM'], ['RpcSs', 'RpcEptMapper']);
     this.addSvchost(836, [0, 'NT AUTHORITY\\NetworkService'], ['Dnscache', 'NetBT', 'LanmanWorkstation']);
     this.addSvchost(912, [0, 'NT AUTHORITY\\LocalService'], ['EventLog', 'W32Time']);
-    this.addSvchost(964, [0, 'NT AUTHORITY\\SYSTEM'], ['Schedule', 'Themes', 'Winmgmt', 'LanmanServer', 'iphlpsvc']);
+    this.addSvchost(964, [0, 'NT AUTHORITY\\SYSTEM'], ['LSM', 'Schedule', 'Themes', 'Winmgmt', 'LanmanServer', 'iphlpsvc']);
     this.addSvchost(1048, [0, 'NT AUTHORITY\\LocalService'], ['Dhcp', 'AudioSrv']);
     this.addSvchost(1096, [0, 'NT AUTHORITY\\NetworkService'], ['TermService']);
     this.addSvchost(1100, [0, 'NT AUTHORITY\\SYSTEM'], ['SamSs', 'CryptSvc']);
@@ -293,7 +296,7 @@ export class WindowsProcessManager implements ServiceProcessHost {
   /** Spawn a new process (used by service start, etc.) */
   spawnProcess(name: string, ppid: number, owner: string, opts: {
     session?: ProcessSession; sessionId?: number; hostedServices?: string[];
-    systemOwned?: boolean; commandLine?: string; elevation?: 'full' | 'default' | 'limited';
+    systemOwned?: boolean; commandLine?: string; imagePath?: string; elevation?: 'full' | 'default' | 'limited';
   } = {}): WindowsProcess {
     const pid = this.allocatePid();
     const proc: WindowsProcess = {
@@ -314,6 +317,7 @@ export class WindowsProcessManager implements ServiceProcessHost {
       systemOwned: opts.systemOwned ?? false,
       hostedServices: opts.hostedServices ?? [],
       commandLine: opts.commandLine ?? name,
+      imagePath: opts.imagePath,
       elevation: opts.elevation,
     };
     this.processes.set(pid, proc);
@@ -390,8 +394,8 @@ export class WindowsProcessManager implements ServiceProcessHost {
     const lower = service.name.toLowerCase();
     const image = service.processName.toLowerCase();
     if (!SHARED_HOST_IMAGES.has(image)) {
-      this.spawnProcess(service.processName, SERVICES_EXE_PID, service.account, {
-        hostedServices: [service.name], systemOwned: true, commandLine: service.binaryPath,
+      this.spawnProcess(service.processName, SERVICES_EXE_PID, processOwnerOf(service.account), {
+        hostedServices: [service.name], systemOwned: true, commandLine: service.binaryPath, imagePath: service.launchedImage,
       });
       return;
     }
@@ -401,10 +405,14 @@ export class WindowsProcessManager implements ServiceProcessHost {
       host.hostedServices.push(service.name);
       return;
     }
-    const spawned = this.spawnProcess(service.processName, SERVICES_EXE_PID, service.account, {
+    const spawned = this.spawnProcess(service.processName, SERVICES_EXE_PID, processOwnerOf(service.account), {
       hostedServices: [service.name], systemOwned: true, commandLine: service.binaryPath,
     });
     this.spawnedHosts.add(spawned.pid);
+  }
+
+  runningImages(): string[] {
+    return [...this.processes.values()].flatMap(proc => (proc.imagePath === undefined ? [] : [proc.imagePath]));
   }
 
   private exit(proc: WindowsProcess): void {

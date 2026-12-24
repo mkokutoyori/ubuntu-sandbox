@@ -9,25 +9,14 @@
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2 } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
+import { DAY_RESOURCES, profileLimitNumber } from '../security/ProfileLimitValidator';
 
-const PROFILE_RESOURCES: [string, string, string][] = [
-  ['COMPOSITE_LIMIT', 'KERNEL', 'UNLIMITED'],
-  ['SESSIONS_PER_USER', 'KERNEL', 'UNLIMITED'],
-  ['CPU_PER_SESSION', 'KERNEL', 'UNLIMITED'],
-  ['CPU_PER_CALL', 'KERNEL', 'UNLIMITED'],
-  ['LOGICAL_READS_PER_SESSION', 'KERNEL', 'UNLIMITED'],
-  ['LOGICAL_READS_PER_CALL', 'KERNEL', 'UNLIMITED'],
-  ['IDLE_TIME', 'KERNEL', 'UNLIMITED'],
-  ['CONNECT_TIME', 'KERNEL', 'UNLIMITED'],
-  ['PRIVATE_SGA', 'KERNEL', 'UNLIMITED'],
-  ['FAILED_LOGIN_ATTEMPTS', 'PASSWORD', '10'],
-  ['PASSWORD_LIFE_TIME', 'PASSWORD', '180'],
-  ['PASSWORD_REUSE_TIME', 'PASSWORD', 'UNLIMITED'],
-  ['PASSWORD_REUSE_MAX', 'PASSWORD', 'UNLIMITED'],
-  ['PASSWORD_LOCK_TIME', 'PASSWORD', '1'],
-  ['PASSWORD_GRACE_TIME', 'PASSWORD', '7'],
-  ['PASSWORD_VERIFY_FUNCTION', 'PASSWORD', 'NULL'],
-];
+const DISPLAYED_DAY_FRACTION = 10000;
+
+function displayedLimit(resource: string, limit: string): string {
+  const days = DAY_RESOURCES.has(resource) ? profileLimitNumber(limit) : NaN;
+  return Number.isFinite(days) ? String(Math.trunc(days * DISPLAYED_DAY_FRACTION) / DISPLAYED_DAY_FRACTION).replace(/^0\./, '.') : limit;
+}
 
 registerView({
   name: 'DBA_PROFILES',
@@ -46,21 +35,7 @@ registerView({
       { name: 'APPLICATION', dataType: oracleVarchar2(3) },
     ];
     const maintained = (profile: string): string => (profile === 'DEFAULT' || profile.startsWith('ORA_') ? 'YES' : 'NO');
-    const engine = catalog.getSecurityEngine();
-    if (engine) {
-      const profileRows = engine.profiles.getAllProfileRows();
-      return queryResult(cols, profileRows.map(r => [r.profile, r.resourceName, r.resourceType, r.limit, 'NO', 'NO', 'NO', maintained(r.profile), 'NO', 'NO']));
-    }
-    const rows: (string | number | null)[][] = [];
-    for (const [resName, resType, defaultLimit] of PROFILE_RESOURCES) {
-      rows.push(['DEFAULT', resName, resType, defaultLimit, 'NO', 'NO', 'NO', 'YES', 'NO', 'NO']);
-    }
-    for (const [profileName, overrides] of catalog.getProfiles()) {
-      for (const [resName, resType] of PROFILE_RESOURCES) {
-        const limit = overrides.get(resName) ?? 'DEFAULT';
-        rows.push([profileName, resName, resType, limit, 'NO', 'NO', 'NO', maintained(profileName), 'NO', 'NO']);
-      }
-    }
-    return queryResult(cols, rows);
+    const profileRows = catalog.getSecurityEngine()?.profiles.getAllProfileRows() ?? [];
+    return queryResult(cols, profileRows.map(r => [r.profile, r.resourceName, r.resourceType, displayedLimit(r.resourceName, r.limit), 'NO', 'NO', 'NO', maintained(r.profile), 'NO', 'NO']));
   },
 });
