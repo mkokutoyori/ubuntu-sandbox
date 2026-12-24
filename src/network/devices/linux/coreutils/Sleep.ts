@@ -1,3 +1,4 @@
+import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { quoteLocale } from './CoreutilsKit';
 import { parseDuration } from './Duration';
 
@@ -7,6 +8,11 @@ export interface SleepResult {
   seconds: number;
 }
 
+const LONG_OPTIONS: readonly LongOption[] = [
+  { name: 'help', letter: '', takesArgument: false },
+  { name: 'version', letter: '', takesArgument: false },
+];
+
 const TRY_HELP = "Try 'sleep --help' for more information.";
 
 function refused(lines: readonly string[]): SleepResult {
@@ -14,8 +20,12 @@ function refused(lines: readonly string[]): SleepResult {
 }
 
 export function runSleep(args: readonly string[]): SleepResult {
-  const operands = args[0] === '--' ? args.slice(1) : args;
-  if (args.length === 0) return refused(['sleep: missing operand']);
+  const operands: string[] = [];
+  for (const word of shortOptions(args, '', LONG_OPTIONS)) {
+    if (word.kind === 'operand') operands.push(word.value);
+    else if (word.kind !== 'option') return refused([getoptDiagnostic('sleep', word)]);
+  }
+  if (operands.length === 0) return refused(['sleep: missing operand']);
   const durations = operands.map((operand) => ({ operand, seconds: parseDuration(operand) }));
   const bad = durations.filter(({ seconds }) => seconds === null);
   if (bad.length > 0) return refused(bad.map(({ operand }) => `sleep: invalid time interval ${quoteLocale(operand)}`));
