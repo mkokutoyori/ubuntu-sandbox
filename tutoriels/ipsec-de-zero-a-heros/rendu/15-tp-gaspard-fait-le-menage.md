@@ -47,7 +47,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended SORTIE-INTERNET
 R-KERMARIC(config-ext-nacl)#no deny ip 10.20.0.0 0.0.0.255 10.30.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 10:22:37.619: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 10:22:37.919: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
@@ -90,7 +90,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended KERMARIC-TREVAL
 R-KERMARIC(config-ext-nacl)#permit ip 10.21.0.0 0.0.0.255 10.10.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 10:20:57.619: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 10:20:57.819: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -247,13 +247,30 @@ C'est l'**opérateur** (`203.0.113.9`) qui répond *unreachable*. Or il n'aurait
 
 ```ios
 R-KERMARIC#show crypto session
+Crypto session current status
+
+Interface: GigabitEthernet0/0
+Session status: DOWN
+Peer: 203.0.113.14 port 500
+  IPSEC FLOW: permit ip 10.20.0.0/255.255.255.0 10.30.0.0/255.255.255.0
+        Active SAs: 0, origin: crypto map
+  IPSEC FLOW: permit ip 10.21.0.0/255.255.255.0 10.30.0.0/255.255.255.0
+        Active SAs: 0, origin: crypto map
+
+Interface: GigabitEthernet0/0
+Session status: DOWN
+Peer: 203.0.113.2 port 500
+  IPSEC FLOW: permit ip 10.20.0.0/255.255.255.0 10.10.0.0/255.255.255.0
+        Active SAs: 0, origin: crypto map
+  IPSEC FLOW: permit ip 10.21.0.0/255.255.255.0 10.10.0.0/255.255.255.0
+        Active SAs: 0, origin: crypto map
 R-KERMARIC#show access-lists SORTIE-INTERNET
 Extended IP access list SORTIE-INTERNET
     10 deny ip 10.20.0.0 0.0.0.255 10.10.0.0 0.0.0.255 (42 matches)
     30 permit ip 10.20.0.0 0.0.0.255 any (3 matches)
 ```
 
-Aucune session vers Ancelin, elle n'a même pas été demandée. Et la liste du NAT a perdu un `deny` : il reste Tréval, il manque `10.30.0.0`. Le trafic vers Ancelin est traduit, donc il ne ressemble plus à ce que la crypto ACL attend.
+Vers Ancelin, la session est `DOWN` : elle n'a même pas été demandée. Et la liste du NAT a perdu un `deny` : il reste Tréval, il manque `10.30.0.0`. Le trafic vers Ancelin est traduit, donc il ne ressemble plus à ce que la crypto ACL attend.
 
 - **Symptôme** : l'opérateur répond, aucune négociation ne part.
 - **Commande** : `show access-lists SORTIE-INTERNET`.
@@ -267,7 +284,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended SORTIE-INTERNET
 R-KERMARIC(config-ext-nacl)#15 deny ip 10.20.0.0 0.0.0.255 10.30.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 10:25:23.620: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 10:25:23.920: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear ip nat translation *
 R-KERMARIC#write memory
 Building configuration...

@@ -19,7 +19,7 @@ export const HARDENING: readonly TutorialStep[] = [
   linux('ch25-cle-neuve', 'GW-BREZAC', 'openssl rand -base64 24', [RANDOM_KEY], { capture: { CLE_NEUVE: RANDOM_KEY } }),
   ios('ch25-v2-cisco', 'R-KERMARIC', `configure terminal\ncrypto ikev2 proposal PROP-ANCELIN\nencryption aes-cbc-256\nintegrity sha256\ngroup 19\nexit\ncrypto ikev2 policy POL-MOULINS\nproposal PROP-ANCELIN\nexit\ncrypto ikev2 keyring CLES\npeer ANCELIN\naddress ${ancelin.public}\npre-shared-key $CLE_NEUVE\nexit\nexit\ncrypto ikev2 profile PROFIL-ANCELIN\nmatch identity remote address ${ancelin.public} 255.255.255.255\nauthentication remote pre-share\nauthentication local pre-share\nkeyring local CLES\nlifetime 28800\ndpd 10 3 periodic\nexit\ncrypto map MOULINS 10 ipsec-isakmp\nset ikev2-profile PROFIL-ANCELIN\nset pfs group19\nend`, [IOS_CONFIGURED], REFUSED),
   vrp('ch25-v2-huawei', 'R-ANCELIN', 'system-view\nike peer KERMARIC\nversion 2\nundo version 1\nike-proposal 20\npre-shared-key cipher $CLE_NEUVE\nquit\nipsec policy MOULINS 10 isakmp\npfs dh-group19\nquit\nquit\ndisplay ike peer brief\nreset ike sa', [/KERMARIC +v2 +main +20/], VRP_REFUSED),
-  ios('ch25-v2-raz', 'R-KERMARIC', 'clear crypto session', SILENT),
+  ios('ch25-v2-raz', 'R-KERMARIC', 'clear crypto session', [/Crypto tunnel is DOWN/]),
   powershell('ch25-v2-ping', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
   ios('ch25-v2-etat', 'R-KERMARIC', 'show crypto ikev2 sa\nshow crypto isakmp sa', [/203\.0\.113\.14\/500 .*READY *\n.*DH Grp:19/], { forbids: [/QM_IDLE/] }),
   linux('ch25-v2-retour', 'PC-ANCELIN', `ping -c 2 ${kermaric.desk}\nping -c 2 ${SILO}`, [/(?:[\s\S]*, 0% packet loss){2}/]),

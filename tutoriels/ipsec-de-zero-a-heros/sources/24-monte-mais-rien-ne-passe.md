@@ -70,11 +70,11 @@ Ancelin ne joint plus le serveur de commandes. Mais regardez bien :
 
 {{step:ch24-retour-huawei}}
 
-Huit paquets sortis, deux revenus : ceux du poste de la direction. Les six autres ont bien quitté Ancelin. Sont-ils arrivés jusqu'au serveur ? Écoutons la patte **intérieure** du FortiGate :
+Huit paquets sortis, deux revenus : ceux du poste de la direction. Les six autres ont bien quitté Ancelin. Sont-ils arrivés jusqu'au serveur ? Écoutons la patte **intérieure** du FortiGate. Le `4` demande le nom de l'interface, le `0` « sans limite », et le `l` l'heure exacte de chaque paquet :
 
 {{step:ch24-retour-sniffer}}
 
-Des questions, `echo request`, et aucune réponse. Le pare-feu les a livrées au serveur. La réponse n'est jamais repassée par lui. Il ne reste qu'à demander au serveur ce qu'il en a fait :
+Regardez les quatre dernières lignes : des questions, `echo request`, et aucune réponse. Le pare-feu les a livrées au serveur. La réponse n'est jamais repassée par lui. Il ne reste qu'à demander au serveur ce qu'il en a fait :
 
 {{step:ch24-retour-serveur}}
 
@@ -91,6 +91,8 @@ La **route de retour** est la panne préférée des réseaux qui ont une histoir
 ### Troisième panne : la politique éteinte
 
 {{step:ch24-politique-coulisses}}
+
+(`diagnose debug reset` vide l'ardoise du pare-feu : nous allons bientôt lui demander de raconter un paquet, autant qu'il ne nous raconte pas ceux d'hier.)
 
 {{step:ch24-politique-panne}}
 
