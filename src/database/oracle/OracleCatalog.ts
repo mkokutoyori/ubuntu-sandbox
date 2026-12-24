@@ -9,6 +9,7 @@ import type { UnifiedAuditSession } from './security/audit/unified/UnifiedAuditS
 import { standardAuditFields, standardAuditRecord, unifiedSyslogMessage } from './security/audit/OsAuditFile';
 import { ApplicationContextCatalog, CONTEXT_OBJECT_NAMESPACE } from './security/ApplicationContexts';
 import { PUBLIC_FIXED_VIEWS } from './security/publicFixedViews';
+import { DICTIONARY_ENTRIES } from './views/dictionaryEntries';
 import { USER_VIEWS_KEEPING_OWNER } from './views/userViewsKeepingOwner';
 import { withRealColumnTypes } from './views/realColumnTypes';
 import { relationReferences } from './plsql/SqlRelationReferences';
@@ -1998,7 +1999,7 @@ export class OracleCatalog extends BaseCatalog {
     if (upper.startsWith('USER_')) return withRealColumnTypes(upper, this.queryUSER(upper, currentUser));
 
     // Special tables
-    if (upper === 'DICTIONARY' || upper === 'DICT') return this.queryDictionary();
+    if (upper === 'DICTIONARY' || upper === 'DICT') return this.queryDictionary(currentUser);
     if (upper === 'RECYCLEBIN') return withRealColumnTypes('USER_RECYCLEBIN', this.queryUSER('USER_RECYCLEBIN', currentUser));
     if (upper === 'DUAL' || upper === 'SYS.DUAL') return this.queryDual();
     if (upper === 'TAB' || upper === 'CAT') return this.queryTabCat(currentUser, upper === 'CAT');
@@ -2697,18 +2698,13 @@ export class OracleCatalog extends BaseCatalog {
 
   // ── DICTIONARY view ──────────────────────────────────────────────
 
-  private queryDictionary(): ResultSet {
-    // Derived from the same merged catalog used by DBA_VIEWS — a
-    // self-registered view automatically appears in DICTIONARY / DICT.
-    const views = [...this.mergedCatalogViews().values()]
-      .map(v => [v.name, v.comment ?? `${v.name} (catalog view)`] as [string, string])
-      .sort((a, b) => a[0].localeCompare(b[0]));
+  private queryDictionary(currentUser: string): ResultSet {
     return queryResult(
       [
-        { name: 'TABLE_NAME', dataType: oracleVarchar2(30) },
+        { name: 'TABLE_NAME', dataType: oracleVarchar2(128) },
         { name: 'COMMENTS', dataType: oracleVarchar2(4000) },
       ],
-      views
+      DICTIONARY_ENTRIES.filter(([name]) => this.canQueryDictionaryView(currentUser, name)).map(entry => [...entry]),
     );
   }
 }
