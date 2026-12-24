@@ -16,6 +16,7 @@
     "rendu/06-demarrer-et-arreter.md",
     "rendu/07-tp-l-etat-des-lieux.md",
     "rendu/08-les-parametres.md",
-    "rendu/09-les-tablespaces.md"
+    "rendu/09-les-tablespaces.md",
+    "rendu/10-segments-extents-blocs.md"
   ]
 }
