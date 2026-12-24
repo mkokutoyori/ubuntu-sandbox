@@ -2639,8 +2639,7 @@ export abstract class BaseParser {
       }
       let name: string | undefined;
       if (this.matchWord('NAME')) name = this.expectStringLiteralText();
-      if (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) throw this.error(`Unexpected token: ${this.current().value}`);
-      this.consumeRestOfStatement();
+      if (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) throw this.error(`Unexpected token after statement: ${this.current().value}`);
       return { type: 'SetTransactionStatement', position: pos, readOnly, isolationLevel, name, rollbackSegment };
     }
     if (this.matchKeyword('CONSTRAINTS') || this.matchKeyword('CONSTRAINT')) {
