@@ -274,6 +274,10 @@ Une directive accepte bien d'autres limites. Les plus utiles :
 
 Commencez sans elles. Un plan simple, compris de tous, vaut mieux qu'un chef-d'œuvre que personne n'ose modifier.
 
+::: warning
+**Dans votre laboratoire, n'attendez rien de ces quatre lignes.** Le simulateur enregistre ces quatre limites sans les faire respecter : elles apparaissent dans `DBA_RSRC_PLAN_DIRECTIVES`, mais aucune session n'attendra, ne sera coupée ni changée de file. Il en va de même des pourcentages, puisque son processeur n'est jamais saturé. Sur une vraie base 19c, tout cela s'applique. Pour couper réellement une session inactive ici, utilisez plutôt `IDLE_TIME` dans un profil : nous en parlerons au chapitre 25.
+:::
+
 ### À vous de jouer
 
 La nuit, les priorités s'inversent : les gros traitements passent d'abord. Créez un groupe `NUIT` et un plan `PLAN_NUIT` qui lui donne 60, et 40 à tous les autres. Mettez-le en vigueur, puis revenez à la situation du début du chapitre, sans plan du tout.
