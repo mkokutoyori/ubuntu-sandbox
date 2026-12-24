@@ -221,6 +221,7 @@ export interface IOContext {
   getUmask?(): number;
   setUmask?(mask: number): void;
   shellLimits?: ShellLimitsPort;
+  takeFileSizeExcess?(): number | null;
   forkLimits?(): () => void;
   bindBackgroundStdout?(pid: number, path: string): void;
   bindBackgroundStderr?(pid: number, path: string, append: boolean): void;
@@ -1513,12 +1514,15 @@ export class BashInterpreter {
       if (runsInSubshell) this.env = shellEnv.createSubshell();
       const endProcess = runsInSubshell ? this.forkProcessState(this.pendingBackground) : undefined;
       let stageStatus = 0;
+      const outerFeeding = this.stageFeedingAnother;
+      this.stageFeedingAnother = isLast ? null : cmd;
       try {
         yield* this.visitCommand(cmd);
         stageStatus = this.env.lastExitCode;
       } catch (e) {
         stageStatus = e instanceof ReturnSignal ? e.exitCode : this.isolatedStatus(e, cmd.type === 'SimpleCommand');
       } finally {
+        this.stageFeedingAnother = outerFeeding;
         const stageBackground = this.env.get('!') ?? '';
         this.env = shellEnv;
         if (runsInSubshell && stageBackground !== '' && stageBackground !== shellEnv.get('!')) shellEnv.recordBackgroundPid(stageBackground);
@@ -1880,6 +1884,10 @@ export class BashInterpreter {
     } finally {
       for (const restore of lent.reverse()) restore(declaration !== null);
     }
+    if (this.killedWriter !== null) {
+      this.reportKilledChild(this.killedWriter, node);
+      this.killedWriter = null;
+    }
     if (refused) this.env.lastExitCode = 1;
     if (backgroundedPid !== undefined) {
       this.io?.labelBackgroundJob?.(backgroundedPid, this.pipelineLabel ?? commandString(node));
@@ -2003,6 +2011,10 @@ export class BashInterpreter {
         argv: fullArgs, env: envSnapshot, background, outputPiped,
         stdin: stdinText,
       });
+      const excessPid = this.io?.takeFileSizeExcess?.() ?? null;
+      if (excessPid !== null && this.lookupTrapInherited('XFSZ') !== '') {
+        result = { ...result, stderr: '', interleaved: undefined, chunks: undefined, exitCode: 128 + signalNumber('XFSZ'), killedBy: { signal: 'XFSZ', pid: excessPid } };
+      }
       if (cmdName === 'jobs') this.settleJobs(true);
       result = this.withUnreadableInput(result, args);
       if (waited === 'expired') result = { ...result, exitCode: needs.expiredStatus };
@@ -2094,9 +2106,11 @@ export class BashInterpreter {
     return name;
   }
 
+  private stageFeedingAnother: Command | null = null;
+
   private reportKilledChild(killed: { readonly signal: string; readonly pid: number }, node: SimpleCommand): void {
     const { signal, pid } = killed;
-    if (signal === 'INT' || signal === 'PIPE') return;
+    if (signal === 'INT' || signal === 'PIPE' || node === this.stageFeedingAnother) return;
     const reason = signalDescription(signal);
     if (this.interactive || this.dashDiagnostics || signal === 'TERM' || this.lookupTrapInherited(signal) !== undefined) this.log.write(2, `${reason}\n`, 'never');
     else this.log.write(2, `${this.diagnosticPrefix()}${String(pid).padStart(5)} ${reason.padEnd(24)}${commandString(node)}\n`, 'never');
@@ -2996,16 +3010,38 @@ export class BashInterpreter {
     if (text === '') return;
     const errno = connection.send(text);
     if (errno === null) return;
-    const ownWrite = command === undefined || this.functions.has(command) || isShellBuiltinName(command);
-    const handler = errno === 'EPIPE' ? this.lookupTrapInherited('PIPE') : '';
-    if (errno === 'EPIPE' && !ownWrite) {
+    if (errno === 'EPIPE' && !this.writesItself(command)) {
       this.env.lastExitCode = 128 + signalNumber('PIPE');
       return;
     }
-    if (handler === undefined) throw new KilledSignal('PIPE', 128 + signalNumber('PIPE'));
-    if (handler !== '') this.io?.shellSignals?.post(Number(this.env.get('$')), 'PIPE', false);
+    if (errno === 'EPIPE') this.signalOwnWrite('PIPE');
     this.emitError(this.redirectFailureText(new RedirectWriteError(strerror(errno)), command));
     this.env.lastExitCode = 1;
+  }
+
+  private killedWriter: { readonly signal: string; readonly pid: number } | null = null;
+
+  private writesItself(command: string | undefined): boolean {
+    return command === undefined || this.functions.has(command) || isShellBuiltinName(command);
+  }
+
+  private signalOwnWrite(signal: string): void {
+    const handler = this.lookupTrapInherited(signal);
+    if (handler === undefined) throw new KilledSignal(signal, 128 + signalNumber(signal));
+    if (handler !== '') this.io?.shellSignals?.post(Number(this.env.get('$')), signal, false);
+  }
+
+  private writeKills(error: unknown, command: string | undefined): boolean {
+    if (!(error instanceof RedirectWriteError) || error.signal === undefined) return false;
+    const { name, childPid } = error.signal;
+    if (this.writesItself(command)) {
+      this.signalOwnWrite(name);
+      return false;
+    }
+    if (this.lookupTrapInherited(name) === '') return false;
+    this.killedWriter = { signal: name, pid: childPid };
+    this.env.lastExitCode = 128 + signalNumber(name);
+    return true;
   }
 
   private deliver(plan: Pick<RedirectPlan, 'sinks'>, captured: OutputLog, command: string | undefined): void {
@@ -3021,6 +3057,7 @@ export class BashInterpreter {
           try {
             this.writeToFile(sink, chunk.newline === 'always' ? withTrailingNewline(chunk.text) : chunk.text);
           } catch (e) {
+            if (this.writeKills(e, command)) return;
             if (e instanceof Error) this.emitError(this.redirectFailureText(e, command));
             this.env.lastExitCode = e instanceof RedirectWriteError && command !== undefined ? standardOutputFailure(command, e.reason).status : 1;
           }

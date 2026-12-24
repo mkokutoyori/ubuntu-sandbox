@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import { sizeToHumanString } from '../UtilLinuxSize';
 import type { LinuxCommand, LinuxCommandOption } from '../LinuxCommand';
 import type { LinuxCommandExecutor } from '../../LinuxCommandExecutor';
@@ -65,9 +66,9 @@ export function parseFallocateSize(text: string): number | null {
   return Number.isSafeInteger(value) ? value : null;
 }
 
-type Outcome = { output: string; exitCode: number };
+type Outcome = { output: string; exitCode: number; stderr?: string };
 
-const failure = (message: string): Outcome => ({ output: `fallocate: ${message}`, exitCode: 1 });
+const failure = (message: string): Outcome => ({ output: '', stderr: `fallocate: ${message}\n`, exitCode: 1 });
 
 export function runFallocate(exec: LinuxCommandExecutor, args: string[]): Outcome {
   let lengthText: string | undefined;
@@ -77,7 +78,7 @@ export function runFallocate(exec: LinuxCommandExecutor, args: string[]): Outcom
   for (const item of shortOptions(args, OPTSTRING, LONG_OPTIONS)) {
     if (item.kind === 'operand') { files.push(item.value); continue; }
     if (item.kind !== 'option') {
-      return { output: `${getoptDiagnostic('fallocate', item)}\nTry 'fallocate --help' for more information.`, exitCode: 1 };
+      return { output: '', stderr: `${getoptDiagnostic('fallocate', item)}\nTry 'fallocate --help' for more information.\n`, exitCode: 1 };
     }
     switch (item.letter) {
       case 'h': return { output: HELP, exitCode: 0 };
@@ -171,11 +172,11 @@ export function runFallocate(exec: LinuxCommandExecutor, args: string[]): Outcom
   }
 
   if (nextSize !== size || nextContent !== content) {
-    const ok = exec.vfs.writeFile(
+    const ok = exec.vfs.allowsFileSize(nextSize) && exec.vfs.writeFile(
       abs, nextContent, exec.userMgr.currentUid, exec.userMgr.currentGid, exec.getUmask(),
       false, nextSize,
     );
-    if (!ok) return failure('fallocate failed: No space left on device');
+    if (!ok) return failure(`fallocate failed: ${strerror(exec.vfs.writeErrno)}`);
   }
   if (flags.has('v')) {
     const shown = length ?? span;
@@ -191,7 +192,10 @@ export const fallocateCommand: LinuxCommand = {
   usage: 'fallocate [-o OFFSET] -l LENGTH FILE',
   options: FALLOCATE_OPTIONS,
   help: 'Preallocate or deallocate space to a file.',
-  run: (ctx, args) => runFallocate(ctx.executor, args).output,
+  run: (ctx, args) => {
+    const { output, stderr = '' } = runFallocate(ctx.executor, args);
+    return `${stderr}${output}`;
+  },
   runWithStatusSync: (ctx, args) => runFallocate(ctx.executor, args),
   runWithStatus: (ctx, args) => Promise.resolve(runFallocate(ctx.executor, args)),
 };
