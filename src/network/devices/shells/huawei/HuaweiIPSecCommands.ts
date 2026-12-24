@@ -82,6 +82,12 @@ function selectedPeer(ctx: HuaweiIPSecContext): VrpKeyringPeer | undefined {
 
 const WRONG_PARAMETER = "Error: Wrong parameter found at '^' position.";
 
+function boundedNumber(args: readonly string[], lowest: number, highest: number): number | string {
+  if (args.length < 1) return "Error: Incomplete command found at '^' position.";
+  const value = /^\d+$/.test(args[0]) ? Number(args[0]) : NaN;
+  return args.length === 1 && value >= lowest && value <= highest ? value : WRONG_PARAMETER;
+}
+
 function setPeerVersion(peer: VrpKeyringPeer, version: string | undefined, enabled: boolean): string {
   if (version !== '1' && version !== '2') return WRONG_PARAMETER;
   const named = version === '1' ? 1 : 2;
@@ -633,6 +639,27 @@ export function buildHuaweiIKEPeerCommands(
     return '';
   });
 
+  trie.registerGreedy('dpd idle-time', 'Set the time a silent peer is left alone (seconds)', (args) => {
+    const seconds = boundedNumber(args, 10, 3600);
+    if (typeof seconds === 'string') return seconds;
+    const current = eng(ctx).getDPDConfig();
+    eng(ctx).setDPD(seconds, current?.retries ?? 3, current?.mode ?? 'periodic');
+    return '';
+  });
+
+  trie.registerGreedy('dpd retry-limit', 'Set the number of unanswered DPD messages before the peer is dead', (args) => {
+    const count = boundedNumber(args, 3, 10);
+    if (typeof count === 'string') return count;
+    const current = eng(ctx).getDPDConfig();
+    eng(ctx).setDPD(current?.interval ?? 30, count, current?.mode ?? 'periodic');
+    return '';
+  });
+
+  trie.register('undo dpd type', 'Disable DPD', () => {
+    eng(ctx).clearDPD();
+    return '';
+  });
+
   trie.registerGreedy('dpd interval', 'Set DPD keepalive interval (seconds)', (args) => {
     if (args.length < 1) return 'Error: Incomplete command.';
     const interval = parseInt(args[0], 10);
@@ -799,6 +826,14 @@ export function buildHuaweiIPSecPolicyCommands(
     if (!name || seq === null) return 'Error: No IPSec policy selected.';
     const entry = eng(ctx).getOrCreateCryptoMapEntry(name, seq);
     entry.saLifetimeSeconds = parseInt(args[0] ?? '3600', 10);
+    return '';
+  });
+
+  trie.registerGreedy('undo sa duration time-based', 'Restore the default SA lifetime', () => {
+    const name = ctx.getSelectedIPSecPolicy();
+    const seq = ctx.getSelectedIPSecPolicySeq();
+    if (!name || seq === null) return 'Error: No IPSec policy selected.';
+    eng(ctx).getOrCreateCryptoMapEntry(name, seq).saLifetimeSeconds = undefined;
     return '';
   });
 

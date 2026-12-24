@@ -167,6 +167,7 @@ import type { IpSlaEgress } from '../ipsla/types';
 import { dialHttp } from '../http/HttpClient';
 import { md5Hex } from '@/crypto/hash/md5';
 import type { KeyChainRepository } from './inspection/config/KeyChainRepository';
+import { clampSynMss } from '../ipsec/TcpMssClamper';
 import { fragmentIPv4, IPv4Reassembler, IPV4_FLAG_DF } from '../core/Ipv4Fragmentation';
 import type { FhrpDataPlane } from '../fhrp/types';
 import { DHCPServer, type DhcpUtilizationCrossing } from '../dhcp/DHCPServer';
@@ -3423,6 +3424,11 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
 
   getNetFlowAgent(): NetFlowAgent | null { return null; }
 
+  private withInterfaceMssCeiling(packet: IPv4Packet, interfaces: readonly string[]): IPv4Packet {
+    const ceilings = interfaces.map((name) => this.ports.get(name)?.getTcpAdjustMss() ?? null).filter((bytes): bytes is number => bytes !== null);
+    return ceilings.length === 0 ? packet : clampSynMss(packet, Math.min(...ceilings));
+  }
+
   private sampleNetflowForward(pkt: IPv4Packet, nextHopIP: IPAddress): void {
     let sourcePort: number | undefined;
     let destinationPort: number | undefined;
@@ -3591,6 +3597,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
         `${this.name}: Easy VPN flow restrict dropped ${fwdPkt.sourceIP} -> ${fwdPkt.destinationIP} while the tunnel is down`);
       return;
     }
+
+    fwdPkt = this.withInterfaceMssCeiling(fwdPkt, [inPort, route.iface]);
 
     const isHairpin = !this.natEngine.isOutsideInterface(route.iface)
       && originalPkt.destinationIP.toString() !== fwdPkt.destinationIP.toString();

@@ -1,0 +1,100 @@
+import type { TutorialStep } from '@/labs/tutorial/engine';
+import { fortios, ios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
+import { PRE_SHARED_KEYS } from '../keys';
+import { MILLS } from '../plan';
+import { IOS_CONFIGURED, VRP_CONFIGURED, listen, stopAndRead } from './listening';
+
+const { treval, kermaric, ancelin } = MILLS;
+const NO_LOSS = /, 0% packet loss/;
+const ALL_LOST = /, 100% packet loss/;
+const LINK_LAN = '0.0.0.255';
+const REPLIES = (count: number): RegExp => new RegExp(`Received = ${count}, Lost = 0`);
+const NO_REPLY = (count: number): RegExp => new RegExp(`Received = 0, Lost = ${count}`);
+const SILENT = [/^\s*$/];
+const REFUSED = { forbids: [/^%/m] };
+const VRP_REFUSED = { forbids: [/^Error/m] };
+const FORTIOS_REFUSED = { forbids: [/Command fail|command parse error|Unknown action/i] };
+
+const READING_IKEV1: readonly TutorialStep[] = [
+  ios('ch07-remise-a-zero', 'R-KERMARIC', 'enable\nclear crypto session', SILENT),
+  listen('ch07-ecoute', 'ikev1.pcap', 'udp port 500'),
+  ios('ch07-debug', 'R-KERMARIC', 'debug crypto isakmp', [/Crypto ISAKMP debugging is on/]),
+  powershell('ch07-ping', 'PC-KERMARIC', `ping -n 1 ${ancelin.desk}`, [REPLIES(1)]),
+  stopAndRead('ch07-bavarde', 'tcpdump -n -v -r ikev1.pcap', [/type=enc value=aes/, /ke: key len=256/, /\[encrypted id\]/, /oakley-quick\[E\]/]),
+  linux('ch07-cookies', 'ECOUTE', 'tcpdump -n -vv -c 2 -r ikev1.pcap | grep cookie', [/cookie [0-9a-f]{16}->0000000000000000/, /cookie [0-9a-f]{16}->(?!0000000000000000)[0-9a-f]{16}/]),
+  ios('ch07-journal', 'R-KERMARIC', 'undebug all\nshow logging | include State', [/New State = IKE_I_MM_SA_SETUP/, /New State = IKE_I_MM_KEY_EXCH/, /IKE_P1_COMPLETE/]),
+  ios('ch07-journal-propositions', 'R-KERMARIC', 'show logging | include encryption|keylength|hash|auth|group|atts', [/atts are acceptable/, /has been authenticated/]),
+
+  ios('ch07-mauvaise-cle', 'R-KERMARIC', `configure terminal\ncrypto isakmp key Meule-Brise-1187 address ${ancelin.public}\nend\nclear crypto session`, [IOS_CONFIGURED], REFUSED),
+  powershell('ch07-mauvaise-cle-ping', 'PC-KERMARIC', `ping -n 1 ${ancelin.desk}`, [NO_REPLY(1)]),
+  ios('ch07-mauvaise-cle-etat', 'R-KERMARIC', 'show crypto isakmp sa', [/MM_KEY_EXCH/]),
+  ios('ch07-mauvais-hachage', 'R-KERMARIC', `configure terminal\ncrypto isakmp key ${PRE_SHARED_KEYS.kermaricAncelin} address ${ancelin.public}\ncrypto isakmp policy 10\nhash sha384\nend\nclear crypto session`, [IOS_CONFIGURED], REFUSED),
+  powershell('ch07-mauvais-hachage-ping', 'PC-KERMARIC', `ping -n 1 ${ancelin.desk}`, [NO_REPLY(1)]),
+  ios('ch07-mauvais-hachage-etat', 'R-KERMARIC', 'show crypto isakmp sa', [/MM_NO_STATE/]),
+  ios('ch07-reparer', 'R-KERMARIC', 'configure terminal\ncrypto isakmp policy 10\nhash sha256\nend\nclear crypto session', [IOS_CONFIGURED], REFUSED),
+
+  vrp('ch07-agressif', 'R-ANCELIN', 'system-view\nike peer KERMARIC\nexchange-mode aggressive\nquit\nquit\nreset ike sa', [VRP_CONFIGURED], VRP_REFUSED),
+  listen('ch07-agressif-ecoute', 'agressif.pcap', 'udp port 500'),
+  linux('ch07-agressif-ping', 'PC-ANCELIN', `ping -c 1 ${kermaric.desk}`, [NO_LOSS]),
+  stopAndRead('ch07-agressif-lecture', "tcpdump -n -v -r agressif.pcap | grep -E 'phase|hash: len|nonce|ke: key'", [/phase 1 I agg:/, /phase 1 R agg:/, /\(hash: len=32\)/]),
+  vrp('ch07-principal', 'R-ANCELIN', 'system-view\nike peer KERMARIC\nexchange-mode main\nquit\nquit\nreset ike sa\nsave', [/Save the configuration successfully\./], VRP_REFUSED),
+  linux('ch07-principal-ping', 'PC-ANCELIN', `ping -c 2 ${kermaric.desk}`, [NO_LOSS]),
+
+  vrp('ch07-exo-coulisses', 'R-ANCELIN', 'system-view\nike proposal 10\ndh group19\nquit\nquit\nreset ike sa', [VRP_CONFIGURED], VRP_REFUSED),
+  ios('ch07-exo-raz', 'R-KERMARIC', 'clear crypto session', SILENT),
+  powershell('ch07-exo-panne', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [NO_REPLY(2)]),
+  ios('ch07-exo-etat', 'R-KERMARIC', 'show crypto isakmp sa', [/MM_NO_STATE/]),
+  vrp('ch07-exo-relire', 'R-ANCELIN', 'display ike proposal number 10', [/DH group/]),
+  vrp('ch07-exo-reparer', 'R-ANCELIN', 'system-view\nike proposal 10\ndh group14\nquit\nquit\nsave', [/Save the configuration successfully\./], VRP_REFUSED),
+  ios('ch07-exo-repartir', 'R-KERMARIC', 'clear crypto session\nwrite memory', [/^\[OK\]$/m]),
+  powershell('ch07-exo-verifier', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
+];
+
+const IKEV2: readonly TutorialStep[] = [
+  fortios('ch08-fgt-phase1', 'FGT-TREVAL', `config vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nset interface "wan1"\nset ike-version 2\nset peertype any\nset proposal aes256-sha256\nset dhgrp 14\nset remote-gw ${kermaric.public}\nset psksecret "${PRE_SHARED_KEYS.trevalKermaric}"\nnext\nend`, [/new entry 'VPN-KERMARIC' added/], FORTIOS_REFUSED),
+  fortios('ch08-fgt-phase2', 'FGT-TREVAL', 'config vpn ipsec phase2-interface\nedit "VPN-KERMARIC-P2"\nset phase1name "VPN-KERMARIC"\nset proposal aes256-sha256\nset pfs disable\nset src-subnet 10.10.0.0 255.255.255.0\nset dst-subnet 10.20.0.0 255.255.255.0\nnext\nend', [/new entry 'VPN-KERMARIC-P2' added/], FORTIOS_REFUSED),
+  fortios('ch08-fgt-route', 'FGT-TREVAL', 'config router static\nedit 10\nset dst 10.20.0.0 255.255.255.0\nset device "VPN-KERMARIC"\nnext\nend', [/new entry '10' added/], FORTIOS_REFUSED),
+  fortios('ch08-fgt-politiques', 'FGT-TREVAL', 'config firewall address\nedit "NET-TREVAL"\nset subnet 10.10.0.0 255.255.255.0\nnext\nedit "NET-KERMARIC"\nset subnet 10.20.0.0 255.255.255.0\nnext\nend\nconfig firewall policy\nedit 10\nset name "Treval-vers-Kermaric"\nset srcintf "port1"\nset dstintf "VPN-KERMARIC"\nset srcaddr "NET-TREVAL"\nset dstaddr "NET-KERMARIC"\nset action accept\nset schedule "always"\nset service "ALL"\nnext\nedit 11\nset name "Kermaric-vers-Treval"\nset srcintf "VPN-KERMARIC"\nset dstintf "port1"\nset srcaddr "NET-KERMARIC"\nset dstaddr "NET-TREVAL"\nset action accept\nset schedule "always"\nset service "ALL"\nnext\nend', [/new entry 'NET-KERMARIC' added/, /new entry '11' added/], FORTIOS_REFUSED),
+  fortios('ch08-fgt-resume', 'FGT-TREVAL', 'get vpn ipsec tunnel summary', [/'VPN-KERMARIC' 203\.0\.113\.10:0 +selectors\(total,up\): 1\/0/]),
+  ios('ch08-cisco-proposition', 'R-KERMARIC', 'configure terminal\ncrypto ikev2 proposal PROP-MOULINS\nencryption aes-cbc-256\nintegrity sha256\ngroup 14\nexit\ncrypto ikev2 policy POL-MOULINS\nproposal PROP-MOULINS\nexit', [IOS_CONFIGURED], REFUSED),
+  ios('ch08-cisco-profil', 'R-KERMARIC', `crypto ikev2 keyring CLES\npeer TREVAL\naddress ${treval.public}\npre-shared-key ${PRE_SHARED_KEYS.trevalKermaric}\nexit\nexit\ncrypto ikev2 profile PROFIL-TREVAL\nmatch identity remote address ${treval.public} 255.255.255.255\nauthentication remote pre-share\nauthentication local pre-share\nkeyring local CLES\nexit`, SILENT, REFUSED),
+  ios('ch08-cisco-map', 'R-KERMARIC', `ip access-list extended KERMARIC-TREVAL\npermit ip 10.20.0.0 ${LINK_LAN} 10.10.0.0 ${LINK_LAN}\nexit\ncrypto map MOULINS 20 ipsec-isakmp\nset peer ${treval.public}\nset transform-set AES256-SHA256\nset ikev2-profile PROFIL-TREVAL\nmatch address KERMARIC-TREVAL\nend\nwrite memory`, [/^\[OK\]$/m], REFUSED),
+  listen('ch08-ecoute', 'ikev2.pcap', 'ip'),
+  powershell('ch08-premier', 'PC-KERMARIC', `curl.exe -s http://${treval.server}/`, [/commandes de farine/], { advanceMs: 2_000 }),
+  stopAndRead('ch08-lecture', 'tcpdump -n -r ikev2.pcap -c 8', [/ikev2_init\[I\]/, /ikev2_init\[R\]/, /ikev2_auth\[I\]/, /ikev2_auth\[R\]/, /ESP/]),
+  linux('ch08-bavarde', 'ECOUTE', 'tcpdump -n -v -c 4 -r ikev2.pcap udp port 500', [/v2ke: len=256 group=modp2048/, /nat_detection_source_ip/, /v2e: len=/]),
+  ios('ch08-cisco-sa', 'R-KERMARIC', 'show crypto ikev2 sa\nshow crypto ikev2 session', [/READY/, /DH Grp:14, Auth sign: PSK/, /Child sa: local selector +10\.20\.0\.0\/0 - 10\.20\.0\.255\/65535/]),
+  ios('ch08-cisco-isakmp', 'R-KERMARIC', 'show crypto isakmp sa', [/IPv4 Crypto ISAKMP SA/], { forbids: [/203\.0\.113\.2 /] }),
+  fortios('ch08-fgt-etat', 'FGT-TREVAL', 'get vpn ipsec tunnel summary\ndiagnose vpn ike gateway list name VPN-KERMARIC', [/selectors\(total,up\): 1\/1/, /IKE SA: created 1\/1/]),
+  powershell('ch08-direction', 'PC-DIRECTION', `ping -n 2 ${kermaric.desk}`, [REPLIES(2)]),
+
+  listen('ch08-ke-ecoute', 'groupes.pcap', 'udp port 500'),
+  fortios('ch08-ke-groupes', 'FGT-TREVAL', 'config vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nset dhgrp 19 14\nnext\nend\ndiagnose vpn ike gateway clear name VPN-KERMARIC', SILENT, { ...FORTIOS_REFUSED, advanceMs: 1_000 }),
+  powershell('ch08-ke-ping', 'PC-DIRECTION', `ping -n 1 ${kermaric.desk}`, [REPLIES(1)], { advanceMs: 1_000 }),
+  stopAndRead('ch08-ke-lecture', "tcpdump -n -v -r groupes.pcap | grep -E 'ikev2_|v2ke|type=17'", [/v2ke: len=65 group=#19/, /type=17/, /v2ke: len=256 group=modp2048/, /ikev2_auth\[R\]/]),
+  listen('ch08-aucun-ecoute', 'refus.pcap', 'udp port 500'),
+  fortios('ch08-aucun-groupes', 'FGT-TREVAL', 'config vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nset dhgrp 19\nnext\nend\ndiagnose vpn ike gateway clear name VPN-KERMARIC', SILENT, { ...FORTIOS_REFUSED, advanceMs: 1_000 }),
+  powershell('ch08-aucun-ping', 'PC-DIRECTION', `ping -n 1 ${kermaric.desk}`, [NO_REPLY(1)], { advanceMs: 1_000 }),
+  stopAndRead('ch08-aucun-lecture', "tcpdump -n -v -r refus.pcap | grep -E 'ikev2_|v2ke|type=14'", [/no_protocol_chosen/], [/ikev2_auth/]),
+  fortios('ch08-aucun-reparer', 'FGT-TREVAL', 'config vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nset dhgrp 14\nnext\nend', SILENT, FORTIOS_REFUSED),
+
+  ios('ch08-etroit', 'R-KERMARIC', `configure terminal\nip access-list extended KERMARIC-TREVAL\nno permit ip 10.20.0.0 ${LINK_LAN} 10.10.0.0 ${LINK_LAN}\npermit ip 10.20.0.0 ${LINK_LAN} host ${treval.server}\nend\nclear crypto session`, [IOS_CONFIGURED], REFUSED),
+  powershell('ch08-etroit-pings', 'PC-KERMARIC', `ping -n 1 ${treval.server}\nping -n 1 ${treval.desk}`, [REPLIES(1), NO_REPLY(1)]),
+  ios('ch08-etroit-session', 'R-KERMARIC', 'show crypto ikev2 session | include selector', [/remote selector 10\.10\.0\.20\/0 - 10\.10\.0\.20\/65535/]),
+  ios('ch08-etroit-reparer', 'R-KERMARIC', `configure terminal\nip access-list extended KERMARIC-TREVAL\nno permit ip 10.20.0.0 ${LINK_LAN} host ${treval.server}\npermit ip 10.20.0.0 ${LINK_LAN} 10.10.0.0 ${LINK_LAN}\nend\nclear crypto session\nwrite memory`, [/^\[OK\]$/m], REFUSED),
+  fortios('ch08-etroit-raz', 'FGT-TREVAL', 'diagnose vpn ike gateway clear name VPN-KERMARIC', SILENT),
+
+  ios('ch08-exo-coulisses', 'R-KERMARIC', 'configure terminal\ncrypto ikev2 keyring CLES\npeer TREVAL\npre-shared-key Froment-Dore-2460\nend\nclear crypto session', [IOS_CONFIGURED], REFUSED),
+  listen('ch08-exo-ecoute', 'exercice.pcap', 'udp port 500'),
+  powershell('ch08-exo-panne', 'PC-KERMARIC', `ping -n 1 ${treval.desk}`, [NO_REPLY(1)]),
+  stopAndRead('ch08-exo-lecture', 'tcpdump -n -r exercice.pcap', [/ikev2_auth\[R\]/]),
+  ios('ch08-exo-etat', 'R-KERMARIC', 'show crypto ikev2 sa', [/There are no IKEv2 SAs\./]),
+  ios('ch08-exo-reparer', 'R-KERMARIC', `configure terminal\ncrypto ikev2 keyring CLES\npeer TREVAL\npre-shared-key ${PRE_SHARED_KEYS.trevalKermaric}\nend\nclear crypto session\nwrite memory`, [/^\[OK\]$/m], REFUSED),
+  powershell('ch08-exo-verifier', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [REPLIES(2)]),
+];
+
+const READING_PAUSE_MS = 20_000;
+
+export const PART_TWO_STEPS: readonly TutorialStep[] = [
+  ...READING_IKEV1, ...IKEV2,
+].map((step) => ({ advanceMs: READING_PAUSE_MS, ...step }));

@@ -36,6 +36,18 @@ const gatewaysReachEachOther = (lab: string): readonly TutorialStep[] => health(
   linux('sans-tunnel', 'PC-ANCELIN', `ping -c 2 ${brezac.server}`, [/100% packet loss/]),
 ]);
 
+const kermaricReachesAncelin = (lab: string): readonly TutorialStep[] => health(lab, [
+  administrator('tunnel-kermaric-ancelin', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [/Received = 2, Lost = 0/]),
+  ios('phase-1', 'R-KERMARIC', 'show crypto isakmp sa', [/203\.0\.113\.14 .*QM_IDLE/]),
+  linux('recette-par-le-tunnel', 'PC-ANCELIN', `ping -c 2 ${kermaric.desk}`, [NO_LOSS]),
+]);
+
+const kermaricReachesTreval = (lab: string): readonly TutorialStep[] => health(lab, [
+  administrator('tunnel-kermaric-treval', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 2, Lost = 0/]),
+  administrator('tunnel-treval-kermaric', 'PC-DIRECTION', `ping -n 2 ${kermaric.desk}`, [/Received = 2, Lost = 0/]),
+  administrator('commandes', 'PC-KERMARIC', `curl.exe -s http://${treval.server}/`, [/commandes de farine/]),
+]);
+
 const workbenchIsReady = (lab: string): readonly TutorialStep[] => health(lab, [
   linux('paillasse', 'SRV-LABO', 'ls /root/chimie', [/cle-hmac\.txt/, /paquet\.esp/]),
   linux('identite', 'GW-BREZAC', 'openssl dgst -sha256 -verify /root/identite.pub -signature /root/brezac.sig /root/brezac.pub', [/^Verified OK$/m]),
@@ -43,5 +55,6 @@ const workbenchIsReady = (lab: string): readonly TutorialStep[] => health(lab, [
 
 export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '00-depart.json': [...internetWorks('00'), ...gatewaysAreBlank('00')],
-  '01-fin-partie-1.json': [...internetWorks('01'), ...gatewaysReachEachOther('01'), ...workbenchIsReady('01')],
+  '01-fin-partie-1.json': [...internetWorks('01'), ...gatewaysReachEachOther('01'), ...kermaricReachesAncelin('01'), ...workbenchIsReady('01')],
+  '02-fin-partie-2.json': [...internetWorks('02'), ...gatewaysReachEachOther('02'), ...kermaricReachesAncelin('02'), ...kermaricReachesTreval('02'), ...workbenchIsReady('02')],
 };

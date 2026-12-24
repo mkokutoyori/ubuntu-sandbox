@@ -1,6 +1,8 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import { dotted, fortios, ios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
+import { PRE_SHARED_KEYS } from '../keys';
 import { MILLS, RECIPE_FILE, SALES_ACCOUNT } from '../plan';
+import { IOS_CONFIGURED, VRP_CONFIGURED, listen, stopAndRead } from './listening';
 
 const { treval, hotel, extranet, kermaric, ancelin, brezac, core } = MILLS;
 const DROPBOX = `ftp://${SALES_ACCOUNT.login}:${SALES_ACCOUNT.password}@${extranet.public}`;
@@ -142,8 +144,50 @@ const UNDER_THE_HOOD: readonly TutorialStep[] = [
   linux('ch05-ex-verifier', 'SRV-LABO', `tail -c 16 suspect.esp | xxd -p\nhead -c -16 suspect.esp > corps-suspect\n${HMAC} -binary corps-suspect | head -c 16 | xxd -p`, [/^([0-9a-f]{32})\n(?!\1)[0-9a-f]{32}$/m]),
 ];
 
+const LINK_LAN = '0.0.0.255';
+const REPLIES = (count: number): RegExp => new RegExp(`Received = ${count}, Lost = 0 \\(0% loss\\)`);
+const ESP = /IP 203\.0\.113\.10 > 203\.0\.113\.14: ESP\(spi=0x[0-9a-f]{8},seq=0x1\), length 104$/m;
+const PING_ANCELIN = `ping -n 4 ${ancelin.desk}`;
+
+const FIRST_TUNNEL: readonly TutorialStep[] = [
+  ios('ch06-cisco-phase1', 'R-KERMARIC', `configure terminal\ncrypto isakmp policy 10\nencryption aes 256\nhash sha256\nauthentication pre-share\ngroup 14\nlifetime 28800\nexit\ncrypto isakmp key ${PRE_SHARED_KEYS.kermaricAncelin} address ${ancelin.public}\nend`, [IOS_CONFIGURED], { forbids: [/^%/m] }),
+  ios('ch06-cisco-phase1-verif', 'R-KERMARIC', 'show crypto isakmp policy', [/AES - Advanced Encryption Standard \(256 bit keys\)/, /#14 \(2048 bit\)/, /28800 seconds/]),
+  ios('ch06-cisco-phase2', 'R-KERMARIC', `configure terminal\ncrypto ipsec transform-set AES256-SHA256 esp-aes 256 esp-sha256-hmac\nmode tunnel\nexit\nip access-list extended KERMARIC-ANCELIN\npermit ip 10.20.0.0 ${LINK_LAN} 10.30.0.0 ${LINK_LAN}\nexit`, [IOS_CONFIGURED], { forbids: [/^%/m] }),
+  ios('ch06-cisco-map', 'R-KERMARIC', `crypto map MOULINS 10 ipsec-isakmp\nset peer ${ancelin.public}\nset transform-set AES256-SHA256\nmatch address KERMARIC-ANCELIN\nexit\ninterface GigabitEthernet0/0\ncrypto map MOULINS\nend\nwrite memory`, [/^\[OK\]$/m], { forbids: [/^%/m] }),
+  ios('ch06-cisco-map-verif', 'R-KERMARIC', 'show crypto map', [/Peer = 203\.0\.113\.14/, /AES256-SHA256: \{ esp-aes 256 esp-sha256-hmac \}/, /Interfaces using crypto map MOULINS:\n\s+GigabitEthernet0\/0/]),
+  vrp('ch06-huawei-phase1', 'R-ANCELIN', `system-view\nike proposal 10\nencryption-algorithm aes-256\nauthentication-algorithm sha2-256\nauthentication-method pre-share\ndh group14\nsa duration 28800\nquit\nike peer KERMARIC\nundo version 2\nexchange-mode main\npre-shared-key cipher ${PRE_SHARED_KEYS.kermaricAncelin}\nike-proposal 10\nremote-address ${kermaric.public}\nquit`, [VRP_CONFIGURED], { forbids: [/^Error/m] }),
+  vrp('ch06-huawei-phase2', 'R-ANCELIN', `acl number 3000\nrule 5 permit ip source 10.30.0.0 ${LINK_LAN} destination 10.20.0.0 ${LINK_LAN}\nquit\nipsec proposal AES256-SHA256\nencapsulation-mode tunnel\ntransform esp\nesp authentication-algorithm sha2-256\nesp encryption-algorithm aes-256\nquit\nipsec policy MOULINS 10 isakmp\nsecurity acl 3000\nike-peer KERMARIC\nproposal AES256-SHA256\nquit\ninterface GigabitEthernet0/0/0\nipsec policy MOULINS\nquit\nquit\nsave`, [/Save the configuration successfully\./], { forbids: [/^Error/m] }),
+  vrp('ch06-huawei-verif', 'R-ANCELIN', 'display ike proposal number 10\ndisplay ipsec policy', [/DH group +: MODP-2048/, /Encryption algorithm +: AES-CBC-256/, /Security data flow: 3000/, /Peer name +: +KERMARIC/]),
+  ios('ch06-rien-encore', 'R-KERMARIC', 'show crypto isakmp sa\nshow crypto ipsec sa', [/^No IPSec SAs established\.$/m], { forbids: [/QM_IDLE/] }),
+
+  listen('ch06-ecoute', 'premier.pcap', 'ip'),
+  powershell('ch06-premier-ping', 'PC-KERMARIC', PING_ANCELIN, [REPLIES(4)]),
+  stopAndRead('ch06-ecoute-lecture', 'tcpdump -n -r premier.pcap', [/isakmp: phase 1 I ident$/m, /oakley-quick\[E\]$/m, ESP], [/ICMP|10\.[23]0\./]),
+  ios('ch06-isakmp-sa', 'R-KERMARIC', 'show crypto isakmp sa', [/^203\.0\.113\.14 +203\.0\.113\.10 +QM_IDLE +1001 +ACTIVE$/m]),
+  ios('ch06-ipsec-sa', 'R-KERMARIC', 'show crypto ipsec sa', [/#pkts encaps: 4, #pkts encrypt: 4/, /#pkts decaps: 4, #pkts decrypt: 4/, /plaintext mtu 1438/, /Status: ACTIVE\(ACTIVE\)/]),
+  vrp('ch06-huawei-ike-sa', 'R-ANCELIN', 'display ike sa', [/^ +1001 +203\.0\.113\.10:500 +RD\|A +v1:1 /m, /^ +1 +203\.0\.113\.10:500 +RD\|A +v1:2 /m]),
+  vrp('ch06-huawei-ipsec-sa', 'R-ANCELIN', 'display ipsec sa', [/Outpacket count +: 4/, /Inpacket count +: 4/, /Flow source +: 10\.30\.0\.0/]),
+  ios('ch06-ping-routeur', 'R-KERMARIC', `ping ${ancelin.desk}\nping ${ancelin.desk} source GigabitEthernet0/1`, [/Success rate is 0 percent \(0\/5\)/, /Success rate is 100 percent \(5\/5\)/]),
+
+  linux('ch06-tp-recette', 'PC-ANCELIN', "apt install -y nginx > /dev/null 2>&1\ncat > /var/www/html/recette.txt <<'EOF'\nFARINE DE TREVAL\nLe secret : torrefier le seigle 12 minutes a 160 degres.\nEOF\ncurl -s http://localhost/recette.txt", [/^FARINE DE TREVAL$/m]),
+  listen('ch06-tp-ecoute', 'preuve.pcap', 'ip'),
+  powershell('ch06-tp-telecharger', 'PC-KERMARIC', `curl.exe -s http://${ancelin.desk}/recette.txt`, [/^FARINE DE TREVAL$/m]),
+  stopAndRead('ch06-tp-preuve', "strings preuve.pcap | grep -c -E 'FARINE|secret|HTTP'\ntcpdump -n -r preuve.pcap | cut -d ' ' -f 2-5 | sort | uniq -c", [/^0$/m, /^ +\d+ IP 203\.0\.113\.10 > 203\.0\.113\.14:$/m], [/10\.[23]0\./]),
+  vrp('ch06-tp-coulisses', 'R-ANCELIN', `system-view\nacl number 3000\nundo rule 5\nrule 5 permit ip source 10.30.0.0 0.0.255.255 destination 10.20.0.0 ${LINK_LAN}\nquit\nquit`, [VRP_CONFIGURED], { forbids: [/^Error/m] }),
+  ios('ch06-tp-coulisses-reset', 'R-KERMARIC', 'clear crypto session', [/./]),
+  linux('ch06-tp-ancelin-appelle', 'PC-ANCELIN', `ping -c 3 ${kermaric.desk}`, [ALL_LOST]),
+  ios('ch06-tp-constat', 'R-KERMARIC', 'show crypto isakmp sa\nshow crypto ipsec sa', [/QM_IDLE/, /^No IPSec SAs established\.$/m]),
+  powershell('ch06-tp-kermaric-appelle', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
+  linux('ch06-tp-ancelin-rappelle', 'PC-ANCELIN', `ping -c 3 ${kermaric.desk}`, [NO_LOSS]),
+  vrp('ch06-tp-acl-huawei', 'R-ANCELIN', 'display acl 3000', [/rule 5 permit ip source 10\.30\.0\.0 0\.0\.255\.255/]),
+  ios('ch06-tp-acl-cisco', 'R-KERMARIC', 'show access-lists KERMARIC-ANCELIN', [/10 permit ip 10\.20\.0\.0 0\.0\.0\.255 10\.30\.0\.0 0\.0\.0\.255/]),
+  vrp('ch06-tp-reparer', 'R-ANCELIN', `system-view\nacl number 3000\nundo rule 5\nrule 5 permit ip source 10.30.0.0 ${LINK_LAN} destination 10.20.0.0 ${LINK_LAN}\nquit\nquit\nsave`, [/Save the configuration successfully\./], { forbids: [/^Error/m] }),
+  ios('ch06-tp-repartir', 'R-KERMARIC', 'clear crypto session', [/./]),
+  linux('ch06-tp-verifier', 'PC-ANCELIN', `ping -c 3 ${kermaric.desk}`, [NO_LOSS]),
+];
+
 const READING_PAUSE_MS = 20_000;
 
 export const PART_ONE_STEPS: readonly TutorialStep[] = [
-  ...FOREWORD, ...WHY_ENCRYPT, ...LABORATORY, ...TOOLBOX, ...AGREEING_IN_PUBLIC, ...UNDER_THE_HOOD,
+  ...FOREWORD, ...WHY_ENCRYPT, ...LABORATORY, ...TOOLBOX, ...AGREEING_IN_PUBLIC, ...UNDER_THE_HOOD, ...FIRST_TUNNEL,
 ].map((step) => ({ advanceMs: READING_PAUSE_MS, ...step }));

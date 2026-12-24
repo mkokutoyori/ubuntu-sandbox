@@ -484,10 +484,10 @@ root@ecoute:~# 10 packets captured
 0 packets dropped by kernel
 tcpdump -n -r ping.pcap | head -n 4
 reading from file ping.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-07:39:46.601101 IP 203.0.113.2 > 203.0.113.18: ICMP echo request, id 2, seq 0, length 64
-07:39:46.601105 IP 203.0.113.18 > 203.0.113.2: ICMP echo reply, id 2, seq 0, length 64
-07:39:46.601109 IP 203.0.113.2 > 203.0.113.18: ICMP echo request, id 2, seq 1, length 64
-07:39:46.601112 IP 203.0.113.18 > 203.0.113.2: ICMP echo reply, id 2, seq 1, length 64
+07:39:46.501101 IP 203.0.113.2 > 203.0.113.18: ICMP echo request, id 2, seq 0, length 64
+07:39:46.501105 IP 203.0.113.18 > 203.0.113.2: ICMP echo reply, id 2, seq 0, length 64
+07:39:46.501109 IP 203.0.113.2 > 203.0.113.18: ICMP echo request, id 2, seq 1, length 64
+07:39:46.501112 IP 203.0.113.18 > 203.0.113.2: ICMP echo reply, id 2, seq 1, length 64
 [1]+  Done                    tcpdump -i eth0 -n icmp -w ping.pcap
 ```
 
@@ -528,8 +528,8 @@ root@ecoute:~# 2 packets captured
 0 packets dropped by kernel
 tcpdump -n -r enigme.pcap
 reading from file enigme.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-07:40:46.601159 IP 10.40.0.10 > 203.0.113.2: ICMP echo request, id 1, seq 1, length 64
-07:40:47.601165 IP 10.40.0.10 > 203.0.113.2: ICMP echo request, id 1, seq 2, length 64
+07:40:46.501159 IP 10.40.0.10 > 203.0.113.2: ICMP echo request, id 1, seq 1, length 64
+07:40:47.501165 IP 10.40.0.10 > 203.0.113.2: ICMP echo request, id 1, seq 2, length 64
 [1]+  Done                    tcpdump -i eth0 -n icmp -w enigme.pcap
 ```
 
