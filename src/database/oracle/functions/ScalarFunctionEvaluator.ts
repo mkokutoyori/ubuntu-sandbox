@@ -165,7 +165,7 @@ export class ScalarFunctionEvaluator {
       if (trimmed === '' || !Number.isFinite(Number(trimmed))) this.atArgument(expr, index, () => { throw invalidNumber(); });
     }
     if (name === 'HEXTORAW' && args[0] != null && !/^[0-9A-Fa-f]*$/.test(String(args[0]))) this.atArgument(expr, 0, () => { throw oracleFailure(ORACLE_ERRORS.ORA_01465); });
-    if (name === 'CHR' && typeof args[0] === 'number' && args[0] < 0) this.atFunction(expr, () => { throw oracleFailure(ORACLE_ERRORS.ORA_01426); });
+    if (name === 'CHR' && args[0] != null && (Number(args[0]) < 0 || Number(args[0]) >= 2 ** 32)) this.atFunction(expr, () => { throw oracleFailure(ORACLE_ERRORS.ORA_01426); });
   }
 
   evaluate(expr: FunctionCallExpr, row: StorageRow, columns: StorageColMeta[]): CellValue {

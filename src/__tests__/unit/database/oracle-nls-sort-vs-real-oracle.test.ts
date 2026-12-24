@@ -28,7 +28,7 @@ const SETUP = [
   ...[['b', 1], ['A', 2], ['a', 3], ['B', 4], ['é', 5], ['e', 6], ['Z', 7], ['z', 8], ['É', 9], ['ä', 10]].map(([n, k]) => `insert into c##so values ('${n}', ${k});`),
   'commit;',
 ];
-const sql = (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\nset pagesize 0 linesize 150\n${SETUP.join('\n')}\n${lines.join('\n')}\nEXIT\nEOF`);
+const sql = (...lines: string[]) => server.executeCommand(`NLS_LANG=AMERICAN_AMERICA.AL32UTF8 sqlplus -s / as sysdba <<'EOF'\nset pagesize 0 linesize 150\n${SETUP.join('\n')}\n${lines.join('\n')}\nEXIT\nEOF`);
 const ordered = (sort: string) => `select 'R=' || listagg(n, ',') within group (order by n, k) from c##so;`.replace('R=', `${sort}=`);
 const result = (out: string, label: string) => new RegExp(`${label}=(.*)`).exec(out)?.[1]?.trim();
 const count = (where: string) => `select 'C=' || count(*) from c##so where ${where};`;

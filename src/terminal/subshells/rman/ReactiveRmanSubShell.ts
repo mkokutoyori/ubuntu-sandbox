@@ -3,6 +3,7 @@ import type { ClientProcess, HostCapableDevice } from '@/network/equipment/HostC
 import { fileLines, scriptTranscript } from './core/scriptTranscript';
 import { rmanNumbersMessages, rmanUsesNoCatalog } from './RmanCommandLine';
 import { ORACLE_ERRORS, oracleErrorCode } from '@/database/oracle/OracleConfig';
+import { clientCharacterSetIn } from '@/database/oracle/nls/ClientCharacterSet';
 import { clientNlsOf, type EnvironmentLookup } from '@/database/oracle/nls/ClientNls';
 import { errorLines } from './commands/RecoveryCatalogCommands';
 import { rmanClientLogonError, rmanCommandLineConnection, rmanCommandLineLogonFailure } from './RmanClientNls';
@@ -192,7 +193,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       .withConfig(DeviceConfigRegistry.get(targetId))
       .withClientNls(clientNls)
       .withBequeathLogonError(launch.bequeathLogonError);
-    const retargetable = new RetargetableRmanContext(device, ctx, undefined, launch.user);
+    const retargetable = new RetargetableRmanContext(device, ctx, undefined, launch.user, clientCharacterSetIn(clientNls));
     const session = new RmanSession(builder.build(), retargetable);
     const banner  = session.getBanner();
     if (refusedConnection !== null) banner.push(...rmanCommandLineLogonFailure(refusedConnection, refusal.error));

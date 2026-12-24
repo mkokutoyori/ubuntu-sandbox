@@ -52,7 +52,7 @@ function listedRelations(sql: string, from: number): Array<{ name: string; at: n
 }
 
 function missingRelation(sql: string, exists: RelationExists): number | null {
-  const pattern = /\b(from|join|into|update|using|table|truncate\s+table|on)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/gi;
+  const pattern = /\b(from|join|into|update|using|table|truncate\s+table|on)\s+(?:(?:"[^"]+"|[A-Za-z][\w$#]*)\.)?("[^"]+"|[A-Za-z][\w$#]*)/gi;
   const spans = stringSpans(sql);
   for (let match = pattern.exec(sql); match !== null; match = pattern.exec(sql)) {
     if (insideString(spans, match.index)) continue;
