@@ -344,7 +344,7 @@ function runDdMerged(
   if (!ok) {
     return {
       output: [
-        `dd: error writing '${o.output}': No space left on device`,
+        `dd: error writing '${o.output}': ${strerror(exec.vfs.writeErrno)}`,
         exec.vfs.resolveInode(abs)?.deviceType === 'full' ? report(o, 0, 0, 0, startMs, full > 0 ? '1+0' : '0+1') : report(o, full, 0, 0, startMs),
       ].filter((l) => l.length > 0).join('\n'),
       exitCode: 1,
