@@ -2481,7 +2481,7 @@ export class LinuxCommandExecutor {
   pathScript(name: string): string | null {
     if (name === '' || name.includes('/')) return null;
     const searchPath = this.commandEnvironment().PATH ?? '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
-    if (!searchPath.split(':').some((directory) => this.vfs.getType(`${directory === '' ? '.' : directory}/${name}`) === 'file')) return null;
+    if (!searchPath.split(':').some((directory) => this.vfs.getType(this.vfs.normalizePath(`${directory === '' ? '.' : directory}/${name}`, this.cwd)) === 'file')) return null;
     if (STANDARD_BIN_PATHS[name] !== undefined || this.knownCommandSet().has(name)) return null;
     const resolved = this.resolveExecutablePath(name, searchPath);
     if (resolved === null) return null;
@@ -9367,7 +9367,7 @@ export class LinuxCommandExecutor {
       case 'apropos': return runManualSearch(cmd, args, this.manualEnvironment());
       case 'mandb': return runMandb(args);
       case 'manpath': return { output: `${MANUAL_PATH}\n`, exitCode: 0 };
-      case 'command': return cmdCommand(c, args);
+      case 'command': return cmdCommand(c, args, (name) => this.resolveExecutablePath(name));
       case 'updatedb': return { output: cmdUpdatedb(c), exitCode: 0 };
 
       // Permission commands
@@ -11788,11 +11788,11 @@ export class LinuxCommandExecutor {
   }
 
   private shellIntrospection(searchPath = this.commandEnvironment().PATH ?? '', shell: PresentedShell | null = null): ShellIntrospection {
-    const pathDirs = searchPath.split(':').filter(Boolean);
+    const pathDirs = searchPath === '' ? [] : searchPath.split(':').map((directory) => directory === '' ? '.' : directory);
     const vfs = this.vfs;
     const cwd = this.cwd;
     const toLocation = (path: string): FileLocation => {
-      const inode = vfs.resolveInode(path);
+      const inode = vfs.resolveInode(vfs.normalizePath(path, cwd));
       const slash = path.lastIndexOf('/');
       return {
         path,
@@ -11826,7 +11826,8 @@ export class LinuxCommandExecutor {
         }
         for (const dir of pathDirs) {
           const p = `${dir}/${n}`;
-          if (vfs.exists(p) && vfs.getType(p) !== 'directory') out.push(toLocation(p));
+          const file = vfs.normalizePath(p, cwd);
+          if (vfs.exists(file) && vfs.getType(file) !== 'directory') out.push(toLocation(p));
         }
         return out;
       },
