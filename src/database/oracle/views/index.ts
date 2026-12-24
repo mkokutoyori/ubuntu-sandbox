@@ -83,6 +83,7 @@ import './dba_rsrc_group_mappings';
 import './dba_hist_snapshot';
 import './dba_hist_database_instance';
 import './dba_hist_sysstat';
+import './dba_hist_sqltext';
 import './dba_hist_sysmetric_summary';
 import './dba_hist_sysmetric_history';
 import './dba_hist_sqlstat';

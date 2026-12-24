@@ -11,6 +11,7 @@ export type { SchemaObjectKind, SchemaObjectRef };
 import { ROOT_CONTAINER_ID, ROOT_CONTAINER_NAME, type ServiceAttributes } from '../services/DatabaseServiceRegistry';
 import type { ApplicationContextDefinition, ApplicationContextType } from '../security/ApplicationContexts';
 
+import type { AwrContents } from '../awr/AwrSnapshotManager';
 import type { SchedulerContents } from '../scheduler/SchedulerManager';
 import { adoptFields, changedFields, revived, saved, type SavedFields, type SavedValue } from './FieldState';
 
@@ -39,6 +40,7 @@ export interface OracleDelta {
   droppedContexts?: string[];
   security?: Readonly<Record<string, SavedFields>>;
   scheduler?: SavedValue;
+  awr?: SavedValue;
 }
 
 interface RoleGrantRow { grantee: string; role: string; adminOption: boolean }
@@ -438,8 +440,18 @@ const scheduler: DeltaSection = {
   },
 };
 
+const workloadRepository: DeltaSection = {
+  capture(live) {
+    const contents = live.instance.awrManager.contents();
+    return contents === null ? {} : { awr: saved(contents) };
+  },
+  restore(db, delta) {
+    if (delta.awr !== undefined) db.instance.awrManager.adoptContents(revived(delta.awr) as AwrContents);
+  },
+};
+
 const SECTIONS: readonly DeltaSection[] = [
-  profiles, roles, accounts, tablespaces, quotas, tables, schemaObjects, grants, parameters, services, contexts, security, scheduler,
+  profiles, roles, accounts, tablespaces, quotas, tables, schemaObjects, grants, parameters, services, contexts, security, scheduler, workloadRepository,
 ];
 
 export function captureOracleDelta(live: OracleDatabase, factory: OracleDatabase): OracleDelta | null {
