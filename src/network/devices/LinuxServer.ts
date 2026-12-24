@@ -26,6 +26,7 @@ import { runDataPump } from '@/terminal/commands/dataPump';
 import { runAdrci } from '@/terminal/commands/adrci';
 import { runDgmgrl } from '@/terminal/commands/DgmgrlCommands';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman';
+import { commandFileTranscript } from '@/terminal/subshells/rman/core/commandFileTranscript';
 import { fileLines, scriptTranscript } from '@/terminal/subshells/rman/core/scriptTranscript';
 import { parseRmanInvocation } from '@/terminal/subshells/rman/RmanInvocation';
 import { rmanChecksSyntaxOnly, rmanCommandLineFailure, rmanMissingCmdfileFailure } from '@/terminal/subshells/rman/RmanCommandLine';
@@ -261,14 +262,9 @@ export class LinuxServer extends LinuxMachine {
     if (invocation.catalogScript !== undefined) {
       out.push(...subShell.processLine(`run { execute script '${invocation.catalogScript}'; }`).output, ...(out.at(-1) === '' ? [] : ['']), 'Recovery Manager complete.');
     } else {
-      yield* scriptTranscript(subShell, fileLines(source), out, {
-        fromFile: invocation.commandFile !== null,
-        fileName: invocation.commandFile ?? undefined,
-        checkSyntaxOnly: rmanChecksSyntaxOnly(args),
-        asInclude: false,
-        closing: true,
-        readScript: path => vfs.readFile(vfs.normalizePath(path, cwd)),
-      });
+      const readScript = (path: string): string | null => vfs.readFile(vfs.normalizePath(path, cwd));
+      if (invocation.commandFile === null) yield* scriptTranscript(subShell, fileLines(source), out, { asInclude: false, closing: true, readScript });
+      else yield* commandFileTranscript(subShell, fileLines(source), out, { fileName: invocation.commandFile, checkSyntaxOnly: rmanChecksSyntaxOnly(args), readScript });
     }
     subShell.dispose();
     const output = out.join('\n');

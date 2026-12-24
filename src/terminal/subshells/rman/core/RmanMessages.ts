@@ -155,6 +155,11 @@ export const RMAN_ERRORS = {
   RMAN_06092: 'RMAN-06092: error while looking up backup piece',
   RMAN_20242: 'RMAN-20242: specification does not match any archived log in the repository',
   RMAN_06159: 'RMAN-06159: error while looking up backup set',
+  RMAN_06160: 'RMAN-06160: no backup pieces found for backup set key: %s',
+  RMAN_06478: "RMAN-06478: warning: datafile copy '%s' cannot be found on disk",
+  RMAN_06479: "RMAN-06479: warning: control file copy '%s' cannot be found on disk",
+  RMAN_06480: "RMAN-06480: warning: archived log '%s' cannot be found on disk",
+  RMAN_06481: "RMAN-06481: warning: backup piece '%s' cannot be found on the storage medium",
   RMAN_06207: 'RMAN-06207: warning: %s objects could not be deleted for %s channel(s) due',
   RMAN_06208: 'RMAN-06208:          to mismatched status.  Use CROSSCHECK command to fix status',
   RMAN_06210: 'RMAN-06210: List of Mismatched objects',
@@ -254,16 +259,16 @@ export const RMAN_ERROR_STACK_HEADER: readonly string[] = [
 
 export const RMAN_CURRENT_LOG_ARCHIVED = 'current log archived';
 
-const CROSSCHECK_COUNT = /^Crosschecked \d+ objects$/;
-const ECHO_SETTING = /^echo set (?:on|off)$/;
+const OBJECT_TALLY = /^(?:Crosschecked|Deleted|Changed|Uncataloged) \d+ .*objects\b/;
+const LAST_LISTED_ROW = /^(?: {8}(?:Name|Tag): |RMAN-06214: )/;
 
 export function closesWithABlank(line: string | undefined): boolean {
-  return line !== undefined && CROSSCHECK_COUNT.test(line);
+  return line !== undefined && (OBJECT_TALLY.test(line) || LAST_LISTED_ROW.test(line));
 }
 
 export function opensWithABlank(lines: readonly string[]): boolean {
   const printed = lines.filter(line => line !== '');
-  return printed[1] === RMAN_CURRENT_LOG_ARCHIVED || ECHO_SETTING.test(printed[0] ?? '');
+  return printed[1] === RMAN_CURRENT_LOG_ARCHIVED;
 }
 export function printsABlankFirst(lines: readonly string[]): boolean {
   return /^List of (?:Backup Sets|Backups|Database Incarnations)$/.test(lines.find(line => line !== '') ?? '') || sqlAnswerOpensWithABlank(lines);

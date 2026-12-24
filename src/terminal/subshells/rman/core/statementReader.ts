@@ -37,6 +37,10 @@ export function commentStart(line: string, quote: string | null): number {
   return line.length;
 }
 
+export function opensABlock(line: string): boolean {
+  return BLOCK_OPENING.test(line.slice(0, commentStart(line, null)).trim());
+}
+
 export function isLineCommand(text: string): boolean {
   return LINE_COMMAND.test(text.trim());
 }
@@ -113,6 +117,7 @@ export class RmanStatementReader {
       units.push({ kind: 'statement', statement: { text: pieces.map(piece => piece.text).join(' '), pieces } });
       start = i + 1;
       lineNumber = 0;
+      if (isPlsqlBlock(line.slice(start))) return [...units, ...this._readPlsqlLine(line.slice(start).trimStart())];
     }
     const rest = line.slice(start, end);
     if (units.length > 0 && rest.trim() === '') return units;

@@ -483,7 +483,9 @@ export class OracleRuntimeStateActor {
         deviceId: string; path: string; expired: boolean;
       }>((p) => {
         for (const record of this.state.archivedLogs) {
-          if (record.name === p.path) record.expired = p.expired;
+          if (record.name !== p.path) continue;
+          record.expired = p.expired;
+          if (p.expired) record.unavailable = false;
         }
       })),
 
@@ -491,7 +493,9 @@ export class OracleRuntimeStateActor {
         deviceId: string; path: string; unavailable: boolean;
       }>((p) => {
         for (const record of this.state.archivedLogs) {
-          if (record.name === p.path) record.unavailable = p.unavailable;
+          if (record.name !== p.path) continue;
+          record.unavailable = p.unavailable;
+          record.expired = false;
         }
       })),
 

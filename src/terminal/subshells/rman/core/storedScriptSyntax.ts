@@ -300,13 +300,35 @@ export function maintenanceChannelIncompleteError(statement: string): RmanError 
   return /^ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE$/i.test(text) ? identifierError(';', 'device, type', text.length + 1) : null;
 }
 
+const DATAFILECOPY_ITEM = `(?:\\d+|'[^']*'|"[^"]*")`;
+const CROSSCHECKED_DATAFILECOPY = new RegExp(`^((?:CROSSCHECK|DELETE(?:\\s+NOPROMPT)?(?:\\s+EXPIRED)?)\\s+DATAFILECOPY\\s*)(ALL\\b|(?:TAG|LIKE)\\b\\s*(?:'[^']*'|"[^"]*"|[A-Za-z_][\\w$#]*)?|${DATAFILECOPY_ITEM}(?:\\s*,\\s*${DATAFILECOPY_ITEM})*)?`, 'i');
+
+function crosscheckDatafilecopyError(text: string): RmanError | null {
+  const read = CROSSCHECKED_DATAFILECOPY.exec(text);
+  if (read === null) return null;
+  const tail = text.slice(read[0].length);
+  const next = /^\s*(\S+)/.exec(tail)?.[1] ?? ';';
+  const column = tail.trim() === '' ? text.length + 1 : text.length - tail.trimStart().length + 1;
+  const found = (list: string): RmanError => {
+    const word = next.toLowerCase();
+    const known = !/^[a-z_]/.test(word) || KNOWN_KEYWORDS.has(word);
+    return identifierError(known ? word : 'identifier', list, column, known ? undefined : next);
+  };
+  if (read[2] === undefined) return found('all, like, tag, double-quoted-string, integer, single-quoted-string');
+  if (/^TAG\s*$/i.test(read[2])) return found('double-quoted-string, identifier, single-quoted-string, ');
+  if (tail.trim() === '' || /^DELETE\b/i.test(text) || /^\s*(?:DEVICE\s+TYPE\b|NODUPLICATES\b)/i.test(tail)) return null;
+  return found('device, noduplicates, comma, ;');
+}
+
 export function controlfileCopyKeywordError(statement: string): RmanError | null {
   const text = statement.trim();
+  const datafileCopy = crosscheckDatafilecopyError(text);
+  if (datafileCopy !== null) return datafileCopy;
   const crosscheck = /^CROSSCHECK\s+CONTROLFILECOPY\s+(ALL)\b/i.exec(text);
   if (crosscheck !== null) return identifierError('all', 'tag, double-quoted-string, integer, single-quoted-string', crosscheck[0].length - 2);
   const validate = /^VALIDATE\s+CONTROLFILECOPY\s+(TAG)\b/i.exec(text);
   if (validate !== null) return identifierError('tag', 'all, like, double-quoted-string, single-quoted-string', validate[0].length - 2);
-  const backupCopy = /^BACKUP\s+DATAFILECOPY\s+(TAG)\b/i.exec(text);
+  const backupCopy = /^(?:BACKUP|VALIDATE)\s+DATAFILECOPY\s+(TAG)\b/i.exec(text);
   if (backupCopy !== null) return identifierError('tag', 'all, from, like, double-quoted-string, single-quoted-string', backupCopy[0].length - 2);
   const copyOf = /^VALIDATE\s+COPY\s+OF\s+(CONTROLFILE)\b/i.exec(text);
   if (copyOf !== null) return identifierError('controlfile', 'application, database, database root, datafile, pluggable, tablespace', copyOf[0].length - 10);

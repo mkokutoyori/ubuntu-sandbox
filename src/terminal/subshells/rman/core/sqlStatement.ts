@@ -21,7 +21,7 @@ export function isQuery(text: string): boolean {
 }
 
 export function endsWithItsLine(line: string): boolean {
-  return closesPlsqlBlock(line) || (isDescribe(line) && !line.trimEnd().endsWith(';'));
+  return closesPlsqlBlock(line) || ((isDescribe(line) || /^\s*SET\s+ECHO(?![\w$#])/i.test(line)) && !line.trimEnd().endsWith(';'));
 }
 
 export function closesPlsqlBlock(line: string): boolean {

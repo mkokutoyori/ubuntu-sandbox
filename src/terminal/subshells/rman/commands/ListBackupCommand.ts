@@ -1,3 +1,4 @@
+import { chosenDatafileCopies } from '../core/datafileCopySpecification';
 /**
  * ListBackupCommand — synchronous read from the catalog.
  *
@@ -29,7 +30,7 @@ const RMAN_TABLE: TableStyle = { gap: 1, rule: true };
 
 export const LIST_BACKUP_SCOPE = 'DATABASE|DATAFILE\\s+\\d+(?:\\s*,\\s*\\d+)*|TABLESPACE\\s+\\w[\\w$#]*(?:\\s*,\\s*\\w[\\w$#]*)*|ARCHIVELOG ALL|CONTROLFILE|SPFILE';
 
-export type ListVariant = 'LIKE_REFUSED' | 'COPY_FILTERED' | 'ARCHIVELOG_COPY_TAGGED' | 'SUMMARY' | 'DETAIL' | 'OF' | 'BY_FILE' | 'ARCHIVELOG' | 'EXPIRED' | 'EXPIRED_COPY' | 'EXPIRED_COPY_RECOVERABLE' | 'COPY' | 'COPY_RECOVERABLE' | 'INCARNATION' | 'TAG' | 'BACKUPSET' | 'RESTORE_POINT' | 'PLUGGABLE' | 'FOREIGN_ARCHIVELOG' | 'EXPIRED_DATAFILECOPY' | 'DATAFILECOPY_KEY' | 'RAFTLOG' | 'DATAFILECOPY_TAG' | 'DATAFILECOPY_NAME' | 'DATAFILECOPY_LIKE';
+export type ListVariant = 'LIKE_REFUSED' | 'COPY_FILTERED' | 'ARCHIVELOG_COPY_TAGGED' | 'SUMMARY' | 'DETAIL' | 'OF' | 'BY_FILE' | 'ARCHIVELOG' | 'EXPIRED' | 'EXPIRED_COPY' | 'EXPIRED_COPY_RECOVERABLE' | 'COPY' | 'COPY_RECOVERABLE' | 'INCARNATION' | 'TAG' | 'BACKUPSET' | 'RESTORE_POINT' | 'PLUGGABLE' | 'FOREIGN_ARCHIVELOG' | 'EXPIRED_DATAFILECOPY' | 'DATAFILECOPY_NAMED' | 'RAFTLOG' | 'DATAFILECOPY_TAG';
 
 export function backsUp(set: BackupSet, specification: string, tablespaceFiles: ReadonlySet<number>): boolean {
   if (/^TABLESPACE\s+\S+/i.test(specification)) return set.datafiles.some(entry => tablespaceFiles.has(entry.fileNo));
@@ -174,21 +175,10 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       if (tagged.length > 0) return ok([...datafileCopyLines(tagged, ctx), '']);
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_20232));
     }
-    if (this.variant === 'DATAFILECOPY_NAME' || this.variant === 'DATAFILECOPY_LIKE') {
-      const text = (args[0] ?? '').replace(/^'|'$/g, '');
-      const all = selectDatafileCopies(snap.value.sets, ctx, {});
-      const absolute = text.startsWith('/') ? text : `${ORACLE_CONFIG.HOME}/dbs/${text}`;
-      const matches = this.variant === 'DATAFILECOPY_NAME' ? (set: BackupSet): boolean => set.pieces.some(piece => piece.path === absolute) : ((): ((set: BackupSet) => boolean) => { const pattern = likeRegExp(text); return set => set.pieces.some(piece => pattern.test(piece.path)); })();
-      const found = all.filter(matches);
-      if (found.length > 0) return ok([...datafileCopyLines(found, ctx), '']);
-      if (this.variant === 'DATAFILECOPY_LIKE') return ok([NO_DATAFILE_COPY, '']);
-      return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_20230, rmanMessage(RMAN_ERRORS.RMAN_06015, absolute)));
-    }
-    if (this.variant === 'DATAFILECOPY_KEY') {
-      const key = Number(args[0]);
-      const found = selectDatafileCopies(snap.value.sets, ctx, {}).filter(set => set.bsKey === key);
-      if (found.length === 0) return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_20230));
-      return ok([...datafileCopyLines(found, ctx), '']);
+    if (this.variant === 'DATAFILECOPY_NAMED') {
+      const choice = chosenDatafileCopies(args[0] ?? '', snap.value.sets, ctx);
+      if ('refusal' in choice) return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx))), ...choice.refusal));
+      return ok(choice.copies.length === 0 ? [NO_DATAFILE_COPY, ''] : [...datafileCopyLines(choice.copies, ctx), '']);
     }
     if (this.variant === 'EXPIRED_COPY_RECOVERABLE') {
       if (args[0] !== undefined) return this._copies(snap.value.sets, args[0], ctx, new Set<number>(), true);

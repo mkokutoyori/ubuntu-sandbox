@@ -32,6 +32,11 @@ export class ChannelSessions {
     return sid;
   }
 
+  automaticCount(): number {
+    this.forgetEnded();
+    return [...this.held.keys()].filter(channel => AUTOMATIC_CHANNEL.test(channel)).length;
+  }
+
   release(channel: string): void {
     const sid = this.held.get(channel);
     if (sid === undefined) return;

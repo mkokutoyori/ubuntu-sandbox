@@ -6,7 +6,8 @@
 
 import { automaticChannelOpening } from '../core/channelAllocation';
 import { KEPT_FOREVER } from '../catalog/keep';
-import { recidOf } from '../catalog/recovery/CatalogedRepository';
+import { changeAvailability } from '../core/availabilityChange';
+import { channelWidth, pieceAvailability } from '../core/pieceAvailability';
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
@@ -21,7 +22,8 @@ import { NO_BACKUP } from '../core/datafileCopyListing';
 export class ChangeCommand implements IRmanCommand<string[]> {
   readonly name = 'CHANGE';
 
-  execute(args: string[], { catalog, ctx, recoveryCatalog, pool }: RmanCommandContext): Result<string[], RmanError> {
+  execute(args: string[], context: RmanCommandContext): Result<string[], RmanError> {
+    const { catalog, ctx, recoveryCatalog, pool } = context;
     const scope = args[0] ?? '';
     const action = (args[1] ?? '').toUpperCase().replace(/\s+/g, ' ');
     const snapshot = catalog.listAll();
@@ -38,12 +40,7 @@ export class ChangeCommand implements IRmanCommand<string[]> {
       const missing = found.find(entry => entry.piece === undefined);
       if (missing !== undefined) return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, action.toLowerCase(), formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_20260, RMAN_ERRORS.RMAN_06092));
       const status = action === 'AVAILABLE' ? 'AVAILABLE' : 'UNAVAILABLE';
-      for (const set of catalogued) {
-        const own = set.pieces.filter(piece => wanted.includes(piece.key.bpKey)).map(piece => piece.key.bpKey);
-        if (own.length > 0) catalog.setSetStatus(set.bsKey, status, own);
-      }
-      const pieces = found.flatMap(entry => entry.piece ?? []);
-      return ok([...channel, ...pieces.flatMap(piece => [`changed backup piece ${verb}`, `backup piece handle=${piece.path} RECID=${recidOf(piece)} STAMP=${oracleStamp(ctx, piece.completionTime)}`]), `Changed ${pieces.length} objects to ${status} status`, '']);
+      return ok([...channel, ...changeAvailability(found.flatMap(entry => (entry.piece === undefined ? [] : [pieceAvailability('backup piece', entry.piece, context)])), status, channelWidth(status, context)), '']);
     }
 
     const keys = /^BACKUPSET\s+(\d+(?:\s*,\s*\d+)*)$/i.exec(scope)?.[1];
@@ -82,13 +79,7 @@ export class ChangeCommand implements IRmanCommand<string[]> {
       return ok([...channel, ...selected.flatMap(set => ['keep attributes for the backup are deleted', setLine(set)]), '']);
     }
     const status = action === 'AVAILABLE' ? 'AVAILABLE' : 'UNAVAILABLE';
-    for (const set of selected) catalog.setSetStatus(set.bsKey, status);
     const pieces = selected.flatMap(set => set.pieces);
-    return ok([
-      ...channel,
-      ...pieces.flatMap(piece => [`changed backup piece ${verb}`, `backup piece handle=${piece.path} RECID=${recidOf(piece)} STAMP=${oracleStamp(ctx, piece.completionTime)}`]),
-      `Changed ${pieces.length} objects to ${status} status`,
-      '',
-    ]);
+    return ok([...channel, ...changeAvailability(pieces.map(piece => pieceAvailability('backup piece', piece, context)), status, channelWidth(status, context)), '']);
   }
 }

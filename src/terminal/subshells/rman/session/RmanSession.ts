@@ -228,6 +228,8 @@ export class RmanSession implements IRmanSession {
 
   get usesRecoveryCatalog(): boolean { return this._recoveryCatalog !== null; }
 
+  blockStatements(): readonly string[] | null { return this._block?.statements ?? null; }
+
   continuing(): boolean { return this._block !== null || this._scriptCapture !== null || this._scriptHead !== null; }
 
   completionSources(): RmanCompletionSources {
@@ -268,6 +270,7 @@ export class RmanSession implements IRmanSession {
   }
 
   parseError(line: string): RmanError | null {
+    if (line.trim() === ';') return topLevelSyntaxError(';');
     const cleaned = withoutComment(line).trim().replace(/;$/, '').trim();
     if (cleaned === '' || this._block !== null || this._scriptCapture !== null || this._scriptHead !== null || SCRIPT_HEAD.test(cleaned)) return null;
     const cleanedUpper = cleaned.toUpperCase();
@@ -326,7 +329,7 @@ export class RmanSession implements IRmanSession {
     }
 
     if (this._block !== null || /^(?:RUN(?![\w$#])\s*(?:\{|$)|\{)/i.test(trimmed)) return this._blockLine(uncommented, trimmed);
-    if (trimmed === '}') return err(topLevelSyntaxError('}'));
+    if (trimmed === '}' || trimmed === ';') return err(topLevelSyntaxError(trimmed));
 
     // One-shot line — strip optional trailing semicolon.
     const cleaned = trimmed.endsWith(';') ? trimmed.slice(0, -1).trim() : trimmed;
@@ -439,7 +442,7 @@ export class RmanSession implements IRmanSession {
     this._journal.print(lines);
   }
 
-  recordTyped(statement: string): void {
+  recordTyped(statement: string | null): void {
     this._journal.typed(statement);
   }
 
@@ -447,8 +450,8 @@ export class RmanSession implements IRmanSession {
     this._journal.prompted(blankLines);
   }
 
-  recordCommandFile(lines: readonly string[]): void {
-    this._journal.commandFile(lines);
+  recordCommandFile(lines: readonly string[], readToTheEnd: boolean): void {
+    this._journal.commandFile(lines, readToTheEnd);
   }
 
   private _announceTarget(dbName: string, dbId: string | number): string {

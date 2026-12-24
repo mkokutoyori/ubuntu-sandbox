@@ -53,6 +53,7 @@ import { datafileSetOpening, filesPerSetLimit, groupArchivedLogsPerSet, groupDat
 import { FIRST_AUTOMATIC_CHANNEL, type JobChannel } from '../core/channelAllocation';
 import { channelRateBytes, maxPieceSizeBytes } from '../core/channelLimits';
 import { channelTally } from '../core/channelTally';
+import { crosscheckableSets, isCrosscheckable } from '../core/availabilityChange';
 import { runOnChannels, type ChannelFailure, type ChannelWork, type FailureOutcome, type WorkItem } from './channelScheduler';
 import { availableCopiesOf, pieceNumberOf, pieceReadLines, readableCopyOf } from '../core/backupSetCopies';
 import type { FlashbackTarget } from '@/database/oracle/OracleInstance';
@@ -279,7 +280,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const recorded = this._catalog.listAll();
     const sets = recorded.ok ? recorded.value.sets : [];
     const isCopy = (set: BackupSet): boolean => set.type === 'DATAFILECOPY' || set.type === 'CONTROLFILECOPY';
-    const piecesOf = (chosen: ReadonlyArray<BackupSet>): BackupPiece[] => chosen.flatMap(set => set.pieces).filter(piece => piece.status !== 'UNAVAILABLE');
+    const piecesOf = (chosen: ReadonlyArray<BackupSet>): BackupPiece[] => chosen.flatMap(set => set.pieces).filter(isCrosscheckable);
     crosscheck('backup', piecesOf(sets.filter(set => !isCopy(set))), piece => checkBackupPieceHeader(this._ctx.vfs, piece.path).fault === null);
     crosscheck('copy', piecesOf(sets.filter(isCopy)), piece => this._ctx.vfs.fileExists(piece.path));
     const cataloged = catalogRecoveryAreaFiles({ ctx: this._ctx, catalog: this._catalog });
@@ -2860,6 +2861,8 @@ export class RmanJobEngine implements IRmanJobEngine {
     const wanted = bsKey === undefined ? undefined : Number(bsKey);
     const sets = snap.value.sets.filter(s => wanted === undefined || s.bsKey === wanted);
     if (sets.length === 0) return err(rmanStack(RMAN_ERRORS.RMAN_20215, RMAN_ERRORS.RMAN_06159));
+    const [emptied] = wanted === undefined ? [] : sets.filter(set => !set.pieces.some(isCrosscheckable));
+    if (emptied !== undefined) return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_06160, emptied.bsKey)));
     return this._validateSets(job, sets);
   }
 
@@ -3089,6 +3092,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const scope = (job?.params?.scope ?? 'BACKUP').toUpperCase();
     const jobId = job?.id ?? '';
     const checks: CrosscheckedObject[] = [];
+    const logs = this._archivedLogs().filter(log => log.unavailable !== true);
     const settle = (): Result<void, RmanError> => {
       const channels = this._channels().length;
       checks.forEach((check, index) => {
@@ -3102,7 +3106,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       return ok(undefined);
     };
     const crosscheckArchivedLogs = (): void => {
-      for (const log of this._archivedLogs()) {
+      for (const log of logs) {
         if (wantedLogs !== undefined && !wantedLogs.has(log.path)) continue;
         const found = this._ctx.vfs.fileExists(log.path);
         checks.push({
@@ -3114,7 +3118,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const crosscheckCopies = (...types: ReadonlyArray<'DATAFILECOPY' | 'CONTROLFILECOPY'>): void => {
       const recorded = this._catalog.listAll();
       if (recorded.ok === false) return;
-      const wanted = recorded.value.sets.filter(set => types.some(type => type === set.type) && (setKeys === undefined || setKeys.has(set.bsKey)));
+      const wanted = crosscheckableSets(recorded.value.sets).filter(set => types.some(type => type === set.type) && (setKeys === undefined || setKeys.has(set.bsKey)));
       for (const set of copiesInListingOrder(wanted)) {
         const [piece] = set.pieces;
         const found = this._ctx.vfs.fileExists(piece.path);
@@ -3132,11 +3136,11 @@ export class RmanJobEngine implements IRmanJobEngine {
     const wantedLogs = job?.params?.logs === undefined ? undefined : new Set(job.params.logs.split('\n'));
     if (scope === 'COPY') {
       const catalogued = this._catalog.listAll();
-      const holds = (type: 'DATAFILECOPY' | 'CONTROLFILECOPY'): boolean => catalogued.ok && catalogued.value.sets.some(entry => entry.type === type && (setKeys === undefined || setKeys.has(entry.bsKey)));
+      const holds = (type: 'DATAFILECOPY' | 'CONTROLFILECOPY'): boolean => catalogued.ok && crosscheckableSets(catalogued.value.sets).some(entry => entry.type === type && (setKeys === undefined || setKeys.has(entry.bsKey)));
       if (!holds('DATAFILECOPY')) say(NO_DATAFILE_COPY);
       if (!holds('CONTROLFILECOPY')) say(NO_CONTROLFILE_COPY);
       const withLogs = job?.params?.withoutLogs !== 'true';
-      if (this._archivedLogs().length === 0) say(NO_ARCHIVED_LOG);
+      if (withLogs && logs.length === 0) say(NO_ARCHIVED_LOG);
       crosscheckCopies('DATAFILECOPY', 'CONTROLFILECOPY');
       if (withLogs) crosscheckArchivedLogs();
       return settle();
@@ -3144,7 +3148,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (scope === 'DATAFILECOPY' || scope === 'CONTROLFILECOPY') {
       const type = scope;
       const copies = this._catalog.listAll();
-      if (copies.ok === false || !copies.value.sets.some(entry => entry.type === type)) {
+      if (copies.ok === false || !crosscheckableSets(copies.value.sets).some(entry => entry.type === type)) {
         say(type === 'DATAFILECOPY' ? NO_DATAFILE_COPY : NO_CONTROLFILE_COPY);
         return ok(undefined);
       }
@@ -3152,7 +3156,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       return settle();
     }
     if (scope === 'ARCHIVELOG') {
-      if (this._archivedLogs().length === 0) {
+      if (logs.length === 0) {
         say(NO_ARCHIVED_LOG);
         return ok(undefined);
       }
@@ -3180,7 +3184,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       if (keptSets !== undefined && !keptSets.has(p.bsKey)) continue;
       if (setKeys !== undefined && !setKeys.has(p.bsKey)) continue;
       if (pieceKeys !== undefined && !pieceKeys.has(p.key.bpKey)) continue;
-      if (p.status === 'UNAVAILABLE') continue;
+      if (!isCrosscheckable(p)) continue;
       const found = checkBackupPieceHeader(this._ctx.vfs, p.path).fault === null;
       checks.push({
         found, record: () => this._recordCrosscheckVerdict(p, found),

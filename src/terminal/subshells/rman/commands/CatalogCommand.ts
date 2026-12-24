@@ -238,7 +238,7 @@ export function catalogRecoveryAreaFiles(repository: Repository): string[] {
   return new CatalogCommand('RECOVERY_AREA').catalogEverything(repository);
 }
 
-export type UncatalogByNameKind = 'BACKUPPIECE' | 'ARCHIVELOG' | 'ARCHIVELOG_ALL' | 'CONTROLFILECOPY' | 'DATAFILECOPY';
+export type UncatalogByNameKind = 'BACKUPPIECE' | 'ARCHIVELOG' | 'ARCHIVELOG_ALL' | 'CONTROLFILECOPY';
 
 export class UncatalogByNameCommand implements IRmanCommand<string[]> {
   readonly name = 'CHANGE';
@@ -261,7 +261,7 @@ export class UncatalogByNameCommand implements IRmanCommand<string[]> {
       const removed = cmdCtx.catalog.deleteBackupSet(owner.bsKey);
       if (!removed.ok) return removed as Result<string[], RmanError>;
       rememberUncataloged(cmdCtx.catalog, owner);
-      const kind = this._kind === 'CONTROLFILECOPY' ? 'control file copy' : this._kind === 'DATAFILECOPY' ? 'datafile copy' : 'backup piece';
+      const kind = this._kind === 'CONTROLFILECOPY' ? 'control file copy' : 'backup piece';
       const handle = this._kind === 'BACKUPPIECE' ? 'handle' : 'file name';
       return ok([`uncataloged ${kind}`, `${kind} ${handle}=${path} RECID=${recidOf(piece)} STAMP=${oracleStamp(cmdCtx.ctx, piece.completionTime)}`, 'Uncataloged 1 objects', '', '']);
     }
@@ -270,7 +270,6 @@ export class UncatalogByNameCommand implements IRmanCommand<string[]> {
     const failure = rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'uncatalog', at);
     if (this._kind === 'ARCHIVELOG') return err(rmanStack(failure, RMAN_ERRORS.RMAN_20240, rmanMessage(RMAN_ERRORS.RMAN_06046, path)));
     if (this._kind === 'CONTROLFILECOPY') return err(rmanStack(failure, RMAN_ERRORS.RMAN_20220, rmanMessage(RMAN_ERRORS.RMAN_06090, path)));
-    if (this._kind === 'DATAFILECOPY') return err(rmanStack(failure, RMAN_ERRORS.RMAN_20230, rmanMessage(RMAN_ERRORS.RMAN_06015, path)));
     return err(rmanStack(failure, RMAN_ERRORS.RMAN_20260, RMAN_ERRORS.RMAN_06092));
   }
 

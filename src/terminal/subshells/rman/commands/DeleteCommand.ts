@@ -10,6 +10,8 @@
  *   - 'ARCHIVELOG' : remove every archived log via VFS (no-op when empty)
  */
 
+import { rememberUncataloged } from './CatalogCommand';
+import { chosenDatafileCopies, requiredDatafileCopies } from '../core/datafileCopySpecification';
 import { automaticChannelOpening } from '../core/channelAllocation';
 import { dbUniqueNameOf } from '../core/databaseRole';
 import { recidOf } from '../catalog/recovery/CatalogedRepository';
@@ -28,7 +30,7 @@ import { unknownCopyTargetFailure } from '../core/unknownTarget';
 import { channelsInForce } from '../core/channelAllocation';
 import { withChannelTallies } from '../core/channelTally';
 import { dropBackupSet } from '../core/dropBackupSet';
-import { copiesInListingOrder, controlfileCopyLines, datafileCopyLines, NO_ARCHIVED_LOG, NO_BACKUP, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectControlfileCopies, selectDatafileCopies } from '../core/datafileCopyListing';
+import { copiesInListingOrder, controlfileCopyLines, datafileCopyLines, datafileCopyTable, NO_ARCHIVED_LOG, NO_BACKUP, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectControlfileCopies, selectDatafileCopies } from '../core/datafileCopyListing';
 import { inCurrentIncarnation, parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
 import { archivedLogLines } from '../core/backupSetReport';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
@@ -131,13 +133,15 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     const { catalog, ctx } = cmdCtx;
     const verb = this.uncatalog ? 'uncatalog' : 'delete';
     const failedAt = formatFailureTime(rmanWall(ctx));
-    const unknown = unknownCopyTargetFailure(args[0] ?? '', ctx.getDatafiles(), verb, failedAt, this.uncatalog ? undefined : () => automaticChannelOpening(cmdCtx.pool));
-    if (unknown !== null) return unknown;
-    const tag = /\bTAG '([^']+)'$/i.exec(args[0] ?? '')?.[1]?.toUpperCase();
-    const snap = catalog.listAll();
-    if (!this.datafilesOnly || tag === undefined || snap.ok === false || snap.value.sets.some(set => set.type === 'DATAFILECOPY' && set.tag.label.toUpperCase() === tag)) return null;
-    const stack = rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, verb, failedAt), RMAN_ERRORS.RMAN_20232);
-    return this.uncatalog ? stack : { ...stack, preamble: automaticChannelOpening(cmdCtx.pool) };
+    if (this.datafilesOnly) {
+      const recorded = catalog.listAll();
+      if (recorded.ok === false) return null;
+      const choice = (this.uncatalog ? requiredDatafileCopies : chosenDatafileCopies)(args[0] ?? 'ALL', recorded.value.sets, ctx);
+      if ('copies' in choice) return null;
+      const refused = rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, verb, failedAt), ...choice.refusal);
+      return this.uncatalog ? refused : { ...refused, preamble: automaticChannelOpening(cmdCtx.pool) };
+    }
+    return unknownCopyTargetFailure(args[0] ?? '', ctx.getDatafiles(), verb, failedAt, this.uncatalog ? undefined : () => automaticChannelOpening(cmdCtx.pool));
   }
 
   preview(args: string[], cmdCtx: RmanCommandContext): Result<DeletionPreview | null, RmanError> {
@@ -232,9 +236,12 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     const everything = fileNo === undefined && tablespace === undefined && !controlfileOnly && !this.datafilesOnly;
     const wantsControlfile = everything || controlfileOnly;
     const expiredKeys = new Set(snap.value.pieces.filter(piece => piece.status === 'EXPIRED').map(piece => piece.bsKey));
-    const datafileCopies = controlfileOnly ? [] : selectDatafileCopies(snap.value.sets, ctx, { fileNo, tablespace, tag }).filter(set => !expiredOnly || expiredKeys.has(set.bsKey));
+    const chosen = this.datafilesOnly ? chosenDatafileCopies(specification || 'ALL', snap.value.sets, ctx) : null;
+    const candidates = chosen !== null ? ('copies' in chosen ? chosen.copies : []) : controlfileOnly ? [] : selectDatafileCopies(snap.value.sets, ctx, { fileNo, tablespace, tag });
+    const datafileCopies = candidates.filter(set => !expiredOnly || expiredKeys.has(set.bsKey));
     const controlfileCopies = wantsControlfile ? selectControlfileCopies(snap.value.sets, { tag }).filter(set => !expiredOnly || expiredKeys.has(set.bsKey)) : [];
-    const copies = copiesInListingOrder([...datafileCopies, ...controlfileCopies]);
+    const asNamed = this.datafilesOnly && !/^(?:ALL|TAG|LIKE)\b/i.test(specification || 'ALL');
+    const copies = asNamed ? datafileCopies : copiesInListingOrder([...datafileCopies, ...controlfileCopies]);
     const archived = everything && tag === undefined ? this.archivelogPlan([], cmdCtx, expiredOnly) : null;
     const logs = archived?.selected ?? [];
     const nothingArchived = tag === undefined ? logs.length === 0 : (cmdCtx.ctx.getArchivedLogs?.() ?? []).length === 0;
@@ -246,7 +253,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     ];
     const listing = [
       ...channel, ...missing,
-      ...(datafileCopies.length > 0 ? [...datafileCopyLines(datafileCopies, ctx, expiredKeys), ''] : []),
+      ...(datafileCopies.length > 0 ? [...(asNamed ? datafileCopyTable : datafileCopyLines)(datafileCopies, ctx, expiredKeys), ''] : []),
       ...(controlfileCopies.length > 0 ? [...controlfileCopyLines(controlfileCopies, ctx, expiredKeys), ''] : []),
       ...(archived?.kept ?? []),
       ...(logs.length > 0 ? archived?.listing ?? [] : []),
@@ -262,7 +269,9 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     if (copies.length + logs.length === 0) return ok([...(this.uncatalog ? [] : channel), ...missing, '']);
     const deletedCopies = copies.map(set => {
       const piece = set.pieces[0];
-      if (this.uncatalog) catalog.deleteBackupSet(set.bsKey);
+      if (this.uncatalog) {
+        if (catalog.deleteBackupSet(set.bsKey).ok) rememberUncataloged(catalog, set);
+      }
       else dropBackupSet(ctx, catalog, set);
       const kind = set.type === 'CONTROLFILECOPY' ? 'control file copy' : 'datafile copy';
       return [`${this.uncatalog ? 'uncataloged' : 'deleted'} ${kind}`, `${kind} file name=${piece.path} RECID=${recidOf(piece)} STAMP=${oracleStamp(ctx, piece.completionTime)}`];

@@ -722,6 +722,10 @@ const OPTIONS_GIVING_THE_PROGRAM: Readonly<Record<string, ReadonlySet<string>>> 
   awk: new Set(['-f', '--file']),
 };
 
+function withoutTrailingStdin(argv: readonly string[], stdin: string | undefined): readonly string[] {
+  return stdin !== undefined && stdin !== '' && argv.length > 1 && argv[argv.length - 1] === stdin ? argv.slice(0, -1) : argv;
+}
+
 function readsStandardInput(command: string, args: readonly string[]): boolean {
   if (ALWAYS_READ_STDIN.has(command)) return true;
   if (command === 'dd') return !args.some(arg => arg.startsWith('if='));
@@ -6079,14 +6083,14 @@ export class LinuxCommandExecutor {
       if (launch !== null) {
         const outerEnv = this._cmdEnv;
         this._cmdEnv = launch.environment;
-        return rmanAsync(argv.slice(1), stdin).finally(() => { this._cmdEnv = outerEnv; });
+        return rmanAsync(withoutTrailingStdin(argv, stdin).slice(1), stdin).then(run => ({ ...run, stderr: '' })).finally(() => { this._cmdEnv = outerEnv; });
       }
     }
     if (!background && argv.length > 0) {
       const sudoLead = this.sudoRun(argv);
       const effective = argv[0] !== 'sudo' ? argv : [...(sudoLead?.command ?? [])];
       const cmd0 = effective[0] ?? '';
-      const rest = stdin !== undefined && stdin !== '' && effective.length > 1 && effective[effective.length - 1] === stdin ? effective.slice(1, -1) : effective.slice(1);
+      const rest = withoutTrailingStdin(effective, stdin).slice(1);
       if (env?.PWD) this.syncCwdFromScript(env.PWD);
       const childEnv = this.environmentBehind(sudoLead, env);
       const underCommandEnv = <T extends Promise<unknown> | null>(start: () => T): T => {

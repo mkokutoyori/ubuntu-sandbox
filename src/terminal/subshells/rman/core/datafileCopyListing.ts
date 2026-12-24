@@ -28,7 +28,10 @@ export function copiesInListingOrder(copies: ReadonlyArray<BackupSet>): BackupSe
 }
 
 export function datafileCopyLines(unordered: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext, expired: ReadonlySet<number> = new Set()): string[] {
-  const copies = [...unordered].sort(byFileThenNewest);
+  return datafileCopyTable([...unordered].sort(byFileThenNewest), ctx, expired);
+}
+
+export function datafileCopyTable(copies: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext, expired: ReadonlySet<number> = new Set()): string[] {
   const shortDate = (epochMs: number): string => formatOracleDate(rmanWall(ctx, epochMs));
   const statusCode = (set: BackupSet): string => (expired.has(set.bsKey) ? 'X' : STATUS_CODES[set.pieces[0]?.status ?? 'AVAILABLE']);
   const columns: ReadonlyArray<TableColumn<BackupSet>> = [
