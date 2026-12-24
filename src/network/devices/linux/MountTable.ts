@@ -305,11 +305,14 @@ export class MountTable {
 
 function normalizeTarget(path: string): string {
   if (!path) return '/';
+  if (!path.endsWith('/') && !path.includes('//')) return path;
   const collapsed = path.replace(/\/+/g, '/').replace(/\/$/, '');
   return collapsed === '' ? '/' : collapsed;
 }
 
+const SLASH = '/'.charCodeAt(0);
+
 function isUnder(path: string, mountPoint: string): boolean {
   if (mountPoint === '/') return true;
-  return path.startsWith(mountPoint + '/');
+  return path.charCodeAt(mountPoint.length) === SLASH && path.startsWith(mountPoint);
 }

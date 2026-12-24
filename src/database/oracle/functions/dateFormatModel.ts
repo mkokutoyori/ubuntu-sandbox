@@ -1,3 +1,4 @@
+import { remembered } from '@/network/core/Remembered';
 import { OracleError } from '../../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
 import { DATE_NAMES, type DateNameTable } from '../nls/NlsData';
@@ -288,7 +289,14 @@ function longestElementAt(upper: string): { name: string; suffix?: NumberSuffix;
   return best;
 }
 
-export function tokenizeDateFormat(format: string, subject: DateFormatSubject = 'timestamp', enforceLength = true): DateFormatToken[] {
+const TOKENIZED_FORMATS = new Map<string, readonly DateFormatToken[]>();
+
+export function tokenizeDateFormat(format: string, subject: DateFormatSubject = 'timestamp', enforceLength = true): readonly DateFormatToken[] {
+  const key = `${subject} ${enforceLength} ${format}`;
+  return TOKENIZED_FORMATS.get(key) ?? remembered(TOKENIZED_FORMATS, key, readDateFormat(format, subject, enforceLength));
+}
+
+function readDateFormat(format: string, subject: DateFormatSubject, enforceLength: boolean): DateFormatToken[] {
   const tokens: DateFormatToken[] = [];
   let pipeIsSeparator = true;
   let index = 0;
@@ -429,7 +437,7 @@ const LONGEST_YEAR_DIGITS = 4;
 const JULIAN_DAY_OF_EPOCH = 2_440_588;
 const DAY_MS = 86_400_000;
 
-export function tokenizeDateInputFormat(format: string, subject: DateFormatSubject = 'date'): DateFormatToken[] {
+export function tokenizeDateInputFormat(format: string, subject: DateFormatSubject = 'date'): readonly DateFormatToken[] {
   const tokens = tokenizeDateFormat(format, subject, false);
   const seen = new Set<string>();
   let dayOfWeekSeen = false;
