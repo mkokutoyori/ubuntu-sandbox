@@ -1,5 +1,5 @@
 /**
- * Measured on RMAN 23.26.4 (docker exec ora, rman target / < script):
+ * Measured on RMAN 19.3.0.0.0 (container ora19; first captured on 23.26.4) (docker exec ora, rman target / < script):
  * - EXECUTE SCRIPT outside a RUN block is refused by the parser: RMAN-00558, RMAN-01009 `syntax error: found "execute": expecting one of: "advise, allocate, alter, ..."`
  *   (the list is the one captured on 19.3) and RMAN-01007 (the simulator answered RMAN-06002 as if the command had been understood);
  * - `--` is not a comment: a line that starts with it stops with RMAN-00558, RMAN-01006 `error signaled during parse` and RMAN-02001 `unrecognized punctuation
@@ -76,8 +76,8 @@ describe('RMAN parse errors measured on 23.26', () => {
   describe('stored script bodies', () => {
     it('LIST on one line is refused at its column', () => {
       const out = withCatalog('CREATE SCRIPT zz1 { LIST BACKUP SUMMARY; }');
-      expect(out).toContain('RMAN-01009: syntax error: found "list": expecting one of: "allocate, alter, analyze, associate statistics, audit, backup, begin, @, call, catalog, change, comment, commit, configure, convert, copy, create, crosscheck,');
-      expect(out).toContain('transport, truncate, "');
+      expect(out).toContain('RMAN-01009: syntax error: found "list": expecting one of: "advise, allocate, alter, analyze, associate statistics, audit, backup, begin, @, call, catalog, change, comment, commit, configure, convert, copy, create, crosscheck,');
+      expect(out).toContain('startup, switch, "');
       expect(out).toContain('RMAN-01007: at line 1 column 21 file: standard input');
     });
 

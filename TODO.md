@@ -7638,3 +7638,11 @@ Releve le 2026-12-24 en comparant `OracleConfig.ts` a `oraus.msg` de 19.3 : ORA-
 46215, 46250, 46350 a 46355, 46359 a 46361, 46368, 46369, 47951. Exemple : ORA-14400 vaut `inserted partition key does not map to any partition` en 19.3
 et le catalogue dit `no partition found in table %s for inserted partition key %s`. `oerr` affiche le vrai texte de 19.3, l'instruction celui de 23ai. A
 aligner avec les sondes qui epinglent ces textes.
+
+### [oracle] `dbv` : ce que le simulateur ne sait pas de ses blocs
+
+Mesure sur 19.3 (captures cag9, cag22, cag23). Le simulateur garde l'image d'un fichier et les plages abimees, pas les octets de chaque bloc : les valeurs de
+l'en-tete d'un bloc ecrase et les sommes de controle sont derivees de l'adresse du bloc, et le SCN de chaque page est celui du point de controle du fichier
+(19c a un SCN par bloc). Un bloc 1 abime rend, dans 19c, toutes les pages suivantes `Bad header` avec un numero de fichier faux ; ici seul ce bloc est
+declare corrompu. `dbv blocksize=512` sur un journal en ligne declare chaque page corrompue ou en flux dans 19c ; ici `start read (-1)`. **Pourquoi ce n'est
+pas ferme** : il faudrait des blocs reels sur le disque simule.

@@ -1,5 +1,5 @@
 /**
- * `restore|recover|validate database <name> <word>` measured on RMAN 23.26.4 (container ora, syntax errors only): the first word after DATABASE is read as a pluggable database name, so the
+ * `restore|recover|validate database <name> <word>` measured on RMAN 19.3.0.0.0 (container ora19; first captured on 23.26.4, container ora, syntax errors only): the first word after DATABASE is read as a pluggable database name, so the
  * second one is the first unacceptable word (RMAN-01009 with the long list of the verb, RMAN-01008, column of that word: 22 for restore and recover, 23 for validate).
  * The simulator ran the restore (`restore database foo bar baz`), said `unsupported RECOVER clause` or `unknown command`. A keyword after the name (`restore database foo preview`) stays valid.
  * Also checked against the same container: `restore database until restore point foo bar`, `to restore point foo bar` and `show ... for foo` already matched (the TODO.md entry that listed them was stale).
@@ -27,7 +27,7 @@ describe('a stray word after a database name', () => {
   it('RESTORE stops at the second word', () => {
     const out = run('restore database foo bar baz;');
     expect(out).toContain('RMAN-01009: syntax error: found "identifier": expecting one of: "allforeign, application, archivelog, asdecrypted');
-    expect(out).toContain('xml file, comma, (, ;"');
+    expect(out).toContain('until, using, validate, comma, (, ;"');
     expect(out).toContain('RMAN-01008: the bad identifier was: bar');
     expect(out).toContain('RMAN-01007: at line 1 column 22 file: standard input');
   });
@@ -41,7 +41,7 @@ describe('a stray word after a database name', () => {
 
   it('VALIDATE stops at the second word', () => {
     const out = run('validate database foo bar baz;');
-    expect(out).toContain('found "identifier": expecting one of: "check, device, from, include, mirror, noexclude, nonlogged, plus, section, skip offline, skip readonly, skipinaccessible, comma, ;"');
+    expect(out).toContain('found "identifier": expecting one of: "check, device, from, include, mirror, noexclude, nonlogged, plus, section, skipoffline, skip readonly, skipinaccessible, comma, ;"');
     expect(out).toContain('RMAN-01007: at line 1 column 23 file: standard input');
   });
 

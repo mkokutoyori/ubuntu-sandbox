@@ -17,6 +17,7 @@ export const ORACLE_HOME_PROGRAMS: Readonly<Record<string, number>> = {
   dgmgrl: 0o751,
   dbca: 0o750,
   oerr: 0o755,
+  dbv: 0o751,
 };
 
 export function isOracleHomeProgram(name: string): boolean {

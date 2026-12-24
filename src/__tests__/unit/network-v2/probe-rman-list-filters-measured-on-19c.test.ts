@@ -1,5 +1,5 @@
 /**
- * LIST filters measured on RMAN 23.26.4 (container ora, FREE; 24 statements): `list backup like '<p>'` is RMAN-03002 + RMAN-06143 (LIKE may only be specified with COPY); `list backup [of <scope>] device type <d>` keeps the backup sets that have a piece on
+ * LIST filters measured on RMAN 19.3.0.0.0 (container ora19; first captured on 23.26.4, container ora, FREE; 24 statements): `list backup like '<p>'` is RMAN-03002 + RMAN-06143 (LIKE may only be specified with COPY); `list backup [of <scope>] device type <d>` keeps the backup sets that have a piece on
  * that device (an unknown device matches nothing); `of datafile 1,2` and `of tablespace a, b` take comma lists (an unknown member is refused like a single one); `list copy tag <t>` / `list copy like '<p>'` print the datafile-copy and control-file-copy sections
  * only (no archived-log section), filtered on the tag or on the piece name; `list archivelog like '<p>'` without ALL prints `specification does not match any archived log in the repository`, with ALL it prints nothing (`list archivelog from sequence 1 like` too).
  * The filters of LIST BACKUP (tag, completed, device type, recoverable) combine in any order after the scope and SUMMARY (core/listBackupGrammar.ts); `summary` after a filter is refused with the list that follows it. Combinations of LIST COPY are recorded in TODO.md [rman-list-filter-combinations].
@@ -72,10 +72,9 @@ describe('comma lists', () => {
 });
 
 describe('list copy tag and like', () => {
-  it.each(["list copy tag foo;", "list copy like '%x%';"])('%s prints the two copy sections only', (statement) => {
+  it.each(["list copy tag foo;", "list copy like '%x%';"])('%s prints the datafile and control file copy notices, then the archived log one when no log is known', (statement) => {
     const out = batch(statement);
-    expect(out).toContain('specification does not match any datafile copy in the repository\nspecification does not match any control file copy in the repository');
-    expect(out).not.toContain('archived log');
+    expect(out).toContain('specification does not match any datafile copy in the repository\nspecification does not match any control file copy in the repository\nspecification does not match any archived log in the repository');
   });
 });
 

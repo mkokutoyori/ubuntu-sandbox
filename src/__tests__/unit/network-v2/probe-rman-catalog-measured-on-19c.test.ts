@@ -1,5 +1,5 @@
 /**
- * CATALOG and CHANGE ... UNCATALOG measured on RMAN 23.26.4 (container ora, ARCHIVELOG, no db_recovery_file_dest; nonexistent paths only, no file was cataloged there; 13 cases).
+ * CATALOG and CHANGE ... UNCATALOG measured on RMAN 19.3.0.0.0 (container ora19; first captured on 23.26.4, container ora, ARCHIVELOG, no db_recovery_file_dest; nonexistent paths only, no file was cataloged there; 13 cases).
  * `catalog start with` / `catalog recovery area` without NOPROMPT print the unknown-file list and ask `Do you really want to catalog the above files (enter YES or NO)? `, NO prints nothing, an invalid
  * answer prints the invalid-response line, NOPROMPT skips the question; `catalog recovery area` opens with `searching for all files in the recovery area` and without db_recovery_file_dest is RMAN-03002 +
  * ORA-19801 + the Help line; `catalog controlfilecopy` and `catalog archivelog` of a missing file are the datafile-copy stack (RMAN-03009, ORA-19625, ORA-27037, OS error), `catalog datafilecopy ... tag ... level 0`

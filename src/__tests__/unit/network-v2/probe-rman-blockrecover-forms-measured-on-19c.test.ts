@@ -1,5 +1,5 @@
 /**
- * BLOCKRECOVER forms, measured on RMAN 23.26.4 (container ora, FREE): `blockrecover datafile 7` with no block prints `Starting recover`, the channel lines, then RMAN-03002 and
+ * BLOCKRECOVER forms, measured on RMAN 19.3.0.0.0 (container ora19; first captured on 23.26.4, container ora, FREE): `blockrecover datafile 7` with no block prints `Starting recover`, the channel lines, then RMAN-03002 and
  * `RMAN-05060: block specifier must be specified to recover block`; `blockrecover datafile 7 block 1 from backupset` runs like the form without the clause (`starting media recovery`,
  * `media recovery complete`). The simulator refused both as an unknown top-level verb. The lab's datafiles are 1 to 4, so the cases use datafile 1; the order of the file lookup and of the
  * block-specifier check for a file that does not exist was not measured (the simulator looks the file up first).

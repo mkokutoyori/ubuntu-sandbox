@@ -1,5 +1,5 @@
 /**
- * Syntax errors inside RUN { ... } measured on RMAN 23.26.4 (container ora, `rman target /` fed through stdin). The block is parsed before anything runs and the first bad statement aborts it: LIST is refused in a block
+ * Syntax errors inside RUN { ... } measured on RMAN 19.3.0.0.0 (container ora19; first captured on 23.26.4, container ora, `rman target /` fed through stdin). The block is parsed before anything runs and the first bad statement aborts it: LIST is refused in a block
  * (`found "list"` at the column of the word), an unknown first word is `found "identifier"` + RMAN-01008 + the column, an incomplete statement is `found ";"` at the column of the semicolon; all three list the keywords
  * a block may start with. Typed on several lines, the error is printed at the offending line (`at line 2 column 1`, the `run {` line being line 1) and the block is abandoned: the lines after it are read as ordinary commands.
  * Discriminated with git stash on src/terminal: 5 of the 6 cases fall (the block ran its statements or reported line 1 column 1); the case that passes either way is the witness that a valid block still runs.
@@ -24,7 +24,7 @@ function session() {
   return (line: string): string => created.subShell.processLine(line).output.join('\n');
 }
 
-const BODY = 'allocate, alter, analyze, associate statistics, audit, backup, begin, @, call, catalog, change, comment, commit';
+const BODY = 'advise, allocate, alter, analyze, associate statistics, audit, backup, begin, @, call, catalog, change, comment, commit';
 
 describe('RUN block syntax', () => {
   it('WITNESS: a valid block runs', () => {
@@ -39,7 +39,7 @@ describe('RUN block syntax', () => {
 
   it('an unknown first word is an identifier with its column', () => {
     const out = session()('run { report schema; foo; }');
-    expect(out).toContain('found "identifier": expecting one of: "allocate, alter');
+    expect(out).toContain('found "identifier": expecting one of: "advise, allocate, alter');
     expect(out).toMatch(/RMAN-01008: the bad identifier was: foo\nRMAN-01007: at line 1 column 22 file: standard input$/);
     expect(out).not.toContain('List of Permanent Datafiles');
   });
