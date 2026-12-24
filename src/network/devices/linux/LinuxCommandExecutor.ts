@@ -374,7 +374,7 @@ import {
 } from './network/LinuxSshClient';
 import { resolveSshTarget } from '@/terminal/ssh/wireSshLogin';
 import { OPENSSH_SSH } from '@/terminal/ssh/sshDialect';
-import { ORACLE_OS_USER } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_OS_USER } from '@/database/oracle/OracleConfig';
 import { runOerr } from '@/database/oracle/messages/oerr';
 import type { DbVerifyFiles } from '@/terminal/commands/dbVerify';
 import { isOracleHomeProgram, missingHomeReport, ORACLE_HOME_BIN, ORACLE_PROFILE_SCRIPT } from '@/database/oracle/client/LocalInstance';
@@ -677,7 +677,7 @@ interface SudoLead {
 const CONSOLE_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games';
 export type OracleProgramLaunch =
   | { readonly kind: 'ready'; readonly program: string; readonly environment: Record<string, string> }
-  | { readonly kind: 'refused'; readonly output: string; readonly exitCode: number };
+  | { readonly kind: 'refused'; readonly output: string; readonly stderr?: string; readonly exitCode: number };
 const SU_DEFAULT_PATH = '/usr/local/bin:/bin:/usr/bin';
 const SU_DEFAULT_ROOT_PATH = '/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin';
 const SHELL_MAINTAINED_VARIABLES: ReadonlySet<string> = new Set(['PWD', 'OLDPWD', 'SHLVL', '_', 'UID', 'EUID']);
@@ -806,7 +806,7 @@ function readsStandardInput(command: string, args: readonly string[]): boolean {
   return READ_STDIN_WITH_ONE_OPERAND.has(command) && operands <= allowed;
 }
 
-const RAW_STDOUT_COMMANDS: ReadonlySet<string> = new Set(['run-parts', 'man', 'whatis', 'apropos', 'mandb', 'manpath', 'tput', 'dpkg', 'dpkg-query', 'apt-mark',
+const RAW_STDOUT_COMMANDS: ReadonlySet<string> = new Set(['lsnrctl', 'run-parts', 'man', 'whatis', 'apropos', 'mandb', 'manpath', 'tput', 'dpkg', 'dpkg-query', 'apt-mark',
   'du',
   'id', 'printenv',
   'find', 'diff', 'pr', 'join', 'factor', 'tsort', 'strings', 'ptx', 'shuf', 'csplit', 'numfmt', 'base32', 'basenc', 'md5sum', 'sha1sum', 'sha224sum', 'sha256sum', 'sha384sum', 'sha512sum', 'b2sum', 'cut', 'uniq', 'sort', 'basename', 'dirname', 'seq', 'od', 'date', 'split', 'base64', 'cmp', 'cksum', 'fmt', 'readlink', 'realpath', 'rev', 'paste', 'comm', 'fold', 'expand', 'unexpand', 'nl', 'cat', 'head', 'tail', 'tee', 'tr', 'sed', 'awk', 'gawk', 'dd', 'base64', 'rev', 'tac', 'basenc', 'xxd', 'fold',
@@ -7443,8 +7443,15 @@ export class LinuxCommandExecutor {
     if (failure === 'ENOENT') return { kind: 'refused', output: `${typed}: ${typed === program ? 'command not found' : 'No such file or directory'}`, exitCode: 127 };
     if (failure === 'EACCES') return { kind: 'refused', output: `${typed}: Permission denied`, exitCode: 126 };
     const report = missingHomeReport(program, (name) => adopted[name]);
-    if (report !== null) return { kind: 'refused', output: `${report.join('\n')}\n`, exitCode: 1 };
+    if (report !== null) return { kind: 'refused', ...report };
     return { kind: 'ready', program, environment: adopted };
+  }
+
+  oracleClientEnvironment(): Readonly<Record<string, string>> {
+    const environment = this.commandEnvironment();
+    if (this._oracleProvision === null) return { ORACLE_HOME: ORACLE_CONFIG.HOME, ...environment };
+    this._oracleProvision();
+    return this.withOracleProfile(environment);
   }
 
   private withOracleProfile(environment: Readonly<Record<string, string>>): Record<string, string> {
@@ -7608,7 +7615,7 @@ export class LinuxCommandExecutor {
     }
     if (argv.length === 0) return { output: '', exitCode: 0 };
     const oracle = background ? null : this.prepareOracleProgram(argv[0], this.commandEnvironment());
-    if (oracle?.kind === 'refused') return { output: oracle.output, exitCode: oracle.exitCode };
+    if (oracle?.kind === 'refused') return { output: oracle.output, exitCode: oracle.exitCode, ...(oracle.stderr === undefined ? {} : { stderr: oracle.stderr }) };
     if (oracle !== null) {
       argv = [oracle.program, ...argv.slice(1)];
       env = oracle.environment;

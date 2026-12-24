@@ -6188,10 +6188,6 @@ Measured against Oracle Database Free 23.26.4 with one script on both sides, not
 - `ALTER SESSION SET` evaluates only `CURRENT_SCHEMA`, `CONTAINER`, `TIME_ZONE` and `NLS_DATE_FORMAT` (plus a `SERVEROUTPUT` that Oracle does not accept there). Any other name, an NLS parameter, a session-modifiable parameter (`OPTIMIZER_MODE`…) or a name Oracle does not know at all, answers "Session altered." and changes nothing; Oracle refuses an unknown option with `ORA-02248: invalid option for ALTER SESSION`. The completion offers only the four evaluated attributes. Closing it needs the list of session-modifiable parameters (`V$PARAMETER.ISSES_MODIFIABLE` on a real instance) and an evaluation for each one accepted.
 - `DBMS_SCHEDULER.RUN_JOB(…, FALSE)` runs synchronously; Oracle starts the job in the background (a following `DROP_JOB` fails with ORA-27478 while it runs).
 
-## [oracle-flashback-gaps]
-
-Measured against Oracle Database Free 23.26.4, not closed yet: `SELECT … VERSIONS BETWEEN SCN … AND …` (flashback version query, `VERSIONS_STARTSCN` and the other pseudocolumns) is a syntax error.
-
 ## [oracle-scheduler-gaps]
 
 Measured against Oracle Database Free 23.26.4, not closed yet: a job enabled with a calendar repeat interval and no start date runs once immediately on the real database (first run at enable time, `RUN_COUNT` 1), the simulator waits for the next calendar boundary; `MAX_RUNS` reached leaves the job SCHEDULED/DISABLED on the real database where the simulator says COMPLETED; the failed `RUN_JOB(…, use_current_session => TRUE)` leaves `STATE` DISABLED and `FAILURE_COUNT` 0 on the real database, the simulator says FAILED and counts it; `DBMS_SCHEDULER.RUN_JOB(…, FALSE)` runs synchronously.
@@ -6490,7 +6486,7 @@ The engines behind some of them stay in the code and are now unreachable from th
 
 `firewall internet-service-custom` is built: a policy with `internet-service enable` and `internet-service-custom "<name>"` matches on the destination AND the protocol and ports of each entry (the pairs are not crossed), through the address and service matchers that already exist; such a policy needs neither `dstaddr` nor `service`. The FortiGuard side of the Internet Service (`internet-service-name`, `-id`, `-group`, `-fortiguard`) stays refused: it needs the database the real box ships. IPv6 entries (`addr-mode ipv6`, `dst6`) are not built.
 
-- [oracle-flashback-bounds] Measured on Oracle Free 23.26.4 (b63-b65): `VERSIONS BETWEEN SCN MINVALUE AND MAXVALUE` is refused with ORA-03049, and SYS gets ORA-08185 for FLASHBACK TABLE.
+- [oracle-flashback-bounds] Measured on Oracle Free 23.26.4 (b63-b65): SYS gets ORA-08185 for FLASHBACK TABLE.
 
 - [oracle-nls] Measured on Oracle Free 23.26.4 (b70-b81): the NLS settings are one validated object per session (`nls/NlsSettings.ts`, tables read from the container: V$NLS_VALID_VALUES, per-territory defaults, ISO currency codes, day/month/meridian names of the 85 languages) read by the NLS views, SHOW PARAMETER, TO_CHAR / TO_NUMBER (G, D, L, U, C, third argument), the `||` operator, the SQL*Plus display of NUMBER and DATE, and the Day / Month / Dy / Mon / AM / AD names. Still not DECIDED by the settings: NLS_SORT / NLS_COMP in ORDER BY and comparisons, NLS_CALENDAR, NLS_LENGTH_SEMANTICS on column creation, the language of the messages (`Session wurde geandert.`, ORA-12705 text), the CONCAT function and the other implicit number-to-text conversions that have no session in reach, SQL*Plus COLUMN FORMAT masks, TO_DATE reading localised names, the dotted meridian (A.M.) and its case variants in a non-English language (real French prints `AM Am AM AM` for `AM Am am A.M.`), the column width of a date format whose names are longer than the English ones, the marker position of ORA-12702 in a number TO_CHAR (real: column 0; the date TO_CHAR marks the FROM table, which is what the simulator does for both), ORA-01856 for TO_DATE with a BC date (the simulator builds a garbled year), the ISDEPRECATED flag of V$NLS_VALID_VALUES, the calendar names. NLS_INSTANCE_PARAMETERS lists NULLs for unset parameters like the real box (unmeasured per parameter).
 `firewall sniffer` is built: an enabled sniffer makes its interface a passive tap that inspects every IPv4 frame it receives (whoever it is addressed to) with the application list, IPS sensor, antivirus, web filter and file filter profiles it names, through the same `inspectedFlowOf` and `firstBlocking` as a policy, honours the host, port and protocol filters, and LOGS the security event without ever forwarding or answering. Refused with the reason: IPv6, non-IP, VLAN, DSRI, IP threat feed, DoS anomaly, email filter, DLP and `logtraffic all`. The interface is not required to be in sniffer mode (the real box asks for `ips-sniffer-mode`).
@@ -6856,7 +6852,6 @@ Measured on 19c 19.9: `JSON_ARRAYAGG(n ORDER BY n)` and `JSON_OBJECTAGG(k VALUE 
 
 Measured on 19.9, not closed:
 - `SELECT … AS OF TIMESTAMP` on a table created seconds ago answers its rows; the real server refuses with ORA-01466 until the table definition is older than the undo window allows.
-- `VERSIONS BETWEEN SCN MINVALUE AND MAXVALUE` is ORA-03049 here.
 - The `MODEL` clause (`DIMENSION BY … MEASURES … RULES`) is ORA-03049 here.
 - A numeric column built from `DECODE(…, NULL, …)` or an analytic function over it wraps onto its own line on the real SQL*Plus (wider derived column) where the simulator pads it on one line; the values are identical.
 

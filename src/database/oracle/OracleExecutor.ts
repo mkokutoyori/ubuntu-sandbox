@@ -102,7 +102,7 @@ import { addMonths, attachTimeZone } from './functions/dateArithmetic';
 import { formatDayToSecond, formatInterval, intervalArithmetic, intervalDays, parseIntervalOfKind, intervalPrecisionOf, parseIntervalText, type IntervalPrecision } from './functions/intervalValue';
 import { resolveWindowFunction, type FrameRange, type WindowPartition } from './functions/windowFunctions';
 import {
-  formatDateValue, coerceDateValue, parseDateText, instantMsOf, isInstantText, wallLiteralText, WallDate,
+  formatDateValue, coerceDateValue, parseDateText, instantMsOf, isInstantText, wallLiteralText, wallTimestampOf, WallDate,
 } from './functions/dateSupport';
 import { renderDateFormat, tokenizeDateInputFormat } from './functions/dateFormatModel';
 import { defaultErrorLogTableName, errorLogRow } from './executor/ErrorLogging';
@@ -125,7 +125,11 @@ import { liveInternalIds, unusedColumnName } from './UnusedColumns';
 import { commonType, expressionType, maximumBytesPerCharacter } from './executor/ExpressionTypes';
 import { blocksOfRows } from './storage/BlockModel';
 import { centiseconds, type StatisticName } from './statistics/SystemStatistics';
-import type { UndoRecord } from './transaction/TransactionManager';
+import { restoreRows, type UndoRecord } from './transaction/TransactionManager';
+import type { HistoryMoment, TableHistory } from './flashback/TableHistory';
+import { rowVersionsBetween, type RowVersion } from './flashback/RowVersions';
+import { addsPlainColumnsOnly, leadingOperandOffset, rawTransactionId, VERSION_PSEUDO_COLUMNS, type SnapshotKind } from './flashback/VersionsClause';
+import { numberRows } from '../engine/storage/RowIdentity';
 import { renderRedoStream } from './storage/RedoStream';
 import { segmentChanges } from './storage/SegmentRedo';
 import { describeSegments } from './storage/SegmentCatalog';
@@ -605,6 +609,7 @@ export class OracleExecutor extends BaseExecutor {
           if (where.journalise) { journalises.push(change); continue; }
           nonJournalises.set(where.ts!, (nonJournalises.get(where.ts!) ?? 0) + 1);
         }
+        this.tableHistory.record({ scn, timeMs: hostNowMs(), transactionId: rawTransactionId(txId), changes });
         instance.appendRedo(journalises, scn);
         this.noteCommittedRedo(changes.length, journalises, scn);
         if (instance.commitRedoSynchronously(journalises.map((change) => ({ ...change, scn })), scn) === 'ABORTED') {
@@ -1932,7 +1937,7 @@ export class OracleExecutor extends BaseExecutor {
     if (action === null) return;
     const { name, owner } = this.getObjInfo(statement);
     if (name === null || owner === null) return;
-    (this.catalog as OracleCatalog).stampObjectDdl(action, owner, name, (statement as { orReplace?: boolean }).orReplace === true);
+    (this.catalog as OracleCatalog).stampObjectDdl(action, owner, name, (statement as { orReplace?: boolean }).orReplace === true, addsPlainColumnsOnly(statement));
   }
 
   private getObjInfo(stmt: Statement): { name: string | null; owner: string | null } {
@@ -1985,6 +1990,7 @@ export class OracleExecutor extends BaseExecutor {
     return through<ResultSet>(
       (run) => {
         const prevSink = this.storage.setUndoSink(this.txn);
+        this.txn.startStatement();
         const prevGrowth = this.tableGrowth;
         this.tableGrowth = growth;
         try {
@@ -2195,9 +2201,10 @@ export class OracleExecutor extends BaseExecutor {
           if (flashbackMeta.rowMovement !== true) throw this.flashbackFailure(ORACLE_ERRORS.ORA_08189, nameOffset);
           const past = this.flashbackRowsAt(owner, name, asOf, nameOffset);
           if (past) {
-            this.captureFlashbackImage(owner, name);
+            this.txn.begin();
             this.storage.deleteRows(owner, name, () => true);
             for (const row of past) this.storage.insertRow(owner, name, row);
+            this.txn.commit();
           }
           this.instance.logAlertEvent(`FLASHBACK TABLE ${owner}.${name} ${s.to}`);
           return emptyResult('Flashback complete.');
@@ -2484,41 +2491,79 @@ export class OracleExecutor extends BaseExecutor {
       this.dbLinkCaller(), dbLink!, { ...stmt, table });
   }
 
-  private readonly flashbackCaptured = new Set<string>();
-
-  private captureFlashbackImage(schema: string, table: string): void {
-    const key = `${schema}.${table}`;
-    if (this.flashbackCaptured.has(key)) return;
-    this.flashbackCaptured.add(key);
-    (this.catalog as OracleCatalog).tableHistory.capture(
-      schema, table, this.instance.getCurrentScn(), this.storage.getRows(schema, table));
-  }
-
   private flashbackFailure(template: string, offset: number | undefined): OracleError {
     return offset === undefined
       ? new OracleError(oracleErrorCode(template), oracleError(template).replace(/^ORA-\d+: /, ''))
       : this.positionedFailure(offset, template);
   }
 
-  private flashbackRowsAt(schema: string, table: string,
-    asOf: NonNullable<import('../engine/parser/ASTNode').TableRef['asOf']>, offset?: number): StorageRow[] | null {
-    const value = this.evaluateExpression(asOf.expr, [], []);
-    const history = (this.catalog as OracleCatalog).tableHistory;
-    if (asOf.kind === 'SCN') {
-      const scn = Number(value);
-      if (!Number.isFinite(scn) || scn < this.instance.getInitialScn() || scn > this.instance.getCurrentScn()) {
-        throw this.flashbackFailure(ORACLE_ERRORS.ORA_08181, offset);
-      }
-      if (scn < (this.catalog as OracleCatalog).lastDdlScnOf('TABLE', schema, table)) throw this.flashbackFailure(ORACLE_ERRORS.ORA_01466, offset);
-      return history.stateAtScn(schema, table, scn);
+  private get tableHistory(): TableHistory {
+    return (this.catalog as OracleCatalog).tableHistory;
+  }
+
+  private snapshotScn(value: CellValue, offset: number | undefined): number {
+    const scn = Number(value);
+    if (!Number.isFinite(scn) || scn < this.instance.getInitialScn() || scn > this.instance.getCurrentScn()) {
+      throw this.flashbackFailure(ORACLE_ERRORS.ORA_08181, offset);
     }
+    return scn;
+  }
+
+  private snapshotInstant(value: CellValue, offset: number | undefined): number {
     const ms = instantMsOf(value, this.serverZone());
-    if (ms === null || ms > hostNowMs()) {
-      throw this.flashbackFailure(ORACLE_ERRORS.ORA_08186, offset);
+    if (ms === null || ms > hostNowMs()) throw this.flashbackFailure(ORACLE_ERRORS.ORA_08186, offset);
+    return ms;
+  }
+
+  private requireKeptHistory(schema: string, table: string, moment: number, kind: SnapshotKind, offset: number | undefined): void {
+    const start = this.tableHistory.startOf(schema, table);
+    if (moment >= (kind === 'SCN' ? start.scn : start.timeMs)) return;
+    if (start.reason === 'DEFINITION') throw this.flashbackFailure(ORACLE_ERRORS.ORA_01466, offset);
+    const { usn } = transactionXid(this.txn.activeTxId);
+    throw oracleFailure(ORACLE_ERRORS.ORA_01555, String(usn), `_SYSSMU${usn}$`);
+  }
+
+  private snapshotMoment(schema: string, table: string,
+    { kind, expr }: NonNullable<import('../engine/parser/ASTNode').TableRef['asOf']>, offset: number | undefined): (commit: HistoryMoment) => boolean {
+    const value = this.evaluateExpression(expr, [], []);
+    const moment = kind === 'SCN' ? this.snapshotScn(value, offset) : this.snapshotInstant(value, offset);
+    if (kind === 'TIMESTAMP' && moment < MAINTAINED_ACCOUNTS_CREATED_19C.getTime()) throw this.flashbackFailure(ORACLE_ERRORS.ORA_08180, offset);
+    this.requireKeptHistory(schema, table, moment, kind, offset);
+    return commit => (kind === 'SCN' ? commit.scn : commit.timeMs) > moment;
+  }
+
+  private flashbackRowsAt(schema: string, table: string,
+    asOf: NonNullable<import('../engine/parser/ASTNode').TableRef['asOf']>, offset?: number): StorageRow[] {
+    const isLater = this.snapshotMoment(schema, table, asOf, offset);
+    numberRows(this.requireTableMeta(schema, table), this.storage.getRows(schema, table));
+    const rows = this.storage.committedRows(schema, table);
+    restoreRows(rows, this.tableHistory.commitsNewestFirst(schema, table).filter(isLater).flatMap(commit => [...commit.changes].reverse()));
+    return rows;
+  }
+
+  private versionBound(kind: SnapshotKind, expr: Expression, offset: number | undefined): number {
+    if (expr.type === 'Identifier' && expr.table === undefined && (expr.name.toUpperCase() === 'MINVALUE' || expr.name.toUpperCase() === 'MAXVALUE')) {
+      throw this.positionedFailure(expr.position?.offset ?? 0, ORACLE_ERRORS.ORA_00904, expr.name.toUpperCase());
     }
-    if (ms < MAINTAINED_ACCOUNTS_CREATED_19C.getTime()) throw this.flashbackFailure(ORACLE_ERRORS.ORA_08180, offset);
-    if (ms < (this.catalog as OracleCatalog).objectTimesOf('TABLE', schema, table).lastDdl.getTime()) throw this.flashbackFailure(ORACLE_ERRORS.ORA_01466, offset);
-    return history.stateAtTime(schema, table, ms);
+    const value = this.evaluateExpression(expr, [], []) as CellValue;
+    if (value === null) throw this.flashbackFailure(ORACLE_ERRORS.ORA_30055, offset);
+    if (kind === 'TIMESTAMP') return this.snapshotInstant(value, offset);
+    if (Number.isNaN(Number(value))) throw this.flashbackFailure(ORACLE_ERRORS.ORA_01722, leadingOperandOffset(expr));
+    return this.snapshotScn(value, offset);
+  }
+
+  private rowVersionsOf(schema: string, table: string, ref: import('../engine/parser/ASTNode').TableRef, offset: number | undefined): RowVersion[] {
+    const { kind, low, high } = ref.versions!;
+    const upper = high === null ? Number.POSITIVE_INFINITY : this.versionBound(kind, high, offset);
+    const lower = low === null ? Number.NEGATIVE_INFINITY : this.versionBound(kind, low, offset);
+    if (upper < lower) throw this.flashbackFailure(ORACLE_ERRORS.ORA_30054, offset);
+    if (low !== null) this.requireKeptHistory(schema, table, lower, kind, leadingOperandOffset(low));
+    const isPastSnapshot = ref.asOf === undefined ? () => false : this.snapshotMoment(schema, table, ref.asOf, offset);
+    const momentOf = (commit: HistoryMoment): number => (kind === 'SCN' ? commit.scn : commit.timeMs);
+    numberRows(this.requireTableMeta(schema, table), this.storage.getRows(schema, table));
+    return rowVersionsBetween(
+      this.storage.committedRows(schema, table), this.tableHistory.commitsNewestFirst(schema, table),
+      commit => momentOf(commit) > upper || isPastSnapshot(commit), commit => momentOf(commit) >= lower);
   }
 
   private emptyTransactionTemporaryTables(): void {
@@ -2532,7 +2577,6 @@ export class OracleExecutor extends BaseExecutor {
   private commitActiveTransaction(): void {
     const violated = this.constraints.findDeferredViolation(c => c.deferrable === true);
     if (violated) {
-      this.flashbackCaptured.clear();
       this.readOnlyTransaction = false;
       this.declaredReadOnly = false;
       this.transactionDeclared = false;
@@ -2541,7 +2585,6 @@ export class OracleExecutor extends BaseExecutor {
       throw new OracleError(2091,
         `transaction rolled back\nORA-${String(violated.code).padStart(5, '0')}: ${violated.text}`);
     }
-    this.flashbackCaptured.clear();
     this.readOnlyTransaction = false;
     this.declaredReadOnly = false;
     this.transactionDeclared = false;
@@ -2563,7 +2606,6 @@ export class OracleExecutor extends BaseExecutor {
       this.publishUndoMeasure();
       return emptyResult('Rollback complete.');
     }
-    this.flashbackCaptured.clear();
     this.readOnlyTransaction = false;
     this.declaredReadOnly = false;
     this.transactionDeclared = false;
@@ -3262,7 +3304,7 @@ export class OracleExecutor extends BaseExecutor {
     where: Expression,
     loadedRows: StorageRow[],
   ): StorageRow[] | null {
-    if (ref.type !== 'TableRef' || ref.dbLink || ref.asOf || ref.partition || ref.partitionFor || ref.subpartition) return null;
+    if (ref.type !== 'TableRef' || ref.dbLink || ref.asOf || ref.versions || ref.partition || ref.partitionFor || ref.subpartition) return null;
     const schema = this.resolveSchema(ref.schema);
     const tableName = ref.name.toUpperCase();
     if (!this.storage.tableExists(schema, tableName)) return null;
@@ -3708,6 +3750,8 @@ export class OracleExecutor extends BaseExecutor {
     this.commandHost?.reloadExternalTable(schema, tableName, this.context.currentUser);
 
     const relation = this.requireRelationAccess(ref, schema, tableName, 'SELECT');
+    const nameOffset = ref.position === undefined ? undefined : ref.position.offset + (ref.schema ? ref.schema.length + 1 : 0);
+    if (ref.versions !== undefined && relation.kind !== 'table' && tableName !== 'DUAL') throw this.flashbackFailure(ORACLE_ERRORS.ORA_30051, nameOffset);
     if (relation.kind === 'view') return this.loadView(relation.view, alias || tableName);
     if (relation.kind === 'catalog') {
       const catalogResult = relation.result;
@@ -3725,9 +3769,9 @@ export class OracleExecutor extends BaseExecutor {
     const meta = relation.meta;
     this.requireTablespaceOnline(schema, tableName);
     let storageRows = this.txn.visibleRows(schema, tableName) ?? this.storage.getRows(schema, tableName);
-    if (ref.asOf) {
-      storageRows = this.flashbackRowsAt(schema, tableName, ref.asOf, ref.position === undefined ? undefined : ref.position.offset + (ref.schema ? ref.schema.length + 1 : 0)) ?? storageRows;
-    }
+    const versions = ref.versions === undefined ? null : this.rowVersionsOf(schema, tableName, ref, nameOffset);
+    if (versions !== null) storageRows = versions.map(version => version.row);
+    else if (ref.asOf) storageRows = this.flashbackRowsAt(schema, tableName, ref.asOf, nameOffset);
     const partitionMatcher = this.partitions.targetMatcher(meta, ref.partition, ref.partitionFor, ref.subpartition);
     if (partitionMatcher !== null) storageRows = storageRows.filter(partitionMatcher);
     if (ref.sample) storageRows = this.sampleRows(storageRows, ref.sample);
@@ -3744,9 +3788,9 @@ export class OracleExecutor extends BaseExecutor {
       _qualifiedNames: [c.name, `${prefix}.${c.name}`],
     } as unknown as StorageColMeta & { _qualifiedNames: string[] }));
 
-    const pseudoColumn = (name: string, type: string): void => {
+    const pseudoColumn = (name: string, type: string, length?: number): void => {
       columns.push({
-        name, dataType: parseOracleType(type), ordinalPosition: columns.length, invisible: true,
+        name, dataType: parseOracleType(type, length), ordinalPosition: columns.length, invisible: true,
         _qualifiedNames: [name, `${prefix}.${name}`],
       } as unknown as StorageColMeta);
     };
@@ -3760,6 +3804,12 @@ export class OracleExecutor extends BaseExecutor {
       const scn = this.instance.lastChangeScn(schema, tableName);
       pseudoColumn('ORA_ROWSCN', 'NUMBER');
       shown = shown.map(row => [...row, scn] as StorageRow);
+    }
+    if (versions !== null) {
+      const versionOf = new Map(versions.map(version => [version.row, version]));
+      const pseudoCells = storageRows.map(row => this.versionPseudoCells(versionOf.get(row)!));
+      for (const [name, type, length] of VERSION_PSEUDO_COLUMNS) pseudoColumn(name, type, length);
+      shown = shown.map((row, index) => [...row, ...pseudoCells[index]] as StorageRow);
     }
     return { rows: shown, columns };
   }
@@ -3786,6 +3836,12 @@ export class OracleExecutor extends BaseExecutor {
     const meta = this.requireTableMeta(schema, name);
     this.privileges.requireObjectAccess(schema, name, operation);
     return { kind: 'table', meta };
+  }
+
+  private versionPseudoCells({ start, end, operation }: RowVersion): CellValue[] {
+    const instantOf = (commit: HistoryMoment | null): CellValue => (commit === null ? null
+      : wallTimestampOf(this.instance.timeOfScn(commit.scn) ?? commit.timeMs, this.serverZone()));
+    return [start?.scn ?? null, instantOf(start), end?.scn ?? null, instantOf(end), start === null ? null : rawCell(start.transactionId), operation];
   }
 
   private rowidWanted = false;
@@ -6333,7 +6389,6 @@ export class OracleExecutor extends BaseExecutor {
     this.requireTableWritable(tableMeta);
     this.requireTablespaceWritable(schema, tableName);
     this.rejectRepeatedTargets(stmt.columnTargets);
-    this.captureFlashbackImage(schema, tableName);
     this.targetPrivileges(() => {
       this.privileges.requireObjectAccess(schema, tableName, 'INSERT');
       this.privileges.requireColumnAccess(schema, tableName, 'INSERT', stmt.columns ?? tableMeta.columns.map(c => c.name));
@@ -6620,7 +6675,6 @@ export class OracleExecutor extends BaseExecutor {
     const tableMeta = this.requireTableMeta(schema, tableName);
     this.requireTableWritable(tableMeta);
     this.requireTablespaceWritable(schema, tableName);
-    this.captureFlashbackImage(schema, tableName);
     this.targetPrivileges(() => {
       this.privileges.requireObjectAccess(schema, tableName, 'UPDATE');
       if (stmt.where !== undefined) this.privileges.requireObjectAccess(schema, tableName, 'SELECT');
@@ -6759,7 +6813,7 @@ export class OracleExecutor extends BaseExecutor {
     this.requireTableWritable(tableMeta);
     this.requireTablespaceWritable(schema, tableName);
     this.requireUsableUniqueIndexes(schema, tableName);
-    this.captureFlashbackImage(schema, tableName);
+    numberRows(tableMeta, this.storage.getRows(schema, tableName));
     this.targetPrivileges(() => {
       this.privileges.requireObjectAccess(schema, tableName, 'DELETE');
       if (stmt.where !== undefined) this.privileges.requireObjectAccess(schema, tableName, 'SELECT');
@@ -7664,6 +7718,7 @@ export class OracleExecutor extends BaseExecutor {
           ...(col.invisible ? { invisible: true } : {}),
           ...(col.virtual ? { virtual: { expr: col.virtual.expr, text: col.virtual.text } } : {}),
         });
+        this.tableHistory.widen(schema, tableName, defaultVal ?? null);
         if (col.virtual) {
           const added = this.requireTableMeta(schema, tableName);
           const at = added.columns.length - 1;

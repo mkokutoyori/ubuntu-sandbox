@@ -6413,6 +6413,11 @@ export abstract class LinuxMachine extends EndHost
     return session !== undefined && !session.disposed ? this.sessionSwap.withinSync(session, read, { capture: false }) : read();
   }
 
+  oracleClientEnvironment(session?: LinuxShellSession): Readonly<Record<string, string>> {
+    const read = (): Readonly<Record<string, string>> => this.executor.oracleClientEnvironment();
+    return session !== undefined && !session.disposed ? this.sessionSwap.withinSync(session, read) : read();
+  }
+
   launchOracleProgram(program: string, assignments: Readonly<Record<string, string>>, session?: LinuxShellSession): OracleProgramLaunch | null {
     const prepare = (): OracleProgramLaunch | null => this.executor.prepareOracleProgram(program, { ...this.executor.commandEnvironment(), ...assignments });
     return session !== undefined && !session.disposed ? this.sessionSwap.withinSync(session, prepare) : prepare();
