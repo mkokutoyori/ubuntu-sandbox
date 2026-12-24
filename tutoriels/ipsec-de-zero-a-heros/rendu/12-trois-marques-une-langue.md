@@ -214,7 +214,7 @@ Interface: GigabitEthernet0/0/0
     Flow destination  : 10.10.0.0/255.255.255.0 0/0
 
     [Outbound ESP SAs]
-      SPI: 40932411 (0x270943b)
+      SPI: 470482110 (0x1c0afcbe)
       Proposal: ESP-ENCRYPT-AES-256 SHA2-256-128
       SA remaining key duration (kilobytes/sec): 1843199/3560
       Outpacket count       : 6
@@ -225,7 +225,7 @@ Interface: GigabitEthernet0/0/0
       UDP encapsulation used for NAT traversal: N
 
     [Inbound ESP SAs]
-      SPI: 517878437 (0x1ede32a5)
+      SPI: 1401342970 (0x5386cbfa)
       Proposal: ESP-ENCRYPT-AES-256 SHA2-256-128
       SA remaining key duration (kilobytes/sec): 1843199/3560
       Inpacket count        : 5
@@ -244,7 +244,7 @@ La ligne `Sequence number : 20` et l'`Acl group : 3001` vous disent quelle ligne
 
 ```fortios
 FGT-TREVAL # diagnose vpn tunnel list name VPN-ANCELIN
-name=VPN-ANCELIN ver=2 serial=2 203.0.113.2:0->203.0.113.14:0
+name=VPN-ANCELIN ver=2 serial=3 203.0.113.2:0->203.0.113.14:0
 bound_if=wan1 lgwy=static/1 tun=intf mode=auto/1 encap=none/yes
 proxyid_num=1 child_num=1 refcnt=1 ilast=60 olast=60
 stat: rxp=6 txp=5 rxb=393 txb=579

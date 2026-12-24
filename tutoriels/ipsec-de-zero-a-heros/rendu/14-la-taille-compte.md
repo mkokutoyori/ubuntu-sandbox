@@ -10,7 +10,7 @@ Sur un lien Ethernet, un paquet IP fait au plus 1 500 octets. C'est la **MTU** (
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w taille.pcap esp &
-[1] 86
+[1] 94
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -33,8 +33,8 @@ root@ecoute:~# 2 packets captured
 0 packets dropped by kernel
 tcpdump -n -v -c 1 -r taille.pcap
 reading from file taille.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-09:10:17.011505 IP (tos 0x0, ttl 62, id 44931, offset 0, flags [DF], proto ESP (50), length 156)
-    203.0.113.14 > 203.0.113.10: ESP(spi=0x7ee960db,seq=0x4), length 136
+10:16:30.117123 IP (tos 0x0, ttl 62, id 44931, offset 0, flags [DF], proto ESP (50), length 156)
+    203.0.113.14 > 203.0.113.10: ESP(spi=0x0ea9a6b4,seq=0x4), length 136
 [1]+  Done                    tcpdump -i eth0 -n -w taille.pcap esp
 ```
 
@@ -139,7 +139,7 @@ Essayons avec un vrai fichier. Sur le serveur de Tréval, un catalogue de 20 000
 ```console
 root@srv-erp:~# head -c 20000 /dev/zero | tr '\0' 'b' > /var/www/site/catalogue.txt
 root@srv-erp:~# ls -l /var/www/site/catalogue.txt
--rw-r--r-- 1 root root 20000 Dec 28 09:12 /var/www/site/catalogue.txt
+-rw-r--r-- 1 root root 20000 Dec 28 10:18 /var/www/site/catalogue.txt
 ```
 
 ```powershell
@@ -189,7 +189,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#interface GigabitEthernet0/1
 R-KERMARIC(config-if)#ip tcp adjust-mss 1360
 R-KERMARIC(config-if)#end
-*Dec 28 09:13:42.112: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 10:19:55.318: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -205,7 +205,7 @@ Le maximum théorique serait 1 438 − 40 = 1 398. On prend de la marge pour les
 
 ```console
 root@srv-erp:~# tcpdump -i eth0 -n -c 2 -w syn.pcap tcp port 80 &
-[1] 87
+[1] 97
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -220,8 +220,8 @@ root@srv-erp:~# 2 packets captured
 0 packets dropped by kernel
 tcpdump -n -r syn.pcap
 reading from file syn.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-09:14:22.113013 IP 10.20.0.10.49156 > 10.10.0.20.80: Flags [S], seq 660455672, win 65535, options [mss 1360,sackOK,TS val 6262100 ecr 0,nop,wscale 7], length 0
-09:14:22.113013 IP 10.10.0.20.80 > 10.20.0.10.49156: Flags [S.], seq 4075947814, ack 660455673, win 65535, options [mss 1460,sackOK,TS val 6262100 ecr 6262100,nop,wscale 7], length 0
+10:20:35.318844 IP 10.20.0.10.49156 > 10.10.0.20.80: Flags [S], seq 1888409526, win 65535, options [mss 1360,sackOK,TS val 10232300 ecr 0,nop,wscale 7], length 0
+10:20:35.318844 IP 10.10.0.20.80 > 10.20.0.10.49156: Flags [S.], seq 1526843086, ack 1888409527, win 65535, options [mss 1460,sackOK,TS val 10232300 ecr 10232300,nop,wscale 7], length 0
 [1]+  Done                    tcpdump -i eth0 -n -c 2 -w syn.pcap tcp port 80
 ```
 

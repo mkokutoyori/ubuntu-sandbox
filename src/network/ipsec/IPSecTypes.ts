@@ -71,6 +71,7 @@ export interface ISAKMPPolicy {
   auth: string;        // 'pre-share', 'rsa-sig'
   group: number;       // DH group number
   lifetime: number;    // seconds (default 86400)
+  prf?: string;
 }
 
 export interface TransformSet {
@@ -318,6 +319,8 @@ export interface IkeOfferMessage {
   lifetimeSec: number;
   lifetimeKB: number;
   ipsecSpiIn: number;
+  rekeyedSpi?: number;
+  additionalChild?: boolean;
   natTHint: boolean;
   authMode?: 'psk' | 'x509' | 'rsa-encr' | 'eap';
   rsaNonce?: string;
@@ -550,6 +553,7 @@ export interface SATrafficSelector {
   srcPort: number;
   /** Destination port (0 = any) */
   dstPort: number;
+  furtherPairs?: readonly SATrafficSelector[];
 }
 
 // ─── Cryptographic Key Material (RFC 4301 §4.4.2 fields #7-9) ────────
@@ -657,6 +661,7 @@ export interface IPSec_SA {
    * algorithms. No real crypto operations are performed.
    */
   cryptoKeys: SACryptoKeys;
+  inboundKeys: SACryptoKeys;
 
   // ── Field #10: Lifetime (RFC 4301 §4.4.2) ──
   created: number;

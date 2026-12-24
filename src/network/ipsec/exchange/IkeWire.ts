@@ -1,7 +1,8 @@
 import { hexToBytes, sha256, utf8ToBytes } from '@/crypto';
 import { ipv4ToBytes, u16, u32 } from '@/network/core/WireBytes';
 import { UDP_PORT_IKE, UDP_PORT_IKE_NAT_T } from '@/network/core/types';
-import type { IkePolicyProposal, IkeV2ProposalWire, IsakmpDeleteMessage, IsakmpDpdMessage } from '../IPSecTypes';
+import type { IkePolicyProposal, IkeV2ProposalWire, IsakmpDeleteMessage, IsakmpDpdMessage, SATrafficSelector } from '../IPSecTypes';
+import { selectorPairs } from '../SelectorPairs';
 import { UNSET_SPI, isIkeDatagram, isIkeExchange, type IkeDatagram, type IkeExchangeKind, type IkeExchangeMessage, type IkeHeader } from './IkeExchange';
 
 const HEADER_BYTES = 28;
@@ -183,6 +184,13 @@ function childProposalLength(message: IkeExchangeMessage): number {
 
 const CERTIFICATE_FIXED_BYTES = 640;
 
+function trafficSelectorsLength(message: IkeExchangeMessage): number {
+  const selector = message.offer?.trafficSelectors ?? message.accept?.narrowedSelectors;
+  const pairs = selector === undefined ? [] : selectorPairs(selector);
+  const distinct = (side: (pair: SATrafficSelector) => string): number => Math.max(1, new Set(pairs.map(side)).size);
+  return 16 + 16 * (distinct((pair) => `${pair.srcAddress}/${pair.srcWildcard}`) + distinct((pair) => `${pair.dstAddress}/${pair.dstWildcard}`));
+}
+
 function certificateLength(message: IkeExchangeMessage): number {
   const payload = message.offer?.certPayload ?? message.accept?.certPayload ?? message.certPayload;
   if (payload === undefined) return 0;
@@ -207,10 +215,10 @@ function encryptedShape(message: IkeExchangeMessage): { first: number; length: n
       if (message.eap !== undefined) return { first: V2.eap, length: message.eap.length / 2 + 4 + certificate };
       const first = message.header.fromInitiator ? V2.idi : V2.idr;
       const auth = message.offer?.authMode === 'eap' ? 0 : 40;
-      return { first, length: 12 + auth + certificate + childProposalLength(message) + 48 };
+      return { first, length: 12 + auth + certificate + childProposalLength(message) + trafficSelectorsLength(message) };
     }
     case 'create-child-sa':
-      return { first: V2.sa, length: childProposalLength(message) + 36 + keyLength + (message.rekeyIke === true ? 0 : 48) };
+      return { first: V2.sa, length: childProposalLength(message) + 36 + keyLength + (message.rekeyIke === true ? 0 : trafficSelectorsLength(message)) };
     default:
       return { first: v1 ? V1.hash : 0, length: v1 ? 36 + 16 : 0 };
   }

@@ -73,6 +73,19 @@ export interface ColumnMeta {
   invisible?: boolean;
   virtual?: { expr: object; text: string };
   lobStorage?: import('../parser/ASTNode').LobStorageOptions;
+  encryption?: ColumnEncryption;
+}
+
+export interface ColumnEncryption {
+  readonly algorithm: string;
+  readonly salt: boolean;
+  readonly integrity: string;
+}
+
+export interface EncryptionKeyRecord {
+  readonly algorithm: string;
+  readonly masterKeyId: string;
+  readonly wrapped: string;
 }
 
 export interface ConstraintMeta {
@@ -158,6 +171,7 @@ export interface TableMeta {
   organizationIndex?: boolean;
   indexOrganization?: import('../parser/ASTNode').IndexOrganizationOptions;
   readOnly?: boolean;
+  encryptionKey?: EncryptionKeyRecord;
   rowCount: number;
   peakRowCount?: number;
   segmentCreated?: boolean;

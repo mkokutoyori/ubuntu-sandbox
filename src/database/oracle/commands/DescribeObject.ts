@@ -165,6 +165,7 @@ export function describedColumnsTable(cols: ReadonlyArray<DescribedColumn>, line
       typeStr += col.scale === 0 ? '(38)' : `(38,${col.scale})`;
     }
     if (col.type === 'UROWID' && (col.precision === undefined || col.precision === 4000)) typeStr = 'ROWID';
+    if (col.encrypted === true) typeStr += ' ENCRYPT';
     const prefix = numbered ? `${String(lineNumber).padStart(5)}      ` : ' ';
     const typeLines = Array.from({ length: Math.max(1, Math.ceil(typeStr.length / typeWidth)) }, (_, i) => typeStr.slice(i * typeWidth, (i + 1) * typeWidth));
     output.push(`${prefix}${padToWidth(col.name, shownNameWidth + 1)}${padToWidth(nullable, 9)}${typeLines[0]}`);

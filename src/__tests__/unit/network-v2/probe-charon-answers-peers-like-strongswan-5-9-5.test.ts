@@ -12,9 +12,13 @@
  * plugins/kernel_netlink/kernel_netlink_ipsec.c (priorites, drapeaux, modeles), attributes/mem_pool.c,
  * plugins/stroke/stroke_list.c, certificate_printer.c.
  *
- * Discrimination (sources de mandeng d97b61ad4, avant le repondeur) : les 18 cas tombent, tous montent un tunnel entre
+ * Discrimination (sources de mandeng d97b61ad4, avant le repondeur) : les 20 cas tombent, tous montent un tunnel entre
  * deux passerelles strongSwan, ce qu'aucune ne savait accepter. Les temoins sont internes a chaque cas : la
  * cle juste monte la ou la fausse est refusee, le mode principal la ou l'agressif est refuse.
+ * « each direction has its own ... keys » : mesure a part, sources au commit b06d0c6a8, les 2 cas tombent (une
+ * seule cle pour les deux sens ; RFC 2409 5.5 : le KEYMAT depend du SPI, RFC 7296 2.17 : un jeu par sens).
+ * « IKEv2 lists of subnets » et « a second ipsec up » : sources au commit 712f79523, les 3 cas tombent (premiere paire
+ * seule, seconde CHILD_SA a la place de la premiere).
  * « a child deleted by the peer » publie lui-meme les deux evenements du moteur dans l'ordre d'un pair
  * IKEv1 (un DELETE par CHILD_SA, puis celui de l'IKE_SA) : c'est le contrat entre le moteur et charon.
  */
@@ -71,7 +75,7 @@ describe('charon answers a peer', () => {
     const status = await on(lab.eastGateway, 'sudo ipsec statusall');
     expect(status).toMatch(/site\[1\]: IKEv2 SPIs: [0-9a-f]{16}_i [0-9a-f]{16}_r\*, pre-shared key reauthentication in/);
     expect(status).toMatch(/site\{1\}: {2}INSTALLED, TUNNEL, reqid 1, ESP SPIs: [0-9a-f]{8}_i [0-9a-f]{8}_o/);
-    expect(status).toMatch(/MODP_2048, 252 bytes_i \(3 pkts, \ds ago\), 252 bytes_o \(3 pkts, \ds ago\), rekeying in/);
+    expect(status).toMatch(/AES_CBC_256\/HMAC_SHA2_256_128, 252 bytes_i \(3 pkts, \ds ago\), 252 bytes_o \(3 pkts, \ds ago\), rekeying in/);
     expect(await on(lab.eastGateway, 'ip route show table 220')).toContain('10.1.0.0/24 via 198.51.100.1 dev eth0 proto static src 10.2.0.1');
   });
 
@@ -98,6 +102,20 @@ describe('charon answers a peer', () => {
     expect(await on(lab.westGateway, 'sudo ip xfrm state')).toBe('');
     expect(await on(lab.westGateway, 'sudo ip xfrm policy list nosock')).toBe('');
     expect(await on(lab.eastGateway, 'sudo ip xfrm state')).toBe('');
+  });
+
+  it.each(['ikev1', 'ikev2'])('%s: each direction has its own encryption and integrity keys, the same ones on both gateways', async (version) => {
+    const between = (ends: Readonly<Record<string, string>>): string[] => conn('site', ends, [`keyexchange=${version}`, 'authby=secret', ...SUITE, 'auto=add']);
+    await strongswan(lab.eastGateway, between(EAST), [SECRET]);
+    await strongswan(lab.westGateway, between(WEST), [SECRET]);
+    await on(lab.westGateway, 'sudo ipsec up site');
+    const keys = async (gateway: LinuxServer) => [...(await on(gateway, 'sudo ip xfrm state'))
+      .matchAll(/^src (\S+) dst .*\n\tproto esp spi (\S+) .*\n.*\n\tauth-trunc \S+ (\S+) 128\n\tenc \S+ (\S+)$/gm)].map(match => match.slice(1)).sort();
+    const west = await keys(lab.westGateway);
+    expect(west.map(([source]) => source)).toEqual(['198.51.100.1', '198.51.100.2']);
+    expect(await keys(lab.eastGateway)).toEqual(west);
+    expect(new Set(west.flatMap(([, , integrity, encryption]) => [integrity, encryption])).size).toBe(4);
+    expect(await on(lab.west, 'ping -c 1 10.2.0.10')).toContain('1 received');
   });
 
   it('a transit packet that meets a trap raises the tunnel, only the first packet is lost', async () => {
@@ -200,6 +218,21 @@ describe('the life of a tunnel', () => {
 });
 
 describe('renewals inside the IKE_SA', () => {
+  it.each([
+    ['its selectors', { leftsubnet: '10.77.0.0/24' }, 'esp=aes256-sha256-modp2048!', 'TS_UNACCEPTABLE', '[IKE] traffic selectors 10.2.0.0/24 === 10.77.0.0/24 unacceptable'],
+    ['its suite', {}, 'esp=aes128-sha256-modp2048!', 'NO_PROPOSAL_CHOSEN', '[IKE] no acceptable proposal found'],
+  ])('a child refused for %s leaves the IKE_SA up on both sides', async (_what, ends, esp, notify, cause) => {
+    await strongswan(lab.eastGateway, site(EAST, 'auto=add'), [SECRET]);
+    await strongswan(lab.westGateway, conn('site', { ...WEST, ...ends }, ['keyexchange=ikev2', 'authby=secret', SUITE[0], esp, 'auto=add']), [SECRET]);
+    expect((await on(lab.westGateway, 'sudo ipsec up site')).split('\n').slice(-3)).toEqual([
+      `received ${notify} notify, no CHILD_SA built`, 'failed to establish CHILD_SA, keeping IKE_SA', "establishing connection 'site' failed",
+    ]);
+    expect((await charonLog(lab.eastGateway)).slice(-2)).toEqual([cause, '[IKE] failed to establish CHILD_SA, keeping IKE_SA']);
+    for (const gateway of [lab.westGateway, lab.eastGateway]) {
+      expect(await on(gateway, 'sudo ipsec status')).toMatch(/\(1 up, 0 connecting\):\n +site\[1\]: ESTABLISHED [^\n]*$/);
+    }
+  });
+
   it('a rekeyed child keeps its IKE_SA, each side writes the lines of child_rekey.c and child_delete.c', async () => {
     await strongswan(lab.eastGateway, site(EAST, 'auto=add'), [SECRET]);
     await strongswan(lab.westGateway, site(WEST, 'auto=start'), [SECRET]);
@@ -286,6 +319,46 @@ describe('several connections and public keys', () => {
     expect(await on(lab.eastGateway, 'sudo ipsec status')).not.toContain('atelier{2}');
     expect(await on(lab.west, 'ping -c 1 10.2.0.10')).toContain('1 received');
     expect(await on(lab.westGateway, 'sudo ipsec down atelier')).toBe('');
+  });
+
+  it('IKEv2 lists of subnets are one child with one policy per pair, narrowed to what the responder accepts', async () => {
+    await type(lab.eastGateway, ['sudo ip addr add 10.3.0.1/24 dev eth1']);
+    await type(lab.east, ['sudo ip addr add 10.3.0.10/24 dev eth0']);
+    await strongswan(lab.eastGateway, site({ ...EAST, leftsubnet: '10.2.0.0/24,10.3.0.0/24' }, 'auto=add'), [SECRET]);
+    await strongswan(lab.westGateway, site({ ...WEST, rightsubnet: '10.2.0.0/24,10.3.0.0/24,10.4.0.0/24' }, 'auto=route'), [SECRET]);
+    expect(await on(lab.westGateway, 'sudo ipsec status')).toContain('site{1}:   10.1.0.0/24 === 10.2.0.0/24 10.3.0.0/24 10.4.0.0/24');
+    expect(await on(lab.west, 'ping -c 3 10.3.0.10')).toContain('2 received');
+    expect(await on(lab.west, 'ping -c 1 10.2.0.10')).toContain('1 received');
+    const status = await on(lab.eastGateway, 'sudo ipsec statusall');
+    expect(status).toContain('child:  10.2.0.0/24 10.3.0.0/24 === 10.1.0.0/24 TUNNEL');
+    expect(status.match(/INSTALLED, TUNNEL/g)).toHaveLength(1);
+    expect(status).toContain('site{1}:   10.2.0.0/24 10.3.0.0/24 === 10.1.0.0/24');
+    expect((await on(lab.eastGateway, 'sudo ip xfrm policy list nosock dir out')).match(/^src .*$/gm)?.map(line => line.trim()).sort())
+      .toEqual(['src 10.2.0.0/24 dst 10.1.0.0/24', 'src 10.3.0.0/24 dst 10.1.0.0/24']);
+    clock.advance(3_300_000);
+    expect(await on(lab.eastGateway, 'sudo ipsec status')).toMatch(/site\{2\}: {3}10\.2\.0\.0\/24 10\.3\.0\.0\/24 === 10\.1\.0\.0\/24$/);
+    expect(await on(lab.west, 'ping -c 1 10.3.0.10')).toContain('1 received');
+    await on(lab.westGateway, 'sudo ipsec down site');
+    expect(await on(lab.eastGateway, 'sudo ip xfrm policy list nosock')).toBe('');
+    expect(await on(lab.eastGateway, 'ip route show table 220')).toBe('');
+  });
+
+  it.each(['ikev1', 'ikev2'])('%s: a second ipsec up adds a child beside the first, the newest carries the traffic', async (version) => {
+    const plain = (ends: Readonly<Record<string, string>>): string[] => conn('site', ends, [`keyexchange=${version}`, 'authby=secret', ...SUITE, 'auto=add']);
+    await strongswan(lab.eastGateway, plain(EAST), [SECRET]);
+    await strongswan(lab.westGateway, plain(WEST), [SECRET]);
+    await on(lab.westGateway, 'sudo ipsec up site');
+    expect(await on(lab.westGateway, 'sudo ipsec up site')).toMatch(/CHILD_SA site\{2\} established/);
+    await on(lab.west, 'ping -c 1 10.2.0.10');
+    const carried = async (gateway: LinuxServer) => [...(await on(gateway, 'sudo ipsec statusall')).matchAll(/site\{(\d)\}: .* (\d+) bytes_i.*? (\d+) bytes_o/g)].map(([, ...rest]) => rest.join(' '));
+    for (const gateway of [lab.westGateway, lab.eastGateway]) expect(await carried(gateway)).toEqual(['1 0 0', '2 84 84']);
+    await on(lab.westGateway, 'sudo ipsec down site{2}');
+    expect(await on(lab.west, 'ping -c 1 10.2.0.10')).toContain('1 received');
+    for (const gateway of [lab.westGateway, lab.eastGateway]) expect(await carried(gateway)).toEqual(['1 84 84']);
+    await on(lab.westGateway, 'sudo ipsec up site');
+    clock.advance(3_300_000);
+    for (const gateway of [lab.westGateway, lab.eastGateway]) expect(await carried(gateway)).toHaveLength(2);
+    expect(await on(lab.east, 'ping -c 1 10.1.0.10')).toContain('1 received');
   });
 
   it('two connections with their own suites stay up together', async () => {

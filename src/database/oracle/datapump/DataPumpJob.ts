@@ -10,6 +10,7 @@ import {
   DataPumpEngine, admittedBy, decodeCell, inTransferOrder, isSelectedPartition, partitioningOf, tableDataObjects,
   type DataPumpDump, type DumpTableEntry, type TableDataObject, type TableExistsAction, type TransferFilters,
 } from './DataPumpEngine';
+import { DEFAULT_DUMP_ALGORITHM, leavesEncryptedRowsClear, openDump, sealDump, type DumpEncryption, type EncryptionMode, type EncryptionScope } from './DumpSealing';
 import { schemaInstantiation } from './DataPumpImport';
 import { parseObjectFilters, parseTableQuery, splitOutsideQuotes } from './DataPumpFilters';
 import { isAffirmative, type DataPumpTool } from './DataPumpParameters';
@@ -222,6 +223,7 @@ class DataPumpJob {
     const unknownSchema = mode === 'SCHEMA' ? schemas.find(schema => !this.db.catalog.userExists(schema)) : undefined;
     if (unknownSchema !== undefined) refuse(ORACLE_ERRORS.ORA_39001, oracleError(ORACLE_ERRORS.ORA_39170, unknownSchema));
     const filters = this.filters(mode);
+    const encryption = this.encryption();
     const dumpPaths = estimateOnly ? [] : this.createDumpFiles();
 
     const job = this.jobName(`SYS_EXPORT_${mode}`);
@@ -233,7 +235,14 @@ class DataPumpJob {
 
     this.lines.push(...paths.map(path => `Processing object type ${qualifiedPath(mode, path)}`));
     const data = inTransferOrder(dump.tables.filter(entry => entry.definition?.paths.includes('TABLE/TABLE_DATA'))).flatMap(entry => tableDataObjects(entry).filter(part => isSelectedPartition(entry, part.partition)));
-    this.lines.push(...data.map(object => transferLine('exported', object)));
+    const unread = new Map(dump.tables.flatMap(entry => { const lines = this.undecipherable(entry); return lines === null ? [] : [[`${entry.schema}.${entry.name}`, lines] as const]; }));
+    for (const object of data) {
+      const lines = unread.get(`${object.schema}.${object.table}`);
+      if (lines !== undefined) this.errors++;
+      this.lines.push(...(lines === undefined ? [transferLine('exported', object)] : [oracleError(ORACLE_ERRORS.ORA_31693, dataObjectName(object)), ...lines, '']));
+    }
+    for (const entry of dump.tables) if (unread.has(`${entry.schema}.${entry.name}`)) entry.rows = [];
+    if (leavesEncryptedRowsClear(encryption.scope) && data.some(({ schema, table }) => this.db.storage.encryptsRowsOf(schema, table))) this.lines.push(ORACLE_ERRORS.ORA_39173);
     this.reportMissingTables(dump, selections);
     if (paths.length === 0) {
       this.errors++;
@@ -241,9 +250,54 @@ class DataPumpJob {
       for (const path of dumpPaths) this.db.instance.removeDeviceFile(path);
       return this.complete(job);
     }
-    DataPumpEngine.split(dump, dumpPaths.length).forEach((part, index) => this.db.instance.writeDeviceFile(dumpPaths[index], JSON.stringify(part), DUMP_FILE_MODE));
+    DataPumpEngine.split(dump, dumpPaths.length).forEach((part, index) => this.db.instance.writeDeviceFile(dumpPaths[index], JSON.stringify(sealDump(part, encryption, this.db.instance.keystore)), DUMP_FILE_MODE));
     this.lines.push(`Master table "${this.user}"."${job}" successfully loaded/unloaded`, SUCCESS_RULE, `Dump file set for ${this.user}.${job} is:`, ...dumpPaths.map(path => `  ${path}`));
     return this.complete(job);
+  }
+
+  private undecipherable(entry: DumpTableEntry): string[] | null {
+    const { storage, instance: { keystore } } = this.db;
+    const tablespaceKey = storage.tablespaceKeyOf(entry.schema, entry.name);
+    if (tablespaceKey !== undefined && keystore.masterKey(tablespaceKey.masterKeyId) === null) return [ORACLE_ERRORS.ORA_02354, this.closedKeystoreError()];
+    const columnKey = storage.getTableMeta(entry.schema, entry.name)?.encryptionKey;
+    return columnKey !== undefined && keystore.masterKey(columnKey.masterKeyId) === null ? [ORACLE_ERRORS.ORA_29913_POPULATE, this.closedKeystoreError()] : null;
+  }
+
+  private closedKeystoreError(): string {
+    return this.db.instance.keystore.isOpen() ? ORACLE_ERRORS.ORA_28374 : ORACLE_ERRORS.ORA_28365;
+  }
+
+  private encryption(): DumpEncryption {
+    const password = this.encryptionPassword();
+    const written = this.value('ENCRYPTION')?.toUpperCase() as EncryptionScope | undefined;
+    const mode = this.value('ENCRYPTION_MODE')?.toUpperCase() as EncryptionMode | undefined;
+    const incompatible = (first: string, second: string): never => refuse(ORACLE_ERRORS.ORA_39002, oracleError(ORACLE_ERRORS.ORA_39050, first, second), '');
+    if (password !== null && written === 'NONE') incompatible('ENCRYPTION', 'ENCRYPTION_PASSWORD');
+    if (password === null && (written ?? 'NONE') === 'NONE') {
+      for (const keyword of ['ENCRYPTION_MODE', 'ENCRYPTION_ALGORITHM']) if (this.value(keyword) !== undefined) incompatible('ENCRYPTION', keyword);
+    }
+    if (password !== null && mode === 'TRANSPARENT') incompatible('ENCRYPTION_MODE', 'ENCRYPTION_PASSWORD');
+    const scope = written ?? (password === null ? 'NONE' : 'ALL');
+    if (password === null && (mode === 'DUAL' || mode === 'PASSWORD' || scope === 'ENCRYPTED_COLUMNS_ONLY')) refuse(ORACLE_ERRORS.ORA_39002, ORACLE_ERRORS.ORA_39174, '');
+    const { keystore } = this.db.instance;
+    const masterKeyId = scope === 'NONE' || mode === 'PASSWORD' ? null : keystore.activeKeyId();
+    if (scope !== 'NONE' && masterKeyId === null && (password === null || mode === 'DUAL')) {
+      refuse(ORACLE_ERRORS.ORA_39002, ORACLE_ERRORS.ORA_39188, keystore.isOpen() ? ORACLE_ERRORS.ORA_28361 : ORACLE_ERRORS.ORA_28365, '');
+    }
+    return { scope, algorithm: (this.value('ENCRYPTION_ALGORITHM') ?? DEFAULT_DUMP_ALGORITHM).toUpperCase(), password, masterKeyId };
+  }
+
+  private encryptionPassword(): string | null {
+    const password = this.value('ENCRYPTION_PASSWORD');
+    if (password === undefined && this.flag('ENCRYPTION_PWD_PROMPT')) refuse(ORACLE_ERRORS.ORA_39002, ORACLE_ERRORS.ORA_39174, '');
+    return password?.replace(/^"(.*)"$/s, '$1') ?? null;
+  }
+
+  private deciphered(dump: DataPumpDump): DataPumpDump {
+    const opened = openDump(dump, this.encryptionPassword(), this.db.instance.keystore);
+    if (opened.ok === true) return opened.dump;
+    if (opened.reason === 'NO_MASTER_KEY') return refuse(ORACLE_ERRORS.ORA_39002, ORACLE_ERRORS.ORA_39189, this.closedKeystoreError(), '');
+    return refuse(ORACLE_ERRORS.ORA_39002, opened.reason === 'PASSWORD_WRONG' ? ORACLE_ERRORS.ORA_39176 : ORACLE_ERRORS.ORA_39174, '');
   }
 
   private audit(action: string, textParameters: string, metadataOnly: boolean): void {
@@ -368,8 +422,9 @@ class DataPumpJob {
     return DataPumpEngine.merge(paths.map(path => {
       const content = this.db.instance.readDeviceFile(path);
       if (content === null) return refuse(...prefix, oracleError(ORACLE_ERRORS.ORA_31640, path), ORACLE_ERRORS.ORA_27037, ...missingFileOsLines(7), '');
-      return DataPumpEngine.parse(content)
-        ?? refuse(...prefix, oracleError(ORACLE_ERRORS.ORA_31619, path), ORACLE_ERRORS.ORA_27072, ...osErrorLines('ENOENT', 4), osAdditionalInformation(1), osAdditionalInformation(8), '');
+      const parsed = DataPumpEngine.parse(content);
+      return parsed !== null ? this.deciphered(parsed)
+        : refuse(...prefix, oracleError(ORACLE_ERRORS.ORA_31619, path), ORACLE_ERRORS.ORA_27072, ...osErrorLines('ENOENT', 4), osAdditionalInformation(1), osAdditionalInformation(8), '');
     }));
   }
 

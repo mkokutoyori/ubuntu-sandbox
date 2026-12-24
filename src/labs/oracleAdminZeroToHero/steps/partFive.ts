@@ -1,9 +1,12 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import { oracleStepBuilders } from '@/labs/tutorial/oracleSteps';
-import { HOSTS } from '../plan';
+import { HOSTS, HOTEL } from '../plan';
 
 const ORA = HOSTS.oracle.device;
-const { sql } = oracleStepBuilders(ORA);
+const { oracle, sql } = oracleStepBuilders(ORA);
+const WALLET = '/u01/app/oracle/admin/ORCL/wallet';
+const WALLET_COPY = '/home/oracle/coffre_copie';
+const DUMPS = '/u01/app/oracle/admin/ORCL/dpdump';
 const WIDE_PAGE = 'SET LINESIZE 100 PAGESIZE 50';
 const AS_KARIM = 'CONNECT karim/"Neige-Bleue-26"';
 const AS_LUCIE = 'CONNECT lucie/"Renne-Rouge-26"';
@@ -44,4 +47,28 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
   sql('ch33-copier', `GRANT CREATE TABLE TO lucie;\n${AS_LUCIE}\nCREATE TABLE copie AS SELECT nom, carte FROM hotel.clients;\nCONNECT / as sysdba\nREVOKE CREATE TABLE FROM lucie;`, [/ORA-28081: Insufficient privileges - the command references a redacted object\./, /^Revoke succeeded\.$/m]),
   sql('ch33-vues', "SET LINESIZE 100\nCOLUMN object_name FORMAT a10\nCOLUMN policy_name FORMAT a16\nCOLUMN enable FORMAT a7\nSELECT object_name, policy_name, enable FROM redaction_policies;\nCOLUMN column_name FORMAT a10\nCOLUMN function_type FORMAT a18\nCOLUMN function_parameters FORMAT a52\nSELECT column_name, function_type, function_parameters FROM redaction_columns ORDER BY 1;\nCOLUMN policy_expression_name FORMAT a22\nCOLUMN expression FORMAT a56\nSELECT policy_expression_name, column_name, expression FROM redaction_expressions;", [/^CLIENTS\s+CARTES_MASQUEES\s+YES/m, /^CARTE\s+PARTIAL REDACTION/m, /^SAUF_RECEPTION\s+COURRIEL/m]),
   sql('ch33-exo', `BEGIN\n  DBMS_REDACT.ADD_POLICY(\n    object_schema => 'HOTEL',\n    object_name   => 'FACTURES',\n    policy_name   => 'MONTANTS',\n    column_name   => 'MONTANT',\n    function_type => DBMS_REDACT.FULL,\n    expression    => 'SYS_CONTEXT(''SYS_SESSION_ROLES'', ''CLOTURE'') = ''FALSE''');\nEND;\n/\n${AS_LUCIE}\nSELECT facture_id, montant FROM hotel.factures WHERE facture_id <= 3;\nSELECT SUM(montant) FROM hotel.factures;\nSET ROLE comptabilite, cloture IDENTIFIED BY "Bilan-Annuel-26";\nSELECT facture_id, montant FROM hotel.factures WHERE facture_id <= 3;\nSELECT SUM(montant) FROM hotel.factures;\nCONNECT / as sysdba\nEXEC DBMS_REDACT.DROP_POLICY('HOTEL', 'FACTURES', 'MONTANTS')`, [/^\s+2\s+0$/m, /^\s+2\s+184$/m, /^Role set\.$/m]),
+
+  oracle('ch34-voler', ORA, `sqlplus -s / as sysdba <<'FIN'\nALTER SYSTEM CHECKPOINT;\nFIN\nstrings ${HOTEL.datafile} | grep -o '4970-[0-9-]*' | sort -u`, [/^4970-1012-3456-7890$/m]),
+  sql('ch34-etat', 'SET LINESIZE 100\nCOLUMN wrl_parameter FORMAT a36\nSELECT wrl_parameter, status, wallet_type FROM v$encryption_wallet;', [/^\/u01\/app\/oracle\/admin\/ORCL\/wallet\s+NOT_AVAILABLE\s+UNKNOWN$/m]),
+  oracle('ch34-dossier', ORA, `mkdir -p ${WALLET}\nchmod 700 ${WALLET}\nls -ld ${WALLET}`, [/^drwx------ .* oracle oinstall/m]),
+  sql('ch34-creer', `ADMINISTER KEY MANAGEMENT CREATE KEYSTORE\n  '${WALLET}'\n  IDENTIFIED BY "Marmotte-Blindee-26";\nADMINISTER KEY MANAGEMENT SET KEYSTORE OPEN\n  IDENTIFIED BY "Marmotte-Blindee-26";\nSELECT status, wallet_type FROM v$encryption_wallet;`, [/^keystore altered\.$/m, /^OPEN_NO_MASTER_KEY\s+PASSWORD$/m]),
+  sql('ch34-cle', `ADMINISTER KEY MANAGEMENT SET KEY\n  USING TAG 'premiere cle'\n  IDENTIFIED BY "Marmotte-Blindee-26"\n  WITH BACKUP USING 'avant_premiere';\nSELECT status, wallet_type FROM v$encryption_wallet;`, [/^keystore altered\.$/m, /^OPEN\s+PASSWORD$/m]),
+  oracle('ch34-fichiers', ORA, `ls -l ${WALLET}`, [/^-rw------- .* ewallet\.p12$/m, /_avant_premiere\.p12$/m]),
+  sql('ch34-chiffrer', "ALTER TABLESPACE hotel_data ENCRYPTION ONLINE USING 'AES256' ENCRYPT;\nCOLUMN name FORMAT a12\nSELECT t.name, e.encryptionalg, e.key_version, e.status\nFROM v$encrypted_tablespaces e JOIN v$tablespace t ON t.ts# = e.ts#;", [/^Tablespace altered\.$/m, /^HOTEL_DATA\s+AES256\s+1\s+NORMAL$/m]),
+  oracle('ch34-revoler', ORA, `strings ${HOTEL.datafile} | grep -c 4970`, [/^0$/m]),
+  sql('ch34-transparent', `${AS_ODILE}\nSELECT nom, carte FROM hotel.clients WHERE client_id <= 2;`, [/^Anne Dupin\s+4970-1012-3456-7890$/m]),
+  sql('ch34-redemarrer', 'SHUTDOWN IMMEDIATE\nSTARTUP\nSELECT status, wallet_type FROM v$encryption_wallet;\nSELECT nom FROM hotel.clients;', [/^CLOSED\s+UNKNOWN$/m, /ORA-28365: wallet is not open/]),
+  oracle('ch34-karim-dehors', ORA, "sqlplus -L -s 'karim/\"Neige-Bleue-26\"' <<'FIN'\nSELECT nom FROM hotel.clients_reception;\nFIN", [/ORA-04088: error during execution of trigger 'SYS\.A_LA_CONNEXION'/, /ORA-28365: wallet is not open/]),
+  sql('ch34-ouvrir', `ADMINISTER KEY MANAGEMENT SET KEYSTORE OPEN\n  IDENTIFIED BY "Marmotte-Blindee-26";\n${AS_KARIM}\nSELECT nom FROM hotel.clients_reception WHERE client_id = 1;`, [/^Anne Dupin$/m]),
+  sql('ch34-auto', `ADMINISTER KEY MANAGEMENT CREATE AUTO_LOGIN KEYSTORE\n  FROM KEYSTORE '${WALLET}'\n  IDENTIFIED BY "Marmotte-Blindee-26";\nSHUTDOWN IMMEDIATE\nSTARTUP\nSELECT status, wallet_type FROM v$encryption_wallet;\nSELECT nom FROM hotel.clients WHERE client_id = 1;`, [/^OPEN\s+AUTOLOGIN$/m, /^Anne Dupin$/m]),
+  oracle('ch34-copie-dossier', ORA, `mkdir -p ${WALLET_COPY}\nchmod 700 ${WALLET_COPY}\nls -ld ${WALLET_COPY}`, [/^drwx------ .* oracle oinstall/m]),
+  sql('ch34-copie', `ADMINISTER KEY MANAGEMENT BACKUP KEYSTORE USING 'coffre_fort'\n  FORCE KEYSTORE IDENTIFIED BY "Marmotte-Blindee-26"\n  TO '${WALLET_COPY}';`, [/^keystore altered\.$/m]),
+  oracle('ch34-perdre', ORA, `mkdir /tmp/perdu\nmv ${WALLET}/* /tmp/perdu\nls -l ${WALLET}`, [/^total 0$/m]),
+  sql('ch34-perdu', 'SHUTDOWN IMMEDIATE\nSTARTUP\nSELECT status FROM v$encryption_wallet;\nSELECT nom FROM hotel.clients;\nADMINISTER KEY MANAGEMENT SET KEYSTORE OPEN\n  IDENTIFIED BY "Marmotte-Blindee-26";', [/^NOT_AVAILABLE$/m, /ORA-28365: wallet is not open/, /ORA-28367: wallet does not exist/]),
+  oracle('ch34-retrouver', ORA, `cp ${WALLET_COPY}/ewallet_*_coffre_fort.p12 ${WALLET}/ewallet.p12\nls ${WALLET}`, [/^ewallet\.p12$/m]),
+  sql('ch34-revenir', `ADMINISTER KEY MANAGEMENT SET KEYSTORE OPEN\n  IDENTIFIED BY "Marmotte-Blindee-26";\nSELECT nom FROM hotel.clients WHERE client_id = 1;\nADMINISTER KEY MANAGEMENT CREATE AUTO_LOGIN KEYSTORE\n  FROM KEYSTORE '${WALLET}'\n  IDENTIFIED BY "Marmotte-Blindee-26";`, [/^Anne Dupin$/m]),
+  oracle('ch34-rman', ORA, "rman target / <<'FIN'\nBACKUP TABLESPACE hotel_data FORMAT '/tmp/hotel_data.bkp';\nFIN\nstrings /tmp/hotel_data.bkp | grep -c 4970", [/Finished backup at/, /^0$/m]),
+  oracle('ch34-datapump', ORA, `expdp \\"/ as sysdba\\" tables=hotel.clients dumpfile=clients.dmp nologfile=y\nstrings ${DUMPS}/clients.dmp | grep -o '4970-[0-9-]*' | head -2`, [/ORA-39173: Encrypted data has been stored unencrypted in dump file set\./, /^4970-1012-3456-7890$/m]),
+  oracle('ch34-datapump-chiffre', ORA, `expdp \\"/ as sysdba\\" tables=hotel.clients dumpfile=clients2.dmp nologfile=y encryption_password=Edelweiss-26\nstrings ${DUMPS}/clients2.dmp | grep -c 4970\nrm ${DUMPS}/clients.dmp`, [/successfully completed/, /^0$/m]),
+  sql('ch34-exo', `ADMINISTER KEY MANAGEMENT SET KEY\n  USING TAG 'cle 2027'\n  FORCE KEYSTORE\n  IDENTIFIED BY "Marmotte-Blindee-26"\n  WITH BACKUP USING 'avant_2027';\nCOLUMN tag FORMAT a14\nCOLUMN creator FORMAT a8\nSELECT tag, creator, backed_up FROM v$encryption_keys ORDER BY creation_time;\nSELECT nom FROM hotel.clients WHERE client_id = 1;`, [/^premiere cle\s+SYS\s+YES$/m, /^cle 2027\s+SYS\s+NO$/m, /^Anne Dupin$/m]),
 ];

@@ -14,7 +14,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto map MOULINS 10 ipsec-isakmp
 R-KERMARIC(config-crypto-map)#set security-association lifetime seconds 600
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 08:39:58.708: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:39:58.808: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
@@ -43,7 +43,7 @@ Une seconde après la naissance :
 ```ios
 R-KERMARIC#show crypto ipsec sa peer 203.0.113.14 | include outbound spi|remaining|encaps
     #pkts encaps: 2, #pkts encrypt: 2, #pkts digest: 2
-     current outbound spi: 0x9DF8375B(2650290011)
+     current outbound spi: 0x467C9978(1182570872)
         sa timing: remaining key lifetime (k/sec): (1843199/599)
         sa timing: remaining key lifetime (k/sec): (1843199/599)
 ```
@@ -53,7 +53,7 @@ R-KERMARIC#show crypto ipsec sa peer 203.0.113.14 | include outbound spi|remaini
 ```ios
 R-KERMARIC#show crypto ipsec sa peer 203.0.113.14 | include outbound spi|remaining|encaps
     #pkts encaps: 2, #pkts encrypt: 2, #pkts digest: 2
-     current outbound spi: 0x9DF8375B(2650290011)
+     current outbound spi: 0x467C9978(1182570872)
         sa timing: remaining key lifetime (k/sec): (1843199/9)
         sa timing: remaining key lifetime (k/sec): (1843199/9)
 ```
@@ -63,7 +63,7 @@ Le même SPI, et **neuf secondes** à vivre. Encore vingt secondes :
 ```ios
 R-KERMARIC#show crypto ipsec sa peer 203.0.113.14 | include outbound spi|remaining|encaps
     #pkts encaps: 0, #pkts encrypt: 0, #pkts digest: 0
-     current outbound spi: 0xA1463523(2705732899)
+     current outbound spi: 0x127CF9CE(310180302)
         sa timing: remaining key lifetime (k/sec): (1843200/590)
         sa timing: remaining key lifetime (k/sec): (1843200/590)
 ```
@@ -91,17 +91,17 @@ root@ecoute:~# 20 packets captured
 0 packets dropped by kernel
 tcpdump -n -r vie.pcap | tail -n 11
 reading from file vie.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:40:38.608900 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x9df8375b,seq=0x1), length 104
-08:40:38.608906 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x0c56137e,seq=0x1), length 104
-08:40:38.608913 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x9df8375b,seq=0x2), length 104
-08:40:38.608919 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x0c56137e,seq=0x2), length 104
+08:40:38.808900 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x467c9978,seq=0x1), length 104
+08:40:38.808907 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xf762bf1b,seq=0x1), length 104
+08:40:38.808913 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x467c9978,seq=0x2), length 104
+08:40:38.808919 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xf762bf1b,seq=0x2), length 104
 08:50:39.609126 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
-08:50:39.609141 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R oakley-quick[E]
+08:50:39.609142 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R oakley-quick[E]
 08:50:39.609149 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
-08:51:09.809154 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xa1463523,seq=0x1), length 104
-08:51:09.809160 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x033f4d78,seq=0x1), length 104
-08:51:09.809166 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xa1463523,seq=0x2), length 104
-08:51:09.809173 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x033f4d78,seq=0x2), length 104
+08:51:09.859154 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x127cf9ce,seq=0x1), length 104
+08:51:09.859160 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xd15be8a4,seq=0x1), length 104
+08:51:09.859167 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x127cf9ce,seq=0x2), length 104
+08:51:09.859173 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xd15be8a4,seq=0x2), length 104
 [1]+  Done                    tcpdump -i eth0 -n -w vie.pcap host 203.0.113.14
 ```
 
@@ -135,7 +135,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto map MOULINS 10 ipsec-isakmp
 R-KERMARIC(config-crypto-map)#no set security-association lifetime seconds
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 08:51:49.809: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:51:49.859: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
@@ -238,7 +238,7 @@ R-KERMARIC#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto isakmp keepalive 10 3 periodic
 R-KERMARIC(config)#end
-*Dec 28 08:55:25.909: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:55:26.009: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -340,16 +340,16 @@ reading from file mort.pcap, link-type EN10MB (Ethernet), snapshot length 262144
 08:56:52.609689 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
 08:56:55.609695 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
 08:56:58.609701 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
-08:57:01.609706 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
-08:59:05.909754 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
-08:59:05.909760 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
-08:59:05.909772 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
-08:59:05.909785 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
-08:59:05.909792 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident[E]
-08:59:05.909796 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident[E]
-08:59:05.909809 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
-08:59:05.909825 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R oakley-quick[E]
-08:59:05.909832 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
+08:57:01.609707 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
+08:59:06.009754 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+08:59:06.009760 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
+08:59:06.009772 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+08:59:06.009785 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
+08:59:06.009792 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident[E]
+08:59:06.009796 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident[E]
+08:59:06.009809 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
+08:59:06.009825 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R oakley-quick[E]
+08:59:06.009832 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
 08:59:16.609862 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
 08:59:16.609868 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R inf[E]
 [1]+  Done                    tcpdump -i eth0 -n -w mort.pcap udp port 500 and host 203.0.113.14
@@ -395,14 +395,14 @@ root@ecoute:~# 8 packets captured
 0 packets dropped by kernel
 tcpdump -n -r adieu.pcap
 reading from file adieu.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:59:47.009928 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[I]
-08:59:47.009937 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[R]
-08:59:47.009946 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[I]
-08:59:47.009954 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[R]
-08:59:48.009977 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa inf2
-08:59:48.009981 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa inf2[IR]
-08:59:48.009990 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  inf2
-08:59:48.009995 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  inf2[IR]
+08:59:47.109928 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[I]
+08:59:47.109937 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[R]
+08:59:47.109946 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[I]
+08:59:47.109954 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[R]
+08:59:48.109977 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa inf2
+08:59:48.109981 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa inf2[IR]
+08:59:48.109991 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  inf2
+08:59:48.109995 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  inf2[IR]
 [1]+  Done                    tcpdump -i eth0 -n -w adieu.pcap udp port 500 and host 203.0.113.2
 ```
 

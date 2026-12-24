@@ -3,12 +3,19 @@ import type { PkiPrivateKey, PkiPublicKey } from '../pki/PkiKeyPair';
 import { PkiKeyPair } from '../pki/PkiKeyPair';
 import { generateSelfSignedCertificate } from '../pki/SelfSignedCertificate';
 import { certToPem, pemToCert, privateKeyToPem, pemToPrivateKey, publicKeyToPem, pemToPublicKey } from '../pki/pem';
+import { isSealedWallet, openWalletText, sealWalletText } from './WalletSeal';
 import { sha256Hex } from '@/crypto/hash/sha256';
 
 export const WALLET_FILE = 'ewallet.p12';
 export const AUTO_LOGIN_FILE = 'cwallet.sso';
 
+export interface WalletSecret {
+  readonly alias: string;
+  readonly value: string;
+}
+
 interface WalletRecord {
+  readonly secrets?: readonly WalletSecret[];
   readonly format: 'oracle-wallet-pkcs12';
   readonly passwordDigest: string | null;
   readonly userCertificates: ReadonlyArray<{ readonly certificate: string; readonly privateKey: string }>;
@@ -17,6 +24,7 @@ interface WalletRecord {
 }
 
 export interface Wallet {
+  readonly secrets: readonly WalletSecret[];
   readonly passwordDigest: string | null;
   readonly userCertificates: ReadonlyArray<{ readonly certificate: X509Certificate; readonly privateKey: PkiPrivateKey }>;
   readonly trustedCertificates: readonly X509Certificate[];
@@ -31,7 +39,7 @@ export interface WalletFiles {
 function digest(password: string): string { return sha256Hex(password); }
 
 export function emptyWallet(password: string | null): Wallet {
-  return { passwordDigest: password === null ? null : digest(password), userCertificates: [], trustedCertificates: [], requests: [] };
+  return { passwordDigest: password === null ? null : digest(password), userCertificates: [], trustedCertificates: [], requests: [], secrets: [] };
 }
 
 export function passwordMatches(wallet: Wallet, password: string | null): boolean {
@@ -80,9 +88,22 @@ export function certificateByDn(wallet: Wallet, dn: string): X509Certificate | u
     .find((certificate) => certificate.subject.replace(/\s+/g, '').toLowerCase() === wanted);
 }
 
+export function withSecret(wallet: Wallet, alias: string, value: string): Wallet {
+  return { ...wallet, secrets: [...wallet.secrets.filter((secret) => secret.alias !== alias), { alias, value }] };
+}
+
+export function secretOf(wallet: Wallet, alias: string): string | undefined {
+  return wallet.secrets.find((secret) => secret.alias === alias)?.value;
+}
+
+export function sealWallet(wallet: Wallet, password: string | null, bytes: number): string {
+  return sealWalletText(serializeWallet(wallet), password, bytes);
+}
+
 export function serializeWallet(wallet: Wallet): string {
   const record: WalletRecord = {
     format: 'oracle-wallet-pkcs12',
+    ...(wallet.secrets.length === 0 ? {} : { secrets: wallet.secrets }),
     passwordDigest: wallet.passwordDigest,
     userCertificates: wallet.userCertificates.map((entry) => ({ certificate: certToPem(entry.certificate), privateKey: privateKeyToPem(entry.privateKey) })),
     trustedCertificates: wallet.trustedCertificates.map(certToPem),
@@ -91,7 +112,8 @@ export function serializeWallet(wallet: Wallet): string {
   return JSON.stringify(record);
 }
 
-export function parseWallet(text: string | null): Wallet | null {
+export function parseWallet(written: string | null, password: string | null = null): Wallet | null {
+  const text = written !== null && isSealedWallet(written) ? openWalletText(written, password) : written;
   if (text === null) return null;
   try {
     const record = JSON.parse(text) as WalletRecord;
@@ -107,6 +129,7 @@ export function parseWallet(text: string | null): Wallet | null {
       userCertificates: users as Wallet['userCertificates'],
       trustedCertificates: trusted as X509Certificate[],
       requests: requests as Wallet['requests'],
+      secrets: record.secrets ?? [],
     };
   } catch { return null; }
 }

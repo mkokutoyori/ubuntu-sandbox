@@ -5,20 +5,24 @@ import type {
 import { renderProposal } from '../../../vpn/IpsecProposals';
 
 export function renderVpnTunnelList(
-  tunnels: IpsecTunnelTable, now: number, host: Pick<IkeGatewayView, 'localGatewayOf'>, only?: string,
+  tunnels: IpsecTunnelTable, now: number, host: Pick<IkeGatewayView, 'localGatewayOf' | 'selectorIsUp'>, only?: string,
 ): string {
   const all = tunnels.all().filter(tunnel => only === undefined || tunnel.name === only);
   if (all.length === 0) return '';
 
-  const blocks = all.map(tunnel => renderTunnel(tunnels, tunnel, now, host.localGatewayOf(tunnel.name)));
+  const blocks = all.map(tunnel => renderTunnel(tunnels, tunnel, now, host));
   return blocks.join('\n------------------------------------------------------\n');
 }
 
-export function renderVpnTunnelSummary(tunnels: IpsecTunnelTable): string {
+function liveSelectors(tunnels: IpsecTunnelTable, tunnel: Phase1Tunnel, host: Pick<IkeGatewayView, 'selectorIsUp'>): number {
+  return tunnels.selectorsOf(tunnel.name).filter(selector => host.selectorIsUp(selector, tunnel)).length;
+}
+
+export function renderVpnTunnelSummary(tunnels: IpsecTunnelTable, host: Pick<IkeGatewayView, 'selectorIsUp'>): string {
   const lines = tunnels.all().map(tunnel => {
     const state = tunnels.stateOf(tunnel.name);
     const selectors = tunnels.selectorsOf(tunnel.name);
-    const up = state?.status === 'up' ? selectors.length : 0;
+    const up = liveSelectors(tunnels, tunnel, host);
     const counters = state?.counters;
 
     return `'${tunnel.name}' ${tunnel.remoteGateway}:0  `
@@ -30,7 +34,7 @@ export function renderVpnTunnelSummary(tunnels: IpsecTunnelTable): string {
 }
 
 function renderTunnel(
-  tunnels: IpsecTunnelTable, tunnel: Phase1Tunnel, now: number, local: string,
+  tunnels: IpsecTunnelTable, tunnel: Phase1Tunnel, now: number, host: Pick<IkeGatewayView, 'localGatewayOf' | 'selectorIsUp'>,
 ): string {
   const state = tunnels.stateOf(tunnel.name);
   const selectors = tunnels.selectorsOf(tunnel.name);
@@ -38,7 +42,7 @@ function renderTunnel(
 
   const lines: string[] = [
     `name=${tunnel.name} ver=${tunnel.ikeVersion} serial=${serial} `
-    + `${local}:0->${tunnel.remoteGateway}:0`,
+    + `${host.localGatewayOf(tunnel.name)}:0->${tunnel.remoteGateway}:0`,
     `bound_if=${tunnel.boundInterface} lgwy=static/1 tun=intf mode=auto/1 encap=none/yes`,
     `proxyid_num=${selectors.length} child_num=${selectors.length} refcnt=1 ilast=`
     + `${sinceSeconds(state?.lastInboundAt, now)} olast=`
@@ -54,25 +58,25 @@ function renderTunnel(
   ];
 
   for (const selector of selectors) {
-    lines.push(...renderSelector(selector, tunnel, state?.status ?? 'down'));
+    lines.push(...renderSelector(selector, host.selectorIsUp(selector, tunnel)));
   }
 
   return lines.join('\n');
 }
 
 function renderSelector(
-  selector: Phase2Tunnel, tunnel: Phase1Tunnel, status: string,
+  selector: Phase2Tunnel, up: boolean,
 ): string[] {
   const proposals = selector.proposals.map(renderProposal).join('/') || 'aes256-sha256';
 
   return [
-    `proxyid=${selector.name} proto=0 sa=${status === 'up' ? 1 : 0} `
+    `proxyid=${selector.name} proto=0 sa=${up ? 1 : 0} `
     + `ref=1 serial=1${selector.autoNegotiate ? ' auto-negotiate' : ''}`,
     `  src: 0:${selector.sourceSubnet}/${selector.sourceMask}:0`,
     `  dst: 0:${selector.destinationSubnet}/${selector.destinationMask}:0`,
-    `  ${status === 'up' ? 'SA:' : 'SA: no security association'} `
+    `  ${up ? 'SA:' : 'SA: no security association'} `
     + `life=${selector.keyLifeSeconds} pfs=${selector.pfs ? 'enabled' : 'disabled'} `
-    + `dh=${selector.dhGroups.join(',') || tunnel.dhGroups.join(',')} enc=${proposals}`,
+    + `dh=${selector.pfs ? selector.dhGroups.join(',') : 0} enc=${proposals}`,
   ];
 }
 
@@ -85,6 +89,7 @@ export interface IkeGatewayView {
   interfaceIndex(name: string): number;
   ikeGatewaysOf(tunnel: string): readonly GatewaySecurityAssociation[];
   localGatewayOf(tunnel: string): string;
+  selectorIsUp(selector: Phase2Tunnel, tunnel: Phase1Tunnel): boolean;
   getModeCfgPool(): {
     assignmentOf(tunnel: string, peer: string): {
       address: string; netmask: string; user?: string;
@@ -138,7 +143,7 @@ export function renderIkeGatewayList(
       return host.ikeGatewaysOf(tunnel.name).map((gateway, index) =>
         renderDialupGateway(tunnel, gateway, index, selectors.length, now, host));
     }
-    const up = state?.status === 'up' ? selectors.length : 0;
+    const up = liveSelectors(tunnels, tunnel, host);
 
     const lines = [
       `vd: root/0`,

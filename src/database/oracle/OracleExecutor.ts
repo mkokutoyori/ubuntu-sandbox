@@ -14,6 +14,7 @@ import type { OracleNetTraffic } from '@/network/oracle-net/wire/OracleNetCall';
 import { transactionXid } from './views/v_transaction';
 import { jsonPathMatches, parseJson, type JsonValue } from './functions/jsonPath';
 import { corruptBlockFailure, datafileFailure, invalidNumber, lostDatafileFailure, missingRelation, oracleFailure } from './OracleFailure';
+import { DEFAULT_COLUMN_ALGORITHM, knownTdeAlgorithm } from './security/TdeCipher';
 import { rolesEnabledFor } from './security/enabledRoles';
 import { SESSION_ROLES_NAMESPACE } from './security/redactionExpression';
 import { BUILT_IN_CONTEXT_NAMESPACE } from './security/ApplicationContexts';
@@ -69,6 +70,7 @@ import type { Statement, SelectStatement, InsertStatement, UpdateStatement, Dele
   StarExpr, IsNullExpr, BetweenExpr, InExpr, TupleExpr, TableReference, LikeExpr, CaseExpr, SelectItem, SubqueryExpr,
   OrderByItem,
   CreateSynonymStatement, DropSynonymStatement, AlterSequenceStatement, AlterIndexStatement,
+  ColumnEncryptionClause, EncryptionAlgorithmName,
 } from '../engine/parser/ASTNode';
 import type { OracleStorage } from './OracleStorage';
 import type { OracleCatalog } from './OracleCatalog';
@@ -79,7 +81,7 @@ import { columnReferencesOf, columnsReferencedBy } from './security/SelectColumn
 import { indexOwnerOf, indexedTableSchemaOf, SequenceExhausted } from '../engine/storage/BaseStorage';
 import { createSequenceMeta, alterSequenceMeta, discardSequenceCache, restartSequence } from './sequences/SequenceRules';
 import { lobViolationOf } from './executor/LobRestrictions';
-import { type CellValue, type StorageRow, type ColumnMeta as StorageColMeta, type ConstraintMeta, type IndexMeta, type PartitionMeta, type TableMeta, type TriggerMeta } from '../engine/storage/BaseStorage';
+import { type CellValue, type StorageRow, type ColumnEncryption, type EncryptionKeyRecord, type ColumnMeta as StorageColMeta, type ConstraintMeta, type IndexMeta, type PartitionMeta, type TableMeta, type TriggerMeta } from '../engine/storage/BaseStorage';
 import { isCharacterType } from '../engine/catalog/DataType';
 import type { ColumnDataType } from '../engine/catalog/DataType';
 import { parseOracleType } from '../engine/catalog/DataType';
@@ -630,9 +632,10 @@ export class OracleExecutor extends BaseExecutor {
           nonJournalises.set(where.ts!, (nonJournalises.get(where.ts!) ?? 0) + 1);
         }
         this.tableHistory.record({ scn, timeMs: hostNowMs(), transactionId: rawTransactionId(txId), changes });
-        instance.appendRedo(journalises, scn);
+        const redo = storage.redoImagesOf(journalises);
+        instance.appendRedo(journalises, scn, redo);
         this.noteCommittedRedo(changes.length, journalises, scn);
-        if (instance.commitRedoSynchronously(journalises.map((change) => ({ ...change, scn })), scn) === 'ABORTED') {
+        if (instance.commitRedoSynchronously(redo.map((change) => ({ ...change, scn })), scn) === 'ABORTED') {
           throw oracleFailure(ORACLE_ERRORS.ORA_03113);
         }
         for (const [ts, blocs] of nonJournalises) {
@@ -3744,8 +3747,8 @@ export class OracleExecutor extends BaseExecutor {
     for (const ref of refs) {
       const { schema, name: tableName } = this.resolveTableTarget(ref.schema, ref.name);
       const granted = this.privileges.columnRestriction(schema, tableName, 'SELECT');
-      if (granted === null && !this.hasColumnScopedPolicy(schema, tableName)) continue;
       const meta = this.storage.getTableMeta(schema, tableName);
+      if (granted === null && !this.hasColumnScopedPolicy(schema, tableName) && meta?.encryptionKey === undefined) continue;
       if (!meta) continue;
 
       usage ??= collectSelectColumnUsage(stmt);
@@ -4010,6 +4013,7 @@ export class OracleExecutor extends BaseExecutor {
 
     const meta = relation.meta;
     this.requireTablespaceOnline(schema, tableName);
+    this.requireDecipherableColumns(meta, this.selectColumnScope.get(ref) ?? null);
     let storageRows = this.txn.visibleRows(schema, tableName) ?? this.storage.getRows(schema, tableName);
     const versions = ref.versions === undefined ? null : this.rowVersionsOf(schema, tableName, ref, nameOffset);
     if (versions !== null) storageRows = versions.map(version => version.row);
@@ -6382,7 +6386,37 @@ export class OracleExecutor extends BaseExecutor {
     try { return run(); } finally { this.viewDmlOwner = previous; }
   }
 
+  private requireDecipherable(schema: string, tableName: string, offset?: number): void {
+    const key = this.storage.tablespaceKeyOf(schema, tableName);
+    if (key === undefined) return;
+    this.instance.keystore.requireKeyOf(key.masterKeyId, offset ?? this.offsetOfWord(tableName, 0) ?? 0);
+    this.storage.openPendingImages();
+  }
+
+  private requireDecipherableColumns(meta: TableMeta, touched: ReadonlySet<string> | null): void {
+    if (meta.encryptionKey === undefined) return;
+    if (!meta.columns.some(column => column.encryption !== undefined && (touched === null || touched.has(column.name.toUpperCase())))) return;
+    this.instance.keystore.requireKeyOf(meta.encryptionKey.masterKeyId, this.offsetOfWord(meta.name, 0) ?? 0);
+    this.storage.openPendingImages();
+  }
+
+  private columnEncryption(schema: string, table: { encryptionKey?: EncryptionKeyRecord }, clause: ColumnEncryptionClause, mismatchOffset = clause.algorithm?.offset): ColumnEncryption {
+    const algorithm = this.columnAlgorithm(clause.algorithm) ?? table.encryptionKey?.algorithm ?? DEFAULT_COLUMN_ALGORITHM;
+    if (schema === 'SYS') throw oracleFailure(ORACLE_ERRORS.ORA_28336);
+    if (table.encryptionKey !== undefined && table.encryptionKey.algorithm !== algorithm) throw this.positionedFailure(mismatchOffset, ORACLE_ERRORS.ORA_28340);
+    table.encryptionKey ??= this.storage.newDataKey(algorithm, this.instance.keystore.requireMasterKey(0));
+    return { algorithm, salt: clause.salt, integrity: clause.integrity };
+  }
+
+  private columnAlgorithm(written: EncryptionAlgorithmName | undefined): string | null {
+    if (written === undefined) return null;
+    const algorithm = knownTdeAlgorithm(written.name.replace(/^'|'$/g, ''));
+    if (algorithm === null) throw this.positionedFailure(written.offset, ORACLE_ERRORS.ORA_28339);
+    return algorithm;
+  }
+
   private requireTablespaceOnline(schema: string, tableName: string): void {
+    this.requireDecipherable(schema, tableName);
     const unavailable = this.storage.firstUnavailableDatafile(schema, tableName);
     if (unavailable !== null) throw datafileFailure(ORACLE_ERRORS.ORA_00376, unavailable, this.offsetOfWord(tableName, 0) ?? 0);
     this.requireDatafilePresent(schema, tableName, false);
@@ -6651,6 +6685,7 @@ export class OracleExecutor extends BaseExecutor {
     const tableMeta = this.requireTableMeta(schema, tableName);
     this.requireTableWritable(tableMeta);
     this.requireTablespaceWritable(schema, tableName);
+    this.requireDecipherableColumns(tableMeta, stmt.columns === undefined ? null : new Set(stmt.columns.map(name => name.toUpperCase())));
     this.rejectRepeatedTargets(stmt.columnTargets);
     this.targetPrivileges(() => {
       this.privileges.requireObjectAccess(schema, tableName, 'INSERT');
@@ -6957,6 +6992,7 @@ export class OracleExecutor extends BaseExecutor {
     const tableMeta = this.requireTableMeta(schema, tableName);
     this.requireTableWritable(tableMeta);
     this.requireTablespaceWritable(schema, tableName);
+    this.requireDecipherableColumns(tableMeta, new Set(stmt.assignments.map(assignment => assignment.column.toUpperCase())));
     this.targetPrivileges(() => {
       this.privileges.requireObjectAccess(schema, tableName, 'UPDATE');
       if (stmt.where !== undefined) this.privileges.requireObjectAccess(schema, tableName, 'SELECT');
@@ -7548,6 +7584,7 @@ export class OracleExecutor extends BaseExecutor {
       throw this.positionedFailure(close, ORACLE_ERRORS.ORA_30669);
     }
     const columns: StorageColMeta[] = [];
+    const tableKey: { encryptionKey?: EncryptionKeyRecord } = {};
     stmt.columns.forEach((col, i) => {
       this.requireNoVirtualReference(col.virtual, columns);
       const meta: StorageColMeta = {
@@ -7559,6 +7596,11 @@ export class OracleExecutor extends BaseExecutor {
       };
       if (col.defaultOnNull) meta.defaultOnNull = true;
       if (col.invisible) meta.invisible = true;
+      if (col.encryption) {
+        const keyed = col.constraints.some(constraint => constraint.constraintType === 'PRIMARY_KEY' || constraint.constraintType === 'UNIQUE');
+        if (keyed && col.encryption.salt) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_28341);
+        meta.encryption = this.columnEncryption(schema, tableKey, col.encryption);
+      }
       if (col.virtual) meta.virtual = { expr: col.virtual.expr, text: col.virtual.text };
       if (col.identity) {
         const seq = `ISEQ$$_${tableName}_${col.name.toUpperCase()}`;
@@ -7644,7 +7686,7 @@ export class OracleExecutor extends BaseExecutor {
     }
     this.storage.ensureSchema(schema);
     const newTable: TableMeta = {
-      schema, name: tableName, columns, constraints, ...this.tablePropertiesOf(stmt, schema),
+      schema, name: tableName, columns, constraints, ...this.tablePropertiesOf(stmt, schema), ...tableKey,
       segmentCreated: ORACLE_MAINTAINED_USERS.has(schema) || (stmt.segmentCreation !== undefined ? stmt.segmentCreation === 'IMMEDIATE' : this.instance.getAllParameters().get('deferred_segment_creation')?.toUpperCase() === 'FALSE'),
     };
     this.partitions.initialise(newTable);
@@ -7759,6 +7801,7 @@ export class OracleExecutor extends BaseExecutor {
       throw missingRelation();
     }
     if (this.catalog.getMaterializedView(schema, tableName)) this.refuse(ORACLE_ERRORS.ORA_12083, schema, tableName);
+    this.requireDecipherable(schema, tableName);
 
     // A parent referenced by enabled foreign keys needs CASCADE
     // CONSTRAINTS (ORA-02449); with it, the referencing FKs are dropped.
@@ -7852,6 +7895,7 @@ export class OracleExecutor extends BaseExecutor {
     this.privileges.requireTableOperation(schema, tableName, 'DROP ANY TABLE', []);
     this.requireTableMeta(schema, tableName);
     const truncated = this.truncationOrder(schema, tableName, stmt.cascade === true, stmt.nameOffset);
+    for (const table of truncated) this.requireDecipherable(schema, table);
     for (const table of truncated) this.storage.truncateTable(schema, table);
     return emptyResult('Table truncated.');
   }
@@ -7990,6 +8034,7 @@ export class OracleExecutor extends BaseExecutor {
     }
 
     if (stmt.actions.length === 0) throw new OracleError(2210, ORACLE_ERRORS.ORA_02210.replace(/^ORA-\d+: /, ''));
+    this.requireDecipherable(schema, tableName, 0);
     const altered = this.requireTableMeta(schema, tableName);
     if (altered.temporary === true && this.storage.getRows(schema, tableName).length > 0) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_14450);
     this.assertAlterColumnListsValid(stmt.actions, altered);
@@ -8033,6 +8078,7 @@ export class OracleExecutor extends BaseExecutor {
           defaultText: this.defaultTextOf(col),
           ...(col.defaultOnNull ? { defaultOnNull: true } : {}),
           ...(col.invisible ? { invisible: true } : {}),
+          ...(col.encryption ? { encryption: this.columnEncryption(schema, meta, col.encryption) } : {}),
           ...(col.virtual ? { virtual: { expr: col.virtual.expr, text: col.virtual.text } } : {}),
         });
         this.tableHistory.widen(schema, tableName, defaultVal ?? null);
@@ -8113,19 +8159,26 @@ export class OracleExecutor extends BaseExecutor {
         }
         this.addColumnConstraints(schema, tableName, col, true);
       } else if (action.action === 'ENCRYPT_COLUMN') {
-        const wallet = (this.catalog as OracleCatalog).getTdeWallet();
-        if (!wallet || wallet.status !== 'OPEN') throw new OracleError(28365, 'wallet is not open');
         const meta = this.requireTableMeta(schema, tableName);
         const col = meta.columns.find(c => c.name === action.columnName.toUpperCase());
         if (!col) throw new OracleError(904, `"${action.columnName.toUpperCase()}": invalid identifier`);
-        (this.catalog as OracleCatalog).setColumnEncryption(
-          schema, tableName, action.columnName,
-          (action.algorithm ?? 'AES192').toUpperCase().replace(/^'|'$/g, ''),
-          action.salt ?? true,
-          (action.integrity ?? 'SHA-1').toUpperCase().replace(/^'|'$/g, ''),
-        );
+        if (col.encryption !== undefined) throw this.positionedFailure(action.offset, ORACLE_ERRORS.ORA_28334);
+        if (action.encryption.salt && this.storage.getIndexes(schema, tableName).some(index => index.columns.includes(col.name))) throw this.positionedFailure(action.offset, ORACLE_ERRORS.ORA_28338);
+        const integrity = meta.columns.find(column => column.encryption !== undefined)?.encryption?.integrity;
+        col.encryption = { ...this.columnEncryption(schema, meta, action.encryption, action.offset), ...(integrity === undefined ? {} : { integrity }) };
       } else if (action.action === 'DECRYPT_COLUMN') {
-        (this.catalog as OracleCatalog).clearColumnEncryption(schema, tableName, action.columnName);
+        const meta = this.requireTableMeta(schema, tableName);
+        const col = meta.columns.find(c => c.name === action.columnName.toUpperCase());
+        if (col?.encryption === undefined) throw this.positionedFailure(action.offset, ORACLE_ERRORS.ORA_28333);
+        this.instance.keystore.requireKeyOf(meta.encryptionKey!.masterKeyId, 0);
+        delete col.encryption;
+        if (!meta.columns.some(column => column.encryption !== undefined)) delete meta.encryptionKey;
+      } else if (action.action === 'REKEY') {
+        const meta = this.requireTableMeta(schema, tableName);
+        if (meta.encryptionKey === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_28333);
+        const algorithm = this.columnAlgorithm(action.algorithm) ?? meta.encryptionKey.algorithm;
+        meta.encryptionKey = this.storage.newDataKey(algorithm, this.instance.keystore.requireMasterKey(0));
+        for (const column of meta.columns) if (column.encryption !== undefined) column.encryption = { ...column.encryption, algorithm };
       } else if (action.action === 'DROP_COLUMN') {
         if (schema === 'SYS' && this.requireTableMeta(schema, tableName).columns.some(column => column.name.toUpperCase() === action.columnName.toUpperCase())) this.refuse(ORACLE_ERRORS.ORA_12988);
         (this.catalog as OracleCatalog).invalidateDependentsOf(schema, tableName, action.columnName);
@@ -8200,6 +8253,8 @@ export class OracleExecutor extends BaseExecutor {
           throw new OracleError(959, `tablespace '${target}' does not exist`);
         }
         this.requireRoom(schema, target || this.storage.tablespaceOf(meta), this.spaceQuota.tableBlocks(meta), stmt.name);
+        const targetKey = this.storage.getTablespace(target)?.encryption?.key;
+        if (targetKey !== undefined) this.instance.keystore.requireKeyOf(targetKey.masterKeyId, 0);
         if (target) meta.tablespace = target;
         meta.segmentCreated = true;
         this.storage.lowerHighWaterMark(schema, tableName);
@@ -8727,6 +8782,11 @@ export class OracleExecutor extends BaseExecutor {
     for (const c of stmt.columns) {
       if (!c.expression && this.lobTypeName(meta.columns.find(column => column.name.toUpperCase() === c.name.toUpperCase())) !== null) {
         throw this.positionedFailure(this.offsetOfWord(c.name, this._lastSqlText.indexOf('(', listStart)) ?? 0, ORACLE_ERRORS.ORA_02327);
+      }
+    }
+    for (const c of stmt.columns) {
+      if (!c.expression && meta.columns.find(column => column.name.toUpperCase() === c.name.toUpperCase())?.encryption?.salt === true) {
+        throw this.positionedFailure(this.offsetOfWord(c.name, this._lastSqlText.indexOf('(', listStart)) ?? 0, ORACLE_ERRORS.ORA_28338);
       }
     }
     const plainColumns = stmt.columns.filter(c => !c.expression).map(c => c.name.toUpperCase());

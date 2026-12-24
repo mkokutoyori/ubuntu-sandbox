@@ -2,6 +2,7 @@ import type { TutorialStep } from '@/labs/tutorial/engine';
 import { fortios, ios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
 import { PRE_SHARED_KEYS } from '../keys';
 import { MILLS } from '../plan';
+import { LINUX_GATEWAY } from './brezac';
 import { FORTIOS_REFUSED, IOS_CONFIGURED, REFUSED, SILENT, VRP_CONFIGURED, VRP_REFUSED, listen, stopAndRead } from './listening';
 
 const { treval, kermaric, ancelin, extranet } = MILLS;
@@ -230,6 +231,6 @@ const GASPARD_CLEANS_UP: readonly TutorialStep[] = [
 const READING_PAUSE_MS = 20_000;
 
 export const PART_TWO_STEPS: readonly TutorialStep[] = [
-  ...READING_IKEV1, ...IKEV2, ...ALGORITHMS, ...TUNNEL_LIFE,
+  ...READING_IKEV1, ...IKEV2, ...ALGORITHMS, ...TUNNEL_LIFE, ...LINUX_GATEWAY,
   ...THREE_BRANDS, ...POLICIES_OR_ROUTES, ...SIZE_MATTERS, ...GASPARD_CLEANS_UP,
 ].map((step) => ({ advanceMs: READING_PAUSE_MS, ...step }));

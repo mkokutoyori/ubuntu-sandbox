@@ -64,6 +64,7 @@ const EVIDENCE: readonly Evidence[] = [
   counted(32, LAST_CHAPTER, 'vitrines', "dba_views WHERE owner = 'HOTEL' AND view_name IN ('CLIENTS_RECEPTION', 'FACTURES_A_PAYER', 'ANNUAIRE', 'BILAN')", 4),
   counted(33, LAST_CHAPTER, 'politiques', "dba_policies WHERE object_owner = 'HOTEL' AND object_name = 'EMPLOYES' AND enable = 'YES'", 2),
   counted(34, LAST_CHAPTER, 'masques', "redaction_columns WHERE object_owner = 'HOTEL' AND object_name = 'CLIENTS'", 2),
+  counted(35, LAST_CHAPTER, 'coffre', "v$encrypted_tablespaces e JOIN v$tablespace t ON t.ts# = e.ts# WHERE t.name = 'HOTEL_DATA' AND e.encryptionalg = 'AES256'", 1),
 ];
 
 const evidenceFor = (chapter: number): readonly LabCheck[] => EVIDENCE.filter(({ from, to }) => from <= chapter && chapter <= to).map(({ check }) => check);
