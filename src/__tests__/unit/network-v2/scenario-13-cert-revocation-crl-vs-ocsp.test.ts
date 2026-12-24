@@ -44,6 +44,7 @@ import { CertificateAuthority } from '@/network/pki/CertificateAuthority';
 import { OcspResponder } from '@/network/pki/OcspResponder';
 import { CertificateVerifier } from '@/network/pki/CertificateVerifier';
 import { pingOnSimulatedClock } from '../../support/fastPing';
+import { ikeFailures } from '@/__tests__/support/ikeDiagnostics';
 
 const NOW = Date.parse('2026-07-01T00:00:00Z');
 const ONE_YEAR = 365 * 24 * 3600 * 1000;
@@ -220,7 +221,7 @@ describe('Scenario 13 — cert revocation on active IPsec tunnel: CRL vs OCSP', 
       await bounceCryptoOnPeers(l.r1, l.r2);
 
       await pingOnSimulatedClock(l.pc1, 'ping -c 1 192.168.2.10');
-      const detail = await l.r1.executeCommand('show crypto isakmp sa detail');
+      const detail = ikeFailures(l.r1);
       expect(detail).toMatch(/Certificate revoked/i);
       const revokedOnR1 = log.entries.filter((e) => e.deviceId === l.r1.getId() && e.event === 'ipsec:cert-revoked');
       expect(revokedOnR1.length).toBeGreaterThan(0);
@@ -249,7 +250,7 @@ describe('Scenario 13 — cert revocation on active IPsec tunnel: CRL vs OCSP', 
       await bounceCryptoOnPeers(l.r1, l.r2);
 
       await pingOnSimulatedClock(l.pc1, 'ping -c 1 192.168.2.10');
-      const detail = await l.r1.executeCommand('show crypto isakmp sa detail');
+      const detail = ikeFailures(l.r1);
       expect(detail).toMatch(/Certificate revoked/i);
       const revokedOnR1 = log.entries.filter((e) => e.deviceId === l.r1.getId() && e.event === 'ipsec:cert-revoked');
       expect(revokedOnR1.length).toBeGreaterThan(0);
@@ -377,7 +378,7 @@ describe('Scenario 13 — cert revocation on active IPsec tunnel: CRL vs OCSP', 
       ca.revoke(c2.cert.serialNumber, NOW);
       await bounceCryptoOnPeers(l.r1, l.r2);
       await pingOnSimulatedClock(l.pc1, 'ping -c 1 192.168.2.10');
-      const detailOcsp = await l.r1.executeCommand('show crypto isakmp sa detail');
+      const detailOcsp = ikeFailures(l.r1);
       expect(detailOcsp).toMatch(/Certificate revoked/i);
 
       const l2 = await buildLab();

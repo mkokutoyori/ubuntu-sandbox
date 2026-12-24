@@ -10,6 +10,37 @@ Format : `[famille] intitulé` puis constat / mesure / raison du report.
 
 ---
 
+## Routeur Huawei AR (VRP), IPsec
+
+### [ike] un pair sans `version` initie en IKEv1, la ou un AR initie en IKEv2
+Extrait du guide AR V200R009 (EDOC1000174118) : les deux versions sont
+actives par defaut, l'appareil INITIE en IKEv2 et repond aux deux.
+**Mesure** : `ike peer P` sans `undo version`, un ping sortant vers un
+Cisco IKEv1 : `display ike sa` rend `v1:1` avec `ST`, il a initie en IKEv1. La reponse aux deux versions, elle,
+est faite (sonde `huawei-ipsec-views-vrp-format`), de meme que
+`undo version 1` et `undo version 2`.
+**Pourquoi ce n'est pas ferme** : le choix de la version de l'initiateur est
+dans `negotiateTunnel` d'`IPSecEngine`, en cours de reecriture dans une autre
+branche ; le changer coupe aussi tout tunnel Huawei vers un pair IKEv1 seul
+qui ne porte pas `undo version 2`, lab du livre IPsec compris.
+
+### [ike] `ike-proposal N` ne restreint pas IKEv1, `local-address` ne choisit pas la source
+Les deux sont acceptees, rangees et rendues (une vraie machine les garde),
+mais l'offre IKEv1 porte toutes les propositions de la machine et l'adresse
+source reste celle de l'interface de sortie. En IKEv2 la proposition nommee
+est la seule offerte. **Pourquoi** : meme raison, `initiateIkeWire`.
+
+### [ike] vues non attestees : `display ike statistics`, `display ipsec profile`
+Aucune sortie verbatim n'est joignable (support.huawei.com rend une page
+vide, les blogs sont hors du reseau autorise). `display ike statistics`
+n'existe donc pas et `display ipsec profile`, `display ipsec session`,
+`display ike global-config`, `display ike pre-shared-key`,
+`display ipsec dynamic-policy`, `display ikev2 proposal|policy|profile` et
+`display ike v2 proposal|policy|profile|keyring` gardent leur texte d'avant,
+dont une partie est celui d'IOS. Le journal emis par `reset ike sa`
+(`%CRYPTO-5-IKMP_SA_NOT_AUTH`, `LoggingConfig.ts`) est aussi un mnemonique
+IOS. Il faut une capture d'AR pour chacun.
+
 ## Commutateur Huawei (VRP)
 
 ### [acl] VRP n'a pas d'ACL IPv6, et `acl ipv6` est refusee

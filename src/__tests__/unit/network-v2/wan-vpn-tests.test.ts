@@ -167,7 +167,7 @@ describe('Section 2: IKEv1 (ISAKMP) policy configuration', () => {
   it('2.10 — Huawei Branch1 IKE proposal should reference DH group14', async () => {
     const t = await buildWanVpnTopology();
     const out = await t.rBR1.executeCommand('display ike proposal');
-    expect(out).toMatch(/group.*14|dh.*14|14/i);
+    expect(out).toContain('DH group                   : MODP-2048');
   });
 });
 
@@ -561,7 +561,7 @@ describe('Section 8: IPSec SA & IKE SA status (pre-traffic)', () => {
   it('8.01 — HQ should have no IKEv1 SAs before traffic exchange', async () => {
     const t = await buildWanVpnTopology();
     const out = await t.rHQ.executeCommand('show crypto isakmp sa');
-    expect(out).toMatch(/no.*sa|There are no/i);
+    expect(out).not.toMatch(/QM_IDLE|ACTIVE/);
   });
 
   it('8.02 — HQ should have no IKEv2 SAs before traffic exchange', async () => {
@@ -579,13 +579,13 @@ describe('Section 8: IPSec SA & IKE SA status (pre-traffic)', () => {
   it('8.04 — Huawei BR1 should have no IKE SAs before traffic', async () => {
     const t = await buildWanVpnTopology();
     const out = await t.rBR1.executeCommand('display ike sa');
-    expect(out).toMatch(/no.*sa|There are no/i);
+    expect(out).toContain('Number of IKE SA : 0');
   });
 
   it('8.05 — Huawei BR1 should have no IPSec SAs before traffic', async () => {
     const t = await buildWanVpnTopology();
     const out = await t.rBR1.executeCommand('display ipsec sa');
-    expect(out).toMatch(/no.*sa|There are no/i);
+    expect(out.trim()).toBe('ipsec sa information:');
   });
 
   it('8.06 — Cisco BR2 should have no IKEv2 SAs before traffic', async () => {
@@ -597,7 +597,7 @@ describe('Section 8: IPSec SA & IKE SA status (pre-traffic)', () => {
   it('8.07 — Huawei BR3 should have no IPSec SAs before traffic', async () => {
     const t = await buildWanVpnTopology();
     const out = await t.rBR3.executeCommand('display ipsec sa');
-    expect(out).toMatch(/no.*sa|There are no/i);
+    expect(out.trim()).toBe('ipsec sa information:');
   });
 
   it('8.08 — HQ crypto session should be empty before traffic', async () => {
@@ -612,10 +612,10 @@ describe('Section 8: IPSec SA & IKE SA status (pre-traffic)', () => {
     expect(out).toMatch(/no.*sa|There are no/i);
   });
 
-  it('8.10 — Huawei BR1 display ipsec sa verbose should be empty', async () => {
+  it('8.10 — Huawei BR1 display ipsec sa brief should be empty', async () => {
     const t = await buildWanVpnTopology();
-    const out = await t.rBR1.executeCommand('display ipsec sa verbose');
-    expect(out).toMatch(/no.*sa|There are no/i);
+    const out = await t.rBR1.executeCommand('display ipsec sa brief');
+    expect(out).toContain('Number of IPSec SA: 0');
   });
 });
 
@@ -744,7 +744,7 @@ describe('Section 10: Topology options & VPN variants', () => {
   it('10.07 — skipBranch3VPN should leave Huawei BR3 without IPSec config', async () => {
     const t = await buildWanVpnTopology({ skipBranch3VPN: true });
     const out = await t.rBR3.executeCommand('display ipsec policy');
-    expect(out).toMatch(/[Nn]o|not configured/i);
+    expect(out).toBe('');
   });
 
   it('10.08 — Custom PSK for Branch2 should be applied', async () => {
@@ -823,7 +823,7 @@ describe('Section 11: Cross-vendor config comparison', () => {
     const ciscoOut = await t.rHQ.executeCommand('show crypto isakmp policy');
     const huaweiOut = await t.rBR1.executeCommand('display ike proposal');
     expect(ciscoOut).toMatch(/#14/);
-    expect(huaweiOut).toMatch(/14/);
+    expect(huaweiOut).toContain('MODP-2048');
   });
 
   it('11.07 — Weaker Branch3 config should differ from Branch1 on both vendors', async () => {

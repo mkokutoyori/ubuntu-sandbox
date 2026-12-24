@@ -117,11 +117,10 @@ async function labo(regleR1: string, regleR2: string, version: 1 | 2 = 2) {
   return { r1, r2, pc1, pc2 };
 }
 
-/** La ligne `Traffic selectors:` que rend `show crypto ipsec sa detail`. */
 function selecteursRendus(vue: string): string[] {
-  return vue.split('\n')
-    .filter(l => l.includes('Traffic selectors:'))
-    .map(l => l.trim());
+  const local = [...vue.matchAll(/local  ident \(addr\/mask\/prot\/port\): \((\S+)\)/g)].map((m) => m[1]);
+  const distant = [...vue.matchAll(/remote ident \(addr\/mask\/prot\/port\): \((\S+)\)/g)].map((m) => m[1]);
+  return local.map((bout, i) => `${bout} -> ${distant[i]}`);
 }
 
 async function negocier(l: Awaited<ReturnType<typeof labo>>) {
@@ -143,7 +142,7 @@ describe('IPsec : RFC 7296 §2.9 — le repondeur rend l intersection', () => {
 
     expect(ping).toMatch(/, 0% packet loss/);
     expect(surR1).toContain(
-      'Traffic selectors: src=10.1.0.0/0.0.255.255 dst=192.168.2.0/0.0.0.255 proto=any');
+      '10.1.0.0/255.255.0.0/0/0 -> 192.168.2.0/255.255.255.0/0/0');
     expect(surR2.length).toBeGreaterThan(0);
   });
 
@@ -156,7 +155,7 @@ describe('IPsec : RFC 7296 §2.9 — le repondeur rend l intersection', () => {
 
     expect(ping).toMatch(/, 0% packet loss/);
     expect(surR2).toContain(
-      'Traffic selectors: src=192.168.2.0/0.0.0.255 dst=10.1.0.0/0.0.255.255 proto=any');
+      '192.168.2.0/255.255.255.0/0/0 -> 10.1.0.0/255.255.0.0/0/0');
   });
 
   it('les DEUX bouts retiennent les MEMES selecteurs', async () => {
@@ -167,9 +166,9 @@ describe('IPsec : RFC 7296 §2.9 — le repondeur rend l intersection', () => {
     const { surR1, surR2 } = await negocier(l);
 
     expect(surR1).toContain(
-      'Traffic selectors: src=10.1.0.0/0.0.255.255 dst=192.168.2.0/0.0.0.255 proto=any');
+      '10.1.0.0/255.255.0.0/0/0 -> 192.168.2.0/255.255.255.0/0/0');
     expect(surR2).toContain(
-      'Traffic selectors: src=192.168.2.0/0.0.0.255 dst=10.1.0.0/0.0.255.255 proto=any');
+      '192.168.2.0/255.255.255.0/0/0 -> 10.1.0.0/255.255.0.0/0/0');
   });
 
   it('le retrecissement joue aussi quand c est le REPONDEUR qui est large', async () => {
@@ -181,9 +180,9 @@ describe('IPsec : RFC 7296 §2.9 — le repondeur rend l intersection', () => {
 
     expect(ping).toMatch(/, 0% packet loss/);
     expect(surR1).toContain(
-      'Traffic selectors: src=10.1.0.0/0.0.255.255 dst=192.168.2.0/0.0.0.255 proto=any');
+      '10.1.0.0/255.255.0.0/0/0 -> 192.168.2.0/255.255.255.0/0/0');
     expect(surR2).toContain(
-      'Traffic selectors: src=192.168.2.0/0.0.0.255 dst=10.1.0.0/0.0.255.255 proto=any');
+      '192.168.2.0/255.255.255.0/0/0 -> 10.1.0.0/255.255.0.0/0/0');
   });
 
   it('IKEv1 ne retrecit pas : des identites de proxy plus larges que la liste du repondeur sont refusees (RFC 2409 section 5.5)', async () => {
