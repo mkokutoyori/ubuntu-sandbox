@@ -7,8 +7,9 @@
  * Lab: a FortiGate cabled to a web server that publishes the DER list of an offline CA; the policy store that every
  * certificate tunnel of the FortiGate asks is read through the device.
  *
- * Measured with src stashed to HEAD: every case falls. The table existed, was rendered and was never read: a revoked
+ * Measured with src stashed to HEAD: every case falls (checked on 00722939d). The table existed, was rendered and was never read: a revoked
  * peer was accepted, `execute vpn certificate crl` and `crl-verification` were unknown.
+ * The last case was added with its own fix: `root` was refused although the unit prints it, so a saved lab could not be reopened.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
@@ -86,5 +87,12 @@ describe('the revocation list of a FortiGate', () => {
   it('names a list that does not exist', async () => {
     const l = await lab();
     expect(await l.type(['execute vpn certificate crl import auto NOPE'])).toContain('CRL "NOPE" does not exist.');
+  });
+
+  it('takes back the update-vdom its own configuration prints, and refuses an unknown one', async () => {
+    const l = await lab();
+    const open = CRL_TABLE.slice(0, 2);
+    expect(await l.type([...open, 'set update-vdom "root"', 'end'])).not.toContain('datasource');
+    expect(await l.type([...open, 'set update-vdom "nope"', 'end'])).toContain('entry not found in datasource');
   });
 });

@@ -1094,6 +1094,7 @@ export class FortiShell {
 
   private referenceExists(target: string, name: string): boolean {
     if (name === 'any') return true;
+    if (target === 'system vdom' && this.fw.vdomNames().includes(name)) return true;
     return this.candidatesFor([target]).some(c => c.keyword === name);
   }
 
