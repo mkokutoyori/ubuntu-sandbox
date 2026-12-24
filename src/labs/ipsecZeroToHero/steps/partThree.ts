@@ -49,7 +49,14 @@ const CROSSING_A_NAT: readonly TutorialStep[] = [
 
   ios('ch16-exo-coulisses', 'BOX-HOTEL', 'configure terminal\nip access-list extended HOTEL\ndeny udp any any eq 4500\npermit ip any any\nexit\ninterface GigabitEthernet0/1\nip access-group HOTEL in\nend', [IOS_CONFIGURED], REFUSED),
   linux('ch16-exo-panne', 'NOMADE-LNX', 'ipsec down moulins\nipsec up moulins', [/giving up after/]),
-  linux('ch16-exo-ecouter', 'ECOUTE', `timeout 30 tcpdump -i eth0 -n host ${hotel.public}`, []),
+  listen('ch16-exo-ecoute', 'hotel.pcap', `host ${hotel.public}`),
+  linux('ch16-exo-essai', 'NOMADE-LNX', `ping -c 1 ${treval.public}\nipsec up moulins | tail -n 3`, [NO_LOSS, /failed/]),
+  stopAndRead('ch16-exo-lecture', 'tcpdump -n -r hotel.pcap', [/ikev2_init\[I\]/, /ikev2_init\[R\]/], [/4500/]),
+  ios('ch16-exo-coupable', 'BOX-HOTEL', 'show access-lists HOTEL', [/deny udp any any eq (?:4500|non500-isakmp) \(\d+ matches\)/]),
+  ios('ch16-exo-reparer', 'BOX-HOTEL', 'configure terminal\ninterface GigabitEthernet0/1\nno ip access-group HOTEL in\nexit\nno ip access-list extended HOTEL\nno ip nat translation udp-timeout\nend\nwrite memory', [/^\[OK\]$/m], REFUSED),
+  linux('ch16-exo-verifier', 'NOMADE-LNX', `ipsec up moulins | tail -n 1\nping -c 2 ${treval.server}`, [CONNECTED, NO_LOSS]),
+  linux('ch16-ranger-client', 'NOMADE-LNX', "ipsec down moulins\nsed -i '/Biscotte/d' /etc/ipsec.secrets\nipsec restart", [/closed successfully/]),
+  fortios('ch16-ranger-fgt', 'FGT-TREVAL', 'config firewall policy\ndelete 30\ndelete 31\nend\nconfig vpn ipsec phase2-interface\ndelete "VPN-ESSAI-P2"\nend\nconfig vpn ipsec phase1-interface\ndelete "VPN-ESSAI"\nend\nget vpn ipsec tunnel summary', [/'VPN-BREZAC'/], { forbids: [/ESSAI'|Command fail|parse error/] }),
 ];
 
 const READING_PAUSE_MS = 20_000;

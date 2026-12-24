@@ -71,4 +71,5 @@ export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '00-depart.json': [...internetWorks('00'), ...gatewaysAreBlank('00')],
   '01-fin-partie-1.json': [...internetWorks('01'), ...gatewaysReachEachOther('01'), ...kermaricReachesAncelin('01'), ...workbenchIsReady('01')],
   '02-fin-partie-2.json': [...internetWorks('02'), ...gatewaysReachEachOther('02'), ...kermaricReachesAncelin('02'), ...kermaricReachesTreval('02'), ...theTriangleIsClosed('02'), ...brezacReachesTreval('02'), ...workbenchIsReady('02')],
+  '03-fin-partie-3.json': [...internetWorks('03'), ...gatewaysReachEachOther('03'), ...kermaricReachesAncelin('03'), ...kermaricReachesTreval('03'), ...theTriangleIsClosed('03'), ...brezacReachesTreval('03'), ...workbenchIsReady('03')],
 };

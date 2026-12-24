@@ -293,6 +293,21 @@ const figures = {
       { from: 'srv', to: 'fgt' }, { from: 'fgt', to: 'pc', dashed: true, label: 'rien' }, { from: 'fgt', to: 'icmp', dashed: true },
     ],
   }),
+
+  'nat-t': boxes({
+    width: 640, height: 230,
+    items: [
+      { id: 'yan', x: 5, y: 70, w: 110, h: 60, text: 'NOMADE-LNX\n192.168.1.21', ...PAPER },
+      { id: 'box', x: 245, y: 70, w: 130, h: 60, text: 'BOX-HOTEL\ndevient 203.0.113.6', ...CLEAR },
+      { id: 'fgt', x: 525, y: 70, w: 110, h: 60, text: 'FGT-TREVAL\n203.0.113.2', ...SAFE },
+      { id: 'nue', x: 440, y: 10, w: 195, h: 34, text: 'Réponse ESP nue : pour qui ?', ...SECRET },
+      ...row(170, 40, 75, [
+        ['ip', 90, 'IP\n20', PAPER], ['udp', 110, 'UDP 4500\n8', CLEAR], ['esp', 80, 'ESP\nSPI, n°', MUTED],
+        ['corps', 150, 'Le paquet, chiffré', SEALED], ['icv', 70, 'Sceau', SAFE],
+      ]),
+    ],
+    arrows: [{ from: 'yan', to: 'box' }, { from: 'box', to: 'fgt' }],
+  }),
 };
 
 for (const [name, svg] of Object.entries(figures)) writeFileSync(join(here, `${name}.svg`), `${svg}\n`);

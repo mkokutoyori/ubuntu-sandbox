@@ -1,6 +1,7 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import { PART_ONE_STEPS } from './partOne';
 import { PART_TWO_STEPS } from './partTwo';
+import { PART_THREE_STEPS } from './partThree';
 
 export interface BookPart {
   readonly name: string;
@@ -13,6 +14,7 @@ export const DEPARTURE_LAB = '00-depart.json';
 export const BOOK_PARTS: readonly BookPart[] = [
   { name: 'partie-1', steps: PART_ONE_STEPS, snapshot: '01-fin-partie-1.json' },
   { name: 'partie-2', steps: PART_TWO_STEPS, snapshot: '02-fin-partie-2.json' },
+  { name: 'partie-3', steps: PART_THREE_STEPS, snapshot: '03-fin-partie-3.json' },
 ];
 
 export const BOOK_STEPS: readonly TutorialStep[] = BOOK_PARTS.flatMap((part) => part.steps);
