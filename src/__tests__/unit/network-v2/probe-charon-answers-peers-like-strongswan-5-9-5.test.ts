@@ -12,7 +12,7 @@
  * plugins/kernel_netlink/kernel_netlink_ipsec.c (priorites, drapeaux, modeles), attributes/mem_pool.c,
  * plugins/stroke/stroke_list.c, certificate_printer.c.
  *
- * Discrimination (sources de mandeng d97b61ad4, avant le repondeur) : les 18 cas tombent, tous montent un tunnel entre
+ * Discrimination (sources de mandeng d97b61ad4, avant le repondeur) : les 20 cas tombent, tous montent un tunnel entre
  * deux passerelles strongSwan, ce qu'aucune ne savait accepter. Les temoins sont internes a chaque cas : la
  * cle juste monte la ou la fausse est refusee, le mode principal la ou l'agressif est refuse.
  * « a child deleted by the peer » publie lui-meme les deux evenements du moteur dans l'ordre d'un pair
@@ -71,7 +71,7 @@ describe('charon answers a peer', () => {
     const status = await on(lab.eastGateway, 'sudo ipsec statusall');
     expect(status).toMatch(/site\[1\]: IKEv2 SPIs: [0-9a-f]{16}_i [0-9a-f]{16}_r\*, pre-shared key reauthentication in/);
     expect(status).toMatch(/site\{1\}: {2}INSTALLED, TUNNEL, reqid 1, ESP SPIs: [0-9a-f]{8}_i [0-9a-f]{8}_o/);
-    expect(status).toMatch(/MODP_2048, 252 bytes_i \(3 pkts, \ds ago\), 252 bytes_o \(3 pkts, \ds ago\), rekeying in/);
+    expect(status).toMatch(/AES_CBC_256\/HMAC_SHA2_256_128, 252 bytes_i \(3 pkts, \ds ago\), 252 bytes_o \(3 pkts, \ds ago\), rekeying in/);
     expect(await on(lab.eastGateway, 'ip route show table 220')).toContain('10.1.0.0/24 via 198.51.100.1 dev eth0 proto static src 10.2.0.1');
   });
 
@@ -200,6 +200,21 @@ describe('the life of a tunnel', () => {
 });
 
 describe('renewals inside the IKE_SA', () => {
+  it.each([
+    ['its selectors', { leftsubnet: '10.77.0.0/24' }, 'esp=aes256-sha256-modp2048!', 'TS_UNACCEPTABLE', '[IKE] traffic selectors 10.2.0.0/24 === 10.77.0.0/24 unacceptable'],
+    ['its suite', {}, 'esp=aes128-sha256-modp2048!', 'NO_PROPOSAL_CHOSEN', '[IKE] no acceptable proposal found'],
+  ])('a child refused for %s leaves the IKE_SA up on both sides', async (_what, ends, esp, notify, cause) => {
+    await strongswan(lab.eastGateway, site(EAST, 'auto=add'), [SECRET]);
+    await strongswan(lab.westGateway, conn('site', { ...WEST, ...ends }, ['keyexchange=ikev2', 'authby=secret', SUITE[0], esp, 'auto=add']), [SECRET]);
+    expect((await on(lab.westGateway, 'sudo ipsec up site')).split('\n').slice(-3)).toEqual([
+      `received ${notify} notify, no CHILD_SA built`, 'failed to establish CHILD_SA, keeping IKE_SA', "establishing connection 'site' failed",
+    ]);
+    expect((await charonLog(lab.eastGateway)).slice(-2)).toEqual([cause, '[IKE] failed to establish CHILD_SA, keeping IKE_SA']);
+    for (const gateway of [lab.westGateway, lab.eastGateway]) {
+      expect(await on(gateway, 'sudo ipsec status')).toMatch(/\(1 up, 0 connecting\):\n +site\[1\]: ESTABLISHED [^\n]*$/);
+    }
+  });
+
   it('a rekeyed child keeps its IKE_SA, each side writes the lines of child_rekey.c and child_delete.c', async () => {
     await strongswan(lab.eastGateway, site(EAST, 'auto=add'), [SECRET]);
     await strongswan(lab.westGateway, site(WEST, 'auto=start'), [SECRET]);

@@ -156,6 +156,7 @@ interface IkeSa {
   readonly dnsServers: readonly IPAddress[];
   readonly children: ChildSa[];
   cancelRenewal: () => void;
+  childInAuthentication: boolean;
 }
 
 interface IkeSpis {
@@ -755,7 +756,8 @@ export class Charon {
     });
     lines.push(...configured);
     if (!this.adoptChild(engine, ikeSa, lines)) {
-      lines.push(this.childRefusal(engine, ikeSa.version, peer.toString()));
+      ikeSa.childInAuthentication = false;
+      lines.push(...this.childRefusal(engine, ikeSa.version, peer.toString()));
       return fail();
     }
     lines.push(strokeReply(`connection '${name}' established successfully`));
@@ -778,8 +780,7 @@ export class Charon {
       return { lines, established: false };
     }
     if (!this.adoptChild(engine, ike, lines)) {
-      lines.push(this.childRefusal(engine, ike.version, peer));
-      if (ike.version === 2) lines.push(dbg1('IKE', 'failed to establish CHILD_SA, keeping IKE_SA'));
+      lines.push(...this.childRefusal(engine, ike.version, peer));
       return { lines: [...lines, failed], established: false };
     }
     const live = engine.getIPSecSAs(peer);
@@ -800,6 +801,7 @@ export class Charon {
     const sa: IkeSa = {
       ...facts, name: this.headOf(conn).name, resolved, version,
       establishedAt: nowMs, renewal: null, spis, children: [], cancelRenewal: () => {},
+      childInAuthentication: version === 2,
     };
     this.sas.push(sa);
     this.scheduleRenewal(sa, lines);
@@ -904,7 +906,8 @@ export class Charon {
 
   private installChild(engine: IPSecEngine, ike: IkeSa, sa: IPSec_SA): ChildSa {
     const resolved = this.childConfigOf(ike, sa);
-    const proposal = this.selectedEsp(resolved, sa);
+    const proposal = this.selectedEsp(resolved, sa, ike.childInAuthentication);
+    ike.childInAuthentication = false;
     const entry: CryptoMapEntry = { ...this.entryOf(engine, resolved), peers: [ike.key] };
     const { conn } = resolved;
     const configuredLocal = this.configuredLocal(conn) ?? TrafficSelector.host(ike.virtualIp ?? ike.localHost);
@@ -950,15 +953,16 @@ export class Charon {
       return;
     }
     const retry = REKEY_RETRY_SECONDS - randomBelow(REKEY_RETRY_JITTER);
-    this.publish(thread, [this.childRefusal(engine, ike.version, peer), dbg1('IKE', 'failed to establish CHILD_SA, keeping IKE_SA'),
+    this.publish(thread, [...this.childRefusal(engine, ike.version, peer),
       dbg1('IKE', `CHILD_SA rekeying failed, trying again in ${retry} seconds`)]);
     this.later(retry * 1000, () => this.rekeyChild(ike, old));
   }
 
-  private childRefusal(engine: IPSecEngine, version: 1 | 2, peer: string): CharonLine {
+  private childRefusal(engine: IPSecEngine, version: 1 | 2, peer: string): CharonLine[] {
     const mismatched = engine.ikeFailureReason(peer) === 'TS_UNACCEPTABLE';
-    if (version === 1) return dbg1('IKE', `received ${mismatched ? 'INVALID_ID_INFORMATION' : 'NO_PROPOSAL_CHOSEN'} error notify`);
-    return dbg1('IKE', `received ${mismatched ? 'TS_UNACCEPTABLE' : 'NO_PROPOSAL_CHOSEN'} notify, no CHILD_SA built`);
+    if (version === 1) return [dbg1('IKE', `received ${mismatched ? 'INVALID_ID_INFORMATION' : 'NO_PROPOSAL_CHOSEN'} error notify`)];
+    return [dbg1('IKE', `received ${mismatched ? 'TS_UNACCEPTABLE' : 'NO_PROPOSAL_CHOSEN'} notify, no CHILD_SA built`),
+      dbg1('IKE', 'failed to establish CHILD_SA, keeping IKE_SA')];
   }
 
   private adoptNewChildren(engine: IPSecEngine, ike: IkeSa, thread: number, byUs: boolean): void {
@@ -1219,6 +1223,7 @@ export class Charon {
     const ike = this.saOf(message);
     const offered = this.offeredSelectors.get(spiText(message.header.initiatorSpi));
     if (ike === undefined) return;
+    ike.childInAuthentication = false;
     const local = offered === undefined ? 'dynamic' : TrafficSelector.remoteOf(offered);
     const remote = offered === undefined ? 'dynamic' : TrafficSelector.localOf(offered);
     const mismatched = reason === 'TS_UNACCEPTABLE';
@@ -1704,10 +1709,10 @@ export class Charon {
     return match ?? resolved.ike[0];
   }
 
-  private selectedEsp(resolved: ResolvedConn, sa: IPSec_SA): SelectedProposal {
+  private selectedEsp(resolved: ResolvedConn, sa: IPSec_SA, withoutKeyExchange: boolean): SelectedProposal {
     const match = resolved.esp.find(proposal =>
-      sameIpsecTransforms(sa.transforms, [proposal.encryption.esp, proposal.integrity.esp]));
-    return match ?? resolved.esp[0];
+      sameIpsecTransforms(sa.transforms, [proposal.encryption.esp, proposal.integrity.esp])) ?? resolved.esp[0];
+    return withoutKeyExchange ? { ...match, group: null } : match;
   }
 
   private installDns(server: IPAddress): string {
