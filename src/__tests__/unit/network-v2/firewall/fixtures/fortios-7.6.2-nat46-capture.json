@@ -1,0 +1,2330 @@
+{
+ "entries": [
+  {
+   "index": 0,
+   "command": "config system interface",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 1,
+   "command": "edit zzlo",
+   "prompt": "vr-fortinet (interface) #",
+   "output": null,
+   "excluded": "state of the reference box: entries left by an earlier session",
+   "captured": ""
+  },
+  {
+   "index": 2,
+   "command": "set vdom root",
+   "prompt": "vr-fortinet (zzlo) #",
+   "output": ""
+  },
+  {
+   "index": 3,
+   "command": "set type loopback",
+   "prompt": "vr-fortinet (zzlo) #",
+   "output": ""
+  },
+  {
+   "index": 4,
+   "command": "next",
+   "prompt": "vr-fortinet (zzlo) #",
+   "output": ""
+  },
+  {
+   "index": 5,
+   "command": "edit zzlo2",
+   "prompt": "vr-fortinet (interface) #",
+   "output": null,
+   "excluded": "state of the reference box: entries left by an earlier session",
+   "captured": ""
+  },
+  {
+   "index": 6,
+   "command": "set vdom root",
+   "prompt": "vr-fortinet (zzlo2) #",
+   "output": ""
+  },
+  {
+   "index": 7,
+   "command": "set type loopback",
+   "prompt": "vr-fortinet (zzlo2) #",
+   "output": ""
+  },
+  {
+   "index": 8,
+   "command": "next",
+   "prompt": "vr-fortinet (zzlo2) #",
+   "output": ""
+  },
+  {
+   "index": 9,
+   "command": "end",
+   "prompt": "vr-fortinet (interface) #",
+   "output": ""
+  },
+  {
+   "index": 10,
+   "command": "config firewall ippool6",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 11,
+   "command": "edit zz6a",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": "new entry 'zz6a' added"
+  },
+  {
+   "index": 12,
+   "command": "set startip 2000:172:16:101::1",
+   "prompt": "vr-fortinet (zz6a) #",
+   "output": ""
+  },
+  {
+   "index": 13,
+   "command": "set endip 2000:172:16:101::1",
+   "prompt": "vr-fortinet (zz6a) #",
+   "output": ""
+  },
+  {
+   "index": 14,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (zz6a) #",
+   "output": ""
+  },
+  {
+   "index": 15,
+   "command": "show",
+   "prompt": "vr-fortinet (zz6a) #",
+   "output": "config firewall ippool6\n    edit \"zz6a\"\n        set startip 2000:172:16:101::1\n        set endip 2000:172:16:101::1\n        set nat46 enable\n    next\nend"
+  },
+  {
+   "index": 16,
+   "command": "get",
+   "prompt": "vr-fortinet (zz6a) #",
+   "output": "name                : zz6a\ntype                : overload \nstartip             : 2000:172:16:101::1\nendip               : 2000:172:16:101::1\ncomments            : \nnat46               : enable \nadd-nat46-route     : enable"
+  },
+  {
+   "index": 17,
+   "command": "next",
+   "prompt": "vr-fortinet (zz6a) #",
+   "output": ""
+  },
+  {
+   "index": 18,
+   "command": "edit zz6b",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": "new entry 'zz6b' added"
+  },
+  {
+   "index": 19,
+   "command": "set startip 2000:172:16:102::",
+   "prompt": "vr-fortinet (zz6b) #",
+   "output": ""
+  },
+  {
+   "index": 20,
+   "command": "set endip 2000:172:16:102::7",
+   "prompt": "vr-fortinet (zz6b) #",
+   "output": ""
+  },
+  {
+   "index": 21,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (zz6b) #",
+   "output": ""
+  },
+  {
+   "index": 22,
+   "command": "set add-nat46-route disable",
+   "prompt": "vr-fortinet (zz6b) #",
+   "output": ""
+  },
+  {
+   "index": 23,
+   "command": "show",
+   "prompt": "vr-fortinet (zz6b) #",
+   "output": "config firewall ippool6\n    edit \"zz6b\"\n        set startip 2000:172:16:102::\n        set endip 2000:172:16:102::7\n        set nat46 enable\n        set add-nat46-route disable\n    next\nend"
+  },
+  {
+   "index": 24,
+   "command": "next",
+   "prompt": "vr-fortinet (zz6b) #",
+   "output": ""
+  },
+  {
+   "index": 25,
+   "command": "edit zz6c",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": "new entry 'zz6c' added"
+  },
+  {
+   "index": 26,
+   "command": "set startip 2000:172:16:103::1",
+   "prompt": "vr-fortinet (zz6c) #",
+   "output": ""
+  },
+  {
+   "index": 27,
+   "command": "set endip 2000:172:16:103::9",
+   "prompt": "vr-fortinet (zz6c) #",
+   "output": ""
+  },
+  {
+   "index": 28,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (zz6c) #",
+   "output": ""
+  },
+  {
+   "index": 29,
+   "command": "next",
+   "prompt": "vr-fortinet (zz6c) #",
+   "output": "IP range must be a subnet for NAT46\nobject check operator error, -139, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 30,
+   "command": "end",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": ""
+  },
+  {
+   "index": 31,
+   "command": "config firewall ippool6",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 32,
+   "command": "edit zz6c",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": "new entry 'zz6c' added"
+  },
+  {
+   "index": 33,
+   "command": "set startip 2000:172:16:103::1",
+   "prompt": "vr-fortinet (zz6c) #",
+   "output": ""
+  },
+  {
+   "index": 34,
+   "command": "set endip 2000:172:16:103::9",
+   "prompt": "vr-fortinet (zz6c) #",
+   "output": ""
+  },
+  {
+   "index": 35,
+   "command": "next",
+   "prompt": "vr-fortinet (zz6c) #",
+   "output": ""
+  },
+  {
+   "index": 36,
+   "command": "edit zz6d",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": "new entry 'zz6d' added"
+  },
+  {
+   "index": 37,
+   "command": "set type nptv6",
+   "prompt": "vr-fortinet (zz6d) #",
+   "output": ""
+  },
+  {
+   "index": 38,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (zz6d) #",
+   "output": "command parse error before 'nat46'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 39,
+   "command": "abort",
+   "prompt": "vr-fortinet (zz6d) #",
+   "output": ""
+  },
+  {
+   "index": 40,
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 41,
+   "command": "show firewall ippool6 zz6a",
+   "prompt": "vr-fortinet #",
+   "output": "config firewall ippool6\n    edit \"zz6a\"\n        set startip 2000:172:16:101::1\n        set endip 2000:172:16:101::1\n        set nat46 enable\n    next\nend"
+  },
+  {
+   "index": 42,
+   "command": "show firewall ippool6 zz6b",
+   "prompt": "vr-fortinet #",
+   "output": "config firewall ippool6\n    edit \"zz6b\"\n        set startip 2000:172:16:102::\n        set endip 2000:172:16:102::7\n        set nat46 enable\n        set add-nat46-route disable\n    next\nend"
+  },
+  {
+   "index": 43,
+   "command": "config firewall vip",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 44,
+   "command": "edit zz4a",
+   "prompt": "vr-fortinet (vip) #",
+   "output": "new entry 'zz4a' added"
+  },
+  {
+   "index": 45,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (zz4a) #",
+   "output": ""
+  },
+  {
+   "index": 46,
+   "command": "show",
+   "prompt": "vr-fortinet (zz4a) #",
+   "output": "config firewall vip\n    edit \"zz4a\"\n        set uuid da623094-ff4c-51f1-7163-465ea1d200c5\n        set nat46 enable\n    next\nend"
+  },
+  {
+   "index": 47,
+   "command": "abort",
+   "prompt": "vr-fortinet (zz4a) #",
+   "output": ""
+  },
+  {
+   "index": 48,
+   "command": "config firewall vip",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 49,
+   "command": "edit zz4a",
+   "prompt": "vr-fortinet (vip) #",
+   "output": "new entry 'zz4a' added"
+  },
+  {
+   "index": 50,
+   "command": "set extip 10.1.100.150",
+   "prompt": "vr-fortinet (zz4a) #",
+   "output": ""
+  },
+  {
+   "index": 51,
+   "command": "set extintf any",
+   "prompt": "vr-fortinet (zz4a) #",
+   "output": ""
+  },
+  {
+   "index": 52,
+   "command": "set nat44 disable",
+   "prompt": "vr-fortinet (zz4a) #",
+   "output": ""
+  },
+  {
+   "index": 53,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (zz4a) #",
+   "output": ""
+  },
+  {
+   "index": 54,
+   "command": "next",
+   "prompt": "vr-fortinet (zz4a) #",
+   "output": "start-mapped-IP cannot be :: or FF:FF:FF:FF:FF:FF:FF:FF\nnode_check_object fail! for ipv6-mappedip ::\nAttribute 'ipv6-mappedip' value '::' checking fail -651\nCommand fail. Return code 1"
+  },
+  {
+   "index": 55,
+   "command": "edit zz4a",
+   "prompt": "vr-fortinet (vip) #",
+   "output": "new entry 'zz4a' added"
+  },
+  {
+   "index": 56,
+   "command": "set extip 10.1.100.150",
+   "prompt": "vr-fortinet (zz4a) #",
+   "output": ""
+  },
+  {
+   "index": 57,
+   "command": "set extintf any",
+   "prompt": "vr-fortinet (zz4a) #",
+   "output": ""
+  },
+  {
+   "index": 58,
+   "command": "set nat44 disable",
+   "prompt": "vr-fortinet (zz4a) #",
+   "output": ""
+  },
+  {
+   "index": 59,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (zz4a) #",
+   "output": ""
+  },
+  {
+   "index": 60,
+   "command": "set ipv6-mappedip 2000:172:16:200::156",
+   "prompt": "vr-fortinet (zz4a) #",
+   "output": ""
+  },
+  {
+   "index": 61,
+   "command": "show",
+   "prompt": "vr-fortinet (zz4a) #",
+   "output": "config firewall vip\n    edit \"zz4a\"\n        set uuid da93c492-ff4c-51f1-2fff-722c5beea77c\n        set extip 10.1.100.150\n        set nat44 disable\n        set nat46 enable\n        set extintf \"any\"\n        set ipv6-mappedip 2000:172:16:200::156\n    next\nend"
+  },
+  {
+   "index": 62,
+   "command": "get",
+   "prompt": "vr-fortinet (zz4a) #",
+   "output": "name                : zz4a\nid                  : 0\nuuid                : da93c492-ff4c-51f1-2fff-722c5beea77c\ncomment             : \ntype                : static-nat \nsrc-filter          :\nservice             :\nextip               : 10.1.100.150\nquic:\n    max-idle-timeout    : 30000\n    max-udp-payload-size: 1500\n    active-connection-id-limit: 2\n    ack-delay-exponent  : 3\n    max-ack-delay       : 25\n    max-datagram-frame-size: 1500\n    active-migration    : disable \n    grease-quic-bit     : enable \nnat44               : disable \nnat46               : enable \nadd-nat46-route     : enable \nextintf             : any \narp-reply           : enable \nportforward         : disable \ngratuitous-arp-interval: 0\nsrcintf-filter      :\nssl-client-rekey-count: 0\ncolor               : 0\nipv6-mappedip       : 2000:172:16:200::156"
+  },
+  {
+   "index": 63,
+   "command": "next",
+   "prompt": "vr-fortinet (zz4a) #",
+   "output": ""
+  },
+  {
+   "index": 64,
+   "command": "edit zz4b",
+   "prompt": "vr-fortinet (vip) #",
+   "output": "new entry 'zz4b' added"
+  },
+  {
+   "index": 65,
+   "command": "set extip 10.1.101.1-10.1.101.8",
+   "prompt": "vr-fortinet (zz4b) #",
+   "output": ""
+  },
+  {
+   "index": 66,
+   "command": "set extintf any",
+   "prompt": "vr-fortinet (zz4b) #",
+   "output": ""
+  },
+  {
+   "index": 67,
+   "command": "set nat44 disable",
+   "prompt": "vr-fortinet (zz4b) #",
+   "output": ""
+  },
+  {
+   "index": 68,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (zz4b) #",
+   "output": ""
+  },
+  {
+   "index": 69,
+   "command": "set ipv6-mappedip 2000:172:16:200::156",
+   "prompt": "vr-fortinet (zz4b) #",
+   "output": ""
+  },
+  {
+   "index": 70,
+   "command": "show",
+   "prompt": "vr-fortinet (zz4b) #",
+   "output": "config firewall vip\n    edit \"zz4b\"\n        set uuid db3239a6-ff4c-51f1-2191-818513f264c7\n        set extip 10.1.101.1-10.1.101.8\n        set nat44 disable\n        set nat46 enable\n        set extintf \"any\"\n        set ipv6-mappedip 2000:172:16:200::156\n    next\nend"
+  },
+  {
+   "index": 71,
+   "command": "next",
+   "prompt": "vr-fortinet (zz4b) #",
+   "output": "extip must be a subnet in order to add NAT46 route\nobject check operator error, -139, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 72,
+   "command": "edit zz4c",
+   "prompt": "vr-fortinet (vip) #",
+   "output": "new entry 'zz4c' added"
+  },
+  {
+   "index": 73,
+   "command": "set extip 10.1.102.1-10.1.102.8",
+   "prompt": "vr-fortinet (zz4c) #",
+   "output": ""
+  },
+  {
+   "index": 74,
+   "command": "set extintf any",
+   "prompt": "vr-fortinet (zz4c) #",
+   "output": ""
+  },
+  {
+   "index": 75,
+   "command": "set nat44 disable",
+   "prompt": "vr-fortinet (zz4c) #",
+   "output": ""
+  },
+  {
+   "index": 76,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (zz4c) #",
+   "output": ""
+  },
+  {
+   "index": 77,
+   "command": "set ipv6-mappedip 2000:172:16:200::1-2000:172:16:200::4",
+   "prompt": "vr-fortinet (zz4c) #",
+   "output": ""
+  },
+  {
+   "index": 78,
+   "command": "next",
+   "prompt": "vr-fortinet (zz4c) #",
+   "output": "extip must be a subnet in order to add NAT46 route\nobject check operator error, -139, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 79,
+   "command": "edit zz4d",
+   "prompt": "vr-fortinet (vip) #",
+   "output": "new entry 'zz4d' added"
+  },
+  {
+   "index": 80,
+   "command": "set extip 10.1.103.1",
+   "prompt": "vr-fortinet (zz4d) #",
+   "output": ""
+  },
+  {
+   "index": 81,
+   "command": "set extintf any",
+   "prompt": "vr-fortinet (zz4d) #",
+   "output": ""
+  },
+  {
+   "index": 82,
+   "command": "set nat44 disable",
+   "prompt": "vr-fortinet (zz4d) #",
+   "output": ""
+  },
+  {
+   "index": 83,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (zz4d) #",
+   "output": ""
+  },
+  {
+   "index": 84,
+   "command": "set ipv6-mappedip 2000:172:16:200::156",
+   "prompt": "vr-fortinet (zz4d) #",
+   "output": ""
+  },
+  {
+   "index": 85,
+   "command": "set portforward enable",
+   "prompt": "vr-fortinet (zz4d) #",
+   "output": ""
+  },
+  {
+   "index": 86,
+   "command": "set extport 8080",
+   "prompt": "vr-fortinet (zz4d) #",
+   "output": ""
+  },
+  {
+   "index": 87,
+   "command": "set ipv6-mappedport 70000",
+   "prompt": "vr-fortinet (zz4d) #",
+   "output": "The port value should be in the range of 1-65535. Or the ending port value should be greater than the starting port value.\nnode_check_object fail! for ipv6-mappedport 70000\n\nvalue parse error before '70000'\nCommand fail. Return code -650"
+  },
+  {
+   "index": 88,
+   "command": "set ipv6-mappedport 80",
+   "prompt": "vr-fortinet (zz4d) #",
+   "output": ""
+  },
+  {
+   "index": 89,
+   "command": "show",
+   "prompt": "vr-fortinet (zz4d) #",
+   "output": "config firewall vip\n    edit \"zz4d\"\n        set uuid db9dd594-ff4c-51f1-760f-c5509bea9bd1\n        set extip 10.1.103.1\n        set nat44 disable\n        set nat46 enable\n        set extintf \"any\"\n        set portforward enable\n        set ipv6-mappedip 2000:172:16:200::156\n        set extport 8080\n        set ipv6-mappedport 80\n    next\nend"
+  },
+  {
+   "index": 90,
+   "command": "get",
+   "prompt": "vr-fortinet (zz4d) #",
+   "output": "name                : zz4d\nid                  : 0\nuuid                : db9dd594-ff4c-51f1-760f-c5509bea9bd1\ncomment             : \ntype                : static-nat \nsrc-filter          :\nservice             :\nextip               : 10.1.103.1\nquic:\n    max-idle-timeout    : 30000\n    max-udp-payload-size: 1500\n    active-connection-id-limit: 2\n    ack-delay-exponent  : 3\n    max-ack-delay       : 25\n    max-datagram-frame-size: 1500\n    active-migration    : disable \n    grease-quic-bit     : enable \nnat44               : disable \nnat46               : enable \nadd-nat46-route     : enable \nextintf             : any \narp-reply           : enable \nportforward         : enable \ngratuitous-arp-interval: 0\nsrcintf-filter      :\nssl-client-rekey-count: 0\ncolor               : 0\nipv6-mappedip       : 2000:172:16:200::156\nprotocol            : tcp \nextport             : 8080\nportmapping-type    : 1-to-1 \nipv6-mappedport     : 80"
+  },
+  {
+   "index": 91,
+   "command": "next",
+   "prompt": "vr-fortinet (zz4d) #",
+   "output": ""
+  },
+  {
+   "index": 92,
+   "command": "edit zz4e",
+   "prompt": "vr-fortinet (vip) #",
+   "output": "new entry 'zz4e' added"
+  },
+  {
+   "index": 93,
+   "command": "set extip 10.1.104.1",
+   "prompt": "vr-fortinet (zz4e) #",
+   "output": ""
+  },
+  {
+   "index": 94,
+   "command": "set extintf any",
+   "prompt": "vr-fortinet (zz4e) #",
+   "output": ""
+  },
+  {
+   "index": 95,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (zz4e) #",
+   "output": ""
+  },
+  {
+   "index": 96,
+   "command": "set mappedip 192.168.9.9",
+   "prompt": "vr-fortinet (zz4e) #",
+   "output": ""
+  },
+  {
+   "index": 97,
+   "command": "set ipv6-mappedip 2000:172:16:200::157",
+   "prompt": "vr-fortinet (zz4e) #",
+   "output": ""
+  },
+  {
+   "index": 98,
+   "command": "show",
+   "prompt": "vr-fortinet (zz4e) #",
+   "output": "config firewall vip\n    edit \"zz4e\"\n        set uuid dc11e40c-ff4c-51f1-b272-bc3ccb36d322\n        set extip 10.1.104.1\n        set nat46 enable\n        set mappedip \"192.168.9.9\"\n        set extintf \"any\"\n        set ipv6-mappedip 2000:172:16:200::157\n    next\nend"
+  },
+  {
+   "index": 99,
+   "command": "next",
+   "prompt": "vr-fortinet (zz4e) #",
+   "output": ""
+  },
+  {
+   "index": 100,
+   "command": "edit zz4f",
+   "prompt": "vr-fortinet (vip) #",
+   "output": "new entry 'zz4f' added"
+  },
+  {
+   "index": 101,
+   "command": "set extip 10.1.105.1",
+   "prompt": "vr-fortinet (zz4f) #",
+   "output": ""
+  },
+  {
+   "index": 102,
+   "command": "set extintf any",
+   "prompt": "vr-fortinet (zz4f) #",
+   "output": ""
+  },
+  {
+   "index": 103,
+   "command": "set nat44 disable",
+   "prompt": "vr-fortinet (zz4f) #",
+   "output": ""
+  },
+  {
+   "index": 104,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (zz4f) #",
+   "output": ""
+  },
+  {
+   "index": 105,
+   "command": "set add-nat46-route disable",
+   "prompt": "vr-fortinet (zz4f) #",
+   "output": ""
+  },
+  {
+   "index": 106,
+   "command": "set ipv6-mappedip 2000:172:16:200::158",
+   "prompt": "vr-fortinet (zz4f) #",
+   "output": ""
+  },
+  {
+   "index": 107,
+   "command": "set src-filter 10.1.100.0/24",
+   "prompt": "vr-fortinet (zz4f) #",
+   "output": ""
+  },
+  {
+   "index": 108,
+   "command": "show",
+   "prompt": "vr-fortinet (zz4f) #",
+   "output": "config firewall vip\n    edit \"zz4f\"\n        set uuid dc6778d6-ff4c-51f1-62e8-fe0334dbd928\n        set src-filter \"10.1.100.0/24\"\n        set extip 10.1.105.1\n        set nat44 disable\n        set nat46 enable\n        set add-nat46-route disable\n        set extintf \"any\"\n        set ipv6-mappedip 2000:172:16:200::158\n    next\nend"
+  },
+  {
+   "index": 109,
+   "command": "next",
+   "prompt": "vr-fortinet (zz4f) #",
+   "output": ""
+  },
+  {
+   "index": 110,
+   "command": "edit zz4g",
+   "prompt": "vr-fortinet (vip) #",
+   "output": "new entry 'zz4g' added"
+  },
+  {
+   "index": 111,
+   "command": "set nat44 disable",
+   "prompt": "vr-fortinet (zz4g) #",
+   "output": ""
+  },
+  {
+   "index": 112,
+   "command": "next",
+   "prompt": "vr-fortinet (zz4g) #",
+   "output": "Attribute 'extintf' MUST be set.\nCommand fail. Return code 1"
+  },
+  {
+   "index": 113,
+   "command": "edit zz4g",
+   "prompt": "vr-fortinet (vip) #",
+   "output": "new entry 'zz4g' added"
+  },
+  {
+   "index": 114,
+   "command": "set type load-balance",
+   "prompt": "vr-fortinet (zz4g) #",
+   "output": ""
+  },
+  {
+   "index": 115,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (zz4g) #",
+   "output": ""
+  },
+  {
+   "index": 116,
+   "command": "set nat44 disable",
+   "prompt": "vr-fortinet (zz4g) #",
+   "output": ""
+  },
+  {
+   "index": 117,
+   "command": "abort",
+   "prompt": "vr-fortinet (zz4g) #",
+   "output": ""
+  },
+  {
+   "index": 118,
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 119,
+   "command": "show firewall vip zz4a",
+   "prompt": "vr-fortinet #",
+   "output": "config firewall vip\n    edit \"zz4a\"\n        set uuid da93c492-ff4c-51f1-2fff-722c5beea77c\n        set extip 10.1.100.150\n        set nat44 disable\n        set nat46 enable\n        set extintf \"any\"\n        set ipv6-mappedip 2000:172:16:200::156\n    next\nend"
+  },
+  {
+   "index": 120,
+   "command": "config firewall vipgrp",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 121,
+   "command": "edit zzg4",
+   "prompt": "vr-fortinet (vipgrp) #",
+   "output": "new entry 'zzg4' added"
+  },
+  {
+   "index": 122,
+   "command": "set interface any",
+   "prompt": "vr-fortinet (zzg4) #",
+   "output": ""
+  },
+  {
+   "index": 123,
+   "command": "set member zz4a zz4b",
+   "prompt": "vr-fortinet (zzg4) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zz4b'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 124,
+   "command": "next",
+   "prompt": "vr-fortinet (zzg4) #",
+   "output": "Attribute 'member' MUST be set.\nCommand fail. Return code 1"
+  },
+  {
+   "index": 125,
+   "command": "end",
+   "prompt": "vr-fortinet (vipgrp) #",
+   "output": ""
+  },
+  {
+   "index": 126,
+   "command": "config firewall policy",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 127,
+   "command": "edit 0",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "new entry '0' added"
+  },
+  {
+   "index": 128,
+   "command": "set name zz46a",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 129,
+   "command": "set srcintf zzlo",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 130,
+   "command": "set dstintf zzlo2",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 131,
+   "command": "set action accept",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 132,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 133,
+   "command": "set srcaddr all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 134,
+   "command": "set dstaddr zz4a",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 135,
+   "command": "set schedule always",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 136,
+   "command": "set service ALL",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 137,
+   "command": "next",
+   "prompt": "vr-fortinet (0) #",
+   "output": "IPv4 and IPv6 addresses must be specified when NAT46 is enable.\nobject check operator error, -651, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 138,
+   "command": "end",
+   "prompt": "vr-fortinet (policy) #",
+   "output": ""
+  },
+  {
+   "index": 139,
+   "command": "config firewall policy",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 140,
+   "command": "edit 0",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "new entry '0' added"
+  },
+  {
+   "index": 141,
+   "command": "set name zz46b",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 142,
+   "command": "set srcintf zzlo",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 143,
+   "command": "set dstintf zzlo2",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 144,
+   "command": "set action accept",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 145,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 146,
+   "command": "set srcaddr all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 147,
+   "command": "set dstaddr zz4a",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 148,
+   "command": "set srcaddr6 all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 149,
+   "command": "set dstaddr6 all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 150,
+   "command": "set schedule always",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 151,
+   "command": "set service ALL",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 152,
+   "command": "next",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Should set poolname6 when NAT46 is enabled.\nobject set operator error, -651 discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 153,
+   "command": "end",
+   "prompt": "vr-fortinet (policy) #",
+   "output": ""
+  },
+  {
+   "index": 154,
+   "command": "config firewall policy",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 155,
+   "command": "edit 0",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "new entry '0' added"
+  },
+  {
+   "index": 156,
+   "command": "set name zz46c",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 157,
+   "command": "set srcintf zzlo",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 158,
+   "command": "set dstintf zzlo2",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 159,
+   "command": "set action accept",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 160,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 161,
+   "command": "set srcaddr all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 162,
+   "command": "set dstaddr zz4a",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 163,
+   "command": "set srcaddr6 all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 164,
+   "command": "set dstaddr6 all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 165,
+   "command": "set schedule always",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 166,
+   "command": "set service ALL",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 167,
+   "command": "set ippool enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 168,
+   "command": "next",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Should set poolname6 when NAT46 is enabled.\nobject set operator error, -651 discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 169,
+   "command": "end",
+   "prompt": "vr-fortinet (policy) #",
+   "output": ""
+  },
+  {
+   "index": 170,
+   "command": "config firewall policy",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 171,
+   "command": "edit 0",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "new entry '0' added"
+  },
+  {
+   "index": 172,
+   "command": "set name zz46d",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 173,
+   "command": "set srcintf zzlo",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 174,
+   "command": "set dstintf zzlo2",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 175,
+   "command": "set action accept",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 176,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 177,
+   "command": "set srcaddr all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 178,
+   "command": "set dstaddr zz4a",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 179,
+   "command": "set srcaddr6 all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 180,
+   "command": "set dstaddr6 all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 181,
+   "command": "set schedule always",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 182,
+   "command": "set service ALL",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 183,
+   "command": "set ippool enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 184,
+   "command": "set poolname6 zz6c",
+   "prompt": "vr-fortinet (0) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zz6c'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 185,
+   "command": "set poolname zzp5",
+   "prompt": "vr-fortinet (0) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzp5'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 186,
+   "command": "next",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Should set poolname6 when NAT46 is enabled.\nobject set operator error, -651 discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 187,
+   "command": "end",
+   "prompt": "vr-fortinet (policy) #",
+   "output": ""
+  },
+  {
+   "index": 188,
+   "command": "config firewall policy",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 189,
+   "command": "edit 0",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "new entry '0' added"
+  },
+  {
+   "index": 190,
+   "command": "set name zz46e",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 191,
+   "command": "set srcintf zzlo",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 192,
+   "command": "set dstintf zzlo2",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 193,
+   "command": "set action accept",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 194,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 195,
+   "command": "set srcaddr all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 196,
+   "command": "set dstaddr all",
+   "prompt": "vr-fortinet (0) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'all'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 197,
+   "command": "set srcaddr6 all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 198,
+   "command": "set dstaddr6 all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 199,
+   "command": "set schedule always",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 200,
+   "command": "set service ALL",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 201,
+   "command": "set ippool enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 202,
+   "command": "set poolname6 zz6a",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 203,
+   "command": "next",
+   "prompt": "vr-fortinet (0) #",
+   "output": "dstaddr or internet-service MUST be set.\nobject check operator error, -651, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 204,
+   "command": "end",
+   "prompt": "vr-fortinet (policy) #",
+   "output": ""
+  },
+  {
+   "index": 205,
+   "command": "config firewall policy",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 206,
+   "command": "edit 0",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "new entry '0' added"
+  },
+  {
+   "index": 207,
+   "command": "set name zz46f",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 208,
+   "command": "set srcintf zzlo",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 209,
+   "command": "set dstintf zzlo2",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 210,
+   "command": "set action accept",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 211,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 212,
+   "command": "set nat64 enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'nat64'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 213,
+   "command": "set srcaddr all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 214,
+   "command": "set dstaddr zz4a",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 215,
+   "command": "set srcaddr6 all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 216,
+   "command": "set dstaddr6 all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 217,
+   "command": "set schedule always",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 218,
+   "command": "set service ALL",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 219,
+   "command": "set ippool enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 220,
+   "command": "set poolname6 zz6a zz6b",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 221,
+   "command": "show",
+   "prompt": "vr-fortinet (0) #",
+   "output": null,
+   "captured": "config firewall policy\n    edit 2\n        set name \"zz46f\"\n        set uuid e2644c8c-ff4c-51f1-36e0-f93122aed4fd\n        set srcintf \"zzlo\"\n        set dstintf \"zzlo2\"\n        set action accept\n        set nat46 enable\n        set srcaddr \"all\"\n        set dstaddr \"zz4a\"\n        set srcaddr6 \"all\"\n        set dstaddr6 \"all\"\n        set schedule \"always\"\n        set service \"ALL\"\n        set ippool enable\n        set poolname6 \"zz6a\" \"zz6b\"\n    next\nend",
+   "excluded": "state of the reference box: the automatic number of the policy counts one of an earlier session"
+  },
+  {
+   "index": 222,
+   "command": "next",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 223,
+   "command": "end",
+   "prompt": "vr-fortinet (policy) #",
+   "output": ""
+  },
+  {
+   "index": 224,
+   "command": "get router info routing-table static",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "excluded": "state of the reference box: its own routes and policies",
+   "captured": "Routing table for VRF=0\n\nS*      0.0.0.0/0 [5/0] via 10.0.0.2, port1, [1/0]\n\nS       10.1.100.150/32 [1/0] is directly connected, naf.root\n\nS       10.1.103.1/32 [1/0] is directly connected, naf.root\n\nS       172.16.200.200/29 [1/0] is directly connected, naf.root\n\nS       192.168.9.9/32 [1/0] is directly connected, naf.root"
+  },
+  {
+   "index": 225,
+   "command": "get router info6 routing-table static",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "excluded": "state of the reference box: its own routes and policies",
+   "captured": "Routing table for VRF=0\n\nS       2000:10:1:100::150/128 [1/0] via ::, naf.root, 00:01:32, [1024/0]\n\nS       2000:172:16:101::1/128 [1/0] via ::, naf.root, 00:00:19, [1024/0]\n\nS       2001:10:1:100::/96 [1/0] via ::, naf.root, 00:01:32, [1024/0]\n\nS       2001:10:1:300::150/128 [1/0] via ::, naf.root, 00:01:32, [1024/0]\n\nS       2001:db8::1/128 [1/0] via ::, naf.root, 00:01:32, [1024/0]"
+  },
+  {
+   "index": 226,
+   "command": "get router info6 routing-table",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "excluded": "state of the reference box: its own routes and policies",
+   "captured": "IPv6 Routing Table\n\nCodes: K - kernel route, C - connected, S - static, R - RIP, O - OSPF,\n\n       IA - OSPF inter area\n\n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n\n       i - IS-IS, B - BGP, V - BGP VPNv6\n\n       * - candidate default\n\n\n\nTimers: Uptime\n\n\n\nRouting table for VRF=0\n\nC       ::1/128 via ::, root, 00:01:45\n\nS       2000:10:1:100::150/128 [1/0] via ::, naf.root, 00:01:32, [1024/0]\n\nS       2000:172:16:101::1/128 [1/0] via ::, naf.root, 00:00:19, [1024/0]\n\nS       2001:10:1:100::/96 [1/0] via ::, naf.root, 00:01:32, [1024/0]\n\nS       2001:10:1:300::150/128 [1/0] via ::, naf.root, 00:01:32, [1024/0]\n\nS       2001:db8::1/128 [1/0] via ::, naf.root, 00:01:32, [1024/0]\n\nC       2001:db8:70:10::/64 via ::, bk1, 00:01:45\n\nC       2001:db8:70:20::/64 via ::, bk2, 00:01:45\n\nC       2001:db8:f1::/64 via ::, bkw1, 00:01:45"
+  },
+  {
+   "index": 227,
+   "command": "get router info kernel",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "excluded": "state of the reference box: its own routes and policies",
+   "captured": "tab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.0.0.0/32 pref=10.0.0.15 gwy=0.0.0.0 dev=3(port1)\ntab=65535 vf=0 vrf=0 scope=254 type=2 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.0.0.15/32 pref=10.0.0.15 gwy=0.0.0.0 dev=3(port1)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.0.0.255/32 pref=10.0.0.15 gwy=0.0.0.0 dev=3(port1)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.60.10.0/32 pref=10.60.10.1 gwy=0.0.0.0 dev=27(VLAN-GUICHET)\ntab=65535 vf=0 vrf=0 scope=254 type=2 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.60.10.1/32 pref=10.60.10.1 gwy=0.0.0.0 dev=27(VLAN-GUICHET)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.60.10.255/32 pref=10.60.10.1 gwy=0.0.0.0 dev=27(VLAN-GUICHET)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.60.20.0/32 pref=10.60.20.1 gwy=0.0.0.0 dev=28(VLAN-VISITEURS)\ntab=65535 vf=0 vrf=0 scope=254 type=2 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.60.20.1/32 pref=10.60.20.1 gwy=0.0.0.0 dev=28(VLAN-VISITEURS)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.60.20.255/32 pref=10.60.20.1 gwy=0.0.0.0 dev=28(VLAN-VISITEURS)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.60.30.0/32 pref=10.60.30.1 gwy=0.0.0.0 dev=29(VLAN-SERVEURS)\ntab=65535 vf=0 vrf=0 scope=254 type=2 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.60.30.1/32 pref=10.60.30.1 gwy=0.0.0.0 dev=29(VLAN-SERVEURS)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.60.30.255/32 pref=10.60.30.1 gwy=0.0.0.0 dev=29(VLAN-SERVEURS)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.60.40.0/32 pref=10.60.40.1 gwy=0.0.0.0 dev=30(VLAN-CONSEIL)\ntab=65535 vf=0 vrf=0 scope=254 type=2 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.60.40.1/32 pref=10.60.40.1 gwy=0.0.0.0 dev=30(VLAN-CONSEIL)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.60.40.255/32 pref=10.60.40.1 gwy=0.0.0.0 dev=30(VLAN-CONSEIL)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.70.10.0/32 pref=10.70.10.1 gwy=0.0.0.0 dev=10(bk1)\ntab=65535 vf=0 vrf=0 scope=254 type=2 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.70.10.1/32 pref=10.70.10.1 gwy=0.0.0.0 dev=10(bk1)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.70.10.255/32 pref=10.70.10.1 gwy=0.0.0.0 dev=10(bk1)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.255.1.0/32 pref=10.255.1.1 gwy=0.0.0.0 dev=9(fortilink)\ntab=65535 vf=0 vrf=0 scope=254 type=2 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.255.1.1/32 pref=10.255.1.1 gwy=0.0.0.0 dev=9(fortilink)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.255.1.255/32 pref=10.255.1.1 gwy=0.0.0.0 dev=9(fortilink)\ntab=65535 vf=0 vrf=0 scope=254 type=2 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.255.255.1/32 pref=10.255.255.1 gwy=0.0.0.0 dev=18(lo-ospf)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->127.0.0.0/32 pref=127.0.0.1 gwy=0.0.0.0 dev=5(root)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->127.0.0.0/32 pref=127.0.0.1 gwy=0.0.0.0 dev=18(lo-ospf)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->127.0.0.0/32 pref=127.0.0.1 gwy=0.0.0.0 dev=23(zzlo)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->127.0.0.0/32 pref=127.0.0.1 gwy=0.0.0.0 dev=24(zzlo2)\ntab=65535 vf=0 vrf=0 scope=254 type=2 proto=2 prio=0 0.0.0.0/0.0.0.0/0->127.0.0.0/8 pref=127.0.0.1 gwy=0.0.0.0 dev=5(root)\ntab=65535 vf=0 vrf=0 scope=254 type=2 proto=2 prio=0 0.0.0.0/0.0.0.0/0->127.0.0.0/8 pref=127.0.0.1 gwy=0.0.0.0 dev=18(lo-ospf)\ntab=65535 vf=0 vrf=0 scope=254 type=2 proto=2 prio=0 0.0.0.0/0.0.0.0/0->127.0.0.0/8 pref=127.0.0.1 gwy=0.0.0.0 dev=23(zzlo)\ntab=65535 vf=0 vrf=0 scope=254 type=2 proto=2 prio=0 0.0.0.0/0.0.0.0/0->127.0.0.0/8 pref=127.0.0.1 gwy=0.0.0.0 dev=24(zzlo2)\ntab=65535 vf=0 vrf=0 scope=254 type=2 proto=2 prio=0 0.0.0.0/0.0.0.0/0->127.0.0.1/32 pref=127.0.0.1 gwy=0.0.0.0 dev=5(root)\ntab=65535 vf=0 vrf=0 scope=254 type=2 proto=2 prio=0 0.0.0.0/0.0.0.0/0->127.0.0.1/32 pref=127.0.0.1 gwy=0.0.0.0 dev=18(lo-ospf)\ntab=65535 vf=0 vrf=0 scope=254 type=2 proto=2 prio=0 0.0.0.0/0.0.0.0/0->127.0.0.1/32 pref=127.0.0.1 gwy=0.0.0.0 dev=23(zzlo)\ntab=65535 vf=0 vrf=0 scope=254 type=2 proto=2 prio=0 0.0.0.0/0.0.0.0/0->127.0.0.1/32 pref=127.0.0.1 gwy=0.0.0.0 dev=24(zzlo2)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->127.255.255.255/32 pref=127.0.0.1 gwy=0.0.0.0 dev=5(root)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->127.255.255.255/32 pref=127.0.0.1 gwy=0.0.0.0 dev=18(lo-ospf)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->127.255.255.255/32 pref=127.0.0.1 gwy=0.0.0.0 dev=23(zzlo)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->127.255.255.255/32 pref=127.0.0.1 gwy=0.0.0.0 dev=24(zzlo2)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->192.168.30.0/32 pref=192.168.30.1 gwy=0.0.0.0 dev=12(bk3)\ntab=65535 vf=0 vrf=0 scope=254 type=2 proto=2 prio=0 0.0.0.0/0.0.0.0/0->192.168.30.1/32 pref=192.168.30.1 gwy=0.0.0.0 dev=12(bk3)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->192.168.30.255/32 pref=192.168.30.1 gwy=0.0.0.0 dev=12(bk3)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->198.18.2.0/32 pref=198.18.2.2 gwy=0.0.0.0 dev=13(bk4)\ntab=65535 vf=0 vrf=0 scope=254 type=2 proto=2 prio=0 0.0.0.0/0.0.0.0/0->198.18.2.2/32 pref=198.18.2.2 gwy=0.0.0.0 dev=13(bk4)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->198.18.2.3/32 pref=198.18.2.2 gwy=0.0.0.0 dev=13(bk4)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->198.18.10.0/32 pref=198.18.10.2 gwy=0.0.0.0 dev=16(bkw1)\ntab=65535 vf=0 vrf=0 scope=254 type=2 proto=2 prio=0 0.0.0.0/0.0.0.0/0->198.18.10.2/32 pref=198.18.10.2 gwy=0.0.0.0 dev=16(bkw1)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->198.18.10.3/32 pref=198.18.10.2 gwy=0.0.0.0 dev=16(bkw1)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->198.18.20.0/32 pref=198.18.20.2 gwy=0.0.0.0 dev=17(bkw2)\ntab=65535 vf=0 vrf=0 scope=254 type=2 proto=2 prio=0 0.0.0.0/0.0.0.0/0->198.18.20.2/32 pref=198.18.20.2 gwy=0.0.0.0 dev=17(bkw2)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->198.18.20.3/32 pref=198.18.20.2 gwy=0.0.0.0 dev=17(bkw2)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->203.0.113.0/32 pref=203.0.113.1 gwy=0.0.0.0 dev=11(bk2)\ntab=65535 vf=0 vrf=0 scope=254 type=2 proto=2 prio=0 0.0.0.0/0.0.0.0/0->203.0.113.1/32 pref=203.0.113.1 gwy=0.0.0.0 dev=11(bk2)\ntab=65535 vf=0 vrf=0 scope=253 type=3 proto=2 prio=0 0.0.0.0/0.0.0.0/0->203.0.113.127/32 pref=203.0.113.1 gwy=0.0.0.0 dev=11(bk2)\ntab=65534 vf=0 vrf=0 scope=0 type=1 proto=11 prio=1 0.0.0.0/0.0.0.0/0->0.0.0.0/0 pref=0.0.0.0 gwy=10.0.0.2 dev=3(port1)\ntab=65534 vf=0 vrf=0 scope=253 type=1 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.0.0.0/24 pref=10.0.0.15 gwy=0.0.0.0 dev=3(port1)\ntab=65534 vf=0 vrf=0 scope=0 type=1 proto=18 prio=0 10.70.10.1/255.255.255.255/0->10.0.0.2/32 pref=0.0.0.0 gwy=198.18.1.1 dev=10(bk1)\ntab=65534 vf=0 vrf=0 scope=0 type=1 proto=11 prio=0 0.0.0.0/0.0.0.0/0->10.1.100.150/32 pref=0.0.0.0 gwy=0.0.0.0 dev=6(naf.root)\ntab=65534 vf=0 vrf=0 scope=0 type=1 proto=11 prio=0 0.0.0.0/0.0.0.0/0->10.1.103.1/32 pref=0.0.0.0 gwy=0.0.0.0 dev=6(naf.root)\ntab=65534 vf=0 vrf=0 scope=253 type=1 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.60.10.0/24 pref=10.60.10.1 gwy=0.0.0.0 dev=27(VLAN-GUICHET)\ntab=65534 vf=0 vrf=0 scope=253 type=1 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.60.20.0/24 pref=10.60.20.1 gwy=0.0.0.0 dev=28(VLAN-VISITEURS)\ntab=65534 vf=0 vrf=0 scope=253 type=1 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.60.30.0/24 pref=10.60.30.1 gwy=0.0.0.0 dev=29(VLAN-SERVEURS)\ntab=65534 vf=0 vrf=0 scope=253 type=1 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.60.40.0/24 pref=10.60.40.1 gwy=0.0.0.0 dev=30(VLAN-CONSEIL)\ntab=65534 vf=0 vrf=0 scope=253 type=1 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.70.10.0/24 pref=10.70.10.1 gwy=0.0.0.0 dev=10(bk1)\ntab=65534 vf=0 vrf=0 scope=253 type=1 proto=2 prio=0 0.0.0.0/0.0.0.0/0->10.255.1.0/24 pref=10.255.1.1 gwy=0.0.0.0 dev=9(fortilink)\ntab=65534 vf=0 vrf=0 scope=0 type=1 proto=18 prio=0 198.18.2.2/255.255.255.255/0->100.64.0.10/32 pref=0.0.0.0 gwy=198.18.2.1 dev=13(bk4)\ntab=65534 vf=0 vrf=0 scope=0 type=1 proto=18 prio=0 10.70.10.1/255.255.255.255/0->100.64.0.10/32 pref=0.0.0.0 gwy=198.18.1.1 dev=10(bk1)\ntab=65534 vf=0 vrf=0 scope=0 type=1 proto=18 prio=0 198.18.2.2/255.255.255.255/0->100.64.0.11/32 pref=0.0.0.0 gwy=198.18.2.1 dev=13(bk4)\ntab=65534 vf=0 vrf=0 scope=0 type=1 proto=18 prio=0 10.70.10.1/255.255.255.255/0->100.64.0.11/32 pref=0.0.0.0 gwy=198.18.1.1 dev=10(bk1)\ntab=65534 vf=0 vrf=0 scope=0 type=1 proto=11 prio=0 0.0.0.0/0.0.0.0/0->172.16.200.200/29 pref=0.0.0.0 gwy=0.0.0.0 dev=6(naf.root)\ntab=65534 vf=0 vrf=0 scope=0 type=1 proto=11 prio=0 0.0.0.0/0.0.0.0/0->192.168.9.9/32 pref=0.0.0.0 gwy=0.0.0.0 dev=6(naf.root)\ntab=65534 vf=0 vrf=0 scope=0 type=1 proto=18 prio=0 10.0.0.15/255.255.255.255/0->192.168.10.1/32 pref=0.0.0.0 gwy=10.0.0.2 dev=3(port1)\ntab=65534 vf=0 vrf=0 scope=0 type=1 proto=18 prio=0 198.18.2.2/255.255.255.255/0->192.168.10.1/32 pref=0.0.0.0 gwy=198.18.2.1 dev=13(bk4)\ntab=65534 vf=0 vrf=0 scope=0 type=1 proto=18 prio=0 10.70.10.1/255.255.255.255/0->192.168.10.1/32 pref=0.0.0.0 gwy=198.18.1.1 dev=10(bk1)\ntab=65534 vf=0 vrf=0 scope=253 type=1 proto=2 prio=0 0.0.0.0/0.0.0.0/0->192.168.30.0/24 pref=192.168.30.1 gwy=0.0.0.0 dev=12(bk3)\ntab=65534 vf=0 vrf=0 scope=253 type=1 proto=2 prio=0 0.0.0.0/0.0.0.0/0->198.18.2.0/30 pref=198.18.2.2 gwy=0.0.0.0 dev=13(bk4)\ntab=65534 vf=0 vrf=0 scope=253 type=1 proto=2 prio=0 0.0.0.0/0.0.0.0/0->198.18.10.0/30 pref=198.18.10.2 gwy=0.0.0.0 dev=16(bkw1)\ntab=65534 vf=0 vrf=0 scope=253 type=1 proto=2 prio=0 0.0.0.0/0.0.0.0/0->198.18.20.0/30 pref=198.18.20.2 gwy=0.0.0.0 dev=17(bkw2)\ntab=65534 vf=0 vrf=0 scope=253 type=1 proto=2 prio=0 0.0.0.0/0.0.0.0/0->203.0.113.0/25 pref=203.0.113.1 gwy=0.0.0.0 dev=11(bk2)"
+  },
+  {
+   "index": 228,
+   "command": "diagnose firewall ippool6-all list",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'ippool6-all'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 229,
+   "command": "diagnose firewall ippool6 list",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'ippool6'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 230,
+   "command": "diagnose firewall iprope list 100000",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "excluded": "state of the reference box: its own routes and policies",
+   "captured": "policy index=4294967295 uuid_idx=0 action=drop\nflag (0): \nschedule()\ncos_fwd=0  cos_rev=0 \ngroup=00100000 av=00000000 au=00000000 split=00000000\nhost=0 chk_client_info=0x0 app_list=0 ips_view=0\nmisc=0\nzone(1): -1 -> zone(1): -1 \nsource(1): 0.0.0.0-0.0.0.0, uuid_idx=0, \ndest(1): 0.0.0.0-0.0.0.0, uuid_idx=0, \nservice(0):"
+  },
+  {
+   "index": 231,
+   "command": "diagnose firewall iprope list 100004",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "excluded": "state of the reference box: its own routes and policies",
+   "captured": "policy index=1 uuid_idx=15888 action=accept\nflag (8010008): redir master pol_stats \nflag2 (4000): resolve_sso \nflag3 (20): link-local \nschedule(always)\ncos_fwd=255  cos_rev=255 \ngroup=00100004 av=00004e20 au=00000000 split=00000000\nhost=0 chk_client_info=0x0 app_list=0 ips_view=0\nmisc=0\nzone(1): 6 -> zone(1): 24 \nsource(1): 0.0.0.0-255.255.255.255, uuid_idx=15745, \ndest(1): 0.0.0.0-255.255.255.255, uuid_idx=15745, \nservice(1): \n\t[0:0x0:0/(0,65535)->(0,65535)] flags:0 helper:auto  \n\npolicy index=0 uuid_idx=1 action=drop\nflag (8010801): log d_rm master pol_stats \nflag2 (4000): resolve_sso \nflag3 (100): last-deny \nschedule()\ncos_fwd=0  cos_rev=0 \ngroup=00100004 av=00000000 au=00000000 split=00000000\nhost=0 chk_client_info=0x0 app_list=0 ips_view=0\nmisc=0\nzone(1): 0 -> zone(1): 0 \nsource(1): 0.0.0.0-255.255.255.255, uuid_idx=0, \ndest(1): 0.0.0.0-255.255.255.255, uuid_idx=0, \nservice(1): \n\t[0:0x0:0/(0,0)->(0,0)] flags:0 helper:auto"
+  },
+  {
+   "index": 232,
+   "command": "diagnose firewall iprope6 list 100004",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "excluded": "state of the reference box: its own routes and policies",
+   "captured": "policy id: 1, group: 00100004, uuid_idx=15888\n  action: accept, schedule: always\n  cos_fwd=255 cos_rev=255\n  flag (08050500): nat d_r master use_src pol_stats\n  flag2(00204000): resolve_sso nat64\n  flag4(00000200): port-preserve\n  shapers: / per_ip=\n  sub_groups: av 00000000 auth 00000000 split 00000000 misc 00000000\n  app_list: 0 ips_view: 0\n  vdom_id: 0\n  zone_from(1): 23\n  zone_to(1): 6\n  address_src(1):\n      all uuid_idx=15776\n  address_dst(1):\n      2001:10:1:100::-2001:10:1:100::ffff:ffff uuid_idx=15883\n  vip(1): 15883\n  service(1):\n      [0:0x0:0/(0,65535)->(0,65535)] helper:auto  \n  nat(0):\n  nat_64(2):\n      flag=1 base=172.16.200.200(:0)\n      172.16.200.200 - 172.16.200.207(0;0)\n      flag=1 base=172.16.202.9(:0)\n      172.16.202.9 - 172.16.202.14(0;0)\n\npolicy id: 0, group: 00100004, uuid_idx=2\n  action: drop, schedule: \n  cos_fwd=0 cos_rev=0\n  flag (08010800): d_rm master pol_stats\n  flag2(00004000): resolve_sso\n  flag3(00000100): last-deny\n  shapers: / per_ip=\n  sub_groups: av 00000000 auth 00000000 split 00000000 misc 00000000\n  app_list: 0 ips_view: 0\n  vdom_id: 0\n  zone_from(1): 0\n  zone_to(1): 0\n  address_src(1):\n      all uuid_idx=0\n  address_dst(1):\n      all uuid_idx=0\n  service(1):\n      [0:0x0:0/(0,0)->(0,0)] helper:auto  \n  nat(0):\n  nat_64(0):"
+  },
+  {
+   "index": 233,
+   "command": "config system settings",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 234,
+   "command": "set central-nat enable",
+   "prompt": "vr-fortinet (settings) #",
+   "output": null,
+   "excluded": "state of the reference box: the NAT64 policy of an earlier session",
+   "captured": "Cannot enable central-nat with firewall policy using vip6 (id=1).\nCommand fail. Return code -651"
+  },
+  {
+   "index": 235,
+   "command": "end",
+   "prompt": "vr-fortinet (settings) #",
+   "output": ""
+  },
+  {
+   "index": 236,
+   "command": "config firewall central-snat-map",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 237,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (central-snat-map) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 238,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 239,
+   "command": "show",
+   "prompt": "vr-fortinet (1) #",
+   "output": "config firewall central-snat-map\n    edit 1\n        set uuid e597de1e-ff4c-51f1-9e71-8716156c5682\n        set nat46 enable\n    next\nend"
+  },
+  {
+   "index": 240,
+   "command": "get",
+   "prompt": "vr-fortinet (1) #",
+   "output": "policyid            : 1\nuuid                : e597de1e-ff4c-51f1-9e71-8716156c5682\nstatus              : enable \ntype                : ipv4 \nsrcintf             :\norig-addr           :\ndst-addr            :\nprotocol            : 0\norig-port           : 0\nnat                 : enable \nnat46               : enable \nnat-ippool6         :\nport-preserve       : enable \ncomments            :"
+  },
+  {
+   "index": 241,
+   "command": "abort",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 242,
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 243,
+   "command": "config system settings",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 244,
+   "command": "set central-nat disable",
+   "prompt": "vr-fortinet (settings) #",
+   "output": ""
+  },
+  {
+   "index": 245,
+   "command": "end",
+   "prompt": "vr-fortinet (settings) #",
+   "output": ""
+  },
+  {
+   "index": 246,
+   "command": "config firewall policy",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 247,
+   "command": "delete 46",
+   "prompt": "vr-fortinet (policy) #",
+   "output": null,
+   "excluded": "state of the reference box: entries left by an earlier session",
+   "captured": ""
+  },
+  {
+   "index": 248,
+   "command": "end",
+   "prompt": "vr-fortinet (policy) #",
+   "output": ""
+  },
+  {
+   "index": 249,
+   "command": "config firewall vip",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 250,
+   "command": "delete zz4t",
+   "prompt": "vr-fortinet (vip) #",
+   "output": null,
+   "excluded": "state of the reference box: entries left by an earlier session",
+   "captured": ""
+  },
+  {
+   "index": 251,
+   "command": "edit zz4g",
+   "prompt": "vr-fortinet (vip) #",
+   "output": "new entry 'zz4g' added"
+  },
+  {
+   "index": 252,
+   "command": "set extip 10.1.106.1",
+   "prompt": "vr-fortinet (zz4g) #",
+   "output": ""
+  },
+  {
+   "index": 253,
+   "command": "set extintf any",
+   "prompt": "vr-fortinet (zz4g) #",
+   "output": ""
+  },
+  {
+   "index": 254,
+   "command": "set nat44 disable",
+   "prompt": "vr-fortinet (zz4g) #",
+   "output": ""
+  },
+  {
+   "index": 255,
+   "command": "next",
+   "prompt": "vr-fortinet (zz4g) #",
+   "output": "Cannot disable both 'nat44' and 'nat46'\nobject check operator error, -651, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 256,
+   "command": "edit zz4h",
+   "prompt": "vr-fortinet (vip) #",
+   "output": "new entry 'zz4h' added"
+  },
+  {
+   "index": 257,
+   "command": "set extip 10.1.107.0-10.1.107.3",
+   "prompt": "vr-fortinet (zz4h) #",
+   "output": ""
+  },
+  {
+   "index": 258,
+   "command": "set extintf any",
+   "prompt": "vr-fortinet (zz4h) #",
+   "output": ""
+  },
+  {
+   "index": 259,
+   "command": "set nat44 disable",
+   "prompt": "vr-fortinet (zz4h) #",
+   "output": ""
+  },
+  {
+   "index": 260,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (zz4h) #",
+   "output": ""
+  },
+  {
+   "index": 261,
+   "command": "set ipv6-mappedip 2000:172:16:210::1-2000:172:16:210::2",
+   "prompt": "vr-fortinet (zz4h) #",
+   "output": ""
+  },
+  {
+   "index": 262,
+   "command": "next",
+   "prompt": "vr-fortinet (zz4h) #",
+   "output": ""
+  },
+  {
+   "index": 263,
+   "command": "edit zz4h",
+   "prompt": "vr-fortinet (vip) #",
+   "output": ""
+  },
+  {
+   "index": 264,
+   "command": "set extip 10.1.107.0-10.1.107.3",
+   "prompt": "vr-fortinet (zz4h) #",
+   "output": ""
+  },
+  {
+   "index": 265,
+   "command": "set extintf any",
+   "prompt": "vr-fortinet (zz4h) #",
+   "output": ""
+  },
+  {
+   "index": 266,
+   "command": "set nat44 disable",
+   "prompt": "vr-fortinet (zz4h) #",
+   "output": ""
+  },
+  {
+   "index": 267,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (zz4h) #",
+   "output": ""
+  },
+  {
+   "index": 268,
+   "command": "set ipv6-mappedip 2000:172:16:210::1",
+   "prompt": "vr-fortinet (zz4h) #",
+   "output": ""
+  },
+  {
+   "index": 269,
+   "command": "next",
+   "prompt": "vr-fortinet (zz4h) #",
+   "output": ""
+  },
+  {
+   "index": 270,
+   "command": "end",
+   "prompt": "vr-fortinet (vip) #",
+   "output": ""
+  },
+  {
+   "index": 271,
+   "command": "show firewall vip zz4h",
+   "prompt": "vr-fortinet #",
+   "output": "config firewall vip\n    edit \"zz4h\"\n        set uuid 5fd7f1fe-ff4e-51f1-b5e4-864eaefb2a27\n        set extip 10.1.107.0-10.1.107.3\n        set nat44 disable\n        set nat46 enable\n        set extintf \"any\"\n        set ipv6-mappedip 2000:172:16:210::1\n    next\nend"
+  },
+  {
+   "index": 272,
+   "command": "config firewall vip",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 273,
+   "command": "edit zz4i",
+   "prompt": "vr-fortinet (vip) #",
+   "output": "new entry 'zz4i' added"
+  },
+  {
+   "index": 274,
+   "command": "set extip 10.1.108.1",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": ""
+  },
+  {
+   "index": 275,
+   "command": "set extintf any",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": ""
+  },
+  {
+   "index": 276,
+   "command": "set nat44 disable",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": ""
+  },
+  {
+   "index": 277,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": ""
+  },
+  {
+   "index": 278,
+   "command": "set mappedip 192.168.1.1",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": "command parse error before 'mappedip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 279,
+   "command": "set ipv6-mappedip bogus",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": "invalid start-mapped-IP\nnode_check_object fail! for ipv6-mappedip bogus\n\nvalue parse error before 'bogus'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 280,
+   "command": "set ipv6-mappedip 2000:172:16:210::9",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": ""
+  },
+  {
+   "index": 281,
+   "command": "set portforward enable",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": ""
+  },
+  {
+   "index": 282,
+   "command": "set mappedport 80",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": "command parse error before 'mappedport'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 283,
+   "command": "set extport 8000-8003",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": ""
+  },
+  {
+   "index": 284,
+   "command": "set ipv6-mappedport 80-81",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": ""
+  },
+  {
+   "index": 285,
+   "command": "next",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": "invalid range for ipv6-mappedport!\nobject check operator error, -651, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 286,
+   "command": "edit zz4i",
+   "prompt": "vr-fortinet (vip) #",
+   "output": "new entry 'zz4i' added"
+  },
+  {
+   "index": 287,
+   "command": "set extip 10.1.108.1",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": ""
+  },
+  {
+   "index": 288,
+   "command": "set extintf any",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": ""
+  },
+  {
+   "index": 289,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": ""
+  },
+  {
+   "index": 290,
+   "command": "set mappedip 192.168.10.10",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": ""
+  },
+  {
+   "index": 291,
+   "command": "next",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": "start-mapped-IP cannot be :: or FF:FF:FF:FF:FF:FF:FF:FF\nnode_check_object fail! for ipv6-mappedip ::\nAttribute 'ipv6-mappedip' value '::' checking fail -651\nCommand fail. Return code 1"
+  },
+  {
+   "index": 292,
+   "command": "edit zz4i",
+   "prompt": "vr-fortinet (vip) #",
+   "output": "new entry 'zz4i' added"
+  },
+  {
+   "index": 293,
+   "command": "set extip 10.1.108.0-10.1.108.7",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": ""
+  },
+  {
+   "index": 294,
+   "command": "set extintf any",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": ""
+  },
+  {
+   "index": 295,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": ""
+  },
+  {
+   "index": 296,
+   "command": "set mappedip 192.168.10.11",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": ""
+  },
+  {
+   "index": 297,
+   "command": "set ipv6-mappedip 2000:172:16:210::9",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": ""
+  },
+  {
+   "index": 298,
+   "command": "next",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": ""
+  },
+  {
+   "index": 299,
+   "command": "edit zz4i",
+   "prompt": "vr-fortinet (vip) #",
+   "output": ""
+  },
+  {
+   "index": 300,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": ""
+  },
+  {
+   "index": 301,
+   "command": "set nat46 disable",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": ""
+  },
+  {
+   "index": 302,
+   "command": "set ipv6-mappedip 2000:172:16:210::9",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": "command parse error before 'ipv6-mappedip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 303,
+   "command": "set add-nat46-route disable",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": "command parse error before 'add-nat46-route'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 304,
+   "command": "abort",
+   "prompt": "vr-fortinet (zz4i) #",
+   "output": ""
+  },
+  {
+   "index": 305,
+   "command": "config firewall vipgrp",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 306,
+   "command": "edit zzg4",
+   "prompt": "vr-fortinet (vipgrp) #",
+   "output": "new entry 'zzg4' added"
+  },
+  {
+   "index": 307,
+   "command": "set interface any",
+   "prompt": "vr-fortinet (zzg4) #",
+   "output": ""
+  },
+  {
+   "index": 308,
+   "command": "set member zz4a zz4d",
+   "prompt": "vr-fortinet (zzg4) #",
+   "output": ""
+  },
+  {
+   "index": 309,
+   "command": "next",
+   "prompt": "vr-fortinet (zzg4) #",
+   "output": ""
+  },
+  {
+   "index": 310,
+   "command": "end",
+   "prompt": "vr-fortinet (vipgrp) #",
+   "output": ""
+  },
+  {
+   "index": 311,
+   "command": "config firewall policy",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 312,
+   "command": "edit 0",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "new entry '0' added"
+  },
+  {
+   "index": 313,
+   "command": "set name zz46g",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 314,
+   "command": "set srcintf zzlo",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 315,
+   "command": "set dstintf zzlo2",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 316,
+   "command": "set action accept",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 317,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 318,
+   "command": "set srcaddr all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 319,
+   "command": "set dstaddr zzg4",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 320,
+   "command": "set srcaddr6 all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 321,
+   "command": "set dstaddr6 zzv2",
+   "prompt": "vr-fortinet (0) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzv2'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 322,
+   "command": "set dstaddr6 all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 323,
+   "command": "set schedule always",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 324,
+   "command": "set service ALL",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 325,
+   "command": "set ippool enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 326,
+   "command": "set poolname6 zz6a",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 327,
+   "command": "set nat enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": "ambiguous command before 'nat'\nCommand fail. Return code -7"
+  },
+  {
+   "index": 328,
+   "command": "get",
+   "prompt": "vr-fortinet (0) #",
+   "output": null,
+   "captured": "policyid            : 3\nstatus              : enable \nname                : zz46g \nuuid                : 63348448-ff4e-51f1-bd14-de79e88db434\nsrcintf             : \"zzlo\"\ndstintf             : \"zzlo2\"\naction              : accept \nnat46               : enable \nztna-status         : disable \nsrcaddr             : \"all\"\ndstaddr             : \"zzg4\"\nsrcaddr6            : \"all\"\ndstaddr6            : \"all\"\ninternet-service    : disable \ninternet-service-src: disable \nsrc-vendor-mac      :\ninternet-service6   : disable \ninternet-service6-src: disable \nreputation-minimum6 : 0\nrtp-nat             : disable \nschedule            : always \nschedule-timeout    : disable \npolicy-expiry       : disable \nservice             : \"ALL\"\ntos-mask            : 0x00\nanti-replay         : enable \ndynamic-shaping     : disable \npassive-wan-health-measurement: disable \napp-monitor         : disable \nutm-status          : disable \ninspection-mode     : flow \nprofile-protocol-options: default \nssl-ssh-profile     : no-inspection \nlogtraffic          : utm \nlogtraffic-start    : disable \ncapture-packet      : disable \nauto-asic-offload   : enable \npermit-any-host     : disable \npermit-stun-host    : disable \nport-preserve       : enable \nippool              : enable \npoolname6           : \"zz6a\"\nsession-ttl         : 0\nvlan-cos-fwd        : 255\nvlan-cos-rev        : 255\nfec                 : disable \ngroups              :\nusers               :\nfsso-groups         :\ndisclaimer          : disable \nemail-collect       : disable \nnatip               : 0.0.0.0 0.0.0.0\ndiffserv-copy       : disable \ndiffserv-forward    : disable \ndiffserv-reverse    : disable \ntcp-mss-sender      : 0\ntcp-mss-receiver    : 0\ncomments            : \nblock-notification  : disable \ncustom-log-fields   :\nreplacemsg-override-group: \nsrcaddr-negate      : disable \nsrcaddr6-negate     : disable \ndstaddr-negate      : disable \ndstaddr6-negate     : disable \nservice-negate      : disable \ntimeout-send-rst    : disable \ncaptive-portal-exempt: disable \ndsri                : disable \nradius-mac-auth-bypass: disable \nradius-ip-auth-bypass: disable \ndelay-tcp-npu-session: disable \nvlan-filter         : \ntraffic-shaper      : \ntraffic-shaper-reverse: \nper-ip-shaper       :",
+   "excluded": "state of the reference box: the automatic number of the policy counts one of an earlier session"
+  },
+  {
+   "index": 329,
+   "command": "unset nat46",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Please unset 'dstaddr' first.\nCommand fail. Return code -7"
+  },
+  {
+   "index": 330,
+   "command": "next",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 331,
+   "command": "end",
+   "prompt": "vr-fortinet (policy) #",
+   "output": ""
+  },
+  {
+   "index": 332,
+   "command": "config firewall policy",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 333,
+   "command": "edit 0",
+   "prompt": "vr-fortinet (policy) #",
+   "output": null,
+   "excluded": "evaluation licence: three policies at most",
+   "captured": "Command fail. Return code -4 (reached the maximum number of entries)"
+  },
+  {
+   "index": 334,
+   "command": "set name zz46h",
+   "prompt": "vr-fortinet (policy) #",
+   "output": null,
+   "excluded": "evaluation licence: three policies at most",
+   "captured": "Unknown action 0"
+  },
+  {
+   "index": 335,
+   "command": "set srcintf zzlo",
+   "prompt": "vr-fortinet (policy) #",
+   "output": null,
+   "excluded": "evaluation licence: three policies at most",
+   "captured": "Unknown action 0"
+  },
+  {
+   "index": 336,
+   "command": "set dstintf zzlo2",
+   "prompt": "vr-fortinet (policy) #",
+   "output": null,
+   "excluded": "evaluation licence: three policies at most",
+   "captured": "Unknown action 0"
+  },
+  {
+   "index": 337,
+   "command": "set action accept",
+   "prompt": "vr-fortinet (policy) #",
+   "output": null,
+   "excluded": "evaluation licence: three policies at most",
+   "captured": "Unknown action 0"
+  },
+  {
+   "index": 338,
+   "command": "set srcaddr all",
+   "prompt": "vr-fortinet (policy) #",
+   "output": null,
+   "excluded": "evaluation licence: three policies at most",
+   "captured": "Unknown action 0"
+  },
+  {
+   "index": 339,
+   "command": "set dstaddr zz4a",
+   "prompt": "vr-fortinet (policy) #",
+   "output": null,
+   "excluded": "evaluation licence: three policies at most",
+   "captured": "Unknown action 0"
+  },
+  {
+   "index": 340,
+   "command": "set schedule always",
+   "prompt": "vr-fortinet (policy) #",
+   "output": null,
+   "excluded": "evaluation licence: three policies at most",
+   "captured": "Unknown action 0"
+  },
+  {
+   "index": 341,
+   "command": "set service ALL",
+   "prompt": "vr-fortinet (policy) #",
+   "output": null,
+   "excluded": "evaluation licence: three policies at most",
+   "captured": "Unknown action 0"
+  },
+  {
+   "index": 342,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (policy) #",
+   "output": null,
+   "excluded": "evaluation licence: three policies at most",
+   "captured": "Unknown action 0"
+  },
+  {
+   "index": 343,
+   "command": "next",
+   "prompt": "vr-fortinet (policy) #",
+   "output": null,
+   "excluded": "evaluation licence: three policies at most",
+   "captured": "Unknown action 0"
+  },
+  {
+   "index": 344,
+   "command": "end",
+   "prompt": "vr-fortinet (policy) #",
+   "output": null,
+   "excluded": "evaluation licence: three policies at most",
+   "captured": ""
+  },
+  {
+   "index": 345,
+   "command": "config firewall policy",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 346,
+   "command": "edit 0",
+   "prompt": "vr-fortinet (policy) #",
+   "output": null,
+   "excluded": "evaluation licence: three policies at most",
+   "captured": "Command fail. Return code -4 (reached the maximum number of entries)"
+  },
+  {
+   "index": 347,
+   "command": "set name zz46i",
+   "prompt": "vr-fortinet (policy) #",
+   "output": null,
+   "excluded": "evaluation licence: three policies at most",
+   "captured": "Unknown action 0"
+  },
+  {
+   "index": 348,
+   "command": "set srcintf zzlo",
+   "prompt": "vr-fortinet (policy) #",
+   "output": null,
+   "excluded": "evaluation licence: three policies at most",
+   "captured": "Unknown action 0"
+  },
+  {
+   "index": 349,
+   "command": "set dstintf zzlo2",
+   "prompt": "vr-fortinet (policy) #",
+   "output": null,
+   "excluded": "evaluation licence: three policies at most",
+   "captured": "Unknown action 0"
+  },
+  {
+   "index": 350,
+   "command": "set action accept",
+   "prompt": "vr-fortinet (policy) #",
+   "output": null,
+   "excluded": "evaluation licence: three policies at most",
+   "captured": "Unknown action 0"
+  },
+  {
+   "index": 351,
+   "command": "set srcaddr6 all",
+   "prompt": "vr-fortinet (policy) #",
+   "output": null,
+   "excluded": "evaluation licence: three policies at most",
+   "captured": "Unknown action 0"
+  },
+  {
+   "index": 352,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (policy) #",
+   "output": null,
+   "excluded": "evaluation licence: three policies at most",
+   "captured": "Unknown action 0"
+  },
+  {
+   "index": 353,
+   "command": "abort",
+   "prompt": "vr-fortinet (policy) #",
+   "output": null,
+   "excluded": "evaluation licence: three policies at most",
+   "captured": "Unknown action 0"
+  },
+  {
+   "index": 354,
+   "command": "end",
+   "prompt": "vr-fortinet (policy) #",
+   "output": null,
+   "excluded": "evaluation licence: three policies at most",
+   "captured": ""
+  },
+  {
+   "index": 355,
+   "command": "config firewall vip",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 356,
+   "command": "delete zz4a",
+   "prompt": "vr-fortinet (vip) #",
+   "output": "The entry is used by other 2 entries\nCommand fail. Return code -23"
+  },
+  {
+   "index": 357,
+   "command": "end",
+   "prompt": "vr-fortinet (vip) #",
+   "output": ""
+  },
+  {
+   "index": 358,
+   "command": "config firewall ippool6",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 359,
+   "command": "delete zz6a",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": "The entry is used by other 2 entries\nCommand fail. Return code -23"
+  },
+  {
+   "index": 360,
+   "command": "end",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": ""
+  },
+  {
+   "index": 361,
+   "command": "config firewall central-snat-map",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 362,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (central-snat-map) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 363,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 364,
+   "command": "set srcintf zzlo",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 365,
+   "command": "set dstintf zzlo2",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'dstintf'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 366,
+   "command": "set orig-addr all",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 367,
+   "command": "set dst-addr all",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 368,
+   "command": "set dst-port 80",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'dst-port'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 369,
+   "command": "set nat-ippool zzp3",
+   "prompt": "vr-fortinet (1) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzp3'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 370,
+   "command": "set nat-ippool6 zz6c",
+   "prompt": "vr-fortinet (1) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zz6c'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 371,
+   "command": "set nat-ippool6 zz6a",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 372,
+   "command": "show",
+   "prompt": "vr-fortinet (1) #",
+   "output": "config firewall central-snat-map\n    edit 1\n        set uuid 6693a272-ff4e-51f1-2803-b8506aaa111e\n        set srcintf \"zzlo\"\n        set orig-addr \"all\"\n        set dst-addr \"all\"\n        set nat46 enable\n        set nat-ippool6 \"zz6a\"\n    next\nend"
+  },
+  {
+   "index": 373,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 374,
+   "command": "delete 1",
+   "prompt": "vr-fortinet (central-snat-map) #",
+   "output": ""
+  },
+  {
+   "index": 375,
+   "command": "end",
+   "prompt": "vr-fortinet (central-snat-map) #",
+   "output": ""
+  }
+ ]
+}

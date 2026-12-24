@@ -14,6 +14,7 @@
  * Each call dispatches into the active instance's StatisticsManager.
  */
 
+import { spelledName } from '../naming/QuotedNames';
 import { indexedTableSchemaOf } from '../../engine/storage/BaseStorage';
 import { builtinPackageRegistry, type IPackageRoutine, type PackageCallContext } from './PackageRegistry';
 import type { StatisticsManager } from '../statistics/StatisticsManager';
@@ -63,8 +64,8 @@ class GatherIndexStats implements IPackageRoutine {
     if (!idx) return null;
     // GATHER_INDEX_STATS recomputes the index's owning-table stats
     // (per Oracle docs: includes index stats). Re-gather covers it.
-    const ok = m.gatherTableStats(indexedTableSchemaOf(idx, owner), idx.tableName);
-    return ok ? 'PL/SQL procedure successfully completed.' : null;
+    m.gatherTableStats(indexedTableSchemaOf(idx, owner), idx.tableName);
+    return null;
   }
 }
 
@@ -85,8 +86,8 @@ class GatherTableStats implements IPackageRoutine {
     const { owner, table, exists } = tableOf(args, ctx);
     if (!exists) throw packageFailure(oracleError(ORACLE_ERRORS.ORA_20000_ANALYZE, owner, table), inDbmsStats(40753), inDbmsStats(40026), inDbmsStats(40185), inDbmsStats(40734));
     if ((args[14] ?? '').toUpperCase() !== 'TRUE') requireUnlocked(m, owner, table, [inDbmsStats(40753), inDbmsStats(40037), inDbmsStats(9393), inDbmsStats(10317), inDbmsStats(39326), inDbmsStats(40185), inDbmsStats(40734)]);
-    const ok = m.gatherTableStats(args[0] ?? '', args[1] ?? '', 1.0, args[5]);
-    return ok ? 'PL/SQL procedure successfully completed.' : null;
+    m.gatherTableStats(args[0] ?? '', args[1] ?? '', 1.0, args[5]);
+    return null;
   }
 }
 
@@ -169,16 +170,25 @@ class SetTableStats implements IPackageRoutine {
   }
 }
 
+const OBJECT_NAME_ARGUMENTS = 2;
+
+function withNamedObjects(routine: IPackageRoutine): IPackageRoutine {
+  return {
+    fullName: routine.fullName, parameters: routine.parameters, returnType: routine.returnType,
+    invoke: (args, ctx) => routine.invoke(args.map((argument, index) => (index < OBJECT_NAME_ARGUMENTS && argument ? spelledName(argument) : argument)), ctx),
+  };
+}
+
 export class DbmsStats {
   static register(): void {
-    builtinPackageRegistry.register(new GatherTableStats());
-    builtinPackageRegistry.register(new GatherSchemaStats());
-    builtinPackageRegistry.register(new GatherDatabaseStats());
-    builtinPackageRegistry.register(new DeleteTableStats());
-    builtinPackageRegistry.register(new LockTableStats());
-    builtinPackageRegistry.register(new UnlockTableStats());
-    builtinPackageRegistry.register(new SetTableStats());
-    builtinPackageRegistry.register(new GatherIndexStats());
-    builtinPackageRegistry.register(new DeleteIndexStats());
+    builtinPackageRegistry.register(withNamedObjects(new GatherTableStats()));
+    builtinPackageRegistry.register(withNamedObjects(new GatherSchemaStats()));
+    builtinPackageRegistry.register(withNamedObjects(new GatherDatabaseStats()));
+    builtinPackageRegistry.register(withNamedObjects(new DeleteTableStats()));
+    builtinPackageRegistry.register(withNamedObjects(new LockTableStats()));
+    builtinPackageRegistry.register(withNamedObjects(new UnlockTableStats()));
+    builtinPackageRegistry.register(withNamedObjects(new SetTableStats()));
+    builtinPackageRegistry.register(withNamedObjects(new GatherIndexStats()));
+    builtinPackageRegistry.register(withNamedObjects(new DeleteIndexStats()));
   }
 }

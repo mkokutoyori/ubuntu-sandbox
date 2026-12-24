@@ -9,13 +9,13 @@
 
 import { md5 } from '../hash';
 import { utf8ToBytes } from '../encoding';
+import { ITOA64 } from './itoa64';
 import { concatBytes } from '@/crypto/encoding';
 
 export const MD5_CRYPT_MAGIC = '$1$';
 export const APR1_MAGIC = '$apr1$';
 const MAX_SALT_LEN = 8;
 /** crypt(3) base64 alphabet — note it starts with "./", unlike RFC 4648. */
-const ITOA64 = './0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 
 /**
  * Hash `password` with the given `salt` (truncated to 8 chars), returning a

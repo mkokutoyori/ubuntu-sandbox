@@ -98,6 +98,8 @@ async function lab(options: { tamper?: boolean; unsigned?: boolean } = {}): Prom
 
   await pc.executeCommand('sudo resolvectl dns eth0 10.0.0.9');
   await pc.executeCommand('sudo resolvectl domain eth0 lab.test');
+  await pc.executeCommand("sudo sh -c 'printf \"[Resolve]\\nDNSSEC=allow-downgrade\\n\" > /etc/systemd/resolved.conf'");
+  await pc.executeCommand('sudo systemctl restart systemd-resolved');
   return { pc, anchor: makeDsForKey('lab.test', 3600, keys.ksk) };
 }
 
@@ -167,7 +169,7 @@ describe('Scénario 2 — une réponse falsifiée est refusée', () => {
     ).not.toContain('Name or service not known');
   }, LONG);
 
-  it('le refus vaut même en `allow-downgrade`, qui est le défaut', async () => {
+  it('le refus vaut même en `allow-downgrade`', async () => {
     const { pc, anchor } = await lab({ tamper: true });
     trust(pc, anchor);
     await pc.executeCommand('sudo resolvectl dnssec eth0 allow-downgrade');
@@ -205,7 +207,7 @@ describe('Scénario 3 — une zone non signée, selon le mode', () => {
     await pc.executeCommand('sudo resolvectl dnssec eth0 yes');
 
     expect(await pc.executeCommand('resolvectl query web.lab.test'))
-      .toContain('no signed data and DNSSEC=yes');
+      .toContain('DNSSEC validation failed: no-signature');
   }, LONG);
 
   it('une zone ancrée dont on a retiré les signatures est refusée, non acceptée en insecure', async () => {
@@ -232,8 +234,8 @@ describe('Scénario 3 — une zone non signée, selon le mode', () => {
     trust(pc, { ...anchor, name: 'other.test' });
     await pc.executeCommand('sudo resolvectl dnssec eth0 yes');
 
-    expect(await pc.executeCommand('resolvectl status eth0')).toContain('DNSSEC setting: yes');
+    expect(await pc.executeCommand('resolvectl status eth0')).toContain('DNSSEC=yes/supported');
     expect(await pc.executeCommand('resolvectl query web.lab.test'))
-      .toContain('no signed data');
+      .toContain('DNSSEC validation failed: no-signature');
   }, LONG);
 });

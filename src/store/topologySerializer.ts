@@ -28,6 +28,7 @@
  *                    across the round-trip, not just the narrow fields above.
  */
 
+import { captureScheduledTasks, type ScheduledTaskSnapshot } from '@/network/devices/windows/scheduledTaskSnapshot';
 import { EXT4_EXTENTS_FL } from '@/network/devices/linux/fs/Ext4InodeFlags';
 import { MESSAGES } from '@/i18n/messages';
 import {
@@ -273,7 +274,9 @@ interface TopologyWindowsServiceExport {
     description?: string;
     account?: string;
     dependencies?: string[];
+    imageShipped?: boolean;
   };
+  binaryPath?: string;
   state?: WindowsService['state'];
   startType?: WindowsService['startType'];
   displayName?: string;
@@ -386,6 +389,7 @@ interface TopologyDeviceExport {
   registry?: TopologyRegistryExport;
   /** Services whose configuration or state is no longer the factory one. */
   windowsServices?: TopologyWindowsServiceExport[];
+  windowsScheduledTasks?: ScheduledTaskSnapshot[];
   windowsFirewallRules?: TopologyFirewallExport;
   windowsVpnConnections?: readonly VpnPhonebookSnapshot[];
   vlans?: TopologyVlanExport[];
@@ -692,9 +696,8 @@ function onSavedDisk(device: LinuxMachine, moment: boolean): (path: string) => b
   return (path) => (isCapturableVfsPath(path) || (moment && underLogRoot(path))) && !volatile(path);
 }
 
-function packedInodeTable(device: LinuxMachine, twin: LinuxMachine, installedAt: number): string {
-  const table = captureInodeTable(linuxVfs(device), linuxVfs(twin), installedAt, onSavedDisk(device, true));
-  return packedJson(table);
+function packedInodeTable(device: LinuxMachine, installedAt: number): string {
+  return packedJson(captureInodeTable(linuxVfs(device), installedAt, onSavedDisk(device, true)));
 }
 
 function unpackedInodeTable(packed: string): SavedInode[] {
@@ -939,11 +942,13 @@ function captureWindowsServices(device: WindowsPC, twin: WindowsPC): TopologyWin
         description: svc.description,
         account: svc.account,
         dependencies: svc.dependencies,
+        ...(svc.imageShipped ? { imageShipped: true } : {}),
       };
     } else {
       if (svc.displayName !== factory.displayName) entry.displayName = svc.displayName;
       if (svc.description !== factory.description) entry.description = svc.description;
       if (svc.account !== factory.account) entry.account = svc.account;
+      if (svc.binaryPath !== factory.binaryPath) entry.binaryPath = svc.binaryPath;
       if (svc.dependencies.join('\0') !== factory.dependencies.join('\0')) {
         entry.dependencies = svc.dependencies;
       }
@@ -977,12 +982,14 @@ function restoreWindowsServices(
         description: entry.created.description,
         account: entry.created.account,
         dependencies: entry.created.dependencies,
+        imageShipped: entry.created.imageShipped,
       }, ADMIN);
     }
     const svc = mgr.getService(entry.name);
     if (!svc) continue;
 
     if (entry.displayName !== undefined) mgr.setDisplayName(entry.name, entry.displayName, ADMIN);
+    if (entry.binaryPath !== undefined) mgr.setBinaryPath(entry.name, entry.binaryPath, ADMIN);
     if (entry.description !== undefined) mgr.setDescription(entry.name, entry.description, ADMIN);
     if (entry.account !== undefined) {
       mgr.setAccount(entry.name, entry.account, ADMIN, 'NT AUTHORITY\\SYSTEM');
@@ -1029,7 +1036,7 @@ function captureIptables(device: LinuxMachine): { v4?: string; v6?: string } {
 
 /** The device's systemd manager, reached the way the shell reaches it. */
 function serviceMgrOf(device: LinuxMachine): {
-  list(): Array<{ name: string; enabled: string; state: string }>;
+  list(): Array<{ name: string; enabled: string; state: string; type: string; remainAfterExit: boolean }>;
   enable(n: string): unknown; disable(n: string): unknown;
   mask(n: string): unknown; unmask(n: string): unknown;
   start(n: string): unknown; stop(n: string): unknown;
@@ -1088,6 +1095,8 @@ function restoreWindowsTeams(device: WindowsPC, teams: TopologyWindowsTeamExport
   }
 }
 
+const endsByItself = (unit: { readonly type: string; readonly remainAfterExit: boolean }): boolean => unit.type === 'oneshot' && !unit.remainAfterExit;
+
 function captureLinuxServices(device: LinuxMachine, twin: LinuxMachine): TopologyLinuxServiceExport[] {
   const factory = new Map(serviceMgrOf(twin).list().map((u) => [u.name, u]));
   return serviceMgrOf(device).list()
@@ -1128,7 +1137,7 @@ function restoreLinuxServices(
     }
 
     const isActive = unit.state === 'active';
-    if (saved.active && !isActive) mgr.start(saved.name);
+    if (saved.active && !isActive && !endsByItself(unit)) mgr.start(saved.name);
     if (!saved.active && isActive) mgr.stop(saved.name);
   }
 }
@@ -1474,7 +1483,7 @@ function captureDevice(
       symlinks: captureLinuxSymlinks(device, twin),
       removed: captureLinuxRemovals(device, twin),
       hardLinks: captureHardLinks(linuxVfs(device), linuxVfs(twin), onSavedDisk(device, moment)),
-      ...(installedAt === undefined ? {} : { inodes: packedInodeTable(device, twin, installedAt) }),
+      ...(installedAt === undefined ? {} : { inodes: packedInodeTable(device, installedAt) }),
     }));
     if (disk.files.length > 0) entry.files = disk.files;
     if (disk.directories.length > 0) entry.directories = disk.directories;
@@ -1537,6 +1546,10 @@ function captureDevice(
     if (capabilities) entry.windowsCapabilities = capabilities;
     const services = captureWindowsServices(device, twin);
     if (services.length > 0) entry.windowsServices = services;
+    const scheduledTasks = captureScheduledTasks(device.scheduledTasks);
+    if (JSON.stringify(scheduledTasks) !== JSON.stringify(captureScheduledTasks(twin.scheduledTasks))) {
+      entry.windowsScheduledTasks = scheduledTasks;
+    }
     const firewall = captureWindowsFirewallRules(device, twin);
     if (firewall) entry.windowsFirewallRules = firewall;
     const vpnConnections = device.vpnPhonebook.snapshot();
@@ -1998,10 +2011,10 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
         restoreLinuxFiles(device, devData.files ?? [], devData.directories ?? [], devData.removedPaths ?? [], devData.symlinks ?? []);
       }
       if (devData.hardLinks) restoreHardLinks(linuxVfs(device), devData.hardLinks);
-      if (devData.inodes !== undefined && factoryTimes !== null) {
+      if (devData.inodes !== undefined && factoryTimes !== null && installed !== null) {
         const table = unpackedInodeTable(devData.inodes);
-        restoreInodeTable(linuxVfs(device), factoryTimes, table);
-        if (!startsAgain) settledDisks.push(() => restoreInodeTable(linuxVfs(device), factoryTimes, table));
+        restoreInodeTable(linuxVfs(device), factoryTimes, table, installed);
+        if (!startsAgain) settledDisks.push(() => restoreInodeTable(linuxVfs(device), factoryTimes, table, installed));
       }
       // After the files, because a unit file the lab wrote has to exist
       // before the manager can be asked to enable or start it.
@@ -2035,6 +2048,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
       // hive. Replaying the captured registry afterwards means the machine
       // ends up showing exactly what was saved, projection included.
       if (devData.windowsServices) restoreWindowsServices(device, devData.windowsServices);
+      if (devData.windowsScheduledTasks) device.restoreScheduledTasks(devData.windowsScheduledTasks);
       if (devData.windowsFirewallRules) {
         restoreWindowsFirewallRules(device, devData.windowsFirewallRules);
       }

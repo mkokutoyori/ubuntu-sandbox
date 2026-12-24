@@ -20,12 +20,13 @@ import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { bindWindowsClient, windowsClientIdentity, windowsClientPaths } from '@/terminal/subshells/sqlplus/windowsClient';
+import { configureResolved } from '@/__tests__/support/linkLocalResolution';
 
 const CLIENT_DIRECTORY = 'C:\\oracle\\instantclient_19_23';
 
 let windows: WindowsPC;
 
-beforeEach(() => {
+beforeEach(async () => {
   resetCounters(); resetDeviceCounters(); resetAllOracleInstances(); Logger.reset();
   windows = new WindowsPC('windows-pc', 'WINPC');
   const db = new LinuxServer('linux-server', 'dbhost', 0, 0);
@@ -46,6 +47,7 @@ beforeEach(() => {
   remote.subShell.dispose();
   dns.dnsService.addRecord({ name: 'orahost.lab', type: 'A', value: '10.0.0.2', ttl: 3600 });
   dns.dnsService.start();
+  await configureResolved(db, { LLMNR: 'yes' });
 });
 
 const connect = (identifier: string) => SqlPlusSubShell.createClient(

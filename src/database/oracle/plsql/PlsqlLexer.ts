@@ -139,10 +139,10 @@ export function tokenizePlsql(source: string): PlsqlToken[] {
       continue;
     }
 
-    if (/[A-Za-z_]/.test(c)) {
+    if (/[A-Za-z_\uE000-\uEFFF]/.test(c)) {
       let j = i;
       let val = '';
-      while (j < n && /[A-Za-z0-9_$#]/.test(source[j])) { val += source[j]; j++; }
+      while (j < n && /[A-Za-z0-9_$#\uE000-\uEFFF]/.test(source[j])) { val += source[j]; j++; }
       push('ident', val, i);
       i = j;
       continue;

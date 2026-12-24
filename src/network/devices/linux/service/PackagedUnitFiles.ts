@@ -889,7 +889,8 @@ export const DAEMON_DEFAULTS_FILES: Readonly<Record<string, string>> = {
 };
 
 export const DISTRIBUTION_WANTS: Readonly<Record<string, readonly string[]>> = {
-  'multi-user.target': ['dbus.service', 'systemd-logind.service'],
-  'sysinit.target': ['systemd-journald.service'],
+  'multi-user.target': ['dbus.service', 'systemd-logind.service', 'systemd-user-sessions.service'],
+  'sysinit.target': ['systemd-journald.service', 'systemd-tmpfiles-setup.service'],
+  'timers.target': ['systemd-tmpfiles-clean.timer'],
   'sockets.target': ['dbus.socket', 'systemd-journald-audit.socket', 'systemd-journald-dev-log.socket', 'systemd-journald.socket'],
 };

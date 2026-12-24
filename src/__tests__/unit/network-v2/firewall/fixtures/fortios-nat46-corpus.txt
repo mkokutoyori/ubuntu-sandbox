@@ -1,0 +1,376 @@
+config system interface
+edit zzlo
+set vdom root
+set type loopback
+next
+edit zzlo2
+set vdom root
+set type loopback
+next
+end
+config firewall ippool6
+edit zz6a
+set startip 2000:172:16:101::1
+set endip 2000:172:16:101::1
+set nat46 enable
+show
+get
+next
+edit zz6b
+set startip 2000:172:16:102::
+set endip 2000:172:16:102::7
+set nat46 enable
+set add-nat46-route disable
+show
+next
+edit zz6c
+set startip 2000:172:16:103::1
+set endip 2000:172:16:103::9
+set nat46 enable
+next
+end
+config firewall ippool6
+edit zz6c
+set startip 2000:172:16:103::1
+set endip 2000:172:16:103::9
+next
+edit zz6d
+set type nptv6
+set nat46 enable
+abort
+end
+show firewall ippool6 zz6a
+show firewall ippool6 zz6b
+config firewall vip
+edit zz4a
+set nat46 enable
+show
+abort
+config firewall vip
+edit zz4a
+set extip 10.1.100.150
+set extintf any
+set nat44 disable
+set nat46 enable
+next
+edit zz4a
+set extip 10.1.100.150
+set extintf any
+set nat44 disable
+set nat46 enable
+set ipv6-mappedip 2000:172:16:200::156
+show
+get
+next
+edit zz4b
+set extip 10.1.101.1-10.1.101.8
+set extintf any
+set nat44 disable
+set nat46 enable
+set ipv6-mappedip 2000:172:16:200::156
+show
+next
+edit zz4c
+set extip 10.1.102.1-10.1.102.8
+set extintf any
+set nat44 disable
+set nat46 enable
+set ipv6-mappedip 2000:172:16:200::1-2000:172:16:200::4
+next
+edit zz4d
+set extip 10.1.103.1
+set extintf any
+set nat44 disable
+set nat46 enable
+set ipv6-mappedip 2000:172:16:200::156
+set portforward enable
+set extport 8080
+set ipv6-mappedport 70000
+set ipv6-mappedport 80
+show
+get
+next
+edit zz4e
+set extip 10.1.104.1
+set extintf any
+set nat46 enable
+set mappedip 192.168.9.9
+set ipv6-mappedip 2000:172:16:200::157
+show
+next
+edit zz4f
+set extip 10.1.105.1
+set extintf any
+set nat44 disable
+set nat46 enable
+set add-nat46-route disable
+set ipv6-mappedip 2000:172:16:200::158
+set src-filter 10.1.100.0/24
+show
+next
+edit zz4g
+set nat44 disable
+next
+edit zz4g
+set type load-balance
+set nat46 enable
+set nat44 disable
+abort
+end
+show firewall vip zz4a
+config firewall vipgrp
+edit zzg4
+set interface any
+set member zz4a zz4b
+next
+end
+config firewall policy
+edit 0
+set name zz46a
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set nat46 enable
+set srcaddr all
+set dstaddr zz4a
+set schedule always
+set service ALL
+next
+end
+config firewall policy
+edit 0
+set name zz46b
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set nat46 enable
+set srcaddr all
+set dstaddr zz4a
+set srcaddr6 all
+set dstaddr6 all
+set schedule always
+set service ALL
+next
+end
+config firewall policy
+edit 0
+set name zz46c
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set nat46 enable
+set srcaddr all
+set dstaddr zz4a
+set srcaddr6 all
+set dstaddr6 all
+set schedule always
+set service ALL
+set ippool enable
+next
+end
+config firewall policy
+edit 0
+set name zz46d
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set nat46 enable
+set srcaddr all
+set dstaddr zz4a
+set srcaddr6 all
+set dstaddr6 all
+set schedule always
+set service ALL
+set ippool enable
+set poolname6 zz6c
+set poolname zzp5
+next
+end
+config firewall policy
+edit 0
+set name zz46e
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set nat46 enable
+set srcaddr all
+set dstaddr all
+set srcaddr6 all
+set dstaddr6 all
+set schedule always
+set service ALL
+set ippool enable
+set poolname6 zz6a
+next
+end
+config firewall policy
+edit 0
+set name zz46f
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set nat46 enable
+set nat64 enable
+set srcaddr all
+set dstaddr zz4a
+set srcaddr6 all
+set dstaddr6 all
+set schedule always
+set service ALL
+set ippool enable
+set poolname6 zz6a zz6b
+show
+next
+end
+get router info routing-table static
+get router info6 routing-table static
+get router info6 routing-table
+get router info kernel
+diagnose firewall ippool6-all list
+diagnose firewall ippool6 list
+diagnose firewall iprope list 100000
+diagnose firewall iprope list 100004
+diagnose firewall iprope6 list 100004
+config system settings
+set central-nat enable
+end
+config firewall central-snat-map
+edit 1
+set nat46 enable
+show
+get
+abort
+end
+config system settings
+set central-nat disable
+end
+config firewall policy
+delete 46
+end
+config firewall vip
+delete zz4t
+edit zz4g
+set extip 10.1.106.1
+set extintf any
+set nat44 disable
+next
+edit zz4h
+set extip 10.1.107.0-10.1.107.3
+set extintf any
+set nat44 disable
+set nat46 enable
+set ipv6-mappedip 2000:172:16:210::1-2000:172:16:210::2
+next
+edit zz4h
+set extip 10.1.107.0-10.1.107.3
+set extintf any
+set nat44 disable
+set nat46 enable
+set ipv6-mappedip 2000:172:16:210::1
+next
+end
+show firewall vip zz4h
+config firewall vip
+edit zz4i
+set extip 10.1.108.1
+set extintf any
+set nat44 disable
+set nat46 enable
+set mappedip 192.168.1.1
+set ipv6-mappedip bogus
+set ipv6-mappedip 2000:172:16:210::9
+set portforward enable
+set mappedport 80
+set extport 8000-8003
+set ipv6-mappedport 80-81
+next
+edit zz4i
+set extip 10.1.108.1
+set extintf any
+set nat46 enable
+set mappedip 192.168.10.10
+next
+edit zz4i
+set extip 10.1.108.0-10.1.108.7
+set extintf any
+set nat46 enable
+set mappedip 192.168.10.11
+set ipv6-mappedip 2000:172:16:210::9
+next
+edit zz4i
+set nat46 enable
+set nat46 disable
+set ipv6-mappedip 2000:172:16:210::9
+set add-nat46-route disable
+abort
+config firewall vipgrp
+edit zzg4
+set interface any
+set member zz4a zz4d
+next
+end
+config firewall policy
+edit 0
+set name zz46g
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set nat46 enable
+set srcaddr all
+set dstaddr zzg4
+set srcaddr6 all
+set dstaddr6 zzv2
+set dstaddr6 all
+set schedule always
+set service ALL
+set ippool enable
+set poolname6 zz6a
+set nat enable
+get
+unset nat46
+next
+end
+config firewall policy
+edit 0
+set name zz46h
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set srcaddr all
+set dstaddr zz4a
+set schedule always
+set service ALL
+set nat46 enable
+next
+end
+config firewall policy
+edit 0
+set name zz46i
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set srcaddr6 all
+set nat46 enable
+abort
+end
+config firewall vip
+delete zz4a
+end
+config firewall ippool6
+delete zz6a
+end
+config firewall central-snat-map
+edit 1
+set nat46 enable
+set srcintf zzlo
+set dstintf zzlo2
+set orig-addr all
+set dst-addr all
+set dst-port 80
+set nat-ippool zzp3
+set nat-ippool6 zz6c
+set nat-ippool6 zz6a
+show
+next
+delete 1
+end

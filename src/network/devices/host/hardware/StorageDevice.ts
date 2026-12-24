@@ -28,7 +28,7 @@ export class DiskPartition {
   /** Mount point, or empty when not mounted. */
   readonly mountPoint: string;
   readonly uuid: string;
-  readonly label: string;
+  label: string;
 
   constructor(init: DiskPartitionInit) {
     this.name = init.name;

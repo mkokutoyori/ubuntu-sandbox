@@ -3,7 +3,7 @@ import { sha1 } from '@/crypto/hash/sha1';
 import { sha224, sha256 } from '@/crypto/hash/sha256';
 import { sha384, sha512 } from '@/crypto/hash/sha512';
 import { base64ToBytes, concatBytes, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
-import { verifyCrypt } from '@/crypto/passwords/verifyCrypt';
+import { verifyCrypt } from '@/crypto/passwords';
 import { ntPasswordHash } from './mschapv2';
 
 export interface KnownGoodItem {

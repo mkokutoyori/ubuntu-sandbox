@@ -5,6 +5,7 @@
  * Open/Closed extension point.
  */
 
+import { spelledName } from '@/database/oracle/naming/QuotedNames';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
@@ -129,6 +130,9 @@ function pluggableRefusalJob(verb: string, refusal: string): RmanJob | null {
 const CONTROL_FILE_LISTING = /^(LIST|REPORT)\b(?!\s+(?:ALL\s+|GLOBAL\s+)?(?:FAILURE|SCRIPT|OPEN|CLOSED|HIGH|LOW|CRITICAL|\d))/i;
 const POLICY_DRIVEN_REPORT = /^REPORT\s+(?:OBSOLETE|NEED\s+BACKUP)\b(?!.*\b(?:REDUNDANCY|RECOVERY\s+WINDOW|DAYS|INCREMENTAL)\b)/i;
 
+const QUOTED_TABLESPACES = /\bTABLESPACE\s+"[^"]+"(?:\s*,\s*(?:"[^"]+"|[\w$#]+))*/gi;
+const withTablespaceNames = (line: string): string => line.replace(QUOTED_TABLESPACES, spelledName);
+
 export class RmanCommandDispatcher {
   private readonly _entries: DispatchEntry[] = [];
   private readonly _sql = new SqlStatementCommand();
@@ -139,13 +143,15 @@ export class RmanCommandDispatcher {
     this._entries.push({ pattern, command });
   }
 
-  recognizes(line: string): boolean {
+  recognizes(typed: string): boolean {
+    const line = withTablespaceNames(typed);
     const trimmed = normalizedBackupLine(line);
     return isSqlStatement(line) || this._entries.some(({ pattern }) => pattern.test(trimmed.toUpperCase()));
   }
 
-  dispatch(line: string, cmdCtx: RmanCommandContext): Result<string[], RmanError> {
-    if (isSqlStatement(line)) return this._sql.execute([line], cmdCtx);
+  dispatch(typed: string, cmdCtx: RmanCommandContext): Result<string[], RmanError> {
+    if (isSqlStatement(typed)) return this._sql.execute([typed], cmdCtx);
+    const line = withTablespaceNames(typed);
     const trimmed = normalizedBackupLine(line);
     const allocated = new Set([...(cmdCtx.userChannels?.keys() ?? [])].map(name => name.toUpperCase()));
     const backupTail = backupTailVerdict(typedBackupLine(line), allocated);
@@ -266,9 +272,9 @@ export class RmanCommandDispatcher {
 
   private _registerDefaults(): void {
     this._entries.push(
-      { pattern: /^CREATE CATALOG(?: TABLESPACE "?([\w$#]+)"?)?$/i,                 command: new CreateCatalogCommand() },
+      { pattern: /^CREATE CATALOG(?: TABLESPACE "?([\w$#\uE000-\uEFFF]+)"?)?$/i,                 command: new CreateCatalogCommand() },
       { pattern: /^DROP CATALOG$/i,                                              command: new ConfirmedCatalogCommand('DROP') },
-      { pattern: /^UPGRADE CATALOG(?: TABLESPACE "?[\w$#]+"?)?$/i,                 command: new ConfirmedCatalogCommand('UPGRADE') },
+      { pattern: /^UPGRADE CATALOG(?: TABLESPACE "?[\w$#\uE000-\uEFFF]+"?)?$/i,                 command: new ConfirmedCatalogCommand('UPGRADE') },
       { pattern: /^CREATE VIRTUAL (?:PRIVATE )?CATALOG$/i,                        command: new CatalogPrivilegeCommand('CREATE VIRTUAL CATALOG') },
       { pattern: /^GRANT (?:CATALOG FOR (?:PLUGGABLE )?DATABASE \S+|REGISTER(?: DATABASE)?) TO (\S+)$/i, command: new CatalogPrivilegeCommand('GRANT') },
       { pattern: /^REVOKE (?:ALL PRIVILEGES|CATALOG FOR (?:PLUGGABLE )?DATABASE \S+|REGISTER(?: DATABASE)?) FROM (\S+)$/i, command: new CatalogPrivilegeCommand('REVOKE') },
@@ -331,19 +337,19 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP INCREMENTAL LEVEL (\d) FOR RECOVER OF COPY WITH TAG '([^']+)' DATABASE(.*)$/i, command: new BackupCommand('incrementalForRecoverOfCopy') },
       { pattern: /^BACKUP INCREMENTAL LEVEL (\d) FOR RECOVER OF COPY DATABASE(.*)$/i, command: new BackupCommand('incrementalForRecoverOfCopyNoTag') },
       { pattern: /^BACKUP INCREMENTAL LEVEL (\d)(?:\s+(CUMULATIVE))? DATABASE(.*)$/i, command: new BackupCommand('incremental') },
-      { pattern: /^BACKUP INCREMENTAL LEVEL (\d)(?:\s+(CUMULATIVE))? TABLESPACE\s+([\w$#]+(?:\s*,\s*[\w$#]+)*)(.*)$/i, command: new BackupCommand('incrementalTablespace') },
+      { pattern: /^BACKUP INCREMENTAL LEVEL (\d)(?:\s+(CUMULATIVE))? TABLESPACE\s+([\w$#\uE000-\uEFFF]+(?:\s*,\s*[\w$#\uE000-\uEFFF]+)*)(.*)$/i, command: new BackupCommand('incrementalTablespace') },
       { pattern: /^BACKUP INCREMENTAL LEVEL (\d)(?:\s+(CUMULATIVE))? DATAFILE\s+(\d+(?:\s*,\s*\d+)*)(.*)$/i, command: new BackupCommand('incrementalDatafile') },
       { pattern: /^BACKUP COMPRESSED BACKUPSET DATABASE(.*)$/i,    command: new BackupCommand('database', true) },
       { pattern: /^BACKUP NOT BACKED UP (\d+) TIMES DATABASE(.*)$/i, command: new BackupCommand('database', false, true) },
       { pattern: /^BACKUP AS COPY DATABASE(.*)$/i,                 command: new BackupCommand('database',   false, false, true) },
-      { pattern: /^BACKUP AS COPY TABLESPACE ([\w$#]+(?:\s*,\s*[\w$#]+)*)(\s+TAG\b.*|\s+TO\s+DESTINATION\b.*|\s+FORMAT\b.*|\s+FILESPERSET\b.*|)$/i,
+      { pattern: /^BACKUP AS COPY TABLESPACE ([\w$#\uE000-\uEFFF]+(?:\s*,\s*[\w$#\uE000-\uEFFF]+)*)(\s+TAG\b.*|\s+TO\s+DESTINATION\b.*|\s+FORMAT\b.*|\s+FILESPERSET\b.*|)$/i,
                                                                    command: new BackupCommand('tablespace', false, false, true) },
       { pattern: /^BACKUP AS COPY DATAFILE (\d+(?:\s*,\s*\d+)*)(\s+TAG\b.*|\s+TO\s+DESTINATION\b.*|\s+FORMAT\b.*|\s+FILESPERSET\b.*|)$/i,
                                                                    command: new BackupCommand('datafile',   false, false, true) },
       { pattern: /^BACKUP DATABASE(.*)$/i,                         command: new BackupCommand('database') },
       { pattern: /^BACKUP ARCHIVELOG ALL(.*)$/i,                   command: new BackupCommand('archivelog') },
       { pattern: new RegExp(`^BACKUP ARCHIVELOG ((?:${ARCHIVED_LOG_SCN_RANGE_PATTERN}(?!.*\\bTHREAD\\b)|(?:FROM SEQUENCE|UNTIL SEQUENCE|SEQUENCE) \\d+).*)$`, 'i'), command: new BackupCommand('archivelog') },
-      { pattern: /^BACKUP TABLESPACE ([\w$#]+(?:\s*,\s*[\w$#]+)*)(\s+PLUS\s+ARCHIVELOG\b.*|\s+TAG\b.*|\s+TO\s+DESTINATION\b.*|\s+FORMAT\b.*|\s+FILESPERSET\b.*|\s+COPIES\b.*|\s+MAXSETSIZE\b.*|\s+SECTION\s+SIZE\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|(?:\s+SKIP\s+(?:READONLY|OFFLINE|INACCESSIBLE))+\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
+      { pattern: /^BACKUP TABLESPACE ([\w$#\uE000-\uEFFF]+(?:\s*,\s*[\w$#\uE000-\uEFFF]+)*)(\s+PLUS\s+ARCHIVELOG\b.*|\s+TAG\b.*|\s+TO\s+DESTINATION\b.*|\s+FORMAT\b.*|\s+FILESPERSET\b.*|\s+COPIES\b.*|\s+MAXSETSIZE\b.*|\s+SECTION\s+SIZE\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|(?:\s+SKIP\s+(?:READONLY|OFFLINE|INACCESSIBLE))+\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
                                                                    command: new BackupCommand('tablespace') },
       { pattern: /^BACKUP DATAFILE (\d+(?:\s*,\s*\d+)*)(\s+PLUS\s+ARCHIVELOG\b.*|\s+TAG\b.*|\s+TO\s+DESTINATION\b.*|\s+FORMAT\b.*|\s+FILESPERSET\b.*|\s+COPIES\b.*|\s+MAXSETSIZE\b.*|\s+SECTION\s+SIZE\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|(?:\s+SKIP\s+(?:READONLY|OFFLINE|INACCESSIBLE))+\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
                                                                    command: new BackupCommand('datafile')   },
@@ -352,7 +358,7 @@ export class RmanCommandDispatcher {
       { pattern: new RegExp(`^BACKUP BACKUPSET (ALL|\\d+(?:\\s*,\\s*\\d+)*|FROM TAG (?:'[^']+'|"[^"]+"|[\\w$#]+)|COMPLETED\\s+(?:(?:AFTER|BEFORE)\\s+${QUOTED_TEXT}|BETWEEN\\s+${QUOTED_TEXT}\\s+AND\\s+${QUOTED_TEXT}))((?:\\s+(?:NOT BACKED UP \\d+ TIMES|DELETE INPUT|FORMAT\\s+${QUOTED_TEXT}|TO DESTINATION\\s+${QUOTED_TEXT}))*)$`, 'i'), command: new BackupCommand('backupsets') },
       { pattern: /^BACKUP COPY OF DATABASE(.*)$/i,                 command: new BackupCommand('copyOfDatabase') },
       { pattern: /^BACKUP COPY OF DATAFILE (\d+(?:\s*,\s*\d+)*)(.*)$/i, command: new BackupCommand('copyOfDatafile') },
-      { pattern: /^BACKUP COPY OF TABLESPACE ([\w$#]+(?:\s*,\s*[\w$#]+)*)(.*)$/i, command: new BackupCommand('copyOfTablespace') },
+      { pattern: /^BACKUP COPY OF TABLESPACE ([\w$#\uE000-\uEFFF]+(?:\s*,\s*[\w$#\uE000-\uEFFF]+)*)(.*)$/i, command: new BackupCommand('copyOfTablespace') },
       { pattern: /^BACKUP DATAFILECOPY ALL(.*)$/i,                 command: new BackupCommand('datafilecopyAll') },
       { pattern: /^BACKUP DATAFILECOPY '([^']+)'(.*)$/i,           command: new BackupCommand('datafilecopyName') },
       { pattern: /^BACKUP CONTROLFILECOPY ALL(.*)$/i,              command: new BackupCommand('controlfilecopyAll') },
@@ -383,7 +389,7 @@ export class RmanCommandDispatcher {
       { pattern: /^LIST BACKUP OF PLUGGABLE DATABASE (\S+)$/i, command: new ListBackupCommand('PLUGGABLE') },
       { pattern: new RegExp(`^LIST BACKUP (OF (?:${LIST_BACKUP_SCOPE})) (COMPLETED (?:BEFORE|AFTER|BETWEEN) .+)$`, 'i'), command: new ListBackupFilteredCommand('DETAIL') },
       { pattern: /^LIST BACKUP LIKE '[^']*'$/i, command: new ListBackupCommand('LIKE_REFUSED') },
-      { pattern: new RegExp(`^LIST COPY(?: (OF (?:DATABASE|DATAFILE \\d+|TABLESPACE [A-Za-z_][\\w$#]*|CONTROLFILE)))?( RECOVERABLE)?((?: (?:TAG (?:'[^']*'|"[^"]*"|[A-Za-z_][\\w$#]*)|LIKE '[^']*'|COMPLETED (?:(?:BEFORE|AFTER) (?:'[^']*'|"[^"]*")|BETWEEN (?:'[^']*'|"[^"]*") AND (?:'[^']*'|"[^"]*"))))+)( RECOVERABLE)?$`, 'i'), command: new ListBackupCommand('COPY_FILTERED') },
+      { pattern: new RegExp(`^LIST COPY(?: (OF (?:DATABASE|DATAFILE \\d+|TABLESPACE [A-Za-z_\\uE000-\\uEFFF][\\w$#\\uE000-\\uEFFF]*|CONTROLFILE)))?( RECOVERABLE)?((?: (?:TAG (?:'[^']*'|"[^"]*"|[A-Za-z_][\\w$#]*)|LIKE '[^']*'|COMPLETED (?:(?:BEFORE|AFTER) (?:'[^']*'|"[^"]*")|BETWEEN (?:'[^']*'|"[^"]*") AND (?:'[^']*'|"[^"]*"))))+)( RECOVERABLE)?$`, 'i'), command: new ListBackupCommand('COPY_FILTERED') },
       { pattern: new RegExp(`^LIST COPY OF ARCHIVELOG (?:ALL|FROM SEQUENCE \\d+)( TAG (?:'[^']*'|"[^"]*"|[A-Za-z_][\\w$#]*))( RECOVERABLE)?$`, 'i'), command: new ListBackupCommand('ARCHIVELOG_COPY_TAGGED') },
       { pattern: /^LIST BACKUP SUMMARY$/i,       command: new ListBackupCommand('SUMMARY') },
       { pattern: new RegExp(`^LIST BACKUP (OF (?:${LIST_BACKUP_SCOPE})) SUMMARY$`, 'i'),        command: new ListBackupFilteredCommand('SUMMARY') },

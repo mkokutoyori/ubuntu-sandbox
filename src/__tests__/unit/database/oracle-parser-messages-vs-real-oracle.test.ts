@@ -40,7 +40,7 @@ describe('syntax errors', () => {
   });
   it('BETWEEN without AND, UNION without SELECT', async () => {
     expect(await answer('select * from dual where 1 between 1;')).toBe('ORA-02000: missing AND keyword');
-    expect(await answer('select 1 from dual union;')).toBe('ORA-00928: SELECT keyword missing');
+    expect(await answer('select 1 from dual union;')).toBe('ORA-00928: missing SELECT keyword');
   });
   it('INSERT ... VALUES alone, CASE WHEN THEN', async () => {
     expect(await answer('insert into dual values;')).toBe('ORA-00936: missing expression');

@@ -184,6 +184,12 @@ Personne ne connaît par cœur toutes les options de toutes les commandes. Pas m
 
 Pour une documentation complète, il existe le **manuel**, qu'on consulte avec `man` suivi du nom de la commande (`man ls`, par exemple). C'est une commande interactive, comme `less` : on s'y déplace avec les flèches et on en sort avec `q`.
 
+Et quand on ne connaît pas le nom de la commande ? `apropos` cherche un mot dans le résumé de toutes les pages du manuel. Son compagnon `whatis` fait l'inverse : il donne le résumé d'un nom que vous connaissez déjà.
+
+{{step:ch03-apropos}}
+
+Le nombre entre parenthèses est la **section** du manuel. Les trois plus utiles : `1` pour les commandes de tous les jours, `5` pour les fichiers de configuration, `8` pour les commandes d'administration. Voyez comme `passwd` apparaît plusieurs fois : c'est à la fois une commande et un fichier. `man passwd` ouvre la première, `man 5 passwd` le second. Nous aurons besoin des deux.
+
 ### Qui suis-je ?
 
 Dernière notion de ce chapitre, et non la moindre en sécurité : **qui** êtes-vous en ce moment ? Linux est un système **multi-utilisateur** : plusieurs personnes peuvent être connectées en même temps, chacune avec ses propres droits. La commande `whoami` répond à la question, et `id` donne les détails :

@@ -28,6 +28,7 @@ export const WINDOWS_PROGRAMS: readonly WinProgram[] = [
     ['tracert.exe', 13312], ['tzutil.exe', 19456], ['eventcreate.exe', 43008], ['w32tm.exe', 205312], ['wevtutil.exe', 156160], ['where.exe', 22016], ['whoami.exe', 71168],
     ['xcopy.exe', 51712],
   ]),
+  ...programsIn('C:\\Windows\\System32', [['msdtc.exe', 171008], ['SensorDataService.exe', 1296384], ['snmptrap.exe', 16896], ['sppsvc.exe', 4628480]]),
   ...programsIn('C:\\Windows\\System32\\OpenSSH', [
     ['scp.exe', 405504], ['sftp.exe', 442368], ['ssh-add.exe', 316416], ['ssh-agent.exe', 285184],
     ['ssh-keygen.exe', 502272], ['ssh-keyscan.exe', 332800], ['ssh.exe', 1002496],
@@ -46,6 +47,17 @@ const STEM_BY_PATH = new Map(WINDOWS_PROGRAMS.map(program => {
   const stem = program.file.replace(/\.[^.]+$/, '').toLowerCase();
   return [`${program.directory}\\${program.file}`.toLowerCase(), STEM_ALIASES[stem] ?? stem];
 }));
+
+const FULL_PATH_BY_FILE = new Map([
+  ...['svchost.exe', 'lsass.exe', 'services.exe', 'spoolsv.exe', 'winlogon.exe', 'csrss.exe', 'smss.exe', 'dwm.exe', 'wininit.exe']
+    .map((file): [string, string] => [file, `C:\\Windows\\System32\\${file}`]),
+  ['explorer.exe', 'C:\\Windows\\explorer.exe'] as [string, string],
+  ...WINDOWS_PROGRAMS.map((program): [string, string] => [program.file.toLowerCase(), `${program.directory}\\${program.file}`]),
+]);
+
+export function shippedImagePath(file: string): string | undefined {
+  return FULL_PATH_BY_FILE.get(file.toLowerCase());
+}
 
 const PROGRAM_EXTENSION = /\.(exe|com)$/i;
 const IMPLICIT_EXTENSIONS = ['.exe', '.com'];

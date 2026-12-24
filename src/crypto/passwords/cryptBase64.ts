@@ -4,7 +4,7 @@
  * which encode their derived keys this way.
  */
 
-const ITOA64 = './0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+import { ITOA64 } from './itoa64';
 
 /** Encode bytes to crypt base64 (no padding). */
 export function cryptBase64(data: Uint8Array): string {

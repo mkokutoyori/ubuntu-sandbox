@@ -8,8 +8,8 @@ export { runSleep } from './Sleep';
 export { parseDuration } from './Duration';
 export type { SleepResult } from './Sleep';
 
-export { formatTimes, measure, chooseTimeFormat } from './TimeReporter';
-export type { TimeMeasurement, TimeFormat } from './TimeReporter';
+export { formatTimes, measure, DEFAULT_TIME_FORMAT, POSIX_TIME_FORMAT } from '@/bash/runtime/TimeReport';
+export type { TimeMeasurement } from '@/bash/runtime/TimeReport';
 
 export { runWatch, parseWatchArgs } from './WatchRunner';
 export type { WatchOptions, WatchResult, WatchRuntime } from './WatchRunner';

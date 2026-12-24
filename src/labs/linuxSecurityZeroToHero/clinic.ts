@@ -35,9 +35,9 @@ async function configureClinicServer(bench: LabWorkbench, server: Equipment): Pr
   for (const member of STAFF) {
     await bench.shell(server,
       `sudo useradd -m -s /bin/bash -c '${member.fullName}' -G ${member.groups.join(',')} ${member.login}`,
-      `echo '${member.login}:${member.password}' | sudo chpasswd`);
+      `echo '${member.login}:${member.password}' | sudo chpasswd -c SHA512`);
   }
-  await bench.shell(server, `echo 'root:${ROOT_PASSWORD}' | sudo chpasswd`);
+  await bench.shell(server, `echo 'root:${ROOT_PASSWORD}' | sudo chpasswd -c SHA512`);
   await bench.shell(server,
     "sudo sed -i 's/^#\\?PermitRootLogin .*/PermitRootLogin yes/' /etc/ssh/sshd_config",
     'sudo systemctl restart ssh');

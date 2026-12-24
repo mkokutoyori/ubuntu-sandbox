@@ -127,7 +127,7 @@ const COMMAND_SPECS: readonly CmdSpec[] = [
   { label: 'cat /etc/passwd', cmd: 'cat /etc/passwd' },
   { label: 'cat /etc/group', cmd: 'cat /etc/group' },
   { label: 'cat /etc/hostname', cmd: 'cat /etc/hostname' },
-  { label: 'cat /etc/motd', cmd: 'cat /etc/motd' },
+  { label: '/etc/update-motd.d/00-header', cmd: '/etc/update-motd.d/00-header' },
   { label: 'cat /etc/issue.net', cmd: 'cat /etc/issue.net' },
   { label: 'cat /etc/ssh/sshd_config', cmd: 'cat /etc/ssh/sshd_config' },
   { label: 'ls /', cmd: 'ls /' },

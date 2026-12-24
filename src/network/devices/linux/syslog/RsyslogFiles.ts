@@ -1,8 +1,6 @@
 export const RSYSLOG_CONF_PATH = '/etc/rsyslog.conf';
 export const RSYSLOG_D_DIR = '/etc/rsyslog.d';
 export const RSYSLOG_50_DEFAULT_SOURCE_PATH = '/usr/share/rsyslog/50-default.conf';
-export const RSYSLOG_SPOOL_DIR = '/var/spool/rsyslog';
-export const RSYSLOG_PACKAGE_LOG_FILES = ['/var/log/auth.log', '/var/log/mail.err', '/var/log/mail.log', '/var/log/kern.log', '/var/log/syslog'] as const;
 
 export const RSYSLOG_CONF_UBUNTU = `# /etc/rsyslog.conf configuration file for rsyslog
 #

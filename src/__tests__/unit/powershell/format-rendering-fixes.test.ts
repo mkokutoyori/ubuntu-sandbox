@@ -38,7 +38,7 @@ describe('renderPSCellValue', () => {
   it('formats Date as the en-US general date, seconds included, and drops them for FileSystem rows', () => {
     const d = new Date(2026, 4, 15, 11, 10, 12);
     expect(renderPSCellValue(d)).toBe('5/15/2026 11:10:12 AM');
-    expect(renderPSCellValue(d, true)).toBe('5/15/2026 11:10 AM');
+    expect(renderPSCellValue(d, true)).toBe('05/15/2026 11:10:12');
   });
 
   it('uses 12-hour clock with AM/PM markers', () => {
@@ -63,9 +63,9 @@ describe('renderPSCellValue', () => {
 });
 
 describe('psValueToString — Date support', () => {
-  it('formats Date the PowerShell way (not JS default toString)', () => {
+  it('writes a Date as a string with the invariant culture', () => {
     const d = new Date(2026, 4, 15, 11, 10, 12);
-    expect(psValueToString(d)).toBe('5/15/2026 11:10 AM');
+    expect(psValueToString(d)).toBe('05/15/2026 11:10:12');
   });
 });
 

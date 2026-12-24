@@ -1,7 +1,7 @@
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../Getopt';
-import { humanSizeForFallocate } from '../fs/Fallocate';
+import { humanSizeWithUnit } from '../fs/Fallocate';
 import { permissionsText, SWAP_PAGE_BYTES, swapHeader } from './SwapSignature';
 
 const SHORT = 'cfL:p:U:vhV';
@@ -79,7 +79,7 @@ function runMkswap(ctx: LinuxCommandContext, args: string[]): Outcome {
     executor.userMgr.currentUid, executor.userMgr.currentGid, executor.getUmask(), false, inode.size, false,
   );
   if (!written) return { output: [...lines, `mkswap: ${given}: unable to write signature page: No space left on device`].join('\n'), exitCode: 1 };
-  lines.push(`Setting up swapspace version 1, size = ${humanSizeForFallocate(usable)} (${usable} bytes)`);
+  lines.push(`Setting up swapspace version 1, size = ${humanSizeWithUnit(usable)} (${usable} bytes)`);
   lines.push(label === '' ? `no label, UUID=${identifier}` : `LABEL=${label}, UUID=${identifier}`);
   return { output: lines.join('\n'), exitCode: 0 };
 }

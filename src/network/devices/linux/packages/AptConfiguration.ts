@@ -1,3 +1,5 @@
+import { applyAptDefaults } from './AptDefaults';
+
 export interface AptConfigurationSource {
   readonly path: string;
   readonly text: string;
@@ -11,9 +13,12 @@ interface ConfigurationItem {
 
 const TRUE_WORDS = new Set(['yes', 'true', 'with', 'on', 'enable']);
 const FALSE_WORDS = new Set(['no', 'false', 'without', 'off', 'disable']);
+const TYPED_NAME = /.\/[fdbi]$/;
 const MAGIC_COMMENTS = ['clear', 'include', 'x-apt-configure-index'];
 
 export class AptConfigurationError extends Error {}
+
+const normalizedSlashes = (path: string): string => path.replace(/\/{2,}/g, '/').replace(/\/\.(?=\/)/g, '');
 
 function quoteCountIsOdd(text: string, end: number): boolean {
   let count = 0;
@@ -86,6 +91,67 @@ export class AptConfiguration {
 
   set(name: string, value: string): void {
     this.lookup(name, true)!.value = value;
+  }
+
+  exists(name: string): boolean {
+    return this.lookup(name, false) !== null;
+  }
+
+  private pathTo(name: string): ConfigurationItem[] {
+    const path: ConfigurationItem[] = [];
+    const parts = name.split('::');
+    for (let depth = 1; depth <= parts.length; depth++) {
+      const item = this.lookup(parts.slice(0, depth).join('::'), false);
+      if (item === null) return [];
+      path.unshift(item);
+    }
+    return path;
+  }
+
+  findFile(name: string, fallback = ''): string {
+    const root = this.find('RootDir');
+    const prefix = root === '' || root.endsWith('/') ? root : `${root}/`;
+    const [item, ...ancestors] = this.pathTo(name);
+    if (item === undefined || item.value === '') return normalizedSlashes(prefix + fallback);
+    let value = item.value;
+    for (const ancestor of ancestors) {
+      if (ancestor.value === '') continue;
+      if (value.startsWith('/')) {
+        if (value.startsWith('/dev/null')) value = '/dev/null';
+        break;
+      }
+      if (/^([~.]|\.\.)\//.test(value)) break;
+      value = `${ancestor.value}${ancestor.value.endsWith('/') ? '' : '/'}${value}`;
+    }
+    return normalizedSlashes(prefix + value);
+  }
+
+  findDirectory(name: string, fallback = ''): string {
+    const path = this.findFile(name, fallback);
+    return path.endsWith('/') || path.endsWith('/dev/null') ? path : `${path}/`;
+  }
+
+  existsAny(name: string): boolean {
+    return (TYPED_NAME.test(name) && this.exists(name.slice(0, -2))) || this.exists(name);
+  }
+
+  findAny(name: string): string {
+    if (!TYPED_NAME.test(name)) return this.find(name);
+    const key = name.slice(0, -2);
+    switch (name[name.length - 1]) {
+      case 'f': return this.findFile(key);
+      case 'd': return this.findDirectory(key);
+      case 'b': return this.findBoolean(key, false) ? 'true' : 'false';
+      default: return String(this.findInteger(key, 0));
+    }
+  }
+
+  entries(name?: string): Array<{ readonly name: string; readonly value: string }> {
+    const top = name === undefined ? this.root : this.lookup(name, false);
+    if (top === null) return [];
+    const walk = (item: ConfigurationItem, prefix: string): Array<{ name: string; value: string }> =>
+      [{ name: prefix, value: item.value }, ...item.children.flatMap((child) => walk(child, `${prefix}::${child.tag}`))];
+    return name === undefined ? this.root.children.flatMap((child) => walk(child, child.tag)) : walk(top, this.pathTo(name).reverse().map((item) => item.tag).join('::'));
   }
 
   clear(name: string): void {
@@ -259,6 +325,7 @@ export function configurationParts(vfs: AptConfigurationFiles): string[] {
 
 export function readAptConfiguration(vfs: AptConfigurationFiles): AptConfiguration {
   const configuration = new AptConfiguration();
+  applyAptDefaults(configuration);
   for (const path of [...configurationParts(vfs), APT_CONF_PATH]) {
     const text = vfs.readFile(path);
     if (text !== null) configuration.read({ path, text }, vfs);

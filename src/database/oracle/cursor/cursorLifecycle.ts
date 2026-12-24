@@ -86,8 +86,12 @@ function variantAction(statement: Statement): string | undefined {
   }
 }
 
+export function statementAction(statement: Statement): string {
+  return variantAction(statement) ?? STATEMENT_ACTIONS[statement.type] ?? 'UNKNOWN';
+}
+
 export function statementCommandType(statement: Statement): number {
-  return auditActionNumber(variantAction(statement) ?? STATEMENT_ACTIONS[statement.type] ?? 'UNKNOWN');
+  return auditActionNumber(statementAction(statement));
 }
 
 const STATEMENTS_WITHOUT_SESSION_CURSOR: ReadonlySet<string> = new Set([

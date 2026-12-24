@@ -210,12 +210,16 @@ import type { CryptoMapEntry, IkeConfigReply, IkeConfigRequest } from '../../ips
 import type { NtpAgent } from '../../ntp/NtpAgent';
 import { FirewallPing, hostAddressOf, isPingRefusal, type FirewallPingEgress } from './diag/FirewallPing';
 import type { TracedRoute } from './diag/FirewallTraceroute';
-import { inSameSubnet, ipv4MulticastToMac, isMulticastIpv4, isValidIPv4, isValidIPv6 } from '../../core/ip';
+import { inSameSubnet, ipv4MulticastToMac, isMulticastIpv4, isValidIPv4, isValidIPv6, uint32ToIp } from '../../core/ip';
 import { Logger } from '../../core/Logger';
 import { ipv6FromBigInt } from '@/network/core/Ipv6Arithmetic';
 import type { Nat64VipDefinition } from '@/network/nat/nat64/Nat64Vip';
 import { prefixLengthSpanning, subnetSpanning } from '@/network/core/SubnetRange';
-import { FirewallNat64, isNafInterface, nafInterface, nat64RouteId, nat64RuleId } from './nat/FirewallNat64';
+import { FirewallNat64, nat64RouteId, nat64RuleId } from './nat/FirewallNat64';
+import { FirewallNat46, nat46PoolRouteId, nat46VipRouteId, type Nat46Pool } from './nat/FirewallNat46';
+import { closeCrossFamily, isNafInterface, nafInterface } from './nat/CrossFamilySession';
+import type { Nat64NexthopMtu } from '@/network/nat/nat64/PacketTranslation';
+import type { Nat46VipDefinition } from '@/network/nat/nat46/Nat46Vip';
 import { PingOptions } from './diag/PingOptions';
 import { AdminSessionTable, type AdminTransport } from './mgmt/AdminSessionTable';
 import { FortiGuardDatabases } from './mgmt/FortiGuardDatabases';
@@ -419,7 +423,7 @@ export class Firewall extends Equipment {
     dhcpv6Server: () => this.dhcp6.getServer(),
     dhcpv6PoolFor: (iface) => this.dhcp6.poolOfInterface(iface),
     deliverUdp: (iface, packet, udp) => this.dnsServer.handleUdp(iface, packet, udp),
-    nat64Forward: (ingress, packet) => this.nat64.forward6(ingress, packet),
+    nat64Forward: (ingress, packet) => this.nat64.forward6(ingress, packet) || this.nat46.forward6(ingress, packet),
     nat66Ingress: (packet) => this.nat66.ingress(packet),
     nat66Egress: (probe, packet) => this.nat66.egress(probe, packet),
   });
@@ -431,17 +435,34 @@ export class Firewall extends Equipment {
     interfaceAddress: (iface) => this.portMap().get(iface)?.getGlobalIPv6() ?? undefined,
   });
 
-  private readonly nat64 = new FirewallNat64({
-    nexthopMtu: {
-      ipv4: (destination) => {
-        const iface = this.routedEgress(destination.toString(), this.activeVdom)?.iface;
-        return iface === undefined ? undefined : this.getPort(iface)?.getMTU();
-      },
-      ipv6: (destination) => {
-        const iface = this.ipv6.dataPlane().lookupRoute(destination)?.iface;
-        return iface === undefined ? undefined : this.getPort(iface)?.getIPv6MTU();
-      },
+  private readonly nexthopMtu: Nat64NexthopMtu = {
+    ipv4: (destination) => {
+      const iface = this.routedEgress(destination.toString(), this.activeVdom)?.iface;
+      return iface === undefined ? undefined : this.getPort(iface)?.getMTU();
     },
+    ipv6: (destination) => {
+      const iface = this.ipv6.dataPlane().lookupRoute(destination)?.iface;
+      return iface === undefined ? undefined : this.getPort(iface)?.getIPv6MTU();
+    },
+  };
+
+  private readonly nat46 = new FirewallNat46({
+    nexthopMtu: this.nexthopMtu,
+    vdomOf: (iface) => this.vdoms.vdomOfInterface(iface),
+    sessions: (vdom) => this.getVdom(vdom).sessions,
+    reassemble: (ingress, packet) => this.fragments6.accept(ingress, packet),
+    routedToNaf4: (vdom, address) => isNafInterface(this.getVdom(vdom).routes.resolveNextHop(address)?.iface ?? ''),
+    routedToNaf6: (address) => isNafInterface(this.ipv6.dataPlane().lookupRoute(address)?.iface ?? ''),
+    egress6: (address) => this.ipv6.dataPlane().lookupRoute(address)?.iface,
+    injectIpv6: (packet) => { this.ipv6.dataPlane().forwardTranslated(packet); },
+    receiveIpv4: (iface, packet) => { this.handleIpv4Frame(iface, packet); },
+    refuseOversized: (ingress, packet, mtu) => { this.sendFragmentationNeeded(ingress, packet, mtu); },
+    observe: (iface, direction, packet) => { this.captureOnNaf(iface, direction, packet); },
+    log: (line) => { Logger.info(this.id, 'nat46:drop', `${this.name}: ${line}`); },
+  });
+
+  private readonly nat64 = new FirewallNat64({
+    nexthopMtu: this.nexthopMtu,
     vdomOf: (iface) => this.vdoms.vdomOfInterface(iface),
     vdoms: () => this.vdoms.names(),
     allocator: (vdom) => this.getVdom(vdom).pools,
@@ -450,7 +471,7 @@ export class Firewall extends Equipment {
     admit: (ingress, packet, leg) => this.ipv6.admitTranslated(ingress, packet, leg),
     servedByNaf: (destination) => isNafInterface(this.ipv6.dataPlane().lookupRoute(destination)?.iface ?? ''),
     poolsFor: (vdom, ingress, packet, rule) => (this.getVdom(vdom).settings.centralNat === true
-      ? this.nat66.nat64PoolsFor(probeOf('', packet, ingress)) : rule.natPools ?? []),
+      ? this.nat66.crossFamilyPoolsFor('nat64', probeOf('', packet, ingress)) : rule.natPools ?? []),
     routeOf: (vdom, target) => this.routedEgress(target, vdom),
     forward: (iface, packet, nextHop) => { this.forward(iface, packet, nextHop); },
     injectIpv6: (packet) => { this.ipv6.dataPlane().forwardTranslated(packet); },
@@ -701,7 +722,7 @@ export class Firewall extends Equipment {
       onSessionClosed: (vdom, session, reason) => {
         this.streams.forget(session.c2s);
         const translatedLeg = session.crossFamily?.leg === 2;
-        this.nat64.onSessionClosed(vdom, session);
+        closeCrossFamily(this.getVdom(vdom).sessions, session);
         if (translatedLeg) return;
         if (reason === 'timeout') this.resetExpiredSession(vdom, session);
         this.trafficLogger?.onSessionClosed(session, reason);
@@ -785,6 +806,14 @@ export class Firewall extends Equipment {
       intraSwitchPolicy: (ingress) =>
         this.switchGroups.groupOf(ingress)?.intraSwitchPolicy,
       macLookup: (destination, ingress) => this.lookupMac(destination, ingress),
+      nat46: {
+        destinationOf: (...arrival) => this.nat46.destinationOf(...arrival),
+        egressOf: (destination) => this.nat46.egressOf(destination),
+        nafOf: (ingress) => this.nat46.nafOf(ingress),
+        poolsFor: (rule, probe) => (this.vdoms.contextOfInterface(probe.ingressInterface).settings.centralNat === true
+          ? this.nat66.crossFamilyPoolsFor('nat46', probe) : rule.natPool6 ?? []),
+        reserve: (...request) => this.nat46.reserve(...request),
+      },
       natOrder: {
         natIsPolicyField: profile.natIsPolicyField,
         policySeesPreNatSource: profile.natOrder.policySeesPreNatSource,
@@ -2884,6 +2913,36 @@ export class Firewall extends Equipment {
     this.removeIpv6StaticRoute(nat64RuleId(name));
   }
 
+  applyNat46Vip(definition: Nat46VipDefinition, options: { readonly ruleId: string; readonly addRoute: boolean }): void {
+    const vdom = this.activeVdom;
+    this.nat46.setVip(vdom, definition, options.ruleId);
+    const { routes } = this.getVdom(vdom);
+    routes.removeStaticById(nat46VipRouteId(definition.name));
+    if (!options.addRoute) return;
+    const subnet = subnetSpanning(uint32ToIp(Number(definition.externalFrom)), uint32ToIp(Number(definition.externalTo)));
+    if (subnet === null) return;
+    routes.addStatic(subnet.network, subnet.mask, undefined, { iface: nafInterface(vdom), id: nat46VipRouteId(definition.name) });
+  }
+
+  removeNat46Vip(name: string): void {
+    this.nat46.removeVip(this.activeVdom, name);
+    this.getVdom().routes.removeStaticById(nat46VipRouteId(name));
+  }
+
+  applyNat46Pool(pool: Nat46Pool, options: { readonly addRoute: boolean }): void {
+    this.nat46.setPool(this.activeVdom, pool);
+    this.applyIpv6StaticRoute({
+      id: nat46PoolRouteId(pool.name), enabled: options.addRoute, iface: nafInterface(this.activeVdom), gateway: '::', distance: 1,
+      priority: NAF_ROUTE_PRIORITY, destination: ipv6FromBigInt(pool.from).toString(),
+      prefixLength: prefixLengthSpanning(pool.from, pool.to, 128),
+    });
+  }
+
+  removeNat46Pool(name: string): void {
+    this.nat46.removePool(this.activeVdom, name);
+    this.removeIpv6StaticRoute(nat46PoolRouteId(name));
+  }
+
   private vdomNamed(vdom: string | undefined): string { return vdom ?? this.activeVdom; }
 
   private routePoolToNaf(pool: IpPool, vdom?: string): void {
@@ -3859,7 +3918,7 @@ export class Firewall extends Equipment {
 
   private ipv6Decision(probe: PolicyProbe): PolicyDecision {
     const vdom = this.vdoms.contextOfInterface(probe.ingressInterface || probe.egressInterface);
-    return vdom.evaluator.evaluate(vdom.policy.ordered(), probe);
+    return vdom.evaluator.evaluate(vdom.policy.ordered(), { ...probe, centralNat: vdom.settings.centralNat === true });
   }
 
   getNat66(): FirewallNat66 { return this.nat66; }
@@ -4110,6 +4169,10 @@ export class Firewall extends Equipment {
     if (this.interceptForClearHttp(portName, packet, context, leg)) return;
     if (this.interceptForSslOffload(portName, packet, context)) return;
     if (forwarded.egressPort === undefined) return;
+    if (isNafInterface(forwarded.egressPort)) {
+      this.nat46.deliver(portName, packet, forwarded.packet as IPv4Packet, forwarded.session);
+      return;
+    }
     const recorded = this.recordRouteOnEgress(
       forwarded.egressPort, forwarded.packet as IPv4Packet);
     if (!recorded) return;
