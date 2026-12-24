@@ -1872,7 +1872,7 @@ export interface ScheduledTaskInfo {
   principal?: { userId: string; runLevel: string };
   /** Renseigné par le planificateur après chaque exécution. */
   lastRunTime?: Date;
-  lastResult?: string;
+  lastResult?: number;
   /**
    * Ce que `schtasks /query /v` imprime en plus des trois colonnes.
    * Décrit la même ligne de la même table que `WinScheduledTask` : une

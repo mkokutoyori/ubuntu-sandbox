@@ -5683,6 +5683,25 @@ export abstract class EndHost extends Equipment {
     return outcome.resolved ? { resolved: true } : { resolved: false, reason: 'unreachable' };
   }
 
+  async pingStream6(
+    target: IPv6Address,
+    opts: {
+      count: number;
+      timeoutMs: number;
+      intervalMs: number;
+      echo?: Echo6Options;
+      onResult: (result: PingResult | null) => void;
+      shouldStop: () => boolean;
+      sleep: (ms: number) => Promise<void>;
+    },
+  ): Promise<void> {
+    for (let seq = 1; (opts.count <= 0 || seq <= opts.count) && !opts.shouldStop(); seq++) {
+      const [result] = await this.executePing6Sequence(target, 1, opts.timeoutMs, { ...opts.echo, firstSeq: seq });
+      opts.onResult(result ?? null);
+      if (seq !== opts.count) await opts.sleep(opts.intervalMs);
+    }
+  }
+
   isBroadcastDestination(targetIP: IPAddress): boolean {
     return targetIP.toString() === '255.255.255.255'
       || isDirectedBroadcast(targetIP, this.connectedIpv4Prefixes());

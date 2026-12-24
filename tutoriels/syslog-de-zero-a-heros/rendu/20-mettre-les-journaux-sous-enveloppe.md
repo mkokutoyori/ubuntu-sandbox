@@ -10,7 +10,7 @@ Depuis le début de ce livre, nos journaux voyagent sur des cartes postales. REL
 
 ```console
 root@srv-logs:~# tcpdump -n -A -i eth0 tcp port 2514 > /tmp/ecoute.txt 2>/dev/null &
-[1] 96
+[1] 113
 ```
 
 Sur `PC-ADMIN`, quelqu'un se connecte à la boutique. Il est pressé, il pense déjà à la suite, et il tape son **mot de passe** à la place de son nom :
@@ -25,7 +25,7 @@ Cela vous est déjà arrivé ? À moi aussi. Or, que fait sshd d'un nom qu'il ne
 ```console
 root@srv-logs:~# kill %1
 root@srv-logs:~# grep -a -o 'Failed password.*' /tmp/ecoute.txt
-Failed password for invalid user Arabica-Moka-1904 from 192.168.10.20 port 49484 ssh2
+Failed password for invalid user Arabica-Moka-1904 from 192.168.10.20 port 49224 ssh2
 [1]+  Done                    tcpdump -n -A -i eth0 tcp port 2514 > /tmp/ecoute.txt 2>/dev/null
 ```
 
@@ -72,7 +72,7 @@ root@pc-admin:~/autorite# cp autorite.crt /home/user/
 root@pc-admin:~/autorite# ls -l
 total 8
 -rw-r--r-- 1 root root 1151 Jan  4 09:22 autorite.crt
--rw------- 1 root root 1704 Jan  4 09:22 autorite.key
+-rw------- 1 root root 1708 Jan  4 09:22 autorite.key
 ```
 
 La commande est longue, mais chaque mot se comprend :
@@ -224,14 +224,14 @@ Le contrôle se fait dans les **deux** sens. Le collecteur vérifie que c'est bi
 
 ```console
 root@srv-logs:/etc/rsyslog.tls# grep 'carte postale' /var/log/machines/srv-web/messages.log
-2027-01-04T09:22:24.526000+00:00 srv-web notice brulerie: Encore une carte postale
+2027-01-04T09:22:24.531000+00:00 srv-web notice brulerie: Encore une carte postale
 ```
 
 La carte postale est arrivée, dans une enveloppe. Le curieux y voit-il encore quelque chose ?
 
 ```console
 root@srv-logs:/etc/rsyslog.tls# tcpdump -n -A -i eth0 tcp port 2514 > /tmp/ecoute.txt 2>/dev/null &
-[1] 98
+[1] 115
 ```
 
 ```console
@@ -246,7 +246,7 @@ root@srv-logs:/etc/rsyslog.tls# grep -c ' IP ' /tmp/ecoute.txt
 root@srv-logs:/etc/rsyslog.tls# grep -a -c recette /tmp/ecoute.txt
 0
 root@srv-logs:/etc/rsyslog.tls# grep recette /var/log/machines/srv-web/messages.log
-2027-01-04T09:22:32.528000+00:00 srv-web notice brulerie: La recette du melange maison
+2027-01-04T09:22:32.533000+00:00 srv-web notice brulerie: La recette du melange maison
 ```
 
 Des paquets sont bien passés, le mot « recette » n'apparaît dans **aucun** d'eux, et pourtant la ligne est dans le tiroir. L'enveloppe est fermée.
@@ -313,7 +313,7 @@ root@pc-admin:~/autorite# systemctl restart rsyslog
 
 ```console
 root@srv-logs:/etc/rsyslog.tls# grep promis /var/log/machines/pc-admin/messages.log
-2027-01-04T09:22:34.534000+00:00 pc-admin notice brulerie: Je suis srv-web, promis
+2027-01-04T09:22:34.539000+00:00 pc-admin notice brulerie: Je suis srv-web, promis
 ```
 
 Le message est arrivé, mais dans le tiroir `pc-admin`. Il avait beau prétendre être la boutique, le voilà rangé à sa place.

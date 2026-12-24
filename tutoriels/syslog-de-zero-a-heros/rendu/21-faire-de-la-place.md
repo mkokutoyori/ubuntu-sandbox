@@ -12,7 +12,7 @@ Deux commandes répondent à la question. `df` regarde le disque, `du` pèse les
 root@srv-logs:/etc/rsyslog.tls# cd /var/log/machines
 root@srv-logs:/var/log/machines# df -h /var/log
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/sda1        48G  8.6M   48G   1% /
+/dev/sda1        48G  8.7M   48G   1% /
 root@srv-logs:/var/log/machines# du -sh *
 8.0K	R-MIRABELLE
 8.0K	SRV-FICHIERS.mirabelle.lan
@@ -57,7 +57,7 @@ Oui, et ce n'est pas un bug. Imaginez une salle d'archives. Le nom d'un fichier 
 ```console
 root@srv-logs:/var/log/machines# lsof +L1
 COMMAND  PID   USER FD   TYPE DEVICE    SIZE/OFF NLINK NODE NAME
-rsyslogd  97 syslog 4w    REG    8,1 42949672960     0 3541 /var/log/machines/srv-web/messages.log (deleted)
+rsyslogd 114 syslog 4w    REG    8,1 42949672960     0 4800 /var/log/machines/srv-web/messages.log (deleted)
 ```
 
 Voilà notre homme. `rsyslogd` a ouvert ce fichier il y a longtemps, et il ne l'a jamais refermé : l'ouvrir et le refermer à chaque message lui ferait perdre un temps fou. La colonne `NLINK` compte les étiquettes : zéro. Et `(deleted)` confirme que le nom a disparu.
@@ -76,7 +76,7 @@ total 0
 root@srv-logs:/var/log/machines# systemctl kill -s HUP rsyslog
 root@srv-logs:/var/log/machines# df -h /var/log
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/sda1        48G  8.6M   48G   1% /
+/dev/sda1        48G  8.7M   48G   1% /
 ```
 
 Les 40 Go sont revenus. Vérifions que `SRV-WEB` a retrouvé son journal :
@@ -87,7 +87,7 @@ root@srv-web:/etc/rsyslog.tls# logger -t brulerie "Un, deux, un, deux"
 
 ```console
 root@srv-logs:/var/log/machines# cat srv-web/messages.log
-2027-01-04T09:22:44.542000+00:00 srv-web notice brulerie: Un, deux, un, deux
+2027-01-04T09:22:44.546000+00:00 srv-web notice brulerie: Un, deux, un, deux
 ```
 
 Le fichier est réapparu, avec un seul message : le tout dernier. « Il y a quelqu'un ? » est perdu.
@@ -112,7 +112,7 @@ root@srv-web:/etc/rsyslog.tls# logger -t brulerie "Dans quel fichier ?"
 root@srv-logs:/var/log/machines# ls srv-web
 hier.log
 root@srv-logs:/var/log/machines# tail -n 1 srv-web/hier.log
-2027-01-04T09:22:45.542000+00:00 srv-web notice brulerie: Dans quel fichier ?
+2027-01-04T09:22:45.547000+00:00 srv-web notice brulerie: Dans quel fichier ?
 root@srv-logs:/var/log/machines# mv srv-web/hier.log srv-web/messages.log
 ```
 
@@ -212,13 +212,13 @@ La colonne `NEXT` donne le prochain passage : minuit. Laissons passer deux nuits
 
 ```console
 root@srv-logs:/var/log/machines# ls -l srv-web
-total 36
--rw-r----- 1 syslog adm  8137 Jan  6 09:17 messages.log
--rw-r----- 1 syslog adm   118 Jan  4 09:22 messages.log-20270104.gz
--rw-r----- 1 syslog adm  1482 Jan  5 00:00 messages.log-20270105.gz
--rw-r----- 1 syslog adm 19121 Jan  5 23:35 messages.log-20270106
+total 60
+-rw-r----- 1 syslog adm 12487 Jan  6 09:17 messages.log
+-rw-r----- 1 syslog adm   121 Jan  4 09:22 messages.log-20270104.gz
+-rw-r----- 1 syslog adm  2732 Jan  4 23:35 messages.log-20270105.gz
+-rw-r----- 1 syslog adm 34132 Jan  5 23:35 messages.log-20270106
 root@srv-logs:/var/log/machines# zgrep -h 'Un, deux' srv-web/*.gz
-2027-01-04T09:22:44.542000+00:00 srv-web notice brulerie: Un, deux, un, deux
+2027-01-04T09:22:44.546000+00:00 srv-web notice brulerie: Un, deux, un, deux
 ```
 
 Tout y est : le journal du jour, celui de la dernière nuit encore lisible, et les plus vieux en `.gz`. Et pas besoin de les décompresser pour y chercher quelque chose : `zgrep` est un `grep` qui sait lire les fichiers compressés.
@@ -236,7 +236,7 @@ root@srv-logs:/var/log/machines# dd if=/dev/zero of=/var/log/gros.log bs=1M
 dd: error writing '/var/log/gros.log': No space left on device
 49144+0 records in
 49143+0 records out
-51530572278 bytes (52 GB, 48 GiB) copied, 0.000604902 s, 85.2 TB/s
+51530278255 bytes (52 GB, 48 GiB) copied, 0.000560891 s, 91.9 TB/s
 root@srv-logs:/var/log/machines# df -h /var/log
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/sda1        48G   48G     0 100% /
@@ -252,8 +252,8 @@ root@srv-web:/etc/rsyslog.tls# logger -t brulerie "Commande 1205 payee"
 root@srv-logs:/var/log/machines# grep -c 'Commande 1205' srv-web/messages.log
 0
 root@srv-logs:/var/log/machines# journalctl -u rsyslog -n 2 --no-pager
-Jan 06 09:22:50 srv-logs rsyslogd[97]: file '/var/log/syslog'[3] write error - see https://www.rsyslog.com/solving-rsyslog-write-errors/ for help OS error: No space left on device [v8.2610.0 try https://www.rsyslog.com/e/2027 ]
-Jan 06 09:22:50 srv-logs rsyslogd[97]: action 'action-7-builtin:omfile' (module 'builtin:omfile') message lost, could not be processed. Check for additional error messages before this one. [v8.2610.0 try https://www.rsyslog.com/e/2027 ]
+Jan 06 09:22:50 srv-logs rsyslogd[114]: file '/var/log/syslog'[3] write error - see https://www.rsyslog.com/solving-rsyslog-write-errors/ for help OS error: No space left on device [v8.2610.0 try https://www.rsyslog.com/e/2027 ]
+Jan 06 09:22:50 srv-logs rsyslogd[114]: action 'action-7-builtin:omfile' (module 'builtin:omfile') message lost, could not be processed. Check for additional error messages before this one. [v8.2610.0 try https://www.rsyslog.com/e/2027 ]
 ```
 
 Zéro ligne : la commande 1205 n'a pas été écrite. rsyslog s'en plaint, et sa phrase est claire : `No space left on device`, puis `message lost`. Remarquez où nous la lisons. Pas dans `/var/log/syslog`, puisqu'il ne peut plus y écrire ! C'est `journald`, avec son propre carnet, qui a gardé la trace.
@@ -264,7 +264,7 @@ Libérons la place :
 root@srv-logs:/var/log/machines# rm /var/log/gros.log
 root@srv-logs:/var/log/machines# df -h /var/log
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/sda1        48G  8.7M   48G   1% /
+/dev/sda1        48G  8.9M   48G   1% /
 ```
 
 Il n'y a rien à redémarrer. Le message suivant passe :
@@ -275,7 +275,7 @@ root@srv-web:/etc/rsyslog.tls# logger -t brulerie "Commande 1206 payee"
 
 ```console
 root@srv-logs:/var/log/machines# grep Commande srv-web/messages.log
-2027-01-06T09:22:52.653000+00:00 srv-web notice brulerie: Commande 1206 payee
+2027-01-06T09:22:52.710000+00:00 srv-web notice brulerie: Commande 1206 payee
 ```
 
 De 1205, pas de trace.

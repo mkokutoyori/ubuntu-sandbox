@@ -51,12 +51,14 @@ const HOSTS_FILE_READERS = [
   'network/devices/linux/nss/NameServiceSwitch.ts',
 ];
 
+const TITLE_OF_THE_HOSTS_MANUAL_PAGE = 'network/devices/linux/manual/ManualPages.ts';
+
 describe('no private name resolver appears', () => {
   it('findHostByAddress is called only from the listed sites', () => {
     expect(containing(/findHostByAddress\(/)).toEqual([...FIND_HOST_BY_ADDRESS_SITES].sort());
   });
 
   it('/etc/hosts is read directly only from the listed sites', () => {
-    expect(containing(/'\/etc\/hosts'/)).toEqual([...HOSTS_FILE_READERS].sort());
+    expect(containing(/'\/etc\/hosts'/).filter((file) => file !== TITLE_OF_THE_HOSTS_MANUAL_PAGE)).toEqual([...HOSTS_FILE_READERS].sort());
   });
 });

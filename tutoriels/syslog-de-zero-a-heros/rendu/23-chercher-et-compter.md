@@ -29,7 +29,7 @@ Doucement ! Souvenez-vous du chapitre 21 : chaque nuit, logrotate tourne la page
 
 ```console
 root@srv-logs:/var/log/machines# zgrep 'Commande 120' */messages.log*
-srv-web/messages.log-20270107.gz:2027-01-06T09:22:52.653000+00:00 srv-web notice brulerie: Commande 1206 payee
+srv-web/messages.log-20270107.gz:2027-01-06T09:22:52.710000+00:00 srv-web notice brulerie: Commande 1206 payee
 ```
 
 La voilà, avec son jour, son heure et sa machine. M. Fabre a raison, et son café part ce matin.
@@ -88,13 +88,11 @@ Il reste à demander les lignes dont le premier mot est plus grand que cette bor
 ```console
 root@srv-logs:/var/log/machines# debut=$(date -d '10 minutes ago' +%FT%R)
 root@srv-logs:/var/log/machines# awk -v debut=$debut '$1 >= debut' */messages.log | sort
-2027-01-09T08:34:00.002000+00:00 pc-admin info systemd[1]: Started Run anacron jobs.
-2027-01-09T08:34:00.002000+00:00 pc-admin info systemd[1]: anacron.service: Deactivated successfully.
-2027-01-09T08:34:00.002000+00:00 srv-web info systemd[1]: Started Run anacron jobs.
-2027-01-09T08:34:00.002000+00:00 srv-web info systemd[1]: anacron.service: Deactivated successfully.
-2027-01-09T08:40:01.251000+00:00 srv-web err brulerie: Commande 1210 refusee: la banque ne repond pas
-2027-01-09T08:40:01.251000+00:00 srv-web notice brulerie: Commande 1211 payee
-2027-01-09T08:40:01.251000+00:00 srv-web warning brulerie: La banque met 30 secondes a repondre
+2027-01-09T08:34:01.001000+00:00 pc-admin info systemd[1]: Started Run anacron jobs.
+2027-01-09T08:34:01.001000+00:00 pc-admin info systemd[1]: anacron.service: Deactivated successfully.
+2027-01-09T08:40:01.266000+00:00 srv-web err brulerie: Commande 1210 refusee: la banque ne repond pas
+2027-01-09T08:40:01.266000+00:00 srv-web notice brulerie: Commande 1211 payee
+2027-01-09T08:40:01.266000+00:00 srv-web warning brulerie: La banque met 30 secondes a repondre
 ```
 
 Toutes les machines sont là, mélangées et dans l'ordre. « Ça », c'était la banque.
@@ -105,9 +103,9 @@ Trouver l'erreur, c'est bien. Savoir ce qui l'a précédée, c'est mieux, car la
 
 ```console
 root@srv-logs:/var/log/machines# grep -B 1 -A 1 refusee srv-web/messages.log
-2027-01-09T08:40:01.251000+00:00 srv-web warning brulerie: La banque met 30 secondes a repondre
-2027-01-09T08:40:01.251000+00:00 srv-web err brulerie: Commande 1210 refusee: la banque ne repond pas
-2027-01-09T08:40:01.251000+00:00 srv-web notice brulerie: Commande 1211 payee
+2027-01-09T08:40:01.266000+00:00 srv-web warning brulerie: La banque met 30 secondes a repondre
+2027-01-09T08:40:01.266000+00:00 srv-web err brulerie: Commande 1210 refusee: la banque ne repond pas
+2027-01-09T08:40:01.266000+00:00 srv-web notice brulerie: Commande 1211 payee
 ```
 
 L'histoire se lit d'elle-même : la banque ralentit, une commande est refusée, la suivante passe. Une panne brève, et qui ne vient pas de chez nous.
@@ -118,8 +116,8 @@ Une ligne raconte un événement. Mille lignes racontent autre chose, à conditi
 
 ```console
 root@srv-logs:/var/log/machines# zcat -f */messages.log* | awk '{ n[$3]++ } END { for (g in n) print n[g], g }' | sort -rn
-1184 info
-283 notice
+1797 info
+463 notice
 53 err
 18 warning
 10 09:02:58
@@ -143,8 +141,8 @@ Ne gardons que les lignes qui commencent par une année :
 
 ```console
 root@srv-logs:/var/log/machines# zgrep -h '^20' */messages.log* | awk '{ n[$3]++ } END { for (g in n) print n[g], g }' | sort -rn
-1184 info
-283 notice
+1797 info
+463 notice
 53 err
 18 warning
 ```
@@ -160,18 +158,18 @@ Un nombre, c'est froid. Un dessin se lit d'un coup d'œil. Les treize premiers c
 ```console
 root@srv-logs:/var/log/machines# zgrep -h '^20' */messages.log* | cut -c1-13 | sort | uniq -c | tail -n 12 |
   awk '{ printf "%s h %4d ", $2, $1; for (i = 0; i < $1 / 5; i++) printf "#"; print "" }'
-2027-01-08T21 h   12 ###
-2027-01-08T22 h   12 ###
-2027-01-08T23 h   12 ###
-2027-01-09T00 h   17 ####
-2027-01-09T01 h   11 ###
-2027-01-09T02 h    8 ##
-2027-01-09T03 h    8 ##
+2027-01-08T21 h   20 ####
+2027-01-08T22 h   20 ####
+2027-01-08T23 h   20 ####
+2027-01-09T00 h   20 ####
+2027-01-09T01 h   14 ###
+2027-01-09T02 h   14 ###
+2027-01-09T03 h   16 ####
 2027-01-09T04 h    8 ##
 2027-01-09T05 h    8 ##
 2027-01-09T06 h   22 #####
-2027-01-09T07 h   15 ###
-2027-01-09T08 h   27 ######
+2027-01-09T07 h   26 ######
+2027-01-09T08 h   56 ############
 ```
 
 Pas besoin d'un logiciel hors de prix pour voir à quoi ressemble la nuit d'une brûlerie. Pour une période plus longue, on ne lit plus les dièses un par un : demandons à la machine quelle heure bat tous les records, et qui parlait à ce moment-là :
@@ -184,7 +182,7 @@ root@srv-logs:/var/log/machines# zgrep -h "^$pointe" */messages.log* | awk '{ pr
      76 rsyslogd:
      28 systemd[1]:
      18 systemd-logind[46]:
-     11 kernel:
+     13 kernel:
       9 systemd-networkd[33]:
 ```
 
@@ -342,8 +340,8 @@ Le patron et la comptable travaillent sous Windows. Envoyons-leur le fichier :
 
 ```console
 root@srv-logs:/var/log/machines# head -n 2 /var/log/journal.json
-{"heure":"2027-01-09T08:44:51.275000+00:00", "machine":"srv-web", "gravite":"crit", "programme":"brulerie", "message":" Fumee dans l'atelier"}
-{"heure":"2027-01-09T08:44:51.275000+00:00", "machine":"srv-web", "gravite":"err", "programme":"rsyslogd", "message":" librelp error 10008 forwarding to server srv-logs:2514 - suspending  [v8.2610.0 try https:\/\/www.rsyslog.com\/e\/2291 ]"}
+{"heure":"2027-01-09T08:44:51.299000+00:00", "machine":"srv-web", "gravite":"crit", "programme":"brulerie", "message":" Fumee dans l'atelier"}
+{"heure":"2027-01-09T08:44:51.299000+00:00", "machine":"srv-web", "gravite":"err", "programme":"rsyslogd", "message":" librelp error 10008 forwarding to server srv-logs:2514 - suspending  [v8.2610.0 try https:\/\/www.rsyslog.com\/e\/2291 ]"}
 root@srv-logs:/var/log/machines# sshpass -p admin scp -o StrictHostKeyChecking=no /var/log/journal.json Administrator@srv-fichiers:
 Warning: Permanently added 'srv-fichiers' (ED25519) to the list of known hosts.
 journal.json                            100%  2807     2.7KB/s   00:00

@@ -1,3 +1,5 @@
+import { affinityOf } from './tools/CpuSet';
+import { oomScoreOf } from './tools/SchedulingCalls';
 import { kernelComm } from '../LinuxProcessManager';
 import { measuredFootprintOf } from './ProcessFootprint';
 import type { LinuxProcess } from './LinuxProcess';
@@ -19,6 +21,7 @@ export interface TaskFacts {
   readonly bootEpochMs: number;
   readonly pageSizeBytes: number;
   readonly cpuCount: number;
+  readonly totalPages: number;
   userName(uid: number): string | null;
   groupName(gid: number): string | null;
   supplementaryGroups(info: LinuxProcess): readonly number[];
@@ -30,6 +33,9 @@ export interface TaskFacts {
   foregroundGroupOf(info: LinuxProcess): number;
 }
 
+const DEADLINE_PRIORITY = -101;
+const OOM_DISABLE = -17;
+const OOM_SCORE_ADJ_MAX = 1000;
 const PF_FORKNOEXEC = 0x40;
 const PF_SUPERPRIV = 0x100;
 const PF_KTHREAD = 0x200000;
@@ -102,7 +108,11 @@ function isKernelThread(info: LinuxProcess): boolean {
   return info.command.startsWith('[');
 }
 
-function schedulingClass(policy: string): number {
+export function residentPagesOf(info: LinuxProcess): number | null {
+  return info.state === 'Z' || isKernelThread(info) ? null : Math.floor(info.rss / 4);
+}
+
+export function schedulingClass(policy: string): number {
   switch (policy) {
     case 'SCHED_FIFO': return 1;
     case 'SCHED_RR': return 2;
@@ -200,7 +210,7 @@ export function buildTask(info: LinuxProcess, facts: TaskFacts): ProcessTask {
     ttyNumber: abbreviatedTty(ttyNameOfDevice(ttyNr)),
     flags,
     nice: info.nice,
-    priority: info.priority,
+    priority: info.schedPolicy === 'SCHED_DEADLINE' ? DEADLINE_PRIORITY : info.rtPriority > 0 ? -1 - info.rtPriority : info.priority,
     priorityRt: info.rtPriority,
     schedClass: schedulingClass(info.schedPolicy),
     nlwp: zombie ? 0 : info.numThreads,
@@ -251,8 +261,10 @@ export function buildTask(info: LinuxProcess, facts: TaskFacts): ProcessTask {
     nsTime: NAMESPACE_IDS.time,
     nsUser: NAMESPACE_IDS.user,
     nsUts: NAMESPACE_IDS.uts,
-    oomAdj: 0,
-    oomScore: info.oomScore,
+    oomAdj: Math.trunc((info.oomScoreAdj * -OOM_DISABLE) / OOM_SCORE_ADJ_MAX),
+    oomScore: oomScoreOf(info.oomScoreAdj, residentPagesOf(info), facts.totalPages),
+    allowedCpus: affinityOf(info, facts.cpuCount),
+    cpuCount: facts.cpuCount,
     autogroupId: info.sid,
     autogroupNice: 0,
     smapPss: measured?.pss ?? Math.floor(rssKb / 2),

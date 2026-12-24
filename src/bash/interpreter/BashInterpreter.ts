@@ -50,6 +50,7 @@ import { andOrString, commandString, functionDefinition, prettyPrint, wordSource
 import { standardOutputFailure } from './StandardOutputFailure';
 import { BAD_DESCRIPTOR, closedOutput, commandName, unreadableInput } from './StandardStreamFailures';
 import { strerror } from '@/network/core/Errno';
+import type { ShellLimitsPort } from '@/network/devices/linux/limits/Ulimit';
 import { assignmentTarget, tracedAssignment, tracedCaseHead, tracedCondition, tracedList, tracedLoopHead, tracedWord, singleQuoted } from './CommandTrace';
 import {
   ArithmeticError, ExitSignal, InterruptSignal, KilledSignal, ReturnSignal, BreakSignal, ContinueSignal, DaemonParkSignal,
@@ -219,6 +220,9 @@ export interface IOContext {
    */
   getUmask?(): number;
   setUmask?(mask: number): void;
+  shellLimits?: ShellLimitsPort;
+  takeFileSizeExcess?(): number | null;
+  forkLimits?(): () => void;
   bindBackgroundStdout?(pid: number, path: string): void;
   bindBackgroundStderr?(pid: number, path: string, append: boolean): void;
   holdShellDescriptor?(fd: number, path: string, mode: 'r' | 'w' | 'rw' | 'a'): void;
@@ -331,6 +335,7 @@ export interface InterpreterOptions {
   prettyPrint?: boolean;
   completing?: TypedCompletion;
   memory?: ShellMemory;
+  childMemory?: ShellMemory;
 }
 
 export interface InterruptToken {
@@ -474,7 +479,7 @@ export class BashInterpreter {
     this.commandSource = options.commandString === true ? 'command' : this.interactive || this.fromStandardInput ? 'stdin' : 'file';
     this.interrupt = options.interrupt;
     this.readsTerminal = options.memory !== undefined;
-    this.memory = options.memory ?? new ShellMemory(options.login === true);
+    this.memory = options.memory ?? options.childMemory ?? new ShellMemory(options.login === true);
     this.fdOutputs = this.memory.descriptorOutputs;
     this.fdInputs = this.memory.descriptorInputs;
     if (!this.dashDiagnostics) importFunctions(options.variables ?? {}, this.functions);
@@ -1509,12 +1514,15 @@ export class BashInterpreter {
       if (runsInSubshell) this.env = shellEnv.createSubshell();
       const endProcess = runsInSubshell ? this.forkProcessState(this.pendingBackground) : undefined;
       let stageStatus = 0;
+      const outerFeeding = this.stageFeedingAnother;
+      this.stageFeedingAnother = isLast ? null : cmd;
       try {
         yield* this.visitCommand(cmd);
         stageStatus = this.env.lastExitCode;
       } catch (e) {
         stageStatus = e instanceof ReturnSignal ? e.exitCode : this.isolatedStatus(e, cmd.type === 'SimpleCommand');
       } finally {
+        this.stageFeedingAnother = outerFeeding;
         const stageBackground = this.env.get('!') ?? '';
         this.env = shellEnv;
         if (runsInSubshell && stageBackground !== '' && stageBackground !== shellEnv.get('!')) shellEnv.recordBackgroundPid(stageBackground);
@@ -1698,11 +1706,11 @@ export class BashInterpreter {
     return tail.unconditional || (node.redirections.length === 0 && !this.env.listTraps().some(([signal]) => !TRAPS_KEEPING_EXEC_IN_PLACE.has(signal)));
   }
 
-  private flushOutSubs(): void {
+  private *flushOutSubs(): Effects<void> {
     if (this.pendingOutSubs.length === 0) return;
     const pending = this.pendingOutSubs.splice(0);
     for (const sub of pending) {
-      this.log.write(1, this.executeSubcommand(`${sub.command} < ${sub.path}`));
+      this.log.write(1, yield* this.subcommandG(`${sub.command} < ${sub.path}`));
     }
   }
 
@@ -1864,7 +1872,7 @@ export class BashInterpreter {
 
     const plan = yield* this.openRedirections(node.redirections);
     if (plan.failed) {
-      this.closeUnheldConnections();
+      this.closeUnheldDescriptions();
       this.redirectionRefused();
       return;
     }
@@ -1876,6 +1884,10 @@ export class BashInterpreter {
     } finally {
       for (const restore of lent.reverse()) restore(declaration !== null);
     }
+    if (this.killedWriter !== null) {
+      this.reportKilledChild(this.killedWriter, node);
+      this.killedWriter = null;
+    }
     if (refused) this.env.lastExitCode = 1;
     if (backgroundedPid !== undefined) {
       this.io?.labelBackgroundJob?.(backgroundedPid, this.pipelineLabel ?? commandString(node));
@@ -1883,7 +1895,7 @@ export class BashInterpreter {
       this.announceBackground(backgroundedPid);
     }
 
-    this.flushOutSubs();
+    yield* this.flushOutSubs();
 
     // ERR honours the same guarded-context gate as `set -e`.
     if (this.errexitSuppress === 0 && this.env.lastExitCode !== 0) {
@@ -1894,7 +1906,7 @@ export class BashInterpreter {
   private *runBareRedirections(redirections: Redirection[]): Effects<void> {
     if (redirections.length > 0 && this.io) {
       const plan = yield* this.openRedirections(redirections);
-      this.closeUnheldConnections();
+      this.closeUnheldDescriptions();
       if (plan.failed) {
         this.redirectionRefused();
         return;
@@ -1999,6 +2011,10 @@ export class BashInterpreter {
         argv: fullArgs, env: envSnapshot, background, outputPiped,
         stdin: stdinText,
       });
+      const excessPid = this.io?.takeFileSizeExcess?.() ?? null;
+      if (excessPid !== null && this.lookupTrapInherited('XFSZ') !== '') {
+        result = { ...result, stderr: '', interleaved: undefined, chunks: undefined, exitCode: 128 + signalNumber('XFSZ'), killedBy: { signal: 'XFSZ', pid: excessPid } };
+      }
       if (cmdName === 'jobs') this.settleJobs(true);
       result = this.withUnreadableInput(result, args);
       if (waited === 'expired') result = { ...result, exitCode: needs.expiredStatus };
@@ -2090,9 +2106,11 @@ export class BashInterpreter {
     return name;
   }
 
+  private stageFeedingAnother: Command | null = null;
+
   private reportKilledChild(killed: { readonly signal: string; readonly pid: number }, node: SimpleCommand): void {
     const { signal, pid } = killed;
-    if (signal === 'INT' || signal === 'PIPE') return;
+    if (signal === 'INT' || signal === 'PIPE' || node === this.stageFeedingAnother) return;
     const reason = signalDescription(signal);
     if (this.interactive || this.dashDiagnostics || signal === 'TERM' || this.lookupTrapInherited(signal) !== undefined) this.log.write(2, `${reason}\n`, 'never');
     else this.log.write(2, `${this.diagnosticPrefix()}${String(pid).padStart(5)} ${reason.padEnd(24)}${commandString(node)}\n`, 'never');
@@ -2716,20 +2734,22 @@ export class BashInterpreter {
     this.descriptorsHeldAside.push(held);
     return () => {
       this.descriptorsHeldAside.splice(this.descriptorsHeldAside.indexOf(held), 1);
-      this.closeUnheldConnections();
+      this.closeUnheldDescriptions();
     };
   }
 
-  private closeUnheldConnections(): void {
-    if (this.memory.connections.size === 0) return;
-    const held = new Set<ShellConnection>();
+  private closeUnheldDescriptions(): void {
+    if (this.memory.connections.size === 0 && !this.memory.awaitsFileClosings) return;
+    const held = new Set<object>();
     for (const holder of [
       ...this.fdOutputs.values(), ...this.fdInputs.values(), this.stdin, ...this.memory.outputs.values(),
       ...(this.execRedirect?.targets.values() ?? []), ...this.descriptorsHeldAside.flat(),
     ]) {
       if (holder instanceof ConnectionSource) held.add(holder.connection);
       else if (holder && 'kind' in holder && holder.kind === 'connection') held.add(holder.connection);
+      else if (holder) held.add(holder);
     }
+    this.memory.closeFilesExcept(held);
     for (const connection of [...this.memory.connections]) {
       if (held.has(connection)) continue;
       this.memory.connections.delete(connection);
@@ -2775,6 +2795,12 @@ export class BashInterpreter {
       const duplicates = redir.op === '<&' || redir.op === '>&';
       const descriptor = named === undefined ? redir.fd ?? (reads ? 0 : 1)
         : duplicates && target === '-' ? Number(this.env.get(named) ?? NaN) : this.freeDescriptor(plan);
+      const mostDescriptors = this.io?.shellLimits?.read('nofile').soft ?? Infinity;
+      if (descriptor >= mostDescriptors && !(duplicates && target === '-')) {
+        if (named === undefined) return fail(`bash: ${descriptor}: ${BAD_DESCRIPTOR}`);
+        this.complainThrough(plan.sinks.get(2), () => this.log.write(2, `${this.diagnosticPrefix(false)}redirection error: cannot duplicate fd: ${strerror('EINVAL')}\n`, 'never'));
+        return fail(`bash: ${target}: ${strerror('EINVAL')}`);
+      }
       if (named !== undefined && Number.isInteger(descriptor)) {
         plan.kept.add(descriptor);
         if (!duplicates || target !== '-') this.env.set(named, String(descriptor));
@@ -2984,16 +3010,38 @@ export class BashInterpreter {
     if (text === '') return;
     const errno = connection.send(text);
     if (errno === null) return;
-    const ownWrite = command === undefined || this.functions.has(command) || isShellBuiltinName(command);
-    const handler = errno === 'EPIPE' ? this.lookupTrapInherited('PIPE') : '';
-    if (errno === 'EPIPE' && !ownWrite) {
+    if (errno === 'EPIPE' && !this.writesItself(command)) {
       this.env.lastExitCode = 128 + signalNumber('PIPE');
       return;
     }
-    if (handler === undefined) throw new KilledSignal('PIPE', 128 + signalNumber('PIPE'));
-    if (handler !== '') this.io?.shellSignals?.post(Number(this.env.get('$')), 'PIPE', false);
+    if (errno === 'EPIPE') this.signalOwnWrite('PIPE');
     this.emitError(this.redirectFailureText(new RedirectWriteError(strerror(errno)), command));
     this.env.lastExitCode = 1;
+  }
+
+  private killedWriter: { readonly signal: string; readonly pid: number } | null = null;
+
+  private writesItself(command: string | undefined): boolean {
+    return command === undefined || this.functions.has(command) || isShellBuiltinName(command);
+  }
+
+  private signalOwnWrite(signal: string): void {
+    const handler = this.lookupTrapInherited(signal);
+    if (handler === undefined) throw new KilledSignal(signal, 128 + signalNumber(signal));
+    if (handler !== '') this.io?.shellSignals?.post(Number(this.env.get('$')), signal, false);
+  }
+
+  private writeKills(error: unknown, command: string | undefined): boolean {
+    if (!(error instanceof RedirectWriteError) || error.signal === undefined) return false;
+    const { name, childPid } = error.signal;
+    if (this.writesItself(command)) {
+      this.signalOwnWrite(name);
+      return false;
+    }
+    if (this.lookupTrapInherited(name) === '') return false;
+    this.killedWriter = { signal: name, pid: childPid };
+    this.env.lastExitCode = 128 + signalNumber(name);
+    return true;
   }
 
   private deliver(plan: Pick<RedirectPlan, 'sinks'>, captured: OutputLog, command: string | undefined): void {
@@ -3009,6 +3057,7 @@ export class BashInterpreter {
           try {
             this.writeToFile(sink, chunk.newline === 'always' ? withTrailingNewline(chunk.text) : chunk.text);
           } catch (e) {
+            if (this.writeKills(e, command)) return;
             if (e instanceof Error) this.emitError(this.redirectFailureText(e, command));
             this.env.lastExitCode = e instanceof RedirectWriteError && command !== undefined ? standardOutputFailure(command, e.reason).status : 1;
           }
@@ -3062,7 +3111,7 @@ export class BashInterpreter {
   private *keepRedirections(redirections: Redirection[]): Effects<boolean> {
     const plan = yield* this.openRedirections(redirections, (stream) => this.shellTarget(stream));
     if (!plan.failed) this.keepDescriptors(plan);
-    this.closeUnheldConnections();
+    this.closeUnheldDescriptions();
     if (!plan.failed) return true;
     this.redirectionRefused();
     if (this.dashDiagnostics) throw new ExitSignal(2);
@@ -3534,6 +3583,7 @@ export class BashInterpreter {
       aliases: this.aliases,
       positionalCount: this.env.getPositionalArgs().length,
       insideFunction: this.callFrames.length > 0,
+      limits: this.io?.shellLimits,
       isReadonly: (name) => this.env.isReadonly(name),
       optionEnabled: (name) => isShellOptionEnabled(this.env, name),
     };
@@ -3754,6 +3804,7 @@ export class BashInterpreter {
   private forkProcessState(startsJobOfTheShell = false): () => void {
     this.settleExecRedirect();
     const umask = this.io?.getUmask?.();
+    const leaveLimits = this.io?.forkLimits?.();
     const leaveJobs = startsJobOfTheShell ? undefined : this.io?.forkJobs?.();
     const [outputs, inputs, stdin, redirect, lasting] = [new Map(this.fdOutputs), new Map(this.fdInputs), this.stdin, this.execRedirect, this.memory.outputs];
     const releaseHeld = this.holdAside([...outputs.values(), ...inputs.values(), stdin, ...lasting.values(), ...(redirect?.targets.values() ?? [])]);
@@ -3761,6 +3812,7 @@ export class BashInterpreter {
       this.settleExecRedirect();
       leaveJobs?.();
       if (umask !== undefined) this.io?.setUmask?.(umask);
+      leaveLimits?.();
       refill(this.fdOutputs, outputs);
       refill(this.fdInputs, inputs);
       this.stdin = stdin;

@@ -324,8 +324,8 @@ IPsec SA: created 1/1
 ```powershell
 PS C:\Users\User> ping -n 2 10.20.0.10
 Pinging 10.20.0.10 with 32 bytes of data:
-Reply from 10.20.0.10: bytes=32 time=<1ms TTL=126
-Reply from 10.20.0.10: bytes=32 time=<1ms TTL=126
+Reply from 10.20.0.10: bytes=32 time<1ms TTL=126
+Reply from 10.20.0.10: bytes=32 time<1ms TTL=126
 
 Ping statistics for 10.20.0.10:
     Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
@@ -355,7 +355,7 @@ FGT-TREVAL # diagnose vpn ike gateway clear name VPN-KERMARIC
 ```powershell
 PS C:\Users\User> ping -n 1 10.20.0.10
 Pinging 10.20.0.10 with 32 bytes of data:
-Reply from 10.20.0.10: bytes=32 time=<1ms TTL=126
+Reply from 10.20.0.10: bytes=32 time<1ms TTL=126
 
 Ping statistics for 10.20.0.10:
     Packets: Sent = 1, Received = 1, Lost = 0 (0% loss),
@@ -464,7 +464,7 @@ R-KERMARIC#clear crypto session
 ```powershell
 PS C:\Users\User> ping -n 1 10.10.0.20
 Pinging 10.10.0.20 with 32 bytes of data:
-Reply from 10.10.0.20: bytes=32 time=<1ms TTL=62
+Reply from 10.10.0.20: bytes=32 time<1ms TTL=62
 
 Ping statistics for 10.10.0.20:
     Packets: Sent = 1, Received = 1, Lost = 0 (0% loss),
@@ -606,8 +606,8 @@ Building configuration...
 ```powershell
 PS C:\Users\User> ping -n 2 10.10.0.10
 Pinging 10.10.0.10 with 32 bytes of data:
-Reply from 10.10.0.10: bytes=32 time=<1ms TTL=126
-Reply from 10.10.0.10: bytes=32 time=<1ms TTL=126
+Reply from 10.10.0.10: bytes=32 time<1ms TTL=126
+Reply from 10.10.0.10: bytes=32 time<1ms TTL=126
 
 Ping statistics for 10.10.0.10:
     Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),

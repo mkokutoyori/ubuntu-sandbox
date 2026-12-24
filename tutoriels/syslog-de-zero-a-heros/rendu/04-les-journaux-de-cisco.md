@@ -85,7 +85,7 @@ SW-SERVEURS(config-if)#no shutdown
 *Jan  4 08:07:02.007: %LINK-3-UPDOWN: Interface FastEthernet0/4, changed state to up
 *Jan  4 08:07:02.007: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/4, changed state to up
 SW-SERVEURS(config-if)#end
-*Jan  4 08:07:02.008: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 08:07:02.007: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Vous n'avez rien demandé, et pourtant les messages pleuvent ! La **console** d'un équipement Cisco affiche chaque message au moment même où il naît, au milieu de vos commandes. Après `shutdown`, le commutateur annonce que le port a été éteint par l'administrateur (`administratively down`) et que plus aucune trame n'y passe. Après `no shutdown`, qu'il s'est rallumé. Et en quittant le mode de configuration avec `end`, il note que sa configuration vient d'être modifiée depuis la console (`Configured from console by console`).

@@ -1215,8 +1215,7 @@ Brulerie (`linux-server`) :
   (249.11-0ubuntu3 a l'image, `systemd/SystemdVersion.ts`).
 - **Deux instants d'amorcage** : `HostLifecycle` (lu par `/proc/uptime`, `uptime`, `w`) et `LinuxLogManager.bootTime` (lu par le monotone
   du journal) different : apres un import, `/proc/uptime` vaut `0.00 0.00` quand `journalctl -o short-monotonic` date les lignes a 30 s.
-**Pourquoi ce n'est pas ferme** : la limite de taches demande le modele `threads-max` ;
-aligner les outils 255 sur 249 demande de relire chacun contre sa source 249 ; les deux horloges d'amorcage sont un changement du chemin
+**Pourquoi ce n'est pas ferme** : aligner les outils 255 sur 249 demande de relire chacun contre sa source 249 ; les deux horloges d'amorcage sont un changement du chemin
 d'amorcage (voir « Amorcage d'une machine posee sur le canevas » plus haut).
 
 ### [systemd] montages reseau a l'amorcage : seules les lignes de l'unite `.mount` sont ecrites
@@ -1577,6 +1576,26 @@ de `/var/lib/apt/periodic`. Restent, mesures en le portant :
   deduisent pas du source sans l'executer ; les fichiers ignores d'apt.conf.d ne
   donnent pas la notice `N: Ignoring file ...` ; `apt` et `apt-get` ne lisent pas
   encore apt.conf (seul unattended-upgrade le fait).
+
+### [linux] des limites de ressources lues partout, appliquees par personne
+Chaque processus porte ses seize limites : `ulimit`, `prlimit`, `/proc/<pid>/limits`, `pam_limits` et `Limit*=` d'une unite les lisent et les
+changent (sonde `probe-resource-limits-belong-to-each-process`). `nofile`, `nproc`, `nice` et `rtprio` decident ; `fsize` arrete la redirection
+du shell, `cp`, `dd`, `tee`, `truncate` et `fallocate` (sonde `probe-the-file-size-limit-stops-the-writer`). Les autres limites sont acceptees
+et affichees comme sur la vraie machine, sans effet.
+`fsize` n'arrete pas encore les programmes qui ecrivent eux-memes un autre fichier (`sort -o`, `split`, `tar`, `gzip`, `curl -o`, `sed -i`...) :
+le systeme de fichiers virtuel ne sait pas distinguer leur ecriture de celle d'un demon qu'ils font travailler (`logger` et rsyslogd, `systemctl`
+et un service), et il faut d'abord que chaque ecriture nomme son processus. Quand le DERNIER maillon d'un tube est tue, le vrai bash decrit
+tout le tube, une ligne par maillon avec son PID ; le simulateur n'ecrit que la ligne du programme tue.
+**Pourquoi ce n'est pas ferme** : `cpu` et `rttime` demandent un ordonnanceur qui consomme du temps processeur ; `as`, `data`, `stack`, `memlock`
+et `rss` un modele de la memoire demandee par chaque programme ; `core` des images memoire ; `msgqueue` les files POSIX ; `sigpending` des
+signaux temps reel en file.
+`cat` sous `ulimit -n 3` n'echoue pas non plus au chargement de sa libc (`error while loading shared libraries`).
+
+### [linux] des disques sans noeud dans `/dev`, et deux outils absents
+**Mesure** : `ls -l /dev/sda` repond `No such file or directory` quand `lsblk` liste `sda` en 8:0 ; `/proc/partitions` n'existe pas ;
+`findmnt -o TARGET,MAJ:MIN` repond `unknown column: MAJ:MIN` ; `mountpoint` n'existe pas.
+**Pourquoi ce n'est pas ferme** : le systeme de fichiers virtuel ne sait creer que des peripheriques caractere, et `dd`, `mkfs`, `fdisk` et `mount`
+devraient alors lire et ecrire le contenu d'un vrai peripherique bloc.
 
 ### [linux] reglages du noyau encore absents ou partiels
 Les reglages que le chapitre 22 du livre de securite Linux avait trouves absents
@@ -2245,7 +2264,7 @@ Autres ecarts mesures, non fermes :
 - `/dev/pts/N` et `/proc/tty/drivers` n'existent pas comme fichiers : `ps` lit le numero de terminal dans
   `ttyDeviceNumber`. `/proc/sys/kernel/pid_max` existe (inscriptible, 301 a 4194304, sonde `probe-kernel-pid-max`) et
   fixe l'allocation des pids et la largeur de la colonne PID ; `kernel.random.boot_id` et `kernel.random.uuid` existent
-  (sonde `probe-identifiant-de-demarrage-unique`) et `systemd-id128` les lit (sonde `probe-systemd-id128` : seul le chemin d'erreur d'un `/etc/machine-id` ILLISIBLE ou invalide n'est pas releve sur le vrai) ; `kernel.threads-max` et le reste de `/proc/sys/kernel` ne sont pas livres.
+  (sonde `probe-identifiant-de-demarrage-unique`) et `systemd-id128` les lit (sonde `probe-systemd-id128` : seul le chemin d'erreur d'un `/etc/machine-id` ILLISIBLE ou invalide n'est pas releve sur le vrai) ; `kernel.threads-max` existe (sonde `probe-util-linux-process-tools-act-on-real-processes`) ; le reste de `/proc/sys/kernel` n'est pas livre.
 
 ### [lab NTP] ecarts residuels mesures en montant le lab du tutoriel NTP (etape 0)
 Mesure en rejouant la section 0 du tutoriel (R-EDGE, SW-CORE, SW-HW, cinq Ubuntu, DC01, PC-WIN), l'exercice 0, puis un
@@ -7485,10 +7504,6 @@ The book does not rely on any of them.
   it in the `PSExecutionPolicyPreference` ENVIRONMENT variable, so a child process inherits it and
   `$env:PSExecutionPolicyPreference` reads it; the simulator keeps it in a session variable
   (`PROCESS_POLICY_VARIABLE`, `executionPolicy.ts`).
-- **A scheduled action with an invalid `-ExecutionPolicy`.** At cmd.exe the command line is refused
-  with the CommandLineParameterParser.cs text and exit code 64; a scheduled action with the same
-  argument runs nothing and logs a normal completion, where the real process exits with 64 and 201
-  carries that return code.
 - **The refusal of `pwsh -File` under Restricted** is not checked against a capture (the text the
   ConsoleHost prints for a script it may not load, and its exit code).
 - **Send-SyslogMessage (Posh-SYSLOG 4.1.5).** The Verbose stream follows the module's source line by

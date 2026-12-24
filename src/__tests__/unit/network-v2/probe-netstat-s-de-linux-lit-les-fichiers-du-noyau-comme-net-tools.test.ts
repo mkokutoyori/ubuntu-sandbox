@@ -440,7 +440,8 @@ describe('netstat -s -6 reads /proc/net/snmp6, then the Tcp table of /proc/net/s
   });
 
   it('the numbers are those of the file: packets received, delivered, requested, multicast', async () => {
-    const { linux } = await lab();
+    const { linux, windows } = await lab();
+    await windows.executeCommand('ping -6 -n 1 fd00::1');
     await linux.executeCommand('ping -6 -c 3 fd00::7');
     const rows = new Map(snmp6Rows(await linux.executeCommand('cat /proc/net/snmp6')));
     const ip6 = sectionOf(await linux.executeCommand('netstat -s -6'), 'Ip6');
