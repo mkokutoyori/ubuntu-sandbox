@@ -61,12 +61,12 @@ describe('DirectoryStore — GPO CRUD/link (New-GPO/Get-GPO/New-GPLink engine)',
     expect(res.ok).toBe(false);
   });
 
-  it('resultantSetOfPolicy merges domain-linked GPOs, later links overriding earlier keys', async () => {
+  it('resultantSetOfPolicy merges domain-linked GPOs, link order 1 overriding the higher orders', async () => {
     const dc = await buildDc();
     const store = dc.getDirectoryStore()!;
     store.newGpo('Extra Policy');
     store.setGpoSettings('Extra Policy', { accountPolicy: { minPasswordLength: 10 } });
-    store.newGPLink('Extra Policy', store.getDomainDn());
+    store.newGPLink('Extra Policy', store.getDomainDn(), { order: 1 });
 
     const rsop = store.resultantSetOfPolicy();
     expect(rsop.appliedGpoNames).toContain('Default Domain Policy');
