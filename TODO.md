@@ -7386,10 +7386,6 @@ The book does not rely on any of them.
   it in the `PSExecutionPolicyPreference` ENVIRONMENT variable, so a child process inherits it and
   `$env:PSExecutionPolicyPreference` reads it; the simulator keeps it in a session variable
   (`PROCESS_POLICY_VARIABLE`, `executionPolicy.ts`).
-- **A scheduled action with an invalid `-ExecutionPolicy`.** At cmd.exe the command line is refused
-  with the CommandLineParameterParser.cs text and exit code 64; a scheduled action with the same
-  argument runs nothing and logs a normal completion, where the real process exits with 64 and 201
-  carries that return code.
 - **The refusal of `pwsh -File` under Restricted** is not checked against a capture (the text the
   ConsoleHost prints for a script it may not load, and its exit code).
 - **Send-SyslogMessage (Posh-SYSLOG 4.1.5).** The Verbose stream follows the module's source line by
