@@ -905,7 +905,7 @@ function diagnoseDebug(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest[0] === 'enable') {
     deps.fw.getDhcpDebug().setEnabled(true);
     state.enabled = true;
-    const text = renderDebugFlow(deps.fw.recentTraces(), state, deps.vdom());
+    const text = state.traceCount > 0 ? renderDebugFlow(deps.fw.recentTraces(), state, deps.vdom()) : '';
     state.nextTraceId += Math.max(1, countTraces(text));
     return state.showConsole ? text : '';
   }
