@@ -69,8 +69,15 @@ describe('Lab DNS - agence bancaire : the Linux workstation keeps a DNS cache', 
     expect(curl.sent[ASK]).toBe(0);
   });
 
-  it('a name that does not exist is kept: NXDOMAIN with the SOA, the second time without a packet, TTL going down', async () => {
+  it('Ubuntu ships Cache=no-negative: a name that does not exist is asked again', async () => {
     const lab = await bench();
+    await lab.asked(ASK, 'sh', 'dig nexiste.banquehorizon.com');
+    expect((await lab.asked(ASK, 'sh', 'dig nexiste.banquehorizon.com')).sent[ASK]).toBe(1);
+  });
+
+  it('with Cache=yes a name that does not exist is kept: NXDOMAIN with the SOA, the second time without a packet, TTL going down', async () => {
+    const lab = await bench();
+    await lab.asked(ASK, 'sh', "sudo sed -i 's/^#Cache=no-negative/Cache=yes/' /etc/systemd/resolved.conf; sudo systemctl restart systemd-resolved");
     const first = await lab.asked(ASK, 'sh', 'dig nexiste.banquehorizon.com');
     expect(first.output).toContain('status: NXDOMAIN');
     expect(first.output).toMatch(/banquehorizon\.com\.\s+3600\s+IN\s+SOA\s+ns1\.banquehorizon\.com\./);
@@ -82,8 +89,9 @@ describe('Lab DNS - agence bancaire : the Linux workstation keeps a DNS cache', 
     expect(again.output).toMatch(/banquehorizon\.com\.\s+3595\s+IN\s+SOA/);
   });
 
-  it('a name without an address of that family (AAAA) is kept: NOERROR, no answer, the SOA', async () => {
+  it('with Cache=yes a name without an address of that family (AAAA) is kept: NOERROR, no answer, the SOA', async () => {
     const lab = await bench();
+    await lab.asked(ASK, 'sh', "sudo sed -i 's/^#Cache=no-negative/Cache=yes/' /etc/systemd/resolved.conf; sudo systemctl restart systemd-resolved");
     await lab.asked(ASK, 'sh', 'dig web.banquehorizon.com AAAA');
     const again = await lab.asked(ASK, 'sh', 'dig web.banquehorizon.com AAAA');
     expect(again.output).toContain('status: NOERROR');
@@ -124,8 +132,8 @@ describe('Lab DNS - agence bancaire : the Linux workstation keeps a DNS cache', 
     expect(first.output).toMatch(/Information acquired via protocol DNS/);
     expect(first.output).toMatch(/Data from:\s+network/);
     const again = await lab.asked(ASK, 'sh', 'resolvectl query www.banquehorizon.com');
-    expect(again.output).toMatch(/Data from:\s+cache/);
-    expect(again.sent[ASK]).toBe(0);
+    expect(again.output).toMatch(/Data from:\s+cache network/);
+    expect(again.sent[ASK]).toBe(1);
   });
 
   it('resolvectl statistics counts the hits and the size of the cache, and flush-caches empties it', async () => {

@@ -47,7 +47,6 @@ describe('ufw logging on/off gates /var/log/ufw.log writes', () => {
   it('a blocked connection is logged by default (logging on (low), no explicit ufw logging call)', async () => {
     const { pc1, pc2 } = buildPair();
     await pc2.executeCommand('sudo ufw enable');
-    await pc2.executeCommand('sudo ufw deny 22');
     await pc1.executeCommand('ssh alice@10.0.0.2');
 
     const log = await pc2.executeCommand('sudo cat /var/log/ufw.log');
@@ -73,7 +72,6 @@ describe('ufw logging on/off gates /var/log/ufw.log writes', () => {
   it('re-enabling logging (any level) resumes blocked-packet writes', async () => {
     const { pc1, pc2 } = buildPair();
     await pc2.executeCommand('sudo ufw enable');
-    await pc2.executeCommand('sudo ufw deny 22');
     await pc2.executeCommand('sudo ufw logging off');
     await pc2.executeCommand('sudo ufw logging medium');
 

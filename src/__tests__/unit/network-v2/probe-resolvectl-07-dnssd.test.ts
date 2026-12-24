@@ -30,6 +30,7 @@ import {
   parseInstanceName, instanceName, isServiceTypeName, DNSSD_ENUM_NAME,
 } from '@/network/dnssd/types';
 import { parseDnssdFile } from '@/network/devices/linux/net/DnssdFiles';
+import { enableLinkLocalNames } from '@/__tests__/support/linkLocalResolution';
 
 beforeEach(() => {
   resetCounters();
@@ -67,7 +68,7 @@ async function lab(): Promise<{ a: Pc; b: Pc }> {
   b.getPorts()[0].configureIP(new IPAddress('10.0.0.2'), MASK);
   for (const pc of [a, b]) {
     await pc.executeCommand("sudo sh -c 'printf \"nameserver 127.0.0.53\\n\" > /etc/resolv.conf'");
-    await pc.executeCommand('sudo resolvectl mdns eth0 yes');
+    await enableLinkLocalNames(pc);
   }
   return { a: a as Pc, b: b as Pc };
 }
@@ -167,16 +168,17 @@ describe('Scénario 2 — parcourir et résoudre depuis le lien', () => {
 });
 
 describe('Scénario 3 — `resolvectl service`', () => {
-  it('parcourt et résout en une commande', async () => {
+  it('résout une instance nommée, que le PTR de son type a fait connaître', async () => {
     const { a, b } = await lab();
     await publish(b, 'web.dnssd', SERVICE_WEB);
     await b.getMdnsAgent().whenReady();
 
-    const out = await a.executeCommand('resolvectl service _http._tcp local');
-    expect(out).toContain('Mon serveur web');
-    expect(out).toContain('bravo.local:80');
-    expect(out).toContain('10.0.0.2');
-    expect(out).toContain('txt: path=/index.html');
+    expect(await a.executeCommand('resolvectl query --type=PTR _http._tcp.local'))
+      .toContain('_http._tcp.local IN PTR Mon serveur web._http._tcp.local');
+    const out = await a.executeCommand('resolvectl service "Mon serveur web" _http._tcp local');
+    expect(out).toContain('Mon serveur web/_http._tcp/local: bravo.local:80 [priority=0, weight=0]');
+    expect(out).toMatch(/^ {34}10\.0\.0\.2 +-- link: eth0$/m);
+    expect(out).toMatch(/^ {34}path=\/index\.html$/m);
     expect(out).toContain('protocol mDNS/IPv4');
   }, LONG);
 
@@ -185,8 +187,8 @@ describe('Scénario 3 — `resolvectl service`', () => {
     await publish(b, 'web.dnssd', SERVICE_WEB);
     await b.getMdnsAgent().whenReady();
 
-    const out = await a.executeCommand('resolvectl service _ipp._tcp local; echo rc=$?');
-    expect(out).toContain('no services found');
+    const out = await a.executeCommand('resolvectl service Copieur _ipp._tcp local; echo rc=$?');
+    expect(out).toContain('Resolve call failed: All attempts to contact name servers or networks failed');
     expect(out).toContain('rc=1');
   }, LONG);
 

@@ -245,7 +245,7 @@ describe('passwd and chage', () => {
       'passwd: unlocking the password would result in a passwordless account.\nYou should set a password with usermod -p to unlock the password of this account.\n3');
     await run('passwd -l alice');
     expect((await logged('passwd')).at(-1)).toBe("password for 'alice' changed by 'root'");
-    expect(await run('chage -E foo alice')).toBe("chage: invalid date 'foo'");
+    expect(await run('chage -E foo alice 2>&1 | head -n 2')).toBe("chage: invalid date 'foo'\nUsage: chage [options] LOGIN");
   });
 });
 

@@ -13,6 +13,8 @@
  */
 
 import type { LinuxCommand, LinuxCommandOption } from './LinuxCommand';
+import { pageOfCommand, type CommandManual } from '../manual/ManualDatabase';
+import { renderManual } from '../manual/ManualRenderer';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 /** Format a single option line: `-c count      Stop after ...` */
@@ -41,39 +43,22 @@ export function renderHelp(cmd: LinuxCommand): string {
   return lines.join('\n');
 }
 
-/** Full man page for `man <cmd>`. */
-export function renderManPage(cmd: LinuxCommand): string {
-  const section = cmd.manSection ?? 8;
-  const header = `${cmd.name.toUpperCase()}(${section})`;
-  const lines: string[] = [header, '', 'NAME', `       ${cmd.name}`, ''];
-
-  lines.push('SYNOPSIS');
-  lines.push(`       ${cmd.usage ?? cmd.name}`);
-  lines.push('');
-
-  lines.push('DESCRIPTION');
-  // Use the first line of `help` as the summary; fall back to the full
-  // help text if no options are declared (keeps legacy behavior for
-  // commands that haven't migrated yet).
+export function commandManual(cmd: LinuxCommand): CommandManual {
   const helpText = cmd.help ?? '';
+  const summary = (helpText.split('\n')[0] || cmd.name).replace(/\.$/, '');
+  const lines = ['DESCRIPTION'];
   if (cmd.options && cmd.options.length > 0) {
-    // With declarative options, keep the DESCRIPTION short — options are
-    // rendered separately. Take everything up to the first blank line.
-    const summary = helpText.split(/\n\s*\n/)[0] || cmd.name;
-    for (const line of summary.split('\n')) lines.push(`       ${line}`);
-    lines.push('');
-    lines.push('OPTIONS');
+    const described = helpText.split(/\n\s*\n/)[0] || cmd.name;
+    lines.push(...described.split('\n').map((line) => `       ${line}`), '', 'OPTIONS');
     for (const opt of cmd.options) {
       const flagAndArg = opt.takesArg && opt.argName ? `${opt.flag} ${opt.argName}` : opt.flag;
-      lines.push(`       ${flagAndArg}`);
-      lines.push(`              ${opt.description}`);
+      lines.push(`       ${flagAndArg}`, `              ${opt.description}`);
     }
-  } else {
-    // Legacy path: dump the full help text verbatim.
-    for (const line of helpText.split('\n')) lines.push(`       ${line}`);
-  }
+  } else lines.push(...helpText.split('\n').map((line) => `       ${line}`));
+  return { name: cmd.name, section: String(cmd.manSection ?? 8), synopsis: cmd.usage ?? cmd.name, summary, body: lines.join('\n') };
+}
 
-  lines.push('');
-  lines.push(header);
-  return lines.join('\n');
+export function renderManPage(cmd: LinuxCommand, columns = 80): string {
+  const manual = commandManual(cmd);
+  return renderManual(pageOfCommand(manual), manual.body, columns);
 }

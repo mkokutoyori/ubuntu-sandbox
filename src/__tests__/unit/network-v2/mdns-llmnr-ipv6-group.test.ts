@@ -20,6 +20,7 @@ import { IPv6Address, IPv6Packet } from '@/network/core/types';
 import type { Equipment } from '@/network/equipment/Equipment';
 import { MDNS_IPV6_GROUP, MDNS_BINDING, MDNS_PORT } from '@/network/mdns/types';
 import { LLMNR_IPV6_GROUP, LLMNR_BINDING, LLMNR_PORT } from '@/network/llmnr/types';
+import { configureResolved } from '@/__tests__/support/linkLocalResolution';
 
 interface V6Datagram {
   deviceId: string;
@@ -56,7 +57,7 @@ const configure6 = (h: LinuxPC, iface: string, address: string): void => {
 let a: LinuxPC;
 let b: LinuxPC;
 
-beforeEach(() => {
+beforeEach(async () => {
   a = new LinuxPC('A');
   b = new LinuxPC('B');
   const sw = new CiscoSwitch('switch-cisco', 'SW', 4);
@@ -69,6 +70,7 @@ beforeEach(() => {
   b.setHostname('beta');
   configure6(a, 'eth0', '2001:db8::1');
   configure6(b, 'eth0', '2001:db8::2');
+  for (const host of [a, b]) await configureResolved(host, { LLMNR: 'yes' });
 });
 
 describe('the v6 group declaration', () => {

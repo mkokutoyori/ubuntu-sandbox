@@ -34,6 +34,12 @@ import { GAI_CONF_FACTORY, GAI_CONF_PATH } from './network/GaiConf';
 import { SYSTEM_CONFIG_DEFAULTS, SYSTEM_CONFIG_DIRECTORY, SYSTEM_CONFIG_FILE } from '../../ldap/openldap/ldapOptions';
 import { LIBSASL2_MODULES_PLUGINS, SASL_PLUGIN_DIRECTORY, pluginFilePaths } from '../../ldap/openldap/sasl/saslFiles';
 import { UBUNTU_SUDOERS, UBUNTU_SUDOERS_D_README } from './iam/UbuntuSudoersFiles';
+import { shippedLinkAt } from './system/ShippedLinks';
+import { LOGIN_MESSAGE_FILES, UPDATE_NOTIFIER_FILES } from './system/DynamicMotdFiles';
+import { PAM_AUTH_UPDATE_FILES } from './pam/PamAuthUpdateFiles';
+import { TMPFILES_CONFIGURATION } from './tmpfiles/TmpfilesConfiguration';
+import { PERIODIC_JOB_FILES } from './system/PeriodicJobFiles';
+import { UBUNTU_CRONTAB, UBUNTU_SHELLS, UBUNTU_SYSCTL_CONF } from './system/UbuntuEtcFiles';
 
 export type AtimePolicy = 'noatime' | 'relatime' | 'strictatime';
 
@@ -47,6 +53,10 @@ export interface GlobAccess {
 }
 
 const UNRESTRICTED_GLOB: GlobAccess = { mayList: () => true, mayReach: () => true };
+const MAN_UID = 6;
+const MAN_GID = 12;
+const MAIL_GID = 8;
+const STAFF_GID = 50;
 const CHAR_DEVICE_READ_SIZE = 1024;
 
 const FIND_TYPES = ['f', 'd', 'l', 'p', 's', 'c', 'b'] as const;
@@ -535,14 +545,15 @@ export class VirtualFileSystem {
       '/usr/games', '/usr/include', '/usr/libexec', '/usr/src',
       '/etc/ssl', '/etc/ssl/certs', '/etc/ssl/private',
       '/etc', '/etc/cron.hourly', '/etc/cron.daily', '/etc/cron.weekly', '/etc/cron.monthly', '/etc/cron.d',
-      '/etc/sudoers.d', SYSTEM_CONFIG_DIRECTORY,
+      '/etc/sudoers.d', '/etc/tmpfiles.d', SYSTEM_CONFIG_DIRECTORY,
       '/usr/lib/x86_64-linux-gnu', SASL_PLUGIN_DIRECTORY,
       '/etc/ufw', '/etc/ufw/applications.d',
       '/etc/network', '/etc/network/interfaces.d', '/etc/network/if-up.d',
       '/etc/network/if-down.d', '/etc/network/if-pre-up.d', '/etc/network/if-post-down.d',
-      '/home', '/home/scripts', '/root', '/tmp', '/var', '/var/lib', '/var/lib/dhcp', '/var/lib/logrotate', '/var/log',
-      '/var/tmp', '/var/cache', '/var/spool', '/var/spool/mail', '/var/spool/cron', '/var/spool/anacron',
-      '/var/local', '/var/opt', '/var/backups', '/var/spool/cron/crontabs',
+      '/home', '/home/scripts', '/root', '/tmp', '/var', '/var/lib', '/var/lib/dhcp', '/var/lib/logrotate', '/var/log', '/var/log/apt',
+      '/var/lib/apt/lists/partial', '/var/lib/apt/mirrors/partial', '/var/lib/apt/periodic', '/var/cache/apt/archives/partial',
+      '/var/tmp', '/var/cache', '/var/spool', '/var/spool/cron', '/var/spool/anacron',
+      '/var/opt', '/var/backups', '/var/spool/cron/crontabs',
       '/dev', '/proc', '/sys', '/opt', '/run', '/run/systemd', '/run/systemd/system', '/run/lock', '/mnt', '/media',
       '/boot', '/srv',
     ];
@@ -551,6 +562,10 @@ export class VirtualFileSystem {
     }
     this.chmod('/tmp',     0o1777);
     this.chmod('/var/tmp', 0o1777);
+    this.mkdirp('/var/cache/man', 0o755, MAN_UID, MAN_GID);
+    this.mkdirp('/var/local', 0o2775, 0, STAFF_GID);
+    this.mkdirp('/var/mail', 0o2775, 0, MAIL_GID);
+    this.createSymlink('/var/spool/mail', '../mail', 0, 0);
 
     // Modern Linux root symlinks (bin -> usr/bin, etc.)
     this.createSymlink('/bin', 'usr/bin', 0, 0);
@@ -558,6 +573,7 @@ export class VirtualFileSystem {
     this.createSymlink('/lib', 'usr/lib', 0, 0);
     this.createSymlink('/var/run', '/run', 0, 0);
     this.createSymlink('/var/lock', '/run/lock', 0, 0);
+    this.chmod('/run/lock', 0o1777);
     this.createSymlink('/lib64', 'usr/lib64', 0, 0);
     this.createSymlink('/usr/local/man', 'share/man', 0, 0);
 
@@ -590,6 +606,8 @@ export class VirtualFileSystem {
     // whoever opens a pty (SSH accept, local terminal); ptmx is the
     // always-present cloning device real Linux seeds at boot.
     this.mkdirp('/dev/pts', 0o755, 0, 0);
+    this.mkdirp('/dev/shm', 0o755, 0, 0);
+    this.chmod('/dev/shm', 0o1777);
     this.createCharDev('/dev/pts/ptmx', 'ptmx', 5, 2);
     // The local console VT is a static device node present from boot,
     // unlike pty slaves which come and go with sessions.
@@ -599,15 +617,11 @@ export class VirtualFileSystem {
     this.createFileAt('/etc/hostname', 'localhost\n', 0o644, 0, 0);
     this.mkdirp('/etc/ssh/ssh_config.d', 0o755, 0, 0);
     this.createFileAt('/etc/ssh/ssh_config', UBUNTU_2204_SSH_CONFIG, 0o644, 0, 0);
-    this.createFileAt('/etc/crontab',
-      'SHELL=/bin/sh\n' +
-      'PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin\n' +
-      '\n' +
-      '17 *\t* * *\troot\tcd / && run-parts --report /etc/cron.hourly\n' +
-      '25 6\t* * *\troot\ttest -x /usr/sbin/anacron || ( cd / && run-parts --report /etc/cron.daily )\n' +
-      '47 6\t* * 7\troot\ttest -x /usr/sbin/anacron || ( cd / && run-parts --report /etc/cron.weekly )\n' +
-      '52 6\t1 * *\troot\ttest -x /usr/sbin/anacron || ( cd / && run-parts --report /etc/cron.monthly )\n',
-      0o644, 0, 0);
+    this.createFileAt('/etc/crontab', UBUNTU_CRONTAB, 0o644, 0, 0);
+    for (const { path, content, mode } of [...PERIODIC_JOB_FILES, ...TMPFILES_CONFIGURATION, ...LOGIN_MESSAGE_FILES, ...UPDATE_NOTIFIER_FILES, ...PAM_AUTH_UPDATE_FILES]) {
+      this.mkdirp(path.slice(0, path.lastIndexOf('/')), 0o755, 0, 0);
+      this.createFileAt(path, content, mode, 0, 0);
+    }
     this.createFileAt('/etc/default/anacron',
       '# Environment File for anacron\n' +
       '\n' +
@@ -671,13 +685,14 @@ export class VirtualFileSystem {
       '::1\tlocalhost ip6-localhost ip6-loopback\n',
       0o644, 0, 0);
     this.createFileAt(GAI_CONF_PATH, GAI_CONF_FACTORY, 0o644, 0, 0);
-    this.createFileAt('/etc/shells', '/bin/bash\n/bin/sh\n', 0o644, 0, 0);
+    this.createFileAt('/etc/shells', UBUNTU_SHELLS, 0o644, 0, 0);
     this.createFileAt(SYSTEM_CONFIG_FILE, SYSTEM_CONFIG_DEFAULTS, 0o644, 0, 0);
     for (const path of pluginFilePaths(LIBSASL2_MODULES_PLUGINS)) this.createFileAt(path, '\x7fELF', 0o644, 0, 0);
     this.createFileAt(LIBC_PATH, '\x7fELF', 0o755, 0, 0);
     this.createFileAt(SAVELOG_PATH, SAVELOG_SCRIPT, 0o755, 0, 0);
     this.createFileAt('/etc/debian_version', DEBIAN_VERSION, 0o644, 0, 0);
-    this.createFileAt('/etc/os-release', OS_RELEASE, 0o644, 0, 0);
+    this.createFileAt('/usr/lib/os-release', OS_RELEASE, 0o644, 0, 0);
+    this.createSymlink('/etc/os-release', '../usr/lib/os-release', 0, 0);
     this.mkdirp(SOURCES_LIST_D, 0o755, 0, 0);
     this.mkdirp('/etc/apt/apt.conf.d', 0o755, 0, 0);
     this.createFileAt(SOURCES_LIST_PATH, JAMMY_CLOUD_SOURCES_LIST, 0o644, 0, 0);
@@ -695,7 +710,7 @@ export class VirtualFileSystem {
 
     // UFW default config files
     this.createFileAt('/etc/host.conf', '# The "order" line is only used by old versions of the C library.\norder hosts,bind\nmulti on\n', 0o644, 0, 0);
-    this.createFileAt('/etc/sysctl.conf', "#\n# /etc/sysctl.conf - Configuration file for setting system variables\n# See /etc/sysctl.d/ for additional system variables.\n# See sysctl.conf (5) for information.\n#\n\n#kernel.domainname = example.com\n\n# Uncomment the following to stop low-level messages on console\n#kernel.printk = 3 4 1 3\n\n###################################################################\n# Functions previously found in netbase\n#\n\n# Uncomment the next two lines to enable Spoof protection (reverse-path filter)\n# Turn on Source Address Verification in all interfaces to\n# prevent some spoofing attacks\n#net.ipv4.conf.default.rp_filter=1\n#net.ipv4.conf.all.rp_filter=1\n\n# Uncomment the next line to enable TCP/IP SYN cookies\n# See http://lwn.net/Articles/277146/\n# Note: This may impact IPv6 TCP sessions too\n#net.ipv4.tcp_syncookies=1\n\n# Uncomment the next line to enable packet forwarding for IPv4\n#net.ipv4.ip_forward=1\n\n# Uncomment the next line to enable packet forwarding for IPv6\n#  Enabling this option disables Stateless Address Autoconfiguration\n#  based on Router Advertisements for this host\n#net.ipv6.conf.all.forwarding=1\n\n\n###################################################################\n# Additional settings - these settings can improve the network\n# security of the host and prevent against some network attacks\n# including spoofing attacks and man in the middle attacks through\n# redirection. Some network environments, however, require that these\n# settings are disabled so review and enable them as needed.\n#\n# Do not accept ICMP redirects (prevent MITM attacks)\n#net.ipv4.conf.all.accept_redirects = 0\n#net.ipv4.conf.default.accept_redirects = 0\n# _or_\n# Accept ICMP redirects only for gateways listed in our default\n# gateway list (enabled by default)\n# net.ipv4.conf.all.secure_redirects = 1\n#\n# Do not send ICMP redirects (we are not a router)\n#net.ipv4.conf.all.send_redirects = 0\n#\n# Log Martian Packets\n#net.ipv4.conf.all.log_martians = 1\n#\n\n###################################################################\n# Magic system request Key\n# 0=disable, 1=enable all, >1 bitmask of sysrq functions\n# See https://www.kernel.org/doc/html/latest/admin-guide/sysrq.html\n# for what other values do\n#kernel.sysrq=438\n\n", 0o644, 0, 0);
+    this.createFileAt('/etc/sysctl.conf', UBUNTU_SYSCTL_CONF, 0o644, 0, 0);
     this.mkdirp('/etc/sysctl.d', 0o755, 0, 0);
     this.createSymlink('/etc/sysctl.d/99-sysctl.conf', '../sysctl.conf', 0, 0);
     this.mkdirp('/usr/lib/sysctl.d', 0o755, 0, 0);
@@ -714,7 +729,7 @@ export class VirtualFileSystem {
 
     // UFW application profiles
     this.createFileAt('/etc/ufw/applications.d/openssh-server',
-      '[OpenSSH]\ntitle=Secure Shell server\ndescription=OpenSSH is a free implementation of the Secure Shell protocol.\nports=22/tcp\n',
+      '[OpenSSH]\ntitle=Secure shell server, an rshd replacement\ndescription=OpenSSH is a free implementation of the Secure Shell protocol.\nports=22/tcp\n',
       0o644, 0, 0);
 
     this.createFileAt('/etc/ufw/applications.d/apache2',
@@ -738,7 +753,7 @@ export class VirtualFileSystem {
     this.createSymlink('/usr/sbin/init', '/lib/systemd/systemd', 0, 0);
 
     for (const bin of ['iptables', 'ipset', 'iptables-save', 'iptables-restore']) {
-      this.createFileAt(`/usr/sbin/${bin}`, binaryStubContent(bin), 0o755, 0, 0);
+      this.shipProgram(`/usr/sbin/${bin}`, binaryStubContent(bin));
     }
 
     // Create binaries (stubs) — placed in /usr/bin since /bin -> usr/bin
@@ -748,22 +763,37 @@ export class VirtualFileSystem {
       'id', 'whoami', 'groups', 'who', 'w', 'last', 'lastb', 'hostname', 'uname', 'tee', 'sleep',
       'kill', 'locate', 'updatedb', 'install'];
     for (const bin of binaries) {
-      this.createFileAt(`/usr/bin/${bin}`, binaryStubContent(bin), 0o755, 0, 0);
+      this.shipProgram(`/usr/bin/${bin}`, binaryStubContent(bin));
     }
     const usrBins = ['which', 'whereis', 'sudo'];
     for (const bin of usrBins) {
-      this.createFileAt(`/usr/bin/${bin}`, binaryStubContent(bin), 0o755, 0, 0);
+      this.shipProgram(`/usr/bin/${bin}`, binaryStubContent(bin));
     }
     const sbinBins = ['useradd', 'usermod', 'userdel', 'groupadd', 'groupmod', 'groupdel',
       'chpasswd'];
     for (const bin of sbinBins) {
-      this.createFileAt(`/usr/sbin/${bin}`, binaryStubContent(bin), 0o755, 0, 0);
+      this.shipProgram(`/usr/sbin/${bin}`, binaryStubContent(bin));
     }
 
     // Sample bash scripts for practice
     for (const script of SAMPLE_SCRIPTS) {
       this.createFileAt(`/home/scripts/${script.name}`, script.content, script.perms, 0, 0);
     }
+  }
+
+  shipProgram(path: string, content: string): void {
+    const link = shippedLinkAt(path);
+    const program = link?.program ?? path;
+    if (!this.exists(program)) {
+      this.mkdirp(program.slice(0, program.lastIndexOf('/')), 0o755, 0, 0);
+      this.createFileAt(program, link !== null && link.multiCall === false ? binaryStubContent(path.slice(path.lastIndexOf('/') + 1)) : content, 0o755, 0, 0);
+    }
+    if (link === null) return;
+    if (link.alternative !== null && !this.existsNoFollow(link.alternative.path)) {
+      this.mkdirp('/etc/alternatives', 0o755, 0, 0);
+      this.createSymlink(link.alternative.path, link.alternative.target, 0, 0);
+    }
+    this.createSymlink(path, link.target, 0, 0);
   }
 
   private allocChild(parent: INode, type: FileType, permissions: number, uid: number, gid: number): INode {

@@ -49,9 +49,9 @@ export function sourcesOf(host: PackageHost): AptSource[] {
   return enabledSources(host.vfs);
 }
 
-export function pendingUpgrades(host: PackageHost): Upgrade[] {
+export function pendingUpgrades(host: PackageHost, records: readonly DpkgRecord[] = packageRecords(host)): Upgrade[] {
   const sources = sourcesOf(host);
-  return packageRecords(host)
+  return records
     .filter((record) => record.state === 'installed')
     .flatMap((record) => {
       const candidate = upgradeCandidate(record.entry.name, record.version, sources);
@@ -92,3 +92,5 @@ export function aptAnswerIsYes(answer: string): boolean {
   return answer.trim() === '' || /^[yY]/.test(answer.trim());
 }
 
+
+export const DOWNLOAD_ONLY = new Set(['-d', '--download-only']);

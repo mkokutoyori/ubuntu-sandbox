@@ -23,7 +23,7 @@ Nous avons croisé la commande `ss` au chapitre 4. Demandons-lui cette fois la l
 Lisons ce tableau ligne par ligne. La colonne `Local Address:Port` est la plus importante : elle dit **sur quelle adresse** et **sur quel port** le programme attend.
 
 - `chronyd` écoute en UDP sur `0.0.0.0:123` : c'est le serveur de temps, ouvert sur toutes les adresses de la machine. Il écoute aussi sur `127.0.0.1:323`, mais seulement sur l'adresse de **bouclage** (*loopback*), celle qui ne sort jamais de la machine : c'est le canal par lequel la commande `chronyc` lui parle.
-- `systemd-resolve` écoute sur `127.0.0.53:53`, encore une adresse de bouclage : c'est le petit résolveur DNS local de la machine, invisible depuis le réseau. Mais il écoute aussi en UDP sur `0.0.0.0:5355` et `[::]:5355`, sur toutes les adresses cette fois : c'est **LLMNR**, un protocole qui permet aux machines d'un même réseau local de se trouver par leur nom sans serveur DNS. Pratique sur un réseau domestique, inutile sur un serveur, et nous le couperons dans la partie 5.
+- `systemd-resolve` écoute sur `127.0.0.53:53`, encore une adresse de bouclage : c'est le petit résolveur DNS local de la machine, invisible depuis le réseau.
 - `vsftpd` écoute en TCP sur `0.0.0.0:21` : un serveur **FTP**, le vieux protocole de transfert de fichiers.
 - `nginx` écoute en TCP sur `0.0.0.0:80` : le serveur Web, qui affiche le portail de la clinique.
 - `sshd` écoute en TCP sur `0.0.0.0:22` et `[::]:22` : notre porte blindée, en IPv4 et en IPv6.

@@ -150,7 +150,7 @@ function verificationHost({ executor }: LinuxCommandContext): VerificationHost {
     triggeredBy: ({ unit }) => (unit === null ? null : manager.triggeredUnit(unit)),
     absolute: (path) => executor.vfs.normalizePath(path, executor.getCwd()),
     executable: (path) => executor.unitExecutable(path, { name: currentUser, uid: currentUid, gid: currentGid }),
-    hasManualPage: (page) => executor.manualPage(page) !== null,
+    hasManualPage: (page) => executor.hasManualPage(page),
   };
 }
 

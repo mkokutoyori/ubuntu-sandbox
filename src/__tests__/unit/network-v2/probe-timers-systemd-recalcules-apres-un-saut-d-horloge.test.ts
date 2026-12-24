@@ -12,6 +12,10 @@
  *
  * Discrimine par `git stash` sur src/network : 3 des 4 cas tombent avant. Le TEMOIN (le timer existe et annonce une echeance
  * future a l'heure) passe des deux cotes.
+ *
+ * Repris quand les minuteries ont ete portees de `core/timer.c` (systemd 249) : `apt-daily.timer` porte `RandomizedDelaySec=12h`,
+ * donc apres un saut son echeance rattrapee est tiree dans les douze heures et non sur-le-champ. Les cas de rattrapage immediat
+ * lisent `logrotate.timer` (`Persistent=true`, sans delai aleatoire), et `apt-daily.timer` sert a prouver le delai.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';

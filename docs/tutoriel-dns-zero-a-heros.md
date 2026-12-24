@@ -1624,13 +1624,32 @@ cat /etc/resolv.conf
 ```
 # This is /run/systemd/resolve/stub-resolv.conf managed by man:systemd-resolved(8).
 # Do not edit.
+#
+# This file might be symlinked as /etc/resolv.conf. If you're looking at
+# /etc/resolv.conf and seeing this text, you have followed the symlink.
+#
+# This is a dynamic resolv.conf file for connecting local clients to the
+# internal DNS stub resolver of systemd-resolved. This file lists all
+# configured search domains.
+#
+# Run "resolvectl status" to see details about the uplink DNS servers
+# currently in use.
+#
+# Third party programs should typically not access this file directly, but only
+# through the symlink at /etc/resolv.conf. To manage man:resolv.conf(5) in a
+# different way, replace this symlink by a static file or a different symlink.
+#
+# See man:systemd-resolved.service(8) for details about the supported modes of
+# operation for /etc/resolv.conf.
 
 nameserver 127.0.0.53
+options edns0 trust-ad
 search horizon.local
 ```
 
-- Les deux premières lignes commencent par `#` : ce sont des **commentaires** (la machine les ignore). Elles signalent que le fichier est géré automatiquement, par `systemd-resolved`.
+- Toutes les lignes du début commencent par `#` : ce sont des **commentaires** (la machine les ignore). Ils expliquent que le fichier est géré automatiquement, par `systemd-resolved`, et qu'il ne faut pas le modifier à la main. Trois lignes seulement comptent, tout en bas.
 - `nameserver 127.0.0.53` : le serveur DNS de la machine. **Mais ce n'est pas un vrai serveur** : `127.0.0.53` est une adresse qui désigne la machine elle-même. Un petit programme y écoute ; on l'appelle le **stub** (§ I.8).
+- `options edns0 trust-ad` : deux réglages techniques pour les programmes qui parlent au stub. Tu peux les ignorer.
 - `search horizon.local` : le *suffixe de recherche* (TP 6).
 
 Pourquoi ce détour ? Parce que les vrais serveurs changent : le DHCP peut en donner de nouveaux à chaque connexion. Plutôt que de réécrire un fichier, le système laisse **le stub** les connaître et garde le fichier immuable. Le stub a un autre avantage : il garde en cache les réponses du poste (TP 21).
@@ -1651,23 +1670,18 @@ resolvectl status
 
 ```
 Global
-       LLMNR setting: yes
-MulticastDNS setting: no
-  DNSOverTLS setting: no
-      DNSSEC setting: allow-downgrade
+       Protocols: -LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported
 resolv.conf mode: stub
 
 Link 2 (eth0)
-       LLMNR setting: yes
-MulticastDNS setting: no
-  DNSOverTLS setting: no
-      DNSSEC setting: allow-downgrade
-  Current DNS Server: 10.20.20.10
-         DNS Servers: 10.20.20.10 10.20.20.53
-          DNS Domain: horizon.local
+    Current Scopes: DNS
+         Protocols: +DefaultRoute +LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported
+Current DNS Server: 10.20.20.10
+       DNS Servers: 10.20.20.10 10.20.20.53
+        DNS Domain: horizon.local
 ```
 
-- `Current DNS Server: 10.20.20.10` : le serveur qui a répondu en dernier (`DC1`).
+- `Current DNS Server: 10.20.20.10` : le serveur qui a répondu en dernier (`DC1`). Cette ligne n'apparaît qu'après une première question.
 - `DNS Servers: 10.20.20.10 10.20.20.53` : la **liste** des serveurs, dans l'ordre où on les essaie. C'est le DHCP qui l'a fournie (§ II.3, partie B).
 - `DNS Domain: horizon.local` : le suffixe de recherche.
 
@@ -1806,7 +1820,7 @@ dig intranet +noall +comments +question
 
 ```
 ;; Got answer:
-;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 40
+;; ->>HEADER<<- opcode: QUERY, status: SERVFAIL, id: 40
 ;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1
 
 ;; OPT PSEUDOSECTION:
@@ -1815,7 +1829,7 @@ dig intranet +noall +comments +question
 ;intranet.			IN	A
 ```
 
-`status: NXDOMAIN` : le nom n'existe pas. Regarde la section question : `dig` a demandé `intranet.` et non `intranet.horizon.local.`. Le point final désigne la racine, c'est-à-dire un nom **sans suffixe**. `dig` prend ce que tu écris à la lettre ; or aucun domaine nommé simplement `intranet` n'existe à la racine.
+`status: SERVFAIL` : le stub n'a pas pu répondre. Regarde la section question : `dig` a demandé `intranet.` et non `intranet.horizon.local.`. Le point final désigne la racine, c'est-à-dire un nom **sans suffixe**. `dig` prend ce que tu écris à la lettre ; or le stub refuse d'envoyer à un serveur DNS un nom d'**un seul mot** : un tel nom ne désigne jamais une machine sur Internet, et le transmettre ferait fuiter les noms internes de la banque.
 
 **Étape 6 — Demander à `dig` de compléter : `+search`.**
 
@@ -1845,7 +1859,7 @@ Cette fois, `NOERROR` : la question est devenue `intranet.horizon.local.` et la 
 
 ⚠️ **Attention** — Un suffixe automatique est pratique et **dangereux**. Si `intranet.horizon.local` n'existait pas, le poste pourrait essayer le suffixe suivant de sa liste, par exemple `intranet.com`. Un nom court mal tapé peut ainsi tomber sur le site d'un tiers. Réduis la liste des suffixes au strict nécessaire.
 
-🆘 **Si ça ne marche pas.** À l'étape 6, `NXDOMAIN` malgré `+search` : le fichier `/etc/resolv.conf` n'a pas de ligne `search` (relis l'étape 1 du TP 5).
+🆘 **Si ça ne marche pas.** À l'étape 6, `SERVFAIL` malgré `+search` : le fichier `/etc/resolv.conf` n'a pas de ligne `search` (relis l'étape 1 du TP 5).
 
 **🧠 Ce que tu viens d'apprendre.**
 
@@ -3265,8 +3279,8 @@ ss -ulnp | grep named
 Cette ligne combine deux commandes avec le symbole `|` (le « tube », *pipe*) : la sortie de la première est donnée à la seconde. `ss` liste les connexions réseau ; `-ulnp` signifie *UDP*, *listening* (en écoute), *numérique* (pas de noms), *processus* (qui écoute). `grep named` ne garde que les lignes qui contiennent `named`.
 
 ```
-UNCONN 0      0            0.0.0.0:53         0.0.0.0:*    users:(("named",pid=40,fd=3))          
-UNCONN 0      0               [::]:53            [::]:*    users:(("named",pid=40,fd=4))          
+UNCONN 0      0            0.0.0.0:53        0.0.0.0:*    users:(("named",pid=52,fd=3))          
+UNCONN 0      0               [::]:53           [::]:*    users:(("named",pid=52,fd=4))          
 ```
 
 `UNCONN` : en écoute (UDP n'a pas de connexion). `0.0.0.0:53` : sur **toutes** les adresses IPv4 de la machine, au port `53`, celui du DNS. `[::]:53` : la même chose pour l'IPv6 (les crochets entourent une adresse IPv6, qui contient elle-même des deux-points). `users:(("named",…))` : c'est le programme `named` qui écoute sur les deux.
@@ -6845,7 +6859,7 @@ resolvectl status | grep 'Current DNS'
 ```
 
 ```
-  Current DNS Server: 10.20.20.53
+Current DNS Server: 10.20.20.53
 ```
 
 `Current DNS Server: 10.20.20.53` : le poste a **basculé** sur son deuxième serveur, `DNS-RES`. L'utilisateur n'a rien vu.

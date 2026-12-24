@@ -18,7 +18,7 @@ function typeText(type: number): string {
   return RR_TYPE_NAMES[type] ?? `TYPE${type}`;
 }
 
-function timestampText(epochSeconds: number): string {
+export function dnssecTimestamp(epochSeconds: number): string {
   const date = new Date(epochSeconds * 1000);
   const pad = (value: number, width = 2): string => String(value).padStart(width, '0');
   return `${pad(date.getUTCFullYear(), 4)}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}${pad(date.getUTCHours())}${pad(date.getUTCMinutes())}${pad(date.getUTCSeconds())}`;
@@ -36,7 +36,7 @@ export function dnssecRdataToPresentation(data: ResourceRecordData): string | nu
     }
     case RRType.RRSIG: {
       const sig = data as RrsigRecordData;
-      return `${typeText(sig.typeCovered)} ${sig.algorithm} ${sig.labels} ${sig.originalTtl} ${timestampText(sig.expiration)} ${timestampText(sig.inception)} ${sig.keyTag} ${absoluteName(sig.signerName)} ${grouped(sig.signature)}`;
+      return `${typeText(sig.typeCovered)} ${sig.algorithm} ${sig.labels} ${sig.originalTtl} ${dnssecTimestamp(sig.expiration)} ${dnssecTimestamp(sig.inception)} ${sig.keyTag} ${absoluteName(sig.signerName)} ${grouped(sig.signature)}`;
     }
     case RRType.NSEC: {
       const nsec = data as NsecRecordData;

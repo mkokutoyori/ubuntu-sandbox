@@ -25,6 +25,7 @@ import { Logger } from '@/network/core/Logger';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { LLMNR_PORT, LLMNR_IPV4_GROUP } from '@/network/llmnr/types';
 import { MDNS_PORT, MDNS_IPV4_GROUP } from '@/network/mdns/types';
+import { configureResolved } from '@/__tests__/support/linkLocalResolution';
 
 beforeEach(() => {
   resetCounters();
@@ -53,6 +54,7 @@ async function lab(): Promise<{ a: LinuxPC; b: LinuxPC; c: LinuxPC }> {
   c.getPorts()[0].configureIP(new IPAddress('10.0.0.3'), MASK);
   for (const pc of [a, b, c]) {
     await pc.executeCommand("sudo sh -c 'printf \"nameserver 127.0.0.53\\n\" > /etc/resolv.conf'");
+    await configureResolved(pc, { LLMNR: 'yes', MulticastDNS: 'yes' });
   }
   await pause(120);
   return { a, b, c };
@@ -116,7 +118,7 @@ describe('Scénario 2 — LLMNR répond pour son nom, et pour lui seul', () => {
   it('un nom que personne ne porte reste sans réponse', async () => {
     const { a } = await lab();
     const out = await a.executeCommand('resolvectl query delta; echo rc=$?');
-    expect(out).toContain('Name or service not known');
+    expect(out).toContain('delta: resolve call failed: All attempts to contact name servers or networks failed');
     expect(out).toContain('rc=1');
   }, LONG);
 
@@ -141,11 +143,13 @@ describe('Scénario 2 — LLMNR répond pour son nom, et pour lui seul', () => {
 });
 
 describe('Scénario 3 — le réglage ouvre et ferme un vrai port', () => {
-  it('`llmnr no` ferme le port du répondeur', async () => {
+  it('`LLMNR=no` ferme le port du répondeur, là où `resolvectl llmnr eth0 no` ne fait que le rendre muet', async () => {
     const { b } = await lab();
     expect(await b.executeCommand('ss -ulnp')).toContain(`0.0.0.0:${LLMNR_PORT}`);
 
     await b.executeCommand('sudo resolvectl llmnr eth0 no');
+    expect(await b.executeCommand('ss -ulnp')).toContain(`0.0.0.0:${LLMNR_PORT}`);
+    await configureResolved(b, { LLMNR: 'no' });
     await pause(80);
     expect(
       await b.executeCommand('ss -ulnp'),
@@ -178,7 +182,7 @@ describe('Scénario 3 — le réglage ouvre et ferme un vrai port', () => {
 describe('Scénario 4 — mDNS, éteint par défaut comme sur Ubuntu', () => {
   it('`.local` ne résout pas tant que mDNS est éteint', async () => {
     const { a } = await lab();
-    expect(await a.executeCommand('resolvectl status eth0')).toContain('MulticastDNS setting: no');
+    expect(await a.executeCommand('resolvectl status eth0')).toContain('-mDNS');
     expect(await a.executeCommand('resolvectl query bravo.local; echo rc=$?')).toContain('rc=1');
   }, LONG);
 

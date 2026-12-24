@@ -14,6 +14,7 @@
 
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { isLoopbackServer, parseDnsServerWord } from './DnsServerWord';
+import { isLocalhostName } from './ResolvedSynthesis';
 
 import {
   DEFAULT_CACHE_LIMITS, DnsCache, type DnsCacheLimits, type DnsCacheLookup, type DnsReply,
@@ -49,7 +50,7 @@ export interface ResolvedLinkConfig {
   dnsServers: string[];
   /** Un domaine préfixé `~` ne sert qu'au routage, pas à la recherche. */
   domains: string[];
-  defaultRoute: boolean;
+  defaultRoute: boolean | null;
   llmnr: TriState | null;
   mdns: TriState | null;
   dnssec: DnssecMode | null;
@@ -88,13 +89,21 @@ export interface ResolvedStatistics {
   failedTransactions: number;
   /** Réponses validées comme signées et intègres. */
   secureTransactions: number;
+  insecureTransactions: number;
+  bogusTransactions: number;
+  indeterminateTransactions: number;
 }
+
+const NO_STATISTICS: ResolvedStatistics = {
+  transactions: 0, cacheHits: 0, cacheMisses: 0, currentCacheSize: 0, failedTransactions: 0,
+  secureTransactions: 0, insecureTransactions: 0, bogusTransactions: 0, indeterminateTransactions: 0,
+};
 
 export function defaultLinkConfig(): ResolvedLinkConfig {
   return {
     dnsServers: [],
     domains: [],
-    defaultRoute: false,
+    defaultRoute: null,
     llmnr: null,
     mdns: null,
     dnssec: null,
@@ -109,11 +118,11 @@ export function defaultGlobalConfig(): ResolvedGlobalConfig {
     dnsServers: [],
     fallbackDns: [],
     domains: [],
-    llmnr: 'yes',
+    llmnr: 'no',
     mdns: 'no',
-    dnssec: 'allow-downgrade',
+    dnssec: 'no',
     dnsOverTls: 'no',
-    cacheMode: 'yes',
+    cacheMode: 'no-negative',
     dnsStubListener: 'yes',
     dnsStubListenerExtra: [],
     readEtcHosts: true,
@@ -130,6 +139,36 @@ export const RUN_STUB_RESOLV = '/run/systemd/resolve/stub-resolv.conf';
 export const RUN_UPSTREAM_RESOLV = '/run/systemd/resolve/resolv.conf';
 const ETC_RESOLV_CONF = '/etc/resolv.conf';
 const RESOLVED_RUN_DIRECTORY = 'run/systemd/resolve/';
+const RESOLV_CONF_MAX_SERVERS = 3;
+const TOO_MANY_SERVERS = '# Too many DNS servers configured, the following entries may be ignored.\n';
+const STUB_PURPOSE = `# This is a dynamic resolv.conf file for connecting local clients to the
+# internal DNS stub resolver of systemd-resolved. This file lists all
+# configured search domains.
+#
+# Run "resolvectl status" to see details about the uplink DNS servers
+# currently in use.
+`;
+const UPLINK_PURPOSE = `# This is a dynamic resolv.conf file for connecting local clients directly to
+# all known uplink DNS servers. This file lists all configured search domains.
+`;
+
+function resolvConfHeading(path: string, purpose: string): string {
+  return `# This is ${path} managed by man:systemd-resolved(8).
+# Do not edit.
+#
+# This file might be symlinked as /etc/resolv.conf. If you're looking at
+# /etc/resolv.conf and seeing this text, you have followed the symlink.
+#
+${purpose}#
+# Third party programs should typically not access this file directly, but only
+# through the symlink at /etc/resolv.conf. To manage man:resolv.conf(5) in a
+# different way, replace this symlink by a static file or a different symlink.
+#
+# See man:systemd-resolved.service(8) for details about the supported modes of
+# operation for /etc/resolv.conf.
+
+`;
+}
 
 export interface ResolverLinkDeclaration {
   readonly servers: readonly string[];
@@ -152,6 +191,7 @@ export interface ResolvedQueryOutcome {
   /** D'où vient la réponse — `resolvectl query` le dit à l'opérateur. */
   origin: 'cache' | 'network' | 'hosts' | 'none';
   link: string | null;
+  recordLinks?: readonly (string | null)[];
   server: string | null;
   /**
    * Verdict DNSSEC de la réponse. `unset` quand le mode est `no` : on n'a
@@ -173,9 +213,32 @@ export interface ResolvedQueryOutcome {
    * seule la moitié existe est le cas courant, pas une erreur.
    */
   verdict: 'answer' | 'nodata' | 'nxdomain' | 'failure';
+  rcode?: number;
   /** Motif du refus, quand la réponse a été écartée. */
-  refusedBecause?: 'bogus' | 'unsigned-but-required' | 'no-encrypted-transport';
+  refusedBecause?: ResolutionRefusal;
 }
+
+export type ResolutionRefusal = 'bogus' | 'unsigned-but-required' | 'no-encrypted-transport' | 'no-servers' | 'sources-off';
+
+export type ResolutionProtocol = 'dns' | 'llmnr' | 'mdns';
+
+export interface ResolutionRequest {
+  readonly link?: string | null;
+  readonly protocols?: ReadonlySet<ResolutionProtocol>;
+  readonly validate?: boolean;
+  readonly synthesize?: boolean;
+  readonly cache?: boolean;
+  readonly network?: boolean;
+}
+
+export interface SyntheticAnswer {
+  readonly verdict: 'answer' | 'nodata' | 'nxdomain';
+  readonly records: readonly ResourceRecord<ResourceRecordData>[];
+  readonly links: readonly (string | null)[];
+}
+
+const UNFILTERED: ResolutionRequest = {};
+const LINK_DEFAULTS: Readonly<Record<'llmnr' | 'mdns', TriState>> = { llmnr: 'yes', mdns: 'no' };
 
 export type UpstreamAnswer = DnsReply;
 
@@ -202,12 +265,25 @@ export interface ResolvedDeps {
    */
   hasTrustAnchors?(): boolean;
   /** Interroge le lien en LLMNR (RFC 4795) — noms mono-label. */
-  resolveLlmnr?(name: string): Promise<string[]>;
+  resolveLlmnr?(name: string, qtype: 'A' | 'AAAA'): Promise<string[] | null>;
   /** Interroge le lien en mDNS (RFC 6762) — noms `.local`. */
   resolveMdns?(name: string): Promise<string[]>;
+  queryMdns?(name: string, qtype: ResolvedQtype): Promise<readonly ResourceRecord<ResourceRecordData>[]>;
+  interfaces?(): readonly string[];
+  relevantInterfaces?(): readonly string[];
+  synthesize?(name: string, qtype: ResolvedQtype): SyntheticAnswer | null;
   now?(): number;
   /** Cherche un nom dans `/etc/hosts` : `known` dit qu'il y figure, `addresses` ce qui répond au type demandé. */
   hostsLookup?(name: string, qtype: ResolvedQtype): { known: boolean; addresses: string[] };
+}
+
+function labelCount(name: string): number {
+  return name === '' ? 0 : name.split('.').length;
+}
+
+function isKeptOffTheNetwork(name: string): boolean {
+  return isLocalhostName(name) || /(^|\.)(invalid|0\.in-addr\.arpa|127\.in-addr\.arpa)$/.test(name)
+    || name === '_gateway' || name === '_outbound' || name === '255.255.255.255.in-addr.arpa' || /^[01](\.0){31}\.ip6\.arpa$/.test(name);
 }
 
 /** True pour un nom du domaine `.local`, terrain exclusif de mDNS. */
@@ -237,6 +313,7 @@ interface Asked {
   readonly encrypted: boolean;
   readonly strange: boolean;
   readonly strictRefusals: number;
+  readonly rcode?: number;
 }
 
 function typeOf(qtype: ResolvedQtype): number {
@@ -298,10 +375,8 @@ export class ResolvedService {
   private readonly cache: DnsCache;
   private readonly envelopes = new Map<string, Envelope>();
   private readonly currentServers = new Map<string, string>();
-  private stats: ResolvedStatistics = {
-    transactions: 0, cacheHits: 0, cacheMisses: 0,
-    currentCacheSize: 0, failedTransactions: 0, secureTransactions: 0,
-  };
+  private stats: ResolvedStatistics = { ...NO_STATISTICS };
+  logLevel = 'info';
 
   constructor(private readonly deps: ResolvedDeps) {
     this.cache = new DnsCache(
@@ -347,32 +422,39 @@ export class ResolvedService {
   currentServerOf(link: string | null): string | null {
     const listed = link === null ? this.global.dnsServers : this.links.get(link)?.dnsServers ?? [];
     const current = this.currentServers.get(link ?? '');
-    return current !== undefined && listed.includes(current) ? current : listed[0] ?? null;
+    return current !== undefined && listed.includes(current) ? current : null;
+  }
+
+  resetServerFeatures(): void { this.currentServers.clear(); }
+
+  isDefaultRoute(link: string): boolean {
+    const cfg = this.links.get(link);
+    if (cfg === undefined) return false;
+    return cfg.defaultRoute ?? (cfg.dnsServers.length > 0 && !cfg.domains.some((domain) => domain.startsWith('~')));
+  }
+
+  searchDomains(): string[] {
+    return [...new Set([...this.global.domains, ...[...this.links.values()].flatMap((link) => link.domains)])].filter((domain) => !domain.startsWith('~'));
+  }
+
+  private onLink(link: string): { servers: string[]; link: string | null } {
+    return { servers: [...(this.links.get(link)?.dnsServers ?? [])], link };
   }
 
   private routeServers(name: string): { servers: string[]; link: string | null } {
     const fqdn = name.toLowerCase().replace(/\.$/, '');
-    let bestLink: string | null = null;
-    let bestLength = -1;
-    for (const [iface, cfg] of this.links) {
-      if (cfg.dnsServers.length === 0) continue;
-      for (const raw of cfg.domains) {
-        const domain = raw.replace(/^~/, '').toLowerCase().replace(/\.$/, '');
-        if (!domain) continue;
-        if (fqdn === domain || fqdn.endsWith(`.${domain}`)) {
-          if (domain.length > bestLength) { bestLength = domain.length; bestLink = iface; }
-        }
-      }
-    }
-    if (bestLink) return { servers: [...this.links.get(bestLink)!.dnsServers], link: bestLink };
-
-    for (const [iface, cfg] of this.links) {
-      if (cfg.defaultRoute && cfg.dnsServers.length > 0) return { servers: [...cfg.dnsServers], link: iface };
-    }
-    for (const [iface, cfg] of this.links) {
-      if (cfg.dnsServers.length > 0) return { servers: [...cfg.dnsServers], link: iface };
-    }
-    if (this.global.dnsServers.length > 0) return { servers: [...this.global.dnsServers], link: null };
+    const scopes: Array<{ link: string | null; servers: readonly string[]; domains: readonly string[]; defaultRoute: boolean }> = [
+      ...[...this.links].map(([link, cfg]) => ({ link, servers: cfg.dnsServers, domains: cfg.domains, defaultRoute: this.isDefaultRoute(link) })),
+      { link: null, servers: this.global.dnsServers, domains: this.global.domains, defaultRoute: true },
+    ].filter((scope) => scope.servers.length > 0);
+    const matchOf = (domains: readonly string[]): number => Math.max(-1, ...domains
+      .map((raw) => raw.replace(/^~/, '').toLowerCase().replace(/\.$/, ''))
+      .filter((domain) => domain === '' || fqdn === domain || fqdn.endsWith(`.${domain}`))
+      .map(labelCount));
+    const best = Math.max(-1, ...scopes.map((scope) => matchOf(scope.domains)));
+    const chosen = best >= 0 ? scopes.find((scope) => matchOf(scope.domains) === best) : scopes.find((scope) => scope.defaultRoute);
+    if (chosen !== undefined) return { servers: [...chosen.servers], link: chosen.link };
+    if (scopes.length > 0) return { servers: [], link: null };
     if (this.global.fallbackDns.length > 0) return { servers: [...this.global.fallbackDns], link: null };
     return { servers: [], link: null };
   }
@@ -391,20 +473,12 @@ export class ResolvedService {
 
   /** Le réglage LLMNR effectif : celui du lien s'il est posé, sinon le global. */
   llmnrFor(link: string | null): TriState {
-    if (link) {
-      const cfg = this.links.get(link);
-      if (cfg?.llmnr) return cfg.llmnr;
-    }
-    return this.global.llmnr;
+    return link === null ? this.global.llmnr : this.links.get(link)?.llmnr ?? LINK_DEFAULTS.llmnr;
   }
 
   /** Le réglage mDNS effectif : celui du lien s'il est posé, sinon le global. */
   mdnsFor(link: string | null): TriState {
-    if (link) {
-      const cfg = this.links.get(link);
-      if (cfg?.mdns) return cfg.mdns;
-    }
-    return this.global.mdns;
+    return link === null ? this.global.mdns : this.links.get(link)?.mdns ?? LINK_DEFAULTS.mdns;
   }
 
   /**
@@ -482,7 +556,7 @@ export class ResolvedService {
         verdict: known.rcode === DnsRcode.NXDOMAIN ? 'nxdomain' : 'nodata',
       });
     }
-    return outcomeOf({ origin: 'cache' });
+    return outcomeOf({ origin: 'cache', rcode: DnsRcode.SERVFAIL });
   }
 
   private cachedOutcome(key: string, qtype: ResolvedQtype): ResolvedQueryOutcome | null {
@@ -509,8 +583,8 @@ export class ResolvedService {
     });
   }
 
-  private refusesUnicast(key: string): boolean {
-    return isLlmnrName(key) && !this.global.resolveUnicastSingleLabel;
+  private refusesUnicast(key: string, qtype: ResolvedQtype): boolean {
+    return isAddressType(qtype) && isLlmnrName(key) && !this.global.resolveUnicastSingleLabel;
   }
 
   private counted(outcome: ResolvedQueryOutcome): ResolvedQueryOutcome {
@@ -555,18 +629,18 @@ export class ResolvedService {
     const stale = this.staleOutcome(key, qtype);
     if (stale !== null) return stale;
     if (asked.strange && this.mayRemember(null)) this.cache.storeServfail(key, typeOf(qtype), STRANGE_RCODE_TTL_SECONDS);
-    return this.failed({ link, server: servers[0] ?? null });
+    return this.failed({ link, server: servers[0] ?? null, ...(asked.rcode === undefined ? {} : { rcode: asked.rcode }) });
   }
 
   private askSync(servers: readonly string[], key: string, qtype: ResolvedQtype): Asked | null {
-    let strange = false;
+    let rcode: number | undefined;
     for (const server of servers) {
       const reply = this.deps.queryUpstreamSync!(server, key, qtype);
       if (reply === null) return null;
-      if (usable(reply)) return { answer: reply, server, encrypted: false, strange, strictRefusals: 0 };
-      strange = true;
+      if (usable(reply)) return { answer: reply, server, encrypted: false, strange: rcode !== undefined, strictRefusals: 0 };
+      rcode ??= reply.rcode;
     }
-    return { answer: null, server: null, encrypted: false, strange, strictRefusals: 0 };
+    return { answer: null, server: null, encrypted: false, strange: rcode !== undefined, strictRefusals: 0, rcode };
   }
 
   private countTransaction(): void {
@@ -574,8 +648,23 @@ export class ResolvedService {
     if (this.cacheEnabled()) this.stats.cacheMisses++;
   }
 
+  private synthesized(key: string, qtype: ResolvedQtype, outcome: ResolvedQueryOutcome): ResolvedQueryOutcome {
+    const unresolved = outcome.verdict === 'nxdomain' || (outcome.verdict === 'failure' && (outcome.refusedBecause === undefined || outcome.refusedBecause === 'no-servers'));
+    const synthetic = unresolved ? this.deps.synthesize?.(key, qtype) ?? null : null;
+    if (synthetic === null) return outcome;
+    return outcomeOf({
+      addresses: addressesOf(synthetic.records, qtype), records: synthetic.records, recordLinks: synthetic.links,
+      origin: 'hosts', dnssec: 'secure', encrypted: true, verdict: synthetic.verdict,
+    });
+  }
+
   resolveSync(name: string, qtype: ResolvedQtype = 'A'): ResolvedQueryOutcome | null {
     const key = name.toLowerCase().replace(/\.$/, '');
+    const outcome = this.lookUpSync(key, qtype);
+    return outcome === null ? null : this.synthesized(key, qtype, outcome);
+  }
+
+  private lookUpSync(key: string, qtype: ResolvedQtype): ResolvedQueryOutcome | null {
     const hosts = this.fromHosts(key, qtype);
     if (hosts !== null) return hosts;
     const known = this.cachedOutcome(key, qtype);
@@ -583,15 +672,13 @@ export class ResolvedService {
       this.stats.transactions++;
       return known;
     }
-    if (this.usesLinkLocal(key, null) || this.refusesUnicast(key)) return null;
+    if (isKeptOffTheNetwork(key)) return this.failed({ refusedBecause: 'no-servers' });
+    if (this.usesLinkLocal(key) || this.refusesUnicast(key, qtype)) return null;
     const { servers, link } = this.selectServers(key);
     if (this.requiresAsync(link, key) || !this.deps.queryUpstreamSync) return null;
     if (servers.some((server) => (parseDnsServerWord(server)?.port ?? 0) !== 0)) return null;
 
-    if (servers.length === 0) {
-      this.countTransaction();
-      return this.failed();
-    }
+    if (servers.length === 0) return this.failed({ refusedBecause: 'no-servers' });
     const asked = this.askSync(servers, key, qtype);
     if (asked === null) return null;
     this.countTransaction();
@@ -599,46 +686,27 @@ export class ResolvedService {
     return this.conclude(key, qtype, asked.answer, { link, server: asked.server!, dnssec: 'unset', encrypted: false });
   }
 
-  /**
-   * Le réglage effectif de LLMNR / mDNS pour un lien. `resolve` autorise
-   * à interroger sans répondre, `yes` les deux, `no` ni l'un ni l'autre.
-   */
-  linkLocalMode(protocol: 'llmnr' | 'mdns', link: string | null): TriState {
-    return protocol === 'llmnr' ? this.llmnrFor(link) : this.mdnsFor(link);
+  linkLocalMode(protocol: 'llmnr' | 'mdns', link: string): TriState {
+    const modes = protocol === 'llmnr' ? [this.global.llmnr, this.llmnrFor(link)] : [this.global.mdns, this.mdnsFor(link)];
+    if (modes.includes('no')) return 'no';
+    return modes.includes('resolve') ? 'resolve' : 'yes';
   }
 
-  /**
-   * Le réglage global n'est pas un interrupteur indépendant : c'est le
-   * défaut des liens qui n'en posent pas. Un protocole de lien est donc
-   * actif dès qu'un lien l'autorise — et quand aucun lien n'est encore
-   * configuré, c'est le global qui tranche.
-   *
-   * Sans cette règle, `resolvectl llmnr eth0 no` sur l'unique lien ne
-   * fermait rien, le global valant encore `yes` ; et à l'inverse
-   * `resolvectl mdns eth0 yes` restait sans effet sur une machine sans
-   * serveur DNS, faute de lien à consulter.
-   */
-  linkLocalEnabled(protocol: 'llmnr' | 'mdns', wanted: TriState[] = ['yes', 'resolve']): boolean {
-    const links = [...this.links.keys()];
-    if (links.length === 0) return wanted.includes(this.linkLocalMode(protocol, null));
-    return links.some((l) => wanted.includes(this.linkLocalMode(protocol, l)));
+  linkLocalEnabled(protocol: 'llmnr' | 'mdns', wanted: TriState[] = ['yes', 'resolve'], only: string | null = null): boolean {
+    return (only !== null ? [only] : this.multicastLinks()).some((link) => wanted.includes(this.linkLocalMode(protocol, link)));
   }
 
-  /**
-   * True si ce nom relève d'un résolveur de lien plutôt que du DNS. La
-   * règle est celle de systemd : `.local` à mDNS, mono-label à LLMNR, et
-   * seulement si le réglage l'autorise.
-   */
-  usesLinkLocal(name: string, link: string | null): 'llmnr' | 'mdns' | null {
-    const allowed = (protocol: 'llmnr' | 'mdns'): boolean => (
-      link ? this.linkLocalMode(protocol, link) !== 'no' : this.linkLocalEnabled(protocol)
-    );
-    if (isMdnsName(name)) {
-      return allowed('mdns') && this.deps.resolveMdns ? 'mdns' : null;
-    }
-    if (isLlmnrName(name)) {
-      return allowed('llmnr') && this.deps.resolveLlmnr ? 'llmnr' : null;
-    }
+  holdsLinkLocalPort(protocol: 'llmnr' | 'mdns'): boolean {
+    return (this.deps.interfaces?.() ?? [...this.links.keys()]).some((link) => this.linkLocalMode(protocol, link) !== 'no');
+  }
+
+  private multicastLinks(): readonly string[] {
+    return this.deps.relevantInterfaces?.() ?? this.deps.interfaces?.() ?? [...this.links.keys()];
+  }
+
+  usesLinkLocal(name: string, link: string | null = null): 'llmnr' | 'mdns' | null {
+    if (isMdnsName(name)) return this.deps.resolveMdns !== undefined && this.linkLocalEnabled('mdns', ['yes', 'resolve'], link) ? 'mdns' : null;
+    if (isLlmnrName(name)) return this.deps.resolveLlmnr !== undefined && this.linkLocalEnabled('llmnr', ['yes', 'resolve'], link) ? 'llmnr' : null;
     return null;
   }
 
@@ -647,6 +715,7 @@ export class ResolvedService {
   ): Promise<Asked> {
     let strange = false;
     let strictRefusals = 0;
+    let rcode: number | undefined;
     for (const server of servers) {
       let reply: UpstreamAnswer | null = null;
       let encrypted = false;
@@ -662,37 +731,67 @@ export class ResolvedService {
       if (reply === null) continue;
       if (usable(reply)) return { answer: reply, server, encrypted, strange, strictRefusals };
       strange = true;
+      rcode ??= reply.rcode;
     }
-    return { answer: null, server: null, encrypted: false, strange, strictRefusals };
+    return { answer: null, server: null, encrypted: false, strange, strictRefusals, rcode };
   }
 
   private async viaLinkLocal(
     protocol: 'llmnr' | 'mdns', key: string, link: string | null, qtype: ResolvedQtype,
   ): Promise<ResolvedQueryOutcome> {
-    const addresses = await (protocol === 'mdns' ? this.deps.resolveMdns!(key) : this.deps.resolveLlmnr!(key));
-    return this.finishLinkLocal(protocol, key, link, qtype, addresses);
+    const reached = link ?? this.linkOf(protocol);
+    if (protocol === 'mdns' && !isAddressType(qtype)) {
+      const records = await (this.deps.queryMdns?.(key, qtype) ?? Promise.resolve([]));
+      return records.length === 0
+        ? outcomeOf({ link: reached, protocol })
+        : outcomeOf({ records, origin: 'network', link: reached, protocol, verdict: 'answer' });
+    }
+    if (protocol === 'llmnr' && isAddressType(qtype)) {
+      const announced = await this.deps.resolveLlmnr!(key, qtype === 'AAAA' ? 'AAAA' : 'A');
+      return announced === null ? outcomeOf({ link: reached, protocol }) : this.finishLinkLocal(protocol, key, reached, qtype, announced, 'nodata');
+    }
+    const addresses = protocol === 'mdns' && qtype === 'A' ? await this.deps.resolveMdns!(key) : [];
+    return this.finishLinkLocal(protocol, key, reached, qtype, addresses, qtype === 'A' ? 'failure' : 'nodata');
   }
 
-  async resolve(name: string, qtype: ResolvedQtype = 'A'): Promise<ResolvedQueryOutcome> {
+  private linkOf(protocol: 'llmnr' | 'mdns'): string | null {
+    return this.multicastLinks().find((link) => this.linkLocalMode(protocol, link) !== 'no') ?? null;
+  }
+
+  async resolve(name: string, qtype: ResolvedQtype = 'A', request: ResolutionRequest = UNFILTERED): Promise<ResolvedQueryOutcome> {
     const key = name.toLowerCase().replace(/\.$/, '');
-    const hosts = this.fromHosts(key, qtype);
+    const outcome = await this.lookUp(key, qtype, request);
+    return request.synthesize === false ? outcome : this.synthesized(key, qtype, outcome);
+  }
+
+  private async lookUp(key: string, qtype: ResolvedQtype, request: ResolutionRequest): Promise<ResolvedQueryOutcome> {
+    const hosts = request.synthesize === false ? null : this.fromHosts(key, qtype);
     if (hosts !== null) return hosts;
-    this.stats.transactions++;
-    const known = this.cachedOutcome(key, qtype);
-    if (known !== null) return known;
-    if (this.cacheEnabled()) this.stats.cacheMisses++;
-
-    const { servers, link } = this.selectServers(key);
-
-    const linkLocal = this.usesLinkLocal(key, link);
-    if (linkLocal === 'mdns') return this.counted(await this.viaLinkLocal('mdns', key, link, qtype));
-    if (linkLocal === 'llmnr' && (servers.length === 0 || this.refusesUnicast(key))) {
-      return this.counted(await this.viaLinkLocal('llmnr', key, link, qtype));
+    if (isKeptOffTheNetwork(key)) return this.failed({ refusedBecause: 'no-servers' });
+    const allows = (protocol: ResolutionProtocol): boolean => request.protocols === undefined || request.protocols.has(protocol);
+    const only = request.link ?? null;
+    const known = request.cache === false ? null : this.cachedOutcome(key, qtype);
+    if (known !== null && allows(known.protocol)) {
+      this.stats.transactions++;
+      return known;
     }
-    if (this.refusesUnicast(key) || servers.length === 0) return this.failed();
+    if (request.network === false) return this.failed({ refusedBecause: 'sources-off' });
+
+    const routed = only === null ? this.selectServers(key) : this.onLink(only);
+    const { servers, link } = allows('dns') ? routed : { servers: [], link: routed.link };
+
+    const candidate = this.usesLinkLocal(key, only);
+    const linkLocal = candidate !== null && allows(candidate) ? candidate : null;
+    if (linkLocal !== null || servers.length > 0) this.countTransaction();
+    if (linkLocal === 'mdns') return this.counted(await this.viaLinkLocal('mdns', key, only, qtype));
+    if (linkLocal === 'llmnr' && (servers.length === 0 || this.refusesUnicast(key, qtype))) {
+      return this.counted(await this.viaLinkLocal('llmnr', key, only, qtype));
+    }
+    if (this.refusesUnicast(key, qtype) || servers.length === 0) return this.failed({ refusedBecause: 'no-servers' });
+    this.currentServers.set(link ?? '', servers[0]);
 
     const mode = this.dnssecModeFor(link);
-    const wantDnssec = this.willValidate(link, key);
+    const wantDnssec = request.validate !== false && this.willValidate(link, key);
     const tls = this.dnsOverTlsModeFor(link);
     const asked = await this.askInOrder(servers, key, qtype, wantDnssec, tls);
 
@@ -720,6 +819,9 @@ export class ResolvedService {
     if (wantDnssec && verdictOf(answer, qtype) === 'answer') {
       dnssec = await this.deps.validate!(answer.answers);
       if (dnssec === 'secure') this.stats.secureTransactions++;
+      else if (dnssec === 'insecure') this.stats.insecureTransactions++;
+      else if (dnssec === 'bogus') this.stats.bogusTransactions++;
+      else this.stats.indeterminateTransactions++;
       if (dnssec === 'bogus') {
         return this.failed({ link, server: server!, dnssec, encrypted, refusedBecause: 'bogus' });
       }
@@ -731,18 +833,15 @@ export class ResolvedService {
   }
 
   private finishLinkLocal(
-    protocol: 'llmnr' | 'mdns', key: string, link: string | null, qtype: ResolvedQtype, addresses: string[],
+    protocol: 'llmnr' | 'mdns', key: string, link: string | null, qtype: ResolvedQtype, addresses: readonly string[], whenEmpty: 'failure' | 'nodata',
   ): ResolvedQueryOutcome {
-    const usableAddresses = qtype === 'A' ? addresses : [];
-    if (usableAddresses.length === 0) {
-      return outcomeOf({ link, verdict: qtype === 'A' ? 'nxdomain' : 'nodata', protocol });
-    }
-    const records = addressRecords(key, qtype, usableAddresses, LINK_LOCAL_TTL_SECONDS[protocol]);
+    if (addresses.length === 0) return outcomeOf({ link, verdict: whenEmpty, protocol });
+    const records = addressRecords(key, qtype, addresses, LINK_LOCAL_TTL_SECONDS[protocol]);
     if (this.mayRemember(null)) {
       this.cache.storePositive(records, key, undefined, 'answer', { protocol, encrypted: false });
     }
     return outcomeOf({
-      addresses: usableAddresses, records, origin: 'network', link, protocol, verdict: 'answer',
+      addresses: [...addresses], records, origin: 'network', link, protocol, verdict: 'answer',
     });
   }
 
@@ -762,46 +861,29 @@ export class ResolvedService {
   }
 
   resetStatistics(): void {
-    this.stats = {
-      transactions: 0, cacheHits: 0, cacheMisses: 0,
-      currentCacheSize: this.cacheItemCount(), failedTransactions: 0, secureTransactions: 0,
-    };
+    this.stats = { ...NO_STATISTICS };
   }
 
-  /** Contenu de `/run/systemd/resolve/stub-resolv.conf`. */
   stubResolvConf(): string {
-    const search = [...new Set([
-      ...this.global.domains,
-      ...[...this.links.values()].flatMap((l) => l.domains),
-    ])].filter((d) => !d.startsWith('~'));
-    const lines = [
-      '# This is /run/systemd/resolve/stub-resolv.conf managed by man:systemd-resolved(8).',
-      '# Do not edit.',
-      '',
-      `nameserver ${STUB_ADDRESS}`,
-    ];
-    if (search.length) lines.push(`search ${search.join(' ')}`);
-    return `${lines.join('\n')}\n`;
+    return `${resolvConfHeading(RUN_STUB_RESOLV, STUB_PURPOSE)}nameserver ${STUB_ADDRESS}\noptions edns0 trust-ad\n${this.searchLine()}`;
   }
 
-  /** Contenu de `/run/systemd/resolve/resolv.conf` — les serveurs en amont. */
+  private searchLine(): string {
+    const search = this.searchDomains();
+    return search.length === 0 ? 'search .\n' : `search ${search.join(' ')}\n`;
+  }
+
   upstreamResolvConf(): string {
-    const servers = [...new Set([
-      ...[...this.links.values()].flatMap((l) => l.dnsServers),
+    const configured = [
       ...this.global.dnsServers,
-      ...this.global.fallbackDns,
-    ])];
-    const search = [...new Set([
-      ...this.global.domains,
-      ...[...this.links.values()].flatMap((l) => l.domains),
-    ])].filter((d) => !d.startsWith('~'));
-    const lines = [
-      '# This is /run/systemd/resolve/resolv.conf managed by man:systemd-resolved(8).',
-      '# Do not edit.',
-      '',
+      ...[...this.links].filter(([link]) => this.isDefaultRoute(link)).flatMap(([, cfg]) => cfg.dnsServers),
     ];
-    for (const s of servers) lines.push(`nameserver ${parseDnsServerWord(s)?.address ?? s}`);
-    if (search.length) lines.push(`search ${search.join(' ')}`);
-    return `${lines.join('\n')}\n`;
+    const words = configured.length > 0 ? configured : this.global.fallbackDns;
+    const servers = [...new Set(words.flatMap((word) => {
+      const parsed = parseDnsServerWord(word);
+      return parsed === null || parsed.port !== 0 ? [] : [parsed.address];
+    }))];
+    const listed = servers.map((server, index) => `${index === RESOLV_CONF_MAX_SERVERS ? TOO_MANY_SERVERS : ''}nameserver ${server}\n`).join('');
+    return `${resolvConfHeading(RUN_UPSTREAM_RESOLV, UPLINK_PURPOSE)}${listed === '' ? '# No DNS servers known.\n' : listed}${this.searchLine()}`;
   }
 }

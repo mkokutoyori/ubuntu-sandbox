@@ -45,6 +45,7 @@ export const PART_ONE_STEPS: readonly TutorialStep[] = [
     /^1\. Proteger le fichier des patients\n2\. Interdire root en SSH\n3\. Changer tous les mots de passe$/m,
   ]),
   linux('ch03-help', 'SRV-TILLEULS', 'ls --help | head -n 4', [/^Usage: ls \[OPTION\]\.\.\. \[FILE\]\.\.\.$/m]),
+  linux('ch03-apropos', 'SRV-TILLEULS', 'apropos "copy files"\nwhatis passwd', [/^cp \(1\) +- copy files and directories$/m, /^passwd \(5\) +- the password file$/m]),
   linux('ch03-whoami', 'SRV-TILLEULS', 'whoami\nid', [/^root$/m, /^uid=0\(root\) gid=0\(root\) groups=0\(root\)$/m]),
   linux('ch03-su', 'SRV-TILLEULS', 'su - camille\nwhoami\ncat /etc/shadow\nexit', [/^camille$/m, /^cat: \/etc\/shadow: Permission denied$/m]),
 

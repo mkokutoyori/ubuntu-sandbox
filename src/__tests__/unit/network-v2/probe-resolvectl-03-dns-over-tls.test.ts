@@ -175,7 +175,7 @@ describe('Scénario 4 — le réglage global de resolved.conf s\'applique', () =
     expect(
       await pc.executeCommand('resolvectl status eth0'),
       'un lien sans réglage propre suit le global, il ne le masque pas',
-    ).toContain('DNSOverTLS setting: yes');
+    ).toContain('+DNSOverTLS');
     expect(await pc.executeCommand('resolvectl query web.lab.local'))
       .toContain('Data was acquired via local or encrypted transport: yes');
   }, LONG);
@@ -187,7 +187,7 @@ describe('Scénario 4 — le réglage global de resolved.conf s\'applique', () =
     await pc.executeCommand('sudo systemctl restart systemd-resolved');
     await pc.executeCommand('sudo resolvectl dnsovertls eth0 no');
 
-    expect(await pc.executeCommand('resolvectl status eth0')).toContain('DNSOverTLS setting: no');
+    expect(await pc.executeCommand('resolvectl status eth0')).toContain('-DNSOverTLS');
     expect(await pc.executeCommand('resolvectl query web.lab.local'))
       .toContain('Data was acquired via local or encrypted transport: no');
   }, LONG);
@@ -200,7 +200,7 @@ describe('Scénario 4 — le réglage global de resolved.conf s\'applique', () =
     expect(
       await pc.executeCommand('resolvectl status'),
       'le fichier seul ne suffit pas : c\'est le redémarrage qui le relit',
-    ).toContain('DNSOverTLS setting: no');
+    ).toContain('-DNSOverTLS');
   }, LONG);
 });
 
@@ -236,14 +236,14 @@ describe('Scénario 5 — le stub reste utilisable sous DoT', () => {
 });
 
 describe('Scénario 6 — `resolvectl nta` soustrait un domaine à la validation', () => {
-  it('l\'ancre négative est posée et rendue par `status`', async () => {
+  it('l\'ancre négative est posée et rendue par `resolvectl nta`', async () => {
     const { pc } = await lab();
     await pc.executeCommand('sudo resolvectl nta eth0 lab.local');
 
     expect(
-      await pc.executeCommand('resolvectl status eth0'),
+      await pc.executeCommand('resolvectl nta eth0'),
       'le verbe était accepté et sans effet ; il porte maintenant une valeur',
-    ).toContain('DNSSEC NTA: lab.local');
+    ).toBe('Link 2 (eth0): lab.local');
   }, LONG);
 
   it('un nom couvert par l\'ancre n\'est pas validé', async () => {

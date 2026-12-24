@@ -44,6 +44,7 @@ import { IPAddress, SubnetMask, MACAddress, resetCounters } from '@/network/core
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
+import { enableLinkLocalNames } from '@/__tests__/support/linkLocalResolution';
 
 beforeEach(() => {
   resetCounters();
@@ -75,7 +76,7 @@ async function lab(): Promise<Lab> {
   bravo.getPorts()[0].configureIP(new IPAddress('10.0.0.2'), MASK);
   for (const pc of [alpha, bravo]) {
     await pc.executeCommand("sudo sh -c 'printf \"nameserver 127.0.0.53\\n\" > /etc/resolv.conf'");
-    await pc.executeCommand('sudo resolvectl mdns eth0 yes');
+    await enableLinkLocalNames(pc);
   }
   return {
     alpha,

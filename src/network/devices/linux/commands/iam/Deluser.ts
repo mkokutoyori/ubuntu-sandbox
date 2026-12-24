@@ -1,5 +1,5 @@
 import type { LinuxCommand, LinuxCommandOption } from '../LinuxCommand';
-import type { DeluserProgram } from '../../iam/shadow/DeluserTool';
+import type { DeluserProgram } from '../../shadow/Deluser';
 
 const DELUSER_OPTIONS: readonly LinuxCommandOption[] = [
   { flag: '--remove-home', dest: 'removeHome', description: 'Remove the home directory and mail spool' },

@@ -28,7 +28,7 @@ describe('pwquality.conf as libpwquality ships and reads it', () => {
   });
 
   it('the shipped file sets nothing: every directive is commented out', async () => {
-    const content = await new LinuxServer('linux-server', 'SRV').executeCommand('cat /etc/security/pwquality.conf');
+    const content = await new LinuxServer('linux-server', 'SRV').executeCommand('apt-get install -y libpam-pwquality > /dev/null; cat /etc/security/pwquality.conf');
     expect(content).toMatch(/^# Configuration for systemwide password quality limits\n# Defaults:\n/);
     expect(content).toContain('# enforce_for_root\n');
     expect(content.split('\n').filter((line) => line.trim() !== '' && !line.startsWith('#'))).toEqual([]);

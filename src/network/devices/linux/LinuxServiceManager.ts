@@ -12,6 +12,7 @@
  * have them recognized after `systemctl daemon-reload`.
  */
 
+import { INSTALLED_TIMERS, PERIODIC_UNIT_FILES } from './service/TimerUnitFiles';
 import { installedVersionIn } from './packages/PackageState';
 import type { Signal } from './LinuxProcessManager';
 import { simulationNowMs } from '../../core/SystemClock';
@@ -207,175 +208,14 @@ const DEFAULT_TARGETS: readonly DefaultTarget[] = [
   { name: 'poweroff.target', description: 'System Power Off', unitLines: ['DefaultDependencies=no', 'AllowIsolate=yes'] },
   { name: 'reboot.target', description: 'System Reboot', unitLines: ['DefaultDependencies=no', 'AllowIsolate=yes'] },
   { name: 'halt.target', description: 'System Halt', unitLines: ['DefaultDependencies=no', 'AllowIsolate=yes'] },
-  { name: 'basic.target', description: 'Basic System', unitLines: ['Requires=sysinit.target', 'Wants=sockets.target', 'After=sysinit.target sockets.target'] },
+  { name: 'basic.target', description: 'Basic System', unitLines: ['Requires=sysinit.target', 'Wants=sockets.target timers.target', 'After=sysinit.target sockets.target'] },
   { name: 'sockets.target', description: 'Socket Units' },
   { name: 'sysinit.target', description: 'System Initialization', unitLines: ['Requires=local-fs.target', 'After=local-fs.target'] },
   { name: 'local-fs.target', description: 'Local File Systems' },
   { name: 'remote-fs.target', description: 'Remote File Systems' },
   { name: 'network-pre.target', description: 'Preparation for Network' },
   { name: 'network.target', description: 'Network', unitLines: ['After=network-pre.target'] },
-  { name: 'timers.target', description: 'Timer Units', unitLines: ['After=basic.target'] },
-];
-
-/**
- * Les unités `.timer` livrées par Ubuntu, avec leur service associé.
- *
- * `systemctl list-timers` annonçait « 0 timers listed » sur une machine
- * neuve : le mécanisme fonctionnait, mais aucun timer n'était fourni, et
- * la fonction paraissait absente. Un Ubuntu réel en expose six d'emblée.
- *
- * Le contenu est recopié des fichiers de `/lib/systemd/system` d'une
- * machine Ubuntu — d'où les `OnCalendar=` inhabituels : `*-*-* 6,18:00`
- * pour apt, `Sun *-*-* 03:10:00` pour e2scrub, et un
- * `systemd-tmpfiles-clean` qui n'a pas de calendrier du tout mais un
- * `OnBootSec=`/`OnUnitActiveSec=`. Ils ne sont pas inventés, et c'est ce
- * qui en fait un banc d'essai honnête pour l'analyseur calendaire.
- */
-interface DefaultTimer {
-  name: string;
-  description: string;
-  timerLines: string[];
-  serviceDescription: string;
-  execStart: string;
-  serviceFile?: string;
-  timerFile?: string;
-  runsItsProgram?: true;
-}
-
-const ANACRON_SERVICE = [
-  '[Unit]',
-  'Description=Run anacron jobs',
-  'After=time-sync.target',
-  'ConditionACPower=true',
-  'Documentation=man:anacron man:anacrontab',
-  '',
-  '[Service]',
-  'EnvironmentFile=/etc/default/anacron',
-  'ExecStart=/usr/sbin/anacron -d -q $ANACRON_ARGS',
-  'IgnoreSIGPIPE=false',
-  'KillMode=mixed',
-  'TimeoutStopSec=infinity',
-  'KillSignal=SIGUSR1',
-  '',
-  '[Install]',
-  'WantedBy=multi-user.target',
-  '',
-].join('\n');
-
-const LOGROTATE_SERVICE = [
-  '[Unit]',
-  'Description=Rotate log files',
-  'Documentation=man:logrotate(8) man:logrotate.conf(5)',
-  'RequiresMountsFor=/var/log',
-  'ConditionACPower=true',
-  '',
-  '[Service]',
-  'Type=oneshot',
-  'ExecStart=/usr/sbin/logrotate /etc/logrotate.conf',
-  '',
-  '# performance options',
-  'Nice=19',
-  'IOSchedulingClass=best-effort',
-  'IOSchedulingPriority=7',
-  '',
-  '# hardening options',
-  '#  details: https://www.freedesktop.org/software/systemd/man/systemd.exec.html',
-  '#  no ProtectHome for userdir logs',
-  '#  no PrivateNetwork for mail deliviery',
-  '#  no NoNewPrivileges for third party rotate scripts',
-  '#  no RestrictSUIDSGID for creating setgid directories',
-  'LockPersonality=true',
-  'MemoryDenyWriteExecute=true',
-  'PrivateDevices=true',
-  'PrivateTmp=true',
-  'ProtectClock=true',
-  'ProtectControlGroups=true',
-  'ProtectHostname=true',
-  'ProtectKernelLogs=true',
-  'ProtectKernelModules=true',
-  'ProtectKernelTunables=true',
-  'ProtectSystem=full',
-  'RestrictNamespaces=true',
-  'RestrictRealtime=true',
-  '',
-].join('\n');
-
-const LOGROTATE_TIMER = [
-  '[Unit]',
-  'Description=Daily rotation of log files',
-  'Documentation=man:logrotate(8) man:logrotate.conf(5)',
-  '',
-  '[Timer]',
-  'OnCalendar=daily',
-  'AccuracySec=1h',
-  'Persistent=true',
-  '',
-  '[Install]',
-  'WantedBy=timers.target',
-  '',
-].join('\n');
-
-const DEFAULT_TIMERS: readonly DefaultTimer[] = [
-  {
-    name: 'anacron',
-    description: 'Trigger anacron every hour',
-    timerLines: ['OnCalendar=*-*-* 07..23:30', 'RandomizedDelaySec=5m', 'Persistent=true'],
-    serviceDescription: 'Run anacron jobs',
-    execStart: '/usr/sbin/anacron -d -q $ANACRON_ARGS',
-    serviceFile: ANACRON_SERVICE,
-  },
-  {
-    name: 'apt-daily',
-    description: 'Daily apt download activities',
-    timerLines: ['OnCalendar=*-*-* 6,18:00', 'RandomizedDelaySec=12h', 'Persistent=true'],
-    serviceDescription: 'Daily apt download activities',
-    execStart: '/usr/lib/apt/apt.systemd.daily update',
-  },
-  {
-    name: 'apt-daily-upgrade',
-    description: 'Daily apt upgrade and clean activities',
-    timerLines: ['OnCalendar=*-*-* 6:00', 'RandomizedDelaySec=60m', 'Persistent=true'],
-    serviceDescription: 'Daily apt upgrade and clean activities',
-    execStart: '/usr/lib/apt/apt.systemd.daily install',
-  },
-  {
-    name: 'fstrim',
-    description: 'Discard unused filesystem blocks once a week',
-    timerLines: ['OnCalendar=weekly', 'AccuracySec=1h', 'Persistent=true', 'RandomizedDelaySec=100min'],
-    serviceDescription: 'Discard unused filesystem blocks on all mounted filesystems',
-    execStart: '/usr/sbin/fstrim --listed-in /etc/fstab:/proc/self/mountinfo --verbose --quiet-unsupported',
-  },
-  {
-    name: 'logrotate',
-    description: 'Daily rotation of log files',
-    timerLines: [],
-    timerFile: LOGROTATE_TIMER,
-    serviceDescription: 'Rotate log files',
-    execStart: '/usr/sbin/logrotate /etc/logrotate.conf',
-    serviceFile: LOGROTATE_SERVICE,
-    runsItsProgram: true,
-  },
-  {
-    name: 'motd-news',
-    description: 'Message of the Day',
-    timerLines: ['OnCalendar=00,12:00:00', 'RandomizedDelaySec=12h', 'Persistent=true', 'OnStartupSec=1min'],
-    serviceDescription: 'Message of the Day',
-    execStart: '/usr/bin/env python3 /usr/lib/ubuntu-motd/motd-news --force',
-  },
-  {
-    name: 'e2scrub_all',
-    description: 'Periodic ext4 Online Metadata Check for All Filesystems',
-    timerLines: ['OnCalendar=Sun *-*-* 03:10:00', 'RandomizedDelaySec=60', 'Persistent=true'],
-    serviceDescription: 'Online ext4 Metadata Check for All Filesystems',
-    execStart: '/usr/sbin/e2scrub_all -A -r',
-  },
-  {
-    name: 'systemd-tmpfiles-clean',
-    description: 'Daily Cleanup of Temporary Directories',
-    timerLines: ['OnBootSec=15min', 'OnUnitActiveSec=1d'],
-    serviceDescription: 'Cleanup of Temporary Directories',
-    execStart: '/usr/bin/systemd-tmpfiles --clean',
-  },
+  { name: 'timers.target', description: 'Timer Units', unitLines: ['DefaultDependencies=no'] },
 ];
 
 // ─── Default unit definitions ─────────────────────────────────────────
@@ -932,7 +772,7 @@ export type ServiceLifecycleListener = (
 ) => void;
 
 
-const VENDOR_UNITS: ReadonlySet<string> = new Set([...BASE_UNITS, ...SERVER_UNITS, ...PACKAGED_UNITS, ...DEFAULT_TIMERS.filter((timer) => timer.runsItsProgram !== true)].map(({ name }) => name));
+const VENDOR_UNITS: ReadonlySet<string> = new Set([...BASE_UNITS, ...SERVER_UNITS, ...PACKAGED_UNITS].map(({ name }) => name));
 
 const VENDOR_DAEMONS: ReadonlySet<string> = new Set([...BASE_UNITS, ...SERVER_UNITS, ...PACKAGED_UNITS]
   .filter(({ type }) => type !== 'oneshot')
@@ -1633,10 +1473,18 @@ export class LinuxServiceManager {
       return { ok: true };
     }
     const r = this.activate(u);
-    if (r.ok) {
-      this.emitLifecycle('start', u.name);
+    return r.ok ? this.announceStarted(u) : r;
+  }
+
+  private announceStarted(u: LinuxService): OperationResult {
+    const forkedIsEnough = SERVICE_TYPES_ACTIVE_ONCE_FORKED.has(u.type);
+    if (!forkedIsEnough && this.oomKillIfOverMemoryMax(u)) {
+      this.bus?.publish({ topic: 'linux.service.failed', payload: { deviceId: this.deviceId, name: u.name, reason: 'oom-kill', resultJournaled: true } });
+      return { ok: false, verbatim: true, error: jobFailedMessage(u.name) };
     }
-    return r;
+    this.emitLifecycle('start', u.name);
+    if (forkedIsEnough) this.oomKillIfOverMemoryMax(u);
+    return { ok: true };
   }
 
   setReadinessDelay(name: string, delayMs: number): OperationResult {
@@ -2132,9 +1980,8 @@ export class LinuxServiceManager {
     this.environment.clear();
     this.daemonReload();
     this.reachTargetsBelowDefault();
-    for (const name of socketsFirst(running, (each) => each)) {
-      const u = this.unitNamed(name);
-      if (u && !name.endsWith('.target') && u.state !== 'active' && u.enabled !== 'masked') this.startOne(name);
+    for (const u of this.unitsInBootOrder(running.flatMap((name) => this.unitNamed(name) ?? []))) {
+      if (!u.name.endsWith('.target') && u.state !== 'active' && u.enabled !== 'masked') this.startOne(u.name);
     }
     this.activateDefaultTarget();
   }
@@ -2150,7 +1997,7 @@ export class LinuxServiceManager {
       u.failedReason = undefined;
       u.lastExit = undefined;
       if (u.state === 'active' || u.state === 'activating') {
-        running.push(u.name);
+        if (u.state === 'active' || u.enabled === 'enabled') running.push(u.name);
         this.stopOne(u.name);
       } else if (u.state === 'failed') {
         u.state = 'inactive';
@@ -2511,10 +2358,6 @@ export class LinuxServiceManager {
     u.state = 'active';
     this.writeRuntimeArtifacts(u);
     this.emitStateChanged(u.name, prev, 'active');
-    // §F5.9 — le service démarre, puis le noyau constate qu'il dépasse son
-    // plafond mémoire et le tue. L'ordre compte : sur un vrai système le
-    // processus EXISTE avant d'être tué, ce n'est pas un démarrage refusé.
-    this.oomKillIfOverMemoryMax(u);
     return { ok: true };
   }
 
@@ -2534,10 +2377,10 @@ export class LinuxServiceManager {
     return { ok: true };
   }
 
-  private oomKillIfOverMemoryMax(u: LinuxService): void {
+  private oomKillIfOverMemoryMax(u: LinuxService): boolean {
     const victim = u.mainPid === undefined ? undefined : this.processMgr.get(u.mainPid);
     const inspector = this.inspector();
-    if (victim === undefined || victim.rss * 1024 <= inspector.resourcesOf(u).effectiveMemoryMax) return;
+    if (victim === undefined || victim.rss * 1024 <= inspector.resourcesOf(u).effectiveMemoryMax) return false;
     const { pid, comm, vsize, rss, uid } = victim;
     this.machine.kernelError(
       `Memory cgroup out of memory: Killed process ${pid} (${comm}) total-vm:${vsize}kB, anon-rss:${rss}kB, file-rss:0kB, shmem-rss:0kB, UID:${uid} pgtables:64kB oom_score_adj:0`);
@@ -2545,13 +2388,14 @@ export class LinuxServiceManager {
     if (this.runs?.has(u.name) === true) {
       if (inspector.settingsOf(u).text('OOMPolicy', 'stop') !== 'continue') this.runs.outOfMemory(u.name);
       this.processMgr.kill(pid, 'SIGKILL');
-      return;
+      return true;
     }
     this.killedForMemory = pid;
     this.processMgr.kill(pid, 'SIGKILL');
-    if (u.mainPid !== pid) return;
+    if (u.mainPid !== pid) return true;
     this.noteMainExited(u.name, { signal: 'SIGKILL' });
     this.markFailed(u.name, 'oom-kill');
+    return true;
   }
 
   private killedForMemory: number | undefined;
@@ -2757,41 +2601,11 @@ export class LinuxServiceManager {
       }
     }
 
-    for (const t of DEFAULT_TIMERS) {
-      const timerPath = `${SYSTEM_UNIT_DIR}/${t.name}.timer`;
-      if (!this.vfs.exists(timerPath)) {
-        this.vfs.writeFile(timerPath, t.timerFile ?? [
-          '[Unit]',
-          `Description=${t.description}`,
-          '',
-          '[Timer]',
-          ...t.timerLines,
-          '',
-          '[Install]',
-          'WantedBy=timers.target',
-          '',
-        ].join('\n'), 0, 0, 0o022);
-      }
-      // Le service que le timer déclenche. Sans lui, `list-timers`
-      // afficherait une colonne ACTIVATES qui ne désigne rien.
-      const servicePath = `${SYSTEM_UNIT_DIR}/${t.name}.service`;
-      if (!this.vfs.exists(servicePath)) {
-        this.vfs.writeFile(servicePath, t.serviceFile ?? [
-          '[Unit]',
-          `Description=${t.serviceDescription}`,
-          '',
-          '[Service]',
-          'Type=oneshot',
-          `ExecStart=${t.execStart}`,
-          '',
-        ].join('\n'), 0, 0, 0o022);
-      }
-      const linkPath = `${ETC_UNIT_DIR}/timers.target.wants/${t.name}.timer`;
-      this.vfs.mkdirp(`${ETC_UNIT_DIR}/timers.target.wants`, 0o755, 0, 0);
-      if (!this.vfs.existsNoFollow(linkPath)) {
-        this.vfs.createSymlink(linkPath, timerPath, 0, 0);
-      }
+    for (const [name, content] of Object.entries(PERIODIC_UNIT_FILES)) {
+      const path = `${SYSTEM_UNIT_DIR}/${name}`;
+      if (!this.vfs.exists(path)) this.vfs.writeFile(path, content, 0, 0, 0o022);
     }
+    for (const name of INSTALLED_TIMERS) this.linkUnit(`${ETC_UNIT_DIR}/timers.target.wants/${name}`, `/lib/systemd/system/${name}`);
   }
 
   /** Start every enabled unit — the boot-time multi-user.target job. */
@@ -2811,10 +2625,16 @@ export class LinuxServiceManager {
     }
   }
 
+  private unitsInBootOrder(units: Iterable<LinuxService>): LinuxService[] {
+    const ordered = socketsFirst([...units], ({ name }) => name);
+    const early = (unit: LinuxService): boolean => unit.before.includes('sysinit.target');
+    return [...ordered.filter(early), ...ordered.filter((unit) => !early(unit))];
+  }
+
   private startEnabledServices(): void {
     this.reachTargetsBelowDefault();
     const reached = new Set(this.dependencyGraph().activationClosure(this.defaultTarget()));
-    for (const u of socketsFirst([...this.units.values()], ({ name }) => name)) {
+    for (const u of this.unitsInBootOrder(this.units.values())) {
       const wanted = u.enabled === 'enabled' ? this.isWantedAtBoot(u, reached) : u.enabled === 'static' && this.isWantedByDistribution(u, reached);
       if (wanted && u.state !== 'active' && !u.name.endsWith('.target')) {
         this.startSocketsOf(u);
