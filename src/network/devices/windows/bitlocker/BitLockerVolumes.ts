@@ -5,9 +5,6 @@ import { newGuid } from '@/powershell/runtime/newGuid';
 import { BITLOCKER_ERRORS, type BitLockerError } from './BitLockerErrors';
 import { RecoveryPassword } from './RecoveryPassword';
 
-export const BITLOCKER_LOG = 'Microsoft-Windows-BitLocker/BitLocker Management';
-export const BITLOCKER_PROVIDER = 'Microsoft-Windows-BitLocker-API';
-
 export const ENCRYPTION_METHODS = ['Aes128', 'Aes256', 'XtsAes128', 'XtsAes256'] as const;
 export type EncryptionMethod = typeof ENCRYPTION_METHODS[number];
 

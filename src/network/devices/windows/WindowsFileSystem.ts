@@ -851,7 +851,7 @@ export class WindowsFileSystem {
   }
 
   makeDirectories(absPath: string): Outcome {
-    return this.isRemote(absPath) || this.hasDrive(absPath.charAt(0)) ? this.mkdirp(absPath) : { ok: false, error: ERROR_PATH_NOT_FOUND };
+    return this.isRemote(absPath) || this.hasDrive(absPath.charAt(0)) ? this.mkdirp(absPath) : { ok: false, error: this.volumeRefusal(absPath) ?? ERROR_PATH_NOT_FOUND };
   }
 
   mkdirp(absPath: string): Outcome {

@@ -300,7 +300,8 @@ import { expandTokenIdentity, logonDomainUser, lookupDomainSession, lookupDomain
 import { pullGroupPolicy } from './windows/domain/GpoPullClient';
 import { processLapsPolicy } from './windows/laps/LapsClient';
 import { LapsDirectory } from './windows/laps/LapsDirectory';
-import { BitLockerVolumes, BITLOCKER_LOG, BITLOCKER_PROVIDER } from './windows/bitlocker/BitLockerVolumes';
+import { BitLockerVolumes } from './windows/bitlocker/BitLockerVolumes';
+import { BITLOCKER_LOG, BITLOCKER_PROVIDER } from './windows/bitlocker/BitLockerLog';
 import { runManageBde } from './windows/bitlocker/ManageBde';
 import { LAPS_POLICY_KEY } from './windows/laps/LapsPolicy';
 import { LAPS_OPERATIONAL_LOG, LAPS_PROVIDER } from './windows/laps/LapsEvents';

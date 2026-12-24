@@ -31,7 +31,7 @@ export const PART_EIGHT_CHAPTER_THIRTY_TWO: readonly TutorialStep[] = [
   server('ch32-auto-trop-tot', 'Enable-BitLockerAutoUnlock D:', [/0x80310020/]),
   bitlocker('ch32-auto', '(Get-BitLockerVolume C:).VolumeStatus\nEnable-BitLockerAutoUnlock D:', [/^FullyEncrypted$/m, /True\s+On$/m], { advanceMs: 55 * MINUTE }),
   bitlocker('ch32-second-redemarrage', 'Restart-Computer', [SILENT]),
-  bitlocker('ch32-apres', 'Get-BitLockerVolume\nTest-Path D:\\Archives\\clients-2015.csv', [/^OperatingSystem .* On$/m, /^Data .* On$/m, /^True$/m]),
+  bitlocker('ch32-apres', 'Get-BitLockerVolume\nTest-Path D:\\Archives\\clients-2015.csv', [/^OperatingSystem .* On$/m, /^Data .* True\s+On$/m, /^True$/m]),
   bitlocker('ch32-suspendre', "Suspend-BitLocker -MountPoint C: -RebootCount 1 | Format-List MountPoint,VolumeStatus,ProtectionStatus\nmanage-bde -status C: | Select-String 'Status'", [/^ProtectionStatus : Off$/m, /Protection Off \(1 reboots left\)/]),
   bitlocker('ch32-reprise-redemarrage', 'Restart-Computer', [SILENT]),
   bitlocker('ch32-reprise', '(Get-BitLockerVolume C:).ProtectionStatus', [/^On$/m]),
