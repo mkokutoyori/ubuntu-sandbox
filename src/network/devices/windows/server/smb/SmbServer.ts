@@ -43,6 +43,7 @@ export interface SmbServerContext {
   dfsNamespaces?: () => import('../dfs/DfsNamespace').DfsNamespaceRegistry | null;
   shareConnected?(shareName: string, path: string, user: string, clientIp: string, clientPort: number | undefined): void;
   networkTokenFiltered?: (username: string) => boolean;
+  acceptsNtlmV1?: () => boolean;
 }
 
 interface TreeInfo { shareName: string }
@@ -224,8 +225,13 @@ export class SmbServerHandler {
           const details = {
             workstation: String(parsed.workstation ?? clientComputerName), ipAddress: clientIp,
             ...(clientPort === undefined ? {} : { ipPort: String(clientPort) }), processId: '0x0', processName: '-',
-            ...(Array.isArray(parsed.apReq) ? KERBEROS_NETWORK_LOGON : NTLM_NETWORK_LOGON),
+            ...(Array.isArray(parsed.apReq) ? KERBEROS_NETWORK_LOGON : NTLM_NETWORK_LOGON), ...(parsed.ntlmV1 === true ? { lmPackage: 'NTLM V1' } : {}),
           };
+          if (parsed.ntlmV1 === true && this.ctx.acceptsNtlmV1?.() === false) {
+            this.ctx.userMgr.recordNetworkLogon(username, false, details, 'bad-password');
+            refuse('STATUS_LOGON_FAILURE');
+            return;
+          }
           const ticketHolder = Array.isArray(parsed.apReq) ? this.ctx.kerberosAuth?.(Uint8Array.from(parsed.apReq as number[])) ?? null : null;
           const lockedOut = account !== undefined && this.ctx.userMgr.isLockedOut(username);
           if (ticketHolder !== null) localFailure = null;

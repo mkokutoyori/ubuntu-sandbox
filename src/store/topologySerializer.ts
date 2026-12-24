@@ -48,6 +48,7 @@ import { LinuxMachine } from '@/network/devices/LinuxMachine';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import type { VpnPhonebookSnapshot } from '@/network/devices/windows/vpnPhonebook';
 import type { WindowsUser, WindowsGroup } from '@/network/devices/windows/WindowsUserManager';
+import type { RegistrySecurity } from '@/network/devices/windows/RegistryAccess';
 import { parseRegistryAddress, type PSRegistryProvider, type RegistryAddress, type RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
 import type { WindowsService } from '@/network/devices/windows/WindowsServiceManager';
 import {
@@ -245,6 +246,8 @@ interface TopologyRegistryExport {
   keys?: string[];
   /** Values added or changed, `{ path, name, value }`. */
   values?: { path: string; name: string; value: string | number; type?: RegistryValueType }[];
+  security?: ({ path: string } & RegistrySecurity)[];
+  users?: Record<string, TopologyRegistryExport>;
   /** Seeded values the operator deleted. */
   removedValues?: { path: string; name: string }[];
   /** Seeded keys the operator deleted (the whole subtree with them). */
@@ -806,15 +809,25 @@ function registryValueTypes(reg: PSRegistryProvider, path: string): Map<string, 
 }
 
 function captureRegistry(device: WindowsPC, twin: WindowsPC): TopologyRegistryExport | undefined {
-  const live = device.registry;
-  const base = twin.registry;
+  const { registry } = device;
+  const captured = captureHives(registry, twin.registry, ['HKLM:', 'HKCU:']) ?? {};
+  const users = Object.fromEntries(registry.otherUserHiveSids().flatMap((sid) => {
+    const hive = registry.asUser(sid, () => captureHives(registry, twin.registry, ['HKCU:']));
+    return hive === undefined ? [] : [[sid, hive]];
+  }));
+  const out = Object.keys(users).length > 0 ? { ...captured, users } : captured;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
 
+function captureHives(live: PSRegistryProvider, base: PSRegistryProvider, hives: readonly string[]): TopologyRegistryExport | undefined {
   const out: TopologyRegistryExport = {};
   const keys: string[] = [];
   const values: TopologyRegistryExport['values'] = [];
 
-  for (const hive of ['HKLM:', 'HKCU:']) {
+  for (const hive of hives) {
     walkRegistry(live, hive, (path, liveValues) => {
+      const security = live.explicitSecurityOf(path);
+      if (security !== null) out.security = [...(out.security ?? []), { path, ...security }];
       if (!base.testPath(path)) keys.push(path);
       const baseValues = base.getItemPropertyValues(path) ?? {};
       const types = registryValueTypes(live, path);
@@ -859,7 +872,11 @@ function captureRegistry(device: WindowsPC, twin: WindowsPC): TopologyRegistryEx
 }
 
 function restoreRegistry(device: WindowsPC, data: TopologyRegistryExport): void {
-  const reg = device.registry;
+  restoreHives(device.registry, data);
+  for (const [sid, hive] of Object.entries(data.users ?? {})) device.registry.asUser(sid, () => restoreHives(device.registry, hive));
+}
+
+function restoreHives(reg: PSRegistryProvider, data: TopologyRegistryExport): void {
   // Deletions first: a key removed wholesale must not take a value the
   // same topology re-created inside it away with it.
   for (const path of data.removedKeys ?? []) reg.removeItem(path, true);
@@ -873,6 +890,7 @@ function restoreRegistry(device: WindowsPC, data: TopologyRegistryExport): void 
     if (type !== undefined && address !== null) reg.setValue(address, name, type, value);
     else reg.setItemProperty(path, name, value);
   }
+  for (const { path, ...security } of data.security ?? []) reg.secure(path, security);
 }
 
 /**
@@ -1745,6 +1763,11 @@ export async function replayVendorConfig(device: Router | Switch, text: string):
   // vendors. For Cisco this is a harmless no-op re-affirmation of a
   // transition the shell already made on its own.
   const toBase = huawei ? ['return', 'system-view'] : ['end', 'configure terminal'];
+
+  const credentials = device.getCredentialStore();
+  for (const { name, factoryDefault } of huawei ? [] : credentials.list()) {
+    if (factoryDefault && !text.includes(`\nusername ${name} `)) credentials.remove(name);
+  }
 
   await device.loadStartupConfig(async () => {
     for (const line of enterBase) await device.executeCommand(line);

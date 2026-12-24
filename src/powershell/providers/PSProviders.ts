@@ -12,6 +12,8 @@
  *     → all nulls, used by the standalone PSInterpreter (no Windows device)
  */
 
+import type { RegistryKeyInfo, RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
+import type { RegistryAce, RegistrySecurity } from '@/network/devices/windows/RegistryAccess';
 import type { AceInheritFlag } from '@/network/devices/windows/WindowsFileSystem';
 import type { LapsGrant, LapsOutcome, LapsPasswordView, LapsTarget } from '@/network/devices/windows/laps/LapsDirectory';
 import type { DefenderEngine } from '@/network/devices/windows/defender/DefenderEngine';
@@ -27,7 +29,7 @@ import type { DhcpFailoverChanges, DhcpFailoverRequest, DhcpFailoverView } from 
 import type {
   DhcpV6OpResult, DhcpV6ScopeInfo, DhcpV6ScopeRequest, DhcpV6LeaseInfo, DhcpV6ReservationInfo, DhcpV6ExclusionInfo,
 } from '@/network/devices/windows/server/dhcp/WindowsDhcpv6';
-import type { GroupWriteOptions, OrgUnitWriteOptions, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
+import type { GroupWriteOptions, OrgUnitWriteOptions, UserStateChanges, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
 
 import type { AddsForestOptions } from '@/network/devices/windows/server/ad/adFunctionalLevels';
 import type { RemoteDirectoryTarget } from './adRemoteDirectory';
@@ -376,7 +378,7 @@ export interface IAdProvider {
   newUser(sam: string, opts: { password: string; fullName?: string; path?: string; enabled?: boolean; department?: string; title?: string; emailAddress?: string; passwordNeverExpires?: boolean; actingSam?: string } & UserWriteOptions): AdOpResult;
   getUser(identity: string): AdUserInfo | null;
   listUsers(): AdUserInfo[];
-  setUser(identity: string, opts: { enabled?: boolean; fullName?: string; password?: string; department?: string; title?: string; addSpns?: string[]; removeSpns?: string[]; actingSam?: string; profilePath?: string; homeDirectory?: string; homeDrive?: string; samAccountName?: string }): AdOpResult;
+  setUser(identity: string, opts: { enabled?: boolean; fullName?: string; password?: string; department?: string; title?: string; addSpns?: string[]; removeSpns?: string[]; actingSam?: string; profilePath?: string; homeDirectory?: string; homeDrive?: string; samAccountName?: string } & UserStateChanges): AdOpResult;
   /** `Unlock-ADAccount -Identity <user>` — clears the lockout and the bad-password counter. */
   unlockAccount(identity: string): AdOpResult;
   /** `Set-ADAccountControl -Identity <user> [-Enabled ...]` — flips userAccountControl bits (parameter names as in `ACCOUNT_CONTROL_FLAGS`), keeping every other bit. */
@@ -1544,8 +1546,11 @@ export interface IFileSystemProvider {
 
 export interface IRegistryProvider {
   testPath(path: string): boolean;
-  getItem(path: string): string;
-  getChildItem(path: string): string;
+  keyInfo(path: string): RegistryKeyInfo | null;
+  childKeyInfos(path: string): RegistryKeyInfo[] | null;
+  readRefusal(path: string): string | null;
+  securityOf(path: string): RegistrySecurity | null;
+  secure(path: string, security: { readonly isProtected: boolean; readonly rules: readonly RegistryAce[] }): string;
   newItem(path: string, force: boolean): string;
   removeItem(path: string, recurse: boolean): string;
   getItemProperty(path: string, name?: string): string;
@@ -1556,7 +1561,7 @@ export interface IRegistryProvider {
    * parsing the human-readable formatted string.
    */
   getItemPropertyValues?(path: string): Record<string, string | number> | null;
-  setItemProperty(path: string, name: string, value: string | number): string;
+  setItemProperty(path: string, name: string, value: string | number, type?: RegistryValueType): string;
   removeItemProperty(path: string, name: string): string;
   getPSDrive(): string;
 }

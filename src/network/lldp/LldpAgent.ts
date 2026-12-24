@@ -129,19 +129,6 @@ export class LldpAgent extends ReactiveAgentBase {
     return lines;
   }
 
-  asRunningConfigForInterface(ifName: string): string[] {
-    const lines: string[] = [];
-    const port = this.config.ports.get(ifName);
-    if (port && port.transmit === false) lines.push(' no lldp transmit');
-    if (port && port.receive === false) lines.push(' no lldp receive');
-    if (port) {
-      for (const tlv of LLDP_OPTIONAL_TLVS) {
-        if (port.suppressedTlvs.has(tlv)) lines.push(` no lldp tlv-select ${tlv}`);
-      }
-    }
-    return lines;
-  }
-
   setEnabled(on: boolean): void {
     if (this.config.enabled === on) return;
     this.config.enabled = on;

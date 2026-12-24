@@ -128,13 +128,14 @@ describe('reg query: what is printed', () => {
     expect(lines(await run(pc, 'reg query HKCU\\Software\\Zed /v List /se #'))[2]).toBe('    List    REG_MULTI_SZ    a#b#c');
   });
 
-  it('closes a query that names a value with the count of matches, and fails when it finds none', async () => {
+  it('closes only a search with the count of matches, and fails when a named value is missing', async () => {
     const pc = machine();
     await run(pc, 'reg add HKCU\\Software\\Zed /v Count /t REG_DWORD /d 1 /f');
 
     expect(lines(await run(pc, 'reg query HKCU\\Software\\Zed /v Count'))).toEqual([
-      '', 'HKEY_CURRENT_USER\\Software\\Zed', '    Count    REG_DWORD    0x1', '', 'End of search: 1 match(es) found.',
+      '', 'HKEY_CURRENT_USER\\Software\\Zed', '    Count    REG_DWORD    0x1',
     ]);
+    expect(await run(pc, 'reg query HKCU\\Software\\Zed /f Count')).toContain('End of search: 1 match(es) found.');
     expect(await run(pc, 'reg query HKCU\\Software\\Zed /v Missing')).toBe(
       'ERROR: The system was unable to find the specified registry key or value.');
     expect(await level(pc)).toBe('1');
@@ -312,7 +313,9 @@ describe('other roots and views', () => {
 
     expect(await run(pc, 'reg query HKU')).toContain('HKEY_USERS\\.DEFAULT');
     expect(await run(pc, 'reg query HKU\\.DEFAULT\\Software')).toContain('HKEY_USERS\\.DEFAULT\\Software');
-    expect(await run(pc, 'reg query HKU\\S-1-5-21-1000000000-1000000000-1000000000-1001\\Software\\Zed')).toContain('    a    REG_SZ    1');
+    const sid = /S-1-5-21-[\d-]+/.exec(await run(pc, 'whoami /user'))?.[0];
+    expect(await run(pc, `reg query HKU\\${sid}\\Software\\Zed`)).toContain('    a    REG_SZ    1');
+    expect(await run(pc, 'reg query HKU\\S-1-5-21-1000000000-1000000000-1000000000-1001\\Software\\Zed')).toContain('ERROR: ');
   });
 
   it('reads HKCC from the current hardware profile', async () => {

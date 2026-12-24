@@ -64,6 +64,7 @@ export interface SmbTransportOptions {
   dialects?: readonly SmbProtocol[];
   encrypt?: boolean;
   sign?: boolean;
+  ntlmV1?: boolean;
   port?: number;
 }
 
@@ -82,6 +83,7 @@ function negotiate(socket: TcpSocket, options: SmbTransportOptions): Negotiated 
 const sessionSetupRequest = (opts: { username: string; password: string; workstation?: string; apReq?: Uint8Array } & SmbTransportOptions): Record<string, unknown> => ({
   op: 'session_setup', username: opts.username, ...(opts.apReq === undefined ? { password: opts.password } : { apReq: [...opts.apReq] }), workstation: opts.workstation,
   encrypt: opts.encrypt === true, signingRequired: opts.sign === true,
+  ...(opts.ntlmV1 === true ? { ntlmV1: true } : {}),
 });
 
 const encryptionUnmet = (options: SmbTransportOptions, negotiated: Negotiated): boolean =>

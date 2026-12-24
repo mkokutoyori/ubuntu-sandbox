@@ -2,7 +2,7 @@ import type { TutorialStep } from '@/labs/tutorial/engine';
 import type { StepExtra } from '@/labs/tutorial/oracleSteps';
 import { ARPEGE, DOMAIN_PASSWORDS, HARDENED_PASSWORDS } from '../plan';
 import { DOMAIN_SERVER, placeDomainServer } from '../domainServer';
-import { administrator, dotted, server } from './builders';
+import { administrator, attackerAs, dotted, server } from './builders';
 
 const { controller } = ARPEGE.servers;
 const FAILURE = /not recognized|Exception|HRESULT|Cannot |denied/;
@@ -34,7 +34,18 @@ export const PART_SEVEN_CHAPTER_TWENTY_SEVEN: readonly TutorialStep[] = [
   join('ch27-joindre-serveur', 'SRV-ARPEGE', SERVERS),
   domain('ch27-ordinateurs', 'Get-ADComputer -Filter * | Format-Table Name,Enabled,DistinguishedName', [/^PC-COMPTA\s+True/m, /^PC-ADMIN\s+True/m, /^SRV-ARPEGE\s+True/m]),
   administrator('ch27-maitres', 'PC-COMPTA', 'Get-LocalGroupMember Administrators', [/ARPEGE\\Domain Admins/]),
-  domain('ch27-ports', '(Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique) -join " "\nGet-NetFirewallRule -Direction Inbound -Enabled True | Group-Object DisplayGroup | Format-Table Name,Count\nGet-NetFirewallProfile | Format-Table Name,DefaultInboundAction', [/88/]),
+  domain('ch27-ports', '(Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique) -join " "\nGet-NetFirewallProfile | Format-Table Name,DefaultInboundAction', [/^22 53 88 135 139 389 445/m, /^Domain\s+Allow/m]),
+  domain('ch27-fermer', [
+    "$cabinet = '192.168.10.0/24','192.168.20.0/24'",
+    "New-NetFirewallRule -Name Arpege-Domaine-TCP -DisplayName 'Domaine pour le cabinet (TCP)' -Direction Inbound -Protocol TCP -LocalPort 53,88,135,389,445,464,636,3268,3269,'49152-65535' -RemoteAddress $cabinet -Action Allow | Out-Null",
+    "New-NetFirewallRule -Name Arpege-Domaine-UDP -DisplayName 'Domaine pour le cabinet (UDP)' -Direction Inbound -Protocol UDP -LocalPort 53,88,123,389,464 -RemoteAddress $cabinet -Action Allow | Out-Null",
+    "Disable-NetFirewallRule -DisplayGroup 'Windows Remote Management'",
+    'Disable-NetFirewallRule -Name OpenSSH-Server-In-TCP',
+    'Set-NetFirewallProfile -Profile Domain,Private,Public -DefaultInboundAction Block -LogBlocked True',
+    'Get-NetFirewallProfile | Format-Table Name,DefaultInboundAction,LogBlocked',
+  ].join('\n'), [/^Domain\s+Block\s+True/m]),
+  administrator('ch27-toujours-membre', 'PC-COMPTA', 'Test-ComputerSecureChannel\nResolve-DnsName srv-arpege.arpege.lan', [/^True$/m, /192\.168\.20\.10/], { forbids: [FAILURE] }),
+  attackerAs('ch27-pirate', 'user', `nmap -Pn ${controller}`, [/1000 filtered/], { forbids: [/\/tcp\s+open/] }),
 ];
 
 export const PART_SEVEN_CHAPTER_TWENTY_EIGHT: readonly TutorialStep[] = [
@@ -102,4 +113,51 @@ export const PART_SEVEN_CHAPTER_THIRTY: readonly TutorialStep[] = [
   administrator('ch30-changer', 'PC-ADMIN', 'runas /user:ARPEGE\\adm-domaine powershell\nSet-LapsADPasswordExpirationTime PC-COMPTA\nexit', [/PasswordReset/], { typed: DOMAIN_PASSWORDS.domainAdministrator }),
   administrator('ch30-nouveau', 'PC-COMPTA', "Invoke-LapsPolicyProcessing\nGet-WinEvent -LogName 'Microsoft-Windows-LAPS/Operational' -MaxEvents 5 | Format-Table Id,TimeCreated", [/^10020\s/m]),
   domain('ch30-table', "Get-ADComputer -Filter * -SearchBase 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan' | ForEach-Object { Get-LapsADPassword $_.Name } | Format-Table ComputerName,PasswordUpdateTime,ExpirationTimestamp", [/^PC-COMPTA\s/m, /^PC-ADMIN\s/m]),
+];
+
+const AS_MARIE = `runas /user:ARPEGE\\marie powershell`;
+const ADMINISTRATIVE_GROUPS = "'Domain Admins','Enterprise Admins','Schema Admins','Administrators'";
+const MEMBERS = `foreach ($groupe in ${ADMINISTRATIVE_GROUPS}) { Get-ADGroupMember $groupe -Recursive | ForEach-Object { "$groupe : $($_.SamAccountName)" } }`;
+const CHECKUP = 'C:\\Administration\\domaine.ps1';
+const REPORT = 'C:\\Administration\\domaine.txt';
+
+export const PART_SEVEN_CHAPTER_THIRTY_ONE: readonly TutorialStep[] = [
+  domain('ch31-visite', [
+    "Add-ADGroupMember 'Domain Admins' paul",
+    'Set-ADUser paul -PasswordNeverExpires $true',
+    `New-ADUser assistance -DisplayName 'Assistance' -UserPrincipalName assistance@arpege.lan -Path "${STAFF_UNIT}" -AccountPassword (Read-Host "Mot de passe" -AsSecureString) -Enabled $true`,
+    "Add-ADGroupMember 'Enterprise Admins' assistance",
+    `Set-GPLink '${GPO}' -Target '${OFFICES}' -LinkEnabled No | Out-Null`,
+  ].join('\n'), [/Mot de passe/], { typed: 'Azerty12345678' }),
+  administrator('ch31-visite-poste', 'PC-COMPTA', "Add-LocalGroupMember Administrators ARPEGE\\marie\nRemove-Item 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient' -Recurse\ngpupdate /force\nRestart-Service Dnscache -Force", [/completed successfully/], { forbids: [FAILURE] }),
+  domain('ch31-chefs', MEMBERS, [/^Domain Admins : paul$/m, /^Enterprise Admins : assistance$/m, /^Domain Admins : adm-domaine$/m]),
+  domain('ch31-eternels', 'Search-ADAccount -PasswordNeverExpires -UsersOnly | Format-Table Name,Enabled\nGet-ADUser assistance -Properties whenCreated | Format-List Name,Enabled,DistinguishedName,whenCreated', [/^paul\s+True/m, /^DistinguishedName\s*: CN=assistance,OU=Personnel/m]),
+  administrator('ch31-poste', 'PC-COMPTA', 'gpresult /r /scope computer\nGet-LocalGroupMember Administrators | Format-Table Name\nGet-NetUDPEndpoint -LocalPort 5355,5353 | Format-Table LocalPort', [/^\s+Postes - LAPS$/m, /^ARPEGE\\marie\s*$/m, /5355/], { forbids: [/Postes - protections/] }),
+  domain('ch31-heritage', `(Get-GPInheritance '${OFFICES}').GpoLinks | Format-Table DisplayName,Enabled,Order`, [/^Postes - protections\s+False/m]),
+  domain('ch31-reparer', [
+    'Disable-ADAccount assistance',
+    "Remove-ADGroupMember 'Enterprise Admins' assistance -Confirm:$false",
+    "Remove-ADGroupMember 'Domain Admins' paul -Confirm:$false",
+    'Set-ADUser paul -PasswordNeverExpires $false',
+    `Set-GPLink '${GPO}' -Target '${OFFICES}' -LinkEnabled Yes | Out-Null`,
+    MEMBERS,
+  ].join('\n'), [/^Domain Admins : Administrator$/m], { forbids: [FAILURE, /paul/, /assistance/] }),
+  administrator('ch31-reparer-poste', 'PC-COMPTA', 'Remove-LocalGroupMember Administrators ARPEGE\\marie\ngpupdate /force\nGet-NetUDPEndpoint | Where-Object LocalPort -in 5353,5355\ngpresult /r /scope computer', [/Postes - protections/], { forbids: [/^\s+535[35]\s*$/m] }),
+  domain('ch31-embauche', `New-ADUser hugo -DisplayName 'Hugo Perrin' -UserPrincipalName hugo@arpege.lan -Path "${STAFF_UNIT}" -AccountPassword (Read-Host "Mot de passe provisoire" -AsSecureString) -ChangePasswordAtLogon $true -Enabled $true\nAdd-ADGroupMember GG-Comptabilite hugo\nGet-ADGroupMember GG-Comptabilite | Format-Table name`, [/^hugo\s*$/m], { typed: 'Bienvenue-au-cabinet-Hugo' }),
+  domain('ch31-controle', [
+    'New-Item -ItemType Directory C:\\Administration | Out-Null',
+    'icacls C:\\Administration /inheritance:r /grant "Administrators:(OI)(CI)F" /grant "SYSTEM:(OI)(CI)F" | Out-Null',
+    `$chefs = ${MEMBERS}\n$chefs | Set-Content C:\\Administration\\chefs.txt`,
+    `@'\n$chefs = ${MEMBERS}\n$ecarts = Compare-Object (Get-Content C:\\Administration\\chefs.txt) $chefs\n"Chefs en plus ou en moins : $($ecarts.InputObject -join ', ')"\n"Mots de passe eternels    : $((Search-ADAccount -PasswordNeverExpires -UsersOnly).Name -join ', ')"\n$liens = (Get-GPInheritance '${OFFICES}').GpoLinks | Where-Object { -not $_.Enabled }\n"Strategies debranchees    : $($liens.DisplayName -join ', ')"\n'@ | Set-Content ${CHECKUP}`,
+    `pwsh -File ${CHECKUP}`,
+  ].join('\n'), [/^Chefs en plus ou en moins :\s*$/m, /^Strategies debranchees\s+:\s*$/m]),
+  domain('ch31-planifier', [
+    `$action = New-ScheduledTaskAction -Execute pwsh.exe -Argument "-Command ${CHECKUP} > ${REPORT}"`,
+    '$heure = New-ScheduledTaskTrigger -Daily -At 6am',
+    'Register-ScheduledTask -TaskName Arpege-Domaine -Action $action -Trigger $heure -User SYSTEM -RunLevel Highest | Out-Null',
+    "Add-ADGroupMember 'Schema Admins' depannage",
+  ].join('\n'), [SILENT]),
+  domain('ch31-lendemain', `Get-Content ${REPORT}\nRemove-ADGroupMember 'Schema Admins' depannage -Confirm:$false\npwsh -File ${CHECKUP}`, [/^Chefs en plus ou en moins : Schema Admins : depannage$/m, /^Chefs en plus ou en moins :\s*$/m], { advanceMs: 86_400_000 }),
+  administrator('ch31-marie', 'PC-COMPTA', `${AS_MARIE}\nGet-Content \\\\SRV-ARPEGE\\Compta\\clients.csv\nexit`, [/Boulangerie Dupain/], { typed: HARDENED_PASSWORDS.marie, forbids: [FAILURE] }),
+  attackerAs('ch31-pirate', 'user', `nmap -Pn ${controller}`, [/1000 filtered/], { forbids: [/\/tcp\s+open/] }),
 ];

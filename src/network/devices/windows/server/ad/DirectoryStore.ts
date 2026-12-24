@@ -24,7 +24,7 @@ import { parseDN, formatDN, leafValue, type DistinguishedName } from './ldap/Lda
 import type { LdapBindCheck } from './ldap/LdapServer';
 import type { AdUser, AdGroup, AdComputer, AdOrgUnit, Gpo, GpoSettings, GpoAccountPolicy, GpoRegistryValue, GpoLinkInfo, AdFineGrainedPasswordPolicy, AdAccessRule, AdGenericObject, AdServiceAccount } from './AdTypes';
 import { DEFAULT_CONTAINERS, DEFAULT_GROUPS } from './adDefaultObjects';
-import { DEFAULT_LOCKOUT_POLICY, canonicalGpRegistryType, decodeGpLink, encodeGpLink, gpRegistryValueProblem, normalisedPolicyKey } from './AdTypes';
+import { DEFAULT_LOCKOUT_POLICY, canonicalGpRegistryType, decodeGpLink, encodeGpLink, encodeGpLinksInOrder, orderedGpLinks, placeGpLink, gpRegistryValueProblem, normalisedPolicyKey } from './AdTypes';
 import { containerChain, resolveGroupPolicy, type GpoContainerReader, type GroupPolicyResult } from './GpoResolution';
 import { generateId } from '@/network/core/types';
 import {
@@ -89,6 +89,8 @@ export interface UserWriteOptions {
   changePasswordAtLogon?: boolean;
   cannotChangePassword?: boolean;
 }
+
+export type UserStateChanges = Pick<UserWriteOptions, 'attributes' | 'flags' | 'accountExpires' | 'changePasswordAtLogon' | 'cannotChangePassword'>;
 
 export interface GroupWriteOptions {
   commonName?: string;
@@ -772,12 +774,10 @@ export class DirectoryStore {
     if (existingLinks.some(v => decodeGpLink(v).gpoDn.toLowerCase() === gpoDn.toLowerCase())) {
       return { ok: false, message: `The GPO "${gpoName}" is already linked to '${targetDn}'.` };
     }
-    const encoded = encodeGpLink(gpoDn, {
-      linkEnabled: opts?.linkEnabled ?? true,
-      enforced: opts?.enforced ?? false,
-      order: opts?.order ?? 1,
-    });
-    this.tree.modifyEntry(targetEntry.dn, [{ op: 'add', type: 'gPLink', values: [encoded] }]);
+    const lowest = existingLinks.length + 1;
+    const link = { gpoDn, linkEnabled: opts?.linkEnabled ?? true, enforced: opts?.enforced ?? false, order: lowest };
+    const placed = placeGpLink(existingLinks.map(decodeGpLink), link, opts?.order ?? lowest);
+    this.tree.modifyEntry(targetEntry.dn, [{ op: 'replace', type: 'gPLink', values: placed }]);
     return { ok: true, message: '' };
   }
 
@@ -792,12 +792,10 @@ export class DirectoryStore {
     const idx = links.findIndex(v => decodeGpLink(v).gpoDn.toLowerCase() === gpoDn);
     if (idx < 0) return { ok: false, message: `The GPO "${gpoName}" is not linked to '${targetDn}'.` };
     const current = decodeGpLink(links[idx]);
-    const next = [...links];
-    next[idx] = encodeGpLink(current.gpoDn, {
-      linkEnabled: opts.linkEnabled ?? current.linkEnabled,
-      enforced: opts.enforced ?? current.enforced,
-      order: opts.order ?? current.order,
-    });
+    const others = links.filter((_, position) => position !== idx).map(decodeGpLink);
+    const next = placeGpLink(others, {
+      ...current, linkEnabled: opts.linkEnabled ?? current.linkEnabled, enforced: opts.enforced ?? current.enforced,
+    }, opts.order ?? current.order);
     this.tree.modifyEntry(targetEntry.dn, [{ op: 'replace', type: 'gPLink', values: next }]);
     return { ok: true, message: '' };
   }
@@ -842,7 +840,7 @@ export class DirectoryStore {
     if (!gpo) return { ok: false, message: `A GPO with the name "${name}" cannot be found.` };
     const gpoDn = formatDN(gpo.dn);
     for (const holder of keepLinks ? [] : this.linkHolders(gpoDn)) {
-      const kept = (holder.attributes.get('gplink') ?? []).filter(v => decodeGpLink(v).gpoDn.toLowerCase() !== gpoDn.toLowerCase());
+      const kept = encodeGpLinksInOrder(orderedGpLinks((holder.attributes.get('gplink') ?? []).map(decodeGpLink).filter(link => link.gpoDn.toLowerCase() !== gpoDn.toLowerCase())));
       this.tree.modifyEntry(holder.dn, [{ op: 'replace', type: 'gPLink', values: kept }]);
     }
     const res = this.tree.deleteEntry(gpo.dn);
@@ -882,7 +880,7 @@ export class DirectoryStore {
     if (!target) return { ok: false, message: `Cannot find an object with distinguished name: '${targetDn}'.` };
     const gpoDn = formatDN(gpo.dn).toLowerCase();
     const links = target.attributes.get('gplink') ?? [];
-    const kept = links.filter(v => decodeGpLink(v).gpoDn.toLowerCase() !== gpoDn);
+    const kept = encodeGpLinksInOrder(orderedGpLinks(links.map(decodeGpLink).filter(link => link.gpoDn.toLowerCase() !== gpoDn)));
     if (kept.length === links.length) return { ok: false, message: `The GPO "${gpoName}" is not linked to '${targetDn}'.` };
     this.tree.modifyEntry(target.dn, [{ op: 'replace', type: 'gPLink', values: kept }]);
     return { ok: true, message: '' };
@@ -923,8 +921,7 @@ export class DirectoryStore {
     return {
       dn: formatDN(entry.dn),
       gpoInheritanceBlocked: firstOf(entry.attributes.get('gpoptions')) === '1',
-      gpoLinks: links.map(raw => {
-        const decoded = decodeGpLink(raw);
+      gpoLinks: orderedGpLinks(links.map(decodeGpLink)).map(decoded => {
         const gpoEntry = this.tree.getByDn(parseDN(decoded.gpoDn));
         return {
           displayName: gpoEntry ? firstOf(gpoEntry.attributes.get('displayname')) : decoded.gpoDn,
@@ -1087,6 +1084,7 @@ export class DirectoryStore {
       title: opts.title ? [opts.title] : [],
       mail: opts.emailAddress ? [opts.emailAddress] : [],
       pwdLastSet: [opts.changePasswordAtLogon ? '0' : this.now().toISOString()],
+      whenCreated: [this.now().toISOString()],
       accountExpires: [opts.accountExpires ?? NEVER_EXPIRES],
       servicePrincipalName: opts.spns ?? [],
     });
@@ -1190,7 +1188,7 @@ export class DirectoryStore {
     };
   }
 
-  setUser(sam: string, opts: { enabled?: boolean; fullName?: string; password?: string; department?: string; title?: string; addSpns?: string[]; removeSpns?: string[]; actingSam?: string; profilePath?: string; homeDirectory?: string; homeDrive?: string; samAccountName?: string }): DirOpResult {
+  setUser(sam: string, opts: { enabled?: boolean; fullName?: string; password?: string; department?: string; title?: string; addSpns?: string[]; removeSpns?: string[]; actingSam?: string; profilePath?: string; homeDirectory?: string; homeDrive?: string; samAccountName?: string } & UserStateChanges): DirOpResult {
     const entry = this.findUserEntry(sam);
     if (!entry) return { ok: false, message: `Cannot find an object with identity: '${sam}'.` };
     if (opts.actingSam) {
@@ -1199,7 +1197,7 @@ export class DirectoryStore {
         return { ok: false, message: 'Access is denied.' };
       }
       const changesOtherThanPassword = opts.enabled !== undefined || opts.fullName !== undefined || opts.department !== undefined
-        || opts.title !== undefined || (opts.addSpns?.length ?? 0) > 0 || (opts.removeSpns?.length ?? 0) > 0;
+        || opts.title !== undefined || opts.flags !== undefined || opts.attributes !== undefined || (opts.addSpns?.length ?? 0) > 0 || (opts.removeSpns?.length ?? 0) > 0;
       if (changesOtherThanPassword && !this.hasPermission(opts.actingSam, targetDn, 'WriteProperty')) {
         return { ok: false, message: 'Access is denied.' };
       }
@@ -1209,13 +1207,20 @@ export class DirectoryStore {
       if (this.findUserEntry(opts.samAccountName)) return { ok: false, message: 'The specified account already exists' };
       changes.push({ op: 'replace', type: 'sAMAccountName', values: [opts.samAccountName] });
     }
-    if (opts.enabled !== undefined) {
-      changes.push({ op: 'replace', type: 'userAccountControl', values: [String(this.uacAfter(entry, { Enabled: opts.enabled }))] });
+    const flags = { ...opts.flags, ...(opts.enabled === undefined ? {} : { Enabled: opts.enabled }) };
+    if (Object.keys(flags).length > 0) {
+      changes.push({ op: 'replace', type: 'userAccountControl', values: [String(this.uacAfter(entry, flags))] });
     }
+    if (opts.accountExpires !== undefined) changes.push({ op: 'replace', type: 'accountExpires', values: [opts.accountExpires] });
+    if (opts.changePasswordAtLogon !== undefined && opts.password === undefined) {
+      changes.push({ op: 'replace', type: 'pwdLastSet', values: [opts.changePasswordAtLogon ? '0' : this.now().toISOString()] });
+    }
+    if (opts.cannotChangePassword !== undefined) this.setCannotChangePassword(sam, opts.cannotChangePassword);
+    for (const [type, value] of Object.entries(opts.attributes ?? {})) changes.push({ op: 'replace', type, values: value === '' ? [] : [value] });
     if (opts.fullName !== undefined) changes.push({ op: 'replace', type: 'displayName', values: opts.fullName ? [opts.fullName] : [] });
     if (opts.password !== undefined) {
       changes.push({ op: 'replace', type: 'userPassword', values: [opts.password] });
-      changes.push({ op: 'replace', type: 'pwdLastSet', values: [this.now().toISOString()] });
+      changes.push({ op: 'replace', type: 'pwdLastSet', values: [opts.changePasswordAtLogon ? '0' : this.now().toISOString()] });
     }
     if (opts.department !== undefined) changes.push({ op: 'replace', type: 'department', values: opts.department ? [opts.department] : [] });
     if (opts.title !== undefined) changes.push({ op: 'replace', type: 'title', values: opts.title ? [opts.title] : [] });
