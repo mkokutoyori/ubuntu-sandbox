@@ -2,8 +2,9 @@ import type { TutorialStep } from '@/labs/tutorial/engine';
 import { oracleStepBuilders } from '@/labs/tutorial/oracleSteps';
 import { HOSTS } from '../plan';
 
-const { sql } = oracleStepBuilders(HOSTS.oracle.device);
+const { oracle, sql } = oracleStepBuilders(HOSTS.oracle.device);
 
+const ORA = HOSTS.oracle.device;
 const WIDE_PAGE = 'SET LINESIZE 100 PAGESIZE 50';
 const NO_REFUSAL = { forbids: [/ORA-\d|SP2-\d/] };
 const READS_ONLY = { shows: [/SELECT|consistent gets|physical reads/] };
@@ -54,4 +55,20 @@ export const PART_THREE_STEPS: readonly TutorialStep[] = [
   sql('ch19-vsql', `${WIDE_PAGE}\nSELECT executions AS fois, buffer_gets AS blocs, ROUND(buffer_gets / executions) AS par_fois, rows_processed AS lignes\nFROM v$sql WHERE sql_id = '$SQLID';`, [/^\s+100\s+\d+\s+\d{3}\s+100$/m]),
   sql('ch19-garder', `EXEC DBMS_WORKLOAD_REPOSITORY.MODIFY_SNAPSHOT_SETTINGS(retention => 43200, interval => 30)\n${WIDE_PAGE}\nCOLUMN snap_interval FORMAT a20\nCOLUMN retention FORMAT a20\nSELECT snap_interval, retention FROM dba_hist_wr_control;`, [/^\+00000 00:30:00\.0\s+\+00030 00:00:00\.0$/m]),
   sql('ch19-exo-reference', `EXEC DBMS_WORKLOAD_REPOSITORY.CREATE_BASELINE($SNAP - 1, $SNAP, 'journee_normale')\nCOLUMN baseline_name FORMAT a24\nSELECT baseline_name, start_snap_id, end_snap_id FROM dba_hist_baseline\nWHERE baseline_name <> 'SYSTEM_MOVING_WINDOW';`, [/^journee_normale\s+\d+\s+\d+$/m]),
+
+  oracle('ch20-dossier', ORA, 'mkdir -m 700 /u01/app/oracle/exports\nls -ld /u01/app/oracle/exports', [/^drwx------ .* oracle oinstall .*exports$/m]),
+  sql('ch20-directory', "CREATE DIRECTORY hotel_exports AS '/u01/app/oracle/exports';\nGRANT READ, WRITE ON DIRECTORY hotel_exports TO hotel;", [/^Directory created\.$/m, /^Grant succeeded\.$/m]),
+  oracle('ch20-estimer', ORA, 'expdp hotel/hotel directory=hotel_exports estimate_only=yes nologfile=yes', [/^Total estimation using BLOCKS method: /m, /successfully completed/], { shows: [/^\.  estimated|^Total|successfully completed/] }),
+  oracle('ch20-exporter', ORA, 'expdp hotel/hotel directory=hotel_exports dumpfile=hotel.dmp logfile=hotel_exp.log', [/^\. \. exported "HOTEL"\."CLIENTS"\s+\S+ KB\s+6 rows$/m, /successfully completed/]),
+  oracle('ch20-fichiers', ORA, 'ls -lh /u01/app/oracle/exports', [/hotel\.dmp$/m, /hotel_exp\.log$/m]),
+  sql('ch20-accident', 'SELECT COUNT(*) FROM hotel.factures;\nDROP TABLE hotel.factures PURGE;\nSELECT COUNT(*) FROM hotel.factures;', [/^Table dropped\.$/m, /ORA-00942/]),
+  oracle('ch20-importer', ORA, 'impdp hotel/hotel directory=hotel_exports dumpfile=hotel.dmp logfile=hotel_imp.log tables=factures', [/^\. \. imported "HOTEL"\."FACTURES"\s+\S+ KB\s+5 rows$/m, /successfully completed/]),
+  sql('ch20-retour', 'SELECT COUNT(*) FROM hotel.factures;', [/^\s+5$/m]),
+  oracle('ch20-existe', ORA, 'impdp hotel/hotel directory=hotel_exports dumpfile=hotel.dmp nologfile=yes tables=clients', [/ORA-39151/]),
+  oracle('ch20-sqlfile', ORA, "impdp hotel/hotel directory=hotel_exports dumpfile=hotel.dmp nologfile=yes sqlfile=hotel.sql\ngrep -c 'CREATE TABLE' /u01/app/oracle/exports/hotel.sql", [/successfully completed/, /^\d+$/m], { shows: [/^Job|^\d+$/] }),
+  sql('ch20-compte-ecole', 'CREATE USER ecole IDENTIFIED BY ardoise DEFAULT TABLESPACE hotel_data\n  QUOTA UNLIMITED ON hotel_data;\nGRANT CREATE SESSION, CREATE TABLE TO ecole;', [/^User created\.$/m, /^Grant succeeded\.$/m], NO_REFUSAL),
+  oracle('ch20-copier', ORA, "impdp tom/tom directory=hotel_exports dumpfile=hotel.dmp logfile=ecole_imp.log remap_schema=hotel:ecole tables=hotel.chambres,hotel.sejours", [/^\. \. imported "ECOLE"\."CHAMBRES"/m]),
+  sql('ch20-verifier', 'SELECT table_name FROM dba_tables WHERE owner = \'ECOLE\' ORDER BY table_name;\nSELECT COUNT(*) FROM ecole.sejours;', [/^CHAMBRES$/m, /^\s+60000$/m]),
+  oracle('ch20-curieux', ORA, "strings /u01/app/oracle/exports/hotel.dmp | grep -c 'Anne Dupin'", [/^[1-9]\d*$/m]),
+  oracle('ch20-exo', ORA, `cat > /home/oracle/semaine.par <<'FIN'\ndirectory=hotel_exports\ndumpfile=semaine.dmp\nlogfile=semaine.log\ntables=clients,reservations\nquery=reservations:"WHERE arrivee >= DATE '2026-12-28'"\nFIN\nexpdp hotel/hotel parfile=/home/oracle/semaine.par`, [/^\. \. exported "HOTEL"\."RESERVATIONS"\s+\S+ KB\s+[1-7] rows$/m, /successfully completed/]),
 ];
