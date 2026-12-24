@@ -1,0 +1,1856 @@
+{
+  "version": 1,
+  "projectName": "IPsec de zero a heros - Les Moulins de Treval",
+  "exportedAt": "2026-12-24T10:01:16.259Z",
+  "devices": [
+    {
+      "id": "1798443000000-1",
+      "type": "router-cisco",
+      "name": "R-OUEST",
+      "x": 420,
+      "y": 80,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "GigabitEthernet0/0",
+          "mac": "02:00:00:00:00:01",
+          "ipAddress": "203.0.113.1",
+          "subnetMask": "255.255.255.252"
+        },
+        {
+          "name": "GigabitEthernet0/1",
+          "mac": "02:00:00:00:00:02",
+          "ipAddress": "203.0.113.21",
+          "subnetMask": "255.255.255.252"
+        },
+        {
+          "name": "GigabitEthernet0/2",
+          "mac": "02:00:00:00:00:03",
+          "ipAddress": "198.18.0.1",
+          "subnetMask": "255.255.255.0"
+        }
+      ],
+      "staticRoutes": [
+        {
+          "network": "203.0.113.4",
+          "mask": "255.255.255.252",
+          "nextHop": "198.18.0.3",
+          "metric": 0
+        },
+        {
+          "network": "203.0.113.8",
+          "mask": "255.255.255.252",
+          "nextHop": "198.18.0.3",
+          "metric": 0
+        },
+        {
+          "network": "203.0.113.12",
+          "mask": "255.255.255.252",
+          "nextHop": "198.18.0.2",
+          "metric": 0
+        },
+        {
+          "network": "203.0.113.16",
+          "mask": "255.255.255.252",
+          "nextHop": "198.18.0.2",
+          "metric": 0
+        }
+      ],
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 886 bytes\n!\n! Last configuration change at 07:30:00 UTC Mon Dec 28 2026 by console\n! NVRAM config last updated at 07:30:00 UTC Mon Dec 28 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-OUEST\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 203.0.113.1 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 203.0.113.21 255.255.255.252\n!\ninterface GigabitEthernet0/2\n ip address 198.18.0.1 255.255.255.0\n!\nip route 203.0.113.4 255.255.255.252 198.18.0.3\nip route 203.0.113.8 255.255.255.252 198.18.0.3\nip route 203.0.113.12 255.255.255.252 198.18.0.2\nip route 203.0.113.16 255.255.255.252 198.18.0.2\n!\nend",
+      "startupConfigText": "Building configuration...\n\nCurrent configuration : 815 bytes\n!\n! Last configuration change at 07:30:00 UTC Mon Dec 28 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-OUEST\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 203.0.113.1 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 203.0.113.21 255.255.255.252\n!\ninterface GigabitEthernet0/2\n ip address 198.18.0.1 255.255.255.0\n!\nip route 203.0.113.4 255.255.255.252 198.18.0.3\nip route 203.0.113.8 255.255.255.252 198.18.0.3\nip route 203.0.113.12 255.255.255.252 198.18.0.2\nip route 203.0.113.16 255.255.255.252 198.18.0.2\n!\nend"
+    },
+    {
+      "id": "1798443000000-2",
+      "type": "hub",
+      "name": "COEUR",
+      "x": 640,
+      "y": 80,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:04"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:05"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:06"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:07"
+        },
+        {
+          "name": "eth4",
+          "mac": "02:00:00:00:00:08"
+        },
+        {
+          "name": "eth5",
+          "mac": "02:00:00:00:00:09"
+        },
+        {
+          "name": "eth6",
+          "mac": "02:00:00:00:00:0a"
+        },
+        {
+          "name": "eth7",
+          "mac": "02:00:00:00:00:0b"
+        }
+      ]
+    },
+    {
+      "id": "1798443000000-3",
+      "type": "linux-pc",
+      "name": "ECOUTE",
+      "x": 640,
+      "y": 220,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:0c",
+          "ipAddress": "198.18.0.9",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:0d"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:0e"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:0f"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "ecoute",
+      "defaultGateway": "198.18.0.1",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "ecoute\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKiDynrkhPVcsr+aXk6lXU/fywLCuEC5oDjcry3u3XkRYr3cmQGL5hOffvMBGC4DjJE4+eLaikV101MHKdWQn9E= root@PC1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQSog8p65IT1XLK/ml5OpV1P38sCwrhA\nuaA43K8t7t15EWK93JkBi+YTn37zARguA4yROPni2opFddNTBynVkJ/RAAAAqA1WCxkNVg\nsZAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKiDynrkhPVcsr+a\nXk6lXU/fywLCuEC5oDjcry3u3XkRYr3cmQGL5hOffvMBGC4DjJE4+eLaikV101MHKdWQn9\nEAAAAhAKhURB3StAEmyN7LXGAhYHNgeKmTUJnEYUtOCwE3RPaeAAAACHJvb3RAUEMxAQID\nBAUGBw==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDzXWaGwsZYN2HpcHQitGYtgNJojwaj8mfvgcAmOaOCS root@PC1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACA811mhsLGWDdh6XB0IrRmLYDSaI8Go/Jn74HAJjmjgkgAAAJAtDNF7LQzR\newAAAAtzc2gtZWQyNTUxOQAAACA811mhsLGWDdh6XB0IrRmLYDSaI8Go/Jn74HAJjmjgkg\nAAAEBcYZg+iPPeQkH7LoN3N+2iWsP7rE61QZSCxIvbsSXz1TzXWaGwsZYN2HpcHQitGYtg\nNJojwaj8mfvgcAmOaOCSAAAACHJvb3RAUEMxAQIDBAU=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=361babf3-1402-6fd1-5d02-df633926e606 / ext4 relatime,errors=remount-ro 0 1\nUUID=371bad86-cd9e-ab67-74f3-d48b8d5b2993 /boot ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "59f6ec6a089b4249d4dc3c0281acfd73\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 292
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [198.18.0.9/24]\n      routes:\n        - to: default\n          via: 198.18.0.1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        }
+      ],
+      "removedPaths": [
+        "/var/log/journal/2d9eed4963bc9c05b31e5a1c3280f549"
+      ]
+    },
+    {
+      "id": "1798443000000-4",
+      "type": "router-cisco",
+      "name": "R-NORD",
+      "x": 860,
+      "y": 80,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "GigabitEthernet0/0",
+          "mac": "02:00:00:00:00:10",
+          "ipAddress": "203.0.113.5",
+          "subnetMask": "255.255.255.252"
+        },
+        {
+          "name": "GigabitEthernet0/1",
+          "mac": "02:00:00:00:00:11",
+          "ipAddress": "203.0.113.9",
+          "subnetMask": "255.255.255.252"
+        },
+        {
+          "name": "GigabitEthernet0/2",
+          "mac": "02:00:00:00:00:12",
+          "ipAddress": "198.18.0.3",
+          "subnetMask": "255.255.255.0"
+        }
+      ],
+      "staticRoutes": [
+        {
+          "network": "203.0.113.0",
+          "mask": "255.255.255.252",
+          "nextHop": "198.18.0.1",
+          "metric": 0
+        },
+        {
+          "network": "203.0.113.20",
+          "mask": "255.255.255.252",
+          "nextHop": "198.18.0.1",
+          "metric": 0
+        },
+        {
+          "network": "203.0.113.12",
+          "mask": "255.255.255.252",
+          "nextHop": "198.18.0.2",
+          "metric": 0
+        },
+        {
+          "network": "203.0.113.16",
+          "mask": "255.255.255.252",
+          "nextHop": "198.18.0.2",
+          "metric": 0
+        }
+      ],
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 885 bytes\n!\n! Last configuration change at 07:30:00 UTC Mon Dec 28 2026 by console\n! NVRAM config last updated at 07:30:00 UTC Mon Dec 28 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-NORD\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 203.0.113.5 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 203.0.113.9 255.255.255.252\n!\ninterface GigabitEthernet0/2\n ip address 198.18.0.3 255.255.255.0\n!\nip route 203.0.113.0 255.255.255.252 198.18.0.1\nip route 203.0.113.20 255.255.255.252 198.18.0.1\nip route 203.0.113.12 255.255.255.252 198.18.0.2\nip route 203.0.113.16 255.255.255.252 198.18.0.2\n!\nend",
+      "startupConfigText": "Building configuration...\n\nCurrent configuration : 814 bytes\n!\n! Last configuration change at 07:30:00 UTC Mon Dec 28 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-NORD\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 203.0.113.5 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 203.0.113.9 255.255.255.252\n!\ninterface GigabitEthernet0/2\n ip address 198.18.0.3 255.255.255.0\n!\nip route 203.0.113.0 255.255.255.252 198.18.0.1\nip route 203.0.113.20 255.255.255.252 198.18.0.1\nip route 203.0.113.12 255.255.255.252 198.18.0.2\nip route 203.0.113.16 255.255.255.252 198.18.0.2\n!\nend"
+    },
+    {
+      "id": "1798443000000-5",
+      "type": "router-cisco",
+      "name": "R-EST",
+      "x": 1060,
+      "y": 80,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "GigabitEthernet0/0",
+          "mac": "02:00:00:00:00:13",
+          "ipAddress": "203.0.113.13",
+          "subnetMask": "255.255.255.252"
+        },
+        {
+          "name": "GigabitEthernet0/1",
+          "mac": "02:00:00:00:00:14",
+          "ipAddress": "203.0.113.17",
+          "subnetMask": "255.255.255.252"
+        },
+        {
+          "name": "GigabitEthernet0/2",
+          "mac": "02:00:00:00:00:15",
+          "ipAddress": "198.18.0.2",
+          "subnetMask": "255.255.255.0"
+        }
+      ],
+      "staticRoutes": [
+        {
+          "network": "203.0.113.0",
+          "mask": "255.255.255.252",
+          "nextHop": "198.18.0.1",
+          "metric": 0
+        },
+        {
+          "network": "203.0.113.20",
+          "mask": "255.255.255.252",
+          "nextHop": "198.18.0.1",
+          "metric": 0
+        },
+        {
+          "network": "203.0.113.4",
+          "mask": "255.255.255.252",
+          "nextHop": "198.18.0.3",
+          "metric": 0
+        },
+        {
+          "network": "203.0.113.8",
+          "mask": "255.255.255.252",
+          "nextHop": "198.18.0.3",
+          "metric": 0
+        }
+      ],
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 884 bytes\n!\n! Last configuration change at 07:30:00 UTC Mon Dec 28 2026 by console\n! NVRAM config last updated at 07:30:00 UTC Mon Dec 28 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-EST\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 203.0.113.13 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 203.0.113.17 255.255.255.252\n!\ninterface GigabitEthernet0/2\n ip address 198.18.0.2 255.255.255.0\n!\nip route 203.0.113.0 255.255.255.252 198.18.0.1\nip route 203.0.113.20 255.255.255.252 198.18.0.1\nip route 203.0.113.4 255.255.255.252 198.18.0.3\nip route 203.0.113.8 255.255.255.252 198.18.0.3\n!\nend",
+      "startupConfigText": "Building configuration...\n\nCurrent configuration : 813 bytes\n!\n! Last configuration change at 07:30:00 UTC Mon Dec 28 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-EST\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 203.0.113.13 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 203.0.113.17 255.255.255.252\n!\ninterface GigabitEthernet0/2\n ip address 198.18.0.2 255.255.255.0\n!\nip route 203.0.113.0 255.255.255.252 198.18.0.1\nip route 203.0.113.20 255.255.255.252 198.18.0.1\nip route 203.0.113.4 255.255.255.252 198.18.0.3\nip route 203.0.113.8 255.255.255.252 198.18.0.3\n!\nend"
+    },
+    {
+      "id": "1798443000000-6",
+      "type": "firewall-fortinet",
+      "name": "FGT-TREVAL",
+      "x": 300,
+      "y": 240,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "port1",
+          "mac": "02:00:00:00:00:16",
+          "ipAddress": "192.168.1.99",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "port2",
+          "mac": "02:00:00:00:00:17"
+        },
+        {
+          "name": "port3",
+          "mac": "02:00:00:00:00:18"
+        },
+        {
+          "name": "port4",
+          "mac": "02:00:00:00:00:19"
+        },
+        {
+          "name": "port5",
+          "mac": "02:00:00:00:00:1a"
+        },
+        {
+          "name": "port6",
+          "mac": "02:00:00:00:00:1b"
+        },
+        {
+          "name": "port7",
+          "mac": "02:00:00:00:00:1c"
+        },
+        {
+          "name": "wan1",
+          "mac": "02:00:00:00:00:1d"
+        },
+        {
+          "name": "wan2",
+          "mac": "02:00:00:00:00:1e"
+        },
+        {
+          "name": "dmz",
+          "mac": "02:00:00:00:00:1f"
+        }
+      ],
+      "serialNumber": "FGVMEV0000278553"
+    },
+    {
+      "id": "1798443000000-7",
+      "type": "switch-generic",
+      "name": "SW-TREVAL",
+      "x": 300,
+      "y": 380,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:20"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:21"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:22"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:23"
+        },
+        {
+          "name": "eth4",
+          "mac": "02:00:00:00:00:24"
+        },
+        {
+          "name": "eth5",
+          "mac": "02:00:00:00:00:25"
+        },
+        {
+          "name": "eth6",
+          "mac": "02:00:00:00:00:26"
+        },
+        {
+          "name": "eth7",
+          "mac": "02:00:00:00:00:27"
+        },
+        {
+          "name": "eth8",
+          "mac": "02:00:00:00:00:28"
+        },
+        {
+          "name": "eth9",
+          "mac": "02:00:00:00:00:29"
+        },
+        {
+          "name": "eth10",
+          "mac": "02:00:00:00:00:2a"
+        },
+        {
+          "name": "eth11",
+          "mac": "02:00:00:00:00:2b"
+        },
+        {
+          "name": "eth12",
+          "mac": "02:00:00:00:00:2c"
+        },
+        {
+          "name": "eth13",
+          "mac": "02:00:00:00:00:2d"
+        },
+        {
+          "name": "eth14",
+          "mac": "02:00:00:00:00:2e"
+        },
+        {
+          "name": "eth15",
+          "mac": "02:00:00:00:00:2f"
+        },
+        {
+          "name": "eth16",
+          "mac": "02:00:00:00:00:30"
+        },
+        {
+          "name": "eth17",
+          "mac": "02:00:00:00:00:31"
+        },
+        {
+          "name": "eth18",
+          "mac": "02:00:00:00:00:32"
+        },
+        {
+          "name": "eth19",
+          "mac": "02:00:00:00:00:33"
+        },
+        {
+          "name": "eth20",
+          "mac": "02:00:00:00:00:34"
+        },
+        {
+          "name": "eth21",
+          "mac": "02:00:00:00:00:35"
+        },
+        {
+          "name": "eth22",
+          "mac": "02:00:00:00:00:36"
+        },
+        {
+          "name": "eth23",
+          "mac": "02:00:00:00:00:37"
+        }
+      ]
+    },
+    {
+      "id": "1798443000000-8",
+      "type": "windows-pc",
+      "name": "PC-DIRECTION",
+      "x": 200,
+      "y": 520,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:38",
+          "ipAddress": "10.10.0.10",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:39"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:3a"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:3b"
+        }
+      ],
+      "defaultGateway": "10.10.0.1",
+      "files": [
+        {
+          "path": "C:\\ProgramData\\ssh\\ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQQJZNaR8iV/qOM79iqZGXLMk8sMFUEx\nOkdrveguR2l6DtXkfkdgQTP1fXkTxbI6NTSDzXXkCfS+TJyJDjkdJb3+AAAAqPc8CWP3PA\nljAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAlk1pHyJX+o4zv2\nKpkZcsyTywwVQTE6R2u96C5HaXoO1eR+R2BBM/V9eRPFsjo1NIPNdeQJ9L5MnIkOOR0lvf\n4AAAAhAL4hfV7dNF+TYagdt8XTSLNX7QgVeOK6xpxHHgdxDGC1AAAACHJvb3RAUEMyAQID\nBAUGBw==\n-----END OPENSSH PRIVATE KEY-----\n"
+        },
+        {
+          "path": "C:\\ProgramData\\ssh\\ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAlk1pHyJX+o4zv2KpkZcsyTywwVQTE6R2u96C5HaXoO1eR+R2BBM/V9eRPFsjo1NIPNdeQJ9L5MnIkOOR0lvf4= system@PC2\n"
+        },
+        {
+          "path": "C:\\ProgramData\\ssh\\ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACAs+oaTuiXAgS+niFQ+JALWlMNwPdCjCku4z2SWw+XR/gAAAJB4VIh7eFSI\newAAAAtzc2gtZWQyNTUxOQAAACAs+oaTuiXAgS+niFQ+JALWlMNwPdCjCku4z2SWw+XR/g\nAAAECNWf0gmh6iu9785IL6P6+5Q5Dfe+bnsXhJ8aYvNFEdZyz6hpO6JcCBL6eIVD4kAtaU\nw3A90KMKS7jPZJbD5dH+AAAACHJvb3RAUEMyAQIDBAU=\n-----END OPENSSH PRIVATE KEY-----\n"
+        },
+        {
+          "path": "C:\\ProgramData\\ssh\\ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICz6hpO6JcCBL6eIVD4kAtaUw3A90KMKS7jPZJbD5dH+ system@PC2\n"
+        }
+      ],
+      "windowsDnsServers": [
+        {
+          "interface": "eth0",
+          "servers": [
+            "True"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "1798443000000-9",
+      "type": "linux-server",
+      "name": "SRV-ERP",
+      "x": 400,
+      "y": 520,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:3c",
+          "ipAddress": "10.10.0.20",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:3d"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:3e"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:3f"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "srv-erp",
+      "defaultGateway": "10.10.0.1",
+      "packageDatabase": true,
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "srv-erp\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBFp5MkzbErKiBn5o4cO7UiBmF3MC3+Ap7NNu2/quNtF1BXFFB+KLb0alUiGkE4opLQ5uhBP9U7vVwSP3TXD5Pq8= root@Server1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQRaeTJM2xKyogZ+aOHDu1IgZhdzAt/g\nKezTbtv6rjbRdQVxRQfii29GpVIhpBOKKS0OboQT/VO71cEj901w+T6vAAAAqG4nOpBuJz\nqQAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBFp5MkzbErKiBn5o\n4cO7UiBmF3MC3+Ap7NNu2/quNtF1BXFFB+KLb0alUiGkE4opLQ5uhBP9U7vVwSP3TXD5Pq\n8AAAAgb8mcFna5l5Y8Mea4GSJaNQdahZPq40theH6ISunuLwcAAAAMcm9vdEBTZXJ2ZXIx\nAQIDBA==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH7gTyzyiPr9xeqGsaDfkP8/RKVE39m3ooaCn3F0v9HR root@Server1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACB+4E8s8oj6/cXqhrGg35D/P0SlRN/Zt6KGgp9xdL/R0QAAAJDUeGsW1Hhr\nFgAAAAtzc2gtZWQyNTUxOQAAACB+4E8s8oj6/cXqhrGg35D/P0SlRN/Zt6KGgp9xdL/R0Q\nAAAECVbldh15R7HP4TujAZol7T+TcN2kMXPLrgYzNnxgobQn7gTyzyiPr9xeqGsaDfkP8/\nRKVE39m3ooaCn3F0v9HRAAAADHJvb3RAU2VydmVyMQE=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=3db8bdbd-ffa1-cca5-0fee-089e920ca5b9 / ext4 relatime,errors=remount-ro 0 1\nUUID=3ab8b904-cfc0-a977-f5c8-f25174905412 /boot ext4 defaults 0 2\nUUID=35b6728e-3b64-c823-cb27-3497109c3770 /u01 ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "622e0d9c2920a59daab5b19f50ecd50c\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 292
+        },
+        {
+          "path": "/etc/nginx/sites-available/site.conf",
+          "content": "server {\n    listen 80 default_server;\n    server_name _;\n    root /var/www/site;\n    index index.html;\n}\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [10.10.0.20/24]\n      routes:\n        - to: default\n          via: 10.10.0.1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/postfix/main.cf",
+          "content": "# See /usr/share/postfix/main.cf.dist for a commented, more complete version\n\n\n# Debian specific:  Specifying a file name will cause the first\n# line of that file to be used as the name.  The Debian default\n# is /etc/mailname.\n#myorigin = /etc/mailname\n\nsmtpd_banner = $myhostname ESMTP $mail_name (Ubuntu)\nbiff = no\n\n# appending .domain is the MUA's job.\nappend_dot_mydomain = no\n\n# Uncomment the next line to generate \"delayed mail\" warnings\n#delay_warning_time = 4h\n\nreadme_directory = no\n\n# See http://www.postfix.org/COMPATIBILITY_README.html -- default to 3.6 on\n# fresh installs.\ncompatibility_level = 3.6\n\n\n\nsmtpd_relay_restrictions = permit_mynetworks permit_sasl_authenticated defer_unauth_destination\nmyhostname = Server1\nalias_maps = hash:/etc/aliases\nalias_database = hash:/etc/aliases\nmydestination = $myhostname, Server1, localhost.localdomain, , localhost\nrelayhost = \nmynetworks = 127.0.0.0/8 [::ffff:127.0.0.0]/104 [::1]/128\nmailbox_size_limit = 0\nrecipient_delimiter = +\ninet_interfaces = all\ninet_protocols = all\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/lib/dpkg/status",
+          "content": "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",
+          "encoding": "deflate",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/www/site/index.html",
+          "content": "<html><body><h1>Moulins de Treval - commandes de farine</h1></body></html>\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        }
+      ],
+      "directories": [
+        {
+          "path": "/var/www/site",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        }
+      ],
+      "symlinks": [
+        {
+          "path": "/etc/systemd/system/multi-user.target.wants/nginx.service",
+          "target": "/lib/systemd/system/nginx.service",
+          "uid": 0,
+          "gid": 0
+        },
+        {
+          "path": "/etc/nginx/sites-enabled/site.conf",
+          "target": "/etc/nginx/sites-available/site.conf",
+          "uid": 0,
+          "gid": 0
+        }
+      ],
+      "removedPaths": [
+        "/etc/nginx/sites-enabled/default",
+        "/var/log/journal/216599235a8a8f3db3093d883b370df1"
+      ],
+      "linuxServices": [
+        {
+          "name": "nginx",
+          "enabled": "enabled",
+          "active": true
+        }
+      ]
+    },
+    {
+      "id": "1798443000000-a",
+      "type": "linux-server",
+      "name": "SRV-EXTRANET",
+      "x": 480,
+      "y": 240,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:40",
+          "ipAddress": "203.0.113.22",
+          "subnetMask": "255.255.255.252"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:41"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:42"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:43"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "srv-extranet",
+      "defaultGateway": "203.0.113.21",
+      "packageDatabase": true,
+      "files": [
+        {
+          "path": "/usr/lib/systemd/system/vsftpd.service",
+          "content": "[Unit]\nDescription=vsftpd FTP server\nAfter=network.target\n\n[Service]\nType=simple\nExecStart=/usr/sbin/vsftpd /etc/vsftpd.conf\nExecReload=/bin/kill -HUP $MAINPID\nRestart=on-failure\n\n[Install]\nWantedBy=multi-user.target\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/hostname",
+          "content": "srv-extranet\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBCjXHYyXX/nY6RxHJfdtaGx+UOtoMYzbXGD23KTjf5+Q8mxb6b0wAaqTV1xRgLVq7C2TVok0ky2GnRXnEdczvxQ= root@Server2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQQo1x2Ml1/52OkcRyX3bWhsflDraDGM\n21xg9tyk43+fkPJsW+m9MAGqk1dcUYC1auwtk1aJNJMthp0V5xHXM78UAAAAqHIWPYJyFj\n2CAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBCjXHYyXX/nY6RxH\nJfdtaGx+UOtoMYzbXGD23KTjf5+Q8mxb6b0wAaqTV1xRgLVq7C2TVok0ky2GnRXnEdczvx\nQAAAAgVxLIPE5IIIA18M/wAO9yxNqQAy8XpDymSh460q8S4NYAAAAMcm9vdEBTZXJ2ZXIy\nAQIDBA==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJHg2kw3iLl7c5YncpyDUjyitN7LFGK+7eewD8TkKgEJ root@Server2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACCR4NpMN4i5e3OWJ3Kcg1I8orTeyxRivu3nsA/E5CoBCQAAAJCbB1TImwdU\nyAAAAAtzc2gtZWQyNTUxOQAAACCR4NpMN4i5e3OWJ3Kcg1I8orTeyxRivu3nsA/E5CoBCQ\nAAAEBl7U/mDljBkzS0avph0LtvoLAnCKaKwtdYfUKrwiFh2pHg2kw3iLl7c5YncpyDUjyi\ntN7LFGK+7eewD8TkKgEJAAAADHJvb3RAU2VydmVyMgE=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/subuid",
+          "content": "alice:100000:65536\nbob:165536:65536\ncarl:231072:65536\ndave:296608:65536\nyannick:362144:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/subgid",
+          "content": "alice:100000:65536\nbob:165536:65536\ncarl:231072:65536\ndave:296608:65536\nyannick:362144:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/passwd",
+          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nbin:x:2:2:bin:/bin:/usr/sbin/nologin\nsys:x:3:3:sys:/dev:/usr/sbin/nologin\nsync:x:4:65534:sync:/bin:/bin/sync\ngames:x:5:60:games:/usr/games:/usr/sbin/nologin\nman:x:6:12:man:/var/cache/man:/usr/sbin/nologin\nlp:x:7:7:lp:/var/spool/lpd:/usr/sbin/nologin\nmail:x:8:8:mail:/var/mail:/usr/sbin/nologin\nnews:x:9:9:news:/var/spool/news:/usr/sbin/nologin\nuucp:x:10:10:uucp:/var/spool/uucp:/usr/sbin/nologin\nproxy:x:13:13:proxy:/bin:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nbackup:x:34:34:backup:/var/backups:/usr/sbin/nologin\nlist:x:38:38:Mailing List Manager:/var/list:/usr/sbin/nologin\nirc:x:39:39:ircd:/run/ircd:/usr/sbin/nologin\ngnats:x:41:41:Gnats Bug-Reporting System (admin):/var/lib/gnats:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nsystemd-network:x:100:102:systemd Network Management,,,:/run/systemd:/usr/sbin/nologin\nsystemd-resolve:x:101:103:systemd Resolver,,,:/run/systemd:/usr/sbin/nologin\nmessagebus:x:102:105::/nonexistent:/usr/sbin/nologin\nsystemd-timesync:x:103:106:systemd Time Synchronization,,,:/run/systemd:/usr/sbin/nologin\nsyslog:x:104:111::/home/syslog:/usr/sbin/nologin\n_apt:x:105:65534::/nonexistent:/usr/sbin/nologin\ntss:x:106:112:TPM software stack,,,:/var/lib/tpm:/bin/false\nuuidd:x:107:113::/run/uuidd:/usr/sbin/nologin\ntcpdump:x:108:114::/nonexistent:/usr/sbin/nologin\nsshd:x:109:65534::/run/sshd:/usr/sbin/nologin\npollinate:x:110:1::/var/cache/pollinate:/bin/false\nlandscape:x:111:116::/var/lib/landscape:/usr/sbin/nologin\nfwupd-refresh:x:999:999:Firmware update daemon:/var/lib/fwupd:/usr/sbin/nologin\n_chrony:x:112:120:Chrony daemon,,,:/var/lib/chrony:/usr/sbin/nologin\ndnsmasq:x:113:65534:dnsmasq,,,:/var/lib/misc:/usr/sbin/nologin\nfreerad:x:114:121::/etc/freeradius:/usr/sbin/nologin\ndhcpd:x:115:122::/var/run:/usr/sbin/nologin\n_lldpd:x:116:123::/run/lldpd:/usr/sbin/nologin\n_rpc:x:117:65534::/run/rpcbind:/usr/sbin/nologin\nstatd:x:118:65534::/var/lib/nfs:/usr/sbin/nologin\npostfix:x:119:124::/var/spool/postfix:/usr/sbin/nologin\nDebian-snmp:x:120:126::/var/lib/snmp:/bin/false\nalice:x:1000:1000::/home/alice:/bin/bash\nbob:x:1001:1001::/home/bob:/bin/bash\ncarl:x:1002:1002::/home/carl:/bin/bash\ndave:x:1003:1003::/home/dave:/bin/bash\nftp:x:121:127:ftp daemon,,,:/srv/ftp:/usr/sbin/nologin\nyannick:x:1004:1004::/home/yannick:/bin/bash\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/shadow",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20815:0:99999:7:::\ndaemon:*:20815:0:99999:7:::\nbin:*:20815:0:99999:7:::\nsys:*:20815:0:99999:7:::\nsync:*:20815:0:99999:7:::\ngames:*:20815:0:99999:7:::\nman:*:20815:0:99999:7:::\nlp:*:20815:0:99999:7:::\nmail:*:20815:0:99999:7:::\nnews:*:20815:0:99999:7:::\nuucp:*:20815:0:99999:7:::\nproxy:*:20815:0:99999:7:::\nwww-data:*:20815:0:99999:7:::\nbackup:*:20815:0:99999:7:::\nlist:*:20815:0:99999:7:::\nirc:*:20815:0:99999:7:::\ngnats:*:20815:0:99999:7:::\nnobody:*:20815:0:99999:7:::\nsystemd-network:*:20815:0:99999:7:::\nsystemd-resolve:*:20815:0:99999:7:::\nmessagebus:*:20815:0:99999:7:::\nsystemd-timesync:*:20815:0:99999:7:::\nsyslog:*:20815:0:99999:7:::\n_apt:*:20815:0:99999:7:::\ntss:*:20815:0:99999:7:::\nuuidd:*:20815:0:99999:7:::\ntcpdump:*:20815:0:99999:7:::\nsshd:*:20815:0:99999:7:::\npollinate:*:20815:0:99999:7:::\nlandscape:*:20815:0:99999:7:::\nfwupd-refresh:*:20815:0:99999:7:::\n_chrony:*:20815:0:99999:7:::\ndnsmasq:*:20815:0:99999:7:::\nfreerad:*:20815:0:99999:7:::\ndhcpd:*:20815:0:99999:7:::\n_lldpd:*:20815:0:99999:7:::\n_rpc:*:20815:0:99999:7:::\nstatd:*:20815:0:99999:7:::\npostfix:*:20815:0:99999:7:::\nDebian-snmp:*:20815:0:99999:7:::\nalice:$6$Ub2204alice00000$DwczG0Qyq9foKbpcEFcWJDuAHH0AOmfKwWwTGjqh4Ax.wPHO/sSb4YIMFP7bCAy2Avy7EDvMQ76FHR1SfWIA4.:20815:0:99999:7:::\nbob:$6$Ub2204bob0000000$uPz1b5hhvgoHmTSdWbtnZDMP7IaM5lId/jQXXwTHgjs059Yet6iSuu9.nC75DZNF.G5qqDN.Zm8GGnWmHJ0jS.:20815:0:99999:7:::\ncarl:$6$Ub2204carl000000$6IIKSsnONlXzlQUy7oMKW9w79kQjvDf45lXI/cXNc6FlDIZaQYKIZUKFg29sZ0wX6EAJtjbI7ROXFoNSb.Qri0:20815:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20815:0:99999:7:::\nftp:*:20815:0:99999:7:::\nyannick:$y$j9T$FsT5kz8zhSV3rrLtEsUem1$JSex2Oqwl5HBPFkwggkySnKBRSbWWdqs6dfHsHtgWD0:20815:0:99999:7:::\n",
+          "uid": 0,
+          "gid": 42,
+          "mode": 416
+        },
+        {
+          "path": "/etc/group",
+          "content": "root:x:0:\ndaemon:x:1:\nbin:x:2:\nsys:x:3:\nadm:x:4:syslog\ntty:x:5:\ndisk:x:6:\nlp:x:7:\nmail:x:8:\nnews:x:9:\nuucp:x:10:\nman:x:12:\nproxy:x:13:\nkmem:x:15:\ndialout:x:20:\nfax:x:21:\nvoice:x:22:\ncdrom:x:24:\nfloppy:x:25:\ntape:x:26:\nsudo:x:27:alice,bob,carl,dave\naudio:x:29:\ndip:x:30:\nwww-data:x:33:\nbackup:x:34:\noperator:x:37:\nlist:x:38:\nirc:x:39:\nsrc:x:40:\ngnats:x:41:\nshadow:x:42:freerad\nutmp:x:43:\nvideo:x:44:\nsasl:x:45:\nplugdev:x:46:\nstaff:x:50:\ngames:x:60:\nusers:x:100:\nnogroup:x:65534:\nsystemd-journal:x:101:\nsystemd-network:x:102:\nsystemd-resolve:x:103:\ncrontab:x:104:\nmessagebus:x:105:\nsystemd-timesync:x:106:\ninput:x:107:\nsgx:x:108:\nkvm:x:109:\nrender:x:110:\nsyslog:x:111:\ntss:x:112:\nuuidd:x:113:\ntcpdump:x:114:\n_ssh:x:115:\nlandscape:x:116:\nfwupd-refresh:x:999:\nadmin:x:117:\nnetdev:x:118:\nlxd:x:119:\n_chrony:x:120:\nfreerad:x:121:\ndhcpd:x:122:\n_lldpd:x:123:\npostfix:x:124:\npostdrop:x:125:\nDebian-snmp:x:126:\nalice:x:1000:\nbob:x:1001:\ncarl:x:1002:\ndave:x:1003:\nftp:x:127:\nyannick:x:1004:\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/gshadow",
+          "content": "root:*::\ndaemon:*::\nbin:*::\nsys:*::\nadm:*::syslog\ntty:*::\ndisk:*::\nlp:*::\nmail:*::\nnews:*::\nuucp:*::\nman:*::\nproxy:*::\nkmem:*::\ndialout:*::\nfax:*::\nvoice:*::\ncdrom:*::\nfloppy:*::\ntape:*::\nsudo:*::alice,bob,carl,dave\naudio:*::\ndip:*::\nwww-data:*::\nbackup:*::\noperator:*::\nlist:*::\nirc:*::\nsrc:*::\ngnats:*::\nshadow:*::freerad\nutmp:*::\nvideo:*::\nsasl:*::\nplugdev:*::\nstaff:*::\ngames:*::\nusers:*::\nnogroup:*::\nsystemd-journal:!::\nsystemd-network:!::\nsystemd-resolve:!::\ncrontab:!::\nmessagebus:!::\nsystemd-timesync:!::\ninput:!::\nsgx:!::\nkvm:!::\nrender:!::\nsyslog:!::\ntss:!::\nuuidd:!::\ntcpdump:!::\n_ssh:!::\nlandscape:!::\nfwupd-refresh:!::\nadmin:!::\nnetdev:!::\nlxd:!::\n_chrony:!::\nfreerad:!::\ndhcpd:!::\n_lldpd:!::\npostfix:!::\npostdrop:!::\nDebian-snmp:!::\nalice:!::\nbob:!::\ncarl:!::\ndave:!::\nftp:!::\nyannick:!::\n",
+          "uid": 0,
+          "gid": 42,
+          "mode": 416
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=8f8ad5e2-0728-23db-64bc-fd6afb174273 / ext4 relatime,errors=remount-ro 0 1\nUUID=8e8ad44f-4c54-e565-4126-faebae2fa35b /boot ext4 defaults 0 2\nUUID=978d2111-5065-04e5-3383-4529c35b2854 /u01 ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/passwd-",
+          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nbin:x:2:2:bin:/bin:/usr/sbin/nologin\nsys:x:3:3:sys:/dev:/usr/sbin/nologin\nsync:x:4:65534:sync:/bin:/bin/sync\ngames:x:5:60:games:/usr/games:/usr/sbin/nologin\nman:x:6:12:man:/var/cache/man:/usr/sbin/nologin\nlp:x:7:7:lp:/var/spool/lpd:/usr/sbin/nologin\nmail:x:8:8:mail:/var/mail:/usr/sbin/nologin\nnews:x:9:9:news:/var/spool/news:/usr/sbin/nologin\nuucp:x:10:10:uucp:/var/spool/uucp:/usr/sbin/nologin\nproxy:x:13:13:proxy:/bin:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nbackup:x:34:34:backup:/var/backups:/usr/sbin/nologin\nlist:x:38:38:Mailing List Manager:/var/list:/usr/sbin/nologin\nirc:x:39:39:ircd:/run/ircd:/usr/sbin/nologin\ngnats:x:41:41:Gnats Bug-Reporting System (admin):/var/lib/gnats:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nsystemd-network:x:100:102:systemd Network Management,,,:/run/systemd:/usr/sbin/nologin\nsystemd-resolve:x:101:103:systemd Resolver,,,:/run/systemd:/usr/sbin/nologin\nmessagebus:x:102:105::/nonexistent:/usr/sbin/nologin\nsystemd-timesync:x:103:106:systemd Time Synchronization,,,:/run/systemd:/usr/sbin/nologin\nsyslog:x:104:111::/home/syslog:/usr/sbin/nologin\n_apt:x:105:65534::/nonexistent:/usr/sbin/nologin\ntss:x:106:112:TPM software stack,,,:/var/lib/tpm:/bin/false\nuuidd:x:107:113::/run/uuidd:/usr/sbin/nologin\ntcpdump:x:108:114::/nonexistent:/usr/sbin/nologin\nsshd:x:109:65534::/run/sshd:/usr/sbin/nologin\npollinate:x:110:1::/var/cache/pollinate:/bin/false\nlandscape:x:111:116::/var/lib/landscape:/usr/sbin/nologin\nfwupd-refresh:x:999:999:Firmware update daemon:/var/lib/fwupd:/usr/sbin/nologin\n_chrony:x:112:120:Chrony daemon,,,:/var/lib/chrony:/usr/sbin/nologin\ndnsmasq:x:113:65534:dnsmasq,,,:/var/lib/misc:/usr/sbin/nologin\nfreerad:x:114:121::/etc/freeradius:/usr/sbin/nologin\ndhcpd:x:115:122::/var/run:/usr/sbin/nologin\n_lldpd:x:116:123::/run/lldpd:/usr/sbin/nologin\n_rpc:x:117:65534::/run/rpcbind:/usr/sbin/nologin\nstatd:x:118:65534::/var/lib/nfs:/usr/sbin/nologin\npostfix:x:119:124::/var/spool/postfix:/usr/sbin/nologin\nDebian-snmp:x:120:126::/var/lib/snmp:/bin/false\nalice:x:1000:1000::/home/alice:/bin/bash\nbob:x:1001:1001::/home/bob:/bin/bash\ncarl:x:1002:1002::/home/carl:/bin/bash\ndave:x:1003:1003::/home/dave:/bin/bash\nftp:x:121:127:ftp daemon,,,:/srv/ftp:/usr/sbin/nologin\nyannick:x:1004:1004::/home/yannick:/bin/bash\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/group-",
+          "content": "root:x:0:\ndaemon:x:1:\nbin:x:2:\nsys:x:3:\nadm:x:4:syslog\ntty:x:5:\ndisk:x:6:\nlp:x:7:\nmail:x:8:\nnews:x:9:\nuucp:x:10:\nman:x:12:\nproxy:x:13:\nkmem:x:15:\ndialout:x:20:\nfax:x:21:\nvoice:x:22:\ncdrom:x:24:\nfloppy:x:25:\ntape:x:26:\nsudo:x:27:alice,bob,carl,dave\naudio:x:29:\ndip:x:30:\nwww-data:x:33:\nbackup:x:34:\noperator:x:37:\nlist:x:38:\nirc:x:39:\nsrc:x:40:\ngnats:x:41:\nshadow:x:42:freerad\nutmp:x:43:\nvideo:x:44:\nsasl:x:45:\nplugdev:x:46:\nstaff:x:50:\ngames:x:60:\nusers:x:100:\nnogroup:x:65534:\nsystemd-journal:x:101:\nsystemd-network:x:102:\nsystemd-resolve:x:103:\ncrontab:x:104:\nmessagebus:x:105:\nsystemd-timesync:x:106:\ninput:x:107:\nsgx:x:108:\nkvm:x:109:\nrender:x:110:\nsyslog:x:111:\ntss:x:112:\nuuidd:x:113:\ntcpdump:x:114:\n_ssh:x:115:\nlandscape:x:116:\nfwupd-refresh:x:999:\nadmin:x:117:\nnetdev:x:118:\nlxd:x:119:\n_chrony:x:120:\nfreerad:x:121:\ndhcpd:x:122:\n_lldpd:x:123:\npostfix:x:124:\npostdrop:x:125:\nDebian-snmp:x:126:\nalice:x:1000:\nbob:x:1001:\ncarl:x:1002:\ndave:x:1003:\nftp:x:127:\nyannick:x:1004:\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/gshadow-",
+          "content": "root:*::\ndaemon:*::\nbin:*::\nsys:*::\nadm:*::syslog\ntty:*::\ndisk:*::\nlp:*::\nmail:*::\nnews:*::\nuucp:*::\nman:*::\nproxy:*::\nkmem:*::\ndialout:*::\nfax:*::\nvoice:*::\ncdrom:*::\nfloppy:*::\ntape:*::\nsudo:*::alice,bob,carl,dave\naudio:*::\ndip:*::\nwww-data:*::\nbackup:*::\noperator:*::\nlist:*::\nirc:*::\nsrc:*::\ngnats:*::\nshadow:*::freerad\nutmp:*::\nvideo:*::\nsasl:*::\nplugdev:*::\nstaff:*::\ngames:*::\nusers:*::\nnogroup:*::\nsystemd-journal:!::\nsystemd-network:!::\nsystemd-resolve:!::\ncrontab:!::\nmessagebus:!::\nsystemd-timesync:!::\ninput:!::\nsgx:!::\nkvm:!::\nrender:!::\nsyslog:!::\ntss:!::\nuuidd:!::\ntcpdump:!::\n_ssh:!::\nlandscape:!::\nfwupd-refresh:!::\nadmin:!::\nnetdev:!::\nlxd:!::\n_chrony:!::\nfreerad:!::\ndhcpd:!::\n_lldpd:!::\npostfix:!::\npostdrop:!::\nDebian-snmp:!::\nalice:!::\nbob:!::\ncarl:!::\ndave:!::\nftp:!::\nyannick:!::\n",
+          "uid": 0,
+          "gid": 42,
+          "mode": 416
+        },
+        {
+          "path": "/etc/shadow-",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20815:0:99999:7:::\ndaemon:*:20815:0:99999:7:::\nbin:*:20815:0:99999:7:::\nsys:*:20815:0:99999:7:::\nsync:*:20815:0:99999:7:::\ngames:*:20815:0:99999:7:::\nman:*:20815:0:99999:7:::\nlp:*:20815:0:99999:7:::\nmail:*:20815:0:99999:7:::\nnews:*:20815:0:99999:7:::\nuucp:*:20815:0:99999:7:::\nproxy:*:20815:0:99999:7:::\nwww-data:*:20815:0:99999:7:::\nbackup:*:20815:0:99999:7:::\nlist:*:20815:0:99999:7:::\nirc:*:20815:0:99999:7:::\ngnats:*:20815:0:99999:7:::\nnobody:*:20815:0:99999:7:::\nsystemd-network:*:20815:0:99999:7:::\nsystemd-resolve:*:20815:0:99999:7:::\nmessagebus:*:20815:0:99999:7:::\nsystemd-timesync:*:20815:0:99999:7:::\nsyslog:*:20815:0:99999:7:::\n_apt:*:20815:0:99999:7:::\ntss:*:20815:0:99999:7:::\nuuidd:*:20815:0:99999:7:::\ntcpdump:*:20815:0:99999:7:::\nsshd:*:20815:0:99999:7:::\npollinate:*:20815:0:99999:7:::\nlandscape:*:20815:0:99999:7:::\nfwupd-refresh:*:20815:0:99999:7:::\n_chrony:*:20815:0:99999:7:::\ndnsmasq:*:20815:0:99999:7:::\nfreerad:*:20815:0:99999:7:::\ndhcpd:*:20815:0:99999:7:::\n_lldpd:*:20815:0:99999:7:::\n_rpc:*:20815:0:99999:7:::\nstatd:*:20815:0:99999:7:::\npostfix:*:20815:0:99999:7:::\nDebian-snmp:*:20815:0:99999:7:::\nalice:$6$Ub2204alice00000$DwczG0Qyq9foKbpcEFcWJDuAHH0AOmfKwWwTGjqh4Ax.wPHO/sSb4YIMFP7bCAy2Avy7EDvMQ76FHR1SfWIA4.:20815:0:99999:7:::\nbob:$6$Ub2204bob0000000$uPz1b5hhvgoHmTSdWbtnZDMP7IaM5lId/jQXXwTHgjs059Yet6iSuu9.nC75DZNF.G5qqDN.Zm8GGnWmHJ0jS.:20815:0:99999:7:::\ncarl:$6$Ub2204carl000000$6IIKSsnONlXzlQUy7oMKW9w79kQjvDf45lXI/cXNc6FlDIZaQYKIZUKFg29sZ0wX6EAJtjbI7ROXFoNSb.Qri0:20815:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20815:0:99999:7:::\nftp:*:20815:0:99999:7:::\nyannick:!:20815:0:99999:7:::\n",
+          "uid": 0,
+          "gid": 42,
+          "mode": 416
+        },
+        {
+          "path": "/etc/subuid-",
+          "content": "alice:100000:65536\nbob:165536:65536\ncarl:231072:65536\ndave:296608:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/subgid-",
+          "content": "alice:100000:65536\nbob:165536:65536\ncarl:231072:65536\ndave:296608:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "652e12553b2815658e9b84f655c15e13\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 292
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [203.0.113.22/30]\n      routes:\n        - to: default\n          via: 203.0.113.21\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/postfix/main.cf",
+          "content": "# See /usr/share/postfix/main.cf.dist for a commented, more complete version\n\n\n# Debian specific:  Specifying a file name will cause the first\n# line of that file to be used as the name.  The Debian default\n# is /etc/mailname.\n#myorigin = /etc/mailname\n\nsmtpd_banner = $myhostname ESMTP $mail_name (Ubuntu)\nbiff = no\n\n# appending .domain is the MUA's job.\nappend_dot_mydomain = no\n\n# Uncomment the next line to generate \"delayed mail\" warnings\n#delay_warning_time = 4h\n\nreadme_directory = no\n\n# See http://www.postfix.org/COMPATIBILITY_README.html -- default to 3.6 on\n# fresh installs.\ncompatibility_level = 3.6\n\n\n\nsmtpd_relay_restrictions = permit_mynetworks permit_sasl_authenticated defer_unauth_destination\nmyhostname = Server2\nalias_maps = hash:/etc/aliases\nalias_database = hash:/etc/aliases\nmydestination = $myhostname, Server2, localhost.localdomain, , localhost\nrelayhost = \nmynetworks = 127.0.0.0/8 [::ffff:127.0.0.0]/104 [::1]/128\nmailbox_size_limit = 0\nrecipient_delimiter = +\ninet_interfaces = all\ninet_protocols = all\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/vsftpd.conf",
+          "content": "# Example config file /etc/vsftpd.conf\n#\n# The default compiled in settings are fairly paranoid. This sample file\n# loosens things up a bit, to make the ftp daemon more usable.\n# Please see vsftpd.conf.5 for all compiled in defaults.\n#\n# READ THIS: This example file is NOT an exhaustive list of vsftpd options.\n# Please read the vsftpd.conf.5 manual page to get a full idea of vsftpd's\n# capabilities.\n#\n#\n# Run standalone?  vsftpd can run either from an inetd or as a standalone\n# daemon started from an initscript.\nlisten=NO\n#\n# This directive enables listening on IPv6 sockets. By default, listening\n# on the IPv6 \"any\" address (::) will accept connections from both IPv6\n# and IPv4 clients. It is not necessary to listen on *both* IPv4 and IPv6\n# sockets. If you want that (perhaps because you want to listen on specific\n# addresses) then you must run two copies of vsftpd with two configuration\n# files.\nlisten_ipv6=YES\n#\n# Allow anonymous FTP? (Disabled by default).\nanonymous_enable=NO\n#\n# Uncomment this to allow local users to log in.\nlocal_enable=YES\n#\n# Uncomment this to enable any form of FTP write command.\nwrite_enable=YES\n#\n# Default umask for local users is 077. You may wish to change this to 022,\n# if your users expect that (022 is used by most other ftpd's)\n#local_umask=022\n#\n# Uncomment this to allow the anonymous FTP user to upload files. This only\n# has an effect if the above global write enable is activated. Also, you will\n# obviously need to create a directory writable by the FTP user.\n#anon_upload_enable=YES\n#\n# Uncomment this if you want the anonymous FTP user to be able to create\n# new directories.\n#anon_mkdir_write_enable=YES\n#\n# Activate directory messages - messages given to remote users when they\n# go into a certain directory.\ndirmessage_enable=YES\n#\n# If enabled, vsftpd will display directory listings with the time\n# in  your  local  time  zone.  The default is to display GMT. The\n# times returned by the MDTM FTP command are also affected by this\n# option.\nuse_localtime=YES\n#\n# Activate logging of uploads/downloads.\nxferlog_enable=YES\n#\n# Make sure PORT transfer connections originate from port 20 (ftp-data).\nconnect_from_port_20=YES\n#\n# If you want, you can arrange for uploaded anonymous files to be owned by\n# a different user. Note! Using \"root\" for uploaded files is not\n# recommended!\n#chown_uploads=YES\n#chown_username=whoever\n#\n# You may override where the log file goes if you like. The default is shown\n# below.\n#xferlog_file=/var/log/vsftpd.log\n#\n# If you want, you can have your log file in standard ftpd xferlog format.\n# Note that the default log file location is /var/log/xferlog in this case.\n#xferlog_std_format=YES\n#\n# You may change the default value for timing out an idle session.\n#idle_session_timeout=600\n#\n# You may change the default value for timing out a data connection.\n#data_connection_timeout=120\n#\n# It is recommended that you define on your system a unique user which the\n# ftp server can use as a totally isolated and unprivileged user.\n#nopriv_user=ftpsecure\n#\n# Enable this and the server will recognise asynchronous ABOR requests. Not\n# recommended for security (the code is non-trivial). Not enabling it,\n# however, may confuse older FTP clients.\n#async_abor_enable=YES\n#\n# By default the server will pretend to allow ASCII mode but in fact ignore\n# the request. Turn on the below options to have the server actually do ASCII\n# mangling on files when in ASCII mode.\n# Beware that on some FTP servers, ASCII support allows a denial of service\n# attack (DoS) via the command \"SIZE /big/file\" in ASCII mode. vsftpd\n# predicted this attack and has always been safe, reporting the size of the\n# raw file.\n# ASCII mangling is a horrible feature of the protocol.\n#ascii_upload_enable=YES\n#ascii_download_enable=YES\n#\n# You may fully customise the login banner string:\n#ftpd_banner=Welcome to blah FTP service.\n#\n# You may specify a file of disallowed anonymous e-mail addresses. Apparently\n# useful for combatting certain DoS attacks.\n#deny_email_enable=YES\n# (default follows)\n#banned_email_file=/etc/vsftpd.banned_emails\n#\n# You may restrict local users to their home directories.  See the FAQ for\n# the possible risks in this before using chroot_local_user or\n# chroot_list_enable below.\n#chroot_local_user=YES\n#\n# You may specify an explicit list of local users to chroot() to their home\n# directory. If chroot_local_user is YES, then this list becomes a list of\n# users to NOT chroot().\n# (Warning! chroot'ing can be very dangerous. If using chroot, make sure that\n# the user does not have write access to the top level directory within the\n# chroot)\n#chroot_local_user=YES\n#chroot_list_enable=YES\n# (default follows)\n#chroot_list_file=/etc/vsftpd.chroot_list\n#\n# You may activate the \"-R\" option to the builtin ls. This is disabled by\n# default to avoid remote users being able to cause excessive I/O on large\n# sites. However, some broken FTP clients such as \"ncftp\" and \"mirror\" assume\n# the presence of the \"-R\" option, so there is a strong case for enabling it.\n#ls_recurse_enable=YES\n#\n# Customization\n#\n# Some of vsftpd's settings don't fit the filesystem layout by\n# default.\n#\n# This option should be the name of a directory which is empty.  Also, the\n# directory should not be writable by the ftp user. This directory is used\n# as a secure chroot() jail at times vsftpd does not require filesystem\n# access.\nsecure_chroot_dir=/var/run/vsftpd/empty\n#\n# This string is the name of the PAM service vsftpd will use.\npam_service_name=vsftpd\n#\n# This option specifies the location of the RSA certificate to use for SSL\n# encrypted connections.\nrsa_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem\nrsa_private_key_file=/etc/ssl/private/ssl-cert-snakeoil.key\nssl_enable=NO\n\n#\n# Uncomment this to indicate that vsftpd use a utf8 filesystem.\n#utf8_filesystem=YES\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/home/yannick/.bash_logout",
+          "content": "# ~/.bash_logout: executed by bash(1) when login shell exits.\n\n# when leaving the console clear the screen to increase privacy\n\nif [ \"$SHLVL\" = 1 ]; then\n    [ -x /usr/bin/clear_console ] && /usr/bin/clear_console -q\nfi\n",
+          "uid": 1004,
+          "gid": 1004,
+          "mode": 420
+        },
+        {
+          "path": "/home/yannick/.bashrc",
+          "content": "# ~/.bashrc: executed by bash(1) for non-login shells.\n# see /usr/share/doc/bash/examples/startup-files (in the package bash-doc)\n# for examples\n\n# If not running interactively, don't do anything\ncase $- in\n    *i*) ;;\n      *) return;;\nesac\n\n# don't put duplicate lines or lines starting with space in the history.\n# See bash(1) for more options\nHISTCONTROL=ignoreboth\n\n# append to the history file, don't overwrite it\nshopt -s histappend\n\n# for setting history length see HISTSIZE and HISTFILESIZE in bash(1)\nHISTSIZE=1000\nHISTFILESIZE=2000\n\n# check the window size after each command and, if necessary,\n# update the values of LINES and COLUMNS.\nshopt -s checkwinsize\n\n# If set, the pattern \"**\" used in a pathname expansion context will\n# match all files and zero or more directories and subdirectories.\n#shopt -s globstar\n\n# make less more friendly for non-text input files, see lesspipe(1)\n[ -x /usr/bin/lesspipe ] && eval \"$(SHELL=/bin/sh lesspipe)\"\n\n# set variable identifying the chroot you work in (used in the prompt below)\nif [ -z \"${debian_chroot:-}\" ] && [ -r /etc/debian_chroot ]; then\n    debian_chroot=$(cat /etc/debian_chroot)\nfi\n\n# set a fancy prompt (non-color, unless we know we \"want\" color)\ncase \"$TERM\" in\n    xterm-color|*-256color) color_prompt=yes;;\nesac\n\n# uncomment for a colored prompt, if the terminal has the capability; turned\n# off by default to not distract the user: the focus in a terminal window\n# should be on the output of commands, not on the prompt\n#force_color_prompt=yes\n\nif [ -n \"$force_color_prompt\" ]; then\n    if [ -x /usr/bin/tput ] && tput setaf 1 >&/dev/null; then\n\t# We have color support; assume it's compliant with Ecma-48\n\t# (ISO/IEC-6429). (Lack of such support is extremely rare, and such\n\t# a case would tend to support setf rather than setaf.)\n\tcolor_prompt=yes\n    else\n\tcolor_prompt=\n    fi\nfi\n\nif [ \"$color_prompt\" = yes ]; then\n    PS1='${debian_chroot:+($debian_chroot)}\\[\\033[01;32m\\]\\u@\\h\\[\\033[00m\\]:\\[\\033[01;34m\\]\\w\\[\\033[00m\\]\\$ '\nelse\n    PS1='${debian_chroot:+($debian_chroot)}\\u@\\h:\\w\\$ '\nfi\nunset color_prompt force_color_prompt\n\n# If this is an xterm set the title to user@host:dir\ncase \"$TERM\" in\nxterm*|rxvt*)\n    PS1=\"\\[\\e]0;${debian_chroot:+($debian_chroot)}\\u@\\h: \\w\\a\\]$PS1\"\n    ;;\n*)\n    ;;\nesac\n\n# enable color support of ls and also add handy aliases\nif [ -x /usr/bin/dircolors ]; then\n    test -r ~/.dircolors && eval \"$(dircolors -b ~/.dircolors)\" || eval \"$(dircolors -b)\"\n    alias ls='ls --color=auto'\n    #alias dir='dir --color=auto'\n    #alias vdir='vdir --color=auto'\n\n    alias grep='grep --color=auto'\n    alias fgrep='fgrep --color=auto'\n    alias egrep='egrep --color=auto'\nfi\n\n# colored GCC warnings and errors\n#export GCC_COLORS='error=01;31:warning=01;35:note=01;36:caret=01;32:locus=01:quote=01'\n\n# some more ls aliases\nalias ll='ls -alF'\nalias la='ls -A'\nalias l='ls -CF'\n\n# Add an \"alert\" alias for long running commands.  Use like so:\n#   sleep 10; alert\nalias alert='notify-send --urgency=low -i \"$([ $? = 0 ] && echo terminal || echo error)\" \"$(history|tail -n1|sed -e '\\''s/^\\s*[0-9]\\+\\s*//;s/[;&|]\\s*alert$//'\\'')\"'\n\n# Alias definitions.\n# You may want to put all your additions into a separate file like\n# ~/.bash_aliases, instead of adding them here directly.\n# See /usr/share/doc/bash-doc/examples in the bash-doc package.\n\nif [ -f ~/.bash_aliases ]; then\n    . ~/.bash_aliases\nfi\n\n# enable programmable completion features (you don't need to enable\n# this, if it's already enabled in /etc/bash.bashrc and /etc/profile\n# sources /etc/bash.bashrc).\nif ! shopt -oq posix; then\n  if [ -f /usr/share/bash-completion/bash_completion ]; then\n    . /usr/share/bash-completion/bash_completion\n  elif [ -f /etc/bash_completion ]; then\n    . /etc/bash_completion\n  fi\nfi\n",
+          "uid": 1004,
+          "gid": 1004,
+          "mode": 420
+        },
+        {
+          "path": "/home/yannick/.profile",
+          "content": "# ~/.profile: executed by the command interpreter for login shells.\n# This file is not read by bash(1), if ~/.bash_profile or ~/.bash_login\n# exists.\n# see /usr/share/doc/bash/examples/startup-files for examples.\n# the files are located in the bash-doc package.\n\n# the default umask is set in /etc/profile; for setting the umask\n# for ssh logins, install and configure the libpam-umask package.\n#umask 022\n\n# if running bash\nif [ -n \"$BASH_VERSION\" ]; then\n    # include .bashrc if it exists\n    if [ -f \"$HOME/.bashrc\" ]; then\n\t. \"$HOME/.bashrc\"\n    fi\nfi\n\n# set PATH so it includes user's private bin if it exists\nif [ -d \"$HOME/bin\" ] ; then\n    PATH=\"$HOME/bin:$PATH\"\nfi\n\n# set PATH so it includes user's private bin if it exists\nif [ -d \"$HOME/.local/bin\" ] ; then\n    PATH=\"$HOME/.local/bin:$PATH\"\nfi\n",
+          "uid": 1004,
+          "gid": 1004,
+          "mode": 420
+        },
+        {
+          "path": "/home/yannick/recette-farine-de-treval.txt",
+          "content": "FARINE DE TREVAL - recette de 1902 - CONFIDENTIEL\nFroment tendre de Kermaric ........ 70 %\nPetit epeautre d'Ancelin .......... 22 %\nSeigle de Brezac ..................  8 %\nLe secret : torrefier le seigle 12 minutes a 160 degres.\n",
+          "uid": 1004,
+          "gid": 1004,
+          "mode": 384
+        },
+        {
+          "path": "/var/lib/update-notifier/dpkg-run-stamp",
+          "content": "",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/lib/dpkg/info/vsftpd.list",
+          "content": "/.\n/etc\n/etc/ftpusers\n/etc/pam.d\n/etc/pam.d/vsftpd\n/etc/vsftpd.conf\n/usr\n/usr/sbin\n/usr/sbin/vsftpd\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/lib/dpkg/info/vsftpd.md5sums",
+          "content": "3e2b31c72181b87149ff995e7202c0e3  usr/sbin/vsftpd\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/lib/dpkg/info/vsftpd.conffiles",
+          "content": "/etc/ftpusers\n/etc/pam.d/vsftpd\n/etc/vsftpd.conf\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/lib/dpkg/status",
+          "content": "eNoLSEzOTkxPtVJITM7hCi5JLCkttlLIzCsuSczJUcjPhjFTU7gCijLzizJLKq0U8gtKMvPzEoHqU5NBLCuF0pLMnGIuT5ha3eDMKqCRRgYGXL6JmXklQJxaZKUQmlSaV1Kq4JJalpqTX5BaVKxgUwoW0k0BCemmZBYnlxYXO+RkFpcU60Gk9JLzc+24HIuSMzJLgLaVFoGcmptiZsLlW5pTkqkLkrFSSMsvSs1Mz+MKAxoKdpCRnrGeoa4hl0tqQWpeCtBLOZlJQB8aKmjYwuQ0dUCCyWYKGnZgMRNNoOri5KJMsO9AAZKcWlyskJyfV1KUnwNUW1yioAv2aWZJZmoxl0d+bmoBOOgySkoKiq309YsTyxLz8hIz9PLy89LzSvXyi9L1C4rys4DuLtYH2q7P5V+UmZ4JDDld5GBxL80EBlqugld+WWqRgk06hOuQkpqUmZgHMsSOiwsRTSkppcWpRcRGVWZuQX5RSWJeCSKuElNyM/Mw4srMwII2cZWTgz+mgHFhaAHRb4qIroLE4uLyFB0FYCAAIyANHEcGeqaaCjUwIV0jPQO0CEtJUUjMS1EoSs0FhqQCKJiKwQLpRfmlBcXYA98FHMoKjpBgRfEvNKgdCiBhX6yHI0byEpOL8vPIzzzYI8TSkoZ5Bzmf6BobQpQbIYIf4lNwrgbmkuIk3aTE4lRwJBjrGegaGmDJO87AOEnLzEkttuJS0E8tSdaHhktJYpJCqoGRUZKZqaGxeZqlgaWRsWlSkqmFqaWhmal5krFJmglqPIJ06eZkZqcqADNPelFirkJJRmKJQkp+arFCXn6JQnq+QlKlQklmbipaHgRlwfzSouRUYCJLT9XLSy1Byn4Q1+DIgtBUEOio4A5KKwo2sDh3KEzEFe1AJRmpRuRHe3lqEkakmxob0SfWTfRMjXSh8Q4Kfmi8Qz2lm5SZBykpUdQBYx2mICWxJBG/CnDiwa4ElqB0FHKBkahbXFoAKqR0FIAezLFKzKsEsoryk4E5NqAoVRfutsy8zBLd4sriktRc3YzUHHBogJKfoZ6pSR229AdxCIwGBguwHDFPSzQwMk4xSUyzNE9OsUg0SE0zSLVIMU8ySzMzTjY2RNObmldWlgi0x8TMxCQp0cLc3CTZEpiOzYzTjA0s04wTjVINzcySLczQtOXmpxTrAiuDzJzEpJxUYNEPqknigfFSkFiil5OfCCynjFMtjSwszFMszMwNDJKMDRKNLcwsU4BuSTY0tUwxJ2BgTmZiMcQgoJOMjIBuMjBKTjVMMQJ6yyA52cLc2MgoxSItLSmRgEGlJRnxwKjITIaYZpqamgzOnUCPJaZapqWBBMwMjFJTgGYbm5sQNi0P6M2iVIhpyWYmRgapKeYmSQYGlqZpFiYGFolJQJ8bGqYkmVgaEPIk2DRQlEJMS01OSU1NTLJITktNNkm0TEkxSDYwM000STGzNLHAjDosplUhuc3SIBEYQKbmZqamSckplhZJ5kkG5hZmJubGZolJlqZE+LQqHlyvIByYBAx8o1QLI2Njs2RzoyQjgxQzYPyaG6ammZunmCSnEmNkRn4xNIWYJFkYmhmlGqcaJ5paAIM/2QgIUo0SU4xNjZJSLI2JMQ1UfUFMM7M0NDVIszACJmRLy1QDQ2NTUwuDFIvkZEOz1ERgqBI0LT8zLyW1AupRyzTLFGMzkzTDJFB+SDYxTTJLSTI2NTa0MEhMNDTFb1hyeibEGGOjRMNkEwtgBjSyTEtNMjE0TbY0MTMwNrcwN7JIsTDCb0xKalpOYgk06BOBbjAxSAEGuJGpqRkwJoH1jIGJkam5qWGauYlpMgGjMqGhZGxpnpiYkphqmGSRZGgBDHnzRGBsJqeZJxtZAo20xG8MsLCAGpNqYWkG1JwC1GhgYp6UamqQaGoKzJAGiSZpFqYEoi61oiCzCNjaABuVkgjMRKkpwJSelmpqbJEMzInAwso4zTDNOMkASOE3Cpg2S2ApwCIlzcDQ3CDV2DzRwtLI1MjYwsIMmH/MU8yAGRxoOH6TMlITU4AFLjT+gV4zANbeoDodyACGWlKKqUVSqrGxobFFqkkKfqMy85JzSlOgEWdiZG5uZgDM1cbAdGSUaJyYBnRnopFpaoqZUbKlEYGIy8xLy4cWNYZpiWlpqSYGwJhLTbFMMwLmHvMkS2DAmRoYJyURKKBB1RC0WEi2AOY2oEtSjCyMTFOSjdMsgJkwOSnR0iA5zSyVgHtyC3LjgfVyHqyQN08zNzQGJr9kszRDS6C5ScCsDPSdkZmlkZlFKiFHAQ0rKAK1ZbIhxhkYJhkbA+txY2BVZQg0wAJYFJobABmWwORgZkYg2EHGlQPNgqUHYwNgwkozN00zMDZIS0ozN7O0ANaBaQbmxkmpSYaGBBJpXmp6fklmIqglAzEuDZgs00xMUiyMjU1MzBKNgeYaWgIrsuSk5GRLc0LFFbC+r6iEuivF2NwQGA0WKQaGhsB6CBiPwCyclmyUBkypqZYESlGwQcAaLScxLxle9gE9ap5kmGoKLEBNLEzMUpPMzcyA5TwwoRgYAgtEYkxMg5daBpbJSSmJJibAijEpzRCYMpJMLID1t4GJqZGheaoxgRQCMQ3UWIWYZmhmmGRqaAKsdE2TzVISE4HVJDDszQ3TkiyTDS1MCJhWlFoIagbnl0ITnHlaioWhibk5OOEaJ1ummpmbGqemWZibWJpbpFkSSHBFqeXAtio0I5iaphpapCUByzAzk2SLNGNgu93AJAlYwZkZmycbmhNIbMWpJcDSMDMNGgFpwEZOWmIKsJpIM0syNElLNAdm7uQUYwNTYHRYEqh8ivOTQeLxxRm5yUnQXJqalmRhYmFhmWQBbIBZGAObPgYmBsbGSaBmmbkxIccV50AagyaGBsmJlsAyw8A80SApBdg8MQLGYgrQtERgk8CAkLuAxkBKVmOLJCNLYOIySzFKSQQmUlD5nAxM82bAMi3RkEA9BuwAAPsP0LQFdD2wPjYFJvw0IwuzpKRkI2BNbW5qYZhiACxrCaR9UG0Pr8qSDYxNDIyAlSKwPjRMTQRWs0nJSWbABALMlRZpGGU0qAFeDAmVVANgWQ9MSEnAWsIAGAwppsmg5G0IbMgkAVMReiIqBiYZZFcYGBgAOydpicA+P8S8ZENgIQysPYCNvjRgOJmaGpoCW0qmxknGZgapJqboFQ+6eVCzdOGxZpZskAYsXoxTgXUjsAlvbm4I9Jd5qlmSiXmakYGxJWpn0hFsrIJHSEiAQnBqEXCEBcvADYhO0YO4ADxqg3+sAGIkQgbYK4P0EXUhRkC7Y7j6jcCxGCoP3gCbTmZ06zci9RYhAyQ6CukF6WXAkRkQZQSlDcEjBEDP6hZkp5vpGUBHCoD6gR1AqFuyUyuLMvPSMcYSwALpycm6xcDxOvCYA3CQCCoKHJTIKTaGGGesZ64HHYooTk0Gda+M4NYYQcVLUpK1tSFmG0LNgPQhU9BGj4Dac4GDRTnAAASOPoEjSwEoAKSKsKcGx4AQWADnAqt8hZBU4EgFMCEAow5/AiA6/rGMs+ZlAlNwMbBFjjUdAJtkAzXgaqxnpGcK6+SjjrsWJObqFgGFgTUVtMNuABp/BccG6tAScJQAGvsYyQFoiEE6dBjQ0hIY8bDITAXGWGkFLKEYYh0JKAFGRV6lgkVyknmquZmxkaEhsGVoZAYsZk2AhTSwzZqWAmwRg8a/kBKES2pOYmVqikJWPnAAqyI1GTigkZ8HHk9MSixJzgCPUQC79cAEjDkMlZSTn66XnJiTkViUWQUKUexJyCsf6HVfBWeoQgUbmBZcg7+lKZklKcQmn9SKkqJEguO+lrQcow8GD8dBHY5ILIZWwGFEPXNdwyTgWHcK2ig9SCl4nB5NFSS+E0sLgAMyqcACAKsC9KFKM6BgbmJ5NqhUAlLY01ZyYoFuXjqkTAGap2epSeHIE8gLEFKvqBQooWAOrPaMLIBNjGRzYD/X2BBY7QHHeVJMU4C9cUvDJHhLA6ExBVLZJZoZGqUB2+lmicA+TYpligmwcQ7saxmnpKUmWiampqFoLMgpBaYxYLmjn5gWDywqKqAVZqIFsIa0ANbAJsABnURLYAsD2Jc1NAF2r0xSkhGtCjQzgB4Gp2KIMwyArRDgkIaZJdAfwA4WsMkEGj6wTLU0NjUxhDehwUaAvQxyBFIAgMZUEg2STS2Bw77GwIEkYJ/DEDimlpIEHF5KMTUxR816oaCh+GJgKZyqUJKfDxxGBBY3CsAivhSUsCGJCTPbgSrygtT8AuBwTFFqCnDEGJQs9YvTi0qTkqAuw54LfRKBKRZYgDtlpucDG63AzKFgkwRi48iFoASmC45wLtfiYqDOzMQcK4VKIJfIjAlstpcCu/jAjIw/bxpbAgvdgSnODY0wxoax5pyiygJQZgVlBisTYLVrCJodgGg1RstFwOyHmVUgIRwPqtRApauZUZoFaPAmNSUN2GIFDgYZGhoAm/nAYY/kZOMUeDce2iYENoBLUnTzUsuBs3TAoUVjI0tgOjVOMjMBDTemJJqCBgRSzY1NLA1h/Sjw8Bo4RVsA2/0WBgYWaUbAmYhkS1PgSI0xsIlrZmYAbPAmWhhANWQWF5emAsdOQIMwwMRvAhxNSDMxN0w2A/YCDYDtz+RkoB5YCx+sGDTtoGBkApQwAHa9TICjs2ZJwCFLC2AzGtgQBg72Agc3YM4BFVdFqTmpoBIL6NPklLSkJOAYcIphWhpwRMw40QI4sptmZGkIHJOA5dLSAuDQe6ouyOfALAZsa0NGZhRMEg1TzVKBg62JpsCSAjikbGIE7HRZmJoDe6XA4SdY/xtVOzC2QOWZbgmwqlAwAPYbDU2BY4PJwOEYUBAmAYcqgKMewGEG4CRNEszNqCaYGoBZkEgwNTE1M09MA44vJQFHvyyBpZQBMA6ADgDGA7D8SkGvX8GtaXBxDSlcgdMBxcmpOcC+O7BLC8z04CyGNcsGAxvFmYnAiaAwYC9BwaY4EZRvE3Hn1wyq5dRiYIBhmeo2BA4dD1ReNQW2pswwGl6IUgqaZw31DEGNYqSpPZiEKVpOxZbTgQVuWj5E0AxLlQcKYz0QUZSsYJwIrHAsjYBj1ilmKcCMDBzWAI1gGlqaAbM3cCAbqqU4OzVHH6wnHljPAMcwFICThMB+fTJQn6VJErCHZ2EInGFJAg7DJZqZmwDnXDA0Ai0zTAOO3QPHJ4DDHRZpwIFN81RQlx5YtQJbeMAMBysxIHqATTaQqxWANaqFITDbAAc/gRkNmLqBHWXQYFOKgUWqeaIlWm3k7heq4ARsyAA7Bo7pwOhVCPYApgHMRl9JZnF5eTmw2VecqpeaUqpfkFGgD+wNloADB0yU5BfoZZTk5mBP1L6JJSUZwIkdBe8cULvQJiU/Ox9Xkk4mvw+Rm1iSgblUAzhqP1BVjZ4BsDWva4ylLYiRCouAhR2oh2YBSYjA3h9mVCUlKyQWJWUC275FlcBGempyJrhqATatk0uBMwbAlgSwgEkvBYYjlgYEKAJhSzeK89NKyhOLUvWTknG0HIIqgQWYN2jVR2J6hoJNUWI2rvgCzp5Y6qbkFUMWyhAZd0CRvJTEIqTSB1i3YHb+LWhZ8sBa8GAfILfgLfUMLYAlii60tjfQMwIuyAA2AJBKILCnQVUusPUNonSgQqBuG6T9DjEE3m3E0fdLBbbdYD17Q0NdYO1mYWBmaKIL7ftnpuQBnQGVN4CNCGQXJZnqGkPb6WZ6KWnF6cBBAdTk4pyTCawUikFdubLMFGBfrzyzJEPBydPPRcESR+IABh44caTkl+eBBtqK9UF+wj9g5OIXDB0dKAGS2sBk4ABMncmgoXh8yQUUZNRNKrQdJqI4qZCaLjAiHq2BAQx2n/z8bOB6jlDwqq3KgY9TkvI/ZtmNLVJNLWlZdNMzUtE6gbCVduDe36DIlBTGHjj8MTOloSGdVnpZ6BpjNhOhvtIFjX8Cq0nI+kiESkgswVRhk4abUGFhpmtmAoxw4HicLrASxVSMWVkDl/ml5gKH+YGDyEB9wMCHDLABIw1YeeNba4m9ooY6BUfMk9LAKgaudgCmBwrra+zrYoEDIHRubMFyMcg9kAhCSRjmwJFXE2ivHX8DrDg3sagkGTgkA+n0AyWA3QpsPQSUmAYHJSI6FdKK8nMVgMMFTsEuuj5A9+OIX2ByyEvNgSyjLU3SB7tbHxLBCI/giGuEAthoPjhY4aKEVnUCEwAk8qjVccSVFOjdbcRMCgoaaElAE7mcR08eBHuK2KdXwIvMhlgSKClKK9YFrUGloMzHNWFH02F3QsMFZqCZFpSMnpSTnZkCy9OGwAjH0eQCWqmbWlQEaY0b6pkYAwfLIW30ihKjtGK4OFR/TlW+kS6s6W4AFQQu/imDjhlaGEOFSpFsB43ZA8WqgHN3UGXAgUVQq74KKGoImQQytDIETjiht/icM1KTs4tLc4FBnq7gnF9QqQCs0cJBixoU3ECjFZBRJlzVCmjeBhTleuWZ2ZnIKQ/H/F8KsPHglF+UX16cnalgk52Zk59UWZLqAOxcJgHrAb2CHOTElJyoC1yQUpKZlpkMHD4jOkFhmQIGDZJhliPmA9Z/NwIuqAWOnUKbdVjagUD784Cz99CohNQXpKzrd4a0TJwdFVBCEPuMWimoS6fgXAT0V2Kpgk0W0BgQC0c1n5wBXBNeSd0JNSO6NOeAM9y60DF6pHX78Bn5TGCxVVqSagSb34Iu6QbnHGBuBmZ/YCSUVIGWcQOn45PTcE6MQXM0UBNs1T+B3jjGDD001wO7LiU5qRbYZ+uNdUETt6RMuqGkEFCoANeiAUf2gPkFuHcGWGGDl6Yp5KcB9w6kKvilloCWvimEgKagA4ryS/KBTRgsNQ4kOeiVlFakJeZm5lSCkgv2dBYGXMUInjPKAY5b2pRBeNB6xCGtKDVVL60IJaHl5wG3EQF51O37GRrQcsIf1lSAO14XPBuH3DoAFc1mukbgsTukdIgtMeXm5UASBWj+31gXGImwdAFZpgrsgUCtgY3aGOih9wmBcQfZEJKvAFz8lJkG3AYCjF64RgXgZhPQnAGWmEX1AmiSBro4luByH2DigShVgMQmqG6BdByBK1uAEx8w54O6kdCABa7Pzy/JwNGsAK1Bp0fT0twQuPRsgOoEC1ARA6wEYN1N9EYjZCseOHkAIbQRAOydFcHmEkGFggmutSDpuQWG0GEfK2BTRs9QGzS6h3M9CEanExQD+FoBGP1KRJRh71dmJmckpuYoBJfkA+cIbHKLQTSuGoeErWKY/UnsVQ5wzfvALfsxKMgBjukYmxPVfSR+FQ/mRJWhnjlQFJhjioHtylTISBpwuxGsxsO5Sw3n8iPKFnnA97aZAhdVmpsnA9dKAlcZWyRaABcGA5cXAVdRAtfgmqTBJl6BrgBOl4I0AQd8Us0tLECLw5NBSx+AS5MNUhKNkoHGAGeGgav0URMsdJmRQjFwKikF2LoBlj7AHQrABhGWUi4NuKwYNhYGpMHW4SjcvBLLMoFFmhuwlXt4IXBrR5UucE4VuPU0L18hIPXwRuCkalZaMa40XFpEwV5hbPveTExo2WgiUFSZAhMLtCllaKBnRmDFA9DvJqCRLXM9C2BKArej0PolwDoRrdCBri0EDXFBVrSAhzSB9VFecRqwNwWJU+CGOvD0Q2iQD3A+HBgUFdjqMaD1ehmJFRV6xak4uiXANAqcD08pyldwB6YYYLIGbikGMnCNdKXQYXbcCLhCaICiF9i5ALZStdOBbVYDI0PgInZjbQPgYo8U4I65ROCaDsxpR6zz48DSCFjZw3owwIFswl0YfOMkaI0a/2DPCND4awFwWx+wTQkORCy1Un5eSn4RaJVyXiIoEvUSS/XrMlKLkoCdIn1QLOLqpwLTQmqWQnBGYkopcBTOBpQ2gKs1MnClB4T/adxAMTIxHrgxEPhaVSMSYsoXZX0KYjCruAA4ywzsl4LapZBWI/aoAM43AuMXNHAA9FsyiIMrEjLT0ugRBSZGtMyYKOs9LWAzRaQEOGjUBlR6Atd8ZhYDq06SZwTgAYkjc5C0kAjY+EpJTc5PSaX2hABwT8bANeCABwDgrPJQYyPY18nTP1jfxdcT0tEClhWg0MC2owLpBAx4qOFqiRzeVpSu4AaqBYt13Q7vKQKuF4Dup3DISkvTS80FbgVBiYY84CxEcSEVVtFj61IDt6rR6hwMpCkX4FQZsCJBhDvQJZAd8VDPQffH426UGlqA+8+Y653RoiwXFDKgDVSgRgZozhO8Aw08y+bi4RygH+IG3BgDbEBjboyBZilgBxu4diontbIYXOmUZutDnQicbU3Gs5opOBM0aOcN1grMWCCeA4ZZKNEKrGFpvKAWuOtvwKoc4Hg1MNYwRuxKEougMWpkAWxMYpSNSVXAsTo9A+wd4Zyq3ERTsJgpqB+Nuy9FzHA6ZrMVOgCCuhsGvNcFkiSxFcKgoXNE6akPGigp1ncBRS32MRZQswo5+KEbqUCJAe8umhTQvjmabaQBbUujeSkA2mpgomuGXAwUVJZk5OcZQw/BgHB0izMrUOMF5HLIcCdwnzh4jA5U0wCXH5ZkJheD+xeYWTklMR04rwEclywqBq6CBp66kQtc/6gPDkV87cZyhYD8nJx84NCaTWIBhIWjckwFTv+QNFdGbKY1BJ63MXCZ1sQM2FSE9Q6Rowq4ZhV43lMqZoZFnkkzhs5lkTGPBhZGthyau+FzbMYWWOfOMGbegaeYVJQYgwgT8JJq2GJrPANg8LjUQztPB3tKCclIzQd2TVIVIvUUQorV84FLaipLivMdcoHbP4BjFiippAS4CBaYPql80piZMS2nU5HasaDJU7SpUyIGulHjBGh5AXBrmQJwCAA4bpgHLFldgRUjcLYReMZRalkmKDcD50pAzSHiJsXhjV2gCaBpDuB4EziQ8Q9re4MNge9aBJe6EIPxlrtpQNdTMImBoxsydBfEgMMDPbvn5gN1wge44ZtR84CjN8WpxeWwRTI4ljRjX2hjZFFXlEx4qQ1QSw4ksEGTX8B+Uwkwj+fngVp/hDpPA7nWAlQwUbtXZTFwbT1gOWECXNJOoJwAziUlQ3c6QtSjxWUQsNuUngf0C3iWq6SyIBUUp+CRQuBkbiKkNC8F7UBVUAIbpqSQV5oLHA/CFcPAUCsHhiiw+Q3aGgfSjiM6nTNA0+b5BcDF0JmpKTmwAkIvsSIjzwHYDkzOAPYr9DLzdEtzgMPaqagxmUeXlVNmRgO2gsZEzwI08kv8iigCc1JIq6KAdQIoAEFRCtn+hOeUSYwjJuFBj69FB1z+6JtaUgVccgls0uVCWDiadEDzQLvfadPPNqXHvmPgKj7gHiiwL5Ca3YbALcOgPT5YoswCPWpAO1FBpW0RcNsMqFDNgSwoh55MiNl0Ak3BgGMb1ltGFKXQVQhA54ACJBvnflTgrnDgnkP/opLUdNA0DIiHK4KACw2KElMyS6m8pBy4oIcu50mAtm8bmdWBZm/rICP0IATMIXoGwF2QBkYmwFOdYMOGSIUpwtvQVcs6qEJ5aZmQQyUQosAlBeABEuKtQzmnkIi9r0BDoOLAdjZkTsAMNl+dkpQLPYICvroN10wo6AxEU6Ad0F69MaSrjqedUAgsOlKNodsgQOttwNMV4J5CDmQhBcjbBnV1iTkFGYloR2BAWhPAqM9Phq/S0zOBBI6hgSHw9BmI+vIk4Gg1sDCHzboDmzSwWXfU/JKRmZ6hC/QDOMMAF8WAB5pAgjmVoGUawIgBzkGAhg6DHF08Q4PxjjwhYo/wIg03oFqokdhWaSAlD+BoIuzYFmJWayDppMHeDeBJT3QoBZGKiSGT9bAt+8CWjYBL1Az0IHkCmJGA5TdUuCjVmGAuwJ/w0WYiEAkMkhXw9Z8HV+pNAa7+qwBuMqG8HgeZgtHKpun2FZQkDPQIci8NOHIGLoKADWdsx85gdtUgZuhC4g+8LhkkjWkMinLE+mVgCoIohJaJmXkFRQhZYA2ALAsMKl2oA8BLlYFlvKUBTA7UD8wHr3WyA6+IhfYPK4BjNGYQVlpmRWoxJAVXZKKZA/VOBSi8E3MToR1E6AguRAq4siAFOrgEkgCucIBJAIMntQgUUMj9DJcAWKIGNUDDgc1I4KJmYAIsAo7HJQLXNQELaeCwBHDqIcLQEKpSE0cXAxpq4A4G3jQfBFzDAlyXje0ULdAB3sCF1PiGIUCHuZCfoIFWphYBtwYDSSyTcWbA0x8GsOMIXlUCW0yNuXSOpNVwuQVpRRD1oKIWWrDiaklkphengg7wghgPPAQHc7cW6ASdRGAPvwQYcnnAJUnAjgioqAJV8ojjkHDtr8Y1RwuKS5xr7ItAacWpNA84AA0MElyDz+lFqQW0nioHHp84YHO0WI5KQl6QAhw9AC0/gXpPF9RfIZxuwHUkZhyDglJHIRVEgeM1DRy2RE63g9Ti7HwCV3jmKPjm5xUn5gCP5w8GntFZBZz8Aq5HAUngitiqTFpHrJEJfdZAgM7GgY4pomyPoCQisa1tzQUWbMB8SM5qCVBo49o7CVwWARw0Li1IBg1RAxe5gvg4Ii0jBTjumEv1Va70iSdLPTNgNV8MzXB4h/Cg3UPUSCgpBa7xAx7iBjy7GTgyDBqBBY2ygJwHqltBXSHQOfew/hEJNxhAQhVX7spJrQAv7AIO7gCnAYGrwYDrWIAr/3LBPFzxBDxgIA/oOhrPupvSZUMM8PRAaPuNlAVGkCwC3EaQD5p00S/OyC8HD7aCT60AhQ1oliYlH9TsBnPxLwAHhn02sJkECnUgjSvUC4B1pDGNRtWAR57TJ7ATjfRSioFLE0CrlbEENGwQAkf/rCQ5x0IPohZIY+zjcwR6FVhFwLbtABexFIPXr4RgndoGFWXgQMXT0fJNLErOzAfOrykAexRViQr+OUALMkHLIYHzLEAZYK6rwplNgAPh1J7xou2+X5RevqmuOTHbc7BOTuXl6BqDdnjBzucEL8GHiKen4pLEMzsFbngnQmIX2mAE5hfgSvRyHOfyAg9MAgYArp4EsOkAzHU+4DlUGxcwjSsOgb01YF1Kq/UiNN3Ni+jyArdAoG/chccjNPAzUoygHULQgCRq6HsAayVQPa8AXJAHLO7BGylB7QScq3mAwyEZpUngvhxoE2dwaLCrPjQksa/5SgXWh8AGB7DFDhyuAK2nTALROOIkMw14lhzwxA6axYqRyYBtgAKWecDZYO283FL4NBHhhgTSbhbY/k3M0VWFHJBboediAqst2KhqKmiAEVxcgjNZGvDwTFx7ZIEzCodXEjXBANRQAjncoyQ1B1Tf0KjWoulKcNgYEtwzSDkKuNEMOIRDYMsHrrU62abgOYB8jFOmMA+gMjSGjjwidc5Rykkd2BJQtNYkONihYy7ENuPhHqXGhXNYlqDSuL1oSKtFmoSuogPGIFJSAM3EIBbXAhdYgraNoQ8LQ0IE6ZRakP9BQQYtVPHfOgedhkEdBAON+EIlSB3uhZca5J8ugDV7WgzciBhwdBYxHoa0Nwv/7hvIoUUFadB1WFbAyQfoQUbFKbBznrFcYod703tKEnAuDrJALycNUsECk4MxdEAXx9ZmHCtxKyC7lA1hBQqw/atdnJdYAOx8gGYfgMeSG0Irc9jGfdQ0By3nYQNvwG1kwJ2JyfCLKiF7tHEszQU7KA24PAm4igR0dwuo3ECYpw9PQPg6mcD0Hp5ZBFykD+rEAuML1/KBzAJgl4rMsxWwbnanz+V4oBlUrCeTY54/B/KgIaSIh+hCX9kBLuCA1hdBGlrwrX+QpVYKnqCl9yVYJpDAJg/kJnWgByBb6al6/qCRBd0X+iEV7hagYVSMm0bB8WhSApoGBGVGZEWwWDbDI4uUmbEogNbpqAPtVDkZAdZBSwOqAp2cBiny8tJK8nKAczSwo1aAJ/sSSo+Qagu0PA/YzoDYBytZ/BxDcDQ5BjRlQhqkiUWgLj91p+PN6F3NwZumEE8hddytQNtVgfPQwEIFtRCCVgnE1V2osQ8aPoGMdAEj19PZNwB4p2JGPrhdBhwmBPcmQNfbBAWA+iGgQWT8XUKoo+E09mTgl5+YARwYq0wtAq51BoZgHpCPs60JjVtSYpbINgzoRrPhFbfoR6CCygTM+AbHKvC4pBLwsCZw6g84UpkEGfMEriWFdRlBw50DFtugkg1oL/BUaqpWNqb07vyTEeE4x6URUQcKHHDcweIKFFLgrAq+6Bo4hQ4+J5jecVecrJuSkQxbTEHlzGpGl2VRMD8gL+wFzswB+w/wiQS8zT/gPkhd4GWdQA8BW+yQ+hdkJEzIwBTbYfsW4J4I9uEd0IZM5IUYoGtXQctOgUeXA5fP5QPXKwErb3DdDGo5Yi+jUU/ExVszewY7Q6xE6X7CQoXQin14CoAu4aPuuVaGFrTcEU18CtBDugCFiC4nUWmkCC5kBrkljdhUgzFOiOU+FaBvwAT0/iALC1MjM+C1usBrVYH3lySbGqcAb2JMTjMF3pNiYJICPDQQXZsZRB/wjixLgzTgDappycA7DM2NTQ1MgXd4AC9FNU8DXhEKvH4AJeHCUxIkLaAmXqS0CjruF1hSgraQDlSyzQaeG0b1+/eMaDrFif/0RUvsl67h3SsM7BqARyO1gcMNwDudYJeu4Vsribl9GDTECQxMyCo6hCtwT4zDOxvgjcSggswHvGEI2hkGmgW6Kgr3/B1w+k7ds6QINKudAgw60Br7zBKUuAWNuILzBW2GqU1MBqp/APIZylISS8Txj8B1q1QavwYezw4buwamc9PknLwSXeAeTvhAFZp8cVEZLmngcBlwahhxXg7akDhMVBdJvLi0AJTb4JqgQ2CI/a7g1ZNgEyBTHtjOF4Zuy4B0ZYBXoINGqUGnhUJ3Sfl6hoD2PQJ3SOVjqzdTk/SgW1b1gWkSrArnsSG5oNm0EmBKVrABLvYAMXDN9+ekAK+Xo8HaceDFhXSoIkHzfiAfIC+8BRYgFuB5DPTD/wk0mMAhAbomEnx7H9gcyHwIcOAMWP/BZsqgEZ9YnINYXQtc+moOVop+hYc/0D4fF8cAgoudYB4hPGIBNxJjWB5mBiREiRmtAB3GRUF1A7qYC3PtAE1PmMV/bpIl0tpUSJwT2OSIZzEAKI6AI0/QIz2BJ4QAl5SBplKANUERrrWjwNXFeeX5wHuPoXNd4O4NKJCpsGwN5HzwaDu1prdAqRhLW2HANjung3yIss8ZmBVxTk/bgRUghixtbCA7nDEbncBLsSCtRiPg7fbmZuBLJlMNTM2AF00Cb6UzNATehp1qaphmgHY1M2i5ojOwDZAEuqnJCrjTFHjpAwmLFUHOAhN4DqEBWQG0IBnrMnNwcOBdZY48BUN+JsZx5hPdb9yCJQOor1AP+TcxIWbFI9oolDH6dCj4KDvgqcQGwNku4MFdwLPqwGNNoK2tGvACGtvWAfCt33rp+fnpwOs7wfd2AgX000qBHV+wKQR2KoMPNAAuPQEKAQ9Wy8a1TBx6GiispUnteWtDYws6RWkxaCkiLD6BXkI5sQQ0X4rzcDvY9brQGATWrLimQVG3NwK7BOgzoXnAChrWNkPf1AjcbEDgPKKSzKKCZMR8BvRqQkIdbKTog5xoDu2PIHyMpXyC3RyrD7ywE1hVQMoq4AXQwFv1gUe3mlkCD4M0TQKeYJ9ibgG8wNIg1TTZLBF23yZcbxrwFDLQ8TcQ3cDLa1MSLdKA1xWapxkbmANvx7cEBqFBkjnopn5LS/hVhTDd6cDxHtCmGKDWNMNUIzPgfaBJZmnmiUkpRilmluYp5imJKcBrCI2SjeE3FsK05gArRtjd/MYWKcCi1CwxzRhofZqxoVkScFNRiomZKdAXicBDeNH1gpasgu/Rhd4EnGRsbgm8HhVok2GKmVlKkjnwJtVkoHZD4C36hvArPrFoBy9pSLFMNUs0T7YwTQVe5WgCvGoxzcg40cAEeIUv8LJTAwMMTwMjKz41rwx24WpysoU5cBzU3Bh4FWqKqWFiEvAKZKPEVEvg2ATwilR0zcXARAvcfwS9rjXFxDAZeAck8LhcY5NE02TgVayJxuZJackGRmkGiWYpsAuI4bpBp/1CdBqYAasiYNSYW6ZaGFsmW1gYGycmmycbJwKP7kg1tEQbggsAXn+cDt6g6ojoPoCmynwhiQ7cfw1w9MXePIFcfQQ66hd3IzO4BJj3wWsWgT1k4K6WsvyiHJxXDWOmeGoXWkYm9Cqz0KshvMUWVYssEu6OJysxKOjC1gGBL67CuSWUVskDero11a+fptX58TjWYZGWMAhVFsjyoB2QhpYgJclQYfTKBOlkcGwtXMjp3cBuHjCOjQ0TgWd3GxlaGAJvpgbWAMC7li3MgdfcGhqZpRiaG6DvrYSePA4d3oAc/AyczQElG9BePGDTl36JhUpjYziaP+bAQzXocggXcKbTGLyVXNeEmGU6oHY+MEnAb4oEXn9EoGAoAHoePhCF8xAXyOlrwCCFFTlwd2E7RAS0oALcClAAtkJA50OhL8bAnhrAt9ongtb36mXmg7o7IMNwJAen/MpSYEM4EpgegLslgXfTpuNKCjkpBUSPgpN6rosJLfs1yLcGYx7FhrS6D/dqG+yX2pQBi3dgwWGoaw4fcbLQBfoMWPrj3zWbl1tgArHUVM8SaXVvRS60dQxcmg/el41xUwH5991g3nLj6erqqmBhAHQ28EoCDR8flwBsvSxwvOtBJ4YzcSzih19tAxyWTwSu8gOOgwJpXCkpFzj/lwfczE50bwptoR88LeHYJ0PTy01RDqgGRqku9BYLpFRVDLwVGBQNwFoIdGY45pm7wA0ZuA6sgIYMZNYFZAVkHz5oYTHohE9ch0ABR8BAiQ04+JcLVAoMVOBgR1l+TgkwwIG9EOCqYWiAY9kvUw48kQPj+rKc3HiYFuzLOoEWgG/N8kosAl7/YJMI4hsb4YrxfKAJNF4BbmExUI3SYuAp+fnlyAkDdNgXcEYYNh+M5S4bMpunWHrNaLUQommH3lzBbKGAowU4jJVWDNyMZJpqkWSUYmJqlGoJvI7ENMUyMdnSODEFOPGbkmyRhNKmAetTME1MSwJ2qlKBt+6bG6YB+3XAHqFBMvBOfUtjs0QT4DYalKQKPUAUohXXcmOk5SeQQIUsZodycLRnwHJIBw6jL4uHGET86DtwaDkfmDSJbhoTPeMLbOwM3GkAwKkz+DA8ypm04OtlaoBNjUQoC0TpQq6LAfJguwqAdBnkxiVs1zBhHhRAVGsIa5KEhD6kI55kkGhhZGAJHF9JTgEOmBglAvdAAs8gtky2tEhJNU6DjXsgdKUAr2PMLVAwNTUzNrQwMwLec52WmGZmYmxkbmGWkmxsbJqaBLxhB9b1R9ZXDtJnYga0JzU5CdhQNwDeL5MEzA8GlhbmiZbAEWpTU+BULkqa9slPVwDrR2ycx9YUQ0rVcAsRLEJDlO6Ht5WUgC7yAQ5SplcBL4kqdoAMeYKOuIckB6TEC6xngAUx8MA+SpIv1tsizWh0lAWBjh3QR0glK2h9MnT2AWkCG+UEbKDFwC0N4GMQgKm4JBEtysCrB4BBA14MCNxyCKyTQW0JUAwCz6EAhgTi1FOsV7/j2hABdKc+MMCKcBx3jNi8A7z3DzgshlJMQecWwK25FHDTBmi5AzCUEouyIdNXQH9iOf0+pzijnNoHoFrS5ypKUKvTEtSqBG6RAu06BW7ZAR52ZGmWmJiYYplsDr0dkFAnLTlZF3rWLXzcBrjkJFlbG3rkF/rt4ciHMiYmAVfTgQ9dAG9vhR80B5IkkIkrgbkwBxjjwNDHPoMEzKxBoHgENoyA1yjhahQBZ6WoHXsmJnTpTpvoWQIbsdBpeD3IHBCBeXxiR/Sx3ecPPmoB5ETwygKch5wiRxEwbHUh2RIYyLgPNi0GHSmTD6rpbFKANoEO/cQVW2W5RG+RI/pGZwOa7k7CvwZMDzTfBlq2CG0UoC4ISszMh+1YAy79gdbyKMfUI46oxlzAmFqWm1gAdL8uuIsMjFigLfCDxYAcc6hCAtfC4kgzsIMoIRqNcN0QDV/4mJIL3BgFHENBcoChOfCMfLjPwTcH5oLdCum44VBFfucbUu0A2wugdbkKYfk5pcDhPV/w3RjYzjCAnOcCXqsATsTAtId/+YlPmC90gwxoS4w2UIMDeO8PcLMN9uScCxxQAp8jT/TYHq4+ONZlRsAZKbqM55gDG7XA84/wVRagpEZw3JfAcUpYj3+BrkoEro/PAVYawFYDaIjW19EZvnAVaa8E0vZ6vOUWsDACDkjpI8UOjkMsyjJTgHujclJBdy/aAFcX4TwMC9RKpHAhGTyqQWZhGbujT1wDh0KAJQNSJMN9Bj1VFHIoOkQVib3ptCLQrphM2DggYvEhxsXUsAurQSvNIKN+kLvJ0VaqgW0FpSTooe1Ql0JusoaemoJyaAqu/jyOEUS0YwBAxR94VBiYDCHlKejcHHMsR33BnYJ2gDgwtYHsSQcrIHY1DdwwnIdSF6VkAos54O13yRmgQyOAXJzJFNjnTCK/OQS8VwrLzlGa3lRHoHoFXguKcu4KcJwZXIRCQr8GxAd1AqAr9oELpQxB48fgOg7YM0xLg1VeZGwgwHrobWYBqDZNha3Hhh/viXavOiRPELzmCbEwG5RCIQknrxRYt4GSDbZCDulyN0hc6yPHfirkBgJaTTPR5+AkcPPF0Ag49Ac+w4VQpYTWWQHtIkHffBkMPFoMOLYLrFegIQSqUxIhU0LWCkmVwKSQlghMhsCJAmBowUIRa170SQTqdkrMAK92SgLTuLIiaKKJ6vPCNN2bQ+ltLXjvYzIEKsW1CRv5zhaQkfjbrejXs2AshUPa7gAyGbanGqWVAe79QM8JGXx3suSWAHdlZwLnKai6LdOQpifUwVIK0O3IhzFZ4tt5CY7QLOACfuANo5Bz90GHgUMrbWwVPJ41zW7AFYvAc3FB4zwKUK2QLZzg/X7Y7maDxXRSZkl5JvBA1BS9vBx9oPNxRGpQPui+X4Vw4BroZPC1bEXJ5Tgyf15iHtEnnmHGHag/B5oywpiboekmeaRzX3CedIb3xDrUuMEYkwaFSVGyQhJwoZ2JhaE5sFlhZGEC7KammFoYmhmnAjfGAS9gT0FbqAzM7Dk5oIPugZNkKcCdmKBV+dDwAQVmAajQBJXgAZnJ+bgOTADaqwvRgmc9BwmNrDxg55MKdSyOu3UGavoNuSGF1F8ANWXMQRUxcRtz8eTP0LzMCuC65BygZuBeA1CBDOQkg8pjYFzChorx9c6dkJt6iHMskB3uAOq3wwtVYBmIFm+0O0WNHiVrHnA4CPmwHEvosffawMYjcLU28Fp86Cn5xI375pQmAtcT60JX92I/LRTHvkTUmPXzBe7YAQYLMHyBLRnUFRLY2rBAbxDeCgQMePB6Uuh+fMiIDHgmEipBYGgGWkRRdVcJjixL0647vjwL9SNy0Q08FpTw+ePIuRR4ND36uXeQuwdAM2DAiTXw8fKQnX3QRhTOzkkm8AbvYmC6StXNLAbu9QFWp8BzfaFuxLWHoCgxMx16VbJNMri0x1XqppboQia8qbqVz8JgwM5XA3VudYGtHWwDxyRfZObnGgLc3ol0PhkorIAXXZFwyjU8hHHEFVweeYwULkgoO0KPWKT2agATGs2zETqwEJhvsKxVBc5F54O6JgpJSZbJBoag7Q1GJqmWhsbAzQ7AQ9QNgW2dJDMLI+CtuhANwFkbBVOgWgvgKhGLJENzE3MD4GaEFOBknrFliqFlsmFKEmI3BPQmEGNLc1NgQ8ki2STVEDjHbgTkAOfjU9KSDJMSjcwT0c4HAE7NAjffhQCvGweeBYCUPKAHz5K/4xtS3oP3ZQJrYGofGUSfS9BAF4NbwPqvONczArskmB1XtDNjIOFbXJ4JOmmhKLdSITsvMw3HogTQGaAZwEU8vvmlwICFHAIK5OMu94BX1uaB1gxSN4yNzQfsQDhgoWcAnJ4iqkWJvoTYHH58JDRkwDuaUU3ENsFlAprNgh3+Ar/hG3HVd2ViLrCjAeMBzc4ETzTowE8KhZgCvPsfNeojHX194BMUKNPfwLlx0ApjyI2woNGIMuAGhfxSYOEAKiiBHsbWNoLHNv7WEVQd6uZKWIEMkiFcHIMcDFwYBpk8o2qdam5E0xFjpOxrbAa8xh12SzdRO1eArd5UYH1VkgFp1gKn4HHOcpQW5RjrQqYuoOdMAidrYTMXaKnSDHgtKY65DmhqxDXKkZsL3g0LW+UFtyEvpQAmBrvDOLW8BDh2DZuZMAX6CjZSkgvOBGjhAR2xLs6BrIIFHZpK6EZDYmaKDaBHWIBSW0pyCfz8RKgw+gRyCnDZPDDjoR5apaMAUoa0MBt4wX1mciWwvQIcecCoVqGXEUAnetG4kBVuloYmacA5bAPTNKPUFJMUk6RkC5M0Y2BVC1zxZmxoinbZDiy7QlI/qK8CHGEAbrgDC2pAF+2BWrsgx4F34UHGFLHevAVaypSeBxQH92kCYK0pVFdiz8yhwEP2gWe1g4VSgeMUQHsQ/VrgIT5ASVLPIc5Lg03kUbmdbEHL1eDwDg3Q9egjEMDcC1zWRORRO1h3GOA8hQW+wgJzbYUl9BAUyO6EZGANhneLQnpxcWJBpi74jBT4oSxQI7JTK8F+QswZwQ6BQTmmHNJ3Rzn5B2VgHDidCsvuacWZwDGPAugF1qjhg3OLL+jevCJgJx9alplBDjsFKgP2kFOQsmJpMmiLFnzZB8z18LqR/OUbfm7AW0dhm7FAGRx0ZRIoq4HO0oecvQbKdFgvJgXvoQDvywL6nvDoAfRgI1AZRcoV+6D0B1FGk7PVTA1pWS+Sm4lQp2mgg7mk7N0hmDvQb8pFmoDHlkxLSxHuMYYvDMCSeBGFHY6cAE7L0K4ntkSNNtiMtFEQlFahiWhA0yMtzoIGbjmn1z4x4EwCtlY+zF+QEgxFHY7kh1jjBmyXAJe4GQLvyQaudUOf6gVWv+AjbSC3c4APZcc4X7kIvOsUOGmAOB8ZOgYy+I5czgOaUEF+IQQ8VwtzxISWMwzIXWvw7uG6rMTcXNB+K2jkgz0ELjEgqzVAR5cZ6JpBsyxwMVEdaG0GRBXoDBLCqnKAN7OUEFYGXjUCXSKCRR2wmEByGexQNSRF6M7CqwTqJrxqYA7CpgjL7BlIj34u6GyFksoCYPo1B+72tDAyNgeeCGGQZGCZmpIIPIzBOCUJOORknmScDDsRAqIPTEIPCko1AR5/YZlkANyHYWqWCjzJwjTRzDTJ0hQ4LZeWmmSBdf6tIB94SxTQ38DeMHDSBrwvH5i0QONdFZW4y0eIraASCG+WAanCPPALEkjIrV9IRgGGLVJ5iT7FA5ohocFKTBPgeBx9LkCwNNGGXNJtDFwFY65nnJRqYJgKHNuDrBI3Rl8jDvIwUhVIxJwQrhu+kTcBAItY6BQR0LeJRfA+K/IVOjhnj8A7/km5CxxtrwFQrDRRF9iShK0lhbQLCK6lCgGu74FdW+cLbtUP3NwT0LLUZBrNNVqY0+UuDtCN17DbuZHmJjC2UiO1rzDG1IDhAKngkYwCRmVJFWhHEUWXwuCalyS/bwJNOSGgEyOArQjwOL4C8lAAdL0ybDYMV1sBHPW4T9INAt1XCdwy5ZMIPoLPpigHzMAx+AsaXS8uziDxqG/iWoHAs5MGajEZ1FvI/RMLPcsC+DXwwDMEMFIcrO0HSgBIC80ha4kLgKcblwM7sfhbjlh3R6RlpuQDW59Q4xDDeHg69LiGyZDTJKgcw1ZkYZ6QVZwBwvGQoWMFi0TTpBTgVmGjJGCpDzzSygJYQ5skJ1saGAMrdwNgwx21egaVR8ATToCpG9gkCQ720IR2pIFLZoCdGKg05OwtyOZ28LH1wIXxwEs9cZ2VA40dwvfIg07rBNqJ9YQ/oAF4ezawlE2TI8xNgUfBDLmUDRoUQkrYwI3GiL3oyEflGIBuooSOICHtU4fJAQ/mQL7YEDrKbagNiTPQiCxqoQLpOUMdiSRbnFYCO2AemL+AF4YWAIeAgP1p2KQYaIEIEauqid+ij2uQDtduA7xDboQuACT+XCrsWRtpVBzX4AS23E9K9YTjJCRg3KQoWCSZJJsnGholGRgbmhiZJBklWlqamFlYGKYkmlpaAA+PgugoTSvXB7aEgEPr4AkpYF4EXyaKyHfAzqBZkrlFiqlJkqUxsJQBHlJgaWoAnHY2NUpLMwGe20awuIGlEMziJq0oP3cwFjiIdE3lUmdoFDr4cz/WpSfErAHDljSAIQ27lgBSgEGSSbBbCPBagkGcSIhe3Un0ibNGBib0bmuhXEQNvKiIqOkTXFGNpdWSAy1KgIcngI+3NEk0N0o0SU61MElKTDI2TbGwMEk1NTYzsjRNBc7NoW3IgCSWYOAqauAdfMC2MPDiG9iCJeCJfpCj8YGt7IIM4NoVPKcIwJMFZJk+EcnCB2k0DqoVeqYJEaMLBcCNB6DlgOS2wnGcZ2I2YOswjEGzxcQsFYX4HHzfBJIe4vfWoUY/0Aegu5SAh0SAl0bA92XkY+uxY90yB40JrPEdAJZDyv6wKAeLkzqiBOlZUP3oT/ofJE/CMUt0OWIJV0sLeCALaMYc1mMDbpzHaAZjuXsHsoFLH9ScBraqgQfXAI+cNU+1MAOOiRomJ5kkmaeZAQ+rTTOzBDZtgN0DlBZVckZangJwzQDw0HQDg0Tg5oSkRBMjM9AEA/CkYXNg+WWRmJaIpgOSLBQsLQ0MzIGrDsxMgJakAo98Ah7rm2hkmWqUAlz8AFybh6arOEMh0SzVMsnUwhI4amtgYAk8hyctLQV4IVCKBfA8XEugE1F0AFd8gFcgKBiamJqkGlkmpSVaphklGhpYGJsBj+ZJBR49bGyWnJoIu0sIogvqttREoNIUC9Mk0+Rk0AVEyalJhsCje1OBqwdNDJLN0JZEQDZKg0c6YIcjguZFQEYBt0IgHaEIPgxmcJ45VZCcSdIebaJLaJqOuOG/OhW4Exu0Ox+pAYct80FvAwKdhAjNR8CwgNz2AjMAfaLM2RPvvR25WXqlyeV6yVX6xeX6sIClxqXmBcAr89IyKZjTwrp93sTAgi6joqC5a+DGeNgBYARO7Ecc2J6ZXGoO7R+CDrqFlXaY57jjvHsF/zA6oZ44fIwWdczBBNyLRww6WEBKW9RjFkGJBzjxA2wpAffSAUeWkgsy83UUUo3SikFjocUUdmohyQG0CT5PDzi6kJScnGyQmJxmYGIAXNAMXMYFLFVNjM2TU5JNjBKTjdAakh7AeTZdoB3g84hAy6dAiQO06w+4NQw0kw9McbjuO4NajHuk1ifRFziDDEzUwC6Jgk1OInAgGNdRnJDhEepfxk/3sxgRexOAxQawUjaHzUkSWKSLbasm1j2CkJCCNBWhdgAHrLCfxoCeCsFDv7jTl5EltvQFVApcowiZ+kw2SDawTE5KBFa3icA629QcmK6Aa/uAW0AMgAGSCl9pD9GSog/cngHUV5wP3NACPIy/GLxfF3IFgalJGvAku2TgzkWDFEODpCRjA+O0JLNEC2Ctbg68wQCLQZkFZWa6BUWZZYnJlRBDgOkaeB4/cAwH2HMCHqqfYpZonJwI3B5gaWIKvA8hBX6kP5Ih0KVJoAmEVNB1lNBbDSxMgefpA1scwLZOIvCSwWRTYDsnORHoHItUk5RU+K0GSAblAlcmAOf7KouLCqEnBBobmAKbFhbGpmmG5smW5kbA8/6NgbsWgAanGptaYHMMbAkxbE4M6isj4IH/KZaGRibA+xRNjIHhkQi8BDENdGi3sVlSogUWgwrAu3Qh2k3MgY0TE0vgiBbw9kPgCZqGwOMCgRfaJALDCNiiM4RfVYCkvQq4wReUu6F3HaSYGwIP3AQWIyYpacBJ8TRT4C4MUAvL0CzRNNUUbXspaAY7GbwWDXayJr46EdjGAc59g9s4kHQMnKSGsijd3VRQDD4tkMoNF+AxpANWgACbHcRd5Y+no4h0MG8GcG8hsOICn+KAHmmYBTwkOPWK08A7nCiNnKLiyjwK4gbrEnngwa4D1ukHhr2uBeblU/AJXaKPJ82pAraFYNO3dUXALhOeY0vxrACoqMhILM6ATQTD5+AwL76kdEwdJXWlAW8t0gEfWwkcHQcNTkLHITVAnR3gfTOJOZrgVAasBAoqYVvqsBQL4OShB7wXKCkRzzBUALCDqhCcA9x6AL65sADIxZ3cioHnmtLg4Fxgx5cObWTgXZRmwGN7EOfk4s//wAvSi+BHRsGOdAHFTRZ8uwR45AC2Ixl1Vw/s3CakJaPgJaxYUgrqGmd8h+amgOIUFAfAk2yBN9WYAofoUg3MTNNSDVOMDJMskkGnOicnGyUDl9JB9/FBlEOrIOCGPGPgPUPAC3+BJxwADzYAtmfNzM2Bd/ZYJJoAry1CTYWgA8DBC6qgFRAo8UFXiwJNBC8ghKxCwDE2hrAa17i4L2jJAdA4p8zUJGBRlwSicCQ94JHrNN4sbWw0YG1a4DgXYjUqxlHiRBV4hHbhgs4GAyZn0Hgj9JAK0IQHfOmpPrhnAuqsgIsT0A2TRA54AiMGVzUGdFGJgmMKaIO2DXBSB2cnpTg3ibRlJMRNexkZGtDjMlRw8YrcPwEOMZrqmULuIoFObpgi3R0AUo60MA67elC3FqwQFLV4lYFSCMh1ZamGiFoMmiiIWMOE6wA8bBUlrr1ZsOiD9p2ADgXahzSlDYqV/GTYyAGwawU7Gxa8SB9ewgJHGqAS5VADIVfCYvc5aj5BPeDRDD31g4IbWHyBjjgCTu74Ouk7ewJX0UMsgZzHBDoDBHt3HF594l+YB1KFuVYUEong8UNixglBF4dQecejGS2H8+EbO4B77cFuR1wKC1wmArvHFzZ+D6pf8E3xQW9NAV+agq6ZcFMNpB3RLTcFJmVjiBHAtII6x+fnGwCcCAafBoK0LhO+4Q62xk5TAXmFAmbigHlaD/3cAvwJBWQ70jEFIBMILNoEKaHgZh7sC5HosmmOHsmC0AAjvGmFuOUL12Ut8CREftOdhMQFGgEc6GQFVEGzS58s6bKljBpJDGgIPDAQ9zZBTSG6cMKy0gpPygGVWpCMjZl+QA7B3rama/ooBk8m0ugOJ3pdCGaJ68Q4Q/R6wQ94LQr4HGfQwQjAK/SA/keaZkS57BHnkd5YDq+BBSOuiUbQqmsgDSwegPbZAGcWQQK4WsqlKZQctoFjyt/UgE6HIgBvgEDkSbTz6ImdzSdl1h6tqw2as4fmVaQ5e6S713AtbASGOnAcOtEwyRJ4uW6amVGiUXIysLtokGYO3K5kaWJhApwrx9Chm6mQnGppbmKQZgacCU9JA96mawa85Be4ihF4y2wq8AIb+NQ9SDUolM0tgbdIWppbJgLHgy2Ag96WSYkGhsA7cSxNDY0MTS3gQ8wQ5UBrglwdXXxdgZdCJAOnztMMDEwSDYGzUqlpKSmpJsmWlhbAswdSgFuvMDYiAg8XTwWGAvAiXeByFODeUuCsG3jqDTQLAPQ+cDYBtCS7uCA1OTMNtM4JNNOPoz8IcoxeOa7512BQyKE0ikHqCZ0xCiwwgSmUgt4gjlEmEwu6jDIBTyY0BTYqIEuRkKensE1ewtYtA9OmAagVUlEF2SFN3sHQWC+Xw3pPF/LUJOJUWvA1BlgGrUGRBQqgfOCdG6DVGHppRcCOP9AzwCHwPOAN7aBhZfxnk/qUAqmUROC2EjAfV/kGGUKj/gCjmRFNbyzAP+FgAmwwADcEY45r4xjcAXY7gCc15UOvEAUWhTBxXGUk6gIn+EEtYHHw1RiG0M436E5//IfBpBekgxa750MHPhGd/8wCkxJoHx4+G49teQeukXfUo5QJLsFCObMcOACAPsQKGmFFCVZQXkKcbQwNUoiBYKthQqBMB+0S4D8W2gi2fAzvti8jE13g7C50oyIovI3gp87AogE9RGAXmuRU5SZCcipwWyLwjk5QX1YbuH/cCLQJCO9SNPTpB6yTy6CA0s8CtkqAOTIFemE6cK4TeK28sVFikpGlIXBZOPAeP2CDFzivCuwPpiTBLgGEaQZecpGfU5YK1ZxmYW5uamEGvNveDHiYm7lpCvAUKuDV60bmwCURwONysV8HCDs1A3g+HPRMG1wrKdOAxyOnpBZnA8+WAQ8wgk6v0Q+GjzJCCwYCd2+Bj8PCHISBXnFH4oE1yDfjUb9EomnvCO8yS2hQEi6f4OeLYWY21KwDM5LIFABcSB1cWRwGTMl52bjaFYMyOYCvdoOeYELjy05pOXJNIHWAfYmySh/r8SzIrRnQ2C189Bb3YYTAWAf1hMOAhXR2Kt4FDcWJZYl5eYkZekjXSiB6VDA30u8mPuDFfzSefrI0HbAGCnC1oAnKgAZoutMI2MgE3gBGw+ko2LWMwCsvQGsngEEMPKASNJNB4IZGbLNQQM24jk8HHrIO3MgBPMQM2Aq1yU8uxnV4eklyQUop8cPvRB5oY2w+YFfUAE8QBBbamCczIDbKY+teo5yXAG/DELXTCmWWBXaSHXBQCNg0SQbdP5tTCVwRhSNGoaGPZ5lCUD4oJyu4ATsgyfmZwILHpgh4NB6EjStK4Zcs0GiIE9ilpM/dWOB7e4AHaGMfycI4cALkb8i9MtArJhKBx3qCDhaCHDkEvGYGtB4aWEp6BpSZAM+HLTODxRdm5w8RiESOOPokFlfl5Cs45RdXAXuYqXmVmQoa7s7BmsD118nFOGMKuMiRVjcXGBrSsjZFvnER7/0UGFuNgKehVoLOLgf6ErhqEjQWkwKsKZKBk/PA6ySAAQIaPwZmqhyM3UegVfCJuYl6QH2ggZJUvdSUUvAOk2J9YDMLGGOpqTjixg1oGKh2dC0ChpGCTRqEiyNSgJt0qb3uz8IYdQjGKzE3EzgjC1p9kJKUD9xqYZMF9BKI54D/CGykE3uBR4sCT++A11yI8AcGNfgsLxzrxsFHsKFeLYx3yAXP5p60coVE4MW6KSnAs7HNzI0tgOceAde3As/6BPayLA1NU4HXpWNZygPSZgncKGNgkWoAXFabZA68jBp0gHaiiXmSiWUicL+OIfoynhR9IwNdoD7o2aIWwLXu5kbJlslmpsAVuinAPY2WFsB906CjvS2A63+RNlsjrzY2Nwee4WNumZYM3K4DXIhqkWZqnpqSAtwbCRRMBp7zjZpQoceKwK5DhJwcloh0nlgaMNGWg+IEyzl0iaV5oC1JkAP3QekJKXXlJZYAzxYFrg/WLS0A2gBs7VP9/lVaDfogJ0Dg7BJG45jgfZSwqUiMg2kSC2Cnc1mCljEgJCCn1cJ5iEuwkc7FhN4MjnwEDmw8ETPxAm0CYXCSAKcr4BRHPjwqFAyTgWvlgEd2mQC38QPThXmaRRLwuj2gALDXn2xoaY7dFFMDLNGqYJxsZJiYBLyZ3czEwNLAxNTMDHjWl1kqcB23iXGSaZoxLJ0WALdwAVe055ekAI2yNNLFZhZwxxvwgDHgqDZwDN3MMNUQmHgtjNPMgafaA3OCgSVoOxJS4gX5CXQfdDIsHUHOvwY2OWGLwxXgiQ/vErWw/HRgeZlblo+rrMyryqRg6QaOSTLzAesTAFf36BpBt1igDlkmVQErOSwD0KgB75KqC12WBFlppgcMHqwXO0Pbf+Dr3IFqwA3A0LwoICujJDcHx7QCcIAlMzE9XyEsMwc4pFycCLzeIycRV8xAUlVePvDc9EzgAYeUnkEMPlEZS0vQjEb76JHLGmBPyhI4uwBcL4jjcnykYgRn0QEOJRQ+uKyCF1HQkwiBy6jAc9hYixyU0qYgsSQ5A1gMQbMvZJAH6bxCK+ANe6C+JN41W5ARaETxB+oyEiqzDA2AAZuZnwLM3sBTiIB72oBrWw1NzQyApxMBV8UCV7YCd8yaJQIPDTGGFTHoBphCHQ2MzNwChSRLoD7ghRfArSKWFsCTR4DbvIwMjVOBZwUAN3mlAi/0wFVyQlK6AlCjRSJw2y2wXDJLTAFefZFqZAQ8sMQCWC8bJica4XCEpSVaElWwSLYA3rCcBJz7M7Y0MwFOXqRaJgI55mnAUxWTEs1h47Ro5SWwYQAWKNYFDp4A8wNo6S5wxR6wYgfOBialmJgYp1qmJAKNNQHuvkgyANb7qbDtuWgmmepmlKfqpgKPGTMAHVxumGgM3HIMXFhskGRulgZs2yQaAPcUAYd8k3GU3Ba6acXJ2brASziKUpOA68qB8y/A2a3UVKC/ki0MEoEbnBKBF4sA9wgDJ0ZTDUySYbueMYyBaAdSkDEUYKUEvJTN2CQFOIUK9E8KsCKxsLRMNTFPBp2xbm6BVvi7gU9yBs6og69iA/ZvQBfwoYc1aHwSOOgH3lIMmZVELjuKkyjct4trrTEtlz8Q2LdrALpAmZj9L0gH5lvCVrMD8z2oJwpd5A46kRw4UoT1MvTQYCdCe5Zg+7KBA2/p2RnAHgw0tLHf5w/0IWjBJrDPUAS6FDsRxDc2wlXqI24FpfGycWPLATtAhdA1p7ivmkCa50Jca4ptpgu4kQy2QBd4hCf+AxVw3JZK6jkLGLeowsYUkY+1wnJBNtr1DkTuvcC16AN4eBl4TUQS8EQrE2B3ztTI1BKIUw3SElMtU40t0lKAZ1ulAk8xxqJJNwe0+NwsFbiXEzhplgpch2EMPCsPeL+kuXlaogHwAD0T1HMRiksVzIBFalIqsBtnaZBibmKYlGyQAuxGAvcpAsdbQMc8oKkH2mAOXEECupsSOCEHnC0F7my0MAPuIgQe5G5knmQALBBR8yRo1xnwAKTEvFTQPS9EbCkc6ItmyzJzyW+j4bqn1Bi4gIcuQ0HAg6uACdcSdMUsxjZloM9Q1v9jKAUmVJAa+PF5uBQRPRqfXpALm7k3AuZjaLaEtOuAi/XhB1gSum0F2NIqzTVCnIoPm6bGs1EyLFPB0xc4hACcRgZO+6XmAQ/zAC6GAvoPGkc4Uh7Q/4QPTgrLBF5VhXHNEFArgYWNoMAl5Q5jLJO6uBKYoTlwyIb2q15BmYN6iY2CWR1Kox90phZwoQdwxSVsOmhAEgToQDiiVx2hLXTFeoItTVMBygFqpvAD1JCHPslZPIb1OGOclTeenRhYFkIjzzlhXXuJMjKLOLcZeron6tw71N3ANilm5Q2MSMjBRBbGlqAT5M0TgQcPWBolJQKr1xTg9kjg2hdLU+BRSqgVMCQBKABPIAIewgs8dtLSLMUCWF0bpQErfYMUA+CGSRPg8UiwShiiGjKWapCaAhw8NQb1kIyMEtMMjY2SLMxB/RxLUFcN/dJo8On75cBGXAawe54KmhcD75sCHTsIPY6wHJjGgENeiFMrMSdBgTkC6oIkYP8bmF5w5wvv1Lx03chSUItcwQY4BZReWYqjvVyeDkzGZPdysN3mYGkxYDOfoNsTQSswidrlm5mSBzyEEJrEYYeBAI+HN9K1gAoDK0bYmi3kO8sQG+Dw5AWimqBo226Bl1sCQwS4IhPcfwUfRAmaygMFMpHT4aDYxJEk/PIPr85R8D68DWSkTV4+8AArHCkC2PtJLwVGMy0utzU2ouVSXFg1CfcC2tUvBsDWOXBtNPYbYHCPaUK25QOLLmCzGFgmQY6KhO6IDgvwUygpzQMxNUAFEOiWYUT7Guv1bMCIgzsQ5BccVRvwDEKgod6JGXkK7sDjq4DrQoHLWLLTHdIy00oyMoCNENC5dOiHA1bAjkCi8owKcJCFLnsFgCsiwQfrYIsg1FuhcPde8dyhZgS7JQr/Cew4zsYC1kQZEONMcXU0kQZl0e6ahx8cgjKfBsqMEcAtqeAsj+3oEFCKAUYqMMUAL/VD6pdhTzQgo6BRAt51Btn4A7kVCmiKQxnoekKEKSgpp4KS5de42sVGdF8GQ3pTGW/eB5WBoE0RucCVFAoawKgrAroTmPeA+/gUMlIrFMBLhwag6UqDWSdTY3qfAIrcoNUFnjuFvnGC2EknsH1kzThRPt8EAPNvpaU=",
+          "encoding": "deflate",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        }
+      ],
+      "directories": [
+        {
+          "path": "/home/yannick",
+          "uid": 1004,
+          "gid": 1004,
+          "mode": 488
+        },
+        {
+          "path": "/srv/ftp",
+          "uid": 0,
+          "gid": 127,
+          "mode": 493
+        }
+      ],
+      "symlinks": [
+        {
+          "path": "/etc/systemd/system/multi-user.target.wants/vsftpd.service",
+          "target": "/lib/systemd/system/vsftpd.service",
+          "uid": 0,
+          "gid": 0
+        }
+      ],
+      "removedPaths": [
+        "/var/log/journal/e09f5737205a0c2d4a934fe78b96ab0c"
+      ],
+      "linuxServices": [
+        {
+          "name": "vsftpd",
+          "enabled": "enabled",
+          "active": true
+        }
+      ]
+    },
+    {
+      "id": "1798443000000-b",
+      "type": "router-cisco",
+      "name": "BOX-HOTEL",
+      "x": 100,
+      "y": 80,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "GigabitEthernet0/0",
+          "mac": "02:00:00:00:00:44",
+          "ipAddress": "203.0.113.6",
+          "subnetMask": "255.255.255.252"
+        },
+        {
+          "name": "GigabitEthernet0/1",
+          "mac": "02:00:00:00:00:45",
+          "ipAddress": "192.168.1.1",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "GigabitEthernet0/2",
+          "mac": "02:00:00:00:00:46",
+          "isUp": false
+        }
+      ],
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 860 bytes\n!\n! Last configuration change at 07:30:00 UTC Mon Dec 28 2026 by console\n! NVRAM config last updated at 07:30:00 UTC Mon Dec 28 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname BOX-HOTEL\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 203.0.113.6 255.255.255.252\n ip nat outside\n!\ninterface GigabitEthernet0/1\n ip address 192.168.1.1 255.255.255.0\n ip nat inside\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nip route 0.0.0.0 0.0.0.0 203.0.113.5\n!\nip nat inside source list 1 interface GigabitEthernet0/0 overload\n!\naccess-list 1 permit 192.168.1.0 0.0.0.255\n!\nend",
+      "startupConfigText": "Building configuration...\n\nCurrent configuration : 789 bytes\n!\n! Last configuration change at 07:30:00 UTC Mon Dec 28 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname BOX-HOTEL\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 203.0.113.6 255.255.255.252\n ip nat outside\n!\ninterface GigabitEthernet0/1\n ip address 192.168.1.1 255.255.255.0\n ip nat inside\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nip route 0.0.0.0 0.0.0.0 203.0.113.5\n!\nip nat inside source list 1 interface GigabitEthernet0/0 overload\n!\naccess-list 1 permit 192.168.1.0 0.0.0.255\n!\nend"
+    },
+    {
+      "id": "1798443000000-c",
+      "type": "switch-generic",
+      "name": "SW-HOTEL",
+      "x": 60,
+      "y": 220,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:47"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:48"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:49"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:4a"
+        },
+        {
+          "name": "eth4",
+          "mac": "02:00:00:00:00:4b"
+        },
+        {
+          "name": "eth5",
+          "mac": "02:00:00:00:00:4c"
+        },
+        {
+          "name": "eth6",
+          "mac": "02:00:00:00:00:4d"
+        },
+        {
+          "name": "eth7",
+          "mac": "02:00:00:00:00:4e"
+        },
+        {
+          "name": "eth8",
+          "mac": "02:00:00:00:00:4f"
+        },
+        {
+          "name": "eth9",
+          "mac": "02:00:00:00:00:50"
+        },
+        {
+          "name": "eth10",
+          "mac": "02:00:00:00:00:51"
+        },
+        {
+          "name": "eth11",
+          "mac": "02:00:00:00:00:52"
+        },
+        {
+          "name": "eth12",
+          "mac": "02:00:00:00:00:53"
+        },
+        {
+          "name": "eth13",
+          "mac": "02:00:00:00:00:54"
+        },
+        {
+          "name": "eth14",
+          "mac": "02:00:00:00:00:55"
+        },
+        {
+          "name": "eth15",
+          "mac": "02:00:00:00:00:56"
+        },
+        {
+          "name": "eth16",
+          "mac": "02:00:00:00:00:57"
+        },
+        {
+          "name": "eth17",
+          "mac": "02:00:00:00:00:58"
+        },
+        {
+          "name": "eth18",
+          "mac": "02:00:00:00:00:59"
+        },
+        {
+          "name": "eth19",
+          "mac": "02:00:00:00:00:5a"
+        },
+        {
+          "name": "eth20",
+          "mac": "02:00:00:00:00:5b"
+        },
+        {
+          "name": "eth21",
+          "mac": "02:00:00:00:00:5c"
+        },
+        {
+          "name": "eth22",
+          "mac": "02:00:00:00:00:5d"
+        },
+        {
+          "name": "eth23",
+          "mac": "02:00:00:00:00:5e"
+        }
+      ]
+    },
+    {
+      "id": "1798443000000-d",
+      "type": "windows-pc",
+      "name": "NOMADE-WIN",
+      "x": 40,
+      "y": 380,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:5f",
+          "ipAddress": "192.168.1.20",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:60"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:61"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:62"
+        }
+      ],
+      "defaultGateway": "192.168.1.1",
+      "files": [
+        {
+          "path": "C:\\ProgramData\\ssh\\ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQTBFzM1bd33NEnFhOML/xDUVvzQM2s7\nzJaj83EjARmC4IrvXgWn/KgYcOxZVSMFXVhHY+dkMzEsLhc+dTbZ4VqXAAAAoEG3sMpBt7\nDKAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBMEXMzVt3fc0ScWE\n4wv/ENRW/NAzazvMlqPzcSMBGYLgiu9eBaf8qBhw7FlVIwVdWEdj52QzMSwuFz51NtnhWp\ncAAAAgVC/eE3tbCEL/I8cJam+7J1tRrPh7zcS+17n6EN8R6sQAAAAIcm9vdEBQQzM=\n-----END OPENSSH PRIVATE KEY-----\n"
+        },
+        {
+          "path": "C:\\ProgramData\\ssh\\ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBMEXMzVt3fc0ScWE4wv/ENRW/NAzazvMlqPzcSMBGYLgiu9eBaf8qBhw7FlVIwVdWEdj52QzMSwuFz51NtnhWpc= system@PC3\n"
+        },
+        {
+          "path": "C:\\ProgramData\\ssh\\ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACBVILA1LE/6mFlrNTTV0tbSgxxAm+LxGnJJ9ABVbz1BjgAAAJCpPxRQqT8U\nUAAAAAtzc2gtZWQyNTUxOQAAACBVILA1LE/6mFlrNTTV0tbSgxxAm+LxGnJJ9ABVbz1Bjg\nAAAEDZGcN6IFKgn2xGb91rGB2FAKij6egQmvLxh2v5V+4DRlUgsDUsT/qYWWs1NNXS1tKD\nHECb4vEackn0AFVvPUGOAAAACHJvb3RAUEMzAQIDBAU=\n-----END OPENSSH PRIVATE KEY-----\n"
+        },
+        {
+          "path": "C:\\ProgramData\\ssh\\ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFUgsDUsT/qYWWs1NNXS1tKDHECb4vEackn0AFVvPUGO system@PC3\n"
+        }
+      ],
+      "windowsDnsServers": [
+        {
+          "interface": "eth0",
+          "servers": [
+            "True"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "1798443000000-e",
+      "type": "linux-pc",
+      "name": "NOMADE-LNX",
+      "x": 40,
+      "y": 520,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:63",
+          "ipAddress": "192.168.1.21",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:64"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:65"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:66"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "nomade-lnx",
+      "defaultGateway": "192.168.1.1",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "nomade-lnx\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAjoMBVN4LJXsibmPHcigNFUsTNFz31CUHkB0RnWwT5Esq1mFrYcLGCpJfQCT29dfH/xAuiyFgo++WoPZ+TXZyE= root@PC4\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQQI6DAVTeCyV7Im5jx3IoDRVLEzRc99\nQlB5AdEZ1sE+RLKtZha2HCxgqSX0Ak9vXXx/8QLoshYKPvlqD2fk12chAAAAoH3izKp94s\nyqAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAjoMBVN4LJXsibm\nPHcigNFUsTNFz31CUHkB0RnWwT5Esq1mFrYcLGCpJfQCT29dfH/xAuiyFgo++WoPZ+TXZy\nEAAAAgFpId1VJRLiovIJRu6LcXbr0qxaaBjoOxkohzOB2Csf4AAAAIcm9vdEBQQzQ=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMHiW7v/Q6FbDV2BQcwF2RDbz3aR83ZqZnd6Je4ifUei root@PC4\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACDB4lu7/0OhWw1dgUHMBdkQ2892kfN2amZ3eiXuIn1HogAAAJC9lzpEvZc6\nRAAAAAtzc2gtZWQyNTUxOQAAACDB4lu7/0OhWw1dgUHMBdkQ2892kfN2amZ3eiXuIn1Hog\nAAAECuiiIjzpWyJA7S0LE2m1095NVJhG6RJJRA+5QNaS+xs8HiW7v/Q6FbDV2BQcwF2RDb\nz3aR83ZqZnd6Je4ifUeiAAAACHJvb3RAUEM0AQIDBAU=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=9bf1f5de-7304-5b1f-bbb9-2efd99a6a2a4 / ext4 relatime,errors=remount-ro 0 1\nUUID=9af1f44b-bfc0-4c75-51e8-c29f979efde5 /boot ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "56f6e7b171d58f2d65a97020f19849be\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 292
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [192.168.1.21/24]\n      routes:\n        - to: default\n          via: 192.168.1.1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        }
+      ],
+      "removedPaths": [
+        "/var/log/journal/9e4d9813b57e043d22961ed902ca509f"
+      ]
+    },
+    {
+      "id": "1798443000000-f",
+      "type": "router-cisco",
+      "name": "R-KERMARIC",
+      "x": 800,
+      "y": 260,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "GigabitEthernet0/0",
+          "mac": "02:00:00:00:00:67",
+          "isUp": false
+        },
+        {
+          "name": "GigabitEthernet0/1",
+          "mac": "02:00:00:00:00:68",
+          "isUp": false
+        },
+        {
+          "name": "GigabitEthernet0/2",
+          "mac": "02:00:00:00:00:69",
+          "isUp": false
+        }
+      ]
+    },
+    {
+      "id": "1798443000000-g",
+      "type": "windows-pc",
+      "name": "PC-KERMARIC",
+      "x": 800,
+      "y": 420,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:6a",
+          "ipAddress": "10.20.0.10",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:6b"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:6c"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:6d"
+        }
+      ],
+      "defaultGateway": "10.20.0.1",
+      "files": [
+        {
+          "path": "C:\\ProgramData\\ssh\\ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQReVkGOKQNA59TiHvSUElGBgzwapxOm\nzg1Y1aGSEC2WCrAuwJTh5pMSYo1C2OZ9q/oOyIm4/zGcnlCqoO4oQDzeAAAAqOMCCu/jAg\nrvAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBF5WQY4pA0Dn1OIe\n9JQSUYGDPBqnE6bODVjVoZIQLZYKsC7AlOHmkxJijULY5n2r+g7Iibj/MZyeUKqg7ihAPN\n4AAAAhAO7PP85RU74Tx8FF7Mulay2MOr/gPSbuamhLiLU+6rpfAAAACHJvb3RAUEM1AQID\nBAUGBw==\n-----END OPENSSH PRIVATE KEY-----\n"
+        },
+        {
+          "path": "C:\\ProgramData\\ssh\\ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBF5WQY4pA0Dn1OIe9JQSUYGDPBqnE6bODVjVoZIQLZYKsC7AlOHmkxJijULY5n2r+g7Iibj/MZyeUKqg7ihAPN4= system@PC5\n"
+        },
+        {
+          "path": "C:\\ProgramData\\ssh\\ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACAiFPCUCiLh9sdgT22qqdPc/367c0Gzl4nGyJlJ+wa0WwAAAJDav0M82r9D\nPAAAAAtzc2gtZWQyNTUxOQAAACAiFPCUCiLh9sdgT22qqdPc/367c0Gzl4nGyJlJ+wa0Ww\nAAAEAULiIC0slG9HmcvkuQkdJmXEoM6rv1WtIs8kS9Eu2E6yIU8JQKIuH2x2BPbaqp09z/\nfrtzQbOXicbImUn7BrRbAAAACHJvb3RAUEM1AQIDBAU=\n-----END OPENSSH PRIVATE KEY-----\n"
+        },
+        {
+          "path": "C:\\ProgramData\\ssh\\ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICIU8JQKIuH2x2BPbaqp09z/frtzQbOXicbImUn7BrRb system@PC5\n"
+        }
+      ],
+      "windowsDnsServers": [
+        {
+          "interface": "eth0",
+          "servers": [
+            "True"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "1798443000000-h",
+      "type": "router-huawei",
+      "name": "R-ANCELIN",
+      "x": 1000,
+      "y": 260,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "GE0/0/0",
+          "mac": "02:00:00:00:00:6e"
+        },
+        {
+          "name": "GE0/0/1",
+          "mac": "02:00:00:00:00:6f"
+        },
+        {
+          "name": "GE0/0/2",
+          "mac": "02:00:00:00:00:70"
+        },
+        {
+          "name": "GE0/0/3",
+          "mac": "02:00:00:00:00:71"
+        }
+      ]
+    },
+    {
+      "id": "1798443000000-i",
+      "type": "linux-pc",
+      "name": "PC-ANCELIN",
+      "x": 1000,
+      "y": 420,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:72",
+          "ipAddress": "10.30.0.10",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:73"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:74"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:75"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "pc-ancelin",
+      "defaultGateway": "10.30.0.1",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "pc-ancelin\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBOQg5k0PnTV/opBB4JEcXgv2arcVz6zLcx4oKnG8TGYjUFfD8YTW5LN6lX0q9BiyAF8GYLzrsCiDFXui0KA5ENs= root@PC6\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQTkIOZND501f6KQQeCRHF4L9mq3Fc+s\ny3MeKCpxvExmI1BXw/GE1uSzepV9KvQYsgBfBmC867AogxV7otCgORDbAAAAoK69Qx2uvU\nMdAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBOQg5k0PnTV/opBB\n4JEcXgv2arcVz6zLcx4oKnG8TGYjUFfD8YTW5LN6lX0q9BiyAF8GYLzrsCiDFXui0KA5EN\nsAAAAgPQ/5STMHd3Stqot9uthrGb3PdovpiB+mG0i1eH7tWpcAAAAIcm9vdEBQQzY=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL6yuPFJE48F1MkVWmz9+QBF6WDCBuKocQy4mJaGXA+L root@PC6\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACC+srjxSROPBdTJFVps/fkARelgwgbiqHEMuJiWhlwPiwAAAJC4b7AJuG+w\nCQAAAAtzc2gtZWQyNTUxOQAAACC+srjxSROPBdTJFVps/fkARelgwgbiqHEMuJiWhlwPiw\nAAAEA2l7E7FFn37uOa5zF66miHL5+5gH3oNb1ysf6qGVHtFb6yuPFJE48F1MkVWmz9+QBF\n6WDCBuKocQy4mJaGXA+LAAAACHJvb3RAUEM2AQIDBAU=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=68797588-c259-155f-46b2-c27ed0ed1043 / ext4 relatime,errors=remount-ro 0 1\nUUID=6b797a41-66e9-3355-d0f3-6bff020997e2 /boot ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "54f6e48b0741528539f9055dbb79be8f\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 292
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [10.30.0.10/24]\n      routes:\n        - to: default\n          via: 10.30.0.1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        }
+      ],
+      "removedPaths": [
+        "/var/log/journal/333b4d747be03eab876399fb930cf76e"
+      ]
+    },
+    {
+      "id": "1798443000000-j",
+      "type": "linux-server",
+      "name": "GW-BREZAC",
+      "x": 1200,
+      "y": 260,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:76"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:77"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:78"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:79"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "files": [
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBPOyqLkWlFzXxMu+JxacDWEmgjfaPKJGHUEyCQ87sP20GqjN2/gVxMAYJ+tTdYIbNBJunO4oENQmIP2+kVMV6Nc= root@Server3\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQTzsqi5FpRc18TLvicWnA1hJoI32jyi\nRh1BMgkPO7D9tBqozdv4FcTAGCfrU3WCGzQSbpzuKBDUJiD9vpFTFejXAAAAqGAxsIBgMb\nCAAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBPOyqLkWlFzXxMu+\nJxacDWEmgjfaPKJGHUEyCQ87sP20GqjN2/gVxMAYJ+tTdYIbNBJunO4oENQmIP2+kVMV6N\ncAAAAgfhdi3yodxHSvCLLpgZ71odKHSx4SloCsZ6q6uWPrwZgAAAAMcm9vdEBTZXJ2ZXIz\nAQIDBA==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGx5O1Uo8GuSQ1igUhhUkXTqiHEb7PIrOh9fJt+zQRA8 root@Server3\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACBseTtVKPBrkkNYoFIYVJF06ohxG+zyKzofXybfs0EQPAAAAJD2ZXyl9mV8\npQAAAAtzc2gtZWQyNTUxOQAAACBseTtVKPBrkkNYoFIYVJF06ohxG+zyKzofXybfs0EQPA\nAAAEAOzJOKtz8r0c8SlWM/mWKc7q8WyUYz0pKts3AGwvkCk2x5O1Uo8GuSQ1igUhhUkXTq\niHEb7PIrOh9fJt+zQRA8AAAADHJvb3RAU2VydmVyMwE=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=caa78953-d0f4-6429-a163-c3edd3e3d948 / ext4 relatime,errors=remount-ro 0 1\nUUID=cba78ae6-7633-8923-28c3-8dba2b8e34f0 /boot ext4 defaults 0 2\nUUID=5aaf27c8-6cc1-3efb-c9d3-dc1c120667a1 /u01 ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "642e10c217ceef25f5f3329440b82481\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 292
+        },
+        {
+          "path": "/etc/postfix/main.cf",
+          "content": "# See /usr/share/postfix/main.cf.dist for a commented, more complete version\n\n\n# Debian specific:  Specifying a file name will cause the first\n# line of that file to be used as the name.  The Debian default\n# is /etc/mailname.\n#myorigin = /etc/mailname\n\nsmtpd_banner = $myhostname ESMTP $mail_name (Ubuntu)\nbiff = no\n\n# appending .domain is the MUA's job.\nappend_dot_mydomain = no\n\n# Uncomment the next line to generate \"delayed mail\" warnings\n#delay_warning_time = 4h\n\nreadme_directory = no\n\n# See http://www.postfix.org/COMPATIBILITY_README.html -- default to 3.6 on\n# fresh installs.\ncompatibility_level = 3.6\n\n\n\nsmtpd_relay_restrictions = permit_mynetworks permit_sasl_authenticated defer_unauth_destination\nmyhostname = Server3\nalias_maps = hash:/etc/aliases\nalias_database = hash:/etc/aliases\nmydestination = $myhostname, Server3, localhost.localdomain, , localhost\nrelayhost = \nmynetworks = 127.0.0.0/8 [::ffff:127.0.0.0]/104 [::1]/128\nmailbox_size_limit = 0\nrecipient_delimiter = +\ninet_interfaces = all\ninet_protocols = all\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        }
+      ],
+      "removedPaths": [
+        "/var/log/journal/03996f5cfa370f85795bfc674d90c26c"
+      ]
+    },
+    {
+      "id": "1798443000000-k",
+      "type": "linux-server",
+      "name": "SRV-LABO",
+      "x": 1200,
+      "y": 420,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:7a",
+          "ipAddress": "10.40.0.10",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:7b"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:7c"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:7d"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "srv-labo",
+      "defaultGateway": "10.40.0.1",
+      "packageDatabase": true,
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "srv-labo\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKnO/wMXhu+ekeZdz5O9NJE722n/7aF1dtPBKXdL12ko5KjdZiNOgI/aP9VVGHiTC41rw1EhI973TwIxtcHxXBc= root@Server4\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQSpzv8DF4bvnpHmXc+TvTSRO9tp/+2h\ndXbTwSl3S9dpKOSo3WYjToCP2j/VVRh4kwuNa8NRISPe908CMbXB8VwXAAAAqKozDCWqMw\nwlAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKnO/wMXhu+ekeZd\nz5O9NJE722n/7aF1dtPBKXdL12ko5KjdZiNOgI/aP9VVGHiTC41rw1EhI973TwIxtcHxXB\ncAAAAgVus7dI2seEq2aeDrCut+h7pVrdR+XeSMdxnOFL/i3WYAAAAMcm9vdEBTZXJ2ZXI0\nAQIDBA==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFMRatxXqTKwECvO+wziuCwYfnFQ4Ec/QmAev8ZHGpbS root@Server4\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACBTEWrcV6kysBArzvsM4rgsGH5xUOBHP0JgHr/GRxqW0gAAAJCshLqyrIS6\nsgAAAAtzc2gtZWQyNTUxOQAAACBTEWrcV6kysBArzvsM4rgsGH5xUOBHP0JgHr/GRxqW0g\nAAAEAuxNNuhwpKeHAhMcffLLGpuWh/pvOL1vLzzPL+2puLR1MRatxXqTKwECvO+wziuCwY\nfnFQ4Ec/QmAev8ZHGpbSAAAADHJvb3RAU2VydmVyNAE=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=7d061c68-76aa-68fb-3587-8e8eb6cfcd4c / ext4 relatime,errors=remount-ro 0 1\nUUID=80062121-c0e5-4a9d-79cd-97ebbd1ca33a /boot ext4 defaults 0 2\nUUID=ecfe7df3-e95b-fea1-8629-b28fc951a0aa /u01 ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "5f2e08e31a9137cddeb2a440dee2c65e\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 292
+        },
+        {
+          "path": "/etc/nginx/sites-available/site.conf",
+          "content": "server {\n    listen 80 default_server;\n    server_name _;\n    root /var/www/site;\n    index index.html;\n}\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [10.40.0.10/24]\n      routes:\n        - to: default\n          via: 10.40.0.1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/postfix/main.cf",
+          "content": "# See /usr/share/postfix/main.cf.dist for a commented, more complete version\n\n\n# Debian specific:  Specifying a file name will cause the first\n# line of that file to be used as the name.  The Debian default\n# is /etc/mailname.\n#myorigin = /etc/mailname\n\nsmtpd_banner = $myhostname ESMTP $mail_name (Ubuntu)\nbiff = no\n\n# appending .domain is the MUA's job.\nappend_dot_mydomain = no\n\n# Uncomment the next line to generate \"delayed mail\" warnings\n#delay_warning_time = 4h\n\nreadme_directory = no\n\n# See http://www.postfix.org/COMPATIBILITY_README.html -- default to 3.6 on\n# fresh installs.\ncompatibility_level = 3.6\n\n\n\nsmtpd_relay_restrictions = permit_mynetworks permit_sasl_authenticated defer_unauth_destination\nmyhostname = Server4\nalias_maps = hash:/etc/aliases\nalias_database = hash:/etc/aliases\nmydestination = $myhostname, Server4, localhost.localdomain, , localhost\nrelayhost = \nmynetworks = 127.0.0.0/8 [::ffff:127.0.0.0]/104 [::1]/128\nmailbox_size_limit = 0\nrecipient_delimiter = +\ninet_interfaces = all\ninet_protocols = all\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/lib/dpkg/status",
+          "content": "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",
+          "encoding": "deflate",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/www/site/index.html",
+          "content": "<html><body><h1>Laboratoire de Brezac - analyses des bles</h1></body></html>\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        }
+      ],
+      "directories": [
+        {
+          "path": "/var/www/site",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        }
+      ],
+      "symlinks": [
+        {
+          "path": "/etc/systemd/system/multi-user.target.wants/nginx.service",
+          "target": "/lib/systemd/system/nginx.service",
+          "uid": 0,
+          "gid": 0
+        },
+        {
+          "path": "/etc/nginx/sites-enabled/site.conf",
+          "target": "/etc/nginx/sites-available/site.conf",
+          "uid": 0,
+          "gid": 0
+        }
+      ],
+      "removedPaths": [
+        "/etc/nginx/sites-enabled/default",
+        "/var/log/journal/dab18546b41f89fbb616bb7806626cfa"
+      ],
+      "linuxServices": [
+        {
+          "name": "nginx",
+          "enabled": "enabled",
+          "active": true
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "sourceDeviceId": "1798443000000-1",
+      "sourceInterfaceId": "GigabitEthernet0/0",
+      "targetDeviceId": "1798443000000-6",
+      "targetInterfaceId": "wan1",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1798443000000-1",
+      "sourceInterfaceId": "GigabitEthernet0/1",
+      "targetDeviceId": "1798443000000-a",
+      "targetInterfaceId": "eth0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1798443000000-1",
+      "sourceInterfaceId": "GigabitEthernet0/2",
+      "targetDeviceId": "1798443000000-2",
+      "targetInterfaceId": "eth0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1798443000000-2",
+      "sourceInterfaceId": "eth1",
+      "targetDeviceId": "1798443000000-4",
+      "targetInterfaceId": "GigabitEthernet0/2",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1798443000000-2",
+      "sourceInterfaceId": "eth2",
+      "targetDeviceId": "1798443000000-5",
+      "targetInterfaceId": "GigabitEthernet0/2",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1798443000000-2",
+      "sourceInterfaceId": "eth3",
+      "targetDeviceId": "1798443000000-3",
+      "targetInterfaceId": "eth0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1798443000000-4",
+      "sourceInterfaceId": "GigabitEthernet0/0",
+      "targetDeviceId": "1798443000000-b",
+      "targetInterfaceId": "GigabitEthernet0/0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1798443000000-4",
+      "sourceInterfaceId": "GigabitEthernet0/1",
+      "targetDeviceId": "1798443000000-f",
+      "targetInterfaceId": "GigabitEthernet0/0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1798443000000-5",
+      "sourceInterfaceId": "GigabitEthernet0/0",
+      "targetDeviceId": "1798443000000-h",
+      "targetInterfaceId": "GE0/0/0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1798443000000-5",
+      "sourceInterfaceId": "GigabitEthernet0/1",
+      "targetDeviceId": "1798443000000-j",
+      "targetInterfaceId": "eth0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1798443000000-6",
+      "sourceInterfaceId": "port1",
+      "targetDeviceId": "1798443000000-7",
+      "targetInterfaceId": "eth0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1798443000000-7",
+      "sourceInterfaceId": "eth1",
+      "targetDeviceId": "1798443000000-8",
+      "targetInterfaceId": "eth0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1798443000000-7",
+      "sourceInterfaceId": "eth2",
+      "targetDeviceId": "1798443000000-9",
+      "targetInterfaceId": "eth0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1798443000000-b",
+      "sourceInterfaceId": "GigabitEthernet0/1",
+      "targetDeviceId": "1798443000000-c",
+      "targetInterfaceId": "eth0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1798443000000-c",
+      "sourceInterfaceId": "eth1",
+      "targetDeviceId": "1798443000000-d",
+      "targetInterfaceId": "eth0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1798443000000-c",
+      "sourceInterfaceId": "eth2",
+      "targetDeviceId": "1798443000000-e",
+      "targetInterfaceId": "eth0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1798443000000-f",
+      "sourceInterfaceId": "GigabitEthernet0/1",
+      "targetDeviceId": "1798443000000-g",
+      "targetInterfaceId": "eth0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1798443000000-h",
+      "sourceInterfaceId": "GE0/0/1",
+      "targetDeviceId": "1798443000000-i",
+      "targetInterfaceId": "eth0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1798443000000-j",
+      "sourceInterfaceId": "eth1",
+      "targetDeviceId": "1798443000000-k",
+      "targetInterfaceId": "eth0",
+      "type": "ethernet"
+    }
+  ]
+}

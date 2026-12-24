@@ -18,6 +18,7 @@
  * Discrimine par `git stash` de src : 11 des 12 cas tombent. Le TEMOIN — le poste Windows joint l'interface WAN du FortiGate en
  * clair — passe des deux cotes et prouve que le laboratoire est sain.
  */
+import { isIkeExchange } from '@/network/ipsec/exchange/IkeExchange';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -62,9 +63,9 @@ const status = async (pc: WindowsPC): Promise<string> =>
   /ConnectionStatus\s+:\s*(\w+)/.exec(await powershell(pc, 'Get-VpnConnection -Name "Siege"'))?.[1] ?? '';
 
 const ikeSteps = (fgt: FortiGate): string[] => wanPackets(fgt)
-  .map(packet => (packet.payload as { payload?: { type?: string; step?: string } } | undefined)?.payload)
-  .filter(message => message?.type === 'ike')
-  .map(message => message?.step ?? '');
+  .map(packet => (packet.payload as { payload?: unknown } | undefined)?.payload)
+  .filter(isIkeExchange)
+  .map(message => (message.eap !== undefined ? 'eap' : `${message.kind}${message.number}`));
 
 const espCount = (fgt: FortiGate): number => wanPackets(fgt).filter(packet => packet.protocol === 50).length;
 
@@ -90,9 +91,10 @@ describe('rasdial compose une connexion IKEv2 EAP-MSCHAPv2 vers un FortiGate', (
     const { fgt, windows } = await laboratory();
     await windows.executeCommand('rasdial Siege marie.durand Direction2026!');
     const steps = ikeSteps(fgt);
-    expect(steps[0]).toBe('offer');
+    expect(steps.slice(0, 3)).toEqual(['sa-init1', 'sa-init2', 'auth3']);
     expect(steps.filter(step => step === 'eap').length).toBeGreaterThanOrEqual(4);
-    expect(steps.lastIndexOf('eap')).toBeLessThan(steps.indexOf('accept'));
+    expect(steps.lastIndexOf('eap')).toBe(steps.length - 3);
+    expect(steps.slice(-2).every(step => step.startsWith('auth'))).toBe(true);
   });
 
   it('le LAN derriere le FortiGate repond par le tunnel, et seul de l ESP traverse le WAN', async () => {

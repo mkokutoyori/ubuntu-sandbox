@@ -1,3 +1,6 @@
+import { computeTcpChecksum, type TcpSegment } from '../tcp/types';
+import { IP_PROTO_TCP, type IPv4Packet } from '../core/types';
+
 const OUTER_IP_HEADER_BYTES = 20;
 const ESP_OVERHEAD_BYTES = 50;
 const AH_OVERHEAD_BYTES = 24;
@@ -51,6 +54,16 @@ export interface TcpFlagsLike {
 export interface TcpMssCarrier {
   flags: TcpFlagsLike;
   options?: TcpOptionLike[];
+}
+
+export function clampSynMss(packet: IPv4Packet, ceiling: number): IPv4Packet {
+  const segment = packet.payload as TcpSegment | undefined;
+  if (packet.protocol !== IP_PROTO_TCP || segment?.type !== 'tcp' || !segment.flags.syn) return packet;
+  const options = segment.options.map((option) => (option.kind === 'mss' && option.value > ceiling ? { ...option, value: ceiling } : option));
+  if (options.every((option, index) => option === segment.options[index])) return packet;
+  const rewritten: TcpSegment = { ...segment, options, checksum: 0 };
+  rewritten.checksum = computeTcpChecksum(rewritten, packet.sourceIP.toString(), packet.destinationIP.toString());
+  return { ...packet, payload: rewritten };
 }
 
 export class TcpMssClamper {

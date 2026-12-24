@@ -1292,42 +1292,6 @@ export interface AHPacket extends NetworkPdu {
   innerPacket: IPv4Packet;
 }
 
-// ─── Simplified IKE negotiation payload (simulation-internal) ────────
-
-/**
- * IKESimMessage — carried inside UDP/500 packets for IKE simulation.
- * Not a real IKE PDU — collapses the multi-message IKE exchange into 2 messages.
- */
-export interface IKESimMessage extends NetworkPdu {
-  type: 'ike-sim';
-  phase: 1 | 2;
-  direction: 'request' | 'response';
-  // Phase 1 — ISAKMP policy proposals
-  isakmpPolicies?: Array<{
-    encryption: string; hash: string; auth: string; group: number; lifetime: number;
-  }>;
-  psk?: string;  // Pre-shared key (plaintext in simulation)
-  natKeepalive?: number;
-  ikev2?: boolean;   // IKEv2 negotiation
-  ikev2Proposals?: Array<{
-    encryption: string[]; integrity: string[]; group: number[];
-  }>;
-  // Phase 2 — transform set proposals
-  transformSets?: Array<{
-    transforms: string[]; mode: 'tunnel' | 'transport';
-  }>;
-  pfsGroup?: string;
-  saLifetime?: number;
-  // Response fields
-  success?: boolean;
-  errorReason?: string;
-  chosenPolicyIdx?: number;
-  chosenTransformIdx?: number;
-  initiatorSpiIn?: number;   // SPI for traffic: responder → initiator
-  responderSpiIn?: number;   // SPI for traffic: initiator → responder
-  natDetected?: boolean;
-}
-
 // ═══════════════════════════════════════════════════════════════════════
 // IPv6 Protocol Stack (RFC 8200, RFC 4443, RFC 4861)
 // ═══════════════════════════════════════════════════════════════════════

@@ -1,4 +1,4 @@
-import { APPLICATION_SCRIPT, HOSTS, STARTING_LAB } from './plan';
+import { ACCOUNTS_LAB, APPLICATION_SCRIPT, HOSTS, STARTING_LAB } from './plan';
 
 export interface LabCheck {
   readonly device: string;
@@ -25,5 +25,11 @@ export const LAB_HEALTH: Readonly<Record<string, readonly LabCheck[]>> = {
     { device: HOSTS.application.device, command: APPLICATION_SCRIPT, expects: [/^Marc Lefort\s+101/m] },
     { device: HOSTS.visitor.device, command: asUser(`tom/tom@${HOSTS.oracle.address}:1521/ORCL`, 'SELECT nom, carte FROM hotel.clients;'), expects: [/^Anne Dupin\s+4970-1012-3456-7890$/m] },
     { device: ORA, command: asSysdba("SELECT username FROM dba_users WHERE username IN ('SCOTT','HR','FCUBSLIVE');"), expects: [/^SCOTT$/m], forbids: [/^HR$/m, /^FCUBSLIVE$/m] },
+  ],
+  [ACCOUNTS_LAB]: [
+    ...HOTEL_IS_OPEN,
+    { device: HOSTS.application.device, command: APPLICATION_SCRIPT, expects: [/^Marc Lefort\s+101/m] },
+    { device: ORA, command: asSysdba("SELECT 'restants ' || COUNT(*) FROM dba_users WHERE username IN ('SCOTT','TOM');"), expects: [/^restants 0$/m] },
+    { device: ORA, command: asSysdba('CONNECT karim/"Neige-Bleue-26"', 'SELECT COUNT(*) FROM hotel.chambres;', 'SELECT * FROM hotel.factures;'), expects: [/^\s+8$/m, /ORA-00942/] },
   ],
 };

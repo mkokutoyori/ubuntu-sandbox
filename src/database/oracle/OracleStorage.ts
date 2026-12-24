@@ -729,7 +729,8 @@ export class OracleStorage extends BaseStorage {
       const maxBytes = this.datafileMaxBytes(df);
       if (current >= maxBytes) continue;
       const shortfall = growthBytes - free;
-      const increment = Math.max(shortfall, ts.nextExtent ?? ts.initialExtent);
+      const step = autoextendIncrementBytes(df);
+      const increment = Math.max(1, Math.ceil(shortfall / step)) * step;
       const newSize = Math.min(current + increment, maxBytes);
       if (newSize <= current) continue;
       resizeTo(df, String(newSize));

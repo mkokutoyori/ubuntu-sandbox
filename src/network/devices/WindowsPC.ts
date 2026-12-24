@@ -14,6 +14,7 @@
  * session level, not at the device level. This device only handles cmd.exe.
  */
 
+import { ikePayloadLength } from '../ipsec/exchange/IkeWire';
 import { launchedImage } from './windows/serviceImage';
 import type { NetUtilityRun } from '@/terminal/commands/ListenerControlUtility';
 import { DEFENDER_SERVICE, DefenderEngine } from './windows/defender/DefenderEngine';
@@ -4409,9 +4410,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
           if (sourceIP instanceof IPAddress && destinationIP instanceof IPAddress) listener({ sourceIP, destinationIP, udp });
         }, identity.processName, { pid: identity.pid, service: identity.service }) !== false;
       },
-      sendUdp: (destination, port, payload) => this.sendUdpDatagram({
-        destination, destinationPort: port, sourcePort: port, payload,
-        payloadBytes: payload instanceof Uint8Array ? payload.length : 64,
+      sendUdp: (destination, port, payload, destinationPort = port) => this.sendUdpDatagram({
+        destination, destinationPort, sourcePort: port, payload,
+        payloadBytes: ikePayloadLength(payload),
       }),
       trustedRoots: () => this.getTrustedCertificateAuthorities(),
       attachAdapter: (connection, address, dnsServers, transmit) => this.attachRasAdapter(connection, address, dnsServers, transmit),
@@ -4455,7 +4456,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.ports.delete(adapter);
   }
 
-  protected override xfrmInput(packet: IPv4Packet): IPv4Packet | null | undefined {
+  protected override xfrmInput(packet: IPv4Packet): null | undefined {
     return this.rasDialerInstance === null ? undefined : this.rasDialerInstance.xfrmInput(packet);
   }
 

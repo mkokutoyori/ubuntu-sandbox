@@ -77,6 +77,20 @@ export class UserAdminExecutor {
     }
   }
 
+  private requireOldPassword(username: string, given: string | undefined, profileName: string, ownPassword: boolean): void {
+    if (given !== undefined) {
+      if (given !== this.catalog.getStoredPassword(username)) throw oracleFailure(ORACLE_ERRORS.ORA_28008);
+      return;
+    }
+    const verified = this.catalog.getSecurityEngine()?.profiles.passwordVerifyFunction(profileName) ?? null;
+    if (ownPassword && verified !== null && !this.privileges.holdsSystemPrivilege('ALTER USER')) throw oracleFailure(ORACLE_ERRORS.ORA_28221);
+  }
+
+  private requireVerifyFunction(limits: ReadonlyMap<string, string>): void {
+    const name = limits.get('PASSWORD_VERIFY_FUNCTION');
+    if (name !== undefined) this.catalog.getSecurityEngine()?.requireVerifyFunction(name);
+  }
+
   executeCreateUser(stmt: CreateUserStatement): ResultSet {
     this.privileges.requireSystemPrivilege('CREATE USER');
     const catalog = this.catalog;
@@ -97,8 +111,7 @@ export class UserAdminExecutor {
     // PASSWORD_VERIFY_FUNCTION. Real Oracle calls the verifier before
     // creating the row, so the user is never persisted.
     if (authType === 'PASSWORD' && stmt.password && stmt.passwordByHash !== true) {
-      const verifierError = catalog.getSecurityEngine()?.verifyPasswordForProfile(username, stmt.password, profileName);
-      if (verifierError) throw new OracleError(28003, verifierError.replace(/^ORA-28003:\s*/, ''));
+      catalog.getSecurityEngine()?.requireAcceptablePassword(username, stmt.password, profileName);
     }
     catalog.createUser({
       username,
@@ -174,19 +187,13 @@ export class UserAdminExecutor {
           user.externalName = undefined;
         }
       } else {
-        const result = catalog.changeUserPassword(username, stmt.password);
-        if (!result.ok) {
-          // Surface the verifier's own code (ORA-28003) or the reuse code
-          // (ORA-28007) — never a hardcoded mismatch. OracleError keeps a
-          // message that already carries an ORA- prefix as-is.
-          const code = result.errorCode ?? 28007;
-          const msg = (result.error ?? 'password change failed').replace(/^ORA-\d+:\s*/, '');
-          throw new OracleError(code, msg);
-        }
+        this.requireOldPassword(username, stmt.replacePassword, profileName, isSelfPasswordChange);
+        catalog.changeUserPassword(username, stmt.password, stmt.replacePassword);
       }
       this.emitUserActivity(username, 'PASSWORD_CHANGED', { profile: profileName });
     } else if (stmt.authenticationKind && user) {
       user.authenticationType = stmt.authenticationKind;
+      if (stmt.authenticationKind === 'NONE') catalog.forgetPassword(username);
       if (stmt.externalName !== undefined) {
         user.externalName = stmt.externalName;
         catalog.setExternalName(username, stmt.externalName);
@@ -373,6 +380,7 @@ export class UserAdminExecutor {
       throw new OracleError(2379, `profile ${stmt.profileName.toUpperCase()} already exists`);
     }
     validateProfileLimits(stmt.limits);
+    this.requireVerifyFunction(stmt.limits);
     this.catalog.createProfile(stmt.profileName, stmt.limits);
     return emptyResult('Profile created.');
   }
@@ -383,6 +391,7 @@ export class UserAdminExecutor {
       throw new OracleError(2380, `profile ${stmt.profileName.toUpperCase()} does not exist`);
     }
     validateProfileLimits(stmt.limits);
+    this.requireVerifyFunction(stmt.limits);
     this.catalog.alterProfile(stmt.profileName, stmt.limits);
     return emptyResult('Profile altered.');
   }

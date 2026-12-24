@@ -764,27 +764,28 @@ export class OracleCatalog extends BaseCatalog {
     return this.passwords.get(username.toUpperCase());
   }
 
+  forgetPassword(username: string): void {
+    const upper = username.toUpperCase();
+    this.passwords.delete(upper);
+    this.storedVerifiers.delete(upper);
+  }
+
   setPassword(username: string, password: string): void {
     const upper = username.toUpperCase();
     this.passwords.set(upper, password);
     this.storedVerifiers.delete(upper);
   }
 
-  changeUserPassword(username: string, password: string): { ok: boolean; error?: string; errorCode?: number } {
+  changeUserPassword(username: string, password: string, oldPassword?: string): void {
     const upper = username.toUpperCase();
     const user = this.getUser(upper);
-    const engine = this.getSecurityEngine();
-    if (engine) {
-      const result = engine.changePassword(upper, password, user?.profile ?? 'DEFAULT');
-      if (!result.ok) return result;
-    }
+    this.getSecurityEngine()?.changePassword(upper, password, user?.profile ?? 'DEFAULT', oldPassword);
     this.setPassword(upper, password);
     this.updatePasswordFileVerifier(upper);
     if (user) {
       user.authenticationType = 'PASSWORD';
       user.externalName = undefined;
     }
-    return { ok: true };
   }
 
   getStoredVerifiers(username: string): OracleStoredVerifiers | undefined {
@@ -1945,8 +1946,7 @@ export class OracleCatalog extends BaseCatalog {
 
   override dropUser(username: string): void {
     const upper = username.toUpperCase();
-    this.passwords.delete(upper);
-    this.storedVerifiers.delete(upper);
+    this.forgetPassword(upper);
     const passwordFile = this.passwordFile();
     if (passwordFile?.find(upper)) this.writePasswordFile(passwordFile.without(upper));
     super.dropUser(upper);

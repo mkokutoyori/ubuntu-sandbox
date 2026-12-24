@@ -8,7 +8,7 @@
  */
 
 import { chacha20Xor } from '@/crypto/cipher';
-import { createModeTransform, pkcs7Pad, pkcs7Unpad, type BlockMode } from '@/crypto/cipher/blockModes';
+import { createModeTransform, ModeLengthError, pkcs7Pad, pkcs7Unpad, type BlockMode } from '@/crypto/cipher/blockModes';
 import {
   AES_FAMILY, ARIA_FAMILY, CAMELLIA_FAMILY, SM4_FAMILY, TRIPLE_DES_FAMILY, type BlockCipherFamily,
 } from '@/crypto/cipher/blockCiphers';
@@ -21,13 +21,13 @@ import { parseArgs } from './OpenSslArgs';
 import { ok, fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 import { finishWith, loaded, readInputText, refused, type Loaded } from './OpenSslIo';
 import { passPhraseFailure, passPhraseSource } from './OpenSslKeys';
-import { BAD_DECRYPT, fetchUnsupported, withErrors } from './OpenSslErrorQueue';
+import { BAD_DECRYPT, WRONG_FINAL_BLOCK_LENGTH, fetchUnsupported, withErrors } from './OpenSslErrorQueue';
 
 interface Algo {
   readonly keyLen: number;
   readonly ivLen: number;
-  seal(key: Uint8Array, iv: Uint8Array, data: Uint8Array): Uint8Array;
-  open(key: Uint8Array, iv: Uint8Array, data: Uint8Array): Uint8Array;
+  seal(key: Uint8Array, iv: Uint8Array, data: Uint8Array, padding?: boolean): Uint8Array;
+  open(key: Uint8Array, iv: Uint8Array, data: Uint8Array, padding?: boolean): Uint8Array;
 }
 
 export interface EncSuite {
@@ -42,10 +42,10 @@ function suiteAlgo(suite: EncSuite): Algo {
   return {
     keyLen: suite.keyLength,
     ivLen: suite.mode === 'ecb' ? 0 : size,
-    seal: (key, iv, data) => createModeTransform(suite.mode, suite.family.create(key), 'encrypt', iv).update(padded ? pkcs7Pad(data, size) : data),
-    open: (key, iv, data) => {
+    seal: (key, iv, data, padding = true) => createModeTransform(suite.mode, suite.family.create(key), 'encrypt', iv).update(padded && padding ? pkcs7Pad(data, size) : data),
+    open: (key, iv, data, padding = true) => {
       const plain = createModeTransform(suite.mode, suite.family.create(key), 'decrypt', iv).update(data);
-      return padded ? pkcs7Unpad(plain, size) : plain;
+      return padded && padding ? pkcs7Unpad(plain, size) : plain;
     },
   };
 }
@@ -131,8 +131,55 @@ function passwordFrom(host: OpenSslHost, opts: Map<string, string | true>): Load
     if (readable.ok === false) return refused(`${readable.error}\nenc: Use -help for summary.`);
     return loaded(readable.value.split('\n')[0].replace(/\r$/, ''));
   }
+  if (typeof opts.get('-K') === 'string') return loaded(null);
   const stdin = host.stdin();
   return loaded(stdin === null ? null : stdin.trim());
+}
+
+interface SetHex {
+  readonly bytes: Uint8Array | null;
+  readonly notes: readonly string[];
+}
+
+function setHex(text: string, size: number): SetHex {
+  const wanted = size * 2;
+  const notes = text.length > wanted ? ['hex string is too long, ignoring excess']
+    : text.length < wanted ? ['hex string is too short, padding with zero bytes to length'] : [];
+  const digits = text.slice(0, wanted);
+  if (!/^[0-9a-fA-F]*$/.test(digits)) return { bytes: null, notes: [...notes, 'non-hex digit'] };
+  return { bytes: hexToBytes(digits.padEnd(wanted, '0')), notes };
+}
+
+interface CipherSecrets {
+  readonly key: Uint8Array;
+  readonly iv: Uint8Array;
+}
+
+interface GivenSecrets {
+  readonly key?: Uint8Array;
+  readonly iv?: Uint8Array;
+  readonly notes: readonly string[];
+}
+
+function givenSecrets(algo: Algo, opts: Map<string, string | true>, withPassword: boolean): Loaded<GivenSecrets> {
+  const notes: string[] = [];
+  const read = (option: string, size: number): Uint8Array | null => {
+    const parsed = setHex(String(opts.get(option)), size);
+    notes.push(...parsed.notes);
+    return parsed.bytes;
+  };
+  const says = (last: string): Loaded<never> => refused([...notes, last].join('\n'));
+  const ivGiven = typeof opts.get('-iv') === 'string';
+  let iv: Uint8Array | undefined;
+  if (ivGiven && algo.ivLen === 0) notes.push('warning: iv not used by this cipher');
+  else if (ivGiven) {
+    const parsed = read('-iv', algo.ivLen);
+    if (parsed === null) return says('invalid hex iv value');
+    iv = parsed;
+  } else if (!withPassword && algo.ivLen > 0) return says('iv undefined');
+  if (typeof opts.get('-K') !== 'string') return loaded({ iv, notes });
+  const key = read('-K', algo.keyLen);
+  return key === null ? says('invalid hex key value') : loaded({ key, iv, notes });
 }
 
 export function runEnc(
@@ -165,7 +212,8 @@ export function runEnc(
   const passwordSource = passwordFrom(host, opts);
   if (passwordSource.ok === false) return fail(passwordSource.error);
   const password = passwordSource.value;
-  if (password === null || password === '') {
+  const keyGiven = typeof opts.get('-K') === 'string';
+  if (!keyGiven && (password === null || password === '')) {
     return fail('openssl: enc: a password is required (-k, -pass pass:… or stdin)');
   }
 
@@ -186,12 +234,16 @@ export function runEnc(
   const out = opts.get('-out');
 
   const iterations = Number(opts.get('-iter') ?? (opts.has('-pbkdf2') ? 10000 : 1));
-  const derive = (salt: Uint8Array): { key: Uint8Array; iv: Uint8Array } => {
+  const given = givenSecrets(algo, opts, password !== null);
+  if (given.ok === false) return fail(given.error);
+  const notes = given.value.notes.join('\n');
+  const derive = (salt: Uint8Array): CipherSecrets => {
+    if (password === null) return { key: given.value.key!, iv: given.value.iv ?? new Uint8Array(0) };
     const total = algo.keyLen + algo.ivLen;
     const raw = opts.has('-pbkdf2')
       ? pbkdf2(SHA256, utf8ToBytes(password), salt, iterations, total)
       : evpBytesToKey(utf8ToBytes(password), salt, total);
-    return { key: raw.subarray(0, algo.keyLen), iv: raw.subarray(algo.keyLen, total) };
+    return { key: given.value.key ?? raw.subarray(0, algo.keyLen), iv: given.value.iv ?? raw.subarray(algo.keyLen, total) };
   };
 
   const givenSalt = opts.get('-S');
@@ -200,12 +252,20 @@ export function runEnc(
     if (!/^[0-9a-fA-F]{1,16}$/.test(givenSalt)) return fail('invalid hex salt value');
     fixedSalt = hexToBytes(givenSalt.padEnd(16, '0'));
   }
-  const headerless = fixedSalt !== null || opts.has('-nosalt');
+  const headerless = fixedSalt !== null || opts.has('-nosalt') || password === null;
+  const unusedSalt = opts.has('-nosalt') ? new Uint8Array(0) : password === null ? new Uint8Array(8) : null;
+  const padding = !opts.has('-nopad');
 
   if (!decrypting) {
-    const salt = fixedSalt ?? host.randomBytes(8);
+    const salt = fixedSalt ?? unusedSalt ?? host.randomBytes(8);
     const { key, iv } = derive(salt);
-    const body = algo.seal(key, iv, fileTextToBytes(input));
+    let body: Uint8Array;
+    try {
+      body = algo.seal(key, iv, fileTextToBytes(input), padding);
+    } catch (error) {
+      if (!(error instanceof ModeLengthError)) throw error;
+      return fail(joinedLines(notes, withErrors(host, 'bad encrypt', [WRONG_FINAL_BLOCK_LENGTH])));
+    }
 
     if (opts.has('-P') || opts.has('-p')) {
       const trace = [
@@ -213,15 +273,15 @@ export function runEnc(
         `key=${bytesToHex(key).toUpperCase()}`,
         ...(algo.ivLen > 0 ? [`iv =${bytesToHex(iv).toUpperCase()}`] : []),
       ].join('\n');
-      if (opts.has('-P')) return ok(trace);
+      if (opts.has('-P')) return { ...ok(trace), stderr: notes };
       const content = assemble(salt, body, headerless, armoured, opts.has('-A'));
       if (typeof out === 'string') {
-        return { ...finishWith(host, { path: out, mode: 'binary' }, content), output: trace };
+        return { ...finishWith(host, { path: out, mode: 'binary' }, content, notes), output: trace };
       }
-      return ok(`${trace}\n${content}`);
+      return { ...ok(`${trace}\n${content}`), stderr: notes };
     }
 
-    return write(host, out, assemble(salt, body, headerless, armoured, opts.has('-A')), '');
+    return write(host, out, assemble(salt, body, headerless, armoured, opts.has('-A')), notes);
   }
 
   // ── decryption ──
@@ -231,7 +291,7 @@ export function runEnc(
   } catch {
     return fail('error reading input file');
   }
-  let salt = fixedSalt ?? new Uint8Array(8);
+  let salt = fixedSalt ?? unusedSalt ?? new Uint8Array(8);
   let body = raw;
   if (!headerless) {
     const header = bytesToUtf8(raw.subarray(0, 8));
@@ -242,11 +302,15 @@ export function runEnc(
   const { key, iv } = derive(salt);
   let plain: Uint8Array;
   try {
-    plain = algo.open(key, iv, body);
-  } catch {
-    return badDecrypt(host);
+    plain = algo.open(key, iv, body, padding);
+  } catch (error) {
+    return fail(joinedLines(notes, withErrors(host, 'bad decrypt', [error instanceof ModeLengthError ? WRONG_FINAL_BLOCK_LENGTH : BAD_DECRYPT])));
   }
-  return write(host, out, bytesToFileText(plain), '');
+  return write(host, out, bytesToFileText(plain), notes);
+}
+
+function joinedLines(...texts: readonly string[]): string {
+  return texts.filter((text) => text !== '').join('\n');
 }
 
 function assemble(
@@ -262,10 +326,6 @@ function assemble(
   if (!armoured) return bytesToFileText(all);
   const encoded = bytesToBase64(all);
   return `${singleLine ? encoded : (encoded.match(/.{1,64}/g) ?? []).join('\n')}\n`;
-}
-
-function badDecrypt(host: OpenSslHost): OpenSslResult {
-  return fail(withErrors(host, 'bad decrypt', [BAD_DECRYPT]));
 }
 
 function write(

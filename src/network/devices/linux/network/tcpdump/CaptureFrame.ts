@@ -1,3 +1,5 @@
+import { isIkeDatagram } from '@/network/ipsec/exchange/IkeExchange';
+import { ikeDatagramBytes } from '@/network/ipsec/exchange/IkeWire';
 import {
   createICMPv6EchoReply, createICMPv6EchoRequest, createIPv4Packet, createIPv6Packet, IPAddress, IPv6Address,
 } from '@/network/core/types';
@@ -367,6 +369,8 @@ function greInnerBytes(gre: GrePacket): number[] {
   return inner?.type === 'ipv4' ? synthIpv4Bytes(inner) : [];
 }
 
+const NAT_T_KEEPALIVE = 0xff;
+
 function appPayloadBytes(payload: unknown): number[] | undefined {
   if ((payload as { type?: string } | null)?.type === 'netflow-v5') return netflowV5Bytes(payload as NetFlowV5Packet);
   if ((payload as { type?: string } | null)?.type === 'netflow-v9') return netflowV9Bytes(payload as NetFlowV9Packet);
@@ -377,6 +381,8 @@ function appPayloadBytes(payload: unknown): number[] | undefined {
   if (isSnmpDatagram(payload)) return Array.from(encodeSnmpDatagram(payload));
   if ((payload as { type?: string } | null)?.type === 'syslog') return payloadBytes(formatBsdSyslog(payload as SyslogPacket));
   if ((payload as { type?: string } | null)?.type === 'radius') return Array.from(encodeRadiusPacket(payload as RadiusPacket));
+  if (isIkeDatagram(payload)) return ikeDatagramBytes(payload);
+  if ((payload as { type?: string } | null)?.type === 'nat-t-keepalive') return [NAT_T_KEEPALIVE];
   if (payload instanceof DHCPPacket) return Array.from(payload.serialize());
   if (payload instanceof DHCPv6Packet) return Array.from(encodeDhcpv6(payload));
   if (typeof payload === 'string') return payloadBytes(payload);

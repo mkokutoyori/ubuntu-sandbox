@@ -65,12 +65,14 @@ usedView('DBA_USED_PRIVS', 'Privileges used during privilege capture',
   () => true,
   c => [c.row.usedRole, c.row.sysPriv, null, c.row.objPriv, null, c.row.objectOwner, c.row.objectName, c.row.objectType, null, c.row.adminOption ? 1 : 0, grantPath(c.row.path), c.runName]);
 
+const distinctRows = (rows: readonly Cell[][]): Cell[][] => [...new Map(rows.map(row => [JSON.stringify(row), row])).values()];
+
 const UNUSED_HEAD: ColumnMeta[] = [col.str('CAPTURE', 128), col.str('USERNAME', 128), col.str('ROLENAME', 128)];
 
 function unusedView(name: string, comment: string, columns: ColumnMeta[], pick: (row: UnusedRow) => boolean, cells: (c: { runName: string | null; row: UnusedRow }) => Cell[]): void {
   registerView({
     name, comment,
-    query: context => queryResult([...UNUSED_HEAD, ...columns], unused(context).filter(c => pick(c.row)).map(c => [c.capture, c.row.username, c.row.roleName, ...cells(c)])),
+    query: context => queryResult([...UNUSED_HEAD, ...columns], distinctRows(unused(context).filter(c => pick(c.row)).map(c => [c.capture, c.row.username, c.row.roleName, ...cells(c)]))),
   });
 }
 

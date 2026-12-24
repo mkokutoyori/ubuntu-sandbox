@@ -1,7 +1,7 @@
 /**
- * ALTER SYSTEM SET of a static parameter against Oracle Database Free 23.26.4 (docker), b137/b139 battery (the statements fail on the real server, nothing is changed): PROCESSES answers the pair ORA-02097 +
- * ORA-02095 with the caret at column 1, whatever the SCOPE; DB_BLOCK_SIZE answers ORA-02095 alone with the caret on the name. ORA-02095 and ORA-02097 now come from the catalogue.
- * Discrimination (git stash -- src/database): 1 of 2 cases fail before; the witness (DB_BLOCK_SIZE) passes either way.
+ * ALTER SYSTEM SET of a static parameter: PROCESSES and DB_BLOCK_SIZE both answer ORA-02095 alone with the caret on the name, whatever the SCOPE, as measured on a real Oracle 19.3.
+ * The pair ORA-02097 + ORA-02095 this file used to pin for PROCESSES came from Oracle Database Free 23.26; the simulator announces 19c, so 19.3 decides.
+ * Discrimination: the PROCESSES case falls with the sources of before; the witness (DB_BLOCK_SIZE) passes either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -31,11 +31,12 @@ describe('static parameters', () => {
     expect(out).not.toContain('ORA-02097');
     expect(caretLine(out, 'ALTER SYSTEM SET db_block_size = 8192')).toBe(`${' '.repeat(17)}*`);
   });
-  it('PROCESSES is the pair ORA-02097 + ORA-02095, caret at column 1', async () => {
+  it('PROCESSES is ORA-02095 alone too, caret on the name', async () => {
     for (const statement of ['ALTER SYSTEM SET processes = 200;', 'ALTER SYSTEM SET processes = 200 SCOPE = MEMORY;']) {
       const out = await sql(statement);
-      expect(out.replace(/\s+/g, ' ')).toContain('ORA-02097: parameter cannot be modified because specified value is invalid ORA-02095: specified initialization parameter cannot be modified');
-      expect(caretLine(out, statement.replace(/;$/, ''))).toBe('*');
+      expect(flat(out)).toContain('ORA-02095: specified initialization parameter cannot be modified');
+      expect(out).not.toContain('ORA-02097');
+      expect(caretLine(out, statement.replace(/;$/, ''))).toBe(`${' '.repeat(17)}*`);
     }
   });
 });

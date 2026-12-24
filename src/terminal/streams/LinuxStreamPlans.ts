@@ -1,3 +1,4 @@
+import { parseXfrmMonitor } from '@/network/devices/linux/xfrm/XfrmMonitor';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { IPAddress, IPv6Address } from '@/network/core/types';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
@@ -502,10 +503,26 @@ function planJournal(dev: LinuxMachine, session: LinuxShellSession, commandLine:
   });
 }
 
+function planXfrmMonitor(dev: LinuxMachine, flags: readonly string[], words: readonly string[]): StreamPlan | null {
+  const [verb, ...selection] = words;
+  if (verb === undefined || verb === '' || !'monitor'.startsWith(verb)) return null;
+  try {
+    parseXfrmMonitor(selection);
+  } catch (error) {
+    return notice(...(error as Error).message.split('\n'));
+  }
+  const options = {
+    stats: flags.some(flag => flag === '-s' || flag === '-statistics'), oneline: flags.some(flag => flag === '-o' || flag === '-oneline'),
+  };
+  return follow((sink) => dev.monitorXfrm(selection, options, (block) => { for (const line of block.split('\n')) sink(line); }),
+    { jobKind: 'subscription' });
+}
+
 function planIpMonitor(dev: LinuxMachine, commandLine: string, toks: string[]): StreamPlan | null {
   if (PIPELINE.test(commandLine)) return null;
   let i = 1;
   while (i < toks.length && toks[i].startsWith('-')) i++;
+  if (toks[i] !== undefined && toks[i] !== '' && 'xfrm'.startsWith(toks[i])) return planXfrmMonitor(dev, toks.slice(1, i), toks.slice(i + 1));
   if (toks[i] !== 'monitor') return null;
   const spec = parseIpMonitorSpec(toks.slice(i + 1));
   if ('error' in spec) return notice(spec.error);

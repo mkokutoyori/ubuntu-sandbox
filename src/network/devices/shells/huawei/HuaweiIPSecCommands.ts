@@ -14,7 +14,21 @@
 
 import type { CommandTrie } from '../CommandTrie';
 import type { Router } from '../../Router';
-import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import type { IPSecEngine } from '@/network/ipsec/IPSecEngine';
+import type { ISAKMPPolicy } from '@/network/ipsec/IPSecTypes';
+import { dhGroupNumber } from '@/network/ipsec/views/IkeAlgorithms';
+import type { IkeSaView } from '@/network/ipsec/views/IpsecReadModel';
+import {
+  VRP_PROGRAMMED_PREFIX, programVrpIkePeers, vrpIkePeers, vrpKeyring, vrpKeyringPeer, type VrpIdentityType, type VrpKeyringPeer,
+} from '@/network/ipsec/views/VrpIkePeer';
+import {
+  renderVrpIkeErrors, renderVrpIkePeers, renderVrpIkePeersBrief, renderVrpIkeProposals, renderVrpIkeSas,
+  renderVrpIkeSasVerbose, renderVrpIpsecInterfaces, renderVrpIpsecPolicies, renderVrpIpsecPoliciesBrief,
+  renderVrpIpsecProposals, renderVrpIpsecSas, renderVrpIpsecSasBrief, renderVrpIpsecStatistics, type VrpClock,
+} from '@/network/ipsec/views/VrpIpsecViews';
+import { huaweiDecipher, looksLikeReversibleCipher } from '@/crypto/passwords/huawei';
+import { IPAddress } from '@/network/core/types';
+import { huaweiDisplayInterfaceName } from '../cli-utils';
 
 // ─── Context interface for Huawei IPSec sub-modes ────────────────────
 
@@ -46,12 +60,64 @@ function engOrNull(router: Router) {
   return (router as any)._getIPSecEngineInternal?.() ?? null;
 }
 
+function programsPeers(trie: CommandTrie, ctx: HuaweiIPSecContext): Pick<CommandTrie, 'registerGreedy' | 'register'> {
+  const reprogram = (output: string): string => {
+    const router = ctx.r();
+    const engine = engOrNull(router) as IPSecEngine | null;
+    if (engine) programVrpIkePeers(engine, router._getHostnameInternal());
+    return output;
+  };
+  return {
+    registerGreedy: ((path, description, action, ...rest) =>
+      trie.registerGreedy(path, description, (args, rawLine) => reprogram(action(args, rawLine)), ...rest)) as CommandTrie['registerGreedy'],
+    register: ((path, description, action, ...rest) =>
+      trie.register(path, description, (args, rawLine) => reprogram(action(args, rawLine)), ...rest)) as CommandTrie['register'],
+  };
+}
+
+function selectedPeer(ctx: HuaweiIPSecContext): VrpKeyringPeer | undefined {
+  const name = ctx.getSelectedIKEPeer();
+  return name === null ? undefined : vrpKeyringPeer(eng(ctx), name);
+}
+
+const WRONG_PARAMETER = "Error: Wrong parameter found at '^' position.";
+
+function boundedNumber(args: readonly string[], lowest: number, highest: number): number | string {
+  if (args.length < 1) return "Error: Incomplete command found at '^' position.";
+  const value = /^\d+$/.test(args[0]) ? Number(args[0]) : NaN;
+  return args.length === 1 && value >= lowest && value <= highest ? value : WRONG_PARAMETER;
+}
+
+function setPeerVersion(peer: VrpKeyringPeer, version: string | undefined, enabled: boolean): string {
+  if (version !== '1' && version !== '2') return WRONG_PARAMETER;
+  const named = version === '1' ? 1 : 2;
+  const other = named === 1 ? 2 : 1;
+  if (enabled) {
+    if (peer.onlyVersion === other) peer.onlyVersion = undefined;
+    return '';
+  }
+  if (peer.onlyVersion === named) return 'Error: At least one IKE version must be enabled.';
+  peer.onlyVersion = other;
+  return '';
+}
+
 // ─── System view: IKE / IPSec config commands ────────────────────────
 
 export function registerHuaweiIPSecSystemCommands(
-  trie: CommandTrie,
+  systemTrie: CommandTrie,
   ctx: HuaweiIPSecContext,
 ): void {
+  const trie = programsPeers(systemTrie, ctx);
+
+  trie.registerGreedy('ike local-name', 'Local host name used in IKE negotiation', (args) => {
+    if (args.length < 1) return 'Error: Incomplete command.';
+    vrpKeyring(eng(ctx)).localName = args[0];
+    return '';
+  });
+  trie.register('undo ike local-name', 'Restore the default IKE local name', () => {
+    vrpKeyring(eng(ctx)).localName = undefined;
+    return '';
+  });
 
   // ── ike proposal N ─────────────────────────────────────────────
   trie.registerGreedy('ike proposal', 'Create or enter IKE proposal view', (args) => {
@@ -80,6 +146,11 @@ export function registerHuaweiIPSecSystemCommands(
     const kr = eng(ctx).getOrCreateIKEv2Keyring('default');
     if (!kr.peers.has(name)) {
       kr.peers.set(name, { name, address: '0.0.0.0', preSharedKey: '' });
+    }
+    const legacyVersion = args[1]?.toLowerCase();
+    if (legacyVersion !== undefined) {
+      if (legacyVersion !== 'v1' && legacyVersion !== 'v2') return WRONG_PARAMETER;
+      vrpKeyringPeer(eng(ctx), name)!.onlyVersion = legacyVersion === 'v1' ? 1 : 2;
     }
     ctx.setSelectedIKEPeer(name);
     ctx.setMode('ike-peer');
@@ -407,9 +478,10 @@ export function registerHuaweiIPSecSystemCommands(
 // ─── IKE Proposal sub-view ───────────────────────────────────────────
 
 export function buildHuaweiIKEProposalCommands(
-  trie: CommandTrie,
+  viewTrie: CommandTrie,
   ctx: HuaweiIPSecContext,
 ): void {
+  const trie = programsPeers(viewTrie, ctx);
 
   trie.registerGreedy('encryption-algorithm', 'Set encryption algorithm', (args) => {
     const n = ctx.getSelectedIKEProposal();
@@ -423,7 +495,6 @@ export function buildHuaweiIKEProposalCommands(
     };
     const raw = args.join('-').toLowerCase();
     policy.encryption = algoMap[raw] || args.join(' ').toLowerCase();
-    (policy as any).huaweiEncryption = args.join('-').toLowerCase();
     return '';
   });
 
@@ -450,7 +521,7 @@ export function buildHuaweiIKEProposalCommands(
     if (n === null) return 'Error: No IKE proposal selected.';
     const policy = eng(ctx).getOrCreateISAKMPPolicy(n);
     const method = args[0]?.toLowerCase() || 'pre-share';
-    policy.auth = method === 'pre-share' ? 'pre-share' : method;
+    policy.auth = method === 'rsa-signature' ? 'rsa-sig' : method;
     return '';
   });
 
@@ -479,75 +550,81 @@ export function buildHuaweiIKEProposalCommands(
 
 // ─── IKE Peer sub-view ───────────────────────────────────────────────
 
+const IDENTITY_TYPES: readonly VrpIdentityType[] = ['ip', 'fqdn', 'user-fqdn', 'dn', 'key-id', 'name', 'any', 'none'];
+
+function identityTypeOf(word: string | undefined): VrpIdentityType | undefined {
+  return IDENTITY_TYPES.find((type) => type === word?.toLowerCase());
+}
+
 export function buildHuaweiIKEPeerCommands(
-  trie: CommandTrie,
+  viewTrie: CommandTrie,
   ctx: HuaweiIPSecContext,
 ): void {
+  const trie = programsPeers(viewTrie, ctx);
+  const onPeer = (action: (peer: VrpKeyringPeer, args: string[]) => string) => (args: string[]): string => {
+    const peer = selectedPeer(ctx);
+    if (!peer) return 'Error: No IKE peer selected.';
+    return action(peer, args);
+  };
+  const withWord = (action: (peer: VrpKeyringPeer, word: string) => string) =>
+    onPeer((peer, args) => (args[0] ? action(peer, args[0]) : 'Error: Incomplete command.'));
 
-  trie.registerGreedy('pre-shared-key', 'Set pre-shared key', (args) => {
-    const peerName = ctx.getSelectedIKEPeer();
-    if (!peerName) return 'Error: No IKE peer selected.';
-    const kr = eng(ctx).getOrCreateIKEv2Keyring('default');
-    const peer = kr.peers.get(peerName);
-    // Syntax: pre-shared-key cipher|simple KEY
-    if (peer) {
-      const key = args.length >= 2 ? args[1] : args[0] || '';
-      peer.preSharedKey = key;
-    }
-    // Also set as IKEv1 PSK (for backward compat)
-    if (peer?.address && peer.address !== '0.0.0.0') {
-      eng(ctx).addPreSharedKey(peer.address, peer?.preSharedKey || '');
-    }
-    return '';
-  });
+  trie.registerGreedy('version', 'Enable an IKE version', withWord((peer, word) => setPeerVersion(peer, word, true)));
+  trie.registerGreedy('undo version', 'Disable an IKE version', withWord((peer, word) => setPeerVersion(peer, word, false)));
 
-  trie.registerGreedy('remote-address', 'Set remote peer IP address', (args) => {
-    const peerName = ctx.getSelectedIKEPeer();
-    if (!peerName) return 'Error: No IKE peer selected.';
-    const kr = eng(ctx).getOrCreateIKEv2Keyring('default');
-    const peer = kr.peers.get(peerName);
-    if (peer) {
-      peer.address = args[0] || '0.0.0.0';
-      // Also register as IKEv1 PSK address if key is set
-      if (peer.preSharedKey) {
-        eng(ctx).addPreSharedKey(peer.address, peer.preSharedKey);
-      }
-      eng(ctx).rebindIkePeerAddress(peerName, peer.address);
-    }
+  trie.registerGreedy('pre-shared-key', 'Set pre-shared key', onPeer((peer, args) => {
+    const form = args[0]?.toLowerCase();
+    const declared = form === 'cipher' || form === 'simple' ? form : undefined;
+    const typed = declared === undefined ? args[0] : args[1];
+    if (!typed) return 'Error: Incomplete command.';
+    peer.keyForm = declared ?? 'cipher';
+    peer.preSharedKey = declared === 'cipher' && looksLikeReversibleCipher(typed) ? huaweiDecipher(typed) : typed;
+    if (peer.address && peer.address !== '0.0.0.0') eng(ctx).addPreSharedKey(peer.address, peer.preSharedKey);
     return '';
-  });
+  }));
 
-  trie.registerGreedy('ike-proposal', 'Reference an IKE proposal', (_args) => {
-    // In Huawei, this binds the peer to a specific proposal — we don't track this separately
-    // since IPSecEngine negotiates by comparing all policies.
+  trie.registerGreedy('remote-address', 'Set remote peer IP address', withWord((peer, word) => {
+    peer.address = word;
+    if (peer.preSharedKey) eng(ctx).addPreSharedKey(peer.address, peer.preSharedKey);
+    eng(ctx).rebindIkePeerAddress(peer.name, peer.address);
     return '';
-  });
+  }));
 
-  trie.registerGreedy('exchange-mode', 'Set IKE exchange mode (main/aggressive)', (_args) => {
-    // Stored but not yet affecting negotiation
+  trie.registerGreedy('ike-proposal', 'Reference an IKE proposal', withWord((peer, word) => {
+    const priority = Number(word);
+    if (!Number.isInteger(priority) || priority < 1) return WRONG_PARAMETER;
+    peer.proposal = priority;
     return '';
-  });
+  }));
 
-  trie.registerGreedy('local-address', 'Set local address for IKE', (_args) => {
+  trie.registerGreedy('exchange-mode', 'Set IKE exchange mode (main/aggressive)', withWord((peer, word) => {
+    const mode = word.toLowerCase();
+    if (mode !== 'main' && mode !== 'aggressive') return WRONG_PARAMETER;
+    peer.exchangeMode = mode;
     return '';
-  });
+  }));
 
-  trie.registerGreedy('remote-id-type', 'Set remote identity type (ip/name/fqdn/user-fqdn)', (args) => {
-    const peerName = ctx.getSelectedIKEPeer();
-    if (!peerName) return '';
-    const kr = eng(ctx).getOrCreateIKEv2Keyring('default');
-    const peer = kr.peers.get(peerName);
-    if (peer && args[0]) (peer as any).remoteIdType = args[0].toLowerCase();
+  trie.registerGreedy('local-address', 'Set local address for IKE', withWord((peer, word) => {
+    if (IPAddress.tryParse(word) === null) return WRONG_PARAMETER;
+    peer.localAddress = word;
     return '';
-  });
-  trie.registerGreedy('remote-id', 'Set remote identity', (args) => {
-    const peerName = ctx.getSelectedIKEPeer();
-    if (!peerName) return '';
-    const kr = eng(ctx).getOrCreateIKEv2Keyring('default');
-    const peer = kr.peers.get(peerName);
-    if (peer && args[0]) (peer as any).remoteId = args[0];
+  }));
+
+  trie.registerGreedy('local-id-type', 'Set the local identity type', withWord((peer, word) => {
+    const type = identityTypeOf(word);
+    if (type === undefined || type === 'any' || type === 'none') return WRONG_PARAMETER;
+    peer.localIdType = type;
     return '';
-  });
+  }));
+  trie.registerGreedy('local-id', 'Set the local identity', withWord((peer, word) => { peer.localId = word; return ''; }));
+
+  trie.registerGreedy('remote-id-type', 'Set remote identity type', withWord((peer, word) => {
+    const type = identityTypeOf(word);
+    if (type === undefined) return WRONG_PARAMETER;
+    peer.remoteIdType = type;
+    return '';
+  }));
+  trie.registerGreedy('remote-id', 'Set remote identity', withWord((peer, word) => { peer.remoteId = word; return ''; }));
 
   trie.registerGreedy('nat keepalive', 'Set NAT-T keepalive interval (seconds)', (args) => {
     if (args.length < 1) return 'Error: Incomplete command.';
@@ -559,6 +636,27 @@ export function buildHuaweiIKEPeerCommands(
 
   trie.registerGreedy('nat traversal', 'Enable NAT traversal', () => {
     eng(ctx).setNATKeepalive(20);
+    return '';
+  });
+
+  trie.registerGreedy('dpd idle-time', 'Set the time a silent peer is left alone (seconds)', (args) => {
+    const seconds = boundedNumber(args, 10, 3600);
+    if (typeof seconds === 'string') return seconds;
+    const current = eng(ctx).getDPDConfig();
+    eng(ctx).setDPD(seconds, current?.retries ?? 3, current?.mode ?? 'periodic');
+    return '';
+  });
+
+  trie.registerGreedy('dpd retry-limit', 'Set the number of unanswered DPD messages before the peer is dead', (args) => {
+    const count = boundedNumber(args, 3, 10);
+    if (typeof count === 'string') return count;
+    const current = eng(ctx).getDPDConfig();
+    eng(ctx).setDPD(current?.interval ?? 30, count, current?.mode ?? 'periodic');
+    return '';
+  });
+
+  trie.register('undo dpd type', 'Disable DPD', () => {
+    eng(ctx).clearDPD();
     return '';
   });
 
@@ -668,9 +766,10 @@ export function buildHuaweiIPSecProposalCommands(
 // ─── IPSec Policy sub-view ───────────────────────────────────────────
 
 export function buildHuaweiIPSecPolicyCommands(
-  trie: CommandTrie,
+  viewTrie: CommandTrie,
   ctx: HuaweiIPSecContext,
 ): void {
+  const trie = programsPeers(viewTrie, ctx);
 
   trie.registerGreedy('security acl', 'Set traffic selection ACL', (args) => {
     const name = ctx.getSelectedIPSecPolicy();
@@ -715,7 +814,9 @@ export function buildHuaweiIPSecPolicyCommands(
     const seq = ctx.getSelectedIPSecPolicySeq();
     if (!name || seq === null) return 'Error: No IPSec policy selected.';
     const entry = eng(ctx).getOrCreateCryptoMapEntry(name, seq);
-    entry.pfsGroup = args[0]?.toLowerCase() || 'group14';
+    const group = dhGroupNumber(args[0]);
+    if (group === null) return args[0] ? WRONG_PARAMETER : 'Error: Incomplete command.';
+    entry.pfsGroup = `group${group}`;
     return '';
   });
 
@@ -725,6 +826,14 @@ export function buildHuaweiIPSecPolicyCommands(
     if (!name || seq === null) return 'Error: No IPSec policy selected.';
     const entry = eng(ctx).getOrCreateCryptoMapEntry(name, seq);
     entry.saLifetimeSeconds = parseInt(args[0] ?? '3600', 10);
+    return '';
+  });
+
+  trie.registerGreedy('undo sa duration time-based', 'Restore the default SA lifetime', () => {
+    const name = ctx.getSelectedIPSecPolicy();
+    const seq = ctx.getSelectedIPSecPolicySeq();
+    if (!name || seq === null) return 'Error: No IPSec policy selected.';
+    eng(ctx).getOrCreateCryptoMapEntry(name, seq).saLifetimeSeconds = undefined;
     return '';
   });
 
@@ -1013,58 +1122,62 @@ export function registerHuaweiIPSecDisplayCommands(
   getRouter: () => Router,
 ): void {
 
-  trie.register('display ike proposal', 'Display IKE proposals', () => {
-    const e = engOrNull(getRouter());
-    if (!e) return 'Info: No IPSec configuration.';
-    return e.showCryptoISAKMPPolicy();
+  const engine = (): IPSecEngine | null => engOrNull(getRouter()) as IPSecEngine | null;
+  const clock: VrpClock = {
+    dateTime: (epochMs) => new Date(epochMs).toISOString().slice(0, 19).replace('T', ' '),
+  };
+  const aclRule = (accessList: string): number | null =>
+    getRouter()._getAccessListsInternal().find((acl) => (acl.name ?? String(acl.id)) === accessList)?.entries[0]?.sequence ?? null;
+  const peerFilter = (args: string[]): { address?: string; refused: boolean } => {
+    const words = args.map((word) => word.toLowerCase());
+    if (words.length === 0) return { refused: false };
+    if (words[0] !== 'remote' || words.length !== 2 || IPAddress.tryParse(words[1]) === null) return { refused: true };
+    return { address: words[1], refused: false };
+  };
+  const ikeSas = (address?: string): IkeSaView[] =>
+    (engine()?.ikeSecurityAssociations() ?? []).filter((sa) => address === undefined || sa.remoteAddress === address);
+  const forPeer = (render: (address: string | undefined) => string) => (args: string[]): string => {
+    const filter = peerFilter(args);
+    return filter.refused ? WRONG_PARAMETER : render(filter.address);
+  };
+
+  trie.registerGreedy('display ike proposal', 'Display IKE proposals', (args) => {
+    const configured = [...(engine()?.getISAKMPPolicies() ?? [])].sort((a: ISAKMPPolicy, b: ISAKMPPolicy) => a.priority - b.priority);
+    if (args.length === 0) return renderVrpIkeProposals(configured);
+    if (args[0].toLowerCase() !== 'number' || !/^\d+$/.test(args[1] ?? '')) return WRONG_PARAMETER;
+    return renderVrpIkeProposals(configured.filter((proposal) => proposal.priority === Number(args[1])));
   });
 
-  trie.register('display ike sa', 'Display IKE SAs', () => {
-    const e = engOrNull(getRouter());
-    if (!e) return 'Info: No IPSec configuration.';
-    return e.showCryptoISAKMPSA();
+  trie.registerGreedy('display ike sa', 'Display IKE SAs', forPeer((address) =>
+    renderVrpIkeSas(ikeSas(address), engine()?.ipsecSecurityAssociations(address) ?? [])));
+  trie.registerGreedy('display ike sa verbose', 'Display detailed IKE SAs', forPeer((address) =>
+    renderVrpIkeSasVerbose(ikeSas(address), clock)));
+
+  trie.registerGreedy('display ipsec proposal', 'Display IPSec proposals', (args) => {
+    const configured = engine()?.getTransformSets() ?? [];
+    if (args.length === 0) return renderVrpIpsecProposals(configured);
+    if (args[0].toLowerCase() !== 'name' || !args[1]) return WRONG_PARAMETER;
+    return renderVrpIpsecProposals(configured.filter((proposal) => proposal.name === args[1]));
   });
 
-  trie.register('display ike sa verbose', 'Display detailed IKE SAs', () => {
-    const e = engOrNull(getRouter());
-    if (!e) return 'Info: No IPSec configuration.';
-    return e.showCryptoISAKMPSADetail();
+  trie.registerGreedy('display ipsec policy', 'Display IPSec policies', (args) => {
+    const configured = engine();
+    if (args.length > 0 && (args[0].toLowerCase() !== 'name' || !args[1])) return WRONG_PARAMETER;
+    if (!configured) return '';
+    const policies = configured.ipsecPolicies().filter((policy) => args.length === 0 || policy.name === args[1]);
+    return renderVrpIpsecPolicies(policies, configured.ipsecDefaults(), huaweiDisplayInterfaceName);
   });
+  trie.register('display ipsec policy brief', 'Display IPSec policies (brief)', () =>
+    renderVrpIpsecPoliciesBrief(engine()?.ipsecPolicies() ?? []));
 
-  trie.register('display ipsec proposal', 'Display IPSec proposals', () => {
-    const e = engOrNull(getRouter());
-    if (!e) return 'Info: No IPSec configuration.';
-    return e.showCryptoIPSecTransformSet();
-  });
+  trie.registerGreedy('display ipsec sa', 'Display IPSec SAs', forPeer((address) =>
+    renderVrpIpsecSas(engine()?.ipsecSecurityAssociations(address) ?? [], aclRule, huaweiDisplayInterfaceName)));
+  trie.register('display ipsec sa brief', 'Display IPSec SAs (brief)', () =>
+    renderVrpIpsecSasBrief(engine()?.ipsecSecurityAssociations() ?? []));
 
-  trie.register('display ipsec policy', 'Display IPSec policies', () => {
-    const e = engOrNull(getRouter());
-    if (!e) return 'Info: No IPSec configuration.';
-    return e.showCryptoMap();
-  });
-
-  trie.register('display ipsec policy brief', 'Display IPSec policies (brief)', () => {
-    const e = engOrNull(getRouter());
-    if (!e) return 'Info: No IPSec configuration.';
-    return e.showCryptoMap();
-  });
-
-  trie.register('display ipsec sa', 'Display IPSec SAs', () => {
-    const e = engOrNull(getRouter());
-    if (!e) return 'Info: No IPSec configuration.';
-    return e.showCryptoIPSecSA();
-  });
-
-  trie.register('display ipsec sa brief', 'Display IPSec SAs (brief)', () => {
-    const e = engOrNull(getRouter());
-    if (!e) return 'Info: No IPSec configuration.';
-    return e.showCryptoIPSecSA();
-  });
-
-  trie.register('display ipsec interface', 'Display interfaces with IPSec', () => {
-    const e = engOrNull(getRouter());
-    if (!e) return 'Info: No IPSec configuration.';
-    return e.showCryptoEngineConfiguration();
+  trie.register('display ipsec interface brief', 'Display interfaces with IPSec', () => {
+    const configured = engine();
+    return configured ? renderVrpIpsecInterfaces(configured.ipsecPolicies(), configured.protectedTunnels(), huaweiDisplayInterfaceName) : '';
   });
 
   trie.register('display ipsec profile', 'Display IPSec profiles', () => {
@@ -1074,42 +1187,24 @@ export function registerHuaweiIPSecDisplayCommands(
   });
 
   trie.registerGreedy('display ike peer', 'Display configured IKE peers', (args) => {
-    const e = engOrNull(getRouter());
-    if (!e) return 'Info: No IKE peers configured.';
-    const kr = (e as any).ikev2Keyrings?.get('default');
-    if (!kr || kr.peers.size === 0) return 'Info: No IKE peers configured.';
-    if (args[0]?.toLowerCase() === 'brief') {
-      const lines = ['Peer name           Remote addr     PSK'];
-      for (const [name, peer] of kr.peers as Map<string, any>) {
-        lines.push(`  ${padToWidth(name, 18)} ${padToWidth(String(peer.address), 15)} ${peer.preSharedKey ? '****' : 'none'}`);
-      }
-      return lines.join('\n');
-    }
-    const lines = ['IKE Peer Configuration:'];
-    for (const [name, peer] of kr.peers as Map<string, any>) {
-      lines.push(`  Peer name   : ${name}`);
-      lines.push(`  Remote addr : ${peer.address}`);
-      lines.push(`  PSK         : ${peer.preSharedKey ? '****' : 'not set'}`);
-      lines.push('');
-    }
-    return lines.join('\n');
-  });
+    const configured = engine();
+    const peers = configured ? vrpIkePeers(configured) : [];
+    const words = args.map((word) => word.toLowerCase());
+    if (words[0] === 'brief' && words.length === 1) return renderVrpIkePeersBrief(peers);
+    const named = words[0] === 'name' && args[1] ? args[1] : undefined;
+    const trailing = named === undefined ? words : words.slice(2);
+    if (trailing.length > 1 || (trailing.length === 1 && trailing[0] !== 'verbose')) return WRONG_PARAMETER;
+    if (!configured) return 'Number of IKE peers: 0';
+    return renderVrpIkePeers(peers.filter((peer) => named === undefined || peer.name === named), configured.ipsecDefaults());
+  }, ['brief', 'name', 'verbose']);
 
-  trie.registerGreedy('display ipsec statistics', 'Display IPSec statistics', () => {
-    const e = engOrNull(getRouter());
-    if (!e) return 'Info: No IPSec configuration.';
-    return e.showCryptoEngineBrief();
-  });
-  trie.registerGreedy('display ipsec policy interface', 'Display IPSec policy on interface', (args) => {
-    const e = engOrNull(getRouter());
-    if (!e) return 'Info: No IPSec policy applied.';
-    const iface = args[0];
-    if (!iface) return 'Info: No IPSec policy applied.';
-    return `Interface ${iface}: ${e.showCryptoMap()}`;
-  });
-  trie.register('display ike error-info', 'Display IKE error info', () => {
-    return ' Info: No IKE error records.';
-  });
+  trie.registerGreedy('display ipsec statistics', 'Display IPSec statistics', (args) => {
+    const protocol = args[0]?.toLowerCase();
+    if (args.length > 1 || (protocol !== undefined && protocol !== 'esp' && protocol !== 'ah')) return WRONG_PARAMETER;
+    return renderVrpIpsecStatistics((engine()?.ipsecSecurityAssociations() ?? [])
+      .filter(({ sa }) => protocol === undefined || (protocol === 'esp' ? sa.hasESP : sa.hasAH)));
+  }, ['esp', 'ah']);
+  trie.register('display ike error-info', 'Display IKE error info', () => renderVrpIkeErrors(ikeSas(), clock));
 
   trie.register('display ikev2 proposal', 'Display IKEv2 proposals', () => {
     const e = engOrNull(getRouter());
@@ -1118,6 +1213,7 @@ export function registerHuaweiIPSecDisplayCommands(
     if (!props || props.size === 0) return 'Info: No IKEv2 proposal configured.';
     const lines: string[] = [];
     for (const [name, p] of props) {
+      if (name.startsWith(VRP_PROGRAMMED_PREFIX)) continue;
       lines.push(`IKEv2 proposal: ${name}`);
       if (p.encryption?.length) lines.push(`  Encryption  : ${p.encryption.join(', ')}`);
       if (p.integrity?.length) lines.push(`  Integrity   : ${p.integrity.join(', ')}`);
@@ -1148,6 +1244,7 @@ export function registerHuaweiIPSecDisplayCommands(
     if (!profs || profs.size === 0) return 'Info: No IKEv2 profile configured.';
     const lines: string[] = [];
     for (const [name, p] of profs) {
+      if (name.startsWith(VRP_PROGRAMMED_PREFIX)) continue;
       lines.push(`IKEv2 profile: ${name}`);
       if (p.matchIdentityRemoteAddress) lines.push(`  Match remote: ${p.matchIdentityRemoteAddress}`);
       if (p.authLocal) lines.push(`  Auth local  : ${p.authLocal}`);
@@ -1155,18 +1252,6 @@ export function registerHuaweiIPSecDisplayCommands(
       if (p.keyringName) lines.push(`  Keychain    : ${p.keyringName}`);
     }
     return lines.join('\n');
-  });
-
-  trie.register('display ikev2 sa', 'Display IKEv2 SAs', () => {
-    const e = engOrNull(getRouter());
-    if (!e) return 'Info: No IKEv2 SAs.';
-    return e.showCryptoIKEv2SA?.() ?? 'Info: No IKEv2 SAs.';
-  });
-
-  trie.register('display ipsec sa verbose', 'Display detailed IPSec SAs', () => {
-    const e = engOrNull(getRouter());
-    if (!e) return 'Info: No IPSec configuration.';
-    return e.showCryptoIPSecSADetail?.() ?? e.showCryptoIPSecSA();
   });
 
   trie.register('display ipsec security-policy', 'Display IPSec security policies (SPD)', () => {
@@ -1201,15 +1286,30 @@ export function registerHuaweiIPSecDisplayCommands(
 
   // ── reset commands (privileged) ────────────────────────────────
 
-  trie.registerGreedy('reset ike sa', 'Clear IKE SAs', () => {
-    engOrNull(getRouter())?.clearAllSAs();
-    return 'Info: IKE SAs cleared.';
-  });
+  const resetTargets = (args: string[], connIds: () => ReadonlyArray<{ connId: number; peer: string }>): string[] | null | undefined => {
+    if (args.length === 0) return undefined;
+    const keyword = args[0].toLowerCase();
+    if (args.length !== 2) return null;
+    if (keyword === 'remote') return IPAddress.tryParse(args[1]) === null ? null : [args[1]];
+    if (keyword !== 'conn-id' || !/^\d+$/.test(args[1])) return null;
+    return connIds().filter(({ connId }) => connId === Number(args[1])).map(({ peer }) => peer);
+  };
 
-  trie.registerGreedy('reset ipsec sa', 'Clear IPSec SAs', () => {
-    engOrNull(getRouter())?.clearAllSAs();
-    return 'Info: IPSec SAs cleared.';
-  });
+  trie.registerGreedy('reset ike sa', 'Clear IKE SAs', (args) => {
+    const targets = resetTargets(args, () => ikeSas().map((sa) => ({ connId: sa.connId, peer: sa.remoteAddress })));
+    if (targets === null) return WRONG_PARAMETER;
+    if (targets === undefined) engine()?.clearAllSAs();
+    else for (const peer of targets) engine()?.clearSAsForPeer(peer);
+    return '';
+  }, ['conn-id', 'remote']);
+
+  trie.registerGreedy('reset ipsec sa', 'Clear IPSec SAs', (args) => {
+    const targets = args[0]?.toLowerCase() === 'conn-id' ? null : resetTargets(args, () => []);
+    if (targets === null) return WRONG_PARAMETER;
+    if (targets === undefined) engine()?.clearIPSecSAs();
+    else for (const peer of targets) engine()?.clearIPSecSAs(peer);
+    return '';
+  }, ['remote']);
 
   trie.registerGreedy('debugging ike', 'Enable IKE debug output', () => {
     const e = engOrNull(getRouter());
@@ -1262,21 +1362,17 @@ export function registerHuaweiIPSecDisplayCommands(
     return e.showCryptoIKEv2Keyring?.() ?? 'Info: No IKEv2 keyrings.';
   });
 
-  trie.register('display ike v2 sa', 'Display IKEv2 SAs', () => {
-    const e = engOrNull(getRouter());
-    if (!e) return 'Info: No IKEv2 configuration.';
-    return e.showCryptoIKEv2SA?.() ?? 'Info: No IKEv2 SAs.';
-  });
-
-  trie.register('display ike v2 sa verbose', 'Display detailed IKEv2 SAs', () => {
-    const e = engOrNull(getRouter());
-    if (!e) return 'Info: No IKEv2 configuration.';
-    return e.showCryptoIKEv2SADetail?.() ?? 'Info: No IKEv2 SAs.';
-  });
+  const ikev2Sas = (): string => renderVrpIkeSas(
+    ikeSas().filter((sa) => sa.version === 2),
+    (engine()?.ipsecSecurityAssociations() ?? []).filter((view) => view.ikeVersion === 2));
+  trie.register('display ike v2 sa', 'Display IKEv2 SAs', ikev2Sas);
+  trie.register('display ikev2 sa', 'Display IKEv2 SAs', ikev2Sas);
+  trie.register('display ike v2 sa verbose', 'Display detailed IKEv2 SAs', () =>
+    renderVrpIkeSasVerbose(ikeSas().filter((sa) => sa.version === 2), clock));
 
   trie.register('reset ike v2 sa', 'Clear all IKEv2 SAs', () => {
-    engOrNull(getRouter())?.clearAllIKEv2SAs?.();
-    return 'Info: IKEv2 SAs cleared.';
+    engine()?.clearIKEv2SAs();
+    return '';
   });
 
   trie.register('debugging ike v2', 'Enable IKEv2 debug output', () => {
