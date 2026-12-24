@@ -5,8 +5,7 @@ export function renderIpsecTunnelStats(tunnels: IpsecTunnelTable): string {
   const states = all.map(tunnel => tunnels.stateOf(tunnel.name));
 
   const selectors = all.flatMap(tunnel =>
-    tunnels.selectorsOf(tunnel.name)
-      .map(() => tunnels.stateOf(tunnel.name)?.status === 'up'));
+    tunnels.selectorsOf(tunnel.name).map(selector => tunnels.selectorIsUp(selector)));
 
   return [
     'tunnels',

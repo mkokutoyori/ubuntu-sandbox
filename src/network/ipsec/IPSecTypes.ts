@@ -108,6 +108,7 @@ export interface CryptoMapEntry {
   peerHostname?: string;
   /** Huawei `ike-peer NAME` — named peer whose remote-address feeds `peers`. */
   ikePeerName?: string;
+  isakmpPolicyPriority?: number;
   localIdentity?: string;
   acceptedPeerIdentities?: readonly string[];
   requirePeerIdentity?: boolean;
@@ -256,6 +257,7 @@ export interface IKE_SA {
   exchangeMode?: 'main' | 'aggressive';
   failureReason?: string;
   failedPhase?: 1 | 2;
+  ikeVersion?: 1 | 2;
 }
 
 /** DPD notify carried over UDP 500 — the ACK must echo the probe's seq (RFC 3706). */

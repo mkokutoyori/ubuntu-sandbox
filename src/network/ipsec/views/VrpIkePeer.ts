@@ -117,6 +117,7 @@ function applyToEntry(entry: CryptoMapEntry, peer: VrpKeyringPeer, fallbackName:
   entry.ikeVersion = peer.onlyVersion;
   entry.exchangeMode = peer.onlyVersion === 2 ? undefined : peer.exchangeMode;
   entry.ikev2ProfileName = peer.onlyVersion === 2 ? profileName : undefined;
+  entry.isakmpPolicyPriority = peer.proposal;
   entry.localIdentity = localIdentityOf(peer, fallbackName);
   const checked = peer.remoteId !== undefined && peer.remoteIdType !== 'any' && peer.remoteIdType !== 'none';
   entry.acceptedPeerIdentities = checked ? [peer.remoteId!] : undefined;
