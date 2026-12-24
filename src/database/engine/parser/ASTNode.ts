@@ -360,6 +360,17 @@ export interface TableConstraint extends ASTNode {
 
 // ── Column Definition ───────────────────────────────────────────────
 
+export interface EncryptionAlgorithmName {
+  readonly name: string;
+  readonly offset: number;
+}
+
+export interface ColumnEncryptionClause {
+  readonly algorithm?: EncryptionAlgorithmName;
+  readonly salt: boolean;
+  readonly integrity: string;
+}
+
 export interface ColumnDefinition extends ASTNode {
   type: 'ColumnDefinition';
   name: string;
@@ -375,6 +386,7 @@ export interface ColumnDefinition extends ASTNode {
   defaultOnNull?: boolean;
   invisible?: boolean;
   virtual?: { expr: Expression; text: string };
+  encryption?: ColumnEncryptionClause;
   dropIdentity?: boolean;
   constraints: ColumnConstraint[];
 }
@@ -619,8 +631,9 @@ export type AlterTableAction =
   | { action: 'ADD_SUPPLEMENTAL_LOG_GROUP'; logGroupName: string; columns: string[]; always: boolean }
   | { action: 'DROP_SUPPLEMENTAL_LOG_GROUP'; logGroupName: string }
   | { action: 'ADD_SUPPLEMENTAL_LOG_DATA'; mode: 'PRIMARY_KEY' | 'UNIQUE' | 'FOREIGN_KEY' | 'ALL' }
-  | { action: 'ENCRYPT_COLUMN'; columnName: string; algorithm?: string; salt?: boolean; integrity?: string }
-  | { action: 'DECRYPT_COLUMN'; columnName: string }
+  | { action: 'ENCRYPT_COLUMN'; columnName: string; offset: number; encryption: ColumnEncryptionClause }
+  | { action: 'DECRYPT_COLUMN'; columnName: string; offset: number }
+  | { action: 'REKEY'; algorithm?: EncryptionAlgorithmName }
   | { action: 'FLASHBACK_ARCHIVE'; archive?: string }
   | { action: 'NO_FLASHBACK_ARCHIVE' }
   | { action: 'INMEMORY' }
@@ -956,6 +969,7 @@ export interface CreateTablespaceStatement extends ASTNode {
   segmentSpaceManagement?: 'AUTO' | 'MANUAL';
   allocationType?: 'SYSTEM' | 'UNIFORM' | 'USER';
   encrypted?: boolean;
+  encryptionAlgorithm?: EncryptionAlgorithmName;
   bigfile?: boolean;
   blockSize?: string;
 }
@@ -987,7 +1001,7 @@ export type AlterTablespaceAction =
   | { kind: 'SHRINK_SPACE' }
   | { kind: 'COALESCE' }
   | { kind: 'RENAME_DATAFILE'; oldPath: string; newPath: string }
-  | { kind: 'ENCRYPT' };
+  | { kind: 'ENCRYPTION'; verb: 'ENCRYPT' | 'DECRYPT' | 'REKEY'; algorithm?: EncryptionAlgorithmName };
 
 export interface AlterTablespaceStatement extends ASTNode {
   type: 'AlterTablespaceStatement';
@@ -1308,6 +1322,7 @@ export interface AdministerKeyManagementStatement extends ASTNode {
     | 'SET_KEY'
     | 'CREATE_AUTO_LOGIN_KEYSTORE'
     | 'BACKUP_KEYSTORE'
+    | 'ALTER_PASSWORD'
     | 'MERGE_KEYSTORE'
     | 'EXPORT_KEYS'
     | 'IMPORT_KEYS';
@@ -1321,6 +1336,8 @@ export interface AdministerKeyManagementStatement extends ASTNode {
   tag?: string;
   /** Backup identifier when BACKUP KEYSTORE USING '<id>'. */
   backupId?: string;
+  newPassword?: string;
+  forceKeystore?: boolean;
   /** TRUE when the statement carries WITH BACKUP. */
   withBackup?: boolean;
 }

@@ -8,6 +8,7 @@ import {
   type DataPumpDump, type DumpTableEntry, type DumpUserEntry, type ImportOptions, type TableDataObject,
 } from './DataPumpEngine';
 import { objectLabel, type DumpObject } from './DumpObjects';
+import type { WrappedKey } from '../security/TdeCipher';
 import { IMPORT_ORDER, type ObjectPath } from './objectPaths';
 
 export interface ImportSection {
@@ -200,6 +201,12 @@ export class DataPumpImport {
         continue;
       }
       if (this.db.storage.tableExists(schema, name)) {
+        const locked = this.keyProblem(this.db.storage.tablespaceKeyOf(schema, name));
+        if (locked !== null && this.opts.tableExistsAction === 'REPLACE') {
+          this.fail('TABLE/TABLE', oracleError(ORACLE_ERRORS.ORA_39121, label), locked, locked, '');
+          this.tableFates.set(`${schema}.${name}`, 'skipped');
+          continue;
+        }
         const action = this.opts.tableExistsAction;
         if (action === 'SKIP') {
           this.fail('TABLE/TABLE', oracleError(ORACLE_ERRORS.ORA_39151, label), '');
@@ -216,15 +223,36 @@ export class DataPumpImport {
         }
         this.db.storage.dropTable(schema, name);
       }
+      const tablespaceKey = tablespace === undefined ? undefined : this.db.storage.getTablespace(tablespace)?.encryption?.key;
+      const locked = this.keyProblem(tablespaceKey ?? (entry.columns.some(column => column.encryption !== undefined) ? 'ACTIVE' : undefined));
+      if (locked !== null) {
+        this.fail('TABLE/TABLE', oracleError(ORACLE_ERRORS.ORA_39083, `TABLE:${label}`), locked, ...failingSql(this.remapped(entry.definition?.table ?? '')));
+        this.tableFates.set(`${schema}.${name}`, 'failed');
+        continue;
+      }
       this.createTable(schema, name, tablespace, entry);
       this.tableFates.set(`${schema}.${name}`, 'created');
+    }
+  }
+
+  private keyProblem(key: WrappedKey | 'ACTIVE' | undefined): string | null {
+    if (key === undefined) return null;
+    const { keystore } = this.db.instance;
+    try {
+      if (key === 'ACTIVE') keystore.requireMasterKey();
+      else keystore.requireKeyOf(key.masterKeyId);
+      return null;
+    } catch (error) {
+      return messageOf(error);
     }
   }
 
   private createTable(schema: string, name: string, tablespace: string | undefined, entry: DumpTableEntry): void {
     const constraints = entry.constraints.filter(c => c.type === 'NOT_NULL' || this.admits(c.type === 'FOREIGN_KEY' ? 'TABLE/CONSTRAINT/REF_CONSTRAINT' : 'TABLE/CONSTRAINT/CONSTRAINT', c.name, entry.name));
     const indexes = this.indexesOf(entry, constraints);
+    const encryption = entry.columns.find(column => column.encryption !== undefined)?.encryption;
     this.db.storage.createTable({
+      ...(encryption === undefined ? {} : { encryptionKey: this.db.storage.newDataKey(encryption.algorithm, this.db.instance.keystore.requireMasterKey()) }),
       schema, name, columns: entry.columns, tablespace, rowCount: 0, partitioning: partitioningOf(entry),
       constraints: name === entry.name ? constraints : constraints.map(c => (GENERATED_NAME.test(c.name) ? { ...c, name: this.renamed(c.name) } : c)),
     });
@@ -290,7 +318,7 @@ export class DataPumpImport {
         continue;
       }
       const rows: StorageRow[] = entry.rows.map(row => row.map(decodeCell));
-      const refusal = fate === 'created' ? null : this.refusalOf(schema, name, meta, rows);
+      const refusal = fate === 'created' ? null : this.keyProblem(this.db.storage.tablespaceKeyOf(schema, name) ?? meta.encryptionKey) ?? this.refusalOf(schema, name, meta, rows);
       if (refusal !== null) {
         this.fail('TABLE/TABLE_DATA', oracleError(ORACLE_ERRORS.ORA_31693, `"${schema}"."${name}"`), refusal, '');
         continue;
