@@ -248,3 +248,19 @@ export interface AdServiceAccount {
   servicePrincipalNames: string[];
   passwordLastSet: string;
 }
+
+export type GpLink = ReturnType<typeof decodeGpLink>;
+
+export function orderedGpLinks(links: readonly GpLink[]): GpLink[] {
+  return [...links].sort((a, b) => a.order - b.order);
+}
+
+export function encodeGpLinksInOrder(links: readonly GpLink[]): string[] {
+  return links.map((link, index) => encodeGpLink(link.gpoDn, { ...link, order: index + 1 }));
+}
+
+export function placeGpLink(others: readonly GpLink[], link: GpLink, order: number): string[] {
+  const next = orderedGpLinks(others);
+  next.splice(Math.min(Math.max(order, 1), next.length + 1) - 1, 0, link);
+  return encodeGpLinksInOrder(next);
+}

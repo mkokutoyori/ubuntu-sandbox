@@ -53,7 +53,7 @@ import { missingIdentityWarnings, resolveClientInvocation, splitSshCommandLine, 
 import { sshClientAlgorithms, sshClientAuthentication } from '@/network/protocols/ssh/SshConnectOptions';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { parseDialAddress } from '@/network/tcp/dial';
-import type { SyslogConnection } from '@/powershell/providers/PSProviders';
+import type { SocketConnection } from '@/powershell/providers/PSProviders';
 import { likeDate } from '@/powershell/runtime/dotnetDateTime';
 import { restoreScheduledTask, type ScheduledTaskSnapshot } from './windows/scheduledTaskSnapshot';
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
@@ -256,8 +256,8 @@ import { verifyApReq } from '@/network/kerberos/ApReqVerifier';
 import { KdcSessionHandler } from '@/network/kerberos/KdcSession';
 import { dialKdc, buildApReq } from '@/network/kerberos/KerberosClient';
 import { KU_AP_REQ_AUTHENTICATOR } from '@/network/kerberos/crypto';
-import { principalName, PrincipalNameType } from '@/network/kerberos/types';
-import { KerberosTicketCache } from '@/network/kerberos/KerberosTicketCache';
+import { KDC_OPT_FORWARDABLE, KDC_OPT_RENEWABLE, principalName, PrincipalNameType, type PrincipalName } from '@/network/kerberos/types';
+import { KerberosTicketCache, type CachedTicket } from '@/network/kerberos/KerberosTicketCache';
 import { KerberosSignalStore } from '@/network/kerberos/observables';
 import { KerberosSignalRefreshActor } from '@/network/kerberos/actors/KerberosSignalRefreshActor';
 import {
@@ -2454,7 +2454,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private smbServiceTicket(username: string, serverName: string): Uint8Array | null {
     if (serverName === '' || IPAddress.tryParse(serverName) !== null || this.activeDomainSession() === null) return null;
-    return username.toLowerCase() === this.networkIdentity().account.toLowerCase() ? this.kerberosApReqFor(serverName.split('.')[0]) : null;
+    return username.toLowerCase() === this.networkIdentity().account.toLowerCase() ? this.kerberosApReqFor(serverName.split('.')[0], 'cifs') : null;
   }
 
   private acceptKerberosClient(apReq: Uint8Array): { sam: string; groups: string[] } | null {
@@ -2652,7 +2652,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     computerName: string, credential?: { username: string; password: string },
   ): { credential: { username: string; password: string } } | { apReq: Uint8Array } | null {
     if (credential) return { credential };
-    const apReq = IPAddress.tryParse(computerName) === null ? this.kerberosApReqFor(computerName.split('.')[0]) : null;
+    const apReq = IPAddress.tryParse(computerName) === null ? this.kerberosApReqFor(computerName.split('.')[0], 'HTTP') : null;
     return apReq === null ? null : { apReq };
   }
 
@@ -2717,7 +2717,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   adminApReqFor(serviceName: string): Uint8Array | null {
-    return this.kerberosApReqFor(serviceName);
+    return this.kerberosApReqFor(serviceName, 'host');
   }
 
   authenticateAdministrator(apReq: Uint8Array): boolean {
@@ -2726,17 +2726,28 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return sam !== null && this.isRemoteAdministrator({ sam, viaDomain: true });
   }
 
-  private kerberosApReqFor(serviceName: string): Uint8Array | null {
-    const membership = this.domainMembership;
-    const tgt = this.kerberosTicketCache.getTgt();
-    if (!membership || !tgt || !this.domainSession) return null;
-    const conn = dialKdc(this.getTcpStack(), membership.dcAddress);
-    if (!conn.ok || !conn.client) return null;
-    const realm = membership.dnsName.toUpperCase();
+  private kerberosApReqFor(serviceName: string, serviceClass: 'cifs' | 'HTTP' | 'host'): Uint8Array | null {
+    if (!this.domainMembership || !this.domainSession) return null;
+    const realm = this.domainMembership.dnsName.toUpperCase();
     const cname = principalName(PrincipalNameType.NT_PRINCIPAL, this.domainSession.sam);
-    const tgs = conn.client.tgsExchange(tgt.ticket, tgt.sessionKey, cname, realm, serviceName);
-    if (!tgs.ok || !tgs.ticket || !tgs.sessionKey) return null;
-    return buildApReq(tgs.ticket, tgs.sessionKey, cname, realm, KU_AP_REQ_AUTHENTICATOR, this.getSystemClockMs());
+    const service = this.kerberosServiceTicket(serviceName, `${serviceClass}/${serviceName} @ ${realm}`, cname, realm);
+    return service === null ? null : buildApReq(service.ticket, service.sessionKey, cname, realm, KU_AP_REQ_AUTHENTICATOR, this.getSystemClockMs());
+  }
+
+  private kerberosServiceTicket(serviceName: string, serverPrincipal: string, cname: PrincipalName, realm: string): CachedTicket | null {
+    const cached = this.kerberosTicketCache.current(serverPrincipal, this.getSystemClockMs());
+    if (cached !== undefined) return cached;
+    const tgt = this.kerberosTicketCache.getTgt();
+    if (!tgt || !this.domainMembership) return null;
+    const conn = dialKdc(this.getTcpStack(), this.domainMembership.dcAddress);
+    if (!conn.ok || !conn.client) return null;
+    const tgs = conn.client.tgsExchange(tgt.ticket, tgt.sessionKey, cname, realm, serviceName, realm, KDC_OPT_FORWARDABLE | KDC_OPT_RENEWABLE);
+    if (!tgs.ok || !tgs.ticket || !tgs.sessionKey || !tgs.encKdcRepPart) return null;
+    const granted: CachedTicket = {
+      clientPrincipal: tgt.clientPrincipal, serverPrincipal, ticket: tgs.ticket, sessionKey: tgs.sessionKey, encKdcRepPart: tgs.encKdcRepPart,
+    };
+    this.kerberosTicketCache.add(granted);
+    return granted;
   }
 
   // ─── Domain join / logon (PRD-Windows-Server.md §5 P6) ──────────────
@@ -3298,7 +3309,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return { hostName: this.getHostname(), domainName: this.primaryDnsSuffix() };
   }
 
-  openSyslogConnection(server: string, port: number, transport: 'udp' | 'tcp'): SyslogConnection | { ok: false; error: string } {
+  openSocketConnection(server: string, port: number, transport: 'udp' | 'tcp'): SocketConnection | { ok: false; error: string } {
     const literal = parseDialAddress(server);
     const target = literal?.toString() ?? this.resolveDnsSync(server)[0];
     if (target === undefined) return { ok: false, error: `Unable to resolve the syslog server '${server}'.` };
@@ -3320,7 +3331,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
     return {
       ok: true, localAddress: socket.localIp,
-      send: (bytes) => { socket.write(String.fromCharCode(...bytes)); return true; },
+      send: (bytes) => { if (socket.closed) return false; socket.write(Array.from(bytes, (byte) => String.fromCharCode(byte)).join('')); return true; },
       close: () => socket.close(),
     };
   }

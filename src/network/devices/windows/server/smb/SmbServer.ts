@@ -147,7 +147,7 @@ export class SmbServerHandler {
     };
 
     const remoteActor = (tree: OpenTree): FileActor => ({
-      user: tree.user.includes('\\') ? tree.user : `${this.ctx.hostname.toUpperCase()}\\${tree.user}`, process: 'System', pid: SYSTEM_PID,
+      user: tree.user.includes('\\') ? tree.user : `${this.ctx.hostname.toUpperCase()}\\${tree.user}`, process: '', pid: SYSTEM_PID,
     });
 
     const refuseAccess = (tree: OpenTree, located: Located, right: AuditedRight): void => {

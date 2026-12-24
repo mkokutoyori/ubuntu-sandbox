@@ -172,7 +172,7 @@ describe('GPO — Remove/Rename/Get/Remove-GPRegistryValue, validation, retrait 
   it("un lien Enforced Yes est accepté", async () => {
     const l = await lab();
     await run(l.dc, 'New-GPO -Name "Lab"');
-    expect(await run(l.dc, `New-GPLink -Name "Lab" -Target "${SIEGE}" -Enforced Yes`)).toBe('');
+    expect(await run(l.dc, `New-GPLink -Name "Lab" -Target "${SIEGE}" -Enforced Yes`)).toMatch(/^Enforced +: True$/m);
   });
 
   it("Set-GPInheritance refuse une valeur qui n'est ni Yes ni No", async () => {

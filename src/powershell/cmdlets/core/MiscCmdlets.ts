@@ -30,6 +30,7 @@ import { renderCmdletHelp, helpTopicNotFound, HELP_SYSTEM_TOPIC } from '@/powers
 import { parseCommentHelp, scriptHeadHelp } from '@/powershell/help/CommentHelp';
 import type { PSScriptBlock } from '@/powershell/parser/PSASTNode';
 import { helpObject, matchesFilter, resolveHelp } from '@/powershell/help/FunctionHelp';
+import { newSocketObject } from '@/powershell/runtime/SocketObjects';
 import { newErrorRecord } from '@/powershell/runtime/semantics/PSStreams';
 import { functionRow } from './CommandRows';
 import { moduleOfCommand } from '@/network/devices/windows/PowerShellModuleExports';
@@ -61,6 +62,8 @@ export class NewObjectCmdlet implements ICmdlet {
       const initial = ctx.named['argumentlist'] ?? ctx.positional[1];
       return ctx.runtime.executeForValue(`[${tname}]::new(${Array.isArray(initial) ? '@(' + initial.map(psValueToString).join(',') + ')' : ''})`);
     }
+    const socketObject = newSocketObject(tname, ctx.providers.network, newObjectCtorArgs(ctx));
+    if (socketObject !== undefined) return socketObject;
     if (tname.includes('hashtable') || tname.includes('dictionary'))
       return asHashtable({} as Record<string, PSValue>);
     if (tname.includes('arraylist') || tname.includes('list`1') || tname.includes('list<')) {

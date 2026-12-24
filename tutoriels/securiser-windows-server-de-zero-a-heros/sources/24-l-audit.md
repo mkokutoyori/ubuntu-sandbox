@@ -6,7 +6,7 @@ Notre serveur est fermé, entretenu et surveillé une fois par jour. Il reste un
 
 ## L'audit : qui a fait quoi
 
-Lundi, 9 h. Marie ouvre le partage de la comptabilité : le devis d'un client a disparu. Elle n'y a pas touché. Sophie non plus. Le patron vous regarde :
+Neuf heures. Marie ouvre le partage de la comptabilité : le devis d'un client a disparu. Elle n'y a pas touché. Sophie non plus. Le patron vous regarde :
 
 « Vous qui surveillez tout, dites-moi donc qui l'a effacé. »
 

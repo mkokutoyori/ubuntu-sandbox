@@ -55,9 +55,9 @@ describe('Get-GPO / New-GPO / New-GPLink', () => {
   it('New-GPO + New-GPLink links a new policy to the domain', async () => {
     const { dc } = await buildLan();
     await run(ps(dc), 'New-GPO -Name "Extra Policy"');
-    await run(ps(dc), 'New-GPLink -Name "Extra Policy"');
-    const out = await run(ps(dc), 'Get-GPO -Name "Extra Policy"');
-    expect(out).toContain('DC=lab,DC=local');
+    const out = await run(ps(dc), 'New-GPLink -Name "Extra Policy"');
+    expect(out).toMatch(/^Target +: DC=lab,DC=local$/m);
+    expect(out).toMatch(/^Order +: 2$/m);
   });
 });
 

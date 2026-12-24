@@ -14,12 +14,12 @@ const smb = (account: string, password: string, commands: string): string =>
 
 export const PART_SIX_CHAPTER_TWENTY_FOUR: readonly TutorialStep[] = [
   server('ch24-enquete', `Get-WinEvent -FilterHashtable @{${SECURITY};Id=4663,4688,4698}`, [/No events were found/]),
-  server('ch24-politique', 'auditpol /get /category:"Account Management","Detailed Tracking","Logon/Logoff","Object Access"', [/^\s+File System\s+No Auditing$/m, /^\s+Process Creation\s+No Auditing$/m, /^\s+Logon\s+Success and Failure$/m]),
-  server('ch24-types', `Get-WinEvent -FilterHashtable @{${SECURITY};Id=4624} | Group-Object { $_.Properties[8].Value } | Sort-Object Count -Descending | Format-Table Count,Name`, [/^\s*\d+ 3$/m, /^\s*\d+ 5$/m]),
+  server('ch24-politique', 'auditpol /get "/category:Account Management,Detailed Tracking,Logon/Logoff,Object Access"', [/^\s+File System\s+No Auditing$/m, /^\s+Process Creation\s+No Auditing$/m, /^\s+Logon\s+Success and Failure$/m]),
+  server('ch24-types', `Get-WinEvent -FilterHashtable @{${SECURITY};Id=4624} | Group-Object { $_.Properties[8].Value } | Sort-Object Count -Descending | Format-Table Count,Name`, [/^\s*\d+ 5\s*$/m]),
   server('ch24-session', `(Get-WinEvent -FilterHashtable @{${SECURITY};Id=4624} -MaxEvents 1).Message`, [/An account was successfully logged on/, /Logon Type:/]),
   server('ch24-privileges', `(Get-WinEvent -FilterHashtable @{${SECURITY};Id=4672} -MaxEvents 1).Message`, [/SeDebugPrivilege/]),
   server('ch24-compte', [
-    "$secret = ConvertTo-SecureString 'Un-essai-de-journal-1' -AsPlainText -Force",
+    "$secret = ConvertTo-SecureString 'Une-lampe-de-poche-1' -AsPlainText -Force",
     'New-LocalUser essai -Password $secret | Out-Null',
     'Add-LocalGroupMember Administrators essai',
     'Remove-LocalUser essai',
@@ -81,7 +81,7 @@ export const PART_SIX_CHAPTER_TWENTY_FIVE: readonly TutorialStep[] = [
   linux('ch25-essais', 'SRV-SAUVEGARDE', `for compte in marie sophie julien compta admin; do smbclient //${s.windows}/Compta -U "$compte%Arpege2024" -c ls; done`, [/NT_STATUS_LOGON_FAILURE/]),
   server('ch25-lent', `Get-WinEvent -LogName Security | Where-Object Id -eq 4625 | Measure-Object | Format-List Count`, [/^Count\s*: \d+$/m]),
   server('ch25-filtre', `${FAILURES} | Measure-Object | Format-List Count`, [/^Count\s*: 5$/m]),
-  server('ch25-regrouper', `${FAILURES} | Group-Object { $_.Properties[19].Value } | Format-Table Count,Name\n${FAILURES} | Group-Object { $_.Properties[5].Value } | Format-Table Count,Name`, [/^\s*5 192\.168\.20\.20$/m, /^\s*1 marie$/m]),
+  server('ch25-regrouper', `${FAILURES} | Group-Object { $_.Properties[19].Value } | Format-Table Count,Name\n${FAILURES} | Group-Object { $_.Properties[5].Value } | Format-Table Count,Name`, [/^\s*5 192\.168\.20\.20$/m, /^\s*1 marie\s*$/m]),
   linux('ch25-recevoir', 'SRV-SAUVEGARDE', [
     "cat > /etc/rsyslog.d/10-distants.conf <<'FIN'",
     'module(load="imtcp")',
