@@ -11,6 +11,7 @@ const WIDE_PAGE = 'SET LINESIZE 100 PAGESIZE 50';
 const PARAMETER_PAGE = `${WIDE_PAGE}\nCOLUMN name FORMAT a28\nCOLUMN value FORMAT a34`;
 const DATA = ORACLE_CONFIG.ORADATA;
 const RECOVERY = ORACLE_CONFIG.FRA;
+const ALERT_LOG = '/u01/app/oracle/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log';
 const FILE_PAGE = `${WIDE_PAGE}\nCOLUMN tablespace_name FORMAT a14\nCOLUMN file_name FORMAT a42`;
 const SEGMENT_PAGE = `${WIDE_PAGE}\nCOLUMN owner FORMAT a8\nCOLUMN segment_name FORMAT a16\nCOLUMN segment_type FORMAT a12\nCOLUMN tablespace_name FORMAT a14`;
 const MEASURE = 'SET AUTOTRACE TRACEONLY STATISTICS\nSELECT COUNT(note) FROM hotel.passages;';
@@ -124,4 +125,19 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   sql('ch12-exo-service', "BEGIN\n  DBMS_SERVICE.CREATE_SERVICE(service_name => 'compta', network_name => 'compta');\n  DBMS_SERVICE.START_SERVICE('compta');\nEND;\n/", [/^PL\/SQL procedure successfully completed\.$/m]),
   oracle('ch12-exo-alias', ORA, "cat >> $ORACLE_HOME/network/admin/tnsnames.ora <<'EOF'\nCOMPTA =\n  (DESCRIPTION =\n    (ADDRESS = (PROTOCOL = TCP)(HOST = srv-ora)(PORT = 1521))\n    (CONNECT_DATA = (SERVICE_NAME = compta))\n  )\nEOF\ntnsping compta", [/^OK \(\d+ msec\)$/m]),
   logon('ch12-exo-lucie', ORA, 'oracle', 'lucie/compta@compta', "COLUMN qui FORMAT a10\nCOLUMN service FORMAT a10\nSELECT USER AS qui, SYS_CONTEXT('USERENV', 'SERVICE_NAME') AS service FROM dual;", [/^LUCIE\s+compta$/m]),
+
+  sql('ch14-diag-info', `${WIDE_PAGE}\nCOLUMN name FORMAT a22\nCOLUMN value FORMAT a66\nSELECT name, value FROM v$diag_info;`, [/^Diag Trace\s+\/u01\/app\/oracle\/diag\/rdbms\/orcl\/ORCL\/trace$/m]),
+  oracle('ch14-tail', ORA, `tail -n 15 ${ALERT_LOG}`, [/\S/]),
+  oracle('ch14-demarrages', ORA, `grep -n "Starting ORACLE instance" ${ALERT_LOG}`, [/Starting ORACLE instance/]),
+  oracle('ch14-qui-a-change', ORA, `grep "ALTER SYSTEM SET" ${ALERT_LOG}`, [/ALTER SYSTEM SET undo_retention=3600/]),
+  sql('ch14-panne', `CREATE TABLESPACE minibar DATAFILE '${DATA}/minibar01.dbf' SIZE 2M;\nCREATE TABLE sys.minibar_journal (texte VARCHAR2(200)) TABLESPACE minibar;\nINSERT INTO sys.minibar_journal SELECT RPAD('cacahuetes', 200, '.') FROM dual CONNECT BY LEVEL <= 20000;`, [/^ORA-01653: unable to extend table SYS\.MINIBAR_JOURNAL/m]),
+  oracle('ch14-grep', ORA, `grep -B 1 "ORA-" ${ALERT_LOG} | tail -n 8`, [/ORA-1653: unable to extend table SYS\.MINIBAR_JOURNAL/]),
+  oracle('ch14-oerr', ORA, 'oerr ora 1653', [/^\/\/ \*Action:/m]),
+  sql('ch14-ext', `${WIDE_PAGE}\nCOLUMN quand FORMAT a17\nCOLUMN message_text FORMAT a78 WORD_WRAPPED\nSELECT TO_CHAR(originating_timestamp, 'DD/MM HH24:MI:SS') AS quand, message_text\nFROM v$diag_alert_ext\nWHERE message_text LIKE '%ORA-%'\nORDER BY originating_timestamp DESC FETCH FIRST 3 ROWS ONLY;`, [/ORA-1653/]),
+  oracle('ch14-adrci-homes', ORA, 'adrci exec="show homes"', [/^diag\/rdbms\/orcl\/ORCL$/m, /^diag\/tnslsnr\/srv-ora\/listener$/m]),
+  oracle('ch14-adrci-alert', ORA, 'adrci exec="set home diag/rdbms/orcl/ORCL; show alert -tail 5"', [/\S/]),
+  oracle('ch14-adrci-incident', ORA, 'adrci exec="set home diag/rdbms/orcl/ORCL; show incident"', [/^0 rows fetched$/m]),
+  sql('ch14-nettoyer', 'DROP TABLESPACE minibar INCLUDING CONTENTS AND DATAFILES;', [/^Tablespace dropped\.$/m]),
+  oracle('ch14-exo-script', ORA, `cat > ${SCRIPT_DIR}/ronde.sh <<'EOF'\n#!/bin/bash\nJOURNAL=${ALERT_LOG}\nNOMBRE=$(grep -c "ORA-" $JOURNAL)\necho "Erreurs dans le journal d'alerte : $NOMBRE"\ngrep "ORA-" $JOURNAL | sort | uniq -c | sort -rn | head -n 5\nEOF\nchmod +x ${SCRIPT_DIR}/ronde.sh\n${SCRIPT_DIR}/ronde.sh`, [/^Erreurs dans le journal d'alerte : [1-9]\d*$/m]),
+  oracle('ch14-exo-journaux', ORA, `grep -c "advanced to log sequence" ${ALERT_LOG}`, [/^\d+$/m]),
 ];
