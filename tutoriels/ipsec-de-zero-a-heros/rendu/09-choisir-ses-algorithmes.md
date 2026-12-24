@@ -272,14 +272,14 @@ root@ecoute:~# 8 packets captured
 0 packets dropped by kernel
 tcpdump -n -r gcm.pcap
 reading from file gcm.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:48:11.408967 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x7dcaaae3,seq=0x1), length 120
-08:48:11.408974 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xed89b9ca,seq=0x1), length 120
-08:48:11.409036 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x7dcaaae3,seq=0x2), length 1436
-08:48:11.409106 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xed89b9ca,seq=0x2), length 1436
-08:48:31.509231 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x14358ee9,seq=0x1), length 136
-08:48:31.509239 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x703283cf,seq=0x1), length 136
-08:48:31.509289 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x14358ee9,seq=0x2), length 1448
-08:48:31.509359 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x703283cf,seq=0x2), length 1448
+08:48:11.408967 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x08b8e9b2,seq=0x1), length 120
+08:48:11.408974 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x13206883,seq=0x1), length 120
+08:48:11.409036 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x08b8e9b2,seq=0x2), length 1436
+08:48:11.409106 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x13206883,seq=0x2), length 1436
+08:48:31.509231 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xebec6849,seq=0x1), length 136
+08:48:31.509239 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xe1952146,seq=0x1), length 136
+08:48:31.509288 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xebec6849,seq=0x2), length 1448
+08:48:31.509359 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xe1952146,seq=0x2), length 1448
 [1]+  Done                    tcpdump -i eth0 -n -w gcm.pcap esp
 ```
 
@@ -396,10 +396,10 @@ root@ecoute:~# 8 packets captured
 0 packets dropped by kernel
 tcpdump -n -r pesee.pcap | grep "14 >"
 reading from file pesee.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:50:31.609538 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xdea409c2,seq=0x1), length 116
-08:50:31.609594 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xdea409c2,seq=0x2), length 1436
-08:51:31.809807 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xe8224c80,seq=0x1), length 152
-08:51:31.809865 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xe8224c80,seq=0x2), length 1464
+08:50:31.609538 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x3662522e,seq=0x1), length 116
+08:50:31.609594 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x3662522e,seq=0x2), length 1436
+08:51:31.809807 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x148cd8fe,seq=0x1), length 152
+08:51:31.809865 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x148cd8fe,seq=0x2), length 1464
 [1]+  Done                    tcpdump -i eth0 -n -w pesee.pcap esp
 ```
 
@@ -483,7 +483,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto ikev2 proposal PROP-MOULINS
 R-KERMARIC(config-ikev2-proposal)#prf sha256
 R-KERMARIC(config-ikev2-proposal)#end
-*Dec 28 08:53:12.010: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:53:12.110: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
@@ -529,7 +529,7 @@ R-KERMARIC(config-ikev2-proposal)#encryption aes-gcm-256
 R-KERMARIC(config-ikev2-proposal)#no integrity
 R-KERMARIC(config-ikev2-proposal)#prf sha384
 R-KERMARIC(config-ikev2-proposal)#end
-*Dec 28 08:54:36.010: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:54:36.110: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
@@ -581,7 +581,7 @@ R-KERMARIC(config-ikev2-proposal)#encryption aes-cbc-256
 R-KERMARIC(config-ikev2-proposal)#integrity sha384
 R-KERMARIC(config-ikev2-proposal)#no prf
 R-KERMARIC(config-ikev2-proposal)#end
-*Dec 28 08:55:56.010: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:55:56.110: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 R-KERMARIC#write memory
 Building configuration...

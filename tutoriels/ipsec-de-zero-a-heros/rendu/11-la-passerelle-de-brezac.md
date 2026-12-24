@@ -194,10 +194,10 @@ authentication of '203.0.113.18' (myself) with pre-shared key
 establishing CHILD_SA treval{1}
 authentication of '203.0.113.2' with pre-shared key successful
 IKE_SA treval[1] established between 203.0.113.18[203.0.113.18]...203.0.113.2[203.0.113.2]
-scheduling reauthentication in 10134s
-maximum IKE_SA lifetime 10674s
+scheduling reauthentication in 9989s
+maximum IKE_SA lifetime 10529s
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/NO_EXT_SEQ
-CHILD_SA treval{1} established with SPIs 79608ed9_i c1af56e7_o and TS 10.40.0.0/24 === 10.10.0.0/24
+CHILD_SA treval{1} established with SPIs ab4a5189_i 8e3b0547_o and TS 10.40.0.0/24 === 10.10.0.0/24
 connection 'treval' established successfully
 ```
 
@@ -231,13 +231,13 @@ root@ecoute:~# 17 packets captured
 0 packets dropped by kernel
 tcpdump -n -r brezac.pcap | head -n 7
 reading from file brezac.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-09:29:21.012367 IP 203.0.113.18.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
-09:29:21.012382 IP 203.0.113.2.500 > 203.0.113.18.500: isakmp: parent_sa ikev2_init[R]
-09:29:21.012393 IP 203.0.113.18.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
-09:29:21.012402 IP 203.0.113.2.500 > 203.0.113.18.500: isakmp: child_sa  ikev2_auth[R]
-09:29:41.012430 IP 203.0.113.18 > 203.0.113.2: ESP(spi=0xc1af56e7,seq=0x1), length 136
-09:29:41.012439 IP 203.0.113.2 > 203.0.113.18: ESP(spi=0x79608ed9,seq=0x1), length 136
-09:29:41.012446 IP 203.0.113.18 > 203.0.113.2: ESP(spi=0xc1af56e7,seq=0x2), length 104
+09:29:21.112367 IP 203.0.113.18.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
+09:29:21.112382 IP 203.0.113.2.500 > 203.0.113.18.500: isakmp: parent_sa ikev2_init[R]
+09:29:21.112393 IP 203.0.113.18.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
+09:29:21.112402 IP 203.0.113.2.500 > 203.0.113.18.500: isakmp: child_sa  ikev2_auth[R]
+09:29:41.112430 IP 203.0.113.18 > 203.0.113.2: ESP(spi=0x8e3b0547,seq=0x1), length 136
+09:29:41.112439 IP 203.0.113.2 > 203.0.113.18: ESP(spi=0xab4a5189,seq=0x1), length 136
+09:29:41.112446 IP 203.0.113.18 > 203.0.113.2: ESP(spi=0x8e3b0547,seq=0x2), length 104
 [1]+  Done                    tcpdump -i eth0 -n -w brezac.pcap host 203.0.113.18
 ```
 
@@ -249,9 +249,9 @@ Quatre messages, puis ESP. Les paquets d'un Linux et d'un FortiGate ressemblent 
 root@gw-brezac:~# ipsec statusall treval | sed -n '/^Security/,$p'
 Security Associations (1 up, 0 connecting):
    treval[1]: ESTABLISHED 60 seconds ago, 203.0.113.18[203.0.113.18]...203.0.113.2[203.0.113.2]
-   treval[1]: IKEv2 SPIs: 604bc107780c4605_i* 69117a7db0019c3d_r, pre-shared key reauthentication in 2 hours
+   treval[1]: IKEv2 SPIs: 6249f1733cae61e0_i* 17adbb3c21ccd76b_r, pre-shared key reauthentication in 2 hours
    treval[1]: IKE proposal: AES_CBC_256/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048
-   treval{1}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: 79608ed9_i c1af56e7_o
+   treval{1}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: ab4a5189_i 8e3b0547_o
    treval{1}:  AES_CBC_256/HMAC_SHA2_256_128, 663 bytes_i (6 pkts, 40s ago), 477 bytes_o (7 pkts, 40s ago), rekeying in 45 minutes
    treval{1}:   10.40.0.0/24 === 10.10.0.0/24
 ```
@@ -275,7 +275,7 @@ root@gw-brezac:~# ip xfrm policy list nosock
 src 10.40.0.0/24 dst 10.10.0.0/24
 	dir out priority 375423
 	tmpl src 203.0.113.18 dst 203.0.113.2
-		proto esp spi 0xc1af56e7 reqid 1 mode tunnel
+		proto esp spi 0x8e3b0547 reqid 1 mode tunnel
 src 10.10.0.0/24 dst 10.40.0.0/24
 	dir fwd priority 375423
 	tmpl src 203.0.113.2 dst 203.0.113.18
@@ -297,16 +297,16 @@ Puis la **SAD**, le registre des contrats :
 ```console
 root@gw-brezac:~# ip xfrm state
 src 203.0.113.18 dst 203.0.113.2
-	proto esp spi 0xc1af56e7 reqid 1 mode tunnel
+	proto esp spi 0x8e3b0547 reqid 1 mode tunnel
 	replay-window 0 flag af-unspec
-	auth-trunc hmac(sha256) 0xc83e26ffc35ddb3de6c39b2ce3cef7fc7458ce1d46f6afac41006bff59affcd4 128
-	enc cbc(aes) 0xe1667db8191d7053e003542be1bfe0df27b7b869f21e303a0e702fea4ae142f9
+	auth-trunc hmac(sha256) 0xed6ab80455a12164bd37bc06c9a57245f430fb663835585a78a85d85e34fc813 128
+	enc cbc(aes) 0x5345b297b405fd6aaa2a02a1a264bef7d094d78a32bce58e491cce896330f971
 	anti-replay context: seq 0x0, oseq 0x7, bitmap 0x00000000
 src 203.0.113.2 dst 203.0.113.18
-	proto esp spi 0x79608ed9 reqid 1 mode tunnel
+	proto esp spi 0xab4a5189 reqid 1 mode tunnel
 	replay-window 32 flag af-unspec
-	auth-trunc hmac(sha256) 0x0f416ffef84b2af36ecb016ca0184ba2a4a0b7fd188dc48870f9f5f2b0494f7b 128
-	enc cbc(aes) 0xc485c9250d93d5c64cf6307e5d1db11f6eeb8994d063ea04fe21aa290a3f052b
+	auth-trunc hmac(sha256) 0x147f1f41340c3508e9fcd9410f1f68f559ca0eefaaa1b2dc604502e45d396a9c 128
+	enc cbc(aes) 0xe47c09267d079d1e947295b2d2f0329a7f326853f60e3ecb97800cda1a6285f6
 	anti-replay context: seq 0x6, oseq 0x0, bitmap 0x0000003f
 ```
 
@@ -384,10 +384,10 @@ charon: 03[CFG] selected peer config 'treval'
 charon: 03[IKE] authentication of '203.0.113.2' with pre-shared key successful
 charon: 03[IKE] authentication of '203.0.113.18' (myself) with pre-shared key
 charon: 03[IKE] IKE_SA treval[2] established between 203.0.113.18[203.0.113.18]...203.0.113.2[203.0.113.2]
-charon: 03[IKE] scheduling reauthentication in 9730s
-charon: 03[IKE] maximum IKE_SA lifetime 10270s
+charon: 03[IKE] scheduling reauthentication in 10056s
+charon: 03[IKE] maximum IKE_SA lifetime 10596s
 charon: 04[CFG] selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/NO_EXT_SEQ
-charon: 04[IKE] CHILD_SA treval{2} established with SPIs 01dbe3a6_i ca9a8e04_o and TS 10.40.0.0/24 === 10.10.0.0/24
+charon: 04[IKE] CHILD_SA treval{2} established with SPIs f8db5873_i edaf5866_o and TS 10.40.0.0/24 === 10.10.0.0/24
 ```
 
 `203.0.113.2 is initiating an IKE_SA`, puis `looking for peer configs` et `selected peer config 'treval'` : on frappe à la porte, on cherche dans le carnet, on trouve. `auto=add` sait **répondre** ; il ne sait pas **appeler**.
@@ -448,7 +448,7 @@ Routed Connections:
    treval{1}:   10.40.0.0/24 === 10.10.0.0/24
 Security Associations (1 up, 0 connecting):
    treval[1]: ESTABLISHED 22 seconds ago, 203.0.113.18[203.0.113.18]...203.0.113.2[203.0.113.2]
-   treval{2}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: 72cd51e4_i 1ea98449_o
+   treval{2}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: ab77b364_i 1aed7a0f_o
    treval{2}:   10.40.0.0/24 === 10.10.0.0/24
 ```
 
@@ -495,17 +495,17 @@ Nous avions demandé la PFS avec le groupe 14. Où est-elle passée ? Avancez la
 
 ```console
 root@gw-brezac:~# ipsec statusall treval | tail -n 3
-   treval{3}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: e3463a48_i 2041ae13_o
-   treval{3}:  AES_CBC_256/HMAC_SHA2_256_128/MODP_2048, 0 bytes_i, 0 bytes_o, rekeying in 33 minutes
+   treval{3}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: 07aac6bd_i 25bde621_o
+   treval{3}:  AES_CBC_256/HMAC_SHA2_256_128/MODP_2048, 0 bytes_i, 0 bytes_o, rekeying in 37 minutes
    treval{3}:   10.40.0.0/24 === 10.10.0.0/24
 root@gw-brezac:~# grep 'CHILD_SA' /var/log/syslog | tail -n 8 | cut -d ' ' -f 5-
-charon: 11[KNL] creating rekey job for CHILD_SA ESP/0xa491362a/203.0.113.18
+charon: 11[KNL] creating rekey job for CHILD_SA ESP/0x2e9a5ff5/203.0.113.18
 charon: 11[IKE] establishing CHILD_SA treval{3} reqid 1
-charon: 11[IKE] inbound CHILD_SA treval{3} established with SPIs e3463a48_i 2041ae13_o and TS 10.40.0.0/24 === 10.10.0.0/24
-charon: 11[IKE] outbound CHILD_SA treval{3} established with SPIs e3463a48_i 2041ae13_o and TS 10.40.0.0/24 === 10.10.0.0/24
-charon: 11[IKE] closing CHILD_SA treval{2} with SPIs a491362a_i (168 bytes) a93ab902_o (168 bytes) and TS 10.40.0.0/24 === 10.10.0.0/24
-charon: 11[IKE] sending DELETE for ESP CHILD_SA with SPI a491362a
-charon: 11[IKE] received DELETE for ESP CHILD_SA with SPI a93ab902
+charon: 11[IKE] inbound CHILD_SA treval{3} established with SPIs 07aac6bd_i 25bde621_o and TS 10.40.0.0/24 === 10.10.0.0/24
+charon: 11[IKE] outbound CHILD_SA treval{3} established with SPIs 07aac6bd_i 25bde621_o and TS 10.40.0.0/24 === 10.10.0.0/24
+charon: 11[IKE] closing CHILD_SA treval{2} with SPIs 2e9a5ff5_i (168 bytes) d63330c7_o (168 bytes) and TS 10.40.0.0/24 === 10.10.0.0/24
+charon: 11[IKE] sending DELETE for ESP CHILD_SA with SPI 2e9a5ff5
+charon: 11[IKE] received DELETE for ESP CHILD_SA with SPI d63330c7
 charon: 11[IKE] CHILD_SA closed
 ```
 
@@ -595,8 +595,8 @@ authentication of '203.0.113.18' (myself) with pre-shared key
 establishing CHILD_SA treval{2} reqid 1
 authentication of '203.0.113.2' with pre-shared key successful
 IKE_SA treval[1] established between 203.0.113.18[203.0.113.18]...203.0.113.2[203.0.113.2]
-scheduling reauthentication in 9929s
-maximum IKE_SA lifetime 10469s
+scheduling reauthentication in 10166s
+maximum IKE_SA lifetime 10706s
 received TS_UNACCEPTABLE notify, no CHILD_SA built
 failed to establish CHILD_SA, keeping IKE_SA
 establishing connection 'treval' failed
@@ -617,8 +617,8 @@ authentication of '203.0.113.18' (myself) with pre-shared key
 establishing CHILD_SA treval{2} reqid 1
 authentication of '203.0.113.2' with pre-shared key successful
 IKE_SA treval[1] established between 203.0.113.18[203.0.113.18]...203.0.113.2[203.0.113.2]
-scheduling reauthentication in 10068s
-maximum IKE_SA lifetime 10608s
+scheduling reauthentication in 9908s
+maximum IKE_SA lifetime 10448s
 received NO_PROPOSAL_CHOSEN notify, no CHILD_SA built
 failed to establish CHILD_SA, keeping IKE_SA
 establishing connection 'treval' failed

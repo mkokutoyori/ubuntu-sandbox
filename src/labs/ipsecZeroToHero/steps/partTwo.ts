@@ -5,7 +5,7 @@ import { MILLS } from '../plan';
 import { LINUX_GATEWAY } from './brezac';
 import { IOS_CONFIGURED, VRP_CONFIGURED, listen, stopAndRead } from './listening';
 
-const { treval, kermaric, ancelin, extranet } = MILLS;
+const { treval, kermaric, ancelin, brezac, extranet } = MILLS;
 const SILO = '10.21.0.1';
 const CATALOGUE = `curl.exe -s -m 5 -o NUL -w "%{http_code} %{size_download} octets\\n" http://${treval.server}/catalogue.txt`;
 const NO_LOSS = /, 0% packet loss/;
@@ -280,6 +280,19 @@ const POLICIES_OR_ROUTES: readonly TutorialStep[] = [
   ios('ch13-silo-session', 'R-KERMARIC', 'show crypto isakmp sa\nshow crypto session', [/permit ip 10\.21\.0\.0\/255\.255\.255\.0 10\.30\.0\.0/, /permit ip 10\.20\.0\.0\/255\.255\.255\.0 10\.30\.0\.0/]),
   vrp('ch13-silo-sa', 'R-ANCELIN', 'display ipsec sa brief', [/Number of IPSec SA: \d/]),
   fortios('ch13-fgt-routes', 'FGT-TREVAL', 'get router info routing-table static', [/10\.20\.0\.0\/24.*VPN-KERMARIC/, /10\.30\.0\.0\/24.*VPN-ANCELIN/]),
+  linux('ch13-entrepot', 'GW-BREZAC', 'ip link add entrepot type dummy\nip addr add 10.41.0.1/24 dev entrepot\nip link set entrepot up\nsed -i \'s|leftsubnet=.*|leftsubnet=10.40.0.0/24,10.41.0.0/24|\' /etc/ipsec.conf\ngrep subnet /etc/ipsec.conf', [/leftsubnet=10\.40\.0\.0\/24,10\.41\.0\.0\/24$/m]),
+  fortios('ch13-entrepot-fgt', 'FGT-TREVAL', 'config vpn ipsec phase2-interface\nedit "VPN-BREZAC-P3"\nset phase1name "VPN-BREZAC"\nset proposal aes256-sha256\nset pfs enable\nset dhgrp 14\nset src-subnet 10.10.0.0 255.255.255.0\nset dst-subnet 10.41.0.0 255.255.255.0\nnext\nend\nconfig router static\nedit 41\nset dst 10.41.0.0 255.255.255.0\nset device "VPN-BREZAC"\nnext\nend\nconfig firewall address\nedit "NET-ENTREPOT"\nset subnet 10.41.0.0 255.255.255.0\nnext\nend\nconfig firewall policy\nedit 40\nappend dstaddr "NET-ENTREPOT"\nnext\nedit 41\nappend srcaddr "NET-ENTREPOT"\nnext\nend', [/new entry 'VPN-BREZAC-P3' added/], FORTIOS_REFUSED),
+  linux('ch13-entrepot-monter', 'GW-BREZAC', 'ipsec restart\nipsec up treval | tail -n 2', [/TS 10\.40\.0\.0\/24 === 10\.10\.0\.0\/24$/m, /established successfully$/m]),
+  fortios('ch13-entrepot-compte', 'FGT-TREVAL', 'get vpn ipsec tunnel summary | grep BREZAC', [/selectors\(total,up\): 2\/1/]),
+  linux('ch13-entrepot-sourd', 'GW-BREZAC', `ping -c 2 -I 10.41.0.1 ${treval.desk}`, [ALL_LOST]),
+  linux('ch13-entrepot-inverse', 'SRV-ERP', 'ping -c 2 10.41.0.1', [NO_LOSS]),
+  fortios('ch13-entrepot-detail', 'FGT-TREVAL', 'get vpn ipsec tunnel summary | grep BREZAC\ndiagnose vpn tunnel list name VPN-BREZAC | grep -A 3 proxyid=', [/selectors\(total,up\): 2\/2/, /proxyid=VPN-BREZAC-P3 proto=0 sa=1/]),
+  linux('ch13-entrepot-status', 'GW-BREZAC', 'ipsec status', [/ROUTED, TUNNEL, reqid 1\n.*10\.40\.0\.0\/24 10\.41\.0\.0\/24 === 10\.10\.0\.0\/24/, /INSTALLED[^\n]*\n[^\n]*:\s+10\.41\.0\.0\/24 === 10\.10\.0\.0\/24/]),
+  fortios('ch13-resume-fgt', 'FGT-TREVAL', 'config vpn ipsec phase2-interface\ndelete "VPN-BREZAC-P3"\nedit "VPN-BREZAC-P2"\nset dst-subnet 10.40.0.0 255.254.0.0\nnext\nend', SILENT, FORTIOS_REFUSED),
+  linux('ch13-resume-brezac', 'GW-BREZAC', `sed -i 's|leftsubnet=.*|leftsubnet=10.40.0.0/15|' /etc/ipsec.conf\nipsec restart\nipsec up treval | tail -n 2\nping -c 2 -I 10.41.0.1 ${treval.desk}`, [/TS 10\.40\.0\.0\/15 === 10\.10\.0\.0\/24$/m, NO_LOSS]),
+  fortios('ch13-resume-compte', 'FGT-TREVAL', 'get vpn ipsec tunnel summary | grep BREZAC', [/selectors\(total,up\): 1\/1/]),
+  fortios('ch13-entrepot-retour-fgt', 'FGT-TREVAL', 'config vpn ipsec phase2-interface\nedit "VPN-BREZAC-P2"\nset dst-subnet 10.40.0.0 255.255.255.0\nnext\nend\nconfig router static\ndelete 41\nend\nconfig firewall policy\nedit 40\nset dstaddr "NET-BREZAC"\nnext\nedit 41\nset srcaddr "NET-BREZAC"\nnext\nend\nconfig firewall address\ndelete "NET-ENTREPOT"\nend', SILENT, FORTIOS_REFUSED),
+  linux('ch13-entrepot-retour-brezac', 'GW-BREZAC', `ip link delete entrepot\nsed -i 's|leftsubnet=.*|leftsubnet=${brezac.network}/24|' /etc/ipsec.conf\nipsec restart\nipsec up treval | tail -n 1`, [/connection 'treval' established successfully$/m]),
   fortios('ch13-fgt-http', 'FGT-TREVAL', 'config firewall policy\nedit 21\nset service "HTTP"\nnext\nend', SILENT, FORTIOS_REFUSED),
   linux('ch13-fgt-filtre', 'PC-ANCELIN', `curl -s http://${treval.server}/\nping -c 2 ${treval.server}`, [/commandes de farine/, ALL_LOST]),
   fortios('ch13-fgt-ping', 'FGT-TREVAL', 'config firewall policy\nedit 21\nset service "HTTP" "PING"\nnext\nend', SILENT, FORTIOS_REFUSED),
