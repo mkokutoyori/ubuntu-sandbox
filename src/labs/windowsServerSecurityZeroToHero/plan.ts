@@ -5,7 +5,7 @@ export const DOMAIN = 'arpege.lan';
 export const ARPEGE = {
   router: { name: 'R-ARPEGE', offices: '192.168.10.1', servers: '192.168.20.1', internet: '203.0.113.1', mask: '255.255.255.0' },
   offices: { prefix: 24, switch: '192.168.10.2', admin: '192.168.10.10', accounting: '192.168.10.20' },
-  servers: { prefix: 24, switch: '192.168.20.2', windows: '192.168.20.10', backup: '192.168.20.20' },
+  servers: { prefix: 24, switch: '192.168.20.2', windows: '192.168.20.10', backup: '192.168.20.20', controller: '192.168.20.30' },
   internet: { prefix: 24, attacker: '203.0.113.66' },
 } as const;
 
@@ -30,4 +30,11 @@ export const HARDENED_PASSWORDS = {
   paul: 'Le-chat-de-Marie-dort!',
   julien: 'Des-velos-pour-tous-2024',
   sophie: 'Un-bureau-pres-de-la-fenetre!',
+} as const;
+
+export const DOMAIN_PASSWORDS = {
+  administrator: 'Une-clef-pour-tout-le-cabinet!',
+  restoration: 'Dans-le-coffre-et-nulle-part-ailleurs',
+  domainAdministrator: 'Rien-que-pour-le-domaine-2026',
+  support: 'La-trousse-du-depanneur-7',
 } as const;

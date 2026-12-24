@@ -14,6 +14,7 @@
 
 import type { RegistryKeyInfo, RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
 import type { RegistryAce, RegistrySecurity } from '@/network/devices/windows/RegistryAccess';
+import type { LapsGrant, LapsOutcome, LapsPasswordView, LapsTarget } from '@/network/devices/windows/laps/LapsDirectory';
 import type { DefenderEngine } from '@/network/devices/windows/defender/DefenderEngine';
 
 import type { JobOrigin } from './JobTable';
@@ -292,6 +293,7 @@ export interface ISmbProvider {
 // ── AD DS (Active Directory Domain Services) ────────────────────────────────
 
 export interface AdUserInfo {
+  guid: string; commonName: string; memberOfDns: string[];
   sam: string; upn: string; dn: string; sid: string; enabled: boolean; memberOf: string[]; fullName: string;
   department: string; title: string; emailAddress: string; passwordLastSet: string; passwordNeverExpires: boolean;
   servicePrincipalNames: string[];
@@ -334,6 +336,7 @@ export interface AdGroupInfo {
   properties: Record<string, string>; members: string[];
 }
 export interface AdComputerInfo {
+  sid?: string; guid?: string;
   name: string; dn: string; enabled: boolean; servicePrincipalNames: string[];
   sam?: string;
   /** The site this DC is (explicitly or IP-derived) assigned to — undefined for a plain (non-DC) computer object. */
@@ -364,7 +367,7 @@ export interface IAdProvider {
   installDomainController(
     domainName: string, netbiosName: string | undefined, sourceDcAddress: string,
     credentialUser: string, credentialPassword: string, safeModeAdminPassword: string,
-    opts?: { installDns?: boolean },
+    opts?: { installDns?: boolean; siteName?: string },
   ): AdOpResult;
   /** `Get-ADDomainController` — every domain controller this DC currently knows about (itself, plus any replicated in). */
   listDomainControllers(): AdComputerInfo[];
@@ -394,7 +397,7 @@ export interface IAdProvider {
   groupMemberLinks(groupIdentity: string): AdMemberLink[];
   removeGroupMember(groupIdentity: string, members: string[], opts?: AddGroupMemberOptions): AdOpResult;
   /** `Get-ADGroupMember` — direct members only (users, computers, nested groups, or a cross-domain `foreignSecurityPrincipal` — the AGDLP model relies on nesting Global groups inside Domain Local ones), each with enough shape to tell members apart by kind. */
-  getGroupMembers(groupIdentity: string): Array<{ sam: string; dn: string; objectClass: 'user' | 'computer' | 'group' | 'foreignSecurityPrincipal' }>;
+  getGroupMembers(groupIdentity: string): Array<{ sam: string; dn: string; guid: string; sid: string; objectClass: 'user' | 'computer' | 'group' | 'foreignSecurityPrincipal' }>;
   removeGroup(identity: string): AdOpResult;
 
   // ── AD Recycle Bin (PRD-Windows-Server-Advanced.md — optional features) ──
@@ -640,7 +643,11 @@ export interface IComputerProvider {
 
 // ── Group Policy (PRD-Windows-Server.md §5 P10) ─────────────────────────────
 
-export interface GpoInfo { id: string; name: string; description: string; links: string[] }
+export interface GpoInfo {
+  id: string; name: string; description: string; links: string[];
+  createdAt: string; modifiedAt: string; versions: { user: number; computer: number };
+  domainName: string; netbiosName: string;
+}
 
 /** A single `gPLink`, decoded — what `Get-GPInheritance ... GpoLinks | Select DisplayName, Enabled, Enforced, Order` reports per link. */
 export interface GpoLinkResultInfo { displayName: string; enabled: boolean; enforced: boolean; order: number }
@@ -648,6 +655,16 @@ export interface GpoLinkResultInfo { displayName: string; enabled: boolean; enfo
 export interface GpLinkOptions { linkEnabled?: boolean; enforced?: boolean; order?: number }
 
 export interface GpRegistryValueInfo { key: string; valueName: string; type: string; value: string }
+
+export interface ILapsProvider {
+  processPolicy(forceRotation: boolean): string;
+  missingSchemaAttributes(): LapsOutcome<string[]>;
+  addSchemaAttribute(name: string): void;
+  grant(kind: LapsGrant, identity: string, principals: readonly string[], cmdlet: string): LapsOutcome<LapsTarget>;
+  extendedRightHolders(identity: string): LapsOutcome<{ dn: string; holders: string[] }>;
+  expire(identity: string, when: Date): LapsOutcome<string>;
+  readPassword(identity: string, opts: { includeHistory: boolean; credential?: { username: string; password: string } }): LapsOutcome<LapsPasswordView[]>;
+}
 
 export interface IGpoProvider {
   applyPolicy(scope: 'both' | 'computer' | 'user'): { ok: boolean; message: string };
@@ -2077,6 +2094,7 @@ export interface PSProviders {
   readonly dhcp:           IDhcpServerProvider     | null;
   readonly nps:            INpsProvider            | null;
   readonly gpo:            IGpoProvider            | null;
+  readonly laps:           ILapsProvider           | null;
   readonly iis:            IIisProvider            | null;
   readonly exchange:       IExchangeProvider       | null;
   readonly adcs:           IAdcsProvider           | null;

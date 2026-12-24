@@ -75,7 +75,8 @@ test.describe('Scénario 4 (e2e) — GPO : création, liaison, héritage', () =>
     await typeCmdIn(page, dcId, 'powershell');
     await typeCmdIn(page, dcId, 'Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools -IncludeAllSubFeature -Restart:$false');
     await typeCmdIn(page, dcId, 'Install-WindowsFeature DNS');
-    await typeCmdIn(page, dcId, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -Force:$true');
+    await typeCmdIn(page, dcId, 'net user Administrator "DSRM@Mandeng2025!"');
+    await typeCmdIn(page, dcId, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -NoRebootOnCompletion -Force:$true');
     await typeCmdIn(page, dcId, 'New-ADOrganizationalUnit -Name "Mandeng" -Path "DC=mandeng,DC=lan"');
     await typeCmdIn(page, dcId, 'New-ADOrganizationalUnit -Name "Ordinateurs" -Path "OU=Mandeng,DC=mandeng,DC=lan"');
     await typeCmdIn(page, dcId, 'New-ADOrganizationalUnit -Name "Postes" -Path "OU=Ordinateurs,OU=Mandeng,DC=mandeng,DC=lan"');
@@ -110,7 +111,8 @@ test.describe('Scénario 4 (e2e) — GPO : création, liaison, héritage', () =>
     await typeCmdIn(page, dcId, 'powershell');
     await typeCmdIn(page, dcId, 'Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools -IncludeAllSubFeature -Restart:$false');
     await typeCmdIn(page, dcId, 'Install-WindowsFeature DNS');
-    await typeCmdIn(page, dcId, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -Force:$true');
+    await typeCmdIn(page, dcId, 'net user Administrator "DSRM@Mandeng2025!"');
+    await typeCmdIn(page, dcId, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -NoRebootOnCompletion -Force:$true');
     await typeCmdIn(page, dcId, 'New-ADOrganizationalUnit -Name "Mandeng" -Path "DC=mandeng,DC=lan"');
     await typeCmdIn(page, dcId, 'New-ADOrganizationalUnit -Name "ServiceAccounts" -Path "OU=Mandeng,DC=mandeng,DC=lan"');
     await typeCmdIn(page, dcId, 'Set-GPInheritance -Target "OU=ServiceAccounts,OU=Mandeng,DC=mandeng,DC=lan" -IsBlocked Yes');
@@ -127,7 +129,8 @@ test.describe('Scénario 4 (e2e) — GPO : création, liaison, héritage', () =>
     await typeCmdIn(page, dcId, 'powershell');
     await typeCmdIn(page, dcId, 'Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools -IncludeAllSubFeature -Restart:$false');
     await typeCmdIn(page, dcId, 'Install-WindowsFeature DNS');
-    await typeCmdIn(page, dcId, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -Force:$true');
+    await typeCmdIn(page, dcId, 'net user Administrator "DSRM@Mandeng2025!"');
+    await typeCmdIn(page, dcId, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -NoRebootOnCompletion -Force:$true');
     await typeCmdIn(page, dcId, 'New-ADOrganizationalUnit -Name "Mandeng" -Path "DC=mandeng,DC=lan"');
     await typeCmdIn(page, dcId, 'New-ADOrganizationalUnit -Name "Ordinateurs" -Path "OU=Mandeng,DC=mandeng,DC=lan"');
     await typeCmdIn(page, dcId, 'New-ADOrganizationalUnit -Name "Postes" -Path "OU=Ordinateurs,OU=Mandeng,DC=mandeng,DC=lan"');

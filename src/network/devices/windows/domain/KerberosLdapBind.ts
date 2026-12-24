@@ -1,6 +1,6 @@
 import type { TcpStack } from '@/network/tcp/TcpStack';
 import { dialKdc } from '@/network/kerberos/KerberosClient';
-import { principalName, PrincipalNameType } from '@/network/kerberos/types';
+import { principalName, PrincipalNameType, type EncryptionKey, type Ticket } from '@/network/kerberos/types';
 import { GssInitiator } from '@/network/kerberos/gssapi/GssInitiator';
 import { GSS_C_INTEG_FLAG, GSS_C_MUTUAL_FLAG, GSS_C_SEQUENCE_FLAG } from '@/network/kerberos/gssapi/GssToken';
 import { MAX_BUFFER_FIELD } from '@/network/ldap/gssapi/Rfc4752';
@@ -23,7 +23,8 @@ export function bindLdapWithKerberos(opts: {
   dcAddress: string;
   domainName: string;
   user: string;
-  password: string;
+  password?: string;
+  ticketGranting?: { readonly ticket: Ticket; readonly sessionKey: EncryptionKey };
 }): KerberosLdapBindResult {
   const dcHostname = discoverDc(opts.tcpStack, opts.dcAddress, opts.domainName)?.hostname ?? null;
   if (!dcHostname) return { failure: 'no-network-path' };
@@ -34,9 +35,13 @@ export function bindLdapWithKerberos(opts: {
   const account = parseDomainQualifiedUser(opts.user, { dnsName: opts.domainName, netbiosName: opts.domainName.split('.')[0] })?.sam ?? opts.user;
   const cname = principalName(PrincipalNameType.NT_PRINCIPAL, account);
 
-  const asResult = kdcConn.client.asExchange(account, opts.password, realm);
-  if (!asResult.ok) return { failure: 'bad-credential', kerberosErrorCode: asResult.errorCode };
-  const tgsResult = kdcConn.client.tgsExchange(asResult.ticket!, asResult.sessionKey!, cname, realm, dcHostname);
+  let granting = opts.ticketGranting;
+  if (!granting) {
+    const asResult = kdcConn.client.asExchange(account, opts.password ?? '', realm);
+    if (!asResult.ok) return { failure: 'bad-credential', kerberosErrorCode: asResult.errorCode };
+    granting = { ticket: asResult.ticket!, sessionKey: asResult.sessionKey! };
+  }
+  const tgsResult = kdcConn.client.tgsExchange(granting.ticket, granting.sessionKey, cname, realm, dcHostname);
   if (!tgsResult.ok) return { failure: 'bad-credential' };
   const initiator = new GssInitiator({
     credential: { ticket: tgsResult.ticket!, sessionKey: tgsResult.sessionKey!, clientName: cname, clientRealm: realm },

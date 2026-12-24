@@ -283,6 +283,11 @@ export const MODULE_EXPORTS: Readonly<Record<string, readonly string[]>> = {
     'set-netipv6protocol', 'set-netneighbor', 'set-netoffloadglobalsetting', 'set-netroute', 'set-nettcpsetting',
     'set-netudpsetting', 'test-netconnection',
   ],
+  'LAPS': [
+    'find-lapsadextendedrights', 'get-lapsadpassword', 'invoke-lapspolicyprocessing', 'reset-lapspassword',
+    'set-lapsadcomputerselfpermission', 'set-lapsadpasswordexpirationtime', 'set-lapsadreadpasswordpermission',
+    'set-lapsadresetpasswordpermission', 'update-lapsadschema',
+  ],
   'NFS': [
     'disconnect-nfssession', 'get-nfsclientconfiguration', 'get-nfsclientgroup', 'get-nfsclientlock',
     'get-nfsmappedidentity', 'get-nfsmappingstore', 'get-nfsmountedclient', 'get-nfsnetgroup', 'get-nfsnetgroupstore',
@@ -1156,6 +1161,9 @@ export function pipelinePropertyParameterNames(command: string): readonly string
 }
 
 export const CANONICAL_COMMAND_NAMES: readonly string[] = [
+    'Find-LapsADExtendedRights', 'Get-LapsADPassword', 'Invoke-LapsPolicyProcessing', 'Reset-LapsPassword',
+    'Set-LapsADComputerSelfPermission', 'Set-LapsADPasswordExpirationTime', 'Set-LapsADReadPasswordPermission',
+    'Set-LapsADResetPasswordPermission', 'Update-LapsADSchema',
     'Add-Computer', 'Remove-Computer', 'Test-ComputerSecureChannel', 'Register-WmiEvent', 'Get-WindowsUpdate', 'Set-WUSettings', 'Send-SyslogMessage',
     'Add-Content', 'Add-DnsClientDohServerAddress', 'Add-DnsClientNrptRule', 'Add-History', 'Add-LocalGroupMember',
     'Add-Member', 'Add-NetLbfoTeamMember', 'Add-NetLbfoTeamNic', 'Add-Printer', 'Add-VpnConnection',

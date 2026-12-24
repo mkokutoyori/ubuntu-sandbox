@@ -123,6 +123,8 @@ export const NTLM_NETWORK_LOGON: WindowsLogonDetails = {
   logonProcess: 'NtLmSsp', authenticationPackage: 'NTLM', lmPackage: 'NTLM V2', keyLength: 128,
 };
 
+export const KERBEROS_NETWORK_LOGON: WindowsLogonDetails = { logonProcess: 'Kerberos', authenticationPackage: 'Kerberos' };
+
 export type WindowsLogonFailureCause =
   | 'unknown-user' | 'bad-password' | 'disabled' | 'expired' | 'locked'
   | 'logon-hours' | 'workstation' | 'password-expired' | 'logon-type';

@@ -26,7 +26,7 @@ import type {
   AdServiceAccountInfo,
 } from '@/powershell/providers/PSProviders';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
-import { makeTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
+import { isTimeSpan, makeTimeSpan, parseTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
 import { namedCredential } from './RemotingCmdlets';
 import { securePasswordOf } from './SecurePassword';
 import type { DirectoryAuditPort } from '@/network/devices/windows/DirectoryAuditPort';
@@ -34,6 +34,8 @@ import { type AdFunctionalLevel, adFunctionalLevelKeywords, parseAdFunctionalLev
 import { OU_PROPERTIES, OU_PROPERTY_PARAMETERS } from '@/network/devices/windows/server/ad/adOrganizationalUnit';
 import { ACCOUNT_CONTROL_FLAGS, USER_FLAGS, USER_FLAG_PARAMETERS, USER_PROPERTIES, USER_PROPERTY_PARAMETERS, accountExpiresValue } from '@/network/devices/windows/server/ad/adUser';
 import { OU_DEFAULT_PROPERTIES, USER_DEFAULT_PROPERTIES, GROUP_DEFAULT_PROPERTIES, COMPUTER_DEFAULT_PROPERTIES, adView } from './adPropertySets';
+import { rootDnOf } from '@/network/devices/windows/domain/DcHostnameDiscovery';
+import { promotionRestartsComputer } from '@/network/devices/windows/server/ad/adPromotionPolicy';
 import { IPAddress } from '@/network/core/types';
 import type { RemoteDirectoryTarget } from '@/powershell/providers/adRemoteDirectory';
 import { GROUP_PROPERTIES, GROUP_PROPERTY_PARAMETERS, formatMemberTimeToLive, groupCategoryNames, groupScopeNames, parseGroupCategory, parseGroupScope } from '@/network/devices/windows/server/ad/adGroup';
@@ -272,7 +274,7 @@ function filterAdObjects<T extends Record<string, PSValue>>(items: T[], filterRa
 function userToPSObject(u: AdUserInfo): Record<string, PSValue> {
   return {
     SamAccountName: u.sam, UserPrincipalName: u.upn, DistinguishedName: u.dn, SID: u.sid,
-    Enabled: u.enabled, MemberOf: u.memberOf.join(', '), Name: u.fullName || u.sam,
+    Enabled: u.enabled, MemberOf: [...u.memberOfDns], Name: u.commonName || u.sam, ObjectGUID: u.guid,
     ObjectClass: 'user', Department: u.department, Title: u.title, EmailAddress: u.emailAddress,
     PasswordLastSet: (u.passwordLastSet ? new Date(u.passwordLastSet) : '') as unknown as PSValue,
     ServicePrincipalNames: [...u.servicePrincipalNames],
@@ -337,7 +339,7 @@ function computerToPSObject(c: AdComputerInfo): Record<string, PSValue> {
   return {
     Name: c.name, SamAccountName: c.sam ?? `${c.name}$`, DistinguishedName: c.dn, Enabled: c.enabled, ObjectClass: 'computer',
     DNSHostName: suffix ? `${c.name}.${suffix}` : c.name,
-    ServicePrincipalNames: [...c.servicePrincipalNames],
+    ServicePrincipalNames: [...c.servicePrincipalNames], SID: c.sid ?? '', ObjectGUID: c.guid ?? '',
   };
 }
 function ouToPSObject(ou: AdOrgUnitInfo): Record<string, PSValue> {
@@ -388,13 +390,17 @@ function booleanArg(ctx: CmdletContext, key: string): boolean | undefined {
   return undefined;
 }
 
+function restartAfterPromotion(ctx: CmdletContext): void {
+  if (promotionRestartsComputer(ctx.named['norebootoncompletion'] === true)) ctx.providers.power?.request('restart');
+}
+
 // ── Install-ADDSForest ───────────────────────────────────────────────────────
 
 export class InstallADDSForestCmdlet implements ICmdlet {
   readonly name = 'install-addsforest';
   readonly aliases = [] as const;
   readonly parameters = ['DomainName', 'DomainNetbiosName', 'SafeModeAdministratorPassword', 'InstallDns',
-    'DomainMode', 'ForestMode', 'DatabasePath', 'LogPath', 'SysvolPath', 'Force', 'WhatIf', 'Confirm'] as const;
+    'DomainMode', 'ForestMode', 'DatabasePath', 'LogPath', 'SysvolPath', 'NoRebootOnCompletion', 'Force', 'WhatIf', 'Confirm'] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const ad = requireAd(ctx, 'Install-ADDSForest');
@@ -424,6 +430,7 @@ export class InstallADDSForestCmdlet implements ICmdlet {
     });
     if (!res.ok) { ctx.emitError(res.message); return null; }
     if (res.message) { ctx.emit(res.message); return null; }
+    restartAfterPromotion(ctx);
     return { Message: 'Success.', Context: 'DCPromo', RebootRequired: false, Status: 0 } as Record<string, PSValue>;
   }
 }
@@ -433,7 +440,8 @@ export class InstallADDSForestCmdlet implements ICmdlet {
 export class InstallADDSDomainControllerCmdlet implements ICmdlet {
   readonly name = 'install-addsdomaincontroller';
   readonly aliases = [] as const;
-  readonly parameters = ['DomainName', 'DomainNetbiosName', 'Credential', 'Server', 'SafeModeAdministratorPassword', 'InstallDns', 'Force'] as const;
+  readonly parameters = ['DomainName', 'DomainNetbiosName', 'Credential', 'Server', 'SafeModeAdministratorPassword', 'InstallDns', 'SiteName', 'CreateDnsDelegation',
+    'DatabasePath', 'LogPath', 'SysvolPath', 'NoRebootOnCompletion', 'Force', 'WhatIf', 'Confirm'] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const ad = requireAd(ctx, 'Install-ADDSDomainController');
@@ -455,8 +463,11 @@ export class InstallADDSDomainControllerCmdlet implements ICmdlet {
     }
     const { username, password: credentialPassword } = credential;
     const netbiosName = ctx.named['domainnetbiosname'] !== undefined ? psValueToString(ctx.named['domainnetbiosname']) : undefined;
-    const res = ad.installDomainController(domainName, netbiosName, server, username, credentialPassword, password, { installDns: installDnsOf(ctx) });
+    const res = ad.installDomainController(domainName, netbiosName, server, username, credentialPassword, password, {
+      installDns: installDnsOf(ctx), ...(ctx.named['sitename'] === undefined ? {} : { siteName: psValueToString(ctx.named['sitename']) }),
+    });
     if (!res.ok) { ctx.emitError(res.message); return null; }
+    restartAfterPromotion(ctx);
     return { Message: 'Success.', Context: 'DCPromo', RebootRequired: false, Status: 0 } as Record<string, PSValue>;
   }
 }
@@ -612,6 +623,20 @@ export class NewADUserCmdlet implements ICmdlet {
   }
 }
 
+function userWithAccountState(ad: ReturnType<typeof requireAd>, now: Date, u: AdUserInfo): Record<string, PSValue> {
+  const obj = userToPSObject(u);
+  const effective = ad.getResultantPasswordPolicy(u.sam) ?? ad.getDefaultDomainPasswordPolicy();
+  const neverExpires = u.passwordNeverExpires || effective.maxPasswordAgeDays === 0;
+  const lockout = ad.lockoutState(u.sam);
+  obj.LockedOut = lockout.lockedOut;
+  obj.BadLogonCount = lockout.badLogonCount;
+  obj.lockoutTime = (lockout.lockoutTime ?? '') as unknown as PSValue;
+  obj.PasswordNeverExpires = neverExpires;
+  obj.PasswordExpired = !neverExpires && u.passwordLastSet !== ''
+    && now.getTime() - new Date(u.passwordLastSet).getTime() > effective.maxPasswordAgeDays * 86400000;
+  return obj;
+}
+
 export class GetADUserCmdlet implements ICmdlet {
   readonly name = 'get-aduser';
   readonly aliases = [] as const;
@@ -620,30 +645,9 @@ export class GetADUserCmdlet implements ICmdlet {
   execute(ctx: CmdletContext): PSValue {
     const ad = requireAd(ctx, 'Get-ADUser');
     if (rejectSearchScope(ctx, 'Get-ADUser')) return null;
-    // PasswordNeverExpires/PasswordExpired are real, always-queryable LDAP-
-    // backed attributes (not conditional on `-Properties`) — `-Filter`
-    // needs to evaluate them regardless of what's requested for display,
-    // same as every other attribute. PasswordNeverExpires combines the
-    // per-user UAC flag with an effective domain/FGPP policy of
-    // maxPasswordAgeDays===0 (either makes the password never expire,
-    // matching real AD). PasswordExpired compares PasswordLastSet against
-    // the effective policy's max age.
     const now = machineDate(ctx.providers);
     const vue = adView(ctx, USER_DEFAULT_PROPERTIES);
-    const withPasswordFields = (u: AdUserInfo): Record<string, PSValue> => {
-      const obj = userToPSObject(u);
-      const effective = ad.getResultantPasswordPolicy(u.sam) ?? ad.getDefaultDomainPasswordPolicy();
-      const neverExpires = u.passwordNeverExpires || effective.maxPasswordAgeDays === 0;
-      const lockout = ad.lockoutState(u.sam);
-      obj.LockedOut = lockout.lockedOut;
-      obj.BadLogonCount = lockout.badLogonCount;
-      obj.lockoutTime = (lockout.lockoutTime ?? '') as unknown as PSValue;
-      obj.PasswordNeverExpires = neverExpires;
-      obj.PasswordExpired = !neverExpires && u.passwordLastSet
-        ? (now.getTime() - new Date(u.passwordLastSet).getTime()) > effective.maxPasswordAgeDays * 86400000
-        : false;
-      return obj;
-    };
+    const withPasswordFields = (u: AdUserInfo): Record<string, PSValue> => userWithAccountState(ad, now, u);
     if (ctx.named['filter'] !== undefined) {
       const scoped = ad.listUsers().filter(u => inSearchBase(ctx, u.dn));
       return (filterAdObjects(scoped.map(withPasswordFields), ctx.named['filter']) as Record<string, PSValue>[]).map(vue) as PSValue;
@@ -1100,7 +1104,8 @@ export class GetADGroupMemberCmdlet implements ICmdlet {
     if (!identity) { ctx.emitError("Get-ADGroupMember : Cannot process command because of one or more missing mandatory parameters: Identity."); return null; }
     if (!ad.getGroup(identity)) { ctx.emitError(`Get-ADGroupMember : Cannot find an object with identity: '${identity}'.`); return null; }
     return ad.getGroupMembers(identity).map(m => ({
-      SamAccountName: m.sam, Name: /^CN=((?:\\,|[^,])+)/i.exec(m.dn)?.[1].replace(/\\,/g, ',') ?? m.sam, DistinguishedName: m.dn, objectClass: m.objectClass,
+      distinguishedName: m.dn, name: /^CN=((?:\\,|[^,])+)/i.exec(m.dn)?.[1].replace(/\\,/g, ',') ?? m.sam, objectClass: m.objectClass,
+      objectGUID: m.guid, SamAccountName: m.sam, SID: m.sid,
     } as Record<string, PSValue>)) as PSValue;
   }
 }
@@ -1538,18 +1543,40 @@ export class GetADReplicationFailureCmdlet implements ICmdlet {
 }
 
 /** `Search-ADAccount -LockedOut` — accounts real AD locked out after LockoutThreshold bad passwords, tracked by the KDC on every failed Kerberos pre-authentication. */
+const ACCOUNT_SEARCHES: Readonly<Record<string, (account: Record<string, PSValue>, now: Date) => boolean>> = {
+  accountdisabled: account => account.Enabled === false,
+  accountexpired: (account, now) => account.AccountExpirationDate instanceof Date && account.AccountExpirationDate.getTime() <= now.getTime(),
+  lockedout: account => account.LockedOut === true,
+  passwordexpired: account => account.PasswordExpired === true,
+  passwordneverexpires: account => account.PasswordNeverExpires === true,
+};
+
+const FOUND_ACCOUNT_PROPERTIES = [
+  'AccountExpirationDate', 'DistinguishedName', 'Enabled', 'LockedOut', 'Name', 'ObjectClass', 'ObjectGUID',
+  'PasswordExpired', 'PasswordNeverExpires', 'SamAccountName', 'SID', 'UserPrincipalName',
+] as const;
+
 export class SearchADAccountCmdlet implements ICmdlet {
   readonly name = 'search-adaccount';
   readonly displayName = 'Search-ADAccount';
   readonly aliases = [] as const;
-  readonly parameters = ['LockedOut', 'AccountDisabled', 'AccountExpired'] as const;
+  readonly parameters = [
+    'AccountDisabled', 'AccountExpired', 'LockedOut', 'PasswordExpired', 'PasswordNeverExpires', 'UsersOnly', 'ComputersOnly', 'SearchBase',
+  ] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const ad = requireAd(ctx, 'Search-ADAccount');
-    if (ctx.named['lockedout'] !== true) return [];
-    return ad.listLockedOutUsers().map(u => ({
-      Name: u.name, SamAccountName: u.sam, LockedOut: true, BadLogonCount: u.badPwdCount,
-    } as Record<string, PSValue>)) as PSValue;
+    const search = Object.keys(ACCOUNT_SEARCHES).find(name => ctx.named[name] === true);
+    if (search === undefined) return [];
+    const now = machineDate(ctx.providers);
+    const users = ctx.named['computersonly'] === true ? [] : ad.listUsers().map(u => userWithAccountState(ad, now, u));
+    const computers = ctx.named['usersonly'] === true ? [] : ad.listComputers().map((c): Record<string, PSValue> => ({
+      AccountExpirationDate: '', DistinguishedName: c.dn, Enabled: c.enabled, LockedOut: false, Name: c.name, ObjectClass: 'computer',
+      ObjectGUID: c.guid ?? '', PasswordExpired: false, PasswordNeverExpires: false, SamAccountName: c.sam ?? `${c.name}$`, SID: c.sid ?? '', UserPrincipalName: '',
+    }));
+    return [...users, ...computers]
+      .filter(account => inSearchBase(ctx, psValueToString(account.DistinguishedName)) && ACCOUNT_SEARCHES[search](account, now))
+      .map(account => Object.fromEntries(FOUND_ACCOUNT_PROPERTIES.map(property => [property, account[property]]))) as PSValue;
   }
 }
 
@@ -2192,34 +2219,27 @@ function trustToPSObject(t: AdTrustInfo): Record<string, PSValue> {
 
 // ── Password policy: Default Domain Policy + Fine-Grained (PSO) ─────────────
 
-/** Unwraps a `New-TimeSpan -Days N` result's `.TotalDays`, or a plain number given directly. */
-function timeSpanDays(ctx: CmdletContext, key: string): number | undefined {
+function timeSpanIn(ctx: CmdletContext, key: string, unitMs: number): number | undefined {
   const raw = ctx.named[key];
   if (raw === undefined) return undefined;
-  if (typeof raw === 'object' && raw !== null && !Array.isArray(raw) && 'TotalDays' in (raw as Record<string, PSValue>)) {
-    return Number((raw as Record<string, PSValue>).TotalDays);
-  }
-  return Number(psValueToString(raw));
+  if (isTimeSpan(raw)) return Number((raw as Record<string, PSValue>).TotalMilliseconds) / unitMs;
+  const text = psValueToString(raw);
+  const parsed = text.includes(':') ? parseTimeSpan(text) : null;
+  return parsed === null ? Number(text) : parsed / unitMs;
 }
-/** Unwraps a `New-TimeSpan -Minutes N` result's `.TotalMinutes`, or a plain number given directly. */
-function timeSpanMinutes(ctx: CmdletContext, key: string): number | undefined {
-  const raw = ctx.named[key];
-  if (raw === undefined) return undefined;
-  if (typeof raw === 'object' && raw !== null && !Array.isArray(raw) && 'TotalMinutes' in (raw as Record<string, PSValue>)) {
-    return Number((raw as Record<string, PSValue>).TotalMinutes);
-  }
-  return Number(psValueToString(raw));
-}
+
+const DAY_MS = 86_400_000;
+const MINUTE_MS = 60_000;
 
 function passwordPolicyPatchFrom(ctx: CmdletContext): Partial<AdPasswordPolicyInfo> {
   const patch: Partial<AdPasswordPolicyInfo> = {};
   if (ctx.named['minpasswordlength'] !== undefined) patch.minPasswordLength = Number(psValueToString(ctx.named['minpasswordlength']));
   if (ctx.named['passwordhistorycount'] !== undefined) patch.passwordHistoryCount = Number(psValueToString(ctx.named['passwordhistorycount']));
-  const maxAge = timeSpanDays(ctx, 'maxpasswordage'); if (maxAge !== undefined) patch.maxPasswordAgeDays = maxAge;
-  const minAge = timeSpanDays(ctx, 'minpasswordage'); if (minAge !== undefined) patch.minPasswordAgeDays = minAge;
+  const maxAge = timeSpanIn(ctx, 'maxpasswordage', DAY_MS); if (maxAge !== undefined) patch.maxPasswordAgeDays = maxAge;
+  const minAge = timeSpanIn(ctx, 'minpasswordage', DAY_MS); if (minAge !== undefined) patch.minPasswordAgeDays = minAge;
   if (ctx.named['lockoutthreshold'] !== undefined) patch.lockoutThreshold = Number(psValueToString(ctx.named['lockoutthreshold']));
-  const lockDur = timeSpanMinutes(ctx, 'lockoutduration'); if (lockDur !== undefined) patch.lockoutDurationMinutes = lockDur;
-  const lockWin = timeSpanMinutes(ctx, 'lockoutobservationwindow'); if (lockWin !== undefined) patch.lockoutObservationWindowMinutes = lockWin;
+  const lockDur = timeSpanIn(ctx, 'lockoutduration', MINUTE_MS); if (lockDur !== undefined) patch.lockoutDurationMinutes = lockDur;
+  const lockWin = timeSpanIn(ctx, 'lockoutobservationwindow', MINUTE_MS); if (lockWin !== undefined) patch.lockoutObservationWindowMinutes = lockWin;
   if (ctx.named['complexityenabled'] !== undefined) patch.complexityEnabled = ctx.named['complexityenabled'] === true;
   if (ctx.named['reversibleencryptionenabled'] !== undefined) patch.reversibleEncryptionEnabled = ctx.named['reversibleencryptionenabled'] === true;
   return patch;
@@ -2235,14 +2255,14 @@ function passwordPolicyPatchFrom(ctx: CmdletContext): Partial<AdPasswordPolicyIn
  */
 function policyToPSObject(p: AdPasswordPolicyInfo): Record<string, PSValue> {
   return {
-    MinPasswordLength: p.minPasswordLength,
-    PasswordHistoryCount: p.passwordHistoryCount,
-    MaxPasswordAge: makeTimeSpan(p.maxPasswordAgeDays * 86400000) as unknown as PSValue,
-    MinPasswordAge: makeTimeSpan(p.minPasswordAgeDays * 86400000) as unknown as PSValue,
-    LockoutThreshold: p.lockoutThreshold,
+    ComplexityEnabled: p.complexityEnabled,
     LockoutDuration: makeTimeSpan(p.lockoutDurationMinutes * 60000) as unknown as PSValue,
     LockoutObservationWindow: makeTimeSpan(p.lockoutObservationWindowMinutes * 60000) as unknown as PSValue,
-    ComplexityEnabled: p.complexityEnabled,
+    LockoutThreshold: p.lockoutThreshold,
+    MaxPasswordAge: makeTimeSpan(p.maxPasswordAgeDays * 86400000) as unknown as PSValue,
+    MinPasswordAge: makeTimeSpan(p.minPasswordAgeDays * 86400000) as unknown as PSValue,
+    MinPasswordLength: p.minPasswordLength,
+    PasswordHistoryCount: p.passwordHistoryCount,
     ReversibleEncryptionEnabled: p.reversibleEncryptionEnabled,
   };
 }
@@ -2259,7 +2279,8 @@ export class GetADDefaultDomainPasswordPolicyCmdlet implements ICmdlet {
 
   execute(ctx: CmdletContext): PSValue {
     const ad = requireAd(ctx, 'Get-ADDefaultDomainPasswordPolicy');
-    return policyToPSObject(ad.getDefaultDomainPasswordPolicy());
+    const { ComplexityEnabled, ...rest } = policyToPSObject(ad.getDefaultDomainPasswordPolicy());
+    return { ComplexityEnabled, DistinguishedName: rootDnOf(ad.getDomain()?.dnsRoot ?? ''), ...rest };
   }
 }
 

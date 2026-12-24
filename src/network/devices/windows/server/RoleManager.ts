@@ -96,13 +96,14 @@ export class RoleManager {
    * Spooler) already exist on every device — just ensure Running/Automatic.
    * Role-only services (NTDS, DNS, DHCPServer, IAS, W3SVC…) are created here.
    */
-  private bringUpService(name: string, isAdmin: boolean, image?: string): void {
+  private bringUpService(name: string, isAdmin: boolean, image?: string, displayName?: string): void {
     const existing = this.services.getService(name);
     if (!existing) {
       this.services.createService(name, {
         binaryPath: image ?? `C:\\Windows\\System32\\svchost.exe -k ${name.toLowerCase()}`,
         startType: ROLE_SERVICE_START_TYPE,
         imageShipped: true,
+        ...(displayName === undefined ? {} : { displayName }),
       }, isAdmin);
     } else if (existing.startType !== ROLE_SERVICE_START_TYPE) {
       this.services.setStartType(name, ROLE_SERVICE_START_TYPE, isAdmin);
@@ -145,7 +146,7 @@ export class RoleManager {
     }
     for (const c of changed) {
       this.installed.add(c.name.toLowerCase());
-      for (const svcName of c.services) this.bringUpService(svcName, isAdmin, c.images?.[svcName]);
+      for (const svcName of c.services) this.bringUpService(svcName, isAdmin, c.images?.[svcName], c.serviceDisplayNames?.[svcName]);
     }
     for (const c of changed) this.announce(c.name, 'install');
     return { ok: true, message: 'Success', changed: changed.map(c => this.toView(c)) };

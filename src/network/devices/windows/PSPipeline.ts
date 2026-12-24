@@ -15,6 +15,7 @@
  *   formatter) converts back to a display string.
  */
 
+import { SECURE_STRING_TYPE_NAME, isSecureStringValue } from '@/powershell/credential/PSCredential';
 import { isMatchInfo, matchInfoText, searchedFromOf } from '@/powershell/runtime/matchInfo';
 import { renderTable, type TableColumn, padToWidth } from '../shells/cli/TextTable';
 import { testConnectionView } from './TestConnectionViews';
@@ -619,6 +620,7 @@ function renderObjectShort(value: unknown): string {
   if (isTimeSpan(value)) return formatTimeSpan((value as Record<string, number>).TotalMilliseconds);
   const registered = registeredDisplay(value);
   if (registered !== null) return registered;
+  if (isSecureStringValue(value)) return SECURE_STRING_TYPE_NAME;
   if (typeof value === 'object' && !(value instanceof Date)) {
     const entries = Object.entries(value as Record<string, unknown>);
     if (entries.length === 0) return '';
