@@ -56,7 +56,7 @@ describe('New-WebBinding -Protocol https (§5 P14) — certificate issued by AD 
 
     const bindOut = await run(ps(srv1), `New-WebBinding -Name "Default Web Site" -Protocol https -Port 8443; (Get-WebBinding -Name "Default Web Site" -Port 8443 -Protocol https).AddSslCertificate("${thumbprint}", "My")`);
     expect(bindOut).toBe('');
-    expect(await run(ps(srv1), 'Get-WebBinding -Name "Default Web Site" -Protocol https')).toMatch(/^https\s+\*:8443:$/m);
+    expect(await run(ps(srv1), 'Get-WebBinding -Name "Default Web Site" -Protocol https')).toMatch(/^https\s+\*:8443:\s*$/m);
 
     const caCert = srv1.getAdcsRole()!.getCaCertificate()!;
     const verifier = new CertificateVerifier({ trustAnchors: [caCert] });

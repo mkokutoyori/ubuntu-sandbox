@@ -85,7 +85,8 @@ describe('IIS bindings', () => {
     const { ps, curl } = await certified();
     expect(await curl('-s http://10.0.0.1/')).toMatch(/IIS Windows Server/);
     await ps('Get-WebBinding -Name "Default Web Site" -Protocol http | Remove-WebBinding');
-    expect(await curl('http://10.0.0.1/')).toMatch(/Failed to connect|refused/);
+    expect(await ps('(Get-NetTCPConnection -State Listen -LocalPort 80,443).LocalPort')).toBe('443');
+    expect(await curl('--connect-timeout 1 http://10.0.0.1/')).toMatch(/^curl: \((7|28)\)/m);
     expect(await curl('-sk https://10.0.0.1/')).toMatch(/IIS Windows Server/);
     expect(await ps('@(Get-WebBinding).Count')).toBe('1');
   });
