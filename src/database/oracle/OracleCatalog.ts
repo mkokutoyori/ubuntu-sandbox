@@ -1841,6 +1841,10 @@ export class OracleCatalog extends BaseCatalog {
     return true;
   }
 
+  forgetRlsPolicies(objectSchema: string, objectName: string): void {
+    this.rlsPolicies = this.rlsPolicies.filter(policy => policy.objectOwner !== objectSchema.toUpperCase() || policy.objectName !== objectName.toUpperCase());
+  }
+
   getRlsPolicies(): readonly typeof this.rlsPolicies[number][] { return this.rlsPolicies; }
   getRlsPolicyGroups(): readonly { objectOwner: string; objectName: string; policyGroup: string }[] { return this.rlsPolicyGroups; }
   getRlsPolicyContexts(): readonly { objectOwner: string; objectName: string; namespace: string; attribute: string }[] { return this.rlsPolicyContexts; }
