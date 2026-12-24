@@ -627,11 +627,12 @@ function ipAddrShow(ctx: IpNetworkContext, args: string[], opts: IpOutputOptions
     }
   }
 
-  const allNames = ['lo', ...ctx.getInterfaceNames().filter(n => n !== 'lo')];
+  const allNames = shownWhenUp(ctx, args, ['lo', ...ctx.getInterfaceNames().filter(n => n !== 'lo')]);
 
   if (filterDev) {
     const info = ctx.getInterfaceInfo(filterDev);
     if (!info) return `Device "${filterDev}" does not exist.`;
+    if (shownWhenUp(ctx, args, [filterDev]).length === 0) return opts.json ? toJsonText([], opts.pretty) : '';
     const idx = ctx.getIfIndex(filterDev);
     if (opts.json) return toJsonText([buildAddrJsonEntry(info, idx, computeIfaceFlags(info), opts.family, opts.stats)], opts.pretty);
     const block = formatAddrInterface(info, idx, opts);
@@ -797,10 +798,18 @@ function formatAddrInterface(info: IpInterfaceInfo, idx: number, opts: IpOutputO
 }
 
 function briefSelection(ctx: IpNetworkContext, args: string[]): string[] {
-  const demande = args.find((a) => a !== 'show' && a !== 'list' && a !== 'dev');
-  return demande
+  const demande = args.find((a) => a !== 'show' && a !== 'list' && a !== 'dev' && a !== 'up');
+  return shownWhenUp(ctx, args, demande
     ? [demande]
-    : ['lo', ...ctx.getInterfaceNames().filter((n) => n !== 'lo')];
+    : ['lo', ...ctx.getInterfaceNames().filter((n) => n !== 'lo')]);
+}
+
+function shownWhenUp(ctx: IpNetworkContext, args: readonly string[], names: readonly string[]): string[] {
+  if (!args.includes('up')) return [...names];
+  return names.filter((name) => {
+    const info = ctx.getInterfaceInfo(name);
+    return info === null || computeIfaceFlags(info).includes('UP');
+  });
 }
 
 function briefColumns(info: IpInterfaceInfo, c: IpColorizer): string {
@@ -1056,11 +1065,12 @@ function ipLinkShow(ctx: IpNetworkContext, args: string[], opts: IpOutputOptions
     }
   }
 
-  const names = ['lo', ...ctx.getInterfaceNames().filter(n => n !== 'lo')];
+  const names = shownWhenUp(ctx, args, ['lo', ...ctx.getInterfaceNames().filter(n => n !== 'lo')]);
 
   if (filterDev) {
     const info = ctx.getInterfaceInfo(filterDev);
     if (!info) return `Device "${filterDev}" does not exist.`;
+    if (shownWhenUp(ctx, args, [filterDev]).length === 0) return opts.json ? toJsonText([], opts.pretty) : '';
     const idx = ctx.getIfIndex(filterDev);
     if (opts.json) return toJsonText([buildLinkJsonEntry(info, idx, computeIfaceFlags(info), opts.stats)], opts.pretty);
     const block = formatLinkInterface(info, idx, opts.stats, opts.color);
