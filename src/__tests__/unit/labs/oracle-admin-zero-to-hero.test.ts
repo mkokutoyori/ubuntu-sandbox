@@ -115,7 +115,8 @@ describe('Livre Administrer et securiser une base Oracle, de zero a heros', () =
     errors.mockRestore();
   }, 300_000);
 
-  it.each(BOOK_PARTS.filter((part) => part.steps.length > 0 && existsSync(join(LAB_DIR, part.lab))))('$name replays every step on its reopened lab and each prints what the book says', async (part) => {
+  const playable = BOOK_PARTS.filter((part) => part.steps.length > 0 && existsSync(join(LAB_DIR, part.lab)));
+  it.each(playable.map((part) => [part.name, part] as const))('%s replays every step on its reopened lab and each prints what the book says', async (_name, part) => {
     const run = await runTutorial(await reopened(part.lab), part.steps);
     if (process.env.TUTORIAL_DUMP) {
       writeFileSync(process.env.TUTORIAL_DUMP, run.records.map((record) => `### ${record.step.id} @${record.step.device}\n${record.parts.map((typed) => `${typed.prompt ?? ''}${typed.command}\n${typed.output}`).join('\n')}`).join('\n\n'));
