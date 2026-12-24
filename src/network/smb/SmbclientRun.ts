@@ -16,6 +16,9 @@ export interface SmbclientHost {
   connect(ip: string, share: string, username: string, password: string, transport: SmbclientTransport): { ok: boolean; connection?: SmbConnection } & SmbclientFailure;
   readLocal(path: string): { content: string; size: number } | null;
   writeLocal(path: string, content: string): boolean;
+  isLocalDirectory(path: string): boolean;
+  makeLocalDirectory(path: string): boolean;
+  resolveLocal(directory: string, path: string): string;
   nowMs(): number;
 }
 
@@ -27,6 +30,7 @@ interface ParsedSmbclient {
   user: string;
   password: string | null;
   noPass: boolean;
+  credentialsFile: string | null;
   commands: string | null;
   ip: string | null;
   grepable: boolean;
@@ -50,7 +54,7 @@ function invalidOption(option: string, reason: string): string {
 
 function parse(args: string[]): ParsedSmbclient | string {
   const parsed: ParsedSmbclient = {
-    list: null, service: null, user: 'root', password: null, noPass: false, commands: null, ip: null, grepable: false,
+    list: null, service: null, user: 'root', password: null, noPass: false, credentialsFile: null, commands: null, ip: null, grepable: false,
     minProtocol: SAMBA_CLIENT_MIN_PROTOCOL, maxProtocol: SAMBA_CLIENT_MAX_PROTOCOL, encrypt: false, sign: false, ntlmV1: false, port: 0, directory: null, warnings: [],
   };
   const positional: string[] = [];
@@ -69,6 +73,9 @@ function parse(args: string[]): ParsedSmbclient | string {
     else if (arg === '-U' || arg === '--user') applyUser(parsed, value() ?? '');
     else if (arg.startsWith('--user=')) applyUser(parsed, arg.slice(7));
     else if (arg.startsWith('-U') && arg.length > 2) applyUser(parsed, arg.slice(2));
+    else if (arg === '-A' || arg === '--authentication-file') parsed.credentialsFile = value();
+    else if (arg.startsWith('--authentication-file=')) parsed.credentialsFile = arg.slice(22);
+    else if (arg.startsWith('-A') && arg.length > 2) parsed.credentialsFile = arg.slice(2);
     else if (arg === '-m' || arg === '--max-protocol') setProtocol(parsed, 'client max protocol', value() ?? '');
     else if (arg.startsWith('--max-protocol=')) setProtocol(parsed, 'client max protocol', arg.slice(15));
     else if (arg.startsWith('-m') && arg.length > 2) setProtocol(parsed, 'client max protocol', arg.slice(2));
@@ -155,6 +162,21 @@ function applyUser(parsed: ParsedSmbclient, text: string): void {
   }
 }
 
+function applyCredentials(parsed: ParsedSmbclient, text: string): void {
+  let password: string | null = null;
+  let username: string | null = null;
+  for (const line of text.split('\n')) {
+    const equals = line.indexOf('=');
+    if (equals === -1) continue;
+    const value = line.slice(equals + 1).replace(/^[ \t]+/, '');
+    const name = line.slice(0, equals).trim().toLowerCase();
+    if (name === 'password') password = value;
+    else if (name === 'username') username = value;
+  }
+  if (password !== null) parsed.password = password;
+  if (username !== null) applyUser(parsed, username);
+}
+
 function serviceParts(service: string): { host: string; share: string } | null {
   const match = /^(?:\/\/|\\\\)([^/\\]+)[/\\]([^/\\]+)$/.exec(service);
   return match === null ? null : { host: match[1], share: match[2] };
@@ -222,6 +244,11 @@ function rate(bytes: number, elapsedMs: number, average: boolean): string {
 export async function runSmbclient(host: SmbclientHost, args: string[]): Promise<SmbclientOutcome> {
   const parsed = parse(args);
   if (typeof parsed === 'string') return { output: parsed, exitCode: 1 };
+  if (parsed.credentialsFile !== null) {
+    const file = host.readLocal(parsed.credentialsFile);
+    if (file === null) return { output: 'ERROR: Unable to open credentials file!\nFailed to set parse authentication file!', exitCode: 1 };
+    applyCredentials(parsed, file.content);
+  }
   const outcome = await runParsed(host, parsed);
   if (parsed.warnings.length === 0) return outcome;
   return { output: [...parsed.warnings, outcome.output].filter((line) => line !== '').join('\n'), exitCode: outcome.exitCode };
@@ -285,10 +312,55 @@ async function listShares(host: SmbclientHost, parsed: ParsedSmbclient, name: st
   return { output: [...lines, ...workgroup].join('\n'), exitCode: 0 };
 }
 
+const maskPattern = (mask: string): RegExp =>
+  new RegExp(`^${mask.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`, 'i');
+
 function shellSession(host: SmbclientHost, connection: SmbConnection, share: string, script: string | null): SmbclientOutcome {
   const out: string[] = [];
   let directory = '\\';
+  let localDirectory = '';
+  let recurse = false;
+  let prompt = true;
   let exitCode = 0;
+  const received = { bytes: 0, elapsedMs: 0 };
+  const localPath = (path: string): string => host.resolveLocal(localDirectory, path);
+
+  const download = (remote: string, local: string): boolean => {
+    const started = host.nowMs();
+    const result = connection.read(wire(remote));
+    const elapsed = host.nowMs() - started;
+    if (!result.ok || result.content === undefined) { out.push(`${ntStatusOf(result.error)} opening remote file ${remote}`); return false; }
+    if (!host.writeLocal(localPath(local), result.content)) { out.push(`Error opening local file ${local}`); return false; }
+    received.bytes += result.content.length;
+    received.elapsedMs += elapsed;
+    out.push(`getting file ${remote} of size ${result.content.length} as ${local} (${rate(result.content.length, elapsed, false)} KiloBytes/sec) (average ${rate(received.bytes, received.elapsedMs, true)} KiloBytes/sec)`);
+    return true;
+  };
+
+  const downloadMatching = (mask: string): boolean => {
+    const inside = directory === '\\' ? 1 : directory.length + 1;
+    const queue = [remotePath(directory, mask)];
+    let complete = true;
+    for (let position = 0; position < queue.length; position++) {
+      const cut = queue[position].lastIndexOf('\\');
+      const folder = queue[position].slice(0, cut);
+      const listed = connection.list(wire(folder));
+      if (!listed.ok || listed.entries === undefined) { out.push(`${ntStatusOf(listed.error)} listing ${queue[position]}`); complete = false; continue; }
+      const pattern = maskPattern(queue[position].slice(cut + 1));
+      const matching = listed.entries.filter((entry) => pattern.test(entry.name) && (recurse || !entry.isDirectory));
+      if (matching.length === 0 && position === 0) { out.push(`NT_STATUS_NO_SUCH_FILE listing ${queue[position]}`); complete = false; }
+      for (const entry of matching) {
+        const remote = `${folder}\\${entry.name}`;
+        const local = remote.slice(inside).replace(/\\/g, '/');
+        if (entry.isDirectory) queue.push(`${remote}\\*`);
+        if (prompt) { out.push(`Get ${entry.isDirectory ? 'directory' : 'file'} ${entry.name}? `); continue; }
+        if (entry.isDirectory) host.makeLocalDirectory(localPath(local));
+        else download(remote, local);
+      }
+    }
+    return complete;
+  };
+
   if (script === null) return { output: `Try "help" to get a list of possible commands.`, exitCode: 0 };
   for (const line of splitCommands(script)) {
     const [verb, ...rest] = tokens(line);
@@ -316,7 +388,7 @@ function shellSession(host: SmbclientHost, connection: SmbConnection, share: str
         const mask = rest[0] ?? '*';
         const listed = connection.list(wire(directory));
         if (!listed.ok || listed.entries === undefined) { out.push(`${remotePath(directory, mask)} ${ntStatusOf(listed.error)}`); exitCode = 1; break; }
-        const pattern = new RegExp(`^${mask.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`, 'i');
+        const pattern = maskPattern(mask);
         const entries = [{ name: '.', isDirectory: true, size: 0, modified: host.nowMs(), created: host.nowMs(), attributes: [] } as SmbListEntry,
           { name: '..', isDirectory: true, size: 0, modified: host.nowMs(), created: host.nowMs(), attributes: [] } as SmbListEntry, ...listed.entries]
           .filter((entry) => pattern.test(entry.name));
@@ -349,7 +421,7 @@ function shellSession(host: SmbclientHost, connection: SmbConnection, share: str
       }
       case 'put': {
         const local = rest[0] ?? '';
-        const localFile = host.readLocal(local);
+        const localFile = host.readLocal(localPath(local));
         if (localFile === null) { out.push(`${local} does not exist`); exitCode = 1; break; }
         const remote = remotePath(directory, rest[1] ?? local.split('/').pop() ?? local);
         const started = host.nowMs();
@@ -361,13 +433,23 @@ function shellSession(host: SmbclientHost, connection: SmbConnection, share: str
       }
       case 'get': {
         const remote = remotePath(directory, rest[0] ?? '');
-        const started = host.nowMs();
-        const result = connection.read(wire(remote));
-        const elapsed = host.nowMs() - started;
-        if (!result.ok || result.content === undefined) { out.push(`${ntStatusOf(result.error)} opening remote file ${remote}`); exitCode = 1; break; }
-        const local = rest[1] ?? remote.split('\\').pop() ?? remote;
-        if (!host.writeLocal(local, result.content)) { out.push(`Error opening local file ${local}`); exitCode = 1; break; }
-        out.push(`getting file ${remote} of size ${result.content.length} as ${local} (${rate(result.content.length, elapsed, false)} KiloBytes/sec) (average ${rate(result.content.length, elapsed, true)} KiloBytes/sec)`);
+        if (!download(remote, rest[1] ?? remote.split('\\').pop() ?? remote)) exitCode = 1;
+        break;
+      }
+      case 'mget':
+        for (const mask of rest.length === 0 ? ['*'] : rest) if (!downloadMatching(mask)) exitCode = 1;
+        break;
+      case 'recurse':
+        recurse = !recurse;
+        break;
+      case 'prompt':
+        prompt = !prompt;
+        break;
+      case 'lcd': {
+        if (rest.length === 0) break;
+        const target = localPath(rest[0]);
+        if (host.isLocalDirectory(target)) localDirectory = target;
+        else out.push(`chdir to ${rest[0]} failed (No such file or directory)`);
         break;
       }
       default:

@@ -3619,8 +3619,12 @@ export class PSRuntime {
       const next = sequence[index + 1]?.position?.offset ?? node.span?.end;
       if (item.type === 'CommandParameter') {
         const parameter = item as PSCommandParameter;
-        argv.push(`-${parameter.text ?? parameter.name}`);
-        if (parameter.value !== null) argv.push(...this.nativeWords(node, parameter.value, parameterValues.get(parameter) ?? null, next));
+        const name = `-${parameter.text ?? parameter.name}`;
+        const words = parameter.value === null ? [] : this.nativeWords(node, parameter.value, parameterValues.get(parameter) ?? null, next);
+        const after = (parameter.position?.offset ?? 0) + name.length;
+        const switchWord = node.span?.source[after] === ':' ? `${name}:` : name;
+        const attached = switchWord !== name && words.length > 0 && parameter.value?.position?.offset === after + 1;
+        argv.push(...(attached ? [`${switchWord}${words[0]}`, ...words.slice(1)] : [switchWord, ...words]));
         continue;
       }
       const span = spans[argumentIndex++] ?? 0;

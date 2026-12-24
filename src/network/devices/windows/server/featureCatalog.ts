@@ -75,6 +75,13 @@ export const WINDOWS_FEATURE_CATALOG: readonly WindowsFeatureDef[] = [
     services: ['IAS'], psModule: 'NPS',
   },
   {
+    name: 'Windows-Server-Backup', displayName: 'Windows Server Backup',
+    featureType: 'Feature',
+    services: ['wbengine'], psModule: 'WindowsServerBackup',
+    images: { wbengine: 'C:\\Windows\\System32\\wbengine.exe' },
+    serviceDisplayNames: { wbengine: 'Block Level Backup Engine Service' },
+  },
+  {
     name: 'Web-Server', displayName: 'Web Server (IIS)',
     featureType: 'Role',
     services: ['W3SVC'], psModule: 'WebAdministration',

@@ -741,7 +741,7 @@ function captureWindowsFiles(device: WindowsPC, twin: WindowsPC): TopologyFileEx
   const fs = device.getFileSystem();
   const pristine = twin.getFileSystem();
   const out: TopologyFileExport[] = [];
-  for (const dir of fs.listDirectoryRecursive('C:\\')) {
+  for (const dir of fs.listDrives().flatMap((letter) => fs.listDirectoryRecursive(`${letter}\\`))) {
     for (const e of dir.entries) {
       if (e.entry.type !== 'file') continue;
       const path = dir.path.endsWith('\\') ? dir.path + e.name : `${dir.path}\\${e.name}`;
@@ -760,7 +760,8 @@ function captureWindowsFiles(device: WindowsPC, twin: WindowsPC): TopologyFileEx
 function captureWindowsRemovals(device: WindowsPC, twin: WindowsPC): string[] {
   const fs = device.getFileSystem();
   const missing: string[] = [];
-  for (const dir of twin.getFileSystem().listDirectoryRecursive('C:\\')) {
+  const pristine = twin.getFileSystem();
+  for (const dir of pristine.listDrives().flatMap((letter) => pristine.listDirectoryRecursive(`${letter}\\`))) {
     for (const e of dir.entries) {
       const path = dir.path.endsWith('\\') ? dir.path + e.name : `${dir.path}\\${e.name}`;
       if (isCapturableWindowsPath(path) && !fs.exists(path)) missing.push(path);

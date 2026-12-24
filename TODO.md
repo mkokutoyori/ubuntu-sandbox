@@ -2326,6 +2326,32 @@ le tue, la commande rend la main, la file de la machine est liberee). Reste :
 laisse derriere lui ; la preemption generale a ete restreinte aux clients dont la
 fin ne laisse rien (voir la mesure sur `openssl s_server`).
 
+## Serveurs Windows
+
+### [wbadmin] les verbes dont aucune sortie capturee n'est accessible
+`wbadmin enable|disable backup`, `delete backup`, `delete catalog`,
+`delete systemstatebackup`, `stop job`, `get disks`, `restore catalog`,
+`start sysrecovery` et `-itemtype:App|Volume` repondent « Command syntax
+incorrect » au lieu d'agir ; `-nonRecurseInclude`, `-user`, `-password`
+et `-noInheritAcl` sont refuses de meme.
+**Mesure** : `wbadmin enable backup -addtarget:D: -schedule:01:00 -quiet`
+sur un serveur ou la fonctionnalite est installee.
+**Pourquoi ce n'est pas ferme** : `official_docs/` donne la syntaxe, pas
+le texte affiche, et aucune capture n'a ete trouvee (regle 8 : pas de
+texte devine). `ERROR - No operation is currently in progress.` de
+`get status` est a confronter a une capture le jour ou une existe.
+Une sauvegarde planifiee se fait par une tache qui lance `wbadmin start
+backup`.
+
+### [vssadmin] un cliche ne survit pas a l'export de la topologie
+`ShadowCopyStore` fige l'arbre des fichiers en memoire ; l'export n'ecrit
+que les fichiers vivants.
+**Mesure** : `vssadmin create shadow /for=C:`, export, import,
+`vssadmin list shadows` repond `No items found`.
+**Pourquoi ce n'est pas ferme** : il faudrait ecrire dans le JSON une
+seconde arborescence par cliche, donc d'abord un format qui n'enregistre
+que les differences avec le volume vivant.
+
 ## Gestion (SNMP, NTP, syslog)
 
 ### [snmp] `snmp-server host <ip> vrf <nom>` est lu comme la communaute

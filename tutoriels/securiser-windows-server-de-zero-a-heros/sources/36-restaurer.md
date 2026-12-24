@@ -1,0 +1,135 @@
+## Restaurer
+
+Une sauvegarde jamais restaurée n'existe pas. C'est une croyance.
+
+Des entreprises très sérieuses l'ont découvert avec dix ans de copies parfaites : du mauvais dossier, chiffrées avec une clé perdue, ou illisibles depuis le changement de disque. Tous les voyants étaient verts. Aujourd'hui, nous allons casser des choses exprès, en commençant petit.
+
+### Un fichier
+
+Le cas de tous les jours. Quelqu'un a cliqué où il ne fallait pas :
+
+{{step:ch36-gaffe}}
+
+Plus rien. Pas de corbeille non plus : un fichier effacé sur un partage n'y passe jamais.
+
+Première étape : choisir la copie. On prend la dernière, et on demande ce qu'elle contient. Plutôt que de recopier l'identifiant à la main, laissons PowerShell le lire :
+
+{{step:ch36-version}}
+
+::: question
+On restaure tout de suite, à sa place ?
+:::
+
+Non. Un réflexe à prendre pour toujours : **on restaure d'abord à côté**. Si la copie est vieille, ou si elle n'est pas celle qu'on croyait, on ne veut pas écraser par-dessus le peu qui reste.
+
+{{step:ch36-a-cote}}
+
+C'est bien lui, trois clients, les bons montants. On peut le remettre à sa place :
+
+{{step:ch36-a-sa-place}}
+
+Regardez la réponse d'`icacls` : les droits du chapitre 7 sont revenus avec le fichier. Un simple `Copy-Item` depuis une clé USB ne les aurait pas ramenés.
+
+`-overwrite` décide de ce qui arrive quand un fichier du même nom existe déjà : `Overwrite` l'écrase, `Skip` le garde, et `CreateCopy`, la valeur par défaut, garde les deux.
+
+### Un dossier entier
+
+Un cran au-dessus. Nous notons d'abord les droits du dossier, puis nous supprimons tout, pour de bon :
+
+{{step:ch36-dossier}}
+
+`-recursive` descend dans les sous-dossiers. La comparaison ne dit rien, et c'est ce qu'on veut : les droits d'avant et d'après sont identiques. Le partage `Compta`, lui, n'avait pas bougé ; il pointait simplement vers un trou.
+
+### La photo du disque
+
+Pour une bêtise de dix heures du matin, la copie d'une heure du matin est un peu ancienne. Les **clichés instantanés** (*shadow copies*) comblent ce trou. C'est la photo que `wbadmin` prenait en coulisses ; rien n'interdit d'en prendre une nous-mêmes :
+
+{{step:ch36-cliche}}
+
+La photo est instantanée et ne pèse presque rien : Windows ne copie que les morceaux qui changent *ensuite*. Elle n'a pas de lettre de lecteur, seulement ce long nom qui commence par `\\?\GLOBALROOT`. PowerShell s'en contente :
+
+{{step:ch36-cliche-lire}}
+
+Quelqu'un avait vidé le fichier ; il est revenu dans l'état de la photo.
+
+{{step:ch36-cliche-taille}}
+
+L'espace est limité : quand il est plein, les plus anciennes photos disparaissent.
+
+::: warning
+Un cliché n'est **pas** une sauvegarde. Il vit sur le disque qu'il photographie : si `C:` meurt, il meurt avec. Et une seule commande d'administrateur les supprime tous. Gardez-les pour les petites bêtises.
+:::
+
+### L'état du système
+
+Troisième cran. Cette fois, ce n'est pas un fichier : quelqu'un a fait le ménage dans le registre et dans les comptes.
+
+{{step:ch36-etat-casse}}
+
+Une clé entière a disparu, celle qui portait nos réglages d'authentification, et le compte `sauvegarde` avec elle. On pourrait les refaire à la main, à condition de savoir ce qui manque. C'est tout le problème : d'habitude, on ne le sait pas.
+
+{{step:ch36-etat}}
+
+Le serveur doit redémarrer : on ne change pas le registre d'un système en marche comme une ampoule allumée. Après le redémarrage :
+
+{{step:ch36-etat-apres}}
+
+::: info
+Tout l'état revient, le bon comme le mauvais. Un compte créé après la copie disparaît ; un mot de passe changé depuis redevient l'ancien. Et si la copie date d'*après* l'arrivée d'un pirate, elle ramène aussi le pirate. D'où la question du chapitre suivant : quelle date choisir ?
+:::
+
+::: info
+Sur un contrôleur de domaine, c'est une autre histoire. L'annuaire ne se restaure que hors service, dans un mode de démarrage spécial, avec le mot de passe de restauration choisi au chapitre 27. La vraie protection de l'annuaire, c'est un deuxième contrôleur.
+:::
+
+### Le disque des copies est mort
+
+Dernier cran, le pire. Le second disque a rendu l'âme, et les copies avec lui :
+
+{{step:ch36-disque-mort}}
+
+Reste le coffre. Un contrôle avant de s'en servir :
+
+{{step:ch36-rendre}}
+
+::: question
+Comment ramener la copie ? Le compte `sauvegarde` ne sait que lire chez nous, et le serveur n'a aucun droit sur le coffre.
+:::
+
+C'est voulu, et ce sera un peu pénible. Une restauration est rare et se fait à la main, par quelqu'un qui tape un mot de passe et qui l'emporte en partant. On sort du coffre une copie de la copie, puis on va la chercher depuis le serveur :
+
+{{step:ch36-sortir}}
+
+{{step:ch36-ramener}}
+
+`wbadmin` reconnaît la copie revenue comme si elle n'était jamais partie. On essaie, sinon rien n'est prouvé :
+
+{{step:ch36-preuve}}
+
+Et on range : la copie sortie du coffre ne doit pas traîner.
+
+{{step:ch36-ranger}}
+
+### Le chronomètre
+
+Nous avions promis au patron deux chiffres. Le premier est tenu par construction : une copie par nuit, donc une journée de travail au pire. Le second se **mesure**. Refaites la dernière manœuvre montre en main, en partant de la phrase « tout est perdu », et notez la durée, y compris les cinq minutes passées à chercher le mot de passe du coffre.
+
+Écrivez ensuite la marche à suivre sur une feuille. En papier. Le jour où elle servira, le serveur qui contiendrait le fichier sera éteint :
+
+1. quelle machine, quel dossier, quel compte ;
+2. les commandes, dans l'ordre ;
+3. où se trouvent les mots de passe ;
+4. qui prévenir ;
+5. la durée du dernier essai, et sa date.
+
+Et refaites l'essai tous les trois mois. Une restauration répétée est une formalité ; une restauration découverte est une épreuve.
+
+::: summary
+- Une sauvegarde jamais restaurée n'est qu'une croyance.
+- On restaure **à côté**, on regarde, puis on remet à sa place.
+- `wbadmin start recovery` rend un fichier, un dossier (`-recursive`), avec ses **droits**.
+- Un **cliché** (`vssadmin create shadow`) répare une bêtise récente. Il n'est pas une sauvegarde.
+- `wbadmin start systemstaterecovery` rend le registre et les comptes, et demande un redémarrage.
+- La copie du coffre se ramène à la main : le confort en moins est la protection en plus.
+- La durée de remise en route se mesure, et la marche à suivre se garde sur papier.
+:::
