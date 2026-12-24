@@ -114,7 +114,7 @@ describe('H-03 — resolveHostname via LinuxNetKernel', () => {
   it('returns null for unknown hostnames (no DNS configured)', async () => {
     const pc = new LinuxPC('linux-pc', 'PC1');
     const out = await pc.executeCommand('ping -c 1 unknown.host');
-    expect(out).toContain('Name or service not known');
+    expect(out).toContain('Temporary failure in name resolution');
   });
 
   it('resolves custom /etc/hosts entry', async () => {
@@ -187,7 +187,7 @@ describe('H-03 — resolveHostname via LinuxNetKernel', () => {
     const pc = new LinuxPC('linux-pc', 'PC1');
     await pc.executeCommand(`sudo sh -c 'echo "# 10.0.1.100 commentedout" >> /etc/hosts'`);
     const out = await pc.executeCommand('ping -c 1 commentedout');
-    expect(out).toContain('Name or service not known');
+    expect(out).toContain('Temporary failure in name resolution');
   });
 
   it('ignores empty lines in /etc/hosts', async () => {
@@ -229,7 +229,7 @@ describe('H-04 — ping with hostname resolution', () => {
     const pc = new LinuxPC('linux-pc', 'PC1');
     const out = await pc.executeCommand('ping -c 1 doesnotexist');
     expect(out).toContain('doesnotexist');
-    expect(out).toContain('Name or service not known');
+    expect(out).toContain('Temporary failure in name resolution');
   });
 
 });
@@ -249,7 +249,7 @@ describe('H-05 — traceroute with hostname resolution', () => {
   it('traceroute unresolvable hostname returns proper error', async () => {
     const pc = new LinuxPC('linux-pc', 'PC1');
     const out = await pc.executeCommand('traceroute nosuchhost');
-    expect(out).toBe('nosuchhost: Name or service not known\n'
+    expect(out).toBe('nosuchhost: Temporary failure in name resolution\n'
       + 'Cannot handle "host" cmdline arg `nosuchhost\' on position 1 (argc 1)');
   });
 
@@ -378,7 +378,7 @@ describe('H-08 — Dynamic /etc/hosts editing and re-resolution', () => {
 
     // Before: unknown
     const before = await pc.executeCommand('ping -c 1 newhost');
-    expect(before).toContain('Name or service not known');
+    expect(before).toContain('Temporary failure in name resolution');
 
     // Add entry
     await pc.executeCommand(`sudo sh -c 'echo "10.0.1.50 newhost" >> /etc/hosts'`);

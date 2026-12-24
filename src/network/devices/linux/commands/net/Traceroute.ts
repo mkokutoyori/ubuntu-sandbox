@@ -385,6 +385,7 @@ export interface TracerouteHost {
   mayBindPort(port: number): boolean;
   resolveHostname(name: string): Promise<IPAddress | null>;
   resolveHostname6(name: string): Promise<IPv6Address | null>;
+  lookupFailure(name: string): string;
   interfaceExists(name: string): boolean;
   ownsAddress(address: TraceTarget): boolean;
   canReach(target: TraceTarget, socket: TraceSocketOptions): boolean;
@@ -397,8 +398,8 @@ export interface TracerouteHost {
   ): Promise<void>;
 }
 
-function unknownHost(name: string): string {
-  return `${name}: Name or service not known\n`
+function unknownHost(name: string, reason: string): string {
+  return `${name}: ${reason}\n`
     + `Cannot handle "host" cmdline arg \`${name}' on position 1 (argc 1)`;
 }
 
@@ -424,7 +425,7 @@ async function sourceOf(
       : parsed.family === 6 ? await host.resolveHostname6(text) : await host.resolveHostname(text);
   if (address !== null) return address;
   const position = args.findIndex((a) => a === text || a.endsWith(text)) + 1;
-  return `${text}: Name or service not known\n${cannotHandle('-s', 'src_addr', text, position)}`;
+  return `${text}: ${host.lookupFailure(text)}\n${cannotHandle('-s', 'src_addr', text, position)}`;
 }
 
 function socketErrorOf(
@@ -469,7 +470,7 @@ export async function runTraceroute(
   if (typeof source === 'string') { emit(source); return 2; }
 
   if (/^\d+\.\d+\.\d+\.\d+$/.test(parsed.targetStr) && !isValidIPv4(parsed.targetStr)) {
-    emit(unknownHost(parsed.targetStr));
+    emit(unknownHost(parsed.targetStr, host.lookupFailure(parsed.targetStr)));
     return 2;
   }
   const wantsIpv6 = parsed.family === 6 || (parsed.family === undefined && parsed.targetStr.includes(':'));
@@ -481,7 +482,7 @@ export async function runTraceroute(
     target = parsed.targetStr.includes(':') ? null : await host.resolveHostname(parsed.targetStr);
     if (!target && parsed.targetStr.toLowerCase() === 'localhost') target = new IPAddress('127.0.0.1');
   }
-  if (!target) { emit(unknownHost(parsed.targetStr)); return 2; }
+  if (!target) { emit(unknownHost(parsed.targetStr, host.lookupFailure(parsed.targetStr))); return 2; }
   const targetIsIpv6 = target instanceof IPv6Address;
   const invalid = mainValidationError(parsed);
   if (invalid !== null) { emit(invalid); return 2; }
@@ -540,6 +541,7 @@ export function tracerouteHostOf(
     mayBindPort: (port) => ctx.executor.portBindPermitted(port, uid),
     resolveHostname: (name) => ctx.net.resolveHostname(name),
     resolveHostname6: (name) => ctx.net.resolveHostname6(name),
+    lookupFailure: (name) => ctx.net.lookupFailure(name),
     interfaceExists: (name) => ctx.net.getPorts().has(name),
     ownsAddress: (address) => address instanceof IPv6Address
       ? ctx.net.isLocalAddress6(address) : ctx.net.isLocalAddress(address),

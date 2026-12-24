@@ -350,6 +350,8 @@ export interface LinuxNetKernel {
    *  filtered to AF_INET6 records, for `ping6`/`ping -6`. */
   resolveHostname6(name: string): Promise<IPv6Address | null>;
 
+  lookupFailure(name: string): string;
+
   /**
    * Synchronous variant of the same NSS `hosts: files dns` lookup —
    * `curl`/`wget` (PRD-Windows-Server.md §5 P11) need a real hostname

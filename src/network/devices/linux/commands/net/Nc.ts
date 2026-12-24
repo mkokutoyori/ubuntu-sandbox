@@ -95,7 +95,7 @@ function getaddrinfo(
     ? ctx.net.resolveHostname6Sync(host)
     : ctx.net.resolveHostnameSync(host)
       ?? (opts.family === 'unspec' ? ctx.net.resolveHostname6Sync(host) : null);
-  if (!resolved) throw failure('Name or service not known');
+  if (!resolved) throw failure(ctx.net.lookupFailure(host));
   return resolved;
 }
 
@@ -118,7 +118,7 @@ function sourceAddressOf(
   const v6Literal = v4Literal ? null : IPv6Address.tryParse(text);
   if ((v4Literal && v6) || (v6Literal && !v6)) throw new NetcatExit(['nc: getaddrinfo: Address family for hostname not supported']);
   const address = v4Literal ?? v6Literal ?? (v6 ? ctx.net.resolveHostname6Sync(text) : ctx.net.resolveHostnameSync(text));
-  if (!address) throw new NetcatExit(['nc: getaddrinfo: Name or service not known']);
+  if (!address) throw new NetcatExit([`nc: getaddrinfo: ${ctx.net.lookupFailure(text)}`]);
   const owned = address instanceof IPv6Address
     ? ctx.net.isLocalAddress6(address)
     : address.isLoopback() || ctx.net.isLocalAddress(address);
@@ -268,7 +268,7 @@ function listenAddressOf(ctx: LinuxCommandContext, opts: NetcatOptions): string 
   if (v4 || v6) return (v4 ?? v6)!.toString();
   if (opts.numeric) throw failure('Name or service not known');
   const resolved = opts.family === 'inet6' ? ctx.net.resolveHostname6Sync(opts.host) : ctx.net.resolveHostnameSync(opts.host);
-  if (!resolved) throw failure('Name or service not known');
+  if (!resolved) throw failure(ctx.net.lookupFailure(opts.host));
   return resolved.toString();
 }
 

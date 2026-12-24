@@ -312,24 +312,34 @@ export class LinuxNetworkConfigManager {
     return applied;
   }
 
+  private netplanPlans(net: LinuxNetKernel, cfg: NetplanConfig, skip: ReadonlySet<string>): NetworkdLinkPlan[] {
+    const plans: NetworkdLinkPlan[] = [];
+    const planned = new Set<string>();
+    const ids = [...cfg.interfaces.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    for (const id of ids) {
+      const iface = cfg.interfaces.get(id)!;
+      for (const name of this.netplanPorts(net, id, iface)) {
+        if (skip.has(name) || planned.has(name)) continue;
+        planned.add(name);
+        plans.push(this.netplanPlan(name, iface, cfg.sources?.get(id) ?? NETPLAN_PATH));
+      }
+    }
+    return plans;
+  }
+
+  declareConfiguredResolvers(net: LinuxNetKernel): void {
+    const native = resolveNetworkdPlans(this.vfs, [...net.getPorts().keys()]);
+    this.declareResolverLinks(net, native.values());
+    const reading = this.readNetplanFiles();
+    if (reading !== null && reading.errors.length === 0) this.declareResolverLinks(net, this.netplanPlans(net, reading.config, new Set(native.keys())));
+  }
+
   applyNetplan(net: LinuxNetKernel, skip: ReadonlySet<string> = new Set()): { applied: string[]; warnings: string[]; failed: boolean } {
     const reading = this.readNetplanFiles();
     if (reading !== null && reading.errors.length > 0) return { applied: [], warnings: [...reading.errors], failed: true };
     const cfg = reading?.config ?? null;
-    const plans: NetworkdLinkPlan[] = [];
+    const plans = cfg === null ? [] : this.netplanPlans(net, cfg, skip);
     const applied: string[] = [];
-    if (cfg) {
-      const planned = new Set<string>();
-      const ids = [...cfg.interfaces.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-      for (const id of ids) {
-        const iface = cfg.interfaces.get(id)!;
-        for (const name of this.netplanPorts(net, id, iface)) {
-          if (skip.has(name) || planned.has(name)) continue;
-          planned.add(name);
-          plans.push(this.netplanPlan(name, iface, cfg.sources?.get(id) ?? NETPLAN_PATH));
-        }
-      }
-    }
     for (const plan of plans) applied.push(...this.applyLinkPlan(net, plan));
     this.declareResolverLinks(net, plans);
     const warnings = this.detectManagementConflicts(cfg);

@@ -39,7 +39,7 @@ describe('Unified NSS name resolution (R1)', () => {
     expect(g).not.toMatch(/10\.0\.0\.42/);
 
     const p = await pc1.executeCommand('ping -c 1 -W 1 pc2');
-    expect(p).toMatch(/Name or service not known/);
+    expect(p).toMatch(/Temporary failure in name resolution/);
   });
 
   it('ping honours an /etc/hosts entry exactly like getent', async () => {
@@ -57,7 +57,7 @@ describe('Unified NSS name resolution (R1)', () => {
 
   it('traceroute agrees with getent: no resolution of a LAN peer without DNS or /etc/hosts (frame-only)', async () => {
     const t = await pc1.executeCommand('traceroute pc2');
-    expect(t).toMatch(/unknown host|Name or service not known/);
+    expect(t).toMatch(/unknown host|Temporary failure in name resolution/);
   });
 
   it('nsswitch.conf "hosts: files" disables the dns topology scan for ping', async () => {

@@ -1,3 +1,4 @@
+import { lookupFailureText } from '@/network/devices/linux/nss/HostLookup';
 import {
   closeUnitEdit, fullScreenEditor, isFullScreenEditor, openUnitEdit, parseUnitEditArguments, unitEditorWords,
   type UnitEditRequest, type UnitEditSession,
@@ -2447,7 +2448,7 @@ export class LinuxTerminalSession extends TerminalSession {
     const host = await this.resolveSshHost(typedHost);
     if (!host) {
       this.addLine(
-        `ssh: Could not resolve hostname ${typedHost}: Name or service not known`,
+        `ssh: Could not resolve hostname ${typedHost}: ${this.lookupFailureOf(typedHost)}`,
         'error',
       );
       this.notify();
@@ -2478,7 +2479,7 @@ export class LinuxTerminalSession extends TerminalSession {
     for (const hop of hops) {
       const hopHost = await this.resolveSshHost(hop.hostName);
       if (!hopHost) {
-        this.addLine(`ssh: Could not resolve hostname ${hop.hostName}: Name or service not known`, 'error');
+        this.addLine(`ssh: Could not resolve hostname ${hop.hostName}: ${this.lookupFailureOf(hop.hostName)}`, 'error');
         releaseJumps();
         this.notify();
         return;
@@ -3261,6 +3262,10 @@ export class LinuxTerminalSession extends TerminalSession {
    * `null` signifie « nom inconnu », et l'appelant rend alors le message
    * d'OpenSSH plutôt que d'appeler une adresse qui n'existe pas.
    */
+  private lookupFailureOf(host: string): string {
+    return this.device instanceof LinuxMachine ? this.device.lookupFailure(host) : lookupFailureText('NOTFOUND');
+  }
+
   private async resolveSshHost(host: string): Promise<string | null> {
     if (IPAddress.tryParse(host)) return host;
     const machine = this.device instanceof LinuxMachine ? this.device : null;

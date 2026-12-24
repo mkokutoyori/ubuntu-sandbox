@@ -82,7 +82,7 @@ import { ipv6PacketBytes } from '../layers/internet/Ipv6Ingress';
 import type { UserAccountHost, ShellIdentityHost, FileEditorHost } from '../equipment/HostCapabilities';
 import type { PathActor } from './linux/VfsPath';
 import { findHostByAddress } from './linux/network/HostLookup';
-import { getAddrInfo } from './linux/nss/HostLookup';
+import { getAddrInfo, lookupFailureText } from './linux/nss/HostLookup';
 import { GAI_CONF_PATH, parseGaiConf } from './linux/network/GaiConf';
 import { GLIBC_POLICY, type DestinationPolicy } from '../layers/internet/DestinationSelection';
 import { LinuxNginxService, type NginxHostFs } from './linux/http/nginx/LinuxNginxService';
@@ -133,7 +133,7 @@ import {
   NGINX_SITES_AVAILABLE, NGINX_SITES_ENABLED, NGINX_DEFAULT_ROOT, NGINX_DEFAULT_INDEX,
 } from './linux/http/nginx/NginxFiles';
 import { NGINX_MIME_TYPES, NGINX_MIME_TYPES_PATH } from './linux/http/nginx/NginxMimeTypes';
-import type { NssHostEntry } from './linux/nss/types';
+import type { NssHostEntry, NssStatus } from './linux/nss/types';
 import type { TcpStack } from '../tcp/TcpStack';
 import type { TcpEcnPolicy } from '../tcp/TcpEcn';
 import type { TcpOptionPolicy } from '../tcp/TcpStack';
@@ -1512,6 +1512,7 @@ export abstract class LinuxMachine extends EndHost
 
   private nssHostAddressesSync(name: string, family: 2 | 10): string[] {
     const r = this.executor.nss.lookup<NssHostEntry[]>('hosts', s => s.gethostbyname?.(name, family));
+    this.rememberLookup(name, r.status);
     if (r.status !== 'SUCCESS' || !r.entry) return [];
     return r.entry.filter((h) => h.addressFamily === family).map((h) => h.address);
   }
@@ -2561,6 +2562,7 @@ export abstract class LinuxMachine extends EndHost
   private static readonly INTERFACE_CONFIGURING_UNIT = 'systemd-networkd';
 
   bootFromRestoredDisk(restoreLogs?: () => void): void {
+    this.executor.netConfig.declareConfiguredResolvers(this.net);
     this.executor.bootFromRestoredDisk(new Set([LinuxMachine.INTERFACE_CONFIGURING_UNIT]), restoreLogs);
     if (restoreLogs === undefined) return;
     this.restartUptime();
@@ -5360,7 +5362,7 @@ export abstract class LinuxMachine extends EndHost
     const head = cmd.split(/\s+/)[0];
     if (head === 'ping' || head === 'ping6') {
       if (/100% packet loss/.test(output)) return true;
-      if (/Name or service not known|unknown host|Permission denied|invalid argument/i.test(output)) return true;
+      if (/Name or service not known|Temporary failure in name resolution|unknown host|Permission denied|invalid argument/i.test(output)) return true;
       return false;
     }
     if (head === 'traceroute' || head === 'traceroute6') {
@@ -5615,6 +5617,17 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.bindForwardedAgent(user, agent);
   }
 
+  private readonly temporaryLookupFailures = new Set<string>();
+
+  private rememberLookup(name: string, status: NssStatus): void {
+    if (status === 'TRYAGAIN' && name !== '') this.temporaryLookupFailures.add(name);
+    else this.temporaryLookupFailures.delete(name);
+  }
+
+  lookupFailure(name: string): string {
+    return lookupFailureText(this.temporaryLookupFailures.has(name) ? 'TRYAGAIN' : 'NOTFOUND');
+  }
+
   resolveHostname(name: string): Promise<IPAddress | null> {
     return this.resolveHostnameOverWire(name);
   }
@@ -5635,6 +5648,7 @@ export abstract class LinuxMachine extends EndHost
     const r = await this.executor.nss.lookupAsync<NssHostEntry[]>(
       'hosts', s => s.gethostbynameAsync?.(name, 2) ?? s.gethostbyname?.(name, 2),
     );
+    this.rememberLookup(name, r.status);
     if (r.status === 'SUCCESS' && r.entry) {
       for (const h of r.entry) {
         if (h.addressFamily !== 2) continue;
@@ -5653,6 +5667,7 @@ export abstract class LinuxMachine extends EndHost
     const r = await this.executor.nss.lookupAsync<NssHostEntry[]>(
       'hosts', s => s.gethostbynameAsync?.(name, 10) ?? s.gethostbyname?.(name, 10),
     );
+    this.rememberLookup(name, r.status);
     if (r.status === 'SUCCESS' && r.entry) {
       for (const h of r.entry) {
         if (h.addressFamily !== 10) continue;
@@ -5977,6 +5992,7 @@ export abstract class LinuxMachine extends EndHost
       // Repli synchrone : ne voit ni DNSSEC ni DoT, faute de pouvoir
       // attendre. Les appelants qui peuvent attendre prennent
       // `resolveHostname`.
+      lookupFailure: (name: string): string => this.lookupFailure(name),
       resolveHostnameSync: (name: string): IPAddress | null => this.resolveHostnameSync(name),
       resolveHostname6Sync: (name: string): IPv6Address | null => {
         for (const address of this.nssHostAddressesSync(name, 10)) {
