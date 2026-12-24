@@ -54,7 +54,7 @@ describe('SSH server — Banner directive', () => {
   it('Banner none suppresses the banner entirely (no /etc/issue.net fallback)', async () => {
     const { pc, srv } = await buildPair();
     srvVfs(srv).writeFile('/etc/issue.net', 'OLD ISSUE\n', 0, 0, 0o022);
-    await reload(srv, 'PasswordAuthentication yes\nBanner none\n');
+    await reload(srv, 'UsePAM yes\nPasswordAuthentication yes\nBanner none\n');
 
     const out = await pc.executeCommand('ssh alice@10.0.0.2', 'admin\n');
     expect(out).not.toMatch(/OLD ISSUE/);
@@ -64,7 +64,7 @@ describe('SSH server — Banner directive', () => {
   it('no Banner directive shows nothing: OpenSSH defaults to Banner none', async () => {
     const { pc, srv } = await buildPair();
     srvVfs(srv).writeFile('/etc/issue.net', 'LEGACY ISSUE LINE\n', 0, 0, 0o022);
-    await reload(srv, 'PasswordAuthentication yes\n');
+    await reload(srv, 'UsePAM yes\nPasswordAuthentication yes\n');
 
     const out = await pc.executeCommand('ssh alice@10.0.0.2', 'admin\n');
     expect(out).not.toMatch(/LEGACY ISSUE LINE/);

@@ -78,7 +78,7 @@ function buildLan(): Lan {
     } } }).executor.userMgr;
     for (const u of ['alice', 'bob', 'carol', 'dave', 'admin', 'charlie']) {
       if (!um.getUser(u)) {
-        um.useradd(u, { m: true, s: '/bin/bash' });
+        um.useradd(u, { m: true, s: '/bin/bash', ...(u === 'admin' ? { g: 'admin' } : {}) });
         // alice and admin are sudoers (membership in the 'sudo' group);
         // bob/carol/dave/charlie deliberately are not.
         if (u === 'alice' || u === 'admin') um.usermod(u, { aG: 'sudo' });
@@ -595,7 +595,7 @@ describe('§8 — PermitRootLogin policy enforcement', () => {
       },
       on: l => l.pc1,
       cmd: 'ssh root@10.0.0.2',
-      contains: ['Welcome to Ubuntu'],
+      contains: ['Connection to 10.0.0.2 closed.'],
       excludes: [/Permission denied/],
     },
     {
@@ -629,7 +629,7 @@ describe('§8 — PermitRootLogin policy enforcement', () => {
       },
       on: l => l.pc1,
       cmd: 'ssh root@10.0.0.2',
-      contains: ['Welcome to Ubuntu'],
+      contains: ['Connection to 10.0.0.2 closed.'],
     },
   ];
 
@@ -653,7 +653,7 @@ describe('§9 — AllowUsers / DenyUsers gating', () => {
       },
       on: l => l.pc1,
       cmd: 'ssh alice@10.0.0.2',
-      contains: ['Welcome to Ubuntu'],
+      contains: ['Connection to 10.0.0.2 closed.'],
     },
     {
       name: 'AllowUsers alice → bob is rejected',
@@ -664,7 +664,7 @@ describe('§9 — AllowUsers / DenyUsers gating', () => {
       on: l => l.pc1,
       cmd: 'ssh bob@10.0.0.2',
       contains: [/Permission denied/],
-      excludes: ['Welcome to Ubuntu'],
+      excludes: ['Connection to 10.0.0.2 closed.'],
     },
     {
       name: 'AllowUsers with glob "a*" lets alice and admin in',
@@ -674,7 +674,7 @@ describe('§9 — AllowUsers / DenyUsers gating', () => {
       },
       on: l => l.pc1,
       cmd: 'ssh admin@10.0.0.2',
-      contains: ['Welcome to Ubuntu'],
+      contains: ['Connection to 10.0.0.2 closed.'],
     },
     {
       name: 'DenyUsers bob → bob refused even when AllowUsers absent',
@@ -734,7 +734,7 @@ describe('§10 — sshd Port directive (non-default)', () => {
       },
       on: l => l.pc1,
       cmd: 'ssh -p 2222 alice@10.0.0.2',
-      contains: ['Welcome to Ubuntu'],
+      contains: ['Connection to 10.0.0.2 closed.'],
     },
     {
       name: 'ss -tln after reload shows port 2222 listening, not 22',
@@ -761,7 +761,7 @@ describe('§10 — sshd Port directive (non-default)', () => {
       },
       on: l => l.pc1,
       cmd: 'ssh -p 2222 alice@10.0.0.2',
-      contains: ['Welcome to Ubuntu'],
+      contains: ['Connection to 10.0.0.2 closed.'],
     },
   ];
 

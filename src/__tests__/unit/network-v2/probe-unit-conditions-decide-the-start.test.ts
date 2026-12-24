@@ -157,7 +157,7 @@ describe('the other listing verbs of systemd-analyze', () => {
     await run("mkdir -p /etc/systemd/journald.conf.d; printf '[Journal]\\nStorage=volatile\\n' > /etc/systemd/journald.conf.d/10-probe.conf");
     const shown = await run('systemd-analyze cat-config systemd/journald.conf | cat');
     expect(shown.split('\n')[0]).toBe('# /etc/systemd/journald.conf');
-    expect(shown).toMatch(/\n\n# \/etc\/systemd\/journald\.conf\.d\/10-probe\.conf\n\[Journal\]\nStorage=volatile\n\n# /);
+    expect(shown).toMatch(/\n\n# \/etc\/systemd\/journald\.conf\.d\/10-probe\.conf\n\[Journal\]\nStorage=volatile$/);
     expect(await run('systemd-analyze cat-config systemd/nothing.conf | cat')).toBe('# Main configuration file systemd/nothing.conf not found');
     expect(await run('systemd-analyze cat-config /home/x 2>&1')).toBe('Path /home/x does not start with any known prefix.');
   });

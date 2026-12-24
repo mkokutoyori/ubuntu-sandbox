@@ -42,13 +42,6 @@ export function createDefaultCommandPrivileges(): CommandPrivilegePolicy {
     ])
     .declare(['adduser', 'addgroup'], { deny: Deny.asRootOnlyAccountChange })
     .declare('chpasswd', { deny: Deny.accountsLocked('/etc/passwd') })
-    .declare('passwd', {
-      appliesWhen: (args) => args.length > 0 && !args[0].startsWith('-'),
-      deny: (_command, args) => ({
-        output: `passwd: You may not view or modify password information for ${args[0]}.`,
-        exitCode: 1,
-      }),
-    })
     .declare('crontab', {
       appliesWhen: (args, actor) => {
         const flag = args.indexOf('-u');

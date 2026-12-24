@@ -1,5 +1,5 @@
 import { expectedAt, rootState, stateAfter, type RmanGrammarRoot } from './RmanGrammar';
-import { rmanLexemes, wordsThatMayBeginAPhrase } from './RmanLexer';
+import { THE_WORD_IDENTIFIER, rmanLexemes, wordsThatMayBeginAPhrase, type RmanLexeme } from './RmanLexer';
 import { RMAN_ERRORS, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { isLineCommand } from '../core/statementReader';
 import type { RmanError } from '../core/RmanError';
@@ -24,6 +24,8 @@ const HANDED_TO_ANOTHER_READER: ReadonlySet<string> = new Set([
   '@', 'connect', 'exit', 'quit',
 ]);
 
+const CONNECTION_ROLES = 'auxiliary, catalog, target';
+
 const REFUSED_IN_A_BLOCK: ReadonlySet<string> = new Set(['connect', 'exit', 'quit']);
 
 function handedToAnotherReader(terminal: string, state: number, root: RmanGrammarRoot): boolean {
@@ -32,17 +34,24 @@ function handedToAnotherReader(terminal: string, state: number, root: RmanGramma
   return state === stateAfter(rootState(root), 'sql');
 }
 
+function connectionRefusal(role: RmanLexeme | undefined, source: string, end: StatementEnd): SyntaxRefusal | null {
+  if (role === undefined) return end === 'unfinished' ? null : { found: end, index: source.length, expected: CONNECTION_ROLES };
+  if ('unrecognized' in role) return { found: role.unrecognized, index: role.index };
+  if (CONNECTION_ROLES.split(', ').includes(role.name)) return null;
+  return { found: role.name, index: role.index, expected: CONNECTION_ROLES, ...(role.name === 'identifier' ? { badIdentifier: role.text } : {}) };
+}
+
 export function syntaxRefusal(source: string, root: RmanGrammarRoot, end: StatementEnd): SyntaxRefusal | null {
   const lexemes = rmanLexemes(source);
   const undecided = end === 'unfinished' ? wordsThatMayBeginAPhrase(source) : 0;
   let state = rootState(root);
-  for (const lexeme of undecided === 0 ? lexemes : lexemes.slice(0, -undecided)) {
+  for (const [at, lexeme] of (undecided === 0 ? lexemes : lexemes.slice(0, -undecided)).entries()) {
     if ('unrecognized' in lexeme) return { found: lexeme.unrecognized, index: lexeme.index };
     const next = stateAfter(state, lexeme.name);
     if (next === undefined) {
-      if (handedToAnotherReader(lexeme.name, state, root)) return null;
+      if (handedToAnotherReader(lexeme.name, state, root)) return lexeme.name === 'connect' ? connectionRefusal(lexemes[at + 1], source, end) : null;
       return {
-        found: lexeme.name,
+        found: lexeme.name === THE_WORD_IDENTIFIER ? 'identifier' : lexeme.name,
         index: lexeme.index,
         expected: expectedAt(state),
         ...(lexeme.name === 'identifier' ? { badIdentifier: lexeme.text } : {}),

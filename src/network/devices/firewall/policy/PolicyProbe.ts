@@ -17,4 +17,6 @@ export interface PolicyProbe {
   readonly destinationTranslated?: boolean;
   readonly destinationNatRuleId?: string;
   readonly nat64?: boolean;
+  readonly nat46?: boolean;
+  readonly centralNat?: boolean;
 }

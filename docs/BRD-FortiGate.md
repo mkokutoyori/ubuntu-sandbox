@@ -5597,7 +5597,7 @@ la même VIP vue depuis l'intérieur.
 | `config firewall vip` + `AddressObject` de genre `vip` | 35 | ✅ `static-nat` ; `dns-translation` et `fqdn` déclarés, non commis |
 | ARP proxy pour VIP et pools | 15 | ✅ |
 | NAT en épingle | 10 | ✅ |
-| `config firewall central-snat-map` + bascule de mode | 25 | ✅ IPv4 ; `nat46`/`nat64` hors périmètre |
+| `config firewall central-snat-map` + bascule de mode | 25 | ✅ IPv4, IPv6, `nat64`, `nat46` |
 | `config router policy` + étape de pipeline | 20 | ✅ |
 | **Laboratoires L2, L11** | 20 | ✅ |
 

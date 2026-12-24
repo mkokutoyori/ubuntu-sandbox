@@ -16,7 +16,7 @@ import { identityCommitHandlers } from '../commit/identityCommits';
 import { vpnCommitHandlers } from '../commit/vpnCommits';
 import {
   applyBalancedVipToFirewall, applyCentralSnatToFirewall, applyFqdnVipToFirewall,
-  applyVipToFirewall, applyVip6ToFirewall, applyNat64VipToFirewall, applyIpPool6ToFirewall, categoryEntry,
+  applyVipToFirewall, applyVip6ToFirewall, applyNat64VipToFirewall, applyNat46VipToFirewall, applyIpPool6ToFirewall, categoryEntry,
   centralSnatRuleId,
   filterTable, untrustedCertAction, urlEntry, utmAction, vipRuleId,
 } from '../commit/objectCommits';
@@ -772,6 +772,7 @@ export function buildCommitDevice(
       },
       removeIpPool6(name) {
         fw.getNat66().removePool(name);
+        fw.removeNat46Pool(name);
       },
       applyNat64Vip(vip) {
         applyNat64VipToFirewall(fw, vip);
@@ -812,7 +813,11 @@ export function buildCommitDevice(
       applyVip(vip) {
         applyVipToFirewall(fw, vip);
       },
+      applyNat46Vip(vip) {
+        applyNat46VipToFirewall(fw, vip);
+      },
       removeVip(name) {
+        fw.removeNat46Vip(name);
         fw.getNatPolicy().remove(vipRuleId(name));
         fw.setSslOffload(vipRuleId(name), name, undefined);
         fw.getObjectStore().removeAddress(name);

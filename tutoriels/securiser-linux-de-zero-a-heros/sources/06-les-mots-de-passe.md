@@ -38,7 +38,7 @@ L'empreinte de Julien se découpe en trois morceaux séparés par des `$` :
 
 | Morceau | Exemple | Signification |
 |---------|---------|---------------|
-| algorithme | `6` | `SHA-512`, l'un des algorithmes de hachage acceptés (`y` désignerait `yescrypt`, le défaut des versions récentes d'Ubuntu) |
+| algorithme | `6` | `SHA-512`, l'algorithme en usage quand ce compte a été créé |
 | sel | `{{var:SEL}}` | une valeur aléatoire, différente pour chaque compte |
 | empreinte | `{{var:HASH}}…` | le résultat du calcul |
 
@@ -78,7 +78,13 @@ Expliquer, c'est bien. **Imposer**, c'est mieux. Sous Linux, c'est le rôle de *
 
 {{step:ch06-pam-password}}
 
-La première ligne fait appel au module `pam_pwquality`, chargé de vérifier la **qualité** des nouveaux mots de passe, avec `retry=3` (trois essais avant d'abandonner). Ses réglages se trouvent dans le fichier `/etc/security/pwquality.conf`, où tout est commenté, donc désactivé : les valeurs par défaut s'appliquent, et elles sont très laxistes (8 caractères suffisent).
+La ligne qui travaille est la première. Le module `pam_unix` enregistre l'empreinte du nouveau mot de passe, calculée avec `yescrypt`, et l'option `obscure` lui fait refuser les plus grossiers : moins de six caractères, un palindrome, l'ancien mot de passe à peine retouché, ou moins de huit caractères d'une seule sorte. C'est bien peu : `Moka2015` passerait. Et `root`, lui, n'est pas concerné du tout : c'est ainsi que Julien s'est retrouvé avec `chaton`.
+
+Pour aller plus loin, il faut un module de plus, qu'Ubuntu Server n'installe pas d'origine : `pam_pwquality`. Installons son paquet, puis regardons de nouveau la règle :
+
+{{step:ch06-pwquality-paquet}}
+
+Une ligne est apparue en tête, et vous n'avez rien eu à écrire : à l'installation, le paquet a lancé `pam-auth-update`, l'outil qui tient à jour les fichiers `common-*` de `/etc/pam.d`. Le module `pam_pwquality` vérifie la **qualité** des nouveaux mots de passe, avec `retry=3` (trois essais avant d'abandonner). Ses réglages se trouvent dans le fichier `/etc/security/pwquality.conf`, où tout est commenté, donc désactivé : les valeurs par défaut s'appliquent, et elles sont très laxistes (8 caractères suffisent).
 
 Durcissons-les. Nous exigerons au moins 14 caractères (`minlen = 14`), au moins trois sortes de caractères parmi minuscules, majuscules, chiffres et symboles (`minclass = 3`), refuserons les mots de passe qui contiennent le nom de l'utilisateur (`usercheck = 1`) ou qui figurent dans un dictionnaire (`dictcheck = 1`), et appliquerons tout cela même à `root` (`enforce_for_root`) :
 
@@ -93,6 +99,14 @@ Essayons maintenant de redonner à Julien un mot de passe faible. Pour que la v�
 {{step:ch06-passwd-accepte}}
 
 `passwd: password updated successfully`. Julien a enfin un mot de passe digne de ce nom.
+
+Retournons voir son empreinte dans `/etc/shadow` :
+
+{{step:ch06-yescrypt}}
+
+Elle a changé, bien sûr, mais regardez son début : le `6` est devenu un `y`. Le compte de Julien date de l'ancien serveur, et son mot de passe était resté haché avec `SHA-512`. Le nouveau, lui, est passé par la ligne `yescrypt` de `common-password`. `yescrypt` est l'algorithme par défaut d'Ubuntu 22.04 : il réclame volontairement beaucoup de **mémoire** à chaque calcul, ce qui ne gêne personne à la connexion, mais ruine l'avantage des cartes graphiques. `j9T` décrit ce réglage de coût ; viennent ensuite, comme avant, le sel et l'empreinte.
+
+Retenez-en une règle utile : changer d'algorithme ne protège que les mots de passe choisis **après** le changement. Le système ne peut pas convertir les anciennes empreintes, puisqu'il ne connaît pas les mots de passe.
 
 ::: info
 Les messages de PAM sont en anglais, car le laboratoire est configuré en anglais, comme la plupart des serveurs. Sur une machine réglée en français, vous liriez « MAUVAIS MOT DE PASSE : Le mot de passe comporte moins de 14 caractères ».

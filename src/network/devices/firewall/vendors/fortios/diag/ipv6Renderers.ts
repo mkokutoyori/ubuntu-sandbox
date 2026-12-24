@@ -65,6 +65,7 @@ const ROUTING_TABLE_HEADER: readonly string[] = Object.freeze([
   'Timers: Uptime', '', '', '',
   'Routing table for VRF=0', '',
 ]);
+const ROUTING_TABLE_TITLE = ROUTING_TABLE_HEADER.slice(-2);
 const VIA_COLUMN = 8;
 
 function byPrefix(left: IPv6RouteEntry, right: IPv6RouteEntry): number {
@@ -77,14 +78,14 @@ function samePrefix(left: IPv6RouteEntry, right: IPv6RouteEntry): boolean {
   return left.prefixLength === right.prefixLength && left.prefix.toString() === right.prefix.toString();
 }
 
-export function renderIpv6RoutingTable(routes: readonly IPv6RouteEntry[], now: number, vdom = 'root', bootMs = now): string {
+export function renderIpv6RoutingTable(routes: readonly IPv6RouteEntry[], now: number, vdom = 'root', bootMs = now, view: 'all' | 'static' = 'all'): string {
   const loopback: IPv6RouteEntry = {
     prefix: new IPv6Address('::1'), prefixLength: 128, nextHop: null, iface: vdom, type: 'connected', ad: 0, metric: 0, installedAtMs: bootMs,
   };
-  const installed = [...routes, loopback]
+  const installed = (view === 'static' ? routes.filter(route => route.type !== 'connected') : [...routes, loopback])
     .filter(route => !routes.some(other => samePrefix(route, other) && other.ad < route.ad))
     .sort(byPrefix);
-  return [...ROUTING_TABLE_HEADER, ...installed.map((route, position) => {
+  return [...(view === 'static' ? ROUTING_TABLE_TITLE : ROUTING_TABLE_HEADER), ...installed.map((route, position) => {
     const prefix = `${route.prefix}/${route.prefixLength}`;
     const age = uptimeClock((now - (route.installedAtMs ?? bootMs)) / 1000);
     if (route.type === 'connected') return `${'C'.padEnd(VIA_COLUMN)}${prefix} via ::, ${route.iface}, ${age}`;

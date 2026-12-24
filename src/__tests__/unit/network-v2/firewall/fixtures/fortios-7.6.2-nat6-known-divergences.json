@@ -1,10 +1,1 @@
-{
-  "230": {
-    "command": "set nat46 enable",
-    "reason": "no NAT46 data plane on a policy"
-  },
-  "231": {
-    "command": "set ippool enable",
-    "reason": "`ippool` opens only after `set nat46 enable`, refused by the simulator"
-  }
-}
+{}

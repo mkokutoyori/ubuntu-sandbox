@@ -84,6 +84,7 @@ export interface CiscoShellContext {
   getSelectedInterface(): string | null;
   /** Set currently selected interface name */
   setSelectedInterface(iface: string | null): void;
+  enterInterfaceRange(args: readonly string[]): string;
   /** Get currently selected DHCP pool name */
   getSelectedDHCPPool(): string | null;
   /** Set currently selected DHCP pool name */
@@ -164,12 +165,44 @@ export function typesInterfaceEnMotsCles(
 
 const MAX_VIRTUAL_INTERFACE_NUMBER = 2147483647;
 
+export const INTERFACE_RANGE_KEYWORD = {
+  keyword: 'range', description: 'interface range command',
+} as const;
+
+export const ROUTER_RANGE_TYPES = INTERFACE_TYPES.filter(({ keyword }) => keyword !== 'BVI');
+
+export function interfaceRangeKeyword(
+  types: readonly { keyword: string; description: string }[],
+): { keyword: string; description: string; argument: ArgumentSpec } {
+  return {
+    ...INTERFACE_RANGE_KEYWORD,
+    argument: {
+      name: 'plage', type: 'REST',
+      description: 'Interfaces in the range', literal: 'IFACE',
+      alternatives: types, leadingOnly: true, restCompletePattern: /\d$/,
+    },
+  };
+}
+
+export function openSubinterface(ctx: CiscoShellContext, typed: string): string | null {
+  const parts = typed.replace(/\s+/g, '').match(/^([a-z]+\d+(?:\/\d+){1,2})\.(\d+)$/i);
+  if (!parts) return null;
+  const parent = ctx.resolveInterfaceName(parts[1]);
+  if (!parent) return null;
+  const name = `${parent}.${parts[2]}`;
+  if (!ctx.r().getPort(name)) ctx.r()._createVirtualInterface(name);
+  return name;
+}
+
 export const NOM_INTERFACE_TAPE =
   /^[A-Za-z][A-Za-z-]*\d[\d/.]*$/i;
 
 export function registerInterfaceEntry(trie: CommandTrie, ctx: CiscoShellContext): void {
   trie.registerGreedy('interface', 'Select an interface to configure', (args) => {
     if (args.length < 1) return '% Incomplete command.';
+    if (args[0].toLowerCase() === INTERFACE_RANGE_KEYWORD.keyword) {
+      return ctx.enterInterfaceRange(args.slice(1));
+    }
     const typeIdx = args.findIndex((a) => a.toLowerCase() === 'type');
     const stripped = typeIdx >= 0 ? args.slice(0, typeIdx) : args;
     const raw = stripped.join(' ');
@@ -194,17 +227,7 @@ export function registerInterfaceEntry(trie: CommandTrie, ctx: CiscoShellContext
         ctx.r()._createVirtualInterface(fullName);
         ifName = fullName;
       }
-      if (!ifName) {
-        const subMatch = combined.match(/^([a-z]+\d+(?:\/\d+){1,2})\.(\d+)$/i);
-        if (subMatch) {
-          const baseName = ctx.resolveInterfaceName(subMatch[1]);
-          if (baseName) {
-            const fullName = `${baseName}.${subMatch[2]}`;
-            ctx.r()._createVirtualInterface(fullName);
-            ifName = fullName;
-          }
-        }
-      }
+      if (!ifName) ifName = openSubinterface(ctx, combined);
       // Un TYPE sans numero n'est pas un nom inconnu : c'est un nom
       // incomplet, et IOS le dit ainsi. Les confondre faisait repondre
       // « ce mot n'existe pas » a un mot que l'aide venait de proposer.

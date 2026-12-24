@@ -110,25 +110,20 @@ export class DnsService {
     if (!this.running) return [];
     const t = type.toUpperCase();
 
-    if (t === 'ANY') {
-      return this.records.filter(r => r.name === name);
+    const named = (owner: string): DnsRecord[] => this.records.filter((record) => record.name.toLowerCase() === owner.toLowerCase());
+    if (t === 'ANY') return named(name);
+    if (t !== 'A' && t !== 'AAAA') return named(name).filter((record) => record.type === t);
+
+    const chain: DnsRecord[] = [];
+    let owner = name;
+    for (;;) {
+      const records = named(owner);
+      const direct = records.filter((record) => record.type === t);
+      const alias = direct.length > 0 ? undefined : records.find((record) => record.type === 'CNAME');
+      if (alias === undefined || chain.includes(alias)) return [...chain, ...direct];
+      chain.push(alias);
+      owner = alias.value;
     }
-
-    // For A/AAAA queries, follow CNAMEs
-    if (t === 'A' || t === 'AAAA') {
-      const direct = this.records.filter(r => r.name === name && r.type === t);
-      if (direct.length > 0) return direct;
-
-      // Check CNAME
-      const cname = this.records.find(r => r.name === name && r.type === 'CNAME');
-      if (cname) {
-        const resolved = this.records.filter(r => r.name === cname.value && r.type === t);
-        return resolved;
-      }
-      return [];
-    }
-
-    return this.records.filter(r => r.name === name && r.type === t);
   }
 
   /** Reverse lookup: convert IP to in-addr.arpa and find PTR */

@@ -36,11 +36,14 @@ function phrasesByFirstWord(): Map<string, Phrase[]> {
   return found;
 }
 
+export const THE_WORD_IDENTIFIER = 'the word identifier';
+
 function nameOf(text: string): string {
   if (text[0] === "'") return 'single-quoted-string';
   if (text[0] === '"') return 'double-quoted-string';
   if (/^\d+$/.test(text)) return 'integer';
   const word = text.toLowerCase();
+  if (word === 'identifier') return THE_WORD_IDENTIFIER;
   return word === '<<<' || KEYWORDS.has(word) ? word : 'identifier';
 }
 

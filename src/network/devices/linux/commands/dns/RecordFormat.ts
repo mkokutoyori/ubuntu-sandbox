@@ -1,6 +1,6 @@
 import { RRType } from '@/network/dns/wire/RRType';
 import { keyTagOf } from '@/network/dns/dnssec/DnsKey';
-import { dnssecRdataToPresentation } from '@/network/dns/wire/DnssecPresentation';
+import { dnssecRdataToPresentation, dnssecTimestamp } from '@/network/dns/wire/DnssecPresentation';
 import { rrClassText, rrTypeName } from '@/network/dns/compat/DnsWireCompat';
 import type { DnsMessage } from '@/network/dns/wire/DnsMessage';
 import type { ResourceRecord, ResourceRecordData } from '@/network/dns/wire/ResourceRecord';
@@ -216,16 +216,10 @@ function multilineRdata(rr: ResourceRecord<ResourceRecordData>): string {
     case RRType.DS:
       return `${data.keyTag} ${data.algorithm} ${data.digestType} (${MULTILINE_BREAK}${wrappedBy(data.digest.toUpperCase(), HEX_GROUP)} )`;
     case RRType.RRSIG:
-      return `${rrTypeName(data.typeCovered)} ${data.algorithm} ${data.labels} ${data.originalTtl} (${MULTILINE_BREAK}${rrsigTimestamp(data.expiration)} ${rrsigTimestamp(data.inception)} ${data.keyTag} ${absolute(data.signerName)}${MULTILINE_BREAK}${wrappedBy(data.signature, BASE64_GROUP)} )`;
+      return `${rrTypeName(data.typeCovered)} ${data.algorithm} ${data.labels} ${data.originalTtl} (${MULTILINE_BREAK}${dnssecTimestamp(data.expiration)} ${dnssecTimestamp(data.inception)} ${data.keyTag} ${absolute(data.signerName)}${MULTILINE_BREAK}${wrappedBy(data.signature, BASE64_GROUP)} )`;
     default:
       return formatRdata(rr);
   }
-}
-
-function rrsigTimestamp(epochSeconds: number): string {
-  const date = new Date(epochSeconds * 1000);
-  const pad = (value: number, width = 2): string => String(value).padStart(width, '0');
-  return `${pad(date.getUTCFullYear(), 4)}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}${pad(date.getUTCHours())}${pad(date.getUTCMinutes())}${pad(date.getUTCSeconds())}`;
 }
 
 export function formatRecordLinesMultiline(records: readonly ResourceRecord<ResourceRecordData>[]): string[] {

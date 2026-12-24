@@ -29,6 +29,7 @@ import { LinuxPC } from '@/network/devices/LinuxPC';
 
 async function labo() {
   const pc = new LinuxPC('linux-pc', 'PC1');
+  await pc.executeCommand('sudo apt-get install -y libpam-pwquality');
   await pc.executeCommand('echo "user:userpw" | sudo chpasswd');
   await pc.executeCommand('sudo useradd -m -s /bin/bash alice');
   await pc.executeCommand('echo "alice:alicepw1" | sudo chpasswd');

@@ -7,11 +7,13 @@ import { enabledSources, type AptSource } from '../../packages/AptSources';
 import { archiveVersions, upgradeCandidate, type ArchiveVersion } from '../../packages/AptArchive';
 import { aptCacheCommand } from './AptCache';
 import { markAutomatic } from '../../packages/ExtendedStates';
+import { runAptHooks } from '../../packages/AptHooks';
 import { appendAptHistory } from '../../packages/AptHistory';
 import {
-  ASSUME_YES, CONTINUE_QUESTION, PREAMBLE, READING_LISTS, SIMULATION_FLAGS, UPGRADE_VERBS,
+  ASSUME_YES, CONTINUE_QUESTION, DOWNLOAD_ONLY, PREAMBLE, READING_LISTS, SIMULATION_FLAGS, UPGRADE_VERBS,
   aptHostOf, pendingUpgrades, sourcesOf, summary, upgradeHead, withoutHeld, showList, type Upgrade,
 } from '../../packages/AptUpgrade';
+import { archiveFileName, removeArchives, removeObsoleteArchives, storeArchives } from '../../packages/AptArchives';
 import type { LinuxCommandExecutor } from '../../LinuxCommandExecutor';
 
 
@@ -40,21 +42,39 @@ function upgrade(host: PackageHost, args: readonly string[], commandLine: string
     return { output: simulated.join('\n'), exitCode: 0 };
   }
   if (!args.some((a) => ASSUME_YES.has(a))) return { output: `${head.join('\n')}\n${CONTINUE_QUESTION}Abort.`, exitCode: 1 };
+  if (args.some((a) => DOWNLOAD_ONLY.has(a))) {
+    storeArchives(host, upgrades.map(({ record, candidate }) => ({ name: record.entry.name, version: candidate.version, arch: record.entry.arch })));
+    return { output: [...head, DOWNLOAD_COMPLETE].join('\n'), exitCode: 0 };
+  }
   const history = { commandLine, executor, startedAtMs: executor.serviceMgr.nowUsec() / 1000 };
   const lines = [...head];
-  for (const { record, candidate } of upgrades) {
-    lines.push(
-      `Preparing to unpack .../${debFileName(record.entry, candidate.version)} ...`,
-      `Unpacking ${record.entry.name} (${candidate.version}) over (${record.version}) ...`,
-    );
+  return throughDpkg(host, lines, () => {
+    for (const { record, candidate } of upgrades) {
+      lines.push(
+        `Preparing to unpack .../${debFileName(record.entry, candidate.version)} ...`,
+        `Unpacking ${record.entry.name} (${candidate.version}) over (${record.version}) ...`,
+      );
+    }
+    for (const { record, candidate } of upgrades) {
+      upgradePackage(host, record.entry, candidate.version);
+      lines.push(`Setting up ${record.entry.name} (${candidate.version}) ...`);
+    }
+    writeHistory(host, history, { upgrade: upgrades.map((u) => `${archName(u.record.entry)} (${u.record.version}, ${u.candidate.version})`) });
+  });
+}
+
+function throughDpkg(host: PackageHost, lines: string[], work: () => void): AptResult {
+  const report = (text: string): void => { if (text !== '') lines.push(text.replace(/\n$/, '')); };
+  for (const [point, then] of [['DPkg::Pre-Invoke', work], ['DPkg::Post-Invoke', () => undefined]] as const) {
+    const run = runAptHooks(host, point);
+    report(run.output);
+    if (run.refusal !== null) return { output: [...lines, run.refusal].join('\n'), exitCode: 100 };
+    then();
   }
-  for (const { record, candidate } of upgrades) {
-    upgradePackage(host, record.entry, candidate.version);
-    lines.push(`Setting up ${record.entry.name} (${candidate.version}) ...`);
-  }
-  writeHistory(host, history, { upgrade: upgrades.map((u) => `${archName(u.record.entry)} (${u.record.version}, ${u.candidate.version})`) });
   return { output: lines.join('\n'), exitCode: 0 };
 }
+
+const DOWNLOAD_COMPLETE = 'Download complete and in download only mode';
 
 const SIMULATION_NOTE = [
   'NOTE: This is only a simulation!',
@@ -70,6 +90,10 @@ function update(host: PackageHost, command: string): AptResult {
     if (!fetched.includes(label)) fetched.push(label);
   }
   const lines = fetched.map((label, index) => `Hit:${index + 1} ${label}`);
+  const before = runAptHooks(host, 'APT::Update::Pre-Invoke');
+  if (before.refusal !== null) return { output: before.output + before.refusal, exitCode: 100 };
+  const refused = [runAptHooks(host, 'APT::Update::Post-Invoke-Success'), runAptHooks(host, 'APT::Update::Post-Invoke')].find((run) => run.refusal !== null);
+  if (refused !== undefined) return { output: [...lines, `${refused.output}${refused.refusal}`].join('\n'), exitCode: 100 };
   if (command === 'apt-get') return { output: [...lines, READING_LISTS].join('\n'), exitCode: 0 };
   const count = pendingUpgrades(host).length;
   const stats = count === 0 ? 'All packages are up to date.'
@@ -153,7 +177,7 @@ function search(host: PackageHost, terms: readonly string[], colors: AptColors):
 }
 
 function debFileName(entry: PackageEntry, version: string = entry.version): string {
-  return `${entry.name}_${version.replace(/:/g, '%3a')}_${entry.arch}.deb`;
+  return archiveFileName({ name: entry.name, version, arch: entry.arch });
 }
 
 function unknownPackages(names: readonly string[]): string[] {
@@ -206,16 +230,17 @@ function notUpgraded(host: PackageHost, touched: readonly PackageEntry[]): numbe
 function reinstall(host: PackageHost, names: readonly string[], history: HistoryContext): AptResult {
   const chosen = packageRecords(host).filter((record) => record.state === 'installed' && names.includes(record.entry.name));
   const lines = [...PREAMBLE, `0 upgraded, 0 newly installed, ${chosen.length} reinstalled, 0 to remove and ${notUpgraded(host, [])} not upgraded.`];
-  for (const { entry, version } of chosen) {
-    restoreProgramFiles(host, entry);
-    lines.push(
-      `Preparing to unpack .../${debFileName(entry, version)} ...`,
-      `Unpacking ${entry.name} (${version}) over (${version}) ...`,
-      `Setting up ${entry.name} (${version}) ...`,
-    );
-  }
-  writeHistory(host, history, { reinstall: chosen.map(({ entry, version }) => `${archName(entry)} (${version})`) });
-  return { output: lines.join('\n'), exitCode: 0 };
+  return throughDpkg(host, lines, () => {
+    for (const { entry, version } of chosen) {
+      restoreProgramFiles(host, entry);
+      lines.push(
+        `Preparing to unpack .../${debFileName(entry, version)} ...`,
+        `Unpacking ${entry.name} (${version}) over (${version}) ...`,
+        `Setting up ${entry.name} (${version}) ...`,
+      );
+    }
+    writeHistory(host, history, { reinstall: chosen.map(({ entry, version }) => `${archName(entry)} (${version})`) });
+  });
 }
 
 function install(host: PackageHost, names: readonly string[], history: HistoryContext, installsRecommended: boolean): AptResult {
@@ -236,20 +261,22 @@ function install(host: PackageHost, names: readonly string[], history: HistoryCo
     lines.push('The following NEW packages will be installed:', packageList(fresh));
   }
   lines.push(summary(fresh.length, 0, 0, notUpgraded(host, fresh)));
-  for (const [entry, version] of versions) {
-    lines.push(
-      `Selecting previously unselected package ${entry.name}.`,
-      `Preparing to unpack .../${debFileName(entry, version)} ...`,
-      `Unpacking ${entry.name} (${version}) ...`,
-    );
-  }
-  for (const [entry, version] of versions) {
-    installPackage(host, entry, version);
-    markAutomatic(host.vfs, entry.name, !names.includes(entry.name));
-    lines.push(`Setting up ${entry.name} (${version}) ...`);
-  }
-  if (fresh.length > 0) writeHistory(host, history, { install: [...versions].map(([entry, version]) => `${archName(entry)} (${version}${names.includes(entry.name) ? '' : ', automatic'})`) });
-  return { output: lines.join('\n'), exitCode: 0 };
+  if (fresh.length === 0) return { output: lines.join('\n'), exitCode: 0 };
+  return throughDpkg(host, lines, () => {
+    for (const [entry, version] of versions) {
+      lines.push(
+        `Selecting previously unselected package ${entry.name}.`,
+        `Preparing to unpack .../${debFileName(entry, version)} ...`,
+        `Unpacking ${entry.name} (${version}) ...`,
+      );
+    }
+    for (const [entry, version] of versions) {
+      installPackage(host, entry, version);
+      markAutomatic(host.vfs, entry.name, !names.includes(entry.name));
+      lines.push(`Setting up ${entry.name} (${version}) ...`);
+    }
+    writeHistory(host, history, { install: [...versions].map(([entry, version]) => `${archName(entry)} (${version}${names.includes(entry.name) ? '' : ', automatic'})`) });
+  });
 }
 
 interface HistoryContext {
@@ -291,19 +318,22 @@ function remove(host: PackageHost, names: readonly string[], purge: boolean, his
   if (held.length > 0 && flags.some((flag) => ASSUME_YES.has(flag)) && !flags.includes('--allow-change-held-packages')) {
     return { output: [...lines, HELD_REFUSAL].join('\n'), exitCode: 100 };
   }
-  for (const entry of leaving) {
-    const wasInstalled = packageStateOf(host, entry.name) === 'installed';
-    removePackage(host, entry, purge);
-    const version = versions.get(entry.name) ?? entry.version;
-    if (wasInstalled) lines.push(`Removing ${entry.name} (${version}) ...`);
-    if (purge) lines.push(`Purging configuration files for ${entry.name} (${version}) ...`);
-  }
-  const removed = leaving.map((entry) => `${archName(entry)} (${versions.get(entry.name) ?? entry.version})`);
-  if (removed.length > 0) writeHistory(host, history, purge ? { purge: removed } : { remove: removed });
-  return { output: lines.join('\n'), exitCode: 0 };
+  if (leaving.length === 0) return { output: lines.join('\n'), exitCode: 0 };
+  return throughDpkg(host, lines, () => {
+    for (const entry of leaving) {
+      const wasInstalled = packageStateOf(host, entry.name) === 'installed';
+      removePackage(host, entry, purge);
+      const version = versions.get(entry.name) ?? entry.version;
+      if (wasInstalled) lines.push(`Removing ${entry.name} (${version}) ...`);
+      if (purge) lines.push(`Purging configuration files for ${entry.name} (${version}) ...`);
+    }
+    const removed = leaving.map((entry) => `${archName(entry)} (${versions.get(entry.name) ?? entry.version})`);
+    writeHistory(host, history, purge ? { purge: removed } : { remove: removed });
+  });
 }
 
-const ROOT_ONLY = new Set(['install', 'remove', 'purge', 'autoremove', 'upgrade', 'dist-upgrade', 'full-upgrade', 'reinstall']);
+const ROOT_ONLY = new Set(['install', 'remove', 'purge', 'autoremove', 'upgrade', 'dist-upgrade', 'full-upgrade', 'reinstall', 'check', 'clean', 'autoclean', 'auto-clean', 'update']);
+const PACKAGE_WORK = /^(Selecting previously|Preparing to unpack|Unpacking|Setting up|Removing|Purging|E: |W: )/;
 
 function lockRefusal(): AptResult {
   return {
@@ -315,7 +345,42 @@ function lockRefusal(): AptResult {
   };
 }
 
+function quietLevel(args: readonly string[]): number {
+  return args.reduce((level, word) => {
+    if (/^-q+$/.test(word)) return level + word.length - 1;
+    if (/^-q=\d+$/.test(word)) return Number(word.slice(3));
+    return word === '--quiet' || word === '--silent' ? level + 1 : level;
+  }, 0);
+}
+
+function quietened(result: AptResult, level: number): AptResult {
+  if (level < 2) return result;
+  const lines = result.output.split('\n');
+  const from = lines.findIndex((line) => PACKAGE_WORK.test(line));
+  return { ...result, output: from < 0 ? '' : lines.slice(from).join('\n') };
+}
+
+function maintain(host: PackageHost, verb: string, simulate: boolean): AptResult | null {
+  switch (verb) {
+    case 'check': return { output: PREAMBLE.join('\n'), exitCode: 0 };
+    case 'clean':
+      if (!simulate) removeArchives(host);
+      return { output: '', exitCode: 0 };
+    case 'autoclean':
+    case 'auto-clean': {
+      const sources = sourcesOf(host);
+      const removed = removeObsoleteArchives(host, (name) => archiveVersions(name, sources).map((known) => known.version), simulate);
+      return { output: [...PREAMBLE, ...removed].join('\n'), exitCode: 0 };
+    }
+    default: return null;
+  }
+}
+
 function runApt(ctx: LinuxCommandContext, args: string[], command: string): AptResult {
+  return quietened(performApt(ctx, args, command), quietLevel(args));
+}
+
+function performApt(ctx: LinuxCommandContext, args: string[], command: string): AptResult {
   const operands = args.filter((a) => !a.startsWith('-'));
   const sub = operands[0] ?? '';
   if (ROOT_ONLY.has(sub) && ctx.executor.userMgr.currentUid !== 0 && !args.some((a) => SIMULATION_FLAGS.has(a))) {
@@ -324,6 +389,8 @@ function runApt(ctx: LinuxCommandContext, args: string[], command: string): AptR
   const names = operands.slice(1);
   const host = packageHostOf(ctx);
 
+  const maintained = maintain(host, sub, args.some((a) => SIMULATION_FLAGS.has(a)));
+  if (maintained !== null) return maintained;
   if (sub === 'update') return update(host, command);
   if (UPGRADE_VERBS.has(sub)) return upgrade(host, args, [command, ...args].join(' '), ctx.executor);
   if (command === 'apt' && sub === 'list') return list(host, args, aptColors(ctx));

@@ -40,7 +40,8 @@ import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { CRONTAB_BINARY, CRONTAB_GROUP, CRONTABS_DIRECTORY, NEW_CRONTAB_HELP } from './linux/cron/CronSpool';
 import { addStatOverride } from './linux/packages/StatOverrideDatabase';
 import { ORACLE_CREATED_DIRECTORY_MODE } from '@/database/oracle/storage/OracleFileModes';
-import { aptConfirmationPrompt } from './linux/packages/AptUpgrade';
+import { aptConfirmationPrompt, aptHostOf } from './linux/packages/AptUpgrade';
+import { provisionUpdateNotifierState } from './linux/packages/UpdateNotifierState';
 import { LinuxSambaService } from './linux/samba/LinuxSambaService';
 import { SAMBA_CONF_PATH, SAMBA_DEFAULT_CONF } from './linux/samba/SambaConfig';
 import { WireGuardDevice, WIREGUARD_DEFAULT_MTU } from '../wireguard/WireGuardDevice';
@@ -112,7 +113,7 @@ import { systemdColorsEnabled, systemdPalette } from './linux/systemd/SystemdCol
 import { journalctlHost } from './linux/journal/LinuxJournalctlHost';
 import { runJournalctl } from './linux/journal/JournalctlTool';
 import { cursorOf } from './linux/journal/JournalRecord';
-import { RSYSLOG_SEEDED_FILES, RSYSLOG_ROTATE_PATH, RSYSLOG_ROTATE_UBUNTU, RSYSLOG_PACKAGE_LOG_FILES, RSYSLOG_SPOOL_DIR } from './linux/syslog/RsyslogFiles';
+import { RSYSLOG_SEEDED_FILES, RSYSLOG_ROTATE_PATH, RSYSLOG_ROTATE_UBUNTU } from './linux/syslog/RsyslogFiles';
 import { NtpAgent, type NtpHost } from '../ntp/NtpAgent';
 import { sendDynamicUpdate } from '../dns/update/DynamicUpdateClient';
 import { LinuxChronyService, CHRONY_CONF_PATH } from './linux/time/LinuxChronyService';
@@ -246,7 +247,7 @@ const TNS_BOOT_BANNER = '(CONNECT_DATA=(SERVICE_NAME=ORCL))\r\n';
 import { DnsRcode } from '../dns/wire/DnsHeaderFlags';
 import type { DnsMessage } from '../dns/wire/DnsMessage';
 import { normalizeDnsName } from '../dns/wire/DnsName';
-import { buildLegacyResponseMessage, rrTypeName } from '../dns/compat/DnsWireCompat';
+import { buildLegacyResponseMessage, rrTypeFromName, rrTypeName } from '../dns/compat/DnsWireCompat';
 import { buildRecursiveResponse } from '../dns/resolver/RecursiveResponse';
 import { findOpt, makeOptRecord } from '../dns/wire/EdnsOptRecord';
 import type { DnsQueryOptions } from '../dns/compat/DnsWireCompat';
@@ -272,6 +273,7 @@ import {
   type ResolvedQueryOutcome,
   type UpstreamAnswer,
 } from './linux/net/ResolvedService';
+import { synthesizeAnswer, type HostAddress, type SynthesisHost } from './linux/net/ResolvedSynthesis';
 import { RRType } from '../dns/wire/RRType';
 import { DnsValidator, type DnssecStatus } from '../dns/dnssec/DnsValidator';
 import type { DsRecordData, ResourceRecord, ResourceRecordData } from '../dns/wire/ResourceRecord';
@@ -303,7 +305,7 @@ import {
   defaultLinuxFormatHelpers,
   type LinuxFormatHelpers,
 } from './linux/LinuxFormatHelpers';
-import { renderHelp, renderManPage } from './linux/commands/LinuxCommandHelp';
+import { commandManual, renderHelp } from './linux/commands/LinuxCommandHelp';
 import { splitRegistryStdin } from './linux/commands/registryStdin';
 import { evaluatePrivilegeRequirement, type PrivilegeRequirement } from './linux/iam/policy/CommandPrivilegePolicy';
 import { holdsCapability } from './linux/iam/capabilities/LinuxCapabilities';
@@ -1043,9 +1045,9 @@ export abstract class LinuxMachine extends EndHost
       return registered?.needsNetworkContext ? registered.readsStdin === true : null;
     };
     this.executor._registryPrivilegeHook = (cmd) => this.commands.get(cmd)?.privilege;
-    this.executor.manualPage = (name) => {
+    this.executor.registeredManual = (name) => {
       const command = this.commands.get(name);
-      return command?.help ? renderManPage(command) : null;
+      return command?.help ? commandManual(command) : null;
     };
     this.executor.registeredCommandNames = () => this.commands.list()
       .filter(c => this.commandIsInstalled(c)).map(c => c.name);
@@ -1260,8 +1262,6 @@ export abstract class LinuxMachine extends EndHost
         const denial = evaluatePrivilegeRequirement(cmd.privilege, argv[0], args, actor);
         if (denial) { restore(); return Promise.resolve(denial); }
       }
-      const accountFiles = this.executor.accountFilesRefusal(argv[0], args);
-      if (accountFiles !== null) { restore(); return Promise.resolve(accountFiles); }
       const optionRefusal = refuseUnknownGnuOption(argv[0], args);
       if (optionRefusal) { restore(); return Promise.resolve(asStderrResult(optionRefusal)); }
       const ctx = this.buildCommandContext(outputPiped, argv[0]);
@@ -1586,13 +1586,13 @@ export abstract class LinuxMachine extends EndHost
   }
 
   getLlmnrAgent(): LlmnrAgent {
-    if (!this._llmnrAgent) this._llmnrAgent = new LlmnrAgent(this);
+    if (!this._llmnrAgent) this._llmnrAgent = new LlmnrAgent(this, (source) => this.getResolvedService().linkLocalEnabled('llmnr', ['yes'], this.linkTowards(source)));
     return this._llmnrAgent;
   }
 
   getMdnsAgent(): MdnsAgent {
     if (!this._mdnsAgent) {
-      this._mdnsAgent = new MdnsAgent(this);
+      this._mdnsAgent = new MdnsAgent(this, (source) => this.getResolvedService().linkLocalEnabled('mdns', ['yes'], this.linkTowards(source)));
       this.loadDnssdServices();
     }
     return this._mdnsAgent;
@@ -1650,14 +1650,63 @@ export abstract class LinuxMachine extends EndHost
    */
   syncLinkLocalResponders(): void {
     const svc = this.getResolvedService();
-    // `resolve` autorise à interroger sans répondre : seul `yes` fait
-    // tenir le port. Le répondeur est unique pour l'hôte alors que le
-    // réglage est par lien : la granularité par lien du *répondeur*
-    // n'est donc pas modélisée, celle de la *résolution* l'est.
-    const llmnr = this.getLlmnrAgent();
-    const mdns = this.getMdnsAgent();
-    if (svc.linkLocalEnabled('llmnr', ['yes'])) llmnr.start(); else llmnr.stop();
-    if (svc.linkLocalEnabled('mdns', ['yes'])) mdns.start(); else mdns.stop();
+    const { llmnr, mdns } = svc.getGlobal();
+    if (llmnr === 'no') this.getLlmnrAgent().stop();
+    else if (svc.holdsLinkLocalPort('llmnr')) this.getLlmnrAgent().start();
+    if (mdns === 'no') this.getMdnsAgent().stop();
+    else if (svc.holdsLinkLocalPort('mdns')) this.getMdnsAgent().start();
+  }
+
+  private readonly synthesisHost: SynthesisHost = {
+    hostname: () => this.getHostname(),
+    addresses: () => this.synthesisAddresses(),
+    gateways: () => {
+      const gateway = this.getDefaultGateway();
+      const link = this.defaultRouteLink();
+      return gateway === null || link === null ? [] : [{ address: gateway.toString(), link }];
+    },
+    outbounds: () => {
+      const link = this.defaultRouteLink();
+      return this.synthesisAddresses().filter((own) => own.link === link && !own.address.includes(':'));
+    },
+  };
+
+  private defaultRouteLink(): string | null {
+    return this.getRoutingTable().find((route) => route.type === 'default')?.iface ?? null;
+  }
+
+  private synthesisAddresses(): HostAddress[] {
+    const links = this.nonLoopbackLinks();
+    const global = links.flatMap((link) => {
+      const port = this.ports.get(link)!;
+      const ipv4 = port.getIPAddress();
+      return [
+        ...(ipv4 ? [{ address: ipv4.toString(), link }] : []),
+        ...port.getIPv6Addresses().filter((entry) => !entry.address.isLinkLocal()).map((entry) => ({ address: entry.address.toString(), link })),
+      ];
+    });
+    const local = links.flatMap((link) => this.ports.get(link)!.getIPv6Addresses()
+      .filter((entry) => entry.address.isLinkLocal()).map((entry) => ({ address: entry.address.toString(), link })));
+    return [...global, ...local];
+  }
+
+  private isMulticastRelevant(link: string): boolean {
+    const port = this.ports.get(link);
+    return port !== undefined && port.getIsUp() && (port.isConnected() || port.isCarrierless())
+      && (port.getIPAddress() !== null || port.getIPv6Addresses().length > 0);
+  }
+
+  private linkTowards(source: string): string | null {
+    return this.nonLoopbackLinks().find((link) => {
+      const port = this.ports.get(link)!;
+      const own = port.getIPAddress();
+      const mask = port.getSubnetMask();
+      return !source.includes(':') && own !== null && mask !== null && new IPAddress(source).isInSameSubnet(own, mask);
+    }) ?? null;
+  }
+
+  private nonLoopbackLinks(): string[] {
+    return [...this.ports.keys()].filter((name) => name !== 'lo');
   }
 
   private _resolvedService: ResolvedService | null = null;
@@ -1761,8 +1810,12 @@ export abstract class LinuxMachine extends EndHost
         },
         validate: (records) => this.validateDnssec(records),
         hasTrustAnchors: () => this.dnssecAnchors.length > 0,
-        resolveLlmnr: (name) => this.getLlmnrAgent().resolve(name),
+        resolveLlmnr: (name, qtype) => this.getLlmnrAgent().lookup(name, qtype),
         resolveMdns: (name) => this.getMdnsAgent().resolve(name),
+        queryMdns: (name, qtype) => this.getMdnsAgent().query(name, qtype),
+        interfaces: () => this.nonLoopbackLinks(),
+        relevantInterfaces: () => this.nonLoopbackLinks().filter((link) => this.isMulticastRelevant(link)),
+        synthesize: (name, qtype) => synthesizeAnswer(name, rrTypeFromName(qtype) ?? RRType.A, this.synthesisHost),
       });
       this.loadResolvedConfig();
     }
@@ -2021,19 +2074,6 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.runAsUserSync('root', () => this.executor.executeChild(command));
   }
 
-  private runAnacronService(): void {
-    const manager = this.executor.serviceMgr;
-    const pid = manager.status('anacron')?.mainPid;
-    if (pid === undefined) return;
-    const ran = this.executor.withProcessIdentity(pid, () => this.executor.runNonInteractive(
-      () => this.asRoot('. /etc/default/anacron; exec /usr/sbin/anacron -d -q $ANACRON_ARGS'),
-    ));
-    this.executor.processMgr.exit(pid, ran.status);
-    manager.noteMainExited('anacron', { code: ran.status });
-    if (ran.status === 0) manager.deactivateAfterExit('anacron');
-    else manager.markFailed('anacron', 'exit-code');
-  }
-
   private runDaemonProgram(argv: readonly string[], uid: number, gid: number, parentPid: number): { pid: number; exitCode: number; output: string } {
     const um = this.executor.userMgr;
     const prev = { user: um.currentUser, uid: um.currentUid, gid: um.currentGid, cwd: this.executor.getCwd() };
@@ -2244,24 +2284,11 @@ export abstract class LinuxMachine extends EndHost
   private rsyslogTimers: ClockTimers | null = null;
   private rsyslogSignalTrap: (() => void) | null = null;
 
-  private configureRsyslogPackage(vfs: typeof this.executor.vfs): void {
+  private configureRsyslogPackage(): void {
     const accounts = this.executor.userMgr;
     this.executor.handleAdduser(['--system', '--group', '--no-create-home', '--quiet', 'syslog']);
     if (!accounts.getUserGroups('syslog').some((group) => group.name === 'adm')) this.executor.handleAdduser(['syslog', 'adm']);
-    const syslog = accounts.getUser('syslog');
-    const syslogGroup = accounts.getGroup('syslog');
-    const adm = accounts.getGroup('adm');
-    if (syslog === undefined || syslogGroup === undefined || adm === undefined) return;
-    if (!vfs.exists(RSYSLOG_SPOOL_DIR)) vfs.mkdirp(RSYSLOG_SPOOL_DIR, 0o700, syslog.uid, adm.gid);
-    vfs.chmod(RSYSLOG_SPOOL_DIR, 0o700);
-    vfs.chown(RSYSLOG_SPOOL_DIR, syslog.uid, adm.gid);
-    vfs.chown('/var/log', 0, syslogGroup.gid);
-    vfs.chmod('/var/log', 0o775);
-    for (const path of RSYSLOG_PACKAGE_LOG_FILES) {
-      if (!vfs.exists(path)) continue;
-      vfs.chmod(path, 0o640);
-      vfs.chown(path, syslog.uid, adm.gid);
-    }
+    this.executor.execute('systemd-tmpfiles --create 00rsyslog.conf');
   }
 
   private configureCronPackage(vfs: typeof this.executor.vfs): void {
@@ -2297,7 +2324,7 @@ export abstract class LinuxMachine extends EndHost
       vfs.writeFile(RSYSLOG_ROTATE_PATH, RSYSLOG_ROTATE_UBUNTU, 0, 0, 0o022, true);
       vfs.chmod(RSYSLOG_ROTATE_PATH, 0o755);
     }
-    this.executor.duringImageBuild(() => this.configureRsyslogPackage(vfs));
+    this.executor.duringImageBuild(() => this.configureRsyslogPackage());
     for (const module of RSYSLOG_BINARY_MODULES) {
       const path = `${RSYSLOG_MODULE_DIRECTORY}/${module}.so`;
       if (!vfs.exists(path)) vfs.writeFile(path, '', 0, 0, 0o022, true);
@@ -3049,9 +3076,7 @@ export abstract class LinuxMachine extends EndHost
     this.getSshServerContext();
     const vfs = this.executor.vfs;
     const id = this.executor.identity;
-    if (!vfs.exists('/etc/motd')) {
-      vfs.writeFile('/etc/motd', `${id.welcomeBanner()}\n`, 0, 0, 0o022);
-    }
+    provisionUpdateNotifierState(aptHostOf(this.executor));
     if (!vfs.exists('/etc/issue')) {
       vfs.writeFile('/etc/issue', id.toIssue(), 0, 0, 0o022);
     }
@@ -3062,6 +3087,8 @@ export abstract class LinuxMachine extends EndHost
 
   private wireNetworkConfigLifecycle(): void {
     this.executor.serviceMgr.onLifecycle((event, name) => {
+      if (event === 'start' && name === 'systemd-tmpfiles-setup') this.sessionTable.relistInUtmp();
+      if (event === 'start' && name === 'systemd-user-sessions') this.ensureLocalConsoleSession();
       if (event !== 'start' && event !== 'restart' && event !== 'reload') return;
       if (name === 'systemd-journald' && event !== 'restart') {
         this.executor.logMgr.reloadJournaldConfig(this.executor.processMgr.pidof('systemd-journald')[0] ?? 0);
@@ -3133,7 +3160,7 @@ export abstract class LinuxMachine extends EndHost
    * un pid que ni `ps` ni `systemctl status ssh` ne connaissaient.
    */
   sshdPid(): number {
-    return this.executor.processMgr.list({ comm: 'sshd' })[0]?.pid ?? LinuxMachine.SSHD_PID;
+    return this.executor.serviceMgr.status('ssh')?.mainPid ?? this.executor.processMgr.list({ comm: 'sshd' })[0]?.pid ?? LinuxMachine.SSHD_PID;
   }
 
   private sshDaemonPort(): SshDaemonPort {
@@ -3319,8 +3346,6 @@ export abstract class LinuxMachine extends EndHost
     const bus = this.getBus();
     const isTelnet = (p: { deviceId?: string; name?: string }) =>
       p.deviceId === this.id && (p.name === 'telnet' || p.name === 'telnetd');
-    const isAnacron = (p: { name: string; deviceId: string }): boolean => p.name === 'anacron' && p.deviceId === this.id;
-    for (const topic of ['linux.service.started', 'linux.service.restarted'] as const) bus.subscribeWhere(topic, isAnacron, () => this.runAnacronService());
     bus.subscribeWhere('linux.service.started', isTelnet, () => this.attachTelnetTcpListeners());
     bus.subscribeWhere('linux.service.restarted', isTelnet, () => this.attachTelnetTcpListeners());
     bus.subscribeWhere('linux.service.stopped', isTelnet, () => this.detachTelnetTcpListeners());
@@ -4184,6 +4209,11 @@ export abstract class LinuxMachine extends EndHost
   declareResolverLink(iface: string, declaration: ResolverLinkDeclaration): void {
     this.declaredResolverLinks.set(iface, declaration);
     this.syncResolvedLink(iface);
+  }
+
+  revertResolverLink(iface: string): void {
+    this.getResolvedService().revertLink(iface);
+    if (this.declaredResolverLinks.has(iface) || this.dhcpResolverEntries.has(iface) || this.dhcpv6ResolverEntries.has(iface)) this.syncResolvedLink(iface);
   }
 
   private syncResolvedLink(iface: string): void {
@@ -5491,9 +5521,9 @@ export abstract class LinuxMachine extends EndHost
             return optionRefusal.output;
           }
           const audited = <T,>(start: () => T): T => this.executor.asAuditedProgram([firstCmd, ...cmdArgs], start);
-          if (cmd.runWithStatus) return settle(() => audited(() => cmd.runWithStatus!(this.buildCommandContext(), cmdArgs)));
-          if (cmd.runWithStatusSync) return settle(async () => audited(() => cmd.runWithStatusSync!(this.buildCommandContext(), cmdArgs)));
-          return settle(async () => ({ output: await audited(() => cmd.run(this.buildCommandContext(), cmdArgs)), exitCode: 0 }));
+          if (cmd.runWithStatus) return settle(() => audited(() => cmd.runWithStatus!(this.buildCommandContext(false, firstCmd), cmdArgs)));
+          if (cmd.runWithStatusSync) return settle(async () => audited(() => cmd.runWithStatusSync!(this.buildCommandContext(false, firstCmd), cmdArgs)));
+          return settle(async () => ({ output: await audited(() => cmd.run(this.buildCommandContext(false, firstCmd), cmdArgs)), exitCode: 0 }));
         },
       );
     }
@@ -5938,6 +5968,7 @@ export abstract class LinuxMachine extends EndHost
       getResolvedService: () => this.getResolvedService(),
       publishResolvedState: () => this.publishResolvedState(),
       declareResolverLink: (iface, declaration) => this.declareResolverLink(iface, declaration),
+      revertResolverLink: (iface) => this.revertResolverLink(iface),
       syncLinkLocalResponders: () => this.syncLinkLocalResponders(),
       getMdnsAgent: () => this.getMdnsAgent(),
       getLldpNeighbors: (iface?: string) => this.getLldpNeighbors(iface),
@@ -7008,12 +7039,17 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.rmDryRun(expanded, answers);
   }
 
-  asksGroupPassword(group: string, asRoot: boolean): boolean {
-    return this.executor.asksGroupPassword(group, asRoot);
-  }
-
   sshAddOnTerminal(args: readonly string[]): ReturnType<LinuxCommandExecutor['sshAddOnTerminal']> {
     return this.executor.sshAddOnTerminal(args);
+  }
+
+  newgrpNeedsPassword(args: readonly string[]): boolean { return this.executor.newgrpNeedsPassword(args); }
+
+  openVipw(...call: Parameters<LinuxCommandExecutor['openVipw']>): ReturnType<LinuxCommandExecutor['openVipw']> { return this.executor.openVipw(...call); }
+  closeVipw(...call: Parameters<LinuxCommandExecutor['closeVipw']>): ReturnType<LinuxCommandExecutor['closeVipw']> { return this.executor.closeVipw(...call); }
+
+  shadowToolOnTerminal(...call: Parameters<LinuxCommandExecutor['shadowToolOnTerminal']>): ReturnType<LinuxCommandExecutor['shadowToolOnTerminal']> {
+    return this.executor.shadowToolOnTerminal(...call);
   }
 
   beginOtpEnrolment(args: readonly string[]): GoogleAuthenticatorEnrolment {

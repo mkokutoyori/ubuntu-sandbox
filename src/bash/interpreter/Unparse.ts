@@ -9,8 +9,8 @@ import { variableBody } from '@/bash/runtime/Expansion';
 type Connector = ';' | '\n' | '&' | '&&' | '||' | '|';
 
 type PrintNode =
-  | { readonly kind: 'connection'; readonly first: PrintNode; readonly connector: Connector; readonly second: PrintNode | null; readonly invert: boolean }
-  | { readonly kind: 'command'; readonly command: Command; readonly invert: boolean };
+  | { readonly kind: 'connection'; readonly first: PrintNode; readonly connector: Connector; readonly second: PrintNode | null; readonly invert: boolean; readonly timed?: Pipeline['timed'] }
+  | { readonly kind: 'command'; readonly command: Command; readonly invert: boolean; readonly timed?: Pipeline['timed'] };
 
 const INDENTATION_AMOUNT = 4;
 
@@ -26,10 +26,12 @@ function commandNode(command: Command): PrintNode {
   return { kind: 'command', command, invert: false };
 }
 
+const EMPTY_COMMAND: Command = { type: 'SimpleCommand', assignments: [], words: [], redirections: [] };
+
 function pipelineNode(pipeline: Pipeline): PrintNode {
-  const [head, ...tail] = pipeline.commands;
+  const [head = EMPTY_COMMAND, ...tail] = pipeline.commands;
   const node = tail.reduce<PrintNode>((left, command) => connection(left, '|', commandNode(command)), commandNode(head));
-  return pipeline.negated ? { ...node, invert: true } : node;
+  return { ...node, invert: pipeline.negated === true, ...(pipeline.timed === undefined ? {} : { timed: pipeline.timed }) };
 }
 
 function andOrNode(entry: AndOrList): PrintNode {
@@ -234,6 +236,7 @@ class CommandPrinter {
     if (node === null) return;
     if (this.skipThisIndent > 0) this.skipThisIndent--;
     else this.indent(this.indentation);
+    if (node.timed !== undefined) this.write(node.timed === 'posix' ? 'time -p ' : 'time ');
     if (node.invert) this.write('! ');
     if (node.kind === 'connection') {
       this.connection(node);

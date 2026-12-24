@@ -77,12 +77,16 @@ function writeStatus(host: PackageStateHost, records: readonly DpkgRecord[]): vo
   host.vfs.writeFile(DPKG_STATUS_PATH, renderStatus(records), 0, 0, 0o022);
 }
 
+export function imagePackageRecords(host: PackageStateHost): DpkgRecord[] {
+  return PACKAGE_DB
+    .filter((entry) => shippedByImage(host, entry))
+    .map((entry) => ({ entry, want: 'install', state: 'installed', version: entry.version, conffiles: [] }));
+}
+
 export function packageRecords(host: PackageStateHost): DpkgRecord[] {
   const text = host.vfs.readFile(DPKG_STATUS_PATH);
   if (text == null) {
-    const seeded = PACKAGE_DB
-      .filter((entry) => shippedByImage(host, entry))
-      .map((entry): DpkgRecord => ({ entry, want: 'install', state: 'installed', version: entry.version, conffiles: writePackageInfo(host, entry) }));
+    const seeded = imagePackageRecords(host).map((record) => ({ ...record, conffiles: writePackageInfo(host, record.entry) }));
     writeStatus(host, seeded);
     return seeded;
   }
