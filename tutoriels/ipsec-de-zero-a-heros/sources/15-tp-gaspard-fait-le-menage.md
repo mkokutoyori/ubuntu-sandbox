@@ -1,6 +1,6 @@
 ## TP : Gaspard fait le ménage
 
-Trois moulins, trois marques, trois tunnels. Vous avez de quoi être fier. Avant d'aller chercher Yannick à l'hôtel, un TP pour vérifier que tout cela tient dans vos mains, et pas seulement dans ce livre.
+Quatre moulins, quatre passerelles de quatre familles, quatre tunnels. Vous avez de quoi être fier. Avant d'aller chercher Yannick à l'hôtel, un TP pour vérifier que tout cela tient dans vos mains, et pas seulement dans ce livre.
 
 ### Première mission : ouvrir le silo
 
@@ -40,7 +40,7 @@ Et Kermaric n'atteint plus Ancelin :
 
 {{step:ch15-panne-ancelin}}
 
-**Votre mission :** deux pannes, deux causes différentes. Pour chacune, notez **avant de réparer** : le symptôme, la commande qui désigne le coupable, la cause. Puis réparez, et terminez par une ronde : chaque moulin doit joindre les deux autres, silo compris.
+**Votre mission :** deux pannes, deux causes différentes. Pour chacune, notez **avant de réparer** : le symptôme, la commande qui désigne le coupable, la cause. Puis réparez, et terminez par une ronde : Tréval, Kermaric et Ancelin doivent se joindre deux à deux, silo compris.
 
 ::: info
 **Indice 1.** Pour Ancelin – Tréval : lisez les compteurs des **deux** côtés, et cherchez celui qui n'avance pas.
@@ -82,7 +82,7 @@ La phase 1 est là, la phase 2 aussi. Ancelin **envoie** : `Outpacket` a monté.
 
 {{step:ch15-indice-fgt}}
 
-`rx` a monté, `tx` non : Tréval **reçoit** et ne répond pas. Et la table de routage le confirme par une absence : `10.20`, `10.21`… et pas de `10.30`. La route numéro 11 a disparu. Les réponses vers Ancelin suivaient donc la route par défaut, vers Internet, où personne ne les attendait.
+`rx` a monté, `tx` non : Tréval **reçoit** et ne répond pas. Et la table de routage le confirme par une absence : `10.20`, `10.21`, `10.40`… et pas de `10.30`. La route numéro 11 a disparu. Les réponses vers Ancelin suivaient donc la route par défaut, vers Internet, où personne ne les attendait.
 
 - **Symptôme** : tunnel monté, trafic à sens unique.
 - **Commande** : `get router info routing-table static`.

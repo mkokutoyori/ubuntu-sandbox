@@ -595,6 +595,7 @@ export interface FortiCommitDevice {
   applySyslogCollector(settings: SyslogCollectorSettings): string | void;
   applySyslogFilter(settings: SyslogFilterSettings): string | void;
   applyLogSettings(patch: LogSettingsPatch): void;
+  silenceLogEvents(subtypes: readonly string[]): void;
   applyPolicyCaptureSize(megabytes: number): void;
   applyLogRolling(policy: LogRollingPolicy): void;
   applyPasswordExpiry(policy: PasswordExpiryPolicy): void;

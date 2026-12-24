@@ -35,7 +35,7 @@ import { certificateListing } from './CharonCertificates';
 import { CharonKernel, type ChildEndpoints, type InstalledPolicies, type SourceRouting } from './CharonKernel';
 import { loadedCharonPlugins } from './CharonPlugins';
 import { AddressPool } from './CharonPools';
-import { TrafficSelector } from './TrafficSelector';
+import { SelectorList, TrafficSelector, pairsBetween } from './TrafficSelector';
 import {
   CHARON_WORKER_THREADS, beforeStrokeListens, dbg0, dbg1, legacySyslogRecords, strokeReply, type CharonLine,
 } from './CharonLog';
@@ -156,6 +156,7 @@ interface IkeSa {
   readonly dnsServers: readonly IPAddress[];
   readonly children: ChildSa[];
   cancelRenewal: () => void;
+  childInAuthentication: boolean;
 }
 
 interface IkeSpis {
@@ -223,6 +224,19 @@ function randomBelow(bound: number): number {
 
 function hex(value: number, width: number): string {
   return (value >>> 0).toString(16).padStart(width, '0');
+}
+
+function listed(subnets: string | undefined): string {
+  return subnets === undefined ? 'dynamic' : subnets.split(',').map(subnet => subnet.trim()).join(' ');
+}
+
+function engineSelectors(local: SelectorList | null, remote: SelectorList | null, version: 1 | 2): SATrafficSelector {
+  const anywhere = SelectorList.of([TrafficSelector.ofSide('', '')]);
+  const [first, ...others] = pairsBetween(local ?? anywhere, remote ?? anywhere).map((pair): SATrafficSelector => ({
+    srcAddress: pair.local.network.toString(), srcWildcard: pair.local.wildcard(),
+    dstAddress: pair.remote.network.toString(), dstWildcard: pair.remote.wildcard(), protocol: 0, srcPort: 0, dstPort: 0,
+  }));
+  return version === 1 ? first : { ...first, furtherPairs: others };
 }
 
 function spiText(spi: string | undefined): string {
@@ -451,8 +465,8 @@ export class Charon {
     const peer = this.peerAddressOf(conn);
     if (peer === null) return 'installing trap failed, remote address unknown';
     const localHost = this.localHostOf(conn, peer) ?? new IPAddress(ANY_PEER);
-    const local = this.configuredLocal(conn) ?? TrafficSelector.host(localHost);
-    const remote = this.configuredRemote(conn) ?? TrafficSelector.host(peer);
+    const local = this.configuredLocal(conn) ?? SelectorList.host(localHost);
+    const remote = this.configuredRemote(conn) ?? SelectorList.host(peer);
     const endpoints: ChildEndpoints = {
       local, remote, localHost, peer, mode: modeOf(conn), reqid: this.kernel.reqids.acquire(local, remote),
     };
@@ -755,7 +769,8 @@ export class Charon {
     });
     lines.push(...configured);
     if (!this.adoptChild(engine, ikeSa, lines)) {
-      lines.push(this.childRefusal(engine, ikeSa.version, peer.toString()));
+      ikeSa.childInAuthentication = false;
+      lines.push(...this.childRefusal(engine, ikeSa.version, peer.toString()));
       return fail();
     }
     lines.push(strokeReply(`connection '${name}' established successfully`));
@@ -778,8 +793,7 @@ export class Charon {
       return { lines, established: false };
     }
     if (!this.adoptChild(engine, ike, lines)) {
-      lines.push(this.childRefusal(engine, ike.version, peer));
-      if (ike.version === 2) lines.push(dbg1('IKE', 'failed to establish CHILD_SA, keeping IKE_SA'));
+      lines.push(...this.childRefusal(engine, ike.version, peer));
       return { lines: [...lines, failed], established: false };
     }
     const live = engine.getIPSecSAs(peer);
@@ -800,6 +814,7 @@ export class Charon {
     const sa: IkeSa = {
       ...facts, name: this.headOf(conn).name, resolved, version,
       establishedAt: nowMs, renewal: null, spis, children: [], cancelRenewal: () => {},
+      childInAuthentication: version === 2,
     };
     this.sas.push(sa);
     this.scheduleRenewal(sa, lines);
@@ -894,24 +909,25 @@ export class Charon {
   }
 
   private childConfigOf(ike: IkeSa, sa: IPSec_SA): ResolvedConn {
-    const local = TrafficSelector.localOf(sa.trafficSelectors);
-    const remote = TrafficSelector.remoteOf(sa.trafficSelectors);
-    const fits = (resolved: ResolvedConn): boolean => (this.configuredLocal(resolved.conn)?.covers(local) ?? true)
-      && (this.configuredRemote(resolved.conn)?.covers(remote) ?? true);
+    const local = SelectorList.localOf(sa.trafficSelectors);
+    const remote = SelectorList.remoteOf(sa.trafficSelectors);
+    const fits = (resolved: ResolvedConn): boolean => (this.configuredLocal(resolved.conn)?.meets(local) ?? true)
+      && (this.configuredRemote(resolved.conn)?.meets(remote) ?? true);
     if (fits(ike.resolved)) return ike.resolved;
     return this.resolvedConnections().find(resolved => sharesPeerConfig(resolved.conn, ike.resolved.conn) && fits(resolved)) ?? ike.resolved;
   }
 
   private installChild(engine: IPSecEngine, ike: IkeSa, sa: IPSec_SA): ChildSa {
     const resolved = this.childConfigOf(ike, sa);
-    const proposal = this.selectedEsp(resolved, sa);
+    const proposal = this.selectedEsp(resolved, sa, ike.childInAuthentication);
+    ike.childInAuthentication = false;
     const entry: CryptoMapEntry = { ...this.entryOf(engine, resolved), peers: [ike.key] };
     const { conn } = resolved;
-    const configuredLocal = this.configuredLocal(conn) ?? TrafficSelector.host(ike.virtualIp ?? ike.localHost);
+    const configuredLocal = this.configuredLocal(conn) ?? SelectorList.host(ike.virtualIp ?? ike.localHost);
     const configuredRemote = ike.lease === null
-      ? this.configuredRemote(conn) ?? TrafficSelector.host(ike.peer) : TrafficSelector.host(ike.lease.address);
-    const local = configuredLocal.narrowedTo(TrafficSelector.localOf(sa.trafficSelectors));
-    const remote = configuredRemote.narrowedTo(TrafficSelector.remoteOf(sa.trafficSelectors));
+      ? this.configuredRemote(conn) ?? SelectorList.host(ike.peer) : SelectorList.host(ike.lease.address);
+    const local = configuredLocal.narrowedTo(SelectorList.localOf(sa.trafficSelectors));
+    const remote = configuredRemote.narrowedTo(SelectorList.remoteOf(sa.trafficSelectors));
     const endpoints: ChildEndpoints = {
       local, remote, localHost: ike.localHost, peer: ike.peer, mode: sa.mode === 'Transport' ? 'transport' : 'tunnel',
       reqid: this.kernel.reqids.acquire(local, remote),
@@ -950,15 +966,16 @@ export class Charon {
       return;
     }
     const retry = REKEY_RETRY_SECONDS - randomBelow(REKEY_RETRY_JITTER);
-    this.publish(thread, [this.childRefusal(engine, ike.version, peer), dbg1('IKE', 'failed to establish CHILD_SA, keeping IKE_SA'),
+    this.publish(thread, [...this.childRefusal(engine, ike.version, peer),
       dbg1('IKE', `CHILD_SA rekeying failed, trying again in ${retry} seconds`)]);
     this.later(retry * 1000, () => this.rekeyChild(ike, old));
   }
 
-  private childRefusal(engine: IPSecEngine, version: 1 | 2, peer: string): CharonLine {
+  private childRefusal(engine: IPSecEngine, version: 1 | 2, peer: string): CharonLine[] {
     const mismatched = engine.ikeFailureReason(peer) === 'TS_UNACCEPTABLE';
-    if (version === 1) return dbg1('IKE', `received ${mismatched ? 'INVALID_ID_INFORMATION' : 'NO_PROPOSAL_CHOSEN'} error notify`);
-    return dbg1('IKE', `received ${mismatched ? 'TS_UNACCEPTABLE' : 'NO_PROPOSAL_CHOSEN'} notify, no CHILD_SA built`);
+    if (version === 1) return [dbg1('IKE', `received ${mismatched ? 'INVALID_ID_INFORMATION' : 'NO_PROPOSAL_CHOSEN'} error notify`)];
+    return [dbg1('IKE', `received ${mismatched ? 'TS_UNACCEPTABLE' : 'NO_PROPOSAL_CHOSEN'} notify, no CHILD_SA built`),
+      dbg1('IKE', 'failed to establish CHILD_SA, keeping IKE_SA')];
   }
 
   private adoptNewChildren(engine: IPSecEngine, ike: IkeSa, thread: number, byUs: boolean): void {
@@ -1219,8 +1236,9 @@ export class Charon {
     const ike = this.saOf(message);
     const offered = this.offeredSelectors.get(spiText(message.header.initiatorSpi));
     if (ike === undefined) return;
-    const local = offered === undefined ? 'dynamic' : TrafficSelector.remoteOf(offered);
-    const remote = offered === undefined ? 'dynamic' : TrafficSelector.localOf(offered);
+    ike.childInAuthentication = false;
+    const local = offered === undefined ? 'dynamic' : SelectorList.remoteOf(offered);
+    const remote = offered === undefined ? 'dynamic' : SelectorList.localOf(offered);
     const mismatched = reason === 'TS_UNACCEPTABLE';
     if (ike.version === 1) {
       this.publish(this.nextWorkerThread(), [dbg1('IKE', mismatched ? `no matching CHILD_SA config found for ${remote} === ${local}`
@@ -1529,11 +1547,8 @@ export class Charon {
     const local = this.configuredLocal(conn);
     const remote = this.configuredRemote(conn);
     const assigned = exchange === null ? null : this.halfOpen.get(exchange.peer.toString())?.lease ?? null;
-    entry.trafficSelectors = remote === null && peer === null && assigned === null && local === null ? undefined : {
-      srcAddress: local?.network.toString() ?? ANY_PEER, srcWildcard: local?.wildcard() ?? '255.255.255.255',
-      dstAddress: remote?.network.toString() ?? ANY_PEER, dstWildcard: remote?.wildcard() ?? '255.255.255.255',
-      protocol: 0, srcPort: 0, dstPort: 0,
-    };
+    entry.trafficSelectors = remote === null && peer === null && assigned === null && local === null ? undefined
+      : engineSelectors(local, remote, resolved.version);
     return entry;
   }
 
@@ -1552,20 +1567,18 @@ export class Charon {
     };
   }
 
-  private configuredLocal(conn: IpsecConn): TrafficSelector | null {
-    const declared = conn.settings.get('leftsubnet');
-    return declared === undefined ? null : TrafficSelector.parse(declared.split(',')[0]);
+  private configuredLocal(conn: IpsecConn): SelectorList | null {
+    return SelectorList.parse(conn.settings.get('leftsubnet') ?? '');
   }
 
-  private configuredRemote(conn: IpsecConn): TrafficSelector | null {
-    const declared = conn.settings.get('rightsubnet');
-    return declared === undefined ? null : TrafficSelector.parse(declared.split(',')[0]);
+  private configuredRemote(conn: IpsecConn): SelectorList | null {
+    return SelectorList.parse(conn.settings.get('rightsubnet') ?? '');
   }
 
   private sourceRouting(): SourceRouting {
     return {
       sourceFor: ({ local }) => this.host.localAddresses().find(address => local.contains(address)) ?? null,
-      addRoute: ({ remote, peer }, source) => {
+      addRoute: (remote, peer, source) => {
         const nextHop = this.host.egressFor(peer)?.nextHopIP;
         if (nextHop !== undefined) this.host.addRoute(ROUTING_TABLE, remote.network, remote.mask, nextHop, source);
       },
@@ -1704,10 +1717,10 @@ export class Charon {
     return match ?? resolved.ike[0];
   }
 
-  private selectedEsp(resolved: ResolvedConn, sa: IPSec_SA): SelectedProposal {
+  private selectedEsp(resolved: ResolvedConn, sa: IPSec_SA, withoutKeyExchange: boolean): SelectedProposal {
     const match = resolved.esp.find(proposal =>
-      sameIpsecTransforms(sa.transforms, [proposal.encryption.esp, proposal.integrity.esp]));
-    return match ?? resolved.esp[0];
+      sameIpsecTransforms(sa.transforms, [proposal.encryption.esp, proposal.integrity.esp])) ?? resolved.esp[0];
+    return withoutKeyExchange ? { ...match, group: null } : match;
   }
 
   private installDns(server: IPAddress): string {
@@ -1795,7 +1808,7 @@ export class Charon {
     lines.push(...authLines('left'), ...authLines('right'));
     for (const { name, settings } of this.connections().filter(candidate => this.headOf(candidate) === conn)) {
       const mode = (settings.get('type') ?? 'tunnel').toUpperCase();
-      lines.push(`${pad12(name)}:   child:  ${settings.get('leftsubnet') ?? 'dynamic'} === ${settings.get('rightsubnet') ?? 'dynamic'} ${mode}`
+      lines.push(`${pad12(name)}:   child:  ${listed(settings.get('leftsubnet'))} === ${listed(settings.get('rightsubnet'))} ${mode}`
         + `${dpd ? `, dpdaction=${settings.get('dpdaction') ?? 'none'}` : ''}`);
     }
     return lines;

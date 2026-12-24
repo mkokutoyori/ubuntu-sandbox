@@ -9,15 +9,15 @@ import {
   ANY_ADDRESS, ANY_SELECTOR, NO_LIMITS,
   type XfrmCarrier, type XfrmDirection, type XfrmMode, type XfrmPolicy, type XfrmSealed, type XfrmState, type XfrmStateFlag,
 } from '../xfrm/XfrmTypes';
-import { TrafficSelector, xfrmSelectorOf } from './TrafficSelector';
+import { pairsBetween, xfrmSelectorOf, type SelectorList, type TrafficSelector } from './TrafficSelector';
 
 const PRIORITY_BASE = 200000;
 const PREFIX_BIT_WEIGHT = 512;
 const REPLAY_WINDOW = 32;
 
 export interface ChildEndpoints {
-  readonly local: TrafficSelector;
-  readonly remote: TrafficSelector;
+  readonly local: SelectorList;
+  readonly remote: SelectorList;
   readonly localHost: IPAddress;
   readonly peer: IPAddress;
   readonly mode: XfrmMode;
@@ -36,13 +36,13 @@ export interface ChildLifetime {
 }
 
 export interface SourceRouting {
-  addRoute(endpoints: ChildEndpoints, source: IPAddress): void;
+  addRoute(remote: TrafficSelector, peer: IPAddress, source: IPAddress): void;
   removeRoute(remote: TrafficSelector): void;
   sourceFor(endpoints: ChildEndpoints): IPAddress | null;
 }
 
-function priorityOf(endpoints: ChildEndpoints, trap: boolean): number {
-  return 2 * PRIORITY_BASE - (endpoints.local.prefix + endpoints.remote.prefix) * PREFIX_BIT_WEIGHT - (trap ? 0 : 1);
+function priorityOf(local: TrafficSelector, remote: TrafficSelector, trap: boolean): number {
+  return 2 * PRIORITY_BASE - (local.prefix + remote.prefix) * PREFIX_BIT_WEIGHT - (trap ? 0 : 1);
 }
 
 export class ReqidAllocator {
@@ -50,7 +50,7 @@ export class ReqidAllocator {
   private readonly released: number[] = [];
   private readonly entries = new Map<string, { readonly reqid: number; references: number }>();
 
-  acquire(local: TrafficSelector, remote: TrafficSelector): number {
+  acquire(local: SelectorList, remote: SelectorList): number {
     const key = `${local}|${remote}`;
     let entry = this.entries.get(key);
     if (entry === undefined) {
@@ -104,7 +104,7 @@ export class CharonKernel {
     const installed: InstalledPolicies = { endpoints, trap, spiOut };
     const key = this.keyOf(endpoints);
     const mapped = this.mappings.get(key) ?? [];
-    const position = mapped.findIndex(other => priorityOf(other.endpoints, other.trap) >= priorityOf(endpoints, trap));
+    const position = mapped.findIndex(other => other.trap || !trap);
     mapped.splice(position === -1 ? mapped.length : position, 0, installed);
     this.mappings.set(key, mapped);
     if (mapped[0] === installed) this.program(installed);
@@ -124,15 +124,20 @@ export class CharonKernel {
     }
     this.mappings.delete(key);
     const { local, remote, mode } = installed.endpoints;
-    for (const direction of this.directions(mode)) {
-      const selector = direction === 'out' ? xfrmSelectorOf(local, remote) : xfrmSelectorOf(remote, local);
-      const policy = this.xfrm.findPolicy(direction, selector);
-      if (policy !== undefined) this.xfrm.deletePolicy(policy);
+    for (const pair of pairsBetween(local, remote)) {
+      for (const direction of this.directions(mode)) {
+        const selector = direction === 'out' ? xfrmSelectorOf(pair.local, pair.remote) : xfrmSelectorOf(pair.remote, pair.local);
+        const policy = this.xfrm.findPolicy(direction, selector);
+        if (policy !== undefined) this.xfrm.deletePolicy(policy);
+      }
     }
     if (mode !== 'tunnel') return;
-    this.routing.removeRoute(remote);
-    const heir = [...this.mappings.values()].map(others => others[0]).find(other => other.endpoints.remote.toString() === remote.toString());
-    if (heir !== undefined) this.routeFor(heir.endpoints);
+    for (const selector of remote.selectors) {
+      this.routing.removeRoute(selector);
+      const heir = [...this.mappings.values()].map(others => others[0]).find(({ endpoints }) =>
+        endpoints.remote.selectors.some(other => other.toString() === selector.toString()));
+      if (heir !== undefined) this.routeFor(selector, heir.endpoints);
+    }
   }
 
   installStates(
@@ -144,9 +149,10 @@ export class CharonKernel {
       destination: direction === 'in' ? endpoints.localHost : endpoints.peer,
       spi: (direction === 'in' ? sa.spiIn : sa.spiOut) >>> 0,
       mode: endpoints.mode, reqid: endpoints.reqid, replayWindow: direction === 'in' ? REPLAY_WINDOW : 0, flags,
-      algorithms: algorithmsOfKeys(sa.cryptoKeys),
+      algorithms: algorithmsOfKeys(direction === 'in' ? sa.inboundKeys : sa.cryptoKeys),
       selector: endpoints.mode === 'tunnel' ? { ...ANY_SELECTOR, specified: false }
-        : direction === 'in' ? xfrmSelectorOf(endpoints.remote, endpoints.local) : xfrmSelectorOf(endpoints.local, endpoints.remote),
+        : direction === 'in' ? xfrmSelectorOf(endpoints.remote.first, endpoints.local.first)
+          : xfrmSelectorOf(endpoints.local.first, endpoints.remote.first),
       encapsulation: sa.natT
         ? { sourcePort: UDP_PORT_IKE_NAT_T, destinationPort: engine.peerPortOf(sa.peerIP) ?? UDP_PORT_IKE_NAT_T, originalAddress: ANY_ADDRESS } : null,
       limits: { ...NO_LIMITS, softAddSeconds: lifetime.rekeySeconds, hardAddSeconds: lifetime.lifeSeconds },
@@ -171,14 +177,21 @@ export class CharonKernel {
   }
 
   private program(installed: InstalledPolicies): void {
-    const { local, remote, localHost, peer, mode, reqid } = installed.endpoints;
+    const { local, remote, mode } = installed.endpoints;
+    for (const pair of pairsBetween(local, remote)) this.programPair(installed, pair.local, pair.remote);
+    if (mode !== 'tunnel') return;
+    for (const selector of remote.selectors) this.routeFor(selector, installed.endpoints);
+  }
+
+  private programPair(installed: InstalledPolicies, local: TrafficSelector, remote: TrafficSelector): void {
+    const { localHost, peer, mode, reqid } = installed.endpoints;
     const tunnelled = mode === 'tunnel';
     for (const direction of this.directions(mode)) {
       const outbound = direction === 'out';
       const policy: Omit<XfrmPolicy, 'index'> = {
         direction, socket: false, selectorFamily: 'inet', action: 'allow', flags: { localOk: false, icmp: false }, limits: NO_LIMITS,
         selector: outbound ? xfrmSelectorOf(local, remote) : xfrmSelectorOf(remote, local),
-        priority: priorityOf(installed.endpoints, installed.trap),
+        priority: priorityOf(local, remote, installed.trap),
         templates: [{
           source: !tunnelled ? ANY_ADDRESS : outbound ? localHost : peer,
           destination: !tunnelled ? ANY_ADDRESS : outbound ? peer : localHost,
@@ -187,13 +200,11 @@ export class CharonKernel {
       };
       this.xfrm.addPolicy(policy, true);
     }
-    if (!tunnelled) return;
-    this.routing.removeRoute(remote);
-    this.routeFor(installed.endpoints);
   }
 
-  private routeFor(endpoints: ChildEndpoints): void {
+  private routeFor(remote: TrafficSelector, endpoints: ChildEndpoints): void {
+    this.routing.removeRoute(remote);
     const source = this.routing.sourceFor(endpoints);
-    if (source !== null) this.routing.addRoute(endpoints, source);
+    if (source !== null) this.routing.addRoute(remote, endpoints.peer, source);
   }
 }

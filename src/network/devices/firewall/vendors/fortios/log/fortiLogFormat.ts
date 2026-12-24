@@ -100,6 +100,7 @@ function quoted(name: string, value: string): string {
 
 const UNQUOTED_LOG_FIELDS: readonly string[] = Object.freeze([
   'date', 'time', 'eventtime', 'srcip', 'srcport', 'dstip', 'dstport', 'proto',
+  'remip', 'locip', 'assignip', 'tunnelip',
   'policyid', 'sessionid', 'sentbyte', 'rcvdbyte', 'sentpkt', 'rcvdpkt',
   'duration', 'transip', 'tranip', 'tranport', 'transport', 'cfgtid',
 ]);

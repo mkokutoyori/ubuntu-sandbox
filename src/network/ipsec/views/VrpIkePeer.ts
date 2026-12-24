@@ -95,6 +95,7 @@ function programIkev2(engine: IPSecEngine, peer: VrpKeyringPeer): string {
     proposal.encryption = [ikev2Cipher(policy.encryption)];
     proposal.integrity = [hashNameOf(policy.hash) ?? policy.hash];
     proposal.dhGroup = [policy.group];
+    proposal.prf = policy.prf === undefined ? undefined : [policy.prf];
   }
   if (peer.onlyVersion === 2) {
     const profile = engine.getOrCreateIKEv2Profile(profileName);

@@ -129,7 +129,7 @@ export function renderVrpIkeProposals(proposals: readonly IkeProposalView[]): st
       `  Encryption algorithm       : ${ikeCipherLabel(proposal.encryption)}`,
       `  DH group                   : ${dhLabel(proposal.group)}`,
       `  SA duration                : ${proposal.lifetime}`,
-      `  PRF                        : PRF-HMAC-${hashLabel(proposal.hash)}`,
+      `  PRF                        : PRF-HMAC-${hashLabel(proposal.prf ?? proposal.hash)}`,
       PROPOSAL_RULE,
     );
   }

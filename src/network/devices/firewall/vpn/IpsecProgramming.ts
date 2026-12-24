@@ -33,7 +33,7 @@ function wildcardOf(mask: string): string {
   return octets.map(value => 255 - value).join('.');
 }
 
-function selectorsOf(phase2: Phase2Tunnel | undefined): SATrafficSelector | undefined {
+export function selectorsOf(phase2: Phase2Tunnel | undefined): SATrafficSelector | undefined {
   if (!phase2) return undefined;
   if (phase2.sourceSubnet.length === 0 || phase2.destinationSubnet.length === 0) {
     return undefined;
