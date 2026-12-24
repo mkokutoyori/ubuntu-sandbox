@@ -81,7 +81,7 @@ describe('flock holds a lock for as long as its description is open', () => {
   it('refuses a second taker, then waits for the first one to end', async () => {
     await run('flock /tmp/l sleep 20 &');
     expect(await run('flock -n /tmp/l echo no; echo $?')).toBe('1');
-    expect(await run('cat /proc/locks')).toMatch(/^1: FLOCK {2}ADVISORY {2}WRITE \d+ 08:00:\d+ 0 EOF$/);
+    expect(await run('cat /proc/locks')).toMatch(/^1: FLOCK {2}ADVISORY {2}WRITE \d+ 08:01:\d+ 0 EOF$/);
     const before = Number(await run('date +%s'));
     expect(await run('flock /tmp/l echo mine')).toContain('mine');
     expect(Number(await run('date +%s')) - before).toBeGreaterThanOrEqual(19);
