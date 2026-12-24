@@ -383,6 +383,9 @@ function renderZone(name: ZoneElement, zone: string | undefined): string {
   return name === 'TZR' ? zone : '';
 }
 
+export const withFractionDigits = (model: string, digits: number): string =>
+  model.replace(/(X?)FF(?![1-9])/gi, (_, radix: string) => (digits > 0 ? `${radix}FF${digits}` : ''));
+
 export function renderDateFormat(d: Date, format: string, subject: DateFormatSubject = 'timestamp', value: DateValueDetail = {}): string {
   let fill = true;
   let rendered = '';
@@ -401,6 +404,17 @@ export function renderDateFormat(d: Date, format: string, subject: DateFormatSub
     }
   }
   return rendered;
+}
+
+const CALENDAR_NAME_ELEMENTS: ReadonlySet<string> = new Set(['MONTH', 'MON', 'DAY', 'DY']);
+
+export function dateColumnWidth(sample: Date, format: string, language: string | undefined, bytesPerCharacter: number): number {
+  const names = languageNames(language);
+  const nameBytes = tokenizeDateFormat(format, 'date').reduce((total, token) => {
+    const spec = token.kind === 'element' && CALENDAR_NAME_ELEMENTS.has(token.name) ? ELEMENTS.get(token.name) : undefined;
+    return spec?.kind === 'text' ? total + spec.render(sample, true, 'upper', names).length * (bytesPerCharacter - 1) : total;
+  }, 0);
+  return renderDateFormat(sample, format, 'date', { language }).length + nameBytes;
 }
 
 export function dateFormatLength(format: string, bytesPerCharacter: number, subject: DateFormatSubject = 'timestamp'): number {

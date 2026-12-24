@@ -28,7 +28,7 @@ class MviewRefresh implements IPackageRoutine {
     const owner = second ? first : ctx.session.currentSchema;
     const name = second ?? first;
     svc.refresh(owner, name, /^'?C/i.test((args[1] ?? '').trim()));
-    return 'PL/SQL procedure successfully completed.';
+    return null;
   }
 }
 

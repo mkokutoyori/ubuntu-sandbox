@@ -8,7 +8,7 @@ export interface SavedExtendedAttributes {
   readonly capabilities?: { readonly permitted: string; readonly inheritable: string; readonly effective: boolean };
 }
 
-export type SavedInode = readonly [path: string, number: number, mtime: number, ctime: number];
+export type SavedInode = readonly [path: string, number: number, mtime?: number, ctime?: number];
 
 type FactoryTimes = ReadonlyMap<INode, { readonly mtime: number; readonly ctime: number }>;
 
@@ -68,19 +68,14 @@ export function restoreHardLinks(vfs: VirtualFileSystem, groups: readonly (reado
   }
 }
 
-export function captureInodeTable(
-  vfs: VirtualFileSystem, pristine: VirtualFileSystem, installedAt: number, kept: (path: string) => boolean,
-): SavedInode[] {
+export function captureInodeTable(vfs: VirtualFileSystem, installedAt: number, kept: (path: string) => boolean): SavedInode[] {
   const table: SavedInode[] = [];
   for (const path of vfs.find('/', {})) {
     if (path === '/' || !kept(path)) continue;
     const inode = vfs.resolveInode(path, false);
     if (inode === null) continue;
-    const shipped = pristine.resolveInode(path, false);
-    const untouched = shipped !== null && shipped.id === inode.id
-      && (inode.mtime === installedAt || inode.mtime === shipped.mtime)
-      && (inode.ctime === installedAt || inode.ctime === shipped.ctime);
-    if (!untouched) table.push([path, inode.id, inode.mtime, inode.ctime]);
+    const asInstalled = inode.mtime === installedAt && inode.ctime === installedAt;
+    table.push(asInstalled ? [path, inode.id] : [path, inode.id, inode.mtime, inode.ctime]);
   }
   return table;
 }
@@ -94,10 +89,10 @@ export function factoryTimesOf(vfs: VirtualFileSystem): FactoryTimes {
   return times;
 }
 
-export function restoreInodeTable(vfs: VirtualFileSystem, factory: FactoryTimes, table: readonly SavedInode[]): void {
+export function restoreInodeTable(vfs: VirtualFileSystem, factory: FactoryTimes, table: readonly SavedInode[], installedAt: number): void {
   for (const [inode, { mtime, ctime }] of factory) Object.assign(inode, { mtime, ctime });
   const numbers = new Map<INode, number>();
-  for (const [path, number, mtime, ctime] of table) {
+  for (const [path, number, mtime = installedAt, ctime = installedAt] of table) {
     const inode = vfs.resolveInode(path, false);
     if (inode === null) continue;
     Object.assign(inode, { mtime, ctime });

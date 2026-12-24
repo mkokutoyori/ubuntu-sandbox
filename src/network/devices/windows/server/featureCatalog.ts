@@ -121,7 +121,7 @@ export const WINDOWS_FEATURE_CATALOG: readonly WindowsFeatureDef[] = [
     name: 'UpdateServices', displayName: 'Windows Server Update Services',
     featureType: 'Role',
     services: ['WsusService'], psModule: 'UpdateServices',
-    images: { WsusService: 'C:\\Program Files\\Update Services\\Services\\WsusService.exe' },
+    images: { WsusService: '"C:\\Program Files\\Update Services\\Services\\WsusService.exe"' },
   },
   {
     name: 'RSAT-AD-PowerShell', displayName: 'Active Directory module for Windows PowerShell',

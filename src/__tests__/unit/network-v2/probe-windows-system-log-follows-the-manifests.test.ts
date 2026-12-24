@@ -18,6 +18,7 @@
  * (the 7034 case fails on the double space of the manifest).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
+import { installServiceImages } from '../../support/serviceImages';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
 
@@ -29,7 +30,7 @@ const system = (id: number): Promise<string> =>
 const pidOf = async (service: string): Promise<number> => Number(/PID\s*:\s*(\d+)/.exec(await pc.executeCommand(`sc queryex ${service}`))?.[1] ?? -1);
 
 beforeEach(async () => {
-  pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
+  pc = installServiceImages(new WindowsPC('windows-pc', 'PC1', 0, 0), 'C:\\Services\\Svc1.exe');
   pc.setCurrentUser('Administrator');
   const shell = PowerShellSubShell.create(pc).subShell;
   ps = async (line) => (await shell.processLine(line)).output.join('\n').trim();

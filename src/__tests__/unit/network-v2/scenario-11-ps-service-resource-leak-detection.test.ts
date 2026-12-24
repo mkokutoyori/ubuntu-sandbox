@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { installServiceImages } from '../../support/serviceImages';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
 import { resetCounters } from '@/network/core/types';
@@ -12,7 +13,7 @@ beforeEach(() => {
 });
 
 function createPC(name = 'WIN-PC1'): WindowsPC {
-  const pc = new WindowsPC('windows-pc', name);
+  const pc = installServiceImages(new WindowsPC('windows-pc', name), 'C:\\Services\\ServiceNominal.exe', 'C:\\Services\\ServiceFuite.exe');
   pc.setCurrentUser('Administrator');
   return pc;
 }

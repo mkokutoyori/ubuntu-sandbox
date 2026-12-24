@@ -140,7 +140,7 @@ const ROUTINES: readonly IPackageRoutine[] = [
       const lower = port(a[1]);
       const upper = port(a[2]);
       const reserved = guarded(() => (acls.hasHostEntry(text(a[0]), lower, upper) ? undefined : acls.generatedName()));
-      if (reserved !== undefined && !principalExists(ctx, ace.principal)) throw failure(ORACLE_ERRORS.ORA_46215, 'SYS', reserved);
+      if (reserved !== undefined && !principalExists(ctx, ace.principal)) throw failure(ORACLE_ERRORS.ORA_46215, reserved);
       const principal = requirePrincipal(ctx, ace.principal);
       guarded(() => acls.appendHostAce(text(a[0]), port(a[1]), port(a[2]), [{ principal, privileges: ace.privileges, granted: ace.granted, start: null, end: null }], reserved));
       return null;

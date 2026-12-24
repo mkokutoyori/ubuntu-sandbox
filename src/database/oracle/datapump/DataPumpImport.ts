@@ -311,7 +311,7 @@ export class DataPumpImport {
 
   private loadRows(schema: string, name: string, meta: TableMeta, rows: StorageRow[]): void {
     const router = new PartitionAdmin(this.db.storage, () => null);
-    for (const row of rows) router.routeInsert(meta, schema, name, row);
+    for (const row of rows) router.routeInsert(meta, row);
     this.db.storage.insertRows(schema, name, rows);
   }
 

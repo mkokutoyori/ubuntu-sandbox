@@ -20,8 +20,6 @@ export const SQLPLUS_OPTIONS: ReadonlyArray<readonly [name: string, shortest: nu
 
 export const sqlplusOptionNamed = (word: string): string => SQLPLUS_OPTIONS.find(([name, shortest]) => word.length >= shortest && name.startsWith(word))?.[0] ?? word;
 
-export const SHOW_OPTIONS_NOT_ANSWERED: ReadonlySet<string> = new Set(['EDITION', 'LNO', 'PNO']);
-
 export const SHOW_ERRORS_USAGE: readonly string[] = [
   'Usage: SHOW ERRORS [{ FUNCTION | PROCEDURE | PACKAGE |',
   '       PACKAGE BODY | TRIGGER | VIEW | TYPE | TYPE BODY |',

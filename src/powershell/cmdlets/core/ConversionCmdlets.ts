@@ -8,7 +8,7 @@
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
-import { cultureText, psValueToString } from '@/powershell/runtime/PSExpansion';
+import { psValueToString, toCultureString } from '@/powershell/runtime/PSExpansion';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntimeError';
 import { parseDateTime } from '@/powershell/runtime/dotnetDateTime';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
@@ -112,7 +112,7 @@ function announcesType(ctx: CmdletContext): boolean {
   return switchedOn(ctx, 'includetypeinformation');
 }
 
-const csvCell = (value: PSValue): string => (value === null || value === undefined ? '' : `"${cultureText(value).replace(/"/g, '""')}"`);
+const csvCell = (value: PSValue): string => (value === null || value === undefined ? '' : `"${toCultureString(value).replace(/"/g, '""')}"`);
 
 function serializeCsv(arr: PSValue[], delim: string, typed: boolean): string[] {
   if (arr.length === 0) return [];

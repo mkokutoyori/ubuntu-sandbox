@@ -110,6 +110,10 @@ function parseOracleBaseType(typeName: string, precision?: number, scale?: numbe
   switch (upper) {
     case 'NUMBER':
       return oracleNumber(precision, scale);
+    case 'NUMERIC':
+    case 'DECIMAL':
+    case 'DEC':
+      return oracleNumber(precision, scale ?? 0);
     case 'VARCHAR2':
       return oracleVarchar2(precision ?? 4000);
     case 'NVARCHAR2':
@@ -149,7 +153,11 @@ function parseOracleBaseType(typeName: string, precision?: number, scale?: numbe
     case 'INTEGER':
     case 'INT':
     case 'SMALLINT':
-      return oracleNumber(38, 0);
+      return oracleNumber(undefined, 0);
+    case 'DOUBLE PRECISION':
+      return { name: 'FLOAT', baseType: 'FLOAT', precision: 126, nullable: true };
+    case 'REAL':
+      return { name: 'FLOAT', baseType: 'FLOAT', precision: 63, nullable: true };
     case 'FLOAT':
       return { name: 'FLOAT', baseType: 'FLOAT', precision: precision ?? 126, nullable: true };
     case 'LONG':

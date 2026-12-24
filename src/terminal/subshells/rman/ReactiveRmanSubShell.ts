@@ -1,11 +1,13 @@
 import { oracleInstanceKey } from '@/terminal/commands/database';
 import { localInstanceNamedBy } from '@/database/oracle/client/LocalInstance';
 import { ChannelSessions } from './core/channelSessions';
+import { writtenName } from '@/database/oracle/naming/QuotedNames';
 import type { ClientProcess, HostCapableDevice } from '@/network/equipment/HostCapabilities';
 import type { ReadFailure } from './core/commandFileTranscript';
 import { INCLUDE_COMMAND, fileLines, scriptTranscript } from './core/scriptTranscript';
 import { rmanNumbersMessages, rmanUsesNoCatalog } from './RmanCommandLine';
 import { ORACLE_ERRORS, oracleErrorCode } from '@/database/oracle/OracleConfig';
+import { clientCharacterSetIn } from '@/database/oracle/nls/ClientCharacterSet';
 import { clientNlsOf, type EnvironmentLookup } from '@/database/oracle/nls/ClientNls';
 import { errorLines } from './commands/RecoveryCatalogCommands';
 import { rmanClientLogonError, rmanCommandLineConnection, rmanCommandLineLogonFailure } from './RmanClientNls';
@@ -212,7 +214,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       .withConfig(DeviceConfigRegistry.get(targetId))
       .withClientNls(clientNls)
       .withBequeathLogonError(bequeathLogonError);
-    const retargetable = new RetargetableRmanContext(device, ctx, undefined, launch.user);
+    const retargetable = new RetargetableRmanContext(device, ctx, undefined, launch.user, clientCharacterSetIn(clientNls));
     const session = new RmanSession(builder.build(), retargetable);
     const banner  = session.getBanner();
     if (refusedConnection !== null) banner.push(...rmanCommandLineLogonFailure(refusedConnection, refusal.error));
@@ -380,7 +382,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       this._recordTyped(line.trimEnd().endsWith(';') ? '' : '\n');
     }
     const processed = this._processLine(line);
-    const result = { ...processed, output: this._resyncAnnounced(processed.output) };
+    const result = { ...processed, output: this._resyncAnnounced(processed.output).map(writtenName) };
     if (!connected && !this._readsCommandFile && this._isConnected()) this._session.recordPrompt?.(1);
     if (recorded && !this.continuing() && this._pendingDeletion === null && !result.exit) {
       this._recordTyped();
@@ -589,7 +591,8 @@ export class ReactiveRmanSubShell implements ISubShell {
     this._includeJustClosed = true;
   }
 
-  private _printed(lines: readonly string[]): void {
+  private _printed(printed: readonly string[]): void {
+    const lines = printed.map(writtenName);
     if (lines.length > 0) this._recordTyped();
     this._spool.record(lines);
     this._session.recordPrinted?.(lines);

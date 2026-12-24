@@ -4,7 +4,7 @@ import type { BackupPiece, BackupSet } from '../catalog/types';
 import type { ArchivedLogRecord, IRmanOracleContext } from '../integration/IRmanOracleContext';
 import { tablespaceNamesOf } from '../commands/ListBackupCommand';
 import { selectArchivedLogs } from './archivedLogRange';
-import { completedWindowOf, MAINTENANCE_FILTERS, onTape, outsideQuotes } from './backupChoice';
+import { completedWindowOf, MAINTENANCE_FILTERS, onTape, outsideQuotes, TABLESPACE_NAME } from './backupChoice';
 import { completedWithin } from './completedTime';
 import { copiesInListingOrder, NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY } from './datafileCopyListing';
 import { chosenDatafileCopies } from './datafileCopySpecification';
@@ -13,9 +13,8 @@ import { RMAN_ERRORS, rmanMessage } from './RmanMessages';
 import { unknownTargetLines } from './unknownTarget';
 
 const QUOTED = `(?:'[^']*'|"[^"]*")`;
-const NAME = '[A-Za-z_][\\w$#]*';
 const ITEMS = `(?:\\d+|${QUOTED})(?:\\s*,\\s*(?:\\d+|${QUOTED}))*`;
-const COPY_SCOPE = `OF (?:DATABASE|DATAFILE \\d+(?:\\s*,\\s*\\d+)*|TABLESPACE ${NAME}(?:\\s*,\\s*${NAME})*|CONTROLFILE|SPFILE)`;
+const COPY_SCOPE = `OF (?:DATABASE|DATAFILE \\d+(?:\\s*,\\s*\\d+)*|TABLESPACE ${TABLESPACE_NAME}(?:\\s*,\\s*${TABLESPACE_NAME})*|CONTROLFILE|SPFILE)`;
 
 export const COPY_TARGET = `COPY(?: ${COPY_SCOPE})?${MAINTENANCE_FILTERS}|DATAFILECOPY (?:ALL|(?:LIKE|TAG) ${QUOTED}|${ITEMS})(?: DEVICE TYPE (?:DISK|SBT))?|CONTROLFILECOPY (?:TAG ${QUOTED}|${ITEMS})(?: DEVICE TYPE (?:DISK|SBT))?`;
 

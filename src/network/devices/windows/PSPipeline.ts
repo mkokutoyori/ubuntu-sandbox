@@ -24,9 +24,10 @@ import { appendComputerName, remotingView, showsComputerName } from './RemotingV
 import { processView } from './ProcessView';
 import { isHashtable } from '@/powershell/runtime/PSHashtable';
 import { JOB_TYPE } from '@/powershell/providers/JobTable';
-import { cultureText, psValueToString, registeredDisplay } from '@/powershell/runtime/PSExpansion';
+import { psValueToString, registeredDisplay, toCultureString } from '@/powershell/runtime/PSExpansion';
 import { eventDefaultView } from './eventlog/EventViews';
 import { formatDouble } from '@/powershell/runtime/dotnetNumber';
+import { PSEnumValue } from '@/powershell/runtime/semantics/PSEnum';
 import { PSNumber } from '@/powershell/runtime/semantics/PSNumber';
 import { formatTimeSpan, isTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
 
@@ -685,7 +686,7 @@ export function formatTable(objects: PSObject[], args: string): string {
   const cells = objects.map(obj => columns.map(col => cellValue(obj, col)));
   const numeric = columns.map((_, index) => {
     const raws = cells.map(row => row[index].raw).filter(raw => raw !== null && raw !== undefined && raw !== '');
-    return raws.length > 0 && raws.every(raw => typeof raw === 'number' || raw instanceof PSNumber || raw instanceof Date);
+    return raws.length > 0 && raws.every(raw => typeof raw === 'number' || (raw instanceof PSNumber && !(raw instanceof PSEnumValue)) || raw instanceof Date);
   });
   const tableColumns: Array<TableColumn<number>> = columns.map((col, index) => ({
     header: col,
@@ -774,7 +775,7 @@ function genericView(objects: PSObject[]): string {
 
 const DICTIONARY_COLUMNS: ReadonlyArray<TableColumn<readonly [string, unknown]>> = [
   { header: 'Name', width: 30, value: ([name]) => name },
-  { header: 'Value', value: ([, value]) => cultureText(value as never) },
+  { header: 'Value', value: ([, value]) => toCultureString(value as PSValue) },
 ];
 
 function dictionaryView(objects: PSObject[]): string | null {

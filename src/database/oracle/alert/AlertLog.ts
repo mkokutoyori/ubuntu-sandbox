@@ -1,3 +1,4 @@
+import { writtenName } from '../naming/QuotedNames';
 import { hostOffsetLabel, hostWallDate, type OracleHostClock } from '../time/OracleHostClock';
 import { ORACLE_CONFIG } from '../OracleConfig';
 
@@ -51,7 +52,8 @@ export class AlertLog {
 
   constructor(private readonly clock: () => OracleHostClock) {}
 
-  append(text: string): string {
+  append(message: string): string {
+    const text = writtenName(message);
     const clock = this.clock();
     const atMs = clock.nowMs();
     const previous = this.recorded[this.recorded.length - 1];

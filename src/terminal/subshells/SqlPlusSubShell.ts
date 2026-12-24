@@ -12,7 +12,7 @@ import type { ISubShell, SubShellResult } from './ISubShell';
 import type { SQLPlusSession, SQLPlusResult } from '@/database/oracle/commands/SQLPlusSession';
 import { yieldToEventLoop } from '@/events/CooperativeYield';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
-import { createSQLPlusSession, initOracleFilesystem, isSilentSqlPlus, parseSqlPlusInvocation, type SqlPlusRun, type SqlPlusSessionOptions } from '@/terminal/commands/database';
+import { createSQLPlusSession, initOracleFilesystem, isSilentSqlPlus, parseSqlPlusInvocation, withSplitLogon, type SqlPlusRun, type SqlPlusSessionOptions } from '@/terminal/commands/database';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '@/database/oracle/OracleConfig';
 import { clientNlsOf, type ClientNlsOutcome } from '@/database/oracle/nls/ClientNls';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
@@ -95,7 +95,7 @@ export class SqlPlusSubShell implements ISubShell {
   }
 
   get pendingLoginInput(): { readonly kind: 'password'; readonly promptText: string } | null {
-    if (this.dialog?.askingPassword() === true) return { kind: 'password', promptText: this.dialog.prompt() };
+    if (this.dialog?.askingPassword() === true) return { kind: 'password', promptText: this.session.shownText(this.dialog.prompt()) };
     return this.dialog === null ? this.session.pendingPasswordPrompt() : null;
   }
 
@@ -158,7 +158,7 @@ export class SqlPlusSubShell implements ISubShell {
       const { session } = createSQLPlusSession(deviceId, [], osCtx, launchOptions);
       return { subShell: new SqlPlusSubShell(session, '', paths), banner: [], loginOutput: [], startupOutput: startupFailure, exited: true, exitCode: SQLPLUS_STARTUP_FAILED };
     }
-    const args = restrictAt === -1 ? launchArgs : [...launchArgs.slice(0, restrictAt), ...launchArgs.slice(restrictAt + 2)];
+    const args = withSplitLogon(restrictAt === -1 ? launchArgs : [...launchArgs.slice(0, restrictAt), ...launchArgs.slice(restrictAt + 2)]);
     const options: SqlPlusSessionOptions = { ...launchOptions, restrictLevel };
     const isNoLogon = (arg: string): boolean => arg.toLowerCase() === '/nolog';
     const noLogon = args.some(isNoLogon);
@@ -190,7 +190,7 @@ export class SqlPlusSubShell implements ISubShell {
       return { subShell, banner, loginOutput: [], startupOutput: missing === null ? [] : [missing], exited: false };
     }
     const failed = loginOutput.some((line) => /^ERROR|ORA-\d/.test(line));
-    if (failed && keepFailure) return { subShell, banner, loginOutput: [...loginOutput, ORACLE_ERRORS.SP2_0751], startupOutput: [], exited: true, exitCode: SQLPLUS_LOGON_REFUSED };
+    if (failed && keepFailure) return { subShell, banner, loginOutput: [...loginOutput, session.shownText(ORACLE_ERRORS.SP2_0751)], startupOutput: [], exited: true, exitCode: SQLPLUS_LOGON_REFUSED };
     if (failed) {
       subShell.dialog = new SqlPlusLoginDialog(null);
       subShell.dialog.failed();
@@ -208,14 +208,14 @@ export class SqlPlusSubShell implements ISubShell {
   }
 
   private dialogPrompt(): string {
-    return this.clientLink?.options.silent === true || this.dialog === null ? '' : this.dialog.prompt();
+    return this.clientLink?.options.silent === true || this.dialog === null ? '' : this.session.shownText(this.dialog.prompt());
   }
 
   private refuseLogon(output: readonly string[]): SubShellResult {
     const exhausted = this.dialog!.failed();
     this.prompt = this.dialogPrompt();
     return {
-      output: [...output, ...(exhausted ? [ORACLE_ERRORS.SP2_0157] : [])],
+      output: [...output, ...(exhausted ? [this.session.shownText(ORACLE_ERRORS.SP2_0157)] : [])],
       exit: exhausted,
       ...(exhausted ? { exitCode: SQLPLUS_LOGON_EXHAUSTED } : {}),
       prompt: this.prompt,
@@ -227,9 +227,9 @@ export class SqlPlusSubShell implements ISubShell {
     const reply = dialog.accept(line);
     if (reply.kind === 'ask-password') {
       this.prompt = this.dialogPrompt();
-      return { output: [], exit: false, prompt: this.prompt, pendingInput: { kind: 'password', promptText: reply.promptText } };
+      return { output: [], exit: false, prompt: this.prompt, pendingInput: { kind: 'password', promptText: this.session.shownText(reply.promptText) } };
     }
-    if (reply.kind === 'invalid') return this.refuseLogon(INVALID_LOGON);
+    if (reply.kind === 'invalid') return this.refuseLogon(INVALID_LOGON.map((line) => this.session.shownText(line)));
     if (reply.kind === 'no-user') return this.refuseLogon(this.session.errorReport([ORACLE_ERRORS.ORA_01017]));
     const link = this.clientLink!;
     const attempt = createSQLPlusSession(link.deviceId, reply.args, link.osCtx, link.options);

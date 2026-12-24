@@ -222,7 +222,7 @@ class ExpressionTyper {
 
   typeOf(expr: Expression): ColumnDataType {
     const type = this.ruleType(expr);
-    if (!isCharacter(type) || expr.type === 'Literal' || expr.type === 'CastExpr' || !isConstant(expr) || this.formatsNumber(expr) || (expr.type === 'FunctionCall' && expr.name.toUpperCase().startsWith('JSON_'))) return type;
+    if (!isCharacter(type) || expr.type === 'Literal' || expr.type === 'CastExpr' || !isConstant(expr) || this.callsStoredFunction(expr) || this.formatsNumber(expr) || (expr.type === 'FunctionCall' && expr.name.toUpperCase().startsWith('JSON_'))) return type;
     const folded = this.scope.constantValue(expr);
     if (folded === undefined) return type;
     const bytes = folded.value === null || folded.value === undefined ? 0 : encoder.encode(String(folded.value)).length;
@@ -268,6 +268,10 @@ class ExpressionTyper {
       default:
         return varchar2(MAX_VARCHAR2_BYTES);
     }
+  }
+
+  private callsStoredFunction(expr: Expression): boolean {
+    return expr.type === 'FunctionCall' && this.scope.storedFunctionReturnType?.(expr.name) !== undefined;
   }
 
   private literalType(expr: LiteralExpr): ColumnDataType {

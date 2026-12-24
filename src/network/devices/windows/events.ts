@@ -44,6 +44,12 @@ export interface WindowsServiceStartTypeChangedPayload extends WindowsDeviceRef 
   current: string;
 }
 
+export interface WindowsServiceStartFailedPayload extends WindowsDeviceRef {
+  serviceName: string;
+  displayName: string;
+  reason: string;
+}
+
 export interface WindowsServiceCrashedPayload extends WindowsDeviceRef {
   serviceName: string;
   displayName: string;
@@ -230,6 +236,7 @@ export type WindowsDomainEvent =
   | { topic: 'windows.service.resumed'; payload: WindowsServiceEventPayload }
   | { topic: 'windows.service.started'; payload: WindowsServiceEventPayload }
   | { topic: 'windows.service.stopped'; payload: WindowsServiceEventPayload }
+  | { topic: 'windows.service.start-failed'; payload: WindowsServiceStartFailedPayload }
   | { topic: 'windows.service.crashed'; payload: WindowsServiceCrashedPayload }
   | { topic: 'windows.service.created'; payload: WindowsServiceCreatedPayload }
   | { topic: 'windows.service.account-changed'; payload: WindowsServiceAccountChangedPayload }

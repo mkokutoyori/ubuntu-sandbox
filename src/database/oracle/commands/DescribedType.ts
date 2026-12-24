@@ -11,7 +11,8 @@ const DISPLAYED: Readonly<Record<string, string>> = {
 
 export function typeRefText(ref: TypeRef): string {
   if (ref.anchored !== undefined) return `${ref.anchored.target}%${ref.anchored.kind}`;
-  const name = ref.args.length > 0 ? `${ref.name}(${ref.args.join(',')})` : ref.name;
+  const [head, ...rest] = ref.name.split(' ');
+  const name = ref.args.length > 0 ? [`${head}(${ref.args.join(',')})`, ...rest].join(' ') : ref.name;
   return ref.qualifier === undefined ? name : `${name} ${ref.qualifier}`;
 }
 

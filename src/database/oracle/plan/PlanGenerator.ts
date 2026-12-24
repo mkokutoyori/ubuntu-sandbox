@@ -40,6 +40,27 @@ interface PlannedIndex {
   readonly fullKeyEquality: boolean;
 }
 
+const DUAL_ROWS = 1;
+const DUAL_ROW_BYTES = 2;
+const ROW_BYTES = 100;
+
+function readsOnlyDual(select: SelectStatement): boolean {
+  const [table] = select.from ?? [];
+  return select.from?.length === 1 && !select.joins?.length && table.type === 'TableRef'
+    && table.name.toUpperCase() === 'DUAL' && (!table.schema || table.schema.toUpperCase() === 'SYS');
+}
+
+function readsDummyColumn(select: SelectStatement): boolean {
+  const mentions = (node: unknown): boolean => {
+    if (node === null || typeof node !== 'object') return false;
+    if (Array.isArray(node)) return node.some(mentions);
+    const { type, name } = node as { type?: string; name?: string };
+    if (type === 'Identifier' && name?.toUpperCase() === 'DUMMY') return true;
+    return Object.values(node).some(mentions);
+  };
+  return select.columns.some((item) => item.expr.type === 'Star') || mentions([select.columns, select.where, select.groupBy, select.having, select.orderBy]);
+}
+
 export class PlanGenerator {
   constructor(
     private readonly storage: OracleStorage,
@@ -49,6 +70,7 @@ export class PlanGenerator {
   /** Build an execution plan for the given statement. */
   generate(stmt: Statement, sqlId: string, sqlText: string, defaultSchema: string): ExecutionPlan {
     let id = 0;
+    const rowBytes = stmt.type === 'SelectStatement' && readsOnlyDual(stmt) ? DUAL_ROW_BYTES : ROW_BYTES;
     const nodes: PlanNode[] = [];
     const add = (
       parentId: number | null, depth: number, op: PlanOperation, options: string,
@@ -56,7 +78,7 @@ export class PlanGenerator {
       cardinality: number, cost: number,
       access: string | null = null, filter: string | null = null,
     ): PlanNode => {
-      const bytes = cardinality * 100;
+      const bytes = cardinality * rowBytes;
       const cpu = Math.max(1, Math.round(cost * 1000));
       const node = new PlanNode(
         id++, parentId, parentId === null ? 0 : 1, depth, op, options,
@@ -92,12 +114,16 @@ export class PlanGenerator {
                      add: (parentId: number | null, depth: number, op: PlanOperation, options: string,
                            owner: string | null, name: string | null, type: string | null,
                            cardinality: number, cost: number, access?: string | null, filter?: string | null) => PlanNode): void {
-    const onlyDual = !!s.from && s.from.length === 1 && !s.joins?.length && s.from[0].type === 'TableRef'
-      && s.from[0].name.toUpperCase() === 'DUAL' && (!s.from[0].schema || s.from[0].schema.toUpperCase() === 'SYS');
-    if (!s.from || s.from.length === 0 || onlyDual) {
+    const onlyDual = readsOnlyDual(s);
+    if (!s.from || s.from.length === 0 || (onlyDual && !readsDummyColumn(s))) {
       // SELECT FROM DUAL
       const root = add(null, 0, 'SELECT STATEMENT', '', null, null, null, 1, 2);
-      add(root.id, 1, 'FAST DUAL', '', 'SYS', 'DUAL', 'TABLE', 1, 2);
+      add(root.id, 1, 'FAST DUAL', '', null, null, null, 1, 2);
+      return;
+    }
+    if (onlyDual && !s.groupBy?.length && !s.orderBy?.length) {
+      const root = add(null, 0, 'SELECT STATEMENT', '', null, null, null, DUAL_ROWS, 2);
+      this.planTableAccess({ ...(s.from[0] as TableRef), schema: 'SYS' }, DUAL_ROWS, root.id, 1, defaultSchema, s.where, true, add);
       return;
     }
 
