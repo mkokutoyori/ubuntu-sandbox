@@ -51,6 +51,22 @@ La réception ne pourra donc jamais dépasser son pourcentage ?
 
 Si ! C'est le point le plus mal compris de tout le sujet. Ces parts sont des **garanties**, pas des plafonds. Quand le processeur est libre, chacun prend ce qu'il veut. Les pourcentages ne s'appliquent que lorsqu'il n'y en a pas pour tout le monde. À trois heures du matin, Lucie aura toute la machine.
 
+### Un exemple avec des chiffres
+
+Prenons le règlement que nous allons écrire : 70 pour la réception, 20 pour la comptabilité, 10 pour tous les autres. Que se passe-t-il selon l'heure ?
+
+| La situation | Réception | Comptabilité | Les autres |
+|--------------|-----------|--------------|------------|
+| tout le monde travaille à fond | 70 % | 20 % | 10 % |
+| la réception est au calme | presque rien | environ 67 % | environ 33 % |
+| seule Lucie travaille | rien | 100 % | rien |
+
+Regardez la deuxième ligne. La part que la réception n'utilise pas n'est pas perdue : elle est redistribuée aux autres, dans les proportions qui restent, vingt pour dix, donc deux pour un. Et la troisième dit l'essentiel : un groupe seul a toute la machine, même s'il n'a que vingt sur le papier.
+
+::: info
+C'est aussi pour cela qu'un plan ne rend jamais une base plus rapide. Il ne fabrique pas de processeur. Il choisit seulement **qui attend** quand il n'y en a plus. Si tout le monde attend tout le temps, le remède se trouve dans les chapitres 17 à 19.
+:::
+
 ### Ouvrir un chantier
 
 Allons-y, créons notre file :

@@ -269,6 +269,24 @@ SQL> SELECT num_rows, stale_stats FROM dba_tab_statistics
 Vous n'avez pas à le faire tous les jours : c'est la tâche `auto optimizer stats collection` du chapitre 15. Chaque nuit, elle s'occupe des tables sans statistiques et des tables périmées. Votre rôle est d'intervenir **juste après un gros chargement**, sans attendre la nuit.
 :::
 
+### Combien de temps cela prend-il ?
+
+Compter soixante mille lignes est une affaire de secondes. Compter deux milliards de lignes, beaucoup moins. Faut-il tout lire ?
+
+Laissez Oracle décider. Par défaut, le paramètre `estimate_percent` vaut `AUTO_SAMPLE_SIZE`, et le résultat est à la fois rapide et très proche de la vérité. Vous croiserez de vieux scripts qui imposent `estimate_percent => 10`, « pour aller plus vite ». C'était un bon conseil il y a vingt ans. Aujourd'hui, on y perd en précision, et l'on n'y gagne même plus de temps.
+
+::: question
+Et si la nouvelle fiche donne de plus mauvais plans que l'ancienne ?
+:::
+
+Cela arrive. Une requête rapide depuis des mois devient lente un matin, sans que personne n'ait rien changé… sauf la collecte de la nuit. Oracle garde donc les anciennes fiches pendant trente et un jours, et sait les remettre en place :
+
+```
+SQL> EXEC DBMS_STATS.RESTORE_TABLE_STATS('HOTEL', 'DOSSIERS', SYSTIMESTAMP - 1)
+```
+
+« Rends-moi la fiche de `DOSSIERS` telle qu'elle était hier, à la même heure. » C'est un pansement, pas un traitement : il vous rend une matinée tranquille pour comprendre ce qui a changé dans les données. Retenez surtout le réflexe. Devant une requête subitement lente, regardez `LAST_ANALYZED` avant de regarder le code.
+
 ### Interdire d'y toucher
 
 Certaines tables sont pleines le jour et vides la nuit. La collecte nocturne noterait consciencieusement « zéro ligne », et la journée du lendemain serait un enfer. On collecte donc une bonne fois, en pleine journée, et on **verrouille** la fiche :
