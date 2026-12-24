@@ -1,4 +1,4 @@
-import type { WindowsFileSystem, AceInheritFlag, WinACE } from './WindowsFileSystem';
+import type { WindowsFileSystem, AceInheritFlag, WinACE, WinSecurityDescriptor } from './WindowsFileSystem';
 import type { WindowsUserManager } from './WindowsUserManager';
 import { WIN32_MESSAGES } from './Win32Messages';
 
@@ -6,6 +6,7 @@ export interface IcaclsContext {
   fs: WindowsFileSystem;
   cwd: string;
   userManager: WindowsUserManager;
+  descriptorChanged?(path: string, previous: WinSecurityDescriptor): void;
 }
 
 const USAGE = 'ERROR: No file name specified.\nUsage: ICACLS name [/grant[:r] user:perm] [/deny user:perm]\n              [/remove user] [/T] [/C] [/L] [/Q]';
@@ -122,6 +123,13 @@ function formatAcl(ctx: IcaclsContext, absPath: string, displayPath: string): st
   return [...(lines.length > 0 ? lines : [displayPath]), '', SUCCESS].join('\n');
 }
 
+function applyAnnounced(ctx: IcaclsContext, absPath: string, operation: Operation): string | null {
+  const previous = ctx.fs.effectiveDescriptorOf(absPath);
+  const failure = apply(ctx, absPath, operation);
+  if (previous !== null) ctx.descriptorChanged?.(absPath, previous);
+  return failure;
+}
+
 function apply(ctx: IcaclsContext, absPath: string, operation: Operation): string | null {
   const entry = ctx.fs.resolve(absPath);
   if (entry === null) return null;
@@ -172,7 +180,7 @@ export function cmdIcacls(ctx: IcaclsContext, args: string[]): string {
   if (parsed.operations.length === 0) return formatAcl(ctx, absPath, path);
   if (!ctx.userManager.isCurrentUserAdmin() || ctx.fs.isRemote(absPath)) return failed(`${path}: ${WIN32_MESSAGES.get(5)}`);
   for (const operation of parsed.operations) {
-    const error = apply(ctx, absPath, operation);
+    const error = applyAnnounced(ctx, absPath, operation);
     if (error !== null) return failed(error);
   }
   return parsed.quiet ? SUCCESS : `processed file: ${path}\n${SUCCESS}`;
