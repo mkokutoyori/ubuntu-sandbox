@@ -1,7 +1,7 @@
 Sauvegarde automatique du chantier IPsec en cours. A supprimer quand le chantier est fusionne.
 Reprise : git checkout <base> ; git apply --binary sauvegarde/<nom>.patch
 
-livre base c67a52f4a601df32cbf8d19fcd71db1a3fa6c345
-moteur base c67a52f4a601df32cbf8d19fcd71db1a3fa6c345
+livre base cc7ab68e18529d05f4ea911a6c937730d26048e9
+moteur base cc7ab68e18529d05f4ea911a6c937730d26048e9
 strongswan base c67a52f4a601df32cbf8d19fcd71db1a3fa6c345
 vues base c67a52f4a601df32cbf8d19fcd71db1a3fa6c345

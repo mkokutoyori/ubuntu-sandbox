@@ -479,6 +479,11 @@ export abstract class BaseStorage {
     table.epoch = BaseStorage.epochSource++;
   }
 
+  lowerHighWaterMark(schema: string, tableName: string): void {
+    const table = this.getTableData(schema, tableName);
+    table.meta.peakRowCount = table.rows.length;
+  }
+
   truncateTable(schema: string, tableName: string): void {
     const table = this.getTableData(schema, tableName);
     if (this.undoSink) {

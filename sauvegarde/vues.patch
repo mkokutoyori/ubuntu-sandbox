@@ -1,5 +1,5 @@
 diff --git a/TODO.md b/TODO.md
-index d567bb42d..b0e5036a5 100644
+index d567bb42d..00ed8d13b 100644
 --- a/TODO.md
 +++ b/TODO.md
 @@ -10,6 +10,37 @@ Format : `[famille] intitulé` puis constat / mesure / raison du report.
@@ -11,8 +11,8 @@ index d567bb42d..b0e5036a5 100644
 +### [ike] un pair sans `version` initie en IKEv1, la ou un AR initie en IKEv2
 +Extrait du guide AR V200R009 (EDOC1000174118) : les deux versions sont
 +actives par defaut, l'appareil INITIE en IKEv2 et repond aux deux.
-+**Mesure** : `ike peer P` sans `undo version`, un ping sortant : l'offre
-+partie sur UDP 500 porte `version: 1`. La reponse aux deux versions, elle,
++**Mesure** : `ike peer P` sans `undo version`, un ping sortant vers un
++Cisco IKEv1 : `display ike sa` rend `v1:1` avec `ST`, il a initie en IKEv1. La reponse aux deux versions, elle,
 +est faite (sonde `huawei-ipsec-views-vrp-format`), de meme que
 +`undo version 1` et `undo version 2`.
 +**Pourquoi ce n'est pas ferme** : le choix de la version de l'initiateur est
@@ -58,24 +58,76 @@ index 000000000..c93f63dd4
 +    .join('\n');
 +}
 diff --git a/src/__tests__/unit/cli/migration-guard.test.ts b/src/__tests__/unit/cli/migration-guard.test.ts
-index 13ecd068a..8f7438702 100644
+index 13ecd068a..23e6361c8 100644
 --- a/src/__tests__/unit/cli/migration-guard.test.ts
 +++ b/src/__tests__/unit/cli/migration-guard.test.ts
-@@ -184,12 +184,10 @@ describe('un descendant n\'est pas un CONCURRENT', () => {
+@@ -47,7 +47,7 @@ function socle(): CommandTable {
+ function legacyPaths(): Set<string> {
+   resetCounters(); resetDeviceCounters(); MACAddress.resetCounter();
+ 
+-  const router = new CiscoRouter('router-cisco', 'R1', 0, 0);
++  const router = new CiscoRouter('R1', 0, 0);
+   const shell = router.getShell() as unknown as {
+     enumerateAllExecutablePaths?: () => string[];
+   };
+@@ -114,7 +114,7 @@ describe('ce que la migration rapporte, mesure', () => {
+    */
+   it('le trie est FINI — plus un seul chemin executable', () => {
+     resetCounters(); resetDeviceCounters(); MACAddress.resetCounter();
+-    const shell = new CiscoRouter('router-cisco', 'R1', 0, 0).getShell() as unknown as {
++    const shell = new CiscoRouter('R1', 0, 0).getShell() as unknown as {
+       enumerateAllExecutablePaths?: () => string[];
+     };
+ 
+@@ -137,7 +137,7 @@ describe('elaguer un chemin ne touche PAS ce qui pend dessous', () => {
+    */
+   it('`clear logging persistent` survit a la migration de son PARENT', async () => {
+     resetCounters(); resetDeviceCounters(); MACAddress.resetCounter();
+-    const router = new CiscoRouter('router-cisco', 'R1', 0, 0);
++    const router = new CiscoRouter('R1', 0, 0);
+     const shell = router.getShell() as unknown as {
+       migratedPaths(): readonly string[];
+     };
+@@ -174,7 +174,7 @@ describe('elaguer un chemin ne touche PAS ce qui pend dessous', () => {
+ describe('un descendant n\'est pas un CONCURRENT', () => {
+   it('`show crypto ipsec sa` s\'execute malgre `show crypto ipsec sa interface`', async () => {
+     resetCounters(); resetDeviceCounters(); MACAddress.resetCounter();
+-    const router = new CiscoRouter('router-cisco', 'R1', 0, 0);
++    const router = new CiscoRouter('R1', 0, 0);
+     const cli = router as unknown as { executeCommand(c: string): Promise<string> };
+     await cli.executeCommand('enable');
+ 
+@@ -184,17 +184,15 @@ describe('un descendant n\'est pas un CONCURRENT', () => {
      expect(out).not.toContain('Invalid input');
    });
  
 -  it('le descendant EXISTE bien dans le trie — sans lui le cas ne prouve rien', () => {
 +  it('le descendant EXISTE bien — sans lui le cas ne prouve rien', () => {
      resetCounters(); resetDeviceCounters(); MACAddress.resetCounter();
-     const router = new CiscoRouter('router-cisco', 'R1', 0, 0);
+-    const router = new CiscoRouter('router-cisco', 'R1', 0, 0);
 -    const shell = router.getShell() as unknown as { enumerateAllCommandPaths(): string[] };
 -
 -    expect(shell.enumerateAllCommandPaths()).toContain('show crypto ipsec sa interface');
++    const router = new CiscoRouter('R1', 0, 0);
 +    expect((router as unknown as { cliHelp(input: string): string }).cliHelp('show crypto ipsec sa ')).toMatch(/^\s*interface\s/m);
    });
  
    it('une correspondance EXACTE l\'emporte sur un prefixe concurrent', async () => {
+     resetCounters(); resetDeviceCounters(); MACAddress.resetCounter();
+-    const router = new CiscoRouter('router-cisco', 'R1', 0, 0);
++    const router = new CiscoRouter('R1', 0, 0);
+     const cli = router as unknown as { executeCommand(c: string): Promise<string> };
+     await cli.executeCommand('enable');
+ 
+@@ -254,7 +252,7 @@ describe('une commande d\'EXEC migree garde sa DELEGATION', () => {
+ 
+   it('la famille `clear` a donc pu MIGRER', () => {
+     resetCounters(); resetDeviceCounters(); MACAddress.resetCounter();
+-    const router = new CiscoRouter('router-cisco', 'R1', 0, 0);
++    const router = new CiscoRouter('R1', 0, 0);
+     const shell = router.getShell() as unknown as { migratedPaths(): readonly string[] };
+ 
+     for (const chemin of ['clear counters', 'clear logging', 'clear ip arp']) {
 diff --git a/src/__tests__/unit/cli/show-crypto-slice.test.ts b/src/__tests__/unit/cli/show-crypto-slice.test.ts
 index 5704d32ae..194efd66c 100644
 --- a/src/__tests__/unit/cli/show-crypto-slice.test.ts
@@ -1738,7 +1790,7 @@ index a89833b1a..b7c8fb0ce 100644
    lines.push(...router.localUserInterfaces.console.renderAllHuawei('console'), ...router.localUserInterfaces.aux.renderAllHuawei('aux'));
  
 diff --git a/src/network/devices/shells/huawei/HuaweiIPSecCommands.ts b/src/network/devices/shells/huawei/HuaweiIPSecCommands.ts
-index a593d4c44..7f20e4f39 100644
+index a593d4c44..9685d147d 100644
 --- a/src/network/devices/shells/huawei/HuaweiIPSecCommands.ts
 +++ b/src/network/devices/shells/huawei/HuaweiIPSecCommands.ts
 @@ -14,7 +14,21 @@
@@ -1777,9 +1829,9 @@ index a593d4c44..7f20e4f39 100644
 +  };
 +  return {
 +    registerGreedy: ((path, description, action, ...rest) =>
-+      trie.registerGreedy(path, description, (args) => reprogram(action(args) as string), ...rest)) as CommandTrie['registerGreedy'],
++      trie.registerGreedy(path, description, (args, rawLine) => reprogram(action(args, rawLine)), ...rest)) as CommandTrie['registerGreedy'],
 +    register: ((path, description, action, ...rest) =>
-+      trie.register(path, description, (args) => reprogram(action(args) as string), ...rest)) as CommandTrie['register'],
++      trie.register(path, description, (args, rawLine) => reprogram(action(args, rawLine)), ...rest)) as CommandTrie['register'],
 +  };
 +}
 +
