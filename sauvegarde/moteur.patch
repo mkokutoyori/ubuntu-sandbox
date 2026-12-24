@@ -1,3 +1,16 @@
+diff --git a/src/__tests__/unit/network-v2/ipsec-ddns-vpn-client-cli.test.ts b/src/__tests__/unit/network-v2/ipsec-ddns-vpn-client-cli.test.ts
+index 49446b188..1bb4dbcfb 100644
+--- a/src/__tests__/unit/network-v2/ipsec-ddns-vpn-client-cli.test.ts
++++ b/src/__tests__/unit/network-v2/ipsec-ddns-vpn-client-cli.test.ts
+@@ -112,7 +112,7 @@ describe('DDNS-tracked crypto-map peer (real hosts-table resolution + DPD re-hom
+     // the physical link, which would clear the SA through a separate path.
+     const spy = vi.spyOn(r1, '_sendIkeUdp').mockReturnValue(false);
+     try {
+-      for (let i = 0; i < 3; i++) {
++      for (let i = 0; i < 7; i++) {
+         ikeSA.lastDPDActivity = Date.now() - 60_000;
+         engine.runDPDCheck();
+       }
 diff --git a/src/__tests__/unit/network-v2/ipsec-dpd-wire.test.ts b/src/__tests__/unit/network-v2/ipsec-dpd-wire.test.ts
 index 2017caf29..1634123c4 100644
 --- a/src/__tests__/unit/network-v2/ipsec-dpd-wire.test.ts
@@ -287,6 +300,28 @@ index b44d763c2..d03dfdc59 100644
        `encryption ${chiffrement}`, `hash ${hachage}`, 'authentication pre-share',
        `group ${groupe}`, 'lifetime 86400', 'exit',
        `crypto isakmp key Mandeng2025 address ${peer}`,
+diff --git a/src/labs/ipsecZeroToHero/steps/partOne.ts b/src/labs/ipsecZeroToHero/steps/partOne.ts
+index 08ec35704..0960f4153 100644
+--- a/src/labs/ipsecZeroToHero/steps/partOne.ts
++++ b/src/labs/ipsecZeroToHero/steps/partOne.ts
+@@ -174,7 +174,7 @@ const FIRST_TUNNEL: readonly TutorialStep[] = [
+   powershell('ch06-tp-telecharger', 'PC-KERMARIC', `curl.exe -s http://${ancelin.desk}/recette.txt`, [/^FARINE DE TREVAL$/m]),
+   stopAndRead('ch06-tp-preuve', "strings preuve.pcap | grep -c -E 'FARINE|secret|HTTP'\ntcpdump -n -r preuve.pcap | cut -d ' ' -f 2-5 | sort | uniq -c", [/^0$/m, /^ +\d+ IP 203\.0\.113\.10 > 203\.0\.113\.14:$/m], [/10\.[23]0\./]),
+   vrp('ch06-tp-coulisses', 'R-ANCELIN', `system-view\nacl number 3000\nundo rule 5\nrule 5 permit ip source 10.30.0.0 0.0.255.255 destination 10.20.0.0 ${LINK_LAN}\nquit\nquit`, [VRP_CONFIGURED], { forbids: [/^Error/m] }),
+-  ios('ch06-tp-coulisses-reset', 'R-KERMARIC', 'clear crypto session', [/./]),
++  ios('ch06-tp-coulisses-reset', 'R-KERMARIC', 'clear crypto session', [/^\s*$/]),
+   linux('ch06-tp-ancelin-appelle', 'PC-ANCELIN', `ping -c 3 ${kermaric.desk}`, [ALL_LOST]),
+   ios('ch06-tp-constat', 'R-KERMARIC', 'show crypto isakmp sa\nshow crypto ipsec sa', [/QM_IDLE/, /^No IPSec SAs established\.$/m]),
+   powershell('ch06-tp-kermaric-appelle', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
+@@ -182,7 +182,7 @@ const FIRST_TUNNEL: readonly TutorialStep[] = [
+   vrp('ch06-tp-acl-huawei', 'R-ANCELIN', 'display acl 3000', [/rule 5 permit ip source 10\.30\.0\.0 0\.0\.255\.255/]),
+   ios('ch06-tp-acl-cisco', 'R-KERMARIC', 'show access-lists KERMARIC-ANCELIN', [/10 permit ip 10\.20\.0\.0 0\.0\.0\.255 10\.30\.0\.0 0\.0\.0\.255/]),
+   vrp('ch06-tp-reparer', 'R-ANCELIN', `system-view\nacl number 3000\nundo rule 5\nrule 5 permit ip source 10.30.0.0 ${LINK_LAN} destination 10.20.0.0 ${LINK_LAN}\nquit\nquit\nsave`, [/Save the configuration successfully\./], { forbids: [/^Error/m] }),
+-  ios('ch06-tp-repartir', 'R-KERMARIC', 'clear crypto session', [/./]),
++  ios('ch06-tp-repartir', 'R-KERMARIC', 'clear crypto session', [/^\s*$/]),
+   linux('ch06-tp-verifier', 'PC-ANCELIN', `ping -c 3 ${kermaric.desk}`, [NO_LOSS]),
+ ];
+ 
 diff --git a/src/network/core/constants.ts b/src/network/core/constants.ts
 index 5ea44f571..2171bd9d2 100644
 --- a/src/network/core/constants.ts
@@ -596,7 +631,7 @@ index 9b9dcb8a9..8c86ec8ee 100644
  }
  
 diff --git a/src/network/ipsec/IPSecEngine.ts b/src/network/ipsec/IPSecEngine.ts
-index e668dff89..e8047eb99 100644
+index e668dff89..2d14ddf1d 100644
 --- a/src/network/ipsec/IPSecEngine.ts
 +++ b/src/network/ipsec/IPSecEngine.ts
 @@ -651,6 +651,23 @@ function dhGroupNumber(name: string | undefined): number | null {
@@ -647,7 +682,7 @@ index e668dff89..e8047eb99 100644
 +  return words.join(' ');
 +}
 +
-+function ikev2DpdArguments(dpd: DPDConfig): string {
++function completeDpdArguments(dpd: DPDConfig): string {
 +  return `${dpd.interval} ${dpd.retryInterval ?? dpd.interval} ${dpd.mode}`;
 +}
 +
@@ -1143,7 +1178,7 @@ index e668dff89..e8047eb99 100644
      }
      if (this.dpdConfig) {
 -      lines.push(`IKE Keepalive: keepalive ${this.dpdConfig.interval} ${this.dpdConfig.retries} ${this.dpdConfig.mode}`);
-+      lines.push(`IKE Keepalive: keepalive ${isakmpKeepaliveArguments(this.dpdConfig)}`);
++      lines.push(`IKE Keepalive: keepalive ${completeDpdArguments(this.dpdConfig)}`);
      }
      if (this.aggressiveMode) {
        lines.push('IKE Exchange Mode: Aggressive');
@@ -1153,7 +1188,7 @@ index e668dff89..e8047eb99 100644
      if (this.idleTimeGlobalSec !== null) lines.push(`crypto ipsec security-association idle-time ${this.idleTimeGlobalSec}`);
 -    if (this.aggressiveMode) lines.push('no crypto isakmp aggressive-mode disable');
 +    if (this.sessionLogging) lines.push('crypto logging session');
-+    if (this.ikev2GlobalDpd) lines.push(`crypto ikev2 dpd ${ikev2DpdArguments(this.ikev2GlobalDpd)}`);
++    if (this.ikev2GlobalDpd) lines.push(`crypto ikev2 dpd ${completeDpdArguments(this.ikev2GlobalDpd)}`);
 +    if (this.aggressiveModeRefused) lines.push('crypto isakmp aggressive-mode disable');
      if (this.esnDefault) lines.push('crypto ipsec security-association esn');
      if (this.dfBitGlobal !== 'copy') lines.push(`crypto ipsec df-bit ${this.dfBitGlobal}`);
@@ -1180,7 +1215,7 @@ index e668dff89..e8047eb99 100644
        if (prof.keyringName) lines.push(` keyring ${prof.keyringName}`);
        if (prof.keyringLocalName) lines.push(` keyring local ${prof.keyringLocalName}`);
 +      if (prof.lifetime !== undefined && prof.lifetime !== IPSEC_CONSTANTS.DEFAULT_IKEV2_SA_LIFETIME_S) lines.push(` lifetime ${prof.lifetime}`);
-+      if (prof.dpd) lines.push(` dpd ${ikev2DpdArguments(prof.dpd)}`);
++      if (prof.dpd) lines.push(` dpd ${completeDpdArguments(prof.dpd)}`);
      }
      return lines;
    }
