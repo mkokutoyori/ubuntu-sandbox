@@ -157,7 +157,7 @@ describe('Scénario 5 — les refus et la documentation', () => {
     const pc = await lab();
     const man = await pc.executeCommand('man tac');
     expect(man).toContain('TAC(1)');
-    expect(man).toContain('tac [FILE]...');
+    expect(man).toContain('tac [OPTION]... [FILE]...');
     const help = await pc.executeCommand('nl --help');
     expect(help).toContain('Usage: nl');
     expect(help).toContain('-b STYLE');

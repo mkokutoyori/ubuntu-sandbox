@@ -43,9 +43,9 @@ export class PamServiceSession {
     if (text.length > 0) this.loginMessages.push(`${text}\n`);
   }
 
-  conversation(answers: () => string | null): PamConversation {
+  conversation(answers: (prompt: string) => string | null): PamConversation {
     return (request) => request.map((message) => {
-      if (message.style === 'prompt-echo-off') return { text: answers() };
+      if (message.style === 'prompt-echo-off') return { text: answers(message.text) };
       if (message.style === 'error' || message.style === 'info') {
         this.collect(message.text);
         return { text: '' };
@@ -54,7 +54,7 @@ export class PamServiceSession {
     });
   }
 
-  authenticate(answers: () => string | null, permitEmptyPasswords: boolean): number {
+  authenticate(answers: (prompt: string) => string | null, permitEmptyPasswords: boolean): number {
     const flags = permitEmptyPasswords ? 0 : PamFlag.DISALLOW_NULL_AUTHTOK;
     const code = runPamSync(this.transaction.authenticate(flags), this.conversation(answers));
     if (code === PamReturn.MAXTRIES) this.maxTriesReached = true;
@@ -116,7 +116,7 @@ export class PamServiceSession {
     return new PamDialogue(this.transaction.chauthtok(flags), () => this.end());
   }
 
-  changeAuthtokWith(answers: () => string | null, flags = 0): number {
+  changeAuthtokWith(answers: (prompt: string) => string | null, flags = 0): number {
     return runPamSync(this.transaction.chauthtok(flags), this.conversation(answers));
   }
 

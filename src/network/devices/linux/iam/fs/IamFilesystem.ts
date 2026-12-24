@@ -22,10 +22,9 @@ import type { LinuxGroup } from '../LinuxGroup';
 import type { LoginDefs } from './LoginDefs';
 import type { PasswordPolicy } from '../policy/PasswordPolicy';
 import type { PasswordQualityPolicy } from '../policy/PasswordQualityPolicy';
-import { UBUNTU_PAM_FILES, renderUbuntuCommonPassword } from '../../pam/UbuntuPamFiles';
+import { UBUNTU_PAM_FILES } from '../../pam/UbuntuPamFiles';
 import { IAM_PATHS, ACCOUNT_DB_BACKUPS } from './IamPaths';
 import { DEBIAN_DELUSER_CONF, UBUNTU_ADDUSER_CONF, UBUNTU_ROOT_FILES, UBUNTU_SKEL_FILES, UBUNTU_USERADD_DEFAULTS } from './UbuntuAccountFiles';
-import { createMailbox } from '@/network/smtp/localDelivery';
 import { strerror, type Errno } from '@/network/core/Errno';
 
 export class IamFilesystem {
@@ -62,16 +61,11 @@ export class IamFilesystem {
    * and `/etc/pam.d/common-password`. Idempotent
    * — existing files (operator edits) are preserved.
    */
-  seedPasswordPolicy(policy: PasswordPolicy): void {
+  seedPasswordPolicy(): void {
     this.vfs.mkdirp(IAM_PATHS.securityDir, 0o755, 0, 0);
     this.vfs.mkdirp(IAM_PATHS.pamDir, 0o755, 0, 0);
     this.vfs.mkdirp(IAM_PATHS.faillockTallyDir, 0o755, 0, 0);
 
-    this.writeIfAbsent(
-      IAM_PATHS.pamCommonPassword,
-      renderUbuntuCommonPassword(policy.quality.retry),
-      0o644,
-    );
     this.vfs.mkdirp('/etc/security/limits.d', 0o755, 0, 0);
     this.vfs.mkdirp('/etc/security/namespace.d', 0o755, 0, 0);
     for (const file of UBUNTU_PAM_FILES) this.writeIfAbsent(file.path, file.content, file.mode);
@@ -84,7 +78,8 @@ export class IamFilesystem {
   writeQualityConfig(quality: PasswordQualityPolicy): void {
     this.vfs.mkdirp(IAM_PATHS.securityDir, 0o755, 0, 0);
     this.vfs.writeFile(IAM_PATHS.pwqualityConf, quality.render(), 0, 0, 0o022);
-    this.vfs.writeFile(IAM_PATHS.pamCommonPassword, renderUbuntuCommonPassword(quality.retry), 0, 0, 0o022);
+    const stack = this.vfs.readFile(IAM_PATHS.pamCommonPassword);
+    if (stack !== null) this.vfs.writeFile(IAM_PATHS.pamCommonPassword, stack.replace(/(pam_pwquality\.so .*\bretry=)\d+/, `$1${quality.retry}`), 0, 0, 0o022);
   }
 
   /** Rewrite `/etc/login.defs` after the aging policy changed. */
@@ -115,13 +110,14 @@ export class IamFilesystem {
   writeAccountDatabase(users: LinuxUserAccount[], groups: LinuxGroup[]): void {
     const rendered: Record<string, string> = {
       [IAM_PATHS.passwd]: joinLines(users.map((u) => u.toPasswdLine())),
-      [IAM_PATHS.shadow]: joinLines(users.map((u) => u.toShadowLine())),
+      [IAM_PATHS.shadow]: joinLines(users.filter((u) => u.shadowed).map((u) => u.toShadowLine())),
       [IAM_PATHS.group]: joinLines(groups.map((g) => g.toGroupLine())),
       [IAM_PATHS.gshadow]: joinLines(groups.map((g) => g.toGshadowLine())),
     };
 
     for (const [live, backup] of ACCOUNT_DB_BACKUPS) {
       const previous = this.vfs.readFile(live);
+      if (previous === null && live === IAM_PATHS.shadow && rendered[live] === '') continue;
       if (previous !== null) {
         this.vfs.writeFile(backup, previous, 0, 0, 0o022);
       }
@@ -134,23 +130,8 @@ export class IamFilesystem {
       this.vfs.chown(path, 0, shadowGid);
       this.vfs.chmod(path, 0o640);
     }
-  }
 
-  writeSubordinateIds(path: string, text: string): void {
-    const previous = this.vfs.readFile(path);
-    if (previous !== null) this.vfs.writeFile(`${path}-`, previous, 0, 0, 0o022);
-    this.vfs.writeFile(path, text, 0, 0, 0o022);
-  }
-
-  // ─── Mail spool ────────────────────────────────────────────────────────
-
-  createMailSpool(username: string, uid: number, gid: number): void {
-    createMailbox(this.vfs, `${IAM_PATHS.mailSpoolDir}/${username}`, { uid, gid });
-  }
-
-  /** Remove a user's mailbox (called by `userdel`). */
-  removeMailSpool(username: string): void {
-    this.vfs.rmrf(`${IAM_PATHS.mailSpoolDir}/${username}`);
+    for (const path of [IAM_PATHS.subuid, IAM_PATHS.subgid]) this.writeIfAbsent(path, '', 0o644);
   }
 
   // ─── Internals ─────────────────────────────────────────────────────────

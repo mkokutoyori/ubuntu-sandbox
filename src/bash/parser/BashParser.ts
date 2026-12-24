@@ -223,7 +223,7 @@ export class BashParser {
         break;
       }
     }
-    if (timed !== undefined && !this.canStartCommand(this.peek())) return { ...makePipeline([makeSimpleCommand([])], pos), timed };
+    if (timed !== undefined && this.atListTerminator()) return { ...makePipeline([makeSimpleCommand([])], pos), timed };
     const commands: Command[] = [this.parseCommand()];
 
     while (this.check(TokenType.PIPE)) {
@@ -236,6 +236,10 @@ export class BashParser {
     if (negated) pipeline.negated = true;
     if (timed !== undefined) pipeline.timed = timed;
     return pipeline;
+  }
+
+  private atListTerminator(): boolean {
+    return !this.canStartCommand(this.peek()) || this.check(TokenType.RPAREN) || this.check(TokenType.RBRACE);
   }
 
   private parseTimeSpecification(): TimedAs | undefined {

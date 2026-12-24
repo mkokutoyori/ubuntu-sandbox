@@ -482,7 +482,7 @@ export class BashInterpreter {
     this.fdInputs = this.memory.descriptorInputs;
     if (!this.dashDiagnostics) importFunctions(options.variables ?? {}, this.functions);
     if (options.stdin !== undefined) this.stdin = new StdinSource(options.stdin);
-    const now = (): number => this.io?.wallClock?.().nowMs() ?? Date.now();
+    const now = (): number => this.clockNow();
     const startedAt = this.memory.startedAt ??= now();
     this.env = new Environment({
       program: this.dialect,
@@ -1444,14 +1444,13 @@ export class BashInterpreter {
   }
 
   private *timePipeline(node: Pipeline, timedAs: TimedAs): Effects<void> {
-    const clock = (): number => this.io?.wallClock?.().nowMs() ?? Date.now();
-    const startedAt = clock();
+    const startedAt = this.clockNow();
     try {
       yield* this.runPipelineStages(node);
     } finally {
       const processorMs = isEmptyPipeline(node) ? 0 : ASSUMED_PROCESSOR_MS;
       const report = timeReport(timeFormat(timedAs, this.env.get('TIMEFORMAT')), {
-        realMs: clock() - startedAt, userMs: processorMs, sysMs: processorMs,
+        realMs: this.clockNow() - startedAt, userMs: processorMs, sysMs: processorMs,
       });
       if (report !== null) {
         this.log.write(2, 'text' in report ? `${report.text}\n` : `${this.diagnosticPrefix()}TIMEFORMAT: \`${report.invalid}': invalid format character\n`, 'never');
@@ -1468,7 +1467,15 @@ export class BashInterpreter {
     if (notices !== '') this.log.write(1, notices, 'never');
   }
 
+  private clockNow(): number {
+    return this.io?.wallClock?.().nowMs() ?? Date.now();
+  }
+
   private *runPipelineStages(node: Pipeline): Effects<void> {
+    if (node.commands.length === 0) {
+      this.env.lastExitCode = node.negated ? 1 : 0;
+      return;
+    }
     if (node.commands.length === 1) {
       yield* this.visitCommand(node.commands[0]);
       if (!node.negated) this.env.setArray('PIPESTATUS', [String(this.env.lastExitCode)]);

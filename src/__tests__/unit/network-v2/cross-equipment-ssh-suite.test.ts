@@ -122,7 +122,7 @@ async function buildXLan(): Promise<XLan> {
     } } }).executor.userMgr;
     for (const u of ['alice', 'bob', 'carol', 'admin']) {
       if (!um.getUser(u)) {
-        um.useradd(u, { m: true, s: '/bin/bash' });
+        um.useradd(u, { m: true, s: '/bin/bash', ...(u === 'admin' ? { g: 'admin' } : {}) });
         if (u === 'alice' || u === 'admin') um.usermod(u, { aG: 'sudo' });
       }
       um.setPassword(u, 'admin');
@@ -1765,8 +1765,8 @@ describe('§25 — Root/Administrator login policy', () => {
         await l.linux2.executeCommand(`sudo sh -c 'echo "PermitRootLogin yes" > /etc/ssh/sshd_config'`);
         await l.linux2.executeCommand('sudo systemctl restart ssh');
       },
-      on: l => l.linux1, cmd: 'ssh root@10.0.0.2',
-      contains: [/Welcome to Ubuntu|root@linux2/i],
+      on: l => l.linux1, cmd: 'ssh root@10.0.0.2 whoami',
+      contains: [/^root$/m],
     },
     {
       name: 'Linux PermitRootLogin prohibit-password still blocks password root',
@@ -2028,6 +2028,7 @@ describe('§29 — Hostname resolution under SSH', () => {
     {
       name: 'Windows hosts file entry resolves',
       setup: async (l) => {
+        l.win1.setCurrentUser('Administrator');
         await l.win1.executeCommand('echo 10.0.0.1 linux1 >> %SystemRoot%\\System32\\drivers\\etc\\hosts');
       },
       on: l => l.win1, cmd: 'ssh alice@linux1 hostname',

@@ -80,7 +80,7 @@ describe('the grammar of resolved.conf', () => {
       '/etc/systemd/resolved.conf:3: Failed to parse DNSSEC mode setting, ignoring: sometimes',
       '/etc/systemd/resolved.conf:4: Failed to parse DNS cache mode setting, ignoring: perhaps',
     ]);
-    expect(wrong.config.llmnr).toBe('yes');
+    expect(wrong.config.llmnr).toBe('no');
   });
 
   it('the booleans, the time span and the extra stub listeners are read', () => {
@@ -203,7 +203,7 @@ function soaOf(ttl: number, minimum: number) {
 describe('what the shared cache keeps, by the rules of resolved-dns-cache.c', () => {
   it('a name that does not exist is kept for the smaller of the SOA TTL and its minimum, no longer', async () => {
     const { service, asked, clock } = fakeService({ upstream: () => ({ answers: [], authorities: [soaOf(3600, 60)], rcode: NXDOMAIN_RCODE }) });
-    configure(service, 'DNS=192.0.2.1\n');
+    configure(service, 'DNS=192.0.2.1\nCache=yes\n');
     const first = await service.resolve('absent.example');
     expect([first.verdict, first.authorities.length]).toEqual(['nxdomain', 1]);
     clock.now += 59_000;
@@ -306,7 +306,7 @@ describe('what the stub hands over, as the real systemd-resolved 255 did (resolv
 
   it('an alias whose target holds nothing is served with one TTL for the CNAME and the SOA', async () => {
     const { service, clock } = fakeService({ upstream: () => ({ answers: [makeCnameRecord('www.example', 3600, 'web.example.')], authorities: [soaOf(3595, 3600)], rcode: 0 }) });
-    configure(service, 'DNS=192.0.2.1\n');
+    configure(service, 'DNS=192.0.2.1\nCache=yes\n');
     await service.resolve('www.example', 'AAAA');
     clock.now += 6_000;
     const again = await service.resolve('www.example', 'AAAA');
@@ -316,7 +316,7 @@ describe('what the stub hands over, as the real systemd-resolved 255 did (resolv
   it('the server that answered after the first one stayed silent becomes the current server, and the next name goes straight to it', async () => {
     const { service, asked } = fakeService({ upstream: (server) => (server === '192.0.2.1' ? null : answerWith('10.0.0.2')) });
     configure(service, 'DNS=192.0.2.1 192.0.2.2\n');
-    expect(service.currentServerOf(null)).toBe('192.0.2.1');
+    expect(service.currentServerOf(null)).toBeNull();
     await service.resolve('a.example');
     expect(service.currentServerOf(null)).toBe('192.0.2.2');
     await service.resolve('b.example');

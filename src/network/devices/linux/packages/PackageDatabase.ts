@@ -26,6 +26,7 @@ import { LIBSASL2_MODULES_GSSAPI_PLUGINS, pluginFilePaths } from '../../../ldap/
 import { SYSTEMD_GIT_VERSION } from '../systemd/SystemdVersion';
 import { OPENSSH_PACKAGE_VERSION } from '../../../protocols/ssh/serverIdentification';
 import { AUDIT_PACKAGE_FILES } from '../audit/LinuxAuditRules';
+import { UNATTENDED_UPGRADES_MESSAGE_FILES, UPDATE_NOTIFIER_FILES } from '../system/DynamicMotdFiles';
 import { UNATTENDED_UPGRADES_PACKAGE_FILES } from './UnattendedUpgradesFiles';
 import { IPSET_PERSISTENT_FILES, IPTABLES_PERSISTENT_FILES, NETFILTER_PERSISTENT_FILES } from '../netfilter/NetfilterPersistentPackageFiles';
 
@@ -100,6 +101,8 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'Program to modify the conntrack tables', },
   { name: 'coreutils', version: '8.32-4.1ubuntu1', arch: 'amd64',
     summary: 'GNU core utilities', },
+  { name: 'cracklib-runtime', version: '2.9.6-3.4build4', arch: 'amd64',
+    summary: 'runtime support for password checker library cracklib2', absentFromImage: true, depends: ['libcrack2'], recommends: ['wamerican'] },
   { name: 'cron', version: '3.0pl1-137ubuntu3', arch: 'amd64',
     summary: 'process scheduling daemon', units: ['cron'] },
   { name: 'curl', version: '8.5.0-2ubuntu10.6', arch: 'amd64',
@@ -207,6 +210,9 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'support binaries for and cli utilities based on liblockfile', absentFromImage: true },
   { name: 'liblockfile1', version: '1.17-1build2', arch: 'amd64',
     summary: 'NFS-safe locking library', absentFromImage: true, depends: ['liblockfile-bin'], programFiles: ['/usr/lib/x86_64-linux-gnu/liblockfile.so.1'] },
+  { name: 'libcrack2', version: '2.9.6-3.4build4', arch: 'amd64',
+    summary: 'pro-active password checker library', absentFromImage: true, recommends: ['cracklib-runtime'],
+    programFiles: ['/usr/lib/x86_64-linux-gnu/libcrack.so.2.9.0'] },
   { name: 'libmhash2', version: '0.9.9.9-9build2', arch: 'amd64',
     summary: 'Library for cryptographic hashing and message authentication', absentFromImage: true, programFiles: ['/usr/lib/x86_64-linux-gnu/libmhash.so.2'] },
   { name: 'librelp0', version: '1.10.0-1ubuntu2', arch: 'amd64',
@@ -217,8 +223,15 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'Pluggable Authentication Modules for PAM', files: ['/etc/security/access.conf'] },
   { name: 'libpam-modules-bin', version: '1.4.0-11ubuntu2', arch: 'amd64',
     summary: 'Pluggable Authentication Modules for PAM - helper binaries', },
+  { name: 'libpam-pwquality', version: '1.4.4-1build2', arch: 'amd64',
+    summary: 'PAM module to check password strength', absentFromImage: true, depends: ['libpwquality1'],
+    programFiles: ['/usr/share/pam-configs/pwquality'] },
   { name: 'libpam-runtime', version: '1.4.0-11ubuntu2', arch: 'all',
     summary: 'Runtime support for the PAM library', files: ['/etc/pam.d/other'] },
+  { name: 'libpwquality-common', version: '1.4.4-1build2', arch: 'all',
+    summary: 'library for password quality checking and generation (data files)', absentFromImage: true, files: ['/etc/security/pwquality.conf'] },
+  { name: 'libpwquality1', version: '1.4.4-1build2', arch: 'amd64',
+    summary: 'library for password quality checking and generation', absentFromImage: true, depends: ['libcrack2', 'libpwquality-common'] },
   { name: 'libqrencode4', version: '4.1.1-1', arch: 'amd64',
     summary: 'QR Code encoding library', absentFromImage: true, programFiles: ['/usr/lib/x86_64-linux-gnu/libqrencode.so.4'] },
   { name: 'libsasl2-modules-gssapi-mit', version: '2.1.27+dfsg2-3ubuntu1.2', arch: 'amd64',
@@ -361,9 +374,12 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'program for managing a Netfilter firewall', units: ['ufw'] },
   { name: 'unattended-upgrades', version: '2.8ubuntu1', arch: 'all',
     summary: 'automatic installation of security upgrades',
-    files: UNATTENDED_UPGRADES_PACKAGE_FILES.map(([path]) => path) },
+    files: [...UNATTENDED_UPGRADES_PACKAGE_FILES.map(([path]) => path), ...UNATTENDED_UPGRADES_MESSAGE_FILES.map(({ path }) => path)] },
   { name: 'unzip', version: '6.0-26ubuntu3', arch: 'amd64',
     summary: 'De-archiver for .zip files', },
+  { name: 'update-notifier-common', version: '3.192.54.8', arch: 'all',
+    summary: 'Files shared between update-notifier and other packages',
+    files: UPDATE_NOTIFIER_FILES.map(({ path }) => path) },
   { name: 'usbutils', version: '1:014-1build1', arch: 'amd64',
     summary: 'Linux USB utilities', },
   { name: 'util-linux', version: '2.37.2-4ubuntu3', arch: 'amd64',
@@ -375,6 +391,9 @@ const CATALOGUE: readonly PackageEntry[] = [
   { name: 'vsftpd', version: '3.0.5-0ubuntu1', arch: 'amd64',
     summary: 'lightweight, efficient FTP server written for security', units: ['vsftpd'],
     files: ['/etc/vsftpd.conf'] },
+  { name: 'wamerican', version: '2020.12.07-2', arch: 'all',
+    summary: 'American English dictionary words for /usr/share/dict', absentFromImage: true,
+    programFiles: ['/usr/share/doc/wamerican/changelog.Debian.gz'] },
   { name: 'wget', version: '1.21.2-2ubuntu1', arch: 'amd64',
     summary: 'retrieves files from the web', },
   { name: 'wireguard', version: '1.0.20210914-1ubuntu2', arch: 'all',

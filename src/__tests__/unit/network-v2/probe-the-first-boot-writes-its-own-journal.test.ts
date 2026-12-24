@@ -3,14 +3,16 @@
  *
  * Measured first on a new linux-server: journalctl named the machine "localhost" where /var/log/syslog gave its name, the
  * boot announced five services written in advance (cron, ssh, ...) and none of the others, and systemd-logind[456] was a
- * process ps did not know. After a reboot each unit announced itself. Units started in the order of a table: ssh before the
+ * process ps did not know. After a reboot each unit announced itself, but auditd started before systemd-tmpfiles-setup and
+ * apparmor.service, loaded at the first boot, failed its assertion. Units started in the order of a table: ssh before the
  * network, journald after rsyslog, and the lines of systemd-journald carried no process.
  *
- * Authority: systemd v249 man/systemd.unit.xml (After=: the unit waits until the listed units have finished starting up); the lines a reboot of the same machine writes; Ubuntu 22.04 /etc/rsyslog.d/50-default.conf for what syslog leaves
- * to auth.log.
+ * Authority: systemd v249, man/systemd.unit.xml (After=: the unit waits until the listed units have finished starting up) and
+ * src/core/unit.c (unit_add_default_target_dependency: no implicit order with a unit without default dependencies); Linux v5.15,
+ * security/apparmor/apparmorfs.c (.load); Ubuntu 22.04 /etc/rsyslog.d/50-default.conf for what syslog leaves to auth.log.
  *
- * Discrimination (run on the parent commit): all cases fall but two. "leaves
- * the authentication to auth.log" and "names nothing twice" pass either way: the first is the witness, the second guards the fix.
+ * Discrimination (run on the parent commit, ea1cac863): 6 of the 8 cases fall. "leaves the authentication to auth.log" and
+ * "names nothing twice" pass either way: the first is the witness, the second guards the fix.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -69,6 +71,16 @@ describe('the first boot', () => {
     expect(compared).toBeGreaterThan(1);
     expect(misplaced).toEqual([]);
     expect(lines.indexOf('Reached target Network.')).toBeLessThan(await started('ssh.service'));
+  });
+
+  it('tells the same story after a reboot', async () => {
+    const units = async (): Promise<string[]> => (await run('journalctl -b --no-pager -o cat _PID=1')).filter((line) => !line.startsWith('systemd 249'));
+    const first = await units();
+    expect(first).toContain('Finished Load AppArmor profiles.');
+    expect(first.indexOf('Started Journal Service.')).toBeLessThan(first.indexOf('Finished Create Volatile Files and Directories.'));
+    expect(first.indexOf('Finished Create Volatile Files and Directories.')).toBeLessThan(first.indexOf('Started Security Auditing Service.'));
+    await run('reboot');
+    expect(await units()).toEqual(first);
   });
 
   it('leaves the authentication to auth.log', async () => {

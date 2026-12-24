@@ -1,4 +1,5 @@
 import type { ResourceLimits } from '../limits/ResourceLimits';
+import type { HashChoice } from '@/crypto/passwords';
 import type { Errno } from '@/network/core/Errno';
 import type { PamHost } from './PamHandle';
 
@@ -19,6 +20,7 @@ export interface PamUserRecord {
   readonly home: string;
   readonly shell: string;
   readonly gecos: string;
+  readonly passwd?: string;
   readonly shadow: PamShadowRecord | null;
 }
 
@@ -50,7 +52,7 @@ export interface PamAccountsPort {
   findGroup(name: string): PamGroupRecord | null;
   findGroupByGid(gid: number): PamGroupRecord | null;
   passwordMatches(name: string, password: string): boolean;
-  setPassword(name: string, password: string): void;
+  setPassword(name: string, password: string, choice: HashChoice): void;
   shadowReplaceable(): boolean;
   rememberedPasswordUsed(name: string, password: string, depth: number): boolean;
   rememberPassword(name: string, oldPassword: string, depth: number): void;

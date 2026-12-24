@@ -13,6 +13,9 @@
  * kernel ring and the text logs of /var/log (which the export does not carry) start empty, the boot is recorded under the
  * restored host name, the links that have carrier are announced, and the units are started once, reading the restored files.
  *
+ * Added later: labs saved while oneshot jobs passed for daemons made the import start them (upgrade of openssh-server included).
+ * That case falls when `endsByItself` is taken out of the importer.
+ *
  * Discriminated with git stash of src/network and src/store, the probe kept: 5 of the 10 cases fall (host name in the
  * journal, host name in /var/log/syslog, no restart replayed, one start per daemon, no package provisioning). Pass either way:
  * the WITNESS (the lab writes local3 to its own file before the export, so the lab itself is sound); the restored rsyslog
@@ -47,9 +50,10 @@ async function build() {
   return { web, devices, connections };
 }
 
-async function reopened(): Promise<LinuxServer> {
+async function reopened(edit: (saved: { devices: { name: string; linuxServices?: unknown[] }[] }) => void = () => undefined): Promise<LinuxServer> {
   const lab = await build();
   const saved = JSON.parse(JSON.stringify(exportTopology('lab', lab.devices, lab.connections)));
+  edit(saved);
   EquipmentRegistry.resetInstance(); resetCounters(); resetDeviceCounters(); MACAddress.resetCounter();
   const imported = await importTopology(saved);
   return [...imported.deviceInstances.values()].find((d) => d.getName() === 'SRV-WEB') as LinuxServer;
@@ -108,6 +112,13 @@ describe('a reopened Linux machine boots once from its restored disk', () => {
   it('a unit the lab stopped stays stopped, one it left running runs', async () => {
     const web = await reopened();
     expect([await web.executeCommand('systemctl is-active cron'), await web.executeCommand('systemctl is-active ssh')]).toEqual(['inactive', 'active']);
+  });
+
+  it('a job an old lab saved as running is not started at the import: it ends by itself', async () => {
+    const web = await reopened((saved) => {
+      for (const device of saved.devices) device.linuxServices = [...(device.linuxServices ?? []), { name: 'apt-daily-upgrade', enabled: 'static', active: true }];
+    });
+    expect(await web.executeCommand('journalctl -b -o cat --no-pager')).not.toContain('Starting Daily apt upgrade');
   });
 
   it('live iptables rules survive the boot', async () => {

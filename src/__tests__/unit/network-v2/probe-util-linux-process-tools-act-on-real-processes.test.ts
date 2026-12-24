@@ -5,14 +5,16 @@
  * coreutils v8.32 (src/nice.c), Linux v5.15 (kernel/sched/core.c, block/ioprio.c, mm/oom_kill.c, fs/proc/base.c, fs/locks.c),
  * systemd v249.11 (src/core/execute.c, load-fragment.c).
  *
- * Mesure avant : flock, setsid et choom n'existaient pas ; `ionice -c3 cmd`, `taskset 1 cmd` et `chrt -f 50 cmd` ne lancaient pas
+ * Mesure avant : setsid et choom n'existaient pas ; un verrou de flock n'etait ni dans /proc/locks, ni rendu a la mort de son detenteur,
+ * ni garde par l'enfant en arriere-plan qui en herite ; `ionice -c3 cmd`, `taskset 1 cmd` et `chrt -f 50 cmd` ne lancaient pas
  * leur commande sous l'attribut demande ; les directives Nice=, OOMScoreAdjust=, CPUAffinity=, IOScheduling*= et CPUScheduling*=
  * d'une unite etaient affichees par `systemctl show` et jamais appliquees ; un enfant n'heritait pas les descripteurs >= 3 de son
  * shell ; `$!` etait vide dans un sous-shell et fuyait vers un autre bash ; /proc/<pid> d'un processus ne sur la meme ligne
  * n'existait pas encore.
  *
- * Discrimination : les 34 cas mesures tombent sur le parent (acc7c08f1). Un seul passe des deux cotes, « the lab itself is
- * sound » : c'est le temoin du labo.
+ * Discrimination : sur le parent (ea1cac863), 27 des 37 cas tombent. Dix passent des deux cotes : « the lab itself is sound », temoin du
+ * labo, et neuf non-regressions que l'ancien flock ou le noyau simule donnait deja (la commande reseau derriere flock, les quatre refus
+ * de flock, le partage entre lecteurs, l'attente bornee, le script d'une unite, /dev/shm avec /run/lock et threads-max).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -108,6 +110,24 @@ describe('flock holds a lock for as long as its description is open', () => {
     expect(await run('exec 9>/tmp/k; flock 9; flock -n /tmp/k echo no; exec 9>&-; flock -n /tmp/k echo free')).toBe('free');
     await run('flock /tmp/w sleep 500 &');
     expect(await run('kill $!; flock -n /tmp/w echo free')).toMatch(/^free/);
+  });
+
+  it('gives up after its patience, and says so when asked', async () => {
+    await run('flock /tmp/l sleep 100 &');
+    const before = Number(await run('date +%s'));
+    expect(await run('flock -w 5 -E 9 --verbose /tmp/l echo no; echo $?')).toBe('flock: timeout while waiting to get lock\n9');
+    expect(Number(await run('date +%s')) - before).toBe(5);
+    expect(await run('flock -w 0 --verbose /tmp/l echo no; echo $?')).toBe('flock: failed to get lock\n1');
+  });
+
+  it('serves the script of a unit, which inherits nothing from the shell of its operator', async () => {
+    await run("printf '#!/bin/sh\\nexec 3>/tmp/u\\nflock 3 && echo held\\nflock -n 9 || echo nothing on 9\\nsleep 20\\n' > /root/u.sh; chmod +x /root/u.sh");
+    await run("printf '[Service]\\nExecStart=/root/u.sh\\n' > /etc/systemd/system/u.service; systemctl daemon-reload");
+    await run('exec 9>/tmp/operator; systemctl start u');
+    expect(await run('journalctl -u u -t u.sh -o cat --no-pager')).toBe('held\nflock: 9: Bad file descriptor\nnothing on 9');
+    expect(await run('flock -n /tmp/u echo no; echo $?')).toBe('1');
+    await run('systemctl stop u');
+    expect(await run('flock -n /tmp/u echo free')).toBe('free');
   });
 
   it('stays with the background child that inherited it, unless the child closed it', async () => {

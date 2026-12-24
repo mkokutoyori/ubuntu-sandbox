@@ -147,31 +147,31 @@ const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
   '/bin': [
     'dash', 'dd', 'df', 'dir', 'dnsdomainname', 'domainname', 'egrep', 'false', 'fgrep', 'findmnt', 'getfacl', 'gunzip', 'loginctl', 'lsblk', 'lslocks', 'mknod',
     'mktemp', 'more', 'mount', 'nano', 'networkctl', 'nisdomainname', 'pidof', 'ping6', 'pwd', 'readlink', 'rnano', 'setfacl', 'sleep', 'stty',
-    'sync', 'true', 'umount', 'vdir', 'ypdomainname', 'zcat',
+    'sync', 'systemd-tmpfiles', 'true', 'umount', 'vdir', 'ypdomainname', 'zcat',
   ],
   '/sbin': [
-    'blkid', 'dhclient', 'ethtool', 'fdisk', 'halt', 'hdparm', 'ifdown', 'ifup', 'lvdisplay', 'mkfs', 'mkfs.btrfs', 'mkfs.ext4', 'mkfs.xfs', 'parted',
-    'poweroff', 'pvdisplay', 'route', 'runlevel', 'showmount', 'sysctl', 'tc', 'vgdisplay',
+    'blkid', 'dhclient', 'dumpe2fs', 'e2label', 'ethtool', 'fdisk', 'fstrim', 'halt', 'hdparm', 'ifdown', 'ifup', 'lvdisplay', 'mkfs', 'mkfs.btrfs', 'mkfs.ext4', 'mkfs.xfs', 'parted',
+    'pam-auth-update', 'poweroff', 'pvdisplay', 'route', 'runlevel', 'showmount', 'sysctl', 'tc', 'tune2fs', 'vgdisplay',
   ],
   '/usr/bin': [
-    '[', 'aide', 'apt', 'apt-cache', 'apt-get', 'apt-mark', 'arch', 'arping', 'at', 'atq', 'atrm', 'aulast', 'aulastlog', 'ausyscall', 'b2sum', 'base32',
+    '[', 'aide', 'apt', 'apt-cache', 'apt-config', 'apt-get', 'apt-mark', 'apropos', 'arch', 'arping', 'at', 'atq', 'atrm', 'aulast', 'aulastlog', 'ausyscall', 'b2sum', 'base32',
     'base64', 'basename', 'basenc', 'batch', 'bc', 'cal', 'chage', 'chfn', 'choom', 'chrt', 'chsh', 'cksum', 'clear', 'cmp', 'column', 'comm', 'csplit',
-    'diff', 'dig', 'dircolors', 'dirname', 'dotlockfile', 'dpkg', 'dpkg-query', 'dstat', 'du', 'env', 'expand', 'expr', 'factor', 'fallocate', 'file', 'finger',
-    'flock', 'fmt', 'fold', 'free', 'getconf', 'getent', 'google-authenticator', 'gpasswd', 'groups', 'host', 'hostid', 'hostnamectl', 'htop', 'id', 'install', 'ionice', 'iostat',
+    'diff', 'dig', 'dircolors', 'dirname', 'dotlockfile', 'dpkg', 'dpkg-query', 'dstat', 'du', 'env', 'expand', 'expr', 'factor', 'fallocate', 'file', 'finger', 'flock',
+    'fmt', 'fold', 'free', 'getconf', 'getent', 'google-authenticator', 'gpasswd', 'groups', 'host', 'hostid', 'hostnamectl', 'htop', 'id', 'install', 'ionice', 'iostat',
     'join', 'kdestroy', 'killall', 'kinit', 'klist', 'last', 'lastb', 'lastlog', 'less', 'link', 'locale', 'logname', 'lsb_release', 'lscpu', 'lshw',
-    'lspci', 'lsusb', 'macchanger', 'mail', 'mailq', 'mailx', 'man', 'md5sum', 'members', 'mkfifo', 'mpstat', 'mtr', 'named-checkconf', 'named-checkzone',
+    'lspci', 'lsusb', 'macchanger', 'mail', 'mailq', 'mailx', 'man', 'mandb', 'manpath', 'md5sum', 'members', 'mkfifo', 'mpstat', 'mtr', 'named-checkconf', 'named-checkzone',
     'ncal', 'ncat', 'newaliases', 'newgrp', 'nice', 'nl', 'nmap', 'nmcli', 'nohup', 'nping', 'nproc', 'nslookup', 'numfmt', 'oathtool', 'od', 'paste', 'pathchk', 'pgrep',
-    'pidstat', 'pkill', 'pmap', 'pr', 'printenv', 'printf', 'prlimit', 'pstree', 'ptx', 'radclient', 'radsniff', 'radtest', 'radwho', 'realpath', 'renice', 'setsid',
-    'reset', 'resolvectl', 'rev', 'rgrep', 'rscryutil', 'rsync', 'sensors', 'seq', 'sha1sum', 'sha224sum', 'sha256sum', 'sha384sum', 'sha512sum',
+    'pidstat', 'pkill', 'pmap', 'pr', 'printenv', 'printf', 'prlimit', 'pstree', 'ptx', 'radclient', 'radsniff', 'radtest', 'radwho', 'realpath', 'renice',
+    'reset', 'resolvectl', 'rev', 'rgrep', 'rscryutil', 'rsync', 'sensors', 'seq', 'setsid', 'sg', 'sha1sum', 'sha224sum', 'sha256sum', 'sha384sum', 'sha512sum',
     'shred', 'shuf', 'smbclient', 'snmpbulkget', 'snmpbulkwalk', 'snmpdelta', 'snmpget', 'snmpgetnext', 'snmpinform', 'snmpset', 'snmpstatus',
     'snmptable', 'snmptrap', 'snmpwalk', 'split', 'sshpass', 'stat', 'stdbuf', 'strings', 'sum', 'systemd-analyze', 'systemd-id128', 'tac', 'taskset',
     'tcpdump', 'telnet', 'test', 'timeout', 'top', 'tput', 'tracepath', 'traceroute', 'traceroute6', 'tree', 'truncate', 'tsort', 'tty', 'unexpand',
-    'unlink', 'unzip', 'uptime', 'users', 'vi', 'vim', 'vmstat', 'w', 'watch', 'wg', 'wg-quick', 'whereis', 'which', 'who', 'xfreerdp', 'xxd', 'yes', 'zegrep', 'zfgrep', 'zgrep', 'zip',
+    'unlink', 'unzip', 'uptime', 'users', 'vi', 'vim', 'vmstat', 'w', 'watch', 'wg', 'wg-quick', 'whatis', 'whereis', 'which', 'who', 'xfreerdp', 'xxd', 'yes', 'zegrep', 'zfgrep', 'zgrep', 'zip',
   ],
   '/usr/sbin': [
     'addgroup', 'adduser', 'anacron', 'arp', 'chpasswd', 'deluser', 'dmidecode', 'dnsmasq', 'exportfs', 'faillock', 'freeradius', 'groupdel',
     'groupmod', 'grpck', 'hping3', 'hwinfo', 'ip6tables', 'ip6tables-restore', 'ip6tables-save', 'iptables-restore', 'iptables-save', 'netplan',
-    'nft', 'pwck', 'radmin', 'rndc', 'sendmail', 'snmpd', 'snmptrapd', 'sshd', 'visudo',
+    'nft', 'pwck', 'grpck', 'pwconv', 'pwunconv', 'grpconv', 'grpunconv', 'vipw', 'vigr', 'chgpasswd', 'newusers', 'groupmems', 'radmin', 'rndc', 'sendmail', 'snmpd', 'snmptrapd', 'sshd', 'visudo',
   ],
 };
 
@@ -234,7 +234,7 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   lid: '/usr/sbin/lid', conntrack: '/usr/sbin/conntrack',
   vsftpd: '/usr/sbin/vsftpd',
   'fail2ban-client': '/usr/bin/fail2ban-client', ufw: '/usr/sbin/ufw',
-  'unattended-upgrade': '/usr/bin/unattended-upgrade',
+  'unattended-upgrade': '/usr/bin/unattended-upgrade', 'apt-helper': '/usr/lib/apt/apt-helper', 'apt-check': '/usr/lib/update-notifier/apt-check', 'systemd-user-sessions': '/lib/systemd/systemd-user-sessions',
   // The two HTTP servers and their control tool. They are here for two
   // reasons that meet: their systemd units name these paths in
   // `ExecStart` (§F5.10 judges a service on the existence of its

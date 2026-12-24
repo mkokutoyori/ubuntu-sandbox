@@ -7,6 +7,7 @@
  * Reference: DESIGN-SSH-SFTP.md section 8.
  */
 
+import { endedLine } from '@/network/core/EndedLine';
 import { RequiredAuthentication } from './RequiredAuthentication';
 import { ChannelAgentPort, type AgentPort } from '../agent/AgentService';
 import { AGENT_CHANNEL_TYPE, AGENT_FORWARDING_REQUEST } from '../agent/AgentWire';
@@ -1107,10 +1108,6 @@ function transportPolicyConfig(policy: SshTransportPolicy | undefined): Partial<
     ...(policy?.groupExchangeMinBits === undefined ? {} : { groupExchangeMinBits: policy.groupExchangeMinBits }),
     ...(policy?.extInfo === undefined ? {} : { extInfo: policy.extInfo }),
   };
-}
-
-function endedLine(text: string): string {
-  return text === '' || text.endsWith('\n') ? text : `${text}\n`;
 }
 
 const HOST_KEY_SIGNATURES: Readonly<Record<string, readonly string[]>> = {

@@ -9,9 +9,9 @@
  * kernel/sched/core.c, fs/proc/base.c). The bash, dash, prlimit and lslocks
  * lines were recorded from the real programs, run as uid 1000.
  *
- * Discrimination: on the parent tree 33 of the 37 cases fall. Four pass on both
- * sides: the lab witness, `ulimit -n 7 8`, `ulimit -c 0 -n` and the refusal of a
- * lower niceness without a limit, which were already right (non-regression).
+ * Discrimination: on the parent tree (ea1cac863) 34 of the 37 cases fall. Three
+ * pass on both sides: the lab witness, `ulimit -n 7 8` and `ulimit -c 0 -n`,
+ * which were already right (non-regression).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';

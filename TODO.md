@@ -1102,13 +1102,9 @@ d'import ; ils sont independants du defaut ferme (des lignes inventees).
 `systemctl status` est porte de `print_status_info` (systemd 249.11, sonde `probe-systemctl-status-249.test.ts`) : date et age de la
 ligne `Active:`, `Docs:`, chemin de recherche de jammy, fin de journal depuis la sortie d'inactivite. Restent, mesures sur le lab de la
 Brulerie (`linux-server`) :
-- **`syslog.socket` et `Alias=`** : jammy active rsyslog par `syslog.socket` (unite du paquet systemd) a travers l'alias
-  `/etc/systemd/system/syslog.service -> /lib/systemd/system/rsyslog.service`, d'ou `TriggeredBy: ● syslog.socket` ; le simulateur n'a ni
-  la socket, ni les alias de `[Install]`, et `UNIT_ALIASES` (`LinuxProcessCommands.ts`) ecrit en dur les alias que les unites declarent.
 - **Plafonds autres que `MemoryMax=`** : `TasksMax=`, `CPUQuota=`, `CPUWeight=`, `IO*=` et les `IPAddress*=` sont acceptes, ecrits en
   drop-in et relus par `show`/`status` comme sur la vraie machine, mais rien ne les applique : le simulateur n'a ni ordonnanceur ni
   controleur de cgroup. La memoire des unites est la somme des RSS de leurs processus, le temps CPU celui que le simulateur leur compte.
-- **`WantedBy=`** : `enable` lie toujours dans `multi-user.target.wants`, les timers compris (`timers.target.wants` sur une vraie machine).
 - **SysV** : sur jammy, `systemctl enable` d'une unite qui a un script `/etc/init.d` ecrit d'abord `Synchronizing state of X.service with
   SysV service script with /lib/systemd/systemd-sysv-install.` et `Executing: ...` ; ni les scripts ni ces lignes n'existent.
 - **Deux versions de systemd sur une machine** : `journalctl`, `loginctl`, `hostnamectl` et `systemd-id128` annoncent systemd 255
@@ -1117,8 +1113,7 @@ Brulerie (`linux-server`) :
   (249.11-0ubuntu3 a l'image, `systemd/SystemdVersion.ts`).
 - **Deux instants d'amorcage** : `HostLifecycle` (lu par `/proc/uptime`, `uptime`, `w`) et `LinuxLogManager.bootTime` (lu par le monotone
   du journal) different : apres un import, `/proc/uptime` vaut `0.00 0.00` quand `journalctl -o short-monotonic` date les lignes a 30 s.
-**Pourquoi ce n'est pas ferme** : la socket et les alias sont l'increment suivant ;
-aligner les outils 255 sur 249 demande de relire chacun contre sa source 249 ; les deux horloges d'amorcage sont un changement du chemin
+**Pourquoi ce n'est pas ferme** : aligner les outils 255 sur 249 demande de relire chacun contre sa source 249 ; les deux horloges d'amorcage sont un changement du chemin
 d'amorcage (voir « Amorcage d'une machine posee sur le canevas » plus haut).
 
 ### [systemd] montages reseau a l'amorcage : seules les lignes de l'unite `.mount` sont ecrites
@@ -1186,21 +1181,6 @@ terminal (celui de sshpass) et lise `StrictHostKeyChecking` de `ssh_config` avan
   240 s d'horloge a chaque `netplan apply`). L'aide ecrit maintenant `NETPLAN_PATH` ; les labs deja exportes des livres FortiGate, RMAN,
   DNS de l'agence bancaire, Meridian et Lumiere portent encore `01-lab.yaml` tant qu'ils ne sont pas reexportes (`UPDATE_LABS=1`), ce
   qui demande de relancer leurs controles de sante.
-
-### [rsyslog] `systemd-tmpfiles` n'existe pas : le `00rsyslog.conf` du paquet est applique par l'installeur
-Le `postinst` de rsyslog 8.2112.0-2ubuntu2 cree le compte `syslog`, donne `/var/log` au groupe `syslog` et lance
-`systemd-tmpfiles --create 00rsyslog.conf`, qui pose `syslog:adm 0640` sur auth.log, mail.err, mail.log, kern.log et syslog. Le simulateur
-n'a pas de moteur tmpfiles : `LinuxMachine.configureRsyslogPackage` fait ces changements lui-meme, et le fichier
-`/usr/lib/tmpfiles.d/00rsyslog.conf` n'est pas livre (le livrer sans le lire ecrirait le meme fait deux fois).
-**Pourquoi ce n'est pas ferme** : un moteur `systemd-tmpfiles` (types `d`, `z`, `L`, `f`, l'age et `--clean`) est un sous-systeme a part ;
-le service `systemd-tmpfiles-clean` existe deja sans lui.
-
-### [fs] `/var/run` est un repertoire, et non le lien vers `/run` d'une Ubuntu
-Sur une Ubuntu 22.04, `ls -ld /var/run` affiche `lrwxrwxrwx 1 root root 4 ... /var/run -> /run` : tout ce qu'un demon ecrit sous
-`/var/run` (fichier pid, socket) est sous `/run`. Le VFS cree `/var/run` comme un repertoire a part, si bien qu'un fichier pid ecrit
-par un chemin ne se lit pas par l'autre. Vu en semant `/run/systemd/system` pour le script de rotation de rsyslog.
-**Pourquoi ce n'est pas ferme** : transformer le repertoire en lien demande de relire chaque ecrivain de `/var/run` du simulateur
-(services, PAM, utmp) ; c'est un changement du VFS de base, independant du journal.
 
 ### [arping] l'option `-D` (detection d'adresse dupliquee, iputils) n'existe pas
 `arping -D -I eth0 10.0.0.5` est refuse. iputils `arping.c` (s20211215, celui de jammy) l'utilise pour la detection d'adresse dupliquee
@@ -1477,8 +1457,7 @@ de `/var/lib/apt/periodic`. Restent, mesures en le portant :
   donc chaque paquet est son propre pas (une strophe d'historique chacun), dans
   l'ordre alphabetique (l'ordre reel suit l'iteration d'un `set` Python, donc le
   hachage du processus) ;
-- non evalues parce que la brique manque : `Automatic-Reboot` (aucun paquet ne pose
-  `/var/run/reboot-required`), `Mail`/`MailReport` (pas de MTA local branche),
+- non evalues parce que la brique manque : `Mail`/`MailReport` (pas de MTA local branche),
   `Remove-Unused-Dependencies` et les noyaux inutilises (pas d'autoremove),
   `apt-mark hold`, `InstallOnShutdown`, `OnlyOnACPower` (powermgmt-base est absent
   de l'image, d'ou la ligne « Checking if system is running on battery is skipped »),

@@ -20,7 +20,10 @@ function buildStack(units: Record<string, string>) {
     vfs.writeFile(`${UNIT_DIR}/${file}`, body, 0, 0, 0o644);
   }
   sm.daemonReload();
-  return { vfs, sm };
+  const clock = { now: Date.now() };
+  sm.setClock(() => clock.now);
+  const tick = (at: Date): void => { clock.now = at.getTime(); sm.timerTick(); };
+  return { vfs, sm, clock, tick };
 }
 
 function tickAt(sm: LinuxServiceManager, moment: Date): void {
@@ -48,11 +51,11 @@ describe('systemd .timer units', () => {
   });
 
   it('fires the matching service when OnActiveSec elapses', () => {
-    const { sm } = buildStack({
+    const { sm, clock, tick } = buildStack({
       'backup.timer': ['[Unit]', '[Timer]', 'OnActiveSec=30'].join('\n'),
       backup: SERVICE_BODY,
     });
-    const armedAt = new Date();
+    const armedAt = new Date(clock.now);
     sm.start('backup.timer');
 
     tickAt(sm, secondsAfter(armedAt, 20));
@@ -63,11 +66,11 @@ describe('systemd .timer units', () => {
   });
 
   it('does not re-fire a one-shot OnActiveSec timer', () => {
-    const { sm } = buildStack({
+    const { sm, clock, tick } = buildStack({
       'backup.timer': ['[Unit]', '[Timer]', 'OnActiveSec=10'].join('\n'),
       backup: SERVICE_BODY,
     });
-    const armedAt = new Date();
+    const armedAt = new Date(clock.now);
     sm.start('backup.timer');
     tickAt(sm, secondsAfter(armedAt, 15));
     expect(sm.isActive('backup')).toBe(true);
@@ -79,11 +82,11 @@ describe('systemd .timer units', () => {
   });
 
   it('OnUnitActiveSec re-fires after the previous trigger', () => {
-    const { sm } = buildStack({
+    const { sm, clock, tick } = buildStack({
       'backup.timer': ['[Unit]', '[Timer]', 'OnActiveSec=10', 'OnUnitActiveSec=60'].join('\n'),
       backup: SERVICE_BODY,
     });
-    const armedAt = new Date();
+    const armedAt = new Date(clock.now);
     sm.start('backup.timer');
     tickAt(sm, secondsAfter(armedAt, 15));
     expect(sm.isActive('backup')).toBe(true);
@@ -97,11 +100,11 @@ describe('systemd .timer units', () => {
   });
 
   it('stopping the timer disarms it', () => {
-    const { sm } = buildStack({
+    const { sm, clock, tick } = buildStack({
       'backup.timer': ['[Unit]', '[Timer]', 'OnActiveSec=10'].join('\n'),
       backup: SERVICE_BODY,
     });
-    const armedAt = new Date();
+    const armedAt = new Date(clock.now);
     sm.start('backup.timer');
     sm.stop('backup.timer');
 
@@ -112,11 +115,11 @@ describe('systemd .timer units', () => {
   });
 
   it('Unit= overrides the activated service', () => {
-    const { sm } = buildStack({
+    const { sm, clock, tick } = buildStack({
       'cleanup.timer': ['[Unit]', '[Timer]', 'OnActiveSec=10', 'Unit=purge.service'].join('\n'),
       purge: SERVICE_BODY,
     });
-    const armedAt = new Date();
+    const armedAt = new Date(clock.now);
     sm.start('cleanup.timer');
 
     tickAt(sm, secondsAfter(armedAt, 15));
@@ -125,11 +128,11 @@ describe('systemd .timer units', () => {
   });
 
   it('OnCalendar=hourly fires at the top of the next hour', () => {
-    const { sm } = buildStack({
+    const { sm, clock, tick } = buildStack({
       'report.timer': ['[Unit]', '[Timer]', 'OnCalendar=hourly'].join('\n'),
       report: SERVICE_BODY,
     });
-    const armedAt = new Date();
+    const armedAt = new Date(clock.now);
     sm.start('report.timer');
     const nextHour = new Date(armedAt);
     nextHour.setMinutes(0, 0, 0);
@@ -155,7 +158,7 @@ describe('systemd .timer units', () => {
     expect(out.output).toContain('backup.timer');
     expect(out.output).toContain('backup.service');
     // « 1 timers listed » datait d'une machine sans aucun timer d'usine.
-    // Ubuntu en livre six, désormais présents ici aussi, et `backup`
+    // Ubuntu en livre dix, désormais présents ici aussi, et `backup`
     // s'ajoute à eux. Filtrer sur le nom montre celui qu'on visait.
     const seul = cmdSystemctl(['list-timers', 'backup.timer'], sm);
     expect(seul.output).toContain('1 timers listed.');

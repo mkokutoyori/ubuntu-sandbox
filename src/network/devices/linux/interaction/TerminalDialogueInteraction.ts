@@ -1,24 +1,29 @@
 import type { InteractionRuntime, InteractionStep } from '@/shell/interaction/CommandInteraction';
+import { ASKING_TOOLS, type AskingTool } from '../shadow/ShadowTools';
 import type { SshKeygenTerminal } from '@/network/protocols/ssh/keygen/KeygenTypes';
 
 export type TerminalProgram = (terminal: SshKeygenTerminal) => Promise<unknown>;
 
 export interface TerminalPlannerDevice {
   sshAddOnTerminal?(args: readonly string[]): TerminalProgram | null;
+  shadowToolOnTerminal?(name: AskingTool, args: readonly string[], asRoot: boolean): TerminalProgram;
 }
 
 const SHELL_SYNTAX = /[|;&<>`$(){}*?]/;
 
+interface Question { readonly prompt: string; readonly hidden: boolean }
+
 class TerminalDialogue {
   private shown: string[] = [];
-  private question: string | null = null;
+  private question: Question | null = null;
   private answerQuestion: ((answer: string) => void) | null = null;
   private wake: () => void = () => undefined;
   private running = false;
 
   constructor(private readonly program: TerminalProgram) {}
 
-  get prompt(): string | null { return this.question; }
+  get prompt(): string | null { return this.question?.prompt ?? null; }
+  get isHidden(): boolean { return this.question?.hidden === true; }
 
   takeShown(): string { return this.shown.splice(0).join('\n'); }
 
@@ -28,8 +33,8 @@ class TerminalDialogue {
     const reached = new Promise<void>((resolve) => { this.wake = resolve; });
     void this.program({
       print: (line) => { this.shown.push(line); },
-      ask: (prompt) => {
-        this.question = prompt;
+      ask: (prompt, hidden) => {
+        this.question = { prompt, hidden };
         const answered = new Promise<string>((resolve) => { this.answerQuestion = resolve; });
         this.wake();
         return answered;
@@ -55,8 +60,12 @@ function dialogueSteps(program: TerminalProgram): InteractionStep[] {
   return [
     { kind: 'run', run: async (rt) => { await dialogue.untilQuestion(); show(rt); } },
     { kind: 'label', name: 'dialogue-ask' },
-    { kind: 'branch', to: () => (dialogue.prompt === null ? 'dialogue-end' : null) },
+    { kind: 'branch', to: () => (dialogue.prompt === null ? 'dialogue-end' : dialogue.isHidden ? 'dialogue-secret' : null) },
+    { kind: 'text', get prompt(): string { return dialogue.prompt ?? ''; }, storeAs: 'dialogue_answer', allowEmpty: true },
+    { kind: 'branch', to: () => 'dialogue-answer' },
+    { kind: 'label', name: 'dialogue-secret' },
     { kind: 'password', get prompt(): string { return dialogue.prompt ?? ''; }, storeAs: 'dialogue_answer' },
+    { kind: 'label', name: 'dialogue-answer' },
     { kind: 'run', run: async (rt) => { await dialogue.answer(rt.values.get('dialogue_answer') ?? ''); show(rt); } },
     { kind: 'branch', to: () => 'dialogue-ask' },
     { kind: 'label', name: 'dialogue-end' },
@@ -67,4 +76,11 @@ export function sshAddSteps(commandLine: string, words: readonly string[], devic
   if (words[0] !== 'ssh-add' || SHELL_SYNTAX.test(commandLine)) return null;
   const program = device.sshAddOnTerminal?.(words.slice(1)) ?? null;
   return program === null ? null : dialogueSteps(program);
+}
+
+export function shadowToolSteps(commandLine: string, words: readonly string[], asRoot: boolean, device: TerminalPlannerDevice): InteractionStep[] | null {
+  const [name, ...args] = words;
+  const tool = ASKING_TOOLS.find((asking) => asking === name);
+  if (tool === undefined || device.shadowToolOnTerminal === undefined || SHELL_SYNTAX.test(commandLine)) return null;
+  return dialogueSteps(device.shadowToolOnTerminal(tool, args, asRoot));
 }

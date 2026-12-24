@@ -31,6 +31,7 @@ export const PACKAGED_FILES: Readonly<Record<string, readonly string[]>> = {
     '/lib/systemd/system/auditd.service',
   ],
   'base-files': [
+    '/etc/update-motd.d/00-header', '/etc/update-motd.d/10-help-text', '/etc/update-motd.d/50-motd-news', '/etc/default/motd-news',
     '/etc/debian_version', '/etc/host.conf', '/etc/issue', '/etc/issue.net', '/etc/lsb-release', '/etc/os-release', '/lib/systemd/system/motd-news.service',
     '/lib/systemd/system/motd-news.timer',
   ],

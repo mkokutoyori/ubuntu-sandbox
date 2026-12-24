@@ -106,9 +106,15 @@ describe('auth_basic', () => {
     expect(await code(client as LinuxPC, '-u old:other')).toBe('401');
   });
 
-  it('a scheme the simulator cannot compute fails closed: the entry does not match', async () => {
+  it('a DES hash opens with its password, as crypt(3) computes it', async () => {
     const { client } = await lab(SITE, { '/etc/nginx/.htpasswd': 'des:abJnggxhB/yWI' });
-    expect(await code(client as LinuxPC, '-u des:password')).toBe('401');
+    expect(await code(client as LinuxPC, '-u des:password')).toBe('200');
+    expect(await code(client as LinuxPC, '-u des:passw0rd')).toBe('401');
+  });
+
+  it('a scheme the simulator cannot compute fails closed: the entry does not match', async () => {
+    const { client } = await lab(SITE, { '/etc/nginx/.htpasswd': 'sun:$md5,rounds=12$9ZLwtuTO$4Jb86c7oEf7eNt4YR5J9R/' });
+    expect(await code(client as LinuxPC, '-u sun:')).toBe('401');
   });
 
   it('auth_basic off in a nested location lifts the protection it inherits', async () => {

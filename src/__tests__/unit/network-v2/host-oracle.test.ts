@@ -125,7 +125,7 @@ describe('host against the real tool', () => {
         setAside++;
         continue;
       }
-      const resolv = entry.server === 'search' || entry.server === 'resolv' ? fixture.resolvs[entry.resolv!] : entry.server === 'options' || entry.server === 'names' || entry.server === 'transfer' || entry.server === 'silent' ? fixture.resolvs.plain : original;
+      const resolv = entry.server === 'search' || entry.server === 'resolv' ? fixture.resolvs[entry.resolv!] : fixture.resolvs.plain;
       vfs.writeFile('/etc/resolv.conf', resolv, 0, 0, 0o022);
       const extra = entry.server === true ? ['10.20.20.53'] : [];
       const script = `host ${[...entry.question, ...extra].map(shellWord).join(' ')} 2>/tmp/host.err >/tmp/host.out; echo "rc=$?"; cat /tmp/host.out; echo ---; cat /tmp/host.err`;

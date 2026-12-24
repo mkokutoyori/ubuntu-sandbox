@@ -27,8 +27,10 @@ function commandNode(command: Command): PrintNode {
   return { kind: 'command', command, invert: false };
 }
 
+const EMPTY_COMMAND: Command = { type: 'SimpleCommand', assignments: [], words: [], redirections: [] };
+
 function pipelineNode(pipeline: Pipeline): PrintNode {
-  const [head, ...tail] = pipeline.commands;
+  const [head = EMPTY_COMMAND, ...tail] = pipeline.commands;
   const node = tail.reduce<PrintNode>((left, command) => connection(left, '|', commandNode(command)), commandNode(head));
   return isPlainPipeline(pipeline) ? node : { ...node, invert: pipeline.negated === true, timed: pipeline.timed };
 }

@@ -4,6 +4,7 @@ import { dumpJson, type JsonValue, type OutputMode } from '../journal/JournalOut
 
 export type TableCell = { readonly color?: string; readonly gapColor?: string } & (
   | { readonly kind: 'string'; readonly value: string | null }
+  | { readonly kind: 'text'; readonly value: string }
   | { readonly kind: 'uid'; readonly value: number }
   | { readonly kind: 'boolean'; readonly value: boolean }
   | { readonly kind: 'empty' }
@@ -19,6 +20,7 @@ const ERSATZ_DASH = '-';
 function cellText(cell: TableCell): string {
   switch (cell.kind) {
     case 'string': return cell.value === null || cell.value === '' ? ERSATZ_DASH : cell.value;
+    case 'text': return cell.value;
     case 'uid': return String(cell.value);
     case 'boolean': return cell.value ? 'yes' : 'no';
     case 'empty': return ERSATZ_DASH;
@@ -77,6 +79,7 @@ export function renderTable(columns: readonly TableColumn[], rows: readonly (rea
 function jsonCell(cell: TableCell): JsonValue {
   switch (cell.kind) {
     case 'string': return cell.value === null ? null : JSON.stringify(cell.value);
+    case 'text': return JSON.stringify(cell.value);
     case 'uid': return cell.value;
     case 'boolean': return cell.value ? 'true' : 'false';
     case 'empty': return null;

@@ -22,3 +22,4 @@ export { haval256 } from './haval';
 export { ripemd160 } from './ripemd160';
 export { tiger } from './tiger';
 export { whirlpool } from './whirlpool';
+export { streebog256, STREEBOG256 } from './streebog';

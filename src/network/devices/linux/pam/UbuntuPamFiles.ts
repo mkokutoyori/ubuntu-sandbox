@@ -454,7 +454,7 @@ const PAM_D_COMMON_AUTH = [
   '# since the modules above will each just jump around',
   'auth\trequired\t\t\tpam_permit.so',
   '# and here are more per-package modules (the "Additional" block)',
-  'auth\toptional\t\t\tpam_cap.so',
+  'auth\toptional\t\t\tpam_cap.so ',
   '# end of pam-auth-update config',
   '',
 ].join('\n');
@@ -1167,7 +1167,7 @@ const ENVIRONMENT = [
   'PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin"',
   '',
 ].join('\n');
-const COMMON_PASSWORD_TEMPLATE = [
+const PAM_D_COMMON_PASSWORD = [
   '#',
   '# /etc/pam.d/common-password - password-related modules common to all services',
   '#',
@@ -1192,8 +1192,7 @@ const COMMON_PASSWORD_TEMPLATE = [
   '# pam-auth-update(8) for details.',
   '',
   '# here are the per-package modules (the "Primary" block)',
-  'password\trequisite\t\t\tpam_pwquality.so retry=@RETRY@',
-  'password\t[success=1 default=ignore]\tpam_unix.so obscure use_authtok try_first_pass yescrypt',
+  'password\t[success=1 default=ignore]\tpam_unix.so obscure yescrypt',
   '# here\'s the fallback if no module succeeds',
   'password\trequisite\t\t\tpam_deny.so',
   '# prime the stack with a positive return value if there isn\'t one already;',
@@ -1205,10 +1204,7 @@ const COMMON_PASSWORD_TEMPLATE = [
   '',
 ].join('\n');
 
-export function renderUbuntuCommonPassword(retry: number): string {
-  return COMMON_PASSWORD_TEMPLATE.replace('@RETRY@', String(retry));
-}
-const SECURITY_PWQUALITY_CONF = [
+export const SECURITY_PWQUALITY_CONF = [
   "# Configuration for systemwide password quality limits",
   "# Defaults:",
   "#",
@@ -1317,12 +1313,12 @@ export const UBUNTU_PAM_FILES: readonly UbuntuPamFile[] = [
   { path: '/etc/pam.d/vsftpd', content: PAM_D_VSFTPD, mode: 0o644 },
   { path: '/etc/pam.d/common-auth', content: PAM_D_COMMON_AUTH, mode: 0o644 },
   { path: '/etc/pam.d/common-account', content: PAM_D_COMMON_ACCOUNT, mode: 0o644 },
+  { path: '/etc/pam.d/common-password', content: PAM_D_COMMON_PASSWORD, mode: 0o644 },
   { path: '/etc/pam.d/common-session', content: PAM_D_COMMON_SESSION, mode: 0o644 },
   { path: '/etc/pam.d/common-session-noninteractive', content: PAM_D_COMMON_SESSION_NONINTERACTIVE, mode: 0o644 },
   { path: '/etc/ftpusers', content: FTPUSERS, mode: 0o644 },
   { path: '/etc/security/access.conf', content: SECURITY_ACCESS_CONF, mode: 0o644 },
   { path: '/etc/security/faillock.conf', content: SECURITY_FAILLOCK_CONF, mode: 0o644 },
-  { path: '/etc/security/pwquality.conf', content: SECURITY_PWQUALITY_CONF, mode: 0o644 },
   { path: '/etc/security/group.conf', content: SECURITY_GROUP_CONF, mode: 0o644 },
   { path: '/etc/security/limits.conf', content: SECURITY_LIMITS_CONF, mode: 0o644 },
   { path: '/etc/security/namespace.conf', content: SECURITY_NAMESPACE_CONF, mode: 0o644 },
