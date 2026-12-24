@@ -159,7 +159,6 @@ import { IdleSessionMonitor } from './security/audit/IdleSessionMonitor';
 import { isOffHours } from './security/audit/SecurityPolicyConfig';
 import type { OracleConnectionTracedPayload } from './events';
 import { typeRefText } from './commands/DescribedType';
-import type { TypeRef } from './plsql/PlsqlAst';
 import type { DescribedSubprogram } from './commands/DescribeObject';
 
 /** Runtime state for an explicit PL/SQL cursor */
