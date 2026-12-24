@@ -114,7 +114,10 @@ import { parseDynamicSql } from './plsql/parseDynamicSql';
 import { blockWithVariables } from './plsql/placeholders';
 import type { UtlFileApi } from './plsql/PlsqlValue';
 import { OracleError } from '../engine/types/DatabaseError';
-import { tokenizeDateFormat } from './functions/dateFormatModel';
+import { tokenizeDateFormat, tokenizeDateInputFormat, withFractionDigits } from './functions/dateFormatModel';
+import { parseDateText, parseTimestampText } from './functions/dateSupport';
+import { implicitCharacterText } from './functions/numberFormatModel';
+import { dateTimeKindOf, DateTimeValue, type DateTimeKind } from './plsql/DateTimeValue';
 import { CATALOGUED_EVENT_ORDER, SystemTrigger, type TriggerEvent, type TriggerTiming } from './triggers/SystemTrigger';
 import { ErrorTriggerRefusal, EVENT_FUNCTION_NAMES, eventFunction, firesServerError, serverErrorStack, storedCodeEvent, type SystemEvent } from './triggers/systemEvents';
 import { captureFields } from './triggers/memento';
@@ -258,6 +261,23 @@ interface UserPackage {
 }
 
 const COMPILED_WITH_ERRORS = /^Warning: .* with compilation errors\./;
+const DEFAULT_DATE_FORMAT = 'DD-MON-RR';
+const DEFAULT_TIMESTAMP_FORMAT = 'DD-MON-RR HH.MI.SSXFF AM';
+
+function dateTimeCell(value: CellValue, type: ColumnDataType): Scalar {
+  const kind = dateTimeKindOf(type.name);
+  return (kind === null || value === null ? value : DateTimeValue.ofCell(value, kind)?.withPrecision(type.precision) ?? value) as Scalar;
+}
+
+function withDateTimes(result: Pick<ResultSet, 'columns' | 'rows'>): Scalar[][] {
+  const kinds = result.columns.map(column => dateTimeKindOf(column.dataType?.name ?? ''));
+  if (kinds.every(kind => kind === null)) return result.rows as Scalar[][];
+  return result.rows.map(row => row.map((cell, index) => {
+    const kind = kinds[index];
+    return (kind === null || kind === undefined || cell === null ? cell : DateTimeValue.ofCell(cell, kind)?.withPrecision(result.columns[index].dataType.precision) ?? cell) as Scalar;
+  }));
+}
+
 const MAX_TRIGGER_DEPTH = 50;
 
 const NONEDITIONABLE_UNIT = /^\s*CREATE\s+(?:OR\s+REPLACE\s+)?NONEDITIONABLE\s+(?!VIEW\b)/i;
@@ -1762,8 +1782,8 @@ export class OracleDatabase implements SqlCommandHost {
     const preset = new Map<string, Scalar>();
     columns.forEach((column, index) => {
       const name = column.name.toUpperCase();
-      if (newRow !== null) preset.set(`TRG_NEW_${name}`, newRow[index] as Scalar);
-      if (oldRow !== null) preset.set(`TRG_OLD_${name}`, oldRow[index] as Scalar);
+      if (newRow !== null) preset.set(`TRG_NEW_${name}`, dateTimeCell(newRow[index], column.dataType));
+      if (oldRow !== null) preset.set(`TRG_OLD_${name}`, dateTimeCell(oldRow[index], column.dataType));
     });
     preset.set('INSERTING', event === 'INSERT');
     preset.set('UPDATING', event === 'UPDATE');
@@ -1778,6 +1798,7 @@ export class OracleDatabase implements SqlCommandHost {
       if (value === null || value === undefined) return 'NULL';
       if (typeof value === 'number') return String(value);
       if (typeof value === 'boolean') return value ? '1' : '0';
+      if (value instanceof DateTimeValue) return value.sqlLiteral();
       if (value instanceof Date) return `TIMESTAMP '${value.toISOString().replace('T', ' ').replace('Z', '')}'`;
       return `'${value.replace(/'/g, "''")}'`;
     };
@@ -1821,7 +1842,7 @@ export class OracleDatabase implements SqlCommandHost {
     const changed: StorageRow = [...newRow];
     columns.forEach((column, index) => {
       const value = run.variables.get(`TRG_NEW_${column.name.toUpperCase()}`);
-      if (value !== undefined && typeof value !== 'boolean') changed[index] = value as CellValue;
+      if (value !== undefined && typeof value !== 'boolean') changed[index] = this.scalarToCell(value);
     });
     return changed;
   }
@@ -2182,7 +2203,7 @@ export class OracleDatabase implements SqlCommandHost {
           throw new Error(r.message);
         }
         return {
-          rows: r.rows as Scalar[][],
+          rows: withDateTimes(r),
           columns: r.columns.map(c => (c.alias ?? c.name)),
           isQuery: r.isQuery,
           affectedRows: r.affectedRows,
@@ -2192,9 +2213,10 @@ export class OracleDatabase implements SqlCommandHost {
       },
       runSqlReturning: (s: string, cursorText?: string) => {
         executor.returningCollector = [];
+        executor.returningTypes = [];
         try {
           const r = host.runSql(s, cursorText);
-          return { affectedRows: r.affectedRows ?? 0, returned: executor.returningCollector as Scalar[][] };
+          return { affectedRows: r.affectedRows ?? 0, returned: withDateTimes({ columns: executor.returningTypes.map(dataType => ({ name: '', dataType })), rows: executor.returningCollector }) };
         } finally {
           executor.returningCollector = null;
         }
@@ -2207,9 +2229,20 @@ export class OracleDatabase implements SqlCommandHost {
       takeOutputLines: (count: number) => { const taken = output.splice(0, count); output.length = 0; return taken; },
       isServerOutput: () => !!ctx.serverOutput,
       formatDate: (date: Date) => {
-        const session = ctx.session as { nlsDateFormat?: string; nls?: NlsSettings } | undefined;
-        return renderDateFormat(date, session?.nlsDateFormat ?? 'DD-MON-RR', 'date', { language: session?.nls?.get('NLS_DATE_LANGUAGE') });
+        const session = ctx.session as { nlsDateFormat?: string; nlsTimestampFormat?: string; nlsTimestampTzFormat?: string; nls?: NlsSettings } | undefined;
+        const language = session?.nls?.get('NLS_DATE_LANGUAGE');
+        if (!(date instanceof DateTimeValue) || date.kind === 'DATE') return renderDateFormat(date, session?.nlsDateFormat ?? DEFAULT_DATE_FORMAT, 'date', { language });
+        const zoned = date.kind === 'TIMESTAMP WITH TIME ZONE';
+        const format = zoned ? session?.nlsTimestampTzFormat ?? `${DEFAULT_TIMESTAMP_FORMAT} TZR` : session?.nlsTimestampFormat ?? DEFAULT_TIMESTAMP_FORMAT;
+        return renderDateFormat(date, withFractionDigits(format, date.fraction?.length ?? 0), 'timestamp', { language, fraction: date.fraction, zone: zoned ? date.zone ?? '+00:00' : undefined });
       },
+      parseDateTime: (text: string, kind: DateTimeKind) => {
+        const session = ctx.session as { nlsDateFormat?: string; nlsTimestampFormat?: string } | undefined;
+        return kind === 'DATE'
+          ? parseDateText(text, tokenizeDateInputFormat(session?.nlsDateFormat ?? DEFAULT_DATE_FORMAT))
+          : parseTimestampText(text, session?.nlsTimestampFormat ?? DEFAULT_TIMESTAMP_FORMAT);
+      },
+      numberText: (value: number) => implicitCharacterText(value, (ctx.session as { nls?: NlsSettings } | undefined)?.nls?.numberLocale()),
       currentSchema: () => ctx.currentSchema ?? 'SYS',
       sessionUser: () => executor.sessionUser(),
       messageInSessionLanguage: (message: string) => messageTranslatorOf(executor.messageLanguage()).error(message),
@@ -2220,7 +2253,7 @@ export class OracleDatabase implements SqlCommandHost {
       callBuiltin: (name: string, argumentsText: string, callingUnit: string | null) =>
         this.routeBuiltinPackageCall(executor, argumentsText ? `${name}(${argumentsText})` : `${name}`, output, callingUnit),
       utlFile: this.utlFileOf(executor),
-      returnResult: cursor => executor.noteImplicitResult({ isQuery: true, columns: (cursor.columnMeta ?? []) as ColumnMeta[], rows: (cursor.rows ?? []).slice(cursor.position + 1) as Row[] }),
+      returnResult: cursor => executor.noteImplicitResult({ isQuery: true, columns: (cursor.columnMeta ?? []) as ColumnMeta[], rows: (cursor.rows ?? []).slice(cursor.position + 1).map(row => row.map(cell => this.scalarToCell(cell))) as Row[] }),
       columnType: dottedName => this.anchoredColumnType((ctx.currentSchema ?? 'SYS').toUpperCase(), dottedName),
       beginAutonomousScope: () => executor.beginAutonomousScope(),
       endAutonomousScope: () => executor.endAutonomousScope(),
@@ -2565,6 +2598,7 @@ export class OracleDatabase implements SqlCommandHost {
   /** Narrow a PL/SQL value to a SQL cell value. */
   private scalarToCell(value: unknown): import('../engine/storage/BaseStorage').CellValue {
     if (value === null || value === undefined) return null;
+    if (value instanceof DateTimeValue) return value.toString();
     if (typeof value === 'number' || typeof value === 'string' || value instanceof Date) return value;
     if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
     return String(value);

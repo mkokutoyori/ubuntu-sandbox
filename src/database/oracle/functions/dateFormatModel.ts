@@ -383,6 +383,9 @@ function renderZone(name: ZoneElement, zone: string | undefined): string {
   return name === 'TZR' ? zone : '';
 }
 
+export const withFractionDigits = (model: string, digits: number): string =>
+  model.replace(/(X?)FF(?![1-9])/gi, (_, radix: string) => (digits > 0 ? `${radix}FF${digits}` : ''));
+
 export function renderDateFormat(d: Date, format: string, subject: DateFormatSubject = 'timestamp', value: DateValueDetail = {}): string {
   let fill = true;
   let rendered = '';

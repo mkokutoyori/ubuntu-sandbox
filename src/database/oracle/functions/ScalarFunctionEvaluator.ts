@@ -9,6 +9,7 @@
  */
 
 
+import { dateTimeKindOf, DateTimeValue, isFullCellText } from '../plsql/DateTimeValue';
 import { extractIntervalField } from './intervalValue';
 import { transactionXid } from '../views/v_transaction';
 import { checkFunctionArity, firstExtraArgument } from './functionArity';
@@ -23,7 +24,7 @@ import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 // Date parsing/formatting lives in one place — dateSupport — so the SQL
 // scalar evaluator and the PL/SQL interpreter cannot drift apart.
 import { coerceDateValue as coerceDate, formatDateValue as formatDate, fractionTextOf, instantMsOf, parseDateText, parseTimestampText, wallTimestampOf, zoneTextOf } from './dateSupport';
-import { renderDateFormat, tokenizeDateInputFormat } from './dateFormatModel';
+import { withFractionDigits, renderDateFormat, tokenizeDateInputFormat } from './dateFormatModel';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import { RawValue, rawCell } from './RawValue';
 import { collationFor, binarySortKeyHex } from '../nls/Collation';
@@ -195,13 +196,13 @@ export class ScalarFunctionEvaluator {
     // A qualified name (PKG.FN) only matches built-in package members; plain
     // scalar builtins must not shadow it (SELECT NO_PKG.UPPER(...) is 904).
     const qualifier = expr.schema?.toUpperCase();
-    if (qualifier !== undefined && PACKAGES_WITHOUT_PUBLIC_EXECUTE.has(qualifier) && this.host.packageExecutable?.(qualifier) === false) return this.resolveNonBuiltin(`${qualifier}.${name}`, args, expr);
+    if (qualifier !== undefined && PACKAGES_WITHOUT_PUBLIC_EXECUTE.has(qualifier) && this.host.packageExecutable?.(qualifier) === false) return this.resolveNonBuiltin(`${qualifier}.${name}`, args, expr, columns);
     const registered = qualifier === 'DBMS_LOB' && ['SUBSTR', 'INSTR', 'COMPARE'].includes(name) ? this.registry.resolve(name, qualifier) : undefined;
     if (registered !== undefined) return registered(args, this.functionContext());
     if (qualifier && !BUILTIN_PACKAGES.has(qualifier)) {
       const packaged = this.registry.resolve(name, qualifier);
       if (packaged !== undefined) return this.atFunction(expr, () => packaged(args, this.functionContext()));
-      return this.resolveNonBuiltin(`${qualifier}.${name}`, args, expr);
+      return this.resolveNonBuiltin(`${qualifier}.${name}`, args, expr, columns);
     }
 
     const extraArgument = firstExtraArgument(name, args.length);
@@ -362,7 +363,7 @@ export class ScalarFunctionEvaluator {
             const nls = session as { nlsTimestampFormat?: string; nlsTimestampTzFormat?: string } | undefined;
             const model = (zoned ? nls?.nlsTimestampTzFormat : nls?.nlsTimestampFormat) ?? (zoned ? 'DD-MON-RR HH.MI.SSXFF AM TZR' : 'DD-MON-RR HH.MI.SSXFF AM');
             const digits = type.precision ?? 6;
-            const sized = model.replace(/(X?)FF(?![1-9])/gi, (_, radix: string) => (digits > 0 ? `${radix}FF${digits}` : ''));
+            const sized = withFractionDigits(model, digits);
             return renderDateFormat(d, sized, 'timestamp', { fraction: (fractionTextOf(args[0]) ?? '').padEnd(digits, '0').slice(0, digits), zone: zoneTextOf(args[0]) ?? (zoned ? '+00:00' : undefined), language });
           }
           return renderDateFormat(d, session?.nlsDateFormat ?? 'DD-MON-RR', 'date', { language });
@@ -558,7 +559,7 @@ export class ScalarFunctionEvaluator {
       default: {
         const shared = qualifier ? undefined : this.registry.resolve(name);
         if (shared !== undefined) return shared(args, this.functionContext());
-        return this.resolveNonBuiltin(qualifier ? `${qualifier}.${name}` : name, args, expr);
+        return this.resolveNonBuiltin(qualifier ? `${qualifier}.${name}` : name, args, expr, columns);
       }
     }
   }
@@ -604,12 +605,19 @@ export class ScalarFunctionEvaluator {
    * Not a builtin: try user-defined stored functions (incl. package
    * members) before concluding ORA-00904 like real Oracle.
    */
-  private resolveNonBuiltin(fullName: string, args: CellValue[], call?: FunctionCallExpr): CellValue {
+  private typedMoment(value: CellValue, argument: Expression | undefined, columns: StorageColMeta[]): CellValue {
+    if (argument === undefined || !(value instanceof Date || isFullCellText(value))) return value;
+    const kind = dateTimeKindOf(this.host.expressionType(argument, columns)?.name ?? '');
+    return kind === null ? value : DateTimeValue.ofCell(this.wallDate(value) ?? value, kind) ?? value;
+  }
+
+  private resolveNonBuiltin(fullName: string, args: CellValue[], call?: FunctionCallExpr, columns: StorageColMeta[] = []): CellValue {
     const constructed = this.host.constructType?.(fullName, args);
     if (constructed !== undefined) return constructed;
+    const given = call === undefined ? args : args.map((value, index) => this.typedMoment(value, call.args[index], columns));
     let bridged: ReturnType<NonNullable<typeof this.host.callStoredFunction>> | undefined;
     try {
-      bridged = this.host.callStoredFunction?.(fullName, args, call?.argNames);
+      bridged = this.host.callStoredFunction?.(fullName, given, call?.argNames);
     } catch (failure) {
       if (failure instanceof PlsqlException && call !== undefined) failure.callPosition = call.position.offset;
       const textual = call === undefined ? -1 : args.findIndex(value => typeof value === 'string');

@@ -1,6 +1,7 @@
 import type { PlsqlCompilationError } from './unitSource';
 import type { TypeRef, Block, CursorDecl, SubprogramDecl } from './PlsqlAst';
 import { PlsqlException } from './PlsqlException';
+import type { DateTimeKind } from './DateTimeValue';
 import type { DynamicSqlCursors } from './DynamicSqlCursors';
 import { DESCRIPTION_RECORD_TYPES } from './dynamicDescriptionTypes';
 import type { OracleClockReading } from '../time/OracleHostClock';
@@ -237,6 +238,8 @@ export interface PlsqlHost {
   takeOutputLines?(count: number): string[];
   setOutputBuffer?(enabled: boolean, limit?: number): void;
   formatDate?(date: Date): string;
+  parseDateTime?(text: string, kind: DateTimeKind): string;
+  numberText?(value: number): string;
   put(text: string): void;
   isServerOutput(): boolean;
   currentSchema(): string;

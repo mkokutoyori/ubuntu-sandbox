@@ -20,7 +20,10 @@ import { RawValue, rawCell } from '../functions/RawValue';
 import { parseNumberModel } from '../functions/numberFormatModel';
 import { roundNumber, truncateNumber } from '../functions/numericFunctions';
 import { likeRegExp } from '../functions/likePattern';
+import { extractField } from '../functions/dateArithmetic';
 import { coerceDateValue, formatDateValue } from '../functions/dateSupport';
+import { extractIntervalField } from '../functions/intervalValue';
+import { combinedIntervals, comparedIntervals, dateTimeArithmetic, dateTimeKindOf, DateTimeValue, intervalOfType, isFullCellText, type DateTimeKind } from './DateTimeValue';
 import type { CellValue } from '../../engine/storage/BaseStorage';
 import { binaryFloatingTypeNamed, parseBinaryFloating, toBinaryFloating } from '../functions/binaryFloating';
 import { quotedEnd, standaloneSqlNames, staticCursorText, type StaticSqlPiece } from './staticSqlText';
@@ -324,15 +327,17 @@ export class PlsqlInterpreter {
     if (base === 'BOOLEAN') return typeof value === 'boolean' ? value : null;
     if (base.startsWith('VARCHAR') || base.startsWith('CHAR') || base.startsWith('NVARCHAR')
       || base.startsWith('NCHAR') || base === 'STRING' || base === 'CLOB' || base === 'LONG') {
-      const text = value instanceof Date ? value.toISOString() : String(value);
+      const text = value instanceof Date || typeof value === 'number' ? this.toText(value) : String(value);
       const limit = base.startsWith('VARCHAR') || base.startsWith('NVARCHAR') ? type.args[0] : undefined;
       if (limit !== undefined && text.length > limit) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: numeric or value error: character string buffer too small');
       return text;
     }
-    if (base === 'DATE' || base.startsWith('TIMESTAMP')) {
-      if (value instanceof Date) return value;
-      return value;
+    const kind = dateTimeKindOf(base);
+    if (kind !== null) {
+      const moment = this.toDateTime(value, kind);
+      return moment instanceof DateTimeValue ? moment.withPrecision(type.args[0]) : moment;
     }
+    if (typeof value === 'string' && base.startsWith('INTERVAL ')) return intervalOfType(value, base) ?? value;
     return value;
   }
 
@@ -1118,6 +1123,7 @@ export class PlsqlInterpreter {
       if (arg) v = this.evalExpr(arg.value, callerScope);
       else if (p.init) v = this.evalExpr(p.init, callScope);
       else v = null;
+      if (arg?.value.kind === 'cell') v = this.cellAs(v, p.type.name);
       callScope.declareVar(p.name, { type: p.type, value: this.coerceToType(v, p.type, callScope), constant: false });
       if ((p.mode === 'OUT' || p.mode === 'IN OUT') && arg && arg.value.kind === 'ident') {
         outBindings.push({ param: p, target: { kind: 'ident', name: arg.value.name } });
@@ -1258,7 +1264,7 @@ export class PlsqlInterpreter {
 
   evalExpr(e: Expr, scope: Scope): PlsqlValue {
     switch (e.kind) {
-      case 'num': return e.value;
+      case 'num': case 'cell': return e.value;
       case 'str': return e.value;
       case 'bool': return e.value;
       case 'null': return null;
@@ -1702,12 +1708,21 @@ export class PlsqlInterpreter {
         if (v === null) return h(null);
         if (v instanceof Date) return { handled: false, value: null };
         if (args.length > 1) return { handled: false, value: null };
-        return h(typeof v === 'number' ? String(v) : this.toText(v));
+        return h(this.toText(v));
       }
       case 'TO_NUMBER': { const v = ev(0); if (v === null) return h(null); const model = args.length > 1 ? ev(1) : null; const n = model !== null && model !== undefined ? parseNumberModel(String(v), String(model)) : Number(v); if (isNaN(n)) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: numeric or value error: character to number conversion error'); return h(n); }
       case 'SQLCODE': return h(this.sqlcode);
       case 'SQLERRM': { return h(this.inSessionLanguage(args.length > 0 ? sqlerrmOfCode(num(0)) : this.sqlerrm)); }
       case 'SYSDATE': case 'CURRENT_DATE': return h(this.clockDate(up));
+      case 'EXTRACT': {
+        const source = ev(1);
+        if (source === null) return h(null);
+        const field = String(ev(0));
+        if (typeof source === 'string') return h(extractIntervalField(source, field));
+        if (!(source instanceof DateTimeValue)) return { handled: false, value: null };
+        const whole = extractField(source, field);
+        return h(field === 'SECOND' && whole !== null ? Number(`${whole}.${source.fraction ?? '0'}`) : whole);
+      }
       case 'USER': return h(this.host.sessionUser());
       case 'MOD2': return { handled: false, value: null };
     }
@@ -1725,7 +1740,7 @@ export class PlsqlInterpreter {
 
   private toCellArgument(v: PlsqlValue, preserveValue: boolean): CellValue {
     if (v instanceof PlsqlRecord || v instanceof PlsqlCollection || v === '') return null;
-    if (!preserveValue && v instanceof Date) return formatDateValue(v);
+    if (!preserveValue && v instanceof Date) return this.toText(v);
     if (!preserveValue && typeof v === 'boolean') return this.toText(v);
     return v as CellValue;
   }
@@ -1790,6 +1805,8 @@ export class PlsqlInterpreter {
       }
     }
     if (l === null || r === null) return null;
+    const moment = dateTimeArithmetic(op, l, r) ?? combinedIntervals(op, l, r);
+    if (moment !== null) return moment;
     const ln = Number(l); const rn = Number(r);
     switch (op) {
       case '+': return ln + rn;
@@ -1855,10 +1872,12 @@ export class PlsqlInterpreter {
 
   private cmp(a: PlsqlValue, b: PlsqlValue): number {
     if (a instanceof Date || b instanceof Date) {
-      const ta = a instanceof Date ? a.getTime() : (coerceDateValue(String(a))?.getTime() ?? Number.NaN);
-      const tb = b instanceof Date ? b.getTime() : (coerceDateValue(String(b))?.getTime() ?? Number.NaN);
+      const kind = a instanceof DateTimeValue ? a.kind : b instanceof DateTimeValue ? b.kind : 'DATE';
+      const [ta, tb] = [a, b].map(side => { const moment = side instanceof DateTimeValue ? side : this.toDateTime(side, kind); return moment instanceof DateTimeValue ? moment.nanoseconds() : 0n; });
       return ta < tb ? -1 : ta > tb ? 1 : 0;
     }
+    const intervals = comparedIntervals(a, b);
+    if (intervals !== null) return intervals;
     if (typeof a === 'number' || typeof b === 'number') {
       const na = Number(a); const nb = Number(b);
       if (!isNaN(na) && !isNaN(nb)) return na < nb ? -1 : na > nb ? 1 : 0;
@@ -1876,13 +1895,25 @@ export class PlsqlInterpreter {
     return v === true;
   }
 
+  private toDateTime(value: PlsqlValue, kind: DateTimeKind): PlsqlValue {
+    if (value instanceof DateTimeValue) return value.as(kind);
+    if (value instanceof Date) return DateTimeValue.ofCell(value, kind);
+    if (typeof value !== 'string') return value;
+    return DateTimeValue.ofCell(this.host.parseDateTime?.(value, kind) ?? value, kind);
+  }
+
+  private cellAs(value: PlsqlValue, typeName: string | undefined): PlsqlValue {
+    const kind = typeName === undefined ? null : dateTimeKindOf(typeName);
+    return kind !== null && (value instanceof Date || isFullCellText(value)) ? DateTimeValue.ofCell(value, kind) : value;
+  }
+
   private clockDate(name: string): Date {
     const clock = this.host.oracleClock();
     const text = name === 'SYSDATE' ? clock.sysdate
       : name === 'CURRENT_DATE' ? clock.currentDate
       : name === 'SYSTIMESTAMP' ? clock.systimestamp
       : clock.currentTimestamp;
-    return coerceDateValue(text) ?? new Date(Number.NaN);
+    return DateTimeValue.ofCell(text, name === 'SYSDATE' || name === 'CURRENT_DATE' ? 'DATE' : 'TIMESTAMP WITH TIME ZONE') ?? new Date(Number.NaN);
   }
 
   private toText(v: PlsqlValue): string {
@@ -1895,14 +1926,14 @@ export class PlsqlInterpreter {
   }
 
   private numberToText(n: number): string {
-    if (Number.isInteger(n)) return String(n);
-    return String(n);
+    return this.host.numberText?.(n) ?? String(n);
   }
 
   private toSqlLiteral(v: PlsqlValue): string {
     if (v === null) return 'NULL';
     if (typeof v === 'number') return String(v);
     if (typeof v === 'boolean') return v ? '1' : '0';
+    if (v instanceof DateTimeValue) return v.sqlLiteral();
     if (v instanceof Date) return `TO_DATE('${v.toISOString().slice(0, 19).replace('T', ' ')}','YYYY-MM-DD HH24:MI:SS')`;
     if (v instanceof PlsqlRecord || v instanceof PlsqlCollection) return 'NULL';
     return `'${String(v).replace(/'/g, "''")}'`;
@@ -2050,7 +2081,7 @@ function scalarToExpr(v: Scalar): Expr {
   if (v === null || v === undefined) return { kind: 'null' };
   if (typeof v === 'number') return { kind: 'num', value: v };
   if (typeof v === 'boolean') return { kind: 'bool', value: v };
-  if (v instanceof Date) return { kind: 'str', value: v.toISOString().slice(0, 19).replace('T', ' ') };
+  if (v instanceof Date || isFullCellText(v)) return { kind: 'cell', value: v };
   return { kind: 'str', value: String(v) };
 }
 

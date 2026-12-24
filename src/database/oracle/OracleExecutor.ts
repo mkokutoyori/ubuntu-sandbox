@@ -97,6 +97,7 @@ import type { FgaPolicy } from './OracleCatalog';
 import { resolveRlsPredicate, type RlsHost, type RlsOperation, type RlsPolicyRecord, type ReferencedColumns } from './security/RlsPredicateApplier';
 import { compareValues as compareOracleValues } from './functions/valueUtils';
 import { BINARY_FLOATING_CONSTANTS, binaryFloatingAsNumber, binaryFloatingText, binaryFloatingTypeOf, parseBinaryFloating, strongerBinaryFloatingType, toBinaryFloating } from './functions/binaryFloating';
+import { dateTimeKindOf, isFullCellText } from './plsql/DateTimeValue';
 import { addMonths, attachTimeZone } from './functions/dateArithmetic';
 import { formatDayToSecond, formatInterval, intervalArithmetic, intervalDays, parseIntervalOfKind, intervalPrecisionOf, parseIntervalText, type IntervalPrecision } from './functions/intervalValue';
 import { resolveWindowFunction, type FrameRange, type WindowPartition } from './functions/windowFunctions';
@@ -6454,6 +6455,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private applyReturning(returning: import('../engine/parser/ASTNode').ReturningClause | undefined, tableMeta: TableMeta, rows: readonly StorageRow[]): void {
     if (returning !== undefined && this.returningCollector !== null) {
+      this.returningTypes = returning.columns.map(expression => this.typeOfExpression(expression, tableMeta.columns));
       for (const row of rows) this.returningCollector.push(returning.columns.map(expression => this.evaluateExpression(expression, row, tableMeta.columns)));
       return;
     }
@@ -6467,6 +6469,10 @@ export class OracleExecutor extends BaseExecutor {
 
   private assignedValue(column: StorageColMeta, expr: Expression, row: StorageRow, columns: StorageColMeta[]): CellValue {
     const value = this.evaluateExpression(expr, row, columns);
+    if (isCharacterType(column.dataType) && (value instanceof Date || isFullCellText(value))) {
+      const kind = dateTimeKindOf(this.typeOfExpression(expr, columns).name);
+      return kind === 'DATE' ? this.implicitDateText(value) : value;
+    }
     if (typeof value !== 'number') return value;
     if (isCharacterType(column.dataType)) return this.binaryFloatingAsText(expr, value, columns);
     if (column.dataType.name.toUpperCase() !== 'NUMBER') return value;
@@ -9178,6 +9184,7 @@ export class OracleExecutor extends BaseExecutor {
   private callCounter = 0;
 
   /** SQL*Plus bind variables exposed to the anonymous block being run (VARIABLE / :name). */
+  returningTypes: ColumnDataType[] = [];
   returningCollector: import('../engine/storage/BaseStorage').CellValue[][] | null = null;
   sqlplusBinds: Map<string, { type: string; value: import('./plsql').Scalar }> | null = null;
 
