@@ -1309,12 +1309,16 @@ export class PlsqlInterpreter {
     }
   }
 
+  private inSessionLanguage(message: string): string {
+    return this.host.messageInSessionLanguage?.(message) ?? message;
+  }
+
   private errorStack(): string | null {
     if (this.sqlcode === 0) return null;
-    if (this.handled === null) return `${this.sqlerrm}\n`;
+    if (this.handled === null) return `${this.inSessionLanguage(this.sqlerrm)}\n`;
     const { failure, trace } = this.handled;
     const entries = failure.cause.length > 0 ? trace : failure.origin;
-    return `${[failure.cause.length > 0 ? failure.message : this.sqlerrm, ...entries].join('\n')}\n`;
+    return `${this.inSessionLanguage([failure.cause.length > 0 ? failure.message : this.sqlerrm, ...entries].join('\n'))}\n`;
   }
 
   private errorBacktrace(): string | null {
@@ -1327,7 +1331,7 @@ export class PlsqlInterpreter {
     const slot = scope.findSlot(up);
     if (slot) return slot.value;
     if (up === 'SQLCODE') return this.sqlcode;
-    if (up === 'SQLERRM') return this.sqlerrm;
+    if (up === 'SQLERRM') return this.inSessionLanguage(this.sqlerrm);
     if (up === 'SYSDATE' || up === 'SYSTIMESTAMP' || up === 'CURRENT_DATE' || up === 'CURRENT_TIMESTAMP') return this.clockDate(up);
     if (up === 'USER') return this.host.sessionUser();
     if (up === 'TRUE') return true;
@@ -1642,7 +1646,7 @@ export class PlsqlInterpreter {
       }
       case 'TO_NUMBER': { const v = ev(0); if (v === null) return h(null); const model = args.length > 1 ? ev(1) : null; const n = model !== null && model !== undefined ? parseNumberModel(String(v), String(model)) : Number(v); if (isNaN(n)) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: numeric or value error: character to number conversion error'); return h(n); }
       case 'SQLCODE': return h(this.sqlcode);
-      case 'SQLERRM': { if (args.length) return h(sqlerrmOfCode(num(0))); return h(this.sqlerrm); }
+      case 'SQLERRM': { return h(this.inSessionLanguage(args.length > 0 ? sqlerrmOfCode(num(0)) : this.sqlerrm)); }
       case 'SYSDATE': case 'CURRENT_DATE': return h(this.clockDate(up));
       case 'USER': return h(this.host.sessionUser());
       case 'MOD2': return { handled: false, value: null };

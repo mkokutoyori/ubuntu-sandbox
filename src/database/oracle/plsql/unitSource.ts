@@ -1,3 +1,4 @@
+import { ORACLE_ERRORS } from '../OracleConfig';
 import { storedErrorText } from './ExpectedSymbols';
 import { parsePlsql } from './PlsqlParser';
 import { PlsqlLexParseError } from './PlsqlLexer';
@@ -325,6 +326,17 @@ function invalidCallErrors(unit: StoredUnitLike, sourceLines: readonly string[],
   return errors;
 }
 
+function defaultedOutputErrors(unit: StoredUnitLike, sourceLines: readonly string[]): PlsqlCompilationError[] {
+  const defaulted = new Set(unit.parameters.filter((parameter) => parameter.mode !== 'IN' && parameter.defaultValue !== undefined).map((parameter) => parameter.name.toUpperCase()));
+  const errors: PlsqlCompilationError[] = [];
+  if (defaulted.size === 0) return errors;
+  const { text, lineStarts } = flatSource(sourceLines);
+  for (const word of text.matchAll(/(?<=[(,]\s*)[\w$#]+(?=\s)/g)) {
+    if (defaulted.delete(word[0].toUpperCase())) errors.push({ ...positionOf(word.index, lineStarts), text: ORACLE_ERRORS.PLS_00230 });
+  }
+  return errors;
+}
+
 export function compileStoredUnit(unit: StoredUnitLike, sourceLines: readonly string[] = [], knownProcedures: ReadonlySet<string> = new Set(), relationExists: RelationCheck = ANY_RELATION, invalidUnits: ReadonlyMap<string, string> = new Map()): UnitCompilationResult {
   if (unit.type !== 'PROCEDURE' && unit.type !== 'FUNCTION') {
     return { ok: true, errors: [] };
@@ -336,6 +348,8 @@ export function compileStoredUnit(unit: StoredUnitLike, sourceLines: readonly st
       { line: 0, position: 0, text: 'PL/SQL: Compilation unit analysis terminated' },
     ] };
   }
+  const defaulted = defaultedOutputErrors(unit, sourceLines);
+  if (defaulted.length > 0) return { ok: false, errors: defaulted };
   try {
     const program = parsePlsql(`DECLARE ${buildSubprogramSource(unit)} BEGIN NULL; END;`);
     const errors = [...semanticErrors(unit, program, sourceLines, knownProcedures), ...staticSqlErrors(program, sourceLines, relationExists), ...invalidCallErrors(unit, sourceLines, invalidUnits)]

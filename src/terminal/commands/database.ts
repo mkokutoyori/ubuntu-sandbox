@@ -365,6 +365,12 @@ export interface SqlPlusInvocation {
   readonly startScript: string | null;
 }
 
+const QUOTED_LOGON = /\sas\s+\w+$/i;
+
+export function withSplitLogon(args: readonly string[]): string[] {
+  return args.flatMap((arg) => (QUOTED_LOGON.test(arg.trim()) && !SQL_ARGUMENT.test(arg) ? arg.trim().split(/\s+/) : [arg]));
+}
+
 export function readsStandardInput(line: string): boolean {
   return /<</.test(line) || /(^|\s)<\s*\S/.test(line);
 }
@@ -453,7 +459,7 @@ export function createSQLPlusSession(
   let asSysdba = false;
   let netError: string | null = null;
 
-  const filtered = args.filter(a => !a.startsWith('-'));
+  const filtered = withSplitLogon(args).filter(a => !a.startsWith('-'));
   const asSysdbaIdx = filtered.findIndex(a => a.toUpperCase() === 'AS');
   const requestedPrivilege = asSysdbaIdx === -1 ? undefined : filtered[asSysdbaIdx + 1]?.toUpperCase();
   if (requestedPrivilege === 'SYSDBA') {
@@ -549,6 +555,8 @@ export function createSQLPlusSession(
     // password-file authentication; `sqlplus / as sysdba` is a local
     // bequeath connection (username/password empty → OS authentication).
     loginOutput = session.logOn(username || 'SYS', password, true);
+  } else if (connArg === '/') {
+    loginOutput = session.logOnAsOsUser();
   } else if (username) {
     loginOutput = session.logOn(username, password);
   }

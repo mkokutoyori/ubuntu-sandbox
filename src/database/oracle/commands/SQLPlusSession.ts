@@ -66,6 +66,7 @@ import {
   type OracleNetRequest, type OracleNetResponse,
 } from '@/network/oracle-net/wire/OracleNetCall';
 import { clientNlsOf } from '../nls/ClientNls';
+import { DEFAULT_MESSAGE_LANGUAGE, messageTranslatorOf, type MessageTranslator } from '../nls/MessageLanguage';
 import { bindMapOf, oracleNetResultOf, resultSetOf, wireBindsOf, type SqlPlusBinds } from '../listener/OracleNetResultSet';
 import { openDbLinkSession, type DbLinkSession, type DbLinkTarget } from '../DbLinkSession';
 import {
@@ -172,12 +173,25 @@ const MAXIMUM_LINESIZE = 32767;
 const MAXIMUM_PAGESIZE = 50000;
 const MAXIMUM_NUMWIDTH = 128;
 
+const CLIENT_RAISED_CODES: ReadonlySet<number> = new Set([
+  oracleErrorCode(ORACLE_ERRORS.ORA_01005), oracleErrorCode(ORACLE_ERRORS.ORA_01012), oracleErrorCode(ORACLE_ERRORS.ORA_03113),
+  oracleErrorCode(ORACLE_ERRORS.ORA_03114), oracleErrorCode(ORACLE_ERRORS.ORA_03135),
+]);
+const ORACLE_NET_CODES = { first: 12150, last: 12699 };
+
+function raisedByOracleClient(message: string): boolean {
+  const code = oracleErrorCode(message);
+  return CLIENT_RAISED_CODES.has(code) || (code >= ORACLE_NET_CODES.first && code <= ORACLE_NET_CODES.last);
+}
+
+const FRENCH_DESCRIBE_HEADINGS = { name: 'Nom', nullable: 'NULL ?', type: 'Type' };
 const ERROR_BLOCK_END: readonly string[] = ['', ''];
 const NO_LONGER_CONNECTED = 'Warning: You are no longer connected to ORACLE.';
 const PDBS_QUERY = 'SELECT CON_ID, NAME, OPEN_MODE, RESTRICTED FROM V$PDBS ORDER BY CON_ID';
 const SHOW_SPPARAMETER_QUERY = 'SELECT SID, NAME, TYPE, DISPLAY_VALUE FROM V$SPPARAMETER WHERE NAME LIKE';
 const RECYCLEBIN_TABLES_QUERY = "SELECT ORIGINAL_NAME, OBJECT_NAME, TYPE, DROPTIME FROM USER_RECYCLEBIN WHERE TYPE = 'TABLE' ORDER BY ORIGINAL_NAME, DROPTIME DESC, DROPSCN";
 const ORACLE_ERROR_LINE = /^ORA-\d{5}:/;
+const CLIENT_ERROR_LINE = /^SP2-\d{4}:/;
 
 function instanceReportLines(report: readonly string[]): string[] {
   if (report.length === 1 && report[0] === ORACLE_ERRORS.ORA_01081) return [...report];
@@ -258,6 +272,7 @@ interface SqlPlusCommand {
   run(trimmed: string, upper: string): SQLPlusResult;
   readsTerminator?: true;
   keepsTypedText?: true;
+  speech?: 'errors' | 'none';
 }
 
 const PLAIN_SQL_STATEMENT = /^\s*(?:select|insert|update|delete|merge|with|drop|truncate|alter|grant|revoke|comment|rename|analyze|create\s+(?:global\s+temporary\s+table|table|(?:or\s+replace\s+)?(?:force\s+)?view|(?:unique\s+|bitmap\s+)?index|sequence|user|role|public\s+synonym|synonym))\b/i;
@@ -349,10 +364,10 @@ interface ServerGreeting {
   readonly versionBanner: readonly string[] | null;
 }
 
-function lastLogonText(timestampTz: string): string {
+function lastLogonText(timestampTz: string, language: string): string {
   const match = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:\.\d+)? ([+-]\d{2}:\d{2})$/.exec(timestampTz);
   if (match === null) return timestampTz;
-  return `${renderDateFormat(new Date(`${match[1].replace(' ', 'T')}Z`), 'Dy Mon DD YYYY HH24:MI:SS')} ${match[2]}`;
+  return `${renderDateFormat(new Date(`${match[1].replace(' ', 'T')}Z`), 'Dy Mon DD YYYY HH24:MI:SS', 'timestamp', { language }).replace(/ {2,}/g, ' ')} ${match[2]}`;
 }
 
 
@@ -794,6 +809,7 @@ export class SQLPlusSession {
       if (bind !== undefined) bind.value = value;
     }
     if (result.currentSchema !== undefined) this.serverCurrentSchema = result.currentSchema;
+    if (result.nlsLanguage !== undefined) this.serverLanguage = result.nlsLanguage;
     return resultSetOf(result);
   }
 
@@ -818,7 +834,7 @@ export class SQLPlusSession {
   getBanner(clientClock: OracleHostClock = this.db.instance.hostClock()): string[] {
     return [
       '',
-      `${SQLPLUS_RELEASE_LINE} on ` + hostBannerTime(clientClock),
+      `${SQLPLUS_RELEASE_LINE} on ` + hostBannerTime(clientClock, this.clientLanguage()),
       SQLPLUS_VERSION_LINE,
       '',
       SQLPLUS_COPYRIGHT_LINE,
@@ -864,8 +880,8 @@ export class SQLPlusSession {
   private connectDialog: SqlPlusLoginDialog | null = null;
 
   private pendingReadPrompt(): string | null {
-    if (this.connectDialog !== null) return this.silent ? '' : this.connectDialog.prompt();
-    if (this.pendingSubstitution !== null) return `Enter value for ${this.pendingSubstitution.names[this.pendingSubstitution.answered].name.toLowerCase()}: `;
+    if (this.connectDialog !== null) return this.silent ? '' : this.clientText(this.connectDialog.prompt());
+    if (this.pendingSubstitution !== null) return this.clientText(`Enter value for ${this.pendingSubstitution.names[this.pendingSubstitution.answered].name.toLowerCase()}: `);
     return this.pendingAccept === null ? null : this.pendingAccept.prompt;
   }
 
@@ -885,9 +901,9 @@ export class SQLPlusSession {
 
   private answerConnectDialog(line: string): SQLPlusResult {
     const reply = this.connectDialog!.accept(line);
-    if (reply.kind === 'ask-password') return { ...this.ok(), pendingInput: { kind: 'password', promptText: reply.promptText } };
+    if (reply.kind === 'ask-password') return { ...this.ok(), pendingInput: { kind: 'password', promptText: this.clientText(reply.promptText) } };
     this.connectDialog = null;
-    if (reply.kind === 'invalid') return this.ok([...INVALID_LOGON]);
+    if (reply.kind === 'invalid') return this.ok(this.clientTexts(INVALID_LOGON));
     if (reply.kind === 'no-user') return this.ok(this.errorReport([ORACLE_ERRORS.ORA_01017]));
     return this.connectCommand(reply.args.join(' '));
   }
@@ -896,7 +912,8 @@ export class SQLPlusSession {
     const logons = this.successfulLogons;
     const handled = this.handleConnect(args);
     const connected = this.silent ? { ...handled, output: handled.output.filter(line => line !== CONNECTED && line !== CONNECTED_TO_IDLE_INSTANCE) } : handled;
-    return this.successfulLogons === logons || this.passwordChange !== null ? connected : this.followedByProfiles(connected);
+    const told = { ...connected, output: this.clientTexts(connected.output) };
+    return this.successfulLogons === logons || this.passwordChange !== null ? told : this.followedByProfiles(told);
   }
 
   private followedByProfiles(result: SQLPlusResult): SQLPlusResult {
@@ -939,7 +956,7 @@ export class SQLPlusSession {
 
   pendingPasswordPrompt(): { readonly kind: 'password'; readonly promptText: string } | null {
     if (this.passwordChange === null) return null;
-    return { kind: 'password', promptText: this.passwordChange.first === null ? 'New password: ' : 'Retype new password: ' };
+    return { kind: 'password', promptText: this.clientText(this.passwordChange.first === null ? 'New password: ' : 'Retype new password: ') };
   }
 
   private answerPasswordChange(line: string): SQLPlusResult {
@@ -947,7 +964,7 @@ export class SQLPlusSession {
     const done = (output: string[], logonFailed: boolean): SQLPlusResult => {
       const leftSession = change.wasConnected && !this.connected && output.includes('Password unchanged');
       this.passwordChange = null;
-      return { output: leftSession ? [...output, NO_LONGER_CONNECTED] : output, exit: false, needsMoreInput: false, prompt: this.getPrompt(), logonFailed };
+      return { output: this.clientTexts(leftSession ? [...output, NO_LONGER_CONNECTED] : output), exit: false, needsMoreInput: false, prompt: this.getPrompt(), logonFailed };
     };
     if (change.first === null) {
       change.first = line;
@@ -964,13 +981,24 @@ export class SQLPlusSession {
     return done([...outcome, '', 'Password unchanged'], change.viaCommandLine);
   }
 
+  private osAuthenticatedUser(): string {
+    return `${this.db.instance.getParameter('os_authent_prefix') ?? ''}${this.osCtx.osUser}`.toUpperCase();
+  }
+
+  logOnAsOsUser(): string[] {
+    return this.greeted(this.login(this.osAuthenticatedUser(), '', false, undefined, undefined, undefined, true));
+  }
+
   logOn(username: string, password: string, asSysdba: boolean = false, administrativeRole?: Exclude<AdministrativeRole, 'SYSDBA'>): string[] {
-    const output = this.login(username, password, asSysdba, undefined, undefined, administrativeRole);
+    return this.greeted(this.login(username, password, asSysdba, undefined, undefined, administrativeRole));
+  }
+
+  private greeted(output: string[]): string[] {
     if (!this.connected || this.logonGreeting === null) return output;
     const { previousLogon, versionBanner } = this.logonGreeting;
-    const greeting = this.silent ? [] : versionBanner === null ? [CONNECTED_TO_IDLE_INSTANCE, ''] : [
-      ...(previousLogon === null ? [] : [`Last Successful login time: ${lastLogonText(previousLogon)}`]),
-      '', 'Connected to:', ...versionBanner, '',
+    const greeting = this.silent ? [] : versionBanner === null ? [this.clientText(CONNECTED_TO_IDLE_INSTANCE), ''] : [
+      ...(previousLogon === null ? [] : [this.clientText(`Last Successful login time: ${lastLogonText(previousLogon, this.language())}`)]),
+      '', this.clientText('Connected to:'), ...versionBanner, '',
     ];
     return output.flatMap((line) => (line === CONNECTED || line === CONNECTED_TO_IDLE_INSTANCE ? greeting : [line]));
   }
@@ -981,14 +1009,14 @@ export class SQLPlusSession {
     this.settings.serveroutputFormat = 'WORD_WRAPPED';
   }
 
-  login(username: string, password: string, asSysdba: boolean = false, proxyUser?: string, newPassword?: string, administrativeRole?: Exclude<AdministrativeRole, 'SYSDBA'>): string[] {
+  login(username: string, password: string, asSysdba: boolean = false, proxyUser?: string, newPassword?: string, administrativeRole?: Exclude<AdministrativeRole, 'SYSDBA'>, identifiedByOs = false): string[] {
     this.severedBy = null;
     const output: string[] = [];
     const clientNls = clientNlsOf(this.environmentVariable);
     if (clientNls.kind === 'invalid-environment') return ['ERROR:', ORACLE_ERRORS.ORA_12705];
     this.osCtx = { ...this.osCtx, nls: clientNls.kind === 'set' ? clientNls.nls : undefined };
-    if (this.clientOnly && this.transport !== 'tcp') return ['ERROR:', ORACLE_ERRORS.ORA_12560];
-    if (!asSysdba && administrativeRole === undefined && username !== '' && password === '' && newPassword === undefined) return ['ERROR:', ORACLE_ERRORS.ORA_01005];
+    if (this.clientOnly && this.transport !== 'tcp') return ['ERROR:', this.serverText(ORACLE_ERRORS.ORA_12560)];
+    if (!identifiedByOs && !asSysdba && administrativeRole === undefined && username !== '' && password === '' && newPassword === undefined) return ['ERROR:', this.serverText(ORACLE_ERRORS.ORA_01005)];
 
     if (this.connected) output.push(...this.disconnect());
     this.logonGreeting = null;
@@ -1008,7 +1036,7 @@ export class SQLPlusSession {
       });
       if (answer.status === OracleNetCallStatus.Error) {
         output.push('ERROR:');
-        output.push(...answer.error.split('\n'));
+        output.push(...this.serverText(answer.error).split('\n'));
         this.offerPasswordChange(answer.error, username, password, asSysdba, proxyUser, newPassword);
         return output;
       }
@@ -1077,7 +1105,7 @@ export class SQLPlusSession {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       output.push(`ERROR:`);
-      output.push(...msg.split('\n'));
+      output.push(...this.serverText(msg).split('\n'));
       this.offerPasswordChange(msg, username, password, asSysdba, proxyUser, newPassword);
     }
 
@@ -1094,7 +1122,7 @@ export class SQLPlusSession {
   }
 
   passwordChangeHeader(): string[] {
-    return this.passwordChange === null ? [] : ['', '', `Changing password for ${this.passwordChange.username}`];
+    return this.passwordChange === null ? [] : ['', '', this.clientText(`Changing password for ${this.passwordChange.username}`)];
   }
 
   private loginFromConnect = false;
@@ -1135,9 +1163,10 @@ export class SQLPlusSession {
 
   private takeLeave(): string[] {
     const farewell = this.farewellLines();
+    const translator = this.translator();
     const complications = this.disconnect();
-    if (complications.length === 0 || farewell.length === 0) return [...complications, ...farewell];
-    return [...complications, ...farewell.slice(0, -1), `${farewell.at(-1)} (with complications)`];
+    const told = complications.length === 0 || farewell.length === 0 ? farewell : [...farewell.slice(0, -1), `${farewell.at(-1)} (with complications)`];
+    return [...complications, ...told.map((line) => translator.clientText(line))];
   }
 
   private leaveCurrentConnection(): void {
@@ -1232,10 +1261,10 @@ export class SQLPlusSession {
         this.recordInSpool(result.spooled ?? result.output);
         this.flushSpool();
         this.closeSpoolIfAsked();
-        if (/^SP2-(?:0042|0734): unknown command/.test(result.output[0] ?? '')) {
+        if (/^SP2-(?:0042|0734): /.test(result.output[0] ?? '')) {
           if (++this.unknownCommandStreak === UNKNOWN_COMMAND_HINT_AFTER) {
             this.unknownCommandStreak = 0;
-            result = { ...result, output: [...result.output, ...ORACLE_ERRORS.SP2_0044.split('\n')] };
+            result = { ...result, output: [...result.output, ...this.clientText(ORACLE_ERRORS.SP2_0044).split('\n')] };
           }
         } else {
           this.unknownCommandStreak = 0;
@@ -1338,7 +1367,7 @@ export class SQLPlusSession {
     const commandLineStart = this.commandLineStartPending;
     this.commandLineStartPending = false;
     const restricted = commandLineStart ? null : restrictedCommandLabel(trimmed, this.restrictLevel);
-    if (restricted !== null) return this.ok([oracleError(ORACLE_ERRORS.SP2_0738, restricted)]);
+    if (restricted !== null) return this.ok([this.clientText(oracleError(ORACLE_ERRORS.SP2_0738, restricted))]);
 
     if (endsWithContinuationMark(trimmed) && (this.commands.some(command => command.matches(upper, trimmed)) || this.isSqlStart(upper))) {
       this.commandContinuation = trimmed.slice(0, -1);
@@ -1348,13 +1377,13 @@ export class SQLPlusSession {
     for (const command of this.commands) {
       if (command.matches(upper, trimmed)) {
         const text = command.readsTerminator === true ? trimmed : withoutCommandTerminator(trimmed, this.settings.sqlterminator);
-        if (command.keepsTypedText === true) return command.run(text, text.toUpperCase());
+        if (command.keepsTypedText === true) return this.spoken(command, command.run(text, text.toUpperCase()));
         const scanned = this.scanned(text);
         if (scanned.undefinedReferences.length > 0) {
           this.pendingSubstitution = { sql: line, names: [...scanned.undefinedReferences], answered: 0, command: true };
           return this.ok();
         }
-        const result = command.run(scanned.text, scanned.text.toUpperCase());
+        const result = this.spoken(command, command.run(scanned.text, scanned.text.toUpperCase()));
         return scanned.warnings.length === 0 ? result : { ...result, output: [...scanned.warnings, ...result.output] };
       }
     }
@@ -1392,7 +1421,7 @@ export class SQLPlusSession {
 
     // Unknown command
     const written = (separatedCommand ? line.trimStart() : trimmed).replace(/;\s*$/, '');
-    return { output: [written.length <= UNKNOWN_COMMAND_ECHO_LENGTH ? oracleError(ORACLE_ERRORS.SP2_0042, written) : oracleError(ORACLE_ERRORS.SP2_0734, written.substring(0, UNKNOWN_COMMAND_ECHO_LENGTH))], exit: false, needsMoreInput: false, prompt: this.getPrompt(), restOfLineIgnored: true };
+    return { output: [this.clientText(written.length <= UNKNOWN_COMMAND_ECHO_LENGTH ? oracleError(ORACLE_ERRORS.SP2_0042, written) : oracleError(ORACLE_ERRORS.SP2_0734, written.substring(0, UNKNOWN_COMMAND_ECHO_LENGTH)))], exit: false, needsMoreInput: false, prompt: this.getPrompt(), restOfLineIgnored: true };
   }
 
 
@@ -1411,6 +1440,49 @@ export class SQLPlusSession {
 
   private ok(output: string[] = []): SQLPlusResult {
     return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+  }
+
+  private serverLanguage: string | null = null;
+
+  private clientLanguage(): string {
+    const nls = clientNlsOf(this.environmentVariable);
+    return nls.kind === 'set' ? nls.nls.language : DEFAULT_MESSAGE_LANGUAGE;
+  }
+
+  private language(): string {
+    if (!this.connected) return this.clientLanguage();
+    if (this.netSession !== null) return this.serverLanguage ?? this.clientLanguage();
+    return this.executor?.messageLanguage() ?? this.clientLanguage();
+  }
+
+  private translator(): MessageTranslator {
+    return messageTranslatorOf(this.language());
+  }
+
+  clientText(text: string): string {
+    return this.translator().clientText(text);
+  }
+
+  private clientTexts(lines: readonly string[]): string[] {
+    const translator = this.translator();
+    return lines.map((line) => translator.clientText(line));
+  }
+
+  private serverText(message: string): string {
+    return this.connected || raisedByOracleClient(message) ? this.translator().error(message) : message;
+  }
+
+  private verifyLines(scanned: ScannedText): string[] {
+    const listing = verifyListing(scanned);
+    return this.language() === DEFAULT_MESSAGE_LANGUAGE ? listing : this.displayed(this.clientTexts(listing), 'tabbed');
+  }
+
+  private spoken(command: SqlPlusCommand, result: SQLPlusResult): SQLPlusResult {
+    if (command.speech === 'none' || result.output.length === 0) return result;
+    const spokenLines = command.speech === 'errors'
+      ? result.output.map((line) => (CLIENT_ERROR_LINE.test(line) ? this.clientText(line) : line))
+      : this.clientTexts(result.output);
+    return { ...result, output: spokenLines };
   }
 
   errorReport(messages: readonly string[]): string[] {
@@ -1506,22 +1578,25 @@ export class SQLPlusSession {
       },
       {
         name: '/',
+        speech: 'none',
         matches: (_u, t) => t === '/',
         run: () => {
           if (this.lastStatement) return this.runStatement(this.lastStatement);
-          return this.ok([ORACLE_ERRORS.SP2_0103]);
+          return this.ok([this.clientText(ORACLE_ERRORS.SP2_0103)]);
         },
       },
       {
         name: 'LINE',
+        speech: 'errors',
         matches: (_u, t) => /^\d+$/.test(t),
         run: (trimmed) => this.listBuffer(trimmed),
       },
       {
         name: 'RUN',
+        speech: 'none',
         matches: (_u, t) => /^R(?:UN)?\s*;?$/i.test(t),
         run: () => {
-          if (!this.lastStatement) return this.ok([ORACLE_ERRORS.SP2_0103]);
+          if (!this.lastStatement) return this.ok([this.clientText(ORACLE_ERRORS.SP2_0103)]);
           const lines = this.bufferLines();
           this.editLine = lines.length - 1;
           const listed = lines.map((_, index) => this.showBufferLine(lines, index));
@@ -1531,11 +1606,13 @@ export class SQLPlusSession {
       },
       {
         name: 'LIST',
+        speech: 'errors',
         matches: (_u, t) => /^L(?:I(?:ST?)?)?(?:\s|;|$)/i.test(t),
         run: (trimmed) => this.listBuffer(trimmed.replace(/^\S+\s*/, '').trim()),
       },
       {
         name: 'CHANGE',
+        speech: 'errors',
         keepsTypedText: true,
         readsTerminator: true,
         matches: (_u, t) => /^C(?:HANGE)?(?:\s+\S|[/!#,|])/i.test(t),
@@ -1543,6 +1620,7 @@ export class SQLPlusSession {
       },
       {
         name: 'APPEND',
+        speech: 'errors',
         keepsTypedText: true,
         readsTerminator: true,
         matches: (_u, t) => /^A(?:PPEND)?(?:\s|$)/i.test(t),
@@ -1550,6 +1628,7 @@ export class SQLPlusSession {
       },
       {
         name: 'INPUT',
+        speech: 'errors',
         keepsTypedText: true,
         readsTerminator: true,
         matches: (_u, t) => /^I(?:NPUT)?\s+\S/i.test(t),
@@ -1562,6 +1641,7 @@ export class SQLPlusSession {
       },
       {
         name: 'GET',
+        speech: 'errors',
         matches: (_u, t) => /^GET\s+\S/i.test(t),
         run: (trimmed) => this.getBuffer(trimmed.replace(/^\S+\s+/, '')),
       },
@@ -1572,6 +1652,7 @@ export class SQLPlusSession {
       },
       {
         name: 'SET TRANSACTION',
+        speech: 'none',
         readsTerminator: true,
         keepsTypedText: true,
         matches: (_u, t) => /^SET\s+(TRANSACTION|ROLE|CONSTRAINTS?)\b/i.test(t),
@@ -1605,7 +1686,7 @@ export class SQLPlusSession {
         name: 'DISCONNECT',
         matches: (u) => u === 'DISCONNECT' || u === 'DISC',
         run: () => {
-          if (!this.connected) return this.ok(['Not connected.']);
+          if (!this.connected) return this.ok();
           const farewell = this.takeLeave();
           this.severedBy = null;
           return this.ok(farewell);
@@ -1613,6 +1694,7 @@ export class SQLPlusSession {
       },
       {
         name: 'CONNECT',
+        speech: 'none',
         matches: wordOrPrefix('CONN', 'CONNECT'),
         run: (trimmed, upper) => {
           return this.connectCommand(upper.startsWith('CONN ') ? trimmed.substring(5).trim() : trimmed.substring(8).trim());
@@ -1625,8 +1707,8 @@ export class SQLPlusSession {
       },
       {
         name: 'CLEAR',
-        matches: prefixOnly('CLEAR'),
-        run: (trimmed) => this.handleClear(trimmed.substring(6).trim()),
+        matches: (u) => /^CL(?:E(?:AR?)?)?(?:\s|$)/.test(u),
+        run: (trimmed) => this.handleClear(trimmed.replace(/^\S+/, '').trim()),
       },
       {
         name: 'BREAK',
@@ -1681,11 +1763,13 @@ export class SQLPlusSession {
       },
       {
         name: 'PROMPT',
+        speech: 'none',
         matches: (u) => u === 'PROMPT' || u.startsWith('PROMPT '),
         run: (trimmed) => this.ok(this.tabbed([trimmed.substring('PROMPT'.length).trimStart()])),
       },
       {
         name: 'HOST',
+        speech: 'none',
         matches: (u) => u === 'HOST' || u.startsWith('HOST ') || u.startsWith('!'),
         run: (trimmed) => this.handleHost(trimmed),
       },
@@ -1724,12 +1808,13 @@ export class SQLPlusSession {
       },
       {
         name: 'EXECUTE',
+        speech: 'none',
         keepsTypedText: true,
         readsTerminator: true,
         matches: wordOrPrefix('EXEC', 'EXECUTE'),
         run: (trimmed) => {
           const undeclared = this.firstUndeclaredBind(trimmed);
-          if (undeclared !== null) return { output: [oracleError(ORACLE_ERRORS.SP2_0552, undeclared)], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+          if (undeclared !== null) return { output: [this.clientText(oracleError(ORACLE_ERRORS.SP2_0552, undeclared))], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
           const block = anonymousBlockOfExecute(trimmed);
           if (block === null) return this.executeSql(trimmed);
           this.blockSource = { executed: block, written: trimmed, entersBuffer: false };
@@ -1738,6 +1823,7 @@ export class SQLPlusSession {
       },
       {
         name: 'START',
+        speech: 'none',
         matches: (u, t) => t.startsWith('@') || u.startsWith('START '),
         run: (trimmed) => this.runScript(trimmed),
       },
@@ -1774,6 +1860,7 @@ export class SQLPlusSession {
       },
       {
         name: 'PRINT',
+        speech: 'errors',
         matches: (u) => u === 'PRINT' || u.startsWith('PRINT '),
         run: (trimmed) => this.handlePrint(trimmed.substring(5).trim()),
       },
@@ -1874,7 +1961,7 @@ export class SQLPlusSession {
     this.plsqlDepth = 0;
 
     if (sql.trim() === '') {
-      return { output: [ORACLE_ERRORS.SP2_0103], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+      return { output: [this.clientText(ORACLE_ERRORS.SP2_0103)], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
     return this.runStatement(sql);
   }
@@ -1909,33 +1996,39 @@ export class SQLPlusSession {
     this.sqlBuffer = '';
     this.lineNumber = 0;
     if (sql.trim() === '') {
-      return { output: [ORACLE_ERRORS.SP2_0103], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+      return { output: [this.clientText(ORACLE_ERRORS.SP2_0103)], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
     return this.executeSql(sql);
   }
 
   private notConnected(requiredBy?: string): SQLPlusResult {
-    if (this.severedBy !== null) return { output: ['ERROR:', this.severedBy], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    if (this.severedBy !== null) return { output: ['ERROR:', this.serverText(this.severedBy)], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     const output: string[] = [ORACLE_ERRORS.SP2_0640];
     if (requiredBy !== undefined) output.push(oracleError(ORACLE_ERRORS.SP2_0641, requiredBy));
-    return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    return { output: this.clientTexts(output), exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+  }
+
+  private keepInBuffer(statement: string): void {
+    this.lastStatement = statement;
+    this.editLine = Math.max(0, statement.split('\n').length - 1);
   }
 
   private executeSql(sql: string): SQLPlusResult {
     this.noteCreatedUnitName(sql);
     const block = this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource : null;
     if (!this.connected || (!this.executor && !this.netSession)) {
+      if (block === null || block.entersBuffer) this.keepInBuffer(block?.written ?? sql);
       const verb = /^\s*(EXEC(?:UTE)?)\b/i.exec(block?.written ?? sql);
       return this.notConnected(verb === null ? undefined : 'EXECUTE');
     }
 
     if (this.transport === 'tcp' && this.netSession && !this.netSession.isOpen()) {
-      return { output: ['ERROR:', 'ORA-03135: connection lost contact'], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+      return { output: ['ERROR:', this.serverText(ORACLE_ERRORS.ORA_03135)], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
     if (this.transport === 'tcp' && !this.netSession && this.tnsResolver && this.connectIdentifier) {
       const recheck = this.tnsResolver(this.connectIdentifier);
       if (!recheck.ok) {
-        return { output: ['ERROR:', 'ORA-03135: connection lost contact'], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+        return { output: ['ERROR:', this.serverText(ORACLE_ERRORS.ORA_03135)], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
       }
       if (recheck.db !== this.db) {
         this.failoverReconnect(recheck.db);
@@ -1953,18 +2046,17 @@ export class SQLPlusSession {
 
     if (/^\s*(?:SELECT|INSERT|UPDATE|DELETE|MERGE|WITH|BEGIN|DECLARE|CALL)\b/i.test(sql)) {
       const undeclared = this.firstUndeclaredBind(sql);
-      if (undeclared !== null) return { output: [oracleError(ORACLE_ERRORS.SP2_0552, undeclared)], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+      if (undeclared !== null) return { output: [this.clientText(oracleError(ORACLE_ERRORS.SP2_0552, undeclared))], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
 
     this.statementBinds = null;
     if (block === null || block.entersBuffer) {
-      this.lastStatement = block?.written ?? typed;
-      this.editLine = Math.max(0, this.lastStatement.split('\n').length - 1);
+      this.keepInBuffer(block?.written ?? typed);
     }
     const sentToServer = sql;
     sql = this.withBinds(sql, /^\s*(?:BEGIN|DECLARE|CALL)\b/i.test(sql));
     if (this.executor) this.executor.sqlplusBinds = this.statementBinds;
-    const output: string[] = [...scanned.warnings, ...(this.settings.verify ? verifyListing(cased) : [])];
+    const output: string[] = [...scanned.warnings, ...(this.settings.verify ? this.verifyLines(cased) : [])];
     const sliceMs = this.lineDepth === 1 ? this.lineSliceMs : Infinity;
     const startTime = hostNowMs();
     const traced = this.tracedKind(sentToServer);
@@ -1973,9 +2065,9 @@ export class SQLPlusSession {
 
     const finish = (result: ResultSet): SQLPlusResult => {
       this.lastSqlCode = 0;
-      this.noteBequeathCall(sql, { status: OracleNetCallStatus.Ok, result: oracleNetResultOf(result, this.executor?.getContext().currentSchema ?? '') });
+      this.noteBequeathCall(sql, { status: OracleNetCallStatus.Ok, result: oracleNetResultOf(result, this.executor?.getContext().currentSchema ?? '', this.language()) });
       if (describedOnly) {
-        if (this.settings.timing) output.push(elapsedLine(hostNowMs() - startTime));
+        if (this.settings.timing) output.push(this.clientText(elapsedLine(hostNowMs() - startTime)));
         output.push(...this.autotraceReport(sql, result, null));
         return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
       }
@@ -1985,13 +2077,13 @@ export class SQLPlusSession {
       let blockFailed = false;
       if (result.isQuery && result.columns.length > 0) {
         if (result.rows.length === 0) {
-          if (this.settings.feedback) output.push('', 'no rows selected', '');
+          if (this.settings.feedback) output.push('', this.clientText('no rows selected'), '');
         } else {
           if (!this.settings.feedbackOnly && (traced === null || this.settings.autotrace.mode !== 'TRACEONLY')) for (const line of this.formatQueryResult(result)) output.push(line);
-          if (this.settings.feedback) feedbackLines.push('', ...(result.rows.length >= this.settings.feedbackRows ? [result.rows.length === 1 ? '1 row selected.' : `${result.rows.length} rows selected.`, ''] : []));
+          if (this.settings.feedback) feedbackLines.push('', ...(result.rows.length >= this.settings.feedbackRows ? [this.translator().feedback(result.rows.length === 1 ? '1 row selected.' : `${result.rows.length} rows selected.`), ''] : []));
         }
       } else if (result.report !== undefined) {
-        output.push(...instanceReportLines(result.report).map((line) => (ORACLE_ERROR_LINE.test(line) ? this.wrapErrorMessage(line) : line)));
+        output.push(...instanceReportLines(result.report).map((line) => (ORACLE_ERROR_LINE.test(line) ? this.wrapErrorMessage(line) : this.clientText(line))));
       } else if (result.message) {
         const failedBlock = this.blockErrorLines(sentToServer, result.message);
         if (failedBlock) {
@@ -2001,9 +2093,9 @@ export class SQLPlusSession {
           output.push(...failedBlock, ...ERROR_BLOCK_END);
         } else if (result.serverOutputLines !== undefined) {
           output.push(...formatServerOutput(result.serverOutputLines, this.settings.serveroutputFormat, this.settings.linesize));
-          if (this.settings.feedback) output.push('', result.message.slice(result.serverOutputLines.join('\n').length).replace(/^\n\n/, ''), '');
+          if (this.settings.feedback) output.push('', this.translator().feedback(result.message.slice(result.serverOutputLines.join('\n').length).replace(/^\n\n/, '')), '');
         } else if (this.settings.feedback || COMPILATION_WARNING.test(result.message)) {
-          output.push('', result.message, '');
+          output.push('', this.translator().feedback(result.message), '');
         }
       }
 
@@ -2022,9 +2114,9 @@ export class SQLPlusSession {
         this.lastSqlCode = oracleErrorCode(message) ?? 0;
         blockFailed = true;
       } else if (autocommit.committed && this.settings.feedback) {
-        output.push(COMMIT_COMPLETE);
+        output.push(this.clientText(COMMIT_COMPLETE));
       }
-      if (this.settings.timing) output.push(elapsedLine(hostNowMs() - startTime));
+      if (this.settings.timing) output.push(this.clientText(elapsedLine(hostNowMs() - startTime)));
       if (blockFailed) return this.afterSqlError(output);
       if (traced !== null) output.push(...this.autotraceReport(sql, result, statisticsBefore));
       return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
@@ -2032,7 +2124,7 @@ export class SQLPlusSession {
 
     const fail = (err: unknown): SQLPlusResult => {
       output.push(...this.renderSqlError(sentToServer, err), ...ERROR_BLOCK_END);
-      if (this.settings.timing) output.push(elapsedLine(hostNowMs() - startTime));
+      if (this.settings.timing) output.push(this.clientText(elapsedLine(hostNowMs() - startTime)));
       this.lastSqlCode = oracleErrorCode(err instanceof Error ? err.message : String(err)) ?? 0;
       const code = (err as { code?: string }).code ?? /^ORA-\d{5}/.exec(err instanceof Error ? err.message : '')?.[0] ?? '';
       if (SERVER_TERMINATION_CODES.has(code) || SEVERED_CONNECTION_CODES.has(code)) {
@@ -2089,11 +2181,11 @@ export class SQLPlusSession {
     const line = position ? Math.min(Math.max(Number(position[1]), 1), lines.length) : 1;
     const column = position ? Math.max(Number(position[2]), 1) : 1;
     const echoed = lines[line - 1] ?? '';
-    return [...this.displayed([echoed], 'tabbed'), errorMarker(echoed, Math.min(column - 1, echoed.length)), `ERROR at line ${line}:`, this.wrapErrorMessage(message)];
+    return [...this.displayed([echoed], 'tabbed'), errorMarker(echoed, Math.min(column - 1, echoed.length)), this.clientText(`ERROR at line ${line}:`), this.wrapErrorMessage(message)];
   }
 
   private renderSqlError(sql: string, err: unknown): string[] {
-    if (err instanceof Error && [1436, 31600, 31603].includes(oracleErrorCode(err.message))) return ['ERROR:', this.wrapErrorMessage(err.message.startsWith('ORA-') ? err.message : `ORA-01436: ${err.message}`), '', 'no rows selected'];
+    if (err instanceof Error && [1436, 31600, 31603].includes(oracleErrorCode(err.message))) return ['ERROR:', this.wrapErrorMessage(err.message.startsWith('ORA-') ? err.message : `ORA-01436: ${err.message}`), '', this.clientText('no rows selected')];
     const written = this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource.written : null;
     const srcLines = (written ?? sql.replace(/;\s*$/, '')).split('\n');
     const statement = srcLines.join('\n');
@@ -2117,12 +2209,13 @@ export class SQLPlusSession {
     return [
       ...this.displayed([echoed], 'tabbed'),
       errorMarker(echoed, Math.min(column - 1, Math.max(0, echoed.length - 1))),
-      `ERROR at line ${line}:`,
+      this.clientText(`ERROR at line ${line}:`),
       wrapped,
     ];
   }
 
-  private wrapErrorMessage(message: string): string {
+  private wrapErrorMessage(raised: string): string {
+    const message = this.serverText(raised);
     if (getSqlPlusColumnWidthMode() === 'compact') return message;
     const width = this.settings.linesize;
     return message.split('\n').map(line => {
@@ -2640,14 +2733,17 @@ export class SQLPlusSession {
   }
 
   private handleClear(option: string): SQLPlusResult {
-    const word = option.split(/\s+/)[0].toUpperCase();
-    const is = (full: string, minimum: number): boolean => word.length >= minimum && full.startsWith(word);
-    if (is('BREAKS', 3)) this.reportSpecs.clearBreaks();
-    else if (is('COMPUTES', 4)) this.reportSpecs.clearComputes();
-    else if (is('COLUMNS', 3)) this.columnFormats.clear();
-    else if (is('BUFFER', 4) || is('SQL', 3)) { this.lastStatement = ''; this.editLine = 0; }
-    else if (!(is('SCREEN', 3) || is('TIMING', 4))) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0158, 'CLEAR', option.split(/\s+/)[0].toLowerCase()));
-    return this.ok();
+    const cleared: string[] = [];
+    for (const typed of option.split(/\s+/).filter((entry) => entry !== '')) {
+      const word = typed.toUpperCase();
+      const is = (full: string, minimum: number): boolean => word.length >= minimum && full.startsWith(word);
+      if (is('BREAKS', 3)) { this.reportSpecs.clearBreaks(); cleared.push('breaks'); }
+      else if (is('COMPUTES', 4)) { this.reportSpecs.clearComputes(); cleared.push('computes'); }
+      else if (is('COLUMNS', 3)) { this.columnFormats.clear(); cleared.push('columns'); }
+      else if (is('BUFFER', 4) || is('SQL', 3)) { this.lastStatement = ''; this.editLine = 0; cleared.push(is('SQL', 3) ? 'sql' : 'buffer'); }
+      else if (!(is('SCREEN', 3) || is('TIMING', 4))) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0158, 'CLEAR', typed.toLowerCase()));
+    }
+    return this.ok(this.silent ? [] : cleared.map((name) => `${name} cleared`));
   }
 
   private describeServerOutput(): string {
@@ -2731,7 +2827,7 @@ export class SQLPlusSession {
     if (session !== null && before !== null && after !== null) {
       lines.push(...statisticsReport(session.statistics, before, after, result.isQuery ? result.rows.length : (result.affectedRows ?? 0)));
     }
-    return lines;
+    return this.clientTexts(lines);
   }
 
   private explainSection(sql: string): string[] {
@@ -3063,7 +3159,7 @@ export class SQLPlusSession {
 
   /** Render a column list in classic SQL*Plus DESCRIBE format. */
   private formatDescribe(cols: ReadonlyArray<DescribedColumn>): SQLPlusResult {
-    const output = describedColumnsTable(cols, this.settings.linesize, this.settings.describeLinenum);
+    const output = describedColumnsTable(cols, this.settings.linesize, this.settings.describeLinenum, this.language() === 'FRENCH' ? FRENCH_DESCRIBE_HEADINGS : undefined);
     return { output: [...this.displayed(output, 'tabbed'), ''], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
 
@@ -3106,7 +3202,8 @@ export class SQLPlusSession {
         const loginOutput = this.login('', '', false, undefined, undefined, administrativeRole);
         return { output: loginOutput, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
       }
-      return { output: ['ERROR:', ORACLE_ERRORS.SP2_0306], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+      this.leaveCurrentConnection();
+      return this.connectAnswer(this.login(this.osAuthenticatedUser(), '', false, undefined, undefined, undefined, true), wasConnected);
     }
 
     const credentials = connStr.includes('@') ? connStr.slice(0, connStr.indexOf('@')) : connStr;
@@ -3166,6 +3263,10 @@ export class SQLPlusSession {
       this.passwordChange.wasConnected = wasConnected;
       return { output: [...loginOutput, ...this.passwordChangeHeader()], exit: false, needsMoreInput: false, prompt: this.getPrompt(), pendingInput: this.pendingPasswordPrompt()! };
     }
+    return this.connectAnswer(loginOutput, wasConnected);
+  }
+
+  private connectAnswer(loginOutput: string[], wasConnected: boolean): SQLPlusResult {
     if (!this.connected && loginOutput[0] === 'ERROR:') {
       this.lastSqlCode = oracleErrorCode(loginOutput.slice(1).join('\n'));
       return this.afterSqlError(this.errorReport(loginOutput.slice(1)), wasConnected ? [NO_LONGER_CONNECTED] : []);
@@ -3496,17 +3597,17 @@ export class SQLPlusSession {
 
   scriptOpenError(name: string): string | null {
     const { path, content } = this.scriptFile(name);
-    return content === null || content === undefined ? `SP2-0310: unable to open file "${path}"` : null;
+    return content === null || content === undefined ? this.clientText(`SP2-0310: unable to open file "${path}"`) : null;
   }
 
   private runScript(cmd: string): SQLPlusResult {
     const name = cmd.startsWith('@')
       ? cmd.replace(/^@@?/, '').trim()
       : cmd.substring(6).trim();
-    if (!name) return this.ok(['SP2-0310: unable to open file ""']);
+    if (!name) return this.ok([this.clientText('SP2-0310: unable to open file ""')]);
     const { path, content } = this.scriptFile(name);
     if (content === null || content === undefined) {
-      return this.afterOsError([`SP2-0310: unable to open file "${path}"`], NO_SUCH_FILE, false);
+      return this.afterOsError([this.clientText(`SP2-0310: unable to open file "${path}"`)], NO_SUCH_FILE, false);
     }
     return this.runScriptLines(content);
   }
@@ -3757,6 +3858,7 @@ export class SQLPlusSession {
     if (!this.connected) return this.notConnected('PRINT');
     const result = (output: string[]): SQLPlusResult => ({ output, exit: false, needsMoreInput: false, prompt: this.getPrompt() });
     if (!args) {
+      if (this.bindVariables.size === 0) return result([ORACLE_ERRORS.SP2_0568]);
       const output: string[] = [];
       for (const [name, info] of this.bindVariables) output.push(...this.printBind(name, info));
       return result(output);

@@ -10,6 +10,7 @@
  */
 
 import { isNlsParameter, type NlsSettings } from './nls/NlsSettings';
+import { messageTranslatorOf } from './nls/MessageLanguage';
 import { followSynonyms } from './naming/SynonymResolution';
 import { hostOffsetSpec, hostTimestampTzText, hostWallDate, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
 
@@ -956,9 +957,8 @@ export class OracleDatabase implements SqlCommandHost {
       // Dispatch on AUTHENTICATION_TYPE recorded at CREATE USER time.
       if (user?.authenticationType === 'EXTERNAL') {
         // OS-authenticated user: name must match `<os_prefix><osUser>` (default OPS$).
-        // Real Oracle uses init parameter OS_AUTHENT_PREFIX; we simulate with 'OPS$'.
-        const expected = `OPS$${osCtx.osUser.toUpperCase()}`;
-        if (upperUser !== expected) {
+        const expected = `${this.instance.getParameter('os_authent_prefix') ?? ''}${osCtx.osUser}`.toUpperCase();
+        if (upperUser !== expected || password !== '') {
           failLogon(1017, ORACLE_ERRORS.ORA_01017);
         }
       } else if (user?.authenticationType === 'GLOBAL') {
@@ -1444,6 +1444,7 @@ export class OracleDatabase implements SqlCommandHost {
         const startedAt = performance.now();
         let slice: ResultSet;
         try {
+          this.catalog.compilingLanguage = executor.messageLanguage();
           slice = this.atHostTime(() => scope.run(run));
         } catch (e: unknown) {
           activeMs += performance.now() - startedAt;
@@ -2186,6 +2187,7 @@ export class OracleDatabase implements SqlCommandHost {
       },
       currentSchema: () => ctx.currentSchema ?? 'SYS',
       sessionUser: () => executor.sessionUser(),
+      messageInSessionLanguage: (message: string) => messageTranslatorOf(executor.messageLanguage()).error(message),
       oracleClock: () => executor.oracleClock(),
       lookupUnit: (name: string) => this.lookupUnitForPlsql(executor, name),
       withRightsOf: <T>(owner: string, run: () => T): T => executor.withDefinerRights(owner, run),

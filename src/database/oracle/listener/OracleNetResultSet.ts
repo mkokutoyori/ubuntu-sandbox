@@ -24,7 +24,7 @@ function columnOfDescription(column: OracleNetColumn): ColumnMeta {
   };
 }
 
-export function oracleNetResultOf(result: ResultSet, currentSchema: string): OracleNetResult {
+export function oracleNetResultOf(result: ResultSet, currentSchema: string, nlsLanguage?: string): OracleNetResult {
   return {
     columns: result.columns.map(describedColumn),
     rows: result.rows.map((row) => [...row] as unknown[]),
@@ -33,6 +33,7 @@ export function oracleNetResultOf(result: ResultSet, currentSchema: string): Ora
     message: result.message,
     report: result.report,
     currentSchema,
+    nlsLanguage,
   };
 }
 

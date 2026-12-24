@@ -21,6 +21,7 @@ import { relationReferences } from './plsql/SqlRelationReferences';
 
 
 import type { NlsSettings } from './nls/NlsSettings';
+import { DEFAULT_MESSAGE_LANGUAGE, messageTranslatorOf } from './nls/MessageLanguage';
 import { PrivilegeCaptureManager } from './security/PrivilegeCaptureManager';
 import type { UnifiedAuditPolicy } from './security/audit/unified/UnifiedAuditPolicy';
 import type { AuditManagement } from './security/audit/management/AuditManagement';
@@ -422,13 +423,15 @@ export class OracleCatalog extends BaseCatalog {
     return `${owner}.${name}.${type}`;
   }
 
+  compilingLanguage = DEFAULT_MESSAGE_LANGUAGE;
+
   setCompilationErrors(owner: string, name: string, type: string, errors: PlsqlCompilationError[]): void {
     const key = OracleCatalog.compilationErrorsKey(owner, name, type);
     if (errors.length === 0) {
       this.compilationErrors.delete(key);
       return;
     }
-    this.compilationErrors.set(key, { owner, name, type, errors });
+    this.compilationErrors.set(key, { owner, name, type, errors: errors.map((error) => ({ ...error, text: messageTranslatorOf(this.compilingLanguage).error(error.text) })) });
   }
 
   clearCompilationErrors(owner: string, name: string, type: string): void {

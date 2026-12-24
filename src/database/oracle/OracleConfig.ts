@@ -919,6 +919,7 @@ export const ORACLE_ERRORS = {
   SP2_0670: 'SP2-0670: Internal number conversion failed',
   PLS_00103: 'PLS-00103: Encountered the symbol "%s"',
   PLS_00430: 'PLS-00430: FORALL iteration variable %s is not allowed in this context',
+  PLS_00230: 'PLS-00230: OUT and IN OUT formal parameters may not have default expressions',
   PLS_00435: 'PLS-00435: DML statement without BULK In-BIND cannot be used inside FORALL',
   PLS_00218: 'PLS-00218: a variable declared NOT NULL must have an initialization assignment',
   PLS_00302: "PLS-00302: component '%s' must be declared",

@@ -319,7 +319,8 @@ export class PlsqlParser {
     if (!this.isOp('(')) return params;
     this.advance();
     while (!this.isOp(')')) {
-      const pn = this.advance().upper;
+      const nameToken = this.advance();
+      const pn = nameToken.upper;
       let mode: 'IN' | 'OUT' | 'IN OUT' = 'IN';
       if (this.isKw('IN') && this.isKw('OUT', 1)) { this.advance(); this.advance(); mode = 'IN OUT'; }
       else if (this.isKw('IN')) { this.advance(); mode = 'IN'; }
@@ -327,7 +328,11 @@ export class PlsqlParser {
       if (this.isKw('NOCOPY')) this.advance();
       const type = this.parseTypeRef();
       let init: Expr | null = null;
-      if (this.isOp(':=') || this.isKw('DEFAULT')) { this.advance(); init = this.parseExpr(); }
+      if (this.isOp(':=') || this.isKw('DEFAULT')) {
+        if (mode !== 'IN') throw new PlsqlLexParseError(ORACLE_ERRORS.PLS_00230, nameToken.line, this.columnOf(nameToken), nameToken.pos);
+        this.advance();
+        init = this.parseExpr();
+      }
       params.push({ name: pn, mode, type, init });
       if (this.isOp(',')) this.advance();
     }

@@ -94,13 +94,17 @@ export function describeObject(
   };
 }
 
-export function describedColumnsTable(cols: ReadonlyArray<DescribedColumn>, lineWidth: number, numbered = false): string[] {
+export interface DescribeHeadings { readonly name: string; readonly nullable: string; readonly type: string }
+
+const DESCRIBE_HEADINGS: DescribeHeadings = { name: 'Name', nullable: 'Null?', type: 'Type' };
+
+export function describedColumnsTable(cols: ReadonlyArray<DescribedColumn>, lineWidth: number, numbered = false, headings = DESCRIBE_HEADINGS): string[] {
   const output: string[] = [];
   const typeWidth = Math.max(1, Math.round(0.4 * (lineWidth - 11)));
   const nameWidth = Math.max(1, lineWidth - 11 - typeWidth);
   const lead = numbered ? ' '.repeat(11) : ' ';
   const shownNameWidth = numbered ? nameWidth - 10 : nameWidth;
-  output.push(`${lead}${padToWidth('Name', shownNameWidth + 1)}Null?    Type`);
+  output.push(`${lead}${padToWidth(headings.name, shownNameWidth + 1)}${padToWidth(headings.nullable, 9)}${headings.type}`);
   output.push(`${lead}${'-'.repeat(shownNameWidth)} -------- ${'-'.repeat(typeWidth)}`);
   let lineNumber = 0;
   for (const col of cols) {

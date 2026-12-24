@@ -60,16 +60,30 @@ const wrapAtWords = (line: string, width: number): string[] => {
 
 export function formatServerOutput(lines: readonly string[], format: ServerOutputFormat, linesize: number): string[] {
   const width = Math.max(1, linesize);
-  return lines.flatMap(raw => {
-    const line = raw.replace(/\s+$/, '');
-    if (format === 'WORD_WRAPPED') {
-      const trimmed = line.trim();
-      return trimmed === '' ? [] : wrapAtWords(trimmed, width);
-    }
-    if (format === 'TRUNCATED') return [line.slice(0, width)];
-    if (line.length <= width) return [line];
-    const pieces: string[] = [];
-    for (let at = 0; at < line.length; at += width) pieces.push(line.slice(at, at + width).replace(/\s+$/, ''));
-    return pieces;
+  return lines.flatMap(raw => (raw.includes('\n') ? multilineOutput(raw, format, width) : singleLineOutput(raw, format, width)));
+}
+
+function multilineOutput(raw: string, format: ServerOutputFormat, width: number): string[] {
+  const text = raw.replace(/\n+$/, '');
+  const trailingBreaks = raw.length - text.length;
+  const [first, ...others] = text.split('\n');
+  const shown = [first, ...others].flatMap((segment, index) => {
+    if (segment === '') return [''];
+    if (format === 'WORD_WRAPPED') return wrapAtWords(index === 0 ? segment.trimStart() : segment, width);
+    return singleLineOutput(segment, format, width);
   });
+  return [...shown, ...Array<string>(2 * trailingBreaks).fill('')];
+}
+
+function singleLineOutput(raw: string, format: ServerOutputFormat, width: number): string[] {
+  const line = raw.replace(/\s+$/, '');
+  if (format === 'WORD_WRAPPED') {
+    const trimmed = line.trim();
+    return trimmed === '' ? [] : wrapAtWords(trimmed, width);
+  }
+  if (format === 'TRUNCATED') return [line.slice(0, width)];
+  if (line.length <= width) return [line];
+  const pieces: string[] = [];
+  for (let at = 0; at < line.length; at += width) pieces.push(line.slice(at, at + width).replace(/\s+$/, ''));
+  return pieces;
 }

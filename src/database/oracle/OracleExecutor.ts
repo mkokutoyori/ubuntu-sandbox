@@ -105,6 +105,7 @@ import { renderDateFormat, tokenizeDateInputFormat } from './functions/dateForma
 import { defaultErrorLogTableName, errorLogRow } from './executor/ErrorLogging';
 import { implicitCharacterText } from './functions/numberFormatModel';
 import type { NlsSettings } from './nls/NlsSettings';
+import { DEFAULT_MESSAGE_LANGUAGE } from './nls/MessageLanguage';
 import { collationFor, type Collation } from './nls/Collation';
 import { rowAddresses } from './storage/RowLocator';
 import { usedBlocksOf } from './storage/SegmentCatalog';
@@ -3493,7 +3494,7 @@ export class OracleExecutor extends BaseExecutor {
       return [statementId ? `Error: cannot fetch plan for statement_id '${statementId}'` : 'Error: cannot fetch last explain plan from PLAN_TABLE'];
     }
     const statistics = this.instance.statistics;
-    const missing = wanted.plan.nodes.some(node => node.objectType === 'TABLE'
+    const missing = wanted.plan.nodes.some(node => node.objectType === 'TABLE' && !(node.objectOwner === 'SYS' && node.objectName === 'DUAL')
       && !(node.objectOwner && node.objectName && statistics?.getTableStats(node.objectOwner, node.objectName)));
     return formatPlan(wanted.plan, parsePlanFormat(format), missing);
   }
@@ -9068,6 +9069,10 @@ export class OracleExecutor extends BaseExecutor {
     const user = this.sessionUser();
     if (name === 'USER') return user;
     return (this.catalog as OracleCatalog).getUser(user.toUpperCase())?.userId ?? null;
+  }
+
+  messageLanguage(): string {
+    return (this.context.session as { nlsLanguage?: string } | undefined)?.nlsLanguage ?? DEFAULT_MESSAGE_LANGUAGE;
   }
 
   sessionUser(): string {
