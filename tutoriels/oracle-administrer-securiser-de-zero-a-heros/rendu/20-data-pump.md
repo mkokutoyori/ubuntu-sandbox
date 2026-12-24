@@ -117,6 +117,28 @@ Et si quelqu'un modifie la base pendant l'export ?
 
 Chaque table est cohérente, mais deux tables peuvent être photographiées à quelques minutes d'écart : une facture sans son client, par exemple. Sur une base en activité, ajoutez `flashback_time=systimestamp` : toutes les tables seront lues telles qu'elles étaient à la même seconde, grâce à l'undo du chapitre 11.
 
+### Quand le carton est un semi-remorque
+
+Notre export tient en quelques secondes. Sur une base de production, il peut durer des heures, et une question se pose vite : peut-on fermer son terminal ?
+
+Oui. Le travail ne se fait pas dans votre fenêtre, il se fait dans la base. `expdp` n'est qu'un spectateur qui recopie les messages à l'écran. Si votre connexion tombe, l'export continue. Pour revenir vous asseoir dans la salle, il suffit du nom de la première ligne :
+
+```
+$ expdp hotel attach=SYS_EXPORT_SCHEMA_01
+```
+
+Vous obtenez alors une petite invite, `Export>`, qui comprend quelques mots :
+
+| Vous tapez… | Il se passe… |
+|-------------|--------------|
+| `STATUS` | l'avancement s'affiche, table par table |
+| `CONTINUE_CLIENT` | les messages défilent à nouveau |
+| `STOP_JOB` | le travail s'arrête proprement, on pourra le reprendre |
+| `START_JOB` | il reprend là où il en était |
+| `KILL_JOB` | tout est abandonné, les fichiers sont effacés |
+
+La combinaison Ctrl-C, pendant un export, mène à cette même invite : elle n'arrête rien. C'est déroutant la première fois, et très rassurant ensuite.
+
 ### L'accident
 
 Un bon carton se teste. Supprimons les factures. Vraiment, sans passer par la corbeille :
