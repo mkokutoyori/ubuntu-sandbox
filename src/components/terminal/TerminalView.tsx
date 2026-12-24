@@ -816,7 +816,7 @@ const StyledSegments: React.FC<{ segments: readonly TextSegment[]; color: string
 );
 
 const AnsiLine: React.FC<{ text: string; color: string; className: string; lineHeight?: string }> = ({ text, color, className, lineHeight }) => (
-  <pre className={className} style={{ margin: 0, fontFamily: 'inherit', lineHeight, color }}>
+  <pre className={className} style={{ margin: 0, minHeight: '1lh', fontFamily: 'inherit', lineHeight, color }}>
     {text.includes('\x1b[') ? <StyledSegments segments={parseAnsiToSegments(text)} color={color} /> : text}
   </pre>
 );
@@ -839,7 +839,7 @@ export const LineRenderer: React.FC<{ line: OutputLine; theme: TerminalTheme; se
   // ANSI rendering correct on a Windows host, etc.). Render verbatim.
   if (line.segments && line.segments.length > 0) {
     return (
-      <pre className="whitespace-pre-wrap" style={{ margin: 0, fontFamily: 'inherit' }}>
+      <pre className="whitespace-pre-wrap" style={{ margin: 0, minHeight: '1lh', fontFamily: 'inherit' }}>
         <StyledSegments segments={line.segments} color={theme.textColor} />
       </pre>
     );
