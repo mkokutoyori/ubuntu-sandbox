@@ -15,8 +15,8 @@ Format : `[famille] intitulé` puis constat / mesure / raison du report.
 ### [ike] un pair sans `version` initie en IKEv1, la ou un AR initie en IKEv2
 Extrait du guide AR V200R009 (EDOC1000174118) : les deux versions sont
 actives par defaut, l'appareil INITIE en IKEv2 et repond aux deux.
-**Mesure** : `ike peer P` sans `undo version`, un ping sortant : l'offre
-partie sur UDP 500 porte `version: 1`. La reponse aux deux versions, elle,
+**Mesure** : `ike peer P` sans `undo version`, un ping sortant vers un
+Cisco IKEv1 : `display ike sa` rend `v1:1` avec `ST`, il a initie en IKEv1. La reponse aux deux versions, elle,
 est faite (sonde `huawei-ipsec-views-vrp-format`), de meme que
 `undo version 1` et `undo version 2`.
 **Pourquoi ce n'est pas ferme** : le choix de la version de l'initiateur est

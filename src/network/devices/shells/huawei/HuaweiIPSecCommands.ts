@@ -69,9 +69,9 @@ function programsPeers(trie: CommandTrie, ctx: HuaweiIPSecContext): Pick<Command
   };
   return {
     registerGreedy: ((path, description, action, ...rest) =>
-      trie.registerGreedy(path, description, (args) => reprogram(action(args) as string), ...rest)) as CommandTrie['registerGreedy'],
+      trie.registerGreedy(path, description, (args, rawLine) => reprogram(action(args, rawLine)), ...rest)) as CommandTrie['registerGreedy'],
     register: ((path, description, action, ...rest) =>
-      trie.register(path, description, (args) => reprogram(action(args) as string), ...rest)) as CommandTrie['register'],
+      trie.register(path, description, (args, rawLine) => reprogram(action(args, rawLine)), ...rest)) as CommandTrie['register'],
   };
 }
 
