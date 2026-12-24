@@ -1,3 +1,4 @@
+import type { FileSizeCeiling } from './limits/FileSizeCeiling';
 import { FileLockTable } from './fs/FileLockTable';
 import { strerror } from '@/network/core/Errno';
 import { grantedBits, inheritedAcl, ordered, storedForm, type Acl, type ExtendedAcl } from './acl/PosixAcl';
