@@ -1,4 +1,5 @@
-import { ACCOUNTS_LAB, APPLICATION_SCRIPT, HOSTS, STARTING_LAB } from './plan';
+import { BOOK_CHAPTERS } from './parts';
+import { APPLICATION_SCRIPT, HOSTS, STARTING_LAB } from './plan';
 
 export interface LabCheck {
   readonly device: string;
@@ -19,17 +20,48 @@ const HOTEL_IS_OPEN: readonly LabCheck[] = [
   { device: ORA, command: asSysdba('SELECT name, open_mode FROM v$database;', 'SELECT COUNT(*) FROM hotel.reservations;'), expects: [/ORCL\s+READ WRITE/, /^\s+8$/m] },
 ];
 
+const APPLICATION_WORKS: LabCheck = { device: HOSTS.application.device, command: APPLICATION_SCRIPT, expects: [/^Marc Lefort\s+101/m] };
+
+const FRESH_HOTEL: readonly LabCheck[] = [
+  { device: HOSTS.visitor.device, command: asUser(`tom/tom@${HOSTS.oracle.address}:1521/ORCL`, 'SELECT nom, carte FROM hotel.clients;'), expects: [/^Anne Dupin\s+4970-1012-3456-7890$/m] },
+  { device: ORA, command: asSysdba("SELECT username FROM dba_users WHERE username IN ('SCOTT','HR','FCUBSLIVE');"), expects: [/^SCOTT$/m], forbids: [/^HR$/m, /^FCUBSLIVE$/m] },
+];
+
+const LAST_CHAPTER = 45;
+
+interface Evidence {
+  readonly from: number;
+  readonly to: number;
+  readonly check: LabCheck;
+}
+
+const counted = (from: number, to: number, label: string, source: string, count: number): Evidence => ({
+  from, to, check: { device: ORA, command: asSysdba(`SELECT '${label} ' || COUNT(*) FROM ${source};`), expects: [new RegExp(`^${label} ${count}$`, 'm')] },
+});
+
+const EVIDENCE: readonly Evidence[] = [
+  counted(9, 16, 'undo', "v$parameter WHERE name = 'undo_retention' AND value = '3600'", 1),
+  counted(10, 16, 'espaces', "dba_tablespaces WHERE tablespace_name IN ('HOTEL_INDEX', 'HOTEL_FACTURES')", 2),
+  counted(11, 16, 'passages', "dba_tables WHERE owner = 'HOTEL' AND table_name = 'PASSAGES'", 1),
+  counted(12, 16, 'membres', 'v$logfile WHERE group# IN (1, 2, 3)', 6),
+  counted(14, 16, 'lucie', "dba_tab_privs WHERE grantee = 'LUCIE' AND privilege = 'UPDATE' AND table_name = 'RESERVATIONS'", 1),
+  counted(16, 16, 'jobs', "dba_scheduler_jobs WHERE owner = 'HOTEL' AND state = 'SCHEDULED'", 2),
+  counted(23, 24, 'tom', "dba_users WHERE username IN ('TOM', 'SCOTT') AND account_status = 'OPEN'", 2),
+  counted(25, LAST_CHAPTER, 'scott', "dba_users WHERE username = 'SCOTT'", 0),
+  counted(25, 30, 'tom', "dba_users WHERE username = 'TOM' AND account_status = 'LOCKED'", 1),
+  counted(26, LAST_CHAPTER, 'profils', "dba_profiles WHERE profile = 'PERSONNEL' AND resource_name = 'FAILED_LOGIN_ATTEMPTS' AND limit = '3'", 1),
+  counted(28, LAST_CHAPTER, 'metiers', "dba_roles WHERE role IN ('RECEPTION', 'COMPTABILITE', 'DIRECTION', 'CLOTURE')", 4),
+  counted(29, LAST_CHAPTER, 'astreinte', "v$pwfile_users WHERE username IN ('C_SAUVEGARDE', 'C_ASTREINTE')", 2),
+  counted(30, LAST_CHAPTER, 'appli', "dba_users WHERE username = 'APPLI' AND profile = 'APPLICATION'", 1),
+  counted(31, LAST_CHAPTER, 'tom', "dba_users WHERE username = 'TOM'", 0),
+  { from: 31, to: LAST_CHAPTER, check: { device: ORA, command: asSysdba('CONNECT karim/"Neige-Bleue-26"', 'SELECT COUNT(*) FROM hotel.chambres;', 'SELECT * FROM hotel.factures;'), expects: [/^\s+8$/m, /ORA-00942/] } },
+];
+
+const evidenceFor = (chapter: number): readonly LabCheck[] => EVIDENCE.filter(({ from, to }) => from <= chapter && chapter <= to).map(({ check }) => check);
+
 export const LAB_HEALTH: Readonly<Record<string, readonly LabCheck[]>> = {
-  [STARTING_LAB]: [
-    ...HOTEL_IS_OPEN,
-    { device: HOSTS.application.device, command: APPLICATION_SCRIPT, expects: [/^Marc Lefort\s+101/m] },
-    { device: HOSTS.visitor.device, command: asUser(`tom/tom@${HOSTS.oracle.address}:1521/ORCL`, 'SELECT nom, carte FROM hotel.clients;'), expects: [/^Anne Dupin\s+4970-1012-3456-7890$/m] },
-    { device: ORA, command: asSysdba("SELECT username FROM dba_users WHERE username IN ('SCOTT','HR','FCUBSLIVE');"), expects: [/^SCOTT$/m], forbids: [/^HR$/m, /^FCUBSLIVE$/m] },
-  ],
-  [ACCOUNTS_LAB]: [
-    ...HOTEL_IS_OPEN,
-    { device: HOSTS.application.device, command: APPLICATION_SCRIPT, expects: [/^Marc Lefort\s+101/m] },
-    { device: ORA, command: asSysdba("SELECT 'restants ' || COUNT(*) FROM dba_users WHERE username IN ('SCOTT','TOM');"), expects: [/^restants 0$/m] },
-    { device: ORA, command: asSysdba('CONNECT karim/"Neige-Bleue-26"', 'SELECT COUNT(*) FROM hotel.chambres;', 'SELECT * FROM hotel.factures;'), expects: [/^\s+8$/m, /ORA-00942/] },
-  ],
+  [STARTING_LAB]: [...HOTEL_IS_OPEN, APPLICATION_WORKS, ...FRESH_HOTEL],
+  ...Object.fromEntries(BOOK_CHAPTERS.map((chapter) => [
+    chapter.lab, [...HOTEL_IS_OPEN, APPLICATION_WORKS, ...(chapter.startsFromScratch ? FRESH_HOTEL : []), ...evidenceFor(chapter.number)],
+  ])),
 };

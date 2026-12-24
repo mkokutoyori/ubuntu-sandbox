@@ -244,7 +244,7 @@ export class SchedulerManager {
           // job_action — Oracle invokes it as a call. PLSQL_BLOCK jobs
           // already carry an executable statement / anonymous block.
           const action = j.jobType === 'STORED_PROCEDURE'
-            ? `BEGIN ${j.jobAction.replace(/;\s*$/, '')}; END;`
+            ? `CALL ${j.jobAction.replace(/;\s*$/, '')}()`
             : /^\s*(begin|declare)\b/i.test(j.jobAction) ? j.jobAction : `BEGIN ${j.jobAction} END;`;
           const result = executor.withDefinerRights(j.owner, () => this.db.executeSql(executor, action));
           output = result.message ?? '';
