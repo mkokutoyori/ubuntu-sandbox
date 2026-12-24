@@ -18,7 +18,7 @@ import { DEFAULT_COLUMN_ALGORITHM, knownTdeAlgorithm } from './security/TdeCiphe
 import { rolesEnabledFor } from './security/enabledRoles';
 import { SESSION_ROLES_NAMESPACE } from './security/redactionExpression';
 import { BUILT_IN_CONTEXT_NAMESPACE } from './security/ApplicationContexts';
-import { redactedValue, type RedactionColumn } from './security/DataRedactionManager';
+import { redactedValue, redactionSignature, type RedactionColumn } from './security/DataRedactionManager';
 import { ORACLE_MAINTAINED_USERS } from './security/OracleMaintainedAccounts';
 import { builtinPackageRegistry } from './packages/PackageRegistry';
 import { SYS_PACKAGE_NAMES } from './naming/SysPackages';
@@ -146,7 +146,7 @@ import { locatePartition } from './partitioning/PartitionRouter';
 
 type RedactableColumn = {
   readonly _redaction?: RedactionColumn;
-  readonly _policed?: boolean;
+  readonly _policed?: string;
   readonly _computedFromPoliced?: { readonly offset: number | null };
 };
 
@@ -2842,12 +2842,14 @@ export class OracleExecutor extends BaseExecutor {
     const policy = redaction.findPolicy(schema, tableName);
     if (policy === undefined || !policy.enabled || this.exemptFromRedaction()) return new Map();
     const byDefault = this.expressionHolds(policy.expression);
+    const ownExpressionOf = (column: RedactionColumn): string | undefined =>
+      column.expressionName == null ? undefined : redaction.findExpression(column.expressionName)?.expression;
     const applies = (column: RedactionColumn): boolean => {
-      const own = column.expressionName == null ? undefined : redaction.findExpression(column.expressionName);
-      return own === undefined ? byDefault : this.expressionHolds(own.expression);
+      const own = ownExpressionOf(column);
+      return own === undefined ? byDefault : this.expressionHolds(own);
     };
     return new Map([...redaction.maskedColumnsOf(schema, tableName)]
-      .map(([name, column]) => [name, { _policed: true, ...(applies(column) ? { _redaction: column } : {}) }]));
+      .map(([name, column]) => [name, { _policed: redactionSignature(column, ownExpressionOf(column) ?? policy.expression), ...(applies(column) ? { _redaction: column } : {}) }]));
   }
 
   private policingOf(expr: Expression, column: RedactableColumn | undefined, columns: StorageColMeta[], query: SelectStatement): RedactableColumn {
@@ -2858,11 +2860,11 @@ export class OracleExecutor extends BaseExecutor {
     const read = this.columnsReadBy(expr, columns);
     const inherited = read.find(source => source._computedFromPoliced !== undefined)?._computedFromPoliced;
     if (inherited !== undefined) return { _computedFromPoliced: inherited };
-    return read.some(source => source._policed === true) ? { _computedFromPoliced: { offset: this.relationOffset(query) } } : {};
+    return read.some(source => source._policed !== undefined) ? { _computedFromPoliced: { offset: this.relationOffset(query) } } : {};
   }
 
   private policed(result: ResultSet, query: SelectStatement, columns: StorageColMeta[], isRowSource: boolean): ResultSet {
-    if (!columns.some(column => (column as RedactableColumn)._policed === true || (column as RedactableColumn)._computedFromPoliced !== undefined)) return result;
+    if (!columns.some(column => (column as RedactableColumn)._policed !== undefined || (column as RedactableColumn)._computedFromPoliced !== undefined)) return result;
     const policing = this.expandSelectItems(query.columns, columns)
       .map(item => this.policingOf(item.expr!, item.colIndex < 0 ? undefined : columns[item.colIndex] as RedactableColumn, columns, query));
     if (!isRowSource) {
@@ -2889,11 +2891,17 @@ export class OracleExecutor extends BaseExecutor {
       return expression === undefined || expression.type === 'Identifier';
     };
     const unlike = left.columns.some((column, index) => {
-      const policedLeft = (column as RedactableColumn)._policed === true;
-      const policedRight = (right.columns[index] as RedactableColumn)._policed === true;
-      return policedLeft !== policedRight && isColumn(policedLeft ? query.setOp!.right : query, index);
+      const policedLeft = (column as RedactableColumn)._policed;
+      const policedRight = (right.columns[index] as RedactableColumn)._policed;
+      return policedLeft !== policedRight && isColumn(policedLeft === undefined ? query : query.setOp!.right, index);
     });
-    if (unlike) throw this.positionedFailure(this.relationOffset(query), ORACLE_ERRORS.ORA_28094);
+    if (unlike) throw this.positionedFailure(this.relationOffset(this.lastDistinctOperand(query)), ORACLE_ERRORS.ORA_28094);
+  }
+
+  private lastDistinctOperand(query: SelectStatement): SelectStatement {
+    const right = query.setOp!.right;
+    const [first, second] = [query, right].map(({ from }) => (from?.[0]?.type === 'TableRef' ? this.resolveTableTarget(from[0].schema, from[0].name) : null));
+    return second === null || (first !== null && first.schema === second.schema && first.name === second.name) ? query : right;
   }
 
   private exemptFromRedaction(): boolean {

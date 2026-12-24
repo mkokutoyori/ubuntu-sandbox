@@ -2,7 +2,8 @@
  * Transparent Data Encryption, measured on Oracle 19.3 (ORCL, wallet under $ORACLE_BASE/admin/ORCL/wallet).
  * Before the fix the simulator only kept a label: no keystore file, any password opened it, a closed wallet still served the rows,
  * and the encrypted datafile was replaced by a fixed hexadecimal noise that could not be restored.
- * All 11 cases fall before the fix (run on the tree without it). The witness inside the lab is the clear tablespace CLAIR, whose rows
+ * ENCRYPT_NEW_TABLESPACES was stored without effect; its case was added with the rule and falls before it.
+ * All 11 other cases fall before the fix (run on the tree without it). The witness inside the lab is the clear tablespace CLAIR, whose rows
  * strings does find in the datafile while those of the encrypted one stay invisible.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -132,6 +133,18 @@ describe('an encrypted tablespace is unreadable on disk and transparent in SQL',
     sh(`mv /tmp/coffre.p12 ${WALLET}/ewallet.p12`);
     sql('SHUTDOWN IMMEDIATE', 'STARTUP', 'ADMINISTER KEY MANAGEMENT SET KEYSTORE OPEN IDENTIFIED BY "Coffre-26";');
     expect(sql('SELECT a FROM zu.zx1;')).toContain('CARTE-4970-1012');
+  });
+
+  it('encrypts every new tablespace in AES128 when ENCRYPT_NEW_TABLESPACES is ALWAYS', () => {
+    keyed();
+    const created = (name: string): string => sql(`CREATE TABLESPACE ${name} DATAFILE '/u01/app/oracle/oradata/ORCL/${name}.dbf' SIZE 5M;`);
+    created('avant');
+    sql('ALTER SYSTEM SET encrypt_new_tablespaces = ALWAYS;');
+    created('apres');
+    expect(sql("SELECT tablespace_name || '=' || encrypted e FROM dba_tablespaces WHERE tablespace_name IN ('AVANT', 'APRES') ORDER BY 1 DESC;")).toMatch(/AVANT=NO[\s\S]*APRES=YES/);
+    expect(sql('SELECT encryptionalg FROM v$encrypted_tablespaces;')).toContain('AES128');
+    sql('ADMINISTER KEY MANAGEMENT SET KEYSTORE CLOSE IDENTIFIED BY "Coffre-26";');
+    expect(created('ferme')).toContain('ORA-28365: wallet is not open');
   });
 
   it('converts a tablespace in place, back and forth', () => {
