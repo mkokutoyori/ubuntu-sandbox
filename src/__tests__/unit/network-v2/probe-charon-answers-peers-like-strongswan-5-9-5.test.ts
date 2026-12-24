@@ -12,7 +12,7 @@
  * plugins/kernel_netlink/kernel_netlink_ipsec.c (priorites, drapeaux, modeles), attributes/mem_pool.c,
  * plugins/stroke/stroke_list.c, certificate_printer.c.
  *
- * Discrimination (sources remises au commit c67a52f4a) : les 13 cas tombent, tous montent un tunnel entre
+ * Discrimination (sources de mandeng d97b61ad4, avant le repondeur) : les 18 cas tombent, tous montent un tunnel entre
  * deux passerelles strongSwan, ce qu'aucune ne savait accepter. Les temoins sont internes a chaque cas : la
  * cle juste monte la ou la fausse est refusee, le mode principal la ou l'agressif est refuse.
  * « a child deleted by the peer » publie lui-meme les deux evenements du moteur dans l'ordre d'un pair
