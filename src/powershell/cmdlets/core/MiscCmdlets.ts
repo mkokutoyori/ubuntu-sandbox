@@ -904,7 +904,9 @@ export class SetExecutionPolicyCmdlet implements ICmdlet {
     }
     const failure = writeExecutionPolicy(
       ctx.providers, scope, policy, processPolicyPort(ctx));
-    if (failure) { ctx.emitError(`Set-ExecutionPolicy : ${failure}`); return null; }
-    return null;
+    if (failure === null) return null;
+    const refused = new PSRuntimeError(failure);
+    refused.commandName = this.displayName;
+    throw refused;
   }
 }

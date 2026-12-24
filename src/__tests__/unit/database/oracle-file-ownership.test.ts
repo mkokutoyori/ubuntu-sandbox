@@ -29,6 +29,14 @@ describe('Oracle tree ownership on the host filesystem', () => {
       .toMatch(/oracle\s+oinstall/);
   });
 
+  it('dgmgrl is a program of the home, and its mode decides', async () => {
+    const srv = bootOracleServer('own6');
+    const path = '/u01/app/oracle/product/19c/dbhome_1/bin/dgmgrl';
+    expect(ls(srv, path)).toMatch(/^-rwxr-x--x 1 oracle oinstall /);
+    srv.executeShellCommandSync(`chmod 000 ${path}`);
+    expect(await srv.executeCommand(`su - oracle -c "${path} -v"`)).toContain('Permission denied');
+  });
+
   it('datafiles and control files belong to oracle:oinstall', () => {
     const srv = bootOracleServer('own2');
     const out = srv.executeShellCommandSync('ls -l /u01/app/oracle/oradata/ORCL/');

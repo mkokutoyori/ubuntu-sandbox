@@ -77,6 +77,7 @@ export interface RxContext {
   readonly source: number;
   readonly destination: number;
   readonly cache: RxCache;
+  readonly localTime: (format: string, epochMs: number) => string;
   readonly intoa: (address: number) => string;
 }
 
@@ -91,12 +92,6 @@ const opNumber = (value: number): string => `op#${value >>> 0}`;
 
 function hex(value: number, width = 1): string {
   return (value >>> 0).toString(16).padStart(width, '0');
-}
-
-function dateText(seconds: number): string {
-  const date = new Date(seconds * 1000);
-  const pad = (value: number): string => String(value).padStart(2, '0');
-  return `${date.getUTCFullYear()}/${pad(date.getUTCMonth() + 1)}/${pad(date.getUTCDate())} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}`;
 }
 
 class Printer {
@@ -181,7 +176,7 @@ class Printer {
   date(): void {
     const value = this.s32(this.bp);
     this.bp += 4;
-    this.emit(` ${dateText(value)}`);
+    this.emit(` ${this.context.localTime('%Y/%m/%d %H:%M:%S', value * 1000)}`);
   }
 
   storeAttributes(): void {

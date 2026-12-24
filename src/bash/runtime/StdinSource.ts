@@ -3,13 +3,27 @@ export interface StdinReader {
   readCharacters(count: number): string | null;
   readRest(): string;
   exhausted(): boolean;
+  ready(): boolean;
   readonly failure?: string;
 }
 
 export class StdinSource implements StdinReader {
   private position = 0;
 
-  constructor(private data: string, readonly failure?: string, readonly path?: string) {}
+  constructor(private data: string, private readonly openingFailure?: string, readonly path?: string) {}
+
+  get failure(): string | undefined {
+    return this.openingFailure;
+  }
+
+  protected unread(): string {
+    return this.data.slice(this.position);
+  }
+
+  protected append(text: string): void {
+    this.data = this.unread() + text;
+    this.position = 0;
+  }
 
   truncate(): void {
     this.data = '';
@@ -20,6 +34,10 @@ export class StdinSource implements StdinReader {
     this.data = this.data.slice(0, this.position) + text + this.data.slice(this.position + text.length);
     this.position += text.length;
     return this.data;
+  }
+
+  ready(): boolean {
+    return true;
   }
 
   exhausted(): boolean {

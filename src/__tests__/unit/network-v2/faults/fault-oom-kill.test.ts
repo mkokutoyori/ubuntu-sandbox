@@ -8,16 +8,19 @@
  * `systemctl set-property`. Aucune allocation n'est simulée : on abaisse le
  * plafond sous la taille connue du démon, et la panne se produit.
  *
- * `MemoryMax=` était déjà parsé et validé par `set-property` — la valeur
- * était stockée, affichée par `systemctl show`, et rien ne la faisait
- * respecter. Troisième occurrence du même motif après `df` (§F9.1) et
- * `ulimit -u` (§F5.8) : un plafond qui vit dans la commande qui l'affiche.
+ * La ligne du noyau est celle de mm/oom_kill.c (Linux 5.15) : elle porte
+ * le nom du PROCESSUS (`sshd`) et se lit avec `journalctl -k` ; sous
+ * l'unité, systemd 249 écrit la sienne (cgroup.c, unit_check_oom).
  *
  * Deux points de fidélité :
  *
  *   - **L'ordre.** Le service DÉMARRE, puis le noyau le tue. Ce n'est pas
  *     un démarrage refusé : sur un vrai système le processus a existé, et
  *     c'est pourquoi `Main PID` porte un pid mort plutôt que rien.
+ *   - **`Restart=on-failure`** de ssh.service relance le service tué, qui
+ *     est retué, jusqu'à la limite de cinq démarrages en dix secondes ;
+ *     l'unité garde alors le résultat `oom-kill` (service.c,
+ *     service_enter_dead ne remplace un résultat que s'il vaut `success`).
  *   - **`oom-kill` est un résultat systemd distinct**, pas `exit-code` ni
  *     `signal` : c'est ce mot qui envoie l'opérateur regarder la mémoire
  *     plutôt que la configuration.
@@ -31,7 +34,6 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { stripAnsi } from '@/terminal/core/OutputFormatter';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
-import { parseMemoryMax } from '@/network/devices/linux/LinuxServiceManager';
 
 beforeEach(() => { EquipmentRegistry.getInstance().clear(); });
 
@@ -42,17 +44,22 @@ function box(): LinuxServer {
 }
 
 describe('`MemoryMax=` se lit comme systemd le lit', () => {
-  it('les suffixes K/M/G donnent des kibioctets', () => {
-    expect(parseMemoryMax('4096')).toBe(4096);
-    expect(parseMemoryMax('4096K')).toBe(4096);
-    expect(parseMemoryMax('8M')).toBe(8192);
-    expect(parseMemoryMax('1G')).toBe(1024 * 1024);
+  const memoryMax = async (value: string): Promise<string> => {
+    const srv = box();
+    await srv.executeCommand(`systemctl set-property cron MemoryMax=${value}`);
+    return (await srv.executeCommand('systemctl show -P MemoryMax cron')).trim();
+  };
+
+  it('un nombre nu est en octets, les suffixes K/M/G sont des puissances de 1024', async () => {
+    expect(await memoryMax('8388608')).toBe('8388608');
+    expect(await memoryMax('4096K')).toBe('4194304');
+    expect(await memoryMax('8M')).toBe('8388608');
+    expect(await memoryMax('1G')).toBe('1073741824');
   });
 
-  it('`infinity` et l\'absence de valeur ne posent aucun plafond', () => {
-    // Le défaut systemd : sans ça, toute machine intacte serait en panne.
-    expect(parseMemoryMax('infinity')).toBeNull();
-    expect(parseMemoryMax(undefined)).toBeNull();
+  it('`infinity` et l\'absence de valeur ne posent aucun plafond', async () => {
+    expect(await memoryMax('infinity')).toBe('infinity');
+    expect((await box().executeCommand('systemctl show -P MemoryMax cron')).trim()).toBe('infinity');
   });
 });
 
@@ -62,6 +69,9 @@ describe('§F5.9 — le plafond dépassé fait tuer le service', () => {
     await srv.executeCommand('systemctl set-property ssh MemoryMax=1M');
 
     await srv.executeCommand('systemctl restart ssh');
+    expect(await srv.executeCommand('systemctl status ssh')).toContain('activating (auto-restart) (Result: oom-kill)');
+
+    await srv.executeCommand('sleep 5');
 
     expect((await srv.executeCommand('systemctl is-active ssh')).trim()).toBe('failed');
     const status = await srv.executeCommand('systemctl status ssh');
@@ -75,9 +85,8 @@ describe('§F5.9 — le plafond dépassé fait tuer le service', () => {
     await srv.executeCommand('systemctl set-property ssh MemoryMax=1M');
     await srv.executeCommand('systemctl restart ssh');
 
-    const journal = await srv.executeCommand('journalctl -u ssh -n 10');
-    expect(journal).toMatch(/Out of memory: Killed process \d+ \(ssh\)/);
-    expect(journal).toContain('anon-rss:');
+    expect(await srv.executeCommand('journalctl -k -n 5')).toMatch(/kernel: Memory cgroup out of memory: Killed process \d+ \(sshd\) total-vm:\d+kB, anon-rss:/);
+    expect(await srv.executeCommand('journalctl -u ssh -n 10')).toContain('ssh.service: A process of this unit has been killed by the OOM killer.');
   });
 
   it('le processus est bien mort — pas seulement déclaré mort', async () => {
@@ -93,10 +102,10 @@ describe('§F5.9 — la réparation compte autant que la panne', () => {
   it('relever le plafond fait repartir le service', async () => {
     const srv = box();
     await srv.executeCommand('systemctl set-property ssh MemoryMax=1M');
-    await srv.executeCommand('systemctl restart ssh');
+    await srv.executeCommand('systemctl restart ssh; sleep 5');
     expect((await srv.executeCommand('systemctl is-active ssh')).trim()).toBe('failed');
 
-    await srv.executeCommand('systemctl set-property ssh MemoryMax=infinity');
+    await srv.executeCommand('systemctl set-property ssh MemoryMax=infinity; systemctl reset-failed ssh');
 
     expect(await srv.executeCommand('systemctl restart ssh')).toBe('');
     expect((await srv.executeCommand('systemctl is-active ssh')).trim()).toBe('active');
@@ -109,6 +118,6 @@ describe('une machine intacte ne voit jamais rien de tout cela', () => {
 
     expect((await srv.executeCommand('systemctl is-active ssh')).trim()).toBe('active');
     expect(await srv.executeCommand('systemctl status ssh')).not.toContain('oom-kill');
-    expect(await srv.executeCommand('journalctl -u ssh -n 20')).not.toContain('Out of memory');
+    expect(await srv.executeCommand('journalctl -u ssh -n 20')).not.toContain('OOM killer');
   });
 });

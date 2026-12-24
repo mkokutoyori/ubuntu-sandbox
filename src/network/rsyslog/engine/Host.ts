@@ -20,6 +20,7 @@ export interface OpenFileOptions {
 
 export interface FileHandle {
   readonly path: string;
+  readonly descriptor?: number;
   write(text: string): string | null;
   flush(): void;
   close(): void;
@@ -127,6 +128,8 @@ export interface DatagramOptions {
 
 export interface StreamOptions {
   readonly tls?: StreamTlsOptions;
+  readonly sourceAddress?: string;
+  readonly readsReplies?: boolean;
   readonly device?: string;
   readonly networkNamespace?: string;
   readonly userTimeoutMs?: number;

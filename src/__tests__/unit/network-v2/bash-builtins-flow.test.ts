@@ -3,19 +3,9 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { executeBuiltin } from '@/bash/runtime/Builtins';
-import { Environment } from '@/bash/runtime/Environment';
+import { loopDeparture } from '@/bash/runtime/FlowBuiltins';
 import { runScriptContent } from '@/bash/runtime/ScriptRunner';
 import { BreakSignal, ContinueSignal } from '@/bash/errors/BashError';
-
-function run(name: string, args: string[]) {
-  const env = new Environment();
-  return executeBuiltin(name, args, env, new Map());
-}
-
-function catchSignal(name: string, args: string[]): unknown {
-  try { run(name, args); return null; } catch (e) { return e; }
-}
 
 const statusOf = (script: string): number => runScriptContent(script, 'bash', [], () => ({ output: '', exitCode: 0 })).exitCode;
 
@@ -35,52 +25,21 @@ describe('return builtin', () => {
   });
 });
 
-describe('break builtin', () => {
-  it('should throw BreakSignal with level 1 by default', () => {
-    const e = catchSignal('break', []);
-    expect(e).toBeInstanceOf(BreakSignal);
-    expect((e as BreakSignal).levels).toBe(1);
+describe.each([['break', BreakSignal], ['continue', ContinueSignal]] as const)('%s builtin', (name, signal) => {
+  it.each([[[], 1], [['3'], 3], [['9'], 4]] as const)('%j leaves %i of the 4 enclosing loops', (args, levels) => {
+    const departure = loopDeparture(name, args, 4);
+    expect(departure.signal).toBeInstanceOf(signal);
+    expect(departure).toMatchObject({ signal: { levels }, complaint: null });
   });
 
-  it('should throw BreakSignal with specified levels', () => {
-    const e = catchSignal('break', ['3']);
-    expect(e).toBeInstanceOf(BreakSignal);
-    expect((e as BreakSignal).levels).toBe(3);
+  it('a word that is not a number ends the shell with 128', () => {
+    expect(() => loopDeparture(name, ['abc'], 1)).toThrow(`${name}: abc: numeric argument required`);
+    expect(statusOf(`for i in 1; do ${name} abc; done; true`)).toBe(128);
   });
 
-  it('should error with non-numeric argument', () => {
-    const result = run('break', ['abc']);
-    expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain('numeric argument required');
-  });
-
-  it('should error with 0 or negative', () => {
-    const result = run('break', ['0']);
-    expect(result.exitCode).toBe(1);
-  });
-});
-
-describe('continue builtin', () => {
-  it('should throw ContinueSignal with level 1 by default', () => {
-    const e = catchSignal('continue', []);
-    expect(e).toBeInstanceOf(ContinueSignal);
-    expect((e as ContinueSignal).levels).toBe(1);
-  });
-
-  it('should throw ContinueSignal with specified levels', () => {
-    const e = catchSignal('continue', ['2']);
-    expect(e).toBeInstanceOf(ContinueSignal);
-    expect((e as ContinueSignal).levels).toBe(2);
-  });
-
-  it('should error with non-numeric argument', () => {
-    const result = run('continue', ['abc']);
-    expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain('numeric argument required');
-  });
-
-  it('should error with 0 or negative', () => {
-    const result = run('continue', ['0']);
-    expect(result.exitCode).toBe(1);
+  it.each(['0', '-1'])('%s complains and leaves every loop', (count) => {
+    const departure = loopDeparture(name, [count], 4);
+    expect(departure.signal).toBeInstanceOf(BreakSignal);
+    expect(departure).toMatchObject({ signal: { levels: 4 }, complaint: `bash: ${name}: ${count}: loop count out of range` });
   });
 });

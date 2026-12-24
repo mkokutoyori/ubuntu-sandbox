@@ -1,7 +1,7 @@
 import { RS_RET } from './Log';
 import type { ModuleContext, RuntimeLog } from './Modules';
 import { numberParam, stringParam, arrayParam, type ParamValues } from '../config/Params';
-import { parseAuthMode, parsePermitExpired, validatePermittedPeers, type NetstreamAuthMode, type PermitExpiredCerts } from './PeerAuth';
+import { parseAuthMode, parsePermitExpired, validatePermittedPeers, type NetstreamAuthMode, type PeerCertificateView, type PermitExpiredCerts } from './PeerAuth';
 
 export const RS_RET_INVALID_DRVR_MODE = -2081;
 
@@ -23,7 +23,14 @@ export interface StreamTlsExtras {
   priorityString: string | null;
 }
 
+export interface TlsLibraryPolicy {
+  unusableMaterial(which: 'trust' | 'identity'): void;
+  handshakeFailed(cause: 'packet' | 'certificate'): void;
+  authorize(certificate: PeerCertificateView | null): boolean;
+}
+
 export interface StreamTlsOptions {
+  readonly library?: TlsLibraryPolicy;
   readonly driver: string;
   readonly role: 'client' | 'server';
   readonly authMode: NetstreamAuthMode;

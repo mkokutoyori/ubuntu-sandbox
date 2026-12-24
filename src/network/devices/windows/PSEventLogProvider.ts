@@ -173,6 +173,16 @@ export interface EvtxFilesystem {
   readFile?(absPath: string): { ok: boolean; content?: string; error?: string };
 }
 
+const BOOT_LOGS = ['system', 'security'];
+
+export interface SavedEventLogs {
+  readonly logs: ReadonlyArray<Omit<EventLogMetadata, 'created' | 'entries'> & {
+    readonly created: Date | string;
+    readonly entries: ReadonlyArray<Omit<EventLogEntry, 'timeGenerated'> & { readonly timeGenerated: Date | string }>;
+  }>;
+  readonly nextRecordId: number;
+}
+
 export class PSEventLogProvider {
   private bus: import('@/events/EventBus').IEventBus | null = null;
   private deviceId: string | null = null;
@@ -192,6 +202,7 @@ export class PSEventLogProvider {
   /** Per-instance RecordId counter (see RECORD_ID_BASE note above). */
   private recordId = RECORD_ID_BASE;
   private nextIndex = (): number => this.recordId++;
+  private readonly bootEntries: ReadonlySet<EventLogEntry>;
   /** Windows filesystem the `.evtx` files are written onto, when wired. */
   private fs: EvtxFilesystem | null = null;
 
@@ -244,6 +255,25 @@ export class PSEventLogProvider {
       logName: 'ForwardedEvents', created: simulationDate(), maxSizeKB: 20480, overflow: 'OverwriteOlder',
       entries: [],
     });
+    this.bootEntries = new Set(BOOT_LOGS.flatMap((name) => this.logs.get(name)?.entries ?? []));
+  }
+
+  savedLogs(): SavedEventLogs {
+    return { logs: [...this.logs.values()].map((meta) => ({ ...meta, entries: [...meta.entries] })), nextRecordId: this.recordId };
+  }
+
+  restoreLogs(saved: SavedEventLogs, startedAgain: boolean): void {
+    const boot = startedAgain ? BOOT_LOGS.map((name) => ({ name, entries: (this.logs.get(name)?.entries ?? []).filter((entry) => this.bootEntries.has(entry)) })) : [];
+    this.logs = new Map(saved.logs.map((meta) => [meta.logName.toLowerCase(), {
+      ...meta,
+      created: new Date(meta.created),
+      entries: meta.entries.map((entry) => ({ ...entry, timeGenerated: new Date(entry.timeGenerated) })),
+    }]));
+    this.recordId = saved.nextRecordId;
+    for (const { name, entries } of boot) {
+      this.logs.get(name)?.entries.push(...entries.map((entry) => ({ ...entry, index: this.nextIndex() })));
+    }
+    this.materialize();
   }
 
   /**

@@ -14,9 +14,7 @@ import { CommandPrivilegePolicy, Deny } from './CommandPrivilegePolicy';
  * both describe the same real-world rule, kept in sync by hand rather than
  * by a shared reference.
  */
-const ACCOUNT_MANAGEMENT = ['adduser', 'addgroup', 'deluser', 'faillock'] as const;
-const USER_DATABASE_TOOLS = ['useradd', 'usermod', 'userdel', 'chpasswd'] as const;
-const GROUP_DATABASE_TOOLS = ['groupadd', 'groupmod', 'groupdel'] as const;
+const ACCOUNT_MANAGEMENT = ['faillock'] as const;
 
 const AUDIT_TOOLS = ['ausearch', 'aureport', 'auditctl', 'augenrules', 'logrotate'] as const;
 
@@ -42,8 +40,8 @@ export function createDefaultCommandPrivileges(): CommandPrivilegePolicy {
       ...ACCOUNT_MANAGEMENT, ...AUDIT_TOOLS, ...FIREWALL_SAVE_RESTORE_TOOLS,
       ...FS_MKFS_TOOLS, ...LVM_TOOLS,
     ])
-    .declare(USER_DATABASE_TOOLS, { deny: Deny.accountsLocked('/etc/passwd') })
-    .declare(GROUP_DATABASE_TOOLS, { deny: Deny.accountsLocked('/etc/group') })
+    .declare(['adduser', 'addgroup'], { deny: Deny.asRootOnlyAccountChange })
+    .declare('chpasswd', { deny: Deny.accountsLocked('/etc/passwd') })
     .declare('passwd', {
       appliesWhen: (args) => args.length > 0 && !args[0].startsWith('-'),
       deny: (_command, args) => ({

@@ -1,6 +1,6 @@
 /*
  * A topology only kept what an operator configured: logs, clock, dates and the state of the audit system were lost, so
- * a lab could not hand over "the server as it was that evening". `exportTopology(…, { moment: true })` keeps the
+ * a lab could not hand over "the server as it was that evening". `exportTopology(…, { moment: 'frozen' })` keeps the
  * instant, the files of /var/log with their dates (binary journals as runs of zeros), and the audit rules held by the
  * kernel even when auditd is stopped. A timer armed before the clock jumped also kept rsyslog from ever reconnecting.
  *
@@ -39,7 +39,7 @@ beforeEach(async () => {
 const topology = (moment: boolean): TopologyExport => JSON.parse(JSON.stringify(exportTopology(
   'moment', new Map<string, Equipment>([[source.getId(), source], [vault.getId(), vault]]),
   [{ id: 'c', type: 'ethernet', sourceDeviceId: source.getId(), sourceInterfaceId: 'eth0', targetDeviceId: vault.getId(), targetInterfaceId: 'eth0', cable }],
-  moment ? { moment: true } : {},
+  moment ? { moment: 'frozen' } : {},
 ))) as TopologyExport;
 
 const reopened = async (moment = true): Promise<{ source: LinuxServer; vault: LinuxServer; text: string }> => {

@@ -1,3 +1,6 @@
+import { INTERACTIVE_AUTHENTICATION_REQUIRED, refusalReason } from '../polkit/Polkit';
+import { ATTACH_DEVICE, FLUSH_DEVICES, SET_SELF_LINGER, SET_USER_LINGER } from '../polkit/PolkitPolicies';
+import type { Authorizer } from '../systemd/BusError';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { emit, outputOf, type ToolOutput } from '../kerberos/Krb5ToolOutput';
 import { JOURNALCTL_VERSION, SYSTEMD_FEATURES } from '../journal/JournalctlTool';
@@ -19,6 +22,7 @@ export interface ScopeProcess {
 }
 
 export interface LoginctlHost {
+  readonly authorize: Authorizer;
   readonly palette: SystemdPalette;
   readonly zone: string;
   sessions(): LogindSession[];
@@ -175,6 +179,7 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
   let onlyValue = false;
   let outputMode: OutputMode | null = null;
   let killWhom: string | null = null;
+  let askPassword = true;
   let signal: { number: number; name: Signal | null } = { number: 15, name: 'SIGTERM' };
   let remote = false;
   const properties: string[] = [];
@@ -215,6 +220,7 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
           outputMode = argument as OutputMode;
           if (isJsonMode(outputMode)) legend = false;
           break;
+        case 'ć': askPassword = false; break;
         case 'ą': legend = false; break;
         case 'Ć': killWhom = argument; break;
         case 's': {
@@ -253,7 +259,11 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
   };
 
   const authorized = (ownerUid: number | null): boolean => host.callerUid() === 0 || (ownerUid !== null && host.callerUid() === ownerUid);
-  const denied = 'Interactive authentication required.';
+  const denied = INTERACTIVE_AUTHENTICATION_REQUIRED;
+  const refusalOf = (action: string): string | null => {
+    const decision = host.authorize(action, askPassword);
+    return decision === 'granted' ? null : refusalReason(decision);
+  };
 
   const showTable = (columns: readonly TableColumn[], rows: readonly (readonly TableCell[])[], word: string): number => {
     if (rows.length > 0 || jsonMode) {
@@ -631,7 +641,8 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
         if (account === null) return complain(`Failed to look up user ${name}: No such process`);
       }
       if (account === null) return complain(`Could not enable linger: No such process`);
-      if (!authorized(null)) return complain(`Could not enable linger: ${denied}`);
+      const refused = refusalOf(account.uid === host.callerUid() ? SET_SELF_LINGER : SET_USER_LINGER);
+      if (refused !== null) return complain(`Could not enable linger: ${refused}`);
       host.setLinger(account.name, enable);
     }
     return 0;
@@ -668,8 +679,14 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
     return 0;
   };
 
-  const attach = (words: readonly string[]): number => (authorized(null) ? 0 : complain(`Could not attach device: ${denied}`));
-  const flushDevices = (): number => (authorized(null) ? 0 : complain(`Could not flush devices: ${denied}`));
+  const attach = (): number => {
+    const refused = refusalOf(ATTACH_DEVICE);
+    return refused === null ? 0 : complain(`Could not attach device: ${refused}`);
+  };
+  const flushDevices = (): number => {
+    const refused = refusalOf(FLUSH_DEVICES);
+    return refused === null ? 0 : complain(`Could not flush devices: ${refused}`);
+  };
 
   const terminateSeat = (words: readonly string[]): number => {
     for (const name of words.slice(1)) {
@@ -691,7 +708,7 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
 
   const verbs: readonly (Verb & { readonly run: (words: readonly string[]) => number })[] = [
     { name: 'help', minArguments: null, maxArguments: null, run: () => { say(HELP); return 0; } },
-    { name: 'list-sessions', minArguments: null, maxArguments: 1, run: listSessions },
+    { name: 'list-sessions', minArguments: null, maxArguments: 1, isDefault: true, run: listSessions },
     { name: 'session-status', minArguments: null, maxArguments: null, run: showSession },
     { name: 'show-session', minArguments: null, maxArguments: null, run: showSession },
     { name: 'activate', minArguments: null, maxArguments: 2, run: sessionAction },
@@ -718,10 +735,8 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
 
   if (remote) return finish(complain('Failed to connect to bus: Host is down'));
 
-  const words = operands.length === 0 ? ['list-sessions'] : operands;
-  const resolution = operands.length === 0 ? { verb: verbs[1] } : resolveVerb(words, verbs);
+  const resolution = resolveVerb(operands, verbs);
   if ('error' in resolution) return finish(complain(resolution.error));
-  const verb = resolution.verb;
-  if (verb.minArguments !== null && words.length < verb.minArguments) return finish(complain('Too few arguments.'));
-  return finish(verb.run(words));
+  const { verb } = resolution;
+  return finish(verb.run(operands.length === 0 ? [verb.name] : operands));
 }

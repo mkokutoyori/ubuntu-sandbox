@@ -17,22 +17,42 @@
  * l'exec), puis les fichiers, puis les sockets.
  */
 
+import type { OSFileDescription } from '../../os/OSProcess';
+
 /** Un descripteur ouvert : son numéro et ce vers quoi il pointe. */
 export interface OpenDescriptor {
   readonly fd: number;
   /** La cible que `/proc/<pid>/fd/<n>` montre — un chemin ou `socket:[id]`. */
   readonly target: string;
   readonly writable: boolean;
+  readonly file?: OpenFileSource;
 }
+
+export interface OpenFileSource {
+  readonly fd: number;
+  readonly path: string;
+  readonly mode?: 'r' | 'w' | 'rw' | 'a';
+  readonly description?: OSFileDescription;
+}
+
+export const descriptorLinkMode = (descriptor: OpenDescriptor): number => {
+  if (!descriptor.writable) return 0o500;
+  const mode = descriptor.file?.mode;
+  return mode === 'w' || mode === 'a' ? 0o300 : 0o700;
+};
+
+const targetOf = (file: OpenFileSource): string => file.description?.currentName() ?? file.path;
 
 /** Ce dont le calcul a besoin, et rien de plus. */
 export interface DescriptorSources {
   /** `/dev/pts/0` pour un processus attaché à un terminal. */
   readonly tty?: string;
   readonly pid: number;
-  readonly openFiles?: ReadonlyArray<{ fd: number; path: string; mode?: 'r' | 'w' | 'rw' | 'a' }>;
+  readonly openFiles?: readonly OpenFileSource[];
   readonly socketIds?: readonly number[];
 }
+
+export const socketName = (inode: number): string => `socket:[${inode}]`;
 
 /**
  * La table de descripteurs du processus, dans l'ordre des numéros.
@@ -43,21 +63,23 @@ export interface DescriptorSources {
  */
 export function openDescriptors(p: DescriptorSources): OpenDescriptor[] {
   const out: OpenDescriptor[] = [];
-  const stdTarget = p.tty && p.tty !== '?' ? `/dev/${p.tty}` : `socket:[${10000 + p.pid}]`;
+  const stdTarget = p.tty && p.tty !== '?' ? `/dev/${p.tty}` : socketName(10000 + p.pid);
   const redirected = new Map((p.openFiles ?? []).filter((f) => f.fd < 3).map((f) => [f.fd, f] as const));
   for (const n of [0, 1, 2]) {
     const file = redirected.get(n);
-    out.push(file === undefined ? { fd: n, target: stdTarget, writable: true } : { fd: n, target: file.path, writable: file.mode !== 'r' });
+    out.push(file === undefined ? { fd: n, target: stdTarget, writable: true } : { fd: n, target: targetOf(file), writable: file.mode !== 'r', file });
   }
 
   let nextFd = 3;
   for (const f of p.openFiles ?? []) {
     if (f.fd < 3) continue;
-    out.push({ fd: f.fd, target: f.path, writable: f.mode !== 'r' });
+    out.push({ fd: f.fd, target: targetOf(f), writable: f.mode !== 'r', file: f });
     nextFd = Math.max(nextFd, f.fd + 1);
   }
   for (const id of p.socketIds ?? []) {
-    out.push({ fd: nextFd, target: `socket:[${id}]`, writable: true });
+    const target = socketName(id);
+    if (out.some((descriptor) => descriptor.target === target)) continue;
+    out.push({ fd: nextFd, target, writable: true });
     nextFd++;
   }
   return out;

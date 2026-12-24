@@ -1,7 +1,7 @@
 import type { LinuxCommand, LinuxCommandOption } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { mapArgsToAttributes } from '../LinuxCommandArgs';
-import { parseChageDate } from '../../LinuxUserCommands';
+import { NO_DATE, strtoday } from '../../iam/shadow/ShadowDates';
 import { Satisfy } from '../../iam/policy/CommandPrivilegePolicy';
 
 const CHAGE_OPTIONS: readonly LinuxCommandOption[] = [
@@ -25,15 +25,20 @@ export const chageCommand: LinuxCommand = {
     const username = positionals[0];
     if (!username) return 'Usage: chage [options] LOGIN';
 
+    const days = (text: string): number => strtoday(text, ctx.executor.dateClock());
     const opts: { M?: number; m?: number; W?: number; d?: number; E?: number; I?: number; l?: boolean } = {};
     if (typeof attrs.M === 'string') opts.M = parseInt(attrs.M, 10);
     if (typeof attrs.m === 'string') opts.m = parseInt(attrs.m, 10);
     if (typeof attrs.W === 'string') opts.W = parseInt(attrs.W, 10);
     if (typeof attrs.I === 'string') opts.I = parseInt(attrs.I, 10);
-    if (typeof attrs.d === 'string') opts.d = parseChageDate(attrs.d);
-    if (typeof attrs.E === 'string') opts.E = parseChageDate(attrs.E);
+    if (typeof attrs.d === 'string') opts.d = days(attrs.d);
+    if (typeof attrs.E === 'string') opts.E = days(attrs.E);
     if (attrs.l === true) opts.l = true;
 
-    return ctx.executor.userMgr.chage(username, opts);
+    const invalid = [[attrs.d, opts.d], [attrs.E, opts.E]].find(([, value]) => typeof value === 'number' && value < NO_DATE);
+    if (invalid !== undefined) return `chage: invalid date '${invalid[0]}'`;
+    const outcome = ctx.executor.userMgr.chage(username, opts);
+    if (outcome === '' && !opts.l) ctx.executor.userMgr.logShadowTool('chage', `changed password expiry for ${username}`);
+    return outcome;
   },
 };

@@ -1,6 +1,7 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import { BRULERIE, DOMAIN, POSH_SYSLOG } from '../plan';
-import { administrator, dotted, ios, linux, RFC5424_STAMP, SYSLOG_STAMP } from './builders';
+import { WEEKEND_VISIT } from './partOne';
+import { administrator, dotted, ios, linux, powershell, RFC5424_STAMP, SYSLOG_STAMP } from './builders';
 
 const { offices: o, router: r, servers: s } = BRULERIE;
 const TCPDUMP_STAMP = '\\d\\d:\\d\\d:\\d\\d\\.\\d{6}';
@@ -70,6 +71,52 @@ const INTRUDER = (password: string): string => `sshpass -p ${password} ssh -o St
 const TASK_INFO = 'Get-ScheduledTask -TaskName Transfert-Echecs | Get-ScheduledTaskInfo';
 const TASK_LAUNCH = "Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-TaskScheduler/Operational'; Id=129} -MaxEvents 1 | Format-List TimeCreated,Id,Message";
 const TASK_LAUNCHED = /^Message +: Task Scheduler launch task "\\Transfert-Echecs" ; instance "pwsh\.exe" {2}with process ID \d+\.$/m;
+
+const FAILURE_MEMORY = 'C:\\Scripts\\dernier-echec.txt';
+const ALERT_MEMORY = 'C:\\Scripts\\derniere-alerte.txt';
+const REMEMBERING_SCRIPT = [
+  "Set-Content C:\\Scripts\\Transfert-Echecs.ps1 -Value @'",
+  `$memoire = '${FAILURE_MEMORY}'`,
+  '$dernier = 0',
+  'if (Test-Path $memoire) { $dernier = [int](Get-Content $memoire) }',
+  "$echecs = Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4625} -ErrorAction SilentlyContinue |",
+  '    Where-Object RecordId -gt $dernier | Sort-Object RecordId',
+  'foreach ($e in $echecs) {',
+  '    $compte = $e.Properties[5].Value',
+  '    $processus = Split-Path -Leaf $e.Properties[18].Value',
+  '    $texte = "Echec de connexion pour $compte via $processus (evenement $($e.RecordId))"',
+  '    try {',
+  `        Send-SyslogMessage -Server ${s.logs} -Transport TCP -Port 514 -Facility authpriv -Severity Warning -Timestamp $e.TimeCreated -MessageID $e.Id -Message $texte`,
+  '    } catch {',
+  '        break',
+  '    }',
+  '    Set-Content $memoire -Value $e.RecordId',
+  '}',
+  "'@",
+].join('\n');
+const ALERT_SCRIPT = [
+  'New-Item -ItemType Directory C:\\Scripts | Out-Null',
+  "Set-Content C:\\Scripts\\Transfert-Alertes.ps1 -Value @'",
+  `$memoire = '${ALERT_MEMORY}'`,
+  "$gravites = @{ 1 = 'Critical'; 2 = 'Error'; 3 = 'Warning' }",
+  '$derniere = 0',
+  'if (Test-Path $memoire) { $derniere = [int](Get-Content $memoire) }',
+  "$alertes = Get-WinEvent -FilterHashtable @{LogName='Application'; Level=1,2,3} -ErrorAction SilentlyContinue |",
+  '    Where-Object RecordId -gt $derniere | Sort-Object RecordId',
+  'foreach ($e in $alertes) {',
+  '    try {',
+  `        Send-SyslogMessage -Server ${s.logs} -Transport TCP -Port 514 -Facility local1 -Severity $gravites[[int]$e.Level] -Timestamp $e.TimeCreated -ApplicationName $e.ProviderName -MessageID $e.Id -Message $e.Message`,
+  '    } catch {',
+  '        break',
+  '    }',
+  '    Set-Content $memoire -Value $e.RecordId',
+  '}',
+  "'@",
+].join('\n');
+const LAST_FAILURE = "(Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4625} -MaxEvents 1).RecordId";
+const NEXT_ROUND_MS = 310_000;
+const COMPTA_FQDN = `PC-COMPTA\\.${dotted(DOMAIN)}`;
+const ONE_TIMELINE = `grep -h 'Failed password\\|Transfert-Echecs\\|UPDOWN' /var/log/auth.log /var/log/cisco.log | sort | tail -n 8`;
 
 export const PART_TWO_STEPS: readonly TutorialStep[] = [
   linux('ch08-oreilles', 'SRV-LOGS', 'ss -ulnp\nss -tlnp', [/^UNCONN +0 +0 +0\.0\.0\.0:123 /m, /^LISTEN +0 +128 +0\.0\.0\.0:22 /m], {
@@ -336,12 +383,62 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   ], { advanceMs: 90_000 }),
   administrator('ch11-tache-faite', 'SRV-FICHIERS', TASK_INFO, [/^LastTaskResult +: 0$/m, /^LastRunTime +: \S+ \S+ [AP]M$/m]),
   administrator('ch11-lancement', 'SRV-FICHIERS', TASK_LAUNCH, [TASK_LAUNCHED]),
-  administrator('ch11-strategie', 'SRV-FICHIERS', 'Get-ExecutionPolicy\nGet-ExecutionPolicy -List', [/^RemoteSigned$/m, /^ LocalMachine +Undefined$/m]),
+  administrator('ch11-strategie', 'SRV-FICHIERS', 'Get-ExecutionPolicy\nGet-ExecutionPolicy -List', [/^RemoteSigned$/m, /^ LocalMachine +RemoteSigned$/m]),
   linux('ch11-ecoute-tache', 'SRV-LOGS', CAPTURE_FILES, [/^\[1\] \d+$/m]),
   linux('ch11-toujours', 'PC-ADMIN', INTRUDER('toujours'), [/^Permission denied, please try again\.$/m]),
   administrator('ch11-relance', 'SRV-FICHIERS', TASK_LAUNCH, [TASK_LAUNCHED], { advanceMs: 300_000 }),
   linux('ch11-tache-capture', 'SRV-LOGS', 'cat /tmp/windows.txt', [
     datagramFromFiles('authpriv\\.warning'),
     new RegExp(`<84>1 \\S+ ${FILES_FQDN} Transfert-Echecs\\.ps1 \\d+ 4625 - ${FAILURE_TEXT}$`, 'm'),
+  ]),
+  administrator('ch12-script', 'SRV-FICHIERS', `${REMEMBERING_SCRIPT}\nTest-Path C:\\Scripts\\Transfert-Echecs.ps1`, [/^True$/m]),
+  administrator('ch12-memoire', 'SRV-FICHIERS', `Set-Content ${FAILURE_MEMORY} -Value ${LAST_FAILURE}\nGet-Content ${FAILURE_MEMORY}`, [/^\d+$/m], {
+    capture: { DERNIER: /^(\d+)$/m },
+  }),
+  linux('ch12-panne', 'SRV-LOGS', 'systemctl stop rsyslog\nss -tln', [/^LISTEN .*:22 /m], { forbids: [/:514 /] }),
+  linux('ch12-intrus', 'PC-ADMIN', INTRUDER('panne'), [/^Permission denied, please try again\.$/m]),
+  administrator('ch12-attente', 'SRV-FICHIERS', `${TASK_INFO}\n${LAST_FAILURE}\nGet-Content ${FAILURE_MEMORY}`, [/^LastTaskResult +: 0$/m, /^(\d+)[\s\S]*^(?!\1$)\d+$/m], {
+    advanceMs: NEXT_ROUND_MS, capture: { NOUVEL: /^(\d+)$/m },
+  }),
+  linux('ch12-retour', 'SRV-LOGS', 'systemctl start rsyslog\nsystemctl is-active rsyslog', [/^active$/m]),
+  linux('ch12-recu', 'SRV-LOGS', 'grep Transfert /var/log/auth.log | tail -n 1', [FROM_FILES(FILES_FQDN, 'Transfert-Echecs\\.ps1', FAILURE_TEXT)], { advanceMs: NEXT_ROUND_MS }),
+  linux('ch12-une-fois', 'SRV-LOGS', "grep -o 'evenement [0-9]*' /var/log/auth.log | sort | uniq -c", [/^ +1 evenement \d+$/m], { advanceMs: 2 * NEXT_ROUND_MS }),
+  administrator('ch12-partage', 'SRV-FICHIERS', 'New-SmbShare -Name Logiciels -Path C:\\Logiciels -ReadAccess Everyone', [/^Logiciels +\* +C:\\Logiciels/m]),
+  powershell('ch12-elevation', 'PC-COMPTA', 'Start-Process pwsh -Verb RunAs\n$env:USERNAME', [/^Administrator$/m], { typed: 'Administrator\nadmin' }),
+  powershell('ch12-copie', 'PC-COMPTA', [
+    'net use Z: \\\\srv-fichiers\\Logiciels /user:Administrator admin',
+    "Copy-Item Z:\\Posh-SYSLOG 'C:\\Program Files\\PowerShell\\Modules' -Recurse",
+    'net use Z: /delete',
+    'Get-Command Send-SyslogMessage',
+  ].join('\n'), [/^The command completed successfully\.$/m, /^Z: was deleted successfully\.$/m, /^Function +Send-SyslogMessage/m]),
+  powershell('ch12-suffixe', 'PC-COMPTA', `Set-DnsClient -InterfaceAlias 'Ethernet 0' -ConnectionSpecificSuffix ${DOMAIN}\nGet-DnsClient -InterfaceAlias 'Ethernet 0' | Format-List InterfaceAlias,ConnectionSpecificSuffix`, [/^ConnectionSpecificSuffix : mirabelle\.lan$/m]),
+  powershell('ch12-compta-script', 'PC-COMPTA', `${ALERT_SCRIPT}\nTest-Path C:\\Scripts\\Transfert-Alertes.ps1`, [/^True$/m]),
+  powershell('ch12-compta-tache', 'PC-COMPTA', [
+    "$action = New-ScheduledTaskAction -Execute 'pwsh.exe' -Argument '-NoProfile -File C:\\Scripts\\Transfert-Alertes.ps1'",
+    '$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5)',
+    "Register-ScheduledTask -TaskName 'Transfert-Alertes' -Action $action -Trigger $trigger -User 'SYSTEM'",
+  ].join('\n'), [/^\\ +Transfert-Alertes +Ready$/m]),
+  powershell('ch12-compta-erreur', 'PC-COMPTA', [
+    'eventcreate /T ERROR /ID 200 /L APPLICATION /SO Compta /D "Export des factures interrompu"',
+    'eventcreate /T INFORMATION /ID 201 /L APPLICATION /SO Compta /D "Export des factures repris"',
+  ].join('\n'), [/^SUCCESS: An event of type 'ERROR' was created/m]),
+  powershell('ch12-compta-sortie', 'PC-COMPTA', 'exit\n$env:USERNAME', [/^User$/m]),
+  linux('ch12-compta-vu', 'SRV-LOGS', 'grep PC-COMPTA /var/log/syslog', [FROM_FILES(COMPTA_FQDN, 'Compta', 'Export des factures interrompu')], {
+    advanceMs: 90_000, forbids: [/Export des factures repris/],
+  }),
+  linux('ch12-scene', 'PC-ADMIN', WEEKEND_VISIT, [/^Permission denied, please try again\.$/m]),
+  linux('ch12-enquete', 'SRV-LOGS', ONE_TIMELINE, [
+    /srv-web sshd\[\d+\]: Failed password for root from/, /srv-web sshd\[\d+\]: Failed password for invalid user stagiaire from/,
+    FROM_FILES(FILES_FQDN, 'Transfert-Echecs\\.ps1', FAILURE_TEXT),
+    inCiscoLog('SW-BUREAU', '%LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to down'), inCiscoLog('SW-BUREAU', '%LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up'),
+  ], {
+    advanceMs: NEXT_ROUND_MS,
+    capture: {
+      SCENEWEB: /(\d\d:\d\d:\d\d) srv-web .*for root from/, SCENEWIN: /(\d\d:\d\d:\d\d) SRV-FICHIERS/,
+      SCENEDOWN: /(\d\d:\d\d:\d\d) SW-BUREAU %LINK-3-UPDOWN: .* to down/, SCENEUP: /(\d\d:\d\d:\d\d) SW-BUREAU %LINK-3-UPDOWN: .* to up/,
+    },
+  }),
+  linux('ch12-machines', 'SRV-LOGS', "cat /var/log/auth.log /var/log/syslog /var/log/cisco.log | awk '{print $4}' | sort | uniq -c | sort -rn", [
+    / srv-web$/m, / pc-admin$/m, / srv-logs$/m, / R-MIRABELLE$/m, / SW-BUREAU$/m, / SW-SERVEURS$/m, new RegExp(` ${FILES_FQDN}$`, 'm'), new RegExp(` ${COMPTA_FQDN}$`, 'm'),
   ]),
 ];

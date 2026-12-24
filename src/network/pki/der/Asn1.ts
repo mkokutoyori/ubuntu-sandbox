@@ -1,4 +1,4 @@
-import { utf8ToBytes, bytesToUtf8 } from '@/crypto/encoding';
+import { bytesToUtf8, concatBytes, utf8ToBytes } from '@/crypto/encoding';
 
 export const TAG = {
   BOOLEAN: 0x01,
@@ -22,15 +22,6 @@ export function contextTag(number: number, constructed: boolean): number {
 }
 
 export class DerError extends Error {}
-
-export function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
-  let total = 0;
-  for (const part of parts) total += part.length;
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const part of parts) { out.set(part, offset); offset += part.length; }
-  return out;
-}
 
 function lengthOctets(length: number): Uint8Array {
   if (length < 0x80) return Uint8Array.of(length);

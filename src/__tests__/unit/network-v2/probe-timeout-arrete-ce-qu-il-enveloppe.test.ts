@@ -107,7 +107,7 @@ describe('timeout stops what it wraps', () => {
 
   it('-v says which signal it sends', async () => {
     expect(await run(await lab(), 'timeout -v 1 sleep 5'))
-      .toContain("timeout: sending signal TERM to command 'sleep'");
+      .toContain("timeout: sending signal TERM to command ‘sleep’");
   });
 });
 
@@ -115,12 +115,12 @@ describe('timeout refuses what it cannot read', () => {
   it('a duration that is not one', async () => {
     const pc = await lab();
 
-    expect(await run(pc, 'timeout 1x sleep 5')).toBe(`timeout: invalid time interval '1x'\n${TRY}`);
+    expect(await run(pc, 'timeout 1x sleep 5')).toBe(`timeout: invalid time interval ‘1x’\n${TRY}`);
     expect(await run(pc, 'timeout 1x sleep 5; echo rc=$?')).toMatch(/^rc=125$/m);
   });
 
   it('a signal that is not one', async () => {
-    expect(await run(await lab(), 'timeout -s FOO 1 sleep 5')).toBe(`timeout: 'FOO': invalid signal\n${TRY}`);
+    expect(await run(await lab(), 'timeout -s FOO 1 sleep 5')).toBe(`timeout: ‘FOO’: invalid signal\n${TRY}`);
   });
 
   it('a missing command', async () => {

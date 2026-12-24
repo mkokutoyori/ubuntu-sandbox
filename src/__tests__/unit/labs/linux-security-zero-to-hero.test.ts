@@ -36,8 +36,12 @@ const SOURCE_DIR = join(BOOK_DIR, 'sources');
 const RENDER_DIR = join(BOOK_DIR, 'rendu');
 const LAB_FILES = existsSync(LAB_DIR) ? readdirSync(LAB_DIR).filter((name) => name.endsWith('.json')).sort() : [];
 
+const BOOK_OPENS_AT = Date.UTC(2026, 11, 23, 14, 0, 0);
+
 beforeEach(() => {
-  __setDefaultScheduler(new VirtualTimeScheduler());
+  const clock = new VirtualTimeScheduler();
+  clock.setEpochOrigin(BOOK_OPENS_AT);
+  __setDefaultScheduler(clock);
   restoreProductionDefaults();
   resetCounters();
   resetDeviceCounters();
@@ -76,7 +80,7 @@ describe('Livre Securiser un serveur Linux, de zero a heros', () => {
     expect(stepFailures(await runTutorial(devices, stepsThrough(checkpoint))), file).toEqual([]);
     await extend?.();
     const { deviceInstances, connections } = useNetworkStore.getState();
-    const topology = exportTopology(PROJECT_NAME, deviceInstances, connections, { moment: true });
+    const topology = exportTopology(PROJECT_NAME, deviceInstances, connections, { moment: 'frozen' });
     expect(topology.devices.map((device) => device.name).sort()).toEqual([...checkpoint.devices].sort());
     if (process.env.UPDATE_LABS === '1') writeFileSync(join(LAB_DIR, file), `${JSON.stringify(topology, null, 2)}\n`);
   }, 1_800_000);

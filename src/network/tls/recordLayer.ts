@@ -5,6 +5,7 @@
  * labeled `application_data`; the real content type travels inside the
  * — here simulated — encrypted payload as a one-byte trailer).
  */
+import { concatBytes } from '@/crypto/encoding';
 import {
   type ContentType, CONTENT_TYPE_CODE, CONTENT_TYPE_FROM_CODE,
   MAX_TLS_RECORD_LENGTH, TLS_LEGACY_RECORD_VERSION,
@@ -121,10 +122,7 @@ export function reassembleRecords(
   if (inners.some((inner) => inner.contentType !== contentType)) {
     throw new Error('reassembleRecords: records with mixed content types cannot belong to the same message');
   }
-  const plaintext = new Uint8Array(inners.reduce((sum, inner) => sum + inner.content.length, 0));
-  let offset = 0;
-  for (const inner of inners) { plaintext.set(inner.content, offset); offset += inner.content.length; }
-  return { contentType, plaintext };
+  return { contentType, plaintext: concatBytes(inners.map(({ content }) => content)) };
 }
 
 /**

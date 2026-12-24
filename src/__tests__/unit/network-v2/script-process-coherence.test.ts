@@ -207,7 +207,7 @@ describe('script execution ⇄ process table coherence', () => {
 
   it('a service ExecStart script sees the unit MainPID as $$', async () => {
     const pc = new LinuxPC('linux-pc', 'PC1');
-    await writeScript(pc, '/usr/local/bin/svc.sh', ['echo $$ > /tmp/svc.pid']);
+    await writeScript(pc, '/usr/local/bin/svc.sh', ['echo $$ > /tmp/svc.pid', 'sleep 600']);
     vfsOf(pc).writeFile('/etc/systemd/system/probe.service',
       ['[Unit]', 'Description=Probe', '[Service]', 'ExecStart=/usr/local/bin/svc.sh', ''].join('\n'),
       0, 0, 0o644);

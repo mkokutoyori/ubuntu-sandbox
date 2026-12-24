@@ -48,7 +48,6 @@ import {
   displayAlarm as commonDisplayAlarm,
   displayElabel as commonDisplayElabel,
   displayLicense as commonDisplayLicense,
-  displayLogbuffer as commonDisplayLogbuffer,
   displayTrapbuffer as commonDisplayTrapbuffer,
   displayPatchInformation as commonDisplayPatchInformation,
   displayDiagnosticInformation as commonDisplayDiagnosticInformation,
@@ -67,7 +66,7 @@ import { getSecurityConfig } from '../cisco/CiscoSecurityCommands';
 export interface HuaweiDisplayState {
   isDhcpEnabled(): boolean;
   isDhcpSnoopingEnabled(): boolean;
-  renderLogbuffer?(seuil?: number | null): string;
+  renderLogbuffer(seuil?: number | null): string;
 }
 
 // ─── Pure Display Functions ──────────────────────────────────────────
@@ -1397,6 +1396,31 @@ function huaweiVrrpAgent(router: Router): import('../../../vrrp/VrrpAgent').Vrrp
   return (router as unknown as { getVrrpAgent?: () => import('../../../vrrp/VrrpAgent').VrrpAgent }).getVrrpAgent?.();
 }
 
+export function registerLogbufferDisplay(trie: CommandTrie, render: (threshold?: number | null) => string): void {
+  trie.registerGreedy('display logbuffer', 'Display log buffer', (args) => {
+    if (args.length === 0) {
+      return render();
+    }
+    if (args[0]?.toLowerCase() !== 'level') {
+      return `Error: Unrecognized command found at '^' position.`;
+    }
+    // Un mot ABSENT n'est pas un mot faux : `display logbuffer level`
+    // reclame la severite, il ne nie pas le mot-cle que son aide vient
+    // de proposer.
+    if (args.length === 1) return `Error: Incomplete command found at '^' position.`;
+    if (args.length > 2) return `Error: Unrecognized command found at '^' position.`;
+    // VRP nomme ses severites ET les numerote : `level 5` est la forme
+    // la plus tapee, et elle etait refusee comme un mot inconnu.
+    const rang = /^[0-8]$/.test(args[1]) ? Number(args[1]) : null;
+    const seuil = rang === null ? normVrpSeverity(args[1]) : VRP_SEVERITIES[rang];
+    if (!seuil) return `Error: Wrong parameter found at '^' position.`;
+    return render(VRP_SEVERITIES.indexOf(seuil));
+  });
+  trie.addCompletionKeywords('display logbuffer', [
+    { keyword: 'level', description: 'Lowest severity to display' },
+  ]);
+}
+
 /**
  * Register all "display" commands on a CommandTrie.
  * Used by HuaweiVRPShell to wire display commands onto per-mode tries.
@@ -1981,30 +2005,7 @@ export function registerDisplayCommands(
   trie.register('display elabel', 'Display electronic label', () =>
     commonDisplayElabel(getRouter().getHostname(), AR2220_HARDWARE_PROFILE));
   trie.register('display license', 'Display license information', () => commonDisplayLicense());
-  trie.registerGreedy('display logbuffer', 'Display log buffer', (args) => {
-    if (args.length === 0) {
-      return getState().renderLogbuffer?.() ?? commonDisplayLogbuffer(
-        new Date(getRouter().getSystemClockMs()), getRouter().getManagementService().getClock());
-    }
-    if (args[0]?.toLowerCase() !== 'level') {
-      return `Error: Unrecognized command found at '^' position.`;
-    }
-    // Un mot ABSENT n'est pas un mot faux : `display logbuffer level`
-    // reclame la severite, il ne nie pas le mot-cle que son aide vient
-    // de proposer.
-    if (args.length === 1) return `Error: Incomplete command found at '^' position.`;
-    if (args.length > 2) return `Error: Unrecognized command found at '^' position.`;
-    // VRP nomme ses severites ET les numerote : `level 5` est la forme
-    // la plus tapee, et elle etait refusee comme un mot inconnu.
-    const rang = /^[0-8]$/.test(args[1]) ? Number(args[1]) : null;
-    const seuil = rang === null ? normVrpSeverity(args[1]) : VRP_SEVERITIES[rang];
-    if (!seuil) return `Error: Wrong parameter found at '^' position.`;
-    return getState().renderLogbuffer?.(VRP_SEVERITIES.indexOf(seuil)) ?? commonDisplayLogbuffer(
-      new Date(getRouter().getSystemClockMs()), getRouter().getManagementService().getClock());
-  });
-  trie.addCompletionKeywords('display logbuffer', [
-    { keyword: 'level', description: 'Lowest severity to display' },
-  ]);
+  registerLogbufferDisplay(trie, (seuil) => getState().renderLogbuffer(seuil));
   trie.register('display trapbuffer', 'Display trap buffer', () => {
     const mgmt = (getRouter() as unknown as { getManagementService?: () => import('../../router/management/RouterManagementService').RouterManagementService }).getManagementService?.();
     const ic = mgmt?.getInfoCenter();

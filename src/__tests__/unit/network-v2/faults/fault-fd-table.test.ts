@@ -109,7 +109,7 @@ describe('`ulimit -n` est une valeur réglable, comme `-u`', () => {
     await pc.executeCommand('ulimit -n 64');
 
     expect(await pc.executeCommand('ulimit -a'))
-      .toContain('open files                      (-n) 64');
+      .toContain('open files                          (-n) 64');
   });
 
   it('jamais au-dessus de la limite dure, comme pour `-u`', async () => {

@@ -28,7 +28,8 @@ import { SAVELOG_PATH, SAVELOG_SCRIPT } from './packages/DebianutilsFiles';
 import { NANO_PACKAGE_DIRECTORIES, NANO_PACKAGE_FILES, NANO_PACKAGE_LINKS } from './editors/nano/NanoPackageFiles';
 import { VfsPath, type PathActor } from './VfsPath';
 import { fnmatch, globPaths } from './fs/Glob';
-import { AT_DENY_USINE } from './jobs/AtPermissions';
+import { PACKAGED_AT_DENY } from './at/AtPermissions';
+import { AT_JOB_DIRECTORY, AT_OUTPUT_DIRECTORY, AT_SEQUENCE_FILE } from './at/AtSpool';
 import { GAI_CONF_FACTORY, GAI_CONF_PATH } from './network/GaiConf';
 import { SYSTEM_CONFIG_DEFAULTS, SYSTEM_CONFIG_DIRECTORY, SYSTEM_CONFIG_FILE } from '../../ldap/openldap/ldapOptions';
 import { LIBSASL2_MODULES_PLUGINS, SASL_PLUGIN_DIRECTORY, pluginFilePaths } from '../../ldap/openldap/sasl/saslFiles';
@@ -94,6 +95,7 @@ export interface RemoteMountPort {
   stat(path: string): RemoteMountStat | null;
   read(path: string): string | null;
   write(path: string, content: string, uid: number, gid: number, createMode: number, declaredSizeBytes?: number): boolean;
+  truncate(path: string, size: number, uid: number, gid: number): boolean;
   remove(path: string): boolean;
   makeDirectory(path: string, permissions: number, uid: number, gid: number): boolean;
   list(path: string): readonly string[] | null;
@@ -152,6 +154,7 @@ export interface INode {
    * deleted target then fails to resolve on its own, as it should.
    */
   targetGenerator?: () => string;
+  openedInode?: INode;
   acl?: ExtendedAcl;
   defaultAcl?: Acl;
 }
@@ -191,11 +194,24 @@ export interface AppendFailure {
 export interface AppendDescriptor {
   readonly path: string;
   readonly notices: readonly AppendNotice[];
-  lostLines: number;
-  lostBytes: number;
   readonly unlinked: boolean;
+  readonly description: OpenDescription;
   append(text: string): string | null;
+  close(): void;
 }
+
+export interface OpenDescription {
+  readonly inode: INode;
+  currentName(): string;
+}
+
+interface HeldInode {
+  readonly inode: INode;
+  path: string;
+  deleted: boolean;
+}
+
+const nameOfHeld = (held: HeldInode): string => (held.deleted ? `${held.path} (deleted)` : held.path);
 
 export interface DirEntry {
   name: string;
@@ -232,6 +248,20 @@ export type DirectoryCover = { readonly path: string; readonly permissions: numb
 
 const OPEN_DESCRIPTORS = '/proc/self/fd';
 const STANDARD_DESCRIPTORS = ['stdin', 'stdout', 'stderr'] as const;
+
+const REMEMBERED_PATHS = 20_000;
+const PATH_COMPONENTS = new Map<string, readonly string[]>();
+const NORMALIZED_PATHS = new Map<string, string>();
+
+function remembered<T>(memory: Map<string, T>, path: string, value: T): T {
+  if (memory.size >= REMEMBERED_PATHS) memory.clear();
+  memory.set(path, value);
+  return value;
+}
+
+function pathComponents(path: string): readonly string[] {
+  return PATH_COMPONENTS.get(path) ?? remembered(PATH_COMPONENTS, path, Object.freeze(path.split('/').filter(Boolean)));
+}
 
 export class VirtualFileSystem {
   private nowMs: () => number = simulationNowMs;
@@ -343,8 +373,58 @@ export class VirtualFileSystem {
     if (this.countsAgainstCapacity(inode)) this.bytesInUse -= inode.size;
   }
 
+  linkToOpenFile(path: string, inodeId: number): void {
+    const link = this.resolveInode(path, false);
+    const open = [...this.heldInodes].find((held) => held.inode.id === inodeId);
+    if (link?.type !== 'symlink' || open === undefined) return;
+    link.openedInode = open.inode;
+    link.targetGenerator = () => nameOfHeld(open);
+  }
+
+  private readonly heldInodes = new Set<HeldInode>();
+
+  private isHeld(inode: INode): boolean {
+    for (const held of this.heldInodes) if (held.inode === inode) return true;
+    return false;
+  }
+
+  private hold(inode: INode, path: string): { readonly description: OpenDescription; close(): void } {
+    const held: HeldInode = { inode, path, deleted: false };
+    this.heldInodes.add(held);
+    return {
+      description: { inode, currentName: () => nameOfHeld(held) },
+      close: () => {
+        if (!this.heldInodes.delete(held)) return;
+        if (!this.inodes.has(inode.id) && !this.isHeld(inode)) this.release(inode);
+      },
+    };
+  }
+
+  private forget(inode: INode): void {
+    this.inodes.delete(inode.id);
+    if (!this.isHeld(inode)) this.release(inode);
+  }
+
+  private nameRemoved(inode: INode, path: string): void {
+    if (this.heldInodes.size === 0) return;
+    const name = this.canonicalKey(path);
+    for (const held of this.heldInodes) if (held.inode === inode && held.path === name) held.deleted = true;
+  }
+
+  private nameMoved(from: string, to: string): void {
+    for (const held of this.heldInodes) {
+      if (held.deleted) continue;
+      if (held.path === from) held.path = to;
+      else if (held.path.startsWith(`${from}/`)) held.path = to + held.path.slice(from.length);
+    }
+  }
+
+  private orphans(): INode[] {
+    return [...new Set([...this.heldInodes].map((held) => held.inode))].filter((inode) => !this.inodes.has(inode.id));
+  }
+
   /** Inodes in use — every object, directories included, as on ext4. */
-  usedInodes(): number { return this.inodes.size; }
+  usedInodes(): number { return this.inodes.size + this.orphans().length; }
 
   freeBytes(path = '/'): number {
     const mount = this.capacityMountOf(this.normalizePath(path));
@@ -503,6 +583,8 @@ export class VirtualFileSystem {
     this.createCharDev('/dev/urandom', 'urandom', 1, 9);
     this.createSymlink('/dev/fd', OPEN_DESCRIPTORS, 0, 0);
     STANDARD_DESCRIPTORS.forEach((name, fd) => this.createSymlink(`/dev/${name}`, `${OPEN_DESCRIPTORS}/${fd}`, 0, 0));
+    this.createCharDev('/dev/rtc0', 'rtc', 249, 0, 0o600);
+    this.createSymlink('/dev/rtc', 'rtc0', 0, 0);
 
     // devpts — /dev/pts/N slave nodes are materialised per-session by
     // whoever opens a pty (SSH accept, local terminal); ptmx is the
@@ -574,7 +656,12 @@ export class VirtualFileSystem {
     // Le paquet `at` livre un `/etc/at.deny` nommant les comptes de
     // service — contrairement à cron, dont aucun fichier de permission
     // n'existe d'usine. La différence est réelle et se voit à l'`ls`.
-    this.createFileAt('/etc/at.deny', AT_DENY_USINE, 0o640, 0, 1);
+    this.createFileAt('/etc/at.deny', PACKAGED_AT_DENY, 0o640, 0, 1);
+    for (const directory of [AT_JOB_DIRECTORY, AT_OUTPUT_DIRECTORY]) {
+      this.mkdirp(directory, 0o1770, 1, 1);
+      this.chmod(directory, 0o1770);
+    }
+    this.createFileAt(AT_SEQUENCE_FILE, '0\n', 0o600, 1, 1);
     this.chmod('/var/spool/cron/crontabs', 0o1730);
     this.createFileAt('/etc/hosts',
       '127.0.0.1\tlocalhost\n' +
@@ -871,7 +958,8 @@ export class VirtualFileSystem {
       }
       return total;
     };
-    return walk(directory);
+    const orphaned = this.orphans().filter((inode) => [...this.heldInodes].some((held) => held.inode === inode && held.path.startsWith(`${path}/`)));
+    return walk(directory) + orphaned.reduce((total, inode) => total + (this.countsAgainstCapacity(inode) ? inode.size : 0), 0);
   }
 
   private discardTree(directory: INode): void {
@@ -881,10 +969,7 @@ export class VirtualFileSystem {
       if (child === undefined) continue;
       if (child.type === 'directory') this.discardTree(child);
       child.linkCount--;
-      if (child.type === 'directory' || child.linkCount <= 0) {
-        this.release(child);
-        this.inodes.delete(childId);
-      }
+      if (child.type === 'directory' || child.linkCount <= 0) this.forget(child);
     }
   }
 
@@ -1000,8 +1085,8 @@ export class VirtualFileSystem {
     return inode;
   }
 
-  private createCharDev(path: string, deviceType: string, major: number, minor: number): void {
-    const inode = this.createFileAt(path, '', 0o666, 0, 0);
+  private createCharDev(path: string, deviceType: string, major: number, minor: number, mode = 0o666): void {
+    const inode = this.createFileAt(path, '', mode, 0, 0);
     if (inode) {
       inode.type = 'chardev';
       inode.deviceType = deviceType;
@@ -1018,7 +1103,7 @@ export class VirtualFileSystem {
     inode.rdev = { major, minor };
     if (kind === 'chardev') inode.deviceType = CHAR_DEVICE_DRIVERS.get(`${major}:${minor}`);
     parentInode.children.set(basename, inode.id);
-    parentInode.mtime = this.nowMs();
+    this.stampContent(parentInode);
     this.emitDirectoryEvent(path, 'create', false);
     return true;
   }
@@ -1029,9 +1114,10 @@ export class VirtualFileSystem {
     if (!path.startsWith('/')) {
       path = cwd.replace(/\/$/, '') + '/' + path;
     }
-    const parts = path.split('/').filter(Boolean);
+    const known = NORMALIZED_PATHS.get(path);
+    if (known !== undefined) return known;
     const resolved: string[] = [];
-    for (const p of parts) {
+    for (const p of pathComponents(path)) {
       if (p === '.') continue;
       if (p === '..') {
         resolved.pop();
@@ -1039,7 +1125,7 @@ export class VirtualFileSystem {
         resolved.push(p);
       }
     }
-    return '/' + resolved.join('/');
+    return remembered(NORMALIZED_PATHS, path, '/' + resolved.join('/'));
   }
 
   path(input: string, cwd = '/', actor?: PathActor): VfsPath {
@@ -1106,7 +1192,7 @@ export class VirtualFileSystem {
     const remote = this.remoteFor(path);
     if (remote) return this.remoteInode(remote, path);
 
-    const parts = path.split('/').filter(Boolean);
+    const parts = pathComponents(path);
     let currentId = 1; // root inode
     let current = this.inodes.get(currentId)!;
 
@@ -1116,6 +1202,7 @@ export class VirtualFileSystem {
       // demande un `lstat` : `followSymlinks` ne parle que du DERNIER
       // composant, comme `lstat(2)`. Sans cela, `ls /lib/modules`
       // echouait parce que `/lib` est un lien vers `usr/lib`.
+      if (current.type === 'symlink' && current.openedInode !== undefined) current = current.openedInode;
       if (current.type === 'symlink') {
         // La cible RELATIVE d'un lien se lit depuis le repertoire qui
         // CONTIENT le lien, pas depuis le lien lui-meme : `current` est
@@ -1144,6 +1231,7 @@ export class VirtualFileSystem {
 
     // Final symlink resolution
     if (current.type === 'symlink' && followSymlinks) {
+      if (current.openedInode !== undefined) return current.openedInode;
       const parentDir = '/' + parts.slice(0, -1).join('/');
       const target = this.normalizePath(this.resolutionTarget(current), parentDir || '/');
       return this.resolveInode(target, true, maxDepth - 1);
@@ -1159,7 +1247,7 @@ export class VirtualFileSystem {
     return this.resolveInode(path, false);
   }
 
-  private parentPath(fullPath: string, parts: string[], currentIndex: number): string {
+  private parentPath(fullPath: string, parts: readonly string[], currentIndex: number): string {
     return '/' + parts.slice(0, currentIndex).join('/');
   }
 
@@ -1167,7 +1255,7 @@ export class VirtualFileSystem {
    * Resolve the parent directory and return [parentInode, basename].
    */
   resolveParent(path: string): [INode, string] | null {
-    const parts = path.split('/').filter(Boolean);
+    const parts = pathComponents(path);
     if (parts.length === 0) return null; // root has no parent
 
     const basename = parts[parts.length - 1];
@@ -1227,7 +1315,7 @@ export class VirtualFileSystem {
         existing.content = content;
         delete existing.overwrittenRanges;
         this.resize(existing, contentBytes);
-        existing.mtime = this.nowMs();
+        this.stampContent(existing);
         this.emitChange({ kind: 'modified', path: this.canonicalKey(path), inode: existing.id });
         return existing;
       }
@@ -1243,7 +1331,7 @@ export class VirtualFileSystem {
     inode.content = content;
     this.resize(inode, contentBytes);
     parentInode.children.set(basename, inode.id);
-    parentInode.mtime = this.nowMs();
+    this.stampContent(parentInode);
     this.emitChange({ kind: 'created', path: this.canonicalKey(path), directory: false });
     this.emitDirectoryEvent(path, 'create', false);
     return inode;
@@ -1339,6 +1427,25 @@ export class VirtualFileSystem {
     return true;
   }
 
+  private stampContent(inode: INode): void {
+    const now = this.nowMs();
+    inode.mtime = now;
+    inode.ctime = now;
+  }
+
+  truncateFile(path: string, size: number, uid: number, gid: number, umask: number): boolean {
+    const remote = this.remoteFor(path);
+    const key = remote ? this.canonicalKey(path) : path;
+    if (remote) {
+      return (remote.stat(key) !== null || remote.write(key, '', uid, gid, 0o666 & ~umask)) && remote.truncate(key, size, uid, gid);
+    }
+    const kept = fileTextToBytes(this.resolveInode(path)?.content ?? '');
+    const sparse = size > kept.length && size > MATERIALIZED_FILE_LIMIT;
+    const bytes = new Uint8Array(sparse ? kept.length : size);
+    bytes.set(kept.subarray(0, bytes.length));
+    return this.writeFile(path, bytesToFileText(bytes), uid, gid, umask, false, sparse ? size : undefined, false);
+  }
+
   touch(path: string, uid: number, gid: number, umask: number, gids: readonly number[] = []): boolean {
     const remote = this.remoteFor(path);
     if (remote) {
@@ -1348,7 +1455,7 @@ export class VirtualFileSystem {
     const existing = this.resolveInode(path);
     if (existing) {
       if (this.maySetattr(path, 'touch') !== null) return false;
-      existing.mtime = this.nowMs();
+      this.stampContent(existing);
       existing.atime = this.nowMs();
       this.emitDirectoryEvent(path, 'attrib');
       return true;
@@ -1564,7 +1671,7 @@ export class VirtualFileSystem {
         delete inode.overwrittenRanges;
       }
       this.resize(inode, nextSize);
-      inode.mtime = this.nowMs();
+      this.stampContent(inode);
       const current = append ? inode.content : content;
       this.emitWrite({
         path: this.canonicalKey(path),
@@ -1691,11 +1798,12 @@ export class VirtualFileSystem {
       }
     }
     const held = inode;
-    const descriptor: AppendDescriptor = {
+    const open = this.hold(held, canonical);
+    return {
       path: canonical,
       notices,
-      lostLines: 0,
-      lostBytes: 0,
+      description: open.description,
+      close: () => open.close(),
       get unlinked(): boolean { return held.linkCount <= 0; },
       append: (text: string): string | null => {
         if (held.type === 'chardev') return DEVICES_TAKING_ANY_WRITE.has(held.deviceType) ? null : held.deviceType === 'full' ? 'No space left on device' : 'Invalid argument';
@@ -1705,23 +1813,17 @@ export class VirtualFileSystem {
         }
         if (held.type !== 'file') return 'Invalid argument';
         if (this.isImmutable(held)) return 'Operation not permitted';
-        if (held.linkCount <= 0) {
-          descriptor.lostLines += 1;
-          descriptor.lostBytes += fileTextByteLength(text);
-          return null;
-        }
         const bytes = fileTextByteLength(text);
         if (!this.fitsBytes(bytes, canonical)) return 'No space left on device';
         if (this.isReadOnly(canonical)) return 'Read-only file system';
         const previous = held.content;
         held.content = joinFileText(held.content, text);
         this.resize(held, held.size + bytes);
-        held.mtime = this.nowMs();
-        this.emitWrite({ path: canonical, previous, current: held.content, created: false, truncated: false }, held.id);
+        this.stampContent(held);
+        if (held.linkCount > 0) this.emitWrite({ path: open.description.currentName(), previous, current: held.content, created: false, truncated: false }, held.id);
         return null;
       },
     };
-    return descriptor;
   }
 
   /**
@@ -1867,13 +1969,12 @@ export class VirtualFileSystem {
     if (this.mayDelete(path) !== null) return false;
 
     parentInode.children.delete(basename);
-    parentInode.mtime = this.nowMs();
+    this.stampContent(parentInode);
 
     child.linkCount--;
-    if (child.linkCount <= 0) {
-      this.release(child);
-      this.inodes.delete(childId);
-    }
+    child.ctime = this.nowMs();
+    this.nameRemoved(child, path);
+    if (child.linkCount <= 0) this.forget(child);
     this.emitChange({ kind: 'deleted', path: this.canonicalKey(path), directory: false });
     return true;
   }
@@ -1900,7 +2001,7 @@ export class VirtualFileSystem {
     dirInode.children.set('..', parentInode.id);
     parentInode.children.set(basename, dirInode.id);
     parentInode.linkCount++;
-    parentInode.mtime = this.nowMs();
+    this.stampContent(parentInode);
     this.emitChange({ kind: 'created', path: this.canonicalKey(path), directory: true });
     this.emitDirectoryEvent(path, 'create', false);
     return true;
@@ -1932,7 +2033,7 @@ export class VirtualFileSystem {
 
     parentInode.children.delete(basename);
     parentInode.linkCount--;
-    parentInode.mtime = this.nowMs();
+    this.stampContent(parentInode);
     this.release(inode);
     this.inodes.delete(inode.id);
     this.emitChange({ kind: 'deleted', path: this.canonicalKey(path), directory: true });
@@ -2004,7 +2105,7 @@ export class VirtualFileSystem {
     inode.target = target;
     this.resize(inode, fileTextByteLength(target));
     parentInode.children.set(basename, inode.id);
-    parentInode.mtime = this.nowMs();
+    this.stampContent(parentInode);
     this.emitChange({ kind: 'created', path: this.canonicalKey(path), directory: false });
     this.emitDirectoryEvent(path, 'create', false);
     return true;
@@ -2023,7 +2124,8 @@ export class VirtualFileSystem {
 
     parentInode.children.set(basename, targetInode.id);
     targetInode.linkCount++;
-    parentInode.mtime = this.nowMs();
+    targetInode.ctime = this.nowMs();
+    this.stampContent(parentInode);
     this.emitDirectoryEvent(path, 'create', false);
     return true;
   }
@@ -2123,9 +2225,11 @@ export class VirtualFileSystem {
     const [dstParentInode, dstBasename] = dstParent;
     if (this.mayRename(srcPath, finalDst) !== null) return false;
 
+    const from = this.canonicalKey(srcPath);
+
     // Remove from old parent
     srcParentInode.children.delete(srcBasename);
-    srcParentInode.mtime = this.nowMs();
+    this.stampContent(srcParentInode);
 
     // If something exists at dst, remove it
     const existingId = dstParentInode.children.get(dstBasename);
@@ -2133,19 +2237,20 @@ export class VirtualFileSystem {
       const existing = this.inodes.get(existingId);
       if (existing) {
         existing.linkCount--;
-        if (existing.linkCount <= 0) {
-          this.release(existing);
-          this.inodes.delete(existingId);
-        }
+        this.nameRemoved(existing, finalDst);
+        if (existing.linkCount <= 0) this.forget(existing);
       }
     }
 
     // Add to new parent
     dstParentInode.children.set(dstBasename, srcId);
-    dstParentInode.mtime = this.nowMs();
+    this.stampContent(dstParentInode);
+
+    this.nameMoved(from, this.canonicalKey(finalDst));
 
     // Update .. reference if directory
     const srcNode = this.inodes.get(srcId);
+    if (srcNode) srcNode.ctime = this.nowMs();
     if (srcNode?.type === 'directory') {
       srcNode.children.set('..', dstParentInode.id);
     }
@@ -2166,7 +2271,7 @@ export class VirtualFileSystem {
 
     const inode = this.allocChild(parentInode, 'fifo', permissions, uid, gid);
     parentInode.children.set(basename, inode.id);
-    parentInode.mtime = this.nowMs();
+    this.stampContent(parentInode);
     this.emitDirectoryEvent(path, 'create', false);
     return true;
   }
@@ -2178,7 +2283,7 @@ export class VirtualFileSystem {
     if (parentInode.children.has(basename) || this.isImmutable(parentInode)) return false;
     const inode = this.allocChild(parentInode, 'socket', permissions, uid, gid);
     parentInode.children.set(basename, inode.id);
-    parentInode.mtime = this.nowMs();
+    this.stampContent(parentInode);
     this.emitDirectoryEvent(path, 'create', false);
     return true;
   }

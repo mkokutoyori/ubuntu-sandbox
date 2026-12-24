@@ -1,4 +1,4 @@
-import { bytesToHex, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
+import { bytesToHex, hexToBytes, utf8ToBytes, concatBytes } from '@/crypto/encoding';
 import {
   extractHex, expandLabelHex, HASH_LEN, toBytes, hashFunction, hashLength, type Tls13Hash,
 } from './hkdf';
@@ -37,11 +37,7 @@ export function expandLabel(secret: string, label: string, context: string, hash
 
 /** `Transcript-Hash(messages)` : le condensé de la suite négociée sur les messages concaténés. */
 export function transcriptHash(messageBytesList: readonly Uint8Array[], hash: Tls13Hash = 'sha256'): string {
-  let total = 0;
-  for (const bytes of messageBytesList) total += bytes.length;
-  const concat = new Uint8Array(total);
-  let i = 0;
-  for (const bytes of messageBytesList) { concat.set(bytes, i); i += bytes.length; }
+  const concat = concatBytes(messageBytesList);
   return bytesToHex(hashFunction(hash).digest(concat));
 }
 

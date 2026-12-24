@@ -8,7 +8,7 @@ import {
 import { HpackContext, encodeHeaderBlock, decodeHeaderBlock } from './Hpack';
 import type { IEventBus } from '@/events/EventBus';
 import { randomHttpConnectionId } from '../events';
-import { binaryStringToBytes, bytesToBinaryString } from '@/crypto/encoding';
+import { binaryStringToBytes, bytesToBinaryString, concatBytes } from '@/crypto/encoding';
 
 // RFC 9113 §3.4 — h2c "prior knowledge": the client sends this fixed
 // 24-octet preface immediately, no HTTP/1.1 Upgrade dance.
@@ -16,14 +16,6 @@ const CONNECTION_PREFACE = 'PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n';
 const DEFAULT_INITIAL_WINDOW = 65535;
 
 
-
-function concatBytes(chunks: Uint8Array[]): Uint8Array {
-  const total = chunks.reduce((sum, c) => sum + c.length, 0);
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const c of chunks) { out.set(c, offset); offset += c.length; }
-  return out;
-}
 
 export type Http2Role = 'client' | 'server';
 

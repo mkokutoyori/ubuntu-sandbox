@@ -4,6 +4,7 @@ import {
   AUTH_NONE, RPC_VERSION, RpcAcceptState, RpcReplyState, decodeRpcCall, encodeRpcReply,
   frameRecord, readRecord, type RpcCall, type RpcReply,
 } from './wire/RpcMessage';
+import { concatBytes } from '@/crypto/encoding';
 
 export interface RpcCallContext {
   readonly call: RpcCall;
@@ -24,13 +25,6 @@ function toBytes(data: unknown): Uint8Array {
   const text = String(data);
   const out = new Uint8Array(text.length);
   for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i) & 0xff;
-  return out;
-}
-
-function concat(left: Uint8Array, right: Uint8Array): Uint8Array {
-  const out = new Uint8Array(left.length + right.length);
-  out.set(left, 0);
-  out.set(right, left.length);
   return out;
 }
 
@@ -77,7 +71,7 @@ export class RpcService {
   private serve(socket: TcpSocket): void {
     let pending = new Uint8Array(0);
     socket.onData((data) => {
-      pending = concat(pending, toBytes(data));
+      pending = concatBytes([pending, toBytes(data)]);
       for (;;) {
         const record = readRecord(pending);
         if (!record) return;

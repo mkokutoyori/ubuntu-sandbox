@@ -42,6 +42,7 @@ import { CmdSubShell } from '@/terminal/subshells/CmdSubShell';
 import { getDefaultScheduler } from '@/events/Scheduler';
 import type { IShell } from '@/shell/IShell';
 import { restoreProductionDefaults } from '@/__tests__/support/productionDefaults';
+import { concatBytes } from '@/crypto/encoding';
 
 interface Console {
   type(line: string, typed?: string): Promise<string>;
@@ -240,9 +241,5 @@ function collectBytes(value: unknown, seen = new Set<unknown>()): Uint8Array {
   if (value === null || typeof value !== 'object' || seen.has(value)) return new Uint8Array(0);
   seen.add(value);
   const parts = Object.values(value as Record<string, unknown>).map((child) => collectBytes(child, seen));
-  const total = parts.reduce((sum, part) => sum + part.length, 0);
-  const joined = new Uint8Array(total);
-  let offset = 0;
-  for (const part of parts) { joined.set(part, offset); offset += part.length; }
-  return joined;
+  return concatBytes(parts);
 }

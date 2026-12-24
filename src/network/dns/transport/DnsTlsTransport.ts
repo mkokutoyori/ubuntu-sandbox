@@ -38,6 +38,7 @@ import { DnsStreamReader, frameDnsMessage } from '@/network/dns/transport/DnsStr
 import { DnsStreamLifetime, type DnsStreamTimeouts } from '@/network/dns/transport/DnsStreamTimeouts';
 import type { DohClientIdentity } from '@/network/dns/transport/DnsHttpsTransport';
 import { dnsTlsServerOptions, type DnsTlsServerSettings } from '@/network/dns/transport/DnsTlsServerSettings';
+import { concatBytes } from '@/crypto/encoding';
 
 export const DOT_PORT = 853;
 export const DOT_ALPN = 'dot';
@@ -68,19 +69,9 @@ export interface DotOptions {
   readonly timeouts?: () => DnsStreamTimeouts;
 }
 
-function concatenated(parts: readonly Uint8Array[]): Uint8Array {
-  const joined = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
-  let offset = 0;
-  for (const part of parts) {
-    joined.set(part, offset);
-    offset += part.length;
-  }
-  return joined;
-}
-
 function framedReply(reply: DnsStreamReply): Uint8Array {
   const messages = reply === null ? [] : Array.isArray(reply) ? reply : [reply as DnsMessage];
-  return concatenated(messages.map((message) => frameDnsMessage(encodeDnsMessage(message))));
+  return concatBytes(messages.map((message) => frameDnsMessage(encodeDnsMessage(message))));
 }
 
 export function bindDnsTlsServer(host: EndHost, handler: DnsStreamHandler, options: DotOptions = {}): void {

@@ -19,12 +19,30 @@ export function readAdduserConf(text: string | null): Map<string, string> {
   return values;
 }
 
-export function adduserSystemRanges(text: string | null): AdduserSystemRanges {
+export interface AdduserRanges {
+  readonly firstUid: number;
+  readonly lastUid: number;
+  readonly firstGid: number;
+  readonly lastGid: number;
+}
+
+function numberReader(text: string | null): (key: string, fallback: number) => number {
   const values = readAdduserConf(text);
-  const number = (key: string, fallback: number): number => {
+  return (key, fallback) => {
     const value = Number.parseInt(values.get(key) ?? '', 10);
     return Number.isNaN(value) ? fallback : value;
   };
+}
+
+export function adduserRanges(text: string | null): AdduserRanges {
+  const number = numberReader(text);
+  return {
+    firstUid: number('first_uid', 1000), lastUid: number('last_uid', 59999), firstGid: number('first_gid', 1000), lastGid: number('last_gid', 59999),
+  };
+}
+
+export function adduserSystemRanges(text: string | null): AdduserSystemRanges {
+  const number = numberReader(text);
   return {
     firstSystemUid: number('first_system_uid', PRESEED.firstSystemUid),
     lastSystemUid: number('last_system_uid', PRESEED.lastSystemUid),

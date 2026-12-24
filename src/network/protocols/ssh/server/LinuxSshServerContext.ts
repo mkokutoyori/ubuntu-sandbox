@@ -682,6 +682,7 @@ export class LinuxSshServerContext implements ISshServerContext {
       const agentSocket = opts?.agent === undefined ? null : device.bindForwardedAgent(userCtx.username, opts.agent);
       if (agentSocket !== null) environment.set('SSH_AUTH_SOCK', agentSocket.path);
       const session = device.openShellSession({
+        clientIp: opts?.clientIp,
         user: userCtx.username, cwd: startCwd, environment, remoteCommand: opts?.exec !== undefined,
         parentPid: (opts?.clientIp ? this.connectionPid(opts.clientIp, opts.clientPort) : undefined) ?? device.sshdPid(),
         readsTerminal: opts?.exec === undefined,
@@ -1081,7 +1082,7 @@ export class LinuxSshServerContext implements ISshServerContext {
     return {
       checkPassword: (user, password) => passwordAttempt(user, password, undefined),
       checkPasswordAsync: async (user, password, peer) => passwordAttempt(user, password, peer),
-      refuseThroughPam: async (user, password, peer) => {
+      authenticateDecoy: async (user, password, peer) => {
         const pam = this.sshdPam();
         if (pam !== null && this.authMethodEnabled(user, peer?.ip ?? '', 'password') && pam.isPasswordAuthenticationOpen(peer)) {
           pam.refuseThroughPam(user, password, peer);

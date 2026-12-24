@@ -91,6 +91,7 @@ describe('a scheduled pwsh -File action', () => {
   });
 
   it('honours the machine policy when the action does not pass -ExecutionPolicy', async () => {
+    await ps('Set-ExecutionPolicy Restricted');
     await register('-File C:\\Scripts\\t.ps1');
     pc.advanceTime(2 * 3_600_000);
     expect((await ps('Test-Path C:\\Scripts\\out.txt')).trim()).toBe('False');

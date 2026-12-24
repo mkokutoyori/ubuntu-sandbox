@@ -1,4 +1,5 @@
-import { JournalFileSet, JournalFull, type FileIdentity, type JournalFile, type SeqnumCounter } from './JournalFileSet';
+import { JournalFile, JournalFileSet, JournalFull, type FileIdentity, type SeqnumCounter } from './JournalFileSet';
+import { HEADER_SIZE } from './format/JournalLayout';
 import type { SealKey } from './seal/SealChain';
 import { resolveJournalMetrics, type ResolvedMetrics } from './JournalMetrics';
 import { planVacuum, type VacuumCandidate, type VacuumLimits } from './JournalVacuum';
@@ -50,6 +51,13 @@ interface SpaceCache {
 }
 
 type MutableLimits = { maxSize: number; minSize: number; keepFree: number; freeBytes: () => number };
+
+const JOURNAL_NAME = /^(system|user-(\d+))(?:@[^.]*)?\.journal$/;
+
+export interface JournalOnDisk {
+  readonly path: string;
+  readonly bytes: Uint8Array;
+}
 
 const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 
@@ -118,6 +126,28 @@ export class JournalStorage {
       if (error instanceof JournalFull) return null;
       throw error;
     }
+  }
+
+  adopt(onDisk: readonly JournalOnDisk[]): void {
+    const byUser = new Map<number, JournalFile[]>();
+    for (const { path, bytes } of onDisk) {
+      const name = JOURNAL_NAME.exec(baseName(path));
+      if (name === null || bytes.length < HEADER_SIZE) continue;
+      const identity = this.identity(name[1]);
+      const file = JournalFile.opened({ ...identity, path }, bytes);
+      if (identity.seal !== null && file.state !== 'ARCHIVED') file.archive(this.host.nowUsec());
+      const uid = name[2] === undefined ? 0 : Number(name[2]);
+      byUser.set(uid, [...(byUser.get(uid) ?? []), file]);
+    }
+    for (const [uid, files] of [...byUser].sort(([a], [b]) => a - b)) {
+      const stem = uid === 0 ? 'system' : `user-${uid}`;
+      const age = (file: JournalFile): number => (file.state === 'ARCHIVED' ? file.records[0]?.seqnum ?? 0 : Infinity);
+      const ordered = files.sort((a, b) => Number(age(a) > age(b)) - Number(age(a) < age(b)));
+      this.seqnum.next = Math.max(this.seqnum.next, ...ordered.map((file) => (file.records.at(-1)?.seqnum ?? 0) + 1));
+      this.writers.set(uid, { stem, set: new JournalFileSet(() => this.identity(stem), this.seqnum, uid !== 0, ordered) });
+    }
+    this.space = null;
+    this.patchMinUse();
   }
 
   private findJournal(uid: number): Writer | null {

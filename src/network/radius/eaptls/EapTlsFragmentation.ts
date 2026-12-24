@@ -13,7 +13,7 @@
  * session state machines in `EapTlsServerSession`/`EapTlsPeerSession` drive
  * that ping-pong; this module only knows how to slice/reassemble bytes.
  */
-import { bytesToHex, hexToBytes } from '@/crypto/encoding';
+import { bytesToHex, hexToBytes, concatBytes } from '@/crypto/encoding';
 
 export interface EapTlsFragmentFields {
   tlsFlags: { length: boolean; more: boolean; start: boolean };
@@ -94,10 +94,7 @@ export class EapTlsReassembler {
     this.chunks.push(hexToBytes(fields.tlsData));
     this._awaitingMore = fields.tlsFlags.more;
     if (this._awaitingMore) return null;
-    const total = this.chunks.reduce((sum, c) => sum + c.length, 0);
-    const full = new Uint8Array(total);
-    let offset = 0;
-    for (const c of this.chunks) { full.set(c, offset); offset += c.length; }
+    const full = concatBytes(this.chunks);
     this.chunks = [];
     return full;
   }

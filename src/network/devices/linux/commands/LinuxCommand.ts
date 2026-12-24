@@ -113,6 +113,8 @@ export interface LinuxCommand {
 
   readonly ownsHelpOption?: boolean;
 
+  readonly rehearseForPolkit?: (ctx: LinuxCommandContext, args: string[]) => unknown;
+
   // ─── Files this command needs to exist ──────────────────────────
 
   /**

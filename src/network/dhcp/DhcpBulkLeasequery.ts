@@ -3,7 +3,7 @@ import type { ListenerIdentity } from '@/network/tcp/ListenerSocketSink';
 import type { DHCPServer } from './DHCPServer';
 import { DHCPPacket, DHCP_OPTION } from './DHCPPacket';
 import type { DhcpBulkRecord } from './types';
-import { bytesToBinaryString as toBinaryString } from '@/crypto/encoding';
+import { bytesToBinaryString as toBinaryString, concatBytes } from '@/crypto/encoding';
 
 export const BULK_LEASEQUERY_PORT = 67;
 export const BULK_LQ_MAX_CONNS = 10;
@@ -50,14 +50,6 @@ export function fromBinaryChunk(chunk: unknown): Uint8Array {
   return bytes;
 }
 
-function concatenate(parts: readonly Uint8Array[]): Uint8Array {
-  const total = parts.reduce((sum, part) => sum + part.length, 0);
-  const out = new Uint8Array(total);
-  let at = 0;
-  for (const part of parts) { out.set(part, at); at += part.length; }
-  return out;
-}
-
 export interface BulkLeasequeryHost {
   tcp(): TcpStack;
   now(): number;
@@ -98,7 +90,7 @@ export class DhcpBulkLeasequeryService {
       for (const request of unframeMessages(bytes)) {
         for (const message of this.answer(request)) replies.push(frameMessage(message));
       }
-      if (replies.length > 0) socket.write(toBinaryString(concatenate(replies)));
+      if (replies.length > 0) socket.write(toBinaryString(concatBytes(replies)));
     });
   }
 
@@ -191,7 +183,7 @@ export function bulkLeaseQuery(tcp: TcpStack, serverAddress: string, request: DH
   if (!socket || socket.state !== 'established') return { messages: [], complete: false, refused: true };
   let received = new Uint8Array(0);
   const stop = socket.onData((data) => {
-    received = concatenate([received, fromBinaryChunk(data)]);
+    received = concatBytes([received, fromBinaryChunk(data)]);
   });
   socket.write(toBinaryString(frameMessage(request)));
   stop();

@@ -1,3 +1,4 @@
+import type { TimeZone } from '@/network/core/time/TimeZone';
 import type { CaptureFrame } from './CaptureFrame';
 import { compileFilter, type FilterLink } from './TcpdumpFilter';
 import { isBsdLink } from './TcpdumpBsdLink';
@@ -27,6 +28,7 @@ export interface TcpdumpDeps {
   interfaceNetwork?(name: string): { address: string; mask: string } | null;
   openCapture(iface: string, sink: (frame: CaptureFrame) => void): () => void;
   now(): Date;
+  zone(): TimeZone;
   delay(ms: number): Promise<void>;
   onCancelRequested(cb: () => void): () => void;
   runsSupervised?(): boolean;
@@ -190,6 +192,7 @@ function renderStateFor(
     : new CaptureNamer(deps.names, { stripDomain: opt.stripDomain, isLocal });
   const state = new TcpdumpRenderState(namer, cookedInterfacesOf(linkType, interfaces), isBsdLink(linkType) ? linkType : null);
   state.nestedLink = nestedLinkFrame;
+  state.zone = deps.zone();
   return { state, namer };
 }
 
@@ -275,6 +278,7 @@ async function runCapture(
     fileHeader,
     (path, content) => deps.writeFile(path, content, writerUser),
     () => deps.now(),
+    deps.zone().name,
   );
   if (writer !== null && refusesToOpen(writer, writerUser, deps, transcript)) return transcript.result(1);
 
@@ -418,6 +422,7 @@ async function readCaptureFiles(
         { linkType, snaplen, interfaces, nanosecond: opt.nanoPrecision },
         (target, text) => deps.writeFile(target, text, user),
         () => deps.now(),
+        deps.zone().name,
       );
       if (refusesToOpen(writer, user, deps, transcript)) return transcript.result(1);
     }

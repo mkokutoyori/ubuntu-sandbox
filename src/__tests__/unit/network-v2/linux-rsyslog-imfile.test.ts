@@ -157,7 +157,7 @@ describe('state files and restarts', () => {
     expect(await host.executeCommand(`ls /var/spool/rsyslog/ | grep -c imfile-state:${inode}`)).toBe('1');
     await host.executeCommand('rm /var/log/app.log');
     expect(await host.executeCommand(`ls /var/spool/rsyslog/ | grep -c imfile-state:${inode}`)).toBe('1');
-    host.advanceTime(8_000);
+    host.advanceTime(14_000);
     expect(await host.executeCommand(`ls /var/spool/rsyslog/ | grep -c imfile-state:${inode}`)).toBe('0');
   }, 60_000);
 

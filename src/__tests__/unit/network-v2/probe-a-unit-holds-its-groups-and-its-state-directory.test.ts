@@ -63,7 +63,7 @@ describe('systemctl show', () => {
   it('names the result and the status of the last run', async () => {
     const srv = await server();
     await unit(srv, ['ProtectSystem=strict', 'ExecStart=/usr/bin/true']);
-    expect(await srv.executeCommand('systemctl show -p Id,Result,ExecMainStatus,ProtectSystem essai')).toBe('Id=essai.service\nResult=success\nExecMainStatus=0\nProtectSystem=strict');
+    expect(await srv.executeCommand('systemctl show -p Id,Result,ExecMainStatus,ProtectSystem essai')).toBe('Result=success\nExecMainStatus=0\nProtectSystem=strict\nId=essai.service');
     await unit(srv, ['ExecStart=/usr/bin/false']);
     expect(await srv.executeCommand('systemctl show -p Result,ExecMainStatus essai')).toBe('Result=exit-code\nExecMainStatus=1');
   });

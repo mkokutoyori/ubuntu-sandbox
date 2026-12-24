@@ -9,6 +9,7 @@ import {
   INCOMPATIBLE_KEYED_HASH, OBJECT_DATA, OBJECT_DATA_HASH_TABLE, OBJECT_ENTRY, OBJECT_ENTRY_ARRAY, OBJECT_FIELD, OBJECT_FIELD_HASH_TABLE, OBJECT_HEADER_SIZE,
   OBJECT_TAG, SIGNATURE, STATE_ARCHIVED, STATE_OFFLINE, STATE_ONLINE, TAG, TAG_LENGTH, TAG_OBJECT_SIZE,
 } from './JournalLayout';
+import { concatBytes } from '@/crypto/encoding';
 
 const COMPACT_ITEM = 4;
 const INITIAL_CAPACITY = 64 * 1024;
@@ -148,13 +149,7 @@ export class JournalImage {
       this.store.slice(HEADER.seqnumId, HEADER.arenaSize - HEADER.seqnumId),
       this.store.slice(HEADER.dataHashTableOffset, HEADER.tailObjectOffset - HEADER.dataHashTableOffset),
     ];
-    const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-    let at = 0;
-    for (const part of parts) {
-      out.set(part, at);
-      at += part.length;
-    }
-    return out;
+    return concatBytes(parts);
   }
 
   private ensure(length: number): void {

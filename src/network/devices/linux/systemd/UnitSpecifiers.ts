@@ -1,36 +1,80 @@
+import { unitNameUnescape } from './UnitName';
+
+const POSSIBLE_SPECIFIERS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ%';
+
 export interface SpecifierHost {
-  hostName(): string;
-  kernelRelease(): string;
+  hostname(): string;
   machineId(): string;
   bootId(): string;
+  kernelRelease(): string;
+  architecture(): string;
 }
 
-function unescapeUnitName(text: string): string {
-  return text.replace(/-|\\x([0-9a-f]{2})/g, (whole, hex: string | undefined) => (hex === undefined ? '/' : String.fromCharCode(parseInt(hex, 16))));
+interface UnitNameParts {
+  readonly id: string;
+  readonly withoutSuffix: string;
+  readonly prefix: string;
+  readonly instance: string;
 }
 
-function partsOf(id: string): { prefix: string; instance: string; stem: string } {
-  const stem = id.slice(0, id.lastIndexOf('.'));
-  const at = stem.indexOf('@');
-  return at < 0 ? { stem, prefix: stem, instance: '' } : { stem, prefix: stem.slice(0, at), instance: stem.slice(at + 1) };
+function partsOf(id: string): UnitNameParts {
+  const withoutSuffix = id.slice(0, id.lastIndexOf('.'));
+  const at = withoutSuffix.indexOf('@');
+  return at < 0
+    ? { id, withoutSuffix, prefix: withoutSuffix, instance: '' }
+    : { id, withoutSuffix, prefix: withoutSuffix.slice(0, at), instance: withoutSuffix.slice(at + 1) };
 }
 
-export function unitSpecifiers(id: string, host: SpecifierHost | null): (text: string) => string {
-  const { prefix, instance, stem } = partsOf(id);
-  const lastComponent = prefix.slice(prefix.lastIndexOf('-') + 1);
-  const lookups: Readonly<Record<string, () => string>> = {
-    '%': () => '%',
-    i: () => instance, I: () => unescapeUnitName(instance),
-    j: () => lastComponent, J: () => unescapeUnitName(lastComponent),
-    n: () => id, N: () => stem,
-    p: () => prefix, P: () => unescapeUnitName(prefix),
-    f: () => `/${unescapeUnitName(instance === '' ? prefix : instance).replace(/^\/+/, '')}`,
-    C: () => '/var/cache', E: () => '/etc', L: () => '/var/log', S: () => '/var/lib', t: () => '/run',
-    T: () => '/tmp', V: () => '/var/tmp',
-    h: () => '/root', s: () => '/bin/bash', u: () => 'root', U: () => '0', g: () => 'root', G: () => '0',
-    H: () => host?.hostName() ?? '', l: () => (host?.hostName() ?? '').split('.')[0],
-    v: () => host?.kernelRelease() ?? '', m: () => host?.machineId() ?? '', b: () => host?.bootId() ?? '',
-    a: () => 'x86-64', o: () => 'ubuntu', w: () => '22.04',
-  };
-  return (text) => text.replace(/%([A-Za-z0-9%])/g, (whole, letter: string) => lookups[letter]?.() ?? whole);
+const lastComponent = (prefix: string): string => prefix.slice(prefix.lastIndexOf('-') + 1);
+
+function lookup(specifier: string, unit: UnitNameParts, host: SpecifierHost): string | null {
+  switch (specifier) {
+    case 'i': return unit.instance;
+    case 'I': return unitNameUnescape(unit.instance);
+    case 'j': return lastComponent(unit.prefix);
+    case 'J': return unitNameUnescape(lastComponent(unit.prefix));
+    case 'n': return unit.id;
+    case 'N': return unit.withoutSuffix;
+    case 'p': return unit.prefix;
+    case 'P': return unitNameUnescape(unit.prefix);
+    case 'f': return `/${unitNameUnescape(unit.instance === '' ? unit.prefix : unit.instance)}`;
+    case 'C': return '/var/cache';
+    case 'E': return '/etc';
+    case 'L': return '/var/log';
+    case 'S': return '/var/lib';
+    case 't': return '/run';
+    case 'T': return '/tmp';
+    case 'V': return '/var/tmp';
+    case 'h': return '/root';
+    case 's': return '/bin/bash';
+    case 'u': case 'g': return 'root';
+    case 'U': case 'G': return '0';
+    case 'H': return host.hostname();
+    case 'l': return host.hostname().split('.')[0];
+    case 'm': return host.machineId();
+    case 'b': return host.bootId();
+    case 'v': return host.kernelRelease();
+    case 'a': return host.architecture();
+    default: return null;
+  }
+}
+
+export function expandSpecifiers(text: string, unitId: string, host: SpecifierHost): string | null {
+  const unit = partsOf(unitId);
+  let expanded = '';
+  for (let at = 0; at < text.length; at++) {
+    if (text[at] !== '%' || at + 1 === text.length) {
+      expanded += text[at];
+      continue;
+    }
+    const specifier = text[++at];
+    if (specifier === '%') {
+      expanded += '%';
+      continue;
+    }
+    const value = lookup(specifier, unit, host);
+    if (value === null && POSSIBLE_SPECIFIERS.includes(specifier)) return null;
+    expanded += value ?? `%${specifier}`;
+  }
+  return expanded;
 }

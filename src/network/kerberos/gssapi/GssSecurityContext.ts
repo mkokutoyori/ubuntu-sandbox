@@ -3,6 +3,7 @@ import {
   AES256_PROFILE, KerberosIntegrityError, checksum, decryptWithConfounder, encrypt,
 } from '../enctype/aesCtsHmacSha1';
 import { TOKEN_ID_MIC, TOKEN_ID_WRAP } from './GssToken';
+import { concatBytes } from '@/crypto/encoding';
 
 export const KG_USAGE_ACCEPTOR_SEAL = 22;
 export const KG_USAGE_ACCEPTOR_SIGN = 23;
@@ -50,16 +51,6 @@ function rotateLeft(bytes: Uint8Array, amount: number): Uint8Array {
   const out = new Uint8Array(bytes.length);
   out.set(bytes.subarray(shift), 0);
   out.set(bytes.subarray(0, shift), bytes.length - shift);
-  return out;
-}
-
-function concatenated(parts: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
-  let offset = 0;
-  for (const part of parts) {
-    out.set(part, offset);
-    offset += part.length;
-  }
   return out;
 }
 
@@ -131,13 +122,13 @@ export class GssSecurityContext {
     header[3] = WRAP_FILLER;
     header.set(sequenceBytes(this.nextSequence()), 8);
     if (sealed) {
-      const ciphertext = encrypt(AES256_PROFILE, this.options.key, this.ownSealUsage, concatenated([data, header]), this.random);
-      return concatenated([header, ciphertext]);
+      const ciphertext = encrypt(AES256_PROFILE, this.options.key, this.ownSealUsage, concatBytes([data, header]), this.random);
+      return concatBytes([header, ciphertext]);
     }
-    const mic = checksum(AES256_PROFILE, this.options.key, this.ownSealUsage, concatenated([data, header]));
+    const mic = checksum(AES256_PROFILE, this.options.key, this.ownSealUsage, concatBytes([data, header]));
     header[4] = mic.length >> 8;
     header[5] = mic.length & 0xff;
-    return concatenated([header, data, mic]);
+    return concatBytes([header, data, mic]);
   }
 
   unwrap(token: Uint8Array): UnwrappedMessage {
@@ -167,7 +158,7 @@ export class GssSecurityContext {
     const body = rotateLeft(token.subarray(HEADER_BYTES), rotation);
     const data = body.slice(0, body.length - extraCount);
     const mic = body.slice(body.length - extraCount);
-    const expected = checksum(AES256_PROFILE, this.options.key, this.peerSealUsage, concatenated([data, zeroed]));
+    const expected = checksum(AES256_PROFILE, this.options.key, this.peerSealUsage, concatBytes([data, zeroed]));
     if (mic.length !== CHECKSUM_BYTES || !expected.every((byte, index) => byte === mic[index])) {
       throw new GssTokenError('bad-mic', 'the checksum of the wrap token is wrong');
     }
@@ -182,13 +173,13 @@ export class GssSecurityContext {
     header[2] = this.ownFlags(false);
     header.fill(WRAP_FILLER, 3, 3 + MIC_FILLER_BYTES);
     header.set(sequenceBytes(this.nextSequence()), 8);
-    const mic = checksum(AES256_PROFILE, this.options.key, this.ownSignUsage, concatenated([data, header]));
-    return concatenated([header, mic]);
+    const mic = checksum(AES256_PROFILE, this.options.key, this.ownSignUsage, concatBytes([data, header]));
+    return concatBytes([header, mic]);
   }
 
   verifyMic(data: Uint8Array, token: Uint8Array): void {
     const header = this.parseHeader(token, TOKEN_ID_MIC);
-    const expected = checksum(AES256_PROFILE, this.options.key, this.peerSignUsage, concatenated([data, header]));
+    const expected = checksum(AES256_PROFILE, this.options.key, this.peerSignUsage, concatBytes([data, header]));
     const mic = token.subarray(HEADER_BYTES);
     if (mic.length !== expected.length || !expected.every((byte, index) => byte === mic[index])) {
       throw new GssTokenError('bad-mic', 'the checksum of the MIC token is wrong');

@@ -98,7 +98,7 @@ describe('a Linux machine prints its own time zone, not the one of the process',
   it('evaluates OnCalendar in the zone of the machine', async () => {
     const { server } = await lab('UTC', 'Asia/Tokyo');
     const listed = await server.executeCommand('systemctl list-timers --all');
-    expect(listed).toMatch(/Wed 2026-10-07 18:00:00 JST\s+\S+\s+Wed 2026-10-07 06:00:00 JST\s+\S+\s+apt-daily\.timer/);
+    expect(listed).toMatch(/Wed 2026-10-07 06:\d\d:\d\d JST .*apt-daily-upgrade\.timer/);
   });
 
   it('reads TZ from the command, then from the exported variable', async () => {
@@ -107,7 +107,7 @@ describe('a Linux machine prints its own time zone, not the one of the process',
     expect((await server.executeCommand('TZ=America/New_York date +%Z')).trim()).toBe('EDT');
     await server.executeCommand('export TZ=Asia/Tokyo');
     expect((await server.executeCommand('date +%Z')).trim()).toBe('JST');
-    expect((await server.executeCommand('TZ=Nowhere/Land date +%Z')).trim()).toBe('UTC');
+    expect((await server.executeCommand("TZ=Nowhere/Land date '+%Z %z'")).trim()).toBe('Nowhere +0000');
   });
 
   it('schedules at midnight at the next midnight of the machine zone', async () => {

@@ -203,8 +203,13 @@ export function psVersionTable(release = CLIENT_RELEASE): Record<string, PSValue
   } as Record<string, PSValue>);
 }
 
+export function seedProfilePaths(env: PSEnvironment, userProfile: string): void {
+  env.set('HOME', userProfile);
+  env.set('PROFILE', `${userProfile}\\Documents\\PowerShell\\Microsoft.PowerShell_profile.ps1`);
+}
+
 /** Seeds the global scope with PowerShell built-in automatic variables. */
-export function seedBuiltins(env: PSEnvironment): void {
+export function seedBuiltins(env: PSEnvironment, userProfile = 'C:\\Users\\User'): void {
   env.set('true',  true);
   env.set('false', false);
   env.set('null',  null);
@@ -241,9 +246,8 @@ export function seedBuiltins(env: PSEnvironment): void {
   env.set('ProgressPreference',    'Continue');
 
   // Automatic path variables (generic defaults; host overrides via envVarHook)
-  env.set('HOME',    'C:\\Users\\User');
+  seedProfilePaths(env, userProfile);
   env.set('PSHOME',  POWERSHELL_HOME);
-  env.set('PROFILE', 'C:\\Users\\User\\Documents\\PowerShell\\Microsoft.PowerShell_profile.ps1');
 
   // Process / context automatic variables
   env.set('PID', POWERSHELL_PROCESS_ID as PSValue);

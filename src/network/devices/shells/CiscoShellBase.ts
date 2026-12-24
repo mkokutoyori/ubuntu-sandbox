@@ -7690,7 +7690,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
    */
   protected socleSuggestions(
     input: string, trigger: CompletionTrigger, device?: TDevice,
-  ): Array<{ keyword: string; description: string }> {
+  ): Array<{ keyword: string; description: string; isArgument?: boolean }> {
     const table = this.socleTable();
     if (!table) return [];
 
@@ -7732,7 +7732,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
           vus.add(cle);
           return true;
         })
-        .map(({ keyword, description }) => ({ keyword, description }));
+        .map(({ keyword, description, isArgument }) => ({ keyword, description, isArgument }));
     } finally {
       this.deviceRef = precedent;
     }

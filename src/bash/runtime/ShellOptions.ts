@@ -58,8 +58,8 @@ function names(value: string | undefined): string[] {
 }
 
 export function initializeShellOptions(env: Environment, interactive: boolean): void {
-  if (env.get('SHELLOPTS') === undefined) env.set('SHELLOPTS', DEFAULT_SET_OPTIONS.join(':'));
-  if (env.get('BASHOPTS') === undefined) env.set('BASHOPTS', defaultShellOptionNames(interactive).join(':'));
+  if (env.get('SHELLOPTS') === undefined) env.maintain('SHELLOPTS', DEFAULT_SET_OPTIONS.join(':'));
+  if (env.get('BASHOPTS') === undefined) env.maintain('BASHOPTS', defaultShellOptionNames(interactive).join(':'));
 }
 
 export function defaultShellOptionNames(interactive: boolean): string[] {
@@ -87,7 +87,7 @@ export function setShellOption(env: Environment, variable: 'SHELLOPTS' | 'BASHOP
   const enabled = new Set(names(env.get(variable)));
   if (enable) enabled.add(name);
   else enabled.delete(name);
-  env.set(variable, [...enabled].sort().join(':'));
+  env.maintain(variable, [...enabled].sort().join(':'));
 }
 
 export type CommandSource = 'command' | 'stdin' | 'file';

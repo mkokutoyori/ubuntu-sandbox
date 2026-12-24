@@ -1,6 +1,6 @@
 import type { CryptoFile, CryptoProvider } from '../crypto/CryptoProvider';
 import type { FileHandle, RsyslogFiles } from './Host';
-import { bytesToFileText, fileTextByteLength, fileTextToBytes } from '@/crypto/encoding';
+import { bytesToFileText, fileTextByteLength, fileTextToBytes, concatBytes } from '@/crypto/encoding';
 import { ObjectStreamError, ObjectWriter, readRecord, readRecords, type ObjectRecord, type PropertyValue } from './ObjectStream';
 import { deserializeMessage, serializeMessage, type MessageCodecContext } from './MessageCodec';
 import type { RsyslogMessage } from '../Message';
@@ -288,12 +288,7 @@ export class DiskQueueStore implements QueueStore {
       physical += toRead;
     }
     file.close(0);
-    const plain = new Uint8Array(physical);
-    let at = 0;
-    for (const piece of pieces) {
-      plain.set(piece, at);
-      at += piece.length;
-    }
+    const plain = concatBytes(pieces);
     const content = new TextDecoder('utf-8').decode(plain);
     const bytesBefore = new Uint32Array(content.length + 1);
     for (let index = 0; index < content.length; index++) {

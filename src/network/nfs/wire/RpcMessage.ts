@@ -1,4 +1,5 @@
 import { XdrReader, XdrWriter, XdrError } from './Xdr';
+import { concatBytes } from '@/crypto/encoding';
 
 export const RPC_VERSION = 2;
 
@@ -266,12 +267,6 @@ export function readRecord(stream: Uint8Array): { message: Uint8Array; consumed:
     offset += 4 + size;
     if (last) break;
   }
-  const total = fragments.reduce((sum, f) => sum + f.length, 0);
-  const message = new Uint8Array(total);
-  let at = 0;
-  for (const fragment of fragments) {
-    message.set(fragment, at);
-    at += fragment.length;
-  }
+  const message = concatBytes(fragments);
   return { message, consumed: offset };
 }

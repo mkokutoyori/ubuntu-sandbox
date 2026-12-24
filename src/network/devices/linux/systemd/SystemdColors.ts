@@ -3,8 +3,6 @@ const LOG_WARNING = 4;
 const LOG_NOTICE = 5;
 const LOG_DEBUG = 7;
 
-const UNDERLINE = '\x1b[0;4m';
-
 const SEQUENCES = {
   normal: '\x1b[0m',
   highlight: '\x1b[0;1;39m',
@@ -13,21 +11,28 @@ const SEQUENCES = {
   highlightYellow: '\x1b[0;1;38;5;185m',
   highlightBlue: '\x1b[0;1;34m',
   grey: '\x1b[0;38;5;245m',
+  highlightMagenta: '\x1b[0;1;35m',
   green: '\x1b[0;32m',
+  underline: '\x1b[0;4m',
 } as const;
 
 export type SystemdPalette = Readonly<Record<keyof typeof SEQUENCES, string>>;
 
 const COLORLESS: SystemdPalette = {
-  normal: '', highlight: '', highlightRed: '', highlightGreen: '', highlightYellow: '', highlightBlue: '', grey: '', green: '',
+  normal: '', highlight: '', highlightRed: '', highlightGreen: '', highlightYellow: '', highlightBlue: '', highlightMagenta: '', grey: '', green: '', underline: '',
 };
 
 export function systemdPalette(enabled: boolean): SystemdPalette {
   return enabled ? SEQUENCES : COLORLESS;
 }
 
+export function painted(text: string, style: keyof SystemdPalette, color: boolean): string {
+  const palette = systemdPalette(color);
+  return `${palette[style]}${text}${palette.normal}`;
+}
+
 export function underlined(sequence: string): string {
-  return sequence === '' ? '' : `${sequence}${UNDERLINE}`;
+  return sequence === '' ? '' : `${sequence}${SEQUENCES.underline}`;
 }
 
 export function systemdColorsEnabled(stdoutIsTerminal: boolean, environment: Readonly<Record<string, string>>): boolean {

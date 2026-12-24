@@ -1,7 +1,7 @@
 import { PkiKeyPair } from '../PkiKeyPair';
 import type { CertificateRequest, RequestAttribute } from '../pem';
 import {
-  der, children, concatBytes, contextTag, expectTag, oidValue, parseDer, bitStringBytes, integerValue, stringValue, TAG,
+  der, children, contextTag, expectTag, oidValue, parseDer, bitStringBytes, integerValue, stringValue, TAG,
 } from './Asn1';
 import { encodeName, decodeName } from './DistinguishedName';
 import {
@@ -9,6 +9,7 @@ import {
   algorithmIdentifier, algorithmFrom, signatureToDer, signatureFromDer,
   extensionNodes, type ExtensionNode,
 } from './X509Der';
+import { concatBytes } from '@/crypto/encoding';
 
 type RequestFields = Pick<CertificateRequest, 'subject' | 'publicKey' | 'extensions' | 'attributes'>;
 

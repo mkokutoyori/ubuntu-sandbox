@@ -51,12 +51,12 @@ const EXEC_DIRECTORIES: Readonly<Record<string, { readonly root: string; readonl
   ConfigurationDirectory: { root: '/etc', mode: 'ConfigurationDirectoryMode', variable: 'CONFIGURATION_DIRECTORY' },
 };
 
-const namesOf = (u: LinuxService, setting: string): readonly string[] => (u.settings[setting] ?? [])
+const namesOf = (u: LinuxService, setting: string): readonly string[] => (u.settings?.directives[setting] ?? [])
   .flatMap((value) => value.split(/\s+/)).filter((word) => word !== '').map((word) => word.split(':')[0]);
 
 export function ownedDirectoriesOf(u: LinuxService): readonly OwnedDirectory[] {
   return Object.entries(EXEC_DIRECTORIES).flatMap(([setting, { root, mode }]) => {
-    const written = u.settings[mode];
+    const written = u.settings?.directives[mode];
     const permissions = written === undefined ? 0o755 : parseInt(written[written.length - 1], 8);
     return namesOf(u, setting).map((name) => ({ path: `${root}/${name}`, permissions }));
   });

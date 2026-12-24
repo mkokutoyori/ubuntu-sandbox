@@ -9,6 +9,7 @@
 
 import { md5 } from '../hash';
 import { utf8ToBytes } from '../encoding';
+import { concatBytes } from '@/crypto/encoding';
 
 export const MD5_CRYPT_MAGIC = '$1$';
 export const APR1_MAGIC = '$apr1$';
@@ -26,7 +27,7 @@ export function md5Crypt(password: string, salt: string, magic: string = MD5_CRY
   const saltBytes = utf8ToBytes(saltStr);
 
   // Step 1: "alternate" digest of password+salt+password.
-  const alt = md5(concat(pw, saltBytes, pw));
+  const alt = md5(concatBytes([pw, saltBytes, pw]));
 
   // Step 2: primary digest of password + magic + salt + folded alt + length bits.
   const primary: number[] = [...pw, ...utf8ToBytes(magic), ...saltBytes];
@@ -51,14 +52,6 @@ export function md5Crypt(password: string, salt: string, magic: string = MD5_CRY
 
   return `${magic}${saltStr}$${encode(digest)}`;
 }
-
-const concat = (...parts: Uint8Array[]): Uint8Array => {
-  const total = parts.reduce((n, p) => n + p.length, 0);
-  const out = new Uint8Array(total);
-  let off = 0;
-  for (const p of parts) { out.set(p, off); off += p.length; }
-  return out;
-};
 
 const push = (acc: number[], bytes: Uint8Array): void => {
   for (let i = 0; i < bytes.length; i++) acc.push(bytes[i]);
