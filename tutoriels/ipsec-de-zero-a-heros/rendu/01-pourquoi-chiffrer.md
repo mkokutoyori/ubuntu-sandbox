@@ -270,8 +270,8 @@ Un indice : en FTP, déposer un fichier se dit `STOR` (*store*), et le retirer s
 ```console
 root@ecoute:~# tcpdump -n -r lundi.pcap 'tcp port 21' | grep -E 'STOR|RETR'
 reading from file lundi.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-07:31:20.000265 IP 203.0.113.6.34454 > 203.0.113.22.21: Flags [P.], seq 52:71, ack 203, win 511, options [nop,nop,TS val 80000 ecr 80000], length 19: FTP: STOR commande.txt
-07:31:40.000464 IP 203.0.113.6.52332 > 203.0.113.22.21: Flags [P.], seq 87:122, ack 212, win 511, options [nop,nop,TS val 100000 ecr 100000], length 35: FTP: RETR recette-farine-de-treval.txt
+07:31:20.000265 IP 203.0.113.6.41406 > 203.0.113.22.21: Flags [P.], seq 52:71, ack 203, win 511, options [nop,nop,TS val 80000 ecr 80000], length 19: FTP: STOR commande.txt
+07:31:40.000464 IP 203.0.113.6.33048 > 203.0.113.22.21: Flags [P.], seq 87:122, ack 212, win 511, options [nop,nop,TS val 100000 ecr 100000], length 35: FTP: RETR recette-farine-de-treval.txt
 ```
 
 **1.** Un dépôt, `commande.txt`, et un retrait, `recette-farine-de-treval.txt`. L'espion connaît même le nom des fichiers. (Un conseil au passage : ne donnez jamais à un fichier secret un nom qui crie « je suis le fichier secret ».)

@@ -190,6 +190,11 @@ const TUNNEL_LIFE: readonly TutorialStep[] = [
   powershell('ch10-ping-2', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
   stopAndRead('ch10-lecture', 'tcpdump -n -r vie.pcap | tail -n 11', [/oakley-quick\[E\]$/m, /seq=0x1\)/]),
   ios('ch10-duree-retour', 'R-KERMARIC', 'configure terminal\ncrypto map MOULINS 10 ipsec-isakmp\nno set security-association lifetime seconds\nend\nclear crypto session', [IOS_CONFIGURED], REFUSED),
+  ios('ch10-volume-vue', 'R-KERMARIC', 'show crypto map | include Peer|lifetime', [/4608000 kilobytes\/3600 seconds/]),
+  ios('ch10-volume', 'R-KERMARIC', 'configure terminal\ncrypto map MOULINS 10 ipsec-isakmp\nset security-association lifetime kilobytes 2560\nend\nclear crypto session', [IOS_CONFIGURED], REFUSED),
+  powershell('ch10-volume-ping', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)], { advanceMs: 1_000 }),
+  ios('ch10-volume-sa', 'R-KERMARIC', `show crypto ipsec sa peer ${ancelin.public} | include remaining`, [/\(k\/sec\): \(2559\/3599\)/], { advanceMs: 1_000 }),
+  ios('ch10-volume-retour', 'R-KERMARIC', 'configure terminal\ncrypto map MOULINS 10 ipsec-isakmp\nno set security-association lifetime kilobytes\nend\nclear crypto session', [IOS_CONFIGURED], REFUSED),
 
   powershell('ch10-amnesie-avant', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
   vrp('ch10-amnesie-coupure', 'R-ANCELIN', 'display clock', [/./], { powerSwitch: { device: 'R-ANCELIN', to: 'off' } }),
@@ -209,12 +214,29 @@ const TUNNEL_LIFE: readonly TutorialStep[] = [
   powershell('ch10-dpd-guerison', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)], { advanceMs: 60_000 }),
   stopAndRead('ch10-dpd-lecture', 'tcpdump -n -r mort.pcap | tail -n +11', [/ inf\[E\]$/m, /ident$/m]),
 
+  fortios('ch10-demande-reglage', 'FGT-TREVAL', 'show full-configuration vpn ipsec phase1-interface VPN-KERMARIC | grep dpd', [/set dpd on-demand/, /set dpd-retryinterval 15/, /set dpd-retrycount 3/]),
+  powershell('ch10-demande-avant', 'PC-DIRECTION', `ping -n 1 ${kermaric.desk}`, [REPLIES(1)]),
+  listen('ch10-demande-ecoute', 'demande.pcap', `udp port 500 and host ${treval.public}`),
+  ios('ch10-demande-panne', 'R-KERMARIC', 'show clock', [/./], { powerSwitch: { device: 'R-KERMARIC', to: 'off' }, advanceMs: 60_000 }),
+  linux('ch10-demande-silence', 'ECOUTE', 'tcpdump -n -r demande.pcap', [/^reading from file demande\.pcap/m], { forbids: [/isakmp/] }),
+  fortios('ch10-demande-croyance', 'FGT-TREVAL', 'get vpn ipsec tunnel summary | grep KERMARIC', [/selectors\(total,up\): 1\/1/]),
+  powershell('ch10-demande-ping', 'PC-DIRECTION', `ping -n 3 ${kermaric.desk}`, [NO_REPLY(3)]),
+  { ...stopAndRead('ch10-demande-lecture', 'tcpdump -n -r demande.pcap', [/(?:inf2\[I\]\n[\s\S]*){3}/], [/inf2\[R\]/]), advanceMs: 60_000 },
+  fortios('ch10-demande-verdict', 'FGT-TREVAL', 'get vpn ipsec tunnel summary | grep KERMARIC', [/selectors\(total,up\): 1\/0/]),
+  fortios('ch10-journal-fgt', 'FGT-TREVAL', 'execute log filter category event\nexecute log filter field subtype vpn\nexecute log filter field action dpd\nexecute log display', [/^1 logs found\.$/m, /logdesc="IPsec DPD failed"/, /status="dpd_failure"/], FORTIOS_REFUSED),
+  fortios('ch10-journal-bilan', 'FGT-TREVAL', 'execute log filter reset\nexecute log filter category event\nexecute log filter field subtype vpn\nexecute log filter field action tunnel-down\nexecute log filter start-line 10\nexecute log display\nexecute log filter reset', [/action="tunnel-down"/, /duration=\d+ sentbyte=\d+ rcvdbyte=\d+/], FORTIOS_REFUSED),
+  ios('ch10-demande-retour', 'R-KERMARIC', 'enable\nshow crypto ikev2 sa', [/There are no IKEv2 SAs/], { powerSwitch: { device: 'R-KERMARIC', to: 'on' }, advanceMs: 60_000 }),
+  powershell('ch10-demande-guerison', 'PC-DIRECTION', `ping -n 2 ${kermaric.desk}`, [REPLIES(2)]),
+
+  ios('ch10-session-journal', 'R-KERMARIC', 'configure terminal\ncrypto logging session\nend\nclear crypto session', [IOS_CONFIGURED], REFUSED),
   listen('ch10-adieu-ecoute', 'adieu.pcap', `udp port 500 and host ${treval.public}`),
   powershell('ch10-adieu-ping', 'PC-DIRECTION', `ping -n 1 ${kermaric.desk}`, [REPLIES(1)], { advanceMs: 1_000 }),
-  ios('ch10-adieu', 'R-KERMARIC', 'clear crypto ikev2 sa', SILENT, { advanceMs: 1_000 }),
+  ios('ch10-adieu', 'R-KERMARIC', 'clear crypto ikev2 sa', [/Crypto tunnel is DOWN\. +Peer 203\.0\.113\.2:500/], { advanceMs: 1_000 }),
   stopAndRead('ch10-adieu-lecture', 'tcpdump -n -r adieu.pcap', [/inf2/]),
   fortios('ch10-adieu-fgt', 'FGT-TREVAL', 'get vpn ipsec tunnel summary', [/selectors\(total,up\)/]),
   powershell('ch10-adieu-reprise', 'PC-DIRECTION', `ping -n 1 ${kermaric.desk}`, [REPLIES(1)]),
+  ios('ch10-session-lecture', 'R-KERMARIC', 'show logging | include SESSION_STATUS', [/Crypto tunnel is UP +\. +Peer 203\.0\.113\.2:500/, /Crypto tunnel is DOWN\. +Peer 203\.0\.113\.2:500/]),
+  ios('ch10-session-retour', 'R-KERMARIC', 'configure terminal\nno crypto logging session\nend', [IOS_CONFIGURED], REFUSED),
 ];
 
 const THREE_BRANDS: readonly TutorialStep[] = [
