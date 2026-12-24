@@ -1,6 +1,6 @@
 ## TP : Gaspard fait le ménage
 
-Trois moulins, trois marques, trois tunnels. Vous avez de quoi être fier. Avant d'aller chercher Yannick à l'hôtel, un TP pour vérifier que tout cela tient dans vos mains, et pas seulement dans ce livre.
+Quatre moulins, quatre passerelles de quatre familles, quatre tunnels. Vous avez de quoi être fier. Avant d'aller chercher Yannick à l'hôtel, un TP pour vérifier que tout cela tient dans vos mains, et pas seulement dans ce livre.
 
 ### Première mission : ouvrir le silo
 
@@ -47,7 +47,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended SORTIE-INTERNET
 R-KERMARIC(config-ext-nacl)#no deny ip 10.20.0.0 0.0.0.255 10.30.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 09:16:24.813: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 10:22:37.919: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
@@ -70,7 +70,7 @@ Ping statistics for 10.30.0.10:
     Packets: Sent = 2, Received = 0, Lost = 2 (100% loss),
 ```
 
-**Votre mission :** deux pannes, deux causes différentes. Pour chacune, notez **avant de réparer** : le symptôme, la commande qui désigne le coupable, la cause. Puis réparez, et terminez par une ronde : chaque moulin doit joindre les deux autres, silo compris.
+**Votre mission :** deux pannes, deux causes différentes. Pour chacune, notez **avant de réparer** : le symptôme, la commande qui désigne le coupable, la cause. Puis réparez, et terminez par une ronde : Tréval, Kermaric et Ancelin doivent se joindre deux à deux, silo compris.
 
 ::: info
 **Indice 1.** Pour Ancelin – Tréval : lisez les compteurs des **deux** côtés, et cherchez celui qui n'avance pas.
@@ -90,7 +90,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended KERMARIC-TREVAL
 R-KERMARIC(config-ext-nacl)#permit ip 10.21.0.0 0.0.0.255 10.10.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 09:14:44.713: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 10:20:57.869: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -163,6 +163,7 @@ Approximate round trip times in milli-seconds:
 ```fortios
 FGT-TREVAL # get vpn ipsec tunnel summary
 'VPN-KERMARIC' 203.0.113.10:0  selectors(total,up): 2/2  rx(pkt,err): 62/0  tx(pkt,err): 69/0
+'VPN-BREZAC' 203.0.113.18:0  selectors(total,up): 1/1  rx(pkt,err): 16/0  tx(pkt,err): 15/0
 'VPN-ANCELIN' 203.0.113.14:0  selectors(total,up): 1/1  rx(pkt,err): 18/0  tx(pkt,err): 14/0
 ```
 
@@ -205,6 +206,7 @@ La phase 1 est là, la phase 2 aussi. Ancelin **envoie** : `Outpacket` a monté.
 ```fortios
 FGT-TREVAL # get vpn ipsec tunnel summary
 'VPN-KERMARIC' 203.0.113.10:0  selectors(total,up): 2/0  rx(pkt,err): 62/0  tx(pkt,err): 69/0
+'VPN-BREZAC' 203.0.113.18:0  selectors(total,up): 1/1  rx(pkt,err): 16/0  tx(pkt,err): 15/0
 'VPN-ANCELIN' 203.0.113.14:0  selectors(total,up): 1/1  rx(pkt,err): 21/0  tx(pkt,err): 14/0
 FGT-TREVAL # get router info routing-table static
 Routing table for VRF=0
@@ -213,10 +215,12 @@ S*      0.0.0.0/0 [10/0] via 203.0.113.1, wan1, [1/0]
 
 S       10.20.0.0/24 [10/0] is directly connected, VPN-KERMARIC
 
+S       10.40.0.0/24 [10/0] is directly connected, VPN-BREZAC
+
 S       10.21.0.0/24 [10/0] is directly connected, VPN-KERMARIC
 ```
 
-`rx` a monté, `tx` non : Tréval **reçoit** et ne répond pas. Et la table de routage le confirme par une absence : `10.20`, `10.21`… et pas de `10.30`. La route numéro 11 a disparu. Les réponses vers Ancelin suivaient donc la route par défaut, vers Internet, où personne ne les attendait.
+`rx` a monté, `tx` non : Tréval **reçoit** et ne répond pas. Et la table de routage le confirme par une absence : `10.20`, `10.21`, `10.40`… et pas de `10.30`. La route numéro 11 a disparu. Les réponses vers Ancelin suivaient donc la route par défaut, vers Internet, où personne ne les attendait.
 
 - **Symptôme** : tunnel monté, trafic à sens unique.
 - **Commande** : `get router info routing-table static`.
@@ -263,7 +267,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended SORTIE-INTERNET
 R-KERMARIC(config-ext-nacl)#15 deny ip 10.20.0.0 0.0.0.255 10.30.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 09:19:10.813: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 10:25:23.920: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear ip nat translation *
 R-KERMARIC#write memory
 Building configuration...

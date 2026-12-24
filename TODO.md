@@ -3375,23 +3375,6 @@ lignes d'etat ; une capture sur le WAN voit 2 datagrammes IKE.
 reels (3 messages agressifs, transactions XAuth/mode-config, mode
 rapide), ce qui touche les routeurs et le pare-feu qui le partagent.
 
-### [strongswan] une CHILD_SA ne porte qu'une paire de selecteurs de trafic
-Mesure : `leftsubnet=10.1.0.0/24,10.8.0.0/24` en IKEv2 n'installe que la
-premiere paire, ou strongSwan 5.9.5 met la liste entiere dans TSi / TSr et
-une politique par paire (`child_create.c`, `child_sa.c`). Pas ferme : un
-`SATrafficSelector` du moteur partage est une seule paire, lue par IOS, VRP,
-FortiOS et Windows ; en faire une liste est un chantier du moteur. En IKEv1
-la premiere paire seule est aussi ce que fait strongSwan. Contournement
-juste sur les deux : une `conn` par paire, elles partagent l'IKE_SA.
-
-### [strongswan] les deux sens d'une CHILD_SA portent la meme cle
-Mesure : les deux etats de `ip xfrm state` montrent la meme cle `enc` et la
-meme cle `auth-trunc`, ou le KEYMAT de la RFC 7296 2.17 en donne quatre
-distinctes. Un second `ipsec up` de la meme `conn` remplace aussi la
-CHILD_SA, ou strongSwan en ajoute une seconde de memes selecteurs. Pas
-ferme : `deriveCryptoKeys` et `installIpsecSALocal` appartiennent a la
-negociation du moteur partage, que toutes les plateformes lisent.
-
 ### [xfrm] ce que le noyau Linux du simulateur refuse encore
 `ip xfrm` et le chemin de donnees sont ceux d'IPv4 et d'ESP. IPv6 repond
 « Address family not supported by protocol », `proto ah` et `proto comp`

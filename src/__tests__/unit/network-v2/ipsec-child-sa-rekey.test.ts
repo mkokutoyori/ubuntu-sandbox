@@ -120,7 +120,9 @@ function expectPaired(r1: CiscoRouter, r2: CiscoRouter): void {
   const left = childSa(r1, '10.0.12.2');
   const right = childSa(r2, '10.0.12.1');
   expect([left.spiIn, left.spiOut]).toEqual([right.spiOut, right.spiIn]);
-  expect(left.cryptoKeys.espEncKey).toBe(right.cryptoKeys.espEncKey);
+  expect(left.cryptoKeys).toEqual(right.inboundKeys);
+  expect(left.inboundKeys).toEqual(right.cryptoKeys);
+  expect(left.cryptoKeys.espEncKey).not.toBe(left.inboundKeys.espEncKey);
 }
 
 describe('renewing the IKE SA', () => {
