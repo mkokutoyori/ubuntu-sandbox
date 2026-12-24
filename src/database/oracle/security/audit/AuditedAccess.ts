@@ -1,5 +1,6 @@
+import { collectSelectColumnUsage } from '../SelectColumnUsage';
 import type {
-  ExplainPlanStatement, GrantStatement, InsertStatement, MergeStatement, RevokeStatement, SelectStatement, Statement, TableRef,
+  ExplainPlanStatement, GrantStatement, IdentifierExpr, InsertStatement, MergeStatement, RevokeStatement, SelectItem, SelectStatement, Statement, TableRef,
 } from '../../../engine/parser/ASTNode';
 import { ALL_OBJECT_PRIVILEGES, isAllObjectPrivileges, type GrantableObjectKind } from '../objectPrivilegeKinds';
 import { OBJECT_PRIVILEGE_FLAGS, TABLE_PRIVILEGE_NAMES } from '../tablePrivileges';
@@ -21,6 +22,7 @@ export type RelationName = Pick<TableRef, 'schema' | 'name'>;
 export interface RelationResolver {
   resolve(relation: RelationName): AuditedObject;
   viewQuery(object: AuditedObject): object | undefined;
+  viewColumns(object: AuditedObject): readonly string[] | undefined;
 }
 
 interface FoundRelation {
@@ -47,13 +49,34 @@ function relationsIn(node: unknown, found: FoundRelation[], within?: SelectState
 
 const DEEPEST_VIEW = 16;
 
-function reads(node: unknown, resolver: RelationResolver, depth = 0): AuditedAccess[] {
+function namesUsedIn(block: SelectStatement | undefined): ReadonlySet<string> | null {
+  if (block === undefined) return null;
+  const usage = collectSelectColumnUsage(block);
+  return usage.stars.size > 0 ? null : new Set([...usage.unqualified, ...[...usage.qualified.values()].flatMap(names => [...names])]);
+}
+
+function withoutUnusedColumns(query: object, wanted: ReadonlySet<string> | null, viewColumns: readonly string[] | undefined): object {
+  const block = query as SelectStatement;
+  if (wanted === null || block.type !== 'SelectStatement' || block.distinct || block.setOp !== undefined) return query;
+  if (block.columns.some(({ expr }) => expr.type === 'Star')) {
+    const columns = [...wanted].map((name): SelectItem => ({ type: 'SelectItem', position: block.position, expr: { type: 'Identifier', name } as IdentifierExpr }));
+    return { ...block, columns };
+  }
+  const exposed = (item: SelectItem, at: number): string | undefined => viewColumns?.[at] ?? item.alias ?? (item.expr as Partial<IdentifierExpr>).name;
+  return { ...block, columns: block.columns.filter((item, at) => {
+    const name = exposed(item, at);
+    return name === undefined || wanted.has(name.toUpperCase());
+  }) };
+}
+
+function reads(node: unknown, resolver: RelationResolver, depth = 0, narrowed?: SelectStatement): AuditedAccess[] {
   const relations: FoundRelation[] = [];
   relationsIn(node, relations);
-  return relations.flatMap(({ relation, within }) => {
+  return relations.flatMap(({ relation, within: block }) => {
+    const within = block === node && narrowed !== undefined ? narrowed : block;
     const object = resolver.resolve(relation);
     const query = depth < DEEPEST_VIEW ? resolver.viewQuery(object) : undefined;
-    return [...(query === undefined ? [] : reads(query, resolver, depth + 1)), { action: 'SELECT', auditedAs: 'SELECT', object, within }];
+    return [...(query === undefined ? [] : reads(query, resolver, depth + 1, withoutUnusedColumns(query, namesUsedIn(within), resolver.viewColumns(object)) as SelectStatement)), { action: 'SELECT', auditedAs: 'SELECT', object, within }];
   });
 }
 
