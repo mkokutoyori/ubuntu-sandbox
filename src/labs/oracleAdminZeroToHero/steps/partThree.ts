@@ -1,3 +1,46 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
+import { oracleStepBuilders } from '@/labs/tutorial/oracleSteps';
+import { HOSTS } from '../plan';
 
-export const PART_THREE_STEPS: readonly TutorialStep[] = [];
+const { sql } = oracleStepBuilders(HOSTS.oracle.device);
+
+const WIDE_PAGE = 'SET LINESIZE 100 PAGESIZE 50';
+const NO_REFUSAL = { forbids: [/ORA-\d|SP2-\d/] };
+const READS_ONLY = { shows: [/SELECT|consistent gets|physical reads/] };
+const plan = (query: string): string => `SET LINESIZE 110 PAGESIZE 50\nEXPLAIN PLAN FOR ${query};\nSELECT * FROM TABLE(DBMS_XPLAN.DISPLAY);`;
+const STATS_PAGE = `${WIDE_PAGE}\nCOLUMN table_name FORMAT a14\nCOLUMN column_name FORMAT a12`;
+const measure = (query: string): string => `SET AUTOTRACE TRACEONLY STATISTICS\n${query}`;
+
+export const PART_THREE_STEPS: readonly TutorialStep[] = [
+
+  sql('ch17-table', "ALTER DATABASE DATAFILE '/u01/app/oracle/oradata/ORCL/hotel01.dbf'\n  AUTOEXTEND ON NEXT 10M MAXSIZE 500M;\nCREATE TABLE hotel.sejours (\n  sejour_id  NUMBER CONSTRAINT sejours_pk PRIMARY KEY,\n  client_id  NUMBER NOT NULL,\n  chambre_id NUMBER NOT NULL,\n  arrivee    DATE NOT NULL,\n  nuits      NUMBER,\n  pays       VARCHAR2(20),\n  remarque   VARCHAR2(80)\n);\nINSERT INTO hotel.sejours\nSELECT LEVEL, MOD(LEVEL * 7919, 5000) + 1, 101 + MOD(LEVEL, 8), DATE '2016-01-01' + MOD(LEVEL, 3600), 1 + MOD(LEVEL, 7),\n       DECODE(MOD(LEVEL, 10), 0, 'Italie', 1, 'Belgique', 'France'), RPAD('x', 60, 'x')\nFROM dual CONNECT BY LEVEL <= 60000;\nCOMMIT;\nEXEC DBMS_STATS.GATHER_TABLE_STATS('HOTEL', 'SEJOURS')", [/^60000 rows created\.$/m, /^PL\/SQL procedure successfully completed\.$/m], NO_REFUSAL),
+  sql('ch17-sans-index', plan('SELECT * FROM hotel.sejours WHERE client_id = 1234'), [/TABLE ACCESS FULL\| SEJOURS/, /1 - filter\("CLIENT_ID"=1234\)/]),
+  sql('ch17-lectures-avant', measure('SELECT * FROM hotel.sejours WHERE client_id = 1234;'), [/consistent gets/], READS_ONLY),
+  sql('ch17-index', 'CREATE INDEX hotel.sejours_client ON hotel.sejours (client_id);', [/^Index created\.$/m]),
+  sql('ch17-avec-index', plan('SELECT * FROM hotel.sejours WHERE client_id = 1234'), [/TABLE ACCESS BY INDEX ROWID BATCHED\| SEJOURS/, /INDEX RANGE SCAN\s+\| SEJOURS_CLIENT/, /2 - access\("CLIENT_ID"=1234\)/]),
+  sql('ch17-lectures-apres', measure('SELECT * FROM hotel.sejours WHERE client_id = 1234;'), [/consistent gets/], READS_ONLY),
+  sql('ch17-unique', plan('SELECT * FROM hotel.sejours WHERE sejour_id = 42'), [/INDEX UNIQUE SCAN\s+\| SEJOURS_PK/]),
+  sql('ch17-pays', `CREATE INDEX hotel.sejours_pays ON hotel.sejours (pays);\n${plan("SELECT * FROM hotel.sejours WHERE pays = 'France'")}`, [/TABLE ACCESS FULL\| SEJOURS/]),
+  sql('ch17-fonction', `CREATE INDEX hotel.sejours_arrivee ON hotel.sejours (arrivee);\n${plan("SELECT * FROM hotel.sejours WHERE TRUNC(arrivee) = DATE '2020-05-01'")}`, [/TABLE ACCESS FULL\| SEJOURS/, /TRUNC\(INTERNAL_FUNCTION\("ARRIVEE"\)\)/]),
+  sql('ch17-intervalle', plan("SELECT * FROM hotel.sejours\n  WHERE arrivee >= DATE '2020-05-01' AND arrivee < DATE '2020-05-02'"), [/INDEX RANGE SCAN\s+\| SEJOURS_ARRIVEE/]),
+  sql('ch17-compter', plan('SELECT COUNT(*) FROM hotel.sejours WHERE client_id = 1234'), [/SORT AGGREGATE/, /INDEX RANGE SCAN\s*\| SEJOURS_CLIENT/], { forbids: [/TABLE ACCESS/] }),
+  sql('ch17-composite', `CREATE INDEX hotel.sejours_client_date ON hotel.sejours (client_id, arrivee);\n${plan('SELECT arrivee FROM hotel.sejours WHERE client_id = 1234 ORDER BY arrivee')}`, [/INDEX RANGE SCAN\s*\| SEJOURS_CLIENT_DATE/], { forbids: [/SORT ORDER BY/, /TABLE ACCESS/] }),
+  sql('ch17-inventaire', `${WIDE_PAGE}\nCOLUMN index_name FORMAT a20\nCOLUMN uniqueness FORMAT a10\nSELECT index_name, uniqueness, distinct_keys, leaf_blocks, status, visibility\nFROM dba_indexes WHERE owner = 'HOTEL' AND table_name = 'SEJOURS' ORDER BY index_name;`, [/^SEJOURS_CLIENT\s+NONUNIQUE\s+5000/m, /^SEJOURS_PK\s+UNIQUE\s+60000/m]),
+  sql('ch17-invisible', `ALTER INDEX hotel.sejours_client INVISIBLE;\n${plan('SELECT * FROM hotel.sejours WHERE client_id = 1234')}`, [/INDEX RANGE SCAN\s+\| SEJOURS_CLIENT_DATE/]),
+  sql('ch17-menage', 'DROP INDEX hotel.sejours_client;\nDROP INDEX hotel.sejours_pays;', [/^Index dropped\.$/m], NO_REFUSAL),
+  sql('ch17-exo-plan', plan("SELECT * FROM hotel.sejours WHERE chambre_id = 103 AND arrivee = DATE '2024-07-14'"), [/SEJOURS_ARRIVEE|TABLE ACCESS FULL/]),
+  sql('ch17-exo-nom', `CREATE INDEX hotel.clients_nom ON hotel.clients (UPPER(nom));\nBEGIN\n  DBMS_STATS.GATHER_TABLE_STATS('HOTEL', 'CLIENTS');\nEND;\n/\n${WIDE_PAGE}\nCOLUMN index_name FORMAT a16\nCOLUMN index_type FORMAT a24\nCOLUMN column_expression FORMAT a16\nSELECT i.index_name, i.index_type, e.column_expression\nFROM dba_indexes i JOIN dba_ind_expressions e ON e.index_owner = i.owner AND e.index_name = i.index_name\nWHERE i.owner = 'HOTEL' AND i.table_name = 'CLIENTS';`, [/^CLIENTS_NOM\s+FUNCTION-BASED NORMAL\s+UPPER\("NOM"\)$/m]),
+
+  sql('ch18-table', "CREATE TABLE hotel.dossiers (\n  dossier_id NUMBER CONSTRAINT dossiers_pk PRIMARY KEY,\n  client_id  NUMBER NOT NULL,\n  etat       VARCHAR2(10),\n  remarque   VARCHAR2(80)\n);\nINSERT INTO hotel.dossiers\nSELECT LEVEL, MOD(LEVEL * 7919, 5000) + 1, CASE WHEN LEVEL <= 30 THEN 'LITIGE' ELSE 'CLOS' END, RPAD('x', 60, 'x')\nFROM dual CONNECT BY LEVEL <= 60000;\nCOMMIT;\nCREATE INDEX hotel.dossiers_etat ON hotel.dossiers (etat);", [/^60000 rows created\.$/m, /^Index created\.$/m], NO_REFUSAL),
+  sql('ch18-vide', `${STATS_PAGE}\nSELECT table_name, num_rows, blocks, last_analyzed, stale_stats\nFROM dba_tab_statistics WHERE owner = 'HOTEL' AND table_name = 'DOSSIERS';`, [/^DOSSIERS\s*$/m]),
+  sql('ch18-sondage', plan("SELECT * FROM hotel.dossiers WHERE etat = 'LITIGE'"), [/dynamic statistics used: dynamic sampling \(level=2\)/, /INDEX RANGE SCAN\s+\| DOSSIERS_ETAT/]),
+  sql('ch18-collecte', `BEGIN\n  DBMS_STATS.GATHER_TABLE_STATS('HOTEL', 'DOSSIERS', method_opt => 'FOR ALL COLUMNS SIZE 1');\nEND;\n/\n${STATS_PAGE}\nSELECT table_name, num_rows, blocks, stale_stats\nFROM dba_tab_statistics WHERE owner = 'HOTEL' AND table_name = 'DOSSIERS';\nSELECT column_name, num_distinct, num_nulls, histogram, num_buckets\nFROM dba_tab_col_statistics WHERE owner = 'HOTEL' AND table_name = 'DOSSIERS' ORDER BY column_name;`, [/^DOSSIERS\s+60000\s+\d+ NO$/m, /^ETAT\s+2\s+0 NONE\s+1$/m]),
+  sql('ch18-trompe', plan("SELECT * FROM hotel.dossiers WHERE etat = 'LITIGE'"), [/TABLE ACCESS FULL\| DOSSIERS \| 30000/]),
+  sql('ch18-histogramme', `BEGIN\n  DBMS_STATS.GATHER_TABLE_STATS('HOTEL', 'DOSSIERS', method_opt => 'FOR COLUMNS etat SIZE 254');\nEND;\n/\n${STATS_PAGE}\nSELECT column_name, num_distinct, histogram, num_buckets\nFROM dba_tab_col_statistics WHERE owner = 'HOTEL' AND table_name = 'DOSSIERS' AND column_name = 'ETAT';`, [/^ETAT\s+2 FREQUENCY\s+2$/m]),
+  sql('ch18-juste', plan("SELECT * FROM hotel.dossiers WHERE etat = 'LITIGE'"), [/INDEX RANGE SCAN\s+\| DOSSIERS_ETAT/]),
+  sql('ch18-perimees', `INSERT INTO hotel.dossiers\nSELECT 60000 + LEVEL, 1, 'CLOS', 'reprise' FROM dual CONNECT BY LEVEL <= 10000;\nCOMMIT;\nEXEC DBMS_STATS.FLUSH_DATABASE_MONITORING_INFO\n${STATS_PAGE}\nSELECT inserts, updates, deletes FROM dba_tab_modifications\nWHERE table_owner = 'HOTEL' AND table_name = 'DOSSIERS';\nSELECT num_rows, stale_stats FROM dba_tab_statistics\nWHERE owner = 'HOTEL' AND table_name = 'DOSSIERS';`, [/^\s+10000\s+0\s+0$/m, /^\s+60000 YES$/m]),
+  sql('ch18-rafraichir', "EXEC DBMS_STATS.GATHER_TABLE_STATS('HOTEL', 'DOSSIERS')\nSELECT num_rows, stale_stats FROM dba_tab_statistics\nWHERE owner = 'HOTEL' AND table_name = 'DOSSIERS';", [/^\s+70000 NO$/m]),
+  sql('ch18-verrouiller', "EXEC DBMS_STATS.LOCK_TABLE_STATS('HOTEL', 'DOSSIERS')\nEXEC DBMS_STATS.GATHER_TABLE_STATS('HOTEL', 'DOSSIERS')\nEXEC DBMS_STATS.UNLOCK_TABLE_STATS('HOTEL', 'DOSSIERS')", [/ORA-20005: object statistics are locked \(stattype = ALL\)/]),
+  sql('ch18-verite', "SELECT COUNT(*) FROM hotel.dossiers WHERE etat = 'LITIGE';", [/^\s+30$/m]),
+  sql('ch18-exo', `${STATS_PAGE}\nSELECT table_name, num_rows, last_analyzed, stale_stats FROM dba_tab_statistics\nWHERE owner = 'HOTEL' AND (stale_stats = 'YES' OR last_analyzed IS NULL) ORDER BY table_name;\nEXEC DBMS_STATS.GATHER_SCHEMA_STATS('HOTEL', options => 'GATHER AUTO')\nSELECT COUNT(*) AS restantes FROM dba_tab_statistics\nWHERE owner = 'HOTEL' AND (stale_stats = 'YES' OR last_analyzed IS NULL);`, [/^\s+0$/m]),
+];

@@ -12,6 +12,7 @@ import { ROOT_CONTAINER_ID, ROOT_CONTAINER_NAME, type ServiceAttributes } from '
 import type { ApplicationContextDefinition, ApplicationContextType } from '../security/ApplicationContexts';
 
 import type { AwrContents } from '../awr/AwrSnapshotManager';
+import type { ResourceContents } from '../resource/ResourceManager';
 import type { SchedulerContents } from '../scheduler/SchedulerManager';
 import { adoptFields, changedFields, revived, saved, type SavedFields, type SavedValue } from './FieldState';
 
@@ -41,6 +42,7 @@ export interface OracleDelta {
   security?: Readonly<Record<string, SavedFields>>;
   scheduler?: SavedValue;
   awr?: SavedValue;
+  resourcePlans?: SavedValue;
 }
 
 interface RoleGrantRow { grantee: string; role: string; adminOption: boolean }
@@ -416,6 +418,10 @@ const SECURITY_STORES: readonly SecurityStore[] = [
   { name: 'logins', hostIn: (db) => db.catalog.getSecurityEngine()?.loginTracker, fields: ['attempts'] },
   { name: 'passwords', hostIn: (db) => db.catalog.getSecurityEngine()?.passwords, fields: ['history', 'lastChanged', 'forceExpired', 'expiredAt'] },
   { name: 'networkAcls', hostIn: (db) => db.instance.networkAcls, fields: ['acls', 'assignments', 'sequence'] },
+  {
+    name: 'optimizerStatistics', hostIn: (db) => db.instance.statistics ?? undefined,
+    fields: ['tableStats', 'columnStats', 'histogramBuckets', 'indexStats', 'modifications', 'partitionStats', 'partitionIndexStats', 'partitionColumnStats', 'lockedStatistics'],
+  },
   { name: 'redaction', hostIn: (db) => db.instance.redaction, fields: ['policies', 'columns', 'expressions'] },
 ];
 
@@ -459,8 +465,18 @@ const workloadRepository: DeltaSection = {
   },
 };
 
+const resourcePlans: DeltaSection = {
+  capture(live, factory) {
+    const contents = saved(live.instance.resourceManager.contents());
+    return sig(contents) === sig(saved(factory.instance.resourceManager.contents())) ? {} : { resourcePlans: contents };
+  },
+  restore(db, delta) {
+    if (delta.resourcePlans !== undefined) db.instance.resourceManager.adoptContents(revived(delta.resourcePlans) as ResourceContents);
+  },
+};
+
 const SECTIONS: readonly DeltaSection[] = [
-  profiles, roles, accounts, tablespaces, quotas, tables, schemaObjects, grants, parameters, services, contexts, security, scheduler, workloadRepository,
+  profiles, roles, accounts, tablespaces, quotas, tables, schemaObjects, grants, parameters, services, contexts, security, scheduler, workloadRepository, resourcePlans,
 ];
 
 const LAST_STORAGE_SECTION = tables;

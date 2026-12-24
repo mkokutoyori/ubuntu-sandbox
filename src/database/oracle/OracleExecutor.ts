@@ -1151,13 +1151,26 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private noteSegmentAccess(schema: string, tableName: string, rowCount: number, fullScan: boolean): void {
-    const blocks = fullScan ? highWaterBlocksOf(this.requireTableMeta(schema, tableName)).table : blocksOfRows(rowCount);
+    const whole = highWaterBlocksOf(this.requireTableMeta(schema, tableName)).table;
+    const throughIndex = fullScan ? null : this.blocksThroughIndex(schema, tableName, rowCount) ?? blocksOfRows(rowCount);
+    const scanned = throughIndex === null || throughIndex >= whole;
+    const blocks = scanned ? whole : throughIndex;
     this.noteLogicalReads(blocks);
-    if (fullScan) {
+    if (scanned) {
       this.noteStatistic('table scans (short tables)', 1);
       this.noteStatistic('table scan rows gotten', rowCount);
     }
     this.noteStatistic('physical reads', this.instance.bufferCache.read(`${schema}.${tableName}`, blocks));
+  }
+
+  private indexProbedLast: string | null = null;
+
+  private blocksThroughIndex(schema: string, tableName: string, rowCount: number): number | null {
+    const index = this.storage.getIndexes(schema, tableName).find(({ name }) => name === this.indexProbedLast);
+    const statistics = index && this.instance.statistics?.getIndexStats(indexOwnerOf(index, schema), index.name);
+    if (!statistics || statistics.numRows === 0) return null;
+    const share = rowCount / statistics.numRows;
+    return statistics.bLevel + Math.max(1, Math.ceil(statistics.leafBlocks * share)) + Math.min(rowCount, Math.ceil(statistics.clusterFactor * share));
   }
 
   private noteTableAccesses(stmt: SelectStatement, indexedRows: number | null): void {
@@ -3481,7 +3494,7 @@ export class OracleExecutor extends BaseExecutor {
     if (equalities.size === 0) return null;
 
     const indexes = this.storage.getIndexes(schema, tableName)
-      .filter(ix => !ix.expressions?.some(e => e != null))
+      .filter(ix => !ix.expressions?.some(e => e != null) && ix.unusable !== true && ix.visible !== false)
       .sort((a, b) => Number(b.unique) - Number(a.unique));
     for (const ix of indexes) {
       const ordinals = ix.columns.map(cn => meta.columns.findIndex(c => c.name.toUpperCase() === cn.toUpperCase()));
@@ -3489,7 +3502,7 @@ export class OracleExecutor extends BaseExecutor {
       const values = ordinals.map(o => equalities.get(o)!);
       if (values.some(v => v === null)) continue;
       const candidates = this.storage.findRowsByKey(schema, tableName, ordinals, values);
-      if (candidates) return candidates;
+      if (candidates) { this.indexProbedLast = ix.name; return candidates; }
     }
     return null;
   }
@@ -9478,7 +9491,7 @@ export class OracleExecutor extends BaseExecutor {
       if (stmt.reverse !== undefined) target.reverse = stmt.reverse;
       if (stmt.physical) Object.assign(target, this.indexPhysical(stmt.physical));
       target.unusable = false;
-      this.instance.statistics?.gatherIndexStats(schema, target.name);
+      if (!this.instance.statistics?.lockedStattype(indexedTableSchemaOf(target, schema), target.tableName)) this.instance.statistics?.gatherIndexStats(schema, target.name);
       return emptyResult('Index altered.');
     }
     if (stmt.action === 'VISIBLE') {
