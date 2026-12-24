@@ -8,6 +8,7 @@
  * WindowsPC instance.
  */
 
+import { TASK_HAS_NOT_RUN } from './TaskResult';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { likeDate } from '@/powershell/runtime/dotnetDateTime';
 import { formatDotNetDate } from '@/powershell/runtime/dotnetDateFormat';
@@ -44,7 +45,7 @@ export interface WinScheduledTask {
   runAt?: Date;
   intervalMs?: number;
   lastRunTime?: Date;
-  lastResult?: string;
+  lastResult?: number;
   /**
    * Ce que `schtasks /query /v` imprime en plus des trois colonnes du
    * tableau. Rien ici n'est décoratif : chaque champ est ce que
@@ -544,7 +545,7 @@ export function runScheduledProgram(
   now: Date,
 ): number | null {
   task.lastRunTime = now;
-  task.lastResult = '0x0';
+  task.lastResult = 0;
   // Une exécution ne réveille pas une tâche désactivée : désactiver coupe
   // les déclencheurs, et un `/run` manuel ne rend pas la tâche active.
   if (task.state !== 'Disabled') task.state = 'Ready';
@@ -584,7 +585,7 @@ function schtasksFields(ctx: WinSystemContext, t: WinScheduledTask, verbose: boo
     ['Last Run Time', t.lastRunTime ? fmtSchtasksDate(t.lastRunTime) : 'N/A'],
     // 267011 : « la tâche n'a pas encore tourné ». C'est le code que le
     // vrai affiche, et non un blanc.
-    ['Last Result', t.lastResult ?? (t.lastRunTime ? '0' : '267011')],
+    ['Last Result', String(t.lastResult ?? TASK_HAS_NOT_RUN)],
     ['Author', na(t.author)],
     ['Task To Run', na(t.command)],
     ['Start In', 'N/A'],
