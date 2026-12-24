@@ -22,18 +22,27 @@ import {
   matchNetworkFile,
   DEFAULT_LINK_FILE_PATH,
   DEFAULT_LINK_FILE_TEXT,
+  type NetworkdFile,
 } from './net/NetworkdFiles';
 import {
+  networkdPlanOf,
   resolveNetdevs,
   resolveNetworkdPlans,
   type NetworkdLinkPlan,
 } from './net/NetworkdPlan';
+import { DEFAULT_ONLINE_REQUIREMENT, hasFinishedConfiguring, type SetupState } from './net/LinkState';
+import type { DHCPClientLease } from '@/network/dhcp/types';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export const INTERFACES_PATH = '/etc/network/interfaces';
 export const NETPLAN_PATH = '/etc/netplan/01-netcfg.yaml';
 const NETPLAN_DIRECTORIES: readonly string[] = ['/lib/netplan', '/etc/netplan', '/run/netplan'];
 export const NM_CONF_PATH = '/etc/NetworkManager/NetworkManager.conf';
+
+interface LoadedNetworks {
+  readonly files: readonly NetworkdFile[];
+  readonly netplan: NetplanConfig | null;
+}
 
 export interface DriftEntry {
   iface: string;
@@ -138,6 +147,9 @@ export class LinuxNetworkConfigManager {
       useDns: true,
       useRoutes: true,
       useMtu: true,
+      ntp: [],
+      lldp: 'routers-only',
+      online: { ...DEFAULT_ONLINE_REQUIREMENT, required: cfg.optional !== true },
       networkFile: path,
       linkFile: null,
     };
@@ -177,6 +189,7 @@ export class LinuxNetworkConfigManager {
    * reviendrait à configurer deux fois (`docs/PRD-networkd.md` §2.2).
    */
   applyNetworkd(net: LinuxNetKernel): { applied: string[]; governed: Set<string> } {
+    this.loadNetworks();
     const plans = resolveNetworkdPlans(this.vfs, [...net.getPorts().keys()]);
     const applied: string[] = [];
     const pid = this.daemonPid('systemd-networkd');
@@ -188,6 +201,8 @@ export class LinuxNetworkConfigManager {
     return { applied, governed: new Set(plans.keys()) };
   }
 
+  private loadedNetworks: LoadedNetworks | null = null;
+  private readonly finishedLinks = new Set<string>();
   private booting = false;
   private readonly awaitingCarrier = new Set<string>();
 
@@ -315,6 +330,7 @@ export class LinuxNetworkConfigManager {
   applyNetplan(net: LinuxNetKernel, skip: ReadonlySet<string> = new Set()): { applied: string[]; warnings: string[]; failed: boolean } {
     const reading = this.readNetplanFiles();
     if (reading !== null && reading.errors.length > 0) return { applied: [], warnings: [...reading.errors], failed: true };
+    this.loadNetworks();
     const cfg = reading?.config ?? null;
     const plans: NetworkdLinkPlan[] = [];
     const applied: string[] = [];
@@ -438,11 +454,6 @@ export class LinuxNetworkConfigManager {
     return warnings;
   }
 
-  /** True si un `.network` retient ce lien — c'est networkd qui le gouverne. */
-  isGovernedByNetworkd(iface: string): boolean {
-    return matchNetworkFile(discoverNetworkdFiles(this.vfs), iface) !== null;
-  }
-
   /** Fichiers networkd qui s'appliquent réellement à `iface` (§5 du PRD). */
   resolveNetworkdFiles(iface: string): { networkFile: string | null; linkFile: string | null } {
     const files = discoverNetworkdFiles(this.vfs);
@@ -456,76 +467,38 @@ export class LinuxNetworkConfigManager {
     };
   }
 
-  /** `networkctl cat` / `networkctl edit`. */
-  networkdFileAction(
-    net: LinuxNetKernel,
-    verb: 'cat' | 'edit',
-    targets: readonly string[],
-  ): { output: string; exitCode: number } {
-    const files = discoverNetworkdFiles(this.vfs);
-    const paths: string[] = [];
-    if (targets.length === 0) {
-      paths.push(...files.map((f) => f.path));
-      paths.push(...this.netplanSources().map((source) => source.path));
-    }
-    for (const target of targets) {
-      if (net.getPorts().has(target)) {
-        const resolved = this.resolveNetworkdFiles(target);
-        for (const p of [resolved.networkFile, resolved.linkFile]) if (p) paths.push(p);
-        continue;
-      }
-      const byName = files.find((f) => f.basename === target || f.path === target);
-      if (byName) { paths.push(byName.path); continue; }
-      if (this.vfs.exists(target)) { paths.push(target); continue; }
-      return { output: `Cannot find device or file '${target}'.`, exitCode: 1 };
-    }
-
-    const unique = [...new Set(paths)];
-    if (unique.length === 0) {
-      return { output: 'No network configuration files found.', exitCode: 1 };
-    }
-    if (verb === 'edit') {
-      // L'édition passe par l'éditeur déjà simulé ; ici on se borne à
-      // désigner le fichier, sans prétendre l'avoir ouvert.
-      return { output: unique.map((p) => `Would edit ${p}`).join('\n'), exitCode: 0 };
-    }
-    const blocks = unique.map((p) => `# ${p}\n${this.vfs.readFile(p) ?? ''}`.trimEnd());
-    return { output: blocks.join('\n\n'), exitCode: 0 };
-  }
-
   /** `networkctl reconfigure <iface>` — réapplique le seul lien visé. */
-  reconfigureInterface(net: LinuxNetKernel, iface: string): string[] {
-    // Le fichier natif d'abord : c'est la source la plus spécifique, et
-    // c'est celle que `networkctl reconfigure` relit sur un vrai système.
-    const plan = resolveNetworkdPlans(this.vfs, [iface]).get(iface);
-    if (plan) {
-      return this.applyLinkPlan(net, plan);
-    }
-    const config = this.readNetplan();
-    const declared = [...(config?.interfaces ?? [])].find(([id, cfg]) => cfg.method === 'static' && this.netplanPorts(net, id, cfg).includes(iface));
-    if (!declared) return [];
-    return this.applyLinkPlan(net, this.netplanPlan(iface, declared[1], config?.sources?.get(declared[0]) ?? NETPLAN_PATH));
+  reconfigureInterface(net: LinuxNetKernel, iface: string): void {
+    this.loadNetworks();
+    this.finishedLinks.delete(iface);
+    const plan = this.networkFor(net, iface);
+    if (plan !== null) this.applyLinkPlan(net, plan);
   }
 
-  /**
-   * Table des étiquettes d'adresses de la RFC 3484, telle que systemd la
-   * porte en dur : c'est une constante du protocole, pas un état.
-   */
-  addressLabelTable(): string {
-    const rows: Array<[string, number]> = [
-      ['::1/128', 0], ['::/0', 1], ['2002::/16', 2], ['::/96', 3],
-      ['::ffff:0.0.0.0/96', 4], ['2001::/32', 5], ['fc00::/7', 13],
-      ['::ffff:0.0.0.0/96', 4],
-    ];
-    const seen = new Set<string>();
-    const lines = ['LABEL PREFIX/PREFIXLEN'];
-    for (const [prefix, label] of rows) {
-      const key = `${prefix}|${label}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      lines.push(`${padToWidth(String(label), 5, 'right')} ${prefix}`);
-    }
-    return lines.join('\n');
+  private loadNetworks(): LoadedNetworks {
+    this.loadedNetworks = { files: discoverNetworkdFiles(this.vfs), netplan: this.readNetplan() };
+    return this.loadedNetworks;
+  }
+
+  networkFor(net: LinuxNetKernel, iface: string): NetworkdLinkPlan | null {
+    const { files, netplan } = this.loadedNetworks ?? this.loadNetworks();
+    if (matchNetworkFile(files, iface) !== null) return networkdPlanOf(files, iface);
+    if (netplan === null || netplan.renderer !== 'networkd') return null;
+    const id = [...netplan.interfaces.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+      .find((candidate) => this.netplanPorts(net, candidate, netplan.interfaces.get(candidate)!).includes(iface));
+    return id === undefined ? null : this.netplanPlan(iface, netplan.interfaces.get(id)!, netplan.sources?.get(id) ?? NETPLAN_PATH);
+  }
+
+  setupStateOf(net: LinuxNetKernel, iface: string, lease: DHCPClientLease | null): SetupState {
+    const plan = this.networkFor(net, iface);
+    const port = net.getPorts().get(iface);
+    if (plan === null || port === undefined) return 'unmanaged';
+    if (hasFinishedConfiguring(plan, port, lease)) this.finishedLinks.add(iface);
+    return this.finishedLinks.has(iface) ? 'configured' : 'configuring';
+  }
+
+  forgetLinkProgress(): void {
+    this.finishedLinks.clear();
   }
 
   networkctlStatus(net: LinuxNetKernel, ifaceName?: string): string {

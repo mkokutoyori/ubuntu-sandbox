@@ -101,7 +101,7 @@ describe('Scénario 1 — le démon applique le fichier natif', () => {
     expect(
       parNetworkctl,
       'les deux commandes lisent le même lien, elles ne peuvent pas diverger',
-    ).toContain(parIp!);
+    ).toContain(`Address: ${parIp!.split('/')[0]}\n`);
   }, LONG);
 
   it('la passerelle et la route déclarées entrent dans la table', async () => {
@@ -203,13 +203,13 @@ describe('Scénario 4 — le cycle de vie du démon compte', () => {
     await redemarrer();
     expect(await pc.executeCommand('networkctl list')).toMatch(/eth0\s+ether\s+routable\s+configured/);
 
-    await pc.executeCommand('sudo systemctl stop systemd-networkd');
+    await pc.executeCommand('sudo systemctl disable --now systemd-networkd');
     await pause(150);
 
     expect(
       await pc.executeCommand('networkctl list'),
-      'plus personne ne configure : la configuration est en attente',
-    ).toMatch(/eth0\s+ether\s+routable\s+pending/);
+      'networkd efface /run/systemd/netif/links en partant : il n\'y a plus rien a lire',
+    ).toMatch(/eth0\s+ether\s+n\/a\s+unmanaged/);
   }, LONG);
 
   it('arrêter le démon ne retire pas les adresses déjà posées', async () => {
@@ -273,7 +273,7 @@ describe('Scénario 5 — précédence entre natif et netplan', () => {
     expect(
       status,
       'l\'adresse vient du fichier natif, pas du DHCP que déclare le netplan',
-    ).toMatch(/Address Source: static/);
+    ).toMatch(/Address: 192\.168\.50\.10$/m);
   }, LONG);
 
   it('le premier fichier dans l\'ordre des noms gouverne, sans fusion', async () => {

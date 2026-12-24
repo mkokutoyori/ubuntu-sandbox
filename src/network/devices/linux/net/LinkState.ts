@@ -1,263 +1,154 @@
-/**
- * LinkState — l'état d'un lien tel que systemd-networkd le voit.
- *
- * Toujours dérivé, jamais mémorisé : un état stocké peut diverger du lien
- * qu'il décrit, et c'est exactement le défaut que ce modèle corrige
- * (`docs/PRD-networkctl.md` §2.1). La source de vérité reste le `Port`,
- * la même que celle de `ip link` — deux commandes qui lisent le même bit
- * ne peuvent pas se contredire.
- */
-
+import type { IPAddress, IPv6Address } from '@/network/core/types';
+import type { DHCPClientLease } from '@/network/dhcp/types';
+import type { Port } from '@/network/hardware/Port';
 import type { LinuxNetKernel } from '../LinuxNetKernel';
-import type { NetplanConfig } from './NetworkConfigFiles';
+import type { NetworkdLinkPlan } from './NetworkdPlan';
 
-/** `networkctl(1)`, par ordre croissant de disponibilité. */
-export type OperationalState =
-  | 'missing'
-  | 'off'
-  | 'no-carrier'
-  | 'dormant'
-  | 'degraded-carrier'
-  | 'carrier'
-  | 'degraded'
-  | 'enslaved'
-  | 'routable';
+export const LOOPBACK_LINK = 'lo';
 
-export type SetupState =
-  | 'pending'
-  | 'initialized'
-  | 'configuring'
-  | 'configured'
-  | 'unmanaged'
-  | 'failed'
-  | 'linger';
+const OPERATIONAL_STATES = [
+  'missing', 'off', 'no-carrier', 'dormant', 'degraded-carrier', 'carrier', 'degraded', 'enslaved', 'routable',
+] as const;
+const CARRIER_STATES = ['off', 'no-carrier', 'dormant', 'degraded-carrier', 'carrier', 'enslaved'] as const;
+const ADDRESS_STATES = ['off', 'degraded', 'routable'] as const;
 
+export type OperationalState = typeof OPERATIONAL_STATES[number];
+export type CarrierState = typeof CARRIER_STATES[number];
+export type AddressState = typeof ADDRESS_STATES[number];
+export type SetupState = 'pending' | 'initialized' | 'configuring' | 'configured' | 'unmanaged' | 'failed' | 'linger';
 export type OnlineState = 'offline' | 'partial' | 'online';
+export type RequiredFamily = 'any' | 'ipv4' | 'ipv6' | 'both';
 
-export type AddressSource =
-  | 'static'
-  | 'DHCPv4'
-  | 'DHCPv6'
-  | 'RA'
-  | 'link-local'
-  | 'foreign';
+export interface OnlineRequirement {
+  readonly required: boolean;
+  readonly least: OperationalState;
+  readonly most: OperationalState;
+  readonly family: RequiredFamily;
+}
+
+export const DEFAULT_ONLINE_REQUIREMENT: OnlineRequirement = { required: true, least: 'degraded', most: 'routable', family: 'any' };
 
 export interface LinkState {
-  index: number;
-  name: string;
-  type: 'loopback' | 'ether';
-  operational: OperationalState;
-  setup: SetupState;
-  online: Exclude<OnlineState, 'partial'>;
-  addressSource: AddressSource | null;
-  hardwareAddress: string | null;
-  mtu: number;
-  /** Adresses en notation CIDR, IPv4 puis IPv6. */
-  addresses: string[];
-  gateway: string | null;
-  dns: string[];
-  networkFile: string | null;
-  linkFile: string | null;
-  managedByNetworkManager: boolean;
+  readonly index: number;
+  readonly name: string;
+  readonly setup: SetupState;
+  readonly operational: OperationalState;
+  readonly carrier: CarrierState;
+  readonly address: AddressState;
+  readonly ipv4Address: AddressState;
+  readonly ipv6Address: AddressState;
+  readonly online: Exclude<OnlineState, 'partial'> | null;
+  readonly network: NetworkdLinkPlan | null;
+  readonly lease: DHCPClientLease | null;
+}
+
+export interface ManagerState {
+  readonly operational: OperationalState;
+  readonly carrier: CarrierState;
+  readonly address: AddressState;
+  readonly ipv4Address: AddressState;
+  readonly ipv6Address: AddressState;
+  readonly online: OnlineState | null;
 }
 
 export interface LinkStateDeps {
-  net: LinuxNetKernel;
-  netplan: NetplanConfig | null;
-  isManagedByNetworkManager(iface: string): boolean;
-  resolverServers(iface: string): readonly string[];
-  /** Fichiers `.network`/`.link` qui s'appliquent au lien (phase 3). */
-  resolveFiles?(iface: string): { networkFile: string | null; linkFile: string | null };
-  /** True si systemd-networkd tourne. Arrêté, plus personne ne configure. */
-  networkdActive?: boolean;
-  /** True si un `.network` retient ce lien et l'a réellement configuré. */
-  governedByNetworkd?(iface: string): boolean;
+  readonly net: LinuxNetKernel;
+  networkFor(iface: string): NetworkdLinkPlan | null;
+  setupStateOf(iface: string): SetupState;
+  leaseOf(iface: string): DHCPClientLease | null;
 }
 
-export const LOOPBACK_MTU = 65536;
+export type AddressScope = 'global' | 'link' | 'host';
 
-/**
- * Un lien est « en ligne » à partir de `degraded` : c'est le seuil par
- * défaut de `RequiredForOnline=` chez systemd, une adresse lien-local
- * suffisant à considérer la configuration aboutie.
- */
-export function isOnline(operational: OperationalState): boolean {
-  return operational === 'routable' || operational === 'degraded' || operational === 'enslaved';
+export function isOperationalState(text: string): text is OperationalState {
+  return (OPERATIONAL_STATES as readonly string[]).includes(text);
 }
 
-function maskToPrefix(mask: string): number {
-  return mask.split('.')
-    .map((o) => (Number(o) >>> 0).toString(2).split('1').length - 1)
-    .reduce((a, b) => a + b, 0);
+const rank = <T extends string>(order: readonly T[], state: T): number => order.indexOf(state);
+
+function greatest<T extends string>(order: readonly T[], states: readonly T[], initial: T): T {
+  return states.reduce((best, state) => (rank(order, state) > rank(order, best) ? state : best), initial);
 }
 
-function loopbackState(index: number): LinkState {
-  return {
-    index,
-    name: 'lo',
-    type: 'loopback',
-    // La boucle locale porte toujours, et aucun `.network` ne la réclame :
-    // c'est ce que rend le vrai networkd.
-    operational: 'carrier',
-    setup: 'unmanaged',
-    online: 'offline',
-    addressSource: 'static',
-    hardwareAddress: '00:00:00:00:00:00',
-    mtu: LOOPBACK_MTU,
-    addresses: ['127.0.0.1/8', '::1/128'],
-    gateway: null,
-    dns: [],
-    networkFile: null,
-    linkFile: null,
-    managedByNetworkManager: false,
-  };
+export function scopeOf(address: IPAddress | IPv6Address): AddressScope {
+  if (address.isLoopback()) return 'host';
+  return address.isLinkLocal() ? 'link' : 'global';
 }
 
-function deriveOperational(deps: LinkStateDeps, name: string): OperationalState {
-  const port = deps.net.getPorts().get(name);
-  if (!port) return 'missing';
+function addressStateOf(scopes: readonly AddressScope[]): AddressState {
+  if (scopes.includes('global')) return 'routable';
+  return scopes.includes('link') ? 'degraded' : 'off';
+}
+
+function carrierStateOf(net: LinuxNetKernel, name: string, port: Port): CarrierState {
   if (!port.getIsUp()) return 'off';
-  if (!port.isConnected()) return 'no-carrier';
-
-  const hasV4 = port.getIPAddress() !== null;
-  const v6 = port.getIPv6Addresses();
-  if (hasV4 || v6.some((e) => e.origin !== 'link-local')) return 'routable';
-  if (v6.length > 0) return 'degraded';
-  return 'carrier';
+  if (!port.hasCarrier()) return 'no-carrier';
+  if (net.masterOf(name) !== null) return 'enslaved';
+  const netdev = net.netdevOf(name);
+  const slaves = netdev?.kind === 'bond' ? netdev.slaves : [];
+  const everySlaveCarries = slaves.every((slave) => {
+    const member = net.getPorts().get(slave);
+    return member !== undefined && member.getIsUp() && member.hasCarrier();
+  });
+  return everySlaveCarries ? 'carrier' : 'degraded-carrier';
 }
 
-/**
- * `configured` veut dire que networkd a fini, pas seulement qu'il a
- * essayé : une interface déclarée en DHCP sans bail reste `configuring`,
- * ce qui est précisément l'état d'un lien qui attend une porteuse.
- */
-function deriveSetup(deps: LinkStateDeps, name: string): SetupState {
-  if (deps.isManagedByNetworkManager(name)) return 'unmanaged';
-  if (deps.netplan?.renderer === 'NetworkManager') return 'unmanaged';
-
-  const nativelyGoverned = deps.governedByNetworkd?.(name) ?? false;
-  const declared = deps.netplan?.interfaces.get(name);
-  if (!nativelyGoverned && !declared) return 'unmanaged';
-
-  // Démon arrêté : plus personne n'applique quoi que ce soit. Le lien
-  // reste connu mais sa configuration est en attente, elle n'est pas
-  // aboutie (`docs/PRD-networkd.md` §4).
-  if (deps.networkdActive === false) return 'pending';
-
-  // Un `.network` a été appliqué à l'instant : la configuration est
-  // faite, quoi qu'en dise le netplan pour ce même lien.
-  if (nativelyGoverned) return 'configured';
-  if (declared!.method !== 'dhcp') return 'configured';
-  return hasActiveLease(deps, name) ? 'configured' : 'configuring';
+function operationalStateOf(carrier: CarrierState, address: AddressState): OperationalState {
+  if (rank(CARRIER_STATES, carrier) < rank(CARRIER_STATES, 'carrier') || address === 'off') return carrier;
+  if (address === 'routable') return 'routable';
+  return carrier === 'carrier' ? 'degraded' : 'enslaved';
 }
 
-function hasActiveLease(deps: LinkStateDeps, name: string): boolean {
-  const state = deps.net.getDhcpClient().getState(name);
-  return state?.lease != null && (state.state === 'BOUND' || state.state === 'RENEWING' || state.state === 'REBINDING');
+function onlineStateOf(
+  requirement: OnlineRequirement | null, operational: OperationalState, ipv4: AddressState, ipv6: AddressState,
+): LinkState['online'] {
+  if (requirement === null || !requirement.required) return null;
+  const level = (state: OperationalState): number => rank(OPERATIONAL_STATES, state);
+  if (level(operational) < level(requirement.least) || level(operational) > level(requirement.most)) return 'offline';
+  const demanded: AddressState = level(requirement.least) >= level('routable') ? 'routable' : level(requirement.least) >= level('degraded') ? 'degraded' : 'off';
+  const satisfied = (state: AddressState): boolean => rank(ADDRESS_STATES, state) >= rank(ADDRESS_STATES, demanded);
+  const { family } = requirement;
+  if ((family === 'ipv4' || family === 'both') && !satisfied(ipv4)) return 'offline';
+  if ((family === 'ipv6' || family === 'both') && !satisfied(ipv6)) return 'offline';
+  return 'online';
 }
 
-/**
- * Constatée sur le lien vivant, pas lue dans le fichier déclaré : une
- * interface déclarée en DHCP mais portant une adresse posée à la main
- * est statique, quoi qu'en dise le YAML.
- */
-function deriveAddressSource(deps: LinkStateDeps, name: string): AddressSource | null {
-  const port = deps.net.getPorts().get(name);
-  if (!port) return null;
-  if (hasActiveLease(deps, name)) return 'DHCPv4';
-  if (port.getIPAddress() !== null) return 'static';
-  const v6 = port.getIPv6Addresses();
-  if (v6.length === 0) return null;
-  const best = v6.find((e) => e.origin !== 'link-local') ?? v6[0];
-  if (best.origin === 'dhcpv6') return 'DHCPv6';
-  if (best.origin === 'slaac') return 'RA';
-  if (best.origin === 'link-local') return 'link-local';
-  return 'static';
-}
-
-function linkAddresses(deps: LinkStateDeps, name: string): string[] {
-  const port = deps.net.getPorts().get(name);
-  if (!port) return [];
-  const out: string[] = [];
-  const ip = port.getIPAddress();
-  const mask = port.getSubnetMask();
-  if (ip && mask) out.push(`${ip.toString()}/${maskToPrefix(mask.toString())}`);
-  for (const entry of port.getIPv6Addresses()) {
-    // La zone (`%eth0`) appartient au socket, pas à l'adresse : ni
-    // `ip addr` ni `networkctl` ne l'impriment ici.
-    out.push(`${entry.address.toString().split('%')[0]}/${entry.prefixLength}`);
-  }
-  return out;
+export function hasFinishedConfiguring(plan: NetworkdLinkPlan, port: Port, lease: DHCPClientLease | null): boolean {
+  if (!port.getIsUp() || !port.hasCarrier()) return false;
+  return plan.dhcp === 'no' || lease !== null || port.getIPv6Addresses().some(({ origin }) => origin === 'dhcpv6' || origin === 'slaac');
 }
 
 export function deriveLinkState(deps: LinkStateDeps, name: string): LinkState | null {
-  if (name === 'lo') return loopbackState(deps.net.getIfIndex('lo'));
   const port = deps.net.getPorts().get(name);
-  if (!port) return null;
-
-  const operational = deriveOperational(deps, name);
-  const files = deps.resolveFiles?.(name) ?? { networkFile: null, linkFile: null };
-  const lease = deps.net.getDhcpClient().getState(name)?.lease ?? null;
-  const gateway = lease?.defaultGateway ?? deps.net.getDefaultGateway()?.toString() ?? null;
-
+  if (port === undefined) return null;
+  const primary = port.getIPAddress();
+  const ipv4Address = addressStateOf([...(primary === null ? [] : [primary]), ...port.getSecondaryIPs().map(({ ip }) => ip)].map(scopeOf));
+  const ipv6Address = addressStateOf(port.getIPv6Addresses().map((entry) => scopeOf(entry.address)));
+  const address = greatest(ADDRESS_STATES, [ipv4Address, ipv6Address], 'off');
+  const carrier = carrierStateOf(deps.net, name, port);
+  const operational = operationalStateOf(carrier, address);
+  const network = deps.networkFor(name);
   return {
-    index: deps.net.getIfIndex(name),
-    name,
-    type: 'ether',
-    operational,
-    setup: deriveSetup(deps, name),
-    online: isOnline(operational) ? 'online' : 'offline',
-    addressSource: deriveAddressSource(deps, name),
-    hardwareAddress: port.getMAC().toString(),
-    mtu: port.getMTU(),
-    addresses: linkAddresses(deps, name),
-    gateway,
-    dns: [...deps.resolverServers(name)],
-    networkFile: files.networkFile,
-    linkFile: files.linkFile,
-    managedByNetworkManager: deps.isManagedByNetworkManager(name),
+    index: deps.net.getIfIndex(name), name, setup: deps.setupStateOf(name), operational, carrier, address, ipv4Address, ipv6Address,
+    online: onlineStateOf(network?.online ?? null, operational, ipv4Address, ipv6Address), network, lease: deps.leaseOf(name),
   };
 }
 
-/** Tous les liens, `lo` en tête — même convention que `ip link`. */
 export function deriveLinkStates(deps: LinkStateDeps): LinkState[] {
-  const names = ['lo', ...[...deps.net.getPorts().keys()].filter((n) => n !== 'lo')];
-  const out: LinkState[] = [];
-  for (const name of names) {
-    const state = deriveLinkState(deps, name);
-    if (state) out.push(state);
-  }
-  return out;
+  return [...deps.net.getPorts().keys()].flatMap((name) => deriveLinkState(deps, name) ?? []).sort((a, b) => a.index - b.index);
 }
 
-/** État en ligne agrégé du gestionnaire, sur les seuls liens qu'il gère. */
-export function aggregateOnlineState(links: readonly LinkState[]): OnlineState {
-  const managed = links.filter((l) => l.setup !== 'unmanaged');
-  if (managed.length === 0) return 'offline';
-  const online = managed.filter((l) => l.online === 'online').length;
-  if (online === 0) return 'offline';
-  return online === managed.length ? 'online' : 'partial';
-}
-
-/** État opérationnel agrégé : celui du lien géré le mieux portant. */
-export function aggregateOperationalState(links: readonly LinkState[]): OperationalState {
-  const ORDER: OperationalState[] = [
-    'missing', 'off', 'no-carrier', 'dormant', 'degraded-carrier',
-    'carrier', 'degraded', 'enslaved', 'routable',
-  ];
-  const managed = links.filter((l) => l.setup !== 'unmanaged');
-  if (managed.length === 0) return 'off';
-  return managed.reduce<OperationalState>(
-    (best, l) => (ORDER.indexOf(l.operational) > ORDER.indexOf(best) ? l.operational : best),
-    'missing',
-  );
-}
-
-/** Motif glob de `networkctl list PATTERN…` (`*` et `?` seulement). */
-export function matchesPattern(name: string, patterns: readonly string[]): boolean {
-  if (patterns.length === 0) return true;
-  return patterns.some((p) => {
-    const rx = new RegExp(`^${p.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`);
-    return rx.test(name);
-  });
+export function managerStateOf(links: readonly LinkState[]): ManagerState {
+  const counted = links.filter(({ name }) => name !== LOOPBACK_LINK);
+  const carrier = greatest(CARRIER_STATES, counted.map((link) => link.carrier), 'off');
+  const online = counted.filter((link) => link.online === 'online').length;
+  const offline = counted.filter((link) => link.online === 'offline').length;
+  return {
+    operational: greatest(OPERATIONAL_STATES, counted.map((link) => link.operational), 'off'),
+    carrier: carrier === 'enslaved' ? 'carrier' : carrier,
+    address: greatest(ADDRESS_STATES, counted.map((link) => link.address), 'off'),
+    ipv4Address: greatest(ADDRESS_STATES, counted.map((link) => link.ipv4Address), 'off'),
+    ipv6Address: greatest(ADDRESS_STATES, counted.map((link) => link.ipv6Address), 'off'),
+    online: online > 0 ? (offline > 0 ? 'partial' : 'online') : offline > 0 ? 'offline' : null,
+  };
 }

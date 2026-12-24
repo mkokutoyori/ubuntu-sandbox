@@ -232,6 +232,10 @@ import { attachOrderedCapture } from '../hardware/PortTap';
 import { settleOrderedDeliveries } from '../hardware/FrameLineage';
 import { LinuxDhcpdService } from './linux/dhcp/LinuxDhcpdService';
 import { dhclientPidFor } from './linux/dhcp/DhclientProcess';
+import type { DHCPClientLease } from '@/network/dhcp/types';
+import { deriveLinkStates, type LinkState } from './linux/net/LinkState';
+import type { Netdev } from './linux/net/Netdev';
+import { publishNetworkdState, retireNetworkdState, type StateFileOwner } from './linux/net/NetworkdStateFiles';
 import { LinuxDhcpd6Service } from './linux/dhcp/LinuxDhcpd6Service';
 import { seedDhcpdFiles } from './linux/dhcp/DhcpdFiles';
 
@@ -240,6 +244,7 @@ import { bindDnsUdpServer, DNS_PORT } from '../dns/transport/DnsUdpTransport';
 /** Le listener TNS d'Oracle — §P2c de docs/PRD-Sockets-Une-Seule-Verite.md. */
 const TNS_PORT = 1521;
 const STUB_DEVICE = 'lo';
+const LEASE_HOLDING_STATES: ReadonlySet<string> = new Set(['BOUND', 'RENEWING', 'REBINDING']);
 const TCP_BASE_HEADER_BYTES = 5 * 4;
 const BARE_SYN_IP_BYTES = ipv4HeaderBytesFor(undefined) + TCP_BASE_HEADER_BYTES;
 const TNS_BOOT_BANNER = '(CONNECT_DATA=(SERVICE_NAME=ORCL))\r\n';
@@ -1321,6 +1326,7 @@ export abstract class LinuxMachine extends EndHost
     });
     this.executor.captureBootImage();
     this.executor.recordShippedFiles();
+    this.publishNetworkdState();
   }
 
   private startCharon(): void {
@@ -3091,13 +3097,18 @@ export abstract class LinuxMachine extends EndHost
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (event === 'start' && name === 'systemd-tmpfiles-setup') this.sessionTable.relistInUtmp();
       if (event === 'start' && name === 'systemd-user-sessions') this.ensureLocalConsoleSession();
+      if (event === 'stop' && name === LinuxMachine.INTERFACE_CONFIGURING_UNIT) retireNetworkdState(this.executor.vfs, this.networkdAccount());
       if (event !== 'start' && event !== 'restart' && event !== 'reload') return;
       if (name === 'systemd-journald' && event !== 'restart') {
         this.executor.logMgr.reloadJournaldConfig(this.executor.processMgr.pidof('systemd-journald')[0] ?? 0);
         const audit = this.executor.logMgr.journald.settings.setAudit;
         if (audit !== null) this.executor.auditRules.setEnabledFromJournald(audit);
       }
-      if (name === LinuxMachine.INTERFACE_CONFIGURING_UNIT && event !== 'restart') this.applyNetworkConfiguration();
+      if (name === LinuxMachine.INTERFACE_CONFIGURING_UNIT) {
+        if (event === 'start') this.executor.netConfig.forgetLinkProgress();
+        if (event !== 'restart') this.applyNetworkConfiguration();
+        this.publishNetworkdState();
+      }
       // `resolved.conf` n'était lu qu'à la toute première instanciation du
       // service : écrire `DNSOverTLS=` ou `DNSSEC=` puis redémarrer le
       // démon ne changeait rien, et le réglage global restait lettre morte.
@@ -3125,6 +3136,32 @@ export abstract class LinuxMachine extends EndHost
       applied: [...native.applied, ...netplan.applied],
       warnings: netplan.warnings,
     };
+  }
+
+  private networkdLeaseOf(iface: string): DHCPClientLease | null {
+    const { lease, state } = this.dhcpClient.getState(iface);
+    if (lease === null || !LEASE_HOLDING_STATES.has(state)) return null;
+    return dhclientPidFor(this.executor.processMgr, iface) === undefined ? lease : null;
+  }
+
+  private networkdLinks(): LinkState[] {
+    const { netConfig } = this.executor;
+    const leaseOf = (iface: string): DHCPClientLease | null => {
+      const plan = netConfig.networkFor(this.net, iface);
+      return plan === null || plan.dhcp === 'no' || plan.dhcp === 'ipv6' ? null : this.networkdLeaseOf(iface);
+    };
+    return deriveLinkStates({
+      net: this.net, leaseOf, networkFor: (iface) => netConfig.networkFor(this.net, iface), setupStateOf: (iface) => netConfig.setupStateOf(this.net, iface, leaseOf(iface)),
+    });
+  }
+
+  private networkdAccount(): StateFileOwner {
+    const account = this.executor.userMgr.getUser('systemd-network');
+    return { uid: account?.uid ?? 0, gid: account?.gid ?? 0 };
+  }
+
+  private publishNetworkdState(): void {
+    if (this.isNetworkdActive()) publishNetworkdState(this.executor.vfs, this.networkdAccount(), this.getResolvedService(), () => this.networkdLinks());
   }
 
   /** True tant que systemd-networkd tourne — personne ne configure sinon. */
@@ -4235,6 +4272,7 @@ export abstract class LinuxMachine extends EndHost
       this.executor.announceNetworkdDhcpv4Address(iface, lease.ipAddress, new SubnetMask(lease.subnetMask).toCIDR(), lease.defaultGateway);
     }
     this.publishDhcpTimeSources(iface, lease?.ntpServers ?? []);
+    this.publishNetworkdState();
     const dns = lease?.dnsServers ?? [];
     if (dns.length === 0) return;
     const domain = lease?.domainName || null;
@@ -4264,6 +4302,7 @@ export abstract class LinuxMachine extends EndHost
   protected override onDhcpLeaseReleased(iface: string): void {
     if (dhclientPidFor(this.executor.processMgr, iface) === undefined) this.executor.announceNetworkdDhcpLeaseLost(iface);
     this.publishDhcpTimeSources(iface, []);
+    this.publishNetworkdState();
     if (this.dhcpResolverEntries.delete(iface)) this.syncResolvedLink(iface);
   }
 
@@ -4370,7 +4409,9 @@ export abstract class LinuxMachine extends EndHost
       const port = new Port(`${portPrefix}${i}`, 'ethernet');
       port.onLinkChange((state) => {
         if (state === 'up' && !port.isIPv6Enabled()) port.enableIPv6();
-        if (state === 'up' && this.isNetworkdActive()) this.executor.netConfig.gainedCarrier(this.net, port.getName());
+        if (state !== 'up' || !this.isNetworkdActive()) return;
+        this.executor.netConfig.gainedCarrier(this.net, port.getName());
+        this.executor.netConfig.setupStateOf(this.net, port.getName(), this.networkdLeaseOf(port.getName()));
       });
       this.addPort(port);
     }
@@ -4664,6 +4705,16 @@ export abstract class LinuxMachine extends EndHost
     }
     return adOperPortKey(bond.options.userPortKey,
       port.getNegotiatedSpeed(), port.getNegotiatedDuplex());
+  }
+
+  private netdevOf(name: string): Netdev | null {
+    if (!this.virtualInterfaces.has(name)) return null;
+    const bond = this.bonds.get(name);
+    if (bond !== undefined) return { kind: 'bond', options: bond.options, slaves: bond.slaves };
+    const vlan = this.getVlanSubInterface(name);
+    if (vlan !== undefined) return { kind: 'vlan', vlanId: vlan.vid };
+    if (this.wireguardDevices.has(name)) return { kind: 'wireguard' };
+    return { kind: this.ports.get(name)?.isCarrierless() === true ? 'dummy' : 'veth' };
   }
 
   bondOwning(iface: string): string | null {
@@ -5944,6 +5995,10 @@ export abstract class LinuxMachine extends EndHost
       declareResolverLink: (iface, declaration) => this.declareResolverLink(iface, declaration),
       revertResolverLink: (iface) => this.revertResolverLink(iface),
       syncLinkLocalResponders: () => this.syncLinkLocalResponders(),
+      networkdLinks: () => this.networkdLinks(),
+      publishNetworkdState: () => this.publishNetworkdState(),
+      netdevOf: (name) => this.netdevOf(name),
+      masterOf: (name) => this.bondOwning(name),
       getMdnsAgent: () => this.getMdnsAgent(),
       getLldpNeighbors: (iface?: string) => this.getLldpNeighbors(iface),
       getLldpAgent: () => this.getLldpAgent(),

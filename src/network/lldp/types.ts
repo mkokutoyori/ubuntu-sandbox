@@ -140,11 +140,15 @@ export function lldpCapabilityMask(caps: readonly LldpCapability[]): string {
   return SYSTEMD_CAPABILITY_MASK.map(([l]) => (set.has(l) ? l : '.')).join('');
 }
 
-export function lldpCapabilityLegend(caps: readonly LldpCapability[]): string[] {
+export function lldpCapabilityLegend(caps: readonly LldpCapability[], everything = false): string[] {
   const set = new Set(caps.map(c => SYSTEMD_LETTER_FOR[c]));
   return SYSTEMD_CAPABILITY_MASK
-    .filter(([l]) => set.has(l))
+    .filter(([l]) => everything || set.has(l))
     .map(([l, name]) => `${l} - ${name}`);
+}
+
+export function isLldpRouter(caps: readonly LldpCapability[]): boolean {
+  return caps.some((capability) => capability === 'Repeater' || capability === 'Bridge' || capability === 'Router');
 }
 
 export const LLDP_OPTIONAL_TLVS = [

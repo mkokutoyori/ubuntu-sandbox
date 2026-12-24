@@ -482,9 +482,13 @@ function isBefore(record: JournalRecord, notBefore: JournalNotBefore): boolean {
 }
 
 export function showJournalByUnit(host: JournalctlHost, unit: string, notBefore: JournalNotBefore, howMany: number): string {
+  return showJournalTail(host, (matches) => addUnitMatches(matches, unit), notBefore, howMany);
+}
+
+export function showJournalTail(host: JournalctlHost, select: (matches: JournalMatches) => void, notBefore: JournalNotBefore, howMany: number): string {
   if (howMany <= 0 || !host.canReadJournal()) return '';
   const matches = new JournalMatches();
-  addUnitMatches(matches, unit);
+  select(matches);
   matches.addConjunction();
   matches.addMatch(`_BOOT_ID=${host.currentBootId()}`);
   const reader = new JournalReader(host.records(), matches);
@@ -1051,7 +1055,7 @@ function addMatchArgs(host: JournalctlHost, matches: JournalMatches, matchArgs: 
   if (matchArgs.length > 0 && !haveTerm) return fail('"+" can only be used between terms');
 }
 
-function addUnitMatches(matches: JournalMatches, unit: string): void {
+export function addUnitMatches(matches: JournalMatches, unit: string): void {
   matches.addMatch(`_SYSTEMD_UNIT=${unit}`);
   matches.addDisjunction();
   matches.addMatch('MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1');

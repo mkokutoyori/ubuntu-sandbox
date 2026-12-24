@@ -1077,8 +1077,11 @@ Les lignes inventees de `PortActivityLogProjection` et de `LinuxNetworkConfigMan
 - **dhcpd** (`server/dhcp.c`, `dhcprequest`) : un DHCPREQUEST auquel le moteur ne repond pas n'ecrit rien ; isc ecrit la ligne de la
   requete suivie de sa raison (`: ignored (not authoritative).`, `: unknown lease X.`, et au niveau debug `: not our server id`). Le moteur
   ne distingue pas ces raisons (`processRequestWithNak` rend `null`).
-- **DHCP de networkd** : `networkctl forcerenew` rend le bail du client et en redemande un, la ou networkd 249 envoie un FORCERENEW aux
-  clients de son serveur DHCP integre ; `ip addr` montre `valid_lft forever preferred_lft forever` pour une adresse `dynamic` obtenue
+- **DHCP de networkd** : le serveur DHCP integre (`[Network] DHCPServer=`) n'existe pas, si bien que `networkctl forcerenew` n'a aucun
+  client a qui envoyer un FORCERENEW ; le client n'envoie pas son identifiant (option 61, un DUID chez networkd 249), donc `networkctl
+  status` n'ecrit pas `DHCP4 Client ID:` ; netplan n'ecrit pas ses fichiers generes, donc `Network File:` nomme le YAML la ou jammy nomme
+  `/run/systemd/network/10-netplan-eth0.network` (demande que `netplan generate` soit porte et que networkd ne lise plus le YAML) ;
+  `ip addr` montre `valid_lft forever preferred_lft forever` pour une adresse `dynamic` obtenue
   par DHCP (mesure : bail de 600 s), la ou le noyau decompte la duree du bail.
 - **systemd-hostnamed** : sa propre activation par D-Bus (`Starting Hostname Service...`, `Started Hostname Service.`) n'est pas ecrite.
 - **DHCP de systemd-networkd** : `netplan apply` ou un demarrage de `systemd-networkd` lance `DHCPClient.requestLease`, synchrone, sur

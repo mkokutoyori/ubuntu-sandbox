@@ -265,3 +265,7 @@ function asciiEllipsize(s: Uint8Array, newLength: number, percent: number, utf8L
   const suffixLength = newLength - x - needSpace;
   return concatBytes([s.slice(0, x), utf8Locale ? ELLIPSIS : utf8('...'), s.slice(s.length - suffixLength)]);
 }
+
+export function ellipsized(value: string, width: number, percent = 100): string {
+  return text(ellipsizeMem(utf8(value), width, percent, true) ?? utf8(value));
+}

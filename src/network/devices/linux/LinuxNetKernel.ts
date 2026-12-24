@@ -311,6 +311,11 @@ export interface LinuxNetKernel {
   /** L'agent mDNS de l'hôte — parcours et résolution DNS-SD. */
   getMdnsAgent(): import('@/network/mdns/MdnsAgent').MdnsAgent;
 
+  networkdLinks(): import('./net/LinkState').LinkState[];
+  publishNetworkdState(): void;
+  netdevOf(name: string): import('./net/Netdev').Netdev | null;
+  masterOf(name: string): string | null;
+
   /** Voisins LLDP découverts sur le câble, tous ports ou un seul. */
   getLldpNeighbors(iface?: string): import('../../lldp/LldpAgent').LldpNeighbor[];
 

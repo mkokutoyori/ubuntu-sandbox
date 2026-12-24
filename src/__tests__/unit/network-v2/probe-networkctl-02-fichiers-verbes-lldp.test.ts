@@ -101,18 +101,17 @@ describe('Scénario 7 — le répertoire que la sortie nommait déjà', () => {
     expect(matchNetworkFile(fichiers, 'wlan0'), 'wlan0 ne correspond à aucun motif').toBeNull();
   }, LONG);
 
-  it('`cat` rend le contenu précédé de son chemin', async () => {
+  it('`cat` et `edit` n\'existent pas dans systemd 249', async () => {
     const { pc } = await lab();
-    const out = await pc.executeCommand('sudo networkctl cat eth0');
-    expect(out).toContain('# /usr/lib/systemd/network/99-default.link');
-    expect(out).toContain('OriginalName=*');
+    expect(await pc.executeCommand('sudo networkctl cat eth0; echo rc=$?')).toBe('Unknown command verb cat.\nrc=1');
+    expect(await pc.executeCommand('sudo networkctl edit eth0; echo rc=$?')).toBe('Unknown command verb edit.\nrc=1');
   }, LONG);
 });
 
 describe('Scénario 8 — les verbes d\'action agissent vraiment', () => {
   it('`down` exige les privilèges', async () => {
     const { pc } = await lab();
-    expect(await pc.executeCommand('networkctl down eth0')).toContain('Permission denied');
+    expect(await pc.executeCommand('networkctl down eth0')).toBe('Failed to bring down interface eth0: Operation not permitted');
     expect(
       pc.getPort('eth0')!.getIsUp(),
       'refusée, la commande ne doit rien avoir changé',
@@ -131,7 +130,7 @@ describe('Scénario 8 — les verbes d\'action agissent vraiment', () => {
   it('un lien inconnu est refusé et le code de retour le dit', async () => {
     const { pc } = await lab();
     const out = await pc.executeCommand('sudo networkctl up nosuchif; echo rc=$?');
-    expect(out).toContain("Cannot find device 'nosuchif'.");
+    expect(out).toContain('Failed to resolve interface "nosuchif": No such device');
     expect(out).toContain('rc=1');
   }, LONG);
 
