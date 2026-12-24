@@ -80,7 +80,7 @@ export function launchMarkup(args: readonly string[]): LaunchMarkup {
   if (typed === undefined) return { args, csv: null, refusal: [] };
   const parsed = parseMarkup(typed, CSV_MARKUP_OFF);
   const rest = [...args.slice(0, at), ...args.slice(at + 2)];
-  if (parsed.ok) return { args: rest, csv: parsed.csv, refusal: null };
+  if ('csv' in parsed) return { args: rest, csv: parsed.csv, refusal: null };
   if (parsed.missing) return { args: rest, csv: null, refusal: [parsed.lines[0], ...LAUNCH_MARKUP_USAGE] };
   const unknown = /^(?:csv|html)\b/i.test(typed.trim()) ? parsed.lines : [oracleError(ORACLE_ERRORS.SP2_0158, '-MARKUP', typed)];
   return { args: rest, csv: null, refusal: [...unknown] };
