@@ -2117,6 +2117,15 @@ export class OracleCatalog extends BaseCatalog {
     return true;
   }
 
+  canDescribeSysPackage(user: string, name: string, grantees: readonly string[]): boolean {
+    const upper = user.toUpperCase();
+    if (upper === 'SYS' || grantees.includes('PUBLIC') || grantees.includes(upper)) return true;
+    const privileges = this.getSecurityEngine()?.privileges;
+    return privileges === undefined
+      || privileges.getEffectiveRoles(upper, null).some(role => grantees.includes(role))
+      || privileges.hasObjectPrivilege(upper, 'EXECUTE', 'SYS', name);
+  }
+
   private canAccessFixedView(user: string, name: string): boolean {
     if (this.canAccessDictionaryViews(user)) return true;
     if (PUBLIC_FIXED_VIEWS.has(name.replace(/^GV\$/, 'V$'))) return true;

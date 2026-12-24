@@ -22,6 +22,7 @@ import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { installOracleClientHooks } from './linux/oracleClientHooks';
 import { runListenerControl } from '@/terminal/commands/ListenerControlUtility';
 import { runSqlLoader } from '@/terminal/commands/sqlLoader';
+import { runDbv } from '@/terminal/commands/dbVerify';
 import { runDataPump } from '@/terminal/commands/dataPump';
 import { runAdrci } from '@/terminal/commands/adrci';
 import { runDgmgrl } from '@/terminal/commands/DgmgrlCommands';
@@ -160,6 +161,9 @@ export class LinuxServer extends LinuxMachine {
         });
       }
       if (cmd === 'sqlldr') return runSqlLoader(this as unknown as HostCapableDevice, args, stdin ?? '');
+      if (cmd === 'dbv') {
+        return runDbv(this as unknown as HostCapableDevice, args, this.executor.oracleDatafileFiles(), (name) => this.executor.commandEnvironment()[name], this.localOracleCaller('dbv'));
+      }
       if (cmd !== 'expdp' && cmd !== 'impdp') return null;
       return runDataPump(cmd, this as unknown as HostCapableDevice, args, stdin ?? '');
     };

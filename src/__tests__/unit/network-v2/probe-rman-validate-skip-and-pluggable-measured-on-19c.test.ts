@@ -1,7 +1,7 @@
 /**
- * VALIDATE DATABASE SKIP INACCESSIBLE|READONLY and VALIDATE PLUGGABLE DATABASE, measured on RMAN 23.26.4 (container ora, FREE; VALIDATE only reads): `validate database skip inaccessible` and `... skip readonly`
+ * VALIDATE DATABASE SKIP INACCESSIBLE|READONLY and VALIDATE PLUGGABLE DATABASE, measured on RMAN 19.3.0.0.0 (container ora19; first captured on 23.26.4, container ora, FREE; VALIDATE only reads): `validate database skip inaccessible` and `... skip readonly`
  * are accepted and validate the datafiles that remain (the container has none to skip, the output is the one of `validate database`); `validate pluggable database nosuch` prints `Starting validate`, the channel lines, then
- * RMAN-03002 and `RMAN-06813: could not translate pluggable database NOSUCH` with no `starting validation of datafile` line; `validate pluggable database;` expects `root, double-quoted-string, identifier,
+ * RMAN-03002 and `RMAN-07537: command only allowed in a container database` with no `starting validation of datafile` line; `validate pluggable database;` expects `root, double-quoted-string, identifier,
  * single-quoted-string` (already right). The simulator answered `unknown command` to the first three forms. The skip criteria are EVALUATED, not stored (rule 6): a read-only tablespace is left out by SKIP READONLY and
  * a datafile that is gone from disk is left out by SKIP INACCESSIBLE, while plain VALIDATE DATABASE still fails on it, a witness built in the same lab. The messages of the missing file
  * (RMAN-06169 then RMAN-06056, `skipping inaccessible file n`, RMAN-06060) are a 19.3 transcript (container ora19); an earlier version of this file expected ORA-19505 without a capture.
@@ -75,15 +75,15 @@ describe('VALIDATE PLUGGABLE DATABASE', () => {
     expect(out).toContain('RMAN-01009: syntax error: found "database root": expecting one of: "database"');
     expect(out).toContain('RMAN-01007: at line 1 column 20 file: standard input');
   });
-  it('an unknown name is RMAN-06813 after the channel lines', () => {
+  it('a name is RMAN-07537 after the channel lines', () => {
     const out = batch('validate pluggable database nosuch;');
     expect(out).toContain('Starting validate at');
     expect(out).toContain('allocated channel: ORA_DISK_1');
-    expect(out).toContain('RMAN-06813: could not translate pluggable database NOSUCH');
+    expect(out).toContain('RMAN-07537: command only allowed in a container database');
     expect(out).not.toContain('starting validation of datafile');
   });
-  it('an unquoted name is upper-cased', () => {
-    expect(batch('validate pluggable database freepdb1;')).toContain('RMAN-06813: could not translate pluggable database FREEPDB1');
+  it('another name gets the same answer: the database is no container', () => {
+    expect(batch('validate pluggable database freepdb1;')).toContain('RMAN-07537: command only allowed in a container database');
   });
   it('validate pluggable database; expects a name', () => {
     expect(batch('validate pluggable database;')).toContain('expecting one of: "root, double-quoted-string, identifier, single-quoted-string"');

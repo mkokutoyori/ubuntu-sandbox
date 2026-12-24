@@ -375,6 +375,8 @@ import {
 import { resolveSshTarget } from '@/terminal/ssh/wireSshLogin';
 import { OPENSSH_SSH } from '@/terminal/ssh/sshDialect';
 import { ORACLE_OS_USER } from '@/database/oracle/OracleConfig';
+import { runOerr } from '@/database/oracle/messages/oerr';
+import type { DbVerifyFiles } from '@/terminal/commands/dbVerify';
 import { isOracleHomeProgram, missingHomeReport, ORACLE_HOME_BIN, ORACLE_PROFILE_SCRIPT } from '@/database/oracle/client/LocalInstance';
 import { parseRmanInvocation } from '@/terminal/subshells/rman/RmanInvocation';
 import { BSD_TELNET, telnetWireFailure } from '@/terminal/subshells/telnetDialect';
@@ -2480,7 +2482,7 @@ export class LinuxCommandExecutor {
   pathScript(name: string): string | null {
     if (name === '' || name.includes('/')) return null;
     const searchPath = this.commandEnvironment().PATH ?? '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
-    if (!searchPath.split(':').some((directory) => this.vfs.getType(`${directory === '' ? '.' : directory}/${name}`) === 'file')) return null;
+    if (!searchPath.split(':').some((directory) => this.vfs.getType(this.vfs.normalizePath(`${directory === '' ? '.' : directory}/${name}`, this.cwd)) === 'file')) return null;
     if (STANDARD_BIN_PATHS[name] !== undefined || this.knownCommandSet().has(name)) return null;
     const resolved = this.resolveExecutablePath(name, searchPath);
     if (resolved === null) return null;
@@ -6138,6 +6140,21 @@ export class LinuxCommandExecutor {
     };
   }
 
+  oracleDatafileFiles(): DbVerifyFiles {
+    const files = this.fileAccess();
+    const client = this.oracleClientFiles();
+    return {
+      open: (path) => {
+        const absolute = files.normalizePath(path, this.cwd);
+        const inode = files.resolveInode(absolute);
+        const content = inode?.type === 'directory' ? null : client.read(path);
+        const kind = inode?.type === 'directory' ? 'directory' : content === null ? 'missing' : 'file';
+        return { kind, content, overwritten: files.overwrittenRanges(absolute) };
+      },
+      write: (path, content) => client.write(path, content),
+    };
+  }
+
   get machineExecutor(): LinuxCommandExecutor { return this; }
 
   forCommands(): LinuxCommandExecutor {
@@ -9366,7 +9383,7 @@ export class LinuxCommandExecutor {
       case 'apropos': return runManualSearch(cmd, args, this.manualEnvironment());
       case 'mandb': return runMandb(args);
       case 'manpath': return { output: `${MANUAL_PATH}\n`, exitCode: 0 };
-      case 'command': return cmdCommand(c, args);
+      case 'command': return cmdCommand(c, args, (name) => this.resolveExecutablePath(name));
       case 'updatedb': return { output: cmdUpdatedb(c), exitCode: 0 };
 
       // Permission commands
@@ -10045,7 +10062,8 @@ export class LinuxCommandExecutor {
       case 'expdp':
       case 'impdp':
       case 'dgmgrl':
-      case 'adrci': {
+      case 'adrci':
+      case 'dbv': {
         if (this.isServer && this._oracleUtil) {
           const output = this._oracleUtil(cmd, args, stdin);
           if (typeof output === 'string') return { output, exitCode: /ORA-\d|error/i.test(output) ? 1 : 0 };
@@ -10061,6 +10079,8 @@ export class LinuxCommandExecutor {
           nowMs: () => simulationNowMs(),
         });
       }
+      case 'oerr':
+        return runOerr(args, (name) => this.commandEnvironment()[name]);
       case 'orapwd':
         return runOrapwd(args, this.oracleClientFiles(), stdin);
       case 'dbca':
@@ -11785,11 +11805,11 @@ export class LinuxCommandExecutor {
   }
 
   private shellIntrospection(searchPath = this.commandEnvironment().PATH ?? '', shell: PresentedShell | null = null): ShellIntrospection {
-    const pathDirs = searchPath.split(':').filter(Boolean);
+    const pathDirs = searchPath === '' ? [] : searchPath.split(':').map((directory) => directory === '' ? '.' : directory);
     const vfs = this.vfs;
     const cwd = this.cwd;
     const toLocation = (path: string): FileLocation => {
-      const inode = vfs.resolveInode(path);
+      const inode = vfs.resolveInode(vfs.normalizePath(path, cwd));
       const slash = path.lastIndexOf('/');
       return {
         path,
@@ -11823,7 +11843,8 @@ export class LinuxCommandExecutor {
         }
         for (const dir of pathDirs) {
           const p = `${dir}/${n}`;
-          if (vfs.exists(p) && vfs.getType(p) !== 'directory') out.push(toLocation(p));
+          const file = vfs.normalizePath(p, cwd);
+          if (vfs.exists(file) && vfs.getType(file) !== 'directory') out.push(toLocation(p));
         }
         return out;
       },
