@@ -8,6 +8,7 @@
  * None require system providers.
  */
 
+import { matchObject } from '@/powershell/runtime/semantics/PSMatch';
 import { INPUT_STREAM, isMatchInfo, matchInfoRecord, searchedFromOf } from '@/powershell/runtime/matchInfo';
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
@@ -798,14 +799,14 @@ export class SelectStringCmdlet implements ICmdlet {
       let sourceMatched = false;
       source.lines.forEach((line, index) => {
         if (firstOnly && sourceMatched) return;
-        const found: Array<{ Value: string; Index: number; Length: number }> = [];
+        const found: PSValue[] = [];
         let hit = false;
         for (const expression of expressions) {
           expression.lastIndex = 0;
           let match: RegExpExecArray | null;
           while ((match = expression.exec(line)) !== null) {
             hit = true;
-            found.push({ Value: match[0], Index: match.index, Length: match[0].length });
+            found.push(matchObject(match));
             if (!allMatches || match[0] === '') break;
           }
           if (hit && !allMatches) break;

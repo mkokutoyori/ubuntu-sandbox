@@ -96,9 +96,11 @@ Reste le coffre. Un contrôle avant de s'en servir :
 Comment ramener la copie ? Le compte `sauvegarde` ne sait que lire chez nous, et le serveur n'a aucun droit sur le coffre.
 :::
 
-C'est voulu, et ce sera un peu pénible. Une restauration est rare et se fait à la main, par quelqu'un qui tape un mot de passe et qui l'emporte en partant. On sort du coffre une copie de la copie, puis on va la chercher depuis le serveur :
+C'est voulu, et ce sera un peu pénible. Une restauration est rare et se fait à la main, par quelqu'un qui tape un mot de passe et qui l'emporte en partant. Sur le coffre, on fabrique un compte qui ne vivra que le temps de la manœuvre, `retour`, et on lui confie une copie de la copie :
 
 {{step:ch36-sortir}}
+
+Puis on va la chercher depuis le serveur, en tapant le mot de passe du compte :
 
 {{step:ch36-ramener}}
 
@@ -106,7 +108,7 @@ C'est voulu, et ce sera un peu pénible. Une restauration est rare et se fait à
 
 {{step:ch36-preuve}}
 
-Et on range : la copie sortie du coffre ne doit pas traîner.
+Et on range. Le compte disparaît, et la copie sortie du coffre avec lui :
 
 {{step:ch36-ranger}}
 

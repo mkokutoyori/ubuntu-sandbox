@@ -55,6 +55,7 @@ import { PASS_THROUGH_CMDLETS, unboxDeep } from './semantics/PSUnbox';
 import { mathStatics } from './semantics/MathStatics';
 import { languageCompare, languageEquals, type CompareContext } from './semantics/PSCompare';
 import { compileRegex, regexReplace, regexSplit } from './semantics/PSRegex';
+import { matchObject, NO_MATCH } from './semantics/PSMatch';
 import { splitWithPredicate, splitWithPredicateFromEnd } from './semantics/PSSplit';
 import { createPowerShellHost, createRunspace } from './PSHost';
 import { psParserStatics } from './PSParserApi';
@@ -204,24 +205,18 @@ const STATIC_TYPES: Record<string, Record<string, PSValue>> = {
   regex: {
     // [regex]::Match(input, pattern) → match object with .Value / .Groups
     match:   (input: PSValue, pattern: PSValue) => {
-      const m = String(input).match(new RegExp(String(pattern)));
-      if (!m) return { Value: '', Success: false, Groups: [] as PSValue[] } as unknown as PSValue;
-      return { Value: m[0], Success: true, Groups: m as unknown as PSValue } as unknown as PSValue;
+      const found = compileRegex(String(pattern), { ignoreCase: false }).exec(psValueToString(input));
+      return found === null ? NO_MATCH() : matchObject(found);
     },
     // [regex]::Matches(input, pattern) → array of match objects
     matches: (input: PSValue, pattern: PSValue) => {
-      const all = [...String(input).matchAll(new RegExp(String(pattern), 'g'))];
-      return all.map(m => ({ Value: m[0], Index: m.index ?? 0 } as unknown as PSValue));
+      return [...psValueToString(input).matchAll(compileRegex(String(pattern), { ignoreCase: false }, 'g'))].map(matchObject);
     },
     // [regex]::Replace(input, pattern, replacement|evaluator)
     replace: (input: PSValue, pattern: PSValue, replacement: PSValue) => {
       if (typeof replacement === 'function') {
-        return String(input).replace(new RegExp(String(pattern), 'g'), (match) => {
-          const result = (replacement as (...a: PSValue[]) => PSValue)(
-            { Value: match, Groups: [match] as PSValue[] } as unknown as PSValue
-          );
-          return String(result ?? '');
-        });
+        return regexReplace(psValueToString(input), String(pattern),
+          (match) => psValueToString((replacement as (...a: PSValue[]) => PSValue)(matchObject(match))), { ignoreCase: false });
       }
       return String(input).replace(new RegExp(String(pattern), 'g'), String(replacement));
     },
@@ -2196,12 +2191,7 @@ export class PSRuntime {
         ? (m: PSValue) => this.invokeScriptBlock(replacement as PSScriptBlock, {}, [m], env, m)
         : replacement as (...a: PSValue[]) => PSValue;
       return regexReplace(psValueToString(left), pattern, (match) => {
-        const groups = match.groups as Record<string, string> | undefined;
-        const matchObject = {
-          Value: match[0], Length: match[0].length, Index: match.index, Success: true,
-          Groups: [...match] as PSValue[], ...(groups ?? {}),
-        } as unknown as PSValue;
-        return psValueToString(call(matchObject));
+        return psValueToString(call(matchObject(match)));
       }, options);
     }
     return regexReplace(psValueToString(left), pattern, psValueToString(replacement), options);
@@ -2601,6 +2591,7 @@ export class PSRuntime {
       }
       return out;
     }
+    if (typeof idx === 'string' && Object.prototype.hasOwnProperty.call(items, idx) && !/^\d+$/.test(idx)) return (items as unknown as Record<string, PSValue>)[idx];
     const i = position(idx);
     return i >= 0 && i < items.length ? items[i] : null;
   }

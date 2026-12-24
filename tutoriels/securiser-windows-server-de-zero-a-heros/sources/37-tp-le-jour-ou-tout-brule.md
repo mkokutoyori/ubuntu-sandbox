@@ -85,7 +85,7 @@ Reste à savoir si l'intrus a laissé de quoi revenir. Sur la console du serveur
 
 {{step:ch37-nettoyer}}
 
-Pas de service ajouté, pas d'administrateur inconnu, pas de tâche étrangère. Au moindre doute, dans la vraie vie, on ne nettoie pas : on réinstalle Windows, puis on restaure les données. Un système dont on n'est pas sûr ne se répare pas, il se remplace. Et l'on change les mots de passe de tous les comptes qui ont ouvert une session sur la machine.
+Pas de service ajouté, pas de règle ouverte, pas de démarrage automatique, pas d'administrateur inconnu, pas de tâche étrangère. Au moindre doute, dans la vraie vie, on ne nettoie pas : on réinstalle Windows, puis on restaure les données. Un système dont on n'est pas sûr ne se répare pas, il se remplace. Et l'on change les mots de passe de tous les comptes qui ont ouvert une session sur la machine.
 
 #### 5. Choisir la date
 
@@ -97,7 +97,7 @@ Il faut que le serveur parle au coffre, et à personne d'autre. On coupe la mont
 
 {{step:ch37-ilot}}
 
-Puis la manœuvre du chapitre 36, à la lettre :
+Puis la manœuvre du chapitre 36, à la lettre, avec son compte jetable :
 
 {{step:ch37-sortir}}
 
@@ -111,7 +111,7 @@ Puis la manœuvre du chapitre 36, à la lettre :
 
 Les clients sont là, les droits sont ceux d'avant (la comparaison est muette), les partages pointent au bon endroit. Aucun `.perdu`, aucune lettre.
 
-Avant toute autre chose, on se refait un filet :
+Avant toute autre chose, on se refait un filet, et l'on supprime le compte jetable :
 
 {{step:ch37-nouvelle-copie}}
 

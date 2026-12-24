@@ -113,6 +113,24 @@ Tout ce que nous avons appris est dans ces quatre commandes : un compte par usag
 Une sauvegarde contient **tout** : la comptabilité, mais aussi les comptes de l'état du système. Qui lit la copie lit le serveur. Elle mérite autant de protection que l'original, et `Everyone` n'a rien à y faire.
 :::
 
+### La porte rouverte dans notre dos
+
+::: question
+Nous venons de créer un partage. Le chapitre 16 nous avait prévenus de quelque chose. De quoi ?
+:::
+
+Interrogeons notre gardien, le script de contrôle :
+
+{{step:ch35-porte}}
+
+Un service de plus, `wbengine` : c'est le moteur de sauvegarde, nous l'avons installé, il est chez lui. Et une volée de règles `FPS-` que personne n'a demandées. En créant le partage, Windows a **rouvert le partage de fichiers à la terre entière**, pour rendre service. Notre règle étroite, `Arpege-SMB`, autorise déjà le coffre ; celles-là n'ont rien à faire ici.
+
+On les referme toutes d'un coup, en comparant avec la liste de référence, puis on inscrit le nouveau service dans l'inventaire :
+
+{{step:ch35-refermer}}
+
+Plus aucun écart. Sans ce contrôle, nous aurions protégé les données d'une main et ouvert la maison de l'autre. C'est à cela qu'il sert, et c'est rarement un pirate qu'il attrape : c'est nous.
+
 ### Le coffre vient chercher
 
 Sur `SRV-SAUVEGARDE`. D'abord un dossier que seul `root` peut ouvrir, et le mot de passe dans un fichier que seul `root` peut lire. Le mettre dans la ligne de commande serait le montrer à tous ceux qui regardent la liste des programmes :
