@@ -17,6 +17,8 @@
     "rendu/07-tp-l-etat-des-lieux.md",
     "rendu/08-les-parametres.md",
     "rendu/09-les-tablespaces.md",
+    "rendu/10-segments-extents-blocs.md",
+    "rendu/11-undo-temp-journaux.md",
     "rendu/23-penser-comme-un-attaquant.md",
     "rendu/24-les-comptes.md",
     "rendu/25-les-profils.md",

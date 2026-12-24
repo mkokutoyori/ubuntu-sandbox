@@ -9,7 +9,10 @@ const { oracle, sql } = oracleStepBuilders(ORA);
 const WIDE_PAGE = 'SET LINESIZE 100 PAGESIZE 50';
 const PARAMETER_PAGE = `${WIDE_PAGE}\nCOLUMN name FORMAT a28\nCOLUMN value FORMAT a34`;
 const DATA = ORACLE_CONFIG.ORADATA;
+const RECOVERY = ORACLE_CONFIG.FRA;
 const FILE_PAGE = `${WIDE_PAGE}\nCOLUMN tablespace_name FORMAT a14\nCOLUMN file_name FORMAT a42`;
+const SEGMENT_PAGE = `${WIDE_PAGE}\nCOLUMN owner FORMAT a8\nCOLUMN segment_name FORMAT a16\nCOLUMN segment_type FORMAT a12\nCOLUMN tablespace_name FORMAT a14`;
+const MEASURE = 'SET AUTOTRACE TRACEONLY STATISTICS\nSELECT COUNT(note) FROM hotel.passages;';
 const NO_REFUSAL = { forbids: [/ORA-\d|SP2-\d/] };
 
 export const PART_TWO_STEPS: readonly TutorialStep[] = [
@@ -61,4 +64,42 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   oracle('ch9-ls-apres', ORA, `ls ${DATA}`, [/^hotel02\.dbf$|hotel02\.dbf/m], { forbids: [/objets_trouves/] }),
   sql('ch9-exo-creer', `CREATE TABLESPACE hotel_factures\n  DATAFILE '${DATA}/factures01.dbf' SIZE 5M AUTOEXTEND ON NEXT 5M MAXSIZE 30M;\nALTER USER hotel QUOTA UNLIMITED ON hotel_factures;\nALTER TABLE hotel.factures MOVE TABLESPACE hotel_factures;`, [/^Tablespace created\.$/m, /^Table altered\.$/m]),
   sql('ch9-exo-index', `${WIDE_PAGE}\nCOLUMN index_name FORMAT a14\nCOLUMN tablespace_name FORMAT a14\nSELECT index_name, tablespace_name, status FROM dba_indexes WHERE owner = 'HOTEL' AND table_name = 'FACTURES';`, [/^SYS_C\d+\s+HOTEL_DATA\s+UNUSABLE$/m]),
+
+  sql('ch10-segments', `${SEGMENT_PAGE}\nSELECT segment_name, segment_type, tablespace_name, extents, blocks, bytes/1024 AS ko\nFROM dba_segments WHERE owner = 'HOTEL' ORDER BY segment_type DESC, segment_name;`, [/^CHAMBRES\s+TABLE\s+HOTEL_DATA\s+1\s+8\s+64$/m], NO_REFUSAL),
+  sql('ch10-bloc', 'SHOW PARAMETER db_block_size', [/^db_block_size\s+integer\s+8192$/m]),
+  sql('ch10-creer', `CREATE TABLE hotel.passages (\n  passage_id NUMBER,\n  porte      VARCHAR2(12),\n  badge      NUMBER,\n  instant    DATE,\n  note       VARCHAR2(60)\n) TABLESPACE hotel_data;\nSELECT segment_name, extents, blocks FROM dba_segments WHERE owner = 'HOTEL' AND segment_name = 'PASSAGES';`, [/^Table created\.$/m, /^no rows selected$/m]),
+  sql('ch10-remplir', `INSERT INTO hotel.passages\nSELECT LEVEL, 'PORTE ' || MOD(LEVEL, 8), MOD(LEVEL, 40), DATE '2026-12-01' + LEVEL/1440, RPAD('passage', 50, '.')\nFROM dual CONNECT BY LEVEL <= 30000;\nCOMMIT;\n${SEGMENT_PAGE}\nSELECT segment_name, extents, blocks, bytes/1024 AS ko\nFROM dba_segments WHERE owner = 'HOTEL' AND segment_name = 'PASSAGES';`, [/^30000 rows created\.$/m, /^PASSAGES\s+18\s+384\s+3072$/m]),
+  sql('ch10-extents', `${WIDE_PAGE}\nSELECT extent_id, file_id, block_id, blocks, bytes/1024 AS ko\nFROM dba_extents WHERE owner = 'HOTEL' AND segment_name = 'PASSAGES'\nORDER BY extent_id;`, [/^\s+0\s+\d+\s+\d+\s+8\s+64$/m, /^\s+17\s+\d+\s+\d+\s+128\s+1024$/m]),
+  sql('ch10-rowid', `${WIDE_PAGE}\nSELECT ROWID, passage_id,\n       DBMS_ROWID.ROWID_BLOCK_NUMBER(ROWID) AS bloc,\n       DBMS_ROWID.ROWID_ROW_NUMBER(ROWID) AS place\nFROM hotel.passages WHERE passage_id IN (1, 2, 3, 20000);`, [/^\S{18}\s+1\s+\d+\s+0$/m, /^\S{18}\s+3\s+\d+\s+2$/m]),
+  sql('ch10-gourmands', `${SEGMENT_PAGE}\nSELECT owner, segment_name, segment_type, bytes/1024/1024 AS mo\nFROM dba_segments WHERE tablespace_name LIKE 'HOTEL%'\nORDER BY bytes DESC FETCH FIRST 3 ROWS ONLY;`, [/^HOTEL\s+PASSAGES\s+TABLE\s+3$/m]),
+  sql('ch10-mesure', MEASURE, [/^\s+\d{3}\s+consistent gets$/m]),
+  sql('ch10-delete', `DELETE FROM hotel.passages WHERE passage_id > 1000;\nCOMMIT;\n${SEGMENT_PAGE}\nSELECT segment_name, extents, blocks, bytes/1024 AS ko\nFROM dba_segments WHERE owner = 'HOTEL' AND segment_name = 'PASSAGES';`, [/^29000 rows deleted\.$/m, /^PASSAGES\s+18\s+384\s+3072$/m]),
+  sql('ch10-mesure-delete', MEASURE, [/^\s+\d{3}\s+consistent gets$/m]),
+  sql('ch10-shrink-refus', 'ALTER TABLE hotel.passages SHRINK SPACE;', [/^ORA-10636: ROW MOVEMENT is not enabled$/m]),
+  sql('ch10-shrink', `ALTER TABLE hotel.passages ENABLE ROW MOVEMENT;\nALTER TABLE hotel.passages SHRINK SPACE;\n${SEGMENT_PAGE}\nSELECT segment_name, extents, blocks, bytes/1024 AS ko\nFROM dba_segments WHERE owner = 'HOTEL' AND segment_name = 'PASSAGES';`, [/^PASSAGES\s+2\s+16\s+128$/m]),
+  sql('ch10-mesure-shrink', MEASURE, [/^\s+\d{2}\s+consistent gets$/m]),
+  sql('ch10-move', `ALTER USER hotel QUOTA UNLIMITED ON hotel_index;\nCREATE INDEX hotel.passages_badge ON hotel.passages (badge) TABLESPACE hotel_index;\nALTER TABLE hotel.passages MOVE;\n${WIDE_PAGE}\nCOLUMN index_name FORMAT a16\nSELECT index_name, status FROM dba_indexes WHERE owner = 'HOTEL' AND table_name = 'PASSAGES';`, [/^PASSAGES_BADGE\s+UNUSABLE$/m]),
+  sql('ch10-facture-refusee', "INSERT INTO hotel.factures\nSELECT 9001, MIN(reservation_id), 68, 'N' FROM hotel.reservations;", [/^ORA-01502: index 'HOTEL\.SYS_C\d+' or partition of such index is in unusable( state)?$/m]),
+  sql('ch10-rebuild', `ALTER INDEX hotel.passages_badge REBUILD;\n${WIDE_PAGE}\nCOLUMN index_name FORMAT a16\nSELECT index_name, status FROM dba_indexes WHERE owner = 'HOTEL' AND table_name = 'PASSAGES';`, [/^Index altered\.$/m, /^PASSAGES_BADGE\s+VALID$/m]),
+  sql('ch10-move-online', `ALTER TABLE hotel.passages MOVE ONLINE;\n${WIDE_PAGE}\nCOLUMN index_name FORMAT a16\nSELECT index_name, status FROM dba_indexes WHERE owner = 'HOTEL' AND table_name = 'PASSAGES';`, [/^PASSAGES_BADGE\s+VALID$/m]),
+  sql('ch10-truncate', `TRUNCATE TABLE hotel.passages;\nROLLBACK;\nSELECT COUNT(*) FROM hotel.passages;\n${SEGMENT_PAGE}\nSELECT segment_name, extents, blocks, bytes/1024 AS ko\nFROM dba_segments WHERE owner = 'HOTEL' AND segment_name LIKE 'PASSAGES%';`, [/^Table truncated\.$/m, /^PASSAGES\s+1\s+8\s+64$/m]),
+  sql('ch10-exo-taille', `SELECT segment_type, COUNT(*) AS nombre, SUM(bytes)/1024 AS ko\nFROM dba_segments WHERE owner = 'HOTEL' GROUP BY segment_type;`, [/^TABLE\s+\d+\s+\d+$/m]),
+  sql('ch10-exo-ecrire', `${WIDE_PAGE}\nCOLUMN instruction FORMAT a60\nSELECT 'ALTER INDEX ' || owner || '.' || index_name || ' REBUILD;' AS instruction\nFROM dba_indexes WHERE status = 'UNUSABLE' AND owner = 'HOTEL';`, [/^ALTER INDEX HOTEL\.SYS_C\d+ REBUILD;$/m], { capture: { INDEX_FACTURES: /HOTEL\.(SYS_C\d+) REBUILD/ } }),
+  sql('ch10-exo-reconstruire', `ALTER INDEX hotel.$INDEX_FACTURES REBUILD TABLESPACE hotel_index;\nSELECT COUNT(*) AS inutilisables FROM dba_indexes WHERE owner = 'HOTEL' AND status = 'UNUSABLE';`, [/^Index altered\.$/m, /^\s+0$/m]),
+
+  sql('ch11-undo', `${WIDE_PAGE}\nSELECT tablespace_name, contents, retention FROM dba_tablespaces WHERE contents = 'UNDO';\nSHOW PARAMETER undo`, [/^UNDOTBS1\s+UNDO\s+NOGUARANTEE$/m, /^undo_retention\s+integer\s+3600$/m]),
+  sql('ch11-transaction', `UPDATE hotel.chambres SET prix_nuit = 0 WHERE chambre_id = 101;\nSELECT status, used_ublk, used_urec FROM v$transaction;\nSELECT chambre_id, prix_nuit FROM hotel.chambres WHERE chambre_id = 101;\nROLLBACK;\nSELECT chambre_id, prix_nuit FROM hotel.chambres WHERE chambre_id = 101;\nSELECT COUNT(*) FROM v$transaction;`, [/^ACTIVE\s+1\s+1$/m, /^\s+101\s+0$/m, /^\s+101\s+[1-9]\d*$/m, /^\s+0$/m]),
+  sql('ch11-gaffe', 'UPDATE hotel.chambres SET prix_nuit = 0;\nCOMMIT;\nROLLBACK;\nSELECT chambre_id, prix_nuit FROM hotel.chambres ORDER BY chambre_id;', [/^8 rows updated\.$/m, /^\s+101\s+0$/m], { advanceMs: 600_000 }),
+  sql('ch11-passe', `SELECT chambre_id, prix_nuit FROM hotel.chambres\nAS OF TIMESTAMP SYSTIMESTAMP - INTERVAL '15' MINUTE\nORDER BY chambre_id;`, [/^\s+101\s+[1-9]\d*$/m]),
+  sql('ch11-reparer', `UPDATE hotel.chambres c SET prix_nuit = (\n  SELECT a.prix_nuit FROM hotel.chambres AS OF TIMESTAMP SYSTIMESTAMP - INTERVAL '15' MINUTE a\n  WHERE a.chambre_id = c.chambre_id);\nCOMMIT;\nSELECT chambre_id, prix_nuit FROM hotel.chambres ORDER BY chambre_id;`, [/^8 rows updated\.$/m, /^\s+101\s+[1-9]\d*$/m]),
+  sql('ch11-temp', `${WIDE_PAGE}\nCOLUMN tablespace_name FORMAT a14\nSELECT tablespace_name, tablespace_size/1024/1024 AS taille_mo, free_space/1024/1024 AS libre_mo\nFROM dba_temp_free_space;`, [/^TEMP\s+\d+\s+\d+$/m]),
+  sql('ch11-tris', `COLUMN name FORMAT a16\nSELECT name, value FROM v$sysstat WHERE name IN ('sorts (memory)', 'sorts (disk)');`, [/^sorts \(disk\)\s+0$/m]),
+  sql('ch11-journaux', `${WIDE_PAGE}\nSELECT group#, sequence#, bytes/1024/1024 AS mo, members, status FROM v$log ORDER BY group#;\nCOLUMN member FORMAT a46\nSELECT group#, member FROM v$logfile ORDER BY group#;`, [/^\s+\d\s+\d+\s+50\s+1\s+CURRENT$/m, /redo01\.log$/m]),
+  sql('ch11-switch', 'ALTER SYSTEM SWITCH LOGFILE;\nSELECT group#, sequence#, status FROM v$log ORDER BY group#;', [/^System altered\.$/m, /ACTIVE$/m, /CURRENT$/m]),
+  sql('ch11-checkpoint', 'ALTER SYSTEM CHECKPOINT;\nSELECT group#, sequence#, status FROM v$log ORDER BY group#;', [/^System altered\.$/m, /INACTIVE$/m], { forbids: [/ ACTIVE$/m] }),
+  sql('ch11-ajouter-groupe', `ALTER DATABASE ADD LOGFILE GROUP 4 ('${DATA}/redo04.log') SIZE 50M;\nSELECT group#, sequence#, members, status FROM v$log ORDER BY group#;`, [/^Database altered\.$/m, /^\s+4\s+0\s+1\s+UNUSED$/m]),
+  sql('ch11-supprimer-courant', "COLUMN g NEW_VALUE g NOPRINT\nSELECT group# AS g FROM v$log WHERE status = 'CURRENT';\nSET VERIFY OFF\nALTER DATABASE DROP LOGFILE GROUP &g;", [/^ORA-01623: log \d is current log for instance ORCL \(thread 1\) - cannot drop$/m]),
+  sql('ch11-exo-lire', 'SELECT group#, members FROM v$log ORDER BY group#;', [/^\s+1\s+1$/m]),
+  sql('ch11-exo-membres', `ALTER DATABASE ADD LOGFILE MEMBER '${RECOVERY}/redo01b.log' TO GROUP 1;\nALTER DATABASE ADD LOGFILE MEMBER '${RECOVERY}/redo02b.log' TO GROUP 2;\nALTER DATABASE ADD LOGFILE MEMBER '${RECOVERY}/redo03b.log' TO GROUP 3;\nALTER DATABASE ADD LOGFILE MEMBER '${RECOVERY}/redo04b.log' TO GROUP 4;`, [/^Database altered\.$/m], NO_REFUSAL),
+  sql('ch11-exo-verifier', `SELECT group#, members FROM v$log ORDER BY group#;\n${WIDE_PAGE}\nCOLUMN member FORMAT a56\nSELECT group#, member FROM v$logfile ORDER BY group#, member;`, [/^\s+4\s+2$/m, /redo04b\.log$/m]),
 ];
