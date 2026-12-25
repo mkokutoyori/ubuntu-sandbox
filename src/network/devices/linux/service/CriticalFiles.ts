@@ -155,7 +155,7 @@ const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
   ],
   '/usr/bin': [
     '[', 'aide', 'apt', 'apt-cache', 'apt-config', 'apt-get', 'apt-mark', 'apropos', 'arch', 'arping', 'at', 'atq', 'atrm', 'aulast', 'aulastlog', 'ausyscall', 'b2sum', 'base32',
-    'base64', 'basename', 'basenc', 'batch', 'bc', 'cal', 'chage', 'chfn', 'choom', 'chrt', 'chsh', 'cksum', 'clear', 'cmp', 'column', 'comm', 'csplit',
+    'base64', 'basename', 'basenc', 'batch', 'bc', 'busctl', 'cal', 'chage', 'chfn', 'choom', 'chrt', 'chsh', 'cksum', 'clear', 'cmp', 'column', 'comm', 'csplit',
     'diff', 'dig', 'dircolors', 'dirname', 'dotlockfile', 'dpkg', 'dpkg-query', 'dstat', 'du', 'env', 'expand', 'expr', 'factor', 'fallocate', 'file', 'finger', 'flock',
     'fmt', 'fold', 'free', 'getconf', 'getent', 'google-authenticator', 'gpasswd', 'groups', 'host', 'hostid', 'hostnamectl', 'htop', 'id', 'install', 'ionice', 'iostat',
     'join', 'kdestroy', 'killall', 'kinit', 'klist', 'last', 'lastb', 'lastlog', 'less', 'link', 'locale', 'logname', 'lsb_release', 'lscpu', 'lshw',

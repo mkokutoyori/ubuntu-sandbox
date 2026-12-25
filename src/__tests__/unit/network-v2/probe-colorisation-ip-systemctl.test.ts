@@ -239,6 +239,6 @@ describe('`systemctl status` colorie son état', () => {
     // Sans cette ligne, deux sorties également nues satisferaient le test.
     expect(couleur).toContain('[');
     // eslint-disable-next-line no-control-regex
-    expect(couleur.replace(/\[[0-9;]*m/g, '').replace(/; \d+(us|ms) ago/, '')).toBe(nu.replace(/; \d+(us|ms) ago/, ''));
+    expect(couleur.replace(/\[[0-9;]*m/g, '').replace(/; (\d+(us|ms) ago|now)/, '')).toBe(nu.replace(/; (\d+(us|ms) ago|now)/, ''));
   });
 });

@@ -157,6 +157,7 @@ import { dateCommand } from './system/Date';
 import { uptimeCommand } from './system/Uptime';
 import { unameCommand } from './system/Uname';
 import { hostnamectlCommand } from './system/Hostnamectl';
+import { busctlCommand } from './system/Busctl';
 import { systemdCglsCommand } from './system/SystemdCgls';
 import { systemdDetectVirtCommand } from './system/SystemdDetectVirt';
 import { systemdEscapeCommand } from './system/SystemdEscape';
@@ -384,6 +385,7 @@ export {
   uptimeCommand,
   unameCommand,
   hostnamectlCommand,
+  busctlCommand,
   systemdCglsCommand,
   systemdDetectVirtCommand,
   systemdEscapeCommand,
@@ -629,6 +631,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   uptimeCommand,
   unameCommand,
   hostnamectlCommand,
+  busctlCommand,
   systemdCglsCommand,
   systemdDetectVirtCommand,
   systemdEscapeCommand,

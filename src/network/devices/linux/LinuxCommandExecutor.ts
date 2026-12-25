@@ -485,7 +485,8 @@ import { runRscryutil } from './syslog/RscryutilTool';
 import { journalctlHost } from './journal/LinuxJournalctlHost';
 import { runJournalctl, showJournalByUnit } from './journal/JournalctlTool';
 import type { OutputMode } from './journal/JournalOutput';
-import { runLoginctlOn, type LoginctlSessionAction } from './logind/LinuxLogindPlatform';
+import type { LoginctlHost } from './logind/LoginctlTool';
+import { loginctlHostOf, runLoginctlOn, type LoginctlSessionAction } from './logind/LinuxLogindPlatform';
 import type { ToolOutput } from './kerberos/Krb5ToolOutput';
 import { commandResultOf } from './commands/ToolOutputShape';
 import { cmdTty, cmdRunlevel, formatLocalTime } from './system/SystemInfo';
@@ -588,7 +589,7 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   // Lookup
   'which', 'whereis', 'command', 'locate', 'updatedb', 'man', 'whatis', 'apropos', 'mandb', 'manpath',
   // System / processes / time
-  'crontab', 'run-parts', 'at', 'atq', 'atrm', 'batch', 'anacron', 'systemd-analyze', 'systemd-cgls', 'systemd-detect-virt', 'systemd-escape', 'systemd-id128', 'systemd-path', 'systemd-run', 'clear', 'reset', 'date', 'uptime', 'umask', 'ulimit', 'true', 'false',
+  'crontab', 'run-parts', 'at', 'atq', 'atrm', 'batch', 'anacron', 'busctl', 'systemd-analyze', 'systemd-cgls', 'systemd-detect-virt', 'systemd-escape', 'systemd-id128', 'systemd-path', 'systemd-run', 'clear', 'reset', 'date', 'uptime', 'umask', 'ulimit', 'true', 'false',
   'runlevel', 'hostnamectl', 'timedatectl', 'localectl',
   'exit', 'help', 'ps', 'top', 'htop', 'free', 'vmstat', 'mpstat', 'pidstat', 'iostat', 'dstat', 'df', 'du', 'mount', 'umount', 'findmnt',
   'pkill', 'pgrep', 'pstree', 'pidof', 'killall',
@@ -7164,7 +7165,11 @@ export class LinuxCommandExecutor {
     return 'argv' in invocation && command[1] !== '--status-all' ? invocation.argv : command;
   }
 
-  readonly systemBus = new SystemBus();
+  readonly systemBus = new SystemBus((unit) => (this.serviceMgr.isActive(unit) ? this.serviceMgr.status(unit)?.mainPid : undefined));
+
+  loginHost(): LoginctlHost | null {
+    return this.sessionTable === null ? null : loginctlHostOf(this, { table: this.sessionTable, utmp: this.utmpSync, action: this.loginctlAction });
+  }
 
   private readonly unitClients = new Map<string, ClientStreams>();
 

@@ -37,6 +37,7 @@ const PAGE_ROWS: readonly PageRow[] = [
   ['bash', '1', 'GNU Bourne-Again SHell', '', 'GNU Bash 5.1', '2020 October 29', 'bash [options] [command_string | file]'],
   ['bc', '1', 'An arbitrary precision calculator language', '', 'GNU Project', '2006-06-11', 'bc [ -hlwsqv ] [long-options] [ file ... ]'],
   ['blkid', '8', 'locate/print block device attributes', 'System Administration', 'util-linux 2.37.2', '2021-07-20', 'blkid --label label | --uuid uuid', 'blkid [--no-encoding --garbage-collect --list-one --cache-file file] [--output format] [--match-tag tag] [--match-token NAME=value] [device...]', 'blkid --probe [--offset offset] [--output format] [--size size] [--match-tag tag] [--match-types list] [--usages list] [--no-part-details] device...', 'blkid --info [--output format] [--match-tag tag] device...'],
+  ['busctl', '1', 'Introspect the bus', 'busctl', 'systemd 249', '', 'busctl [OPTIONS...] [COMMAND] [NAME...]'],
   ['capabilities', '7', 'overview of Linux capabilities', 'Linux Programmer\'s Manual', 'Linux', '2020-08-13'],
   ['cat', '1', 'concatenate files and print on the standard output', 'User Commands', 'GNU coreutils 8.32', 'August 2026', 'cat [OPTION]... [FILE]...'],
   ['cgroups', '7', 'Linux control groups', 'Linux Programmer\'s Manual', 'Linux', '2020-08-13'],
