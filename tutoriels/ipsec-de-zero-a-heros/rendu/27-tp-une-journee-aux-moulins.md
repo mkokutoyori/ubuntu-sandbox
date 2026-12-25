@@ -204,7 +204,7 @@ IKE SA information :
   -----------------------------------------------------------------------------
   peer      port      error-reason                version     error-time
   -----------------------------------------------------------------------------
-  203.0.113.2 500       phase1 proposal mismatch   v2          2026-12-28 15:43:12
+  203.0.113.2 500       phase1 proposal mismatch   v2          2026-12-28 15:43:13
 ```
 
 Le `ping` public passe. La phase 1, non : sa ligne ne porte aucun drapeau `RD`. Et `display ike error-info` dit pourquoi : `phase1 proposal mismatch`. Les deux passerelles ne sont pas d'accord sur la recette. Tréval le confirme de son côté :
@@ -217,7 +217,7 @@ FGT-TREVAL # execute log filter field level error
 FGT-TREVAL # execute log filter view-lines 100
 FGT-TREVAL # execute log display
 [... 47 lignes omises ...]
-44: date=2026-12-28 time=16:43:12 eventtime=1798472592803790600 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="ae4f270af766f3bc/e0691231dc62ed77" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" status="negotiate_error" reason="peer SA proposal not match local policy"
+44: date=2026-12-28 time=16:43:13 eventtime=1798472593003823600 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="80d0f9dc03b0fcf5/60af13fcbb6cab28" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" status="negotiate_error" reason="peer SA proposal not match local policy"
 ```
 
 `peer SA proposal not match local policy` : même histoire, racontée par l'autre témoin. (Et son heure avance de soixante minutes sur celle d'Ancelin, souvenez-vous du chapitre 26.) On compare donc les deux recettes, ligne à ligne :
@@ -283,16 +283,17 @@ IKE SA information :
   HRT--HEARTBEAT   LKG--LAST KNOWN GOOD SEQ NO.   BCK--BACKED UP
   M--ACTIVE   S--STANDBY   A--ALONE  NEG--NEGOTIATING
 <R-ANCELIN>display ike error-info
- current info Num :1
+ current info Num :2
  ike error information:
-  current ike Error-info number 1
+  current ike Error-info number 2
   -----------------------------------------------------------------------------
   peer      port      error-reason                version     error-time
   -----------------------------------------------------------------------------
-  203.0.113.2 500       phase1 proposal mismatch   v2          2026-12-28 15:43:12
+  203.0.113.2 500       phase1 proposal mismatch   v2          2026-12-28 15:43:13
+  203.0.113.2 500       flow or peer mismatch      v2          2026-12-28 15:46:59
 ```
 
-Tout a changé, au contraire ! Une ligne `v2:1` porte maintenant `RD`, *ready* : la phase 1 est **debout**. (La ligne sans drapeau est le souvenir de l'essai raté.) Et attention à la dernière commande : elle répète `phase1 proposal mismatch`, mais lisez l'**heure**. C'est l'erreur de tout à l'heure. Une vieille erreur ressemble beaucoup à une nouvelle, sauf sur sa montre.
+Tout a changé, au contraire ! Une ligne `v2:1` porte maintenant `RD`, *ready* : la phase 1 est **debout**. (La ligne sans drapeau est le souvenir de l'essai raté.) Quant à la dernière commande, elle a deux lignes, et il faut lire leur **heure**. `phase1 proposal mismatch`, c'est l'erreur de tout à l'heure : elle est réparée, mais le routeur n'oublie rien. Une vieille erreur ressemble beaucoup à une nouvelle, sauf sur sa montre. La nouvelle, c'est `flow or peer mismatch` : les deux voisins ne parlent pas des mêmes réseaux.
 
 Ce qui manque, c'est une ligne `v2:2`. Nous sommes montés d'un étage : question 4, la phase 2, pour le bon réseau.
 
@@ -421,7 +422,7 @@ Rien ne passe, et c'est un silence. Au travail, sur la passerelle :
 ```console
 root@gw-brezac:~# ipsec statusall | grep -E 'ESTABLISHED|bytes_i'
    treval[1]: ESTABLISHED 23 minutes ago, 203.0.113.18[C=FR, O=Les Moulins de Treval, CN=203.0.113.18]...203.0.113.2[C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2]
-   treval{2}:  AES_CBC_256/HMAC_SHA2_256_128, 50134 bytes_i (440 pkts, 513s ago), 54846 bytes_o (442 pkts, 513s ago), rekeying in 19 minutes
+   treval{2}:  AES_CBC_256/HMAC_SHA2_256_128, 50134 bytes_i (440 pkts, 513s ago), 54846 bytes_o (442 pkts, 513s ago), rekeying in 20 minutes
 root@gw-brezac:~# ping -c 2 -I 10.40.0.1 10.10.0.20
 PING 10.10.0.20 (10.10.0.20) from 10.40.0.1 : 56(84) bytes of data.
 64 bytes from 10.10.0.20: icmp_seq=1 ttl=63 time=0.015 ms
@@ -495,7 +496,7 @@ La clé :
 
 ```console
 root@gw-brezac:~# openssl rand -base64 24
-C25hGJfpoPVwCEgrzjjaB9KQdRYeKwOB
+90PJ9D5j2G5jgEffH1ZRl4blgoZoCTFi
 ```
 
 Brézac, les trois pièces en une fois :
@@ -516,7 +517,7 @@ conn ancelin
     dpdaction=restart
     dpddelay=10s
 EOF
-root@gw-brezac:~# echo '203.0.113.18 203.0.113.14 : PSK "C25hGJfpoPVwCEgrzjjaB9KQdRYeKwOB"' >> /etc/ipsec.secrets
+root@gw-brezac:~# echo '203.0.113.18 203.0.113.14 : PSK "90PJ9D5j2G5jgEffH1ZRl4blgoZoCTFi"' >> /etc/ipsec.secrets
 root@gw-brezac:~# iptables -I INPUT 3 -s 203.0.113.14 -p udp -m multiport --dports 500,4500 -j ACCEPT
 root@gw-brezac:~# iptables -I INPUT 4 -s 203.0.113.14 -p esp -j ACCEPT
 root@gw-brezac:~# netfilter-persistent save
@@ -540,7 +541,7 @@ Enter system view, return user view with return command.
 [R-ANCELIN]ike peer BREZAC
 [R-ANCELIN-ike-peer-BREZAC]undo version 1
 [R-ANCELIN-ike-peer-BREZAC]ike-proposal 20
-[R-ANCELIN-ike-peer-BREZAC]pre-shared-key cipher C25hGJfpoPVwCEgrzjjaB9KQdRYeKwOB
+[R-ANCELIN-ike-peer-BREZAC]pre-shared-key cipher 90PJ9D5j2G5jgEffH1ZRl4blgoZoCTFi
 [R-ANCELIN-ike-peer-BREZAC]remote-address 203.0.113.18
 [R-ANCELIN-ike-peer-BREZAC]dpd type periodic
 [R-ANCELIN-ike-peer-BREZAC]dpd idle-time 10
@@ -609,7 +610,7 @@ Routed Connections:
   ancelin{2}:   10.40.0.0/24 === 10.30.0.0/24
 Security Associations (1 up, 0 connecting):
   ancelin[3]: ESTABLISHED 22 seconds ago, 203.0.113.18[203.0.113.18]...203.0.113.14[203.0.113.14]
-  ancelin{3}:  INSTALLED, TUNNEL, reqid 2, ESP SPIs: 9556a1b9_i 61e7f1e7_o
+  ancelin{3}:  INSTALLED, TUNNEL, reqid 2, ESP SPIs: d170c6d8_i 70178c08_o
   ancelin{3}:   10.40.0.0/24 === 10.30.0.0/24
 ```
 

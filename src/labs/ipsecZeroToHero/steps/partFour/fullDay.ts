@@ -28,7 +28,7 @@ export const FULL_DAY: readonly TutorialStep[] = [
   vrp('ch27-un-propositions-huawei', 'R-ANCELIN', 'display ike proposal', [/DH group +: ECP-256/]),
   fortios('ch27-un-reparer-a', 'FGT-TREVAL', editPhaseOne('VPN-ANCELIN', 'set dhgrp 19'), SILENT, FORTIOS_REFUSED),
   linux('ch27-un-encore', 'PC-ANCELIN', `ping -c 2 ${treval.server}`, [ALL_LOST]),
-  vrp('ch27-un-etage-deux', 'R-ANCELIN', `display ike sa remote ${treval.public}\ndisplay ike error-info`, [/v2:1/], { forbids: [/v2:2/] }),
+  vrp('ch27-un-etage-deux', 'R-ANCELIN', `display ike sa remote ${treval.public}\ndisplay ike error-info`, [/v2:1/, /flow or peer mismatch +v2/], { forbids: [/v2:2/] }),
   fortios('ch27-un-selecteurs', 'FGT-TREVAL', 'get vpn ipsec tunnel summary | grep ANCELIN\nshow vpn ipsec phase2-interface VPN-ANCELIN-P2 | grep subnet', [/set dst-subnet 10\.31\.0\.0/]),
   fortios('ch27-un-reparer-b', 'FGT-TREVAL', `${editPhaseTwo('VPN-ANCELIN-P2', 'set dst-subnet 10.30.0.0 255.255.255.0')}\ndiagnose vpn ike gateway clear name VPN-ANCELIN`, SILENT, FORTIOS_REFUSED),
   linux('ch27-un-toujours', 'PC-ANCELIN', `ping -c 2 ${treval.server}`, [ALL_LOST]),

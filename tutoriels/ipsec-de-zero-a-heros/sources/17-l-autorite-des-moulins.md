@@ -50,7 +50,7 @@ Vient la clé privée. C'est **l'objet le plus précieux de tout ce livre** :
 
 4 096 bits, au lieu des 2 048 que nous donnerons aux passerelles : l'autorité vivra dix ans, on lui donne une marge.
 
-::: danger
+::: warning
 Celui qui copie `ca.key` peut fabriquer un certificat au nom de n'importe qui, et tous vos équipements le croiront. Dans la vraie vie, protégez-la par une phrase secrète (ajoutez `-aes256` à la commande, `openssl` vous la demandera à chaque signature), sauvegardez-la hors ligne, et ne la laissez jamais traîner sur un serveur qui fait aussi autre chose. Oui, c'est exactement ce que nous sommes en train de faire. Faites ce que je dis…
 :::
 

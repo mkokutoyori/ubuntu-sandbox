@@ -56,7 +56,7 @@ Quelle bavarde, cette commande ! Relisons-la avec la figure du chapitre précéd
 
 *Moulins de Tréval, commandes de farine.* Yannick commande une seconde bolée.
 
-### Deux dans la même chambre
+### Deux derrière la même box
 
 Et Solène ?
 

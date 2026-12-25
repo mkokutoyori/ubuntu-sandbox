@@ -210,17 +210,17 @@ PS C:\Users\User> Import-Certificate -FilePath C:\moulins-ca.crt -CertStoreLocat
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-D0C7CD817EA3E924E75E91A1367967AA2F915576  CN=Moulins Root CA,…
+92AF91E962F41C8C82FC2474FA7E3AA5EFD41DF5  CN=Moulins Root CA,…
 ```
 
 Solène téléphone au moulin et lit la suite de caractères. À l'autre bout, on regarde l'original :
 
 ```console
 root@srv-erp:~/pki# openssl x509 -in /root/pki/moulins-ca.crt -noout -fingerprint -sha1
-sha1 Fingerprint=D0:C7:CD:81:7E:A3:E9:24:E7:5E:91:A1:36:79:67:AA:2F:91:55:76
+sha1 Fingerprint=92:AF:91:E9:62:F4:1C:8C:82:FC:24:74:FA:7E:3A:A5:EF:D4:1D:F5
 ```
 
-`DB52F68BFC…` d'un côté, `DB:52:F6:8B:FC…` de l'autre. Seuls les deux-points changent. (Chez vous, les valeurs seront différentes, mais égales **entre elles** : c'est tout ce qui compte.)
+Quarante caractères d'un côté, les mêmes de l'autre : seuls les deux-points changent. (Chez vous, la valeur sera différente, mais égale **des deux côtés** : c'est tout ce qui compte.)
 
 ::: warning
 `Cert:\LocalMachine\Root` est le magasin des **autorités de confiance** de Windows. Ce que l'on y dépose peut signer n'importe quel site, n'importe quel serveur, et Windows y croira. N'y mettez jamais un certificat trouvé dans un courriel, et comparez toujours l'empreinte par un autre canal. Le téléphone fait très bien l'affaire.
@@ -276,20 +276,20 @@ root@ecoute:~# 31 packets captured
 0 packets dropped by kernel
 tcpdump -n -r solene.pcap | head -n 14
 reading from file solene.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-14:02:46.301106 IP 203.0.113.6.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
-14:02:46.301122 IP 203.0.113.2.500 > 203.0.113.6.500: isakmp: parent_sa ikev2_init[R]
-14:02:46.301143 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
-14:02:46.301173 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
-14:02:46.301207 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
-14:02:46.301212 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
-14:02:46.301224 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
-14:02:46.301231 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
-14:02:46.301242 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
-14:02:46.301246 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
-14:02:46.301259 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
-14:02:46.301268 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
-14:03:06.301301 IP 203.0.113.6.4500 > 203.0.113.2.4500: isakmp-nat-keep-alive
-14:03:06.301308 IP 203.0.113.6.4500 > 203.0.113.2.4500: UDP-encap: ESP(spi=0xc4d7064a,seq=0x1), length 104
+14:02:46.501140 IP 203.0.113.6.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
+14:02:46.501155 IP 203.0.113.2.500 > 203.0.113.6.500: isakmp: parent_sa ikev2_init[R]
+14:02:46.501176 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
+14:02:46.501206 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
+14:02:46.501240 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
+14:02:46.501245 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
+14:02:46.501258 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
+14:02:46.501265 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
+14:02:46.501275 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
+14:02:46.501280 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
+14:02:46.501292 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
+14:02:46.501301 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
+14:03:06.501334 IP 203.0.113.6.4500 > 203.0.113.2.4500: isakmp-nat-keep-alive
+14:03:06.501341 IP 203.0.113.6.4500 > 203.0.113.2.4500: UDP-encap: ESP(spi=0x69f31db0,seq=0x1), length 104
 [1]+  Done                    tcpdump -i eth0 -n -w solene.pcap host 203.0.113.6
 ```
 
@@ -398,7 +398,7 @@ FGT-TREVAL # execute log filter field subtype vpn
 FGT-TREVAL # execute log filter view-lines 100
 FGT-TREVAL # execute log filter field action tunnel-up
 FGT-TREVAL # execute log display | grep NOMADES
-36: date=2026-12-28 time=15:02:46 eventtime=1798466566301261000 logid="0101037138" type="event" subtype="vpn" level="notice" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec connection status changed" msg="IPsec connection status change" action="tunnel-up" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="05117403a8606897/7ab13b14784eda5d" user="solene" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=10.99.0.10 vpntunnel="VPN-NOMADES" tunnelip=N/A tunneltype="ipsec" duration=0 sentbyte=0 rcvdbyte=0 nextstat=0
+36: date=2026-12-28 time=15:02:46 eventtime=1798466566501294000 logid="0101037138" type="event" subtype="vpn" level="notice" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec connection status changed" msg="IPsec connection status change" action="tunnel-up" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="be86c60d9f5ee265/c4295f6f7b94bff7" user="solene" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=10.99.0.10 vpntunnel="VPN-NOMADES" tunnelip=N/A tunneltype="ipsec" duration=0 sentbyte=0 rcvdbyte=0 nextstat=0
 ```
 
 Une seule ligne, mais quelle ligne ! **Qui** : `user="solene"`. **D'où** : `remip=203.0.113.6`, l'hôtel. **Quand** : la date et l'heure. **Avec quelle adresse** : `assignip=10.99.0.10`.
@@ -430,8 +430,8 @@ FGT-TREVAL # execute log filter field subtype vpn
 FGT-TREVAL # execute log filter view-lines 100
 FGT-TREVAL # execute log filter field level error
 FGT-TREVAL # execute log display | grep NOMADES
-20: date=2026-12-28 time=15:00:26 eventtime=1798466426300574700 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="043c06d368f81fef/dc9a862a6732ba70" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="peer SA proposal not match local policy"
-21: date=2026-12-28 time=15:05:46 eventtime=1798466746302004500 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="06dfc0a251713196/91a8174e5a6f821c" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="EAP authentication failed" eapuser="solene"
+20: date=2026-12-28 time=15:00:26 eventtime=1798466426500608000 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="26035126a25e4017/4a838a4d64d5984b" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="peer SA proposal not match local policy"
+21: date=2026-12-28 time=15:05:46 eventtime=1798466746502037500 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="018ee35373666b5d/d52b010c69d6ff99" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="EAP authentication failed" eapuser="solene"
 ```
 
 Deux refus venus de l'hôtel. Le premier est notre tout premier essai, celui des recettes (`peer SA proposal not match local policy`). Le second dit `EAP authentication failed`, et il donne un nom : `eapuser="solene"`. Un refus isolé, c'est une faute de frappe. Deux cents refus en une nuit, avec deux cents noms différents, c'est quelqu'un qui essaie les poignées de porte.
@@ -532,8 +532,8 @@ FGT-TREVAL # execute log filter field subtype vpn
 FGT-TREVAL # execute log filter view-lines 100
 FGT-TREVAL # execute log filter field action tunnel-down
 FGT-TREVAL # execute log display | grep NOMADES
-30: date=2026-12-28 time=15:05:26 eventtime=1798466726301847000 logid="0101037138" type="event" subtype="vpn" level="notice" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec connection status changed" msg="IPsec connection status change" action="tunnel-down" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="05117403a8606897/7ab13b14784eda5d" user="solene" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=10.99.0.10 vpntunnel="VPN-NOMADES" tunnelip=N/A tunneltype="ipsec" duration=160 sentbyte=699 rcvdbyte=513 nextstat=0
-31: date=2026-12-28 time=15:07:26 eventtime=1798466846302431700 logid="0101037138" type="event" subtype="vpn" level="notice" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec connection status changed" msg="IPsec connection status change" action="tunnel-down" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="2611c98ef97a4f8f/b60c245414406bd5" user="solene" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=10.99.0.10 vpntunnel="VPN-NOMADES" tunnelip=N/A tunneltype="ipsec" duration=60 sentbyte=120 rcvdbyte=120 nextstat=0
+30: date=2026-12-28 time=15:05:26 eventtime=1798466726501880000 logid="0101037138" type="event" subtype="vpn" level="notice" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec connection status changed" msg="IPsec connection status change" action="tunnel-down" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="be86c60d9f5ee265/c4295f6f7b94bff7" user="solene" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=10.99.0.10 vpntunnel="VPN-NOMADES" tunnelip=N/A tunneltype="ipsec" duration=160 sentbyte=699 rcvdbyte=513 nextstat=0
+31: date=2026-12-28 time=15:07:26 eventtime=1798466846502464800 logid="0101037138" type="event" subtype="vpn" level="notice" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec connection status changed" msg="IPsec connection status change" action="tunnel-down" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="043d7035a3bd02c3/671475b7673303e5" user="solene" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=10.99.0.10 vpntunnel="VPN-NOMADES" tunnelip=N/A tunneltype="ipsec" duration=60 sentbyte=120 rcvdbyte=120 nextstat=0
 ```
 
 La dernière ligne : `duration=60`, soixante secondes, et `sentbyte`, `rcvdbyte` pour les octets. La ligne du dessus est la fin de la première session, celle des quarante sacs.

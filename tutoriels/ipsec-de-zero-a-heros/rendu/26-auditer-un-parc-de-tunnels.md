@@ -132,14 +132,14 @@ root@srv-erp:~# ssh-keygen -q -t ed25519 -N '' -C auditeur -f /root/.ssh/id_ed25
 /root/.ssh/id_ed25519 already exists.
 Overwrite (y/n)?
 root@srv-erp:~# cat /root/.ssh/id_ed25519.pub
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGksHHcZdEOLbfxyT2J51b9zjbOhBWkFVwKMuScEiND0 root@srv-erp
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILvzMuljhZwXE8nmjkKapZvjDOIG0umWdsFy1RA2X+0X root@srv-erp
 ```
 
 On la dépose à Brézac :
 
 ```console
 root@gw-brezac:~# mkdir -p /root/.ssh && chmod 700 /root/.ssh
-root@gw-brezac:~# echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGksHHcZdEOLbfxyT2J51b9zjbOhBWkFVwKMuScEiND0 root@srv-erp' >> /root/.ssh/authorized_keys
+root@gw-brezac:~# echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILvzMuljhZwXE8nmjkKapZvjDOIG0umWdsFy1RA2X+0X root@srv-erp' >> /root/.ssh/authorized_keys
 root@gw-brezac:~# chmod 600 /root/.ssh/authorized_keys
 ```
 
@@ -200,17 +200,17 @@ Trois reproches que vous pourriez me faire, et vous auriez raison. Le script se 
 ```console
 root@srv-erp:~# cd /root/audit/*/
 root@srv-erp:~/audit/2026-12-28# cat empreintes.sha256
-902c509aec6c38a6838f482c01201f82c2009c30e981d80ed1a8bfe8ad60f007  ancelin.txt
-4ac811707ba12c1e0d2036926346070b6a4a87902d900f3fe2328aa476862d59  brezac.txt
-ecab54507fcafcb301b5efd390a94e141b8473710f5d55d85119c6b861c01926  kermaric.txt
-26af28b7b0b796e1e86e445131a110dbad50986702af70f6c6a3686eca2b2811  treval.txt
+ce510f4e5a2c570a171d0e6ecdc5299ae52317fe29c5e437153857de4795dee0  ancelin.txt
+87b935fd58e4901893c0780c85be776a010ef97ba26559861b36096dd39cbe4f  brezac.txt
+f1d03bd9a2bf640f5d058dec9506bea6fc5d0826b7d6e941eba05eb72b07b1ff  kermaric.txt
+e4cf8d0080f6d2f1495a7e4e3e43dc1b438f486d47e9fbab8b78c0392335d61d  treval.txt
 root@srv-erp:~/audit/2026-12-28# sha256sum -c empreintes.sha256
 ancelin.txt: OK
 brezac.txt: OK
 kermaric.txt: OK
 treval.txt: OK
 root@srv-erp:~/audit/2026-12-28# head -n 6 treval.txt
-### 2026-12-28 15:36:57 treval : get system status
+### 2026-12-28 15:36:58 treval : get system status
 Version: FortiGate-VM64-KVM v7.6.2,build3462,250127 (GA.F)
 Virus-DB: 1.00000(2020-01-01 01:00)
 IPS-DB: 1.00000(2020-01-01 01:00)
@@ -413,14 +413,14 @@ Est-ce un écart ? Cela dépend de votre critère, et c'est bien pour cela qu'on
 root@srv-erp:~/audit/2026-12-28# for f in kermaric ancelin treval brezac; do echo "== $f"; grep -A 2 -E 'show clock|display clock|system status|: date' $f.txt | grep -E '[0-9]:[0-9]'; grep -h 'System time' $f.txt; done
 == kermaric
 ### 2026-12-28 15:36:57 kermaric : show clock
-*15:36:57.133 UTC Mon Dec 28 2026
+*15:36:57.333 UTC Mon Dec 28 2026
 == ancelin
 ### 2026-12-28 15:36:57 ancelin : display clock
 2026-12-28 15:36:57
 == treval
-### 2026-12-28 15:36:57 treval : get system status
+### 2026-12-28 15:36:58 treval : get system status
 Virus-DB: 1.00000(2020-01-01 01:00)
-System time: Mon Dec 28 16:36:57 2026
+System time: Mon Dec 28 16:36:58 2026
 == brezac
 ### 2026-12-28 15:36:58 brezac : date
 Mon Dec 28 15:36:58 UTC 2026
@@ -553,7 +553,7 @@ R-KERMARIC(config)#no username bob
 R-KERMARIC(config)#no username carl
 R-KERMARIC(config)#no username dave
 R-KERMARIC(config)#end
-*Dec 28 15:41:18.688: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 15:41:18.888: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]

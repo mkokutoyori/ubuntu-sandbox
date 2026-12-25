@@ -1,7 +1,7 @@
 # Partie 3 : Les nomades et les certificats {.part}
 
 ::: part-intro
-Jusqu'ici, nos tunnels reliaient des **bâtiments**. Un moulin ne se déplace pas, il a une adresse fixe, et l'on connaît la personne qui tient l'autre bout. Dans cette partie, nous relions des **gens**. Yannick et Solène dorment à l'hôtel, changent de réseau tous les soirs, et se cachent sans le vouloir derrière une box que personne aux Moulins n'administre. Il va falloir faire passer IPsec par cette box, puis remplacer nos clés pré-partagées par quelque chose de plus sérieux : des certificats. À la fin de la partie, les deux commerciaux travailleront depuis la même chambre d'hôtel comme s'ils étaient à Tréval, et le casier public du premier chapitre pourra enfin fermer.
+Jusqu'ici, nos tunnels reliaient des **bâtiments**. Un moulin ne se déplace pas, il a une adresse fixe, et l'on connaît la personne qui tient l'autre bout. Dans cette partie, nous relions des **gens**. Yannick et Solène dorment à l'hôtel, changent de réseau tous les soirs, et se cachent sans le vouloir derrière une box que personne aux Moulins n'administre. Il va falloir faire passer IPsec par cette box, puis remplacer nos clés pré-partagées par quelque chose de plus sérieux : des certificats. À la fin de la partie, les deux commerciaux travailleront depuis le même hôtel comme s'ils étaient à Tréval, et le casier public du premier chapitre pourra enfin fermer.
 :::
 
 ## Traverser la box de l'hôtel
@@ -192,11 +192,11 @@ authentication of '192.168.1.21' (myself) with pre-shared key
 establishing CHILD_SA moulins{1}
 authentication of '203.0.113.2' with pre-shared key successful
 IKE_SA moulins[1] established between 192.168.1.21[192.168.1.21]...203.0.113.2[203.0.113.2]
-scheduling reauthentication in 10078s
-maximum IKE_SA lifetime 10618s
+scheduling reauthentication in 9770s
+maximum IKE_SA lifetime 10310s
 installing new virtual IP 10.99.0.10
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/NO_EXT_SEQ
-CHILD_SA moulins{1} established with SPIs 9614e3e8_i 6360f483_o and TS 10.99.0.10/32 === 10.10.0.0/24
+CHILD_SA moulins{1} established with SPIs 78cdf5f3_i 52ca94bf_o and TS 10.99.0.10/32 === 10.10.0.0/24
 connection 'moulins' established successfully
 ```
 
@@ -225,16 +225,16 @@ root@ecoute:~# 10 packets captured
 0 packets dropped by kernel
 tcpdump -n -r sans-natt.pcap
 reading from file sans-natt.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-13:19:18.594200 IP 203.0.113.6.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
-13:19:18.594216 IP 203.0.113.2.500 > 203.0.113.6.500: isakmp: parent_sa ikev2_init[R]
-13:19:18.594238 IP 203.0.113.6.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
-13:19:18.594247 IP 203.0.113.2.500 > 203.0.113.6.500: isakmp: child_sa  ikev2_auth[R]
-13:19:38.594271 IP 203.0.113.6 > 203.0.113.2: ESP(spi=0x6360f483,seq=0x1), length 136
-13:19:38.594280 IP 203.0.113.2 > 203.0.113.6: ESP(spi=0x9614e3e8,seq=0x1), length 136
-13:19:39.594289 IP 203.0.113.6 > 203.0.113.2: ESP(spi=0x6360f483,seq=0x2), length 136
-13:19:39.594298 IP 203.0.113.2 > 203.0.113.6: ESP(spi=0x9614e3e8,seq=0x2), length 136
-13:19:40.594307 IP 203.0.113.6 > 203.0.113.2: ESP(spi=0x6360f483,seq=0x3), length 136
-13:19:40.594316 IP 203.0.113.2 > 203.0.113.6: ESP(spi=0x9614e3e8,seq=0x3), length 136
+13:19:18.794233 IP 203.0.113.6.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
+13:19:18.794249 IP 203.0.113.2.500 > 203.0.113.6.500: isakmp: parent_sa ikev2_init[R]
+13:19:18.794272 IP 203.0.113.6.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
+13:19:18.794280 IP 203.0.113.2.500 > 203.0.113.6.500: isakmp: child_sa  ikev2_auth[R]
+13:19:38.794304 IP 203.0.113.6 > 203.0.113.2: ESP(spi=0x52ca94bf,seq=0x1), length 136
+13:19:38.794313 IP 203.0.113.2 > 203.0.113.6: ESP(spi=0x78cdf5f3,seq=0x1), length 136
+13:19:39.794322 IP 203.0.113.6 > 203.0.113.2: ESP(spi=0x52ca94bf,seq=0x2), length 136
+13:19:39.794331 IP 203.0.113.2 > 203.0.113.6: ESP(spi=0x78cdf5f3,seq=0x2), length 136
+13:19:40.794340 IP 203.0.113.6 > 203.0.113.2: ESP(spi=0x52ca94bf,seq=0x3), length 136
+13:19:40.794349 IP 203.0.113.2 > 203.0.113.6: ESP(spi=0x78cdf5f3,seq=0x3), length 136
 [1]+  Done                    tcpdump -i eth0 -n -w sans-natt.pcap host 203.0.113.6
 ```
 
@@ -315,11 +315,11 @@ authentication of '192.168.1.21' (myself) with pre-shared key
 establishing CHILD_SA moulins{2}
 authentication of '203.0.113.2' with pre-shared key successful
 IKE_SA moulins[2] established between 192.168.1.21[192.168.1.21]...203.0.113.2[203.0.113.2]
-scheduling reauthentication in 10233s
-maximum IKE_SA lifetime 10773s
+scheduling reauthentication in 9759s
+maximum IKE_SA lifetime 10299s
 installing new virtual IP 10.99.0.10
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/NO_EXT_SEQ
-CHILD_SA moulins{2} established with SPIs 680f8605_i f7d76179_o and TS 10.99.0.10/32 === 10.10.0.0/24
+CHILD_SA moulins{2} established with SPIs 7715eb1f_i 7f218139_o and TS 10.99.0.10/32 === 10.10.0.0/24
 connection 'moulins' established successfully
 root@nomade-lnx:~# ping -c 3 10.10.0.20
 PING 10.10.0.20 (10.10.0.20) 56(84) bytes of data.
@@ -341,17 +341,17 @@ root@ecoute:~# 11 packets captured
 0 packets dropped by kernel
 tcpdump -n -r avec-natt.pcap
 reading from file avec-natt.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-13:22:01.094391 IP 203.0.113.6.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
-13:22:01.094406 IP 203.0.113.2.500 > 203.0.113.6.500: isakmp: parent_sa ikev2_init[R]
-13:22:01.094429 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
-13:22:01.094438 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
-13:22:01.094453 IP 203.0.113.6.4500 > 203.0.113.2.4500: UDP-encap: ESP(spi=0xf7d76179,seq=0x1), length 136
-13:22:01.094463 IP 203.0.113.2.4500 > 203.0.113.6.4500: UDP-encap: ESP(spi=0x680f8605,seq=0x1), length 136
-13:22:02.094475 IP 203.0.113.6.4500 > 203.0.113.2.4500: UDP-encap: ESP(spi=0xf7d76179,seq=0x2), length 136
-13:22:02.094484 IP 203.0.113.2.4500 > 203.0.113.6.4500: UDP-encap: ESP(spi=0x680f8605,seq=0x2), length 136
-13:22:03.094496 IP 203.0.113.6.4500 > 203.0.113.2.4500: UDP-encap: ESP(spi=0xf7d76179,seq=0x3), length 136
-13:22:03.094506 IP 203.0.113.2.4500 > 203.0.113.6.4500: UDP-encap: ESP(spi=0x680f8605,seq=0x3), length 136
-13:22:23.094537 IP 203.0.113.6.4500 > 203.0.113.2.4500: isakmp-nat-keep-alive
+13:22:01.294424 IP 203.0.113.6.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
+13:22:01.294440 IP 203.0.113.2.500 > 203.0.113.6.500: isakmp: parent_sa ikev2_init[R]
+13:22:01.294463 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
+13:22:01.294472 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
+13:22:01.294486 IP 203.0.113.6.4500 > 203.0.113.2.4500: UDP-encap: ESP(spi=0x7f218139,seq=0x1), length 136
+13:22:01.294496 IP 203.0.113.2.4500 > 203.0.113.6.4500: UDP-encap: ESP(spi=0x7715eb1f,seq=0x1), length 136
+13:22:02.294508 IP 203.0.113.6.4500 > 203.0.113.2.4500: UDP-encap: ESP(spi=0x7f218139,seq=0x2), length 136
+13:22:02.294517 IP 203.0.113.2.4500 > 203.0.113.6.4500: UDP-encap: ESP(spi=0x7715eb1f,seq=0x2), length 136
+13:22:03.294530 IP 203.0.113.6.4500 > 203.0.113.2.4500: UDP-encap: ESP(spi=0x7f218139,seq=0x3), length 136
+13:22:03.294539 IP 203.0.113.2.4500 > 203.0.113.6.4500: UDP-encap: ESP(spi=0x7715eb1f,seq=0x3), length 136
+13:22:23.294571 IP 203.0.113.6.4500 > 203.0.113.2.4500: isakmp-nat-keep-alive
 [1]+  Done                    tcpdump -i eth0 -n -w avec-natt.pcap host 203.0.113.6
 ```
 
@@ -415,7 +415,7 @@ Un en-tête UDP fait **8 octets**. Vérifions, vous connaissez la chanson :
 ```console
 root@ecoute:~# tcpdump -n -v -r avec-natt.pcap | grep 'length 164' | head -n 1
 reading from file avec-natt.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-13:22:01.094453 IP (tos 0x0, ttl 62, id 8463, offset 0, flags [DF], proto UDP (17), length 164)
+13:22:01.294486 IP (tos 0x0, ttl 62, id 8463, offset 0, flags [DF], proto UDP (17), length 164)
 ```
 
 **164** octets, là où le même `ping` en faisait 156 au chapitre 14. Huit de plus, au compte juste.
@@ -439,7 +439,7 @@ BOX-HOTEL#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 BOX-HOTEL(config)#ip nat translation udp-timeout 60
 BOX-HOTEL(config)#end
-*Dec 28 13:24:03.094: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:24:03.294: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Et, pour les besoins de la démonstration, empêchons strongSwan de se défendre. Il a un réglage pour cela, que nous découvrons en le désactivant :
@@ -458,11 +458,11 @@ authentication of '192.168.1.21' (myself) with pre-shared key
 establishing CHILD_SA moulins{1}
 authentication of '203.0.113.2' with pre-shared key successful
 IKE_SA moulins[1] established between 192.168.1.21[192.168.1.21]...203.0.113.2[203.0.113.2]
-scheduling reauthentication in 9936s
-maximum IKE_SA lifetime 10476s
+scheduling reauthentication in 9915s
+maximum IKE_SA lifetime 10455s
 installing new virtual IP 10.99.0.10
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/NO_EXT_SEQ
-CHILD_SA moulins{1} established with SPIs 7d8cb5a1_i 61d1bd61_o and TS 10.99.0.10/32 === 10.10.0.0/24
+CHILD_SA moulins{1} established with SPIs 0477ed1d_i bde1eac0_o and TS 10.99.0.10/32 === 10.10.0.0/24
 connection 'moulins' established successfully
 ```
 
@@ -519,11 +519,11 @@ authentication of '192.168.1.21' (myself) with pre-shared key
 establishing CHILD_SA moulins{1}
 authentication of '203.0.113.2' with pre-shared key successful
 IKE_SA moulins[1] established between 192.168.1.21[192.168.1.21]...203.0.113.2[203.0.113.2]
-scheduling reauthentication in 9771s
-maximum IKE_SA lifetime 10311s
+scheduling reauthentication in 10159s
+maximum IKE_SA lifetime 10699s
 installing new virtual IP 10.99.0.10
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/NO_EXT_SEQ
-CHILD_SA moulins{1} established with SPIs e43e4318_i 79110d44_o and TS 10.99.0.10/32 === 10.10.0.0/24
+CHILD_SA moulins{1} established with SPIs 8f6ac65f_i 4361a8df_o and TS 10.99.0.10/32 === 10.10.0.0/24
 connection 'moulins' established successfully
 ```
 
@@ -553,10 +553,10 @@ root@ecoute:~# 9 packets captured
 0 packets dropped by kernel
 tcpdump -n -r vivant.pcap | head -n 4
 reading from file vivant.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-13:27:35.594918 IP 203.0.113.6.4500 > 203.0.113.2.4500: isakmp-nat-keep-alive
-13:27:55.594924 IP 203.0.113.6.4500 > 203.0.113.2.4500: isakmp-nat-keep-alive
-13:28:15.594927 IP 203.0.113.6.4500 > 203.0.113.2.4500: isakmp-nat-keep-alive
-13:28:35.594952 IP 203.0.113.6.4500 > 203.0.113.2.4500: isakmp-nat-keep-alive
+13:27:35.794951 IP 203.0.113.6.4500 > 203.0.113.2.4500: isakmp-nat-keep-alive
+13:27:55.794957 IP 203.0.113.6.4500 > 203.0.113.2.4500: isakmp-nat-keep-alive
+13:28:15.794960 IP 203.0.113.6.4500 > 203.0.113.2.4500: isakmp-nat-keep-alive
+13:28:35.794985 IP 203.0.113.6.4500 > 203.0.113.2.4500: isakmp-nat-keep-alive
 [1]+  Done                    tcpdump -i eth0 -n -w vivant.pcap host 203.0.113.6
 ```
 
@@ -599,7 +599,7 @@ BOX-HOTEL(config-ext-nacl)#exit
 BOX-HOTEL(config)#interface GigabitEthernet0/1
 BOX-HOTEL(config-if)#ip access-group HOTEL in
 BOX-HOTEL(config-if)#end
-*Dec 28 13:29:46.595: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:29:46.795: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Au réveil :
@@ -666,10 +666,10 @@ root@ecoute:~# 4 packets captured
 0 packets dropped by kernel
 tcpdump -n -r hotel.pcap
 reading from file hotel.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-13:30:46.595135 IP 203.0.113.6 > 203.0.113.2: ICMP echo request, id 4, seq 1, length 64
-13:30:46.595139 IP 203.0.113.2 > 203.0.113.6: ICMP echo reply, id 4, seq 1, length 64
-13:30:46.595161 IP 203.0.113.6.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
-13:30:46.595176 IP 203.0.113.2.500 > 203.0.113.6.500: isakmp: parent_sa ikev2_init[R]
+13:30:46.795168 IP 203.0.113.6 > 203.0.113.2: ICMP echo request, id 4, seq 1, length 64
+13:30:46.795172 IP 203.0.113.2 > 203.0.113.6: ICMP echo reply, id 4, seq 1, length 64
+13:30:46.795194 IP 203.0.113.6.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
+13:30:46.795210 IP 203.0.113.2.500 > 203.0.113.6.500: isakmp: parent_sa ikev2_init[R]
 [1]+  Done                    tcpdump -i eth0 -n -w hotel.pcap host 203.0.113.6
 ```
 
@@ -697,7 +697,7 @@ BOX-HOTEL(config-if)#exit
 BOX-HOTEL(config)#no ip access-list extended HOTEL
 BOX-HOTEL(config)#no ip nat translation udp-timeout
 BOX-HOTEL(config)#end
-*Dec 28 13:31:46.595: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:31:46.795: %SYS-5-CONFIG_I: Configured from console by console
 BOX-HOTEL#write memory
 Building configuration...
 [OK]

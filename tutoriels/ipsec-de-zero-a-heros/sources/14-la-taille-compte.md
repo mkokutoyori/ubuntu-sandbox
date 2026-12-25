@@ -65,7 +65,7 @@ La méthode tient en trois phrases. On part d'une taille qui passe à coup sûr,
 
 Dix essais, et la réponse est exacte à l'octet près : 1 410 passe, 1 411 non. Ajoutez 28, et vous avez la MTU du tunnel, sans avoir rien demandé à personne, ni à la passerelle, ni à l'opérateur. Cette mesure a une valeur particulière quand elle **contredit** le calcul. Si vous attendiez 1 410 et que vous trouvez 1 394, il manque seize octets : quelqu'un, sur le chemin, prend de la place. Huit suffisent, car AES-CBC ne travaille que par blocs de seize, et tout bloc entamé est perdu. Or huit octets, c'est justement ce que retient le PPPoE d'un accès par fibre ou ADSL, et ce que coûte l'encapsulation dans UDP 4500 pour traverser un NAT.
 
-::: tip
+::: info
 Mesurez toujours **dans les deux sens**. Les deux directions n'empruntent pas forcément le même chemin, ni la même recette. Et partez d'un **poste**, pas de la passerelle : celle-ci connaît son propre tunnel et triche sans le vouloir.
 :::
 

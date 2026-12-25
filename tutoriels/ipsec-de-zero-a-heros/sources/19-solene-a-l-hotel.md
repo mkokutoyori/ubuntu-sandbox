@@ -98,7 +98,7 @@ Solène téléphone au moulin et lit la suite de caractères. À l'autre bout, o
 
 {{step:ch19-empreinte}}
 
-`DB52F68BFC…` d'un côté, `DB:52:F6:8B:FC…` de l'autre. Seuls les deux-points changent. (Chez vous, les valeurs seront différentes, mais égales **entre elles** : c'est tout ce qui compte.)
+Quarante caractères d'un côté, les mêmes de l'autre : seuls les deux-points changent. (Chez vous, la valeur sera différente, mais égale **des deux côtés** : c'est tout ce qui compte.)
 
 ::: warning
 `Cert:\LocalMachine\Root` est le magasin des **autorités de confiance** de Windows. Ce que l'on y dépose peut signer n'importe quel site, n'importe quel serveur, et Windows y croira. N'y mettez jamais un certificat trouvé dans un courriel, et comparez toujours l'empreinte par un autre canal. Le téléphone fait très bien l'affaire.
