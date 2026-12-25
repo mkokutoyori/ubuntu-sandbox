@@ -23,7 +23,7 @@ R-KERMARIC#clear crypto session
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w ikev1.pcap udp port 500 &
-[1] 57
+[1] 58
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -58,42 +58,42 @@ root@ecoute:~# 9 packets captured
 0 packets dropped by kernel
 tcpdump -n -v -r ikev1.pcap
 reading from file ikev1.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:12:58.706800 IP (tos 0x0, ttl 63, id 43079, offset 0, flags [DF], proto UDP (17), length 152)
+08:12:58.612800 IP (tos 0x0, ttl 63, id 43079, offset 0, flags [DF], proto UDP (17), length 152)
     203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 00000000: phase 1 I ident:
     (sa: doi=ipsec situation=identity
         (p: #1 protoid=isakmp transform=1
             (t: #1 id=ike (type=enc value=aes)(type=hash value=sha2-256)(type=group desc value=modp2048)(type=auth value=preshared)(type=lifetype value=sec)(type=lifeduration value=7080)(type=keylen value=0100))))
     (vid: len=16)
     (vid: len=16)
-08:12:58.706805 IP (tos 0x0, ttl 63, id 44691, offset 0, flags [DF], proto UDP (17), length 152)
+08:12:58.612806 IP (tos 0x0, ttl 63, id 44691, offset 0, flags [DF], proto UDP (17), length 152)
     203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 00000000: phase 1 R ident:
     (sa: doi=ipsec situation=identity
         (p: #1 protoid=isakmp transform=1
             (t: #1 id=ike (type=enc value=aes)(type=hash value=sha2-256)(type=group desc value=modp2048)(type=auth value=preshared)(type=lifetype value=sec)(type=lifeduration value=7080)(type=keylen value=0100))))
     (vid: len=16)
     (vid: len=16)
-08:12:58.706818 IP (tos 0x0, ttl 63, id 43080, offset 0, flags [DF], proto UDP (17), length 400)
+08:12:58.612818 IP (tos 0x0, ttl 63, id 43080, offset 0, flags [DF], proto UDP (17), length 400)
     203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 00000000: phase 1 I ident:
     (ke: key len=256)
     (nonce: n len=32)
     (pay20)
     (pay20)
-08:12:58.706832 IP (tos 0x0, ttl 63, id 44692, offset 0, flags [DF], proto UDP (17), length 400)
+08:12:58.612832 IP (tos 0x0, ttl 63, id 44692, offset 0, flags [DF], proto UDP (17), length 400)
     203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 00000000: phase 1 R ident:
     (ke: key len=256)
     (nonce: n len=32)
     (pay20)
     (pay20)
-08:12:58.706839 IP (tos 0x0, ttl 63, id 43081, offset 0, flags [DF], proto UDP (17), length 104)
+08:12:58.612839 IP (tos 0x0, ttl 63, id 43081, offset 0, flags [DF], proto UDP (17), length 104)
     203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 00000000: phase 1 I ident[E]: [encrypted id]
-08:12:58.706843 IP (tos 0x0, ttl 63, id 44693, offset 0, flags [DF], proto UDP (17), length 104)
+08:12:58.612843 IP (tos 0x0, ttl 63, id 44693, offset 0, flags [DF], proto UDP (17), length 104)
     203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 00000000: phase 1 R ident[E]: [encrypted id]
-08:12:58.706849 IP (tos 0x0, ttl 63, id 43082, offset 0, flags [DF], proto UDP (17), length 216)
-    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 3a3ae1a6: phase 2/others I oakley-quick[E]: [encrypted hash]
-08:12:58.706857 IP (tos 0x0, ttl 63, id 44694, offset 0, flags [DF], proto UDP (17), length 216)
-    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 3a3ae1a6: phase 2/others R oakley-quick[E]: [encrypted hash]
-08:12:58.706862 IP (tos 0x0, ttl 63, id 43083, offset 0, flags [DF], proto UDP (17), length 104)
-    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 3a3ae1a6: phase 2/others I oakley-quick[E]: [encrypted hash]
+08:12:58.612850 IP (tos 0x0, ttl 63, id 43082, offset 0, flags [DF], proto UDP (17), length 216)
+    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 975ea914: phase 2/others I oakley-quick[E]: [encrypted hash]
+08:12:58.612858 IP (tos 0x0, ttl 63, id 44694, offset 0, flags [DF], proto UDP (17), length 216)
+    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 975ea914: phase 2/others R oakley-quick[E]: [encrypted hash]
+08:12:58.612862 IP (tos 0x0, ttl 63, id 43083, offset 0, flags [DF], proto UDP (17), length 104)
+    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 975ea914: phase 2/others I oakley-quick[E]: [encrypted hash]
 [1]+  Done                    tcpdump -i eth0 -n -w ikev1.pcap udp port 500
 ```
 
@@ -112,8 +112,8 @@ Une dernière curiosité, avec `-vv` :
 ```console
 root@ecoute:~# tcpdump -n -vv -c 2 -r ikev1.pcap | grep cookie
 reading from file ikev1.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-    203.0.113.10.500 > 203.0.113.14.500: [no cksum] isakmp 1.0 msgid 00000000 cookie 36d699bbc1ce13f6->0000000000000000: phase 1 I ident:
-    203.0.113.14.500 > 203.0.113.10.500: [no cksum] isakmp 1.0 msgid 00000000 cookie 36d699bbc1ce13f6->a222434e8b7ecc9c: phase 1 R ident:
+    203.0.113.10.500 > 203.0.113.14.500: [no cksum] isakmp 1.0 msgid 00000000 cookie bb4e532d586145ba->0000000000000000: phase 1 I ident:
+    203.0.113.14.500 > 203.0.113.10.500: [no cksum] isakmp 1.0 msgid 00000000 cookie bb4e532d586145ba->c9df78b40c123c55: phase 1 R ident:
 ```
 
 Le **cookie** est un numéro de dossier de huit octets. Dans le premier message, la moitié droite est à zéro : Ancelin n'a pas encore ouvert le sien. Dans la réponse, elle est remplie. Voilà comment deux passerelles qui mènent cinquante négociations de front ne les mélangent pas.
@@ -125,10 +125,10 @@ Le **cookie** est un numéro de dossier de huit octets. Dans le premier message,
 ```console
 root@ecoute:~# tcpdump -n -X -c 1 -r ikev1.pcap
 reading from file ikev1.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:12:58.706800 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+08:12:58.612800 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
 	0x0000:  4500 0098 a847 4000 3f11 1af4 cb00 710a  E....G@.?.....q.
-	0x0010:  cb00 710e 01f4 01f4 0084 0000 36d6 99bb  ..q.........6...
-	0x0020:  c1ce 13f6 0000 0000 0000 0000 0110 0200  ................
+	0x0010:  cb00 710e 01f4 01f4 0084 0000 bb4e 532d  ..q..........NS-
+	0x0020:  5861 45ba 0000 0000 0000 0000 0110 0200  XaE.............
 	0x0030:  0000 0000 0000 007c 0d00 0038 0000 0001  .......|...8....
 	0x0040:  0000 0001 0000 002c 0101 0001 0000 0024  .......,.......$
 	0x0050:  0101 0000 8001 0007 8002 0004 8004 000e  ................
@@ -185,34 +185,34 @@ L'autre oreille, maintenant. On éteint le débogage, et on relit le journal. Il
 R-KERMARIC#undebug all
 All possible debugging has been turned off
 R-KERMARIC#show logging | include ISAKMP
-*Dec 28 08:12:58.706: ISAKMP:(0): SA request profile is (NULL)
-*Dec 28 08:12:58.706: ISAKMP: Created a peer struct for 203.0.113.14, peer port 500
-*Dec 28 08:12:58.706: ISAKMP:(0): beginning Main Mode exchange
-*Dec 28 08:12:58.706: ISAKMP:(0): sending packet to 203.0.113.14 my_port 500 peer_port 500 (I) MM_NO_STATE
-*Dec 28 08:12:58.706: ISAKMP (0): received packet from 203.0.113.14 dport 500 sport 500 Global (I) MM_NO_STATE
-*Dec 28 08:12:58.706: ISAKMP:(0): Processing SA payload.  message ID = 0
-*Dec 28 08:12:58.706: ISAKMP:(0): Checking ISAKMP transform 1 against priority 10 policy
-*Dec 28 08:12:58.706: ISAKMP:      encryption AES-CBC
-*Dec 28 08:12:58.706: ISAKMP:      keylength of 256
-*Dec 28 08:12:58.706: ISAKMP:      hash SHA256
-*Dec 28 08:12:58.706: ISAKMP:      auth pre-share
-*Dec 28 08:12:58.706: ISAKMP:      default group 14
-*Dec 28 08:12:58.706: ISAKMP:(0): atts are acceptable. Next payload is 0
-*Dec 28 08:12:58.706: ISAKMP:(1001): Old State = IKE_I_MM_NO_STATE  New State = IKE_I_MM_SA_SETUP
-*Dec 28 08:12:58.706: ISAKMP:(0): sending packet to 203.0.113.14 my_port 500 peer_port 500 (I) MM_SA_SETUP
-*Dec 28 08:12:58.706: ISAKMP (0): received packet from 203.0.113.14 dport 500 sport 500 Global (I) MM_SA_SETUP
-*Dec 28 08:12:58.706: ISAKMP:(1001): processing KE payload
-*Dec 28 08:12:58.706: ISAKMP:(1001): processing NONCE payload
-*Dec 28 08:12:58.706: ISAKMP:(1001): SKEYID state generated
-*Dec 28 08:12:58.706: ISAKMP:(1001): Old State = IKE_I_MM_SA_SETUP  New State = IKE_I_MM_KEY_EXCH
-*Dec 28 08:12:58.706: ISAKMP:(0): sending packet to 203.0.113.14 my_port 500 peer_port 500 (I) MM_KEY_EXCH
-*Dec 28 08:12:58.706: ISAKMP (0): received packet from 203.0.113.14 dport 500 sport 500 Global (I) MM_KEY_EXCH
-*Dec 28 08:12:58.706: ISAKMP:(1001): SA has been authenticated with 203.0.113.14
-*Dec 28 08:12:58.706: ISAKMP:(1001): Old State = IKE_I_MM_KEY_EXCH  New State = IKE_P1_COMPLETE, QM_IDLE
-*Dec 28 08:12:58.706: ISAKMP:(1001): beginning Quick Mode exchange, M-ID of 932022206
-*Dec 28 08:12:58.706: ISAKMP:(0): sending packet to 203.0.113.14 my_port 500 peer_port 500 (I) QM_IDLE
-*Dec 28 08:12:58.706: ISAKMP (0): received packet from 203.0.113.14 dport 500 sport 500 Global (I) QM_IDLE
-*Dec 28 08:12:58.706: ISAKMP:(0): sending packet to 203.0.113.14 my_port 500 peer_port 500 (I) QM_IDLE
+*Dec 28 08:12:58.612: ISAKMP:(0): SA request profile is (NULL)
+*Dec 28 08:12:58.612: ISAKMP: Created a peer struct for 203.0.113.14, peer port 500
+*Dec 28 08:12:58.612: ISAKMP:(0): beginning Main Mode exchange
+*Dec 28 08:12:58.612: ISAKMP:(0): sending packet to 203.0.113.14 my_port 500 peer_port 500 (I) MM_NO_STATE
+*Dec 28 08:12:58.612: ISAKMP (0): received packet from 203.0.113.14 dport 500 sport 500 Global (I) MM_NO_STATE
+*Dec 28 08:12:58.612: ISAKMP:(0): Processing SA payload.  message ID = 0
+*Dec 28 08:12:58.612: ISAKMP:(0): Checking ISAKMP transform 1 against priority 10 policy
+*Dec 28 08:12:58.612: ISAKMP:      encryption AES-CBC
+*Dec 28 08:12:58.612: ISAKMP:      keylength of 256
+*Dec 28 08:12:58.612: ISAKMP:      hash SHA256
+*Dec 28 08:12:58.612: ISAKMP:      auth pre-share
+*Dec 28 08:12:58.612: ISAKMP:      default group 14
+*Dec 28 08:12:58.612: ISAKMP:(0): atts are acceptable. Next payload is 0
+*Dec 28 08:12:58.612: ISAKMP:(1001): Old State = IKE_I_MM_NO_STATE  New State = IKE_I_MM_SA_SETUP
+*Dec 28 08:12:58.612: ISAKMP:(0): sending packet to 203.0.113.14 my_port 500 peer_port 500 (I) MM_SA_SETUP
+*Dec 28 08:12:58.612: ISAKMP (0): received packet from 203.0.113.14 dport 500 sport 500 Global (I) MM_SA_SETUP
+*Dec 28 08:12:58.612: ISAKMP:(1001): processing KE payload
+*Dec 28 08:12:58.612: ISAKMP:(1001): processing NONCE payload
+*Dec 28 08:12:58.612: ISAKMP:(1001): SKEYID state generated
+*Dec 28 08:12:58.612: ISAKMP:(1001): Old State = IKE_I_MM_SA_SETUP  New State = IKE_I_MM_KEY_EXCH
+*Dec 28 08:12:58.612: ISAKMP:(0): sending packet to 203.0.113.14 my_port 500 peer_port 500 (I) MM_KEY_EXCH
+*Dec 28 08:12:58.612: ISAKMP (0): received packet from 203.0.113.14 dport 500 sport 500 Global (I) MM_KEY_EXCH
+*Dec 28 08:12:58.612: ISAKMP:(1001): SA has been authenticated with 203.0.113.14
+*Dec 28 08:12:58.612: ISAKMP:(1001): Old State = IKE_I_MM_KEY_EXCH  New State = IKE_P1_COMPLETE, QM_IDLE
+*Dec 28 08:12:58.612: ISAKMP:(1001): beginning Quick Mode exchange, M-ID of 1562135484
+*Dec 28 08:12:58.612: ISAKMP:(0): sending packet to 203.0.113.14 my_port 500 peer_port 500 (I) QM_IDLE
+*Dec 28 08:12:58.612: ISAKMP (0): received packet from 203.0.113.14 dport 500 sport 500 Global (I) QM_IDLE
+*Dec 28 08:12:58.612: ISAKMP:(0): sending packet to 203.0.113.14 my_port 500 peer_port 500 (I) QM_IDLE
 ```
 
 Lisons-le comme une pièce de théâtre. `(I)` signifie *Initiator* : le journal est celui du premier qui a parlé. Sur l'autre routeur, vous liriez `(R)`, pour *Responder*.
@@ -235,9 +235,9 @@ Une fois l'ensemble compris, on n'a plus besoin de tout relire. Un filtre ne gar
 
 ```ios
 R-KERMARIC#show logging | include State
-*Dec 28 08:12:58.706: ISAKMP:(1001): Old State = IKE_I_MM_NO_STATE  New State = IKE_I_MM_SA_SETUP
-*Dec 28 08:12:58.706: ISAKMP:(1001): Old State = IKE_I_MM_SA_SETUP  New State = IKE_I_MM_KEY_EXCH
-*Dec 28 08:12:58.706: ISAKMP:(1001): Old State = IKE_I_MM_KEY_EXCH  New State = IKE_P1_COMPLETE, QM_IDLE
+*Dec 28 08:12:58.612: ISAKMP:(1001): Old State = IKE_I_MM_NO_STATE  New State = IKE_I_MM_SA_SETUP
+*Dec 28 08:12:58.612: ISAKMP:(1001): Old State = IKE_I_MM_SA_SETUP  New State = IKE_I_MM_KEY_EXCH
+*Dec 28 08:12:58.612: ISAKMP:(1001): Old State = IKE_I_MM_KEY_EXCH  New State = IKE_P1_COMPLETE, QM_IDLE
 ```
 
 Trois lignes, et tout le mode principal est là :
@@ -285,13 +285,13 @@ R-KERMARIC#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto isakmp key Meule-Brise-1187 address 203.0.113.14
 R-KERMARIC(config)#end
-*Dec 28 08:15:18.706: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:15:18.612: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w cle.pcap udp port 500 &
-[1] 58
+[1] 59
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -324,12 +324,12 @@ root@ecoute:~# 6 packets captured
 0 packets dropped by kernel
 tcpdump -n -r cle.pcap
 reading from file cle.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:15:58.706950 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
-08:15:58.706956 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
-08:15:58.706968 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
-08:15:58.706981 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
-08:15:58.706988 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident[E]
-08:15:58.706991 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R inf
+08:15:58.612951 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+08:15:58.612956 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
+08:15:58.612968 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+08:15:58.612982 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
+08:15:58.612988 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident[E]
+08:15:58.612991 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R inf
 [1]+  Done                    tcpdump -i eth0 -n -w cle.pcap udp port 500
 ```
 
@@ -350,13 +350,13 @@ R-KERMARIC(config)#crypto isakmp key Meule-Bise-1187 address 203.0.113.14
 R-KERMARIC(config)#crypto isakmp policy 10
 R-KERMARIC(config-isakmp)#hash sha384
 R-KERMARIC(config-isakmp)#end
-*Dec 28 08:17:02.707: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:17:02.613: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w hachage.pcap udp port 500 &
-[1] 62
+[1] 63
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -410,7 +410,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto isakmp policy 10
 R-KERMARIC(config-isakmp)#hash sha256
 R-KERMARIC(config-isakmp)#end
-*Dec 28 08:18:46.707: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:18:46.613: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
@@ -425,7 +425,7 @@ Troisième panne, la plus bête de toutes. Éteignez `R-ANCELIN` avec le bouton 
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w silence.pcap udp port 500 &
-[1] 63
+[1] 64
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -456,7 +456,7 @@ root@ecoute:~# 1 packet captured
 0 packets dropped by kernel
 tcpdump -n -r silence.pcap
 reading from file silence.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:19:46.707090 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+08:19:46.613090 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
 [1]+  Done                    tcpdump -i eth0 -n -w silence.pcap udp port 500
 ```
 
@@ -504,7 +504,7 @@ Enter system view, return user view with return command.
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w agressif.pcap udp port 500 &
-[1] 64
+[1] 65
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -533,9 +533,9 @@ reading from file agressif.pcap, link-type EN10MB (Ethernet), snapshot length 26
     (nonce: n len=32)
     (hash: len=32)
     203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 00000000: phase 1 I agg[E]: [encrypted hash]
-    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 67e44385: phase 2/others I oakley-quick[E]: [encrypted hash]
-    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 67e44385: phase 2/others R oakley-quick[E]: [encrypted hash]
-    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 67e44385: phase 2/others I oakley-quick[E]: [encrypted hash]
+    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 75d6cbfb: phase 2/others I oakley-quick[E]: [encrypted hash]
+    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 75d6cbfb: phase 2/others R oakley-quick[E]: [encrypted hash]
+    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 75d6cbfb: phase 2/others I oakley-quick[E]: [encrypted hash]
 [1]+  Done                    tcpdump -i eth0 -n -w agressif.pcap udp port 500
 ```
 
@@ -549,8 +549,52 @@ Si votre clé est `moulin2024`, elle ne tiendra pas la soirée. Si elle est long
 
 En mode principal, la même empreinte existe, mais elle voyage dans les messages 5 et 6, sous enveloppe. Les trois messages économisés coûtent décidément très cher.
 
+Il ne suffit pas de ne pas s'en servir : encore faut-il ne pas **répondre** à ceux qui le demandent. Kermaric, jusqu'ici, a joué le jeu sans protester. Une ligne lui apprend à dire non :
+
+```ios
+R-KERMARIC#configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+R-KERMARIC(config)#crypto isakmp aggressive-mode disable
+R-KERMARIC(config)#end
+*Dec 28 08:22:30.613: %SYS-5-CONFIG_I: Configured from console by console
+R-KERMARIC#write memory
+Building configuration...
+[OK]
+R-KERMARIC#clear crypto session
+```
+
+Ancelin, lui, n'a pas changé d'avis, et réessaie en mode agressif :
+
+```console
+root@ecoute:~# tcpdump -i eth0 -n -w refus-agressif.pcap udp port 500 &
+[1] 66
+tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+```
+
+```console
+root@pc-ancelin:~# ping -c 2 10.20.0.10
+PING 10.20.0.10 (10.20.0.10) 56(84) bytes of data.
+
+--- 10.20.0.10 ping statistics ---
+2 packets transmitted, 0 received, 100% packet loss, time 1000ms
+```
+
+```console
+root@ecoute:~# kill %1
+root@ecoute:~# 2 packets captured
+2 packets received by filter
+0 packets dropped by kernel
+tcpdump -n -r refus-agressif.pcap
+reading from file refus-agressif.pcap, link-type EN10MB (Ethernet), snapshot length 262144
+08:23:10.613245 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 I agg
+08:23:11.613262 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 I agg
+[1]+  Done                    tcpdump -i eth0 -n -w refus-agressif.pcap udp port 500
+```
+
+Ancelin parle, et parle seul. Kermaric n'a pas renvoyé de message `agg` : l'empreinte n'est pas sortie du moulin. Nous garderons cette ligne jusqu'à la fin du livre. Elle ne coûte rien, et elle ferme une porte que beaucoup de routeurs laissent entrouverte sans le savoir.
+
 ::: warning
-N'utilisez pas le mode agressif avec une clé pré-partagée. Sur un routeur Cisco, `crypto isakmp aggressive-mode disable` existe pour refuser ces demandes. Si un partenaire vous l'impose, proposez-lui IKEv2, qui rend toute la question caduque.
+Pas de mode agressif avec une clé pré-partagée, ni pour appeler, ni pour répondre. Si un partenaire vous l'impose, proposez-lui IKEv2, qui rend toute la question caduque.
 :::
 
 Revenons à la civilité, et vérifions :
@@ -675,7 +719,7 @@ R-KERMARIC#clear crypto session
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w autopsie.pcap udp port 500 &
-[1] 65
+[1] 67
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -709,14 +753,14 @@ root@ecoute:~# 8 packets captured
 0 packets dropped by kernel
 tcpdump -n -r autopsie.pcap
 reading from file autopsie.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:25:59.707422 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
-08:25:59.707428 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
-08:25:59.707440 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
-08:25:59.707453 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
-08:25:59.707460 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident[E]
-08:25:59.707464 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident[E]
-08:25:59.707471 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
-08:25:59.707477 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R inf[E]
+08:27:21.113476 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+08:27:21.113482 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
+08:27:21.113493 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+08:27:21.113507 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
+08:27:21.113514 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident[E]
+08:27:21.113518 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident[E]
+08:27:21.113525 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
+08:27:21.113530 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R inf[E]
 [1]+  Done                    tcpdump -i eth0 -n -w autopsie.pcap udp port 500
 ```
 

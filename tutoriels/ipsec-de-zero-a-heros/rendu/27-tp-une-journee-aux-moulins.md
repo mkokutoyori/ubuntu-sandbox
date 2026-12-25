@@ -28,10 +28,10 @@ FIN
 EOF
 root@srv-erp:~/audit/2026-12-28# chmod 700 /root/ronde.sh
 root@srv-erp:~/audit/2026-12-28# /root/ronde.sh
-14:33:31 kermaric 10.20.0.10 OK
-14:33:33 silo 10.21.0.1 OK
-14:33:35 ancelin 10.30.0.10 OK
-14:33:37 brezac 10.40.0.10 OK
+15:17:05 kermaric 10.20.0.10 OK
+15:17:07 silo 10.21.0.1 OK
+15:17:09 ancelin 10.30.0.10 OK
+15:17:11 brezac 10.40.0.10 OK
 ```
 
 Quatre lignes, quatre `OK`. Gardez cette sortie : dans une heure, elle prouvera que tout allait bien à 8 h 30, et donc que la cause est **postérieure**. Peu de preuves coûtent aussi peu cher.
@@ -204,7 +204,7 @@ IKE SA information :
   -----------------------------------------------------------------------------
   peer      port      error-reason                version     error-time
   -----------------------------------------------------------------------------
-  203.0.113.2 500       phase1 proposal mismatch   v2          2026-12-28 14:34:22
+  203.0.113.2 500       phase1 proposal mismatch   v2          2026-12-28 15:17:55
 ```
 
 Le `ping` public passe. La phase 1, non : sa ligne ne porte aucun drapeau `RD`. Et `display ike error-info` dit pourquoi : `phase1 proposal mismatch`. Les deux passerelles ne sont pas d'accord sur la recette. Tréval le confirme de son côté :
@@ -216,8 +216,8 @@ FGT-TREVAL # execute log filter field subtype vpn
 FGT-TREVAL # execute log filter field level error
 FGT-TREVAL # execute log filter view-lines 100
 FGT-TREVAL # execute log display
-[... 23 lignes omises ...]
-20: date=2026-12-28 time=15:34:22 eventtime=1798468462176203000 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="8d235db3a8019f63/971475d32da70ad5" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" status="negotiate_error" reason="peer SA proposal not match local policy"
+[... 42 lignes omises ...]
+39: date=2026-12-28 time=16:17:55 eventtime=1798471075787621400 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="da5991a084db4343/2356445b0996b753" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" status="negotiate_error" reason="peer SA proposal not match local policy"
 ```
 
 `peer SA proposal not match local policy` : même histoire, racontée par l'autre témoin. (Et son heure avance de soixante minutes sur celle d'Ancelin, souvenez-vous du chapitre 26.) On compare donc les deux recettes, ligne à ligne :
@@ -289,7 +289,7 @@ IKE SA information :
   -----------------------------------------------------------------------------
   peer      port      error-reason                version     error-time
   -----------------------------------------------------------------------------
-  203.0.113.2 500       phase1 proposal mismatch   v2          2026-12-28 14:34:22
+  203.0.113.2 500       phase1 proposal mismatch   v2          2026-12-28 15:17:55
 ```
 
 Tout a changé, au contraire ! Une ligne `v2:1` porte maintenant `RD`, *ready* : la phase 1 est **debout**. (La ligne sans drapeau est le souvenir de l'essai raté.) Et attention à la dernière commande : elle répète `phase1 proposal mismatch`, mais lisez l'**heure**. C'est l'erreur de tout à l'heure. Une vieille erreur ressemble beaucoup à une nouvelle, sauf sur sa montre.
@@ -298,7 +298,7 @@ Ce qui manque, c'est une ligne `v2:2`. Nous sommes montés d'un étage : questio
 
 ```fortios
 FGT-TREVAL # get vpn ipsec tunnel summary | grep ANCELIN
-'VPN-ANCELIN' 203.0.113.14:0  selectors(total,up): 1/0  rx(pkt,err): 388/0  tx(pkt,err): 378/0
+'VPN-ANCELIN' 203.0.113.14:0  selectors(total,up): 1/0  rx(pkt,err): 390/0  tx(pkt,err): 380/0
 FGT-TREVAL # show vpn ipsec phase2-interface VPN-ANCELIN-P2 | grep subnet
         set src-subnet 10.10.0.0 255.255.255.0
         set dst-subnet 10.31.0.0 255.255.255.0
@@ -327,7 +327,7 @@ Toujours rien. Vous savez maintenant ce qu'il faut faire : on remonte l'escalier
 
 ```fortios
 FGT-TREVAL # get vpn ipsec tunnel summary | grep ANCELIN
-'VPN-ANCELIN' 203.0.113.14:0  selectors(total,up): 1/1  rx(pkt,err): 390/0  tx(pkt,err): 378/0
+'VPN-ANCELIN' 203.0.113.14:0  selectors(total,up): 1/1  rx(pkt,err): 392/0  tx(pkt,err): 380/0
 FGT-TREVAL # show firewall policy 21 | grep -e service -e name
         set name "Ancelin-vers-Treval"
         set service "HTTPS"
@@ -420,8 +420,8 @@ Rien ne passe, et c'est un silence. Au travail, sur la passerelle :
 
 ```console
 root@gw-brezac:~# ipsec statusall | grep -E 'ESTABLISHED|bytes_i'
-   treval[1]: ESTABLISHED 23 minutes ago, 203.0.113.18[203.0.113.18]...203.0.113.2[203.0.113.2]
-   treval{2}:  AES_CBC_256/HMAC_SHA2_256_128, 50134 bytes_i (440 pkts, 513s ago), 54126 bytes_o (442 pkts, 513s ago), rekeying in 25 minutes
+   treval[1]: ESTABLISHED 23 minutes ago, 203.0.113.18[C=FR, O=Les Moulins de Treval, CN=203.0.113.18]...203.0.113.2[C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2]
+   treval{2}:  AES_CBC_256/HMAC_SHA2_256_128, 50134 bytes_i (440 pkts, 513s ago), 54846 bytes_o (442 pkts, 513s ago), rekeying in 21 minutes
 root@gw-brezac:~# ping -c 2 -I 10.40.0.1 10.10.0.20
 PING 10.10.0.20 (10.10.0.20) from 10.40.0.1 : 56(84) bytes of data.
 64 bytes from 10.10.0.20: icmp_seq=1 ttl=63 time=0.015 ms
@@ -495,7 +495,7 @@ La clé :
 
 ```console
 root@gw-brezac:~# openssl rand -base64 24
-jOT/ClUAsGObtAzVaKxEjqsOsE9pYJvX
+8orKI19BWmo3e33ULFM6rA75vdovyB7w
 ```
 
 Brézac, les trois pièces en une fois :
@@ -516,7 +516,7 @@ conn ancelin
     dpdaction=restart
     dpddelay=10s
 EOF
-root@gw-brezac:~# echo '203.0.113.18 203.0.113.14 : PSK "jOT/ClUAsGObtAzVaKxEjqsOsE9pYJvX"' >> /etc/ipsec.secrets
+root@gw-brezac:~# echo '203.0.113.18 203.0.113.14 : PSK "8orKI19BWmo3e33ULFM6rA75vdovyB7w"' >> /etc/ipsec.secrets
 root@gw-brezac:~# iptables -I INPUT 3 -s 203.0.113.14 -p udp -m multiport --dports 500,4500 -j ACCEPT
 root@gw-brezac:~# iptables -I INPUT 4 -s 203.0.113.14 -p esp -j ACCEPT
 root@gw-brezac:~# netfilter-persistent save
@@ -540,7 +540,7 @@ Enter system view, return user view with return command.
 [R-ANCELIN]ike peer BREZAC
 [R-ANCELIN-ike-peer-BREZAC]undo version 1
 [R-ANCELIN-ike-peer-BREZAC]ike-proposal 20
-[R-ANCELIN-ike-peer-BREZAC]pre-shared-key cipher jOT/ClUAsGObtAzVaKxEjqsOsE9pYJvX
+[R-ANCELIN-ike-peer-BREZAC]pre-shared-key cipher 8orKI19BWmo3e33ULFM6rA75vdovyB7w
 [R-ANCELIN-ike-peer-BREZAC]remote-address 203.0.113.18
 [R-ANCELIN-ike-peer-BREZAC]dpd type periodic
 [R-ANCELIN-ike-peer-BREZAC]dpd idle-time 10
@@ -609,7 +609,7 @@ Routed Connections:
   ancelin{2}:   10.40.0.0/24 === 10.30.0.0/24
 Security Associations (1 up, 0 connecting):
   ancelin[3]: ESTABLISHED 22 seconds ago, 203.0.113.18[203.0.113.18]...203.0.113.14[203.0.113.14]
-  ancelin{3}:  INSTALLED, TUNNEL, reqid 2, ESP SPIs: 2db73752_i 4717d0b4_o
+  ancelin{3}:  INSTALLED, TUNNEL, reqid 2, ESP SPIs: 96bfb0b7_i 5181f661_o
   ancelin{3}:   10.40.0.0/24 === 10.30.0.0/24
 ```
 
@@ -628,7 +628,7 @@ Huawei et strongSwan ne s'étaient jamais parlé. Il leur a fallu les mêmes mot
 
 ```console
 root@ecoute:~# nmap -Pn -p 22,80 203.0.113.14
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-28 14:46 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-28 15:30 UTC
 Nmap scan report for 203.0.113.14
 Host is up (0.0000040s latency).
 PORT   STATE    SERVICE
@@ -637,7 +637,7 @@ PORT   STATE    SERVICE
 
 Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
 root@ecoute:~# nmap -Pn -p 22,80 203.0.113.18
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-28 14:46 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-28 15:30 UTC
 Nmap scan report for 203.0.113.18
 Host is up.
 PORT   STATE    SERVICE
@@ -661,10 +661,10 @@ On ne rédige pas avant d'avoir fait la ronde du soir. La même que ce matin :
 
 ```console
 root@srv-erp:~/audit/2026-12-28# /root/ronde.sh
-14:47:01 kermaric 10.20.0.10 OK
-14:47:03 silo 10.21.0.1 OK
-14:47:05 ancelin 10.30.0.10 OK
-14:47:07 brezac 10.40.0.10 OK
+15:30:35 kermaric 10.20.0.10 OK
+15:30:37 silo 10.21.0.1 OK
+15:30:39 ancelin 10.30.0.10 OK
+15:30:41 brezac 10.40.0.10 OK
 ```
 
 Et depuis Ancelin, qui a eu une rude journée :

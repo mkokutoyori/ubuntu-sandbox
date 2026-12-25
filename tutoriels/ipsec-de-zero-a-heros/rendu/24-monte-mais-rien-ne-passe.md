@@ -30,13 +30,13 @@ R-KERMARIC(config-ext-nacl)#exit
 R-KERMARIC(config)#interface GigabitEthernet0/0
 R-KERMARIC(config-if)#ip access-group FILTRE-INTERNET in
 R-KERMARIC(config-if)#end
-*Dec 28 13:49:57.399: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 14:33:31.106: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w muet.pcap "host 203.0.113.14 and host 203.0.113.10" &
-[1] 73
+[1] 71
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -86,10 +86,10 @@ root@ecoute:~# 32 packets captured
 0 packets dropped by kernel
 tcpdump -n -r muet.pcap esp | head -n 4
 reading from file muet.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-13:50:37.399817 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x3545e603,seq=0x1), length 104
-13:50:37.399823 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x86306ab3,seq=0x1), length 104
-13:50:41.399840 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x3545e603,seq=0x2), length 104
-13:50:41.399846 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x86306ab3,seq=0x2), length 104
+14:34:11.106501 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x3d5b52e6,seq=0x1), length 104
+14:34:11.106507 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xf14be082,seq=0x1), length 104
+14:34:15.106524 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x3d5b52e6,seq=0x2), length 104
+14:34:15.106530 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xf14be082,seq=0x2), length 104
 [1]+  Done                    tcpdump -i eth0 -n -w muet.pcap "host 203.0.113.14 and host 203.0.113.10"
 ```
 
@@ -115,12 +115,12 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended FILTRE-INTERNET
 R-KERMARIC(config-ext-nacl)#25 permit esp any any
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 13:52:29.400: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 14:36:03.106: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
 R-KERMARIC#clear crypto session
-*Dec 28 13:52:29.400: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.14:500       Id: 203.0.113.14
+*Dec 28 14:36:03.106: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.14:500       Id: 203.0.113.14
 ```
 
 Le numéro 25 glisse la ligne au-dessus du `deny`, vous connaissez la chanson. On vérifie :
@@ -204,10 +204,10 @@ Huit paquets sortis, deux revenus : ceux du poste de la direction. Les six autre
 ```fortios
 FGT-TREVAL # diagnose sniffer packet port1 "host 10.30.0.10 and host 10.10.0.20" 4 0 l
 [... 20 lignes omises ...]
-2026-12-28 13:54:11.950561 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
-2026-12-28 13:54:12.950571 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
-2026-12-28 13:54:13.950580 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
-2026-12-28 13:54:14.950590 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
+2026-12-28 14:37:45.657245 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
+2026-12-28 14:37:46.657255 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
+2026-12-28 14:37:47.657264 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
+2026-12-28 14:37:48.657274 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
 
 22 packets received by filter
 0 packets dropped by kernel
@@ -386,8 +386,8 @@ PING 10.10.0.10 (10.10.0.10) 56(84) bytes of data.
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
 rtt min/avg/max/mdev = 0.015/0.015/0.015/0.000 ms
 root@gw-brezac:~# ipsec status | tail -n 3
-   treval[2]: ESTABLISHED 13 minutes ago, 203.0.113.18[203.0.113.18]...203.0.113.2[203.0.113.2]
-   treval{2}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: 884e9989_i 08056468_o
+   treval[2]: ESTABLISHED 13 minutes ago, 203.0.113.18[C=FR, O=Les Moulins de Treval, CN=203.0.113.18]...203.0.113.2[C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2]
+   treval{2}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: f7c96bb2_i 9aee0d5b_o
    treval{2}:   10.40.0.0/24 === 10.10.0.0/24
 ```
 
@@ -438,12 +438,12 @@ Enter system view, return user view with return command.
 ```console
 root@pc-ancelin:~# ping -c 2 203.0.113.22
 PING 203.0.113.22 (203.0.113.22) 56(84) bytes of data.
-64 bytes from 203.0.113.22: icmp_seq=1 ttl=61 time=0.011 ms
+64 bytes from 203.0.113.22: icmp_seq=1 ttl=61 time=0.010 ms
 64 bytes from 203.0.113.22: icmp_seq=2 ttl=61 time=0.009 ms
 
 --- 203.0.113.22 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.009/0.010/0.011/0.001 ms
+rtt min/avg/max/mdev = 0.009/0.009/0.010/0.000 ms
 root@pc-ancelin:~# ping -c 2 10.10.0.20
 PING 10.10.0.20 (10.10.0.20) 56(84) bytes of data.
 From 203.0.113.13 icmp_seq=1 Destination Net Unreachable
@@ -678,7 +678,7 @@ Setting up tcpreplay (4.4.4-1) ...
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w camion.pcap "esp and dst host 203.0.113.14" &
-[1] 75
+[1] 74
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -701,7 +701,7 @@ root@ecoute:~# 3 packets captured
 3 packets received by filter
 0 packets dropped by kernel
 tcpreplay -i eth0 camion.pcap | head -n 1
-Actual: 3 packets (414 bytes) sent in 0.000031 seconds
+Actual: 3 packets (414 bytes) sent in 0.000032 seconds
 [1]+  Done                    tcpdump -i eth0 -n -w camion.pcap "esp and dst host 203.0.113.14"
 ```
 
