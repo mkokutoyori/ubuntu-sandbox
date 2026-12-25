@@ -7,7 +7,7 @@
 import { createDataKey, rewrapDataKey, seal, unseal, type MasterKeyRing, type SealedData, type WrappedKey } from './security/TdeCipher';
 import type { SegmentRedo } from './storage/RedoStream';
 import { captureFields } from './triggers/memento';
-import { copyWithSerial, restartNumbering } from '../engine/storage/RowIdentity';
+import { copyWithSerial, forgetNumbering, restartNumbering } from '../engine/storage/RowIdentity';
 import { OracleError } from '../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleError } from './OracleConfig';
 import {
@@ -303,7 +303,6 @@ export class OracleStorage extends BaseStorage {
   }
 
   private readonly blockChanges = new BlockChangeLedger();
-  private readonly deletedPositions = new WeakMap<DeleteScan, number[]>();
 
   override insertRow(schema: string, tableName: string, row: StorageRow): void {
     super.insertRow(schema, tableName, row);
@@ -331,21 +330,8 @@ export class OracleStorage extends BaseStorage {
     }, stop);
   }
 
-  override advanceDeleteScan(scan: DeleteScan, predicate: (row: StorageRow) => boolean, stop: () => boolean): boolean {
-    return super.advanceDeleteScan(scan, row => {
-      const removed = predicate(row);
-      if (removed) {
-        const positions = this.deletedPositions.get(scan) ?? [];
-        positions.push(scan.next - 1);
-        this.deletedPositions.set(scan, positions);
-      }
-      return removed;
-    }, stop);
-  }
-
   override finishDeleteScan(schema: string, tableName: string, scan: DeleteScan): number {
-    for (const position of this.deletedPositions.get(scan) ?? []) this.noteChangedRows(schema, tableName, position, position);
-    this.deletedPositions.delete(scan);
+    for (const position of scan.removedAt) this.noteChangedRows(schema, tableName, position, position);
     return super.finishDeleteScan(schema, tableName, scan);
   }
 
@@ -702,6 +688,7 @@ export class OracleStorage extends BaseStorage {
       target.meta.columns = held.meta.columns;
       target.meta.constraints = held.meta.constraints;
     }
+    forgetNumbering(target.rows);
     target.rows.splice(0, target.rows.length, ...rows.map((row) => [...row]));
     target.epoch = BaseStorage.epochSource++;
     restartNumbering(target.meta);

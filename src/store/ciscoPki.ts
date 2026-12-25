@@ -1,0 +1,65 @@
+import { CiscoRouter } from '@/network/devices/CiscoRouter';
+import type { Router } from '@/network/devices/Router';
+import type { Switch } from '@/network/devices/Switch';
+import { installTrustpointIdentities } from '@/network/devices/router/pki/TrustpointIdentity';
+import type { CryptoRsaKey, PkiTrustpoint } from '@/network/devices/router/security/CiscoSecurityConfig';
+import { getSecurityConfig } from '@/network/devices/shells/cisco/CiscoSecurityCommands';
+import { certToPem, crlToPem, pemToCert, pemToCrl, pemToPrivateKey, privateKeyToPem } from '@/network/pki/pem';
+import { reserveCertificateSerial } from '@/network/pki/serialReservation';
+
+interface SavedTrustpoint {
+  name: string;
+  authority?: string;
+  certificate?: string;
+  privateKey?: string;
+  keyExportable?: boolean;
+  crl?: string;
+  crlOrigin?: string;
+}
+
+export interface CiscoPkiState {
+  rsaKeys?: CryptoRsaKey[];
+  trustpoints?: SavedTrustpoint[];
+}
+
+const savedTrustpoint = (trustpoint: PkiTrustpoint): SavedTrustpoint => ({
+  name: trustpoint.name,
+  ...(trustpoint.caCert ? { authority: certToPem(trustpoint.caCert) } : {}),
+  ...(trustpoint.localCert ? { certificate: certToPem(trustpoint.localCert) } : {}),
+  ...(trustpoint.localKey ? { privateKey: privateKeyToPem(trustpoint.localKey) } : {}),
+  ...(trustpoint.keyExportable ? { keyExportable: true } : {}),
+  ...(trustpoint.crl ? { crl: crlToPem(trustpoint.crl) } : {}),
+  ...(trustpoint.crlOrigin ? { crlOrigin: trustpoint.crlOrigin } : {}),
+});
+
+export function captureCiscoPki(device: Router | Switch): CiscoPkiState | undefined {
+  if (!device.getOSType().startsWith('cisco')) return undefined;
+  const security = getSecurityConfig(device);
+  const trustpoints = [...security.pkiTrustpoints.values()].filter((trustpoint) => trustpoint.caCert ?? trustpoint.localCert).map(savedTrustpoint);
+  const state: CiscoPkiState = {
+    ...(security.cryptoKeys.length > 0 ? { rsaKeys: security.cryptoKeys.map((key) => ({ ...key })) } : {}),
+    ...(trustpoints.length > 0 ? { trustpoints } : {}),
+  };
+  return Object.keys(state).length > 0 ? state : undefined;
+}
+
+export function restoreCiscoRsaKeys(device: Router | Switch, saved: CiscoPkiState): void {
+  if (!saved.rsaKeys) return;
+  getSecurityConfig(device).cryptoKeys = saved.rsaKeys.map((key) => ({ ...key }));
+  device._refreshSshAvailability();
+}
+
+export function restoreCiscoTrustpoints(device: Router | Switch, saved: CiscoPkiState): void {
+  const security = getSecurityConfig(device);
+  for (const entry of saved.trustpoints ?? []) {
+    const trustpoint = security.ensurePkiTrustpoint(entry.name);
+    trustpoint.caCert = (entry.authority && pemToCert(entry.authority)) || undefined;
+    trustpoint.localCert = (entry.certificate && pemToCert(entry.certificate)) || undefined;
+    trustpoint.localKey = (entry.privateKey && pemToPrivateKey(entry.privateKey)) || undefined;
+    trustpoint.keyExportable = entry.keyExportable;
+    trustpoint.crl = (entry.crl && pemToCrl(entry.crl)) || undefined;
+    trustpoint.crlOrigin = entry.crlOrigin;
+    for (const certificate of [trustpoint.caCert, trustpoint.localCert]) if (certificate) reserveCertificateSerial(certificate.serialNumber);
+  }
+  if (device instanceof CiscoRouter) installTrustpointIdentities(device);
+}

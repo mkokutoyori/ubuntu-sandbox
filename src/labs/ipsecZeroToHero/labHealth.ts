@@ -13,7 +13,17 @@ const internetWorks = (lab: string): readonly TutorialStep[] => health(lab, [
   ios('operateur', 'R-OUEST', 'show ip interface brief', [new RegExp(dotted(treval.gateway)), new RegExp(dotted(extranet.gateway)), new RegExp(dotted(core.west))], { advanceMs: SETTLE_MS }),
   linux('hotel-extranet', 'NOMADE-LNX', `ping -c 2 ${extranet.public}`, [NO_LOSS]),
   administrator('hotel-windows', 'NOMADE-WIN', `ping -n 2 ${extranet.public}`, [/Received = 2, Lost = 0/]),
+]);
+
+const dropboxIsOpen = (lab: string): readonly TutorialStep[] => health(lab, [
   linux('casier', 'NOMADE-LNX', `curl -s ftp://${SALES_ACCOUNT.login}:${SALES_ACCOUNT.password}@${extranet.public}/${RECIPE_FILE}`, [/CONFIDENTIEL/]),
+]);
+
+const dropboxIsClosed = (lab: string): readonly TutorialStep[] => health(lab, [
+  linux('casier-ferme', 'NOMADE-LNX', `nc -zv -w 3 ${extranet.public} 21`, [/refused/]),
+]);
+
+const theBenchListens = (lab: string): readonly TutorialStep[] => health(lab, [
   linux('oreille', 'ECOUTE', `ping -c 1 ${extranet.public} > /dev/null; tcpdump -i eth0 -n -c 2 icmp & ping -c 1 ${extranet.public}`, [/ICMP echo request/]),
   linux('erp', 'SRV-ERP', 'curl -s http://127.0.0.1/', [/commandes de farine/]),
   linux('laboratoire', 'SRV-LABO', 'curl -s http://127.0.0.1/', [/analyses des bles/]),
@@ -76,14 +86,27 @@ const theFourMillsTalk = (lab: string): readonly TutorialStep[] => health(lab, [
   ios('sessions', 'R-KERMARIC', 'enable\nshow crypto session', [/UP-ACTIVE\nPeer: 203\.0\.113\.14/, /UP-ACTIVE\nPeer: 203\.0\.113\.2 /]),
 ]);
 
+const certificatesAreTrusted = (lab: string): readonly TutorialStep[] => health(lab, [
+  ios('tunnel-par-certificats', 'R-KERMARIC', 'show crypto ikev2 sa', [/Auth sign: RSA, Auth verify: RSA/]),
+  linux('liste-publiee', 'SRV-ERP', `curl -sI http://${extranet.public}/moulins.crl | head -n 1`, [/200 OK/]),
+  linux('registre', 'SRV-ERP', 'cd /root/pki && openssl verify -CAfile moulins-ca.crt brezac.crt kermaric.crt && cat index.txt', [/brezac\.crt: OK/, /kermaric\.crt: OK/, /(?:^V\t.*\n?)/m]),
+  linux('brezac-certificat', 'GW-BREZAC', 'ipsec statusall', [/CN=203\.0\.113\.18\]?/]),
+]);
+
+const roamersWork = (lab: string): readonly TutorialStep[] => health(lab, [
+  administrator('solene', 'NOMADE-WIN', `rasdial Moulins solene Levain-Chef-7\nping -n 2 ${treval.server}\nrasdial Moulins /disconnect`, [/Successfully connected/, /Received = 2, Lost = 0/]),
+  linux('yannick', 'NOMADE-LNX', `ipsec up moulins | tail -n 1\ncurl -s http://${treval.server}/\nipsec down moulins | tail -n 1`, [/established successfully/, /commandes de farine/]),
+]);
+
 const workbenchIsReady = (lab: string): readonly TutorialStep[] => health(lab, [
   linux('paillasse', 'SRV-LABO', 'ls /root/chimie', [/cle-hmac\.txt/, /paquet\.esp/]),
   linux('identite', 'GW-BREZAC', 'openssl dgst -sha256 -verify /root/identite.pub -signature /root/brezac.sig /root/brezac.pub', [/^Verified OK$/m]),
 ]);
 
 export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
-  '00-depart.json': [...internetWorks('00'), ...gatewaysAreBlank('00')],
-  '01-fin-partie-1.json': [...internetWorks('01'), ...gatewaysReachEachOther('01'), ...ancelinCannotReachBrezac('01'), ...kermaricReachesAncelin('01'), ...workbenchIsReady('01')],
-  '02-fin-partie-2.json': [...internetWorks('02'), ...gatewaysReachEachOther('02'), ...ancelinCannotReachBrezac('02'), ...kermaricReachesAncelin('02'), ...kermaricReachesTreval('02'), ...theTriangleIsClosed('02'), ...brezacReachesTreval('02'), ...workbenchIsReady('02')],
-  '04-fin-partie-4.json': [...internetWorks('04'), ...gatewaysReachEachOther('04'), ...theFourMillsTalk('04'), ...ancelinReachesBrezac('04'), ...theTriangleIsClosed('04'), ...brezacReachesTreval('04')],
+  '00-depart.json': [...internetWorks('00'), ...dropboxIsOpen('00'), ...theBenchListens('00'), ...gatewaysAreBlank('00')],
+  '01-fin-partie-1.json': [...internetWorks('01'), ...dropboxIsOpen('01'), ...theBenchListens('01'), ...gatewaysReachEachOther('01'), ...ancelinCannotReachBrezac('01'), ...kermaricReachesAncelin('01'), ...workbenchIsReady('01')],
+  '02-fin-partie-2.json': [...internetWorks('02'), ...dropboxIsOpen('02'), ...theBenchListens('02'), ...gatewaysReachEachOther('02'), ...ancelinCannotReachBrezac('02'), ...kermaricReachesAncelin('02'), ...kermaricReachesTreval('02'), ...theTriangleIsClosed('02'), ...brezacReachesTreval('02'), ...workbenchIsReady('02')],
+  '03-fin-partie-3.json': [...internetWorks('03'), ...dropboxIsClosed('03'), ...theBenchListens('03'), ...gatewaysReachEachOther('03'), ...ancelinCannotReachBrezac('03'), ...kermaricReachesAncelin('03'), ...kermaricReachesTreval('03'), ...theTriangleIsClosed('03'), ...brezacReachesTreval('03'), ...certificatesAreTrusted('03'), ...roamersWork('03'), ...workbenchIsReady('03')],
+  '04-fin-partie-4.json': [...internetWorks('04'), ...dropboxIsClosed('04'), ...theBenchListens('04'), ...gatewaysReachEachOther('04'), ...theFourMillsTalk('04'), ...roamersWork('04'), ...ancelinReachesBrezac('04'), ...theTriangleIsClosed('04'), ...brezacReachesTreval('04')],
 };

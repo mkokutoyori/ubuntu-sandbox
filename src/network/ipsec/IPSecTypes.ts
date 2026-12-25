@@ -97,6 +97,7 @@ export interface CryptoMapEntry {
   aclName: string;
   pfsGroup?: string;                 // e.g. 'group14'
   saLifetimeSeconds?: number;
+  saLifetimeKilobytes?: number;
   ikev2ProfileName?: string;
   isakmpProfileName?: string;
   ikeVersion?: 1 | 2;
@@ -204,6 +205,8 @@ export interface IKEv2Profile {
   authRemote: string;  // 'pre-share'
   keyringName?: string;
   keyringLocalName?: string;
+  signTrustpoint?: string;
+  verifyTrustpoint?: string;
   identityLocal?: string;
   selfIdentity?: string;
   dpd?: DPDConfig;
@@ -217,6 +220,7 @@ export interface IPSecProfile {
   transformSetName: string;
   mode: 'tunnel' | 'transport';
   saLifetimeSeconds?: number;
+  saLifetimeKilobytes?: number;
 }
 
 // ─── IKE SA Database ─────────────────────────────────────────────────

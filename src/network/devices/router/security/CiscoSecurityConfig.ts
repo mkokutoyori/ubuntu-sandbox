@@ -309,6 +309,7 @@ export interface PkiTrustpoint {
   keyExportable?: boolean;
   /** The revocation list fetched from the CA by `crypto pki crl request` or at enrollment. */
   crl?: import('../../../pki/CertificateRevocationList').CertificateRevocationList;
+  crlOrigin?: string;
 }
 
 export interface ParameterMapInspect {

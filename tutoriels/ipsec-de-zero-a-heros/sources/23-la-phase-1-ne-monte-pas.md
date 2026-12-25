@@ -242,7 +242,7 @@ On répare du côté d'Ancelin, bien sûr. Rouvrir le mode agressif à Kermaric 
 
 {{step:ch23-identite-panne}}
 
-`AUTHENTICATION_FAILED`. Troisième temps, et le même message que pour une mauvaise clé. Vous retapez la clé. Vous la retapez encore, en épelant. Rien n'y fait, et pour cause : elle est bonne.
+`AUTHENTICATION_FAILED`. Troisième temps, et le même message que pour une mauvaise clé. Seulement, entre Tréval et Brézac, il n'y a plus de clé partagée depuis le chapitre 18 : il y a des certificats. Vous vérifiez les dates, l'autorité, la liste de révocation. Rien à redire, et pour cause : le certificat est bon.
 
 Car à ce troisième temps, on présente **deux** choses : une preuve, et une **identité**. « Je suis untel, et voici la preuve. » Tréval vérifie la preuve, mais il vérifie aussi que cet *untel* est bien celui qu'il attend.
 
@@ -250,7 +250,7 @@ Car à ce troisième temps, on présente **deux** choses : une preuve, et une **
 
 {{step:ch23-identite-linux}}
 
-Tréval attend quelqu'un qui se présente sous le nom de `labo.brezac.example`. Brézac, lui, se présente par son adresse, `203.0.113.18`, parce que c'est ce que fait une passerelle à qui l'on n'a rien dit. Le nom est faux, donc on ne regarde même pas la clé.
+Tréval attend quelqu'un qui se présente sous le nom de `labo.brezac.example`. Brézac, lui, se présente sous le nom inscrit dans son certificat, `C=FR, O=Les Moulins de Treval, CN=203.0.113.18`. Ce n'est pas le nom attendu, et la meilleure preuve du monde n'y changera rien. Avec une clé partagée, la panne serait exactement la même : une passerelle à qui l'on n'a rien dit se présente alors par son adresse.
 
 ::: info
 Vérifier l'identité est une **bonne** pratique, et presque une obligation avec des certificats : c'est ce qui empêche le moulin voisin, dont le certificat est parfaitement valable, de se faire passer pour Brézac. Mais elle se décide à deux. L'identité est une ligne de la feuille, comme le reste. Chez strongSwan, c'est `leftid` ; chez Cisco, `match identity remote` ; chez Huawei, `local-id` et `remote-id` ; chez FortiGate, `peertype` et `peerid`.

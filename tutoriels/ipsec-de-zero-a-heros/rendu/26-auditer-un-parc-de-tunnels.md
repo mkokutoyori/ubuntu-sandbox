@@ -129,15 +129,17 @@ Quatre passerelles, vingt-trois commandes. À la main, ce serait une matinée de
 
 ```console
 root@srv-erp:~# ssh-keygen -q -t ed25519 -N '' -C auditeur -f /root/.ssh/id_ed25519
+/root/.ssh/id_ed25519 already exists.
+Overwrite (y/n)?
 root@srv-erp:~# cat /root/.ssh/id_ed25519.pub
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMJ3Sxm6zMJroC8lDuPWbBK3ReplXsLFmh1lxPUElV+j auditeur
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGksHHcZdEOLbfxyT2J51b9zjbOhBWkFVwKMuScEiND0 root@srv-erp
 ```
 
 On la dépose à Brézac :
 
 ```console
 root@gw-brezac:~# mkdir -p /root/.ssh && chmod 700 /root/.ssh
-root@gw-brezac:~# echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMJ3Sxm6zMJroC8lDuPWbBK3ReplXsLFmh1lxPUElV+j auditeur' >> /root/.ssh/authorized_keys
+root@gw-brezac:~# echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGksHHcZdEOLbfxyT2J51b9zjbOhBWkFVwKMuScEiND0 root@srv-erp' >> /root/.ssh/authorized_keys
 root@gw-brezac:~# chmod 600 /root/.ssh/authorized_keys
 ```
 
@@ -183,10 +185,10 @@ Remarquez surtout ce que le script ne fait pas : aucun `configure`, aucun `set`.
 root@srv-erp:~# export SSHPASS=Tamis-Fin-7719-Bluteau
 root@srv-erp:~# /root/collecte.sh
   157 ancelin.txt
-   68 brezac.txt
-  211 kermaric.txt
-  208 treval.txt
-  644 total
+   71 brezac.txt
+  214 kermaric.txt
+  285 treval.txt
+  727 total
 ```
 
 ::: warning
@@ -198,17 +200,17 @@ Trois reproches que vous pourriez me faire, et vous auriez raison. Le script se 
 ```console
 root@srv-erp:~# cd /root/audit/*/
 root@srv-erp:~/audit/2026-12-28# cat empreintes.sha256
-d14460c418583f6ca7001811900af378b7297932359f57e3f11b67d58fb15156  ancelin.txt
-2e8091e6ee819573041f41aac1d22922bec0501d99b9d5b2b17aa9c7685a552a  brezac.txt
-495327aa4fbbb026882c3fdfbab039ae74c6609dfd9c344ca28ade6bd45c7ca3  kermaric.txt
-7f4db2b2e84b966dc4e6e45a3c55b2d943bc5cfc45fc121c7c16ce271c3227de  treval.txt
+902c509aec6c38a6838f482c01201f82c2009c30e981d80ed1a8bfe8ad60f007  ancelin.txt
+4ac811707ba12c1e0d2036926346070b6a4a87902d900f3fe2328aa476862d59  brezac.txt
+ecab54507fcafcb301b5efd390a94e141b8473710f5d55d85119c6b861c01926  kermaric.txt
+26af28b7b0b796e1e86e445131a110dbad50986702af70f6c6a3686eca2b2811  treval.txt
 root@srv-erp:~/audit/2026-12-28# sha256sum -c empreintes.sha256
 ancelin.txt: OK
 brezac.txt: OK
 kermaric.txt: OK
 treval.txt: OK
 root@srv-erp:~/audit/2026-12-28# head -n 6 treval.txt
-### 2026-12-28 11:40:02 treval : get system status
+### 2026-12-28 15:36:57 treval : get system status
 Version: FortiGate-VM64-KVM v7.6.2,build3462,250127 (GA.F)
 Virus-DB: 1.00000(2020-01-01 01:00)
 IPS-DB: 1.00000(2020-01-01 01:00)
@@ -244,6 +246,7 @@ root@srv-erp:~/audit/2026-12-28# grep -E '^    edit "VPN-[A-Z]*"|remote-gw' trev
         set remote-gw 203.0.113.18
     edit "VPN-ANCELIN"
         set remote-gw 203.0.113.14
+    edit "VPN-NOMADES"
     edit "VPN-MAINTENANCE"
         set remote-gw 198.51.100.77
 ```
@@ -312,7 +315,7 @@ root@srv-erp:~/audit/2026-12-28# grep -B 2 -A 11 'srcintf "VPN-MAINTENANCE"' tre
         set service "ALL"
     next
 end
-### 2026-12-28 11:40:02 treval : show system admin
+### 2026-12-28 15:36:58 treval : show system admin
 config system admin
     edit "admin"
 ```
@@ -331,11 +334,11 @@ Les preuves sont des fichiers de texte : autant en profiter. Un seul filtre, sur
 
 ```console
 root@srv-erp:~/audit/2026-12-28# grep -n -i -E '3des|md5|sha1|aggressive|ike-version 1|keyexchange=ikev1|undo version 2' *.txt | grep -v -i 'algorithms:'
-brezac.txt:26:  loaded plugins: charon aesni aes rc2 sha2 sha1 md5 mgf1 random nonce x509 revocation constraints pubkey pkcs1 pkcs7 pkcs8 pkcs12 pgp dnskey sshkey pem openssl fips-prf gmp agent xcbc hmac gcm drbg attr kernel-netlink resolve socket-default connmark stroke updown eap-mschapv2 xauth-generic counters
-kermaric.txt:56:crypto isakmp aggressive-mode disable
-treval.txt:56:        set mode aggressive
-treval.txt:59:        set proposal 3des-md5
-treval.txt:97:        set proposal 3des-md5
+brezac.txt:28:  loaded plugins: charon aesni aes rc2 sha2 sha1 md5 mgf1 random nonce x509 revocation constraints pubkey pkcs1 pkcs7 pkcs8 pkcs12 pgp dnskey sshkey pem openssl fips-prf gmp agent xcbc hmac gcm drbg attr kernel-netlink resolve socket-default connmark stroke updown eap-mschapv2 xauth-generic counters
+kermaric.txt:62:crypto isakmp aggressive-mode disable
+treval.txt:79:        set mode aggressive
+treval.txt:82:        set proposal 3des-md5
+treval.txt:125:        set proposal 3des-md5
 ```
 
 Lisez avec soin, un filtre ne réfléchit pas à votre place :
@@ -356,7 +359,7 @@ username carl secret 5
 username dave secret 5
 username gerant privilege 15
 root@srv-erp:~/audit/2026-12-28# sed -n '/display local-user/,$p' ancelin.txt
-### 2026-12-28 11:40:02 ancelin : display local-user
+### 2026-12-28 15:36:57 ancelin : display local-user
   ----------------------------------------------------------------------
   User-name                State  AuthMask  AdminLevel
   ----------------------------------------------------------------------
@@ -393,6 +396,10 @@ root@srv-erp:~/audit/2026-12-28# sed -n '/show firewall policy/,/show system adm
  edit 20 set name "Treval-vers-Ancelin" set srcaddr "NET-TREVAL" set dstaddr "NET-ANCELIN" set service "ALL"
  edit 21 set name "Ancelin-vers-Treval" set srcaddr "NET-ANCELIN" set dstaddr "NET-TREVAL" set service "HTTP" "PING"
  edit 12 set name "Treval-vers-Silo" set srcaddr "NET-TREVAL" set dstaddr "NET-SILO" set service "ALL"
+ edit 50 set name "ERP-vers-Extranet" set srcaddr "SRV-ERP" set dstaddr "SRV-EXTRANET" set service "FTP" "HTTP" "SSH"
+ edit 60 set name "Nomades-vers-Treval" set srcaddr "NET-NOMADES" set dstaddr "NET-TREVAL" set service "HTTP" "PING" "DNS"
+ edit 61 set name "Compta-vers-Treval" set srcaddr "NET-NOMADES" set dstaddr "SRV-ERP" set service "COMPTA"
+ edit 62 set name "Nomades-vers-Internet" set srcaddr "NET-NOMADES" set dstaddr "all" set service "HTTP" "HTTPS" "PING"
  edit 99 set name "Maintenance-meuniere" set srcaddr "all" set dstaddr "all" set service "ALL"
 ```
 
@@ -405,19 +412,19 @@ Est-ce un écart ? Cela dépend de votre critère, et c'est bien pour cela qu'on
 ```console
 root@srv-erp:~/audit/2026-12-28# for f in kermaric ancelin treval brezac; do echo "== $f"; grep -A 2 -E 'show clock|display clock|system status|: date' $f.txt | grep -E '[0-9]:[0-9]'; grep -h 'System time' $f.txt; done
 == kermaric
-### 2026-12-28 11:40:01 kermaric : show clock
-*11:40:01.937 UTC Mon Dec 28 2026
+### 2026-12-28 15:36:57 kermaric : show clock
+*15:36:57.133 UTC Mon Dec 28 2026
 == ancelin
-### 2026-12-28 11:40:02 ancelin : display clock
-2026-12-28 11:40:02
+### 2026-12-28 15:36:57 ancelin : display clock
+2026-12-28 15:36:57
 == treval
-### 2026-12-28 11:40:02 treval : get system status
+### 2026-12-28 15:36:57 treval : get system status
 Virus-DB: 1.00000(2020-01-01 01:00)
-System time: Mon Dec 28 12:40:02 2026
+System time: Mon Dec 28 16:36:57 2026
 == brezac
-### 2026-12-28 11:40:03 brezac : date
-Mon Dec 28 11:40:03 UTC 2026
-### 2026-12-28 11:40:03 brezac : cat /etc/ipsec.conf
+### 2026-12-28 15:36:58 brezac : date
+Mon Dec 28 15:36:58 UTC 2026
+### 2026-12-28 15:36:58 brezac : cat /etc/ipsec.conf
 ```
 
 Deux choses à voir. Kermaric met une étoile devant son heure : chez Cisco, elle signifie que cette heure ne vient d'aucune source de confiance. Tréval annonce une heure de plus que les autres : rien de grave, il l'affiche dans le fuseau français quand les autres comptent en heure universelle.
@@ -436,8 +443,8 @@ root@srv-erp:~/audit/2026-12-28# grep -E '^-P|-p (udp|esp)' brezac.txt
 -A INPUT -s 203.0.113.2/32 -p udp -m multiport --dports 500,4500 -j ACCEPT
 -A INPUT -s 203.0.113.2/32 -p esp -j ACCEPT
 root@srv-erp:~/audit/2026-12-28# grep '/etc/ipsec.secrets$' brezac.txt
-### 2026-12-28 11:40:03 brezac : ls -l /etc/ipsec.secrets
--rw------- 1 root root 50 Dec 28 10:26 /etc/ipsec.secrets
+### 2026-12-28 15:36:58 brezac : ls -l /etc/ipsec.secrets
+-rw------- 1 root root 17 Dec 28 13:55 /etc/ipsec.secrets
 ```
 
 `0` ligne en `any` pour IKE ou ESP à Kermaric. À Brézac, politique `DROP`, Tréval pour seul interlocuteur, et un fichier de secrets que `root` est seul à lire. Critère 6 : **conforme**. Écrivez-le ! Un rapport qui ne contient que des reproches n'est pas un audit, c'est une humeur.
@@ -532,9 +539,10 @@ FGT-TREVAL # config vpn ipsec phase1-interface
 FGT-TREVAL (phase1-interface) # delete "VPN-MAINTENANCE"
 FGT-TREVAL (phase1-interface) # end
 FGT-TREVAL # get vpn ipsec tunnel summary
-'VPN-KERMARIC' 203.0.113.10:0  selectors(total,up): 2/1  rx(pkt,err): 207/0  tx(pkt,err): 216/0
+'VPN-KERMARIC' 203.0.113.10:0  selectors(total,up): 2/1  rx(pkt,err): 209/0  tx(pkt,err): 218/0
 'VPN-BREZAC' 203.0.113.18:0  selectors(total,up): 1/1  rx(pkt,err): 267/0  tx(pkt,err): 263/0
-'VPN-ANCELIN' 203.0.113.14:0  selectors(total,up): 1/1  rx(pkt,err): 228/0  tx(pkt,err): 219/0
+'VPN-ANCELIN' 203.0.113.14:0  selectors(total,up): 1/1  rx(pkt,err): 230/0  tx(pkt,err): 221/0
+'VPN-NOMADES' 0.0.0.0:0  selectors(total,up): 1/0  rx(pkt,err): 0/0  tx(pkt,err): 0/0
 ```
 
 ```ios
@@ -545,7 +553,7 @@ R-KERMARIC(config)#no username bob
 R-KERMARIC(config)#no username carl
 R-KERMARIC(config)#no username dave
 R-KERMARIC(config)#end
-*Dec 28 11:44:23.542: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 15:41:18.688: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]

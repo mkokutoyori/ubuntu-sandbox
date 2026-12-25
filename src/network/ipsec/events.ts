@@ -74,6 +74,7 @@ export interface IpsecNegotiationFailedPayload extends IpsecDeviceRef {
   reason: string;
   spiInitiator?: string;
   spiResponder?: string;
+  eapUser?: string;
 }
 
 // ── DPD (Dead Peer Detection) ──────────────────────────────────────────

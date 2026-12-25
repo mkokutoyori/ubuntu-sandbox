@@ -182,6 +182,8 @@ import { ceilingOf, type VdomResource, type VdomResourceLimits } from './vdom/Vd
 import type { GatewaySecurityAssociation, IpsecTunnelTable, Phase1Tunnel, Phase2Tunnel } from './vpn/IpsecTunnelTable';
 import type { CertificateStore } from './vpn/CertificateStore';
 import type { PkiPeerStore } from './vpn/PkiPeers';
+import type { X509Certificate } from '../../pki/X509Certificate';
+import type { CrlPolicyDeps, CrlPolicyStore, CrlVerdict } from './vpn/CrlPolicy';
 import type { OcspPolicyStore } from './vpn/OcspPolicy';
 import type { IpsecConcentratorStore } from './vpn/IpsecConcentratorStore';
 import type { FirewallRouting } from './routing/FirewallRouting';
@@ -1963,6 +1965,7 @@ export class Firewall extends Equipment {
       serverName: () => this.getHostname(),
       pkiPeers: vdom.pkiPeers,
       ocsp: { policy: vdom.ocsp, deps: { tcpStack: () => this.tcp, now: this.services.now } },
+      crls: { policy: vdom.crls, deps: this.crlDeps() },
     });
     this.ipsec.setConfigMethod((peer, request, negotiated) => this.answerConfigMethod(peer, request, negotiated));
   }
@@ -1970,6 +1973,18 @@ export class Firewall extends Equipment {
   getPkiPeers(v?: string): PkiPeerStore { return this.getVdom(v).pkiPeers; }
 
   getOcspPolicy(v?: string): OcspPolicyStore { return this.getVdom(v).ocsp; }
+
+  getCrlPolicy(v?: string): CrlPolicyStore { return this.getVdom(v).crls; }
+
+  updateCrl(name: string, v?: string): boolean { return this.getCrlPolicy(v).update(name, this.crlDeps()); }
+
+  crlVerdictFor(certificate: X509Certificate, issuer: X509Certificate, v?: string): CrlVerdict {
+    return this.getCrlPolicy(v).verdictFor(certificate, issuer, this.crlDeps());
+  }
+
+  private crlDeps(): CrlPolicyDeps {
+    return { tcpStack: () => this.tcp, now: this.services.now, resolve: (name) => this.resolveHostName(name) };
+  }
 
   getIpsecConcentrators(v?: string): IpsecConcentratorStore { return this.getVdom(v).ipsecConcentrators; }
 
@@ -2042,7 +2057,7 @@ export class Firewall extends Equipment {
       const groups = directory.groupsOf(request.identity);
       this.getVdom(vdom).identities.bind({
         address: assignment.address, user: request.identity, source: 'local', groups,
-        groupIds: directory.groupIdsOf(groups), timeoutSec: tunnel.keyLifeSeconds,
+        groupIds: directory.groupIdsOf(groups), timeoutSec: tunnel.keyLifeSeconds, livesWithTunnel: true,
       });
     }
 
@@ -2143,9 +2158,26 @@ export class Firewall extends Equipment {
 
   clearIpsecGateway(name: string, v?: string): void {
     const tunnels = this.getVdom(v).tunnels;
+    const dialup = this.dialupGatewaysNamed(name, v);
+    if (dialup !== undefined) {
+      for (const gateway of dialup) this.ipsec.clearSAsForPeer(gateway.peer);
+      return;
+    }
     if (!this.dropIpsecGateway(name, v)) return;
     this.syncIpsecTunnels(v);
     bringUpTunnel(this.ipsec, tunnels, name);
+  }
+
+  knowsIpsecGateway(name: string, v?: string): boolean {
+    return this.getVdom(v).tunnels.getPhase1(name) !== undefined || (this.dialupGatewaysNamed(name, v)?.length ?? 0) > 0;
+  }
+
+  private dialupGatewaysNamed(name: string, v?: string): readonly GatewaySecurityAssociation[] | undefined {
+    const tunnels = this.getVdom(v).tunnels;
+    if (tunnels.getPhase1(name)?.type === 'dynamic') return this.ikeGatewaysOf(name);
+    const instance = /^(.+)_(\d+)$/.exec(name);
+    if (instance === null || tunnels.getPhase1(name) !== undefined || tunnels.getPhase1(instance[1])?.type !== 'dynamic') return undefined;
+    return this.ikeGatewaysOf(instance[1]).slice(Number(instance[2]), Number(instance[2]) + 1);
   }
 
   bringDownIpsecTunnel(name: string, v?: string): boolean {

@@ -382,6 +382,7 @@ function appPayloadBytes(payload: unknown): number[] | undefined {
   if ((payload as { type?: string } | null)?.type === 'syslog') return payloadBytes(formatBsdSyslog(payload as SyslogPacket));
   if ((payload as { type?: string } | null)?.type === 'radius') return Array.from(encodeRadiusPacket(payload as RadiusPacket));
   if (isIkeDatagram(payload)) return ikeDatagramBytes(payload);
+  if ((payload as { type?: string } | null)?.type === 'esp') return espPacketBytes(payload as ESPPacket, synthIpv4Bytes);
   if ((payload as { type?: string } | null)?.type === 'nat-t-keepalive') return [NAT_T_KEEPALIVE];
   if (payload instanceof DHCPPacket) return Array.from(payload.serialize());
   if (payload instanceof DHCPv6Packet) return Array.from(encodeDhcpv6(payload));

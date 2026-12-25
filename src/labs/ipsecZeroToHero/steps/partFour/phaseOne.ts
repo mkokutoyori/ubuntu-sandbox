@@ -67,7 +67,7 @@ export const PHASE_ONE_DOES_NOT_COME_UP: readonly TutorialStep[] = [
   fortios('ch23-identite-coulisses', 'FGT-TREVAL', `${editPhaseOne('VPN-BREZAC', 'set peertype one', 'set peerid "labo.brezac.example"')}\ndiagnose vpn ike gateway clear name VPN-BREZAC`, SILENT, FORTIOS_REFUSED),
   linux('ch23-identite-panne', 'GW-BREZAC', 'ipsec restart\nipsec up treval', [/received AUTHENTICATION_FAILED notify error/]),
   fortios('ch23-identite-fgt', 'FGT-TREVAL', 'show vpn ipsec phase1-interface VPN-BREZAC | grep peer', [/set peertype one/, /set peerid "labo\.brezac\.example"/]),
-  linux('ch23-identite-linux', 'GW-BREZAC', "ipsec statusall | grep -E 'local|remote'", [/local: +\[203\.0\.113\.18\]/]),
+  linux('ch23-identite-linux', 'GW-BREZAC', "ipsec statusall | grep -E 'local|remote'", [/local: +\[C=FR, O=Les Moulins de Treval, CN=203\.0\.113\.18\]/]),
   fortios('ch23-identite-reparer', 'FGT-TREVAL', editPhaseOne('VPN-BREZAC', 'set peertype any'), SILENT, FORTIOS_REFUSED),
   linux('ch23-identite-verifier', 'SRV-LABO', `ping -c 3 ${treval.desk}`, [/[23] received/]),
 

@@ -5,7 +5,8 @@
  * Measured before the fix: an exported topology lost the pair, so that the reopened router refused SSH, `crypto key generate rsa` had to be typed
  * again, and the `ip ssh version 2` of the saved configuration was dropped by the replay, which refuses it without a key.
  *
- * Discriminated on 8858b5a54 (the store file removed): 3 of 4 cases fall. The one that passes either way is the witness, SSH before the export.
+ * Discriminated on mandeng before this change (the running configuration line already removed): 2 of 4 cases fall, SSH on IOS and on VRP. The two
+ * that pass either way are the witness, SSH before the export, and the public key of IOS, which the saved PKI state already carried.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resolve } from 'path';
@@ -32,7 +33,7 @@ async function play(...lines: readonly Line[]): Promise<string[]> {
 
 async function reopened(): Promise<void> {
   const { deviceInstances, connections } = useNetworkStore.getState();
-  const saved = JSON.parse(JSON.stringify(exportTopology('lab', deviceInstances, connections))) as TopologyExport;
+  const saved = JSON.parse(JSON.stringify(exportTopology('lab', deviceInstances, connections, { moment: 'timePasses' }))) as TopologyExport;
   const result = await importTopology(saved);
   expect(result.warnings).toEqual([]);
   useNetworkStore.getState().replaceTopology(result.deviceInstances, result.connections);

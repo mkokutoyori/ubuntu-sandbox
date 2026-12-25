@@ -62,6 +62,72 @@ Six SA, vues d'Ancelin : deux pour Tréval, et quatre pour Kermaric.
 
 Voilà aussi une panne classique expliquée : « le tunnel marche pour les bureaux mais pas pour l'atelier ». Une paire de SA est montée, l'autre non. Chaque ligne vit sa vie.
 
+### Deux réseaux dans la même enveloppe
+
+« Une ligne, une paire de SA » est la règle d'IKEv1, où chaque négociation de phase 2 ne sait nommer qu'**un** réseau de chaque côté. IKEv2 est plus généreux : ses charges utiles `TSi` et `TSr` (*Traffic Selector*, initiateur et répondeur) sont des **listes**. Une seule CHILD_SA peut donc transporter plusieurs réseaux. Sur le papier, c'est un progrès. Entre deux marques, c'est un piège, et nous allons tomber dedans.
+
+Brezac ouvre un entrepôt, `10.41.0.0/24`. Pour le laboratoire, une interface fictive en tiendra lieu. Chez strongSwan, on ajoute le réseau derrière une virgule :
+
+{{step:ch13-entrepot}}
+
+Sur le FortiGate, pas de virgule : un réseau, une **phase 2**. On en crée donc une deuxième dans la même phase 1, avec sa route, et l'on allonge les deux politiques. Notez `append`, qui **ajoute** à une liste, quand `set` la remplacerait :
+
+{{step:ch13-entrepot-fgt}}
+
+{{step:ch13-entrepot-monter}}
+
+`established successfully`. Tout va bien ? Relisez la ligne du dessus. Brezac a proposé deux réseaux, et la SA n'en porte **qu'un** : `TS 10.40.0.0/24 === 10.10.0.0/24`. L'entrepôt a disparu en route, sans un mot. Le FortiGate, lui, le compte :
+
+{{step:ch13-entrepot-compte}}
+
+`selectors(total,up): 2/1` : deux sélecteurs configurés, un seul debout. Voilà pourquoi cette ligne donne deux nombres. Un tunnel n'est pas « monté » ou « tombé » : **chaque sélecteur** l'est, pour son propre compte.
+
+::: question
+Mais pourquoi le FortiGate n'a-t-il pas simplement refusé ?
+:::
+
+Parce qu'IKEv2 autorise le répondeur à **rétrécir** (*narrowing*) ce qu'on lui propose. Brezac demande « `10.40` et `10.41` » ; le FortiGate cherche la première phase 2 qui convient, trouve celle qui dit `10.40`, et répond : « d'accord, pour celui-là ». L'initiateur accepte ce qu'on lui laisse. C'est courtois, c'est conforme à la norme, et c'est silencieux. Depuis l'entrepôt :
+
+{{step:ch13-entrepot-sourd}}
+
+Rien. Maintenant, le même chemin, mais commencé par Tréval :
+
+{{step:ch13-entrepot-inverse}}
+
+Cela passe ! Et l'entrepôt, à présent ?
+
+{{step:ch13-entrepot-detail}}
+
+`2/2`. Le FortiGate, quand c'est **lui** qui commence, sait très bien quelle phase 2 correspond à la destination ; il propose un seul réseau, que Brezac accepte puisqu'il figure dans sa liste. Le détail montre les deux `proxyid`, chacun avec son propre `sa=1`. Et vu de Brezac :
+
+{{step:ch13-entrepot-status}}
+
+Deux lignes à comparer. `ROUTED` : ce que Brezac **voudrait**, deux réseaux dans une enveloppe. `INSTALLED` : ce qu'il **a**, une enveloppe par réseau. Le `10.40` y figure même deux fois : c'est la trace de notre `ping` sourd, qui a redemandé les deux réseaux, et reçu une seconde fois le premier. Chaque essai manqué fabrique une SA inutile.
+
+::: warning
+« Le tunnel vers l'entrepôt marche, mais seulement si le siège s'en sert le premier. » Cette phrase absurde a une explication, et vous la tenez. Quand strongSwan parle à un FortiGate, à un Cisco en crypto map ou à toute machine qui range un réseau par SA, ne mettez **jamais** deux réseaux derrière une virgule : écrivez une `conn` par réseau.
+:::
+
+Il existe mieux encore : n'avoir qu'un seul réseau à nommer. `10.40.0.0/24` et `10.41.0.0/24` tiennent ensemble dans `10.40.0.0/15`, qui va de `10.40.0.0` à `10.41.255.255`. Supprimons la seconde phase 2, et élargissons la première :
+
+{{step:ch13-resume-fgt}}
+
+{{step:ch13-resume-brezac}}
+
+{{step:ch13-resume-compte}}
+
+Un sélecteur, debout, et l'entrepôt parle en premier sans difficulté. Une ligne au lieu de deux, et rien à toucher le jour où Brezac ouvrira un troisième bâtiment dans la même plage. Ce sont les **politiques** du FortiGate qui disent, réseau par réseau, qui a le droit de passer : le sélecteur décrit le tuyau, la politique décrit la circulation.
+
+::: info
+Certains poussent l'idée jusqu'au bout, avec `0.0.0.0/0` des deux côtés : un tuyau pour tout, et des routes pour choisir ce qu'on y met. C'est la manière habituelle entre deux équipements « par route ». Avec un équipement « par politique » en face, en revanche, cela revient à lui demander de chiffrer **tout** son trafic, y compris celui d'Internet. Il le fera.
+:::
+
+L'entrepôt de Brezac n'ouvrira qu'au printemps ; remettons les choses en place :
+
+{{step:ch13-entrepot-retour-fgt}}
+
+{{step:ch13-entrepot-retour-brezac}}
+
 ### Le tunnel n'est pas une passoire
 
 Autre différence. Sur le Cisco, ce qui sort du tunnel entre dans le réseau sans autre formalité. Sur le FortiGate, cela arrive par une interface, donc une **politique** le juge. Le moulin d'Ancelin a-t-il besoin de *tout* faire sur le serveur de Tréval ? Non : commander de la farine, c'est tout.
@@ -132,16 +198,22 @@ La vraie solution est la prévention. En choisissant `10.10`, `10.20`, `10.30`, 
 1. Le tunnel est monté, `encaps` et `decaps` montent, mais le nouveau réseau « atelier » ne passe pas.
 2. Le matin où l'on a mis en place l'accès à Internet, `encaps` a cessé d'augmenter.
 3. En face, un FortiGate. Son `rx` monte, son `tx` reste à zéro.
+4. Un FortiGate affiche `selectors(total,up): 4/3` depuis ce matin. Les utilisateurs de trois sites sur quatre sont contents.
+5. Un strongSwan porte `leftsubnet=10.50.0.0/24,10.51.0.0/24`. Le premier réseau marche toujours ; le second, un jour sur deux.
 
 #### Correction
 
 1. L'atelier n'est pas dans la crypto ACL (d'un côté, ou des deux). `show crypto session` : combien de lignes `IPSEC FLOW` ?
 2. L'exemption de NAT manque. `show ip nat translations` montrera des destinations privées qui n'ont rien à faire là.
 3. Le FortiGate **reçoit** et ne répond pas dans le tunnel. Soit une politique refuse, soit la **route** du retour manque. `get router info routing-table static`, puis les politiques.
+4. Rien n'est « presque monté » : trois sélecteurs vont bien, le quatrième est mort. `diagnose vpn tunnel list name …`, et l'on cherche le `proxyid` dont `sa=0`. Son réseau vous dit quel site appeler, et le journal pourquoi il a échoué.
+5. L'autre côté rétrécit la proposition au premier réseau. Le second ne marche que les jours où c'est l'autre qui commence. Une `conn` par réseau, ou un seul réseau qui résume les deux : `10.50.0.0/15`.
 
 ::: summary
 - **Par politique** : une liste décide de ce qui est chiffré (crypto map, `ipsec policy`). **Par route** : le tunnel est une interface (FortiGate, VTI).
 - Une ligne de crypto ACL donne **une paire de SA**. Chaque réseau ajouté l'est des deux côtés.
+- En IKEv2, une CHILD_SA peut porter **plusieurs** sélecteurs, mais le répondeur a le droit de **rétrécir** la liste, sans prévenir. Une phase 2 par réseau, ou un réseau qui les résume.
+- `selectors(total,up)` compte sélecteur par sélecteur : `2/1` est une panne.
 - Sur un FortiGate, des **politiques** filtrent ce qui circule dans le tunnel. Ailleurs, pensez-y.
 - Le **NAT passe avant** la crypto map : il faut une **exemption** pour chaque réseau distant.
 - Deux sites au même adressage : changer, ou traduire. Mieux : prévoir.

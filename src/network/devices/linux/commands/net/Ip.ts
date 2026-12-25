@@ -410,7 +410,7 @@ export function buildIpCtx(
     },
     resolveRouteWithRules(dest: IPAddress, from: IPAddress | null) {
       const r = net.resolveRouteFromTable(dest, from);
-      return r ? { iface: r.iface, nextHopIP: r.nextHopIP.toString(), table: r.table } : null;
+      return r ? { iface: r.iface, nextHopIP: r.nextHopIP.toString(), table: r.table, source: r.source?.toString() } : null;
     },
     getNeighborTable(): IpNeighborEntry[] {
       const entries: IpNeighborEntry[] = [];

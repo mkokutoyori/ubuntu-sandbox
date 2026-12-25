@@ -105,6 +105,8 @@ import { IPSecSignalRefreshActor } from './actors';
 import { PkiKeyPair } from '../pki/PkiKeyPair';
 import { verificationToIkeReason } from './IkeCertAuthConfig';
 import type { X509Certificate } from '../pki/X509Certificate';
+import type { VerificationFailure } from '../pki/CertificateVerifier';
+import { displayedSerial } from '../devices/router/pki/CertificateDisplay';
 import { DdnsResolver } from './DdnsResolver';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
@@ -734,6 +736,9 @@ const ANNOUNCED_REMOVALS: ReadonlySet<SaRemovalReason> = new Set(['manual', 'lif
 
 type IkeNegotiationScope = 'full' | 'ike' | 'child';
 
+const ANY_PEER = '0.0.0.0';
+const PUBLIC_KEY_AUTHENTICATION = /^(?:rsa|ecdsa)-sig/;
+
 interface InitiatorNegotiation {
   readonly entry: CryptoMapEntry;
   readonly egressIface: string;
@@ -778,6 +783,7 @@ interface ResponderNegotiation {
   ppkSecret?: string;
   eapServer?: InnerAuthServer;
   eapUser?: string;
+  eapRefusalAnnounced?: boolean;
   configured?: IkeConfigReply;
 }
 
@@ -790,6 +796,7 @@ interface IkeContext {
   readonly dhSecret: string | null;
   readonly ppkSecret?: string;
   readonly natT: boolean;
+  readonly natHere: boolean;
   readonly localIP: string;
   readonly entry?: CryptoMapEntry;
   readonly identity: string;
@@ -956,6 +963,8 @@ export class IPSecEngine implements IProtocolEngine {
   private readonly peerBySpi = new Map<string, string>();
   private readonly openingPorts = new Map<string, number>();
   private natKeepaliveInterval: number = 0;
+  private idleNatKeepaliveSeconds = 0;
+  private readonly lastRequests: Map<string, Omit<IkeExchangeMessage, 'type' | 'step'>> = new Map();
   private readonly natKeepaliveTimers: Map<string, symbol> = new Map();
   private dpdConfig: DPDConfig | null = null;
   private natTraversalPolicy: NatTraversalPolicy = 'enable';
@@ -992,6 +1001,7 @@ export class IPSecEngine implements IProtocolEngine {
   // ── SA Database ──────────────────────────────────────────────────
   /** peerIP → IKE_SA */
   private ikeSADB: Map<string, IKE_SA> = new Map();
+  private readonly trustpointCertAuth: Map<string, import('./IkeCertAuthConfig').IkeCertAuthConfig> = new Map();
   private ikeCertAuth: import('./IkeCertAuthConfig').IkeCertAuthConfig | null = null;
   /** peerIP → IKEv2_SA */
   private ikev2SADB: Map<string, IKEv2_SA> = new Map();
@@ -1056,12 +1066,26 @@ export class IPSecEngine implements IProtocolEngine {
   readonly outboundChain: FilterChain<IPSecOutboundContext>;
 
   /** Test-only / multi-topology bus injection. */
-  setIkeCertAuth(config: import('./IkeCertAuthConfig').IkeCertAuthConfig): void {
+  setIkeCertAuth(config: import('./IkeCertAuthConfig').IkeCertAuthConfig, trustpoint?: string): void {
     this.ikeCertAuth = config;
+    if (trustpoint !== undefined) this.trustpointCertAuth.set(trustpoint, config);
   }
 
   private certAuthOf(entry: CryptoMapEntry | null | undefined): import('./IkeCertAuthConfig').IkeCertAuthConfig | null {
-    return entry?.ikeAuthentication === undefined ? this.ikeCertAuth : entry.ikeCertAuth ?? null;
+    if (entry?.ikeAuthentication !== undefined) return entry.ikeCertAuth ?? null;
+    const profile = this.ikev2Profiles.get(entry?.ikev2ProfileName ?? '');
+    if (profile === undefined) return this.isakmpAsksForPreSharedKeysOnly(entry) ? null : this.ikeCertAuth;
+    if (!PUBLIC_KEY_AUTHENTICATION.test(profile.authLocal)) return null;
+    const signing = this.trustpointCertAuth.get(profile.signTrustpoint ?? '') ?? this.ikeCertAuth;
+    const verifying = this.trustpointCertAuth.get(profile.verifyTrustpoint ?? '') ?? signing;
+    return signing === null || verifying === null ? signing
+      : { ...signing, trustAnchors: verifying.trustAnchors, verifier: verifying.verifier, revocationCheck: verifying.revocationCheck };
+  }
+
+  private isakmpAsksForPreSharedKeysOnly(entry: CryptoMapEntry | null | undefined): boolean {
+    const policies = [...this.isakmpPolicies.values()];
+    return entry !== null && entry !== undefined && !this.dialsIkev2(entry)
+      && policies.length > 0 && policies.every((policy) => policy.auth === 'pre-share');
   }
 
   private entryServing(compatible: readonly CryptoMapEntry[], offer: IkeOfferMessage, srcIp: string): CryptoMapEntry | null {
@@ -1080,6 +1104,7 @@ export class IPSecEngine implements IProtocolEngine {
 
   clearIkeCertAuth(): void {
     this.ikeCertAuth = null;
+    this.trustpointCertAuth.clear();
   }
 
   setEventBus(bus: IEventBus | null): void {
@@ -1394,13 +1419,13 @@ export class IPSecEngine implements IProtocolEngine {
     this.isakmpPolicies.set(priority, { priority, ...policy });
   }
 
-  getOrCreateISAKMPPolicy(priority: number): ISAKMPPolicy {
+  getOrCreateISAKMPPolicy(priority: number, auth = 'pre-share'): ISAKMPPolicy {
     if (!this.isakmpPolicies.has(priority)) {
       this.isakmpPolicies.set(priority, {
         priority,
         encryption: 'des',
         hash: 'sha',
-        auth: 'pre-share',
+        auth,
         group: 1,
         lifetime: 86400,
       });
@@ -1567,11 +1592,45 @@ export class IPSecEngine implements IProtocolEngine {
     }
   }
 
+  setIdleNatKeepalive(intervalSeconds: number): void {
+    this.idleNatKeepaliveSeconds = intervalSeconds;
+  }
+
+  private watchIdleNatMapping(peerIP: string): void {
+    const intervalMs = this.idleNatKeepaliveSeconds * 1000;
+    if (intervalMs <= 0 || !this.ikeContexts.get(peerIP)?.natHere) return;
+    let lastKeepaliveMs = simulationNowMs();
+    const wait = (delayMs: number): void => {
+      this.natKeepaliveTimers.set(peerIP, this.timers.setTimeout(() => {
+        const context = this.ikeContexts.get(peerIP);
+        if (!context?.natHere) {
+          this.natKeepaliveTimers.delete(peerIP);
+          return;
+        }
+        const now = simulationNowMs();
+        const lastSentMs = Math.max(lastKeepaliveMs, ...(this.ipsecSADB.get(peerIP) ?? []).map((sa) => sa.lastSentMs ?? 0));
+        const idleMs = now - lastSentMs;
+        if (idleMs < intervalMs) {
+          wait(intervalMs - idleMs);
+          return;
+        }
+        this.router._sendNatTKeepalive(peerAddress(peerIP));
+        lastKeepaliveMs = now;
+        wait(intervalMs);
+      }, delayMs));
+    };
+    wait(intervalMs);
+  }
+
   private rearmNatTKeepalive(peerIP: string, version: 1 | 2 = 1): void {
     const existing = this.natKeepaliveTimers.get(peerIP);
     if (existing) {
       this.timers.clear(existing);
       this.natKeepaliveTimers.delete(peerIP);
+    }
+    if (this.idleNatKeepaliveSeconds > 0) {
+      this.watchIdleNatMapping(peerIP);
+      return;
     }
     const interval = version === 2 ? (this.ikev2NatKeepalive ?? this.natKeepaliveInterval) : this.natKeepaliveInterval;
     if (interval <= 0) return;
@@ -2167,9 +2226,13 @@ export class IPSecEngine implements IProtocolEngine {
   handleIkeDatagram(srcIp: string, destinationIp: string, payload: unknown, sourcePort: number = UDP_PORT_IKE): void {
     if (!this.ikeEnabled) return;
     const peer = this.peerBehind(srcIp, sourcePort, payload);
+    if (isIkeDatagram(payload) && payload.header !== undefined) this.followTranslatedPort(peer, sourcePort);
+    this.handleFromPeer(peer, destinationIp, payload);
+  }
+
+  private followTranslatedPort(peer: string, sourcePort: number): void {
     if (sourcePort === UDP_PORT_IKE || sourcePort === UDP_PORT_IKE_NAT_T) this.translatedPorts.delete(peer);
     else this.translatedPorts.set(peer, sourcePort);
-    this.handleFromPeer(peer, destinationIp, payload);
   }
 
   private peerBehind(address: string, sourcePort: number, payload: unknown): string {
@@ -2178,8 +2241,10 @@ export class IPSecEngine implements IProtocolEngine {
     const known = this.peerBySpi.get(initiatorSpi);
     if (known !== undefined && peerAddress(known) === address) return known;
     if (this.pendingIke.has(address) || !isIkeExchange(payload) || payload.number !== 1) return address;
-    const occupied = this.ikeContexts.get(address)?.natT === true && this.openingPorts.get(address) !== sourcePort;
-    const peer = occupied ? `${address}:${sourcePort}` : address;
+    const occupied = this.ikeContexts.get(address)?.natT === true
+      && (this.openingPorts.get(address) !== sourcePort || this.negotiatedEntries.get(address)?.peers.includes(ANY_PEER) === true);
+    const byPort = `${address}:${sourcePort}`;
+    const peer = !occupied ? address : this.ikeContexts.has(byPort) ? `${address}:${initiatorSpi}` : byPort;
     this.peerBySpi.set(initiatorSpi, peer);
     this.openingPorts.set(peer, sourcePort);
     return peer;
@@ -3038,7 +3103,7 @@ export class IPSecEngine implements IProtocolEngine {
       peers: [],   // determined by tunnel destination
       transformSets: [profile.transformSetName],
       aclName: '',
-      saLifetimeSeconds: profile.saLifetimeSeconds,
+      saLifetimeSeconds: profile.saLifetimeSeconds, saLifetimeKilobytes: profile.saLifetimeKilobytes,
     };
   }
 
@@ -3994,7 +4059,15 @@ export class IPSecEngine implements IProtocolEngine {
   private sendExchange(destIp: string, message: Omit<IkeExchangeMessage, 'type' | 'step'>): boolean {
     const datagram: IkeExchangeMessage = { type: 'ike', step: 'exchange', ...message };
     this.traceExchange('Sending', destIp, this.localAddressTowards(destIp), datagram);
+    if (message.header.fromInitiator) this.lastRequests.set(destIp, message);
     return this.sendIke(destIp, datagram);
+  }
+
+  repeatUnansweredRequest(peerIP: string): boolean {
+    const request = this.lastRequests.get(peerIP);
+    if (request === undefined || !this.deferredIke.has(peerIP) || this.hasIkeSA(peerIP)) return false;
+    this.sendExchange(peerIP, request);
+    return true;
   }
 
   setSessionLogging(enabled: boolean): void {
@@ -4007,9 +4080,19 @@ export class IPSecEngine implements IProtocolEngine {
     this.cryptoSyslog('notifications', 'SESSION_STATUS', `Crypto tunnel is ${state}  Peer ${address}:${sa.natT ? 4500 : 500}       Id: ${address}`);
   }
 
-  private cryptoSyslog(severity: 'warnings' | 'notifications' | 'informational', mnemonic: string, text: string): void {
+  private refusedCertificate(peer: string, certificate: X509Certificate, verdict: VerificationFailure): string {
+    if (verdict.reason === 'revoked') {
+      this.cryptoSyslog('errors', 'CERTIFICATE_REVOKED',
+        `Certificate chain validation has failed. The certificate (SN: ${displayedSerial(certificate.serialNumber)}) is revoked`, 'pki');
+    }
+    const outcome = verdict.reason === 'crl-stale' ? 'CA request failed!' : verdict.reason === 'bad-signature' ? 'bad signature' : 'certificate invalid';
+    this.cryptoSyslog('notifications', 'IKMP_INVAL_CERT', `Certificate received from ${peer} is bad: ${outcome}`);
+    return verificationToIkeReason(verdict);
+  }
+
+  private cryptoSyslog(severity: 'errors' | 'warnings' | 'notifications' | 'informational', mnemonic: string, text: string, facility = 'crypto'): void {
     (this.router as unknown as { getLoggingConfig?: () => { append: (s: string, t: string, m: string, r?: boolean, mn?: string) => void } | null })
-      .getLoggingConfig?.()?.append(severity, 'crypto', text, true, mnemonic);
+      .getLoggingConfig?.()?.append(severity, facility, text, true, mnemonic);
   }
 
   private ikeStateName(peerIP: string): string {
@@ -4083,7 +4166,7 @@ export class IPSecEngine implements IProtocolEngine {
       policies, ikev2Proposals, transforms,
       pfsGroup: entry.pfsGroup === '' ? undefined : entry.pfsGroup,
       lifetimeSec: entry.saLifetimeSeconds ?? this.globalSALifetimeSeconds,
-      lifetimeKB: this.globalSALifetimeKB,
+      lifetimeKB: entry.saLifetimeKilobytes ?? this.globalSALifetimeKB,
       ipsecSpiIn: spiInitIn,
       natTHint: this.natTraversalDecision(apparentSrcIP !== localIP),
       ppkIdentity: entry.ppk && entry.ppk.mode !== 'disable' && entry.ppk.secret.length > 0 ? entry.ppk.identity : undefined,
@@ -4455,7 +4538,7 @@ export class IPSecEngine implements IProtocolEngine {
     }));
     this.ikeUp(srcIp, pending.localIP, pending.ikeLifetimeSec ?? policy.lifetime, {
       version: 1, initiatorSpi: pending.offer.initiatorSpi, responderSpi: pending.responderSpi, weInitiated: true,
-      psk: pending.psk, dhSecret: pending.dhSecret, natT: pending.natT, localIP: pending.localIP, nextMessageId: 1,
+      psk: pending.psk, dhSecret: pending.dhSecret, natT: pending.natT, natHere: pending.natT, localIP: pending.localIP, nextMessageId: 1,
       entry: pending.entry, identity: srcIp,
     });
   }
@@ -4559,7 +4642,7 @@ export class IPSecEngine implements IProtocolEngine {
     if (accept.configReply) this.configReplies.set(srcIp, accept.configReply);
     this.ikeUp(srcIp, pending.localIP, lifetime, {
       version: 2, initiatorSpi: pending.offer.initiatorSpi, responderSpi: pending.responderSpi, weInitiated: true,
-      psk: pending.psk, dhSecret: pending.dhSecret, natT: pending.natT, localIP: pending.localIP, nextMessageId: pending.messageId + 1,
+      psk: pending.psk, dhSecret: pending.dhSecret, natT: pending.natT, natHere: pending.natT, localIP: pending.localIP, nextMessageId: pending.messageId + 1,
       entry: pending.entry, identity: srcIp,
       ppkSecret: accept.ppkUsed === true ? ppkPolicy?.secret : undefined,
     });
@@ -4606,7 +4689,7 @@ export class IPSecEngine implements IProtocolEngine {
       if (!accept.certPayload) return 'Certificate unknown';
       const peerCert = accept.certPayload.cert as X509Certificate;
       const peerVerdict = certAuth.verifier.verify(peerCert);
-      if (!peerVerdict.ok) return verificationToIkeReason(peerVerdict);
+      if (!peerVerdict.ok) return this.refusedCertificate(srcIp, peerCert, peerVerdict);
       const unwanted = certAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
       if (unwanted !== null) return unwanted;
       if (!PkiKeyPair.verify(peerCert.publicKey, signed, accept.certPayload.authSignature)) return 'Certificate signature invalid';
@@ -4671,10 +4754,10 @@ export class IPSecEngine implements IProtocolEngine {
     return { cryptoKeys: keysToward(spiOut), inboundKeys: keysToward(spiIn) };
   }
 
-  private announceFailure(peerIP: string, phase: 1 | 2, reason: string): void {
+  private announceFailure(peerIP: string, phase: 1 | 2, reason: string, eapUser?: string): void {
     const attempt = this.attemptedIke.get(peerIP);
     this.getBus().publish({ topic: 'ipsec.negotiation.failed', payload: {
-      ...this.deviceRef(), peerIp: peerIP, phase, reason, spiInitiator: attempt?.offer.initiatorSpi, spiResponder: attempt?.responderSpi,
+      ...this.deviceRef(), peerIp: peerIP, phase, reason, spiInitiator: attempt?.offer.initiatorSpi, spiResponder: attempt?.responderSpi, eapUser,
     } });
   }
 
@@ -4892,7 +4975,7 @@ export class IPSecEngine implements IProtocolEngine {
       if (!certAuth || !offer.certPayload) return 'Certificate unknown';
       const peerCert = offer.certPayload.cert as X509Certificate;
       const peerVerdict = certAuth.verifier.verify(peerCert);
-      if (!peerVerdict.ok) return verificationToIkeReason(peerVerdict);
+      if (!peerVerdict.ok) return this.refusedCertificate(srcIp, peerCert, peerVerdict);
       const unwanted = certAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
       if (unwanted !== null) return unwanted;
       const signed = `${offer.natSource ?? srcIp}|${offer.destination}|${offer.initiatorSpi}`;
@@ -5010,7 +5093,7 @@ export class IPSecEngine implements IProtocolEngine {
     const { offer, peerEntry, natT } = session;
     const context: IkeContext = {
       version: offer.version, initiatorSpi: offer.initiatorSpi, responderSpi: session.responderSpi, weInitiated: false,
-      psk: session.psk, dhSecret: session.dhSecret, natT, localIP: dstIp, nextMessageId: 0, entry: peerEntry ?? undefined,
+      psk: session.psk, dhSecret: session.dhSecret, natT, natHere: dstIp !== offer.destination, localIP: dstIp, nextMessageId: 0, entry: peerEntry ?? undefined,
       identity: offer.identity, ppkSecret: session.ppkSecret,
     };
     this.childFailures.delete(srcIp);
@@ -5058,6 +5141,7 @@ export class IPSecEngine implements IProtocolEngine {
       if (typeof verdict === 'string') {
         this.respondingIke.delete(srcIp);
         this.rejectIke(srcIp, verdict, msg);
+        this.announceFailure(srcIp, 1, verdict, session.eapUser);
         return;
       }
       this.installResponderIke(srcIp, dstIp, session);
@@ -5096,11 +5180,18 @@ export class IPSecEngine implements IProtocolEngine {
     });
   }
 
+  private announceEapRefusal(srcIp: string, session: ResponderNegotiation): void {
+    if (session.eapRefusalAnnounced === true) return;
+    session.eapRefusalAnnounced = true;
+    this.announceFailure(srcIp, 1, 'EAP authentication failed', session.eapServer?.claimedUser?.() ?? undefined);
+  }
+
   private answerEap(srcIp: string, session: ResponderNegotiation, msg: IkeExchangeMessage): void {
     const server = session.eapServer;
     if (server === undefined || msg.eap === undefined) return;
     const answer = server.handle(hexToBytes(msg.eap));
     const user = server.authenticatedUser();
+    if (server.hasRefused?.() === true) this.announceEapRefusal(srcIp, session);
     const refused = answer.result === 'reject' || (answer.result !== null && user === null);
     if (refused) {
       this.respondingIke.delete(srcIp);
@@ -5108,6 +5199,7 @@ export class IPSecEngine implements IProtocolEngine {
         header: { ...msg.header, fromInitiator: false }, kind: 'auth', number: msg.number + 1, natTraversalPort: session.natT,
         eap: answer.next === null ? undefined : bytesToHex(answer.next), reject: 'AUTHENTICATION_FAILED',
       });
+      this.announceEapRefusal(srcIp, session);
       return;
     }
     if (answer.result !== null && user !== null) {
@@ -5182,7 +5274,7 @@ export class IPSecEngine implements IProtocolEngine {
     const selectors = this.narrowForEntry(offer.trafficSelectors, entry);
     if (selectors === null || (context.version === 1 && !sameProposal(offer.trafficSelectors, selectors))) return 'TS_UNACCEPTABLE';
     const lifetimeSec = Math.min(offer.lifetimeSec ?? this.globalSALifetimeSeconds, entry?.saLifetimeSeconds ?? this.globalSALifetimeSeconds);
-    const lifetimeKB = Math.min(offer.lifetimeKB ?? this.globalSALifetimeKB, this.globalSALifetimeKB);
+    const lifetimeKB = Math.min(offer.lifetimeKB ?? this.globalSALifetimeKB, entry?.saLifetimeKilobytes ?? this.globalSALifetimeKB);
     const spiRespIn = randomSPI();
     const { transforms } = chosen;
     this.installIpsecSALocal(srcIp, this.buildIpsecSAStruct({
@@ -5205,7 +5297,9 @@ export class IPSecEngine implements IProtocolEngine {
   private entryForChild(context: IkeContext, offer: IkeOfferPart, srcIp: string): CryptoMapEntry | undefined {
     const negotiated = context.entry;
     if (negotiated === undefined || this.narrowForEntry(offer.trafficSelectors, negotiated) !== null) return negotiated;
+    const sameMap = [...this.cryptoMaps.values()].find((map) => [...map.staticEntries.values()].includes(negotiated));
     return this.entriesForPeer(context.identity, srcIp)
+      .filter((entry) => sameMap === undefined || [...sameMap.staticEntries.values()].includes(entry))
       .find((entry) => (entry.ikeVersion ?? context.version) === context.version && this.narrowForEntry(offer.trafficSelectors, entry) !== null)
       ?? negotiated;
   }
@@ -5457,10 +5551,10 @@ export class IPSecEngine implements IProtocolEngine {
     const isSpecific = (r: string): boolean => /No matching|PSK mismatch|Interface down|No local policy|Certificate|CRL|RSA|AUTHENTICATION_FAILED|AUTHORIZATION_FAILED|MAX_USERS|MAX_LOGINS|NO_GROUP|pool|Peer ID|EAP method/i.test(r);
     if (/Certificate revoked/i.test(reason)) {
       Logger.warn(this.router.id, 'ipsec:cert-revoked',
-        `${this.router.name}: %CRYPTO-4-IKE_QUICK_MODE_BAD_CERT peer=${peerIP} reason="Certificate revoked"`);
+        `${this.router.name}: certificate refused peer=${peerIP} reason="Certificate revoked"`);
     } else if (/Certificate/i.test(reason) || /CRL/i.test(reason)) {
       Logger.warn(this.router.id, 'ipsec:cert-verify-failed',
-        `${this.router.name}: %CRYPTO-4-IKE_QUICK_MODE_BAD_CERT peer=${peerIP} reason="${reason}"`);
+        `${this.router.name}: certificate refused peer=${peerIP} reason="${reason}"`);
     }
     const existing = this.ikeSADB.get(peerIP);
     if (existing) {
@@ -5705,7 +5799,8 @@ export class IPSecEngine implements IProtocolEngine {
         .map((entry) => ({
           sequence: entry.seq, entry,
           currentPeer: entry.peers.find((peer) => this.hasIkeSA(peer)) ?? entry.peers[0] ?? null,
-          lifetimeSeconds: entry.saLifetimeSeconds ?? this.globalSALifetimeSeconds, lifetimeKilobytes: this.globalSALifetimeKB,
+          lifetimeSeconds: entry.saLifetimeSeconds ?? this.globalSALifetimeSeconds,
+          lifetimeKilobytes: entry.saLifetimeKilobytes ?? this.globalSALifetimeKB,
           transformSets: entry.transformSets.length > 0
             ? entry.transformSets.map((name) => ({ name, transforms: this.transformSets.get(name)?.transforms ?? [] }))
             : this.transformSetsOf(entry),
@@ -6407,6 +6502,7 @@ export class IPSecEngine implements IProtocolEngine {
       lines.push(`crypto ipsec profile ${prof.name}`);
       if (prof.transformSetName) lines.push(` set transform-set ${prof.transformSetName}`);
       if (prof.saLifetimeSeconds) lines.push(` set security-association lifetime seconds ${prof.saLifetimeSeconds}`);
+      if (prof.saLifetimeKilobytes) lines.push(` set security-association lifetime kilobytes ${prof.saLifetimeKilobytes}`);
     }
     for (const [, cmap] of this.cryptoMaps) {
       for (const [, entry] of [...cmap.staticEntries].sort((a, b) => a[0] - b[0])) {
@@ -6417,6 +6513,7 @@ export class IPSecEngine implements IProtocolEngine {
         if (entry.aclName) lines.push(` match address ${entry.aclName}`);
         if (entry.pfsGroup) lines.push(` set pfs ${entry.pfsGroup}`);
         if (entry.saLifetimeSeconds) lines.push(` set security-association lifetime seconds ${entry.saLifetimeSeconds}`);
+        if (entry.saLifetimeKilobytes) lines.push(` set security-association lifetime kilobytes ${entry.saLifetimeKilobytes}`);
         if (entry.ikev2ProfileName) lines.push(` set ikev2-profile ${entry.ikev2ProfileName}`);
         if (entry.identityName) lines.push(` set identity ${entry.identityName}`);
       }
@@ -6475,6 +6572,11 @@ export class IPSecEngine implements IProtocolEngine {
       if (prof.authRemote) lines.push(` authentication remote ${prof.authRemote}`);
       if (prof.keyringName) lines.push(` keyring ${prof.keyringName}`);
       if (prof.keyringLocalName) lines.push(` keyring local ${prof.keyringLocalName}`);
+      if (prof.signTrustpoint !== undefined && prof.signTrustpoint === prof.verifyTrustpoint) lines.push(` pki trustpoint ${prof.signTrustpoint}`);
+      else {
+        if (prof.signTrustpoint) lines.push(` pki trustpoint ${prof.signTrustpoint} sign`);
+        if (prof.verifyTrustpoint) lines.push(` pki trustpoint ${prof.verifyTrustpoint} verify`);
+      }
       if (prof.lifetime !== undefined && prof.lifetime !== IPSEC_CONSTANTS.DEFAULT_IKEV2_SA_LIFETIME_S) lines.push(` lifetime ${prof.lifetime}`);
       if (prof.dpd) lines.push(` dpd ${completeDpdArguments(prof.dpd)}`);
     }
