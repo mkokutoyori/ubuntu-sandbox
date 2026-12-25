@@ -16,11 +16,11 @@ Les options de `curl` lui demandent d'être silencieux (`-s`) et de jeter la pag
 ```console
 root@srv-web:~# ls -l /var/log/nginx
 total 8
--rw-r----- 1 root adm 274 Dec 23 20:21 access.log
--rw-r----- 1 root adm 196 Dec 23 20:21 error.log
+-rw-r----- 1 root adm 274 Jan  4 09:10 access.log
+-rw-r----- 1 root adm 196 Jan  4 09:10 error.log
 root@srv-web:~# tail -n 2 /var/log/nginx/access.log
-192.168.10.20 - - [23/Dec/2026:20:21:07 +0000] "GET / HTTP/1.1" 200 77 "-" "curl/8.5.0"
-192.168.10.20 - - [23/Dec/2026:20:21:07 +0000] "GET /admin.php HTTP/1.1" 404 153 "-" "curl/8.5.0"
+192.168.10.20 - - [04/Jan/2027:09:10:07 +0000] "GET / HTTP/1.1" 200 77 "-" "curl/8.5.0"
+192.168.10.20 - - [04/Jan/2027:09:10:07 +0000] "GET /admin.php HTTP/1.1" 404 153 "-" "curl/8.5.0"
 ```
 
 Tout y est ! nginx tient deux carnets : `access.log`, une ligne par visite, et `error.log`, pour ce qui se passe mal. Une ligne de visite se lit ainsi :
@@ -28,7 +28,7 @@ Tout y est ! nginx tient deux carnets : `access.log`, une ligne par visite, et `
 | Morceau | Sens |
 | --- | --- |
 | `192.168.10.20` | l'adresse du visiteur |
-| `[23/Dec/2026:20:21:07 +0000]` | la date et l'heure |
+| `[04/Jan/2027:09:10:07 +0000]` | la date et l'heure |
 | `"GET /admin.php HTTP/1.1"` | ce qu'il a demandé |
 | `404` | la réponse : 200 pour « voici », 404 pour « cette page n'existe pas » |
 | `153` | la taille de la réponse, en octets |
@@ -81,9 +81,9 @@ Allons voir sur `SRV-LOGS` :
 
 ```console
 root@srv-logs:~# grep nginx-acces /var/log/machines/srv-web/messages.log
-2026-12-23T20:21:07+00:00 srv-web info nginx-acces: 192.168.10.20 - - [23/Dec/2026:19:16:02 +0000] "GET / HTTP/1.1" 200 77 "-" "curl/8.5.0"
-2026-12-23T20:21:07+00:00 srv-web info nginx-acces: 192.168.10.20 - - [23/Dec/2026:20:21:07 +0000] "GET / HTTP/1.1" 200 77 "-" "curl/8.5.0"
-2026-12-23T20:21:07+00:00 srv-web info nginx-acces: 192.168.10.20 - - [23/Dec/2026:20:21:07 +0000] "GET /admin.php HTTP/1.1" 404 153 "-" "curl/8.5.0"
+2027-01-04T09:10:07+00:00 srv-web info nginx-acces: 192.168.10.20 - - [04/Jan/2027:08:05:02 +0000] "GET / HTTP/1.1" 200 77 "-" "curl/8.5.0"
+2027-01-04T09:10:07+00:00 srv-web info nginx-acces: 192.168.10.20 - - [04/Jan/2027:09:10:07 +0000] "GET / HTTP/1.1" 200 77 "-" "curl/8.5.0"
+2027-01-04T09:10:07+00:00 srv-web info nginx-acces: 192.168.10.20 - - [04/Jan/2027:09:10:07 +0000] "GET /admin.php HTTP/1.1" 404 153 "-" "curl/8.5.0"
 ```
 
 Les visites sont arrivées, **y compris celles d'avant** ! La première fois qu'`imfile` découvre un fichier, il le lit depuis le début.
@@ -102,8 +102,8 @@ root@pc-admin:~# curl -s -o /dev/null http://srv-web/prix.html
 
 ```console
 root@srv-logs:~# grep prix /var/log/machines/srv-web/messages.log
-2026-12-23T20:21:09+00:00 srv-web warning nginx-erreurs: 2026/12/23 20:21:09 [error] 61#61: *4 open() "/var/www/site/prix.html" failed (2: No such file or directory), client: 192.168.10.20, server: _, request: "GET /prix.html HTTP/1.1", host: "srv-web"
-2026-12-23T20:21:09+00:00 srv-web info nginx-acces: 192.168.10.20 - - [23/Dec/2026:20:21:09 +0000] "GET /prix.html HTTP/1.1" 404 153 "-" "curl/8.5.0"
+2027-01-04T09:10:09+00:00 srv-web warning nginx-erreurs: 2027/01/04 09:10:09 [error] 63#63: *4 open() "/var/www/site/prix.html" failed (2: No such file or directory), client: 192.168.10.20, server: _, request: "GET /prix.html HTTP/1.1", host: "srv-web"
+2027-01-04T09:10:09+00:00 srv-web info nginx-acces: 192.168.10.20 - - [04/Jan/2027:09:10:09 +0000] "GET /prix.html HTTP/1.1" 404 153 "-" "curl/8.5.0"
 ```
 
 Une seule visite, deux lignes : celle d'`access.log` et celle d'`error.log`, qui explique pourquoi. Et cette fois, les dates concordent.
@@ -117,7 +117,7 @@ Arrêtons-le, et regardons dans son dossier de travail :
 ```console
 root@srv-web:~# systemctl stop rsyslog
 root@srv-web:~# ls /var/spool/rsyslog
-imfile-state:2129  imfile-state:2130  vers-srv-logs.da-engine
+imfile-state:3299  imfile-state:3308  vers-srv-logs.da-engine
 root@srv-web:~# cat /var/spool/rsyslog/imfile-state*
 { "filename": "\/var\/log\/nginx\/error.log", "prev_was_nl": 0, "curr_offs": 392, "strt_offs": 392, "inode_gen": 0, "line_number": 2 }{ "filename": "\/var\/log\/nginx\/access.log", "prev_was_nl": 0, "curr_offs": 372, "strt_offs": 372, "inode_gen": 0, "line_number": 4 }
 ```
@@ -136,8 +136,8 @@ root@srv-web:~# systemctl start rsyslog
 
 ```console
 root@srv-logs:~# grep nginx-acces /var/log/machines/srv-web/messages.log | tail -n 2
-2026-12-23T20:21:09+00:00 srv-web info nginx-acces: 192.168.10.20 - - [23/Dec/2026:20:21:09 +0000] "GET /prix.html HTTP/1.1" 404 153 "-" "curl/8.5.0"
-2026-12-23T20:21:21+00:00 srv-web info nginx-acces: 192.168.10.20 - - [23/Dec/2026:20:21:11 +0000] "GET /moulin.html HTTP/1.1" 404 153 "-" "curl/8.5.0"
+2027-01-04T09:10:09+00:00 srv-web info nginx-acces: 192.168.10.20 - - [04/Jan/2027:09:10:09 +0000] "GET /prix.html HTTP/1.1" 404 153 "-" "curl/8.5.0"
+2027-01-04T09:10:21+00:00 srv-web info nginx-acces: 192.168.10.20 - - [04/Jan/2027:09:10:11 +0000] "GET /moulin.html HTTP/1.1" 404 153 "-" "curl/8.5.0"
 ```
 
 La visite n'est pas perdue, et les précédentes n'ont pas été relues : `imfile` a rouvert son livre à la bonne page. Au passage, voyez l'écart entre les deux dates de la dernière ligne. C'est le temps pendant lequel rsyslog a dormi.

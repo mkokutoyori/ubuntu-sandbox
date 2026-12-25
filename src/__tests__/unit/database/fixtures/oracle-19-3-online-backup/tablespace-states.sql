@@ -1,0 +1,24 @@
+create tablespace zt datafile '/opt/oracle/oradata/ORCL/zt1.dbf' size 5m;
+alter tablespace zt read write;
+alter tablespace zt read only;
+alter tablespace zt read only;
+alter tablespace zt add datafile '/opt/oracle/oradata/ORCL/zt2.dbf' size 5m;
+alter tablespace zt read write;
+alter tablespace zt offline;
+alter tablespace zt offline;
+alter tablespace zt read only;
+alter tablespace zt rename to zu;
+alter tablespace zt online;
+alter tablespace zt rename to users;
+alter tablespace system rename to zz;
+alter database datafile '/opt/oracle/oradata/ORCL/zt1.dbf' offline;
+alter database datafile '/opt/oracle/oradata/ORCL/zt1.dbf' resize 6m;
+alter tablespace zt offline;
+alter tablespace zt online;
+alter tablespace zt read only;
+recover datafile '/opt/oracle/oradata/ORCL/zt1.dbf'
+alter tablespace zt online;
+alter database datafile 1 begin backup;
+alter tablespace temp coalesce;
+alter tablespace temp offline;
+drop tablespace zt including contents and datafiles;

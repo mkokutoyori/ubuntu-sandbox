@@ -151,7 +151,7 @@ export function dnsAnswerRowOf(record: ResourceRecord): DnsAnswerRow {
   }
 }
 
-const DISPLAY_DNS_HEADER = 'Windows IP Configuration';
+const DISPLAY_DNS_HEADER = '\nWindows IP Configuration';
 
 export function renderDisplayDns(rows: readonly DnsCacheRow[]): string {
   if (rows.length === 0) {

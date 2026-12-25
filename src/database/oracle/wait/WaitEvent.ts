@@ -42,6 +42,8 @@ const WAIT_CLASSES: Record<WaitClass, number> = {
   'Cluster':       3871361733,
 } as Record<WaitClass, number>;
 
+export const ROW_LOCK_WAIT = new WaitEvent(3875070508, 'enq: TX - row lock contention', 'Application', WAIT_CLASSES['Application'], 'name|mode', 'usn<<16 | slot', 'sequence');
+
 /** Canonical Oracle 19c wait-event catalogue (subset). */
 export const KNOWN_WAIT_EVENTS: WaitEvent[] = [
   // User I/O
@@ -61,7 +63,7 @@ export const KNOWN_WAIT_EVENTS: WaitEvent[] = [
   new WaitEvent(3386400367, 'log file sync',                  'Commit',      WAIT_CLASSES['Commit'],      'buffer#'),
   // Concurrency
   new WaitEvent(3875070507, 'library cache lock',             'Concurrency', WAIT_CLASSES['Concurrency'], 'handle address', 'lock address', '100*mode+namespace'),
-  new WaitEvent(3875070508, 'enq: TX - row lock contention',  'Application', WAIT_CLASSES['Application'], 'name|mode', 'usn<<16 | slot', 'sequence'),
+  ROW_LOCK_WAIT,
   new WaitEvent(3875070509, 'latch: shared pool',             'Concurrency', WAIT_CLASSES['Concurrency'], 'address', 'number', 'tries'),
   // Idle
   new WaitEvent(2723168908, 'PX Idle Wait',                   'Idle',        WAIT_CLASSES['Idle']),

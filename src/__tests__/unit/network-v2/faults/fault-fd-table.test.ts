@@ -115,7 +115,7 @@ describe('`ulimit -n` est une valeur réglable, comme `-u`', () => {
   it('jamais au-dessus de la limite dure, comme pour `-u`', async () => {
     const pc = box();
 
-    expect(await pc.executeCommand('ulimit -n 99999'))
+    expect(await pc.executeCommand('ulimit -n 9999999'))
       .toContain('open files: cannot modify limit: Operation not permitted');
   });
 

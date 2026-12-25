@@ -7,11 +7,12 @@ export interface SqlFunctionContext {
   coerceDate(value: unknown): Date | null;
   clockText(): { sysdate: string; systimestamp: string };
   formatDate(d: Date): string;
-  metadataDdl(args: CellValue[]): CellValue;
+  metadataFunction(name: import('../metadata/MetadataApi').MetadataFunction, args: CellValue[]): CellValue;
   userId(): number | null;
   schemaExists(name: string): boolean;
   objectVisible(qualifier: string | null, name: string): boolean;
   sysGuid(): CellValue;
+  callOut?(): import('../network/UtlNetworkEngine').UtlNetworkEngine | undefined;
 }
 
 export type SqlFunctionImpl = (args: CellValue[], ctx: SqlFunctionContext) => CellValue;

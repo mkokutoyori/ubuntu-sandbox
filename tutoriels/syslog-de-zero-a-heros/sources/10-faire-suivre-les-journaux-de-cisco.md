@@ -45,7 +45,7 @@ Découpons le reste, après les en-têtes illisibles :
 | PRI | `<189>` | `local7` (23) × 8 + `notice` (5) = 189 |
 | Compteur | `{{var:WIRECOUNTER}}:` | le numéro de ce message parmi ceux de la destination `Trap` |
 | Numéro de séquence | `{{var:SEQUENCE}}:` | le numéro que nous avons activé au chapitre 4 avec `service sequence-numbers` |
-| Horodatage | `*Dec 20 2026 …` | la date complète, avec l'année et le fuseau, réglée au chapitre 4 ; l'astérisque est toujours là |
+| Horodatage | `*Jan  4 2027 …` | la date complète, avec l'année et le fuseau, réglée au chapitre 4 ; l'astérisque est toujours là |
 | Message | `%SYS-5-CONFIG_I: …` | le message lui-même, tel que vous le connaissez |
 
 Le premier nombre, `{{var:WIRECOUNTER}}`, est le même que celui de la ligne `Trap logging` : {{var:TRAPCOUNT}} messages comptés. Ce n'est pas une coïncidence. La documentation de Cisco l'appelle le *syslog message counter*, « un compteur des lignes de messages syslog envoyées », activé par défaut. Chaque message qui part vers un serveur porte donc son propre numéro, compté par la destination `Trap`.
@@ -202,7 +202,7 @@ Le `end` a produit son `CONFIG_I`, qui est parti vers le port 10514. Allons le c
 Le fichier `cisco.log` ne contient que les deux lignes des commutateurs. Le message du routeur n'y est pas ! Heureusement, rsyslog ne l'a pas jeté en silence : il l'a signalé dans son propre journal, et le `grep` sur `any parser` nous a mis dessus. Le message n'a pu être traité par **aucun analyseur** (*could not be processed by any parser*), et il a été abandonné (*is being discarded*). rsyslog nous en montre même le début, et c'est là qu'est la clé :
 
 ```
-<189>19: R-MIRABELLE: 000011: *Dec 20 2026 …
+<189>19: R-MIRABELLE: 000011: *Jan  4 2027 …
 ```
 
 Vous voyez la différence avec les commutateurs ? Après l'origine, `pmciscoios` attend la date. Or le routeur y place d'abord son **numéro de séquence**, `000011:`, que nous avons activé au chapitre 4. L'analyseur ne sait pas quoi en faire : ce n'est pas une date, il abandonne. Et comme il est le seul analyseur de ce jeu de règles, personne d'autre n'essaie de lire le message.

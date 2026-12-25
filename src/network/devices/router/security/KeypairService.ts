@@ -39,6 +39,11 @@ export class KeypairService {
     return pair;
   }
 
+  restore(pairs: readonly Keypair[]): void {
+    this.pairs.clear();
+    for (const pair of pairs) this.pairs.set(pair.name, { ...pair });
+  }
+
   destroy(name: string): boolean { return this.pairs.delete(name); }
   get(name: string): Keypair | undefined { return this.pairs.get(name); }
   list(): readonly Keypair[] { return [...this.pairs.values()]; }

@@ -23,6 +23,15 @@ export interface LiteralExpr extends ASTNode {
   dataType: 'number' | 'string' | 'null' | 'boolean' | 'date' | 'timestamp' | 'interval';
   value: string | number | null | boolean | Date;
   binaryFloating?: 'BINARY_DOUBLE' | 'BINARY_FLOAT';
+  emptyString?: boolean;
+  intervalPrecision?: { readonly leading: number; readonly fraction: number };
+}
+
+export interface IntervalLiteralText {
+  readonly text: string;
+  readonly textOffset: number;
+  readonly fields: readonly string[];
+  readonly precisions: ReadonlyArray<{ readonly field: string; readonly value: number; readonly offset: number }>;
 }
 
 export interface IdentifierExpr extends ASTNode {
@@ -213,6 +222,12 @@ export interface OrderByItem extends ASTNode {
 
 // ── Table References ────────────────────────────────────────────────
 
+export interface VersionsClause {
+  readonly kind: 'TIMESTAMP' | 'SCN';
+  readonly low: Expression | null;
+  readonly high: Expression | null;
+}
+
 export interface TableRef extends ASTNode {
   type: 'TableRef';
   schema?: string;
@@ -222,6 +237,7 @@ export interface TableRef extends ASTNode {
   partition?: string;
   partitionFor?: Expression[];
   subpartition?: string;
+  versions?: VersionsClause;
   asOf?: { kind: 'TIMESTAMP' | 'SCN'; expr: Expression };
   sample?: { percent: number; block: boolean; seed?: number };
   pivot?: PivotClause;
@@ -273,6 +289,7 @@ export interface TableFunctionRef extends ASTNode {
   type: 'TableFunctionRef';
   name: string[];
   args: Expression[];
+  argNames?: (string | null)[];
   alias?: string;
 }
 
@@ -353,6 +370,17 @@ export interface TableConstraint extends ASTNode {
 
 // ── Column Definition ───────────────────────────────────────────────
 
+export interface EncryptionAlgorithmName {
+  readonly name: string;
+  readonly offset: number;
+}
+
+export interface ColumnEncryptionClause {
+  readonly algorithm?: EncryptionAlgorithmName;
+  readonly salt: boolean;
+  readonly integrity: string;
+}
+
 export interface ColumnDefinition extends ASTNode {
   type: 'ColumnDefinition';
   name: string;
@@ -364,10 +392,11 @@ export interface ColumnDefinition extends ASTNode {
    * fournir la valeur soi-même ; les deux nombres viennent des options
    * entre parenthèses et sont confiés à la séquence sous-jacente.
    */
-  identity?: { always: boolean; onNull?: boolean; startWith?: number; incrementBy?: number };
+  identity?: IdentityClause;
   defaultOnNull?: boolean;
   invisible?: boolean;
   virtual?: { expr: Expression; text: string };
+  encryption?: ColumnEncryptionClause;
   dropIdentity?: boolean;
   constraints: ColumnConstraint[];
 }
@@ -407,7 +436,7 @@ export interface SelectStatement extends ASTNode {
   fetch?: { offset?: Expression; count?: Expression; percent?: boolean; withTies?: boolean };
   forUpdate?: { columns?: string[]; wait?: number | 'NOWAIT' | 'SKIP_LOCKED' };
   /** Set operations */
-  setOp?: { op: 'UNION' | 'UNION_ALL' | 'INTERSECT' | 'MINUS' | 'EXCEPT'; right: SelectStatement };
+  setOp?: { op: 'UNION' | 'UNION_ALL' | 'INTERSECT' | 'MINUS'; right: SelectStatement };
 }
 
 export interface MultiInsertTarget {
@@ -477,9 +506,46 @@ export interface PhysicalAttributes {
   logging?: boolean;
   cache?: boolean;
   parallel?: number;
+  initial?: string;
+  next?: string;
 }
 
-export interface CreateTableStatement extends ASTNode {
+export interface IdentityClause {
+  always: boolean;
+  onNull?: boolean;
+  endsAt: number;
+  options: Omit<AlterSequenceStatement, 'type' | 'position' | 'schema' | 'name'>;
+}
+
+export interface LobStorageOptions {
+  basic?: boolean;
+  tablespace?: string;
+  inRow?: boolean;
+  cache?: boolean;
+}
+
+export interface IndexOrganizationOptions {
+  compress?: number;
+  pctThreshold?: number;
+  including?: string;
+  overflow?: boolean;
+}
+
+export interface TableProperties {
+  tablespace?: string;
+  onCommit?: 'DELETE_ROWS' | 'PRESERVE_ROWS';
+  organizationIndex?: boolean;
+  indexOrganization?: IndexOrganizationOptions;
+  lobStorage?: { columns: string[]; options: LobStorageOptions }[];
+  partitioning?: PartitioningClause;
+  physical?: PhysicalAttributes;
+  compress?: string;
+  hybridColumnar?: boolean;
+  rowMovement?: boolean;
+  segmentCreation?: 'IMMEDIATE' | 'DEFERRED';
+}
+
+export interface CreateTableStatement extends ASTNode, TableProperties {
   type: 'CreateTableStatement';
   orReplace?: boolean;
   temporary?: boolean;
@@ -487,16 +553,7 @@ export interface CreateTableStatement extends ASTNode {
   name: string;
   columns: ColumnDefinition[];
   constraints: TableConstraint[];
-  tablespace?: string;
   asSelect?: SelectStatement;
-  asSelectColumns?: string[];
-  onCommit?: 'DELETE_ROWS' | 'PRESERVE_ROWS';
-  organizationIndex?: boolean;
-  partitioning?: PartitioningClause;
-  physical?: PhysicalAttributes;
-  compress?: string;
-  rowMovement?: boolean;
-  segmentCreation?: 'IMMEDIATE' | 'DEFERRED';
 }
 
 export interface PartitioningClause {
@@ -575,7 +632,7 @@ export type AlterTableAction =
   | { action: 'DROP_SUBPARTITION'; names: string[] }
   | { action: 'RENAME_SUBPARTITION'; oldName: string; newName: string }
   | { action: 'RENAME_PARTITION'; oldName?: string; forExprs?: Expression[]; newName: string }
-  | { action: 'MODIFY_PARTITION'; name?: string; forExprs?: Expression[] }
+  | { action: 'MODIFY_PARTITION'; name?: string; forExprs?: Expression[]; localIndexes?: 'UNUSABLE' | 'REBUILD' }
   | { action: 'MOVE_PARTITION'; name?: string; forExprs?: Expression[]; tablespace?: string; updateIndexes?: boolean }
   | { action: 'EXCHANGE_PARTITION'; name?: string; forExprs?: Expression[]; schema?: string; table: string; validation: boolean; updateIndexes: boolean }
   | { action: 'SPLIT_PARTITION'; name?: string; forExprs?: Expression[]; boundExprs: Expression[]; into: { name?: string; tablespace?: string }[]; updateIndexes?: boolean }
@@ -584,8 +641,9 @@ export type AlterTableAction =
   | { action: 'ADD_SUPPLEMENTAL_LOG_GROUP'; logGroupName: string; columns: string[]; always: boolean }
   | { action: 'DROP_SUPPLEMENTAL_LOG_GROUP'; logGroupName: string }
   | { action: 'ADD_SUPPLEMENTAL_LOG_DATA'; mode: 'PRIMARY_KEY' | 'UNIQUE' | 'FOREIGN_KEY' | 'ALL' }
-  | { action: 'ENCRYPT_COLUMN'; columnName: string; algorithm?: string; salt?: boolean; integrity?: string }
-  | { action: 'DECRYPT_COLUMN'; columnName: string }
+  | { action: 'ENCRYPT_COLUMN'; columnName: string; offset: number; encryption: ColumnEncryptionClause }
+  | { action: 'DECRYPT_COLUMN'; columnName: string; offset: number }
+  | { action: 'REKEY'; algorithm?: EncryptionAlgorithmName }
   | { action: 'FLASHBACK_ARCHIVE'; archive?: string }
   | { action: 'NO_FLASHBACK_ARCHIVE' }
   | { action: 'INMEMORY' }
@@ -692,7 +750,6 @@ export interface GrantStatement extends ASTNode {
   withGrantOption?: boolean;
   withAdminOption?: boolean;
   codeGrantee?: { kind: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE'; schema?: string; name: string };
-  onSchema?: string;
   passwords?: string[];
 }
 
@@ -711,7 +768,6 @@ export interface RevokeStatement extends ASTNode {
    * stripped from the dictionary row.
    */
   codeGrantee?: { kind: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE'; schema?: string; name: string };
-  onSchema?: string;
   strippingOption?: 'ADMIN' | 'GRANT';
 }
 
@@ -775,7 +831,7 @@ export interface AlterUserStatement extends ASTNode {
    * authentication clause. The simulator persists it through the
    * catalog so `PROXY_USERS` reports the relationship.
    */
-  proxy?: { mode: 'GRANT' | 'REVOKE'; proxy: string; role?: string; noRoles?: boolean; authenticationRequired?: boolean };
+  proxy?: { mode: 'GRANT' | 'REVOKE'; proxy: string; roleMode?: 'ALL' | 'ONLY' | 'EXCEPT' | 'NONE'; roles?: { name: string; offset: number }[]; authenticationRequired?: boolean };
   proxyOnlyConnect?: boolean;
 }
 
@@ -876,13 +932,21 @@ export interface ShutdownStatement extends ASTNode {
   mode?: 'NORMAL' | 'IMMEDIATE' | 'TRANSACTIONAL' | 'ABORT';
 }
 
+export type ParameterValueForm = 'number' | 'string' | 'signed' | 'word';
+
 export interface AlterSystemStatement extends ASTNode {
   type: 'AlterSystemStatement';
   action: string;
   parameter?: string;
   value?: string;
+  valueOffset?: number;
+  optionsOffset?: number;
+  writtenAs?: ParameterValueForm;
+  deferred?: boolean;
   comment?: string;
   scope?: 'MEMORY' | 'SPFILE' | 'BOTH';
+  instanceSid?: string;
+  misplacedSidOffset?: number;
   /** For KILL SESSION / DISCONNECT SESSION: 'sid,serial#' */
   sessionId?: string;
   immediate?: boolean;
@@ -891,23 +955,41 @@ export interface AlterSystemStatement extends ASTNode {
   force?: boolean;
 }
 
+export interface DatafileMove {
+  file: string | number;
+  target?: string;
+  reuse: boolean;
+  keep: boolean;
+}
+
 export interface AlterDatabaseStatement extends ASTNode {
   type: 'AlterDatabaseStatement';
   action: string;
   details?: string;
+  datafileMove?: DatafileMove;
+  fileRenames?: Array<[string, string]>;
 }
 
 // ── Tablespace Statements ───────────────────────────────────────────
+
+export interface DatafileSpec {
+  readonly path: string;
+  readonly size: string;
+  readonly reuse?: boolean;
+  readonly autoextend?: { readonly on: boolean; readonly next?: string; readonly maxSize?: string };
+  readonly nameAt: number;
+}
 
 export interface CreateTablespaceStatement extends ASTNode {
   type: 'CreateTablespaceStatement';
   name: string;
   temporary?: boolean;
   undo?: boolean;
-  datafile: string;
-  size: string;
-  autoextend?: { on: boolean; next?: string; maxSize?: string };
-  moreDatafiles?: { path: string; size: string; autoextend?: { on: boolean; next?: string; maxSize?: string } }[];
+  datafiles: readonly DatafileSpec[];
+  endsAt: number;
+  forceLogging?: boolean;
+  offline?: boolean;
+  flashbackOn?: boolean;
   uniformSize?: string;
   /** Optional storage-attribute clauses — propagated to TablespaceMeta. */
   logging?: boolean;
@@ -915,6 +997,7 @@ export interface CreateTablespaceStatement extends ASTNode {
   segmentSpaceManagement?: 'AUTO' | 'MANUAL';
   allocationType?: 'SYSTEM' | 'UNIFORM' | 'USER';
   encrypted?: boolean;
+  encryptionAlgorithm?: EncryptionAlgorithmName;
   bigfile?: boolean;
   blockSize?: string;
 }
@@ -927,14 +1010,16 @@ export interface DropTablespaceStatement extends ASTNode {
 }
 
 export type AlterTablespaceAction =
-  | { kind: 'ADD_DATAFILE'; path: string; size: string; autoextend?: boolean; maxSize?: string; nextSize?: string }
+  | { kind: 'ADD_DATAFILE'; file: DatafileSpec; temporary: boolean }
   | { kind: 'RESIZE'; size: string }
   | { kind: 'AUTOEXTEND'; on: boolean; nextSize?: string; maxSize?: string }
   | { kind: 'ONLINE' }
   | { kind: 'OFFLINE'; mode?: 'NORMAL' | 'TEMPORARY' | 'IMMEDIATE' }
+  | { kind: 'TEMPFILE_STATE'; online: boolean }
   | { kind: 'READ_ONLY' }
   | { kind: 'READ_WRITE' }
   | { kind: 'RENAME_TO'; newName: string }
+  | { kind: 'DROP_DATAFILE'; file: string | number; temporary: boolean }
   | { kind: 'BEGIN_BACKUP' }
   | { kind: 'END_BACKUP' }
   | { kind: 'LOGGING' }
@@ -945,8 +1030,10 @@ export type AlterTablespaceAction =
   | { kind: 'FLASHBACK_OFF' }
   | { kind: 'SHRINK_SPACE' }
   | { kind: 'COALESCE' }
+  | { kind: 'DEFAULT_ATTRIBUTES' }
+  | { kind: 'RETENTION'; guarantee: boolean }
   | { kind: 'RENAME_DATAFILE'; oldPath: string; newPath: string }
-  | { kind: 'ENCRYPT' };
+  | { kind: 'ENCRYPTION'; verb: 'ENCRYPT' | 'DECRYPT' | 'REKEY'; algorithm?: EncryptionAlgorithmName };
 
 export interface AlterTablespaceStatement extends ASTNode {
   type: 'AlterTablespaceStatement';
@@ -989,6 +1076,7 @@ export interface AnalyzeStatement extends ASTNode {
   name: string;
   /** COMPUTE STATISTICS | ESTIMATE STATISTICS | VALIDATE STRUCTURE | DELETE STATISTICS. */
   action: 'COMPUTE_STATISTICS' | 'ESTIMATE_STATISTICS' | 'VALIDATE_STRUCTURE' | 'DELETE_STATISTICS' | 'LIST_CHAINED_ROWS';
+  readsIndexes?: boolean;
   chainedRowsTable?: string;
 }
 
@@ -1108,6 +1196,7 @@ export interface ExplainPlanStatement extends ASTNode {
   type: 'ExplainPlanStatement';
   statementId?: string;
   targetTable?: string;
+  targetTableOffset?: number;
   statement: Statement;
 }
 
@@ -1162,8 +1251,12 @@ export interface AlterIndexStatement extends ASTNode {
   type: 'AlterIndexStatement';
   schema?: string;
   name: string;
-  action: 'REBUILD' | 'RENAME' | 'UNUSABLE' | 'MONITORING_USAGE' | 'NOMONITORING_USAGE' | 'VISIBLE' | 'INVISIBLE' | 'COALESCE' | 'LOGGING' | 'NOLOGGING' | 'PHYSICAL' | 'INVALID_OPTION';
+  action: 'REBUILD' | 'RENAME' | 'UNUSABLE' | 'MONITORING_USAGE' | 'NOMONITORING_USAGE' | 'VISIBLE' | 'INVISIBLE' | 'COALESCE' | 'LOGGING' | 'NOLOGGING' | 'PHYSICAL' | 'INVALID_OPTION' | 'PARTITION_UNUSABLE' | 'RENAME_PARTITION';
   newName?: string;
+  partition?: string;
+  partitionAt?: number;
+  tablespace?: string;
+  tablespaceAt?: number;
   physical?: PhysicalAttributes;
   compress?: number | 'ALL' | 'NONE';
   reverse?: boolean;
@@ -1266,6 +1359,7 @@ export interface AdministerKeyManagementStatement extends ASTNode {
     | 'SET_KEY'
     | 'CREATE_AUTO_LOGIN_KEYSTORE'
     | 'BACKUP_KEYSTORE'
+    | 'ALTER_PASSWORD'
     | 'MERGE_KEYSTORE'
     | 'EXPORT_KEYS'
     | 'IMPORT_KEYS';
@@ -1279,6 +1373,8 @@ export interface AdministerKeyManagementStatement extends ASTNode {
   tag?: string;
   /** Backup identifier when BACKUP KEYSTORE USING '<id>'. */
   backupId?: string;
+  newPassword?: string;
+  forceKeystore?: boolean;
   /** TRUE when the statement carries WITH BACKUP. */
   withBackup?: boolean;
 }
@@ -1414,18 +1510,27 @@ export interface CreateTypeStatement extends ASTNode {
 /** `ALTER {PROCEDURE|FUNCTION|PACKAGE} [schema.]name COMPILE [BODY]` — recompile (no-op message). */
 export interface AlterCompileStatement extends ASTNode {
   type: 'AlterCompileStatement';
-  objectKind: 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'SYNONYM';
+  objectKind: 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'TYPE' | 'SYNONYM';
   isPublic?: boolean;
   schema?: string;
   name: string;
   part?: 'SPECIFICATION' | 'BODY' | 'PACKAGE';
 }
 
-/** `ALTER SESSION SET param = value` (and other ALTER SESSION forms, captured loosely). */
+export interface SessionSetting {
+  name: string;
+  value?: string;
+  writtenAs?: ParameterValueForm;
+  equalSign?: boolean;
+  nameIsWord?: boolean;
+  nameIsQuoted?: boolean;
+  nameOffset?: number;
+  valueOffset?: number;
+}
+
 export interface AlterSessionStatement extends ASTNode {
   type: 'AlterSessionStatement';
-  param?: string;
-  value?: string;
+  settings?: SessionSetting[];
   closeDbLink?: string;
   invalidOption?: boolean;
 }

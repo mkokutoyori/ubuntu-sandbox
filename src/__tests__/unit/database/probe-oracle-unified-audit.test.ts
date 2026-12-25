@@ -75,9 +75,9 @@ describe('predefined policies', () => {
     expect(enabled).toMatch(/ORA_LOGON_FAILURES\s+BY USER\s+ALL USERS\s+NO\s+YES/);
     expect(enabled).toMatch(/ORA_SECURECONFIG\s+BY USER\s+ALL USERS\s+YES\s+YES/);
     expect(enabled).not.toMatch(/ORA_ACCOUNT_MGMT/);
-    const defined = run("SELECT DISTINCT policy_name, oracle_supplied FROM audit_unified_policies WHERE policy_name LIKE 'ORA_%' ORDER BY 1;");
+    const defined = run("SELECT DISTINCT policy_name, common FROM audit_unified_policies WHERE policy_name LIKE 'ORA_%' ORDER BY 1;");
     for (const name of ['ORA_ACCOUNT_MGMT', 'ORA_CIS_RECOMMENDATIONS', 'ORA_DATABASE_PARAMETER', 'ORA_RAS_POLICY_MGMT', 'ORA_RAS_SESSION_MGMT']) {
-      expect(defined).toMatch(new RegExp(`${name}\\s+YES`));
+      expect(defined).toMatch(new RegExp(`${name}\\s+NO`));
     }
   });
 
@@ -130,7 +130,7 @@ describe('CREATE AUDIT POLICY validates what it stores', () => {
 
   it('the policy catalogue lists privileges, actions, object actions, roles with their types', () => {
     const { run } = lab();
-    run('CREATE AUDIT POLICY cat1 PRIVILEGES CREATE ANY TABLE ACTIONS UPDATE, DELETE ON sys.emp, LOGON ROLES dba;');
+    run('CREATE AUDIT POLICY cat1 PRIVILEGES CREATE ANY TABLE ACTIONS UPDATE ON sys.emp, DELETE ON sys.emp, LOGON ROLES dba;');
     const out = run("SELECT audit_option, audit_option_type, object_name FROM audit_unified_policies WHERE policy_name = 'CAT1' ORDER BY 1;");
     expect(out).toMatch(/CREATE ANY TABLE\s+SYSTEM PRIVILEGE/);
     expect(out).toMatch(/DELETE\s+OBJECT ACTION\s+EMP/);
@@ -141,10 +141,10 @@ describe('CREATE AUDIT POLICY validates what it stores', () => {
 });
 
 describe('what a policy records', () => {
-  it('ACTIONS UPDATE, DELETE ON t covers both actions on t and nothing elsewhere', () => {
+  it('ACTIONS UPDATE ON t, DELETE ON t covers both actions on t and nothing elsewhere', () => {
     const { run } = lab();
     run('CREATE TABLE other (id NUMBER);');
-    run('CREATE AUDIT POLICY od ACTIONS UPDATE, DELETE ON sys.emp;');
+    run('CREATE AUDIT POLICY od ACTIONS UPDATE ON sys.emp, DELETE ON sys.emp;');
     run('AUDIT POLICY od;');
     run('GRANT UPDATE ON other TO a1;');
     auditedByA1(run, ['UPDATE sys.emp SET sal = 1;', 'DELETE FROM sys.emp;', 'UPDATE sys.other SET id = 1;']);

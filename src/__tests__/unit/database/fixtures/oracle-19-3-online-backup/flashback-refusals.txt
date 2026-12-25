@@ -1,0 +1,75 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Table created.
+
+flashback table zt to scn 1000
+                *
+ERROR at line 1:
+ORA-08185: Flashback not supported for user SYS
+
+
+flashback table zflash.t to scn 1000
+                       *
+ERROR at line 1:
+ORA-08189: cannot flashback the table because row movement is not enabled
+
+
+
+Table altered.
+
+flashback table zflash.t to scn 1000
+                       *
+ERROR at line 1:
+ORA-08181: specified number is not a valid system change number
+
+
+
+Table altered.
+
+flashback table zt to scn 1000
+                *
+ERROR at line 1:
+ORA-08185: Flashback not supported for user SYS
+
+
+
+Table dropped.
+
+
+Materialized view created.
+
+flashback table mv to scn 1000
+                *
+ERROR at line 1:
+ORA-08194: Flashback Table operation is not allowed on materialized views
+
+
+create view v as select * from t
+            *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+
+
+flashback table v to scn 1000
+                *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+flashback table zflash.mv to scn 1000
+                       *
+ERROR at line 1:
+ORA-08194: Flashback Table operation is not allowed on materialized views
+
+
+
+User dropped.
+

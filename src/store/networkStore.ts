@@ -7,6 +7,7 @@
  * - No central NetworkSimulator mediator
  */
 
+import { forgetValuesInUse } from '@/lib/Reclaimable';
 import { create } from 'zustand';
 import type { Equipment } from '@/network/equipment/Equipment';
 import type { Port } from '@/network/hardware/Port';
@@ -278,7 +279,7 @@ function deviceToUI(device: Equipment): NetworkDeviceUI {
  *  (device, interface) pair it originally used — a no-op if either
  *  device or port is gone (e.g. also removed since). */
 function tearDownCanvas(
-  state: { connections: Connection[]; deviceInstances: Map<string, Equipment> },
+  state: Pick<NetworkState, 'connections' | 'deviceInstances' | 'historyPast' | 'historyFuture'>,
   scope: 'clear' | 'replace',
 ): void {
   for (const conn of state.connections) {
@@ -291,12 +292,12 @@ function tearDownCanvas(
     }
   }
 
-  const registry = EquipmentRegistry.getInstance();
-  if (scope === 'clear') {
-    registry.clear();
-    return;
+  if (scope === 'clear') EquipmentRegistry.getInstance().clear();
+  const undoable = [...state.historyPast, ...state.historyFuture].flatMap((command) => ('device' in command ? [command.device] : []));
+  for (const device of new Set([...state.deviceInstances.values(), ...undoable])) {
+    device.retire();
   }
-  for (const id of state.deviceInstances.keys()) registry.deregister(id);
+  forgetValuesInUse();
 }
 
 function reconnectCable(connection: Connection, deviceInstances: Map<string, Equipment>): boolean {

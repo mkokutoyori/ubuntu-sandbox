@@ -438,7 +438,10 @@ export function startRsyslog(host: LabHost, configText: string, options: { files
   for (const [path, content] of Object.entries(options.files ?? {})) host.fileSystem.set(path, content);
   const catalog = options.catalog ?? new BuiltinModuleCatalog('/usr/lib/x86_64-linux-gnu/rsyslog', (path) => path.endsWith('.so'));
   const holder: { engine: RsyslogEngine | null } = { engine: null };
-  const submitter: InputSubmitter = { submit: (info: InputSubmission) => holder.engine?.submit(info) ?? false };
+  const submitter: InputSubmitter = {
+    submit: (info: InputSubmission) => holder.engine?.submit(info) ?? false,
+    submitParsed: (message) => holder.engine?.submitParsed(message),
+  };
   const loader = new ConfigLoader({ host, catalog, submitter });
   const config = loader.loadFile('/etc/rsyslog.conf');
   const internalMessages: LabEngine['internalMessages'] = [];

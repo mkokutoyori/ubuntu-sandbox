@@ -1,3 +1,5 @@
+import { strerror } from '@/network/core/Errno';
+import { sizeToHumanString } from '../UtilLinuxSize';
 import type { LinuxCommand, LinuxCommandOption } from '../LinuxCommand';
 import type { LinuxCommandExecutor } from '../../LinuxCommandExecutor';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../Getopt';
@@ -53,7 +55,6 @@ For more details see fallocate(1).`;
 
 const BLOCK = 4096;
 const UNITS = 'KMGTPEZY';
-const HUMAN_UNITS = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB', 'EiB'];
 
 export function parseFallocateSize(text: string): number | null {
   const match = /^(\d+(?:\.\d+)?)([KMGTPEZY])?(iB|B)?$/i.exec(text.trim());
@@ -65,17 +66,9 @@ export function parseFallocateSize(text: string): number | null {
   return Number.isSafeInteger(value) ? value : null;
 }
 
-export function humanSizeWithUnit(bytes: number): string {
-  let unit = 0;
-  while (unit < HUMAN_UNITS.length - 1 && bytes >= 1024 ** (unit + 1)) unit++;
-  const value = bytes / 1024 ** unit;
-  const text = unit === 0 ? String(value) : (Math.round(value * 10) / 10).toString();
-  return `${text} ${HUMAN_UNITS[unit]}`;
-}
+type Outcome = { output: string; exitCode: number; stderr?: string };
 
-type Outcome = { output: string; exitCode: number };
-
-const failure = (message: string): Outcome => ({ output: `fallocate: ${message}`, exitCode: 1 });
+const failure = (message: string): Outcome => ({ output: '', stderr: `fallocate: ${message}\n`, exitCode: 1 });
 
 export function runFallocate(exec: LinuxCommandExecutor, args: string[]): Outcome {
   let lengthText: string | undefined;
@@ -85,7 +78,7 @@ export function runFallocate(exec: LinuxCommandExecutor, args: string[]): Outcom
   for (const item of shortOptions(args, OPTSTRING, LONG_OPTIONS)) {
     if (item.kind === 'operand') { files.push(item.value); continue; }
     if (item.kind !== 'option') {
-      return { output: `${getoptDiagnostic('fallocate', item)}\nTry 'fallocate --help' for more information.`, exitCode: 1 };
+      return { output: '', stderr: `${getoptDiagnostic('fallocate', item)}\nTry 'fallocate --help' for more information.\n`, exitCode: 1 };
     }
     switch (item.letter) {
       case 'h': return { output: HELP, exitCode: 0 };
@@ -179,15 +172,15 @@ export function runFallocate(exec: LinuxCommandExecutor, args: string[]): Outcom
   }
 
   if (nextSize !== size || nextContent !== content) {
-    const ok = exec.vfs.writeFile(
+    const ok = exec.vfs.allowsFileSize(nextSize) && exec.vfs.writeFile(
       abs, nextContent, exec.userMgr.currentUid, exec.userMgr.currentGid, exec.getUmask(),
       false, nextSize,
     );
-    if (!ok) return failure('fallocate failed: No space left on device');
+    if (!ok) return failure(`fallocate failed: ${strerror(exec.vfs.writeErrno)}`);
   }
   if (flags.has('v')) {
     const shown = length ?? span;
-    return { output: `${path}: ${humanSizeWithUnit(shown)} (${shown} bytes) ${verb}.`, exitCode: 0 };
+    return { output: `${path}: ${sizeToHumanString(shown, { spaced: true, suffix: 'three-letter' })} (${shown} bytes) ${verb}.`, exitCode: 0 };
   }
   return { output: '', exitCode: 0 };
 }
@@ -199,7 +192,10 @@ export const fallocateCommand: LinuxCommand = {
   usage: 'fallocate [-o OFFSET] -l LENGTH FILE',
   options: FALLOCATE_OPTIONS,
   help: 'Preallocate or deallocate space to a file.',
-  run: (ctx, args) => runFallocate(ctx.executor, args).output,
+  run: (ctx, args) => {
+    const { output, stderr = '' } = runFallocate(ctx.executor, args);
+    return `${stderr}${output}`;
+  },
   runWithStatusSync: (ctx, args) => runFallocate(ctx.executor, args),
   runWithStatus: (ctx, args) => Promise.resolve(runFallocate(ctx.executor, args)),
 };

@@ -114,6 +114,8 @@ interface VirtualTask {
   cancelled?: true;
 }
 
+const nothingToRun = (): void => {};
+
 function before(a: VirtualTask, b: VirtualTask): boolean {
   return a.due < b.due || (a.due === b.due && a.seq < b.seq);
 }
@@ -180,7 +182,9 @@ export class VirtualTimeScheduler implements IScheduler {
   }
 
   clear(handle: TimerHandle): void {
+    const task = this.live.get(handle);
     this.removeTask(handle);
+    if (task !== undefined) task.fn = nothingToRun;
   }
 
   delay(ms: number): Promise<void> {
@@ -400,6 +404,7 @@ let defaultSchedulerInstance: IScheduler | null = null;
 export class OwnedScheduler implements IScheduler {
   private readonly owned = new Map<TimerHandle, { scheduler: IScheduler; handle: TimerHandle }>();
   private nextToken = 1;
+  private closed = false;
 
   constructor(private readonly resolve: () => IScheduler) {}
 
@@ -414,6 +419,7 @@ export class OwnedScheduler implements IScheduler {
   setTimeout(fn: () => void, delayMs: number): TimerHandle {
     const scheduler = this.resolve();
     const token = this.nextToken++;
+    if (this.closed) return token;
     const handle = scheduler.setTimeout(() => {
       this.owned.delete(token);
       fn();
@@ -425,6 +431,7 @@ export class OwnedScheduler implements IScheduler {
   setInterval(fn: () => void, periodMs: number): TimerHandle {
     const scheduler = this.resolve();
     const token = this.nextToken++;
+    if (this.closed) return token;
     this.owned.set(token, { scheduler, handle: scheduler.setInterval(fn, periodMs) });
     return token;
   }
@@ -443,6 +450,11 @@ export class OwnedScheduler implements IScheduler {
   clearAll(): void {
     for (const entry of this.owned.values()) entry.scheduler.clear(entry.handle);
     this.owned.clear();
+  }
+
+  close(): void {
+    this.closed = true;
+    this.clearAll();
   }
 
   pendingCount(): number {

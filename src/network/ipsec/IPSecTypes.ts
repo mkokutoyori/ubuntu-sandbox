@@ -6,6 +6,7 @@
  */
 
 import type { IPv4Packet } from '../core/types';
+import type { IkeHeader } from './exchange/IkeExchange';
 // ─── SPD (Security Policy Database) — RFC 4301 §4.4.1 ───────────────
 
 /**
@@ -70,6 +71,7 @@ export interface ISAKMPPolicy {
   auth: string;        // 'pre-share', 'rsa-sig'
   group: number;       // DH group number
   lifetime: number;    // seconds (default 86400)
+  prf?: string;
 }
 
 export interface TransformSet {
@@ -95,9 +97,12 @@ export interface CryptoMapEntry {
   aclName: string;
   pfsGroup?: string;                 // e.g. 'group14'
   saLifetimeSeconds?: number;
+  saLifetimeKilobytes?: number;
   ikev2ProfileName?: string;
   isakmpProfileName?: string;
   ikeVersion?: 1 | 2;
+  initiatedIkeVersion?: 1 | 2;
+  localAddress?: string;
   exchangeMode?: 'main' | 'aggressive';
   requireXauth?: boolean;
   eapClient?: EapClientCredentials;
@@ -106,6 +111,8 @@ export interface CryptoMapEntry {
   peerHostname?: string;
   /** Huawei `ike-peer NAME` — named peer whose remote-address feeds `peers`. */
   ikePeerName?: string;
+  isakmpPolicyPriority?: number;
+  ikev2ProposalNames?: readonly string[];
   localIdentity?: string;
   acceptedPeerIdentities?: readonly string[];
   requirePeerIdentity?: boolean;
@@ -172,6 +179,7 @@ export interface IKEv2Proposal {
   encryption: string[];  // e.g. ['aes-cbc-128', 'aes-cbc-256', '3des']
   integrity: string[];   // e.g. ['sha256', 'sha384', 'sha512']
   dhGroup: number[];     // e.g. [14, 19, 20]
+  prf?: string[];
 }
 
 export interface IKEv2Policy {
@@ -199,9 +207,11 @@ export interface IKEv2Profile {
   authRemote: string;  // 'pre-share'
   keyringName?: string;
   keyringLocalName?: string;
+  signTrustpoint?: string;
+  verifyTrustpoint?: string;
   identityLocal?: string;
   selfIdentity?: string;
-  dpd?: { interval: number; retry: number; mode: string };
+  dpd?: DPDConfig;
   lifetime?: number;
 }
 
@@ -212,6 +222,7 @@ export interface IPSecProfile {
   transformSetName: string;
   mode: 'tunnel' | 'transport';
   saLifetimeSeconds?: number;
+  saLifetimeKilobytes?: number;
 }
 
 // ─── IKE SA Database ─────────────────────────────────────────────────
@@ -222,7 +233,11 @@ export type IKESAStatus =
   | 'MM_KEY_EXCH'
   | 'MM_KEY_AUTH'
   | 'QM_IDLE'
-  | 'AM_ACTIVE';
+  | 'AM_ACTIVE'
+  | 'AG_NO_STATE'
+  | 'AG_INIT_EXCH'
+  | 'CONF_XAUTH'
+  | 'CONF_ADDR';
 
 export interface IKE_SA {
   peerIP: string;
@@ -249,6 +264,7 @@ export interface IKE_SA {
   exchangeMode?: 'main' | 'aggressive';
   failureReason?: string;
   failedPhase?: 1 | 2;
+  ikeVersion?: 1 | 2;
 }
 
 /** DPD notify carried over UDP 500 — the ACK must echo the probe's seq (RFC 3706). */
@@ -256,6 +272,8 @@ export interface IsakmpDpdMessage {
   type: 'isakmp-dpd';
   notify: 'R-U-THERE' | 'R-U-THERE-ACK';
   seq: number;
+  header?: IkeHeader;
+  natTraversalPort?: boolean;
 }
 
 export interface IkePolicyProposal {
@@ -278,6 +296,7 @@ export interface IkeV2ProposalWire {
   encryption: string[];
   integrity: string[];
   dhGroup: number[];
+  prf?: string[];
 }
 
 export interface IkeV2Chosen {
@@ -285,6 +304,7 @@ export interface IkeV2Chosen {
   int: string;
   grp: number;
   propName: string;
+  prf?: string;
 }
 
 export interface X509CertPayload {
@@ -308,6 +328,8 @@ export interface IkeOfferMessage {
   lifetimeSec: number;
   lifetimeKB: number;
   ipsecSpiIn: number;
+  rekeyedSpi?: number;
+  additionalChild?: boolean;
   natTHint: boolean;
   authMode?: 'psk' | 'x509' | 'rsa-encr' | 'eap';
   rsaNonce?: string;
@@ -316,6 +338,7 @@ export interface IkeOfferMessage {
   trafficSelectors?: SATrafficSelector;
   configRequest?: IkeConfigRequest;
   ppkIdentity?: string;
+  natSource?: string;
 }
 
 export interface EapRequestSeen {
@@ -381,6 +404,7 @@ export interface IkeAcceptMessage {
   configReply?: IkeConfigReply;
   configRefused?: string;
   responderSpi: string;
+  responderIdentity?: string;
   pskProof: string;
   rsaNonce?: string;
   certPayload?: X509CertPayload;
@@ -396,6 +420,7 @@ export interface IkeAcceptMessage {
   /** RFC 7296 §2.9 — the selectors the responder narrowed to, seen from
    *  the initiator's side. Absent when the child was refused. */
   narrowedSelectors?: SATrafficSelector;
+  identity?: string;
 }
 
 export interface IkeRejectMessage {
@@ -472,6 +497,10 @@ export interface GdoiGroupConfig {
 
 export interface IsakmpDeleteMessage {
   type: 'isakmp-delete';
+  header?: IkeHeader;
+  childSpi?: number;
+  response?: boolean;
+  natTraversalPort?: boolean;
 }
 
 export type IkeWirePayload = IsakmpDpdMessage | IsakmpDeleteMessage | IkeMessage | GdoiMessage;
@@ -494,15 +523,14 @@ export interface IKEv2_SA {
   proposalUsed: string;
   encryptionUsed: string;
   integrityUsed: string;
+  prfUsed?: string;
   dhGroupUsed: number;
   created: number;
   natT: boolean;
   /** SA lifetime in seconds (RFC 7296 §2.8) — from the bound profile or the global default. */
   lifetime: number;
   dpdEnabled: boolean;
-  dpdIntervalSec?: number;
-  dpdRetries?: number;
-  dpdMode?: string;
+  dpd?: DPDConfig;
   /** Timestamp of last DPD activity (sent or received) */
   lastDPDActivity?: number;
   /** Number of consecutive DPD timeouts */
@@ -535,6 +563,7 @@ export interface SATrafficSelector {
   srcPort: number;
   /** Destination port (0 = any) */
   dstPort: number;
+  furtherPairs?: readonly SATrafficSelector[];
 }
 
 // ─── Cryptographic Key Material (RFC 4301 §4.4.2 fields #7-9) ────────
@@ -642,6 +671,7 @@ export interface IPSec_SA {
    * algorithms. No real crypto operations are performed.
    */
   cryptoKeys: SACryptoKeys;
+  inboundKeys: SACryptoKeys;
 
   // ── Field #10: Lifetime (RFC 4301 §4.4.2) ──
   created: number;
@@ -673,6 +703,8 @@ export interface IPSec_SA {
   dfBitPolicy: DfBitPolicy;
   idleTimeSec?: number;
   lastActivityMs: number;
+  lastSentMs?: number;
+  lastReceivedMs?: number;
 
   // ── Field #15: DSCP / ECN (RFC 4301 §5.1.2 / RFC 6040) ──
   dscpEcnConfig: SADscpEcnConfig;
@@ -773,6 +805,7 @@ export interface DPDConfig {
   interval: number;    // seconds
   retries: number;
   mode: 'periodic' | 'on-demand';
+  retryInterval?: number;
 }
 
 // ─── Tunnel Protection (for GRE over IPSec) ──────────────────────────

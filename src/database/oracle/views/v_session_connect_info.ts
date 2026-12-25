@@ -1,5 +1,6 @@
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
+import type { NativeServicesInUse } from '@/network/oracle-net/native/NativeChannel';
 import { registerView } from './registry';
 import { CLIENT_CHARACTER_SET_WITHOUT_NLS_LANG } from '../nls/ClientNls';
 
@@ -10,10 +11,12 @@ const BEQUEATH_BANNERS = [
   `Encryption service for Linux: ${SERVICE_RELEASE}`,
   `Crypto-checksumming service for Linux: ${SERVICE_RELEASE}`,
 ];
-const TCP_BANNERS = [
-  `TCP/IP NT Protocol Adapter for Linux: ${SERVICE_RELEASE}`,
+const tcpBanners = (services: NativeServicesInUse | null | undefined, protocol: string | null): readonly string[] => [
+  `${protocol === 'tcps' ? 'Authentication service' : 'TCP/IP NT Protocol Adapter'} for Linux: ${SERVICE_RELEASE}`,
   `Encryption service for Linux: ${SERVICE_RELEASE}`,
+  ...(services?.encryption ? [`${services.encryption} Encryption service adapter for Linux: ${SERVICE_RELEASE}`] : []),
   `Crypto-checksumming service for Linux: ${SERVICE_RELEASE}`,
+  ...(services?.integrity ? [`${services.integrity} Crypto-checksumming service adapter for Linux: ${SERVICE_RELEASE}`] : []),
 ];
 const CLIENT_CONNECTION = 'Homogeneous';
 const CLIENT_OCI_LIBRARY = 'Home-based';
@@ -45,7 +48,7 @@ registerView({
       ],
       sessions.flatMap(s => {
         const live = liveBySid.get(s.sid);
-        const banners = live?.transport === 'tcp' ? TCP_BANNERS : BEQUEATH_BANNERS;
+        const banners = live?.transport === 'tcp' ? tcpBanners(live.networkServices, live.networkProtocol) : BEQUEATH_BANNERS;
         const driver = /^sqlplus/i.test(s.program) ? SQLPLUS_DRIVER : null;
         return banners.map(banner => [
           s.sid, s.serial, live?.authenticationType ?? 'DATABASE', s.osUser, banner,

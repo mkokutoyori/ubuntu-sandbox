@@ -1,0 +1,479 @@
+begin :x := dbms_random.value(1); end;
+            *
+ERROR at line 1:
+ORA-06550: line 1, column 13:
+PLS-00306: wrong number or types of arguments in call to 'VALUE'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin :x := dbms_random.value(low=>1); end;
+            *
+ERROR at line 1:
+ORA-06550: line 1, column 13:
+PLS-00306: wrong number or types of arguments in call to 'VALUE'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin :x := dbms_random.value(1,2,3); end;
+            *
+ERROR at line 1:
+ORA-06550: line 1, column 13:
+PLS-00306: wrong number or types of arguments in call to 'VALUE'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin :x := dbms_random.value(nope=>1); end;
+            *
+ERROR at line 1:
+ORA-06550: line 1, column 13:
+PLS-00306: wrong number or types of arguments in call to 'VALUE'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin :s := dbms_random.string('a'); end;
+            *
+ERROR at line 1:
+ORA-06550: line 1, column 13:
+PLS-00306: wrong number or types of arguments in call to 'STRING'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin :s := utl_raw.cast_to_raw; end;
+                    *
+ERROR at line 1:
+ORA-06550: line 1, column 21:
+PLS-00306: wrong number or types of arguments in call to 'CAST_TO_RAW'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin :s := utl_raw.cast_to_raw(); end;
+            *
+ERROR at line 1:
+ORA-06550: line 1, column 13:
+PLS-00306: wrong number or types of arguments in call to 'CAST_TO_RAW'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin utl_raw.cast_to_raw('a'); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00221: 'CAST_TO_RAW' is not a procedure or is undefined
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin utl_raw.cast_to_raw; end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00306: wrong number or types of arguments in call to 'CAST_TO_RAW'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin :s := dbms_output.put_line('a'); end;
+            *
+ERROR at line 1:
+ORA-06550: line 1, column 13:
+PLS-00222: no function with name 'PUT_LINE' exists in this scope
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin :s := dbms_output.put_line; end;
+                        *
+ERROR at line 1:
+ORA-06550: line 1, column 25:
+PLS-00306: wrong number or types of arguments in call to 'PUT_LINE'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin :s := dbms_output.disable; end;
+                        *
+ERROR at line 1:
+ORA-06550: line 1, column 25:
+PLS-00222: no function with name 'DISABLE' exists in this scope
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin :x := dbms_stats.auto_sample_size(1); end;
+                       *
+ERROR at line 1:
+ORA-06550: line 1, column 24:
+PLS-00224: object 'DBMS_STATS.AUTO_SAMPLE_SIZE' must be of type function or array to be used this way
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin :x := dbms_stats.nope(1); end;
+                       *
+ERROR at line 1:
+ORA-06550: line 1, column 24:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin :x := dbms_stats.nope; end;
+                       *
+ERROR at line 1:
+ORA-06550: line 1, column 24:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin :x := sys.dbms_stats.nope(1); end;
+                           *
+ERROR at line 1:
+ORA-06550: line 1, column 28:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin :x := sys.dbms_stats.nope; end;
+                           *
+ERROR at line 1:
+ORA-06550: line 1, column 28:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin :x := sys.dbms_random.value(1); end;
+            *
+ERROR at line 1:
+ORA-06550: line 1, column 13:
+PLS-00306: wrong number or types of arguments in call to 'VALUE'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin sys.dbms_random.value(1); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00306: wrong number or types of arguments in call to 'VALUE'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_stats.gather_table_stats(zorg); end;
+                                    *
+ERROR at line 1:
+ORA-06550: line 1, column 37:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_stats.gather_table_stats(user,zorg); end;
+                                         *
+ERROR at line 1:
+ORA-06550: line 1, column 42:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_stats.gather_table_stats(zorg,zorg2,zorg3=>1); end;
+                                    *
+ERROR at line 1:
+ORA-06550: line 1, column 37:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin :x := 1 + dbms_random.value(1); end;
+                *
+ERROR at line 1:
+ORA-06550: line 1, column 17:
+PLS-00306: wrong number or types of arguments in call to 'VALUE'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin if dbms_random.nope(1) > 1 then null; end if; end;
+                     *
+ERROR at line 1:
+ORA-06550: line 1, column 22:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin if 1 > dbms_random.value(1) then null; end if; end;
+             *
+ERROR at line 1:
+ORA-06550: line 1, column 14:
+PLS-00306: wrong number or types of arguments in call to 'VALUE'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_output.put_line(dbms_random.value(1)); end;
+                           *
+ERROR at line 1:
+ORA-06550: line 1, column 28:
+PLS-00306: wrong number or types of arguments in call to 'VALUE'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_output.put_line(dbms_random.nope(1)); end;
+                                       *
+ERROR at line 1:
+ORA-06550: line 1, column 40:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_output.put_line(dbms_random.nope); end;
+                                       *
+ERROR at line 1:
+ORA-06550: line 1, column 40:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_output.put_line(dbms_random.seed(1)); end;
+                           *
+ERROR at line 1:
+ORA-06550: line 1, column 28:
+PLS-00222: no function with name 'SEED' exists in this scope
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_output.put_line(dbms_session.set_role('a')); end;
+                           *
+ERROR at line 1:
+ORA-06550: line 1, column 28:
+PLS-00222: no function with name 'SET_ROLE' exists in this scope
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_stats.gather_table_stats(ownname=>user, user); end;
+                                                   *
+ERROR at line 1:
+ORA-06550: line 1, column 52:
+PLS-00312: a positional parameter association may not follow a named association
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_stats.gather_table_stats(user, 'DUAL', user, tabname=>'X'); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00703: multiple instances of named argument in list
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_stats.gather_table_stats(ownname=>user, ownname=>user, tabname=>'X'); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00703: multiple instances of named argument in list
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_utility.compile_schema(schema=>'A', nope=>1); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00306: wrong number or types of arguments in call to 'COMPILE_SCHEMA'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_application_info.read_module(1, 2); end;
+                                        *
+ERROR at line 1:
+ORA-06550: line 1, column 41:
+PLS-00363: expression '1' cannot be used as an assignment target
+ORA-06550: line 1, column 44:
+PLS-00363: expression '2' cannot be used as an assignment target
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_application_info.set_session_longops_nohint; end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00221: 'SET_SESSION_LONGOPS_NOHINT' is not a procedure or is undefined
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_application_info.set_module('a'); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00306: wrong number or types of arguments in call to 'SET_MODULE'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_metadata.get_ddl('TABLE','A'); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00221: 'GET_DDL' is not a procedure or is undefined
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+declare v number := dbms_random.nope; begin null; end;
+                                *
+ERROR at line 1:
+ORA-06550: line 1, column 33:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 1, column 11:
+PL/SQL: Item ignored
+
+
+declare v number := dbms_random.value(1); begin null; end;
+                    *
+ERROR at line 1:
+ORA-06550: line 1, column 21:
+PLS-00306: wrong number or types of arguments in call to 'VALUE'
+ORA-06550: line 1, column 11:
+PL/SQL: Item ignored
+
+
+declare v dbms_stats.nope; begin null; end;
+                     *
+ERROR at line 1:
+ORA-06550: line 1, column 22:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 1, column 11:
+PL/SQL: Item ignored
+
+
+declare v dbms_stats.statrec; begin v.nope := 1; end;
+                                      *
+ERROR at line 1:
+ORA-06550: line 1, column 39:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 1, column 37:
+PL/SQL: Statement ignored
+
+
+begin null; exception when dbms_lob.nope then null; end;
+                                    *
+ERROR at line 1:
+ORA-06550: line 1, column 37:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 0, column 0:
+PL/SQL: Compilation unit analysis terminated
+
+
+
+PL/SQL procedure successfully completed.
+
+begin raise utl_file.nope; end;
+                     *
+ERROR at line 1:
+ORA-06550: line 1, column 22:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_stats.nope := 1; end;
+                 *
+ERROR at line 1:
+ORA-06550: line 1, column 18:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin for i in 1..dbms_random.nope loop null; end loop; end;
+                              *
+ERROR at line 1:
+ORA-06550: line 1, column 31:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+select dbms_random.nope from dual
+       *
+ERROR at line 1:
+ORA-00904: "DBMS_RANDOM"."NOPE": invalid identifier
+
+
+select dbms_random.value(1) from dual
+       *
+ERROR at line 1:
+ORA-06553: PLS-306: wrong number or types of arguments in call to 'VALUE'
+
+
+select dbms_stats.auto_sample_size from dual
+       *
+ERROR at line 1:
+ORA-06553: PLS-221: 'AUTO_SAMPLE_SIZE' is not a procedure or is undefined
+
+
+
+Warning: Function created with compilation errors.
+
+Errors for FUNCTION ZFN:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/37	 PL/SQL: Statement ignored
+1/56	 PLS-00302: component 'NOPE' must be declared
+
+Function dropped.
+
+
+Warning: Package created with compilation errors.
+
+Errors for PACKAGE ZPK2:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/19	 PL/SQL: Declaration ignored
+1/41	 PLS-00302: component 'NOPE' must be declared
+create package zpk2 is procedure p; end;
+               *
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+
+Warning: Package Body created with compilation errors.
+
+Errors for PACKAGE BODY ZPK2:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+0/0	 PL/SQL: Compilation unit analysis terminated
+1/14	 PLS-00304: cannot compile body of 'ZPK2' without its
+	 specification
+
+1/14	 PLS-00905: object SYS.ZPK2 is invalid
+
+Package dropped.
+

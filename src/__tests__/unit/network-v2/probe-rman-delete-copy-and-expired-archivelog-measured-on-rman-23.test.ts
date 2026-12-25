@@ -19,7 +19,8 @@
  *
  * Control file copies (measured on 23.26.4, container ora in ARCHIVELOG mode): BACKUP AS COPY CURRENT CONTROLFILE prints `copying current control file`, LIST COPY [OF CONTROLFILE] and DELETE [EXPIRED] COPY [OF CONTROLFILE]
  * print `List of Control File Copies` after the datafile copies, DELETE prints `deleted control file copy`, CROSSCHECK COPY announces every missing kind (datafile, control file, archived log) before validating, and LIST BACKUP
- * does not list any copy. In ARCHIVELOG mode DELETE COPY TAG 't' also announces the missing archived log (the earlier witness without it was taken in another state and is corrected here).
+ * does not list any copy. DELETE and CROSSCHECK COPY TAG 't' announce the missing archived log only when the
+ * repository holds none (19.3, captures p82 with logs and p84 once they are uncataloged); this lab holds some, so the three TAG cases do not expect it.
  * Discriminated with git stash on src/terminal: 8 of the 24 cases fall (the two corrected TAG cases, and the six control file cases); the 16 others pass either way (witnesses and non-regression).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -106,7 +107,7 @@ describe('DELETE COPY', () => {
     const s = shell();
     copy(s, 'CP1');
     const first = s.run("DELETE COPY TAG 'cp1';");
-    expect(first.output.join('\n')).toMatch(new RegExp(`device type=DISK\\nspecification does not match any control file copy in the repository\\nspecification does not match any archived log in the repository\\n${tableOf.source}$`));
+    expect(first.output.join('\n')).toMatch(new RegExp(`device type=DISK\\nspecification does not match any control file copy in the repository\\n${tableOf.source}$`));
     expect(first.prompt).toBe(QUESTION);
     const answered = s.run('YES');
     expect(answered.output.join('\n')).toMatch(/^deleted datafile copy\ndatafile copy file name=\S+ RECID=\d+ STAMP=\d+\nDeleted 1 objects\n\n$/);
@@ -142,7 +143,7 @@ describe('DELETE COPY', () => {
   it('WITNESS: nothing matching prints the messages of its form and does not ask', () => {
     const s = shell();
     const tag = s.run("DELETE COPY TAG 'NOPE';");
-    expect(tag.output.join('\n')).toMatch(/device type=DISK\nspecification does not match any datafile copy in the repository\nspecification does not match any control file copy in the repository\nspecification does not match any archived log in the repository\n$/);
+    expect(tag.output.join('\n')).toMatch(/device type=DISK\nspecification does not match any datafile copy in the repository\nspecification does not match any control file copy in the repository\n$/);
     expect(tag.prompt).toBe('RMAN> ');
     const scoped = s.run('DELETE COPY OF TABLESPACE USERS;');
     expect(scoped.output.join('\n')).toMatch(/device type=DISK\nspecification does not match any datafile copy in the repository\n$/);
@@ -279,11 +280,11 @@ describe('control file copies: BACKUP AS COPY CURRENT CONTROLFILE, LIST, DELETE,
     expect(s.text('LIST COPY OF CONTROLFILE;')).toContain('specification does not match any control file copy in the repository');
   });
 
-  it('DELETE COPY TAG on a control file copy announces the missing datafile copy and archived log', () => {
+  it('DELETE COPY TAG on a control file copy announces the missing datafile copy', () => {
     const s = shell();
     controlCopy(s, 'C1');
     const out = s.run("DELETE COPY TAG 'C1';").output.join('\n');
-    expect(out).toMatch(/device type=DISK\nspecification does not match any datafile copy in the repository\nspecification does not match any archived log in the repository\nList of Control File Copies\n/);
+    expect(out).toMatch(/device type=DISK\nspecification does not match any datafile copy in the repository\nList of Control File Copies\n/);
     expect(s.run('NO').prompt).toBe('RMAN> ');
   });
 

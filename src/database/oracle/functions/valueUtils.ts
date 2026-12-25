@@ -8,6 +8,7 @@
  * default and RR century logic) and `compareValues`.
  */
 
+import { comparedIntervals } from './intervalValue';
 import type { CellValue } from '../../engine/storage/BaseStorage';
 import { coerceDateValue } from './dateSupport';
 
@@ -71,6 +72,9 @@ export function compareValues(a: CellValue, b: CellValue): number {
     const n = Number(a);
     if (!isNaN(n)) return n - b;
   }
+
+  const intervals = comparedIntervals(a, b);
+  if (intervals !== null) return intervals;
 
   const sa = String(a);
   const sb = String(b);

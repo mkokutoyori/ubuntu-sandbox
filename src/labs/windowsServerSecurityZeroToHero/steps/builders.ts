@@ -1,8 +1,8 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import type { StepExtra } from '@/labs/tutorial/oracleSteps';
-import { administrator, linux, powershell } from '@/labs/syslogZeroToHero/steps/builders';
+import { administrator, linux } from '@/labs/tutorial/deviceSteps';
 
-export { administrator, ios, linux, powershell } from '@/labs/syslogZeroToHero/steps/builders';
+export { administrator, dotted, ios, linux, powershell } from '@/labs/tutorial/deviceSteps';
 
 export const server = (id: string, input: string, expects: readonly RegExp[], extra: StepExtra = {}): TutorialStep =>
   administrator(id, 'SRV-ARPEGE', input, expects, extra);
@@ -15,5 +15,3 @@ export const attacker = (id: string, input: string, expects: readonly RegExp[], 
 
 export const attackerAs = (id: string, user: string, input: string, expects: readonly RegExp[], extra: StepExtra = {}): TutorialStep =>
   ({ id, device: 'PC-PIRATE', user, kind: 'shell', input, expects, ...extra });
-
-export const dotted = (address: string): string => address.replace(/\./g, '\\.');

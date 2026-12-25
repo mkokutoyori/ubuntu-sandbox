@@ -40,12 +40,14 @@ export interface ResultSet {
   printedBefore?: string[];
   /** Lines DBMS_OUTPUT collected while an anonymous block ran; the message repeats them before its status line. */
   serverOutputLines?: string[];
+  implicitResults?: readonly ResultSet[];
   report?: readonly string[];
   /** Warning messages. */
   warnings?: string[];
   /** Row count reported by some producers (EXPLAIN PLAN, utilities). */
   rowCount?: number;
   continuation?: () => ResultSet;
+  waiting?: boolean;
 }
 
 export function anonymousBlockFailed(message: string): boolean {

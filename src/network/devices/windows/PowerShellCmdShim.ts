@@ -138,6 +138,32 @@ export function powerShellFileCall(args: string[]): string | null {
   return file === null ? null : [`& ${quoteForPs(file.path)}`, ...file.scriptArgs].join(' ');
 }
 
+const isEncodedCommandSwitch = (arg: string): boolean =>
+  matchesSwitch(arg, 'encodedcommand', 'e') || matchesSwitch(arg, 'ec', 'e');
+
+function decodedCommand(encoded: string): string {
+  const bytes = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0));
+  return new TextDecoder('utf-16le').decode(bytes);
+}
+
+export const POWERSHELL_BAD_COMMAND_LINE = 64;
+
+export interface ProcessScript {
+  readonly text: string;
+  readonly fromFile: boolean;
+}
+
+export function powerShellProcessScript(args: string[]): ProcessScript | null {
+  const at = args.findIndex(arg => isFileSwitch(arg) || isCommandSwitch(arg) || (isEncodedCommandSwitch(arg) && !isExecutionPolicySwitch(arg)));
+  if (at === -1) return null;
+  if (isFileSwitch(args[at])) {
+    const text = powerShellFileCall(args);
+    return text === null ? null : { text, fromFile: true };
+  }
+  if (args[at + 1] === undefined) return null;
+  return { text: isCommandSwitch(args[at]) ? args.slice(at + 1).join(' ') : decodedCommand(args[at + 1]), fromFile: false };
+}
+
 function psScriptStart(args: string[]): number {
   const cIdx = args.findIndex(isCommandSwitch);
   if (cIdx !== -1) return cIdx + 1;
@@ -166,11 +192,15 @@ export async function runPowerShellShim(
   }
 
   const source = rawArgs && rawArgs.length === args.length ? rawArgs : args;
-  const raw = source.slice(psScriptStart(args)).join(' ').trim();
-  if (!raw) return '';
-  const script = stripBalancedQuotes(raw);
+  const script = powerShellInlineScript(source);
+  if (script === null) return '';
   const state: State = ctx.shimState ?? createShimState();
   return evalScript(state, script, ctx);
+}
+
+export function powerShellInlineScript(args: string[]): string | null {
+  const script = stripBalancedQuotes(args.slice(psScriptStart(args)).join(' ').trim());
+  return script === '' ? null : script;
 }
 
 function stripBalancedQuotes(s: string): string {

@@ -156,6 +156,8 @@ export function branchHelp(spec: { help: string } | undefined, word: string): st
   return spec ? spec.help : `Configure ${word}.`;
 }
 
+const KEPT_CONTEXTS = 6;
+
 export class FortiSocle {
   private readonly cache = new Map<string, CommandTable>();
 
@@ -241,12 +243,17 @@ export class FortiSocle {
   private contextTable(): CommandTable {
     const key = this.contextKey();
     const cached = this.cache.get(key);
-    if (cached) return cached;
+    if (cached) {
+      this.cache.delete(key);
+      this.cache.set(key, cached);
+      return cached;
+    }
 
     const table = new CommandTable();
     for (const spec of this.contextSpecs()) table.declare(spec);
     for (const [path, legend] of [...executeLegends(this.where()), ...LEGENDS]) table.describePath(path, legend);
     this.cache.set(key, table);
+    if (this.cache.size > KEPT_CONTEXTS) this.cache.delete(this.cache.keys().next().value as string);
     return table;
   }
 

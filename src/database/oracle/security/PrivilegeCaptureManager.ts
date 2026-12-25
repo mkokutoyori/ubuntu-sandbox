@@ -145,13 +145,14 @@ export class PrivilegeCaptureManager {
     const sysGrants = this.catalog.getSysPrivilegeGrants();
     const objGrants = this.catalog.getTablePrivilegeGrants();
     const grantsHeldBy = (holder: string, path: string[], seen: Set<string>, owner: string | null): void => {
+      const roleName = owner === null ? path[0] : null;
       for (const grant of sysGrants.filter(g => g.grantee === holder)) {
         if (usedKeys.has([owner ?? holder, grant.privilege, null, null, null, path.join('/')].join('|'))) continue;
-        rows.push({ username: owner, roleName: path.length > 1 || owner === null ? holder : null, sysPriv: grant.privilege, objPriv: null, objectOwner: null, objectName: null, objectType: null, adminOption: grant.grantable, path });
+        rows.push({ username: owner, roleName, sysPriv: grant.privilege, objPriv: null, objectOwner: null, objectName: null, objectType: null, adminOption: grant.grantable, path });
       }
       for (const grant of objGrants.filter(g => g.grantee === holder)) {
         if (usedKeys.has([owner ?? holder, null, grant.privilege, grant.objectSchema ?? null, grant.objectName ?? null, path.join('/')].join('|'))) continue;
-        rows.push({ username: owner, roleName: path.length > 1 || owner === null ? holder : null, sysPriv: null, objPriv: grant.privilege, objectOwner: grant.objectSchema ?? null, objectName: grant.objectName ?? null, objectType: 'TABLE', adminOption: grant.grantable, path });
+        rows.push({ username: owner, roleName, sysPriv: null, objPriv: grant.privilege, objectOwner: grant.objectSchema ?? null, objectName: grant.objectName ?? null, objectType: 'TABLE', adminOption: grant.grantable, path });
       }
       for (const roleGrant of roleGrants.filter(g => g.grantee === holder)) {
         if (seen.has(roleGrant.role)) continue;
@@ -161,7 +162,9 @@ export class PrivilegeCaptureManager {
     if (capture.type === 'ROLE') {
       for (const role of capture.roles) grantsHeldBy(role, [role], new Set([role]), null);
     } else {
-      for (const user of this.catalog.getAllUsers()) grantsHeldBy(user.username, [user.username], new Set([user.username]), user.username);
+      const active = new Set(used.map(use => use.user));
+      const observed = this.catalog.getAllUsers().filter(user => capture.type === 'DATABASE' || active.has(user.username));
+      for (const user of observed) grantsHeldBy(user.username, [user.username], new Set([user.username]), user.username);
     }
     return rows;
   }

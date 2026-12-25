@@ -149,7 +149,7 @@ describe('crypto pki import … pem', () => {
     await run(l.r2, ['no crypto pki trustpoint TP']);
     await resetTunnel(l);
     expect(await ping(l)).toContain('0 received');
-    const out = await run(l.r2, ['crypto pki trustpoint TP', 'exit', `crypto pki import TP pem url flash:r2.pem password ${PHRASE}`]);
+    const out = await run(l.r2, ['crypto pki trustpoint TP', 'revocation-check none', 'exit', `crypto pki import TP pem url flash:r2.pem password ${PHRASE}`]);
     await clock.advanceUntilSettled(Promise.resolve());
     expect(out.at(-2)).toContain('PEM files import succeeded');
     await resetTunnel(l);

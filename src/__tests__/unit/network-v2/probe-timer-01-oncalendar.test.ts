@@ -125,7 +125,7 @@ describe('Scénario 3 — ce que le vrai refuse', () => {
   });
 });
 
-describe('Scénario 4 — les huit timers d\'usine', () => {
+describe('Scénario 4 — les dix timers d\'usine', () => {
   it('`systemctl list-timers` n\'annonce plus « 0 timers »', async () => {
     const pc = new LinuxPC('linux-pc', 'pc1', 0, 0);
     pc.powerOn();

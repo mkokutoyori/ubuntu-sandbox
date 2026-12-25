@@ -110,8 +110,7 @@ describe('IKEv2 DPD and lifetime-based rekey', () => {
     const { r1 } = await buildTunnel({ dpd: 'profile' });
     const sa = ikev2Sa(r1, '10.0.12.2')!;
     expect(sa.dpdEnabled).toBe(true);
-    expect(sa.dpdIntervalSec).toBe(10);
-    expect(sa.dpdRetries).toBe(3);
+    expect(sa.dpd).toEqual({ interval: 10, retryInterval: 3, retries: 5, mode: 'periodic' });
   });
 
   it('a cut cable makes consecutive IKEv2 DPD probes time out and clears the SA', async () => {
@@ -119,7 +118,7 @@ describe('IKEv2 DPD and lifetime-based rekey', () => {
     const sa = ikev2Sa(r1, '10.0.12.2')!;
     wan.disconnect();
 
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 7; i++) {
       sa.lastDPDActivity = Date.now() - 60_000;
       runDpd(r1);
     }

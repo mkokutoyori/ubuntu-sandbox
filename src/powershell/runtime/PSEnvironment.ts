@@ -219,6 +219,7 @@ export function seedBuiltins(env: PSEnvironment, userProfile = 'C:\\Users\\User'
   env.set('IsLinux', false);
   env.set('IsMacOS', false);
   env.set('IsCoreCLR', true);
+  env.set('PSUICulture', 'en-US');
 
   env.set('PSScriptRoot', '');
   env.set('PSCommandPath', '');

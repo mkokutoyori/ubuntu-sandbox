@@ -29,7 +29,7 @@ async function modalText(page: Page): Promise<string> {
   return (await page.locator('[data-testid="terminal-modal"]').innerText()).trim();
 }
 
-test.describe('RMAN : sortie de RESTORE (mesures sur RMAN 23.26)', () => {
+test.describe('RMAN : sortie de RESTORE (mesures sur RMAN 19.3)', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/', { timeout: 60_000 });
     await waitForStore(page);
@@ -67,7 +67,7 @@ test.describe('RMAN : sortie de RESTORE (mesures sur RMAN 23.26)', () => {
     const text = await modalText(page);
     const failed = text.slice(text.lastIndexOf('restore datafile 4;'));
     expect(failed).toMatch(/restoring datafile 00004 to \S+\nchannel ORA_DISK_1: reading from backup piece \S+/);
-    expect(failed).toMatch(/ORA-19870: error while restoring backup piece \S+\nORA-19573: cannot obtain exclusive enqueue for datafile 4\nORA-19890: data file already in use\nORA-45909: Restore, recover or block media recovery may be in progress\./);
+    expect(failed).toMatch(/ORA-19870: error while restoring backup piece \S+\nORA-19573: cannot obtain exclusive enqueue for datafile 4\nORA-19890: data file already in use\nORA-45909: restore, recover or block media recovery may be in progress/);
     await typeCmd(page, 'exit');
   });
 
@@ -103,7 +103,7 @@ test.describe('RMAN : sortie de RESTORE (mesures sur RMAN 23.26)', () => {
     expect(refused.slice(refused.lastIndexOf('restore spfile from autobackup;'))).toContain('RMAN-06564: must use the TO clause when the instance is started with SPFILE');
     await typeCmd(page, "restore spfile to '/tmp/sp.ora' from autobackup;");
     const restored = await modalText(page);
-    expect(restored.slice(restored.lastIndexOf("restore spfile to '/tmp/sp.ora' from autobackup;"))).toMatch(/looking for AUTOBACKUP on day: \d{8}\nchannel ORA_DISK_1: AUTOBACKUP found: \S+\nchannel ORA_DISK_1: restoring spfile from AUTOBACKUP \S+\nchannel ORA_DISK_1: SPFILE restore from AUTOBACKUP complete/);
+    expect(restored.slice(restored.lastIndexOf("restore spfile to '/tmp/sp.ora' from autobackup;"))).toMatch(/channel ORA_DISK_1: AUTOBACKUP \S+ found in the recovery area\nAUTOBACKUP search with format "%F" not attempted because DBID was not set\nchannel ORA_DISK_1: restoring spfile from AUTOBACKUP \S+\nchannel ORA_DISK_1: SPFILE restore from AUTOBACKUP complete/);
     await typeCmd(page, "host 'cat /tmp/sp.ora';");
     expect(await modalText(page)).toContain("*.db_name='ORCL'");
     await typeCmd(page, 'alter database mount;');

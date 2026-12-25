@@ -15,6 +15,9 @@ import { QuotaManager } from './QuotaManager';
 import { LoginTracker } from './LoginTracker';
 import { PasswordManager, type PasswordReuseLimits } from './PasswordManager';
 import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
+import { oracleFailure } from '../OracleFailure';
+import { OracleError } from '../../engine/types/DatabaseError';
+import { builtInPasswordFunction, type PasswordCandidate, type PasswordSite } from './PasswordVerifier';
 import { SessionLimitTracker, type ActiveSessionInfo } from './SessionLimitTracker';
 import { PrivilegeChecker } from './PrivilegeChecker';
 import type { OsSecurityContext } from './types';
@@ -42,6 +45,8 @@ export class SecurityEngine {
   readonly passwords: PasswordManager;
   readonly sessions: SessionLimitTracker;
   readonly privileges: PrivilegeChecker;
+
+  private passwordSite: PasswordSite = { databaseName: () => '', functionNamed: () => ({ kind: 'missing' }) };
 
   constructor(catalog: BaseCatalog) {
     this.profiles = new ProfileManager();
@@ -178,29 +183,41 @@ export class SecurityEngine {
 
   // ── Password change ───────────────────────────────────────────────
 
-  changePassword(
-    username: string,
-    newPassword: string,
-    profileName: string
-  ): { ok: boolean; error?: string; errorCode?: number } {
+  changePassword(username: string, newPassword: string, profileName: string, oldPassword?: string): void {
     const upper = username.toUpperCase();
-
-    // Complexity check (PASSWORD_VERIFY_FUNCTION) runs first — Oracle
-    // refuses to even consider reuse if the verifier rejects the value.
-    // A verifier failure is ORA-28003, distinct from the ORA-28007 reuse
-    // error below — the caller must surface the right code, so we return
-    // it rather than letting the caller guess.
-    const verifierError = this.profiles.verifyPassword(profileName, upper, newPassword);
-    if (verifierError) {
-      return { ok: false, error: verifierError, errorCode: 28003 };
-    }
-
-    if (this.passwords.violatesReuse(upper, newPassword, this.passwordReuseLimits(profileName))) {
-      return { ok: false, error: ORACLE_ERRORS.ORA_28007, errorCode: oracleErrorCode(ORACLE_ERRORS.ORA_28007) };
-    }
-
+    this.requireAcceptablePassword(upper, newPassword, profileName, oldPassword);
+    if (this.passwords.violatesReuse(upper, newPassword, this.passwordReuseLimits(profileName))) throw oracleFailure(ORACLE_ERRORS.ORA_28007);
     this.recordPassword(upper, newPassword, profileName);
-    return { ok: true };
+  }
+
+  requireAcceptablePassword(username: string, password: string, profileName: string, oldPassword?: string): void {
+    const name = this.profiles.passwordVerifyFunction(profileName);
+    if (name === null) return;
+    const candidate: PasswordCandidate = { username: username.toUpperCase(), password, oldPassword, databaseName: this.passwordSite.databaseName() };
+    const fault = builtInPasswordFunction(name)?.(candidate) ?? this.siteFault(name, candidate);
+    if (fault !== null) {
+      const refusal = oracleFailure(ORACLE_ERRORS.ORA_28003);
+      throw fault === '' ? refusal : new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_28003), `${refusal.message}\n${fault}`);
+    }
+  }
+
+  requireVerifyFunction(name: string): void {
+    const upper = name.toUpperCase();
+    if (upper === 'NULL' || upper === 'DEFAULT' || builtInPasswordFunction(upper)) return;
+    const site = this.passwordSite.functionNamed(upper);
+    if (site.kind === 'missing') throw oracleFailure(ORACLE_ERRORS.ORA_07443, upper);
+    if (site.kind === 'invalid-signature') throw oracleFailure(ORACLE_ERRORS.ORA_28004, upper);
+  }
+
+  setPasswordSite(site: PasswordSite): void {
+    this.passwordSite = site;
+  }
+
+  private siteFault(name: string, candidate: PasswordCandidate): string | null {
+    if (builtInPasswordFunction(name)) return null;
+    const site = this.passwordSite.functionNamed(name);
+    if (site.kind !== 'callable') throw oracleFailure(ORACLE_ERRORS.ORA_07443, 'for password verification');
+    return site.fault(candidate);
   }
 
   recordPassword(username: string, password: string, profileName: string): void {
@@ -209,11 +226,6 @@ export class SecurityEngine {
 
   private passwordReuseLimits(profileName: string): PasswordReuseLimits {
     return { days: this.profiles.resolvePasswordReuseTime(profileName), changes: this.profiles.resolvePasswordReuseMax(profileName) };
-  }
-
-  /** Standalone verifier check — used by CREATE USER. */
-  verifyPasswordForProfile(username: string, password: string, profileName: string): string | null {
-    return this.profiles.verifyPassword(profileName, username, password);
   }
 
   // ── Quota ────────────────────────────────────────────────────────

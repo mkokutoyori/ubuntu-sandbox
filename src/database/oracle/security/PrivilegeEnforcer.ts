@@ -13,6 +13,7 @@
  * the session's current user, and the SecurityEngine through the catalog.
  */
 
+import { sysPackageAccess } from '../naming/SysPackages';
 import { OracleError } from '../../engine/types/DatabaseError';
 import { missingRelation, oracleFailure } from '../OracleFailure';
 import { ORACLE_ERRORS } from '../OracleConfig';
@@ -22,12 +23,22 @@ import type { OracleCatalog } from '../OracleCatalog';
 /** SYSOPER (PUBLIC schema) may only use instance-management privileges. */
 const SYSOPER_ALLOWED_PRIVILEGES: ReadonlySet<string> = new Set([
   'ALTER SYSTEM', 'ALTER DATABASE', 'CREATE SESSION',
-  'RESTRICTED SESSION', 'ALTER TABLESPACE',
+  'RESTRICTED SESSION',
 ]);
+
+export const ADMINISTRATIVE_USERS: ReadonlySet<string> = new Set(['SYS', 'PUBLIC', 'SYSBACKUP', 'SYSDG']);
 
 const OBJECT_PRIVILEGE_KINDS = [
   'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'REFERENCES', 'ALTER', 'INDEX',
 ] as const;
+
+const TABLE_REVEALING_PRIVILEGES = [
+  'SELECT ANY TABLE', 'READ ANY TABLE', 'INSERT ANY TABLE', 'UPDATE ANY TABLE', 'DELETE ANY TABLE', 'CREATE ANY TABLE', 'ALTER ANY TABLE',
+  'DROP ANY TABLE', 'LOCK ANY TABLE', 'COMMENT ANY TABLE', 'FLASHBACK ANY TABLE', 'UNDER ANY TABLE', 'CREATE ANY INDEX', 'ANALYZE ANY',
+  'AUDIT ANY', 'GRANT ANY OBJECT PRIVILEGE',
+] as const;
+
+const NO_ROLES: ReadonlySet<string> = new Set();
 
 export type DmlOperation = 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE';
 
@@ -43,8 +54,18 @@ export class PrivilegeEnforcer {
 
   actingAs<T>(owner: string, run: () => T): T {
     const previous = this.definer;
+    const rolesWereIgnored = this.rolesIgnored;
     this.definer = owner.toUpperCase();
-    try { return run(); } finally { this.definer = previous; }
+    this.rolesIgnored = false;
+    try { return run(); } finally { this.definer = previous; this.rolesIgnored = rolesWereIgnored; }
+  }
+
+  private rolesIgnored = false;
+
+  withoutRoles<T>(run: () => T): T {
+    const previous = this.rolesIgnored;
+    this.rolesIgnored = true;
+    try { return run(); } finally { this.rolesIgnored = previous; }
   }
 
   private usedPrivileges: string[] = [];
@@ -90,6 +111,7 @@ export class PrivilegeEnforcer {
    * takes effect on the very next statement.
    */
   private get enabledRoles(): ReadonlySet<string> | null {
+    if (this.rolesIgnored) return NO_ROLES;
     const session = this.context.session as
       { getEnabledRoles?: () => ReadonlySet<string> | null } | undefined;
     return session?.getEnabledRoles?.() ?? null;
@@ -113,6 +135,31 @@ export class PrivilegeEnforcer {
   requireAdministrativeConnection(): void {
     if (this.currentUser === 'SYS' || this.currentUser === 'PUBLIC') return;
     throw oracleFailure(ORACLE_ERRORS.ORA_01031);
+  }
+
+  requireInstanceOperator(): void {
+    if (!ADMINISTRATIVE_USERS.has(this.currentUser)) throw oracleFailure(ORACLE_ERRORS.ORA_01031);
+  }
+
+  requireDatabaseAdministrator(): void {
+    if (this.currentUser === 'PUBLIC' || !ADMINISTRATIVE_USERS.has(this.currentUser)) throw oracleFailure(ORACLE_ERRORS.ORA_01031);
+  }
+
+  seesObject(schema: string, name: string): boolean {
+    const engine = this.catalog.getSecurityEngine();
+    if (!engine) return true;
+    const enabled = this.enabledRoles;
+    const kinds = schema.toUpperCase() === 'SYS' && sysPackageAccess(name.toUpperCase()) !== null ? ['EXECUTE'] : [...OBJECT_PRIVILEGE_KINDS, 'EXECUTE', 'READ', 'WRITE'];
+    return kinds.some(kind => engine.privileges.hasObjectPrivilege(this.currentUser, kind, schema.toUpperCase(), name.toUpperCase(), enabled));
+  }
+
+  mayChangeObject(schema: string, name: string, anyPrivilege: string, objectPrivilege?: string): boolean {
+    if (schema.toUpperCase() === this.currentUser) return true;
+    if (this.currentUser === 'SYS') { this.noteAdministrativeUse(anyPrivilege); return true; }
+    if (this.holdsAnyPrivilege(schema, anyPrivilege)) return true;
+    const engine = this.catalog.getSecurityEngine();
+    return objectPrivilege !== undefined && engine !== undefined && engine !== null
+      && engine.privileges.hasObjectPrivilege(this.currentUser, objectPrivilege, schema.toUpperCase(), name.toUpperCase(), this.enabledRoles);
   }
 
   /** Throws ORA-01031 if the current user lacks every one of the listed system privileges. */
@@ -154,11 +201,7 @@ export class PrivilegeEnforcer {
   }
 
   canExecuteSysPackage(packageName: string): boolean {
-    const user = this.currentUser;
-    if (user === 'SYS') return true;
-    const engine = this.catalog.getSecurityEngine();
-    if (!engine) return true;
-    return engine.privileges.hasObjectPrivilege(user, 'EXECUTE', 'SYS', packageName.toUpperCase(), this.enabledRoles);
+    return this.catalog.canExecuteSysPackage(this.currentUser, packageName, this.enabledRoles);
   }
 
   requireIndexCreation(indexSchema: string, schema: string, table: string): void {
@@ -224,6 +267,7 @@ export class PrivilegeEnforcer {
     const hasAnyObjectPriv = OBJECT_PRIVILEGE_KINDS.some(op =>
       engine.privileges.hasObjectPrivilege(user, op, targetUpper, objNameUpper, enabled));
     if (hasAnyObjectPriv) throw oracleFailure(ORACLE_ERRORS.ORA_01031);
+    if (TABLE_REVEALING_PRIVILEGES.some(privilege => engine.privileges.anyPrivilegeCovers(user, privilege, targetUpper, enabled))) throw oracleFailure(ORACLE_ERRORS.ORA_01031);
     throw missingRelation();
   }
 
@@ -337,18 +381,7 @@ export class PrivilegeEnforcer {
   ): void {
     const user = this.currentUser;
     const sch = schema.toUpperCase();
-    if (user === 'SYS') {
-      if (sch !== user) this.noteAdministrativeUse('GRANT ANY OBJECT PRIVILEGE');
-      return;
-    }
-    const engine = this.catalog.getSecurityEngine();
-    if (!engine) return;
-    const enabled = this.enabledRoles;
-    if (engine.privileges.hasSystemPrivilege(user, 'GRANT ANY OBJECT PRIVILEGE', enabled)) {
-      if (sch !== user) this.noteUsed('GRANT ANY OBJECT PRIVILEGE');
-      return;
-    }
-    if (engine.privileges.isDba(user, enabled)) return;
+    if (this.mayGrantAnyPrivilegeOn(sch)) return;
 
     const obj = objectName.toUpperCase();
     const rows = this.catalog.getTablePrivilegeGrants();
@@ -371,25 +404,41 @@ export class PrivilegeEnforcer {
    * privilege WITH GRANT OPTION.
    */
   requireGrantableObjectPrivileges(schema: string, objectName: string, privileges: string[]): void {
-    const user = this.currentUser;
-    if (schema === user) return;
-    if (user === 'SYS') { this.noteAdministrativeUse('GRANT ANY OBJECT PRIVILEGE'); return; }
+    if (this.mayGrantAnyPrivilegeOn(schema)) return;
+    if (!privileges.every(privilege => this.mayPassOn(schema, objectName, privilege))) throw oracleFailure(ORACLE_ERRORS.ORA_01031);
+  }
+
+  requireGrantableDirectoryPrivileges(directory: string, privileges: string[]): void {
+    if (this.mayGrantAnyDirectoryPrivilege() || privileges.every(privilege => this.mayPassOn('SYS', directory, privilege))) return;
+    throw oracleFailure(this.seesObject('SYS', directory) ? ORACLE_ERRORS.ORA_01031 : ORACLE_ERRORS.ORA_22930);
+  }
+
+  requireVisibleForGrant(schema: string, objectName: string): void {
+    if (!this.mayGrantAnyPrivilegeOn(schema) && !this.seesObject(schema, objectName)) throw missingRelation();
+  }
+
+  grantableAmong(schema: string, objectName: string, privileges: string[]): string[] {
+    return this.mayGrantAnyPrivilegeOn(schema) ? privileges : privileges.filter(privilege => this.mayPassOn(schema, objectName, privilege));
+  }
+
+  private mayPassOn(schema: string, objectName: string, privilege: string): boolean {
+    return this.catalog.getTablePrivilegeGrants().some(grant => grant.grantee === this.currentUser && grant.privilege === privilege.toUpperCase()
+      && grant.objectSchema === schema && grant.objectName === objectName && grant.grantable === true);
+  }
+
+  private mayGrantAnyPrivilegeOn(schema: string): boolean {
+    if (schema === this.currentUser) return true;
+    if (this.currentUser === 'SYS') { this.noteAdministrativeUse('GRANT ANY OBJECT PRIVILEGE'); return true; }
+    if (!this.holdsAnyPrivilege(schema, 'GRANT ANY OBJECT PRIVILEGE')) return false;
+    this.noteUsed('GRANT ANY OBJECT PRIVILEGE');
+    return true;
+  }
+
+  mayGrantAnyDirectoryPrivilege(): boolean {
+    if (this.currentUser === 'SYS') return true;
     const engine = this.catalog.getSecurityEngine();
-    if (!engine) return;
-    const tabPrivs = this.catalog.getTablePrivilegeGrants();
-    const holdsAllWithGrantOption = privileges.every(priv =>
-      tabPrivs.some(p =>
-        p.grantee === user
-        && p.privilege === priv.toUpperCase()
-        && p.objectSchema === schema
-        && p.objectName === objectName
-        && p.grantable === true));
-    if (holdsAllWithGrantOption) return;
-    if (engine.privileges.hasSystemPrivilege(user, 'GRANT ANY OBJECT PRIVILEGE', this.enabledRoles)) {
-      this.noteUsed('GRANT ANY OBJECT PRIVILEGE');
-      return;
-    }
-    if (engine.privileges.isDba(user, this.enabledRoles)) return;
-    throw new OracleError(1031, 'insufficient privileges');
+    if (engine && !engine.privileges.hasSystemPrivilege(this.currentUser, 'GRANT ANY OBJECT PRIVILEGE', this.enabledRoles)) return false;
+    this.noteUsed('GRANT ANY OBJECT PRIVILEGE');
+    return true;
   }
 }

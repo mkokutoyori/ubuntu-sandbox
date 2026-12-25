@@ -1,5 +1,14 @@
+import { bytesToBinaryString } from '@/crypto/encoding';
+
+export type JournalField = readonly [string, Uint8Array];
+
+export function journalFieldOf(payload: Uint8Array): JournalField {
+  const equals = payload.indexOf(0x3d);
+  return [bytesToBinaryString(payload.subarray(0, equals)), payload.slice(equals + 1)];
+}
+
 export interface JournalRecord {
-  readonly fields: ReadonlyArray<readonly [string, Uint8Array]>;
+  readonly fields: ReadonlyArray<JournalField>;
   readonly realtimeUsec: number;
   readonly monotonicUsec: number;
   readonly seqnum: number;

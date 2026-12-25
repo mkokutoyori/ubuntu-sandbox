@@ -322,12 +322,12 @@ export const PART_FOUR_STEPS: readonly TutorialStep[] = [
     /^dd: error writing '\/var\/log\/gros\.log': No space left on device$/m, DISK_USE('100'),
   ]),
   linux('ch21-commande', 'SRV-WEB', 'logger -t brulerie "Commande 1205 payee"', [/^$/m]),
-  linux('ch21-crie', 'SRV-LOGS', 'grep -c 1205 srv-web/messages.log\njournalctl -u rsyslog -n 2 --no-pager', [
+  linux('ch21-crie', 'SRV-LOGS', "grep -c 'Commande 1205' srv-web/messages.log\njournalctl -u rsyslog -n 2 --no-pager", [
     /^0$/m, /write error - see .* OS error: No space left on device/, /message lost, could not be processed/,
   ], { advanceMs: 2000 }),
   linux('ch21-libere', 'SRV-LOGS', 'rm /var/log/gros.log\ndf -h /var/log', [DISK_USE('1')]),
   linux('ch21-suivante', 'SRV-WEB', 'logger -t brulerie "Commande 1206 payee"', [/^$/m]),
-  linux('ch21-trou', 'SRV-LOGS', 'grep Commande srv-web/messages.log', [/Commande 1206 payee$/m], { advanceMs: 61_000, forbids: [/1205/] }),
+  linux('ch21-trou', 'SRV-LOGS', 'grep Commande srv-web/messages.log', [/Commande 1206 payee$/m], { advanceMs: 61_000, forbids: [/Commande 1205/] }),
   linux('ch21-copie', 'SRV-WEB', 'grep Commande /var/log/syslog', [/Commande 1205 payee$/m, /Commande 1206 payee$/m]),
   linux('ch22-regles', 'SRV-LOGS', `cd\n${ROTATE_SUBJECTS}\nlogrotate -d /etc/logrotate.d/sujets 2>&1 | grep error | head -n 1`, [/^error: skipping "\/var\/log\/securite\.log" because parent directory has insecure permissions/m]),
   linux('ch22-su', 'SRV-LOGS', "grep '^su' /etc/logrotate.conf\nlogrotate -d /etc/logrotate.conf 2>&1 | grep -A 1 'pattern: /var/log/securite.log'\nlogrotate -d /etc/logrotate.conf 2>&1 | grep -c error", [/^su root adm$/m, /securite\.log\s+monthly \(12 rotations\)$/m, /^0$/m]),
@@ -351,6 +351,6 @@ export const PART_FOUR_STEPS: readonly TutorialStep[] = [
   linux('ch22-collecteur', 'SRV-LOGS', OWN_ALERTS, [/End of config validation run\. Bye\.$/m], { forbids: [/error/] }),
   linux('ch22-cron', 'SRV-LOGS', "echo '0 7 * * * root /usr/local/sbin/bilan' > /etc/cron.d/bilan", [/^$/m]),
   linux('ch22-coupe', 'SRV-WEB', 'systemctl stop rsyslog', [/^$/m]),
-  linux('ch22-matin', 'SRV-LOGS', 'date\ncat /var/log/alertes.log\nls /var/log/*.log-*', [/^ecrit .* srv-logs ERR bilan: plus de nouvelles de srv-web$/m, /alertes\.log-\d{8}/], { advanceMs: DAY_MS + 3_600_000, untilUtcClock: '08:00' }),
+  linux('ch22-matin', 'SRV-LOGS', 'date\ncat /var/log/alertes.log\nls /var/log/*.log-*', [/^ecrit .* srv-logs ERR bilan: plus de nouvelles de srv-web$/m, /alertes\.log-\d{8}/], { advanceMs: 25 * HOUR_MS, untilUtcClock: '08:00' }),
   linux('ch22-rallume', 'SRV-WEB', 'systemctl start rsyslog\nsystemctl is-active rsyslog', [/^active$/m]),
 ];

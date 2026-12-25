@@ -30,7 +30,9 @@ import type { Errno } from '@/network/core/Errno';
 import type { Equipment } from '@/network/equipment/Equipment';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { getDefaultScheduler, type TimerHandle } from '@/events/Scheduler';
+import type { OracleInstance } from '@/database/oracle/OracleInstance';
 import { alertXmlMessage, databaseAlertXmlPath, type AlertLogEntry } from '@/database/oracle/alert/AlertLog';
+import { ddlLogLines, ddlLogPath, ddlXmlMessage, ddlXmlPath } from '@/database/oracle/alert/DdlLog';
 import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, oracleError } from '@/database/oracle/OracleConfig';
 import { hostNowMs, hostOffsetLabel, hostWallDate } from '@/database/oracle/time/OracleHostClock';
 import { osAuditFileName } from '@/database/oracle/security/audit/OsAuditFile';
@@ -68,6 +70,7 @@ interface FsEquipment {
   deleteFileFromEditor?: (path: string) => boolean;
   createFileAsOracle?: (path: string, content: string, options: { declaredSizeBytes?: number; mode?: number; exclusive?: boolean }) => 'written' | 'refused' | Errno;
   makeDirectoryAsOracle?: (path: string) => boolean;
+  directoryIsSearchableAsOracle?: (path: string) => boolean;
 }
 
 export function databaseFilesOf(db: OracleDatabase): string[] {
@@ -88,27 +91,10 @@ const TERMINATING_SIGNALS: ReadonlySet<string> = new Set([
   'SIGTERM', 'SIGKILL', 'SIGINT', 'SIGQUIT', 'SIGHUP',
 ]);
 
-function scrambledHex(seed: string, bytes = 256): string {
-  let h1 = 0x811c9dc5, h2 = 0x1000193;
-  for (let i = 0; i < seed.length; i++) {
-    const c = seed.charCodeAt(i);
-    h1 = (h1 ^ c) * 0x01000193 >>> 0;
-    h2 = (h2 + c * 0x9e3779b1) >>> 0;
-  }
-  const out: string[] = [];
-  for (let i = 0; i < bytes; i++) {
-    h1 = (h1 * 1103515245 + 12345) >>> 0;
-    h2 = (h2 * 1664525 + 1013904223) >>> 0;
-    out.push(((h1 ^ h2) & 0xff).toString(16).padStart(2, '0'));
-  }
-  return out.join('');
-}
-
 function datafileContent(
-  ts: { name: string; type: string; encrypted: boolean },
+  ts: { name: string; type: string },
   df: { path: string; size: string },
 ): string {
-  if (ts.encrypted) return scrambledHex(`${ts.name}:${df.path}`);
   const typeLabel = ts.type === 'TEMPORARY' ? 'TEMPFILE' : 'DATAFILE';
   return `[ORACLE ${typeLabel} - ${ts.name} tablespace - ${df.size}]`;
 }
@@ -135,9 +121,7 @@ function writeAsOracle(
     dev.writeFileFromEditor(path, content);
     return true;
   }
-  return path.startsWith('/u01')
-    ? dev.installSystemFile(path, content, ORACLE_OS_UID, ORACLE_OS_GID, mode, placed)
-    : dev.installSystemFile(path, content, 0, 0, mode, placed);
+  return dev.installSystemFile(path, content, ORACLE_OS_UID, ORACLE_OS_GID, mode, placed);
 }
 
 const BROKER_CONFIGURATION_FILE_BYTES = 8192;
@@ -185,11 +169,18 @@ export class OracleFilesystemSync {
           writeAsOracle(dev, `${ORACLE_CONFIG.DIAG_TRACE}/alert_${sid}.log`, line + '\n');
           return;
         }
-        const entries = instance.alertLog().entries();
+        this.mirrorAlertLog(dev, deviceId, sid, instance, line);
+      }),
+
+      this.bus.subscribe('oracle.instance.ddl-logged', (e) => {
+        const { deviceId, sid, entry } = e.payload;
+        const dev = this.dev(deviceId);
+        const instance = this.ctx.resolveDatabase(deviceId)?.instance;
+        if (!dev || !instance) return;
         const host = { name: instance.hostName(), address: instance.hostAddress() };
-        const xml = (entry: AlertLogEntry): string => alertXmlMessage(entry, 'rdbms', host);
-        this.mirrorLog(dev, deviceId, `${ORACLE_CONFIG.DIAG_TRACE}/alert_${sid}.log`, entries.length, line + '\n', () => instance.getAlertLog().join('\n') + '\n');
-        this.mirrorLog(dev, deviceId, databaseAlertXmlPath(), entries.length, xml(entries[entries.length - 1]), () => entries.map(xml).join(''));
+        for (const [path, added] of [[ddlLogPath(sid), ddlLogLines(entry)], [ddlXmlPath(), ddlXmlMessage(entry, host, !this.fileExists(dev, ddlXmlPath()))]]) {
+          if (!appendAsOracle(dev, path, added)) writeAsOracle(dev, path, added);
+        }
       }),
 
       this.bus.subscribe('oracle.listener.connection-logged', (e) => {
@@ -231,7 +222,8 @@ export class OracleFilesystemSync {
       }),
 
       this.bus.subscribe('oracle.storage.tablespace-encrypted', (e) => {
-        this.reencryptTablespaceDatafiles(e.payload.deviceId, e.payload.name);
+        this.writeSegmentImages(e.payload.deviceId);
+        this.refreshControlFiles(e.payload.deviceId);
       }),
 
       this.bus.subscribe('linux.process.signalled', (e) => {
@@ -265,6 +257,11 @@ export class OracleFilesystemSync {
         this.markDatafileMaterialized(e.payload.deviceId, e.payload.path);
         const df = { path: e.payload.path, size: e.payload.size };
         writeAsOracle(dev, e.payload.path, ts ? datafileContent(ts, df) : `[ORACLE ${e.payload.type === 'TEMPORARY' ? 'TEMPFILE' : 'DATAFILE'} - ${e.payload.tablespace} tablespace - ${e.payload.size}]`, ORACLE_CREATED_FILE_MODE);
+        this.refreshControlFiles(e.payload.deviceId);
+      }),
+
+      this.bus.subscribe('oracle.storage.datafile-dropped', (e) => {
+        this.dev(e.payload.deviceId)?.deleteFileFromEditor?.(e.payload.path);
         this.refreshControlFiles(e.payload.deviceId);
       }),
 
@@ -413,10 +410,9 @@ export class OracleFilesystemSync {
       }),
 
       this.bus.subscribe('oracle.storage.tablespace-dropped', (e) => {
-        if (!e.payload.removeDatafiles) return;
         const dev = this.dev(e.payload.deviceId);
         if (!dev?.deleteFileFromEditor) return;
-        for (const path of e.payload.datafiles) {
+        for (const path of e.payload.removeDatafiles ? e.payload.datafiles : e.payload.managedFiles ?? []) {
           dev.deleteFileFromEditor(path);
         }
       }),
@@ -430,9 +426,21 @@ export class OracleFilesystemSync {
         if (ts === undefined) return;
         const label = datafileContent(ts, { path: e.payload.path, size: e.payload.size });
         const current = this.readAsOracle(dev, e.payload.path);
-        const body = current === null || ts.encrypted ? label : current.replace(/^\[ORACLE [^\n]*\]/, () => label);
+        const body = current === null ? label : current.replace(/^\[ORACLE [^\n]*\]/, () => label);
         writeAsOracle(dev, e.payload.path, body, undefined, { declaredSizeBytes: datafileBytesOnDisk(e.payload.size), keepsOverwrittenRanges: true });
         this.refreshControlFiles(e.payload.deviceId);
+      }),
+
+      this.bus.subscribe('oracle.storage.datafile-copy-requested', (e) => {
+        const { deviceId, fromPath, toPath, sizeBytes, reuse, managed, refuse } = e.payload;
+        const dev = this.dev(deviceId);
+        if (!dev?.createFileAsOracle) return;
+        const body = this.readAsOracle(dev, fromPath);
+        if (body === null) { refuse('EACCES', true); return; }
+        if (managed) dev.makeDirectoryAsOracle?.(toPath.slice(0, toPath.lastIndexOf('/')));
+        const outcome = dev.createFileAsOracle(toPath, body, { declaredSizeBytes: datafileBytesOnDisk(String(sizeBytes)), mode: ORACLE_CREATED_FILE_MODE, exclusive: !reuse });
+        if (outcome === 'written') dev.setOverwrittenFileRanges?.(toPath, dev.overwrittenFileRanges?.(fromPath) ?? []);
+        else refuse(outcome === 'refused' ? 'EACCES' : outcome, dev.directoryIsSearchableAsOracle?.(toPath) ?? true);
       }),
 
       this.bus.subscribe('oracle.storage.datafile-renamed', (e) => {
@@ -440,10 +448,6 @@ export class OracleFilesystemSync {
         if (!dev) return;
         const { deviceId, oldPath, newPath, onDisk } = e.payload;
         this.markDatafileMaterialized(deviceId, newPath);
-        const body = onDisk === 'CONTROL_FILE_ONLY' ? null : this.readAsOracle(dev, oldPath);
-        if (body !== null && writeAsOracle(dev, newPath, body, ORACLE_CREATED_FILE_MODE)) {
-          dev.setOverwrittenFileRanges?.(newPath, dev.overwrittenFileRanges?.(oldPath) ?? []);
-        }
         if (onDisk === 'MOVE') dev.deleteFileFromEditor?.(oldPath);
         this.refreshControlFiles(deviceId);
       }),
@@ -644,6 +648,22 @@ export class OracleFilesystemSync {
       db.instance.databaseName, db.instance.getDbId(), storage.listDatafiles());
   }
 
+  private mirrorAlertLog(dev: FsEquipment, deviceId: string, sid: string, instance: OracleInstance, added: string): void {
+    const entries = instance.alertLog().entries();
+    const host = { name: instance.hostName(), address: instance.hostAddress() };
+    const xml = (entry: AlertLogEntry): string => alertXmlMessage(entry, 'rdbms', host);
+    this.mirrorLog(dev, deviceId, `${ORACLE_CONFIG.DIAG_TRACE}/alert_${sid}.log`, entries.length, added + '\n', () => instance.getAlertLog().join('\n') + '\n');
+    this.mirrorLog(dev, deviceId, databaseAlertXmlPath(), entries.length, xml(entries[entries.length - 1]), () => entries.map(xml).join(''));
+  }
+
+  rewriteAlertLog(deviceId: string): void {
+    const dev = this.dev(deviceId);
+    const instance = this.ctx.resolveDatabase(deviceId)?.instance;
+    if (!dev || !instance || instance.alertLog().entries().length === 0) return;
+    for (const key of [...this.linesWritten.keys()]) if (key.startsWith(`${deviceId}:${ORACLE_CONFIG.DIAG_TRACE}/alert_`) || key === `${deviceId}:${databaseAlertXmlPath()}`) this.linesWritten.delete(key);
+    this.mirrorAlertLog(dev, deviceId, instance.config.sid, instance, '');
+  }
+
   private mirrorLog(dev: FsEquipment, deviceId: string, path: string, count: number, added: string, whole: () => string): void {
     const key = `${deviceId}:${path}`;
     if (this.linesWritten.get(key) !== count - 1 || !appendAsOracle(dev, path, added)) writeAsOracle(dev, path, whole());
@@ -733,11 +753,11 @@ export class OracleFilesystemSync {
     const storage = db.storage as import('@/database/oracle/OracleStorage').OracleStorage;
     const out: Record<string, string> = {};
     for (const ts of storage.getAllTablespaces()) {
-      if (ts.type === 'TEMPORARY' || ts.encrypted) continue;
+      if (ts.type === 'TEMPORARY') continue;
       const df = ts.datafiles[0];
       if (!df) continue;
-      out[df.path] = renderDatafileImage(
-        datafileContent(ts, df), storage.serializeTablespace(ts.name, db.instance.getCurrentScn()));
+      const payload = storage.serializeTablespace(ts.name, db.instance.getCurrentScn());
+      if (payload !== null) out[df.path] = renderDatafileImage(datafileContent(ts, df), payload);
     }
     return out;
   }
@@ -786,7 +806,7 @@ export class OracleFilesystemSync {
     if (!dev || !db) return;
     const storage = db.storage as import('@/database/oracle/OracleStorage').OracleStorage;
     for (const ts of storage.getAllTablespaces()) {
-      if (ts.type === 'TEMPORARY' || ts.encrypted) continue;
+      if (ts.type === 'TEMPORARY') continue;
       const df = ts.datafiles[0];
       if (!df || (df.needsRecovery === true && !db.instance.flashedBack)) continue;
       const payload = parseDatafileImage(this.readAsOracle(dev, df.path));
@@ -805,18 +825,6 @@ export class OracleFilesystemSync {
     };
     if (typeof reader.readFileAsOracle === 'function') return reader.readFileAsOracle(path);
     return reader.readFileForEditor?.(path) ?? null;
-  }
-
-  private reencryptTablespaceDatafiles(deviceId: string, tablespaceName: string): void {
-    const dev = this.dev(deviceId);
-    const db = this.ctx.resolveDatabase(deviceId);
-    if (!dev || !db) return;
-    const storage = db.storage as import('@/database/oracle/OracleStorage').OracleStorage;
-    const ts = storage.getTablespace(tablespaceName);
-    if (!ts) return;
-    for (const df of ts.datafiles) {
-      writeAsOracle(dev, df.path, datafileContent(ts, df), ORACLE_CREATED_FILE_MODE, { declaredSizeBytes: datafileBytesOnDisk(df.size), keepsOverwrittenRanges: true });
-    }
   }
 }
 

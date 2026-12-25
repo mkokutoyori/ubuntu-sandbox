@@ -22,7 +22,7 @@ function buildStack(units: Record<string, string>) {
   sm.daemonReload();
   const clock = { now: Date.now() };
   sm.setClock(() => clock.now);
-  const tick = (at: Date): void => { clock.now = at.getTime(); sm.timerTick(at); };
+  const tick = (at: Date): void => { clock.now = at.getTime(); sm.timerTick(); };
   return { vfs, sm, clock, tick };
 }
 

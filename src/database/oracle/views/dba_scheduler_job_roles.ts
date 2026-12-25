@@ -33,7 +33,7 @@ registerView({
       ],
       jobs.map(j => [
         j.owner, j.jobName, null, j.creator, j.databaseRole, null, j.programName, j.jobType, j.jobAction, j.jobClass,
-        null, j.scheduleName, jobScheduleType(j),
+        null, j.scheduleName, jobScheduleType(instance.scheduler!, j),
         j.startDate ? j.startDate.toISOString() : null,
         j.repeatInterval,
         j.endDate ? j.endDate.toISOString() : null,

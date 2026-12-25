@@ -1,4 +1,4 @@
-import { type JournalRecord } from './JournalRecord';
+import { journalFieldOf, type JournalRecord } from './JournalRecord';
 import { type JournalFileInfo } from './JournalctlTool';
 import { utf8 } from './JournalText';
 import { bytesToBinaryString, concatBytes } from '@/crypto/encoding';
@@ -45,14 +45,14 @@ export function storedPayloadSize(bytes: Uint8Array, compress: { enabled: boolea
   return compressed < bytes.length ? compressed : bytes.length;
 }
 
-export function buildRecord(payloads: readonly Uint8Array[], realtimeUsec: number, monotonicUsec: number, seqnum: number, seqnumId: string, bootId: string): JournalRecord {
-  const fields = payloads.map((bytes): readonly [string, Uint8Array] => {
-    const equals = bytes.indexOf(0x3d);
-    return [String.fromCharCode(...bytes.subarray(0, equals)), bytes.slice(equals + 1)] as const;
-  });
+export function buildRecord(payloads: readonly Uint8Array[], realtimeUsec: number, monotonicUsec: number, seqnum: number, seqnumId: string, bootId: string, xorHash = xorHashOf(payloads)): JournalRecord {
+  return { fields: payloads.map(journalFieldOf), realtimeUsec, monotonicUsec, seqnum, seqnumId, bootId, xorHash: xorHash.toString(16) };
+}
+
+function xorHashOf(payloads: readonly Uint8Array[]): bigint {
   let xor = 0n;
   for (const payload of payloads) xor ^= jenkinsHash64(payload);
-  return { fields, realtimeUsec, monotonicUsec, seqnum, seqnumId, bootId, xorHash: xor.toString(16) };
+  return xor;
 }
 
 export function distinctPayloads(items: readonly Uint8Array[]): Uint8Array[] {
@@ -175,9 +175,17 @@ export class JournalFile {
     this.allocated = bytes.length;
     this.records.length = 0;
     for (const entry of this.image.readEntries()) {
-      this.records.push({ ...buildRecord(entry.payloads, entry.realtime, entry.monotonic, entry.seqnum, this.identity.seqnumId, hexOf(entry.bootId)), xorHash: entry.xorHash.toString(16) });
+      this.records.push({
+        fields: entry.fields, realtimeUsec: entry.realtime, monotonicUsec: entry.monotonic, seqnum: entry.seqnum,
+        seqnumId: this.identity.seqnumId, bootId: this.bootIdOf(entry.bootId), xorHash: entry.xorHash.toString(16),
+      });
     }
     this.version++;
+  }
+
+  private bootIdOf(bytes: Uint8Array): string {
+    const bootId = hexOf(bytes);
+    return this.records.at(-1)?.bootId === bootId ? this.records.at(-1)!.bootId : bootId;
   }
 
   sync(): void {
@@ -221,7 +229,7 @@ export class JournalFile {
   append(items: readonly Uint8Array[], realtimeUsec: number, monotonicUsec: number, seqnum: number, bootId: string): JournalRecord {
     const entry = this.image.appendEntry(items, realtimeUsec, monotonicUsec, seqnum, hexBytes(bootId));
     const record: JournalRecord = {
-      ...buildRecord(this.image.entryPayloads(entry.offset), realtimeUsec, monotonicUsec, seqnum, this.identity.seqnumId, bootId), xorHash: entry.xorHash.toString(16),
+      fields: this.image.entryFields(entry.offset), realtimeUsec, monotonicUsec, seqnum, seqnumId: this.identity.seqnumId, bootId, xorHash: entry.xorHash.toString(16),
     };
     this.records.push(record);
     this.dirty = true;

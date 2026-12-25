@@ -1,15 +1,13 @@
-import type { DatafileInfo } from '../integration/IRmanOracleContext';
-
 const DEFAULT_FILES_PER_SET = 64;
 
 export function filesPerSetLimit(count: number, requested: number, channels: number): number {
   return Math.max(1, Math.min(requested > 0 ? requested : DEFAULT_FILES_PER_SET, Math.ceil(count / channels)));
 }
 
-export function groupDatafilesPerSet(files: ReadonlyArray<DatafileInfo>, filesPerSet: number, population = files.length): ReadonlyArray<ReadonlyArray<DatafileInfo>> {
+export function groupDatafilesPerSet<File extends { readonly sizeBytes: number }>(files: ReadonlyArray<File>, filesPerSet: number, population = files.length, first: 'heaviest' | 'lightest' = 'heaviest'): ReadonlyArray<ReadonlyArray<File>> {
   const sets = Math.ceil(population / filesPerSet);
-  const bySize = [...files].sort((a, b) => b.sizeBytes - a.sizeBytes || a.fileNo - b.fileNo);
-  const groups: DatafileInfo[][] = Array.from({ length: sets }, () => []);
+  const bySize = [...files].sort((a, b) => b.sizeBytes - a.sizeBytes);
+  const groups: File[][] = Array.from({ length: sets }, () => []);
   const loads: number[] = new Array<number>(sets).fill(0);
   for (const file of bySize) {
     let target = -1;
@@ -20,7 +18,7 @@ export function groupDatafilesPerSet(files: ReadonlyArray<DatafileInfo>, filesPe
     groups[target].push(file);
     loads[target] += file.sizeBytes;
   }
-  const order = groups.map((group, index) => index).sort((a, b) => loads[b] - loads[a] || a - b);
+  const order = groups.map((group, index) => index).sort((a, b) => (first === 'heaviest' ? loads[b] - loads[a] : loads[a] - loads[b]) || b - a);
   return order.map(index => groups[index]).filter(group => group.length > 0);
 }
 
@@ -49,4 +47,9 @@ export function groupArchivedLogsPerSet<Log>(logs: ReadonlyArray<Log>, bytesOf: 
     if (load >= share || open.length >= limit) open = null;
   }
   return groups;
+}
+
+export function validationSetOpening(kind: 'datafile' | 'archived log', asBackup: boolean, channelId: string): readonly [string, string] {
+  if (asBackup) return kind === 'datafile' ? datafileSetOpening(false, undefined, channelId) : [`channel ${channelId}: starting archived log backup set`, `channel ${channelId}: specifying archived log(s) in backup set`];
+  return [`channel ${channelId}: starting validation of ${kind}`, `channel ${channelId}: specifying ${kind}(s) for validation`];
 }

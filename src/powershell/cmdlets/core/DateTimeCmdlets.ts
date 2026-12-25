@@ -18,7 +18,7 @@ import type { PSScriptBlock } from '@/powershell/parser/PSASTNode';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
 import { TimeZone } from '@/network/core/time/TimeZone';
 import {
-  INTERNATIONAL_KEY, WINDOWS_CULTURES, cultureRegistryValues, findCulture, regionalFormatsFrom,
+  INTERNATIONAL_KEY, WINDOWS_CULTURES, cultureRecordedIn, cultureRegistryValues, findCulture, regionalFormatsFrom,
   type RegionalFormats, type WindowsCulture,
 } from '@/network/devices/windows/WindowsRegionalSettings';
 import { WINDOWS_TIME_ZONES as ZONES_WINDOWS, windowsStandardOffset, windowsZoneDisplayName, type WindowsTimeZone } from '@/network/core/time/WindowsTimeZones';
@@ -264,8 +264,7 @@ function cultureObject(culture: WindowsCulture, formats: RegionalFormats): PSVal
 
 function currentCulture(ctx: CmdletContext): { culture: WindowsCulture; formats: RegionalFormats } {
   const values = ctx.providers.registry?.getItemPropertyValues?.(INTERNATIONAL_KEY) ?? null;
-  const name = typeof values?.LocaleName === 'string' ? values.LocaleName : WINDOWS_CULTURES[0].name;
-  return { culture: findCulture(name) ?? WINDOWS_CULTURES[0], formats: regionalFormatsFrom(values) };
+  return { culture: cultureRecordedIn(values), formats: regionalFormatsFrom(values) };
 }
 
 export class GetCultureCmdlet implements ICmdlet {

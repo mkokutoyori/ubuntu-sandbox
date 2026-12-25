@@ -147,7 +147,8 @@ import { NON_INTERACTIVE_HOST } from '@/powershell/cmdlets/confirmation';
 import type { CredentialRequest } from '@/powershell/credential/CredentialRequest';
 import { newGuid } from '@/powershell/runtime/newGuid';
 import { WIN32_MESSAGES } from '@/network/devices/windows/Win32Messages';
-import { directoryNotFoundMessage, fileNotFoundMessage, UnauthorizedAccessError, VirusInfectedError } from '@/powershell/runtime/semantics/DotNetIoMessages';
+import { shippedImagePath } from '@/network/devices/windows/WinPrograms';
+import { directoryNotFoundMessage, fileNotFoundMessage, sharingViolationMessage, UnauthorizedAccessError, VirusInfectedError } from '@/powershell/runtime/semantics/DotNetIoMessages';
 import { powerShellModulePath } from '@/powershell/runtime/ModulePath';
 
 function defaultNamingContextOf(client: LdapClient): string | null {
@@ -180,6 +181,7 @@ function userInfoOf(u: AdUser): AdUserInfo {
 const DOTNET_IO_MESSAGES: ReadonlyArray<readonly [string | undefined, (path: string) => string]> = [
   [WIN32_MESSAGES.get(3), directoryNotFoundMessage],
   [WIN32_MESSAGES.get(2), fileNotFoundMessage],
+  [WIN32_MESSAGES.get(32), sharingViolationMessage],
 ];
 
 function dotNetIoMessage(absPath: string, win32Error: string | undefined): string {
@@ -398,7 +400,9 @@ class WindowsServiceAdapter implements IServiceProvider {
   private isAdmin(): boolean { return this.pc.getUserManager().isCurrentUserAdmin(); }
 
   listServices(nameFilter?: string): ServiceInfo[] {
-    const all = this.mgr().getAllServices();
+    const all = this.mgr().getAllServices()
+      .filter(s => s.serviceType !== 'KERNEL_DRIVER')
+      .sort((a, b) => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1));
     const filtered = nameFilter
       ? all.filter(s => s.name.toLowerCase().includes(nameFilter.toLowerCase()))
       : all;
@@ -411,7 +415,7 @@ class WindowsServiceAdapter implements IServiceProvider {
   startService(name: string): number {
     const admin = this.isAdmin();
     const refusal = this.mgr().startRefusal(name, admin);
-    if (refusal === ServiceControlError.None) this.mgr().startService(name, admin);
+    if (refusal === ServiceControlError.None || refusal === ServiceControlError.FileNotFound) this.mgr().startService(name, admin);
     return refusal;
   }
   stopService(name: string, force?: boolean): number {
@@ -1619,6 +1623,8 @@ function toServiceInfo(
     dependencies: [...s.dependencies],
     dependents: mgr.getAllDependents(s.name).map(d => d.name),
     canPauseAndContinue: s.canPauseAndContinue,
+    canShutdown: s.acceptsShutdown,
+    canStop: s.state === 'Running' && !s.critical && !s.protected,
     processId: procMgr.getPidForService(s.name),
   };
 }
@@ -1705,6 +1711,7 @@ function toProcessInfo(p: import('@/network/devices/windows/WindowsProcessManage
     status: p.status,
     sessionId: p.sessionId,
     critical: p.critical,
+    path: p.imagePath ?? shippedImagePath(p.name),
   };
 }
 
@@ -2162,7 +2169,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
         out.push({
           ipAddress: ip,
           prefixLength: typeof cidr === 'number' ? cidr : 24,
-          ifAlias: toDisplayName(p.name),
+          ifAlias: this.pc.adapterAlias(p.name),
           ifIndex: this.pc.adapterIfIndexOf(p.name),
           prefixOrigin,
           suffixOrigin,
@@ -2178,7 +2185,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
         out.push({
           ipAddress: rendered,
           prefixLength: entry.prefixLength,
-          ifAlias: toDisplayName(p.name),
+          ifAlias: this.pc.adapterAlias(p.name),
           ifIndex,
           prefixOrigin: wellKnown ? 'WellKnown' : 'Manual',
           suffixOrigin: wellKnown ? 'Link' : 'Manual',
@@ -2198,7 +2205,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
       out.push({
         ipAddress: ip,
         prefixLength: meta.prefixLength,
-        ifAlias: toDisplayName(metaPortName),
+        ifAlias: this.pc.adapterAlias(metaPortName),
         ifIndex,
         prefixOrigin: meta.prefixOrigin,
         suffixOrigin: meta.suffixOrigin,
@@ -2322,7 +2329,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
     for (const r of real) {
       const row: RouteInfo = {
         destinationPrefix: `${r.network.toString()}/${r.mask.toCIDR()}`,
-        ifAlias: toDisplayName(r.iface),
+        ifAlias: this.pc.adapterAlias(r.iface),
         nextHop: r.nextHop ? r.nextHop.toString() : UNSPECIFIED_NEXT_HOP.IPv4,
         routeMetric: r.metric,
       };
@@ -2358,7 +2365,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
     for (const r of v6) {
       const row: RouteInfo = {
         destinationPrefix: `${r.prefix.toString()}/${r.prefixLength}`,
-        ifAlias: toDisplayName(r.iface),
+        ifAlias: this.pc.adapterAlias(r.iface),
         nextHop: r.nextHop ? r.nextHop.toString() : UNSPECIFIED_NEXT_HOP.IPv6,
         routeMetric: r.metric,
       };

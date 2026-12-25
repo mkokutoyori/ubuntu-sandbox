@@ -29,7 +29,7 @@ async function modalText(page: Page): Promise<string> {
   return (await page.locator('[data-testid="terminal-modal"]').innerText()).trim();
 }
 
-test.describe('RMAN : formes mesurees sur RMAN 23.26 (copies, VALIDATE, CONFIGURE, SHOW)', () => {
+test.describe('RMAN : formes mesurees sur RMAN 19.3 (copies, VALIDATE, CONFIGURE, SHOW)', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/', { timeout: 60_000 });
     await waitForStore(page);
@@ -92,16 +92,16 @@ test.describe('RMAN : formes mesurees sur RMAN 23.26 (copies, VALIDATE, CONFIGUR
     const validate = await modalText(page);
     expect(validate.slice(validate.lastIndexOf('validate controlfilecopy'))).toContain('RMAN-06090: error while looking up control file copy: /nonexistent/c.ctl');
   });
-  test('un script RMAN lu sur stdin repete chaque commande apres RMAN> et respecte SET ECHO', async ({ page }) => {
+  test('un script RMAN lu sur stdin ne repete pas ses commandes et respecte SET ECHO', async ({ page }) => {
     test.slow();
     const server = await addDevice(page, 'linux-server', 340, 260);
     await openTerminal(page, server);
     await typeCmd(page, "printf 'show retention policy;\\nset echo off;\\nshow retention policy;\\n' | rman target /");
     const text = await modalText(page);
     const tail = text.slice(text.lastIndexOf('| rman target /'));
-    expect(tail).toContain('RMAN> show retention policy;');
-    expect(tail).toContain('RMAN> set echo off;\necho set off');
-    expect(tail).not.toMatch(/RMAN> show retention policy;[\s\S]*RMAN> show retention policy;/);
+    expect(tail).not.toContain('RMAN> show retention policy;');
+    expect(tail).toMatch(/RMAN>\s*\necho set off/);
+    expect(tail.match(/CONFIGURE RETENTION POLICY TO REDUNDANCY 1; # default/g)).toHaveLength(2);
     expect(tail).toContain('Recovery Manager complete.');
   });
   test('CONFIGURE accepte DB_UNIQUE_NAME et un type de peripherique inconnu, UNTIL et LIST ARCHIVELOG refusent ou filtrent comme RMAN', async ({ page }) => {

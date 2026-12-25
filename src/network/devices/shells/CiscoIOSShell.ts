@@ -76,7 +76,7 @@ import { resolveCiscoInterfaceName } from './cli-utils';
 import type { EzvpnClient } from '../../ipsec/ezvpn/EzvpnClient';
 import { authenticateTrustpoint, authenticateFromTerminal, importRouterCertificate, requestFromTerminal, enrollTrustpoint, requestCrl, clearCrls, renderCrls, type TrustpointEnrollmentHost } from '../router/pki/TrustpointEnrollment';
 import { PkiEnrollmentClient, parseDocumentUrl } from '../router/pki/PkiEnrollmentClient';
-import { mapRevocationCheck } from './cisco/CiscoSecurityCommands';
+import { installTrustpointIdentities, installTrustpointIdentity } from '../router/pki/TrustpointIdentity';
 import { parseBundle, mergeIntoTrustpool } from '../router/pki/TrustpoolBundle';
 import { renderCertificates, renderCertificatesPem, renderTrustpool } from '../router/pki/CertificateDisplay';
 import type { PkiTrustpoint } from '../router/security/CiscoSecurityConfig';
@@ -168,7 +168,7 @@ import {
   type CiscoACLShellContext,
   buildNamedStdACLCommands, buildNamedExtACLCommands,
   buildIPv6ACLGlobalCommands,
-  aclShowSpecs,
+  aclShowSpecs, formatCiscoAclEntry,
   parseCiscoAce, aceAlreadyListed, texteDeRemarque, standardAclHost, extendedAclHost, ipv6AclHost,
   type NamedAclEditContext,
 } from './cisco/CiscoAclCommands';
@@ -205,6 +205,7 @@ import {
 import {
   gdoiGroupSpecs, gdoiGlobalSpecs,
 } from './cisco/CiscoGdoiCommands';
+import type { CryptoMapShowScope } from '@/cli/commands/show/showCrypto';
 import { registerIPSecShowCommands, cryptoShowSpecs } from './cisco/CiscoIPSecShowCommands';
 import {
   buildSecurityConfigCommands, buildSecurityInterfaceCommands,
@@ -1267,10 +1268,24 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     return pending as Record<string, unknown>;
   }
 
-  ipsecShow(method: string, ...args: string[]): string {
+  ipsecShow(method: string, ...args: Array<string | undefined>): string {
     const engine = this.d()._getIPSecEngineInternal() as unknown as
-      Record<string, ((...a: string[]) => string) | undefined> | null;
+      Record<string, ((...a: Array<string | undefined>) => string) | undefined> | null;
     return engine?.[method]?.(...args) ?? 'IPSec not configured.';
+  }
+
+  cryptoMapShow(scope: CryptoMapShowScope): string {
+    return this.d()._getIPSecEngineInternal()?.showCryptoMap(scope, (accessList) => this.cryptoAccessListRules(accessList))
+      ?? 'IPSec not configured.';
+  }
+
+  private cryptoAccessListRules(accessList: string): string[] {
+    const list = this.d()._getAccessListsInternal().find((acl) => (acl.name ?? String(acl.id)) === accessList);
+    return (list?.entries ?? []).map((entry) => formatCiscoAclEntry('extended', entry));
+  }
+
+  cryptoInterfaceName(typed: string): string {
+    return this.resolveInterfaceName(typed) ?? typed;
   }
 
   clearAllSecurityAssociations(): void {
@@ -1665,18 +1680,15 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         resolve: (name) => router().hostsTable.resolve(name),
       }),
       hostname: () => router()._getHostnameInternal(),
-      install: (tp) => {
-        if (!tp.caCert || !tp.localCert || !tp.localKey) return;
-        router().installIkeCertAuth({
-          localCert: tp.localCert, localKey: tp.localKey, trustAnchors: getSecurityConfig(router()).trustAnchorsFor(tp),
-          crls: tp.crl ? [tp.crl] : [],
-          revocationCheck: mapRevocationCheck(tp.revocationCheck),
-        });
-      },
+      install: (tp) => installTrustpointIdentity(router(), tp),
       now: () => router().getSystemClockMs(),
       after: (ms, fn) => router().scheduleAfter(ms, fn),
       cancel: (handle) => router().cancelScheduled(handle),
     };
+  }
+
+  trustpointChanged(trustpoint: PkiTrustpoint): void {
+    installTrustpointIdentity(this.d() as CiscoRouter, trustpoint);
   }
 
   private pkiHost(): PkiHost {
@@ -1750,7 +1762,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         const target = router();
         if (source === null) {
           getSecurityConfig(target).trustpool.certificates = [];
-          this.reinstallIdentities(target);
+          installTrustpointIdentities(target);
           return '';
         }
         this._pendingAsync = this.readUrl(source).then((read) =>
@@ -1767,13 +1779,13 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       },
       setChainValidation: (enabled) => {
         getSecurityConfig(router()).trustpool.chainValidation = enabled;
-        this.reinstallIdentities(router());
+        installTrustpointIdentities(router());
       },
       resetTrustpoolPolicy: () => {
         const pool = getSecurityConfig(router()).trustpool;
         pool.cabundleUrl = undefined;
         pool.chainValidation = false;
-        this.reinstallIdentities(router());
+        installTrustpointIdentities(router());
       },
       renderTrustpool: (policy) => renderTrustpool(getSecurityConfig(router()).trustpool, policy),
       selectServer: (name) => { this.selectedPkiServer = name; },
@@ -1859,15 +1871,8 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     const parsed = parseBundle(text);
     if ('error' in parsed) return parsed.error;
     mergeIntoTrustpool(getSecurityConfig(device).trustpool, parsed.certificates, clean);
-    this.reinstallIdentities(device);
+    installTrustpointIdentities(device);
     return '% PKI Trustpool import succeeded.';
-  }
-
-  private reinstallIdentities(device: CiscoRouter): void {
-    const enrollment = this.enrollmentHostFor(device);
-    for (const trustpoint of getSecurityConfig(device).pkiTrustpoints.values()) {
-      if (trustpoint.localCert && trustpoint.localKey && trustpoint.caCert) enrollment.install(trustpoint);
-    }
   }
 
   private trustpointsNamed(device: CiscoRouter, name: string | null): PkiTrustpoint[] | string {
@@ -1887,11 +1892,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     if (imported.error) return imported.error;
     installTrustpointPem(trustpoint, imported, exportable);
     if (trustpoint.caCert && trustpoint.localCert && trustpoint.localKey) {
-      device.installIkeCertAuth({
-        localCert: trustpoint.localCert, localKey: trustpoint.localKey, trustAnchors: getSecurityConfig(device).trustAnchorsFor(trustpoint),
-        crls: trustpoint.crl ? [trustpoint.crl] : [],
-        revocationCheck: mapRevocationCheck(trustpoint.revocationCheck),
-      });
+      this.enrollmentHostFor(device).install(trustpoint);
       return success;
     }
     return '% CA certificate imported.';
@@ -2261,18 +2262,8 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
   protected override loadStartupConfigAtBoot(device: Router): boolean {
     device._resetConfigurableStateForReload();
     if (this.bootIgnoresStartupConfig(device)) return false;
+    if (this.startupAliases) this.aliases.restore(this.startupAliases);
     return device._restoreStartupConfig();
-  }
-
-  protected override performImmediateReload(): string {
-    const out = super.performImmediateReload();
-    if (this.startupAliases) this.aliases.restore(this.startupAliases);
-    return out;
-  }
-
-  protected override performScheduledReload(device: Router): void {
-    super.performScheduledReload(device);
-    if (this.startupAliases) this.aliases.restore(this.startupAliases);
   }
 
   // `cmdExit` n'est PAS redefinie ici : la copie qui s'y trouvait ne

@@ -114,7 +114,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   rman('sp-restauration', 'RESTORE DATABASE;', [/Finished restore/], { forbids: [/RMAN-06023/], head: 6, tail: 4 }),
   sql('sp-recover', "RECOVER DATABASE UNTIL CANCEL;\nALTER DATABASE OPEN;\nALTER DATABASE OPEN RESETLOGS;\nSELECT COUNT(*) AS commandes FROM shop.orders;", [/Media recovery complete\./, /ORA-01589/, /Database altered/, /COMMANDES/]),
 
-  root('acces-intrus', PRD, 'useradd -m stagiaire\nsudo -u stagiaire rman target /', [/RMAN-04005/, /ORA-01017/], { forbids: [/connected to target database/] }),
+  root('acces-intrus', PRD, 'useradd -m stagiaire\nsudo -iu stagiaire rman target /', [/RMAN-04005/, /ORA-01017/], { forbids: [/connected to target database/] }),
   oracle('acces-audit', PRD, `cd /u01/app/oracle/admin/ORCL/adump\ntail -13 $(grep -l "'stagiaire'" *.aud | tail -1)`, [/ACTION :\[7\] 'CONNECT'/, /PRIVILEGE :\[4\] 'NONE'/, /CLIENT USER:\[9\] 'stagiaire'/, /STATUS:\[4\] '1017'/]),
   sql('acces-unifie', "COLUMN os_username FORMAT A12\nCOLUMN dbusername FORMAT A10\nCOLUMN unified_audit_policies FORMAT A20\nSELECT os_username, dbusername, return_code, unified_audit_policies FROM unified_audit_trail WHERE action_name = 'LOGON' AND return_code = 1017;", [/stagiaire\s+1017\s+ORA_LOGON_FAILURES/]),
   sql('audit-echecs', 'AUDIT SESSION WHENEVER NOT SUCCESSFUL;', [/Audit succeeded\./]),

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "projectName": "Securiser un serveur Linux de zero a heros - Clinique des Tilleuls",
-  "exportedAt": "2026-12-24T07:10:56.872Z",
+  "exportedAt": "2026-12-24T10:54:07.315Z",
   "devices": [
     {
       "id": "1798034400000-1",
@@ -387,6 +387,13 @@
           "mode": 384
         },
         {
+          "path": "/etc/resolv.conf",
+          "content": "# This file is managed by systemd-networkd.\n# Do not edit.\nsearch tilleuls.lan\nnameserver 192.168.10.1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
           "path": "/etc/subuid",
           "content": "user:100000:65536\n",
           "uid": 0,
@@ -685,6 +692,13 @@
           "mode": 420
         },
         {
+          "path": "/etc/resolv.conf",
+          "content": "# This file is managed by systemd-networkd.\n# Do not edit.\nsearch tilleuls.lan\nnameserver 192.168.20.1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
           "path": "/etc/subuid",
           "content": "camille:100000:65536\njulien:165536:65536\nstagiaire:231072:65536\n",
           "uid": 0,
@@ -707,7 +721,7 @@
         },
         {
           "path": "/etc/shadow",
-          "content": "root:$6$3/YGnXeFMeyzp29D$kxH/0XCuJ4ZsUNjwiKgsSEffu5qr6ZQj8fxn0NyjWzME/m/3.iT7q7Gsww1c2kCjbzOWL6BnkSFFuhWBT44xv1:20810:0:99999:7:::\ndaemon:*:20810:0:99999:7:::\nbin:*:20810:0:99999:7:::\nsys:*:20810:0:99999:7:::\nsync:*:20810:0:99999:7:::\ngames:*:20810:0:99999:7:::\nman:*:20810:0:99999:7:::\nlp:*:20810:0:99999:7:::\nmail:*:20810:0:99999:7:::\nnews:*:20810:0:99999:7:::\nuucp:*:20810:0:99999:7:::\nproxy:*:20810:0:99999:7:::\nwww-data:*:20810:0:99999:7:::\nbackup:*:20810:0:99999:7:::\nlist:*:20810:0:99999:7:::\nirc:*:20810:0:99999:7:::\ngnats:*:20810:0:99999:7:::\nnobody:*:20810:0:99999:7:::\nsystemd-network:*:20810:0:99999:7:::\nsystemd-resolve:*:20810:0:99999:7:::\nmessagebus:*:20810:0:99999:7:::\nsystemd-timesync:*:20810:0:99999:7:::\nsyslog:*:20810:0:99999:7:::\n_apt:*:20810:0:99999:7:::\ntss:*:20810:0:99999:7:::\nuuidd:*:20810:0:99999:7:::\ntcpdump:*:20810:0:99999:7:::\nsshd:*:20810:0:99999:7:::\npollinate:*:20810:0:99999:7:::\nlandscape:*:20810:0:99999:7:::\nfwupd-refresh:*:20810:0:99999:7:::\n_chrony:*:20810:0:99999:7:::\ndnsmasq:*:20810:0:99999:7:::\nfreerad:*:20810:0:99999:7:::\ndhcpd:*:20810:0:99999:7:::\n_lldpd:*:20810:0:99999:7:::\n_rpc:*:20810:0:99999:7:::\nstatd:*:20810:0:99999:7:::\npostfix:*:20810:0:99999:7:::\nDebian-snmp:*:20810:0:99999:7:::\nftp:*:20810:0:99999:7:::\ncamille:$6$4aweiXbfGznNlpDo$HP5q9FauFhLl5iDS60bYTAeskIYJp8WeuixWgCMuaMZrr5Z2v6W.6iUJZIiHiqrTGLPjBBXHauGVK779W8grG0:20810:0:99999:7:::\njulien:$6$G8PK9aZ0.ix4H4nd$W6kQL9hYRVfGCqVBO8fvX0o4v0zTfiiH48Q83rJhtugQXGQdLAVOI3TBoS7rN7Tx6so0UGZRkBANxNODwF5ir0:20810:0:99999:7:::\nstagiaire:$6$0BpBNCIJch/oO01c$AjV2dU638WiKZDh4qJsWEHRrWWi8VNEtG5h0BiDafjkX95dTMnosaS/3LV48oQKvNGBdSU8rptkY8Uu8vhFZq.:20810:0:99999:7:::\n",
+          "content": "root:$6$LQwoI5aT1XMua3Vk$jQmX0ez4uins1deEJp44XRZ/2Os21xhmYUAyzzfGZBwsMDoiQxRylL7Jm3t1437lxM/yktWocdJVWfZ4X5KbY/:20810:0:99999:7:::\ndaemon:*:20810:0:99999:7:::\nbin:*:20810:0:99999:7:::\nsys:*:20810:0:99999:7:::\nsync:*:20810:0:99999:7:::\ngames:*:20810:0:99999:7:::\nman:*:20810:0:99999:7:::\nlp:*:20810:0:99999:7:::\nmail:*:20810:0:99999:7:::\nnews:*:20810:0:99999:7:::\nuucp:*:20810:0:99999:7:::\nproxy:*:20810:0:99999:7:::\nwww-data:*:20810:0:99999:7:::\nbackup:*:20810:0:99999:7:::\nlist:*:20810:0:99999:7:::\nirc:*:20810:0:99999:7:::\ngnats:*:20810:0:99999:7:::\nnobody:*:20810:0:99999:7:::\nsystemd-network:*:20810:0:99999:7:::\nsystemd-resolve:*:20810:0:99999:7:::\nmessagebus:*:20810:0:99999:7:::\nsystemd-timesync:*:20810:0:99999:7:::\nsyslog:*:20810:0:99999:7:::\n_apt:*:20810:0:99999:7:::\ntss:*:20810:0:99999:7:::\nuuidd:*:20810:0:99999:7:::\ntcpdump:*:20810:0:99999:7:::\nsshd:*:20810:0:99999:7:::\npollinate:*:20810:0:99999:7:::\nlandscape:*:20810:0:99999:7:::\nfwupd-refresh:*:20810:0:99999:7:::\n_chrony:*:20810:0:99999:7:::\ndnsmasq:*:20810:0:99999:7:::\nfreerad:*:20810:0:99999:7:::\ndhcpd:*:20810:0:99999:7:::\n_lldpd:*:20810:0:99999:7:::\n_rpc:*:20810:0:99999:7:::\nstatd:*:20810:0:99999:7:::\npostfix:*:20810:0:99999:7:::\nDebian-snmp:*:20810:0:99999:7:::\nftp:*:20810:0:99999:7:::\ncamille:$6$a97p6nRGXBhE/s0v$VW/RqscV4EgQaFp3LkCblVLZ7l8zx/90GvQeJs.3HUk9owgGiYTMt/Wygz7WFk6g26udmdnj0GkKPaC9hfFTq1:20810:0:99999:7:::\njulien:$6$6oJYAbPrntZQaqry$HmI40QkPVjaPGS3PxrL/ibGz9vEXGjYHjvHcqxTbSfxPJnN3JFPySWWJsEM1EfPCPgnf7wK38HhtEcmAYAq.9/:20810:0:99999:7:::\nstagiaire:$6$Ca/9j/xNtZmwHapu$ZUA.quAT5JLIXv6oIpd9mwMjzVsg4uJFi4Qk0u4gbyr7dmGqXOWiQcim4PFwE5OUdJqtWjNeH4dXueBDDTB7W.:20810:0:99999:7:::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
@@ -756,7 +770,7 @@
         },
         {
           "path": "/etc/shadow-",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20810:0:99999:7:::\ndaemon:*:20810:0:99999:7:::\nbin:*:20810:0:99999:7:::\nsys:*:20810:0:99999:7:::\nsync:*:20810:0:99999:7:::\ngames:*:20810:0:99999:7:::\nman:*:20810:0:99999:7:::\nlp:*:20810:0:99999:7:::\nmail:*:20810:0:99999:7:::\nnews:*:20810:0:99999:7:::\nuucp:*:20810:0:99999:7:::\nproxy:*:20810:0:99999:7:::\nwww-data:*:20810:0:99999:7:::\nbackup:*:20810:0:99999:7:::\nlist:*:20810:0:99999:7:::\nirc:*:20810:0:99999:7:::\ngnats:*:20810:0:99999:7:::\nnobody:*:20810:0:99999:7:::\nsystemd-network:*:20810:0:99999:7:::\nsystemd-resolve:*:20810:0:99999:7:::\nmessagebus:*:20810:0:99999:7:::\nsystemd-timesync:*:20810:0:99999:7:::\nsyslog:*:20810:0:99999:7:::\n_apt:*:20810:0:99999:7:::\ntss:*:20810:0:99999:7:::\nuuidd:*:20810:0:99999:7:::\ntcpdump:*:20810:0:99999:7:::\nsshd:*:20810:0:99999:7:::\npollinate:*:20810:0:99999:7:::\nlandscape:*:20810:0:99999:7:::\nfwupd-refresh:*:20810:0:99999:7:::\n_chrony:*:20810:0:99999:7:::\ndnsmasq:*:20810:0:99999:7:::\nfreerad:*:20810:0:99999:7:::\ndhcpd:*:20810:0:99999:7:::\n_lldpd:*:20810:0:99999:7:::\n_rpc:*:20810:0:99999:7:::\nstatd:*:20810:0:99999:7:::\npostfix:*:20810:0:99999:7:::\nDebian-snmp:*:20810:0:99999:7:::\nftp:*:20810:0:99999:7:::\ncamille:$6$4aweiXbfGznNlpDo$HP5q9FauFhLl5iDS60bYTAeskIYJp8WeuixWgCMuaMZrr5Z2v6W.6iUJZIiHiqrTGLPjBBXHauGVK779W8grG0:20810:0:99999:7:::\njulien:$6$G8PK9aZ0.ix4H4nd$W6kQL9hYRVfGCqVBO8fvX0o4v0zTfiiH48Q83rJhtugQXGQdLAVOI3TBoS7rN7Tx6so0UGZRkBANxNODwF5ir0:20810:0:99999:7:::\nstagiaire:$6$0BpBNCIJch/oO01c$AjV2dU638WiKZDh4qJsWEHRrWWi8VNEtG5h0BiDafjkX95dTMnosaS/3LV48oQKvNGBdSU8rptkY8Uu8vhFZq.:20810:0:99999:7:::\n",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20810:0:99999:7:::\ndaemon:*:20810:0:99999:7:::\nbin:*:20810:0:99999:7:::\nsys:*:20810:0:99999:7:::\nsync:*:20810:0:99999:7:::\ngames:*:20810:0:99999:7:::\nman:*:20810:0:99999:7:::\nlp:*:20810:0:99999:7:::\nmail:*:20810:0:99999:7:::\nnews:*:20810:0:99999:7:::\nuucp:*:20810:0:99999:7:::\nproxy:*:20810:0:99999:7:::\nwww-data:*:20810:0:99999:7:::\nbackup:*:20810:0:99999:7:::\nlist:*:20810:0:99999:7:::\nirc:*:20810:0:99999:7:::\ngnats:*:20810:0:99999:7:::\nnobody:*:20810:0:99999:7:::\nsystemd-network:*:20810:0:99999:7:::\nsystemd-resolve:*:20810:0:99999:7:::\nmessagebus:*:20810:0:99999:7:::\nsystemd-timesync:*:20810:0:99999:7:::\nsyslog:*:20810:0:99999:7:::\n_apt:*:20810:0:99999:7:::\ntss:*:20810:0:99999:7:::\nuuidd:*:20810:0:99999:7:::\ntcpdump:*:20810:0:99999:7:::\nsshd:*:20810:0:99999:7:::\npollinate:*:20810:0:99999:7:::\nlandscape:*:20810:0:99999:7:::\nfwupd-refresh:*:20810:0:99999:7:::\n_chrony:*:20810:0:99999:7:::\ndnsmasq:*:20810:0:99999:7:::\nfreerad:*:20810:0:99999:7:::\ndhcpd:*:20810:0:99999:7:::\n_lldpd:*:20810:0:99999:7:::\n_rpc:*:20810:0:99999:7:::\nstatd:*:20810:0:99999:7:::\npostfix:*:20810:0:99999:7:::\nDebian-snmp:*:20810:0:99999:7:::\nftp:*:20810:0:99999:7:::\ncamille:$6$a97p6nRGXBhE/s0v$VW/RqscV4EgQaFp3LkCblVLZ7l8zx/90GvQeJs.3HUk9owgGiYTMt/Wygz7WFk6g26udmdnj0GkKPaC9hfFTq1:20810:0:99999:7:::\njulien:$6$6oJYAbPrntZQaqry$HmI40QkPVjaPGS3PxrL/ibGz9vEXGjYHjvHcqxTbSfxPJnN3JFPySWWJsEM1EfPCPgnf7wK38HhtEcmAYAq.9/:20810:0:99999:7:::\nstagiaire:$6$Ca/9j/xNtZmwHapu$ZUA.quAT5JLIXv6oIpd9mwMjzVsg4uJFi4Qk0u4gbyr7dmGqXOWiQcim4PFwE5OUdJqtWjNeH4dXueBDDTB7W.:20810:0:99999:7:::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
@@ -1105,6 +1119,13 @@
           "uid": 0,
           "gid": 0,
           "mode": 384
+        },
+        {
+          "path": "/etc/resolv.conf",
+          "content": "# This file is managed by systemd-networkd.\n# Do not edit.\nsearch tilleuls.lan\nnameserver 192.168.20.1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
         },
         {
           "path": "/etc/subuid",

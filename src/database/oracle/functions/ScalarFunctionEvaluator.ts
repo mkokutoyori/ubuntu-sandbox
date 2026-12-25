@@ -9,8 +9,11 @@
  */
 
 
+import { isReservedSysPackage } from '../naming/SysPackages';
+import { MAX_FRACTIONAL_PRECISION, parseNamedTimeZone, withFractionalPrecision } from '../time/OracleTimeZone';
+import { dateTimeKindOf, DateTimeValue, isFullCellText } from '../plsql/DateTimeValue';
 import { extractIntervalField } from './intervalValue';
-import { transactionXid } from '../views/v_transaction';
+import { transactionXid } from '../storage/UndoSegments';
 import { checkFunctionArity, firstExtraArgument } from './functionArity';
 import type { TimeZone } from '@/network/core/time/TimeZone';
 
@@ -22,8 +25,8 @@ import type { CellValue, StorageRow, ColumnMeta as StorageColMeta } from '../../
 import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 // Date parsing/formatting lives in one place — dateSupport — so the SQL
 // scalar evaluator and the PL/SQL interpreter cannot drift apart.
-import { coerceDateValue as coerceDate, formatDateValue as formatDate, fractionTextOf, instantMsOf, parseDateText, parseTimestampText, wallTimestampOf, zoneTextOf } from './dateSupport';
-import { renderDateFormat, tokenizeDateInputFormat } from './dateFormatModel';
+import { DEFAULT_TIMESTAMP_FORMAT, coerceDateValue as coerceDate, formatDateValue as formatDate, fractionTextOf, instantMsOf, parseDateText, parseTimestampText, parseZonedTimestampText, wallTimestampOf, zoneTextOf } from './dateSupport';
+import { withFractionDigits, renderDateFormat, tokenizeDateInputFormat } from './dateFormatModel';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import { RawValue, rawCell } from './RawValue';
 import { collationFor, binarySortKeyHex } from '../nls/Collation';
@@ -50,13 +53,12 @@ export interface ScalarFunctionHost {
   expressionType(expr: Expression, columns: StorageColMeta[]): ColumnDataType;
   dateText(value: string | Date): string;
   compareValues(a: CellValue, b: CellValue): number;
-  getMetadataDDL(args: CellValue[]): CellValue;
+  metadataFunction(name: import('../metadata/MetadataApi').MetadataFunction, args: CellValue[]): CellValue;
   schemaExists(name: string): boolean;
   objectVisible(qualifier: string | null, name: string): boolean;
-  getMetadataDependentDDL(args: CellValue[]): CellValue;
   getContext(): ExecutionContext;
   serverZone(): TimeZone | null;
-  clockText(): { sysdate: string; systimestamp: string };
+  clockText(): { sysdate: string; systimestamp: string; currentTimestamp: string; localTimestamp: string; sessionTimeZone: string };
   /** Optional SQL→PL/SQL bridge for stored functions (SELECT pkg.fn(…)). */
   callStoredFunction?(qualifiedName: string, args: CellValue[], argNames?: (string | null)[]): { handled: boolean; value: CellValue };
   constructType?(qualifiedName: string, args: CellValue[]): CellValue | undefined;
@@ -70,9 +72,12 @@ export interface ScalarFunctionHost {
   userId?(username: string): number | null;
   applicationContextValue?(namespace: string, attribute: string): string | null;
   sysGuid(): CellValue;
+  callOut?(): import('../network/UtlNetworkEngine').UtlNetworkEngine | undefined;
 }
 
-const PACKAGES_WITHOUT_PUBLIC_EXECUTE: ReadonlySet<string> = new Set(['DBMS_CRYPTO', 'DBMS_LOCK', 'DBMS_FLASHBACK']);
+const PUBLIC_PACKAGES_CHECKED_FOR_EXECUTE: ReadonlySet<string> = new Set(['UTL_HTTP', 'UTL_INADDR']);
+
+const checkedForExecute = (packageName: string): boolean => PUBLIC_PACKAGES_CHECKED_FOR_EXECUTE.has(packageName) || isReservedSysPackage(packageName);
 
 function parseBfileLocator(v: CellValue): { dir: string; file: string } | null {
   if (typeof v !== 'string' || !v.startsWith('BFILE:')) return null;
@@ -122,6 +127,12 @@ export class ScalarFunctionEvaluator {
     return parameterString == null ? base : numberLocaleWith(base, String(parameterString));
   }
 
+  private clockAtPrecision(expr: FunctionCallExpr, timestamp: string, digits: CellValue | undefined): string {
+    if (digits === undefined || digits === null) return timestamp;
+    if (Number(digits) > MAX_FRACTIONAL_PRECISION) this.atArgument(expr, 0, () => { throw oracleFailure(ORACLE_ERRORS.ORA_30088); });
+    return withFractionalPrecision(timestamp, Number(digits));
+  }
+
   private wallDate(value: CellValue): Date | null {
     return coerceDate(value, this.host.serverZone());
   }
@@ -165,7 +176,7 @@ export class ScalarFunctionEvaluator {
       if (trimmed === '' || !Number.isFinite(Number(trimmed))) this.atArgument(expr, index, () => { throw invalidNumber(); });
     }
     if (name === 'HEXTORAW' && args[0] != null && !/^[0-9A-Fa-f]*$/.test(String(args[0]))) this.atArgument(expr, 0, () => { throw oracleFailure(ORACLE_ERRORS.ORA_01465); });
-    if (name === 'CHR' && typeof args[0] === 'number' && args[0] < 0) this.atFunction(expr, () => { throw oracleFailure(ORACLE_ERRORS.ORA_01426); });
+    if (name === 'CHR' && args[0] != null && (Number(args[0]) < 0 || Number(args[0]) >= 2 ** 32)) this.atFunction(expr, () => { throw oracleFailure(ORACLE_ERRORS.ORA_01426); });
   }
 
   evaluate(expr: FunctionCallExpr, row: StorageRow, columns: StorageColMeta[]): CellValue {
@@ -196,13 +207,13 @@ export class ScalarFunctionEvaluator {
     // A qualified name (PKG.FN) only matches built-in package members; plain
     // scalar builtins must not shadow it (SELECT NO_PKG.UPPER(...) is 904).
     const qualifier = expr.schema?.toUpperCase();
-    if (qualifier !== undefined && PACKAGES_WITHOUT_PUBLIC_EXECUTE.has(qualifier) && this.host.packageExecutable?.(qualifier) === false) return this.resolveNonBuiltin(`${qualifier}.${name}`, args, expr);
+    if (qualifier !== undefined && checkedForExecute(qualifier) && this.host.packageExecutable?.(qualifier) === false) return this.resolveNonBuiltin(`${qualifier}.${name}`, args, expr, columns);
     const registered = qualifier === 'DBMS_LOB' && ['SUBSTR', 'INSTR', 'COMPARE'].includes(name) ? this.registry.resolve(name, qualifier) : undefined;
     if (registered !== undefined) return registered(args, this.functionContext());
     if (qualifier && !BUILTIN_PACKAGES.has(qualifier)) {
       const packaged = this.registry.resolve(name, qualifier);
       if (packaged !== undefined) return this.atFunction(expr, () => packaged(args, this.functionContext()));
-      return this.resolveNonBuiltin(`${qualifier}.${name}`, args, expr);
+      return this.resolveNonBuiltin(`${qualifier}.${name}`, args, expr, columns);
     }
 
     const extraArgument = firstExtraArgument(name, args.length);
@@ -271,12 +282,25 @@ export class ScalarFunctionEvaluator {
       case 'TO_TIMESTAMP': {
         if (args[0] == null || args[0] === '') return null;
         const text = String(args[0]);
-        return this.atArgument(expr, 0, () => parseTimestampText(text, args[1] != null ? String(args[1]) : undefined));
+        const session = this.host.getContext().session as { nlsTimestampFormat?: string } | undefined;
+        return this.atArgument(expr, 0, () => parseTimestampText(text, args[1] != null ? String(args[1]) : session?.nlsTimestampFormat ?? DEFAULT_TIMESTAMP_FORMAT));
+      }
+      case 'TO_TIMESTAMP_TZ': {
+        if (args.length === 0) throw oracleFailure(ORACLE_ERRORS.ORA_00938);
+        if (args[0] == null || args[0] === '') return null;
+        const text = String(args[0]);
+        return this.atArgument(expr, 0, () => {
+          const session = this.host.getContext().session as { nlsTimestampTzFormat?: string } | undefined;
+          const { wall, zone } = parseZonedTimestampText(text, args[1] != null ? String(args[1]) : session?.nlsTimestampTzFormat ?? `${DEFAULT_TIMESTAMP_FORMAT} TZR`);
+          return attachTimeZone(wall, zone === '' ? this.host.clockText().sessionTimeZone : zone);
+        });
       }
       case 'FROM_TZ': {
         if (args[0] == null || args[1] == null) return null;
+        const zone = String(args[1]);
+        this.atArgument(expr, 1, () => parseNamedTimeZone(zone));
         const wall = this.wallDate(args[0]);
-        return wall ? attachTimeZone(`${formatDate(wall)}${/\.\d+/.exec(String(args[0]))?.[0] ?? ''}`, String(args[1])) : null;
+        return wall ? attachTimeZone(`${formatDate(wall)}${/\.\d+/.exec(String(args[0]))?.[0] ?? ''}`, zone) : null;
       }
       case 'SYS_EXTRACT_UTC': {
         if (args[0] == null) return null;
@@ -330,7 +354,9 @@ export class ScalarFunctionEvaluator {
 
       // Date functions
       case 'SYSDATE': return this.host.clockText().sysdate;
-      case 'SYSTIMESTAMP': return this.host.clockText().systimestamp;
+      case 'SYSTIMESTAMP': return this.clockAtPrecision(expr, this.host.clockText().systimestamp, args[0]);
+      case 'CURRENT_TIMESTAMP': return this.clockAtPrecision(expr, this.host.clockText().currentTimestamp, args[0]);
+      case 'LOCALTIMESTAMP': return this.clockAtPrecision(expr, this.host.clockText().localTimestamp, args[0]);
       case 'TIMESTAMP_TO_SCN': {
         if (args[0] == null) return null;
         const instant = instantMsOf(args[0], this.host.serverZone());
@@ -363,7 +389,7 @@ export class ScalarFunctionEvaluator {
             const nls = session as { nlsTimestampFormat?: string; nlsTimestampTzFormat?: string } | undefined;
             const model = (zoned ? nls?.nlsTimestampTzFormat : nls?.nlsTimestampFormat) ?? (zoned ? 'DD-MON-RR HH.MI.SSXFF AM TZR' : 'DD-MON-RR HH.MI.SSXFF AM');
             const digits = type.precision ?? 6;
-            const sized = model.replace(/(X?)FF(?![1-9])/gi, (_, radix: string) => (digits > 0 ? `${radix}FF${digits}` : ''));
+            const sized = withFractionDigits(model, digits);
             return renderDateFormat(d, sized, 'timestamp', { fraction: (fractionTextOf(args[0]) ?? '').padEnd(digits, '0').slice(0, digits), zone: zoneTextOf(args[0]) ?? (zoned ? '+00:00' : undefined), language });
           }
           return renderDateFormat(d, session?.nlsDateFormat ?? 'DD-MON-RR', 'date', { language });
@@ -463,12 +489,6 @@ export class ScalarFunctionEvaluator {
         return null;
       }
 
-      // DBMS_LOCK.SLEEP (as function call — returns immediately in simulator)
-      case 'SLEEP': {
-        if (expr.schema?.toUpperCase() === 'DBMS_LOCK') return null;
-        return null;
-      }
-
       case 'GET_PREFS': {
         const preference = expr.schema?.toUpperCase() === 'DBMS_STATS' ? this.registry.resolve('GET_PREFS', 'DBMS_STATS') : undefined;
         if (preference === undefined) return null;
@@ -502,18 +522,10 @@ export class ScalarFunctionEvaluator {
         return null;
       }
 
-      // DBMS_METADATA.GET_DDL
-      case 'GET_DDL': {
-        if (expr.schema?.toUpperCase() === 'DBMS_METADATA') {
-          return this.host.getMetadataDDL(args);
-        }
-        return null;
-      }
-
-      case 'GET_DEPENDENT_DDL': {
-        if (expr.schema?.toUpperCase() === 'DBMS_METADATA') return this.host.getMetadataDependentDDL(args);
-        return null;
-      }
+      case 'GET_DDL':
+      case 'GET_DEPENDENT_DDL':
+      case 'GET_GRANTED_DDL':
+        return expr.schema?.toUpperCase() === 'DBMS_METADATA' ? this.host.metadataFunction(name, args) : null;
 
       // DBMS_STATS procedures (as stubs)
       case 'GATHER_TABLE_STATS':
@@ -567,7 +579,7 @@ export class ScalarFunctionEvaluator {
       default: {
         const shared = qualifier ? undefined : this.registry.resolve(name);
         if (shared !== undefined) return shared(args, this.functionContext());
-        return this.resolveNonBuiltin(qualifier ? `${qualifier}.${name}` : name, args, expr);
+        return this.resolveNonBuiltin(qualifier ? `${qualifier}.${name}` : name, args, expr, columns);
       }
     }
   }
@@ -602,10 +614,11 @@ export class ScalarFunctionEvaluator {
       clockText: () => this.host.clockText(),
       formatDate,
       userId: () => this.host.userId?.(sessionUser) ?? null,
-      metadataDdl: args => this.host.getMetadataDDL(args),
+      metadataFunction: (name, args) => this.host.metadataFunction(name, args),
       schemaExists: name => this.host.schemaExists(name),
       objectVisible: (qualifier, name) => this.host.objectVisible(qualifier, name),
       sysGuid: () => this.host.sysGuid(),
+      callOut: () => this.host.callOut?.(),
     };
   }
 
@@ -613,12 +626,19 @@ export class ScalarFunctionEvaluator {
    * Not a builtin: try user-defined stored functions (incl. package
    * members) before concluding ORA-00904 like real Oracle.
    */
-  private resolveNonBuiltin(fullName: string, args: CellValue[], call?: FunctionCallExpr): CellValue {
+  private typedMoment(value: CellValue, argument: Expression | undefined, columns: StorageColMeta[]): CellValue {
+    if (argument === undefined || !(value instanceof Date || isFullCellText(value))) return value;
+    const kind = dateTimeKindOf(this.host.expressionType(argument, columns)?.name ?? '');
+    return kind === null ? value : DateTimeValue.ofCell(this.wallDate(value) ?? value, kind) ?? value;
+  }
+
+  private resolveNonBuiltin(fullName: string, args: CellValue[], call?: FunctionCallExpr, columns: StorageColMeta[] = []): CellValue {
     const constructed = this.host.constructType?.(fullName, args);
     if (constructed !== undefined) return constructed;
+    const given = call === undefined ? args : args.map((value, index) => this.typedMoment(value, call.args[index], columns));
     let bridged: ReturnType<NonNullable<typeof this.host.callStoredFunction>> | undefined;
     try {
-      bridged = this.host.callStoredFunction?.(fullName, args, call?.argNames);
+      bridged = this.host.callStoredFunction?.(fullName, given, call?.argNames);
     } catch (failure) {
       if (failure instanceof PlsqlException && call !== undefined) failure.callPosition = call.position.offset;
       const textual = call === undefined ? -1 : args.findIndex(value => typeof value === 'string');

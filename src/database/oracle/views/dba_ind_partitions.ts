@@ -1,5 +1,6 @@
 import { indexedTableSchemaOf } from '../../engine/storage/BaseStorage';
 import { queryResult } from '../../engine/executor/ResultSet';
+import { indexPartitions } from '../partitioning/IndexPartitions';
 import { registerView } from './registry';
 import { columnsOf, rowsOf, type ColumnSpec } from './_columns';
 
@@ -24,13 +25,14 @@ registerView({
         if (!index.local) continue;
         const table = storage.getTableMeta(indexedTableSchemaOf(index, schema), index.tableName);
         const gathered = instance.statistics?.getPartitionIndexStats(schema, index.name) ?? [];
+        const partitions = indexPartitions(index, table);
         table?.partitioning?.partitions.forEach((partition, position) => {
           const created = partition.segmentCreated === true;
           const stats = gathered[position]?.stats;
           objects.push({
-            INDEX_OWNER: schema, INDEX_NAME: index.name, COMPOSITE: table.partitioning.subpartitioning ? 'YES' : 'NO', PARTITION_NAME: partition.name, SUBPARTITION_COUNT: partition.subpartitions?.length ?? 0,
+            INDEX_OWNER: schema, INDEX_NAME: index.name, COMPOSITE: table.partitioning?.subpartitioning ? 'YES' : 'NO', PARTITION_NAME: partitions[position].name, SUBPARTITION_COUNT: partition.subpartitions?.length ?? 0,
             HIGH_VALUE: partition.highValue ?? null, HIGH_VALUE_LENGTH: partition.highValue?.length ?? 0, PARTITION_POSITION: position + 1,
-            STATUS: index.unusable ? 'UNUSABLE' : 'USABLE', TABLESPACE_NAME: partition.tablespace ?? table.tablespace ?? 'USERS', PCT_FREE: 10, INI_TRANS: 2, MAX_TRANS: 255,
+            STATUS: partitions[position].unusable ? 'UNUSABLE' : 'USABLE', TABLESPACE_NAME: partitions[position].tablespace ?? table.tablespace ?? 'USERS', PCT_FREE: 10, INI_TRANS: 2, MAX_TRANS: 255,
             LOGGING: 'YES', COMPRESSION: 'DISABLED', BUFFER_POOL: 'DEFAULT', FLASH_CACHE: 'DEFAULT', CELL_FLASH_CACHE: 'DEFAULT',
             BLEVEL: stats?.bLevel ?? null, LEAF_BLOCKS: stats?.leafBlocks ?? null, DISTINCT_KEYS: stats?.distinctKeys ?? null,
             AVG_LEAF_BLOCKS_PER_KEY: stats?.avgLeafBlocksPerKey ?? null, AVG_DATA_BLOCKS_PER_KEY: stats?.avgDataBlocksPerKey ?? null,

@@ -1,6 +1,9 @@
-import { createDevice, Logger, MACAddress, type DeviceType, type Equipment, type HostCapableDevice } from '@/network';
+import type { Equipment, HostCapableDevice } from '@/network';
+import { Logger } from '@/network/core/Logger';
+import { MACAddress, type DeviceType } from '@/network/core/types';
+import { createDevice } from '@/network/devices/deviceFactoryCore';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
-import { getRegisteredOracleDatabase, initOracleFilesystem } from '@/terminal/commands/database';
+import { loadedOraclePlatform } from '@/adapters/oracle/OraclePlatform';
 
 function withUnlistedDevice<T>(type: DeviceType, name: string, inspect: (device: Equipment) => T): T {
   return Logger.silenced(() => MACAddress.preservingCounter(() => EquipmentRegistry.isolated(() => {
@@ -15,7 +18,8 @@ function withUnlistedDevice<T>(type: DeviceType, name: string, inspect: (device:
 
 export function withFactoryTwin<T>(device: Equipment, inspect: (twin: Equipment) => T): T {
   return withUnlistedDevice(device.getType(), device.getName(), (twin) => {
-    if (getRegisteredOracleDatabase(device.getId())) initOracleFilesystem(twin as HostCapableDevice);
+    const oracle = loadedOraclePlatform();
+    if (oracle?.getRegisteredOracleDatabase(device.getId())) oracle.initOracleFilesystem(twin as HostCapableDevice);
     return inspect(twin);
   });
 }

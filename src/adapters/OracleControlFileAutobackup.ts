@@ -22,7 +22,7 @@ const AUTOBACKUP_DELAY_MS = 300_000;
 
 const STRUCTURE_CHANGES = [
   'oracle.storage.tablespace-created', 'oracle.storage.tablespace-dropped', 'oracle.storage.tablespace-renamed', 'oracle.storage.tablespace-status-changed',
-  'oracle.storage.datafile-added', 'oracle.storage.datafile-renamed', 'oracle.redo.online-log-changed', 'oracle.redo.standby-log-changed',
+  'oracle.storage.datafile-added', 'oracle.storage.datafile-dropped', 'oracle.storage.datafile-renamed', 'oracle.redo.online-log-changed', 'oracle.redo.standby-log-changed',
 ] as const;
 
 export class OracleControlFileAutobackup {

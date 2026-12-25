@@ -237,7 +237,7 @@ export class SmtpServerSession {
 
     const eightBitNegotiated = this.config.eightBitMimeEnabled ?? false;
     const bodyDeclared7Bit = this.envelopeBodyType === '7BIT' || (this.envelopeBodyType === undefined && !eightBitNegotiated);
-    if (bodyDeclared7Bit && hasNonAsciiBytes(unstuffed)) {
+    if (this.config.policy === undefined && bodyDeclared7Bit && hasNonAsciiBytes(unstuffed)) {
       this.resetTransaction();
       this.state = 'greeted';
       return replyEnhanced(554, ENHANCED.CONTENT_7BIT_VIOLATION, 'Transaction failed: message contains 8-bit data but 7BIT was declared.');

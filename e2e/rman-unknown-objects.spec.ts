@@ -29,7 +29,7 @@ async function modalText(page: Page): Promise<string> {
   return (await page.locator('[data-testid="terminal-modal"]').innerText()).trim();
 }
 
-test.describe('RMAN : objets inexistants et SET hors bloc (mesures sur RMAN 23.26)', () => {
+test.describe('RMAN : objets inexistants et SET hors bloc (mesures sur RMAN 19.3)', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/', { timeout: 60_000 });
     await waitForStore(page);
@@ -51,7 +51,7 @@ test.describe('RMAN : objets inexistants et SET hors bloc (mesures sur RMAN 23.2
     expect(release.slice(release.lastIndexOf('release channel nope;'))).toMatch(/found "identifier": expecting one of: ";"\nRMAN-01008: the bad identifier was: nope\nRMAN-01007: at line 1 column 17/);
     await typeCmd(page, "sql 'foo bar';");
     const sql = await modalText(page);
-    expect(sql.slice(sql.lastIndexOf("sql 'foo bar';"))).toMatch(/RMAN-11003: failure during parse\/execution of SQL statement: foo bar\nORA-00900: invalid SQL statement\nHelp: https:\/\/docs\.oracle\.com\/error-help\/db\/ora-00900\//);
+    expect(sql.slice(sql.lastIndexOf("sql 'foo bar';"))).toMatch(/RMAN-11003: failure during parse\/execution of SQL statement: foo bar\nORA-00900: invalid SQL statement/);
     await typeCmd(page, "catalog datafilecopy '/nonexistent/x.dbf';");
     const catalog = await modalText(page);
     expect(catalog.slice(catalog.lastIndexOf("catalog datafilecopy"))).toMatch(/RMAN-03009: failure of catalog command on default channel at[^\n]*\nORA-19625: error identifying file \/nonexistent\/x\.dbf\nORA-27037: unable to obtain file status/);

@@ -6,7 +6,7 @@ import { dbUniqueNameOf } from '../core/databaseRole';
 import { ok, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
-import { configurationLines, type ConfiguredScope } from '../core/configurationLines';
+import { configurationLines, TAPE, type ConfiguredScope } from '../core/configurationLines';
 import { RMAN_ERRORS, rmanMessage } from '../core/RmanMessages';
 
 export type ShowScope = 'ALL' | ConfiguredScope;
@@ -20,12 +20,13 @@ export class ShowCommand implements IRmanCommand<string[]> {
 
   constructor(private readonly scope: ShowScope = 'ALL') {}
 
-  execute(_args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
+  execute(args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
     const { ctx, userChannels } = cmdCtx;
 
     const header = `RMAN configuration parameters for database with db_unique_name ${dbUniqueNameOf(ctx)} are:`;
     if (this.scope === 'CHANNEL') {
-      const channelLines = configurationLines(cmdCtx).filter(entry => entry.scope === 'CHANNEL').map(entry => entry.text);
+      const device = args[0]?.toUpperCase().replace(/^SBT$/, TAPE);
+      const channelLines = configurationLines(cmdCtx).filter(entry => entry.scope === 'CHANNEL' && (device === undefined || entry.device === device)).map(entry => entry.text);
       const lines: string[] = [header, ...(channelLines.length === 0 && !(userChannels && userChannels.size > 0) ? [NO_PARAMETERS] : channelLines)];
       if (userChannels && userChannels.size > 0) {
         for (const [alias, h] of userChannels.entries()) {
@@ -36,7 +37,7 @@ export class ShowCommand implements IRmanCommand<string[]> {
       return ok(lines);
     }
 
-    const entries = configurationLines(cmdCtx, this.scope === 'DEVICE_TYPE');
+    const entries = configurationLines(cmdCtx);
     if (this.scope !== 'ALL') {
       const matching = entries.filter(entry => entry.scope === this.scope).map(entry => entry.text);
       return ok([header, ...(matching.length === 0 ? [NO_PARAMETERS] : matching), '']);

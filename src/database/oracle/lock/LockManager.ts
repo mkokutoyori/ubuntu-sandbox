@@ -67,6 +67,53 @@ export class LockManager {
     return this.rowLocks.get(this.rowKeyFor(schema, table, key));
   }
 
+  hasRowLocksOfOthers(sessionId: string, schema: string, table: string): boolean {
+    const prefix = this.rowKeyFor(schema, table, '');
+    for (const [key, holder] of this.rowLocks) if (holder !== sessionId && key.startsWith(prefix)) return true;
+    return false;
+  }
+
+  waitForRow(args: { sessionId: string; sid: number; holder: string; schema: string; table: string }): void {
+    const current = this.rowWait(args.sessionId);
+    if (current !== undefined && this.waits.get(args.sessionId) === args.holder) {
+      if (this.isDeadlockVictim(args.sessionId)) {
+        this.endRowWait(args.sessionId);
+        throw new DeadlockError([args.sessionId]);
+      }
+      return;
+    }
+    this.endRowWait(args.sessionId);
+    this.registerWait(args.sessionId, args.holder);
+    this.held.push({
+      sessionId: args.sessionId, sid: args.sid, type: 'TX', id1: 0, id2: 0, lmode: 0, request: 6,
+      schema: args.schema.toUpperCase(), table: args.table.toUpperCase(), txId: null, acquiredAt: current?.acquiredAt ?? hostNowMs(),
+    });
+  }
+
+  private isDeadlockVictim(sessionId: string): boolean {
+    const cycle = [sessionId];
+    for (let next = this.waits.get(sessionId); next !== undefined && next !== sessionId; next = this.waits.get(next)) {
+      if (cycle.includes(next)) return false;
+      cycle.push(next);
+    }
+    if (this.waits.get(cycle[cycle.length - 1]) !== sessionId) return false;
+    const since = (id: string): number => this.held.findIndex(lock => lock.sessionId === id && lock.request > 0);
+    return cycle.every(id => since(sessionId) <= since(id));
+  }
+
+  endRowWait(sessionId: string): void {
+    const waiting = this.rowWait(sessionId);
+    if (waiting === undefined) return;
+    this.held = this.held.filter(lock => lock !== waiting);
+    this.clearWait(sessionId);
+  }
+
+  rowWait(sessionId: string): HeldLock | undefined {
+    return this.held.find(lock => lock.sessionId === sessionId && lock.type === 'TX' && lock.request > 0);
+  }
+
+  holderAwaitedBy(sessionId: string): string | undefined { return this.waits.get(sessionId); }
+
   /** Acquire a row lock (re-entrant for the same session). */
   acquireRowLock(sessionId: string, schema: string, table: string, key: string): boolean {
     const k = this.rowKeyFor(schema, table, key);
@@ -189,7 +236,7 @@ export class LockManager {
     while (progress) {
       progress = false;
       for (const l of this.held) {
-        if (l.lmode !== 0 || l.request === 0) continue;
+        if (l.type === 'TX' || l.lmode !== 0 || l.request === 0) continue;
         const blocker = this.held.find(o =>
           o.type === l.type && o.id1 === l.id1 && o.sessionId !== l.sessionId
           && o.lmode > 0 && modesConflict(o.lmode, l.request));
@@ -229,8 +276,7 @@ export class LockManager {
   blockingSessionFor(sessionId: string): number | null {
     const holder = this.waits.get(sessionId);
     if (!holder) return null;
-    const lock = this.held.find(l => l.sessionId === holder && l.lmode > 0);
-    return lock ? lock.sid : null;
+    return Number.parseInt(holder, 10) || null;
   }
 
   getHeldLocks(): readonly HeldLock[] { return this.held; }
@@ -238,10 +284,10 @@ export class LockManager {
   getBlockers(): Array<{ holderSid: number; holderSession: string; waiterSid: number; waiterSession: string }> {
     const out: Array<{ holderSid: number; holderSession: string; waiterSid: number; waiterSession: string }> = [];
     for (const [waiter, holder] of this.waits) {
-      const wLock = this.held.find(l => l.sessionId === waiter);
-      const hLock = this.held.find(l => l.sessionId === holder && l.lmode > 0);
-      if (wLock && hLock) {
-        out.push({ holderSid: hLock.sid, holderSession: holder, waiterSid: wLock.sid, waiterSession: waiter });
+      const wLock = this.held.find(l => l.sessionId === waiter && l.request > 0);
+      const holderSid = Number.parseInt(holder, 10);
+      if (wLock && holderSid > 0) {
+        out.push({ holderSid, holderSession: holder, waiterSid: wLock.sid, waiterSession: waiter });
       }
     }
     return out;

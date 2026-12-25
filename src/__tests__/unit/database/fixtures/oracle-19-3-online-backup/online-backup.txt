@@ -1,0 +1,147 @@
+
+Tablespace created.
+
+alter tablespace zt end backup
+*
+ERROR at line 1:
+ORA-01142: cannot end online backup - none of the files are in backup
+
+
+
+Tablespace altered.
+
+alter tablespace zt begin backup
+*
+ERROR at line 1:
+ORA-01146: cannot start online backup - file 12 is already in backup
+ORA-01110: data file 12: '/opt/oracle/oradata/ORCL/zt1.dbf'
+
+
+
+F							     STATUS		T
+------------------------------------------------------------ ------------------ ----
+zt1.dbf 						     ACTIVE		set
+zt2.dbf 						     ACTIVE		set
+
+alter tablespace zt offline
+*
+ERROR at line 1:
+ORA-01150: cannot prevent writes - file 12 has online backup set
+ORA-01110: data file 12: '/opt/oracle/oradata/ORCL/zt1.dbf'
+
+
+alter tablespace zt read only
+*
+ERROR at line 1:
+ORA-01150: cannot prevent writes - file 12 has online backup set
+ORA-01110: data file 12: '/opt/oracle/oradata/ORCL/zt1.dbf'
+
+
+drop tablespace zt including contents and datafiles
+*
+ERROR at line 1:
+ORA-01150: cannot prevent writes - file 12 has online backup set
+ORA-01110: data file 12: '/opt/oracle/oradata/ORCL/zt1.dbf'
+
+
+ORA-01149: cannot shutdown - file 12 has online backup set
+ORA-01110: data file 12: '/opt/oracle/oradata/ORCL/zt1.dbf'
+
+Tablespace altered.
+
+
+F							     STATUS		T
+------------------------------------------------------------ ------------------ ----
+zt1.dbf 						     NOT ACTIVE 	set
+zt2.dbf 						     NOT ACTIVE 	set
+
+alter database end backup
+*
+ERROR at line 1:
+ORA-01142: cannot end online backup - none of the files are in backup
+
+
+
+Database altered.
+
+alter database begin backup
+*
+ERROR at line 1:
+ORA-01146: cannot start online backup - file 1 is already in backup
+ORA-01110: data file 1: '/opt/oracle/oradata/ORCL/system01.dbf'
+
+
+
+  COUNT(*)
+----------
+	 0
+
+
+Database altered.
+
+
+  COUNT(*)
+----------
+	 0
+
+
+Tablespace altered.
+
+alter database end backup
+*
+ERROR at line 1:
+ORA-01260: warning: END BACKUP succeeded but some files found not to be in backup mode
+
+
+
+Tablespace altered.
+
+alter tablespace zt begin backup
+*
+ERROR at line 1:
+ORA-01642: begin backup not needed for read-only tablespace 'ZT'
+
+
+alter tablespace zt end backup
+*
+ERROR at line 1:
+ORA-01642: begin backup not needed for read-only tablespace 'ZT'
+
+
+
+Tablespace altered.
+
+
+Tablespace altered.
+
+alter tablespace zt begin backup
+*
+ERROR at line 1:
+ORA-01128: cannot start online backup - file 12 is offline
+ORA-01110: data file 12: '/opt/oracle/oradata/ORCL/zt1.dbf'
+
+
+alter tablespace zt end backup
+*
+ERROR at line 1:
+ORA-01140: cannot end online backup - all files are offline or readonly
+
+
+
+Tablespace altered.
+
+alter tablespace temp begin backup
+*
+ERROR at line 1:
+ORA-03217: invalid option for alter of TEMPORARY TABLESPACE
+
+
+alter tablespace nope begin backup
+*
+ERROR at line 1:
+ORA-00959: tablespace 'NOPE' does not exist
+
+
+
+Tablespace dropped.
+

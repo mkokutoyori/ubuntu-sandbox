@@ -45,10 +45,10 @@ function replayFailures(output: string): number {
 async function replayThree(lab: Awaited<ReturnType<typeof ipsecLab>>): Promise<number> {
   const inbound = captureInbound(lab);
   await clock.advanceUntilSettled(lab.pc2.executeCommand('ping -c 2 192.168.1.10'));
-  const before = replayFailures(await lab.r1.executeCommand('show crypto ipsec sa'));
+  const before = replayFailures(await lab.r1.executeCommand('show crypto ipsec sa detail'));
   const port = lab.r1.getPort('GigabitEthernet0/1')!;
   for (let i = 0; i < 3; i++) port.receiveFrame(inbound[0]);
-  return replayFailures(await lab.r1.executeCommand('show crypto ipsec sa')) - before;
+  return replayFailures(await lab.r1.executeCommand('show crypto ipsec sa detail')) - before;
 }
 
 describe('crypto ipsec security-association replay', () => {

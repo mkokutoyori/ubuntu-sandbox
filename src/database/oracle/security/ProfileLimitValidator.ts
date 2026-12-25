@@ -1,13 +1,11 @@
+import { ALL_PROFILE_PARAMETERS } from './types';
 import { OracleError } from '../../engine/types/DatabaseError';
+import { ORACLE_ERRORS } from '../OracleConfig';
+import { oracleFailure } from '../OracleFailure';
 
-export const PROFILE_RESOURCE_NAMES: ReadonlySet<string> = new Set([
-  'COMPOSITE_LIMIT', 'SESSIONS_PER_USER', 'CPU_PER_SESSION', 'CPU_PER_CALL', 'LOGICAL_READS_PER_SESSION',
-  'LOGICAL_READS_PER_CALL', 'IDLE_TIME', 'CONNECT_TIME', 'PRIVATE_SGA', 'FAILED_LOGIN_ATTEMPTS',
-  'PASSWORD_LIFE_TIME', 'PASSWORD_REUSE_TIME', 'PASSWORD_REUSE_MAX', 'PASSWORD_VERIFY_FUNCTION',
-  'PASSWORD_LOCK_TIME', 'PASSWORD_GRACE_TIME', 'INACTIVE_ACCOUNT_TIME',
-]);
+export const PROFILE_RESOURCE_NAMES: ReadonlySet<string> = new Set(ALL_PROFILE_PARAMETERS);
 
-const DAY_RESOURCES: ReadonlySet<string> = new Set([
+export const DAY_RESOURCES: ReadonlySet<string> = new Set([
   'PASSWORD_LIFE_TIME', 'PASSWORD_REUSE_TIME', 'PASSWORD_LOCK_TIME', 'PASSWORD_GRACE_TIME',
 ]);
 
@@ -15,7 +13,7 @@ const ZERO_ALLOWED: ReadonlySet<string> = new Set(['PASSWORD_GRACE_TIME']);
 
 const INACTIVE_ACCOUNT_MINIMUM_DAYS = 15;
 
-function numericValue(raw: string): number {
+export function profileLimitNumber(raw: string): number {
   const parts = raw.split('/');
   if (parts.length === 2) {
     const denominator = Number(parts[1]);
@@ -29,10 +27,10 @@ export function validateProfileLimits(limits: ReadonlyMap<string, string>): void
     if (!PROFILE_RESOURCE_NAMES.has(name)) throw new OracleError(2376, 'invalid or redundant resource');
     if (value === 'DEFAULT' || value === 'UNLIMITED') continue;
     if (name === 'PASSWORD_VERIFY_FUNCTION') continue;
-    const number = numericValue(value);
-    if (!Number.isFinite(number)) throw new OracleError(2377, `invalid profile limit ${name}`);
+    const number = profileLimitNumber(value);
+    if (!Number.isFinite(number)) throw oracleFailure(ORACLE_ERRORS.ORA_02377, name);
     if (!DAY_RESOURCES.has(name) && !Number.isInteger(number)) throw new OracleError(2017, 'integer value required');
     const minimum = name === 'INACTIVE_ACCOUNT_TIME' ? INACTIVE_ACCOUNT_MINIMUM_DAYS : ZERO_ALLOWED.has(name) ? 0 : Number.MIN_VALUE;
-    if (number < minimum) throw new OracleError(2377, `invalid profile limit ${name}`);
+    if (number < minimum) throw oracleFailure(ORACLE_ERRORS.ORA_02377, name);
   }
 }

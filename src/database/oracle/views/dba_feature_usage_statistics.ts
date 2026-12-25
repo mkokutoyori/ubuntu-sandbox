@@ -18,7 +18,8 @@ import { hostNowDate } from '../time/OracleHostClock';
 interface FeatureProbe {
   name: string;
   used: (ctx: { instance: import('../OracleInstance').OracleInstance;
-                catalog: import('../OracleCatalog').OracleCatalog }) => number;
+                catalog: import('../OracleCatalog').OracleCatalog;
+                storage: import('../OracleStorage').OracleStorage }) => number;
 }
 
 const FEATURES: FeatureProbe[] = [
@@ -28,7 +29,7 @@ const FEATURES: FeatureProbe[] = [
   { name: 'Automatic Storage Management',   used: (c) => c.instance.asm.getAllDiskgroups().length > 0 ? 1 : 0 },
   { name: 'Data Redaction',                 used: (c) => c.instance.redaction.getPolicies().length > 0 ? 1 : 0 },
   { name: 'Database Vault',                 used: (c) => c.catalog.getDvRealms().length > 0 ? 1 : 0 },
-  { name: 'Encrypted Tablespaces',          used: () => 0 },
+  { name: 'Encrypted Tablespaces',          used: (c) => c.storage.getAllTablespaces().filter((ts) => ts.encryption !== undefined).length },
   { name: 'Fine Grained Auditing',          used: (c) => c.catalog.getFgaPolicies().length > 0 ? 1 : 0 },
   { name: 'Flashback Database',             used: (c) => c.instance.flashbackOn ? 1 : 0 },
   { name: 'Network ACLs',                   used: (c) => c.instance.networkAcls.getAssignments().length > 0 ? 1 : 0 },
@@ -38,7 +39,7 @@ const FEATURES: FeatureProbe[] = [
   { name: 'Recovery Manager (RMAN)',        used: (c) => c.instance.getRuntimeState().backups.length > 0 ? 1 : 0 },
   { name: 'SecureFile Encryption (user)',   used: () => 0 },
   { name: 'Server Parameter File',          used: () => 1 },
-  { name: 'Transparent Data Encryption',    used: (c) => c.catalog.getTdeMasterKeys().length > 0 ? 1 : 0 },
+  { name: 'Transparent Data Encryption',    used: (c) => c.storage.holdsEncryptedData() ? 1 : 0 },
 ];
 
 registerView({
@@ -62,7 +63,7 @@ registerView({
         col.str('DESCRIPTION', 256),
       ],
       FEATURES.map(f => {
-        const used = f.used({ instance: ctx.instance, catalog: ctx.catalog });
+        const used = f.used(ctx);
         return [
           1, f.name, 19, used, 1,
           used ? 'TRUE' : 'FALSE',

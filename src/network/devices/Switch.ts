@@ -27,6 +27,7 @@
  *   4. Egress: strip or add 802.1Q tag based on egress port mode
  */
 
+import { registerDeviceFamily } from './deviceFamilies';
 import { primaryShellKindFor } from '@/shell/shellKind';
 import { AdditionalRsaHostKey } from '../protocols/ssh/server/SshdRsaHostKey';
 import { millisecondsSinceUtcMidnight, simulationDate, simulationNowMs } from '@/network/core/SystemClock';
@@ -1119,6 +1120,13 @@ export abstract class Switch extends Equipment {
 
   override powerOn(): void {
     const alreadyRunning = this.getIsPoweredOn();
+    if (!alreadyRunning) {
+      this.retireShell();
+      this.shell = this.createShell();
+      this.attachLoggingBus(this.getBus());
+      this.shell.beginBoot?.(this);
+      this._ntpAgent?.restart();
+    }
     super.powerOn();
     if (alreadyRunning) return;
     // Reset volatile state (simulates DRAM loss)
@@ -1133,13 +1141,8 @@ export abstract class Switch extends Equipment {
       cfg.accessVlan = 1;
       cfg.trunkNativeVlan = 1;
       cfg.trunkAllowedVlans = VlanSet.all();
-      const port = this.getPort(portName);
-      if (port) port.setUp(true);
+      this.getPort(portName)?.setAdminShutdown(false);
     }
-    // Reset shell FSM to user mode
-    this.retireShell();
-    this.shell = this.createShell();
-    this.attachLoggingBus(this.getBus());
     this.startMACAgingProcess();
     // Reset volatile DAI runtime (keep config — it lives in NVRAM via running-config).
     this.arpErrDisabledPorts.clear();
@@ -1149,9 +1152,8 @@ export abstract class Switch extends Equipment {
     this.initArpInspection();
     this.initPortSecurity();
     // Restore startup config (NVRAM) if available
-    if (this.startupConfig) {
-      this.restoreFromStartupConfig();
-    }
+    if (this.shell.bootFromNvram) this.shell.bootFromNvram(this);
+    else this.restoreFromStartupConfig();
   }
 
   // ─── VLAN Database API ────────────────────────────────────────────
@@ -1285,7 +1287,11 @@ export abstract class Switch extends Equipment {
   inheritAggregateSwitchport(aggregate: string, member: string): void {
     const source = this.switchportConfigs.get(aggregate);
     const cible = this.switchportConfigs.get(member);
-    if (!source || !cible) return;
+    if (!cible) return;
+    if (!source) {
+      this.switchportConfigs.set(aggregate, { ...this.ensureAggregateSwitchportConfig(aggregate), ...cible, trunkAllowedVlans: cible.trunkAllowedVlans.clone() });
+      return;
+    }
     cible.trunkAllowedVlans = source.trunkAllowedVlans.clone();
     cible.trunkNativeVlan = source.trunkNativeVlan;
     cible.hybridPvid = source.hybridPvid;
@@ -2714,10 +2720,9 @@ export abstract class Switch extends Equipment {
       }
     } else if (!existing || existing.type === 'dynamic') {
       // MAC move detection: if MAC exists on a different port
-      if (existing && existing.type === 'dynamic' && existing.port !== portName) {
+      if (existing && existing.type === 'dynamic' && existing.port !== portName && !this.shareAggregate(existing.port, portName)) {
         this.macMoveCount++;
-        Logger.warn(this.id, 'switch:mac-move',
-          `${this.name}: MAC ${srcMAC} moved from ${existing.port} to ${portName} (VLAN ${ingressVlan})`);
+        Logger.warn(this.id, 'switch:mac-move', this.macMoveMessage(srcMAC, ingressVlan, existing.port, portName));
       }
       const isNew = !existing;
       this.macTable.set(macKey, {
@@ -2957,6 +2962,14 @@ export abstract class Switch extends Equipment {
   }
 
   // ─── Flood within VLAN ────────────────────────────────────────────
+
+  protected shareAggregate(_first: string, _second: string): boolean {
+    return false;
+  }
+
+  protected macMoveMessage(mac: string, vlan: number, from: string, to: string): string {
+    return `${this.name}: MAC ${mac} moved from ${from} to ${to} (VLAN ${vlan})`;
+  }
 
   protected aggregationEgressPort(
     portName: string, _frame: EthernetFrame, _ingressPort?: string,
@@ -4920,3 +4933,5 @@ export abstract class Switch extends Equipment {
     }
   }
 }
+
+registerDeviceFamily('Switch', Switch);

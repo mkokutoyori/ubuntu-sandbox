@@ -1,4 +1,5 @@
 import type { AccessProxyVip, AccessProxyDefinition, AccessProxyVirtualHost } from '../../../ztna/AccessProxyRegistry';
+import type { CrlSource, CrlVerification } from '../../../vpn/CrlPolicy';
 import type { OcspServerEntry, CertificateSettings } from '../../../vpn/OcspPolicy';
 import type { VdomResource, VdomResourceLimits } from '../../../vdom/VdomLimits';
 import type { ConsoleSettingsPatch } from '../../../mgmt/ConsoleSettings';
@@ -595,6 +596,7 @@ export interface FortiCommitDevice {
   applySyslogCollector(settings: SyslogCollectorSettings): string | void;
   applySyslogFilter(settings: SyslogFilterSettings): string | void;
   applyLogSettings(patch: LogSettingsPatch): void;
+  silenceLogEvents(subtypes: readonly string[]): void;
   applyPolicyCaptureSize(megabytes: number): void;
   applyLogRolling(policy: LogRollingPolicy): void;
   applyPasswordExpiry(policy: PasswordExpiryPolicy): void;
@@ -633,6 +635,9 @@ export interface FortiCommitDevice {
   setBanPersistency(persistency: string): void;
   applyOcspServer(entry: OcspServerEntry): void;
   removeOcspServer(name: string): void;
+  applyCrlSource(source: CrlSource): void;
+  removeCrlSource(name: string): void;
+  applyCrlVerification(verification: CrlVerification): void;
   applyCertificateSettings(settings: CertificateSettings): void;
   removePkiPeer(name: string): void;
   applyPkiPeerGroup(name: string, members: readonly string[]): void;

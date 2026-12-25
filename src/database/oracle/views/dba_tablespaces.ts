@@ -38,7 +38,7 @@ registerView({
         ts.allocationType, 'NO',
         ts.segmentSpaceManagement,
         'DISABLED',
-        ts.type === 'UNDO' ? 'NOGUARANTEE' : 'NOT APPLY',
+        ts.type !== 'UNDO' ? 'NOT APPLY' : ts.retentionGuarantee ? 'GUARANTEE' : 'NOGUARANTEE',
         ts.bigfile ? 'YES' : 'NO',
         'HOST', ts.encrypted ? 'YES' : 'NO', null,
         'DISABLED', null, null, null, null, 'SHARED',

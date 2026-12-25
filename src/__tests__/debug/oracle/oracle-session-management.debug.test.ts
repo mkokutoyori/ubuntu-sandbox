@@ -45,8 +45,6 @@ describe('debug — Oracle session management', () => {
       'SELECT * FROM v$session_blockers WHERE rownum < 30;',
       'SELECT * FROM v$session_connect_info WHERE rownum < 30;',
       'SELECT * FROM v$active_session_history ORDER BY sample_time DESC FETCH FIRST 30 ROWS ONLY;',
-      'SELECT * FROM v$session_metric WHERE rownum < 30;',
-      'SELECT * FROM v$session_metric_history WHERE rownum < 30;',
       'SELECT * FROM v$session_object_cache WHERE rownum < 30;',
       'SELECT * FROM v$session_cursor_cache WHERE rownum < 30;',
 

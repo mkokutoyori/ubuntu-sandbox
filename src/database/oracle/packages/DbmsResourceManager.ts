@@ -252,12 +252,35 @@ class SetConsumerGroupMappingPriorities implements IPackageRoutine {
   }
 }
 
+const PRIVILEGE_CHECK_LINES: Readonly<Record<string, number>> = {
+  CREATE_PENDING_AREA: 642, CLEAR_PENDING_AREA: 652, VALIDATE_PENDING_AREA: 662, SUBMIT_PENDING_AREA: 672,
+  CREATE_CONSUMER_GROUP: 154, DELETE_CONSUMER_GROUP: 219, CREATE_PLAN: 23, DELETE_PLAN: 119,
+  CREATE_PLAN_DIRECTIVE: 335, DELETE_PLAN_DIRECTIVE: 514, SET_CONSUMER_GROUP_MAPPING: 537, SET_CONSUMER_GROUP_MAPPING_PRI: 578,
+};
+
+function administersResourceManager({ session, services }: PackageCallContext): boolean {
+  const privileges = services.catalog?.getSecurityEngine()?.privileges;
+  return session.currentUser === 'SYS' || privileges === undefined
+    || privileges.hasSystemPrivilege(session.currentUser, 'ADMINISTER RESOURCE MANAGER', session.getEnabledRoles());
+}
+
+function reservedToAdministrators(routine: IPackageRoutine): IPackageRoutine {
+  const line = PRIVILEGE_CHECK_LINES[routine.fullName.slice(PACKAGE.length + 1)];
+  return {
+    fullName: routine.fullName, parameters: routine.parameters, returnType: routine.returnType,
+    invoke: (args, ctx) => {
+      if (!administersResourceManager(ctx)) throw packageFailure(ORACLE_ERRORS.ORA_56713, withinPackage('DBMS_RMIN', 6), withinPackage(PACKAGE, line));
+      return routine.invoke(args, ctx);
+    },
+  };
+}
+
 export class DbmsResourceManager {
   static register(): void {
     for (const routine of [
       new CreatePendingArea(), new ClearPendingArea(), new ValidatePendingArea(), new SubmitPendingArea(),
       new CreateConsumerGroup(), new DeleteConsumerGroup(), new CreatePlan(), new DeletePlan(),
       new CreatePlanDirective(), new DeletePlanDirective(), new SetConsumerGroupMapping(), new SetConsumerGroupMappingPriorities(),
-    ]) builtinPackageRegistry.register(routine);
+    ]) builtinPackageRegistry.register(reservedToAdministrators(routine));
   }
 }

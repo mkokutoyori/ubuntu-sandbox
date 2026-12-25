@@ -62,10 +62,10 @@ describe('LOB comparison keys', () => {
 
 describe('LOB definitions', () => {
   it.each([
-    ['create index z_li on z_l(c)', 25, 'ORA-02327: cannot create index on expression with data type LOB'],
-    ['create index z_li on z_l(id, c)', 29, 'ORA-02327: cannot create index on expression with data type LOB'],
-    ['create unique index z_lu on z_l(b)', 32, 'ORA-02327: cannot create index on expression with data type LOB'],
-    ['alter table z_l add constraint z_pk primary key (c)', 49, 'ORA-02329: Column of data type LOB cannot be unique or a primary key.'],
+    ['create index z_li on z_l(c)', 25, 'ORA-02327: cannot create index on expression with datatype LOB'],
+    ['create index z_li on z_l(id, c)', 29, 'ORA-02327: cannot create index on expression with datatype LOB'],
+    ['create unique index z_lu on z_l(b)', 32, 'ORA-02327: cannot create index on expression with datatype LOB'],
+    ['alter table z_l add constraint z_pk primary key (c)', 49, 'ORA-02329: column of datatype LOB cannot be unique or a primary key'],
     ['alter table z_l modify (b varchar2(10))', 24, 'ORA-22859: invalid modification of columns'],
     ['alter table z_l modify (c clob)', 24, 'ORA-22859: invalid modification of columns'],
     ['alter table z_l modify (id clob)', 24, 'ORA-22858: invalid alteration of datatype'],
@@ -76,8 +76,8 @@ describe('LOB definitions', () => {
     const inline = 'create table z_k (c clob primary key)';
     const table = 'create table z_k2 (id number, c clob, constraint z_u unique (c))';
     const out = await sql(inline + ';', table + ';');
-    expect(out).toContain(refusal(inline, 18, 'ORA-02329: Column of data type LOB cannot be unique or a primary key.'));
-    expect(out).toContain(refusal(table, 61, 'ORA-02329: Column of data type LOB cannot be unique or a primary key.'));
+    expect(out).toContain(refusal(inline, 18, 'ORA-02329: column of datatype LOB cannot be unique or a primary key'));
+    expect(out).toContain(refusal(table, 61, 'ORA-02329: column of datatype LOB cannot be unique or a primary key'));
   });
 });
 

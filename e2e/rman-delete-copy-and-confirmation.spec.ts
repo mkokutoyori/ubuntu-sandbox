@@ -31,7 +31,7 @@ async function modalText(page: Page): Promise<string> {
 
 const QUESTION = 'Do you really want to delete the above objects (enter YES or NO)?';
 
-test.describe('RMAN : DELETE demande confirmation, DELETE COPY, DELETE EXPIRED ARCHIVELOG et DELETE dans un bloc RUN (mesures sur RMAN 23.26)', () => {
+test.describe('RMAN : DELETE demande confirmation, DELETE COPY, DELETE EXPIRED ARCHIVELOG et DELETE dans un bloc RUN (mesures sur RMAN 19.3)', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/', { timeout: 60_000 });
     await waitForStore(page);
@@ -160,7 +160,7 @@ test.describe('RMAN : DELETE demande confirmation, DELETE COPY, DELETE EXPIRED A
     const reported = await modalText(page);
     const report = reported.slice(reported.lastIndexOf('report obsolete redundancy 1;'));
     expect(report).toContain('Report of obsolete backups and copies');
-    expect(report).toMatch(/Archive Log +\d+ +\d\d-[A-Z]{3}-\d\d +\S+\.arc/);
+    expect(report).toMatch(/Archive Log +\d+ +\d\d-[A-Z]{3}-\d\d +\S+\/1_\d+_\d+\.dbf/);
     expect(report).toMatch(/Backup Set +\d+ +\d\d-[A-Z]{3}-\d\d/);
     await typeCmd(page, 'delete noprompt obsolete redundancy 1;');
     const deleted = await modalText(page);

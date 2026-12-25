@@ -1,7 +1,8 @@
 import type {
   AndOrList, Assignment, CaseClause, Command, CommandList, DBExpr, FunctionDef, IfClause, Pipeline, Program, Redirection,
-  SimpleCommand, Word,
+  SimpleCommand, TimedAs, Word,
 } from '@/bash/parser/ASTNode';
+import { isPlainPipeline } from '@/bash/parser/ASTNode';
 import { parseScript, quotedSubstitutions } from '@/bash/parser/ParseScript';
 import { isShellReservedWord } from '@/bash/runtime/Builtins';
 import { variableBody } from '@/bash/runtime/Expansion';
@@ -9,8 +10,8 @@ import { variableBody } from '@/bash/runtime/Expansion';
 type Connector = ';' | '\n' | '&' | '&&' | '||' | '|';
 
 type PrintNode =
-  | { readonly kind: 'connection'; readonly first: PrintNode; readonly connector: Connector; readonly second: PrintNode | null; readonly invert: boolean; readonly timed?: Pipeline['timed'] }
-  | { readonly kind: 'command'; readonly command: Command; readonly invert: boolean; readonly timed?: Pipeline['timed'] };
+  | { readonly kind: 'connection'; readonly first: PrintNode; readonly connector: Connector; readonly second: PrintNode | null; readonly invert: boolean; readonly timed?: TimedAs }
+  | { readonly kind: 'command'; readonly command: Command; readonly invert: boolean; readonly timed?: TimedAs };
 
 const INDENTATION_AMOUNT = 4;
 
@@ -31,7 +32,7 @@ const EMPTY_COMMAND: Command = { type: 'SimpleCommand', assignments: [], words: 
 function pipelineNode(pipeline: Pipeline): PrintNode {
   const [head = EMPTY_COMMAND, ...tail] = pipeline.commands;
   const node = tail.reduce<PrintNode>((left, command) => connection(left, '|', commandNode(command)), commandNode(head));
-  return { ...node, invert: pipeline.negated === true, ...(pipeline.timed === undefined ? {} : { timed: pipeline.timed }) };
+  return isPlainPipeline(pipeline) ? node : { ...node, invert: pipeline.negated === true, timed: pipeline.timed };
 }
 
 function andOrNode(entry: AndOrList): PrintNode {

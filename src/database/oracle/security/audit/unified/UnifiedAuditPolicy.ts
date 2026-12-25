@@ -10,6 +10,8 @@ export interface UnifiedObjectAction {
 export interface UnifiedComponentAction {
   component: UnifiedActionComponent;
   action: string;
+  objectName?: string;
+  objectType?: string;
 }
 
 export type EvaluationScope = 'STATEMENT' | 'SESSION' | 'INSTANCE';
@@ -48,5 +50,5 @@ export interface UnifiedAuditEvent {
   objectType: string | null;
   component: UnifiedActionComponent;
   topLevel: boolean;
-  grantedRoles: readonly string[];
+  grantedRoles: () => readonly string[];
 }
