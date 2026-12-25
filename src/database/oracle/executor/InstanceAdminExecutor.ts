@@ -25,14 +25,15 @@ import type {
   AlterDatabaseStatement, CreateTablespaceStatement, DropTablespaceStatement,
   AlterTablespaceStatement, AlterTablespaceAction, CreateControlFileStatement, CreatePfileSpfileStatement,
   CreateDiskgroupStatement, DropDiskgroupStatement, AlterDiskgroupStatement,
+  AlterTablespaceAction as TablespaceAction, DatafileMove,
 } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
 import type { DatafileEntry, OracleStorage, TablespaceEncryption, TablespaceMeta } from '../OracleStorage';
 import type { OracleCatalog } from '../OracleCatalog';
 import type { OracleInstance } from '../OracleInstance';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
-import { errnoNumber, strerror } from '@/network/core/Errno';
-import { ORACLE_CONFIG, ORACLE_ERRORS, missingDatafilePath, missingFileOsLines, oracleError, oracleErrorCode, osAdditionalInformation, parameterFilePath } from '../OracleConfig';
+import { errnoNumber, strerror, type Errno } from '@/network/core/Errno';
+import { ORACLE_CONFIG, ORACLE_ERRORS, databaseFilePath, missingDatafilePath, missingFileOsLines, oracleError, oracleErrorCode, osAdditionalInformation, osErrorLines, parameterFilePath } from '../OracleConfig';
 import { instantMsOf } from '../functions/dateSupport';
 import { hostZoneOf } from '../time/OracleHostClock';
 import { DEFAULT_TABLESPACE_ALGORITHM, knownTdeAlgorithm } from '../security/TdeCipher';
@@ -68,6 +69,17 @@ import { decodeBrokerCommand } from '../dataguard/BrokerCommandCodec';
 
 export const BROKER_COMMAND_PARAMETER = '_dg_broker_command';
 
+const DEFAULT_DB_FILES = '200';
+const MANAGE_TABLESPACE_ACTIONS: ReadonlySet<TablespaceAction['kind']> = new Set([
+  'ONLINE', 'OFFLINE', 'READ_ONLY', 'READ_WRITE', 'BEGIN_BACKUP', 'END_BACKUP', 'RENAME_TO', 'RENAME_DATAFILE',
+  'LOGGING', 'NOLOGGING', 'FORCE_LOGGING', 'NO_FORCE_LOGGING', 'RETENTION',
+]);
+
+function fileCreationCause(errno: Errno, reachable: boolean): string[] {
+  if (errno === 'EEXIST') return [ORACLE_ERRORS.ORA_27038, osAdditionalInformation(1)];
+  return reachable ? [ORACLE_ERRORS.ORA_27040, ...osErrorLines(errno, 1)] : [ORACLE_ERRORS.ORA_27037, ...osErrorLines(errno, 4)];
+}
+
 const UNQUOTED_IN_ALERT: ReadonlySet<number> = new Set([INTEGER_PARAMETER, BOOLEAN_PARAMETER, BIG_INTEGER_PARAMETER]);
 const ALTER_SYSTEM_OPTIONS: ReadonlySet<string> = new Set([
   'SET', 'RESET', 'FLUSH', 'SWITCH', 'CHECKPOINT', 'KILL', 'DISCONNECT', 'ARCHIVE', 'ENABLE', 'DISABLE', 'SUSPEND', 'RESUME', 'QUIESCE', 'UNQUIESCE',
@@ -102,7 +114,9 @@ export class InstanceAdminExecutor {
   }
 
   executeRestorePoint(stmt: CreateRestorePointStatement | DropRestorePointStatement): ResultSet {
-    this.deps.privileges.requireSystemPrivilege(stmt.type === 'CreateRestorePointStatement' ? 'CREATE ANY RESTORE POINT' : 'DROP ANY RESTORE POINT');
+    const guaranteed = stmt.type === 'CreateRestorePointStatement' ? stmt.guarantee : this.instance.getRestorePoints().some(point => point.guarantee && point.name === stmt.name.toUpperCase());
+    if (guaranteed) this.deps.privileges.requireDatabaseAdministrator();
+    else this.deps.privileges.requireSystemPrivilege('SELECT ANY DICTIONARY', 'FLASHBACK ANY TABLE');
     const answer = stmt.type === 'CreateRestorePointStatement'
       ? this.instance.createRestorePoint(stmt.name, { guarantee: stmt.guarantee, preserve: stmt.preserve, asOf: stmt.asOf && { kind: stmt.asOf.kind, value: this.momentOf(stmt.asOf.kind, stmt.asOf.expr) } })
       : this.instance.dropRestorePoint(stmt.name);
@@ -139,7 +153,7 @@ export class InstanceAdminExecutor {
   }
 
   executeFlashbackDatabase(stmt: FlashbackStatement): ResultSet {
-    this.deps.privileges.requireSystemPrivilege('ALTER DATABASE');
+    this.deps.privileges.requireDatabaseAdministrator();
     const before = stmt.before === true;
     if (stmt.toKind === 'RESETLOGS') return this.completed(this.instance.flashbackDatabase({ kind: 'RESETLOGS' }), 'Flashback complete.');
     if (stmt.toKind === 'RESTORE_POINT') {
@@ -233,6 +247,8 @@ export class InstanceAdminExecutor {
   }
 
   executeAlterSystem(stmt: AlterSystemStatement): ResultSet {
+    if (stmt.action === 'UNKNOWN') throw oracleFailure(ORACLE_ERRORS.ORA_00921);
+    if (!ALTER_SYSTEM_OPTIONS.has(stmt.action.trim().split(/\s+/)[0].toUpperCase())) throw oracleFailure(ORACLE_ERRORS.ORA_02065);
     this.deps.privileges.requireSystemPrivilege('ALTER SYSTEM');
     if (stmt.action === 'SET' && stmt.parameter && stmt.value !== undefined) {
       const scope = stmt.scope as 'MEMORY' | 'SPFILE' | 'BOTH' | undefined;
@@ -328,8 +344,6 @@ export class InstanceAdminExecutor {
       this.instance.logAlertEvent(`ALTER SYSTEM RESET ${name.toLowerCase()} SCOPE=${stmt.scope ?? 'BOTH'}${instanceSid === undefined ? '' : ` SID='${instanceSid}'`};`);
       return emptyResult('System altered.');
     }
-    if (stmt.action === 'UNKNOWN') throw oracleFailure(ORACLE_ERRORS.ORA_00921);
-    if (!ALTER_SYSTEM_OPTIONS.has(stmt.action.trim().split(/\s+/)[0].toUpperCase())) throw oracleFailure(ORACLE_ERRORS.ORA_02065);
     return emptyResult('System altered.');
   }
 
@@ -343,6 +357,10 @@ export class InstanceAdminExecutor {
   }
 
   executeAlterDatabase(stmt: AlterDatabaseStatement): ResultSet {
+    if (!ALTER_DATABASE_OPTIONS.has(stmt.action.trim().split(/\s+/)[0].toUpperCase())) throw oracleFailure(ORACLE_ERRORS.ORA_02231);
+    this.deps.privileges.requireSystemPrivilege('ALTER DATABASE');
+    if (stmt.datafileMove !== undefined) return this.moveDatafile(stmt.datafileMove);
+    if (stmt.fileRenames !== undefined) return this.renameDatabaseFiles(stmt.fileRenames);
     if (stmt.action === 'ARCHIVELOG') {
       return this.completed(this.instance.setArchiveLogMode(true), 'Database altered.');
     }
@@ -434,14 +452,6 @@ export class InstanceAdminExecutor {
       this.instance.requestDatabaseTimeZone(spec);
       return emptyResult('Database altered.');
     }
-    // RENAME FILE 'old' [, 'old2'] TO 'new' [, 'new2']
-    // MOVE DATAFILE 'old' TO 'new' [KEEP|REUSE]
-    const renameMatch = /^\s*(RENAME\s+FILE|MOVE\s+DATAFILE)\s+(.+)$/i.exec(stmt.action);
-    if (renameMatch) {
-      if (/^MOVE/i.test(renameMatch[1])) this.applyDatafileMove(renameMatch[2]);
-      else this.applyDatafileRename(renameMatch[2]);
-      return emptyResult('Database altered.');
-    }
     const datafileState = /^\s*DATAFILE\s+((?:\d+|'[^']+')(?:\s*,\s*(?:\d+|'[^']+'))*)\s+(ONLINE|OFFLINE)(\s+FOR\s+DROP)?\s*$/i.exec(stmt.action);
     if (datafileState) {
       for (const designator of datafileState[1].match(/'[^']+'|\d+/g) ?? []) this.applyDatafileState(designator, datafileState[2].toUpperCase() === 'ONLINE', datafileState[3] !== undefined);
@@ -461,7 +471,6 @@ export class InstanceAdminExecutor {
       this.applyDatafileAutoextend(autoMatch[1], autoMatch[2].toUpperCase() === 'ON', next, maxSize);
       return emptyResult('Database altered.');
     }
-    if (!ALTER_DATABASE_OPTIONS.has(stmt.action.trim().split(/\s+/)[0].toUpperCase())) throw oracleFailure(ORACLE_ERRORS.ORA_02231);
     return emptyResult('Database altered.');
   }
 
@@ -481,6 +490,9 @@ export class InstanceAdminExecutor {
     const state = designator.startsWith("'")
       ? this.storage.datafileStateByPath(designator.slice(1, -1))
       : this.storage.datafileState(Number(designator));
+    const fileNo = Number(designator);
+    const highest = Number(this.instance.getParameter('db_files') ?? DEFAULT_DB_FILES);
+    if (state === null && Number.isInteger(fileNo) && (fileNo < 1 || fileNo > highest)) throw oracleFailure(ORACLE_ERRORS.ORA_00295, String(fileNo), '1', String(highest));
     if (state === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01516), oracleError(ORACLE_ERRORS.ORA_01516, designator.replace(/'/g, '')).replace(/^ORA-\d+: /, ''));
     if (online) {
       if (this.instance.state === 'OPEN') this.requireDatafileUsable(state.fileNo, state.path);
@@ -529,28 +541,35 @@ export class InstanceAdminExecutor {
     });
   }
 
-  /**
-   * Parse the comma-separated FROM/TO lists in
-   *   ALTER DATABASE RENAME FILE 'a','b' TO 'c','d'
-   * and apply each rename through the storage layer, emitting one
-   * `oracle.storage.datafile-renamed` event per actual rename.
-   */
-  private applyDatafileRename(tail: string): void {
-    for (const [oldPath, newPath] of this.renamePairs(tail)) this.renameInControlFile(oldPath, newPath, ORACLE_ERRORS.ORA_01511);
+  private renameDatabaseFiles(renames: ReadonlyArray<readonly [string, string]>): ResultSet {
+    for (const [oldPath, newPath] of renames) this.renameInControlFile(oldPath, newPath, ORACLE_ERRORS.ORA_01511);
+    return emptyResult('Database altered.');
   }
 
-  private applyDatafileMove(tail: string): void {
-    for (const [oldPath, newPath] of this.renamePairs(tail)) {
-      this.publishRename(oldPath, newPath, /\bKEEP\s*$/i.test(tail) ? 'COPY' : 'MOVE');
+  private moveDatafile(move: DatafileMove): ResultSet {
+    const file = typeof move.file === 'number' ? this.storage.datafileState(move.file) : this.storage.datafileStateByPath(databaseFilePath(move.file));
+    if (file === null) throw oracleFailure(ORACLE_ERRORS.ORA_01516, typeof move.file === 'number' ? String(move.file) : move.file || '0');
+    if (this.storage.datafileIsOffline(file.fileNo)) throw datafileFailure(ORACLE_ERRORS.ORA_01135, file);
+    if (this.instance.datafileIsMissing(file.path)) throw datafileFailure(ORACLE_ERRORS.ORA_01157, file);
+    if (move.target === '') throw oracleFailure(ORACLE_ERRORS.ORA_07202);
+    const managed = move.target === undefined;
+    const target = move.target === undefined ? this.instance.managedDatafilePath(file.tablespace.name) : databaseFilePath(move.target);
+    const announced = managed ? this.instance.managedDatafilePath(file.tablespace.name, '%u') : target;
+    if (this.storage.datafileStateByPath(target) !== null) throw oracleFailure(ORACLE_ERRORS.ORA_01524, target);
+    this.instance.logAlertEvent(`Moving datafile ${file.path} (${file.fileNo}) to ${announced}`);
+    let refusal: { errno: Errno; reachable: boolean } | null = null as { errno: Errno; reachable: boolean } | null;
+    this.bus.publish({
+      topic: 'oracle.storage.datafile-copy-requested',
+      payload: { deviceId: this.deviceId, sid: this.sid, fromPath: file.path, toPath: target, sizeBytes: parseSize(file.entry.size), reuse: move.reuse, managed, refuse: (errno: Errno, reachable: boolean) => { refusal = { errno, reachable }; } },
+    });
+    if (refusal !== null) {
+      this.instance.logAlertEvent(`Cleaning up online move operation for data file #${file.fileNo} ("${target}").`);
+      this.instance.logAlertEvent(`Clean up of move operation for fno ${file.fileNo} completed`);
+      throw oracleFailure([oracleError(ORACLE_ERRORS.ORA_01119, target), ...fileCreationCause(refusal.errno, refusal.reachable)].join('\n'));
     }
-  }
-
-  private renamePairs(tail: string): [string, string][] {
-    const [lhs, rhs] = tail.split(/\bTO\b/i);
-    const pathsOf = (text: string | undefined): string[] => [...(text ?? '').matchAll(/'([^']*)'|\b(\d+)\b/g)]
-      .map((found) => found[1] ?? this.storage.datafileState(Number(found[2]))?.path ?? found[2]);
-    const targets = pathsOf(rhs);
-    return pathsOf(lhs).map((oldPath, index): [string, string] => [oldPath, targets[index] ?? oldPath]).filter(([oldPath, newPath]) => newPath !== '' && newPath !== oldPath);
+    this.publishRename(file.path, target, move.keep ? 'COPY' : 'MOVE');
+    this.instance.logAlertEvent(`Move operation committed for file ${target}`);
+    return emptyResult('Database altered.');
   }
 
   private renameInControlFile(oldPath: string, newPath: string, headline: string): void {
@@ -560,8 +579,19 @@ export class InstanceAdminExecutor {
       const owner = oracleError(ORACLE_ERRORS.ORA_01110, file.fileNo, file.path);
       if (this.instance.state === 'OPEN' && !this.storage.datafileIsOffline(file.fileNo)) refuse(oracleError(ORACLE_ERRORS.ORA_01121, file.fileNo), owner);
       if (this.instance.hostFileIsMissing(newPath)) refuse(oracleError(ORACLE_ERRORS.ORA_01141, file.fileNo, newPath), owner, ORACLE_ERRORS.ORA_27037, ...missingFileOsLines(7));
+      this.publishRename(oldPath, newPath, 'CONTROL_FILE_ONLY');
+      return;
     }
-    this.publishRename(oldPath, newPath, 'CONTROL_FILE_ONLY');
+    const temporary = this.storage.listTempfiles().find(candidate => candidate.path === oldPath);
+    if (temporary !== undefined) {
+      const fileNo = Number(this.instance.getParameter('db_files') ?? DEFAULT_DB_FILES) + temporary.fileNo;
+      if (this.instance.state === 'OPEN') refuse(oracleError(ORACLE_ERRORS.ORA_01121, fileNo), oracleError(ORACLE_ERRORS.ORA_01110, fileNo, oldPath));
+      this.publishRename(oldPath, newPath, 'CONTROL_FILE_ONLY');
+      return;
+    }
+    if (!this.instance.getRedoLogGroups().some(group => group.members.includes(oldPath))) refuse(oracleError(headline === ORACLE_ERRORS.ORA_01525 ? ORACLE_ERRORS.ORA_01522 : ORACLE_ERRORS.ORA_01516, oldPath));
+    if (this.instance.hostFileIsMissing(newPath)) refuse(oracleError(ORACLE_ERRORS.ORA_01512, oldPath, newPath), ORACLE_ERRORS.ORA_27037, ...missingFileOsLines(7));
+    this.instance.renameRedoMember(oldPath, newPath);
   }
 
   private publishRename(oldPath: string, newPath: string, onDisk: 'CONTROL_FILE_ONLY' | 'MOVE' | 'COPY'): void {
@@ -648,6 +678,7 @@ export class InstanceAdminExecutor {
   }
 
   executeDropTablespace(stmt: DropTablespaceStatement): ResultSet {
+    this.deps.privileges.requireSystemPrivilege('DROP TABLESPACE');
     const ts = this.storage.getTablespace(stmt.name);
     if (!ts) throw new OracleError(959, `tablespace '${stmt.name.toUpperCase()}' does not exist`);
     if (ts.name === 'SYSTEM') throw oracleFailure(ORACLE_ERRORS.ORA_01550);
@@ -678,6 +709,9 @@ export class InstanceAdminExecutor {
   }
 
   executeAlterTablespace(stmt: AlterTablespaceStatement): ResultSet {
+    const { action } = stmt;
+    const manageable = MANAGE_TABLESPACE_ACTIONS.has(action.kind) && !(action.kind === 'OFFLINE' && action.mode === 'IMMEDIATE');
+    this.deps.privileges.requireSystemPrivilege('ALTER TABLESPACE', ...(manageable ? ['MANAGE TABLESPACE'] : []));
     const ts = this.storage.getTablespace(stmt.name);
     if (!ts) throw new OracleError(959, `tablespace '${stmt.name.toUpperCase()}' does not exist`);
     this.applyAlterTablespaceAction(ts.name, stmt.action);
@@ -748,6 +782,10 @@ export class InstanceAdminExecutor {
       }
       case 'LOGGING':         ts.logging = true; return;
       case 'NOLOGGING':       ts.logging = false; return;
+      case 'RETENTION':
+        if (ts.type !== 'UNDO') throw oracleFailure(ORACLE_ERRORS.ORA_30044);
+        ts.retentionGuarantee = action.guarantee;
+        return;
       case 'FORCE_LOGGING':   ts.forceLogging = true; return;
       case 'NO_FORCE_LOGGING':ts.forceLogging = false; return;
       case 'FLASHBACK_ON':    ts.flashbackOn = true; return;
@@ -761,7 +799,7 @@ export class InstanceAdminExecutor {
         return;
       }
       case 'BEGIN_BACKUP': case 'END_BACKUP':
-      case 'SHRINK_SPACE': case 'COALESCE':
+      case 'SHRINK_SPACE': case 'COALESCE': case 'DEFAULT_ATTRIBUTES':
         return;
       case 'ENCRYPTION': {
         const algorithm = this.encryptionAlgorithm(action.algorithm);
@@ -843,6 +881,7 @@ export class InstanceAdminExecutor {
   }
 
   executeCreatePfileSpfile(stmt: CreatePfileSpfileStatement): ResultSet {
+    this.deps.privileges.requireInstanceOperator();
     const spfilePath = this.instance.serverParameterFilePath();
     const outputPath = stmt.outputPath ?? parameterFilePath(stmt.target === 'SPFILE' ? 'spfile' : 'init', this.sid);
     const ownSpfile = stmt.target === 'SPFILE' && outputPath === spfilePath;

@@ -2113,6 +2113,11 @@ export class OracleDatabase implements SqlCommandHost {
       if (this.storage.getSynonym(stmt.isPublic ? 'PUBLIC' : schema, stmt.name) === undefined) throw missingRelation();
       return emptyResult('Synonym altered.');
     }
+    if (stmt.objectKind === 'TYPE') {
+      const { types } = this.instance;
+      if (![...types.getObjectTypes(), ...types.getCollectionTypes()].some(type => type.owner === schema && type.typeName === stmt.name)) throw oracleFailure(ORACLE_ERRORS.ORA_04043, stmt.name);
+      return emptyResult(stmt.part === 'BODY' ? 'Type body altered.' : 'Type altered.');
+    }
     const key = `${schema}.${stmt.name}`;
     const unit = this.storedUnits.get(key);
     const wanted = stmt.objectKind;
@@ -2865,7 +2870,7 @@ export class OracleDatabase implements SqlCommandHost {
     if (!match) return emptyResult('ORA-00900: invalid SQL statement');
     const owner = (match[1] ?? executor.getContext().currentSchema).toUpperCase();
     const name = match[2].toUpperCase();
-    executor.requireCreatePrivilege(owner, 'CREATE TYPE', 'DROP ANY TYPE');
+    executor.requireObjectChange(owner, name, 'DROP ANY TYPE');
     if (!this.instance.types.getObjectTypes().some(t => t.owner === owner && t.typeName === name && !t.predefined)) {
       throw oracleFailure(ORACLE_ERRORS.ORA_04043, name);
     }
@@ -3388,6 +3393,7 @@ export class OracleDatabase implements SqlCommandHost {
     const ctxSchema = _executor.getContext().currentSchema ?? 'SYS';
     const schema = (match[1] ?? ctxSchema).toUpperCase();
     const name = match[2].toUpperCase();
+    _executor.requireObjectChange(schema, name, 'DROP ANY PROCEDURE');
 
     if (type === 'PACKAGE BODY') {
       const bodyKey = `${schema}.${name}.__BODY__`;
@@ -3611,6 +3617,7 @@ export class OracleDatabase implements SqlCommandHost {
     const ctxSchema = _executor.getContext().currentSchema || 'SYS';
     const schema = (match[1] ?? ctxSchema).toUpperCase();
     const name = match[2].toUpperCase();
+    _executor.requireObjectChange(schema, name, 'DROP ANY PROCEDURE');
 
     const specKey = `${schema}.${name}`;
     const bodyKey = `${schema}.${name}.__BODY__`;

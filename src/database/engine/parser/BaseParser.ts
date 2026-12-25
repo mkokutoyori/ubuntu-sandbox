@@ -2894,9 +2894,8 @@ export abstract class BaseParser {
     }
     if (this.matchKeyword('TABLESPACE')) {
       const name = this.expectIdentifier();
-      // Optional USER user_name clause.
-      this.consumeRestOfStatement();
-      return { type: 'PurgeStatement', position: pos, target: 'TABLESPACE', name };
+      const schema = this.matchWord('USER') ? this.expectIdentifier() : undefined;
+      return { type: 'PurgeStatement', position: pos, target: 'TABLESPACE', schema, name };
     }
     if (this.matchKeyword('USER_RECYCLEBIN')) {
       return { type: 'PurgeStatement', position: pos, target: 'USER' };

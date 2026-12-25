@@ -7122,7 +7122,7 @@ Measured in battery q122 (19.9): `xmlelement`, `xmlagg`, `extractvalue(xmltype(.
 - [oracle-json-serialize-scalars] JSON_SERIALIZE: a numeric argument is ORA-00932 on 19c (sim returns NULL) and the ERROR ON ERROR caret sits under the clause on 19c (sim: column 1). Measured q138.
 - [oracle-dump-expression-types] DUMP(SYSDATE|CURRENT_DATE|DATE literal) is Typ=13 Len=8 and DUMP(SYSTIMESTAMP) Typ=188 Len=20 on 19c; the simulator prints the column forms (Typ=12/96). LNNVL in a select list prints an empty value on 19c, FALSE here. Measured q141.
 
-- [oracle-alter-tablespace-options] ALTER TABLESPACE forms measured on 19c that the simulator refuses with ORA-02142 where the real server answers its own error: DEFAULT STORAGE and MINIMUM EXTENT (ORA-25143 on a locally managed tablespace), RETENTION GUARANTEE (ORA-30044 outside undo), FLASHBACK ON (ORA-01126 while open), DATAFILE OFFLINE (ORA-01145 without archivelog), TABLESPACE GROUP (ORA-10915), SHRINK SPACE KEEP (ORA-12916). DEFAULT COMPRESS is accepted by 19c and stored nowhere here. Measured q154.
+- [oracle-alter-tablespace-options] ALTER TABLESPACE forms measured on 19c that the simulator refuses with ORA-02142 where the real server answers its own error: DEFAULT STORAGE and MINIMUM EXTENT (ORA-25143 on a locally managed tablespace), FLASHBACK ON (ORA-01126 while open), DATAFILE OFFLINE (ORA-01145 without archivelog), TABLESPACE GROUP (ORA-10915), SHRINK SPACE KEEP (ORA-12916). DEFAULT COMPRESS is accepted by 19c and stored nowhere here. Measured q154.
 - [oracle-undo-free-space] DBA_FREE_SPACE of a 5M undo tablespace is 2883584 on 19c (undo segments hold space), 4194304 here. Measured q151.
 
 - [oracle-object-types-runtime] Constructors in a SQL select list now work (`nt(1,2,3)` prints `NT(1, 2, 3)`, ORA-02315, ORA-01722, q275). Still missing: the object value header `OT(1,'X')(A, B)`, object columns (`create table t (o ot)`, header `O(A, B)`), attribute access `t.o.a` and `ot(1,'x').a` (ORA-00923/ORA-00904), `table(t.n)` on a column, UPDATE of an object column, and constructors in PL/SQL. Collection types of a scalar now work in PL/SQL and in TABLE(). Measured q160.
@@ -7828,5 +7828,7 @@ chantier de sous-systeme, comme indique.
   `PLAN_HASH_VALUE` remplis. `DBA_UNDO_EXTENTS` montre les deux extensions d'une base neuve et ne grossit pas avec les transactions ; `DBA_SEGMENTS` ne liste
   pas les segments `TYPE2 UNDO` ; `V$LOCK` n'a pas le verrou `AE` (mode 4) que chaque session de 19.3 tient. Il faut un vrai stockage de l'annulation.
 - **`DBMS_SPACE.SPACE_USAGE`** ne rend rien ; les segments d'index gardent la taille de pointe de la table apres `TRUNCATE` ou `MOVE`.
+- **`CREATE DATABASE` / `DROP DATABASE`** : 19.3 rend ORA-01501 + ORA-01100 et ORA-01586 sur une base ouverte ; ici ORA-00900. `DROP DATABASE` demande un effacement reel des
+  fichiers en `MOUNT EXCLUSIVE RESTRICT`. `ALTER TABLESPACE … RETENTION GUARANTEE` est range et affiche, pas applique : il n'y a pas de stockage de l'annulation a reserver.
 - **`NULL - SYSDATE`** est accepte ; 19.3 rend ORA-00932 (expected CHAR got DATE).
-- **`SELECT … AS OF`** dans les secondes qui suivent un CTAS rend ORA-01466 ; **`ALTER DATABASE MOVE DATAFILE`** vers `/tmp` laisse ORA-01157.
+- **`SELECT … AS OF`** dans les secondes qui suivent un CTAS rend ORA-01466.

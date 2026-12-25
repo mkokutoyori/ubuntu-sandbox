@@ -22,8 +22,10 @@ import type { OracleCatalog } from '../OracleCatalog';
 /** SYSOPER (PUBLIC schema) may only use instance-management privileges. */
 const SYSOPER_ALLOWED_PRIVILEGES: ReadonlySet<string> = new Set([
   'ALTER SYSTEM', 'ALTER DATABASE', 'CREATE SESSION',
-  'RESTRICTED SESSION', 'ALTER TABLESPACE',
+  'RESTRICTED SESSION',
 ]);
+
+export const ADMINISTRATIVE_USERS: ReadonlySet<string> = new Set(['SYS', 'PUBLIC', 'SYSBACKUP', 'SYSDG']);
 
 const OBJECT_PRIVILEGE_KINDS = [
   'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'REFERENCES', 'ALTER', 'INDEX',
@@ -132,6 +134,30 @@ export class PrivilegeEnforcer {
   requireAdministrativeConnection(): void {
     if (this.currentUser === 'SYS' || this.currentUser === 'PUBLIC') return;
     throw oracleFailure(ORACLE_ERRORS.ORA_01031);
+  }
+
+  requireInstanceOperator(): void {
+    if (!ADMINISTRATIVE_USERS.has(this.currentUser)) throw oracleFailure(ORACLE_ERRORS.ORA_01031);
+  }
+
+  requireDatabaseAdministrator(): void {
+    if (this.currentUser === 'PUBLIC' || !ADMINISTRATIVE_USERS.has(this.currentUser)) throw oracleFailure(ORACLE_ERRORS.ORA_01031);
+  }
+
+  seesObject(schema: string, name: string): boolean {
+    const engine = this.catalog.getSecurityEngine();
+    if (!engine) return true;
+    const enabled = this.enabledRoles;
+    return [...OBJECT_PRIVILEGE_KINDS, 'EXECUTE'].some(kind => engine.privileges.hasObjectPrivilege(this.currentUser, kind, schema.toUpperCase(), name.toUpperCase(), enabled));
+  }
+
+  mayChangeObject(schema: string, name: string, anyPrivilege: string, objectPrivilege?: string): boolean {
+    if (schema.toUpperCase() === this.currentUser) return true;
+    if (this.currentUser === 'SYS') { this.noteAdministrativeUse(anyPrivilege); return true; }
+    if (this.holdsAnyPrivilege(schema, anyPrivilege)) return true;
+    const engine = this.catalog.getSecurityEngine();
+    return objectPrivilege !== undefined && engine !== undefined && engine !== null
+      && engine.privileges.hasObjectPrivilege(this.currentUser, objectPrivilege, schema.toUpperCase(), name.toUpperCase(), this.enabledRoles);
   }
 
   /** Throws ORA-01031 if the current user lacks every one of the listed system privileges. */
@@ -410,6 +436,7 @@ export class PrivilegeEnforcer {
       return;
     }
     if (engine.privileges.isDba(user, this.enabledRoles)) return;
-    throw new OracleError(1031, 'insufficient privileges');
+    if (this.seesObject(schema, objectName)) throw oracleFailure(ORACLE_ERRORS.ORA_01031);
+    throw missingRelation();
   }
 }

@@ -70,6 +70,7 @@ interface FsEquipment {
   deleteFileFromEditor?: (path: string) => boolean;
   createFileAsOracle?: (path: string, content: string, options: { declaredSizeBytes?: number; mode?: number; exclusive?: boolean }) => 'written' | 'refused' | Errno;
   makeDirectoryAsOracle?: (path: string) => boolean;
+  directoryIsSearchableAsOracle?: (path: string) => boolean;
 }
 
 export function databaseFilesOf(db: OracleDatabase): string[] {
@@ -120,9 +121,7 @@ function writeAsOracle(
     dev.writeFileFromEditor(path, content);
     return true;
   }
-  return path.startsWith('/u01')
-    ? dev.installSystemFile(path, content, ORACLE_OS_UID, ORACLE_OS_GID, mode, placed)
-    : dev.installSystemFile(path, content, 0, 0, mode, placed);
+  return dev.installSystemFile(path, content, ORACLE_OS_UID, ORACLE_OS_GID, mode, placed);
 }
 
 const BROKER_CONFIGURATION_FILE_BYTES = 8192;
@@ -428,15 +427,23 @@ export class OracleFilesystemSync {
         this.refreshControlFiles(e.payload.deviceId);
       }),
 
+      this.bus.subscribe('oracle.storage.datafile-copy-requested', (e) => {
+        const { deviceId, fromPath, toPath, sizeBytes, reuse, managed, refuse } = e.payload;
+        const dev = this.dev(deviceId);
+        if (!dev?.createFileAsOracle) return;
+        const body = this.readAsOracle(dev, fromPath);
+        if (body === null) { refuse('EACCES', true); return; }
+        if (managed) dev.makeDirectoryAsOracle?.(toPath.slice(0, toPath.lastIndexOf('/')));
+        const outcome = dev.createFileAsOracle(toPath, body, { declaredSizeBytes: datafileBytesOnDisk(String(sizeBytes)), mode: ORACLE_CREATED_FILE_MODE, exclusive: !reuse });
+        if (outcome === 'written') dev.setOverwrittenFileRanges?.(toPath, dev.overwrittenFileRanges?.(fromPath) ?? []);
+        else refuse(outcome === 'refused' ? 'EACCES' : outcome, dev.directoryIsSearchableAsOracle?.(toPath) ?? true);
+      }),
+
       this.bus.subscribe('oracle.storage.datafile-renamed', (e) => {
         const dev = this.dev(e.payload.deviceId);
         if (!dev) return;
         const { deviceId, oldPath, newPath, onDisk } = e.payload;
         this.markDatafileMaterialized(deviceId, newPath);
-        const body = onDisk === 'CONTROL_FILE_ONLY' ? null : this.readAsOracle(dev, oldPath);
-        if (body !== null && writeAsOracle(dev, newPath, body, ORACLE_CREATED_FILE_MODE)) {
-          dev.setOverwrittenFileRanges?.(newPath, dev.overwrittenFileRanges?.(oldPath) ?? []);
-        }
         if (onDisk === 'MOVE') dev.deleteFileFromEditor?.(oldPath);
         this.refreshControlFiles(deviceId);
       }),

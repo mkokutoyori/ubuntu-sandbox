@@ -29,9 +29,16 @@ function tableOf(args: string[], ctx: PackageCallContext): { owner: string; tabl
   return { owner, table, exists: ctx.services.storage?.getTableMeta(owner, table) != null };
 }
 
+function mayAnalyze(owner: string, ctx: PackageCallContext): boolean {
+  const user = ctx.session.currentUser;
+  if (user === 'SYS' || user === owner) return true;
+  const engine = ctx.services.catalog?.getSecurityEngine();
+  return !engine || engine.privileges.anyPrivilegeCovers(user, 'ANALYZE ANY', owner, ctx.session.getEnabledRoles());
+}
+
 function requireTable(args: string[], ctx: PackageCallContext, stack: string[]): { owner: string; table: string } {
   const found = tableOf(args, ctx);
-  if (!found.exists) throw packageFailure(oracleError(ORACLE_ERRORS.ORA_20000_TABLE_MISSING, found.owner, found.table), ...stack);
+  if (!found.exists || !mayAnalyze(found.owner, ctx)) throw packageFailure(oracleError(ORACLE_ERRORS.ORA_20000_TABLE_MISSING, found.owner, found.table), ...stack);
   return found;
 }
 
@@ -84,6 +91,7 @@ class GatherTableStats implements IPackageRoutine {
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const m = stats(ctx); if (!m) return null;
     const { owner, table, exists } = tableOf(args, ctx);
+    if (!mayAnalyze(owner, ctx)) throw packageFailure(oracleError(ORACLE_ERRORS.ORA_20000_ANALYZE, owner, table), inDbmsStats(40751), inDbmsStats(40024), inDbmsStats(40183), inDbmsStats(40732));
     if (!exists) throw packageFailure(oracleError(ORACLE_ERRORS.ORA_20000_ANALYZE, owner, table), inDbmsStats(40753), inDbmsStats(40026), inDbmsStats(40185), inDbmsStats(40734));
     if ((args[14] ?? '').toUpperCase() !== 'TRUE') requireUnlocked(m, owner, table, [inDbmsStats(40753), inDbmsStats(40037), inDbmsStats(9393), inDbmsStats(10317), inDbmsStats(39326), inDbmsStats(40185), inDbmsStats(40734)]);
     m.gatherTableStats(args[0] ?? '', args[1] ?? '', 1.0, args[5]);
@@ -95,6 +103,9 @@ class GatherSchemaStats implements IPackageRoutine {
   readonly fullName = 'DBMS_STATS.GATHER_SCHEMA_STATS';
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const m = stats(ctx); if (!m) return null;
+    if (!mayAnalyze((args[0] ?? '').toUpperCase() || ctx.session.currentSchema, ctx)) {
+      throw packageFailure(ORACLE_ERRORS.ORA_20000_SCHEMA_ANALYZE, ...[42210, 42165, 41983, 41163, 41930, 42115, 42196].map(inDbmsStats));
+    }
     const n = m.gatherSchemaStats(args[0] ?? '');
     return `Schema stats gathered for ${n} table(s).`;
   }

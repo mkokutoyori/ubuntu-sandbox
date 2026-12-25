@@ -19,6 +19,10 @@ export class SystemTriggerRegistry {
     this.triggers.push(t);
   }
 
+  has(owner: string, name: string): boolean {
+    return this.triggers.some(trigger => trigger.owner === owner.toUpperCase() && trigger.name === name.toUpperCase());
+  }
+
   drop(owner: string, name: string): boolean {
     const o = owner.toUpperCase(), n = name.toUpperCase();
     const idx = this.triggers.findIndex(x => x.owner === o && x.name === n);

@@ -29,6 +29,10 @@ interface RoleSnapshot {
   effectiveRoles: Map<string, readonly string[]>;
 }
 
+const DICTIONARY_PRIVILEGE_OF: ReadonlyMap<string, string> = new Map([
+  ['SELECT ANY TABLE', 'SELECT ANY DICTIONARY'], ['ANALYZE ANY', 'ANALYZE ANY DICTIONARY'],
+]);
+
 export class PrivilegeChecker {
   private snapshot: RoleSnapshot | null = null;
 
@@ -177,7 +181,8 @@ export class PrivilegeChecker {
 
   anyPrivilegeCovers(username: string, anyPrivilege: string, objectSchema: string, enabled: EnabledRoles = null): boolean {
     if (objectSchema.toUpperCase() !== 'SYS') return this.hasSystemPrivilege(username, anyPrivilege, enabled);
-    return anyPrivilege.toUpperCase() === 'SELECT ANY TABLE' && this.hasSystemPrivilege(username, 'SELECT ANY DICTIONARY', enabled);
+    const dictionaryPrivilege = DICTIONARY_PRIVILEGE_OF.get(anyPrivilege.toUpperCase());
+    return dictionaryPrivilege !== undefined && this.hasSystemPrivilege(username, dictionaryPrivilege, enabled);
   }
 
   // ── Object privilege checks ───────────────────────────────────────

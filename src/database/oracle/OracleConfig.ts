@@ -62,6 +62,10 @@ export function osErrorLines(errno: Errno, additionalInformation: number): strin
   return [osErrorLine(errno), osAdditionalInformation(additionalInformation)];
 }
 
+export function databaseFilePath(written: string): string {
+  return written.startsWith('/') ? written : `${ORACLE_CONFIG.DBS_DIR}/${written}`;
+}
+
 export function missingFileOsLines(additionalInformation: number): string[] {
   return osErrorLines('ENOENT', additionalInformation);
 }
@@ -234,6 +238,17 @@ export const ORACLE_ERRORS = {
   ORA_00926: 'ORA-00926: missing VALUES keyword',
   ORA_00901: 'ORA-00901: invalid CREATE command',
   ORA_00908: 'ORA-00908: missing NULL keyword',
+  ORA_00295: 'ORA-00295: datafile/tempfile number %s is invalid, must be between %s and %s',
+  ORA_01135: 'ORA-01135: file %s accessed for DML/query is offline',
+  ORA_01432: 'ORA-01432: public synonym to be dropped does not exist',
+  ORA_01434: 'ORA-01434: private synonym to be dropped does not exist',
+  ORA_30044: "ORA-30044: 'Retention' can only specified for undo tablespace",
+  ORA_20000_SCHEMA_ANALYZE: 'ORA-20000: Insufficient privileges to analyze an object in Schema',
+  ORA_01512: 'ORA-01512: error renaming log file %s - new file %s not found',
+  ORA_01522: "ORA-01522: file '%s' to be renamed does not exist",
+  ORA_01524: "ORA-01524: cannot create data file as '%s' - file already part of database",
+  ORA_02236: 'ORA-02236: invalid file name',
+  ORA_02238: 'ORA-02238: filename lists have different numbers of files',
   ORA_00946: 'ORA-00946: missing TO keyword',
   ORA_00966: 'ORA-00966: missing TABLE keyword',
   ORA_01935: 'ORA-01935: missing user or role name',

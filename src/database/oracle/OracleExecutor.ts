@@ -13,7 +13,7 @@ import { sysOperationsAudited } from './security/audit/OsAuditTrail';
 import type { OracleNetTraffic } from '@/network/oracle-net/wire/OracleNetCall';
 import { transactionXid, undoSegmentName } from './storage/UndoSegments';
 import { jsonPathMatches, parseJson, type JsonValue } from './functions/jsonPath';
-import { corruptBlockFailure, datafileFailure, invalidNumber, lostDatafileFailure, missingRelation, oracleFailure } from './OracleFailure';
+import { corruptBlockFailure, datafileFailure, invalidNumber, lostDatafileFailure, missingRelation, oracleFailure, oracleFailureAt } from './OracleFailure';
 import { DEFAULT_COLUMN_ALGORITHM, knownTdeAlgorithm } from './security/TdeCipher';
 import type { NetworkPrivilege } from './security/NetworkAclManager';
 import type { UtlNetworkEngine } from './network/UtlNetworkEngine';
@@ -2341,6 +2341,7 @@ export class OracleExecutor extends BaseExecutor {
           const owner = this.resolveSchema(s.schema);
           const name = s.name!.toUpperCase();
           const catalog = this.catalog as OracleCatalog;
+          this.requireObjectChange(owner, name, 'DROP ANY TABLE');
           const entry = catalog.recyclebinFindLatest(owner, name);
           if (!entry || !entry.payload) {
             throw oracleFailure(ORACLE_ERRORS.ORA_38305);
@@ -2364,16 +2365,21 @@ export class OracleExecutor extends BaseExecutor {
         if (s.target === 'RECYCLEBIN' || s.target === 'USER') {
           catalog.recyclebinPurgeAll(this.context.currentSchema);
         } else if (s.target === 'DBA_RECYCLEBIN') {
+          this.privileges.requireSystemPrivilege('PURGE DBA_RECYCLEBIN');
           catalog.recyclebinPurgeAll();
         } else if ((s.target === 'TABLE' || s.target === 'INDEX') && s.name) {
           const owner = this.resolveSchema(s.schema);
           const wanted = s.name.toUpperCase();
+          this.requireObjectChange(owner, wanted, s.target === 'TABLE' ? 'DROP ANY TABLE' : 'DROP ANY INDEX');
           const entry = catalog.getRecyclebin().filter(e => e.owner === owner && e.type === s.target && (e.objectName.toUpperCase() === wanted || e.originalName === wanted)).pop();
           if (!entry) this.refuse(ORACLE_ERRORS.ORA_38307);
           catalog.recyclebinRemove(entry.objectName);
           return emptyResult(s.target === 'TABLE' ? 'Table purged.' : 'Index purged.');
         } else if (s.target === 'TABLESPACE' && s.name) {
           if (!(this.storage as OracleStorage).tablespaceExists(s.name.toUpperCase())) this.refuse(ORACLE_ERRORS.ORA_00959, s.name.toUpperCase());
+          const owner = (s.schema ?? this.context.currentSchema).toUpperCase();
+          this.requireObjectChange(owner, '', 'DROP ANY TABLE');
+          for (const entry of catalog.getRecyclebin().filter(e => e.owner === owner && e.tsName === s.name!.toUpperCase())) catalog.recyclebinRemove(entry.objectName);
           return emptyResult('Tablespace purged.');
         }
         return emptyResult('Recyclebin purged.');
@@ -2437,7 +2443,9 @@ export class OracleExecutor extends BaseExecutor {
         this.staticPlans.clear();
         if (statement.invalidOption === true) throw oracleFailure(ORACLE_ERRORS.ORA_00922);
         return this.requireCommandHost().execAlterSession(statement, this.context, this.boundSid);
-      case 'AlterCompileStatement': return this.requireCommandHost().execAlterCompile(statement, this.context);
+      case 'AlterCompileStatement':
+        if (statement.objectKind !== 'SYNONYM') this.requireObjectChange(this.resolveSchema(statement.schema), statement.name, statement.objectKind === 'TYPE' ? 'ALTER ANY TYPE' : 'ALTER ANY PROCEDURE');
+        return this.requireCommandHost().execAlterCompile(statement, this.context);
       case 'CommentStatement': return this.securityDcl.executeComment(statement);
       default:
         throw new OracleError(900, `Unsupported statement type: ${statement.type}`);
@@ -5665,6 +5673,7 @@ export class OracleExecutor extends BaseExecutor {
     const { schema: targetSchema, name: targetName } = this.resolveDmlTarget(stmt.target.schema, stmt.target.name);
 
     const targetMeta = this.requireTableMeta(targetSchema, targetName);
+    this.requireMergeTarget(stmt, targetSchema, targetName, stmt.target.name);
     this.requireTableWritable(targetMeta);
 
     // Load source data
@@ -5701,6 +5710,27 @@ export class OracleExecutor extends BaseExecutor {
       this.txn.rollbackToSavepoint(MERGE_STATEMENT_SAVEPOINT);
       throw error;
     }
+  }
+
+  private requireMergeTarget(stmt: MergeStatement, schema: string, table: string, written: string): void {
+    try {
+      this.requireMergePrivileges(stmt, schema, table);
+    } catch (refusal) {
+      if (!(refusal instanceof OracleError)) throw refusal;
+      throw oracleFailureAt(this.offsetOfWord(written, 0) ?? 0, refusal.message);
+    }
+  }
+
+  private requireMergePrivileges(stmt: MergeStatement, schema: string, table: string): void {
+    const { whenMatched, whenNotMatched } = stmt;
+    if (whenMatched !== undefined) {
+      this.privileges.requireObjectAccess(schema, table, 'UPDATE');
+      this.privileges.requireColumnAccess(schema, table, 'UPDATE', whenMatched.assignments.map(assignment => assignment.column));
+      if (whenMatched.deleteWhere !== undefined) this.privileges.requireObjectAccess(schema, table, 'DELETE');
+    }
+    if (whenNotMatched === undefined) return;
+    this.privileges.requireObjectAccess(schema, table, 'INSERT');
+    this.privileges.requireColumnAccess(schema, table, 'INSERT', whenNotMatched.columns);
   }
 
   private namesAnObject(name: string): boolean {
@@ -7443,6 +7473,7 @@ export class OracleExecutor extends BaseExecutor {
   ): ResultSet {
     const owner = stmt.isPublic ? 'PUBLIC' : this.context.currentUser;
     const name = stmt.name.toUpperCase();
+    if (stmt.isPublic) this.privileges.requireSystemPrivilege('DROP PUBLIC DATABASE LINK');
     if (!this.catalog.dropDbLink(owner, name)) {
       throw new OracleError(2024, 'database link not found');
     }
@@ -7570,6 +7601,7 @@ export class OracleExecutor extends BaseExecutor {
     const name = stmt.name.toUpperCase();
     const meta = this.catalog.getMaterializedView(owner, name);
     if (!meta) this.refuse(ORACLE_ERRORS.ORA_12003, owner, name);
+    if (!this.privileges.mayChangeObject(owner, name, 'ALTER ANY MATERIALIZED VIEW')) throw oracleFailureAt(this.offsetOfWord('materialized', 0) ?? 0, ORACLE_ERRORS.ORA_01031);
     if (stmt.action === 'RENAME') this.refuse(ORACLE_ERRORS.ORA_32318);
     if (stmt.action === 'CONSIDER_FRESH') {
       if (meta.staleness === 'FRESH') this.refuse(ORACLE_ERRORS.ORA_30374);
@@ -7589,6 +7621,7 @@ export class OracleExecutor extends BaseExecutor {
   ): ResultSet {
     const owner = this.resolveSchema(stmt.schema);
     const name = stmt.name.toUpperCase();
+    this.requireObjectChange(owner, name, 'DROP ANY MATERIALIZED VIEW');
     const meta = this.catalog.getMaterializedView(owner, name);
     if (!meta) {
       this.refuse(ORACLE_ERRORS.ORA_12003, owner, name);
@@ -9112,6 +9145,16 @@ export class OracleExecutor extends BaseExecutor {
     return emptyResult('Index dropped.');
   }
 
+  requireObjectChange(schema: string, name: string, anyPrivilege: string): void {
+    if (!this.privileges.mayChangeObject(schema, name, anyPrivilege)) throw oracleFailureAt(0, ORACLE_ERRORS.ORA_01031);
+  }
+
+  private requireVisibleObjectChange(object: { schema: string; name: string; seen?: boolean }, anyPrivilege: string, hidden: string, offset: number, objectPrivilege?: string): void {
+    const { schema, name } = object;
+    if (this.privileges.mayChangeObject(schema, name, anyPrivilege, objectPrivilege)) return;
+    throw oracleFailureAt(offset, object.seen ?? this.privileges.seesObject(schema, name) ? ORACLE_ERRORS.ORA_01031 : hidden);
+  }
+
   requireCreatePrivilege(schema: string, ownPrivilege: string, anyPrivilege: string): void {
     this.privileges.requireCreatePrivilege(schema, ownPrivilege, anyPrivilege);
   }
@@ -9138,6 +9181,7 @@ export class OracleExecutor extends BaseExecutor {
     if (!this.storage.sequenceExists(schema, name)) {
       throw new OracleError(2289, 'sequence does not exist');
     }
+    this.requireVisibleObjectChange({ schema, name }, 'DROP ANY SEQUENCE', ORACLE_ERRORS.ORA_02289, this.offsetOfWord(stmt.name, 0) ?? 0);
     (this.catalog as OracleCatalog).invalidateDependentsOf(schema, name);
     this.storage.dropSequence(schema, name);
     (this.catalog as OracleCatalog).forgetObjectPrivileges(schema, name);
@@ -9204,7 +9248,7 @@ export class OracleExecutor extends BaseExecutor {
     let compilationMessage = '';
     let described: ResultSet | undefined;
     try {
-      described = this.executeSelect(stmt.query);
+      described = schema === this.context.currentUser ? this.executeSelect(stmt.query) : this.withRightsOf(schema, () => this.executeSelect(stmt.query));
     } catch (failure) {
       const unresolved = failure instanceof OracleError && (failure.code === 'ORA-00942' || failure.code === 'ORA-00904');
       if (!unresolved) described = this.executeSelect(withoutRows(stmt.query));
@@ -9246,6 +9290,7 @@ export class OracleExecutor extends BaseExecutor {
     if (!this.storage.viewExists(schema, name)) {
       throw missingRelation();
     }
+    this.requireVisibleObjectChange({ schema, name }, 'DROP ANY VIEW', ORACLE_ERRORS.ORA_00942, 0);
     (this.catalog as OracleCatalog).invalidateDependentsOf(schema, name);
     this.storage.dropView(schema, name);
     (this.catalog as OracleCatalog).forgetObjectPrivileges(schema, name);
@@ -9589,6 +9634,7 @@ export class OracleExecutor extends BaseExecutor {
     const schema = this.resolveSchema(stmt.schema);
     const name = stmt.name.toUpperCase();
     const trigger = this.storage.getAllTriggers().find((t) => t.schema === schema && t.name === name);
+    if (trigger || this.instance.systemTriggers.has(schema, name)) this.requireObjectChange(schema, name, 'ALTER ANY TRIGGER');
     if (!trigger) return this.alterSystemTrigger(schema, name, stmt.action);
     const catalog = this.catalog as OracleCatalog;
     if (stmt.action === 'COMPILE') {
@@ -9628,6 +9674,7 @@ export class OracleExecutor extends BaseExecutor {
     const name = stmt.name.toUpperCase();
     const exists = this.storage.getAllTriggers()
       .some(t => t.schema === schema && t.name === name);
+    if (exists || this.instance.systemTriggers.has(schema, name)) this.requireObjectChange(schema, name, 'DROP ANY TRIGGER');
     if (exists) this.storage.dropTrigger(schema, name);
     else if (!this.instance.systemTriggers.drop(schema, name)) this.refuse(ORACLE_ERRORS.ORA_04080, name);
     (this.catalog as OracleCatalog).clearCompilationErrors(schema, name, 'TRIGGER');
@@ -9715,10 +9762,13 @@ export class OracleExecutor extends BaseExecutor {
     const owner = stmt.isPublic ? 'PUBLIC' : this.resolveSchema(stmt.schema);
     const name = stmt.name.toUpperCase();
     if (stmt.isPublic) this.privileges.requireSystemPrivilege('DROP PUBLIC SYNONYM');
-    if (!this.storage.getSynonym(owner, name)) {
-      throw stmt.isPublic
-        ? new OracleError(1432, 'public synonym to be dropped does not exist')
-        : new OracleError(1434, 'private synonym to be dropped does not exist');
+    const synonym = this.storage.getSynonym(owner, name);
+    if (!synonym) {
+      throw oracleFailure(stmt.isPublic ? ORACLE_ERRORS.ORA_01432 : ORACLE_ERRORS.ORA_01434);
+    }
+    if (!stmt.isPublic) {
+      const seen = synonym.tableOwner !== null && this.privileges.seesObject(synonym.tableOwner, synonym.tableName);
+      this.requireVisibleObjectChange({ schema: owner, name, seen }, 'DROP ANY SYNONYM', ORACLE_ERRORS.ORA_01434, this.offsetOfWord(stmt.name, 0) ?? 0);
     }
     (this.catalog as OracleCatalog).invalidateDependentsOf(owner, name);
     this.storage.dropSynonym(owner, name);
@@ -9775,11 +9825,12 @@ export class OracleExecutor extends BaseExecutor {
 
   private executeAlterView(stmt: import('../engine/parser/ASTNode').AlterViewStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
+    if (!this.privileges.mayChangeObject(schema, stmt.name, 'ALTER ANY TABLE')) throw oracleFailureAt(this.offsetOfWord(stmt.schema ?? stmt.name, 0) ?? 0, ORACLE_ERRORS.ORA_01031);
     const view = this.storage.getViewMeta(schema, stmt.name.toUpperCase());
     if (!view) throw missingRelation();
     if (stmt.editioningOnly) this.refuse(ORACLE_ERRORS.ORA_42310);
     try {
-      this.executeSelect(view.queryAST as SelectStatement);
+      this.withRightsOf(schema, () => this.executeSelect(view.queryAST as SelectStatement));
     } catch (failure) {
       if (failure instanceof OracleError && (failure.code === 'ORA-00942' || failure.code === 'ORA-00904')) {
         (this.catalog as OracleCatalog).setCompilationErrors(schema, view.name, 'VIEW', [{ line: 0, position: 0, text: `${failure.code}: ${failure.message.replace(/^ORA-\d+: /, '')}` }]);
@@ -9795,6 +9846,7 @@ export class OracleExecutor extends BaseExecutor {
     const schema = this.resolveSchema(stmt.schema);
     const seq = this.storage.getSequence(schema, stmt.name.toUpperCase());
     if (!seq) throw new OracleError(2289, 'sequence does not exist');
+    this.requireVisibleObjectChange({ schema, name: stmt.name }, 'ALTER ANY SEQUENCE', ORACLE_ERRORS.ORA_02289, 0, 'ALTER');
     if (stmt.conflictingOrderAt !== undefined) throw this.positionedFailure(stmt.conflictingOrderAt, ORACLE_ERRORS.ORA_02282);
     if (stmt.restart !== undefined) restartSequence(seq, stmt.restart.startWith);
     else alterSequenceMeta(seq, stmt);
@@ -10238,11 +10290,17 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   /** NEXTVAL: advance the global counter, remember the value per session. */
+  private requireReadableSequence(schema: string, name: string, written: string): void {
+    if (!this.storage.sequenceExists(schema, name)) throw oracleFailure(ORACLE_ERRORS.ORA_02289);
+    if (this.privileges.mayChangeObject(schema, name, 'SELECT ANY SEQUENCE', 'SELECT')) return;
+    throw this.privileges.seesObject(schema, name)
+      ? oracleFailure(ORACLE_ERRORS.ORA_01031)
+      : oracleFailureAt(this.offsetOfWord(written, 0) ?? 0, ORACLE_ERRORS.ORA_00942);
+  }
+
   private sequenceNextVal(schema: string, name: string, qualified: boolean, row: StorageRow): number {
     const { schema: s, name: n } = this.resolveSequenceTarget(schema, name, qualified);
-    if (!this.storage.sequenceExists(s, n)) {
-      throw new OracleError(2289, 'sequence does not exist');
-    }
+    this.requireReadableSequence(s, n, name);
     let rowMemo = this.rowSequenceValues.get(row);
     if (!rowMemo) { rowMemo = new Map(); this.rowSequenceValues.set(row, rowMemo); }
     const key = `${s}.${n}`;
@@ -10265,9 +10323,7 @@ export class OracleExecutor extends BaseExecutor {
    *  (ORA-08002 before the first NEXTVAL, ORA-02289 if dropped). */
   private sequenceCurrVal(schema: string, name: string, qualified = false): number {
     const { schema: s, name: n } = this.resolveSequenceTarget(schema, name, qualified);
-    if (!this.storage.sequenceExists(s, n)) {
-      throw new OracleError(2289, 'sequence does not exist');
-    }
+    this.requireReadableSequence(s, n, name);
     const val = this._sessionCurrval.get(`${s}.${n}`);
     if (val === undefined) {
       throw oracleFailure(ORACLE_ERRORS.ORA_08002, n);

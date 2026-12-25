@@ -110,6 +110,7 @@ export interface TablespaceMeta {
   /** Either SYSTEM-allocated extents or UNIFORM SIZE n. */
   allocationType: 'SYSTEM' | 'UNIFORM' | 'USER';
   /** BIGFILE tablespaces map to a single datafile (the simulator does not enforce this). */
+  retentionGuarantee?: boolean;
   bigfile: boolean;
   /** Whether the tablespace is encrypted (ENCRYPTION USING …). */
   encrypted: boolean;

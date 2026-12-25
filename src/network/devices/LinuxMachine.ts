@@ -6765,6 +6765,11 @@ export abstract class LinuxMachine extends EndHost
       abs, content, a.uid, a.gid, mode === undefined ? 0o022 : 0o666 & ~mode, false, options.declaredSizeBytes, false) ? 'written' : 'refused';
   }
 
+  directoryIsSearchableAsOracle(path: string): boolean {
+    const parent = this.executor.vfs.path(this.executor.vfs.normalizePath(path, this.executor.getCwd()), '/', this.oracleOsActor()).parent();
+    return !parent.exists() || parent.canExecute();
+  }
+
   makeDirectoryAsOracle(path: string): boolean {
     const abs = this.executor.vfs.normalizePath(path, this.executor.getCwd());
     const a = this.oracleOsActor();

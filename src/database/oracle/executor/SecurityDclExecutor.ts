@@ -150,10 +150,10 @@ export class SecurityDclExecutor {
     }
   }
 
-  private assertGrantableObjectExists(schema: string, objName: string): void {
-    if (!this.grantableObjectExists(schema, objName)) {
-      throw missingRelation();
-    }
+  private assertGrantableObjectExists(schema: string, objName: string, privileges: readonly string[] = []): void {
+    if (this.grantableObjectExists(schema, objName)) return;
+    if (privileges.length === 1 && privileges[0].toUpperCase() === 'EXECUTE') throw this.failure(ORACLE_ERRORS.ORA_04042);
+    throw missingRelation();
   }
 
   private codeTarget(stmt: GrantStatement | RevokeStatement): { owner: string; name: string; kind: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE' } {
@@ -218,8 +218,8 @@ export class SecurityDclExecutor {
         { exists: (target) => this.grantableObjectExists(target.schema, target.name), publicFallback: !stmt.objectSchema },
       );
       if (stmt.withAdminOption) throw this.failure(ORACLE_ERRORS.ORA_00993);
+      this.assertGrantableObjectExists(schema, objName, stmt.privileges);
       this.privileges.requireGrantableObjectPrivileges(schema, objName, stmt.privileges);
-      this.assertGrantableObjectExists(schema, objName);
       const kind = this.objectKind(schema, objName);
       this.assertPrivilegesFitKind(kind, stmt.privileges.filter(privilege => !isAllObjectPrivileges(privilege)));
       const privileges = this.expandObjectPrivileges(kind, stmt.privileges);

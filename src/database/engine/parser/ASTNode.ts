@@ -946,10 +946,19 @@ export interface AlterSystemStatement extends ASTNode {
   force?: boolean;
 }
 
+export interface DatafileMove {
+  file: string | number;
+  target?: string;
+  reuse: boolean;
+  keep: boolean;
+}
+
 export interface AlterDatabaseStatement extends ASTNode {
   type: 'AlterDatabaseStatement';
   action: string;
   details?: string;
+  datafileMove?: DatafileMove;
+  fileRenames?: Array<[string, string]>;
 }
 
 // ── Tablespace Statements ───────────────────────────────────────────
@@ -1001,6 +1010,8 @@ export type AlterTablespaceAction =
   | { kind: 'FLASHBACK_OFF' }
   | { kind: 'SHRINK_SPACE' }
   | { kind: 'COALESCE' }
+  | { kind: 'DEFAULT_ATTRIBUTES' }
+  | { kind: 'RETENTION'; guarantee: boolean }
   | { kind: 'RENAME_DATAFILE'; oldPath: string; newPath: string }
   | { kind: 'ENCRYPTION'; verb: 'ENCRYPT' | 'DECRYPT' | 'REKEY'; algorithm?: EncryptionAlgorithmName };
 
@@ -1474,7 +1485,7 @@ export interface CreateTypeStatement extends ASTNode {
 /** `ALTER {PROCEDURE|FUNCTION|PACKAGE} [schema.]name COMPILE [BODY]` — recompile (no-op message). */
 export interface AlterCompileStatement extends ASTNode {
   type: 'AlterCompileStatement';
-  objectKind: 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'SYNONYM';
+  objectKind: 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'TYPE' | 'SYNONYM';
   isPublic?: boolean;
   schema?: string;
   name: string;

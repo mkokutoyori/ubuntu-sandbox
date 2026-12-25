@@ -34,6 +34,7 @@ import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '../security/types';
 import type { AdministrativeRole } from '../security/OracleSession';
 import { anonymousBlockFailed, type ResultSet, type ColumnMeta } from '../../engine/executor/ResultSet';
 import { ORACLE_CONFIG, ORACLE_ERRORS, diagnosticHome, oracleError, oracleErrorCode } from '../OracleConfig';
+import { ADMINISTRATIVE_USERS } from '../security/PrivilegeEnforcer';
 import { archiveLogListDestination, localArchiveDestination } from '../storage/ArchivedLogNaming';
 import { anonymousBlockOfExecute } from '../cursor/cursorLifecycle';
 import { INVALID_LOGON, logonIsMalformed, SqlPlusLoginDialog } from './SqlPlusLoginDialog';
@@ -1903,7 +1904,7 @@ export class SQLPlusSession {
       {
         name: 'ORADEBUG',
         matches: wordOrPrefix('ORADEBUG'),
-        run: (trimmed) => this.handleOradebug(trimmed),
+        run: (trimmed) => (this.currentUser === 'SYS' ? this.handleOradebug(trimmed) : this.insufficientPrivileges()),
       },
       {
         name: 'USERACT',
@@ -1926,7 +1927,7 @@ export class SQLPlusSession {
       {
         name: 'ARCHIVE LOG LIST',
         matches: wordOrPrefix('ARCHIVE LOG LIST'),
-        run: () => this.handleArchiveLogList(),
+        run: () => (ADMINISTRATIVE_USERS.has(this.currentUser) ? this.handleArchiveLogList() : this.insufficientPrivileges()),
       },
       {
         name: 'EXECUTE',
@@ -3671,6 +3672,10 @@ export class SQLPlusSession {
   }
 
   // ── ARCHIVE LOG LIST ─────────────────────────────────────────────
+
+  private insufficientPrivileges(): SQLPlusResult {
+    return { output: [ORACLE_ERRORS.ORA_01031], exit: false, needsMoreInput: false, prompt: this.promptText() };
+  }
 
   private handleArchiveLogList(): SQLPlusResult {
     const inst = this.db.instance;

@@ -13,6 +13,7 @@ import { TokenType } from '../engine/lexer/Token';
 import { BaseParser } from '../engine/parser/BaseParser';
 import { ParserError } from '../engine/parser/ParserError';
 import { ORACLE_ERRORS } from './OracleConfig';
+import { oracleFailureAt } from './OracleFailure';
 import { parseSize } from './views/_fileSize';
 import type {
   Statement, ConnectByClause, StartupStatement, ShutdownStatement,
@@ -257,11 +258,12 @@ export class OracleParser extends BaseParser {
   private parseAlterCompile(pos: SourcePosition): import('../engine/parser/ASTNode').AlterCompileStatement {
     const isPublic = this.checkIdentifierOrKeyword('PUBLIC');
     if (isPublic) this.advance();
-    const objectKind = this.advance().value.toUpperCase() as 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'SYNONYM';
+    const objectKind = this.advance().value.toUpperCase() as import('../engine/parser/ASTNode').AlterCompileStatement['objectKind'];
     let name = this.expectIdentifier();
     let schema: string | undefined;
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
     let part: 'SPECIFICATION' | 'BODY' | 'PACKAGE' | undefined;
+    if (objectKind === 'TYPE' && !this.checkIdentifierOrKeyword('COMPILE')) throw this.error(`Unsupported ALTER TYPE action: ${this.current().value}`);
     while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
       const word = this.advance().value.toUpperCase();
       if (word === 'SPECIFICATION' || word === 'BODY' || word === 'PACKAGE') part = word;
@@ -663,7 +665,7 @@ export class OracleParser extends BaseParser {
     }
     if (this.matchWord('PLUGGABLE')) return this.parsePluggableDatabase(pos, 'ALTER');
     if (this.matchKeyword('SESSION')) return this.parseAlterSession(pos);
-    if (this.checkIdentifierOrKeyword('PROCEDURE') || this.checkIdentifierOrKeyword('FUNCTION') || this.checkIdentifierOrKeyword('PACKAGE') || this.checkIdentifierOrKeyword('SYNONYM')
+    if (this.checkIdentifierOrKeyword('PROCEDURE') || this.checkIdentifierOrKeyword('FUNCTION') || this.checkIdentifierOrKeyword('PACKAGE') || this.checkIdentifierOrKeyword('SYNONYM') || this.checkIdentifierOrKeyword('TYPE')
       || (this.checkIdentifierOrKeyword('PUBLIC') && this.peekNext()?.value.toUpperCase() === 'SYNONYM')) {
       return this.parseAlterCompile(pos);
     }
@@ -979,6 +981,11 @@ export class OracleParser extends BaseParser {
     }
     if (this.matchKeyword('SHRINK')) { this.matchKeyword('SPACE'); return { kind: 'SHRINK_SPACE' }; }
     if (this.matchKeyword('COALESCE')) return { kind: 'COALESCE' };
+    if (this.matchWord('RETENTION')) {
+      const guarantee = this.matchWord('GUARANTEE');
+      if (!guarantee) this.expectWord('NOGUARANTEE');
+      return { kind: 'RETENTION', guarantee };
+    }
     if (this.matchKeyword('ENCRYPTION')) {
       if (!this.matchKeyword('ONLINE')) this.matchKeyword('OFFLINE');
       const algorithm = this.matchKeyword('USING') ? this.parseEncryptionAlgorithm() : undefined;
@@ -987,7 +994,7 @@ export class OracleParser extends BaseParser {
     }
     if (this.checkKeyword('DEFAULT')) {
       while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
-      return { kind: 'LOGGING' };
+      return { kind: 'DEFAULT_ATTRIBUTES' };
     }
     throw this.error('Invalid ALTER TABLESPACE option');
   }
@@ -1291,12 +1298,55 @@ export class OracleParser extends BaseParser {
     if (this.matchKeyword('NOARCHIVELOG')) {
       return { type: 'AlterDatabaseStatement', position: pos, action: 'NOARCHIVELOG' };
     }
+    if (this.checkIdentifierOrKeyword('MOVE')) return this.parseDatafileMove(pos);
+    if (this.checkIdentifierOrKeyword('RENAME') && this.peekNext()?.value.toUpperCase() === 'FILE') return this.parseDatabaseFileRename(pos);
     // Generic fallback
     let action = '';
     while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
       action += this.advance().value + ' ';
     }
     return { type: 'AlterDatabaseStatement', position: pos, action: action.trim() };
+  }
+
+  private refuseHere(template: string): never {
+    throw oracleFailureAt(this.current().position.offset, template);
+  }
+
+  private parseFileName(): string {
+    if (!this.check(TokenType.STRING_LITERAL)) this.refuseHere(ORACLE_ERRORS.ORA_02236);
+    return this.expectStringLiteralText();
+  }
+
+  private parseFileNames(): string[] {
+    const names = [this.parseFileName()];
+    while (this.match(TokenType.COMMA)) names.push(this.parseFileName());
+    return names;
+  }
+
+  private parseDatafileMove(pos: SourcePosition): AlterDatabaseStatement {
+    this.advance();
+    if (!this.matchWord('DATAFILE')) this.refuseHere(ORACLE_ERRORS.ORA_00905);
+    const file = this.check(TokenType.NUMBER_LITERAL) ? Number(this.advance().value) : this.parseFileName();
+    const target = this.matchWord('TO') ? this.parseFileName() : undefined;
+    const options = new Set<string>();
+    while (!this.atStatementEnd()) {
+      const word = this.current().value.toUpperCase();
+      if ((word !== 'REUSE' && word !== 'KEEP') || options.has(word)) this.refuseHere(ORACLE_ERRORS.ORA_02231);
+      options.add(word);
+      this.advance();
+    }
+    return { type: 'AlterDatabaseStatement', position: pos, action: 'MOVE DATAFILE', datafileMove: { file, target, reuse: options.has('REUSE'), keep: options.has('KEEP') } };
+  }
+
+  private parseDatabaseFileRename(pos: SourcePosition): AlterDatabaseStatement {
+    this.advance();
+    this.advance();
+    const sources = this.parseFileNames();
+    if (!this.matchWord('TO')) this.refuseHere(ORACLE_ERRORS.ORA_00946);
+    const targets = this.parseFileNames();
+    if (sources.length !== targets.length) this.refuseHere(ORACLE_ERRORS.ORA_02238);
+    this.consumeRestOfStatement();
+    return { type: 'AlterDatabaseStatement', position: pos, action: 'RENAME FILE', fileRenames: sources.map((source, index): [string, string] => [source, targets[index]]) };
   }
 
   // ── CREATE TABLESPACE ─────────────────────────────────────────────

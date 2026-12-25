@@ -398,14 +398,15 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       if (/^\s*alter\s+(?:public\s+)?synonym\b/i.test(sql)) return 0;
       const referenced = afterKeyword(sql, /\breferences\s+(?:(?:"[^"]+"|[A-Za-z][\w$#]*)\.)?((?:"[^"]+"|[A-Za-z][\w$#]*))/i);
       if (referenced !== null && /^\s*create\s+table\b/i.test(sql)) return referenced;
-      const commented = afterKeyword(sql, /^\s*comment\s+on\s+table\s+(\S+)/i);
+      const commented = afterKeyword(sql, /^\s*comment\s+on\s+table\s+(?:(?:"[^"]+"|[A-Za-z][\w$#]*)\.)?((?:"[^"]+"|[A-Za-z][\w$#]*))/i);
       if (commented !== null) return commented;
-      const commentedColumn = afterKeyword(sql, /^\s*comment\s+on\s+column\s+(\S+)/i);
+      const commentedColumn = afterKeyword(sql, /^\s*comment\s+on\s+column\s+(?:(?:"[^"]+"|[A-Za-z][\w$#]*)\.(?=[^\s.]+\.))?((?:"[^"]+"|[A-Za-z][\w$#]*))/i);
       if (commentedColumn !== null) return commentedColumn;
       const audited = /^\s*(?:create|alter)\s+audit\s+policy\b/i.test(sql) ? missingPolicyObject(sql, exists) : null;
       if (audited !== null) return audited;
       const dropped = afterKeyword(sql, /^\s*drop\s+table\s+(?:(?:"[^"]+"|[\w$#]+)\.)?(\S+)/i);
-      return dropped ?? missingRelation(sql, exists);
+      return dropped ?? missingRelation(sql, exists)
+        ?? afterKeyword(sql, /^\s*delete\s+(?:from\s+)?(?:(?:"[^"]+"|[A-Za-z][\w$#]*)\.)?((?:"[^"]+"|[A-Za-z][\w$#]*))/i);
     }
     case '02183': {
       const match = /^\s*alter\s+session\s+set\s+isolation_level\s*=\s*/i.exec(sql);
@@ -423,6 +424,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const at = sql.indexOf('(');
       return at < 0 ? null : at;
     }
+    case '04042':
+      return afterKeyword(sql, /^\s*grant\b[^;]*?\bon\s+(?:(?:"[^"]+"|[A-Za-z][\w$#]*)\.)?((?:"[^"]+"|[A-Za-z][\w$#]*))(?=\s+to\b)/i);
     case '00990': {
       const match = /^\s*(?:grant|revoke)\s+/i.exec(sql);
       if (match === null) return null;
@@ -444,12 +447,13 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '01031': {
       const relation = String.raw`((?:(?:"[^"]+"|[A-Za-z][\w$#]*)\s*\.\s*)?)((?:"[^"]+"|[A-Za-z][\w$#]*))`;
       const patterns = [
-        new RegExp(String.raw`^\s*(?:truncate|drop|analyze)\s+table\s+${relation}`, 'i'),
+        new RegExp(String.raw`^\s*(?:truncate|drop|analyze|comment\s+on)\s+table\s+${relation}`, 'i'),
         new RegExp(String.raw`^\s*grant\b[^;]*?\bon\s+${relation}(?=\s+to\b)`, 'i'),
         new RegExp(String.raw`^\s*create\s+(?:unique\s+|bitmap\s+)?index\s+\S+\s+on\s+${relation}`, 'i'),
         new RegExp(String.raw`^\s*create\s+(?:or\s+replace\s+)?trigger\b[^;]*?\bon\s+${relation}`, 'i'),
         new RegExp(String.raw`^\s*create\s+(?:or\s+replace\s+)?(?:force\s+)?view\s+${relation}`, 'i'),
         new RegExp(String.raw`^\s*drop\s+public\s+synonym\s+${relation}`, 'i'),
+        /^\s*alter\s+()(materialized)\s+view\b/i,
       ];
       for (const pattern of patterns) {
         const match = pattern.exec(sql);

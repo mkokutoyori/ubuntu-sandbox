@@ -17,7 +17,7 @@ import { KNOWN_PARAMETER_NAMES } from './knownParameterNames';
 import { oracleStampAt } from './time/RedoTimestamp';
 import { archivedLogPath, defaultLogArchiveFormat, logArchiveFormatIsUnique } from './storage/ArchivedLogNaming';
 import { ChangeTrackingFile } from './storage/ChangeTrackingFile';
-import { omfChangeTrackingPath, omfFlashbackLogPath } from './storage/OracleManagedFiles';
+import { omfChangeTrackingPath, omfDatafileCopyPath, omfFlashbackLogPath } from './storage/OracleManagedFiles';
 import type { Errno } from '@/network/core/Errno';
 import { parameterDefinition } from './parameterDefinitions';
 import { hostZoneOf, DEFAULT_HOST_CLOCK, hostAuditStamp, hostOffsetSpec, hostWallDate, type OracleHostClock, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
@@ -2793,6 +2793,16 @@ export class OracleInstance {
       payload: { ...this.ref(), group, members: [member], sizeBytes: found.sizeBytes, dropped: false },
     });
     return 'Database altered.';
+  }
+
+  renameRedoMember(member: string, renamed: string): void {
+    const found = this._redoLogGroups.find((g) => g.members.includes(member));
+    if (found !== undefined) found.members = found.members.map((m) => (m === member ? renamed : m));
+  }
+
+  managedDatafilePath(tablespace: string, unique?: string): string {
+    const destination = this.getParameter('db_create_file_dest') || ORACLE_CONFIG.DBS_DIR;
+    return omfDatafileCopyPath(destination, this.getParameter('db_unique_name') ?? this.config.sid, tablespace, unique);
   }
 
   dropRedoMember(member: string): string {
