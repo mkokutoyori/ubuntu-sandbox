@@ -1,0 +1,204 @@
+== partition p1 notnull on part; partition rows 0; table rows 0
+.
+
+R
+-------------------------------------------------------------------------------------
+p= t=
+== partition p1 notnull on part; partition rows 0; table rows 1
+alter table zerr.zp exchange partition p1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14097: column type or size mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+.
+
+R
+-------------------------------------------------------------------------------------
+p= t=2
+== partition p1 notnull on part; partition rows 0; table rows seg
+.
+
+R
+-------------------------------------------------------------------------------------
+p= t=
+== partition p1 notnull on part; partition rows 1; table rows 0
+.
+
+R
+-------------------------------------------------------------------------------------
+p= t=1
+== partition p1 notnull on part; partition rows 1; table rows 1
+alter table zerr.zp exchange partition p1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14097: column type or size mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+.
+
+R
+-------------------------------------------------------------------------------------
+p=1 t=2
+== partition p1 notnull on part; partition rows 1; table rows seg
+.
+
+R
+-------------------------------------------------------------------------------------
+p= t=1
+== partition p1 notnull on table; partition rows 0; table rows 0
+.
+
+R
+-------------------------------------------------------------------------------------
+p= t=
+== partition p1 notnull on table; partition rows 0; table rows 1
+.
+
+R
+-------------------------------------------------------------------------------------
+p=2 t=
+== partition p1 notnull on table; partition rows 0; table rows seg
+.
+
+R
+-------------------------------------------------------------------------------------
+p= t=
+== partition p1 notnull on table; partition rows 1; table rows 0
+alter table zerr.zp exchange partition p1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14097: column type or size mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+.
+
+R
+-------------------------------------------------------------------------------------
+p=1 t=
+== partition p1 notnull on table; partition rows 1; table rows 1
+alter table zerr.zp exchange partition p1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14097: column type or size mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+.
+
+R
+-------------------------------------------------------------------------------------
+p=1 t=2
+== partition p1 notnull on table; partition rows 1; table rows seg
+alter table zerr.zp exchange partition p1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14097: column type or size mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+.
+
+R
+-------------------------------------------------------------------------------------
+p=1 t=
+== subpartition s1 notnull on part; partition rows 0; table rows 0
+.
+
+R
+-------------------------------------------------------------------------------------
+p= t=
+== subpartition s1 notnull on part; partition rows 0; table rows 1
+alter table zerr.zp exchange subpartition s1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14278: column type or size mismatch in EXCHANGE SUBPARTITION
+
+
+.
+
+R
+-------------------------------------------------------------------------------------
+p= t=2
+== subpartition s1 notnull on part; partition rows 0; table rows seg
+.
+
+R
+-------------------------------------------------------------------------------------
+p= t=
+== subpartition s1 notnull on part; partition rows 1; table rows 0
+.
+
+R
+-------------------------------------------------------------------------------------
+p= t=1
+== subpartition s1 notnull on part; partition rows 1; table rows 1
+alter table zerr.zp exchange subpartition s1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14278: column type or size mismatch in EXCHANGE SUBPARTITION
+
+
+.
+
+R
+-------------------------------------------------------------------------------------
+p=1 t=2
+== subpartition s1 notnull on part; partition rows 1; table rows seg
+.
+
+R
+-------------------------------------------------------------------------------------
+p= t=1
+== subpartition s1 notnull on table; partition rows 0; table rows 0
+.
+
+R
+-------------------------------------------------------------------------------------
+p= t=
+== subpartition s1 notnull on table; partition rows 0; table rows 1
+.
+
+R
+-------------------------------------------------------------------------------------
+p=2 t=
+== subpartition s1 notnull on table; partition rows 0; table rows seg
+.
+
+R
+-------------------------------------------------------------------------------------
+p= t=
+== subpartition s1 notnull on table; partition rows 1; table rows 0
+alter table zerr.zp exchange subpartition s1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14278: column type or size mismatch in EXCHANGE SUBPARTITION
+
+
+.
+
+R
+-------------------------------------------------------------------------------------
+p=1 t=
+== subpartition s1 notnull on table; partition rows 1; table rows 1
+alter table zerr.zp exchange subpartition s1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14278: column type or size mismatch in EXCHANGE SUBPARTITION
+
+
+.
+
+R
+-------------------------------------------------------------------------------------
+p=1 t=2
+== subpartition s1 notnull on table; partition rows 1; table rows seg
+alter table zerr.zp exchange subpartition s1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14278: column type or size mismatch in EXCHANGE SUBPARTITION
+
+
+.
+
+R
+-------------------------------------------------------------------------------------
+p=1 t=

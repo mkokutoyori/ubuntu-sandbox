@@ -7,7 +7,7 @@ import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
 import { hostNowDate } from '../time/OracleHostClock';
-import type { ConstraintMeta, TableMeta } from '../../engine/storage/BaseStorage';
+import { isValidated, type ConstraintMeta, type TableMeta } from '../../engine/storage/BaseStorage';
 
 const GENERATED_NAME = /^SYS_C\d+$/;
 
@@ -53,7 +53,7 @@ registerView({
           null, null, null,
           deleteRuleOf(c), enabled ? 'ENABLED' : 'DISABLED',
           c.deferrable ? 'DEFERRABLE' : 'NOT DEFERRABLE', c.initiallyDeferred ? 'DEFERRED' : 'IMMEDIATE',
-          enabled && c.validated !== false ? 'VALIDATED' : 'NOT VALIDATED',
+          isValidated(c) ? 'VALIDATED' : 'NOT VALIDATED',
           (c.generated ?? GENERATED_NAME.test(c.name)) ? 'GENERATED NAME' : 'USER NAME',
           null, c.rely ? 'RELY' : null, null, c.lastChange ?? hostNowDate(),
           backedByIndex ? c.indexOwner ?? t.schema : null, backedByIndex ? indexName : null, null, null, null,
@@ -69,7 +69,7 @@ registerView({
           null, null, null, null, null,
           deleteRuleOf(c), enabled ? 'ENABLED' : 'DISABLED',
           c.deferrable ? 'DEFERRABLE' : 'NOT DEFERRABLE', c.initiallyDeferred ? 'DEFERRED' : 'IMMEDIATE',
-          enabled && c.validated !== false ? 'VALIDATED' : 'NOT VALIDATED',
+          isValidated(c) ? 'VALIDATED' : 'NOT VALIDATED',
           (c.generated ?? GENERATED_NAME.test(c.name)) ? 'GENERATED NAME' : 'USER NAME',
           null, c.rely ? 'RELY' : null, null, c.lastChange ?? hostNowDate(), null, null, null, null, null,
         ]);

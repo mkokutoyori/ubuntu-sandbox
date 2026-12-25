@@ -136,6 +136,10 @@ export interface ConstraintMeta {
   lastChange?: Date;
 }
 
+export const isValidated = (constraint: ConstraintMeta): boolean => constraint.validated ?? constraint.enabled !== false;
+
+export const forbidsChanges = (constraint: ConstraintMeta): boolean => constraint.enabled === false && isValidated(constraint);
+
 export function indexOwnerOf(index: IndexMeta, tableSchema: string): string {
   return index.owner ?? tableSchema.toUpperCase();
 }
@@ -148,6 +152,7 @@ export interface IndexPartitionState {
   name?: string;
   tablespace?: string;
   unusable: boolean;
+  subpartitions?: Record<string, boolean>;
 }
 
 export interface IndexMeta {

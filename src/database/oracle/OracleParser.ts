@@ -1756,13 +1756,13 @@ export class OracleParser extends BaseParser {
     const optionAt = this.current().position.offset;
     if (this.atStatementEnd()) this.refuseHere(ORACLE_ERRORS.ORA_02242);
     if (this.matchKeyword('REBUILD')) return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'REBUILD', ...this.parseIndexRebuild() };
-    if (this.checkKeyword('MODIFY') && this.peekNext()?.value.toUpperCase() === 'PARTITION') {
+    if (this.checkKeyword('MODIFY') && /^(?:SUB)?PARTITION$/i.test(this.peekNext()?.value ?? '')) {
       this.advance();
-      this.advance();
+      const subpartition = this.advance().value.toUpperCase() === 'SUBPARTITION';
       const partitionAt = this.current().position.offset;
       const partition = this.expectIdentifier();
       this.expectWord('UNUSABLE');
-      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'PARTITION_UNUSABLE', partition, partitionAt };
+      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'PARTITION_UNUSABLE', partition, partitionAt, subpartition };
     }
     if (this.checkIdentifierOrKeyword('RENAME') && this.peekNext()?.value.toUpperCase() === 'PARTITION') {
       this.advance();
@@ -1820,10 +1820,12 @@ export class OracleParser extends BaseParser {
     return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'INVALID_OPTION' };
   }
 
-  private parseIndexRebuild(): Pick<import('../engine/parser/ASTNode').AlterIndexStatement, 'partition' | 'partitionAt' | 'tablespace' | 'tablespaceAt' | 'compress' | 'reverse' | 'physical'> {
+  private parseIndexRebuild(): Pick<import('../engine/parser/ASTNode').AlterIndexStatement, 'partition' | 'partitionAt' | 'subpartition' | 'tablespace' | 'tablespaceAt' | 'compress' | 'reverse' | 'physical'> {
     const options: ReturnType<OracleParser['parseIndexRebuild']> = {};
     const physical: import('../engine/parser/ASTNode').PhysicalAttributes = {};
-    if (this.matchKeyword('PARTITION') || this.matchWord('SUBPARTITION')) {
+    const subpartition = this.matchWord('SUBPARTITION');
+    if (subpartition || this.matchKeyword('PARTITION')) {
+      options.subpartition = subpartition;
       if (this.atStatementEnd()) this.refuseHere(ORACLE_ERRORS.ORA_00921);
       options.partitionAt = this.current().position.offset;
       options.partition = this.expectIdentifier();

@@ -4,6 +4,7 @@ import { OracleError } from '../../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import { compareValues } from '../functions/valueUtils';
 import { DEFAULT_BOUND, MAXVALUE, compareBounds, isDefaultBound, isMaxValue, renderHighValue, renderKey } from './PartitionBounds';
+import { compositeRefusal, exchangeRefusal, PARTITION_REFUSALS, SUBPARTITION_REFUSALS, type ExchangeRefusals } from './ExchangeRules';
 import { intervalBoundFor, isIntervalPartitioned, keyOf, locatePartition, locateSubpartition, subpartitionKeyOf } from './PartitionRouter';
 
 export type BoundEvaluator = (expression: Expression) => CellValue;
@@ -276,28 +277,51 @@ export class PartitionAdmin {
     });
   }
 
-  exchangePartition(
-    meta: TableMeta, schema: string, table: string, name: string | undefined, forExprs: readonly Expression[] | undefined,
-    other: TableMeta, validation: boolean, indexesMismatch = false,
-  ): PartitionMeta {
+  exchangePartition(meta: TableMeta, name: string | undefined, forExprs: readonly Expression[] | undefined, other: TableMeta, validation: boolean, indexesDiffer: boolean): PartitionMeta {
     this.requirePartitioned(meta);
     const index = this.resolve(meta, name, forExprs);
-    if (other.partitioning) fail(ORACLE_ERRORS.ORA_14095);
-    if (other.columns.length !== meta.columns.length) fail(ORACLE_ERRORS.ORA_14096);
-    const mismatch = meta.columns.some((column, i) => {
-      const peer = other.columns[i];
-      return column.dataType.name !== peer.dataType.name || (column.dataType.precision ?? null) !== (peer.dataType.precision ?? null) || (column.dataType.scale ?? null) !== (peer.dataType.scale ?? null);
+    const partition = meta.partitioning!.partitions[index];
+    const composite = meta.partitioning!.subpartitioning === undefined ? null : compositeRefusal(meta, partition, other);
+    if (composite !== null) fail(composite);
+    if (meta.partitioning!.subpartitioning === undefined && other.partitioning) fail(ORACLE_ERRORS.ORA_14095);
+    this.exchangeRows(meta, other, row => locatePartition(meta, row) === index, validation, indexesDiffer, PARTITION_REFUSALS);
+    partition.segmentCreated = true;
+    return partition;
+  }
+
+  exchangeSubpartition(meta: TableMeta, name: string | undefined, forExprs: readonly Expression[] | undefined, other: TableMeta, validation: boolean, indexesDiffer: boolean): PartitionMeta {
+    this.requirePartitioned(meta);
+    if (!meta.partitioning!.subpartitioning) fail(ORACLE_ERRORS.ORA_14253);
+    const at = name === undefined ? this.subpartitionFor(meta, forExprs ?? []) : this.findSubpartition(meta, name);
+    if (other.partitioning) fail(ORACLE_ERRORS.ORA_14276);
+    this.exchangeRows(meta, other, row => locatePartition(meta, row) === at.partition && locateSubpartition(meta, row, at.partition) === at.sub, validation, indexesDiffer, SUBPARTITION_REFUSALS);
+    const partition = meta.partitioning!.partitions[at.partition];
+    partition.segmentCreated = true;
+    partition.subpartitions![at.sub].segmentCreated = true;
+    return partition.subpartitions![at.sub];
+  }
+
+  private subpartitionFor(meta: TableMeta, keys: readonly Expression[]): { partition: number; sub: number } {
+    const values = this.evaluateBounds(keys);
+    const row: StorageRow = meta.columns.map(() => null);
+    [...meta.partitioning!.columns, ...meta.partitioning!.subpartitioning!.columns].forEach((column, position) => {
+      const at = meta.columns.findIndex(candidate => candidate.name.toUpperCase() === column.toUpperCase());
+      if (at >= 0) row[at] = (values[position] ?? null) as CellValue;
     });
-    if (mismatch) fail(ORACLE_ERRORS.ORA_14097);
-    if (indexesMismatch) fail(ORACLE_ERRORS.ORA_14098);
+    const partition = locatePartition(meta, row);
+    const sub = partition < 0 ? -1 : locateSubpartition(meta, row, partition);
+    if (sub < 0) fail(ORACLE_ERRORS.ORA_14702);
+    return { partition, sub };
+  }
+
+  private exchangeRows(meta: TableMeta, other: TableMeta, belongs: (row: StorageRow) => boolean, validation: boolean, indexesDiffer: boolean, refusals: ExchangeRefusals): void {
     const incoming = this.storage.getRows(other.schema, other.name).map(row => [...row] as StorageRow);
-    if (validation && !meta.partitioning!.subpartitioning && incoming.some(row => locatePartition(meta, row) !== index)) fail(ORACLE_ERRORS.ORA_14099);
-    const outgoing = this.rowsOf(meta, schema, table, index).map(row => [...row] as StorageRow);
-    this.removeRows(meta, schema, table, index);
-    this.storage.rewriteRows(schema, table, rows => { rows.push(...incoming); });
+    const outgoing = this.storage.getRows(meta.schema, meta.name).filter(belongs).map(row => [...row] as StorageRow);
+    const refusal = exchangeRefusal(meta, other, { partition: outgoing.length > 0, table: incoming.length > 0 }, indexesDiffer, refusals);
+    if (refusal !== null) fail(refusal.template, ...refusal.values);
+    if (validation && !incoming.every(belongs)) fail(refusals.rows);
+    this.storage.rewriteRows(meta.schema, meta.name, rows => { rows.splice(0, rows.length, ...rows.filter(row => !belongs(row)), ...incoming); });
     this.storage.rewriteRows(other.schema, other.name, rows => { rows.splice(0, rows.length, ...outgoing); });
-    meta.partitioning!.partitions[index].segmentCreated = true;
-    return meta.partitioning!.partitions[index];
   }
 
   coalescePartition(meta: TableMeta): void {

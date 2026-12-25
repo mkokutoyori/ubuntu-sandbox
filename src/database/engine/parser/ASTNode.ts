@@ -332,6 +332,7 @@ export interface ReturningClause extends ASTNode {
 // ── Constraint definitions ──────────────────────────────────────────
 
 export interface ConstraintIndexClause {
+  local?: boolean;
   create?: CreateIndexStatement;
   name?: string;
   tablespace?: string;
@@ -640,7 +641,7 @@ export type AlterTableAction =
   | { action: 'RENAME_PARTITION'; oldName?: string; forExprs?: Expression[]; newName: string }
   | { action: 'MODIFY_PARTITION'; name?: string; forExprs?: Expression[]; localIndexes?: 'UNUSABLE' | 'REBUILD' }
   | { action: 'MOVE_PARTITION'; name?: string; forExprs?: Expression[]; tablespace?: string; updateIndexes?: IndexMaintenance }
-  | { action: 'EXCHANGE_PARTITION'; name?: string; forExprs?: Expression[]; schema?: string; table: string; validation: boolean; includingIndexes: boolean; updateIndexes?: IndexMaintenance }
+  | { action: 'EXCHANGE_PARTITION'; subpartition: boolean; name?: string; forExprs?: Expression[]; schema?: string; table: string; validation: boolean; includingIndexes: boolean; updateIndexes?: IndexMaintenance }
   | { action: 'SPLIT_PARTITION'; name?: string; forExprs?: Expression[]; boundExprs: Expression[]; into: { name?: string; tablespace?: string }[]; updateIndexes?: IndexMaintenance }
   | { action: 'MERGE_PARTITIONS'; names: string[]; into: { name?: string; tablespace?: string }; updateIndexes?: IndexMaintenance }
   | { action: 'ALL_TRIGGERS'; enabled: boolean }
@@ -1261,6 +1262,7 @@ export interface AlterIndexStatement extends ASTNode {
   newName?: string;
   partition?: string;
   partitionAt?: number;
+  subpartition?: boolean;
   tablespace?: string;
   tablespaceAt?: number;
   physical?: PhysicalAttributes;

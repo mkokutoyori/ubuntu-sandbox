@@ -1,6 +1,6 @@
 import { indexPartitionOf } from '../partitioning/IndexPartitions';
 import type { ColumnMeta, ConstraintMeta, IndexMeta, PartitionMeta, PartitioningMeta, SequenceMeta, TableMeta } from '../../engine/storage/BaseStorage';
-import { indexedTableSchemaOf, indexOwnerOf } from '../../engine/storage/BaseStorage';
+import { indexedTableSchemaOf, indexOwnerOf, isValidated } from '../../engine/storage/BaseStorage';
 import type { OracleCatalog } from '../OracleCatalog';
 import { sequenceLastNumber } from '../sequences/SequenceRules';
 import { autoextendIncrementBytes, type DatafileEntry, type OracleStorage } from '../OracleStorage';
@@ -211,8 +211,8 @@ export class DictionaryDdl {
   }
 
   private stateOf(constraint: ConstraintMeta): string {
-    if (constraint.enabled === false) return 'DISABLE';
-    return constraint.validated === false ? 'ENABLE NOVALIDATE' : 'ENABLE';
+    if (constraint.enabled === false) return isValidated(constraint) ? 'DISABLE VALIDATE' : 'DISABLE';
+    return isValidated(constraint) ? 'ENABLE' : 'ENABLE NOVALIDATE';
   }
 
   private defaultOf(column: ColumnMeta): string {

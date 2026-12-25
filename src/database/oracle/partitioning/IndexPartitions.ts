@@ -21,18 +21,33 @@ export function indexPartitionOf(index: IndexMeta, partition: PartitionMeta): In
   const state = index.partitionStates?.[partition.name];
   return {
     tablePartition: partition, name: state?.name ?? partition.name, tablespace: state?.tablespace ?? index.tablespace ?? partition.tablespace,
-    unusable: state?.unusable ?? (index.partitionStates === undefined && index.unusable === true),
+    unusable: partition.subpartitions === undefined ? inheritedState(index, partition) : partition.subpartitions.some(subpartition => subpartitionUnusable(index, partition, subpartition)),
   };
+}
+
+const inheritedState = (index: IndexMeta, partition: PartitionMeta): boolean =>
+  index.partitionStates?.[partition.name]?.unusable ?? (index.partitionStates === undefined && index.unusable === true);
+
+export const subpartitionUnusable = (index: IndexMeta, partition: PartitionMeta, subpartition: PartitionMeta): boolean =>
+  index.partitionStates?.[partition.name]?.subpartitions?.[subpartition.name] ?? inheritedState(index, partition);
+
+export function changeIndexSubpartitions(index: IndexMeta, table: TableMeta, changed: (subpartition: PartitionMeta, position: number, partition: PartitionMeta) => boolean | undefined): void {
+  index.partitionStates = Object.fromEntries(indexPartitions(index, table).map(({ tablePartition }) => {
+    const states = (tablePartition.subpartitions ?? []).map((subpartition, position) =>
+      [subpartition.name, changed(subpartition, position, tablePartition) ?? subpartitionUnusable(index, tablePartition, subpartition)] as const);
+    return [tablePartition.name, { ...index.partitionStates?.[tablePartition.name], unusable: states.some(([, unusable]) => unusable), subpartitions: Object.fromEntries(states) }];
+  }));
+  settle(index, table);
 }
 
 export function changeIndexPartitions(index: IndexMeta, table: TableMeta, change: Partial<IndexPartitionState>, selected: (partition: IndexPartition) => boolean = () => true): void {
   const partitions = indexPartitions(index, table);
   index.partitionStates = Object.fromEntries(partitions.map(partition => {
     const { name, tablespace, unusable } = partition;
-    const current = { ...index.partitionStates?.[partition.tablePartition.name], unusable };
+    const current: IndexPartitionState = { ...index.partitionStates?.[partition.tablePartition.name], unusable };
     if (name !== partition.tablePartition.name) current.name = name;
     if (index.partitionStates?.[partition.tablePartition.name]?.tablespace !== undefined) current.tablespace = tablespace;
-    return [partition.tablePartition.name, selected(partition) ? { ...current, ...change } : current];
+    return [partition.tablePartition.name, selected(partition) ? { ...current, ...change, ...(change.unusable === undefined ? {} : { subpartitions: undefined }) } : current];
   }));
   index.unusable = indexPartitions(index, table).some(partition => partition.unusable);
 }

@@ -86,7 +86,7 @@ import { indexOwnerOf, indexedTableSchemaOf, SequenceExhausted } from '../engine
 import { createSequenceMeta, alterSequenceMeta, discardSequenceCache, restartSequence } from './sequences/SequenceRules';
 import { lobViolationOf } from './executor/LobRestrictions';
 import { numericOperationsIn, numericOperandViolation, type NumericOperation } from './executor/NumericOperands';
-import { type CellValue, type StorageRow, type RowCandidates, type ColumnEncryption, type EncryptionKeyRecord, type ColumnMeta as StorageColMeta, type ConstraintMeta, type IndexMeta, type PartitionMeta, type TableMeta, type TriggerMeta, type ViewMeta } from '../engine/storage/BaseStorage';
+import { forbidsChanges, isValidated, type CellValue, type StorageRow, type RowCandidates, type ColumnEncryption, type EncryptionKeyRecord, type ColumnMeta as StorageColMeta, type ConstraintMeta, type IndexMeta, type PartitionMeta, type TableMeta, type TriggerMeta, type ViewMeta } from '../engine/storage/BaseStorage';
 import { isCharacterType } from '../engine/catalog/DataType';
 import type { ColumnDataType } from '../engine/catalog/DataType';
 import { parseOracleType } from '../engine/catalog/DataType';
@@ -99,7 +99,7 @@ import { STATISTICAL_AGGREGATES, HYPOTHETICAL_AGGREGATES, isPairAggregate, singl
 import { isAggregateFunction, isHypotheticalAggregate } from './functions/aggregateFunctions';
 import { validateIndex } from './statistics/IndexValidation';
 import { jsonArrayText, jsonObjectText, jsonAggregateNullHandling } from './functions/extendedFunctions';
-import { changeIndexPartitions, followRenamedPartition, forgetIndexPartitions, indexPartitions, replaceIndexPartitions, sameIndexShape } from './partitioning/IndexPartitions';
+import { changeIndexPartitions, changeIndexSubpartitions, followRenamedPartition, forgetIndexPartitions, indexPartitionOf, indexPartitions, subpartitionUnusable, replaceIndexPartitions, sameIndexShape } from './partitioning/IndexPartitions';
 import { followSynonyms, isRelation, relationVisible, type ObjectName } from './naming/SynonymResolution';
 import { sqlIdentity } from './views/sqlId';
 import { ALL_OBJECT_PRIVILEGES, type GrantableObjectKind } from './security/objectPrivilegeKinds';
@@ -6927,6 +6927,12 @@ export class OracleExecutor extends BaseExecutor {
 
   private requireTableWritable(tableMeta: TableMeta): void {
     if (tableMeta.readOnly === true) throw new OracleError(12081, oracleError(ORACLE_ERRORS.ORA_12081, tableMeta.schema, tableMeta.name).replace(/^ORA-\d+: /, ''));
+    this.requireNoReadOnlyConstraint(tableMeta);
+  }
+
+  private requireNoReadOnlyConstraint(tableMeta: TableMeta): void {
+    const blocking = tableMeta.constraints.find(forbidsChanges);
+    if (blocking !== undefined) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_25128, tableMeta.schema, blocking.name);
   }
 
   /** Resolve a column name to its ordinal or raise ORA-00904. */
@@ -8454,6 +8460,7 @@ export class OracleExecutor extends BaseExecutor {
       segmentCreated: ORACLE_MAINTAINED_USERS.has(schema) || (stmt.segmentCreation !== undefined ? stmt.segmentCreation === 'IMMEDIATE' : this.instance.getAllParameters().get('deferred_segment_creation')?.toUpperCase() === 'FALSE'),
     };
     this.partitions.initialise(newTable);
+    for (const [constraint, clause] of pendingIndexes) if (clause.local) this.requireLocalKey(newTable, constraint.columns, constraint.deferrable !== true);
     this.storage.createTable(newTable);
 
     // Real Oracle auto-creates a UNIQUE index for every PRIMARY KEY
@@ -8672,6 +8679,7 @@ export class OracleExecutor extends BaseExecutor {
     this.protectAuditStore(schema, tableName);
     this.requireTableMeta(schema, tableName);
     const truncated = this.truncationOrder(schema, tableName, stmt.cascade === true, stmt.nameOffset);
+    for (const table of truncated) this.requireNoReadOnlyConstraint(this.requireTableMeta(schema, table));
     for (const table of truncated) this.requireDecipherable(schema, table);
     for (const table of truncated) this.storage.truncateTable(schema, table);
     return emptyResult('Table truncated.');
@@ -9178,7 +9186,7 @@ export class OracleExecutor extends BaseExecutor {
         const validate = action.validate ?? (action.enabled === undefined ? target.validated !== false : action.enabled);
         const needsUniqueIndex = (target.type === 'PRIMARY_KEY' || target.type === 'UNIQUE') && target.deferrable !== true && target.enabled === false;
         if (enabled && needsUniqueIndex && this.storage.getIndexes(schema, tableName).some(index => index.unusable === true && index.name === (target.indexName ?? target.name))) this.refuse(ORACLE_ERRORS.ORA_14063);
-        if (enabled && (validate || needsUniqueIndex) && (target.enabled === false || target.validated === false)) {
+        if (enabled ? (validate || needsUniqueIndex) && (target.enabled === false || target.validated === false) : action.validate === true && !isValidated(target)) {
           const probeMeta: TableMeta = { ...meta, constraints: [{ ...target, enabled: true }] };
           const label = `${schema}.${target.name}`;
           for (const row of this.storage.getRows(schema, tableName)) {
@@ -9203,7 +9211,7 @@ export class OracleExecutor extends BaseExecutor {
         }
         if (enabled && !wasEnabled && (target.type === 'PRIMARY_KEY' || target.type === 'UNIQUE') && !this.storage.getIndexes(schema, tableName).some(i => i.name === (target.indexName ?? target.name))) this.requireRoom(schema, this.defaultTablespaceOf(schema), this.spaceQuota.indexBlocks(meta, target.columns));
         target.enabled = enabled;
-        target.validated = enabled && validate;
+        target.validated = enabled ? validate : action.validate === true;
         if (target.type === 'PRIMARY_KEY' || target.type === 'UNIQUE') {
           const backing = target.indexName ?? target.name;
           if (wasEnabled && !enabled) { if (target.indexReused !== true && target.deferrable !== true) this.storage.dropIndex(schema, backing); }
@@ -9382,8 +9390,8 @@ export class OracleExecutor extends BaseExecutor {
     }
     // Real Oracle validates current data before enabling the constraint
     // (ORA-02437 / ORA-00001 / ORA-02298 / ORA-02293).
-    const probeMeta: TableMeta = { ...meta, constraints: [newC] };
-    const mustValidate = newC.type === 'PRIMARY_KEY' || newC.type === 'UNIQUE' || (newC.enabled !== false && newC.validated !== false);
+    const probeMeta: TableMeta = { ...meta, constraints: [forbidsChanges(newC) ? { ...newC, enabled: true } : newC] };
+    const mustValidate = newC.type === 'PRIMARY_KEY' || newC.type === 'UNIQUE' || isValidated(newC);
     for (const row of mustValidate ? this.storage.getRows(schema, tableName) : []) {
       try {
         this.constraints.validateConstraints(schema, tableName, probeMeta, row, row);
@@ -9396,6 +9404,7 @@ export class OracleExecutor extends BaseExecutor {
       }
     }
     if (newC.type === 'PRIMARY_KEY' || newC.type === 'UNIQUE') {
+      if (tc.usingIndex?.local) this.requireLocalKey(meta, newC.columns, newC.deferrable !== true);
       const reusable = tc.usingIndex === undefined
         ? this.storage.getIndexes(schema, tableName).find(index => !index.expressions?.some(Boolean) && index.columns.join(',') === newC.columns.join(','))
         : undefined;
@@ -9446,7 +9455,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private constraintStateOf(c: { enabled?: boolean; validated?: boolean; rely?: boolean; deferrable?: boolean; initiallyDeferred?: boolean; constraintName?: string }): Partial<ConstraintMeta> {
     const enabled = c.enabled ?? true;
-    return { enabled, validated: enabled && (c.validated ?? true), deferrable: c.deferrable || c.initiallyDeferred || undefined, initiallyDeferred: c.initiallyDeferred, generated: c.constraintName === undefined, ...(c.rely ? { rely: true } : {}) };
+    return { enabled, validated: c.validated ?? enabled, deferrable: c.deferrable || c.initiallyDeferred || undefined, initiallyDeferred: c.initiallyDeferred, generated: c.constraintName === undefined, ...(c.rely ? { rely: true } : {}) };
   }
 
   private constraintFromDefinition(tc: import('../engine/parser/ASTNode').TableConstraint, name: string): ConstraintMeta {
@@ -9483,6 +9492,12 @@ export class OracleExecutor extends BaseExecutor {
     if (repeatedReference >= 0) throw this.positionedFailure(offsetOfOccurrence(/\bforeign\s+key\b/gi, repeatedReference), ORACLE_ERRORS.ORA_02274);
   }
 
+  private requireLocalKey(table: TableMeta, columns: readonly string[], unique: boolean): void {
+    if (!table.partitioning) throw oracleFailure(ORACLE_ERRORS.ORA_14016);
+    const key = columns.map(column => column.toUpperCase());
+    if (unique && !table.partitioning.columns.every(column => key.includes(column.toUpperCase()))) throw oracleFailure(ORACLE_ERRORS.ORA_14039);
+  }
+
   private createConstraintIndex(
     schema: string, tableName: string, constraint: ConstraintMeta,
     clause: import('../engine/parser/ASTNode').ConstraintIndexClause | undefined, defaultTablespace: string | undefined, gatherStatistics = false,
@@ -9503,6 +9518,7 @@ export class OracleExecutor extends BaseExecutor {
       name: indexName, tableName, columns: constraint.columns, unique: constraint.deferrable !== true,
       tablespace: clause?.tablespace?.toUpperCase() ?? defaultTablespace,
       ...(organised ? { iotTop: true } : {}),
+      ...(clause?.local ? { local: true } : {}),
     });
     if (gatherStatistics) this.instance.statistics?.gatherIndexStats(schema, indexName);
     if (organised && /^SYS_C\d+$/.test(constraint.name)) constraint.name = indexName;
@@ -9635,16 +9651,7 @@ export class OracleExecutor extends BaseExecutor {
         seen.add(key);
       }
     }
-    if (stmt.local) {
-      const partitioning = this.storage.getTableMeta(schema, tableName)?.partitioning;
-      if (!partitioning) {
-        throw new OracleError(14016, 'underlying table of a LOCAL partitioned index must be partitioned');
-      }
-      const keyColumns = stmt.columns.map(c => c.name.toUpperCase());
-      if (stmt.unique && !partitioning.columns.every(c => keyColumns.includes(c.toUpperCase()))) {
-        throw new OracleError(14039, 'partitioning columns must form a subset of key columns of a UNIQUE index');
-      }
-    }
+    if (stmt.local) this.requireLocalKey(meta, stmt.columns.map(column => column.name), stmt.unique === true);
     this.requireRoom(indexSchema, created.tablespace ?? this.storage.tablespaceOf(meta), this.spaceQuota.indexBlocks(meta, created.columns), stmt.table);
     this.storage.createIndex(indexSchema, created);
     this.instance.statistics?.gatherIndexStats(indexSchema, indexName);
@@ -10454,11 +10461,21 @@ export class OracleExecutor extends BaseExecutor {
     if (!target.local) throw this.positionedFailure(this.offsetOfWord(target.name, 0) ?? 0, ORACLE_ERRORS.ORA_14075);
     const table = this.requireTableMeta(tableSchema, target.tableName);
     const written = stmt.partition?.toUpperCase();
+    if (stmt.subpartition === true) return this.alterIndexSubpartition(stmt, target, table, written!);
+    if (stmt.action === 'REBUILD' && table.partitioning?.subpartitioning !== undefined) throw this.positionedFailure(this.offsetOfWord(target.name, 0) ?? 0, ORACLE_ERRORS.ORA_14287);
     if (written !== undefined && !indexPartitions(target, table).some(({ name }) => name === written)) throw this.positionedFailure(stmt.partitionAt ?? 0, ORACLE_ERRORS.ORA_02149);
     this.requireTablespace(stmt.tablespace, stmt.tablespaceAt);
     const change = stmt.action === 'RENAME_PARTITION' ? { name: stmt.newName!.toUpperCase() }
       : stmt.action === 'REBUILD' ? { unusable: false, ...(stmt.tablespace === undefined ? {} : { tablespace: stmt.tablespace.toUpperCase() }) } : { unusable: true };
     changeIndexPartitions(target, table, change, ({ name }) => written === undefined || name === written);
+    return emptyResult('Index altered.');
+  }
+
+  private alterIndexSubpartition(stmt: AlterIndexStatement, target: IndexMeta, table: TableMeta, written: string): ResultSet {
+    const known = (table.partitioning?.partitions ?? []).some(partition => (partition.subpartitions ?? []).some(subpartition => subpartition.name === written));
+    if (!known) throw this.positionedFailure(stmt.partitionAt ?? 0, ORACLE_ERRORS.ORA_14251);
+    this.requireTablespace(stmt.tablespace, stmt.tablespaceAt);
+    changeIndexSubpartitions(target, table, subpartition => (subpartition.name === written ? stmt.action !== 'REBUILD' : undefined));
     return emptyResult('Index altered.');
   }
 
@@ -10492,18 +10509,38 @@ export class OracleExecutor extends BaseExecutor {
     const target = this.resolveTableTarget(action.schema, action.table);
     const peer = this.requireTableMeta(target.schema, target.name);
     const peerIndexes = this.storage.getIndexes(peer.schema, peer.name);
-    const local = this.localIndexStates(table);
+    const local = this.storage.getIndexes(schema, tableName).filter(index => index.local);
     const twinOf = (index: IndexMeta): IndexMeta | undefined => peerIndexes.find(candidate => sameIndexShape(candidate, index));
-    const mismatched = action.includingIndexes && (local.length !== peerIndexes.length || local.some(({ index }) => twinOf(index) === undefined));
-    const exchanged = this.partitions.exchangePartition(table, schema, tableName, action.name, action.forExprs, peer, action.validation, mismatched);
-    for (const { index, unusable } of local) {
-      const twin = action.includingIndexes ? twinOf(index) : undefined;
-      const incoming = twin === undefined || twin.unusable === true;
-      changeIndexPartitions(index, table, { unusable: incoming }, ({ tablePartition }) => tablePartition === exchanged);
-      if (twin !== undefined) twin.unusable = unusable.has(exchanged.name);
+    const mismatched = action.includingIndexes && (local.length !== peerIndexes.length || local.some(index => twinOf(index) === undefined));
+    const exchanged = action.subpartition
+      ? this.partitions.exchangeSubpartition(table, action.name, action.forExprs, peer, action.validation, mismatched)
+      : this.partitions.exchangePartition(table, action.name, action.forExprs, peer, action.validation, mismatched);
+    for (const index of local) this.exchangeIndexStates(index, table, action.includingIndexes ? twinOf(index) : undefined, peer, exchanged);
+    if (!action.includingIndexes) {
+      for (const index of peerIndexes) {
+        if (index.local) changeIndexPartitions(index, peer, { unusable: true });
+        else index.unusable = true;
+      }
     }
-    if (!action.includingIndexes) for (const index of peerIndexes) index.unusable = true;
     if (action.updateIndexes === undefined) this.invalidateGlobalIndexes(schema, tableName);
+  }
+
+  private exchangeIndexStates(index: IndexMeta, table: TableMeta, twin: IndexMeta | undefined, peer: TableMeta, exchanged: PartitionMeta): void {
+    const outgoing: boolean[] = [];
+    if (table.partitioning!.subpartitioning === undefined) {
+      outgoing.push(indexPartitionOf(index, exchanged).unusable);
+      changeIndexPartitions(index, table, { unusable: twin === undefined || twin.unusable === true }, ({ tablePartition }) => tablePartition === exchanged);
+    } else {
+      const arriving = twin === undefined ? [] : peer.partitioning === undefined ? [twin.unusable === true] : indexPartitions(twin, peer).map(partition => partition.unusable);
+      changeIndexSubpartitions(index, table, (subpartition, position, partition) => {
+        if (subpartition !== exchanged && partition !== exchanged) return undefined;
+        outgoing.push(subpartitionUnusable(index, partition, subpartition));
+        return arriving[subpartition === exchanged ? 0 : position] ?? true;
+      });
+    }
+    if (twin === undefined) return;
+    if (peer.partitioning === undefined) twin.unusable = outgoing[0];
+    else peer.partitioning.partitions.forEach((partition, position) => changeIndexPartitions(twin, peer, { unusable: outgoing[position] }, ({ tablePartition }) => tablePartition === partition));
   }
 
   private changeLocalIndexes(table: TableMeta, partition: string | undefined, unusable: boolean): void {

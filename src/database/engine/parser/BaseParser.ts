@@ -1742,8 +1742,11 @@ export abstract class BaseParser {
       this.expectKeyword('INDEX');
       clause.create = this.parseCreateIndex(pos, unique, false);
       this.expect(TokenType.RPAREN);
-    } else if (this.matchKeyword('TABLESPACE')) {
-      clause.tablespace = this.expectIdentifier();
+    } else if (/^(?:LOCAL|TABLESPACE)$/i.test(this.current().value)) {
+      while (/^(?:LOCAL|TABLESPACE)$/i.test(this.current().value)) {
+        if (this.advance().value.toUpperCase() === 'LOCAL') clause.local = true;
+        else clause.tablespace = this.expectIdentifier();
+      }
     } else if (this.check(TokenType.IDENTIFIER) || this.check(TokenType.QUOTED_IDENTIFIER)) {
       clause.name = this.expectIdentifier();
     }
@@ -2380,8 +2383,9 @@ export abstract class BaseParser {
       const tablespace = named && this.matchKeyword('TABLESPACE') ? this.expectIdentifier() : undefined;
       const updateIndexes = this.consumeRestNoticingUpdateIndexes();
       actions.push({ action: 'MERGE_PARTITIONS', names, into: { name: intoName, tablespace }, updateIndexes });
-    } else if (this.checkIdentifierOrKeyword('EXCHANGE') && this.peekNext()?.value?.toUpperCase() === 'PARTITION') {
-      this.advance(); this.advance();
+    } else if (this.checkIdentifierOrKeyword('EXCHANGE') && /^(?:SUB)?PARTITION$/i.test(this.peekNext()?.value ?? '')) {
+      this.advance();
+      const subpartition = this.advance().value.toUpperCase() === 'SUBPARTITION';
       const target = this.parsePartitionTarget();
       this.expectKeyword('WITH');
       this.expectKeyword('TABLE');
@@ -2391,11 +2395,10 @@ export abstract class BaseParser {
       let validation = true;
       const text = this.consumeOptions(PARTITION_MAINTENANCE_OPTIONS).join(' ');
       if (/\bWITHOUT VALIDATION\b/.test(text)) validation = false;
-      actions.push({ action: 'EXCHANGE_PARTITION', name: target.name, forExprs: target.forExprs, schema: exchangeSchema, table, validation, includingIndexes: /\bINCLUDING INDEXES\b/.test(text), updateIndexes: indexMaintenance(text) });
+      actions.push({ action: 'EXCHANGE_PARTITION', subpartition, name: target.name, forExprs: target.forExprs, schema: exchangeSchema, table, validation, includingIndexes: /\bINCLUDING INDEXES\b/.test(text), updateIndexes: indexMaintenance(text) });
     } else if (
       this.matchKeyword('TRUNCATE') ||
-      this.matchKeyword('SPLIT')    || this.matchKeyword('MERGE') ||
-      this.matchKeyword('EXCHANGE')
+      this.matchKeyword('SPLIT')    || this.matchKeyword('MERGE')
     ) {
       // Partition / sub-partition administrative clauses — metadata-only
       // no-ops since the simulator does not implement partitioning.
