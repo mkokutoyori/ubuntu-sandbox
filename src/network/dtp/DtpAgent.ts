@@ -6,7 +6,7 @@ import { ReactiveAgentBase } from '../core/ReactiveAgentBase';
 import {
   type DtpAdminMode, type DtpConfig, type DtpFrame, type DtpOperationalMode,
   type DtpPortState,
-  createDefaultDtpConfig, defaultPortState, resolveOperationalMode, shouldEmitDtp,
+  createDefaultDtpConfig, defaultPortState, resolveOperationalMode,
   ETHERTYPE_DTP, DTP_MULTICAST_MAC,
 } from './types';
 import { MACAddress, type EthernetFrame } from '../core/types';
@@ -72,7 +72,6 @@ export class DtpAgent extends ReactiveAgentBase {
     if (s.adminMode === adminMode) return;
     const oldOp = s.operationalMode;
     s.adminMode = adminMode;
-    if (adminMode === 'nonegotiate') s.peerAdminMode = null;
     const newOp = resolveOperationalMode(s.adminMode, s.peerAdminMode);
     if (newOp !== oldOp) {
       s.operationalMode = newOp;
@@ -81,7 +80,20 @@ export class DtpAgent extends ReactiveAgentBase {
     } else {
       s.operationalMode = newOp;
     }
-    if (this.config.enabled && shouldEmitDtp(adminMode) && adminMode !== 'nonegotiate') {
+    if (this.config.enabled) this.advertise(portName);
+  }
+
+  isNonegotiate(portName: string): boolean { return this.getPortState(portName).nonegotiate; }
+
+  setNonegotiate(portName: string, on: boolean): void {
+    const s = this.getPortState(portName);
+    if (s.nonegotiate === on) return;
+    s.nonegotiate = on;
+    if (on) {
+      s.peerAdminMode = null;
+      s.peerMac = null;
+      s.lastHelloMs = 0;
+    } else {
       this.advertise(portName);
     }
   }
@@ -100,10 +112,7 @@ export class DtpAgent extends ReactiveAgentBase {
     const out: string[] = [];
     if (s.adminMode === 'dynamic-auto') out.push('switchport mode dynamic auto');
     else if (s.adminMode === 'dynamic-desirable') out.push('switchport mode dynamic desirable');
-    if (s.adminMode === 'nonegotiate' || s.adminMode === 'trunk') {
-      const explicit = this.config.ports.get(portName);
-      if (explicit && s.adminMode === 'nonegotiate') out.push('switchport nonegotiate');
-    }
+    if (s.nonegotiate) out.push('switchport nonegotiate');
     return out;
   }
 
@@ -111,7 +120,7 @@ export class DtpAgent extends ReactiveAgentBase {
     // A stopped agent neither speaks nor processes (mirrors LacpAgent).
     if (!this.isRunning() || !this.config.enabled) return;
     const s = this.getPortState(portName);
-    if (s.adminMode === 'nonegotiate') return;
+    if (s.nonegotiate) return;
     const payload = frame.payload as DtpFrame | undefined;
     if (!payload || payload.type !== 'dtp') return;
     const domain = this.host.vtpDomain();
@@ -140,8 +149,6 @@ export class DtpAgent extends ReactiveAgentBase {
     if (!this.config.enabled) return;
     for (const port of this.host.getPorts()) {
       const name = port.getName();
-      const s = this.getPortState(name);
-      if (!shouldEmitDtp(s.adminMode)) continue;
       if (!port.getIsUp() || !port.isConnected()) continue;
       this.advertise(name);
     }
@@ -152,7 +159,7 @@ export class DtpAgent extends ReactiveAgentBase {
     const port = this.host.getPort(portName);
     if (!port || !port.getIsUp() || !port.isConnected()) return;
     const s = this.getPortState(portName);
-    if (!shouldEmitDtp(s.adminMode) || s.adminMode === 'nonegotiate') return;
+    if (s.nonegotiate) return;
     const payload: DtpFrame = {
       type: 'dtp',
       domain: this.host.vtpDomain(),

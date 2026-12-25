@@ -29,15 +29,15 @@ R-SECOURS(config-if)#description Operateur
 R-SECOURS(config-if)#ip address 203.0.113.3 255.255.255.248
 R-SECOURS(config-if)#ip nat outside
 R-SECOURS(config-if)#no shutdown
-*Jan  4 07:36:57.825: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
-*Jan  4 07:36:57.825: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
+*Jan  4 07:36:58.125: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
+*Jan  4 07:36:58.125: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
 R-SECOURS(config-if)#interface GigabitEthernet0/1
 R-SECOURS(config-if)#description Transit vers SW-COEUR
 R-SECOURS(config-if)#ip address 10.1.100.3 255.255.255.248
 R-SECOURS(config-if)#ip nat inside
 R-SECOURS(config-if)#no shutdown
-*Jan  4 07:36:57.825: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-*Jan  4 07:36:57.825: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+*Jan  4 07:36:58.125: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+*Jan  4 07:36:58.125: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
 R-SECOURS(config-if)#exit
 R-SECOURS(config)#ip route 0.0.0.0 0.0.0.0 203.0.113.1
 R-SECOURS(config)#ip route 10.1.0.0 255.255.0.0 10.1.100.1
@@ -47,9 +47,9 @@ R-SECOURS(config)#router ospf 1
 R-SECOURS(config-router)#router-id 2.2.2.2
 R-SECOURS(config-router)#passive-interface GigabitEthernet0/0
 R-SECOURS(config-router)#network 10.1.100.0 0.0.0.7 area 0
-*Jan  4 07:36:57.825: %OSPF-5-ADJCHG: Process 1, Nbr 1.1.1.1 on GigabitEthernet0/1 from LOADING to FULL, Loading Done
+*Jan  4 07:36:58.125: %OSPF-5-ADJCHG: Process 1, Nbr 1.1.1.1 on GigabitEthernet0/1 from LOADING to FULL, Loading Done
 R-SECOURS(config-router)#end
-*Jan  4 07:36:57.825: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:36:58.125: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Aucune commande nouvelle, et c'est voulu : c'est la récapitulation des chapitres 6, 14 et 15. Notez que l'opérateur nous avait donné six adresses ; `R-SECOURS` a pris la `.3`.
@@ -61,12 +61,12 @@ R-ORVALLE#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#interface GigabitEthernet0/1
 R-ORVALLE(config-if)#standby 1 ip 10.1.100.6
-*Jan  4 07:36:57.825: %HSRP-5-STATECHANGE: GigabitEthernet0/1 Grp 1 state Init -> Speak
-*Jan  4 07:36:57.825: %HSRP-5-STATECHANGE: GigabitEthernet0/1 Grp 1 state Speak -> Active
+*Jan  4 07:36:58.125: %HSRP-5-STATECHANGE: GigabitEthernet0/1 Grp 1 state Init -> Speak
+*Jan  4 07:36:58.125: %HSRP-5-STATECHANGE: GigabitEthernet0/1 Grp 1 state Speak -> Active
 R-ORVALLE(config-if)#standby 1 priority 110
 R-ORVALLE(config-if)#standby 1 preempt
 R-ORVALLE(config-if)#end
-*Jan  4 07:36:57.825: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:36:58.125: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -74,11 +74,11 @@ R-SECOURS#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-SECOURS(config)#interface GigabitEthernet0/1
 R-SECOURS(config-if)#standby 1 ip 10.1.100.6
-*Jan  4 07:36:57.825: %HSRP-5-STATECHANGE: GigabitEthernet0/1 Grp 1 state Init -> Speak
-*Jan  4 07:36:57.825: %HSRP-5-STATECHANGE: GigabitEthernet0/1 Grp 1 state Speak -> Standby
+*Jan  4 07:36:58.125: %HSRP-5-STATECHANGE: GigabitEthernet0/1 Grp 1 state Init -> Speak
+*Jan  4 07:36:58.125: %HSRP-5-STATECHANGE: GigabitEthernet0/1 Grp 1 state Speak -> Standby
 R-SECOURS(config-if)#standby 1 preempt
 R-SECOURS(config-if)#end
-*Jan  4 07:36:57.825: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:36:58.125: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 - `standby 1 ip 10.1.100.6` crée le personnage : le groupe 1, et son adresse ;
@@ -121,7 +121,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-COEUR(config)#no ip route 0.0.0.0 0.0.0.0 10.1.100.2
 SW-COEUR(config)#ip route 0.0.0.0 0.0.0.0 10.1.100.6
 SW-COEUR(config)#end
-*Jan  4 07:37:57.830: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:37:58.130: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```console
@@ -148,12 +148,12 @@ R-ORVALLE#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#interface GigabitEthernet0/1
 R-ORVALLE(config-if)#shutdown
-*Jan  4 07:37:58.830: %OSPF-5-ADJCHG: Process 1, Nbr 2.2.2.2 on GigabitEthernet0/1 from FULL to DOWN, Neighbor Down: Interface down or detached
-*Jan  4 07:37:58.830: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
-*Jan  4 07:37:58.830: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
-*Jan  4 07:37:58.830: %HSRP-5-STATECHANGE: GigabitEthernet0/1 Grp 1 state Active -> Init
+*Jan  4 07:37:59.131: %OSPF-5-ADJCHG: Process 1, Nbr 2.2.2.2 on GigabitEthernet0/1 from FULL to DOWN, Neighbor Down: Interface down or detached
+*Jan  4 07:37:59.131: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
+*Jan  4 07:37:59.131: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
+*Jan  4 07:37:59.131: %HSRP-5-STATECHANGE: GigabitEthernet0/1 Grp 1 state Active -> Init
 R-ORVALLE(config-if)#end
-*Jan  4 07:37:58.831: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:37:59.131: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Comptez jusqu'à quinze.
@@ -177,9 +177,9 @@ L'étape 2 est devenue `10.1.100.3`. Le site web répond toujours, et ni `SW-COE
 
 ```ios
 R-SECOURS#show logging | include HSRP
-*Jan  4 07:36:57.825: %HSRP-5-STATECHANGE: GigabitEthernet0/1 Grp 1 state Init -> Speak
-*Jan  4 07:36:57.825: %HSRP-5-STATECHANGE: GigabitEthernet0/1 Grp 1 state Speak -> Standby
-*Jan  4 07:38:07.131: %HSRP-5-STATECHANGE: GigabitEthernet0/1 Grp 1 state Standby -> Active
+*Jan  4 07:36:58.125: %HSRP-5-STATECHANGE: GigabitEthernet0/1 Grp 1 state Init -> Speak
+*Jan  4 07:36:58.125: %HSRP-5-STATECHANGE: GigabitEthernet0/1 Grp 1 state Speak -> Standby
+*Jan  4 07:38:07.431: %HSRP-5-STATECHANGE: GigabitEthernet0/1 Grp 1 state Standby -> Active
 ```
 
 Neuf secondes environ entre la panne et la relève : le temps que le silence soit jugé suspect.
@@ -197,13 +197,13 @@ R-ORVALLE#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#interface GigabitEthernet0/1
 R-ORVALLE(config-if)#no shutdown
-*Jan  4 07:38:14.832: %OSPF-5-ADJCHG: Process 1, Nbr 2.2.2.2 on GigabitEthernet0/1 from LOADING to FULL, Loading Done
-*Jan  4 07:38:14.832: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-*Jan  4 07:38:14.832: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
-*Jan  4 07:38:14.832: %HSRP-5-STATECHANGE: GigabitEthernet0/1 Grp 1 state Init -> Speak
-*Jan  4 07:38:14.832: %HSRP-5-STATECHANGE: GigabitEthernet0/1 Grp 1 state Speak -> Active
+*Jan  4 07:38:15.132: %OSPF-5-ADJCHG: Process 1, Nbr 2.2.2.2 on GigabitEthernet0/1 from LOADING to FULL, Loading Done
+*Jan  4 07:38:15.132: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+*Jan  4 07:38:15.132: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+*Jan  4 07:38:15.132: %HSRP-5-STATECHANGE: GigabitEthernet0/1 Grp 1 state Init -> Speak
+*Jan  4 07:38:15.132: %HSRP-5-STATECHANGE: GigabitEthernet0/1 Grp 1 state Speak -> Active
 R-ORVALLE(config-if)#end
-*Jan  4 07:38:14.832: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:38:15.132: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -225,10 +225,10 @@ R-ORVALLE#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#interface GigabitEthernet0/0
 R-ORVALLE(config-if)#shutdown
-*Jan  4 07:39:14.837: %LINK-5-CHANGED: Interface GigabitEthernet0/0, changed state to administratively down
-*Jan  4 07:39:14.837: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to down
+*Jan  4 07:39:15.137: %LINK-5-CHANGED: Interface GigabitEthernet0/0, changed state to administratively down
+*Jan  4 07:39:15.137: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to down
 R-ORVALLE(config-if)#end
-*Jan  4 07:39:14.837: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:39:15.137: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```console
@@ -260,9 +260,9 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#track 1 interface GigabitEthernet0/0 line-protocol
 R-ORVALLE(config-track)#interface GigabitEthernet0/1
 R-ORVALLE(config-if)#standby 1 track 1 decrement 20
-*Jan  4 07:39:30.838: %HSRP-5-STATECHANGE: GigabitEthernet0/1 Grp 1 state Active -> Listen
+*Jan  4 07:39:31.139: %HSRP-5-STATECHANGE: GigabitEthernet0/1 Grp 1 state Active -> Listen
 R-ORVALLE(config-if)#end
-*Jan  4 07:39:30.838: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:39:31.139: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 `Active -> Listen` : à la seconde où l'on pose la surveillance, `R-ORVALLE` constate que sa liaison est morte, tombe à 90, et s'efface.
@@ -283,10 +283,10 @@ R-ORVALLE#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#interface GigabitEthernet0/0
 R-ORVALLE(config-if)#no shutdown
-*Jan  4 07:39:46.840: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
-*Jan  4 07:39:46.840: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
+*Jan  4 07:39:47.140: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
+*Jan  4 07:39:47.140: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
 R-ORVALLE(config-if)#end
-*Jan  4 07:39:46.840: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:39:47.140: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Et comme `R-SECOURS` a aussi le mot `preempt`, tout cela marche dans les deux sens. Sans `preempt` **sur la doublure**, elle n'aurait pas pris la place d'un titulaire affaibli mais vivant. C'est le piège caché de cet exercice.

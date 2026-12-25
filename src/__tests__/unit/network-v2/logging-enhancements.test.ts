@@ -151,8 +151,8 @@ describe('Logging — Cisco port security violation goes to show logging', () =>
     });
 
     const out = await Promise.resolve(r.executeCommand('show logging'));
-    expect(out).toMatch(/%PORT_SECURITY-2-PSECURE_VIOLATION:.+MAC address 00:11:22:33:44:55/);
-    expect(out).toMatch(/%PM-2-ERR_DISABLE:.+err-disabled/);
+    expect(out).toMatch(/%PORT_SECURITY-2-PSECURE_VIOLATION:.+MAC address 0011\.2233\.4455/);
+    expect(out).toMatch(/%PM-4-ERR_DISABLE: psecure-violation error detected on/);
   });
 });
 

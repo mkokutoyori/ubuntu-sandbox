@@ -32,7 +32,7 @@ describe('Cisco switch reload — scheduling does not power off immediately', ()
   it('reload cancel clears the pending reload', async () => {
     const s = await sw();
     await s.executeCommand('reload in 5');
-    expect(await s.executeCommand('reload cancel')).toContain('Reload cancelled');
+    expect(await s.executeCommand('reload cancel')).toContain('SHUTDOWN ABORTED');
     expect(await s.executeCommand('show reload')).toBe('No reload is scheduled.');
     expect(isOn(s)).toBe(true);
   });

@@ -158,7 +158,7 @@ export interface LinuxNetKernel {
   deleteARP(ip: IPAddress): boolean;
   clearARPTable(): void;
   /** RFC 5227 gratuitous ARP broadcast (`arping -A`/`-U`). False if the interface has no cable. */
-  sendGratuitousArp(iface: string, ip: IPAddress, mode: 'request' | 'reply'): boolean;
+  sendGratuitousArp(iface: string, ip: IPAddress, mode: 'request' | 'reply', target?: IPAddress): boolean;
   probeArp(iface: string, target: IPAddress, timeoutMs: number): Promise<MACAddress | null>;
 
   // ─── L3 probes ───────────────────────────────────────────────────

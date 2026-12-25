@@ -13,7 +13,7 @@ const OPERATING_TYPE_ISL = 2;
 const OPERATING_TYPE_DOT1Q = 5;
 const ADMIN_TYPE: Readonly<Record<DtpFrame['trunkEncapsulation'], number>> = { negotiated: 0, isl: 2, dot1q: 5 };
 const ADMIN_STATUS: Readonly<Record<DtpAdminMode, number>> = {
-  trunk: 1, nonegotiate: 1, access: 2, 'dynamic-desirable': 3, 'dynamic-auto': 4,
+  trunk: 1, access: 2, 'dynamic-desirable': 3, 'dynamic-auto': 4,
 };
 
 export const DTP_SNAP_HEADER: readonly number[] = [0xaa, 0xaa, 0x03, 0x00, 0x00, 0x0c, 0x20, 0x04];

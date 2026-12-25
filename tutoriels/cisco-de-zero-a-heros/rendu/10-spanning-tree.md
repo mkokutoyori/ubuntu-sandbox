@@ -132,7 +132,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-COEUR(config)#spanning-tree mode rapid-pvst
 SW-COEUR(config)#spanning-tree vlan 1-999 root primary
 SW-COEUR(config)#end
-*Jan  4 07:31:33.144: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:31:33.444: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -141,7 +141,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-ATELIER(config)#spanning-tree mode rapid-pvst
 SW-ATELIER(config)#spanning-tree vlan 1-999 root secondary
 SW-ATELIER(config)#end
-*Jan  4 07:31:33.186: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:31:33.486: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -149,7 +149,7 @@ SW-ACCUEIL#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-ACCUEIL(config)#spanning-tree mode rapid-pvst
 SW-ACCUEIL(config)#end
-*Jan  4 07:31:33.186: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:31:33.486: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 `root primary` abaisse la priorité pour être sûr de gagner ; `root secondary` désigne le remplaçant, celui qui commandera si le chef meurt.
@@ -211,10 +211,10 @@ SW-COEUR#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-COEUR(config)#interface FastEthernet0/23
 SW-COEUR(config-if)#shutdown
-*Jan  4 07:32:33.192: %LINK-5-CHANGED: Interface FastEthernet0/23, changed state to administratively down
-*Jan  4 07:32:33.192: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/23, changed state to down
+*Jan  4 07:32:33.492: %LINK-5-CHANGED: Interface FastEthernet0/23, changed state to administratively down
+*Jan  4 07:32:33.492: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/23, changed state to down
 SW-COEUR(config-if)#end
-*Jan  4 07:32:33.193: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:32:33.493: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```console
@@ -265,10 +265,10 @@ SW-COEUR#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-COEUR(config)#interface FastEthernet0/23
 SW-COEUR(config-if)#no shutdown
-*Jan  4 07:32:40.194: %LINK-3-UPDOWN: Interface FastEthernet0/23, changed state to up
-*Jan  4 07:32:40.194: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/23, changed state to up
+*Jan  4 07:32:40.494: %LINK-3-UPDOWN: Interface FastEthernet0/23, changed state to up
+*Jan  4 07:32:40.494: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/23, changed state to up
 SW-COEUR(config-if)#end
-*Jan  4 07:32:40.194: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:32:40.494: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ### Portfast, pour les pressés
@@ -290,7 +290,7 @@ SW-ACCUEIL(config-if-range)#spanning-tree portfast
 %Portfast will be configured in 3 interfaces due to the range command
  but will only have effect when the interfaces are in a non-trunking mode.
 SW-ACCUEIL(config-if-range)#end
-*Jan  4 07:32:40.194: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:32:40.494: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Pour une fois, IOS est bavard, et il a raison. Traduisons : « à n'employer que si *un seul ordinateur* est branché là. Si vous y mettez un commutateur, vous risquez une boucle. »
@@ -319,7 +319,7 @@ SW-ATELIER(config-if-range)#spanning-tree portfast
 %Portfast will be configured in 2 interfaces due to the range command
  but will only have effect when the interfaces are in a non-trunking mode.
 SW-ATELIER(config-if-range)#end
-*Jan  4 07:32:40.194: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:32:40.494: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -335,7 +335,7 @@ SW-COEUR(config-if)#spanning-tree portfast
 %Portfast has been configured on FastEthernet0/1 but will only
  have effect when the interface is in a non-trunking mode.
 SW-COEUR(config-if)#end
-*Jan  4 07:32:40.194: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:32:40.494: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios

@@ -1,3 +1,4 @@
+import { errDisabledMessage, errRecoverMessage } from '@/network/errdisable/errdisableMessages';
 import { toCiscoMac } from '@/network/devices/router/diag/RouterDebugService';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
@@ -9,7 +10,7 @@ import { isValidIPv4 } from '@/network/core/ip';
 import { ospfHelloMismatchLines } from '@/network/ospf/events';
 import { DEFAULT_ADJACENCY_LOGGING, adjacencyChangeIsLogged, adjacencyChangeText } from '@/network/ospf/types';
 import {
-  getManagementService, getNtpAgent,
+  getDeviceClock, getManagementService, getNtpAgent,
 } from '@/network/equipment/RouterServiceCapabilities';
 import type { InfoCenterConfig } from '@/network/devices/router/management/InfoCenterConfig';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
@@ -69,29 +70,30 @@ const EVENT_MNEMONICS: Readonly<Record<string, string | null>> = {
   'ipsec:unknown-spi': 'RECVD_PKT_INV_SPI',
   'ipv4:checksum-fail': null,
   'nat:debug': null,
-  'ospf:auth-fail': 'ERRRCV',
+  'ospf:auth-fail': null,
   'pm:err-recover': 'ERR_RECOVER',
   'pm:link-flap': 'ERR_DISABLE',
-  'port:security-shutdown': 'ERR_DISABLE',
-  'port:security-violation': 'PSECURE_VIOLATION',
+  'port:security-shutdown': null,
+  'port:security-violation': null,
   'radius:acct-timeout': 'RADIUS_DEAD',
   'radius:bad-accounting-authenticator': 'RESP_AUTHENTICATOR',
   'radius:bad-coa-authenticator': 'RESP_AUTHENTICATOR',
   'radius:bad-message-authenticator': 'RESP_AUTHENTICATOR',
   'radius:bad-response-authenticator': 'RESP_AUTHENTICATOR',
   'radius:missing-message-authenticator': 'RESP_AUTHENTICATOR',
+  'radius:server-alive': 'RADIUS_ALIVE',
   'radius:server-dead': 'RADIUS_DEAD',
   'router:checksum-fail': null,
   'router:ihl-fail': null,
   'router:length-fail': null,
   'router:routing-table-limit': 'ROUTELIMITWARNING',
   'router:version-fail': null,
-  'stp:bpdu-guard': 'BLOCK_BPDUGUARD',
-  'stp:bpduguard': 'BLOCK_BPDUGUARD',
+  'pm:bpduguard': 'ERR_DISABLE',
+  'stp:bpdu-guard': null,
   'stp:loop-guard': 'LOOPGUARD_BLOCK',
   'stp:portfast-lost': 'PORTFAST_BPDU_RX',
   'stp:root-guard': 'ROOTGUARD_BLOCK',
-  'switch:arp-errdisable': 'ERR_DISABLE',
+  'switch:arp-errdisable': null,
   'switch:arp-inspection': 'DHCP_SNOOPING_DENY',
   'switch:dhcp-snooping-drop': 'DHCP_SNOOPING_UNTRUSTED_PORT',
   'switch:dhcp-snooping-mac-mismatch': 'DHCP_SNOOPING_MATCH_MAC_FAIL',
@@ -387,8 +389,9 @@ export function deviceClockSource(device: unknown): LoggingClockSource {
     uptimeMs: () => dev.getUptimeMs?.() ?? 0,
     epochMs: () => dev.getSystemClockMs?.() ?? simulationNowMs(),
     zone: () => {
-      const c = getManagementService(device)?.getClock();
-      return { name: c?.timezone ?? 'UTC', offsetMin: c?.offsetMin ?? 0 };
+      const store = getDeviceClock(device) ?? getManagementService(device)?.getClockStore();
+      const reading = store?.readingAt(dev.getSystemClockMs?.() ?? simulationNowMs());
+      return { name: reading?.zoneName ?? 'UTC', offsetMin: reading?.offsetMin ?? 0 };
     },
     authoritative: () => getNtpAgent(device)?.isSynced() ?? false,
     ntpEventsLogged: () => getNtpAgent(device)?.isLogging() ?? false,
@@ -1181,23 +1184,19 @@ export class LoggingConfig {
       }),
       bus.subscribeWhere('port.security.violation', isOurs, (e) => {
         const p = e.payload;
+        if (p.mode === 'protect') return;
         this.append('critical', 'port_security',
-          `Security violation occurred, caused by MAC address ${p.mac} on port ${p.portName}.`, true, 'PSECURE_VIOLATION');
+          `Security violation occurred, caused by MAC address ${toCiscoMac(String(p.mac))} on port ${p.portName}.`, true, 'PSECURE_VIOLATION');
       }),
       bus.subscribeWhere('port.security.errdisable.set', isOurs, (e) => {
         const p = e.payload;
-        this.append('critical', 'pm',
-          `Interface ${p.portName} is err-disabled: psecure-violation`, true, 'ERR_DISABLE');
+        this.append('warnings', 'pm',
+          errDisabledMessage('psecure-violation', p.portName), true, 'ERR_DISABLE');
       }),
       bus.subscribeWhere('bfd.session.changed', isOurs, (e) => {
         const p = e.payload as unknown as { neighborIp?: string; iface?: string; oldState?: string; newState?: string };
         this.append('notifications', 'bfd',
           `Session to neighbor ${p.neighborIp ?? '?'} on ${p.iface ?? '?'} changed state from ${p.oldState ?? '?'} to ${p.newState ?? '?'}`, true, 'BFD_SESS_STATE');
-      }),
-      bus.subscribeWhere('arp.violation', isOurs, (e) => {
-        const p = e.payload as unknown as { ingressPort?: string; senderIp?: string; senderMac?: string; reason?: string };
-        this.append('warnings', 'dai',
-          `DAI: ${p.ingressPort ?? '?'}: Invalid ARP ${p.reason ?? ''} from ${p.senderMac ?? '?'}/${p.senderIp ?? '?'}`, true, 'DHCP_SNOOPING_DENY');
       }),
       // Aucun abonnement ici sur `port.config.ip-changed`,
       // `mtu/speed/duplex-changed` ni `tcp.listener.changed` : IOS
@@ -1240,8 +1239,6 @@ export class LoggingConfig {
         this.append('critical', 'spantree',
           `Received BPDU on port ${iface} with BPDU Guard enabled. Disabling port.`,
           true, 'BLOCK_BPDUGUARD');
-        this.append('errors', 'pm',
-          `Port ${iface} is err-disabled: bpduguard`, true, 'ERR_DISABLE');
       }),
       bus.subscribeWhere('stp.topology.change', isOurs, (e) => {
         const p = e.payload as unknown as { origin?: string; port?: string };
@@ -1407,18 +1404,18 @@ export class LoggingConfig {
       }),
       bus.subscribeWhere('port.security.errdisable.cleared', isOurs, (e) => {
         const p = e.payload as unknown as { portName?: string };
-        this.append('informational', 'pm',
-          `Interface ${p.portName ?? '?'} recovered from err-disabled state`, true, 'ERR_RECOVER');
+        this.append('warnings', 'pm',
+          errRecoverMessage('psecure-violation', p.portName ?? '?'), true, 'ERR_RECOVER');
       }),
       bus.subscribeWhere('arp.errdisable.set', isOurs, (e) => {
         const p = e.payload as unknown as { port?: string; cause?: string };
-        this.append('errors', 'dai',
-          `Port ${p.port ?? '?'} err-disabled (${p.cause ?? 'DAI violation'})`, true, 'ERR_DISABLE');
+        this.append('warnings', 'pm',
+          errDisabledMessage(p.cause ?? 'arp-inspection', p.port ?? '?'), true, 'ERR_DISABLE');
       }),
       bus.subscribeWhere('arp.errdisable.cleared', isOurs, (e) => {
         const p = e.payload as unknown as { port?: string };
-        this.append('informational', 'dai',
-          `Port ${p.port ?? '?'} cleared from err-disabled`, true, 'ERR_RECOVER');
+        this.append('warnings', 'pm',
+          errRecoverMessage('arp-inspection', p.port ?? '?'), true, 'ERR_RECOVER');
       }),
       bus.subscribeWhere('pim.dr.changed', isOurs, (e) => {
         const p = e.payload as unknown as { iface?: string; newDrIp?: string };
@@ -1456,12 +1453,20 @@ export class LoggingConfig {
       }
       if (p.event.startsWith('router:acl-deny')) return;
       if (p.event === 'cdp:native-vlan-mismatch') return;
+      if (p.event === 'switch:arp-inspection') {
+        this.append('warnings', 'sw_dai', p.message, true, p.data?.mnemonic ?? 'DHCP_SNOOPING_DENY');
+        return;
+      }
       if (p.event === 'switch:mac-move') {
         this.append('warnings', 'sw_matm', p.message, true, 'MACFLAP_NOTIF');
         return;
       }
       const mnemonic = mnemonicFromEvent(p.event);
       if (!mnemonic) return;
+      if (p.event.startsWith('switch:dhcp-snooping-')) {
+        this.append('notifications', 'dhcp_snooping', p.message, true, mnemonic);
+        return;
+      }
       if (p.level === 'error') {
         this.append('errors', this.tagFromEvent(p.event), p.message, true, mnemonic);
       } else if (p.level === 'warn') {

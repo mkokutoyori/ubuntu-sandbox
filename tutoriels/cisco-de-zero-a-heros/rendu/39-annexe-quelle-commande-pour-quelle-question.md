@@ -62,4 +62,4 @@ On ne retient pas des commandes, on retient des **questions**. En voici la liste
 | Cette règle sert-elle à quelque chose ? | `show access-lists` | un compteur `matches` qui monte | 31 |
 | Quelle liste est posée où ? | `show ip interface Vlan40` | `Inbound access list is …` | 31 |
 | Le pare-feu laisse-t-il passer cette conversation ? | `show policy-map type inspect zone-pair sessions` | une session établie | 32 |
-| Le tunnel est-il monté ? | `show crypto ikev2 sa`, `show crypto ipsec sa` | `READY`, et deux compteurs qui montent | 35 |
+| Le tunnel est-il monté ? | `show crypto isakmp sa`, `show crypto ipsec sa` | `QM_IDLE`, et deux compteurs qui montent | 35 |

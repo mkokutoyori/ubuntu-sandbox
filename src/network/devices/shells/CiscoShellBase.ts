@@ -75,6 +75,7 @@ import {
 import { complete as socleComplete, type CompletionTrigger } from '@/cli/CompletionEngine';
 import { projectLoggingOntoSyslogAgent } from '@/network/syslog/loggingProjection';
 import { projectSnmpServiceOntoAgent } from '@/network/snmp/snmpProjection';
+import { secureIosAgent } from '@/network/snmp/iosUsmUsers';
 import { renderStartupConfig } from './cisco/ciscoConfigSerializer';
 import { CommandTrie, type ParamType } from './CommandTrie';
 import { fhrpInterfaceSpecs, type FhrpPlacement } from './cisco/fhrpInterfaceSpecs';
@@ -211,7 +212,7 @@ import {
   showLine, showIpSsh, showSshSessions, showHosts, showIpDnsStatistics,
   showRedundancy, showFileSystems, showCalendar, showTerminal,
   showBuffers, showTcpBrief, showSockets, type TcpBriefSource,
-  showStacks, showReload, showAaa, showEnvironment, showControllers,
+  showStacks, showReload, reloadNotice, RELOAD_ABORTED, showAaa, showEnvironment, showControllers,
   chassisSerial, CISCO_HARDWARE_PROFILES, licenseTable, ciscoClockReading,
   type ShowStateDevice, ciscoShortInterfaceName,
 } from './cisco/CiscoCommonShow';
@@ -240,6 +241,7 @@ import { serviceLoggingFamily, type ServiceLoggingHost } from '@/cli/commands/se
 import { LoggingConfig, deviceClockSource } from '../inspection/config/LoggingConfig';
 import type { TimestampSpec } from '../inspection/config/LoggingConfig';
 import { OutgoingSessionRegistry, renderSessions } from './OutgoingSessionRegistry';
+import { replaceCommands } from '../router/archive/ConfigReplace';
 import { archiveExecSpecs, archiveOnWriteMemory,
   archiveSubmodeSpecs, archiveLogSubmodeSpecs } from './cisco/CiscoArchiveCommands';
 import {
@@ -714,6 +716,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
     let configuredFromMemory = false;
     try {
       configuredFromMemory = this.loadStartupConfigAtBoot(device);
+      if (configuredFromMemory) this.forgetWhatWasNeverSaved(device);
     } finally {
       this.loadingStartupConfig = false;
     }
@@ -735,6 +738,16 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
    * mode privilegie revenait de lui-meme des la premiere sortie de
    * configuration, sans que le secret d'activation soit redemande.
    */
+  private forgetWhatWasNeverSaved(device: TDevice): void {
+    const saved = this.readStartupConfig(device);
+    if (saved === null) return;
+    const running = (device as unknown as { getRunningConfig?: () => string }).getRunningConfig?.() ?? '';
+    const commands = replaceCommands(running, saved);
+    if (commands.length === 0) return;
+    this.beginExecSession(15);
+    for (const command of ['configure terminal', ...commands, 'end']) this.execute(device, command);
+  }
+
   protected reinitialiserSessionApresRedemarrage(): void {
     this.mode = 'user';
     this.fsm.mode = 'user';
@@ -1926,8 +1939,8 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       if (kind === 'aaa-banner') security.aaaLoginBanner = text;
       else security.aaaFailMessage = text;
     }
-    else if (kind === 'motd') { dev._setMotdBanner?.(text); dev._setSshBanner?.(text); }
-    else if (kind === 'login') dev._setLoginBanner?.(text);
+    else if (kind === 'motd') dev._setMotdBanner?.(text);
+    else if (kind === 'login') { dev._setLoginBanner?.(text); dev._setSshBanner?.(text); }
     else if (kind === 'exec') dev._setExecBanner?.(text);
     else if (kind === 'incoming') dev._setIncomingBanner?.(text);
   }
@@ -2296,8 +2309,8 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       + `(no ${schema.toUpperCase()} client on this device yet).`;
   }
 
-  protected readStartupConfig(): string | null {
-    const dev = this.d() as unknown as {
+  protected readStartupConfig(device: TDevice = this.d()): string | null {
+    const dev = device as unknown as {
       getStartupConfig?: () => string | null;
       getStartupConfigSnapshot?: () => string | null;
     };
@@ -2346,7 +2359,10 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
     const agent = getSnmpAgent(this.d());
     const svc = getSnmpService(this.d());
     if (!agent || !svc) return;
+    const chassis = this.d() as unknown as { getPorts: () => ReadonlyArray<{ getMAC(): import('@/network/core/types').MACAddress }> };
+    svc.adoptHardwareEngineId(chassis.getPorts()[0]?.getMAC());
     projectSnmpServiceOntoAgent(svc, agent);
+    secureIosAgent(svc, agent);
   }
 
   syncNetflowAgent(): void {
@@ -2772,7 +2788,9 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
     }
 
     const modeAvant = this.mode;
+    const issuedOn = this.deviceRef;
     const output = this.executeOnTrie(cmdPart);
+    this.deviceRef = issuedOn;
     this.journaliserCommandeDeConfig(modeAvant, cmdPart, output);
     this.comptabiliserCommande(cmdPart, output);
 
@@ -3631,11 +3649,11 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
           this.reloadTimer = null;
         }
         this.reloadAtUptimeMs = null;
-        return 'Reload cancelled.';
+        return RELOAD_ABORTED;
       },
       scheduleReloadIn: (minutes) => {
         this.armReloadTimer(minutes * 60_000);
-        return `Reload scheduled in ${minutes} minute${minutes === 1 ? '' : 's'}`;
+        return reloadNotice(minutes * 60);
       },
       scheduleReloadAt: (time) => `Reload scheduled for ${time}`,
       reloadNow: () => this.performImmediateReload(),
@@ -4531,7 +4549,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
 
   protected snmpSpecs(): CommandSpec[] {
     const texte = (name: string, description: string) =>
-      ({ name, type: 'LINE' as const, description });
+      ({ name, type: 'REST' as const, literal: 'LINE', description });
     const nom = (name: string, description: string) =>
       ({ name, type: 'WORD' as const, description });
     const suite = (description: string, mots: ReadonlyArray<[string, string]>) => ({
@@ -6204,17 +6222,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       ({ keyword, description }));
     const poser = (sorte: string, reste: string): string => this.placeBanner(sorte as BannerKind, reste);
     const retirer = (sorte: string): string => {
-      const dev = this.d() as unknown as {
-        _setMotdBanner?: (b: string) => void;
-        _setLoginBanner?: (b: string) => void;
-        _setExecBanner?: (b: string) => void;
-        _setIncomingBanner?: (b: string) => void;
-        _setSshBanner?: (b: string) => void;
-      };
-      if (sorte === 'motd') { dev._setMotdBanner?.(''); dev._setSshBanner?.(''); }
-      else if (sorte === 'login') dev._setLoginBanner?.('');
-      else if (sorte === 'exec') dev._setExecBanner?.('');
-      else if (sorte === 'incoming') dev._setIncomingBanner?.('');
+      this.setBanner(sorte as BannerKind, '');
       return '';
     };
 
@@ -6256,15 +6264,16 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
     ];
   }
 
-  private replaceRunningConfig(texte: string): void {
-    const dev = this.d() as unknown as {
-      _resetConfigurableStateForReload?: () => void;
-      _applyConfigText?: (t: string) => void;
+  private applyReplacement(commands: readonly string[]): void {
+    const device = this.d() as unknown as {
+      createShell(): { execute(target: unknown, line: string): unknown; adoptDeviceStores?(source: unknown): void; beginExecSession?(level: number): void };
+      _noteConfigChange?: (u: string) => void;
     };
-    dev._resetConfigurableStateForReload?.();
-    dev._applyConfigText?.(texte);
-    (this.d() as unknown as { _noteConfigChange?: (u: string) => void })
-      ._noteConfigChange?.(this.configSessionLabel);
+    const typist = device.createShell();
+    typist.adoptDeviceStores?.(this);
+    typist.beginExecSession?.(15);
+    for (const command of ['configure terminal', ...commands, 'exit']) typist.execute(this.d(), command);
+    device._noteConfigChange?.(this.configSessionLabel);
   }
 
   /**
@@ -6521,7 +6530,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       '',
     ];
 
-    const interfaces = [...new Set([...cfg.trustedPorts, ...cfg.rateLimits.keys()])].sort();
+    const interfaces = [...new Set([...cfg.trustedPorts, ...cfg.rateLimits.keys()])].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
     const table = renderTable(interfaces, SNOOPING_TRUST_COLUMNS(cfg), IOS_RULED_TABLE);
     return [...lignes, ...table].join('\n');
   }
@@ -7061,7 +7070,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       runningConfig: () => (this.d() as unknown as { getRunningConfig?: () => string }).getRunningConfig?.() ?? '',
       readFile: (url) => this.fs().read(url),
       readStartup: () => this.readStartupConfig(),
-      apply: (text) => this.replaceRunningConfig(text),
+      apply: (commands) => this.applyReplacement(commands),
     }));
   }
 
@@ -9684,7 +9693,8 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
     const address = await this.resoudreCible(device, host);
     if (address === null) return IOS_SSH.unresolved(host, Number(port ?? 22));
     host = address;
-    let hasSourceAddress = false;
+    const svis = (device as unknown as { getSvis?: () => ReadonlyArray<{ ip: unknown; adminUp: boolean }> }).getSvis?.() ?? [];
+    let hasSourceAddress = svis.some((svi) => svi.ip && svi.adminUp);
     for (const [, p] of router._getPortsInternal()) {
       if (p.getIPAddress() && p.getIsUp()) { hasSourceAddress = true; break; }
     }

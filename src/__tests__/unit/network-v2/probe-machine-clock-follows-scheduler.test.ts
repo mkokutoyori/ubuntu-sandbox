@@ -148,7 +148,7 @@ describe('uptime is the time the machine has been up', () => {
     const router = new CiscoRouter('R1', 0, 0);
     await type(router, ['enable', 'reload in 10']);
     clock.advance(4 * 60_000);
-    expect(await router.executeCommand('show reload')).toBe('Reload scheduled in 6 minutes 0 seconds');
+    expect(await router.executeCommand('show reload')).toBe('Reload scheduled in 6 minutes by console\nReload reason: Reload Command');
   });
 });
 
