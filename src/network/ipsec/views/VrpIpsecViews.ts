@@ -1,7 +1,7 @@
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { cipherShapeOf, dhGroupBits, dhGroupNumber, hashNameOf, isEllipticGroup, type HashName } from './IkeAlgorithms';
 import type {
-  IkeProposalView, IkeSaView, IpsecDefaultsView, IpsecPolicyEntryView, IpsecPolicyView, IpsecProposalView, IpsecSaView,
+  IkeProposalView, IkeSaView, NegotiationFailure, IpsecDefaultsView, IpsecPolicyEntryView, IpsecPolicyView, IpsecProposalView, IpsecSaView,
 } from './IpsecReadModel';
 import { localEnd, remoteEnd, type SelectorEnd } from './SelectorText';
 import type { DPDConfig } from '../IPSecTypes';
@@ -449,12 +449,14 @@ export function negotiationErrorOf(reason: string): string | null {
   return NEGOTIATION_ERRORS.find(([pattern]) => pattern.test(reason))?.[1] ?? null;
 }
 
-export function renderVrpIkeErrors(sas: readonly IkeSaView[], clock: VrpClock): string {
+export function renderVrpIkeErrors(sas: readonly IkeSaView[], phaseTwo: readonly NegotiationFailure[], clock: VrpClock): string {
   const rule = `  ${'-'.repeat(77)}`;
-  const rows = sas.flatMap((sa) => {
-    const error = sa.failureReason === undefined ? null : negotiationErrorOf(sa.failureReason);
-    return error === null ? [] : [`  ${padToWidth(sa.remoteAddress, 10)} ${padToWidth(String(sa.port), 9)} ${padToWidth(error, 26)} `
-      + `${padToWidth(`v${sa.version}`, 11)} ${clock.dateTime(sa.establishedAtMs)}`];
+  const phaseOne = sas.flatMap((sa): NegotiationFailure[] => (sa.failureReason === undefined ? []
+    : [{ remoteAddress: sa.remoteAddress, port: sa.port, version: sa.version, reason: sa.failureReason, atMs: sa.establishedAtMs }]));
+  const rows = [...phaseOne, ...phaseTwo].flatMap((failure) => {
+    const error = negotiationErrorOf(failure.reason);
+    return error === null ? [] : [`  ${padToWidth(failure.remoteAddress, 10)} ${padToWidth(String(failure.port), 9)} ${padToWidth(error, 26)} `
+      + `${padToWidth(`v${failure.version}`, 11)} ${clock.dateTime(failure.atMs)}`];
   });
   return [
     ` current info Num :${rows.length}`,

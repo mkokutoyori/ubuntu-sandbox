@@ -197,7 +197,7 @@ On répare, au bon endroit cette fois :
 
 Une heure et une minute plus tard, `v2:2` est toujours là, avec des clés neuves, et la farine se commande. Maintenant, vous pouvez partir en week-end.
 
-::: tip
+::: info
 En vrai, on n'attend pas une heure devant son écran. On abaisse la durée de phase 2 à quelques minutes le temps de l'essai, comme au chapitre 10, on regarde passer un renouvellement, et l'on remet la durée prévue. Cinq minutes d'essai, contre un lundi matin difficile.
 :::
 

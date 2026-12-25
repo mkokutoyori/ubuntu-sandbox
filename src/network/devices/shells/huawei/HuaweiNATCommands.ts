@@ -142,21 +142,6 @@ export function registerHuaweiNATInterfaceCommands(trie: CommandTrie, ctx: Huawe
     return '';
   });
 
-  // nat inside (mark interface as inside)
-  trie.register('nat inside', 'Mark interface as NAT inside', () => {
-    const ifName = ctx.getSelectedInterface();
-    if (!ifName) return 'Error: No interface selected.';
-    ctx.r()._getNATEngine().setInsideInterface(ifName);
-    return '';
-  });
-
-  trie.register('undo nat inside', 'Remove NAT inside designation', () => {
-    const ifName = ctx.getSelectedInterface();
-    if (!ifName) return 'Error: No interface selected.';
-    ctx.r()._getNATEngine().removeInsideInterface(ifName);
-    return '';
-  });
-
   trie.registerGreedy('nat dns-map', 'Configure NAT DNS mapping', (args) => {
     if (args.length < 4) return '';
     const ifName = ctx.getSelectedInterface();
@@ -378,8 +363,6 @@ export function runningConfigNATHuawei(router: Router, ifName: string): string[]
   const engine = router._getNATEngine();
   const lines: string[] = [];
 
-  // Show nat inside/outside designation
-  if (engine.isInsideInterface(ifName)) lines.push(' nat inside');
   if (engine.isOutsideInterface(ifName)) {
     // Show nat static entries (global config, not per-interface, but Huawei shows under interface)
     for (const e of engine.getStaticEntries()) {

@@ -802,10 +802,6 @@ export class CiscoSecurityConfig {
         }
       }
     }
-    for (const k of this.cryptoKeys) {
-      if (k.general) lines.push(`crypto key generate rsa general-keys modulus ${k.modulus} label ${k.label}`);
-      else lines.push(`crypto key generate rsa modulus ${k.modulus}`);
-    }
     if (this.radiusDefaults.key) lines.push(`radius-server key ${this.radiusDefaults.key}`);
     lines.push(...this.radiusAttributeLines());
     if (this.radiusDefaults.timeoutSec !== undefined) {

@@ -6044,11 +6044,11 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     const source = request.source ?? egress.getIPAddress();
     if (!source) return false;
 
-    this.sendIpv4FrameArpAware(
-      route.iface,
-      createIPv4Packet(source, request.destination, request.protocol, ttl,
-        request.payload, request.payloadBytes, options),
-      route.nextHop ?? request.destination);
+    const packet = createIPv4Packet(source, request.destination, request.protocol, ttl,
+      request.payload, request.payloadBytes, options);
+    for (const carried of this.throughCryptoMap(packet, route.iface)) {
+      this.sendIpv4FrameArpAware(route.iface, carried, route.nextHop ?? request.destination);
+    }
     return true;
   }
 

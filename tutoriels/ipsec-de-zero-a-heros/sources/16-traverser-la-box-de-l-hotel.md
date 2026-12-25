@@ -1,7 +1,7 @@
 # Partie 3 : Les nomades et les certificats {.part}
 
 ::: part-intro
-Jusqu'ici, nos tunnels reliaient des **bâtiments**. Un moulin ne se déplace pas, il a une adresse fixe, et l'on connaît la personne qui tient l'autre bout. Dans cette partie, nous relions des **gens**. Yannick et Solène dorment à l'hôtel, changent de réseau tous les soirs, et se cachent sans le vouloir derrière une box que personne aux Moulins n'administre. Il va falloir faire passer IPsec par cette box, puis remplacer nos clés pré-partagées par quelque chose de plus sérieux : des certificats. À la fin de la partie, les deux commerciaux travailleront depuis la même chambre d'hôtel comme s'ils étaient à Tréval, et le casier public du premier chapitre pourra enfin fermer.
+Jusqu'ici, nos tunnels reliaient des **bâtiments**. Un moulin ne se déplace pas, il a une adresse fixe, et l'on connaît la personne qui tient l'autre bout. Dans cette partie, nous relions des **gens**. Yannick et Solène dorment à l'hôtel, changent de réseau tous les soirs, et se cachent sans le vouloir derrière une box que personne aux Moulins n'administre. Il va falloir faire passer IPsec par cette box, puis remplacer nos clés pré-partagées par quelque chose de plus sérieux : des certificats. À la fin de la partie, les deux commerciaux travailleront depuis le même hôtel comme s'ils étaient à Tréval, et le casier public du premier chapitre pourra enfin fermer.
 :::
 
 ## Traverser la box de l'hôtel

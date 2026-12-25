@@ -162,6 +162,7 @@ import { readResolvedConfig } from './linux/net/ResolvedConfig';
 import { parseDnsServerWord } from './linux/net/DnsServerWord';
 import { RESOLVED_CONF_DEFAULT_TEXT } from './linux/net/ResolvedDefaults';
 import { Port } from '../hardware/Port';
+import { TCP_IPV6_HEADER_BYTES, TCP_IP_HEADER_BYTES, clampSynMss } from '../ipsec/TcpMssClamper';
 import { Cable } from '../hardware/Cable';
 import type { TaggedEthernetFrame } from './Switch';
 import { RadiusClientAgent } from '../radius/RadiusClientAgent';
@@ -6237,6 +6238,28 @@ export abstract class LinuxMachine extends EndHost
       tcpOptions: options.map(tcpOptionKindNumber),
       ...(mss !== undefined && 'value' in mss ? { tcpMss: mss.value } : {}),
     };
+  }
+
+  protected override mangledByFilter<P extends IPv4Packet | IPv6Packet>(packet: P, egress: Port): P {
+    const manager = packet.type === 'ipv6' ? this.executor.ip6tables : this.executor.iptables;
+    const demands = manager.demandedMss();
+    if (demands.length === 0) return packet;
+    const ceiling = Math.min(...demands.map((demand) => (demand === 'path-mtu' ? this.pathMssOf(packet, egress) : demand)));
+    const mangled = clampSynMss(packet, ceiling);
+    if (mangled !== packet) manager.carry(packet, mangled);
+    return mangled;
+  }
+
+  private pathMssOf(packet: IPv4Packet | IPv6Packet, egress: Port): number {
+    if (packet.type === 'ipv6') {
+      const from = this.resolveIPv6Route(packet.sourceIP);
+      const mtus = [this.pathMtuTo(packet.destinationIP, egress.getIPv6MTU()), ...(from === null ? [] : [this.pathMtuTo(packet.sourceIP, from.port.getIPv6MTU())])];
+      return Math.min(...mtus) - TCP_IPV6_HEADER_BYTES;
+    }
+    const back = this.resolveRoute(packet.sourceIP);
+    const ways = [this.pathMtuTo(packet.destinationIP, egress.getMTU()), this.xfrm.pathMtu(packet, egress.getName())];
+    if (back !== null) ways.push(this.pathMtuTo(packet.sourceIP, back.port.getMTU()));
+    return Math.min(...ways) - TCP_IP_HEADER_BYTES;
   }
 
   private runFilterTable(

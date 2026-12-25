@@ -84,7 +84,7 @@ Le réglage se fait au même endroit que la durée. Descendons au minimum accept
 
 {{step:ch10-volume-retour}}
 
-::: tip
+::: info
 Un tunnel qui renouvelle ses clés « trop souvent, mais seulement la nuit » n'a pas un problème de durée : c'est le compteur de **volume** qui déborde pendant les sauvegardes. Regardez le premier nombre, pas le second.
 :::
 

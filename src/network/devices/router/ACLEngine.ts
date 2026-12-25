@@ -673,18 +673,10 @@ export class ACLEngine {
 
   removeAccessList(id: number): void {
     this.accessLists = this.accessLists.filter(a => a.id !== id);
-    for (const [, binding] of this.interfaceACLBindings) {
-      if (binding.inbound === id) binding.inbound = null;
-      if (binding.outbound === id) binding.outbound = null;
-    }
   }
 
   removeNamedAccessList(name: string): void {
     this.accessLists = this.accessLists.filter(a => a.name !== name);
-    for (const [, binding] of this.interfaceACLBindings) {
-      if (binding.inbound === name) binding.inbound = null;
-      if (binding.outbound === name) binding.outbound = null;
-    }
   }
 
   setInterfaceACL(ifName: string, direction: 'in' | 'out', aclRef: number | string): void {

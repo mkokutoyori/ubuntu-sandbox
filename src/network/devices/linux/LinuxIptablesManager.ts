@@ -21,6 +21,9 @@ import { formatCtime } from './time/ctime';
 import { parseStateList } from './netfilter/ConntrackStates';
 import { rtListing, rtProblem } from './netfilter/Ip6tRt';
 import { applyConnmarkTarget, applyMarkTarget, isMarkMatch, isMarkTarget, markMatchText, markTargetListing, markTargetSave } from './netfilter/XtMark';
+import {
+  TCPMSS_PMTU_CHAINS, TCPMSS_TARGET_OPTIONS, settledTcpmssOptions, tcpmssDemand, tcpmssListing, tcpmssTargetProblem, type TcpMssDemand,
+} from './netfilter/XtTcpmss';
 import { LOG_FLAG_OPTIONS, LOG_TARGET_OPTIONS, logTargetProblem, xtLogInfo, xtLogListing, xtLogSave, type XtLogInfo } from './netfilter/XtLog';
 import type { IpsetManager } from './ipset/IpsetManager';
 import { policyMatchProblem, policyMatches, policyMatchText, type PolicyPath } from './netfilter/XtPolicy';
@@ -340,6 +343,7 @@ const TARGET_OPTIONS: Readonly<Record<string, readonly string[]>> = {
   DNAT: ['--to-destination', '--random', '--persistent'],
   SNAT: ['--to-source', '--random', '--random-fully', '--persistent'],
   REDIRECT: ['--to-ports', '--random'],
+  TCPMSS: TCPMSS_TARGET_OPTIONS,
   SET: ['--add-set', '--del-set', '--exist', '--timeout'],
   MARK: ['--set-mark', '--set-xmark', '--and-mark', '--or-mark', '--xor-mark'],
   CONNMARK: ['--set-mark', '--set-xmark', '--and-mark', '--or-mark', '--xor-mark', '--save-mark', '--restore-mark', '--nfmask', '--ctmask', '--mask'],
@@ -497,7 +501,7 @@ export type NatHookOutcome =
   | { readonly kind: 'accept'; readonly translation: NatTranslation | null; readonly error: ErrorTranslation | null };
 
 const TARGET_FLAG_OPTIONS: ReadonlySet<string> = new Set([
-  '--exist', '--random', '--random-fully', '--persistent', '--save-mark', '--restore-mark', ...LOG_FLAG_OPTIONS,
+  '--exist', '--random', '--random-fully', '--persistent', '--save-mark', '--restore-mark', '--clamp-mss-to-pmtu', ...LOG_FLAG_OPTIONS,
 ]);
 
 const LOOPBACK_ADDRESS = '127.0.0.1';
@@ -527,7 +531,7 @@ function protocolNumberOf(text: string): number | null {
   return DECLARED_PROTOCOLS.get(text) ?? null;
 }
 const VALID_BUILTIN_POLICIES = new Set<string>(['ACCEPT', 'DROP']);
-const VALID_TARGETS = new Set<string>(['ACCEPT', 'DROP', 'REJECT', 'LOG', 'MASQUERADE', 'DNAT', 'SNAT', 'REDIRECT', 'RETURN', 'MARK', 'CONNMARK', 'NOTRACK', 'SET']);
+const VALID_TARGETS = new Set<string>(['ACCEPT', 'DROP', 'REJECT', 'LOG', 'MASQUERADE', 'DNAT', 'SNAT', 'REDIRECT', 'RETURN', 'MARK', 'CONNMARK', 'NOTRACK', 'SET', 'TCPMSS']);
 
 // Real netfilter's xt_nat hook mask (verified against a real `iptables`
 // binary, not assumed): DNAT/REDIRECT only take effect before a routing
@@ -677,6 +681,7 @@ export class LinuxIptablesManager {
   filterPacket(pkt: PacketInfo, subject?: object): FirewallVerdict {
     this.lastRejectWith = null;
     this.lastMark = null;
+    this.mssDemands = [];
     this.packetMark = pkt.mark ?? 0;
     const entry = subject === undefined ? this.connections.enter(pkt) : this.track(pkt, subject);
     const filterTable = this.tables.get('filter')!;
@@ -696,6 +701,11 @@ export class LinuxIptablesManager {
   }
 
   private evaluatedEntry: TrackedEntry | null = null;
+  private mssDemands: TcpMssDemand[] = [];
+
+  demandedMss(): readonly TcpMssDemand[] {
+    return this.mssDemands;
+  }
 
   private traverse(hooks: readonly (readonly ['raw' | 'mangle', string])[], pkt: PacketInfo, entry: TrackedEntry): 'drop' | null {
     for (const [tableName, chainName] of hooks) {
@@ -882,6 +892,9 @@ export class LinuxIptablesManager {
           }
           case 'SET':
             this.applySetTarget(rule.targetOptions, pkt);
+            continue;
+          case 'TCPMSS':
+            this.mssDemands.push(tcpmssDemand(rule.targetOptions));
             continue;
           case 'NOTRACK': continue; // NOTRACK doesn't terminate
           default: continue;
@@ -1583,6 +1596,7 @@ export class LinuxIptablesManager {
     }
     const t = r.target === 'LOG' ? xtLogListing(xtLogInfo(r.targetOptions), numeric)
       : isMarkTarget(r.target) ? markTargetListing(r.target, r.targetOptions)
+      : r.target === 'TCPMSS' ? tcpmssListing(r.targetOptions)
       : r.natRange === null ? this.fmtTargetExtras(r.targetOptions) : natListing(r.target as NatTargetName, r.natRange);
     if (t) parts.push(t);
     return parts.length > 0 ? ' ' + parts.join(' ') : '';
@@ -1916,7 +1930,7 @@ export class LinuxIptablesManager {
   private structureError(
     rule: IptablesRule, chainName: string, op: 'RULE_APPEND' | 'RULE_INSERT' | 'RULE_REPLACE',
   ): string | null {
-    return this.tcpResetError(rule, chainName, op) ?? this.protocolMatchError(rule, chainName, op);
+    return this.tcpResetError(rule, chainName, op) ?? this.tcpmssError(rule, chainName, op) ?? this.protocolMatchError(rule, chainName, op);
   }
 
   private protocolMatchError(
@@ -1926,6 +1940,16 @@ export class LinuxIptablesManager {
     const wanted = { tcp: IP_PROTO_TCP, udp: IP_PROTO_UDP, icmp: IP_PROTO_ICMP, icmp6: IP_PROTO_ICMPV6 }[rule.protocolMatch];
     const protocol = rule.negProtocol ? null : protocolNumberOf(rule.protocol);
     return protocol === wanted ? null : `${this.banner}:  ${op} failed (Invalid argument): rule in chain ${chainName}`;
+  }
+
+  private tcpmssError(
+    rule: IptablesRule, chainName: string, op: 'RULE_APPEND' | 'RULE_INSERT' | 'RULE_REPLACE',
+  ): string | null {
+    if (rule.target !== 'TCPMSS') return null;
+    const onlyTcp = !rule.negProtocol && protocolNumberOf(rule.protocol) === IP_PROTO_TCP;
+    const pathKnown = tcpmssDemand(rule.targetOptions) !== 'path-mtu' || TCPMSS_PMTU_CHAINS.includes(chainName)
+      || !TABLE_BUILTIN_CHAINS.mangle.includes(chainName);
+    return onlyTcp && pathKnown ? null : `${this.banner}:  ${op} failed (Invalid argument): rule in chain ${chainName}`;
   }
 
   private tcpResetError(
@@ -2597,6 +2621,11 @@ export class LinuxIptablesManager {
           if (rejectError !== null) return rejectError;
           const logError = rule.target === 'LOG' ? logTargetProblem(rule.targetOptions) : null;
           if (logError !== null) return this.parameterProblem(logError);
+          if (rule.target === 'TCPMSS') {
+            const mssError = tcpmssTargetProblem(rule.targetOptions, optionCounts);
+            if (mssError !== null) return this.parameterProblem(mssError);
+            rule.targetOptions = settledTcpmssOptions(rule.targetOptions);
+          }
           continue;
         }
 

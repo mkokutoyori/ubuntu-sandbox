@@ -137,7 +137,7 @@ C'est exactement ce que l'on se dit, et c'est là que les mauvaises soirées com
 
 {{step:ch27-un-etage-deux}}
 
-Tout a changé, au contraire ! Une ligne `v2:1` porte maintenant `RD`, *ready* : la phase 1 est **debout**. (La ligne sans drapeau est le souvenir de l'essai raté.) Et attention à la dernière commande : elle répète `phase1 proposal mismatch`, mais lisez l'**heure**. C'est l'erreur de tout à l'heure. Une vieille erreur ressemble beaucoup à une nouvelle, sauf sur sa montre.
+Tout a changé, au contraire ! Une ligne `v2:1` porte maintenant `RD`, *ready* : la phase 1 est **debout**. (La ligne sans drapeau est le souvenir de l'essai raté.) Quant à la dernière commande, elle a deux lignes, et il faut lire leur **heure**. `phase1 proposal mismatch`, c'est l'erreur de tout à l'heure : elle est réparée, mais le routeur n'oublie rien. Une vieille erreur ressemble beaucoup à une nouvelle, sauf sur sa montre. La nouvelle, c'est `flow or peer mismatch` : les deux voisins ne parlent pas des mêmes réseaux.
 
 Ce qui manque, c'est une ligne `v2:2`. Nous sommes montés d'un étage : question 4, la phase 2, pour le bon réseau.
 
