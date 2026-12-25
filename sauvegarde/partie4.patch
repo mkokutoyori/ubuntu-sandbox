@@ -1,9 +1,9 @@
 diff --git a/src/__tests__/unit/network-v2/probe-vendor-key-pairs-survive-the-import.test.ts b/src/__tests__/unit/network-v2/probe-vendor-key-pairs-survive-the-import.test.ts
 new file mode 100644
-index 000000000..fb2624f2a
+index 000000000..b336ff727
 --- /dev/null
 +++ b/src/__tests__/unit/network-v2/probe-vendor-key-pairs-survive-the-import.test.ts
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,82 @@
 +/*
 + * The RSA key pairs of a router are not a configuration line: neither IOS nor VRP shows them in the running configuration. Lab: the checkpoint
 + * 04-fin-partie-4.json of the IPsec book, whose gateways are administered over SSH.
@@ -11,7 +11,8 @@ index 000000000..fb2624f2a
 + * Measured before the fix: an exported topology lost the pair, so that the reopened router refused SSH, `crypto key generate rsa` had to be typed
 + * again, and the `ip ssh version 2` of the saved configuration was dropped by the replay, which refuses it without a key.
 + *
-+ * Discriminated on 8858b5a54 (the store file removed): 3 of 4 cases fall. The one that passes either way is the witness, SSH before the export.
++ * Discriminated on mandeng before this change (the running configuration line already removed): 2 of 4 cases fall, SSH on IOS and on VRP. The two
++ * that pass either way are the witness, SSH before the export, and the public key of IOS, which the saved PKI state already carried.
 + */
 +import { describe, it, expect, beforeEach } from 'vitest';
 +import { resolve } from 'path';
@@ -38,7 +39,7 @@ index 000000000..fb2624f2a
 +
 +async function reopened(): Promise<void> {
 +  const { deviceInstances, connections } = useNetworkStore.getState();
-+  const saved = JSON.parse(JSON.stringify(exportTopology('lab', deviceInstances, connections))) as TopologyExport;
++  const saved = JSON.parse(JSON.stringify(exportTopology('lab', deviceInstances, connections, { moment: 'timePasses' }))) as TopologyExport;
 +  const result = await importTopology(saved);
 +  expect(result.warnings).toEqual([]);
 +  useNetworkStore.getState().replaceTopology(result.deviceInstances, result.connections);
@@ -86,10 +87,10 @@ index 000000000..fb2624f2a
 +  }, 60_000);
 +});
 diff --git a/src/network/devices/router/security/CiscoSecurityConfig.ts b/src/network/devices/router/security/CiscoSecurityConfig.ts
-index 348d47223..636129e8c 100644
+index 57493e42f..1c0017e3d 100644
 --- a/src/network/devices/router/security/CiscoSecurityConfig.ts
 +++ b/src/network/devices/router/security/CiscoSecurityConfig.ts
-@@ -801,10 +801,6 @@ export class CiscoSecurityConfig {
+@@ -802,10 +802,6 @@ export class CiscoSecurityConfig {
          }
        }
      }
@@ -116,74 +117,91 @@ index 2ad206e1d..63d863c94 100644
    destroy(name: string): boolean { return this.pairs.delete(name); }
    get(name: string): Keypair | undefined { return this.pairs.get(name); }
    list(): readonly Keypair[] { return [...this.pairs.values()]; }
+diff --git a/src/store/ciscoPki.ts b/src/store/ciscoPki.ts
+index b284c75eb..2262ee692 100644
+--- a/src/store/ciscoPki.ts
++++ b/src/store/ciscoPki.ts
+@@ -43,12 +43,14 @@ export function captureCiscoPki(device: Router | Switch): CiscoPkiState | undefi
+   return Object.keys(state).length > 0 ? state : undefined;
+ }
+ 
+-export function restoreCiscoPki(device: Router | Switch, saved: CiscoPkiState): void {
++export function restoreCiscoRsaKeys(device: Router | Switch, saved: CiscoPkiState): void {
++  if (!saved.rsaKeys) return;
++  getSecurityConfig(device).cryptoKeys = saved.rsaKeys.map((key) => ({ ...key }));
++  device._refreshSshAvailability();
++}
++
++export function restoreCiscoTrustpoints(device: Router | Switch, saved: CiscoPkiState): void {
+   const security = getSecurityConfig(device);
+-  if (saved.rsaKeys) {
+-    security.cryptoKeys = saved.rsaKeys.map((key) => ({ ...key }));
+-    device._refreshSshAvailability();
+-  }
+   for (const entry of saved.trustpoints ?? []) {
+     const trustpoint = security.ensurePkiTrustpoint(entry.name);
+     trustpoint.caCert = (entry.authority && pemToCert(entry.authority)) || undefined;
+diff --git a/src/store/huaweiKeyPairs.ts b/src/store/huaweiKeyPairs.ts
+new file mode 100644
+index 000000000..5ff5f5832
+--- /dev/null
++++ b/src/store/huaweiKeyPairs.ts
+@@ -0,0 +1,13 @@
++import type { Router } from '@/network/devices/Router';
++import type { Switch } from '@/network/devices/Switch';
++import type { Keypair } from '@/network/devices/router/security/KeypairService';
++
++export function captureHuaweiKeyPairs(device: Router | Switch): readonly Keypair[] | undefined {
++  const pairs = device.getKeypairService().list();
++  return pairs.length > 0 ? pairs.map((pair) => ({ ...pair })) : undefined;
++}
++
++export function restoreHuaweiKeyPairs(device: Router | Switch, saved: readonly Keypair[]): void {
++  device.getKeypairService().restore(saved);
++  device._refreshSshAvailability();
++}
 diff --git a/src/store/topologySerializer.ts b/src/store/topologySerializer.ts
-index 172d2be4e..3c4742c2b 100644
+index 345634dd8..0a50b2017 100644
 --- a/src/store/topologySerializer.ts
 +++ b/src/store/topologySerializer.ts
-@@ -86,6 +86,7 @@ import { downloadBlob } from '@/lib/download';
+@@ -86,7 +86,8 @@ import { downloadBlob } from '@/lib/download';
  import { diffDirectory, promotionKind, type DirectoryPromotion } from '@/network/devices/windows/server/ad/DirectoryDelta';
  import type { DirectoryDelta, DirectorySnapshot } from '@/network/devices/windows/server/ad/DirectoryStore';
  import { resetForestRegistry, withIsolatedForestRegistry, type ForestFsmoRoles } from '@/network/devices/windows/server/ad/forest/Forest';
-+import { captureVendorKeyPairs, restoreVendorKeyPairs, type VendorKeyPairs } from './vendorKeyPairs';
+-import { captureCiscoPki, restoreCiscoPki, type CiscoPkiState } from './ciscoPki';
++import { captureCiscoPki, restoreCiscoRsaKeys, restoreCiscoTrustpoints, type CiscoPkiState } from './ciscoPki';
++import { captureHuaweiKeyPairs, restoreHuaweiKeyPairs } from './huaweiKeyPairs';
  import { captureWindowsCertificates, restoreWindowsCertificates, type WindowsCertificateState } from './windowsCertificates';
  import { captureWindowsSecurityPolicy, restoreWindowsSecurityPolicy, type WindowsSecurityPolicyState } from './windowsSecurityPolicy';
  import {
-@@ -398,6 +399,7 @@ interface TopologyDeviceExport {
+@@ -400,6 +401,7 @@ interface TopologyDeviceExport {
    /** `show running-config`/`display current-configuration` text (Router/Switch). */
    runningConfigText?: string;
    removedAccounts?: string[];
-+  vendorKeyPairs?: VendorKeyPairs;
++  huaweiKeyPairs?: ReturnType<typeof captureHuaweiKeyPairs>;
    /** Saved NVRAM text (`write memory`/`save`), if any. */
    startupConfigText?: string;
  }
-@@ -1569,6 +1571,8 @@ function captureDevice(
+@@ -1571,6 +1573,8 @@ function captureDevice(
    if ((device instanceof Router && twin instanceof Router) || (device instanceof Switch && twin instanceof Switch)) {
      const running = device.getRunningConfig();
      if (running && !sameText(running, twin.getRunningConfig())) entry.runningConfigText = running;
-+    const keyPairs = captureVendorKeyPairs(device);
-+    if (keyPairs) entry.vendorKeyPairs = keyPairs;
++    const huaweiKeyPairs = captureHuaweiKeyPairs(device);
++    if (huaweiKeyPairs) entry.huaweiKeyPairs = huaweiKeyPairs;
+     const ciscoPki = captureCiscoPki(device);
+     if (ciscoPki) entry.ciscoPki = ciscoPki;
      const live = device.getCredentialStore();
-     const removed = twin.getCredentialStore().list().map((account) => account.name).filter((name) => !live.has(name));
-     if (removed.length > 0) entry.removedAccounts = removed;
-@@ -2066,6 +2070,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
+@@ -2070,10 +2074,12 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
      }
      if (device instanceof Router || device instanceof Switch) {
        for (const name of devData.removedAccounts ?? []) device.getCredentialStore().remove(name);
-+      if (devData.vendorKeyPairs) restoreVendorKeyPairs(device, devData.vendorKeyPairs);
++      if (devData.huaweiKeyPairs) restoreHuaweiKeyPairs(device, devData.huaweiKeyPairs);
++      if (devData.ciscoPki) restoreCiscoRsaKeys(device, devData.ciscoPki);
      }
      if ((device instanceof Router || device instanceof Switch) && devData.runningConfigText) {
        await replayVendorConfig(device, devData.runningConfigText);
-diff --git a/src/store/vendorKeyPairs.ts b/src/store/vendorKeyPairs.ts
-new file mode 100644
-index 000000000..7a338ea84
---- /dev/null
-+++ b/src/store/vendorKeyPairs.ts
-@@ -0,0 +1,28 @@
-+import type { Equipment } from '@/network/equipment/Equipment';
-+import { Router } from '@/network/devices/Router';
-+import { Switch } from '@/network/devices/Switch';
-+import type { Keypair } from '@/network/devices/router/security/KeypairService';
-+import type { CryptoRsaKey } from '@/network/devices/router/security/CiscoSecurityConfig';
-+import { getSecurityConfig } from '@/network/devices/shells/cisco/CiscoSecurityCommands';
-+
-+export interface VendorKeyPairs {
-+  readonly iosRsaKeys?: readonly CryptoRsaKey[];
-+  readonly localKeyPairs?: readonly Keypair[];
-+}
-+
-+export function captureVendorKeyPairs(device: Equipment): VendorKeyPairs | undefined {
-+  if (!(device instanceof Router || device instanceof Switch)) return undefined;
-+  const iosRsaKeys = getSecurityConfig(device).cryptoKeys;
-+  const localKeyPairs = device.getKeypairService().list();
-+  if (iosRsaKeys.length === 0 && localKeyPairs.length === 0) return undefined;
-+  return {
-+    ...(iosRsaKeys.length > 0 ? { iosRsaKeys: iosRsaKeys.map((key) => ({ ...key })) } : {}),
-+    ...(localKeyPairs.length > 0 ? { localKeyPairs: localKeyPairs.map((pair) => ({ ...pair })) } : {}),
-+  };
-+}
-+
-+export function restoreVendorKeyPairs(device: Router | Switch, saved: VendorKeyPairs): void {
-+  if (saved.iosRsaKeys) getSecurityConfig(device).cryptoKeys = saved.iosRsaKeys.map((key) => ({ ...key }));
-+  if (saved.localKeyPairs) device.getKeypairService().restore(saved.localKeyPairs);
-+  device._refreshSshAvailability();
-+}
+-      if (devData.ciscoPki) restoreCiscoPki(device, devData.ciscoPki);
++      if (devData.ciscoPki) restoreCiscoTrustpoints(device, devData.ciscoPki);
+       if (devData.startupConfigText) device._captureStartupConfig(devData.startupConfigText);
+     } else if (device instanceof Router || device instanceof Switch) {
+       await device.loadStartupConfig();
