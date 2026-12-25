@@ -1,3 +1,4 @@
+import { isPlaceholderVariable } from './placeholders';
 import { tokenizePlsql, PlsqlToken, PlsqlLexParseError } from './PlsqlLexer';
 import { AFTER_CALL_NAME, AFTER_CALL_STATEMENT, AFTER_END_OF_FILE, AFTER_EXPRESSION_OPERAND, EXPRESSION_AFTER_ASSIGNMENT, EXPRESSION_AFTER_OPERATOR, encounteredMessage } from './ExpectedSymbols';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
@@ -118,6 +119,7 @@ export class PlsqlParser {
   }
   private symbolOf(token: PlsqlToken): string {
     if (token.type === 'eof') return 'end-of-file';
+    if (isPlaceholderVariable(token.value)) return '';
     return token.type === 'ident' ? token.upper : token.value;
   }
   private encounteredExpecting(expected: readonly string[], substitute?: string): never {

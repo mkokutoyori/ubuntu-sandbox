@@ -473,7 +473,7 @@ export class SQLPlusSession {
   private referencedBinds(statement: string): string[] {
     const withoutLiterals = statement.replace(/'(?:[^']|'')*'/g, "''");
     const names = new Set<string>();
-    for (const match of withoutLiterals.matchAll(/(?<![:\w]):([A-Za-z_]\w*)/g)) {
+    for (const match of withoutLiterals.matchAll(/(?<![:\w]):\s*([A-Za-z_]\w*)/g)) {
       if (this.bindVariables.has(match[1].toUpperCase())) names.add(match[1].toUpperCase());
     }
     return [...names];
@@ -511,13 +511,13 @@ export class SQLPlusSession {
     if (names.length === 0) return statement;
     const returningTail = isBlock ? null : /\bRETURN(?:ING)?\b[\s\S]*?\bINTO\b([\s\S]*)$/i.exec(statement);
     const outputsFrom = returningTail === null ? Infinity : statement.length - returningTail[1].length;
-    const replaced = statement.replace(/('(?:[^']|'')*')|(?<![:\w]):([A-Za-z_]\w*)/g, (whole, literal: string | undefined, name: string | undefined, offset: number) => {
+    const replaced = statement.replace(/('(?:[^']|'')*')|(?<![:\w]):\s*([A-Za-z_]\w*)/g, (whole, literal: string | undefined, name: string | undefined, offset: number) => {
       if (literal !== undefined || name === undefined || offset >= outputsFrom) return whole;
       const bind = this.bindVariables.get(name.toUpperCase());
       if (!bind) return whole;
-      if (isBlock) return name;
+      if (isBlock) return whole;
       const rendered = this.bindLiteral(bind.value, bind.type);
-      const outside = statement.replace(/('(?:[^']|'')*')|(?<![:\w]):([A-Za-z_]\w*)/g, (m, lit: string | undefined) => (lit !== undefined ? m : ' '));
+      const outside = statement.replace(/('(?:[^']|'')*')|(?<![:\w]):\s*([A-Za-z_]\w*)/g, (m, lit: string | undefined) => (lit !== undefined ? m : ' '));
       if (rendered !== 'NULL' && !outside.includes(rendered)) {
         this.bindHeadings.push({ literal: rendered, original: `:${name.toUpperCase()}`, type: rendered.startsWith("'") ? bind.type : null });
       }
@@ -530,7 +530,7 @@ export class SQLPlusSession {
   private firstUndeclaredBind(statement: string): string | null {
     const withoutLiterals = statement.replace(/'(?:[^']|'')*'/g, "''");
     let last: string | null = null;
-    for (const match of withoutLiterals.matchAll(/(?<![:\w]):([A-Za-z_]\w*)/g)) {
+    for (const match of withoutLiterals.matchAll(/(?<![:\w]):\s*([A-Za-z_]\w*)/g)) {
       if (!this.bindVariables.has(match[1].toUpperCase()) && !this.bindVariables.has(match[1])) last = match[1].toUpperCase();
     }
     return last;

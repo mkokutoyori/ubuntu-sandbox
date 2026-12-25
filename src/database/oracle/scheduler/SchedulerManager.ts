@@ -3,7 +3,9 @@ import { OracleError } from '../../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
 import { oracleFailure } from '../OracleFailure';
 import { instantMsOf } from '../functions/dateSupport';
-import { hostZoneOf } from '../time/OracleHostClock';
+import { hostTimestampTzText, hostZoneOf } from '../time/OracleHostClock';
+import type { NlsSettings } from '../nls/NlsSettings';
+import { JobBlock, type JobBlockOutcome } from './JobBlock';
 import { calendarClockOf, type CalendarClock } from './CalendarEvaluator';
 import { type RepeatIntervalKind, RepeatIntervals } from './RepeatIntervals';
 import { SchedulerJob, SchedulerJobRun, type SchedulerJobFields, type SchedulerJobInit, type JobType } from './SchedulerJob';
@@ -32,6 +34,7 @@ export interface SchedulerContents {
   schedules: SchedulerSchedule[];
   jobs: SchedulerJobFields[];
   runs: SchedulerJobRun[];
+  lastQueueNumber?: number;
 }
 
 export class SchedulerManager {
@@ -42,6 +45,8 @@ export class SchedulerManager {
   private runs: SchedulerJobRun[] = [];
   private nextRunId = 1;
   private maxRunHistory = 2000;
+  private lastQueueNumber = 0;
+  private readonly finishedQueueNumbers = new Set<number>();
 
   readonly intervals = new RepeatIntervals({
     evaluate: (owner, expression) => this.db.evaluateScalar(owner, expression),
@@ -100,6 +105,33 @@ export class SchedulerManager {
     const calendarJob = job.enabled && job.scheduleName === null && (job.repeatInterval ?? '') !== '' && this.intervalKindOf(job) === 'CALENDAR';
     if (calendarJob && job.startDate === null) job.startDate = new Date(afterMs--);
     job.nextRunDate = this.nextRunFor(job, afterMs);
+  }
+
+  currentTime(): Date { return new Date(Math.floor(this.nowMs() / 1000) * 1000); }
+
+  nextQueueNumber(): number { return ++this.lastQueueNumber; }
+
+  dueDateOf(job: SchedulerJob, given: Date): Date {
+    const now = this.now();
+    return given.getTime() >= now.getTime() - 1000 ? given : this.queuePlan(job, now).nextDate ?? now;
+  }
+
+  queuedJob(number: number): SchedulerJob | undefined {
+    return this.getAllJobs().find(job => job.queueNumber === number);
+  }
+
+  hasFinished(number: number): boolean { return this.finishedQueueNumbers.has(number); }
+
+  putBack(job: SchedulerJob): void {
+    this.jobs.set(`${job.owner}.${job.jobName}`, job);
+  }
+
+  namedObjects(): readonly { readonly owner: string; readonly name: string; readonly type: 'JOB' | 'PROGRAM' | 'SCHEDULE' }[] {
+    return [
+      ...this.getAllJobs().map(({ owner, jobName }) => ({ owner, name: jobName, type: 'JOB' as const })),
+      ...this.getAllPrograms().map(({ owner, name }) => ({ owner, name, type: 'PROGRAM' as const })),
+      ...this.getAllSchedules().map(({ owner, name }) => ({ owner, name, type: 'SCHEDULE' as const })),
+    ];
   }
 
   createProgram(program: SchedulerProgram): SchedulerProgram {
@@ -246,8 +278,7 @@ export class SchedulerManager {
   runJob(owner: string, jobName: string, useCurrentSession: boolean = true, manual: boolean = false): SchedulerJobRun | null {
     const j = this.lookup(owner, jobName);
     if (!j) return null;
-    const stateBefore = j.state;
-    const runCountBefore = j.runCount;
+    const { state, runCount, failureCount, lastStartDate, lastEndDate, lastRunDurationMs } = j;
     this.refreshFromNamedObjects(j);
     const startedAt = this.now();
     j.recordStart(startedAt);
@@ -255,6 +286,8 @@ export class SchedulerManager {
     let errorCode = 0;
     let errorMessage: string | null = null;
     let output = '';
+    const plan = j.queueNumber === null || manual ? null : this.queuePlan(j, startedAt);
+    let outcome: JobBlockOutcome = { nextDate: plan?.nextDate ?? null, broken: false };
     try {
       if (j.jobType === 'EXECUTABLE') {
         const res = this.db.instance.runOsCommand(j.jobAction);
@@ -273,13 +306,12 @@ export class SchedulerManager {
       } else {
         const { executor } = this.db.connectAsSysdba();
         try {
-          // STORED_PROCEDURE jobs carry a bare procedure/package name in
-          // job_action — Oracle invokes it as a call. PLSQL_BLOCK jobs
-          // already carry an executable statement / anonymous block.
-          const action = j.jobType === 'STORED_PROCEDURE'
-            ? `CALL ${j.jobAction.replace(/;\s*$/, '')}()`
-            : /^\s*(begin|declare)\b/i.test(j.jobAction) ? j.jobAction : `BEGIN ${j.jobAction} END;`;
-          const result = executor.withDefinerRights(j.owner, () => this.db.executeSql(executor, action));
+          const nls = (executor.getContext().session as { nls?: NlsSettings } | undefined)?.nls;
+          if (j.nlsEnvironment !== null) nls?.adopt(j.nlsEnvironment);
+          const block = j.jobType === 'STORED_PROCEDURE' ? null : new JobBlock(j, this.db.catalog.jobObjectId(j.owner, j.jobName), outcome.nextDate, at => hostTimestampTzText(this.db.instance.hostClock(), at.getTime()));
+          executor.sqlplusBinds = block?.binds ?? null;
+          const action = block?.source ?? `CALL ${j.jobAction.replace(/;\s*$/, '')}()`;
+          const result = executor.withDefinerRights(j.owner, () => this.db.executeSql(executor, action, block?.text));
           const message = result.message ?? '';
           // PL/SQL / SQL errors surface in the result message (ORA-/PLS-),
           // not as thrown exceptions, so the slave must inspect it: a job
@@ -289,7 +321,7 @@ export class SchedulerManager {
             status = 'FAILED';
             errorCode = parseInt(oraErr[1], 10);
             errorMessage = message;
-          }
+          } else if (block !== null) outcome = block.outcome(value => this.instantOf(value));
         } finally {
           const sid = (executor as unknown as { _sessionId?: string })._sessionId;
           if (sid) this.db.disconnect(parseInt(sid, 10));
@@ -303,7 +335,18 @@ export class SchedulerManager {
     }
     const endedAt = this.now();
     j.recordEnd(endedAt, status === 'SUCCEEDED');
-    if (manual) { j.state = stateBefore; j.runCount = runCountBefore; } else {
+    if (manual) {
+      j.state = state;
+      j.runCount = runCount;
+      if (j.queueNumber !== null) Object.assign(j, { failureCount, lastStartDate, lastEndDate, lastRunDurationMs });
+    } else if (plan !== null) {
+      if (plan.refusal !== null) {
+        status = 'FAILED';
+        errorCode = oracleErrorCode(plan.refusal);
+        errorMessage = plan.refusal;
+      }
+      this.requeue(j, outcome, plan.refusal !== null);
+    } else {
       const refusal = j.state === 'SCHEDULED' ? this.planNextRun(j, endedAt) : null;
       if (j.state !== 'SCHEDULED' && j.state !== 'BROKEN') j.nextRunDate = null;
       if (refusal !== null) {
@@ -332,6 +375,35 @@ export class SchedulerManager {
     return run;
   }
 
+  private queuePlan(job: SchedulerJob, startedAt: Date): { readonly nextDate: Date | null; readonly refusal: string | null } {
+    const interval = job.repeatInterval;
+    if (interval === null) return { nextDate: null, refusal: null };
+    try {
+      return { nextDate: this.intervals.kindOf(interval, job.owner) === 'PLSQL'
+        ? this.intervals.plsqlDate(interval, job.owner)
+        : new Date(this.intervals.calendarDateAfter(interval, job.owner, startedAt.getTime(), (job.startDate ?? startedAt).getTime())), refusal: null };
+    } catch (error) {
+      if (!(error instanceof OracleError)) throw error;
+      return { nextDate: null, refusal: error.message };
+    }
+  }
+
+  private requeue(job: SchedulerJob, { nextDate, broken }: JobBlockOutcome, refused: boolean): void {
+    if (broken) {
+      job.disable();
+      job.nextRunDate = this.now();
+    } else if (refused) {
+      job.state = 'BROKEN';
+      job.nextRunDate = null;
+    } else if (nextDate === null) {
+      this.dropJob(job.owner, job.jobName);
+      if (job.queueNumber !== null) this.finishedQueueNumbers.add(job.queueNumber);
+    } else {
+      job.state = 'SCHEDULED';
+      job.nextRunDate = nextDate;
+    }
+  }
+
   private planNextRun(job: SchedulerJob, endedAt: Date): string | null {
     try {
       const next = this.nextRunFor(job, endedAt.getTime());
@@ -346,9 +418,11 @@ export class SchedulerManager {
   }
 
   sweep(now: Date = this.now()): number {
+    if (Number(this.db.instance.getParameter('job_queue_processes')) === 0) return 0;
     let executed = 0;
     for (const j of this.jobs.values()) {
-      if (!j.enabled) continue;
+      if (!j.enabled || j.uncommitted) continue;
+      if (j.instanceId > 1) continue;
       if (j.state === 'RUNNING' || j.state === 'BROKEN') continue;
       if (!j.nextRunDate) continue;
       if (j.nextRunDate.getTime() > now.getTime()) continue;
@@ -370,7 +444,7 @@ export class SchedulerManager {
   getAllRuns(): readonly SchedulerJobRun[] { return this.runs; }
 
   contents(): SchedulerContents {
-    return { programs: [...this.programs.values()], schedules: [...this.schedules.values()], jobs: [...this.jobs.values()], runs: [...this.runs] };
+    return { programs: [...this.programs.values()], schedules: [...this.schedules.values()], jobs: [...this.jobs.values()], runs: [...this.runs], lastQueueNumber: this.lastQueueNumber };
   }
 
   adoptContents(contents: SchedulerContents): void {
@@ -378,6 +452,7 @@ export class SchedulerManager {
     this.schedules = new Map(contents.schedules.map(schedule => [`${schedule.owner}.${schedule.name}`, schedule]));
     this.jobs = new Map(contents.jobs.map(fields => [`${fields.owner}.${fields.jobName}`, SchedulerJob.withFields(fields)]));
     this.runs = contents.runs.map(run => new SchedulerJobRun(run));
+    this.lastQueueNumber = contents.lastQueueNumber ?? 0;
     this.nextRunId = Math.max(0, ...this.runs.map(run => run.runId)) + 1;
   }
   getRunsForJob(owner: string, jobName: string): SchedulerJobRun[] {

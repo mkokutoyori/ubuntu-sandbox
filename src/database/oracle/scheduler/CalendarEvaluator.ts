@@ -414,7 +414,8 @@ export class Calendar {
 
   requireKnownSchedules(startMs: number): void {
     const alone = this.loneSchedule();
-    if (alone !== null && this.setting.find(alone.owner, alone.name) === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_27412, quotedName(alone));
+    const only = this.expression.listed?.length === 1 ? this.expression.listed[0] : null;
+    if (only !== null && this.setting.find(only.owner, only.name) === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_27412, quotedName(only));
     if (alone === null) void new CalendarRun(this.expression, this.setting, startMs, false, 0);
   }
 

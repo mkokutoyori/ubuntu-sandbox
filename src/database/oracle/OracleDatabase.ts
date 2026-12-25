@@ -9,9 +9,13 @@
  *   - OracleExecutor (statement execution)
  */
 
-import { isNlsParameter, type NlsSettings } from './nls/NlsSettings';
+import { isNlsParameter, NlsSettings } from './nls/NlsSettings';
 import { messageTranslatorOf } from './nls/MessageLanguage';
-import { hostOffsetSpec, hostTimestampTzText, hostWallDate, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
+import { offsetMinutesAt } from '@/network/core/time/TimeZoneRegistry';
+import { formatOracleOffset } from './time/OracleTimeZone';
+import type { JobQueueApi } from './packages/DbmsJobPackage';
+import { JobQueue } from './scheduler/JobQueue';
+import { hostOffsetSpec, hostTimestampTzText, hostZoneOf, hostWallDate, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
 
 import { IDLE_INSTANCE_ORACLE_PID, OracleInstance } from './OracleInstance';
 import { mountedRefusesChange, standbyRefusesStatement, readOnlyRefusal } from './dataguard/StandbyWriteGuard';
@@ -118,11 +122,12 @@ import { DynamicSqlCursors, type DynamicSqlServices } from './plsql/DynamicSqlCu
 import { DBMS_SQL_CONSTANTS, DBMS_SQL_MEMBERS, isDynamicSqlFunction } from './plsql/DbmsSqlPackage';
 import { blockCompilationMessage } from './plsql/blockCompilationMessage';
 import { parseDynamicSql } from './plsql/parseDynamicSql';
-import { blockWithVariables } from './plsql/placeholders';
+import { boundBlock } from './plsql/placeholders';
+import { PSEUDO_NAMES } from './plsql/SemanticNames';
 import type { UtlFileApi } from './plsql/PlsqlValue';
 import { OracleError } from '../engine/types/DatabaseError';
 import { tokenizeDateFormat, tokenizeDateInputFormat, withFractionDigits } from './functions/dateFormatModel';
-import { DEFAULT_TIMESTAMP_FORMAT, parseDateText, parseTimestampText } from './functions/dateSupport';
+import { coerceDateValue, DEFAULT_TIMESTAMP_FORMAT, instantMsOf, parseDateText, parseTimestampText } from './functions/dateSupport';
 import { implicitCharacterText } from './functions/numberFormatModel';
 import { dateTimeKindOf, DateTimeValue, type DateTimeKind } from './plsql/DateTimeValue';
 import { CATALOGUED_EVENT_ORDER, SystemTrigger, type TriggerEvent, type TriggerTiming } from './triggers/SystemTrigger';
@@ -2225,11 +2230,22 @@ export class OracleDatabase implements SqlCommandHost {
    * - DML (INSERT, UPDATE, DELETE)
    * - Exception handling (EXCEPTION WHEN ... THEN)
    */
-  private executePLSQL(executor: OracleExecutor, sql: string, sliceMs: number = Infinity): ResultSet {
+  private executePLSQL(executor: OracleExecutor, received: string, sliceMs: number = Infinity): ResultSet {
+    const { source: sql, binds } = boundBlock(received, executor.sqlplusBinds);
     const ctx = executor.getContext();
     const output: string[] = [];
     const { host, flush } = this.buildPlsqlHost(executor, output);
     host.sliceSpent = () => executor.sliceSpent();
+    let sleeping = false;
+    host.sleepFor = seconds => {
+      if (sliceMs === Infinity) return undefined;
+      const clock = this.instance.hostClock();
+      const wakesAt = clock.nowMs() + seconds * 1000;
+      return () => {
+        sleeping = clock.nowMs() < wakesAt;
+        return !sleeping;
+      };
+    };
     const callScope = executor.openCallScope();
 
     const conclude = (outcome: PlsqlRunOutcome): ResultSet => {
@@ -2267,11 +2283,11 @@ export class OracleDatabase implements SqlCommandHost {
       return { ...implicitResults, ...emptyResult('PL/SQL procedure successfully completed.') };
     };
 
-    const steps = runAnonymousBlockSteps(sql, host, executor.sqlplusBinds ?? undefined);
+    const steps = runAnonymousBlockSteps(sql, host, binds);
     const advance = (): ResultSet => {
       const step = executor.withinSlice(sliceMs, () => steps.next());
       if (step.done) return conclude(step.value);
-      return { ...emptyResult(), continuation: advance };
+      return { ...emptyResult(), continuation: advance, ...(sleeping ? { waiting: true } : {}) };
     };
     return advance();
   }
@@ -2399,6 +2415,7 @@ export class OracleDatabase implements SqlCommandHost {
         nowMs: () => this.instance.hostClock().nowMs(),
         sessionTimeZone: () => executor.oracleClock().sessionTimeZone,
       },
+      jobQueue: this.jobQueueOf(executor),
       returnResult: cursor => executor.noteImplicitResult({ isQuery: true, columns: (cursor.columnMeta ?? []) as ColumnMeta[], rows: (cursor.rows ?? []).slice(cursor.position + 1).map(row => row.map(cell => this.scalarToCell(cell))) as Row[] }),
       columnType: dottedName => this.anchoredColumnType((ctx.currentSchema ?? 'SYS').toUpperCase(), dottedName),
       beginAutonomousScope: () => executor.beginAutonomousScope(),
@@ -2406,6 +2423,33 @@ export class OracleDatabase implements SqlCommandHost {
     };
     host.dynamicSql = this.dynamicSqlOf(executor, host);
     return { host, flush: () => { if (buf.pending) { output.push(buf.pending); buf.pending = ''; } } };
+  }
+
+  private jobQueueOf(executor: OracleExecutor): JobQueueApi {
+    const clock = this.instance.hostClock();
+    const now = (): Date => this.scheduler.currentTime();
+    return {
+      now,
+      queue: () => {
+        const context = executor.getContext();
+        const user = executor.sessionUser();
+        const holds = (...privileges: string[]): boolean => user === 'SYS' || privileges.some(privilege => this.securityEngine.privileges.hasSystemPrivilege(user, privilege));
+        return new JobQueue(this.scheduler, {
+          schema: (context.currentSchema ?? 'SYS').toUpperCase(), user,
+          nlsEnvironment: ((context.session as { nls?: NlsSettings } | undefined)?.nls ?? new NlsSettings()).snapshot(),
+          mayCreateJobs: holds('CREATE JOB', 'CREATE ANY JOB'),
+          mayManageAnyJob: holds('CREATE ANY JOB'),
+          enlist: change => executor.enlistInTransaction(change),
+          commit: () => executor.commitTransaction(),
+        });
+      },
+      instantOf: value => {
+        if (value === null || value === '') return null;
+        const ms = instantMsOf(value, hostZoneOf(clock));
+        return ms === null ? null : new Date(ms);
+      },
+      timestampText: at => renderDateFormat(coerceDateValue(hostTimestampTzText(clock, at.getTime())) as Date, 'DD-MON-RR HH.MI.SS.FF6 AM TZH:TZM', 'timestamp', { zone: formatOracleOffset(offsetMinutesAt(hostZoneOf(clock), at.getTime())) }),
+    };
   }
 
   canAccessDirectory(user: string, dirName: string, access: 'READ' | 'WRITE'): boolean {
@@ -2445,10 +2489,8 @@ export class OracleDatabase implements SqlCommandHost {
       }),
       runBlock: (source, binds) => {
         const outer = executor.sqlplusBinds;
-        const block = blockWithVariables(source);
-        const variables = new Map([...binds].map(([name, bind]) => [block.variables.get(name) ?? name, bind]));
-        executor.sqlplusBinds = variables;
-        try { host.runSql(block.source, { text: source, binds: [] }); } finally { executor.sqlplusBinds = outer; }
+        executor.sqlplusBinds = binds;
+        try { host.runSql(source, { text: source, binds: [] }); } finally { executor.sqlplusBinds = outer; }
       },
       openCursorLimit: () => Number(this.instance.getParameter('open_cursors') ?? '300'),
     };
@@ -3286,8 +3328,9 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   private executeCall(executor: OracleExecutor, sql: string): ResultSet {
-    const match = /^CALL\s+([\w$#\uE000-\uEFFF]+(?:\.[\w$#\uE000-\uEFFF]+){0,2})\s*(?:\(([\s\S]*)\))?\s*(?:INTO\s+:?([\w$#\uE000-\uEFFF]+))?\s*$/i.exec(sql);
-    const notRoutine = (): never => { throw new OracleError(6576, 'not a valid function or procedure name'); };
+    const match = /^CALL\s+([\w$#\uE000-\uEFFF]+(?:\.[\w$#\uE000-\uEFFF]+){0,2})\s*(?:\(([\s\S]*)\))?\s*(?:INTO\s+(:?[\w$#\uE000-\uEFFF]+))?\s*$/i.exec(sql);
+    const notRoutine = (offset?: number): never => { throw new OracleError(6576, 'not a valid function or procedure name', offset); };
+    const argumentNamed = (wanted: string): number => sql.search(new RegExp(`(?<=\\([\\s\\S]*)(?<![\\w$#.:'"])${wanted.replace(/[$]/g, '\\$&')}(?![\\w$#])`, 'i'));
     if (!match) return notRoutine();
     const name = match[1].toUpperCase();
     const hasParentheses = /\(/.test(sql.slice(match[0].indexOf(match[1]) + match[1].length).trimStart().charAt(0));
@@ -3305,6 +3348,7 @@ export class OracleDatabase implements SqlCommandHost {
         const wrong = oracleError(ORACLE_ERRORS.ORA_06553, name.split('.').pop());
         throw new OracleError(6553, `${wrong.slice('ORA-06553: '.length)}\n${wrong}`);
       }
+      if (/^[A-Za-z][\w$#]*$/.test(literal) && !PSEUDO_NAMES.has(literal.toUpperCase()) && !this.hasStoredFunction(executor, literal)) return notRoutine(argumentNamed(literal));
       throw new OracleError(6577, 'output parameter not a bind variable');
     }
     const block = into ? `BEGIN ${into} := ${name}(${args}); END;` : `BEGIN ${name}(${args}); END;`;
@@ -3315,7 +3359,9 @@ export class OracleDatabase implements SqlCommandHost {
       const invalid = oracleError(ORACLE_ERRORS.ORA_06575, name.split('.').pop());
       throw new OracleError(oracleErrorCode(invalid), invalid.replace(/^ORA-\d+: /, ''), sql.search(/\S/) + sql.trimStart().slice(4).search(/\S/) + 4);
     }
-    if (/PLS-00(?:201|221|302)/.test(text)) return notRoutine();
+    const undeclaredArgument = /PLS-00201: identifier '([\w$#]+)' must be declared/.exec(text);
+    const argumentAt = undeclaredArgument === null || undeclaredArgument[1] === name ? -1 : argumentNamed(undeclaredArgument[1]);
+    if (/PLS-00(?:201|221|302)/.test(text)) return notRoutine(argumentAt < 0 ? undefined : argumentAt);
     if (/^(?:ORA|PLS)-\d+/.test(text) && !text.endsWith('PL/SQL procedure successfully completed.')) {
       const code = /^ORA-(\d+): ?([\s\S]*?)(?:\nORA-06512[\s\S]*)?$/.exec(text);
       if (code) throw new OracleError(Number(code[1]), code[2]);
@@ -3933,7 +3979,8 @@ export class OracleDatabase implements SqlCommandHost {
     const text = argument.trim();
     if (/^NULL$/i.test(text)) return "''";
     const arithmetic = /^[\d.\s()+*/-]*\d[\s)]*[-+*/][\d.\s()+*/-]*$/.test(text);
-    if (!arithmetic && !/^(?:user|[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)?\s*\([\s\S]*\))$/i.test(text)) return argument;
+    const concatenation = /^(?:'(?:[^']|'')*'|[^'])*?\|\|/.test(text) && !/^(?:'(?:[^']|'')*'|[^'|])*$/.test(text);
+    if (!arithmetic && !concatenation && !/^(?:user|[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)?\s*\([\s\S]*\))$/i.test(text)) return argument;
     try {
       const outcome = this.executeSql(executor, `SELECT ${text} FROM dual`);
       const value = outcome.rows[0]?.[0];

@@ -127,6 +127,16 @@ export interface UndoApplication {
   advance(stop: () => boolean): boolean;
 }
 
+export interface TransactionalChange {
+  undo(): void;
+  settle?(): void;
+}
+
+interface Savepoint {
+  readonly rows: number;
+  readonly changes: number;
+}
+
 export interface RollbackJob extends UndoApplication {
   finish(): boolean;
 }
@@ -142,8 +152,8 @@ export interface TransactionObserver {
 
 export class TransactionManager implements UndoSink {
   private undoLog: UndoRecord[] = [];
-  /** Savepoint name → undo-log length at creation time. */
-  private savepoints: Map<string, number> = new Map();
+  private changes: TransactionalChange[] = [];
+  private savepoints: Map<string, Savepoint> = new Map();
   private active = false;
   /** True while this manager is reverse-applying its own log. */
   private applyingUndo = false;
@@ -198,6 +208,15 @@ export class TransactionManager implements UndoSink {
     });
   }
 
+  enlist(change: TransactionalChange): void {
+    this.begin();
+    this.changes.push(change);
+  }
+
+  private undoChanges(downTo: number): void {
+    for (const change of this.changes.splice(downTo).reverse()) change.undo();
+  }
+
   startStatement(): void { this.statement += 1; }
 
   /** This session's uncommitted changes for one table (for the coordinator). */
@@ -222,6 +241,7 @@ export class TransactionManager implements UndoSink {
   begin(): void {
     if (this.active) return;
     this.undoLog = [];
+    this.changes = [];
     this.active = true;
     this.txId = this.coordinator?.nextTransactionId() ?? ++this.txIdCounter;
     this.startedAt = performance.now();
@@ -234,10 +254,13 @@ export class TransactionManager implements UndoSink {
     const wasActive = this.active;
     const startedAt = this.startedAt;
     const changes = this.undoLog;
+    const settled = this.changes;
     this.undoLog = [];
+    this.changes = [];
     this.savepoints.clear();
     this.active = false;
     this.coordinator?.unregisterWriter(this);
+    for (const change of settled) change.settle?.();
     if (wasActive) this.observer.onCommit(this.txId, performance.now() - startedAt, changes);
     return wasActive;
   }
@@ -255,6 +278,7 @@ export class TransactionManager implements UndoSink {
       advance: (stop) => undo.advance(stop),
       finish: () => {
         const wasActive = this.active;
+        this.undoChanges(0);
         this.undoLog = [];
         this.savepoints.clear();
         this.active = false;
@@ -276,8 +300,9 @@ export class TransactionManager implements UndoSink {
     if (pos === undefined) {
       throw new OracleError(1086, `savepoint '${key}' never established in this session or is invalid`);
     }
-    this.applyUndo(pos);
-    this.undoLog.length = pos;
+    this.applyUndo(pos.rows);
+    this.undoLog.length = pos.rows;
+    this.undoChanges(pos.changes);
     const names = Array.from(this.savepoints.keys());
     for (let i = names.indexOf(key) + 1; i < names.length; i++) {
       this.savepoints.delete(names[i]);
@@ -291,7 +316,7 @@ export class TransactionManager implements UndoSink {
   createSavepoint(name: string): void {
     const key = name.toUpperCase();
     this.savepoints.delete(key);
-    this.savepoints.set(key, this.undoLog.length);
+    this.savepoints.set(key, { rows: this.undoLog.length, changes: this.changes.length });
   }
 
   releaseSavepoint(name: string): void {
@@ -300,7 +325,8 @@ export class TransactionManager implements UndoSink {
 
   private autonomousStack: {
     undoLog: UndoRecord[];
-    savepoints: Map<string, number>;
+    changes: TransactionalChange[];
+    savepoints: Map<string, Savepoint>;
     active: boolean;
     txId: number;
     startedAt: number;
@@ -309,6 +335,7 @@ export class TransactionManager implements UndoSink {
   enterAutonomous(): void {
     this.autonomousStack.push({
       undoLog: this.undoLog,
+      changes: this.changes,
       savepoints: this.savepoints,
       active: this.active,
       txId: this.txId,
@@ -316,6 +343,7 @@ export class TransactionManager implements UndoSink {
     });
     if (this.active) this.coordinator?.unregisterWriter(this);
     this.undoLog = [];
+    this.changes = [];
     this.savepoints = new Map();
     this.active = false;
   }
@@ -325,6 +353,7 @@ export class TransactionManager implements UndoSink {
     if (!saved) return;
     if (this.active) this.rollback();
     this.undoLog = saved.undoLog;
+    this.changes = saved.changes;
     this.savepoints = saved.savepoints;
     this.active = saved.active;
     this.txId = saved.txId;

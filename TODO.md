@@ -7837,3 +7837,10 @@ chantier de sous-systeme, comme indique.
 - **`CREATE DATABASE` / `DROP DATABASE`** : 19.3 rend ORA-01501 + ORA-01100 et ORA-01586 sur une base ouverte ; ici ORA-00900. `DROP DATABASE` demande un effacement reel des
   fichiers en `MOUNT EXCLUSIVE RESTRICT`. `ALTER TABLESPACE … RETENTION GUARANTEE` est range et affiche, pas applique : il n'y a pas de stockage de l'annulation a reserver.
 - **`SELECT … AS OF`** dans les secondes qui suivent un CTAS rend ORA-01466.
+
+### [oracle] DBMS_SESSION.SLEEP n'attend qu'a l'invite SQL*Plus
+**Mesure** : `exec dbms_session.sleep(5)` tape dans un terminal retient l'invite cinq secondes et la file de travaux tourne pendant ce
+temps. Deux chemins rendent la main tout de suite : un script (`sqlplus … <<EOF`, `@fichier` lance par `executeCommand`), et un SLEEP
+appele DANS une procedure stockee ou une fonction. **Bloque par** : ces deux chemins sont synchrones de bout en bout
+(`settle(processLineSliced(…, Infinity))` et `PlsqlInterpreter.drive`) ; les faire attendre demande de rendre l'appel d'un
+sous-programme et le flux d'un script interruptibles, un chantier a l'echelle du moteur.

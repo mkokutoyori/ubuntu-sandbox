@@ -104,7 +104,7 @@ import { ALL_OBJECT_PRIVILEGES, type GrantableObjectKind } from './security/obje
 import { ANONYMOUS_BLOCK_COMMAND_TYPE, CALL_COMMAND_TYPE, FIRST_SQL_EXEC_ID, auditOrGrantAction, failsAtParse, statementCommandType, idleCursorAfter, opensSessionCursor, sharedCursorCommandType, type IdleCursor } from './cursor/cursorLifecycle';
 import type { SqlIdentity } from './views/sqlId';
 import { DeadlockError } from './lock/LockManager';
-import { TransactionManager } from './transaction/TransactionManager';
+import { TransactionManager, type TransactionalChange } from './transaction/TransactionManager';
 import { PrivilegeEnforcer, type DmlOperation } from './security/PrivilegeEnforcer';
 import { collectSelectColumnUsage, collectExpressionColumns, BARE_STAR, type SelectColumnUsage } from './security/SelectColumnUsage';
 import { UNIFIED_AUDIT_OWNER, UNIFIED_AUDIT_TABLE, UNIFIED_AUDIT_VIEW, type FgaPolicy } from './OracleCatalog';
@@ -2598,6 +2598,14 @@ export class OracleExecutor extends BaseExecutor {
   endAutonomousScope(): void {
     this.txn.exitAutonomous();
     this.readOnlyTransaction = this.autonomousReadOnlyStack.pop() ?? false;
+  }
+
+  enlistInTransaction(change: TransactionalChange): void {
+    this.txn.enlist(change);
+  }
+
+  commitTransaction(): void {
+    if (this.txn.isActive) this.commitActiveTransaction();
   }
 
   commitOnLogoff(): void {

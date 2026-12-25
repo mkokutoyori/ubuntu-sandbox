@@ -1,3 +1,5 @@
+import { asBinds, isPlaceholderVariable, placeholderUses } from './placeholders';
+import { numberByLatestLastOccurrence } from './staticSqlText';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import { writtenName } from '../naming/QuotedNames';
 import { storedErrorText } from './ExpectedSymbols';
@@ -109,11 +111,18 @@ function intoFailure(use: StaticSqlUse, sql: string, scalars: ReadonlySet<string
   const selected = selectedColumnCount(withoutInto(sql));
   const [only] = use.into;
   const single = use.into.length === 1;
-  if (selected === null || selected === use.into.length || (single && !(only.kind === 'ident' && scalars.has(only.name.toUpperCase())))) return null;
+  if (selected === null || selected === use.into.length || (single && !(only.kind === 'ident' && (isPlaceholderVariable(only.name) || scalars.has(only.name.toUpperCase()))))) return null;
   const into = INTO_CLAUSE.exec(sql);
   const from = into === null ? null : /\S/.exec(sql.slice(into.index + into[0].length));
   if (into === null || from === null) return null;
   return { text: selected > use.into.length ? ORACLE_ERRORS.ORA_00947 : ORACLE_ERRORS.ORA_00913, offset: into.index + into[0].length + from.index };
+}
+
+function bindWidening(sql: string, from: number, to: number): number {
+  const uses = placeholderUses(sql);
+  const numbers = numberByLatestLastOccurrence(uses.map(use => use.name), 1);
+  return uses.filter(use => use.offset >= from && use.offset < to)
+    .reduce((added, use) => added + Math.max(0, `:B${numbers.get(use.name)} `.length - use.length), 0);
 }
 
 export function staticSqlErrors(program: Block, sourceLines: readonly string[], relationExists: RelationCheck, hostBinds: ReadonlySet<string> = new Set()): PlsqlCompilationError[] {
@@ -127,11 +136,16 @@ export function staticSqlErrors(program: Block, sourceLines: readonly string[], 
   const records = recordComponents(program, relationExists);
   let cursor = 0;
   for (const use of statements) {
-    const needle = new RegExp(use.sql.trim().replace(/;+$/, '').split(/\s+/).map(word => (word === '\u0000FROM' ? '(?:INTO\\s+[\\w.,\\s]+?\\s+)?FROM' : word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\bTRG_(NEW|OLD)_([\w$#\uE000-\uEFFF]+)/gi, ':$1\\s*\\.\\s*"?$2"?'))).join('\\s+'), 'i');
+    const needle = new RegExp(use.sql.trim().replace(/;+$/, '').split(/\s+/).map(word => (word === '\u0000FROM' ? '(?:INTO\\s+[\\w$#\uE000-\uEFFF.,\\s]+?\\s+)?FROM' : word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\bTRG_(NEW|OLD)_([\w$#\uE000-\uEFFF]+)/gi, ':$1\\s*\\.\\s*"?$2"?'))).join('\\s+'), 'i');
     const found = needle.exec(text.slice(cursor));
     if (found === null) continue;
     const statementStart = cursor + found.index;
     cursor = statementStart + found[0].length;
+    const written = asBinds(found[0]);
+    const failedAt = (offset: number): { line: number; position: number } => {
+      const at = positionOf(statementStart + offset, lineStarts);
+      return { ...at, position: at.position + bindWidening(written, Math.max(0, lineStarts[at.line - 1] - statementStart), offset) };
+    };
     const cursorAttribute = /\bSQL\s*(%)\s*(?:ROWCOUNT|FOUND|NOTFOUND|ISOPEN|BULK_ROWCOUNT)\b/i.exec(found[0]);
     if (cursorAttribute !== null) {
       const statement = positionOf(statementStart, lineStarts);
@@ -141,32 +155,32 @@ export function staticSqlErrors(program: Block, sourceLines: readonly string[], 
       );
       continue;
     }
-    const references = relationReferences(found[0]);
+    const references = relationReferences(written);
     const missing = references.find(reference => !relationExists.exists(reference.qualifier, reference.name));
     if (missing !== undefined) {
       const statement = positionOf(statementStart, lineStarts);
       errors.push(
-        { ...positionOf(statementStart + missing.nameIndex, lineStarts), text: 'PL/SQL: ORA-00942: table or view does not exist', statement },
+        { ...failedAt(missing.nameIndex), text: 'PL/SQL: ORA-00942: table or view does not exist', statement },
         { ...statement, text: 'PL/SQL: SQL Statement ignored', statement },
       );
       continue;
     }
-    const unnamed = undeclaredTarget(use, found[0], declared);
+    const unnamed = undeclaredTarget(use, written, declared);
     if (unnamed !== null) {
       const statement = positionOf(statementStart, lineStarts);
       errors.push(
-        { ...positionOf(statementStart + unnamed.offset, lineStarts), text: oracleError(ORACLE_ERRORS.PLS_00201, writtenName(unnamed.name)), statement },
-        { ...positionOf(statementStart + unnamed.fromOffset, lineStarts), text: `PL/SQL: ${ORACLE_ERRORS.ORA_00904_UNNAMED}`, statement },
+        { ...failedAt(unnamed.offset), text: oracleError(ORACLE_ERRORS.PLS_00201, writtenName(unnamed.name)), statement },
+        { ...failedAt(unnamed.fromOffset), text: `PL/SQL: ${ORACLE_ERRORS.ORA_00904_UNNAMED}`, statement },
         { ...statement, text: 'PL/SQL: SQL Statement ignored', statement },
       );
       continue;
     }
-    const sql = use.into === undefined ? found[0] : withoutInto(found[0]);
-    const failure = staticSqlFailure(sql, declared, records, relationExists) ?? intoFailure(use, found[0], scalars);
+    const sql = use.into === undefined ? written : withoutInto(written);
+    const failure = staticSqlFailure(sql, declared, records, relationExists) ?? intoFailure(use, written, scalars);
     if (failure !== null) {
       const statement = positionOf(statementStart, lineStarts);
       errors.push(
-        { ...positionOf(statementStart + failure.offset, lineStarts), text: `PL/SQL: ${failure.text}`, statement },
+        { ...failedAt(failure.offset), text: `PL/SQL: ${failure.text}`, statement },
         { ...statement, text: 'PL/SQL: SQL Statement ignored', statement },
       );
       continue;
