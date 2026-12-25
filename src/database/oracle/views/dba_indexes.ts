@@ -42,7 +42,7 @@ registerView({
         const generated = lobIndexNames.has(idx.name) || (keyIndexes.has(idx.name) && /^SYS_C\d+$/.test(idx.name));
         rows.push([
           schema, idx.name, lobIndexNames.has(idx.name) ? 'LOB' : indexTypeOf(idx), null, tableOwner, idx.tableName, 'TABLE', idx.unique ? 'UNIQUE' : 'NONUNIQUE',
-          idx.compressPrefix !== undefined ? 'ENABLED' : 'DISABLED', idx.compressPrefix ?? null, idx.tablespace ?? table?.tablespace ?? 'USERS',
+          idx.compressPrefix !== undefined ? 'ENABLED' : 'DISABLED', idx.compressPrefix ?? null, idx.local ? null : idx.tablespace ?? table?.tablespace ?? 'USERS',
           idx.initTrans ?? 2, idx.maxTrans ?? 255, allocated ? 65536 : null, allocated ? 1048576 : null, allocated ? 1 : null, allocated ? 2147483645 : null, null, null, null, null, null, idx.pctFree ?? 10,
           idx.logging === false ? 'NO' : 'YES', s?.bLevel ?? null, s?.leafBlocks ?? (lobIndexNames.has(idx.name) ? 0 : null), s?.distinctKeys ?? null, s?.avgLeafBlocksPerKey ?? null, s?.avgDataBlocksPerKey ?? null,
           s?.clusterFactor ?? null, idx.local ? 'N/A' : idx.unusable === true ? 'UNUSABLE' : 'VALID', s?.numRows ?? null, s?.sampleSize ?? null, s ? s.lastAnalyzed.toISOString() : null,

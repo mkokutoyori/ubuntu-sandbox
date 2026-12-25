@@ -1,3 +1,4 @@
+import { indexPartitionOf } from '../partitioning/IndexPartitions';
 import type { ColumnMeta, ConstraintMeta, IndexMeta, PartitionMeta, PartitioningMeta, SequenceMeta, TableMeta } from '../../engine/storage/BaseStorage';
 import { indexedTableSchemaOf, indexOwnerOf } from '../../engine/storage/BaseStorage';
 import type { OracleCatalog } from '../OracleCatalog';
@@ -442,8 +443,9 @@ export class DictionaryDdl {
 
   private localPartitions(table: TableMeta, partitioning: PartitioningMeta, index: IndexMeta): string[] {
     return partitioning.partitions.filter(partition => !partition.interval).map(partition => {
-      const head = `PARTITION ${quoted(partition.name)} NOCOMPRESS `;
-      const place = `\n  TABLESPACE ${quoted(index.tablespace ?? partition.tablespace ?? table.tablespace ?? 'USERS')} `;
+      const local = indexPartitionOf(index, partition);
+      const head = `PARTITION ${quoted(local.name)} NOCOMPRESS `;
+      const place = `\n  TABLESPACE ${quoted(local.tablespace ?? table.tablespace ?? 'USERS')} `;
       if (partitioning.type === 'HASH') return `${head}${place}`;
       const storage = partition.segmentCreated === true ? storageOf(DEFAULT_INITIAL_EXTENT, DEFAULT_NEXT_EXTENT) : DEFERRED_STORAGE;
       return `${head}\n  PCTFREE ${index.pctFree ?? 10} INITRANS ${index.initTrans ?? 2} MAXTRANS ${index.maxTrans ?? 255} ${index.logging === false ? 'NOLOGGING' : 'LOGGING'} \n${storage}${place}`;

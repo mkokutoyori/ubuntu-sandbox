@@ -18,3 +18,6 @@ Sauvegarde provisoire du livre Cisco, a supprimer quand les parties 3 et 4 sont 
 - Reste aussi : figures, book.json, labHealthSecurity.ts et LAB_HEALTH, lab 04, autres sondes, regressions, typecheck (base 244).
 - Pieges : `expects: []` est refuse par le test du livre ; ecart d'horloge du chapitre 21 sous 1000 s ; au chapitre 24 `ip scp server enable` doit avoir disparu apres le `reload` ; PC-VISITEUR perdait le reseau apres 27 a 30 (export des baux DHCP snooping ajoute, non teste) ; le chapitre 27 reste defensif ; le chapitre 35 chiffre la fibre.
 - Livres encore a rejouer avec les correctifs deja pousses : securite Linux, securite Windows Server.
+
+## Mise à jour
+`cisco-partie-3/tout-le-travail-local.patch` s'applique sur 074ddf1fb : simulateur de la partie 3, chapitres 18 à 26, figures, vérifications du lab 03. Il remplace `cisco-parties-3-4-agent.patch`.

@@ -328,17 +328,29 @@ export class PartitionAdmin {
     for (const name of forExprs ? [undefined] : names) this.removeRows(meta, schema, table, this.resolve(meta, name, forExprs));
   }
 
-  renamePartition(meta: TableMeta, oldName: string | undefined, forExprs: readonly Expression[] | undefined, newName: string): void {
+  renamePartition(meta: TableMeta, oldName: string | undefined, forExprs: readonly Expression[] | undefined, newName: string): { before: string; after: string } {
     this.requirePartitioned(meta);
     const index = this.resolve(meta, oldName, forExprs);
     if (meta.partitioning!.partitions.some((p, i) => i !== index && p.name.toUpperCase() === newName.toUpperCase())) fail(ORACLE_ERRORS.ORA_14082);
+    const before = meta.partitioning!.partitions[index].name;
     meta.partitioning!.partitions[index].name = newName.toUpperCase();
+    return { before, after: newName.toUpperCase() };
   }
 
-  movePartition(meta: TableMeta, name: string | undefined, forExprs: readonly Expression[] | undefined, tablespace?: string): void {
+  movePartition(meta: TableMeta, name: string | undefined, forExprs: readonly Expression[] | undefined, tablespace?: string): PartitionMeta {
     this.requirePartitioned(meta);
-    const index = this.resolve(meta, name, forExprs);
-    if (tablespace) meta.partitioning!.partitions[index].tablespace = tablespace.toUpperCase();
+    const partition = this.partitionAt(meta, name, forExprs);
+    if (tablespace) partition.tablespace = tablespace.toUpperCase();
+    return partition;
+  }
+
+  partitionAt(meta: TableMeta, name: string | undefined, forExprs: readonly Expression[] | undefined): PartitionMeta {
+    if (!meta.partitioning) fail(ORACLE_ERRORS.ORA_02149);
+    return meta.partitioning.partitions[this.resolve(meta, name, forExprs)];
+  }
+
+  holdsRows(meta: TableMeta, schema: string, table: string, partition: PartitionMeta): boolean {
+    return this.rowsOf(meta, schema, table, meta.partitioning!.partitions.indexOf(partition)).length > 0;
   }
 
   splitPartition(meta: TableMeta, name: string | undefined, forExprs: readonly Expression[] | undefined, boundExprs: readonly Expression[], into: readonly { name?: string; tablespace?: string }[]): void {

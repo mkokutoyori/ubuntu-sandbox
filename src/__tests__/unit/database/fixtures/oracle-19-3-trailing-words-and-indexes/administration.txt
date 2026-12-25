@@ -1,0 +1,504 @@
+
+User created.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+no rows selected
+
+
+Table altered.
+
+
+no rows selected
+
+
+Table altered.
+
+
+Index created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+Table altered.
+
+
+INDEX_NAME															 STATUS
+-------------------------------------------------------------------------------------------------------------------------------- --------
+I																 UNUSABLE
+
+
+Index altered.
+
+
+Table altered.
+
+
+LOG   PCT_FREE COMPRESS
+--- ---------- --------
+NO	    20 ENABLED
+
+
+Table altered.
+
+
+INDEX_NAME															 STATUS
+-------------------------------------------------------------------------------------------------------------------------------- --------
+I																 UNUSABLE
+
+alter table hbu.t shrink space
+*
+ERROR at line 1:
+ORA-10636: ROW MOVEMENT is not enabled
+
+
+grant dba
+      *
+ERROR at line 1:
+ORA-00990: missing or invalid privilege
+
+
+grant dba x
+      *
+ERROR at line 1:
+ORA-00990: missing or invalid privilege
+
+
+grant dba, connect x
+           *
+ERROR at line 1:
+ORA-00990: missing or invalid privilege
+
+
+grant dba to
+           *
+ERROR at line 1:
+ORA-00987: missing or invalid username(s)
+
+
+grant create session x
+                     *
+ERROR at line 1:
+ORA-00905: missing keyword
+
+
+grant select on hbu.t x
+                      *
+ERROR at line 1:
+ORA-00905: missing keyword
+
+
+revoke dba x
+       *
+ERROR at line 1:
+ORA-00990: missing or invalid privilege
+
+
+create profile hbp limit zorg
+                         *
+ERROR at line 1:
+ORA-02376: invalid or redundant resource
+
+
+create profile hbp limit zorg 3
+                         *
+ERROR at line 1:
+ORA-02376: invalid or redundant resource
+
+
+create profile hbp limit sessions_per_user 3 cpu_per_call
+                                                        *
+ERROR at line 1:
+ORA-02377: invalid profile limit CPU_PER_CALL
+
+
+
+Profile created.
+
+create profile hbp
+                 *
+ERROR at line 1:
+ORA-02000: missing LIMIT keyword
+
+
+create profile hbp x
+                   *
+ERROR at line 1:
+ORA-02000: missing LIMIT keyword
+
+
+
+Table analyzed.
+
+
+Table analyzed.
+
+analyze table hbu.t compute statistics for columns a size 3 b
+                                                            *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+analyze table hbu.t compute statistics for x
+                                           *
+ERROR at line 1:
+ORA-00905: missing keyword
+
+
+analyze table hbu.t estimate statistics sample 20 percent
+*
+ERROR at line 1:
+ORA-01502: index 'HBU.I' or partition of such index is in unusable state
+
+
+analyze table hbu.t estimate statistics sample 20 x
+                                                  *
+ERROR at line 1:
+ORA-00905: missing keyword
+
+
+
+Table analyzed.
+
+analyze table hbu.t validate structure cascade x
+                                               *
+ERROR at line 1:
+ORA-01490: invalid ANALYZE command
+
+
+analyze table hbu.t delete statistics x
+                                      *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+analyze table hbu.t zorg
+                    *
+ERROR at line 1:
+ORA-01490: invalid ANALYZE command
+
+
+analyze table hbu.t
+                  *
+ERROR at line 1:
+ORA-01490: invalid ANALYZE command
+
+
+
+Function created.
+
+
+Sequence created.
+
+
+View created.
+
+
+Type created.
+
+
+Synonym created.
+
+
+Synonym created.
+
+
+Synonym created.
+
+
+Synonym created.
+
+drop function hbu.f x
+                    *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+drop sequence hbu.s x
+                    *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+drop view hbu.v x
+                *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+drop type hbu.ty x
+                 *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+drop synonym hbu.st x
+                    *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+drop index hbu.i x
+                 *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+drop trigger hbu.nope x
+                      *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+
+Index created.
+
+
+Index created.
+
+create index hbu.i4 on hbu.sv(b)
+                           *
+ERROR at line 1:
+ORA-01702: a view is not appropriate here
+
+
+create index hbu.i5 on hbu.sn(b)
+                           *
+ERROR at line 1:
+ORA-00980: synonym translation is no longer valid
+
+
+
+OWNER
+--------------------------------------------------------------------------------------------------------------------------------
+INDEX_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+TABLE_OWNER
+--------------------------------------------------------------------------------------------------------------------------------
+TABLE_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+HBU
+I
+HBU
+T
+
+HBU
+I2
+HBU
+T
+
+HBV
+I3
+HBU
+T
+
+
+
+Trigger created.
+
+
+Trigger created.
+
+create trigger hbu.tn before insert on hbu.sn begin null; end;
+                                           *
+ERROR at line 1:
+ORA-00980: synonym translation is no longer valid
+
+
+
+OWNER
+--------------------------------------------------------------------------------------------------------------------------------
+TRIGGER_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+TABLE_OWNER
+--------------------------------------------------------------------------------------------------------------------------------
+TABLE_NAME															 BASE_OBJECT_TYPE
+-------------------------------------------------------------------------------------------------------------------------------- ------------------
+HBU
+TV
+HBU
+V																 VIEW
+
+HBV
+TR
+HBU
+T																 TABLE
+
+
+alter trigger hbv.tr compile x
+                             *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+
+Trigger altered.
+
+
+Function altered.
+
+alter function hbu.f compile zorg
+                             *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+alter function hbu.f x
+                     *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+alter function hbu.f
+                   *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+
+Session altered.
+
+alter session enable resumable x
+                               *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+
+Session altered.
+
+
+Session altered.
+
+
+Session altered.
+
+
+Session altered.
+
+
+Session altered.
+
+alter session enable
+                   *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+
+Session altered.
+
+savepoint 5
+          *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+savepoint a x
+            *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+alter database open read only x
+                              *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+alter system archive log all x
+                             *
+ERROR at line 1:
+ORA-00946: missing TO keyword
+
+
+alter system checkpoint x
+                        *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+
+Table altered.
+
+flashback table hbu.t to scn 5 x
+                               *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+flashback table hbu.t to scn 5 enable triggers x
+                                               *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+alter database datafile 7 offline x
+                                  *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+alter database datafile 7 resize 5m x
+                                    *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+alter database datafile 7 autoextend off x
+                                         *
+ERROR at line 1:
+ORA-00900: invalid SQL statement
+
+
+alter database datafile 7 autoextend on next 1m x
+                                                *
+ERROR at line 1:
+ORA-00900: invalid SQL statement
+
+
+alter database default temporary tablespace temp x
+                                                 *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+alter database default bigfile tablespace
+                       *
+ERROR at line 1:
+ORA-02231: missing or invalid option to ALTER DATABASE
+
+
+alter database flashback on x
+                            *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+alter database rename global_name to orcl x
+                                          *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+
+User dropped.
+
+
+User dropped.
+
+
+Profile dropped.
+
