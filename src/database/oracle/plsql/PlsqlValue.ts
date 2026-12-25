@@ -241,6 +241,7 @@ export interface StoredUnitLike {
 export interface PlsqlHost {
   metadataText?(name: import('../metadata/MetadataApi').MetadataFunction, args: import('../../engine/storage/BaseStorage').CellValue[]): import('../../engine/storage/BaseStorage').CellValue;
   sliceSpent?(): boolean;
+  sleepFor?(seconds: number): (() => boolean) | undefined;
   runSql(sql: string, cursor?: StaticCursor): {
     rows: Scalar[][];
     columns: string[];
@@ -281,6 +282,7 @@ export interface PlsqlHost {
   /** Server-side file I/O backing the UTL_FILE package, when available. */
   utlFile?: UtlFileApi;
   utlNetwork?: import('../network/UtlNetworkEngine').UtlNetworkEngine;
+  jobQueue?: import('../packages/DbmsJobPackage').JobQueueApi;
   schedulerCalendar?: import('../packages/SchedulerCalendarPackage').SchedulerCalendarApi;
   dynamicSql?: DynamicSqlCursors;
   returnResult?(cursor: CursorRuntime): void;

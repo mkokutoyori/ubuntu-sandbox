@@ -95,8 +95,6 @@ export const packageFunctions: SqlFunctionBundle = {
   'UTL_INADDR.GET_HOST_ADDRESS': callingOut((engine, host) => engine.hostAddress(host)),
   'UTL_INADDR.GET_HOST_NAME': callingOut((engine, address) => engine.nameOfAddress(address)),
 
-  'DBMS_LOCK.SLEEP': () => null,
-
   'DBMS_UTILITY.GET_TIME': () => hostNowMs() % 2147483647,
 
   'DBMS_UTILITY.FORMAT_ERROR_BACKTRACE': () => '',

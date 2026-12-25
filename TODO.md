@@ -7844,3 +7844,10 @@ suivant. `platforms/linuxPlatform` importe tout l'espace utilisateur, le moteur 
 appels vers Oracle (`getOracleDatabase`, `initOracleFilesystem`) sont synchrones dans tout le code ; le separer en chargement differe est un chantier de
 sous-systeme. Garde-fous : `probe-memory-of-a-closed-topology-is-given-back`, `e2e/memory-of-closed-topologies.spec.ts`, greffon `one-byte-chunks` de
 `vite.config.ts`.
+
+### [oracle] DBMS_SESSION.SLEEP n'attend qu'a l'invite SQL*Plus
+**Mesure** : `exec dbms_session.sleep(5)` tape dans un terminal retient l'invite cinq secondes et la file de travaux tourne pendant ce
+temps. Deux chemins rendent la main tout de suite : un script (`sqlplus … <<EOF`, `@fichier` lance par `executeCommand`), et un SLEEP
+appele DANS une procedure stockee ou une fonction. **Bloque par** : ces deux chemins sont synchrones de bout en bout
+(`settle(processLineSliced(…, Infinity))` et `PlsqlInterpreter.drive`) ; les faire attendre demande de rendre l'appel d'un
+sous-programme et le flux d'un script interruptibles, un chantier a l'echelle du moteur.

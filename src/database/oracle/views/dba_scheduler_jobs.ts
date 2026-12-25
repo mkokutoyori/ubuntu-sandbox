@@ -3,6 +3,7 @@ import { queryResult } from '../../engine/executor/ResultSet';
 import { hostTimestampTzText } from '../time/OracleHostClock';
 import type { SchedulerManager } from '../scheduler/SchedulerManager';
 import type { SchedulerJob } from '../scheduler/SchedulerJob';
+import { nlsEnvironmentText } from '../nls/NlsSettings';
 import { registerView } from './registry';
 
 function isoDurationFromMs(ms: number): string {
@@ -17,6 +18,7 @@ function isoDurationFromMs(ms: number): string {
 
 export function jobScheduleType(scheduler: SchedulerManager, job: SchedulerJob): 'CALENDAR' | 'PLSQL' | 'ONCE' | 'NAMED' | 'IMMEDIATE' {
   if (job.scheduleName) return 'NAMED';
+  if (job.queueNumber !== null) return 'PLSQL';
   if ((job.repeatInterval ?? '') === '') return job.startDate === null ? 'IMMEDIATE' : 'ONCE';
   return scheduler.intervalKindOf(job);
 }
@@ -61,8 +63,8 @@ registerView({
         zoned(j.nextRunDate),
         null, j.maxRunDuration === null ? null : isoDurationFromMs(j.maxRunDuration * 1000), 'OFF',
         'TRUE', 'FALSE', 'TRUE', null, 'TRUE',
-        1, null, null, 1, null,
-        null, null, null, null, 'FALSE',
+        1, nlsEnvironmentText(j.nlsEnvironment ?? undefined), null, 1, null,
+        null, null, null, j.instanceId === 0 ? null : j.instanceId, 'FALSE',
         'FALSE', j.comments === '' ? null : j.comments, null, 'FALSE', 'FALSE',
         null, null, 'FALSE',
       ]),

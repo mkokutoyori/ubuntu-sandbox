@@ -9,9 +9,13 @@
  *   - OracleExecutor (statement execution)
  */
 
-import { isNlsParameter, type NlsSettings } from './nls/NlsSettings';
+import { isNlsParameter, NlsSettings } from './nls/NlsSettings';
 import { messageTranslatorOf } from './nls/MessageLanguage';
-import { hostOffsetSpec, hostTimestampTzText, hostWallDate, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
+import { offsetMinutesAt } from '@/network/core/time/TimeZoneRegistry';
+import { formatOracleOffset } from './time/OracleTimeZone';
+import type { JobQueueApi } from './packages/DbmsJobPackage';
+import { JobQueue } from './scheduler/JobQueue';
+import { hostOffsetSpec, hostTimestampTzText, hostZoneOf, hostWallDate, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
 
 import { IDLE_INSTANCE_ORACLE_PID, OracleInstance } from './OracleInstance';
 import { mountedRefusesChange, standbyRefusesStatement, readOnlyRefusal } from './dataguard/StandbyWriteGuard';
@@ -122,7 +126,7 @@ import { blockWithVariables } from './plsql/placeholders';
 import type { UtlFileApi } from './plsql/PlsqlValue';
 import { OracleError } from '../engine/types/DatabaseError';
 import { tokenizeDateFormat, tokenizeDateInputFormat, withFractionDigits } from './functions/dateFormatModel';
-import { DEFAULT_TIMESTAMP_FORMAT, parseDateText, parseTimestampText } from './functions/dateSupport';
+import { coerceDateValue, DEFAULT_TIMESTAMP_FORMAT, instantMsOf, parseDateText, parseTimestampText } from './functions/dateSupport';
 import { implicitCharacterText } from './functions/numberFormatModel';
 import { dateTimeKindOf, DateTimeValue, type DateTimeKind } from './plsql/DateTimeValue';
 import { CATALOGUED_EVENT_ORDER, SystemTrigger, type TriggerEvent, type TriggerTiming } from './triggers/SystemTrigger';
@@ -2230,6 +2234,16 @@ export class OracleDatabase implements SqlCommandHost {
     const output: string[] = [];
     const { host, flush } = this.buildPlsqlHost(executor, output);
     host.sliceSpent = () => executor.sliceSpent();
+    let sleeping = false;
+    host.sleepFor = seconds => {
+      if (sliceMs === Infinity) return undefined;
+      const clock = this.instance.hostClock();
+      const wakesAt = clock.nowMs() + seconds * 1000;
+      return () => {
+        sleeping = clock.nowMs() < wakesAt;
+        return !sleeping;
+      };
+    };
     const callScope = executor.openCallScope();
 
     const conclude = (outcome: PlsqlRunOutcome): ResultSet => {
@@ -2271,7 +2285,7 @@ export class OracleDatabase implements SqlCommandHost {
     const advance = (): ResultSet => {
       const step = executor.withinSlice(sliceMs, () => steps.next());
       if (step.done) return conclude(step.value);
-      return { ...emptyResult(), continuation: advance };
+      return { ...emptyResult(), continuation: advance, ...(sleeping ? { waiting: true } : {}) };
     };
     return advance();
   }
@@ -2399,6 +2413,7 @@ export class OracleDatabase implements SqlCommandHost {
         nowMs: () => this.instance.hostClock().nowMs(),
         sessionTimeZone: () => executor.oracleClock().sessionTimeZone,
       },
+      jobQueue: this.jobQueueOf(executor),
       returnResult: cursor => executor.noteImplicitResult({ isQuery: true, columns: (cursor.columnMeta ?? []) as ColumnMeta[], rows: (cursor.rows ?? []).slice(cursor.position + 1).map(row => row.map(cell => this.scalarToCell(cell))) as Row[] }),
       columnType: dottedName => this.anchoredColumnType((ctx.currentSchema ?? 'SYS').toUpperCase(), dottedName),
       beginAutonomousScope: () => executor.beginAutonomousScope(),
@@ -2406,6 +2421,33 @@ export class OracleDatabase implements SqlCommandHost {
     };
     host.dynamicSql = this.dynamicSqlOf(executor, host);
     return { host, flush: () => { if (buf.pending) { output.push(buf.pending); buf.pending = ''; } } };
+  }
+
+  private jobQueueOf(executor: OracleExecutor): JobQueueApi {
+    const clock = this.instance.hostClock();
+    const now = (): Date => this.scheduler.currentTime();
+    return {
+      now,
+      queue: () => {
+        const context = executor.getContext();
+        const user = executor.sessionUser();
+        const holds = (...privileges: string[]): boolean => user === 'SYS' || privileges.some(privilege => this.securityEngine.privileges.hasSystemPrivilege(user, privilege));
+        return new JobQueue(this.scheduler, {
+          schema: (context.currentSchema ?? 'SYS').toUpperCase(), user,
+          nlsEnvironment: ((context.session as { nls?: NlsSettings } | undefined)?.nls ?? new NlsSettings()).snapshot(),
+          mayCreateJobs: holds('CREATE JOB', 'CREATE ANY JOB'),
+          mayManageAnyJob: holds('CREATE ANY JOB'),
+          enlist: change => executor.enlistInTransaction(change),
+          commit: () => executor.commitTransaction(),
+        });
+      },
+      instantOf: value => {
+        if (value === null || value === '') return null;
+        const ms = instantMsOf(value, hostZoneOf(clock));
+        return ms === null ? null : new Date(ms);
+      },
+      timestampText: at => renderDateFormat(coerceDateValue(hostTimestampTzText(clock, at.getTime())) as Date, 'DD-MON-RR HH.MI.SS.FF6 AM TZH:TZM', 'timestamp', { zone: formatOracleOffset(offsetMinutesAt(hostZoneOf(clock), at.getTime())) }),
+    };
   }
 
   canAccessDirectory(user: string, dirName: string, access: 'READ' | 'WRITE'): boolean {
@@ -3933,7 +3975,8 @@ export class OracleDatabase implements SqlCommandHost {
     const text = argument.trim();
     if (/^NULL$/i.test(text)) return "''";
     const arithmetic = /^[\d.\s()+*/-]*\d[\s)]*[-+*/][\d.\s()+*/-]*$/.test(text);
-    if (!arithmetic && !/^(?:user|[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)?\s*\([\s\S]*\))$/i.test(text)) return argument;
+    const concatenation = /^(?:'(?:[^']|'')*'|[^'])*?\|\|/.test(text) && !/^(?:'(?:[^']|'')*'|[^'|])*$/.test(text);
+    if (!arithmetic && !concatenation && !/^(?:user|[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)?\s*\([\s\S]*\))$/i.test(text)) return argument;
     try {
       const outcome = this.executeSql(executor, `SELECT ${text} FROM dual`);
       const value = outcome.rows[0]?.[0];

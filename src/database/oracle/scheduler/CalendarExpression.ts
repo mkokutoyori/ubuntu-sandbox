@@ -125,7 +125,7 @@ class CalendarParser {
       this.requireEnd(scanner);
       return;
     }
-    if (isFrequency(word) || CLAUSES.includes(word)) throw oracleFailure(ORACLE_ERRORS.ORA_27415);
+    if (isFrequency(word) || CLAUSES.includes(word) || word === 'SYSDATE') throw oracleFailure(ORACLE_ERRORS.ORA_27415);
     scanner.position = start;
     this.listed = this.scheduleList(scanner, true);
     this.requireEnd(scanner);
@@ -279,13 +279,16 @@ class CalendarParser {
     return this.list(scanner, () => {
       const schedule = this.scheduleName(scanner);
       const refusal = (): OracleError => (leading ? restricted('ALIGN_SPAN_OFFSET') : syntaxError());
-      if (scanner.take('-')) throw refusal();
+      if (scanner.take('-')) {
+        scanner.digits();
+        throw scanner.atEnd() ? syntaxError() : refusal();
+      }
       if (!scanner.take('+')) return { ...schedule, offsetDays: 0 };
       if (scanner.keyword('SPAN:')) throw refusal();
       scanner.keyword('OFFSET:');
       const start = scanner.position;
       scanner.digits();
-      if (scanner.atEnd()) throw leading ? oracleFailure(ORACLE_ERRORS.ORA_27415) : syntaxError();
+      if (scanner.atEnd()) throw syntaxError();
       scanner.position = start;
       const days = scanner.durationDays();
       if (days === null || days > MAX_DURATION_DAYS) throw syntaxError();

@@ -9,10 +9,11 @@ export function replacePlaceholders(statement: string, value: (name: string, ind
   return statement.replace(TOKEN, (token: string, name: string | undefined) => (name === undefined ? token : value(name.toUpperCase(), index++)));
 }
 
-const VARIABLE_PREFIX = 'PLSQL_BIND_';
+const VARIABLE_PREFIX = '\uE03A';
+
+export const isPlaceholderVariable = (name: string): boolean => name.startsWith(VARIABLE_PREFIX);
 
 export function blockWithVariables(source: string): { readonly source: string; readonly variables: ReadonlyMap<string, string> } {
-  const words = new Set(source.toUpperCase().replace(TOKEN, token => (token.startsWith(':') ? ' ' : token)).match(/[A-Z][\w$#]*/g) ?? []);
-  const variables = new Map(placeholdersOf(source).map(name => [name, /^\d/.test(name) || words.has(name) ? `${VARIABLE_PREFIX}${name}` : name]));
-  return { source: replacePlaceholders(source, name => ` ${variables.get(name)}`), variables };
+  const variables = new Map(placeholdersOf(source).map(name => [name, `${VARIABLE_PREFIX}${name}`]));
+  return { source: replacePlaceholders(source, name => variables.get(name) as string), variables };
 }

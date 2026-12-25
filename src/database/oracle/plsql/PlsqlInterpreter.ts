@@ -1,4 +1,7 @@
 
+import { blockWithVariables } from './placeholders';
+import { requestedSleep } from '../packages/SleepPackages';
+import { callDbmsJob } from '../packages/DbmsJobPackage';
 import { callSchedulerCalendar } from '../packages/SchedulerCalendarPackage';
 import type {
   Block, Stmt, Expr, Declaration, TypeRef, CallArg, AssignTarget, SubprogramDecl,
@@ -141,9 +144,16 @@ export class PlsqlInterpreter {
     return after;
   }
 
+  private uninterruptible = 0;
+
   private drive(steps: Generator<void, void, void>): void {
-    let step = steps.next();
-    while (!step.done) step = steps.next();
+    this.uninterruptible += 1;
+    try {
+      let step = steps.next();
+      while (!step.done) step = steps.next();
+    } finally {
+      this.uninterruptible -= 1;
+    }
   }
 
   private execBlock(block: Block, parent: Scope): void {
@@ -176,7 +186,7 @@ export class PlsqlInterpreter {
       const unboundUser = ex.errorCode === 6510 || (ex.message === UNHANDLED_USER_EXCEPTION && ex.exceptionName !== 'USER_DEFINED');
       this.sqlcode = unboundUser ? USER_DEFINED_SQLCODE : this.computeSqlcode(ex);
       const trace = ex.unwound(line => this.backtraceAt(line));
-      this.sqlerrm = unboundUser ? USER_DEFINED_SQLERRM : [ex.message, ...(ex.fromSql ? ex.cause.filter(entry => !isBacktraceLine(entry)) : [])].join('\n');
+      this.sqlerrm = unboundUser ? USER_DEFINED_SQLERRM : [...ex.message.split('\n'), ...(ex.fromSql ? ex.cause : [])].filter(entry => !isBacktraceLine(entry)).join('\n');
       const prevHandled = this.handled;
       this.handled = { failure: ex, trace };
       try {
@@ -400,6 +410,11 @@ export class PlsqlInterpreter {
     }
   }
 
+  private *sleepSteps(seconds: number): Generator<void, void, void> {
+    const awake = this.uninterruptible > 0 ? undefined : this.host.sleepFor?.(seconds);
+    while (awake !== undefined && !awake()) yield;
+  }
+
   private *execStmtSteps(s: Stmt, scope: Scope): Generator<void, void, void> {
     switch (s.kind) {
       case 'null': case 'labelMark': return;
@@ -454,7 +469,11 @@ export class PlsqlInterpreter {
       case 'sql': this.execDml(s.sql, scope, true); return;
       case 'executeImmediate': this.execExecuteImmediate(s, scope); return;
       case 'call':
-        try { this.execCall(s.name, s.args, s.rawArgs, scope); } catch (failure) {
+        try {
+          const seconds = requestedSleep(s.name.toUpperCase(), s.args, this.packageCallSite(scope));
+          if (seconds === null) this.execCall(s.name, s.args, s.rawArgs, scope);
+          else yield* this.sleepSteps(seconds);
+        } catch (failure) {
           if (failure instanceof PlsqlException && failure.errorCode === 6550 && failure.offset === undefined) failure.offset = s.offset;
           throw failure;
         }
@@ -856,24 +875,19 @@ export class PlsqlInterpreter {
   }
 
   private execDynamicBlock(source: string, using: { mode: string; expr: Expr }[], scope: Scope): void {
-    const names: string[] = [];
-    const text = source.replace(/('(?:[^']|'')*')|:(\w+)/g, (whole, literal: string | undefined, name: string | undefined) => {
-      if (literal !== undefined || name === undefined) return whole;
-      const key = name.toUpperCase();
-      if (!names.includes(key)) names.push(key);
-      return `PLSQL_BIND_${key}`;
-    });
+    const { source: text, variables } = blockWithVariables(source);
+    const names = [...variables.values()];
     const inner = new Scope(null);
     names.forEach((name, i) => {
       const supplied = using[i];
-      inner.declareVar(`PLSQL_BIND_${name}`, { type: { name: 'ANY', args: [] }, value: supplied === undefined ? null : this.evalExpr(supplied.expr, scope), constant: false });
+      inner.declareVar(name, { type: { name: 'ANY', args: [] }, value: supplied === undefined ? null : this.evalExpr(supplied.expr, scope), constant: false });
     });
     this.execBlock(parsePlsql(text), inner);
     names.forEach((name, i) => {
       const supplied = using[i];
       if (supplied === undefined || supplied.mode === 'IN') return;
       const target = this.exprToTarget(supplied.expr);
-      if (target !== null) this.execAssign(target, inner.findSlot(`PLSQL_BIND_${name}`)?.value ?? null, scope);
+      if (target !== null) this.execAssign(target, inner.findSlot(name)?.value ?? null, scope);
     });
   }
 
@@ -991,7 +1005,8 @@ export class PlsqlInterpreter {
     }
 
     if (this.callUtlFile(up, args, scope).handled || this.callUtlNetwork(up, args, scope).handled
-      || callSchedulerCalendar(this.host.schedulerCalendar, up, args, this.packageCallSite(scope)).handled || this.callDbmsSql(up, args, scope).handled) return;
+      || callSchedulerCalendar(this.host.schedulerCalendar, up, args, this.packageCallSite(scope)).handled || callDbmsJob(this.host.jobQueue, up, args, this.packageCallSite(scope)).handled
+      || this.callDbmsSql(up, args, scope).handled) return;
 
     if (up.startsWith('DBMS_LOB.') && this.execLobProc(up.slice('DBMS_LOB.'.length), args, scope)) return;
 
@@ -1380,7 +1395,7 @@ export class PlsqlInterpreter {
     if (this.handled === null) return `${this.inSessionLanguage(this.sqlerrm)}\n`;
     const { failure, trace } = this.handled;
     const entries = failure.cause.length > 0 ? trace : failure.origin;
-    return `${this.inSessionLanguage([failure.cause.length > 0 ? failure.message : this.sqlerrm, ...entries].join('\n'))}\n`;
+    return `${this.inSessionLanguage([this.sqlerrm === USER_DEFINED_SQLERRM && failure.cause.length === 0 ? this.sqlerrm : failure.message, ...entries].join('\n'))}\n`;
   }
 
   private errorBacktrace(): string | null {
@@ -1455,6 +1470,8 @@ export class PlsqlInterpreter {
       if (prefix.toUpperCase().endsWith('DBMS_UTILITY') && name.toUpperCase() === 'FORMAT_ERROR_BACKTRACE') return this.errorBacktrace();
       const dynamicSql = this.callDbmsSql(`${prefix}.${name}`.toUpperCase(), [], scope);
       if (dynamicSql.handled) return dynamicSql.value;
+      const jobQueue = callDbmsJob(this.host.jobQueue, `${prefix}.${name}`.toUpperCase(), [], this.packageCallSite(scope));
+      if (jobQueue.handled) return jobQueue.value;
       const builtin = this.readBuiltinPackageMember(`${prefix}.${name}`);
       if (builtin.found) return builtin.value;
     }
@@ -1526,6 +1543,8 @@ export class PlsqlInterpreter {
     if (utlFile.handled) return utlFile.value;
     const answered = this.callUtlNetwork(up, args, scope);
     if (answered.handled) return answered.value;
+    const jobQueue = callDbmsJob(this.host.jobQueue, up, args, this.packageCallSite(scope));
+    if (jobQueue.handled) return jobQueue.value;
     const dynamicSql = this.callDbmsSql(up, args, scope);
     if (dynamicSql.handled) return dynamicSql.value;
 

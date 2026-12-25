@@ -2095,6 +2095,10 @@ export class OracleCatalog extends BaseCatalog {
     return tables.every((table, index) => cache.tables[index] === table && cache.shapes[index] === this.tableShape(table as Parameters<OracleCatalog['tableShape']>[0]) && cache.names[index] === this.tableKey(table));
   }
 
+  jobObjectId(owner: string, name: string): number | null {
+    return this.enumerateObjects().find(object => object.type === 'JOB' && object.owner === owner && object.name === name)?.objectId ?? null;
+  }
+
   objectIdOf(owner: string, name: string): number | null {
     const tables = this.storage.getAllTables();
     const views = this.mergedCatalogViews().size;
@@ -2379,6 +2383,14 @@ export class OracleCatalog extends BaseCatalog {
         namespace: u.type === 'PACKAGE BODY' || u.type === 'TYPE BODY' ? 2 : 1, oracleMaintained: SYS_SCHEMAS.has(u.schema) ? 'Y' : 'N', editionable: !declaredNoneditionable(u.sourceLines[0] ?? ''),
       });
     }
+
+    for (const { owner, name, type } of this.instance.scheduler?.namedObjects() ?? []) {
+      const { created, lastDdl } = this.objectTimesOf(type, owner, name);
+      out.push({
+        owner, name, subobject: null, objectId: allocId(nextId++), dataObjectId: null, type, created, lastDdl,
+        timestamp: ts(created), status: 'VALID', temporary: 'N', generated: 'N', secondary: 'N', namespace: 1, oracleMaintained: 'N',
+      });
+    }
     return out;
   }
 
@@ -2574,6 +2586,9 @@ export class OracleCatalog extends BaseCatalog {
         result.columns = result.columns.filter((_, index) => index !== ownerIdx);
         result.rows = result.rows.map(row => row.filter((_, index) => index !== ownerIdx));
       }
+    } else if (viewName === 'USER_JOBS') {
+      const holder = result.columns.findIndex(c => c.name === 'PRIV_USER');
+      result.rows = result.rows.filter(row => row[holder] === upper);
     } else {
       const principalColumn = OracleCatalog.USER_VIEW_PRINCIPAL_COLUMN[viewName];
       const principalIdx = principalColumn === undefined ? -1 : result.columns.findIndex(c => c.name === principalColumn);

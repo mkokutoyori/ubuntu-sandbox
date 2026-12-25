@@ -489,12 +489,6 @@ export class ScalarFunctionEvaluator {
         return null;
       }
 
-      // DBMS_LOCK.SLEEP (as function call — returns immediately in simulator)
-      case 'SLEEP': {
-        if (expr.schema?.toUpperCase() === 'DBMS_LOCK') return null;
-        return null;
-      }
-
       case 'GET_PREFS': {
         const preference = expr.schema?.toUpperCase() === 'DBMS_STATS' ? this.registry.resolve('GET_PREFS', 'DBMS_STATS') : undefined;
         if (preference === undefined) return null;

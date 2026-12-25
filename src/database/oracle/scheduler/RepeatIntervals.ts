@@ -19,6 +19,8 @@ const isFrequencyFirst = (text: string): boolean => /^\s*FREQ\s*=/i.test(text);
 const isClauseFirst = (text: string): boolean => /^\s*[\w$#]+\s*=/.test(text);
 const codeOf = (error: unknown): string => (error instanceof OracleError ? error.code : '');
 
+const RAISED_WHEN_EVALUATED = /^ORA-(?:01722|01476|018\d\d)\b/;
+
 export class RepeatIntervals {
   constructor(private readonly services: RepeatIntervalServices) {}
 
@@ -88,7 +90,7 @@ export class RepeatIntervals {
       return typeof value === 'number' ? oracleError(ORACLE_ERRORS.ORA_00932, 'TIMESTAMP WITH TIME ZONE', 'NUMBER') : null;
     } catch (error) {
       if (!(error instanceof OracleError)) throw error;
-      return error.message;
+      return RAISED_WHEN_EVALUATED.test(error.message) ? null : error.message;
     }
   }
 }
