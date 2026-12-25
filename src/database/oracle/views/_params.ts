@@ -94,6 +94,11 @@ export function effectiveParameterValues(instance: OracleInstance, sessionValues
   return values;
 }
 
+export function effectiveParameterValue(instance: OracleInstance, session: unknown, name: string): string {
+  const sessionValues = (session as { nls?: { typedOverrides(): Map<string, string> } } | undefined)?.nls?.typedOverrides();
+  return sessionValues?.get(name) ?? instance.getParameter(name) ?? parameterDefinition(name)?.value ?? '';
+}
+
 export function buildVParameter(instance: OracleInstance, sessionValues: ReadonlyMap<string, string> = new Map(), systemScope = false): ResultSet {
   const values = effectiveParameterValues(instance, sessionValues);
   return queryResult(

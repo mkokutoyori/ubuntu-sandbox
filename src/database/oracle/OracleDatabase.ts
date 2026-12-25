@@ -86,7 +86,8 @@ import type { ColumnDataType } from '../engine/catalog/DataType';
 import { missingRelation, oracleFailure } from './OracleFailure';
 import { isUnterminatedString, type Token } from '../engine/lexer/Token';
 import { dependencyRows } from './views/dba_dependencies';
-import { isSessionModifiable } from './views/_params';
+import { effectiveParameterValue, isSessionModifiable } from './views/_params';
+import { DDL_LOGGING_PARAMETER, loggedDdlText } from './alert/DdlLog';
 import { isStaticParameter } from './staticParameters';
 import { valuesRefusingOthers } from './parameterValidValues';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, missingFileOsLines, osAdditionalInformation, osErrorLines, sessionTraceFileName } from './OracleConfig';
@@ -1619,12 +1620,20 @@ export class OracleDatabase implements SqlCommandHost {
       },
       () => this.parseAndRun(executor, sql, sliceMs, cursorText),
       (result) => {
+        this.logDdl(executor, cursorText ?? sql, result);
         const refused = topLevel && !result.isQuery && result.message ? this.fireServerError(executor, result.message) : null;
         endCall();
         const answered = refused === null ? result : { ...result, message: `${refused}\n${result.message}` };
         return topLevel ? withWrittenNames(answered) : answered;
       },
     );
+  }
+
+  private logDdl(executor: OracleExecutor, sql: string, result: ResultSet): void {
+    if (result.isQuery || /^ORA-\d/.test(result.message ?? '')) return;
+    const text = loggedDdlText(sql);
+    if (text === null || effectiveParameterValue(this.instance, executor.getContext().session, DDL_LOGGING_PARAMETER).toUpperCase() !== 'TRUE') return;
+    this.atHostTime(() => { this.instance.logDdl(executor.boundSid, text); });
   }
 
   private parseAndRun(executor: OracleExecutor, received: string, sliceMs: number, cursorText?: string): ResultSet {

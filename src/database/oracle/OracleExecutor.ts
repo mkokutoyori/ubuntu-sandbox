@@ -1304,6 +1304,7 @@ export class OracleExecutor extends BaseExecutor {
     try {
       const result = run();
       this.instance.logStatementCompletion(text);
+      this.instance.noteDiagnosticMessageOf(this.boundSid);
       return result;
     } catch (failure) {
       if (failure instanceof Error && failure.message.startsWith('ORA-')) this.instance.logStatementFailure(text, failure.message);
@@ -1323,6 +1324,7 @@ export class OracleExecutor extends BaseExecutor {
       this.emitDml(statement, result.affectedRows ?? 0);
       return;
     }
+    if (t === 'AlterSystemStatement') this.instance.noteDiagnosticMessageOf(this.boundSid);
     const ddlKind = this.getActionName(statement);
     if (ddlKind && t !== 'GrantStatement' && t !== 'RevokeStatement'
         && t !== 'AlterSystemStatement' && t !== 'AlterDatabaseStatement') {

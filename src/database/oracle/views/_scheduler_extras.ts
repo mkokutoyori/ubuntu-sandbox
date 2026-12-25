@@ -6,12 +6,11 @@
  */
 
 import { queryResult } from '../../engine/executor/ResultSet';
-import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
+import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
 
 const str = (name: string, len: number) => ({ name, dataType: oracleVarchar2(len) });
 const num = (name: string) => ({ name, dataType: oracleNumber(20) });
-const dt  = (name: string) => ({ name, dataType: oracleDate() });
 
 registerView({
   name: 'DBA_SCHEDULER_CHAINS',

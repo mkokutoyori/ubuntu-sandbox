@@ -10,6 +10,7 @@ import { ORACLE_CREATED_FILE_MODE } from './storage/OracleFileModes';
 import type { UtlFileStatus } from './UtlFileEngine';
 import { fileTextByteLength } from '@/crypto/encoding';
 import { AlertLog } from './alert/AlertLog';
+import { DdlLog } from './alert/DdlLog';
 import { GlobalContextStore, type ContextValue } from './security/ApplicationContexts';
 import { flattenRowStrings } from '../engine/storage/flattenRowStrings';
 import { KNOWN_PARAMETER_NAMES } from './knownParameterNames';
@@ -309,6 +310,7 @@ export class OracleInstance {
   private _currentRedoGroup: number = 1;
   private _redoSequence: number = 1;
   private readonly _alertLog = new AlertLog(() => this._hostClock);
+  private readonly ddlLog = new DdlLog(() => this._hostClock);
   private _parameters: Map<string, string> = new Map();
   private _archiveLogMode: boolean;
   private _osProcesses: OsProcessPort = new DetachedProcessPort();
@@ -2597,6 +2599,7 @@ export class OracleInstance {
     const proc = this._serverProcesses.get(sessionSid);
     if (!proc) return;
     this._serverProcesses.delete(sessionSid);
+    this.ddlLog.forget(sessionSid);
     this._sysGuidSequences.delete(proc.pid);
     this.osAuditTrail.close(proc.pid);
     this._osProcesses.reap(proc.pid);
@@ -3221,6 +3224,15 @@ export class OracleInstance {
     this.atHostTime(() => {
       this.logAlert(message);
     });
+  }
+
+  logDdl(sessionSid: number, text: string): void {
+    const entry = this.ddlLog.entry(sessionSid, this._serverProcesses.get(sessionSid)?.pid ?? null, text);
+    this.getBus().publish({ topic: 'oracle.instance.ddl-logged', payload: { ...this.ref(), entry } });
+  }
+
+  noteDiagnosticMessageOf(sessionSid: number): void {
+    this.ddlLog.noteMessage(sessionSid);
   }
 
   getAlertLog(): string[] {

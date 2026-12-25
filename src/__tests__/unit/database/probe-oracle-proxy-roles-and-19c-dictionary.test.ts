@@ -5,7 +5,7 @@
  * grant withheld, WITH ROLE took one name and refused a list or ALL EXCEPT, a dropped user stayed in PROXY_USERS, and
  * AUDIT_UNIFIED_POLICIES, PROXY_USERS and 32 views had columns or names that 19.3 does not have.
  *
- * 28 of the 32 cases fall without the change. The 4 that pass either way are the grant without a clause, WITH ROLE and one role,
+ * 28 of the first 32 cases fall without the change (the 3 cases on grants of older exports, added later, describe a function of that change). The 4 that pass either way are the grant without a clause, WITH ROLE and one role,
  * the client who logs on directly (witnesses that the proxy lab is sound) and the two views that 19.3 does have.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -14,6 +14,7 @@ import { resetCounters } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
+import { proxyGrantOf } from '@/database/oracle/security/ProxyAuthorization';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 
 beforeEach(() => {
@@ -109,6 +110,13 @@ describe('ALTER USER ... GRANT CONNECT THROUGH', () => {
     expect(run("SELECT client||'|'||role FROM user_proxies;").trim()).toBe('CLIENT|R_LIRE');
     run('CONNECT client/Aa_123456');
     expect(run("SELECT client||'|'||role FROM user_proxies;").trim()).not.toMatch(/R_LIRE/);
+  });
+
+  it.each([
+    [{ role: null, noRoles: false }, 'ALL', []], [{ role: 'R_LIRE', noRoles: false }, 'ONLY', ['R_LIRE']], [{ role: null, noRoles: true }, 'NONE', []],
+  ])('a grant saved by an older export %j is read as %s', (old, roleMode, granted) => {
+    const base = { client: 'CLIENT', proxy: 'FRONT', authenticationRequired: false };
+    expect(proxyGrantOf({ ...base, ...old })).toEqual({ ...base, roleMode, roles: granted });
   });
 
   it('dropping the client forgets its proxies', () => {
