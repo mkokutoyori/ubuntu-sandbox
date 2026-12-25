@@ -2479,11 +2479,11 @@ export abstract class EndHost extends Equipment {
   /** Resolve a route consulting `ip rule` policy: first matching rule's table wins. */
   resolveRouteFromTable(
     targetIP: IPAddress, fromIP: IPAddress | null,
-  ): { iface: string; nextHopIP: IPAddress; table: number } | null {
+  ): { iface: string; nextHopIP: IPAddress; table: number; source?: IPAddress } | null {
     const found = this.routeByRules(targetIP, fromIP);
     if (found === null) return null;
     const nextHopIP = this.redirectedNextHop(targetIP, found.route) ?? found.route.nextHop ?? targetIP;
-    return { iface: found.route.iface, nextHopIP, table: found.table };
+    return { iface: found.route.iface, nextHopIP, table: found.table, source: found.route.preferredSource };
   }
 
   protected egressMark = 0;
@@ -4560,7 +4560,7 @@ export abstract class EndHost extends Equipment {
   ): boolean {
     const resolved = this.resolveRoute(destination, route.iface);
     if (!resolved) return false;
-    const source = route.source ?? resolved.port.getIPAddress();
+    const source = route.source ?? resolved.source;
     if (!source) return false;
     return this.dispatchOrigination(this.originate(build(source), resolved));
   }

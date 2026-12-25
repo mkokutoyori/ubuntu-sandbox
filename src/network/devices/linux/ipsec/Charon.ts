@@ -220,6 +220,10 @@ function parseDuration(text: string | undefined, fallback: number): number {
   return Number.parseInt(match[1], 10) * scale;
 }
 
+function addressRefusal(reason: string): CharonLine[] {
+  return /^IPv4 (address )?pool/.test(reason) ? [dbg1('IKE', 'received INTERNAL_ADDRESS_FAILURE notify, no CHILD_SA built')] : [];
+}
+
 function randomBelow(bound: number): number {
   return bound <= 0 ? 0 : Math.floor(Math.random() * bound);
 }
@@ -734,7 +738,8 @@ export class Charon {
       }
     }
     if (!engine.hasIkeSA(peer.toString()) && authLines.length > 0) {
-      lines.push(dbg1('CFG', `selected proposal: ${formatStrongswanProposal(resolved.ike[0])}`), ...ownAuth(), ...authLines);
+      lines.push(dbg1('CFG', `selected proposal: ${formatStrongswanProposal(resolved.ike[0])}`), ...ownAuth(), ...authLines,
+        ...addressRefusal(engine.ikeFailureReason(peer.toString()) ?? ''));
       return fail();
     }
     if (!engine.hasIkeSA(peer.toString())) {

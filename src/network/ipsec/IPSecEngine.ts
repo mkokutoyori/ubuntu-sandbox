@@ -726,6 +726,7 @@ const ANNOUNCED_REMOVALS: ReadonlySet<SaRemovalReason> = new Set(['manual', 'lif
 
 type IkeNegotiationScope = 'full' | 'ike' | 'child';
 
+const ANY_PEER = '0.0.0.0';
 const PUBLIC_KEY_AUTHENTICATION = /^(?:rsa|ecdsa)-sig/;
 
 interface InitiatorNegotiation {
@@ -2206,8 +2207,10 @@ export class IPSecEngine implements IProtocolEngine {
     const known = this.peerBySpi.get(initiatorSpi);
     if (known !== undefined && peerAddress(known) === address) return known;
     if (this.pendingIke.has(address) || !isIkeExchange(payload) || payload.number !== 1) return address;
-    const occupied = this.ikeContexts.get(address)?.natT === true && this.openingPorts.get(address) !== sourcePort;
-    const peer = occupied ? `${address}:${sourcePort}` : address;
+    const occupied = this.ikeContexts.get(address)?.natT === true
+      && (this.openingPorts.get(address) !== sourcePort || this.negotiatedEntries.get(address)?.peers.includes(ANY_PEER) === true);
+    const byPort = `${address}:${sourcePort}`;
+    const peer = !occupied ? address : this.ikeContexts.has(byPort) ? `${address}:${initiatorSpi}` : byPort;
     this.peerBySpi.set(initiatorSpi, peer);
     this.openingPorts.set(peer, sourcePort);
     return peer;
