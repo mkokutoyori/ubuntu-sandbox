@@ -7034,9 +7034,9 @@ Measured on 19c 19.9 (b172): `delete from dba_users` is ORA-01752, `update dba_u
 
 Measured on 19c 19.9 (b177/b178): with `/*+ APPEND */`, the unique-constraint errors are raised instead of being logged. The simulator has no direct-path insert, so the hint changes nothing there.
 
-## [oracle-fetch-batches] A query is evaluated whole, not one fetch at a time
+## [oracle-function-calls-per-fetch] How often SQL calls a stored function
 
-Measured on 19.3 (`fixtures/oracle-19-3-output-of-triggers-and-functions` and scripts of the same session): the first row comes with the execute call, the next ones by ARRAYSIZE. An error on the second row or later is reported as `ERROR:` + the message without echo nor caret, after the rows already received (`no rows selected` when none was), where the simulator echoes the statement and loses the rows; a DETERMINISTIC function forgets its answers at each fetch; `CREATE INDEX` on a function calls it once per row, the simulator never does; and a predicate without column (`WHERE f(5) = 5`) is evaluated once, not once per row.
+Measured on 19.3 (scripts of `fixtures/oracle-19-3-output-of-triggers-and-functions`): a DETERMINISTIC function called on a column forgets its answers at each fetch (first row alone, then by ARRAYSIZE), so `select f(a)` over `1,0,1,0,1` calls it for 1, 0, 1 where the simulator calls it for 1, 0; `CREATE INDEX` on a function calls it once per row, the simulator never does; and a predicate without column (`WHERE f(5) = 5`) is evaluated once, not once per row. A query is evaluated whole here (`selectFromTableSteps`); the first point needs the client's ARRAYSIZE on the server side.
 
 ## [oracle-xml-sql-functions] XMLELEMENT, XMLATTRIBUTES, XMLFOREST and XMLAGG ORDER BY are missing
 

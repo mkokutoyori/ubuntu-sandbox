@@ -1,3 +1,4 @@
+import { rowsBeforeFailure } from '../../engine/executor/FetchedBeforeFailure';
 import { printedLinesOfFailure } from '../plsql/DbmsOutputBuffer';
 import type { OracleDatabase, SessionEnding } from '../OracleDatabase';
 import type { OracleExecutor } from '../OracleExecutor';
@@ -310,12 +311,14 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
     const currentSchema = session.executor.getContext().currentSchema;
     const located = locateStatementError(sql, sql.replace(/;\s*$/, ''), error, relationCatalogOf(database, session.executor, currentSchema));
     const printed = printedLinesOfFailure(error);
+    const fetched = rowsBeforeFailure(error);
     return encodeResponse({
       status: OracleNetCallStatus.Error,
       error: located.message,
       ...(located.offset !== null ? { position: located.offset } : {}),
       ...(located.parse ? { parse: true } : {}),
       ...(printed.length === 0 ? {} : { printedBefore: printed }),
+      ...(fetched === undefined ? {} : { fetchedBefore: oracleNetResultOf(fetched.result, currentSchema, session.executor.messageLanguage()) }),
     });
   }
 

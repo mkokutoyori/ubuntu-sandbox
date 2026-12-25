@@ -157,7 +157,7 @@ export type OracleNetRequest =
 
 export type OracleNetResponse =
   | { readonly status: OracleNetCallStatus.Ok; readonly result: OracleNetResult | null }
-  | { readonly status: OracleNetCallStatus.Error; readonly error: string; readonly position?: number; readonly parse?: boolean; readonly printedBefore?: readonly string[] };
+  | { readonly status: OracleNetCallStatus.Error; readonly error: string; readonly position?: number; readonly parse?: boolean; readonly printedBefore?: readonly string[]; readonly fetchedBefore?: OracleNetResult };
 
 export function encodeRequest(request: OracleNetRequest): Uint8Array {
   const body = CORPS.encode.encode(encodeWireValue(request.body));
@@ -218,7 +218,7 @@ export function decodeRequest(payload: Uint8Array): OracleNetRequest | null {
 export function encodeResponse(response: OracleNetResponse): Uint8Array {
   const payload = response.status === OracleNetCallStatus.Ok
     ? encodeWireValue(response.result)
-    : JSON.stringify({ error: response.error, position: response.position, parse: response.parse, printedBefore: response.printedBefore });
+    : JSON.stringify({ error: response.error, position: response.position, parse: response.parse, printedBefore: response.printedBefore, fetchedBefore: response.fetchedBefore });
   const body = CORPS.encode.encode(payload);
   const out = new Uint8Array(1 + body.length);
   out[0] = response.status;
@@ -252,13 +252,14 @@ export function decodeResponse(payload: Uint8Array): OracleNetResponse | null {
     return { status, result: parsed as OracleNetResult | null };
   }
   if (status === OracleNetCallStatus.Error) {
-    const failure = parsed as { error?: string; position?: unknown; parse?: unknown; printedBefore?: unknown } | null;
+    const failure = parsed as { error?: string; position?: unknown; parse?: unknown; printedBefore?: unknown; fetchedBefore?: OracleNetResult } | null;
     return {
       status,
       error: failure?.error ?? 'ORA-03113: end-of-file on communication channel',
       ...(typeof failure?.position === 'number' ? { position: failure.position } : {}),
       ...(failure?.parse === true ? { parse: true } : {}),
       ...(Array.isArray(failure?.printedBefore) ? { printedBefore: failure.printedBefore.map(String) } : {}),
+      ...(failure?.fetchedBefore === undefined ? {} : { fetchedBefore: failure.fetchedBefore }),
     };
   }
   return null;

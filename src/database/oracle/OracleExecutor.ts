@@ -131,6 +131,7 @@ import { collationFor, type Collation } from './nls/Collation';
 import { rowAddresses } from './storage/RowLocator';
 import { highWaterBlocksOf, usedBlocksOf } from './storage/SegmentCatalog';
 import { EXTENT_BLOCKS, SpaceQuota, type QuotaRefusal, type TableGrowth } from './storage/SpaceQuota';
+import { noteRowsBeforeFailure, rowsBeforeFailure } from '../engine/executor/FetchedBeforeFailure';
 import { DbmsOutputBuffer } from './plsql/DbmsOutputBuffer';
 import { composeExtendedRowid, decodeRowid, rowidFormat } from './executor/RowId';
 import { DirectPathLoad, type DirectPathReply, type DirectPathRequest } from './sqlloader/DirectPathLoad';
@@ -309,6 +310,17 @@ function buildJoinIndex(
 
 const CONNECT_BY_LOOP_DEPTH = 10000;
 const CONNECT_BY_MAX_ROWS = 2_000_000;
+function rownumBound(condition: Expression): number {
+  if (condition.type === 'ParenExpr') return rownumBound(condition.expr);
+  if (condition.type !== 'BinaryExpr') return Infinity;
+  if (condition.operator.toUpperCase() === 'AND') return Math.min(rownumBound(condition.left), rownumBound(condition.right));
+  const { left, right, operator } = condition;
+  if (left.type !== 'Identifier' || left.table !== undefined || left.name.toUpperCase() !== 'ROWNUM' || right.type !== 'Literal' || typeof right.value !== 'number') return Infinity;
+  if (operator === '<') return Math.ceil(right.value) - 1;
+  if (operator === '<=') return Math.floor(right.value);
+  return operator === '=' && right.value === 1 ? 1 : Infinity;
+}
+
 const MERGE_STATEMENT_SAVEPOINT = '__MERGE_STATEMENT__';
 
 function containsPrior(node: unknown): boolean {
@@ -2856,6 +2868,10 @@ export class OracleExecutor extends BaseExecutor {
     this.projecting = false;
     try {
       return this.withBinaryFloatPrecision(yield* this.selectBlockSteps(stmt));
+    } catch (failure) {
+      const fetched = rowsBeforeFailure(failure);
+      if (fetched !== undefined) noteRowsBeforeFailure(failure, fetched.query === stmt.columns ? { ...fetched, result: this.withBinaryFloatPrecision(fetched.result) } : undefined);
+      throw failure;
     } finally {
       this._currentRowNum = outerRowNum;
       this.projecting = outerProjecting;
@@ -3334,6 +3350,39 @@ export class OracleExecutor extends BaseExecutor {
     return queryResult(columns, stmt.fetch ? this.applyFetchClause([row], stmt.fetch) : [row]);
   }
 
+  private toleratesBrokenSource = false;
+  private brokenSource: unknown;
+
+  private sourceUntilFailure<T>(tolerates: boolean, resolve: () => T): { fromResult: T; brokenSource: unknown } {
+    const outer = { tolerates: this.toleratesBrokenSource, broken: this.brokenSource };
+    this.toleratesBrokenSource = tolerates;
+    this.brokenSource = undefined;
+    try {
+      return { fromResult: resolve(), brokenSource: this.brokenSource };
+    } finally {
+      this.toleratesBrokenSource = outer.tolerates;
+      this.brokenSource = outer.broken;
+    }
+  }
+
+  private inlineViewRows(query: SelectStatement): ResultSet {
+    const tolerates = this.toleratesBrokenSource;
+    try {
+      return this.selectAsRowSource(query);
+    } catch (failure) {
+      const fetched = rowsBeforeFailure(failure);
+      if (!tolerates || fetched === undefined) throw failure;
+      this.brokenSource = failure;
+      return fetched.result;
+    }
+  }
+
+  private deliversWhileReading(stmt: SelectStatement, columns: readonly StorageColMeta[]): boolean {
+    return stmt.distinct !== true && !stmt.orderBy?.length && !stmt.groupBy && !stmt.having && !stmt.forUpdate
+      && !this.selectHasAggregates(stmt.columns) && !this.selectHasWindow(stmt.columns)
+      && !columns.some(column => (column as RedactableColumn)._policed !== undefined || (column as RedactableColumn)._redaction !== undefined || (column as RedactableColumn)._computedFromPoliced !== undefined);
+  }
+
   private *selectFromTableSteps(source: SelectStatement, defersRedaction: boolean): Generator<void, ResultSet, void> {
     const stmt = this.withOuterJoins(source);
     if (!stmt.from || stmt.from.length === 0) {
@@ -3343,7 +3392,8 @@ export class OracleExecutor extends BaseExecutor {
     this.prepareSelectColumnScope(stmt);
 
     // ── Step 1: Build combined row set (FROM + JOINs) ──────────────
-    const fromResult = this.resolveFromClause(stmt);
+    const readsInlineView = this.deliversWhileReading(stmt, []) && !stmt.connectBy && stmt.from.length === 1 && !stmt.joins?.length && stmt.from[0].type === 'SubqueryTableRef' && stmt.from[0].pivot === undefined;
+    const { fromResult, brokenSource } = this.sourceUntilFailure(readsInlineView, () => this.resolveFromClause(stmt));
     let rows = fromResult.rows;
     const columns = fromResult.columns;
     this.rejectNonNumericOperands(stmt, [stmt.columns.map(item => item.expr), stmt.where, stmt.groupBy, stmt.having, stmt.orderBy], columns);
@@ -3366,14 +3416,27 @@ export class OracleExecutor extends BaseExecutor {
     }
 
     // ── Step 2: WHERE filter ───────────────────────────────────────
+    const delivers = this.deliversWhileReading(stmt, columns);
+    let interrupted: unknown;
+    let satisfied = false;
     if (stmt.where && !stmt.connectBy) {
       const filtered: StorageRow[] = [];
+      const wanted = delivers ? rownumBound(stmt.where) : Infinity;
+      satisfied = wanted <= 0;
       for (let scanned = 0; scanned < rows.length; scanned++) {
         if ((scanned & 255) === 255 && this.sliceSpent()) yield;
         const row = rows[scanned];
         this._currentRowNum = filtered.length + 1;
-        if (this.evaluateCondition(stmt.where!, row, columns)) {
-          filtered.push(row);
+        try {
+          if (this.evaluateCondition(stmt.where!, row, columns)) filtered.push(row);
+          if (filtered.length >= wanted) {
+            satisfied = true;
+            break;
+          }
+        } catch (failure) {
+          if (!delivers || filtered.length === 0) throw failure;
+          interrupted = failure;
+          break;
         }
       }
       rows = filtered;
@@ -3445,21 +3508,37 @@ export class OracleExecutor extends BaseExecutor {
       this.whileProjecting(() => this.evaluateWindowFunctions(nestedValues, rows, columns, nestedWindows.map(call => ({ expr: call }) as SelectItem), nestedWindows.map((_, index) => index)));
     }
 
+    if (interrupted === undefined && !satisfied) interrupted = brokenSource;
+    const lastWanted = delivers && stmt.fetch?.count !== undefined && !stmt.fetch.percent ? this.fetchBounds(stmt.fetch, 0).end : Infinity;
+    if (rows.length >= lastWanted) {
+      rows = rows.slice(0, lastWanted);
+      interrupted = undefined;
+    }
+
     let resultRows: Row[] = [];
     for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
       if ((rowIndex & 255) === 255 && this.sliceSpent()) yield;
       const row = rows[rowIndex];
       this._currentRowNum = rowIndex + 1;
-      resultRows.push(this.whileProjecting(() => selectCols.map(col => {
-        if (col.colIndex >= 0) return defers ? row[col.colIndex] : this.presented(row[col.colIndex], columns[col.colIndex]);
-        if (col.expr) {
-          // Skip window function evaluation here — handled below
-          if (col.expr.type === 'FunctionCall' && (col.expr as FunctionCallExpr).over) return null;
-          if (nestedWindows.length > 0) return this.projectExpression(this.withWindowValues(col.expr, nestedWindows, nestedValues[rowIndex]), row, columns);
-          return this.projectExpression(col.expr, row, columns);
-        }
-        return null;
-      })));
+      try {
+        resultRows.push(this.whileProjecting(() => selectCols.map(col => {
+          if (col.colIndex >= 0) return defers ? row[col.colIndex] : this.presented(row[col.colIndex], columns[col.colIndex]);
+          if (col.expr) {
+            // Skip window function evaluation here — handled below
+            if (col.expr.type === 'FunctionCall' && (col.expr as FunctionCallExpr).over) return null;
+            if (nestedWindows.length > 0) return this.projectExpression(this.withWindowValues(col.expr, nestedWindows, nestedValues[rowIndex]), row, columns);
+            return this.projectExpression(col.expr, row, columns);
+          }
+          return null;
+        })));
+      } catch (failure) {
+        interrupted = failure;
+        break;
+      }
+    }
+    if (interrupted !== undefined) {
+      noteRowsBeforeFailure(interrupted, delivers ? { query: stmt.columns, result: queryResult(resultColumns, resultRows) } : undefined);
+      throw interrupted;
     }
 
     // ── Step 4b: Evaluate window functions ────────────────────────
@@ -3525,13 +3604,17 @@ export class OracleExecutor extends BaseExecutor {
 
   // ── FROM + JOIN resolution ─────────────────────────────────────
 
-  private applyFetchClause<T>(rows: T[], fetch: NonNullable<SelectStatement['fetch']>, tied?: (last: T, candidate: T) => boolean): T[] {
+  private fetchBounds(fetch: NonNullable<SelectStatement['fetch']>, available: number): { offset: number; end: number } {
     const offset = fetch.offset ? Math.max(0, Number(this.evaluateExpression(fetch.offset, [], []))) : 0;
-    if (!fetch.count) return rows.slice(offset);
+    if (!fetch.count) return { offset, end: Infinity };
     const requested = Number(this.evaluateExpression(fetch.count, [], []));
-    const limit = fetch.percent ? Math.ceil(rows.length * Math.max(0, Math.min(100, requested)) / 100) : Math.max(0, requested);
-    let end = offset + limit;
-    if (fetch.withTies === true && tied !== undefined && limit > 0) while (end < rows.length && tied(rows[end - 1], rows[end])) end++;
+    return { offset, end: offset + (fetch.percent ? Math.ceil(available * Math.max(0, Math.min(100, requested)) / 100) : Math.max(0, requested)) };
+  }
+
+  private applyFetchClause<T>(rows: T[], fetch: NonNullable<SelectStatement['fetch']>, tied?: (last: T, candidate: T) => boolean): T[] {
+    const { offset, end: bound } = this.fetchBounds(fetch, rows.length);
+    let end = bound;
+    if (fetch.withTies === true && tied !== undefined && end > offset) while (end < rows.length && tied(rows[end - 1], rows[end])) end++;
     return rows.slice(offset, end);
   }
 
@@ -3957,7 +4040,7 @@ export class OracleExecutor extends BaseExecutor {
       return ref.pivot ? applyPivot(loaded, ref.pivot, (ref.alias ?? ref.name).toUpperCase(), name => this.offsetOfWord(name, Math.max(0, this._lastSqlText.search(/\bunpivot\b/i)))) as typeof loaded : loaded;
     }
     // SubqueryTableRef — inline view
-    const result = this.selectAsRowSource(ref.query);
+    const result = this.inlineViewRows(ref.query);
     const alias = ref.alias?.toUpperCase() || 'SUBQUERY';
     const columns: StorageColMeta[] = result.columns.map((c: ColumnMeta, i: number) => ({
       name: c.name,
@@ -5501,12 +5584,12 @@ export class OracleExecutor extends BaseExecutor {
     const tailOf = (query: SelectStatement): SelectStatement => query.setOp ? tailOf(query.setOp.right) : query;
     const tail = tailOf(stmt);
     if (tail.orderBy === undefined && tail.fetch === undefined) return this.combineSetOperation(stmt);
+    const order = tail.orderBy ?? [];
     const withoutTail = (query: SelectStatement): SelectStatement => query.setOp
       ? { ...query, setOp: { ...query.setOp, right: withoutTail(query.setOp.right) } }
       : { ...query, orderBy: undefined, fetch: undefined };
-    const combined = this.combineSetOperation(withoutTail(stmt));
+    const combined = this.combineSetOperation(withoutTail(stmt), order.length === 0);
     let rows = combined.rows;
-    const order = tail.orderBy ?? [];
     const positions = order.map(item => {
       const key = item.expr;
       if (key.type === 'Literal' && typeof key.value === 'number') {
@@ -5538,13 +5621,24 @@ export class OracleExecutor extends BaseExecutor {
     return queryResult(combined.columns, rows);
   }
 
-  private combineSetOperation(stmt: SelectStatement): ResultSet {
+  private combineSetOperation(stmt: SelectStatement, delivers = true): ResultSet {
+    const concatenates = delivers && stmt.setOp!.op === 'UNION_ALL';
     // Execute left side (without the setOp)
     const leftStmt: SelectStatement = { ...stmt, setOp: undefined };
-    const leftResult = this.executeSelect(leftStmt);
+    const branch = (query: SelectStatement, earlier: ResultSet | null): ResultSet => {
+      try {
+        return this.executeSelect(query);
+      } catch (failure) {
+        const rows = [...(earlier?.rows ?? []), ...(rowsBeforeFailure(failure)?.result.rows ?? [])];
+        const described = earlier ?? rowsBeforeFailure(failure)?.result;
+        noteRowsBeforeFailure(failure, concatenates && described !== undefined ? { query: stmt.columns, result: queryResult(described.columns, rows) } : undefined);
+        throw failure;
+      }
+    };
+    const leftResult = branch(leftStmt, null);
 
     // Execute right side
-    const rightResult = this.executeSelect(stmt.setOp!.right);
+    const rightResult = branch(stmt.setOp!.right, leftResult);
     for (const item of [...(stmt.orderBy ?? []), ...(stmt.setOp!.right.orderBy ?? [])]) {
       const ordered = item.expr;
       if (ordered.type === 'Identifier' && ordered.table === undefined && (stmt.columns.some(selected => selected.expr.type === 'Star') || !leftResult.columns.some(column => column.name.toUpperCase() === ordered.name.toUpperCase()))) {

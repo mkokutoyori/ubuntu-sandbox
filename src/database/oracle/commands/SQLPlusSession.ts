@@ -17,6 +17,7 @@
  */
 
 
+import { noteRowsBeforeFailure, rowsBeforeFailure, rowsDeliveredBefore } from '../../engine/executor/FetchedBeforeFailure';
 import { printedLinesOfFailure } from '../plsql/DbmsOutputBuffer';
 import { CSV_MARKUP_OFF, csvText, describeCsvMarkup, parseMarkup, type CsvMarkup } from './SqlPlusMarkup';
 import { PasswordDialog } from './PasswordDialog';
@@ -891,7 +892,9 @@ export class SQLPlusSession {
       });
     }
     if (answer.status === OracleNetCallStatus.Error) {
-      throw Object.assign(new LocatedStatementFailure({ message: answer.error, offset: answer.position ?? null, parse: answer.parse ?? false }), { printedBefore: answer.printedBefore });
+      const failure = Object.assign(new LocatedStatementFailure({ message: answer.error, offset: answer.position ?? null, parse: answer.parse ?? false }), { printedBefore: answer.printedBefore });
+      if (answer.fetchedBefore !== undefined) noteRowsBeforeFailure(failure, { query: null, result: resultSetOf(answer.fetchedBefore) });
+      throw failure;
     }
     const result = answer.result;
     if (!result) {
@@ -2272,7 +2275,9 @@ export class SQLPlusSession {
       const printed = this.printedServerOutput(printedLinesOfFailure(err).map(this.fromServer()));
       const printedFirst = !this.printsAfterFetch(sentToServer);
       if (printedFirst) output.push(...printed);
-      output.push(...this.renderSqlError(sentToServer, err), ...ERROR_BLOCK_END);
+      const interrupted = printedFirst ? undefined : rowsBeforeFailure(err);
+      if (interrupted === undefined) output.push(...this.renderSqlError(sentToServer, err), ...ERROR_BLOCK_END);
+      else output.push(...this.interruptedFetchLines(sentToServer, err, this.receivedResult(interrupted.result)));
       if (!printedFirst) output.push(...printed);
       if (this.settings.timing) output.push(this.clientText(elapsedLine(hostNowMs() - startTime)));
       this.lastSqlCode = oracleErrorCode(err instanceof Error ? err.message : String(err)) ?? 0;
@@ -2385,6 +2390,13 @@ export class SQLPlusSession {
       out.push(current);
       return out.join('\n');
     }).join('\n');
+  }
+
+  private interruptedFetchLines(sql: string, failure: unknown, fetched: ResultSet): string[] {
+    const rows = fetched.rows.slice(0, rowsDeliveredBefore(fetched.rows.length, this.settings.arraysize));
+    const message = locateStatementError(sql, sql, failure, { relationKnown: () => true, columnsOf: () => [] }).message;
+    const shown = rows.length === 0 || this.settings.feedbackOnly ? [] : this.formatQueryResult({ ...fetched, rows });
+    return [...shown, ...this.errorReport([message]), ...this.queryFeedbackLines(rows.length)];
   }
 
   private queryFeedbackLines(rowCount: number): string[] {
