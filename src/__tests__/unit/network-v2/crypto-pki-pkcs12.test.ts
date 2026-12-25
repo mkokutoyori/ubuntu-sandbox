@@ -130,7 +130,7 @@ describe('crypto pki export/import … pkcs12', () => {
     await run(l.r2, ['no crypto pki trustpoint TP']);
     await resetTunnel(l);
     expect(await ping(l)).toContain('0 received');
-    await run(l.r2, ['crypto pki trustpoint TP', 'exit']);
+    await run(l.r2, ['crypto pki trustpoint TP', 'revocation-check none', 'exit']);
     expect(await last(l.r2, `crypto pki import TP pkcs12 flash:r2.p12 password ${PHRASE}`)).toContain('PKCS12 import succeeded');
     await resetTunnel(l);
     expect(await ping(l)).toContain('2 received');
