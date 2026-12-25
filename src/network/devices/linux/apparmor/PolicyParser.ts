@@ -4,7 +4,7 @@ import { NETWORK_FAMILIES, socketTypeOf } from './SocketFamilies';
 import { parseFileMode, type ParsedFileMode } from './FileMode';
 import { PolicyLexer, type PolicySource, type Token, type TokenKind } from './PolicyLexer';
 import type {
-  Condition, ExecTransition, FilePermission, FileRule, MediatedClass, MediationRule, PolicyDocument, PolicyProfile, ProfileMode, ResourceLimit, RulePrefix,
+  Condition, ExecTransition, FilePermission, FileRule, MediatedClass, MediationRule, PolicyDocument, PolicyProfile, PolicyWarning, ProfileMode, ResourceLimit, RulePrefix,
 } from './PolicyModel';
 
 const MOST_EXPECTED_NAMED = 4;
@@ -81,7 +81,7 @@ export class PolicyParser {
   private readonly variables = new Map<string, string[]>();
   private readonly booleans = new Map<string, boolean>();
   private readonly aliases: { from: string; to: string }[] = [];
-  private readonly warnings: string[] = [];
+  private readonly warnings: PolicyWarning[] = [];
   private abi: string | null = null;
   private saidUppercase = false;
 
@@ -123,7 +123,10 @@ export class PolicyParser {
 
   private taken(...kinds: readonly TokenKind[]): Token | null { return this.at(...kinds) ? this.advance() : null; }
 
-  private warn(text: string): void { this.warnings.push(text); }
+  private warn(kind: PolicyWarning['kind'], text: string): void {
+    const { path, line } = this.lexer.place();
+    this.warnings.push({ kind, text, file: path, line });
+  }
 
   private preamble(): void {
     for (;;) {
@@ -173,7 +176,7 @@ export class PolicyParser {
   private profile(): PolicyProfile {
     const keyword = this.taken('TOK_PROFILE', 'TOK_CARET', 'TOK_HAT');
     const profile = this.profileBase(keyword !== null && keyword.kind !== 'TOK_PROFILE');
-    if (profile.name.startsWith('/')) this.warn('The use of file paths as profile names is deprecated. See man apparmor.d for more information\n');
+    if (profile.name.startsWith('/')) this.warn('deprecated', 'The use of file paths as profile names is deprecated. See man apparmor.d for more information\n');
     if (!profile.name.startsWith('/') && keyword === null && profile.namespace === null) {
       this.fail("Profile names must begin with a '/', namespace or keyword 'profile' or 'hat'.");
     }
@@ -324,10 +327,10 @@ export class PolicyParser {
 
   private fileMode(text: string): ParsedFileMode {
     return parseFileMode(text, (reason) => this.fail(reason), (code, detail) => {
-      if (code === 'dangerous') this.warn(detail);
+      if (code === 'dangerous') this.warn('dangerous', detail);
       else if (!this.saidUppercase) {
         this.saidUppercase = true;
-        this.warn('Uppercase qualifiers "RWLIMX" are deprecated, please convert to lowercase\nSee the apparmor.d(5) manpage for details.\n');
+        this.warn('deprecated', 'Uppercase qualifiers "RWLIMX" are deprecated, please convert to lowercase\nSee the apparmor.d(5) manpage for details.\n');
       }
     });
   }
@@ -532,7 +535,7 @@ export class PolicyParser {
     }
     if (resource === 'cpu' || resource === 'rttime') {
       if (unit === null) {
-        this.warn(`RLIMIT '${resource}' no units specified using default units of ${resource === 'cpu' ? 'seconds' : 'microseconds'}\n`);
+        this.warn('missing', `RLIMIT '${resource}' no units specified using default units of ${resource === 'cpu' ? 'seconds' : 'microseconds'}\n`);
         return resource === 'cpu' ? count : count * 1e-6;
       }
       const factor = TIME_UNITS.find(([names]) => names.includes(unit))?.[1];

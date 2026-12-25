@@ -69,10 +69,17 @@ export interface PolicyProfile {
   readonly children: PolicyProfile[];
 }
 
+export interface PolicyWarning {
+  readonly kind: 'deprecated' | 'dangerous' | 'missing';
+  readonly text: string;
+  readonly file: string | null;
+  readonly line: number;
+}
+
 export interface PolicyDocument {
   readonly profiles: readonly PolicyProfile[];
   readonly variables: ReadonlyMap<string, readonly string[]>;
   readonly aliases: readonly { readonly from: string; readonly to: string }[];
   readonly abi: string | null;
-  readonly warnings: readonly string[];
+  readonly warnings: readonly PolicyWarning[];
 }

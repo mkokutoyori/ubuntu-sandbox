@@ -255,8 +255,13 @@ export class PolicyLexer {
 
   leaveBlock(outer: Set<string>): void { this.included = outer; }
 
-  fail(reason: string): never {
+  place(): { readonly path: string | null; readonly line: number } {
     const { path, line } = this.buffers[this.buffers.length - 1] ?? this.last;
+    return { path, line };
+  }
+
+  fail(reason: string): never {
+    const { path, line } = this.place();
     throw new PolicySyntaxError(reason, path, line);
   }
 

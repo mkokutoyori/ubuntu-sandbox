@@ -1228,6 +1228,11 @@ export abstract class LinuxMachine extends EndHost
     });
 
     this.executor.serviceMgr.onLifecycle((event, name) => {
+      if (name === 'apparmor' && (event === 'start' || event === 'restart' || event === 'reload')) this.executor.loadApparmorPolicy();
+    });
+    if (this.executor.serviceMgr.isActive('apparmor')) this.executor.loadApparmorPolicy();
+
+    this.executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'netfilter-persistent') return;
       if (event !== 'start' && event !== 'restart') return;
       this.asRoot(`${NETFILTER_PERSISTENT_PROGRAM} start`);
@@ -7558,7 +7563,7 @@ export abstract class LinuxMachine extends EndHost
         if (!parent.exists()) return 'No such file or directory';
         if (!parent.isDirectory()) return 'Not a directory';
         if (target.isDirectory()) return 'Is a directory';
-        return parent.isWritableDir() ? null : 'Permission denied';
+        return (target.exists() ? target.canWrite() : target.acceptsCreation()) ? null : 'Permission denied';
       },
       interfaceNetwork: (name: string): { address: string; mask: string } | null => {
         const port = this.ports.get(name);

@@ -43,6 +43,8 @@ export interface ExecOutcome {
 
 export class AppArmorKernel {
   private loaded: LoadedProfile[] = [];
+  private learnt = new Map<string, readonly SecurityProfile[]>();
+  private silent = false;
   private bootPolicy: (() => void) | null = null;
 
   constructor(private readonly host: AppArmorKernelHost) {}
@@ -59,15 +61,20 @@ export class AppArmorKernel {
   forgetPolicy(): void {
     this.bootPolicy = null;
     this.loaded = [];
+    this.learnt.clear();
+  }
+
+  private familyOf(profile: SecurityProfile): SecurityProfile[] {
+    return profile.family().flatMap((member) => [member, ...(this.learnt.get(member.name) ?? []).flatMap((child) => this.familyOf(child))]);
   }
 
   listing(): Array<{ readonly name: string; readonly mode: ProfileMode }> {
-    return [...this.profiles()].reverse().flatMap(({ profile }) => profile.family()).map(({ name, mode }) => ({ name, mode }));
+    return [...this.profiles()].reverse().flatMap(({ profile }) => this.familyOf(profile)).map(({ name, mode }) => ({ name, mode }));
   }
 
   find(name: string): SecurityProfile | null {
     for (const { profile } of this.profiles()) {
-      const found = profile.family().find((member) => member.name === name);
+      const found = this.familyOf(profile).find((member) => member.name === name);
       if (found !== undefined) return found;
     }
     return null;
@@ -137,6 +144,15 @@ export class AppArmorKernel {
     return { profile: conflict ? null : best, conflict };
   }
 
+  afterExec(label: SecurityLabel, path: string): ExecOutcome {
+    this.silent = true;
+    try {
+      return this.exec(label, path, 0);
+    } finally {
+      this.silent = false;
+    }
+  }
+
   exec(label: SecurityLabel, path: string, owner: number): ExecOutcome {
     const tops = this.profiles().map(({ profile }) => profile);
     const current = label === null ? null : this.find(label);
@@ -154,13 +170,16 @@ export class AppArmorKernel {
 
   private learningProfile(parent: SecurityProfile, path: string): SecurityProfile {
     const name = `null-${path}`;
-    const known = parent.children.find((child) => child.name === `${parent.name}//${name}`);
+    const siblings = this.learnt.get(parent.name) ?? [];
+    const known = siblings.find((child) => child.name === `${parent.name}//${name}`);
     if (known !== undefined) return known;
     const learning: PolicyProfile = {
       name, namespace: null, attachment: null, attributes: [], mode: 'complain', audit: false, flags: [], hat: false,
       files: [], capabilities: [], network: [], mediations: [], limits: [], children: [],
     };
-    return parent.adopt(learning);
+    const made = new SecurityProfile(learning, parent, new Map(), []);
+    this.learnt.set(parent.name, [...siblings, made]);
+    return made;
   }
 
   private transition(
@@ -208,7 +227,7 @@ export class AppArmorKernel {
     const reported = missing.length === 0
       ? wanted.filter((access) => profile.audit || permissions.audited.has(access))
       : missing.filter((access) => profile.audit || !permissions.quiet.has(access));
-    if (reported.length === 0) return decision;
+    if (reported.length === 0 || this.silent) return decision;
     const { pid, comm, fsuid } = this.host.task();
     const mask = maskOf(reported);
     this.host.audit({

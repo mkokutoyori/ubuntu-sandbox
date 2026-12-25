@@ -8,6 +8,7 @@ import type { PackageEntry } from './PackageDatabase';
 import { JAMMY_CONTROL } from './PackageControl';
 import { PACKAGED_FILES } from './PackagedFiles';
 import { initScriptsOf } from '../service/InitScripts';
+import { policyFilesOf } from '../apparmor/PolicyImage';
 import { initScriptPath } from '../service/RcLinks';
 import { DPKG_ADMINDIR } from './StatOverrideDatabase';
 
@@ -67,7 +68,7 @@ function computePackagePaths(entry: PackageEntry): string[] {
     .map((command) => STANDARD_BIN_PATHS[command])
     .filter((path): path is string => path !== undefined);
   return [...new Set([...programs, ...(entry.programFiles ?? []), ...(entry.files ?? []), ...(PACKAGED_FILES[entry.name] ?? []),
-    ...initScriptsOf(entry.name).map((script) => initScriptPath(script.name))])];
+    ...initScriptsOf(entry.name).map((script) => initScriptPath(script.name)), ...policyFilesOf(entry.name)])];
 }
 
 function isConffile(path: string): boolean {

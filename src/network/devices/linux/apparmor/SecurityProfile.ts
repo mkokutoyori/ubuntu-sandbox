@@ -54,7 +54,7 @@ function verdictOf<T extends { readonly deny: boolean; readonly audit: boolean }
 
 export class SecurityProfile {
   readonly name: string;
-  readonly children: SecurityProfile[];
+  readonly children: readonly SecurityProfile[];
   readonly attachment: PathMatcher | null;
   readonly attachmentText: string;
   readonly mode: ProfileMode;
@@ -92,12 +92,6 @@ export class SecurityProfile {
   }
 
   get confines(): boolean { return this.mode !== 'unconfined'; }
-
-  adopt(child: PolicyProfile): SecurityProfile {
-    const adopted = new SecurityProfile(child, this, new Map(), []);
-    this.children.push(adopted);
-    return adopted;
-  }
 
   family(): SecurityProfile[] { return [this, ...this.children.flatMap((child) => child.family())]; }
 
