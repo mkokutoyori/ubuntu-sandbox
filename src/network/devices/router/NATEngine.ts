@@ -197,6 +197,7 @@ export const DEFAULT_NAT_TIMEOUTS: Readonly<NatTimeouts> = Object.freeze({
 export class NATEngine {
   private insideIfaces = new Set<string>();
   private outsideIfaces = new Set<string>();
+  private insideImplied = false;
   private staticEntries: NatStaticEntry[] = [];
   private pools = new Map<string, NatPool>();
   private dynamicRules: NatDynamicRule[] = [];
@@ -333,6 +334,12 @@ export class NATEngine {
     this.reassembly = reassembly;
     for (const iface of [...this.insideIfaces, ...this.outsideIfaces]) reassembly.retain(iface);
     this.fragmentLifetimeMs = (iface) => reassembly.lifetimeMs(iface);
+  }
+
+  implyInsideInterfaces(): void { this.insideImplied = true; }
+
+  private comesFromInside(iface: string): boolean {
+    return this.insideIfaces.has(iface) || (this.insideImplied && iface !== '' && !this.outsideIfaces.has(iface));
   }
 
   isInsideInterface(iface: string): boolean  { return this.insideIfaces.has(iface); }
@@ -756,7 +763,7 @@ export class NATEngine {
     const isHairpin = opts?.isHairpin ?? false;
     if (!this.outsideIfaces.has(outIface) && !isHairpin) return null;
     // Only translate traffic originating from inside
-    if (!this.insideIfaces.has(inIface)) return null;
+    if (!this.comesFromInside(inIface)) return null;
 
     const srcIP   = pkt.sourceIP.toString();
     const srcPort = getPacketSrcPort(pkt);

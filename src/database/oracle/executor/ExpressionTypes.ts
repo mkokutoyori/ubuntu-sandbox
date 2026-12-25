@@ -78,7 +78,7 @@ const CLOCK_TIMESTAMP_FUNCTIONS: ReadonlySet<string> = new Set(['SYSTIMESTAMP', 
 const CONTEXT_FUNCTIONS: ReadonlySet<string> = new Set(['SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'USER', 'UID', 'SYS_CONTEXT', 'USERENV', 'SYS_GUID', 'DBTIMEZONE', 'SESSIONTIMEZONE']);
 
 const NUMBER_RESULT_FUNCTIONS: ReadonlySet<string> = new Set([
-  'COUNT', 'STDDEV', 'VARIANCE', 'MEDIAN', 'ROW_NUMBER', 'RANK', 'DENSE_RANK', 'NTILE', 'PERCENT_RANK', 'CUME_DIST', 'RATIO_TO_REPORT',
+  'COUNT', 'STDDEV', 'VARIANCE', 'ROW_NUMBER', 'RANK', 'DENSE_RANK', 'NTILE', 'PERCENT_RANK', 'CUME_DIST', 'RATIO_TO_REPORT',
   'LENGTH', 'LENGTHB', 'INSTR', 'INSTRB', 'ASCII', 'TO_NUMBER', 'MONTHS_BETWEEN', 'EXTRACT', 'VSIZE', 'ORA_HASH', 'BITAND', 'WIDTH_BUCKET',
   'REMAINDER', 'LOG', 'SIN', 'COS', 'TAN', 'ASIN', 'ACOS', 'ATAN', 'ATAN2', 'SINH', 'COSH', 'TANH', 'REGEXP_COUNT', 'REGEXP_INSTR',
   'REGR_COUNT', 'APPROX_COUNT_DISTINCT', 'BIN_TO_NUM', 'LENGTHC', 'TIMESTAMP_TO_SCN',
@@ -86,7 +86,7 @@ const NUMBER_RESULT_FUNCTIONS: ReadonlySet<string> = new Set([
 
 const OPERAND_TYPED_NUMBER_FUNCTIONS: ReadonlySet<string> = new Set(['SUM', 'AVG', 'ABS', 'CEIL', 'FLOOR', 'SQRT', 'EXP', 'LN', 'SIGN', 'MOD', 'POWER', 'NANVL']);
 
-const ARGUMENT_TYPED_FUNCTIONS: ReadonlySet<string> = new Set(['MIN', 'MAX', 'LAG', 'LEAD', 'FIRST_VALUE', 'LAST_VALUE', 'NTH_VALUE', 'STATS_MODE']);
+const ARGUMENT_TYPED_FUNCTIONS: ReadonlySet<string> = new Set(['MIN', 'MAX', 'ANY_VALUE', 'MEDIAN', 'LAG', 'LEAD', 'FIRST_VALUE', 'LAST_VALUE', 'NTH_VALUE', 'STATS_MODE']);
 
 const ORDERED_SET_FUNCTIONS: ReadonlySet<string> = new Set(['PERCENTILE_CONT', 'PERCENTILE_DISC']);
 
@@ -102,7 +102,7 @@ function isCharacter(type: ColumnDataType): boolean {
   return CHARACTER_TYPES.has(type.name.toUpperCase());
 }
 
-function isNumeric(type: ColumnDataType): boolean {
+export function isNumeric(type: ColumnDataType): boolean {
   return type.baseType === 'NUMERIC' || type.baseType === 'INTEGER' || type.baseType === 'DECIMAL' || type.baseType === 'FLOAT' || type.baseType === 'DOUBLE';
 }
 
@@ -114,7 +114,7 @@ function fractionalPrecision(type: ColumnDataType): number {
   return type.baseType === 'TIMESTAMP' ? type.precision ?? DEFAULT_TIMESTAMP_PRECISION : 0;
 }
 
-function isTemporal(type: ColumnDataType): boolean {
+export function isTemporal(type: ColumnDataType): boolean {
   return type.baseType === 'DATE' || type.baseType === 'TIMESTAMP';
 }
 
@@ -125,7 +125,7 @@ function widerInterval(left: ColumnDataType, right: ColumnDataType): ColumnDataT
   return parseOracleType('INTERVAL DAY TO SECOND', Math.max(first.leading, second.leading), Math.max(first.fraction, second.fraction));
 }
 
-function isInterval(type: ColumnDataType): boolean {
+export function isInterval(type: ColumnDataType): boolean {
   return type.name.toUpperCase().startsWith('INTERVAL');
 }
 
@@ -414,7 +414,7 @@ class ExpressionTyper {
     const argType = (index: number): ColumnDataType => (args[index] === undefined ? oracleVarchar2(0) : this.typeOf(args[index]));
     if (expr.schema === undefined && CLOB_PRESERVING_FUNCTIONS.has(name) && args[0] !== undefined && argType(0).baseType === 'CLOB') return argType(0);
     if (expr.schema?.toUpperCase() === 'DBMS_LOB' && name === 'SUBSTR') return oracleVarchar2(EXTENDED_VARCHAR2_BYTES);
-    if (expr.schema?.toUpperCase() === 'UTL_RAW' && (name === 'CONCAT' || name === 'REVERSE' || name === 'SUBSTR')) return parseOracleType('RAW(2000)');
+    if (expr.schema?.toUpperCase() === 'UTL_RAW' && (name === 'CONCAT' || name === 'REVERSE' || name === 'SUBSTR')) return parseOracleType('RAW', 2000);
     if (CLOCK_TIMESTAMP_FUNCTIONS.has(name) && expr.schema === undefined) {
       const [digits] = args;
       return parseOracleType(name === 'LOCALTIMESTAMP' ? 'TIMESTAMP' : 'TIMESTAMP WITH TIME ZONE', digits?.type === 'Literal' ? Number(digits.value) : 6);

@@ -252,12 +252,15 @@ export class UserAdminExecutor {
         throw new OracleError(1918, `user '${proxyName}' does not exist`);
       }
       if (stmt.proxy.mode === 'GRANT') {
-        const proxyRole = stmt.proxy.role?.toUpperCase();
-        if (proxyRole && !catalog.getRoleGrants().some(g => g.grantee === username && g.role === proxyRole)) {
-          throw new OracleError(1924, `Role "${proxyRole}" not granted or does not exist.`);
+        const roles = (stmt.proxy.roles ?? []).map(({ name, offset }) => ({ role: name.toUpperCase(), offset }));
+        for (const { role, offset } of roles) {
+          if (catalog.getRoleGrants().some(g => g.grantee === username && g.role === role)) continue;
+          const refusal = oracleError(ORACLE_ERRORS.ORA_01924, role);
+          throw new OracleError(oracleErrorCode(refusal), refusal.replace(/^ORA-\d+: /, ''), catalog.roleExists(role) ? 0 : offset);
         }
-        catalog.grantProxy(username, proxyName, stmt.proxy.role, {
-          noRoles: stmt.proxy.noRoles, authenticationRequired: stmt.proxy.authenticationRequired,
+        catalog.grantProxy({
+          client: username, proxy: proxyName, roleMode: stmt.proxy.roleMode ?? 'ALL', roles: roles.map(({ role }) => role),
+          authenticationRequired: stmt.proxy.authenticationRequired === true,
         });
       } else if (!catalog.revokeProxy(username, proxyName)) {
         throw new OracleError(38470, 'A proxy connection cannot be revoked if it was not granted first.');

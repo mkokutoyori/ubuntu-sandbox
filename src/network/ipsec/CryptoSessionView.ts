@@ -27,7 +27,7 @@ export interface CryptoSession {
   port: number;
   interfaceName: string;
   phase1Id: string;
-  uptimeSeconds: number;
+  uptimeSeconds: number | null;
   ike: SessionIke[];
   flows: SessionFlow[];
 }
@@ -44,10 +44,10 @@ export function shortCryptoInterfaceName(name: string): string {
 
 export function sessionStatus(session: CryptoSession): string {
   const hasIke = session.ike.some((sa) => sa.active);
-  if (hasIke && session.flows.length > 0) return 'UP-ACTIVE';
-  if (hasIke) return 'UP-IDLE';
-  if (session.flows.length > 0) return 'UP-NO-IKE';
-  return 'DOWN';
+  const hasIpsec = session.flows.some((flow) => flow.activeSas > 0);
+  if (hasIke) return hasIpsec ? 'UP-ACTIVE' : 'UP-IDLE';
+  if (hasIpsec) return 'UP-NO-IKE';
+  return session.ike.length > 0 ? 'DOWN-NEGOTIATING' : 'DOWN';
 }
 
 function statusCode(session: CryptoSession): string {
@@ -55,6 +55,7 @@ function statusCode(session: CryptoSession): string {
   if (status === 'UP-ACTIVE') return 'UA';
   if (status === 'UP-IDLE') return 'UI';
   if (status === 'UP-NO-IKE') return 'UK';
+  if (status === 'DOWN-NEGOTIATING') return 'DN';
   return 'D';
 }
 
@@ -73,7 +74,7 @@ function brief(sessions: readonly CryptoSession[]): string {
   ];
   for (const session of sessions) {
     lines.push(`${padToWidth(session.peer, 20)}${padToWidth(shortCryptoInterfaceName(session.interfaceName), 13)}${padToWidth('-', 17)}`
-      + `${padToWidth(session.phase1Id, 25)}${padToWidth(formatClockDuration(session.uptimeSeconds), 9)}${statusCode(session)}`);
+      + `${padToWidth(session.phase1Id, 25)}${padToWidth(session.uptimeSeconds === null ? '' : formatClockDuration(session.uptimeSeconds), 9)}${statusCode(session)}`);
   }
   return lines.join('\n');
 }
@@ -84,7 +85,7 @@ function full(sessions: readonly CryptoSession[], detail: boolean): string {
   sessions.forEach((session, index) => {
     if (index > 0) lines.push('');
     lines.push(`Interface: ${session.interfaceName}`);
-    if (detail) lines.push(`Uptime: ${formatClockDuration(session.uptimeSeconds)}`);
+    if (detail && session.uptimeSeconds !== null) lines.push(`Uptime: ${formatClockDuration(session.uptimeSeconds)}`);
     lines.push(`Session status: ${sessionStatus(session)}`);
     lines.push(detail
       ? `Peer: ${session.peer} port ${session.port} fvrf: (none) ivrf: (none)`

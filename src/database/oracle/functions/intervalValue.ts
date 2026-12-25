@@ -137,6 +137,20 @@ export function isCanonicalIntervalText(text: string): boolean {
   return INTERVAL_TEXT_SHAPE.test(text);
 }
 
+function intervalMagnitude(text: string): bigint {
+  const value = parseIntervalText(text);
+  if (value === null) return 0n;
+  return value.kind === 'YEAR TO MONTH' ? BigInt(value.months) : value.nanoseconds;
+}
+
+export function medianInterval(intervals: readonly string[]): string | null {
+  const sorted = [...intervals].sort((a, b) => (intervalMagnitude(a) < intervalMagnitude(b) ? -1 : 1));
+  const middle = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return sorted[middle];
+  const sum = sorted.length === 0 ? null : intervalArithmetic('+', sorted[middle - 1], sorted[middle]);
+  return sum === null ? null : intervalArithmetic('/', sum, 2);
+}
+
 function precisionOfText(text: string): IntervalPrecision {
   const leading = /^[+-](\d+)/.exec(text)?.[1].length ?? DEFAULT_LEADING_PRECISION;
   return { leading, fraction: /\.(\d+)$/.exec(text)?.[1].length ?? 0 };

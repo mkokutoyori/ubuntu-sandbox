@@ -6454,7 +6454,7 @@ Seen with `get` on every table of the schema at its default state (corpus genera
 - [oracle-sqlplus-windows-profiles] The site and user profiles (glogin.sql, then login.sql from ORACLE_PATH) run on the Linux client and server; the Windows client (`sqlplus` in cmd or PowerShell) runs neither: its glogin.sql lives under `ORACLE_HOME\sqlplus\admin` and its user profile is searched in the SQLPATH registry entry, which the Windows client of the simulator does not model yet.
 - [oracle-sqlplus] SHOW options (measured on Oracle Free 23.26.4, rechecked in December 2026): every option of the real client is answered since probe `probe-sqlplus-show-all-and-abbreviations-measured-on-23-26` (STORE is not a SHOW option at all, the real client answers SP2-0158 too). The options whose SET is still refused with SP2-0158 are answered with the value the simulator honours, which is their default: APPINFO, AUTOPRINT, AUTORECOVERY, COLINVISIBLE, COPYCOMMIT, COPYTYPECHECK, EDITFILE, EMBEDDED, ERRORLOGGING, ESCCHAR, EXITCOMMIT, FLAGGER, FLUSH, FULLCOLNAME, HISTORY, INSTANCE, JSONPRINT, LOBOFFSET, LOBPREFETCH, LOGSOURCE, LONGCHUNKSIZE, MARKUP, NETTIMEOUT, PAUSE, ROWLIMIT, ROWPREFETCH, SECUREDCOL, SHIFTINOUT, SHOWMODE, SQLCONTINUE, SQLNUMBER, SQLPLUSCOMPATIBILITY, STATEMENTCACHE, TIME, XMLOPTIMIZATIONCHECK and the obsolete CLOSECURSOR, DOCUMENT, MAXDATA, XQUERY; their SET is the gap (SP2-0158 where the real client accepts the value).
 
-- [oracle-process-view] Measured on Oracle Free 23.26 (`desc v$process`, December 2026): V$PROCESS has ADDR, PID, SOSID, SPID, STID, EXECUTION_TYPE, PNAME, USERNAME VARCHAR2(15), SERIAL#, TERMINAL, PROGRAM VARCHAR2(84), TRACEID, TRACEFILE, BACKGROUND, ATTRIBUTES, LATCHWAIT, LATCHSPIN, the four PGA_*_MEM, NUMA_DEFAULT, NUMA_CURR, CPU_USED and CON_ID; the simulator's view declares MACHINE, OSUSER, STATUS and DESCRIPTION, which Oracle does not have, and lacks the others (SPID is a NUMBER, SOSID, SERIAL#, TRACEFILE missing). The values that name the host are right since probe-oracle-host-name-measured-on-23-26. Also, `select * from v$nodes` is ORA-00942 on 23.26 while the simulator serves a one-row V$NODES (`views/v_nodes.ts`); whether 19c has it is not measured here. Not closed: reshaping V$PROCESS moves every reader of the invented columns.
+- [oracle-object-columns] Measured on 19.3 (December 2026): DBA_TAB_COLUMNS gives a column of an object type a DATA_TYPE_OWNER (SYS for `zt_adr`) and a DATA_LENGTH computed from the attributes (1 for (VARCHAR2(30), NUMBER) in a table, 48, 64, 304, 2437, 4408 for others of the dictionary); the simulator leaves both NULL. Not closed: the rule that computes the length is not documented and no simple formula fits the measured values.
 - [oracle-types] Measured on Oracle Free 23.26.4: INTEGER columns report DATA_PRECISION null and DATA_SCALE 0 (the simulator keeps 38 and cannot tell INTEGER from NUMBER(38)); `INTERVAL DAY(2) TO SECOND(3)` is refused by the type parser (precisions inside INTERVAL are not parsed; Oracle gives DATA_LENGTH 11, precision 2, scale 3); DESCRIBE of a built-in package (DBMS_OUTPUT...) is refused with ORA-04043 (user packages are right; Oracle lists the built-in ones from the package specification, which the simulator does not carry); DESCRIBE of dictionary views lacks NOT NULL flags and several widths (DBA_USERS.PASSWORD is VARCHAR2(4000), USER_ID NUMBER, LAST_LOGIN TIMESTAMP(9) WITH TIME ZONE).
 
 - [oracle-sql] Measured on Oracle Free 23.26.4, still different after the argument-count series: the count is checked when the call is evaluated, so `select substr('a') from t` over an EMPTY table is not refused (Oracle refuses at parse time); `where number_col = 'x'` raises ORA-01722 in Oracle even on an empty table (the simulator converts per row); `insert into t (a,b,c,x) values (1,2,3)` is ORA-00947 in Oracle (value count before column resolution), ORA-00904 here; the position of the `*` marker in the echoed statement is column 0 for many errors where Oracle points at the offending token.
@@ -7791,12 +7791,14 @@ d'autres au moment de la mesure.
 tutoriels et ses docs, plus `dbv`, `lrm`, `nl` et `opw` en entier. Un autre code reel ne rend rien, la ou 19c rend son entree. **Pourquoi ce n'est pas
 ferme** : le volume du fichier dans le paquet livre au navigateur.
 
-### [oracle] Des textes du catalogue sont ceux de 23ai, pas ceux de 19.3
+### [oracle] Refus de syntaxe SQL dont le code ou le curseur differe encore de 19.3
 
-Releve le 2026-12-24 en comparant `OracleConfig.ts` a `oraus.msg` de 19.3 : ORA-00074, 02205, 02225, 14400, 14401, 28101, 28102, 28201, 46114, 46212,
-46215, 46250, 46350 a 46355, 46359 a 46361, 46368, 46369, 47951. Exemple : ORA-14400 vaut `inserted partition key does not map to any partition` en 19.3
-et le catalogue dit `no partition found in table %s for inserted partition key %s`. `oerr` affiche le vrai texte de 19.3, l'instruction celui de 23ai. A
-aligner avec les sondes qui epinglent ces textes.
+Mesure le 2026-12-25 sur 19.3 (six corpus rejoues des deux cotes) ; l'instruction est refusee des deux cotes, seul le detail differe.
+`ROW_NUMBER() OVER w` : ORA-30484 en 19.3, ORA-00923 ici. `(id = 1) IS TRUE` : ORA-00933 en 19.3, ORA-00908 ici. `DUMP(1 IS TRUE)` : ORA-00907 contre
+ORA-00908. `JSON{...}` : ORA-40445 contre ORA-00923. `SELECT ... EXCEPT SELECT` : le curseur est sous le second `SELECT` en 19.3, sous `EXCEPT` ici.
+Trois instructions sont acceptees ici et refusees en 19.3 : `WIDTH_BUCKET(date, 1, 10, 5)` (ORA-00932), `ABS((SELECT MAX(date) ...))` (ORA-00932) et
+`CALL dbms_session.set_sql_trace(TRUE)` (ORA-06576). **Ce qui bloque** : l'analyseur decide le code au premier jeton fautif, ou Oracle poursuit
+l'analyse ; il faut un typage des sous-requetes scalaires avant l'execution pour la deuxieme.
 
 ### [oracle] `dbv` : ce que le simulateur ne sait pas de ses blocs
 
@@ -7814,9 +7816,8 @@ chantier de sous-systeme, comme indique.
   ne sait pas ce que chaque operation a rendu. Le chapitre 18 le dit au lecteur. Chantier.
 - **Rapport AWR** : `awrrpt.sql` et `DBMS_WORKLOAD_REPOSITORY.AWR_REPORT_TEXT` n'existent pas, et aucun instantane horaire n'est pris tout seul. Le chapitre 19
   le dit. Chantier.
-- **Resource Manager** : `switch_time`, `switch_elapsed_time`, `CANCEL_SQL` (ORA-00040), `active_sess_pool_p1` et `max_idle_time` sont ranges et affiches, pas
-  appliques. Il n'y a pas de processeur a partager dans la simulation ; `max_idle_time` serait faisable a cote de `IDLE_TIME`
-  (`IdleSessionMonitor`), mais le texte et le delai rendus par 19.3 restent a mesurer. `utilization_limit` : meme etat. Le chapitre 21 avertit le lecteur.
+- **Resource Manager** : `switch_time`, `switch_elapsed_time`, `CANCEL_SQL` (ORA-00040), `active_sess_pool_p1` et `max_idle_blocker_time` sont ranges et affiches, pas
+  appliques. Il n'y a pas de processeur a partager dans la simulation, et `max_idle_blocker_time` demande une vraie file d'attente de verrous. `utilization_limit` : meme etat. Le chapitre 21 avertit le lecteur.
 - **`DBMS_SCHEDULER.EVALUATE_CALENDAR_STRING`** manque.
 - **Verrous de ligne** : un UPDATE en conflit dans un bloc PL/SQL ou par une connexion Oracle Net echoue tout de suite (ORA-00054) ; `WAIT n` rend ORA-30006
   sans attendre ; ORA-00060 n'est pas ecrit dans le journal d'alerte. L'executeur est synchrone.

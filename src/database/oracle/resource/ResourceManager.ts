@@ -136,6 +136,13 @@ export class ResourceCatalog {
     return [...this.priorities.entries()].sort((a, b) => a[1] - b[1]);
   }
 
+  planTreeHolds(top: string, plan: string, visited: Set<string> = new Set()): boolean {
+    if (top === plan) return true;
+    if (visited.has(top)) return false;
+    visited.add(top);
+    return this.directivesOf(top).some(directive => directive.type === 'PLAN' && this.planTreeHolds(directive.groupOrSubplan, plan, visited));
+  }
+
   planTreeIncludes(plan: string, group: string, visited: Set<string> = new Set()): boolean {
     if (visited.has(plan)) return false;
     visited.add(plan);
@@ -191,6 +198,7 @@ export class ResourceManager {
   private readPlanParameter: () => string = () => '';
   private readonly submitted: Array<() => void> = [];
   private readonly requests = new Map<string, number>();
+  private readonly idleKills = new Map<string, number>();
 
   bindPlanParameter(read: () => string): void {
     this.readPlanParameter = read;
@@ -371,8 +379,22 @@ export class ResourceManager {
     return this.requests.get(group) ?? 0;
   }
 
+  idleLimitSeconds(group: string): number | null {
+    return this.current.directives.find(directive => directive.groupOrSubplan === group && directive.maxIdleTime !== null
+      && this.current.planTreeHolds(this.topPlan, directive.plan))?.maxIdleTime ?? null;
+  }
+
+  recordIdleKill(group: string): void {
+    this.idleKills.set(group, this.idleSessionsKilledIn(group) + 1);
+  }
+
+  idleSessionsKilledIn(group: string): number {
+    return this.idleKills.get(group) ?? 0;
+  }
+
   resetRuntimeStatistics(): void {
     this.requests.clear();
+    this.idleKills.clear();
   }
 
   private matchingMapping(session: SessionMappingIdentity): GroupMapping | null {
@@ -387,7 +409,8 @@ export class ResourceManager {
   }
 
   resolveSwitchTarget(group: string, executionSeconds: number): string | null {
-    const directive = this.current.directives.find(candidate => candidate.plan === this.topPlan && candidate.groupOrSubplan === group.toUpperCase());
+    const [plan, consumer] = [this.topPlan, group.toUpperCase()];
+    const directive = this.current.directives.find(candidate => candidate.plan === plan && candidate.groupOrSubplan === consumer);
     if (!directive || directive.switchTime === null || directive.switchGroup === null) return null;
     return executionSeconds >= directive.switchTime ? directive.switchGroup : null;
   }

@@ -44,6 +44,7 @@ interface LiveMeasures {
   readonly columns: Map<string, ColumnStatistics>;
   readonly indexes: Map<string, IndexStatistics>;
   readonly shares: Map<string, ReadonlyMap<string, number> | null>;
+  rowLength?: number;
 }
 
 function declaredLength(column: TableMeta['columns'][number]): number {
@@ -72,7 +73,7 @@ export class OptimizerStatistics {
     if (meta === undefined) return { rows: UNKNOWN_TABLE_ROWS, blocks: tableDataBlocks(UNKNOWN_TABLE_ROWS, UNKNOWN_ROW_LENGTH), rowLength: UNKNOWN_ROW_LENGTH };
     const rows = meta.rowCount ?? 0;
     const rowLength = meta.columns.reduce((sum, column) => sum + declaredLength(column), 0);
-    return { rows, blocks: tableDataBlocks(Math.max(rows, meta.peakRowCount ?? 0), this.sampledRowLength(schema, name)), rowLength };
+    return { rows, blocks: tableDataBlocks(Math.max(rows, meta.peakRowCount ?? 0), this.sampledRowLength(schema, meta)), rowLength };
   }
 
   column(schema: string, table: string, column: string): ColumnEstimate | null {
@@ -154,8 +155,10 @@ export class OptimizerStatistics {
     return measured;
   }
 
-  private sampledRowLength(schema: string, table: string): number {
-    return this.instance.statistics?.rowLengthOf(schema, table, SAMPLED_ROWS) ?? UNKNOWN_ROW_LENGTH;
+  private sampledRowLength(schema: string, meta: TableMeta): number {
+    const measures = this.measuresOf(meta);
+    measures.rowLength ??= this.instance.statistics?.rowLengthOf(schema, meta.name, SAMPLED_ROWS);
+    return measures.rowLength ?? UNKNOWN_ROW_LENGTH;
   }
 
   private measuresOf(meta: TableMeta): LiveMeasures {

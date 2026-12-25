@@ -293,6 +293,55 @@ const figures = {
       { from: 'srv', to: 'fgt' }, { from: 'fgt', to: 'pc', dashed: true, label: 'rien' }, { from: 'fgt', to: 'icmp', dashed: true },
     ],
   }),
+  'arbre-depannage': boxes({
+    width: 640, height: 400,
+    items: [
+      ...[
+        ['q1', '1. Les passerelles\nse joignent ?', 'Opérateur, câble, adresse,\nroute par défaut'],
+        ['q2', '2. Quelqu’un demande\nle tunnel ?', 'Avant IKE : route, liste d’accès,\nNAT, carte non posée'],
+        ['q3', '3. La phase 1\nest debout ?', 'UDP 500 filtré, version, algorithmes,\nclé, identité'],
+        ['q4', '4. La phase 2, pour\nce réseau, est debout ?', 'Réseaux en miroir, algorithmes\nESP, PFS'],
+        ['q5', '5. Les compteurs montent\ndans les deux sens ?', 'ESP filtré, route de retour,\npolitique, relais IP'],
+      ].flatMap(([id, question, cause], index) => [
+        { id, x: 40, y: 5 + index * 68, w: 220, h: 44, text: question, ...SEALED },
+        { id: `${id}n`, x: 380, y: 5 + index * 68, w: 250, h: 44, text: cause, ...SECRET },
+      ]),
+      { id: 'fin', x: 40, y: 350, w: 220, h: 44, text: 'Le tunnel va bien :\nposte, serveur, taille des paquets', ...SAFE },
+    ],
+    arrows: [
+      ...['q1', 'q2', 'q3', 'q4', 'q5'].map((id) => ({ from: id, to: `${id}n`, label: 'non' })),
+      ...[['q1', 'q2'], ['q2', 'q3'], ['q3', 'q4'], ['q4', 'q5'], ['q5', 'fin']].map(([from, to]) => ({ from, to, vertical: true, label: 'oui' })),
+    ],
+  }),
+  'dix-etapes': boxes({
+    width: 640, height: 210,
+    items: [
+      { id: 'a', x: 5, y: 65, w: 90, h: 80, text: 'Le poste\nqui appelle', ...PAPER },
+      { id: 'g1', x: 140, y: 40, w: 110, h: 44, text: 'Ma passerelle\nsortie : +1', ...SEALED },
+      { id: 'g2', x: 390, y: 40, w: 110, h: 44, text: 'Sa passerelle\nentrée : +1', ...SEALED },
+      { id: 'b', x: 545, y: 65, w: 90, h: 80, text: 'Le serveur\nqui répond', ...PAPER },
+      { id: 'g3', x: 390, y: 126, w: 110, h: 44, text: 'Sa passerelle\nsortie : +1', ...SEALED },
+      { id: 'g4', x: 140, y: 126, w: 110, h: 44, text: 'Ma passerelle\nentrée : +1', ...SEALED },
+      caption('aller', 180, 10, 280, "L'aller : route, liste, NAT, chiffrement"),
+      caption('retour', 180, 184, 280, 'Le retour : route, politique, chiffrement'),
+    ],
+    arrows: [
+      { from: 'a', to: 'g1' }, { from: 'g1', to: 'g2', label: 'protocole 50' }, { from: 'g2', to: 'b' },
+      { from: 'b', to: 'g3', leftward: true }, { from: 'g3', to: 'g4', leftward: true, label: 'protocole 50' }, { from: 'g4', to: 'a', leftward: true },
+    ],
+  }),
+  'cinq-temps-audit': boxes({
+    width: 640, height: 130,
+    items: [
+      { id: 'c1', x: 5, y: 35, w: 102, h: 60, text: 'Cadrer\nla grille', ...SEALED },
+      { id: 'c2', x: 137, y: 35, w: 102, h: 60, text: 'Collecter\nles preuves', ...PAPER },
+      { id: 'c3', x: 269, y: 35, w: 102, h: 60, text: 'Comparer\nles écarts', ...PAPER },
+      { id: 'c4', x: 401, y: 35, w: 102, h: 60, text: 'Conclure\nles constats', ...PAPER },
+      { id: 'c5', x: 533, y: 35, w: 102, h: 60, text: 'Suivre\nle contrôle', ...SEALED },
+      caption('note', 100, 106, 440, "Et l'on recommence : un audit est une photographie"),
+    ],
+    arrows: [['c1', 'c2'], ['c2', 'c3'], ['c3', 'c4'], ['c4', 'c5']].map(([from, to]) => ({ from, to })),
+  }),
 };
 
 for (const [name, svg] of Object.entries(figures)) writeFileSync(join(here, `${name}.svg`), `${svg}\n`);

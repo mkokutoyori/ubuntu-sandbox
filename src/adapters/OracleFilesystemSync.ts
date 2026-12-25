@@ -32,6 +32,7 @@ import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { getDefaultScheduler, type TimerHandle } from '@/events/Scheduler';
 import type { OracleInstance } from '@/database/oracle/OracleInstance';
 import { alertXmlMessage, databaseAlertXmlPath, type AlertLogEntry } from '@/database/oracle/alert/AlertLog';
+import { ddlLogLines, ddlLogPath, ddlXmlMessage, ddlXmlPath } from '@/database/oracle/alert/DdlLog';
 import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, oracleError } from '@/database/oracle/OracleConfig';
 import { hostNowMs, hostOffsetLabel, hostWallDate } from '@/database/oracle/time/OracleHostClock';
 import { osAuditFileName } from '@/database/oracle/security/audit/OsAuditFile';
@@ -170,6 +171,17 @@ export class OracleFilesystemSync {
           return;
         }
         this.mirrorAlertLog(dev, deviceId, sid, instance, line);
+      }),
+
+      this.bus.subscribe('oracle.instance.ddl-logged', (e) => {
+        const { deviceId, sid, entry } = e.payload;
+        const dev = this.dev(deviceId);
+        const instance = this.ctx.resolveDatabase(deviceId)?.instance;
+        if (!dev || !instance) return;
+        const host = { name: instance.hostName(), address: instance.hostAddress() };
+        for (const [path, added] of [[ddlLogPath(sid), ddlLogLines(entry)], [ddlXmlPath(), ddlXmlMessage(entry, host, !this.fileExists(dev, ddlXmlPath()))]]) {
+          if (!appendAsOracle(dev, path, added)) writeAsOracle(dev, path, added);
+        }
       }),
 
       this.bus.subscribe('oracle.listener.connection-logged', (e) => {

@@ -219,7 +219,6 @@ describe('debug — Oracle data dictionary', () => {
       // ── 15. LIBRARY CACHE / SHARED POOL ─────────────────────────
       { section: 'library cache', cmd: 'SELECT * FROM v$librarycache;' },
       'SELECT * FROM v$librarycache_memory WHERE rownum < 30;',
-      'SELECT * FROM v$libraryobj WHERE rownum < 30;',
       'SELECT * FROM v$libcache_locks WHERE rownum < 30;',
       'SELECT * FROM v$db_object_cache WHERE rownum < 30;',
       'SELECT * FROM v$open_cursor WHERE rownum < 30;',
@@ -233,11 +232,8 @@ describe('debug — Oracle data dictionary', () => {
       'SELECT * FROM v$buffer_pool;',
       'SELECT * FROM v$buffer_pool_statistics;',
       'SELECT * FROM v$db_cache_advice;',
-      'SELECT * FROM v$cache_stats;',
 
       // ── 17. CLUSTER / RAC ────────────────────────────────────────
-      { section: 'cluster / RAC', cmd: 'SELECT * FROM v$cluster_instance;' },
-      'SELECT * FROM v$rac_global_view;',
       'SELECT * FROM gv$instance;',
       'SELECT * FROM gv$session;',
       'SELECT * FROM gv$process;',

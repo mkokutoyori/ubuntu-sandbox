@@ -1,3 +1,4 @@
+import type { DdlLogEntry } from './alert/DdlLog';
 import type { CursorBind } from './cursor/CursorBinds';
 import type { AdministrativeRole } from './security/OracleSession';
 /**
@@ -793,6 +794,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.instance.server-process-started';     payload: OracleServerProcessStartedPayload }
   | { topic: 'oracle.instance.server-process-stopped';     payload: OracleServerProcessStoppedPayload }
   | { topic: 'oracle.instance.alert-log-entry-added';    payload: OracleAlertLogEntryAddedPayload }
+  | { topic: 'oracle.instance.ddl-logged';               payload: OracleDeviceRef & { readonly entry: DdlLogEntry } }
   | { topic: 'oracle.listener.connection-logged';        payload: OracleDeviceRef & { readonly listener: string } }
   | { topic: 'oracle.instance.parameter-changed';        payload: OracleParameterChangedPayload }
   | { topic: 'oracle.instance.redo-log-switched';        payload: OracleRedoLogSwitchedPayload }

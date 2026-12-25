@@ -278,6 +278,7 @@ import { dosFinding, dosTrafficOfIpv4, type DosTraffic } from './dos/DosGate';
 import { LoggingConfig } from '../inspection/config/LoggingConfig';
 import { localOriginatedSessions } from './session/LocalOriginatedSessions';
 import { SyslogAgent } from '../../syslog/SyslogAgent';
+import { DeferredLogRelay } from './logging/DeferredLogRelay';
 import { SyslogCollectorTable } from './logging/SyslogCollectors';
 import { projectLoggingOntoSyslogAgent } from '../../syslog/loggingProjection';
 import { LogRoller } from './logging/LogRoller';
@@ -694,8 +695,8 @@ export class Firewall extends Equipment {
         });
       },
       onLogRecord: (record) => {
-        this.logRecordRelay?.(record);
-        this.automation?.engine.observe(record);
+        if (record.type === 'event' && record.subtype === 'vpn') this.vpnRecordRelay.accept(record);
+        else this.relayLogRecord(record);
       },
       policyKeyedBy: profile.policyKeyedBy,
       policyNamesZones: profile.policyNamesZones,
@@ -1042,6 +1043,13 @@ export class Firewall extends Equipment {
       }),
     ];
     this.detachTrapSources = () => { for (const unsubscribe of unsubscribers) unsubscribe(); };
+  }
+
+  private readonly vpnRecordRelay = new DeferredLogRelay((record) => this.relayLogRecord(record));
+
+  private relayLogRecord(record: FirewallLogRecord): void {
+    this.logRecordRelay?.(record);
+    this.automation?.engine.observe(record);
   }
 
   private readonly vpnEvents = new VpnEventLog({

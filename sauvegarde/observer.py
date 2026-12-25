@@ -25,7 +25,7 @@ def state():
             used=sum(c for x,c in ev if r-span<=x<=ts)
             if used>5e6 and (last is None or r!=last): caps.append(used); last=r
         now=time.time(); prev=max([reset_at(ts,t) or 0 for ts,t in hits if key in t and (reset_at(ts,t) or 0)<=now] or [0])
-        start=max(prev,now-span) if key=='5-hour' else max(prev+span*((now-prev)//span),now-span) if prev else now-span
+        start=max(prev+span*((now-prev)//span),now-span) if prev else now-span
         used=sum(c for x,c in ev if x>=start)
         recent=caps[-6:]
         if recent: out[name]=(used,sorted(recent)[len(recent)//3],start)

@@ -15,6 +15,7 @@
  * - Real packet filtering with counter updates
  */
 
+import { ETC_PROTOCOLS } from './nss/SystemFiles';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { formatCtime } from './time/ctime';
 import { parseStateList } from './netfilter/ConntrackStates';
@@ -525,10 +526,15 @@ const PROTOCOL_NUMBERS: Readonly<Record<string, number>> = {
   icmpv6: IP_PROTO_ICMPV6, mh: IP_PROTO_MOBILITY, 'ipv6-mh': IP_PROTO_MOBILITY, all: ANY_PROTOCOL,
 };
 
+const DECLARED_PROTOCOLS: ReadonlyMap<string, number> = new Map(ETC_PROTOCOLS.split('\n').flatMap((line) => {
+  const [name, number, ...aliases] = line.replace(/#.*$/, '').trim().split(/\s+/);
+  return number === undefined ? [] : [name, ...aliases].map((word) => [word, Number(number)] as const);
+}));
+
 function protocolNumberOf(text: string): number | null {
   if (Object.prototype.hasOwnProperty.call(PROTOCOL_NUMBERS, text)) return PROTOCOL_NUMBERS[text];
   if (/^\d+$/.test(text) && Number(text) <= 255) return Number(text);
-  return null;
+  return DECLARED_PROTOCOLS.get(text) ?? null;
 }
 const VALID_BUILTIN_POLICIES = new Set<string>(['ACCEPT', 'DROP']);
 const VALID_TARGETS = new Set<string>(['ACCEPT', 'DROP', 'REJECT', 'LOG', 'MASQUERADE', 'DNAT', 'SNAT', 'REDIRECT', 'RETURN', 'MARK', 'CONNMARK', 'NOTRACK', 'SET']);

@@ -30,14 +30,14 @@
  * PACKAGE|FUNCTION|PROCEDURE did not parse, DBA_APPLICATION_ROLES and DBA_CODE_ROLE_PRIVS were absent, SET ROLE of an application role must answer
  * ORA-28201); the 6 that pass either way are the user, role and package creation statements and the final drops (witnesses).
  *
- * Security feature dictionary views (30 statements): 21 fell before the change (DBA_CONNECT_ROLE_GRANTEES, DBA_SQL_PROFILES, DBA_LOCKDOWN_PROFILES, DBA_XS_*,
- * DBA_TSDP_*, DBA_SENSITIVE_DATA, DBA_WALLET_*, DBA_MFA_USERS, DBA_AQ_AGENT_PRIVS and DBA_ACL_NAME_MAP answered ORA-00942); the 9 that pass either way
+ * Security feature dictionary views (28 statements): 19 fell before the change (DBA_CONNECT_ROLE_GRANTEES, DBA_SQL_PROFILES, DBA_LOCKDOWN_PROFILES, DBA_XS_*,
+ * DBA_TSDP_*, DBA_SENSITIVE_DATA, DBA_WALLET_*, DBA_AQ_AGENT_PRIVS and DBA_ACL_NAME_MAP answered ORA-00942); the 9 that pass either way
  * are the user and role creation and drop statements and the CONNECT-grantee query of a user granted directly (witnesses).
  *
- * Schema privileges, GRANT/REVOKE ... ON SCHEMA and DBA_/USER_SCHEMA_PRIVS (24 statements): 15 fell before the change (the syntax did not parse, the views were
- * absent); the 9 that pass either way are the user and table creation and the drops (witnesses).
+ * Schema privileges (GRANT ... ON SCHEMA, DBA_SCHEMA_PRIVS, DBA_SYS_PRIVS_ALL) exist only from 23ai on; 19.3 refuses them, see
+ * probe-sql-refusals-of-23ai-features-measured-on-19-3.
  *
- * Resource Manager grants and the empty security views (12 statements): all 12 fell before the change (DBA_RSRC_CONSUMER_GROUP_PRIVS, DBA_RSRC_MANAGER_SYSTEM_PRIVS and 25 other
+ * Resource Manager grants and the empty security views (11 statements): all 11 fell before the change (DBA_RSRC_CONSUMER_GROUP_PRIVS, DBA_RSRC_MANAGER_SYSTEM_PRIVS and 24 other
  * dictionary views of features this database has no object for answered ORA-00942); there is no witness in this battery, the lab's soundness is carried by the other batteries of the file.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -55,9 +55,8 @@ import vpdRedactionNetworkAcl from './fixtures/oracle-free-vpd-redaction-network
 import networkAclAdmin from './fixtures/oracle-free-network-acl-admin.json';
 import applicationRoles from './fixtures/oracle-free-application-roles-and-code-grants.json';
 import securityFeatureViews from './fixtures/oracle-free-security-feature-views.json';
-import schemaPrivileges from './fixtures/oracle-free-schema-privileges.json';
 import resourceManagerViews from './fixtures/oracle-free-resource-manager-and-empty-security-views.json';
-import javaPolicyJobRolesSysPrivsAll from './fixtures/oracle-free-java-policy-job-roles-sys-privs-all.json';
+import javaPolicyAndJobRoles from './fixtures/oracle-free-java-policy-and-job-roles.json';
 import { differences, runCorpusOnSimulator, type Fixture } from './_oracleDifferential';
 
 interface Replay { name: string; fixture: Fixture; known: Readonly<Record<number, string>> }
@@ -81,7 +80,6 @@ const REPLAYS: readonly Replay[] = [
       8: TRADITIONAL_AUDIT_DESUPPORTED, 10: TRADITIONAL_AUDIT_DESUPPORTED, 11: TRADITIONAL_AUDIT_DESUPPORTED,
       12: TRADITIONAL_AUDIT_DESUPPORTED, 13: TRADITIONAL_AUDIT_DESUPPORTED, 14: TRADITIONAL_AUDIT_DESUPPORTED,
       15: TRADITIONAL_AUDIT_DESUPPORTED,
-      23: 'the catalogue of predefined policies grows with the release (ORA_ALL_TOPLEVEL_ACTIONS, ORA_LOGIN_LOGOUT, ORA_LOGON_LOGOFF, DV and OLS ones are 21c and later or option-dependent)',
       24: 'predefined enabled policies differ between 19c (ORA_LOGON_FAILURES, ORA_SECURECONFIG) and 23ai',
       37: 'the UNIFIED AUDIT TRAIL FILES rows of DBA_AUDIT_MGMT_CONFIG_PARAMS are 23ai',
       38: 'V$OPTION Unified Auditing is FALSE in 19c mixed mode, TRUE in 23ai',
@@ -133,15 +131,11 @@ const REPLAYS: readonly Replay[] = [
     known: { 12: 'the reference is 23ai: its DBA_XS_USERS carries columns the 19c view does not have' },
   },
   {
-    name: 'schema privileges', fixture: schemaPrivileges as unknown as Fixture,
-    known: {},
-  },
-  {
     name: 'resource manager grants and empty security views', fixture: resourceManagerViews as unknown as Fixture,
     known: {},
   },
   {
-    name: 'DBA_JAVA_POLICY, DBA_SCHEDULER_JOB_ROLES and DBA_SYS_PRIVS_ALL', fixture: javaPolicyJobRolesSysPrivsAll as unknown as Fixture,
+    name: 'DBA_JAVA_POLICY and DBA_SCHEDULER_JOB_ROLES', fixture: javaPolicyAndJobRoles as unknown as Fixture,
     known: {},
   },
   {

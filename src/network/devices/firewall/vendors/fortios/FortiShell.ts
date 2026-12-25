@@ -1295,7 +1295,7 @@ export class FortiShell {
     if (path === 'system performance firewall packet-distribution') return renderPacketDistribution(this.fw.packetDistribution());
     if (path === 'router info bfd neighbor') return renderBfdNeighbors(this.fw);
     if (path === 'vpn ipsec stats tunnel') {
-      return renderIpsecTunnelStats(this.fw.getTunnelTable());
+      return renderIpsecTunnelStats(this.fw.getTunnelTable(), this.fw);
     }
     if (path === 'system admin list') {
       return renderAdminSessionList(this.fw.getAdminSessions().list(),

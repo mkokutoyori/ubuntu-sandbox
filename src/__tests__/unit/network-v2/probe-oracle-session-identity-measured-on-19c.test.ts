@@ -237,6 +237,7 @@ describe('V$SESSION background rows, as on 19c', () => {
       '<null>|(LGWR)|rdbms ipc message|_ORACLE_BACKGROUND_GROUP_',
       '<null>|(CKPT)|rdbms ipc message|_ORACLE_BACKGROUND_GROUP_',
       '<null>|(RECO)|rdbms ipc message|_ORACLE_BACKGROUND_GROUP_',
+      '<null>|(DBRM)|rdbms ipc message|_ORACLE_BACKGROUND_GROUP_',
       '<null>|(SVCB)|wait for unread message on broadcast channel|_ORACLE_BACKGROUND_GROUP_',
       '<null>|(MMON)|rdbms ipc message|_ORACLE_BACKGROUND_GROUP_',
       '<null>|(MMNL)|rdbms ipc message|_ORACLE_BACKGROUND_GROUP_',

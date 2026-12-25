@@ -22,7 +22,6 @@ registerView({
       if (def.name.startsWith('DBA_HIST_')) continue;
       if (def.name === 'V$ACTIVE_SESSION_HISTORY') continue;
       if (def.name === 'V$SYSMETRIC_HISTORY') continue;
-      if (def.name === 'V$SESSION_METRIC_HISTORY') continue;
       try {
         const sample = def.query(ctx);
         for (const c of sample.columns) {

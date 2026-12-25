@@ -42,9 +42,10 @@ function relationsIn(node: unknown, found: FoundRelation[], within?: SelectState
     return;
   }
   const block = (node as { type?: string }).type === 'SelectStatement' ? node as SelectStatement : within;
-  const { withClause, ...rest } = candidate;
-  for (const value of Object.values(rest)) relationsIn(value, found, block);
-  relationsIn(withClause, found, block);
+  for (const key of Object.keys(node)) {
+    if (key !== 'withClause' && key !== 'position') relationsIn((node as Record<string, unknown>)[key], found, block);
+  }
+  if (candidate.withClause !== undefined) relationsIn(candidate.withClause, found, block);
 }
 
 const DEEPEST_VIEW = 16;

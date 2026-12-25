@@ -28,9 +28,16 @@ export interface DeleteScan {
 
 export interface UpdateScan {
   readonly source: StorageRow[];
+  readonly positions: readonly number[] | null;
+  at: number;
   readonly limit: number;
   next: number;
   count: number;
+}
+
+export interface RowCandidates {
+  readonly source: StorageRow[];
+  readonly positions: readonly number[];
 }
 
 function scanConflict(): OracleError {
@@ -457,9 +464,10 @@ export abstract class BaseStorage {
     return scan.count;
   }
 
-  beginUpdateScan(schema: string, tableName: string): UpdateScan {
-    const table = this.getTableData(schema, tableName);
-    return { source: table.rows, limit: table.rows.length, next: 0, count: 0 };
+  beginUpdateScan(schema: string, tableName: string, candidates: RowCandidates | null = null): UpdateScan {
+    const { rows } = this.getTableData(schema, tableName);
+    const positions = candidates?.source === rows ? candidates.positions : null;
+    return { source: rows, positions, limit: positions?.length ?? rows.length, next: 0, at: 0, count: 0 };
   }
 
   advanceUpdateScan(
@@ -471,7 +479,9 @@ export abstract class BaseStorage {
     if (table.rows !== scan.source) throw scanConflict();
     while (scan.next < scan.limit) {
       if ((scan.next & 255) === 255 && stop()) return false;
-      const i = scan.next++;
+      const i = scan.positions === null ? scan.next : scan.positions[scan.next];
+      scan.next++;
+      scan.at = i;
       if (predicate(table.rows[i])) {
         const before = table.rows[i];
         table.rows[i] = updater(table.rows[i]);
@@ -609,18 +619,19 @@ export abstract class BaseStorage {
     return [...local, ...elsewhere];
   }
 
-  findRowsByKey(
-    schema: string,
-    tableName: string,
-    columnOrdinals: number[],
-    values: CellValue[],
-  ): StorageRow[] | null {
+  findRowsByKey(schema: string, tableName: string, columnOrdinals: number[], values: CellValue[]): StorageRow[] | null {
+    const found = this.findCandidatesByKey(schema, tableName, columnOrdinals, values);
+    return found === null ? null : found.positions.map(position => found.source[position]);
+  }
+
+  findCandidatesByKey(schema: string, tableName: string, columnOrdinals: number[], values: CellValue[]): RowCandidates | null {
     const table = this.tables.get(schema.toUpperCase())?.get(tableName.toUpperCase());
     if (!table) return null;
-    return this.rowIndexes.probe(
+    const positions = this.rowIndexes.probePositions(
       `${schema.toUpperCase()}.${tableName.toUpperCase()}`,
       table.epoch, table.rows, columnOrdinals, values,
     );
+    return positions === null ? null : { source: table.rows, positions: [...positions] };
   }
 
   getIndexRuntimeStats(): Readonly<IndexRuntimeStats> {

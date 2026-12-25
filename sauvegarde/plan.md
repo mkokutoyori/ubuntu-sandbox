@@ -54,6 +54,29 @@ A faire, dans l'ordre :
    e. texte du message IKMP_INVAL_CERT (IOS : « Certificate received from A.B.C.D is bad: ... »).
    Treval n'a pas de politique de sortie : en ajouter une avec NAT pour publier la CRL sur SRV-EXTRANET (nginx installe mais desactive : systemctl enable --now nginx).
 5. Chapitres 19 (Solene, Windows + journal VPN FortiGate), 20 (Yannick), 21 TP : script = sonde probe-two-roamers-behind-one-nat-reach-the-fortigate. Puis 03-fin-partie-3.json, labHealth, e2e, PDF, typecheck. Allonger les chapitres 7 a 15.
+- Chapitre 16 commite. En cours : defauts Cisco PKI (a a e) avant les chapitres 17-18.
+
+# ETAT PARTIE 3 (dernier point, limite a 90 %)
+Commite : chapitre 16 ; WIP PKI Cisco + CRL FortiGate ; WIP chapitres 17-18 (sources/17-*.md, 18-*.md, figure certificat).
+Mesure : etapes ch17 et ch18 toutes vertes via /tmp/lv/p2.sh (FROM=ch17, LAB=labs/03-fin-partie-3.json tel que laisse par le ch16).
+Reste, dans l'ordre :
+1. Regression /tmp/lv/pki2.txt (259 fichiers), journal /tmp/lv/pki2.log, NON terminee. Echec vu a analyser : probe-fortigate-vpn-event-log, 1er cas.
+   Discriminer probe-fortigate-reads-the-revocation-list-it-is-given par git stash (son en-tete affirme 5/5, non verifie). Typecheck sous flock : reference 246 erreurs (mandeng), releve avant les editions CRL FortiGate.
+2. Ch17-18 : `fortios('ch18-exo-journal')` n'est montre nulle part (a montrer ou retirer) ; prose 18 a relire contre les sorties ; book.json += 17, 18 ; /tmp/lv/book.sh ; labHealth 03 (certificats) ; commit ; PREVENIR le coordinateur (16 a 18).
+3. Defauts mesures, NON corriges (src/network) :
+   a. [CORRIGE] IPSecEngine.handleIkeDatagram : un keepalive NAT (sans en-tete IKE) du 2e client ecrit translatedPorts du 1er ; Solene perd ses reponses des que Yannick est connecte. Ne suivre le port que si payload.header existe. Sonde : attendre 20 s entre les deux.
+   b. [CORRIGE] answerAuth (IKEv2 repondeur) : un refus n'appelle pas announceFailure, donc aucun journal VPN FortiGate pour certificat refuse ou mot de passe faux.
+   c. [CORRIGE] VpnEventLog : user et assignip a N/A sur phase2-down / tunnel-down.
+   d. Windows : InterfaceAlias « ppp0 » dans Get-NetRoute au lieu du nom de la connexion.
+   e. revocation-check absent : la vue dit crl, le moteur ne verifie rien.
+   f. ordre de `execute log display` (plus ancien d'abord) : non sourcable ici.
+4. Ch19 : etapes dans partThree.ts (dependent de 3a a 3c), dernier essai /tmp/lv/p2.out et p2.fail, prose a ecrire. Ch20 : etapes ebauchees (DNS, droits, split tunnel a completer). Ch21 TP. Puis 03 definitif, e2e, PDF, typecheck, chapitres 7 a 15 a allonger.
+_scratch_livre et _scratch_p2 : non commites, dans src/__tests__/unit/labs.
+
+# POINT SUIVANT
+Chapitres 16, 17, 18 TERMINES et commites (livre 4/4, labs 5/5). Points 2, 3a, 3b, 3c ci-dessus regles ; sonde CRL verifiee (5 cas tombent sur 00722939d).
+Etapes ch19/ch20 ecrites, exportees par partThree.ts (SOLENE_AT_THE_HOTEL, YANNICK_NEXT_DOOR), NON branchees dans PART_THREE_STEPS.
+RESTE : regression /tmp/lv/pki2.txt (jamais terminee), typecheck, prose 19 et 20, TP 21, 3d et 3e, e2e, PDF, allonger 7 a 15.
 # Partie 4 (worktree /home/user/wt-partie4, branche ipsec-partie4)
 Chapitres 22 a 28 + annexes. Numeros : 16-21 = partie 3 (agent livre). 22 methode, 23 phase 1, 24 monte mais rien ne passe, 25 durcir, 26 auditer, 27 TP une journee aux Moulins, 28 Et maintenant ?, annexes A B C (29, 30, 31).
 Mesures : /tmp/ip/p4/*.txt (scripts) *.out, lanceur /tmp/ip/p4/run.sh LAB SCRIPT OUT [SAVE].
@@ -75,12 +98,48 @@ Mesures : /tmp/ip/p4/*.txt (scripts) *.out, lanceur /tmp/ip/p4/run.sh LAB SCRIPT
 - NON fait : iptables TCPMSS, rightid de charon, @ des identites.
 - Mesures faites : a (visite), b (phase 1), c (phase 2/data), d (rejeu, identite), e (IKEv2 Kermaric-Ancelin).
 - Ensuite : chapitres 22 a 28 et annexes (aucun ecrit). Audit : `display local-user` d'Ancelin montre alice, bob, carl, dave : constat a relever.
-# ipsec-swan : reste a faire (worktree /home/user/wt-swan, sans push)
-FAIT et commite : fusion du nouveau mandeng, Charon.ts adapte, ESP dans UDP 4500 (NOMADE-LNX ping 2/2),
-plusieurs CHILD_SA par IKE_SA, renouvellements sur place ; sondes 18/18 et 15/15.
-1. Grand ensemble : /tmp/ip-swan/t5.txt, journal /tmp/ip-swan/t5.log.
-2. Typecheck (tsc tue faute de memoire) : comparer a mandeng.
-3. Rejouer /tmp/ip-swan/c.txt et d.txt. 4. Rapport.
+- 22 et 23 ecrits et commites (sources + etapes ; rendu a generer a la fin). Suite : 24. Regression moteur a relancer : /tmp/ip/p4/reg.lst (78 fichiers), un seul echec vu (8.08, corrige).
+- 24 commite. Suite : 25 (labs intermediaires /tmp/ip/p4/l23.json, l24.json).
+- 25 commite (moteur : TCP du routeur par la crypto map, propositions IKEv2 du pair VRP, iptables -p esp, hmac-sha1-96). Lab /tmp/ip/p4/l25.json. Suite : 26 audit.
+- Defauts laisses : cle RSA (crypto key generate / rsa local-key-pair) non exportee -> SSH refuse apres import ; ESP ne passe pas par iptables INPUT ; no ip access-list retire aussi l'access-group ; UDP emis par un routeur (syslog) ne passe pas par la crypto map ; nat inside accepte en VRP ; charon rightid non verifie.
+- 26 commite (moteur : MTU du tunnel pour les reponses TCP du routeur). Lab /tmp/ip/p4/l26.json. Suite : 27 TP (tunnel neuf Ancelin-Brezac, 3 pannes en chaine Treval-Ancelin, fausse alerte page web, panne FORWARD Brezac).
+## Etat (reprise)
+- Commites : ch. 22 a 26 (sources + etapes), moteur MTU du tunnel pour le TCP du routeur, ACL VRP qui perdait tcp-flag/icmp-type/dscp (sonde 8/9).
+- RESTE, dans l'ordre :
+  1. ch. 27 : etapes src/labs/ipsecZeroToHero/steps/partFour/fullDay.ts puis sources/27-tp-une-journee-aux-moulins.md. Scenario : ronde du matin ; Treval-Ancelin avec 3 pannes en chaine (phase 1, selecteur, politique) ; fausse alerte de Kermaric (nginx de SRV-ERP arrete) ; Brezac FORWARD ; demande neuve = tunnel Ancelin-Brezac (VRP + strongSwan, ouvrir acl 3100, 3999 deja en 10/8, iptables) ; rapport du jour. Partir de /tmp/ip/p4/l26.json.
+  2. ch. 28 conclusion, annexes 29 30 31.
+  3. ch. 15 : la phrase « Aucune session vers Ancelin » doit dire que la session est DOWN (sortie changee par le moteur) ; relire aussi le rendu du ch. 13.
+  4. Livre entier UPDATE_LABS=1 UPDATE_TUTORIAL=1 -> rendu/22..31 et labs/04-fin-partie-4.json, puis ipsec-zero-to-hero-labs.
+  5. Regression /tmp/ip/p4/reg.lst, typecheck compare a la base, figures a regarder (arbre-depannage, dix-etapes, cinq-temps-audit).
+- labHealth '04' : 'sans-tunnel' (PC-ANCELIN vers Brezac = 100% perte) contredira le tunnel neuf du ch. 27 : a adapter pour le lab 04.
+- 27 commite. Suite : 28, annexes 29-31, puis points 3-5 de la liste. Lab /tmp/ip/p4/l27.json.
+- 28 + rendus 22-28 + lab 04 commites ; livre entier 4/4 vert. Suite : annexes 29-31, sante des labs, regression, typecheck, figures.
+- Annexes 29-31 ecrites, a committer apres rendu. Defaut mesure non corrige : VRP display ike error-info ne note jamais un echec de phase 2 (IKEv2 TS / proposition).
+# Plan ipsec-swan (chapitres 7 a 15), etat au moment de la limite
+Worktree /home/user/wt-swan, branche ipsec-swan, pas de push. Ne pas committer _scratch_*.
+
+## Fait (commits)
+- ch07, ch08, ch09, ch10 etoffes, tests du livre et des labs verts apres ch10.
+- Simulateur : no encryption/integrity/group/prf (IKEv2) ; lifetime kilobytes en crypto map ; journal VPN FortiGate
+  (reason en mots FortiOS, SPI entre guillemets) ; diagnose debug enable sans trace de flux n'affiche plus de paquets.
+- WIP : crypto isakmp policy sans authentication = rsa-sig (IPSecEngine.getOrCreateISAKMPPolicy(priority, auth), appel dans
+  CiscoIPSecIKEv1Commands ligne 248). Regression en cours : liste /tmp/ip-swan/l3, journal /tmp/ip-swan/l3.log. Reste : corriger
+  les tests qui omettaient authentication pre-share, ajouter la sonde, verifier le livre. Si trop d'echecs : revert du commit WIP.
+
+## Reste
+1. FAIT ch12, ch13 ; ancien : ch12 (917 mots) : section "pieges des valeurs par defaut" (FGT : creer un brouillon phase1/phase2, show full-configuration | grep ;
+   VRP : ike proposal 99 + display this = des/group1/sha1, ike peer v1 et v2 ; IOS : crypto isakmp policy 99 + show crypto isakmp policy ;
+   effacer les brouillons). Panne d'interoperabilite MESUREE (/tmp/ip-swan/b12.txt et o12) : set dhgrp 14 sur VPN-ANCELIN-P2, tunnel clear,
+   curl 10.10.0.20 marche, +3560 s il ne marche plus (display ike sa : v2:1 sans v2:2 ; journal FGT level error : phase 2 error,
+   tunnel-down duration=3600) ; remede set dhgrp 19 : repart, et tient au renouvellement suivant (+3700 s).
+2. ch13 (1321) : plusieurs selecteurs par CHILD_SA, selectors(total,up) par selecteur.
+3. ch14 (1358) : MTU pas a pas, DF, ICMP trop gros filtre, MSS des deux cotes.
+4. ch15 (862) : enonce plus riche, corrige detaille.
+5. Fin : merge mandeng, typecheck sous flock (reference 244), eslint, regression, tests livre + labs, PDF
+   (TUTORIAL_PDF_CHROMIUM=/opt/pw-browsers/chromium), pages de la partie 2 en image, e2e labs 00-02, rapport.
+Etapes : src/labs/ipsecZeroToHero/steps/partTwo.ts ; regenerer avec /tmp/ip-swan/book.sh ; explorer avec /tmp/ip-swan/x.sh ETAPE SCRIPT.
+L'etat final de 02-fin-partie-2.json (cles, tunnels) ne doit pas changer.
+ch14 FAIT
 # Chantier du livre « IPsec, de zero a heros » (modele : tutoriels/rman-de-zero-a-heros)
 Trois agents : vues (ecrans Huawei VRP + Cisco), strongswan (passerelle, repondeur, ip xfrm, cles publiques), livre (partie 1 et infrastructure). Moteur IKE par etapes : session principale.
 ## Table des matieres

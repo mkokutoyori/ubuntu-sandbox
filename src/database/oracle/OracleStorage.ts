@@ -326,7 +326,7 @@ export class OracleStorage extends BaseStorage {
     stop: () => boolean,
   ): boolean {
     return super.advanceUpdateScan(schema, tableName, scan, predicate, row => {
-      this.noteChangedRows(schema, tableName, scan.next - 1, scan.next - 1);
+      this.noteChangedRows(schema, tableName, scan.at, scan.at);
       return updater(row);
     }, stop);
   }
@@ -529,14 +529,18 @@ export class OracleStorage extends BaseStorage {
    * agree on file numbers and paths.
    */
   listDatafiles(): ListedDatafile[] {
-    return this.numberedDatafiles().map(({ fileNo, tablespace: ts, entry: df }) => ({
-      fileNo, path: df.path, sizeBytes: parseSize(df.size), tablespace: ts.name, readOnly: ts.status === 'READ ONLY', offline: ts.status === 'OFFLINE' || df.offline === true,
+    return this.numberedDatafiles().map(({ tablespace, entry }) => this.listedDatafile(tablespace, entry));
+  }
+
+  private listedDatafile(ts: TablespaceMeta, df: DatafileEntry): ListedDatafile {
+    return {
+      fileNo: df.fileNo!, path: df.path, sizeBytes: parseSize(df.size), tablespace: ts.name, readOnly: ts.status === 'READ ONLY', offline: ts.status === 'OFFLINE' || df.offline === true,
       ...(df.needsRecovery === true ? { needsRecovery: true } : {}),
       ...(df.frozenCheckpoint === undefined ? {} : { frozenCheckpointScn: df.frozenCheckpoint.scn, frozenCheckpointTimeMs: df.frozenCheckpoint.timeMs }),
       ...(df.restoredCheckpoint === undefined ? {} : { restoredCheckpointScn: df.restoredCheckpoint.scn }),
       ...(df.creation === undefined ? {} : { creation: df.creation }),
       ...(df.copyTag === undefined ? {} : { copyTag: df.copyTag }),
-    }));
+    };
   }
 
   listTempfiles(): { fileNo: number; path: string; sizeBytes: number; tablespace: string; autoextend: boolean; maxSizeBytes: number }[] {
@@ -567,7 +571,7 @@ export class OracleStorage extends BaseStorage {
   }
 
   firstUnavailableDatafile(schema: string, table: string): { fileNo: number; path: string } | null {
-    const file = this.datafilesOfTable(schema, table).find((candidate) => this.datafileIsOffline(candidate.fileNo));
+    const file = this.datafilesOfTable(schema, table).find((candidate) => candidate.offline);
     return file === undefined ? null : { fileNo: file.fileNo, path: file.path };
   }
 
@@ -583,7 +587,9 @@ export class OracleStorage extends BaseStorage {
 
   datafilesOfTable(schema: string, table: string): ListedDatafile[] {
     const name = this.tablespaceOfTable(schema, table);
-    return name === undefined ? [] : this.listDatafiles().filter((file) => file.tablespace.toUpperCase() === name.toUpperCase());
+    const tablespace = name === undefined ? undefined : this.tablespaces.get(name.toUpperCase());
+    if (tablespace === undefined || tablespace.type === 'TEMPORARY') return [];
+    return tablespace.datafiles.map(entry => this.listedDatafile(tablespace, entry)).sort((a, b) => a.fileNo - b.fileNo);
   }
 
   defaultTablespaceFor(schema: string): string {
