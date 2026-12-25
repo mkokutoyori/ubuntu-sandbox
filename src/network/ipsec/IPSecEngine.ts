@@ -89,7 +89,7 @@ import {
 import { ikev2PacketLines } from './views/Ikev2DebugLines';
 import { dhGroupBits } from './views/IkeAlgorithms';
 import type {
-  IkeAuthentication, IkeSaView, IkeVersion, IpsecDefaultsView, IpsecPolicyView, IpsecSaView, LivenessView,
+  IkeAuthentication, IkeSaView, IkeVersion, IpsecDefaultsView, NegotiationFailure, IpsecPolicyView, IpsecSaView, LivenessView,
 } from './views/IpsecReadModel';
 import { localEnd, remoteEnd, type SelectorEnd } from './views/SelectorText';
 import {
@@ -958,7 +958,7 @@ export class IPSecEngine implements IProtocolEngine {
   private readonly pendingIke = new Map<string, InitiatorNegotiation>();
   private readonly respondingIke = new Map<string, ResponderNegotiation>();
   private readonly ikeContexts = new Map<string, IkeContext>();
-  private readonly childFailures = new Map<string, string>();
+  private readonly childFailures = new Map<string, { readonly reason: string; readonly atMs: number }>();
   private readonly translatedPorts = new Map<string, number>();
   private readonly peerBySpi = new Map<string, string>();
   private readonly openingPorts = new Map<string, number>();
@@ -1501,6 +1501,14 @@ export class IPSecEngine implements IProtocolEngine {
       for (const dn of list.dn) out.push(`dn ${dn}`);
     }
     return out.join('\n');
+  }
+
+  private ownIdentity(entry: CryptoMapEntry | null, version: IkeVersion, address: string): string {
+    if (entry?.localIdentity !== undefined) return entry.localIdentity;
+    if (version === 2) return address;
+    const profile = entry?.isakmpProfileName ? this.isakmpProfiles.get(entry.isakmpProfileName) : undefined;
+    return this.resolveSelfIdentity(profile?.selfIdentity)
+      ?? (this.isakmpIdentity === 'hostname' ? this.router._getHostnameInternal() : address);
   }
 
   private peerIdentityAccepted(
@@ -4148,13 +4156,7 @@ export class IPSecEngine implements IProtocolEngine {
     const myPSK = version === 2
       ? (this.findIKEv2PSK(peerIP) ?? '')
       : this.findISAKMPPSK(entry, peerIP, ...this.hostnamesFor(peerIP));
-    const profile = version === 1 && entry.isakmpProfileName
-      ? this.isakmpProfiles.get(entry.isakmpProfileName) : undefined;
-    const identity = entry.localIdentity
-      ?? (version === 1
-        ? (this.resolveSelfIdentity(profile?.selfIdentity)
-          ?? (this.isakmpIdentity === 'hostname' ? this.router._getHostnameInternal() : apparentSrcIP))
-        : apparentSrcIP);
+    const identity = this.ownIdentity(entry, version, apparentSrcIP);
     const spiInitIn = randomSPI();
     const offer: IkeOfferMessage = {
       type: 'ike', step: 'offer', version,
@@ -4689,7 +4691,7 @@ export class IPSecEngine implements IProtocolEngine {
       if (!accept.certPayload) return 'Certificate unknown';
       const peerCert = accept.certPayload.cert as X509Certificate;
       const peerVerdict = certAuth.verifier.verify(peerCert);
-      if (!peerVerdict.ok) return this.refusedCertificate(srcIp, peerCert, peerVerdict);
+      if (peerVerdict.ok === false) return this.refusedCertificate(srcIp, peerCert, peerVerdict);
       const unwanted = certAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
       if (unwanted !== null) return unwanted;
       if (!PkiKeyPair.verify(peerCert.publicKey, signed, accept.certPayload.authSignature)) return 'Certificate signature invalid';
@@ -4702,6 +4704,9 @@ export class IPSecEngine implements IProtocolEngine {
       ? (this.findIKEv2PSK(srcIp) ?? this.findIKEv2PSK(pending.apparentSrcIP) ?? '')
       : this.findISAKMPPSK(pending.entry, srcIp, pending.apparentSrcIP, ...this.hostnamesFor(srcIp));
     if (!myPSK || this.ikePskProof(myPSK) !== accept.pskProof) return 'PSK mismatch';
+    if (accept.responderIdentity !== undefined && !this.peerIdentityAccepted(pending.entry, accept.responderIdentity, srcIp)) {
+      return `Peer ID mismatch: received ${accept.responderIdentity}`;
+    }
     pending.psk = myPSK;
     return null;
   }
@@ -4762,7 +4767,7 @@ export class IPSecEngine implements IProtocolEngine {
   }
 
   private recordChildFailure(peerIP: string, reason: string): void {
-    this.childFailures.set(peerIP, reason);
+    this.childFailures.set(peerIP, { reason, atMs: simulationNowMs() });
     this.announceFailure(peerIP, 2, reason);
     this.dbgIpsec(`IPSEC(ipsec_process_proposal): proposal refused by ${peerIP}: ${reason}`);
   }
@@ -4975,7 +4980,7 @@ export class IPSecEngine implements IProtocolEngine {
       if (!certAuth || !offer.certPayload) return 'Certificate unknown';
       const peerCert = offer.certPayload.cert as X509Certificate;
       const peerVerdict = certAuth.verifier.verify(peerCert);
-      if (!peerVerdict.ok) return this.refusedCertificate(srcIp, peerCert, peerVerdict);
+      if (peerVerdict.ok === false) return this.refusedCertificate(srcIp, peerCert, peerVerdict);
       const unwanted = certAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
       if (unwanted !== null) return unwanted;
       const signed = `${offer.natSource ?? srcIp}|${offer.destination}|${offer.initiatorSpi}`;
@@ -5015,6 +5020,7 @@ export class IPSecEngine implements IProtocolEngine {
   private responderProof(session: ResponderNegotiation): IkeAcceptPart {
     const certAuth = this.certAuthOf(session.peerEntry);
     return {
+      responderIdentity: this.ownIdentity(session.peerEntry ?? null, session.offer.version, session.dstIp),
       pskProof: this.ikePskProof(session.psk), rsaNonce: session.rsaReplyNonce,
       certPayload: certAuth && session.rsaReplyNonce === undefined && session.eapUser === undefined
         ? this.responderCertificate(certAuth, session) : undefined,
@@ -5299,7 +5305,7 @@ export class IPSecEngine implements IProtocolEngine {
     if (negotiated === undefined || this.narrowForEntry(offer.trafficSelectors, negotiated) !== null) return negotiated;
     const sameMap = [...this.cryptoMaps.values()].find((map) => [...map.staticEntries.values()].includes(negotiated));
     return this.entriesForPeer(context.identity, srcIp)
-      .filter((entry) => sameMap === undefined || [...sameMap.staticEntries.values()].includes(entry))
+      .filter((entry) => sameMap === undefined || entry.peers.includes(srcIp) || [...sameMap.staticEntries.values()].includes(entry))
       .find((entry) => (entry.ikeVersion ?? context.version) === context.version && this.narrowForEntry(offer.trafficSelectors, entry) !== null)
       ?? negotiated;
   }
@@ -5382,7 +5388,15 @@ export class IPSecEngine implements IProtocolEngine {
   }
 
   ikeFailureReason(peer: string): string | undefined {
-    return this.ikeSADB.get(peer)?.failureReason ?? this.childFailures.get(peer);
+    return this.ikeSADB.get(peer)?.failureReason ?? this.childFailures.get(peer)?.reason;
+  }
+
+  phaseTwoFailures(): NegotiationFailure[] {
+    return [...this.childFailures].map(([remoteAddress, { reason, atMs }]) => ({
+      remoteAddress, reason, atMs,
+      version: this.ikev2SADB.has(remoteAddress) ? 2 : 1,
+      port: (this.ikev2SADB.get(remoteAddress) ?? this.ikeSADB.get(remoteAddress))?.natT ? 4500 : 500,
+    }));
   }
 
   bringUpClientTunnel(peerIP: string, entry: CryptoMapEntry, egressIface: string): boolean | Promise<boolean> {

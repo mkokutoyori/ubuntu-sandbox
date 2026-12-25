@@ -220,6 +220,14 @@ function parseDuration(text: string | undefined, fallback: number): number {
   return Number.parseInt(match[1], 10) * scale;
 }
 
+function unacceptableIdentity(conn: IpsecConn, required: string | null): CharonLine[] {
+  return [
+    dbg1('CFG', `constraint check failed: identity '${required === null ? '%any' : strongswanDn(required)}' required `),
+    dbg1('CFG', `selected peer config '${conn.name}' unacceptable: constraint checking failed`),
+    dbg1('CFG', 'no alternative config found'),
+  ];
+}
+
 function addressRefusal(reason: string): CharonLine[] {
   return /^IPv4 (address )?pool/.test(reason) ? [dbg1('IKE', 'received INTERNAL_ADDRESS_FAILURE notify, no CHILD_SA built')] : [];
 }
@@ -1484,7 +1492,7 @@ export class Charon {
     const name = conn.settings.get('leftcert');
     const certificate = name === undefined || round.authClass !== 'public key' ? null : loadEndEntityCertificate(this.host.vfs, name);
     if (certificate === null) return round.identity ?? localHost?.toString() ?? '%any';
-    const declared = conn.settings.get('leftid') ?? null;
+    const declared = conn.settings.has('leftid') ? round.identity : null;
     return (declared === null ? null : confirmedIdentity(certificate, declared)) ?? strongswanDn(certificate.subject);
   }
 
@@ -1566,7 +1574,7 @@ export class Charon {
     entry.requireXauth = rightRounds.some(round => round.authClass === 'XAuth');
     entry.eapClient = undefined;
     const credential = leftRound.authClass === 'public key' ? this.localCredential(conn) : null;
-    entry.localIdentity = leftRound.authClass === 'public key' ? undefined : conn.settings.get('leftid') ?? leftRound.identity ?? undefined;
+    entry.localIdentity = leftRound.authClass === 'public key' ? undefined : leftRound.identity ?? undefined;
     entry.ikeAuthentication = leftRound.authClass === 'public key' ? 'signature' : 'pre-share';
     entry.ikeCertAuth = credential === null ? undefined
       : this.certificateAuthentication(conn, credential, exchange?.authLines ?? [], exchange?.learnServer ?? (() => {}));
@@ -1667,9 +1675,7 @@ export class Charon {
     lines.push(dbg1('CFG', '  reached self-signed root ca with a path length of 0'),
       dbg1('IKE', `authentication of '${confirmedIdentity(cert, required) ?? subject}' with ${names.authMethod} successful`));
     if (confirmedIdentity(cert, required) === null) {
-      lines.push(dbg1('CFG', `constraint check failed: identity '${required === null ? '%any' : strongswanDn(required)}' required `),
-        dbg1('CFG', `selected peer config '${conn.name}' unacceptable: constraint checking failed`),
-        dbg1('CFG', 'no alternative config found'));
+      lines.push(...unacceptableIdentity(conn, required));
       return 'Peer ID mismatch';
     }
     return null;
@@ -1731,6 +1737,13 @@ export class Charon {
         : [dbg1('IKE', `XAuth authentication of '${xauthIdentity}' (myself) failed`)];
     }
     if (reason === 'AUTHENTICATION_FAILED' || /^(Certificate|CRL)/.test(reason)) return [notified('AUTHENTICATION_FAILED')];
+    const presented = /^Peer ID mismatch: received (.*)$/.exec(reason)?.[1];
+    if (presented !== undefined) {
+      const required = authRoundsOf(conn, 'right')[0].identity ?? peer.toString();
+      return version === 1 ? [dbg1('IKE', `IDir '${presented}' does not match to '${required}'`)] : [
+        dbg1('IKE', `authentication of '${presented}' with ${PSK_METHOD} successful`), ...unacceptableIdentity(conn, required),
+      ];
+    }
     if (reason === 'Peer ID mismatch') return [notified(version === 1 ? 'INVALID_ID_INFORMATION' : 'AUTHENTICATION_FAILED')];
     return [];
   }

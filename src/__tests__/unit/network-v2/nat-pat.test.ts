@@ -366,9 +366,9 @@ describe('Group 5: Huawei VRP — nat static / nat outbound CLI', () => {
     expect(r._getNATEngine().getDynamicRules()).toHaveLength(0);
   });
 
-  it('5.7 nat inside marks interface as inside', async () => {
-    await cfg(r, ['system-view', 'interface GE0/0/0', 'nat inside']);
-    expect(r._getNATEngine().isInsideInterface('GE0/0/0')).toBe(true);
+  it('5.7 nat inside is an IOS command that VRP does not know', async () => {
+    await cfg(r, ['system-view', 'interface GE0/0/0']);
+    expect(await r.executeCommand('nat inside')).toContain('Error:');
   });
 });
 

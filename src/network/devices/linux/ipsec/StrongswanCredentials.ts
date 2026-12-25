@@ -20,6 +20,11 @@ function rdnsOf(dn: string): NameAttribute[] | null {
   }
 }
 
+export function identityFromString(typed: string): string {
+  if (typed.startsWith('@#')) return typed;
+  return typed.startsWith('@@') ? typed.slice(2) : typed.replace(/^@/, '');
+}
+
 export function strongswanDn(subject: string): string {
   const rdns = rdnsOf(subject);
   return rdns === null ? subject : rdns.map(rdn => `${rdn.type}=${rdn.value}`).join(', ');
