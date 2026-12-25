@@ -42,7 +42,7 @@ Les unités aussi se traduisent. `modp2048`, `MODP-2048`, `group 14`, `dh group1
 Presque tout est familier. Deux nouveautés par rapport au chapitre 6 :
 
 - `integrity-algorithm` : IKEv2 distingue l'algorithme qui **scelle** les messages de celui qui **fabrique les clés**. En IKEv1, `authentication-algorithm` faisait les deux ;
-- `undo version 1` au lieu d'`undo version 2`. Un `ike peer` neuf accepte les deux versions ; on **retire** celle dont on ne veut pas. C'est une façon de penser très Huawei : on ne choisit pas, on élimine.
+- `undo version 1` au lieu d'`undo version 2`. Un `ike peer` neuf répond aux deux versions, et ouvre toujours en IKEv2 ; on **retire** celle dont on ne veut pas. C'est une façon de penser très Huawei : on ne choisit pas, on élimine.
 
 La proposition 10 reste en place pour Kermaric. Chaque `ike peer` désigne la sienne : les deux tunnels ne se mélangent pas.
 

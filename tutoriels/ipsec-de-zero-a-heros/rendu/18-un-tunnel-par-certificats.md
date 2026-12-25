@@ -33,8 +33,8 @@ root@srv-erp:~/pki# openssl ca -config ca.cnf -gencrl -out moulins.crl
 Using configuration from ca.cnf
 root@srv-erp:~/pki# openssl crl -in moulins.crl -noout -issuer -lastupdate -nextupdate
 issuer=C = FR, O = Les Moulins de Treval, CN = Moulins Root CA
-lastUpdate=Dec 28 13:45:07 2026 GMT
-nextUpdate=Jan  4 13:45:07 2027 GMT
+lastUpdate=Dec 28 13:45:08 2026 GMT
+nextUpdate=Jan  4 13:45:08 2027 GMT
 root@srv-erp:~/pki# openssl crl -in moulins.crl -outform DER -out moulins.der
 ```
 
@@ -170,7 +170,7 @@ R-KERMARIC(config-ikev2-profile)#authentication remote rsa-sig
 R-KERMARIC(config-ikev2-profile)#no keyring local CLES
 R-KERMARIC(config-ikev2-profile)#pki trustpoint MOULINS
 R-KERMARIC(config-ikev2-profile)#end
-*Dec 28 13:47:55.997: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:47:56.397: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -239,16 +239,16 @@ root@ecoute:~# 8 packets captured
 0 packets dropped by kernel
 tcpdump -n -v -r certificats.pcap udp | grep -E 'proto|isakmp|v2e'
 reading from file certificats.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-13:48:35.997884 IP (tos 0x0, ttl 63, id 43083, offset 0, flags [DF], proto UDP (17), length 269)
+13:48:36.397840 IP (tos 0x0, ttl 63, id 43083, offset 0, flags [DF], proto UDP (17), length 269)
     203.0.113.10.500 > 203.0.113.2.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[I]:
         (p: #1 protoid=isakmp transform=4 len=44
-13:48:35.997893 IP (tos 0x0, ttl 63, id 30950, offset 0, flags [DF], proto UDP (17), length 269)
+13:48:36.397850 IP (tos 0x0, ttl 63, id 30950, offset 0, flags [DF], proto UDP (17), length 269)
     203.0.113.2.500 > 203.0.113.10.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[R]:
         (p: #1 protoid=isakmp transform=4 len=44
-13:48:35.997926 IP (tos 0x0, ttl 63, id 43084, offset 0, flags [DF], proto UDP (17), length 1228)
+13:48:36.397882 IP (tos 0x0, ttl 63, id 43084, offset 0, flags [DF], proto UDP (17), length 1228)
     203.0.113.10.500 > 203.0.113.2.500: isakmp 2.0 msgid 00000001: child_sa  ikev2_auth[I]:
     (v2e: len=1168)
-13:48:35.997967 IP (tos 0x0, ttl 63, id 30951, offset 0, flags [DF], proto UDP (17), length 1276)
+13:48:36.397923 IP (tos 0x0, ttl 63, id 30951, offset 0, flags [DF], proto UDP (17), length 1276)
     203.0.113.2.500 > 203.0.113.10.500: isakmp 2.0 msgid 00000001: child_sa  ikev2_auth[R]:
     (v2e: len=1216)
 [1]+  Done                    tcpdump -i eth0 -n -w certificats.pcap host 203.0.113.2 and host 203.0.113.10
@@ -270,16 +270,16 @@ Nous avions écrit `revocation-check crl`. A-t-il vraiment vérifié ?
 R-KERMARIC#show crypto pki crls
 CRL Issuer Name:
     C=FR,O=Les Moulins de Treval,CN=Moulins Root CA
-LastUpdate: 13:45:47 GMT Dec 28 2026
-NextUpdate: 13:45:47 GMT Jan 4 2027
+LastUpdate: 13:45:48 GMT Dec 28 2026
+NextUpdate: 13:45:48 GMT Jan 4 2027
 Retrieved from CRL Distribution Point:
     http://203.0.113.22/moulins.crl
 ```
 
 ```console
 root@srv-extranet:~# cat /var/log/nginx/access.log
-203.0.113.2 - - [28/Dec/2026:13:45:47 +0000] "HEAD /moulins.crl HTTP/1.1" 200 0 "-" "curl/8.5.0"
-203.0.113.10 - - [28/Dec/2026:13:48:35 +0000] "GET /moulins.crl HTTP/1.1" 200 677 "-" "-"
+203.0.113.2 - - [28/Dec/2026:13:45:48 +0000] "HEAD /moulins.crl HTTP/1.1" 200 0 "-" "curl/8.5.0"
+203.0.113.10 - - [28/Dec/2026:13:48:36 +0000] "GET /moulins.crl HTTP/1.1" 200 677 "-" "-"
 ```
 
 Les deux bouts de l'histoire. Pendant la négociation, au moment où il a reçu le certificat du FortiGate, le routeur a lu l'adresse écrite dedans, a téléchargé la liste, a vérifié sa signature, et n'y a pas trouvé le numéro `1000`. Tout cela entre deux messages, et le journal du serveur Web en garde la trace.
@@ -311,7 +311,7 @@ R-KERMARIC#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#no crypto ikev2 keyring CLES
 R-KERMARIC(config)#end
-*Dec 28 13:50:36.098: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:50:36.498: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -388,7 +388,7 @@ Using configuration from ca.cnf
 Revoking Certificate 1000.
 Database updated
 root@srv-erp:~/pki# head -n 1 index.txt
-R	290401133547Z	261228135136Z,keyCompromise	1000	unknown	/C=FR/ST=Bretagne/L=Treval/O=Les Moulins de Treval/OU=Informatique/CN=203.0.113.2
+R	290401133548Z	261228135136Z,keyCompromise	1000	unknown	/C=FR/ST=Bretagne/L=Treval/O=Les Moulins de Treval/OU=Informatique/CN=203.0.113.2
 root@srv-erp:~/pki# ./publier-crl.sh
 Using configuration from ca.cnf
 root@srv-erp:~/pki# openssl crl -in moulins.crl -noout -text | sed -n "/Revoked Certificates/,/Signature/p"
@@ -408,8 +408,8 @@ R-KERMARIC#clear crypto session
 R-KERMARIC#show crypto pki crls
 CRL Issuer Name:
     C=FR,O=Les Moulins de Treval,CN=Moulins Root CA
-LastUpdate: 13:45:47 GMT Dec 28 2026
-NextUpdate: 13:45:47 GMT Jan 4 2027
+LastUpdate: 13:45:48 GMT Dec 28 2026
+NextUpdate: 13:45:48 GMT Jan 4 2027
 Retrieved from CRL Distribution Point:
     http://203.0.113.22/moulins.crl
 ```
@@ -455,14 +455,14 @@ Ping statistics for 10.10.0.10:
 
 ```ios
 R-KERMARIC#show logging | include PKI|CRYPTO
-*Dec 28 09:25:38.718: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.2:500       Id: 203.0.113.2
-*Dec 28 09:25:59.718: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is UP  .  Peer 203.0.113.2:500       Id: 203.0.113.2
-*Dec 28 09:26:00.718: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.2:500       Id: 203.0.113.2
-*Dec 28 09:27:00.718: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is UP  .  Peer 203.0.113.2:500       Id: 203.0.113.2
-*Dec 28 13:52:56.298: %PKI-3-CERTIFICATE_REVOKED: Certificate chain validation has failed. The certificate (SN: 1000) is revoked
-*Dec 28 13:52:56.298: %CRYPTO-5-IKMP_INVAL_CERT: Certificate received from 203.0.113.2 is bad: certificate invalid
-*Dec 28 13:53:00.299: %PKI-3-CERTIFICATE_REVOKED: Certificate chain validation has failed. The certificate (SN: 1000) is revoked
-*Dec 28 13:53:00.299: %CRYPTO-5-IKMP_INVAL_CERT: Certificate received from 203.0.113.2 is bad: certificate invalid
+*Dec 28 09:25:39.018: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.2:500       Id: 203.0.113.2
+*Dec 28 09:26:00.018: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is UP  .  Peer 203.0.113.2:500       Id: 203.0.113.2
+*Dec 28 09:26:01.018: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.2:500       Id: 203.0.113.2
+*Dec 28 09:27:01.018: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is UP  .  Peer 203.0.113.2:500       Id: 203.0.113.2
+*Dec 28 13:52:56.698: %PKI-3-CERTIFICATE_REVOKED: Certificate chain validation has failed. The certificate (SN: 1000) is revoked
+*Dec 28 13:52:56.698: %CRYPTO-5-IKMP_INVAL_CERT: Certificate received from 203.0.113.2 is bad: certificate invalid
+*Dec 28 13:53:00.699: %PKI-3-CERTIFICATE_REVOKED: Certificate chain validation has failed. The certificate (SN: 1000) is revoked
+*Dec 28 13:53:00.699: %CRYPTO-5-IKMP_INVAL_CERT: Certificate received from 203.0.113.2 is bad: certificate invalid
 ```
 
 `Certificate chain validation has failed. The certificate (SN: 1000) is revoked`. Un message rare et précieux : complet, exact, avec le numéro de série. Savourez, ils ne sont pas tous comme cela.
@@ -483,9 +483,9 @@ FGT-TREVAL # execute vpn certificate local export tftp FGT-VPN-2 csr FGT-VPN-2.c
 ```console
 root@srv-erp:~/pki# openssl ca -config ca.cnf -batch -notext -in /srv/tftp/FGT-VPN-2.csr -out /srv/tftp/FGT-VPN-2.crt 2> /dev/null
 root@srv-erp:~/pki# cut -c 1-60 index.txt
-R	290401133547Z	261228135136Z,keyCompromise	1000	unknown	/C=
-V	290401133947Z		1001	unknown	/C=FR/O=Les Moulins de Treval/
-V	290401134407Z		1002	unknown	/C=FR/O=Les Moulins de Treval/
+R	290401133548Z	261228135136Z,keyCompromise	1000	unknown	/C=
+V	290401133948Z		1001	unknown	/C=FR/O=Les Moulins de Treval/
+V	290401134408Z		1002	unknown	/C=FR/O=Les Moulins de Treval/
 V	290401135404Z		1003	unknown	/C=FR/ST=Bretagne/L=Treval/O=L
 ```
 
@@ -627,10 +627,10 @@ certificate status is not available
   reached self-signed root ca with a path length of 0
 authentication of 'C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2' with RSA signature successful
 IKE_SA treval[1] established between 203.0.113.18[C=FR, O=Les Moulins de Treval, CN=203.0.113.18]...203.0.113.2[C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2]
-scheduling reauthentication in 10007s
-maximum IKE_SA lifetime 10547s
+scheduling reauthentication in 10201s
+maximum IKE_SA lifetime 10741s
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/NO_EXT_SEQ
-CHILD_SA treval{2} established with SPIs 170f693b_i c0de2bb4_o and TS 10.40.0.0/24 === 10.10.0.0/24
+CHILD_SA treval{2} established with SPIs 21adf322_i dee8ac28_o and TS 10.40.0.0/24 === 10.10.0.0/24
 connection 'treval' established successfully
 ```
 
@@ -645,16 +645,16 @@ FGT-TREVAL # execute log filter field subtype vpn
 FGT-TREVAL # execute log filter field action negotiate
 FGT-TREVAL # execute log filter view-lines 200
 FGT-TREVAL # execute log display | grep revoked
-103: date=2026-12-28 time=14:56:44 eventtime=1798466204499892000 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.18 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="ac79b49002afd097/39b3eeed0f586b6c" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-BREZAC" status="negotiate_error" reason="Certificate revoked"
+102: date=2026-12-28 time=14:56:44 eventtime=1798466204899836000 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.18 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="f4c17da46dcc3bf2/1d529ecb3d00e3a8" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-BREZAC" status="negotiate_error" reason="Certificate revoked"
 ```
 
 `vpntunnel="VPN-BREZAC"`, et tout à la fin de la ligne, `Certificate revoked`. Reste à savoir lequel, et le registre de l'autorité répond :
 
 ```console
 root@srv-erp:~/pki# cut -c 1-60 index.txt
-R	290401133547Z	261228135136Z,keyCompromise	1000	unknown	/C=
-V	290401133947Z		1001	unknown	/C=FR/O=Les Moulins de Treval/
-R	290401134407Z	261228135604Z	1002	unknown	/C=FR/O=Les Mouli
+R	290401133548Z	261228135136Z,keyCompromise	1000	unknown	/C=
+V	290401133948Z		1001	unknown	/C=FR/O=Les Moulins de Treval/
+R	290401134408Z	261228135604Z	1002	unknown	/C=FR/O=Les Mouli
 V	290401135404Z		1003	unknown	/C=FR/ST=Bretagne/L=Treval/O=L
 root@srv-erp:~/pki# openssl crl -in moulins.crl -noout -text | grep Serial
     Serial Number: 1000
