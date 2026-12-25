@@ -27,6 +27,7 @@
  *   4. Egress: strip or add 802.1Q tag based on egress port mode
  */
 
+import { registerDeviceFamily } from './deviceFamilies';
 import { primaryShellKindFor } from '@/shell/shellKind';
 import { AdditionalRsaHostKey } from '../protocols/ssh/server/SshdRsaHostKey';
 import { millisecondsSinceUtcMidnight, simulationDate, simulationNowMs } from '@/network/core/SystemClock';
@@ -4921,3 +4922,5 @@ export abstract class Switch extends Equipment {
     }
   }
 }
+
+registerDeviceFamily('Switch', Switch);

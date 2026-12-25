@@ -1,4 +1,5 @@
-import { CiscoRouter } from '@/network/devices/CiscoRouter';
+import { belongsTo } from '@/network/devices/deviceFamilies';
+import type { CiscoRouter } from '@/network/devices/CiscoRouter';
 import type { Router } from '@/network/devices/Router';
 import type { Switch } from '@/network/devices/Switch';
 import { installTrustpointIdentities } from '@/network/devices/router/pki/TrustpointIdentity';
@@ -61,5 +62,5 @@ export function restoreCiscoTrustpoints(device: Router | Switch, saved: CiscoPki
     trustpoint.crlOrigin = entry.crlOrigin;
     for (const certificate of [trustpoint.caCert, trustpoint.localCert]) if (certificate) reserveCertificateSerial(certificate.serialNumber);
   }
-  if (device instanceof CiscoRouter) installTrustpointIdentities(device);
+  if (belongsTo('CiscoRouter', device)) installTrustpointIdentities(device);
 }

@@ -45,7 +45,6 @@ import type { ISshSession } from '@/network/protocols/ssh/session/ISshSession';
 import type { ISshShellChannel } from '@/network/protocols/ssh/channels/ISshChannel';
 import type { EditorView } from '@/network/devices/linux/editors/EditorView';
 import { matchFullScreenProgram } from '@/network/devices/linux/editors/FullScreenPrograms';
-import { installDefaultEditors } from '@/network/devices/linux/editors/registerEditors';
 import type { RemoteEditorTransport } from '@/terminal/editors/RemoteEditorController';
 
 export class SshInteractiveSubShell implements ISubShell {
@@ -261,7 +260,6 @@ export class SshInteractiveSubShell implements ISubShell {
    */
   async openRemoteEditor(line: string): Promise<EditorView | null> {
     if (this.inFlight) return null;
-    installDefaultEditors();
     if (!matchFullScreenProgram(line)) return null;
     return this.channel.openEditor(line);
   }

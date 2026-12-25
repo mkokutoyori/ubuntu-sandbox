@@ -1,30 +1,10 @@
 import type { EnvironmentLookup } from '../nls/ClientNls';
 import { ORACLE_CONFIG, ORACLE_ERRORS } from '../OracleConfig';
+import { ORACLE_HOME_PROGRAMS, ORACLE_PATCHING_PROGRAMS } from './homePrograms';
 
 export const ORACLE_PROFILE_SCRIPT = '/etc/profile.d/oracle.sh';
 export const ORACLE_HOME_BIN = `${ORACLE_CONFIG.HOME}/bin`;
 export const OPATCH_DIRECTORY = `${ORACLE_CONFIG.HOME}/OPatch`;
-
-export const ORACLE_HOME_PROGRAMS: Readonly<Record<string, number>> = {
-  sqlplus: 0o755,
-  rman: 0o751,
-  lsnrctl: 0o751,
-  tnsping: 0o751,
-  expdp: 0o751,
-  impdp: 0o751,
-  sqlldr: 0o751,
-  orapwd: 0o751,
-  adrci: 0o751,
-  dgmgrl: 0o751,
-  dbca: 0o750,
-  oerr: 0o755,
-  dbv: 0o751,
-};
-
-export const ORACLE_PATCHING_PROGRAMS: Readonly<Record<string, number>> = {
-  opatch: 0o750,
-  datapatch: 0o750,
-};
 
 export function oracleProgramPath(name: string): string | null {
   if (Object.prototype.hasOwnProperty.call(ORACLE_HOME_PROGRAMS, name)) return `${ORACLE_HOME_BIN}/${name}`;

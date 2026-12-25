@@ -16,6 +16,7 @@
  * (P7-P11) all attach here, not to `WindowsPC`.
  */
 
+import { registerDeviceFamily } from './deviceFamilies';
 import { ON_DEMAND_ON_SERVER, SERVER_SERVICES } from './windows/server/shippedServices';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import type { IEventBus } from '@/events/EventBus';
@@ -1985,3 +1986,5 @@ export class WindowsServer extends WindowsPC {
     this.smbShares.add('NETLOGON', scriptsPath, { description: 'Logon server share', permissions });
   }
 }
+
+registerDeviceFamily('WindowsServer', WindowsServer);

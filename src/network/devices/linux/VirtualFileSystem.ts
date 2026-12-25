@@ -1630,6 +1630,12 @@ export class VirtualFileSystem {
     }
   }
 
+  storedText(path: string): string | null {
+    if (path.startsWith(PROCESS_TREE) || this.remoteFor(path)) return null;
+    const inode = this.resolveInode(path);
+    return inode?.type === 'file' && inode.generator === undefined ? inode.content : null;
+  }
+
   readFileBytes(path: string, count: number): string {
     const inode = this.remoteFor(path) ? null : this.resolveInode(path);
     const device = inode?.type === 'chardev' ? this.charDeviceBytes(inode, count) : null;

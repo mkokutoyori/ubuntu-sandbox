@@ -7,6 +7,7 @@
  *   - Boot sequence: Cisco IOS bootstrap
  */
 
+import { registerDeviceFamily } from './deviceFamilies';
 import { ciscoSshIdentification } from '@/network/protocols/ssh/serverIdentification';
 import { C2900_SOFTWARE, ciscoSoftwareBanner, type CiscoSoftwareIdentity } from './shells/cisco/CiscoPlatform';
 import { effectiveIosSshAlgorithms, iosSshClientProfile, iosSshTransportPolicy } from './router/security/CiscoSshAlgorithms';
@@ -722,3 +723,5 @@ export class CiscoRouter extends Router {
     ].join('\n');
   }
 }
+
+registerDeviceFamily('CiscoRouter', CiscoRouter);

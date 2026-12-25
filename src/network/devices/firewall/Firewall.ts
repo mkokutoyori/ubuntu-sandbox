@@ -1,3 +1,4 @@
+import { registerDeviceFamily } from '../deviceFamilies';
 import { AccessProxyRegistry } from './ztna/AccessProxyRegistry';
 import type { ShaperStore } from './model/TrafficShaper';
 import { SdwanRateMeter } from './sdwan/SdwanRateMeter';
@@ -4782,3 +4783,5 @@ function vdomServices(context: VdomContext): VdomServices {
 
 export { proxyOwnerKey };
 export type { ProxyArpEntry };
+
+registerDeviceFamily('Firewall', Firewall);

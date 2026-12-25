@@ -7839,13 +7839,6 @@ chantier de sous-systeme, comme indique.
   fichiers en `MOUNT EXCLUSIVE RESTRICT`. `ALTER TABLESPACE … RETENTION GUARANTEE` est range et affiche, pas applique : il n'y a pas de stockage de l'annulation a reserver.
 - **`SELECT … AS OF`** dans les secondes qui suivent un CTAS rend ORA-01466.
 
-## Memoire : une seule machine Linux charge 50 Mo de code, moteur Oracle compris
-Mesure dans Chromium (tas apres collecte, compilation de production) : 4,5 Mo pour la page vide, 61 Mo avec un poste Linux, 2,5 Mo pour chaque poste
-suivant. `platforms/linuxPlatform` importe tout l'espace utilisateur, le moteur Oracle, RMAN et PowerShell. **Pourquoi ce n'est pas ferme** : les
-appels vers Oracle (`getOracleDatabase`, `initOracleFilesystem`) sont synchrones dans tout le code ; le separer en chargement differe est un chantier de
-sous-systeme. Garde-fous : `probe-memory-of-a-closed-topology-is-given-back`, `e2e/memory-of-closed-topologies.spec.ts`, greffon `one-byte-chunks` de
-`vite.config.ts`.
-
 ### [oracle] DBMS_SESSION.SLEEP n'attend qu'a l'invite SQL*Plus
 **Mesure** : `exec dbms_session.sleep(5)` tape dans un terminal retient l'invite cinq secondes et la file de travaux tourne pendant ce
 temps. Deux chemins rendent la main tout de suite : un script (`sqlplus … <<EOF`, `@fichier` lance par `executeCommand`), et un SLEEP
