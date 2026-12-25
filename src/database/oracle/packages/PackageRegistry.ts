@@ -48,6 +48,7 @@ export interface PackageServices {
   readonly networkAcls?: import('../security/NetworkAclManager').NetworkAclManager;
   readonly redaction?: import('../security/DataRedactionManager').DataRedactionManager;
   readonly databaseServices?: import('../services/DatabaseServiceRegistry').DatabaseServiceRegistry;
+  readonly recompileSchema?: (schema: string) => void;
   readonly alertLog?: (message: string) => void;
   readonly globalContexts?: import('../security/ApplicationContexts').GlobalContextStore;
   readonly terminateServiceSessions?: (service: string, termination: import('../security/SessionTermination').SessionTermination, requesterSid: number) => void;

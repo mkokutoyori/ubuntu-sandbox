@@ -1,0 +1,31 @@
+create user zown identified by "Refuge-2450-Alpes" quota 5m on users;
+grant create session to zown;
+create table zown.t1 (a number);
+grant resource to zown;
+create materialized view zown.mv1 as select * from zown.t1;
+grant create table to zown;
+create materialized view zown.mv1 as select * from zown.t1;
+drop user zown cascade;
+create table zlong (a number, select number);
+create table zlong (level number);
+create table zlong (varchar2 number);
+create table zlong ("SELECT" number, "LEVEL" number);
+select varchar2 from dual;
+create user select identified by x;
+create role select;
+alter user select identified by x;
+drop user level;
+create tablespace select datafile '/tmp/x.dbf' size 5m;
+create directory select as '/tmp';
+create or replace procedure select is begin null; end;
+/
+create trigger select before insert on zlong begin null; end;
+/
+insert into select values (1);
+update select set a=1;
+delete from level;
+rename dual to select;
+grant select on select to public;
+drop table zlong purge;
+create synonym public.zs for dual;
+drop synonym public.zs;

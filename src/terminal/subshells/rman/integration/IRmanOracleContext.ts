@@ -177,6 +177,7 @@ export interface IRmanOracleContext {
   archiveCurrentLog?(): boolean;
   /** Whether a datafile is offline (its own flag or its tablespace's): a restore of an online file under an open database is refused. */
   isDatafileOffline?(fileNo: number): boolean;
+  isDatafileInBackupMode?(fileNo: number): boolean;
   isOpenReadOnly?(): boolean;
   standbyState?(): 'MOUNTED' | 'OPEN' | null;
   hasStandbyFor?(criterion: StandbyCriterion): boolean;

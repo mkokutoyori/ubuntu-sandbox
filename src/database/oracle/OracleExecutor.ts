@@ -218,7 +218,7 @@ const REQUIRES_OPEN_DATABASE: ReadonlySet<string> = new Set([
   'CreateMviewLogStatement', 'DropMviewLogStatement',
   'CreateTriggerStatement', 'DropTriggerStatement', 'AlterTriggerStatement',
   'CreateSynonymStatement', 'DropSynonymStatement',
-  'CreateTablespaceStatement', 'DropTablespaceStatement', 'AlterTablespaceStatement',
+  'CreateTablespaceStatement', 'DropTablespaceStatement',
   'CreateTypeStatement', 'CommentStatement', 'AnalyzeStatement',
   'CreateDbLinkStatement', 'DropDbLinkStatement',
   'CreateDirectoryStatement', 'DropDirectoryStatement',
@@ -2367,6 +2367,8 @@ export class OracleExecutor extends BaseExecutor {
           const name = s.name!.toUpperCase();
           const flashbackMeta = this.requireTableMeta(owner, name);
           const nameOffset = /^\s*flashback\s+table\s+(?:[\w$#"]+\s*\.\s*)?/i.exec((statement as unknown as { sourceText?: string }).sourceText ?? '')?.[0].length;
+          if (owner === 'SYS') throw this.flashbackFailure(ORACLE_ERRORS.ORA_08185, nameOffset);
+          if (this.catalog.getMaterializedView(owner, name)) throw this.flashbackFailure(ORACLE_ERRORS.ORA_08194, nameOffset);
           if (flashbackMeta.rowMovement !== true) throw this.flashbackFailure(ORACLE_ERRORS.ORA_08189, nameOffset);
           const past = this.flashbackRowsAt(owner, name, asOf, nameOffset);
           if (past) {
@@ -7645,6 +7647,11 @@ export class OracleExecutor extends BaseExecutor {
       }
     }
 
+    if (owner !== this.context.currentUser && this.catalog.getSecurityEngine()?.privileges.hasSystemPrivilege(owner, 'CREATE TABLE', new Set()) === false) {
+      const source = stmt.query.from?.[0];
+      throw this.positionedFailure(source?.type === 'TableRef' ? this.offsetOfTableName(source) : 0, ORACLE_ERRORS.ORA_01031);
+    }
+
     const result = this.executeSelect(stmt.query);
     const columns: StorageColMeta[] = result.columns.map((col, i) => ({
       name: col.name, dataType: col.dataType, ordinalPosition: i,
@@ -8091,7 +8098,7 @@ export class OracleExecutor extends BaseExecutor {
     if (written.some(column => column.constraints.some(constraint => constraint.constraintType === 'REFERENCES')) || stmt.constraints.some(constraint => constraint.constraintType === 'FOREIGN_KEY')) {
       throw this.positionedFailure(this._lastSqlText.indexOf('('), ORACLE_ERRORS.ORA_02440);
     }
-    if (written.length === 0 && stmt.constraints.length > 0) throw this.positionedFailure(this._lastSqlText.indexOf('('), ORACLE_ERRORS.ORA_00904_EMPTY);
+    if (written.length === 0 && stmt.constraints.length > 0) throw this.positionedFailure(this._lastSqlText.indexOf('('), ORACLE_ERRORS.ORA_00904_UNNAMED);
     const result = this.refusingRedactedValues(query, () => this.executeSelect(query));
     if (written.length > 0 && written.length !== result.columns.length) throw this.positionedFailure(written[0].position.offset, ORACLE_ERRORS.ORA_01730);
     if (written.length === 0 && query.columns.some(item => item.expr.type !== 'Star' && item.alias === undefined && item.expr.type !== 'Identifier')) this.refuse(ORACLE_ERRORS.ORA_00998);
@@ -9922,6 +9929,7 @@ export class OracleExecutor extends BaseExecutor {
       throw failure;
     }
     (this.catalog as OracleCatalog).setCompilationErrors(schema, view.name, 'VIEW', []);
+    (this.catalog as OracleCatalog).markValid('VIEW', schema, view.name);
     return emptyResult('View altered.');
   }
 

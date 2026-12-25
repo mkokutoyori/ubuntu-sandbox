@@ -46,7 +46,8 @@ import { MountedControlFile } from './storage/MountedControlFile';
 import { inconsistentControlFiles, latestControlFileVersion, type ControlFileCopy, type ControlFileRecords } from './storage/ControlFileImage';
 import type { SavedInstanceRecords } from './persistence/SavedInstanceRecords';
 import { parseRedoStream, renderRedoStream } from './storage/RedoStream';
-import { REDO_BLOCK_SIZE, redoBlocksHolding, redoBlocksOfFile } from './storage/OracleFileSize';
+import { declaredBytesOfImage, REDO_BLOCK_SIZE, redoBlocksHolding, redoBlocksOfFile } from './storage/OracleFileSize';
+import type { RecoveryRunner } from './commands/RecoveryRunner';
 import { derivedSessions } from './staticParameters';
 import { ALL_INSTANCES, PARAMETERS_THE_INSTANCE_WRITES_FROM_MEMORY, ServerParameterFile, databaseCreationParameterFile, isInstanceTunedParameter, parameterFileTimestamp, parameterItems, renderMemoryParameterFile, type MemoryParameterLine } from './ServerParameterFile';
 import { OracleError } from '../engine/types/DatabaseError';
@@ -162,6 +163,7 @@ export interface OpenableDatafile {
   readonly path: string;
   readonly offline?: boolean;
   readonly needsRecovery?: boolean;
+  readonly inOnlineBackup?: boolean;
   readonly restoredCheckpointScn?: number;
   readonly readOnly?: boolean;
   readonly tablespace?: string;
@@ -907,7 +909,7 @@ export class OracleInstance {
     const staleFiles = required.filter((file) => file.needsRecovery === true && !(this.flashedBack && file.restoredCheckpointScn === this._flashedBackToScn) && !(resetlogs && this.reachedTheEndOfRedo(file)));
     this._datafilesRefusedAtOpen = new Set(staleFiles.map((file) => file.fileNo));
     const stale = staleFiles[0];
-    return stale === undefined ? null : datafileFailure(ORACLE_ERRORS.ORA_01113, stale);
+    return stale === undefined ? null : datafileFailure(stale.inOnlineBackup === true ? ORACLE_ERRORS.ORA_10873 : ORACLE_ERRORS.ORA_01113, stale);
   }
 
   private _damagedBlockProbe: ((path: string) => readonly DamagedBlock[]) | null = null;
@@ -949,6 +951,15 @@ export class OracleInstance {
     if (known) return;
     this.getBus().publish({ topic: 'oracle.block-corruption.found', payload: { ...this.ref(), fileNo: file.fileNo, block: damage.block, blocks: 1, type: damage.type } });
     this.logAlertEvent('Checker run found 1 new persistent data failures');
+  }
+
+  private _recoveryRunner: RecoveryRunner | null = null;
+  setRecoveryRunner(runner: RecoveryRunner | null): void { this._recoveryRunner = runner; }
+  runMediaRecovery(rmanStatement: string): string[] { return this._recoveryRunner?.recover(rmanStatement) ?? [ORACLE_ERRORS.ORA_01034]; }
+
+  hostFileBytes(path: string): number | null {
+    const content = this._deviceFileReader?.(path) ?? null;
+    return content === null ? null : (declaredBytesOfImage(content) ?? content.length);
   }
 
   hostFileIsMissing(path: string): boolean { return this._hostFileProbe?.(path) === false; }
@@ -2432,6 +2443,8 @@ export class OracleInstance {
       if (lost !== undefined) return lostDatafileLines(lost);
       const controlFileFailure = effectiveMode === 'ABORT' ? null : this.controlFileLostWhileMounted();
       if (controlFileFailure !== null) return controlFileFailure;
+      const heldByBackup = effectiveMode === 'ABORT' || this._state !== 'OPEN' ? undefined : this._datafileLister?.().find(file => file.inOnlineBackup === true);
+      if (heldByBackup !== undefined) return [oracleError(ORACLE_ERRORS.ORA_01149, String(heldByBackup.fileNo)), oracleError(ORACLE_ERRORS.ORA_01110, String(heldByBackup.fileNo), heldByBackup.path)];
       if (this._state === 'OPEN' && effectiveMode !== 'ABORT') this._instanceEventListener?.('SHUTDOWN');
       this.logAlert(`Shutting down ORACLE instance (${effectiveMode.toLowerCase()})`);
 
@@ -2800,9 +2813,9 @@ export class OracleInstance {
     if (found !== undefined) found.members = found.members.map((m) => (m === member ? renamed : m));
   }
 
-  managedDatafilePath(tablespace: string, unique?: string): string {
+  managedDatafilePath(tablespace: string, unique?: string, temporary = false): string {
     const destination = this.getParameter('db_create_file_dest') || ORACLE_CONFIG.DBS_DIR;
-    return omfDatafileCopyPath(destination, this.getParameter('db_unique_name') ?? this.config.sid, tablespace, unique);
+    return omfDatafileCopyPath(destination, this.getParameter('db_unique_name') ?? this.config.sid, tablespace, unique, temporary ? 'tmp' : 'dbf');
   }
 
   dropRedoMember(member: string): string {

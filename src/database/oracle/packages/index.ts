@@ -23,10 +23,12 @@ import { DbmsErrlog } from './DbmsErrlog';
 import { DbmsService } from './DbmsService';
 import { DbmsDatapumpUtl } from './DbmsDatapumpUtl';
 import { DbmsMetadata } from './DbmsMetadata';
+import { DbmsUtility } from './DbmsUtility';
 
 DbmsApplicationInfo.register();
 DbmsSession.register();
 DbmsMetadata.register();
+DbmsUtility.register();
 DbmsWorkloadRepository.register();
 DbmsResourceManager.register();
 DbmsStats.register();

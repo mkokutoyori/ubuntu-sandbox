@@ -294,6 +294,10 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return this._oracle?.instance.state === 'OPEN' && this._oracle.instance.openReadOnly;
   }
 
+  isDatafileInBackupMode(fileNo: number): boolean {
+    return this._oracle?.storage.datafileState(fileNo)?.entry.onlineBackup?.active === true;
+  }
+
   isDatafileOffline(fileNo: number): boolean {
     return this._oracle?.storage.datafileIsOffline(fileNo) ?? false;
   }
@@ -308,6 +312,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     if (!state) return;
     state.entry.needsRecovery = needsRecovery;
     state.entry.restoredCheckpoint = needsRecovery ? restoredCheckpoint : undefined;
+    this._oracle?.storage.leaveOnlineBackup(state.entry);
   }
 
   recoveredToTheEnd(): void { this._oracle?.instance.recoveredToTheEnd(); }

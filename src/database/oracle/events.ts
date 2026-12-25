@@ -454,6 +454,7 @@ export interface OracleTablespaceDroppedPayload extends OracleDeviceRef {
   datafiles: string[];
   /** Whether the DROP included `INCLUDING DATAFILES` — drives FS removal. */
   removeDatafiles: boolean;
+  managedFiles?: readonly string[];
 }
 
 export interface OracleDatafileCopyRequestedPayload extends OracleDeviceRef {
@@ -482,6 +483,11 @@ export interface OracleDatafileAutoextendChangedPayload extends OracleDeviceRef 
   tablespace: string;
   path: string;
   autoextend: boolean;
+}
+
+export interface OracleDatafileDroppedPayload extends OracleDeviceRef {
+  tablespace: string;
+  path: string;
 }
 
 export interface OracleDatafileAddedPayload extends OracleDeviceRef {
@@ -860,6 +866,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.storage.datafile-resized';          payload: OracleDatafileResizedPayload }
   | { topic: 'oracle.storage.datafile-autoextend-changed'; payload: OracleDatafileAutoextendChangedPayload }
   | { topic: 'oracle.storage.datafile-added';            payload: OracleDatafileAddedPayload }
+  | { topic: 'oracle.storage.datafile-dropped';          payload: OracleDatafileDroppedPayload }
   | { topic: 'oracle.storage.tablespace-status-changed'; payload: OracleTablespaceStatusChangedPayload }
   | { topic: 'oracle.redo.standby-log-changed';          payload: OracleStandbyLogChangedPayload }
   | { topic: 'oracle.redo.online-log-changed';           payload: OracleOnlineLogChangedPayload }

@@ -45,7 +45,8 @@ import { defineListing, type SqlPlusDefineValue } from './SqlPlusDefine';
 import { DEFAULT_PAGE_LABEL, UNDEFINED_TITLE, runTitleCommand, titleListing, type SqlPlusTitle } from './SqlPlusTitle';
 import { readsUserProfile, restrictedCommandLabel, type SqlPlusRestrictLevel } from './SqlPlusRestriction';
 import { OracleError } from '../../engine/types/DatabaseError';
-import type { RecoveryRunner } from './RecoveryRunner';
+import { MEDIA_RECOVERY_COMPLETE, type RecoveryRunner } from './RecoveryRunner';
+import { MediaRecovery, managedRecoveryRequest } from '../storage/MediaRecovery';
 import type { HostCommandRunner } from './HostCommandRunner';
 
 import { QueryResultRenderer, type ColumnFormat, type RenderSettings } from './QueryResultRenderer';
@@ -646,17 +647,24 @@ export class SQLPlusSession {
   }
 
   private recover(statement: string): string[] {
-    const parsed = /^RECOVER\s+(?:AUTOMATIC\s+)?(?:FROM\s+'[^']*'\s+)?(DATABASE|TABLESPACE\s+\S+|DATAFILE\s+\d+)(?:\s+UNTIL\s+(CANCEL|TIME\s+'[^']+'|CHANGE\s+\d+))?(?:\s+USING\s+BACKUP\s+CONTROLFILE)?\s*;?\s*$/i.exec(statement);
-    const unknownBound = /\sUNTIL\s+(?!(?:CANCEL|TIME|CHANGE)\b)([^\s;]+)/i.exec(statement)?.[1];
-    if (unknownBound !== undefined) return [oracleError(ORACLE_ERRORS.ORA_00277, unknownBound.toUpperCase())];
-    if (parsed === null) return ['ORA-00905: missing keyword'];
-    if (this.recoveryRunner === null) return ['ORA-01034: ORACLE not available'];
-    const until = parsed[2] === undefined ? '' : ` UNTIL ${parsed[2].replace(/^CHANGE\b/i, 'SCN')}`;
-    return this.recoveryRunner.recover(`RECOVER ${parsed[1]}${until}`);
+    const instance = this.db.instance;
+    const managed = managedRecoveryRequest(statement);
+    if (managed !== null) {
+      const answer = managed === 'START' ? instance.startManagedRecovery() : instance.stopManagedRecovery();
+      return [answer === 'Database altered.' ? MEDIA_RECOVERY_COMPLETE : answer];
+    }
+    if (this.recoveryRunner === null) return [ORACLE_ERRORS.ORA_01034];
+    try {
+      return this.recoveryRunner.recover(new MediaRecovery(this.db.storage, instance).rmanStatementFor(statement));
+    } catch (failure) {
+      if (failure instanceof OracleError) return `${failure.code}: ${failure.message.replace(/^ORA-\d+: /, '')}`.split('\n');
+      throw failure;
+    }
   }
 
   setRecoveryRunner(runner: RecoveryRunner | null): void {
     this.recoveryRunner = runner;
+    this.db.instance.setRecoveryRunner(runner);
   }
 
   /** Wire the device VFS surface used by SPOOL and @script. */

@@ -1,0 +1,116 @@
+
+Tablespace created.
+
+
+no rows selected
+
+
+FILE_NAME
+--------------------------------------------------------------------------------
+   FILE_ID TABLESPACE_NAME		       BYTES	 BLOCKS STATUS
+---------- ------------------------------ ---------- ---------- ---------
+RELATIVE_FNO AUT   MAXBYTES  MAXBLOCKS INCREMENT_BY USER_BYTES USER_BLOCKS
+------------ --- ---------- ---------- ------------ ---------- -----------
+ONLINE_ LOST_WR
+------- -------
+/opt/oracle/oradata/ORCL/zt1.dbf
+	12 ZT				     5242880	    640 AVAILABLE
+	  12 NO 	  0	     0		  0    4194304	       512
+ONLINE	OFF
+
+
+
+Database altered.
+
+
+FILE_NAME
+--------------------------------------------------------------------------------
+   FILE_ID TABLESPACE_NAME		       BYTES	 BLOCKS STATUS
+---------- ------------------------------ ---------- ---------- ---------
+RELATIVE_FNO AUT   MAXBYTES  MAXBLOCKS INCREMENT_BY USER_BYTES USER_BLOCKS
+------------ --- ---------- ---------- ------------ ---------- -----------
+ONLINE_ LOST_WR
+------- -------
+/opt/oracle/oradata/ORCL/zt1.dbf
+	12 ZT							AVAILABLE
+	  12
+RECOVER OFF
+
+
+
+  COUNT(*)
+----------
+	 0
+
+
+     BYTES     BLOCKS STATUS  ENABLED
+---------- ---------- ------- ----------
+   5242880	  640 RECOVER READ WRITE
+
+Media recovery complete.
+
+Database altered.
+
+ORA-00283: recovery session canceled due to errors
+ORA-01124: cannot recover data file 12 - file is in use or recovery
+ORA-01110: data file 12: '/opt/oracle/oradata/ORCL/zt1.dbf'
+
+
+ORA-01179: file /opt/oracle/oradata/ORCL/zt9.dbf does not exist
+
+
+ORA-01179: file 99 does not exist
+
+
+ORA-00283: recovery session canceled due to errors
+ORA-01124: cannot recover data file 12 - file is in use or recovery
+ORA-01110: data file 12: '/opt/oracle/oradata/ORCL/zt1.dbf'
+
+
+ORA-00959: tablespace 'NOPE' does not exist
+
+
+
+Tablespace altered.
+
+
+FILE_NAME
+--------------------------------------------------------------------------------
+   FILE_ID TABLESPACE_NAME		       BYTES	 BLOCKS STATUS
+---------- ------------------------------ ---------- ---------- ---------
+RELATIVE_FNO AUT   MAXBYTES  MAXBLOCKS INCREMENT_BY USER_BYTES USER_BLOCKS
+------------ --- ---------- ---------- ------------ ---------- -----------
+ONLINE_ LOST_WR
+------- -------
+/opt/oracle/oradata/ORCL/zt1.dbf
+	12 ZT							AVAILABLE
+	  12
+OFFLINE OFF
+
+
+ORA-00283: recovery session canceled due to errors
+ORA-00264: no recovery required
+
+
+
+Tablespace altered.
+
+
+Database altered.
+
+Media recovery complete.
+
+Tablespace altered.
+
+
+Database altered.
+
+
+Database altered.
+
+
+Tablespace altered.
+
+
+Tablespace dropped.
+

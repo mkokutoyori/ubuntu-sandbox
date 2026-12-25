@@ -1,0 +1,28 @@
+set lines 80
+create tablespace zt datafile '/opt/oracle/oradata/ORCL/zt1.dbf' size 5m;
+create tablespace zt2 datafile '/opt/oracle/oradata/ORCL/zt2.dbf' size 5m;
+recover database;
+recover datafile '/opt/oracle/oradata/ORCL/zt1.dbf', '/opt/oracle/oradata/ORCL/zt2.dbf';
+alter database datafile '/opt/oracle/oradata/ORCL/zt1.dbf' offline;
+recover datafile '/opt/oracle/oradata/ORCL/zt1.dbf', '/opt/oracle/oradata/ORCL/zt2.dbf';
+alter database datafile '/opt/oracle/oradata/ORCL/zt1.dbf' online;
+recover datafile '/opt/oracle/oradata/ORCL/zt1.dbf';
+alter database datafile '/opt/oracle/oradata/ORCL/zt1.dbf', '/opt/oracle/oradata/ORCL/zt2.dbf' offline;
+recover datafile '/opt/oracle/oradata/ORCL/zt1.dbf', '/opt/oracle/oradata/ORCL/zt2.dbf';
+recover datafile '/opt/oracle/oradata/ORCL/zt1.dbf';
+alter database datafile '/opt/oracle/oradata/ORCL/zt1.dbf', '/opt/oracle/oradata/ORCL/zt2.dbf' online;
+alter database datafile '/opt/oracle/oradata/ORCL/zt1.dbf' offline;
+recover tablespace zt, zt2;
+recover tablespace zt;
+alter database datafile '/opt/oracle/oradata/ORCL/zt1.dbf' online;
+recover;
+recover datafile;
+recover tablespace;
+recover zorg;
+recover datafile zorg;
+recover database until cancel;
+recover managed standby database;
+alter database recover datafile '/opt/oracle/oradata/ORCL/zt1.dbf';
+alter database recover database;
+drop tablespace zt including contents and datafiles;
+drop tablespace zt2 including contents and datafiles;

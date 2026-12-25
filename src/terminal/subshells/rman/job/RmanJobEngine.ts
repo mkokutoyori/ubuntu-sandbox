@@ -242,6 +242,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     try {
       this._announceKeep(job);
       this._announceExclusions(job);
+      this._warnOfBackupMode(job);
       const ownOpenings = this._opensItsOwnSets(job);
       for (const step of job.steps.filter(step => step.beforeChannel !== true && !ownOpenings)) {
         if (this._cancelled.has(job.id)) {
@@ -329,6 +330,14 @@ export class RmanJobEngine implements IRmanJobEngine {
     const files = this._ctx.getDatafiles().filter(file => excluded.has(file.tablespace.toUpperCase()));
     if (files.length === 0) return;
     this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'excluded_files', pct: 5, message: files.map(file => excludedFromWholeBackup(file.fileNo)).join('\n') });
+  }
+
+  private _warnOfBackupMode(job: RmanJob): void {
+    const readsDatafiles = job.operation === 'BACKUP_DATABASE' || job.operation === 'BACKUP_TABLESPACE' || job.operation === 'VALIDATE';
+    if (!readsDatafiles || job.params?.what !== undefined || job.params?.refusal !== undefined) return;
+    const files = this._selectedDatafiles(job.params ?? {}).filter(file => this._ctx.isDatafileInBackupMode?.(file.fileNo) === true);
+    if (files.length === 0) return;
+    this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'backup_mode', pct: 5, message: files.map(file => rmanMessage(RMAN_ERRORS.RMAN_06554, file.fileNo)).join('\n') });
   }
 
   private _unmountedControlFile(job: RmanJob): RmanError | null {

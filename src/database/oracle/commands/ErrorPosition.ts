@@ -5,7 +5,7 @@ import { ErrorTriggerRefusal } from '../triggers/systemEvents';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import { isAdministrativePrivilege, isSystemPrivilege } from '../security/systemPrivileges';
 import { ParserError } from '../../engine/parser/ParserError';
-import { INVALID_RELATIONAL_OPERATOR, INVALID_TABLE_OPTION, MEMOPTIMIZED_ROWSTORE, MISSING_EXCEPT, MISSING_IDENTITY_AS, MISSING_PRIVILEGE, MISSING_ROLE_NAME, MISSING_TABLE_NAME, MISSING_TABLE_OPTION_KEYWORD, NO_ALTER_USER_OPTION } from '../../engine/parser/BaseParser';
+import { INVALID_COLUMN_SPECIFICATION, INVALID_RELATIONAL_OPERATOR, INVALID_TABLE_OPTION, MEMOPTIMIZED_ROWSTORE, MISSING_COLUMN_NAME, MISSING_DIRECTORY_NAME, MISSING_EXCEPT, MISSING_FROM, MISSING_IDENTITY_AS, MISSING_INDEX_NAME, MISSING_OBJECT_NAME, MISSING_PRIVILEGE, MISSING_ROLE_NAME, MISSING_SELECT_KEYWORD, MISSING_SEQUENCE_NAME, MISSING_SYNONYM_NAME, MISSING_TABLE_NAME, MISSING_TABLE_OPTION_KEYWORD, MISSING_TABLESPACE_NAME, MISSING_TRIGGER_NAME, MISSING_VIEW_NAME, NO_ALTER_USER_OPTION } from '../../engine/parser/BaseParser';
 import { isReadableBeforeOpen, isReadFromTheControlFile } from '../MountedStateGuard';
 import { DatabaseError, OracleError } from '../../engine/types/DatabaseError';
 import { PlsqlException } from '../plsql/PlsqlException';
@@ -708,6 +708,21 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
   }
 }
 
+const MISSING_NAME_ERRORS: Readonly<Record<string, string>> = {
+  [MISSING_TABLE_NAME]: ORACLE_ERRORS.ORA_00903,
+  [MISSING_COLUMN_NAME]: ORACLE_ERRORS.ORA_00904_UNNAMED,
+  [MISSING_VIEW_NAME]: ORACLE_ERRORS.ORA_00999,
+  [MISSING_INDEX_NAME]: ORACLE_ERRORS.ORA_00953,
+  [MISSING_SEQUENCE_NAME]: ORACLE_ERRORS.ORA_02277,
+  [MISSING_SYNONYM_NAME]: ORACLE_ERRORS.ORA_00995,
+  [MISSING_TABLESPACE_NAME]: ORACLE_ERRORS.ORA_02216,
+  [MISSING_DIRECTORY_NAME]: ORACLE_ERRORS.ORA_22929,
+  [MISSING_TRIGGER_NAME]: ORACLE_ERRORS.ORA_04070,
+  [MISSING_SELECT_KEYWORD]: ORACLE_ERRORS.ORA_00928,
+  [INVALID_COLUMN_SPECIFICATION]: ORACLE_ERRORS.ORA_01747,
+  [MISSING_OBJECT_NAME]: ORACLE_ERRORS.ORA_00931,
+};
+
 const ALTER_OBJECT_WORDS: ReadonlySet<string> = new Set([
   'ANALYTIC', 'ATTRIBUTE', 'AUDIT', 'CLUSTER', 'DATABASE', 'DIMENSION', 'DISKGROUP', 'EDITION', 'FLASHBACK', 'FUNCTION', 'HIERARCHY', 'INDEX', 'INDEXTYPE', 'INMEMORY', 'JAVA', 'LIBRARY',
   'LOCKDOWN', 'MATERIALIZED', 'OPERATOR', 'OUTLINE', 'PACKAGE', 'PLUGGABLE', 'PROCEDURE', 'PROFILE', 'RESOURCE', 'ROLE', 'ROLLBACK', 'SEQUENCE', 'SESSION', 'SHARED', 'SYNONYM', 'SYSTEM',
@@ -734,7 +749,8 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (parserMessage.startsWith('Expected identifier') && /^\s*(?:no)?audit\s*$/i.test(statement)) return ORACLE_ERRORS.ORA_00956;
   if (parserMessage.startsWith('Expected identifier') && /^\s*(?:grant|revoke)\b[\s\S]*\b(?:to|from)\b[^()]*,$/i.test(before)) return ORACLE_ERRORS.ORA_00987;
   if (parserMessage === INVALID_RELATIONAL_OPERATOR) return ORACLE_ERRORS.ORA_00920;
-  if (parserMessage === MISSING_TABLE_NAME) return ORACLE_ERRORS.ORA_00903;
+  const missingName = MISSING_NAME_ERRORS[parserMessage];
+  if (missingName !== undefined) return missingName;
   if (parserMessage === MISSING_EXCEPT) return ORACLE_ERRORS.ORA_28160;
   if (parserMessage === MISSING_ROLE_NAME) return ORACLE_ERRORS.ORA_00931;
   if (parserMessage === MISSING_PRIVILEGE) return ORACLE_ERRORS.ORA_00990;
@@ -783,7 +799,7 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (parserMessage === 'Invalid ALTER TABLESPACE option') return ORACLE_ERRORS.ORA_02142;
   if (parserMessage === 'Missing ON or OFF in AUTOEXTEND clause') return ORACLE_ERRORS.ORA_02491;
   if (parserMessage === 'Invalid option after OR REPLACE') return ORACLE_ERRORS.ORA_00922;
-  if (parserMessage === "Expected keyword 'FROM'" && /^\s*(?:with\b[\s\S]*)?select\b/i.test(statement)) return ORACLE_ERRORS.ORA_00923;
+  if (parserMessage === MISSING_FROM && /^\s*(?:with\b[\s\S]*|create\b[\s\S]*\bas\s+|insert\b[\s\S]*\s)?select\b/i.test(statement)) return ORACLE_ERRORS.ORA_00923;
   if (/^Expected LPAREN/.test(parserMessage) && /^\s*create\s+table\s+(?:(?:"[^"]+"|[\w$#]+)\.)?(?:"[^"]+"|[\w$#]+)\s+(?!(?:tablespace|pctfree|pctused|initrans|maxtrans|storage|logging|nologging|compress|nocompress|parallel|noparallel|organization|partition|segment)\b)[A-Za-z]/i.test(statement) && !/^\s*create\s+table\s+(?:(?:"[^"]+"|[\w$#]+)\.)?(?:"[^"]+"|[\w$#]+)\s*\(/i.test(statement)) return ORACLE_ERRORS.ORA_00922;
   if (/^Expected LPAREN/.test(parserMessage)) return previousWord === 'VALUES' ? ORACLE_ERRORS.ORA_00936 : ORACLE_ERRORS.ORA_00906;
   if (/^Expected '='/.test(parserMessage)) return ORACLE_ERRORS.ORA_00927;
@@ -804,7 +820,7 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
     if (previousWord === 'TABLESPACE') return ORACLE_ERRORS.ORA_02216;
     if (previousWord === ',' || previousWord === '(' && /\bcreate\s+table\s+\S+\s*\($/i.test(before)) return ORACLE_ERRORS.ORA_00931;
     if (['FROM', 'JOIN', 'INTO', 'UPDATE', 'TABLE', 'USING'].includes(previousWord)) return ORACLE_ERRORS.ORA_00903;
-    if (previousWord === 'ADD' && /^\s*alter\s+table\b/i.test(statement)) return ORACLE_ERRORS.ORA_00904_EMPTY;
+    if (previousWord === 'ADD' && /^\s*alter\s+table\b/i.test(statement)) return ORACLE_ERRORS.ORA_00904_UNNAMED;
     if (previousWord === 'ADD') return ORACLE_ERRORS.ORA_00931;
   }
   return null;
