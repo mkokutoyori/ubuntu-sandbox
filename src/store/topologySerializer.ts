@@ -86,6 +86,7 @@ import { downloadBlob } from '@/lib/download';
 import { diffDirectory, promotionKind, type DirectoryPromotion } from '@/network/devices/windows/server/ad/DirectoryDelta';
 import type { DirectoryDelta, DirectorySnapshot } from '@/network/devices/windows/server/ad/DirectoryStore';
 import { resetForestRegistry, withIsolatedForestRegistry, type ForestFsmoRoles } from '@/network/devices/windows/server/ad/forest/Forest';
+import { captureVendorKeyPairs, restoreVendorKeyPairs, type VendorKeyPairs } from './vendorKeyPairs';
 import { captureWindowsCertificates, restoreWindowsCertificates, type WindowsCertificateState } from './windowsCertificates';
 import { captureWindowsSecurityPolicy, restoreWindowsSecurityPolicy, type WindowsSecurityPolicyState } from './windowsSecurityPolicy';
 import {
@@ -398,6 +399,7 @@ interface TopologyDeviceExport {
   /** `show running-config`/`display current-configuration` text (Router/Switch). */
   runningConfigText?: string;
   removedAccounts?: string[];
+  vendorKeyPairs?: VendorKeyPairs;
   /** Saved NVRAM text (`write memory`/`save`), if any. */
   startupConfigText?: string;
 }
@@ -1569,6 +1571,8 @@ function captureDevice(
   if ((device instanceof Router && twin instanceof Router) || (device instanceof Switch && twin instanceof Switch)) {
     const running = device.getRunningConfig();
     if (running && !sameText(running, twin.getRunningConfig())) entry.runningConfigText = running;
+    const keyPairs = captureVendorKeyPairs(device);
+    if (keyPairs) entry.vendorKeyPairs = keyPairs;
     const live = device.getCredentialStore();
     const removed = twin.getCredentialStore().list().map((account) => account.name).filter((name) => !live.has(name));
     if (removed.length > 0) entry.removedAccounts = removed;
@@ -2066,6 +2070,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
     }
     if (device instanceof Router || device instanceof Switch) {
       for (const name of devData.removedAccounts ?? []) device.getCredentialStore().remove(name);
+      if (devData.vendorKeyPairs) restoreVendorKeyPairs(device, devData.vendorKeyPairs);
     }
     if ((device instanceof Router || device instanceof Switch) && devData.runningConfigText) {
       await replayVendorConfig(device, devData.runningConfigText);
