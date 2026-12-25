@@ -90,6 +90,8 @@ import type { ColumnDataType } from '../engine/catalog/DataType';
 import { parseOracleType } from '../engine/catalog/DataType';
 import { OracleError } from '../engine/types/DatabaseError';
 import { formatPlan, parsePlanFormat } from './plan/PlanFormatter';
+import type { ExecutionPlan } from './plan/ExecutionPlan';
+import { isConstantOperand } from './plan/ConstantOperand';
 import { STATISTICAL_AGGREGATES, HYPOTHETICAL_AGGREGATES, isPairAggregate, singleValueAggregate, pairAggregate, percentile } from './functions/statisticalAggregates';
 import { isAggregateFunction, isHypotheticalAggregate } from './functions/aggregateFunctions';
 import { validateIndex } from './statistics/IndexValidation';
@@ -141,7 +143,7 @@ import { restoreRows, rowSignature, type UndoRecord } from './transaction/Transa
 import type { HistoryMoment, TableHistory } from './flashback/TableHistory';
 import { rowVersionsBetween, type RowVersion } from './flashback/RowVersions';
 import { addsPlainColumnsOnly, leadingOperandOffset, rawTransactionId, VERSION_PSEUDO_COLUMNS, type SnapshotKind } from './flashback/VersionsClause';
-import { numberRows, serialOf } from '../engine/storage/RowIdentity';
+import { numberStoredRows, serialOf } from '../engine/storage/RowIdentity';
 import { renderRedoStream } from './storage/RedoStream';
 import { segmentChanges } from './storage/SegmentRedo';
 import { describeSegments } from './storage/SegmentCatalog';
@@ -807,6 +809,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private emitDdl(kind: string, name: string, owner?: string | null): void {
+    this.staticPlans.clear();
     this.bus.publish({
       topic: 'oracle.ddl.executed',
       payload: { ...this.ref(), schema: this.context.currentSchema, kind, name, ...(owner === undefined ? {} : { owner }) },
@@ -1007,6 +1010,8 @@ export class OracleExecutor extends BaseExecutor {
     try { return run(); } finally { this.staticCursor = previous; }
   }
 
+  private readonly staticPlans = new Map<string, ExecutionPlan>();
+
   private emitSqlParsed(statement: Statement, cursorText: string | undefined): ParsedCursor | null {
     const executed = this.statementText(statement);
     const text = cursorText ?? executed;
@@ -1017,7 +1022,10 @@ export class OracleExecutor extends BaseExecutor {
     const db = (this as { _db?: { planGenerator: import('./plan/PlanGenerator').PlanGenerator } })._db;
     if (db) {
       try {
-        const plan = db.planGenerator.generate(statement, identity.sqlId, text, this.context.currentSchema);
+        const planKey = cursorText === undefined ? null : `${this.context.currentSchema} ${identity.sqlId}`;
+        const plan = (planKey === null ? undefined : this.staticPlans.get(planKey))
+          ?? db.planGenerator.generate(statement, identity.sqlId, text, this.context.currentSchema);
+        if (planKey !== null) this.staticPlans.set(planKey, plan);
         this.instance.planCache.put(plan);
         const monitor = (this.instance as unknown as {
           getIndexUsageMonitor?: () => { notePlanUsage: (nodes: ReadonlyArray<{ operation: string; objectName: string | null }>) => void } | null;
@@ -2412,6 +2420,7 @@ export class OracleExecutor extends BaseExecutor {
         return this.requireCommandHost().execCreateType(statement, this.context);
       }
       case 'AlterSessionStatement':
+        this.staticPlans.clear();
         if (statement.invalidOption === true) throw oracleFailure(ORACLE_ERRORS.ORA_00922);
         return this.requireCommandHost().execAlterSession(statement, this.context, this.boundSid);
       case 'AlterCompileStatement': return this.requireCommandHost().execAlterCompile(statement, this.context);
@@ -2642,7 +2651,7 @@ export class OracleExecutor extends BaseExecutor {
   private flashbackRowsAt(schema: string, table: string,
     asOf: NonNullable<import('../engine/parser/ASTNode').TableRef['asOf']>, offset?: number): StorageRow[] {
     const isLater = this.snapshotMoment(schema, table, asOf, offset);
-    numberRows(this.requireTableMeta(schema, table), this.storage.getRows(schema, table));
+    numberStoredRows(this.requireTableMeta(schema, table), this.storage.getRows(schema, table));
     const rows = this.storage.committedRows(schema, table);
     restoreRows(rows, this.tableHistory.commitsNewestFirst(schema, table).filter(isLater).flatMap(commit => [...commit.changes].reverse()));
     return rows;
@@ -2667,7 +2676,7 @@ export class OracleExecutor extends BaseExecutor {
     if (low !== null) this.requireKeptHistory(schema, table, lower, kind, leadingOperandOffset(low));
     const isPastSnapshot = ref.asOf === undefined ? () => false : this.snapshotMoment(schema, table, ref.asOf, offset);
     const momentOf = (commit: HistoryMoment): number => (kind === 'SCN' ? commit.scn : commit.timeMs);
-    numberRows(this.requireTableMeta(schema, table), this.storage.getRows(schema, table));
+    numberStoredRows(this.requireTableMeta(schema, table), this.storage.getRows(schema, table));
     return rowVersionsBetween(
       this.storage.committedRows(schema, table), this.tableHistory.commitsNewestFirst(schema, table),
       commit => momentOf(commit) > upper || isPastSnapshot(commit), commit => momentOf(commit) >= lower);
@@ -3564,13 +3573,13 @@ export class OracleExecutor extends BaseExecutor {
       if (expr.operator.toUpperCase() === 'AND') { collect(expr.left); collect(expr.right); return; }
       if (expr.operator !== '=') return;
       let id: IdentifierExpr | null = null;
-      let literal: LiteralExpr | null = null;
-      if (expr.left.type === 'Identifier' && expr.right.type === 'Literal') { id = expr.left; literal = expr.right; }
-      else if (expr.right.type === 'Identifier' && expr.left.type === 'Literal') { id = expr.right; literal = expr.left; }
-      if (!id || !literal || !qualifierMatches(id)) return;
+      let constant: Expression | null = null;
+      if (expr.left.type === 'Identifier' && isConstantOperand(expr.right)) { id = expr.left; constant = expr.right; }
+      else if (expr.right.type === 'Identifier' && isConstantOperand(expr.left)) { id = expr.right; constant = expr.left; }
+      if (!id || !constant || !qualifierMatches(id)) return;
       const ordinal = meta.columns.findIndex(c => c.name.toUpperCase() === id!.name.toUpperCase());
       if (ordinal < 0 || equalities.has(ordinal)) return;
-      const probe = this.evaluateExpression(literal, [], []) as CellValue;
+      const probe = this.evaluateExpression(constant, [], []) as CellValue;
       if (probe !== null && (meta.columns[ordinal].dataType.baseType === 'NUMERIC') !== (typeof probe === 'number')) return;
       equalities.set(ordinal, probe);
     };
@@ -3631,7 +3640,7 @@ export class OracleExecutor extends BaseExecutor {
     const locked = lm.hasRowLocksOfOthers(sessionId, schema, table);
     if (writers.length === 0 && !locked) return null;
     const rows = this.storage.getRows(schema, table);
-    numberRows(meta, rows);
+    numberStoredRows(meta, rows);
     const committed = this.txn.visibleRows(schema, table) ?? rows;
     const stored = new Map(rows.map(row => [serialOf(row), row]));
     const committedBySerial = new Map(committed.map(row => [serialOf(row), row]));
@@ -7330,7 +7339,7 @@ export class OracleExecutor extends BaseExecutor {
     this.requireTableWritable(tableMeta);
     this.requireTablespaceWritable(schema, tableName);
     this.requireUsableUniqueIndexes(schema, tableName);
-    numberRows(tableMeta, this.storage.getRows(schema, tableName));
+    numberStoredRows(tableMeta, this.storage.getRows(schema, tableName));
     this.targetPrivileges(() => {
       this.privileges.requireObjectAccess(schema, tableName, 'DELETE');
       if (stmt.where !== undefined) this.privileges.requireObjectAccess(schema, tableName, 'SELECT');
@@ -7360,7 +7369,7 @@ export class OracleExecutor extends BaseExecutor {
       && (!stmt.where || whereHolds(row));
 
     this.fireStatementTriggers(schema, tableName, tableMeta, 'DELETE', 'BEFORE');
-    const scan = this.storage.beginDeleteScan(schema, tableName);
+    const scan = this.storage.beginDeleteScan(schema, tableName, indexed);
     let validated = 0;
     let scanned = false;
     const deleteSlice = (): ResultSet => {
@@ -9859,6 +9868,7 @@ export class OracleExecutor extends BaseExecutor {
   beginTopLevelCall(): boolean {
     if (this.recursiveDepth > 0) return false;
     this.callCounter += 1;
+    this.staticPlans.clear();
     this.objectActionsSeen.clear();
     return true;
   }

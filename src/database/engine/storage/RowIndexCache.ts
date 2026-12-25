@@ -18,12 +18,42 @@ const NO_MATCH = Symbol('no-match');
 const UNSAFE = Symbol('unsafe');
 
 const MAX_CACHED_INDEXES = 256;
+const MAX_REMOVED_POSITIONS = 4096;
 
 interface CachedIndex {
   epoch: number;
   indexedLength: number;
   kinds: ColumnKind[];
   buckets: Map<string, number[]>;
+  removed: number[];
+}
+
+function countBelow(ascending: readonly number[], limit: number): number {
+  let low = 0;
+  let high = ascending.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (ascending[middle] < limit) low = middle + 1; else high = middle;
+  }
+  return low;
+}
+
+function storedPosition(removed: readonly number[], position: number): number {
+  let low = 0;
+  let high = removed.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (removed[middle] - middle <= position) low = middle + 1; else high = middle;
+  }
+  return position + low;
+}
+
+function dropFromBucket(entry: CachedIndex, key: string, stored: number): void {
+  const bucket = entry.buckets.get(key);
+  if (bucket === undefined) return;
+  const at = countBelow(bucket, stored);
+  if (bucket[at] === stored) bucket.splice(at, 1);
+  if (bucket.length === 0) entry.buckets.delete(key);
 }
 
 function kindOfValue(v: CellValue): ColumnKind | null {
@@ -116,6 +146,7 @@ export class RowIndexCache {
       if (!cacheKey.startsWith(prefix) || entry.epoch !== fromEpoch) continue;
       entry.epoch = toEpoch;
       if (rowIndex >= entry.indexedLength) continue;
+      const stored = storedPosition(entry.removed, rowIndex);
       const ordinals = cacheKey.slice(prefix.length).split(',').map(Number);
       const oldKey = ordinals.map(o => encodeStored(before[o])).join(PART_SEPARATOR);
       const newKey = ordinals.map(o => encodeStored(after[o])).join(PART_SEPARATOR);
@@ -126,23 +157,28 @@ export class RowIndexCache {
         else if (entry.kinds[c] !== kind) entry.kinds[c] = 'mixed';
       });
       if (oldKey === newKey) continue;
-      const from = entry.buckets.get(oldKey);
-      if (from) {
-        const position = from.indexOf(rowIndex);
-        if (position >= 0) from.splice(position, 1);
-        if (from.length === 0) entry.buckets.delete(oldKey);
-      }
+      dropFromBucket(entry, oldKey, stored);
       const into = entry.buckets.get(newKey);
-      if (!into) entry.buckets.set(newKey, [rowIndex]);
-      else {
-        let low = 0;
-        let high = into.length;
-        while (low < high) {
-          const middle = (low + high) >>> 1;
-          if (into[middle] < rowIndex) low = middle + 1; else high = middle;
-        }
-        into.splice(low, 0, rowIndex);
+      if (!into) entry.buckets.set(newKey, [stored]);
+      else into.splice(countBelow(into, stored), 0, stored);
+    }
+  }
+
+  rowsRemoved(tableKey: string, fromEpoch: number, toEpoch: number, ascending: readonly number[], rows: readonly StorageRow[]): void {
+    const prefix = `${tableKey}#`;
+    for (const [cacheKey, entry] of this.entries) {
+      if (!cacheKey.startsWith(prefix) || entry.epoch !== fromEpoch) continue;
+      const indexed = countBelow(ascending, entry.indexedLength);
+      if (entry.removed.length + indexed > MAX_REMOVED_POSITIONS) {
+        this.entries.delete(cacheKey);
+        continue;
       }
+      const ordinals = cacheKey.slice(prefix.length).split(',').map(Number);
+      const stored = ascending.slice(0, indexed).map(position => storedPosition(entry.removed, position));
+      stored.forEach((position, i) => dropFromBucket(entry, ordinals.map(o => encodeStored(rows[i][o])).join(PART_SEPARATOR), position));
+      for (const position of stored) entry.removed.splice(countBelow(entry.removed, position), 0, position);
+      entry.indexedLength -= indexed;
+      entry.epoch = toEpoch;
     }
   }
 
@@ -176,7 +212,8 @@ export class RowIndexCache {
       parts.push(part);
     }
     this.stats.probes++;
-    return entry.buckets.get(parts.join(PART_SEPARATOR)) ?? [];
+    const found = entry.buckets.get(parts.join(PART_SEPARATOR)) ?? [];
+    return entry.removed.length === 0 ? found : found.map(position => position - countBelow(entry.removed, position));
   }
 
   private entryFor(
@@ -193,6 +230,7 @@ export class RowIndexCache {
         indexedLength: 0,
         kinds: columnOrdinals.map(() => 'empty' as ColumnKind),
         buckets: new Map(),
+        removed: [],
       };
       this.stats.builds++;
       if (this.entries.size >= MAX_CACHED_INDEXES) {
@@ -215,8 +253,9 @@ export class RowIndexCache {
       }
       const key = parts.join(PART_SEPARATOR);
       const bucket = entry.buckets.get(key);
-      if (bucket) bucket.push(r);
-      else entry.buckets.set(key, [r]);
+      const stored = r + entry.removed.length;
+      if (bucket) bucket.push(stored);
+      else entry.buckets.set(key, [stored]);
     }
     entry.indexedLength = rows.length;
     return entry;

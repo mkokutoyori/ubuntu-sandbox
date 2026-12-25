@@ -1,5 +1,5 @@
 import type { TableMeta } from '../../engine/storage/BaseStorage';
-import { numberRows } from '../../engine/storage/RowIdentity';
+import { numberRows, numberStoredRows } from '../../engine/storage/RowIdentity';
 import type { StorageRow } from '../../engine/storage/BaseStorage';
 import type { OracleStorage } from '../OracleStorage';
 import { ROWS_FOLLOW_HEADER_BLOCKS, rowsPerBlock } from './BlockModel';
@@ -39,7 +39,7 @@ function layoutOf(storage: OracleStorage, meta: TableMeta, lastSerial: number): 
 }
 
 export function rowAddresses(storage: OracleStorage, meta: TableMeta, rows: readonly StorageRow[]): RowAddress[] {
-  numberRows(meta, storage.getRows(meta.schema, meta.name));
+  numberStoredRows(meta, storage.getRows(meta.schema, meta.name));
   const serials = numberRows(meta, rows);
   const layout = layoutOf(storage, meta, serials.reduce((highest, serial) => Math.max(highest, serial), 0));
   return serials.map((serial) => {

@@ -16,6 +16,24 @@ export function numberRows(table: object, rows: readonly StorageRow[]): number[]
   return serials;
 }
 
+const numberedPrefixes = new WeakMap<readonly StorageRow[], number>();
+
+export function numberStoredRows(table: object, rows: readonly StorageRow[]): void {
+  const numbered = numberedPrefixes.get(rows) ?? 0;
+  const last = lastSerials.get(table);
+  if (last === undefined || numbered === 0 || numbered > rows.length || !rowSerials.has(rows[numbered - 1])) numberRows(table, rows);
+  else if (numbered < rows.length) numberRows(table, rows.slice(numbered));
+  numberedPrefixes.set(rows, rows.length);
+}
+
+export function keepNumbering(from: readonly StorageRow[], to: readonly StorageRow[]): void {
+  if (numberedPrefixes.get(from) === from.length) numberedPrefixes.set(to, to.length);
+}
+
+export function forgetNumbering(rows: readonly StorageRow[]): void {
+  numberedPrefixes.delete(rows);
+}
+
 export function serialOf(row: StorageRow): number | undefined {
   return rowSerials.get(row);
 }
