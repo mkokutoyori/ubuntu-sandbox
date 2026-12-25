@@ -7791,12 +7791,14 @@ d'autres au moment de la mesure.
 tutoriels et ses docs, plus `dbv`, `lrm`, `nl` et `opw` en entier. Un autre code reel ne rend rien, la ou 19c rend son entree. **Pourquoi ce n'est pas
 ferme** : le volume du fichier dans le paquet livre au navigateur.
 
-### [oracle] Des textes du catalogue sont ceux de 23ai, pas ceux de 19.3
+### [oracle] Refus de syntaxe SQL dont le code ou le curseur differe encore de 19.3
 
-Releve le 2026-12-24 en comparant `OracleConfig.ts` a `oraus.msg` de 19.3 : ORA-00074, 02205, 02225, 14400, 14401, 28101, 28102, 28201, 46114, 46212,
-46215, 46250, 46350 a 46355, 46359 a 46361, 46368, 46369, 47951. Exemple : ORA-14400 vaut `inserted partition key does not map to any partition` en 19.3
-et le catalogue dit `no partition found in table %s for inserted partition key %s`. `oerr` affiche le vrai texte de 19.3, l'instruction celui de 23ai. A
-aligner avec les sondes qui epinglent ces textes.
+Mesure le 2026-12-25 sur 19.3 (six corpus rejoues des deux cotes) ; l'instruction est refusee des deux cotes, seul le detail differe.
+`ROW_NUMBER() OVER w` : ORA-30484 en 19.3, ORA-00923 ici. `(id = 1) IS TRUE` : ORA-00933 en 19.3, ORA-00908 ici. `DUMP(1 IS TRUE)` : ORA-00907 contre
+ORA-00908. `JSON{...}` : ORA-40445 contre ORA-00923. `SELECT ... EXCEPT SELECT` : le curseur est sous le second `SELECT` en 19.3, sous `EXCEPT` ici.
+Trois instructions sont acceptees ici et refusees en 19.3 : `WIDTH_BUCKET(date, 1, 10, 5)` (ORA-00932), `ABS((SELECT MAX(date) ...))` (ORA-00932) et
+`CALL dbms_session.set_sql_trace(TRUE)` (ORA-06576). **Ce qui bloque** : l'analyseur decide le code au premier jeton fautif, ou Oracle poursuit
+l'analyse ; il faut un typage des sous-requetes scalaires avant l'execution pour la deuxieme.
 
 ### [oracle] `dbv` : ce que le simulateur ne sait pas de ses blocs
 

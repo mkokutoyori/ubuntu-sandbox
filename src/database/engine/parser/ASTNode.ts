@@ -426,7 +426,7 @@ export interface SelectStatement extends ASTNode {
   fetch?: { offset?: Expression; count?: Expression; percent?: boolean; withTies?: boolean };
   forUpdate?: { columns?: string[]; wait?: number | 'NOWAIT' | 'SKIP_LOCKED' };
   /** Set operations */
-  setOp?: { op: 'UNION' | 'UNION_ALL' | 'INTERSECT' | 'MINUS' | 'EXCEPT'; right: SelectStatement };
+  setOp?: { op: 'UNION' | 'UNION_ALL' | 'INTERSECT' | 'MINUS'; right: SelectStatement };
 }
 
 export interface MultiInsertTarget {
@@ -740,7 +740,6 @@ export interface GrantStatement extends ASTNode {
   withGrantOption?: boolean;
   withAdminOption?: boolean;
   codeGrantee?: { kind: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE'; schema?: string; name: string };
-  onSchema?: string;
   passwords?: string[];
 }
 
@@ -759,7 +758,6 @@ export interface RevokeStatement extends ASTNode {
    * stripped from the dictionary row.
    */
   codeGrantee?: { kind: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE'; schema?: string; name: string };
-  onSchema?: string;
   strippingOption?: 'ADMIN' | 'GRANT';
 }
 

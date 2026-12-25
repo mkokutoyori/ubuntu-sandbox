@@ -27,24 +27,3 @@ registerView({
     );
   },
 });
-
-registerView({
-  name: 'DBA_SYS_PRIVS_ALL',
-  comment: 'System privileges and schema privileges in one list',
-  query({ catalog }) {
-    return queryResult(
-      [
-        { name: 'GRANTEE', dataType: oracleVarchar2(128) },
-        { name: 'PRIVILEGE', dataType: oracleVarchar2(40) },
-        { name: 'SCHEMA', dataType: oracleVarchar2(128) },
-        { name: 'ADMIN_OPTION', dataType: oracleVarchar2(3) },
-        { name: 'COMMON', dataType: oracleVarchar2(3) },
-        { name: 'INHERITED', dataType: oracleVarchar2(3) },
-      ],
-      [
-        ...systemPrivilegeRows(catalog).map(([grantee, privilege, adminOption, common, inherited]) => [grantee, privilege, null, adminOption, common, inherited]),
-        ...catalog.getSchemaPrivileges().map(p => [p.grantee, p.privilege, p.schema, p.adminOption ? 'YES' : 'NO', 'NO', 'NO']),
-      ],
-    );
-  },
-});

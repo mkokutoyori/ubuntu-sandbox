@@ -13,7 +13,7 @@ export interface LobViolation {
 const COMPARISON_OPERATORS = new Set(['=', '!=', '<>', '^=', '<', '>', '<=', '>=']);
 const NULL_PROPAGATING = new Set(['NVL', 'NVL2', 'NULLIF', 'COALESCE', 'DECODE']);
 const UNSUPPORTED_AGGREGATES = new Set(['MAX', 'MIN', 'COUNT', 'SUM', 'AVG', 'MEDIAN', 'STDDEV', 'VARIANCE']);
-const COMPARING_SET_OPERATORS = new Set(['UNION', 'INTERSECT', 'MINUS', 'EXCEPT']);
+const COMPARING_SET_OPERATORS = new Set(['UNION', 'INTERSECT', 'MINUS']);
 
 export function lobTypeOfExpression(expression: Expression | undefined, typeOf: LobTypeOf): string | null {
   if (expression === undefined) return null;
