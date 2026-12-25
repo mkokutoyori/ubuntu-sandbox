@@ -38,6 +38,7 @@ export interface VrpIkePeer {
 }
 
 const PEER_KEYRING = 'default';
+const INITIATED_VERSION: IkeVersion = 2;
 const UNSET_ADDRESS = '0.0.0.0';
 export const VRP_PROGRAMMED_PREFIX = '#ike-peer-';
 
@@ -104,14 +105,12 @@ function programIkev2(engine: IPSecEngine, peer: VrpKeyringPeer): ProgrammedPeer
     proposal.dhGroup = [policy.group];
     proposal.prf = policy.prf === undefined ? undefined : [policy.prf];
   }
-  if (peer.onlyVersion === 2) {
-    const profile = engine.getOrCreateIKEv2Profile(profileName);
-    profile.matchIdentityRemoteAddress = peer.address;
-    profile.keyringName = PEER_KEYRING;
-    profile.lifetime = policies[0]?.lifetime;
-    const liveness = engine.getDPDConfig();
-    profile.dpd = liveness ?? undefined;
-  }
+  const profile = engine.getOrCreateIKEv2Profile(profileName);
+  profile.matchIdentityRemoteAddress = peer.address;
+  profile.keyringName = PEER_KEYRING;
+  profile.lifetime = policies[0]?.lifetime;
+  const liveness = engine.getDPDConfig();
+  profile.dpd = liveness ?? undefined;
   return { profileName, proposalNames };
 }
 
@@ -122,8 +121,10 @@ function localIdentityOf(peer: VrpKeyringPeer, fallbackName: string): string | u
 
 function applyToEntry(entry: CryptoMapEntry, peer: VrpKeyringPeer, fallbackName: string, programmed: ProgrammedPeer | undefined): void {
   entry.ikeVersion = peer.onlyVersion;
+  entry.initiatedIkeVersion = peer.onlyVersion ?? INITIATED_VERSION;
+  entry.localAddress = peer.localAddress;
   entry.exchangeMode = peer.onlyVersion === 2 ? undefined : peer.exchangeMode;
-  entry.ikev2ProfileName = peer.onlyVersion === 2 ? programmed?.profileName : undefined;
+  entry.ikev2ProfileName = programmed?.profileName;
   entry.ikev2ProposalNames = programmed?.proposalNames;
   entry.isakmpPolicyPriority = peer.proposal;
   entry.localIdentity = localIdentityOf(peer, fallbackName);
