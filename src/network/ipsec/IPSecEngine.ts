@@ -5297,7 +5297,9 @@ export class IPSecEngine implements IProtocolEngine {
   private entryForChild(context: IkeContext, offer: IkeOfferPart, srcIp: string): CryptoMapEntry | undefined {
     const negotiated = context.entry;
     if (negotiated === undefined || this.narrowForEntry(offer.trafficSelectors, negotiated) !== null) return negotiated;
+    const sameMap = [...this.cryptoMaps.values()].find((map) => [...map.staticEntries.values()].includes(negotiated));
     return this.entriesForPeer(context.identity, srcIp)
+      .filter((entry) => sameMap === undefined || [...sameMap.staticEntries.values()].includes(entry))
       .find((entry) => (entry.ikeVersion ?? context.version) === context.version && this.narrowForEntry(offer.trafficSelectors, entry) !== null)
       ?? negotiated;
   }

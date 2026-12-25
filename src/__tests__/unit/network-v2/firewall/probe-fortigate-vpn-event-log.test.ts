@@ -8,6 +8,7 @@
  *
  * Discriminated on the previous commit: 6 of 6 cases fall (each log case first requires a record the previous
  * commit never wrote; the last one counted every selector as up as soon as the tunnel was, and printed a DH group with PFS disabled).
+ * The case about the dial-up tunnel was measured later: a peer declared by `remote-gw` had its refused phase 2 accepted by the dial-up one.
  *
  * "a phase 2 refused for its PFS group or its selectors" (2 cases) falls on the commit before it was added: the
  * simulator printed its own words, `reason="PFS mismatch"` and `reason="TS_UNACCEPTABLE"`. Authority: Fortinet Community, "Technical
@@ -138,5 +139,18 @@ describe('FortiGate selectors are counted one by one', () => {
     expect(list).toMatch(/proxyid=VPN-P2 proto=0 sa=1/);
     expect(list).toMatch(/proxyid=VPN-SILO proto=0 sa=0/);
     expect(list).toMatch(/pfs=disabled dh=0 /);
+  });
+});
+
+describe('a declared peer is not served by the dial-up tunnel', () => {
+  it('its refused selectors stay refused when a dial-up phase 2 would take any of them', () => {
+    const west = gateway('OUEST', '203.0.113.1', '203.0.113.2', '10.1.0', '10.2.0');
+    const east = gateway('EST', '203.0.113.2', '203.0.113.1', '10.2.0', '10.9.0');
+    new Cable('wan').connect(west.fw.getPort('port2')!, east.fw.getPort('port2')!);
+    east.type('config vpn ipsec phase1-interface', 'edit "NOMADES"', 'set type dynamic', 'set interface "port2"', 'set ike-version 2',
+      'set peertype any', 'set psksecret "Biscotte-Molle"', 'set proposal aes256-sha256', 'set dhgrp 14', 'next', 'end',
+      'config vpn ipsec phase2-interface', 'edit "NOMADES-P2"', 'set phase1name "NOMADES"', 'set proposal aes256-sha256', 'next', 'end');
+    expect(west.type('diagnose vpn tunnel up VPN')).toContain('no matching selector');
+    expect(west.type('get vpn ipsec tunnel summary')).toContain('selectors(total,up): 1/0');
   });
 });
