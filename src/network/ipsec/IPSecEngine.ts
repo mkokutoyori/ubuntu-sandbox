@@ -783,6 +783,7 @@ interface ResponderNegotiation {
   ppkSecret?: string;
   eapServer?: InnerAuthServer;
   eapUser?: string;
+  eapRefusalAnnounced?: boolean;
   configured?: IkeConfigReply;
 }
 
@@ -4753,10 +4754,10 @@ export class IPSecEngine implements IProtocolEngine {
     return { cryptoKeys: keysToward(spiOut), inboundKeys: keysToward(spiIn) };
   }
 
-  private announceFailure(peerIP: string, phase: 1 | 2, reason: string): void {
+  private announceFailure(peerIP: string, phase: 1 | 2, reason: string, eapUser?: string): void {
     const attempt = this.attemptedIke.get(peerIP);
     this.getBus().publish({ topic: 'ipsec.negotiation.failed', payload: {
-      ...this.deviceRef(), peerIp: peerIP, phase, reason, spiInitiator: attempt?.offer.initiatorSpi, spiResponder: attempt?.responderSpi,
+      ...this.deviceRef(), peerIp: peerIP, phase, reason, spiInitiator: attempt?.offer.initiatorSpi, spiResponder: attempt?.responderSpi, eapUser,
     } });
   }
 
@@ -5140,7 +5141,7 @@ export class IPSecEngine implements IProtocolEngine {
       if (typeof verdict === 'string') {
         this.respondingIke.delete(srcIp);
         this.rejectIke(srcIp, verdict, msg);
-        this.announceFailure(srcIp, 1, verdict);
+        this.announceFailure(srcIp, 1, verdict, session.eapUser);
         return;
       }
       this.installResponderIke(srcIp, dstIp, session);
@@ -5179,11 +5180,18 @@ export class IPSecEngine implements IProtocolEngine {
     });
   }
 
+  private announceEapRefusal(srcIp: string, session: ResponderNegotiation): void {
+    if (session.eapRefusalAnnounced === true) return;
+    session.eapRefusalAnnounced = true;
+    this.announceFailure(srcIp, 1, 'EAP authentication failed', session.eapServer?.claimedUser?.() ?? undefined);
+  }
+
   private answerEap(srcIp: string, session: ResponderNegotiation, msg: IkeExchangeMessage): void {
     const server = session.eapServer;
     if (server === undefined || msg.eap === undefined) return;
     const answer = server.handle(hexToBytes(msg.eap));
     const user = server.authenticatedUser();
+    if (server.hasRefused?.() === true) this.announceEapRefusal(srcIp, session);
     const refused = answer.result === 'reject' || (answer.result !== null && user === null);
     if (refused) {
       this.respondingIke.delete(srcIp);
@@ -5191,7 +5199,7 @@ export class IPSecEngine implements IProtocolEngine {
         header: { ...msg.header, fromInitiator: false }, kind: 'auth', number: msg.number + 1, natTraversalPort: session.natT,
         eap: answer.next === null ? undefined : bytesToHex(answer.next), reject: 'AUTHENTICATION_FAILED',
       });
-      this.announceFailure(srcIp, 1, 'EAP authentication failed');
+      this.announceEapRefusal(srcIp, session);
       return;
     }
     if (answer.result !== null && user !== null) {

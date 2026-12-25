@@ -2169,7 +2169,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
         out.push({
           ipAddress: ip,
           prefixLength: typeof cidr === 'number' ? cidr : 24,
-          ifAlias: toDisplayName(p.name),
+          ifAlias: this.pc.adapterAlias(p.name),
           ifIndex: this.pc.adapterIfIndexOf(p.name),
           prefixOrigin,
           suffixOrigin,
@@ -2185,7 +2185,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
         out.push({
           ipAddress: rendered,
           prefixLength: entry.prefixLength,
-          ifAlias: toDisplayName(p.name),
+          ifAlias: this.pc.adapterAlias(p.name),
           ifIndex,
           prefixOrigin: wellKnown ? 'WellKnown' : 'Manual',
           suffixOrigin: wellKnown ? 'Link' : 'Manual',
@@ -2205,7 +2205,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
       out.push({
         ipAddress: ip,
         prefixLength: meta.prefixLength,
-        ifAlias: toDisplayName(metaPortName),
+        ifAlias: this.pc.adapterAlias(metaPortName),
         ifIndex,
         prefixOrigin: meta.prefixOrigin,
         suffixOrigin: meta.suffixOrigin,
@@ -2329,7 +2329,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
     for (const r of real) {
       const row: RouteInfo = {
         destinationPrefix: `${r.network.toString()}/${r.mask.toCIDR()}`,
-        ifAlias: toDisplayName(r.iface),
+        ifAlias: this.pc.adapterAlias(r.iface),
         nextHop: r.nextHop ? r.nextHop.toString() : UNSPECIFIED_NEXT_HOP.IPv4,
         routeMetric: r.metric,
       };
@@ -2365,7 +2365,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
     for (const r of v6) {
       const row: RouteInfo = {
         destinationPrefix: `${r.prefix.toString()}/${r.prefixLength}`,
-        ifAlias: toDisplayName(r.iface),
+        ifAlias: this.pc.adapterAlias(r.iface),
         nextHop: r.nextHop ? r.nextHop.toString() : UNSPECIFIED_NEXT_HOP.IPv6,
         routeMetric: r.metric,
       };

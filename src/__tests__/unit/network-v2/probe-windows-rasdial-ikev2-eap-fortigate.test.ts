@@ -16,7 +16,8 @@
  * n'existait pas, le moteur IKEv2 n'avait pas d'EAP et le FortiGate refusait `set eap`.
  *
  * Discrimine par `git stash` de src : 11 des 12 cas tombent. Le TEMOIN — le poste Windows joint l'interface WAN du FortiGate en
- * clair — passe des deux cotes et prouve que le laboratoire est sain.
+ * clair — passe des deux cotes et prouve que le laboratoire est sain. Le dernier cas date d'une mesure ulterieure (journal sans le nom
+ * du compte refuse, InterfaceAlias « ppp0 ») ; il tombe sur le commit qui le precede.
  */
 import { isIkeExchange } from '@/network/ipsec/exchange/IkeExchange';
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -188,5 +189,16 @@ describe('rasdial compose une connexion IKEv2 EAP-MSCHAPv2 vers un FortiGate', (
       'PfsGroup                         : None',
       'EncryptionMethod                 : AES256',
     ]);
+  });
+
+  it('the gateway log names the refused account, and Get-NetRoute names the connection', async () => {
+    const { fgt, windows } = await laboratory();
+    await windows.executeCommand('rasdial Siege marie.durand mauvais');
+    const refused = fgt.getLogStore().all().filter((record) => record.id === '0101037124');
+    expect(refused.at(-1)?.fields.get('eapuser')).toBe('marie.durand');
+    await windows.executeCommand('rasdial Siege marie.durand Direction2026!');
+    const routes = await powershell(windows, 'Get-NetRoute -AddressFamily IPv4 | Format-Table DestinationPrefix, InterfaceAlias');
+    expect(routes).toMatch(/\bSiege\b/);
+    expect(routes).not.toContain('ppp0');
   });
 });

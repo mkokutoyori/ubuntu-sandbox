@@ -81,9 +81,9 @@ export class VpnEventLog {
         this.write(event.payload.peerIp, MESSAGES.deadPeer, { status: 'dpd_failure' });
         return;
       case 'ipsec.negotiation.failed': {
-        const { peerIp, phase, reason, spiInitiator, spiResponder } = event.payload;
+        const { peerIp, phase, reason, spiInitiator, spiResponder, eapUser } = event.payload;
         this.write(peerIp, phase === 1 ? MESSAGES.phaseOneError : MESSAGES.phaseTwoError, {
-          status: 'negotiate_error', reason: negotiationErrorOf(reason),
+          status: 'negotiate_error', reason: negotiationErrorOf(reason), eapuser: eapUser,
           ...(spiInitiator === undefined ? {} : { cookies: `${cookieText(spiInitiator)}/${cookieText(spiResponder)}` }),
         });
       }
