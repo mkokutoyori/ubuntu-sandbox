@@ -196,7 +196,7 @@ La ligne est là, on la voit, et rien n'a changé. Regardez son numéro : **40**
 
 {{step:ch15-verifier-ancelin}}
 
-::: tip
+::: info
 Comparez avec la photo : la ligne disparue portait le numéro 20. Un trou dans une numérotation de dix en dix, 10 puis 30, est la trace d'une suppression. Les listes d'accès gardent la cicatrice de ce qu'on leur enlève.
 :::
 

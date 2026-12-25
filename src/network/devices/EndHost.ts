@@ -3196,7 +3196,8 @@ export abstract class EndHost extends Equipment {
       return;
     }
 
-    const fwdPkt = this.natPostRouting(inPort, route.port, route.nextHopIP, ipPkt, decision.packet);
+    const admitted = this.mangledByFilter(decision.packet, route.port);
+    const fwdPkt = this.natPostRouting(inPort, route.port, route.nextHopIP, ipPkt, admitted);
     if (fwdPkt === null || !this.confirmForwarded(ipPkt)) return;
 
     const sealed = this.xfrmOutput(fwdPkt, outPortName);
@@ -3795,7 +3796,8 @@ export abstract class EndHost extends Equipment {
         refusal: verdict === 'reject' ? 'rejected' : 'dropped', unanswered: verdict === 'reject',
       };
     }
-    return { outcome: 'routed', packet: translated, route: via };
+    const egress = this.getPort(via.iface);
+    return { outcome: 'routed', packet: egress ? this.mangledByFilter(translated, egress) : translated, route: via };
   }
 
   private dispatchOrigination(origin: Origination): boolean {
@@ -3837,7 +3839,11 @@ export abstract class EndHost extends Equipment {
     const verdict = this.firewallFilter6(egress.name, packet, 'out');
     if (verdict === 'reject') this.rejectOutgoing(packet);
     if (verdict !== 'accept') return { outcome: 'refused' };
-    return { outcome: 'routed', packet, egress: egress.name, nextHopIp: egress.nextHopIp ?? packet.destinationIP.toString() };
+    const port = this.getPort(egress.name);
+    return {
+      outcome: 'routed', packet: port ? this.mangledByFilter(packet, port) : packet,
+      egress: egress.name, nextHopIp: egress.nextHopIp ?? packet.destinationIP.toString(),
+    };
   }
 
   private rejectOutgoing(packet: IPv4Packet | IPv6Packet): void {
@@ -4113,7 +4119,11 @@ export abstract class EndHost extends Equipment {
     this.routeExceptions.clear();
   }
 
-  private pathMtuTo(destination: IPAddress | IPv6Address, linkMtu: number): number {
+  protected mangledByFilter<P extends IPv4Packet | IPv6Packet>(packet: P, _egress: Port): P {
+    return packet;
+  }
+
+  protected pathMtuTo(destination: IPAddress | IPv6Address, linkMtu: number): number {
     const mtu = this.liveRouteException(destination)?.mtu;
     return mtu ? Math.min(linkMtu, mtu) : linkMtu;
   }
@@ -6929,7 +6939,7 @@ export abstract class EndHost extends Equipment {
       return;
     }
     counters.ip6OutForwDatagrams++;
-    this.sendIpv6FrameNdpAware(outPortName, forwarded, route.nextHopIP);
+    this.sendIpv6FrameNdpAware(outPortName, this.mangledByFilter(forwarded, route.port), route.nextHopIP);
   }
 
   private forwardErrorSource(inPort: string, offending: IPv6Packet): IPv6Address | undefined {

@@ -11,6 +11,7 @@ import {
   tacacsServerPort,
   type AaaServiceKind,
   type AaaPhase,
+  type PkiTrustpoint,
 } from '../../router/security/CiscoSecurityConfig';
 import type { CiscoShellContext, CiscoShellMode } from './CiscoConfigCommands';
 import type { CommandSpec } from '@/cli/CommandTable';
@@ -274,8 +275,7 @@ export function buildSecurityConfigCommands(trie: CommandTrie, ctx: CiscoSecurit
 
 export function mapRevocationCheck(mode: string | undefined): RevocationCheckMode {
   if (mode === 'ocsp') return 'ocsp';
-  if (mode === 'crl' || mode === 'crl-or-ocsp' || mode === 'crl-then-ocsp') return 'crl-strict';
-  return 'none';
+  return mode === 'none' ? 'none' : 'crl-strict';
 }
 
 export function parseAaaMethod(sec: CiscoSecurityConfig, phase: AaaPhase, args: string[]): string {

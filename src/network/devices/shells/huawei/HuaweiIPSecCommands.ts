@@ -1197,7 +1197,7 @@ export function registerHuaweiIPSecDisplayCommands(
     return renderVrpIpsecStatistics((engine()?.ipsecSecurityAssociations() ?? [])
       .filter(({ sa }) => protocol === undefined || (protocol === 'esp' ? sa.hasESP : sa.hasAH)));
   }, ['esp', 'ah']);
-  trie.register('display ike error-info', 'Display IKE error info', () => renderVrpIkeErrors(ikeSas(), clock));
+  trie.register('display ike error-info', 'Display IKE error info', () => renderVrpIkeErrors(ikeSas(), engine()?.phaseTwoFailures() ?? [], clock));
 
   trie.register('display ikev2 proposal', 'Display IKEv2 proposals', () => {
     const e = engOrNull(getRouter());

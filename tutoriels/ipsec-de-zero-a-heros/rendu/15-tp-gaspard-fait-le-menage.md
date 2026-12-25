@@ -88,7 +88,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended SORTIE-INTERNET
 R-KERMARIC(config-ext-nacl)#no deny ip 10.20.0.0 0.0.0.255 10.30.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 13:07:45.448: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:07:45.648: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
@@ -165,7 +165,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended KERMARIC-TREVAL
 R-KERMARIC(config-ext-nacl)#permit ip 10.21.0.0 0.0.0.255 10.10.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 13:05:25.447: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:05:25.547: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -385,7 +385,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended SORTIE-INTERNET
 R-KERMARIC(config-ext-nacl)#deny ip 10.20.0.0 0.0.0.255 10.30.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 13:11:19.448: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:11:19.648: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear ip nat translation *
 R-KERMARIC#show access-lists SORTIE-INTERNET
 Extended IP access list SORTIE-INTERNET
@@ -413,7 +413,7 @@ R-KERMARIC(config)#ip access-list extended SORTIE-INTERNET
 R-KERMARIC(config-ext-nacl)#no 40
 R-KERMARIC(config-ext-nacl)#15 deny ip 10.20.0.0 0.0.0.255 10.30.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 13:12:00.448: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:12:00.648: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear ip nat translation *
 R-KERMARIC#write memory
 Building configuration...
@@ -437,7 +437,7 @@ Approximate round trip times in milli-seconds:
     Minimum = 0ms, Maximum = 0ms, Average = 0ms
 ```
 
-::: tip
+::: info
 Comparez avec la photo : la ligne disparue portait le numéro 20. Un trou dans une numérotation de dix en dix, 10 puis 30, est la trace d'une suppression. Les listes d'accès gardent la cicatrice de ce qu'on leur enlève.
 :::
 
@@ -452,7 +452,7 @@ Routed Connections:
    treval{1}:   10.40.0.0/24 === 10.10.0.0/24
 Security Associations (1 up, 0 connecting):
    treval[1]: ESTABLISHED 21 minutes ago, 203.0.113.18[203.0.113.18]...203.0.113.2[203.0.113.2]
-   treval{2}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: a778a888_i d21a07d7_o
+   treval{2}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: 2df29f4c_i dffa939d_o
    treval{2}:   10.40.0.0/24 === 10.10.0.0/24
 ```
 
@@ -488,8 +488,8 @@ root@ecoute:~# 2 packets captured
 0 packets dropped by kernel
 tcpdump -n -r brezac.pcap
 reading from file brezac.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-13:13:40.549214 IP 203.0.113.2 > 203.0.113.18: ESP(spi=0xa778a888,seq=0x3), length 104
-13:13:44.549251 IP 203.0.113.2 > 203.0.113.18: ESP(spi=0xa778a888,seq=0x4), length 104
+13:13:40.649258 IP 203.0.113.2 > 203.0.113.18: ESP(spi=0x2df29f4c,seq=0x3), length 104
+13:13:44.749284 IP 203.0.113.2 > 203.0.113.18: ESP(spi=0x2df29f4c,seq=0x4), length 104
 [1]+  Done                    tcpdump -i eth0 -n -w brezac.pcap esp and host 203.0.113.18
 ```
 
@@ -497,7 +497,7 @@ reading from file brezac.pcap, link-type EN10MB (Ethernet), snapshot length 2621
 
 ```console
 root@gw-brezac:~# iptables -L INPUT -v -n
-Chain INPUT (policy ACCEPT 1343 packets, 151K bytes)
+Chain INPUT (policy ACCEPT 1344 packets, 151K bytes)
  pkts bytes target     prot opt in     out     source               destination
     4   496 DROP       esp  --  *      *       0.0.0.0/0            0.0.0.0/0
 ```

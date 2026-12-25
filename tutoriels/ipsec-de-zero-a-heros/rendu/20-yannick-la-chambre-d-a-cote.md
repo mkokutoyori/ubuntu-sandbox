@@ -22,7 +22,7 @@ D'abord, la confiance. Le certificat de l'autorité, et son empreinte, que Yanni
 ```console
 root@nomade-lnx:~# curl -s ftp://yannick:Froment1902@203.0.113.22/moulins-ca.crt -o /etc/ipsec.d/cacerts/moulins-ca.crt
 root@nomade-lnx:~# openssl x509 -in /etc/ipsec.d/cacerts/moulins-ca.crt -noout -fingerprint -sha1
-sha1 Fingerprint=D0:C7:CD:81:7E:A3:E9:24:E7:5E:91:A1:36:79:67:AA:2F:91:55:76
+sha1 Fingerprint=92:AF:91:E9:62:F4:1C:8C:82:FC:24:74:FA:7E:3A:A5:EF:D4:1D:F5
 ```
 
 Le dossier est celui du chapitre 18 : `/etc/ipsec.d/cacerts`. strongSwan y cherche les autorités auxquelles il a le droit de croire.
@@ -89,12 +89,12 @@ EAP method EAP_MSCHAPV2 succeeded, MSK established
 authentication of '192.168.1.21' (myself) with EAP
 authentication of 'C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2' with EAP successful
 IKE_SA moulins[1] established between 192.168.1.21[192.168.1.21]...203.0.113.2[C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2]
-scheduling reauthentication in 10158s
-maximum IKE_SA lifetime 10698s
+scheduling reauthentication in 10115s
+maximum IKE_SA lifetime 10655s
 installing DNS server 10.10.0.20 to /etc/resolv.conf
 installing new virtual IP 10.99.0.11
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/NO_EXT_SEQ
-CHILD_SA moulins{1} established with SPIs 57c451f3_i 04c594ce_o and TS 10.99.0.11/32 === 10.10.0.0/24
+CHILD_SA moulins{1} established with SPIs 6cbf2573_i 22d4914b_o and TS 10.99.0.11/32 === 10.10.0.0/24
 connection 'moulins' established successfully
 ```
 
@@ -118,7 +118,7 @@ root@nomade-lnx:~# curl -s http://10.10.0.20/
 
 *Moulins de Tréval, commandes de farine.* Yannick commande une seconde bolée.
 
-### Deux dans la même chambre
+### Deux derrière la même box
 
 Et Solène ?
 

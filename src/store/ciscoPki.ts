@@ -43,12 +43,14 @@ export function captureCiscoPki(device: Router | Switch): CiscoPkiState | undefi
   return Object.keys(state).length > 0 ? state : undefined;
 }
 
-export function restoreCiscoPki(device: Router | Switch, saved: CiscoPkiState): void {
+export function restoreCiscoRsaKeys(device: Router | Switch, saved: CiscoPkiState): void {
+  if (!saved.rsaKeys) return;
+  getSecurityConfig(device).cryptoKeys = saved.rsaKeys.map((key) => ({ ...key }));
+  device._refreshSshAvailability();
+}
+
+export function restoreCiscoTrustpoints(device: Router | Switch, saved: CiscoPkiState): void {
   const security = getSecurityConfig(device);
-  if (saved.rsaKeys) {
-    security.cryptoKeys = saved.rsaKeys.map((key) => ({ ...key }));
-    device._refreshSshAvailability();
-  }
   for (const entry of saved.trustpoints ?? []) {
     const trustpoint = security.ensurePkiTrustpoint(entry.name);
     trustpoint.caCert = (entry.authority && pemToCert(entry.authority)) || undefined;

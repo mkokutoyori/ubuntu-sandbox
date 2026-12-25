@@ -402,6 +402,7 @@ export interface IkeAcceptMessage {
   configReply?: IkeConfigReply;
   configRefused?: string;
   responderSpi: string;
+  responderIdentity?: string;
   pskProof: string;
   rsaNonce?: string;
   certPayload?: X509CertPayload;

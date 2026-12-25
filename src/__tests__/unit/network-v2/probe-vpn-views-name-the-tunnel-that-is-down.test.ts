@@ -32,6 +32,7 @@ async function play(...lines: readonly Line[]): Promise<string[]> {
 }
 
 const VPN_LOG = 'execute log filter reset\nexecute log filter category event\nexecute log filter field subtype vpn\nexecute log filter view-lines 100\nexecute log display';
+const vpnLogFrom = (line: number): string => VPN_LOG.replace('execute log display', `execute log filter start-line ${line}\nexecute log display`);
 const editPhaseOne = (name: string, setting: string): string => `config vpn ipsec phase1-interface\nedit "${name}"\n${setting}\nnext\nend`;
 
 beforeEach(async () => {
@@ -118,11 +119,13 @@ describe('the views of a tunnel that is down', () => {
   });
 
   it('a refused IKEv2 negotiation is a v2 error on VRP, and the FortiGate that refused it logs it with the cookies of the attempt', async () => {
+    const [history] = await play([fortios, 'FGT-TREVAL', VPN_LOG]);
+    const earlier = Number(/(\d+) logs found/.exec(history)?.[1]);
     const out = await play(
       [fortios, 'FGT-TREVAL', editPhaseOne('VPN-ANCELIN', 'set proposal aes256-sha512')],
       [linux, 'PC-ANCELIN', 'ping -c 1 10.10.0.20'],
       [vrp, 'R-ANCELIN', 'display ike error-info\ndisplay ike sa'],
-      [fortios, 'FGT-TREVAL', VPN_LOG],
+      [fortios, 'FGT-TREVAL', vpnLogFrom(earlier + 1)],
     );
     expect(out[2]).toMatch(/203\.0\.113\.2 +500 +phase1 proposal mismatch +v2 /);
     expect(out[2]).toMatch(/203\.0\.113\.2:500 +v2:1/);
