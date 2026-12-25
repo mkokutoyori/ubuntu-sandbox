@@ -1798,7 +1798,7 @@ export class OracleParser extends BaseParser {
     }
     if (this.matchKeyword('ACTIONS')) {
       let component: string | null = null;
-      let pending: string[] = [];
+      const pending: string[] = [];
       do {
         if (this.current().value.toUpperCase() === 'COMPONENT') {
           this.advance();
@@ -1811,8 +1811,8 @@ export class OracleParser extends BaseParser {
         if (this.matchKeyword('ON')) {
           const schema = this.parseSchemaPrefix();
           const objectName = this.expectIdentifier().toUpperCase();
-          for (const action of pending) into.objectActions.push({ action, objectSchema: schema?.toUpperCase(), objectName });
-          pending = [];
+          pending.pop();
+          into.objectActions.push({ action: verb, objectSchema: schema?.toUpperCase(), objectName });
         }
       } while (this.match(TokenType.COMMA));
       into.standardActions.push(...pending);

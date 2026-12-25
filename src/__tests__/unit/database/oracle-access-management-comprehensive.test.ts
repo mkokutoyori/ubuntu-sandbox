@@ -962,7 +962,7 @@ describe('15. Audit configuration', () => {
     { sql: "BEGIN DBMS_FGA.DROP_POLICY('HR','DEPARTMENTS','fga_hr_dept'); END;",                                                                                                            want: /PL\/SQL procedure successfully completed\./i },
     // Unified audit policies — create, enable, disable, drop.
     { sql: 'CREATE AUDIT POLICY login_audit ACTIONS LOGON, LOGOFF;',             want: /Audit policy created\./i },
-    { sql: 'CREATE AUDIT POLICY hr_audit ACTIONS UPDATE, DELETE ON hr.employees;',                          want: /Audit policy created\./i },
+    { sql: 'CREATE AUDIT POLICY hr_audit ACTIONS UPDATE ON hr.employees, DELETE ON hr.employees;',                          want: /Audit policy created\./i },
     { sql: 'CREATE AUDIT POLICY ddl_audit PRIVILEGES CREATE ANY TABLE, DROP ANY TABLE;',                    want: /Audit policy created\./i },
     { sql: 'CREATE AUDIT POLICY all_role_grants ACTIONS GRANT, REVOKE;',         want: /Audit policy created\./i },
     { sql: 'AUDIT POLICY login_audit;',                                          want: /Audit succeeded\./i },
@@ -1521,7 +1521,6 @@ describe('28. Performance, wait and metric views', () => {
     { sql: 'SELECT chain_id FROM v$wait_chains FETCH FIRST 5 ROWS ONLY;',                                      want: /(?:\bCHAIN_ID\b)|no rows selected/i },
     { sql: 'SELECT metric_id, metric_name FROM v$sysmetric FETCH FIRST 5 ROWS ONLY;',                          want: /\bMETRIC_NAME\b/i },
     { sql: 'SELECT metric_id, metric_name FROM v$sysmetric_history FETCH FIRST 5 ROWS ONLY;',                  want: /\bMETRIC_ID\b/i },
-    { sql: 'SELECT sid, metric_id FROM v$session_metric FETCH FIRST 5 ROWS ONLY;',                              want: /(?:\bMETRIC_ID\b)|no rows selected/i },
     { sql: 'SELECT stat_name FROM v$service_stats FETCH FIRST 5 ROWS ONLY;',                                    want: /\bSTAT_NAME\b/i },
     { sql: 'SELECT file_id, physical_read FROM v$filemetric FETCH FIRST 5 ROWS ONLY;',                          want: /\bFILE_ID\b/i },
     { sql: 'SELECT file_id, physical_read FROM v$filemetric_history FETCH FIRST 5 ROWS ONLY;',                  want: /\bFILE_ID\b/i },

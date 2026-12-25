@@ -821,7 +821,7 @@ export interface AlterUserStatement extends ASTNode {
    * authentication clause. The simulator persists it through the
    * catalog so `PROXY_USERS` reports the relationship.
    */
-  proxy?: { mode: 'GRANT' | 'REVOKE'; proxy: string; role?: string; noRoles?: boolean; authenticationRequired?: boolean };
+  proxy?: { mode: 'GRANT' | 'REVOKE'; proxy: string; roleMode?: 'ALL' | 'ONLY' | 'EXCEPT' | 'NONE'; roles?: { name: string; offset: number }[]; authenticationRequired?: boolean };
   proxyOnlyConnect?: boolean;
 }
 

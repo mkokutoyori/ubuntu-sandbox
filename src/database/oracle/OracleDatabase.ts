@@ -125,6 +125,7 @@ import { parseDateText, parseTimestampText } from './functions/dateSupport';
 import { implicitCharacterText } from './functions/numberFormatModel';
 import { dateTimeKindOf, DateTimeValue, type DateTimeKind } from './plsql/DateTimeValue';
 import { CATALOGUED_EVENT_ORDER, SystemTrigger, type TriggerEvent, type TriggerTiming } from './triggers/SystemTrigger';
+import { proxyMayActivate, type ProxyGrant } from './security/ProxyAuthorization';
 import { ErrorTriggerRefusal, EVENT_FUNCTION_NAMES, eventFunction, firesServerError, serverErrorStack, storedCodeEvent, type SystemEvent } from './triggers/systemEvents';
 import { captureFields } from './triggers/memento';
 import { ConsumerGroupSwitcher } from './resource/ConsumerGroupSwitcher';
@@ -403,6 +404,12 @@ export class OracleDatabase implements SqlCommandHost {
    * clause says: demanding a password at `SET ROLE` is the whole point
    * of putting one on the role.
    */
+  private confineToProxyRoles(session: OracleSession, client: string, grant: ProxyGrant): void {
+    session.confineRoles(role => proxyMayActivate(grant, role));
+    const offered = grant.roleMode === 'ONLY' ? grant.roles : this.resolveDefaultRoles(client);
+    session.setEnabledRoles(offered.filter(role => session.mayEnableRole(role)));
+  }
+
   private resolveDefaultRoles(username: string): string[] {
     return this.securityEngine.privileges.getGrantedRoles(username)
       .filter(r => this.catalog.isDefaultRole(username, r));
@@ -1064,13 +1071,13 @@ export class OracleDatabase implements SqlCommandHost {
       // The authorisation is checked before the password so an
       // unauthorised proxy learns nothing about the client's account.
       const upperProxy = proxyUser?.toUpperCase();
-      let proxyGrant: { client: string; proxy: string; role: string | null } | undefined;
+      let proxyGrant: ProxyGrant | undefined;
       if (upperProxy) {
         proxyGrant = this.catalog.getProxyUsers().find(
           r => r.client === upperUser && r.proxy === upperProxy);
         if (!proxyGrant) {
           this.failedLogon(upperProxy, 28150, osCtx, transport, 'PASSWORD');
-          throw new Error(`ORA-28150: proxy not authorized to connect as client`);
+          throw new Error(ORACLE_ERRORS.ORA_28150);
         }
       }
 
@@ -1195,9 +1202,7 @@ export class OracleDatabase implements SqlCommandHost {
         username: upperUser, sessionId: sid, serial, osCtx, transport,
         authMethod, role: 'NORMAL', outcome: 'SUCCESS', returncode: 0,
       });
-      // `WITH ROLE r` narrows the proxy session to that role alone; without
-      // the clause the client keeps the roles its account would enable.
-      if (proxyGrant?.role) session.setEnabledRoles([proxyGrant.role]);
+      if (proxyGrant !== undefined) this.confineToProxyRoles(session, upperUser, proxyGrant);
 
       const context: ExecutionContext = {
         currentUser: upperUser,

@@ -41,31 +41,6 @@ registerView({
 });
 
 registerView({
-  name: 'DBA_SCHEDULER_DESTINATIONS',
-  comment: 'Scheduler destinations (remote agents)',
-  query() {
-    return queryResult(
-      [str('DESTINATION_NAME', 261), str('DESTINATION_TYPE', 20),
-       str('AGENT', 30), str('HOST', 256), str('OS_USERNAME', 30),
-       str('ENABLED', 5), str('REFUSING_NEW_JOBS', 5)],
-      []
-    );
-  },
-});
-
-registerView({
-  name: 'DBA_SCHEDULER_FILES',
-  comment: 'Scheduler-tracked files',
-  query() {
-    return queryResult(
-      [str('OWNER', 30), str('FILE_NAME', 30), str('DESTINATION', 261),
-       num('FILE_SIZE'), dt('LAST_MODIFIED'), str('COMMENTS', 240)],
-      []
-    );
-  },
-});
-
-registerView({
   name: 'DBA_SCHEDULER_JOB_CLASSES',
   comment: 'Scheduler job classes',
   query() {

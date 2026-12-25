@@ -175,6 +175,12 @@ export class OracleSession {
   }
 
   /** `null` when every granted role counts; a set otherwise. */
+  private rolePermitted: (role: string) => boolean = () => true;
+
+  confineRoles(permitted: (role: string) => boolean): void { this.rolePermitted = permitted; }
+
+  mayEnableRole(role: string): boolean { return this.rolePermitted(role); }
+
   getEnabledRoles(): ReadonlySet<string> | null { return this.enabledRoles; }
 
   // ── Authentication ──────────────────────────────────────────────

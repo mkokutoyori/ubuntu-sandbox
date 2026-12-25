@@ -5,7 +5,7 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances, getOracleDatabase } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
-import { CaptureProcess, ApplyProcess, GoldenGateExtract, GoldenGateReplicat } from '@/database/oracle/replication/Replication';
+import { CaptureProcess, ApplyProcess } from '@/database/oracle/replication/Replication';
 
 beforeEach(() => {
   resetCounters();
@@ -24,7 +24,7 @@ function run(sh: SqlPlusSubShell, sql: string): string {
   return sh.processLine(sql).output.join('\n');
 }
 
-describe('Replication (Streams / GoldenGate)', () => {
+describe('Replication (Streams)', () => {
   it('DBA_CAPTURE / DBA_APPLY reflect registered processes', () => {
     const { sh, deviceId } = newSession('rep-1');
     const db = getOracleDatabase(deviceId);
@@ -36,21 +36,6 @@ describe('Replication (Streams / GoldenGate)', () => {
     const app = run(sh, "SELECT APPLY_NAME, STATUS FROM DBA_APPLY WHERE APPLY_NAME='APP1';");
     expect(app).toMatch(/APP1/);
     expect(app).toMatch(/ENABLED/);
-    sh.dispose();
-  });
-
-  it('DBA_GG_EXTRACT / DBA_GG_REPLICAT reflect GoldenGate processes', () => {
-    const { sh, deviceId } = newSession('rep-2');
-    const db = getOracleDatabase(deviceId);
-    db.instance.replication.addExtract(new GoldenGateExtract({ extractName: 'EXT1', sourceDb: 'ORCL', lagSeconds: 3 }));
-    db.instance.replication.addReplicat(new GoldenGateReplicat({ replicatName: 'REP1', targetDb: 'TGT' }));
-    const ext = run(sh, "SELECT EXTRACT_NAME, EXTRACT_TYPE, STATUS, LAG_SECONDS FROM DBA_GG_EXTRACT WHERE EXTRACT_NAME='EXT1';");
-    expect(ext).toMatch(/EXT1/);
-    expect(ext).toMatch(/INTEGRATED/);
-    expect(ext).toMatch(/RUNNING/);
-    const rep = run(sh, "SELECT REPLICAT_NAME, TARGET_DB FROM DBA_GG_REPLICAT WHERE REPLICAT_NAME='REP1';");
-    expect(rep).toMatch(/REP1/);
-    expect(rep).toMatch(/TGT/);
     sh.dispose();
   });
 });

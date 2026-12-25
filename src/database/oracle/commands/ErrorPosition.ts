@@ -5,7 +5,7 @@ import { ErrorTriggerRefusal } from '../triggers/systemEvents';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import { isAdministrativePrivilege, isSystemPrivilege } from '../security/systemPrivileges';
 import { ParserError } from '../../engine/parser/ParserError';
-import { INVALID_RELATIONAL_OPERATOR, INVALID_TABLE_OPTION, MEMOPTIMIZED_ROWSTORE, MISSING_IDENTITY_AS, MISSING_PRIVILEGE, MISSING_TABLE_NAME, MISSING_TABLE_OPTION_KEYWORD, NO_ALTER_USER_OPTION } from '../../engine/parser/BaseParser';
+import { INVALID_RELATIONAL_OPERATOR, INVALID_TABLE_OPTION, MEMOPTIMIZED_ROWSTORE, MISSING_EXCEPT, MISSING_IDENTITY_AS, MISSING_PRIVILEGE, MISSING_ROLE_NAME, MISSING_TABLE_NAME, MISSING_TABLE_OPTION_KEYWORD, NO_ALTER_USER_OPTION } from '../../engine/parser/BaseParser';
 import { isReadableBeforeOpen, isReadFromTheControlFile } from '../MountedStateGuard';
 import { DatabaseError, OracleError } from '../../engine/types/DatabaseError';
 import { PlsqlException } from '../plsql/PlsqlException';
@@ -190,6 +190,14 @@ function duplicateAssignmentOffset(sql: string): number | null {
       itemStart = i + 1;
       if (i === sql.length || char !== ',') break;
     }
+  }
+  return null;
+}
+
+function missingPolicyObject(sql: string, exists: (name: string) => boolean): number | null {
+  for (const match of sql.matchAll(/\bon\s+((?:(?:"[^"]+"|[A-Za-z][\w$#]*)\s*\.\s*)?)("[^"]+"|[A-Za-z][\w$#]*)/gi)) {
+    const written = match[1].trim() === '' ? match[2] : `${match[1].trim()}${match[2]}`;
+    if (!exists(spelledName(written))) return match.index + match[0].length - match[2].length;
   }
   return null;
 }
@@ -394,6 +402,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       if (commented !== null) return commented;
       const commentedColumn = afterKeyword(sql, /^\s*comment\s+on\s+column\s+(\S+)/i);
       if (commentedColumn !== null) return commentedColumn;
+      const audited = /^\s*(?:create|alter)\s+audit\s+policy\b/i.test(sql) ? missingPolicyObject(sql, exists) : null;
+      if (audited !== null) return audited;
       const dropped = afterKeyword(sql, /^\s*drop\s+table\s+(?:(?:"[^"]+"|[\w$#]+)\.)?(\S+)/i);
       return dropped ?? missingRelation(sql, exists);
     }
@@ -716,6 +726,8 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (parserMessage.startsWith('Expected identifier') && /^\s*(?:grant|revoke)\b[\s\S]*\b(?:to|from)\b[^()]*,$/i.test(before)) return ORACLE_ERRORS.ORA_00987;
   if (parserMessage === INVALID_RELATIONAL_OPERATOR) return ORACLE_ERRORS.ORA_00920;
   if (parserMessage === MISSING_TABLE_NAME) return ORACLE_ERRORS.ORA_00903;
+  if (parserMessage === MISSING_EXCEPT) return ORACLE_ERRORS.ORA_28160;
+  if (parserMessage === MISSING_ROLE_NAME) return ORACLE_ERRORS.ORA_00931;
   if (parserMessage === MISSING_PRIVILEGE) return ORACLE_ERRORS.ORA_00990;
   if (parserMessage === MISSING_IDENTITY_AS) return oracleError(ORACLE_ERRORS.ORA_02000, 'AS');
   if (/^Expected keyword 'AS'/.test(parserMessage) && /^\s*create\s+(?:or\s+replace\s+)?(?:(?:no\s*)?force\s+)?(?:(?:non)?editionable\s+)?view\b/i.test(statement)) return ORACLE_ERRORS.ORA_00905;

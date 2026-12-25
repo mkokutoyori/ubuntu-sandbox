@@ -42,6 +42,10 @@ export const NO_ALTER_USER_OPTION = 'No options specified for ALTER USER';
 export const INVALID_RELATIONAL_OPERATOR = 'Invalid relational operator';
 export const MISSING_TABLE_NAME = 'Missing table name';
 export const MISSING_PRIVILEGE = 'Missing or invalid privilege';
+export const MISSING_EXCEPT = 'EXCEPT is missing';
+
+export const MISSING_ROLE_NAME = 'Missing role name';
+
 export const MISSING_IDENTITY_AS = 'Missing AS keyword';
 
 const NO_SUPPLIED_NAME: ReadonlySet<string> = new Set();
@@ -2405,7 +2409,7 @@ export abstract class BaseParser {
     let defaultRoleSpec: { mode: 'ALL' | 'NONE' | 'LIST' | 'EXCEPT'; roles: string[] } | undefined;
     let passwordByHash: boolean | undefined;
     let replacePassword: string | undefined;
-    let proxy: { mode: 'GRANT' | 'REVOKE'; proxy: string; role?: string; noRoles?: boolean; authenticationRequired?: boolean } | undefined;
+    let proxy: import('./ASTNode').AlterUserStatement['proxy'];
     const quota: { size: string; tablespace: string }[] = [];
 
     while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
@@ -2463,19 +2467,25 @@ export abstract class BaseParser {
         this.expectKeyword('CONNECT');
         this.expectKeyword('THROUGH');
         const proxyName = this.expectIdentifier();
-        let proxyRole: string | undefined;
-        let noRoles = false;
+        let roleMode: NonNullable<typeof proxy>['roleMode'] = 'ALL';
+        const roles: { name: string; offset: number }[] = [];
         let authenticationRequired = false;
         for (;;) {
           if (this.matchKeyword('WITH')) {
-            if (this.matchKeyword('NO')) { this.expectKeyword('ROLES'); noRoles = true; }
-            else { this.expectKeyword('ROLE'); proxyRole = this.expectIdentifier(); }
+            if (this.matchKeyword('NO')) { this.expectKeyword('ROLES'); roleMode = 'NONE'; continue; }
+            this.expectKeyword('ROLE');
+            roleMode = this.matchKeyword('ALL') ? 'EXCEPT' : 'ONLY';
+            if (roleMode === 'EXCEPT' && !this.matchKeyword('EXCEPT') && !this.matchWord('EXCEPT')) throw this.error(MISSING_EXCEPT);
+            do {
+              if (!this.check(TokenType.IDENTIFIER) && !this.check(TokenType.QUOTED_IDENTIFIER) && !this.check(TokenType.KEYWORD)) throw this.error(MISSING_ROLE_NAME);
+              roles.push({ offset: this.current().position.offset, name: this.expectIdentifier() });
+            } while (this.match(TokenType.COMMA));
           } else if (this.matchKeyword('AUTHENTICATION')) {
             this.expectKeyword('REQUIRED');
             authenticationRequired = true;
           } else break;
         }
-        proxy = { mode: 'GRANT', proxy: proxyName, role: proxyRole, noRoles: noRoles || undefined, authenticationRequired: authenticationRequired || undefined };
+        proxy = { mode: 'GRANT', proxy: proxyName, roleMode, roles, authenticationRequired: authenticationRequired || undefined };
       }
       else if (this.matchKeyword('PROXY')) {
         this.expectKeyword('ONLY');

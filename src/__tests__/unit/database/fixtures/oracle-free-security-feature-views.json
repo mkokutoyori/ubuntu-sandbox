@@ -107,16 +107,6 @@
    "sql": "SELECT COUNT(*) AS n FROM DBA_WALLET_ACES"
   },
   {
-   "id": 22,
-   "kind": "query",
-   "sql": "SELECT * FROM DBA_MFA_USERS ORDER BY 1,2"
-  },
-  {
-   "id": 23,
-   "kind": "query",
-   "sql": "SELECT COUNT(*) AS n FROM DBA_MFA_USERS"
-  },
-  {
    "id": 24,
    "kind": "query",
    "sql": "SELECT * FROM DBA_AQ_AGENT_PRIVS ORDER BY 1,2"
@@ -444,24 +434,6 @@
    "rows": []
   },
   "21": {
-   "error": null,
-   "message": null,
-   "header": [
-    "N"
-   ],
-   "rows": [
-    [
-     "0"
-    ]
-   ]
-  },
-  "22": {
-   "error": null,
-   "message": null,
-   "header": null,
-   "rows": []
-  },
-  "23": {
    "error": null,
    "message": null,
    "header": [

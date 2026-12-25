@@ -1,7 +1,7 @@
 import { OracleError } from '../../../../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../../../OracleConfig';
 import { isSystemPrivilege } from '../../systemPrivileges';
-import { objectActionsFor } from '../classic/AuditOptionCatalog';
+import { isObjectAction, objectActionsFor } from '../classic/AuditOptionCatalog';
 import { COMPONENT_KEYWORDS, isComponentAction, isStandardAction, type UnifiedActionComponent } from './AuditableActions';
 import type {
   EnablementKind, EvaluationScope, PolicyEnablement, UnifiedAuditEvent, UnifiedAuditPolicy,
@@ -21,8 +21,8 @@ export interface PolicySpec {
   name: string;
   privileges: string[];
   standardActions: string[];
-  objectActions: { action: string; objectSchema?: string; objectName: string }[];
-  componentActions: { component: string; action: string }[];
+  objectActions: { action: string; objectSchema?: string; objectName: string; objectType?: string }[];
+  componentActions: { component: string; action: string; objectName?: string; objectType?: string }[];
   roles: string[];
   condition?: string | null;
   evaluation?: EvaluationScope | null;
@@ -242,9 +242,14 @@ export class UnifiedPolicyStore {
   private applyObjectAction(policy: UnifiedAuditPolicy, item: PolicySpec['objectActions'][number], mode: 'add' | 'drop'): void {
     const schema = (item.objectSchema ?? 'SYS').toUpperCase();
     const name = item.objectName.toUpperCase();
+    if (policy.oracleSupplied && item.objectType !== undefined) {
+      policy.objectActions.push({ action: item.action, objectSchema: schema, objectName: item.objectName, objectType: item.objectType });
+      return;
+    }
     const found = this.environment.findObject(schema, name) ?? (policy.oracleSupplied ? { type: 'PACKAGE' } : null);
     if (!found) throw failure(ORACLE_ERRORS.ORA_00942);
     const action = item.action.toUpperCase();
+    if (action !== 'ALL' && !isObjectAction(action)) throw failure(ORACLE_ERRORS.ORA_46356).about(action);
     const allowed = objectActionsFor(found.type) ?? [];
     const expanded = action === 'ALL' ? ['ALL'] : [action];
     for (const a of expanded) {
@@ -256,13 +261,13 @@ export class UnifiedPolicyStore {
     }
   }
 
-  private applyComponentAction(policy: UnifiedAuditPolicy, item: { component: string; action: string }, mode: 'add' | 'drop'): void {
+  private applyComponentAction(policy: UnifiedAuditPolicy, item: PolicySpec['componentActions'][number], mode: 'add' | 'drop'): void {
     const component: UnifiedActionComponent | undefined = COMPONENT_KEYWORDS[item.component.toUpperCase()];
     if (component === undefined) throw failure(ORACLE_ERRORS.ORA_46373, policy.name);
     const action = item.action.toUpperCase();
     if (!policy.oracleSupplied && !isComponentAction(component, action)) throw failure(ORACLE_ERRORS.ORA_00956).about(action);
-    const entry: UnifiedComponentAction = { component, action };
-    const index = policy.componentActions.findIndex(c => c.component === component && c.action === action);
+    const entry: UnifiedComponentAction = { component, action, objectName: item.objectName, objectType: item.objectType };
+    const index = policy.componentActions.findIndex(c => c.component === component && c.action === action && c.objectName === item.objectName);
     if (mode === 'add' && index < 0) policy.componentActions.push(entry);
     if (mode === 'drop' && index >= 0) policy.componentActions.splice(index, 1);
   }

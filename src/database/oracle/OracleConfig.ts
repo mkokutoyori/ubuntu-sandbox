@@ -937,6 +937,8 @@ export const ORACLE_ERRORS = {
   ORA_01741: 'ORA-01741: illegal zero-length identifier',
   ORA_02153: 'ORA-02153: invalid VALUES password string',
   ORA_28010: 'ORA-28010: cannot expire external users, global users, or users with no authentication method',
+  ORA_28150: 'ORA-28150: proxy not authorized to connect as client',
+  ORA_28160: 'ORA-28160: missing EXCEPT keyword',
   ORA_28154: "ORA-28154: Proxy user may not act as client '%s'",
   ORA_01951: 'ORA-01951: ROLE \'%s\' not granted to \'%s\'',
   ORA_01952: 'ORA-01952: system privileges not granted to \'%s\'',

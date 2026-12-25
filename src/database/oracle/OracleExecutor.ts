@@ -2455,15 +2455,16 @@ export class OracleExecutor extends BaseExecutor {
     stmt: import('../engine/parser/ASTNode').SetRoleStatement,
   ): ResultSet {
     const session = this.context.session as
-      { setEnabledRoles?: (roles: Iterable<string> | null) => void } | undefined;
+      { setEnabledRoles?: (roles: Iterable<string> | null) => void; mayEnableRole?: (role: string) => boolean } | undefined;
     const catalog = this.catalog as OracleCatalog;
     const engine = catalog.getSecurityEngine();
     const user = this.context.currentUser;
-    const granted = new Set(engine ? engine.privileges.getGrantedRoles(user) : []);
+    const granted = new Set((engine ? engine.privileges.getGrantedRoles(user) : []).filter(role => session?.mayEnableRole?.(role) ?? true));
 
     const enabledByName = stmt.mode === 'LIST' ? stmt.roles : [];
     for (const { name, password } of enabledByName) {
       if (!granted.has(name)) {
+        if (catalog.roleExists(name)) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_01924, name);
         throw oracleFailure(ORACLE_ERRORS.ORA_01924, name);
       }
       if (catalog.getAllRoles().some(r => r.name === name && r.authenticationType === 'APPLICATION')) {

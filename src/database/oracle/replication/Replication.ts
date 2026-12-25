@@ -110,58 +110,10 @@ export class PropagationProcess {
   }
 }
 
-export class GoldenGateExtract {
-  readonly extractName: string;
-  readonly extractType: 'CAPTURE' | 'PUMP' | 'INTEGRATED' | 'CLASSIC';
-  readonly sourceDb: string;
-  status: 'RUNNING' | 'STOPPED' | 'ABENDED';
-  lagSeconds: number;
-  positionFile: string;
-  readonly createdAt: Date;
-
-  constructor(init: {
-    extractName: string; extractType?: 'CAPTURE' | 'PUMP' | 'INTEGRATED' | 'CLASSIC';
-    sourceDb: string; status?: 'RUNNING' | 'STOPPED' | 'ABENDED';
-    lagSeconds?: number; positionFile?: string;
-  }) {
-    this.extractName = init.extractName.toUpperCase();
-    this.extractType = init.extractType ?? 'INTEGRATED';
-    this.sourceDb = init.sourceDb.toUpperCase();
-    this.status = init.status ?? 'RUNNING';
-    this.lagSeconds = init.lagSeconds ?? 0;
-    this.positionFile = init.positionFile ?? `ogg_extract_${init.extractName.toLowerCase()}.dat`;
-    this.createdAt = hostNowDate();
-  }
-}
-
-export class GoldenGateReplicat {
-  readonly replicatName: string;
-  readonly replicatType: 'INTEGRATED' | 'COORDINATED' | 'CLASSIC' | 'PARALLEL';
-  readonly targetDb: string;
-  status: 'RUNNING' | 'STOPPED' | 'ABENDED';
-  lagSeconds: number;
-  appliedRecords: number;
-
-  constructor(init: {
-    replicatName: string; replicatType?: 'INTEGRATED' | 'COORDINATED' | 'CLASSIC' | 'PARALLEL';
-    targetDb: string; status?: 'RUNNING' | 'STOPPED' | 'ABENDED';
-    lagSeconds?: number;
-  }) {
-    this.replicatName = init.replicatName.toUpperCase();
-    this.replicatType = init.replicatType ?? 'INTEGRATED';
-    this.targetDb = init.targetDb.toUpperCase();
-    this.status = init.status ?? 'RUNNING';
-    this.lagSeconds = init.lagSeconds ?? 0;
-    this.appliedRecords = 0;
-  }
-}
-
 export class ReplicationManager {
   private captures: CaptureProcess[] = [];
   private applies: ApplyProcess[] = [];
   private propagations: PropagationProcess[] = [];
-  private extracts: GoldenGateExtract[] = [];
-  private replicats: GoldenGateReplicat[] = [];
 
   addCapture(c: CaptureProcess): void {
     this.captures = this.captures.filter(x => x.captureName !== c.captureName);
@@ -176,16 +128,6 @@ export class ReplicationManager {
   addPropagation(p: PropagationProcess): void {
     this.propagations = this.propagations.filter(x => x.propagationName !== p.propagationName);
     this.propagations.push(p);
-  }
-
-  addExtract(e: GoldenGateExtract): void {
-    this.extracts = this.extracts.filter(x => x.extractName !== e.extractName);
-    this.extracts.push(e);
-  }
-
-  addReplicat(r: GoldenGateReplicat): void {
-    this.replicats = this.replicats.filter(x => x.replicatName !== r.replicatName);
-    this.replicats.push(r);
   }
 
   dropCapture(name: string): boolean {
@@ -203,6 +145,4 @@ export class ReplicationManager {
   getCaptures(): readonly CaptureProcess[] { return this.captures; }
   getApplies(): readonly ApplyProcess[] { return this.applies; }
   getPropagations(): readonly PropagationProcess[] { return this.propagations; }
-  getExtracts(): readonly GoldenGateExtract[] { return this.extracts; }
-  getReplicats(): readonly GoldenGateReplicat[] { return this.replicats; }
 }

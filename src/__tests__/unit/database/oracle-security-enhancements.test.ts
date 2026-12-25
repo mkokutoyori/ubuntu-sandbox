@@ -8,7 +8,6 @@
  *   - Data Redaction: REDACTION_POLICIES / REDACTION_COLUMNS / REDACTION_VALUES_FOR_TYPE_FULL
  *   - DBA_REGISTRY / DBA_REGISTRY_HISTORY
  *   - DBA_FEATURE_USAGE_STATISTICS
- *   - DBA_DDL_LOG
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -207,16 +206,6 @@ describe('component registry + feature usage', () => {
     const out = run(sh, "SELECT NAME, CURRENTLY_USED FROM DBA_FEATURE_USAGE_STATISTICS WHERE NAME='Data Redaction';");
     expect(out).toMatch(/Data Redaction/);
     expect(out).toMatch(/TRUE/);
-    sh.dispose();
-  });
-});
-
-describe('DBA_DDL_LOG (19c)', () => {
-  it('records DDL executed via SQL*Plus', () => {
-    const sh = newSession('ddllog-1');
-    sh.processLine('CREATE TABLE LOGTAB (id NUMBER);');
-    const out = run(sh, "SELECT OPERATION, OBJECT_NAME FROM DBA_DDL_LOG WHERE OBJECT_NAME='LOGTAB';");
-    expect(out).toMatch(/LOGTAB/);
     sh.dispose();
   });
 });

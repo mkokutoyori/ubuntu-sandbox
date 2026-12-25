@@ -134,8 +134,9 @@ function parseOracleBaseType(typeName: string, precision?: number, scale?: numbe
     case 'INTERVAL DAY TO SECOND':
       return { name: `INTERVAL DAY(${precision ?? 2}) TO SECOND(${scale ?? 6})`, baseType: 'VARCHAR', precision: 4000, nullable: true };
     case 'CLOB':
-    case 'NCLOB':
       return oracleClob();
+    case 'NCLOB':
+      return { ...oracleClob(), name: 'NCLOB' };
     case 'BLOB':
     case 'BFILE':
       return oracleBlob();
@@ -162,8 +163,10 @@ function parseOracleBaseType(typeName: string, precision?: number, scale?: numbe
       return { name: 'FLOAT', baseType: 'FLOAT', precision: precision ?? 126, nullable: true };
     case 'LONG':
       return { name: 'LONG', baseType: 'CLOB', nullable: true };
-    default:
+    case 'VARCHAR':
       return { name: upper, baseType: 'VARCHAR', precision: 4000, nullable: true };
+    default:
+      return { name: upper, baseType: 'VARCHAR', nullable: true };
   }
 }
 

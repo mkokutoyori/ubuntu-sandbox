@@ -10,6 +10,7 @@ import { standardAuditFields, standardAuditRecord, unifiedSyslogMessage } from '
 import { ApplicationContextCatalog, CONTEXT_OBJECT_NAMESPACE } from './security/ApplicationContexts';
 import { PUBLIC_FIXED_VIEWS } from './security/publicFixedViews';
 import { DICTIONARY_ENTRIES } from './views/dictionaryEntries';
+import { proxyGrantOf, type ProxyGrant } from './security/ProxyAuthorization';
 import { USER_VIEWS_KEEPING_OWNER } from './views/userViewsKeepingOwner';
 import { withRealColumnTypes } from './views/realColumnTypes';
 import { relationReferences } from './plsql/SqlRelationReferences';
@@ -221,14 +222,6 @@ export interface AuditRecordContext {
  * purpose: unified auditing is a separate mechanism with its own
  * enablement, and its rows name the policies that produced them.
  */
-export interface ProxyGrant {
-  client: string;
-  proxy: string;
-  role: string | null;
-  noRoles: boolean;
-  authenticationRequired: boolean;
-}
-
 export interface UnifiedAuditEntry extends AuditEntryCore {
   auditType?: string;
   clientIdentifier?: string | null;
@@ -1099,7 +1092,7 @@ export class OracleCatalog extends BaseCatalog {
   }
 
   private static readonly USER_VIEW_PRINCIPAL_COLUMN: Readonly<Record<string, string>> = {
-    USER_USERS: 'USERNAME', USER_ROLE_PRIVS: 'GRANTEE', USER_SYS_PRIVS: 'GRANTEE', USER_TS_QUOTAS: 'USERNAME',
+    USER_USERS: 'USERNAME', USER_ROLE_PRIVS: 'GRANTEE', USER_SYS_PRIVS: 'GRANTEE', USER_TS_QUOTAS: 'USERNAME', USER_PROXIES: 'PROXY',
   };
 
   private static readonly RMAN_ACTION_NAME = 'RMAN ACTION';
@@ -1512,15 +1505,10 @@ export class OracleCatalog extends BaseCatalog {
   private proxyUsers: ProxyGrant[] = [];
   private proxyOnlyUsers = new Set<string>();
 
-  grantProxy(client: string, proxy: string, role?: string, options: { noRoles?: boolean; authenticationRequired?: boolean } = {}): void {
-    const c = client.toUpperCase();
-    const p = proxy.toUpperCase();
-    const r = role ? role.toUpperCase() : null;
-    const noRoles = options.noRoles === true;
-    const authenticationRequired = options.authenticationRequired === true;
-    const existing = this.proxyUsers.find(x => x.client === c && x.proxy === p);
-    if (existing) { Object.assign(existing, { role: r, noRoles, authenticationRequired }); return; }
-    this.proxyUsers.push({ client: c, proxy: p, role: r, noRoles, authenticationRequired });
+  grantProxy(grant: ProxyGrant): void {
+    const existing = this.proxyUsers.findIndex(x => x.client === grant.client && x.proxy === grant.proxy);
+    if (existing >= 0) this.proxyUsers[existing] = grant;
+    else this.proxyUsers.push(grant);
   }
 
   setProxyOnlyConnect(user: string): void { this.proxyOnlyUsers.add(user.toUpperCase()); }
@@ -1537,7 +1525,7 @@ export class OracleCatalog extends BaseCatalog {
   }
 
   getProxyUsers(): readonly ProxyGrant[] {
-    return this.proxyUsers;
+    return this.proxyUsers.map(proxyGrantOf);
   }
 
   // ── COMMENT ON … IS …  ─────────────────────────────────────────
@@ -1617,6 +1605,7 @@ export class OracleCatalog extends BaseCatalog {
     roleExists: name => this.roleExists(name),
     roleHolds: (role, privilege) => this.sysPrivileges.some(held => held.grantee === role.toUpperCase() && held.privilege === privilege),
     findObject: (schema, name) => {
+      if (this.isSysBaseTable(schema, name)) return { type: 'TABLE' };
       const found = this.enumerateObjects().find(o => o.owner.toUpperCase() === schema && o.name.toUpperCase() === name);
       return found ? { type: found.type } : null;
     },
@@ -1880,6 +1869,8 @@ export class OracleCatalog extends BaseCatalog {
     const passwordFile = this.passwordFile();
     if (passwordFile?.find(upper)) this.writePasswordFile(passwordFile.without(upper));
     super.dropUser(upper);
+    this.proxyUsers = this.proxyUsers.filter(grant => grant.client !== upper && grant.proxy !== upper);
+    this.proxyOnlyUsers.delete(upper);
   }
 
   // ── Catalog view queries ─────────────────────────────────────────
@@ -2493,10 +2484,10 @@ export class OracleCatalog extends BaseCatalog {
   };
 
   private static readonly USER_VIEW_DROPPED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+    USER_PROXIES: ['USERNAME', 'PROXY_AUTHORITY'],
     USER_AQ_AGENT_PRIVS: ['DB_USERNAME'],
     USER_AUDIT_POLICIES: ['OBJECT_SCHEMA'],
     USER_DATAPUMP_JOBS: ['OWNER_NAME'],
-    USER_END_USER_CONTEXT_DEFINITIONS: ['CONTEXT_OWNER'],
     USER_GOLDENGATE_PRIVILEGES: ['USERNAME'],
     USER_IND_COLUMNS: ['INDEX_OWNER', 'TABLE_OWNER'],
     USER_IND_EXPRESSIONS: ['INDEX_OWNER', 'TABLE_OWNER'],
