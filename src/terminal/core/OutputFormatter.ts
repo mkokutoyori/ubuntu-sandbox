@@ -95,8 +95,33 @@ function couleurEtendue(codes: number[], i: number): { couleur?: string; fin: nu
   return { fin: i };
 }
 
+function laidOutInColumns(line: string): string {
+  // eslint-disable-next-line no-control-regex
+  if (!/\x1b\[\d*G/.test(line)) return line;
+  const cells: { char: string; style: string }[] = [];
+  let column = 0;
+  let style = '';
+  // eslint-disable-next-line no-control-regex
+  for (const [token, parameters, final] of line.matchAll(/\x1b\[([0-9;?]*)([A-Za-z])|[^\x1b]/gu)) {
+    if (token === '\r') column = 0;
+    else if (final === 'G') column = Math.max(Number(parameters || '1'), 1) - 1;
+    else if (final === 'm') style = /^0*$/.test(parameters) ? '' : style + token;
+    else if (final === undefined) {
+      while (cells.length < column) cells.push({ char: ' ', style: '' });
+      cells[column++] = { char: token, style };
+    }
+  }
+  let shown = '';
+  return cells.map((cell) => {
+    if (cell.style === shown) return cell.char;
+    shown = cell.style;
+    return `\x1b[0m${cell.style}${cell.char}`;
+  }).join('').trimEnd();
+}
+
 /** Parse a string containing ANSI escape codes into styled TextSegments */
-export function parseAnsiToSegments(text: string): TextSegment[] {
+export function parseAnsiToSegments(raw: string): TextSegment[] {
+  const text = laidOutInColumns(raw);
   const segments: TextSegment[] = [];
   // eslint-disable-next-line no-control-regex
   const regex = /\x1b\[([0-9;?]*)([A-Za-z])/g;

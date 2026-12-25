@@ -24,6 +24,7 @@ import type { VirtualFileSystem } from './VirtualFileSystem';
 import { tokenizeCommand, type LinuxProcessManager } from './LinuxProcessManager';
 import { inspectedProcess } from './service/InspectedProcesses';
 import type { DaemonDescription, WorkerProcess } from './service/DaemonProcesses';
+import { installImageInitScripts } from './service/InitScripts';
 import { APACHE2_UNIT_FILE, DAEMON_DEFAULTS_FILES, DISTRIBUTION_UNIT_FILES, DISTRIBUTION_WANTS, NGINX_UNIT_FILE } from './service/PackagedUnitFiles';
 import type { IEventBus } from '@/events/EventBus';
 import type { DomainEvent } from '@/events/types';
@@ -2636,6 +2637,8 @@ export class LinuxServiceManager {
       for (const link of links) this.linkUnit(link, path.replace(/^\/usr\/lib\//, '/lib/'));
     }
 
+    const enabled = new Map(units.map((unit) => [unit.name, unit.enabledByDefault]));
+    installImageInitScripts(this.vfs, (unit) => enabled.has(unit), (unit) => enabled.get(unit) === true);
     for (const [path, content] of Object.entries(DAEMON_DEFAULTS_FILES)) {
       if (!this.vfs.exists(path)) this.vfs.writeFile(path, content, 0, 0, 0o022, true);
     }

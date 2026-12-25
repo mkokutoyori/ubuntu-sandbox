@@ -76,7 +76,9 @@ Il faut donc les deux. L'option `--now` de `disable` fait les deux à la fois. V
 
 {{step:ch20-ftp-arret}}
 
-`systemctl disable` a supprimé un **lien symbolique** dans le dossier `multi-user.target.wants`. C'est ainsi que systemd sait quoi démarrer : au boot, il atteint l'étape `multi-user.target` (« système multi-utilisateur prêt »), et démarre tout ce qui est rangé dans son dossier `.wants` (« veut »). Plus de lien, plus de démarrage. Et `nc` se voit maintenant refuser la connexion : il n'y a plus personne derrière le port 21.
+Les deux premières lignes sont une politesse envers le passé : avant systemd, Linux démarrait ses services avec des scripts rangés dans `/etc/init.d` (le système « SysV »). Le paquet `vsftpd` en livre encore un, alors `systemctl` prévient aussi l'ancien mécanisme (`Synchronizing state…`) avant de faire son propre travail.
+
+Puis `systemctl disable` a supprimé un **lien symbolique** dans le dossier `multi-user.target.wants`. C'est ainsi que systemd sait quoi démarrer : au boot, il atteint l'étape `multi-user.target` (« système multi-utilisateur prêt »), et démarre tout ce qui est rangé dans son dossier `.wants` (« veut »). Plus de lien, plus de démarrage. Et `nc` se voit maintenant refuser la connexion : il n'y a plus personne derrière le port 21.
 
 ### Et si Julien essayait ?
 
@@ -86,7 +88,7 @@ Un doute nous prend : si un simple `systemctl` suffit à éteindre un service, J
 
 Julien peut **regarder** (l'état d'un service n'est pas un secret), mais pas **toucher**. Et ce n'est pas `sudo` qui l'arrête ici, puisqu'il ne l'a pas utilisé ! `systemctl` ne fait que transmettre une demande à systemd, et systemd consulte un arbitre, **polkit**, qui connaît la règle : pour changer l'état d'un service, il faut le mot de passe d'un administrateur, c'est-à-dire d'un membre du groupe `sudo`.
 
-Assis devant l'écran du serveur, Julien verrait donc polkit lui poser la question, avec un titre en rouge : `AUTHENTICATING FOR org.freedesktop.systemd1.manage-units`, puis `Authenticating as: camille`, puis `Password:`. C'est le mot de passe de **Camille** qui est demandé, pas le sien. Ici, la commande est exécutée sans personne au clavier pour répondre, et systemd le dit franchement : `Interactive authentication required`, « il faudrait que quelqu'un s'authentifie ».
+Assis devant l'écran du serveur, Julien verrait donc polkit lui poser la question, avec un titre en rouge : `AUTHENTICATING FOR org.freedesktop.systemd1.manage-units`, puis `Authenticating as: camille`, puis `Password:`. C'est le mot de passe de **Camille** qui est demandé, pas le sien. Ici, la commande est exécutée sans personne au clavier pour répondre, et systemd le dit franchement : `Interactive authentication required`, « il faudrait que quelqu'un s'authentifie ». Pour `disable`, Julien ne va même pas jusque-là : `systemctl` commence par l'ancien script de `/etc/init.d`, dont les liens appartiennent à root, et tout s'arrête sur `Permission denied`.
 
 ::: warning
 Si cette question apparaît un jour sur votre écran alors que vous n'avez rien demandé, ne tapez surtout pas votre mot de passe par réflexe : lisez d'abord **quelle action** est demandée, et pour **quel** service.

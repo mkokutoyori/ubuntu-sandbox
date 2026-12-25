@@ -20,6 +20,8 @@ import {
   IPSET_PERSISTENT_FILES, IPTABLES_PERSISTENT_FILES, IPTABLES_RULES_DIRECTORY, NETFILTER_PERSISTENT_DIRECTORIES,
   NETFILTER_PERSISTENT_FILES, type PackagedFile,
 } from '../netfilter/NetfilterPersistentPackageFiles';
+import { initScriptsOf, isInitScriptPath, linkPackagedInitScripts, unlinkPackagedInitScripts } from '../service/InitScripts';
+import { initScriptPath } from '../service/RcLinks';
 import { commandsOfPackage } from '../commands/LinuxCommandPackages';
 import { canonicalBinPath, SHIPPED_STUB_CONTENT, STANDARD_BIN_PATHS } from '../service/CriticalFiles';
 
@@ -202,6 +204,8 @@ function writeShippedFiles(host: PackageHost, paths: readonly string[]): void {
   }
 }
 
+const initScriptPathsOf = (entry: PackageEntry): string[] => packagePaths(entry).filter(isInitScriptPath);
+
 export function installPackage(host: PackageHost, entry: PackageEntry, version: string = entry.version): void {
   unpackShippedFiles(host, entry);
   const accounts = ACCOUNTS_OF_PACKAGE[entry.name];
@@ -214,6 +218,8 @@ export function installPackage(host: PackageHost, entry: PackageEntry, version: 
   for (const binary of shippedCommandBinaries(entry)) {
     if (!host.vfs.exists(binary)) host.vfs.createFileAt(binary, SHIPPED_STUB_CONTENT, 0o755, 0, 0);
   }
+  unpackFiles(host, initScriptsOf(entry.name).map(({ name, content }) => ({ path: initScriptPath(name), content, mode: 0o755 })));
+  linkPackagedInitScripts(host.vfs, initScriptPathsOf(entry));
   const units = entry.units ?? [];
   for (const unit of units) host.serviceMgr.installPackagedUnit(unit);
   host.serviceMgr.daemonReload();
@@ -262,6 +268,7 @@ export function removePackage(host: PackageHost, entry: PackageEntry, purge: boo
     for (const pattern of entry.postrmPurgeRemoves ?? []) {
       for (const path of host.vfs.globExpand(pattern, '/')) host.vfs.rmrf(path);
     }
+    unlinkPackagedInitScripts(host.vfs, initScriptPathsOf(entry));
   }
   recordPackageState(host, entry, purge ? undefined : 'config-files');
 }

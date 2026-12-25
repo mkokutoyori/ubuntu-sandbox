@@ -36,7 +36,7 @@ describe('without a terminal, the manager refuses', () => {
     ['systemctl stop cron ssh', `${job('stop', 'cron.service', REQUIRED)}\n${job('stop', 'ssh.service', REQUIRED)}`],
     ['service cron stop', job('stop', 'cron.service', REQUIRED)],
     ['systemctl start missing', job('start', 'missing.service', REQUIRED)],
-    ['systemctl enable --now cron', `Failed to enable unit: ${REQUIRED}`],
+    ['systemctl enable --now rsyslog', `Failed to enable unit: ${REQUIRED}`],
     ['systemctl mask cron', `Failed to mask unit: ${REQUIRED}`],
     ['systemctl daemon-reload', `Failed to reload daemon: ${REQUIRED}`],
     ['systemctl kill -s HUP cron', `Failed to kill unit cron.service: ${REQUIRED}`],
@@ -81,7 +81,7 @@ describe('on a terminal, the text agent of polkit asks', () => {
 
   it('keeps the authorization for the whole command in a local session', async () => {
     const tty = terminal();
-    await tty.type('systemctl enable --now cron');
+    await tty.type('systemctl enable --now rsyslog');
     const out = (await tty.password('Zz9pass-1')).join('\n');
     expect(out).toContain('==== AUTHENTICATION COMPLETE ===');
     expect(out).not.toContain('AUTHENTICATING FOR');
@@ -90,7 +90,7 @@ describe('on a terminal, the text agent of polkit asks', () => {
   it('asks again for each call when the session is remote', async () => {
     const tty = terminal();
     await tty.type('export SSH_CONNECTION="10.0.0.9 50000 10.0.0.1 22"');
-    await tty.type('systemctl enable cron');
+    await tty.type('systemctl enable rsyslog');
     expect((await tty.password('Zz9pass-1')).join('\n')).toContain(asking('reload-daemon', 'Authentication is required to reload the systemd state.').join('\n'));
     await tty.password('Zz9pass-1');
     expect(tty.session.currentInputMode.type).toBe('normal');
