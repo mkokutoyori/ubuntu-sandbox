@@ -1,3 +1,4 @@
+import { withoutByteOrderMark } from '@/network/core/ByteOrderMark';
 export interface CommentHelp {
   synopsis: string;
   description: string;
@@ -146,7 +147,7 @@ export function commentBlockInBody(body: string): string | null {
 }
 
 export function scriptHeadHelp(code: string): string | null {
-  const text = code.replace(/^﻿/, '');
+  const text = withoutByteOrderMark(code);
   const lines = text.split(/\r?\n/);
   let first = 0;
   while (first < lines.length && lines[first].trim() === '') first++;

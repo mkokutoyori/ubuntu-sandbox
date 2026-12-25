@@ -4401,6 +4401,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       name: this.name,
       hostname: () => this.getHostname(),
       bus: () => this.getBus(),
+      scheduler: () => this.getScheduler(),
       localAddresses: () => this.getPorts().filter(port => port.getIsUp() && !port.isLoopback())
         .flatMap(port => {
           const primary = port.getIPAddress();

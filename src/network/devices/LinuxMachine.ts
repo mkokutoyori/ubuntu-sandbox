@@ -1361,6 +1361,7 @@ export abstract class LinuxMachine extends EndHost
     return {
       id: this.id,
       name: this.name,
+      scheduler: () => this.getScheduler(),
       vfs: this.executor.vfs,
       hostname: () => this.getHostname(),
       bus: () => this.getBus(),

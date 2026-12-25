@@ -1,6 +1,7 @@
 import { IPAddress, SubnetMask, UDP_PORT_IKE, UDP_PORT_IKE_NAT_T } from '../../../core/types';
 import type { IPv4Packet, UDPPacket } from '../../../core/types';
 import type { IEventBus } from '@/events/EventBus';
+import type { IScheduler } from '@/events/Scheduler';
 import { IPSecEngine } from '../../../ipsec/IPSecEngine';
 import { ipsecEngineHostFor } from '../../../ipsec/IpsecEngineHost';
 import type { CryptoMapEntry, EapClientCredentials } from '../../../ipsec/IPSecTypes';
@@ -30,6 +31,7 @@ export interface RasHost {
   readonly name: string;
   hostname(): string;
   bus(): IEventBus;
+  scheduler(): IScheduler;
   localAddresses(): IPAddress[];
   egressFor(destination: IPAddress): RasEgress | null;
   interfaceAddress(iface: string): IPAddress | null;
@@ -209,6 +211,7 @@ export class RasDialer {
     }));
     engine.setIdleNatKeepalive(NAT_KEEPALIVE_SECONDS);
     engine.setEventBus(host.bus());
+    engine.setScheduler(host.scheduler());
     engine.start();
     host.bindUdp(UDP_PORT_IKE, (delivery) => this.receive(engine, delivery));
     host.bindUdp(UDP_PORT_IKE_NAT_T, (delivery) => this.receive(engine, delivery));

@@ -5,7 +5,6 @@ import { idlePreloadEnabled } from '@/lazyPlatforms';
 import { listSavedTopologies } from '@/store/localStorageTopology';
 import { loadTopologySerializer } from '@/store/loadTopologySerializer';
 
-const PRELOADED_WHEN_IDLE: readonly DeviceType[] = ['linux-pc'];
 const IDLE_DEADLINE_MS = 3_000;
 const FALLBACK_DELAY_MS = 1_500;
 
@@ -44,14 +43,11 @@ async function prepareSavedTopologies(queue: IdleQueue): Promise<void> {
   queue.next(rehearseNext);
 }
 
-export function useIdlePlatformPreload(types: readonly DeviceType[] = PRELOADED_WHEN_IDLE): void {
+export function useSavedTopologiesPreparation(): void {
   useEffect(() => {
     if (!idlePreloadEnabled()) return undefined;
     const queue = new IdleQueue();
-    queue.next(() => {
-      for (const type of types) loadDevicePlatform(type).catch(() => undefined);
-      prepareSavedTopologies(queue).catch(() => undefined);
-    });
+    queue.next(() => { prepareSavedTopologies(queue).catch(() => undefined); });
     return () => queue.stop();
-  }, [types]);
+  }, []);
 }

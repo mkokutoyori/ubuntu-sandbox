@@ -30,6 +30,7 @@ import { noteReload, settleRestartCause } from './cisco/ciscoRestartCause';
 import type { TcpStack } from '@/network/tcp/TcpStack';
 import { IPAddress } from '@/network/core/types';
 import { IOS_SSH } from '@/terminal/ssh/sshDialect';
+import { Reclaimable } from '@/lib/Reclaimable';
 import { CommandTable } from '@/cli/CommandTable';
 import {
   TIME_RANGE_FAMILY,
@@ -581,6 +582,15 @@ const COMMON_TIME_ZONES: readonly string[] = [
   'UTC', 'GMT', 'WAT', 'CAT', 'EAT', 'CET', 'EET', 'MSK', 'IST', 'JST',
   'EST', 'CST', 'MST', 'PST', 'AST', 'HST', 'AKST',
 ];
+
+interface SocleIndex {
+  readonly table: CommandTable;
+  pathsByInitial?: Map<string, Map<string, string[][]>>;
+  pathsByScope?: Map<string, string[][]>;
+  specsByInitial?: Map<string, CommandSpec[]>;
+  negationsByMode?: Map<string, Map<string, CommandSpec>>;
+  valuelessUndo?: Set<string>;
+}
 
 export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
   // ─── State ───────────────────────────────────────────────────────
@@ -3103,11 +3113,11 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
     };
   }
 
-  private socleCheminsParInitiale?: Map<string, Map<string, string[][]>>;
 
   private cheminsDuSocleParInitiale(table: CommandTable, scope: AuthScope): ReadonlyMap<string, string[][]> {
-    if (!this.socleCheminsParInitiale) this.socleCheminsParInitiale = new Map();
-    let index = this.socleCheminsParInitiale.get(scope);
+    const held = this.socle.get();
+    held.pathsByInitial ??= new Map();
+    let index = held.pathsByInitial.get(scope);
     if (index === undefined) {
       index = new Map();
       for (const chemin of this.cheminsDuSocle(table, scope)) {
@@ -3115,13 +3125,13 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
         liste.push(chemin);
         index.set(chemin[0], liste);
       }
-      this.socleCheminsParInitiale.set(scope, index);
+      held.pathsByInitial.set(scope, index);
     }
     return index;
   }
 
   private cheminsDuSocle(table: CommandTable, scope: AuthScope): readonly string[][] {
-    if (!this.socleCheminsParPortee) {
+    if (!this.socle.get().pathsByScope) {
       const index = new Map<string, string[][]>();
       for (const spec of table.specs()) {
         const chemin = CiscoShellBase.keywordPathOf(spec);
@@ -3132,26 +3142,26 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
           index.set(portee, liste);
         }
       }
-      this.socleCheminsParPortee = index;
+      this.socle.get().pathsByScope = index;
     }
-    return this.socleCheminsParPortee.get(scope) ?? [];
+    return this.socle.get().pathsByScope.get(scope) ?? [];
   }
 
   private undoSansValeur(table: CommandTable, mode: string, chemin: string): boolean {
-    if (!this.socleUndoSansValeur) {
+    if (!this.socle.get().valuelessUndo) {
       const vus = new Set<string>();
       for (const spec of table.specs()) {
         if (spec.undoRequiresArgument !== true) continue;
         const mots = CiscoShellBase.keywordPathOf(spec).join(' ');
         for (const m of spec.modes) vus.add(`${m} ${mots}`);
       }
-      this.socleUndoSansValeur = vus;
+      this.socle.get().valuelessUndo = vus;
     }
-    return this.socleUndoSansValeur.has(`${mode} ${chemin}`);
+    return this.socle.get().valuelessUndo.has(`${mode} ${chemin}`);
   }
 
   private specsParInitiale(table: CommandTable): Map<string, CommandSpec[]> {
-    if (!this.socleSpecsParInitiale) {
+    if (!this.socle.get().specsByInitial) {
       const index = new Map<string, CommandSpec[]>();
       for (const spec of table.specs()) {
         const initiale = CiscoShellBase.keywordPathOf(spec)[0]?.[0];
@@ -3159,9 +3169,9 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
         const seau = index.get(initiale);
         if (seau) seau.push(spec); else index.set(initiale, [spec]);
       }
-      this.socleSpecsParInitiale = index;
+      this.socle.get().specsByInitial = index;
     }
-    return this.socleSpecsParInitiale;
+    return this.socle.get().specsByInitial;
   }
 
   private niveauDeclareParLeSocle(cmdPart: string): number | null {
@@ -3451,7 +3461,12 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
     console.error(`[CLI] handler crashed on "${cmdPart}":`, detail);
   }
 
-  private socleInstance?: CommandTable;
+  private readonly socle = new Reclaimable<SocleIndex>(() => {
+    const table = new CommandTable();
+    for (const spec of this.socleSpecs()) table.declare(spec);
+    for (const [path, legend, modes] of this.socleLegends()) table.describePath(path, legend, modes);
+    return { table };
+  });
   /*
    * Les chemins du socle, indexes par PORTEE et par MODE.
    *
@@ -3459,10 +3474,6 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
    * entiere a chaque frappe et a chaque `?` ; la table ne change plus
    * une fois construite, donc l'index se calcule une fois avec elle.
    */
-  private socleCheminsParPortee?: Map<string, string[][]>;
-  private socleSpecsParInitiale?: Map<string, CommandSpec[]>;
-  private socleNegationsParMode?: Map<string, Map<string, CommandSpec>>;
-  private socleUndoSansValeur?: Set<string>;
 
   private readonly socleFields: Record<string, string | undefined> = {};
 
@@ -7195,18 +7206,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
   }
 
   protected socleTable(): CommandTable | null {
-    if (!this.socleInstance) {
-      this.socleCheminsParPortee = undefined;
-      this.socleSpecsParInitiale = undefined;
-      this.socleNegationsParMode = undefined;
-      this.socleUndoSansValeur = undefined;
-      this.socleInstance = new CommandTable();
-      for (const spec of this.socleSpecs()) this.socleInstance.declare(spec);
-      for (const [path, legend, modes] of this.socleLegends()) {
-        this.socleInstance.describePath(path, legend, modes);
-      }
-    }
-    return this.socleInstance;
+    return this.socle.get().table;
   }
 
   /**
@@ -7928,7 +7928,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
   }
 
   private negationsParMode(table: CommandTable): Map<string, Map<string, CommandSpec>> {
-    if (!this.socleNegationsParMode) {
+    if (!this.socle.get().negationsByMode) {
       const index = new Map<string, Map<string, CommandSpec>>();
       const poser = (mode: string, cle: string, spec: CommandSpec, exact: boolean): void => {
         let parChemin = index.get(mode);
@@ -7949,9 +7949,9 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
           poser(mode, mots.join(' '), spec, true);
         }
       }
-      this.socleNegationsParMode = index;
+      this.socle.get().negationsByMode = index;
     }
-    return this.socleNegationsParMode;
+    return this.socle.get().negationsByMode;
   }
 
   private negationSous(

@@ -234,9 +234,9 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     });
     const duplicated = db;
     db.setDuplicationPort({
-      describe: () => describeMountedDatabase(duplicated, factoryOracleDatabase(), savedRmanRepository(deviceId)),
+      describe: () => withFactoryOracleDatabase((factory) => describeMountedDatabase(duplicated, factory, savedRmanRepository(deviceId))),
       adopt: (source) => {
-        adoptMountedDatabase(duplicated, source, factoryOracleDatabase());
+        withFactoryOracleDatabase((factory) => adoptMountedDatabase(duplicated, source, factory));
         forgetRmanRepository(deviceId);
         if (source.repository !== null) restoreRmanRepository(deviceId, source.repository);
         oracleFsSyncs.get(deviceId)?.primeDatafiles(deviceId);
@@ -351,6 +351,8 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     // against data that already has them.
     if (!racPrimaryDb) installAllDemoSchemas(db);
     oracleInstances.set(deviceId, db);
+    const opened = db;
+    dev?.onRetire(() => { if (oracleInstances.get(deviceId) === opened) removeOracleDatabase(deviceId); });
     announceOracleInstances();
     // The boot provisioning (initOracleFilesystem) wrote the seed
     // datafiles before the database existed — tell the FS sync they are
@@ -636,12 +638,16 @@ export function getRegisteredOracleDatabase(deviceId: string): OracleDatabase | 
  */
 export type OracleTopologyState = OracleDelta;
 
-function factoryOracleDatabase(): OracleDatabase {
+function withFactoryOracleDatabase<T>(use: (factory: OracleDatabase) => T): T {
   const factory = new OracleDatabase();
   factory.instance.setEventBus(new EventBus());
   factory.instance.startup();
   installAllDemoSchemas(factory);
-  return factory;
+  try {
+    return use(factory);
+  } finally {
+    factory.instance.terminate();
+  }
 }
 
 /**
@@ -653,7 +659,7 @@ function factoryOracleDatabase(): OracleDatabase {
  */
 export function captureOracleState(deviceId: string): OracleTopologyState | null {
   const db = getRegisteredOracleDatabase(deviceId);
-  return db ? captureOracleDelta(db, factoryOracleDatabase()) : null;
+  return db ? withFactoryOracleDatabase((factory) => captureOracleDelta(db, factory)) : null;
 }
 
 export type OracleIdentityState = SavedDatabaseIdentity;
@@ -676,7 +682,7 @@ export interface OracleControlFileState {
 
 function savedAlertLog(db: OracleDatabase): readonly AlertLogEntry[] {
   const entries = db.instance.alertLog().entries();
-  const factory = factoryOracleDatabase().instance.alertLog().entries();
+  const factory = withFactoryOracleDatabase((factory) => [...factory.instance.alertLog().entries()]);
   const untouched = entries.length === factory.length && entries.every((entry, index) => entry.text === factory[index].text);
   return untouched ? [] : entries.map((entry) => ({ ...entry }));
 }
@@ -718,7 +724,7 @@ export function restoreOracleState(deviceId: string, state: OracleTopologyState)
 let filesOfAFactoryDatabase: readonly string[] | null = null;
 
 function factoryDatabaseFiles(): readonly string[] {
-  filesOfAFactoryDatabase ??= Object.freeze(databaseFilesOf(factoryOracleDatabase()));
+  filesOfAFactoryDatabase ??= Object.freeze(withFactoryOracleDatabase(databaseFilesOf));
   return filesOfAFactoryDatabase;
 }
 
@@ -737,6 +743,8 @@ export function removeOracleDatabase(deviceId: string): void {
   oracleSystemdSyncs.delete(deviceId);
   oracleAuditSyslogSyncs.get(deviceId)?.stop();
   oracleAuditSyslogSyncs.delete(deviceId);
+  oracleListenerTcpSyncs.get(deviceId)?.stop();
+  oracleListenerTcpSyncs.delete(deviceId);
   const db = oracleInstances.get(deviceId);
   if (db) {
     try { db.instance.terminate(); } catch { /* ignore */ }
