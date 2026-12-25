@@ -89,9 +89,9 @@ root@srv-tilleuls:~# openssl enc -aes-256-cbc -pbkdf2 -pass pass:Moka-dort-au-so
 root@srv-tilleuls:~# ls -l patients.enc
 -rw-r--r-- 1 root root 240 Dec 23 16:00 patients.enc
 root@srv-tilleuls:~# head -c 48 patients.enc | xxd
-00000000: 5361 6c74 6564 5f5f c2e2 9075 95ac ef39  Salted__...u...9
-00000010: bce2 d72c 17b9 ac83 cbf3 9130 9ace 8785  ...,.......0....
-00000020: b92a 57ea ce9e 99b0 2220 3dee d49f b243  .*W....." =....C
+00000000: 5361 6c74 6564 5f5f c099 54ca a39e cf4f  Salted__..T....O
+00000010: c915 a255 6ba5 cfb5 4bf9 a75c 6ef0 f641  ...Uk...K..\n..A
+00000020: 1797 db20 9df2 32e7 eec8 598e 7ee5 1c87  ... ..2...Y.~...
 ```
 
 La commande est longue, décortiquons-la :
@@ -113,7 +113,7 @@ id;animal;espece;proprietaire;telephone;dernier_soin
 1;Moka;chat;Louise Bernard;06 12 34 56 78;vaccin rage
 root@srv-tilleuls:~# openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:moka-dort-au-soleil -in patients.enc -out rate.csv
 bad decrypt
-40470A951D7F0000:error:1C800064:Provider routines:ossl_cipher_unpadblock:bad decrypt:../providers/implementations/ciphers/ciphercommon_block.c:124:
+4057F3D79D7F0000:error:1C800064:Provider routines:ossl_cipher_unpadblock:bad decrypt:../providers/implementations/ciphers/ciphercommon_block.c:124:
 root@srv-tilleuls:~# echo "code de retour : $?"
 code de retour : 1
 ```
@@ -146,15 +146,15 @@ root@srv-sauvegarde:~# ls -l clinique.key clinique.pub
 -rw-r--r-- 1 root root  625 Dec 23 16:00 clinique.pub
 root@srv-sauvegarde:~# cat clinique.pub
 -----BEGIN PUBLIC KEY-----
-MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAvtePZq9CsQb7k9RCXmpf
-8z9Xz2MVlttSPkcGjSjro3Edh+Tmm6Z5+KafUpwLyMOb4DCGxIL3r0WrM3VnQ+RY
-o5JQ+vQDHL+gq5lY0AnPdhpLN8akW6LatnKnwp5KT0kV8L6nCZjt//LknWg4aTLt
-RPkL6RcptwHJ2F5JHukNZ82KlFQsN0FL8OAjCxPGshYziQ0SbzUbWO3Mk4WorWjF
-FABMpU9YQYWwwaPv0a0XyC2cn5qQYt2N95wsRJqmzLzMzO82Z43z9PnHtiEdraGH
-0C4EW9JHa56TfTc0PT7lrRvcCXU1ju9vsgV6mH3aeexV+SWpHUvFdXPvkIHWALlK
-JeYVCnYnqpPPHkpgVwRMlX3dVW+uDu+1kk8S7SkTXqYxueMn6GjvV1UCYq4GywKC
-i4rtUI8WRagh0fN5EKVjTR0BinGabW5ww6L1RVIroIK8+Oy3x2C+11IV4MEGru5V
-9LiiUjGN5p5mfnk/F7zC4flSDLjEZsU9XTjs/RtV8M2DAgMBAAE=
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAxhuBE92A8mEIZTALP616
+N49MrKPRYTcYyor0NqVXVlrf3RvrdqCR6XA+ZNvAu8KjOy4e99vRmqfE7ysJ5Em1
+VKknmQ1fLQ1p8VTWXLyOwTUeIvYNw78DHaPVz7pAUwVVvmfntX6gzQmLizfhFoxR
+OQaLtIpvpA0Aj5jYn3f2s9Mx8VmIsOfMzY0Wd4jfjgo1N3diQN/RJuvgZlf7ibjY
+YM6FOw2Pj9ArQauv2jvh4gSXlTJ4voi8N1T50ZXFdd2d+lFVauecbTbA4TW0S+Vu
+V9Bh+OP8ICb+w/qrNO26iCtth9VNFJW+60bXbfZ61ly9JHSAPNChl2NtdkZdBvuk
+JOGMbpyxYoEe66PFFXw9bL7mzQ+HBePPlgO5Rz4HYyAYHaMXNoipW9oCf423frp2
+zqOfcQj2EUl5Mz7ufoyTeAmS6vElClM8Q7JlUD4e7RnFiIY3bhb7KUvpIJ0wFerG
+kjtQALoT/5GsYhxTF5iROCj7lpBMx2Met4xsV3um6sYRAgMBAAE=
 -----END PUBLIC KEY-----
 ```
 
@@ -167,8 +167,8 @@ Key is valid
 root@srv-sauvegarde:~# openssl pkey -in clinique.key -noout -text_pub | head -n 4
 Public-Key: (3072 bit)
 Modulus:
-    00:be:d7:8f:66:af:42:b1:06:fb:93:d4:42:5e:6a:
-    5f:f3:3f:57:cf:63:15:96:db:52:3e:47:06:8d:28:
+    00:c6:1b:81:13:dd:80:f2:61:08:65:30:0b:3f:ad:
+    7a:37:8f:4c:ac:a3:d1:61:37:18:ca:8a:f4:36:a5:
 root@srv-sauvegarde:~# openssl pkey -in clinique.key -noout -text_pub | tail -n 1
 Exponent: 65537 (0x10001)
 ```
@@ -221,10 +221,10 @@ Chiffrons donc toute la sauvegarde de cette façon ! Préparons une archive avec
 root@srv-tilleuls:~# cd /root
 root@srv-tilleuls:~# tar czf dossiers.tgz -C /srv dossiers
 root@srv-tilleuls:~# ls -l dossiers.tgz
--rw-r--r-- 1 root root 484 Dec 23 16:00 dossiers.tgz
+-rw-r--r-- 1 root root 485 Dec 23 16:00 dossiers.tgz
 root@srv-tilleuls:~# openssl pkeyutl -encrypt -pubin -inkey clinique.pub -in dossiers.tgz -out dossiers.enc
 Public Key operation error
-4047ACF2397F0000:error:0200006E:rsa routines:ossl_rsa_padding_add_PKCS1_type_2_ex:data too large for key size:../crypto/rsa/rsa_pk1.c:129:
+40F715D1A97F0000:error:0200006E:rsa routines:ossl_rsa_padding_add_PKCS1_type_2_ex:data too large for key size:../crypto/rsa/rsa_pk1.c:129:
 ```
 
 *Data too large for key size* : les données sont trop grosses pour la clé. Le chiffrement asymétrique ne traite que de petits messages, quelques centaines d'octets, et il est des centaines de fois plus lent qu'AES. Il a résolu notre problème de transmission, mais il ne sait pas porter de poids.
@@ -242,7 +242,7 @@ Résumons : AES porte des fichiers énormes, mais on ne sait pas transmettre sa 
 root@srv-tilleuls:~# cd /root
 root@srv-tilleuls:~# openssl rand -hex 32 > session.key
 root@srv-tilleuls:~# cat session.key
-4182c8be3ed4d9174ae22495eca425a77b949d92180c45896c6f1b05cb59e307
+2aefe8221a33b955b9eb790526ebe59dc51a1c76b1210ba54bb7c90b1b00f6d6
 root@srv-tilleuls:~# openssl enc -aes-256-cbc -pbkdf2 -pass file:session.key -in dossiers.tgz -out dossiers.tgz.enc
 root@srv-tilleuls:~# openssl pkeyutl -encrypt -pubin -inkey clinique.pub -in session.key -out session.key.enc
 root@srv-tilleuls:~# shred -u session.key
@@ -273,8 +273,8 @@ root@srv-tilleuls:~# ls -l tilleuls.key dossiers.sig
 -rw------- 1 root root 258 Dec 23 16:00 tilleuls.key
 root@srv-tilleuls:~# cat tilleuls.pub
 -----BEGIN PUBLIC KEY-----
-MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEx35/fuAixwN9+0ZMVSjjqidaG0v/
-V9nyDwnAgGEoFYqlO69XGZnjeAPIca1iuSgNZNgu4aDPgSrHlb7ePM+Aag==
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEINHsMzgOjqRL6EZ14eHQ4or3vjez
+QMQOjh/l/gZHswh3c5qwK8bbQFHvBE9mBVAmXxGuUQgZPhV1WLsVrqwW4w==
 -----END PUBLIC KEY-----
 ```
 

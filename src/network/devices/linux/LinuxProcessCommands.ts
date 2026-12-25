@@ -27,7 +27,7 @@ function topCpuTime(ms: number): string {
 
 import { CPU_IDLE_LINE, IDLE_LOAD_AVERAGE } from './system/LoadAverage';
 import { systemdPalette, underlined, type SystemdPalette } from './systemd/SystemdColors';
-import { renderTable, type TableCell } from './systemd/SystemdTable';
+import { UNSET_CELL, renderTable, type TableCell } from './systemd/SystemdTable';
 import { fullUnitName, unitSuffix } from './systemd/DependencyGraph';
 import { runSystemctlShow } from './systemd/systemctl/SystemctlShow';
 import { runSystemctlSetProperty } from './systemd/systemctl/SystemctlSetProperty';
@@ -451,7 +451,7 @@ function coloredCell(value: string, color = ''): TableCell {
 }
 
 function tableLines(headers: readonly string[], rows: readonly (readonly TableCell[])[], legend: boolean, palette: SystemdPalette): string[] {
-  return renderTable(headers.map((header) => ({ header, align: 'left' })), rows, legend, palette).split('\n').slice(0, -1);
+  return renderTable(headers.map((header) => ({ header, align: 'left' })), rows, legend, palette, undefined, UNSET_CELL).split('\n').slice(0, -1);
 }
 
 function unitTable(rows: readonly UnitRow[], legend: boolean, plain: boolean, palette: SystemdPalette): string[] {

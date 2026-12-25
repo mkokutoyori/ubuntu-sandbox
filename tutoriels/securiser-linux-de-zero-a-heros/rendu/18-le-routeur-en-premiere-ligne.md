@@ -86,7 +86,7 @@ R-TILLEULS(config-ext-nacl)#exit
 R-TILLEULS(config)#interface GigabitEthernet0/2
 R-TILLEULS(config-if)#ip access-group DEPUIS-INTERNET in
 R-TILLEULS(config-if)#end
-*Dec 23 16:00:30.620: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 16:00:32.070: %SYS-5-CONFIG_I: Configured from console by console
 R-TILLEULS#show access-lists
 Extended IP access list DEPUIS-INTERNET
     remark Trafic qui arrive d Internet
@@ -201,7 +201,7 @@ R-TILLEULS(config-line)#login local
 R-TILLEULS(config-line)#transport input ssh
 R-TILLEULS(config-line)#access-class ADMINISTRATION in
 R-TILLEULS(config-line)#end
-*Dec 23 16:00:33.022: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 16:00:34.421: %SYS-5-CONFIG_I: Configured from console by console
 R-TILLEULS#show ip ssh
 SSH Enabled - version 2.0
 Authentication timeout: 120 secs; Authentication retries: 3
@@ -236,7 +236,7 @@ R-TILLEULS(config)#ip ssh server algorithm mac hmac-sha2-256 hmac-sha2-512
 R-TILLEULS(config)#ip ssh server algorithm hostkey rsa-sha2-512 rsa-sha2-256
 R-TILLEULS(config)#ip ssh server algorithm encryption aes256-ctr aes128-ctr
 R-TILLEULS(config)#end
-*Dec 23 16:00:33.022: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 16:00:34.422: %SYS-5-CONFIG_I: Configured from console by console
 R-TILLEULS#show ip ssh
 SSH Enabled - version 2.0
 Authentication timeout: 120 secs; Authentication retries: 3
@@ -256,7 +256,7 @@ Nouvel essai :
 ```console
 user@pc-admin:~$ ssh admin@192.168.10.1 "show clock"
 (admin@192.168.10.1) Password:
-*16:00:33.023 UTC Wed Dec 23 2026
+*16:00:34.423 UTC Wed Dec 23 2026
 ```
 
 Camille s'est connectée et a lancé `show clock` à distance, avec son mot de passe. Vérifions que l'ACL `ADMINISTRATION` a bien travaillé, et que la configuration des lignes est en place :

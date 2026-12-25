@@ -31,8 +31,8 @@ root@srv-tilleuls:~# 11 packets captured
 0 packets dropped by kernel
 tcpdump -r web.pcap -A | grep -E "GET|<h1>"
 reading from file web.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-16:00:42.128849 IP 192.168.10.10.44848 > 192.168.20.10.http: Flags [P.], seq 1:109, ack 1, win 511, options [nop,nop,TS val 7232800 ecr 7232800], length 108: HTTP: GET /?animal=Moka&telephone=0612345678 HTTP/1.1
-.n] .n] GET /?animal=Moka&telephone=0612345678 HTTP/1.1
+16:00:43.528278 IP 192.168.10.10.45440 > srv-tilleuls.http: Flags [P.], seq 1:109, ack 1, win 511, options [nop,nop,TS val 7234200 ecr 7234200], length 108: HTTP: GET /?animal=Moka&telephone=0612345678 HTTP/1.1
+.nb..nb.GET /?animal=Moka&telephone=0612345678 HTTP/1.1
 <html><body><h1>Clinique veterinaire des Tilleuls - dossiers des patients</h1></body></html>
 [1]+  Done                    tcpdump -i eth0 -w web.pcap tcp port 80
 root@srv-tilleuls:~# rm web.pcap
@@ -92,8 +92,8 @@ Enter pass phrase for ac.key:
 user@pc-admin:~/ac$ openssl x509 -in ac.crt -noout -subject -issuer -dates -ext basicConstraints
 subject=C = FR, O = Clinique des Tilleuls, CN = Autorite des Tilleuls
 issuer=C = FR, O = Clinique des Tilleuls, CN = Autorite des Tilleuls
-notBefore=Dec 23 16:00:42 2026 GMT
-notAfter=Dec 20 16:00:42 2036 GMT
+notBefore=Dec 23 16:00:43 2026 GMT
+notAfter=Dec 20 16:00:43 2036 GMT
 X509v3 Basic Constraints: critical
     CA:TRUE
 ```
@@ -176,8 +176,8 @@ user@pc-admin:~/ac$ cd ~/ac
 user@pc-admin:~/ac$ openssl x509 -in srv-tilleuls.crt -noout -subject -issuer -dates -ext subjectAltName
 subject=C = FR, O = Clinique des Tilleuls, CN = srv-tilleuls
 issuer=C = FR, O = Clinique des Tilleuls, CN = Autorite des Tilleuls
-notBefore=Dec 23 16:00:42 2026 GMT
-notAfter=Dec 23 16:00:42 2027 GMT
+notBefore=Dec 23 16:00:43 2026 GMT
+notAfter=Dec 23 16:00:43 2027 GMT
 X509v3 Subject Alternative Name:
     DNS:srv-tilleuls, IP Address:192.168.20.10
 user@pc-admin:~/ac$ openssl verify srv-tilleuls.crt
@@ -209,9 +209,9 @@ Sur `SRV-TILLEULS`, `install` copie le certificat à sa place avec les bons droi
 ```console
 root@srv-tilleuls:~# install -m 644 /home/camille/srv-tilleuls.crt /etc/ssl/certs/
 root@srv-tilleuls:~# openssl x509 -in /etc/ssl/certs/srv-tilleuls.crt -noout -pubkey | sha256sum
-3e8f5b61017d48e13cd2bdc51a33d6fb8952842f8ee6bacff33cfcf147984247  -
+916dd47819a54291cb6aaea24ae4183ed1ab246568f24eb1ea518117d100a38f  -
 root@srv-tilleuls:~# openssl pkey -in /etc/ssl/private/srv-tilleuls.key -pubout | sha256sum
-3e8f5b61017d48e13cd2bdc51a33d6fb8952842f8ee6bacff33cfcf147984247  -
+916dd47819a54291cb6aaea24ae4183ed1ab246568f24eb1ea518117d100a38f  -
 ```
 
 Deux fois la même empreinte : c'est la bonne paire. Il reste à le dire à `nginx`. Ajoutons un second site, à côté du premier :
@@ -314,7 +314,7 @@ Windows a sa propre liste d'autorités. Il faut lui apporter la nôtre aussi, et
 ```console
 root@srv-tilleuls:~# install -m 644 /home/camille/ac.crt /var/www/site/
 root@srv-tilleuls:~# openssl x509 -in /var/www/site/ac.crt -noout -fingerprint -sha1
-sha1 Fingerprint=B4:78:68:F2:61:FE:48:CE:E7:6F:2E:FF:A7:79:8A:48:A3:1F:B0:46
+sha1 Fingerprint=8D:FC:53:FA:45:EC:CF:68:D9:BC:32:9D:02:16:D5:9C:EB:CB:C9:F3
 ```
 
 ::: question
@@ -330,7 +330,7 @@ PS C:\Users\User> Import-Certificate -FilePath $HOME\ac.crt -CertStoreLocation C
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-B47868F261FE48CEE76F2EFFA7798A48A31FB046  CN=Autorite des Til…
+8DFC53FA45ECCF68D9BC329D0216D59CEBCBC9F3  CN=Autorite des Til…
 PS C:\Users\User> (Invoke-WebRequest https://srv-tilleuls).StatusCode
 200
 ```
@@ -413,7 +413,7 @@ Verification: OK
 Server Temp Key: X25519, 253 bits
 DONE
 root@pc-admin:~# openssl s_client -connect srv-tilleuls:443 -servername srv-tilleuls -brief -tls1_1 </dev/null
-4057326E877F0000:error:0A0000BF:SSL routines:tls_setup_handshake:no protocols available:../ssl/statem/statem_lib.c:104:
+4077FB8A507F0000:error:0A0000BF:SSL routines:tls_setup_handshake:no protocols available:../ssl/statem/statem_lib.c:104:
 ```
 
 La première connexion utilise `TLSv1.3`, avec `AES` et `SHA384` : vous reconnaissez les outils du chapitre précédent. `Server Temp Key` est la clé de session, négociée pour l'occasion et jetée ensuite, et le certificat est jugé valable (`Verification: OK`). La seconde connexion n'a même pas lieu : *no protocols available*. L'OpenSSL d'Ubuntu refuse de **parler** TLS 1.1, et notre serveur aurait de toute façon refusé de lui répondre.
@@ -463,7 +463,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-TILLEULS(config)#ip access-list extended DEPUIS-INTERNET
 R-TILLEULS(config-ext-nacl)#25 permit tcp any host 192.168.20.10 eq 443
 R-TILLEULS(config-ext-nacl)#end
-*Dec 23 16:00:45.144: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 16:00:46.543: %SYS-5-CONFIG_I: Configured from console by console
 R-TILLEULS#show access-lists DEPUIS-INTERNET
 Extended IP access list DEPUIS-INTERNET
     remark Trafic qui arrive d Internet
@@ -505,7 +505,7 @@ Un certificat qui expire est la panne la plus bête, et l'une des plus fréquent
 ```console
 root@srv-tilleuls:~# cd /etc/ssl/certs
 root@srv-tilleuls:/etc/ssl/certs# openssl x509 -in srv-tilleuls.crt -noout -enddate -checkend 2592000
-notAfter=Dec 23 16:00:42 2027 GMT
+notAfter=Dec 23 16:00:43 2027 GMT
 Certificate will not expire
 root@srv-tilleuls:/etc/ssl/certs# echo "code de retour : $?"
 code de retour : 0

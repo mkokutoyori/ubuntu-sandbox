@@ -18,11 +18,12 @@ export interface TableColumn {
   readonly weight?: number;
 }
 
+export const UNSET_CELL = '-';
 const DEFAULT_WEIGHT = 100;
 
 function cellText(cell: TableCell): string {
   switch (cell.kind) {
-    case 'string': return cell.value === null || cell.value === '' ? '' : cell.value;
+    case 'string': return cell.value ?? '';
     case 'text': return cell.value;
     case 'uid': return String(cell.value);
     case 'boolean': return cell.value ? 'yes' : 'no';
@@ -87,13 +88,13 @@ function compressedWidths(columns: readonly TableColumn[], requested: readonly n
 
 export function renderTable(
   columns: readonly TableColumn[], rows: readonly (readonly TableCell[])[], header: boolean, palette: SystemdPalette = systemdPalette(false),
-  available = Number.POSITIVE_INFINITY,
+  available = Number.POSITIVE_INFINITY, emptyText = '',
 ): string {
   const colored = palette.normal !== '';
   const headingUnderline = underlined(palette.normal);
   const isEmpty = (cell: TableCell): boolean => cell.kind === 'empty' || (cell.kind === 'string' && !cell.value);
   const heading = columns.map((column): ShownCell => ({ text: column.header.toUpperCase(), color: '', gapColor: '' }));
-  const body = rows.map((row) => row.map((cell): ShownCell => ({ text: cellText(cell), color: cell.color || (isEmpty(cell) ? palette.grey : ''), gapColor: cell.gapColor ?? '' })));
+  const body = rows.map((row) => row.map((cell): ShownCell => ({ text: isEmpty(cell) ? emptyText : cellText(cell), color: cell.color || (isEmpty(cell) ? palette.grey : ''), gapColor: cell.gapColor ?? '' })));
   const shown = header ? [heading, ...body] : body;
   const requested = columns.map((column, index) => Math.max(column.minimumWidth ?? 0, ...shown.map((row) => displayWidth(row[index].text))));
   const widths = compressedWidths(columns, requested, available);

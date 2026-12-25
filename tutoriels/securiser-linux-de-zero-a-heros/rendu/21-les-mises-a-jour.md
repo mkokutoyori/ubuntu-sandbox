@@ -268,9 +268,9 @@ root@srv-tilleuls:~# unattended-upgrade
 root@srv-tilleuls:~# echo $?
 0
 root@srv-tilleuls:~# tail -n 3 /var/log/unattended-upgrades/unattended-upgrades.log
-2026-12-23 16:00:42,125 INFO All upgrades installed
-2026-12-23 16:00:42,125 INFO Package systemd is blacklisted.
-2026-12-23 16:00:42,125 INFO Package systemd-sysv is blacklisted.
+2026-12-23 16:00:43,524 INFO All upgrades installed
+2026-12-23 16:00:43,524 INFO Package systemd is blacklisted.
+2026-12-23 16:00:43,524 INFO Package systemd-sysv is blacklisted.
 root@srv-tilleuls:~# ssh -V
 OpenSSH_8.9p1 Ubuntu-3ubuntu0.18, OpenSSL 3.0.2 15 Mar 2022
 ```

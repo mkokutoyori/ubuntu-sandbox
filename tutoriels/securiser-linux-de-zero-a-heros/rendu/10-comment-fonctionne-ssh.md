@@ -68,7 +68,7 @@ root@pc-admin:~# ssh-keygen -F srv-tilleuls -l
 srv-tilleuls ED25519 SHA256:iE++F0hr+pW9JwRYeGV4jN5uGNHwS/9Z965f3cfpXSE
 ```
 
-C'est la même empreinte que celle que nous venons de lire sur le serveur, `7fe706e5574f5a8311ace830764f470c7b839f0bdb6471ea4d3cbb570beaf2f1`. Tout va bien.
+C'est la même empreinte que celle que nous venons de lire sur le serveur, `84407b43c3fe54b7024138629c0fe922970b8109f2ec47767dd00edbddc0db66`. Tout va bien.
 
 ::: warning
 Cette question de la première connexion n'est **pas** une formalité. C'est le seul moment où vous pouvez démasquer un imposteur qui se ferait passer pour votre serveur : comparez l'empreinte affichée avec celle que vous a donnée l'administrateur du serveur (ou que vous avez lue vous-même dessus, comme nous venons de le faire). Ensuite, si la clé d'un serveur connu change un jour, `ssh` refusera de se connecter avec un gros avertissement, `WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!`. Ne l'ignorez jamais : soit le serveur a été réinstallé, soit quelqu'un essaie de se glisser entre vous et lui.
@@ -127,7 +127,7 @@ Chaque connexion laisse une trace dans le journal d'authentification, `/var/log/
 
 ```console
 root@srv-tilleuls:/srv/dossiers# grep 'Accepted password for camille from 192\.168\.10\.10' /var/log/auth.log | tail -n 1
-Dec 23 14:00:09 srv-tilleuls sshd[157]: Accepted password for camille from 192.168.10.10 port 57440 ssh2
+Dec 23 14:00:09 srv-tilleuls sshd[157]: Accepted password for camille from 192.168.10.10 port 60382 ssh2
 ```
 
 On y lit la date, le nom de la machine, le programme (`sshd`) et son numéro de processus, puis l'essentiel : `Accepted password for camille from 192.168.10.10`, soit la méthode utilisée, le compte et l'adresse d'où venait la connexion. Le `port` qui suit est le port choisi par le client pour cette connexion, sans intérêt pour nous. Ces lignes seront la matière première de Fail2ban au chapitre 13.

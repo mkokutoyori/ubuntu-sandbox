@@ -44,11 +44,11 @@ Et ce qui n'y était **pas** : le téléphone, donc les codes du chapitre 32 ; l
 On commence par ce qui n'a pas de serrure :
 
 ```console
-root@srv-tilleuls:~# wg set wg0 peer 'dM7w/tDqKuleA4KFUh/JfI3FMxhePhD38lhbzNJqQGg=' remove
+root@srv-tilleuls:~# wg set wg0 peer '2m3A8zlwb0ZsTATCd1voHn2K5+T30QYuot7jM9owLiI=' remove
 root@srv-tilleuls:~# sed -i '/^\[Peer\]/,$d' /etc/wireguard/wg0.conf
 root@srv-tilleuls:~# wg
 interface: wg0
-  public key: umktClkPvfpEVgMs3+GGTnUzmLABp8UpTuNUt8TWSUM=
+  public key: JnOyCZzbwyGyrbnRqQGeZbPDD+0wxmbRUT+z4g8GsQA=
   private key: (hidden)
   listening port: 51820
 root@srv-tilleuls:~# cat /etc/wireguard/wg0.conf | grep -c Peer
@@ -85,7 +85,7 @@ root@srv-tilleuls:~# sshd -t && systemctl reload ssh
 root@srv-tilleuls:~# sshd -T | grep -i revoked
 revokedkeys /etc/ssh/cles-revoquees
 root@srv-tilleuls:~# ssh-keygen -lf /etc/ssh/cles-revoquees
-256 SHA256:G0JpsnOooyJL58rZ8vLEjMg6rOUmniFgYmanICAnEtA camille@portable (ED25519)
+256 SHA256:GB8KlZs57q5LWaoCOR8FQpzyalHD/TmY4YaXHuGTaeo camille@portable (ED25519)
 ```
 
 `RevokedKeys` désigne un fichier de clés que `sshd` refusera **toujours**, quel que soit le compte, et même si quelqu'un les remet un jour dans un `authorized_keys`. Ce jour arrive plus souvent qu'on ne croit : on restaure une vieille sauvegarde, et la clé volée revient avec elle.
@@ -112,9 +112,9 @@ Camille s'est aperçue du vol à 19 heures. Le sac, lui, a pu disparaître une h
 root@srv-tilleuls:~# grep 'Accepted' /var/log/auth.log | grep -c '10\.8\.0\.2'
 7
 root@srv-tilleuls:~# grep 'Accepted' /var/log/auth.log | tail -n 3
-Dec 23 17:28:42 srv-tilleuls sshd[215]: Accepted publickey for camille from 192.168.10.10 port 38774 ssh2: ED25519 SHA256:u0IHOz0Hw2xN0eaDyl+uCAVdHeD3VgiXAQncs4/5z8U
+Dec 23 17:28:42 srv-tilleuls sshd[215]: Accepted publickey for camille from 192.168.10.10 port 37242 ssh2: ED25519 SHA256:u0IHOz0Hw2xN0eaDyl+uCAVdHeD3VgiXAQncs4/5z8U
 Dec 23 17:30:44 srv-tilleuls sshd(pam_google_authenticator)[442]: Accepted google_authenticator for camille
-Dec 23 17:30:44 srv-tilleuls sshd[442]: Accepted keyboard-interactive/pam for camille from 10.8.0.2 port 48894 ssh2
+Dec 23 17:30:44 srv-tilleuls sshd[442]: Accepted keyboard-interactive/pam for camille from 10.8.0.2 port 40424 ssh2
 root@srv-tilleuls:~# last -n 5 camille
 camille  pts/0        192.168.10.10    Wed Dec 23 16:04 - 16:04  (00:00)
 camille  pts/0        192.168.10.10    Wed Dec 23 16:03 - 16:03  (00:00)
@@ -254,7 +254,7 @@ Alors seulement, on accepte :
 root@srv-tilleuls:~# aide --update --config=/etc/aide/aide.conf > /dev/null
 root@srv-tilleuls:~# cp /var/lib/aide/aide.db.new /var/lib/aide/aide.db
 root@srv-tilleuls:~# sha256sum /var/lib/aide/aide.db
-2815f29f31df2c8779b216dd895012d34731b0cad7746392afad55b2682b1dd7  /var/lib/aide/aide.db
+c1bf1826bd0060cbd03e8c57c51b25ba45852f30a0e02f814a4cb0dc98b4f5f3  /var/lib/aide/aide.db
 ```
 
 L'empreinte ira au coffre, comme au chapitre 34, dès que le prochain ordinateur aura sa propre clé. En attendant, recopiez-la sur la feuille : c'est aussi un endroit que le serveur ne peut pas modifier.
@@ -268,7 +268,7 @@ root@pc-pirate:~# nmap -Pn 192.168.20.10
 Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-23 17:30 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000042s latency).
-Not shown: 983 filtered tcp ports (no-response), 15 filtered tcp ports (admin-prohibited)
+Not shown: 982 filtered tcp ports (no-response), 16 filtered tcp ports (admin-prohibited)
 PORT    STATE SERVICE
 80/tcp  open  http
 443/tcp open  https

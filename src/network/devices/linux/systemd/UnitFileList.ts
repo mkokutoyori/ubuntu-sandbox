@@ -1,7 +1,7 @@
 import { fnmatch } from '../fs/Glob';
 import type { EnabledState } from '../LinuxServiceManager';
 import { systemdPalette, underlined, type SystemdPalette } from './SystemdColors';
-import { renderTable, type TableCell, type TableColumn } from './SystemdTable';
+import { UNSET_CELL, renderTable, type TableCell, type TableColumn } from './SystemdTable';
 
 export interface UnitFileEntry {
   readonly id: string;
@@ -73,7 +73,7 @@ function unitFileCells(entry: UnitFileEntry, closesType: boolean, palette: Syste
 export function listUnitFiles(entries: readonly UnitFileEntry[], request: UnitFileListRequest, palette: SystemdPalette = systemdPalette(false)): { output: string; exitCode: number } {
   const listed = entries.filter((entry) => shown(entry, request)).sort(compareUnitFiles);
   const rows = listed.map((entry, index) => unitFileCells(entry, index + 1 < listed.length && suffixOf(entry.id) !== suffixOf(listed[index + 1].id), palette));
-  const lines = renderTable(UNIT_FILE_COLUMNS, rows, request.legend, palette).split('\n').slice(0, -1);
+  const lines = renderTable(UNIT_FILE_COLUMNS, rows, request.legend, palette, undefined, UNSET_CELL).split('\n').slice(0, -1);
   if (request.legend) lines.push('', `${listed.length} unit files listed.`);
   return { output: lines.join('\n'), exitCode: listed.length === 0 ? 1 : 0 };
 }
