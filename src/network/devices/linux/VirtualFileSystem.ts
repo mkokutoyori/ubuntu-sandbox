@@ -43,10 +43,24 @@ import { LOGIN_MESSAGE_FILES, UPDATE_NOTIFIER_FILES } from './system/DynamicMotd
 import { PAM_AUTH_UPDATE_FILES } from './pam/PamAuthUpdateFiles';
 import { TMPFILES_CONFIGURATION } from './tmpfiles/TmpfilesConfiguration';
 import { LSB_INIT_FILES } from './system/LsbInitFiles';
+import { APPARMOR_IMAGE_DIRECTORIES, APPARMOR_IMAGE_FILES, DISABLED_POLICY_LINK } from './apparmor/PolicyImage';
 import { PERIODIC_JOB_FILES } from './system/PeriodicJobFiles';
 import { UBUNTU_CRONTAB, UBUNTU_SHELLS, UBUNTU_SYSCTL_CONF } from './system/UbuntuEtcFiles';
 
+export interface AccessMediator {
+  opens(path: string, access: 'r' | 'w' | 'a'): boolean;
+  creates(path: string, operation: 'mknod' | 'mkdir' | 'symlink'): boolean;
+  removes(path: string, directory: boolean): boolean;
+  renames(from: string, to: string, directory: boolean): boolean;
+  links(from: string, to: string): boolean;
+  changes(path: string, operation: 'chmod' | 'chown' | 'truncate'): boolean;
+  capable(number: number, name: string): boolean;
+}
+
 export type AtimePolicy = 'noatime' | 'relatime' | 'strictatime';
+
+const CAP_DAC_OVERRIDE = 1;
+const CAP_DAC_READ_SEARCH = 2;
 
 export type FileType = 'file' | 'directory' | 'symlink' | 'fifo' | 'chardev' | 'blockdev' | 'socket';
 
@@ -637,10 +651,12 @@ export class VirtualFileSystem {
     this.mkdirp('/etc/ssh/ssh_config.d', 0o755, 0, 0);
     this.createFileAt('/etc/ssh/ssh_config', UBUNTU_2204_SSH_CONFIG, 0o644, 0, 0);
     this.createFileAt('/etc/crontab', UBUNTU_CRONTAB, 0o644, 0, 0);
-    for (const { path, content, mode } of [...PERIODIC_JOB_FILES, ...LSB_INIT_FILES, ...TMPFILES_CONFIGURATION, ...LOGIN_MESSAGE_FILES, ...UPDATE_NOTIFIER_FILES, ...PAM_AUTH_UPDATE_FILES]) {
+    for (const { path, content, mode } of [...PERIODIC_JOB_FILES, ...LSB_INIT_FILES, ...TMPFILES_CONFIGURATION, ...LOGIN_MESSAGE_FILES, ...UPDATE_NOTIFIER_FILES, ...PAM_AUTH_UPDATE_FILES, ...APPARMOR_IMAGE_FILES]) {
       this.mkdirp(path.slice(0, path.lastIndexOf('/')), 0o755, 0, 0);
       this.createFileAt(path, content, mode, 0, 0);
     }
+    for (const directory of APPARMOR_IMAGE_DIRECTORIES) this.mkdirp(directory, 0o755, 0, 0);
+    this.createSymlink(DISABLED_POLICY_LINK.path, DISABLED_POLICY_LINK.target, 0, 0);
     this.createFileAt('/etc/default/anacron',
       '# Environment File for anacron\n' +
       '\n' +
@@ -1701,10 +1717,25 @@ export class VirtualFileSystem {
     gid: number,
     gids: number[] = [],
   ): boolean {
-    if (uid === 0) return true;
+    if (uid === 0) return this.overridesPermissions(inode, mode);
     if (mode === 'w' && inode.generator && inode.writer === undefined) return true;
     const bit = mode === 'r' ? 4 : mode === 'w' ? 2 : 1;
     return grantedBits(inode, uid, new Set([gid, ...gids])).some((granted) => (granted & bit) !== 0);
+  }
+
+  private mediatorNow: () => AccessMediator | null = () => null;
+
+  setMediator(mediator: () => AccessMediator | null): void { this.mediatorNow = mediator; }
+
+  get mediator(): AccessMediator | null { return this.mediatorNow(); }
+
+  private overridesPermissions(inode: INode, mode: 'r' | 'w' | 'x'): boolean {
+    const { mediator } = this;
+    if (mediator === null) return true;
+    const bit = mode === 'r' ? 4 : mode === 'w' ? 2 : 1;
+    if (grantedBits(inode, 0, new Set([0])).some((granted) => (granted & bit) !== 0)) return true;
+    const searches = mode === 'r' || (mode === 'x' && inode.type === 'directory');
+    return (searches && mediator.capable(CAP_DAC_READ_SEARCH, 'dac_read_search')) || mediator.capable(CAP_DAC_OVERRIDE, 'dac_override');
   }
 
   permits(path: string, mode: 'r' | 'w' | 'x', uid: number, gid: number, gids: readonly number[]): boolean | null {

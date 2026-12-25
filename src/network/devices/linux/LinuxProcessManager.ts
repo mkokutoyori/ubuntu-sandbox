@@ -230,6 +230,12 @@ export class LinuxProcessManager {
     this.addressLayoutChooser = chooser;
   }
 
+  private labelAfterExec: (parent: string | null, program: string) => string | null = (parent) => parent;
+
+  setLabelTransition(transition: (parent: string | null, program: string) => string | null): void {
+    this.labelAfterExec = transition;
+  }
+
   /** Spawn a new process and return its info. */
   spawn(opts: SpawnOptions): LinuxProcess {
     const pid = this.reservePid();
@@ -271,6 +277,7 @@ export class LinuxProcessManager {
       numThreads: opts.threads,
     });
     if (forker !== undefined) inheritScheduling(proc, forker);
+    proc.securityLabel = this.labelAfterExec(forker?.securityLabel ?? null, exe);
     if (forker !== undefined && forker.pid !== INIT_PID) proc.rlimits = copyRlimits(forker.rlimits);
     else if (opts.serviceName !== undefined) proc.rlimits = serviceRlimits();
     proc.environ = { ...(opts.environ ?? parent?.environ ?? {}) };

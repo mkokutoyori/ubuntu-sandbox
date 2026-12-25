@@ -174,6 +174,7 @@ const ALWAYS_QUOTED: ReadonlySet<string> = new Set([
 function formatField(key: string, value: string | number): string {
   const text = String(value);
   if (key === 'msg') return `msg='${text}'`;
+  if (/^".*"$/.test(text)) return `${key}=${text}`;
   if (text === '(null)') return `${key}=(null)`;
   if (ALWAYS_QUOTED.has(key)) return `${key}="${text}"`;
   if (/\s/.test(text)) return `${key}="${text}"`;

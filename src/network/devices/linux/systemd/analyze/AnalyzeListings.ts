@@ -1,5 +1,5 @@
 import { strerror } from '@/network/core/Errno';
-import { renderTable, type TableCell } from '../SystemdTable';
+import { UNSET_CELL, renderTable, type TableCell } from '../SystemdTable';
 import { CAPABILITY_NAMES } from '../../pam/PamLinuxHost';
 import { capabilityNumber } from '../CapabilityNumber';
 import { exitStatusEntry, exitStatusNamed, namedExitStatuses } from '../ExitStatus';
@@ -35,7 +35,7 @@ export function listExitStatuses(asked: readonly string[]): AnalyzeOutcome {
   }
   return shown(renderTable(
     [{ header: 'name', align: 'left' }, { header: 'status', align: 'right' }, { header: 'class', align: 'left' }],
-    entries.map(({ name, code, group }) => [text(name), number(code), text(group)]), true));
+    entries.map(({ name, code, group }) => [text(name ?? UNSET_CELL), number(code), text(group ?? UNSET_CELL)]), true));
 }
 
 export function listCapabilities(asked: readonly string[]): AnalyzeOutcome {

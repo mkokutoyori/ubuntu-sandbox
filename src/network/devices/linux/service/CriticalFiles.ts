@@ -188,6 +188,9 @@ const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
  */
 export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   ...Object.fromEntries(Object.entries(PROGRAMS_BY_DIRECTORY).flatMap(([directory, names]) => names.map((name) => [name, `${directory}/${name}`]))),
+  apparmor_parser: '/usr/sbin/apparmor_parser', 'aa-status': '/usr/sbin/aa-status', apparmor_status: '/usr/sbin/apparmor_status', 'aa-enabled': '/usr/bin/aa-enabled',
+  'aa-exec': '/usr/bin/aa-exec', 'aa-teardown': '/usr/sbin/aa-teardown', 'aa-remove-unknown': '/usr/sbin/aa-remove-unknown',
+  'aa-enforce': '/usr/sbin/aa-enforce', 'aa-complain': '/usr/sbin/aa-complain', 'aa-disable': '/usr/sbin/aa-disable', 'aa-audit': '/usr/sbin/aa-audit',
   bash: '/bin/bash', sh: '/bin/sh', echo: '/bin/echo', cat: '/bin/cat',
   ls: '/bin/ls', cp: '/bin/cp', mv: '/bin/mv', rm: '/bin/rm', touch: '/bin/touch',
   mkdir: '/bin/mkdir', rmdir: '/bin/rmdir', ln: '/bin/ln', chmod: '/bin/chmod',
