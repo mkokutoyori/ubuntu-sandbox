@@ -746,6 +746,8 @@ export const ORACLE_ERRORS = {
   ORA_25194: 'ORA-25194: invalid COMPRESS prefix length value',
   ORA_02243: 'ORA-02243: invalid ALTER INDEX or ALTER MATERIALIZED VIEW option',
   ORA_42399: 'ORA-42399: cannot perform a DML operation on a read-only view',
+  ORA_01446: 'ORA-01446: cannot select ROWID from, or sample, a view with DISTINCT, GROUP BY, etc.',
+  ORA_38106: 'ORA-38106: MERGE not supported on join view or view with INSTEAD OF trigger.',
   ORA_01732: 'ORA-01732: data manipulation operation not legal on this view',
   ORA_01733: 'ORA-01733: virtual column not allowed here',
   ORA_02203: 'ORA-02203: INITIAL storage options not allowed',

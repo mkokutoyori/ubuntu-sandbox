@@ -79,14 +79,14 @@ import type { Statement, SelectStatement, InsertStatement, UpdateStatement, Dele
 import type { OracleStorage } from './OracleStorage';
 import type { OracleCatalog } from './OracleCatalog';
 import type { OracleInstance } from './OracleInstance';
-import { classifyViewForDml, classifyJoinView, keyPreservedAliasesOf, selectItemSources, plainBaseColumn, substituteViewColumns, conjunction, type UpdatableView, type JoinView } from './views/UpdatableView';
+import { classifyViewForDml, classifyJoinView, keyPreservedAliasesOf, selectItemSources, plainBaseColumn, substituteViewColumns, substituteMergedColumns, correlatedTo, conjunction, type MergedViewTarget, type UpdatableView, type JoinView } from './views/UpdatableView';
 import { assertColumnListAvailable, assertCanBecomeVisible, resolveCompressPrefix, refuseIndex } from './indexes/IndexRules';
 import { columnReferencesOf, columnsReferencedBy } from './security/SelectColumnUsage';
 import { indexOwnerOf, indexedTableSchemaOf, SequenceExhausted } from '../engine/storage/BaseStorage';
 import { createSequenceMeta, alterSequenceMeta, discardSequenceCache, restartSequence } from './sequences/SequenceRules';
 import { lobViolationOf } from './executor/LobRestrictions';
 import { numericOperationsIn, numericOperandViolation, type NumericOperation } from './executor/NumericOperands';
-import { type CellValue, type StorageRow, type RowCandidates, type ColumnEncryption, type EncryptionKeyRecord, type ColumnMeta as StorageColMeta, type ConstraintMeta, type IndexMeta, type PartitionMeta, type TableMeta, type TriggerMeta } from '../engine/storage/BaseStorage';
+import { type CellValue, type StorageRow, type RowCandidates, type ColumnEncryption, type EncryptionKeyRecord, type ColumnMeta as StorageColMeta, type ConstraintMeta, type IndexMeta, type PartitionMeta, type TableMeta, type TriggerMeta, type ViewMeta } from '../engine/storage/BaseStorage';
 import { isCharacterType } from '../engine/catalog/DataType';
 import type { ColumnDataType } from '../engine/catalog/DataType';
 import { parseOracleType } from '../engine/catalog/DataType';
@@ -496,6 +496,16 @@ const ODCI_COLLECTION_TYPES: Readonly<Record<string, { name: string; precision?:
 };
 
 const SECURITY_VIOLATION = 2004;
+
+interface MergeSource {
+  readonly rows: StorageRow[];
+  readonly columns: StorageColMeta[];
+}
+
+interface ViewRestriction {
+  readonly visible?: Expression;
+  readonly check?: Expression;
+}
 
 const compoundRunKey = (trigger: TriggerMeta, event: string): string => `${trigger.schema}.${trigger.name}:${event}`;
 
@@ -5927,14 +5937,74 @@ export class OracleExecutor extends BaseExecutor {
 
   private executeMerge(stmt: MergeStatement): ResultSet {
     this.requireWritableTransaction();
-    const { schema: targetSchema, name: targetName } = this.resolveDmlTarget(stmt.target.schema, stmt.target.name);
+    const { schema, name } = this.resolveDmlTarget(stmt.target.schema, stmt.target.name);
+    const view = this.storage.getViewMeta(schema, name);
+    if (view) return this.executeViewMerge(stmt, schema, view);
+    return this.mergeIntoTable(stmt, schema, name, () => this.mergeSource(stmt));
+  }
 
-    const targetMeta = this.requireTableMeta(targetSchema, targetName);
-    this.changesRowsOf(targetSchema, targetName, true);
-    this.requireMergeTarget(stmt, targetSchema, targetName, stmt.target.name);
-    this.requireTableWritable(targetMeta);
+  private executeViewMerge(stmt: MergeStatement, schema: string, view: ViewMeta, loaded?: MergeSource, above: ViewRestriction = {}): ResultSet {
+    this.targetPrivileges(() => this.requireMergeTarget(stmt, schema, view.name, stmt.target.name));
+    const targetOffset = this.offsetOfWord(stmt.target.name, 0) ?? 0;
+    if (this.storage.getTriggersForTable(schema, view.name).some(trigger => trigger.timing === 'INSTEAD OF')) {
+      throw this.positionedFailure(this.mergeSourceOffset(stmt), ORACLE_ERRORS.ORA_38106);
+    }
+    if (this.joinViewFor(schema, view.name) !== null) throw this.positionedFailure(targetOffset, ORACLE_ERRORS.ORA_38106);
+    const classification = classifyViewForDml(view, query => this.selectHasAggregates(query.columns));
+    if (classification.kind === 'READ_ONLY') throw this.positionedFailure(targetOffset, ORACLE_ERRORS.ORA_42399);
+    if (classification.kind === 'NOT_UPDATABLE') throw this.positionedFailure(0, ORACLE_ERRORS.ORA_01446);
+    const target = classification.view;
+    const source = loaded ?? this.mergeSource(stmt);
+    const correlation = (stmt.target.alias ?? stmt.target.name).toUpperCase();
+    this.validateMergeAssignments(stmt, { columns: target.viewColumns.map(name => ({ name })) } as unknown as TableMeta, correlation, source.columns);
+    const merged: MergedViewTarget = {
+      correlation, sourceColumns: new Set(source.columns.map(column => column.name.toUpperCase())),
+      unknownColumn: written => this.positionedFailure(written.position.offset, ORACLE_ERRORS.ORA_00904, `${written.table!.toUpperCase()}"."${written.name.toUpperCase()}`),
+    };
+    const inBase = (expr: Expression): Expression => substituteMergedColumns(expr, target, merged);
+    const optional = (expr: Expression | undefined): Expression | undefined => (expr === undefined ? undefined : inBase(expr));
+    const baseColumn = (written: { column: string; position: { offset: number } }): string => {
+      const base = target.baseColumns[target.viewColumns.findIndex(column => column.toUpperCase() === written.column.toUpperCase())];
+      if (base === null) throw this.positionedFailure(this.offsetOfWord(written.column, written.position.offset) ?? 0, ORACLE_ERRORS.ORA_01733);
+      return base;
+    };
+    const { whenMatched, whenNotMatched } = stmt;
+    const rewritten: MergeStatement = {
+      ...stmt,
+      target: { ...this.viewBaseRef(stmt.target, target, schema), alias: correlation },
+      on: inBase(stmt.on),
+      whenMatched: whenMatched && {
+        assignments: whenMatched.assignments.map(assignment => ({ ...assignment, column: baseColumn(assignment), value: inBase(assignment.value) })),
+        where: optional(whenMatched.where), deleteWhere: optional(whenMatched.deleteWhere),
+      },
+      whenNotMatched: whenNotMatched && {
+        ...whenNotMatched,
+        columnTargets: whenNotMatched.columnTargets.map(written => ({ ...written, column: baseColumn(written) })),
+        columns: (whenNotMatched.columns.length > 0 ? whenNotMatched.columns : target.viewColumns).map(column => baseColumn({ column, position: { offset: targetOffset } })),
+      },
+    };
+    const restriction: ViewRestriction = {
+      visible: conjunction(target.where === undefined ? undefined : correlatedTo(target.where, correlation), optional(above.visible)),
+      check: conjunction(target.checkOption ? target.where : undefined, above.check === undefined ? undefined : substituteViewColumns(above.check, target)),
+    };
+    const previous = this.viewDmlOwner;
+    this.viewDmlOwner = schema;
+    try {
+      const base = this.resolveDmlTarget(rewritten.target.schema, rewritten.target.name);
+      const nested = this.storage.getViewMeta(base.schema, base.name);
+      if (nested) return this.executeViewMerge(rewritten, base.schema, nested, source, restriction);
+      return this.mergeIntoTable(rewritten, base.schema, base.name, () => source, restriction);
+    } finally {
+      this.viewDmlOwner = previous;
+    }
+  }
 
-    // Load source data
+  private mergeSourceOffset(stmt: MergeStatement): number {
+    const source = stmt.source.type === 'TableRef' ? this.offsetOfWord(stmt.source.name, Math.max(0, this._lastSqlText.search(/\busing\b/i))) : null;
+    return source ?? this.offsetOfWord(stmt.target.name, 0) ?? 0;
+  }
+
+  private mergeSource(stmt: MergeStatement): MergeSource {
     let sourceRows: StorageRow[];
     let sourceCols: StorageColMeta[];
     if (stmt.source.type === 'TableRef') {
@@ -5954,7 +6024,15 @@ export class OracleExecutor extends BaseExecutor {
         name: c.name, dataType: c.dataType, ordinalPosition: i,
       }));
     }
+    return { rows: sourceRows, columns: sourceCols };
+  }
 
+  private mergeIntoTable(stmt: MergeStatement, targetSchema: string, targetName: string, loadSource: () => MergeSource, restriction: ViewRestriction = {}): ResultSet {
+    const targetMeta = this.requireTableMeta(targetSchema, targetName);
+    this.changesRowsOf(targetSchema, targetName, true);
+    this.targetPrivileges(() => this.requireMergeTarget(stmt, targetSchema, targetName, stmt.target.name));
+    this.requireTableWritable(targetMeta);
+    const { rows: sourceRows, columns: sourceCols } = loadSource();
     const touchedTargets = new Set<StorageRow>();
     const targetAlias = (stmt.target.alias || stmt.target.name).toUpperCase();
     this.validateMergeAssignments(stmt, targetMeta, targetAlias, sourceCols);
@@ -5962,14 +6040,14 @@ export class OracleExecutor extends BaseExecutor {
     this.txn.createSavepoint(MERGE_STATEMENT_SAVEPOINT);
     const updatedColumns = stmt.whenMatched?.assignments.map(assignment => assignment.column.toUpperCase());
     const fireAroundRows = (timing: 'BEFORE' | 'AFTER'): void => {
-      if (stmt.whenNotMatched !== undefined) this.fireStatementTriggers(targetSchema, targetName, targetMeta, 'INSERT', timing);
+      if (stmt.whenNotMatched !== undefined) this.fireStatementTriggers(targetSchema, targetName, targetMeta, 'INSERT', timing, updatedColumns);
       if (stmt.whenMatched !== undefined) this.fireStatementTriggers(targetSchema, targetName, targetMeta, 'UPDATE', timing, updatedColumns);
-      if (stmt.whenMatched?.deleteWhere !== undefined) this.fireStatementTriggers(targetSchema, targetName, targetMeta, 'DELETE', timing);
+      if (stmt.whenMatched?.deleteWhere !== undefined) this.fireStatementTriggers(targetSchema, targetName, targetMeta, 'DELETE', timing, updatedColumns);
     };
     try {
       const references = this.referencesOf(stmt);
       fireAroundRows('BEFORE');
-      const merged = this.applyMerge(stmt, { targetSchema, targetName, targetMeta, targetAlias, sourceRows, sourceCols, touchedTargets, references });
+      const merged = this.applyMerge(stmt, { targetSchema, targetName, targetMeta, targetAlias, sourceRows, sourceCols, touchedTargets, references, ...restriction });
       references?.settle();
       fireAroundRows('AFTER');
       return merged;
@@ -6507,8 +6585,12 @@ export class OracleExecutor extends BaseExecutor {
 
   private mergedRows: Readonly<Record<Exclude<FgaAction, 'SELECT'>, number>> = { UPDATE: 0, INSERT: 0, DELETE: 0 };
 
-  private applyMerge(stmt: MergeStatement, plan: { targetSchema: string; targetName: string; targetMeta: TableMeta; targetAlias: string; sourceRows: StorageRow[]; sourceCols: StorageColMeta[]; touchedTargets: Set<StorageRow>; references: PendingReferences | undefined }): ResultSet {
-    const { targetSchema, targetName, targetMeta, targetAlias, sourceRows, sourceCols, touchedTargets, references } = plan;
+  private applyMerge(stmt: MergeStatement, plan: { targetSchema: string; targetName: string; targetMeta: TableMeta; targetAlias: string; sourceRows: StorageRow[]; sourceCols: StorageColMeta[]; touchedTargets: Set<StorageRow>; references: PendingReferences | undefined; visible?: Expression; check?: Expression }): ResultSet {
+    const { targetSchema, targetName, targetMeta, targetAlias, sourceRows, sourceCols, touchedTargets, references, visible, check } = plan;
+    const updatedColumns = stmt.whenMatched?.assignments.map(assignment => assignment.column.toUpperCase());
+    const requireVisible = (row: StorageRow): void => {
+      if (check !== undefined && !this.evaluateCondition(check, row, targetMeta.columns)) throw this.positionedFailure(this.mergeSourceOffset(stmt), ORACLE_ERRORS.ORA_01402);
+    };
     let updatedCount = 0;
     let insertedCount = 0;
     const sourceAlias = (stmt.source.type === 'TableRef'
@@ -6541,7 +6623,7 @@ export class OracleExecutor extends BaseExecutor {
 
       for (let tIdx = 0; tIdx < targetRows.length; tIdx++) {
         const combinedRow = [...targetRows[tIdx], ...srcRow] as StorageRow;
-        if (this.evaluateCondition(stmt.on, combinedRow, combinedCols)) {
+        if (this.evaluateCondition(stmt.on, combinedRow, combinedCols) && (visible === undefined || this.evaluateCondition(visible, combinedRow, combinedCols))) {
           matched = true;
           if (stmt.whenMatched && (!stmt.whenMatched.where || this.evaluateCondition(stmt.whenMatched.where, combinedRow, combinedCols))) {
             if (current[tIdx] === null) throw oracleFailure(ORACLE_ERRORS.ORA_08006);
@@ -6557,8 +6639,8 @@ export class OracleExecutor extends BaseExecutor {
                   newRow[colIdx] = this.evaluateExpression(assign.value, combinedRow, combinedCols);
                 }
               }
-              const mergedColumns = assignments.map((assign) => assign.column.toUpperCase());
-              this.fireRowTriggers(targetSchema, targetName, targetMeta, 'UPDATE', 'BEFORE', previousRow, newRow, mergedColumns);
+              this.fireRowTriggers(targetSchema, targetName, targetMeta, 'UPDATE', 'BEFORE', previousRow, newRow, updatedColumns);
+              requireVisible(newRow);
               this.constraints.validateDataTypes(targetSchema, targetName, targetMeta, newRow);
               this.constraints.validateConstraints(targetSchema, targetName, targetMeta, newRow, previousRow, this.deferredConstraintPredicate, references);
               this.constraints.validateUniqueIndexes(targetSchema, targetName, targetMeta, newRow, previousRow);
@@ -6567,18 +6649,18 @@ export class OracleExecutor extends BaseExecutor {
                 () => newRow
               );
               current[tIdx] = newRow;
-              this.fireRowTriggers(targetSchema, targetName, targetMeta, 'UPDATE', 'AFTER', previousRow, newRow, mergedColumns);
+              this.fireRowTriggers(targetSchema, targetName, targetMeta, 'UPDATE', 'AFTER', previousRow, newRow, updatedColumns);
             };
             if (errorLog === null) update();
             else if (!errorLog.attempt({ operation: 'U', rejected: () => rejectedMerge(assignments, newRow, previousRow, combinedRow), stored: previousRow }, update)) continue;
             updatedCount++;
             const updatedCombined = [...newRow, ...srcRow] as StorageRow;
             if (stmt.whenMatched.deleteWhere && this.evaluateCondition(stmt.whenMatched.deleteWhere, updatedCombined, combinedCols)) {
-              this.fireRowTriggers(targetSchema, targetName, targetMeta, 'DELETE', 'BEFORE', newRow, null);
+              this.fireRowTriggers(targetSchema, targetName, targetMeta, 'DELETE', 'BEFORE', newRow, null, updatedColumns);
               this.constraints.validateDeleteForeignKeys(targetSchema, targetName, newRow, references);
               const serialized = JSON.stringify(newRow);
               this.storage.deleteRows(targetSchema, targetName, row => JSON.stringify(row) === serialized);
-              this.fireRowTriggers(targetSchema, targetName, targetMeta, 'DELETE', 'AFTER', newRow, null);
+              this.fireRowTriggers(targetSchema, targetName, targetMeta, 'DELETE', 'AFTER', newRow, null, updatedColumns);
               current[tIdx] = null;
             }
           }
@@ -6601,12 +6683,13 @@ export class OracleExecutor extends BaseExecutor {
             }
           }
           this.applyColumnDefaults(targetMeta, newRow, providedColumns);
-          this.fireRowTriggers(targetSchema, targetName, targetMeta, 'INSERT', 'BEFORE', null, newRow);
+          this.fireRowTriggers(targetSchema, targetName, targetMeta, 'INSERT', 'BEFORE', null, newRow, updatedColumns);
+          requireVisible(newRow);
           this.constraints.validateDataTypes(targetSchema, targetName, targetMeta, newRow);
           this.constraints.validateConstraints(targetSchema, targetName, targetMeta, newRow, undefined, this.deferredConstraintPredicate, references);
           this.constraints.validateUniqueIndexes(targetSchema, targetName, targetMeta, newRow);
           this.insertRowChecked(targetSchema, targetName, targetMeta, newRow);
-          this.fireRowTriggers(targetSchema, targetName, targetMeta, 'INSERT', 'AFTER', null, newRow);
+          this.fireRowTriggers(targetSchema, targetName, targetMeta, 'INSERT', 'AFTER', null, newRow, updatedColumns);
         };
         const assigned = insertColumns.slice(0, values.length).map((column, at) => ({ column, value: values[at] }));
         if (errorLog === null) insert();
@@ -7135,6 +7218,8 @@ export class OracleExecutor extends BaseExecutor {
   private insertIntoEachTarget(stmt: InsertStatement): ResultSet {
     const multi = stmt.multi!;
     for (const target of [...multi.clauses.flatMap(clause => clause.targets), ...multi.otherwise]) {
+      const named = this.resolveDmlTarget(target.table.schema, target.table.name);
+      if (this.storage.viewExists(named.schema, named.name)) throw this.positionedFailure(this.offsetOfWord(target.table.name, 0) ?? 0, ORACLE_ERRORS.ORA_01702);
       this.requireAssignmentTargets(target.columnTargets ?? [], target.table);
       this.rejectRepeatedTargets(target.columnTargets);
     }
@@ -7204,6 +7289,20 @@ export class OracleExecutor extends BaseExecutor {
     return identifier.position.offset + written.length;
   }
 
+  private insertSelectedIntoView(stmt: InsertStatement, schema: string, view: string, columns: StorageColMeta[]): ResultSet {
+    const selected = this.executeSelect(stmt.query!);
+    const targets = (stmt.columns ?? columns.map(column => column.name)).map(name => columns.findIndex(column => column.name.toUpperCase() === name.toUpperCase()));
+    if (selected.columns.length > targets.length) throw this.positionedFailure(this.offsetOfWord(stmt.table.name, 0) ?? 0, ORACLE_ERRORS.ORA_00913);
+    if (selected.columns.length < targets.length) throw this.positionedFailure(this.offsetOfWord(stmt.table.name, 0) ?? 0, ORACLE_ERRORS.ORA_00947);
+    const viewMeta = { columns } as unknown as TableMeta;
+    for (const values of selected.rows) {
+      const row: StorageRow = new Array(columns.length).fill(null);
+      targets.forEach((target, index) => { row[target] = values[index] as CellValue; });
+      this.fireRowTriggers(schema, view, viewMeta, 'INSERT', 'INSTEAD OF', null, row);
+    }
+    return rowsCreated(selected.rows.length);
+  }
+
   private executeInsert(stmt: InsertStatement): ResultSet {
     if (stmt.table.inlineQuery !== undefined) return this.throughInlineView(stmt, rewritten => this.executeInsert(rewritten));
     if (stmt.multi) return this.executeMultiInsert(stmt);
@@ -7218,6 +7317,7 @@ export class OracleExecutor extends BaseExecutor {
     this.txn.begin();
     const { schema, name: tableName } = this.resolveDmlTarget(stmt.table.schema, stmt.table.name);
     const viewSource = this.insteadOfView(schema, tableName, 'INSERT');
+    if (viewSource !== null && stmt.query !== undefined) return this.insertSelectedIntoView(stmt, schema, tableName, viewSource.columns);
     if (viewSource !== null && stmt.values) {
       const viewMeta = { columns: viewSource.columns } as unknown as TableMeta;
       for (const valueList of stmt.values) {

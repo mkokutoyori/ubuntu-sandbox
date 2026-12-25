@@ -726,11 +726,6 @@ aupres de « la meme » AC obtiendrait un certificat d'un emetteur different de 
 enrolement, puis decider si l'autorite se sauvegarde avec le premier appareil qui l'a creee (comme l'ADCS) ou
 dans une section de topologie propre ; le choix change le format du fichier.
 
-### [oracle] INSERT ... SELECT dans une vue a declencheur INSTEAD OF
-`INSERT INTO vue SELECT ...` reste refuse, alors que `INSERT ... VALUES`, UPDATE et DELETE passent par le declencheur.
-Autre ecart mesure sur 19.3 : dans la branche INSERT d'un `MERGE` dont la branche UPDATE modifie `N`, `UPDATING('N')` y repond VRAI ;
-une seule mesure, la regle exacte n'est pas connue.
-
 ### [oracle] le calendrier du Scheduler ne couvre que FREQ, INTERVAL et les BY* courants
 **Mesure** : `repeat_interval` evalue FREQ, INTERVAL, BYMONTH, BYMONTHDAY, BYDAY (avec rang : `-1FRI`), BYHOUR,
 BYMINUTE et BYSECOND dans le fuseau du serveur. `BYSETPOS`, `BYWEEKNO`, `BYYEARDAY`, `BYDATE`, `INCLUDE` /

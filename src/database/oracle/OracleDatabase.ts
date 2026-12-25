@@ -1972,7 +1972,7 @@ export class OracleDatabase implements SqlCommandHost {
     });
     preset.set('INSERTING', event === 'INSERT');
     preset.set('UPDATING', event === 'UPDATE');
-    for (const column of columns) preset.set(`TRG_UPDATING_${column.name.toUpperCase()}`, event === 'UPDATE' && (firing.updatedColumns?.includes(column.name.toUpperCase()) ?? true));
+    for (const column of columns) preset.set(`TRG_UPDATING_${column.name.toUpperCase()}`, firing.updatedColumns?.includes(column.name.toUpperCase()) ?? event === 'UPDATE');
     preset.set('DELETING', event === 'DELETE');
 
     const names = new CorrelationNames(trigger.referencing?.newName, trigger.referencing?.oldName);
