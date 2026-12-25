@@ -1287,7 +1287,11 @@ export abstract class Switch extends Equipment {
   inheritAggregateSwitchport(aggregate: string, member: string): void {
     const source = this.switchportConfigs.get(aggregate);
     const cible = this.switchportConfigs.get(member);
-    if (!source || !cible) return;
+    if (!cible) return;
+    if (!source) {
+      this.switchportConfigs.set(aggregate, { ...this.ensureAggregateSwitchportConfig(aggregate), ...cible, trunkAllowedVlans: cible.trunkAllowedVlans.clone() });
+      return;
+    }
     cible.trunkAllowedVlans = source.trunkAllowedVlans.clone();
     cible.trunkNativeVlan = source.trunkNativeVlan;
     cible.hybridPvid = source.hybridPvid;
@@ -2716,10 +2720,9 @@ export abstract class Switch extends Equipment {
       }
     } else if (!existing || existing.type === 'dynamic') {
       // MAC move detection: if MAC exists on a different port
-      if (existing && existing.type === 'dynamic' && existing.port !== portName) {
+      if (existing && existing.type === 'dynamic' && existing.port !== portName && !this.shareAggregate(existing.port, portName)) {
         this.macMoveCount++;
-        Logger.warn(this.id, 'switch:mac-move',
-          `${this.name}: MAC ${srcMAC} moved from ${existing.port} to ${portName} (VLAN ${ingressVlan})`);
+        Logger.warn(this.id, 'switch:mac-move', this.macMoveMessage(srcMAC, ingressVlan, existing.port, portName));
       }
       const isNew = !existing;
       this.macTable.set(macKey, {
@@ -2959,6 +2962,14 @@ export abstract class Switch extends Equipment {
   }
 
   // ─── Flood within VLAN ────────────────────────────────────────────
+
+  protected shareAggregate(_first: string, _second: string): boolean {
+    return false;
+  }
+
+  protected macMoveMessage(mac: string, vlan: number, from: string, to: string): string {
+    return `${this.name}: MAC ${mac} moved from ${from} to ${to} (VLAN ${vlan})`;
+  }
 
   protected aggregationEgressPort(
     portName: string, _frame: EthernetFrame, _ingressPort?: string,

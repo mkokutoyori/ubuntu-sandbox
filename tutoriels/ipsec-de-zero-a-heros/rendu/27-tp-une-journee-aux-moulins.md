@@ -28,10 +28,10 @@ FIN
 EOF
 root@srv-erp:~/audit/2026-12-28# chmod 700 /root/ronde.sh
 root@srv-erp:~/audit/2026-12-28# /root/ronde.sh
-15:42:23 kermaric 10.20.0.10 OK
-15:42:25 silo 10.21.0.1 OK
-15:42:27 ancelin 10.30.0.10 OK
-15:42:29 brezac 10.40.0.10 OK
+15:42:22 kermaric 10.20.0.10 OK
+15:42:24 silo 10.21.0.1 OK
+15:42:26 ancelin 10.30.0.10 OK
+15:42:28 brezac 10.40.0.10 OK
 ```
 
 Quatre lignes, quatre `OK`. Gardez cette sortie : dans une heure, elle prouvera que tout allait bien à 8 h 30, et donc que la cause est **postérieure**. Peu de preuves coûtent aussi peu cher.
@@ -217,7 +217,7 @@ FGT-TREVAL # execute log filter field level error
 FGT-TREVAL # execute log filter view-lines 100
 FGT-TREVAL # execute log display
 [... 47 lignes omises ...]
-44: date=2026-12-28 time=16:43:13 eventtime=1798472593699316700 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="f05c0521c8886118/b588f7a9e58d7756" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" status="negotiate_error" reason="peer SA proposal not match local policy"
+44: date=2026-12-28 time=16:43:13 eventtime=1798472593403781400 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="8b6fa1374313b0f8/8cf177ee1dcc08c7" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" status="negotiate_error" reason="peer SA proposal not match local policy"
 ```
 
 `peer SA proposal not match local policy` : même histoire, racontée par l'autre témoin. (Et son heure avance de soixante minutes sur celle d'Ancelin, souvenez-vous du chapitre 26.) On compare donc les deux recettes, ligne à ligne :
@@ -496,7 +496,7 @@ La clé :
 
 ```console
 root@gw-brezac:~# openssl rand -base64 24
-+XprHoCPpnRyOp/I5mClXAyRGo/KzT6J
+G7qr+VHWsDjdnegkWDZJXcb137O57YIa
 ```
 
 Brézac, les trois pièces en une fois :
@@ -517,7 +517,7 @@ conn ancelin
     dpdaction=restart
     dpddelay=10s
 EOF
-root@gw-brezac:~# echo '203.0.113.18 203.0.113.14 : PSK "+XprHoCPpnRyOp/I5mClXAyRGo/KzT6J"' >> /etc/ipsec.secrets
+root@gw-brezac:~# echo '203.0.113.18 203.0.113.14 : PSK "G7qr+VHWsDjdnegkWDZJXcb137O57YIa"' >> /etc/ipsec.secrets
 root@gw-brezac:~# iptables -I INPUT 3 -s 203.0.113.14 -p udp -m multiport --dports 500,4500 -j ACCEPT
 root@gw-brezac:~# iptables -I INPUT 4 -s 203.0.113.14 -p esp -j ACCEPT
 root@gw-brezac:~# netfilter-persistent save
@@ -541,7 +541,7 @@ Enter system view, return user view with return command.
 [R-ANCELIN]ike peer BREZAC
 [R-ANCELIN-ike-peer-BREZAC]undo version 1
 [R-ANCELIN-ike-peer-BREZAC]ike-proposal 20
-[R-ANCELIN-ike-peer-BREZAC]pre-shared-key cipher +XprHoCPpnRyOp/I5mClXAyRGo/KzT6J
+[R-ANCELIN-ike-peer-BREZAC]pre-shared-key cipher G7qr+VHWsDjdnegkWDZJXcb137O57YIa
 [R-ANCELIN-ike-peer-BREZAC]remote-address 203.0.113.18
 [R-ANCELIN-ike-peer-BREZAC]dpd type periodic
 [R-ANCELIN-ike-peer-BREZAC]dpd idle-time 10
@@ -610,7 +610,7 @@ Routed Connections:
   ancelin{2}:   10.40.0.0/24 === 10.30.0.0/24
 Security Associations (1 up, 0 connecting):
   ancelin[3]: ESTABLISHED 22 seconds ago, 203.0.113.18[203.0.113.18]...203.0.113.14[203.0.113.14]
-  ancelin{3}:  INSTALLED, TUNNEL, reqid 2, ESP SPIs: 2f2e1f87_i a2d49552_o
+  ancelin{3}:  INSTALLED, TUNNEL, reqid 2, ESP SPIs: 48466754_i c49a49d0_o
   ancelin{3}:   10.40.0.0/24 === 10.30.0.0/24
 ```
 
@@ -662,10 +662,10 @@ On ne rédige pas avant d'avoir fait la ronde du soir. La même que ce matin :
 
 ```console
 root@srv-erp:~/audit/2026-12-28# /root/ronde.sh
-15:55:53 kermaric 10.20.0.10 OK
-15:55:55 silo 10.21.0.1 OK
-15:55:57 ancelin 10.30.0.10 OK
-15:55:59 brezac 10.40.0.10 OK
+15:55:52 kermaric 10.20.0.10 OK
+15:55:54 silo 10.21.0.1 OK
+15:55:56 ancelin 10.30.0.10 OK
+15:55:58 brezac 10.40.0.10 OK
 ```
 
 Et depuis Ancelin, qui a eu une rude journée :

@@ -627,10 +627,10 @@ certificate status is not available
   reached self-signed root ca with a path length of 0
 authentication of 'C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2' with RSA signature successful
 IKE_SA treval[1] established between 203.0.113.18[C=FR, O=Les Moulins de Treval, CN=203.0.113.18]...203.0.113.2[C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2]
-scheduling reauthentication in 10201s
-maximum IKE_SA lifetime 10741s
+scheduling reauthentication in 9935s
+maximum IKE_SA lifetime 10475s
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/NO_EXT_SEQ
-CHILD_SA treval{2} established with SPIs 21adf322_i dee8ac28_o and TS 10.40.0.0/24 === 10.10.0.0/24
+CHILD_SA treval{2} established with SPIs e4b6911e_i bd070d10_o and TS 10.40.0.0/24 === 10.10.0.0/24
 connection 'treval' established successfully
 ```
 
@@ -645,7 +645,7 @@ FGT-TREVAL # execute log filter field subtype vpn
 FGT-TREVAL # execute log filter field action negotiate
 FGT-TREVAL # execute log filter view-lines 200
 FGT-TREVAL # execute log display | grep revoked
-102: date=2026-12-28 time=14:56:44 eventtime=1798466204899836000 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.18 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="f4c17da46dcc3bf2/1d529ecb3d00e3a8" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-BREZAC" status="negotiate_error" reason="Certificate revoked"
+102: date=2026-12-28 time=14:56:44 eventtime=1798466204899848200 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.18 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="10158165f5ec688b/b980abd04d353033" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-BREZAC" status="negotiate_error" reason="Certificate revoked"
 ```
 
 `vpntunnel="VPN-BREZAC"`, et tout à la fin de la ligne, `Certificate revoked`. Reste à savoir lequel, et le registre de l'autorité répond :

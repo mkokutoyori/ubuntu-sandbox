@@ -57,6 +57,7 @@ import type { CommandSpec, TreeNode, LiveValuesPort } from '@/cli/CommandTable';
  * un profil IKEv2, ou la commande n'est pas la meme.
  */
 export type SocleLegend = readonly [readonly string[], string, (readonly string[])?];
+import { EXEC_LEGENDS } from './cisco/ciscoExecLegends';
 import { showIpDhcpSpecs, type DhcpViewServer } from '@/cli/commands/show/showIpDhcp';
 import { ipv6DhcpFamily, type Ipv6DhcpHost } from '@/cli/commands/dhcp/ipv6DhcpFamily';
 import { showConfigViewSpecs } from '@/cli/commands/show/showSlice';
@@ -2594,8 +2595,11 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       && !(head.length >= 3 && 'interface'.startsWith(head));
   }
 
+  protected interfacesNamedByRange: readonly string[] = [];
+
   protected spreadOverRange(device: TDevice, input: string): Array<string | Promise<string>> {
     const members = this.selectedInterfaceRange;
+    this.interfacesNamedByRange = members;
     const outputs: Array<string | Promise<string>> = [];
     for (const member of members) {
       const memberMode = this.modeOfInterface(member);
@@ -2606,9 +2610,11 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       if (this.mode !== memberMode) {
         this.selectedInterfaceRange = [];
         this.interfaceRangeMode = false;
+        this.interfacesNamedByRange = [];
         return outputs;
       }
     }
+    this.interfacesNamedByRange = [];
     this.selectedInterface = members[0];
     this.selectedInterfaceRange = members;
     this.mode = this.modeOfInterface(members[0]);
@@ -7184,6 +7190,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
 
   protected socleLegends(): SocleLegend[] {
     return [
+      ...EXEC_LEGENDS.map(([word, legend]) => [[word], legend, ['user', 'privileged']] as SocleLegend),
       [['debug'], 'Enable debugging functions'],
       [['undebug'], 'Disable debugging functions'],
       [['show', 'ip', 'http'], 'HTTP information'],
@@ -8094,10 +8101,10 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       && (parsed.refusePar !== undefined || this.trieIgnoreLaRacine(cmdPart))
       && !this.trieProlonge(cmdPart)
       && !this.trieConnait(cmdPart, parsed.position)) {
-      if (parsed.refusePar === 'niveau') return CISCO_ERRORS.INVALID_INPUT;
       return renderCliDiagnostic('invalid', {
         line: cmdPart,
-        tokenOffset: CiscoShellBase.offsetOfWord(cmdPart, parsed.position),
+        tokenOffset: parsed.refusePar === 'niveau'
+          ? this.withheldWordOffset(cmdPart) : CiscoShellBase.offsetOfWord(cmdPart, parsed.position),
       });
     }
     if (parsed.status === 'ambiguous' && !this.trieResoutExactement(cmdPart)) {
@@ -8192,13 +8199,8 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
     // comme un nom d'hote a joindre. La confondre avec un refus ferait
     // repondre le caret la ou une vraie machine tente une resolution.
     const defaut = this.niveauParDefautDe(cmdPart);
-    if (defaut !== null && this.autorisation().authorize({
-      principal: this.mandataire(),
-      scope: scopeForMode(this.mode),
-      command: cmdPart,
-      defaultLevel: defaut,
-    }) === 'absent') {
-      return CISCO_ERRORS.INVALID_INPUT;
+    if (this.isWithheldFromSession(cmdPart)) {
+      return renderCliDiagnostic('invalid', { line: cmdPart, tokenOffset: this.withheldWordOffset(cmdPart) });
     }
 
     // Une commande DESCENDUE jusqu'a une session en mode utilisateur vit
@@ -8273,6 +8275,22 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
         return nav !== null ? nav : CISCO_ERRORS.INVALID_INPUT;
       }
     }
+  }
+
+  private isWithheldFromSession(command: string): boolean {
+    const defaultLevel = this.niveauParDefautDe(command);
+    return defaultLevel !== null && this.autorisation().authorize({
+      principal: this.mandataire(),
+      scope: scopeForMode(this.mode),
+      command,
+      defaultLevel,
+    }) === 'absent';
+  }
+
+  private withheldWordOffset(line: string): number {
+    const refused = tokenSpans(line)
+      .find((span) => this.isWithheldFromSession(line.slice(0, span.offset + span.text.length)));
+    return refused?.offset ?? 0;
   }
 
   private attachCaretIfBare(output: string, line: string, keywordCount: number): string {

@@ -672,6 +672,38 @@ export function adjacencyChangeIsLogged(
   return config.logAdjacencyChangesDetail || from === 'Full' || to === 'Full';
 }
 
+const ADJACENCY_STATE_NAMES: Readonly<Record<OSPFNeighborState, string>> = {
+  Down: 'DOWN', Attempt: 'ATTEMPT', Init: 'INIT', TwoWay: '2WAY', ExStart: 'EXSTART', Exchange: 'EXCHANGE', Loading: 'LOADING', Full: 'FULL',
+};
+
+const ADJACENCY_EVENT_NAMES: Readonly<Partial<Record<OSPFNeighborEvent, string>>> = {
+  HelloReceived: 'Received Hello',
+  TwoWayReceived: '2-Way Received',
+  AdjOK: 'AdjOK?',
+  NegotiationDone: 'Negotiation Done',
+  ExchangeDone: 'Exchange Done',
+  LoadingDone: 'Loading Done',
+  OneWay: '1-Way',
+  InactivityTimer: 'Neighbor Down: Dead timer expired',
+  KillNbr: 'Neighbor Down: Interface down or detached',
+  LLDown: 'Neighbor Down: Interface down or detached',
+};
+
+export interface AdjacencyChange {
+  readonly processId: number;
+  readonly neighborId: string;
+  readonly iface: string;
+  readonly oldState: OSPFNeighborState;
+  readonly newState: OSPFNeighborState;
+  readonly event: OSPFNeighborEvent;
+}
+
+export function adjacencyChangeText(change: AdjacencyChange): string {
+  const { processId, neighborId, iface, newState } = change;
+  const [oldState, event] = newState === 'Full' ? (['Loading', 'LoadingDone'] as const) : ([change.oldState, change.event] as const);
+  return `Process ${processId}, Nbr ${neighborId} on ${iface} from ${ADJACENCY_STATE_NAMES[oldState]} to ${ADJACENCY_STATE_NAMES[newState]}, ${ADJACENCY_EVENT_NAMES[event] ?? event}`;
+}
+
 export function createDefaultOSPFConfig(processId: number = 1): OSPFConfig {
   return {
     routerId: OSPF_ROUTER_ID_ABSENT,

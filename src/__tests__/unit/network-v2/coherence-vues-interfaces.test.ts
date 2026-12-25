@@ -165,7 +165,7 @@ describe('Cisco routeur — l\'état de l\'interface est le même dans les cinq 
     const detail = await vue(r as unknown as Cli, 'show interfaces GigabitEthernet0/0');
     const ip = await vue(r as unknown as Cli, 'show ip interface GigabitEthernet0/0');
     const bref = ligneDe(await vue(r as unknown as Cli, 'show ip interface brief'), 'GigabitEthernet0/0');
-    const desc = ligneDe(await vue(r as unknown as Cli, 'show interfaces description'), 'GigabitEthernet0/0');
+    const desc = ligneDe(await vue(r as unknown as Cli, 'show interfaces description'), 'Gi0/0');
 
     expect(detail).toContain('GigabitEthernet0/0 is up, line protocol is up');
     expect(ip).toContain('GigabitEthernet0/0 is up, line protocol is up');
@@ -181,7 +181,7 @@ describe('Cisco routeur — l\'état de l\'interface est le même dans les cinq 
     const detail = await vue(r as unknown as Cli, 'show interfaces GigabitEthernet0/0');
     const ip = await vue(r as unknown as Cli, 'show ip interface GigabitEthernet0/0');
     const bref = ligneDe(await vue(r as unknown as Cli, 'show ip interface brief'), 'GigabitEthernet0/0');
-    const desc = ligneDe(await vue(r as unknown as Cli, 'show interfaces description'), 'GigabitEthernet0/0');
+    const desc = ligneDe(await vue(r as unknown as Cli, 'show interfaces description'), 'Gi0/0');
     const conf = await vue(r as unknown as Cli, 'show running-config interface GigabitEthernet0/0');
 
     expect(detail).toContain('administratively down');
@@ -195,7 +195,7 @@ describe('Cisco routeur — l\'état de l\'interface est le même dans les cinq 
     const r = await routeurCisco();
     const detail = await vue(r as unknown as Cli, 'show interfaces GigabitEthernet0/0');
     const bref = ligneDe(await vue(r as unknown as Cli, 'show ip interface brief'), 'GigabitEthernet0/0');
-    const desc = ligneDe(await vue(r as unknown as Cli, 'show interfaces description'), 'GigabitEthernet0/0');
+    const desc = ligneDe(await vue(r as unknown as Cli, 'show interfaces description'), 'Gi0/0');
 
     expect(detail).toContain('GigabitEthernet0/0 is down, line protocol is down');
     expect(bref).not.toContain('administratively down');
@@ -205,7 +205,7 @@ describe('Cisco routeur — l\'état de l\'interface est le même dans les cinq 
   it('`show interfaces description` ne contredit pas `show ip interface brief`', async () => {
     const r = await routeurCisco();
     const bref = ligneDe(await vue(r as unknown as Cli, 'show ip interface brief'), 'GigabitEthernet0/0');
-    const desc = ligneDe(await vue(r as unknown as Cli, 'show interfaces description'), 'GigabitEthernet0/0');
+    const desc = ligneDe(await vue(r as unknown as Cli, 'show interfaces description'), 'Gi0/0');
     const etatBref = bref.includes('administratively down') ? 'admin' : bref.match(/\bup\b/) ? 'up' : 'down';
     const etatDesc = desc.includes('admin down') ? 'admin' : /\s+up\s+/.test(desc) ? 'up' : 'down';
     expect(etatDesc).toBe(etatBref);
@@ -251,7 +251,7 @@ describe('Cisco routeur — la description est la même partout où elle appara�
     const r = await routeurCisco();
     expect(await vue(r as unknown as Cli, 'show interfaces GigabitEthernet0/0'))
       .toContain('Description: LIEN-WAN');
-    expect(ligneDe(await vue(r as unknown as Cli, 'show interfaces description'), 'GigabitEthernet0/0'))
+    expect(ligneDe(await vue(r as unknown as Cli, 'show interfaces description'), 'Gi0/0'))
       .toContain('LIEN-WAN');
     expect(await vue(r as unknown as Cli, 'show running-config interface GigabitEthernet0/0'))
       .toContain('description LIEN-WAN');
@@ -264,7 +264,7 @@ describe('Cisco routeur — la description est la même partout où elle appara�
     ]);
     expect(await vue(r as unknown as Cli, 'show interfaces GigabitEthernet0/0'))
       .not.toContain('LIEN-WAN');
-    expect(ligneDe(await vue(r as unknown as Cli, 'show interfaces description'), 'GigabitEthernet0/0'))
+    expect(ligneDe(await vue(r as unknown as Cli, 'show interfaces description'), 'Gi0/0'))
       .not.toContain('LIEN-WAN');
     expect(await vue(r as unknown as Cli, 'show running-config interface GigabitEthernet0/0'))
       .not.toContain('LIEN-WAN');
@@ -1297,7 +1297,7 @@ describe('Une modification se voit dans toutes les vues à la fois', () => {
     ]);
     expect(await vue(r as unknown as Cli, 'show interfaces GigabitEthernet0/0'))
       .toContain('Description: NOUVELLE');
-    expect(ligneDe(await vue(r as unknown as Cli, 'show interfaces description'), 'GigabitEthernet0/0'))
+    expect(ligneDe(await vue(r as unknown as Cli, 'show interfaces description'), 'Gi0/0'))
       .toContain('NOUVELLE');
     expect(await vue(r as unknown as Cli, 'show running-config interface GigabitEthernet0/0'))
       .toContain('description NOUVELLE');

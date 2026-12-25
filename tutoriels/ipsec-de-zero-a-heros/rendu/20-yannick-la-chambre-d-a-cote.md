@@ -22,7 +22,7 @@ D'abord, la confiance. Le certificat de l'autorité, et son empreinte, que Yanni
 ```console
 root@nomade-lnx:~# curl -s ftp://yannick:Froment1902@203.0.113.22/moulins-ca.crt -o /etc/ipsec.d/cacerts/moulins-ca.crt
 root@nomade-lnx:~# openssl x509 -in /etc/ipsec.d/cacerts/moulins-ca.crt -noout -fingerprint -sha1
-sha1 Fingerprint=94:10:87:78:BA:07:81:D6:99:08:E5:F3:96:9F:4B:CE:2F:2C:F9:91
+sha1 Fingerprint=57:D6:7C:9D:59:61:60:F6:61:70:14:5D:20:FA:ED:6F:26:30:80:DA
 ```
 
 Le dossier est celui du chapitre 18 : `/etc/ipsec.d/cacerts`. strongSwan y cherche les autorités auxquelles il a le droit de croire.
@@ -89,12 +89,12 @@ EAP method EAP_MSCHAPV2 succeeded, MSK established
 authentication of '192.168.1.21' (myself) with EAP
 authentication of 'C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2' with EAP successful
 IKE_SA moulins[1] established between 192.168.1.21[192.168.1.21]...203.0.113.2[C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2]
-scheduling reauthentication in 10134s
-maximum IKE_SA lifetime 10674s
+scheduling reauthentication in 9851s
+maximum IKE_SA lifetime 10391s
 installing DNS server 10.10.0.20 to /etc/resolv.conf
 installing new virtual IP 10.99.0.11
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/NO_EXT_SEQ
-CHILD_SA moulins{1} established with SPIs 8d514d38_i a5755725_o and TS 10.99.0.11/32 === 10.10.0.0/24
+CHILD_SA moulins{1} established with SPIs e0271268_i 2892953a_o and TS 10.99.0.11/32 === 10.10.0.0/24
 connection 'moulins' established successfully
 ```
 

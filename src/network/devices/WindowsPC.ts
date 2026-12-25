@@ -5917,7 +5917,12 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         // the interface to DHCP, so a stale static network route doesn't
         // linger until the lease reconfigures it.
         this.unconfigureInterface(ifName);
+        this.clearDefaultGateway();
         this.dhcpInterfaces.add(ifName);
+        const port = this.getPort(ifName);
+        if (!port?.isOperationallyUp()) return;
+        this.autoDiscoverDHCPServers();
+        this.dhcpClient.requestLease(ifName, { verbose: false });
       },
 
       // DHCP tracing

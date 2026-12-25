@@ -28,7 +28,7 @@ On en profite pour changer sa clé. `Meule-Bise-1187` est jolie, elle se dicte a
 
 ```console
 root@gw-brezac:~# openssl rand -base64 24
-GhrDy7jrG0CCXL0SZSkwVntti5RV8v2/
+hiJzk8ClUB/C5Hk5pqlBgtPdMq2tfpna
 ```
 
 Vingt-quatre octets de hasard, écrits en trente-deux caractères. Elle n'est dans aucun dictionnaire, et elle ne ressemble à rien. Votre tirage sera évidemment différent du mien.
@@ -53,7 +53,7 @@ R-KERMARIC(config-ikev2-policy)#exit
 R-KERMARIC(config)#crypto ikev2 keyring CLES
 R-KERMARIC(config-ikev2-keyring)#peer ANCELIN
 R-KERMARIC(config-ikev2-keyring-peer)#address 203.0.113.14
-R-KERMARIC(config-ikev2-keyring-peer)#pre-shared-key GhrDy7jrG0CCXL0SZSkwVntti5RV8v2/
+R-KERMARIC(config-ikev2-keyring-peer)#pre-shared-key hiJzk8ClUB/C5Hk5pqlBgtPdMq2tfpna
 R-KERMARIC(config-ikev2-keyring-peer)#exit
 R-KERMARIC(config-ikev2-keyring)#exit
 R-KERMARIC(config)#crypto ikev2 profile PROFIL-ANCELIN
@@ -68,7 +68,7 @@ R-KERMARIC(config)#crypto map MOULINS 10 ipsec-isakmp
 R-KERMARIC(config-crypto-map)#set ikev2-profile PROFIL-ANCELIN
 R-KERMARIC(config-crypto-map)#set pfs group19
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 15:21:40.978: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 15:21:40.878: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Trois lignes méritent un arrêt. `group 19` et `set pfs group19` : tant qu'à changer, on prend une courbe elliptique partout. `lifetime 28800` : huit heures, au lieu des vingt-quatre par défaut. Et `dpd 10 3 periodic`, cette fois **dans** le profil : la détection du correspondant mort, promise au chapitre 10.
@@ -84,7 +84,7 @@ Enter system view, return user view with return command.
 [R-ANCELIN-ike-peer-KERMARIC]version 2
 [R-ANCELIN-ike-peer-KERMARIC]undo version 1
 [R-ANCELIN-ike-peer-KERMARIC]ike-proposal 20
-[R-ANCELIN-ike-peer-KERMARIC]pre-shared-key cipher GhrDy7jrG0CCXL0SZSkwVntti5RV8v2/
+[R-ANCELIN-ike-peer-KERMARIC]pre-shared-key cipher hiJzk8ClUB/C5Hk5pqlBgtPdMq2tfpna
 [R-ANCELIN-ike-peer-KERMARIC]quit
 [R-ANCELIN]ipsec policy MOULINS 10 isakmp
 [R-ANCELIN-ipsec-policy-MOULINS-10]pfs dh-group19
@@ -104,7 +104,7 @@ L'ordre compte : `version 2` d'abord, `undo version 1` ensuite. Un correspondant
 
 ```ios
 R-KERMARIC#clear crypto session
-*Dec 28 15:22:20.978: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.2:500       Id: 203.0.113.2
+*Dec 28 15:22:20.878: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.2:500       Id: 203.0.113.2
 ```
 
 ```powershell
@@ -167,7 +167,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#no crypto isakmp key Meule-Bise-1187 address 203.0.113.14
 R-KERMARIC(config)#no crypto isakmp policy 10
 R-KERMARIC(config)#end
-*Dec 28 15:23:43.078: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 15:23:42.878: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Plus de clé, plus de politique. Vérifions que le placard est vide :
@@ -203,7 +203,7 @@ R-KERMARIC#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#no crypto isakmp default policy
 R-KERMARIC(config)#end
-*Dec 28 15:24:23.078: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 15:24:22.878: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#show crypto isakmp policy
 Global IKE policy
 R-KERMARIC#write memory
@@ -272,9 +272,9 @@ R-KERMARIC(config-if)#ip access-group PORTE-INTERNET in
 R-KERMARIC(config-if)#exit
 R-KERMARIC(config)#no ip access-list extended FILTRE-INTERNET
 R-KERMARIC(config)#end
-*Dec 28 15:25:03.078: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 15:25:02.878: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 15:25:03.078: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.14:500       Id: 203.0.113.14
+*Dec 28 15:25:02.878: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.14:500       Id: 203.0.113.14
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -340,7 +340,7 @@ R-KERMARIC#show ip access-lists PORTE-INTERNET
 Extended IP access list PORTE-INTERNET
     remark Les passerelles des moulins, et elles seules
     10 permit udp host 203.0.113.2 host 203.0.113.10 eq 500 (2 matches)
-    20 permit udp host 203.0.113.14 host 203.0.113.10 eq 500 (8 matches)
+    20 permit udp host 203.0.113.14 host 203.0.113.10 eq 500 (9 matches)
     30 permit udp host 203.0.113.2 host 203.0.113.10 eq 4500
     40 permit udp host 203.0.113.14 host 203.0.113.10 eq 4500
     50 permit esp host 203.0.113.2 host 203.0.113.10 (1 match)
@@ -464,7 +464,7 @@ R-KERMARIC(config-line)#transport input ssh
 R-KERMARIC(config-line)#access-class GESTION in
 R-KERMARIC(config-line)#exec-timeout 5 0
 R-KERMARIC(config-line)#end
-*Dec 28 15:27:49.379: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 15:27:49.179: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -598,7 +598,7 @@ Une clé vieillit. Des gens l'ont vue, certains sont partis. Il faut donc la **r
 
 ```console
 root@gw-brezac:~# openssl rand -base64 24
-PMbiJMCsE85fbbGF9pbe0kZD8fGZOjOs
+NzL2XCazk4gDNF5Df1HJqZKzCZjeF4MA
 ```
 
 D'abord à Ancelin, et à Ancelin seulement :
@@ -607,7 +607,7 @@ D'abord à Ancelin, et à Ancelin seulement :
 <R-ANCELIN>system-view
 Enter system view, return user view with return command.
 [R-ANCELIN]ike peer TREVAL
-[R-ANCELIN-ike-peer-TREVAL]pre-shared-key cipher PMbiJMCsE85fbbGF9pbe0kZD8fGZOjOs
+[R-ANCELIN-ike-peer-TREVAL]pre-shared-key cipher NzL2XCazk4gDNF5Df1HJqZKzCZjeF4MA
 [R-ANCELIN-ike-peer-TREVAL]quit
 [R-ANCELIN]quit
 <R-ANCELIN>save
@@ -635,7 +635,7 @@ Pas du tout. La clé pré-partagée ne chiffre **rien**. Elle ne sert qu'à se r
 ```fortios
 FGT-TREVAL # config vpn ipsec phase1-interface
 FGT-TREVAL (phase1-interface) # edit "VPN-ANCELIN"
-FGT-TREVAL (VPN-ANCELIN) # set psksecret "PMbiJMCsE85fbbGF9pbe0kZD8fGZOjOs"
+FGT-TREVAL (VPN-ANCELIN) # set psksecret "NzL2XCazk4gDNF5Df1HJqZKzCZjeF4MA"
 FGT-TREVAL (VPN-ANCELIN) # next
 FGT-TREVAL (phase1-interface) # end
 FGT-TREVAL # diagnose vpn ike gateway clear name VPN-ANCELIN

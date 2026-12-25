@@ -214,7 +214,7 @@ Interface: GigabitEthernet0/0/0
     Flow destination  : 10.10.0.0/255.255.255.0 0/0
 
     [Outbound ESP SAs]
-      SPI: 3143617124 (0xbb5fca64)
+      SPI: 401748137 (0x17f230a9)
       Proposal: ESP-ENCRYPT-AES-256 SHA2-256-128
       SA remaining key duration (kilobytes/sec): 1843199/3560
       Outpacket count       : 6
@@ -225,7 +225,7 @@ Interface: GigabitEthernet0/0/0
       UDP encapsulation used for NAT traversal: N
 
     [Inbound ESP SAs]
-      SPI: 3356179559 (0xc80b3c67)
+      SPI: 2131457328 (0x7f0b7530)
       Proposal: ESP-ENCRYPT-AES-256 SHA2-256-128
       SA remaining key duration (kilobytes/sec): 1843199/3560
       Inpacket count        : 5
@@ -363,7 +363,7 @@ R-KERMARIC#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto isakmp policy 99
 R-KERMARIC(config-isakmp)#end
-*Dec 28 10:38:36.024: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 10:38:35.974: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#show crypto isakmp policy
 Global IKE policy
 Protection suite of priority 10
@@ -382,7 +382,7 @@ R-KERMARIC#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#no crypto isakmp policy 99
 R-KERMARIC(config)#end
-*Dec 28 10:38:36.024: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 10:38:35.974: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 La même époque : DES, groupe 1. Avec une surprise en plus, `Rivest-Shamir-Adleman Signature` : sans la ligne `authentication pre-share`, ce routeur attend un **certificat**. Votre clé pré-partagée a beau être juste, elle ne servira à rien.
@@ -475,7 +475,7 @@ FGT-TREVAL # execute log display
 1 logs returned.
 100.0% of logs has been searched.
 
-1: date=2026-12-28 time=12:38:56 eventtime=1798457936731879200 logid="0101037138" type="event" subtype="vpn" level="notice" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec connection status changed" msg="IPsec connection status change" action="tunnel-down" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="f410c64873c1806f/3fce19c7f212cb28" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" tunnelip=N/A tunneltype="ipsec" duration=3600 sentbyte=579 rcvdbyte=393 nextstat=0
+1: date=2026-12-28 time=12:38:56 eventtime=1798457936731879000 logid="0101037138" type="event" subtype="vpn" level="notice" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec connection status changed" msg="IPsec connection status change" action="tunnel-down" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="31d3b35dfe3bfa4e/c04da9ecf1f373ad" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" tunnelip=N/A tunneltype="ipsec" duration=3600 sentbyte=579 rcvdbyte=393 nextstat=0
 FGT-TREVAL # execute log filter reset
 ```
 
@@ -491,7 +491,7 @@ FGT-TREVAL # execute log display
 1 logs returned.
 100.0% of logs has been searched.
 
-1: date=2026-12-28 time=12:39:39 eventtime=1798457979032002300 logid="0101037125" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 2 error" msg="IPsec phase 2 error" action="negotiate" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="f410c64873c1806f/3fce19c7f212cb28" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" status="negotiate_error" reason="peer SA proposal not match local policy"
+1: date=2026-12-28 time=12:39:38 eventtime=1798457978982002200 logid="0101037125" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 2 error" msg="IPsec phase 2 error" action="negotiate" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="31d3b35dfe3bfa4e/c04da9ecf1f373ad" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" status="negotiate_error" reason="peer SA proposal not match local policy"
 FGT-TREVAL # execute log filter reset
 ```
 

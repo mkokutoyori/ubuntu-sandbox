@@ -163,7 +163,7 @@ export class StpVlanInstance {
     this.rootPort = bridgeEquals(bestRoot, own) ? null : bestPort;
 
     for (const { key: name, port } of this.agent.stpLogicalPorts()) {
-      if (!port.getIsUp() || !port.isConnected()) continue;
+      if (!port.isOperationallyUp()) continue;
       if (!this.agent.portCarriesVlan(name, this.vlanId)) continue;
       if (this.agent.isRootInconsistent(name)) { this.applyRole(name, 'alternate'); continue; }
       if (this.agent.isLoopInconsistent(name)) { this.applyRole(name, 'alternate'); continue; }

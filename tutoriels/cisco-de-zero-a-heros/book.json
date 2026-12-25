@@ -1,0 +1,30 @@
+{
+  "title": "Cisco, de zéro à héros",
+  "subtitle": "Administrer et sécuriser un réseau, pas à pas, avec le Musée des Automates d'Orvalle",
+  "byline": "Un tutoriel Ubuntu Sandbox",
+  "footer": "Cisco, de zéro à héros",
+  "coverNote": "Tous les exercices se font dans le simulateur, à partir des labs du dossier labs/",
+  "emblem": "emblem.svg",
+  "output": "cisco-de-zero-a-heros.pdf",
+  "numberedChapters": true,
+  "chapters": [
+    "rendu/00-avant-propos.md",
+    "rendu/01-tout-le-monde-dans-la-meme-piece.md",
+    "rendu/02-le-laboratoire.md",
+    "rendu/03-parler-a-un-equipement.md",
+    "rendu/04-premiere-configuration.md",
+    "rendu/05-le-commutateur.md",
+    "rendu/06-le-routeur.md",
+    "rendu/07-tp-le-grand-menage.md",
+    "rendu/08-les-vlan.md",
+    "rendu/09-les-trunks.md",
+    "rendu/10-spanning-tree.md",
+    "rendu/11-etherchannel.md",
+    "rendu/12-router-entre-les-vlan.md",
+    "rendu/13-dhcp.md",
+    "rendu/14-routes-et-ospf.md",
+    "rendu/15-nat.md",
+    "rendu/16-hsrp.md",
+    "rendu/17-tp-basile-a-fait-du-rangement.md"
+  ]
+}

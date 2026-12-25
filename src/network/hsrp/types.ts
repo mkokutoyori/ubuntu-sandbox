@@ -45,6 +45,7 @@ export interface HsrpGroupRuntime extends FhrpGroupBase {
   lastHeardActiveMs: number;
   lastHeardStandbyMs: number;
   lastTransitionMs: number;
+  stateChanges: number;
   tracks: HsrpTrackEntry[];
   vipLearn: boolean;
   /**
@@ -72,7 +73,7 @@ export function defaultGroupRuntime(iface: string, group: number, version: 1 | 2
     helloSec: 3, holdSec: 10, version, authText: 'cisco',
     activeRouterIp: null, activeRouterPriority: 0,
     standbyRouterIp: null, standbyRouterPriority: 0,
-    lastHeardActiveMs: 0, lastHeardStandbyMs: 0, lastTransitionMs: simulationNowMs(),
+    lastHeardActiveMs: 0, lastHeardStandbyMs: 0, lastTransitionMs: simulationNowMs(), stateChanges: 0,
     tracks: [],
     vipLearn: false,
     probed: false,

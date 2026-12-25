@@ -191,12 +191,13 @@ describe('les commandes migrées sont alignées', () => {
     expect(findAlignmentViolations(out)).toEqual([]);
   });
 
-  it('show mac address-table : filet = largeur des adresses, Vlan à droite', async () => {
+  it('show mac address-table : colonnes de la capture Catalyst, Vlan à droite', async () => {
     const sw = new CiscoSwitch('switch-cisco', 'SW1');
     sw.powerOn();
     await sw.executeCommand('enable');
     expect(sw.addStaticMAC('02:00:00:00:00:01', 1, 'FastEthernet0/1')).toBe(true);
     const out = await sw.executeCommand('show mac address-table');
-    expect(findAlignmentViolations(out)).toEqual([]);
+    expect(out).toContain('Vlan    Mac Address       Type        Ports\n----    -----------       --------    -----');
+    expect(out).toMatch(/^ {3}1 {4}0200\.0000\.0001 {4}STATIC {6}Fa0\/1$/m);
   });
 });

@@ -50,7 +50,7 @@ R-KERMARIC(config)#interface Loopback10
 R-KERMARIC(config-if)#description Automate du silo
 R-KERMARIC(config-if)#ip address 10.21.0.1 255.255.255.0
 R-KERMARIC(config-if)#end
-*Dec 28 12:44:21.040: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 12:44:20.990: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Ancelin veut le superviser. Le tunnel existe, il marche, essayons :
@@ -71,7 +71,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended KERMARIC-ANCELIN
 R-KERMARIC(config-ext-nacl)#permit ip 10.21.0.0 0.0.0.255 10.30.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 12:45:02.540: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 12:45:02.490: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -150,12 +150,12 @@ Avec Ancelin, **une** seule phase 1, et **deux** flux (`IPSEC FLOW`). À chaque 
 IPSec SA information:
   Src address      Dst address      SPI         VPN  Protocol  Algorithm
   ----------------------------------------------------------------------------------
-  203.0.113.2      203.0.113.14     3139460534       ESP       E:AES-256 A:SHA2_256_128
-  203.0.113.14     203.0.113.2      1449616708       ESP       E:AES-256 A:SHA2_256_128
-  203.0.113.10     203.0.113.14     2008987542       ESP       E:AES-256 A:SHA2_256_128
-  203.0.113.14     203.0.113.10     562679448        ESP       E:AES-256 A:SHA2_256_128
-  203.0.113.10     203.0.113.14     1931028082       ESP       E:AES-256 A:SHA2_256_128
-  203.0.113.14     203.0.113.10     3331059801       ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.2      203.0.113.14     3197120799       ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.14     203.0.113.2      1633439026       ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.10     203.0.113.14     1935387158       ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.14     203.0.113.10     2028994644       ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.10     203.0.113.14     2499248828       ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.14     203.0.113.10     607609569        ESP       E:AES-256 A:SHA2_256_128
 
   Number of IPSec SA: 6
   ----------------------------------------------------------------------------------
@@ -227,7 +227,7 @@ root@gw-brezac:~# ipsec restart
 Stopping strongSwan IPsec...
 Starting strongSwan 5.9.5 IPsec [starter]...
 root@gw-brezac:~# ipsec up treval | tail -n 2
-CHILD_SA treval{2} established with SPIs 522257c3_i 44c17c42_o and TS 10.40.0.0/24 === 10.10.0.0/24
+CHILD_SA treval{2} established with SPIs 7b30b03d_i 0438fd41_o and TS 10.40.0.0/24 === 10.10.0.0/24
 connection 'treval' established successfully
 ```
 
@@ -292,11 +292,11 @@ Routed Connections:
    treval{1}:   10.40.0.0/24 10.41.0.0/24 === 10.10.0.0/24
 Security Associations (1 up, 0 connecting):
    treval[1]: ESTABLISHED 102 seconds ago, 203.0.113.18[203.0.113.18]...203.0.113.2[203.0.113.2]
-   treval{2}:  INSTALLED, TUNNEL, reqid 2, ESP SPIs: 522257c3_i 44c17c42_o
+   treval{2}:  INSTALLED, TUNNEL, reqid 2, ESP SPIs: 7b30b03d_i 0438fd41_o
    treval{2}:   10.40.0.0/24 === 10.10.0.0/24
-   treval{3}:  INSTALLED, TUNNEL, reqid 2, ESP SPIs: 1c162043_i c2e7f159_o
+   treval{3}:  INSTALLED, TUNNEL, reqid 2, ESP SPIs: e7751aaa_i 310f96d4_o
    treval{3}:   10.40.0.0/24 === 10.10.0.0/24
-   treval{4}:  INSTALLED, TUNNEL, reqid 3, ESP SPIs: e70ac4ca_i fa6c58bd_o
+   treval{4}:  INSTALLED, TUNNEL, reqid 3, ESP SPIs: f9f2c7db_i 1c0a9e57_o
    treval{4}:   10.41.0.0/24 === 10.10.0.0/24
 ```
 
@@ -323,7 +323,7 @@ root@gw-brezac:~# ipsec restart
 Stopping strongSwan IPsec...
 Starting strongSwan 5.9.5 IPsec [starter]...
 root@gw-brezac:~# ipsec up treval | tail -n 2
-CHILD_SA treval{2} established with SPIs 8df8e13e_i d1d5d91f_o and TS 10.40.0.0/15 === 10.10.0.0/24
+CHILD_SA treval{2} established with SPIs c57730aa_i 8a53d2a9_o and TS 10.40.0.0/15 === 10.10.0.0/24
 connection 'treval' established successfully
 root@gw-brezac:~# ping -c 2 -I 10.41.0.1 10.10.0.10
 PING 10.10.0.10 (10.10.0.10) from 10.41.0.1 : 56(84) bytes of data.
@@ -442,7 +442,7 @@ R-KERMARIC(config-if)#exit
 R-KERMARIC(config)#interface GigabitEthernet0/1
 R-KERMARIC(config-if)#ip nat inside
 R-KERMARIC(config-if)#end
-*Dec 28 12:52:50.542: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 12:52:50.492: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```powershell
@@ -492,7 +492,7 @@ R-KERMARIC(config)#no ip nat inside source list 100 interface GigabitEthernet0/0
 R-KERMARIC(config)#no access-list 100
 R-KERMARIC(config)#ip nat inside source list SORTIE-INTERNET interface GigabitEthernet0/0 overload
 R-KERMARIC(config)#end
-*Dec 28 12:53:51.542: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 12:53:51.492: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear ip nat translation *
 R-KERMARIC#write memory
 Building configuration...

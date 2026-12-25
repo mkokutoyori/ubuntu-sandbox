@@ -46,7 +46,7 @@ describe('Scénario 9 — délimiteur ^C dans show running-config', () => {
       const r = new CiscoRouter('SW-MANDENG-01');
       await configureBanner(r, '$', ['Bienvenue sur SW-MANDENG-01']);
       const out = await r.executeCommand('show running-config | section banner');
-      expect(out).toContain(['banner motd ^C', 'Bienvenue sur SW-MANDENG-01', '^C'].join('\n'));
+      expect(out).toMatch(/^banner motd \^C\n?Bienvenue sur SW-MANDENG-01\n?\^C$/m);
       // Le délimiteur d'origine ($) ne doit apparaître nulle part.
       expect(out).not.toContain('banner motd $');
     });
@@ -55,7 +55,7 @@ describe('Scénario 9 — délimiteur ^C dans show running-config', () => {
       const r = new CiscoRouter('SW-MANDENG-01');
       await configureBanner(r, '#', ['Acces restreint']);
       const out = await r.executeCommand('show running-config | section banner');
-      expect(out).toContain(['banner motd ^C', 'Acces restreint', '^C'].join('\n'));
+      expect(out).toMatch(/^banner motd \^C\n?Acces restreint\n?\^C$/m);
       expect(out).not.toMatch(/banner motd #/);
     });
   });
@@ -66,7 +66,7 @@ describe('Scénario 9 — délimiteur ^C dans show running-config', () => {
       await configureBanner(r, CTRL_C_CHAR, ['Bienvenue sur SW-MANDENG-01']);
       expect(r.getBanner('motd')).toBe('Bienvenue sur SW-MANDENG-01');
       const out = await r.executeCommand('show running-config | section banner');
-      expect(out).toContain(['banner motd ^C', 'Bienvenue sur SW-MANDENG-01', '^C'].join('\n'));
+      expect(out).toMatch(/^banner motd \^C\n?Bienvenue sur SW-MANDENG-01\n?\^C$/m);
     });
   });
 

@@ -11,7 +11,7 @@ const ROAMER = '10.99.0.10';
 const CONNECTED = /^connection 'moulins' established successfully$/m;
 
 const CROSSING_A_NAT: readonly TutorialStep[] = [
-  ios('ch16-boite', 'BOX-HOTEL', 'enable\nshow ip nat translations', [/No NAT translations|Inside global/]),
+  ios('ch16-boite', 'BOX-HOTEL', 'enable\nshow ip nat translations', [/^$/]),
   linux('ch16-traduit', 'NOMADE-LNX', `ping -c 1 ${treval.public}`, [NO_LOSS]),
   ios('ch16-traduit-table', 'BOX-HOTEL', 'show ip nat translations', [/icmp +203\.0\.113\.6:\d+ +192\.168\.1\.21:\d+/]),
 
@@ -40,7 +40,7 @@ const CROSSING_A_NAT: readonly TutorialStep[] = [
   linux('ch16-silence-client', 'NOMADE-LNX', "grep 'keep_alive =' /etc/strongswan.d/charon.conf\nsed -i 's/# keep_alive = 20s/keep_alive = 0/' /etc/strongswan.d/charon.conf\nipsec restart\nipsec up moulins", [/# keep_alive = 20s/, CONNECTED]),
   linux('ch16-silence-avant', 'SRV-ERP', `ping -c 2 ${ROAMER}`, [NO_LOSS]),
   linux('ch16-silence-apres', 'SRV-ERP', `ping -c 2 ${ROAMER}`, [ALL_LOST], { advanceMs: 90_000 }),
-  ios('ch16-silence-table', 'BOX-HOTEL', 'show ip nat translations', [/No NAT translations/]),
+  ios('ch16-silence-table', 'BOX-HOTEL', 'show ip nat translations', [/^$/]),
   linux('ch16-vivant-client', 'NOMADE-LNX', "sed -i 's/keep_alive = 0/keep_alive = 20s/' /etc/strongswan.d/charon.conf\nipsec restart\nipsec up moulins", [CONNECTED]),
   listen('ch16-vivant-ecoute', 'vivant.pcap', `host ${hotel.public}`),
   linux('ch16-vivant-apres', 'SRV-ERP', `ping -c 2 ${ROAMER}`, [NO_LOSS], { advanceMs: 90_000 }),
