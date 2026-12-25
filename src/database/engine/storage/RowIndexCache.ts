@@ -146,13 +146,13 @@ export class RowIndexCache {
     }
   }
 
-  probe(
+  probePositions(
     tableKey: string,
     epoch: number,
     rows: StorageRow[],
     columnOrdinals: number[],
     values: CellValue[],
-  ): StorageRow[] | null {
+  ): readonly number[] | null {
     if (columnOrdinals.length === 0 || columnOrdinals.some(o => o < 0)) {
       this.stats.fallbacks++;
       return null;
@@ -176,9 +176,7 @@ export class RowIndexCache {
       parts.push(part);
     }
     this.stats.probes++;
-    const bucket = entry.buckets.get(parts.join(PART_SEPARATOR));
-    if (!bucket) return [];
-    return bucket.map(i => rows[i]);
+    return entry.buckets.get(parts.join(PART_SEPARATOR)) ?? [];
   }
 
   private entryFor(

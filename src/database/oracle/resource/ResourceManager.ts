@@ -409,7 +409,8 @@ export class ResourceManager {
   }
 
   resolveSwitchTarget(group: string, executionSeconds: number): string | null {
-    const directive = this.current.directives.find(candidate => candidate.plan === this.topPlan && candidate.groupOrSubplan === group.toUpperCase());
+    const [plan, consumer] = [this.topPlan, group.toUpperCase()];
+    const directive = this.current.directives.find(candidate => candidate.plan === plan && candidate.groupOrSubplan === consumer);
     if (!directive || directive.switchTime === null || directive.switchGroup === null) return null;
     return executionSeconds >= directive.switchTime ? directive.switchGroup : null;
   }

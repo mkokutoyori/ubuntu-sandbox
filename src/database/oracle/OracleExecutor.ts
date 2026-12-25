@@ -84,7 +84,7 @@ import { indexOwnerOf, indexedTableSchemaOf, SequenceExhausted } from '../engine
 import { createSequenceMeta, alterSequenceMeta, discardSequenceCache, restartSequence } from './sequences/SequenceRules';
 import { lobViolationOf } from './executor/LobRestrictions';
 import { numericCallsIn, numericOperandViolation } from './executor/NumericOperands';
-import { type CellValue, type StorageRow, type ColumnEncryption, type EncryptionKeyRecord, type ColumnMeta as StorageColMeta, type ConstraintMeta, type IndexMeta, type PartitionMeta, type TableMeta, type TriggerMeta } from '../engine/storage/BaseStorage';
+import { type CellValue, type StorageRow, type RowCandidates, type ColumnEncryption, type EncryptionKeyRecord, type ColumnMeta as StorageColMeta, type ConstraintMeta, type IndexMeta, type PartitionMeta, type TableMeta, type TriggerMeta } from '../engine/storage/BaseStorage';
 import { isCharacterType } from '../engine/catalog/DataType';
 import type { ColumnDataType } from '../engine/catalog/DataType';
 import { parseOracleType } from '../engine/catalog/DataType';
@@ -3260,7 +3260,7 @@ export class OracleExecutor extends BaseExecutor {
     if (stmt.where && stmt.from!.length === 1 && (!stmt.joins || stmt.joins.length === 0)) {
       const narrowed = this.tryIndexAccessPath(stmt.from![0], stmt.where, rows);
       if (narrowed) {
-        rows = narrowed;
+        rows = narrowed.positions.map(position => narrowed.source[position]);
         indexed = true;
       }
     }
@@ -3509,10 +3509,10 @@ export class OracleExecutor extends BaseExecutor {
 
   private indexedRowSet(
     ref: import('../engine/parser/ASTNode').TableRef, schema: string, tableName: string, where: Expression | undefined,
-  ): ReadonlySet<StorageRow> | null {
+  ): (RowCandidates & { readonly rows: ReadonlySet<StorageRow> }) | null {
     if (where === undefined) return null;
     const candidates = this.tryIndexAccessPath({ ...ref, schema, name: tableName }, where, this.storage.getRows(schema, tableName));
-    return candidates === null ? null : new Set(candidates);
+    return candidates === null ? null : { ...candidates, rows: new Set(candidates.positions.map(position => candidates.source[position])) };
   }
 
   private requireOwnRowids(schema: string, tableName: string, tableOffset: number, where: Expression): void {
@@ -3538,7 +3538,7 @@ export class OracleExecutor extends BaseExecutor {
     ref: import('../engine/parser/ASTNode').TableReference,
     where: Expression,
     loadedRows: StorageRow[],
-  ): StorageRow[] | null {
+  ): RowCandidates | null {
     if (ref.type !== 'TableRef' || ref.dbLink || ref.asOf || ref.versions || ref.partition || ref.partitionFor || ref.subpartition) return null;
     const schema = this.resolveSchema(ref.schema);
     const tableName = ref.name.toUpperCase();
@@ -3585,7 +3585,7 @@ export class OracleExecutor extends BaseExecutor {
       if (ordinals.some(o => o < 0 || !equalities.has(o))) continue;
       const values = ordinals.map(o => equalities.get(o)!);
       if (values.some(v => v === null)) continue;
-      const candidates = this.storage.findRowsByKey(schema, tableName, ordinals, values);
+      const candidates = this.storage.findCandidatesByKey(schema, tableName, ordinals, values);
       if (candidates) { this.indexProbedLast = ix.name; return candidates; }
     }
     return null;
@@ -7208,14 +7208,14 @@ export class OracleExecutor extends BaseExecutor {
     const checkOption = this.rlsRowGuard(schema, tableName, 'UPDATE', tableMeta.columns, true);
 
     const indexed = this.indexedRowSet(stmt.table, schema, tableName, stmt.where);
-    const candidates = indexed === null ? this.storage.getRows(schema, tableName).length : indexed.size;
-    this.requireReadableBlocks(schema, tableName, indexed === null ? null : [...indexed]);
+    const candidates = indexed === null ? this.storage.getRows(schema, tableName).length : indexed.rows.size;
+    this.requireReadableBlocks(schema, tableName, indexed === null ? null : [...indexed.rows]);
     this.noteSegmentAccess(schema, tableName, candidates, indexed === null);
     const updatedColumns = stmt.assignments.map((a) => a.column.toUpperCase());
     this.requireUsableUniqueIndexes(schema, tableName, updatedColumns);
     const returned: StorageRow[] = [];
     this.fireStatementTriggers(schema, tableName, tableMeta, 'UPDATE', 'BEFORE', updatedColumns);
-    const scan = this.storage.beginUpdateScan(schema, tableName);
+    const scan = this.storage.beginUpdateScan(schema, tableName, indexed);
     const targetPartition = this.partitions.targetMatcher(tableMeta, stmt.table.partition, stmt.table.partitionFor, stmt.table.subpartition);
     const rowidInWhere = this.rowidWanted;
     const evaluated = this.qualifiedForAlias(tableMeta.columns, stmt.table.alias ?? stmt.table.name);
@@ -7227,7 +7227,7 @@ export class OracleExecutor extends BaseExecutor {
       return holds;
     };
     const predicate = (row: StorageRow): boolean =>
-      !held?.changedElsewhere(row) && (indexed === null || indexed.has(row)) && (!visible || visible(row))
+      !held?.changedElsewhere(row) && (indexed === null || indexed.rows.has(row)) && (!visible || visible(row))
       && (targetPartition === null || targetPartition(row))
       && (!stmt.where || whereHolds(row));
     const keyConflicts: StorageRow[] = [];
@@ -7341,8 +7341,8 @@ export class OracleExecutor extends BaseExecutor {
     const waited = this.waitedForRow(held, schema, tableName, this.offsetOfTableName(stmt.table), this.dmlTarget(stmt.table, tableMeta, stmt.where, visible), () => this.executeDelete(stmt));
     if (waited !== null) return waited;
     const indexed = this.indexedRowSet(stmt.table, schema, tableName, stmt.where);
-    const candidates = indexed === null ? this.storage.getRows(schema, tableName).length : indexed.size;
-    this.requireReadableBlocks(schema, tableName, indexed === null ? null : [...indexed]);
+    const candidates = indexed === null ? this.storage.getRows(schema, tableName).length : indexed.rows.size;
+    this.requireReadableBlocks(schema, tableName, indexed === null ? null : [...indexed.rows]);
     this.noteSegmentAccess(schema, tableName, candidates, indexed === null);
     const targetPartition = this.partitions.targetMatcher(tableMeta, stmt.table.partition, stmt.table.partitionFor, stmt.table.subpartition);
     const rowidInWhere = this.rowidWanted;
@@ -7355,7 +7355,7 @@ export class OracleExecutor extends BaseExecutor {
       return holds;
     };
     const deletable = (row: StorageRow): boolean =>
-      !held?.changedElsewhere(row) && (indexed === null || indexed.has(row)) && (!visible || visible(row))
+      !held?.changedElsewhere(row) && (indexed === null || indexed.rows.has(row)) && (!visible || visible(row))
       && (targetPartition === null || targetPartition(row))
       && (!stmt.where || whereHolds(row));
 
