@@ -1,0 +1,20 @@
+create table zr (a number default nvl(zork, 1));
+create table zr (a number default (zork(1)));
+create table zr (a number default upper(zork('a')));
+create table zq (b number);
+alter table zq modify b default zork;
+alter table zq modify b default 'a';
+alter table zq modify b default to_date('a');
+alter table zq modify b default 1 + zork(1);
+alter table zq modify b date default 5;
+alter table zq modify b number default 'x';
+alter table zq add c number default 'x';
+alter table zq add d date default 5;
+create table zs (d date default 5);
+create table zs (d number default sysdate);
+create table zs (d number default rownum);
+create table zs (d number default (select 1 from dual));
+desc zq
+drop table zq purge;
+drop table zr purge;
+drop table zs purge;

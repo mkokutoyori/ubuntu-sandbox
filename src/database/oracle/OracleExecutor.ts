@@ -131,6 +131,7 @@ import { collationFor, type Collation } from './nls/Collation';
 import { rowAddresses } from './storage/RowLocator';
 import { highWaterBlocksOf, usedBlocksOf } from './storage/SegmentCatalog';
 import { EXTENT_BLOCKS, SpaceQuota, type QuotaRefusal, type TableGrowth } from './storage/SpaceQuota';
+import { DbmsOutputBuffer } from './plsql/DbmsOutputBuffer';
 import { composeExtendedRowid, decodeRowid, rowidFormat } from './executor/RowId';
 import { DirectPathLoad, type DirectPathReply, type DirectPathRequest } from './sqlloader/DirectPathLoad';
 import { ConstraintValidator } from './constraints/ConstraintValidator';
@@ -370,6 +371,7 @@ const ANALYTIC_ONLY_FUNCTIONS = new Set(['LAG', 'LEAD', 'ROW_NUMBER', 'NTILE', '
 const ANALYTIC_ONLY_WITHOUT_ARGUMENTS = new Set(['RANK', 'DENSE_RANK', 'CUME_DIST', 'PERCENT_RANK']);
 const ORDER_REQUIRED_WINDOW_FUNCTIONS = new Set(['ROW_NUMBER', 'RANK', 'DENSE_RANK', 'NTILE', 'LAG', 'LEAD', 'CUME_DIST', 'PERCENT_RANK']);
 
+const NUMERIC_COLUMN_TYPE = /^(?:NUMBER|INTEGER|INT|FLOAT|SMALLINT|DECIMAL|NUMERIC|BINARY_FLOAT|BINARY_DOUBLE)$/;
 const CONSTANT_PSEUDO_COLUMNS: ReadonlySet<string> = new Set(['SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'USER', 'UID', 'SESSIONTIMEZONE', 'DBTIMEZONE']);
 
 const REGEXP_SYNTAX_CODES: ReadonlySet<number> = new Set([12725, 12726, 12727, 12728, 12729, 12732]);
@@ -2134,7 +2136,10 @@ export class OracleExecutor extends BaseExecutor {
     return { name: name?.toUpperCase() ?? null, owner: owner?.toUpperCase() ?? null };
   }
 
+  readonly deterministicAnswers = new Map<string, CellValue>();
+
   private executeStatement(statement: Statement): ResultSet {
+    this.deterministicAnswers.clear();
     // Oracle wraps every DDL statement in implicit COMMITs: one before
     // execution (it survives even when the DDL itself fails) and one
     // after success (SQL Language Reference, "Types of SQL Statements").
@@ -5786,8 +5791,17 @@ export class OracleExecutor extends BaseExecutor {
     this.validateMergeAssignments(stmt, targetMeta, targetAlias, sourceCols);
     this.txn.begin();
     this.txn.createSavepoint(MERGE_STATEMENT_SAVEPOINT);
+    const updatedColumns = stmt.whenMatched?.assignments.map(assignment => assignment.column.toUpperCase());
+    const fireAroundRows = (timing: 'BEFORE' | 'AFTER'): void => {
+      if (stmt.whenNotMatched !== undefined) this.fireStatementTriggers(targetSchema, targetName, targetMeta, 'INSERT', timing);
+      if (stmt.whenMatched !== undefined) this.fireStatementTriggers(targetSchema, targetName, targetMeta, 'UPDATE', timing, updatedColumns);
+      if (stmt.whenMatched?.deleteWhere !== undefined) this.fireStatementTriggers(targetSchema, targetName, targetMeta, 'DELETE', timing);
+    };
     try {
-      return this.applyMerge(stmt, { targetSchema, targetName, targetMeta, targetAlias, sourceRows, sourceCols, touchedTargets });
+      fireAroundRows('BEFORE');
+      const merged = this.applyMerge(stmt, { targetSchema, targetName, targetMeta, targetAlias, sourceRows, sourceCols, touchedTargets });
+      fireAroundRows('AFTER');
+      return merged;
     } catch (error) {
       this.txn.rollbackToSavepoint(MERGE_STATEMENT_SAVEPOINT);
       throw error;
@@ -7902,16 +7916,52 @@ export class OracleExecutor extends BaseExecutor {
     }
   }
 
+  private defaultFault(expression: Expression): { template: string; offset: number; words: string[] } | undefined {
+    const fault = (template: string, ...words: string[]) => ({ template, offset: expression.position.offset, words });
+    switch (expression.type) {
+      case 'ParenExpr': return this.defaultFault(expression.expr);
+      case 'BinaryExpr': return this.defaultFault(expression.left) ?? this.defaultFault(expression.right);
+      case 'SubqueryExpr': return fault(ORACLE_ERRORS.ORA_22818);
+      case 'FunctionCall':
+        if (expression.schema !== undefined || this.isStoredFunctionName(expression.name) || this.isUnknownSqlFunction(expression.name)) return fault(ORACLE_ERRORS.ORA_04044);
+        return expression.args.map(argument => this.defaultFault(argument)).find(found => found !== undefined);
+      case 'Identifier': {
+        const name = expression.name.toUpperCase();
+        if (expression.table === undefined && (name === 'ROWNUM' || name === 'LEVEL')) return fault(ORACLE_ERRORS.ORA_00976);
+        return this.firstColumnReference(expression) === undefined ? undefined : fault(ORACLE_ERRORS.ORA_00904, [expression.table?.toUpperCase(), name].filter(part => part !== undefined).join('"."'));
+      }
+      default: return undefined;
+    }
+  }
+
+  private requireUsableDefault(expression: Expression | undefined, typeName: string): void {
+    if (expression === undefined) return;
+    const fault = this.defaultFault(expression);
+    if (fault !== undefined) throw this.positionedFailure(fault.offset, fault.template, ...fault.words);
+    if (expression.type === 'Literal' && expression.dataType === 'string' && NUMERIC_COLUMN_TYPE.test(typeName) && !Number.isFinite(Number(String(expression.value).trim() || NaN))) {
+      throw this.positionedFailure(expression.position.offset, ORACLE_ERRORS.ORA_01722);
+    }
+    const expected = typeName === 'DATE' ? 'DATE' : NUMERIC_COLUMN_TYPE.test(typeName) ? 'NUMBER' : null;
+    const base = this.typeOfExpression(expression, [])?.baseType;
+    const found = base === 'NUMERIC' ? 'NUMBER' : base;
+    if (expected !== null && found !== expected && (found === 'DATE' || found === 'NUMBER')) throw this.positionedFailure(expression.position.offset, ORACLE_ERRORS.ORA_00932_EXPRESSION, expected, found);
+  }
+
+  private requireUsableModifiedDefault(column: import('../engine/parser/ASTNode').ColumnDefinition, typeName: string): void {
+    try {
+      this.requireUsableDefault(column.defaultValue, typeName);
+    } catch (failure) {
+      const code = failure instanceof OracleError ? oracleErrorCode(failure.message) : null;
+      if (code === null || code === oracleErrorCode(ORACLE_ERRORS.ORA_01722)) throw failure;
+      const reported = code === oracleErrorCode(ORACLE_ERRORS.ORA_04044) ? oracleErrorCode(ORACLE_ERRORS.ORA_00904) : code;
+      throw this.positionedFailure(column.position.offset, ORACLE_ERRORS.ORA_02262, String(reported));
+    }
+  }
+
   private validateColumnDefinition(col: import('../engine/parser/ASTNode').ColumnDefinition, typeName: string): void {
     if (/^(VARCHAR2|NVARCHAR2|RAW)$/.test(typeName) && col.dataType.precision === undefined) this.refuse(ORACLE_ERRORS.ORA_00906);
     if (col.constraints.filter(constraint => constraint.constraintType === 'NOT_NULL' || constraint.constraintType === 'NULL').length > 1) this.refuse(ORACLE_ERRORS.ORA_02258);
-    const unknownName = col.defaultValue === undefined ? undefined : this.firstColumnReference(col.defaultValue);
-    if (unknownName !== undefined) throw this.positionedFailure(unknownName.position.offset, ORACLE_ERRORS.ORA_00904, unknownName.name.toUpperCase());
-    const literal = col.defaultValue;
-    if (/^(NUMBER|INTEGER|INT|FLOAT|SMALLINT|DECIMAL|NUMERIC|BINARY_FLOAT|BINARY_DOUBLE)$/.test(typeName) && literal?.type === 'Literal'
-      && literal.dataType === 'string' && typeof literal.value === 'string' && !Number.isFinite(Number(literal.value.trim() === '' ? NaN : literal.value))) {
-      throw invalidNumber();
-    }
+    this.requireUsableDefault(col.defaultValue, typeName);
   }
 
   private columnsMandatoryByKeyOnly(select: SelectStatement): ReadonlySet<string> {
@@ -8498,6 +8548,7 @@ export class OracleExecutor extends BaseExecutor {
         if (col.identity !== undefined && meta.columns.some(existing => existing.identity !== undefined)) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_30669);
         const notNull = col.constraints.some(c => c.constraintType === 'NOT_NULL');
         const hasDefault = col.defaultValue !== undefined;
+        this.requireUsableDefault(col.defaultValue, col.dataType.name.toUpperCase());
         // NOT NULL without a default needs an empty table (ORA-01758) —
         // existing rows would otherwise violate the new constraint.
         if ((notNull || col.constraints.some(c => c.constraintType === 'PRIMARY_KEY')) && !hasDefault && this.storage.getRows(schema, tableName).length > 0) {
@@ -8566,6 +8617,7 @@ export class OracleExecutor extends BaseExecutor {
         const colNameU = col.name.toUpperCase();
         const colIdx = meta.columns.findIndex(c => c.name === colNameU);
         if (col.defaultValue !== undefined) {
+          this.requireUsableModifiedDefault(col, existing.dataType.name.toUpperCase());
           existing.defaultExpr = col.defaultValue;
           existing.defaultText = col.defaultText;
           existing.defaultValue = this.evaluateExpression(col.defaultValue as Expression, [], []) as CellValue;
@@ -9426,6 +9478,8 @@ export class OracleExecutor extends BaseExecutor {
     let compilationFailed = false;
     let compilationMessage = '';
     let described: ResultSet | undefined;
+    const printed = this.serverOutput;
+    this.serverOutput = new DbmsOutputBuffer();
     try {
       described = schema === this.context.currentUser ? this.executeSelect(stmt.query) : this.withRightsOf(schema, () => this.executeSelect(stmt.query));
     } catch (failure) {
@@ -9433,6 +9487,8 @@ export class OracleExecutor extends BaseExecutor {
       if (!unresolved) described = this.executeSelect(withoutRows(stmt.query));
       else if (!stmt.force) throw failure;
       else { compilationFailed = true; compilationMessage = `${failure.code}: ${failure.message.replace(/^ORA-\d+: /, '')}`; }
+    } finally {
+      this.serverOutput = printed;
     }
     if (described !== undefined && schema === this.context.currentUser) this.requireViewSourcesWithoutRoles(stmt.query);
     this.requireNamedViewColumns(stmt, described);
@@ -9901,7 +9957,12 @@ export class OracleExecutor extends BaseExecutor {
     timing: 'BEFORE' | 'AFTER' | 'INSTEAD OF', oldRow: StorageRow | null, newRow: StorageRow | null, updatedColumns?: readonly string[],
   ): void {
     if (this.loadsDirectly(schema, tableName)) return;
-    for (const trigger of this.triggersFor(schema, tableName, event, timing, true, updatedColumns)) {
+    const triggers = this.triggersFor(schema, tableName, event, timing, true, updatedColumns);
+    if (timing === 'BEFORE' && newRow !== null && triggers.length > 0) {
+      this.coerceTemporalColumns(tableMeta, newRow);
+      this.constraints.validateDataTypes(schema, tableName, tableMeta, newRow);
+    }
+    for (const trigger of triggers) {
       const changed = this.requireCommandHost().runTrigger(this, { trigger, event, columns: tableMeta.columns, oldRow, newRow, updatedColumns });
       if (timing === 'BEFORE' && changed !== null && newRow !== null) {
         for (let index = 0; index < newRow.length; index++) newRow[index] = changed[index];
@@ -10205,6 +10266,8 @@ export class OracleExecutor extends BaseExecutor {
   returningTypes: ColumnDataType[] = [];
   returningCollector: import('../engine/storage/BaseStorage').CellValue[][] | null = null;
   sqlplusBinds: Map<string, { type: string; value: import('./plsql').Scalar }> | null = null;
+
+  serverOutput = new DbmsOutputBuffer();
 
   beginTopLevelCall(): boolean {
     if (this.recursiveDepth > 0 || this.blockText !== null) return false;

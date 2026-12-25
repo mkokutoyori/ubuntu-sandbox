@@ -1,3 +1,4 @@
+import { printedLinesOfFailure } from '../plsql/DbmsOutputBuffer';
 import type { OracleDatabase, SessionEnding } from '../OracleDatabase';
 import type { OracleExecutor } from '../OracleExecutor';
 import type { OracleNetCallContext, OracleNetCallHandler, OracleNetPeer } from '@/network/oracle-net/OracleNetService';
@@ -308,11 +309,13 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
     if (errorText(error) === ORACLE_ERRORS.ORA_03113) return encodeResponse({ status: OracleNetCallStatus.Error, error: ORACLE_ERRORS.ORA_03113 });
     const currentSchema = session.executor.getContext().currentSchema;
     const located = locateStatementError(sql, sql.replace(/;\s*$/, ''), error, relationCatalogOf(database, session.executor, currentSchema));
+    const printed = printedLinesOfFailure(error);
     return encodeResponse({
       status: OracleNetCallStatus.Error,
       error: located.message,
       ...(located.offset !== null ? { position: located.offset } : {}),
       ...(located.parse ? { parse: true } : {}),
+      ...(printed.length === 0 ? {} : { printedBefore: printed }),
     });
   }
 

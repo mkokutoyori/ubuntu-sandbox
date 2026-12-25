@@ -120,6 +120,7 @@ import { runDataPumpJob } from './datapump/DataPumpJob';
 import { UtlFileEngine } from './UtlFileEngine';
 import { UtlNetworkEngine, type ServerNetwork } from './network/UtlNetworkEngine';
 import { DynamicSqlCursors, type DynamicSqlServices } from './plsql/DynamicSqlCursors';
+import { DbmsOutputBuffer } from './plsql/DbmsOutputBuffer';
 import { DBMS_SQL_CONSTANTS, DBMS_SQL_MEMBERS, isDynamicSqlFunction } from './plsql/DbmsSqlPackage';
 import { blockCompilationMessage } from './plsql/blockCompilationMessage';
 import { parseDynamicSql } from './plsql/parseDynamicSql';
@@ -345,10 +346,6 @@ export class OracleDatabase implements SqlCommandHost {
   /** Per-session (per-executor) package instantiation state. */
   private packageSessionStates: WeakMap<object, Map<string, PackageSessionState>> = new WeakMap();
   /** Last unit compiled in this session — what SHOW ERRORS reports on. */
-  /** Per-block partial line buffer for DBMS_OUTPUT.PUT (no implicit
-   *  newline until PUT_LINE / NEW_LINE / DISABLE). Keyed by the
-   *  `output: string[]` array the PL/SQL executor passes through. */
-  private dbmsOutputBuffers: WeakMap<string[], string> = new WeakMap();
 
   /** Live OracleSession objects keyed by SID — the dictionary feeds
    *  V$SESSION, SYS_CONTEXT('USERENV', …) and DBMS_SESSION. */
@@ -1635,6 +1632,7 @@ export class OracleDatabase implements SqlCommandHost {
 
   executeSqlSliced(executor: OracleExecutor, sql: string, sliceMs: number, cursorText?: string): ResultSet {
     const topLevel = executor.beginTopLevelCall();
+    if (topLevel) executor.serverOutput = new DbmsOutputBuffer();
     const sessionId = String(executor.boundSid);
     if (topLevel) this.securityEngine.sessions.beginCall(sessionId);
     const scope = executor.beginCallScope();
@@ -1660,8 +1658,8 @@ export class OracleDatabase implements SqlCommandHost {
           if (topLevel && e instanceof Error) e.message = writtenName(e.message);
           const refused = topLevel && e instanceof Error ? this.fireServerError(executor, e.message) : null;
           endCall();
-          if (refused === null) throw e;
-          throw new ErrorTriggerRefusal(refused, e as Error);
+          const failure = refused === null ? e : new ErrorTriggerRefusal(refused, e as Error);
+          throw topLevel ? this.withPrintedLines(executor, failure as Error & { printedBefore?: readonly string[] }) : failure;
         }
         activeMs += performance.now() - startedAt;
         return slice;
@@ -1673,9 +1671,15 @@ export class OracleDatabase implements SqlCommandHost {
         if (topLevel) executor.fetchServerOutput();
         endCall();
         const answered = refused === null ? result : { ...result, message: `${refused}\n${result.message}` };
-        return topLevel ? withWrittenNames(answered) : answered;
+        return topLevel ? withWrittenNames(answered.serverOutputLines === undefined ? this.withPrintedLines(executor, answered) : answered) : answered;
       },
     );
+  }
+
+  private withPrintedLines<T extends { printedBefore?: readonly string[] }>(executor: OracleExecutor, answer: T): T {
+    const { lines } = executor.serverOutput;
+    if (lines.length === 0 || executor.getContext().serverOutput !== true) return answer;
+    return Object.assign(answer, { printedBefore: [...lines] });
   }
 
   private logDdl(executor: OracleExecutor, sql: string, result: ResultSet): void {
@@ -1728,6 +1732,7 @@ export class OracleDatabase implements SqlCommandHost {
       return executor.runCursor(written, ANONYMOUS_BLOCK_COMMAND_TYPE, () => this.executePLSQL(executor, trimmed, sliceMs));
     }
     const storedCode = storedCodeEvent(trimmed, executor.getContext().currentSchema);
+    if (storedCode !== null) executor.commitTransaction();
     const plsql = storedCode !== null && parsesOutsideSql(storedCode)
       ? executor.runStoredCodeDefinition(
         `${storedCode.event} ${storedCode.objectType}`, { owner: storedCode.objectOwner, name: storedCode.objectName }, storedCode.event === 'CREATE' ? written.trim() : sent,
@@ -1843,7 +1848,7 @@ export class OracleDatabase implements SqlCommandHost {
     const label = `${trigger.owner}.${trigger.name}`;
     if (this.triggerDepth >= MAX_TRIGGER_DEPTH) throw oracleFailure(ORACLE_ERRORS.ORA_00036, String(MAX_TRIGGER_DEPTH));
     if (!trigger.valid && !this.compileSystemTrigger(trigger)) throw oracleFailure(ORACLE_ERRORS.ORA_04098, label);
-    const { host } = this.buildPlsqlHost(executor, []);
+    const { host } = this.buildPlsqlHost(executor, new DbmsOutputBuffer());
     const callScope = executor.openCallScope();
     this.triggerDepth++;
     try {
@@ -1999,8 +2004,7 @@ export class OracleDatabase implements SqlCommandHost {
       if (holds.rows.length === 0) return null;
     }
 
-    const output: string[] = [];
-    const { host } = this.buildPlsqlHost(oraExecutor, output);
+    const { host } = this.buildPlsqlHost(oraExecutor, oraExecutor.serverOutput);
     this.triggerDepth++;
     let run;
     try {
@@ -2267,8 +2271,8 @@ export class OracleDatabase implements SqlCommandHost {
   private executePLSQL(executor: OracleExecutor, received: string, sliceMs: number = Infinity): ResultSet {
     const { source: sql, binds } = boundBlock(received, executor.sqlplusBinds);
     const ctx = executor.getContext();
-    const output: string[] = [];
-    const { host, flush } = this.buildPlsqlHost(executor, output);
+    const output = executor.serverOutput.lines;
+    const { host } = this.buildPlsqlHost(executor, executor.serverOutput);
     host.sliceSpent = () => executor.sliceSpent();
     let sleeping = false;
     host.sleepFor = seconds => {
@@ -2283,7 +2287,6 @@ export class OracleDatabase implements SqlCommandHost {
     const callScope = executor.openCallScope();
 
     const conclude = (outcome: PlsqlRunOutcome): ResultSet => {
-      if (!outcome.parseError) flush();
       const refused = blockCompilationMessage(outcome);
       if (refused !== null) return emptyResult(refused);
       if (!outcome.ok && outcome.error) {
@@ -2331,13 +2334,11 @@ export class OracleDatabase implements SqlCommandHost {
    * SQL execution, DBMS_OUTPUT buffering, stored-unit lookup and builtin
    * package routing. `flush` pushes any pending DBMS_OUTPUT.PUT tail.
    */
-  private buildPlsqlHost(executor: OracleExecutor, output: string[]): { host: PlsqlHost; flush: () => void } {
+  private buildPlsqlHost(executor: OracleExecutor, output: DbmsOutputBuffer): { host: PlsqlHost } {
     const ctx = executor.getContext();
-    const buf = { pending: '' };
-    let used = 0;
     const reserve = (length: number): void => {
       const limit = ctx.serverOutputLimit;
-      used += length;
+      const used = output.reserve(length);
       if (ctx.serverOutput && typeof limit === 'number' && used > limit) {
         throw new Error(`ORA-20000: ORU-10027: buffer overflow, limit of ${limit} bytes\nORA-06512: at "SYS.DBMS_OUTPUT", line 32\nORA-06512: at "SYS.DBMS_OUTPUT", line 97\nORA-06512: at "SYS.DBMS_OUTPUT", line 112`);
       }
@@ -2410,12 +2411,12 @@ export class OracleDatabase implements SqlCommandHost {
           executor.returningCollector = null;
         }
       },
-      putLine: (t: string) => { if (ctx.dbmsOutputDisabled) return; reserve(t.length); output.push(buf.pending + t); buf.pending = ''; },
-      put: (t: string) => { if (ctx.dbmsOutputDisabled) return; reserve(t.length); buf.pending += t; },
+      putLine: (t: string) => { if (ctx.dbmsOutputDisabled) return; reserve(t.length); output.putLine(t); },
+      put: (t: string) => { if (ctx.dbmsOutputDisabled) return; reserve(t.length); output.put(t); },
       setOutputBuffer: (enabled: boolean, limit?: number) => {
         executor.updateContext(limit !== undefined && Number.isFinite(limit) ? { dbmsOutputDisabled: !enabled, serverOutputLimit: limit } : { dbmsOutputDisabled: !enabled });
       },
-      takeOutputLines: (count: number) => { const taken = output.splice(0, count); output.length = 0; return taken; },
+      takeOutputLines: (count: number) => output.take(count),
       isServerOutput: () => !!ctx.serverOutput,
       formatDate: (date: Date) => {
         const session = ctx.session as { nlsDateFormat?: string; nlsTimestampFormat?: string; nlsTimestampTzFormat?: string; nls?: NlsSettings } | undefined;
@@ -2456,7 +2457,7 @@ export class OracleDatabase implements SqlCommandHost {
       endAutonomousScope: () => executor.endAutonomousScope(),
     };
     host.dynamicSql = this.dynamicSqlOf(executor, host);
-    return { host, flush: () => { if (buf.pending) { output.push(buf.pending); buf.pending = ''; } } };
+    return { host };
   }
 
   private jobQueueOf(executor: OracleExecutor): JobQueueApi {
@@ -2511,7 +2512,7 @@ export class OracleDatabase implements SqlCommandHost {
 
   private dynamicSqlInQuery(executor: OracleExecutor, member: string, args: readonly unknown[]): CellValue {
     if (DBMS_SQL_CONSTANTS[member] !== undefined) throw new OracleError(6553, oracleError(ORACLE_ERRORS.ORA_06553_NOT_A_ROUTINE, member).replace(/^ORA-\d+: /, ''));
-    const { host } = this.buildPlsqlHost(executor, []);
+    const { host } = this.buildPlsqlHost(executor, new DbmsOutputBuffer());
     return this.scalarToCell(new PlsqlInterpreter(host).callDynamicSqlFunction(member, args as Scalar[]));
   }
 
@@ -2732,10 +2733,6 @@ export class OracleDatabase implements SqlCommandHost {
     }
     const schema = (oraExecutor.getContext().currentSchema ?? 'SYS').toUpperCase();
 
-    // DBMS_OUTPUT produced by SQL-invoked functions is collected but not
-    // surfaced — matching SQL*Plus, which only flushes the buffer after
-    // top-level PL/SQL blocks.
-    const output: string[] = [];
 
     if (isDynamicSqlFunction(qualifiedName)) return { handled: true, value: this.dynamicSqlInQuery(oraExecutor, qualifiedName.split('.').pop()!.toUpperCase(), args) };
 
@@ -2751,7 +2748,7 @@ export class OracleDatabase implements SqlCommandHost {
           if (handle.declarations.some(d => d.kind === 'subprogram' && d.name === member)) throw new OracleError(904, `"${parts.slice(-2, -1)[0]}"."${member}": invalid identifier`);
           throw new OracleError(6553, `PLS-221: '${member}' is not a procedure or is undefined`);
         }
-        const { host } = this.buildPlsqlHost(oraExecutor, output);
+        const { host } = this.buildPlsqlHost(oraExecutor, oraExecutor.serverOutput);
         const interp = new PlsqlInterpreter(host);
         try {
           return { handled: true, value: this.scalarToCell(interp.callPackageFunction(handle, member, args as Scalar[])) };
@@ -2794,7 +2791,10 @@ export class OracleDatabase implements SqlCommandHost {
       }
     }
 
-    const { host } = this.buildPlsqlHost(oraExecutor, output);
+    const remembered = unit.deterministic === true ? `${qualifiedName}\u0000${JSON.stringify([args, argNames])}` : null;
+    const known = remembered === null ? undefined : oraExecutor.deterministicAnswers.get(remembered);
+    if (known !== undefined) return { handled: true, value: known };
+    const { host } = this.buildPlsqlHost(oraExecutor, oraExecutor.serverOutput);
     const interp = new PlsqlInterpreter(host);
     let value: ReturnType<typeof interp.callStoredFunction>;
     try {
@@ -2808,6 +2808,7 @@ export class OracleDatabase implements SqlCommandHost {
     }
     if (value === null || value === undefined) return { handled: true, value: null };
     if (typeof value === 'number' || typeof value === 'string' || value instanceof Date) {
+      if (remembered !== null) oraExecutor.deterministicAnswers.set(remembered, value);
       return { handled: true, value };
     }
     if (typeof value === 'boolean') return { handled: true, value: value ? 'TRUE' : 'FALSE' };
@@ -2861,7 +2862,7 @@ export class OracleDatabase implements SqlCommandHost {
     return owner.toUpperCase() === (mandatorilyAuditedPackageOwner(packageName) ?? 'SYS') ? call.slice(owner.length + 1) : call;
   }
 
-  private routeBuiltinPackageCall(executor: OracleExecutor, writtenCall: string, output: string[], callingUnit: string | null): boolean {
+  private routeBuiltinPackageCall(executor: OracleExecutor, writtenCall: string, output: DbmsOutputBuffer, callingUnit: string | null): boolean {
     const call = this.withoutPackageOwner(writtenCall);
     const upper = call.toUpperCase();
     const noVars = new Map<string, { type: string; value: import('../engine/storage/BaseStorage').CellValue }>();
@@ -3455,7 +3456,8 @@ export class OracleDatabase implements SqlCommandHost {
       if (code) throw new OracleError(Number(code[1]), code[2]);
       return outcome;
     }
-    return emptyResult(text.replace(/PL\/SQL procedure successfully completed\.$/, 'Call completed.'));
+    const { serverOutputLines } = outcome;
+    return { ...emptyResult(text.replace(/PL\/SQL procedure successfully completed\.$/, 'Call completed.')), ...(serverOutputLines === undefined ? {} : { serverOutputLines }) };
   }
 
   /** Execute EXEC[UTE] procedure_name(args) */
@@ -4023,7 +4025,7 @@ export class OracleDatabase implements SqlCommandHost {
     executor: OracleExecutor,
     call: string,
     _variables: Map<string, { type: string; value: import('../engine/storage/BaseStorage').CellValue }>,
-    output: string[],
+    output: DbmsOutputBuffer,
     callingUnit: string | null,
   ): void {
     const m = call.match(/^([A-Z_][A-Z0-9_]*\.[A-Z_][A-Z0-9_]*)\s*(?:\(([\s\S]*)\))?/i);
@@ -4039,7 +4041,7 @@ export class OracleDatabase implements SqlCommandHost {
     const session = executor.getContext().session as import('./security/OracleSession').OracleSession | undefined;
     if (!session) return;
     const result = routine.invoke(args, { session, rawCall: call, services: { ...this.packageServices(), commit: () => executor.commitTransaction() }, callingUnit });
-    if (result !== null) output.push(result);
+    if (result !== null) output.putLine(result);
   }
 
   private evaluatedPackageArgument(executor: OracleExecutor, argument: string): string {

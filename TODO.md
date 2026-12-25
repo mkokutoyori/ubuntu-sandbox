@@ -730,7 +730,7 @@ dans une section de topologie propre ; le choix change le format du fichier.
 Les declencheurs BEFORE/AFTER d'instruction et de ligne s'executent (`:NEW`, `:OLD`, `INSERTING`/`UPDATING`/`DELETING`, `WHEN`,
 `RAISE_APPLICATION_ERROR`, `ALTER TRIGGER`, `ALTER TABLE ... ALL TRIGGERS`, `UPDATE OF col`, `UPDATING('col')`, les deux branches de `MERGE`, `INSTEAD OF` sur une vue pour INSERT ... VALUES, UPDATE et DELETE ; l'`INSERT ... SELECT` dans une vue reste refuse). Restent non analyses
 ou non evalues : `REFERENCING` qui renomme `NEW`/`OLD`, les
-declencheurs composes, `DBMS_OUTPUT` d'un declencheur (perdu), et
+declencheurs composes et
 la sortie de ligne `AFTER` qui voit la table avant la mise a jour (`ORA-04091` n'est pas leve).
 
 ### [oracle] le calendrier du Scheduler ne couvre que FREQ, INTERVAL et les BY* courants
@@ -7033,6 +7033,10 @@ Measured on 19c 19.9 (b172): `delete from dba_users` is ORA-01752, `update dba_u
 ## [oracle-error-logging-direct-path] LOG ERRORS on a direct-path insert
 
 Measured on 19c 19.9 (b177/b178): with `/*+ APPEND */`, the unique-constraint errors are raised instead of being logged. The simulator has no direct-path insert, so the hint changes nothing there.
+
+## [oracle-fetch-batches] A query is evaluated whole, not one fetch at a time
+
+Measured on 19.3 (`fixtures/oracle-19-3-output-of-triggers-and-functions` and scripts of the same session): the first row comes with the execute call, the next ones by ARRAYSIZE. An error on the second row or later is reported as `ERROR:` + the message without echo nor caret, after the rows already received (`no rows selected` when none was), where the simulator echoes the statement and loses the rows; a DETERMINISTIC function forgets its answers at each fetch; `CREATE INDEX` on a function calls it once per row, the simulator never does; and a predicate without column (`WHERE f(5) = 5`) is evaluated once, not once per row.
 
 ## [oracle-xml-sql-functions] XMLELEMENT, XMLATTRIBUTES, XMLFOREST and XMLAGG ORDER BY are missing
 
