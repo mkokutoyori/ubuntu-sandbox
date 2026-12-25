@@ -97,10 +97,14 @@ export class HostLifecycle {
     return new Date(this.wall() - (this.clock() - this.bootedAtMs));
   }
 
+  uptimeMs(now: number = this.clock()): number {
+    if (this.bootedAtMs === null || this.state === 'off') return 0;
+    return Math.max(0, now - this.bootedAtMs);
+  }
+
   /** Uptime in whole seconds — zero while powered off. */
   uptimeSeconds(now: number = this.clock()): number {
-    if (this.bootedAtMs === null || this.state === 'off') return 0;
-    return Math.max(0, Math.floor((now - this.bootedAtMs) / MS_PER_SECOND));
+    return Math.floor(this.uptimeMs(now) / MS_PER_SECOND);
   }
 
   /** Uptime in whole minutes. */
@@ -144,6 +148,10 @@ export class HostLifecycle {
     this.bootedAtMs = now;
     this.bootCount += 1;
     this.transition('running', now);
+  }
+
+  startedEarlier(elapsedMs: number): void {
+    if (this.bootedAtMs !== null) this.bootedAtMs = this.clock() - elapsedMs;
   }
 
   rebootEarlier(elapsedMs: number): void {

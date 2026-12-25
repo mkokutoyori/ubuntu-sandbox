@@ -1233,13 +1233,9 @@ Brulerie (`linux-server`) :
   sait servir. Manquent `PowerOff`/`Reboot`/`Inhibit`/`ScheduleShutdown` de login1, `ResolveHostname` et les liens de resolve1, `Renew` et
   `Reconfigure` de network1, `EnableUnitFiles` et les proprietes a structures (`Conditions`, `SystemCallFilter`...) de systemd1.
   `busctl monitor` et `capture` sont refuses : le simulateur appelle les services sans file de messages a observer.
-- **Deux instants d'amorcage** : `HostLifecycle` (lu par `/proc/uptime`, `uptime`, `w`) et `LinuxLogManager.bootTime` (lu par le monotone
-  du journal) different : apres un import, `/proc/uptime` vaut `0.00 0.00` quand `journalctl -o short-monotonic` date les lignes a 30 s.
 **Pourquoi ce n'est pas ferme** : chaque unite manquante demande que son programme
 (`systemd-sysctl`, `rsync --daemon`, `lvmpolld`...) tourne vraiment, et le generateur que ces unites existent d'abord ;
-reecrire le format des fichiers du journal demande des enregistrements d'un vrai 249 (les oracles sont ceux d'un 255) ;
-les deux horloges d'amorcage sont un changement du chemin
-d'amorcage (voir « Amorcage d'une machine posee sur le canevas » plus haut).
+reecrire le format des fichiers du journal demande des enregistrements d'un vrai 249 (les oracles sont ceux d'un 255).
 
 ### [systemd] montages reseau a l'amorcage : seules les lignes de l'unite `.mount` sont ecrites
 Mesure (sonde `probe-a-reopened-machine-mounts-its-network-filesystems.test.ts`) : une machine rouverte monte les lignes reseau de

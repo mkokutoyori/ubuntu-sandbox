@@ -2661,7 +2661,6 @@ export abstract class LinuxMachine extends EndHost
     this.executor.netConfig.declareConfiguredResolvers(this.net);
     this.executor.bootFromRestoredDisk(new Set([LinuxMachine.INTERFACE_CONFIGURING_UNIT]), restoreLogs);
     if (restoreLogs === undefined) return;
-    this.restartUptime();
     this.ensureLocalConsoleSession();
     for (const session of this.shellSessions.values()) this.logInAgain(session);
   }

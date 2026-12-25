@@ -1941,6 +1941,8 @@ export abstract class EndHost extends Equipment {
     return this.lifecycle;
   }
 
+  override getUptimeMs(): number { return this.lifecycle.uptimeMs(); }
+
   /** Power the host on — also advances the lifecycle `off → running`. */
   override powerOn(): void {
     const wasOn = this.getIsPoweredOn();

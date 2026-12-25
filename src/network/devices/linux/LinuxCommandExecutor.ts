@@ -1682,6 +1682,7 @@ export class LinuxCommandExecutor {
   ) {
     this.hardware = hardware ?? HardwareProfile.defaultFor(isServer ? 'server' : 'workstation');
     this.lifecycle = lifecycle ?? new HostLifecycle();
+    this.lifecycle.startedEarlier(USERSPACE_READY_MS);
     this.identity = identity ?? SystemIdentity.ubuntu();
     this.vfs = new VirtualFileSystem();
     this.localDatagramSockets = new LocalDatagramSockets(this.vfs);
@@ -1720,7 +1721,7 @@ export class LinuxCommandExecutor {
     });
     this.firewall = new LinuxFirewallManager(this.vfs, this.iptables, this.ip6tables);
     if (hostname !== undefined) this.vfs.writeFile(STATIC_HOSTNAME_PATH, `${hostname}\n`, 0, 0, 0o022);
-    this.logMgr = new LinuxLogManager(this.vfs, this.bootFacts(), () => this.identity.machineId, () => this.identity.bootId);
+    this.logMgr = new LinuxLogManager(this.vfs, () => this.lifecycle.bootedAt()?.getTime() ?? this.wallNow(), this.bootFacts(), () => this.identity.machineId, () => this.identity.bootId);
     this.logMgr.setClock(this.wallNow);
     this.logMgr.setPidSource(() => this.processMgr.reservePid());
     this.logMgr.setProcessProbe((pid) => {
@@ -2116,7 +2117,7 @@ export class LinuxCommandExecutor {
     this.bootKernelHostname();
     this.kernelDomainNameValue = '(none)';
     this.utmpSync?.beginBoot(bootedAt);
-    this.logMgr.beginNextBoot(bootedAt);
+    this.logMgr.beginNextBoot();
     this.spawnConsoleShell();
     PathClock.wait(USERSPACE_READY_MS);
     this.checkFilesystemsAtBoot();
@@ -2148,11 +2149,11 @@ export class LinuxCommandExecutor {
   }
 
   private recordBootAfterSavedOnes(restoreLogs: () => void): void {
-    this.lifecycle.rebootEarlier(USERSPACE_READY_MS);
+    if (this.lifecycle.isPoweredOn()) this.lifecycle.rebootEarlier(USERSPACE_READY_MS);
     const bootedAt = this.lifecycle.bootedAt() ?? this.simulatedDate();
     this.sessionTable?.loseEverySession();
     this.identity.bootId = bootIdFor(`${this.identity.machineId}:${bootedAt.getTime()}`);
-    this.logMgr.recordNewBoot({ bootedAt, restoreLogs });
+    this.logMgr.recordNewBoot({ restoreLogs });
     this.utmpSync?.beginBoot(bootedAt);
   }
 
@@ -2162,7 +2163,10 @@ export class LinuxCommandExecutor {
     this.serviceJournal = null;
     applySysctlDirectoriesAtBoot(this.vfs);
     this.serviceMgr.bootUnitsThatWereRunning(keptRunning, () => {
-      if (restoreLogs === undefined) this.logMgr.recordNewBoot();
+      if (restoreLogs === undefined) {
+        this.lifecycle.startedEarlier(USERSPACE_READY_MS);
+        this.logMgr.recordNewBoot();
+      }
       else this.recordBootAfterSavedOnes(restoreLogs);
       this.portActivityLog?.announceLinksAtBoot(this.hardware.adapters.map((adapter) => adapter.name).filter((name) => this.linkState(name)?.carrier === true));
       this.openServiceJournal();
@@ -2723,8 +2727,8 @@ export class LinuxCommandExecutor {
     this.vfs.createSymlink('/proc/mounts', 'self/mounts', 0, 0);
     this.vfs.createSymlink('/etc/mtab', '../proc/self/mounts', 0, 0);
     this.vfs.registerGeneratedFile('/proc/uptime', () => {
-      const up = this.lifecycle.uptimeSeconds();
-      return `${up}.00 ${up}.00\n`;
+      const up = (Math.floor(this.lifecycle.uptimeMs() / 10) / 100).toFixed(2);
+      return `${up} ${up}\n`;
     });
     this.vfs.registerGeneratedFile('/proc/locks', () => this.renderProcLocks());
     this.vfs.registerGeneratedFile('/proc/loadavg',
