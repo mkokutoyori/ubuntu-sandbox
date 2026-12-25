@@ -1,4 +1,5 @@
-import { parsePlsql } from './PlsqlParser';
+import { parseCompoundTrigger, parsePlsql } from './PlsqlParser';
+import type { TimingPoint } from '../triggers/CompoundTrigger';
 import { PlsqlInterpreter } from './PlsqlInterpreter';
 import { missingTerminator } from './ExpectedSymbols';
 import { PlsqlException } from './PlsqlException';
@@ -40,14 +41,30 @@ export function runBlockWithVariables(source: string, host: PlsqlHost, preset: R
     return { outcome: { ok: false, parseError: true, parseErrorMessage: msg, error: null }, variables: unchanged };
   }
   const interp = new PlsqlInterpreter(host);
+  return variablesAfter(unchanged, () => interp.runWithVariables(block, preset, assignmentRefusals));
+}
+
+function variablesAfter(unchanged: Map<string, Scalar>, run: () => Map<string, Scalar>): PlsqlVariableRun {
   try {
-    const variables = interp.runWithVariables(block, preset, assignmentRefusals);
-    return { outcome: { ok: true, parseError: false, error: null }, variables };
+    return { outcome: { ok: true, parseError: false, error: null }, variables: run() };
   } catch (e) {
-    if (e instanceof PlsqlException) return { outcome: { ok: false, parseError: false, error: e }, variables: unchanged };
-    const msg = e instanceof Error ? e.message : String(e);
-    return { outcome: { ok: false, parseError: false, error: new PlsqlException('USER_DEFINED', 6512, msg, false) }, variables: unchanged };
+    const failure = e instanceof PlsqlException ? e : new PlsqlException('USER_DEFINED', 6512, e instanceof Error ? e.message : String(e), false);
+    return { outcome: { ok: false, parseError: false, error: failure }, variables: unchanged };
   }
+}
+
+export type CompoundTriggerRun = (point: TimingPoint, preset: ReadonlyMap<string, Scalar>, assignmentRefusals: ReadonlyMap<string, string>) => PlsqlVariableRun;
+
+export function openCompoundTrigger(source: string, host: PlsqlHost): CompoundTriggerRun {
+  const compound = parseCompoundTrigger(source);
+  const interp = new PlsqlInterpreter(host);
+  const shared = interp.openUnit(compound.declarations);
+  return (point, preset, assignmentRefusals) => {
+    const section = compound.sections.find(candidate => candidate.point === point);
+    const unchanged = new Map(preset);
+    if (section === undefined) return { outcome: { ok: true, parseError: false, error: null }, variables: unchanged };
+    return variablesAfter(unchanged, () => interp.runWithin(shared, section.block, preset, assignmentRefusals));
+  };
 }
 
 export function runAnonymousBlock(source: string, host: PlsqlHost): PlsqlRunOutcome {

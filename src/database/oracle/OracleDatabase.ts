@@ -140,7 +140,7 @@ import { captureFields } from './triggers/memento';
 import { ConsumerGroupSwitcher } from './resource/ConsumerGroupSwitcher';
 import { PlanGenerator } from './plan/PlanGenerator';
 import { PlsqlException, findPredefinedException } from './plsql/PlsqlException';
-import { runAnonymousBlockSteps, runBlockWithVariables, PlsqlInterpreter, type PlsqlRunOutcome } from './plsql';
+import { openCompoundTrigger, runAnonymousBlockSteps, runBlockWithVariables, PlsqlInterpreter, type CompoundTriggerRun, type PlsqlRunOutcome } from './plsql';
 import type { PlsqlHost, StoredUnitLike, Scalar, PackageSection, PackageRuntimeHandle, PackageSessionState } from './plsql';
 import type { StaticCursor } from './plsql/staticSqlText';
 import { compilePackageSection, declarationNames } from './plsql';
@@ -149,23 +149,12 @@ import { renderDateFormat } from './functions/dateFormatModel';
 import { builtinPackageArguments, builtinPackageCallFault, requireBuiltinSqlFunction } from './packages/BuiltinPackageCalls';
 import { compileStoredUnit, absoluteLineOf, staticSqlErrors, anonymousBlockErrors, badBindErrors, compilationErrors, invalidCallErrors, missingSpecificationErrors, packageNameErrors, type RelationCheck, semanticErrors } from './plsql/unitSource';
 import { followSynonyms, relationVisible, tableColumnNames } from './naming/SynonymResolution';
-import { parsePlsql, PREDEFINED_NOT_NULL_SUBTYPES } from './plsql/PlsqlParser';
+import { parseCompoundTrigger, parsePlsql, PREDEFINED_NOT_NULL_SUBTYPES } from './plsql/PlsqlParser';
 import type { PlsqlCompilationError } from './plsql/unitSource';
 import { PlsqlLexParseError, withStandardLiterals } from './plsql/PlsqlLexer';
+import { CorrelationNames, lineAndColumn } from './triggers/CorrelationNames';
+import { asAnalysedBlock, declaredTimingPoints, sectionErrors } from './triggers/CompoundTrigger';
 import { storedErrorText } from './plsql/ExpectedSymbols';
-
-const TRIGGER_PLACEHOLDER_GROWTH = 3;
-
-function triggerPosition(body: string, rewrittenOffset: number): { line: number; position: number } {
-  let shift = 0;
-  for (const placeholder of body.matchAll(/:(?:NEW|OLD)\."?([\w$#\uE000-\uEFFF]+)"?/gi)) {
-    if (placeholder.index! + shift + placeholder[0].length + TRIGGER_PLACEHOLDER_GROWTH > rewrittenOffset) break;
-    shift += TRIGGER_PLACEHOLDER_GROWTH;
-  }
-  const original = Math.max(0, rewrittenOffset - shift);
-  const before = body.slice(0, original);
-  return { line: before.split('\n').length, position: original - (before.lastIndexOf('\n') + 1) + 1 };
-}
 
 import { SchedulerManager } from './scheduler/SchedulerManager';
 import { FlashbackArchive, FlashbackArchiveTablespace } from './flashback/FlashbackArchive';
@@ -241,9 +230,13 @@ function splitWhenClause(body: string): { condition: string | null; body: string
   return { condition: body.slice(when[0].length, end), body: body.slice(end + 1).trim() };
 }
 
+function triggerSource(names: CorrelationNames, text: string): string {
+  return names.withPlaceholders(text.replace(/\bUPDATING\s*\(\s*'(\w+)'\s*\)/gi, (_whole, column: string) => `TRG_UPDATING_${column.toUpperCase()}`));
+}
+
 function bareTriggerBody(text: string): string {
   const body = text.trim().replace(/^FOR\s+EACH\s+ROW\s*/i, '');
-  return body.replace(/^REFERENCING\b[\s\S]*?(?=\bFOR\s+EACH\s+ROW\b|\bWHEN\b|\bDECLARE\b|\bBEGIN\b)/i, '').replace(/^FOR\s+EACH\s+ROW\s*/i, '');
+  return body.replace(/^REFERENCING\b[\s\S]*?(?=\bFOR\s+EACH\s+ROW\b|\bWHEN\b|\bCOMPOUND\b|\bDECLARE\b|\bBEGIN\b)/i, '').replace(/^FOR\s+EACH\s+ROW\s*/i, '');
 }
 
 export interface StoredPLSQLUnit {
@@ -1907,46 +1900,52 @@ export class OracleDatabase implements SqlCommandHost {
     if (failure !== null) this.logTriggerFailure(0, failure);
   }
 
-  compileTrigger(trigger: Pick<TriggerMeta, 'schema' | 'name' | 'body' | 'forEachRow' | 'tableSchema' | 'tableName'>): PlsqlCompilationError[] {
+  compileTrigger(trigger: Pick<TriggerMeta, 'schema' | 'name' | 'body' | 'forEachRow' | 'tableSchema' | 'tableName' | 'timingPoints' | 'referencing'>): PlsqlCompilationError[] {
     this.catalog.noteCompiled(trigger.schema, trigger.name, 'TRIGGER');
-    if (!trigger.forEachRow) {
-      const bind = /:(NEW|OLD)\."?([\w$#\uE000-\uEFFF]+)"?/i.exec(trigger.body);
-      if (bind !== null) {
-        const before = trigger.body.slice(0, bind.index);
-        const line = before.split('\n').length;
-        const position = bind.index - (before.lastIndexOf('\n') + 1) + 1;
-        return [{ line, position, text: `PLS-00049: bad bind variable '${bind[1].toUpperCase()}.${bind[2].toUpperCase()}'` }];
-      }
-    }
-    if (trigger.forEachRow) {
-      const columns = (this.storage.getTableMeta(trigger.tableSchema, trigger.tableName)?.columns ?? this.storage.getViewMeta(trigger.tableSchema, trigger.tableName)?.columns?.map(name => ({ name })))?.map(column => column.name.toUpperCase());
-      if (columns !== undefined) {
-        for (const bind of trigger.body.matchAll(/:(NEW|OLD)\."?([\w$#\uE000-\uEFFF]+)"?/gi)) {
-          if (columns.includes(bind[2].toUpperCase())) continue;
-          const before = trigger.body.slice(0, bind.index);
-          const line = before.split('\n').length;
-          const position = (bind.index ?? 0) - (before.lastIndexOf('\n') + 1) + 1;
-          return [{ line, position, text: `PLS-00049: bad bind variable '${bind[1].toUpperCase()}.${bind[2].toUpperCase()}'` }];
-        }
-      }
-    }
+    const names = new CorrelationNames(trigger.referencing?.newName, trigger.referencing?.oldName);
     const { body } = splitWhenClause(bareTriggerBody(trigger.body));
-    const rewritten = body.replace(/:NEW\."?([\w$#\uE000-\uEFFF]+)"?/gi, (_whole, column: string) => `TRG_NEW_${column}`).replace(/:OLD\."?([\w$#\uE000-\uEFFF]+)"?/gi, (_whole, column: string) => `TRG_OLD_${column}`);
+    const compound = trigger.timingPoints !== undefined;
+    const binds = [...names.bindsIn(body)];
+    const columns = (this.storage.getTableMeta(trigger.tableSchema, trigger.tableName)?.columns ?? this.storage.getViewMeta(trigger.tableSchema, trigger.tableName)?.columns?.map(name => ({ name })))?.map(column => column.name.toUpperCase());
+    const bad = binds.find(bind => names.imageOf(bind.correlation) === null ? /^(?:NEW|OLD)$/.test(bind.correlation)
+      : (!compound && !trigger.forEachRow) || (columns !== undefined && !columns.includes(bind.column)));
+    if (bad !== undefined) return [{ ...lineAndColumn(body, bad.offset), text: oracleError(ORACLE_ERRORS.PLS_00049, `${bad.correlation}.${bad.column}`) }];
+    const rewritten = names.withPlaceholders(body);
     try {
-      const program = parsePlsql(rewritten);
+      const parsed = compound ? parseCompoundTrigger(rewritten) : null;
+      const positionAt = (offset: number): { line: number; position: number } => names.positionIn(body, offset);
+      if (parsed !== null) {
+        const placed = [...rewritten.matchAll(/\bTRG_(NEW|OLD)_([\w$#\uE000-\uEFFF]+)(\s*:=)?/g)].map(use => ({ offset: use.index!, name: `${use[1]}.${use[2]}`, assigned: use[3] !== undefined }));
+        const refused = sectionErrors(parsed, placed, positionAt);
+        if (refused.length > 0) return refused;
+      }
+      const program = parsed === null ? parsePlsql(rewritten) : asAnalysedBlock(parsed);
       const lines = body.split('\n');
       const relations = this.relationCheckFor(trigger.schema);
       const placeholders = new Set([...rewritten.matchAll(/\bTRG_(?:NEW|OLD)_[\w$#\uE000-\uEFFF]+/gi)].map(placeholder => placeholder[0].toUpperCase()));
       const known = new Set([...this.storedUnitNames(), ...EVENT_FUNCTION_NAMES, ...TRIGGER_PREDICATES]);
-      const semantic = semanticErrors(program, placeholders, offset => triggerPosition(body, offset), { known, dictionary: relations, packageMember: false });
+      const semantic = semanticErrors(program, placeholders, positionAt, { known, dictionary: relations, packageMember: false });
       return compilationErrors(semantic, staticSqlErrors(program, lines, relations, new Set(), semantic));
     } catch (e) {
       const text = e instanceof Error ? e.message : String(e);
       if (e instanceof PlsqlLexParseError && e.offset >= 0) {
-        return [{ ...triggerPosition(body, e.offset), text: storedErrorText(text) }];
+        return [{ ...names.positionIn(body, e.offset), text: storedErrorText(text) }];
       }
       const line = e instanceof PlsqlLexParseError && e.line > 0 ? e.line : 1;
       return [{ line, position: 1, text }];
+    }
+  }
+
+  openCompoundTrigger(executor: BaseExecutor, trigger: TriggerMeta): CompoundTriggerRun | undefined {
+    const oraExecutor = executor as OracleExecutor;
+    if (trigger.timingPoints === undefined) return undefined;
+    const names = new CorrelationNames(trigger.referencing?.newName, trigger.referencing?.oldName);
+    const { body } = splitWhenClause(bareTriggerBody(trigger.body));
+    try {
+      return oraExecutor.withDefinerRights(trigger.schema, () => openCompoundTrigger(triggerSource(names, body), this.buildPlsqlHost(oraExecutor, oraExecutor.serverOutput).host));
+    } catch (failure) {
+      if (failure instanceof PlsqlLexParseError) throw oracleFailure(ORACLE_ERRORS.ORA_04098, `${trigger.schema}.${trigger.name}`);
+      throw failure;
     }
   }
 
@@ -1976,10 +1975,8 @@ export class OracleDatabase implements SqlCommandHost {
     for (const column of columns) preset.set(`TRG_UPDATING_${column.name.toUpperCase()}`, event === 'UPDATE' && (firing.updatedColumns?.includes(column.name.toUpperCase()) ?? true));
     preset.set('DELETING', event === 'DELETE');
 
-    const rewrite = (text: string): string => text
-      .replace(/\bUPDATING\s*\(\s*'(\w+)'\s*\)/gi, (_whole, column: string) => `TRG_UPDATING_${column.toUpperCase()}`)
-      .replace(/:NEW\."?([\w$#\uE000-\uEFFF]+)"?/gi, (_whole, column: string) => `TRG_NEW_${column.toUpperCase()}`)
-      .replace(/:OLD\."?([\w$#\uE000-\uEFFF]+)"?/gi, (_whole, column: string) => `TRG_OLD_${column.toUpperCase()}`);
+    const names = new CorrelationNames(trigger.referencing?.newName, trigger.referencing?.oldName);
+    const rewrite = (text: string): string => triggerSource(names, text);
     const literal = (value: Scalar | undefined): string => {
       if (value === null || value === undefined) return 'NULL';
       if (typeof value === 'number') return String(value);
@@ -1996,19 +1993,20 @@ export class OracleDatabase implements SqlCommandHost {
         this.catalog.clearCompilationErrors(trigger.schema, trigger.name, 'TRIGGER');
       }
     }
-    const { condition: guard, body } = splitWhenClause(bareTriggerBody(trigger.body));
-    if (guard !== null) {
-      const condition = guard.replace(/(?<![\w.])(?::?)(NEW|OLD)\."?([\w$#\uE000-\uEFFF]+)"?/gi, (_whole, which: string, column: string) =>
-        literal(preset.get(`TRG_${which.toUpperCase()}_${column.toUpperCase()}`)));
-      const holds = this.executeSql(oraExecutor, `SELECT 1 FROM DUAL WHERE ${condition}`);
+    const { condition, body } = splitWhenClause(bareTriggerBody(trigger.body));
+    const guard = condition ?? (trigger.timingPoints === undefined ? null : trigger.whenCondition ?? null);
+    if (guard !== null && trigger.forEachRow && firing.point.endsWith('ROW')) {
+      const restriction = names.inCondition(guard, placeholder => literal(preset.get(placeholder)));
+      const holds = oraExecutor.runRecursive(() => this.executeSql(oraExecutor, `SELECT 1 FROM DUAL WHERE ${restriction}`));
       if (holds.rows.length === 0) return null;
     }
 
-    const { host } = this.buildPlsqlHost(oraExecutor, oraExecutor.serverOutput);
     this.triggerDepth++;
     let run;
     try {
-      run = runBlockWithVariables(rewrite(body), host, preset, assignmentRefusals);
+      run = firing.compound === undefined
+        ? runBlockWithVariables(rewrite(body), this.buildPlsqlHost(oraExecutor, oraExecutor.serverOutput).host, preset, assignmentRefusals)
+        : firing.compound(firing.point, preset, assignmentRefusals);
     } finally {
       this.triggerDepth--;
     }
@@ -3919,7 +3917,7 @@ export class OracleDatabase implements SqlCommandHost {
       return 'UPDATE';
     });
     const match = sql.match(
-      /^CREATE\s+(OR\s+REPLACE\s+)?(?:EDITIONABLE\s+|NONEDITIONABLE\s+)?TRIGGER\s+(?:"?([\w$#\uE000-\uEFFF]+)"?\.)?"?([\w$#\uE000-\uEFFF]+)"?\s+(BEFORE|AFTER|INSTEAD\s+OF)\s+(INSERT|UPDATE|DELETE)(?:\s+OR\s+(INSERT|UPDATE|DELETE))?(?:\s+OR\s+(INSERT|UPDATE|DELETE))?\s+ON\s+(?:"?([\w$#\uE000-\uEFFF]+)"?\.)?"?([\w$#\uE000-\uEFFF]+)"?(?:\s+FOR\s+EACH\s+ROW)?\s*([\s\S]*)$/i
+      /^CREATE\s+(OR\s+REPLACE\s+)?(?:EDITIONABLE\s+|NONEDITIONABLE\s+)?TRIGGER\s+(?:"?([\w$#\uE000-\uEFFF]+)"?\.)?"?([\w$#\uE000-\uEFFF]+)"?\s+(BEFORE|AFTER|INSTEAD\s+OF|FOR)\s+(INSERT|UPDATE|DELETE)(?:\s+OR\s+(INSERT|UPDATE|DELETE))?(?:\s+OR\s+(INSERT|UPDATE|DELETE))?\s+ON\s+(?:"?([\w$#\uE000-\uEFFF]+)"?\.)?"?([\w$#\uE000-\uEFFF]+)"?(?:\s+FOR\s+EACH\s+ROW)?\s*([\s\S]*)$/i
     );
     if (!match) return emptyResult('ORA-24344: success with compilation error');
 
@@ -3927,15 +3925,23 @@ export class OracleDatabase implements SqlCommandHost {
     const schema = (match[2] || executor.getContext().currentSchema || 'SYS').toUpperCase();
     const name = match[3].toUpperCase();
     executor.requireCreatePrivilege(schema, 'CREATE TRIGGER', 'CREATE ANY TRIGGER');
-    const timing = match[4].toUpperCase().replace(/\s+/g, ' ') as 'BEFORE' | 'AFTER' | 'INSTEAD OF';
+    const written = match[4].toUpperCase().replace(/\s+/g, ' ');
+    const declaresPoints = written === 'FOR';
     const events: Array<'INSERT' | 'UPDATE' | 'DELETE'> = [];
     for (const ev of [match[5], match[6], match[7]]) {
       if (ev) events.push(ev.toUpperCase() as 'INSERT' | 'UPDATE' | 'DELETE');
     }
     const ownSchema = schema === (executor.getContext().currentSchema || 'SYS').toUpperCase();
     const { schema: tableSchema, name: tableName } = executor.resolveNamedTable(match[8] ?? (ownSchema ? undefined : schema), match[9]);
-    const forEachRow = /FOR\s+EACH\s+ROW/i.test(sql);
     let body = (match[10] || '').trim();
+    const referencing = /^(?:FOR\s+EACH\s+ROW\s*)?REFERENCING\b[\s\S]*?(?=\bFOR\s+EACH\s+ROW\b|\bWHEN\b|\bFOLLOWS\b|\bENABLE\b|\bDISABLE\b|\bCOMPOUND\b|\bDECLARE\b|\bBEGIN\b|\bCALL\b|$)/i.exec(body)?.[0];
+    const names = CorrelationNames.declaredIn(referencing);
+    const compoundAt = /(?<=^[^']*)\bCOMPOUND\s+TRIGGER\b/i.exec(sql.slice(0, sql.length - body.length) + body.split(/\b(?:DECLARE|BEGIN)\b/i)[0])?.index;
+    const header = compoundAt === undefined ? sql : sql.slice(0, compoundAt);
+    const forEachRow = /FOR\s+EACH\s+ROW/i.test(header);
+    if (compoundAt !== undefined && forEachRow) throw executor.failureAt(sourceText.search(/\bCOMPOUND\s+TRIGGER\b/i), ORACLE_ERRORS.ORA_25026);
+    if (compoundAt !== undefined && !declaresPoints) throw executor.failureAt(sourceText.search(/\bCOMPOUND\s+TRIGGER\b/i), ORACLE_ERRORS.ORA_25028);
+    if (compoundAt === undefined && declaresPoints) return emptyResult('ORA-24344: success with compilation error');
     let enabled = true;
     const follows: Array<{ schema?: string; name: string }> = [];
     for (;;) {
@@ -3952,16 +3958,18 @@ export class OracleDatabase implements SqlCommandHost {
         body = body.slice(stateClause[0].length);
       } else break;
     }
-    let whenCondition: string | undefined;
-    const when = /^WHEN\s*\(([\s\S]*?)\)\s*(?=BEGIN\b|DECLARE\b|CALL\b)/i.exec(body);
-    if (when) whenCondition = when[1].trim();
+    const whenCondition = splitWhenClause(bareTriggerBody(body)).condition?.trim();
 
     executor.replaceOrRefuseTrigger(schema, name, orReplace, sourceText, { schema: tableSchema, name: tableName });
 
+    const compoundBody = compoundAt === undefined ? null : body.slice(body.search(/\bCOMPOUND\s+TRIGGER\b/i));
+    const timingPoints = compoundBody === null ? undefined : declaredTimingPoints(compoundBody);
+    const timing = declaresPoints ? (timingPoints?.includes('INSTEAD OF EACH ROW') ? 'INSTEAD OF' : 'BEFORE') : written as 'BEFORE' | 'AFTER' | 'INSTEAD OF';
     return executor.defineTrigger({
       schema, name, timing, events,
       tableName, tableSchema,
-      forEachRow, body, enabled, updateColumns, whenCondition, sourceText,
+      forEachRow: forEachRow || timingPoints?.some(point => point.endsWith('ROW')) === true, body: compoundBody ?? body, enabled, updateColumns, whenCondition, sourceText, timingPoints,
+      ...(referencing === undefined ? {} : { referencing: { newName: names.newName, oldName: names.oldName } }),
     }, follows.length > 0 ? follows : undefined);
   }
 

@@ -159,6 +159,18 @@ export class PlsqlInterpreter {
     }
   }
 
+  openUnit(declarations: readonly Declaration[]): Scope {
+    const shared = new Scope(null);
+    for (const declaration of declarations) this.declare(declaration, shared);
+    return shared;
+  }
+
+  runWithin(shared: Scope, block: Block, preset: ReadonlyMap<string, Scalar>, assignmentRefusals: ReadonlyMap<string, string>): Map<string, Scalar> {
+    for (const [name, value] of preset) shared.declareVar(name, { type: { name: 'VARCHAR2', args: [] }, value, constant: false, assignmentRefusal: assignmentRefusals.get(name) });
+    this.drive(this.execBlockSteps(block, shared));
+    return new Map([...preset.keys()].map(name => [name, (shared.vars.get(name.toUpperCase())?.value ?? null) as Scalar]));
+  }
+
   runWithVariables(block: Block, preset: ReadonlyMap<string, Scalar>, assignmentRefusals: ReadonlyMap<string, string> = new Map()): Map<string, Scalar> {
     const root = new Scope(null);
     for (const [name, value] of preset) root.declareVar(name, { type: { name: 'VARCHAR2', args: [] }, value, constant: false, assignmentRefusal: assignmentRefusals.get(name) });
@@ -687,7 +699,7 @@ export class PlsqlInterpreter {
           return;
         }
       }
-      const obj = this.resolveTarget(target.object, scope);
+      const obj = this.resolveTarget(target.object, scope) ?? this.recordFilledAt(target.object, scope);
       if (obj instanceof PlsqlRecord) {
         const f = obj.fields.get(target.name) ?? { type: { name: 'ANY', args: [] }, value: null, constant: false };
         f.value = f.type.name === 'ANY' ? value : this.coerceToType(value, f.type, scope);
@@ -731,6 +743,16 @@ export class PlsqlInterpreter {
       throw refusal;
     }
     slot.value = this.coerceToType(value, slot.type, scope);
+  }
+
+  private recordFilledAt(target: AssignTarget, scope: Scope): PlsqlValue {
+    if (target.kind !== 'index') return null;
+    const collection = this.resolveTarget(target.base, scope);
+    if (!(collection instanceof PlsqlCollection) || collection.form !== 'assoc') return null;
+    const element = this.findCollectionType(scope, collection.typeName.toUpperCase())?.element;
+    const record = element === undefined ? null : this.defaultForType(element, scope);
+    if (record instanceof PlsqlRecord) collection.entries.set(collection.key(this.evalExpr(target.index, scope)), record);
+    return record;
   }
 
   private resolveTarget(target: AssignTarget, scope: Scope): PlsqlValue {
@@ -968,17 +990,22 @@ export class PlsqlInterpreter {
   }
 
   private expandRecordDml(sql: string, scope: Scope): string {
-    const insert = /^(\s*INSERT\s+INTO\s+((?:[A-Za-z][\w$#\uE000-\uEFFF]*\.)?[A-Za-z][\w$#\uE000-\uEFFF]*)\s+VALUES\s+)([A-Za-z][\w$#\uE000-\uEFFF]*)(\s*(?:RETURN(?:ING)?\b[\s\S]*)?;?\s*)$/i.exec(sql);
-    const update = /^(\s*UPDATE\s+((?:[A-Za-z][\w$#\uE000-\uEFFF]*\.)?[A-Za-z][\w$#\uE000-\uEFFF]*)(?:\s+[A-Za-z][\w$#\uE000-\uEFFF]*)?\s+SET\s+)ROW\s*=\s*([A-Za-z][\w$#\uE000-\uEFFF]*)(\s[\s\S]*|;?\s*)$/i.exec(sql);
+    const insert = /^(\s*INSERT\s+INTO\s+((?:[A-Za-z][\w$#\uE000-\uEFFF]*\.)?[A-Za-z][\w$#\uE000-\uEFFF]*)\s+VALUES\s+)([A-Za-z][\w$#\uE000-\uEFFF]*(?:\s*\([^()]*\))?)(\s*(?:RETURN(?:ING)?\b[\s\S]*)?;?\s*)$/i.exec(sql);
+    const update = /^(\s*UPDATE\s+((?:[A-Za-z][\w$#\uE000-\uEFFF]*\.)?[A-Za-z][\w$#\uE000-\uEFFF]*)(?:\s+[A-Za-z][\w$#\uE000-\uEFFF]*)?\s+SET\s+)ROW\s*=\s*([A-Za-z][\w$#\uE000-\uEFFF]*(?:\s*\([^()]*\))?)(\s[\s\S]*|;?\s*)$/i.exec(sql);
     const match = insert ?? update;
     if (match === null) return sql;
-    const record = scope.findSlot(match[3])?.value;
+    const record = this.recordNamed(match[3], scope);
     if (!(record instanceof PlsqlRecord)) return sql;
     const columns = [...(this.host.statementColumns?.(`update ${match[2]}`) ?? [])];
     if (columns.length === 0) return sql;
     const literal = (column: string): string => this.toSqlLiteral(record.fields.get(column)?.value ?? null);
     if (insert !== null) return `${match[1]}(${columns.map(literal).join(', ')})${match[4]}`;
     return `${match[1]}${columns.map(column => `${column} = ${literal(column)}`).join(', ')}${match[4]}`;
+  }
+
+  private recordNamed(written: string, scope: Scope): PlsqlValue {
+    const value = scope.findSlot(written.split('(')[0].trim())?.value ?? null;
+    return written.includes('(') && value instanceof PlsqlCollection ? this.evalExpr(PlsqlParser.parseExpression(written), scope) : value;
   }
 
   private execDml(rawSql: string, scope: Scope, interpolate: boolean, explicit?: AssignTarget[], written?: StaticCursor): void {

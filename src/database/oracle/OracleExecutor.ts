@@ -134,6 +134,9 @@ import { EXTENT_BLOCKS, SpaceQuota, type QuotaRefusal, type TableGrowth } from '
 import { noteRowsBeforeFailure, rowsBeforeFailure } from '../engine/executor/FetchedBeforeFailure';
 import { PendingReferences } from './constraints/PendingReferences';
 import type { ParentRemoval } from './constraints/ConstraintValidator';
+import { CorrelationNames } from './triggers/CorrelationNames';
+import { timingPointOf } from './triggers/CompoundTrigger';
+import type { CompoundTriggerRun } from './plsql';
 import { MutatingTables } from './triggers/MutatingTables';
 import { DbmsOutputBuffer } from './plsql/DbmsOutputBuffer';
 import { composeExtendedRowid, decodeRowid, rowidFormat } from './executor/RowId';
@@ -493,6 +496,8 @@ const ODCI_COLLECTION_TYPES: Readonly<Record<string, { name: string; precision?:
 };
 
 const SECURITY_VIOLATION = 2004;
+
+const compoundRunKey = (trigger: TriggerMeta, event: string): string => `${trigger.schema}.${trigger.name}:${event}`;
 
 export class OracleExecutor extends BaseExecutor {
   declare protected catalog: OracleCatalog;
@@ -2249,10 +2254,10 @@ export class OracleExecutor extends BaseExecutor {
           this.tableGrowth = prevGrowth;
         }
       },
-      () => this.mutatingTables.duringStatement(() => (statementScope === null ? this.dispatchStatement(statement) : andThen(this.dispatchStatement(statement), (out) => {
+      () => this.mutatingTables.duringStatement(() => this.closingCompoundsOnFailure(() => (statementScope === null ? this.dispatchStatement(statement) : andThen(this.dispatchStatement(statement), (out) => {
         this.requireGrowthWithinQuota(growth, statement);
         return out;
-      }))),
+      })))),
       (out) => {
         if (statementScope !== null) this.txn.releaseSavepoint(statementScope);
         if (isDdl) this.stampDdlTimes(statement);
@@ -9974,6 +9979,7 @@ export class OracleExecutor extends BaseExecutor {
     const when = /\bwhen\s*\(/i.exec(text);
     if (when === null) return;
     if (!draft.forEachRow) throw this.positionedFailure(when.index, ORACLE_ERRORS.ORA_04077);
+    const names = new CorrelationNames(draft.referencing?.newName, draft.referencing?.oldName);
     const reserved = new Set(['AND', 'OR', 'NOT', 'IS', 'NULL', 'IN', 'BETWEEN', 'LIKE', 'DATE', 'TIMESTAMP', 'INTERVAL', 'SYSDATE', 'SYSTIMESTAMP', 'USER', 'UID', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'NEW', 'OLD', 'PARENT', 'TRUE', 'FALSE', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'DAY', 'MONTH', 'YEAR', 'HOUR', 'MINUTE', 'SECOND', 'TO', 'ESCAPE']);
     const start = when.index + when[0].length;
     let depth = 1;
@@ -9983,13 +9989,17 @@ export class OracleExecutor extends BaseExecutor {
     for (const token of condition.matchAll(/(?<![\w$#.:])([A-Za-z][\w$#\uE000-\uEFFF]*)(?:\s*\.\s*([A-Za-z][\w$#\uE000-\uEFFF]*))?(?!\s*\()/g)) {
       const first = token[1].toUpperCase();
       const offset = start + token.index!;
-      if ((first === 'NEW' || first === 'OLD') && token[2] !== undefined) {
+      if (names.imageOf(first) !== null && token[2] !== undefined) {
         if (tableColumns.length > 0 && !tableColumns.includes(token[2].toUpperCase())) throw this.positionedFailure(offset, ORACLE_ERRORS.ORA_00904, token[2].toUpperCase());
         continue;
       }
       if (reserved.has(first) || /^\d/.test(first)) continue;
       throw this.positionedFailure(offset, ORACLE_ERRORS.ORA_04076);
     }
+  }
+
+  failureAt(offset: number, template: string): Error {
+    return this.positionedFailure(offset, template);
   }
 
   private offsetOfTriggerName(name: string, sourceText?: string): number {
@@ -10017,7 +10027,8 @@ export class OracleExecutor extends BaseExecutor {
     const onView = this.storage.viewExists(draft.tableSchema, draft.tableName);
     if (draft.timing === 'INSTEAD OF' && !onView) this.refuse(ORACLE_ERRORS.ORA_25002);
     if (draft.timing !== 'INSTEAD OF' && onView) this.refuse(ORACLE_ERRORS.ORA_25001);
-    const bodyWithoutStrings = draft.body.replace(/'(?:[^']|'')*'/g, "''");
+    const names = new CorrelationNames(draft.referencing?.newName, draft.referencing?.oldName);
+    const bodyWithoutStrings = draft.timingPoints === undefined ? names.inStandardNames(draft.body.replace(/'(?:[^']|'')*'/g, "''")) : '';
     if (!draft.forEachRow && draft.timing !== 'INSTEAD OF' && /:\s*(?:new|old)\s*\./i.test(bodyWithoutStrings)) this.refuse(ORACLE_ERRORS.ORA_04082);
     if (draft.forEachRow && /:\s*old\s*\.\s*\w+\s*:=/i.test(bodyWithoutStrings)) this.refuse(ORACLE_ERRORS.ORA_04085);
     const tableColumns = (this.storage.getTableMeta(draft.tableSchema, draft.tableName)?.columns ?? []).map(column => column.name.toUpperCase());
@@ -10027,7 +10038,7 @@ export class OracleExecutor extends BaseExecutor {
     if (draft.whenCondition !== undefined && draft.whenCondition.trim() !== '') this.validateTriggerWhen(draft, tableColumns);
     const written = draft.sourceText;
     const header = written === undefined ? undefined
-      : /\bTRIGGER\s+([\s\S]*?)(?=\s+(?:REFERENCING|FOLLOWS|ENABLE|DISABLE|WHEN|DECLARE|BEGIN|CALL)\b|$)/i.exec(written)?.[1].replace(/\s+/g, ' ').trim();
+      : /\bTRIGGER\s+([\s\S]*?)(?=\s+(?:FOLLOWS|ENABLE|DISABLE|WHEN|COMPOUND|DECLARE|BEGIN|CALL)\b|$)/i.exec(written)?.[1].trim();
     const trigger: TriggerMeta = { ...draft, forEachRow: draft.forEachRow || draft.timing === 'INSTEAD OF', description: header };
     const missingLeaders: string[] = [];
     const invalidLeaders: string[] = [];
@@ -10114,7 +10125,8 @@ export class OracleExecutor extends BaseExecutor {
   ) {
     if (!this.commandHost) return [];
     const firing = this.storage.getTriggersForTable(schema, tableName).filter((trigger) =>
-      trigger.enabled && trigger.timing === timing && trigger.events.includes(event) && trigger.forEachRow === rowLevel
+      trigger.enabled && trigger.events.includes(event)
+      && (trigger.timingPoints === undefined ? trigger.timing === timing && trigger.forEachRow === rowLevel : !rowLevel || trigger.timingPoints.includes(timingPointOf(timing, true)))
       && (event !== 'UPDATE' || trigger.updateColumns === undefined || updatedColumns === undefined
         || trigger.updateColumns.some((column) => updatedColumns.includes(column))));
     const ordered: typeof firing = [];
@@ -10134,13 +10146,47 @@ export class OracleExecutor extends BaseExecutor {
     return ordered;
   }
 
+  private compoundRuns = new Map<string, readonly CompoundTriggerRun[]>();
+
+  private openCompound(trigger: TriggerMeta, event: string): void {
+    const run = this.requireCommandHost().openCompoundTrigger(this, trigger);
+    const key = compoundRunKey(trigger, event);
+    if (run !== undefined) this.compoundRuns.set(key, [...(this.compoundRuns.get(key) ?? []), run]);
+  }
+
+  private openedCompound(trigger: TriggerMeta, event: string): CompoundTriggerRun | undefined {
+    return this.compoundRuns.get(compoundRunKey(trigger, event))?.at(-1) ?? this.requireCommandHost().openCompoundTrigger(this, trigger);
+  }
+
+  private closeCompound(trigger: TriggerMeta, event: string): void {
+    const key = compoundRunKey(trigger, event);
+    const opened = this.compoundRuns.get(key)?.slice(0, -1) ?? [];
+    if (opened.length === 0) this.compoundRuns.delete(key);
+    else this.compoundRuns.set(key, opened);
+  }
+
+  private closingCompoundsOnFailure<T>(run: () => T): T {
+    const opened = new Map(this.compoundRuns);
+    try {
+      return run();
+    } catch (failure) {
+      this.compoundRuns = opened;
+      throw failure;
+    }
+  }
+
   private fireStatementTriggers(
     schema: string, tableName: string, tableMeta: TableMeta, event: 'INSERT' | 'UPDATE' | 'DELETE', timing: 'BEFORE' | 'AFTER',
     updatedColumns?: readonly string[],
   ): void {
     if (this.loadsDirectly(schema, tableName)) return;
+    const point = timingPointOf(timing, false);
     for (const trigger of this.triggersFor(schema, tableName, event, timing, false, updatedColumns)) {
-      this.requireCommandHost().runTrigger(this, { trigger, event, columns: tableMeta.columns, oldRow: null, newRow: null, updatedColumns });
+      if (timing === 'BEFORE') this.openCompound(trigger, event);
+      if (trigger.timingPoints?.includes(point) !== false) {
+        this.requireCommandHost().runTrigger(this, { trigger, event, columns: tableMeta.columns, oldRow: null, newRow: null, updatedColumns, point, compound: this.openedCompound(trigger, event) });
+      }
+      if (timing === 'AFTER') this.closeCompound(trigger, event);
     }
   }
 
@@ -10156,7 +10202,7 @@ export class OracleExecutor extends BaseExecutor {
     }
     const settled = timing === 'INSTEAD OF' || (event === 'INSERT' && timing === 'BEFORE' && this.mutatingTables.changesOneRow);
     for (const trigger of triggers) {
-      const fire = (): StorageRow | null => this.requireCommandHost().runTrigger(this, { trigger, event, columns: tableMeta.columns, oldRow, newRow, updatedColumns }) as StorageRow | null;
+      const fire = (): StorageRow | null => this.requireCommandHost().runTrigger(this, { trigger, event, columns: tableMeta.columns, oldRow, newRow, updatedColumns, point: timingPointOf(timing, true), compound: this.openedCompound(trigger, event) }) as StorageRow | null;
       const changed = settled ? fire() : this.mutatingTables.duringCall(fire, { schema, table: tableName, row: oldRow });
       if (timing === 'BEFORE' && changed !== null && newRow !== null) {
         for (let index = 0; index < newRow.length; index++) newRow[index] = changed[index];

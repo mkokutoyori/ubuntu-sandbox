@@ -41,6 +41,11 @@ export function ignoredSymbolMessage(symbol: string, expected: readonly string[]
   return `${encounteredMessage(symbol, expected)}\nThe symbol "${symbol}" was ignored.`;
 }
 
+export const COMPOUND_SECTION_WORDS = ['before', 'after', 'instead'] as const;
+export const EMPTY_COMPOUND_TRIGGER = [
+  'function pragma procedure subtype type <an identifier>', '<a double-quoted delimited-identifier> current cursor delete', 'exists prior before after instead',
+];
+
 export function encounteredMessage(symbol: string, expected: readonly string[], substitute?: string): string {
   const lines = [`PLS-00103: Encountered the symbol "${symbol}" when expecting one of the following:`, ...expected];
   if (substitute !== undefined) lines.push(`The symbol "${substitute}" was substituted for "${symbol}" to continue.`);

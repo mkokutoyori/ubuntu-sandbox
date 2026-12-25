@@ -266,6 +266,8 @@ export interface TriggerMeta {
   tableSchema: string;
   forEachRow: boolean;
   whenCondition?: string;
+  timingPoints?: string[];
+  referencing?: { newName: string; oldName: string };
   updateColumns?: string[];
   body: string;
   sourceText?: string;

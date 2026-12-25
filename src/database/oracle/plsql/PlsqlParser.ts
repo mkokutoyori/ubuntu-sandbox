@@ -1,6 +1,7 @@
 import { isPlaceholderVariable } from './placeholders';
+import { timingPointOf, type CompoundTriggerBody, type TimingPoint, type TimingSection } from '../triggers/CompoundTrigger';
 import { tokenizePlsql, PlsqlToken, PlsqlLexParseError } from './PlsqlLexer';
-import { AFTER_CALL_NAME, AFTER_CALL_STATEMENT, AFTER_BLOCK_END, AFTER_END_OF_FILE, AFTER_EXPRESSION_OPERAND, AFTER_PARAMETER_TYPE, EXPRESSION_AFTER_ASSIGNMENT, EXPRESSION_AFTER_OPERATOR, encounteredMessage, ignoredSymbolMessage } from './ExpectedSymbols';
+import { COMPOUND_SECTION_WORDS, EMPTY_COMPOUND_TRIGGER, AFTER_CALL_NAME, AFTER_CALL_STATEMENT, AFTER_BLOCK_END, AFTER_END_OF_FILE, AFTER_EXPRESSION_OPERAND, AFTER_PARAMETER_TYPE, EXPRESSION_AFTER_ASSIGNMENT, EXPRESSION_AFTER_OPERATOR, encounteredMessage, ignoredSymbolMessage } from './ExpectedSymbols';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import { DateTimeValue } from './DateTimeValue';
 import { formatInterval, INTERVAL_ARITHMETIC_PRECISION, parseIntervalText } from '../functions/intervalValue';
@@ -82,6 +83,48 @@ export class PlsqlParser {
     return { declarations, initBody, initHandlers };
   }
 
+  static parseCompoundTrigger(source: string): CompoundTriggerBody {
+    const p = new PlsqlParser(source);
+    p.eatKw('COMPOUND');
+    p.eatKw('TRIGGER');
+    const declarations: Declaration[] = [];
+    const sections: TimingSection[] = [];
+    p.parseDeclarations(declarations, COMPOUND_SECTION_WORDS.map(word => word.toUpperCase()).concat('END'));
+    if (p.isKw('END')) p.encounteredExpecting(EMPTY_COMPOUND_TRIGGER);
+    while (!p.isKw('END') && !p.atEof()) {
+      const offset = p.cur().pos;
+      const point = p.parseTimingPoint();
+      if (p.isKw('AS')) p.advance();
+      else p.eatKw('IS');
+      const local: Declaration[] = [];
+      p.parseDeclarations(local);
+      const block = p.parseBlockBody(local);
+      const closedAt = p.cur().pos;
+      const closedAs = p.parseTimingPoint();
+      p.eatOp(';');
+      sections.push({ point, offset, endOffset: p.cur().pos, closedAs: { point: closedAs, offset: closedAt }, block });
+    }
+    p.eatKw('END');
+    if (p.cur().type === 'ident') p.advance();
+    if (p.isOp(';')) p.advance();
+    if (!p.atEof()) p.encountered();
+    return { declarations, sections };
+  }
+
+  private parseTimingPoint(): TimingPoint {
+    const timing = this.isKw('BEFORE') || this.isKw('AFTER') ? this.advance().upper as 'BEFORE' | 'AFTER' : 'INSTEAD OF';
+    if (timing === 'INSTEAD OF') {
+      this.eatKw('INSTEAD');
+      this.eatKw('OF');
+    } else if (this.isKw('STATEMENT')) {
+      this.advance();
+      return timingPointOf(timing, false);
+    }
+    this.eatKw('EACH');
+    this.eatKw('ROW');
+    return timingPointOf(timing, true);
+  }
+
   private peek(o = 0): PlsqlToken { return this.toks[Math.min(this.i + o, this.toks.length - 1)]; }
   private cur(): PlsqlToken { return this.toks[this.i]; }
   private atEof(): boolean { return this.cur().type === 'eof'; }
@@ -150,6 +193,13 @@ export class PlsqlParser {
       this.advance();
       this.parseDeclarations(declarations);
     }
+    const block = this.parseBlockBody(declarations);
+    if (this.cur().type === 'ident' && !isPlaceholderVariable(this.cur().value)) this.advance();
+    else if (!outermost) this.requireBlockEnd();
+    return block;
+  }
+
+  private parseBlockBody(declarations: Declaration[]): Block {
     this.eatKw('BEGIN');
     const body = this.parseStatementsUntil(['END', 'EXCEPTION']);
     const handlers: ExceptionHandler[] = [];
@@ -158,8 +208,6 @@ export class PlsqlParser {
       this.parseHandlers(handlers);
     }
     this.eatKw('END');
-    if (this.cur().type === 'ident' && !isPlaceholderVariable(this.cur().value)) this.advance();
-    else if (!outermost) this.requireBlockEnd();
     return { kind: 'block', declarations, body, handlers };
   }
 
@@ -1213,6 +1261,10 @@ function exprToName(e: Expr): string {
   if (e.kind === 'ident') return e.name;
   if (e.kind === 'member') return exprToName(e.object) + '.' + e.name;
   return '';
+}
+
+export function parseCompoundTrigger(source: string): CompoundTriggerBody {
+  return PlsqlParser.parseCompoundTrigger(source);
 }
 
 export function parsePlsql(source: string): Block {
