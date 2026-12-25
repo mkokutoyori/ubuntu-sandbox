@@ -37,6 +37,7 @@ import {
   OSPF_VERSION_2,
   createDefaultOSPFConfig,
   adjacencyChangeIsLogged,
+  adjacencyChangeText,
   OSPF_ROUTER_ID_ABSENT,
 } from './types';
 import type { IProtocolEngine } from '../core/interfaces';
@@ -1723,7 +1724,9 @@ export class OSPFEngine implements IProtocolEngine {
     this.neighborChangeCount++;
     const logged = adjacencyChangeIsLogged(this.config, from, next);
     if (this.logAdjacencyChanges || logged) {
-      this.eventLog.push(`%OSPF-5-ADJCHG: Process ${this.config.processId}, Nbr ${neighbor.routerId} on ${iface.name} from ${from} to ${next}, ${event}`);
+      this.eventLog.push(`%OSPF-5-ADJCHG: ${adjacencyChangeText({
+        processId: this.config.processId, neighborId: neighbor.routerId, iface: iface.name, oldState: from, newState: next, event,
+      })}`);
     }
 
     this.getBus().publish({

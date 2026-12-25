@@ -32,7 +32,7 @@ beforeEach(() => {
   Logger.clear();
 });
 
-const REFUS = "% Invalid input detected at '^' marker.";
+const REFUS = /^ +\^\n% Invalid input detected at '\^' marker\.$/;
 
 type R = CiscoRouter & {
   cliHelp(s: string): string;
@@ -69,7 +69,7 @@ describe('§ Ce qu IOS appelle un privilege', () => {
 
   it('mais pas `show running-config`, qui vit au niveau 15', async () => {
     const r = new CiscoRouter('R0b') as R;
-    expect(await r.executeCommand('show running-config')).toBe(REFUS);
+    expect(await r.executeCommand('show running-config')).toMatch(REFUS);
   });
 });
 
@@ -79,7 +79,7 @@ describe('§ Premier contact', () => {
     expect(await r.executeCommand('show privilege')).toBe('Current privilege level is 15');
     await r.executeCommand('disable');
     expect(await r.executeCommand('show privilege')).toBe('Current privilege level is 1');
-    expect(await r.executeCommand('show running-config')).toBe(REFUS);
+    expect(await r.executeCommand('show running-config')).toMatch(REFUS);
   });
 });
 
@@ -131,7 +131,7 @@ describe('§ Deleguer sa premiere commande — et le piege', () => {
     const r = await delegue('R6');
     await r.executeCommand('disable');
     for (const c of ['show version', 'show ip route', 'show privilege']) {
-      expect(await r.executeCommand(c), c).toBe(REFUS);
+      expect(await r.executeCommand(c), c).toMatch(REFUS);
     }
   });
 
@@ -142,7 +142,7 @@ describe('§ Deleguer sa premiere commande — et le piege', () => {
     expect(await r.executeCommand('show ip route')).toContain('Codes:');
     expect(await r.executeCommand('show privilege')).toContain('level is 1');
     // …sans rendre au niveau 1 ce qu'on venait d'en retirer.
-    expect(await r.executeCommand('show running-config')).toBe(REFUS);
+    expect(await r.executeCommand('show running-config')).toMatch(REFUS);
   });
 
   it('et le niveau 5 garde ce qu on lui a donne', async () => {
@@ -171,7 +171,7 @@ describe('§ Le mot-cle `all`', () => {
   it('sans `all`, ce qui COMPLETE la commande ne passe pas', async () => {
     const r = await socle('R9', false);
     expect(await r.executeCommand('show running-config')).toContain('Building configuration...');
-    expect(await r.executeCommand('show running-config interface GigabitEthernet0/0')).toBe(REFUS);
+    expect(await r.executeCommand('show running-config interface GigabitEthernet0/0')).toMatch(REFUS);
   });
 
   it('avec `all`, toute la branche passe', async () => {
@@ -205,7 +205,7 @@ describe('§ Les quatre espaces de commandes', () => {
     expect(await r.executeCommand('interface GigabitEthernet0/0')).toBe('');
     expect(await r.executeCommand('description LIEN-VERS-LE-SIEGE')).toBe('');
     expect(await r.executeCommand('shutdown')).toBe('');
-    expect(await r.executeCommand('ip address 10.0.0.1 255.255.255.0')).toBe(REFUS);
+    expect(await r.executeCommand('ip address 10.0.0.1 255.255.255.0')).toMatch(REFUS);
   });
 });
 
@@ -297,7 +297,7 @@ describe('§ Les vues CLI', () => {
     expect(await r.executeCommand('show parser view')).toBe("Current view is 'NOC'");
     expect(await r.executeCommand('show version')).toContain('Cisco IOS Software');
     for (const c of ['show ip route', 'configure terminal', 'show running-config']) {
-      expect(await r.executeCommand(c), c).toBe(REFUS);
+      expect(await r.executeCommand(c), c).toMatch(REFUS);
     }
   });
 
@@ -313,7 +313,7 @@ describe('§ Les vues CLI', () => {
     expect(await r.executeCommand('show version')).toContain('Cisco IOS Software');
     expect(await r.executeCommand('show interfaces GigabitEthernet0/0'))
       .toContain('GigabitEthernet0/0 is');
-    expect(await r.executeCommand('show ip route')).toBe(REFUS);
+    expect(await r.executeCommand('show ip route')).toMatch(REFUS);
   });
 
   it('`show parser view all` marque la supervue et porte sa legende', async () => {
@@ -350,7 +350,7 @@ describe('§ include-exclusive et exclude', () => {
     await r.executeCommand('enable view A', { passwordInput: 'Vue@A2026' });
     expect(await r.executeCommand('show clock')).toContain('UTC');
     expect(await r.executeCommand('show ip route')).toContain('Codes:');
-    expect(await r.executeCommand('show running-config')).toBe(REFUS);
+    expect(await r.executeCommand('show running-config')).toMatch(REFUS);
   });
 
   it('un mauvais secret de vue est refuse', async () => {

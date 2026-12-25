@@ -23,8 +23,6 @@ Le carnet est vide, personne n'est encore levé :
 ```ios
 BOX-HOTEL>enable
 BOX-HOTEL#show ip nat translations
-Pro  Inside global          Inside local           Outside local          Outside global
-No NAT translations.
 ```
 
 Yannick envoie un `ping` au pare-feu de Tréval :
@@ -192,11 +190,11 @@ authentication of '192.168.1.21' (myself) with pre-shared key
 establishing CHILD_SA moulins{1}
 authentication of '203.0.113.2' with pre-shared key successful
 IKE_SA moulins[1] established between 192.168.1.21[192.168.1.21]...203.0.113.2[203.0.113.2]
-scheduling reauthentication in 9804s
-maximum IKE_SA lifetime 10344s
+scheduling reauthentication in 9838s
+maximum IKE_SA lifetime 10378s
 installing new virtual IP 10.99.0.10
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/NO_EXT_SEQ
-CHILD_SA moulins{1} established with SPIs 876a9ef4_i 878013d7_o and TS 10.99.0.10/32 === 10.10.0.0/24
+CHILD_SA moulins{1} established with SPIs 6d3007cc_i 122aa697_o and TS 10.99.0.10/32 === 10.10.0.0/24
 connection 'moulins' established successfully
 ```
 
@@ -225,16 +223,16 @@ root@ecoute:~# 10 packets captured
 0 packets dropped by kernel
 tcpdump -n -r sans-natt.pcap
 reading from file sans-natt.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-13:19:19.194197 IP 203.0.113.6.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
-13:19:19.194212 IP 203.0.113.2.500 > 203.0.113.6.500: isakmp: parent_sa ikev2_init[R]
-13:19:19.194235 IP 203.0.113.6.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
-13:19:19.194244 IP 203.0.113.2.500 > 203.0.113.6.500: isakmp: child_sa  ikev2_auth[R]
-13:19:39.194260 IP 203.0.113.6 > 203.0.113.2: ESP(spi=0x878013d7,seq=0x1), length 136
-13:19:39.194270 IP 203.0.113.2 > 203.0.113.6: ESP(spi=0x876a9ef4,seq=0x1), length 136
-13:19:40.194278 IP 203.0.113.6 > 203.0.113.2: ESP(spi=0x878013d7,seq=0x2), length 136
-13:19:40.194288 IP 203.0.113.2 > 203.0.113.6: ESP(spi=0x876a9ef4,seq=0x2), length 136
-13:19:41.194297 IP 203.0.113.6 > 203.0.113.2: ESP(spi=0x878013d7,seq=0x3), length 136
-13:19:41.194306 IP 203.0.113.2 > 203.0.113.6: ESP(spi=0x876a9ef4,seq=0x3), length 136
+13:19:19.194190 IP 203.0.113.6.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
+13:19:19.194205 IP 203.0.113.2.500 > 203.0.113.6.500: isakmp: parent_sa ikev2_init[R]
+13:19:19.194228 IP 203.0.113.6.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
+13:19:19.194237 IP 203.0.113.2.500 > 203.0.113.6.500: isakmp: child_sa  ikev2_auth[R]
+13:19:39.194260 IP 203.0.113.6 > 203.0.113.2: ESP(spi=0x122aa697,seq=0x1), length 136
+13:19:39.194270 IP 203.0.113.2 > 203.0.113.6: ESP(spi=0x6d3007cc,seq=0x1), length 136
+13:19:40.194278 IP 203.0.113.6 > 203.0.113.2: ESP(spi=0x122aa697,seq=0x2), length 136
+13:19:40.194288 IP 203.0.113.2 > 203.0.113.6: ESP(spi=0x6d3007cc,seq=0x2), length 136
+13:19:41.194297 IP 203.0.113.6 > 203.0.113.2: ESP(spi=0x122aa697,seq=0x3), length 136
+13:19:41.194306 IP 203.0.113.2 > 203.0.113.6: ESP(spi=0x6d3007cc,seq=0x3), length 136
 [1]+  Done                    tcpdump -i eth0 -n -w sans-natt.pcap host 203.0.113.6
 ```
 
@@ -244,7 +242,7 @@ Vu du portable de Yannick, cela donne :
 
 ```console
 root@nomade-lnx:~# ipsec statusall | grep bytes_i
-  moulins{1}:  AES_CBC_256/HMAC_SHA2_256_128, 0 bytes_i, 252 bytes_o (3 pkts, 40s ago), rekeying in 48 minutes
+  moulins{1}:  AES_CBC_256/HMAC_SHA2_256_128, 0 bytes_i, 252 bytes_o (3 pkts, 40s ago), rekeying in 47 minutes
 ```
 
 `0 bytes_i`, `252 bytes_o` : trois paquets sortis, aucun rentré. Et dans le carnet de la box :
@@ -315,11 +313,11 @@ authentication of '192.168.1.21' (myself) with pre-shared key
 establishing CHILD_SA moulins{2}
 authentication of '203.0.113.2' with pre-shared key successful
 IKE_SA moulins[2] established between 192.168.1.21[192.168.1.21]...203.0.113.2[203.0.113.2]
-scheduling reauthentication in 9820s
-maximum IKE_SA lifetime 10360s
+scheduling reauthentication in 10157s
+maximum IKE_SA lifetime 10697s
 installing new virtual IP 10.99.0.10
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/NO_EXT_SEQ
-CHILD_SA moulins{2} established with SPIs 44a80300_i 1a13056c_o and TS 10.99.0.10/32 === 10.10.0.0/24
+CHILD_SA moulins{2} established with SPIs 547fc706_i 2e696c4f_o and TS 10.99.0.10/32 === 10.10.0.0/24
 connection 'moulins' established successfully
 root@nomade-lnx:~# ping -c 3 10.10.0.20
 PING 10.10.0.20 (10.10.0.20) 56(84) bytes of data.
@@ -345,12 +343,12 @@ reading from file avec-natt.pcap, link-type EN10MB (Ethernet), snapshot length 2
 13:22:01.694396 IP 203.0.113.2.500 > 203.0.113.6.500: isakmp: parent_sa ikev2_init[R]
 13:22:01.694419 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
 13:22:01.694428 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
-13:22:01.694443 IP 203.0.113.6.4500 > 203.0.113.2.4500: UDP-encap: ESP(spi=0x1a13056c,seq=0x1), length 136
-13:22:01.694452 IP 203.0.113.2.4500 > 203.0.113.6.4500: UDP-encap: ESP(spi=0x44a80300,seq=0x1), length 136
-13:22:02.694464 IP 203.0.113.6.4500 > 203.0.113.2.4500: UDP-encap: ESP(spi=0x1a13056c,seq=0x2), length 136
-13:22:02.694474 IP 203.0.113.2.4500 > 203.0.113.6.4500: UDP-encap: ESP(spi=0x44a80300,seq=0x2), length 136
-13:22:03.694486 IP 203.0.113.6.4500 > 203.0.113.2.4500: UDP-encap: ESP(spi=0x1a13056c,seq=0x3), length 136
-13:22:03.694496 IP 203.0.113.2.4500 > 203.0.113.6.4500: UDP-encap: ESP(spi=0x44a80300,seq=0x3), length 136
+13:22:01.694443 IP 203.0.113.6.4500 > 203.0.113.2.4500: UDP-encap: ESP(spi=0x2e696c4f,seq=0x1), length 136
+13:22:01.694452 IP 203.0.113.2.4500 > 203.0.113.6.4500: UDP-encap: ESP(spi=0x547fc706,seq=0x1), length 136
+13:22:02.694464 IP 203.0.113.6.4500 > 203.0.113.2.4500: UDP-encap: ESP(spi=0x2e696c4f,seq=0x2), length 136
+13:22:02.694474 IP 203.0.113.2.4500 > 203.0.113.6.4500: UDP-encap: ESP(spi=0x547fc706,seq=0x2), length 136
+13:22:03.694486 IP 203.0.113.6.4500 > 203.0.113.2.4500: UDP-encap: ESP(spi=0x2e696c4f,seq=0x3), length 136
+13:22:03.694496 IP 203.0.113.2.4500 > 203.0.113.6.4500: UDP-encap: ESP(spi=0x547fc706,seq=0x3), length 136
 13:22:23.694527 IP 203.0.113.6.4500 > 203.0.113.2.4500: isakmp-nat-keep-alive
 [1]+  Done                    tcpdump -i eth0 -n -w avec-natt.pcap host 203.0.113.6
 ```
@@ -458,11 +456,11 @@ authentication of '192.168.1.21' (myself) with pre-shared key
 establishing CHILD_SA moulins{1}
 authentication of '203.0.113.2' with pre-shared key successful
 IKE_SA moulins[1] established between 192.168.1.21[192.168.1.21]...203.0.113.2[203.0.113.2]
-scheduling reauthentication in 9977s
-maximum IKE_SA lifetime 10517s
+scheduling reauthentication in 10111s
+maximum IKE_SA lifetime 10651s
 installing new virtual IP 10.99.0.10
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/NO_EXT_SEQ
-CHILD_SA moulins{1} established with SPIs 72a0b0f4_i a88ef9fd_o and TS 10.99.0.10/32 === 10.10.0.0/24
+CHILD_SA moulins{1} established with SPIs 0e26dd08_i 0fd34481_o and TS 10.99.0.10/32 === 10.10.0.0/24
 connection 'moulins' established successfully
 ```
 
@@ -491,8 +489,6 @@ PING 10.99.0.10 (10.99.0.10) 56(84) bytes of data.
 
 ```ios
 BOX-HOTEL#show ip nat translations
-Pro  Inside global          Inside local           Outside local          Outside global
-No NAT translations.
 ```
 
 Le carnet est vide. Un paquet arrive de Tréval pour `203.0.113.6`, port 4500, et la box ne se souvient plus de personne. Les deux extrémités du tunnel sont en parfaite santé, elles ont les bonnes clés, et elles ne peuvent plus se parler : c'est encore un trou noir, le troisième du livre, et cette fois le coupable est au milieu.
@@ -519,11 +515,11 @@ authentication of '192.168.1.21' (myself) with pre-shared key
 establishing CHILD_SA moulins{1}
 authentication of '203.0.113.2' with pre-shared key successful
 IKE_SA moulins[1] established between 192.168.1.21[192.168.1.21]...203.0.113.2[203.0.113.2]
-scheduling reauthentication in 10256s
-maximum IKE_SA lifetime 10796s
+scheduling reauthentication in 10200s
+maximum IKE_SA lifetime 10740s
 installing new virtual IP 10.99.0.10
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/NO_EXT_SEQ
-CHILD_SA moulins{1} established with SPIs 3fb92e81_i 292c42f9_o and TS 10.99.0.10/32 === 10.10.0.0/24
+CHILD_SA moulins{1} established with SPIs c2346831_i c2bfab63_o and TS 10.99.0.10/32 === 10.10.0.0/24
 connection 'moulins' established successfully
 ```
 
@@ -553,7 +549,7 @@ root@ecoute:~# 9 packets captured
 0 packets dropped by kernel
 tcpdump -n -r vivant.pcap | head -n 4
 reading from file vivant.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-13:27:36.194908 IP 203.0.113.6.4500 > 203.0.113.2.4500: isakmp-nat-keep-alive
+13:27:36.194907 IP 203.0.113.6.4500 > 203.0.113.2.4500: isakmp-nat-keep-alive
 13:27:56.194913 IP 203.0.113.6.4500 > 203.0.113.2.4500: isakmp-nat-keep-alive
 13:28:16.194917 IP 203.0.113.6.4500 > 203.0.113.2.4500: isakmp-nat-keep-alive
 13:28:36.194942 IP 203.0.113.6.4500 > 203.0.113.2.4500: isakmp-nat-keep-alive

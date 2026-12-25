@@ -90,7 +90,7 @@ describe('show ip route <address> renders the IOS detail block', () => {
       ad: 110, metric: 1, routeType: 'external-type2',
     });
 
-    const out = await r.executeCommand('show ip route 8.8.8.8');
+    const out = await r.executeCommand('show ip route 0.0.0.0');
     expect(out).toContain('Routing entry for 0.0.0.0/0');
     expect(out).toContain('type extern 2');
     expect(out).not.toContain('intra area');

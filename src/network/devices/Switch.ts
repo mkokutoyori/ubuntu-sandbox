@@ -1287,7 +1287,11 @@ export abstract class Switch extends Equipment {
   inheritAggregateSwitchport(aggregate: string, member: string): void {
     const source = this.switchportConfigs.get(aggregate);
     const cible = this.switchportConfigs.get(member);
-    if (!source || !cible) return;
+    if (!cible) return;
+    if (!source) {
+      this.switchportConfigs.set(aggregate, { ...this.ensureAggregateSwitchportConfig(aggregate), ...cible, trunkAllowedVlans: cible.trunkAllowedVlans.clone() });
+      return;
+    }
     cible.trunkAllowedVlans = source.trunkAllowedVlans.clone();
     cible.trunkNativeVlan = source.trunkNativeVlan;
     cible.hybridPvid = source.hybridPvid;

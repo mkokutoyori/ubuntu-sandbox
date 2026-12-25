@@ -13,6 +13,7 @@ export interface StpInterfaceAgent {
 
 export interface StpInterfaceHost {
   targetInterfaces(): string[];
+  interfacesOfTheLine(): readonly string[];
   stpAgent(): StpInterfaceAgent;
   recordStpLine(iface: string, knob: string, line: string): void;
   forgetStpLine(iface: string, knob: string): void;
@@ -76,6 +77,23 @@ type StpKnob = (args: StpArgs) => string;
 const knobNamed = (name: string): StpKnob => () => name;
 const perVlanKnob = (name: string): StpKnob => (args) => `vlan ${args.vlan} ${name}`;
 
+const PORTFAST_WARNING = [
+  '%Warning: portfast should only be enabled on ports connected to a single',
+  ' host. Connecting hubs, concentrators, switches, bridges, etc... to this',
+  ' interface  when portfast is enabled, can cause temporary bridging loops.',
+  ' Use with CAUTION',
+];
+
+export function portfastWarning(interfaces: readonly string[], onTrunk: boolean): string {
+  if (onTrunk) return PORTFAST_WARNING.join('\n');
+  const scope = interfaces.length > 1
+    ? [`%Portfast will be configured in ${interfaces.length} interfaces due to the range command`,
+      ' but will only have effect when the interfaces are in a non-trunking mode.']
+    : [`%Portfast has been configured on ${interfaces[0]} but will only`,
+      ' have effect when the interface is in a non-trunking mode.'];
+  return [...PORTFAST_WARNING, '', ...scope].join('\n');
+}
+
 export function stpInterfaceSpecs(ctx: () => StpInterfaceHost): CommandSpec[] {
   const surChaque = (
     knob: StpKnob,
@@ -125,6 +143,10 @@ export function stpInterfaceSpecs(ctx: () => StpInterfaceHost): CommandSpec[] {
     undo: defaire(knob, appliquer),
   });
 
+  const enablePortfast = surChaque(knobNamed('portfast'),
+    (args) => `portfast${args.portee ? ` ${args.portee}` : ''}`,
+    (agent, iface, args) => agent.setPortFast(iface, args.portee !== 'disable'));
+
   return [
     {
       id: 'config-if-stp-portfast',
@@ -132,9 +154,10 @@ export function stpInterfaceSpecs(ctx: () => StpInterfaceHost): CommandSpec[] {
       description: 'Enable an interface to move directly to forwarding on link up',
       undoDescription: 'Disable PortFast on this interface',
       modes: MODES, minPrivilege: 15,
-      run: surChaque(knobNamed('portfast'),
-        (args) => `portfast${args.portee ? ` ${args.portee}` : ''}`,
-        (agent, iface, args) => agent.setPortFast(iface, args.portee !== 'disable')),
+      run: (session, args) => {
+        enablePortfast(session, args);
+        return args.portee === 'disable' ? '' : portfastWarning(ctx().interfacesOfTheLine(), args.portee === 'trunk');
+      },
       undo: defaire(knobNamed('portfast'),
         (agent, iface) => agent.setPortFast(iface, false)),
     },

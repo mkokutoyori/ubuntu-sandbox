@@ -7,7 +7,7 @@ import { formatIosElapsed } from '@/network/devices/shells/cisco/iosElapsed';
 import { DuplicateEventFilter } from '@/events/DuplicateEventFilter';
 import { isValidIPv4 } from '@/network/core/ip';
 import { ospfHelloMismatchLines } from '@/network/ospf/events';
-import { DEFAULT_ADJACENCY_LOGGING, adjacencyChangeIsLogged } from '@/network/ospf/types';
+import { DEFAULT_ADJACENCY_LOGGING, adjacencyChangeIsLogged, adjacencyChangeText } from '@/network/ospf/types';
 import {
   getManagementService, getNtpAgent,
 } from '@/network/equipment/RouterServiceCapabilities';
@@ -1138,9 +1138,7 @@ export class LoggingConfig {
       bus.subscribeWhere('ospf.neighbor.state-changed', isOurs, (e) => {
         const p = e.payload;
         if (!(p.logged ?? adjacencyChangeIsLogged(DEFAULT_ADJACENCY_LOGGING, p.oldState, p.newState))) return;
-        this.append('notifications', 'ospf',
-          `Process ${p.processId}, Nbr ${p.neighborId} on ${p.iface} from ${p.oldState} to ${p.newState}, ${p.event}`,
-          true, 'ADJCHG');
+        this.append('notifications', 'ospf', adjacencyChangeText(p), true, 'ADJCHG');
       }),
       bus.subscribeWhere('nat.session.created', isOurs, (e) => {
         if (e.payload.logged) this.append('informational', 'ipnat', natTranslationText(e.payload), true, 'CREATED');
@@ -1155,13 +1153,13 @@ export class LoggingConfig {
       }),
       bus.subscribeWhere('lacp.port.bundled', isOurs, (e) => {
         const p = e.payload as unknown as { port?: string; groupId?: number };
-        this.append('notifications', 'etherchannel',
+        this.append('notifications', 'ec',
           `Interface ${p.port ?? '?'} joined port-channel Port-channel${p.groupId ?? 0}`, true, 'BUNDLE');
       }),
       bus.subscribeWhere('lacp.port.unbundled', isOurs, (e) => {
-        const p = e.payload as unknown as { port?: string; groupId?: number; cause?: string };
-        this.append('notifications', 'etherchannel',
-          `Interface ${p.port ?? '?'} left port-channel Port-channel${p.groupId ?? 0}${p.cause ? ` (${p.cause})` : ''}`, true, 'UNBUNDLE');
+        const p = e.payload as unknown as { port?: string; groupId?: number };
+        this.append('notifications', 'ec',
+          `Interface ${p.port ?? '?'} left the port-channel Port-channel${p.groupId ?? 0}`, true, 'UNBUNDLE');
       }),
       bus.subscribeWhere('bgp.neighbor.state-changed', isOurs, (e) => {
         const p = e.payload as unknown as { neighborIp?: string; oldState?: string; newState?: string };

@@ -23,7 +23,7 @@ const refuseUnknownLsdbSelector = (args: readonly string[]): void =>
   refuseUnknownSelector(args, { keywords: ['detail', 'self-originate', 'adv-router'], addresses: true, max: 3 });
 
 import { CISCO_ERRORS } from '../cli-utils';
-import { inSameSubnet, isValidIPv4 } from '../../../core/ip';
+import { classfulMask, inSameSubnet, isValidIPv4 } from '../../../core/ip';
 import { CommandTrie } from '../CommandTrie';
 import { EIGRP_EXTERNAL_AD } from '../../../eigrp/EIGRPEngine';
 import { IPAddress, SubnetMask } from '../../../core/types';
@@ -3181,7 +3181,9 @@ export function renderRouteEntryDetail(
       bestLen = cidr;
     }
   }
-  if (bestLen < 0) return '% Network not in table';
+  if (bestLen < 0 || (bestLen === 0 && destIP !== '0.0.0.0')) {
+    return table.some((r) => ipInSubnet(r.network.toString(), destIP, classfulMask(destIP))) ? '% Subnet not in table' : '% Network not in table';
+  }
 
   const candidates = table.filter((r) => maskToCIDR(r.mask.toString()) === bestLen
     && ipInSubnet(destIP, r.network.toString(), r.mask.toString()));

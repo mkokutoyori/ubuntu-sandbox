@@ -136,9 +136,7 @@ export class HsrpAgent extends FhrpAgentBase<HsrpGroupRuntime> {
     if (existing) {
       existing.decrement = decrement;
     } else {
-      const port = this.host.getPort(target);
-      const down = !!port && (!port.getIsUp() || !port.isConnected());
-      g.tracks.push({ target, decrement, down });
+      g.tracks.push({ target, decrement, down: this.trackedTargetIsDown(target) });
     }
     this.recompute(g, 'priority');
     this.advertiseIfDue(g);

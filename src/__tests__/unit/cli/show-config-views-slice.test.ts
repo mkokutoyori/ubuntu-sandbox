@@ -186,13 +186,14 @@ describe('un refus de NIVEAU dit qu\'il manque un privilege, pas que la commande
   });
 
   it.each([
-    'show running-config interface GigabitEthernet0/0',
-    'show running-config all',
-    'show startup-config',
-  ])('`%s` est refusee SANS caret — aucun mot n\'est fautif', async (command) => {
-    const sortie = await (await niveauCinq()).executeCommand(command);
+    ['show running-config interface GigabitEthernet0/0', 'interface'],
+    ['show running-config all', 'all'],
+    ['show startup-config', 'startup-config'],
+  ])('`%s` est refusee, le caret sous le premier mot que ce niveau ne connait pas', async (command, withheld) => {
+    const device = await niveauCinq();
+    const column = (device as unknown as { getPrompt(): string }).getPrompt().length + command.indexOf(withheld);
 
-    expect(sortie).toBe('% Invalid input detected at \'^\' marker.');
+    expect(await device.executeCommand(command)).toBe(`${' '.repeat(column)}^\n% Invalid input detected at '^' marker.`);
   });
 
   it('une commande VRAIMENT inconnue garde son caret — le temoin', async () => {

@@ -267,7 +267,7 @@ describe('Group 4: Cisco IOS — show ip nat translations', () => {
   it('4.1 show ip nat translations empty', async () => {
     await cfg(r, ['enable']);
     const out = await r.executeCommand('show ip nat translations');
-    expect(out).toMatch(/No NAT translations/i);
+    expect(out).toBe('');
   });
 
   it('4.2 show ip nat translations shows static entry', async () => {

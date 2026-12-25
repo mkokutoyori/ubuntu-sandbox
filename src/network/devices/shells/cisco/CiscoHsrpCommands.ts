@@ -8,7 +8,7 @@
 import type { Router } from '../../Router';
 import { FhrpRepository, hsrpVirtualMac, type HsrpGroup }
   from '../../inspection/config/FhrpRepository';
-import { hsrpMaxGroup } from '../../../hsrp/types';
+import { effectivePriority, hsrpMaxGroup } from '../../../hsrp/types';
 import type { SessionParamRanges } from '../EquipmentParamResolver';
 import { getHsrpAgent } from '../../../equipment/RouterServiceCapabilities';
 import { iosShortInterfaceName } from '@/network/devices/inspection/InterfaceStatusView';
@@ -57,6 +57,19 @@ function heardFrom(g: HsrpGroup, address: string | null | undefined, priority = 
   return `, priority ${priority} (expires in ${expiresIn.toFixed(3)} sec)`;
 }
 
+function shownPriority(router: Router, g: HsrpGroup): number {
+  const live = getHsrpAgent(router)?.getGroup(g.iface, g.group);
+  return live === undefined ? g.priority : effectivePriority(live);
+}
+
+function trackedTargetLine(router: Router, target: string): string {
+  const object = router.getTrackService().get(Number(target));
+  if (object !== undefined) return `Track object ${target} state ${router.getTrackService().isUp(object.id) ? 'Up' : 'Down'}`;
+  const port = router.getPort(target);
+  if (port !== undefined) return `Track interface ${target} state ${port.isOperationallyUp() ? 'Up' : 'Down'}`;
+  return `Track object ${target} (unknown)`;
+}
+
 function renderDetail(router: Router, g: HsrpGroup): string {
   const state = groupState(router, g);
   const live = getHsrpAgent(router)?.getGroup(g.iface, g.group);
@@ -73,10 +86,10 @@ function renderDetail(router: Router, g: HsrpGroup): string {
       (g.preempt && g.preemptDelay ? `, delay min ${g.preemptDelay} secs` : ''),
     `  Active router is ${activeRouterLabel(router, g)}${heardFrom(g, live?.state === 'active' ? null : live?.activeRouterIp, live?.activeRouterPriority, live?.lastHeardActiveMs)}`,
     `  Standby router is ${standbyRouterLabel(router, g)}${heardFrom(g, live?.state === 'standby' ? null : live?.standbyRouterIp, live?.standbyRouterPriority, live?.lastHeardStandbyMs)}`,
-    `  Priority ${g.priority} (configured ${g.priority})`,
+    `  Priority ${shownPriority(router, g)} (configured ${g.priority})`,
   ];
   for (const t of g.trackDecr) {
-    lines.push(`  Track object ${t.target} state decrement ${t.decrement}`);
+    lines.push(`    ${trackedTargetLine(router, t.target)} decrement ${t.decrement}`);
   }
   lines.push(`  Group name is "${g.name ?? `hsrp-${iosShortInterfaceName(g.iface)}-${g.group}`}" (${g.name ? 'cfgd' : 'default'})`);
   if (g.follow) lines.push(`  Following group ${g.follow}`);
@@ -95,7 +108,7 @@ function renderBrief(router: Router, groups: HsrpGroup[]): string {
       // IOS abrège le nom (`Gi0/0`) dans cette vue ; le tronquer donnait
       // `GigabitEthe`, qui ne désigne aucune interface et ne se retape pas.
       `${padToWidth(iosShortInterfaceName(g.iface).slice(0, 11), 12)}${padToWidth(String(g.group), 5)}` +
-      `${padToWidth(String(g.priority), 4)}${g.preempt ? 'P' : ' '} ` +
+      `${padToWidth(String(shownPriority(router, g)), 4)}${g.preempt ? 'P' : ' '} ` +
       `${padToWidth(state, 8)} ${padToWidth(activeRouterLabel(router, g), 15)} ` +
       `${padToWidth(standbyRouterLabel(router, g), 15)} ${g.vip ?? 'unknown'}`);
   }

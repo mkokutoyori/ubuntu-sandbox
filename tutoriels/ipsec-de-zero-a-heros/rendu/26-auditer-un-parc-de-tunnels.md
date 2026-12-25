@@ -200,10 +200,10 @@ Trois reproches que vous pourriez me faire, et vous auriez raison. Le script se 
 ```console
 root@srv-erp:~# cd /root/audit/*/
 root@srv-erp:~/audit/2026-12-28# cat empreintes.sha256
-ac3c4bc7661a9bbf7d54a1694fd676db654efd055cbc36e738ec1df5db2d191f  ancelin.txt
-37771a1928b78df9c1eafb4a9c295b2205ec30c9c91ce9f215c7f7a5519b1a97  brezac.txt
-c38169f9d974e8b3e2f5b9a8e5b79b74b1b50aa29758335414d40bc47eff973e  kermaric.txt
-7fa070a9751c4959b37c4d70905fdac80d677392cd88b2e785921c67db9b879d  treval.txt
+87801f06080a56addc5ace4a5a1ec7f32c27728fcd03759a2bbd1e3403c86a4c  ancelin.txt
+6e56999404f0bd0bc6358bc6a7d7beffe4db84edd493b39bae7f90ebcc421584  brezac.txt
+f61dd32bc40d71756342af441f106bf87b68cb94704829d9dd3e8af49759f6af  kermaric.txt
+37faa59b4496a516cd01a35707176bedc837830904a4ee9f58867285da62c802  treval.txt
 root@srv-erp:~/audit/2026-12-28# sha256sum -c empreintes.sha256
 ancelin.txt: OK
 brezac.txt: OK
@@ -413,7 +413,7 @@ Est-ce un écart ? Cela dépend de votre critère, et c'est bien pour cela qu'on
 root@srv-erp:~/audit/2026-12-28# for f in kermaric ancelin treval brezac; do echo "== $f"; grep -A 2 -E 'show clock|display clock|system status|: date' $f.txt | grep -E '[0-9]:[0-9]'; grep -h 'System time' $f.txt; done
 == kermaric
 ### 2026-12-28 15:36:57 kermaric : show clock
-*15:36:57.983 UTC Mon Dec 28 2026
+*15:36:57.733 UTC Mon Dec 28 2026
 == ancelin
 ### 2026-12-28 15:36:58 ancelin : display clock
 2026-12-28 15:36:58
@@ -422,9 +422,9 @@ root@srv-erp:~/audit/2026-12-28# for f in kermaric ancelin treval brezac; do ech
 Virus-DB: 1.00000(2020-01-01 01:00)
 System time: Mon Dec 28 16:36:58 2026
 == brezac
-### 2026-12-28 15:36:59 brezac : date
-Mon Dec 28 15:36:59 UTC 2026
-### 2026-12-28 15:36:59 brezac : cat /etc/ipsec.conf
+### 2026-12-28 15:36:58 brezac : date
+Mon Dec 28 15:36:58 UTC 2026
+### 2026-12-28 15:36:58 brezac : cat /etc/ipsec.conf
 ```
 
 Deux choses à voir. Kermaric met une étoile devant son heure : chez Cisco, elle signifie que cette heure ne vient d'aucune source de confiance. Tréval annonce une heure de plus que les autres : rien de grave, il l'affiche dans le fuseau français quand les autres comptent en heure universelle.
@@ -443,7 +443,7 @@ root@srv-erp:~/audit/2026-12-28# grep -E '^-P|-p (udp|esp)' brezac.txt
 -A INPUT -s 203.0.113.2/32 -p udp -m multiport --dports 500,4500 -j ACCEPT
 -A INPUT -s 203.0.113.2/32 -p esp -j ACCEPT
 root@srv-erp:~/audit/2026-12-28# grep '/etc/ipsec.secrets$' brezac.txt
-### 2026-12-28 15:36:59 brezac : ls -l /etc/ipsec.secrets
+### 2026-12-28 15:36:58 brezac : ls -l /etc/ipsec.secrets
 -rw------- 1 root root 17 Dec 28 13:55 /etc/ipsec.secrets
 ```
 
@@ -553,7 +553,7 @@ R-KERMARIC(config)#no username bob
 R-KERMARIC(config)#no username carl
 R-KERMARIC(config)#no username dave
 R-KERMARIC(config)#end
-*Dec 28 15:41:19.588: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 15:41:19.288: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]

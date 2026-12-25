@@ -144,7 +144,7 @@ async function paireFhrp(acl: readonly string[], groupe: readonly string[]) {
 async function pairHsrp(acl: readonly string[]): Promise<string> {
   const r1 = await paireFhrp(acl, ['standby 1 ip 10.0.12.254']);
   const vue = await r1.executeCommand('show standby');
-  return vue.match(/Standby router is (\S+)/)?.[1] ?? 'absent';
+  return vue.match(/Standby router is ([^\s,]+)/)?.[1] ?? 'absent';
 }
 
 /** L'etat VRRP de R1 : `Backup` tant qu'il entend R2, `Master` sinon. */

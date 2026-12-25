@@ -77,7 +77,7 @@ describe('Cisco debug ip ospf — event subscription streams into the terminal',
     adjChange();
     await flush();
 
-    expect(session.lines.some((l) => l.text.includes('ADJCHG') && l.text.includes('Full'))).toBe(true);
+    expect(session.lines.some((l) => l.text.includes('ADJCHG') && l.text.includes('to FULL'))).toBe(true);
   });
 
   it('the prompt stays free while debug runs (background, not blocking)', async () => {

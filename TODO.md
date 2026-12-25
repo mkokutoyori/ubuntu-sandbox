@@ -3157,12 +3157,6 @@ on veut laisser passer le temps. Le voisinage passe a FULL, R-AKWA est DR
   `Interface` a 66) est celle de la capture IOS
   `ntc-templates/tests/cisco_ios/show_ip_ospf_neighbor`, et les roles
   `FULL/DR`, `FULL/BDR`, `FULL/-` y figurent aussi.
-- Le LIBELLE des lignes `%OSPF-5-ADJCHG` (`from Loading to Full,
-  LoadingDone`, `from Full to Down, InactivityTimer` / `KillNbr`) n'est
-  atteste par aucun document du depot : la reference OSPF de Cisco decrit
-  `log-adjacency-changes [detail]` (quels evenements sont journalises, et
-  c'est evalue) mais ne donne pas le texte du message. Rien ne dit non plus
-  si IOS ecrit les etats en capitales ; a verifier avant d'y toucher.
 **Pourquoi ce n'est pas ferme** : relever, pas corriger — l'exploration
 etait demandee sans correctif. Chaque point a une sonde evidente
 (`showIpOspfNeighbor` lit deja `iface.dr` / `n.neighborDR`).

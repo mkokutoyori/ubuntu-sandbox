@@ -252,6 +252,10 @@ export class CiscoRouter extends Router {
         this.getTcpStack().connect(ip, port, opts),
       evaluateAclPermit: (aclName: string, sourceIp: string) =>
         this.evaluateAclPermit(aclName, sourceIp),
+      trackedObjectIsUp: (objectId: number) => {
+        const tracking = this.getTrackService();
+        return tracking.get(objectId) === undefined ? null : tracking.isUp(objectId);
+      },
     };
     this.cdpAgent = new CdpAgent(hostBase, () => this.getBus(), () => this.getScheduler());
     this.lldpAgent = new LldpAgent(hostBase, () => this.getBus(), () => this.getScheduler());
