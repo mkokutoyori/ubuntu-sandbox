@@ -1,4 +1,4 @@
-import { unquoted } from './core/pureUtils';
+import { unquoted } from './core/unquoted';
 export interface RmanInvocation {
   readonly commandFile: string | null;
   readonly catalogScript?: string;

@@ -28,33 +28,31 @@
  *                    across the round-trip, not just the narrow fields above.
  */
 
+import { belongsTo } from '@/network/devices/deviceFamilies';
 import { ciscoConfigReplayLines } from '@/network/devices/shells/cisco/ciscoConfigReplay';
 import { EXT4_EXTENTS_FL } from '@/network/devices/linux/fs/Ext4InodeFlags';
 import { MESSAGES } from '@/i18n/messages';
+import type { EndHost, Router, Switch, SwitchportMode } from '@/network';
+import { Logger } from '@/network/core/Logger';
 import {
-  Equipment, Cable, Port,
-  IPAddress, SubnetMask, MACAddress,
-  DeviceType, ConnectionType,
-  createDevice, resetDeviceCounters, reserveDeviceName,
-  generateId, resetCounters,
-  Logger,
-  EndHost, Router,
-  Switch,
-  type SwitchportMode,
-} from '@/network';
-import { IPv6Address, type PortDuplex } from '@/network/core/types';
+  IPAddress, IPv6Address, MACAddress, resetCounters, SubnetMask, type ConnectionType, type DeviceType, type PortDuplex,
+} from '@/network/core/types';
+import { isDevicePlatformLoaded } from '@/network/devices/deviceBuilders';
+import { createDevice, reserveDeviceName, resetDeviceCounters } from '@/network/devices/deviceFactoryCore';
+import { hasDevicePlatform, loadDevicePlatforms } from '@/network/devices/platformLoaders';
+import type { Equipment } from '@/network/equipment/Equipment';
+import { Cable } from '@/network/hardware/Cable';
+import { Port } from '@/network/hardware/Port';
 import type { NetemSpec } from '@/network/hardware/Netem';
-import { LinuxMachine } from '@/network/devices/LinuxMachine';
-import { WindowsPC } from '@/network/devices/WindowsPC';
+import type { LinuxMachine } from '@/network/devices/LinuxMachine';
+import type { WindowsPC } from '@/network/devices/WindowsPC';
 import type { VpnPhonebookSnapshot } from '@/network/devices/windows/vpnPhonebook';
 import type { ScheduledTaskSnapshot } from '@/network/devices/windows/ScheduledTaskSnapshot';
 import type { WindowsUser, WindowsGroup } from '@/network/devices/windows/WindowsUserManager';
 import { parseRegistryAddress, type PSRegistryProvider, type RegistryAddress, type RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
 import type { WindowsService } from '@/network/devices/windows/WindowsServiceManager';
-import {
-  captureOracleControlFile, captureOracleIdentity, captureOracleState, expectOracleIdentity, getOracleDatabase, getRegisteredOracleDatabase, initOracleFilesystem, restoreOracleControlFile, restoreOracleState,
-  type OracleControlFileState, type OracleIdentityState, type OracleTopologyState,
-} from '@/terminal/commands/database';
+import { loadedOraclePlatform, loadOraclePlatform, oraclePlatform } from '@/adapters/oracle/OraclePlatform';
+import type { OracleControlFileState, OracleIdentityState, OracleTopologyState } from '@/terminal/commands/database';
 import { VirtualFileSystem, type INode } from '@/network/devices/linux/VirtualFileSystem';
 import { fileTextByteLength } from '@/crypto/encoding/index';
 import { deflatedText, inflatedText, packedJson, unpackedJson } from './packedJson';
@@ -68,7 +66,6 @@ import { isContentDeferred } from '@/network/core/DeferredContent';
 import type { DHCPClientLease } from '@/network/dhcp/types';
 import { followSavedAccountNumbers } from './linuxAccountNumbers';
 import { bondOptionLines } from '@/network/devices/linux/net/LinuxBonding';
-import { Firewall } from '@/network/devices/firewall/Firewall';
 import { serialNumberOf } from '@/network/devices/firewall/ha/FirewallHa';
 import { USERSPACE_READY_MS } from '@/network/devices/linux/power/BootImage';
 import { OPENSSH_CAPABILITIES, installOpenSsh, openSshInstalled, removeOpenSsh } from '@/network/devices/windows/openSshCapabilities';
@@ -79,9 +76,6 @@ import type { NetFirewallProfileRow } from '@/network/devices/windows/netFirewal
 import { buildConnection, type Connection } from './networkStore';
 import { withFactoryTwin } from './factoryTwin';
 export { rehearseDevice } from './factoryTwin';
-import { aptHostOf } from '@/network/devices/linux/packages/AptUpgrade';
-import { DPKG_STATUS_PATH, packageRecords } from '@/network/devices/linux/packages/PackageState';
-import type { LinuxCommandExecutor } from '@/network/devices/linux/LinuxCommandExecutor';
 import { downloadBlob } from '@/lib/download';
 import { diffDirectory, promotionKind, type DirectoryPromotion } from '@/network/devices/windows/server/ad/DirectoryDelta';
 import type { DirectoryDelta, DirectorySnapshot } from '@/network/devices/windows/server/ad/DirectoryStore';
@@ -100,7 +94,7 @@ import { registerStandInForest } from '@/network/devices/windows/server/ad/fores
 import {
   captureWindowsServerRoles, restoreWindowsServerRoles, type WindowsServerRolesState,
 } from './windowsServerRoles';
-import { WindowsServer } from '@/network/devices/WindowsServer';
+import type { WindowsServer } from '@/network/devices/WindowsServer';
 
 /** Surfaced by Save/Export UI (rapport 09, item #55) so the user knows
  *  this before it happens, not after. Kept in sync with the capture
@@ -624,10 +618,6 @@ function unpackedContent(file: TopologyFileExport): { text: string; bytes: numbe
 
 function underLogRoot(path: string): boolean {
   return path.startsWith(`${LOG_ROOT}/`);
-}
-
-function openPackageDatabase(device: LinuxMachine): void {
-  packageRecords(aptHostOf((device as unknown as { executor: LinuxCommandExecutor }).executor));
 }
 
 function captureLinuxFiles(device: LinuxMachine, twin: LinuxMachine, moment: boolean): TopologyFileExport[] {
@@ -1299,7 +1289,7 @@ function restoreWindowsFeatures(device: WindowsServer, saved: NonNullable<Topolo
 function directoryBaselineOf(device: WindowsServer, peers: Map<string, Equipment>): { deviceId: string; snapshot: DirectorySnapshot } | null {
   const domain = device.getDirectoryStore()?.dnsName.toLowerCase();
   for (const peer of peers.values()) {
-    if (peer === device || !(peer instanceof WindowsServer)) continue;
+    if (peer === device || !(belongsTo('WindowsServer', peer))) continue;
     const store = peer.getDirectoryStore();
     const promotion = peer.getDirectoryPromotion();
     if (!store || !promotion || promotionKind(promotion) === 'replica') continue;
@@ -1365,7 +1355,7 @@ function restoreActiveDirectory(
   device: WindowsServer, saved: NonNullable<TopologyDeviceExport['activeDirectory']>, restored: Map<string, Equipment>,
 ): void {
   const baselineDevice = saved.baselineDeviceId ? restored.get(saved.baselineDeviceId) : undefined;
-  const baseline = baselineDevice instanceof WindowsServer ? baselineDevice.getDirectoryStore()?.exportSnapshot() : undefined;
+  const baseline = belongsTo('WindowsServer', baselineDevice) ? baselineDevice.getDirectoryStore()?.exportSnapshot() : undefined;
   const result = device.replayDirectoryPromotion(saved.promotion, baseline);
   if (!result.ok) {
     Logger.warn('ad', 'persistence.restore-failed', result.message);
@@ -1453,7 +1443,7 @@ function captureDevice(
   };
   if (device.getHostname() !== device.getName()) entry.hostname = device.getHostname();
 
-  if (device instanceof EndHost) {
+  if (belongsTo('EndHost', device)) {
     const gw = device.getDefaultGateway();
     if (gw) entry.defaultGateway = gw.toString();
     const ipv6 = captureIpv6(device);
@@ -1466,7 +1456,7 @@ function captureDevice(
       withoutLeasedAddresses(entry, leases);
     }
   }
-  if (device instanceof EndHost || device instanceof Router) {
+  if (belongsTo('EndHost', device) || belongsTo('Router', device)) {
     const statics = device.getRoutingTable()
       .filter((r) => r.type === 'static' && r.nextHop);
     if (statics.length > 0) {
@@ -1478,9 +1468,9 @@ function captureDevice(
       }));
     }
   }
-  if (device instanceof LinuxMachine && twin instanceof LinuxMachine) {
-    if (linuxVfs(device).exists(DPKG_STATUS_PATH)) {
-      openPackageDatabase(twin);
+  if (belongsTo('LinuxMachine', device) && belongsTo('LinuxMachine', twin)) {
+    if (device.hasPackageDatabase()) {
+      twin.openPackageDatabase();
       entry.packageDatabase = true;
     }
     const disk = linuxVfs(device).onLocalDisk(() => ({
@@ -1507,14 +1497,15 @@ function captureDevice(
     const kernelAudit = moment ? device.savedKernelAudit() : undefined;
     if (kernelAudit !== undefined) entry.kernelAudit = kernelAudit;
   }
-  const oracle = captureOracleState(device.getId());
+  const oraclePlatformInUse = loadedOraclePlatform();
+  const oracle = oraclePlatformInUse?.captureOracleState(device.getId());
   if (oracle) entry.oracle = oracle;
-  else if (getRegisteredOracleDatabase(device.getId())) entry.oracleInstalled = true;
-  const oracleIdentity = captureOracleIdentity(device.getId());
+  else if (oraclePlatformInUse?.getRegisteredOracleDatabase(device.getId())) entry.oracleInstalled = true;
+  const oracleIdentity = oraclePlatformInUse?.captureOracleIdentity(device.getId());
   if (oracleIdentity) entry.oracleIdentity = oracleIdentity;
   if (device.getSystemClock().isSetManually()) entry.clockOffsetMs = device.getSystemClock().offsetFromSource();
-  if (device instanceof WindowsPC && twin instanceof WindowsPC) {
-    if (device instanceof WindowsServer && twin instanceof WindowsServer) {
+  if (belongsTo('WindowsPC', device) && belongsTo('WindowsPC', twin)) {
+    if (belongsTo('WindowsServer', device) && belongsTo('WindowsServer', twin)) {
       const features = captureWindowsFeatures(device, twin);
       if (features) {
         entry.windowsFeatures = features;
@@ -1559,18 +1550,18 @@ function captureDevice(
     const scheduledTasks = device.savedScheduledTasks();
     if (JSON.stringify(scheduledTasks) !== JSON.stringify(twin.savedScheduledTasks())) entry.windowsScheduledTasks = scheduledTasks;
   }
-  if (device instanceof Switch) {
+  if (belongsTo('Switch', device)) {
     const vlans = captureVlans(device);
     if (vlans.length > 0) entry.vlans = vlans;
     const sp = captureSwitchports(device);
     if (sp.length > 0) entry.switchports = sp;
   }
-  if (device instanceof Firewall && device.serialNumber() !== serialNumberOf(entry.name)) entry.serialNumber = device.serialNumber();
-  if (device instanceof Firewall && twin instanceof Firewall) {
+  if (belongsTo('Firewall', device) && device.serialNumber() !== serialNumberOf(entry.name)) entry.serialNumber = device.serialNumber();
+  if (belongsTo('Firewall', device) && belongsTo('Firewall', twin)) {
     const text = device.getRunningConfig();
     if (text && !sameText(text, twin.getRunningConfig())) entry.runningConfigText = text;
   }
-  if ((device instanceof Router && twin instanceof Router) || (device instanceof Switch && twin instanceof Switch)) {
+  if ((belongsTo('Router', device) && belongsTo('Router', twin)) || (belongsTo('Switch', device) && belongsTo('Switch', twin))) {
     const running = device.getRunningConfig();
     if (running && !sameText(running, twin.getRunningConfig())) entry.runningConfigText = running;
     const huaweiKeyPairs = captureHuaweiKeyPairs(device);
@@ -1580,10 +1571,10 @@ function captureDevice(
     const live = device.getCredentialStore();
     const removed = twin.getCredentialStore().list().map((account) => account.name).filter((name) => !live.has(name));
     if (removed.length > 0) entry.removedAccounts = removed;
-    const startup = device instanceof Router
+    const startup = belongsTo('Router', device)
       ? device.getStartupConfigSnapshot()
       : (device as Switch).getStartupConfig();
-    const factoryStartup = twin instanceof Router
+    const factoryStartup = belongsTo('Router', twin)
       ? twin.getStartupConfigSnapshot()
       : (twin as Switch).getStartupConfig();
     if (startup && !sameText(startup, factoryStartup)) entry.startupConfigText = startup;
@@ -1607,7 +1598,7 @@ export function exportTopology(
   const installedAt = savedInstant(installed) ?? undefined;
 
   deviceInstances.forEach((device) => {
-    const oracleControlFile = captureOracleControlFile(device.getId());
+    const oracleControlFile = loadedOraclePlatform()?.captureOracleControlFile(device.getId());
     const entry = withFactoryTwin(device, (twin) => captureDevice(device, twin, deviceInstances, installedAt, moment));
     devices.push(oracleControlFile ? { ...entry, oracleControlFile } : entry);
   });
@@ -1814,8 +1805,12 @@ function savedInstant(text: string | undefined): number | null {
   return Number.isNaN(instant) ? null : instant;
 }
 
+function carriesOracle(saved: TopologyDeviceExport): boolean {
+  return Boolean(saved.oracle || saved.oracleInstalled || saved.oracleIdentity || saved.oracleControlFile);
+}
+
 function installationInstant(devices: Iterable<Equipment>): string | undefined {
-  const births = [...devices].flatMap((device) => (device instanceof LinuxMachine ? [linuxVfs(device).resolveInode(INSTALLED_WITNESS)?.mtime ?? Infinity] : []));
+  const births = [...devices].flatMap((device) => (belongsTo('LinuxMachine', device) ? [linuxVfs(device).resolveInode(INSTALLED_WITNESS)?.mtime ?? Infinity] : []));
   const first = Math.min(...births);
   return Number.isFinite(first) ? new Date(first).toISOString() : undefined;
 }
@@ -1833,6 +1828,9 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
   if (!json || json.version !== 1) {
     throw new Error('Invalid topology file: unsupported version or format');
   }
+  const absent = json.devices.map(({ type }) => type).filter((type) => hasDevicePlatform(type) && !isDevicePlatformLoaded(type));
+  if (absent.length > 0) await loadDevicePlatforms(absent);
+  if (loadedOraclePlatform() === null && json.devices.some(carriesOracle)) await loadOraclePlatform();
 
   const warnings: string[] = [];
   const saved = savedInstant(json.clock);
@@ -1875,16 +1873,16 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
       } catch { /* malformed address in file — keep the generated one */ }
     }
 
-    if (device instanceof Switch) {
+    if (belongsTo('Switch', device)) {
       restoreSwitchVlans(device, devData);
     }
 
     idMap.set(devData.id, device);
     deviceInstances.set(device.getId(), device);
-    if (device instanceof Router || device instanceof Switch) device.beginStartup();
+    if (belongsTo('Router', device) || belongsTo('Switch', device)) device.beginStartup();
     if (devData.clockOffsetMs !== undefined) device._setSystemClock(device.getSystemClockMs() + devData.clockOffsetMs);
-    if (device instanceof Firewall && devData.serialNumber !== undefined) device.keepSerialNumber(devData.serialNumber);
-    if (devData.oracleIdentity) expectOracleIdentity(device.getId(), devData.oracleIdentity);
+    if (belongsTo('Firewall', device) && devData.serialNumber !== undefined) device.keepSerialNumber(devData.serialNumber);
+    if (devData.oracleIdentity) oraclePlatform().expectOracleIdentity(device.getId(), devData.oracleIdentity);
   }
 
   const connections: Connection[] = [];
@@ -1938,7 +1936,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
       if (ifConfig.ipAddress && ifConfig.subnetMask && ifConfig.ipAddress !== UNSET_IPV4) {
         const ip = new IPAddress(ifConfig.ipAddress);
         const mask = new SubnetMask(ifConfig.subnetMask);
-        if (device instanceof EndHost || device instanceof Router) {
+        if (belongsTo('EndHost', device) || belongsTo('Router', device)) {
           device.configureInterface(ifConfig.name, ip, mask);
         } else {
           port.configureIP(ip, mask);
@@ -1948,12 +1946,12 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
         port.setDescriptionText(ifConfig.description);
       }
       if (ifConfig.alias !== undefined) port.setAlias(ifConfig.alias);
-      if (ifConfig.secondaryIPs && (device instanceof Router || device instanceof EndHost)) {
+      if (ifConfig.secondaryIPs && (belongsTo('Router', device) || belongsTo('EndHost', device))) {
         for (const sec of ifConfig.secondaryIPs) {
           try {
             const ip = new IPAddress(sec.ipAddress);
             const mask = new SubnetMask(sec.subnetMask);
-            if (device instanceof Router) device.configureInterface(ifConfig.name, ip, mask, true);
+            if (belongsTo('Router', device)) device.configureInterface(ifConfig.name, ip, mask, true);
             else device.addSecondaryInterfaceIP(ifConfig.name, ip, mask);
           } catch { /* malformed secondary — skip */ }
         }
@@ -1972,18 +1970,18 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
       if (ifConfig.isUp === false) port.setUp(false);
     }
 
-    if (devData.defaultGateway && device instanceof EndHost) {
+    if (devData.defaultGateway && belongsTo('EndHost', device)) {
       try {
         device.setDefaultGateway(new IPAddress(devData.defaultGateway));
       } catch { /* malformed address in file — skip */ }
     }
-    if (devData.ipv6 && device instanceof EndHost) restoreIpv6(device, devData.ipv6);
+    if (devData.ipv6 && belongsTo('EndHost', device)) restoreIpv6(device, devData.ipv6);
     // Static/default routes are also carried in `runningConfigText` (`ip
     // route`/`ip route-static`) — replaying both would duplicate entries in
     // the routing table, so the CLI replay below owns them for Router when
     // present.
-    const routesHandledByReplay = device instanceof Router && !!devData.runningConfigText;
-    if (devData.staticRoutes && (device instanceof EndHost || device instanceof Router) && !routesHandledByReplay) {
+    const routesHandledByReplay = belongsTo('Router', device) && !!devData.runningConfigText;
+    if (devData.staticRoutes && (belongsTo('EndHost', device) || belongsTo('Router', device)) && !routesHandledByReplay) {
       for (const route of devData.staticRoutes) {
         try {
           device.addStaticRoute(
@@ -1995,12 +1993,12 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
         } catch { /* malformed route in file — skip */ }
       }
     }
-    if (devData.dhcpLeases && device instanceof EndHost) {
+    if (devData.dhcpLeases && belongsTo('EndHost', device)) {
       for (const { interface: ifName, lease } of devData.dhcpLeases) {
         if (device.getPort(ifName)) device.getDHCPClient().restoreLease(ifName, lease);
       }
     }
-    if (devData.staticArp && device instanceof EndHost) {
+    if (devData.staticArp && belongsTo('EndHost', device)) {
       for (const arp of devData.staticArp) {
         try {
           device.addStaticARP(
@@ -2011,10 +2009,10 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
         } catch { /* malformed entry — skip */ }
       }
     }
-    if (device instanceof LinuxMachine) {
-      if (devData.oracle || devData.oracleInstalled) initOracleFilesystem(device);
+    if (belongsTo('LinuxMachine', device)) {
+      if (devData.oracle || devData.oracleInstalled) oraclePlatform().initOracleFilesystem(device);
       const factoryTimes = devData.inodes === undefined ? null : factoryTimesOf(linuxVfs(device));
-      if (devData.packageDatabase) openPackageDatabase(device);
+      if (devData.packageDatabase) device.openPackageDatabase();
       if (devData.removedPaths || devData.files || devData.directories || devData.symlinks) {
         restoreLinuxFiles(device, devData.files ?? [], devData.directories ?? [], devData.removedPaths ?? [], devData.symlinks ?? []);
       }
@@ -2032,13 +2030,13 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
       device.bootFromRestoredDisk(startsAgain ? () => restoreFileContents(linuxVfs(device), logs) : undefined);
       restoreIptables(device, devData.iptablesRules, devData.ip6tablesRules);
     }
-    if (devData.oracle) restoreOracleState(device.getId(), devData.oracle);
-    else if (devData.oracleInstalled) getOracleDatabase(device.getId());
-    if (devData.oracleControlFile) restoreOracleControlFile(device.getId(), devData.oracleControlFile);
-    if (device instanceof WindowsPC) {
-      if (devData.windowsFeatures && device instanceof WindowsServer) restoreWindowsFeatures(device, devData.windowsFeatures);
+    if (devData.oracle) oraclePlatform().restoreOracleState(device.getId(), devData.oracle);
+    else if (devData.oracleInstalled) oraclePlatform().getOracleDatabase(device.getId());
+    if (devData.oracleControlFile) oraclePlatform().restoreOracleControlFile(device.getId(), devData.oracleControlFile);
+    if (belongsTo('WindowsPC', device)) {
+      if (devData.windowsFeatures && belongsTo('WindowsServer', device)) restoreWindowsFeatures(device, devData.windowsFeatures);
       if (devData.windowsCapabilities) restoreWindowsCapabilities(device, devData.windowsCapabilities);
-      if (devData.activeDirectory && device instanceof WindowsServer) restoreActiveDirectory(device, devData.activeDirectory, idMap);
+      if (devData.activeDirectory && belongsTo('WindowsServer', device)) restoreActiveDirectory(device, devData.activeDirectory, idMap);
       if (devData.files || devData.removedPaths) {
         restoreWindowsFiles(device, devData.files ?? [], devData.removedPaths ?? []);
       }
@@ -2049,7 +2047,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
       if (devData.windowsDomain) device.restoreDomainState(devData.windowsDomain);
       for (const { interface: ifName, servers } of devData.windowsDnsServers ?? []) device.setDnsServers(ifName, servers);
       if (devData.windowsCertificates) restoreWindowsCertificates(device, devData.windowsCertificates);
-      if (devData.windowsRoles && device instanceof WindowsServer) restoreWindowsServerRoles(device, devData.windowsRoles);
+      if (devData.windowsRoles && belongsTo('WindowsServer', device)) restoreWindowsServerRoles(device, devData.windowsRoles);
       // Services first, registry second: `HKLM:\SYSTEM\CurrentControlSet\
       // Services\<name>` is a projection of the service table, written by
       // the device itself, so restoring a service rewrites part of the
@@ -2067,39 +2065,39 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
       if (devData.windowsTeams) restoreWindowsTeams(device, devData.windowsTeams);
       if (devData.windowsScheduledTasks) device.restoreScheduledTasks(devData.windowsScheduledTasks);
     }
-    if (device instanceof Firewall && devData.runningConfigText) {
+    if (belongsTo('Firewall', device) && devData.runningConfigText) {
       for (const rejected of await device.replayConfig(devData.runningConfigText)) {
         warnings.push(`${device.getName()}: ${rejected.line} -> ${rejected.reply}`);
       }
     }
-    if (device instanceof Router || device instanceof Switch) {
+    if (belongsTo('Router', device) || belongsTo('Switch', device)) {
       for (const name of devData.removedAccounts ?? []) device.getCredentialStore().remove(name);
       if (devData.huaweiKeyPairs) restoreHuaweiKeyPairs(device, devData.huaweiKeyPairs);
       if (devData.ciscoPki) restoreCiscoRsaKeys(device, devData.ciscoPki);
     }
-    if ((device instanceof Router || device instanceof Switch) && devData.runningConfigText) {
+    if ((belongsTo('Router', device) || belongsTo('Switch', device)) && devData.runningConfigText) {
       await replayVendorConfig(device, devData.runningConfigText);
       if (devData.ciscoPki) restoreCiscoTrustpoints(device, devData.ciscoPki);
       if (devData.startupConfigText) device._captureStartupConfig(devData.startupConfigText);
-    } else if (device instanceof Router || device instanceof Switch) {
+    } else if (belongsTo('Router', device) || belongsTo('Switch', device)) {
       await device.loadStartupConfig();
     }
   }
 
   for (const device of deviceInstances.values()) {
-    if (device instanceof Router) device.reconvergeRouting();
+    if (belongsTo('Router', device)) device.reconvergeRouting();
   }
 
   for (const device of deviceInstances.values()) {
-    if (device instanceof LinuxMachine) device.mountFstabFileSystems();
+    if (belongsTo('LinuxMachine', device)) device.mountFstabFileSystems();
   }
   for (const device of deviceInstances.values()) {
-    if (device instanceof LinuxMachine) device.reachItsPeersAgain();
+    if (belongsTo('LinuxMachine', device)) device.reachItsPeersAgain();
   }
 
   for (const devData of json.devices) {
     const device = idMap.get(devData.id);
-    if (startsAgain || !(device instanceof LinuxMachine)) continue;
+    if (startsAgain || !(belongsTo('LinuxMachine', device))) continue;
     if (devData.kernelAudit !== undefined) device.resumeKernelAudit(devData.kernelAudit);
     restoreFileContents(linuxVfs(device), (devData.files ?? []).filter((file) => underLogRoot(file.path)));
   }

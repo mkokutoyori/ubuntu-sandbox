@@ -42,13 +42,28 @@ const downloadedAhead = (): Plugin => ({
   },
 });
 
+const LOADED_UP_FRONT_IN_TESTS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\/src\/(?:network\/devices\/linux\/oracleClientHooks|shell\/registerDefaults)\.ts$/, "import '@/adapters/oracle/oracleEngine';"],
+  [/\/src\/store\/topologySerializer\.ts$/, "import '@/network/devices/platforms/allPlatforms';"],
+  [/\/src\/terminal\/sessions\/sessionFactory\.ts$/, "import * as everySession from './allSessions';\nprovideSessions(everySession);"],
+];
+
+const loadedUpFrontInTests = (): Plugin => ({
+  name: 'loaded-up-front-in-tests',
+  apply: () => process.env.VITEST === 'true' && process.env.LOADED_ON_DEMAND !== 'true',
+  transform(code, id) {
+    const added = LOADED_UP_FRONT_IN_TESTS.filter(([file]) => file.test(id)).map(([, statement]) => statement);
+    return added.length === 0 ? null : { code: [code, ...added, ''].join('\n'), map: null };
+  },
+});
+
 // https://vitejs.dev/config/
 export default defineConfig(() => ({
   server: {
     host: '127.0.0.1',
     port: 8080,
   },
-  plugins: [react(), oneByteChunks(), downloadedAhead()],
+  plugins: [react(), oneByteChunks(), downloadedAhead(), loadedUpFrontInTests()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

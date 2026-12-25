@@ -7837,10 +7837,3 @@ chantier de sous-systeme, comme indique.
 - **`CREATE DATABASE` / `DROP DATABASE`** : 19.3 rend ORA-01501 + ORA-01100 et ORA-01586 sur une base ouverte ; ici ORA-00900. `DROP DATABASE` demande un effacement reel des
   fichiers en `MOUNT EXCLUSIVE RESTRICT`. `ALTER TABLESPACE … RETENTION GUARANTEE` est range et affiche, pas applique : il n'y a pas de stockage de l'annulation a reserver.
 - **`SELECT … AS OF`** dans les secondes qui suivent un CTAS rend ORA-01466.
-
-## Memoire : une seule machine Linux charge 50 Mo de code, moteur Oracle compris
-Mesure dans Chromium (tas apres collecte, compilation de production) : 4,5 Mo pour la page vide, 61 Mo avec un poste Linux, 2,5 Mo pour chaque poste
-suivant. `platforms/linuxPlatform` importe tout l'espace utilisateur, le moteur Oracle, RMAN et PowerShell. **Pourquoi ce n'est pas ferme** : les
-appels vers Oracle (`getOracleDatabase`, `initOracleFilesystem`) sont synchrones dans tout le code ; le separer en chargement differe est un chantier de
-sous-systeme. Garde-fous : `probe-memory-of-a-closed-topology-is-given-back`, `e2e/memory-of-closed-topologies.spec.ts`, greffon `one-byte-chunks` de
-`vite.config.ts`.

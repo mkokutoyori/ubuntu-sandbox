@@ -1,3 +1,4 @@
+import { oracleWantedBy } from '@/adapters/oracle/OraclePlatform';
 import { shellSpacesItsPrompt } from '@/terminal/core/promptSpacing';
 import { greetingLinesOf } from '@/terminal/ssh/loginGreeting';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
@@ -32,7 +33,7 @@ import {
   type CompletionPopupSource,
 } from './TerminalSession';
 import { WindowsPC } from '@/network/devices/WindowsPC';
-import { createWinPingStream, parseWinPingCommand, type WinPingStream } from '@/network/devices/windows/WinPing';
+import { planWinPingStream } from '@/network/devices/windows/WinPing';
 import { runTracert } from '@/network/devices/windows/WinTracert';
 import {
   parseGetCounterArgs, sampleCounterSet, formatCounterSnapshot, formatCounterSet,
@@ -416,24 +417,10 @@ export class WindowsTerminalSession extends TerminalSession {
     if (!this.isNativeCommandStreamContext()) return false;
     const dev = this.device;
     if (!(dev instanceof WindowsPC)) return false;
-    const parsed = parseWinPingCommand(commandLine);
-    if (parsed === null) return false;
-
-    let stream: WinPingStream | null = null;
+    const plan = planWinPingStream(dev, commandLine);
+    if (plan === null) return false;
     const job = this.startAsyncCommand({
-      mode: 'foreground',
-      kind: 'streaming',
-      command: commandLine,
-      run: async (ctx) => {
-        stream = createWinPingStream(dev, parsed, {
-          line: (text) => ctx.sink.line(text),
-          error: (text) => ctx.sink.error(text),
-          cancelled: () => ctx.cancelled(),
-          delay: (ms) => ctx.delay(ms),
-        });
-        await stream.run();
-      },
-      onInterrupt: () => stream?.emitStats(),
+      mode: 'foreground', kind: plan.jobKind, command: commandLine, run: plan.run, onInterrupt: plan.onInterrupt,
     });
     return job !== null;
   }
@@ -829,6 +816,8 @@ export class WindowsTerminalSession extends TerminalSession {
       return;
     }
 
+    const oracle = oracleWantedBy(trimmed);
+    if (oracle !== null) await oracle;
     if (this.tryEnterSqlPlusClient(trimmed)) return;
 
     // Execute on device (root cmd)
@@ -1360,6 +1349,94 @@ export class WindowsTerminalSession extends TerminalSession {
     this.notify();
   }
 
+  private typesIntoPowerShell(): boolean {
+    return this.activeSubShell instanceof ShellSubShellAdapter && this.activeSubShell.inner.kind === 'powershell';
+  }
+
+  private runSubShellLine(line: string): void {
+    if (this.typesIntoPowerShell() && this.tryEnterSqlPlusClient(line)) return;
+    if (line.trim() === 'runas' || line.trim().toLowerCase().startsWith('runas ')) {
+      if (parseRunasArgs(line.split(/\s+/).slice(1)).ok) {
+        void this.tryStartRunasInteractive(line).then(() => this.notify());
+        return;
+      }
+    }
+
+    const runLine = (): void => {
+      const screenBase = this.lines.length;
+      const onProgress = (text: string) => {
+        if (text === SCREEN_REPAINT_MARK) this.lines = this.lines.slice(0, screenBase);
+        else this.addShellOutputLine(text);
+        this.notify();
+      };
+      const maybePromise = this.holdSubShellForeground(processSubShellLine(this.activeSubShell, line, onProgress));
+
+      const applyResult = (result: SubShellResult & { _enterPowerShell?: boolean; _enterCmd?: boolean; childShell?: IShell }) => {
+        if (result.clearScreen) {
+          this.clear();
+          this.bannerCleared = true;
+        }
+
+        // Prefer pre-styled output when the sub-shell provided it — that
+        // way the host's vendor renderer never touches lines whose styling
+        // was decided remotely (e.g. SSH'd bash's ANSI colors).
+        if (result.styledOutput && result.styledOutput.length > 0) {
+          for (const styled of result.styledOutput) {
+            this.addStyledLine(styled.segments, styled.lineType);
+          }
+        } else if (result.output.length > 0) {
+          this.emitWindowsOutput(result.output.join('\n'));
+        }
+
+        if (result.exit) {
+          this.exitSubShell();
+          return;
+        }
+
+        if (result.childShell) {
+          this.pushChildShell(result.childShell);
+          return;
+        }
+
+        if (result._enterPowerShell) {
+          this.enterPowerShell();
+          return;
+        }
+        if (result._enterCmd) {
+          this.enterNestedCmd();
+          return;
+        }
+
+        // Sub-shell asked for a pending input value (typically a nested
+        // ssh password). Route the host into the matching input mode;
+        // when Enter fires, handleSubShellPendingInput consumes the
+        // collected value via shell.handleInput.
+        if (result.pendingInput) {
+          this.subShellPendingInput = result.pendingInput;
+          if (result.pendingInput.kind === 'password') {
+            this.inputMode = { type: 'password', promptText: result.pendingInput.promptText };
+            this._passwordBuf = '';
+          } else {
+            this.inputMode = { type: 'interactive-text', promptText: result.pendingInput.promptText };
+            this._inputBuf = '';
+          }
+          this.notify();
+          return;
+        }
+
+        this.notify();
+      };
+
+      if (maybePromise instanceof Promise) {
+        maybePromise.then(applyResult);
+      } else {
+        applyResult(maybePromise as SubShellResult & { _enterPowerShell?: boolean; _enterCmd?: boolean });
+      }
+    };
+    if (this.tryOpenRemoteEditor(line, runLine)) return;
+    runLine();
+  }
+
   /**
    * Generic sub-shell key handler.
    * Works for PowerShell and nested cmd sub-shells.
@@ -1420,89 +1497,9 @@ export class WindowsTerminalSession extends TerminalSession {
         this.notify();
         return true;
       }
-      if (this.activeSubShell instanceof ShellSubShellAdapter && this.activeSubShell.inner.kind === 'powershell' && this.tryEnterSqlPlusClient(line)) {
-        return true;
-      }
-      if (line.trim() === 'runas' || line.trim().toLowerCase().startsWith('runas ')) {
-        if (parseRunasArgs(line.split(/\s+/).slice(1)).ok) {
-          void this.tryStartRunasInteractive(line).then(() => this.notify());
-          return true;
-        }
-      }
-
-      const runLine = (): void => {
-        const screenBase = this.lines.length;
-        const onProgress = (text: string) => {
-          if (text === SCREEN_REPAINT_MARK) this.lines = this.lines.slice(0, screenBase);
-          else this.addShellOutputLine(text);
-          this.notify();
-        };
-        const maybePromise = this.holdSubShellForeground(processSubShellLine(this.activeSubShell, line, onProgress));
-
-        const applyResult = (result: SubShellResult & { _enterPowerShell?: boolean; _enterCmd?: boolean; childShell?: IShell }) => {
-          if (result.clearScreen) {
-            this.clear();
-            this.bannerCleared = true;
-          }
-
-          // Prefer pre-styled output when the sub-shell provided it — that
-          // way the host's vendor renderer never touches lines whose styling
-          // was decided remotely (e.g. SSH'd bash's ANSI colors).
-          if (result.styledOutput && result.styledOutput.length > 0) {
-            for (const styled of result.styledOutput) {
-              this.addStyledLine(styled.segments, styled.lineType);
-            }
-          } else if (result.output.length > 0) {
-            this.emitWindowsOutput(result.output.join('\n'));
-          }
-
-          if (result.exit) {
-            this.exitSubShell();
-            return;
-          }
-
-          if (result.childShell) {
-            this.pushChildShell(result.childShell);
-            return;
-          }
-
-          if (result._enterPowerShell) {
-            this.enterPowerShell();
-            return;
-          }
-          if (result._enterCmd) {
-            this.enterNestedCmd();
-            return;
-          }
-
-          // Sub-shell asked for a pending input value (typically a nested
-          // ssh password). Route the host into the matching input mode;
-          // when Enter fires, handleSubShellPendingInput consumes the
-          // collected value via shell.handleInput.
-          if (result.pendingInput) {
-            this.subShellPendingInput = result.pendingInput;
-            if (result.pendingInput.kind === 'password') {
-              this.inputMode = { type: 'password', promptText: result.pendingInput.promptText };
-              this._passwordBuf = '';
-            } else {
-              this.inputMode = { type: 'interactive-text', promptText: result.pendingInput.promptText };
-              this._inputBuf = '';
-            }
-            this.notify();
-            return;
-          }
-
-          this.notify();
-        };
-
-        if (maybePromise instanceof Promise) {
-          maybePromise.then(applyResult);
-        } else {
-          applyResult(maybePromise as SubShellResult & { _enterPowerShell?: boolean; _enterCmd?: boolean });
-        }
-      };
-      if (this.tryOpenRemoteEditor(line, runLine)) return true;
-      runLine();
+      const oracle = this.typesIntoPowerShell() ? oracleWantedBy(line) : null;
+      if (oracle === null) this.runSubShellLine(line);
+      else void oracle.then(() => this.runSubShellLine(line));
       return true;
     }
 

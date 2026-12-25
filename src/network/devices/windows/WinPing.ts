@@ -1,4 +1,5 @@
 
+import type { StreamJobPlan } from '@/terminal/streams/LinuxStreamPlans';
 import { readIcmpUnreachable } from '@/network/core/icmpUnreachable';
 import type { WinCommandContext, PingResult } from './WinCommandExecutor';
 import { IPAddress, IPv6Address, IP_OPTION_RECORD_ROUTE, IP_OPTION_TIMESTAMP, type IPv4Option } from '../../core/types';
@@ -549,4 +550,25 @@ export function createWinPingStream(
     emitStats();
   };
   return { run, emitStats };
+}
+
+export function planWinPingStream(device: Parameters<typeof createWinPingStream>[0], line: string): StreamJobPlan | null {
+  const parsed = parseWinPingCommand(line);
+  if (parsed === null) return null;
+  let stream: WinPingStream | null = null;
+  return {
+    kind: 'job',
+    jobKind: 'streaming',
+    lineOriented: true,
+    run: async (ctx) => {
+      stream = createWinPingStream(device, parsed, {
+        line: (text) => ctx.sink.line(text),
+        error: (text) => ctx.sink.error(text),
+        cancelled: () => ctx.cancelled(),
+        delay: (ms) => ctx.delay(ms),
+      });
+      await stream.run();
+    },
+    onInterrupt: () => stream?.emitStats(),
+  };
 }

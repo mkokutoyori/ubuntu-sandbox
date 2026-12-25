@@ -35,6 +35,7 @@
  *   - SNMP-ready performance counters
  */
 
+import { registerDeviceFamily } from './deviceFamilies';
 import { espInUdp } from '../ipsec/EspInUdp';
 import { ikePayloadLength, ikePortFor } from '../ipsec/exchange/IkeWire';
 import { yieldWhenSliceIsSpent } from '@/events/CooperativeYield';
@@ -7046,3 +7047,4 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   getOSType(): string { return this.shell.getOSType(); }
 }
 
+registerDeviceFamily('Router', Router);

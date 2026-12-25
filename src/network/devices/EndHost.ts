@@ -18,6 +18,7 @@
  *          └─ ICMP Packet (protocol 1)
  */
 
+import { registerDeviceFamily } from './deviceFamilies';
 import { reusePortHash } from '@/network/core/reusePortHash';
 import { yieldWhenSliceIsSpent } from '@/events/CooperativeYield';
 import { millisecondsSinceUtcMidnight, simulationNowMs } from '@/network/core/SystemClock';
@@ -7692,3 +7693,5 @@ export abstract class EndHost extends Equipment {
       `${this.name}: Router Solicitation sent on ${portName}`);
   }
 }
+
+registerDeviceFamily('EndHost', EndHost);

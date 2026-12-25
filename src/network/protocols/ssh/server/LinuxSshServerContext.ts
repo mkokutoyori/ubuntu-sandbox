@@ -9,6 +9,7 @@
  */
 
 
+import { oracleWantedBy } from '@/adapters/oracle/OraclePlatform';
 import { copyRlimits } from '@/network/devices/linux/limits/ResourceLimits';
 import type { RequiredAuthentication } from './RequiredAuthentication';
 import { installedVersionIn } from '@/network/devices/linux/packages/PackageState';
@@ -67,6 +68,7 @@ import { SshdAccessPolicy } from './SshdAccessPolicy';
 import { isInternalSftp, sftpProgramOf, type SftpLaunch, type SftpServicePlan } from './SftpServicePlan';
 import { parseSftpServerArguments, SFTP_SERVER_USAGE, splitCommandWords } from '../sftp/server/SftpServerOptions';
 import { keysFromCommand } from './AuthorizedKeysCommand';
+import { planRemoteLinuxStream } from './linuxInteractiveStreams';
 import { SshInteractiveShell } from './SshInteractiveShell';
 import { SubShellStack, type SubShellStackStep } from '@/shell/SubShellStack';
 import { NestedSshLogin, type NestedSshLaunch } from '@/shell/NestedSshLogin';
@@ -271,7 +273,7 @@ export class LinuxSshServerContext implements ISshServerContext {
    */
   createInteractiveShell(_userCtx: SshUserContext): SshInteractiveShell | null {
     if (!this.device) return null;
-    return new SshInteractiveShell(this.device);
+    return new SshInteractiveShell((line, hooks) => planRemoteLinuxStream(this.device, line, hooks));
   }
 
   /**
@@ -693,6 +695,7 @@ export class LinuxSshServerContext implements ISshServerContext {
       // side of the wire — the client only exchanges lines and a prompt,
       // so a client-side sub-shell stack would never see them.
       installDefaultShells();
+      installDefaultEditors();
       const subShells = new SubShellStack({
         device: device as unknown as Equipment,
         user: userCtx.username,
@@ -753,6 +756,8 @@ export class LinuxSshServerContext implements ISshServerContext {
           }
           nestedSsh.abandon();
           challengeOwner = null;
+          const oracle = oracleWantedBy(line);
+          if (oracle !== null) await oracle;
           const launched = interactive ? subShells.launch(line) : null;
           if (launched) return { stdout: joinLines(launched), stderr: '', exitCode: 0 };
           if (interactive) {

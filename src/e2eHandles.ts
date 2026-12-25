@@ -12,7 +12,8 @@ export async function installE2eHandles(): Promise<void> {
   const target = window as unknown as Record<string, unknown>;
   if (drivenByAutomation()) __setSuperuserIsOsdba(true);
   if (drivenByAutomation() && !platformsStayLazy()) {
-    await loadAllDevicePlatforms();
+    const { loadOraclePlatform } = await import('./adapters/oracle/OraclePlatform');
+    await Promise.all([loadAllDevicePlatforms(), loadOraclePlatform()]);
   }
   target.__faults = getFaultRegistry();
   target.__networkStore = useNetworkStore;

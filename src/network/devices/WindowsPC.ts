@@ -14,6 +14,7 @@
  * session level, not at the device level. This device only handles cmd.exe.
  */
 
+import { registerDeviceFamily } from './deviceFamilies';
 import { ikePayloadLength } from '../ipsec/exchange/IkeWire';
 import { launchedImage } from './windows/serviceImage';
 import type { NetUtilityRun } from '@/terminal/commands/ListenerControlUtility';
@@ -25,7 +26,7 @@ import { currentBuild, installedUpdates, updateBuildRevision } from './windows/u
 import { stealthModeHidesClosedPorts } from './windows/firewallStealthMode';
 import { OPENSSH_REGISTRY_KEY, type OpenSshHost } from './windows/openSshCapabilities';
 import { stripLocalQualifier } from './windows/LocalAccountName';
-import type { SqlPlusRun } from '@/terminal/commands/database';
+import type { SqlPlusRun } from '@/terminal/commands/sqlPlusInvocation';
 import { windowsEchoData } from '../icmp/EchoPayload';
 import { synProbeSegment, type TcpSegment } from '../tcp/types';
 import { INTERNATIONAL_KEY, regionalFormatsFrom } from './windows/WindowsRegionalSettings';
@@ -116,6 +117,7 @@ import { OPENSSH_WINDOWS_8_6 } from '@/network/protocols/ssh/OpenSshRelease';
 import { WINDOWS_TELNET, telnetWireFailure } from '@/terminal/subshells/telnetDialect';
 import { isOk } from '@/network/protocols/ssh/Result';
 import { installDefaultShells } from '@/shell/registerDefaults';
+import '@/shell/windowsShells';
 import { SshAgent } from '@/network/protocols/ssh/SshAgent';
 import { LocalAgentPort, type AgentPort } from '@/network/protocols/ssh/agent/AgentService';
 import {
@@ -206,7 +208,7 @@ import { PSEventLogProvider } from './windows/PSEventLogProvider';
 import { cmdHelp } from './windows/WinHelp';
 import { cmdIpconfig } from './windows/WinIpconfig';
 import { cmdNetsh } from './windows/WinNetsh';
-import { cmdPing, pingExitCode } from './windows/WinPing';
+import { cmdPing, pingExitCode, planWinPingStream } from './windows/WinPing';
 import { cmdArp } from './windows/WinArp';
 import { cmdGetmac } from './windows/WinGetmac';
 import { REMOTE_CAPABLE_COMMANDS, extractRemoteTarget, credentialWithoutComputer, invalidSyntax, type RemoteTarget } from './windows/WinRemoteTarget';
@@ -397,6 +399,7 @@ import {
   cmdSort, enterDirectory,
 } from './windows/WinFileCommands';
 import { directoryOfDrive, driveLetterOf, uncRootOf } from './windows/windowsPath';
+import { oracleWantedBy } from '@/adapters/oracle/OraclePlatform';
 import { installOracleClientHooks } from './linux/oracleClientHooks';
 import { runOrapki } from '../oracle-net/orapki';
 import { SmbServerConfiguration } from './windows/SmbServerConfiguration';
@@ -2228,7 +2231,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       getCwd: () => this.getCwd(),
       createVtyShell: (user: string) => this.createVtyShell(user, { elevated: true, primaryKind: this.sshDefaultShell().kind }),
       runExecAs: (user: string, line: string, stdin?: string) => this.runExecAs(user, line, stdin),
-      createInteractiveShell: () => new SshInteractiveShell(this),
+      createInteractiveShell: () => new SshInteractiveShell((line, hooks) => (hooks.nested === true ? null : planWinPingStream(this, line))),
       bindForwardedAgent: (user: string, agent: AgentPort) => this.bindForwardedAgent(user, agent),
       shellBanner: () => this.getSshMotd(),
       clientPort: (fromIp: string) => this.sshPeerPorts.get(fromIp),
@@ -5038,6 +5041,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   async executeCmdCommand(trimmed: string, stdin?: string): Promise<string> {
     if (!this.isPoweredOn) return 'Device is powered off';
+    const oracle = oracleWantedBy(trimmed);
+    if (oracle !== null) await oracle;
 
     trimmed = trimmed.trim();
     if (!trimmed) return '';
@@ -8990,3 +8995,5 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     };
   }
 }
+
+registerDeviceFamily('WindowsPC', WindowsPC);

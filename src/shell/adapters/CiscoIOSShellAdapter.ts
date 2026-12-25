@@ -1,6 +1,6 @@
 import { AbstractShell, type AbstractShellOptions } from '../AbstractShell';
 import type { ShellLineResult, ShellKeyEvent, ShellSpecialAction } from '../IShell';
-import { Router } from '@/network/devices/Router';
+import { isRouter } from './vtyRouter';
 import type { CliShellSession } from '@/network/devices/shells/vty/CliShellSession';
 import { isInteractionPlanner } from '../interaction/CommandInteraction';
 import { InteractionPlanRunner, type PlanAdvanceResult } from '../interaction/InteractionPlanRunner';
@@ -49,13 +49,13 @@ export class CiscoIOSShellAdapter extends AbstractShell {
 
   getPrompt(): string {
     const dev = this.device as unknown as CiscoTarget;
-    if (this.vty && this.device instanceof Router && dev.getPromptForVty) {
+    if (this.vty && isRouter(this.device) && dev.getPromptForVty) {
       return dev.getPromptForVty(this.vty);
     }
     // Without a dedicated VTY, defer to the device's live prompt so that
     // mode transitions (enable → R1#, conf t → R1(config)#) are tracked
     // immediately instead of freezing on the hostname# decoration.
-    if (this.device instanceof Router && typeof dev.getPrompt === 'function') {
+    if (isRouter(this.device) && typeof dev.getPrompt === 'function') {
       return dev.getPrompt();
     }
     return `${dev.getHostname() || 'Router'}#`;
@@ -76,7 +76,7 @@ export class CiscoIOSShellAdapter extends AbstractShell {
 
   private async execOnDevice(line: string): Promise<string> {
     const dev = this.device as unknown as CiscoTarget;
-    return (this.vty && this.device instanceof Router && dev.executeCommandInVty)
+    return (this.vty && isRouter(this.device) && dev.executeCommandInVty)
       ? await dev.executeCommandInVty(line, this.vty)
       : await dev.executeCommand(line);
   }

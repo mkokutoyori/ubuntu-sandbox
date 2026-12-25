@@ -22,6 +22,8 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import { registerDeviceFamily } from './deviceFamilies';
+import '@/shell/linuxShells';
 import { ikePayloadLength } from '../ipsec/exchange/IkeWire';
 import { copyRlimits, rlimitOf, setRlimit, type ResourceLimits } from './linux/limits/ResourceLimits';
 import { mentionsNetworkPath } from '@/bash/runtime/ShellConnection';
@@ -42,6 +44,7 @@ import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { CRONTAB_BINARY, CRONTAB_GROUP, CRONTABS_DIRECTORY, NEW_CRONTAB_HELP } from './linux/cron/CronSpool';
 import { addStatOverride } from './linux/packages/StatOverrideDatabase';
 import { ORACLE_CREATED_DIRECTORY_MODE } from '@/database/oracle/storage/OracleFileModes';
+import { DPKG_STATUS_PATH, packageRecords } from './linux/packages/PackageState';
 import { aptConfirmationPrompt, aptHostOf } from './linux/packages/AptUpgrade';
 import { provisionUpdateNotifierState } from './linux/packages/UpdateNotifierState';
 import { LinuxSambaService } from './linux/samba/LinuxSambaService';
@@ -2637,6 +2640,14 @@ export abstract class LinuxMachine extends EndHost
   chronyService: LinuxChronyService | null = null;
 
   private static readonly INTERFACE_CONFIGURING_UNIT = 'systemd-networkd';
+
+  hasPackageDatabase(): boolean {
+    return this.executor.vfs.exists(DPKG_STATUS_PATH);
+  }
+
+  openPackageDatabase(): void {
+    packageRecords(aptHostOf(this.executor));
+  }
 
   bootFromRestoredDisk(restoreLogs?: () => void): void {
     this.executor.bootFromRestoredDisk(new Set([LinuxMachine.INTERFACE_CONFIGURING_UNIT]), restoreLogs);
@@ -5342,6 +5353,8 @@ export abstract class LinuxMachine extends EndHost
   async executeCommand(command: string, stdin?: string): Promise<string> {
     if (this.foregroundSession === null && !this.daemonProgramHoldsTheQueue && this.daemonProgramsAtWork !== null) await this.daemonProgramsAtWork;
     if (!this.isPoweredOn) return 'Device is powered off';
+    const oracle = this.executor.oracleWantedByLine(stdin === undefined ? command : `${command}\n${stdin}`);
+    if (oracle !== null) await oracle;
     const names = LinuxMachine.hostOperandsInLine(command);
     try {
       if (names.length === 0) return await this.executeCommandLine(command, stdin);
@@ -6676,7 +6689,12 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.execute(trimmed);
   }
 
+  private prepareProgramsNamedIn(content: string): void {
+    this.executor.oracleWantedByLine(content)?.catch(() => undefined);
+  }
+
   writeFileFromEditor(path: string, content: string, declaredSizeBytes?: number): boolean {
+    this.prepareProgramsNamedIn(content);
     const absPath = this.executor.vfs.normalizePath(path, this.executor.getCwd());
     const uid = this.executor.getCurrentUid();
     const gid = uid === 0 ? 0 : 1000;
@@ -7858,6 +7876,7 @@ export abstract class LinuxMachine extends EndHost
   /** Per-session variant of writeFileFromEditor. */
   writeFileFromEditorInSession(path: string, content: string, session: LinuxShellSession): boolean {
     if (session.disposed) return this.writeFileFromEditor(path, content);
+    this.prepareProgramsNamedIn(content);
     const absPath = this.executor.vfs.normalizePath(path, session.cwd);
     return this.executor.vfs.writeFile(absPath, content, session.uid, session.gid, session.umask);
   }
@@ -7881,3 +7900,5 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.vfs.deleteFile(absPath);
   }
 }
+
+registerDeviceFamily('LinuxMachine', LinuxMachine);

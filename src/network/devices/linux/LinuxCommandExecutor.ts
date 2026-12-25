@@ -39,7 +39,7 @@ import { addressRegions, renderMaps, LIBC_PATH } from './process/AddressSpace';
 import type { Fail2banAgent } from '@/network/protocols/ssh/security/Fail2banAgent';
 import { RMAN_RELEASE_LINE } from '@/database/oracle/commands/OracleRelease';
 import { asksForVersion, SQLPLUS_VERSION_BANNER } from '@/database/oracle/commands/SqlPlusUsage';
-import type { SqlPlusRun } from '@/terminal/commands/database';
+import type { SqlPlusRun } from '@/terminal/commands/sqlPlusInvocation';
 import type { ClientFiles } from '@/database/oracle/commands/ClientFiles';
 import { runOrapwd } from '@/database/oracle/passwordfile/Orapwd';
 import { runOrapki } from '../../oracle-net/orapki';
@@ -376,7 +376,7 @@ import {
 import { resolveSshTarget } from '@/terminal/ssh/wireSshLogin';
 import { OPENSSH_SSH } from '@/terminal/ssh/sshDialect';
 import { ORACLE_CONFIG, ORACLE_OS_USER } from '@/database/oracle/OracleConfig';
-import { runOerr } from '@/database/oracle/messages/oerr';
+import { loadedOraclePlatform, oraclePlatform, oracleWantedBy } from '@/adapters/oracle/OraclePlatform';
 import type { DbVerifyFiles } from '@/terminal/commands/dbVerify';
 import { isOracleHomeProgram, missingHomeReport, oracleProgramPath, ORACLE_PROFILE_SCRIPT } from '@/database/oracle/client/LocalInstance';
 import { parseRmanInvocation } from '@/terminal/subshells/rman/RmanInvocation';
@@ -1051,6 +1051,7 @@ const PRIORITY_ERR = 3;
 const PRIORITY_NOTICE = 5;
 const PRIORITY_INFO = 6;
 const MOST_STEPS_AWAITED = 10_000;
+const LOCAL_PROGRAMS = '/usr/local/bin';
 const UNIT_SEARCH_DIRECTORIES: readonly string[] = ['/usr/local/sbin', '/usr/local/bin', '/usr/sbin', '/usr/bin', '/sbin', '/bin'];
 const SHELL_INTERPRETERS: ReadonlySet<string> = new Set(['bash', 'sh', 'dash']);
 const PAGE_SIZE_BYTES = 4096;
@@ -7017,6 +7018,8 @@ export class LinuxCommandExecutor {
     stdin?: string,
     outputPiped?: boolean,
   ): { output: string; exitCode: number; stderr?: string; lineOriented?: boolean } | Promise<{ output: string; exitCode: number; stderr?: string; lineOriented?: boolean }> {
+    const oracle = loadedOraclePlatform() === null ? oracleWantedBy(argv.join(' ')) : null;
+    if (oracle !== null) return oracle.then(() => this.dispatchMaybeNetwork(argv, env, background, stdin, outputPiped));
     const outcome = this.sleepsInForeground(argv[0], background) ? this.sleepPatiently(argv.slice(1))
       : this.dispatchNetworkAware(argv, env, background, stdin, outputPiped);
     const lineOriented = writesLines(argv);
@@ -7081,6 +7084,13 @@ export class LinuxCommandExecutor {
     } finally {
       for (const name of pending) this.resolvedNames.delete(name);
     }
+  }
+
+  oracleWantedByLine(line: string): Promise<unknown> | null {
+    return oracleWantedBy(line, (word) => {
+      const stored = this.vfs.storedText(this.vfs.normalizePath(word, this.cwd));
+      return stored !== null || word.includes('/') ? stored : this.vfs.storedText(`${LOCAL_PROGRAMS}/${word}`);
+    });
   }
 
   private environmentBehind(sudo: SudoInvocation | null, env: Record<string, string> | undefined): Record<string, string> | undefined {
@@ -10515,7 +10525,7 @@ export class LinuxCommandExecutor {
       case 'mkstore':
         return runMkstore(args, this.oracleWalletHost(), stdin);
       case 'oerr':
-        return runOerr(args, (name) => this.commandEnvironment()[name]);
+        return oraclePlatform().runOerr(args, (name) => this.commandEnvironment()[name]);
       case 'orapwd':
         return runOrapwd(args, this.oracleClientFiles(), stdin);
       case 'dbca':
