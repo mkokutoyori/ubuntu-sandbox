@@ -1,6 +1,7 @@
 import { IPAddress, SubnetMask, IP_PROTO_ICMP, IP_PROTO_TCP, IP_PROTO_UDP, UDP_PORT_IKE, UDP_PORT_IKE_NAT_T, icmpTypeNumber } from '../../../core/types';
 import type { ICMPPacket, IPv4Packet, UDPPacket } from '../../../core/types';
 import type { IEventBus } from '@/events/EventBus';
+import type { IScheduler } from '@/events/Scheduler';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { IPSecEngine, peerAddress } from '../../../ipsec/IPSecEngine';
 import { ipsecEngineHostFor } from '../../../ipsec/IpsecEngineHost';
@@ -90,6 +91,7 @@ export interface CharonHost {
   readonly vfs: VirtualFileSystem;
   hostname(): string;
   bus(): IEventBus;
+  scheduler(): IScheduler;
   syslog(priority: number, message: string): void;
   wallClock(): Date;
   kernel(): { readonly sysname: string; readonly release: string; readonly machine: string };
@@ -354,6 +356,7 @@ export class Charon {
     if (this.engine !== null) return;
     const engine = new IPSecEngine(this.engineHost());
     engine.setEventBus(this.host.bus());
+    engine.setScheduler(this.host.scheduler());
     engine.setReplayWindowSize(REPLAY_WINDOW);
     engine.setIdleNatKeepalive(this.natKeepaliveSeconds());
     engine.setConfigMethod((peerIp, request, entry) => this.assignConfiguration(peerIp, request, entry ?? null));

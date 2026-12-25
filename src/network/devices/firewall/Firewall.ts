@@ -167,7 +167,7 @@ import type { PolicyDecision } from './policy/PolicyEvaluator';
 import { FirewallDhcp6, type Dhcp6Scope } from './l3/FirewallDhcp6';
 import type { PolicyProbe } from './policy/PolicyProbe';
 import { FirewallPing6 } from './diag/FirewallPing6';
-import { getDefaultScheduler, type TimerHandle } from '@/events/Scheduler';
+import type { TimerHandle } from '@/events/Scheduler';
 import type { IEventBus } from '@/events/EventBus';
 import type { BgpNeighborStateChangedPayload } from '../../bgp/events';
 import type { OspfNeighborStateChangedPayload } from '../../ospf/events';
@@ -387,7 +387,7 @@ export class Firewall extends Equipment {
   private readonly vdomLinks: VdomLinkTable;
   private readonly bridges = new Map<string, BridgeFdb>();
   private readonly fragments = new FragmentReassembly();
-  private readonly fragments6 = new Ipv6FragmentReassembly(() => getDefaultScheduler());
+  private readonly fragments6 = new Ipv6FragmentReassembly(() => this.getScheduler());
   private readonly sessionTimers: { -readonly [K in keyof SessionTimeoutProfile]: number };
   private readonly sessionHelpers: SessionHelperTable;
   private readonly ipMacBindings = new IpMacBindings();
@@ -405,7 +405,7 @@ export class Firewall extends Equipment {
     ports: () => this.portMap(),
     sendFrame: (iface, frame) => { this.sendFrame(iface, frame); },
     bus: () => this.getBus(),
-    scheduler: () => getDefaultScheduler(),
+    scheduler: () => this.getScheduler(),
     managementAllows: (iface, service) => this.ipv6.allowsAccess(iface, service),
     onEchoReply: (payload) => {
       this.ping6.observeReply(payload);
@@ -679,7 +679,7 @@ export class Firewall extends Equipment {
         if (source !== 'bgp') this.l3?.routingOf(vdom).getBgp().scheduleReadvertisement();
         if (source !== 'ospf') this.l3?.routingOf(vdom).refreshOspfRedistribution();
       },
-      scheduler: () => getDefaultScheduler(),
+      scheduler: () => this.getScheduler(),
       timezone: () => this.getTimeZone(),
       deviceId: this.id,
       bus: () => this.getBus(),
@@ -830,6 +830,7 @@ export class Firewall extends Equipment {
     for (const stage of createCoreStages(this.services)) this.registry.register(stage);
 
     const agents = buildFirewallAgents({
+      scheduler: () => this.getScheduler(),
       id: this.id,
       name: this.name,
       hostname: () => this.getHostname(),
@@ -897,6 +898,7 @@ export class Firewall extends Equipment {
       ports: () => [...this.getPorts().values()],
       sendUdpDatagram: (request) => this.sendUdpDatagram(request),
       systemClock: () => this.getSystemClock(),
+      scheduler: () => this.getScheduler(),
       sendFrame: (iface, frame) => { this.sendFrame(iface, frame); },
       sessions: () => this.vdoms.names().map((vdom) => ({ vdom, table: this.getVdom(vdom).sessions })),
       connectedRoutes: () => this.interfaces.connectedRoutes(),

@@ -6852,6 +6852,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     if (!this.ipsecEngine) {
       this.ipsecEngine = new IPSecEngine(this);
       this.ipsecEngine.setEventBus(this.getBus());
+      this.ipsecEngine.setScheduler(this.getRouterScheduler());
       this.ipsecEngine.start();
       this.attachEzvpn(this.ipsecEngine);
       const svc = this._debugService;

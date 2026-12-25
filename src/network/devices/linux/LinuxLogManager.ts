@@ -234,7 +234,7 @@ export class LinuxLogManager {
   attachTerminals(terminals: JournalTerminals): void { this.terminals = terminals; }
 
   private readonly journalPaths = new WeakMap<JournalFile, string>();
-  private readonly journalContent = new WeakMap<JournalFile, { version: number; allocated: number; text: string }>();
+  private readonly journalContent = new WeakMap<JournalFile, WeakRef<{ readonly version: number; readonly allocated: number; readonly text: string }>>();
 
   private provisionJournalDirectory(path: string): void {
     if (this.vfs.exists(path)) return;
@@ -264,11 +264,11 @@ export class LinuxLogManager {
   private journalBacking(file: JournalFile): { read(): string; write(text: string): void } {
     return {
       read: () => {
-        const cached = this.journalContent.get(file);
+        const cached = this.journalContent.get(file)?.deref();
         if (cached !== undefined && cached.version === file.version && cached.allocated === file.fileSize) return cached.text;
         const used = file.usedBytes();
         const text = bytesToFileText(used) + '\0'.repeat(Math.max(0, file.fileSize - used.length));
-        this.journalContent.set(file, { version: file.version, allocated: file.fileSize, text });
+        this.journalContent.set(file, new WeakRef({ version: file.version, allocated: file.fileSize, text }));
         return text;
       },
       write: (text) => file.loadBytes(fileTextToBytes(text)),

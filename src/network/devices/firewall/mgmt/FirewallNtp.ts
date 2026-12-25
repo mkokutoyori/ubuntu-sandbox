@@ -5,7 +5,7 @@ import { IP_PROTO_UDP, type EthernetFrame, type IPv4Packet, type UDPPacket } fro
 import { UDP_PORT_NTP } from '../../../ntp/types';
 import { isValidIPv4 } from '../../../core/ip';
 import type { Port } from '../../../hardware/Port';
-import { getDefaultScheduler, type TimerHandle } from '../../../../events/Scheduler';
+import type { IScheduler, TimerHandle } from '../../../../events/Scheduler';
 import type { SystemClock } from '../../../core/SystemClock';
 
 export type NtpKeyType = 'MD5' | 'SHA1' | 'SHA256';
@@ -70,8 +70,8 @@ export class FirewallNtp {
   private readonly addresses = new Map<string, string>();
   private retry: TimerHandle | null = null;
 
-  constructor(private readonly host: NtpWiringContext, bus: () => IEventBus) {
-    this.agent = new NtpAgent(host, bus);
+  constructor(private readonly host: NtpWiringContext, bus: () => IEventBus, private readonly scheduler: () => IScheduler) {
+    this.agent = new NtpAgent(host, bus, scheduler);
     this.agent.setServingInterfaces(new Set(NTP_DEFAULTS.serverInterfaces));
   }
 
@@ -123,7 +123,7 @@ export class FirewallNtp {
   }
 
   private associate(): void {
-    if (this.retry !== null) { getDefaultScheduler().clear(this.retry); this.retry = null; }
+    if (this.retry !== null) { this.scheduler().clear(this.retry); this.retry = null; }
     const { settings, agent } = this;
     if (!settings.enabled) return;
     const vrfs = this.host.vrfs?.() ?? [0];
@@ -147,7 +147,7 @@ export class FirewallNtp {
       agent.setSourceCriteria(address, { fixedPollSec: settings.syncIntervalMin * 60 });
     }
     const waiting = settings.serverEntries.some((entry) => !this.addresses.has(entry.server) && this.reachable(entry, vrfs));
-    if (waiting) this.retry = getDefaultScheduler().setTimeout(() => { this.retry = null; this.associate(); }, NAME_RETRY_MS);
+    if (waiting) this.retry = this.scheduler().setTimeout(() => { this.retry = null; this.associate(); }, NAME_RETRY_MS);
   }
 
   private reachable(entry: NtpServerSetting, vrfs: readonly number[]): boolean {
@@ -165,6 +165,7 @@ export interface NtpWiringHost {
   sendFrame(portName: string, frame: EthernetFrame): void;
   sendUdpDatagram(request: UdpSendRequest): boolean;
   systemClock(): SystemClock;
+  scheduler(): IScheduler;
   vrfs?(): readonly number[];
   resolveName(name: string): string | null;
   bus(): IEventBus;
@@ -182,5 +183,5 @@ export function buildFirewallNtp(host: NtpWiringHost): FirewallNtp {
     sendFrame: (portName, frame) => { host.sendFrame(portName, frame); },
     vrfs: () => host.vrfs?.() ?? [0],
     resolveName: (name) => host.resolveName(name),
-  }, () => host.bus());
+  }, () => host.bus(), () => host.scheduler());
 }
