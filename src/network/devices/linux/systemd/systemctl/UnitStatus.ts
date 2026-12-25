@@ -11,6 +11,7 @@ import type { UnitCondition } from '../conditions/UnitCondition';
 import type { ResourceControl } from '../properties/ResourceControl';
 import type { UnitInspector } from '../properties/UnitInspector';
 import { listenedAddresses, memoryAvailable, type UnitFacts } from '../properties/UnitProperties';
+import { isTransientFile } from '../UnitLookupPaths';
 import { controlGroupLines } from './ControlGroupTree';
 import { painted, systemdPalette } from '../SystemdColors';
 
@@ -185,6 +186,7 @@ export function renderUnitStatus(u: LinuxService, inspector: UnitInspector, colo
   return [
     `${paint.on}${stateGlyph(u.state)}${paint.off} ${facts.id}${facts.loadState === 'masked' || u.description === facts.id ? '' : ` - ${u.description}`}`,
     loadedLine(u, facts, color),
+    ...(isTransientFile(u.loadedFrom) ? ['  Transient: yes'] : []),
     ...dropInLines(facts.dropInPaths),
     activeLine(u, inspector, paint),
     ...relatedLines('TriggeredBy:', facts.relations('TriggeredBy'), inspector, color, stateGlyph),

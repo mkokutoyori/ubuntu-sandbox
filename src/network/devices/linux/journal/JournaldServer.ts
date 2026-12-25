@@ -554,7 +554,7 @@ export class JournaldServer {
     }
     if (tvUsec !== null) out.push(utf8(`_SOURCE_REALTIME_TIMESTAMP=${tvUsec}`));
     const identity = this.host.identity();
-    out.push(utf8(`_BOOT_ID=${identity.bootId}`), utf8(`_MACHINE_ID=${identity.machineId}`), utf8(`_HOSTNAME=${identity.hostname}`), utf8('_RUNTIME_SCOPE=system'));
+    out.push(utf8(`_BOOT_ID=${identity.bootId}`), utf8(`_MACHINE_ID=${identity.machineId}`), utf8(`_HOSTNAME=${identity.hostname}`));
     this.host.write(out, priority, { stored, uid: this.journalUid(context) });
   }
 

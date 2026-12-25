@@ -1219,10 +1219,20 @@ Brulerie (`linux-server`) :
   `systemd-modules-load.service`, `rsync.service`...) : `/etc/init.d/procps status` repond `could not be found` et `systemctl enable rsync`
   dit `is not a native service`. Pour la meme raison les scripts de `dnsmasq`, `sysstat`, `ntpsec`, `lm-sensors` et `nfs-common` ne sont pas
   poses. Il manque aussi `systemd-sysv-generator` : un script ecrit a la main ne devient pas une unite `generated`.
+- **Fichiers du journal au format de systemd 252+** : `JournalImage`/`JournalLayout` ecrivent des fichiers COMPACT (offsets de 32 bits),
+  les drapeaux `TAIL_ENTRY_BOOT_ID` / `SEALED_CONTINUOUS` et l'en-tete agrandi de 252/254, quand le journald 249.11 de la machine ecrit le
+  format a 64 bits (`src/libsystemd/sd-journal/journal-def.h`, v249) ; `journalctl --header` et `--verify` montrent donc des drapeaux
+  qu'un vrai 22.04 n'a pas.
+- **`systemd-run` sans unites `.path` ni unites `.scope` chargees** : le gestionnaire ne modele que les types service, socket, timer et target.
+  `systemd-run --path-property=...` repond `Unit type path does not support transient units.` (un vrai 249 cree l'unite : il faut un moteur
+  de surveillance de chemins) ; `systemd-run --scope` tourne dans son groupe de controle et ecrit son fichier, mais `systemctl status X.scope`
+  ne connait pas l'unite, pas plus que les `session-N.scope` de logind. `systemd-run --shell` et `-t bash` n'ouvrent pas d'interpreteur
+  interactif au terminal : le service lance l'interpreteur sans entree, qui se termine aussitot.
 - **Deux instants d'amorcage** : `HostLifecycle` (lu par `/proc/uptime`, `uptime`, `w`) et `LinuxLogManager.bootTime` (lu par le monotone
   du journal) different : apres un import, `/proc/uptime` vaut `0.00 0.00` quand `journalctl -o short-monotonic` date les lignes a 30 s.
 **Pourquoi ce n'est pas ferme** : chaque unite manquante demande que son programme
 (`systemd-sysctl`, `rsync --daemon`, `lvmpolld`...) tourne vraiment, et le generateur que ces unites existent d'abord ;
+reecrire le format des fichiers du journal demande des enregistrements d'un vrai 249 (les oracles sont ceux d'un 255) ;
 les deux horloges d'amorcage sont un changement du chemin
 d'amorcage (voir « Amorcage d'une machine posee sur le canevas » plus haut).
 

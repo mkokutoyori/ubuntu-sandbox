@@ -1,4 +1,8 @@
 /*
+ * The machine carries systemd 249.11, the binary recorded here is 255.4: every recording is brought back to 249 by `expected249`, which rewrites only what
+ * journalctl.c and logs-show.c of 249.11 (systemd-stable) write differently (removed option and output mode, zone offset of short-iso, no __SEQNUM, the lines
+ * of --list-boots, message wording). `replayedElsewhere` names the invocations whose 249 entry selection cannot be derived from a 255 recording (the seeks of
+ * --cursor, --since/--until with -n, -g with -n, -n +N, --no-tail with -n, a boot ID with an offset, --list-boots --utc, the ellipsis of a short-iso line) or whose text is 249's own (--help, --version); probe-journalctl-follows-249.test.ts checks those against the source.
  * Oracle: journalctl 255.4 (Ubuntu 24.04 binary).  scripts/oracle/record_journal_corpus.py runs the real systemd-journald
  * three times (three boot ids and clocks, senders placed in cgroups so _SYSTEMD_UNIT resolves) and scripts/oracle/record_journalctl.py
  * replays hundreds of journalctl invocations over that offline journal with --directory, the realtime clock and TZ pinned by
@@ -147,13 +151,48 @@ function splitPretty(output: string): string[] {
 
 const jsonModes = ['json', 'json-pretty', 'json-sse', 'json-seq'];
 
-describe('journalctl 255.4 against the real binary', () => {
+const has = (args: readonly string[], ...names: string[]): boolean => args.some(arg => names.some(name => arg === name || arg.startsWith(`${name}=`)));
+const outputModeOf = (args: readonly string[]): string => {
+  const at = args.lastIndexOf('-o');
+  return at >= 0 ? args[at + 1] ?? '' : args.find(arg => arg.startsWith('--output='))?.slice('--output='.length) ?? '';
+};
+const limitsLines = (args: readonly string[]): boolean => has(args, '-n', '--lines');
+const replayedElsewhere = (args: readonly string[]): boolean => has(args, '-c', '--cursor', '--after-cursor', '--cursor-file', '--version', '--help', '-h', '--machine', '--root')
+  || (has(args, '--no-tail') && limitsLines(args))
+  || (limitsLines(args) && (has(args, '-S', '--since', '-U', '--until', '-g', '--grep') || args.some(arg => /^(--lines=)?\+\d+$/.test(arg))))
+  || args.some(arg => /^\w{32}[-+]\d+$/.test(arg)) || (args.includes('--list-boots') && (jsonModes.includes(outputModeOf(args)) || has(args, '--utc')))
+  || (outputModeOf(args).startsWith('short-iso') && has(args, '--no-full'));
+
+function expected249({ args, stdout, stderr, exitCode }: Recorded): { stdout: string; stderr: string; exitCode: number } {
+  const refused = (message: string) => ({ stdout: '', stderr: `${message}\n`, exitCode: 1 });
+  if (has(args, '--truncate-newline')) return refused("journalctl: unrecognized option '--truncate-newline'");
+  if (outputModeOf(args) === 'short-delta') return refused("Unknown output format 'short-delta'.");
+  const out = (outputModeOf(args).startsWith('short-iso') ? text(stdout).replace(/^ (?= {8})/gm, '') : text(stdout)).replace(/^(\d{4}-\d\d-\d\dT[\d:.]+[-+]\d\d):(\d\d) /gm, '$1$2 ').replace(/^__SEQNUM(_ID)?=.*\n/gm, '').replace(/^short-delta\n/m, '');
+  const err = text(stderr).replace(/^Failed to parse --lines='(.*)'\.$/m, "Failed to parse lines '$1'")
+    .replace(/^No journal boot entry found from the specified boot (?:offset|ID) \((.*)\)\.$/m, 'Data from the specified boot ($1) is not available: No such boot ID in journal')
+    .replace('--cursor=, and --after-cursor=.', '--cursor=, and --after-cursor.').replace('either --reverse or --follow, not both', 'either --reverse= or --follow=, not both');
+  return { stdout: args.includes('--list-boots') && exitCode === 0 ? bootLines(out) : out, stderr: err, exitCode };
+}
+
+function withoutSequenceNumbers(entries: unknown): unknown {
+  return (entries as Record<string, unknown>[]).map(({ __SEQNUM: _number, __SEQNUM_ID: _source, ...entry }) => entry);
+}
+
+function bootLines(table: string): string {
+  const rows = [...table.matchAll(/^ *(-?\d+) (\w{32}) (\w{3} \S+ \S+ \S+) +(\w{3} .*?) *$/gm)].sort((a, b) => Number(a[1]) - Number(b[1]));
+  return rows.map(([, index, id, first, last]) => `${index.padStart(2)} ${id} ${first}—${last}\n`).join('');
+}
+
+describe('journalctl 249 against the recordings of 255.4', () => {
   it('replays a witness set', () => {
     expect(fixture.results.length).toBeGreaterThan(900);
     expect(fixture.results.filter(r => r.exitCode !== 0).length).toBeGreaterThan(40);
     expect(fixture.results.filter(r => r.exitCode === 0 && text(r.stdout).length > 0).length).toBeGreaterThan(600);
   });
-  for (const recorded of fixture.results) {
+  it('keeps most of the recordings', () => {
+    expect(fixture.results.filter(({ args }) => !replayedElsewhere(args)).length).toBeGreaterThan(850);
+  });
+  for (const recorded of fixture.results.filter(({ args }) => !replayedElsewhere(args))) {
     const label = `${recorded.zone} ${recorded.args.join(' ')}`;
     it(label, () => {
       const files = new Map<string, string>();
@@ -161,16 +200,16 @@ describe('journalctl 255.4 against the real binary', () => {
       const infos = recorded.args.includes('--header') ? parseHeaders(text(recorded.stdout)) : recorded.args.includes('--verify')
         ? [...text(recorded.stderr).matchAll(/^PASS: (.*)$/gm)].map(match => ({ path: match[1], compatibleFlags: [] } as unknown as JournalFileInfo)) : [];
       const result = runJournalctl(hostFor(recorded.zone, files, infos), [`--directory=${DIRECTORY}`, '--no-pager', ...recorded.args.map(a => a.replace('@CF@', '/cursor-file'))]);
-      if (recorded.cursorFile) expect(files.get('/cursor-file')).toBe(recorded.cursorFile.after);
-      const mode = recorded.args.includes('-o') ? recorded.args[recorded.args.indexOf('-o') + 1] : recorded.args.find(a => a.startsWith('--output='))?.slice(9) ?? '';
-      expect(result.exitCode).toBe(recorded.exitCode);
-      expect(result.stderr).toBe(recorded.args.includes('--verify') ? text(recorded.stderr).split('\n').filter(line => line.startsWith('PASS: ')).join('\n') + '\n' : text(recorded.stderr));
-      if (jsonModes.includes(mode) && recorded.exitCode === 0) {
-        expect(result.stdout.match(/^-- cursor: .*$/m)?.[0]).toBe(text(recorded.stdout).match(/^-- cursor: .*$/m)?.[0]);
-        expect(canonicalJson(result.stdout, mode)).toEqual(canonicalJson(text(recorded.stdout), mode));
+      const expected = expected249(recorded);
+      const mode = outputModeOf(recorded.args);
+      expect(result.exitCode).toBe(expected.exitCode);
+      expect(result.stderr).toBe(recorded.args.includes('--verify') ? expected.stderr.split('\n').filter(line => line.startsWith('PASS: ')).join('\n') + '\n' : expected.stderr);
+      if (jsonModes.includes(mode) && expected.exitCode === 0) {
+        expect(result.stdout.match(/^-- cursor: .*$/m)?.[0]).toBe(expected.stdout.match(/^-- cursor: .*$/m)?.[0]);
+        expect(canonicalJson(result.stdout, mode)).toEqual(withoutSequenceNumbers(canonicalJson(expected.stdout, mode)));
       } else if (recorded.args.includes('-N') || recorded.args.includes('--fields')) {
-        expect(result.stdout.split('\n').sort()).toEqual(text(recorded.stdout).split('\n').sort());
-      } else expect(result.stdout).toBe(text(recorded.stdout));
+        expect(result.stdout.split('\n').sort()).toEqual(expected.stdout.split('\n').sort());
+      } else expect(result.stdout).toBe(expected.stdout);
     });
   }
 });

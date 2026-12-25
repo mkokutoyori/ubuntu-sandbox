@@ -158,6 +158,8 @@ const RESOURCE_CONTROL: Readonly<Record<string, Assigner>> = Object.fromEntries(
   ['TasksMax', tasksMax], ['CPUQuota', cpuQuota], ['CPUQuotaPeriodSec', cpuQuotaPeriod], ['DeviceAllow', deviceAccess], ['IODeviceLatencyTargetSec', deviceLatency],
 ]);
 
+export const isResourceControl = (field: string): boolean => RESOURCE_CONTROL[field] !== undefined;
+
 function busNameOf(field: string): string {
   if (/^Condition[A-Z]/.test(field)) return 'Conditions';
   if (/^Assert[A-Z]/.test(field)) return 'Asserts';

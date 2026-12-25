@@ -83,6 +83,7 @@ export class LinuxService extends OSService implements ServiceUnit {
   documentation: string[];
   mainStartUsec?: number;
   mainExitUsec?: number;
+  consumedCpuMs?: number;
   readonly fragments: readonly UnitFileFragment[];
   readonly slice?: string;
   readonly loadSettings?: () => ServiceSettings;
