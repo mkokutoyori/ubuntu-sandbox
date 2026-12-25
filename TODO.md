@@ -679,6 +679,10 @@ OBSOLETE face aux branches abandonnees, `CONNECT CATALOG user/pwd` sans `@`, `RE
 la base au prompt RMAN, NOREDO apres restauration du fichier de controle. **Pourquoi ce n'est pas ferme** : idees notees en chemin ; chacune est a mesurer
 sur la 19.3 avant d'etre ecrite, une partie est peut-etre deja correcte.
 
+### [oracle] ANALYZE TABLE ... VALIDATE STRUCTURE CASCADE devant un index inutilisable
+**Mesure** (19.3) : la phrase reussit sur une table du tablespace USERS (gestion automatique des segments), et rend ORA-01502 sur une table de SYS dans le tablespace SYSTEM.
+Le simulateur reussit dans les deux cas. **Pourquoi ce n'est pas ferme** : deux points de mesure ne disent pas si la cause est le tablespace, le mode de gestion ou le proprietaire.
+
 ### [oracle] erreurs de PL/SQL et de SQL differentes de la 19.3
 **Mesure** : PLS-00382 donne toujours la colonne 1 ; NULL passe a un parametre NOT
 NULL donne ORA-06502 au lieu de PLS-00567 ; `SCN_TO_TIMESTAMP(NULL)`
@@ -706,17 +710,6 @@ moteur de rendu a part entiere. `SELECT 1, CURSOR(SELECT ...) FROM DUAL` repond 
 `CURSOR STATEMENT : 2` puis le resultat imbrique : il manque une valeur « curseur » dans une ligne de resultat, a porter aussi
 par Oracle Net.
 
-### [oracle] un mot en trop encore avale, ou refuse avec la mauvaise erreur
-**Mesure** (19.3, 142 phrases, `docs/captures-rman-19.3/stm.*` et `stn.*`). Avales, la phrase s'execute : `ALTER TABLE t MOVE x`
-(ORA-14133), `CREATE TABLE t (...) x` (ORA-00922), `ALTER INDEX i REBUILD x` (ORA-02243) et `UNUSABLE x` (ORA-14048),
-`ALTER SESSION SET p=v x` (ORA-02248) et `ENABLE PARALLEL DML x` (ORA-00922), `ANALYZE ... COMPUTE STATISTICS x` (ORA-00905) et `VALIDATE
-STRUCTURE x` (ORA-01490), `CREATE TABLESPACE ... x` (ORA-02180), `ALTER DATABASE DATAFILE n ONLINE x` et `DEFAULT TABLESPACE u x`
-(ORA-00933). Mauvaise erreur ou mauvais curseur : `ALTER INDEX i INVISIBLE x` (ORA-14141), `CREATE/ALTER PROFILE ... x` (ORA-02376),
-`SHRINK SPACE x` (ORA-10630), `TRUNCATE PARTITION p x` (ORA-14054), `DROP PARTITION p x` (ORA-14048), `GRANT dba x` (ORA-00990),
-`ARCHIVE LOG CURRENT x` (ORA-00946), `ALTER DATABASE OPEN x` (ORA-02288), `SAVEPOINT` nu (ORA-03001), `BACKUP CONTROLFILE TO TRACE x`
-(curseur), `DROP/ALTER PROCEDURE|PACKAGE p x` et `FLASHBACK ... BEFORE DROP x` (ORA-00933). Les autres reponses vivent dans `StrayWord.ts`.
-**Pourquoi ce n'est pas ferme** : chantier arrete a la demande de l'utilisateur.
-
 ### [tests] regression Oracle non RMAN : 470 fichiers sur 816 non repasses
 **Mesure** : apres l'alignement 23ai vers 19.3, 346 fichiers ont ete rejoues (une vraie regression trouvee et corrigee) ; la liste des
 470 restants est `docs/captures-rman-19.3/regression-oracle-non-passee.txt`. D'autres tests touches peuvent se trouver hors de cette
@@ -732,15 +725,6 @@ aupres de « la meme » AC obtiendrait un certificat d'un emetteur different de 
 **Pourquoi ce n'est pas ferme** : il faut d'abord mesurer ce que la configuration d'un routeur ecrit de son
 enrolement, puis decider si l'autorite se sauvegarde avec le premier appareil qui l'a creee (comme l'ADCS) ou
 dans une section de topologie propre ; le choix change le format du fichier.
-
-### [oracle] fonctions de paquetage non evaluees en SQL, ALTER TRIGGER refuse, FORCE sans effet, synonymes hors DML
-**Mesure** : `SELECT scott.pkg_lab.g FROM dual` rend NULL pour une fonction de paquetage dont le corps rend 7, et
-`pkg.g()` est refuse par l'analyseur. `CREATE VIEW` refuse maintenant une table absente (ORA-00942) ou une colonne inconnue (ORA-00904) et `FORCE` cree la vue avec l'avertissement ; la colonne STATUS de la vue reste VALID (pas d'etat INVALID). Les synonymes sont resolus par SELECT, INSERT, UPDATE, DELETE et MERGE ; ils le sont
-aussi pour les sequences (`scott.syn_seq.NEXTVAL`, `CURRVAL`), `TRUNCATE`, `LOCK TABLE`, `GRANT ... ON synonyme` et les procedures et fonctions stockees (`EXEC syn_proc`, appel dans un bloc), mais pas encore
-`DESCRIBE`, `ALTER TABLE`, `CREATE INDEX` ni `COMMENT ON`.
-**Pourquoi ce n'est pas ferme** : chacun est un point d'entree distinct de l'executeur (resolution des sequences,
-des unites stockees, des commandes SQL*Plus) a brancher sur `followSynonyms` ; l'appel d'une fonction de paquetage
-depuis une expression SQL est un changement d'evaluation a part entiere.
 
 ### [oracle] declencheurs DML : ce que l'analyse et l'execution ne couvrent pas encore
 Les declencheurs BEFORE/AFTER d'instruction et de ligne s'executent (`:NEW`, `:OLD`, `INSERTING`/`UPDATING`/`DELETING`, `WHEN`,

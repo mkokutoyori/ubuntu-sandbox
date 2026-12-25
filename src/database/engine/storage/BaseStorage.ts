@@ -144,6 +144,12 @@ export function indexedTableSchemaOf(index: IndexMeta, owner: string): string {
   return index.tableSchema ?? owner.toUpperCase();
 }
 
+export interface IndexPartitionState {
+  name?: string;
+  tablespace?: string;
+  unusable: boolean;
+}
+
 export interface IndexMeta {
   owner?: string;
   tableSchema?: string;
@@ -164,6 +170,7 @@ export interface IndexMeta {
   parallel?: number;
   unusable?: boolean;
   local?: boolean;
+  partitionStates?: Record<string, IndexPartitionState>;
   iotTop?: boolean;
   /** Tablespace the index lives in (defaults to the owning table's TS). */
   tablespace?: string;

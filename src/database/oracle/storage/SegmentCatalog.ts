@@ -1,3 +1,4 @@
+import { indexPartitionOf } from '../partitioning/IndexPartitions';
 import { indexOwnerOf } from '../../engine/storage/BaseStorage';
 import type { OracleStorage } from '../OracleStorage';
 import { allocateExtents, allocatePartitionExtents, indexSegmentBlocks, storedValueLength, tableHighWaterBlocks } from './BlockModel';
@@ -132,9 +133,10 @@ export function tableSegments(storage: OracleStorage, meta: TableMeta, peak = Ma
         const count = perPartition.get(position) ?? 0;
         if (count === 0 && partition.segmentCreated !== true) return;
         const used = indexSegmentBlocks(count, keyLength);
+        const place = indexPartitionOf(index, partition);
         segments.push({
-          owner, name: index.name, partition: partition.name, type: 'INDEX PARTITION',
-          tablespace: partition.tablespace ?? tablespace, usedBlocks: used, extentBlocks: allocateExtents(used),
+          owner, name: index.name, partition: place.name, type: 'INDEX PARTITION',
+          tablespace: place.tablespace ?? tablespace, usedBlocks: used, extentBlocks: allocateExtents(used),
         });
       });
       continue;

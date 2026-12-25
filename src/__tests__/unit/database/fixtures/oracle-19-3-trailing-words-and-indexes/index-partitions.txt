@@ -1,0 +1,222 @@
+
+User created.
+
+
+Tablespace created.
+
+
+User altered.
+
+
+Table created.
+
+
+Index created.
+
+
+Table created.
+
+
+Index created.
+
+
+Index created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+Index altered.
+
+
+INDEX_NAME TABLESPACE STATUS   PAR
+---------- ---------- -------- ---
+I	   HBT	      VALID    NO
+IG	   USERS      VALID    NO
+IP		      N/A      YES
+
+
+I																 TABLESPACE
+-------------------------------------------------------------------------------------------------------------------------------- ----------
+I																 HBT
+
+
+Index altered.
+
+
+INDEX_NAME PARTITION_ STATUS   TABLESPACE
+---------- ---------- -------- ----------
+IP	   P1	      USABLE   HBT
+IP	   P2	      USABLE   USERS
+IP	   P3	      USABLE   USERS
+
+
+Table altered.
+
+
+INDEX_NAME PARTITION_ STATUS   TABLESPACE
+---------- ---------- -------- ----------
+IP	   P1	      UNUSABLE HBT
+IP	   P2	      USABLE   USERS
+IP	   P3	      USABLE   USERS
+
+
+INDEX_NAME STATUS
+---------- --------
+I	   VALID
+IG	   UNUSABLE
+IP	   N/A
+
+
+Table altered.
+
+
+INDEX_NAME PARTITION_ STATUS
+---------- ---------- --------
+IP	   P1	      UNUSABLE
+IP	   P2	      USABLE
+IP	   P3	      USABLE
+
+
+Index altered.
+
+
+Index altered.
+
+
+Table altered.
+
+
+INDEX_NAME PARTITION_ STATUS
+---------- ---------- --------
+IP	   P1	      USABLE
+IP	   P2	      UNUSABLE
+IP	   P3	      USABLE
+
+
+Table altered.
+
+
+INDEX_NAME PARTITION_ STATUS
+---------- ---------- --------
+IP	   P1	      USABLE
+IP	   P2	      USABLE
+IP	   P3	      USABLE
+
+
+Index altered.
+
+
+INDEX_NAME PARTITION_ STATUS
+---------- ---------- --------
+IP	   P1	      USABLE
+IP	   P2	      UNUSABLE
+IP	   P3	      USABLE
+
+
+1 row created.
+
+
+Rollback complete.
+
+
+Index altered.
+
+
+INDEX_NAME PARTITION_ STATUS
+---------- ---------- --------
+IP	   P1	      UNUSABLE
+IP	   P2	      UNUSABLE
+IP	   P3	      UNUSABLE
+
+
+Index altered.
+
+
+Table altered.
+
+
+INDEX_NAME PARTITION_ STATUS
+---------- ---------- --------
+IP	   P1	      USABLE
+IP	   P2	      USABLE
+IP	   P3	      UNUSABLE
+
+
+Table truncated.
+
+
+INDEX_NAME PARTITION_ STATUS
+---------- ---------- --------
+IP	   P1	      USABLE
+IP	   P2	      USABLE
+IP	   P3	      UNUSABLE
+
+
+Index altered.
+
+
+INDEX_NAME PARTITION_ STATUS
+---------- ---------- --------
+IP	   P2	      USABLE
+IP	   P3	      UNUSABLE
+IP	   Q1	      USABLE
+
+
+PARTITION_
+----------
+P1
+P2
+P3
+
+
+Table altered.
+
+alter table hbu.p move
+                *
+ERROR at line 1:
+ORA-14511: cannot perform operation on a partitioned object
+
+
+alter table hbu.p modify partition p3 zorg
+                                      *
+ERROR at line 1:
+ORA-14049: invalid ALTER TABLE MODIFY PARTITION option
+
+
+
+Table altered.
+
+alter index hbu.ip rebuild partition
+                                   *
+ERROR at line 1:
+ORA-00921: unexpected end of SQL command
+
+
+alter index hbu.ip rebuild partition q1 tablespace nope
+                                                   *
+ERROR at line 1:
+ORA-00959: tablespace 'NOPE' does not exist
+
+
+alter index hbu.ip coalesce partition q1
+                                      *
+ERROR at line 1:
+ORA-14174: only a <parallel clause> may follow COALESCE PARTITION|SUBPARTITION
+
+
+
+User dropped.
+
+
+Tablespace dropped.
+

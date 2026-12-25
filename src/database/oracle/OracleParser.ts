@@ -13,6 +13,8 @@ import { TokenType } from '../engine/lexer/Token';
 import { BaseParser, MISSING_DIRECTORY_NAME, MISSING_OBJECT_NAME, MISSING_SYNONYM_NAME, MISSING_TABLE_NAME, MISSING_TABLESPACE_NAME, MISSING_TRIGGER_NAME } from '../engine/parser/BaseParser';
 import { ParserError } from '../engine/parser/ParserError';
 import { ORACLE_ERRORS } from './OracleConfig';
+import { isSystemPrivilege } from './security/systemPrivileges';
+import { PROFILE_RESOURCE_NAMES } from './security/ProfileLimitValidator';
 import { oracleFailureAt } from './OracleFailure';
 import type { IntervalLiteralText, LiteralExpr } from '../engine/parser/ASTNode';
 import { readIntervalLiteral } from './functions/intervalLiteral';
@@ -33,6 +35,11 @@ const PARAMETER_VALUE_FORMS: ReadonlyMap<string, ParameterValueForm> = new Map([
 export const SESSION_TIMEOUT_NOT_INTEGER = 'TIMEOUT value is not an integer';
 export const SESSION_TIMEOUT_NOT_NUMBER = 'TIMEOUT value is not a number';
 
+const ALTER_SESSION_WORDS: ReadonlySet<string> = new Set([
+  'PARALLEL', 'DML', 'DDL', 'QUERY', 'RESUMABLE', 'TIMEOUT', 'COMMIT', 'ROLLBACK', 'NOTHING', 'IN', 'PROCEDURE', 'GUARD', 'WITH', 'PRIMARY', 'SHARD', 'OPERATIONS',
+]);
+const INDEX_REBUILD_WORDS: ReadonlySet<string> = new Set(['ONLINE', 'COMPUTE', 'STATISTICS']);
+const INDEX_SPACE_WORDS: ReadonlySet<string> = new Set(['COMPACT', 'CASCADE']);
 const ALTER_SESSION_OPTIONS: ReadonlySet<string> = new Set(['ENABLE', 'DISABLE', 'FORCE', 'ADVISE', 'SYNC', 'SET', 'CLOSE']);
 
 export const EXPLAINED_STATEMENT_MISSING = 'No statement to explain';
@@ -273,11 +280,22 @@ export class OracleParser extends BaseParser {
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
     let part: 'SPECIFICATION' | 'BODY' | 'PACKAGE' | undefined;
     if (objectKind === 'TYPE' && !this.checkIdentifierOrKeyword('COMPILE')) throw this.error(`Unsupported ALTER TYPE action: ${this.current().value}`);
-    while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
-      const word = this.advance().value.toUpperCase();
-      if (word === 'SPECIFICATION' || word === 'BODY' || word === 'PACKAGE') part = word;
-    }
+    if (this.matchWord('COMPILE')) part = this.parseCompileOptions();
+    else if (!this.matchWord('EDITIONABLE') && !this.matchWord('NONEDITIONABLE')) this.refuseHere(ORACLE_ERRORS.ORA_00922);
     return { type: 'AlterCompileStatement', position: pos, objectKind, schema: schema?.toUpperCase(), name: name.toUpperCase(), part, ...(isPublic ? { isPublic } : {}) };
+  }
+
+  private parseCompileOptions(): 'SPECIFICATION' | 'BODY' | 'PACKAGE' | undefined {
+    let part: 'SPECIFICATION' | 'BODY' | 'PACKAGE' | undefined;
+    this.matchWord('DEBUG');
+    for (const word of ['SPECIFICATION', 'BODY', 'PACKAGE'] as const) if (this.matchWord(word)) part = word;
+    while (this.peekNext()?.value === '=') {
+      this.advance();
+      this.advance();
+      this.advance();
+    }
+    if (this.matchWord('REUSE')) this.expectWord('SETTINGS');
+    return part;
   }
 
   private parseAlterSession(pos: SourcePosition): import('../engine/parser/ASTNode').AlterSessionStatement {
@@ -293,12 +311,17 @@ export class OracleParser extends BaseParser {
       return { type: 'AlterSessionStatement', position: pos, settings: this.parseSessionSettings() };
     }
     const firstOption = this.current().value.toUpperCase();
-    while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
-    const invalidOption = !ALTER_SESSION_OPTIONS.has(firstOption);
-    return { type: 'AlterSessionStatement', position: pos, ...(invalidOption ? { invalidOption } : {}) };
+    if (!ALTER_SESSION_OPTIONS.has(firstOption)) {
+      this.consumeRestOfStatement();
+      return { type: 'AlterSessionStatement', position: pos, invalidOption: true };
+    }
+    this.advance();
+    const words = this.consumeOptions(ALTER_SESSION_WORDS);
+    if (words[0] === 'RESUMABLE' && this.matchWord('NAME')) this.expectStringLiteralText();
+    if (words.length === 0) this.refuseHere(ORACLE_ERRORS.ORA_00922);
+    if (!this.atStatementEnd() && words.includes('PARALLEL')) throw oracleFailureAt(pos.offset, ORACLE_ERRORS.ORA_00922);
+    return { type: 'AlterSessionStatement', position: pos };
   }
-
-  private atStatementEnd(): boolean { return this.check(TokenType.SEMICOLON) || this.check(TokenType.EOF); }
 
   private parseSessionSettings(): SessionSetting[] {
     const settings: SessionSetting[] = [];
@@ -688,7 +711,7 @@ export class OracleParser extends BaseParser {
     if (this.matchKeyword('TRIGGER')) {
       const schema = this.parseSchemaPrefix();
       const name = this.expectIdentifier();
-      if (this.matchWord('COMPILE')) { this.consumeRestOfStatement(); return { type: 'AlterTriggerStatement', position: pos, schema, name, action: 'COMPILE' }; }
+      if (this.matchWord('COMPILE')) { this.parseCompileOptions(); return { type: 'AlterTriggerStatement', position: pos, schema, name, action: 'COMPILE' }; }
       if (this.matchWord('RENAME')) { this.expectKeyword('TO'); return { type: 'AlterTriggerStatement', position: pos, schema, name, action: 'RENAME', newName: this.expectIdentifier() }; }
       const action = this.matchWord('ENABLE') ? 'ENABLE' : this.matchWord('DISABLE') ? 'DISABLE' : null;
       if (action === null) throw this.error('Expected ENABLE, DISABLE, COMPILE or RENAME after ALTER TRIGGER');
@@ -1307,7 +1330,10 @@ export class OracleParser extends BaseParser {
     if (this.checkIdentifierOrKeyword('MOVE')) return this.parseDatafileMove(pos);
     if (this.checkIdentifierOrKeyword('RENAME') && this.peekNext()?.value.toUpperCase() === 'FILE') return this.parseDatabaseFileRename(pos);
     if (this.checkIdentifierOrKeyword('DATAFILE') || this.checkIdentifierOrKeyword('TEMPFILE')) return this.parseDatabaseDatafile(pos);
-    // Generic fallback
+    if (this.checkIdentifierOrKeyword('FLASHBACK')) return { type: 'AlterDatabaseStatement', position: pos, action: this.parseDatabaseFlashback() };
+    if (this.checkIdentifierOrKeyword('RENAME')) return { type: 'AlterDatabaseStatement', position: pos, action: this.parseGlobalNameChange() };
+    const defaultTablespace = this.parseDefaultTablespaceChange();
+    if (defaultTablespace !== null) return { type: 'AlterDatabaseStatement', position: pos, action: defaultTablespace };
     let action = '';
     while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
       action += this.advance().value + ' ';
@@ -1315,13 +1341,73 @@ export class OracleParser extends BaseParser {
     return { type: 'AlterDatabaseStatement', position: pos, action: action.trim() };
   }
 
+  private parseFileSize(): string {
+    const digits = this.advance().value;
+    return this.check(TokenType.IDENTIFIER) && /^[KMGTPE]$/i.test(this.current().value) ? digits + this.advance().value : digits;
+  }
+
+  private parseFileExtension(): string {
+    if (this.matchKeyword('OFF')) {
+      if (!this.atStatementEnd()) this.refuseHere(ORACLE_ERRORS.ORA_00900);
+      return ' OFF';
+    }
+    if (!this.matchKeyword('ON')) return this.atStatementEnd() ? '' : ` ${this.advance().value}`;
+    let clause = ' ON';
+    if (this.matchKeyword('NEXT')) clause += ` NEXT ${this.parseFileSize()}`;
+    if (this.matchKeyword('MAXSIZE')) clause += ` MAXSIZE ${this.matchKeyword('UNLIMITED') ? 'UNLIMITED' : this.parseFileSize()}`;
+    if (!this.atStatementEnd()) this.refuseHere(ORACLE_ERRORS.ORA_00900);
+    return clause;
+  }
+
+  private parseDatabaseFlashback(): string {
+    this.advance();
+    if (this.matchKeyword('ON')) return 'FLASHBACK ON';
+    if (this.matchKeyword('OFF')) return 'FLASHBACK OFF';
+    return this.refuseHere(ORACLE_ERRORS.ORA_38722);
+  }
+
+  private parseGlobalNameChange(): string {
+    this.advance();
+    if (!this.matchWord('GLOBAL_NAME')) this.refuseHere(ORACLE_ERRORS.ORA_02231);
+    if (!this.matchWord('TO')) this.refuseHere(ORACLE_ERRORS.ORA_00946);
+    const parts = [this.expectIdentifier()];
+    while (this.match(TokenType.DOT)) parts.push(this.expectIdentifier());
+    return `RENAME GLOBAL_NAME TO ${parts.join('.')}`;
+  }
+
+  private parseDefaultTablespaceChange(): string | null {
+    if (!this.checkKeyword('DEFAULT') || this.peekNext()?.value.toUpperCase() === 'EDITION') return null;
+    this.advance();
+    if (!this.checkKeyword('TABLESPACE') && !this.checkKeyword('TEMPORARY')) this.refuseHere(ORACLE_ERRORS.ORA_02231);
+    const temporary = this.matchKeyword('TEMPORARY') ? 'TEMPORARY ' : '';
+    this.expectKeyword('TABLESPACE');
+    return `DEFAULT ${temporary}TABLESPACE ${this.expectIdentifier()}`;
+  }
+
   private parseDatabaseDatafile(pos: SourcePosition): AlterDatabaseStatement {
     const temporary = this.checkIdentifierOrKeyword('TEMPFILE');
     let action = this.advance().value;
     do action += `${/^(?:data|temp)file$/i.test(action) ? ' ' : ', '}${this.advance().value}`; while (this.match(TokenType.COMMA));
     if (!DATAFILE_CLAUSES.has(this.current().value.toUpperCase()) || (temporary && this.checkKeyword('END'))) this.refuseHere(ORACLE_ERRORS.ORA_01916);
-    while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) action += ` ${this.advance().value}`;
+    const switching = this.checkKeyword('ONLINE') || this.checkKeyword('OFFLINE');
+    action += ` ${this.advance().value}`;
+    if (switching) {
+      if (this.matchKeyword('FOR')) action += ' FOR';
+      if (this.checkKeyword('DROP')) action += ` ${this.advance().value}`;
+      return { type: 'AlterDatabaseStatement', position: pos, action };
+    }
+    if (/ RESIZE$/i.test(action)) return { type: 'AlterDatabaseStatement', position: pos, action: `${action} ${this.parseFileSize()}` };
+    if (/ AUTOEXTEND$/i.test(action)) return { type: 'AlterDatabaseStatement', position: pos, action: `${action}${this.parseFileExtension()}` };
+    while (!this.atStatementEnd()) action += ` ${this.advance().value}`;
     return { type: 'AlterDatabaseStatement', position: pos, action };
+  }
+
+  protected override isSystemPrivilegeName(name: string): boolean { return isSystemPrivilege(name); }
+
+  protected override missingPrivilege(): Error { return oracleFailureAt(this.current().position.offset, ORACLE_ERRORS.ORA_00990); }
+
+  protected override requireProfileResource(name: string): void {
+    if (!PROFILE_RESOURCE_NAMES.has(name)) this.refuseHere(ORACLE_ERRORS.ORA_02376);
   }
 
   private refuseHere(template: string): never {
@@ -1667,19 +1753,24 @@ export class OracleParser extends BaseParser {
   private parseAlterIndex(pos: SourcePosition): import('../engine/parser/ASTNode').AlterIndexStatement {
     const schema = this.parseSchemaPrefix();
     const name = this.expectIdentifier();
-    if (this.matchKeyword('REBUILD')) {
-      let compress: number | 'ALL' | 'NONE' | undefined;
-      let reverse: boolean | undefined;
-      const physical: import('../engine/parser/ASTNode').PhysicalAttributes = {};
-      while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
-        if (this.parsePhysicalAttribute(physical)) continue;
-        if (this.matchKeyword('NOCOMPRESS')) compress = 'NONE';
-        else if (this.matchKeyword('COMPRESS')) compress = this.check(TokenType.NUMBER_LITERAL) ? Number(this.advance().value) : 'ALL';
-        else if (this.matchKeyword('REVERSE')) reverse = true;
-        else if (this.matchKeyword('NOREVERSE')) reverse = false;
-        else this.advance();
-      }
-      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'REBUILD', compress, reverse, physical: Object.keys(physical).length > 0 ? physical : undefined };
+    const optionAt = this.current().position.offset;
+    if (this.atStatementEnd()) this.refuseHere(ORACLE_ERRORS.ORA_02242);
+    if (this.matchKeyword('REBUILD')) return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'REBUILD', ...this.parseIndexRebuild() };
+    if (this.checkKeyword('MODIFY') && this.peekNext()?.value.toUpperCase() === 'PARTITION') {
+      this.advance();
+      this.advance();
+      const partitionAt = this.current().position.offset;
+      const partition = this.expectIdentifier();
+      this.expectWord('UNUSABLE');
+      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'PARTITION_UNUSABLE', partition, partitionAt };
+    }
+    if (this.checkIdentifierOrKeyword('RENAME') && this.peekNext()?.value.toUpperCase() === 'PARTITION') {
+      this.advance();
+      this.advance();
+      const partitionAt = this.current().position.offset;
+      const partition = this.expectIdentifier();
+      this.expectKeyword('TO');
+      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'RENAME_PARTITION', partition, partitionAt, newName: this.expectIdentifier() };
     }
     if (this.matchWord('RENAME')) {
       this.expectKeyword('TO');
@@ -1688,38 +1779,69 @@ export class OracleParser extends BaseParser {
     }
     if (this.matchKeyword('MONITORING')) {
       this.matchKeyword('USAGE');  // optional "USAGE" token
-      this.consumeRestOfStatement();
       return { type: 'AlterIndexStatement', position: pos, schema, name,
                action: 'MONITORING_USAGE' };
     }
     if (this.matchKeyword('NOMONITORING')) {
       this.matchKeyword('USAGE');
-      this.consumeRestOfStatement();
       return { type: 'AlterIndexStatement', position: pos, schema, name,
                action: 'NOMONITORING_USAGE' };
     }
     if (this.matchWord('UNUSABLE')) {
-      this.consumeRestOfStatement();
+      if (!this.atStatementEnd()) throw oracleFailureAt(optionAt, ORACLE_ERRORS.ORA_14048);
       return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'UNUSABLE' };
     }
-    if (this.matchKeyword('VISIBLE')) return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'VISIBLE' };
-    if (this.matchKeyword('INVISIBLE')) return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'INVISIBLE' };
-    if (this.matchKeyword('COALESCE')) { this.consumeRestOfStatement(); return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'COALESCE' }; }
+    for (const visibility of ['VISIBLE', 'INVISIBLE'] as const) {
+      if (!this.matchKeyword(visibility)) continue;
+      if (!this.atStatementEnd()) throw oracleFailureAt(optionAt, ORACLE_ERRORS.ORA_14141);
+      return { type: 'AlterIndexStatement', position: pos, schema, name, action: visibility };
+    }
+    if (this.matchKeyword('COALESCE')) {
+      if (this.checkKeyword('PARTITION')) { this.advance(); this.refuseHere(ORACLE_ERRORS.ORA_14174); }
+      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'COALESCE' };
+    }
     const attributes: import('../engine/parser/ASTNode').PhysicalAttributes = {};
     if (this.parsePhysicalAttribute(attributes)) {
       while (this.parsePhysicalAttribute(attributes)) { /* several attributes in one clause */ }
       if (attributes.pctFree !== undefined || attributes.pctUsed !== undefined || attributes.cache !== undefined) return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'INVALID_OPTION' };
       return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'PHYSICAL', physical: attributes };
     }
-    if (this.matchWord('USABLE') || this.matchWord('ALLOCATE') || this.matchWord('DEALLOCATE') || this.matchWord('SHRINK')) {
-      this.consumeRestOfStatement();
-      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'REBUILD' };
+    if (this.matchWord('SHRINK')) {
+      if (!this.matchWord('SPACE')) this.refuseHere(ORACLE_ERRORS.ORA_10630);
+      this.consumeOptions(INDEX_SPACE_WORDS);
+      if (!this.atStatementEnd()) this.refuseHere(ORACLE_ERRORS.ORA_10630);
+      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'COALESCE' };
     }
-    if (!this.check(TokenType.EOF) && !this.check(TokenType.SEMICOLON)) {
+    if (this.matchWord('ALLOCATE') || this.matchWord('DEALLOCATE')) {
       this.consumeRestOfStatement();
-      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'INVALID_OPTION' };
+      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'COALESCE' };
     }
-    throw this.error('Expected REBUILD or RENAME after ALTER INDEX');
+    this.consumeRestOfStatement();
+    return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'INVALID_OPTION' };
+  }
+
+  private parseIndexRebuild(): Pick<import('../engine/parser/ASTNode').AlterIndexStatement, 'partition' | 'partitionAt' | 'tablespace' | 'tablespaceAt' | 'compress' | 'reverse' | 'physical'> {
+    const options: ReturnType<OracleParser['parseIndexRebuild']> = {};
+    const physical: import('../engine/parser/ASTNode').PhysicalAttributes = {};
+    if (this.matchKeyword('PARTITION') || this.matchWord('SUBPARTITION')) {
+      if (this.atStatementEnd()) this.refuseHere(ORACLE_ERRORS.ORA_00921);
+      options.partitionAt = this.current().position.offset;
+      options.partition = this.expectIdentifier();
+    }
+    while (!this.atStatementEnd()) {
+      if (this.parsePhysicalAttribute(physical) || this.consumeOptions(INDEX_REBUILD_WORDS).length > 0) continue;
+      if (this.matchKeyword('TABLESPACE')) {
+        options.tablespaceAt = this.current().position.offset;
+        options.tablespace = this.expectIdentifier();
+      } else if (this.matchKeyword('NOCOMPRESS')) options.compress = 'NONE';
+      else if (this.matchKeyword('COMPRESS')) options.compress = this.check(TokenType.NUMBER_LITERAL) ? Number(this.advance().value) : 'ALL';
+      else if (this.matchKeyword('REVERSE')) options.reverse = true;
+      else if (this.matchKeyword('NOREVERSE')) options.reverse = false;
+      else if (this.matchWord('PARAMETERS')) this.skipParenthesised();
+      else break;
+    }
+    if (Object.keys(physical).length > 0) options.physical = physical;
+    return options;
   }
 
   // ── CREATE DATABASE LINK ───────────────────────────────────────────

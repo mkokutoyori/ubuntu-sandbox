@@ -99,6 +99,7 @@ import { STATISTICAL_AGGREGATES, HYPOTHETICAL_AGGREGATES, isPairAggregate, singl
 import { isAggregateFunction, isHypotheticalAggregate } from './functions/aggregateFunctions';
 import { validateIndex } from './statistics/IndexValidation';
 import { jsonArrayText, jsonObjectText, jsonAggregateNullHandling } from './functions/extendedFunctions';
+import { changeIndexPartitions, followRenamedPartition, indexPartitions } from './partitioning/IndexPartitions';
 import { followSynonyms, isRelation, relationVisible, type ObjectName } from './naming/SynonymResolution';
 import { sqlIdentity } from './views/sqlId';
 import { ALL_OBJECT_PRIVILEGES, type GrantableObjectKind } from './security/objectPrivilegeKinds';
@@ -2344,6 +2345,10 @@ export class OracleExecutor extends BaseExecutor {
           }
           if (s.action === 'LIST_CHAINED_ROWS' && !this.storage.tableExists(schema, (s.chainedRowsTable ?? 'CHAINED_ROWS').toUpperCase())) {
             this.refuse(ORACLE_ERRORS.ORA_01495);
+          }
+          if (s.readsIndexes === true) {
+            const unusable = this.storage.getIndexes(schema, name).find(index => index.unusable === true);
+            if (unusable) throw oracleFailure(ORACLE_ERRORS.ORA_01502, indexOwnerOf(unusable, schema), unusable.name);
           }
           if (s.action === 'COMPUTE_STATISTICS' || s.action === 'ESTIMATE_STATISTICS') {
             this.instance.attachStatistics(this.storage).gatherTableStats(schema, name, 1.0, undefined, true);
@@ -8262,6 +8267,7 @@ export class OracleExecutor extends BaseExecutor {
     const meta = index === undefined ? undefined : this.storage.getTableMeta(tableSchema, index.tableName.toUpperCase());
     if (index === undefined || meta === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_01418);
     this.privileges.requireTableOperation(schema, meta.name, 'ANALYZE ANY', []);
+    if (index.unusable === true && action !== 'DELETE_STATISTICS') throw oracleFailure(ORACLE_ERRORS.ORA_01502, schema, index.name);
     if (action === 'VALIDATE_STRUCTURE') {
       const session = this.context.session as { sid?: number } | undefined;
       this.instance.indexValidations.set(session?.sid ?? 0, validateIndex(index, meta, this.storage.getRows(tableSchema, meta.name)));
@@ -8602,6 +8608,7 @@ export class OracleExecutor extends BaseExecutor {
         }
       } else if (action.action === 'MOVE_TABLESPACE') {
         const meta = this.requireTableMeta(schema, tableName);
+        if (meta.partitioning !== undefined) throw this.positionedFailure(this.offsetOfWord(tableName, 0) ?? 0, ORACLE_ERRORS.ORA_14511);
         const target = action.tablespace.toUpperCase();
         if (target && !(this.storage as OracleStorage).tablespaceExists(target)) {
           throw new OracleError(959, `tablespace '${target}' does not exist`);
@@ -8610,7 +8617,6 @@ export class OracleExecutor extends BaseExecutor {
         const targetKey = this.storage.getTablespace(target)?.encryption?.key;
         if (targetKey !== undefined) this.instance.keystore.requireKeyOf(targetKey.masterKeyId, 0);
         if (target) meta.tablespace = target;
-        meta.segmentCreated = true;
         this.storage.lowerHighWaterMark(schema, tableName);
         if (!action.online) this.invalidateGlobalIndexes(schema, tableName);
       } else if (action.action === 'STORAGE') {
@@ -8663,11 +8669,17 @@ export class OracleExecutor extends BaseExecutor {
         this.partitions.exchangePartition(this.requireTableMeta(schema, tableName), schema, tableName, action.name, action.forExprs, this.requireTableMeta(peer.schema, peer.name), action.validation);
         if (!action.updateIndexes) this.invalidateGlobalIndexes(schema, tableName);
       } else if (action.action === 'RENAME_PARTITION') {
-        this.partitions.renamePartition(this.requireTableMeta(schema, tableName), action.oldName, action.forExprs, action.newName);
+        const { before, after } = this.partitions.renamePartition(this.requireTableMeta(schema, tableName), action.oldName, action.forExprs, action.newName);
+        for (const index of this.storage.getIndexes(schema, tableName)) followRenamedPartition(index, before, after);
       } else if (action.action === 'MODIFY_PARTITION') {
-        this.partitions.targetMatcher(this.requireTableMeta(schema, tableName), action.name, action.forExprs);
+        const meta = this.requireTableMeta(schema, tableName);
+        const partition = this.partitions.partitionAt(meta, action.name, action.forExprs);
+        if (action.localIndexes !== undefined) this.changeLocalIndexes(meta, partition.name, action.localIndexes === 'UNUSABLE');
       } else if (action.action === 'MOVE_PARTITION') {
-        this.partitions.movePartition(this.requireTableMeta(schema, tableName), action.name, action.forExprs, action.tablespace);
+        const meta = this.requireTableMeta(schema, tableName);
+        const moved = this.partitions.movePartition(meta, action.name, action.forExprs, action.tablespace);
+        if (!this.partitions.holdsRows(meta, schema, tableName, moved)) continue;
+        this.changeLocalIndexes(meta, moved.name, action.updateIndexes !== true);
         if (!action.updateIndexes) this.invalidateGlobalIndexes(schema, tableName);
       } else if (action.action === 'SPLIT_PARTITION') {
         this.partitions.splitPartition(this.requireTableMeta(schema, tableName), action.name, action.forExprs, action.boundExprs, action.into);
@@ -9088,7 +9100,7 @@ export class OracleExecutor extends BaseExecutor {
   private requireUsableUniqueIndexes(schema: string, tableName: string, changedColumns: readonly string[] | null = null): void {
     const unusable = this.storage.getIndexes(schema, tableName).find(index => index.unique && index.unusable === true
       && (changedColumns === null || index.columns.some(column => changedColumns.includes(column.toUpperCase()))));
-    if (unusable) throw new OracleError(1502, `index '${indexOwnerOf(unusable, schema)}.${unusable.name}' or partition of such index is in unusable state`);
+    if (unusable) throw oracleFailure(ORACLE_ERRORS.ORA_01502, indexOwnerOf(unusable, schema), unusable.name);
   }
 
   private invalidateGlobalIndexes(schema: string, tableName: string): void {
@@ -9119,19 +9131,17 @@ export class OracleExecutor extends BaseExecutor {
     return !['SYSTEM', 'SYSAUX'].includes((tablespace ?? 'USERS').toUpperCase());
   }
 
-  private requireTablespace(name: string | undefined): void {
+  private requireTablespace(name: string | undefined, at?: number): void {
     const target = name?.toUpperCase();
-    if (target && !(this.storage as OracleStorage).tablespaceExists(target)) {
-      throw new OracleError(959, `tablespace '${target}' does not exist`);
-    }
+    if (target && !this.storage.tablespaceExists(target)) throw oracleFailureAt(at, ORACLE_ERRORS.ORA_00959, target);
   }
 
   private executeCreateIndex(stmt: CreateIndexStatement): ResultSet {
     this.requireTablespace(stmt.tablespace);
     const indexSchema = this.resolveSchema(stmt.schema);
-    const schema = this.resolveSchema(stmt.tableSchema);
+    const { schema, name: tableName } = this.resolveNamedTable(stmt.tableSchema, stmt.table);
     const indexName = stmt.name.toUpperCase();
-    const tableName = stmt.table.toUpperCase();
+    if (this.storage.viewExists(schema, tableName)) throw this.positionedFailure(this.offsetOfWord(stmt.table, this._lastSqlText.search(/\bon\b/i)) ?? 0, ORACLE_ERRORS.ORA_01702);
     if (!this.storage.tableExists(schema, tableName)) {
       throw missingRelation();
     }
@@ -9614,7 +9624,7 @@ export class OracleExecutor extends BaseExecutor {
   private executeCreateTrigger(stmt: CreateTriggerStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     const name = stmt.name.toUpperCase();
-    const tableSchema = this.resolveSchema(stmt.tableSchema);
+    const { schema: tableSchema, name: tableName } = this.resolveNamedTable(stmt.tableSchema, stmt.tableName);
     this.privileges.requireCreatePrivilege(schema, 'CREATE TRIGGER', 'CREATE ANY TRIGGER');
 
     this.replaceOrRefuseTrigger(schema, name, stmt.orReplace === true);
@@ -9623,7 +9633,7 @@ export class OracleExecutor extends BaseExecutor {
       schema, name,
       timing: stmt.timing,
       events: stmt.events,
-      tableName: stmt.tableName.toUpperCase(),
+      tableName,
       tableSchema,
       forEachRow: stmt.forEachRow || false,
       whenCondition: stmt.whenCondition,
@@ -9956,6 +9966,24 @@ export class OracleExecutor extends BaseExecutor {
     };
   }
 
+  private alterIndexPartition(stmt: AlterIndexStatement, target: IndexMeta, tableSchema: string): ResultSet {
+    if (!target.local) throw this.positionedFailure(this.offsetOfWord(target.name, 0) ?? 0, ORACLE_ERRORS.ORA_14075);
+    const table = this.requireTableMeta(tableSchema, target.tableName);
+    const written = stmt.partition?.toUpperCase();
+    if (written !== undefined && !indexPartitions(target, table).some(({ name }) => name === written)) throw this.positionedFailure(stmt.partitionAt ?? 0, ORACLE_ERRORS.ORA_02149);
+    this.requireTablespace(stmt.tablespace, stmt.tablespaceAt);
+    const change = stmt.action === 'RENAME_PARTITION' ? { name: stmt.newName!.toUpperCase() }
+      : stmt.action === 'REBUILD' ? { unusable: false, ...(stmt.tablespace === undefined ? {} : { tablespace: stmt.tablespace.toUpperCase() }) } : { unusable: true };
+    changeIndexPartitions(target, table, change, ({ name }) => written === undefined || name === written);
+    return emptyResult('Index altered.');
+  }
+
+  private changeLocalIndexes(table: TableMeta, partition: string | undefined, unusable: boolean): void {
+    for (const index of this.storage.getIndexes(table.schema, table.name)) {
+      if (index.local) changeIndexPartitions(index, table, { unusable }, ({ tablePartition }) => tablePartition.name === partition);
+    }
+  }
+
   private executeAlterIndex(stmt: AlterIndexStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     const target = this.storage.getIndexes(schema).find(i => i.name === stmt.name.toUpperCase());
@@ -9964,7 +9992,11 @@ export class OracleExecutor extends BaseExecutor {
     const tableSchema = indexedTableSchemaOf(target, schema);
     this.invalidateCursorsOn(tableSchema, target.tableName);
     if (stmt.action === 'INVALID_OPTION') refuseIndex(ORACLE_ERRORS.ORA_02243);
+    if (stmt.partition !== undefined || (stmt.action === 'UNUSABLE' && target.local)) return this.alterIndexPartition(stmt, target, tableSchema);
     if (stmt.action === 'REBUILD') {
+      if (target.local) throw this.positionedFailure(this.offsetOfWord(target.name, 0) ?? 0, ORACLE_ERRORS.ORA_14086);
+      this.requireTablespace(stmt.tablespace, stmt.tablespaceAt);
+      if (stmt.tablespace !== undefined) target.tablespace = stmt.tablespace.toUpperCase();
       const base = this.requireTableMeta(tableSchema, target.tableName);
       this.requireRoom(schema, target.tablespace ?? this.storage.tablespaceOf(base), this.spaceQuota.indexBlocks(base, target.columns));
       if (stmt.compress !== undefined) {
@@ -10208,10 +10240,11 @@ export class OracleExecutor extends BaseExecutor {
           const targeted = this.rowidOfTarget(row);
           if (targeted !== null) return targeted;
         }
-        if (idSchema === undefined && this.isStoredFunctionName(idTable === undefined ? idName : `${idTable}.${idName}`)) {
+        const storedName = [idSchema, idTable, idName].filter(part => part !== undefined).join('.');
+        if (this.isStoredFunctionName(storedName)) {
           let called: ReturnType<NonNullable<typeof this.commandHost>['execScalarFunctionCall']>;
           try {
-            called = this.commandHost!.execScalarFunctionCall(this, idTable === undefined ? idName : `${idTable}.${idName}`, []);
+            called = this.commandHost!.execScalarFunctionCall(this, storedName, []);
           } catch (failure) {
             if (failure instanceof OracleError && failure.position === undefined && oracleErrorCode(failure.message) === 6553) throw new OracleError(6553, failure.message.replace(/^ORA-\d+: /, ''), expr.position.offset);
             throw failure;
@@ -10361,6 +10394,15 @@ export class OracleExecutor extends BaseExecutor {
 
       default:
         return null;
+    }
+  }
+
+  resolveNamedTable(qualifier: string | undefined, name: string): ObjectName {
+    try {
+      return this.resolveTableTarget(qualifier, name);
+    } catch (failure) {
+      if (failure instanceof OracleError && failure.position === undefined) throw this.positionedFailure(this.offsetOfWord(name, this._lastSqlText.search(/\bon\b/i)) ?? 0, `${failure.code}: ${failure.message.replace(/^ORA-\d+: /, '')}`);
+      throw failure;
     }
   }
 
@@ -10725,8 +10767,8 @@ export class OracleExecutor extends BaseExecutor {
         if (name === 'USER' || name === 'UID') return this.sessionPseudoColumn(name);
         if (name === 'ROWNUM') return this._currentRowNum || 1;
         const qualifier = (expr as IdentifierExpr).table?.toUpperCase();
-        const callable = qualifier === undefined ? name : `${qualifier}.${name}`;
-        if ((expr as IdentifierExpr).schema === undefined && this.isStoredFunctionName(callable)) {
+        const callable = [(expr as IdentifierExpr).schema?.toUpperCase(), qualifier, name].filter(part => part !== undefined).join('.');
+        if (this.isStoredFunctionName(callable)) {
           const called = this.commandHost!.execScalarFunctionCall(this, callable, []);
           if (called.handled) return called.value as CellValue;
         }
@@ -11210,7 +11252,7 @@ export class OracleExecutor extends BaseExecutor {
           const knownPseudo = !table && PSEUDO_COLUMN_NAMES.includes(name);
           const knownPackage = !!table && ['DBMS_RANDOM', 'DBMS_UTILITY', 'DBMS_LOB'].includes(table);
           const correlated = this.outerColumnScopes.some(scope => this.resolveColumnIndex(item.expr, scope) >= 0);
-          if (!knownPseudo && !knownPackage && !correlated && columns.length > 0 && !this.isStoredFunctionName(table === undefined ? name : `${table}.${name}`)) {
+          if (!knownPseudo && !knownPackage && !correlated && columns.length > 0 && !this.isStoredFunctionName([item.expr.schema?.toUpperCase(), table, name].filter(part => part !== undefined).join('.'))) {
             const displayName = table ? `${table}.${name}` : name;
             throw this.unresolvedColumn(displayName);
           }

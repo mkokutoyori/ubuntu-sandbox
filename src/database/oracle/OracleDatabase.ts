@@ -306,6 +306,11 @@ function refuseReservedUnitName(statement: string): void {
 
 const NONEDITIONABLE_UNIT = /^\s*CREATE\s+(?:OR\s+REPLACE\s+)?NONEDITIONABLE\s+(?!VIEW\b)/i;
 const EDITION_CLAUSE_OF_CODE_UNIT = /^(\s*CREATE\s+(?:OR\s+REPLACE\s+)?)(?:NON)?EDITIONABLE\s+((?:PROCEDURE|FUNCTION|PACKAGE|TRIGGER|TYPE)\b)/i;
+function refuseTrailingWord(statement: string, from: number): void {
+  const stray = /^\s+[^\s;]/.exec(statement.slice(from));
+  if (stray !== null) throw oracleFailureAt(from + stray[0].length - 1, ORACLE_ERRORS.ORA_00933);
+}
+
 const QUOTED_CODE_UNIT_NAME = /^(\s*(?:CREATE\s+(?:OR\s+REPLACE\s+)?|DROP\s+|ALTER\s+)(?:PROCEDURE|FUNCTION|PACKAGE(?:\s+BODY)?)\s+)((?:[\w$#\uE000-\uEFFF]+|"[A-Z\uE000-\uEFFF][A-Z0-9_$#\uE000-\uEFFF]*")(?:\s*\.\s*(?:[\w$#\uE000-\uEFFF]+|"[A-Z\uE000-\uEFFF][A-Z0-9_$#\uE000-\uEFFF]*"))?)/i;
 
 function withPlainUnitHeader(sql: string): string {
@@ -2935,7 +2940,8 @@ export class OracleDatabase implements SqlCommandHost {
 
   private dropType(executor: OracleExecutor, sql: string): ResultSet {
     const match = sql.match(/^DROP\s+TYPE\s+(?:"?([\w$#\uE000-\uEFFF]+)"?\s*\.\s*)?"?([\w$#\uE000-\uEFFF]+)"?(\s+FORCE|\s+VALIDATE)?/i);
-    if (!match) return emptyResult('ORA-00900: invalid SQL statement');
+    if (!match) return emptyResult(ORACLE_ERRORS.ORA_00900);
+    refuseTrailingWord(sql, match[0].length);
     const owner = (match[1] ?? executor.getContext().currentSchema).toUpperCase();
     const name = match[2].toUpperCase();
     executor.requireObjectChange(owner, name, 'DROP ANY TYPE');
@@ -3506,6 +3512,7 @@ export class OracleDatabase implements SqlCommandHost {
   private dropStoredUnit(_executor: OracleExecutor, sql: string, type: 'PROCEDURE' | 'FUNCTION' | 'PACKAGE BODY'): ResultSet {
     const match = sql.match(/^DROP\s+(?:PROCEDURE|FUNCTION|PACKAGE\s+BODY)\s+(?:([\w$#\uE000-\uEFFF]+)\s*\.\s*)?([\w$#\uE000-\uEFFF]+)/i);
     if (!match) return emptyResult(ORACLE_ERRORS.ORA_00900);
+    refuseTrailingWord(sql, match[0].length);
 
     const ctxSchema = _executor.getContext().currentSchema ?? 'SYS';
     const schema = (match[1] ?? ctxSchema).toUpperCase();
@@ -3709,6 +3716,7 @@ export class OracleDatabase implements SqlCommandHost {
   private dropPackage(_executor: OracleExecutor, sql: string): ResultSet {
     const match = sql.match(/^DROP\s+PACKAGE\s+(?:([\w$#\uE000-\uEFFF]+)\s*\.\s*)?([\w$#\uE000-\uEFFF]+)/i);
     if (!match) return emptyResult(ORACLE_ERRORS.ORA_00900);
+    refuseTrailingWord(sql, match[0].length);
 
     const ctxSchema = _executor.getContext().currentSchema || 'SYS';
     const schema = (match[1] ?? ctxSchema).toUpperCase();
@@ -3899,8 +3907,8 @@ export class OracleDatabase implements SqlCommandHost {
     for (const ev of [match[5], match[6], match[7]]) {
       if (ev) events.push(ev.toUpperCase() as 'INSERT' | 'UPDATE' | 'DELETE');
     }
-    const tableSchema = (match[8] || schema).toUpperCase();
-    const tableName = match[9].toUpperCase();
+    const ownSchema = schema === (executor.getContext().currentSchema || 'SYS').toUpperCase();
+    const { schema: tableSchema, name: tableName } = executor.resolveNamedTable(match[8] ?? (ownSchema ? undefined : schema), match[9]);
     const forEachRow = /FOR\s+EACH\s+ROW/i.test(sql);
     let body = (match[10] || '').trim();
     let enabled = true;
