@@ -113,8 +113,8 @@ root@nomade-lnx:~# openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-25
 root@nomade-lnx:~# openssl pkey -in yannick.key -pubout -out yannick.pub
 root@nomade-lnx:~# cat yannick.pub
 -----BEGIN PUBLIC KEY-----
-MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEBfspGR+m5o93aPb8NueyBJjvpaLw
-G5VCm94OhQ4zN07CDiMYASv+IzfplsT9cCCXyKwupM+tfJG3kKBt57Jxaw==
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4deFhDSyw0XDCsCTNrhm8lBhPDni
+OOTtq8nT37lrqBbo/CX2d9iJRA7xIiqlwBiATowwhdUjwee5vpledspHnA==
 -----END PUBLIC KEY-----
 root@nomade-lnx:~# curl -s -T yannick.pub $CASIER/
 ```
@@ -131,7 +131,7 @@ root@gw-brezac:~# curl -s -T brezac.pub $CASIER/
 root@gw-brezac:~# curl -s $CASIER/yannick.pub -o yannick.pub
 root@gw-brezac:~# openssl pkeyutl -derive -inkey brezac.key -peerkey yannick.pub -out secret.bin
 root@gw-brezac:~# xxd -p -c 32 secret.bin
-51dd996e914d90e342bff49e8f3a1c90e0547148679229ea0c9ac1a6e1fdb2c0
+63af7a70b2cb27581a167cb7c28f3aefe51719deac9cfccc1be1f0b43b56eb14
 ```
 
 La commande importante est `openssl pkeyutl -derive` : elle combine **ma** clé privée (`-inkey`) avec la clé publique **de l'autre** (`-peerkey`). C'est le « j'ajoute mon bleu à ton orange ». Le résultat est un secret de 32 octets, que `xxd -p` affiche d'un seul tenant.
@@ -142,7 +142,7 @@ Yannick fait la même chose de son côté :
 root@nomade-lnx:~# curl -s $CASIER/brezac.pub -o brezac.pub
 root@nomade-lnx:~# openssl pkeyutl -derive -inkey yannick.key -peerkey brezac.pub -out secret.bin
 root@nomade-lnx:~# xxd -p -c 32 secret.bin
-51dd996e914d90e342bff49e8f3a1c90e0547148679229ea0c9ac1a6e1fdb2c0
+63af7a70b2cb27581a167cb7c28f3aefe51719deac9cfccc1be1f0b43b56eb14
 ```
 
 Comparez les deux longues lignes, caractère par caractère si vous êtes d'un naturel méfiant. **Elles sont identiques.** Deux machines, à deux bouts d'Internet, possèdent le même secret de 256 bits, et il n'a jamais traversé le réseau.
@@ -175,13 +175,13 @@ root@ecoute:~# 390 packets captured
 0 packets dropped by kernel
 strings cles.pcap | grep -A 3 'BEGIN PUBLIC KEY' | head -n 9
 -----BEGIN PUBLIC KEY-----
-MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEBfspGR+m5o93aPb8NueyBJjvpaLw
-G5VCm94OhQ4zN07CDiMYASv+IzfplsT9cCCXyKwupM+tfJG3kKBt57Jxaw==
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4deFhDSyw0XDCsCTNrhm8lBhPDni
+OOTtq8nT37lrqBbo/CX2d9iJRA7xIiqlwBiATowwhdUjwee5vpledspHnA==
 -----END PUBLIC KEY-----
 --
 -----BEGIN PUBLIC KEY-----
-MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEzGyIJ+qmNjDzRUqvgMfHenQDbyEB
-CXK3M5LdP/mYy3UlT0kTjrGMJHAgq7SpnKilchOy5m6SBmqbZjngDAc/UA==
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEruQUqp0rOwIAeB69a+nTQm016kbM
+I6omkhGR7sUOUVBnyCLCZ2M3Eb6QyKfQeBzPAKj9G5/5BP1X7+H50za9Rg==
 -----END PUBLIC KEY-----
 [1]+  Done                    tcpdump -i eth0 -n -w cles.pcap
 root@ecoute:~# strings cles.pcap | grep -c tonnes
@@ -233,7 +233,7 @@ root@gw-brezac:~# curl -s -T brezac.pub $CASIER/
 root@gw-brezac:~# curl -s $CASIER/yannick.pub -o yannick.pub
 root@gw-brezac:~# openssl pkeyutl -derive -inkey brezac.key -peerkey yannick.pub -out secret.bin
 root@gw-brezac:~# xxd -p -c 32 secret.bin
-6f0fbbf18f5fc8e8b090252a4b5e05e1c7964733a54f54ae87c1536a6c831ba1
+2b74b04c462be82a48867c62dea3271a61aa10515c0f4f4a20b15af90c7bb43f
 ```
 
 L'espion recommence dans l'autre sens. Puis il calcule tranquillement **deux** secrets, un pour chaque victime :
@@ -244,9 +244,9 @@ root@ecoute:~# curl -s -T espion.pub $CASIER/brezac.pub
 root@ecoute:~# openssl pkeyutl -derive -inkey espion.key -peerkey vrai-yannick.pub -out cote-yannick.bin
 root@ecoute:~# openssl pkeyutl -derive -inkey espion.key -peerkey vrai-brezac.pub -out cote-brezac.bin
 root@ecoute:~# xxd -p -c 32 cote-yannick.bin
-81e57d93a81c20a7ba1dd40bae2c6534ef549c74f5edfcf30d779f5dac1feadd
+b676d64de71d3d5acb6cef0b463f3510afca3c39ecb0275d664f1dd83fb0921f
 root@ecoute:~# xxd -p -c 32 cote-brezac.bin
-6f0fbbf18f5fc8e8b090252a4b5e05e1c7964733a54f54ae87c1536a6c831ba1
+2b74b04c462be82a48867c62dea3271a61aa10515c0f4f4a20b15af90c7bb43f
 ```
 
 Yannick, enfin, ramasse « la clé de Brézac », calcule, chiffre et envoie :
@@ -255,7 +255,7 @@ Yannick, enfin, ramasse « la clé de Brézac », calcule, chiffre et envoie :
 root@nomade-lnx:~# curl -s $CASIER/brezac.pub -o brezac.pub
 root@nomade-lnx:~# openssl pkeyutl -derive -inkey yannick.key -peerkey brezac.pub -out secret.bin
 root@nomade-lnx:~# xxd -p -c 32 secret.bin
-81e57d93a81c20a7ba1dd40bae2c6534ef549c74f5edfcf30d779f5dac1feadd
+b676d64de71d3d5acb6cef0b463f3510afca3c39ecb0275d664f1dd83fb0921f
 root@nomade-lnx:~# openssl enc -aes-256-cbc -K $(xxd -p -c 32 secret.bin) -iv $(cat iv.txt) -in commande.txt -out commande.enc
 root@nomade-lnx:~# curl -s -T commande.enc $CASIER/
 ```
@@ -310,14 +310,14 @@ Et pour sceller, nous avons l'outil : HMAC. Yannick scelle la clé publique qu'i
 
 ```console
 root@nomade-lnx:~# openssl dgst -sha256 -hmac 'Epeautre-Bise-Meule-1902' yannick.pub
-HMAC-SHA2-256(yannick.pub)= d019beafd8d09ecd8343d0f38318355ea1039f32a5344d55b10d2c18dcdfcdd4
+HMAC-SHA2-256(yannick.pub)= 7783a0520ca6c7abc9bb22ccda75b7451bb36a5082ddda22aca9b5d5a134cad9
 ```
 
 Brézac scelle la clé publique qu'il a **reçue** :
 
 ```console
 root@gw-brezac:~# openssl dgst -sha256 -hmac 'Epeautre-Bise-Meule-1902' yannick.pub
-HMAC-SHA2-256(yannick.pub)= 3f9bca9f6851c03d5fe2b203a86c0718e5db89efff0a93b89570c540d9055415
+HMAC-SHA2-256(yannick.pub)= 363421e48c6e460e25d2ebc5caae2d424630392f3cd88c8f25f78c3ddd57a957
 ```
 
 Les deux sceaux devraient être identiques. Ils ne le sont pas : la clé reçue n'est pas la clé envoyée. Démasqué ! L'espion peut échanger autant de clés qu'il veut, il ne sait pas fabriquer le sceau qui va avec, puisqu'il ignore la phrase.
@@ -365,8 +365,8 @@ root@gw-brezac:~# openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256
 root@gw-brezac:~# openssl pkey -in identite.key -pubout -out identite.pub
 root@gw-brezac:~# cat identite.pub
 -----BEGIN PUBLIC KEY-----
-MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEQ2RYPGZluQVRdnMrvTSoWtXRrJDs
-eIT1QjUV/O0q9zq/vDN4JrAmGtnIWloHUjaAMZNcYeOt2axLz/wJj2GTvA==
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6QihdshIJ53Yke20OG+VFbjEtvhT
+kCUPih+xL40sW0dj853WJeG0QPTDOZPGYC4MCzNqkwFZXxpdiO/cbr/JnA==
 -----END PUBLIC KEY-----
 ```
 
@@ -375,8 +375,8 @@ La clé publique d'identité n'est pas secrète, mais il faut être sûr de la r
 ```console
 root@nomade-lnx:~# cat > identite-brezac.pub <<'EOF'
 -----BEGIN PUBLIC KEY-----
-MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEQ2RYPGZluQVRdnMrvTSoWtXRrJDs
-eIT1QjUV/O0q9zq/vDN4JrAmGtnIWloHUjaAMZNcYeOt2axLz/wJj2GTvA==
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6QihdshIJ53Yke20OG+VFbjEtvhT
+kCUPih+xL40sW0dj853WJeG0QPTDOZPGYC4MCzNqkwFZXxpdiO/cbr/JnA==
 -----END PUBLIC KEY-----
 EOF
 ```
@@ -463,7 +463,7 @@ root@nomade-lnx:~# openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-25
 root@nomade-lnx:~# openssl pkey -in yannick.key -pubout -out yannick.pub
 root@nomade-lnx:~# openssl pkeyutl -derive -inkey yannick.key -peerkey brezac.pub -out secret.bin
 root@nomade-lnx:~# xxd -p -c 32 secret.bin
-9e525d5e374b76dbc6cbe91852adb01a14597782e93c2dcc5f5f2c91d7bf5c53
+ce2d050de0bd5b7a34bc5c7ebf5ab2b0b714ee91ed765ebfd8afbd4e54e60445
 root@nomade-lnx:~# openssl dgst -sha256 -hmac 'Epeautre-Bise-Meule-1902' yannick.pub > preuve.txt
 root@nomade-lnx:~# curl -s -T yannick.pub $CASIER/
 root@nomade-lnx:~# curl -s -T preuve.txt $CASIER/
@@ -478,7 +478,7 @@ root@gw-brezac:~# openssl dgst -sha256 -hmac 'Epeautre-Bise-Meule-1902' yannick.
 c'est bien Yannick
 root@gw-brezac:~# openssl pkeyutl -derive -inkey brezac.key -peerkey yannick.pub -out secret.bin
 root@gw-brezac:~# xxd -p -c 32 secret.bin
-9e525d5e374b76dbc6cbe91852adb01a14597782e93c2dcc5f5f2c91d7bf5c53
+ce2d050de0bd5b7a34bc5c7ebf5ab2b0b714ee91ed765ebfd8afbd4e54e60445
 ```
 
 `c'est bien Yannick`, et le même secret des deux côtés. L'espion a pourtant toujours le mot de passe du casier. Il peut tout lire, tout remplacer : au premier changement, une vérification échoue, et l'on s'arrête.

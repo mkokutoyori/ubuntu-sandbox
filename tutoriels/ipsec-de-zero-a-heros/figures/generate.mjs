@@ -371,6 +371,36 @@ const figures = {
     ],
     arrows: [{ from: 'ac', to: 'fgt', vertical: true }, { from: 'ac', to: 'ker', vertical: true }, { from: 'ac', to: 'bre', vertical: true }],
   }),
+
+  'ike-eap': boxes({
+    width: 640, height: 300,
+    items: [
+      { id: 'a', x: 5, y: 5, w: 100, h: 290, text: 'Solène\nWindows', ...MUTED },
+      { id: 'b', x: 535, y: 5, w: 100, h: 290, text: 'Tréval\nFortiGate', ...MUTED },
+      { id: 'e1', x: 130, y: 10, w: 380, h: 36, text: '1. IKE_SA_INIT : une recette, un secret commun\nen clair, port UDP 500', ...CLEAR },
+      { id: 'e2', x: 130, y: 62, w: 380, h: 36, text: '2. Tréval montre son certificat, et le signe\nSolène vérifie, ou raccroche (13801)', ...SEALED },
+      { id: 'e3', x: 130, y: 114, w: 380, h: 36, text: '3. EAP : « Votre nom ? »\n« solene »', ...SEALED },
+      { id: 'e4', x: 130, y: 166, w: 380, h: 36, text: '4. EAP : un défi, puis la réponse au défi\nle mot de passe ne voyage jamais (691 si elle est fausse)', ...SEALED },
+      { id: 'e5', x: 130, y: 218, w: 380, h: 36, text: '5. Une adresse prêtée, un serveur de noms\net la première phase 2', ...SAFE },
+      caption('fin', 130, 268, 380, 'De 2 à 5, tout est chiffré, sur UDP 4500'),
+    ],
+    arrows: [['e1', 'e2'], ['e2', 'e3'], ['e3', 'e4'], ['e4', 'e5']].map(([from, to]) => ({ from, to, vertical: true })),
+  }),
+
+  'partage-ou-complet': boxes({
+    width: 640, height: 250,
+    items: [
+      caption('par', 10, 4, 620, 'Tunnel partagé : deux chemins'),
+      { id: 'p1', x: 10, y: 45, w: 120, h: 56, text: 'NOMADE-WIN', ...PAPER },
+      { id: 'p2', x: 300, y: 24, w: 150, h: 40, text: 'Tréval', ...SAFE },
+      { id: 'p3', x: 300, y: 82, w: 150, h: 40, text: 'Internet', ...CLEAR },
+      caption('com', 10, 138, 620, 'Tunnel complet : tout passe par Tréval'),
+      { id: 'c1', x: 10, y: 172, w: 120, h: 56, text: 'NOMADE-WIN', ...PAPER },
+      { id: 'c2', x: 300, y: 172, w: 150, h: 56, text: 'Tréval\npolitique et NAT', ...SAFE },
+      { id: 'c3', x: 520, y: 172, w: 110, h: 56, text: 'Internet', ...CLEAR },
+    ],
+    arrows: [{ from: 'p1', to: 'p2', label: 'chiffré' }, { from: 'p1', to: 'p3', label: 'en clair', dashed: true }, { from: 'c1', to: 'c2', label: 'chiffré' }, { from: 'c2', to: 'c3', dashed: true }],
+  }),
 };
 
 for (const [name, svg] of Object.entries(figures)) writeFileSync(join(here, `${name}.svg`), `${svg}\n`);

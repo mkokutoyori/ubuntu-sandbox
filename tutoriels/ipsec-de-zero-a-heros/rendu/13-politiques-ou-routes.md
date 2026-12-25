@@ -150,12 +150,12 @@ Avec Ancelin, **une** seule phase 1, et **deux** flux (`IPSEC FLOW`). À chaque 
 IPSec SA information:
   Src address      Dst address      SPI         VPN  Protocol  Algorithm
   ----------------------------------------------------------------------------------
-  203.0.113.2      203.0.113.14     3269009517       ESP       E:AES-256 A:SHA2_256_128
-  203.0.113.14     203.0.113.2      2209626605       ESP       E:AES-256 A:SHA2_256_128
-  203.0.113.10     203.0.113.14     2988147776       ESP       E:AES-256 A:SHA2_256_128
-  203.0.113.14     203.0.113.10     667444307        ESP       E:AES-256 A:SHA2_256_128
-  203.0.113.10     203.0.113.14     997497034        ESP       E:AES-256 A:SHA2_256_128
-  203.0.113.14     203.0.113.10     2051022592       ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.2      203.0.113.14     1369844609       ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.14     203.0.113.2      1642244809       ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.10     203.0.113.14     243122203        ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.14     203.0.113.10     430520866        ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.10     203.0.113.14     523666487        ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.14     203.0.113.10     4292666028       ESP       E:AES-256 A:SHA2_256_128
 
   Number of IPSec SA: 6
   ----------------------------------------------------------------------------------
@@ -227,7 +227,7 @@ root@gw-brezac:~# ipsec restart
 Stopping strongSwan IPsec...
 Starting strongSwan 5.9.5 IPsec [starter]...
 root@gw-brezac:~# ipsec up treval | tail -n 2
-CHILD_SA treval{2} established with SPIs add40c7f_i 87c68d12_o and TS 10.40.0.0/24 === 10.10.0.0/24
+CHILD_SA treval{2} established with SPIs 836e2589_i 844b31ff_o and TS 10.40.0.0/24 === 10.10.0.0/24
 connection 'treval' established successfully
 ```
 
@@ -292,11 +292,11 @@ Routed Connections:
    treval{1}:   10.40.0.0/24 10.41.0.0/24 === 10.10.0.0/24
 Security Associations (1 up, 0 connecting):
    treval[1]: ESTABLISHED 102 seconds ago, 203.0.113.18[203.0.113.18]...203.0.113.2[203.0.113.2]
-   treval{2}:  INSTALLED, TUNNEL, reqid 2, ESP SPIs: add40c7f_i 87c68d12_o
+   treval{2}:  INSTALLED, TUNNEL, reqid 2, ESP SPIs: 836e2589_i 844b31ff_o
    treval{2}:   10.40.0.0/24 === 10.10.0.0/24
-   treval{3}:  INSTALLED, TUNNEL, reqid 2, ESP SPIs: c27e27b3_i 1305fb10_o
+   treval{3}:  INSTALLED, TUNNEL, reqid 2, ESP SPIs: cb43ba58_i ef18cf2c_o
    treval{3}:   10.40.0.0/24 === 10.10.0.0/24
-   treval{4}:  INSTALLED, TUNNEL, reqid 3, ESP SPIs: 23e87950_i 9daa25ff_o
+   treval{4}:  INSTALLED, TUNNEL, reqid 3, ESP SPIs: 76e99bb1_i 0cbafd0b_o
    treval{4}:   10.41.0.0/24 === 10.10.0.0/24
 ```
 
@@ -323,7 +323,7 @@ root@gw-brezac:~# ipsec restart
 Stopping strongSwan IPsec...
 Starting strongSwan 5.9.5 IPsec [starter]...
 root@gw-brezac:~# ipsec up treval | tail -n 2
-CHILD_SA treval{2} established with SPIs cdf05e31_i 9a4fc842_o and TS 10.40.0.0/15 === 10.10.0.0/24
+CHILD_SA treval{2} established with SPIs 362e3b90_i 868f1ef1_o and TS 10.40.0.0/15 === 10.10.0.0/24
 connection 'treval' established successfully
 root@gw-brezac:~# ping -c 2 -I 10.41.0.1 10.10.0.10
 PING 10.10.0.10 (10.10.0.10) from 10.41.0.1 : 56(84) bytes of data.

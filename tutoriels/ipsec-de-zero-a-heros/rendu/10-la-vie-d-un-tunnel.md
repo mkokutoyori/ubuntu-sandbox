@@ -43,7 +43,7 @@ Une seconde après la naissance :
 ```ios
 R-KERMARIC#show crypto ipsec sa peer 203.0.113.14 | include outbound spi|remaining|encaps
     #pkts encaps: 2, #pkts encrypt: 2, #pkts digest: 2
-     current outbound spi: 0xC8C14603(3368109571)
+     current outbound spi: 0x5B4C5114(1531728148)
         sa timing: remaining key lifetime (k/sec): (1843199/599)
         sa timing: remaining key lifetime (k/sec): (1843199/599)
 ```
@@ -53,7 +53,7 @@ R-KERMARIC#show crypto ipsec sa peer 203.0.113.14 | include outbound spi|remaini
 ```ios
 R-KERMARIC#show crypto ipsec sa peer 203.0.113.14 | include outbound spi|remaining|encaps
     #pkts encaps: 2, #pkts encrypt: 2, #pkts digest: 2
-     current outbound spi: 0xC8C14603(3368109571)
+     current outbound spi: 0x5B4C5114(1531728148)
         sa timing: remaining key lifetime (k/sec): (1843199/9)
         sa timing: remaining key lifetime (k/sec): (1843199/9)
 ```
@@ -63,7 +63,7 @@ Le même SPI, et **neuf secondes** à vivre. Encore vingt secondes :
 ```ios
 R-KERMARIC#show crypto ipsec sa peer 203.0.113.14 | include outbound spi|remaining|encaps
     #pkts encaps: 0, #pkts encrypt: 0, #pkts digest: 0
-     current outbound spi: 0xDCC438D2(3703847122)
+     current outbound spi: 0x988B6CC6(2559274182)
         sa timing: remaining key lifetime (k/sec): (1843200/590)
         sa timing: remaining key lifetime (k/sec): (1843200/590)
 ```
@@ -91,17 +91,17 @@ root@ecoute:~# 20 packets captured
 0 packets dropped by kernel
 tcpdump -n -r vie.pcap | tail -n 11
 reading from file vie.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:58:57.216643 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xc8c14603,seq=0x1), length 104
-08:58:57.216649 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xb14aa46d,seq=0x1), length 104
-08:58:57.216655 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xc8c14603,seq=0x2), length 104
-08:58:57.216662 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xb14aa46d,seq=0x2), length 104
+08:58:57.216643 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x5b4c5114,seq=0x1), length 104
+08:58:57.216649 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x60f1570d,seq=0x1), length 104
+08:58:57.216655 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x5b4c5114,seq=0x2), length 104
+08:58:57.216661 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x60f1570d,seq=0x2), length 104
 09:08:57.616868 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
 09:08:57.616884 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R oakley-quick[E]
 09:08:57.616891 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
-09:09:28.316897 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xdcc438d2,seq=0x1), length 104
-09:09:28.316904 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x74af99f4,seq=0x1), length 104
-09:09:28.316910 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xdcc438d2,seq=0x2), length 104
-09:09:28.316916 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x74af99f4,seq=0x2), length 104
+09:09:28.316897 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x988b6cc6,seq=0x1), length 104
+09:09:28.316904 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x78d4a3ea,seq=0x1), length 104
+09:09:28.316910 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x988b6cc6,seq=0x2), length 104
+09:09:28.316916 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x78d4a3ea,seq=0x2), length 104
 [1]+  Done                    tcpdump -i eth0 -n -w vie.pcap host 203.0.113.14
 ```
 
@@ -403,10 +403,10 @@ reading from file mort.pcap, link-type EN10MB (Ethernet), snapshot length 262144
 09:16:15.617576 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
 09:16:18.617582 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
 09:16:21.617588 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
-09:18:26.517636 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+09:18:26.517635 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
 09:18:26.517641 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
 09:18:26.517653 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
-09:18:26.517667 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
+09:18:26.517666 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
 09:18:26.517673 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident[E]
 09:18:26.517677 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident[E]
 09:18:26.517690 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
@@ -532,7 +532,7 @@ FGT-TREVAL # execute log display
 1 logs returned.
 100.0% of logs has been searched.
 
-1: date=2026-12-28 time=10:22:17 eventtime=1798449737618068200 logid="0101037136" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec DPD failed" msg="IPsec DPD failure" action="dpd" remip=203.0.113.10 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="491bb5fb84d260ca/7c2ffa7c517af824" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-KERMARIC" status="dpd_failure"
+1: date=2026-12-28 time=10:22:17 eventtime=1798449737618068200 logid="0101037136" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec DPD failed" msg="IPsec DPD failure" action="dpd" remip=203.0.113.10 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="b08a27b65f5a7444/41ae8d79be4c3ad1" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-KERMARIC" status="dpd_failure"
 ```
 
 Une seule ligne, mais une ligne de près de cinq cents signes. Ne la lisez pas de gauche à droite, piochez :
@@ -557,7 +557,7 @@ FGT-TREVAL # execute log display
 1 logs returned.
 100.0% of logs has been searched.
 
-1: date=2026-12-28 time=10:22:17 eventtime=1798449737618068200 logid="0101037138" type="event" subtype="vpn" level="notice" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec connection status changed" msg="IPsec connection status change" action="tunnel-down" remip=203.0.113.10 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="491bb5fb84d260ca/7c2ffa7c517af824" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-KERMARIC" tunnelip=N/A tunneltype="ipsec" duration=171 sentbyte=240 rcvdbyte=60 nextstat=0
+1: date=2026-12-28 time=10:22:17 eventtime=1798449737618068200 logid="0101037138" type="event" subtype="vpn" level="notice" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec connection status changed" msg="IPsec connection status change" action="tunnel-down" remip=203.0.113.10 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="b08a27b65f5a7444/41ae8d79be4c3ad1" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-KERMARIC" tunnelip=N/A tunneltype="ipsec" duration=171 sentbyte=240 rcvdbyte=60 nextstat=0
 FGT-TREVAL # execute log filter reset
 ```
 
@@ -635,7 +635,7 @@ root@ecoute:~# 8 packets captured
 tcpdump -n -r adieu.pcap
 reading from file adieu.pcap, link-type EN10MB (Ethernet), snapshot length 262144
 09:25:59.718229 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[I]
-09:25:59.718239 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[R]
+09:25:59.718238 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[R]
 09:25:59.718247 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[I]
 09:25:59.718255 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[R]
 09:26:00.718273 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa inf2
