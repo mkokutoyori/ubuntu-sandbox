@@ -8,17 +8,21 @@ interface ParsedArpingArgs {
   count: number;
   iface?: string;
   target: string;
+  quiet: boolean;
+  source?: string;
   /** -A: gratuitous ARP REPLY. -U: gratuitous ARP REQUEST. Neither: unicast probe (existing behaviour). */
   gratuitous: 'reply' | 'request' | null;
 }
 
 function parseArpingArgs(args: string[]): ParsedArpingArgs {
-  const result: ParsedArpingArgs = { count: 0, target: '', gratuitous: null };
+  const result: ParsedArpingArgs = { count: 0, target: '', quiet: false, gratuitous: null };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '-c') { result.count = parseInt(args[++i], 10) || 0; continue; }
     if (a === '-I' || a === '-i') { result.iface = args[++i]; continue; }
-    if (a === '-s' || a === '-w') { i++; continue; }
+    if (a === '-s') { result.source = args[++i] ?? ''; continue; }
+    if (a === '-w') { i++; continue; }
+    if (a === '-q') { result.quiet = true; continue; }
     if (a === '-A') { result.gratuitous = 'reply'; continue; }
     if (a === '-U') { result.gratuitous = 'request'; continue; }
     if (!a.startsWith('-')) result.target = a;
@@ -30,6 +34,14 @@ async function resolvedTarget(ctx: LinuxCommandContext, target: string): Promise
   if (IPAddress.isValid(target)) return target;
   const address = await ctx.net.resolveHostname(target);
   return address === null ? null : address.toString();
+}
+
+function sourceProblem(ctx: LinuxCommandContext, source: string | undefined): string | null {
+  if (source === undefined) return null;
+  const address = IPAddress.tryParse(source);
+  if (address === null) return `arping: invalid source ${source}`;
+  const local = [...ctx.net.getPorts().values()].some((port) => port.ownsIPv4(address));
+  return local ? null : 'arping: bind: Cannot assign requested address';
 }
 
 /** RFC 5227 gratuitous ARP announcement — real `arping -A`/`-U`, distinct from the default unicast-probe mode. */
@@ -45,11 +57,12 @@ async function runGratuitous(ctx: LinuxCommandContext, parsed: ParsedArpingArgs)
   }
   const probes = parsed.count > 0 ? parsed.count : 1;
   const targetIP = new IPAddress(resolved);
+  const senderIP = parsed.source === undefined ? targetIP : new IPAddress(parsed.source);
   let sent = 0;
   for (let i = 0; i < probes; i++) {
-    if (ctx.net.sendGratuitousArp(iface, targetIP, parsed.gratuitous!)) sent++;
+    if (ctx.net.sendGratuitousArp(iface, senderIP, parsed.gratuitous!, targetIP)) sent++;
   }
-  const lines = [`ARPING ${resolved}`, `Sent ${sent} probes (${sent} broadcast(s))`];
+  const lines = [`ARPING ${resolved} from ${senderIP} ${iface}`, `Sent ${sent} probes (${sent} broadcast(s))`, 'Received 0 response(s)'];
   return { output: lines.join('\n'), exitCode: sent > 0 ? 0 : 1 };
 }
 
@@ -57,9 +70,11 @@ async function runArping(ctx: LinuxCommandContext, args: string[]): Promise<{ ou
   const parsed = parseArpingArgs(args);
   if (!parsed.target) return { output: ARPING_USAGE, exitCode: 2 };
 
-  if (parsed.gratuitous) return runGratuitous(ctx, parsed);
+  const refusal = sourceProblem(ctx, parsed.source);
+  if (refusal !== null) return { output: refusal, exitCode: 2 };
 
-  return runProbe(ctx, parsed);
+  const result = await (parsed.gratuitous ? runGratuitous(ctx, parsed) : runProbe(ctx, parsed));
+  return parsed.quiet && result.exitCode < 2 ? { ...result, output: '' } : result;
 }
 
 const PROBE_INTERVAL_MS = 1000;
@@ -75,7 +90,7 @@ async function runProbe(ctx: LinuxCommandContext, parsed: ParsedArpingArgs): Pro
   if (!iface || !ports.has(iface)) {
     return { output: `arping: ${parsed.iface ?? 'no suitable device found'}: invalid argument`, exitCode: 2 };
   }
-  const source = ports.get(iface)!.getIPAddress();
+  const source = parsed.source === undefined ? ports.get(iface)!.getIPAddress() : new IPAddress(parsed.source);
   const probes = parsed.count > 0 ? parsed.count : 1;
   const scheduler = ctx.net.getScheduler();
   const lines = [`ARPING ${resolved} from ${source?.toString() ?? '0.0.0.0'} ${iface}`];
@@ -103,7 +118,9 @@ export const arpingCommand: LinuxCommand = {
   help: 'Send ARP requests/announcements to a neighbor on the local network.',
   options: [
     { flag: '-c', description: 'Stop after sending count packets.', takesArg: true, argName: 'count' },
+    { flag: '-q', description: 'Quiet output.' },
     { flag: '-I', description: 'Bind to a specific interface.', takesArg: true, argName: 'device' },
+    { flag: '-s', description: 'Source IP address.', takesArg: true, argName: 'source' },
     { flag: '-A', description: 'Send gratuitous ARP REPLY (unsolicited announcement).' },
     { flag: '-U', description: 'Send gratuitous ARP REQUEST (unsolicited announcement).' },
   ],

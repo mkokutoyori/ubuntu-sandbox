@@ -95,6 +95,7 @@ export function aclHeadSpecs(ctx: () => AclHeadHost): CommandSpec[] {
     modes: CONFIG, minPrivilege: 15,
     run: (_s, args) =>
       ctx().addNumbered(numeroValide(args.numero), action, args.queue),
+    undo: (_s, args) => ctx().removeNumbered(numeroValide(args.numero)),
   });
 
   const nommee = (kind: AclKind, description: string): CommandSpec => ({
@@ -119,6 +120,7 @@ export function aclHeadSpecs(ctx: () => AclHeadHost): CommandSpec[] {
       modes: CONFIG, minPrivilege: 15,
       run: (_s, args) =>
         ctx().addNumberedRemark(numeroValide(args.numero), args.texte),
+      undo: (_s, args) => ctx().removeNumbered(numeroValide(args.numero)),
     },
     {
       id: 'access-list-undo',

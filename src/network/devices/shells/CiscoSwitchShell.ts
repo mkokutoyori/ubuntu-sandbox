@@ -14,6 +14,9 @@
  *   user, privileged, config, config-if, config-vlan
  */
 
+import type { ArpInspectionConfig } from '@/network/arp/types';
+import { servicePolicyInputLines } from '@/network/qos/servicePolicyView';
+import { isDynamicMode } from '../../dtp/types';
 import { vlanSaid } from '@/network/vtp/VtpWire';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
@@ -292,6 +295,18 @@ const IOS_LACP_STATE: Readonly<Record<string, string>> = {
   collecting: 'susp',
   distributing: 'susp',
 };
+
+function arpInspectionInterfaceLines(config: ArpInspectionConfig, portName: string): string[] {
+  const rate = config.rateLimits.get(portName);
+  return [
+    ...(config.trustedPorts.has(portName) ? [' ip arp inspection trust'] : []),
+    ...(rate ? [` ip arp inspection limit rate ${rate}`] : []),
+  ];
+}
+
+function capitalised(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
 
 function iosLacpState(state: string): string {
   return IOS_LACP_STATE[state] ?? state;
@@ -1606,18 +1621,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       lines.push(` ${ciscoShortInterfaceName(portName)}`, '');
       if (outputName !== null) lines.push(`  Service-policy output: ${outputName}`, '');
       if (policyName === null) continue;
-      lines.push(`  Service-policy input: ${policyName}`);
-      const policy = getSecurityConfig(this.d()).policyMaps.get(policyName);
-      for (const policyClass of policy?.classes ?? []) {
-        const map = getSecurityConfig(this.d()).classMaps.get(policyClass.className);
-        lines.push('', `    Class-map: ${policyClass.className} (${map === undefined || policyClass.kind === 'class-default' ? 'match-any' : map.matchAll ? 'match-all' : 'match-any'})`);
-        const counters = this.d().getServicePolicyPolicer().counters(portName, policyName, policyClass.className);
-        const police = policyClass.actions.find((action) => action.kind === 'police');
-        if (police === undefined) continue;
-        lines.push(`      police ${police.args.join(' ')}`,
-          `        conformed ${counters?.conformedPackets ?? 0} packets, ${counters?.conformedBytes ?? 0} bytes`,
-          `        exceeded ${counters?.exceededPackets ?? 0} packets, ${counters?.exceededBytes ?? 0} bytes`);
-      }
+      lines.push(...servicePolicyInputLines(getSecurityConfig(this.d()), this.d().getServicePolicyPolicer(), portName, policyName));
       lines.push('');
     }
     return lines.join('\n');
@@ -1670,7 +1674,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       ajouterEntree: (action, senderIp, senderMac, ligne) => {
         const acl = listeCourante();
         if (!acl) return '';
-        acl.entries.push({ action, senderIp, senderMac, raw: ligne });
+        acl.entries.push({ action, senderIp, senderMac: senderMac === null ? null : new MACAddress(senderMac).toString().toLowerCase(), raw: ligne });
         return '';
       },
       retirerEntree: (ligne) => {
@@ -1741,13 +1745,13 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
           }
           const mac = parseMac(args[1]); if (!mac) return `% Invalid MAC "${args[1]}"`;
           return this.applyToSelectedInterfaces(p => {
-            const port = this.d().getPort(p); if (port) port.getPortSecurity().addStickyMAC(mac);
+            const port = this.d().getPort(p); if (port) port.getPortSecurity().addStickyMAC(mac, this.d().getSwitchportConfig(p)?.accessVlan);
             return '';
           });
         }
         const mac = parseMac(args[0]); if (!mac) return `% Invalid MAC "${args[0]}"`;
         return this.applyToSelectedInterfaces(p => {
-          const port = this.d().getPort(p); if (port) port.getPortSecurity().addStaticMAC(mac);
+          const port = this.d().getPort(p); if (port) port.getPortSecurity().addStaticMAC(mac, this.d().getSwitchportConfig(p)?.accessVlan);
           return '';
         });
       });
@@ -1873,8 +1877,18 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       case 'trunk': return 'TRUNK';
       case 'dynamic-auto': return 'DYN-AUTO';
       case 'dynamic-desirable': return 'DYN-DESIRABLE';
-      case 'nonegotiate': return 'TRUNK';
     }
+  }
+
+  private nonegotiateConflict(portName: string): string {
+    return `Command rejected: Conflict between 'nonegotiate' and 'dynamic' status on this interface: ${this.abbreviateInterface(portName)}`;
+  }
+
+  private setDynamicMode(portName: string, mode: 'dynamic-auto' | 'dynamic-desirable'): string {
+    const dtp = this.requireDtp();
+    if (dtp.isNonegotiate(portName)) return this.nonegotiateConflict(portName);
+    dtp.setAdminMode(portName, mode);
+    return '';
   }
 
   private formatMacCisco(mac: MACAddress): string {
@@ -1882,22 +1896,30 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
   }
 
   private showPortSecurityOverview(sw: CiscoSwitch): string {
+    const rule = '-'.repeat(75);
     const lines = [
       'Secure Port  MaxSecureAddr  CurrentAddr  SecurityViolation  Security Action',
-      '             (Count)        (Count)      (Count)',
-      '------------------------------------------------------------------------------',
+      '                (Count)       (Count)          (Count)',
+      rule,
     ];
+    let totalAddresses = 0;
     for (const [name, port] of sw._getPortsInternal()) {
       const sec = port.getPortSecurity();
       if (!sec.isEnabled()) continue;
       lines.push(
-        `${padToWidth(this.abbreviateInterface(name), 12)} ` +
-        `${padToWidth(String(sec.getMaxMACAddresses()), 14)} ` +
-        `${padToWidth(String(sec.getEntries().length), 12)} ` +
-        `${padToWidth(String(sec.getViolationCount()), 18)} ` +
-        sec.getViolationMode(),
+        this.abbreviateInterface(name).padStart(11)
+        + String(sec.getMaxMACAddresses()).padStart(15)
+        + String(sec.getEntries().length).padStart(13)
+        + String(sec.getViolationCount()).padStart(19)
+        + capitalised(sec.getViolationMode()).padStart(17),
       );
+      totalAddresses += sec.getEntries().length;
     }
+    lines.push(
+      rule,
+      '',
+      `Total Addresses in System: ${totalAddresses}`,
+    );
     return lines.join('\n');
   }
 
@@ -1907,23 +1929,22 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     if (!port) return `% Invalid interface "${ifaceArg}"`;
     const sec = port.getPortSecurity();
     const errd = sw._getPsecErrDisabledPorts().has(name);
+    const lastSource = sec.getLastSource();
     const status = !sec.isEnabled() ? 'Disabled' :
                    errd ? 'Secure-shutdown' :
                    port.getIsUp() ? 'Secure-up' : 'Secure-down';
     return [
       `Port Security              : ${sec.isEnabled() ? 'Enabled' : 'Disabled'}`,
       `Port Status                : ${status}`,
-      `Violation Mode             : ${sec.getViolationMode().charAt(0).toUpperCase() + sec.getViolationMode().slice(1)}`,
+      `Violation Mode             : ${capitalised(sec.getViolationMode())}`,
       `Aging Time                 : ${sec.getAgingTimeMin()} mins`,
-      `Aging Type                 : ${sec.getAgingType().charAt(0).toUpperCase() + sec.getAgingType().slice(1)}`,
+      `Aging Type                 : ${capitalised(sec.getAgingType())}`,
       `SecureStatic Address Aging : ${sec.getAgingStatic() ? 'Enabled' : 'Disabled'}`,
       `Maximum MAC Addresses      : ${sec.getMaxMACAddresses()}`,
       `Total MAC Addresses        : ${sec.getEntries().length}`,
       `Configured MAC Addresses   : ${sec.getEntries().filter(e => e.type === 'static').length}`,
       `Sticky MAC Addresses       : ${sec.getEntries().filter(e => e.type === 'sticky').length}`,
-      `Last Source Address:Vlan   : ${sec.getEntries().length > 0
-          ? `${this.formatMacCisco(sec.getEntries()[sec.getEntries().length - 1].mac)}:${sec.getEntries()[sec.getEntries().length - 1].vlan}`
-          : '0000.0000.0000:0'}`,
+      `Last Source Address:Vlan   : ${lastSource === null ? '0000.0000.0000:0' : `${this.formatMacCisco(lastSource.mac)}:${lastSource.vlan}`}`,
       `Security Violation Count   : ${sec.getViolationCount()}`,
     ].join('\n');
   }
@@ -3270,7 +3291,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       lines.push('--------------- ---------------- -------------- -----------');
       for (const p of ports) {
         const s = dtp.getPortState(p);
-        const negotiation = s.adminMode === 'access' || s.adminMode === 'nonegotiate' ? 'off' : 'on';
+        const negotiation = s.adminMode === 'access' || s.nonegotiate ? 'off' : 'on';
         lines.push(
           `${padToWidth(this.abbreviateInterface(p), 16)}${padToWidth(this.dtpAdminLabel(s.adminMode), 17)}` +
           `${padToWidth(s.operationalMode, 15)}${negotiation}`,
@@ -4189,28 +4210,28 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
 
     trie.register('switchport mode dynamic auto', 'Negotiate trunk via DTP (passive)', () => {
       return this.applyToSelectedInterfaces(portName => {
-        this.requireDtp().setAdminMode(portName, 'dynamic-auto');
-        return '';
+        return this.setDynamicMode(portName, 'dynamic-auto');
       });
     });
 
     trie.register('switchport mode dynamic desirable', 'Negotiate trunk via DTP (active)', () => {
       return this.applyToSelectedInterfaces(portName => {
-        this.requireDtp().setAdminMode(portName, 'dynamic-desirable');
-        return '';
+        return this.setDynamicMode(portName, 'dynamic-desirable');
       });
     });
 
-    trie.register('switchport nonegotiate', 'Force trunk without DTP', () => {
+    trie.register('switchport nonegotiate', 'Device will not engage in negotiation protocol on this interface', () => {
       return this.applyToSelectedInterfaces(portName => {
-        this.requireDtp().setAdminMode(portName, 'nonegotiate');
+        const dtp = this.requireDtp();
+        if (isDynamicMode(dtp.getAdminMode(portName))) return this.nonegotiateConflict(portName);
+        dtp.setNonegotiate(portName, true);
         return '';
       });
     });
 
     trie.register('no switchport nonegotiate', 'Re-enable DTP negotiation', () => {
       return this.applyToSelectedInterfaces(portName => {
-        this.requireDtp().setAdminMode(portName, 'dynamic-auto');
+        this.requireDtp().setNonegotiate(portName, false);
         return '';
       });
     });
@@ -4886,6 +4907,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       if (description) lines.push(` description ${description}`);
       if (aggregate) lines.push(...this.switchportRunningConfigLines(sw, g.name, aggregate, dtpAgent));
       for (const line of this.ifExtra.get(g.name) ?? []) lines.push(` ${line}`);
+      lines.push(...arpInspectionInterfaceLines(dai, g.name), ...dhcpSnoopingInterfaceLines(sw._getDHCPSnoopingConfig(), g.name));
       if (l.minLinks > 0) lines.push(` port-channel min-links ${l.minLinks}`);
       if (l.maxLinks > 0) lines.push(` lacp max-bundle ${l.maxLinks}`);
       lines.push('!');
@@ -4912,13 +4934,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       for (const l of this.qosRunningConfigLines(cfg)) lines.push(l);
       for (const l of this.ifExtra.get(portName) ?? []) lines.push(` ${l}`);
       for (const l of this.ifStp.get(portName)?.values() ?? []) lines.push(` ${l}`);
-      if (dai.trustedPorts.has(portName)) {
-        lines.push(' ip arp inspection trust');
-      }
-      const daiRate = dai.rateLimits.get(portName);
-      if (daiRate && daiRate > 0) {
-        lines.push(` ip arp inspection limit rate ${daiRate}`);
-      }
+      lines.push(...arpInspectionInterfaceLines(dai, portName));
       for (const l of this.renderPortSecurityLines(port)) lines.push(` ${l}`);
       for (const l of (sw as { getMacsecConfig?: () => { interfaceConfigLines(port: string): string[] } }).getMacsecConfig?.().interfaceConfigLines(portName) ?? []) lines.push(l);
       if (port.getInputServicePolicy() !== null) lines.push(` service-policy input ${port.getInputServicePolicy()}`);
@@ -5335,8 +5351,6 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       lines.push(' switchport mode dynamic auto');
     } else if (dtpAdmin === 'dynamic-desirable') {
       lines.push(' switchport mode dynamic desirable');
-    } else if (dtpAdmin === 'nonegotiate') {
-      lines.push(' switchport nonegotiate');
     } else if (dtpAdmin === 'trunk') {
       lines.push(' switchport mode trunk');
     } else if (sw.getPrivateVlanPortConfig(portName) !== undefined) {
@@ -5351,6 +5365,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     } else if (pvlan?.role === 'promiscuous') {
       lines.push(` switchport private-vlan mapping ${pvlan.primaryVlan} ${[...(pvlan.mappedSecondaryVlans ?? [])].sort((a, b) => a - b).join(',')}`);
     }
+    if (dtpAgent?.isNonegotiate(portName)) lines.push(' switchport nonegotiate');
     if (cfg.mode === 'trunk') {
       if (cfg.trunkNativeVlan !== 1) {
         lines.push(` switchport trunk native vlan ${cfg.trunkNativeVlan}`);
@@ -5386,13 +5401,13 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     const tunnel = c?.mode === 'dot1q-tunnel';
     const adminLabel =
       tunnel ? 'tunnel'
-      : admin === 'trunk' || admin === 'nonegotiate' ? 'trunk'
+      : admin === 'trunk' ? 'trunk'
       : admin === 'dynamic-auto' ? 'dynamic auto'
       : admin === 'dynamic-desirable' ? 'dynamic desirable'
       : 'static access';
     const operLabel = tunnel ? 'tunnel' : oper === 'trunk' ? 'trunk' : 'static access';
     // No DTP agent means nothing negotiates, whatever the mode says.
-    const negotiation = !dtp || admin === 'access' || admin === 'nonegotiate' ? 'Off' : 'On';
+    const negotiation = !dtp || admin === 'access' || dtp.isNonegotiate(name) ? 'Off' : 'On';
     const nativeVlan = c?.trunkNativeVlan ?? 1;
     const lines = [
       `Name: ${this.abbreviateInterface(name)}`,
@@ -5759,7 +5774,6 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
         base.beforeApply?.();
         this.attachLoggingToBus(this.d().getBus(), this.d().id, this.d());
       },
-      showSuffix: () => this.d()._getSnoopingLog().join('\n'),
     };
   }
 
@@ -5814,7 +5828,8 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       ' ----  ---------     -------       ----------    ---------',
     ];
     const perVlan = sw._getArpInspectionVlanStats();
-    for (const vlan of [...perVlan.keys()].sort((a, b) => a - b)) {
+    const inspected = sw._getArpInspectionConfig().vlans;
+    for (const vlan of [...perVlan.keys()].filter((id) => inspected.has(id)).sort((a, b) => a - b)) {
       const s = perVlan.get(vlan)!;
       lines.push(` ${padToWidth(String(vlan), 5)} ${padToWidth(String(s.forwarded), 13)} ${padToWidth(String(s.dropped), 13)} ` +
                  `${padToWidth(String(s.droppedBindingMismatch), 13)} ${s.droppedAclDeny}`);
@@ -5823,7 +5838,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     lines.push('');
     lines.push(' Interface          Packets Received  Permitted  Dropped');
     lines.push(' ----------------   ----------------  ---------  -------');
-    for (const [port] of ports) {
+    for (const port of [...ports.keys(), ...[...stats.keys()].filter((name) => !ports.has(name))]) {
       const s = stats.get(port);
       if (!s || s.received === 0) continue;
       lines.push(` ${padToWidth(this.abbreviateInterface(port), 18)} ` +

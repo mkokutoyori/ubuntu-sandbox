@@ -7,6 +7,7 @@
  *   - Boot sequence: Huawei VRP bootstrap
  */
 
+import { vrpVtyBanners, type VtyBanners } from './router/vty/vtyBanners';
 import type { SshClientProfile } from '../protocols/ssh/SshClientProfile';
 import { SSH_HUAWEI_VRP_IDENTIFICATION } from '@/network/protocols/ssh/serverIdentification';
 import { Router } from './Router';
@@ -324,6 +325,8 @@ export class HuaweiRouter extends Router {
   }
 
   /** VRP announces the incoming telnet login differently from IOS. */
+  protected override vtyBanners(): VtyBanners { return vrpVtyBanners((kind) => this.getBanner(kind)); }
+
   protected override getVtyAuthHeader(): string { return 'Login authentication'; }
 
   override defaultArpTimeoutSec(): number { return VRP_ARP_EXPIRE_TIME_DEFAULT_SEC; }

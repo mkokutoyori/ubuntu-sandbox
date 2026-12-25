@@ -1,3 +1,4 @@
+import { errDisabledMessage, errRecoverMessage } from '@/network/errdisable/errdisableMessages';
 import type { IEventBus } from '@/events/EventBus';
 import type { IScheduler, TimerHandle } from '@/events/Scheduler';
 import type { ManagedAgent } from '../devices/AgentRegistry';
@@ -43,6 +44,7 @@ export interface ErrdisableHost {
   readonly id: string;
   readonly name: string;
   getPort(name: string): { setUp(up: boolean): void } | undefined;
+  isPortErrDisabled(name: string): boolean;
 }
 
 export class ErrdisableAgent implements ManagedAgent {
@@ -122,13 +124,13 @@ export class ErrdisableAgent implements ManagedAgent {
     this.flapTimes.delete(portName);
     this.host.getPort(portName)?.setUp(true);
     Logger.warn(this.host.id, 'pm:err-recover',
-      `Attempting to recover from link-flap err-disable state on ${portName}`);
+      errRecoverMessage('link-flap', portName));
     return true;
   }
 
   private onLinkDown(portName: string, adminDown: boolean): void {
     if (adminDown) { this.linkFlapDisabled.delete(portName); this.flapTimes.delete(portName); return; }
-    if (this.linkFlapDisabled.has(portName) || !this.detectionEnabled('link-flap')) return;
+    if (this.host.isPortErrDisabled(portName) || !this.detectionEnabled('link-flap')) return;
     const now = simulationNowMs();
     const recent = (this.flapTimes.get(portName) ?? []).filter((at) => now - at < LINK_FLAP_WINDOW_MS);
     recent.push(now);
@@ -136,7 +138,7 @@ export class ErrdisableAgent implements ManagedAgent {
     if (recent.length < LINK_FLAP_MAX_FLAPS) return;
     this.linkFlapDisabled.set(portName, now);
     Logger.warn(this.host.id, 'pm:link-flap',
-      `link-flap error detected on ${portName}, putting ${portName} in err-disable state`);
+      errDisabledMessage('link-flap', portName));
     this.host.getPort(portName)?.setUp(false);
     this.ensureTimer();
   }

@@ -1,3 +1,5 @@
+import { CONTROL_PLANE } from '@/network/qos/ServicePolicyPolicer';
+import { servicePolicyInputLines } from '@/network/qos/servicePolicyView';
 import { refuseUnknownCefSelector } from './showSelectors';
 import { routerRsaKey } from '../../../ipsec/RouterRsaKey';
 import { encodeRsaPublicKey, groupedHex } from '../../../ipsec/RsaPublicKeyDer';
@@ -1199,7 +1201,8 @@ export function buildSecurityShowCommands(trie: CommandTrie, getRouter: () => Ro
     const s = sec();
     const pm = s.controlPlane.servicePolicyInput;
     if (!pm) return '';
-    return `Control Plane\n\n  Service-policy input: ${pm}`;
+    const policer = getRouter().getControlPlanePolicer();
+    return [' Control Plane', '', ...servicePolicyInputLines(s, policer, CONTROL_PLANE, pm)].join('\n');
   });
 
   trie.registerGreedy('show parameter-map type inspect', 'Show parameter-map', (args) => {

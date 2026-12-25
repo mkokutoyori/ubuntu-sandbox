@@ -20,7 +20,7 @@ describe('Cisco reload — argument validation (no accidental immediate reload)'
     await r.executeCommand('enable');
     expect(await r.executeCommand('reload in 5')).toContain('Reload scheduled in 5 minutes');
     expect(await r.executeCommand('show reload')).toMatch(/Reload scheduled in [45] minutes/);
-    expect(await r.executeCommand('reload cancel')).toContain('Reload cancelled');
+    expect(await r.executeCommand('reload cancel')).toContain('SHUTDOWN ABORTED');
     expect(await r.executeCommand('show reload')).toBe('No reload is scheduled.');
   });
 

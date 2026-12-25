@@ -1975,7 +1975,7 @@ export function ipInterfaceControlLines(
     '  IP fast switching is enabled',
     '  IP CEF switching is enabled',
     ...(controls.urpf?.mode ? [
-      `  IP verify source reachable-via ${controls.urpf.mode === 'loose' ? 'ANY' : 'RX'}`,
+      `  IP verify source reachable-via ${controls.urpf.mode === 'loose' ? 'ANY' : 'RX'}${controls.urpf.allowDefault ? ', allow default' : ''}`,
       `   ${controls.urpfStats?.drops ?? 0} verification drops`,
       `   ${controls.urpfStats?.suppressed ?? 0} suppressed verification drops`,
     ] : []),

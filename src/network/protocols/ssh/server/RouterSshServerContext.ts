@@ -65,6 +65,7 @@ export interface RouterSshServerDeps {
   credentials(): NetworkOsCredentialAuthority;
   /** Optional AAA method-list authentication chain (RADIUS/TACACS+/local/enable/none). */
   aaaAuthenticate?(username: string, password: string): Promise<boolean>;
+  accountsLiveElsewhere?(): boolean;
   /** Router-style execution backend (IOS / VRP / cmd.exe line dispatch). */
   execTarget(): SshExecTarget;
   /** `exec-timeout` of the VTY line an incoming session lands on, in ms. */
@@ -237,7 +238,7 @@ export class RouterSshServerContext implements ISshServerContext {
   buildUserContext(username: string): SshUserContext | null {
     const cred = this.deps.credentials();
     const present = cred.has?.(username) ?? cred.get?.(username) !== undefined;
-    if (!present) return null;
+    if (!present && this.deps.accountsLiveElsewhere?.() !== true) return null;
     return new SshUserContext(username, 0, 0, [], `/`);
   }
 

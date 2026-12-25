@@ -55,25 +55,25 @@ SW-COEUR(config)#ip routing
 SW-COEUR(config)#interface vlan 10
 SW-COEUR(config-if)#ip address 10.1.10.1 255.255.255.0
 SW-COEUR(config-if)#no shutdown
-*Jan  4 07:34:43.208: %LINK-3-UPDOWN: Interface Vlan10, changed state to up
-*Jan  4 07:34:43.208: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan10, changed state to up
+*Jan  4 07:34:43.508: %LINK-3-UPDOWN: Interface Vlan10, changed state to up
+*Jan  4 07:34:43.508: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan10, changed state to up
 SW-COEUR(config-if)#interface vlan 20
 SW-COEUR(config-if)#ip address 10.1.20.1 255.255.255.0
 SW-COEUR(config-if)#no shutdown
-*Jan  4 07:34:43.208: %LINK-3-UPDOWN: Interface Vlan20, changed state to up
-*Jan  4 07:34:43.208: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan20, changed state to up
+*Jan  4 07:34:43.508: %LINK-3-UPDOWN: Interface Vlan20, changed state to up
+*Jan  4 07:34:43.508: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan20, changed state to up
 SW-COEUR(config-if)#interface vlan 40
 SW-COEUR(config-if)#ip address 10.1.40.1 255.255.255.0
 SW-COEUR(config-if)#no shutdown
-*Jan  4 07:34:43.208: %LINK-3-UPDOWN: Interface Vlan40, changed state to up
-*Jan  4 07:34:43.208: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan40, changed state to up
+*Jan  4 07:34:43.508: %LINK-3-UPDOWN: Interface Vlan40, changed state to up
+*Jan  4 07:34:43.508: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan40, changed state to up
 SW-COEUR(config-if)#interface vlan 50
 SW-COEUR(config-if)#ip address 10.1.50.1 255.255.255.0
 SW-COEUR(config-if)#no shutdown
-*Jan  4 07:34:43.209: %LINK-3-UPDOWN: Interface Vlan50, changed state to up
-*Jan  4 07:34:43.209: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan50, changed state to up
+*Jan  4 07:34:43.509: %LINK-3-UPDOWN: Interface Vlan50, changed state to up
+*Jan  4 07:34:43.509: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan50, changed state to up
 SW-COEUR(config-if)#end
-*Jan  4 07:34:43.209: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:34:43.509: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 - `ip routing` transforme le commutateur en routeur. Sans cette ligne, tout le reste est décoratif, et c'est *l'oubli* classique ;
@@ -140,10 +140,10 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-COEUR(config)#interface vlan 1
 SW-COEUR(config-if)#no ip address
 SW-COEUR(config-if)#shutdown
-*Jan  4 07:34:44.209: %LINK-5-CHANGED: Interface Vlan1, changed state to administratively down
-*Jan  4 07:34:44.209: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan1, changed state to down
+*Jan  4 07:34:44.509: %LINK-5-CHANGED: Interface Vlan1, changed state to administratively down
+*Jan  4 07:34:44.509: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan1, changed state to down
 SW-COEUR(config-if)#end
-*Jan  4 07:34:44.209: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:34:44.509: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ::: warning
@@ -167,13 +167,13 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-ACCUEIL(config)#interface vlan 1
 SW-ACCUEIL(config-if)#no ip address
 SW-ACCUEIL(config-if)#shutdown
-*Jan  4 07:34:44.209: %LINK-5-CHANGED: Interface Vlan1, changed state to administratively down
-*Jan  4 07:34:44.209: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan1, changed state to down
+*Jan  4 07:34:44.509: %LINK-5-CHANGED: Interface Vlan1, changed state to administratively down
+*Jan  4 07:34:44.509: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan1, changed state to down
 SW-ACCUEIL(config-if)#exit
 SW-ACCUEIL(config)#no ip default-gateway
 SW-ACCUEIL(config)#ip default-gateway 10.1.99.1
 SW-ACCUEIL(config)#end
-*Jan  4 07:34:44.209: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:34:44.509: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -182,13 +182,13 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-ATELIER(config)#interface vlan 1
 SW-ATELIER(config-if)#no ip address
 SW-ATELIER(config-if)#shutdown
-*Jan  4 07:34:44.209: %LINK-5-CHANGED: Interface Vlan1, changed state to administratively down
-*Jan  4 07:34:44.209: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan1, changed state to down
+*Jan  4 07:34:44.509: %LINK-5-CHANGED: Interface Vlan1, changed state to administratively down
+*Jan  4 07:34:44.509: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan1, changed state to down
 SW-ATELIER(config-if)#exit
 SW-ATELIER(config)#no ip default-gateway
 SW-ATELIER(config)#ip default-gateway 10.1.99.1
 SW-ATELIER(config)#end
-*Jan  4 07:34:44.209: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:34:44.509: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```console
