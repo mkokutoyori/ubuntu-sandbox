@@ -122,7 +122,7 @@ import { blockWithVariables } from './plsql/placeholders';
 import type { UtlFileApi } from './plsql/PlsqlValue';
 import { OracleError } from '../engine/types/DatabaseError';
 import { tokenizeDateFormat, tokenizeDateInputFormat, withFractionDigits } from './functions/dateFormatModel';
-import { parseDateText, parseTimestampText } from './functions/dateSupport';
+import { DEFAULT_TIMESTAMP_FORMAT, parseDateText, parseTimestampText } from './functions/dateSupport';
 import { implicitCharacterText } from './functions/numberFormatModel';
 import { dateTimeKindOf, DateTimeValue, type DateTimeKind } from './plsql/DateTimeValue';
 import { CATALOGUED_EVENT_ORDER, SystemTrigger, type TriggerEvent, type TriggerTiming } from './triggers/SystemTrigger';
@@ -273,7 +273,6 @@ interface UserPackage {
 
 const COMPILED_WITH_ERRORS = /^Warning: .* with compilation errors\./;
 const DEFAULT_DATE_FORMAT = 'DD-MON-RR';
-const DEFAULT_TIMESTAMP_FORMAT = 'DD-MON-RR HH.MI.SSXFF AM';
 
 function dateTimeCell(value: CellValue, type: ColumnDataType): Scalar {
   const kind = dateTimeKindOf(type.name);
@@ -455,6 +454,22 @@ export class OracleDatabase implements SqlCommandHost {
   private evaluateCondition(condition: string, user: string): boolean {
     const result = this.evaluatedInternally(user, `SELECT COUNT(*) FROM DUAL WHERE (${condition})`);
     return Number(result.rows[0]?.[0] ?? 0) > 0;
+  }
+
+  evaluateScalar(user: string, expression: string): CellValue {
+    const evaluator = this.auditEvaluator(user);
+    const query = `SELECT (${expression}) FROM DUAL`;
+    try {
+      return evaluator.withoutAudit(() => this.executeSql(evaluator, query)).rows[0]?.[0] ?? null;
+    } catch (error) {
+      if (!(error instanceof ParserError)) throw error;
+      throw oracleFailure(this.syntaxRefusal(query, error, evaluator, user));
+    }
+  }
+
+  private syntaxRefusal(statement: string, error: ParserError, executor: OracleExecutor, schema: string | undefined): string {
+    const { message } = locateStatementError(statement, statement, error, relationCatalogOf(this, executor, schema));
+    return message.startsWith(ORACLE_ERRORS.ORA_00900) ? ORACLE_ERRORS.ORA_00900 : message;
   }
 
   private evaluateTimestamp(expression: string): Date | null {
@@ -2315,8 +2330,7 @@ export class OracleDatabase implements SqlCommandHost {
           r = executor.runRecursive(() => executor.withStaticCursor(cursor, () => this.executeSql(executor, s)));
         } catch (error) {
           if (error instanceof ParserError) {
-            const { message } = locateStatementError(s, s, error, relationCatalogOf(this, executor, ctx.currentSchema));
-            throw new Error(message.startsWith(ORACLE_ERRORS.ORA_00900) ? ORACLE_ERRORS.ORA_00900 : message);
+            throw new Error(this.syntaxRefusal(s, error, executor, ctx.currentSchema));
           }
           throw error;
         }
@@ -2378,6 +2392,11 @@ export class OracleDatabase implements SqlCommandHost {
         this.routeBuiltinPackageCall(executor, argumentsText ? `${name}(${argumentsText})` : `${name}`, output, callingUnit),
       utlFile: this.utlFileOf(executor),
       utlNetwork: executor.utlNetwork,
+      schedulerCalendar: {
+        nextDate: (calendar, startMs, afterMs, clock) => this.scheduler.intervals.calendarDateAfter(calendar, ctx.currentSchema ?? 'SYS', afterMs, startMs, clock),
+        nowMs: () => this.instance.hostClock().nowMs(),
+        sessionTimeZone: () => executor.oracleClock().sessionTimeZone,
+      },
       returnResult: cursor => executor.noteImplicitResult({ isQuery: true, columns: (cursor.columnMeta ?? []) as ColumnMeta[], rows: (cursor.rows ?? []).slice(cursor.position + 1).map(row => row.map(cell => this.scalarToCell(cell))) as Row[] }),
       columnType: dottedName => this.anchoredColumnType((ctx.currentSchema ?? 'SYS').toUpperCase(), dottedName),
       beginAutonomousScope: () => executor.beginAutonomousScope(),

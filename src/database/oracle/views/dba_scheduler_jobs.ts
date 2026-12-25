@@ -1,6 +1,8 @@
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { hostTimestampTzText } from '../time/OracleHostClock';
+import type { SchedulerManager } from '../scheduler/SchedulerManager';
+import type { SchedulerJob } from '../scheduler/SchedulerJob';
 import { registerView } from './registry';
 
 function isoDurationFromMs(ms: number): string {
@@ -13,11 +15,10 @@ function isoDurationFromMs(ms: number): string {
   return `+${String(days).padStart(3, '0')} ${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-export function jobScheduleType(job: { repeatInterval?: string | null; scheduleName?: string | null }): 'CALENDAR' | 'PLSQL' | 'ONCE' | 'NAMED' {
+export function jobScheduleType(scheduler: SchedulerManager, job: SchedulerJob): 'CALENDAR' | 'PLSQL' | 'ONCE' | 'NAMED' | 'IMMEDIATE' {
   if (job.scheduleName) return 'NAMED';
-  const interval = (job.repeatInterval ?? '').trim();
-  if (interval === '') return 'ONCE';
-  return /^FREQ\s*=/i.test(interval) ? 'CALENDAR' : 'PLSQL';
+  if ((job.repeatInterval ?? '') === '') return job.startDate === null ? 'IMMEDIATE' : 'ONCE';
+  return scheduler.intervalKindOf(job);
 }
 
 registerView({
@@ -46,7 +47,7 @@ registerView({
       jobs.map(j => [
         j.owner, j.jobName, null, 'REGULAR', j.creator, null, null,
         j.programOwner, j.programName, j.programName === null ? j.jobType : null, j.programName === null ? j.jobAction : null, 0,
-        j.scheduleOwner, j.scheduleName, jobScheduleType(j),
+        j.scheduleOwner, j.scheduleName, jobScheduleType(instance.scheduler!, j),
         j.scheduleName === null ? zoned(j.startDate) : null,
         j.scheduleName === null ? j.repeatInterval : null,
         null, null, null, null, null, null, null,

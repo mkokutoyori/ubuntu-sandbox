@@ -1,8 +1,11 @@
 import type { OracleDatabase } from '../OracleDatabase';
 import { OracleError } from '../../engine/types/DatabaseError';
+import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
+import { oracleFailure } from '../OracleFailure';
 import { instantMsOf } from '../functions/dateSupport';
 import { hostZoneOf } from '../time/OracleHostClock';
-import { nextOccurrenceAfter, parseCalendarExpression } from './CalendarExpression';
+import { calendarClockOf, type CalendarClock } from './CalendarEvaluator';
+import { type RepeatIntervalKind, RepeatIntervals } from './RepeatIntervals';
 import { SchedulerJob, SchedulerJobRun, type SchedulerJobFields, type SchedulerJobInit, type JobType } from './SchedulerJob';
 
 export interface SchedulerProgram {
@@ -40,7 +43,26 @@ export class SchedulerManager {
   private nextRunId = 1;
   private maxRunHistory = 2000;
 
+  readonly intervals = new RepeatIntervals({
+    evaluate: (owner, expression) => this.db.evaluateScalar(owner, expression),
+    instantOf: text => this.instantOf(text),
+    find: (owner, name) => {
+      const schedule = this.getSchedule(owner, name);
+      return schedule && { repeatInterval: schedule.repeatInterval, startMs: schedule.startDate?.getTime() ?? null, endMs: schedule.endDate?.getTime() ?? null };
+    },
+    clock: () => this.clock(),
+    nowMs: () => this.nowMs(),
+  });
+
   constructor(private readonly db: OracleDatabase) {}
+
+  private clock(): CalendarClock {
+    return calendarClockOf(hostZoneOf(this.db.instance.hostClock()));
+  }
+
+  intervalKindOf(job: SchedulerJob): RepeatIntervalKind {
+    return this.intervals.kindOf(job.repeatInterval ?? '', job.scheduleOwner ?? job.owner);
+  }
 
   private nowMs(): number {
     return this.db.instance.hostClock().nowMs();
@@ -65,25 +87,24 @@ export class SchedulerManager {
     if (job.repeatInterval === null || job.repeatInterval.trim().length === 0) {
       return job.runCount > 0 ? null : (job.startDate !== null && job.startDate.getTime() > afterMs ? job.startDate : this.now());
     }
-    const expression = parseCalendarExpression(job.repeatInterval);
-    if (expression === null) {
-      throw new OracleError(27419, 'unable to determine valid execution date from repeat interval');
+    const owner = job.scheduleOwner ?? job.owner;
+    if (this.intervals.kindOf(job.repeatInterval, owner) === 'PLSQL') {
+      return job.runCount > 0 ? this.intervals.plsqlDate(job.repeatInterval, owner) : (job.startDate ?? this.now());
     }
-    const notBefore = job.startDate !== null && job.startDate.getTime() > afterMs ? job.startDate.getTime() - 1 : afterMs;
-    const next = nextOccurrenceAfter(expression, notBefore, referenceMs, hostZoneOf(this.db.instance.hostClock()));
-    if (next === null) {
-      throw new OracleError(27419, 'unable to determine valid execution date from repeat interval');
-    }
+    const next = this.intervals.calendarDateAfter(job.repeatInterval, owner, afterMs, referenceMs);
     return job.endDate !== null && next > job.endDate.getTime() ? null : new Date(next);
   }
 
   private reschedule(job: SchedulerJob): void {
-    job.nextRunDate = this.nextRunFor(job, this.nowMs());
+    let afterMs = this.nowMs();
+    const calendarJob = job.enabled && job.scheduleName === null && (job.repeatInterval ?? '') !== '' && this.intervalKindOf(job) === 'CALENDAR';
+    if (calendarJob && job.startDate === null) job.startDate = new Date(afterMs--);
+    job.nextRunDate = this.nextRunFor(job, afterMs);
   }
 
   createProgram(program: SchedulerProgram): SchedulerProgram {
     const key = `${program.owner}.${program.name}`;
-    if (this.programs.has(key)) throw new OracleError(27477, `"${program.owner}"."${program.name}" already exists`);
+    if (this.programs.has(key)) throw oracleFailure(ORACLE_ERRORS.ORA_27477, program.owner, program.name);
     this.programs.set(key, program);
     return program;
   }
@@ -96,15 +117,17 @@ export class SchedulerManager {
 
   dropProgram(owner: string, name: string, force: boolean): void {
     const key = `${owner.toUpperCase()}.${name.toUpperCase()}`;
-    if (!this.programs.has(key)) throw new OracleError(27476, `"${owner.toUpperCase()}"."${name.toUpperCase()}" does not exist`);
+    if (!this.programs.has(key)) throw oracleFailure(ORACLE_ERRORS.ORA_27476, owner.toUpperCase(), name.toUpperCase());
     const users = this.getAllJobs().filter(j => j.programOwner === owner.toUpperCase() && j.programName === name.toUpperCase());
-    if (users.length > 0 && !force) throw new OracleError(27479, `Cannot drop "${owner.toUpperCase()}"."${name.toUpperCase()}" because other objects depend on it`);
+    if (users.length > 0 && !force) throw oracleFailure(ORACLE_ERRORS.ORA_27479, owner.toUpperCase(), name.toUpperCase());
     this.programs.delete(key);
   }
 
   createSchedule(schedule: SchedulerSchedule): SchedulerSchedule {
+    if (schedule.repeatInterval !== null) this.intervals.requireValidCalendar(schedule.repeatInterval, schedule.owner);
+    else if (schedule.startDate === null) throw oracleFailure(ORACLE_ERRORS.ORA_27491);
     const key = `${schedule.owner}.${schedule.name}`;
-    if (this.schedules.has(key)) throw new OracleError(27477, `"${schedule.owner}"."${schedule.name}" already exists`);
+    if (this.schedules.has(key)) throw oracleFailure(ORACLE_ERRORS.ORA_27477, schedule.owner, schedule.name);
     this.schedules.set(key, schedule);
     return schedule;
   }
@@ -117,9 +140,12 @@ export class SchedulerManager {
 
   dropSchedule(owner: string, name: string, force: boolean): void {
     const key = `${owner.toUpperCase()}.${name.toUpperCase()}`;
-    if (!this.schedules.has(key)) throw new OracleError(27476, `"${owner.toUpperCase()}"."${name.toUpperCase()}" does not exist`);
-    const users = this.getAllJobs().filter(j => j.scheduleOwner === owner.toUpperCase() && j.scheduleName === name.toUpperCase());
-    if (users.length > 0 && !force) throw new OracleError(27479, `Cannot drop "${owner.toUpperCase()}"."${name.toUpperCase()}" because other objects depend on it`);
+    if (!this.schedules.has(key)) throw oracleFailure(ORACLE_ERRORS.ORA_27476, owner.toUpperCase(), name.toUpperCase());
+    const dropped = { owner: owner.toUpperCase(), name: name.toUpperCase() };
+    const users = this.getAllJobs().filter(job => (job.scheduleName === null
+      ? this.intervals.namesSchedule(job.repeatInterval ?? '', job.owner, dropped)
+      : job.scheduleOwner === dropped.owner && job.scheduleName === dropped.name));
+    if (users.length > 0 && !force) throw oracleFailure(ORACLE_ERRORS.ORA_27479, owner.toUpperCase(), name.toUpperCase());
     this.schedules.delete(key);
   }
 
@@ -145,9 +171,9 @@ export class SchedulerManager {
   createJob(init: SchedulerJobInit): SchedulerJob {
     const program = this.resolveNamed(init.owner, init.programName);
     const schedule = this.resolveNamed(init.owner, init.scheduleName);
-    if (program && !this.getProgram(program.owner, program.name)) throw new OracleError(27476, `"${program.owner}"."${program.name}" does not exist`);
-    if (schedule && !this.getSchedule(schedule.owner, schedule.name)) throw new OracleError(27476, `"${schedule.owner}"."${schedule.name}" does not exist`);
-    if (this.jobs.has(`${init.owner.toUpperCase()}.${init.jobName.toUpperCase()}`)) throw new OracleError(27477, `"${init.owner.toUpperCase()}"."${init.jobName.toUpperCase()}" already exists`);
+    if (program && !this.getProgram(program.owner, program.name)) throw oracleFailure(ORACLE_ERRORS.ORA_27476, program.owner, program.name);
+    if (schedule && !this.getSchedule(schedule.owner, schedule.name)) throw oracleFailure(ORACLE_ERRORS.ORA_27476, schedule.owner, schedule.name);
+    if (this.jobs.has(`${init.owner.toUpperCase()}.${init.jobName.toUpperCase()}`)) throw oracleFailure(ORACLE_ERRORS.ORA_27477, init.owner.toUpperCase(), init.jobName.toUpperCase());
     const job = new SchedulerJob({ ...init, programName: program?.name ?? null, scheduleName: schedule?.name ?? null, createdAt: init.createdAt ?? this.now() });
     job.programOwner = program?.owner ?? null;
     job.scheduleOwner = schedule?.owner ?? null;
@@ -171,7 +197,7 @@ export class SchedulerManager {
 
   requireJob(owner: string, jobName: string): SchedulerJob {
     const job = this.lookup(owner, jobName);
-    if (!job) throw new OracleError(27475, `unknown job "${owner.toUpperCase()}"."${jobName.toUpperCase()}"`);
+    if (!job) throw oracleFailure(ORACLE_ERRORS.ORA_27475, owner.toUpperCase(), jobName.toUpperCase());
     return job;
   }
 
@@ -277,7 +303,15 @@ export class SchedulerManager {
     }
     const endedAt = this.now();
     j.recordEnd(endedAt, status === 'SUCCEEDED');
-    if (manual) { j.state = stateBefore; j.runCount = runCountBefore; } else j.nextRunDate = j.state === 'SCHEDULED' ? this.nextRunFor(j, endedAt.getTime()) : null;
+    if (manual) { j.state = stateBefore; j.runCount = runCountBefore; } else {
+      const refusal = j.state === 'SCHEDULED' ? this.planNextRun(j, endedAt) : null;
+      if (j.state !== 'SCHEDULED' && j.state !== 'BROKEN') j.nextRunDate = null;
+      if (refusal !== null) {
+        status = 'FAILED';
+        errorCode = oracleErrorCode(refusal);
+        errorMessage = refusal;
+      }
+    }
     const run = new SchedulerJobRun({
       runId: this.nextRunId++, owner: j.owner, jobName: j.jobName,
       status, startedAt, endedAt, errorCode, errorMessage, output,
@@ -296,6 +330,19 @@ export class SchedulerManager {
     void useCurrentSession;
     if (!manual && j.autoDrop && j.state === 'COMPLETED' && j.enabled && !j.repeatInterval) this.jobs.delete(`${j.owner}.${j.jobName}`);
     return run;
+  }
+
+  private planNextRun(job: SchedulerJob, endedAt: Date): string | null {
+    try {
+      const next = this.nextRunFor(job, endedAt.getTime());
+      if (next === null && this.intervalKindOf(job) === 'PLSQL') job.state = 'BROKEN';
+      else job.nextRunDate = next;
+      return null;
+    } catch (error) {
+      if (!(error instanceof OracleError)) throw error;
+      job.state = 'BROKEN';
+      return error.message;
+    }
   }
 
   sweep(now: Date = this.now()): number {

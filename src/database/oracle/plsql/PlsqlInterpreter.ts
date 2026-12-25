@@ -1,4 +1,5 @@
 
+import { callSchedulerCalendar } from '../packages/SchedulerCalendarPackage';
 import type {
   Block, Stmt, Expr, Declaration, TypeRef, CallArg, AssignTarget, SubprogramDecl,
 } from './PlsqlAst';
@@ -988,7 +989,8 @@ export class PlsqlInterpreter {
       return;
     }
 
-    if (this.callUtlFile(up, args, scope).handled || this.callUtlNetwork(up, args, scope).handled || this.callDbmsSql(up, args, scope).handled) return;
+    if (this.callUtlFile(up, args, scope).handled || this.callUtlNetwork(up, args, scope).handled
+      || callSchedulerCalendar(this.host.schedulerCalendar, up, args, this.packageCallSite(scope)).handled || this.callDbmsSql(up, args, scope).handled) return;
 
     if (up.startsWith('DBMS_LOB.') && this.execLobProc(up.slice('DBMS_LOB.'.length), args, scope)) return;
 

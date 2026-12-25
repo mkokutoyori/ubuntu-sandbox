@@ -1,9 +1,260 @@
+diff --git a/src/__tests__/unit/network-v2/huawei-l3-switch-nat.test.ts b/src/__tests__/unit/network-v2/huawei-l3-switch-nat.test.ts
+index 6d21572e2..84ed130f7 100644
+--- a/src/__tests__/unit/network-v2/huawei-l3-switch-nat.test.ts
++++ b/src/__tests__/unit/network-v2/huawei-l3-switch-nat.test.ts
+@@ -56,7 +56,7 @@ async function buildLab(natCmds: string[]) {
+     'interface GigabitEthernet0/0/2', 'port link-type access', 'port default vlan 20', 'quit',
+     'interface Vlanif10',
+     `ip address ${VLANIF10_IP} 255.255.255.0`,
+-    'undo shutdown', 'nat inside', 'quit',
++    'undo shutdown', 'quit',
+     'interface Vlanif20',
+     `ip address ${VLANIF20_IP} 255.255.255.0`,
+     'undo shutdown',
+@@ -134,7 +134,7 @@ describe('PRD-Port-Forwarding.md Phase 4 — Huawei L3 switch NAT outbound (PAT)
+       'acl 2000', 'rule 5 permit source 192.168.10.0 0.0.0.255', 'quit',
+       'interface Vlanif10',
+       `ip address ${VLANIF10_IP} 255.255.255.0`,
+-      'undo shutdown', 'nat inside', 'quit',
++      'undo shutdown', 'quit',
+       'interface Vlanif20',
+       `ip address ${VLANIF20_IP} 255.255.255.0`,
+       'undo shutdown', 'nat outbound 2000', 'quit',
+diff --git a/src/__tests__/unit/network-v2/nat-pat.test.ts b/src/__tests__/unit/network-v2/nat-pat.test.ts
+index f36b5e99b..17c823b0e 100644
+--- a/src/__tests__/unit/network-v2/nat-pat.test.ts
++++ b/src/__tests__/unit/network-v2/nat-pat.test.ts
+@@ -366,9 +366,9 @@ describe('Group 5: Huawei VRP — nat static / nat outbound CLI', () => {
+     expect(r._getNATEngine().getDynamicRules()).toHaveLength(0);
+   });
+ 
+-  it('5.7 nat inside marks interface as inside', async () => {
+-    await cfg(r, ['system-view', 'interface GE0/0/0', 'nat inside']);
+-    expect(r._getNATEngine().isInsideInterface('GE0/0/0')).toBe(true);
++  it('5.7 nat inside is an IOS command that VRP does not know', async () => {
++    await cfg(r, ['system-view', 'interface GE0/0/0']);
++    expect(await r.executeCommand('nat inside')).toContain('Error:');
+   });
+ });
+ 
+diff --git a/src/__tests__/unit/network-v2/nat-port-forward-reply-leg.test.ts b/src/__tests__/unit/network-v2/nat-port-forward-reply-leg.test.ts
+index 8e8fb022b..ef8fefcf6 100644
+--- a/src/__tests__/unit/network-v2/nat-port-forward-reply-leg.test.ts
++++ b/src/__tests__/unit/network-v2/nat-port-forward-reply-leg.test.ts
+@@ -127,7 +127,7 @@ async function buildHuaweiLab(withOverload: boolean, protocol: 'tcp' | 'udp' = '
+   cmds.push(
+     'interface GE0/0/0',
+     `ip address ${GW_INSIDE} 255.255.255.0`,
+-    'nat inside', 'undo shutdown', 'quit',
++    'undo shutdown', 'quit',
+     'interface GE0/0/1',
+     `ip address ${GW_OUTSIDE} 255.255.255.252`,
+     'undo shutdown',
+diff --git a/src/__tests__/unit/network-v2/nat-selective-clear.test.ts b/src/__tests__/unit/network-v2/nat-selective-clear.test.ts
+index 50f46e195..eb4172aad 100644
+--- a/src/__tests__/unit/network-v2/nat-selective-clear.test.ts
++++ b/src/__tests__/unit/network-v2/nat-selective-clear.test.ts
+@@ -207,7 +207,7 @@ async function buildHuaweiLab(): Promise<HuaweiLab> {
+     'quit',
+     'interface GE0/0/0',
+     `ip address ${GW_INSIDE} 255.255.255.0`,
+-    'nat inside', 'undo shutdown', 'quit',
++    'undo shutdown', 'quit',
+     'interface GE0/0/1',
+     `ip address ${GW_OUTSIDE} 255.255.255.252`,
+     'undo shutdown',
+diff --git a/src/__tests__/unit/network-v2/probe-ipsec-gaps-found-while-writing-the-book.test.ts b/src/__tests__/unit/network-v2/probe-ipsec-gaps-found-while-writing-the-book.test.ts
+new file mode 100644
+index 000000000..39d2569f2
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-ipsec-gaps-found-while-writing-the-book.test.ts
+@@ -0,0 +1,180 @@
++/*
++ * Gaps met while the IPsec book was being written, each measured on its labs:
++ *  - `no ip access-list` also removed the `ip access-group` of the interface; IOS keeps the reference, and an absent list filters nothing;
++ *  - a datagram that the router itself sends over UDP (syslog, NTP, RADIUS) crossed the crypto map in clear text;
++ *  - `iptables -j TCPMSS` was refused;
++ *  - a refused phase 2 left `display ike error-info` empty;
++ *  - `rightid` was not compared with the identity presented by the responder, and `@name` kept its `@`;
++ *  - a trustpoint without `revocation-check` displayed `crl`, the default of the command reference, and checked nothing.
++ *
++ * Texts: strongSwan 5.9.5 sa/ikev2/tasks/ike_auth.c and sa/ikev1/tasks/main_mode.c; iptables captured on a real iptables 1.8.10 (nf_tables), whose
++ * TCPMSS extension is the one of the 1.8.7 that the simulator announces; the clamping rules are those of net/netfilter/xt_TCPMSS.c (v5.15).
++ *
++ * Discriminated on mandeng before this change: DISCRIMINATION
++ */
++import { beforeEach, describe, expect, it } from 'vitest';
++import { resolve } from 'path';
++import type { Equipment } from '@/network';
++import type { LinuxServer } from '@/network/devices/LinuxServer';
++import type { TcpSegment } from '@/network/tcp/types';
++import type { IPv4Packet } from '@/network/core/types';
++import { runTutorial } from '@/labs/tutorial/engine';
++import { fortios, ios, linux, vrp } from '@/labs/tutorial/deviceSteps';
++import { BOOK_OPENS_AT } from '@/labs/ipsecZeroToHero/plan';
++import { mapRevocationCheck } from '@/network/devices/shells/cisco/CiscoSecurityCommands';
++import { openBookAt, openedLikeTheImportButton } from '../../support/tutorialBook';
++import { linuxGatewayLab, simulatedClock, strongswan, type LinuxGatewayLab } from '../../support/linuxGatewayLab';
++
++const LAB = resolve(process.cwd(), 'tutoriels/ipsec-de-zero-a-heros/labs/04-fin-partie-4.json');
++
++describe('on the gateways of the book', () => {
++  let devices: Map<string, Equipment>;
++  type Line = readonly [typeof ios, string, string];
++  const play = async (...lines: readonly Line[]): Promise<string[]> => {
++    const steps = lines.map(([kind, device, input], index) => kind(`s${index}`, device, input, [], { advanceMs: 1_000 }));
++    return (await runTutorial(devices, steps)).records.map((record) => record.output);
++  };
++
++  beforeEach(async () => {
++    openBookAt(BOOK_OPENS_AT);
++    devices = (await openedLikeTheImportButton(LAB)).devices;
++  });
++
++  it('an access list that is removed leaves its access-group behind, and filters nothing', async () => {
++    const [config, ping] = await play(
++      [ios, 'R-KERMARIC', 'enable\nconfigure terminal\nno ip access-list extended PORTE-INTERNET\nend\nshow running-config interface GigabitEthernet0/0'],
++      [linux, 'NOMADE-LNX', 'ping -c 2 203.0.113.10'],
++    );
++    expect(config).toContain(' ip access-group PORTE-INTERNET in');
++    expect(ping).toContain(' 0% packet loss');
++  });
++
++  it('the syslog of the router goes through its crypto map', async () => {
++    const counters: Line = [ios, 'R-KERMARIC', 'enable\nshow crypto ipsec sa peer 203.0.113.2 | include encaps'];
++    const encapsulated = (text: string): number => Number(/#pkts encaps: (\d+)/.exec(text)?.[1]);
++    const [, before, , after] = await play(
++      [linux, 'SRV-ERP', 'ping -c 3 10.20.0.1'], counters,
++      [ios, 'R-KERMARIC', 'enable\nconfigure terminal\nlogging host 10.10.0.20\nlogging source-interface GigabitEthernet0/1\nend'], counters,
++    );
++    expect(encapsulated(before)).toBeGreaterThan(0);
++    expect(encapsulated(after)).toBeGreaterThan(encapsulated(before));
++  });
++
++  it('VRP dates and names a phase 2 that was refused', async () => {
++    const [, , errors] = await play(
++      [fortios, 'FGT-TREVAL', 'config vpn ipsec phase2-interface\nedit VPN-ANCELIN-P2\nset proposal aes256-sha512\nnext\nend'],
++      [linux, 'PC-ANCELIN', 'ping -c 1 10.10.0.20'],
++      [vrp, 'R-ANCELIN', 'display ike error-info'],
++    );
++    expect(errors).toContain('current info Num :1');
++    expect(errors).toMatch(/203\.0\.113\.2 +500 +phase2 proposal or pfs mismatch +v2 +2026-12-28 /);
++  });
++});
++
++describe('the default of revocation-check', () => {
++  it('is the revocation list, and only `none` waives it', () => {
++    expect(mapRevocationCheck(undefined)).toBe('crl-strict');
++    expect(mapRevocationCheck('none')).toBe('none');
++  });
++});
++
++describe('between two Linux gateways', () => {
++  let lab: LinuxGatewayLab;
++  const on = (device: LinuxServer, command: string): Promise<string> => device.executeCommand(command);
++  const site = (settings: readonly string[]): string[] => [
++    'conn site', ...['authby=secret', 'ike=aes256-sha256-modp2048!', 'esp=aes256-sha256!', 'auto=add', ...settings].map((line) => `  ${line}`),
++  ];
++  const west = (version: string, ...more: string[]): string[] => site([
++    `keyexchange=${version}`, 'left=198.51.100.1', 'leftsubnet=10.1.0.0/24', 'right=198.51.100.2', 'rightsubnet=10.2.0.0/24', ...more]);
++  const east = (version: string, ...more: string[]): string[] => site([
++    `keyexchange=${version}`, 'left=198.51.100.2', 'leftsubnet=10.2.0.0/24', 'right=198.51.100.1', 'rightsubnet=10.1.0.0/24', ...more]);
++
++  beforeEach(async () => {
++    simulatedClock();
++    lab = await linuxGatewayLab();
++  });
++
++  it('witness: `@name` is the name itself, and both ends agree on it', async () => {
++    await strongswan(lab.eastGateway, east('ikev2', 'leftid=@east.example'), [': PSK "Moulin-7719"']);
++    await strongswan(lab.westGateway, west('ikev2', 'rightid=@east.example'), [': PSK "Moulin-7719"']);
++    const up = await on(lab.westGateway, 'sudo ipsec up site');
++    expect(up).toContain('established between 198.51.100.1[198.51.100.1]...198.51.100.2[east.example]');
++  });
++
++  it('a responder that presents another identity is refused by the initiator, IKEv2', async () => {
++    await strongswan(lab.eastGateway, east('ikev2', 'leftid=@east.example'), [': PSK "Moulin-7719"']);
++    await strongswan(lab.westGateway, west('ikev2', 'rightid=@autre.example'), [': PSK "Moulin-7719"']);
++    const up = await on(lab.westGateway, 'sudo ipsec up site');
++    expect(up).toContain("authentication of 'east.example' with pre-shared key successful");
++    expect(up).toContain("constraint check failed: identity 'autre.example' required ");
++    expect(up).toContain("establishing connection 'site' failed");
++  });
++
++  it('and in main mode, IKEv1', async () => {
++    await strongswan(lab.eastGateway, east('ikev1', 'leftid=@east.example'), [': PSK "Moulin-7719"']);
++    await strongswan(lab.westGateway, west('ikev1', 'rightid=@autre.example'), [': PSK "Moulin-7719"']);
++    expect(await on(lab.westGateway, 'sudo ipsec up site')).toContain("IDir 'east.example' does not match to 'autre.example'");
++  });
++
++  const SYN = '-p tcp --tcp-flags SYN,RST SYN';
++
++  const offeredMss = async (): Promise<number | undefined> => {
++    const seen: number[] = [];
++    lab.east.getPort('eth0')!.attachTap(({ frame }) => {
++      const packet = frame.payload as IPv4Packet;
++      const segment = packet?.payload as TcpSegment | undefined;
++      const mss = segment?.type === 'tcp' && segment.flags.syn && !segment.flags.ack ? segment.options.find((option) => option.kind === 'mss') : undefined;
++      if (mss?.kind === 'mss') seen.push(mss.value);
++    });
++    await on(lab.west, 'nc -zv -w 2 10.2.0.10 22');
++    return seen[0];
++  };
++
++  it('witness: without a rule the SYN keeps the 1460 of an Ethernet link', async () => {
++    expect(await offeredMss()).toBe(1460);
++  });
++
++  it('--set-mss lowers the MSS of a forwarded SYN, and never raises it', async () => {
++    await on(lab.westGateway, `sudo iptables -t mangle -A FORWARD ${SYN} -j TCPMSS --set-mss 1300`);
++    expect(await offeredMss()).toBe(1300);
++    await on(lab.westGateway, `sudo iptables -t mangle -F FORWARD`);
++    await on(lab.westGateway, `sudo iptables -t mangle -A FORWARD ${SYN} -j TCPMSS --set-mss 9000`);
++    expect(await offeredMss()).toBe(1460);
++  });
++
++  it('--clamp-mss-to-pmtu follows the narrowest side, and the room left by the tunnel', async () => {
++    await on(lab.westGateway, `sudo iptables -t mangle -A FORWARD ${SYN} -j TCPMSS --clamp-mss-to-pmtu`);
++    expect(await offeredMss()).toBe(1460);
++    await on(lab.westGateway, 'sudo ip link set eth0 mtu 1400');
++    expect(await offeredMss()).toBe(1360);
++    await on(lab.westGateway, 'sudo ip link set eth0 mtu 1500');
++    await strongswan(lab.eastGateway, east('ikev2'), [': PSK "Moulin-7719"']);
++    await strongswan(lab.westGateway, west('ikev2'), [': PSK "Moulin-7719"']);
++    expect(await on(lab.westGateway, 'sudo ipsec up site')).toContain('established successfully');
++    const inTunnel = await offeredMss();
++    expect(inTunnel).toBeGreaterThan(1300);
++    expect(inTunnel).toBeLessThan(1420);
++  });
++
++  it('is listed, saved and refused as iptables does', async () => {
++    const gateway = lab.westGateway;
++    await on(gateway, `sudo iptables -t mangle -A FORWARD ${SYN} -j TCPMSS --clamp-mss-to-pmtu`);
++    await on(gateway, `sudo iptables -t mangle -A FORWARD ${SYN} -j TCPMSS --clamp-mss-to-pmtu --set-mss 0x500`);
++    expect(await on(gateway, 'sudo iptables -t mangle -S FORWARD')).toContain([
++      '-A FORWARD -p tcp -m tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu',
++      '-A FORWARD -p tcp -m tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1280',
++    ].join('\n'));
++    const listing = await on(gateway, 'sudo iptables -t mangle -L FORWARD -n');
++    expect(listing).toContain('TCPMSS clamp to PMTU');
++    expect(listing).toContain('TCPMSS set 1280');
++    expect(await on(gateway, `sudo iptables -t mangle -A FORWARD ${SYN} -j TCPMSS`)).toContain('TCPMSS target: At least one parameter is required');
++    expect(await on(gateway, `sudo iptables -t mangle -A FORWARD ${SYN} -j TCPMSS --set-mss 99999`))
++      .toContain('TCPMSS: bad value for option "--set-mss", or out of range (0-65515).');
++    expect(await on(gateway, `sudo iptables -t mangle -A FORWARD ${SYN} -j TCPMSS --set-mss 1300 --set-mss 1200`))
++      .toContain('TCPMSS: option "--set-mss" can only be used once.');
++    expect(await on(gateway, 'sudo iptables -t mangle -A FORWARD -p udp -j TCPMSS --set-mss 1300'))
++      .toContain('RULE_APPEND failed (Invalid argument): rule in chain FORWARD');
++    expect(await on(gateway, `sudo iptables -t mangle -A PREROUTING ${SYN} -j TCPMSS --clamp-mss-to-pmtu`))
++      .toContain('RULE_APPEND failed (Invalid argument): rule in chain PREROUTING');
++  });
++});
 diff --git a/src/__tests__/unit/network-v2/probe-vendor-key-pairs-survive-the-import.test.ts b/src/__tests__/unit/network-v2/probe-vendor-key-pairs-survive-the-import.test.ts
 new file mode 100644
-index 000000000..fb2624f2a
+index 000000000..b336ff727
 --- /dev/null
 +++ b/src/__tests__/unit/network-v2/probe-vendor-key-pairs-survive-the-import.test.ts
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,82 @@
 +/*
 + * The RSA key pairs of a router are not a configuration line: neither IOS nor VRP shows them in the running configuration. Lab: the checkpoint
 + * 04-fin-partie-4.json of the IPsec book, whose gateways are administered over SSH.
@@ -11,7 +262,8 @@ index 000000000..fb2624f2a
 + * Measured before the fix: an exported topology lost the pair, so that the reopened router refused SSH, `crypto key generate rsa` had to be typed
 + * again, and the `ip ssh version 2` of the saved configuration was dropped by the replay, which refuses it without a key.
 + *
-+ * Discriminated on 8858b5a54 (the store file removed): 3 of 4 cases fall. The one that passes either way is the witness, SSH before the export.
++ * Discriminated on mandeng before this change (the running configuration line already removed): 2 of 4 cases fall, SSH on IOS and on VRP. The two
++ * that pass either way are the witness, SSH before the export, and the public key of IOS, which the saved PKI state already carried.
 + */
 +import { describe, it, expect, beforeEach } from 'vitest';
 +import { resolve } from 'path';
@@ -38,7 +290,7 @@ index 000000000..fb2624f2a
 +
 +async function reopened(): Promise<void> {
 +  const { deviceInstances, connections } = useNetworkStore.getState();
-+  const saved = JSON.parse(JSON.stringify(exportTopology('lab', deviceInstances, connections))) as TopologyExport;
++  const saved = JSON.parse(JSON.stringify(exportTopology('lab', deviceInstances, connections, { moment: 'timePasses' }))) as TopologyExport;
 +  const result = await importTopology(saved);
 +  expect(result.warnings).toEqual([]);
 +  useNetworkStore.getState().replaceTopology(result.deviceInstances, result.connections);
@@ -85,11 +337,488 @@ index 000000000..fb2624f2a
 +    expect((await play(SSH[1]))[0]).toContain('TREVAL');
 +  }, 60_000);
 +});
+diff --git a/src/network/devices/EndHost.ts b/src/network/devices/EndHost.ts
+index b8ac702cf..da1d42c34 100644
+--- a/src/network/devices/EndHost.ts
++++ b/src/network/devices/EndHost.ts
+@@ -3196,7 +3196,8 @@ export abstract class EndHost extends Equipment {
+       return;
+     }
+ 
+-    const fwdPkt = this.natPostRouting(inPort, route.port, route.nextHopIP, ipPkt, decision.packet);
++    const admitted = this.mangledByFilter(decision.packet, route.port);
++    const fwdPkt = this.natPostRouting(inPort, route.port, route.nextHopIP, ipPkt, admitted);
+     if (fwdPkt === null || !this.confirmForwarded(ipPkt)) return;
+ 
+     const sealed = this.xfrmOutput(fwdPkt, outPortName);
+@@ -3795,7 +3796,8 @@ export abstract class EndHost extends Equipment {
+         refusal: verdict === 'reject' ? 'rejected' : 'dropped', unanswered: verdict === 'reject',
+       };
+     }
+-    return { outcome: 'routed', packet: translated, route: via };
++    const egress = this.getPort(via.iface);
++    return { outcome: 'routed', packet: egress ? this.mangledByFilter(translated, egress) : translated, route: via };
+   }
+ 
+   private dispatchOrigination(origin: Origination): boolean {
+@@ -3837,7 +3839,11 @@ export abstract class EndHost extends Equipment {
+     const verdict = this.firewallFilter6(egress.name, packet, 'out');
+     if (verdict === 'reject') this.rejectOutgoing(packet);
+     if (verdict !== 'accept') return { outcome: 'refused' };
+-    return { outcome: 'routed', packet, egress: egress.name, nextHopIp: egress.nextHopIp ?? packet.destinationIP.toString() };
++    const port = this.getPort(egress.name);
++    return {
++      outcome: 'routed', packet: port ? this.mangledByFilter(packet, port) : packet,
++      egress: egress.name, nextHopIp: egress.nextHopIp ?? packet.destinationIP.toString(),
++    };
+   }
+ 
+   private rejectOutgoing(packet: IPv4Packet | IPv6Packet): void {
+@@ -4113,7 +4119,11 @@ export abstract class EndHost extends Equipment {
+     this.routeExceptions.clear();
+   }
+ 
+-  private pathMtuTo(destination: IPAddress | IPv6Address, linkMtu: number): number {
++  protected mangledByFilter<P extends IPv4Packet | IPv6Packet>(packet: P, _egress: Port): P {
++    return packet;
++  }
++
++  protected pathMtuTo(destination: IPAddress | IPv6Address, linkMtu: number): number {
+     const mtu = this.liveRouteException(destination)?.mtu;
+     return mtu ? Math.min(linkMtu, mtu) : linkMtu;
+   }
+@@ -6929,7 +6939,7 @@ export abstract class EndHost extends Equipment {
+       return;
+     }
+     counters.ip6OutForwDatagrams++;
+-    this.sendIpv6FrameNdpAware(outPortName, forwarded, route.nextHopIP);
++    this.sendIpv6FrameNdpAware(outPortName, this.mangledByFilter(forwarded, route.port), route.nextHopIP);
+   }
+ 
+   private forwardErrorSource(inPort: string, offending: IPv6Packet): IPv6Address | undefined {
+diff --git a/src/network/devices/LinuxMachine.ts b/src/network/devices/LinuxMachine.ts
+index a3f4ca100..1806234fe 100644
+--- a/src/network/devices/LinuxMachine.ts
++++ b/src/network/devices/LinuxMachine.ts
+@@ -162,6 +162,7 @@ import { readResolvedConfig } from './linux/net/ResolvedConfig';
+ import { parseDnsServerWord } from './linux/net/DnsServerWord';
+ import { RESOLVED_CONF_DEFAULT_TEXT } from './linux/net/ResolvedDefaults';
+ import { Port } from '../hardware/Port';
++import { TCP_IPV6_HEADER_BYTES, TCP_IP_HEADER_BYTES, clampSynMss } from '../ipsec/TcpMssClamper';
+ import { Cable } from '../hardware/Cable';
+ import type { TaggedEthernetFrame } from './Switch';
+ import { RadiusClientAgent } from '../radius/RadiusClientAgent';
+@@ -6239,6 +6240,28 @@ export abstract class LinuxMachine extends EndHost
+     };
+   }
+ 
++  protected override mangledByFilter<P extends IPv4Packet | IPv6Packet>(packet: P, egress: Port): P {
++    const manager = packet.type === 'ipv6' ? this.executor.ip6tables : this.executor.iptables;
++    const demands = manager.demandedMss();
++    if (demands.length === 0) return packet;
++    const ceiling = Math.min(...demands.map((demand) => (demand === 'path-mtu' ? this.pathMssOf(packet, egress) : demand)));
++    const mangled = clampSynMss(packet, ceiling);
++    if (mangled !== packet) manager.carry(packet, mangled);
++    return mangled;
++  }
++
++  private pathMssOf(packet: IPv4Packet | IPv6Packet, egress: Port): number {
++    if (packet.type === 'ipv6') {
++      const from = this.resolveIPv6Route(packet.sourceIP);
++      const mtus = [this.pathMtuTo(packet.destinationIP, egress.getIPv6MTU()), ...(from === null ? [] : [this.pathMtuTo(packet.sourceIP, from.port.getIPv6MTU())])];
++      return Math.min(...mtus) - TCP_IPV6_HEADER_BYTES;
++    }
++    const back = this.resolveRoute(packet.sourceIP);
++    const ways = [this.pathMtuTo(packet.destinationIP, egress.getMTU()), this.xfrm.pathMtu(packet, egress.getName())];
++    if (back !== null) ways.push(this.pathMtuTo(packet.sourceIP, back.port.getMTU()));
++    return Math.min(...ways) - TCP_IP_HEADER_BYTES;
++  }
++
+   private runFilterTable(
+     manager: LinuxIptablesManager, pkt: PacketInfo, subject: object,
+   ): 'accept' | 'drop' | 'reject' {
+diff --git a/src/network/devices/Router.ts b/src/network/devices/Router.ts
+index acbc0b166..3cc072432 100644
+--- a/src/network/devices/Router.ts
++++ b/src/network/devices/Router.ts
+@@ -6044,11 +6044,11 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
+     const source = request.source ?? egress.getIPAddress();
+     if (!source) return false;
+ 
+-    this.sendIpv4FrameArpAware(
+-      route.iface,
+-      createIPv4Packet(source, request.destination, request.protocol, ttl,
+-        request.payload, request.payloadBytes, options),
+-      route.nextHop ?? request.destination);
++    const packet = createIPv4Packet(source, request.destination, request.protocol, ttl,
++      request.payload, request.payloadBytes, options);
++    for (const carried of this.throughCryptoMap(packet, route.iface)) {
++      this.sendIpv4FrameArpAware(route.iface, carried, route.nextHop ?? request.destination);
++    }
+     return true;
+   }
+ 
+diff --git a/src/network/devices/linux/LinuxIptablesManager.ts b/src/network/devices/linux/LinuxIptablesManager.ts
+index 9b961aad3..427271c9d 100644
+--- a/src/network/devices/linux/LinuxIptablesManager.ts
++++ b/src/network/devices/linux/LinuxIptablesManager.ts
+@@ -21,6 +21,9 @@ import { formatCtime } from './time/ctime';
+ import { parseStateList } from './netfilter/ConntrackStates';
+ import { rtListing, rtProblem } from './netfilter/Ip6tRt';
+ import { applyConnmarkTarget, applyMarkTarget, isMarkMatch, isMarkTarget, markMatchText, markTargetListing, markTargetSave } from './netfilter/XtMark';
++import {
++  TCPMSS_PMTU_CHAINS, TCPMSS_TARGET_OPTIONS, settledTcpmssOptions, tcpmssDemand, tcpmssListing, tcpmssTargetProblem, type TcpMssDemand,
++} from './netfilter/XtTcpmss';
+ import { LOG_FLAG_OPTIONS, LOG_TARGET_OPTIONS, logTargetProblem, xtLogInfo, xtLogListing, xtLogSave, type XtLogInfo } from './netfilter/XtLog';
+ import type { IpsetManager } from './ipset/IpsetManager';
+ import { policyMatchProblem, policyMatches, policyMatchText, type PolicyPath } from './netfilter/XtPolicy';
+@@ -340,6 +343,7 @@ const TARGET_OPTIONS: Readonly<Record<string, readonly string[]>> = {
+   DNAT: ['--to-destination', '--random', '--persistent'],
+   SNAT: ['--to-source', '--random', '--random-fully', '--persistent'],
+   REDIRECT: ['--to-ports', '--random'],
++  TCPMSS: TCPMSS_TARGET_OPTIONS,
+   SET: ['--add-set', '--del-set', '--exist', '--timeout'],
+   MARK: ['--set-mark', '--set-xmark', '--and-mark', '--or-mark', '--xor-mark'],
+   CONNMARK: ['--set-mark', '--set-xmark', '--and-mark', '--or-mark', '--xor-mark', '--save-mark', '--restore-mark', '--nfmask', '--ctmask', '--mask'],
+@@ -497,7 +501,7 @@ export type NatHookOutcome =
+   | { readonly kind: 'accept'; readonly translation: NatTranslation | null; readonly error: ErrorTranslation | null };
+ 
+ const TARGET_FLAG_OPTIONS: ReadonlySet<string> = new Set([
+-  '--exist', '--random', '--random-fully', '--persistent', '--save-mark', '--restore-mark', ...LOG_FLAG_OPTIONS,
++  '--exist', '--random', '--random-fully', '--persistent', '--save-mark', '--restore-mark', '--clamp-mss-to-pmtu', ...LOG_FLAG_OPTIONS,
+ ]);
+ 
+ const LOOPBACK_ADDRESS = '127.0.0.1';
+@@ -527,7 +531,7 @@ function protocolNumberOf(text: string): number | null {
+   return DECLARED_PROTOCOLS.get(text) ?? null;
+ }
+ const VALID_BUILTIN_POLICIES = new Set<string>(['ACCEPT', 'DROP']);
+-const VALID_TARGETS = new Set<string>(['ACCEPT', 'DROP', 'REJECT', 'LOG', 'MASQUERADE', 'DNAT', 'SNAT', 'REDIRECT', 'RETURN', 'MARK', 'CONNMARK', 'NOTRACK', 'SET']);
++const VALID_TARGETS = new Set<string>(['ACCEPT', 'DROP', 'REJECT', 'LOG', 'MASQUERADE', 'DNAT', 'SNAT', 'REDIRECT', 'RETURN', 'MARK', 'CONNMARK', 'NOTRACK', 'SET', 'TCPMSS']);
+ 
+ // Real netfilter's xt_nat hook mask (verified against a real `iptables`
+ // binary, not assumed): DNAT/REDIRECT only take effect before a routing
+@@ -677,6 +681,7 @@ export class LinuxIptablesManager {
+   filterPacket(pkt: PacketInfo, subject?: object): FirewallVerdict {
+     this.lastRejectWith = null;
+     this.lastMark = null;
++    this.mssDemands = [];
+     this.packetMark = pkt.mark ?? 0;
+     const entry = subject === undefined ? this.connections.enter(pkt) : this.track(pkt, subject);
+     const filterTable = this.tables.get('filter')!;
+@@ -696,6 +701,11 @@ export class LinuxIptablesManager {
+   }
+ 
+   private evaluatedEntry: TrackedEntry | null = null;
++  private mssDemands: TcpMssDemand[] = [];
++
++  demandedMss(): readonly TcpMssDemand[] {
++    return this.mssDemands;
++  }
+ 
+   private traverse(hooks: readonly (readonly ['raw' | 'mangle', string])[], pkt: PacketInfo, entry: TrackedEntry): 'drop' | null {
+     for (const [tableName, chainName] of hooks) {
+@@ -883,6 +893,9 @@ export class LinuxIptablesManager {
+           case 'SET':
+             this.applySetTarget(rule.targetOptions, pkt);
+             continue;
++          case 'TCPMSS':
++            this.mssDemands.push(tcpmssDemand(rule.targetOptions));
++            continue;
+           case 'NOTRACK': continue; // NOTRACK doesn't terminate
+           default: continue;
+         }
+@@ -1583,6 +1596,7 @@ export class LinuxIptablesManager {
+     }
+     const t = r.target === 'LOG' ? xtLogListing(xtLogInfo(r.targetOptions), numeric)
+       : isMarkTarget(r.target) ? markTargetListing(r.target, r.targetOptions)
++      : r.target === 'TCPMSS' ? tcpmssListing(r.targetOptions)
+       : r.natRange === null ? this.fmtTargetExtras(r.targetOptions) : natListing(r.target as NatTargetName, r.natRange);
+     if (t) parts.push(t);
+     return parts.length > 0 ? ' ' + parts.join(' ') : '';
+@@ -1916,7 +1930,7 @@ export class LinuxIptablesManager {
+   private structureError(
+     rule: IptablesRule, chainName: string, op: 'RULE_APPEND' | 'RULE_INSERT' | 'RULE_REPLACE',
+   ): string | null {
+-    return this.tcpResetError(rule, chainName, op) ?? this.protocolMatchError(rule, chainName, op);
++    return this.tcpResetError(rule, chainName, op) ?? this.tcpmssError(rule, chainName, op) ?? this.protocolMatchError(rule, chainName, op);
+   }
+ 
+   private protocolMatchError(
+@@ -1928,6 +1942,16 @@ export class LinuxIptablesManager {
+     return protocol === wanted ? null : `${this.banner}:  ${op} failed (Invalid argument): rule in chain ${chainName}`;
+   }
+ 
++  private tcpmssError(
++    rule: IptablesRule, chainName: string, op: 'RULE_APPEND' | 'RULE_INSERT' | 'RULE_REPLACE',
++  ): string | null {
++    if (rule.target !== 'TCPMSS') return null;
++    const onlyTcp = !rule.negProtocol && protocolNumberOf(rule.protocol) === IP_PROTO_TCP;
++    const pathKnown = tcpmssDemand(rule.targetOptions) !== 'path-mtu' || TCPMSS_PMTU_CHAINS.includes(chainName)
++      || !TABLE_BUILTIN_CHAINS.mangle.includes(chainName);
++    return onlyTcp && pathKnown ? null : `${this.banner}:  ${op} failed (Invalid argument): rule in chain ${chainName}`;
++  }
++
+   private tcpResetError(
+     rule: IptablesRule, chainName: string, op: 'RULE_APPEND' | 'RULE_INSERT' | 'RULE_REPLACE',
+   ): string | null {
+@@ -2597,6 +2621,11 @@ export class LinuxIptablesManager {
+           if (rejectError !== null) return rejectError;
+           const logError = rule.target === 'LOG' ? logTargetProblem(rule.targetOptions) : null;
+           if (logError !== null) return this.parameterProblem(logError);
++          if (rule.target === 'TCPMSS') {
++            const mssError = tcpmssTargetProblem(rule.targetOptions, optionCounts);
++            if (mssError !== null) return this.parameterProblem(mssError);
++            rule.targetOptions = settledTcpmssOptions(rule.targetOptions);
++          }
+           continue;
+         }
+ 
+diff --git a/src/network/devices/linux/ipsec/Charon.ts b/src/network/devices/linux/ipsec/Charon.ts
+index bfe991248..9639d7628 100644
+--- a/src/network/devices/linux/ipsec/Charon.ts
++++ b/src/network/devices/linux/ipsec/Charon.ts
+@@ -220,6 +220,14 @@ function parseDuration(text: string | undefined, fallback: number): number {
+   return Number.parseInt(match[1], 10) * scale;
+ }
+ 
++function unacceptableIdentity(conn: IpsecConn, required: string | null): CharonLine[] {
++  return [
++    dbg1('CFG', `constraint check failed: identity '${required === null ? '%any' : strongswanDn(required)}' required `),
++    dbg1('CFG', `selected peer config '${conn.name}' unacceptable: constraint checking failed`),
++    dbg1('CFG', 'no alternative config found'),
++  ];
++}
++
+ function addressRefusal(reason: string): CharonLine[] {
+   return /^IPv4 (address )?pool/.test(reason) ? [dbg1('IKE', 'received INTERNAL_ADDRESS_FAILURE notify, no CHILD_SA built')] : [];
+ }
+@@ -1484,7 +1492,7 @@ export class Charon {
+     const name = conn.settings.get('leftcert');
+     const certificate = name === undefined || round.authClass !== 'public key' ? null : loadEndEntityCertificate(this.host.vfs, name);
+     if (certificate === null) return round.identity ?? localHost?.toString() ?? '%any';
+-    const declared = conn.settings.get('leftid') ?? null;
++    const declared = conn.settings.has('leftid') ? round.identity : null;
+     return (declared === null ? null : confirmedIdentity(certificate, declared)) ?? strongswanDn(certificate.subject);
+   }
+ 
+@@ -1566,7 +1574,7 @@ export class Charon {
+     entry.requireXauth = rightRounds.some(round => round.authClass === 'XAuth');
+     entry.eapClient = undefined;
+     const credential = leftRound.authClass === 'public key' ? this.localCredential(conn) : null;
+-    entry.localIdentity = leftRound.authClass === 'public key' ? undefined : conn.settings.get('leftid') ?? leftRound.identity ?? undefined;
++    entry.localIdentity = leftRound.authClass === 'public key' ? undefined : leftRound.identity ?? undefined;
+     entry.ikeAuthentication = leftRound.authClass === 'public key' ? 'signature' : 'pre-share';
+     entry.ikeCertAuth = credential === null ? undefined
+       : this.certificateAuthentication(conn, credential, exchange?.authLines ?? [], exchange?.learnServer ?? (() => {}));
+@@ -1667,9 +1675,7 @@ export class Charon {
+     lines.push(dbg1('CFG', '  reached self-signed root ca with a path length of 0'),
+       dbg1('IKE', `authentication of '${confirmedIdentity(cert, required) ?? subject}' with ${names.authMethod} successful`));
+     if (confirmedIdentity(cert, required) === null) {
+-      lines.push(dbg1('CFG', `constraint check failed: identity '${required === null ? '%any' : strongswanDn(required)}' required `),
+-        dbg1('CFG', `selected peer config '${conn.name}' unacceptable: constraint checking failed`),
+-        dbg1('CFG', 'no alternative config found'));
++      lines.push(...unacceptableIdentity(conn, required));
+       return 'Peer ID mismatch';
+     }
+     return null;
+@@ -1731,6 +1737,13 @@ export class Charon {
+         : [dbg1('IKE', `XAuth authentication of '${xauthIdentity}' (myself) failed`)];
+     }
+     if (reason === 'AUTHENTICATION_FAILED' || /^(Certificate|CRL)/.test(reason)) return [notified('AUTHENTICATION_FAILED')];
++    const presented = /^Peer ID mismatch: received (.*)$/.exec(reason)?.[1];
++    if (presented !== undefined) {
++      const required = authRoundsOf(conn, 'right')[0].identity ?? peer.toString();
++      return version === 1 ? [dbg1('IKE', `IDir '${presented}' does not match to '${required}'`)] : [
++        dbg1('IKE', `authentication of '${presented}' with ${PSK_METHOD} successful`), ...unacceptableIdentity(conn, required),
++      ];
++    }
+     if (reason === 'Peer ID mismatch') return [notified(version === 1 ? 'INVALID_ID_INFORMATION' : 'AUTHENTICATION_FAILED')];
+     return [];
+   }
+diff --git a/src/network/devices/linux/ipsec/CharonKernel.ts b/src/network/devices/linux/ipsec/CharonKernel.ts
+index 20f402ef2..efcfb00b7 100644
+--- a/src/network/devices/linux/ipsec/CharonKernel.ts
++++ b/src/network/devices/linux/ipsec/CharonKernel.ts
+@@ -89,6 +89,10 @@ export class IkeSaCarrier implements XfrmCarrier {
+     return this.engine.processInboundESP(outer);
+   }
+ 
++  innerMtu(): number {
++    return this.sa.ipMTU;
++  }
++
+   counters() {
+     return countersOfSa(this.sa, this.direction);
+   }
+diff --git a/src/network/devices/linux/ipsec/IpsecConf.ts b/src/network/devices/linux/ipsec/IpsecConf.ts
+index 399618654..54910717c 100644
+--- a/src/network/devices/linux/ipsec/IpsecConf.ts
++++ b/src/network/devices/linux/ipsec/IpsecConf.ts
+@@ -1,3 +1,5 @@
++import { identityFromString } from './StrongswanCredentials';
++
+ export interface IpsecConn {
+   readonly name: string;
+   readonly settings: ReadonlyMap<string, string>;
+@@ -74,7 +76,7 @@ export function parseIpsecSecrets(text: string): IpsecSecret[] {
+     if (line.length === 0) continue;
+     const colon = line.indexOf(':');
+     if (colon === -1) continue;
+-    const selectors = line.slice(0, colon).trim().split(/\s+/).filter(w => w.length > 0);
++    const selectors = line.slice(0, colon).trim().split(/\s+/).filter(w => w.length > 0).map(identityFromString);
+     const rest = line.slice(colon + 1).trim().split(/\s+/);
+     const kind = (rest[0] ?? '').toUpperCase();
+     const secret = rest.slice(1).join(' ').replace(/^"|"$/g, '');
+@@ -158,7 +160,11 @@ export function authRoundsOf(conn: IpsecConn, side: 'left' | 'right'): AuthRound
+   const first = conn.settings.get(`${side}auth`) ?? legacyFirst ?? 'pubkey';
+   const second = conn.settings.get(`${side}auth2`) ?? legacySecond;
+   const address = hostOf(conn, side);
+-  const declaredId = conn.settings.get(`${side}id`) ?? null;
++  const idOf = (setting: string): string | null => {
++    const typed = conn.settings.get(setting);
++    return typed === undefined ? null : identityFromString(typed);
++  };
++  const declaredId = idOf(`${side}id`);
+   const firstIdentity = declaredId ?? (address.startsWith('%') ? null : address);
+   const local = side === 'left';
+   const round = (method: string, identity: string | null): AuthRound => {
+@@ -172,7 +178,7 @@ export function authRoundsOf(conn: IpsecConn, side: 'left' | 'right'): AuthRound
+   };
+   const rounds = [round(first, firstIdentity)];
+   if (second !== undefined) {
+-    rounds.push(round(second, conn.settings.get(`${side}id2`) ?? (local ? declaredId : null)));
++    rounds.push(round(second, idOf(`${side}id2`) ?? (local ? declaredId : null)));
+   }
+   return rounds;
+ }
+diff --git a/src/network/devices/linux/ipsec/StrongswanCredentials.ts b/src/network/devices/linux/ipsec/StrongswanCredentials.ts
+index 43237163d..a96e535a6 100644
+--- a/src/network/devices/linux/ipsec/StrongswanCredentials.ts
++++ b/src/network/devices/linux/ipsec/StrongswanCredentials.ts
+@@ -20,6 +20,11 @@ function rdnsOf(dn: string): NameAttribute[] | null {
+   }
+ }
+ 
++export function identityFromString(typed: string): string {
++  if (typed.startsWith('@#')) return typed;
++  return typed.startsWith('@@') ? typed.slice(2) : typed.replace(/^@/, '');
++}
++
+ export function strongswanDn(subject: string): string {
+   const rdns = rdnsOf(subject);
+   return rdns === null ? subject : rdns.map(rdn => `${rdn.type}=${rdn.value}`).join(', ');
+diff --git a/src/network/devices/linux/netfilter/XtTcpmss.ts b/src/network/devices/linux/netfilter/XtTcpmss.ts
+new file mode 100644
+index 000000000..1ab60de28
+--- /dev/null
++++ b/src/network/devices/linux/netfilter/XtTcpmss.ts
+@@ -0,0 +1,34 @@
++export const TCPMSS_TARGET_OPTIONS = ['--set-mss', '--clamp-mss-to-pmtu'] as const;
++export const TCPMSS_PMTU_CHAINS: readonly string[] = ['FORWARD', 'OUTPUT', 'POSTROUTING'];
++
++const LARGEST_MSS = 65515;
++const OUT_OF_RANGE = `TCPMSS: bad value for option "--set-mss", or out of range (0-${LARGEST_MSS}).\n`;
++
++export type TcpMssDemand = number | 'path-mtu';
++
++type Options = Readonly<Record<string, string>>;
++
++const requestedMss = (typed: string): number => (/^(0x[0-9a-f]+|\d+)$/i.test(typed) ? Number(typed) : Infinity);
++
++export function tcpmssTargetProblem(options: Options, occurrences: ReadonlyMap<string, number>): string | null {
++  const repeated = TCPMSS_TARGET_OPTIONS.find((option) => (occurrences.get(option) ?? 0) > 1);
++  if (repeated !== undefined) return `TCPMSS: option "${repeated}" can only be used once.\n`;
++  const wanted = options['--set-mss'];
++  if (wanted === undefined) return '--clamp-mss-to-pmtu' in options ? null : 'TCPMSS target: At least one parameter is required';
++  if (wanted === '') return 'option "--set-mss" requires an argument';
++  return requestedMss(wanted) <= LARGEST_MSS ? null : OUT_OF_RANGE;
++}
++
++export function settledTcpmssOptions(options: Options): Record<string, string> {
++  const last = Object.keys(options).pop();
++  return last === '--set-mss' ? { '--set-mss': String(requestedMss(options['--set-mss'])) } : { '--clamp-mss-to-pmtu': '' };
++}
++
++export function tcpmssDemand(options: Options): TcpMssDemand {
++  return '--clamp-mss-to-pmtu' in options ? 'path-mtu' : Number(options['--set-mss']);
++}
++
++export function tcpmssListing(options: Options): string {
++  const demand = tcpmssDemand(options);
++  return demand === 'path-mtu' ? 'TCPMSS clamp to PMTU' : `TCPMSS set ${demand}`;
++}
+diff --git a/src/network/devices/linux/xfrm/StaticSaCarrier.ts b/src/network/devices/linux/xfrm/StaticSaCarrier.ts
+index ab7688228..7e677f5c6 100644
+--- a/src/network/devices/linux/xfrm/StaticSaCarrier.ts
++++ b/src/network/devices/linux/xfrm/StaticSaCarrier.ts
+@@ -62,6 +62,10 @@ export class StaticSaCarrier implements XfrmCarrier {
+     return { pathMtu: sealed.pathMtu, packets: sealed.packets.map(outer => this.dressed(outer)) };
+   }
+ 
++  innerMtu(): number {
++    return this.sa.ipMTU;
++  }
++
+   open(outer: IPv4Packet): IPv4Packet | null {
+     const esp = outer.payload as ESPPacket;
+     const verified = this.verified(esp);
+diff --git a/src/network/devices/linux/xfrm/XfrmDatabase.ts b/src/network/devices/linux/xfrm/XfrmDatabase.ts
+index eb022c65c..faf6367ef 100644
+--- a/src/network/devices/linux/xfrm/XfrmDatabase.ts
++++ b/src/network/devices/linux/xfrm/XfrmDatabase.ts
+@@ -255,6 +255,11 @@ export class XfrmDatabase {
+     return this.lookup('out', packet, device);
+   }
+ 
++  pathMtu(packet: IPv4Packet, device: string): number {
++    const templates = this.outputPolicy(packet, device)?.templates ?? [];
++    return Math.min(...templates.map((template) => this.stateFor(template, packet, device)?.carrier.innerMtu() ?? Infinity));
++  }
++
+   output(packet: IPv4Packet, device: string): XfrmSealed | null {
+     const policy = this.outputPolicy(packet, device);
+     if (policy === null || (policy.action === 'allow' && policy.templates.length === 0)) return null;
+diff --git a/src/network/devices/linux/xfrm/XfrmTypes.ts b/src/network/devices/linux/xfrm/XfrmTypes.ts
+index 239a28240..4da3a272c 100644
+--- a/src/network/devices/linux/xfrm/XfrmTypes.ts
++++ b/src/network/devices/linux/xfrm/XfrmTypes.ts
+@@ -77,6 +77,7 @@ export interface XfrmSealed {
+ export interface XfrmCarrier {
+   seal(packet: IPv4Packet): XfrmSealed;
+   open(outer: IPv4Packet): IPv4Packet | null;
++  innerMtu(): number;
+   counters(): XfrmCounters;
+   release?(): void;
+ }
+diff --git a/src/network/devices/router/ACLEngine.ts b/src/network/devices/router/ACLEngine.ts
+index cd85f29a4..49d5f64d4 100644
+--- a/src/network/devices/router/ACLEngine.ts
++++ b/src/network/devices/router/ACLEngine.ts
+@@ -673,18 +673,10 @@ export class ACLEngine {
+ 
+   removeAccessList(id: number): void {
+     this.accessLists = this.accessLists.filter(a => a.id !== id);
+-    for (const [, binding] of this.interfaceACLBindings) {
+-      if (binding.inbound === id) binding.inbound = null;
+-      if (binding.outbound === id) binding.outbound = null;
+-    }
+   }
+ 
+   removeNamedAccessList(name: string): void {
+     this.accessLists = this.accessLists.filter(a => a.name !== name);
+-    for (const [, binding] of this.interfaceACLBindings) {
+-      if (binding.inbound === name) binding.inbound = null;
+-      if (binding.outbound === name) binding.outbound = null;
+-    }
+   }
+ 
+   setInterfaceACL(ifName: string, direction: 'in' | 'out', aclRef: number | string): void {
 diff --git a/src/network/devices/router/security/CiscoSecurityConfig.ts b/src/network/devices/router/security/CiscoSecurityConfig.ts
-index 348d47223..636129e8c 100644
+index 57493e42f..1c0017e3d 100644
 --- a/src/network/devices/router/security/CiscoSecurityConfig.ts
 +++ b/src/network/devices/router/security/CiscoSecurityConfig.ts
-@@ -801,10 +801,6 @@ export class CiscoSecurityConfig {
+@@ -802,10 +802,6 @@ export class CiscoSecurityConfig {
          }
        }
      }
@@ -116,74 +845,380 @@ index 2ad206e1d..63d863c94 100644
    destroy(name: string): boolean { return this.pairs.delete(name); }
    get(name: string): Keypair | undefined { return this.pairs.get(name); }
    list(): readonly Keypair[] { return [...this.pairs.values()]; }
+diff --git a/src/network/devices/shells/cisco/CiscoSecurityCommands.ts b/src/network/devices/shells/cisco/CiscoSecurityCommands.ts
+index d05b96c0f..b523dd41c 100644
+--- a/src/network/devices/shells/cisco/CiscoSecurityCommands.ts
++++ b/src/network/devices/shells/cisco/CiscoSecurityCommands.ts
+@@ -11,6 +11,7 @@ import {
+   tacacsServerPort,
+   type AaaServiceKind,
+   type AaaPhase,
++  type PkiTrustpoint,
+ } from '../../router/security/CiscoSecurityConfig';
+ import type { CiscoShellContext, CiscoShellMode } from './CiscoConfigCommands';
+ import type { CommandSpec } from '@/cli/CommandTable';
+@@ -274,8 +275,7 @@ export function buildSecurityConfigCommands(trie: CommandTrie, ctx: CiscoSecurit
+ 
+ export function mapRevocationCheck(mode: string | undefined): RevocationCheckMode {
+   if (mode === 'ocsp') return 'ocsp';
+-  if (mode === 'crl' || mode === 'crl-or-ocsp' || mode === 'crl-then-ocsp') return 'crl-strict';
+-  return 'none';
++  return mode === 'none' ? 'none' : 'crl-strict';
+ }
+ 
+ export function parseAaaMethod(sec: CiscoSecurityConfig, phase: AaaPhase, args: string[]): string {
+diff --git a/src/network/devices/shells/huawei/HuaweiIPSecCommands.ts b/src/network/devices/shells/huawei/HuaweiIPSecCommands.ts
+index 9a1108ca6..cf5dce994 100644
+--- a/src/network/devices/shells/huawei/HuaweiIPSecCommands.ts
++++ b/src/network/devices/shells/huawei/HuaweiIPSecCommands.ts
+@@ -1197,7 +1197,7 @@ export function registerHuaweiIPSecDisplayCommands(
+     return renderVrpIpsecStatistics((engine()?.ipsecSecurityAssociations() ?? [])
+       .filter(({ sa }) => protocol === undefined || (protocol === 'esp' ? sa.hasESP : sa.hasAH)));
+   }, ['esp', 'ah']);
+-  trie.register('display ike error-info', 'Display IKE error info', () => renderVrpIkeErrors(ikeSas(), clock));
++  trie.register('display ike error-info', 'Display IKE error info', () => renderVrpIkeErrors(ikeSas(), engine()?.phaseTwoFailures() ?? [], clock));
+ 
+   trie.register('display ikev2 proposal', 'Display IKEv2 proposals', () => {
+     const e = engOrNull(getRouter());
+diff --git a/src/network/devices/shells/huawei/HuaweiNATCommands.ts b/src/network/devices/shells/huawei/HuaweiNATCommands.ts
+index ff3b0bd22..eed10051d 100644
+--- a/src/network/devices/shells/huawei/HuaweiNATCommands.ts
++++ b/src/network/devices/shells/huawei/HuaweiNATCommands.ts
+@@ -142,21 +142,6 @@ export function registerHuaweiNATInterfaceCommands(trie: CommandTrie, ctx: Huawe
+     return '';
+   });
+ 
+-  // nat inside (mark interface as inside)
+-  trie.register('nat inside', 'Mark interface as NAT inside', () => {
+-    const ifName = ctx.getSelectedInterface();
+-    if (!ifName) return 'Error: No interface selected.';
+-    ctx.r()._getNATEngine().setInsideInterface(ifName);
+-    return '';
+-  });
+-
+-  trie.register('undo nat inside', 'Remove NAT inside designation', () => {
+-    const ifName = ctx.getSelectedInterface();
+-    if (!ifName) return 'Error: No interface selected.';
+-    ctx.r()._getNATEngine().removeInsideInterface(ifName);
+-    return '';
+-  });
+-
+   trie.registerGreedy('nat dns-map', 'Configure NAT DNS mapping', (args) => {
+     if (args.length < 4) return '';
+     const ifName = ctx.getSelectedInterface();
+@@ -378,8 +363,6 @@ export function runningConfigNATHuawei(router: Router, ifName: string): string[]
+   const engine = router._getNATEngine();
+   const lines: string[] = [];
+ 
+-  // Show nat inside/outside designation
+-  if (engine.isInsideInterface(ifName)) lines.push(' nat inside');
+   if (engine.isOutsideInterface(ifName)) {
+     // Show nat static entries (global config, not per-interface, but Huawei shows under interface)
+     for (const e of engine.getStaticEntries()) {
+diff --git a/src/network/ipsec/IPSecEngine.ts b/src/network/ipsec/IPSecEngine.ts
+index 40867b2fe..38a94e0a5 100644
+--- a/src/network/ipsec/IPSecEngine.ts
++++ b/src/network/ipsec/IPSecEngine.ts
+@@ -89,7 +89,7 @@ import {
+ import { ikev2PacketLines } from './views/Ikev2DebugLines';
+ import { dhGroupBits } from './views/IkeAlgorithms';
+ import type {
+-  IkeAuthentication, IkeSaView, IkeVersion, IpsecDefaultsView, IpsecPolicyView, IpsecSaView, LivenessView,
++  IkeAuthentication, IkeSaView, IkeVersion, IpsecDefaultsView, NegotiationFailure, IpsecPolicyView, IpsecSaView, LivenessView,
+ } from './views/IpsecReadModel';
+ import { localEnd, remoteEnd, type SelectorEnd } from './views/SelectorText';
+ import {
+@@ -958,7 +958,7 @@ export class IPSecEngine implements IProtocolEngine {
+   private readonly pendingIke = new Map<string, InitiatorNegotiation>();
+   private readonly respondingIke = new Map<string, ResponderNegotiation>();
+   private readonly ikeContexts = new Map<string, IkeContext>();
+-  private readonly childFailures = new Map<string, string>();
++  private readonly childFailures = new Map<string, { readonly reason: string; readonly atMs: number }>();
+   private readonly translatedPorts = new Map<string, number>();
+   private readonly peerBySpi = new Map<string, string>();
+   private readonly openingPorts = new Map<string, number>();
+@@ -1503,6 +1503,14 @@ export class IPSecEngine implements IProtocolEngine {
+     return out.join('\n');
+   }
+ 
++  private ownIdentity(entry: CryptoMapEntry | null, version: IkeVersion, address: string): string {
++    if (entry?.localIdentity !== undefined) return entry.localIdentity;
++    if (version === 2) return address;
++    const profile = entry?.isakmpProfileName ? this.isakmpProfiles.get(entry.isakmpProfileName) : undefined;
++    return this.resolveSelfIdentity(profile?.selfIdentity)
++      ?? (this.isakmpIdentity === 'hostname' ? this.router._getHostnameInternal() : address);
++  }
++
+   private peerIdentityAccepted(
+     entry: CryptoMapEntry, identity: string, srcIp: string,
+   ): boolean {
+@@ -4148,13 +4156,7 @@ export class IPSecEngine implements IProtocolEngine {
+     const myPSK = version === 2
+       ? (this.findIKEv2PSK(peerIP) ?? '')
+       : this.findISAKMPPSK(entry, peerIP, ...this.hostnamesFor(peerIP));
+-    const profile = version === 1 && entry.isakmpProfileName
+-      ? this.isakmpProfiles.get(entry.isakmpProfileName) : undefined;
+-    const identity = entry.localIdentity
+-      ?? (version === 1
+-        ? (this.resolveSelfIdentity(profile?.selfIdentity)
+-          ?? (this.isakmpIdentity === 'hostname' ? this.router._getHostnameInternal() : apparentSrcIP))
+-        : apparentSrcIP);
++    const identity = this.ownIdentity(entry, version, apparentSrcIP);
+     const spiInitIn = randomSPI();
+     const offer: IkeOfferMessage = {
+       type: 'ike', step: 'offer', version,
+@@ -4689,7 +4691,7 @@ export class IPSecEngine implements IProtocolEngine {
+       if (!accept.certPayload) return 'Certificate unknown';
+       const peerCert = accept.certPayload.cert as X509Certificate;
+       const peerVerdict = certAuth.verifier.verify(peerCert);
+-      if (!peerVerdict.ok) return this.refusedCertificate(srcIp, peerCert, peerVerdict);
++      if (peerVerdict.ok === false) return this.refusedCertificate(srcIp, peerCert, peerVerdict);
+       const unwanted = certAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
+       if (unwanted !== null) return unwanted;
+       if (!PkiKeyPair.verify(peerCert.publicKey, signed, accept.certPayload.authSignature)) return 'Certificate signature invalid';
+@@ -4702,6 +4704,9 @@ export class IPSecEngine implements IProtocolEngine {
+       ? (this.findIKEv2PSK(srcIp) ?? this.findIKEv2PSK(pending.apparentSrcIP) ?? '')
+       : this.findISAKMPPSK(pending.entry, srcIp, pending.apparentSrcIP, ...this.hostnamesFor(srcIp));
+     if (!myPSK || this.ikePskProof(myPSK) !== accept.pskProof) return 'PSK mismatch';
++    if (accept.responderIdentity !== undefined && !this.peerIdentityAccepted(pending.entry, accept.responderIdentity, srcIp)) {
++      return `Peer ID mismatch: received ${accept.responderIdentity}`;
++    }
+     pending.psk = myPSK;
+     return null;
+   }
+@@ -4762,7 +4767,7 @@ export class IPSecEngine implements IProtocolEngine {
+   }
+ 
+   private recordChildFailure(peerIP: string, reason: string): void {
+-    this.childFailures.set(peerIP, reason);
++    this.childFailures.set(peerIP, { reason, atMs: simulationNowMs() });
+     this.announceFailure(peerIP, 2, reason);
+     this.dbgIpsec(`IPSEC(ipsec_process_proposal): proposal refused by ${peerIP}: ${reason}`);
+   }
+@@ -4975,7 +4980,7 @@ export class IPSecEngine implements IProtocolEngine {
+       if (!certAuth || !offer.certPayload) return 'Certificate unknown';
+       const peerCert = offer.certPayload.cert as X509Certificate;
+       const peerVerdict = certAuth.verifier.verify(peerCert);
+-      if (!peerVerdict.ok) return this.refusedCertificate(srcIp, peerCert, peerVerdict);
++      if (peerVerdict.ok === false) return this.refusedCertificate(srcIp, peerCert, peerVerdict);
+       const unwanted = certAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
+       if (unwanted !== null) return unwanted;
+       const signed = `${offer.natSource ?? srcIp}|${offer.destination}|${offer.initiatorSpi}`;
+@@ -5015,6 +5020,7 @@ export class IPSecEngine implements IProtocolEngine {
+   private responderProof(session: ResponderNegotiation): IkeAcceptPart {
+     const certAuth = this.certAuthOf(session.peerEntry);
+     return {
++      responderIdentity: this.ownIdentity(session.peerEntry ?? null, session.offer.version, session.dstIp),
+       pskProof: this.ikePskProof(session.psk), rsaNonce: session.rsaReplyNonce,
+       certPayload: certAuth && session.rsaReplyNonce === undefined && session.eapUser === undefined
+         ? this.responderCertificate(certAuth, session) : undefined,
+@@ -5299,7 +5305,7 @@ export class IPSecEngine implements IProtocolEngine {
+     if (negotiated === undefined || this.narrowForEntry(offer.trafficSelectors, negotiated) !== null) return negotiated;
+     const sameMap = [...this.cryptoMaps.values()].find((map) => [...map.staticEntries.values()].includes(negotiated));
+     return this.entriesForPeer(context.identity, srcIp)
+-      .filter((entry) => sameMap === undefined || [...sameMap.staticEntries.values()].includes(entry))
++      .filter((entry) => sameMap === undefined || entry.peers.includes(srcIp) || [...sameMap.staticEntries.values()].includes(entry))
+       .find((entry) => (entry.ikeVersion ?? context.version) === context.version && this.narrowForEntry(offer.trafficSelectors, entry) !== null)
+       ?? negotiated;
+   }
+@@ -5382,7 +5388,15 @@ export class IPSecEngine implements IProtocolEngine {
+   }
+ 
+   ikeFailureReason(peer: string): string | undefined {
+-    return this.ikeSADB.get(peer)?.failureReason ?? this.childFailures.get(peer);
++    return this.ikeSADB.get(peer)?.failureReason ?? this.childFailures.get(peer)?.reason;
++  }
++
++  phaseTwoFailures(): NegotiationFailure[] {
++    return [...this.childFailures].map(([remoteAddress, { reason, atMs }]) => ({
++      remoteAddress, reason, atMs,
++      version: this.ikev2SADB.has(remoteAddress) ? 2 : 1,
++      port: (this.ikev2SADB.get(remoteAddress) ?? this.ikeSADB.get(remoteAddress))?.natT ? 4500 : 500,
++    }));
+   }
+ 
+   bringUpClientTunnel(peerIP: string, entry: CryptoMapEntry, egressIface: string): boolean | Promise<boolean> {
+diff --git a/src/network/ipsec/IPSecTypes.ts b/src/network/ipsec/IPSecTypes.ts
+index bc1548b6a..6c68b5a84 100644
+--- a/src/network/ipsec/IPSecTypes.ts
++++ b/src/network/ipsec/IPSecTypes.ts
+@@ -402,6 +402,7 @@ export interface IkeAcceptMessage {
+   configReply?: IkeConfigReply;
+   configRefused?: string;
+   responderSpi: string;
++  responderIdentity?: string;
+   pskProof: string;
+   rsaNonce?: string;
+   certPayload?: X509CertPayload;
+diff --git a/src/network/ipsec/TcpMssClamper.ts b/src/network/ipsec/TcpMssClamper.ts
+index c4ff1ebd0..b7fd3eb55 100644
+--- a/src/network/ipsec/TcpMssClamper.ts
++++ b/src/network/ipsec/TcpMssClamper.ts
+@@ -1,11 +1,12 @@
+ import { computeTcpChecksum, type TcpSegment } from '../tcp/types';
+-import { IP_PROTO_TCP, type IPv4Packet } from '../core/types';
++import { IP_PROTO_TCP, type IPv4Packet, type IPv6Packet } from '../core/types';
+ 
+ const OUTER_IP_HEADER_BYTES = 20;
+ const ESP_OVERHEAD_BYTES = 50;
+ const AH_OVERHEAD_BYTES = 24;
+ const MIN_IPV4_MTU = 576;
+-const TCP_IP_HEADER_BYTES = 40;
++export const TCP_IP_HEADER_BYTES = 40;
++export const TCP_IPV6_HEADER_BYTES = 60;
+ 
+ export interface IpsecOverheadInput {
+   readonly hasESP: boolean;
+@@ -56,9 +57,10 @@ export interface TcpMssCarrier {
+   options?: TcpOptionLike[];
+ }
+ 
+-export function clampSynMss(packet: IPv4Packet, ceiling: number): IPv4Packet {
++export function clampSynMss<P extends IPv4Packet | IPv6Packet>(packet: P, ceiling: number): P {
+   const segment = packet.payload as TcpSegment | undefined;
+-  if (packet.protocol !== IP_PROTO_TCP || segment?.type !== 'tcp' || !segment.flags.syn) return packet;
++  const protocol = packet.type === 'ipv6' ? packet.nextHeader : packet.protocol;
++  if (protocol !== IP_PROTO_TCP || segment?.type !== 'tcp' || !segment.flags.syn) return packet;
+   const options = segment.options.map((option) => (option.kind === 'mss' && option.value > ceiling ? { ...option, value: ceiling } : option));
+   if (options.every((option, index) => option === segment.options[index])) return packet;
+   const rewritten: TcpSegment = { ...segment, options, checksum: 0 };
+diff --git a/src/network/ipsec/views/IpsecReadModel.ts b/src/network/ipsec/views/IpsecReadModel.ts
+index 7900cf814..80885e698 100644
+--- a/src/network/ipsec/views/IpsecReadModel.ts
++++ b/src/network/ipsec/views/IpsecReadModel.ts
+@@ -38,6 +38,14 @@ export interface IkeSaView {
+   readonly failureReason?: string;
+ }
+ 
++export interface NegotiationFailure {
++  readonly remoteAddress: string;
++  readonly port: number;
++  readonly version: IkeVersion;
++  readonly reason: string;
++  readonly atMs: number;
++}
++
+ export interface IpsecSaView {
+   readonly sa: Readonly<IPSec_SA>;
+   readonly ikeVersion: IkeVersion;
+diff --git a/src/network/ipsec/views/VrpIpsecViews.ts b/src/network/ipsec/views/VrpIpsecViews.ts
+index f307110af..3cbd529d7 100644
+--- a/src/network/ipsec/views/VrpIpsecViews.ts
++++ b/src/network/ipsec/views/VrpIpsecViews.ts
+@@ -1,7 +1,7 @@
+ import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+ import { cipherShapeOf, dhGroupBits, dhGroupNumber, hashNameOf, isEllipticGroup, type HashName } from './IkeAlgorithms';
+ import type {
+-  IkeProposalView, IkeSaView, IpsecDefaultsView, IpsecPolicyEntryView, IpsecPolicyView, IpsecProposalView, IpsecSaView,
++  IkeProposalView, IkeSaView, NegotiationFailure, IpsecDefaultsView, IpsecPolicyEntryView, IpsecPolicyView, IpsecProposalView, IpsecSaView,
+ } from './IpsecReadModel';
+ import { localEnd, remoteEnd, type SelectorEnd } from './SelectorText';
+ import type { DPDConfig } from '../IPSecTypes';
+@@ -449,12 +449,14 @@ export function negotiationErrorOf(reason: string): string | null {
+   return NEGOTIATION_ERRORS.find(([pattern]) => pattern.test(reason))?.[1] ?? null;
+ }
+ 
+-export function renderVrpIkeErrors(sas: readonly IkeSaView[], clock: VrpClock): string {
++export function renderVrpIkeErrors(sas: readonly IkeSaView[], phaseTwo: readonly NegotiationFailure[], clock: VrpClock): string {
+   const rule = `  ${'-'.repeat(77)}`;
+-  const rows = sas.flatMap((sa) => {
+-    const error = sa.failureReason === undefined ? null : negotiationErrorOf(sa.failureReason);
+-    return error === null ? [] : [`  ${padToWidth(sa.remoteAddress, 10)} ${padToWidth(String(sa.port), 9)} ${padToWidth(error, 26)} `
+-      + `${padToWidth(`v${sa.version}`, 11)} ${clock.dateTime(sa.establishedAtMs)}`];
++  const phaseOne = sas.flatMap((sa): NegotiationFailure[] => (sa.failureReason === undefined ? []
++    : [{ remoteAddress: sa.remoteAddress, port: sa.port, version: sa.version, reason: sa.failureReason, atMs: sa.establishedAtMs }]));
++  const rows = [...phaseOne, ...phaseTwo].flatMap((failure) => {
++    const error = negotiationErrorOf(failure.reason);
++    return error === null ? [] : [`  ${padToWidth(failure.remoteAddress, 10)} ${padToWidth(String(failure.port), 9)} ${padToWidth(error, 26)} `
++      + `${padToWidth(`v${failure.version}`, 11)} ${clock.dateTime(failure.atMs)}`];
+   });
+   return [
+     ` current info Num :${rows.length}`,
+diff --git a/src/store/ciscoPki.ts b/src/store/ciscoPki.ts
+index b284c75eb..2262ee692 100644
+--- a/src/store/ciscoPki.ts
++++ b/src/store/ciscoPki.ts
+@@ -43,12 +43,14 @@ export function captureCiscoPki(device: Router | Switch): CiscoPkiState | undefi
+   return Object.keys(state).length > 0 ? state : undefined;
+ }
+ 
+-export function restoreCiscoPki(device: Router | Switch, saved: CiscoPkiState): void {
++export function restoreCiscoRsaKeys(device: Router | Switch, saved: CiscoPkiState): void {
++  if (!saved.rsaKeys) return;
++  getSecurityConfig(device).cryptoKeys = saved.rsaKeys.map((key) => ({ ...key }));
++  device._refreshSshAvailability();
++}
++
++export function restoreCiscoTrustpoints(device: Router | Switch, saved: CiscoPkiState): void {
+   const security = getSecurityConfig(device);
+-  if (saved.rsaKeys) {
+-    security.cryptoKeys = saved.rsaKeys.map((key) => ({ ...key }));
+-    device._refreshSshAvailability();
+-  }
+   for (const entry of saved.trustpoints ?? []) {
+     const trustpoint = security.ensurePkiTrustpoint(entry.name);
+     trustpoint.caCert = (entry.authority && pemToCert(entry.authority)) || undefined;
+diff --git a/src/store/huaweiKeyPairs.ts b/src/store/huaweiKeyPairs.ts
+new file mode 100644
+index 000000000..5ff5f5832
+--- /dev/null
++++ b/src/store/huaweiKeyPairs.ts
+@@ -0,0 +1,13 @@
++import type { Router } from '@/network/devices/Router';
++import type { Switch } from '@/network/devices/Switch';
++import type { Keypair } from '@/network/devices/router/security/KeypairService';
++
++export function captureHuaweiKeyPairs(device: Router | Switch): readonly Keypair[] | undefined {
++  const pairs = device.getKeypairService().list();
++  return pairs.length > 0 ? pairs.map((pair) => ({ ...pair })) : undefined;
++}
++
++export function restoreHuaweiKeyPairs(device: Router | Switch, saved: readonly Keypair[]): void {
++  device.getKeypairService().restore(saved);
++  device._refreshSshAvailability();
++}
 diff --git a/src/store/topologySerializer.ts b/src/store/topologySerializer.ts
-index 172d2be4e..3c4742c2b 100644
+index 345634dd8..0a50b2017 100644
 --- a/src/store/topologySerializer.ts
 +++ b/src/store/topologySerializer.ts
-@@ -86,6 +86,7 @@ import { downloadBlob } from '@/lib/download';
+@@ -86,7 +86,8 @@ import { downloadBlob } from '@/lib/download';
  import { diffDirectory, promotionKind, type DirectoryPromotion } from '@/network/devices/windows/server/ad/DirectoryDelta';
  import type { DirectoryDelta, DirectorySnapshot } from '@/network/devices/windows/server/ad/DirectoryStore';
  import { resetForestRegistry, withIsolatedForestRegistry, type ForestFsmoRoles } from '@/network/devices/windows/server/ad/forest/Forest';
-+import { captureVendorKeyPairs, restoreVendorKeyPairs, type VendorKeyPairs } from './vendorKeyPairs';
+-import { captureCiscoPki, restoreCiscoPki, type CiscoPkiState } from './ciscoPki';
++import { captureCiscoPki, restoreCiscoRsaKeys, restoreCiscoTrustpoints, type CiscoPkiState } from './ciscoPki';
++import { captureHuaweiKeyPairs, restoreHuaweiKeyPairs } from './huaweiKeyPairs';
  import { captureWindowsCertificates, restoreWindowsCertificates, type WindowsCertificateState } from './windowsCertificates';
  import { captureWindowsSecurityPolicy, restoreWindowsSecurityPolicy, type WindowsSecurityPolicyState } from './windowsSecurityPolicy';
  import {
-@@ -398,6 +399,7 @@ interface TopologyDeviceExport {
+@@ -400,6 +401,7 @@ interface TopologyDeviceExport {
    /** `show running-config`/`display current-configuration` text (Router/Switch). */
    runningConfigText?: string;
    removedAccounts?: string[];
-+  vendorKeyPairs?: VendorKeyPairs;
++  huaweiKeyPairs?: ReturnType<typeof captureHuaweiKeyPairs>;
    /** Saved NVRAM text (`write memory`/`save`), if any. */
    startupConfigText?: string;
  }
-@@ -1569,6 +1571,8 @@ function captureDevice(
+@@ -1571,6 +1573,8 @@ function captureDevice(
    if ((device instanceof Router && twin instanceof Router) || (device instanceof Switch && twin instanceof Switch)) {
      const running = device.getRunningConfig();
      if (running && !sameText(running, twin.getRunningConfig())) entry.runningConfigText = running;
-+    const keyPairs = captureVendorKeyPairs(device);
-+    if (keyPairs) entry.vendorKeyPairs = keyPairs;
++    const huaweiKeyPairs = captureHuaweiKeyPairs(device);
++    if (huaweiKeyPairs) entry.huaweiKeyPairs = huaweiKeyPairs;
+     const ciscoPki = captureCiscoPki(device);
+     if (ciscoPki) entry.ciscoPki = ciscoPki;
      const live = device.getCredentialStore();
-     const removed = twin.getCredentialStore().list().map((account) => account.name).filter((name) => !live.has(name));
-     if (removed.length > 0) entry.removedAccounts = removed;
-@@ -2066,6 +2070,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
+@@ -2070,10 +2074,12 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
      }
      if (device instanceof Router || device instanceof Switch) {
        for (const name of devData.removedAccounts ?? []) device.getCredentialStore().remove(name);
-+      if (devData.vendorKeyPairs) restoreVendorKeyPairs(device, devData.vendorKeyPairs);
++      if (devData.huaweiKeyPairs) restoreHuaweiKeyPairs(device, devData.huaweiKeyPairs);
++      if (devData.ciscoPki) restoreCiscoRsaKeys(device, devData.ciscoPki);
      }
      if ((device instanceof Router || device instanceof Switch) && devData.runningConfigText) {
        await replayVendorConfig(device, devData.runningConfigText);
-diff --git a/src/store/vendorKeyPairs.ts b/src/store/vendorKeyPairs.ts
-new file mode 100644
-index 000000000..7a338ea84
---- /dev/null
-+++ b/src/store/vendorKeyPairs.ts
-@@ -0,0 +1,28 @@
-+import type { Equipment } from '@/network/equipment/Equipment';
-+import { Router } from '@/network/devices/Router';
-+import { Switch } from '@/network/devices/Switch';
-+import type { Keypair } from '@/network/devices/router/security/KeypairService';
-+import type { CryptoRsaKey } from '@/network/devices/router/security/CiscoSecurityConfig';
-+import { getSecurityConfig } from '@/network/devices/shells/cisco/CiscoSecurityCommands';
-+
-+export interface VendorKeyPairs {
-+  readonly iosRsaKeys?: readonly CryptoRsaKey[];
-+  readonly localKeyPairs?: readonly Keypair[];
-+}
-+
-+export function captureVendorKeyPairs(device: Equipment): VendorKeyPairs | undefined {
-+  if (!(device instanceof Router || device instanceof Switch)) return undefined;
-+  const iosRsaKeys = getSecurityConfig(device).cryptoKeys;
-+  const localKeyPairs = device.getKeypairService().list();
-+  if (iosRsaKeys.length === 0 && localKeyPairs.length === 0) return undefined;
-+  return {
-+    ...(iosRsaKeys.length > 0 ? { iosRsaKeys: iosRsaKeys.map((key) => ({ ...key })) } : {}),
-+    ...(localKeyPairs.length > 0 ? { localKeyPairs: localKeyPairs.map((pair) => ({ ...pair })) } : {}),
-+  };
-+}
-+
-+export function restoreVendorKeyPairs(device: Router | Switch, saved: VendorKeyPairs): void {
-+  if (saved.iosRsaKeys) getSecurityConfig(device).cryptoKeys = saved.iosRsaKeys.map((key) => ({ ...key }));
-+  if (saved.localKeyPairs) device.getKeypairService().restore(saved.localKeyPairs);
-+  device._refreshSshAvailability();
-+}
+-      if (devData.ciscoPki) restoreCiscoPki(device, devData.ciscoPki);
++      if (devData.ciscoPki) restoreCiscoTrustpoints(device, devData.ciscoPki);
+       if (devData.startupConfigText) device._captureStartupConfig(devData.startupConfigText);
+     } else if (device instanceof Router || device instanceof Switch) {
+       await device.loadStartupConfig();
