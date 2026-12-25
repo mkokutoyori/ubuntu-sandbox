@@ -158,6 +158,8 @@ export function describedColumnsTable(cols: ReadonlyArray<DescribedColumn>, line
       typeStr = col.type;
     } else if (col.type.startsWith('TIMESTAMP') && col.precision !== undefined) {
       typeStr = col.type.replace('TIMESTAMP', `TIMESTAMP(${col.precision})`);
+    } else if (col.precision === 0 && /CHAR/.test(col.type)) {
+      typeStr = col.type;
     } else if (col.precision !== undefined) {
       if (col.scale !== undefined && col.scale !== 0) typeStr += `(${col.precision},${col.scale})`;
       else typeStr += col.charSemantics ? `(${col.precision} CHAR)` : `(${col.precision})`;

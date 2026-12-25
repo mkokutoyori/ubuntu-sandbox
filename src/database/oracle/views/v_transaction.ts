@@ -8,26 +8,25 @@
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
+import { transactionXid } from '../storage/UndoSegments';
+import { renderDateFormat } from '../functions/dateFormatModel';
+import { hostWallDate } from '../time/OracleHostClock';
 
-export function transactionXid(txId: number): { usn: number; slot: number; sqn: number } {
-  return { usn: 1 + (txId % 30), slot: Math.floor(txId / 30) % 1024, sqn: txId };
-}
+const START_TIME_FORMAT = 'MM/DD/YY HH24:MI:SS';
 
 registerView({
   name: 'V$TRANSACTION',
   comment: 'Active transactions',
-  query({ runtime }) {
+  query({ runtime, instance }) {
     const rows: (string | number | null)[][] = [];
     for (const t of runtime.transactions.values()) {
       if (t.status !== 'ACTIVE' || t.readOnly || t.usedUrec === 0) continue;
-      // Synthesise plausible XID parts from txId so DBA queries that
-      // filter on XIDUSN / XIDSLOT / XIDSQN still find rows.
       const { usn: xidusn, slot: xidslot, sqn: xidsqn } = transactionXid(t.txId);
       rows.push([
         `0x${t.txId.toString(16).padStart(12, '0').toUpperCase()}`,
         xidusn, xidslot, xidsqn,
         t.status,
-        new Date(t.startedAt).toISOString().slice(0, 19).replace('T', ' '),
+        renderDateFormat(hostWallDate(instance.hostClock(), t.startedAt), START_TIME_FORMAT),
         t.usedUblk, t.usedUrec, t.name,
       ]);
     }

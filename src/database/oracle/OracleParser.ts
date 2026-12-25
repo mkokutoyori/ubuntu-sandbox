@@ -16,7 +16,7 @@ import { ORACLE_ERRORS } from './OracleConfig';
 import { parseSize } from './views/_fileSize';
 import type {
   Statement, ConnectByClause, StartupStatement, ShutdownStatement,
-  AlterSystemStatement, AlterDatabaseStatement, ParameterValueForm,
+  AlterSystemStatement, AlterDatabaseStatement, ParameterValueForm, SessionSetting,
   CreateTablespaceStatement, DropTablespaceStatement,
   MergeStatement, Expression, SetTransactionStatement,
   AuditStatement, NoauditStatement, CreateContextStatement, CreateControlFileStatement,
@@ -270,8 +270,6 @@ export class OracleParser extends BaseParser {
   }
 
   private parseAlterSession(pos: SourcePosition): import('../engine/parser/ASTNode').AlterSessionStatement {
-    let param: string | undefined;
-    let value: string | undefined;
     if (this.matchKeyword('CLOSE')) {
       this.matchKeyword('DATABASE');
       this.matchKeyword('LINK');
@@ -281,24 +279,48 @@ export class OracleParser extends BaseParser {
     }
     if (this.matchKeyword('SET')) {
       if (this.check(TokenType.EOF) || this.check(TokenType.SEMICOLON)) throw new ParserError(NO_SESSION_PARAMETER, pos);
-      param = this.expectIdentifierOrKeyword().toUpperCase();
-      if (this.check(TokenType.EOF) || this.check(TokenType.SEMICOLON)) throw this.error("Expected '='");
-      this.matchOperator(TokenType.COMPARISON_OP, '=');
-      if (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
-        const token = this.advance();
-        if (param === 'ISOLATION_LEVEL') {
-          const words = [token.value];
-          while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) words.push(this.advance().value);
-          value = words.join(' ').toUpperCase();
-        } else value = param.startsWith('NLS_') && token.type === TokenType.STRING_LITERAL
-          ? token.value.slice(1, -1).replace(/''/g, "'")
-          : token.value.replace(/^['"]|['"]$/g, '').toUpperCase();
+      return { type: 'AlterSessionStatement', position: pos, settings: this.parseSessionSettings() };
+    }
+    const firstOption = this.current().value.toUpperCase();
+    while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
+    const invalidOption = !ALTER_SESSION_OPTIONS.has(firstOption);
+    return { type: 'AlterSessionStatement', position: pos, ...(invalidOption ? { invalidOption } : {}) };
+  }
+
+  private atStatementEnd(): boolean { return this.check(TokenType.SEMICOLON) || this.check(TokenType.EOF); }
+
+  private parseSessionSettings(): SessionSetting[] {
+    const settings: SessionSetting[] = [];
+    while (!this.atStatementEnd()) {
+      const setting = this.parseSessionSetting();
+      settings.push(setting);
+      if (setting.nameIsWord === false || setting.value === undefined) break;
+      if (setting.name === 'CONTAINER' && this.matchWord('SERVICE')) {
+        this.matchOperator(TokenType.COMPARISON_OP, '=');
+        if (!this.atStatementEnd()) this.advance();
       }
     }
-    const firstOption = param === undefined ? this.current().value.toUpperCase() : '';
-    while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
-    const invalidOption = param === undefined && !ALTER_SESSION_OPTIONS.has(firstOption);
-    return { type: 'AlterSessionStatement', position: pos, param, value, ...(invalidOption ? { invalidOption } : {}) };
+    while (!this.atStatementEnd()) this.advance();
+    return settings;
+  }
+
+  private parseSessionSetting(): SessionSetting {
+    const written = this.advance();
+    const nameIsQuoted = written.type === TokenType.QUOTED_IDENTIFIER;
+    const setting: SessionSetting = {
+      name: (nameIsQuoted ? written.value.replace(/"/g, '') : written.value).toUpperCase(), nameIsQuoted, nameOffset: written.position.offset,
+      nameIsWord: nameIsQuoted || written.type === TokenType.IDENTIFIER || written.type === TokenType.KEYWORD,
+    };
+    if (setting.nameIsWord === false) return setting;
+    const equalSign = this.matchOperator(TokenType.COMPARISON_OP, '=');
+    const token = this.current();
+    Object.assign(setting, { equalSign, valueOffset: token.position.offset });
+    if (this.atStatementEnd()) return setting;
+    this.advance();
+    const words = [token.type === TokenType.STRING_LITERAL ? token.value.slice(1, -1).replace(/''/g, "'") : token.value.replace(/"/g, '').toUpperCase()];
+    if (token.type === TokenType.ARITHMETIC_OP && this.check(TokenType.NUMBER_LITERAL)) words.push(this.advance().value);
+    if (setting.name === 'ISOLATION_LEVEL' && words[0] === 'READ' && !this.atStatementEnd()) words.push(' ', this.advance().value.toUpperCase());
+    return { ...setting, value: words.join(''), writtenAs: PARAMETER_VALUE_FORMS.get(token.type) ?? 'word' };
   }
 
   private normalizeLockMode(phrase: string): import('../engine/parser/ASTNode').LockTableStatement['lockMode'] | null {
@@ -1120,6 +1142,19 @@ export class OracleParser extends BaseParser {
     return quoted ? word : word.toUpperCase();
   }
 
+  private isAssignedWord(word: string): boolean {
+    return this.current().value.toUpperCase() === word && this.peekNext().type === TokenType.COMPARISON_OP;
+  }
+
+  private parseInstanceSid(): Pick<AlterSystemStatement, 'instanceSid' | 'misplacedSidOffset'> {
+    this.advance();
+    this.expect(TokenType.COMPARISON_OP, '=');
+    if (this.check(TokenType.STRING_LITERAL)) return { instanceSid: this.expectStringLiteralText() };
+    const misplacedSidOffset = this.current().position.offset;
+    if (!this.atStatementEnd()) this.advance();
+    return { misplacedSidOffset };
+  }
+
   private parseAlterSystem(pos: SourcePosition): AlterSystemStatement {
     // ALTER SYSTEM SET param = value [SCOPE = ...]
     // ALTER SYSTEM FLUSH SHARED_POOL / BUFFER_CACHE
@@ -1147,6 +1182,7 @@ export class OracleParser extends BaseParser {
       let scope: AlterSystemStatement['scope'];
       let comment: string | undefined;
       let deferred: boolean | undefined;
+      let instance: Pick<AlterSystemStatement, 'instanceSid' | 'misplacedSidOffset'> | undefined;
       for (;;) {
         if (comment === undefined && this.matchKeyword('COMMENT')) {
           this.expect(TokenType.COMPARISON_OP, '=');
@@ -1155,10 +1191,11 @@ export class OracleParser extends BaseParser {
           this.expect(TokenType.COMPARISON_OP, '=');
           const s = this.expectIdentifier().toUpperCase();
           if (s === 'MEMORY' || s === 'SPFILE' || s === 'BOTH') scope = s;
-        } else if (deferred === undefined && this.matchWord('DEFERRED')) deferred = scope === undefined;
+        } else if (instance === undefined && this.isAssignedWord('SID')) instance = this.parseInstanceSid();
+        else if (deferred === undefined && this.matchWord('DEFERRED')) deferred = scope === undefined;
         else break;
       }
-      return { type: 'AlterSystemStatement', position: pos, action: 'SET', parameter, value, scope, deferred, valueOffset: valueToken.position.offset, optionsOffset, writtenAs: PARAMETER_VALUE_FORMS.get(valueToken.type) ?? 'word', ...(comment === undefined ? {} : { comment }) };
+      return { type: 'AlterSystemStatement', position: pos, action: 'SET', parameter, value, scope, deferred, valueOffset: valueToken.position.offset, optionsOffset, writtenAs: PARAMETER_VALUE_FORMS.get(valueToken.type) ?? 'word', ...(comment === undefined ? {} : { comment }), ...instance };
     }
     if (this.matchKeyword('FLUSH')) {
       return { type: 'AlterSystemStatement', position: pos, action: 'FLUSH', ...this.parseFlushTarget(pos) };
@@ -1222,7 +1259,8 @@ export class OracleParser extends BaseParser {
         const s = this.expectIdentifier().toUpperCase();
         if (s === 'MEMORY' || s === 'SPFILE' || s === 'BOTH') scope = s;
       }
-      return { type: 'AlterSystemStatement', position: pos, action: 'RESET', parameter, scope };
+      const instance = this.isAssignedWord('SID') ? this.parseInstanceSid() : {};
+      return { type: 'AlterSystemStatement', position: pos, action: 'RESET', parameter, scope, ...instance };
     }
     // Fallback: consume remaining tokens as generic action
     let action = '';

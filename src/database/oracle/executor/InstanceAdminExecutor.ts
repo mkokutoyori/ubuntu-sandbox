@@ -17,7 +17,7 @@
 import { SYSLOG_LEVEL_PARAMETERS, SyslogLevel } from '../security/audit/SyslogLevel';
 import { ORACLE_CREATED_FILE_MODE } from '../storage/OracleFileModes';
 import type { ProtectionMode } from '../dataguard/DataGuardConfiguration';
-import { parseOracleTimeZone } from '../time/OracleTimeZone';
+import { parseOracleTimeZone, timeZoneRefusal } from '../time/OracleTimeZone';
 import { type ResultSet, emptyResult } from '../../engine/executor/ResultSet';
 import type {
   EncryptionAlgorithmName,
@@ -32,7 +32,7 @@ import type { OracleCatalog } from '../OracleCatalog';
 import type { OracleInstance } from '../OracleInstance';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
 import { errnoNumber, strerror } from '@/network/core/Errno';
-import { ORACLE_CONFIG, ORACLE_ERRORS, missingDatafilePath, missingFileOsLines, oracleError, oracleErrorCode, osAdditionalInformation, parameterFilePath, sessionTraceFileName } from '../OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, missingDatafilePath, missingFileOsLines, oracleError, oracleErrorCode, osAdditionalInformation, parameterFilePath } from '../OracleConfig';
 import { instantMsOf } from '../functions/dateSupport';
 import { hostZoneOf } from '../time/OracleHostClock';
 import { DEFAULT_TABLESPACE_ALGORITHM, knownTdeAlgorithm } from '../security/TdeCipher';
@@ -48,8 +48,8 @@ const SMALLFILE_MINIMUM_BLOCKS = 11;
 const TABLESPACE_BLOCK_SIZE = 8192;
 import { parameterDefinition } from '../parameterDefinitions';
 import { isStaticParameter } from '../staticParameters';
-import { boundsOfParameter, valuesRefusingOthers } from '../parameterValidValues';
-import { BIG_INTEGER_PARAMETER, BOOLEAN_PARAMETER, INTEGER_PARAMETER, LARGEST_INTEGER, paramType, parameterBytes } from '../views/_params';
+import { misspelledParameterValue, requirePermittedValue } from '../parameterValidValues';
+import { BIG_INTEGER_PARAMETER, BOOLEAN_PARAMETER, INTEGER_PARAMETER, isSessionModifiable, paramType } from '../views/_params';
 import { disconnectSessionTermination, killSessionTermination, type KillOutcome, type SessionTermination } from '../security/SessionTermination';
 
 export interface InstanceAdminDeps {
@@ -162,7 +162,7 @@ export class InstanceAdminExecutor {
     const binary = /^'([^']+)'(\s+REUSE)?$/i.exec(target);
     if (trace === null && binary === null) throw oracleFailure(ORACLE_ERRORS.ORA_00933);
     if (trace !== null) {
-      const path = trace[1] ?? `${ORACLE_CONFIG.DIAG_TRACE}/${sessionTraceFileName(this.sid, this.deps.serverPid?.() ?? 0)}`;
+      const path = trace[1] ?? this.instance.sessionTracePath(this.deps.serverPid?.() ?? 0);
       if (trace[1] !== undefined && trace[2] === undefined && this.instance.readDeviceFile(path) !== null) {
         throw oracleFailure(ORACLE_ERRORS.ORA_01277, path);
       }
@@ -195,6 +195,10 @@ export class InstanceAdminExecutor {
     return failure;
   }
 
+  private requireLiteralSid(stmt: AlterSystemStatement): void {
+    if (stmt.misplacedSidOffset !== undefined) throw oracleFailureAt(stmt.misplacedSidOffset, ORACLE_ERRORS.ORA_01780);
+  }
+
   private requireWritableSpfile(scope: 'MEMORY' | 'SPFILE' | 'BOTH' | undefined): void {
     const refusal = this.instance.spfileWriteRefusal(scope);
     if (refusal !== null) throw oracleFailure(refusal);
@@ -203,21 +207,11 @@ export class InstanceAdminExecutor {
   private requireParameterValue(stmt: AlterSystemStatement, name: string, given: string): void {
     const type = paramType(this.instance.getParameter(name) ?? '', name.toLowerCase());
     const refuseAt = (template: string, offset = stmt.valueOffset): never => { throw new OracleError(oracleErrorCode(template), template, offset); };
-    if (type === INTEGER_PARAMETER) {
-      if (stmt.writtenAs !== 'number' || !/^\d+[KMGT]?$/i.test(given) || Number.parseInt(given, 10) > LARGEST_INTEGER) refuseAt(ORACLE_ERRORS.ORA_02017);
-      const bounds = boundsOfParameter(name);
-      const value = Number(parameterBytes(given));
-      if (bounds !== null && (value < bounds[0] || value > bounds[1])) {
-        throw oracleFailure(oracleError(ORACLE_ERRORS.ORA_00068, given, name.toLowerCase(), String(bounds[0]), String(bounds[1])));
-      }
-    }
-    if (type === BOOLEAN_PARAMETER && (stmt.writtenAs !== 'word' || !/^(?:TRUE|FALSE)$/i.test(given))) refuseAt(ORACLE_ERRORS.ORA_00922);
+    const misspelled = misspelledParameterValue(type, given, stmt.writtenAs);
+    if (misspelled !== null) refuseAt(misspelled);
     if (type === BIG_INTEGER_PARAMETER && !/^\d+[KMGT]?$/i.test(given)) throw oracleFailure(oracleError(ORACLE_ERRORS.ORA_32005, given));
     if (parameterDefinition(name.toLowerCase())?.systemModifiable === 'DEFERRED' && stmt.scope !== 'SPFILE' && stmt.deferred !== true) refuseAt(ORACLE_ERRORS.ORA_02096, stmt.optionsOffset);
-    const allowed = valuesRefusingOthers(name);
-    if (allowed !== null && !allowed.some(value => value.toUpperCase() === given.toUpperCase())) {
-      throw oracleFailure(oracleError(ORACLE_ERRORS.ORA_00096, given, name.toLowerCase(), allowed.join(', ')));
-    }
+    requirePermittedValue(name, type, given);
   }
 
   private undoTablespaceRefusal(name: string, given: string): string | null {
@@ -233,6 +227,7 @@ export class InstanceAdminExecutor {
       ...(stmt.comment === undefined ? [] : [`COMMENT='${stmt.comment}'`]),
       ...(stmt.deferred === true ? ['DEFERRED'] : []),
       `SCOPE=${stmt.scope ?? 'BOTH'}`,
+      ...(stmt.instanceSid ? [`SID='${stmt.instanceSid}'`] : []),
     ];
     this.instance.logAlertEvent(`ALTER SYSTEM SET ${name}=${quoted ? `'${given}'` : given.toUpperCase()} ${options.join(' ')};`);
   }
@@ -245,11 +240,12 @@ export class InstanceAdminExecutor {
       if (parameterName.toLowerCase() === BROKER_COMMAND_PARAMETER) {
         return emptyResult(this.instance.requestBrokerCommand(decodeBrokerCommand(stmt.value)));
       }
-      if (isStaticParameter(parameterName) && scope !== 'SPFILE') throw oracleFailure(ORACLE_ERRORS.ORA_02095);
+      if (isStaticParameter(parameterName) && scope !== 'SPFILE') throw oracleFailure(isSessionModifiable(parameterName.toLowerCase()) ? ORACLE_ERRORS.ORA_02096 : ORACLE_ERRORS.ORA_02095);
       if (!this.instance.hasParameter(parameterName)) {
         throw new OracleError(2065, 'illegal option for ALTER SYSTEM');
       }
       const given = stmt.value.replace(/^'|'$/g, '');
+      this.requireLiteralSid(stmt);
       this.requireParameterValue(stmt, parameterName, given);
       if (scope !== 'SPFILE' && this.instance.state !== 'SHUTDOWN') {
         const refusal = this.undoTablespaceRefusal(parameterName, given) ?? this.instance.parameterChangeRefusal(parameterName, given);
@@ -260,7 +256,7 @@ export class InstanceAdminExecutor {
       if (isSyslogLevel && given !== '' && SyslogLevel.parse(given) === null) {
         throw oracleFailure([ORACLE_ERRORS.ORA_32017, ORACLE_ERRORS.ORA_32028].join('\n'));
       }
-      this.instance.setParameter(stmt.parameter, isSyslogLevel ? stmt.value.toUpperCase() : stmt.value, scope, stmt.comment);
+      this.instance.setParameter(stmt.parameter, isSyslogLevel ? stmt.value.toUpperCase() : stmt.value, scope, stmt.comment, stmt.instanceSid || undefined);
       this.journalParameterChange(parameterName, given, stmt);
       return emptyResult('System altered.');
     }
@@ -325,9 +321,11 @@ export class InstanceAdminExecutor {
       const name = (stmt.parameter ?? '').replace(/"/g, '');
       if (!this.instance.hasParameter(name)) throw new OracleError(2065, 'illegal option for ALTER SYSTEM');
       this.requireWritableSpfile(stmt.scope as 'MEMORY' | 'SPFILE' | 'BOTH' | undefined);
-      if (stmt.scope !== 'MEMORY' && !this.instance.spfileSpecifies(name)) throw oracleFailure(ORACLE_ERRORS.ORA_32010);
-      this.instance.resetParameter(name, stmt.scope as 'MEMORY' | 'SPFILE' | 'BOTH' | undefined);
-      this.instance.logAlertEvent(`ALTER SYSTEM RESET ${name.toLowerCase()} SCOPE=${stmt.scope ?? 'BOTH'};`);
+      this.requireLiteralSid(stmt);
+      const instanceSid = stmt.instanceSid || undefined;
+      if (stmt.scope !== 'MEMORY' && !this.instance.spfileSpecifies(name, instanceSid)) throw oracleFailure(ORACLE_ERRORS.ORA_32010);
+      this.instance.resetParameter(name, stmt.scope as 'MEMORY' | 'SPFILE' | 'BOTH' | undefined, instanceSid);
+      this.instance.logAlertEvent(`ALTER SYSTEM RESET ${name.toLowerCase()} SCOPE=${stmt.scope ?? 'BOTH'}${instanceSid === undefined ? '' : ` SID='${instanceSid}'`};`);
       return emptyResult('System altered.');
     }
     if (stmt.action === 'UNKNOWN') throw oracleFailure(ORACLE_ERRORS.ORA_00921);
@@ -432,7 +430,7 @@ export class InstanceAdminExecutor {
     const databaseZone = /^\s*SET\s+TIME_ZONE\s*=\s*(.+)$/i.exec(stmt.action);
     if (databaseZone) {
       const spec = parseOracleTimeZone(databaseZone[1]);
-      if (spec === null) return emptyResult(ORACLE_ERRORS.ORA_01882);
+      if (spec === null) return emptyResult(timeZoneRefusal(databaseZone[1]));
       this.instance.requestDatabaseTimeZone(spec);
       return emptyResult('Database altered.');
     }
@@ -645,10 +643,16 @@ export class InstanceAdminExecutor {
     return size;
   }
 
+  private isActiveUndoTablespace(name: string): boolean {
+    return name === (this.instance.getParameter('undo_tablespace') ?? '').toUpperCase();
+  }
+
   executeDropTablespace(stmt: DropTablespaceStatement): ResultSet {
     const ts = this.storage.getTablespace(stmt.name);
     if (!ts) throw new OracleError(959, `tablespace '${stmt.name.toUpperCase()}' does not exist`);
     if (ts.name === 'SYSTEM') throw oracleFailure(ORACLE_ERRORS.ORA_01550);
+    if (ts.name === 'SYSAUX') throw oracleFailure(ORACLE_ERRORS.ORA_13501);
+    if (this.isActiveUndoTablespace(ts.name)) throw oracleFailure(ORACLE_ERRORS.ORA_30013, ts.name);
     if (ts.name === this.instance.getDefaultTablespace('PERMANENT')) throw oracleFailure(ORACLE_ERRORS.ORA_12919);
     if (ts.name === this.instance.getDefaultTablespace('TEMPORARY')) throw oracleFailure(ORACLE_ERRORS.ORA_12906);
     const datafiles = ts.datafiles.map(d => d.path);
@@ -716,7 +720,7 @@ export class InstanceAdminExecutor {
       case 'OFFLINE': {
         const old = ts.status;
         if (ts.name === 'SYSTEM') throw oracleFailure(ORACLE_ERRORS.ORA_01541);
-        if (ts.name === (this.instance.getParameter('undo_tablespace') ?? '').toUpperCase()) throw oracleFailure(ORACLE_ERRORS.ORA_30042);
+        if (this.isActiveUndoTablespace(ts.name)) throw oracleFailure(ORACLE_ERRORS.ORA_30042);
         if (action.mode === 'IMMEDIATE' && !this.instance.archiveLogMode) {
           throw new OracleError(1145, 'offline immediate disallowed unless media recovery enabled');
         }

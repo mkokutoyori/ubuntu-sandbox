@@ -3386,7 +3386,7 @@ export abstract class BaseParser {
       }
       // Oracle treats empty string as NULL
       if (val === '') {
-        return { type: 'Literal', position: pos, dataType: 'null', value: null };
+        return { type: 'Literal', position: pos, dataType: 'null', value: null, emptyString: true };
       }
       return { type: 'Literal', position: pos, dataType: 'string', value: val };
     }

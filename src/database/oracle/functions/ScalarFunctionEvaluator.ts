@@ -9,10 +9,10 @@
  */
 
 
-import { MAX_FRACTIONAL_PRECISION, withFractionalPrecision } from '../time/OracleTimeZone';
+import { MAX_FRACTIONAL_PRECISION, parseNamedTimeZone, withFractionalPrecision } from '../time/OracleTimeZone';
 import { dateTimeKindOf, DateTimeValue, isFullCellText } from '../plsql/DateTimeValue';
 import { extractIntervalField } from './intervalValue';
-import { transactionXid } from '../views/v_transaction';
+import { transactionXid } from '../storage/UndoSegments';
 import { checkFunctionArity, firstExtraArgument } from './functionArity';
 import type { TimeZone } from '@/network/core/time/TimeZone';
 
@@ -294,8 +294,10 @@ export class ScalarFunctionEvaluator {
       }
       case 'FROM_TZ': {
         if (args[0] == null || args[1] == null) return null;
+        const zone = String(args[1]);
+        this.atArgument(expr, 1, () => parseNamedTimeZone(zone));
         const wall = this.wallDate(args[0]);
-        return wall ? attachTimeZone(`${formatDate(wall)}${/\.\d+/.exec(String(args[0]))?.[0] ?? ''}`, String(args[1])) : null;
+        return wall ? attachTimeZone(`${formatDate(wall)}${/\.\d+/.exec(String(args[0]))?.[0] ?? ''}`, zone) : null;
       }
       case 'SYS_EXTRACT_UTC': {
         if (args[0] == null) return null;

@@ -33,7 +33,7 @@ import { through, settle } from '../../engine/executor/Continuation';
 import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '../security/types';
 import type { AdministrativeRole } from '../security/OracleSession';
 import { anonymousBlockFailed, type ResultSet, type ColumnMeta } from '../../engine/executor/ResultSet';
-import { ORACLE_CONFIG, ORACLE_ERRORS, diagnosticHome, oracleError, oracleErrorCode, sessionTraceFileName } from '../OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, diagnosticHome, oracleError, oracleErrorCode } from '../OracleConfig';
 import { archiveLogListDestination, localArchiveDestination } from '../storage/ArchivedLogNaming';
 import { anonymousBlockOfExecute } from '../cursor/cursorLifecycle';
 import { INVALID_LOGON, logonIsMalformed, SqlPlusLoginDialog } from './SqlPlusLoginDialog';
@@ -2341,7 +2341,8 @@ export class SQLPlusSession {
     const wrapped = this.wrapErrorMessage(message);
     if (message === ORACLE_ERRORS.ORA_01756) return ['ERROR:', wrapped];
     if (INSTANCE_LIFECYCLE_STATEMENT.test(sql) && !located.parse) return message === ORACLE_ERRORS.ORA_01034 ? ['ERROR:', wrapped] : [wrapped];
-    if (SESSION_PARAMETER_STATEMENT.test(sql) && !located.parse && message !== ORACLE_ERRORS.ORA_02248 && message !== ORACLE_ERRORS.ORA_02183 && message !== ORACLE_ERRORS.ORA_02095 && message !== ORACLE_ERRORS.ORA_02096 && message !== ORACLE_ERRORS.ORA_00922) return ['ERROR:', wrapped];
+    const pinpointed = err instanceof OracleError && err.position !== undefined;
+    if (SESSION_PARAMETER_STATEMENT.test(sql) && !located.parse && !pinpointed) return ['ERROR:', wrapped];
     return [
       ...this.displayed([echoed], 'tabbed'),
       errorMarker(echoed, Math.min(column - 1, Math.max(0, echoed.length - 1))),
@@ -3577,7 +3578,7 @@ export class SQLPlusSession {
     if (upper === 'TRACEFILE_NAME') {
       const debugged = this.oradebugSession === this.sid ? inst.getServerProcess(this.sid) : undefined;
       if (debugged === undefined) return { output: [ORACLE_ERRORS.ORA_00074], exit: false, needsMoreInput: false, prompt: this.promptText() };
-      const path = `${diagnosticHome(inst.config.sid)}/trace/${sessionTraceFileName(inst.config.sid, debugged.pid)}`;
+      const path = inst.sessionTracePath(debugged.pid);
       return { output: [path], exit: false, needsMoreInput: false, prompt: this.promptText() };
     }
     if (upper.startsWith('SETMYPID')) {

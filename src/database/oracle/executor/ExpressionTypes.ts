@@ -278,7 +278,7 @@ class ExpressionTyper {
     switch (expr.dataType) {
       case 'number': return expr.binaryFloating ? parseOracleType(expr.binaryFloating) : oracleNumber();
       case 'string': return oracleChar(encoder.encode(String(expr.value)).length);
-      case 'null': return oracleVarchar2(0);
+      case 'null': return expr.emptyString === true ? oracleChar(0) : oracleVarchar2(0);
       case 'boolean': return parseOracleType('BOOLEAN');
       case 'date': return oracleDate();
       case 'timestamp': return parseOracleType(/[+-]\d\d:\d\d$|\bUTC\b/.test(String(expr.value)) ? 'TIMESTAMP WITH TIME ZONE' : 'TIMESTAMP', 9);

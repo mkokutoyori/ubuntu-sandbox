@@ -326,6 +326,8 @@ import './x_dbgalertext';
 import './dba_log_groups';
 import './dba_log_group_columns';
 import './v_undostat';
+import './dba_undo_extents';
+import './dba_lock';
 import './v_rollstat';
 import './v_rollname';
 import './fga_log';

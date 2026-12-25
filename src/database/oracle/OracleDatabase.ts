@@ -22,7 +22,7 @@ import {
   type KillOutcome, type SessionTermination, type TerminationError, type TerminationRequester,
 } from './security/SessionTermination';
 import {
-  parseOracleTimeZone, type OracleTimeZoneSpec,
+  parseOracleTimeZone, timeZoneRefusal, type OracleTimeZoneSpec,
 } from './time/OracleTimeZone';
 import { OracleStorage } from './OracleStorage';
 import { parseDatafileImage } from './storage/DatafileImage';
@@ -86,11 +86,11 @@ import type { ColumnDataType } from '../engine/catalog/DataType';
 import { missingRelation, oracleFailure } from './OracleFailure';
 import { isUnterminatedString, type Token } from '../engine/lexer/Token';
 import { dependencyRows } from './views/dba_dependencies';
-import { effectiveParameterValue, isSessionModifiable } from './views/_params';
+import { effectiveParameterValue, paramType } from './views/_params';
 import { DDL_LOGGING_PARAMETER, loggedDdlText } from './alert/DdlLog';
-import { isStaticParameter } from './staticParameters';
-import { valuesRefusingOthers } from './parameterValidValues';
-import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, missingFileOsLines, osAdditionalInformation, osErrorLines, sessionTraceFileName } from './OracleConfig';
+import { isInitializationParameter, requireAcceptableSessionValue, requireWellFormedSettings } from './session/SessionSettings';
+import { requirePermittedValue } from './parameterValidValues';
+import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, missingFileOsLines, osAdditionalInformation, osErrorLines } from './OracleConfig';
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { TimerSet } from '@/events/TimerSet';
 import { ParserError } from '../engine/parser/ParserError';
@@ -300,8 +300,6 @@ function withPlainUnitHeader(sql: string): string {
 
 export const INSTANCE_DOWN_LINES = [ORACLE_ERRORS.ORA_01034, ORACLE_ERRORS.ORA_27101, ...missingFileOsLines(4376), osAdditionalInformation(1135834575)];
 const LOGON_WITHOUT_SESSION = ['Process ID: 0', 'Session ID: 0 Serial number: 0'];
-
-const SESSION_ONLY_PARAMETERS: ReadonlySet<string> = new Set(['SERVEROUTPUT', 'CURRENT_SCHEMA', 'CONTAINER', 'TIME_ZONE', 'SQL_TRACE', 'EVENTS', 'ISOLATION_LEVEL', 'CONSTRAINTS', 'CONSTRAINT', 'EDITION', 'FLAGGER', 'TRACEFILE_IDENTIFIER', 'RECYCLEBIN', 'DDL_LOCK_TIMEOUT', 'COMMIT_WAIT', 'COMMIT_LOGGING', 'PLSQL_WARNINGS']);
 
 const ENUMERATED_SESSION_PARAMETERS: ReadonlySet<string> = new Set(['OPTIMIZER_MODE', 'CURSOR_SHARING', 'STATISTICS_LEVEL']);
 
@@ -1838,8 +1836,7 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   private logTriggerFailure(sid: number, failure: string): void {
-    const file = sessionTraceFileName(this.instance.config.sid, this.instance.getServerProcess(sid)?.pid ?? 0);
-    this.instance.logAlertEvent([`Errors in file ${ORACLE_CONFIG.DIAG_TRACE}/${file}:`, failure].join('\n'));
+    this.instance.logAlertEvent([`Errors in file ${this.instance.sessionTracePath(this.instance.getServerProcess(sid)?.pid ?? 0)}:`, failure].join('\n'));
   }
 
   private fireLogonTriggers(sid: number, executor: OracleExecutor, clientIp: string | null): void {
@@ -2152,6 +2149,39 @@ export class OracleDatabase implements SqlCommandHost {
     return emptyResult(`Warning: ${label} altered with compilation errors.`);
   }
 
+  private sessionZoneNamed(value: string): OracleTimeZoneSpec {
+    if (value === 'LOCAL') return hostOffsetSpec(this.instance.hostClock());
+    if (value === 'DBTIMEZONE') return this.instance.timeZone;
+    const zone = parseOracleTimeZone(value);
+    if (zone === null) throw oracleFailure(timeZoneRefusal(value));
+    return zone;
+  }
+
+  private applySessionSetting(name: string, value: string, ctx: ExecutionContext, sid: number): ResultSet | undefined {
+    const session = ctx.session as { setCurrentSchema?: (schema: string) => void; nls?: NlsSettings } | undefined;
+    switch (name) {
+      case 'SERVEROUTPUT': ctx.serverOutput = value.toUpperCase() === 'ON'; return undefined;
+      case 'CONTAINER': return this.switchSessionContainer(ctx, value);
+      case 'CURRENT_SCHEMA':
+        if (!this.catalog.userExists(value)) throw oracleFailure(ORACLE_ERRORS.ORA_01435);
+        ctx.currentSchema = value;
+        session?.setCurrentSchema?.(value);
+        return undefined;
+      case 'SQL_TRACE': case 'EVENTS':
+        if (!this.securityEngine.privileges.hasSystemPrivilege(ctx.currentUser.toUpperCase(), 'ALTER SESSION')) throw oracleFailure(ORACLE_ERRORS.ORA_01031);
+        return undefined;
+      case 'ISOLATION_LEVEL':
+        if (ctx.currentUser.toUpperCase() === 'SYS' && value === 'SERIALIZABLE') throw oracleFailure(ORACLE_ERRORS.ORA_08178);
+        return undefined;
+    }
+    if (!isInitializationParameter(name)) return undefined;
+    requirePermittedValue(name, paramType('', name.toLowerCase()), value);
+    requireAcceptableSessionValue(name, value);
+    if (name === 'TRACEFILE_IDENTIFIER') this.instance.identifyTraceFile(sid, value);
+    session?.nls?.setSessionParameter(name, ENUMERATED_SESSION_PARAMETERS.has(name) ? value.toUpperCase() : value);
+    return undefined;
+  }
+
   execAlterSession(stmt: AlterSessionStatement, ctx: ExecutionContext, sid: number): ResultSet {
     if (stmt.closeDbLink) {
       const outcome = this.closeDbLinkSession({ sid, currentUser: ctx.currentUser }, stmt.closeDbLink);
@@ -2163,50 +2193,16 @@ export class OracleDatabase implements SqlCommandHost {
       }
       return emptyResult('Session altered.');
     }
-    if (stmt.param && stmt.value !== undefined) {
-      if (stmt.param === 'SERVEROUTPUT') {
-        ctx.serverOutput = stmt.value === 'ON';
-      } else if (stmt.param === 'CURRENT_SCHEMA') {
-        if (!this.catalog.userExists(stmt.value)) {
-          throw new OracleError(1435, 'user does not exist');
-        }
-        ctx.currentSchema = stmt.value;
-        const sess = ctx.session as { setCurrentSchema?: (s: string) => void } | undefined;
-        sess?.setCurrentSchema?.(stmt.value);
-      } else if (stmt.param === 'CONTAINER') {
-        return this.switchSessionContainer(ctx, stmt.value);
-      } else if (stmt.param === 'SQL_TRACE' || stmt.param === 'EVENTS') {
-        if (!this.securityEngine.privileges.hasSystemPrivilege(ctx.currentUser.toUpperCase(), 'ALTER SESSION')) throw oracleFailure(ORACLE_ERRORS.ORA_01031);
-      } else if (stmt.param === 'TIME_ZONE') {
-        const spec = parseOracleTimeZone(stmt.value);
-        if (spec === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01882), ORACLE_ERRORS.ORA_01882);
-        const sess = ctx.session as { timeZone?: OracleTimeZoneSpec } | undefined;
-        if (sess) sess.timeZone = spec;
-      } else if (stmt.param.startsWith('NLS_')) {
-        if (!isNlsParameter(stmt.param)) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_00922), ORACLE_ERRORS.ORA_00922.replace(/^ORA-\d+: /, ''));
-        (ctx.session as { nls?: NlsSettings } | undefined)?.nls?.apply(stmt.param, stmt.value);
-      } else if (stmt.param === 'ISOLATION_LEVEL') {
-        if (!['SERIALIZABLE', 'READ COMMITTED'].includes(stmt.value.replace(/^'|'$/g, '').trim().toUpperCase().replace(/\s+/g, ' '))) {
-          throw new OracleError(2183, ORACLE_ERRORS.ORA_02183.replace(/^ORA-\d+: /, ''));
-        }
-        if (ctx.currentUser.toUpperCase() === 'SYS' && /serializable/i.test(stmt.value)) throw oracleFailure(ORACLE_ERRORS.ORA_08178);
-      }
-      const allowed = valuesRefusingOthers(stmt.param);
-      const wanted = stmt.value.replace(/^'|'$/g, '');
-      if (allowed !== null && !allowed.some(value => value.toUpperCase() === wanted.toUpperCase())) {
-        throw oracleFailure(oracleError(ORACLE_ERRORS.ORA_00096, wanted.toUpperCase(), stmt.param.toLowerCase(), allowed.join(', ')));
-      }
-      if (!SESSION_ONLY_PARAMETERS.has(stmt.param) && !stmt.param.startsWith('NLS_') && this.instance.hasParameter(stmt.param.toLowerCase()) && !isSessionModifiable(stmt.param.toLowerCase())) {
-        throw oracleFailure(isStaticParameter(stmt.param) ? ORACLE_ERRORS.ORA_02095 : ORACLE_ERRORS.ORA_02096);
-      }
-      if (!SESSION_ONLY_PARAMETERS.has(stmt.param) && !stmt.param.startsWith('NLS_') && this.instance.hasParameter(stmt.param.toLowerCase())) {
-        const given = stmt.value.replace(/^'|'$/g, '');
-        (ctx.session as { nls?: NlsSettings } | undefined)?.nls?.setSessionParameter(stmt.param, ENUMERATED_SESSION_PARAMETERS.has(stmt.param) ? given.toUpperCase() : given);
-      }
-      if (!SESSION_ONLY_PARAMETERS.has(stmt.param) && !stmt.param.startsWith('NLS_') && !this.instance.hasParameter(stmt.param.toLowerCase())) {
-        throw new OracleError(2248, ORACLE_ERRORS.ORA_02248.replace(/^ORA-\d+: /, ''));
-      }
+    const settings = requireWellFormedSettings(stmt, name => this.instance.hasParameter(name)).map(({ name, value = '' }) => ({ name, value }));
+    const appliedLast = (name: string): boolean => name === 'TIME_ZONE' || name.startsWith('NLS_');
+    for (const { name, value } of settings.filter(setting => !appliedLast(setting.name))) {
+      const switched = this.applySessionSetting(name, value, ctx, sid);
+      if (switched !== undefined) return switched;
     }
+    const session = ctx.session as { timeZone?: OracleTimeZoneSpec; nls?: NlsSettings } | undefined;
+    const zones = settings.filter(setting => setting.name === 'TIME_ZONE').map(setting => this.sessionZoneNamed(setting.value));
+    for (const { name, value } of settings) if (isNlsParameter(name)) session?.nls?.apply(name, value);
+    if (session !== undefined && zones.length > 0) session.timeZone = zones[zones.length - 1];
     return emptyResult('Session altered.');
   }
 

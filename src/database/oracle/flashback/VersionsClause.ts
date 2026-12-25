@@ -1,5 +1,5 @@
 import type { Expression, Statement } from '../../engine/parser/ASTNode';
-import { transactionXid } from '../views/v_transaction';
+import { transactionXid } from '../storage/UndoSegments';
 
 export type SnapshotKind = 'SCN' | 'TIMESTAMP';
 

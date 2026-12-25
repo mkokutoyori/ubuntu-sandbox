@@ -11,6 +11,7 @@
 
 
 
+import { transactionXid } from '../storage/UndoSegments';
 import { DEFAULT_LISTENER } from '../listener/ListenerConfiguration';
 import type { OracleBlockCorruptionType } from '../events';
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
@@ -150,6 +151,7 @@ export class OracleRuntimeStateActor {
         if (sess) sess.inTransaction = false;
         const tx = this.state.transactions.get(p.txId);
         if (tx) tx.status = 'COMMITTED';
+        if (tx !== undefined && tx.usedUrec > 0) this.state.undoReleasedAt.set(transactionXid(p.txId).usn, hostNowMs());
         this.state.transactions.delete(p.txId);
         this.state.statistics.add(sessionNumber(p.sessionId), 'user commits', 1);
       })),

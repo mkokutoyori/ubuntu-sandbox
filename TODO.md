@@ -7821,14 +7821,12 @@ chantier de sous-systeme, comme indique.
 - **Chaines de calendrier** (`scheduler/CalendarEvaluator.ts`) : 16 des 420 expressions aleatoires capturees sur 19.3 ne donnent pas la meme reponse, listees dans
   `probe-oracle-calendar-strings-measured-on-19-3`. Onze tiennent plusieurs `BYTIME` : 19.3 ajoute alors une date qu'aucune clause ne permet. Cinq combinent `BYMONTH`
   et `WEEKLY`/`HOURLY` : 19.3 perd l'alignement en sautant des mois. La regle interne n'est pas documentee et les captures n'en donnent pas une seule.
-- **`TO_TIMESTAMP_TZ`** : un decalage de `+14:01` a `+15:59` est refuse (ORA-01882) alors que 19.3 l'accepte (`parseOracleTimeZone` porte la limite de `ALTER SESSION SET TIME_ZONE`).
 - **Verrous de ligne** : un UPDATE en conflit dans un bloc PL/SQL ou par une connexion Oracle Net echoue tout de suite (ORA-00054) ; `WAIT n` rend ORA-30006
   sans attendre ; ORA-00060 n'est pas ecrit dans le journal d'alerte. L'executeur est synchrone.
 - **Cout de l'optimiseur** : un parcours complet de 60 000 lignes coute 216 pour 223 en 19.3, sans part de CPU.
-- **Vues et colonnes** : `DBA_UNDO_EXTENTS` et `DBA_LOCKS` manquent ; `V$UNDOSTAT` est vide ; `V$TRANSACTION`
-  donne `START_TIME` au format ISO ; les noms de segments d'annulation n'ont pas leur suffixe ; `V$SYSTEM_EVENT` ne range pas toutes les classes d'attente ;
-  l'ordre de `DBA_AUTOTASK_CLIENT` n'est pas celui de 19.3 ; `V$SQL` n'a ni `CHILD_NUMBER` ni `PLAN_HASH_VALUE` remplis.
+- **Vues et colonnes** : `V$UNDOSTAT` est vide ; `V$SYSTEM_EVENT` ne range pas toutes les classes d'attente ; `V$SQL` n'a ni `CHILD_NUMBER` ni
+  `PLAN_HASH_VALUE` remplis. `DBA_UNDO_EXTENTS` montre les deux extensions d'une base neuve et ne grossit pas avec les transactions ; `DBA_SEGMENTS` ne liste
+  pas les segments `TYPE2 UNDO` ; `V$LOCK` n'a pas le verrou `AE` (mode 4) que chaque session de 19.3 tient. Il faut un vrai stockage de l'annulation.
 - **`DBMS_SPACE.SPACE_USAGE`** ne rend rien ; les segments d'index gardent la taille de pointe de la table apres `TRUNCATE` ou `MOVE`.
-- **Refus absents** : ORA-30013 quand on supprime le tablespace d'annulation actif, ORA-01723 dans un CTAS, ORA-00068 hors de `open_cursors` et
-  `optimizer_index_cost_adj`. `ALTER SYSTEM SET … SID='*'` n'est pas lu. `tracefile_identifier` ne change pas `V$DIAG_INFO`.
+- **`NULL - SYSDATE`** est accepte ; 19.3 rend ORA-00932 (expected CHAR got DATE).
 - **`SELECT … AS OF`** dans les secondes qui suivent un CTAS rend ORA-01466 ; **`ALTER DATABASE MOVE DATAFILE`** vers `/tmp` laisse ORA-01157.

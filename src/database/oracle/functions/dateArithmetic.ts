@@ -1,9 +1,9 @@
 import { OracleError } from '../../engine/types/DatabaseError';
-import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
+import { ORACLE_ERRORS } from '../OracleConfig';
 import { oracleFailure } from '../OracleFailure';
 import { utcMsForLocal } from '@/network/core/time/TimeZoneRegistry';
 import {
-  formatOracleOffset, oracleOffsetMinutes, parseOracleTimeZone, type OracleTimeZoneSpec,
+  formatOracleOffset, oracleOffsetMinutes, parseOracleTimeZone, timeZoneRefusal, type OracleTimeZoneSpec,
 } from '../time/OracleTimeZone';
 
 const MS_PER_DAY = 86_400_000;
@@ -170,7 +170,7 @@ function offsetAtWall(spec: OracleTimeZoneSpec, wallMs: number): number {
 
 export function attachTimeZone(wallText: string, zoneText: string): string {
   const spec = parseOracleTimeZone(zoneText);
-  if (spec === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01882), ORACLE_ERRORS.ORA_01882);
+  if (spec === null) throw oracleFailure(timeZoneRefusal(zoneText));
   const match = TIMESTAMP_TEXT.exec(wallText.trim().replace('T', ' '));
   if (match === null) throw new OracleError(1830, 'date format picture ends before converting entire input string');
   const wallMs = Date.parse(`${match[1].replace(' ', 'T')}Z`);

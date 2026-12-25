@@ -90,8 +90,8 @@ export function listenerDiagnosticHome(hostName: string, listener = 'listener'):
   return `${ORACLE_CONFIG.BASE}/diag/tnslsnr/${hostName.toLowerCase()}/${listener.toLowerCase()}`;
 }
 
-export function sessionTraceFileName(sid: string, pid: number): string {
-  return `${sid}_ora_${pid}.trc`;
+export function sessionTraceFileName(sid: string, pid: number, identifier = ''): string {
+  return `${sid}_ora_${pid}${identifier === '' ? '' : `_${identifier}`}.trc`;
 }
 
 export const BACKGROUND_PROCESS_DESCRIPTIONS: Readonly<Record<string, string>> = {
@@ -483,7 +483,18 @@ export const ORACLE_ERRORS = {
   ORA_01858: 'ORA-01858: a non-numeric character was found where a numeric was expected',
   ORA_01861: 'ORA-01861: literal does not match format string',
   ORA_01862: 'ORA-01862: the numeric value does not match the length of the format item',
+  ORA_01874: 'ORA-01874: time zone hour must be between -15 and 15',
+  ORA_01875: 'ORA-01875: time zone minute must be between -59 and 59',
   ORA_01882: 'ORA-01882: timezone region not found',
+  ORA_02246: 'ORA-02246: missing EVENTS text',
+  ORA_02421: 'ORA-02421: missing or invalid schema authorization identifier',
+  ORA_01780: 'ORA-01780: string literal required',
+  ORA_04017: 'ORA-04017: invalid value %s (length = %s) for parameter %s',
+  ORA_13501: 'ORA-13501: Cannot drop SYSAUX tablespace',
+  ORA_30013: "ORA-30013: undo tablespace '%s' is currently in use",
+  ORA_43751: 'ORA-43751: invalid %s value for parameter %s',
+  ORA_48912: 'ORA-48912: The specified trace filename is too long',
+  ORA_48934: 'ORA-48934: invalid input for the file name identifier',
 
   // ── Constraint Errors ──
   /** Integrity constraint violated - parent key not found */

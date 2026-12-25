@@ -23,6 +23,7 @@ export interface LiteralExpr extends ASTNode {
   dataType: 'number' | 'string' | 'null' | 'boolean' | 'date' | 'timestamp' | 'interval';
   value: string | number | null | boolean | Date;
   binaryFloating?: 'BINARY_DOUBLE' | 'BINARY_FLOAT';
+  emptyString?: boolean;
 }
 
 export interface IdentifierExpr extends ASTNode {
@@ -935,6 +936,8 @@ export interface AlterSystemStatement extends ASTNode {
   deferred?: boolean;
   comment?: string;
   scope?: 'MEMORY' | 'SPFILE' | 'BOTH';
+  instanceSid?: string;
+  misplacedSidOffset?: number;
   /** For KILL SESSION / DISCONNECT SESSION: 'sid,serial#' */
   sessionId?: string;
   immediate?: boolean;
@@ -1478,11 +1481,20 @@ export interface AlterCompileStatement extends ASTNode {
   part?: 'SPECIFICATION' | 'BODY' | 'PACKAGE';
 }
 
-/** `ALTER SESSION SET param = value` (and other ALTER SESSION forms, captured loosely). */
+export interface SessionSetting {
+  name: string;
+  value?: string;
+  writtenAs?: ParameterValueForm;
+  equalSign?: boolean;
+  nameIsWord?: boolean;
+  nameIsQuoted?: boolean;
+  nameOffset?: number;
+  valueOffset?: number;
+}
+
 export interface AlterSessionStatement extends ASTNode {
   type: 'AlterSessionStatement';
-  param?: string;
-  value?: string;
+  settings?: SessionSetting[];
   closeDbLink?: string;
   invalidOption?: boolean;
 }

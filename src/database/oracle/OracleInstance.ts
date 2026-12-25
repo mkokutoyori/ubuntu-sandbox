@@ -224,6 +224,7 @@ export interface ServerProcess {
   username: string;
   osUser: string;
   local: boolean;
+  traceIdentifier?: string;
 }
 
 export interface RedoLogGroup {
@@ -914,7 +915,14 @@ export class OracleInstance {
 
   damagedBlocksOf(path: string): readonly DamagedBlock[] { return this._damagedBlockProbe?.(path) ?? []; }
 
-  sessionTracePath(processId: number): string { return `${ORACLE_CONFIG.DIAG_TRACE}/${sessionTraceFileName(this.config.sid, processId)}`; }
+  sessionTracePath(processId: number): string {
+    return `${ORACLE_CONFIG.DIAG_TRACE}/${sessionTraceFileName(this.config.sid, processId, this.getServerProcessByPid(processId)?.traceIdentifier)}`;
+  }
+
+  identifyTraceFile(sessionSid: number, identifier: string): void {
+    const process = this._serverProcesses.get(sessionSid);
+    if (process !== undefined) process.traceIdentifier = identifier;
+  }
 
   reportCorruptBlock(read: CorruptBlockRead): void {
     const { file, damage, segment } = read;
@@ -3013,17 +3021,21 @@ export class OracleInstance {
     return this._parameters.has(key) || KNOWN_PARAMETER_NAMES.has(key) || key.startsWith('_') || /^log_archive_dest_(?:state_)?\d+$/.test(key);
   }
 
-  resetParameter(name: string, scope?: 'MEMORY' | 'SPFILE' | 'BOTH'): void {
+  resetParameter(name: string, scope?: 'MEMORY' | 'SPFILE' | 'BOTH', instanceSid: string = ALL_INSTANCES): void {
     this.atHostTime(() => {
       const key = name.toLowerCase();
       const effectiveScope = scope ?? 'SPFILE';
+      if (!this.isTargetedBy(instanceSid)) {
+        if (effectiveScope !== 'MEMORY' && this._spfile.reset(key, instanceSid)) this.writeServerParameterFile();
+        return;
+      }
       const oldValue = this._parameters.get(key);
       const baseline = this._defaultParams.get(key);
       if ((effectiveScope === 'MEMORY' || effectiveScope === 'BOTH') && baseline !== undefined) {
         this._parameters.set(key, baseline);
         this._updateComments.delete(key);
       }
-      if ((effectiveScope === 'SPFILE' || effectiveScope === 'BOTH') && this._spfile.reset(key)) this.writeServerParameterFile();
+      if ((effectiveScope === 'SPFILE' || effectiveScope === 'BOTH') && this._spfile.reset(key, instanceSid)) this.writeServerParameterFile();
       if (effectiveScope !== 'SPFILE') this._modifiedParams.delete(key);
       if (key === 'service_names' && effectiveScope !== 'SPFILE') this.followServiceNames(oldValue, this._parameters.get(key) ?? '');
       this.getBus().publish({
@@ -3037,10 +3049,25 @@ export class OracleInstance {
     return this._parameters.get(name.toLowerCase());
   }
 
-  setParameter(name: string, value: string, scope?: 'MEMORY' | 'SPFILE' | 'BOTH', comment?: string): void {
+  private isTargetedBy(instanceSid: string): boolean {
+    return instanceSid === ALL_INSTANCES || instanceSid === this.config.sid;
+  }
+
+  private writeSpfileParameter(key: string, value: string, comment: string | undefined, instanceSid: string): void {
+    const bigInteger = parameterDefinition(key)?.type === BIG_INTEGER_PARAMETER;
+    this._spfile.set(key, parameterItems(key, value).map((item) => (bigInteger ? parameterBytes(item) : item)), comment ?? null, instanceSid);
+    this.writeServerParameterFile();
+  }
+
+  setParameter(name: string, value: string, scope?: 'MEMORY' | 'SPFILE' | 'BOTH', comment?: string, instanceSid: string = ALL_INSTANCES): void {
     this.atHostTime(() => {
       const key = name.toLowerCase();
-      const effectiveScope = scope ?? this.defaultParameterScope();
+      const written = scope ?? this.defaultParameterScope();
+      if (!this.isTargetedBy(instanceSid)) {
+        if (written !== 'MEMORY') this.writeSpfileParameter(key, value, comment, instanceSid);
+        return;
+      }
+      const effectiveScope = written;
       const oldValue = this._parameters.get(key);
       if (effectiveScope === 'MEMORY' || effectiveScope === 'BOTH') {
         this._parameters.set(key, value);
@@ -3048,9 +3075,7 @@ export class OracleInstance {
         else this._updateComments.set(key, comment);
       }
       if (effectiveScope === 'SPFILE' || effectiveScope === 'BOTH') {
-        const bigInteger = parameterDefinition(key)?.type === BIG_INTEGER_PARAMETER;
-        this._spfile.set(key, parameterItems(key, value).map((item) => (bigInteger ? parameterBytes(item) : item)), comment ?? null);
-        this.writeServerParameterFile();
+        this.writeSpfileParameter(key, value, comment, instanceSid);
       }
       if (effectiveScope !== 'SPFILE') this._modifiedParams.add(key);
       if (key === 'service_names' && effectiveScope !== 'SPFILE') this.followServiceNames(oldValue, value);
@@ -3086,8 +3111,8 @@ export class OracleInstance {
     return this._state !== 'SHUTDOWN' && this._spfilePath === null ? 'MEMORY' : 'BOTH';
   }
 
-  spfileSpecifies(name: string): boolean {
-    return this._spfile.has(name.toLowerCase());
+  spfileSpecifies(name: string, instanceSid: string = ALL_INSTANCES): boolean {
+    return this._spfile.has(name.toLowerCase(), instanceSid);
   }
 
   adoptServerParameterFile(file: ServerParameterFile): void {

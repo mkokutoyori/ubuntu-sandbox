@@ -590,7 +590,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const resource = /invalid profile limit (\w+)/.exec(message)?.[1];
       return resource === undefined ? null : afterKeyword(sql, new RegExp(`\\b${resource}\\s+(-|[A-Za-z_]\\w*)`, 'i'));
     }
-    case '02096': return afterKeyword(sql, /^\s*alter\s+session\s+set\s+([^\s=]+)(?=\s*=)/i);
+    case '02096': return afterKeyword(sql, /^\s*alter\s+(?:session|system)\s+set\s+([^\s=]+)(?=\s*=)/i);
     case '02149': return afterKeyword(sql, /(?:\b(?:drop|exchange|truncate|rename|split|move|modify)\s+partition|\bmerge\s+partitions|\bpartition\s*\()\s*(\w+)/i);
     case '14074': return afterKeyword(sql, /\badd\s+partition\s+(\S+)/i);
     case '14400': return afterKeyword(sql, /^\s*insert\s+into\s+(?:(?:"[^"]+"|[A-Za-z][\w$#]*)\.)?((?:"[^"]+"|[A-Za-z][\w$#]*))/i);

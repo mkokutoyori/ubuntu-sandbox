@@ -11,7 +11,7 @@ import { schemaObjectEvent, type SystemEvent } from './triggers/systemEvents';
 import { isAdministrativeMethod, isSqlPlusProgram, SQL_LOADER_MODULES, type OracleSession } from './security/OracleSession';
 import { sysOperationsAudited } from './security/audit/OsAuditTrail';
 import type { OracleNetTraffic } from '@/network/oracle-net/wire/OracleNetCall';
-import { transactionXid } from './views/v_transaction';
+import { transactionXid, undoSegmentName } from './storage/UndoSegments';
 import { jsonPathMatches, parseJson, type JsonValue } from './functions/jsonPath';
 import { corruptBlockFailure, datafileFailure, invalidNumber, lostDatafileFailure, missingRelation, oracleFailure } from './OracleFailure';
 import { DEFAULT_COLUMN_ALGORITHM, knownTdeAlgorithm } from './security/TdeCipher';
@@ -53,6 +53,7 @@ import { BaseExecutor, type ExecutionContext } from '../engine/executor/BaseExec
 import {
   oracleDateText, oracleOffsetMinutes, oracleTimestampText, oracleZoneLabel,
   type OracleTimeZoneSpec,
+  parseNamedTimeZone,
 } from './time/OracleTimeZone';
 import { ScalarFunctionEvaluator } from './functions/ScalarFunctionEvaluator';
 import { roundNumber } from './functions/numericFunctions';
@@ -402,6 +403,19 @@ function copiedColumn(query: SelectStatement | undefined, index: number): string
   const items = query?.columns ?? [];
   const item = items.some((candidate) => candidate.expr.type === 'Star') ? undefined : items[index];
   return item?.expr.type === 'Identifier' ? item.expr.name.toUpperCase() : null;
+}
+
+const NUMBER_OPERATORS: ReadonlySet<string> = new Set(['+', '-', '*', '/']);
+
+function isArithmeticOnNull(expr: Expression): boolean {
+  switch (expr.type) {
+    case 'Literal': return expr.dataType === 'null';
+    case 'ParenExpr': return isArithmeticOnNull(expr.expr);
+    case 'UnaryExpr': return NUMBER_OPERATORS.has(expr.operator) && isArithmeticOnNull(expr.operand);
+    case 'BinaryExpr': return NUMBER_OPERATORS.has(expr.operator) && (isArithmeticOnNull(expr.left) || isArithmeticOnNull(expr.right));
+    case 'FunctionCall': return expr.name.toUpperCase() === 'TO_NUMBER' && expr.args.length === 1 && isArithmeticOnNull(expr.args[0]);
+    default: return false;
+  }
 }
 
 function isNullLiteralItem(query: SelectStatement, index: number): boolean {
@@ -2636,7 +2650,7 @@ export class OracleExecutor extends BaseExecutor {
     if (moment >= (kind === 'SCN' ? start.scn : start.timeMs)) return;
     if (start.reason === 'DEFINITION') throw this.flashbackFailure(ORACLE_ERRORS.ORA_01466, offset);
     const { usn } = transactionXid(this.txn.activeTxId);
-    throw oracleFailure(ORACLE_ERRORS.ORA_01555, String(usn), `_SYSSMU${usn}$`);
+    throw oracleFailure(ORACLE_ERRORS.ORA_01555, String(usn), undoSegmentName(usn));
   }
 
   private snapshotMoment(schema: string, table: string,
@@ -7950,6 +7964,15 @@ export class OracleExecutor extends BaseExecutor {
     };
   }
 
+  private refuseZeroLengthColumns(columns: ResultSet['columns'], query: SelectStatement): void {
+    const combined = query.setOp !== undefined || query.columns.some(item => item.expr.type === 'Star');
+    const empty = columns.findIndex((column, index) => (/CHAR/.test(column.dataType.baseType) && column.dataType.precision === 0) || (!combined && isArithmeticOnNull(query.columns[index].expr)));
+    if (empty < 0) return;
+    const written = combined ? 0 : query.columns[empty].expr.position.offset;
+    const parentheses = combined ? 0 : /^[\s(]*/.exec(this._lastSqlText.slice(written))?.[0].length ?? 0;
+    throw this.positionedFailure(written + parentheses, ORACLE_ERRORS.ORA_01723);
+  }
+
   private createTableFromQuery(stmt: CreateTableStatement, query: SelectStatement, schema: string, tableName: string): ResultSet {
     const written = stmt.columns;
     const typed = written.find(column => column.dataType.name !== '');
@@ -7961,6 +7984,7 @@ export class OracleExecutor extends BaseExecutor {
     const result = this.refusingRedactedValues(query, () => this.executeSelect(query));
     if (written.length > 0 && written.length !== result.columns.length) throw this.positionedFailure(written[0].position.offset, ORACLE_ERRORS.ORA_01730);
     if (written.length === 0 && query.columns.some(item => item.expr.type !== 'Star' && item.alias === undefined && item.expr.type !== 'Identifier')) this.refuse(ORACLE_ERRORS.ORA_00998);
+    this.refuseZeroLengthColumns(result.columns, query);
     const mandatoryByKeyOnly = this.columnsMandatoryByKeyOnly(query);
     const columns: StorageColMeta[] = result.columns.map((col, i) => ({
       name: written[i]?.name.toUpperCase() ?? col.name,
@@ -8957,8 +8981,23 @@ export class OracleExecutor extends BaseExecutor {
     return this.catalog.getUser(schema)?.defaultTablespace ?? 'USERS';
   }
 
+  private sessionParameterValue(name: string): string | undefined {
+    return (this.context.session as { nls?: NlsSettings } | undefined)?.nls?.typedOverrides().get(name);
+  }
+
+  private requireLiteralZone(literal: LiteralExpr): void {
+    const zone = /\s([+-]\d{1,2}:\d{2})$/.exec(String(literal.value))?.[1];
+    if (zone === undefined) return;
+    try {
+      parseNamedTimeZone(zone);
+    } catch (error) {
+      if (error instanceof OracleError) throw this.positionedFailure(this._lastSqlText.indexOf("'", literal.position.offset), error.message);
+      throw error;
+    }
+  }
+
   private recyclesDroppedTables(tablespace: string | undefined): boolean {
-    if (String(this.instance.getParameter('recyclebin') ?? 'ON').toUpperCase() === 'OFF') return false;
+    if (String(this.sessionParameterValue('recyclebin') ?? this.instance.getParameter('recyclebin') ?? 'ON').toUpperCase() === 'OFF') return false;
     return !['SYSTEM', 'SYSAUX'].includes((tablespace ?? 'USERS').toUpperCase());
   }
 
@@ -9974,6 +10013,7 @@ export class OracleExecutor extends BaseExecutor {
           if (expr.binaryFloating === undefined && Math.abs(literal) >= NUMBER_UPPER_BOUND) throw this.positionedFailure(expr.position.offset, ORACLE_ERRORS.ORA_01426);
           return literal;
         }
+        if (expr.dataType === 'timestamp') this.requireLiteralZone(expr);
         if (expr.dataType === 'timestamp' && /\.\d|\s[+-]\d\d:\d\d$/.test(String(expr.value))) return wallLiteralText(String(expr.value));
         if (expr.dataType === 'date' || expr.dataType === 'timestamp') return coerceDateValue(wallLiteralText(String(expr.value))) ?? new Date(String(expr.value));
         return String(expr.value ?? '');
