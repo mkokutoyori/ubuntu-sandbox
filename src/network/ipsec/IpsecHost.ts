@@ -5,8 +5,8 @@ export interface IpsecHost {
   readonly id: string;
   readonly name: string;
   getName(): string;
-  _sendIkeUdp(destIp: string, payload: unknown, destinationPort?: number): boolean;
-  _sendNatTKeepalive(destIp: string): boolean;
+  _sendIkeUdp(destIp: string, payload: unknown, destinationPort?: number, sourceIp?: string): boolean;
+  _sendNatTKeepalive(destIp: string, sourceIp?: string): boolean;
   _getHostnameInternal(): string;
   _getHostsTable(): RouterHostsTable;
   _ipsecLocalIp(iface: string): string | null;

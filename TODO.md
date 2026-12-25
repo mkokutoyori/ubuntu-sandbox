@@ -12,27 +12,17 @@ Format : `[famille] intitulé` puis constat / mesure / raison du report.
 
 ## Routeur Huawei AR (VRP), IPsec
 
-### [ike] un pair sans `version` initie en IKEv1, la ou un AR initie en IKEv2
-Extrait du guide AR V200R009 (EDOC1000174118) : les deux versions sont
-actives par defaut, l'appareil INITIE en IKEv2 et repond aux deux.
-**Mesure** : `ike peer P` sans `undo version`, un ping sortant vers un
-Cisco IKEv1 : `display ike sa` rend `v1:1` avec `ST`, il a initie en IKEv1. La reponse aux deux versions, elle,
-est faite (sonde `huawei-ipsec-views-vrp-format`), de meme que
-`undo version 1` et `undo version 2`.
-**Pourquoi ce n'est pas ferme** : le choix de la version de l'initiateur est
-dans `negotiateTunnel` d'`IPSecEngine`, en cours de reecriture dans une autre
-branche ; le changer coupe aussi tout tunnel Huawei vers un pair IKEv1 seul
-qui ne porte pas `undo version 2`, lab du livre IPsec compris.
-
-### [ike] `ike-proposal N` ne restreint pas IKEv1, `local-address` ne choisit pas la source
-Les deux sont acceptees, rangees et rendues (une vraie machine les garde),
-mais l'offre IKEv1 porte toutes les propositions de la machine et l'adresse
-source reste celle de l'interface de sortie. En IKEv2 la proposition nommee
-est la seule offerte. **Pourquoi** : meme raison, `initiateIkeWire`.
+### [ipsec] `tunnel local` d'une `ipsec policy` est range et rendu, jamais evalue
+Lu le 2026-12-25 dans `HuaweiIPSecCommands.ts` : `tunnel local <ip>` ecrit
+`tunnelLocal` sur l'entree, `display current-configuration` le rend, et
+aucun chemin d'emission ne le lit. L'adresse source d'une negociation est
+celle de `local-address` (dans l'`ike peer`), sinon celle de l'interface de
+sortie. **Pourquoi** : la page du guide AR qui dit laquelle des deux
+l'emporte quand elles different, et si la commande agit sur une politique
+`isakmp` ou seulement `manual`, n'est pas joignable (voir l'entree suivante).
 
 ### [ike] vues non attestees : `display ike statistics`, `display ipsec profile`
-Aucune sortie verbatim n'est joignable (support.huawei.com rend une page
-vide, les blogs sont hors du reseau autorise). `display ike statistics`
+Aucune sortie verbatim d'un AR n'est joignable. `display ike statistics`
 n'existe donc pas et `display ipsec profile`, `display ipsec session`,
 `display ike global-config`, `display ike pre-shared-key`,
 `display ipsec dynamic-policy`, `display ikev2 proposal|policy|profile` et
@@ -40,6 +30,21 @@ n'existe donc pas et `display ipsec profile`, `display ipsec session`,
 dont une partie est celui d'IOS. Le journal emis par `reset ike sa`
 (`%CRYPTO-5-IKMP_SA_NOT_AUTH`, `LoggingConfig.ts`) est aussi un mnemonique
 IOS. Il faut une capture d'AR pour chacun.
+Repris le 2026-12-25 avec un acces reseau complet : support.huawei.com et
+info.support.huawei.com rendent 403 (« Access Denied ») a un navigateur
+automatise et une coquille vide a `curl` ; ce refus n'a pas ete contourne.
+Pages a ouvrir A LA MAIN, et dont le texte copie suffirait :
+- `display ike statistics { all | msg | cert | v1 | v2 }`, AR500 V200R007 :
+  support.huawei.com/enterprise/en/doc/EDOC1000097293/722b7c06/display-ike-statistics
+- `display ipsec profile [ brief | name <nom> ]`, AR V200R007, chapitre
+  « IPSec configuration commands » : .../zh/doc/EDOC1000097173/bbfcca36, et
+  V200R010 : .../en/doc/EDOC1100207804/bbfcca36/ipsec-configuration-commands
+La seule capture trouvee ailleurs, `display ike statistics v1` sur un AR
+d'eNSP (blog Labnario « IPSec on Huawei AR router », copie silo.tips), donne
+les libelles mais a perdu ses espaces, et ses compteurs voisins sont des
+valeurs non initialisees (3435973836) : elle ne fixe ni l'alignement ni le
+sens de « profile peers : 17 » sur un routeur qui n'a qu'un pair. Les
+sorties H3C du meme nom ne valent pas pour VRP.
 
 ## Commutateur Huawei (VRP)
 
@@ -3320,8 +3325,7 @@ le FortiGate repond `set eap enable` avec certificat, sonde
   (GRE + PPP, L2TP/IPsec, SSTP sur TLS) ;
 - `MachineCertificate` et un EAP autre que MSCHAPv2 (EAP-TLS, PEAP decrits
   par `-EapConfigXmlStream`) : refuses en le nommant ;
-- `rasdial` sans argument, mot de passe `*`, `/callback`, `/phonebook`,
-  `/prefixsuffix` : refuses (« this simulator does not implement ... ») ;
+- mot de passe `*`, `/callback`, `/phonebook`, `/prefixsuffix` : refuses (« this simulator does not implement ... ») ;
 - Windows exige l'EKU Server Authentication sur le certificat du serveur :
   non verifiee (la chaine et le nom le sont) ;
 - l'adaptateur PPP est rendu par `ipconfig` (bloc de la doc Azure P2S) mais
@@ -3332,13 +3336,11 @@ le FortiGate repond `set eap enable` avec certificat, sonde
 - en tunnel partage, Windows ajoute aussi la route de classe de l'adresse
   attribuee (sauf `DisableClassBasedDefaultRoute`) : non modelisee, seules
   les routes du profil (`Add-VpnConnectionRoute`) passent par le tunnel.
-Textes non atteints, donc choisis et nommes ici : la sortie de `rasdial`
-sans argument ; les lignes d'aide qui suivent `Remote Access error n - ...`
-(la capture allemande montre « Weitere Hilfe zu diesem Fehler ... hh
-netcfg.chm » ; le simulateur s'arrete a la ligne d'erreur, dont la forme
-anglaise vient des forums) ; la sortie de `/disconnect` (le simulateur rend
-`Command completed successfully.`) et d'un `/disconnect` sans connexion
-(refuse) ; la passerelle de l'adaptateur PPP en tunnel complet (vide, comme
+Textes non atteints, donc choisis et nommes ici : `rasdial` sans argument
+quand PLUSIEURS connexions sont etablies (les captures n'en montrent qu'une ;
+le simulateur ecrit `Connected to` une fois, puis un nom par ligne) ; la
+sortie d'un `/disconnect` reussi (`Command completed successfully.`, lue dans
+un extrait de recherche mais pas sur une page ouverte) ; la passerelle de l'adaptateur PPP en tunnel complet (vide, comme
 le tunnel partage de la doc Azure) ; les propositions ESP par defaut de
 Windows (le simulateur reprend DES3/SHA1 de la phase IKE, sans PFS) ;
 l'erreur quand le serveur ne donne pas d'adresse (13868) ou quand aucune

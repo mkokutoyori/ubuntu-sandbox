@@ -87,7 +87,7 @@ Ouvrez `R-ANCELIN`, et gardez la feuille sous les yeux. La phase 1 :
 Huawei range la même chose en deux tiroirs :
 
 - l'**`ike proposal`**, ce sont les algorithmes : l'équivalent exact de l'`isakmp policy`. Attention à `authentication-algorithm`, qui désigne ici le **hachage**, et à `authentication-method`, qui désigne la clé pré-partagée. Les deux noms se ressemblent, et tout le monde se fait avoir une fois ;
-- l'**`ike peer`**, c'est le correspondant : son adresse, sa clé, la proposition à utiliser. `undo version 2` interdit IKEv2 avec lui, et `exchange-mode main` choisit le mode principal.
+- l'**`ike peer`**, c'est le correspondant : son adresse, sa clé, la proposition à utiliser. `undo version 2` interdit IKEv2 avec lui, et `exchange-mode main` choisit le mode principal. Ne sautez pas cette ligne : laissé à lui-même, un routeur Huawei **ouvre** en IKEv2, et Kermaric, qui n'a que de l'IKEv1 à proposer aujourd'hui, ne saurait pas répondre.
 
 Puis la phase 2, les trois mêmes pièces et leur assemblage :
 

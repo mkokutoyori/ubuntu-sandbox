@@ -134,8 +134,8 @@ FGT-TREVAL # execute log filter field subtype vpn
 FGT-TREVAL # execute log filter view-lines 100
 FGT-TREVAL # execute log filter field level error
 FGT-TREVAL # execute log display | grep yannick
-23: date=2026-12-28 time=15:15:57 eventtime=1798467357505763000 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="842cf4614f1aee01/cdc88d95686e6bf7" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="IPv4 address pool is exhausted" eapuser="yannick"
-24: date=2026-12-28 time=15:18:40 eventtime=1798467520506694700 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="573240e092da28f7/9e765aad470f8860" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="EAP authentication failed" eapuser="yannick"
+23: date=2026-12-28 time=15:15:57 eventtime=1798467357905729800 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="5bc86ef57a783b92/3e3bd5d17cc035a6" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="IPv4 address pool is exhausted" eapuser="yannick"
+24: date=2026-12-28 time=15:18:40 eventtime=1798467520906653400 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="b8e696dfc801f5d8/c2d9ff1ab3ae2e0a" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="EAP authentication failed" eapuser="yannick"
 ```
 
 La seconde ligne est la bonne : `EAP authentication failed`, `eapuser="yannick"`, avec l'heure et l'adresse d'où l'on a essayé. (La première date de l'exercice du chapitre 20, la plage épuisée. Un journal n'oublie rien, c'est son métier.)
@@ -210,10 +210,10 @@ root@ecoute:~# 12 packets captured
 0 packets dropped by kernel
 tcpdump -n -r chambre.pcap | head -n 4
 reading from file chambre.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-14:20:40.507367 IP 203.0.113.6 > 203.0.113.22: ICMP echo request, id 10, seq 7, length 64
-14:20:40.507369 IP 198.18.0.1 > 203.0.113.6: ICMP time exceeded in-transit, length 36
-14:20:40.507375 IP 203.0.113.6 > 203.0.113.22: ICMP echo request, id 10, seq 8, length 64
-14:20:40.507376 IP 198.18.0.1 > 203.0.113.6: ICMP time exceeded in-transit, length 36
+14:20:40.907326 IP 203.0.113.6 > 203.0.113.22: ICMP echo request, id 10, seq 7, length 64
+14:20:40.907328 IP 198.18.0.1 > 203.0.113.6: ICMP time exceeded in-transit, length 36
+14:20:40.907334 IP 203.0.113.6 > 203.0.113.22: ICMP echo request, id 10, seq 8, length 64
+14:20:40.907335 IP 198.18.0.1 > 203.0.113.6: ICMP time exceeded in-transit, length 36
 [1]+  Done                    tcpdump -i eth0 -n -w chambre.pcap host 203.0.113.6 and not udp port 4500
 ```
 
@@ -324,7 +324,7 @@ root@srv-extranet:~# ls -l /home/yannick
 total 48
 -rw-r--r-- 1 yannick yannick 1724 Dec 28 13:57 brezac.crt
 -rw-r--r-- 1 yannick yannick  178 Dec 28 07:56 brezac.pub
--rw-r--r-- 1 yannick yannick   70 Dec 28 07:56 brezac.sig
+-rw-r--r-- 1 yannick yannick   71 Dec 28 07:56 brezac.sig
 -rw-r--r-- 1 yannick yannick   48 Dec 28 07:53 commande.enc
 -rw-r--r-- 1 yannick yannick   64 Dec 28 07:33 commande.txt
 -rw-r--r-- 1 root    root    1001 Dec 28 13:42 demande-1.csr

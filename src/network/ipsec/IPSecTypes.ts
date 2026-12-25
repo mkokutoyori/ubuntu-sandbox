@@ -101,6 +101,8 @@ export interface CryptoMapEntry {
   ikev2ProfileName?: string;
   isakmpProfileName?: string;
   ikeVersion?: 1 | 2;
+  initiatedIkeVersion?: 1 | 2;
+  localAddress?: string;
   exchangeMode?: 'main' | 'aggressive';
   requireXauth?: boolean;
   eapClient?: EapClientCredentials;

@@ -132,14 +132,14 @@ root@srv-erp:~# ssh-keygen -q -t ed25519 -N '' -C auditeur -f /root/.ssh/id_ed25
 /root/.ssh/id_ed25519 already exists.
 Overwrite (y/n)?
 root@srv-erp:~# cat /root/.ssh/id_ed25519.pub
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILvzMuljhZwXE8nmjkKapZvjDOIG0umWdsFy1RA2X+0X root@srv-erp
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGXOUQPWE3Bpl6AeuIMolDJxo0c/cU65RLALw7q2YejF root@srv-erp
 ```
 
 On la dépose à Brézac :
 
 ```console
 root@gw-brezac:~# mkdir -p /root/.ssh && chmod 700 /root/.ssh
-root@gw-brezac:~# echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILvzMuljhZwXE8nmjkKapZvjDOIG0umWdsFy1RA2X+0X root@srv-erp' >> /root/.ssh/authorized_keys
+root@gw-brezac:~# echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGXOUQPWE3Bpl6AeuIMolDJxo0c/cU65RLALw7q2YejF root@srv-erp' >> /root/.ssh/authorized_keys
 root@gw-brezac:~# chmod 600 /root/.ssh/authorized_keys
 ```
 
@@ -200,10 +200,10 @@ Trois reproches que vous pourriez me faire, et vous auriez raison. Le script se 
 ```console
 root@srv-erp:~# cd /root/audit/*/
 root@srv-erp:~/audit/2026-12-28# cat empreintes.sha256
-ce510f4e5a2c570a171d0e6ecdc5299ae52317fe29c5e437153857de4795dee0  ancelin.txt
-87b935fd58e4901893c0780c85be776a010ef97ba26559861b36096dd39cbe4f  brezac.txt
-f1d03bd9a2bf640f5d058dec9506bea6fc5d0826b7d6e941eba05eb72b07b1ff  kermaric.txt
-e4cf8d0080f6d2f1495a7e4e3e43dc1b438f486d47e9fbab8b78c0392335d61d  treval.txt
+ac3c4bc7661a9bbf7d54a1694fd676db654efd055cbc36e738ec1df5db2d191f  ancelin.txt
+37771a1928b78df9c1eafb4a9c295b2205ec30c9c91ce9f215c7f7a5519b1a97  brezac.txt
+c38169f9d974e8b3e2f5b9a8e5b79b74b1b50aa29758335414d40bc47eff973e  kermaric.txt
+7fa070a9751c4959b37c4d70905fdac80d677392cd88b2e785921c67db9b879d  treval.txt
 root@srv-erp:~/audit/2026-12-28# sha256sum -c empreintes.sha256
 ancelin.txt: OK
 brezac.txt: OK
@@ -359,7 +359,7 @@ username carl secret 5
 username dave secret 5
 username gerant privilege 15
 root@srv-erp:~/audit/2026-12-28# sed -n '/display local-user/,$p' ancelin.txt
-### 2026-12-28 15:36:57 ancelin : display local-user
+### 2026-12-28 15:36:58 ancelin : display local-user
   ----------------------------------------------------------------------
   User-name                State  AuthMask  AdminLevel
   ----------------------------------------------------------------------
@@ -413,18 +413,18 @@ Est-ce un écart ? Cela dépend de votre critère, et c'est bien pour cela qu'on
 root@srv-erp:~/audit/2026-12-28# for f in kermaric ancelin treval brezac; do echo "== $f"; grep -A 2 -E 'show clock|display clock|system status|: date' $f.txt | grep -E '[0-9]:[0-9]'; grep -h 'System time' $f.txt; done
 == kermaric
 ### 2026-12-28 15:36:57 kermaric : show clock
-*15:36:57.333 UTC Mon Dec 28 2026
+*15:36:57.983 UTC Mon Dec 28 2026
 == ancelin
-### 2026-12-28 15:36:57 ancelin : display clock
-2026-12-28 15:36:57
+### 2026-12-28 15:36:58 ancelin : display clock
+2026-12-28 15:36:58
 == treval
 ### 2026-12-28 15:36:58 treval : get system status
 Virus-DB: 1.00000(2020-01-01 01:00)
 System time: Mon Dec 28 16:36:58 2026
 == brezac
-### 2026-12-28 15:36:58 brezac : date
-Mon Dec 28 15:36:58 UTC 2026
-### 2026-12-28 15:36:58 brezac : cat /etc/ipsec.conf
+### 2026-12-28 15:36:59 brezac : date
+Mon Dec 28 15:36:59 UTC 2026
+### 2026-12-28 15:36:59 brezac : cat /etc/ipsec.conf
 ```
 
 Deux choses à voir. Kermaric met une étoile devant son heure : chez Cisco, elle signifie que cette heure ne vient d'aucune source de confiance. Tréval annonce une heure de plus que les autres : rien de grave, il l'affiche dans le fuseau français quand les autres comptent en heure universelle.
@@ -443,7 +443,7 @@ root@srv-erp:~/audit/2026-12-28# grep -E '^-P|-p (udp|esp)' brezac.txt
 -A INPUT -s 203.0.113.2/32 -p udp -m multiport --dports 500,4500 -j ACCEPT
 -A INPUT -s 203.0.113.2/32 -p esp -j ACCEPT
 root@srv-erp:~/audit/2026-12-28# grep '/etc/ipsec.secrets$' brezac.txt
-### 2026-12-28 15:36:58 brezac : ls -l /etc/ipsec.secrets
+### 2026-12-28 15:36:59 brezac : ls -l /etc/ipsec.secrets
 -rw------- 1 root root 17 Dec 28 13:55 /etc/ipsec.secrets
 ```
 
@@ -553,7 +553,7 @@ R-KERMARIC(config)#no username bob
 R-KERMARIC(config)#no username carl
 R-KERMARIC(config)#no username dave
 R-KERMARIC(config)#end
-*Dec 28 15:41:18.888: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 15:41:19.588: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
