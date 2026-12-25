@@ -1,5 +1,6 @@
 import type { PkiPeerStore } from './PkiPeers';
 import { PeapMsChapV2InnerAuthServer } from '../../../radius/eaptls/PeapMsChapV2InnerAuth';
+import type { CrlPolicyDeps, CrlPolicyStore } from './CrlPolicy';
 import type { OcspPolicyStore } from './OcspPolicy';
 import type { OcspWireDeps } from '../../../http/ocsp/OcspHttpClient';
 import type { IkeCertAuthConfig } from '../../../ipsec/IkeCertAuthConfig';
@@ -103,6 +104,7 @@ export interface IpsecIdentitySources {
   serverName?(): string;
   readonly pkiPeers?: PkiPeerStore;
   readonly ocsp?: { readonly policy: OcspPolicyStore; readonly deps: OcspWireDeps };
+  readonly crls?: { readonly policy: CrlPolicyStore; readonly deps: CrlPolicyDeps };
 }
 
 export function programIpsecEngine(
@@ -143,7 +145,7 @@ export function programIpsecEngine(
       entry.ppk = tunnel.ppk;
       entry.acceptedPeerIdentities = acceptedIdentities(tunnel, identities);
       entry.ikeAuthentication = tunnel.authMethod === 'signature' ? 'signature' : 'pre-share';
-      entry.ikeCertAuth = certificateAuthFor(tunnel, certificates, now, identities.pkiPeers, identities.ocsp);
+      entry.ikeCertAuth = certificateAuthFor(tunnel, certificates, now, identities.pkiPeers, identities.ocsp, identities.crls);
       entry.requirePeerIdentity = tunnel.peerType === 'one';
       entry.trafficSelectors = selectorsOf(selector);
       if (selector?.pfs) entry.pfsGroup = `group${selector.dhGroups[0] ?? 14}`;
@@ -262,6 +264,7 @@ function programLiveness(engine: IPSecEngine, tunnels: IpsecTunnelTable): void {
 function certificateAuthFor(
   tunnel: Phase1Tunnel, certificates: CertificateStore, now?: () => number, peers?: PkiPeerStore,
   ocsp?: { readonly policy: OcspPolicyStore; readonly deps: OcspWireDeps },
+  crls?: { readonly policy: CrlPolicyStore; readonly deps: CrlPolicyDeps },
 ): IkeCertAuthConfig | undefined {
   const local = tunnel.authMethod === 'signature' ? certificates.local(tunnel.certificate) : undefined;
   if (local === undefined) return undefined;
@@ -278,20 +281,22 @@ function certificateAuthFor(
       trustAnchors, revocationCheck: 'none', clock: now,
     }),
     peerAcceptable: (_peerIp, cert) => {
-      const ocspRefusal = (override: string): string | null => {
-        if (!ocsp) return null;
+      const revocationRefusal = (override: string): string | null => {
         const issuer = certificates.authorityNames()
           .map(name => certificates.authority(name)?.certificate)
           .find(candidate => candidate !== undefined && candidate.subject === cert.issuer);
+        const listed = crls?.policy.verdictFor(cert, issuer, crls.deps) ?? { checked: false, refusal: null };
+        if (listed.refusal !== null) return listed.refusal;
+        if (!ocsp || (listed.checked && ocsp.policy.currentSettings().status === 'enable')) return null;
         const verdict = ocsp.policy.verdictFor(cert, issuer, trustAnchors, override, ocsp.deps);
         return 'reason' in verdict ? verdict.reason : null;
       };
-      if (!restricted) return ocspRefusal('');
+      if (!restricted) return revocationRefusal('');
       const matched = peers?.acceptingPeer(
         tunnel.peerType === 'peer' ? tunnel.peerName : undefined,
         tunnel.peerType === 'peergrp' ? tunnel.peerGroupName : undefined, cert,
         ca => certificates.authority(ca)?.certificate.subject);
-      return matched ? ocspRefusal(matched.ocspOverrideServer ?? '') : 'Peer certificate not accepted';
+      return matched ? revocationRefusal(matched.ocspOverrideServer ?? '') : 'Peer certificate not accepted';
     },
   };
 }

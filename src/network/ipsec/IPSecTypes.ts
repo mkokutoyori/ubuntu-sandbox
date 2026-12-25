@@ -97,6 +97,7 @@ export interface CryptoMapEntry {
   aclName: string;
   pfsGroup?: string;                 // e.g. 'group14'
   saLifetimeSeconds?: number;
+  saLifetimeKilobytes?: number;
   ikev2ProfileName?: string;
   isakmpProfileName?: string;
   ikeVersion?: 1 | 2;
@@ -108,6 +109,8 @@ export interface CryptoMapEntry {
   peerHostname?: string;
   /** Huawei `ike-peer NAME` — named peer whose remote-address feeds `peers`. */
   ikePeerName?: string;
+  isakmpPolicyPriority?: number;
+  ikev2ProposalNames?: readonly string[];
   localIdentity?: string;
   acceptedPeerIdentities?: readonly string[];
   requirePeerIdentity?: boolean;
@@ -202,6 +205,8 @@ export interface IKEv2Profile {
   authRemote: string;  // 'pre-share'
   keyringName?: string;
   keyringLocalName?: string;
+  signTrustpoint?: string;
+  verifyTrustpoint?: string;
   identityLocal?: string;
   selfIdentity?: string;
   dpd?: DPDConfig;
@@ -215,6 +220,7 @@ export interface IPSecProfile {
   transformSetName: string;
   mode: 'tunnel' | 'transport';
   saLifetimeSeconds?: number;
+  saLifetimeKilobytes?: number;
 }
 
 // ─── IKE SA Database ─────────────────────────────────────────────────
@@ -256,6 +262,7 @@ export interface IKE_SA {
   exchangeMode?: 'main' | 'aggressive';
   failureReason?: string;
   failedPhase?: 1 | 2;
+  ikeVersion?: 1 | 2;
 }
 
 /** DPD notify carried over UDP 500 — the ACK must echo the probe's seq (RFC 3706). */

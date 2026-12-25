@@ -277,6 +277,7 @@ function informationalBytes(message: IsakmpDpdMessage | IsakmpDeleteMessage): nu
 const UNDECODED_PAYLOAD_BYTES = 64;
 
 export function ikePayloadLength(payload: unknown): number {
+  if ((payload as { type?: string } | null)?.type === 'nat-t-keepalive') return 1;
   if (payload instanceof Uint8Array) return payload.length;
   return isIkeDatagram(payload) ? ikeDatagramBytes(payload).length : UNDECODED_PAYLOAD_BYTES;
 }

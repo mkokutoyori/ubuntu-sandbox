@@ -149,7 +149,7 @@ export interface LinuxNetKernel {
   resolveRouteFromTable(
     targetIP: IPAddress,
     fromIP: IPAddress | null,
-  ): { iface: string; nextHopIP: IPAddress; table: number } | null;
+  ): { iface: string; nextHopIP: IPAddress; table: number; source?: IPAddress } | null;
 
   // ─── ARP ─────────────────────────────────────────────────────────
   getArpTable(): ReadonlyMap<string, ARPEntry>;

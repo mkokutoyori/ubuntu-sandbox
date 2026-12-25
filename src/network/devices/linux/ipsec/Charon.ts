@@ -63,6 +63,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const PSK_METHOD = 'pre-shared key';
 const CERTIFICATE_AUTHENTICATED = '';
 const CHARON_CONF_PATH = '/etc/strongswan.d/charon.conf';
+const STRONGSWAN_CONF_PATH = '/etc/strongswan.conf';
+const DEFAULT_NAT_KEEPALIVE = 20;
 const AUTHENTICATION_REASONS = /PSK mismatch|AUTHENTICATION_FAILED|Certificate|Peer ID|TS_UNACCEPTABLE|No matching transform/;
 const EAP_CLIENT_METHODS: ReadonlySet<string> = new Set(['eap', 'eap-mschapv2']);
 const MSCHAPV2_ERROR_NAMES: Readonly<Record<number, string>> = Object.freeze({
@@ -218,6 +220,10 @@ function parseDuration(text: string | undefined, fallback: number): number {
   return Number.parseInt(match[1], 10) * scale;
 }
 
+function addressRefusal(reason: string): CharonLine[] {
+  return /^IPv4 (address )?pool/.test(reason) ? [dbg1('IKE', 'received INTERNAL_ADDRESS_FAILURE notify, no CHILD_SA built')] : [];
+}
+
 function randomBelow(bound: number): number {
   return bound <= 0 ? 0 : Math.floor(Math.random() * bound);
 }
@@ -341,6 +347,7 @@ export class Charon {
     const engine = new IPSecEngine(this.engineHost());
     engine.setEventBus(this.host.bus());
     engine.setReplayWindowSize(REPLAY_WINDOW);
+    engine.setIdleNatKeepalive(this.natKeepaliveSeconds());
     engine.setConfigMethod((peerIp, request, entry) => this.assignConfiguration(peerIp, request, entry ?? null));
     engine.start();
     this.engine = engine;
@@ -641,9 +648,9 @@ export class Charon {
     const opening = dbg0('IKE', resolved.version === 1
       ? `initiating ${isAggressive(conn) ? 'Aggressive' : 'Main'} Mode IKE_SA ${ikeName}[${uniqueId}] to ${peer}`
       : `initiating IKE_SA ${ikeName}[${uniqueId}] to ${peer}`);
-    const retransmitLine = (sent: number) => dbg1('IKE', resolved.version === 1
+    const retransmitLine = (sent: number, messageId = 0) => dbg1('IKE', resolved.version === 1
       ? `sending retransmit ${sent} of request message ID 0, seq 1`
-      : `retransmit ${sent} of request with message ID 0`);
+      : `retransmit ${sent} of request with message ID ${messageId}`);
 
     const localRounds = authRoundsOf(conn, 'left');
     const remoteRounds = authRoundsOf(conn, 'right');
@@ -720,8 +727,19 @@ export class Charon {
       ...(credential === null && psk === null ? [] : [dbg0('IKE', `establishing CHILD_SA ${name}{${this.nextChildId}}${this.traps.has(name)
         ? ` reqid ${this.traps.get(name)?.policies.endpoints.reqid}` : ''}`)]),
     ]);
+    if (showsAuth) {
+      const beforeSilence = lines.length;
+      let sent = 0;
+      while (sent < RETRANSMIT_TRIES && engine.repeatUnansweredRequest(peer.toString())) lines.push(retransmitLine(++sent, 1));
+      if (sent > 0 && !engine.hasIkeSA(peer.toString())) {
+        lines.splice(beforeSilence, 0, dbg1('CFG', `selected proposal: ${formatStrongswanProposal(resolved.ike[0])}`), ...ownAuth());
+        lines.push(dbg1('IKE', `giving up after ${RETRANSMIT_TRIES} retransmits`), dbg1('IKE', 'establishing IKE_SA failed, peer not responding'));
+        return fail();
+      }
+    }
     if (!engine.hasIkeSA(peer.toString()) && authLines.length > 0) {
-      lines.push(dbg1('CFG', `selected proposal: ${formatStrongswanProposal(resolved.ike[0])}`), ...ownAuth(), ...authLines);
+      lines.push(dbg1('CFG', `selected proposal: ${formatStrongswanProposal(resolved.ike[0])}`), ...ownAuth(), ...authLines,
+        ...addressRefusal(engine.ikeFailureReason(peer.toString()) ?? ''));
       return fail();
     }
     if (!engine.hasIkeSA(peer.toString())) {
@@ -1188,9 +1206,20 @@ export class Charon {
     return exchange;
   }
 
+  private daemonOption(name: string): string | undefined {
+    for (const path of [CHARON_CONF_PATH, STRONGSWAN_CONF_PATH]) {
+      const set = new RegExp(`^\\s*${name}\\s*=\\s*(\\S+)`, 'm').exec(this.host.vfs.readFile(path) ?? '');
+      if (set !== null) return set[1];
+    }
+    return undefined;
+  }
+
   private aggressivePskAllowed(): boolean {
-    const text = this.host.vfs.readFile(CHARON_CONF_PATH) ?? '';
-    return /^\s*i_dont_care_about_security_and_use_aggressive_mode_psk\s*=\s*(yes|true|1|enabled)\b/m.test(text);
+    return /^(yes|true|1|enabled)$/.test(this.daemonOption('i_dont_care_about_security_and_use_aggressive_mode_psk') ?? '');
+  }
+
+  private natKeepaliveSeconds(): number {
+    return parseDuration(this.daemonOption('keep_alive'), DEFAULT_NAT_KEEPALIVE);
   }
 
   private serves(resolved: ResolvedConn, delivery: CharonDelivery, version: 1 | 2): boolean {
@@ -1858,6 +1887,7 @@ export class Charon {
       egressInterfaceFor: (destination) => host.egressFor(destination)?.interfaceName,
       sendUdp: (destination, port, payload, destinationPort) => {
         if (isIkeExchange(payload)) this.answering(destination, payload);
+        else if (port === UDP_PORT_IKE_NAT_T) this.publish(this.nextWorkerThread(), [dbg1('IKE', `sending keep alive to ${destination}[${destinationPort ?? port}]`)]);
         return host.sendUdp(destination, port, payload, destinationPort);
       },
     });

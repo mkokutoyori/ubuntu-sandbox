@@ -36,6 +36,7 @@ export function registerHuaweiNATInterfaceCommands(trie: CommandTrie, ctx: Huawe
     const ifName = ctx.getSelectedInterface();
     if (!ifName) return 'Error: No interface selected.';
     ctx.r()._getNATEngine().setOutsideInterface(ifName);
+    ctx.r()._getNATEngine().implyInsideInterfaces();
     ctx.r()._getNATEngine().addStaticEntry({ localIP, globalIP });
     return '';
   });
@@ -62,6 +63,7 @@ export function registerHuaweiNATInterfaceCommands(trie: CommandTrie, ctx: Huawe
     const ifName = ctx.getSelectedInterface();
     if (!ifName) return 'Error: No interface selected.';
     engine.setOutsideInterface(ifName);
+    engine.implyInsideInterfaces();
     const noPat = args.includes('no-pat');
     if (args[1]?.toLowerCase() === 'address-group' && args[2]) {
       const poolName = stripQ(args[2]);
@@ -99,6 +101,7 @@ export function registerHuaweiNATInterfaceCommands(trie: CommandTrie, ctx: Huawe
     const ifName = ctx.getSelectedInterface();
     if (!ifName) return 'Error: No interface selected.';
     ctx.r()._getNATEngine().setOutsideInterface(ifName);
+    ctx.r()._getNATEngine().implyInsideInterfaces();
     const res = ctx.r()._getNATEngine().addStaticEntry({ localIP, globalIP, protocol: proto as 'tcp' | 'udp', localPort, globalPort });
     if (res.ok === false) return `Error: NAT server conflict (${res.reason}).`;
     return '';

@@ -8,10 +8,23 @@
  * le moteur evalue, les couches vendeur presentent.
  */
 import type { AccessList, ACLEntry, PortSpec } from '../../router/ACLEngine';
+import { VRP_ICMP_NAMES } from './HuaweiAclRule';
 
 function formatPortSpecTokens(spec: PortSpec): string[] {
   if (spec.op === 'range') return ['range', String(spec.port), String(spec.endPort ?? spec.port)];
   return [spec.op, String(spec.port)];
+}
+
+function icmpTypeTokens(entry: ACLEntry): string[] {
+  if (!entry.icmpType) return [];
+  const vrpName = Object.keys(VRP_ICMP_NAMES).find((name) => VRP_ICMP_NAMES[name] === entry.icmpType);
+  const code = entry.icmpCode === undefined ? [] : [String(entry.icmpCode)];
+  return ['icmp-type', vrpName ?? entry.icmpType, ...code];
+}
+
+function tcpFlagTokens(entry: ACLEntry): string[] {
+  const flags = [...(entry.tcpFlags ?? []), ...(entry.tcpEstablished ? ['established'] : [])];
+  return flags.length === 0 ? [] : ['tcp-flag', ...flags];
 }
 
 /**
@@ -31,6 +44,10 @@ export function formatHuaweiAclEntry(entry: ACLEntry, opts: { showCounts?: boole
   }
   if (entry.srcPortSpec) parts.push('source-port', ...formatPortSpecTokens(entry.srcPortSpec));
   if (entry.dstPortSpec) parts.push('destination-port', ...formatPortSpecTokens(entry.dstPortSpec));
+  parts.push(...icmpTypeTokens(entry), ...tcpFlagTokens(entry));
+  if (entry.dscp) parts.push('dscp', entry.dscp);
+  if (entry.precedence) parts.push('precedence', entry.precedence);
+  if (entry.tos) parts.push('tos', entry.tos);
   if (entry.fragments) parts.push('fragment');
   if (entry.timeRange) parts.push('time-range', entry.timeRange);
   if (entry.log) parts.push('logging');

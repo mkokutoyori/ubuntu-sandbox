@@ -293,6 +293,114 @@ const figures = {
       { from: 'srv', to: 'fgt' }, { from: 'fgt', to: 'pc', dashed: true, label: 'rien' }, { from: 'fgt', to: 'icmp', dashed: true },
     ],
   }),
+  'arbre-depannage': boxes({
+    width: 640, height: 400,
+    items: [
+      ...[
+        ['q1', '1. Les passerelles\nse joignent ?', 'Opérateur, câble, adresse,\nroute par défaut'],
+        ['q2', '2. Quelqu’un demande\nle tunnel ?', 'Avant IKE : route, liste d’accès,\nNAT, carte non posée'],
+        ['q3', '3. La phase 1\nest debout ?', 'UDP 500 filtré, version, algorithmes,\nclé, identité'],
+        ['q4', '4. La phase 2, pour\nce réseau, est debout ?', 'Réseaux en miroir, algorithmes\nESP, PFS'],
+        ['q5', '5. Les compteurs montent\ndans les deux sens ?', 'ESP filtré, route de retour,\npolitique, relais IP'],
+      ].flatMap(([id, question, cause], index) => [
+        { id, x: 40, y: 5 + index * 68, w: 220, h: 44, text: question, ...SEALED },
+        { id: `${id}n`, x: 380, y: 5 + index * 68, w: 250, h: 44, text: cause, ...SECRET },
+      ]),
+      { id: 'fin', x: 40, y: 350, w: 220, h: 44, text: 'Le tunnel va bien :\nposte, serveur, taille des paquets', ...SAFE },
+    ],
+    arrows: [
+      ...['q1', 'q2', 'q3', 'q4', 'q5'].map((id) => ({ from: id, to: `${id}n`, label: 'non' })),
+      ...[['q1', 'q2'], ['q2', 'q3'], ['q3', 'q4'], ['q4', 'q5'], ['q5', 'fin']].map(([from, to]) => ({ from, to, vertical: true, label: 'oui' })),
+    ],
+  }),
+  'dix-etapes': boxes({
+    width: 640, height: 210,
+    items: [
+      { id: 'a', x: 5, y: 65, w: 90, h: 80, text: 'Le poste\nqui appelle', ...PAPER },
+      { id: 'g1', x: 140, y: 40, w: 110, h: 44, text: 'Ma passerelle\nsortie : +1', ...SEALED },
+      { id: 'g2', x: 390, y: 40, w: 110, h: 44, text: 'Sa passerelle\nentrée : +1', ...SEALED },
+      { id: 'b', x: 545, y: 65, w: 90, h: 80, text: 'Le serveur\nqui répond', ...PAPER },
+      { id: 'g3', x: 390, y: 126, w: 110, h: 44, text: 'Sa passerelle\nsortie : +1', ...SEALED },
+      { id: 'g4', x: 140, y: 126, w: 110, h: 44, text: 'Ma passerelle\nentrée : +1', ...SEALED },
+      caption('aller', 180, 10, 280, "L'aller : route, liste, NAT, chiffrement"),
+      caption('retour', 180, 184, 280, 'Le retour : route, politique, chiffrement'),
+    ],
+    arrows: [
+      { from: 'a', to: 'g1' }, { from: 'g1', to: 'g2', label: 'protocole 50' }, { from: 'g2', to: 'b' },
+      { from: 'b', to: 'g3', leftward: true }, { from: 'g3', to: 'g4', leftward: true, label: 'protocole 50' }, { from: 'g4', to: 'a', leftward: true },
+    ],
+  }),
+  'cinq-temps-audit': boxes({
+    width: 640, height: 130,
+    items: [
+      { id: 'c1', x: 5, y: 35, w: 102, h: 60, text: 'Cadrer\nla grille', ...SEALED },
+      { id: 'c2', x: 137, y: 35, w: 102, h: 60, text: 'Collecter\nles preuves', ...PAPER },
+      { id: 'c3', x: 269, y: 35, w: 102, h: 60, text: 'Comparer\nles écarts', ...PAPER },
+      { id: 'c4', x: 401, y: 35, w: 102, h: 60, text: 'Conclure\nles constats', ...PAPER },
+      { id: 'c5', x: 533, y: 35, w: 102, h: 60, text: 'Suivre\nle contrôle', ...SEALED },
+      caption('note', 100, 106, 440, "Et l'on recommence : un audit est une photographie"),
+    ],
+    arrows: [['c1', 'c2'], ['c2', 'c3'], ['c3', 'c4'], ['c4', 'c5']].map(([from, to]) => ({ from, to })),
+  }),
+
+  'nat-t': boxes({
+    width: 640, height: 230,
+    items: [
+      { id: 'yan', x: 5, y: 70, w: 110, h: 60, text: 'NOMADE-LNX\n192.168.1.21', ...PAPER },
+      { id: 'box', x: 245, y: 70, w: 130, h: 60, text: 'BOX-HOTEL\ndevient 203.0.113.6', ...CLEAR },
+      { id: 'fgt', x: 525, y: 70, w: 110, h: 60, text: 'FGT-TREVAL\n203.0.113.2', ...SAFE },
+      { id: 'nue', x: 440, y: 10, w: 195, h: 34, text: 'Réponse ESP nue : pour qui ?', ...SECRET },
+      ...row(170, 40, 75, [
+        ['ip', 90, 'IP\n20', PAPER], ['udp', 110, 'UDP 4500\n8', CLEAR], ['esp', 80, 'ESP\nSPI, n°', MUTED],
+        ['corps', 150, 'Le paquet, chiffré', SEALED], ['icv', 70, 'Sceau', SAFE],
+      ]),
+    ],
+    arrows: [{ from: 'yan', to: 'box' }, { from: 'box', to: 'fgt' }],
+  }),
+
+  certificat: boxes({
+    width: 640, height: 260,
+    items: [
+      { id: 'ac', x: 225, y: 10, w: 190, h: 56, text: 'Moulins Root CA\nsigne avec ca.key', ...SECRET },
+      { id: 'fgt', x: 10, y: 120, w: 180, h: 56, text: 'Certificat n° 1000\n203.0.113.2', ...SEALED },
+      { id: 'ker', x: 230, y: 120, w: 180, h: 56, text: 'Certificat n° 1001\n203.0.113.10', ...SEALED },
+      { id: 'bre', x: 450, y: 120, w: 180, h: 56, text: 'Certificat n° 1002\n203.0.113.18', ...SEALED },
+      { id: 'kf', x: 10, y: 206, w: 180, h: 40, text: 'clé privée : reste au FortiGate', ...MUTED },
+      { id: 'kk', x: 230, y: 206, w: 180, h: 40, text: 'clé privée : reste au routeur', ...MUTED },
+      { id: 'kb', x: 450, y: 206, w: 180, h: 40, text: 'clé privée : reste à Brézac', ...MUTED },
+    ],
+    arrows: [{ from: 'ac', to: 'fgt', vertical: true }, { from: 'ac', to: 'ker', vertical: true }, { from: 'ac', to: 'bre', vertical: true }],
+  }),
+
+  'ike-eap': boxes({
+    width: 640, height: 300,
+    items: [
+      { id: 'a', x: 5, y: 5, w: 100, h: 290, text: 'Solène\nWindows', ...MUTED },
+      { id: 'b', x: 535, y: 5, w: 100, h: 290, text: 'Tréval\nFortiGate', ...MUTED },
+      { id: 'e1', x: 130, y: 10, w: 380, h: 36, text: '1. IKE_SA_INIT : une recette, un secret commun\nen clair, port UDP 500', ...CLEAR },
+      { id: 'e2', x: 130, y: 62, w: 380, h: 36, text: '2. Tréval montre son certificat, et le signe\nSolène vérifie, ou raccroche (13801)', ...SEALED },
+      { id: 'e3', x: 130, y: 114, w: 380, h: 36, text: '3. EAP : « Votre nom ? »\n« solene »', ...SEALED },
+      { id: 'e4', x: 130, y: 166, w: 380, h: 36, text: '4. EAP : un défi, puis la réponse au défi\nle mot de passe ne voyage jamais (691 si elle est fausse)', ...SEALED },
+      { id: 'e5', x: 130, y: 218, w: 380, h: 36, text: '5. Une adresse prêtée, un serveur de noms\net la première phase 2', ...SAFE },
+      caption('fin', 130, 268, 380, 'De 2 à 5, tout est chiffré, sur UDP 4500'),
+    ],
+    arrows: [['e1', 'e2'], ['e2', 'e3'], ['e3', 'e4'], ['e4', 'e5']].map(([from, to]) => ({ from, to, vertical: true })),
+  }),
+
+  'partage-ou-complet': boxes({
+    width: 640, height: 250,
+    items: [
+      caption('par', 10, 4, 620, 'Tunnel partagé : deux chemins'),
+      { id: 'p1', x: 10, y: 45, w: 120, h: 56, text: 'NOMADE-WIN', ...PAPER },
+      { id: 'p2', x: 300, y: 24, w: 150, h: 40, text: 'Tréval', ...SAFE },
+      { id: 'p3', x: 300, y: 82, w: 150, h: 40, text: 'Internet', ...CLEAR },
+      caption('com', 10, 138, 620, 'Tunnel complet : tout passe par Tréval'),
+      { id: 'c1', x: 10, y: 172, w: 120, h: 56, text: 'NOMADE-WIN', ...PAPER },
+      { id: 'c2', x: 300, y: 172, w: 150, h: 56, text: 'Tréval\npolitique et NAT', ...SAFE },
+      { id: 'c3', x: 520, y: 172, w: 110, h: 56, text: 'Internet', ...CLEAR },
+    ],
+    arrows: [{ from: 'p1', to: 'p2', label: 'chiffré' }, { from: 'p1', to: 'p3', label: 'en clair', dashed: true }, { from: 'c1', to: 'c2', label: 'chiffré' }, { from: 'c2', to: 'c3', dashed: true }],
+  }),
 };
 
 for (const [name, svg] of Object.entries(figures)) writeFileSync(join(here, `${name}.svg`), `${svg}\n`);

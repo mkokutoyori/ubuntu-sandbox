@@ -15,6 +15,7 @@
  * - Real packet filtering with counter updates
  */
 
+import { ETC_PROTOCOLS } from './nss/SystemFiles';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { formatCtime } from './time/ctime';
 import { parseStateList } from './netfilter/ConntrackStates';
@@ -506,15 +507,24 @@ const NAT_PORT_PROTOCOLS: ReadonlySet<number> = new Set([IP_PROTO_TCP, IP_PROTO_
 type ChainOutcome = FirewallVerdict | NatResult;
 
 const VALID_TABLES = new Set<string>(['filter', 'nat', 'mangle', 'raw']);
+const ANY_PROTOCOL = 0;
+const IP_PROTO_MOBILITY = 135;
+
 const PROTOCOL_NUMBERS: Readonly<Record<string, number>> = {
   tcp: IP_PROTO_TCP, udp: IP_PROTO_UDP, icmp: IP_PROTO_ICMP,
   icmpv6: IP_PROTO_ICMPV6, 'ipv6-icmp': IP_PROTO_ICMPV6, udplite: IP_PROTO_UDPLITE,
+  mh: IP_PROTO_MOBILITY, 'ipv6-mh': IP_PROTO_MOBILITY, all: ANY_PROTOCOL,
 };
+
+const DECLARED_PROTOCOLS: ReadonlyMap<string, number> = new Map(ETC_PROTOCOLS.split('\n').flatMap((line) => {
+  const [name, number, ...aliases] = line.replace(/#.*$/, '').trim().split(/\s+/);
+  return number === undefined ? [] : [name, ...aliases].map((word) => [word, Number(number)] as const);
+}));
 
 function protocolNumberOf(text: string): number | null {
   if (Object.prototype.hasOwnProperty.call(PROTOCOL_NUMBERS, text)) return PROTOCOL_NUMBERS[text];
   if (/^\d+$/.test(text) && Number(text) <= 255) return Number(text);
-  return null;
+  return DECLARED_PROTOCOLS.get(text) ?? null;
 }
 const VALID_BUILTIN_POLICIES = new Set<string>(['ACCEPT', 'DROP']);
 const VALID_TARGETS = new Set<string>(['ACCEPT', 'DROP', 'REJECT', 'LOG', 'MASQUERADE', 'DNAT', 'SNAT', 'REDIRECT', 'RETURN', 'MARK', 'CONNMARK', 'NOTRACK', 'SET']);
@@ -888,8 +898,9 @@ export class LinuxIptablesManager {
 
   private ruleMatchesPacket(rule: IptablesRule, pkt: PacketInfo, state: ConnectionState): boolean {
     // Protocol check
-    if (rule.protocol && rule.protocol !== 'all') {
-      const matches = pkt.protocol === (protocolNumberOf(rule.protocol) ?? -1);
+    const wantedProtocol = protocolNumberOf(rule.protocol) ?? ANY_PROTOCOL;
+    if (wantedProtocol !== ANY_PROTOCOL) {
+      const matches = pkt.protocol === wantedProtocol;
       if (rule.negProtocol ? matches : !matches) return false;
     }
 
@@ -2431,9 +2442,9 @@ export class LinuxIptablesManager {
           i++;
           if (i >= args.length) return 'iptables: option "-p" requires an argument';
           if (isNeg) rule.negProtocol = true;
-          rule.protocol = args[i];
-          if (rule.protocol !== 'all' && protocolNumberOf(rule.protocol) === null) {
-            return `iptables v1.8.7 (nf_tables): unknown protocol "${rule.protocol}"`;
+          rule.protocol = args[i].toLowerCase();
+          if (protocolNumberOf(rule.protocol) === null) {
+            return this.parameterProblem(`unknown protocol "${rule.protocol}" specified`);
           }
           break;
 

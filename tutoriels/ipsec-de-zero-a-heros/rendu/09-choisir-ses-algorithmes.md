@@ -34,10 +34,20 @@ R-KERMARIC(config-isakmp)#group ?
 R-KERMARIC(config-isakmp)#exit
 R-KERMARIC(config)#no crypto isakmp policy 99
 R-KERMARIC(config)#end
-*Dec 28 08:32:53.708: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:45:11.314: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Tout est là, le meilleur et le pire, sans la moindre étiquette. `des` y figure à côté d'`aes`, comme si l'un valait l'autre. Un routeur est un serveur de restaurant très poli : il vous apportera le poisson de la semaine dernière sans sourciller, si c'est ce que vous commandez.
+
+### Trois questions, et non une seule
+
+Avant de faire le tri, mettons de l'ordre. « Quel algorithme ? » est une mauvaise question, parce qu'elle en cache trois, et qu'un algorithme parfait pour l'une est hors sujet pour l'autre :
+
+1. **Qui cache ?** Le chiffrement : AES, 3DES. Il transforme le paquet en bruit.
+2. **Qui scelle ?** L'intégrité : HMAC-SHA-256, HMAC-MD5. Elle garantit que le bruit n'a pas été modifié en route.
+3. **Qui fabrique le secret ?** Le groupe Diffie-Hellman, aidé d'un quatrième rôle discret, la **PRF**, dont nous reparlerons.
+
+Et ces trois questions se posent **deux fois** : une fois pour la négociation (phase 1), une fois pour les données (phase 2). Six cases à remplir, parfois sept. Si vous n'en voyez que quatre sur la fiche d'un partenaire, les deux autres ont été remplies par un réglage par défaut, et vous venez de trouver votre prochaine panne.
 
 ### Ce que l'on jette
 
@@ -98,7 +108,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto map MOULINS 10 ipsec-isakmp
 R-KERMARIC(config-crypto-map)#set pfs group14
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 08:33:13.708: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:45:31.314: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -143,7 +153,7 @@ Que voit-on passer ? Comparons les tailles des neuf messages :
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w pfs.pcap udp port 500 &
-[1] 70
+[1] 85
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -222,7 +232,7 @@ R-KERMARIC(config)#crypto map MOULINS 20 ipsec-isakmp
 R-KERMARIC(config-crypto-map)#set transform-set AES256-GCM
 R-KERMARIC(config-crypto-map)#set pfs group19
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 08:36:15.208: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:48:32.814: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -239,30 +249,20 @@ Mettons les deux recettes côte à côte. Le même `ping`, une fois depuis Trév
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w gcm.pcap esp &
-[1] 80
+[1] 86
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
 ```console
-root@srv-erp:~# ping -c 2 10.20.0.10
-PING 10.20.0.10 (10.20.0.10) 56(84) bytes of data.
-64 bytes from 10.20.0.10: icmp_seq=1 ttl=126 time=0.016 ms
-64 bytes from 10.20.0.10: icmp_seq=2 ttl=126 time=0.016 ms
-
---- 10.20.0.10 ping statistics ---
-2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.016/0.016/0.016/0.000 ms
+root@srv-erp:~# for s in 56 1372; do ping -c 1 -q -s $s 10.20.0.10 | grep packets; done
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
 ```
 
 ```console
-root@pc-ancelin:~# ping -c 2 10.20.0.10
-PING 10.20.0.10 (10.20.0.10) 56(84) bytes of data.
-64 bytes from 10.20.0.10: icmp_seq=1 ttl=126 time=0.098 ms
-64 bytes from 10.20.0.10: icmp_seq=2 ttl=126 time=0.015 ms
-
---- 10.20.0.10 ping statistics ---
-2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.015/0.056/0.098/0.041 ms
+root@pc-ancelin:~# for s in 56 1372; do ping -c 1 -q -s $s 10.20.0.10 | grep packets; done
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
 ```
 
 ```console
@@ -272,18 +272,18 @@ root@ecoute:~# 8 packets captured
 0 packets dropped by kernel
 tcpdump -n -r gcm.pcap
 reading from file gcm.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:37:15.208531 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x325a26fc,seq=0x1), length 120
-08:37:15.208538 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xba28ae86,seq=0x1), length 120
-08:37:16.208547 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x325a26fc,seq=0x2), length 120
-08:37:16.208554 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xba28ae86,seq=0x2), length 120
-08:37:36.208648 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xd768cc8a,seq=0x1), length 136
-08:37:36.208655 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x2ea17b0a,seq=0x1), length 136
-08:37:37.208663 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xd768cc8a,seq=0x2), length 136
-08:37:37.208671 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x2ea17b0a,seq=0x2), length 136
+08:49:32.815020 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x10fd6f3f,seq=0x1), length 120
+08:49:32.815027 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x43de88e8,seq=0x1), length 120
+08:49:32.815089 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x10fd6f3f,seq=0x2), length 1436
+08:49:32.815159 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x43de88e8,seq=0x2), length 1436
+08:49:52.865304 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x4cdea076,seq=0x1), length 136
+08:49:52.865311 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xdd8a4f9c,seq=0x1), length 136
+08:49:52.865361 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x4cdea076,seq=0x2), length 1448
+08:49:52.865432 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xdd8a4f9c,seq=0x2), length 1448
 [1]+  Done                    tcpdump -i eth0 -n -w gcm.pcap esp
 ```
 
-**120** octets contre **136**, pour un même `ping` de 84. D'où viennent les 16 octets gagnés ? D'un vecteur d'initialisation plus court (8 au lieu de 16), et d'un remplissage plus fin (GCM n'exige pas de compléter des blocs de 16 octets). Sur des petits paquets, de la voix par exemple, la différence se sent.
+Nous avons envoyé deux tailles : un petit paquet de 84 octets, et un gros de 1 400. Pour le petit, **120** octets d'ESP contre **136**. D'où viennent les 16 octets gagnés ? D'un vecteur d'initialisation plus court (8 au lieu de 16), et d'un remplissage plus fin (GCM n'exige pas de compléter des blocs de 16 octets). Pour le gros, 1 436 contre 1 448 : le gain est du même ordre, mais noyé dans la masse.
 
 ```ios
 R-KERMARIC#show crypto ikev2 sa
@@ -292,7 +292,7 @@ R-KERMARIC#show crypto ikev2 sa
 Tunnel-id Local                 Remote                fvrf/ivrf            Status
 1         203.0.113.10/500      203.0.113.2/500       none/none            READY
       Encr: AES-CBC, keysize: 256, PRF: SHA384, Hash: SHA384, DH Grp:19, Auth sign: PSK, Auth verify: PSK
-      Life/Active Time: 86400/102 sec
+      Life/Active Time: 86400/100 sec
 
  IPv6 Crypto IKEv2  SA
 R-KERMARIC#show crypto ipsec sa peer 203.0.113.2 | include PFS|transform|IV|mtu
@@ -308,9 +308,305 @@ R-KERMARIC#show crypto ipsec sa peer 203.0.113.2 | include PFS|transform|IV|mtu
 
 `DH Grp:19`, `PFS: Y`, `esp-gcm 256`, `IV size: 8 bytes`. Et `plaintext mtu` a gagné huit octets ; patience, le chapitre 14 arrive.
 
+### Peser toutes les recettes
+
+Puisque la balance est sortie, continuons. Il nous manque la recette d'antan, 3DES et SHA-1, et la recette du perfectionniste, AES-256 et SHA-512. Préparons les deux d'un coup, des deux côtés, et commençons par la première :
+
+```ios
+R-KERMARIC#configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+R-KERMARIC(config)#crypto ipsec transform-set ESSAI-1 esp-3des esp-sha-hmac
+R-KERMARIC(cfg-crypto-trans)#crypto ipsec transform-set ESSAI-2 esp-aes 256 esp-sha512-hmac
+R-KERMARIC(cfg-crypto-trans)#end
+*Dec 28 08:50:52.865: %SYS-5-CONFIG_I: Configured from console by console
+R-KERMARIC#configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+R-KERMARIC(config)#crypto map MOULINS 10 ipsec-isakmp
+R-KERMARIC(config-crypto-map)#set transform-set ESSAI-1
+R-KERMARIC(config-crypto-map)#end
+*Dec 28 08:50:52.865: %SYS-5-CONFIG_I: Configured from console by console
+R-KERMARIC#clear crypto session
+```
+
+```vrp
+<R-ANCELIN>system-view
+Enter system view, return user view with return command.
+[R-ANCELIN]ipsec proposal ESSAI-1
+[R-ANCELIN-ipsec-proposal-ESSAI-1]esp encryption-algorithm 3des
+[R-ANCELIN-ipsec-proposal-ESSAI-1]esp authentication-algorithm sha1
+[R-ANCELIN-ipsec-proposal-ESSAI-1]quit
+[R-ANCELIN]ipsec proposal ESSAI-2
+[R-ANCELIN-ipsec-proposal-ESSAI-2]esp encryption-algorithm aes-256
+[R-ANCELIN-ipsec-proposal-ESSAI-2]esp authentication-algorithm sha2-512
+[R-ANCELIN-ipsec-proposal-ESSAI-2]quit
+[R-ANCELIN]quit
+<R-ANCELIN>system-view
+Enter system view, return user view with return command.
+[R-ANCELIN]ipsec policy MOULINS 10 isakmp
+[R-ANCELIN-ipsec-policy-MOULINS-10]proposal ESSAI-1
+[R-ANCELIN-ipsec-policy-MOULINS-10]quit
+[R-ANCELIN]quit
+<R-ANCELIN>reset ike sa
+```
+
+```console
+root@ecoute:~# tcpdump -i eth0 -n -w pesee.pcap esp &
+[1] 87
+tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+```
+
+```console
+root@pc-ancelin:~# for s in 56 1372; do ping -c 1 -q -s $s 10.20.0.10 | grep packets; done
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+```
+
+Puis la seconde :
+
+```ios
+R-KERMARIC#configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+R-KERMARIC(config)#crypto map MOULINS 10 ipsec-isakmp
+R-KERMARIC(config-crypto-map)#set transform-set ESSAI-2
+R-KERMARIC(config-crypto-map)#end
+*Dec 28 08:52:13.015: %SYS-5-CONFIG_I: Configured from console by console
+R-KERMARIC#clear crypto session
+```
+
+```vrp
+<R-ANCELIN>system-view
+Enter system view, return user view with return command.
+[R-ANCELIN]ipsec policy MOULINS 10 isakmp
+[R-ANCELIN-ipsec-policy-MOULINS-10]proposal ESSAI-2
+[R-ANCELIN-ipsec-policy-MOULINS-10]quit
+[R-ANCELIN]quit
+<R-ANCELIN>reset ike sa
+```
+
+```console
+root@pc-ancelin:~# for s in 56 1372; do ping -c 1 -q -s $s 10.20.0.10 | grep packets; done
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+```
+
+```console
+root@ecoute:~# kill %1
+root@ecoute:~# 8 packets captured
+8 packets received by filter
+0 packets dropped by kernel
+tcpdump -n -r pesee.pcap | grep "14 >"
+reading from file pesee.pcap, link-type EN10MB (Ethernet), snapshot length 262144
+08:51:52.865610 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x52f91229,seq=0x1), length 116
+08:51:52.865666 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x52f91229,seq=0x2), length 1436
+08:52:53.015879 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xd911ad04,seq=0x1), length 152
+08:52:53.015938 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xd911ad04,seq=0x2), length 1464
+[1]+  Done                    tcpdump -i eth0 -n -w pesee.pcap esp
+```
+
+Ajoutez à chaque ligne les 20 octets de l'en-tête IP extérieur, et vous obtenez ce qui voyage vraiment :
+
+| Recette ESP | Paquet de 84 | Paquet de 1 400 | Surpoids |
+|---|---|---|---|
+| 3DES, SHA-1 | 136 | 1 456 | 52 à 56 |
+| AES-256-GCM | 140 | 1 456 | 56 |
+| AES-256-CBC, SHA-256 | 156 | 1 468 | 68 à 72 |
+| AES-256-CBC, SHA-512 | 172 | 1 484 | 84 à 88 |
+
+Trois leçons.
+
+**Les octets ne font pas la sécurité.** La recette la plus légère est aussi la pire. 3DES travaille par blocs de 8 octets et SHA-1 est tronqué à 12 : c'est maigre, et c'est à jeter. GCM pèse le même poids en étant irréprochable. Voilà pourquoi tout le monde y va.
+
+**SHA-512 se paie.** Son sceau est tronqué à 32 octets au lieu de 16. Seize octets de plus sur **chaque** paquet, pour une solidité dont personne n'a l'usage : on ne sait pas mieux contrefaire un HMAC-SHA-256. Le perfectionnisme a un prix, et ici il n'achète rien.
+
+**Ce sont les petits paquets qui souffrent.** Un transfert de fichiers perd 4 % ; une conversation téléphonique, faite de paquets d'une soixantaine d'octets, peut doubler de volume. Si vos moulins se téléphonent à travers le tunnel, la recette compte davantage que si vous y passez des sauvegardes.
+
+On range les balances :
+
+```ios
+R-KERMARIC#configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+R-KERMARIC(config)#crypto map MOULINS 10 ipsec-isakmp
+R-KERMARIC(config-crypto-map)#set transform-set AES256-SHA256
+R-KERMARIC(config-crypto-map)#end
+*Dec 28 08:53:33.116: %SYS-5-CONFIG_I: Configured from console by console
+R-KERMARIC#clear crypto session
+R-KERMARIC#configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+R-KERMARIC(config)#no crypto ipsec transform-set ESSAI-1
+R-KERMARIC(config)#no crypto ipsec transform-set ESSAI-2
+R-KERMARIC(config)#end
+*Dec 28 08:53:33.116: %SYS-5-CONFIG_I: Configured from console by console
+R-KERMARIC#write memory
+Building configuration...
+[OK]
+```
+
+```vrp
+<R-ANCELIN>system-view
+Enter system view, return user view with return command.
+[R-ANCELIN]ipsec policy MOULINS 10 isakmp
+[R-ANCELIN-ipsec-policy-MOULINS-10]proposal AES256-SHA256
+[R-ANCELIN-ipsec-policy-MOULINS-10]quit
+[R-ANCELIN]quit
+<R-ANCELIN>reset ike sa
+<R-ANCELIN>system-view
+Enter system view, return user view with return command.
+[R-ANCELIN]undo ipsec proposal ESSAI-1
+[R-ANCELIN]undo ipsec proposal ESSAI-2
+[R-ANCELIN]quit
+<R-ANCELIN>save
+The current configuration will be written to the device.
+Info: Please input the file name ( *.cfg, *.zip ) [vrpcfg.zip]:vrpcfg.zip
+Now saving the current configuration to the slot.
+Save the configuration successfully.
+```
+
+```console
+root@pc-ancelin:~# for s in 56 1372; do ping -c 1 -q -s $s 10.20.0.10 | grep packets; done
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+```
+
 ::: warning
 GCM a une exigence absolue : ne **jamais** utiliser deux fois le même vecteur d'initialisation avec la même clé. Les équipements s'en chargent en utilisant un compteur. C'est une raison de plus de renouveler les clés, et de ne jamais en installer « à la main ».
 :::
+
+### La PRF, le rôle que l'on oublie
+
+Relisez l'état de l'IKE SA, un peu plus haut : `PRF: SHA384, Hash: SHA384`. Deux fois le même nom, pour deux métiers différents. `Hash`, c'est le **sceau** des messages de négociation. La **PRF** (*Pseudo-Random Function*, « fonction pseudo-aléatoire »), c'est la **machine à clés** : on y verse le secret Diffie-Hellman, il en sort toutes les clés du tunnel, autant qu'on en veut, sans rapport visible entre elles.
+
+En IKEv1, on ne se posait pas la question : une seule case, `hash`, servait aux deux. En IKEv2, ce sont deux cases distinctes. Par défaut, IOS remplit la seconde avec la première, et personne ne s'en aperçoit… jusqu'au jour où l'équipement d'en face ne fait pas le même choix. Provoquons ce jour-là :
+
+```ios
+R-KERMARIC#configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+R-KERMARIC(config)#crypto ikev2 proposal PROP-MOULINS
+R-KERMARIC(config-ikev2-proposal)#prf sha256
+R-KERMARIC(config-ikev2-proposal)#end
+*Dec 28 08:54:33.216: %SYS-5-CONFIG_I: Configured from console by console
+R-KERMARIC#clear crypto session
+```
+
+```console
+root@ecoute:~# tcpdump -i eth0 -n -w prf.pcap udp port 500 &
+[1] 88
+tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+```
+
+```powershell
+PS C:\Users\User> ping -n 1 10.10.0.10
+Pinging 10.10.0.10 with 32 bytes of data:
+Request timed out.
+
+Ping statistics for 10.10.0.10:
+    Packets: Sent = 1, Received = 0, Lost = 1 (100% loss),
+```
+
+```console
+root@ecoute:~# kill %1
+root@ecoute:~# 2 packets captured
+2 packets received by filter
+0 packets dropped by kernel
+tcpdump -n -v -r prf.pcap | grep -E 'init|type=prf|type=integ|type=14'
+reading from file prf.pcap, link-type EN10MB (Ethernet), snapshot length 262144
+    203.0.113.10.500 > 203.0.113.2.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[I]:
+            (t: #2 type=prf id=#5 )
+            (t: #3 type=integ id=#13 )
+    203.0.113.2.500 > 203.0.113.10.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[R]:
+    (n: prot_id=#0 type=14(no_protocol_chosen))
+[1]+  Done                    tcpdump -i eth0 -n -w prf.pcap udp port 500
+```
+
+`prf id=#5`, c'est SHA-256 ; `integ id=#13`, SHA-384. Tréval, dont la ligne dit `aes256-sha384`, attend SHA-384 pour **les deux**. Refus, `no_protocol_chosen`, avant même de parler de clé. Vous pouvez relire dix fois « AES-256, SHA-384, groupe 19 » sur les deux feuilles et jurer qu'elles sont identiques : la septième case n'y figure pas.
+
+Là où l'on ne peut plus l'oublier, c'est lorsque la **négociation** elle-même passe en GCM. Il n'y a alors plus de hachage du tout, puisque GCM scelle sans aide ; il ne reste donc que la PRF, et il faut la nommer :
+
+```ios
+R-KERMARIC#configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+R-KERMARIC(config)#crypto ikev2 proposal PROP-MOULINS
+R-KERMARIC(config-ikev2-proposal)#encryption aes-gcm-256
+R-KERMARIC(config-ikev2-proposal)#no integrity
+R-KERMARIC(config-ikev2-proposal)#prf sha384
+R-KERMARIC(config-ikev2-proposal)#end
+*Dec 28 08:55:57.216: %SYS-5-CONFIG_I: Configured from console by console
+R-KERMARIC#clear crypto session
+```
+
+```fortios
+FGT-TREVAL # config vpn ipsec phase1-interface
+FGT-TREVAL (phase1-interface) # edit "VPN-KERMARIC"
+FGT-TREVAL (VPN-KERMARIC) # set proposal aes256gcm-prfsha384
+FGT-TREVAL (VPN-KERMARIC) # next
+FGT-TREVAL (phase1-interface) # end
+FGT-TREVAL # diagnose vpn ike gateway clear name VPN-KERMARIC
+```
+
+```powershell
+PS C:\Users\User> ping -n 1 10.10.0.10
+Pinging 10.10.0.10 with 32 bytes of data:
+Reply from 10.10.0.10: bytes=32 time<1ms TTL=126
+
+Ping statistics for 10.10.0.10:
+    Packets: Sent = 1, Received = 1, Lost = 0 (0% loss),
+Approximate round trip times in milli-seconds:
+    Minimum = 0ms, Maximum = 0ms, Average = 0ms
+```
+
+```ios
+R-KERMARIC#show crypto ikev2 sa
+ IPv4 Crypto IKEv2  SA
+
+Tunnel-id Local                 Remote                fvrf/ivrf            Status
+1         203.0.113.10/500      203.0.113.2/500       none/none            READY
+      Encr: AES-GCM, keysize: 256, PRF: SHA384, Hash: None, DH Grp:19, Auth sign: PSK, Auth verify: PSK
+      Life/Active Time: 86400/40 sec
+
+ IPv6 Crypto IKEv2  SA
+```
+
+`Encr: AES-GCM`, `PRF: SHA384`, `Hash: None`. Chez Fortinet, la même chose s'écrit en un seul mot, `aes256gcm-prfsha384`. Joli.
+
+::: question
+Alors, on garde cela ?
+:::
+
+C'est une excellente recette, et si vos deux équipements la connaissent, prenez-la. Mais la négociation, ce sont quelques messages par jour : le gain en octets est nul, et AES-CBC avec SHA-384 y est tout aussi solide. En revanche, bien des matériels un peu anciens ne savent pas la faire. Nous gardons donc GCM là où il rapporte, sur les données, et nous revenons à la recette écrite sur la feuille :
+
+```ios
+R-KERMARIC#configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+R-KERMARIC(config)#crypto ikev2 proposal PROP-MOULINS
+R-KERMARIC(config-ikev2-proposal)#encryption aes-cbc-256
+R-KERMARIC(config-ikev2-proposal)#integrity sha384
+R-KERMARIC(config-ikev2-proposal)#no prf
+R-KERMARIC(config-ikev2-proposal)#end
+*Dec 28 08:57:17.216: %SYS-5-CONFIG_I: Configured from console by console
+R-KERMARIC#clear crypto session
+R-KERMARIC#write memory
+Building configuration...
+[OK]
+```
+
+```fortios
+FGT-TREVAL # config vpn ipsec phase1-interface
+FGT-TREVAL (phase1-interface) # edit "VPN-KERMARIC"
+FGT-TREVAL (VPN-KERMARIC) # set proposal aes256-sha384
+FGT-TREVAL (VPN-KERMARIC) # next
+FGT-TREVAL (phase1-interface) # end
+FGT-TREVAL # diagnose vpn ike gateway clear name VPN-KERMARIC
+```
+
+```powershell
+PS C:\Users\User> ping -n 1 10.10.0.10
+Pinging 10.10.0.10 with 32 bytes of data:
+Reply from 10.10.0.10: bytes=32 time<1ms TTL=126
+
+Ping statistics for 10.10.0.10:
+    Packets: Sent = 1, Received = 1, Lost = 0 (0% loss),
+Approximate round trip times in milli-seconds:
+    Minimum = 0ms, Maximum = 0ms, Average = 0ms
+```
 
 ### Et les durées de vie ?
 
@@ -320,6 +616,23 @@ Les valeurs courantes, qui conviennent à presque tout le monde :
 - phase 2 (Child SA) : 1 heure, ou un volume de données.
 
 Plus court n'est pas « plus sûr » : c'est plus de négociations, donc plus d'occasions de panne. Nous verrons le renouvellement à l'œuvre au prochain chapitre.
+
+### Comment choisir, en cinq minutes
+
+On ne choisit pas un algorithme comme on choisit une couleur. On répond à quelques questions, dans l'ordre, et la recette tombe toute seule :
+
+| La question | Si oui | Si non |
+|---|---|---|
+| Les deux équipements connaissent-ils IKEv2 ? | IKEv2, et rien d'autre | IKEv1, mode principal |
+| Connaissent-ils AES-GCM pour ESP ? | `aes256gcm` | AES-256-CBC et SHA-256 |
+| Connaissent-ils les courbes ? | groupe 19 ou 20 | groupe 14, 15 si possible |
+| Le contenu doit-il rester secret plus de dix ans ? | groupe 20, SHA-384, PFS obligatoire | groupe 19, SHA-256, PFS quand même |
+| Un des deux boîtiers est-il petit, ou le lien très rapide ? | GCM d'abord, il est accéléré par le processeur | GCM aussi, il n'a que des avantages |
+| Faut-il laisser un second choix « au cas où » ? | non | non |
+
+La dernière ligne n'est pas une faute de frappe.
+
+Deux conseils encore. **Équilibrez** : un groupe 20 devant une clé AES-128, ou l'inverse, c'est de l'argent jeté du côté fort. Et **notez pourquoi** : dans trois ans, quelqu'un lira « SHA-256 au lieu de 384 » et se demandera si c'était une décision ou un oubli.
 
 ### Notre feuille, version 2
 
@@ -358,6 +671,7 @@ Voici la recette que je vous propose d'afficher au mur :
 - À préférer : **AES-GCM**, SHA-256 et plus, groupes **19, 20, 21**. Le groupe 14 est acceptable, avec une date de péremption.
 - Retirez de la liste ce que vous ne voulez pas : tout ce qui est proposé peut être retenu.
 - **PFS** : un nouveau Diffie-Hellman à chaque phase 2. À régler des deux côtés.
-- **GCM** chiffre et scelle d'un seul geste, avec moins d'octets : 120 contre 136 pour un `ping`.
+- **GCM** chiffre et scelle d'un seul geste, pour 56 octets de surpoids ; AES-CBC et SHA-256 en coûtent 68 à 72, SHA-512 seize de plus.
+- La **PRF** fabrique les clés. En IKEv2, c'est une case à part : par défaut, elle suit l'intégrité ; avec GCM, il faut la nommer.
 - Références : RFC 8221, RFC 8247, guide IPsec de l'ANSSI.
 :::

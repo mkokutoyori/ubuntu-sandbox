@@ -4,6 +4,11 @@ import { linux } from '@/labs/tutorial/deviceSteps';
 export const IOS_CONFIGURED = /^Enter configuration commands, one per line\./m;
 export const VRP_CONFIGURED = /^Enter system view, return user view with return command\.$/m;
 
+export const SILENT = [/^\s*$/];
+export const REFUSED = { forbids: [/^%/m] };
+export const VRP_REFUSED = { forbids: [/^Error/m] };
+export const FORTIOS_REFUSED = { forbids: [/Command fail|command parse error|Unknown action/i] };
+
 export const listen = (id: string, file: string, filter: string): TutorialStep =>
   linux(id, 'ECOUTE', `tcpdump -i eth0 -n -w ${file} ${filter} &`, [/^tcpdump: listening on eth0/m]);
 
