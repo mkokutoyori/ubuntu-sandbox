@@ -602,6 +602,8 @@ export interface AlterTableStatement extends ASTNode {
   actions: AlterTableAction[];
 }
 
+export type IndexMaintenance = 'all' | 'global';
+
 export type AlterTableAction =
   | { action: 'PHYSICAL'; attributes: PhysicalAttributes }
   | { action: 'ALLOCATE_EXTENT' }
@@ -626,17 +628,17 @@ export type AlterTableAction =
   | { action: 'READ_ONLY'; readOnly: boolean }
   | { action: 'ADD_PARTITION'; name?: string; boundExprs?: Expression[]; tablespace?: string }
   | { action: 'COALESCE_PARTITION' }
-  | { action: 'DROP_PARTITION'; names: string[]; forExprs?: Expression[]; updateIndexes?: boolean }
-  | { action: 'TRUNCATE_PARTITION'; names: string[]; forExprs?: Expression[]; updateIndexes?: boolean }
+  | { action: 'DROP_PARTITION'; names: string[]; forExprs?: Expression[]; updateIndexes?: IndexMaintenance }
+  | { action: 'TRUNCATE_PARTITION'; names: string[]; forExprs?: Expression[]; updateIndexes?: IndexMaintenance }
   | { action: 'TRUNCATE_SUBPARTITION'; names: string[] }
   | { action: 'DROP_SUBPARTITION'; names: string[] }
   | { action: 'RENAME_SUBPARTITION'; oldName: string; newName: string }
   | { action: 'RENAME_PARTITION'; oldName?: string; forExprs?: Expression[]; newName: string }
   | { action: 'MODIFY_PARTITION'; name?: string; forExprs?: Expression[]; localIndexes?: 'UNUSABLE' | 'REBUILD' }
-  | { action: 'MOVE_PARTITION'; name?: string; forExprs?: Expression[]; tablespace?: string; updateIndexes?: boolean }
-  | { action: 'EXCHANGE_PARTITION'; name?: string; forExprs?: Expression[]; schema?: string; table: string; validation: boolean; updateIndexes: boolean }
-  | { action: 'SPLIT_PARTITION'; name?: string; forExprs?: Expression[]; boundExprs: Expression[]; into: { name?: string; tablespace?: string }[]; updateIndexes?: boolean }
-  | { action: 'MERGE_PARTITIONS'; names: string[]; into: { name?: string; tablespace?: string }; updateIndexes?: boolean }
+  | { action: 'MOVE_PARTITION'; name?: string; forExprs?: Expression[]; tablespace?: string; updateIndexes?: IndexMaintenance }
+  | { action: 'EXCHANGE_PARTITION'; name?: string; forExprs?: Expression[]; schema?: string; table: string; validation: boolean; includingIndexes: boolean; updateIndexes?: IndexMaintenance }
+  | { action: 'SPLIT_PARTITION'; name?: string; forExprs?: Expression[]; boundExprs: Expression[]; into: { name?: string; tablespace?: string }[]; updateIndexes?: IndexMaintenance }
+  | { action: 'MERGE_PARTITIONS'; names: string[]; into: { name?: string; tablespace?: string }; updateIndexes?: IndexMaintenance }
   | { action: 'ALL_TRIGGERS'; enabled: boolean }
   | { action: 'ADD_SUPPLEMENTAL_LOG_GROUP'; logGroupName: string; columns: string[]; always: boolean }
   | { action: 'DROP_SUPPLEMENTAL_LOG_GROUP'; logGroupName: string }

@@ -25,6 +25,7 @@ import type {
   FunctionCallExpr, CaseExpr, SubqueryExpr, IsNullExpr,
   BetweenExpr, InExpr, LikeExpr, ParenExpr, WithClause,
   CTEDefinition, CastExpr, CommitStatement, RollbackStatement, SavepointStatement,
+  IndexMaintenance,
 } from './ASTNode';
 
 const withoutHints = (tokens: Token[]): Token[] => tokens.filter(token => token.type !== TokenType.HINT);
@@ -89,6 +90,11 @@ export const INVALID_ANALYZE_COMMAND = 'Invalid ANALYZE command';
 const COMPRESSION_WORDS: ReadonlySet<string> = new Set([
   'ROW', 'COLUMN', 'STORE', 'COMPRESS', 'NOCOMPRESS', 'BASIC', 'ADVANCED', 'FOR', 'ALL', 'OLTP', 'DIRECT_LOAD', 'OPERATIONS', 'QUERY', 'ARCHIVE', 'LOW', 'HIGH', 'NO', 'LEVEL', 'LOCKING',
 ]);
+function indexMaintenance(options: string): IndexMaintenance | undefined {
+  const written = /\bUPDATE (GLOBAL )?INDEXES\b/.exec(options);
+  return written === null ? undefined : written[1] === undefined ? 'all' : 'global';
+}
+
 const TABLE_MOVE_OPTIONS: ReadonlySet<string> = new Set(['ROW', 'STORE', 'COMPRESS', 'NOCOMPRESS', 'INCLUDING', 'ROWS', 'UPDATE', 'INDEXES']);
 const PARTITION_MAINTENANCE_OPTIONS: ReadonlySet<string> = new Set([
   ...COMPRESSION_WORDS, 'UPDATE', 'INVALIDATE', 'GLOBAL', 'INDEXES', 'ONLINE', 'PARALLEL', 'NOPARALLEL', 'DROP', 'REUSE', 'STORAGE', 'CASCADE', 'TABLESPACE', 'LOGGING', 'NOLOGGING',
@@ -2335,26 +2341,27 @@ export abstract class BaseParser {
       const splitTarget = this.parsePartitionTarget();
       if (!this.matchKeyword('AT')) this.expectKeyword('VALUES');
       const boundExprs = this.parsePartitionBound();
-      this.expectKeyword('INTO');
-      this.expect(TokenType.LPAREN);
       const into: { name?: string; tablespace?: string }[] = [];
-      do {
-        this.expectKeyword('PARTITION');
-        const intoName = this.check(TokenType.COMMA) || this.check(TokenType.RPAREN) || this.checkKeyword('TABLESPACE') ? undefined : this.expectIdentifier();
-        const tablespace = this.matchKeyword('TABLESPACE') ? this.expectIdentifier() : undefined;
-        into.push({ name: intoName, tablespace });
-      } while (this.match(TokenType.COMMA));
-      this.expect(TokenType.RPAREN);
+      if (this.matchKeyword('INTO')) {
+        this.expect(TokenType.LPAREN);
+        do {
+          this.expectKeyword('PARTITION');
+          const intoName = this.check(TokenType.COMMA) || this.check(TokenType.RPAREN) || this.checkKeyword('TABLESPACE') ? undefined : this.expectIdentifier();
+          const tablespace = this.matchKeyword('TABLESPACE') ? this.expectIdentifier() : undefined;
+          into.push({ name: intoName, tablespace });
+        } while (this.match(TokenType.COMMA));
+        this.expect(TokenType.RPAREN);
+      }
       const updateIndexes = this.consumeRestNoticingUpdateIndexes();
       actions.push({ action: 'SPLIT_PARTITION', name: splitTarget.name, forExprs: splitTarget.forExprs, boundExprs, into, updateIndexes });
     } else if (this.checkIdentifierOrKeyword('MERGE') && this.peekNext()?.value?.toUpperCase() === 'PARTITIONS') {
       this.advance(); this.advance();
       const names = [this.expectIdentifier()];
       while (this.match(TokenType.COMMA)) names.push(this.expectIdentifier());
-      this.expectKeyword('INTO');
-      this.expectKeyword('PARTITION');
-      const intoName = this.checkKeyword('TABLESPACE') ? undefined : this.expectIdentifier();
-      const tablespace = this.matchKeyword('TABLESPACE') ? this.expectIdentifier() : undefined;
+      const named = this.matchKeyword('INTO');
+      if (named) this.expectKeyword('PARTITION');
+      const intoName = !named || this.checkKeyword('TABLESPACE') || this.atStatementEnd() ? undefined : this.expectIdentifier();
+      const tablespace = named && this.matchKeyword('TABLESPACE') ? this.expectIdentifier() : undefined;
       const updateIndexes = this.consumeRestNoticingUpdateIndexes();
       actions.push({ action: 'MERGE_PARTITIONS', names, into: { name: intoName, tablespace }, updateIndexes });
     } else if (this.checkIdentifierOrKeyword('EXCHANGE') && this.peekNext()?.value?.toUpperCase() === 'PARTITION') {
@@ -2368,7 +2375,7 @@ export abstract class BaseParser {
       let validation = true;
       const text = this.consumeOptions(PARTITION_MAINTENANCE_OPTIONS).join(' ');
       if (/\bWITHOUT VALIDATION\b/.test(text)) validation = false;
-      actions.push({ action: 'EXCHANGE_PARTITION', name: target.name, forExprs: target.forExprs, schema: exchangeSchema, table, validation, updateIndexes: /\bUPDATE (GLOBAL )?INDEXES\b/.test(text) });
+      actions.push({ action: 'EXCHANGE_PARTITION', name: target.name, forExprs: target.forExprs, schema: exchangeSchema, table, validation, includingIndexes: /\bINCLUDING INDEXES\b/.test(text), updateIndexes: indexMaintenance(text) });
     } else if (
       this.matchKeyword('TRUNCATE') ||
       this.matchKeyword('SPLIT')    || this.matchKeyword('MERGE') ||
@@ -4177,8 +4184,8 @@ export abstract class BaseParser {
    * SEMICOLON / EOF. Handy when a DDL clause is recognised but the
    * simulator has no use for its details (partitioning, LOB storage…).
    */
-  protected consumeRestNoticingUpdateIndexes(): boolean {
-    return /\bUPDATE (GLOBAL )?INDEXES\b/.test(this.consumeOptions(PARTITION_MAINTENANCE_OPTIONS).join(' '));
+  protected consumeRestNoticingUpdateIndexes(): IndexMaintenance | undefined {
+    return indexMaintenance(this.consumeOptions(PARTITION_MAINTENANCE_OPTIONS).join(' '));
   }
 
   protected consumeOptions(vocabulary: ReadonlySet<string>): string[] {

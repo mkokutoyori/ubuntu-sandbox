@@ -99,7 +99,7 @@ import { STATISTICAL_AGGREGATES, HYPOTHETICAL_AGGREGATES, isPairAggregate, singl
 import { isAggregateFunction, isHypotheticalAggregate } from './functions/aggregateFunctions';
 import { validateIndex } from './statistics/IndexValidation';
 import { jsonArrayText, jsonObjectText, jsonAggregateNullHandling } from './functions/extendedFunctions';
-import { changeIndexPartitions, followRenamedPartition, indexPartitions } from './partitioning/IndexPartitions';
+import { changeIndexPartitions, followRenamedPartition, forgetIndexPartitions, indexPartitions, replaceIndexPartitions, sameIndexShape } from './partitioning/IndexPartitions';
 import { followSynonyms, isRelation, relationVisible, type ObjectName } from './naming/SynonymResolution';
 import { sqlIdentity } from './views/sqlId';
 import { ALL_OBJECT_PRIVILEGES, type GrantableObjectKind } from './security/objectPrivilegeKinds';
@@ -8659,15 +8659,20 @@ export class OracleExecutor extends BaseExecutor {
       } else if (action.action === 'COALESCE_PARTITION') {
         this.partitions.coalescePartition(this.requireTableMeta(schema, tableName));
       } else if (action.action === 'DROP_PARTITION') {
-        this.partitions.dropPartitions(this.requireTableMeta(schema, tableName), schema, tableName, action.names, action.forExprs);
-        if (!action.updateIndexes) this.invalidateGlobalIndexes(schema, tableName);
+        const meta = this.requireTableMeta(schema, tableName);
+        const before = (meta.partitioning?.partitions ?? []).map(partition => partition.name);
+        const states = this.localIndexStates(meta);
+        const heldRows = this.partitions.dropPartitions(meta, schema, tableName, action.names, action.forExprs);
+        const left = new Set(meta.partitioning!.partitions.map(partition => partition.name));
+        for (const { index } of states) forgetIndexPartitions(index, meta, before.filter(name => !left.has(name)));
+        if (heldRows && action.updateIndexes === undefined) this.invalidateGlobalIndexes(schema, tableName);
       } else if (action.action === 'TRUNCATE_PARTITION') {
-        this.partitions.truncatePartitions(this.requireTableMeta(schema, tableName), schema, tableName, action.names, action.forExprs);
-        if (!action.updateIndexes) this.invalidateGlobalIndexes(schema, tableName);
+        const meta = this.requireTableMeta(schema, tableName);
+        const { names, heldRows } = this.partitions.truncatePartitions(meta, schema, tableName, action.names, action.forExprs);
+        for (const name of names) this.changeLocalIndexes(meta, name, false);
+        if (heldRows && action.updateIndexes === undefined) this.invalidateGlobalIndexes(schema, tableName);
       } else if (action.action === 'EXCHANGE_PARTITION') {
-        const peer = this.resolveTableTarget(action.schema, action.table);
-        this.partitions.exchangePartition(this.requireTableMeta(schema, tableName), schema, tableName, action.name, action.forExprs, this.requireTableMeta(peer.schema, peer.name), action.validation);
-        if (!action.updateIndexes) this.invalidateGlobalIndexes(schema, tableName);
+        this.exchangePartition(schema, tableName, action);
       } else if (action.action === 'RENAME_PARTITION') {
         const { before, after } = this.partitions.renamePartition(this.requireTableMeta(schema, tableName), action.oldName, action.forExprs, action.newName);
         for (const index of this.storage.getIndexes(schema, tableName)) followRenamedPartition(index, before, after);
@@ -8679,14 +8684,12 @@ export class OracleExecutor extends BaseExecutor {
         const meta = this.requireTableMeta(schema, tableName);
         const moved = this.partitions.movePartition(meta, action.name, action.forExprs, action.tablespace);
         if (!this.partitions.holdsRows(meta, schema, tableName, moved)) continue;
-        this.changeLocalIndexes(meta, moved.name, action.updateIndexes !== true);
-        if (!action.updateIndexes) this.invalidateGlobalIndexes(schema, tableName);
+        this.changeLocalIndexes(meta, moved.name, action.updateIndexes !== 'all');
+        if (action.updateIndexes === undefined) this.invalidateGlobalIndexes(schema, tableName);
       } else if (action.action === 'SPLIT_PARTITION') {
-        this.partitions.splitPartition(this.requireTableMeta(schema, tableName), action.name, action.forExprs, action.boundExprs, action.into);
-        if (!action.updateIndexes) this.invalidateGlobalIndexes(schema, tableName);
+        this.splitPartition(this.requireTableMeta(schema, tableName), action);
       } else if (action.action === 'MERGE_PARTITIONS') {
-        this.partitions.mergePartitions(this.requireTableMeta(schema, tableName), action.names, action.into);
-        if (!action.updateIndexes) this.invalidateGlobalIndexes(schema, tableName);
+        this.mergePartitions(this.requireTableMeta(schema, tableName), action);
       } else if (action.action === 'SHRINK_SPACE') {
         const shrunk = this.requireTableMeta(schema, tableName);
         if (action.table === true && shrunk.rowMovement !== true && (shrunk.segmentCreated === true || shrunk.rowCount > 0)) this.refuse(ORACLE_ERRORS.ORA_10636);
@@ -9976,6 +9979,50 @@ export class OracleExecutor extends BaseExecutor {
       : stmt.action === 'REBUILD' ? { unusable: false, ...(stmt.tablespace === undefined ? {} : { tablespace: stmt.tablespace.toUpperCase() }) } : { unusable: true };
     changeIndexPartitions(target, table, change, ({ name }) => written === undefined || name === written);
     return emptyResult('Index altered.');
+  }
+
+  private localIndexStates(table: TableMeta): { readonly index: IndexMeta; readonly unusable: ReadonlySet<string> }[] {
+    return this.storage.getIndexes(table.schema, table.name).filter(index => index.local)
+      .map(index => ({ index, unusable: new Set(indexPartitions(index, table).filter(partition => partition.unusable).map(partition => partition.tablePartition.name)) }));
+  }
+
+  private splitPartition(table: TableMeta, action: Extract<AlterTableAction, { action: 'SPLIT_PARTITION' }>): void {
+    const states = this.localIndexStates(table);
+    const { original, parts } = this.partitions.splitPartition(table, action.name, action.forExprs, action.boundExprs, action.into);
+    const filled = parts.filter(part => this.partitions.holdsRows(table, table.schema, table.name, part));
+    const redistributed = filled.length > 1;
+    for (const { index, unusable } of states) {
+      const inherited = unusable.has(original);
+      replaceIndexPartitions(index, table, [original], new Map(parts.map(part => [part.name, redistributed ? action.updateIndexes !== 'all' : inherited && filled.includes(part)])));
+    }
+    if (redistributed && action.updateIndexes === undefined) this.invalidateGlobalIndexes(table.schema, table.name);
+  }
+
+  private mergePartitions(table: TableMeta, action: Extract<AlterTableAction, { action: 'MERGE_PARTITIONS' }>): void {
+    const states = this.localIndexStates(table);
+    const { originals, merged } = this.partitions.mergePartitions(table, action.names, action.into);
+    const moved = this.partitions.holdsRows(table, table.schema, table.name, merged);
+    for (const { index } of states) replaceIndexPartitions(index, table, originals, new Map([[merged.name, moved && action.updateIndexes !== 'all']]));
+    if (moved && action.updateIndexes === undefined) this.invalidateGlobalIndexes(table.schema, table.name);
+  }
+
+  private exchangePartition(schema: string, tableName: string, action: Extract<AlterTableAction, { action: 'EXCHANGE_PARTITION' }>): void {
+    const table = this.requireTableMeta(schema, tableName);
+    const target = this.resolveTableTarget(action.schema, action.table);
+    const peer = this.requireTableMeta(target.schema, target.name);
+    const peerIndexes = this.storage.getIndexes(peer.schema, peer.name);
+    const local = this.localIndexStates(table);
+    const twinOf = (index: IndexMeta): IndexMeta | undefined => peerIndexes.find(candidate => sameIndexShape(candidate, index));
+    const mismatched = action.includingIndexes && (local.length !== peerIndexes.length || local.some(({ index }) => twinOf(index) === undefined));
+    const exchanged = this.partitions.exchangePartition(table, schema, tableName, action.name, action.forExprs, peer, action.validation, mismatched);
+    for (const { index, unusable } of local) {
+      const twin = action.includingIndexes ? twinOf(index) : undefined;
+      const incoming = twin === undefined || twin.unusable === true;
+      changeIndexPartitions(index, table, { unusable: incoming }, ({ tablePartition }) => tablePartition === exchanged);
+      if (twin !== undefined) twin.unusable = unusable.has(exchanged.name);
+    }
+    if (!action.includingIndexes) for (const index of peerIndexes) index.unusable = true;
+    if (action.updateIndexes === undefined) this.invalidateGlobalIndexes(schema, tableName);
   }
 
   private changeLocalIndexes(table: TableMeta, partition: string | undefined, unusable: boolean): void {

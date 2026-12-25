@@ -43,3 +43,28 @@ export function followRenamedPartition(index: IndexMeta, before: string, after: 
   delete index.partitionStates[before];
   index.partitionStates[after] = { ...state, name: state.name ?? before };
 }
+
+function partitionedStates(index: IndexMeta, table: TableMeta, replaced: readonly string[]): Record<string, IndexPartitionState> {
+  const inherited = index.partitionStates === undefined && index.unusable === true;
+  const kept = Object.entries(index.partitionStates ?? {}).filter(([name]) => !replaced.includes(name));
+  const others = inherited ? table.partitioning!.partitions.filter(partition => !replaced.includes(partition.name)).map(partition => [partition.name, { unusable: true }] as const) : kept;
+  return Object.fromEntries(others);
+}
+
+function settle(index: IndexMeta, table: TableMeta): void {
+  index.unusable = indexPartitions(index, table).some(partition => partition.unusable);
+}
+
+export function replaceIndexPartitions(index: IndexMeta, table: TableMeta, replaced: readonly string[], states: ReadonlyMap<string, boolean>): void {
+  index.partitionStates = partitionedStates(index, table, replaced);
+  for (const [name, unusable] of states) index.partitionStates[name] = { unusable };
+  settle(index, table);
+}
+
+export function forgetIndexPartitions(index: IndexMeta, table: TableMeta, dropped: readonly string[]): void {
+  replaceIndexPartitions(index, table, dropped, new Map());
+}
+
+export function sameIndexShape(left: IndexMeta, right: IndexMeta): boolean {
+  return left.unique === right.unique && left.bitmap === right.bitmap && left.columns.join(',') === right.columns.join(',');
+}

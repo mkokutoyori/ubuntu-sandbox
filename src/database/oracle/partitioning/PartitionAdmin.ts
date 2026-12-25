@@ -13,6 +13,27 @@ function fail(message: string, ...values: (string | number)[]): never {
   throw new OracleError(oracleErrorCode(text), text);
 }
 
+export interface TruncatedPartitions {
+  readonly names: readonly string[];
+  readonly heldRows: boolean;
+}
+
+export interface PartitionSplit {
+  readonly original: string;
+  readonly parts: readonly PartitionMeta[];
+}
+
+export interface PartitionMerge {
+  readonly originals: readonly string[];
+  readonly merged: PartitionMeta;
+}
+
+function mergedListBounds(partitions: readonly PartitionMeta[]): PartitionBound[] {
+  const bounds = partitions.flatMap(partition => partition.bounds ?? []);
+  const byDefault = bounds.filter(isDefaultBound);
+  return byDefault.length > 0 ? byDefault : bounds;
+}
+
 export class PartitionAdmin {
   constructor(private readonly storage: BaseStorage, private readonly evaluate: BoundEvaluator) {}
 
@@ -154,7 +175,7 @@ export class PartitionAdmin {
     return found;
   }
 
-  private nextSystemName(building?: TableMeta): string {
+  private nextSystemName(building?: TableMeta, alreadyTaken = 0): string {
     let highest = 0;
     for (const table of [...this.storage.getAllTables(), ...(building ? [building] : [])]) {
       for (const p of table.partitioning?.partitions ?? []) {
@@ -162,7 +183,7 @@ export class PartitionAdmin {
         if (n) highest = Math.max(highest, Number(n));
       }
     }
-    return `SYS_P${highest + 1}`;
+    return `SYS_P${highest + alreadyTaken + 1}`;
   }
 
   private requireFreeName(meta: TableMeta, name: string, except?: string): void {
@@ -257,8 +278,8 @@ export class PartitionAdmin {
 
   exchangePartition(
     meta: TableMeta, schema: string, table: string, name: string | undefined, forExprs: readonly Expression[] | undefined,
-    other: TableMeta, validation: boolean,
-  ): void {
+    other: TableMeta, validation: boolean, indexesMismatch = false,
+  ): PartitionMeta {
     this.requirePartitioned(meta);
     const index = this.resolve(meta, name, forExprs);
     if (other.partitioning) fail(ORACLE_ERRORS.ORA_14095);
@@ -268,6 +289,7 @@ export class PartitionAdmin {
       return column.dataType.name !== peer.dataType.name || (column.dataType.precision ?? null) !== (peer.dataType.precision ?? null) || (column.dataType.scale ?? null) !== (peer.dataType.scale ?? null);
     });
     if (mismatch) fail(ORACLE_ERRORS.ORA_14097);
+    if (indexesMismatch) fail(ORACLE_ERRORS.ORA_14098);
     const incoming = this.storage.getRows(other.schema, other.name).map(row => [...row] as StorageRow);
     if (validation && !meta.partitioning!.subpartitioning && incoming.some(row => locatePartition(meta, row) !== index)) fail(ORACLE_ERRORS.ORA_14099);
     const outgoing = this.rowsOf(meta, schema, table, index).map(row => [...row] as StorageRow);
@@ -275,6 +297,7 @@ export class PartitionAdmin {
     this.storage.rewriteRows(schema, table, rows => { rows.push(...incoming); });
     this.storage.rewriteRows(other.schema, other.name, rows => { rows.splice(0, rows.length, ...outgoing); });
     meta.partitioning!.partitions[index].segmentCreated = true;
+    return meta.partitioning!.partitions[index];
   }
 
   coalescePartition(meta: TableMeta): void {
@@ -312,20 +335,26 @@ export class PartitionAdmin {
     partitioning.partitions.push(created);
   }
 
-  dropPartitions(meta: TableMeta, schema: string, table: string, names: readonly string[], forExprs?: readonly Expression[]): void {
+  dropPartitions(meta: TableMeta, schema: string, table: string, names: readonly string[], forExprs?: readonly Expression[]): boolean {
     this.requirePartitioned(meta);
+    let heldRows = false;
     const partitioning = meta.partitioning!;
     for (const name of forExprs ? [undefined] : names) {
       const index = this.resolve(meta, name, forExprs);
       if (partitioning.partitions.length === 1) fail(ORACLE_ERRORS.ORA_14083);
+      heldRows ||= this.rowsOf(meta, schema, table, index).length > 0;
       this.removeRows(meta, schema, table, index);
       partitioning.partitions.splice(index, 1);
     }
+    return heldRows;
   }
 
-  truncatePartitions(meta: TableMeta, schema: string, table: string, names: readonly string[], forExprs?: readonly Expression[]): void {
+  truncatePartitions(meta: TableMeta, schema: string, table: string, names: readonly string[], forExprs?: readonly Expression[]): TruncatedPartitions {
     this.requirePartitioned(meta);
-    for (const name of forExprs ? [undefined] : names) this.removeRows(meta, schema, table, this.resolve(meta, name, forExprs));
+    const partitions = (forExprs ? [undefined] : names).map(name => this.partitionAt(meta, name, forExprs));
+    const heldRows = partitions.some(partition => this.holdsRows(meta, schema, table, partition));
+    for (const partition of partitions) this.removeRows(meta, schema, table, meta.partitioning!.partitions.indexOf(partition));
+    return { names: partitions.map(partition => partition.name), heldRows };
   }
 
   renamePartition(meta: TableMeta, oldName: string | undefined, forExprs: readonly Expression[] | undefined, newName: string): { before: string; after: string } {
@@ -353,16 +382,14 @@ export class PartitionAdmin {
     return this.rowsOf(meta, schema, table, meta.partitioning!.partitions.indexOf(partition)).length > 0;
   }
 
-  splitPartition(meta: TableMeta, name: string | undefined, forExprs: readonly Expression[] | undefined, boundExprs: readonly Expression[], into: readonly { name?: string; tablespace?: string }[]): void {
+  splitPartition(meta: TableMeta, name: string | undefined, forExprs: readonly Expression[] | undefined, boundExprs: readonly Expression[], into: readonly { name?: string; tablespace?: string }[]): PartitionSplit {
     this.requirePartitioned(meta);
     const partitioning = meta.partitioning!;
     const index = this.resolve(meta, name, forExprs);
     const original = partitioning.partitions[index];
     const cut = this.evaluateBounds(boundExprs);
     const first = (into[0]?.name ?? this.nextSystemName(meta)).toUpperCase();
-    const second = (into[1]?.name ?? this.nextSystemName(meta)).toUpperCase();
-    for (const candidate of [first, second]) this.requireFreeName(meta, candidate, original.name);
-    if (first === second) fail(ORACLE_ERRORS.ORA_14013);
+    const second = (into[1]?.name ?? this.nextSystemName(meta, into[0]?.name === undefined ? 1 : 0)).toUpperCase();
     let low: PartitionMeta;
     let high: PartitionMeta;
     if (partitioning.type === 'RANGE') {
@@ -372,8 +399,7 @@ export class PartitionAdmin {
       high = { name: second, bounds: original.bounds, tablespace: into[1]?.tablespace?.toUpperCase() ?? original.tablespace };
     } else if (partitioning.type === 'LIST') {
       const own = original.bounds ?? [];
-      const missing = cut.some(value => !own.some(b => !isDefaultBound(b) && !isDefaultBound(value) && compareValues(b as CellValue, value as CellValue) === 0));
-      if (missing || cut.length === 0 || (cut.length >= own.length && !own.some(isDefaultBound))) fail(ORACLE_ERRORS.ORA_14080);
+      this.requireSplitValues(meta, original, cut);
       low = { name: first, bounds: cut, tablespace: into[0]?.tablespace?.toUpperCase() ?? original.tablespace };
       high = {
         name: second,
@@ -383,22 +409,46 @@ export class PartitionAdmin {
     } else {
       fail(ORACLE_ERRORS.ORA_14080);
     }
+    for (const candidate of [first, second]) this.requireFreeName(meta, candidate, original.name);
+    if (first === second) fail(ORACLE_ERRORS.ORA_14013);
     this.describe(meta, low);
     this.describe(meta, high);
     partitioning.partitions.splice(index, 1, low, high);
+    return { original: original.name, parts: [low, high] };
   }
 
-  mergePartitions(meta: TableMeta, names: readonly string[], into: { name?: string; tablespace?: string }): void {
+  private requireSplitValues(meta: TableMeta, original: PartitionMeta, cut: readonly PartitionBound[]): void {
+    const own = original.bounds ?? [];
+    if (cut.some(isDefaultBound)) fail(ORACLE_ERRORS.ORA_14320);
+    const holds = (partition: PartitionMeta, value: PartitionBound): boolean => (partition.bounds ?? []).some(bound => !isDefaultBound(bound) && compareValues(bound as CellValue, value as CellValue) === 0);
+    const byDefault = own.some(isDefaultBound);
+    if (!byDefault && cut.length >= own.length) fail(ORACLE_ERRORS.ORA_14314);
+    const foreign = cut.find(value => (byDefault ? meta.partitioning!.partitions.some(partition => holds(partition, value)) : !holds(original, value)));
+    if (foreign !== undefined) fail(ORACLE_ERRORS.ORA_14313, renderKey(foreign as CellValue), original.name);
+  }
+
+  private requireAscendingNeighbours(partitions: readonly PartitionMeta[], written: readonly PartitionMeta[], reused: PartitionMeta | undefined): void {
+    const positions = written.map(partition => partitions.indexOf(partition));
+    const sorted = [...positions].sort((a, b) => a - b);
+    if (sorted.some((position, i) => i > 0 && position !== sorted[i - 1] + 1)) fail(ORACLE_ERRORS.ORA_14274);
+    if (positions.some((position, i) => position !== sorted[i])) fail(ORACLE_ERRORS.ORA_14273);
+    if (reused !== undefined && reused !== written[written.length - 1]) fail(ORACLE_ERRORS.ORA_14275);
+  }
+
+  mergePartitions(meta: TableMeta, names: readonly string[], into: { name?: string; tablespace?: string }): PartitionMerge {
     this.requirePartitioned(meta);
     const partitioning = meta.partitioning!;
-    const indices = names.map(name => this.indexOf(meta, name)).sort((a, b) => a - b);
-    for (let i = 1; i < indices.length; i++) if (indices[i] !== indices[i - 1] + 1) fail(ORACLE_ERRORS.ORA_14274);
-    const merged = partitioning.partitions.slice(indices[0], indices[indices.length - 1] + 1);
+    const written = names.map(name => partitioning.partitions[this.indexOf(meta, name)]);
+    if (new Set(written).size !== written.length) fail(ORACLE_ERRORS.ORA_14315);
     const target = (into.name ?? this.nextSystemName(meta)).toUpperCase();
-    if (!merged.some(p => p.name.toUpperCase() === target)) this.requireFreeName(meta, target);
-    const bounds = partitioning.type === 'LIST' ? merged.flatMap(p => p.bounds ?? []) : merged[merged.length - 1].bounds;
-    const created: PartitionMeta = { name: target, bounds, tablespace: into.tablespace?.toUpperCase() ?? merged[0].tablespace };
+    const reused = written.find(partition => partition.name.toUpperCase() === target);
+    if (partitioning.type === 'RANGE') this.requireAscendingNeighbours(partitioning.partitions, written, reused);
+    if (reused === undefined) this.requireFreeName(meta, target);
+    const place = reused ?? written[written.length - 1];
+    const bounds = partitioning.type === 'LIST' ? mergedListBounds([...written.filter(partition => partition !== place || reused === undefined), ...(reused === undefined ? [] : [reused])]) : place.bounds;
+    const created: PartitionMeta = { name: target, bounds, tablespace: into.tablespace?.toUpperCase() ?? written[0].tablespace };
     this.describe(meta, created);
-    partitioning.partitions.splice(indices[0], merged.length, created);
+    partitioning.partitions = partitioning.partitions.flatMap(partition => (partition === place ? [created] : written.includes(partition) ? [] : [partition]));
+    return { originals: written.map(partition => partition.name), merged: created };
   }
 }
