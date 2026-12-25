@@ -131,7 +131,7 @@ describe('what changed is written, and comes back', () => {
     const { json, byName } = await roundTrip([pc]);
     const entry = json.devices[0];
     expect((entry.files as { path: string }[]).map((f) => f.path).sort()).toEqual(['/etc/issue', '/srv/lab/note.txt']);
-    expect(entry.removedPaths).toEqual(['/etc/skel/.profile', '/etc/systemd/system/multi-user.target.wants/cron.service']);
+    expect(entry.removedPaths).toEqual(['/etc/skel/.profile', ...[2, 3, 4, 5].map((level) => `/etc/rc${level}.d/S01cron`), '/etc/systemd/system/multi-user.target.wants/cron.service']);
     expect((entry.linuxServices as { name: string }[]).map((s) => s.name)).toEqual(['cron']);
 
     const reopened = byName('PC1') as LinuxPC;
@@ -140,6 +140,7 @@ describe('what changed is written, and comes back', () => {
     expect(await reopened.executeCommand('ls /etc/skel/.profile')).toContain('No such file');
     expect(await reopened.executeCommand('ls /etc/skel/.bashrc')).toContain('.bashrc');
     expect(await reopened.executeCommand('systemctl is-enabled cron')).toContain('disabled');
+    expect(await reopened.executeCommand('ls /etc/rc2.d')).toContain('K01cron');
     expect(await reopened.executeCommand('systemctl is-enabled ssh')).toContain('enabled');
   });
 

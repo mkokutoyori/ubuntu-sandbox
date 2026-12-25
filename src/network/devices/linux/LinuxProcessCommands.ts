@@ -416,6 +416,7 @@ export function cmdKillall(args: string[], ctx: ProcessCmdContext): KillResult {
 export interface SysCtlResult {
   output: string;
   stderr?: string;
+  interleaved?: string;
   exitCode: number;
 }
 
@@ -627,6 +628,8 @@ export async function runSystemctlJobs(args: readonly string[], sm: LinuxService
   return { ...unitJobsOutcome(sm, jobs, color), output: filed.output };
 }
 
+const PRESET_INSTALLATION = '--preset-installation';
+
 export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color = false, unitJournal?: UnitJournal): SysCtlResult {
   const palette = systemdPalette(color);
   const quiet = rawArgs.some((a) => QUIET_FLAGS.has(a));
@@ -745,7 +748,8 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
         if (result.carriesInstallInfo === false) carriesInstallInfo = false;
       }
       if (!args.includes('--no-reload')) sm.daemonReload();
-      if (sub === 'enable' && !carriesInstallInfo && !quiet) changes.push(NO_INSTALLATION_CONFIG_NOTICE);
+      if (quiet) changes.length = 0;
+      else if (sub === 'enable' && !carriesInstallInfo && !args.includes(PRESET_INSTALLATION)) changes.push(NO_INSTALLATION_CONFIG_NOTICE);
       // `--now` enchaîne l'action correspondante — c'est la forme la plus
       // courante pour poser un timer (`enable --now mon.timer`).
       if (withNow) {
@@ -831,7 +835,7 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
 
     case 'preset': {
       if (!unit) return TOO_FEW_ARGUMENTS;
-      const enabled = cmdSystemctl(['enable', '--quiet', ...args.slice(1)], sm);
+      const enabled = cmdSystemctl(['enable', PRESET_INSTALLATION, ...rawArgs.slice(1)], sm);
       return { ...enabled, output: enabled.output.replace('Failed to enable', 'Failed to preset') };
     }
 
@@ -926,8 +930,3 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
   }
 }
 
-// ─── service (SysV-style wrapper) ─────────────────────────────────────
-
-export function serviceStatusAll(sm: LinuxServiceManager): SysCtlResult {
-  return { output: sm.list().map((u) => ` [ ${u.state === 'active' ? '+' : '-'} ]  ${u.name}`).join('\n'), exitCode: 0 };
-}

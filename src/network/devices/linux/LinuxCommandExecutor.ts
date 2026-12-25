@@ -141,6 +141,9 @@ import { runSeq } from './coreutils/SeqCommand';
 import { runCat } from './coreutils/CatCommand';
 import { runOd } from './coreutils/OdCommand';
 import { runRev } from './coreutils/RevCommand';
+import { runUpdateRcd } from './service/UpdateRcd';
+import { runGetopt } from './coreutils/GetoptCommand';
+import { runStartStopDaemon } from './process/startStopDaemon/StartStopDaemon';
 import { runChecksum } from './coreutils/CksumCommand';
 import { runLink, runUnlink } from './coreutils/LinkCommands';
 import { runFactor } from './coreutils/FactorCommand';
@@ -352,8 +355,11 @@ import { EXT_FILESYSTEMS, mountAtBoot } from './ext4/Ext4Volumes';
 import { FileLocks } from './flock/FileLocks';
 import { lockDescriptor, lockFile, parseFlock, type FlockHost, type FlockResult } from './flock/FlockCommand';
 import { inspectedProcess } from './service/InspectedProcesses';
-import { initScriptPath, serviceInvocation, type ServiceWrapperHost } from './service/ServiceWrapper';
-import { cmdTop, runTop, cmdKill, cmdPidof, cmdPgrep, cmdPkill, cmdKillall, cmdSystemctl, runSystemctlJobs, serviceStatusAll, parseSignalArg, type SysCtlResult } from './LinuxProcessCommands';
+import { serviceInvocation, serviceStatusAll, type ServiceWrapperHost } from './service/ServiceWrapper';
+import { RcLinks, defaultLevels, initScriptPath } from './service/RcLinks';
+import { isSynchronizedVerb, synchronizeSysvScripts } from './systemd/SysvCompat';
+import { verbFirst, writesOnStandardError } from './systemd/SystemctlArguments';
+import { cmdTop, runTop, cmdKill, cmdPidof, cmdPgrep, cmdPkill, cmdKillall, cmdSystemctl, runSystemctlJobs, parseSignalArg, type SysCtlResult } from './LinuxProcessCommands';
 import { getoptDiagnostic, shortOptions, type LongOption } from './commands/Getopt';
 import {
   parseSudoCommandLine, sudoHelp, sudoLoggedArguments, sudoRunCommand, sudoRunInvocation, sudoShellCommand, sudoUsage,
@@ -1010,6 +1016,11 @@ const DAEMON_UNITS: Readonly<Record<string, string>> = { sshd: 'ssh', 'systemd-l
 const SYSTEMCTL_STATE_QUERIES: ReadonlySet<string> = new Set(['status', 'cat', 'is-active', 'is-enabled', 'is-failed', 'is-system-running']);
 
 const ORACLE_CONSOLES: ReadonlySet<string> = new Set(['sqlplus', 'rman', 'dgmgrl', 'lsnrctl', 'tnsping']);
+
+function asDiagnostic(verb: string, result: SysCtlResult): SysCtlResult {
+  if (!writesOnStandardError(verb)) return result;
+  return { ...result, output: '', stderr: [result.output, result.stderr ?? ''].filter((text) => text !== '').join('\n') };
+}
 
 function printsResultOnFailure(cmd: string, args: readonly string[], exitCode: number): boolean {
   if (exitCode === 0) return false;
@@ -5194,6 +5205,24 @@ export class LinuxCommandExecutor {
     return this.userMgr.currentUid === 0 ? [] : managerCallsOf(args);
   }
 
+  private systemctlQuestions(args: readonly string[]): ManagerCall[] {
+    const calls = this.unprivilegedManagerCalls(args);
+    const [verb, ...rest] = args;
+    if (calls.length === 0 || (verb !== 'enable' && verb !== 'disable')) return calls;
+    const links = new RcLinks(this.vfs);
+    const reload = managerCallsOf(['daemon-reload']);
+    const asked: ManagerCall[] = [];
+    for (const word of rest.filter((operand) => !operand.startsWith('-'))) {
+      const name = word.replace(/\.service$/, '');
+      const script = this.vfs.readFile(initScriptPath(name));
+      if (script === null) continue;
+      asked.push(...reload);
+      if (links.toggled(name, verb, defaultLevels(script).start).some(({ from, to }) => from !== to)) return asked;
+      asked.push(...reload);
+    }
+    return [...asked, ...calls];
+  }
+
   private polkitAdministrators(): PolkitIdentity[] {
     const members = POLKIT_ADMIN_GROUPS.flatMap((group) => this.userMgr.getGroup(group)?.members ?? []).filter((name) => name !== 'root');
     const known = members.flatMap((name) => this.userMgr.getUser(name) ?? []);
@@ -5208,7 +5237,7 @@ export class LinuxCommandExecutor {
       if (command === 'loginctl') return this.polkitQuestionsRaisedBy(() => this.runLoginctl(args));
       if (command !== 'systemctl') return this.polkitQuestionsRaisedBy(() => rehearse(command, args));
       if (args.includes('--no-ask-password')) return [];
-      return this.unprivilegedManagerCalls(args);
+      return this.systemctlQuestions(verbFirst(args));
     });
     if (questions.length === 0) return null;
     const keeps = this.powerCommandHost().inActiveLocalSession;
@@ -5261,6 +5290,37 @@ export class LinuxCommandExecutor {
       ? ['Calling import-environment without a list of variable names is deprecated.']
       : names.filter((name) => environ[name] === undefined).map((name) => `Environment variable $${name} not set, ignoring.`);
     return { output: '', stderr: told.join('\n'), exitCode: 0 };
+  }
+
+  private isExecutableFile(path: string): boolean {
+    return ((this.vfs.resolveInode(path)?.permissions ?? 0) & 0o111) !== 0;
+  }
+
+  private withSysvScripts(args: readonly string[], run: (args: string[]) => SysCtlResult): SysCtlResult {
+    const [verb = ''] = args;
+    if (!isSynchronizedVerb(verb, this.environmentOfCommand()) || args.includes('--user') || args.includes('--global')) return run([...args]);
+    const operands = args.slice(1).filter((word) => !word.startsWith('-'));
+    const quiet = args.includes('--quiet') || args.includes('-q');
+    const sysv = synchronizeSysvScripts(verb, operands, quiet, {
+      hasNativeUnit: (id) => this.serviceMgr.unitFileState(id) !== null,
+      hasInitScript: (name) => this.vfs.exists(initScriptPath(name)),
+      execute: (argv) => this.executeChild(argv.map(shellQuote).join(' ')),
+    });
+    const told = (result: SysCtlResult): SysCtlResult => ({
+      ...result,
+      ...(result.output === '' && sysv.stdout.length > 0 ? { interleaved: [...sysv.stderr, ...sysv.stdout, ''].join('\n') } : {}),
+      output: [...sysv.stdout, result.output].filter((text) => text !== '').join('\n'),
+      stderr: [...sysv.stderr, result.stderr ?? ''].filter((text) => text !== '').join('\n'),
+    });
+    if (sysv.failed) return told({ output: '', exitCode: 1 });
+    if (operands.length > 0 && sysv.nativeUnits.length === 0) {
+      if (verb === 'is-enabled') return told({ output: '', exitCode: sysv.enabled ? 0 : 1 });
+      if (!args.includes('--no-reload')) this.serviceMgr.daemonReload();
+      return told({ output: '', exitCode: 0 });
+    }
+    const natives = new Set(sysv.nativeUnits);
+    const result = run(args.filter((word) => !operands.includes(word) || natives.has(word)));
+    return told(sysv.enabled && result.exitCode === 1 && result.stderr === undefined ? { ...result, exitCode: 0 } : result);
   }
 
   private systemctl(args: string[], onTerminal: boolean, palette: SystemdPalette): SysCtlResult {
@@ -6634,7 +6694,7 @@ export class LinuxCommandExecutor {
 
   private serviceWrapperHost(): ServiceWrapperHost {
     return {
-      hasInitScript: (name) => ((this.vfs.resolveInode(initScriptPath(name))?.permissions ?? 0) & 0o111) !== 0,
+      hasInitScript: (name) => this.isExecutableFile(initScriptPath(name)),
       canReload: (unit) => (this.serviceMgr.status(unit)?.execReload ?? '') !== '',
       socketsTriggering: (unit) => this.serviceMgr.socketsTriggering(unit),
     };
@@ -6656,11 +6716,18 @@ export class LinuxCommandExecutor {
   private async systemctlPatiently(args: string[], piped: boolean): Promise<{ output: string; exitCode: number; stderr?: string }> {
     const refused = this.dispatchFromInterpreter(['systemctl', '--version'], this._cmdEnv, false, piped, undefined);
     if (refused.exitCode !== 0) return refused;
-    const { allowed, answer } = this.managerAuthorization(args);
-    if (allowed === null) return answer({ output: '', exitCode: 0 });
+    const ordered = verbFirst(args);
+    let natives: string[] = [];
+    const sysv = this.withSysvScripts(ordered, (rest) => { natives = rest; return { output: '', exitCode: 0 }; });
+    if (natives.length === 0) return sysv;
+    const synchronized = (result: SysCtlResult): SysCtlResult => ({
+      ...result, stderr: [sysv.stderr ?? '', result.stderr ?? ''].filter((text) => text !== '').join('\n'),
+    });
+    const { allowed, answer } = this.managerAuthorization(natives);
+    if (allowed === null) return synchronized(answer({ output: '', exitCode: 0 }));
     this.unitsAwaited++;
     try {
-      return answer(await runSystemctlJobs(allowed, this.serviceMgr, !piped));
+      return synchronized(answer(asDiagnostic(ordered[0], await runSystemctlJobs(allowed, this.serviceMgr, !piped))));
     } finally {
       this.unitsAwaited--;
     }
@@ -9725,12 +9792,18 @@ export class LinuxCommandExecutor {
         if (powerVerb !== null) return asDispatch(runSystemctlPower(powerVerb, this.powerCommandHost()));
         const editing = parseUnitEditArguments(args);
         if (editing !== null) return this.runUnitEditor(editing);
-        return this.asManagerClient(args, (allowed) => (allowed[0] === 'import-environment'
+        return this.withSysvScripts(verbFirst(args), (native) => this.asManagerClient(native, (allowed) => (allowed[0] === 'import-environment'
           ? this.importManagerEnvironment(allowed.slice(1).filter((word) => !word.startsWith('-')))
-          : this.systemctl(allowed, !c.isPiped, this.systemdPalette(outputPiped))));
+          : asDiagnostic(allowed[0], this.systemctl(allowed, !c.isPiped, this.systemdPalette(outputPiped))))));
       }
       case 'service': {
-        if (args.length === 1 && args[0] === '--status-all') return serviceStatusAll(this.serviceMgr);
+        if (args.length === 1 && args[0] === '--status-all') {
+          return asDispatch(serviceStatusAll({
+            expand: (pattern) => this.vfs.globExpand(pattern, '/'),
+            isExecutable: (path) => this.isExecutableFile(path),
+            run: (command) => this.executeChild(command),
+          }));
+        }
         const invocation = serviceInvocation(args, this.serviceWrapperHost());
         if ('argv' in invocation) return this.dispatchFromInterpreter([...invocation.argv], this._cmdEnv, false, c.isPiped, undefined);
         return { output: '', stderr: invocation.stderr, exitCode: invocation.exitCode };
@@ -9890,6 +9963,9 @@ export class LinuxCommandExecutor {
       case 'od': {
         return asDispatch(runOd(args, coreutilsIO(c, stdin)));
       }
+      case 'start-stop-daemon': return asDispatch(runStartStopDaemon(this, args));
+      case 'update-rc.d': return asDispatch(runUpdateRcd(this, args));
+      case 'getopt': return asDispatch(runGetopt(args, this.environmentOfCommand()));
       case 'rev': return asDispatch(runRev(args, coreutilsIO(c, stdin)));
       case 'md5sum': case 'sha1sum': case 'sha224sum': case 'sha256sum': case 'sha384sum': case 'sha512sum': case 'b2sum':
         return asDispatch(runChecksum(cmd, args, coreutilsIO(c, stdin)));

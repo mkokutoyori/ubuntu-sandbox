@@ -49,7 +49,7 @@ describe('the unit files', () => {
   });
 
   it('disabling ssh removes its alias too', async () => {
-    expect((await run('systemctl disable ssh')).split('\n').sort()).toEqual([
+    expect((await run('systemctl disable ssh')).split('\n').slice(2).sort()).toEqual([
       'Removed /etc/systemd/system/multi-user.target.wants/ssh.service.', 'Removed /etc/systemd/system/sshd.service.',
     ]);
   });

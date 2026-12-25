@@ -1,3 +1,6 @@
+import { Streams, type CoreutilsRun } from '../coreutils/CoreutilsKit';
+import { INIT_DIRECTORY, initScriptPath } from './RcLinks';
+
 export interface ServiceWrapperHost {
   hasInitScript(name: string): boolean;
   canReload(unit: string): boolean;
@@ -8,11 +11,29 @@ export type ServiceInvocation =
   | { readonly argv: readonly string[] }
   | { readonly stderr: string; readonly exitCode: number };
 
-const INIT_DIRECTORY = '/etc/init.d';
 const USAGE = 'Usage: service < option > | --status-all | [ service_name [ command | --full-restart ] ]';
 const VERSION = 'service ver. 1.62';
 
-export const initScriptPath = (name: string): string => `${INIT_DIRECTORY}/${name}`;
+const SKIPPED_SCRIPT = /^(functions|halt|killall|single|linuxconf|kudzu|skeleton|README|.*\.dpkg-dist|.*\.dpkg-old|rc|rcS|reboot|bootclean\.sh)$/;
+const STATUS_ENVIRONMENT = 'env -i LANG="$LANG" LC_ALL="$LC_ALL" PATH="$PATH" TERM="$TERM"';
+
+export interface StatusAllHost {
+  expand(pattern: string): readonly string[];
+  isExecutable(path: string): boolean;
+  run(command: string): { readonly output: string; readonly status: number };
+}
+
+export function serviceStatusAll(host: StatusAllHost): CoreutilsRun {
+  const streams = new Streams();
+  for (const path of host.expand(`${INIT_DIRECTORY}/*`)) {
+    const name = path.slice(INIT_DIRECTORY.length + 1);
+    if (SKIPPED_SCRIPT.test(name) || !host.isExecutable(path)) continue;
+    const { output, status } = host.run(`${STATUS_ENVIRONMENT} ${path} status 2>&1`);
+    if (/usage:/i.test(output)) streams.diagnostic(` [ ? ]  ${name}`);
+    else streams.stdout(` [ ${status === 0 && output.trim() !== '' ? '+' : '-'} ]  ${name}\n`);
+  }
+  return streams.result();
+}
 
 function optionAnswer(word: string): ServiceInvocation | null {
   if (word === '-h' || word.startsWith('--h')) return { stderr: USAGE, exitCode: 0 };
