@@ -3269,7 +3269,7 @@ function getOSPFRouteCode(router: Router, net: string, cidr: number, routeEntry?
       return mt === 1 ? 'O*E1' : 'O*E2';
     }
     const shared = normalizeOspfRouteType(routeEntry.routeType);
-    if (shared && shared !== 'intra-area') return ospfRouteCode(shared, isDefault);
+    if (shared) return ospfRouteCode(shared, isDefault);
   }
 
   if (isDefault) {

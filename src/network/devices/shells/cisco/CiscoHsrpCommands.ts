@@ -16,6 +16,9 @@ import type { CommandSpec } from '@/cli/CommandTable';
 import {
   fhrpShowMatches, fhrpShowSpecs, HSRP_SHOW_GRAMMAR,
 } from './fhrpShowFilter';
+import { simulationNowMs } from '@/network/core/SystemClock';
+import { toCiscoMac } from '@/network/devices/router/diag/RouterDebugService';
+import { formatUptime } from './CiscoTrackCommands';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 interface HsrpCtx {
@@ -48,24 +51,34 @@ function standbyRouterLabel(router: Router, g: HsrpGroup): string {
   return live?.standbyRouterIp ?? 'unknown';
 }
 
+function heardFrom(g: HsrpGroup, address: string | null | undefined, priority = 0, heardMs = 0): string {
+  if (!address) return '';
+  const expiresIn = Math.max(0, g.holdSec * 1000 - (simulationNowMs() - heardMs)) / 1000;
+  return `, priority ${priority} (expires in ${expiresIn.toFixed(3)} sec)`;
+}
+
 function renderDetail(router: Router, g: HsrpGroup): string {
   const state = groupState(router, g);
+  const live = getHsrpAgent(router)?.getGroup(g.iface, g.group);
+  const virtualMac = toCiscoMac(hsrpVirtualMac(g.group, g.version));
   const lines = [
     `${g.iface} - Group ${g.group}${g.version === 2 ? ' (version 2)' : ''}`,
     `  State is ${state}`,
+    ...(live === undefined || live.stateChanges === 0 ? [] : [`    ${live.stateChanges} state change${live.stateChanges === 1 ? '' : 's'}, last state change ${formatUptime(simulationNowMs() - live.lastTransitionMs)}`]),
     `  Virtual IP address is ${g.vip ?? 'unknown'}`,
-    `  Active virtual MAC address is ${hsrpVirtualMac(g.group, g.version)}`,
+    `  Active virtual MAC address is ${virtualMac}${live?.state === 'active' ? '' : ' (MAC Not In Use)'}`,
+    `    Local virtual MAC address is ${virtualMac} (v${g.version === 2 ? 2 : 1} default)`,
     `  Hello time ${g.helloSec} sec, hold time ${g.holdSec} sec`,
     `  ${g.preempt ? 'Preemption enabled' : 'Preemption disabled'}` +
       (g.preempt && g.preemptDelay ? `, delay min ${g.preemptDelay} secs` : ''),
-    `  Active router is ${activeRouterLabel(router, g)}`,
-    `  Standby router is ${standbyRouterLabel(router, g)}`,
+    `  Active router is ${activeRouterLabel(router, g)}${heardFrom(g, live?.state === 'active' ? null : live?.activeRouterIp, live?.activeRouterPriority, live?.lastHeardActiveMs)}`,
+    `  Standby router is ${standbyRouterLabel(router, g)}${heardFrom(g, live?.state === 'standby' ? null : live?.standbyRouterIp, live?.standbyRouterPriority, live?.lastHeardStandbyMs)}`,
     `  Priority ${g.priority} (configured ${g.priority})`,
   ];
   for (const t of g.trackDecr) {
     lines.push(`  Track object ${t.target} state decrement ${t.decrement}`);
   }
-  if (g.name) lines.push(`  Group name is "${g.name}" (cfgd)`);
+  lines.push(`  Group name is "${g.name ?? `hsrp-${iosShortInterfaceName(g.iface)}-${g.group}`}" (${g.name ? 'cfgd' : 'default'})`);
   if (g.follow) lines.push(`  Following group ${g.follow}`);
   return lines.join('\n');
 }

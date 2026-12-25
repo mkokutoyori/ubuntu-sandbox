@@ -1,3 +1,4 @@
+import { toCiscoMac } from '@/network/devices/router/diag/RouterDebugService';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { Logger } from '@/network/core/Logger';
@@ -427,6 +428,8 @@ export function renderVrpLogbuffer(logging: LoggingConfig, infoCenter: InfoCente
   const channel = infoCenter.destinationChannel.logbuffer;
   return logging.renderHuawei({ size: infoCenter.logbufferSize, channel, channelName: infoCenter.channelNames[channel] }, threshold);
 }
+
+const capitalized = (state: string | undefined): string => (state === undefined ? '?' : `${state.charAt(0).toUpperCase()}${state.slice(1)}`);
 
 export class LoggingConfig {
   enabled = true;                       // `logging on` (IOS default on)
@@ -1145,15 +1148,10 @@ export class LoggingConfig {
       bus.subscribeWhere('nat.session.removed', isOurs, (e) => {
         if (e.payload.logged) this.append('informational', 'ipnat', natTranslationText(e.payload), true, 'DELETED');
       }),
-      bus.subscribeWhere('hsrp.active.changed', isOurs, (e) => {
-        const p = e.payload as unknown as { iface?: string; group?: number; activeIp?: string; activePriority?: number };
-        this.append('informational', 'hsrp',
-          `${p.iface ?? 'iface'} Grp ${p.group ?? 0} Active router is ${p.activeIp ?? '?'} (priority ${p.activePriority ?? 0})`, true, 'STATECHANGE');
-      }),
       bus.subscribeWhere('hsrp.state.changed', isOurs, (e) => {
         const p = e.payload as unknown as { iface?: string; group?: number; oldState?: string; newState?: string };
         this.append('notifications', 'hsrp',
-          `${p.iface ?? '?'} Grp ${p.group ?? 0} state ${p.oldState ?? '?'} -> ${p.newState ?? '?'}`, true, 'STATECHANGE');
+          `${p.iface ?? '?'} Grp ${p.group ?? 0} state ${capitalized(p.oldState)} -> ${capitalized(p.newState)}`, true, 'STATECHANGE');
       }),
       bus.subscribeWhere('lacp.port.bundled', isOurs, (e) => {
         const p = e.payload as unknown as { port?: string; groupId?: number };
@@ -1233,9 +1231,10 @@ export class LoggingConfig {
           `Authentication failure for SNMP request from ${p.fromIp ?? '?'} (community '${p.community ?? '?'}', ${p.reason ?? '?'})`, true, 'AUTHFAIL');
       }),
       bus.subscribeWhere('stp.root.changed', isOurs, (e) => {
-        const p = e.payload as unknown as { oldRootMac?: string; newRootMac?: string; rootPort?: string };
+        const { oldRootMac, newRootMac, rootPort, vlan } = e.payload as unknown as { oldRootMac?: string | null; newRootMac?: string; rootPort?: string | null; vlan?: number };
+        if (!rootPort || !newRootMac || !oldRootMac || oldRootMac === newRootMac) return;
         this.append('notifications', 'spantree',
-          `New root ${p.newRootMac ?? '?'} (was ${p.oldRootMac ?? '?'}), root port ${p.rootPort ?? 'none'}`, true, 'ROOTCHANGE');
+          `Root Changed for vlan ${vlan ?? 1}: New Root Port is ${rootPort}. New Root Mac Address is ${toCiscoMac(newRootMac)}`, true, 'ROOTCHANGE');
       }),
       bus.subscribeWhere('stp.bpdu-guard.violation', isOurs, (e) => {
         const p = e.payload as unknown as { port?: string };
@@ -1459,6 +1458,10 @@ export class LoggingConfig {
       }
       if (p.event.startsWith('router:acl-deny')) return;
       if (p.event === 'cdp:native-vlan-mismatch') return;
+      if (p.event === 'switch:mac-move') {
+        this.append('warnings', 'sw_matm', p.message, true, 'MACFLAP_NOTIF');
+        return;
+      }
       const mnemonic = mnemonicFromEvent(p.event);
       if (!mnemonic) return;
       if (p.level === 'error') {

@@ -323,6 +323,7 @@ export class HsrpAgent extends FhrpAgentBase<HsrpGroupRuntime> {
 
     if (oldState !== g.state) {
       g.lastTransitionMs = simulationNowMs();
+      g.stateChanges += 1;
       this.getBus().publish({
         topic: 'hsrp.state.changed',
         payload: {
@@ -381,12 +382,13 @@ export class HsrpAgent extends FhrpAgentBase<HsrpGroupRuntime> {
   protected expireDue(): void {
     const now = simulationNowMs();
     for (const g of this.config.groups.values()) {
-      if (g.activeRouterIp && now - g.lastHeardActiveMs > g.holdSec * 1000) {
+      const { myIp } = this.linkContext(g);
+      if (g.activeRouterIp && g.activeRouterIp !== myIp && now - g.lastHeardActiveMs > g.holdSec * 1000) {
         g.activeRouterIp = null;
         g.activeRouterPriority = 0;
         this.recompute(g, 'timeout');
       }
-      if (g.standbyRouterIp && now - g.lastHeardStandbyMs > g.holdSec * 1000) {
+      if (g.standbyRouterIp && g.standbyRouterIp !== myIp && now - g.lastHeardStandbyMs > g.holdSec * 1000) {
         g.standbyRouterIp = null;
         g.standbyRouterPriority = 0;
         this.recompute(g, 'timeout');

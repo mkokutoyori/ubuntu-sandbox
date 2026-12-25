@@ -544,6 +544,7 @@ export class SwitchSvi {
   private serveDhcpOnVlan(svi: SviInterface, pkt: DHCPPacket): void {
     const server = this.host.getDhcpServer?.();
     if (!server || !server.isEnabled() || !svi.ip) return;
+    server.setServerOwnedAddresses([...this.svis.values()].flatMap(({ ip }) => (ip ? [ip.toString()] : [])));
     server.setServerIdentifier(svi.ip.toString());
     const reply = buildDhcpServerReply(pkt, {
       server,

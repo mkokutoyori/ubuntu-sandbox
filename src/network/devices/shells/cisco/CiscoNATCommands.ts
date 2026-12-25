@@ -95,9 +95,7 @@ export function showNATTranslations(router: Router): string {
   const extraRows = staticTranslationRows(engine);
 
   const header = 'Pro  Inside global          Inside local           Outside local          Outside global';
-  if (entries.length === 0 && extraRows.length === 0) {
-    return `${header}\nNo NAT translations.`;
-  }
+  if (entries.length === 0 && extraRows.length === 0) return '';
   const lines = [header];
   for (const e of entries) {
     const proto = padToWidth(e.proto, 4);
@@ -137,7 +135,7 @@ export function showNATTranslationsVerbose(router: Router, filterArgs: string[] 
   if (filterIP) entries = entries.filter(e => e.insideLocal.includes(filterIP!) || e.insideGlobal.includes(filterIP!));
   const header = `Pro  Inside global          Inside local           Outside local          Outside global`;
   const extraRows = filterIP ? [] : staticTranslationRows(engine);
-  if (entries.length === 0 && extraRows.length === 0) return `${header}\nNo NAT translations.`;
+  if (entries.length === 0 && extraRows.length === 0) return '';
 
   const lines: string[] = [];
   lines.push(header);

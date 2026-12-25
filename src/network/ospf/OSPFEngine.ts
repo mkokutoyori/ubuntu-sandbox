@@ -894,9 +894,25 @@ export class OSPFEngine implements IProtocolEngine {
   removePassiveInterface(ifName: string): void {
     this.config.passiveInterfaces.delete(ifName);
     const iface = this.interfaces.get(ifName);
-    if (iface) {
+    if (iface?.passive) {
       iface.passive = false;
+      if (iface.state !== 'Down') this.restartInterface(iface);
     }
+  }
+
+  private restartInterface(iface: OSPFInterface): void {
+    for (const [, neighbor] of iface.neighbors) {
+      this.neighborEvent(iface, neighbor, 'KillNbr');
+    }
+    iface.neighbors.clear();
+    this.timers.clear(iface.helloTimer);
+    iface.helloTimer = null;
+    this.timers.clear(iface.waitTimer);
+    iface.waitTimer = null;
+    iface.dr = '0.0.0.0';
+    iface.bdr = '0.0.0.0';
+    iface.state = 'Down';
+    this.interfaceUp(iface.name);
   }
 
   isPassiveInterface(ifName: string): boolean {
@@ -1042,18 +1058,7 @@ export class OSPFEngine implements IProtocolEngine {
 
     if (!invalidatesAdjacencies) return iface;
 
-    for (const [, neighbor] of iface.neighbors) {
-      this.neighborEvent(iface, neighbor, 'KillNbr');
-    }
-    iface.neighbors.clear();
-    this.timers.clear(iface.helloTimer);
-    iface.helloTimer = null;
-    this.timers.clear(iface.waitTimer);
-    iface.waitTimer = null;
-    iface.dr = '0.0.0.0';
-    iface.bdr = '0.0.0.0';
-    iface.state = 'Down';
-    this.interfaceUp(iface.name);
+    this.restartInterface(iface);
     return iface;
   }
 

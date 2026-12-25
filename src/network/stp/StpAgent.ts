@@ -115,6 +115,8 @@ export class StpAgent extends ReactiveAgentBase implements StpInstanceAgent {
       if (carried && !bridgeEquals(carried.designatedBridge, own)) {
         inst.setPortInfo(target, { ...carried });
       }
+      const learned = inst.portInfo.get(target);
+      if (learned) learned.cost = this.costForPort(this.getPort(target), inst.vlanId);
     }
     this.recomputeOnTopologyChange();
     // The members' data-plane state is only refreshed when the aggregate's

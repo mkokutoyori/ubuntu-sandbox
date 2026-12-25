@@ -603,6 +603,26 @@ function analyserListeVlan(args: readonly string[]): ListeVlan {
   return { ids };
 }
 
+const FIRST_CHANNEL_PORT_NUMBER = 56;
+const VLAN_BRIEF_PORTS_PER_LINE = 4;
+const VLAN_BRIEF_PORTS_COLUMN = 48;
+
+const LEGACY_VLANS: readonly { readonly id: number; readonly name: string; readonly type: string; readonly stp: string; readonly bridgeMode: string }[] = [
+  { id: 1002, name: 'fddi-default', type: 'fddi', stp: '-', bridgeMode: '-' },
+  { id: 1003, name: 'token-ring-default', type: 'tr', stp: '-', bridgeMode: '-' },
+  { id: 1004, name: 'fddinet-default', type: 'fdnet', stp: 'ieee', bridgeMode: '-' },
+  { id: 1005, name: 'trnet-default', type: 'trnet', stp: 'ibm', bridgeMode: '-' },
+];
+
+function vlanBriefRow(id: number, name: string, status: string, ports: readonly string[]): string[] {
+  const head = `${padToWidth(String(id), 5)}${padToWidth(name, 33)}${padToWidth(status, 10)}`;
+  const rows: string[] = [];
+  for (let at = 0; at === 0 || at < ports.length; at += VLAN_BRIEF_PORTS_PER_LINE) {
+    rows.push(`${at === 0 ? head : ' '.repeat(VLAN_BRIEF_PORTS_COLUMN)}${ports.slice(at, at + VLAN_BRIEF_PORTS_PER_LINE).join(', ')}`);
+  }
+  return rows;
+}
+
 const CATALYST_INTERFACE_TYPES: readonly { keyword: string; description: string }[] = [
   { keyword: 'FastEthernet', description: 'FastEthernet IEEE 802.3' },
   { keyword: 'GigabitEthernet', description: 'GigabitEthernet IEEE 802.3z' },
@@ -743,6 +763,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
 
   setSelectedVRF(name: string): void { this.selectedVrfName = name; }
   private selectedVlan: number | null = null;
+  private namesOneVlan = true;
   private hsrpVersionByIface = new Map<string, 1 | 2>();
   private trackObjects = new TrackObjectRegistry();
 
@@ -3823,10 +3844,9 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       let created = false;
       for (const id of ids) if (!this.d().getVLAN(id)) { this.d().createVLAN(id); created = true; }
       if (created) this.optionalVtp()?.onLocalVlanChange();
-      if (ids.length === 1) {
-        this.selectedVlan = ids[0];
-        this.mode = 'config-vlan';
-      }
+      this.selectedVlan = ids[0];
+      this.namesOneVlan = ids.length === 1;
+      this.mode = 'config-vlan';
       return '';
     });
 
@@ -5026,14 +5046,14 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       entries = entries.filter(e => e.mac.toLowerCase() === a);
     }
 
-    const head = ['Mac Address Table', '-------------------------------------------'];
+    const head = ['          Mac Address Table', '-------------------------------------------'];
     if (entries.length === 0) return [...head, 'No entries.'].join('\n');
 
     const sorted = [...entries]
       .sort((a, b) => a.vlan - b.vlan || a.mac.localeCompare(b.mac))
       .map(e => ({
         vlan: e.vlan, mac: this.formatMacCisco(new MACAddress(e.mac)),
-        type: e.type === 'static' ? 'STATIC' : 'DYNAMIC', port: (e.ports ?? [e.port]).map(p => this.abbreviateInterface(p)).join(','),
+        type: e.type === 'static' ? 'STATIC' : 'DYNAMIC', port: (e.ports ?? [e.port]).map(p => this.abbreviateInterface(this.aggregateOf(p))).join(','),
       }));
     const lines = [...head, '', ...renderTable(sorted, MAC_TABLE_COLUMNS, MAC_TABLE_STYLE)];
     lines.push('');
@@ -5051,6 +5071,9 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     for (const v of vlans) {
       const said = String(vlanSaid(v));
       detail.push(`${padToWidth(String(v), 5)}enet  ${padToWidth(said, 11)}1500  -      -      -        -    -        0      0`);
+    }
+    for (const { id, type, stp, bridgeMode } of LEGACY_VLANS) {
+      detail.push(`${padToWidth(String(id), 5)}${padToWidth(type, 6)}${padToWidth(String(vlanSaid(id)), 11)}1500  -      -      -        ${padToWidth(stp, 5)}${padToWidth(bridgeMode, 9)}0      0`);
     }
     detail.push(
       '',
@@ -5090,7 +5113,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     const entries = sw.getMACTable();
     const vlanIds = [...sw.getVLANs().keys()].sort((a, b) => a - b);
     const lines = [
-      'Mac Address Table',
+      '          Mac Address Table',
       '-------------------------------------------',
       'Vlan    Mac Address Count',
       '------  -----------------',
@@ -5107,7 +5130,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     const aging = sw.getMACAgingTime();
     const vlanIds = [...sw.getVLANs().keys()].sort((a, b) => a - b);
     const lines = [
-      'Mac Address Table',
+      '          Mac Address Table',
       '-------------------------------------------',
       'Vlan    Aging Time',
       '----    ----------',
@@ -5138,22 +5161,19 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     ];
 
     let shown = 0;
-    for (const [id, vlan] of vlans) {
+    for (const [id, vlan] of [...vlans].sort(([a], [b]) => a - b)) {
       if (filter?.id !== undefined && id !== filter.id) continue;
       if (filter?.name !== undefined && vlan.name.toLowerCase() !== filter.name.toLowerCase()) continue;
       shown++;
-      const name = padToWidth(vlan.name, 33);
-      const status = 'active';
-
-      const portsInVlan: string[] = [];
-      for (const [portName, cfg] of configs) {
-        if (cfg.mode === 'access' && cfg.accessVlan === id) {
-          portsInVlan.push(this.abbreviateInterface(portName));
-        }
-      }
-
-      const portsStr = portsInVlan.join(', ');
-      lines.push(`${padToWidth(String(id), 5)}${name}${padToWidth(status, 10)}${portsStr}`);
+      const ports = [...configs]
+        .filter(([, config]) => config.mode === 'access' && config.accessVlan === id)
+        .map(([portName]) => this.abbreviateInterface(portName));
+      lines.push(...vlanBriefRow(id, vlan.name, 'active', ports));
+    }
+    for (const { id, name } of LEGACY_VLANS) {
+      if ((filter?.id !== undefined && filter.id !== id) || (filter?.name !== undefined && filter.name.toLowerCase() !== name)) continue;
+      shown++;
+      lines.push(...vlanBriefRow(id, name, 'act/unsup', []));
     }
 
     if (filter && shown === 0) {
@@ -5178,11 +5198,14 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     const existing = [...sw.getVLANs().keys()].sort((a, b) => a - b);
     const vtp = this.optionalVtp();
     const trunks: Array<{ name: string; port: string; native: number; allowed: VlanSet }> = [];
+    const shown = new Set<string>();
     for (const p of portNames) {
       const c = sw.getSwitchportConfig(p);
       const isTrunk = dtp ? dtp.getOperationalMode(p) === 'trunk' : c?.mode === 'trunk';
-      if (c && isTrunk) {
-        trunks.push({ name: p, port: this.abbreviateInterface(p), native: c.trunkNativeVlan, allowed: c.trunkAllowedVlans });
+      const aggregate = this.aggregateOf(p);
+      if (c && isTrunk && !shown.has(aggregate)) {
+        shown.add(aggregate);
+        trunks.push({ name: p, port: this.abbreviateInterface(aggregate), native: c.trunkNativeVlan, allowed: c.trunkAllowedVlans });
       }
     }
     if (trunks.length === 0) return '';
@@ -5497,6 +5520,10 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     const portIndex = new Map<string, number>();
     let idx = 0;
     for (const name of sw.getPortNames()) { idx += 1; portIndex.set(name, idx); }
+    const portNumber = (name: string): number => {
+      const channel = /^Port-channel(\d+)$/.exec(name);
+      return channel === null ? portIndex.get(name) ?? 1 : FIRST_CHANNEL_PORT_NUMBER + Number(channel[1]) - 1;
+    };
 
     const lines = [
       mstp ? 'MST0' : `VLAN${String(vlanId).padStart(4, '0')}`,
@@ -5506,7 +5533,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     ];
     if (rootPort) {
       lines.push(`             Cost        ${cost}`);
-      lines.push(`             Port        ${portIndex.get(rootPort) ?? 1} (${rootPort})`);
+      lines.push(`             Port        ${portNumber(rootPort)} (${rootPort})`);
     } else {
       lines.push(`             Cost        ${cost}`);
       lines.push('             This bridge is the root');
@@ -5520,11 +5547,15 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     lines.push('');
 
     const ports = sw._getPortsInternal();
-    const rows: SpanningTreePortRow[] = [];
-    for (const [portName] of stpStates) {
-      const port = ports.get(portName);
+    const rows: { readonly row: SpanningTreePortRow; readonly rank: number }[] = [];
+    const listed = new Set<string>();
+    for (const [physicalName] of stpStates) {
+      const port = ports.get(physicalName);
       if (!port || !port.getIsUp() || !port.isConnected()) continue;
-      if (!sw.getStpPortVlans(portName).includes(vlanId)) continue;
+      if (!sw.getStpPortVlans(physicalName).includes(vlanId)) continue;
+      const portName = this.aggregateOf(physicalName);
+      if (listed.has(portName)) continue;
+      listed.add(portName);
       const state = agent?.getForwardStateForVlan(vlanId, portName) ?? sw.getStpVlanState(portName, vlanId);
       const stpRole = agent?.getPortRoleForVlan(vlanId, portName) ?? 'designated';
       const role =
@@ -5541,14 +5572,17 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       const linkType = agent?.getPortLinkType(portName) === 'shared' ? 'Shr' : 'P2p';
       const edge = agent?.isPortFastOperational(portName) ? ' Edge' : '';
       rows.push({
-        iface: this.abbreviateInterface(portName),
-        role, state: sts,
-        cost: String(agent?.getPortCost(portName) ?? 19),
-        prioNbr: `128.${portIndex.get(portName) ?? 1}`,
-        type: `${linkType}${edge}`,
+        rank: portNumber(portName),
+        row: {
+          iface: this.abbreviateInterface(portName),
+          role, state: sts,
+          cost: String(agent?.getPortCost(portName) ?? 19),
+          prioNbr: `128.${portNumber(portName)}`,
+          type: `${linkType}${edge}`,
+        },
       });
     }
-    lines.push(renderTableText(rows, SPANNING_TREE_COLUMNS, SPANNING_TREE_STYLE));
+    lines.push(renderTableText(rows.sort((a, b) => a.rank - b.rank).map(({ row }) => row), SPANNING_TREE_COLUMNS, SPANNING_TREE_STYLE));
     return lines.join('\n');
   }
 
@@ -5994,6 +6028,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       },
       renameVlan: (nom) => {
         if (!this.selectedVlan) return CISCO_ERRORS.INCOMPLETE;
+        if (!this.namesOneVlan) return CISCO_ERRORS.INVALID_INPUT;
         const ok = this.d().renameVLAN(this.selectedVlan, nom);
         if (ok) this.optionalVtp()?.onLocalVlanChange();
         return ok ? '' : '% VLAN not found';
@@ -7309,5 +7344,9 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
 
   private abbreviateInterface(name: string): string {
     return ciscoShortInterfaceName(name);
+  }
+
+  private aggregateOf(portName: string): string {
+    return this.d().bundledInto?.(portName) ?? portName;
   }
 }

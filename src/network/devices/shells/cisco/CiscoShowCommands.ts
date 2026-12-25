@@ -938,6 +938,7 @@ export function showRunningConfig(router: Router): string {
       areas: lignesDAire(router, ospfCfg),
       passiveDefault: ospfCfg.passiveInterfaceDefault === true,
       passiveInterfaces: [...ospfCfg.passiveInterfaces],
+      activeInterfaces: router.getPortNames().filter((name) => !ospfCfg.passiveInterfaces.has(name)),
     } : null);
     if (routingLines.length > 0) { lines.push('!'); lines.push(...routingLines); }
   }
