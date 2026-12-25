@@ -2,7 +2,7 @@ import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { hostTimestampTzText } from '../time/OracleHostClock';
 import { hostZoneOf } from '../time/OracleHostClock';
-import { nextOccurrenceAfter, parseCalendarExpression } from '../scheduler/CalendarExpression';
+import { Calendar, calendarClockOf } from '../scheduler/CalendarEvaluator';
 import { registerView } from './registry';
 
 interface MaintenanceWindow {
@@ -39,7 +39,7 @@ registerView({
         col.str('DURATION', 30), col.str('WINDOW_PRIORITY', 4), col.tstz('NEXT_START_DATE'), col.str('ENABLED', 5), col.str('ACTIVE', 5), col.str('COMMENTS', 4000),
       ],
       WINDOWS.map((window) => {
-        const next = window.enabled ? nextOccurrenceAfter(parseCalendarExpression(calendarOf(window))!, now, now, hostZoneOf(clock)) : null;
+        const next = window.enabled ? Calendar.of(calendarOf(window), { owner: 'SYS', find: () => undefined, clock: calendarClockOf(hostZoneOf(clock)) }).nextAfter(now, now) : null;
         return [
           'SYS', window.name, window.enabled ? 'DEFAULT_MAINTENANCE_PLAN' : null, 'CALENDAR', calendarOf(window),
           window.duration, 'LOW', next === null ? null : hostTimestampTzText(clock, next), window.enabled ? 'TRUE' : 'FALSE', 'FALSE', window.comments,

@@ -451,12 +451,12 @@ const LONGEST_YEAR_DIGITS = 4;
 const JULIAN_DAY_OF_EPOCH = 2_440_588;
 const DAY_MS = 86_400_000;
 
-export function tokenizeDateInputFormat(format: string, subject: DateFormatSubject = 'date'): readonly DateFormatToken[] {
+export function tokenizeDateInputFormat(format: string, subject: DateFormatSubject = 'date', acceptsZone = false): readonly DateFormatToken[] {
   const tokens = tokenizeDateFormat(format, subject, false);
   const seen = new Set<string>();
   let dayOfWeekSeen = false;
   for (const token of tokens) {
-    if (token.kind === 'zone') throw formatNotRecognized();
+    if (token.kind === 'zone' && !acceptsZone) throw formatNotRecognized();
     if (token.kind !== 'element') continue;
     if (INPUT_REFUSED_ELEMENTS.has(token.name)) throw catalogued(ORACLE_ERRORS.ORA_01820);
     if (seen.has(token.name)) throw catalogued(ORACLE_ERRORS.ORA_01810);
@@ -479,6 +479,7 @@ export interface ParsedDate {
   readonly minute: number;
   readonly second: number;
   readonly fraction: string;
+  readonly zone: string;
 }
 
 export interface DateInputDefaults {
@@ -502,6 +503,9 @@ interface DateFields {
   secondsOfDay?: number;
   beforeChrist: boolean;
   fraction: string;
+  zoneName: string;
+  zoneHours: string;
+  zoneMinutes: string;
 }
 
 const isDateElement = (token: DateFormatToken): boolean => token.kind === 'element' && !TIME_OF_DAY_ELEMENTS.has(token.name);
@@ -514,7 +518,7 @@ class DateTextReader {
   private at = 0;
   private exact = false;
   private fill = true;
-  private readonly fields: DateFields = { twelveHourClock: false, afternoon: false, beforeChrist: false, fraction: '' };
+  private readonly fields: DateFields = { twelveHourClock: false, afternoon: false, beforeChrist: false, fraction: '', zoneName: '', zoneHours: '', zoneMinutes: '' };
 
   constructor(private readonly text: string, private readonly tokens: readonly DateFormatToken[], private readonly defaults: DateInputDefaults) {}
 
@@ -523,8 +527,7 @@ class DateTextReader {
       const token = this.tokens[index];
       if (token.kind === 'exact') this.exact = !this.exact;
       else if (token.kind === 'fill') this.fill = !this.fill;
-      else if (token.kind === 'zone') throw formatNotRecognized();
-      else if (token.kind === 'literal') this.matchLiteral(token.text, isNumberedToken(this.tokens.slice(index + 1).find(isField)));
+      else if (token.kind === 'literal') this.matchLiteral(token.text, this.tokens.slice(index + 1).find(isField));
       else {
         this.skipSpaces();
         if (this.at >= this.text.length) {
@@ -532,6 +535,7 @@ class DateTextReader {
           break;
         }
         if (token.kind === 'fraction') this.fields.fraction = this.readDigits(token.digits);
+        else if (token.kind === 'zone') this.readZone(token.name);
         else this.readElement(token.name, isNumberedToken(this.tokens[index + 1]));
       }
     }
@@ -546,7 +550,24 @@ class DateTextReader {
     return this.at > start;
   }
 
-  private matchLiteral(literal: string, beforeNumber: boolean): void {
+  private readZone(name: ZoneElement): void {
+    const pattern = { TZH: /[+-]?\d{1,2}/y, TZM: /\d{1,2}/y, TZR: /[+-]?\d{1,2}:\d{2}|[A-Za-z][\w/+-]*/y, TZD: /[A-Za-z]+/y }[name];
+    pattern.lastIndex = this.at;
+    const written = pattern.exec(this.text)?.[0];
+    if (written === undefined) throw catalogued(name === 'TZR' ? ORACLE_ERRORS.ORA_01882 : ORACLE_ERRORS.ORA_01858);
+    this.at += written.length;
+    if (name === 'TZH') this.fields.zoneHours = written;
+    else if (name === 'TZM') this.fields.zoneMinutes = written;
+    else if (name === 'TZR') this.fields.zoneName = written;
+  }
+
+  private writtenZone(): string {
+    const { zoneName, zoneHours, zoneMinutes } = this.fields;
+    if (zoneName !== '' || zoneHours === '') return /^\d/.test(zoneName) ? `+${zoneName}` : zoneName;
+    return `${zoneHours.startsWith('-') ? '-' : '+'}${zoneHours.replace(/^[+-]/, '').padStart(2, '0')}:${zoneMinutes.padStart(2, '0')}`;
+  }
+
+  private matchLiteral(literal: string, followed: DateFormatToken | undefined): void {
     if (this.at >= this.text.length) {
       if (this.exact) throw catalogued(ORACLE_ERRORS.ORA_01840);
       return;
@@ -559,8 +580,9 @@ class DateTextReader {
     if (/^[^A-Za-z0-9]$/.test(literal)) {
       const skipped = this.skipSpaces();
       const next = this.text.charAt(this.at);
+      if (skipped && followed?.kind === 'zone' && /[+-]/.test(next)) return;
       if (next !== '' && !/[A-Za-z0-9]/.test(next)) this.at += 1;
-      else if (next !== '' && !skipped && !(beforeNumber && /[0-9]/.test(next))) throw catalogued(ORACLE_ERRORS.ORA_01861);
+      else if (next !== '' && !skipped && !(isNumberedToken(followed) && /[0-9]/.test(next))) throw catalogued(ORACLE_ERRORS.ORA_01861);
       return;
     }
     if (this.text.slice(this.at, this.at + literal.length).toUpperCase() !== literal.toUpperCase()) throw catalogued(ORACLE_ERRORS.ORA_01861);
@@ -691,7 +713,7 @@ class DateTextReader {
     if (fields.dayOfWeek !== undefined && utcMidnight(year, month - 1, day).getUTCDay() !== fields.dayOfWeek) {
       throw catalogued(ORACLE_ERRORS.ORA_01835);
     }
-    return { year, month, day, hour, minute, second, fraction: fields.fraction };
+    return { year, month, day, hour, minute, second, fraction: fields.fraction, zone: this.writtenZone() };
   }
 }
 

@@ -24,7 +24,7 @@ import type { CellValue, StorageRow, ColumnMeta as StorageColMeta } from '../../
 import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 // Date parsing/formatting lives in one place — dateSupport — so the SQL
 // scalar evaluator and the PL/SQL interpreter cannot drift apart.
-import { coerceDateValue as coerceDate, formatDateValue as formatDate, fractionTextOf, instantMsOf, parseDateText, parseTimestampText, wallTimestampOf, zoneTextOf } from './dateSupport';
+import { DEFAULT_TIMESTAMP_FORMAT, coerceDateValue as coerceDate, formatDateValue as formatDate, fractionTextOf, instantMsOf, parseDateText, parseTimestampText, parseZonedTimestampText, wallTimestampOf, zoneTextOf } from './dateSupport';
 import { withFractionDigits, renderDateFormat, tokenizeDateInputFormat } from './dateFormatModel';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import { RawValue, rawCell } from './RawValue';
@@ -57,7 +57,7 @@ export interface ScalarFunctionHost {
   objectVisible(qualifier: string | null, name: string): boolean;
   getContext(): ExecutionContext;
   serverZone(): TimeZone | null;
-  clockText(): { sysdate: string; systimestamp: string; currentTimestamp: string; localTimestamp: string };
+  clockText(): { sysdate: string; systimestamp: string; currentTimestamp: string; localTimestamp: string; sessionTimeZone: string };
   /** Optional SQL→PL/SQL bridge for stored functions (SELECT pkg.fn(…)). */
   callStoredFunction?(qualifiedName: string, args: CellValue[], argNames?: (string | null)[]): { handled: boolean; value: CellValue };
   constructType?(qualifiedName: string, args: CellValue[]): CellValue | undefined;
@@ -279,7 +279,18 @@ export class ScalarFunctionEvaluator {
       case 'TO_TIMESTAMP': {
         if (args[0] == null || args[0] === '') return null;
         const text = String(args[0]);
-        return this.atArgument(expr, 0, () => parseTimestampText(text, args[1] != null ? String(args[1]) : undefined));
+        const session = this.host.getContext().session as { nlsTimestampFormat?: string } | undefined;
+        return this.atArgument(expr, 0, () => parseTimestampText(text, args[1] != null ? String(args[1]) : session?.nlsTimestampFormat ?? DEFAULT_TIMESTAMP_FORMAT));
+      }
+      case 'TO_TIMESTAMP_TZ': {
+        if (args.length === 0) throw oracleFailure(ORACLE_ERRORS.ORA_00938);
+        if (args[0] == null || args[0] === '') return null;
+        const text = String(args[0]);
+        return this.atArgument(expr, 0, () => {
+          const session = this.host.getContext().session as { nlsTimestampTzFormat?: string } | undefined;
+          const { wall, zone } = parseZonedTimestampText(text, args[1] != null ? String(args[1]) : session?.nlsTimestampTzFormat ?? `${DEFAULT_TIMESTAMP_FORMAT} TZR`);
+          return attachTimeZone(wall, zone === '' ? this.host.clockText().sessionTimeZone : zone);
+        });
       }
       case 'FROM_TZ': {
         if (args[0] == null || args[1] == null) return null;

@@ -7818,7 +7818,10 @@ chantier de sous-systeme, comme indique.
   le dit. Chantier.
 - **Resource Manager** : `switch_time`, `switch_elapsed_time`, `CANCEL_SQL` (ORA-00040), `active_sess_pool_p1` et `max_idle_blocker_time` sont ranges et affiches, pas
   appliques. Il n'y a pas de processeur a partager dans la simulation, et `max_idle_blocker_time` demande une vraie file d'attente de verrous. `utilization_limit` : meme etat. Le chapitre 21 avertit le lecteur.
-- **`DBMS_SCHEDULER.EVALUATE_CALENDAR_STRING`** manque.
+- **Chaines de calendrier** (`scheduler/CalendarEvaluator.ts`) : 16 des 420 expressions aleatoires capturees sur 19.3 ne donnent pas la meme reponse, listees dans
+  `probe-oracle-calendar-strings-measured-on-19-3`. Onze tiennent plusieurs `BYTIME` : 19.3 ajoute alors une date qu'aucune clause ne permet. Cinq combinent `BYMONTH`
+  et `WEEKLY`/`HOURLY` : 19.3 perd l'alignement en sautant des mois. La regle interne n'est pas documentee et les captures n'en donnent pas une seule.
+- **`TO_TIMESTAMP_TZ`** : un decalage de `+14:01` a `+15:59` est refuse (ORA-01882) alors que 19.3 l'accepte (`parseOracleTimeZone` porte la limite de `ALTER SESSION SET TIME_ZONE`).
 - **Verrous de ligne** : un UPDATE en conflit dans un bloc PL/SQL ou par une connexion Oracle Net echoue tout de suite (ORA-00054) ; `WAIT n` rend ORA-30006
   sans attendre ; ORA-00060 n'est pas ecrit dans le journal d'alerte. L'executeur est synchrone.
 - **Cout de l'optimiseur** : un parcours complet de 60 000 lignes coute 216 pour 223 en 19.3, sans part de CPU.
