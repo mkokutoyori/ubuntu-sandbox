@@ -800,10 +800,10 @@ index 000000000..32a079b14
 +  });
 +});
 diff --git a/src/__tests__/unit/network-v2/probe-two-roamers-behind-one-nat-reach-the-fortigate.test.ts b/src/__tests__/unit/network-v2/probe-two-roamers-behind-one-nat-reach-the-fortigate.test.ts
-index 1731724cb..00ebeae05 100644
+index 1731724cb..35c57497d 100644
 --- a/src/__tests__/unit/network-v2/probe-two-roamers-behind-one-nat-reach-the-fortigate.test.ts
 +++ b/src/__tests__/unit/network-v2/probe-two-roamers-behind-one-nat-reach-the-fortigate.test.ts
-@@ -9,8 +9,13 @@
+@@ -9,11 +9,21 @@
   * and 2.16 (after EAP the last message holds AUTH, no certificate).
   *
   * Discriminated on the previous commit: 3 of 4 fall; the witness (the hotel reaches the FortiGate in clear) passes either way.
@@ -812,13 +812,21 @@ index 1731724cb..00ebeae05 100644
 + * went to the second one; the event log lost the user of a tunnel going down and ignored a refusal in IKE_AUTH. Only the event log case falls without the fix. The keepalive
 + * case passes either way in this lab (non-regression): the defect was seen in the lab of the IPsec book, chapter 20, where the first client lost
 + * its replies twenty seconds after the second one connected.
++ *
++ * Later still, all measured while writing chapters 19 and 20 of the book, with src/network of 526586c93: the four cases on the UDP source, the
++ * reused port, the groups of a VPN user and `gateway clear` fall (the event log case then falls with them, its client having been replaced).
++ * strongSwan 5.9.5, src/libcharon/sa/ikev2/tasks/child_create.c, gives "received INTERNAL_ADDRESS_FAILURE notify, no CHILD_SA built".
   */
 -import { beforeAll, describe, expect, it } from 'vitest';
 +import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
  import { restoreProductionDefaults } from '../../support/productionDefaults';
  import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
  import { buildMills } from '@/labs/ipsecZeroToHero/mills';
-@@ -35,7 +40,7 @@ const DIALUP = [
++import { IdentityTable } from '@/network/devices/firewall/identity/IdentityTable';
+ import { runTutorial } from '@/labs/tutorial/engine';
+ import type { TutorialStep } from '@/labs/tutorial/engine';
+ 
+@@ -35,7 +45,7 @@ const DIALUP = [
    'config vpn ipsec phase1-interface', 'edit "VPN-NOMADES"', 'set type dynamic', 'set interface "wan1"', 'set ike-version 2',
    'set authmethod signature', 'set certificate "FGT-VPN"', 'set peertype any', 'set net-device disable', 'set mode-cfg enable',
    'set proposal aes256-sha256', 'set dhgrp 14', 'set eap enable', 'set eap-identity send-request', 'set authusrgrp "GRP-Nomades"',
@@ -827,7 +835,7 @@ index 1731724cb..00ebeae05 100644
    'config vpn ipsec phase2-interface', 'edit "VPN-NOMADES-P2"', 'set phase1name "VPN-NOMADES"', 'set proposal aes256-sha256', 'set dhgrp 14', 'next', 'end',
    'config firewall policy', 'edit 31', 'set srcintf "VPN-NOMADES"', 'set dstintf "port1"', 'set srcaddr "all"', 'set dstaddr "all"',
    'set action accept', 'set schedule "always"', 'set service "ALL"', 'next', 'end',
-@@ -50,6 +55,7 @@ const profile = (address: string): string[] => [
+@@ -50,6 +60,7 @@ const profile = (address: string): string[] => [
  
  type Devices = Parameters<typeof runTutorial>[0];
  let devices: Devices;
@@ -835,7 +843,7 @@ index 1731724cb..00ebeae05 100644
  
  async function type(device: string, kind: TutorialStep['kind'], lines: readonly string[]): Promise<string> {
    const step: TutorialStep = { id: 's', device, kind, input: lines.join('\n'), expects: [], ...(kind === 'shell' ? { user: 'root' } : {}) };
-@@ -57,7 +63,7 @@ async function type(device: string, kind: TutorialStep['kind'], lines: readonly
+@@ -57,7 +68,7 @@ async function type(device: string, kind: TutorialStep['kind'], lines: readonly
  }
  
  beforeAll(async () => {
@@ -844,7 +852,7 @@ index 1731724cb..00ebeae05 100644
    restoreProductionDefaults();
    devices = (await buildMills()).devices as Devices;
    await type('FGT-TREVAL', 'fortios', GATEWAY.slice(0, -2));
-@@ -79,6 +85,8 @@ beforeAll(async () => {
+@@ -79,6 +90,8 @@ beforeAll(async () => {
    ]);
  }, 120_000);
  
@@ -853,7 +861,7 @@ index 1731724cb..00ebeae05 100644
  describe('IKEv2 clients behind the translating router of a hotel', () => {
    it('WITNESS: the hotel reaches the FortiGate in clear', async () => {
      expect(await type('NOMADE-WIN', 'powershell', ['ping -n 1 203.0.113.2'])).toContain('Reply from 203.0.113.2');
-@@ -110,4 +118,18 @@ describe('IKEv2 clients behind the translating router of a hotel', () => {
+@@ -110,4 +123,51 @@ describe('IKEv2 clients behind the translating router of a hotel', () => {
      expect(gateways).toMatch(/-> 203\.0\.113\.6:1024$/m);
      expect(await type('NOMADE-WIN', 'powershell', ['ping -n 2 10.10.0.10'])).toContain('Received = 2');
    });
@@ -865,11 +873,44 @@ index 1731724cb..00ebeae05 100644
 +    expect(await type('NOMADE-WIN', 'powershell', ['ping -n 2 10.10.0.10'])).toContain('Received = 2');
 +  });
 +
++  it('a UDP datagram of the Linux client takes the lent address and the tunnel', async () => {
++    expect(await type('NOMADE-LNX', 'shell', ['ip route get 10.10.0.20'])).toContain('src 10.99.0.11 ');
++    await type('SRV-ERP', 'shell', ['tcpdump -i eth0 -n -c 1 udp port 9999 > /root/udp.txt 2> /dev/null &']);
++    await type('NOMADE-LNX', 'shell', ['echo farine | nc -u -w 1 10.10.0.20 9999']);
++    expect(await type('SRV-ERP', 'shell', ['cat /root/udp.txt'])).toContain('10.99.0.11.');
++  });
++
++  it('a client that comes back once the router has reused its port does not take the place of the other one', async () => {
++    await runTutorial(devices, [{ id: 'dinner', device: 'NOMADE-LNX', kind: 'shell', user: 'root', input: 'ipsec down moulins', expects: [], advanceMs: 400_000 }]);
++    await type('FGT-TREVAL', 'fortios', ['config vpn ipsec phase1-interface', 'edit "VPN-NOMADES"', 'set ipv4-end-ip 10.99.0.10', 'next', 'end']);
++    const refused = await type('NOMADE-LNX', 'shell', ['ipsec up moulins']);
++    expect(refused).toContain('received INTERNAL_ADDRESS_FAILURE notify, no CHILD_SA built');
++    expect(await type('NOMADE-WIN', 'powershell', ['ping -n 2 10.10.0.10'])).toContain('Received = 2');
++  });
++
++  it('a VPN user keeps its groups for as long as the tunnel, a firewall login only until the idle timeout', () => {
++    let now = 0;
++    const table = new IdentityTable({ now: () => now });
++    table.bind({ address: '10.99.0.10', user: 'solene', source: 'local', groups: ['G'], timeoutSec: 86_400, livesWithTunnel: true });
++    table.bind({ address: '10.10.0.10', user: 'maelle', source: 'local', groups: ['G'], timeoutSec: 300 });
++    for (const address of ['10.99.0.10', '10.10.0.10']) table.touch(address, 'in', 60);
++    now = 301_000;
++    expect(['10.99.0.10', '10.10.0.10'].map((address) => table.isAuthenticatedFor(address, ['G']))).toEqual([true, false]);
++  });
++
 +  it('the VPN event log names who left and records a refused password', async () => {
 +    await type('NOMADE-WIN', 'powershell', ['rasdial Moulins /disconnect', 'rasdial Moulins solene Mauvais']);
 +    const journal = await type('FGT-TREVAL', 'fortios', ['execute log filter category event', 'execute log filter field subtype vpn', 'execute log filter view-lines 200', 'execute log display']);
 +    expect(journal).toMatch(/action="tunnel-down".*user="solene".*assignip=10\.99\.0\.10/);
 +    expect(journal).toMatch(/status="negotiate_error"/);
++  });
++
++  it('gateway clear takes the instance name its own list prints and hangs up on that client', async () => {
++    expect(await type('NOMADE-WIN', 'powershell', ['rasdial Moulins solene Sarrasin2026!'])).toContain('Successfully connected');
++    const list = 'diagnose vpn ike gateway list name VPN-NOMADES';
++    expect(await type('FGT-TREVAL', 'fortios', [list])).toContain('name: VPN-NOMADES_0');
++    expect(await type('FGT-TREVAL', 'fortios', ['diagnose vpn ike gateway clear name VPN-NOMADES_0', list])).not.toMatch(/not found|eap-user/);
++    expect(await type('NOMADE-WIN', 'powershell', ['ping -n 1 10.10.0.10'])).toContain('Received = 0');
 +  });
  });
 diff --git a/src/labs/ipsecZeroToHero/keys.ts b/src/labs/ipsecZeroToHero/keys.ts
@@ -944,7 +985,7 @@ index 2bc0d391d..0b2d006ce 100644
  
 diff --git a/src/labs/ipsecZeroToHero/steps/partThree.ts b/src/labs/ipsecZeroToHero/steps/partThree.ts
 new file mode 100644
-index 000000000..6753f7c13
+index 000000000..48184a969
 --- /dev/null
 +++ b/src/labs/ipsecZeroToHero/steps/partThree.ts
 @@ -0,0 +1,274 @@
@@ -1160,7 +1201,7 @@ index 000000000..6753f7c13
 +  administrator('ch19-algorithmes', 'NOMADE-WIN', `Set-VpnConnectionIPsecConfiguration -ConnectionName "${PROFILE}" -AllUserConnection -EncryptionMethod AES256 -IntegrityCheckMethod SHA256 -DHGroup Group14 -CipherTransformConstants AES256 -AuthenticationTransformConstants SHA256128 -PfsGroup PFS2048 -Force`, SILENT),
 +  administrator('ch19-essai-2', 'NOMADE-WIN', DIAL, [/error 13801 - IKE authentication credentials are unacceptable/]),
 +  administrator('ch19-racine', 'NOMADE-WIN', `curl.exe -s ${DROPBOX}/moulins-ca.crt -o C:\\moulins-ca.crt\nImport-Certificate -FilePath C:\\moulins-ca.crt -CertStoreLocation Cert:\\LocalMachine\\Root`, [/CN=Moulins Root CA/]),
-+  linux('ch19-empreinte', 'SRV-ERP', 'openssl x509 -in moulins-ca.crt -noout -fingerprint -sha1', [/^sha1 Fingerprint=/m]),
++  linux('ch19-empreinte', 'SRV-ERP', 'openssl x509 -in /root/pki/moulins-ca.crt -noout -fingerprint -sha1', [/^sha1 Fingerprint=/m]),
 +  administrator('ch19-route', 'NOMADE-WIN', `Add-VpnConnectionRoute -ConnectionName "${PROFILE}" -AllUserConnection -DestinationPrefix 10.10.0.0/24`, SILENT),
 +  listen('ch19-ecoute', 'solene.pcap', `host ${hotel.public}`),
 +  administrator('ch19-connexion', 'NOMADE-WIN', DIAL, [/Successfully connected to Moulins\./]),
@@ -1199,18 +1240,18 @@ index 000000000..6753f7c13
 +  linux('ch20-adresse', 'NOMADE-LNX', 'ip -br address\nip route show table 220\ncat /etc/resolv.conf', [/10\.99\.0\.11/]),
 +  linux('ch20-dehors', 'NOMADE-LNX', `traceroute -n -q 1 ${extranet.public}`, [/203\.0\.113\.22/]),
 +  linux('ch20-ailleurs', 'NOMADE-LNX', `ping -c 1 ${kermaric.desk}`, [ALL_LOST]),
-+  linux('ch20-dns-serveur', 'SRV-ERP', `apt install -y dnsmasq > /dev/null 2>&1\ncat > /etc/dnsmasq.d/moulins.conf <<'EOF'\ninterface=eth0\nbind-interfaces\naddress=/commandes.moulins.example/${treval.server}\naddress=/compta.moulins.example/${treval.server}\nEOF\nsystemctl restart dnsmasq\ndig +short @${treval.server} commandes.moulins.example`, [/^10\.10\.0\.20$/m]),
++  linux('ch20-dns-serveur', 'SRV-ERP', `apt install -y bind9 > /dev/null 2>&1\ncat >> /etc/bind/named.conf.local <<'EOF'\nzone "moulins.example" {\n    type master;\n    file "/etc/bind/db.moulins.example";\n};\nEOF\ncat > /etc/bind/db.moulins.example <<'EOF'\n$TTL 3600\n@          IN SOA srv-erp.moulins.example. admin.moulins.example. ( 1 3600 600 604800 3600 )\n           IN NS  srv-erp.moulins.example.\nsrv-erp    IN A   ${treval.server}\ncommandes  IN A   ${treval.server}\ncompta     IN A   ${treval.server}\nEOF\nnamed-checkzone moulins.example /etc/bind/db.moulins.example\nsystemctl restart bind9\ndig +short @${treval.server} commandes.moulins.example`, [/^OK$/m, /^10\.10\.0\.20$/m]),
 +  linux('ch20-dns-client', 'NOMADE-LNX', 'curl -s http://commandes.moulins.example/', [/commandes de farine/]),
 +  administrator('ch20-dns-windows', 'NOMADE-WIN', 'curl.exe -s http://commandes.moulins.example/', [/commandes de farine/]),
 +  linux('ch20-compta', 'SRV-ERP', `mkdir -p /var/www/compta\necho 'Moulins de Treval - comptabilite' > /var/www/compta/index.html\ncat > /etc/nginx/conf.d/compta.conf <<'EOF'\nserver {\n    listen 8080;\n    root /var/www/compta;\n}\nEOF\nnginx -t\nsystemctl reload nginx\ncurl -s http://127.0.0.1:8080/`, [/^Moulins de Treval - comptabilite$/m]),
 +  fortios('ch20-droits', 'FGT-TREVAL', `config firewall service custom\nedit "COMPTA"\nset tcp-portrange 8080\nnext\nend\nconfig user group\nedit "GRP-COMPTA"\nset member "${SOLENE.login}"\nnext\nend\nconfig firewall policy\nedit 61\nset name "Compta-vers-Treval"\nset srcintf "VPN-NOMADES"\nset dstintf "port1"\nset srcaddr "NET-NOMADES"\nset dstaddr "SRV-ERP"\nset groups "GRP-COMPTA"\nset action accept\nset schedule "always"\nset service "COMPTA"\nnext\nend`, [/new entry '61' added/], FORTIOS_REFUSED),
-+  administrator('ch20-droits-solene', 'NOMADE-WIN', 'curl.exe -s -m 5 http://compta.moulins.example:8080/', [/comptabilite/]),
++  administrator('ch20-droits-solene', 'NOMADE-WIN', `curl.exe -s -m 5 http://compta.moulins.example:8080/\nrasdial ${PROFILE} /disconnect\nrasdial ${PROFILE} ${SOLENE.login} ${NEW_SOLENE_PASSWORD}\ncurl.exe -s http://compta.moulins.example:8080/`, [/comptabilite/]),
 +  linux('ch20-droits-yannick', 'NOMADE-LNX', "curl -s -m 5 http://compta.moulins.example:8080/ || echo 'refuse'", [/^refuse$/m]),
 +
 +  linux('ch20-exo-raccrocher', 'NOMADE-LNX', 'ipsec down moulins', [/closed successfully/]),
 +  fortios('ch20-exo-coulisses', 'FGT-TREVAL', `config vpn ipsec phase1-interface\nedit "VPN-NOMADES"\nset ipv4-end-ip ${ROAMER}\nnext\nend`, SILENT, FORTIOS_REFUSED),
-+  linux('ch20-exo-panne', 'NOMADE-LNX', 'ipsec up moulins | tail -n 5', [/./]),
-+  fortios('ch20-exo-plage', 'FGT-TREVAL', 'show vpn ipsec phase1-interface VPN-NOMADES | grep ip\ndiagnose vpn ike gateway list name VPN-NOMADES', [/ipv4-end-ip 10\.99\.0\.10/]),
++  linux('ch20-exo-panne', 'NOMADE-LNX', 'ipsec up moulins | tail -n 4', [/received INTERNAL_ADDRESS_FAILURE notify/]),
++  fortios('ch20-exo-plage', 'FGT-TREVAL', 'show vpn ipsec phase1-interface VPN-NOMADES | grep ipv4\ndiagnose vpn ike gateway list name VPN-NOMADES', [/ipv4-end-ip 10\.99\.0\.10/]),
 +  fortios('ch20-exo-reparer', 'FGT-TREVAL', `config vpn ipsec phase1-interface\nedit "VPN-NOMADES"\nset ipv4-end-ip 10.99.0.50\nnext\nend`, SILENT, FORTIOS_REFUSED),
 +  linux('ch20-exo-verifier', 'NOMADE-LNX', 'ipsec up moulins | tail -n 1\ncurl -s http://commandes.moulins.example/', [CONNECTED, /commandes de farine/]),
 +  administrator('ch20-exo-solene', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [/Received = 2/]),
@@ -1691,8 +1732,35 @@ index e7db79ecb..fecffe6d5 100644
    }
  
    clearIkeCertAuth(): void {
+diff --git a/src/network/devices/EndHost.ts b/src/network/devices/EndHost.ts
+index 5c85c2638..b8ac702cf 100644
+--- a/src/network/devices/EndHost.ts
++++ b/src/network/devices/EndHost.ts
+@@ -2479,11 +2479,11 @@ export abstract class EndHost extends Equipment {
+   /** Resolve a route consulting `ip rule` policy: first matching rule's table wins. */
+   resolveRouteFromTable(
+     targetIP: IPAddress, fromIP: IPAddress | null,
+-  ): { iface: string; nextHopIP: IPAddress; table: number } | null {
++  ): { iface: string; nextHopIP: IPAddress; table: number; source?: IPAddress } | null {
+     const found = this.routeByRules(targetIP, fromIP);
+     if (found === null) return null;
+     const nextHopIP = this.redirectedNextHop(targetIP, found.route) ?? found.route.nextHop ?? targetIP;
+-    return { iface: found.route.iface, nextHopIP, table: found.table };
++    return { iface: found.route.iface, nextHopIP, table: found.table, source: found.route.preferredSource };
+   }
+ 
+   protected egressMark = 0;
+@@ -4560,7 +4560,7 @@ export abstract class EndHost extends Equipment {
+   ): boolean {
+     const resolved = this.resolveRoute(destination, route.iface);
+     if (!resolved) return false;
+-    const source = route.source ?? resolved.port.getIPAddress();
++    const source = route.source ?? resolved.source;
+     if (!source) return false;
+     return this.dispatchOrigination(this.originate(build(source), resolved));
+   }
 diff --git a/src/network/devices/firewall/Firewall.ts b/src/network/devices/firewall/Firewall.ts
-index 9cbbc26fc..727d58c84 100644
+index 9cbbc26fc..89e0e9ba3 100644
 --- a/src/network/devices/firewall/Firewall.ts
 +++ b/src/network/devices/firewall/Firewall.ts
 @@ -182,6 +182,8 @@ import { ceilingOf, type VdomResource, type VdomResourceLimits } from './vdom/Vd
@@ -1731,6 +1799,81 @@ index 9cbbc26fc..727d58c84 100644
    getIpsecConcentrators(v?: string): IpsecConcentratorStore { return this.getVdom(v).ipsecConcentrators; }
  
    applyIpsecConcentrator(
+@@ -2034,7 +2049,7 @@ export class Firewall extends Equipment {
+       const groups = directory.groupsOf(request.identity);
+       this.getVdom(vdom).identities.bind({
+         address: assignment.address, user: request.identity, source: 'local', groups,
+-        groupIds: directory.groupIdsOf(groups), timeoutSec: tunnel.keyLifeSeconds,
++        groupIds: directory.groupIdsOf(groups), timeoutSec: tunnel.keyLifeSeconds, livesWithTunnel: true,
+       });
+     }
+ 
+@@ -2135,11 +2150,28 @@ export class Firewall extends Equipment {
+ 
+   clearIpsecGateway(name: string, v?: string): void {
+     const tunnels = this.getVdom(v).tunnels;
++    const dialup = this.dialupGatewaysNamed(name, v);
++    if (dialup !== undefined) {
++      for (const gateway of dialup) this.ipsec.clearSAsForPeer(gateway.peer);
++      return;
++    }
+     if (!this.dropIpsecGateway(name, v)) return;
+     this.syncIpsecTunnels(v);
+     bringUpTunnel(this.ipsec, tunnels, name);
+   }
+ 
++  knowsIpsecGateway(name: string, v?: string): boolean {
++    return this.getVdom(v).tunnels.getPhase1(name) !== undefined || (this.dialupGatewaysNamed(name, v)?.length ?? 0) > 0;
++  }
++
++  private dialupGatewaysNamed(name: string, v?: string): readonly GatewaySecurityAssociation[] | undefined {
++    const tunnels = this.getVdom(v).tunnels;
++    if (tunnels.getPhase1(name)?.type === 'dynamic') return this.ikeGatewaysOf(name);
++    const instance = /^(.+)_(\d+)$/.exec(name);
++    if (instance === null || tunnels.getPhase1(name) !== undefined || tunnels.getPhase1(instance[1])?.type !== 'dynamic') return undefined;
++    return this.ikeGatewaysOf(instance[1]).slice(Number(instance[2]), Number(instance[2]) + 1);
++  }
++
+   bringDownIpsecTunnel(name: string, v?: string): boolean {
+     return this.dropIpsecGateway(name, v);
+   }
+diff --git a/src/network/devices/firewall/identity/IdentityTable.ts b/src/network/devices/firewall/identity/IdentityTable.ts
+index 3358ccc45..3cde63e74 100644
+--- a/src/network/devices/firewall/identity/IdentityTable.ts
++++ b/src/network/devices/firewall/identity/IdentityTable.ts
+@@ -11,6 +11,7 @@ export interface AuthenticatedIdentity {
+   readonly groups: readonly string[];
+   readonly groupIds: readonly number[];
+   readonly policyId?: string;
++  readonly livesWithTunnel: boolean;
+   readonly authenticatedAt: number;
+   lastSeenAt: number;
+   expiresAt: number;
+@@ -29,6 +30,7 @@ export interface IdentityBindOptions {
+   readonly groupIds?: readonly number[];
+   readonly policyId?: string;
+   readonly timeoutSec: number;
++  readonly livesWithTunnel?: boolean;
+ }
+ 
+ export type AuthTimeoutType = 'idle-timeout' | 'hard-timeout' | 'new-session';
+@@ -77,6 +79,7 @@ export class IdentityTable {
+       groups: Object.freeze([...options.groups]),
+       groupIds: Object.freeze([...(options.groupIds ?? options.groups.map((_, i) => i + 1))]),
+       policyId: options.policyId,
++      livesWithTunnel: options.livesWithTunnel === true,
+       authenticatedAt: at,
+       lastSeenAt: at,
+       expiresAt: at + options.timeoutSec * 1000,
+@@ -112,7 +115,7 @@ export class IdentityTable {
+     if (!identity) return;
+ 
+     identity.lastSeenAt = this.now();
+-    if (this.timeoutType === 'idle-timeout') {
++    if (this.timeoutType === 'idle-timeout' && !identity.livesWithTunnel) {
+       identity.expiresAt = identity.lastSeenAt + this.timeoutSec * 1000;
+     }
+     if (direction === 'in') {
 diff --git a/src/network/devices/firewall/vdom/VdomRegistry.ts b/src/network/devices/firewall/vdom/VdomRegistry.ts
 index 9b7b1120d..fdf295284 100644
 --- a/src/network/devices/firewall/vdom/VdomRegistry.ts
@@ -1796,6 +1939,19 @@ index 4b9c1fa4f..20a7f7548 100644
      if ((rest[0] !== 'local' && rest[0] !== 'ca') || rest[1] !== 'export') {
        const offending = rest[0] === 'local' || rest[0] === 'ca' ? rest[1] : rest[0];
        return offending === undefined
+diff --git a/src/network/devices/firewall/vendors/fortios/diag/FortiDiagCommands.ts b/src/network/devices/firewall/vendors/fortios/diag/FortiDiagCommands.ts
+index dbf8cf252..a3b672ce0 100644
+--- a/src/network/devices/firewall/vendors/fortios/diag/FortiDiagCommands.ts
++++ b/src/network/devices/firewall/vendors/fortios/diag/FortiDiagCommands.ts
+@@ -1224,7 +1224,7 @@ function diagnoseIke(rest: readonly string[], deps: FortiDiagDeps): string {
+     if (rest[2] !== 'name' || rest[3] === undefined) {
+       return FortiMessages.incomplete('`name <gateway>`');
+     }
+-    if (!tunnels.getPhase1(rest[3])) return FortiMessages.unknownKey(rest[3]);
++    if (!deps.fw.knowsIpsecGateway(rest[3])) return FortiMessages.unknownKey(rest[3]);
+     deps.fw.clearIpsecGateway(rest[3]);
+     return '';
+   }
 diff --git a/src/network/devices/firewall/vendors/fortios/execute/executeVocabulary.ts b/src/network/devices/firewall/vendors/fortios/execute/executeVocabulary.ts
 index c66e6ec89..c6a06146a 100644
 --- a/src/network/devices/firewall/vendors/fortios/execute/executeVocabulary.ts
@@ -2135,8 +2291,56 @@ index 8e7942a55..c2f900848 100644
    'ipsec:mcast-invalid': 'RECVD_PKT_INV_SPI',
    'ipsec:mcast-no-sa': 'RECVD_PKT_INV_SPI',
    'ipsec:mcast-unknown-spi': 'RECVD_PKT_INV_SPI',
+diff --git a/src/network/devices/linux/LinuxIpCommand.ts b/src/network/devices/linux/LinuxIpCommand.ts
+index 4e077a48b..fc3e36bb2 100644
+--- a/src/network/devices/linux/LinuxIpCommand.ts
++++ b/src/network/devices/linux/LinuxIpCommand.ts
+@@ -208,7 +208,7 @@ export interface IpNetworkContext {
+   rule?: IpRuleContext;
+   resolveRouteWithRules(
+     dest: IPAddress, from: IPAddress | null,
+-  ): { iface: string; nextHopIP: string; table: number } | null;
++  ): { iface: string; nextHopIP: string; table: number; source?: string } | null;
+   routeLookupFacts?(dest: IPAddress): { local: boolean; uid: number; exception: RouteException | null };
+   flushRouteCache?(): string;
+   /** Optional network namespace CRUD for ip netns (list/add/del only — exec is handled upstream) */
+@@ -1808,7 +1808,7 @@ function ipRouteGet(ctx: IpNetworkContext, args: string[]): string {
+   if (!resolved) return 'RTNETLINK answers: Network is unreachable';
+   const via = resolved.nextHopIP === dest ? '' : `via ${resolved.nextHopIP} `;
+   const table = resolved.table !== 254 ? `table ${resolved.table} ` : '';
+-  const prefSrc = ctx.getInterfaceInfo(resolved.iface)?.ip;
++  const prefSrc = resolved.source ?? ctx.getInterfaceInfo(resolved.iface)?.ip;
+   const src = !fromAddr && prefSrc ? `src ${prefSrc} ` : '';
+   return `${dest} ${from}${via}dev ${resolved.iface} ${table}${src}uid ${facts.uid} \n    cache ${routeCacheLine(facts.exception)}`;
+ }
+diff --git a/src/network/devices/linux/LinuxNetKernel.ts b/src/network/devices/linux/LinuxNetKernel.ts
+index 6d2566d1f..c0856ee0e 100644
+--- a/src/network/devices/linux/LinuxNetKernel.ts
++++ b/src/network/devices/linux/LinuxNetKernel.ts
+@@ -149,7 +149,7 @@ export interface LinuxNetKernel {
+   resolveRouteFromTable(
+     targetIP: IPAddress,
+     fromIP: IPAddress | null,
+-  ): { iface: string; nextHopIP: IPAddress; table: number } | null;
++  ): { iface: string; nextHopIP: IPAddress; table: number; source?: IPAddress } | null;
+ 
+   // ─── ARP ─────────────────────────────────────────────────────────
+   getArpTable(): ReadonlyMap<string, ARPEntry>;
+diff --git a/src/network/devices/linux/commands/net/Ip.ts b/src/network/devices/linux/commands/net/Ip.ts
+index df9a12a15..d822c78da 100644
+--- a/src/network/devices/linux/commands/net/Ip.ts
++++ b/src/network/devices/linux/commands/net/Ip.ts
+@@ -410,7 +410,7 @@ export function buildIpCtx(
+     },
+     resolveRouteWithRules(dest: IPAddress, from: IPAddress | null) {
+       const r = net.resolveRouteFromTable(dest, from);
+-      return r ? { iface: r.iface, nextHopIP: r.nextHopIP.toString(), table: r.table } : null;
++      return r ? { iface: r.iface, nextHopIP: r.nextHopIP.toString(), table: r.table, source: r.source?.toString() } : null;
+     },
+     getNeighborTable(): IpNeighborEntry[] {
+       const entries: IpNeighborEntry[] = [];
 diff --git a/src/network/devices/linux/ipsec/Charon.ts b/src/network/devices/linux/ipsec/Charon.ts
-index 7b687e784..e46a8b005 100644
+index 7b687e784..bfe991248 100644
 --- a/src/network/devices/linux/ipsec/Charon.ts
 +++ b/src/network/devices/linux/ipsec/Charon.ts
 @@ -63,6 +63,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
@@ -2148,7 +2352,18 @@ index 7b687e784..e46a8b005 100644
  const AUTHENTICATION_REASONS = /PSK mismatch|AUTHENTICATION_FAILED|Certificate|Peer ID|TS_UNACCEPTABLE|No matching transform/;
  const EAP_CLIENT_METHODS: ReadonlySet<string> = new Set(['eap', 'eap-mschapv2']);
  const MSCHAPV2_ERROR_NAMES: Readonly<Record<number, string>> = Object.freeze({
-@@ -341,6 +343,7 @@ export class Charon {
+@@ -218,6 +220,10 @@ function parseDuration(text: string | undefined, fallback: number): number {
+   return Number.parseInt(match[1], 10) * scale;
+ }
+ 
++function addressRefusal(reason: string): CharonLine[] {
++  return /^IPv4 (address )?pool/.test(reason) ? [dbg1('IKE', 'received INTERNAL_ADDRESS_FAILURE notify, no CHILD_SA built')] : [];
++}
++
+ function randomBelow(bound: number): number {
+   return bound <= 0 ? 0 : Math.floor(Math.random() * bound);
+ }
+@@ -341,6 +347,7 @@ export class Charon {
      const engine = new IPSecEngine(this.engineHost());
      engine.setEventBus(this.host.bus());
      engine.setReplayWindowSize(REPLAY_WINDOW);
@@ -2156,7 +2371,7 @@ index 7b687e784..e46a8b005 100644
      engine.setConfigMethod((peerIp, request, entry) => this.assignConfiguration(peerIp, request, entry ?? null));
      engine.start();
      this.engine = engine;
-@@ -641,9 +644,9 @@ export class Charon {
+@@ -641,9 +648,9 @@ export class Charon {
      const opening = dbg0('IKE', resolved.version === 1
        ? `initiating ${isAggressive(conn) ? 'Aggressive' : 'Main'} Mode IKE_SA ${ikeName}[${uniqueId}] to ${peer}`
        : `initiating IKE_SA ${ikeName}[${uniqueId}] to ${peer}`);
@@ -2168,7 +2383,7 @@ index 7b687e784..e46a8b005 100644
  
      const localRounds = authRoundsOf(conn, 'left');
      const remoteRounds = authRoundsOf(conn, 'right');
-@@ -720,6 +723,16 @@ export class Charon {
+@@ -720,8 +727,19 @@ export class Charon {
        ...(credential === null && psk === null ? [] : [dbg0('IKE', `establishing CHILD_SA ${name}{${this.nextChildId}}${this.traps.has(name)
          ? ` reqid ${this.traps.get(name)?.policies.endpoints.reqid}` : ''}`)]),
      ]);
@@ -2183,9 +2398,13 @@ index 7b687e784..e46a8b005 100644
 +      }
 +    }
      if (!engine.hasIkeSA(peer.toString()) && authLines.length > 0) {
-       lines.push(dbg1('CFG', `selected proposal: ${formatStrongswanProposal(resolved.ike[0])}`), ...ownAuth(), ...authLines);
+-      lines.push(dbg1('CFG', `selected proposal: ${formatStrongswanProposal(resolved.ike[0])}`), ...ownAuth(), ...authLines);
++      lines.push(dbg1('CFG', `selected proposal: ${formatStrongswanProposal(resolved.ike[0])}`), ...ownAuth(), ...authLines,
++        ...addressRefusal(engine.ikeFailureReason(peer.toString()) ?? ''));
        return fail();
-@@ -1188,9 +1201,20 @@ export class Charon {
+     }
+     if (!engine.hasIkeSA(peer.toString())) {
+@@ -1188,9 +1206,20 @@ export class Charon {
      return exchange;
    }
  
@@ -2208,7 +2427,7 @@ index 7b687e784..e46a8b005 100644
    }
  
    private serves(resolved: ResolvedConn, delivery: CharonDelivery, version: 1 | 2): boolean {
-@@ -1858,6 +1882,7 @@ export class Charon {
+@@ -1858,6 +1887,7 @@ export class Charon {
        egressInterfaceFor: (destination) => host.egressFor(destination)?.interfaceName,
        sendUdp: (destination, port, payload, destinationPort) => {
          if (isIkeExchange(payload)) this.answering(destination, payload);
@@ -2655,7 +2874,7 @@ index 000000000..714f0891e
 +  return isDerText(body) ? pemToCrl(armourDer(body, 'X509 CRL')) : null;
 +}
 diff --git a/src/network/ipsec/IPSecEngine.ts b/src/network/ipsec/IPSecEngine.ts
-index db2004645..840e2d9c1 100644
+index db2004645..4f6bd3056 100644
 --- a/src/network/ipsec/IPSecEngine.ts
 +++ b/src/network/ipsec/IPSecEngine.ts
 @@ -104,6 +104,8 @@ import { IPSecSignalRefreshActor } from './actors';
@@ -2667,16 +2886,17 @@ index db2004645..840e2d9c1 100644
  import { DdnsResolver } from './DdnsResolver';
  import { padToWidth } from '@/network/devices/shells/cli/TextTable';
  
-@@ -724,6 +726,8 @@ const ANNOUNCED_REMOVALS: ReadonlySet<SaRemovalReason> = new Set(['manual', 'lif
+@@ -724,6 +726,9 @@ const ANNOUNCED_REMOVALS: ReadonlySet<SaRemovalReason> = new Set(['manual', 'lif
  
  type IkeNegotiationScope = 'full' | 'ike' | 'child';
  
++const ANY_PEER = '0.0.0.0';
 +const PUBLIC_KEY_AUTHENTICATION = /^(?:rsa|ecdsa)-sig/;
 +
  interface InitiatorNegotiation {
    readonly entry: CryptoMapEntry;
    readonly egressIface: string;
-@@ -780,6 +784,7 @@ interface IkeContext {
+@@ -780,6 +785,7 @@ interface IkeContext {
    readonly dhSecret: string | null;
    readonly ppkSecret?: string;
    readonly natT: boolean;
@@ -2684,7 +2904,7 @@ index db2004645..840e2d9c1 100644
    readonly localIP: string;
    readonly entry?: CryptoMapEntry;
    readonly identity: string;
-@@ -939,6 +944,8 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -939,6 +945,8 @@ export class IPSecEngine implements IProtocolEngine {
    private readonly peerBySpi = new Map<string, string>();
    private readonly openingPorts = new Map<string, number>();
    private natKeepaliveInterval: number = 0;
@@ -2693,7 +2913,7 @@ index db2004645..840e2d9c1 100644
    private readonly natKeepaliveTimers: Map<string, symbol> = new Map();
    private dpdConfig: DPDConfig | null = null;
    private natTraversalPolicy: NatTraversalPolicy = 'enable';
-@@ -975,6 +982,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -975,6 +983,7 @@ export class IPSecEngine implements IProtocolEngine {
    // ── SA Database ──────────────────────────────────────────────────
    /** peerIP → IKE_SA */
    private ikeSADB: Map<string, IKE_SA> = new Map();
@@ -2701,7 +2921,7 @@ index db2004645..840e2d9c1 100644
    private ikeCertAuth: import('./IkeCertAuthConfig').IkeCertAuthConfig | null = null;
    /** peerIP → IKEv2_SA */
    private ikev2SADB: Map<string, IKEv2_SA> = new Map();
-@@ -1039,12 +1047,26 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -1039,12 +1048,26 @@ export class IPSecEngine implements IProtocolEngine {
    readonly outboundChain: FilterChain<IPSecOutboundContext>;
  
    /** Test-only / multi-topology bus injection. */
@@ -2730,7 +2950,7 @@ index db2004645..840e2d9c1 100644
    }
  
    private entryServing(compatible: readonly CryptoMapEntry[], offer: IkeOfferMessage, srcIp: string): CryptoMapEntry | null {
-@@ -1063,6 +1085,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -1063,6 +1086,7 @@ export class IPSecEngine implements IProtocolEngine {
  
    clearIkeCertAuth(): void {
      this.ikeCertAuth = null;
@@ -2738,7 +2958,7 @@ index db2004645..840e2d9c1 100644
    }
  
    setEventBus(bus: IEventBus | null): void {
-@@ -1550,12 +1573,46 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -1550,12 +1574,46 @@ export class IPSecEngine implements IProtocolEngine {
      }
    }
  
@@ -2785,7 +3005,7 @@ index db2004645..840e2d9c1 100644
      const interval = version === 2 ? (this.ikev2NatKeepalive ?? this.natKeepaliveInterval) : this.natKeepaliveInterval;
      if (interval <= 0) return;
      const periodMs = interval * 1000;
-@@ -2134,9 +2191,13 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -2134,9 +2192,13 @@ export class IPSecEngine implements IProtocolEngine {
    handleIkeDatagram(srcIp: string, destinationIp: string, payload: unknown, sourcePort: number = UDP_PORT_IKE): void {
      if (!this.ikeEnabled) return;
      const peer = this.peerBehind(srcIp, sourcePort, payload);
@@ -2800,7 +3020,20 @@ index db2004645..840e2d9c1 100644
    }
  
    private peerBehind(address: string, sourcePort: number, payload: unknown): string {
-@@ -3957,9 +4018,17 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -2145,8 +2207,10 @@ export class IPSecEngine implements IProtocolEngine {
+     const known = this.peerBySpi.get(initiatorSpi);
+     if (known !== undefined && peerAddress(known) === address) return known;
+     if (this.pendingIke.has(address) || !isIkeExchange(payload) || payload.number !== 1) return address;
+-    const occupied = this.ikeContexts.get(address)?.natT === true && this.openingPorts.get(address) !== sourcePort;
+-    const peer = occupied ? `${address}:${sourcePort}` : address;
++    const occupied = this.ikeContexts.get(address)?.natT === true
++      && (this.openingPorts.get(address) !== sourcePort || this.negotiatedEntries.get(address)?.peers.includes(ANY_PEER) === true);
++    const byPort = `${address}:${sourcePort}`;
++    const peer = !occupied ? address : this.ikeContexts.has(byPort) ? `${address}:${initiatorSpi}` : byPort;
+     this.peerBySpi.set(initiatorSpi, peer);
+     this.openingPorts.set(peer, sourcePort);
+     return peer;
+@@ -3957,9 +4021,17 @@ export class IPSecEngine implements IProtocolEngine {
    private sendExchange(destIp: string, message: Omit<IkeExchangeMessage, 'type' | 'step'>): boolean {
      this.dbgIsakmp(`ISAKMP:(0): sending packet to ${destIp} my_port ${message.natTraversalPort ? 4500 : 500} peer_port ${message.natTraversalPort ? 4500 : 500}`
        + ` (${message.header.fromInitiator ? 'I' : 'R'}) ${this.ikeStateName(destIp)}`);
@@ -2818,7 +3051,7 @@ index db2004645..840e2d9c1 100644
    setSessionLogging(enabled: boolean): void {
      this.sessionLogging = enabled;
    }
-@@ -3970,9 +4039,19 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -3970,9 +4042,19 @@ export class IPSecEngine implements IProtocolEngine {
      this.cryptoSyslog('notifications', 'SESSION_STATUS', `Crypto tunnel is ${state}  Peer ${address}:${sa.natT ? 4500 : 500}       Id: ${address}`);
    }
  
@@ -2840,7 +3073,7 @@ index db2004645..840e2d9c1 100644
    }
  
    private ikeStateName(peerIP: string): string {
-@@ -4411,7 +4490,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4411,7 +4493,7 @@ export class IPSecEngine implements IProtocolEngine {
      }));
      this.ikeUp(srcIp, pending.localIP, pending.ikeLifetimeSec ?? policy.lifetime, {
        version: 1, initiatorSpi: pending.offer.initiatorSpi, responderSpi: pending.responderSpi, weInitiated: true,
@@ -2849,7 +3082,7 @@ index db2004645..840e2d9c1 100644
        entry: pending.entry, identity: srcIp,
      });
    }
-@@ -4515,7 +4594,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4515,7 +4597,7 @@ export class IPSecEngine implements IProtocolEngine {
      if (accept.configReply) this.configReplies.set(srcIp, accept.configReply);
      this.ikeUp(srcIp, pending.localIP, lifetime, {
        version: 2, initiatorSpi: pending.offer.initiatorSpi, responderSpi: pending.responderSpi, weInitiated: true,
@@ -2858,7 +3091,7 @@ index db2004645..840e2d9c1 100644
        entry: pending.entry, identity: srcIp,
        ppkSecret: accept.ppkUsed === true ? ppkPolicy?.secret : undefined,
      });
-@@ -4562,7 +4641,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4562,7 +4644,7 @@ export class IPSecEngine implements IProtocolEngine {
        if (!accept.certPayload) return 'Certificate unknown';
        const peerCert = accept.certPayload.cert as X509Certificate;
        const peerVerdict = certAuth.verifier.verify(peerCert);
@@ -2867,7 +3100,7 @@ index db2004645..840e2d9c1 100644
        const unwanted = certAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
        if (unwanted !== null) return unwanted;
        if (!PkiKeyPair.verify(peerCert.publicKey, signed, accept.certPayload.authSignature)) return 'Certificate signature invalid';
-@@ -4839,7 +4918,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4839,7 +4921,7 @@ export class IPSecEngine implements IProtocolEngine {
        if (!certAuth || !offer.certPayload) return 'Certificate unknown';
        const peerCert = offer.certPayload.cert as X509Certificate;
        const peerVerdict = certAuth.verifier.verify(peerCert);
@@ -2876,7 +3109,7 @@ index db2004645..840e2d9c1 100644
        const unwanted = certAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
        if (unwanted !== null) return unwanted;
        const signed = `${offer.natSource ?? srcIp}|${offer.destination}|${offer.initiatorSpi}`;
-@@ -4957,7 +5036,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4957,7 +5039,7 @@ export class IPSecEngine implements IProtocolEngine {
      const { offer, peerEntry, natT } = session;
      const context: IkeContext = {
        version: offer.version, initiatorSpi: offer.initiatorSpi, responderSpi: session.responderSpi, weInitiated: false,
@@ -2885,7 +3118,7 @@ index db2004645..840e2d9c1 100644
        identity: offer.identity, ppkSecret: session.ppkSecret,
      };
      this.childFailures.delete(srcIp);
-@@ -4993,6 +5072,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4993,6 +5075,7 @@ export class IPSecEngine implements IProtocolEngine {
        if (refusal !== null) {
          this.respondingIke.delete(srcIp);
          this.rejectIke(srcIp, refusal, msg);
@@ -2893,7 +3126,7 @@ index db2004645..840e2d9c1 100644
          return;
        }
        if (session.offer.authMode === 'eap' && session.peerEntry?.eapServer !== undefined) {
-@@ -5004,6 +5084,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5004,6 +5087,7 @@ export class IPSecEngine implements IProtocolEngine {
        if (typeof verdict === 'string') {
          this.respondingIke.delete(srcIp);
          this.rejectIke(srcIp, verdict, msg);
@@ -2901,7 +3134,7 @@ index db2004645..840e2d9c1 100644
          return;
        }
        this.installResponderIke(srcIp, dstIp, session);
-@@ -5054,6 +5135,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5054,6 +5138,7 @@ export class IPSecEngine implements IProtocolEngine {
          header: { ...msg.header, fromInitiator: false }, kind: 'auth', number: msg.number + 1, natTraversalPort: session.natT,
          eap: answer.next === null ? undefined : bytesToHex(answer.next), reject: 'AUTHENTICATION_FAILED',
        });
@@ -2909,7 +3142,7 @@ index db2004645..840e2d9c1 100644
        return;
      }
      if (answer.result !== null && user !== null) {
-@@ -5400,10 +5482,10 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5400,10 +5485,10 @@ export class IPSecEngine implements IProtocolEngine {
      const isSpecific = (r: string): boolean => /No matching|PSK mismatch|Interface down|No local policy|Certificate|CRL|RSA|AUTHENTICATION_FAILED|AUTHORIZATION_FAILED|MAX_USERS|MAX_LOGINS|NO_GROUP|pool|Peer ID|EAP method/i.test(r);
      if (/Certificate revoked/i.test(reason)) {
        Logger.warn(this.router.id, 'ipsec:cert-revoked',
@@ -2922,7 +3155,7 @@ index db2004645..840e2d9c1 100644
      }
      const existing = this.ikeSADB.get(peerIP);
      if (existing) {
-@@ -6387,6 +6469,11 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -6387,6 +6472,11 @@ export class IPSecEngine implements IProtocolEngine {
        if (prof.authRemote) lines.push(` authentication remote ${prof.authRemote}`);
        if (prof.keyringName) lines.push(` keyring ${prof.keyringName}`);
        if (prof.keyringLocalName) lines.push(` keyring local ${prof.keyringLocalName}`);

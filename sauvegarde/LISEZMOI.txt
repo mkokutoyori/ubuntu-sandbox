@@ -3,5 +3,5 @@ Reprise : git checkout <base> ; git apply --binary sauvegarde/<nom>.patch
 
 livre base 6d7fabfd195abc0999b1298e67984fd901554b80
 moteur base 9e2c6bd05ea580524edaf92578862a8193d71cb7
-partie4 base 6d7fabfd195abc0999b1298e67984fd901554b80
-strongswan base 7e99ea852c41030cdc0b7a82c3d1c4a43453a305
+partie4 base 9e2c6bd05ea580524edaf92578862a8193d71cb7
+strongswan base 9e2c6bd05ea580524edaf92578862a8193d71cb7
