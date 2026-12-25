@@ -16,6 +16,93 @@ index 19c3ffaf6..9ef683213 100644
    });
  
    it('lists the session with the book wording and the flow as address/mask', async () => {
+diff --git a/src/__tests__/unit/network-v2/probe-vendor-key-pairs-survive-the-import.test.ts b/src/__tests__/unit/network-v2/probe-vendor-key-pairs-survive-the-import.test.ts
+new file mode 100644
+index 000000000..fb2624f2a
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-vendor-key-pairs-survive-the-import.test.ts
+@@ -0,0 +1,81 @@
++/*
++ * The RSA key pairs of a router are not a configuration line: neither IOS nor VRP shows them in the running configuration. Lab: the checkpoint
++ * 04-fin-partie-4.json of the IPsec book, whose gateways are administered over SSH.
++ *
++ * Measured before the fix: an exported topology lost the pair, so that the reopened router refused SSH, `crypto key generate rsa` had to be typed
++ * again, and the `ip ssh version 2` of the saved configuration was dropped by the replay, which refuses it without a key.
++ *
++ * Discriminated on 8858b5a54 (the store file removed): 3 of 4 cases fall. The one that passes either way is the witness, SSH before the export.
++ */
++import { describe, it, expect, beforeEach } from 'vitest';
++import { resolve } from 'path';
++import type { Equipment } from '@/network';
++import { runTutorial } from '@/labs/tutorial/engine';
++import { ios, linux, vrp } from '@/labs/tutorial/deviceSteps';
++import { BOOK_OPENS_AT } from '@/labs/ipsecZeroToHero/plan';
++import { exportTopology, importTopology, type TopologyExport } from '@/store/topologySerializer';
++import { useNetworkStore } from '@/store/networkStore';
++import { openBookAt, openedLikeTheImportButton } from '../../support/tutorialBook';
++
++const LAB = resolve(process.cwd(), 'tutoriels/ipsec-de-zero-a-heros/labs/04-fin-partie-4.json');
++const PASSWORD = 'Tamis-Fin-7719-Bluteau';
++const OLD_IOS = '-o KexAlgorithms=+diffie-hellman-group14-sha1 -o HostKeyAlgorithms=+ssh-rsa -o StrictHostKeyChecking=no';
++
++let devices: Map<string, Equipment>;
++
++type Line = readonly [typeof ios, string, string];
++
++async function play(...lines: readonly Line[]): Promise<string[]> {
++  const steps = lines.map(([kind, device, input], index) => kind(`s${index}`, device, input, [], { advanceMs: 1_000 }));
++  return (await runTutorial(devices, steps)).records.map((record) => record.output);
++}
++
++async function reopened(): Promise<void> {
++  const { deviceInstances, connections } = useNetworkStore.getState();
++  const saved = JSON.parse(JSON.stringify(exportTopology('lab', deviceInstances, connections))) as TopologyExport;
++  const result = await importTopology(saved);
++  expect(result.warnings).toEqual([]);
++  useNetworkStore.getState().replaceTopology(result.deviceInstances, result.connections);
++  devices = new Map([...useNetworkStore.getState().deviceInstances.values()].map((device) => [device.getName(), device]));
++}
++
++const KEYS: readonly Line[] = [
++  [ios, 'R-KERMARIC', 'enable\nconfigure terminal\ncrypto key generate rsa modulus 2048\nip ssh version 2\nend'],
++  [vrp, 'R-ANCELIN', 'system-view\nrsa local-key-pair create\nquit'],
++];
++const SSH: readonly Line[] = [
++  [linux, 'SRV-ERP', `sshpass -p ${PASSWORD} ssh ${OLD_IOS} gerant@10.20.0.1 "show ip ssh"`],
++  [linux, 'SRV-ERP', `sshpass -p ${PASSWORD} ssh -o StrictHostKeyChecking=no gerant@10.30.0.1 "display ike peer brief"`],
++];
++
++beforeEach(async () => {
++  openBookAt(BOOK_OPENS_AT);
++  devices = (await openedLikeTheImportButton(LAB)).devices;
++  await play(...KEYS);
++});
++
++describe('the RSA key pairs of a reopened router', () => {
++  it('witness: SSH answers on both routers before the export', async () => {
++    const [cisco, huawei] = await play(...SSH);
++    expect(cisco).toContain('SSH Enabled - version 2.0');
++    expect(huawei).toContain('TREVAL');
++  }, 60_000);
++
++  it('IOS accepts SSH after the import, still in version 2', async () => {
++    await reopened();
++    expect((await play(SSH[0]))[0]).toContain('SSH Enabled - version 2.0');
++  }, 60_000);
++
++  it('IOS shows the very same public key', async () => {
++    const show: Line = [ios, 'R-KERMARIC', 'enable\nshow crypto key mypubkey rsa'];
++    const [before] = await play(show);
++    await reopened();
++    expect(before).toContain('Key Data');
++    expect((await play(show))[0]).toBe(before);
++  }, 60_000);
++
++  it('VRP accepts SSH after the import', async () => {
++    await reopened();
++    expect((await play(SSH[1]))[0]).toContain('TREVAL');
++  }, 60_000);
++});
 diff --git a/src/__tests__/unit/network-v2/probe-vpn-views-name-the-tunnel-that-is-down.test.ts b/src/__tests__/unit/network-v2/probe-vpn-views-name-the-tunnel-that-is-down.test.ts
 new file mode 100644
 index 000000000..4c68beeda
@@ -881,7 +968,7 @@ index 73b979e1d..79abd2835 100644
  }
  
 diff --git a/src/network/devices/Router.ts b/src/network/devices/Router.ts
-index 97eedba8e..f54b9dbf0 100644
+index fce1ffaed..acbc0b166 100644
 --- a/src/network/devices/Router.ts
 +++ b/src/network/devices/Router.ts
 @@ -783,9 +783,11 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
@@ -1050,6 +1137,37 @@ index 61f39eec7..32169c971 100644
  
      const srcIP   = pkt.sourceIP.toString();
      const srcPort = getPacketSrcPort(pkt);
+diff --git a/src/network/devices/router/security/CiscoSecurityConfig.ts b/src/network/devices/router/security/CiscoSecurityConfig.ts
+index 348d47223..636129e8c 100644
+--- a/src/network/devices/router/security/CiscoSecurityConfig.ts
++++ b/src/network/devices/router/security/CiscoSecurityConfig.ts
+@@ -801,10 +801,6 @@ export class CiscoSecurityConfig {
+         }
+       }
+     }
+-    for (const k of this.cryptoKeys) {
+-      if (k.general) lines.push(`crypto key generate rsa general-keys modulus ${k.modulus} label ${k.label}`);
+-      else lines.push(`crypto key generate rsa modulus ${k.modulus}`);
+-    }
+     if (this.radiusDefaults.key) lines.push(`radius-server key ${this.radiusDefaults.key}`);
+     lines.push(...this.radiusAttributeLines());
+     if (this.radiusDefaults.timeoutSec !== undefined) {
+diff --git a/src/network/devices/router/security/KeypairService.ts b/src/network/devices/router/security/KeypairService.ts
+index 2ad206e1d..63d863c94 100644
+--- a/src/network/devices/router/security/KeypairService.ts
++++ b/src/network/devices/router/security/KeypairService.ts
+@@ -39,6 +39,11 @@ export class KeypairService {
+     return pair;
+   }
+ 
++  restore(pairs: readonly Keypair[]): void {
++    this.pairs.clear();
++    for (const pair of pairs) this.pairs.set(pair.name, { ...pair });
++  }
++
+   destroy(name: string): boolean { return this.pairs.delete(name); }
+   get(name: string): Keypair | undefined { return this.pairs.get(name); }
+   list(): readonly Keypair[] { return [...this.pairs.values()]; }
 diff --git a/src/network/devices/shells/huawei/HuaweiAclFormat.ts b/src/network/devices/shells/huawei/HuaweiAclFormat.ts
 index a6e108816..022d90f47 100644
 --- a/src/network/devices/shells/huawei/HuaweiAclFormat.ts
@@ -1223,10 +1341,10 @@ index 8988d2781..ca1c39947 100644
    const header = [...u32(esp.spi >>> 0), ...u32(esp.sequenceNumber >>> 0)];
    const icv = esp.icv === undefined ? [] : Array.from(hexToBytes(esp.icv));
 diff --git a/src/network/ipsec/IPSecEngine.ts b/src/network/ipsec/IPSecEngine.ts
-index db2004645..4403da148 100644
+index f5fe6b831..72f23c9d8 100644
 --- a/src/network/ipsec/IPSecEngine.ts
 +++ b/src/network/ipsec/IPSecEngine.ts
-@@ -335,6 +335,8 @@ function ikeKeyLength(enc: string): number | null {
+@@ -336,6 +336,8 @@ function ikeKeyLength(enc: string): number | null {
    return m ? Number(m[1]) : null;
  }
  
@@ -1235,7 +1353,7 @@ index db2004645..4403da148 100644
  interface EspAead {
    seal(key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, plaintext: Uint8Array): { ciphertext: Uint8Array; tag: Uint8Array };
    open(key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, ciphertext: Uint8Array, tag: Uint8Array): Uint8Array | null;
-@@ -420,6 +422,13 @@ export function sealAndSignEsp(cryptoKeys: SACryptoKeys, esp: ESPPacket): void {
+@@ -421,6 +423,13 @@ export function sealAndSignEsp(cryptoKeys: SACryptoKeys, esp: ESPPacket): void {
    esp.icv = computeEspIcv(cryptoKeys, esp);
  }
  
@@ -1249,7 +1367,7 @@ index db2004645..4403da148 100644
  /** Decrypt an inbound ESP payload, rebuilding the real inner packet, or null. */
  export function openEsp(cryptoKeys: SACryptoKeys, esp: ESPPacket): IPv4Packet | null {
    if (esp.ciphertext === undefined) return esp.innerPacket;
-@@ -888,6 +897,13 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -889,6 +898,13 @@ export class IPSecEngine implements IProtocolEngine {
        .sort((a, b) => a.priority - b.priority);
    }
  
@@ -1263,7 +1381,7 @@ index db2004645..4403da148 100644
    private transformSetsOf(entry: { transformSets: string[] }): TransformSet[] {
      const named = entry.transformSets.map((n) => this.transformSets.get(n)).filter(Boolean) as TransformSet[];
      if (named.length > 0 || entry.transformSets.length > 0) return named;
-@@ -3572,8 +3588,10 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -3591,8 +3607,10 @@ export class IPSecEngine implements IProtocolEngine {
    // ══════════════════════════════════════════════════════════════════
  
    processInboundESP(outerPkt: IPv4Packet): IPv4Packet | null {
@@ -1276,7 +1394,7 @@ index db2004645..4403da148 100644
  
      // Observability: run the inbound FilterChain in shadow mode so
      // every real ESP packet is recorded on the bus. The chain outcome
-@@ -4015,7 +4033,9 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4034,7 +4052,9 @@ export class IPSecEngine implements IProtocolEngine {
    ): boolean {
      const transforms: IkeTransformProposal[] = this.transformSetsOf(entry)
        .map((t) => ({ name: t.name, transforms: t.transforms, mode: t.mode }));
@@ -1287,7 +1405,7 @@ index db2004645..4403da148 100644
        .map((p) => ({ priority: p.priority, encryption: p.encryption, hash: p.hash, group: p.group, auth: p.auth, lifetime: p.lifetime }));
      const ikev2Proposals = this.ikev2ProposalsOffered(entry);
      const haveIke = version === 2 ? ikev2Proposals.length > 0 : policies.length > 0;
-@@ -4087,6 +4107,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4106,6 +4126,7 @@ export class IPSecEngine implements IProtocolEngine {
        eapPeer: eapClient === undefined ? undefined : new PeapMsChapV2InnerAuthPeer(eapClient.identity, eapClient.password),
      };
      this.pendingIke.set(peerIP, pending);
@@ -1295,7 +1413,7 @@ index db2004645..4403da148 100644
      this.childFailures.delete(peerIP);
  
      const reusable = scope === 'ike' ? undefined : this.ikeContexts.get(peerIP);
-@@ -4117,12 +4138,17 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4136,12 +4157,17 @@ export class IPSecEngine implements IProtocolEngine {
  
    private ikev2ProposalsOffered(entry: CryptoMapEntry): IkeV2ProposalWire[] {
      const own = this.ikev2Proposals.get(entry.ikev2ProfileName ?? '');
@@ -1314,7 +1432,7 @@ index db2004645..4403da148 100644
    private initiatorHeader(pending: InitiatorNegotiation, messageId = pending.messageId): IkeHeader {
      return {
        version: pending.offer.version, initiatorSpi: pending.offer.initiatorSpi, responderSpi: pending.responderSpi,
-@@ -4628,7 +4654,10 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4646,7 +4672,10 @@ export class IPSecEngine implements IProtocolEngine {
    }
  
    private announceFailure(peerIP: string, phase: 1 | 2, reason: string): void {
@@ -1326,7 +1444,7 @@ index db2004645..4403da148 100644
    }
  
    private recordChildFailure(peerIP: string, reason: string): void {
-@@ -4675,18 +4704,22 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4693,18 +4722,22 @@ export class IPSecEngine implements IProtocolEngine {
        this.cryptoSyslog('informational', 'IKMP_MODE_FAILURE', `Processing of Aggressive mode failed with peer at ${srcIp}`);
        return;
      }
@@ -1350,7 +1468,7 @@ index db2004645..4403da148 100644
        }
        return;
      }
-@@ -4765,10 +4798,12 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4783,10 +4816,12 @@ export class IPSecEngine implements IProtocolEngine {
      return null;
    }
  
@@ -1365,7 +1483,7 @@ index db2004645..4403da148 100644
        for (const off of session.offer.ikev2Proposals ?? []) {
          const algorithms = agreedIkev2Algorithms(mine, off);
          const groups = mine.dhGroup.filter((g) => off.dhGroup.includes(g));
-@@ -4786,11 +4821,11 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4804,11 +4839,11 @@ export class IPSecEngine implements IProtocolEngine {
      return acceptable === undefined ? 'No matching IKEv2 proposal' : null;
    }
  
@@ -1379,7 +1497,7 @@ index db2004645..4403da148 100644
        for (const [index, off] of session.offer.policies.entries()) {
          this.dbgIsakmp(`ISAKMP:(0): Checking ISAKMP transform ${index + 1} against priority ${mine.priority} policy`);
          this.dbgPolicyAttributes(off);
-@@ -4993,6 +5028,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5011,6 +5046,7 @@ export class IPSecEngine implements IProtocolEngine {
        if (refusal !== null) {
          this.respondingIke.delete(srcIp);
          this.rejectIke(srcIp, refusal, msg);
@@ -1387,7 +1505,7 @@ index db2004645..4403da148 100644
          return;
        }
        if (session.offer.authMode === 'eap' && session.peerEntry?.eapServer !== undefined) {
-@@ -5393,6 +5429,9 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5411,6 +5447,9 @@ export class IPSecEngine implements IProtocolEngine {
      return (egress === undefined ? null : this.router._ipsecLocalIp(egress)) ?? '';
    }
  
@@ -1397,7 +1515,7 @@ index db2004645..4403da148 100644
    private createFailedIKESA(peerIP: string, role: 'initiator' | 'responder', reason: string, stage: IKESAStatus = 'MM_NO_STATE'): void {
      if (this.deferredIke.has(peerIP)) queueMicrotask(() => this.settleIke(peerIP, false));
      const phase: 1 | 2 = /No matching (transform|IPSec)|Child SA|Phase 2/i.test(reason) ? 2 : 1;
-@@ -5411,6 +5450,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5429,6 +5468,7 @@ export class IPSecEngine implements IProtocolEngine {
        if (!existing.failureReason || (isSpecific(reason) && !currentSpecific) || (!isSpecific(reason) && !currentSpecific)) {
          existing.failureReason = reason;
          existing.failedPhase = phase;
@@ -1405,7 +1523,7 @@ index db2004645..4403da148 100644
          existing.status = stage === 'QM_IDLE' ? 'MM_NO_STATE' : stage;
        }
        return;
-@@ -5424,6 +5464,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5442,6 +5482,7 @@ export class IPSecEngine implements IProtocolEngine {
        role,
        natT: false,
        dpdEnabled: false,
@@ -1413,7 +1531,7 @@ index db2004645..4403da148 100644
        failureReason: reason,
        failedPhase: phase,
      });
-@@ -5569,9 +5610,11 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5587,9 +5628,11 @@ export class IPSecEngine implements IProtocolEngine {
      });
      if (version !== 2) {
        for (const [peer, sa] of this.ikeSADB) {
@@ -1426,7 +1544,7 @@ index db2004645..4403da148 100644
            established: sa.status === 'QM_IDLE' || sa.status === 'AM_ACTIVE',
            encryption: sa.encryption, integrity: sa.hash, dhGroup: sa.group,
            authentication: this.isakmpAuthentication(sa, entry), liveness: sa.dpdEnabled ? this.livenessView() : null,
-@@ -5911,13 +5954,19 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5929,13 +5972,19 @@ export class IPSecEngine implements IProtocolEngine {
      return ids;
    }
  
@@ -1448,7 +1566,7 @@ index db2004645..4403da148 100644
    cryptoSessions(): CryptoSession[] {
      const now = simulationNowMs();
      const peers = new Set<string>([...this.ikeSADB.keys(), ...this.ikev2SADB.keys(), ...this.ipsecSADB.keys()]);
-@@ -5953,7 +6002,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5971,7 +6020,7 @@ export class IPSecEngine implements IProtocolEngine {
          peer, port: natT ? 4500 : 500, interfaceName, phase1Id: peer,
          uptimeSeconds: Math.floor((now - created) / 1000), ike,
          flows: ipsec.map((sa) => ({
@@ -1457,7 +1575,7 @@ index db2004645..4403da148 100644
            decapsulated: sa.pktsDecaps, decapsulationDrops: sa.recvErrors,
            encapsulated: sa.pktsEncaps, encapsulationDrops: sa.sendErrors,
            remainingKilobytes: Math.max(0, sa.lifetimeKB - Math.floor((sa.bytesEncaps + sa.bytesDecaps) / 1024)),
-@@ -5961,9 +6010,30 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5979,9 +6028,30 @@ export class IPSecEngine implements IProtocolEngine {
          })),
        });
      }
@@ -1594,6 +1712,77 @@ index d3ab07ff0..db0db808e 100644
    for (const peer of vrpKeyringPeers(engine)) {
      if (peer.onlyVersion !== 1) profiles.set(peer.name, programIkev2(engine, peer));
    }
+diff --git a/src/store/topologySerializer.ts b/src/store/topologySerializer.ts
+index 172d2be4e..3c4742c2b 100644
+--- a/src/store/topologySerializer.ts
++++ b/src/store/topologySerializer.ts
+@@ -86,6 +86,7 @@ import { downloadBlob } from '@/lib/download';
+ import { diffDirectory, promotionKind, type DirectoryPromotion } from '@/network/devices/windows/server/ad/DirectoryDelta';
+ import type { DirectoryDelta, DirectorySnapshot } from '@/network/devices/windows/server/ad/DirectoryStore';
+ import { resetForestRegistry, withIsolatedForestRegistry, type ForestFsmoRoles } from '@/network/devices/windows/server/ad/forest/Forest';
++import { captureVendorKeyPairs, restoreVendorKeyPairs, type VendorKeyPairs } from './vendorKeyPairs';
+ import { captureWindowsCertificates, restoreWindowsCertificates, type WindowsCertificateState } from './windowsCertificates';
+ import { captureWindowsSecurityPolicy, restoreWindowsSecurityPolicy, type WindowsSecurityPolicyState } from './windowsSecurityPolicy';
+ import {
+@@ -398,6 +399,7 @@ interface TopologyDeviceExport {
+   /** `show running-config`/`display current-configuration` text (Router/Switch). */
+   runningConfigText?: string;
+   removedAccounts?: string[];
++  vendorKeyPairs?: VendorKeyPairs;
+   /** Saved NVRAM text (`write memory`/`save`), if any. */
+   startupConfigText?: string;
+ }
+@@ -1569,6 +1571,8 @@ function captureDevice(
+   if ((device instanceof Router && twin instanceof Router) || (device instanceof Switch && twin instanceof Switch)) {
+     const running = device.getRunningConfig();
+     if (running && !sameText(running, twin.getRunningConfig())) entry.runningConfigText = running;
++    const keyPairs = captureVendorKeyPairs(device);
++    if (keyPairs) entry.vendorKeyPairs = keyPairs;
+     const live = device.getCredentialStore();
+     const removed = twin.getCredentialStore().list().map((account) => account.name).filter((name) => !live.has(name));
+     if (removed.length > 0) entry.removedAccounts = removed;
+@@ -2066,6 +2070,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
+     }
+     if (device instanceof Router || device instanceof Switch) {
+       for (const name of devData.removedAccounts ?? []) device.getCredentialStore().remove(name);
++      if (devData.vendorKeyPairs) restoreVendorKeyPairs(device, devData.vendorKeyPairs);
+     }
+     if ((device instanceof Router || device instanceof Switch) && devData.runningConfigText) {
+       await replayVendorConfig(device, devData.runningConfigText);
+diff --git a/src/store/vendorKeyPairs.ts b/src/store/vendorKeyPairs.ts
+new file mode 100644
+index 000000000..7a338ea84
+--- /dev/null
++++ b/src/store/vendorKeyPairs.ts
+@@ -0,0 +1,28 @@
++import type { Equipment } from '@/network/equipment/Equipment';
++import { Router } from '@/network/devices/Router';
++import { Switch } from '@/network/devices/Switch';
++import type { Keypair } from '@/network/devices/router/security/KeypairService';
++import type { CryptoRsaKey } from '@/network/devices/router/security/CiscoSecurityConfig';
++import { getSecurityConfig } from '@/network/devices/shells/cisco/CiscoSecurityCommands';
++
++export interface VendorKeyPairs {
++  readonly iosRsaKeys?: readonly CryptoRsaKey[];
++  readonly localKeyPairs?: readonly Keypair[];
++}
++
++export function captureVendorKeyPairs(device: Equipment): VendorKeyPairs | undefined {
++  if (!(device instanceof Router || device instanceof Switch)) return undefined;
++  const iosRsaKeys = getSecurityConfig(device).cryptoKeys;
++  const localKeyPairs = device.getKeypairService().list();
++  if (iosRsaKeys.length === 0 && localKeyPairs.length === 0) return undefined;
++  return {
++    ...(iosRsaKeys.length > 0 ? { iosRsaKeys: iosRsaKeys.map((key) => ({ ...key })) } : {}),
++    ...(localKeyPairs.length > 0 ? { localKeyPairs: localKeyPairs.map((pair) => ({ ...pair })) } : {}),
++  };
++}
++
++export function restoreVendorKeyPairs(device: Router | Switch, saved: VendorKeyPairs): void {
++  if (saved.iosRsaKeys) getSecurityConfig(device).cryptoKeys = saved.iosRsaKeys.map((key) => ({ ...key }));
++  if (saved.localKeyPairs) device.getKeypairService().restore(saved.localKeyPairs);
++  device._refreshSshAvailability();
++}
 diff --git a/tutoriels/ipsec-de-zero-a-heros/book.json b/tutoriels/ipsec-de-zero-a-heros/book.json
 index 361a4148e..4deff6017 100644
 --- a/tutoriels/ipsec-de-zero-a-heros/book.json
