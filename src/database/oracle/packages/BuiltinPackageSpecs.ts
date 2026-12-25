@@ -1,20 +1,14 @@
 import specs from './builtinPackageSpecs.json';
+import { sysPackageAccess } from '../naming/SysPackages';
 import type { DescribedArgument, DescribedSubprogram } from '../commands/DescribeObject';
 
 type CapturedArgument = [name: string, dataType: string, flags?: number];
 type CapturedMember = [name: string, returnType?: string | 0, parameters?: CapturedArgument[]];
 
-interface CapturedPackage {
-  readonly grantees: readonly string[];
-  readonly synonym?: false;
-  readonly members: readonly CapturedMember[];
-}
-
-const CAPTURED = specs as unknown as Record<string, CapturedPackage>;
+const CAPTURED = specs as unknown as Record<string, { readonly members: readonly CapturedMember[] }>;
 const MODES = ['IN', 'OUT', 'IN OUT'] as const;
 
 export interface BuiltinPackageSpec {
-  readonly grantees: readonly string[];
   readonly hasPublicSynonym: boolean;
   readonly members: readonly DescribedSubprogram[];
 }
@@ -22,7 +16,7 @@ export interface BuiltinPackageSpec {
 export function builtinPackageSpec(name: string): BuiltinPackageSpec | null {
   const captured = Object.hasOwn(CAPTURED, name) ? CAPTURED[name] : undefined;
   if (captured === undefined) return null;
-  return { grantees: captured.grantees, hasPublicSynonym: captured.synonym !== false, members: captured.members.map(memberOf) };
+  return { hasPublicSynonym: sysPackageAccess(name)?.synonym !== false, members: captured.members.map(memberOf) };
 }
 
 function memberOf([name, returnType, parameters]: CapturedMember): DescribedSubprogram {

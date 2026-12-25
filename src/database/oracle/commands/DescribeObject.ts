@@ -117,9 +117,9 @@ function describedAsStored(
   }
 
   const builtin = builtinPackageSpec(name);
-  if (builtin !== null && (parts.length === 1 ? schema === 'SYS' || builtin.hasPublicSynonym : schema === 'SYS')
-    && db.catalog.canDescribeSysPackage(executor?.getContext().currentUser ?? currentSchema, name, builtin.grantees)) {
-    return { kind: 'package', members: builtin.members };
+  if (builtin !== null && (parts.length === 1 ? schema === 'SYS' || builtin.hasPublicSynonym : schema === 'SYS')) {
+    if (db.catalog.canExecuteSysPackage(executor?.getContext().currentUser ?? currentSchema, name)) return { kind: 'package', members: builtin.members };
+    if (parts.length === 1) return { kind: 'missing', error: oracleError(ORACLE_ERRORS.ORA_04043, `"SYS"."${name}"`) };
   }
 
   if (db.storage.getSequence(schema, name)) return { kind: 'sequence' };

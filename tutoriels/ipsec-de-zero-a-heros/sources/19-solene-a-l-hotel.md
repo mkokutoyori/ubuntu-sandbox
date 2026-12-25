@@ -72,6 +72,8 @@ On se lance ? `rasdial` est la commande qui compose, du temps où un ordinateur 
 `Remote Access error 13868 - Policy match error` : les deux machines n'ont aucune recette en commun. C'est le `NO_PROPOSAL_CHOSEN` du chapitre 8, en version Windows.
 :::
 
+Les trois lignes d'aide qui suivent l'erreur sont un souvenir : elles renvoient à `netcfg.chm`, un fichier d'aide que les Windows récents n'ouvrent plus. Retenez seulement le **numéro** ; c'est lui que l'on cherche, et l'annexe des messages d'erreur le connaît.
+
 Par défaut, le client de Windows propose encore 3DES, SHA-1 et le groupe 2. Vous avez bien lu. Ce sont des réglages d'un autre âge, conservés pour les vieilles passerelles, et Tréval a refusé poliment. Donnons-lui de quoi tenir son rang :
 
 {{step:ch19-algorithmes}}

@@ -693,6 +693,10 @@ PS C:\Users\Administrator> rasdial Siege paul.martin Clientele2026!
 Connecting to Siege...
 Verifying username and password...
 Remote Access error 13801 - IKE authentication credentials are unacceptable.
+
+For more help on this error:
+        Type 'hh netcfg.chm'
+        In help, click Troubleshooting, then Error Messages, then 13801
 ```
 
 ::: error

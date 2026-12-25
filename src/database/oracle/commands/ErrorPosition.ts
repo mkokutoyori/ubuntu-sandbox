@@ -425,7 +425,12 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       return at < 0 ? null : at;
     }
     case '04042':
-      return afterKeyword(sql, /^\s*grant\b[^;]*?\bon\s+(?:(?:"[^"]+"|[A-Za-z][\w$#]*)\.)?((?:"[^"]+"|[A-Za-z][\w$#]*))(?=\s+to\b)/i);
+    case '01929':
+    case '02225':
+    case '22930':
+      return afterKeyword(sql, /^\s*(?:grant|revoke)\b[^;]*?\bon\s+(?:directory\s+)?(?:(?:"[^"]+"|[A-Za-z][\w$#]*)\.)?((?:"[^"]+"|[A-Za-z][\w$#]*))(?=\s+(?:to|from)\b)/i);
+    case '22928':
+      return afterKeyword(sql, /^\s*(?:grant|revoke)\s+(\S)/i);
     case '00990': {
       const match = /^\s*(?:grant|revoke)\s+/i.exec(sql);
       if (match === null) return null;
@@ -448,7 +453,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const relation = String.raw`((?:(?:"[^"]+"|[A-Za-z][\w$#]*)\s*\.\s*)?)((?:"[^"]+"|[A-Za-z][\w$#]*))`;
       const patterns = [
         new RegExp(String.raw`^\s*(?:truncate|drop|analyze|comment\s+on)\s+table\s+${relation}`, 'i'),
-        new RegExp(String.raw`^\s*grant\b[^;]*?\bon\s+${relation}(?=\s+to\b)`, 'i'),
+        new RegExp(String.raw`^\s*grant\b[^;]*?\bon\s+(?:directory\s+)?${relation}(?=\s+to\b)`, 'i'),
         new RegExp(String.raw`^\s*create\s+(?:unique\s+|bitmap\s+)?index\s+\S+\s+on\s+${relation}`, 'i'),
         new RegExp(String.raw`^\s*create\s+(?:or\s+replace\s+)?trigger\b[^;]*?\bon\s+${relation}`, 'i'),
         new RegExp(String.raw`^\s*create\s+(?:or\s+replace\s+)?(?:force\s+)?view\s+${relation}`, 'i'),

@@ -14,7 +14,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto map MOULINS 10 ipsec-isakmp
 R-KERMARIC(config-crypto-map)#set security-association lifetime seconds 600
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 08:58:17.216: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:58:17.516: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
@@ -43,7 +43,7 @@ Une seconde après la naissance :
 ```ios
 R-KERMARIC#show crypto ipsec sa peer 203.0.113.14 | include outbound spi|remaining|encaps
     #pkts encaps: 2, #pkts encrypt: 2, #pkts digest: 2
-     current outbound spi: 0x643EFCEB(1681849579)
+     current outbound spi: 0x47509106(1196462342)
         sa timing: remaining key lifetime (k/sec): (1843199/599)
         sa timing: remaining key lifetime (k/sec): (1843199/599)
 ```
@@ -53,7 +53,7 @@ R-KERMARIC#show crypto ipsec sa peer 203.0.113.14 | include outbound spi|remaini
 ```ios
 R-KERMARIC#show crypto ipsec sa peer 203.0.113.14 | include outbound spi|remaining|encaps
     #pkts encaps: 2, #pkts encrypt: 2, #pkts digest: 2
-     current outbound spi: 0x643EFCEB(1681849579)
+     current outbound spi: 0x47509106(1196462342)
         sa timing: remaining key lifetime (k/sec): (1843199/9)
         sa timing: remaining key lifetime (k/sec): (1843199/9)
 ```
@@ -63,7 +63,7 @@ Le même SPI, et **neuf secondes** à vivre. Encore vingt secondes :
 ```ios
 R-KERMARIC#show crypto ipsec sa peer 203.0.113.14 | include outbound spi|remaining|encaps
     #pkts encaps: 0, #pkts encrypt: 0, #pkts digest: 0
-     current outbound spi: 0xC0B10F4(202051828)
+     current outbound spi: 0x6FE84CED(1877495021)
         sa timing: remaining key lifetime (k/sec): (1843200/590)
         sa timing: remaining key lifetime (k/sec): (1843200/590)
 ```
@@ -91,17 +91,17 @@ root@ecoute:~# 20 packets captured
 0 packets dropped by kernel
 tcpdump -n -r vie.pcap | tail -n 11
 reading from file vie.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:58:57.216643 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x643efceb,seq=0x1), length 104
-08:58:57.216649 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x37cc32e0,seq=0x1), length 104
-08:58:57.216655 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x643efceb,seq=0x2), length 104
-08:58:57.216661 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x37cc32e0,seq=0x2), length 104
-09:08:57.616868 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
-09:08:57.616884 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R oakley-quick[E]
-09:08:57.616891 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
-09:09:28.316896 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x0c0b10f4,seq=0x1), length 104
-09:09:28.316904 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x4fa747fa,seq=0x1), length 104
-09:09:28.316910 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x0c0b10f4,seq=0x2), length 104
-09:09:28.316916 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x4fa747fa,seq=0x2), length 104
+08:58:57.516643 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x47509106,seq=0x1), length 104
+08:58:57.516649 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x77cf1a8d,seq=0x1), length 104
+08:58:57.516655 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x47509106,seq=0x2), length 104
+08:58:57.516662 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x77cf1a8d,seq=0x2), length 104
+09:08:57.716868 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
+09:08:57.716884 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R oakley-quick[E]
+09:08:57.716891 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
+09:09:28.616897 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x6fe84ced,seq=0x1), length 104
+09:09:28.616904 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x39743f9d,seq=0x1), length 104
+09:09:28.616910 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x6fe84ced,seq=0x2), length 104
+09:09:28.616916 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x39743f9d,seq=0x2), length 104
 [1]+  Done                    tcpdump -i eth0 -n -w vie.pcap host 203.0.113.14
 ```
 
@@ -135,7 +135,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto map MOULINS 10 ipsec-isakmp
 R-KERMARIC(config-crypto-map)#no set security-association lifetime seconds
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 09:10:08.316: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 09:10:08.616: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
@@ -163,7 +163,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto map MOULINS 10 ipsec-isakmp
 R-KERMARIC(config-crypto-map)#set security-association lifetime kilobytes 2560
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 09:10:48.316: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 09:10:48.616: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
@@ -193,7 +193,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto map MOULINS 10 ipsec-isakmp
 R-KERMARIC(config-crypto-map)#no set security-association lifetime kilobytes
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 09:11:10.367: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 09:11:10.717: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
@@ -300,7 +300,7 @@ R-KERMARIC#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto isakmp keepalive 10 3 periodic
 R-KERMARIC(config)#end
-*Dec 28 09:14:46.517: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 09:14:46.917: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -355,7 +355,7 @@ dst             src             state          conn-id status
 
 IPv6 Crypto ISAKMP SA
 R-KERMARIC#show logging | include DPD
-*Dec 28 09:16:24.617: %CRYPTO-4-IKE_DPD_TIMEOUT: DPD: peer 203.0.113.14 declared dead
+*Dec 28 09:16:25.717: %CRYPTO-4-IKE_DPD_TIMEOUT: DPD: peer 203.0.113.14 declared dead
 ```
 
 `declared dead`. L'acte de décès est dans le journal, et l'association a été **supprimée**. Rallumons Ancelin :
@@ -391,31 +391,29 @@ Guéri, tout seul, sans que personne ne touche à un clavier. Voici le film comp
 
 ```console
 root@ecoute:~# kill %1
-root@ecoute:~# 30 packets captured
-30 packets received by filter
+root@ecoute:~# 28 packets captured
+28 packets received by filter
 0 packets dropped by kernel
 tcpdump -n -r mort.pcap | tail -n +11
 reading from file mort.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-09:15:56.617553 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R inf[E]
-09:16:06.617558 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
-09:16:09.617564 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
-09:16:12.617570 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
-09:16:15.617576 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
-09:16:18.617582 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
-09:16:21.617588 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
-09:18:26.517635 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
-09:18:26.517641 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
-09:18:26.517653 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
-09:18:26.517666 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
-09:18:26.517673 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident[E]
-09:18:26.517677 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident[E]
-09:18:26.517690 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
-09:18:26.517706 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R oakley-quick[E]
-09:18:26.517713 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
-09:18:36.617744 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
-09:18:36.617749 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R inf[E]
-09:18:46.617773 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
-09:18:46.617778 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R inf[E]
+09:15:57.717553 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R inf[E]
+09:16:07.717558 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
+09:16:10.717564 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
+09:16:13.717570 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
+09:16:16.717576 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
+09:16:19.717582 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
+09:16:22.717588 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
+09:18:26.917635 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+09:18:26.917641 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
+09:18:26.917653 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+09:18:26.917667 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
+09:18:26.917673 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident[E]
+09:18:26.917677 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident[E]
+09:18:26.917690 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
+09:18:26.917706 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R oakley-quick[E]
+09:18:26.917713 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
+09:18:37.717744 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
+09:18:37.717749 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R inf[E]
 [1]+  Done                    tcpdump -i eth0 -n -w mort.pcap udp port 500 and host 203.0.113.14
 ```
 
@@ -500,9 +498,9 @@ root@ecoute:~# 3 packets captured
 0 packets dropped by kernel
 tcpdump -n -r demande.pcap
 reading from file demande.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-09:21:47.618042 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  inf2[I]
-09:22:02.618061 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  inf2[I]
-09:22:17.618066 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  inf2[I]
+09:21:47.718032 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  inf2[I]
+09:22:02.718051 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  inf2[I]
+09:22:17.718056 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  inf2[I]
 [1]+  Done                    tcpdump -i eth0 -n -w demande.pcap udp port 500 and host 203.0.113.2
 ```
 
@@ -532,7 +530,7 @@ FGT-TREVAL # execute log display
 1 logs returned.
 100.0% of logs has been searched.
 
-1: date=2026-12-28 time=10:22:17 eventtime=1798449737618068200 logid="0101037136" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec DPD failed" msg="IPsec DPD failure" action="dpd" remip=203.0.113.10 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="49d9234061db1f8b/a67f851871b73de0" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-KERMARIC" status="dpd_failure"
+1: date=2026-12-28 time=10:22:17 eventtime=1798449737718058000 logid="0101037136" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec DPD failed" msg="IPsec DPD failure" action="dpd" remip=203.0.113.10 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="00e08d4b34e5f62a/f444d086d17c9b8e" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-KERMARIC" status="dpd_failure"
 ```
 
 Une seule ligne, mais une ligne de près de cinq cents signes. Ne la lisez pas de gauche à droite, piochez :
@@ -557,7 +555,7 @@ FGT-TREVAL # execute log display
 1 logs returned.
 100.0% of logs has been searched.
 
-1: date=2026-12-28 time=10:22:17 eventtime=1798449737618068200 logid="0101037138" type="event" subtype="vpn" level="notice" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec connection status changed" msg="IPsec connection status change" action="tunnel-down" remip=203.0.113.10 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="49d9234061db1f8b/a67f851871b73de0" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-KERMARIC" tunnelip=N/A tunneltype="ipsec" duration=171 sentbyte=240 rcvdbyte=60 nextstat=0
+1: date=2026-12-28 time=10:22:17 eventtime=1798449737718058000 logid="0101037138" type="event" subtype="vpn" level="notice" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec connection status changed" msg="IPsec connection status change" action="tunnel-down" remip=203.0.113.10 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="00e08d4b34e5f62a/f444d086d17c9b8e" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-KERMARIC" tunnelip=N/A tunneltype="ipsec" duration=170 sentbyte=240 rcvdbyte=60 nextstat=0
 FGT-TREVAL # execute log filter reset
 ```
 
@@ -598,9 +596,9 @@ R-KERMARIC#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto logging session
 R-KERMARIC(config)#end
-*Dec 28 09:25:38.718: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 09:25:39.018: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 09:25:38.718: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.2:500       Id: 203.0.113.2
+*Dec 28 09:25:39.018: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.2:500       Id: 203.0.113.2
 ```
 
 Puis, entre Tréval et Kermaric :
@@ -624,7 +622,7 @@ Approximate round trip times in milli-seconds:
 
 ```ios
 R-KERMARIC#clear crypto ikev2 sa
-*Dec 28 09:26:00.718: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.2:500       Id: 203.0.113.2
+*Dec 28 09:26:01.018: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.2:500       Id: 203.0.113.2
 ```
 
 ```console
@@ -634,14 +632,14 @@ root@ecoute:~# 8 packets captured
 0 packets dropped by kernel
 tcpdump -n -r adieu.pcap
 reading from file adieu.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-09:25:59.718229 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[I]
-09:25:59.718238 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[R]
-09:25:59.718247 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[I]
-09:25:59.718255 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[R]
-09:26:00.718273 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa inf2
-09:26:00.718277 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa inf2[IR]
-09:26:00.718281 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  inf2
-09:26:00.718286 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  inf2[IR]
+09:26:00.018219 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[I]
+09:26:00.018228 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[R]
+09:26:00.018237 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[I]
+09:26:00.018245 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[R]
+09:26:01.018262 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa inf2
+09:26:01.018267 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa inf2[IR]
+09:26:01.018271 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  inf2
+09:26:01.018275 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  inf2[IR]
 [1]+  Done                    tcpdump -i eth0 -n -w adieu.pcap udp port 500 and host 203.0.113.2
 ```
 
@@ -669,10 +667,10 @@ Que dit le registre de Kermaric ?
 
 ```ios
 R-KERMARIC#show logging | include SESSION_STATUS
-*Dec 28 09:25:38.718: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.2:500       Id: 203.0.113.2
-*Dec 28 09:25:59.718: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is UP  .  Peer 203.0.113.2:500       Id: 203.0.113.2
-*Dec 28 09:26:00.718: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.2:500       Id: 203.0.113.2
-*Dec 28 09:27:00.718: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is UP  .  Peer 203.0.113.2:500       Id: 203.0.113.2
+*Dec 28 09:25:39.018: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.2:500       Id: 203.0.113.2
+*Dec 28 09:26:00.018: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is UP  .  Peer 203.0.113.2:500       Id: 203.0.113.2
+*Dec 28 09:26:01.018: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.2:500       Id: 203.0.113.2
+*Dec 28 09:27:01.018: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is UP  .  Peer 203.0.113.2:500       Id: 203.0.113.2
 ```
 
 Une ligne par changement d'état, avec l'heure et le correspondant : `UP`, `DOWN`, et `UP` de nouveau. C'est peu, mais c'est tout ce qu'il faut pour répondre à la question que l'on vous posera, « depuis quand ? ». Envoyées à un serveur de journaux, ces lignes font une surveillance de tunnel très honnête.
@@ -684,7 +682,7 @@ R-KERMARIC#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#no crypto logging session
 R-KERMARIC(config)#end
-*Dec 28 09:27:40.718: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 09:27:41.018: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ### Les trois gommes

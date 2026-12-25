@@ -30,7 +30,7 @@ R-KERMARIC(config-ext-nacl)#exit
 R-KERMARIC(config)#interface GigabitEthernet0/0
 R-KERMARIC(config-if)#ip access-group FILTRE-INTERNET in
 R-KERMARIC(config-if)#end
-*Dec 28 14:58:48.322: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 14:58:48.772: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
@@ -86,10 +86,10 @@ root@ecoute:~# 32 packets captured
 0 packets dropped by kernel
 tcpdump -n -r muet.pcap esp | head -n 4
 reading from file muet.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-14:59:28.322628 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xa321d9b1,seq=0x1), length 104
-14:59:28.322634 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x9a547034,seq=0x1), length 104
-14:59:32.322651 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xa321d9b1,seq=0x2), length 104
-14:59:32.322657 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x9a547034,seq=0x2), length 104
+14:59:28.772587 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xf95911c4,seq=0x1), length 104
+14:59:28.772593 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x2a3980a8,seq=0x1), length 104
+14:59:32.772610 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xf95911c4,seq=0x2), length 104
+14:59:32.772616 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x2a3980a8,seq=0x2), length 104
 [1]+  Done                    tcpdump -i eth0 -n -w muet.pcap "host 203.0.113.14 and host 203.0.113.10"
 ```
 
@@ -115,12 +115,12 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended FILTRE-INTERNET
 R-KERMARIC(config-ext-nacl)#25 permit esp any any
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 15:01:20.322: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 15:01:20.772: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
 R-KERMARIC#clear crypto session
-*Dec 28 15:01:20.322: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.14:500       Id: 203.0.113.14
+*Dec 28 15:01:20.772: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.14:500       Id: 203.0.113.14
 ```
 
 Le numéro 25 glisse la ligne au-dessus du `deny`, vous connaissez la chanson. On vérifie :
@@ -204,10 +204,10 @@ Huit paquets sortis, deux revenus : ceux du poste de la direction. Les six autre
 ```fortios
 FGT-TREVAL # diagnose sniffer packet port1 "host 10.30.0.10 and host 10.10.0.20" 4 0 l
 [... 20 lignes omises ...]
-2026-12-28 15:03:02.873373 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
-2026-12-28 15:03:03.873382 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
-2026-12-28 15:03:04.873392 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
-2026-12-28 15:03:05.873402 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
+2026-12-28 15:03:03.373332 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
+2026-12-28 15:03:04.373341 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
+2026-12-28 15:03:05.373351 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
+2026-12-28 15:03:06.373360 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
 
 22 packets received by filter
 0 packets dropped by kernel
@@ -387,7 +387,7 @@ PING 10.10.0.10 (10.10.0.10) 56(84) bytes of data.
 rtt min/avg/max/mdev = 0.015/0.015/0.015/0.000 ms
 root@gw-brezac:~# ipsec status | tail -n 3
    treval[2]: ESTABLISHED 13 minutes ago, 203.0.113.18[C=FR, O=Les Moulins de Treval, CN=203.0.113.18]...203.0.113.2[C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2]
-   treval{2}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: 1ade4a83_i 5e97ba64_o
+   treval{2}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: ce9daabd_i fd4cee98_o
    treval{2}:   10.40.0.0/24 === 10.10.0.0/24
 ```
 
@@ -701,7 +701,7 @@ root@ecoute:~# 3 packets captured
 3 packets received by filter
 0 packets dropped by kernel
 tcpreplay -i eth0 camion.pcap | head -n 1
-Actual: 3 packets (414 bytes) sent in 0.000032 seconds
+Actual: 3 packets (414 bytes) sent in 0.000033 seconds
 [1]+  Done                    tcpdump -i eth0 -n -w camion.pcap "esp and dst host 203.0.113.14"
 ```
 

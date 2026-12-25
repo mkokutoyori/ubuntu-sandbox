@@ -12,6 +12,7 @@
  * the live view registry instead.
  */
 
+import { sysPackageGrants } from '../naming/SysPackages';
 import type { OracleCatalog } from '../OracleCatalog';
 import { listRegisteredViews } from '../views/registry';
 import { ORACLE_MAINTAINED_ROLE_NAMES, ROLE_NESTED_ROLES, ROLE_SYSTEM_PRIVILEGES } from './oracleFreeBuiltinGrants';
@@ -169,8 +170,9 @@ export function seedCatalogRoleObjectGrants(catalog: OracleCatalog): void {
     for (const privilege of ['READ', 'WRITE']) catalog.grantTablePrivilege(role, privilege, 'SYS', 'DATA_PUMP_DIR');
   }
   for (const role of ['AUDIT_ADMIN', 'AUDIT_VIEWER']) catalog.grantTablePrivilege(role, 'READ', 'AUDSYS', 'UNIFIED_AUDIT_TRAIL');
-  for (const name of ['UTL_FILE', 'UTL_HTTP', 'UTL_INADDR', 'UTL_SMTP', 'UTL_TCP']) catalog.grantTablePrivilege('PUBLIC', 'EXECUTE', 'SYS', name);
-  for (const role of ['DBA', 'EXECUTE_CATALOG_ROLE']) catalog.grantTablePrivilege(role, 'EXECUTE', 'SYS', 'DBMS_NETWORK_ACL_ADMIN');
+  catalog.seedObjectPrivileges(sysPackageGrants().map(({ grantee, packageName }) => ({
+    grantee, privilege: 'EXECUTE', grantable: false, objectSchema: 'SYS', objectName: packageName, grantor: 'SYS',
+  })));
   const views = listRegisteredViews();
   for (const v of views) {
     const upper = v.name.toUpperCase();

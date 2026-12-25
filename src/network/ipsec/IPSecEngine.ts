@@ -737,6 +737,7 @@ const ANNOUNCED_REMOVALS: ReadonlySet<SaRemovalReason> = new Set(['manual', 'lif
 type IkeNegotiationScope = 'full' | 'ike' | 'child';
 
 const ANY_PEER = '0.0.0.0';
+const PROFILE_ENTRY_SEQUENCE = 0;
 const PUBLIC_KEY_AUTHENTICATION = /^(?:rsa|ecdsa)-sig/;
 
 interface InitiatorNegotiation {
@@ -960,6 +961,7 @@ export class IPSecEngine implements IProtocolEngine {
   private readonly ikeContexts = new Map<string, IkeContext>();
   private readonly childFailures = new Map<string, { readonly reason: string; readonly atMs: number }>();
   private readonly translatedPorts = new Map<string, number>();
+  private readonly spokenAddresses = new Map<string, string>();
   private readonly peerBySpi = new Map<string, string>();
   private readonly openingPorts = new Map<string, number>();
   private natKeepaliveInterval: number = 0;
@@ -1622,7 +1624,7 @@ export class IPSecEngine implements IProtocolEngine {
           wait(intervalMs - idleMs);
           return;
         }
-        this.router._sendNatTKeepalive(peerAddress(peerIP));
+        this.router._sendNatTKeepalive(peerAddress(peerIP), this.spokenAddressTowards(peerIP));
         lastKeepaliveMs = now;
         wait(intervalMs);
       }, delayMs));
@@ -1649,7 +1651,7 @@ export class IPSecEngine implements IProtocolEngine {
         this.cancelNatTKeepalive(peerIP);
         return;
       }
-      this.router._sendNatTKeepalive(peerAddress(peerIP));
+      this.router._sendNatTKeepalive(peerAddress(peerIP), this.spokenAddressTowards(peerIP));
     }, periodMs);
     this.natKeepaliveTimers.set(peerIP, token);
   }
@@ -2235,6 +2237,7 @@ export class IPSecEngine implements IProtocolEngine {
     if (!this.ikeEnabled) return;
     const peer = this.peerBehind(srcIp, sourcePort, payload);
     if (isIkeDatagram(payload) && payload.header !== undefined) this.followTranslatedPort(peer, sourcePort);
+    this.spokenAddresses.set(peer, destinationIp);
     this.handleFromPeer(peer, destinationIp, payload);
   }
 
@@ -2494,7 +2497,7 @@ export class IPSecEngine implements IProtocolEngine {
       if (oldSA.role === 'initiator') this.clearSAsForPeer(peerIP, 'lifetime');
       return;
     }
-    const localIP = this.getLocalIP(egress) || oldSA.localIP;
+    const localIP = this.establishedAddress(oldSA.localIP, egress);
     if (!this.initiateIkeWire(peerIP, entry, localIP, localIP, egress, 1, 'ike')) {
       this.clearSAsForPeer(peerIP, 'lifetime');
       return;
@@ -2532,7 +2535,7 @@ export class IPSecEngine implements IProtocolEngine {
     const entry = context?.entry;
     const idle = sa.pktsEncaps + sa.pktsDecaps === 0;
     if (idle || context === undefined || entry === undefined || !this.hasIkeSA(peerIP)) return false;
-    const localIP = this.getLocalIP(sa.outIface) || sa.localIP;
+    const localIP = this.establishedAddress(sa.localIP, sa.outIface);
     this.initiateIkeWire(peerIP, entry, localIP, localIP, sa.outIface, context.version, 'child', sa.trafficSelectors);
     const renewed = !this.spiToSA.has(sa.spiIn);
     if (renewed) {
@@ -3105,13 +3108,16 @@ export class IPSecEngine implements IProtocolEngine {
   private buildTunnelProtectionEntry(ifName: string, tp: TunnelProtection): CryptoMapEntry | null {
     const profile = this.ipsecProfiles.get(tp.profileName);
     if (!profile) return null;
+    const declared = this.cryptoMaps.get(tp.profileName)?.staticEntries.get(PROFILE_ENTRY_SEQUENCE);
     return {
+      ...(declared?.ikePeerName === undefined ? {} : declared),
       seq: 1,
       type: 'ipsec-isakmp',
       peers: [],   // determined by tunnel destination
       transformSets: [profile.transformSetName],
       aclName: '',
-      saLifetimeSeconds: profile.saLifetimeSeconds, saLifetimeKilobytes: profile.saLifetimeKilobytes,
+      saLifetimeSeconds: profile.saLifetimeSeconds ?? declared?.saLifetimeSeconds,
+      saLifetimeKilobytes: profile.saLifetimeKilobytes ?? declared?.saLifetimeKilobytes,
     };
   }
 
@@ -3284,7 +3290,7 @@ export class IPSecEngine implements IProtocolEngine {
   }
 
   private encapsulate(innerPkt: IPv4Packet, sa: IPSec_SA, egressIface: string, prefragmented = false): IPv4Packet | null {
-    const localAddress = this.router._ipsecLocalIp(egressIface);
+    const localAddress = this.ownsAddress(sa.localIP) ? sa.localIP : this.router._ipsecLocalIp(egressIface);
     if (!localAddress) return null;
     const localIP: IPAddress = new IPAddress(localAddress);
 
@@ -4061,7 +4067,7 @@ export class IPSecEngine implements IProtocolEngine {
   }
 
   private sendIke(destIp: string, payload: IkeDatagram): boolean {
-    return this.router._sendIkeUdp(peerAddress(destIp), payload, this.translatedPorts.get(destIp));
+    return this.router._sendIkeUdp(peerAddress(destIp), payload, this.translatedPorts.get(destIp), this.spokenAddressTowards(destIp));
   }
 
   private sendExchange(destIp: string, message: Omit<IkeExchangeMessage, 'type' | 'step'>): boolean {
@@ -4143,6 +4149,7 @@ export class IPSecEngine implements IProtocolEngine {
   ): boolean {
     const transforms: IkeTransformProposal[] = this.transformSetsOf(entry)
       .map((t) => ({ name: t.name, transforms: t.transforms, mode: t.mode }));
+    this.spokenAddresses.set(peerIP, localIP);
     this.attemptedIkeVersion.set(peerIP, version);
     this.attemptedIke.delete(peerIP);
     const policies: IkePolicyProposal[] = this.isakmpPoliciesFor([entry])
@@ -5440,7 +5447,11 @@ export class IPSecEngine implements IProtocolEngine {
       return false;
     }
 
-    const localIP = this.getLocalIP(egressIface) || '';
+    if (entry.localAddress !== undefined && !this.ownsAddress(entry.localAddress)) {
+      this.createFailedIKESA(peerIP, 'initiator', 'Local address not owned');
+      return false;
+    }
+    const localIP = entry.localAddress ?? (this.getLocalIP(egressIface) || '');
     const apparentSrcIP = this.getApparentSourceIP(localIP, peerIP);
 
     return this.initiateIkeWire(
@@ -5448,7 +5459,8 @@ export class IPSecEngine implements IProtocolEngine {
   }
 
   private dialsIkev2(entry: CryptoMapEntry): boolean {
-    if (entry.ikeVersion !== undefined) return entry.ikeVersion === 2;
+    const imposed = entry.ikeVersion ?? entry.initiatedIkeVersion;
+    if (imposed !== undefined) return imposed === 2;
     if (entry.ikev2ProfileName) return this.ikev2Profiles.has(entry.ikev2ProfileName);
     const ikev1Ready = this.isakmpPolicies.size > 0 || this.preSharedKeys.size > 0;
     return !ikev1Ready && this.ikev2Policies.size > 0 && this.ikev2Keyrings.size > 0 && this.ikev2Profiles.size > 0;
@@ -5501,6 +5513,19 @@ export class IPSecEngine implements IProtocolEngine {
     return this.router._ipsecLocalIp(egressIface);
   }
 
+  private ownsAddress(address: string): boolean {
+    return this.router._ipsecLocalIps().includes(address);
+  }
+
+  private establishedAddress(address: string, egressIface: string): string {
+    return this.ownsAddress(address) ? address : this.getLocalIP(egressIface) || address;
+  }
+
+  private spokenAddressTowards(peerIP: string): string | undefined {
+    const spoken = this.spokenAddresses.get(peerIP);
+    return spoken !== undefined && this.ownsAddress(spoken) ? spoken : undefined;
+  }
+
   private entriesForPeer(identity: string, srcIp: string): CryptoMapEntry[] {
     const out: CryptoMapEntry[] = [];
     for (const wanted of [identity, peerAddress(srcIp)]) {
@@ -5551,6 +5576,8 @@ export class IPSecEngine implements IProtocolEngine {
   }
 
   private localAddressTowards(peerIP: string): string {
+    const spoken = this.spokenAddressTowards(peerIP);
+    if (spoken !== undefined) return spoken;
     const egress = this.router._ipsecEgressInterfaceFor(peerAddress(peerIP));
     return (egress === undefined ? null : this.router._ipsecLocalIp(egress)) ?? '';
   }
@@ -5651,7 +5678,7 @@ export class IPSecEngine implements IProtocolEngine {
     const sa = this.spiToSA.get(spiIn);
     const context = this.ikeContexts.get(peerIP);
     if (sa === undefined || context === undefined || !this.hasIkeSA(peerIP)) return false;
-    const localIP = this.getLocalIP(sa.outIface) || sa.localIP;
+    const localIP = this.establishedAddress(sa.localIP, sa.outIface);
     this.initiateIkeWire(peerIP, entry, localIP, localIP, sa.outIface, context.version, 'child', sa.trafficSelectors, { rekeyedSpi: spiIn });
     return !this.spiToSA.has(spiIn);
   }
@@ -5659,7 +5686,7 @@ export class IPSecEngine implements IProtocolEngine {
   openChildSA(peerIP: string, entry: CryptoMapEntry, egressIface: string): boolean {
     const context = this.ikeContexts.get(peerIP);
     if (context === undefined || !this.hasIkeSA(peerIP)) return false;
-    const localIP = this.getLocalIP(egressIface) || context.localIP;
+    const localIP = this.establishedAddress(context.localIP, egressIface);
     return this.initiateIkeWire(peerIP, entry, localIP, localIP, egressIface, context.version, 'child', undefined, { additionalChild: true });
   }
 

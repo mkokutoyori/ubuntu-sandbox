@@ -82,6 +82,7 @@ const ROUTINES: readonly IPackageRoutine[] = [
     parameters: ['OBJECT_SCHEMA', 'OBJECT_NAME', 'POLICY_NAME'],
     invoke(a, ctx) {
       const { schema, name } = target(a, ctx);
+      if (!objectExists(ctx, schema, name)) throw packageFailure(ORACLE_ERRORS.ORA_00942, withinPackage('DBMS_RLS_INT', 133), withinPackage('DBMS_RLS', 151));
       if (!catalogOf(ctx).dropRlsPolicy(schema, name, blank(a[2]))) throw failure(ORACLE_ERRORS.ORA_28102);
       return null;
     },

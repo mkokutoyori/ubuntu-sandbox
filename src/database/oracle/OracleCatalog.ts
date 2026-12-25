@@ -48,6 +48,7 @@ import { queryView, findView, listCatalogViewEntries, registeredViewCount, type 
 import { VIEW_COLUMNS } from './views/_viewColumns';
 import { BUILTIN_VIEWS } from './views/builtinCatalog';
 import type { SecurityEngine } from './security/SecurityEngine';
+import { sysPackageAccess } from './naming/SysPackages';
 import { provisionClassicRoles, seedCatalogRoleObjectGrants } from './security/classicRoles';
 import { BUILTIN_ACCOUNT_ROLES, BUILTIN_ACCOUNT_SYSTEM_PRIVILEGES } from './security/oracleFreeBuiltinGrants';
 import type { PlsqlCompilationError } from './plsql/unitSource';
@@ -2058,13 +2059,11 @@ export class OracleCatalog extends BaseCatalog {
       || ['READ', 'SELECT'].some(privilege => privileges.objectPrivilegeSource(upper, privilege, UNIFIED_AUDIT_OWNER, UNIFIED_AUDIT_VIEW, enabledRoles) !== null);
   }
 
-  canDescribeSysPackage(user: string, name: string, grantees: readonly string[]): boolean {
+  canExecuteSysPackage(user: string, name: string, enabledRoles: ReadonlySet<string> | null = null): boolean {
     const upper = user.toUpperCase();
-    if (upper === 'SYS' || grantees.includes('PUBLIC') || grantees.includes(upper)) return true;
+    if (upper === 'SYS' || sysPackageAccess(name.toUpperCase()) === null) return true;
     const privileges = this.getSecurityEngine()?.privileges;
-    return privileges === undefined
-      || privileges.getEffectiveRoles(upper, null).some(role => grantees.includes(role))
-      || privileges.hasObjectPrivilege(upper, 'EXECUTE', 'SYS', name);
+    return privileges === undefined || privileges.hasObjectPrivilege(upper, 'EXECUTE', 'SYS', name.toUpperCase(), enabledRoles);
   }
 
   private canAccessFixedView(user: string, name: string): boolean {

@@ -1,7 +1,8 @@
 import { tokenizePlsql, PlsqlToken, PlsqlLexParseError } from './PlsqlLexer';
 import { AFTER_CALL_NAME, AFTER_CALL_STATEMENT, AFTER_END_OF_FILE, AFTER_EXPRESSION_OPERAND, EXPRESSION_AFTER_ASSIGNMENT, EXPRESSION_AFTER_OPERATOR, encounteredMessage } from './ExpectedSymbols';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
-import { DateTimeValue, intervalLiteral } from './DateTimeValue';
+import { DateTimeValue } from './DateTimeValue';
+import { formatInterval, INTERVAL_ARITHMETIC_PRECISION, parseIntervalText } from '../functions/intervalValue';
 import type {
   Block, Stmt, Expr, Declaration, TypeRef, CallArg, ExceptionHandler,
   AssignTarget, ParamDecl, SubprogramDecl, VarDecl, CursorDecl,
@@ -1066,8 +1067,8 @@ export class PlsqlParser {
     const start = fieldAt(this.i + 2);
     if (start === null) return null;
     const end = this.toks[start.next]?.upper === 'TO' ? fieldAt(start.next + 1) : null;
-    const value = intervalLiteral(`${this.toks[this.i + 1].value.trim()} ${start.unit}${end === null ? '' : ` TO ${end.unit}`}`);
-    return value === null ? null : { value, length: (end ?? start).next - this.i };
+    const interval = parseIntervalText(`${this.toks[this.i + 1].value.trim()} ${start.unit}${end === null ? '' : ` TO ${end.unit}`}`);
+    return interval === null ? null : { value: formatInterval(interval, INTERVAL_ARITHMETIC_PRECISION), length: (end ?? start).next - this.i };
   }
 
   private parsePrimary(): Expr {

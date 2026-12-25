@@ -3383,12 +3383,12 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   }
 
   /** @internal ISAKMP payload as a UDP 500→500 datagram through the FIB (DPD). */
-  _sendIkeUdp(destIp: string, payload: unknown, destinationPort = ikePortFor(payload)): boolean {
+  _sendIkeUdp(destIp: string, payload: unknown, destinationPort = ikePortFor(payload), sourceIp?: string): boolean {
     const dst = new IPAddress(destIp);
     const route = this.lookupRoute(dst);
     if (!route) return false;
     const egress = this.ports.get(route.iface);
-    const srcIp = egress?.getIPAddress();
+    const srcIp = sourceIp === undefined ? egress?.getIPAddress() : new IPAddress(sourceIp);
     if (!egress || !srcIp) return false;
     const udp: UDPPacket = {
       type: 'udp', sourcePort: ikePortFor(payload), destinationPort,
@@ -3408,12 +3408,12 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   }
 
   /** @internal RFC 3948 §4 single-byte 0xFF NAT-T keepalive on UDP 4500. */
-  _sendNatTKeepalive(destIp: string): boolean {
+  _sendNatTKeepalive(destIp: string, sourceIp?: string): boolean {
     const dst = new IPAddress(destIp);
     const route = this.lookupRoute(dst);
     if (!route) return false;
     const egress = this.ports.get(route.iface);
-    const srcIp = egress?.getIPAddress();
+    const srcIp = sourceIp === undefined ? egress?.getIPAddress() : new IPAddress(sourceIp);
     if (!egress || !srcIp) return false;
     const udp: UDPPacket = {
       type: 'udp', sourcePort: 4500, destinationPort: 4500,
