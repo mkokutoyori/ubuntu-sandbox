@@ -53,7 +53,7 @@ Voilà la table de routage d'un commutateur, et elle se lit comme celle d'un rou
 Regardez le `traceroute`, il raconte le voyage : première étape `10.1.99.1`, le carrefour ; deuxième étape, le serveur. Avant, il n'y avait pas d'étape. **C'est là, à l'étape 1, que nous poserons un jour un contrôle.**
 
 ::: question
-Le premier saut est à `ttl=63` dans le `ping`. C'est grave ?
+Le `ping` affiche `ttl=63`, et non 64. C'est grave ?
 :::
 
 Au contraire, c'est la signature du passage. Le serveur envoie ses réponses avec un compteur à 64, et chaque routeur traversé en retire un. `63` : un routeur sur le chemin. C'est aussi ce compteur qui empêche un paquet de tourner en rond pour toujours, ce qui manquait tant aux trames du chapitre 10.
