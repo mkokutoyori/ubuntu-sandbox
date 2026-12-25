@@ -34,7 +34,7 @@ R-KERMARIC(config-isakmp)#group ?
 R-KERMARIC(config-isakmp)#exit
 R-KERMARIC(config)#no crypto isakmp policy 99
 R-KERMARIC(config)#end
-*Dec 28 08:32:53.708: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:32:53.908: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Tout est là, le meilleur et le pire, sans la moindre étiquette. `des` y figure à côté d'`aes`, comme si l'un valait l'autre. Un routeur est un serveur de restaurant très poli : il vous apportera le poisson de la semaine dernière sans sourciller, si c'est ce que vous commandez.
@@ -98,7 +98,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto map MOULINS 10 ipsec-isakmp
 R-KERMARIC(config-crypto-map)#set pfs group14
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 08:33:13.708: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:33:13.908: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -222,7 +222,7 @@ R-KERMARIC(config)#crypto map MOULINS 20 ipsec-isakmp
 R-KERMARIC(config-crypto-map)#set transform-set AES256-GCM
 R-KERMARIC(config-crypto-map)#set pfs group19
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 08:36:15.208: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:36:15.408: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -272,14 +272,14 @@ root@ecoute:~# 8 packets captured
 0 packets dropped by kernel
 tcpdump -n -r gcm.pcap
 reading from file gcm.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:37:15.208531 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x325a26fc,seq=0x1), length 120
-08:37:15.208538 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xba28ae86,seq=0x1), length 120
-08:37:16.208547 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x325a26fc,seq=0x2), length 120
-08:37:16.208554 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xba28ae86,seq=0x2), length 120
-08:37:36.208648 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xd768cc8a,seq=0x1), length 136
-08:37:36.208655 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x2ea17b0a,seq=0x1), length 136
-08:37:37.208663 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xd768cc8a,seq=0x2), length 136
-08:37:37.208671 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x2ea17b0a,seq=0x2), length 136
+08:37:15.408531 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x43f4d45e,seq=0x1), length 120
+08:37:15.408538 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x852bffc9,seq=0x1), length 120
+08:37:16.408547 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x43f4d45e,seq=0x2), length 120
+08:37:16.408554 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x852bffc9,seq=0x2), length 120
+08:37:36.408648 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x0072ef10,seq=0x1), length 136
+08:37:36.408656 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xccb76e70,seq=0x1), length 136
+08:37:37.408663 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x0072ef10,seq=0x2), length 136
+08:37:37.408671 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xccb76e70,seq=0x2), length 136
 [1]+  Done                    tcpdump -i eth0 -n -w gcm.pcap esp
 ```
 

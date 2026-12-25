@@ -33,8 +33,8 @@ root@ecoute:~# 2 packets captured
 0 packets dropped by kernel
 tcpdump -n -v -c 1 -r taille.pcap
 reading from file taille.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-10:15:08.517070 IP (tos 0x0, ttl 62, id 44931, offset 0, flags [DF], proto ESP (50), length 156)
-    203.0.113.14 > 203.0.113.10: ESP(spi=0x924baa72,seq=0x4), length 136
+10:15:08.817068 IP (tos 0x0, ttl 62, id 44931, offset 0, flags [DF], proto ESP (50), length 156)
+    203.0.113.14 > 203.0.113.10: ESP(spi=0xd28fd74e,seq=0x4), length 136
 [1]+  Done                    tcpdump -i eth0 -n -w taille.pcap esp
 ```
 
@@ -189,7 +189,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#interface GigabitEthernet0/1
 R-KERMARIC(config-if)#ip tcp adjust-mss 1360
 R-KERMARIC(config-if)#end
-*Dec 28 10:18:33.618: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 10:18:33.918: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -220,8 +220,8 @@ root@srv-erp:~# 2 packets captured
 0 packets dropped by kernel
 tcpdump -n -r syn.pcap
 reading from file syn.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-10:19:13.618791 IP 10.20.0.10.49156 > 10.10.0.20.80: Flags [S], seq 1038844999, win 65535, options [mss 1360,sackOK,TS val 10150600 ecr 0,nop,wscale 7], length 0
-10:19:13.618791 IP 10.10.0.20.80 > 10.20.0.10.49156: Flags [S.], seq 3584050634, ack 1038845000, win 65535, options [mss 1460,sackOK,TS val 10150600 ecr 10150600,nop,wscale 7], length 0
+10:19:13.918790 IP 10.20.0.10.49156 > 10.10.0.20.80: Flags [S], seq 3214074955, win 65535, options [mss 1360,sackOK,TS val 10150900 ecr 0,nop,wscale 7], length 0
+10:19:13.918790 IP 10.10.0.20.80 > 10.20.0.10.49156: Flags [S.], seq 880029244, ack 3214074956, win 65535, options [mss 1460,sackOK,TS val 10150900 ecr 10150900,nop,wscale 7], length 0
 [1]+  Done                    tcpdump -i eth0 -n -c 2 -w syn.pcap tcp port 80
 ```
 

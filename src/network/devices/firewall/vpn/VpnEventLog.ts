@@ -71,7 +71,7 @@ export class VpnEventLog {
     switch (event.topic) {
       case 'ipsec.ike.sa-installed': return this.phaseOneUp(event.payload);
       case 'ipsec.ike.sa-deleted':
-        this.write(event.payload.peerIp, MESSAGES.phaseOneDeleted);
+        if (this.facts.has(event.payload.peerIp)) this.write(event.payload.peerIp, MESSAGES.phaseOneDeleted);
         return;
       case 'ipsec.sa.installed':
         return this.phaseTwoUp(event.payload.peerIp, event.payload.spiInbound, event.payload.spiOutbound);
@@ -79,10 +79,13 @@ export class VpnEventLog {
       case 'ipsec.dpd.peer-down':
         this.write(event.payload.peerIp, MESSAGES.deadPeer, { status: 'dpd_failure' });
         return;
-      case 'ipsec.negotiation.failed':
-        this.write(event.payload.peerIp, event.payload.phase === 1 ? MESSAGES.phaseOneError : MESSAGES.phaseTwoError, {
-          status: 'negotiate_error', reason: negotiationErrorOf(event.payload.reason),
+      case 'ipsec.negotiation.failed': {
+        const { peerIp, phase, reason, spiInitiator, spiResponder } = event.payload;
+        this.write(peerIp, phase === 1 ? MESSAGES.phaseOneError : MESSAGES.phaseTwoError, {
+          status: 'negotiate_error', reason: negotiationErrorOf(reason),
+          ...(spiInitiator === undefined ? {} : { cookies: `${cookieText(spiInitiator)}/${cookieText(spiResponder)}` }),
         });
+      }
     }
   }
 

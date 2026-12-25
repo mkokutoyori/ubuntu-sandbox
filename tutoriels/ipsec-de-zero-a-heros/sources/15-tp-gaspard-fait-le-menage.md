@@ -98,7 +98,7 @@ C'est l'**opérateur** (`203.0.113.9`) qui répond *unreachable*. Or il n'aurait
 
 {{step:ch15-indice-cisco}}
 
-Aucune session vers Ancelin, elle n'a même pas été demandée. Et la liste du NAT a perdu un `deny` : il reste Tréval, il manque `10.30.0.0`. Le trafic vers Ancelin est traduit, donc il ne ressemble plus à ce que la crypto ACL attend.
+Les deux sessions sont `DOWN`. Pour Tréval, c'est normal, personne n'appelle. Pour Ancelin, nous venons d'appeler, et la demande n'est jamais partie. Et la liste du NAT a perdu un `deny` : il reste Tréval, il manque `10.30.0.0`. Le trafic vers Ancelin est traduit, donc il ne ressemble plus à ce que la crypto ACL attend.
 
 - **Symptôme** : l'opérateur répond, aucune négociation ne part.
 - **Commande** : `show access-lists SORTIE-INTERNET`.

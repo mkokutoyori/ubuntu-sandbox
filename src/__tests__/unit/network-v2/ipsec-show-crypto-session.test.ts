@@ -39,9 +39,11 @@ async function tunnel() {
 }
 
 describe('show crypto session', () => {
-  it('an empty table prints nothing before any traffic', async () => {
+  it('before any traffic the peer of the crypto map is DOWN with its flow and no SA (book, Table 74)', async () => {
     const lab = await ipsecLab();
-    expect((await lab.r1.executeCommand('show crypto session')).trim()).toBe('');
+    const out = await lab.r1.executeCommand('show crypto session');
+    expect(out).toContain('Session status: DOWN\nPeer: 10.0.12.2 port 500\n  IPSEC FLOW: permit ip 192.168.1.0/255.255.255.0 192.168.2.0/255.255.255.0');
+    expect(out).toContain('Active SAs: 0, origin: crypto map');
   });
 
   it('lists the session with the book wording and the flow as address/mask', async () => {
