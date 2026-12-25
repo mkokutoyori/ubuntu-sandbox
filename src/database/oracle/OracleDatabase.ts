@@ -148,7 +148,7 @@ import { renderDateFormat } from './functions/dateFormatModel';
 import { builtinPackageArguments, builtinPackageCallFault, requireBuiltinSqlFunction } from './packages/BuiltinPackageCalls';
 import { compileStoredUnit, absoluteLineOf, staticSqlErrors, anonymousBlockErrors, badBindErrors, compilationErrors, invalidCallErrors, missingSpecificationErrors, packageNameErrors, type RelationCheck, semanticErrors } from './plsql/unitSource';
 import { followSynonyms, relationVisible, tableColumnNames } from './naming/SynonymResolution';
-import { parsePlsql } from './plsql/PlsqlParser';
+import { parsePlsql, PREDEFINED_NOT_NULL_SUBTYPES } from './plsql/PlsqlParser';
 import type { PlsqlCompilationError } from './plsql/unitSource';
 import { PlsqlLexParseError, withStandardLiterals } from './plsql/PlsqlLexer';
 import { storedErrorText } from './plsql/ExpectedSymbols';
@@ -3252,7 +3252,12 @@ export class OracleDatabase implements SqlCommandHost {
   private formalArguments(executor: OracleExecutor, schema: string, name: string, given: readonly { readonly name: string | null }[]): readonly FormalArgument[] | null {
     const parts = name.split('.');
     const member = parts[parts.length - 1];
-    if (parts.length === 1) return this.resolveStoredUnit(schema, name)?.parameters ?? null;
+    if (parts.length === 1) {
+      return this.resolveStoredUnit(schema, name)?.parameters.map(parameter => ({
+        name: parameter.name, mode: parameter.mode,
+        type: { name: parameter.dataType, args: [], notNull: PREDEFINED_NOT_NULL_SUBTYPES.includes(parameter.dataType.trim().toUpperCase()) },
+      })) ?? null;
+    }
     const stored = this.resolvePackageHandle(executor, parts.slice(0, -1).join('.'));
     if (stored === undefined) return builtinPackageArguments(parts[parts.length - 2], member, given);
     const overloads = stored.declarations.filter(declaration => declaration.kind === 'subprogram' && declaration.name === member && declaration.block !== null);

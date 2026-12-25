@@ -50,6 +50,7 @@ export interface CursorDecl {
   name: string;
   params: { name: string; type: TypeRef; init: Expr | null }[];
   query: string;
+  queryLine?: number;
 }
 
 export interface ExceptionDecl {
@@ -135,7 +136,7 @@ type StatementForm =
   | { kind: 'loop'; label: string | null; body: Stmt[] }
   | { kind: 'while'; label: string | null; cond: Expr; body: Stmt[] }
   | { kind: 'forNum'; label: string | null; varName: string; reverse: boolean; low: Expr; high: Expr; body: Stmt[]; bulk?: boolean }
-  | { kind: 'forCursor'; label: string | null; varName: string; cursorName: string | null; cursorAt?: number; args: CallArg[]; query: string | null; body: Stmt[] }
+  | { kind: 'forCursor'; label: string | null; varName: string; cursorName: string | null; cursorAt?: number; args: CallArg[]; query: string | null; body: Stmt[]; endLine?: number }
   | { kind: 'exit'; label: string | null; when: Expr | null }
   | { kind: 'continue'; label: string | null; when: Expr | null }
   | { kind: 'goto'; label: string }

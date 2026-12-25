@@ -94,6 +94,7 @@ export interface CursorRuntime {
   isOpen: boolean;
   rowCount: number;
   failure?: unknown;
+  drivesLoop?: boolean;
   columnMeta?: unknown[];
 }
 

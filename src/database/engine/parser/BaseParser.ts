@@ -46,6 +46,8 @@ export const MISSING_VIEW_NAME = 'Missing view name';
 export const MISSING_INDEX_NAME = 'Missing index name';
 export const MISSING_SEQUENCE_NAME = 'Missing sequence name';
 export const MISSING_SYNONYM_NAME = 'Missing synonym name';
+export const INVALID_DATATYPE = 'Invalid datatype';
+export const MISPLACED_CONSTRAINT = 'Misplaced constraint specification';
 export const MISSING_COLUMN_NAME = 'Missing column name';
 export const MISSING_TABLESPACE_NAME = 'Missing tablespace name';
 export const MISSING_DIRECTORY_NAME = 'Missing directory name';
@@ -1040,7 +1042,7 @@ export abstract class BaseParser {
       this.expect(TokenType.LPAREN);
       do {
         // Table-level constraint?
-        if (this.checkKeyword('CONSTRAINT') || this.checkKeyword('PRIMARY') || this.checkKeyword('FOREIGN') || this.checkKeyword('UNIQUE') || this.checkKeyword('CHECK')) {
+        if (this.atTableConstraint()) {
           constraints.push(this.parseTableConstraint());
         } else {
           columns.push(this.parseColumnDefinition(fromQuery));
@@ -1658,11 +1660,24 @@ export abstract class BaseParser {
       return this.applyDeferrable<ColumnConstraint>({ type: 'ColumnConstraint', position: pos, constraintName, constraintType: 'REFERENCES', refTable, refColumn, onDelete });
     }
 
-    // If we consumed CONSTRAINT name but no recognized constraint follows, backtrack
     if (constraintName) {
-      this.pos -= 2; // rough backtrack
+      this.pos -= 2;
+      throw this.error(MISPLACED_CONSTRAINT);
     }
     return null;
+  }
+
+  private atTableConstraint(): boolean {
+    if (!this.checkKeyword('CONSTRAINT')) return this.checkKeyword('PRIMARY') || this.checkKeyword('FOREIGN') || this.checkKeyword('UNIQUE') || this.checkKeyword('CHECK');
+    const [kind, next] = this.tokens.slice(this.pos + 2, this.pos + 4).map(token => token.value.toUpperCase());
+    if (kind === 'UNIQUE' || kind === 'CHECK' || ((kind === 'PRIMARY' || kind === 'FOREIGN') && next === 'KEY')) return true;
+    this.pos += 2;
+    if ((!this.check(TokenType.IDENTIFIER) && !this.check(TokenType.QUOTED_IDENTIFIER) && !this.check(TokenType.KEYWORD)) || isReservedName(this.current().value.toUpperCase())) throw this.error(MISSING_COLUMN_NAME);
+    if (this.peekNext()?.type === TokenType.LPAREN) {
+      this.pos += 1;
+      throw this.error(INVALID_DATATYPE);
+    }
+    return false;
   }
 
   protected parseTableConstraint(): TableConstraint {
@@ -2093,7 +2108,7 @@ export abstract class BaseParser {
         actions.push({ action: 'ADD_PARTITION', name: partitionName, boundExprs, tablespace });
       } else if (this.checkIdentifierOrKeyword('SUPPLEMENTAL')) {
         actions.push(this.parseAddSupplemental());
-      } else if (this.checkKeyword('CONSTRAINT') || this.checkKeyword('PRIMARY') || this.checkKeyword('UNIQUE') || this.checkKeyword('FOREIGN') || this.checkKeyword('CHECK')) {
+      } else if (this.atTableConstraint()) {
         // Bare table-level constraint (no parens).
         const constraint = this.parseTableConstraint();
         actions.push({ action: 'ADD_CONSTRAINT', constraint });
@@ -2101,16 +2116,15 @@ export abstract class BaseParser {
         // Parenthesized clause — either a single CONSTRAINT or a
         // comma-separated column list. Disambiguate on the first
         // token inside the parens.
-        if (this.checkKeyword('CONSTRAINT') || this.checkKeyword('PRIMARY')
-            || this.checkKeyword('UNIQUE') || this.checkKeyword('FOREIGN')
-            || this.checkKeyword('CHECK')) {
+        if (this.atTableConstraint()) {
           const constraint = this.parseTableConstraint();
           this.expect(TokenType.RPAREN);
           actions.push({ action: 'ADD_CONSTRAINT', constraint });
         } else {
           // Column list: ADD (col1 type [...], col2 type [...], …)
           do {
-            actions.push({ action: 'ADD_COLUMN', column: this.parseColumnDefinition() });
+            if (this.atTableConstraint()) actions.push({ action: 'ADD_CONSTRAINT', constraint: this.parseTableConstraint() });
+            else actions.push({ action: 'ADD_COLUMN', column: this.parseColumnDefinition() });
           } while (this.match(TokenType.COMMA));
           this.expect(TokenType.RPAREN);
         }

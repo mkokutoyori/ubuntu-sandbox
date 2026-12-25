@@ -9,6 +9,7 @@
  */
 
 
+import { backtraceLine } from '../plsql/PlsqlException';
 import { isReservedSysPackage } from '../naming/SysPackages';
 import { MAX_FRACTIONAL_PRECISION, parseNamedTimeZone, withFractionalPrecision } from '../time/OracleTimeZone';
 import { dateTimeKindOf, DateTimeValue, isFullCellText } from '../plsql/DateTimeValue';
@@ -117,6 +118,8 @@ export const CONVERSION_ERROR_CODES: ReadonlySet<number> = new Set([1722, 1830, 
 const USERENV_ACCOUNT_IDS: Record<string, string> = { SESSION_USERID: 'SESSION_USER', CURRENT_USERID: 'CURRENT_USER', CURRENT_SCHEMAID: 'CURRENT_SCHEMA', PROXY_USERID: 'PROXY_USER' };
 
 const DATE_AS_TEXT_FUNCTIONS: ReadonlySet<string> = new Set(['LENGTH', 'LENGTHB', 'SUBSTR', 'UPPER', 'LOWER', 'INITCAP', 'LPAD', 'RPAD', 'CONCAT', 'INSTR', 'LTRIM', 'RTRIM', 'TRIM', 'REPLACE', 'TRANSLATE', 'ASCII']);
+
+const withinPublicFunction = (name: string, template: string): Error => oracleFailure([template, backtraceLine(`SYS.${name}`, 1)].join('\n'));
 
 export class ScalarFunctionEvaluator {
   constructor(private readonly host: ScalarFunctionHost) {}
@@ -358,16 +361,16 @@ export class ScalarFunctionEvaluator {
       case 'CURRENT_TIMESTAMP': return this.clockAtPrecision(expr, this.host.clockText().currentTimestamp, args[0]);
       case 'LOCALTIMESTAMP': return this.clockAtPrecision(expr, this.host.clockText().localTimestamp, args[0]);
       case 'TIMESTAMP_TO_SCN': {
-        if (args[0] == null) return null;
+        if (args[0] == null) throw oracleFailure(ORACLE_ERRORS.ORA_01405);
         const instant = instantMsOf(args[0], this.host.serverZone());
         const scn = instant === null ? null : this.host.scnAt?.(instant) ?? null;
-        if (scn === null) throw oracleFailure(ORACLE_ERRORS.ORA_08180);
+        if (scn === null) throw withinPublicFunction('TIMESTAMP_TO_SCN', ORACLE_ERRORS.ORA_08180);
         return scn;
       }
       case 'SCN_TO_TIMESTAMP': {
-        if (args[0] == null) return null;
+        if (args[0] == null) throw oracleFailure(ORACLE_ERRORS.ORA_01405);
         const instant = this.host.timeOfScn?.(Number(args[0])) ?? null;
-        if (instant === null) throw oracleFailure(ORACLE_ERRORS.ORA_08181);
+        if (instant === null) throw withinPublicFunction('SCN_TO_TIMESTAMP', ORACLE_ERRORS.ORA_08181);
         return wallTimestampOf(instant, this.host.serverZone());
       }
       case 'TO_CHAR': {

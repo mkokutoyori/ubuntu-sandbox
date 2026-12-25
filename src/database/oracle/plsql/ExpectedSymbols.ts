@@ -34,6 +34,13 @@ export const AFTER_END_OF_FILE: readonly string[] = ['; <an identifier> <a doubl
 
 export const AFTER_SUBPROGRAM_END: readonly string[] = [...AFTER_END_OF_FILE, 'current delete exists prior <a single-quoted SQL string>'];
 
+export const AFTER_BLOCK_END: readonly string[] = ['; <an identifier> <a double-quoted delimited-identifier>'];
+export const AFTER_PARAMETER_TYPE: readonly string[] = [':= . ) , @ % default character'];
+
+export function ignoredSymbolMessage(symbol: string, expected: readonly string[]): string {
+  return `${encounteredMessage(symbol, expected)}\nThe symbol "${symbol}" was ignored.`;
+}
+
 export function encounteredMessage(symbol: string, expected: readonly string[], substitute?: string): string {
   const lines = [`PLS-00103: Encountered the symbol "${symbol}" when expecting one of the following:`, ...expected];
   if (substitute !== undefined) lines.push(`The symbol "${substitute}" was substituted for "${symbol}" to continue.`);

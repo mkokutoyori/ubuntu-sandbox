@@ -6935,14 +6935,13 @@ ORA-00942, ORA-01722, ORA-00001, ORA-00979 and ORA-30562 now speak 19c (measured
 
 - [oracle-lateral] Measured on 19.9 (batteries b83-b85), not reproduced: `OUTER APPLY` and `LEFT JOIN LATERAL ... ON 1 = 1` over `(select id x from dual where id > 1)` answer NO row at all (not even the left rows), and the null-extended column of an OUTER APPLY whose inline view is empty prints with a width-1 header (`ID X` / `-`). Both look like server defects on that shape; a normal OUTER APPLY over a table is reproduced. `select * from t cross apply nope` is ORA-00904 "NOPE" on 19.9 and ORA-00900 here. Also measured, not built: the MODEL clause (ORA-03049 here), XMLELEMENT, `UNPIVOT` over columns of mixed datatypes (ORA-01790 on 19.9, the simulator unpivots them).
 
-## [oracle-plsql-compile-checks] PL/SQL compile-time errors measured on 19.9 and not reproduced
+## [oracle-constraint-named-unique-or-check] A constraint named UNIQUE or CHECK
 
-Measured in battery b87 against Oracle 19.9: a FORALL whose DML uses the index outside a subscript is `PLS-00430` + `PLS-00435`; `OPEN` of an already open declared cursor adds `ORA-06512: at line <declaration line>` before the line of the OPEN. The simulator runs both.
-
+Measured on 19.3 (ig, ib): `create table zd (a number, constraint unique (a))` is ORA-00907 and `alter table zc add constraint unique (a)` ORA-01735, each at the opening parenthesis or just after it; the same with `check (a > 1)` is ORA-02438 at the last parenthesis. The simulator answers ORA-00904. The two codes of the first form depend on how the 19c grammar backs out of the clause, which two samples do not reveal.
 
 ## [oracle-scheduler] DBMS_SCHEDULER corners measured on 19.9 and not reproduced
 
-Measured in batteries b89-b92: a PLSQL_BLOCK action `begin insert into t values (4); end` (no final semicolon) is refused by 19.9 with PLS-00103 at run time and the simulator runs it; the wrapper Oracle builds around the action puts the column of its ORA-06550 errors near 780, the simulator reports columns of the action itself; `run_job` with `use_current_session => FALSE` starts the job in a slave and its run-details row may appear after the next query, where the simulator is synchronous; the `BYMONTH`, `BYMONTHDAY`, `BYMINUTE`, `BYSECOND` and `INTERVAL` value errors of `repeat_interval` were not measured, so they still fail only at the first run (ORA-27419).
+Measured in batteries b89-b92: `run_job` with `use_current_session => FALSE` starts the job in a slave and its run-details row may appear after the next query, where the simulator is synchronous; the `BYMONTH`, `BYMONTHDAY`, `BYMINUTE`, `BYSECOND` and `INTERVAL` value errors of `repeat_interval` were not measured, so they still fail only at the first run (ORA-27419).
 
 ## [oracle-audit-views] Audit view rendering measured on 19.9 and not reproduced
 
@@ -7031,10 +7030,6 @@ Measured on 19c 19.9 (b167/b168): `create table "mixedT"`, `create view "mixedV"
 
 Measured on 19c 19.9 (b172): `delete from dba_users` is ORA-01752, `update dba_users` and `insert into dba_users` ORA-01779 (the view joins several tables), `delete from dba_tables` and `update user_tables` ORA-02030 (built on fixed tables), `delete from dba_objects` ORA-01732. The simulator answers ORA-00942 for all of them: each dictionary view's answer follows its real definition, which the simulator does not carry. Only the V$, GV$ and X$ fixed views are closed (ORA-02030).
 
-## [oracle-plsql-dynamic-and-boolean] Two PL/SQL answers that differ from 19c
-
-Measured on 19c 19.9 (b175): `raise_application_error` with a 3000 character message is cut to 2048 bytes by the server and gets no ORA-06512 line; `open c` on an already open explicit cursor lists ORA-06512 twice.
-
 ## [oracle-error-logging-other-dml] LOG ERRORS exists for INSERT only
 
 Measured on 19c 19.9 (b177/b178): `INSERT … LOG ERRORS INTO … REJECT LIMIT` is parsed and evaluated (one `ORA_ERR_` row per failing row, written autonomously, the row's own error raised once the limit is exceeded). `UPDATE`, `DELETE` and `MERGE` accept the same clause on a real server (operation codes `U`, `D`, and `UU` for the old image of an updated row); the simulator refuses it at the clause with ORA-00900. A multi-table `INSERT ALL … LOG ERRORS` and direct-path insert (`/*+ APPEND */`, where the unique-constraint errors are not logged) are not modelled either.
@@ -7053,7 +7048,7 @@ Measured on Oracle 19c (b200): `select * from (select id, rownum rn from t order
 
 ## [oracle-stored-function-error-in-sql] Two leftovers next to the stored-code error frames
 
-The ORA-06512 frames of stored procedures and functions, in a block and in a SQL statement, are closed. Still open: `create or replace package body` with an undefined identifier prints no `Errors for PACKAGE BODY` on `show errors` (see `[oracle-plsql-compile-checks]`), and two parsers read the trigger `FOLLOWS` clause (`OracleParser` and the regex in `OracleDatabase.createTrigger`); the second should be closed into the first.
+The ORA-06512 frames of stored procedures and functions, in a block and in a SQL statement, are closed. Still open: `create or replace package body` with an undefined identifier prints no `Errors for PACKAGE BODY` on `show errors`, and two parsers read the trigger `FOLLOWS` clause (`OracleParser` and the regex in `OracleDatabase.createTrigger`); the second should be closed into the first.
 
 ## [oracle-hierarchical-quirks] Three hierarchical-query answers of 19c not reproduced
 

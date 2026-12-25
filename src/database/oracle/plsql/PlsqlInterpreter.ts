@@ -7,6 +7,7 @@ import { callDbmsJob } from '../packages/DbmsJobPackage';
 import { callSchedulerCalendar } from '../packages/SchedulerCalendarPackage';
 import type {
   Block, Stmt, Expr, Declaration, TypeRef, CallArg, AssignTarget, SubprogramDecl,
+  CursorDecl,
 } from './PlsqlAst';
 import { terminatorRefusal } from './dynamicTerminator';
 import {
@@ -78,6 +79,24 @@ const UNHANDLED_USER_EXCEPTION = 'ORA-06510: PL/SQL: unhandled user-defined exce
 const USER_DEFINED_SQLCODE = 1;
 const OPERAND_EXPECTED = /(?:[=<>+\-*/(,|]|\b(?:select|where|and|or|not|between|like|values|when|then|else|in|on|having|by))\s*$/i;
 const USER_DEFINED_SQLERRM = 'User-Defined Exception';
+
+const WORDS_BEFORE_A_VALUE: ReadonlySet<string> = new Set([
+  'ALL', 'ANY', 'BY', 'CASE', 'DATE', 'DISTINCT', 'ESCAPE', 'FIRST', 'INTERVAL', 'LIKEC', 'LIKE2', 'LIKE4', 'LIMIT', 'NEXT', 'OF', 'OFFSET', 'PRIOR', 'SCN', 'SOME',
+  'TIMESTAMP', 'UNIQUE', 'WAIT', 'WITH',
+]);
+const STORED_SCN_FUNCTIONS: ReadonlySet<string> = new Set(['SCN_TO_TIMESTAMP', 'TIMESTAMP_TO_SCN']);
+const CURSOR_ATTRIBUTES: ReadonlySet<string> = new Set(['ISOPEN', 'FOUND', 'NOTFOUND', 'ROWCOUNT']);
+const FETCH_TIME_ERRORS: ReadonlySet<number> = new Set([1476, 1722]);
+
+function invalidCursor(): PlsqlException {
+  return new PlsqlException('INVALID_CURSOR', 1001, ORACLE_ERRORS.ORA_01001);
+}
+
+function closeCursor(cursor: CursorRuntime): void {
+  cursor.isOpen = false;
+  cursor.rows = null;
+  cursor.position = -1;
+}
 
 function splitTopLevel(text: string): string[] {
   const parts: string[] = [];
@@ -424,9 +443,6 @@ export class PlsqlInterpreter {
       case 'null': case 'labelMark': return;
       case 'block': yield* this.execBlockSteps(s, scope); return;
       case 'assign':
-        if (s.value.kind === 'null' && s.target.kind === 'ident' && scope.findSlot(s.target.name)?.type.notNull === true) {
-          throw new PlsqlException('USER_DEFINED', 6550, 'PLS-00382: expression is of wrong type');
-        }
         this.execAssign(s.target, this.evalExpr(s.value, scope), scope);
         return;
       case 'if': {
@@ -547,18 +563,51 @@ export class PlsqlInterpreter {
 
   private *runForCursorSteps(s: Extract<Stmt, { kind: 'forCursor' }>, scope: Scope): Generator<void, void, void> {
     let bound: BoundStaticSql;
+    let decl: CursorDecl | null = null;
     if (s.query) {
       bound = this.bindStaticSql(s.query, scope);
     } else {
-      const decl = scope.findCursorDecl(s.cursorName!);
+      decl = scope.findCursorDecl(s.cursorName!) ?? null;
       if (!decl) throw new PlsqlException('USER_DEFINED', 6550, `ORA-06550: cursor ${s.cursorName} not declared`);
+      this.refuseOpenCursor(s.cursorName!, decl, scope);
       const childScope = scope.child();
       this.bindCursorParams(decl, s.args, childScope, scope, 'for');
       bound = this.bindStaticSql(decl.query, childScope);
     }
+    const cursor: CursorRuntime = { decl, query: bound.sql, rows: null, columns: [], position: -1, isOpen: true, rowCount: 0, drivesLoop: true };
+    if (decl !== null) this.setCursor(s.cursorName!, scope, cursor);
+    let failedAtEnd: PlsqlException | null = null;
+    try {
+      yield* this.runCursorRowsSteps(s, scope, bound, cursor);
+      if (!cursor.isOpen) failedAtEnd = invalidCursor();
+    } catch (caught) {
+      if (caught instanceof ExitSignal || caught instanceof ContinueSignal || caught instanceof ReturnSignal || caught instanceof GotoSignal) throw caught;
+      const failure = this.toPlsqlException(caught);
+      failure.line ??= (s as { line?: number }).line;
+      failure.leaveCursorLoop(line => this.backtraceAt(line));
+      if (cursor.isOpen) throw failure;
+      const closing = invalidCursor();
+      closing.cause.push(failure.message, ...failure.unwound(line => this.backtraceAt(line)));
+      throw closing;
+    } finally {
+      closeCursor(cursor);
+    }
+    if (failedAtEnd === null) return;
+    failedAtEnd.line = s.endLine;
+    throw failedAtEnd;
+  }
+
+  private *runCursorRowsSteps(s: Extract<Stmt, { kind: 'forCursor' }>, scope: Scope, bound: BoundStaticSql, cursor: CursorRuntime): Generator<void, void, void> {
     const rs = this.runQuery(bound.sql, bound.cursor);
+    cursor.rows = rs.rows;
     let idx = 0;
-    yield* this.runLoopIndexedSteps(s.label, () => idx < rs.rows.length, s.body, scope, () => {
+    const anotherRow = (): boolean => {
+      if (!cursor.isOpen) throw invalidCursor();
+      return idx < rs.rows.length;
+    };
+    yield* this.runLoopIndexedSteps(s.label, anotherRow, s.body, scope, () => {
+      cursor.position = idx;
+      cursor.rowCount = idx + 1;
       const sc = scope.child();
       const rec = new PlsqlRecord(s.varName);
       rs.columns.forEach((c, ci) => {
@@ -570,7 +619,7 @@ export class PlsqlInterpreter {
     });
   }
 
-  private bindCursorParams(decl: import('./PlsqlAst').CursorDecl, args: CallArg[], target: Scope, evalScope: Scope, site: 'open' | 'for'): void {
+  private bindCursorParams(decl: CursorDecl, args: CallArg[], target: Scope, evalScope: Scope, site: 'open' | 'for'): void {
     decl.params.forEach((p, i) => {
       const arg = args.find(a => a.name === p.name) ?? (args[i] && !args[i].name ? args[i] : undefined);
       if (arg === undefined && p.init === null) {
@@ -580,7 +629,8 @@ export class PlsqlInterpreter {
         throw wrongArguments;
       }
       const v = arg ? this.evalExpr(arg.value, evalScope) : this.evalExpr(p.init!, target);
-      target.declareVar(p.name, { type: p.type, value: v, constant: false });
+      const type = this.formalType(p.type, target);
+      target.declareVar(p.name, { type, value: this.coerceToType(v, type, target), constant: false });
     });
   }
 
@@ -696,16 +746,27 @@ export class PlsqlInterpreter {
     return null;
   }
 
+  private refuseOpenCursor(name: string, decl: CursorDecl, scope: Scope): void {
+    if (scope.findCursor(name)?.isOpen !== true) return;
+    const failure = new PlsqlException('CURSOR_ALREADY_OPEN', 6511, ORACLE_ERRORS.ORA_06511);
+    if (decl.queryLine !== undefined) failure.origin.push(this.backtraceAt(decl.queryLine));
+    throw failure;
+  }
+
   private execOpen(name: string, args: CallArg[], scope: Scope): void {
     const decl = scope.findCursorDecl(name);
-    if (!decl) throw new PlsqlException('INVALID_CURSOR', 1001, 'ORA-01001: invalid cursor');
-    const existing = scope.findCursor(name);
-    if (existing && existing.isOpen) throw new PlsqlException('CURSOR_ALREADY_OPEN', 6511, 'ORA-06511: PL/SQL: cursor already open');
+    if (!decl) throw invalidCursor();
+    this.refuseOpenCursor(name, decl, scope);
     const childScope = scope.child();
     this.bindCursorParams(decl, args, childScope, scope, 'open');
     const bound = this.bindStaticSql(decl.query, childScope);
-    const rs = this.runQuery(bound.sql, bound.cursor);
-    this.setCursor(name, scope, { decl, query: bound.sql, rows: rs.rows, columns: rs.columns, position: -1, isOpen: true, rowCount: 0 });
+    try {
+      const rs = this.runQuery(bound.sql, bound.cursor);
+      this.setCursor(name, scope, { decl, query: bound.sql, rows: rs.rows, columns: rs.columns, position: -1, isOpen: true, rowCount: 0 });
+    } catch (failure) {
+      if (!FETCH_TIME_ERRORS.has(this.toPlsqlException(failure).errorCode)) throw failure;
+      this.setCursor(name, scope, { decl, query: bound.sql, rows: null, columns: [], position: -1, isOpen: true, rowCount: 0, failure });
+    }
   }
 
   private execOpenFor(varName: string, query: string, scope: Scope, dynamic?: Expr, using: Expr[] = []): void {
@@ -753,7 +814,7 @@ export class PlsqlInterpreter {
       }
     }
     const cur = scope.findCursor(s.cursorName);
-    if (!cur || !cur.isOpen) throw new PlsqlException('INVALID_CURSOR', 1001, 'ORA-01001: invalid cursor');
+    if (!cur || !cur.isOpen || cur.drivesLoop) throw invalidCursor();
     if (cur.failure !== undefined) throw cur.failure;
     const rows = cur.rows ?? [];
     if (s.bulk) {
@@ -796,10 +857,8 @@ export class PlsqlInterpreter {
 
   private execClose(name: string, scope: Scope): void {
     const cur = scope.findCursor(name);
-    if (!cur || !cur.isOpen) throw new PlsqlException('INVALID_CURSOR', 1001, 'ORA-01001: invalid cursor');
-    cur.isOpen = false;
-    cur.rows = null;
-    cur.position = -1;
+    if (!cur || !cur.isOpen) throw invalidCursor();
+    closeCursor(cur);
   }
 
   private execSelectInto(s: Extract<Stmt, { kind: 'selectInto' }>, scope: Scope): void {
@@ -1199,7 +1258,8 @@ export class PlsqlInterpreter {
         throw new PlsqlException('USER_DEFINED', 6550, `PLS-00363: expression '${arg.value.value}' cannot be used as an assignment target`);
       }
       let v: PlsqlValue;
-      if (arg) v = this.evalExpr(arg.value, callerScope);
+      if (p.mode === 'OUT') v = this.defaultForType(p.type, callScope);
+      else if (arg) v = this.evalExpr(arg.value, callerScope);
       else if (p.init) v = this.evalExpr(p.init, callScope);
       else v = null;
       const formal = this.formalType(p.type, callScope);
@@ -1456,13 +1516,16 @@ export class PlsqlInterpreter {
     }
     const cur = scope.findCursor(up);
     if (cur) {
-      if (!cur.isOpen && attr !== 'ISOPEN') throw new PlsqlException('INVALID_CURSOR', 1001, 'ORA-01001: invalid cursor');
+      if (!cur.isOpen && attr !== 'ISOPEN') throw invalidCursor();
       switch (attr) {
         case 'ISOPEN': return cur.isOpen;
         case 'FOUND': return cur.position < 0 ? null : (cur.rows ? cur.position < cur.rows.length : false);
         case 'NOTFOUND': return cur.position < 0 ? null : (cur.rows ? cur.position >= cur.rows.length : true);
         case 'ROWCOUNT': return cur.rowCount;
       }
+    } else if (CURSOR_ATTRIBUTES.has(attr) && scope.findCursorDecl(up)) {
+      if (attr === 'ISOPEN') return false;
+      throw invalidCursor();
     }
     const slot = scope.findSlot(up);
     if (slot && slot.value instanceof PlsqlCollection) {
@@ -1521,6 +1584,18 @@ export class PlsqlInterpreter {
   }
 
   private evalCall(name: string, args: CallArg[], scope: Scope): PlsqlValue {
+    const up = name.toUpperCase();
+    if (!STORED_SCN_FUNCTIONS.has(up) || scope.findSubprogram(up) !== undefined) return this.valueOfCall(name, args, scope);
+    try {
+      return this.valueOfCall(name, args, scope);
+    } catch (caught) {
+      const failure = this.toPlsqlException(caught);
+      if (!isBacktraceLine(failure.message.split('\n').pop()!)) failure.origin.push(backtraceLine(`SYS.${up}`, 1));
+      throw failure;
+    }
+  }
+
+  private valueOfCall(name: string, args: CallArg[], scope: Scope): PlsqlValue {
     const up = name.toUpperCase();
 
     const directSlot = scope.findSlot(up);
@@ -2044,6 +2119,14 @@ export class PlsqlInterpreter {
     return `'${String(v).replace(/'/g, "''")}'`;
   }
 
+  private namesAnAlias(sql: string, at: number): boolean {
+    const before = sql.slice(0, at).trimEnd();
+    if (/[)'"]$/.test(before)) return true;
+    const word = /[\w$#]+$/.exec(before)?.[0].toUpperCase();
+    if (word === undefined) return false;
+    return /^\d/.test(word) || word === 'AS' || word === 'END' || !(this.isSqlKeyword(word) || WORDS_BEFORE_A_VALUE.has(word));
+  }
+
   private bindStaticSql(sql: string, scope: Scope): BoundStaticSql {
     const columns = this.host.statementColumns?.(sql);
     let listed = this.columnListOffsets.get(sql);
@@ -2125,7 +2208,7 @@ export class PlsqlInterpreter {
         const isCall = sql[k] === '(';
         const isArgumentName = sql.startsWith('=>', k);
         const slot = scope.findSlot(name);
-        if (slot && !isQualifier && !isCall && !isArgumentName && !listed.has(i) && !this.isSqlKeyword(name) && columns?.has(name.toUpperCase()) !== true) {
+        if (slot && !isQualifier && !isCall && !isArgumentName && !listed.has(i) && !this.isSqlKeyword(name) && columns?.has(name.toUpperCase()) !== true && !this.namesAnAlias(sql, i)) {
           emitValue(slot.value, { kind: this.hostBindSlots.has(slot) ? 'hostBind' : 'variable', key: name.toUpperCase() });
           i = j;
           continue;

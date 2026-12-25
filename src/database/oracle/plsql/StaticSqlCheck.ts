@@ -7,10 +7,12 @@ import type {
   FunctionCallExpr, IdentifierExpr, InsertStatement, SelectStatement, SequenceExpr, Statement, TableRef, TableReference,
 } from '../../engine/parser/ASTNode';
 import { PSEUDO_COLUMNS } from './SqlRelationReferences';
+import type { TypeRef } from './PlsqlAst';
 
 export interface FormalArgument {
   readonly name: string;
   readonly mode: 'IN' | 'OUT' | 'IN OUT';
+  readonly type?: TypeRef;
 }
 
 export interface StaticSqlDictionary {

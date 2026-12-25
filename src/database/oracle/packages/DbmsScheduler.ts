@@ -152,7 +152,7 @@ class RunJob implements IPackageRoutine {
     const inCurrentSession = args[1] === undefined || /^true$/i.test(args[1]);
     if (run && run.status === 'FAILED' && inCurrentSession) {
       const text = (run.errorMessage ?? '').replace(/^ORA-\d+:\s*/, '');
-      throw new OracleError(run.errorCode || 6550, text);
+      withSchedulerStack([242, 566], () => { throw new OracleError(run.errorCode || 6550, text); });
     }
     return null;
   }
