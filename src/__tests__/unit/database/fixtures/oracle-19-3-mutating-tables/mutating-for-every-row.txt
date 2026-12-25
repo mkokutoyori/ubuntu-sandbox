@@ -1,0 +1,54 @@
+
+User created.
+
+
+Table created.
+
+
+Trigger created.
+
+insert all into zerr.zt values (6, 30) into zerr.zt values (7, 30) select 1 from dual
+                     *
+ERROR at line 1:
+ORA-04091: table ZERR.ZT is mutating, trigger/function may not see it
+ORA-06512: at "ZERR.TR", line 1
+ORA-04088: error during execution of trigger 'ZERR.TR'
+
+
+count 0
+count 1
+
+PL/SQL procedure successfully completed.
+
+count 2
+declare type t is table of number; a t := t(11, 12); begin forall i in 1..2 insert into zerr.zt values (a(i), 1); end;
+*
+ERROR at line 1:
+ORA-04091: table ZERR.ZT is mutating, trigger/function may not see it
+ORA-06512: at "ZERR.TR", line 1
+ORA-04088: error during execution of trigger 'ZERR.TR'
+ORA-06512: at line 1
+
+
+
+Commit complete.
+
+
+Trigger created.
+
+update zerr.zt set n = n * 2
+            *
+ERROR at line 1:
+ORA-00060: deadlock detected while waiting for resource
+ORA-06512: at "ZERR.TR", line 1
+ORA-04088: error during execution of trigger 'ZERR.TR'
+
+
+
+User dropped.
+
+ORA-04091: table . is mutating, trigger/function may not see it
+ORA-00060: deadlock detected while waiting for resource
+
+PL/SQL procedure successfully completed.
+

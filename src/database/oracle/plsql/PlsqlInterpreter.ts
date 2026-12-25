@@ -78,6 +78,7 @@ const PLS_INTEGER_SUBTYPE_FLOOR: Readonly<Record<string, number>> = { POSITIVE: 
 const UNHANDLED_USER_EXCEPTION = 'ORA-06510: PL/SQL: unhandled user-defined exception';
 const USER_DEFINED_SQLCODE = 1;
 const OPERAND_EXPECTED = /(?:[=<>+\-*/(,|]|\b(?:select|where|and|or|not|between|like|values|when|then|else|in|on|having|by))\s*$/i;
+const NESTED_UNIT_FRAME = /^ORA-06512: at "/m;
 const USER_DEFINED_SQLERRM = 'User-Defined Exception';
 
 const WORDS_BEFORE_A_VALUE: ReadonlySet<string> = new Set([
@@ -208,8 +209,9 @@ export class PlsqlInterpreter {
       const prevErr = this.sqlerrm;
       const unboundUser = ex.errorCode === 6510 || (ex.message === UNHANDLED_USER_EXCEPTION && ex.exceptionName !== 'USER_DEFINED');
       this.sqlcode = unboundUser ? USER_DEFINED_SQLCODE : this.computeSqlcode(ex);
-      const trace = ex.unwound(line => this.backtraceAt(line));
-      this.sqlerrm = unboundUser ? USER_DEFINED_SQLERRM : [...firstCompilationError(ex.message).split('\n'), ...(ex.fromSql ? ex.cause : [])].filter(entry => !isBacktraceLine(entry)).join('\n');
+      const keepsFrames = ex.fromSql && NESTED_UNIT_FRAME.test(ex.message);
+      const trace = [...(keepsFrames ? ex.message.split('\n').filter(isBacktraceLine) : []), ...ex.unwound(line => this.backtraceAt(line))];
+      this.sqlerrm = unboundUser ? USER_DEFINED_SQLERRM : [...firstCompilationError(ex.message).split('\n'), ...(ex.fromSql ? ex.cause : [])].filter(entry => keepsFrames || !isBacktraceLine(entry)).concat(ex.sqlFrames).join('\n');
       const prevHandled = this.handled;
       this.handled = { failure: ex, trace };
       try {
@@ -1007,7 +1009,8 @@ export class PlsqlInterpreter {
   }
 
   private execSql(sql: string, cursor?: StaticCursor): void {
-    const r = this.host.runSql(sql, cursor);
+    const run = (): ReturnType<typeof this.host.runSql> => this.runOnServer(sql, cursor);
+    const r = this.bulkRowTotal === null || this.host.runBulkRow === undefined ? run() : this.host.runBulkRow(this.bulkRowCounts.length > 0, run);
     this.sqlStatementExecuted = true;
     this.sqlRowCount = r.affectedRows ?? (r.isQuery ? r.rows.length : 0);
     if (this.bulkRowTotal !== null) {
@@ -1018,8 +1021,17 @@ export class PlsqlInterpreter {
     this.sqlFound = this.sqlRowCount > 0;
   }
 
+  private runOnServer(sql: string, cursor?: StaticCursor): ReturnType<PlsqlHost['runSql']> {
+    try {
+      return this.host.runSql(sql, cursor);
+    } catch (failure) {
+      if (failure instanceof PlsqlException) failure.sqlFrames = [...failure.origin];
+      throw failure;
+    }
+  }
+
   private runQuery(sql: string, cursor?: StaticCursor) {
-    const r = this.host.runSql(sql, cursor);
+    const r = this.runOnServer(sql, cursor);
     this.sqlStatementExecuted = true;
     this.sqlRowCount = r.isQuery ? r.rows.length : (r.affectedRows ?? 0);
     this.sqlFound = this.sqlRowCount > 0;

@@ -289,6 +289,7 @@ export interface PlsqlHost {
   dynamicSql?: DynamicSqlCursors;
   returnResult?(cursor: CursorRuntime): void;
   columnType?(dottedName: string): TypeRef | null;
+  runBulkRow?<T>(repeats: boolean, run: () => T): T;
   beginAutonomousScope?(): void;
   endAutonomousScope?(): void;
 }

@@ -39,6 +39,7 @@ export class PlsqlException extends Error {
   rethrows?: PlsqlException;
   replacesStack = false;
   fromSql = false;
+  sqlFrames: readonly string[] = [];
   private leftCursorLoop = false;
 
   unwound(at: (line: number) => string): string[] {

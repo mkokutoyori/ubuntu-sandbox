@@ -1,0 +1,231 @@
+
+User created.
+
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+Trigger created.
+
+count 2
+
+1 row created.
+
+insert into zerr.zt select 4, 'd', 40 from dual
+                 *
+ERROR at line 1:
+ORA-04091: table ZERR.ZT is mutating, trigger/function may not see it
+ORA-06512: at "ZERR.TR", line 1
+ORA-04088: error during execution of trigger 'ZERR.TR'
+
+
+update zerr.zt set n = n + 1
+            *
+ERROR at line 1:
+ORA-04091: table ZERR.ZT is mutating, trigger/function may not see it
+ORA-06512: at "ZERR.TR", line 1
+ORA-04088: error during execution of trigger 'ZERR.TR'
+
+
+
+0 rows updated.
+
+delete from zerr.zt where id = 3
+                 *
+ERROR at line 1:
+ORA-04091: table ZERR.ZT is mutating, trigger/function may not see it
+ORA-06512: at "ZERR.TR", line 1
+ORA-04088: error during execution of trigger 'ZERR.TR'
+
+
+merge into zerr.zt using (select 5 id from dual) s on (zt.id = s.id) when not matched then insert values (5, 'e', 50)
+                *
+ERROR at line 1:
+ORA-04091: table ZERR.ZT is mutating, trigger/function may not see it
+ORA-06512: at "ZERR.TR", line 1
+ORA-04088: error during execution of trigger 'ZERR.TR'
+
+
+-4091 ORA-04091: table ZERR.ZT is mutating, trigger/function may not see it
+ORA-06512: at "ZERR.TR", line 1
+ORA-04088: error
+during execution of trigger 'ZERR.TR'
+
+PL/SQL procedure successfully completed.
+
+
+Rollback complete.
+
+
+Trigger created.
+
+insert into zerr.zt values (3, 'c', 30)
+                 *
+ERROR at line 1:
+ORA-04091: table ZERR.ZT is mutating, trigger/function may not see it
+ORA-06512: at "ZERR.TR", line 1
+ORA-04088: error during execution of trigger 'ZERR.TR'
+
+
+insert into zerr.zt select 4, 'd', 40 from dual
+                 *
+ERROR at line 1:
+ORA-04091: table ZERR.ZT is mutating, trigger/function may not see it
+ORA-06512: at "ZERR.TR", line 1
+ORA-04088: error during execution of trigger 'ZERR.TR'
+
+
+insert all into zerr.zt values (6, 'c', 30) into zerr.zt values (7, 'c', 30) select 1 from dual
+                     *
+ERROR at line 1:
+ORA-04091: table ZERR.ZT is mutating, trigger/function may not see it
+ORA-06512: at "ZERR.TR", line 1
+ORA-04088: error during execution of trigger 'ZERR.TR'
+
+
+
+Rollback complete.
+
+
+Trigger created.
+
+update zerr.zt set n = 1 where id = 1
+            *
+ERROR at line 1:
+ORA-04091: table ZERR.ZT is mutating, trigger/function may not see it
+ORA-06512: at "ZERR.TR", line 1
+ORA-04088: error during execution of trigger 'ZERR.TR'
+
+
+
+Trigger created.
+
+update zerr.zt set n = 1 where id = 1
+            *
+ERROR at line 1:
+ORA-04091: table ZERR.ZT is mutating, trigger/function may not see it
+ORA-06512: at "ZERR.TR", line 1
+ORA-04088: error during execution of trigger 'ZERR.TR'
+
+
+
+Trigger created.
+
+sum 30
+sum 30
+
+2 rows updated.
+
+
+Rollback complete.
+
+
+Trigger created.
+
+sum 60
+
+2 rows updated.
+
+
+Rollback complete.
+
+
+Function created.
+
+
+Trigger dropped.
+
+update zerr.zt set n = zerr.zf
+                       *
+ERROR at line 1:
+ORA-04091: table ZERR.ZT is mutating, trigger/function may not see it
+ORA-06512: at "ZERR.ZF", line 1
+
+
+
+1 row created.
+
+insert into zerr.zt select 9, 'x', zerr.zf from dual
+                                   *
+ERROR at line 1:
+ORA-04091: table ZERR.ZT is mutating, trigger/function may not see it
+ORA-06512: at "ZERR.ZF", line 1
+
+
+delete from zerr.zt where n = zerr.zf
+                              *
+ERROR at line 1:
+ORA-04091: table ZERR.ZT is mutating, trigger/function may not see it
+ORA-06512: at "ZERR.ZF", line 1
+
+
+
+Rollback complete.
+
+
+Trigger created.
+
+update zerr.zt set v = 'q'
+            *
+ERROR at line 1:
+ORA-04091: table ZERR.ZT is mutating, trigger/function may not see it
+ORA-06512: at "ZERR.ZF", line 1
+ORA-06512: at "ZERR.TR", line 1
+ORA-04088: error during execution of trigger 'ZERR.TR'
+
+
+
+Trigger created.
+
+
+Trigger dropped.
+
+delete from zerr.zt where id = 1
+                 *
+ERROR at line 1:
+ORA-04091: table ZERR.ZT is mutating, trigger/function may not see it
+ORA-06512: at "ZERR.TC", line 1
+ORA-04088: error during execution of trigger 'ZERR.TC'
+
+
+
+1 row deleted.
+
+
+Rollback complete.
+
+
+Trigger created.
+
+parents 2
+
+1 row created.
+
+parents 2
+insert into zerr.zc values (3, 77)
+*
+ERROR at line 1:
+ORA-02291: integrity constraint (ZERR.ZCFK) violated - parent key not found
+
+
+
+Rollback complete.
+
+
+User dropped.
+

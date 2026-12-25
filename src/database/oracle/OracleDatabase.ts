@@ -2453,6 +2453,7 @@ export class OracleDatabase implements SqlCommandHost {
       jobQueue: this.jobQueueOf(executor),
       returnResult: cursor => executor.noteImplicitResult({ isQuery: true, columns: (cursor.columnMeta ?? []) as ColumnMeta[], rows: (cursor.rows ?? []).slice(cursor.position + 1).map(row => row.map(cell => this.scalarToCell(cell))) as Row[] }),
       columnType: dottedName => this.anchoredColumnType((ctx.currentSchema ?? 'SYS').toUpperCase(), dottedName),
+      runBulkRow: (repeats, run) => executor.runBulkRow(repeats, run),
       beginAutonomousScope: () => executor.beginAutonomousScope(),
       endAutonomousScope: () => executor.endAutonomousScope(),
     };
@@ -3955,7 +3956,7 @@ export class OracleDatabase implements SqlCommandHost {
     const when = /^WHEN\s*\(([\s\S]*?)\)\s*(?=BEGIN\b|DECLARE\b|CALL\b)/i.exec(body);
     if (when) whenCondition = when[1].trim();
 
-    executor.replaceOrRefuseTrigger(schema, name, orReplace, sourceText);
+    executor.replaceOrRefuseTrigger(schema, name, orReplace, sourceText, { schema: tableSchema, name: tableName });
 
     return executor.defineTrigger({
       schema, name, timing, events,
