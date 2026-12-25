@@ -3,7 +3,7 @@ import { fortios, ios, linux, powershell, vrp } from '@/labs/tutorial/deviceStep
 import { PRE_SHARED_KEYS } from '../keys';
 import { MILLS } from '../plan';
 import { LINUX_GATEWAY } from './brezac';
-import { IOS_CONFIGURED, VRP_CONFIGURED, listen, stopAndRead } from './listening';
+import { FORTIOS_REFUSED, IOS_CONFIGURED, REFUSED, SILENT, VRP_CONFIGURED, VRP_REFUSED, listen, stopAndRead } from './listening';
 
 const { treval, kermaric, ancelin, brezac, extranet } = MILLS;
 const SILO = '10.21.0.1';
@@ -13,10 +13,6 @@ const ALL_LOST = /, 100% packet loss/;
 const LINK_LAN = '0.0.0.255';
 const REPLIES = (count: number): RegExp => new RegExp(`Received = ${count}, Lost = 0`);
 const NO_REPLY = (count: number): RegExp => new RegExp(`Received = 0, Lost = ${count}`);
-const SILENT = [/^\s*$/];
-const REFUSED = { forbids: [/^%/m] };
-const VRP_REFUSED = { forbids: [/^Error/m] };
-const FORTIOS_REFUSED = { forbids: [/Command fail|command parse error|Unknown action/i] };
 
 const TWO_SIZES = `for s in 56 1372; do ping -c 1 -q -s $s ${kermaric.desk} | grep packets; done`;
 const TWICE_NO_LOSS = /(?:^.*, 0% packet loss.*\n?){2}/m;
@@ -57,6 +53,10 @@ const READING_IKEV1: readonly TutorialStep[] = [
   listen('ch07-agressif-ecoute', 'agressif.pcap', 'udp port 500'),
   linux('ch07-agressif-ping', 'PC-ANCELIN', `ping -c 1 ${kermaric.desk}`, [NO_LOSS]),
   stopAndRead('ch07-agressif-lecture', "tcpdump -n -v -r agressif.pcap | grep -E 'phase|hash: len|nonce|ke: key'", [/phase 1 I agg:/, /phase 1 R agg:/, /\(hash: len=32\)/]),
+  ios('ch07-agressif-interdit', 'R-KERMARIC', 'configure terminal\ncrypto isakmp aggressive-mode disable\nend\nwrite memory\nclear crypto session', [/^\[OK\]$/m], REFUSED),
+  listen('ch07-agressif-refus-ecoute', 'refus-agressif.pcap', 'udp port 500'),
+  linux('ch07-agressif-refuse', 'PC-ANCELIN', `ping -c 2 ${kermaric.desk}`, [ALL_LOST]),
+  stopAndRead('ch07-agressif-refus-lecture', 'tcpdump -n -r refus-agressif.pcap', [/phase 1 I agg/], [/phase 1 R agg/, /oakley-quick/]),
   vrp('ch07-principal', 'R-ANCELIN', 'system-view\nike peer KERMARIC\nexchange-mode main\nquit\nquit\nreset ike sa\nsave', [/Save the configuration successfully\./], VRP_REFUSED),
   linux('ch07-principal-ping', 'PC-ANCELIN', `ping -c 2 ${kermaric.desk}`, [NO_LOSS]),
 

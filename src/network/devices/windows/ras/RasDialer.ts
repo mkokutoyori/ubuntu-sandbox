@@ -11,6 +11,8 @@ import {
   ERROR_AUTHENTICATION_FAILURE, ERROR_IPSEC_IKE_AUTH_FAIL, ERROR_IPSEC_IKE_POLICY_MATCH, ERROR_VPN_TIMEOUT,
 } from '../RasMessages';
 
+const NAT_KEEPALIVE_SECONDS = 20;
+
 export interface RasEgress {
   readonly sourceIp: IPAddress;
   readonly interfaceName: string;
@@ -205,6 +207,7 @@ export class RasDialer {
       egressInterfaceFor: (destination) => host.egressFor(destination)?.interfaceName,
       sendUdp: (destination, port, payload, destinationPort) => host.sendUdp(destination, port, payload, destinationPort),
     }));
+    engine.setIdleNatKeepalive(NAT_KEEPALIVE_SECONDS);
     engine.setEventBus(host.bus());
     engine.start();
     host.bindUdp(UDP_PORT_IKE, (delivery) => this.receive(engine, delivery));

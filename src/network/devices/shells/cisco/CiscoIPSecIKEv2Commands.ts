@@ -337,6 +337,45 @@ export function buildIKEv2ProfileCommands(trie: CommandTrie, ctx: CiscoShellCont
     return '';
   });
 
+  const selectedProfile = () => {
+    const name = ctx.getSelectedIKEv2Profile();
+    return name ? eng(ctx).getOrCreateIKEv2Profile(name) : null;
+  };
+  trie.registerGreedy('no keyring', 'Remove the keyring from the profile', () => {
+    const profile = selectedProfile();
+    if (profile) { profile.keyringName = undefined; profile.keyringLocalName = undefined; }
+    return '';
+  });
+  trie.registerGreedy('no keyring local', 'Remove the local keyring from the profile', () => {
+    const profile = selectedProfile();
+    if (profile) profile.keyringLocalName = undefined;
+    return '';
+  });
+  trie.registerGreedy('no authentication local', 'Remove the local authentication method', () => {
+    const profile = selectedProfile();
+    if (profile) profile.authLocal = '';
+    return '';
+  });
+  trie.registerGreedy('no authentication remote', 'Remove the remote authentication method', () => {
+    const profile = selectedProfile();
+    if (profile) profile.authRemote = '';
+    return '';
+  });
+  trie.registerGreedy('pki trustpoint', 'Trustpoint used by the RSA signature authentication method', ([trustpoint, use]) => {
+    const profile = selectedProfile();
+    if (!profile) return '';
+    if (use !== 'verify') profile.signTrustpoint = trustpoint;
+    if (use !== 'sign') profile.verifyTrustpoint = trustpoint;
+    return '';
+  });
+  trie.registerGreedy('no pki trustpoint', 'Remove a trustpoint from the profile', ([trustpoint, use]) => {
+    const profile = selectedProfile();
+    if (!profile) return '';
+    if (use !== 'verify' && profile.signTrustpoint === trustpoint) profile.signTrustpoint = undefined;
+    if (use !== 'sign' && profile.verifyTrustpoint === trustpoint) profile.verifyTrustpoint = undefined;
+    return '';
+  });
+
   trie.registerGreedy('identity local', 'Set local identity', (args) => {
     const name = ctx.getSelectedIKEv2Profile();
     if (!name) return '';
@@ -475,6 +514,13 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
   'authentication remote': METHODE_AUTH,
   keyring: { name: 'nom', type: 'WORD', description: 'Name of the IKEv2 keyring' },
   'keyring local': { name: 'nom', type: 'WORD', description: 'Name of the local IKEv2 keyring' },
+  'pki trustpoint': [
+    { name: 'trustpoint', type: 'WORD', description: 'The trustpoint name as defined in the global configuration' },
+    { ...IKEV2_ENUM('use', 'What the trustpoint is used for', [
+      ['sign', 'Use its certificate to create the digital signature sent to the peer'],
+      ['verify', 'Use its certificates to validate digital signatures received from the peer'],
+    ]), optional: true },
+  ],
   'identity local': [IKEV2_ENUM('genre', 'Local identity', [
     ['address', 'Use the interface address as the identity'],
     ['dn', 'Use the certificate distinguished name'],
@@ -550,6 +596,7 @@ export function ikev2ProfileSpecs(ctx: CiscoShellContext): CommandSpec[] {
       buildIKEv2ProfileCommands(collector as unknown as CommandTrie, ctx),
     {
       modes: ['config-ikev2-profile'], minPrivilege: 15,
+      undoFromNegatedPaths: true,
       argumentFor: (path) => IKEV2_PROFILE_ARGUMENTS[path],
     },
   );

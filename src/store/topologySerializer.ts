@@ -86,6 +86,7 @@ import { downloadBlob } from '@/lib/download';
 import { diffDirectory, promotionKind, type DirectoryPromotion } from '@/network/devices/windows/server/ad/DirectoryDelta';
 import type { DirectoryDelta, DirectorySnapshot } from '@/network/devices/windows/server/ad/DirectoryStore';
 import { resetForestRegistry, withIsolatedForestRegistry, type ForestFsmoRoles } from '@/network/devices/windows/server/ad/forest/Forest';
+import { captureCiscoPki, restoreCiscoPki, type CiscoPkiState } from './ciscoPki';
 import { captureWindowsCertificates, restoreWindowsCertificates, type WindowsCertificateState } from './windowsCertificates';
 import { captureWindowsSecurityPolicy, restoreWindowsSecurityPolicy, type WindowsSecurityPolicyState } from './windowsSecurityPolicy';
 import {
@@ -372,6 +373,7 @@ interface TopologyDeviceExport {
   windowsFeatures?: { installed: string[]; removed?: string[] };
   windowsCapabilities?: { added: string[]; removed: string[] };
   windowsCertificates?: WindowsCertificateState;
+  ciscoPki?: CiscoPkiState;
   windowsDomain?: WindowsDomainState;
   windowsDnsServers?: { interface: string; servers: string[] }[];
   dhcpLeases?: TopologyDhcpLeaseExport[];
@@ -1569,6 +1571,8 @@ function captureDevice(
   if ((device instanceof Router && twin instanceof Router) || (device instanceof Switch && twin instanceof Switch)) {
     const running = device.getRunningConfig();
     if (running && !sameText(running, twin.getRunningConfig())) entry.runningConfigText = running;
+    const ciscoPki = captureCiscoPki(device);
+    if (ciscoPki) entry.ciscoPki = ciscoPki;
     const live = device.getCredentialStore();
     const removed = twin.getCredentialStore().list().map((account) => account.name).filter((name) => !live.has(name));
     if (removed.length > 0) entry.removedAccounts = removed;
@@ -2069,6 +2073,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
     }
     if ((device instanceof Router || device instanceof Switch) && devData.runningConfigText) {
       await replayVendorConfig(device, devData.runningConfigText);
+      if (devData.ciscoPki) restoreCiscoPki(device, devData.ciscoPki);
       if (devData.startupConfigText) device._captureStartupConfig(devData.startupConfigText);
     } else if (device instanceof Router || device instanceof Switch) {
       await device.loadStartupConfig();

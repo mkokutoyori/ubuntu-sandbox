@@ -208,7 +208,7 @@ export interface IpNetworkContext {
   rule?: IpRuleContext;
   resolveRouteWithRules(
     dest: IPAddress, from: IPAddress | null,
-  ): { iface: string; nextHopIP: string; table: number } | null;
+  ): { iface: string; nextHopIP: string; table: number; source?: string } | null;
   routeLookupFacts?(dest: IPAddress): { local: boolean; uid: number; exception: RouteException | null };
   flushRouteCache?(): string;
   /** Optional network namespace CRUD for ip netns (list/add/del only — exec is handled upstream) */
@@ -1808,7 +1808,7 @@ function ipRouteGet(ctx: IpNetworkContext, args: string[]): string {
   if (!resolved) return 'RTNETLINK answers: Network is unreachable';
   const via = resolved.nextHopIP === dest ? '' : `via ${resolved.nextHopIP} `;
   const table = resolved.table !== 254 ? `table ${resolved.table} ` : '';
-  const prefSrc = ctx.getInterfaceInfo(resolved.iface)?.ip;
+  const prefSrc = resolved.source ?? ctx.getInterfaceInfo(resolved.iface)?.ip;
   const src = !fromAddr && prefSrc ? `src ${prefSrc} ` : '';
   return `${dest} ${from}${via}dev ${resolved.iface} ${table}${src}uid ${facts.uid} \n    cache ${routeCacheLine(facts.exception)}`;
 }

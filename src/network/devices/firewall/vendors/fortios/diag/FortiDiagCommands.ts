@@ -1224,7 +1224,7 @@ function diagnoseIke(rest: readonly string[], deps: FortiDiagDeps): string {
     if (rest[2] !== 'name' || rest[3] === undefined) {
       return FortiMessages.incomplete('`name <gateway>`');
     }
-    if (!tunnels.getPhase1(rest[3])) return FortiMessages.unknownKey(rest[3]);
+    if (!deps.fw.knowsIpsecGateway(rest[3])) return FortiMessages.unknownKey(rest[3]);
     deps.fw.clearIpsecGateway(rest[3]);
     return '';
   }

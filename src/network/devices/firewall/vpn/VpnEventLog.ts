@@ -64,6 +64,7 @@ function negotiationErrorOf(reason: string): string {
 export class VpnEventLog {
   private readonly facts = new Map<string, PhaseOneFacts>();
   private readonly upSince = new Map<string, number>();
+  private readonly assignments = new Map<string, ModeCfgAssignment>();
 
   constructor(private readonly ports: VpnEventLogPorts) {}
 
@@ -121,6 +122,7 @@ export class VpnEventLog {
     this.write(peer, MESSAGES.connection, {
       ...this.connectionFields(since), sentbyte: bytesSent ?? 0, rcvdbyte: bytesReceived ?? 0, nextstat: 0,
     }, 'tunnel-down');
+    this.assignments.delete(peer);
   }
 
   private connectionFields(since: number): Fields {
@@ -145,7 +147,9 @@ export class VpnEventLog {
   private write(peer: string, message: VpnMessage, fields: Fields = {}, action = message.action): void {
     const owner = this.ports.ownerOf(peer);
     if (owner === undefined) return;
-    const { tunnel, vdom, assignment } = owner;
+    const { tunnel, vdom } = owner;
+    if (owner.assignment !== undefined) this.assignments.set(peer, owner.assignment);
+    const assignment = owner.assignment ?? this.assignments.get(peer);
     const facts = this.facts.get(peer);
     const port = facts?.natTraversal ? 4500 : 500;
     this.ports.append(vdom, {

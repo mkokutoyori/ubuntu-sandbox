@@ -342,6 +342,35 @@ const figures = {
     ],
     arrows: [['c1', 'c2'], ['c2', 'c3'], ['c3', 'c4'], ['c4', 'c5']].map(([from, to]) => ({ from, to })),
   }),
+
+  'nat-t': boxes({
+    width: 640, height: 230,
+    items: [
+      { id: 'yan', x: 5, y: 70, w: 110, h: 60, text: 'NOMADE-LNX\n192.168.1.21', ...PAPER },
+      { id: 'box', x: 245, y: 70, w: 130, h: 60, text: 'BOX-HOTEL\ndevient 203.0.113.6', ...CLEAR },
+      { id: 'fgt', x: 525, y: 70, w: 110, h: 60, text: 'FGT-TREVAL\n203.0.113.2', ...SAFE },
+      { id: 'nue', x: 440, y: 10, w: 195, h: 34, text: 'Réponse ESP nue : pour qui ?', ...SECRET },
+      ...row(170, 40, 75, [
+        ['ip', 90, 'IP\n20', PAPER], ['udp', 110, 'UDP 4500\n8', CLEAR], ['esp', 80, 'ESP\nSPI, n°', MUTED],
+        ['corps', 150, 'Le paquet, chiffré', SEALED], ['icv', 70, 'Sceau', SAFE],
+      ]),
+    ],
+    arrows: [{ from: 'yan', to: 'box' }, { from: 'box', to: 'fgt' }],
+  }),
+
+  certificat: boxes({
+    width: 640, height: 260,
+    items: [
+      { id: 'ac', x: 225, y: 10, w: 190, h: 56, text: 'Moulins Root CA\nsigne avec ca.key', ...SECRET },
+      { id: 'fgt', x: 10, y: 120, w: 180, h: 56, text: 'Certificat n° 1000\n203.0.113.2', ...SEALED },
+      { id: 'ker', x: 230, y: 120, w: 180, h: 56, text: 'Certificat n° 1001\n203.0.113.10', ...SEALED },
+      { id: 'bre', x: 450, y: 120, w: 180, h: 56, text: 'Certificat n° 1002\n203.0.113.18', ...SEALED },
+      { id: 'kf', x: 10, y: 206, w: 180, h: 40, text: 'clé privée : reste au FortiGate', ...MUTED },
+      { id: 'kk', x: 230, y: 206, w: 180, h: 40, text: 'clé privée : reste au routeur', ...MUTED },
+      { id: 'kb', x: 450, y: 206, w: 180, h: 40, text: 'clé privée : reste à Brézac', ...MUTED },
+    ],
+    arrows: [{ from: 'ac', to: 'fgt', vertical: true }, { from: 'ac', to: 'ker', vertical: true }, { from: 'ac', to: 'bre', vertical: true }],
+  }),
 };
 
 for (const [name, svg] of Object.entries(figures)) writeFileSync(join(here, `${name}.svg`), `${svg}\n`);
