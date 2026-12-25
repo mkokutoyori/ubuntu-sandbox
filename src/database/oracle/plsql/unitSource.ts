@@ -2,7 +2,7 @@ import { asBinds, isPlaceholderVariable, placeholderUses } from './placeholders'
 import { numberByLatestLastOccurrence } from './staticSqlText';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import { writtenName } from '../naming/QuotedNames';
-import { storedErrorText } from './ExpectedSymbols';
+import { AFTER_SUBPROGRAM_END, missingTerminator, storedErrorText } from './ExpectedSymbols';
 import { parsePlsql } from './PlsqlParser';
 import { PlsqlLexParseError } from './PlsqlLexer';
 import type { StoredUnitLike } from './PlsqlValue';
@@ -23,6 +23,12 @@ export interface UnitCompilationResult {
   errors: PlsqlCompilationError[];
 }
 
+const TRAILING_COMMENTS = /(?<=(?:;|\bEND)\s*)(?:--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/|\s)+$/i;
+
+function withoutTerminator(body: string): string {
+  return body.replace(TRAILING_COMMENTS, '').trim().replace(/;+\s*$/, '');
+}
+
 export function buildSubprogramSource(unit: StoredUnitLike): string {
   const params = unit.parameters
     .map(p => `${p.name} ${p.mode} ${p.dataType}${p.defaultValue ? ' DEFAULT ' + p.defaultValue : ''}`)
@@ -34,7 +40,7 @@ export function buildSubprogramSource(unit: StoredUnitLike): string {
   const header = unit.type === 'FUNCTION'
     ? `FUNCTION ${unitName}${params ? '(' + params + ')' : ''} RETURN ${unit.returnType} IS `
     : `PROCEDURE ${unitName}${params ? '(' + params + ')' : ''} IS `;
-  const body = unit.body.trim().replace(/;+\s*$/, '');
+  const body = withoutTerminator(unit.body);
   if (/^DECLARE\b/i.test(body)) {
     return header + body.replace(/^DECLARE/i, '') + ';';
   }
@@ -393,6 +399,11 @@ function signatureErrors(unit: StoredUnitLike, sourceLines: readonly string[], s
   return signatureFailures(declaration, settings).flatMap(failure => locatedTexts(failure, offset => positionOf(offset - opening.length, lineStarts)));
 }
 
+export function missingTerminatorErrors(sourceLines: readonly string[], afterEnd?: readonly string[]): PlsqlCompilationError[] {
+  const missing = sourceLines.length === 0 ? null : missingTerminator(flatSource(sourceLines).text, afterEnd);
+  return missing === null ? [] : [{ line: missing.line, position: missing.column, text: storedErrorText(missing.message) }];
+}
+
 export function compileStoredUnit(unit: StoredUnitLike, sourceLines: readonly string[] = [], knownProcedures: ReadonlySet<string> = new Set(), relationExists: RelationCheck = ANY_RELATION, invalidUnits: ReadonlyMap<string, string> = new Map()): UnitCompilationResult {
   if (unit.type !== 'PROCEDURE' && unit.type !== 'FUNCTION') {
     return { ok: true, errors: [] };
@@ -409,7 +420,9 @@ export function compileStoredUnit(unit: StoredUnitLike, sourceLines: readonly st
   const defaulted = defaultedOutputErrors(unit, sourceLines);
   if (defaulted.length > 0) return { ok: false, errors: defaulted };
   try {
-    const program = parsePlsql(`DECLARE ${buildSubprogramSource(unit)} BEGIN NULL; END;`);
+    const program = parsePlsql(`DECLARE ${buildSubprogramSource(unit)}\nBEGIN NULL; END;`);
+    const unterminated = missingTerminatorErrors(sourceLines, AFTER_SUBPROGRAM_END);
+    if (unterminated.length > 0) return { ok: false, errors: unterminated };
     const parameters = new Set([...parameterNames, unit.name.split('.').pop()!.toUpperCase()]);
     const at = (offset: number): { line: number; position: number } | null => sourcePositionOf(unit, sourceLines, offset);
     const settings = { known: knownProcedures, dictionary: relationExists, packageMember: unit.name.includes('.'), storedUnit: true };

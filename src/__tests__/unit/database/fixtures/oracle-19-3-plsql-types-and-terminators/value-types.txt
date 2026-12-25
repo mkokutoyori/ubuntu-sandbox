@@ -1,0 +1,321 @@
+declare n number; b boolean; begin n := b is null; end;
+                                        *
+ERROR at line 1:
+ORA-06550: line 1, column 41:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 36:
+PL/SQL: Statement ignored
+
+
+declare n number; b boolean; begin n := not b; end;
+                                        *
+ERROR at line 1:
+ORA-06550: line 1, column 41:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 36:
+PL/SQL: Statement ignored
+
+
+declare n number; b boolean; begin n := b and true; end;
+                                        *
+ERROR at line 1:
+ORA-06550: line 1, column 41:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 36:
+PL/SQL: Statement ignored
+
+
+declare n number; begin n := 1 in (1,2); end;
+                             *
+ERROR at line 1:
+ORA-06550: line 1, column 30:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 25:
+PL/SQL: Statement ignored
+
+
+declare n number; begin n := 1 between 1 and 2; end;
+                             *
+ERROR at line 1:
+ORA-06550: line 1, column 30:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 25:
+PL/SQL: Statement ignored
+
+
+declare n number; begin n := 'a' like 'b'; end;
+                             *
+ERROR at line 1:
+ORA-06550: line 1, column 30:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 25:
+PL/SQL: Statement ignored
+
+
+declare n number; begin n := (1 = 1); end;
+                             *
+ERROR at line 1:
+ORA-06550: line 1, column 30:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 25:
+PL/SQL: Statement ignored
+
+
+declare n number; begin if 1+1 then null; end if; end;
+                           *
+ERROR at line 1:
+ORA-06550: line 1, column 28:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 25:
+PL/SQL: Statement ignored
+
+
+declare n number; begin if -n then null; end if; end;
+                           *
+ERROR at line 1:
+ORA-06550: line 1, column 28:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 25:
+PL/SQL: Statement ignored
+
+
+declare n number; begin if 'a'||n then null; end if; end;
+                           *
+ERROR at line 1:
+ORA-06550: line 1, column 28:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 25:
+PL/SQL: Statement ignored
+
+
+declare n number; begin if (n) then null; end if; end;
+                           *
+ERROR at line 1:
+ORA-06550: line 1, column 28:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 25:
+PL/SQL: Statement ignored
+
+
+declare n number; begin if n and true then null; end if; end;
+                           *
+ERROR at line 1:
+ORA-06550: line 1, column 28:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 25:
+PL/SQL: Statement ignored
+
+
+declare n number; begin if true or n then null; end if; end;
+                                   *
+ERROR at line 1:
+ORA-06550: line 1, column 36:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 25:
+PL/SQL: Statement ignored
+
+
+declare n number; begin if not n then null; end if; end;
+                           *
+ERROR at line 1:
+ORA-06550: line 1, column 28:
+PLS-00306: wrong number or types of arguments in call to 'NOT'
+ORA-06550: line 1, column 25:
+PL/SQL: Statement ignored
+
+
+declare n number; b boolean; begin b := n + 1; end;
+                                        *
+ERROR at line 1:
+ORA-06550: line 1, column 41:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 36:
+PL/SQL: Statement ignored
+
+
+declare b boolean; begin if sysdate then null; end if; end;
+                            *
+ERROR at line 1:
+ORA-06550: line 1, column 29:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 26:
+PL/SQL: Statement ignored
+
+
+declare b boolean; begin if b = 1 then null; end if; end;
+                              *
+ERROR at line 1:
+ORA-06550: line 1, column 31:
+PLS-00306: wrong number or types of arguments in call to '='
+ORA-06550: line 1, column 26:
+PL/SQL: Statement ignored
+
+
+declare b boolean; begin b := b + 1; end;
+                              *
+ERROR at line 1:
+ORA-06550: line 1, column 31:
+PLS-00306: wrong number or types of arguments in call to '+'
+ORA-06550: line 1, column 26:
+PL/SQL: Statement ignored
+
+
+declare d date; b boolean; begin d := b; end;
+                                      *
+ERROR at line 1:
+ORA-06550: line 1, column 39:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 34:
+PL/SQL: Statement ignored
+
+
+1
+
+PL/SQL procedure successfully completed.
+
+declare cursor c is select dummy from dual; n number; begin open c; n := c%isopen; end;
+                                                                         *
+ERROR at line 1:
+ORA-06550: line 1, column 74:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 69:
+PL/SQL: Statement ignored
+
+
+declare cursor c is select dummy from dual; begin open c; if c%rowcount then null; end if; end;
+                                                             *
+ERROR at line 1:
+ORA-06550: line 1, column 62:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 59:
+PL/SQL: Statement ignored
+
+
+declare b boolean; begin return; b := 1; end;
+                                      *
+ERROR at line 1:
+ORA-06550: line 1, column 39:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 34:
+PL/SQL: Statement ignored
+
+
+declare c clob; begin c := true; end;
+                           *
+ERROR at line 1:
+ORA-06550: line 1, column 28:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 23:
+PL/SQL: Statement ignored
+
+
+
+Warning: Function created with compilation errors.
+
+
+      LINE   POSITION
+---------- ----------
+TEXT
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+	 1	   44
+PLS-00382: expression is of wrong type
+
+	 1	   37
+PL/SQL: Statement ignored
+
+
+
+Function dropped.
+
+
+Warning: Procedure created with compilation errors.
+
+
+      LINE   POSITION
+---------- ----------
+TEXT
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+	 1	   48
+PLS-00382: expression is of wrong type
+
+	 1	   45
+PL/SQL: Statement ignored
+
+	 1	   93
+PLS-00363: expression 'N' cannot be used as an assignment target
+
+	 1	   93
+PL/SQL: Statement ignored
+
+
+
+Procedure dropped.
+
+begin for r in (select dummy as "x y", dummy d from dual union select 'a', 'b' from dual) loop dbms_output.put_line(r.d); dbms_output.put_line(r.zz); end loop; end;
+                                                                                                                                                 *
+ERROR at line 1:
+ORA-06550: line 1, column 146:
+PLS-00302: component 'ZZ' must be declared
+ORA-06550: line 1, column 123:
+PL/SQL: Statement ignored
+
+
+X
+
+PL/SQL procedure successfully completed.
+
+begin execute immediate 'begin if 1 then null; end if; end;'; end;
+*
+ERROR at line 1:
+ORA-06550: line 1, column 10:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+ORA-06512: at line 1
+
+
+declare n number; a number; begin n := a = 2; end;
+                                         *
+ERROR at line 1:
+ORA-06550: line 1, column 42:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 35:
+PL/SQL: Statement ignored
+
+
+declare n number; a number; begin n := a >= 2; end;
+                                         *
+ERROR at line 1:
+ORA-06550: line 1, column 42:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 35:
+PL/SQL: Statement ignored
+
+
+declare n number; a number; begin n := a + 1 < 2 or a = 3; end;
+                                       *
+ERROR at line 1:
+ORA-06550: line 1, column 40:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 35:
+PL/SQL: Statement ignored
+
+
+declare n number; a number; begin n := 2 < a; end;
+                                         *
+ERROR at line 1:
+ORA-06550: line 1, column 42:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 35:
+PL/SQL: Statement ignored
+
+
+declare n number; begin n := 'a' = 'b'; end;
+                                 *
+ERROR at line 1:
+ORA-06550: line 1, column 34:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 25:
+PL/SQL: Statement ignored
+
+

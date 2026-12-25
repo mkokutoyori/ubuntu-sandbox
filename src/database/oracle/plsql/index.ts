@@ -1,6 +1,6 @@
 import { parsePlsql } from './PlsqlParser';
 import { PlsqlInterpreter } from './PlsqlInterpreter';
-import { booleanMisuse } from './BooleanMisuse';
+import { missingTerminator } from './ExpectedSymbols';
 import { PlsqlException } from './PlsqlException';
 import { PlsqlLexParseError } from './PlsqlLexer';
 import type { PlsqlCompilationError } from './unitSource';
@@ -66,11 +66,22 @@ export function compileAnonymousBlock(source: string, host: PlsqlHost, bindNames
     const position = e instanceof PlsqlLexParseError && e.column > 0 ? { parseErrorLine: e.line, parseErrorColumn: e.column } : {};
     return { failure: { ok: false, parseError: true, parseErrorMessage: msg, ...position, error: null } };
   }
-  const misuse = booleanMisuse(block);
-  if (misuse !== null) return { failure: { ok: false, parseError: false, error: misuse } };
   const compilation = host.compilationErrors?.(block, source, bindNames) ?? [];
   if (compilation.length > 0) return { failure: { ok: false, parseError: false, error: null, compilation } };
   return { block };
+}
+
+export function unterminatedBlock(source: string): PlsqlRunOutcome | null {
+  const missing = missingTerminator(source);
+  if (missing === null) return null;
+  try { parsePlsql(source); } catch { return null; }
+  return { ok: false, parseError: true, error: null, parseErrorMessage: missing.message, parseErrorLine: missing.line, parseErrorColumn: missing.column };
+}
+
+export function compileDynamicBlock(source: string, host: PlsqlHost, bindNames: ReadonlySet<string>): ReturnType<typeof compileAnonymousBlock> {
+  const compiled = compileAnonymousBlock(source, host, bindNames);
+  const unterminated = unterminatedBlock(source);
+  return unterminated === null ? compiled : { failure: unterminated };
 }
 
 export function* runAnonymousBlockSteps(source: string, host: PlsqlHost, binds?: Map<string, { type: string; value: Scalar }>): Generator<void, PlsqlRunOutcome, void> {

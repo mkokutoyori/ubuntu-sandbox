@@ -1,0 +1,69 @@
+
+Function created.
+
+called
+
+PL/SQL procedure successfully completed.
+
+called
+
+PL/SQL procedure successfully completed.
+
+b
+c
+
+PL/SQL procedure successfully completed.
+
+declare n number; begin n := zok; end;
+                             *
+ERROR at line 1:
+ORA-06550: line 1, column 30:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 25:
+PL/SQL: Statement ignored
+
+
+begin dbms_output.put_line(zok); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00306: wrong number or types of arguments in call to 'PUT_LINE'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+
+Function created.
+
+14
+
+PL/SQL procedure successfully completed.
+
+begin if zon then null; end if; end;
+         *
+ERROR at line 1:
+ORA-06550: line 1, column 10:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+declare b boolean; begin b := zon; end;
+                              *
+ERROR at line 1:
+ORA-06550: line 1, column 31:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 26:
+PL/SQL: Statement ignored
+
+
+d
+
+PL/SQL procedure successfully completed.
+
+
+Function dropped.
+
+
+Function dropped.
+

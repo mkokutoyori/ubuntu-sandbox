@@ -23,6 +23,7 @@ export interface StaticSqlDictionary {
   packageLacks(packageName: string, member: string): boolean;
   packageCallFault?(packageName: string, member: string, given: readonly { readonly name: string | null }[], use: PackageUse): PackageCallFault | null;
   callModes?(name: string, given: readonly { readonly name: string | null }[]): readonly FormalArgument[] | null;
+  returnType?(name: string): string | null;
   invalidPackage?(name: string): string | null;
   refusedPackage?(name: string): string | null;
   accessFailure?(qualifier: string | null, name: string, operation: 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE'): string | null;
@@ -258,6 +259,28 @@ export function staticSqlFailure(sql: string, variables: ReadonlySet<string>, re
   if (statement === null) return null;
   return (statement.type === 'InsertStatement' ? arityFailure(statement, sql, dictionary) : null)
     ?? new StaticSqlNames(sql, variables, records, dictionary).failureOf(statement);
+}
+
+export function selectedColumnNames(sql: string, dictionary: StaticSqlDictionary): readonly string[] | null {
+  const statement = parseStatement(sql);
+  if (statement?.type !== 'SelectStatement') return null;
+  const sources = [...(statement.from ?? []), ...(statement.joins ?? []).map(join => join.table)];
+  const names: string[] = [];
+  for (const { expr, alias } of statement.columns) {
+    if (alias !== undefined) names.push(alias.toUpperCase());
+    else if (expr.type === 'Identifier') names.push(expr.name.toUpperCase());
+    else if (expr.type === 'Star') {
+      const wanted = expr.table?.toUpperCase();
+      for (const source of sources) {
+        if (source.type !== 'TableRef' || source.dbLink !== undefined || source.inlineQuery !== undefined || source.pivot !== undefined) return null;
+        if (wanted !== undefined && (source.alias ?? source.name).toUpperCase() !== wanted) continue;
+        const columns = statement.withClause === undefined ? dictionary.columns(source.schema ?? null, source.name) : null;
+        if (columns === null) return null;
+        names.push(...columns);
+      }
+    }
+  }
+  return names;
 }
 
 export function selectedColumnCount(sql: string): number | null {

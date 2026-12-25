@@ -8,7 +8,9 @@ export interface TypeRef {
   at?: number;
 }
 
-export type Expr =
+export type Expr = ExpressionForm & { typedAt?: number; at?: number };
+
+type ExpressionForm =
   | { kind: 'num'; value: number }
   | { kind: 'cell'; value: string | Date }
   | { kind: 'str'; value: string }
@@ -144,7 +146,7 @@ type StatementForm =
   | { kind: 'openFor'; varName: string; query: string; dynamic?: Expr; using?: Expr[] }
   | { kind: 'fetch'; cursorName: string; cursorAt?: number; intoTargets: AssignTarget[]; bulk: boolean; limit: Expr | null }
   | { kind: 'close'; cursorName: string; cursorAt?: number }
-  | { kind: 'selectInto'; sql: string; intoTargets: AssignTarget[]; bulk: boolean }
+  | { kind: 'selectInto'; sql: string; intoTargets: AssignTarget[]; bulk: boolean; refusal?: { text: string; offset: number } }
   | { kind: 'sql'; sql: string }
   | { kind: 'executeImmediate'; sqlExpr: Expr; intoTargets: AssignTarget[]; bulkInto: boolean; using: { mode: string; expr: Expr }[]; returnInto?: AssignTarget[] }
   | { kind: 'call'; name: string; args: CallArg[]; rawArgs: string; offset?: number }

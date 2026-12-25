@@ -1,6 +1,6 @@
 
 import { blockCompilationMessage } from './blockCompilationMessage';
-import { compileAnonymousBlock } from './index';
+import { compileDynamicBlock, unterminatedBlock } from './index';
 import { blockWithVariables, isPlaceholderVariable } from './placeholders';
 import { requestedSleep } from '../packages/SleepPackages';
 import { callDbmsJob } from '../packages/DbmsJobPackage';
@@ -844,7 +844,11 @@ export class PlsqlInterpreter {
   private execExecuteImmediate(s: Extract<Stmt, { kind: 'executeImmediate' }>, scope: Scope): void {
     let sql = String(this.evalExpr(s.sqlExpr, scope) ?? '');
     let written: StaticCursor = { text: sql, binds: [] };
-    if (/^\s*(?:BEGIN|DECLARE)\b/i.test(sql) && s.using.length > 0) { this.execDynamicBlock(sql, s.using, scope); return; }
+    if (/^\s*(?:BEGIN|DECLARE)\b/i.test(sql)) {
+      if (s.using.length > 0) { this.execDynamicBlock(sql, s.using, scope); return; }
+      const unterminated = unterminatedBlock(sql);
+      if (unterminated !== null) throw new Error(blockCompilationMessage(unterminated)!);
+    }
     const refusal = terminatorRefusal(sql);
     if (refusal !== null) throw new PlsqlException('USER_DEFINED', oracleErrorCode(refusal), refusal);
     const placeholders = placeholdersOf(s.returnInto === undefined ? sql : sql.replace(/\bRETURN(?:ING)?\b[\s\S]*$/i, '')).length;
@@ -896,7 +900,7 @@ export class PlsqlInterpreter {
   }
 
   private compiledDynamicBlock(text: string, variables: readonly string[]): Block {
-    const compiled = compileAnonymousBlock(text, this.host, new Set(variables));
+    const compiled = compileDynamicBlock(text, this.host, new Set(variables));
     if ('block' in compiled) return compiled.block;
     throw compiled.failure.error ?? new Error(blockCompilationMessage(compiled.failure) ?? ORACLE_ERRORS.ORA_00900);
   }
@@ -1432,6 +1436,8 @@ export class PlsqlInterpreter {
     if (cur) return null;
     const local = scope.findSubprogram(up);
     if (local !== undefined && local.decl.isFunction && local.decl.block) return this.callLocalSubprogram(local.decl, local.scope, [], scope);
+    const unit = this.host.lookupUnit(up);
+    if (unit?.type === 'FUNCTION') return this.callStoredUnit(unit, [], scope);
     const r = this.host.runSql(`SELECT ${up} FROM DUAL`);
     if (r.isQuery && r.rows.length) return r.rows[0][0];
     throw new PlsqlException('USER_DEFINED', 6550, `PLS-00201: identifier '${up}' must be declared`);
@@ -1488,6 +1494,8 @@ export class PlsqlInterpreter {
       if (jobQueue.handled) return jobQueue.value;
       const builtin = this.readBuiltinPackageMember(`${prefix}.${name}`);
       if (builtin.found) return builtin.value;
+      const unit = this.host.lookupUnit(`${prefix}.${name}`.toUpperCase());
+      if (unit?.type === 'FUNCTION') return this.callStoredUnit(unit, [], scope);
     }
     const obj = this.evalExpr(objExpr, scope);
     if (obj instanceof PlsqlRecord) return obj.fields.get(name.toUpperCase())?.value ?? null;
@@ -2122,11 +2130,12 @@ export class PlsqlInterpreter {
           i = j;
           continue;
         }
-        if (slot && isQualifier && slot.value instanceof PlsqlRecord && !namedInSql.has(name.toUpperCase())) {
+        const unfilled = slot?.type.anchored?.kind === 'ROWTYPE';
+        if (slot && isQualifier && (slot.value instanceof PlsqlRecord || unfilled) && !namedInSql.has(name.toUpperCase())) {
           const field = /^\.\s*([A-Za-z][A-Za-z0-9_$#]*)/.exec(sql.slice(k));
-          const value = field === null ? undefined : slot.value.fields.get(field[1].toUpperCase());
-          if (field !== null && value !== undefined) {
-            emitValue(value.value, { kind: 'variable', key: `${name}.${field[1]}`.toUpperCase() });
+          const value = field === null || !(slot.value instanceof PlsqlRecord) ? undefined : slot.value.fields.get(field[1].toUpperCase());
+          if (field !== null && (value !== undefined || unfilled)) {
+            emitValue(value?.value ?? null, { kind: 'variable', key: `${name}.${field[1]}`.toUpperCase() });
             i = k + field[0].length;
             continue;
           }

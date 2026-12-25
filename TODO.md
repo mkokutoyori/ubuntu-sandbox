@@ -684,7 +684,7 @@ sur la 19.3 avant d'etre ecrite, une partie est peut-etre deja correcte.
 Le simulateur reussit dans les deux cas. **Pourquoi ce n'est pas ferme** : deux points de mesure ne disent pas si la cause est le tablespace, le mode de gestion ou le proprietaire.
 
 ### [oracle] erreurs de PL/SQL et de SQL differentes de la 19.3
-**Mesure** : PLS-00382 donne toujours la colonne 1 ; NULL passe a un parametre NOT
+**Mesure** : NULL passe a un parametre NOT
 NULL donne ORA-06502 au lieu de PLS-00567 ; `SCN_TO_TIMESTAMP(NULL)`
 rend NULL au lieu de ORA-01405 ; `(select ...) VERSIONS BETWEEN` n'est pas analyse (lu dans le code). Apres RENAME d'une table, son historique
 VERSIONS repart de zero, comportement reel non mesure ; la limite de 100 000 changements par table avant ORA-01555 est un choix, pas une
@@ -6790,7 +6790,7 @@ Measured by running 57 forms through `rman target /` in the container `ora` and 
 - [oracle-dependencies] Measured on Oracle Free 23.26.4 (b157): `USER_DEPENDENCIES` lists `STANDARD` (PACKAGE, HARD) for a PL/SQL unit that calls a built-in such as `UPPER`; the simulator lists only the tables it touches. The `PLS-00103` compile errors of a trigger carry the line/column of the offending token inside the body (`1/30`) and the full "Encountered the symbol ... when expecting one of the following" text; the simulator reports `1/1` and a short "unexpected ';' in expression".
 
 - `log fortianalyzer setting` (corpus misc 6-15): the attribute set of the 7.6.2 box (shown only while `status enable`) is accepted, validated and rendered, and there is no FortiAnalyzer transport (no OFTP session, no log upload, no reliable channel), so nothing is sent. The box also prints `Unknown host: <name>` when `server` does not resolve (corpus misc 8), which needs a set-time warning channel and the machine's resolver. The generic fix to `get` that prints an empty secret as nothing (the box prints `*` only when a value is stored) applies to every table.
-- [oracle-plsql-compile] Measured on Oracle Free 23.26.4 (b160, b161): `IF 1 THEN` is `PLS-00382: expression is of wrong type` (the condition position, then `PL/SQL: Statement ignored` at the IF); a block ending `end` with no `;` is `PLS-00103 ... "end-of-file"` at the last character (the simulator strips the final `;` before parsing, so it cannot tell); `select 1 into from dual` inside a block is `PL/SQL: ORA-00936: missing expression` + `PL/SQL: SQL Statement ignored` (the simulator answers a short PLS-00103); only the contexts measured (missing `;`, expression expected after `:=` or an operator, `END` for `END LOOP`, end of file after `END`) carry Oracle's "expecting one of the following" list, any other PLS-00103 keeps the short text of the simulator's parser.
+- [oracle-plsql-compile] Only the PLS-00103 contexts measured (missing `;`, expression expected after `:=` or an operator, `END` for `END LOOP`, end of file after `END`) carry Oracle's "expecting one of the following" list; any other PLS-00103 keeps the short text of the simulator's parser.
 
 - `router bgp redistribute` / `redistribute6` (corpus misc 285): the five predefined entries (connected, rip, ospf, static, isis) are rendered as the box does, and `connected` and `static` of the IPv4 table are evaluated (the engine originates them with origin incomplete, filtered by the entry's route-map, recomputed at every advertisement). The `rip`, `ospf` and `isis` sources and the whole `redistribute6` table are stored only: BGP here has no IPv6 address family, and a BGP speaker cannot yet take routes from the RIP/OSPF engines of the unit.
 - [oracle-conversions] Measured on Oracle Free 23.26.4 (b162): `TO_NUMBER('12,5','99D9')` is `ORA-01722` with the ORA-03302 detail (the group separator is not accepted where the model has only D), the simulator answers 125; `CAST(date AS NUMBER)` is `ORA-00932: expression is of data type DATE, which is incompatible with expected data type NUMBER` (the 23ai wording; the catalogue only carries the older "inconsistent datatypes: expected %s got %s" template, which Oracle still prints in other contexts), the simulator answers ORA-01722 with a JavaScript date string.
@@ -6937,7 +6937,7 @@ ORA-00942, ORA-01722, ORA-00001, ORA-00979 and ORA-30562 now speak 19c (measured
 
 ## [oracle-plsql-compile-checks] PL/SQL compile-time errors measured on 19.9 and not reproduced
 
-Measured in battery b87 against Oracle 19.9: a boolean operand of `||` (`a.exists(2) || ''`) is `PLS-00306: wrong number or types of arguments in call to '||'`; a field a cursor FOR loop record does not have (`r.nope`) is `PLS-00302: component 'NOPE' must be declared`; a FORALL whose DML uses the index outside a subscript is `PLS-00430` + `PLS-00435`; `OPEN` of an already open declared cursor adds `ORA-06512: at line <declaration line>` before the line of the OPEN. The simulator runs all four. Not closed: the compile pass has no expression typing for PL/SQL blocks.
+Measured in battery b87 against Oracle 19.9: a FORALL whose DML uses the index outside a subscript is `PLS-00430` + `PLS-00435`; `OPEN` of an already open declared cursor adds `ORA-06512: at line <declaration line>` before the line of the OPEN. The simulator runs both.
 
 
 ## [oracle-scheduler] DBMS_SCHEDULER corners measured on 19.9 and not reproduced
@@ -7031,9 +7031,9 @@ Measured on 19c 19.9 (b167/b168): `create table "mixedT"`, `create view "mixedV"
 
 Measured on 19c 19.9 (b172): `delete from dba_users` is ORA-01752, `update dba_users` and `insert into dba_users` ORA-01779 (the view joins several tables), `delete from dba_tables` and `update user_tables` ORA-02030 (built on fixed tables), `delete from dba_objects` ORA-01732. The simulator answers ORA-00942 for all of them: each dictionary view's answer follows its real definition, which the simulator does not carry. Only the V$, GV$ and X$ fixed views are closed (ORA-02030).
 
-## [oracle-plsql-dynamic-and-boolean] Four PL/SQL answers that differ from 19c
+## [oracle-plsql-dynamic-and-boolean] Two PL/SQL answers that differ from 19c
 
-Measured on 19c 19.9 (b175): `execute immediate 'begin null; end'` is ORA-06550 / PLS-00103 (end-of-file, the block needs its `;`) where the simulator runs it (the parser accepts a missing final `;`, and making it strict broke 107 tests because other paths hand it bodies without one); `dbms_output.put_line(true)` and `put_line(a > b)` are PLS-00306 at compile time where the simulator prints TRUE; `raise_application_error` with a 3000 character message is cut to 2048 bytes by the server and gets no ORA-06512 line; `open c` on an already open explicit cursor lists ORA-06512 twice.
+Measured on 19c 19.9 (b175): `raise_application_error` with a 3000 character message is cut to 2048 bytes by the server and gets no ORA-06512 line; `open c` on an already open explicit cursor lists ORA-06512 twice.
 
 ## [oracle-error-logging-other-dml] LOG ERRORS exists for INSERT only
 

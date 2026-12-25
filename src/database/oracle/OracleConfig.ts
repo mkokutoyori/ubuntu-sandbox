@@ -1155,6 +1155,7 @@ export const ORACLE_ERRORS = {
   PLS_00428: 'PLS-00428: an INTO clause is expected in this SELECT statement',
   PLS_00204: "PLS-00204: function or pseudo-column '%s' may be used inside a SQL statement only",
   PLS_00307: "PLS-00307: too many declarations of '%s' match this call",
+  PLS_00382: 'PLS-00382: expression is of wrong type',
   PLS_00306: "PLS-00306: wrong number or types of arguments in call to '%s'",
   PLS_00372: 'PLS-00372: In a procedure, RETURN statement cannot contain an expression',
   PLS_00049: "PLS-00049: bad bind variable '%s'",

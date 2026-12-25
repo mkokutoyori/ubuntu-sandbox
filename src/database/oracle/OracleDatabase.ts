@@ -304,6 +304,7 @@ function refuseReservedUnitName(statement: string): void {
   if (written !== null && isReservedName(written[1].toUpperCase())) throw oracleFailureAt(written[0].length - written[1].length, /^\s*CREATE\s+(?:OR\s+REPLACE\s+)?TRIGGER\b/i.test(statement) ? ORACLE_ERRORS.ORA_04070 : ORACLE_ERRORS.ORA_04050);
 }
 
+const CODE_UNIT_WITH_TERMINATOR = /^CREATE\s+(?:OR\s+REPLACE\s+)?(?:TRIGGER|PROCEDURE|FUNCTION|PACKAGE)\b[\s\S]*\bEND\s*(?:"?[\w$#\uE000-\uEFFF]+"?\s*)?;$/i;
 const NONEDITIONABLE_UNIT = /^\s*CREATE\s+(?:OR\s+REPLACE\s+)?NONEDITIONABLE\s+(?!VIEW\b)/i;
 const EDITION_CLAUSE_OF_CODE_UNIT = /^(\s*CREATE\s+(?:OR\s+REPLACE\s+)?)(?:NON)?EDITIONABLE\s+((?:PROCEDURE|FUNCTION|PACKAGE|TRIGGER|TYPE)\b)/i;
 function refuseTrailingWord(statement: string, from: number): void {
@@ -1691,7 +1692,7 @@ export class OracleDatabase implements SqlCommandHost {
     this.noteUnitHeader(exact);
     const sql = withPlainUnitHeader(exact);
     const original = sql.trim();
-    const keepsTerminator = /^CREATE\s+(?:OR\s+REPLACE\s+)?TRIGGER\b[\s\S]*\bEND\s*(?:\w+\s*)?;$/i.test(original);
+    const keepsTerminator = CODE_UNIT_WITH_TERMINATOR.test(original);
     const trimmed = keepsTerminator ? original : original.replace(/;\s*$/, '');
     if (!trimmed) return emptyResult();
     const sent = cursorText ?? (keepsTerminator ? written.trim() : written.replace(/;\s*$/, ''));
@@ -3258,6 +3259,17 @@ export class OracleDatabase implements SqlCommandHost {
     return overloads.length === 1 && overloads[0].kind === 'subprogram' ? overloads[0].params : null;
   }
 
+  private returnTypeOf(executor: OracleExecutor, schema: string, name: string): string | null {
+    const parts = name.split('.');
+    const unit = this.resolveStoredUnit(schema, name);
+    if (unit !== undefined) return unit.type === 'FUNCTION' ? unit.returnType ?? null : null;
+    if (parts.length === 1) return null;
+    const member = parts[parts.length - 1];
+    const overloads = this.resolvePackageHandle(executor, parts.slice(0, -1).join('.'))?.declarations.filter(declaration => declaration.kind === 'subprogram' && declaration.name === member) ?? [];
+    const types = new Set(overloads.map(declaration => (declaration.kind === 'subprogram' ? declaration.returnType?.name ?? null : null)));
+    return types.size === 1 ? [...types][0] : null;
+  }
+
   private relationCheckFor(schema: string, session: OracleExecutor | null = null): RelationCheck {
     const executor = session ?? this.executorWithoutSession(schema);
     return {
@@ -3273,6 +3285,7 @@ export class OracleDatabase implements SqlCommandHost {
       },
       packageCallFault: (packageName, member, given, use) => (this.resolvePackageHandle(executor, packageName) === undefined ? builtinPackageCallFault(packageName, member, given, use) : null),
       callModes: (name, given) => this.formalArguments(executor, schema, name, given),
+      returnType: name => this.returnTypeOf(executor, schema, name),
       invalidPackage: name => this.invalidPackageNamed(schema, name),
       refusedPackage: name => {
         const parts = name.split('.');

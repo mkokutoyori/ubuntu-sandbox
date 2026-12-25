@@ -288,10 +288,10 @@ describe('Oracle writes the schema objects that differ from a fresh database, an
     'CREATE UNIQUE INDEX scott.ux_lab ON scott.dept (dname)',
     'CREATE SYNONYM scott.syn_emp FOR scott.emp',
     'CREATE PUBLIC SYNONYM pub_dept FOR scott.dept',
-    'CREATE OR REPLACE FUNCTION scott.f_plus (x IN NUMBER, y IN NUMBER) RETURN NUMBER AS BEGIN RETURN x + y; END',
-    'CREATE OR REPLACE PACKAGE scott.pkg_lab AS FUNCTION g RETURN NUMBER; END pkg_lab',
-    'CREATE OR REPLACE PACKAGE BODY scott.pkg_lab AS FUNCTION g RETURN NUMBER IS BEGIN RETURN 7; END; END pkg_lab',
-    'CREATE OR REPLACE TRIGGER scott.t_lab BEFORE INSERT ON scott.dept FOR EACH ROW BEGIN NULL; END',
+    'CREATE OR REPLACE FUNCTION scott.f_plus (x IN NUMBER, y IN NUMBER) RETURN NUMBER AS BEGIN RETURN x + y; END;',
+    'CREATE OR REPLACE PACKAGE scott.pkg_lab AS FUNCTION g RETURN NUMBER; END pkg_lab;',
+    'CREATE OR REPLACE PACKAGE BODY scott.pkg_lab AS FUNCTION g RETURN NUMBER IS BEGIN RETURN 7; END; END pkg_lab;',
+    'CREATE OR REPLACE TRIGGER scott.t_lab BEFORE INSERT ON scott.dept FOR EACH ROW BEGIN NULL; END;',
   ];
 
   async function labServer() {
@@ -370,7 +370,7 @@ describe('what Oracle writes is enough to rebuild each object exactly', () => {
       'CREATE BITMAP INDEX scott.i2 ON scott.emp (job)',
       'CREATE INDEX scott.i3 ON scott.emp (deptno, job)',
       'CREATE OR REPLACE TRIGGER scott.tw AFTER UPDATE ON scott.emp FOR EACH ROW WHEN (NEW.sal > 100) BEGIN NULL; END',
-      'CREATE OR REPLACE PROCEDURE scott.pp (a IN NUMBER, b OUT VARCHAR2) AS BEGIN b := TO_CHAR(a); END',
+      'CREATE OR REPLACE PROCEDURE scott.pp (a IN NUMBER, b OUT VARCHAR2) AS BEGIN b := TO_CHAR(a); END;',
     ]) source.executeSql(sys, statement);
 
     const delta = captureOracleDelta(source, factoryDatabase())!;
