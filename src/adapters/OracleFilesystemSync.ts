@@ -260,6 +260,11 @@ export class OracleFilesystemSync {
         this.refreshControlFiles(e.payload.deviceId);
       }),
 
+      this.bus.subscribe('oracle.storage.datafile-dropped', (e) => {
+        this.dev(e.payload.deviceId)?.deleteFileFromEditor?.(e.payload.path);
+        this.refreshControlFiles(e.payload.deviceId);
+      }),
+
       this.bus.subscribe('oracle.redo.standby-log-changed', (e) => {
         const dev = this.dev(e.payload.deviceId);
         if (!dev) return;
@@ -405,10 +410,9 @@ export class OracleFilesystemSync {
       }),
 
       this.bus.subscribe('oracle.storage.tablespace-dropped', (e) => {
-        if (!e.payload.removeDatafiles) return;
         const dev = this.dev(e.payload.deviceId);
         if (!dev?.deleteFileFromEditor) return;
-        for (const path of e.payload.datafiles) {
+        for (const path of e.payload.removeDatafiles ? e.payload.datafiles : e.payload.managedFiles ?? []) {
           dev.deleteFileFromEditor(path);
         }
       }),

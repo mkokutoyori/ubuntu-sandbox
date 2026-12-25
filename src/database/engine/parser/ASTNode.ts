@@ -972,15 +972,24 @@ export interface AlterDatabaseStatement extends ASTNode {
 
 // ── Tablespace Statements ───────────────────────────────────────────
 
+export interface DatafileSpec {
+  readonly path: string;
+  readonly size: string;
+  readonly reuse?: boolean;
+  readonly autoextend?: { readonly on: boolean; readonly next?: string; readonly maxSize?: string };
+  readonly nameAt: number;
+}
+
 export interface CreateTablespaceStatement extends ASTNode {
   type: 'CreateTablespaceStatement';
   name: string;
   temporary?: boolean;
   undo?: boolean;
-  datafile: string;
-  size: string;
-  autoextend?: { on: boolean; next?: string; maxSize?: string };
-  moreDatafiles?: { path: string; size: string; autoextend?: { on: boolean; next?: string; maxSize?: string } }[];
+  datafiles: readonly DatafileSpec[];
+  endsAt: number;
+  forceLogging?: boolean;
+  offline?: boolean;
+  flashbackOn?: boolean;
   uniformSize?: string;
   /** Optional storage-attribute clauses — propagated to TablespaceMeta. */
   logging?: boolean;
@@ -1001,14 +1010,16 @@ export interface DropTablespaceStatement extends ASTNode {
 }
 
 export type AlterTablespaceAction =
-  | { kind: 'ADD_DATAFILE'; path: string; size: string; autoextend?: boolean; maxSize?: string; nextSize?: string }
+  | { kind: 'ADD_DATAFILE'; file: DatafileSpec; temporary: boolean }
   | { kind: 'RESIZE'; size: string }
   | { kind: 'AUTOEXTEND'; on: boolean; nextSize?: string; maxSize?: string }
   | { kind: 'ONLINE' }
   | { kind: 'OFFLINE'; mode?: 'NORMAL' | 'TEMPORARY' | 'IMMEDIATE' }
+  | { kind: 'TEMPFILE_STATE'; online: boolean }
   | { kind: 'READ_ONLY' }
   | { kind: 'READ_WRITE' }
   | { kind: 'RENAME_TO'; newName: string }
+  | { kind: 'DROP_DATAFILE'; file: string | number; temporary: boolean }
   | { kind: 'BEGIN_BACKUP' }
   | { kind: 'END_BACKUP' }
   | { kind: 'LOGGING' }

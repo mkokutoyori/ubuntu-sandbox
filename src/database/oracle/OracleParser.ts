@@ -10,7 +10,7 @@
  */
 
 import { TokenType } from '../engine/lexer/Token';
-import { BaseParser } from '../engine/parser/BaseParser';
+import { BaseParser, MISSING_DIRECTORY_NAME, MISSING_OBJECT_NAME, MISSING_SYNONYM_NAME, MISSING_TABLE_NAME, MISSING_TABLESPACE_NAME, MISSING_TRIGGER_NAME } from '../engine/parser/BaseParser';
 import { ParserError } from '../engine/parser/ParserError';
 import { ORACLE_ERRORS } from './OracleConfig';
 import { oracleFailureAt } from './OracleFailure';
@@ -20,7 +20,7 @@ import { parseSize } from './views/_fileSize';
 import type {
   Statement, ConnectByClause, StartupStatement, ShutdownStatement,
   AlterSystemStatement, AlterDatabaseStatement, ParameterValueForm, SessionSetting,
-  CreateTablespaceStatement, DropTablespaceStatement,
+  DatafileSpec, CreateTablespaceStatement, DropTablespaceStatement,
   MergeStatement, Expression, SetTransactionStatement,
   AuditStatement, NoauditStatement, CreateContextStatement, CreateControlFileStatement,
 } from '../engine/parser/ASTNode';
@@ -46,6 +46,13 @@ const BUFFER_POOLS: readonly string[] = ['DEFAULT', 'KEEP', 'RECYCLE', 'POOL_2K'
 const CONTROL_FILE_LIMITS = ['MAXLOGFILES', 'MAXLOGMEMBERS', 'MAXLOGHISTORY', 'MAXDATAFILES', 'MAXINSTANCES'] as const;
 const LOG_FILE_UNITS = ['K', 'M', 'G'] as const;
 const DEFAULT_LOG_FILE_BYTES = 104_857_600;
+
+const TABLESPACE_CLAUSE_WORDS: ReadonlySet<string> = new Set([
+  'MINIMUM', 'DEFAULT', 'STORAGE', 'TABLE', 'INDEX', 'COMPRESS', 'NOCOMPRESS', 'ROW', 'STORE', 'BASIC', 'ADVANCED', 'LOW', 'HIGH', 'INMEMORY', 'GROUP', 'TABLESPACE', 'RETENTION', 'GUARANTEE', 'NOGUARANTEE',
+  'LOST', 'WRITE', 'PROTECTION', 'ENABLE', 'SUSPEND', 'INITIAL', 'NEXT', 'MINEXTENTS', 'MAXEXTENTS', 'PCTINCREASE', 'ENCRYPT', 'USING', 'LOCAL', 'SHARED', 'SMALLFILE', '(', ')', 'FOR', 'ALL', 'OPERATIONS', 'OLTP', 'QUERY', 'ARCHIVE', 'UNLIMITED',
+]);
+
+const DATAFILE_CLAUSES: ReadonlySet<string> = new Set(['ONLINE', 'OFFLINE', 'RESIZE', 'AUTOEXTEND', 'END', 'DROP', 'ENABLE', 'REMOVE', 'SUSPEND', 'ENCRYPT', 'DECRYPT']);
 
 export class OracleParser extends BaseParser {
 
@@ -115,10 +122,10 @@ export class OracleParser extends BaseParser {
     const pos = this.current().position;
     this.expectKeyword('RENAME');
     let schema: string | undefined;
-    let name = this.expectIdentifier();
-    if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
+    let name = this.expectObjectName(MISSING_TABLE_NAME);
+    if (this.match(TokenType.DOT)) { schema = name; name = this.expectObjectName(MISSING_TABLE_NAME); }
     this.expectKeyword('TO');
-    const newName = this.expectIdentifier();
+    const newName = this.expectObjectName(MISSING_TABLE_NAME);
     return { type: 'RenameStatement', position: pos, schema: schema?.toUpperCase(), name: name.toUpperCase(), newName: newName.toUpperCase() };
   }
 
@@ -904,7 +911,6 @@ export class OracleParser extends BaseParser {
   }
 
   private parseAlterTablespaceAction(): import('../engine/parser/ASTNode').AlterTablespaceAction {
-    type A = import('../engine/parser/ASTNode').AlterTablespaceAction;
     const readQuoted = (): string => {
       const raw = this.advance().value;
       return raw.startsWith("'") ? raw.slice(1, -1) : raw;
@@ -915,27 +921,9 @@ export class OracleParser extends BaseParser {
       return s;
     };
     if (this.matchKeyword('ADD')) {
-      if (!this.matchWord('TEMPFILE')) this.expectKeyword('DATAFILE');
-      const path = readQuoted();
-      this.expectKeyword('SIZE');
-      const size = readSize();
-      this.matchWord('REUSE');
-      let autoextend: boolean | undefined;
-      let maxSize: string | undefined;
-      let nextSize: string | undefined;
-      if (this.matchKeyword('AUTOEXTEND')) {
-        if (this.matchKeyword('ON')) autoextend = true;
-        else if (this.matchKeyword('OFF')) autoextend = false;
-        for (;;) {
-          if (this.matchKeyword('NEXT')) { nextSize = readSize(); continue; }
-          if (this.matchKeyword('MAXSIZE')) {
-            maxSize = this.matchKeyword('UNLIMITED') ? 'UNLIMITED' : readSize();
-            continue;
-          }
-          break;
-        }
-      }
-      return { kind: 'ADD_DATAFILE', path, size, autoextend, maxSize, nextSize } as A;
+      const temporary = this.matchWord('TEMPFILE');
+      if (!temporary) this.expectKeyword('DATAFILE');
+      return { kind: 'ADD_DATAFILE', file: this.parseDatafileSpec(), temporary };
     }
     if (this.matchWord('RESIZE')) return { kind: 'RESIZE', size: readSize() };
     if (this.matchKeyword('AUTOEXTEND')) {
@@ -960,6 +948,11 @@ export class OracleParser extends BaseParser {
       else if (this.matchKeyword('IMMEDIATE')) mode = 'IMMEDIATE';
       return { kind: 'OFFLINE', mode };
     }
+    if (this.matchWord('TEMPFILE')) {
+      if (this.matchKeyword('ONLINE')) return { kind: 'TEMPFILE_STATE', online: true };
+      this.expectKeyword('OFFLINE');
+      return { kind: 'TEMPFILE_STATE', online: false };
+    }
     if (this.matchKeyword('READ')) {
       if (this.matchKeyword('ONLY')) return { kind: 'READ_ONLY' };
       if (this.matchKeyword('WRITE')) return { kind: 'READ_WRITE' };
@@ -975,6 +968,12 @@ export class OracleParser extends BaseParser {
         const newPath = readQuoted();
         return { kind: 'RENAME_DATAFILE', oldPath, newPath };
       }
+    }
+    if (this.matchKeyword('DROP')) {
+      const temporary = this.matchWord('TEMPFILE');
+      if (!temporary) this.expectKeyword('DATAFILE');
+      const file = this.advance().value;
+      return { kind: 'DROP_DATAFILE', file: file.startsWith("'") ? file.slice(1, -1) : Number.isInteger(Number(file)) ? Number(file) : file, temporary };
     }
     if (this.matchKeyword('BEGIN')) { this.expectKeyword('BACKUP'); return { kind: 'BEGIN_BACKUP' }; }
     if (this.matchKeyword('END')) { this.expectKeyword('BACKUP'); return { kind: 'END_BACKUP' }; }
@@ -1030,8 +1029,8 @@ export class OracleParser extends BaseParser {
       return { type: 'DropTriggerStatement', position: pos, schema, name } as import('../engine/parser/ASTNode').DropTriggerStatement;
     }
     if (this.matchKeyword('SYNONYM')) {
-      const schema = this.parseSchemaPrefix();
-      const name = this.expectIdentifier();
+      const schema = this.parseSynonymOwner();
+      const name = this.expectObjectName(MISSING_SYNONYM_NAME);
       return { type: 'DropSynonymStatement', position: pos, isPublic: false, schema, name } as import('../engine/parser/ASTNode').DropSynonymStatement;
     }
     if (this.matchKeyword('PUBLIC')) {
@@ -1307,12 +1306,22 @@ export class OracleParser extends BaseParser {
     }
     if (this.checkIdentifierOrKeyword('MOVE')) return this.parseDatafileMove(pos);
     if (this.checkIdentifierOrKeyword('RENAME') && this.peekNext()?.value.toUpperCase() === 'FILE') return this.parseDatabaseFileRename(pos);
+    if (this.checkIdentifierOrKeyword('DATAFILE') || this.checkIdentifierOrKeyword('TEMPFILE')) return this.parseDatabaseDatafile(pos);
     // Generic fallback
     let action = '';
     while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
       action += this.advance().value + ' ';
     }
     return { type: 'AlterDatabaseStatement', position: pos, action: action.trim() };
+  }
+
+  private parseDatabaseDatafile(pos: SourcePosition): AlterDatabaseStatement {
+    const temporary = this.checkIdentifierOrKeyword('TEMPFILE');
+    let action = this.advance().value;
+    do action += `${/^(?:data|temp)file$/i.test(action) ? ' ' : ', '}${this.advance().value}`; while (this.match(TokenType.COMMA));
+    if (!DATAFILE_CLAUSES.has(this.current().value.toUpperCase()) || (temporary && this.checkKeyword('END'))) this.refuseHere(ORACLE_ERRORS.ORA_01916);
+    while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) action += ` ${this.advance().value}`;
+    return { type: 'AlterDatabaseStatement', position: pos, action };
   }
 
   private refuseHere(template: string): never {
@@ -1358,15 +1367,17 @@ export class OracleParser extends BaseParser {
 
   // ── CREATE TABLESPACE ─────────────────────────────────────────────
 
-  private parseDatafileSpec(): { path: string; size: string; autoextend?: CreateTablespaceStatement['autoextend'] } {
+  private parseDatafileSpec(): DatafileSpec {
+    const nameAt = this.current().position.offset;
     let path = '';
     let size = '';
-    let autoextend: CreateTablespaceStatement['autoextend'];
+    let autoextend: DatafileSpec['autoextend'];
     if (this.check(TokenType.STRING_LITERAL)) path = this.advance().value.slice(1, -1);
     if (this.matchKeyword('SIZE')) {
       size = this.advance().value;
       if (this.check(TokenType.IDENTIFIER)) size += this.advance().value;
     }
+    const reuse = this.matchWord('REUSE');
     if (this.matchKeyword('AUTOEXTEND')) {
       if (this.matchKeyword('ON')) {
         let next: string | undefined;
@@ -1388,26 +1399,15 @@ export class OracleParser extends BaseParser {
         autoextend = { on: false };
       }
     }
-    return { path, size, autoextend };
+    return { path, size, reuse, autoextend, nameAt };
   }
 
   private parseCreateTablespace(pos: SourcePosition, temporary: boolean = false, undo: boolean = false, bigfile?: boolean): CreateTablespaceStatement {
-    const name = this.expectIdentifier();
+    const name = this.expectObjectName(MISSING_TABLESPACE_NAME);
     const fileKeyword = temporary ? 'TEMPFILE' : 'DATAFILE';
-    let datafile = '';
-    let size = '';
-    let autoextend: CreateTablespaceStatement['autoextend'];
-
-    const moreDatafiles: NonNullable<CreateTablespaceStatement['moreDatafiles']> = [];
+    const datafiles: DatafileSpec[] = [];
     if (this.matchKeyword(fileKeyword)) {
-      const first = this.parseDatafileSpec();
-      datafile = first.path;
-      size = first.size;
-      autoextend = first.autoextend;
-      while (this.check(TokenType.COMMA)) {
-        this.advance();
-        moreDatafiles.push(this.parseDatafileSpec());
-      }
+      do datafiles.push(this.parseDatafileSpec()); while (this.match(TokenType.COMMA));
     }
 
     // Parse trailing storage-attribute clauses so they reach the meta.
@@ -1419,8 +1419,15 @@ export class OracleParser extends BaseParser {
     let encryptionAlgorithm: import('../engine/parser/ASTNode').EncryptionAlgorithmName | undefined;
     let blockSize: string | undefined;
     let uniformSize: string | undefined;
-    let safety = 200;
-    while (--safety > 0 && !this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
+    const unknownClause = temporary ? ORACLE_ERRORS.ORA_25139 : ORACLE_ERRORS.ORA_02180;
+    let forceLogging: boolean | undefined;
+    let offline: boolean | undefined;
+    let flashbackOn: boolean | undefined;
+    while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
+      if (this.matchWord('FORCE')) { this.expectKeyword('LOGGING'); forceLogging = true; continue; }
+      if (this.matchWord('ONLINE')) { offline = false; continue; }
+      if (this.matchWord('OFFLINE')) { offline = true; continue; }
+      if (this.matchWord('FLASHBACK')) { flashbackOn = !this.matchWord('OFF'); if (flashbackOn) this.expectKeyword('ON'); continue; }
       if (this.matchKeyword('LOGGING')) { logging = true; continue; }
       if (this.matchKeyword('NOLOGGING')) { logging = false; continue; }
       if (this.matchKeyword('BLOCKSIZE')) {
@@ -1452,15 +1459,15 @@ export class OracleParser extends BaseParser {
         }
         continue;
       }
-      // Unknown trailing clause — skip one token to make progress.
+      if (!TABLESPACE_CLAUSE_WORDS.has(this.current().value.toUpperCase())) this.refuseHere(unknownClause);
       this.advance();
     }
 
     return {
       type: 'CreateTablespaceStatement', position: pos,
-      name, temporary: temporary || undefined, undo: undo || undefined,
-      datafile, size, autoextend, ...(moreDatafiles.length > 0 ? { moreDatafiles } : {}), ...(uniformSize === undefined ? {} : { uniformSize }),
-      logging, extentManagement, segmentSpaceManagement, allocationType, encrypted, encryptionAlgorithm, bigfile, blockSize,
+      name, temporary: temporary || undefined, undo: undo || undefined, endsAt: this.current().position.offset,
+      datafiles, ...(uniformSize === undefined ? {} : { uniformSize }),
+      logging, forceLogging, offline, flashbackOn, extentManagement, segmentSpaceManagement, allocationType, encrypted, encryptionAlgorithm, bigfile, blockSize,
     };
   }
 
@@ -1497,7 +1504,7 @@ export class OracleParser extends BaseParser {
 
   private parseCreateTrigger(pos: import('../engine/lexer/Token').SourcePosition, orReplace?: boolean): import('../engine/parser/ASTNode').CreateTriggerStatement {
     const schema = this.parseSchemaPrefix();
-    const name = this.expectIdentifier();
+    const name = this.expectObjectName(MISSING_TRIGGER_NAME);
 
     // Timing: BEFORE | AFTER | INSTEAD OF
     let timing: 'BEFORE' | 'AFTER' | 'INSTEAD OF';
@@ -1618,9 +1625,14 @@ export class OracleParser extends BaseParser {
 
   // ── CREATE SYNONYM ─────────────────────────────────────────────────
 
+  private parseSynonymOwner(): string | undefined {
+    if (this.checkKeyword('PUBLIC') && this.peekNext()?.type === TokenType.DOT) this.refuseHere(ORACLE_ERRORS.ORA_00995);
+    return this.parseSchemaPrefix();
+  }
+
   private parseCreateSynonym(pos: SourcePosition, orReplace: boolean, isPublic: boolean): import('../engine/parser/ASTNode').CreateSynonymStatement {
-    const schema = this.parseSchemaPrefix();
-    const name = this.expectIdentifier();
+    const schema = this.parseSynonymOwner();
+    const name = this.expectObjectName(MISSING_SYNONYM_NAME);
     this.expectKeyword('FOR');
     const targetSchema = this.parseSchemaPrefix();
     const targetName = this.expectIdentifier();
@@ -1742,7 +1754,7 @@ export class OracleParser extends BaseParser {
   private parseCreateDirectory(
     pos: SourcePosition, orReplace: boolean,
   ): import('../engine/parser/ASTNode').CreateDirectoryStatement {
-    const name = this.expectIdentifier();
+    const name = this.expectObjectName(MISSING_DIRECTORY_NAME);
     this.expectKeyword('AS');
     const raw = this.expect(TokenType.STRING_LITERAL).value;
     const path = raw.startsWith("'") || raw.startsWith('"') ? raw.slice(1, -1) : raw;
@@ -1775,7 +1787,7 @@ export class OracleParser extends BaseParser {
 
   private parseCreateMaterializedView(pos: SourcePosition, _orReplace: boolean): import('../engine/parser/ASTNode').CreateMaterializedViewStatement {
     const schema = this.parseSchemaPrefix();
-    const name = this.expectIdentifier();
+    const name = this.expectObjectName(MISSING_OBJECT_NAME);
     // BUILD IMMEDIATE|DEFERRED and REFRESH COMPLETE|FORCE [ON DEMAND|COMMIT]
     // are recorded for the dictionary; unrecognised storage clauses are
     // still tolerated (script compatibility) and skipped.

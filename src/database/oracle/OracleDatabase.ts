@@ -87,6 +87,7 @@ export interface AdminConnectAuth {
 import type { ExecutionContext } from '../engine/executor/BaseExecutor';
 import type { ColumnMeta, ResultSet, Row } from '../engine/executor/ResultSet';
 import type { ColumnDataType } from '../engine/catalog/DataType';
+import { isReservedName } from '../engine/parser/ReservedWords';
 import { missingRelation, oracleFailure, oracleFailureAt } from './OracleFailure';
 import { isUnterminatedString, type Token } from '../engine/lexer/Token';
 import { dependencyRows } from './views/dba_dependencies';
@@ -296,6 +297,13 @@ function withDateTimes(result: Pick<ResultSet, 'columns' | 'rows'>): Scalar[][] 
 
 const MAX_TRIGGER_DEPTH = 50;
 
+const CREATED_UNIT_NAME = /^\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:PROCEDURE|FUNCTION|PACKAGE(?:\s+BODY)?|TRIGGER)\s+(?:[\w$#]+\s*\.\s*)?([\w$#]+)/i;
+
+function refuseReservedUnitName(statement: string): void {
+  const written = CREATED_UNIT_NAME.exec(statement);
+  if (written !== null && isReservedName(written[1].toUpperCase())) throw oracleFailureAt(written[0].length - written[1].length, /^\s*CREATE\s+(?:OR\s+REPLACE\s+)?TRIGGER\b/i.test(statement) ? ORACLE_ERRORS.ORA_04070 : ORACLE_ERRORS.ORA_04050);
+}
+
 const NONEDITIONABLE_UNIT = /^\s*CREATE\s+(?:OR\s+REPLACE\s+)?NONEDITIONABLE\s+(?!VIEW\b)/i;
 const EDITION_CLAUSE_OF_CODE_UNIT = /^(\s*CREATE\s+(?:OR\s+REPLACE\s+)?)(?:NON)?EDITIONABLE\s+((?:PROCEDURE|FUNCTION|PACKAGE|TRIGGER|TYPE)\b)/i;
 const QUOTED_CODE_UNIT_NAME = /^(\s*(?:CREATE\s+(?:OR\s+REPLACE\s+)?|DROP\s+|ALTER\s+)(?:PROCEDURE|FUNCTION|PACKAGE(?:\s+BODY)?)\s+)((?:[\w$#\uE000-\uEFFF]+|"[A-Z\uE000-\uEFFF][A-Z0-9_$#\uE000-\uEFFF]*")(?:\s*\.\s*(?:[\w$#\uE000-\uEFFF]+|"[A-Z\uE000-\uEFFF][A-Z0-9_$#\uE000-\uEFFF]*"))?)/i;
@@ -439,6 +447,7 @@ export class OracleDatabase implements SqlCommandHost {
       redaction: this.instance.redaction,
       networkAcls: this.instance.networkAcls,
       databaseServices: this.instance.databaseServices,
+      recompileSchema: schema => this.recompileSchema(schema),
       alertLog: message => this.instance.logAlertEvent(message),
       globalContexts: this.instance.globalContexts,
       terminateServiceSessions: (service, termination, requesterSid) => this.terminateServiceSessions(service, termination, requesterSid),
@@ -448,6 +457,16 @@ export class OracleDatabase implements SqlCommandHost {
       relationColumns: (schema, relation) => this.evaluatedInternally('SYS', `SELECT * FROM "${schema}"."${relation}" WHERE 1 = 0`).columns,
       evaluateCondition: (condition, user) => this.evaluateCondition(condition, user),
     };
+  }
+
+  private recompileSchema(schema: string): void {
+    const invalid = `SELECT object_name, object_type FROM dba_objects WHERE owner = '${schema}' AND status = 'INVALID' ORDER BY object_id`;
+    const evaluator = this.auditEvaluator('SYS');
+    for (const [name, type] of this.evaluatedInternally('SYS', invalid).rows) {
+      const compiled = String(type).replace(/ BODY$/, '');
+      const part = compiled === type ? '' : ' BODY';
+      evaluator.withoutAudit(() => this.executeSql(evaluator, `ALTER ${compiled} "${schema}"."${name}" COMPILE${part}`));
+    }
   }
 
   private evaluatedInternally(user: string, query: string): ResultSet {
@@ -952,7 +971,10 @@ export class OracleDatabase implements SqlCommandHost {
       this.instance.setLaterTablespaceRemover((scn) => this.storage.removeTablespacesCreatedAfter(scn));
       this.storage.setAlertSink((message) => this.instance.logAlertEvent(message));
       this.storage.useScnClock(() => this.instance.getCurrentScn());
-      this.instance.onAbort(() => this.rollBackOpenTransactions());
+      this.instance.onAbort(() => {
+        this.rollBackOpenTransactions();
+        this.storage.abandonOnlineBackups();
+      });
     }
     this.catalog = shared?.catalog ?? new OracleCatalog(this.storage, this.instance);
     this.instance.onInstanceEvent(event => this.fireInstanceTriggers(event));
@@ -1523,6 +1545,7 @@ export class OracleDatabase implements SqlCommandHost {
    * regex checks scattered through executeSql.
    */
   private routePlsql(executor: OracleExecutor, trimmed: string, upper: string, sliceMs: number): ResultSet | null {
+    refuseReservedUnitName(trimmed);
     if (/^CREATE\s+(OR\s+REPLACE\s+)?PROCEDURE\b/i.test(upper)) {
       return this.createStoredProcedure(executor, trimmed);
     }

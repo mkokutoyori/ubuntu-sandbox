@@ -22,14 +22,18 @@ import { type ResultSet, emptyResult } from '../../engine/executor/ResultSet';
 import type {
   EncryptionAlgorithmName,
   Expression, StartupStatement, ShutdownStatement, FlashbackStatement, CreateRestorePointStatement, DropRestorePointStatement, AlterSystemStatement,
-  AlterDatabaseStatement, CreateTablespaceStatement, DropTablespaceStatement,
+  AlterDatabaseStatement, CreateTablespaceStatement, DatafileSpec, DropTablespaceStatement,
   AlterTablespaceStatement, AlterTablespaceAction, CreateControlFileStatement, CreatePfileSpfileStatement,
   CreateDiskgroupStatement, DropDiskgroupStatement, AlterDiskgroupStatement,
   AlterTablespaceAction as TablespaceAction, DatafileMove,
 } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
-import type { DatafileEntry, OracleStorage, TablespaceEncryption, TablespaceMeta } from '../OracleStorage';
+import type { DatafileEntry, OracleStorage, TablespaceEncryption, TablespaceMeta, NumberedDatafile } from '../OracleStorage';
 import type { OracleCatalog } from '../OracleCatalog';
+import { MediaRecovery, managedRecoveryRequest } from '../storage/MediaRecovery';
+import { MEDIA_RECOVERY_COMPLETE } from '../commands/RecoveryRunner';
+import { OnlineBackup } from '../storage/OnlineBackup';
+import { requireDroppableFile } from '../storage/DatafileRemoval';
 import type { OracleInstance } from '../OracleInstance';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
 import { errnoNumber, strerror, type Errno } from '@/network/core/Errno';
@@ -87,11 +91,15 @@ const ALTER_SYSTEM_OPTIONS: ReadonlySet<string> = new Set([
 ]);
 
 const ALTER_DATABASE_OPTIONS: ReadonlySet<string> = new Set([
-  'OPEN', 'MOUNT', 'ARCHIVELOG', 'NOARCHIVELOG', 'ADD', 'DROP', 'DATAFILE', 'TEMPFILE', 'DEFAULT', 'RENAME', 'MOVE', 'FLASHBACK', 'FORCE', 'NO', 'SET', 'RECOVER', 'CONVERT',
+  'OPEN', 'MOUNT', 'BEGIN', 'ARCHIVELOG', 'NOARCHIVELOG', 'ADD', 'DROP', 'DATAFILE', 'TEMPFILE', 'DEFAULT', 'RENAME', 'MOVE', 'FLASHBACK', 'FORCE', 'NO', 'SET', 'RECOVER', 'CONVERT',
   'COMMIT', 'SWITCHOVER', 'FAILOVER', 'ACTIVATE', 'BACKUP', 'CLEAR', 'CREATE', 'DISABLE', 'ENABLE', 'DISMOUNT', 'END', 'GUARD', 'PREPARE', 'REGISTER', 'RESET', 'SUPPLEMENTAL',
   'CHARACTER', 'NATIONAL', 'UPGRADE', 'ROLLING', 'MIGRATE', 'UNDO', 'COMPATIBLE', 'STANDBY', 'LOGFILE', 'CONTROLFILE', 'READ', 'RESETLOGS', 'NORESETLOGS', 'PLUGGABLE', 'CONTAINER',
   'DATABASE', 'FINISH', 'SUSPEND', 'RESUME', 'ALTER', 'OPEN', 'CANCEL', 'INSTANCE', 'MAXIMIZE', 'ENCRYPTION', 'TABLESPACE', 'SYSTEM', 'LOCAL', 'GLOBAL', 'PRIMARY',
 ]);
+
+const MANAGED_FILE_SIZE = '100M';
+const TEMPORARY_ACTIONS: ReadonlySet<AlterTablespaceAction['kind']> = new Set(['RENAME_TO', 'RENAME_DATAFILE', 'SHRINK_SPACE', 'RESIZE', 'AUTOEXTEND', 'ENCRYPTION', 'FLASHBACK_ON', 'FLASHBACK_OFF', 'DEFAULT_ATTRIBUTES', 'RETENTION', 'TEMPFILE_STATE'] as const);
+const allowedOnTemporary = (action: AlterTablespaceAction): boolean => TEMPORARY_ACTIONS.has(action.kind) || ('temporary' in action && action.temporary);
 
 export class InstanceAdminExecutor {
   constructor(private readonly deps: InstanceAdminDeps) {}
@@ -99,6 +107,7 @@ export class InstanceAdminExecutor {
   private get storage(): OracleStorage { return this.deps.storage; }
   private get catalog(): OracleCatalog { return this.deps.catalog; }
   private get instance(): OracleInstance { return this.deps.instance; }
+  private get onlineBackup(): OnlineBackup { return new OnlineBackup(this.storage, this.instance); }
   private get bus() { return this.instance.getBus(); }
   private get deviceId() { return this.instance.getDeviceId(); }
   private get sid() { return this.instance.config.sid; }
@@ -142,9 +151,15 @@ export class InstanceAdminExecutor {
       if (switchover[2] !== undefined) return this.instance.verifySwitchover(switchover[1]);
       return switchover[1].toUpperCase() === 'PRIMARY' ? this.instance.acceptSwitchover() : this.instance.requestSwitchover(switchover[1]);
     }
-    const managed = /^\s*RECOVER\s+MANAGED\s+STANDBY\s+DATABASE\b(.*)$/i.exec(action);
-    if (managed) return /\bCANCEL\b/i.test(managed[1]) ? this.instance.stopManagedRecovery() : this.instance.startManagedRecovery();
+    const managed = managedRecoveryRequest(action);
+    if (managed !== null) return managed === 'CANCEL' ? this.instance.stopManagedRecovery() : this.instance.startManagedRecovery();
+    if (/^\s*RECOVER\b/i.test(action)) return this.recoverMedia(action);
     return null;
+  }
+
+  private recoverMedia(action: string): string {
+    const answer = this.instance.runMediaRecovery(new MediaRecovery(this.storage, this.instance).rmanStatementFor(action));
+    return answer[0] === MEDIA_RECOVERY_COMPLETE ? 'Database altered.' : answer.join('\n');
   }
 
   private completed(answer: string, success: string): ResultSet {
@@ -452,29 +467,77 @@ export class InstanceAdminExecutor {
       this.instance.requestDatabaseTimeZone(spec);
       return emptyResult('Database altered.');
     }
-    const datafileState = /^\s*DATAFILE\s+((?:\d+|'[^']+')(?:\s*,\s*(?:\d+|'[^']+'))*)\s+(ONLINE|OFFLINE)(\s+FOR\s+DROP)?\s*$/i.exec(stmt.action);
-    if (datafileState) {
-      for (const designator of datafileState[1].match(/'[^']+'|\d+/g) ?? []) this.applyDatafileState(designator, datafileState[2].toUpperCase() === 'ONLINE', datafileState[3] !== undefined);
+    const onlineBackup = /^\s*(BEGIN|END)\s+BACKUP\s*$/i.exec(stmt.action);
+    if (onlineBackup) {
+      if (onlineBackup[1].toUpperCase() === 'BEGIN') this.onlineBackup.beginDatabase();
+      else this.onlineBackup.endDatabase();
       return emptyResult('Database altered.');
     }
-    // DATAFILE '…' RESIZE 200M
-    const resizeMatch = /^\s*DATAFILE\s+'([^']+)'\s+.*\bRESIZE\s+(\d+\s*[KMGT]?)/i.exec(stmt.action);
-    if (resizeMatch) {
-      this.applyDatafileResize(resizeMatch[1], resizeMatch[2].replace(/\s+/g, ''));
+    const fileOutOfBackup = /^\s*DATAFILE\s+((?:\d+|'[^']+')(?:\s*,\s*(?:\d+|'[^']+'))*)\s+END\s+BACKUP\s*$/i.exec(stmt.action);
+    if (fileOutOfBackup) {
+      this.onlineBackup.endDatafiles((fileOutOfBackup[1].match(/'[^']+'|\d+/g) ?? []).map(designator => this.requireDatafile(designator)));
       return emptyResult('Database altered.');
     }
-    // DATAFILE '…' AUTOEXTEND ON|OFF
-    const autoMatch = /^\s*DATAFILE\s+'([^']+)'\s+.*\bAUTOEXTEND\s+(ON|OFF)\b(.*)$/i.exec(stmt.action);
-    if (autoMatch) {
-      const next = /\bNEXT\s+(\d+\s*[KMGT]?)/i.exec(autoMatch[3])?.[1].replace(/\s+/g, '');
-      const maxSize = /\bMAXSIZE\s+(UNLIMITED|\d+\s*[KMGT]?)/i.exec(autoMatch[3])?.[1].replace(/\s+/g, '');
-      this.applyDatafileAutoextend(autoMatch[1], autoMatch[2].toUpperCase() === 'ON', next, maxSize);
+    const fileChange = /^\s*(DATAFILE|TEMPFILE)\s+((?:\d+|'[^']+')(?:\s*,\s*(?:\d+|'[^']+'))*)\s+(\S.*?)\s*$/i.exec(stmt.action);
+    if (fileChange) {
+      const designators = fileChange[2].match(/'[^']+'|\d+/g) ?? [];
+      if (fileChange[1].toUpperCase() === 'TEMPFILE') this.changeTempfiles(designators, fileChange[3]);
+      else this.changeDatafiles(designators, fileChange[3]);
       return emptyResult('Database altered.');
     }
     return emptyResult('Database altered.');
   }
 
   // ── Datafile maintenance ──────────────────────────────────────────
+
+  private changeDatafiles(designators: readonly string[], clause: string): void {
+    const state = /^(ONLINE|OFFLINE)(\s+(?:FOR\s+)?DROP)?$/i.exec(clause);
+    if (state) {
+      for (const designator of designators) this.applyDatafileState(designator, state[1].toUpperCase() === 'ONLINE', state[2] !== undefined);
+      return;
+    }
+    const paths = designators.map(designator => this.requireDatafile(designator).entry.path);
+    for (const path of paths) this.applyFileSizing(path, clause);
+  }
+
+  private changeTempfiles(designators: readonly string[], clause: string): void {
+    const files = designators.map(designator => this.requireTempfile(designator));
+    const state = /^(ONLINE|OFFLINE)$/i.exec(clause)?.[1].toUpperCase();
+    const drop = /^DROP(\s+INCLUDING\s+DATAFILES)?$/i.exec(clause);
+    for (const { tablespace, entry } of files) {
+      if (state !== undefined) entry.offline = state === 'OFFLINE';
+      else if (drop) this.detachFile(tablespace, entry.path, drop[1] !== undefined || entry.managed === true);
+      else this.applyFileSizing(entry.path, clause);
+    }
+  }
+
+  private requireTempfile(designator: string): { tablespace: TablespaceMeta; entry: DatafileEntry } {
+    const path = designator.startsWith("'") ? databaseFilePath(designator.slice(1, -1)) : this.storage.listTempfiles().find(({ fileNo }) => fileNo === Number(designator))?.path;
+    for (const tablespace of this.storage.getAllTablespaces()) {
+      const entry = tablespace.type === 'TEMPORARY' ? tablespace.datafiles.find(file => file.path === path) : undefined;
+      if (entry !== undefined) return { tablespace, entry };
+    }
+    throw oracleFailure(ORACLE_ERRORS.ORA_01516, path ?? designator);
+  }
+
+  private detachFile(tablespace: TablespaceMeta, path: string, erased: boolean): void {
+    this.storage.removeDatafile(tablespace, path);
+    if (!erased) return;
+    this.bus.publish({
+      topic: 'oracle.storage.datafile-dropped',
+      payload: { deviceId: this.deviceId, sid: this.sid, tablespace: tablespace.name, path },
+    });
+  }
+
+  private applyFileSizing(path: string, clause: string): void {
+    const resize = /^RESIZE\s+(\d+\s*[KMGT]?)$/i.exec(clause);
+    if (resize) return this.applyDatafileResize(path, resize[1].replace(/\s+/g, ''));
+    const extension = /^AUTOEXTEND\s+(ON|OFF)\b(.*)$/i.exec(clause);
+    if (extension === null) return;
+    const next = /\bNEXT\s+(\d+\s*[KMGT]?)/i.exec(extension[2])?.[1].replace(/\s+/g, '');
+    const maxSize = /\bMAXSIZE\s+(UNLIMITED|\d+\s*[KMGT]?)/i.exec(extension[2])?.[1].replace(/\s+/g, '');
+    this.applyDatafileAutoextend(path, extension[1].toUpperCase() === 'ON', next, maxSize);
+  }
 
   private requireDatafileUsable(fileNo: number, path: string): void {
     if (this.instance.datafileIsMissing(path)) {
@@ -484,6 +547,13 @@ export class InstanceAdminExecutor {
     if (state?.entry.needsRecovery === true) {
       throw datafileFailure(ORACLE_ERRORS.ORA_01113, { fileNo, path });
     }
+  }
+
+  private requireDatafile(designator: string): NumberedDatafile {
+    const state = designator.startsWith("'") ? this.storage.datafileStateByPath(databaseFilePath(designator.slice(1, -1))) : this.storage.datafileState(Number(designator));
+    const file = this.storage.numberedDatafiles().find(({ fileNo }) => fileNo === state?.fileNo);
+    if (file === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_01516, designator.replace(/'/g, ''));
+    return file;
   }
 
   private applyDatafileState(designator: string, online: boolean, forDrop: boolean): void {
@@ -507,6 +577,7 @@ export class InstanceAdminExecutor {
     }
     if (!this.storage.datafileIsOffline(state.fileNo)) this.leaveWithoutCheckpoint(state.entry);
     state.entry.offline = true;
+    this.storage.leaveOnlineBackup(state.entry);
   }
 
   private forgetStop(entry: DatafileEntry): void {
@@ -524,6 +595,8 @@ export class InstanceAdminExecutor {
   private applyDatafileResize(path: string, size: string): void {
     const owner = this.storage.getAllTablespaces().find((candidate) => candidate.datafiles.some((file) => file.path === path));
     if (owner?.status === 'READ ONLY') throw oracleFailure(ORACLE_ERRORS.ORA_02495, path, owner.name);
+    const offline = this.storage.listDatafiles().find(file => file.path === path && file.offline);
+    if (offline !== undefined) throw datafileFailure(ORACLE_ERRORS.ORA_00376, offline);
     const ts = this.storage.resizeDatafile(path, size);
     if (!ts) throw new OracleError(1516, oracleError(ORACLE_ERRORS.ORA_01516, path).replace(/^ORA-\d+: /, ''));
     this.bus.publish({
@@ -611,32 +684,19 @@ export class InstanceAdminExecutor {
     const encryptsByDefault = this.instance.getParameter('encrypt_new_tablespaces')?.toUpperCase() === 'ALWAYS';
     const encryption = stmt.encrypted || encryptsByDefault ? this.newTablespaceEncryption(stmt.encryptionAlgorithm) : undefined;
     if (this.storage.getTablespace(stmt.name) !== undefined && this.storage.getTablespace(stmt.name) !== null) throw oracleFailure(ORACLE_ERRORS.ORA_01543, stmt.name.toUpperCase());
-    const requested = [{ path: stmt.datafile, size: stmt.size, autoextend: stmt.autoextend }, ...(stmt.moreDatafiles ?? [])];
-    for (const file of requested) {
-      if (this.storage.datafileStateByPath(file.path) !== null) {
-        const message = oracleError(ORACLE_ERRORS.ORA_01537, file.path);
-        throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
-      }
-    }
+    if (stmt.datafiles.length === 0 && !this.instance.getParameter('db_create_file_dest')) throw oracleFailureAt(stmt.endsAt, ORACLE_ERRORS.ORA_02199);
+    const written: readonly DatafileSpec[] = stmt.datafiles.length === 0 ? [{ path: '', size: '', nameAt: stmt.endsAt }] : stmt.datafiles;
+    const requested = written.map(file => this.requestedDatafile(file, stmt.name, stmt.temporary === true));
     const type: 'PERMANENT' | 'TEMPORARY' | 'UNDO' = stmt.temporary ? 'TEMPORARY' : stmt.undo ? 'UNDO' : 'PERMANENT';
-    if (stmt.size === '' && stmt.datafile !== '') {
-      throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01119), [oracleError(ORACLE_ERRORS.ORA_01119, stmt.datafile), oracleError(ORACLE_ERRORS.ORA_17610, stmt.datafile), ORACLE_ERRORS.ORA_27037, ...missingFileOsLines(7)].join('\n').replace(/^ORA-\d+: /, ''));
-    }
     const blockSize = this.tablespaceBlockSize(stmt.blockSize);
     const bigfile = stmt.bigfile ?? false;
-    if (type === 'PERMANENT' && parseSize(stmt.size) < (bigfile ? BIGFILE_MINIMUM_BLOCKS : SMALLFILE_MINIMUM_BLOCKS) * TABLESPACE_BLOCK_SIZE) throw oracleFailure(ORACLE_ERRORS.ORA_03214);
-    const datafiles = requested.map(file => ({
-      path: file.path, size: file.size, autoextend: file.autoextend?.on ?? false,
-      maxSize: file.autoextend?.maxSize,
-      nextSize: file.autoextend?.next,
-      creation: this.instance.creationPoint(),
-    }));
+    if (type === 'PERMANENT' && parseSize(requested[0].size) < (bigfile ? BIGFILE_MINIMUM_BLOCKS : SMALLFILE_MINIMUM_BLOCKS) * TABLESPACE_BLOCK_SIZE) throw oracleFailure(ORACLE_ERRORS.ORA_03214);
     const uniformBytes = stmt.uniformSize === undefined ? undefined : parseSize(stmt.uniformSize);
     this.storage.createTablespace({
       name: stmt.name.toUpperCase(),
       type,
       status: 'ONLINE',
-      datafiles,
+      datafiles: requested,
       blockSize,
       bigfile,
       logging: stmt.logging,
@@ -645,6 +705,8 @@ export class InstanceAdminExecutor {
       allocationType: stmt.allocationType,
       encrypted: encryption !== undefined,
       encryption,
+      ...(stmt.forceLogging ? { forceLogging: true } : {}),
+      ...(stmt.flashbackOn === undefined ? {} : { flashbackOn: stmt.flashbackOn }),
       ...(uniformBytes === undefined ? {} : { initialExtent: uniformBytes, nextExtent: uniformBytes, minExtentLength: uniformBytes }),
     });
     this.bus.publish({
@@ -654,10 +716,38 @@ export class InstanceAdminExecutor {
         sid: this.sid,
         name: stmt.name.toUpperCase(),
         type,
-        datafiles,
+        datafiles: requested,
       },
     });
+    if (stmt.offline) this.storage.setTablespaceStatus(stmt.name, 'OFFLINE', this.instance.checkpointToFreeze());
     return emptyResult('Tablespace created.');
+  }
+
+  private requireFreeFileName({ path, reuse }: DatafileSpec): void {
+    const attached = this.storage.datafileStateByPath(path) !== null || this.storage.listTempfiles().some(file => file.path === path);
+    if (attached) throw oracleFailure(ORACLE_ERRORS.ORA_01537, path);
+    if (reuse || this.instance.hostFileBytes(path) === null) return;
+    throw oracleFailure([oracleError(ORACLE_ERRORS.ORA_01119, path), ORACLE_ERRORS.ORA_27038, osAdditionalInformation(1)].join('\n'));
+  }
+
+  private requestedDatafile(file: DatafileSpec, tablespace: string, temporary: boolean): DatafileEntry {
+    const managed = file.path === '';
+    if (managed && !this.instance.getParameter('db_create_file_dest')) throw oracleFailureAt(file.nameAt, ORACLE_ERRORS.ORA_02236);
+    if (!managed) this.requireFreeFileName(file);
+    const existing = !managed && file.size === '' && file.reuse ? this.instance.hostFileBytes(file.path) : null;
+    if (!managed && file.size === '' && existing === null) {
+      throw oracleFailure([oracleError(ORACLE_ERRORS.ORA_01119, file.path), oracleError(ORACLE_ERRORS.ORA_17610, file.path), ORACLE_ERRORS.ORA_27037, ...missingFileOsLines(7)].join('\n'));
+    }
+    const growsByDefault = managed && file.size === '' && file.autoextend === undefined;
+    return {
+      path: managed ? this.instance.managedDatafilePath(tablespace, undefined, temporary) : file.path,
+      size: file.size !== '' ? file.size : existing === null ? MANAGED_FILE_SIZE : String(existing - TABLESPACE_BLOCK_SIZE),
+      autoextend: growsByDefault || (file.autoextend?.on ?? false),
+      maxSize: growsByDefault ? 'UNLIMITED' : file.autoextend?.maxSize,
+      nextSize: growsByDefault ? MANAGED_FILE_SIZE : file.autoextend?.next,
+      creation: this.instance.creationPoint(),
+      ...(managed ? { managed: true as const } : {}),
+    };
   }
 
   private tablespaceBlockSize(text: string | undefined): number {
@@ -686,7 +776,9 @@ export class InstanceAdminExecutor {
     if (this.isActiveUndoTablespace(ts.name)) throw oracleFailure(ORACLE_ERRORS.ORA_30013, ts.name);
     if (ts.name === this.instance.getDefaultTablespace('PERMANENT')) throw oracleFailure(ORACLE_ERRORS.ORA_12919);
     if (ts.name === this.instance.getDefaultTablespace('TEMPORARY')) throw oracleFailure(ORACLE_ERRORS.ORA_12906);
+    this.onlineBackup.requireWritesPreventable(this.onlineBackup.filesOf(ts));
     const datafiles = ts.datafiles.map(d => d.path);
+    const managedFiles = ts.datafiles.filter(d => d.managed === true).map(d => d.path);
     const type: 'PERMANENT' | 'TEMPORARY' | 'UNDO' = ts.type ?? 'PERMANENT';
     const contents = this.storage.getAllTables().filter(t => this.storage.tablespaceOf(t) === ts.name);
     if (contents.length > 0) {
@@ -703,6 +795,7 @@ export class InstanceAdminExecutor {
         type,
         datafiles,
         removeDatafiles: stmt.includeDatafiles ?? false,
+        managedFiles,
       },
     });
     return emptyResult('Tablespace dropped.');
@@ -710,12 +803,42 @@ export class InstanceAdminExecutor {
 
   executeAlterTablespace(stmt: AlterTablespaceStatement): ResultSet {
     const { action } = stmt;
+    if (this.instance.state !== 'OPEN' && action.kind !== 'END_BACKUP') throw oracleFailure(ORACLE_ERRORS.ORA_01109);
     const manageable = MANAGE_TABLESPACE_ACTIONS.has(action.kind) && !(action.kind === 'OFFLINE' && action.mode === 'IMMEDIATE');
     this.deps.privileges.requireSystemPrivilege('ALTER TABLESPACE', ...(manageable ? ['MANAGE TABLESPACE'] : []));
+    if (action.kind === 'RENAME_TO' && this.storage.getTablespace(action.newName)) throw oracleFailure(ORACLE_ERRORS.ORA_02154, action.newName.toUpperCase());
     const ts = this.storage.getTablespace(stmt.name);
-    if (!ts) throw new OracleError(959, `tablespace '${stmt.name.toUpperCase()}' does not exist`);
+    if (!ts) throw oracleFailure(ORACLE_ERRORS.ORA_00959, stmt.name.toUpperCase());
+    this.requireSuitableStatus(ts, action);
     this.applyAlterTablespaceAction(ts.name, stmt.action);
     return emptyResult('Tablespace altered.');
+  }
+
+  private requireSuitableStatus(ts: TablespaceMeta, action: AlterTablespaceAction): void {
+    if (ts.type === 'TEMPORARY') return;
+    const refuse = (template: string): never => { throw oracleFailure(template, ts.name); };
+    switch (action.kind) {
+      case 'READ_WRITE': if (ts.status !== 'READ ONLY') refuse(ORACLE_ERRORS.ORA_01646); return;
+      case 'READ_ONLY':
+        if (ts.status === 'READ ONLY') refuse(ORACLE_ERRORS.ORA_01644);
+        if (ts.status === 'OFFLINE') refuse(ORACLE_ERRORS.ORA_01539);
+        return;
+      case 'OFFLINE':
+        if (ts.status === 'OFFLINE') refuse(ORACLE_ERRORS.ORA_01539);
+        if (action.mode === undefined || action.mode === 'NORMAL') this.requireNoFileOffline(ts, ORACLE_ERRORS.ORA_01191);
+        return;
+      case 'ADD_DATAFILE': if (ts.status !== 'ONLINE') refuse(ORACLE_ERRORS.ORA_01641); return;
+      case 'RENAME_TO':
+        if (ts.name === 'SYSTEM' || ts.name === 'SYSAUX') throw oracleFailure(ORACLE_ERRORS.ORA_00712);
+        this.requireNoFileOffline(ts, ORACLE_ERRORS.ORA_01135);
+        return;
+      default: return;
+    }
+  }
+
+  private requireNoFileOffline(ts: TablespaceMeta, template: string): void {
+    const offline = this.onlineBackup.filesOf(ts).find(({ entry }) => ts.status === 'OFFLINE' || entry.offline === true);
+    if (offline !== undefined) throw datafileFailure(template, { fileNo: offline.fileNo, path: offline.entry.path });
   }
 
   private applyAlterTablespaceAction(name: string, action: AlterTablespaceAction): void {
@@ -726,10 +849,23 @@ export class InstanceAdminExecutor {
         topic: 'oracle.storage.tablespace-status-changed',
         payload: { deviceId: this.deviceId, sid: this.sid, name: ts.name, oldStatus, newStatus },
       });
+    if (ts.type === 'TEMPORARY' && !allowedOnTemporary(action)) throw oracleFailure(ORACLE_ERRORS.ORA_03217);
     switch (action.kind) {
+      case 'TEMPFILE_STATE':
+        if (ts.type !== 'TEMPORARY') throw oracleFailure(ORACLE_ERRORS.ORA_02142);
+        for (const file of ts.datafiles) file.offline = !action.online;
+        return;
+      case 'BEGIN_BACKUP': this.onlineBackup.beginTablespace(ts); return;
+      case 'END_BACKUP': this.onlineBackup.endTablespace(ts); return;
+      case 'DROP_DATAFILE': {
+        const entry = requireDroppableFile(storage, this.instance, ts, action.file, action.temporary);
+        this.onlineBackup.requireWritesPreventable(this.onlineBackup.filesOf(ts).filter(file => file.entry === entry));
+        this.detachFile(ts, entry.path, true);
+        return;
+      }
       case 'ADD_DATAFILE': {
         if (ts.bigfile) throw oracleFailure(ORACLE_ERRORS.ORA_32771);
-        const df = { path: action.path, size: action.size, autoextend: action.autoextend ?? false, maxSize: action.maxSize, nextSize: action.nextSize, creation: this.instance.creationPoint() };
+        const df = this.requestedDatafile(action.file, ts.name, ts.type === 'TEMPORARY');
         const updated = storage.addDatafileToTablespace(name, df);
         if (!updated) return;
         this.bus.publish({
@@ -744,7 +880,7 @@ export class InstanceAdminExecutor {
       }
       case 'ONLINE': case 'READ_WRITE': {
         const old = ts.status;
-        if (action.kind === 'ONLINE' && old === 'OFFLINE') {
+        if (action.kind === 'ONLINE' && ts.type !== 'TEMPORARY') {
           for (const file of storage.listDatafiles().filter((candidate) => candidate.tablespace === ts.name)) this.requireDatafileUsable(file.fileNo, file.path);
           for (const entry of ts.datafiles) { entry.offline = false; delete entry.stopScn; }
         }
@@ -758,12 +894,16 @@ export class InstanceAdminExecutor {
         if (action.mode === 'IMMEDIATE' && !this.instance.archiveLogMode) {
           throw new OracleError(1145, 'offline immediate disallowed unless media recovery enabled');
         }
+        if (action.mode !== 'IMMEDIATE') this.onlineBackup.requireWritesPreventable(this.onlineBackup.filesOf(ts));
+        for (const entry of ts.datafiles) storage.leaveOnlineBackup(entry);
         if (action.mode === 'IMMEDIATE' && old === 'ONLINE') for (const entry of ts.datafiles) this.leaveWithoutCheckpoint(entry);
         if (old !== 'READ ONLY' && storage.setTablespaceStatus(name, 'OFFLINE', action.mode === 'IMMEDIATE' ? undefined : this.instance.checkpointToFreeze())) publishStatus(old, 'OFFLINE');
         return;
       }
       case 'READ_ONLY': {
         const old = ts.status;
+        this.onlineBackup.requireWritesPreventable(this.onlineBackup.filesOf(ts));
+        this.requireNoFileOffline(ts, ORACLE_ERRORS.ORA_01230);
         if (storage.setTablespaceStatus(name, 'READ ONLY', old === 'READ ONLY' ? undefined : this.instance.checkpointToFreeze())) publishStatus(old, 'READ ONLY');
         return;
       }
@@ -798,7 +938,6 @@ export class InstanceAdminExecutor {
         else this.applyDatafileAutoextend(file.path, action.on, action.nextSize, action.maxSize);
         return;
       }
-      case 'BEGIN_BACKUP': case 'END_BACKUP':
       case 'SHRINK_SPACE': case 'COALESCE': case 'DEFAULT_ATTRIBUTES':
         return;
       case 'ENCRYPTION': {

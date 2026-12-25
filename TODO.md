@@ -7839,3 +7839,17 @@ temps. Deux chemins rendent la main tout de suite : un script (`sqlplus … <<EO
 appele DANS une procedure stockee ou une fonction. **Bloque par** : ces deux chemins sont synchrones de bout en bout
 (`settle(processLineSliced(…, Infinity))` et `PlsqlInterpreter.drive`) ; les faire attendre demande de rendre l'appel d'un
 sous-programme et le flux d'un script interruptibles, un chantier a l'echelle du moteur.
+
+### [oracle] CREATE CLUSTER, CREATE EDITION et CREATE ROLLBACK SEGMENT sont inconnus du simulateur
+
+**Mesure** (19.3 reelle) : `create rollback segment rzz` repond `Rollback segment created.`, `create edition ezz` repond `Edition created.` et `alter session set
+edition = ezz` change `SYS_CONTEXT('USERENV','CURRENT_EDITION_NAME')`, `create cluster czz (a number) size 512` repond `Cluster created.`, `drop cluster czz` d'une grappe
+qui porte une table repond `ORA-00951`. Le simulateur refuse les trois creations en `ORA-00901` et les suppressions en `ORA-00950`. **Pourquoi ce n'est pas ferme** : une
+edition demande de versionner chaque vue, synonyme et unite PL/SQL ; une grappe demande un segment partage par plusieurs tables. Un chantier par objet, a mener dans
+son propre lot.
+
+### [oracle] `ALTER TABLE t ALLOCATE EXTENT (DATAFILE '...')` n'enregistre pas le fichier
+
+**Mesure** (19.3 reelle) : apres cette commande, `ALTER TABLESPACE ... DROP DATAFILE` de ce fichier repond `ORA-03262: the file is non-empty`. Le simulateur accepte la
+commande sans ajouter d'etendue (voir aussi `[oracle-segment-extents]`), donc le fichier part. **Bloque par** : le modele des etendues derive leur place du volume de la
+table, il ne garde pas d'etendue demandee a la main.

@@ -192,6 +192,7 @@ export const RMAN_ERRORS = {
   RMAN_06171_TARGET: 'RMAN-06171: not connected to target database',
   RMAN_06172: 'RMAN-06172: no AUTOBACKUP found or specified handle is not a valid copy or piece',
   RMAN_06030: 'RMAN-06030: the DELETE [ALL] INPUT option may not be used with a datafile backup set',
+  RMAN_06554: 'RMAN-06554: warning: file %s is in backup mode',
   RMAN_06056: 'RMAN-06056: could not access datafile %s',
   RMAN_06059: 'RMAN-06059: expected archived log not found, loss of archived log compromises recoverability',
   RMAN_06060: 'RMAN-06060: warning: skipping datafile compromises tablespace %s recoverability',

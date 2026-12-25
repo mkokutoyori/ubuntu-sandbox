@@ -10,6 +10,7 @@ import { captureFields } from './triggers/memento';
 import { copyWithSerial, forgetNumbering, restartNumbering } from '../engine/storage/RowIdentity';
 import { OracleError } from '../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleError } from './OracleConfig';
+import { oracleFailure } from './OracleFailure';
 import {
   BaseStorage, indexOwnerOf, type TableMeta, type ColumnMeta, type CellValue, type StorageRow, type IndexMeta, type DeleteScan, type UpdateScan,
 } from '../engine/storage/BaseStorage';
@@ -21,7 +22,7 @@ import { TransactionCoordinator, type UndoRecordsProvider } from './transaction/
 import { rowsPerBlock, storedValueLength } from './storage/BlockModel';
 import { averageRowLengthOf, estimateTablespaceUsedBytes } from './storage/SegmentCatalog';
 import { BlockChangeLedger } from './storage/BlockChangeLedger';
-import { fileHeaderBytes, parseSize, ROW_FOOTPRINT_BYTES, UNLIMITED_DATAFILE_BYTES } from './views/_fileSize';
+import { fileHeaderBytes, parseSize, ROW_FOOTPRINT_BYTES, fileCeilingBytes } from './views/_fileSize';
 import { implicitToDate } from './functions/valueUtils';
 import { createSequenceMeta } from './sequences/SequenceRules';
 
@@ -55,6 +56,14 @@ export interface DatafileEntry {
   createdSize?: string;
   stopScn?: number;
   copyTag?: string;
+  onlineBackup?: OnlineBackupMark;
+  managed?: true;
+}
+
+export interface OnlineBackupMark {
+  readonly active: boolean;
+  readonly scn: number;
+  readonly timeMs: number;
 }
 
 function resizeTo(file: DatafileEntry, size: string): void {
@@ -75,6 +84,7 @@ export interface ListedDatafile {
   tablespace: string;
   readOnly: boolean;
   offline: boolean;
+  inOnlineBackup?: boolean;
   needsRecovery?: boolean;
   frozenCheckpointScn?: number;
   frozenCheckpointTimeMs?: number;
@@ -506,7 +516,24 @@ export class OracleStorage extends BaseStorage {
       if (entry.restoredCheckpoint?.scn !== scn) continue;
       delete entry.needsRecovery;
       delete entry.restoredCheckpoint;
+      this.leaveOnlineBackup(entry);
     }
+  }
+
+  leaveOnlineBackup(entry: DatafileEntry): void {
+    if (entry.onlineBackup !== undefined) entry.onlineBackup = { ...entry.onlineBackup, active: false };
+  }
+
+  abandonOnlineBackups(): void {
+    for (const { entry } of this.permanentEntries()) {
+      if (entry.onlineBackup?.active !== true) continue;
+      entry.needsRecovery = true;
+      entry.restoredCheckpoint = { scn: entry.onlineBackup.scn, timeMs: entry.onlineBackup.timeMs };
+    }
+  }
+
+  removeDatafile(tablespace: TablespaceMeta, path: string): void {
+    tablespace.datafiles = tablespace.datafiles.filter(entry => entry.path !== path);
   }
 
   /**
@@ -523,6 +550,7 @@ export class OracleStorage extends BaseStorage {
     return {
       fileNo: df.fileNo!, path: df.path, sizeBytes: parseSize(df.size), tablespace: ts.name, readOnly: ts.status === 'READ ONLY', offline: ts.status === 'OFFLINE' || df.offline === true,
       ...(df.needsRecovery === true ? { needsRecovery: true } : {}),
+      ...(df.onlineBackup?.active === true ? { inOnlineBackup: true } : {}),
       ...(df.frozenCheckpoint === undefined ? {} : { frozenCheckpointScn: df.frozenCheckpoint.scn, frozenCheckpointTimeMs: df.frozenCheckpoint.timeMs }),
       ...(df.restoredCheckpoint === undefined ? {} : { restoredCheckpointScn: df.restoredCheckpoint.scn }),
       ...(df.creation === undefined ? {} : { creation: df.creation }),
@@ -536,7 +564,7 @@ export class OracleStorage extends BaseStorage {
     for (const ts of this.getAllTablespaces()) {
       if (ts.type !== 'TEMPORARY') continue;
       for (const df of ts.datafiles) {
-        out.push({ fileNo: fileNo++, path: df.path, sizeBytes: parseSize(df.size), tablespace: ts.name, autoextend: df.autoextend, maxSizeBytes: this.datafileMaxBytes(df) });
+        out.push({ fileNo: fileNo++, path: df.path, sizeBytes: parseSize(df.size), tablespace: ts.name, autoextend: df.autoextend, maxSizeBytes: this.datafileMaxBytes(df, ts.bigfile) });
       }
     }
     return out;
@@ -743,7 +771,7 @@ export class OracleStorage extends BaseStorage {
     if (!ts) return null;
     const newKey = newName.toUpperCase();
     if (this.tablespaces.has(newKey)) {
-      throw new OracleError(1543, oracleError(ORACLE_ERRORS.ORA_01543, newName.toUpperCase()).replace(/^ORA-\d+: /, ''));
+      throw oracleFailure(ORACLE_ERRORS.ORA_02154, newKey);
     }
     ts.name = newKey;
     this.tablespaces.delete(key);
@@ -835,10 +863,9 @@ export class OracleStorage extends BaseStorage {
     return Math.max(this.getTablespaceAllocatedBytes(name) - this.getTablespaceUsedBytes(name), 0);
   }
 
-  datafileMaxBytes(df: TablespaceMeta['datafiles'][number]): number {
+  datafileMaxBytes(df: DatafileEntry, bigfile?: boolean): number {
     if (!df.autoextend) return parseSize(df.size);
-    if (!df.maxSize || df.maxSize.toUpperCase() === 'UNLIMITED') return UNLIMITED_DATAFILE_BYTES;
-    return parseSize(df.maxSize);
+    return fileCeilingBytes(df.maxSize, bigfile);
   }
 
   reserveTablespaceSpace(name: string, growthBytes: number): TablespaceCapacityResult {
@@ -851,7 +878,7 @@ export class OracleStorage extends BaseStorage {
       if (free >= growthBytes) break;
       if (!df.autoextend) continue;
       const current = parseSize(df.size);
-      const maxBytes = this.datafileMaxBytes(df);
+      const maxBytes = this.datafileMaxBytes(df, ts.bigfile);
       if (current >= maxBytes) continue;
       const shortfall = growthBytes - free;
       const step = autoextendIncrementBytes(df);
