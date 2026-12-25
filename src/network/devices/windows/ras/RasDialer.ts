@@ -126,8 +126,8 @@ export class RasDialer {
 
   constructor(private readonly host: RasHost) {}
 
-  isConnected(connection: string): boolean {
-    return this.connections.has(connection.toLowerCase());
+  connectedNames(): string[] {
+    return [...this.connections.values()].map((connection) => connection.name);
   }
 
   dial(phonebook: VpnPhonebookEntry, serverName: string, server: IPAddress, user: string, password: string): RasDialOutcome {
