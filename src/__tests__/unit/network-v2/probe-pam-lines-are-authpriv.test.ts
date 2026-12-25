@@ -29,7 +29,7 @@ async function lab() {
   await cli.executeCommand('sshpass -p wrong ssh -o StrictHostKeyChecking=no carol@10.0.0.1 true');
   await cli.executeCommand('sshpass -p wrong ssh -o StrictHostKeyChecking=no ghost@10.0.0.1 true');
   const facilityOf = async (pattern: string): Promise<string> =>
-    String(await srv.executeCommand(`journalctl -g '${pattern}' -o verbose --output-fields=SYSLOG_FACILITY -n 1 | grep SYSLOG_FACILITY`)).trim();
+    String(await srv.executeCommand(`journalctl -g '${pattern}' -o verbose --output-fields=SYSLOG_FACILITY | grep SYSLOG_FACILITY | tail -n 1`)).trim();
   return { srv, facilityOf };
 }
 

@@ -11,6 +11,8 @@
  * The files of the first two boots hold two data objects (the boot id and the pid of the next daemon) that no entry references: when the
  * next daemon starts it finds a different sequence number id, its first append creates its data in the old file and fails, and it
  * rotates; registerOrphans reproduces that from the first entry of the following boot.
+ * _RUNTIME_SCOPE was added to journald in 252, so the daemon of Ubuntu 22.04 (249.11, src/journal/journald-server.c) never writes it: the
+ * recorded entries are compared without it, and it is handed to the file as the driver messages are, so that the counters stay those of the real file.
  * Measured before the port (modules absent, git stash push -u -- src/network): every case falls.
  */
 import { describe, it, expect } from 'vitest';
@@ -45,6 +47,10 @@ const field = (entry: Entry, name: string): string | null => {
   return found ? Buffer.from(found[1], 'base64').toString('latin1') : null;
 };
 const itemOf = (name: string, value: string): Uint8Array => Uint8Array.from(Buffer.concat([Buffer.from(`${name}=`), Buffer.from(value, 'base64')]));
+
+const RUNTIME_SCOPE_FIELD = '_RUNTIME_SCOPE';
+const RUNTIME_SCOPE = Uint8Array.from(Buffer.from(`${RUNTIME_SCOPE_FIELD}=system`));
+const knownTo249 = (fields: Array<[string, string]>): Array<[string, string]> => fields.filter(([name]) => name !== RUNTIME_SCOPE_FIELD);
 
 const bootIds = [...new Set(fixture.entries.map(e => e.bootId))];
 const label = Uint8Array.from(Buffer.from(field(fixture.entries.find(e => field(e, '_SELINUX_CONTEXT') !== null)!, '_SELINUX_CONTEXT') as string, 'latin1'));
@@ -87,9 +93,9 @@ function replay(boot: number): { outcomes: Outcome[]; header: Header; counters: 
     },
     write: items => {
       const expected = queue.shift();
-      const record = set.append(items, expected?.realtime ?? 0, expected?.monotonic ?? 0, bootId);
-      produced.push(record.fields.map(([name, value]) => [name, Buffer.from(value).toString('base64')]));
-      expectedNow.push(expected === undefined ? [['<nothing stored>', '']] : expected.fields);
+      const record = set.append([...items, RUNTIME_SCOPE], expected?.realtime ?? 0, expected?.monotonic ?? 0, bootId);
+      produced.push(knownTo249(record.fields.map(([name, value]) => [name, Buffer.from(value).toString('base64')])));
+      expectedNow.push(expected === undefined ? [['<nothing stored>', '']] : knownTo249(expected.fields));
     },
   };
   const server = new JournaldServer(host, DEFAULT_JOURNALD_SETTINGS);

@@ -1101,14 +1101,14 @@ Brulerie (`linux-server`) :
   controleur de cgroup. La memoire des unites est la somme des RSS de leurs processus, le temps CPU celui que le simulateur leur compte.
 - **SysV** : sur jammy, `systemctl enable` d'une unite qui a un script `/etc/init.d` ecrit d'abord `Synchronizing state of X.service with
   SysV service script with /lib/systemd/systemd-sysv-install.` et `Executing: ...` ; ni les scripts ni ces lignes n'existent.
-- **Deux versions de systemd sur une machine** : `journalctl`, `loginctl`, `hostnamectl` et `systemd-id128` annoncent systemd 255
-  (`JOURNALCTL_VERSION` et `SYSTEMD_FEATURES` de `JournalctlTool.ts`, dont ils sont portes) et le journal porte `_RUNTIME_SCOPE` (ajoute en
-  252), quand `systemctl`, `networkctl`, `resolvectl`, dpkg et la banniere d'amorcage annoncent la version du paquet systemd installe
-  (249.11-0ubuntu3 a l'image, `systemd/SystemdVersion.ts`).
+- **Fichiers du journal au format de systemd 252+** : `JournalImage`/`JournalLayout` ecrivent des fichiers COMPACT (offsets de 32 bits),
+  les drapeaux `TAIL_ENTRY_BOOT_ID` / `SEALED_CONTINUOUS` et l'en-tete agrandi de 252/254, quand le journald 249.11 de la machine ecrit le
+  format a 64 bits (`src/libsystemd/sd-journal/journal-def.h`, v249) ; `journalctl --header` et `--verify` montrent donc des drapeaux
+  qu'un vrai 22.04 n'a pas.
 - **Deux instants d'amorcage** : `HostLifecycle` (lu par `/proc/uptime`, `uptime`, `w`) et `LinuxLogManager.bootTime` (lu par le monotone
   du journal) different : apres un import, `/proc/uptime` vaut `0.00 0.00` quand `journalctl -o short-monotonic` date les lignes a 30 s.
 **Pourquoi ce n'est pas ferme** : la limite de taches demande le modele `threads-max` ;
-aligner les outils 255 sur 249 demande de relire chacun contre sa source 249 ; les deux horloges d'amorcage sont un changement du chemin
+reecrire le format des fichiers du journal demande des enregistrements d'un vrai 249 (les oracles sont ceux d'un 255) ; les deux horloges d'amorcage sont un changement du chemin
 d'amorcage (voir « Amorcage d'une machine posee sur le canevas » plus haut).
 
 ### [systemd] montages reseau a l'amorcage : seules les lignes de l'unite `.mount` sont ecrites

@@ -112,7 +112,6 @@ import { readResolverIP } from './linux/commands/dns/resolverIP';
 import { systemdColorsEnabled, systemdPalette } from './linux/systemd/SystemdColors';
 import { journalctlHost } from './linux/journal/LinuxJournalctlHost';
 import { runJournalctl } from './linux/journal/JournalctlTool';
-import { cursorOf } from './linux/journal/JournalRecord';
 import { RSYSLOG_SEEDED_FILES, RSYSLOG_ROTATE_PATH, RSYSLOG_ROTATE_UBUNTU } from './linux/syslog/RsyslogFiles';
 import { NtpAgent, type NtpHost } from '../ntp/NtpAgent';
 import { sendDynamicUpdate } from '../dns/update/DynamicUpdateClient';
@@ -7595,13 +7594,8 @@ export abstract class LinuxMachine extends EndHost
 
   followJournal(args: string[], sink: (line: string) => void, onTerminal = false): () => void {
     const host = journalctlHost(this.executor, onTerminal, systemdPalette(systemdColorsEnabled(onTerminal, this.executor.environmentOfCommand())));
-    const journald = this.executor.logMgr.journald;
-    const tail = journald.records()[journald.records().length - 1];
-    let last = tail === undefined ? null : cursorOf(tail);
-    return journald.onRecord((record) => {
-      const argv = [...args, ...(last === null ? [] : [`--after-cursor=${last}`])];
-      last = cursorOf(record);
-      const out = runJournalctl(host, argv).stdout;
+    return this.executor.logMgr.journald.onRecord((record) => {
+      const out = runJournalctl({ ...host, records: () => [record] }, args).stdout;
       for (const line of out.split('\n')) if (line.length > 0) sink(line);
     });
   }
