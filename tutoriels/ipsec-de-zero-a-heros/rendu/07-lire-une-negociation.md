@@ -65,7 +65,7 @@ reading from file ikev1.pcap, link-type EN10MB (Ethernet), snapshot length 26214
             (t: #1 id=ike (type=enc value=aes)(type=hash value=sha2-256)(type=group desc value=modp2048)(type=auth value=preshared)(type=lifetype value=sec)(type=lifeduration value=7080)(type=keylen value=0100))))
     (vid: len=16)
     (vid: len=16)
-08:12:58.706806 IP (tos 0x0, ttl 63, id 44691, offset 0, flags [DF], proto UDP (17), length 152)
+08:12:58.706805 IP (tos 0x0, ttl 63, id 44691, offset 0, flags [DF], proto UDP (17), length 152)
     203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 00000000: phase 1 R ident:
     (sa: doi=ipsec situation=identity
         (p: #1 protoid=isakmp transform=1
@@ -88,12 +88,12 @@ reading from file ikev1.pcap, link-type EN10MB (Ethernet), snapshot length 26214
     203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 00000000: phase 1 I ident[E]: [encrypted id]
 08:12:58.706843 IP (tos 0x0, ttl 63, id 44693, offset 0, flags [DF], proto UDP (17), length 104)
     203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 00000000: phase 1 R ident[E]: [encrypted id]
-08:12:58.706850 IP (tos 0x0, ttl 63, id 43082, offset 0, flags [DF], proto UDP (17), length 216)
-    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid c4c5b9fa: phase 2/others I oakley-quick[E]: [encrypted hash]
-08:12:58.706858 IP (tos 0x0, ttl 63, id 44694, offset 0, flags [DF], proto UDP (17), length 216)
-    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid c4c5b9fa: phase 2/others R oakley-quick[E]: [encrypted hash]
-08:12:58.706863 IP (tos 0x0, ttl 63, id 43083, offset 0, flags [DF], proto UDP (17), length 104)
-    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid c4c5b9fa: phase 2/others I oakley-quick[E]: [encrypted hash]
+08:12:58.706849 IP (tos 0x0, ttl 63, id 43082, offset 0, flags [DF], proto UDP (17), length 216)
+    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 3a3ae1a6: phase 2/others I oakley-quick[E]: [encrypted hash]
+08:12:58.706857 IP (tos 0x0, ttl 63, id 44694, offset 0, flags [DF], proto UDP (17), length 216)
+    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 3a3ae1a6: phase 2/others R oakley-quick[E]: [encrypted hash]
+08:12:58.706862 IP (tos 0x0, ttl 63, id 43083, offset 0, flags [DF], proto UDP (17), length 104)
+    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 3a3ae1a6: phase 2/others I oakley-quick[E]: [encrypted hash]
 [1]+  Done                    tcpdump -i eth0 -n -w ikev1.pcap udp port 500
 ```
 
@@ -112,19 +112,128 @@ Une dernière curiosité, avec `-vv` :
 ```console
 root@ecoute:~# tcpdump -n -vv -c 2 -r ikev1.pcap | grep cookie
 reading from file ikev1.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-    203.0.113.10.500 > 203.0.113.14.500: [no cksum] isakmp 1.0 msgid 00000000 cookie 8c4f1dedac8ee586->0000000000000000: phase 1 I ident:
-    203.0.113.14.500 > 203.0.113.10.500: [no cksum] isakmp 1.0 msgid 00000000 cookie 8c4f1dedac8ee586->c540b305b383cc97: phase 1 R ident:
+    203.0.113.10.500 > 203.0.113.14.500: [no cksum] isakmp 1.0 msgid 00000000 cookie 36d699bbc1ce13f6->0000000000000000: phase 1 I ident:
+    203.0.113.14.500 > 203.0.113.10.500: [no cksum] isakmp 1.0 msgid 00000000 cookie 36d699bbc1ce13f6->a222434e8b7ecc9c: phase 1 R ident:
 ```
 
 Le **cookie** est un numéro de dossier de huit octets. Dans le premier message, la moitié droite est à zéro : Ancelin n'a pas encore ouvert le sien. Dans la réponse, elle est remplie. Voilà comment deux passerelles qui mènent cinquante négociations de front ne les mélangent pas.
 
+### L'enveloppe, octet par octet
+
+`tcpdump` nous mâche le travail, et c'est très bien. Mais il faut l'avoir fait une fois soi-même, comme on a fait un jour une division à la main. L'option `-X` affiche les octets bruts. Prenons le premier message, et lui seul :
+
+```console
+root@ecoute:~# tcpdump -n -X -c 1 -r ikev1.pcap
+reading from file ikev1.pcap, link-type EN10MB (Ethernet), snapshot length 262144
+08:12:58.706800 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+	0x0000:  4500 0098 a847 4000 3f11 1af4 cb00 710a  E....G@.?.....q.
+	0x0010:  cb00 710e 01f4 01f4 0084 0000 36d6 99bb  ..q.........6...
+	0x0020:  c1ce 13f6 0000 0000 0000 0000 0110 0200  ................
+	0x0030:  0000 0000 0000 007c 0d00 0038 0000 0001  .......|...8....
+	0x0040:  0000 0001 0000 002c 0101 0001 0000 0024  .......,.......$
+	0x0050:  0101 0000 8001 0007 8002 0004 8004 000e  ................
+	0x0060:  8003 0001 800b 0001 800c 7080 800e 0100  ..........p.....
+	0x0070:  0d00 0014 4a13 1c81 0703 5845 5c57 28f2  ....J.....XE\W(.
+	0x0080:  0e95 452f 0000 0014 afca d713 68a1 f1c9  ..E/........h...
+	0x0090:  6b86 96fc 7757 0100                      k...wW..
+```
+
+Pas de panique. Chaque ligne porte seize octets, groupés par deux, et le nombre de gauche (`0x0010`, `0x0020`…) dit où elle commence. Les vingt premiers octets, `4500 0098…`, sont l'en-tête IP que vous connaissez : `45` pour IPv4, et `0098`, soit 152, la longueur totale. `cb00 710a` vaut `203.0.113.10` : `cb` = 203, `00` = 0, `71` = 113, `0a` = 10. Suivent huit octets d'UDP, `01f4 01f4 0084 0000`, où `01f4` est le port 500, deux fois.
+
+Et à partir de l'octet `0x001c`, sur les quatre derniers de la deuxième ligne, c'est IKE qui parle. Son en-tête fait toujours **28 octets**, quoi qu'il arrive :
+
+| Octets | Ce que vous lisez | Ce que cela veut dire |
+|---|---|---|
+| 8 | un nombre au hasard | le cookie de Kermaric |
+| 8 | `0000 0000 0000 0000` | celui d'Ancelin, encore inconnu |
+| 1 | `01` | la première charge utile sera de type 1 : une SA |
+| 1 | `10` | version **1**.**0** |
+| 1 | `02` | type d'échange 2 : mode principal |
+| 1 | `00` | drapeaux ; le premier bit dirait « chiffré » |
+| 4 | `0000 0000` | numéro de message : zéro pendant toute la phase 1 |
+| 4 | `0000 007c` | longueur : 124 octets |
+
+Vérification : 20 d'IP, 8 d'UDP, 124 d'IKE, cela fait 152. Le compte est bon.
+
+Juste derrière viennent les **charges utiles** (*payloads*), accrochées l'une à l'autre comme des wagons. Chacune commence par quatre octets : le type du wagon *suivant*, un octet réservé, et sa propre longueur. Ici `0d00 0038` : je mesure 0x38, soit 56 octets, et derrière moi arrive un wagon de type `0d` (13), un identifiant de fabricant.
+
+Dans ce wagon se cache toute la feuille du chapitre 6. Cherchez les groupes qui commencent par `80` : le premier nombre désigne la question, le second la réponse.
+
+| Attribut | Question | Réponse |
+|---|---|---|
+| `8001 0007` | 1 : chiffrement | 7 : AES |
+| `8002 0004` | 2 : hachage | 4 : SHA-256 |
+| `8004 000e` | 4 : groupe | 0x0e : 14 |
+| `8003 0001` | 3 : authentification | 1 : clé pré-partagée |
+| `800b 0001` | 11 : unité de durée | 1 : des secondes |
+| `800c 7080` | 12 : durée | 0x7080 : 28 800 |
+| `800e 0100` | 14 : longueur de clé | 0x0100 : 256 bits |
+
+Vingt-huit octets pour dire « AES-256, SHA-256, groupe 14, huit heures ». Vos équipements ne s'échangent rien de magique : ils remplissent un formulaire, avec des cases numérotées.
+
+::: question
+Et les deux derniers wagons, les fameux `vid` ?
+:::
+
+Seize octets chacun, et toujours les mêmes. Ce sont des **identifiants** (*Vendor ID*) qui annoncent une capacité, une sorte de poignée de main maçonnique. Celui qui commence par `4a13 1c81` signifie « je sais traverser un NAT » (RFC 3947), celui qui commence par `afca d713`, « je sais faire du DPD » (RFC 3706), une politesse que nous rencontrerons au chapitre 10. Un outil d'audit qui reconnaît la marque d'un équipement à distance ne fait souvent rien d'autre que lire ces wagons-là.
+
 ### Ce que pense le routeur
 
-L'autre oreille, maintenant. On éteint le débogage et on relit le journal, en ne gardant que les changements d'**état** :
+L'autre oreille, maintenant. On éteint le débogage, et on relit le journal. Il est long ; il fait peur la première fois ; il devient votre meilleur ami la troisième.
 
 ```ios
 R-KERMARIC#undebug all
 All possible debugging has been turned off
+R-KERMARIC#show logging | include ISAKMP
+*Dec 28 08:12:58.706: ISAKMP:(0): SA request profile is (NULL)
+*Dec 28 08:12:58.706: ISAKMP: Created a peer struct for 203.0.113.14, peer port 500
+*Dec 28 08:12:58.706: ISAKMP:(0): beginning Main Mode exchange
+*Dec 28 08:12:58.706: ISAKMP:(0): sending packet to 203.0.113.14 my_port 500 peer_port 500 (I) MM_NO_STATE
+*Dec 28 08:12:58.706: ISAKMP (0): received packet from 203.0.113.14 dport 500 sport 500 Global (I) MM_NO_STATE
+*Dec 28 08:12:58.706: ISAKMP:(0): Processing SA payload.  message ID = 0
+*Dec 28 08:12:58.706: ISAKMP:(0): Checking ISAKMP transform 1 against priority 10 policy
+*Dec 28 08:12:58.706: ISAKMP:      encryption AES-CBC
+*Dec 28 08:12:58.706: ISAKMP:      keylength of 256
+*Dec 28 08:12:58.706: ISAKMP:      hash SHA256
+*Dec 28 08:12:58.706: ISAKMP:      auth pre-share
+*Dec 28 08:12:58.706: ISAKMP:      default group 14
+*Dec 28 08:12:58.706: ISAKMP:(0): atts are acceptable. Next payload is 0
+*Dec 28 08:12:58.706: ISAKMP:(1001): Old State = IKE_I_MM_NO_STATE  New State = IKE_I_MM_SA_SETUP
+*Dec 28 08:12:58.706: ISAKMP:(0): sending packet to 203.0.113.14 my_port 500 peer_port 500 (I) MM_SA_SETUP
+*Dec 28 08:12:58.706: ISAKMP (0): received packet from 203.0.113.14 dport 500 sport 500 Global (I) MM_SA_SETUP
+*Dec 28 08:12:58.706: ISAKMP:(1001): processing KE payload
+*Dec 28 08:12:58.706: ISAKMP:(1001): processing NONCE payload
+*Dec 28 08:12:58.706: ISAKMP:(1001): SKEYID state generated
+*Dec 28 08:12:58.706: ISAKMP:(1001): Old State = IKE_I_MM_SA_SETUP  New State = IKE_I_MM_KEY_EXCH
+*Dec 28 08:12:58.706: ISAKMP:(0): sending packet to 203.0.113.14 my_port 500 peer_port 500 (I) MM_KEY_EXCH
+*Dec 28 08:12:58.706: ISAKMP (0): received packet from 203.0.113.14 dport 500 sport 500 Global (I) MM_KEY_EXCH
+*Dec 28 08:12:58.706: ISAKMP:(1001): SA has been authenticated with 203.0.113.14
+*Dec 28 08:12:58.706: ISAKMP:(1001): Old State = IKE_I_MM_KEY_EXCH  New State = IKE_P1_COMPLETE, QM_IDLE
+*Dec 28 08:12:58.706: ISAKMP:(1001): beginning Quick Mode exchange, M-ID of 932022206
+*Dec 28 08:12:58.706: ISAKMP:(0): sending packet to 203.0.113.14 my_port 500 peer_port 500 (I) QM_IDLE
+*Dec 28 08:12:58.706: ISAKMP (0): received packet from 203.0.113.14 dport 500 sport 500 Global (I) QM_IDLE
+*Dec 28 08:12:58.706: ISAKMP:(0): sending packet to 203.0.113.14 my_port 500 peer_port 500 (I) QM_IDLE
+```
+
+Lisons-le comme une pièce de théâtre. `(I)` signifie *Initiator* : le journal est celui du premier qui a parlé. Sur l'autre routeur, vous liriez `(R)`, pour *Responder*.
+
+**La mise en place.** `Created a peer struct for 203.0.113.14` : le routeur ouvre un dossier au nom d'Ancelin. `beginning Main Mode exchange` : il choisit la voie polie, en six messages. `sending packet … MM_NO_STATE` : la proposition est partie, et rien n'est acquis.
+
+**L'examen de la proposition.** La réponse arrive (`received packet`). `Checking ISAKMP transform 1 against priority 10 policy` : le routeur compare ce qu'on lui offre à sa politique numéro 10, celle que vous avez écrite. Il égrène les critères l'un après l'autre, `encryption`, `keylength`, `hash`, `auth`, `default group`, puis rend son verdict : `atts are acceptable`. Les *atts* sont les **attributs**, les cases du formulaire que nous venons de déchiffrer.
+
+**Diffie-Hellman.** `processing KE payload`, `processing NONCE payload` : les farines sont mélangées. `SKEYID state generated` est la ligne la plus discrète et la plus importante : c'est l'instant précis où les deux routeurs possèdent le même secret. Tout ce qui suit sera chiffré.
+
+**L'identité.** `SA has been authenticated with 203.0.113.14`. La preuve d'Ancelin est bonne ; sa clé est la même que la nôtre.
+
+**La phase 2.** `beginning Quick Mode exchange, M-ID of …` : un nouveau numéro de message, un nouvel échange, et l'état ne quittera plus `QM_IDLE`.
+
+::: info
+Deux nombres entre parenthèses, `(0)` puis `(1001)`. Le premier signifie « je n'ai pas encore de numéro pour ce dossier », le second est le `conn-id` de l'association, celui que vous retrouverez dans la colonne du même nom. Quand dix négociations s'entremêlent dans un journal, c'est ce nombre que l'on suit du doigt.
+:::
+
+Une fois l'ensemble compris, on n'a plus besoin de tout relire. Un filtre ne garde que les changements d'**état** :
+
+```ios
 R-KERMARIC#show logging | include State
 *Dec 28 08:12:58.706: ISAKMP:(1001): Old State = IKE_I_MM_NO_STATE  New State = IKE_I_MM_SA_SETUP
 *Dec 28 08:12:58.706: ISAKMP:(1001): Old State = IKE_I_MM_SA_SETUP  New State = IKE_I_MM_KEY_EXCH
@@ -146,20 +255,26 @@ Trois lignes, et tout le mode principal est là :
 L'état affiché est celui de la **dernière étape réussie**. Un tunnel bloqué vous dit donc, en un mot, ce qui a marché, et par soustraction ce qui ne marche pas.
 :::
 
-Le journal contient aussi l'examen de la proposition, critère par critère :
+Quand tout est calme, une commande résume ce qui a été convenu, sans passer par le journal :
 
 ```ios
-R-KERMARIC#show logging | include encryption|keylength|hash|auth|group|atts
-*Dec 28 08:12:58.706: ISAKMP:      encryption AES-CBC
-*Dec 28 08:12:58.706: ISAKMP:      keylength of 256
-*Dec 28 08:12:58.706: ISAKMP:      hash SHA256
-*Dec 28 08:12:58.706: ISAKMP:      auth pre-share
-*Dec 28 08:12:58.706: ISAKMP:      default group 14
-*Dec 28 08:12:58.706: ISAKMP:(0): atts are acceptable. Next payload is 0
-*Dec 28 08:12:58.706: ISAKMP:(1001): SA has been authenticated with 203.0.113.14
+R-KERMARIC#show crypto isakmp sa detail
+Codes: C - IKE configuration mode, D - Dead Peer Detection
+       K - Keepalives, N - NAT-traversal
+       X - IKE Extended Authentication
+       psk - Preshared key, rsig - RSA signature
+       renc - RSA encryption
+IPv4 Crypto ISAKMP SA
+
+C-id  Local           Remote          I-VRF  Status Encr Hash   Auth DH Lifetime Cap.
+
+1001  203.0.113.10    203.0.113.14           ACTIVE aes  sha256 psk  14 07:58:00
+       Engine-id:Conn-id =  SW:1
+
+IPv6 Crypto ISAKMP SA
 ```
 
-`atts are acceptable` : les attributs me conviennent. Et, quatre messages plus loin, `SA has been authenticated`.
+Une ligne, et votre feuille est dedans : `aes`, `sha256`, `psk`, groupe `14`, et le temps qu'il reste à vivre à cette phase 1. Notez cette commande : c'est elle que l'on demande au téléphone, parce qu'elle se dicte.
 
 ### Casser pour apprendre : la mauvaise clé
 
@@ -170,8 +285,14 @@ R-KERMARIC#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto isakmp key Meule-Brise-1187 address 203.0.113.14
 R-KERMARIC(config)#end
-*Dec 28 08:14:38.706: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:15:18.706: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
+```
+
+```console
+root@ecoute:~# tcpdump -i eth0 -n -w cle.pcap udp port 500 &
+[1] 58
+tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
 ```powershell
@@ -187,12 +308,36 @@ Ping statistics for 10.30.0.10:
 R-KERMARIC#show crypto isakmp sa
 IPv4 Crypto ISAKMP SA
 dst             src             state          conn-id status
-203.0.113.14    203.0.113.10    MM_KEY_EXCH    1001    ACTIVE
+203.0.113.14    203.0.113.10    MM_KEY_EXCH    1002    ACTIVE
 
 IPv6 Crypto ISAKMP SA
 ```
 
 `MM_KEY_EXCH`. Lisez le tableau : les algorithmes sont bons, Diffie-Hellman est passé, mais personne n'a reconnu personne. C'est **la signature de la mauvaise clé pré-partagée**. Vous la reverrez.
+
+Et l'espion, qu'a-t-il vu ?
+
+```console
+root@ecoute:~# kill %1
+root@ecoute:~# 6 packets captured
+6 packets received by filter
+0 packets dropped by kernel
+tcpdump -n -r cle.pcap
+reading from file cle.pcap, link-type EN10MB (Ethernet), snapshot length 262144
+08:15:58.706950 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+08:15:58.706956 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
+08:15:58.706968 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+08:15:58.706981 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
+08:15:58.706988 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident[E]
+08:15:58.706991 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R inf
+[1]+  Done                    tcpdump -i eth0 -n -w cle.pcap udp port 500
+```
+
+Comptez : cinq messages comme d'habitude, et le sixième n'est pas le bon. À la place d'une identité chiffrée, Ancelin envoie un `inf` (*informational*), sans `[E]`. Pour lui, le cinquième message est du bruit : il l'a déchiffré avec une clé tirée d'un mauvais secret, et il en est sorti n'importe quoi. Il ne peut même pas dire « ta clé est fausse » ; tout ce qu'il sait, c'est qu'il ne comprend plus rien.
+
+::: info
+Voilà pourquoi tant de routeurs journalisent une mauvaise clé sous le nom de *malformed message*, message mal formé. Ce n'est pas un problème de réseau, ni un paquet abîmé en chemin. C'est une clé.
+:::
 
 ### Casser pour apprendre : le mauvais algorithme
 
@@ -205,8 +350,14 @@ R-KERMARIC(config)#crypto isakmp key Meule-Bise-1187 address 203.0.113.14
 R-KERMARIC(config)#crypto isakmp policy 10
 R-KERMARIC(config-isakmp)#hash sha384
 R-KERMARIC(config-isakmp)#end
-*Dec 28 08:15:42.706: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:17:02.707: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
+```
+
+```console
+root@ecoute:~# tcpdump -i eth0 -n -w hachage.pcap udp port 500 &
+[1] 62
+tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
 ```powershell
@@ -222,7 +373,7 @@ Ping statistics for 10.30.0.10:
 R-KERMARIC#show crypto isakmp sa
 IPv4 Crypto ISAKMP SA
 dst             src             state          conn-id status
-203.0.113.14    203.0.113.10    MM_NO_STATE    1002    ACTIVE
+203.0.113.14    203.0.113.10    MM_NO_STATE    1003    ACTIVE
 
 IPv6 Crypto ISAKMP SA
 ```
@@ -233,7 +384,23 @@ IPv6 Crypto ISAKMP SA
 Comment distinguer les deux ? Un correspondant éteint, et un correspondant qui refuse ?
 :::
 
-En sortant l'oreille, justement. Un correspondant éteint ne renvoie aucun paquet ; un correspondant qui refuse en renvoie un. Et avant même la capture, un simple `ping` de son adresse publique vous met sur la voie.
+En sortant l'oreille, justement :
+
+```console
+root@ecoute:~# kill %1
+root@ecoute:~# 2 packets captured
+2 packets received by filter
+0 packets dropped by kernel
+tcpdump -n -v -r hachage.pcap | grep -E 'phase|type=hash|type=NO'
+reading from file hachage.pcap, link-type EN10MB (Ethernet), snapshot length 262144
+    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 00000000: phase 1 I ident:
+            (t: #1 id=ike (type=enc value=aes)(type=hash value=sha2-384)(type=group desc value=modp2048)(type=auth value=preshared)(type=lifetype value=sec)(type=lifeduration value=7080)(type=keylen value=0100))))
+    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 00000000: phase 1 R inf:
+    (n: doi=ipsec proto=isakmp type=NO-PROPOSAL-CHOSEN)
+[1]+  Done                    tcpdump -i eth0 -n -w hachage.pcap udp port 500
+```
+
+Une question, une réponse, et la réponse est `NO-PROPOSAL-CHOSEN` : « je n'ai retenu aucune de tes propositions ». Ancelin est bien vivant. Il a lu notre `sha2-384`, il ne l'aime pas, il le dit. Remarquez ce qu'il ne dit **pas** : lequel des cinq critères l'a fâché. Il vous le laisse deviner, et c'est délibéré ; on ne détaille pas sa serrure à un inconnu.
 
 On répare :
 
@@ -243,9 +410,83 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto isakmp policy 10
 R-KERMARIC(config-isakmp)#hash sha256
 R-KERMARIC(config-isakmp)#end
-*Dec 28 08:16:46.707: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:18:46.707: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
+
+### Casser pour apprendre : le silence
+
+Troisième panne, la plus bête de toutes. Éteignez `R-ANCELIN` avec le bouton de l'équipement :
+
+```vrp
+<R-ANCELIN>display clock
+% Device is powered off
+```
+
+```console
+root@ecoute:~# tcpdump -i eth0 -n -w silence.pcap udp port 500 &
+[1] 63
+tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+```
+
+```powershell
+PS C:\Users\User> ping -n 1 10.30.0.10
+Pinging 10.30.0.10 with 32 bytes of data:
+Request timed out.
+
+Ping statistics for 10.30.0.10:
+    Packets: Sent = 1, Received = 0, Lost = 1 (100% loss),
+```
+
+```ios
+R-KERMARIC#show crypto isakmp sa
+IPv4 Crypto ISAKMP SA
+dst             src             state          conn-id status
+203.0.113.14    203.0.113.10    MM_NO_STATE    1004    ACTIVE
+
+IPv6 Crypto ISAKMP SA
+```
+
+Le même `MM_NO_STATE` que tout à l'heure ! Vu du routeur, un refus et un silence se ressemblent comme deux gouttes d'eau. Mais sur le fil :
+
+```console
+root@ecoute:~# kill %1
+root@ecoute:~# 1 packet captured
+1 packet received by filter
+0 packets dropped by kernel
+tcpdump -n -r silence.pcap
+reading from file silence.pcap, link-type EN10MB (Ethernet), snapshot length 262144
+08:19:46.707090 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+[1]+  Done                    tcpdump -i eth0 -n -w silence.pcap udp port 500
+```
+
+Une question, et rien. Personne n'est là, ou quelque chose, en chemin, a mangé la question ou la réponse : un pare-feu qui bloque l'UDP 500, une adresse mal recopiée, un câble.
+
+::: info
+Un vrai routeur ne se décourage pas si vite. Il répète sa question cinq fois, à dix secondes d'intervalle, avant de renoncer, et vous verriez donc plusieurs lignes identiques. Notre simulateur, lui, comprend du premier coup.
+:::
+
+Rallumez Ancelin, il a mérité sa soupe :
+
+```vrp
+<R-ANCELIN>display clock
+2026-12-28 08:20:50
+Monday
+Time Zone(UTC) : UTC
+```
+
+### Le tableau à afficher au mur
+
+Vous avez maintenant provoqué trois pannes, et chacune a laissé sa marque. Il en existe une quatrième, que l'exercice vous réserve. Gardez ce tableau sous la main :
+
+| Ce que dit `show crypto isakmp sa` | Ce que montre la capture | Où chercher |
+|---|---|---|
+| `MM_NO_STATE` | `I`, `I`, `I`… et jamais de `R` | le chemin : adresse, câble, pare-feu sur UDP 500 |
+| `MM_NO_STATE` | `I ident`, puis `R inf` | la politique de phase 1 : cinq critères à comparer |
+| `MM_KEY_EXCH` | quatre `ident`, un `ident[E]`, puis `R inf` | la clé pré-partagée, ou l'identité |
+| `QM_IDLE`, mais aucun trafic | tout le mode principal, puis `oakley-quick[E]` et `R inf[E]` | la phase 2 : transform-set, sélecteurs, PFS |
+
+Trois secondes de lecture, et vous avez éliminé les trois quarts des hypothèses. C'est cela, dépanner : non pas trouver ce qui ne va pas, mais écarter, très vite, tout ce qui va.
 
 ### Le mode agressif, ou la politesse sacrifiée
 
@@ -263,7 +504,7 @@ Enter system view, return user view with return command.
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w agressif.pcap udp port 500 &
-[1] 61
+[1] 64
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -292,9 +533,9 @@ reading from file agressif.pcap, link-type EN10MB (Ethernet), snapshot length 26
     (nonce: n len=32)
     (hash: len=32)
     203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 00000000: phase 1 I agg[E]: [encrypted hash]
-    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid b342f870: phase 2/others I oakley-quick[E]: [encrypted hash]
-    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid b342f870: phase 2/others R oakley-quick[E]: [encrypted hash]
-    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid b342f870: phase 2/others I oakley-quick[E]: [encrypted hash]
+    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 67e44385: phase 2/others I oakley-quick[E]: [encrypted hash]
+    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 67e44385: phase 2/others R oakley-quick[E]: [encrypted hash]
+    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 67e44385: phase 2/others I oakley-quick[E]: [encrypted hash]
 [1]+  Done                    tcpdump -i eth0 -n -w agressif.pcap udp port 500
 ```
 
@@ -342,7 +583,7 @@ rtt min/avg/max/mdev = 0.015/0.048/0.082/0.033 ms
 
 ### Exercez-vous
 
-Pendant que vous lisiez, Gaspard a voulu « renforcer un peu la sécurité » à Ancelin. Tapez ceci sans chercher à comprendre :
+Pendant que vous lisiez, Gaspard a voulu « renforcer un peu la sécurité » à Ancelin. Il a touché à plusieurs choses, il ne sait plus très bien lesquelles. Tapez ceci sans chercher à comprendre :
 
 ```vrp
 <R-ANCELIN>system-view
@@ -350,6 +591,9 @@ Enter system view, return user view with return command.
 [R-ANCELIN]ike proposal 10
 [R-ANCELIN-ike-proposal-10]dh group19
 [R-ANCELIN-ike-proposal-10]quit
+[R-ANCELIN]ipsec proposal AES256-SHA256
+[R-ANCELIN-ipsec-proposal-AES256-SHA256]esp authentication-algorithm sha2-384
+[R-ANCELIN-ipsec-proposal-AES256-SHA256]quit
 [R-ANCELIN]quit
 <R-ANCELIN>reset ike sa
 ```
@@ -372,10 +616,13 @@ Ping statistics for 10.30.0.10:
 
 ### Exercice : l'autopsie
 
+Travaillez comme avec un vrai client : une hypothèse à la fois, et une preuve pour chacune.
+
 1. À Kermaric, quel est l'état de la phase 1 ? Que pouvez-vous en déduire, et que pouvez-vous **écarter** ?
-2. Trouvez ce que Gaspard a changé, sans lui demander.
-3. Réparez, et prouvez-le.
-4. La modification de Gaspard était-elle une mauvaise idée ?
+2. Trouvez la première chose que Gaspard a changée, sans lui demander, et réparez-la.
+3. Le tunnel ne remonte toujours pas. Refaites le diagnostic **depuis le début**. L'état a-t-il changé ?
+4. Trouvez la seconde modification, réparez, prouvez.
+5. Ces deux changements étaient-ils de mauvaises idées ?
 
 #### Correction
 
@@ -385,7 +632,7 @@ Ping statistics for 10.30.0.10:
 R-KERMARIC#show crypto isakmp sa
 IPv4 Crypto ISAKMP SA
 dst             src             state          conn-id status
-203.0.113.14    203.0.113.10    MM_NO_STATE    1003    ACTIVE
+203.0.113.14    203.0.113.10    MM_NO_STATE    1005    ACTIVE
 
 IPv6 Crypto ISAKMP SA
 ```
@@ -411,14 +658,95 @@ Number of IKE Proposals: 1
 
 `DH group : ECP-256`. C'est le groupe 19, une courbe elliptique. À Kermaric, on attend le groupe 14.
 
-**3.** La réparation, puis la preuve :
-
 ```vrp
 <R-ANCELIN>system-view
 Enter system view, return user view with return command.
 [R-ANCELIN]ike proposal 10
 [R-ANCELIN-ike-proposal-10]dh group14
 [R-ANCELIN-ike-proposal-10]quit
+[R-ANCELIN]quit
+```
+
+```ios
+R-KERMARIC#clear crypto session
+```
+
+**3.** On branche l'oreille avant d'essayer, cette fois :
+
+```console
+root@ecoute:~# tcpdump -i eth0 -n -w autopsie.pcap udp port 500 &
+[1] 65
+tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+```
+
+```powershell
+PS C:\Users\User> ping -n 1 10.30.0.10
+Pinging 10.30.0.10 with 32 bytes of data:
+Request timed out.
+
+Ping statistics for 10.30.0.10:
+    Packets: Sent = 1, Received = 0, Lost = 1 (100% loss),
+```
+
+Toujours rien. La tentation est grande d'annuler sa réparation, puisqu'elle « n'a rien changé ». Surtout pas ! Regardez l'état :
+
+```ios
+R-KERMARIC#show crypto isakmp sa
+IPv4 Crypto ISAKMP SA
+dst             src             state          conn-id status
+203.0.113.14    203.0.113.10    QM_IDLE        1006    ACTIVE
+
+IPv6 Crypto ISAKMP SA
+R-KERMARIC#show crypto ipsec sa peer 203.0.113.14 | include spi
+```
+
+Il **a** changé. `QM_IDLE` : la phase 1 est montée, la première réparation était donc la bonne. Mais la seconde commande ne trouve aucun SPI : il n'y a pas de phase 2. La capture le confirme :
+
+```console
+root@ecoute:~# kill %1
+root@ecoute:~# 8 packets captured
+8 packets received by filter
+0 packets dropped by kernel
+tcpdump -n -r autopsie.pcap
+reading from file autopsie.pcap, link-type EN10MB (Ethernet), snapshot length 262144
+08:25:59.707422 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+08:25:59.707428 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
+08:25:59.707440 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+08:25:59.707453 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
+08:25:59.707460 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident[E]
+08:25:59.707464 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident[E]
+08:25:59.707471 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
+08:25:59.707477 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R inf[E]
+[1]+  Done                    tcpdump -i eth0 -n -w autopsie.pcap udp port 500
+```
+
+Six messages d'identité au complet, une proposition de mode rapide, et un `inf[E]` pour toute réponse. C'est la quatrième ligne du tableau. Le refus est chiffré, cette fois : l'espion ne saura pas qu'il s'agit d'un refus, mais nous, si, à la place qu'il occupe.
+
+::: warning
+`QM_IDLE` ne veut **pas** dire « le tunnel marche ». Il veut dire « le bureau est ouvert ». Beaucoup de gens s'arrêtent à cette ligne, annoncent que « côté VPN tout est vert », et raccrochent. Après `show crypto isakmp sa`, il y a **toujours** `show crypto ipsec sa`.
+:::
+
+**4.** La phase 2, à Ancelin, c'est l'`ipsec proposal` :
+
+```vrp
+<R-ANCELIN>display ipsec proposal name AES256-SHA256
+Number of proposals: 1
+
+IPSec proposal name: AES256-SHA256
+ Encapsulation mode: Tunnel
+ Transform         : esp-new
+ ESP protocol      : Authentication SHA2-HMAC-384
+                     Encryption     AES-256
+```
+
+`SHA2-HMAC-384`, là où la feuille dit SHA-256.
+
+```vrp
+<R-ANCELIN>system-view
+Enter system view, return user view with return command.
+[R-ANCELIN]ipsec proposal AES256-SHA256
+[R-ANCELIN-ipsec-proposal-AES256-SHA256]esp authentication-algorithm sha2-256
+[R-ANCELIN-ipsec-proposal-AES256-SHA256]quit
 [R-ANCELIN]quit
 <R-ANCELIN>save
 The current configuration will be written to the device.
@@ -446,13 +774,15 @@ Approximate round trip times in milli-seconds:
     Minimum = 0ms, Maximum = 0ms, Average = 0ms
 ```
 
-**4.** L'idée était excellente : le groupe 19 est plus rapide que le 14, et au moins aussi solide. C'est la **méthode** qui était mauvaise. Un tunnel a deux bouts ; on ne modifie pas l'un sans l'autre, et on ne le fait pas un matin de livraison.
+**5.** Les deux idées étaient excellentes ! Le groupe 19 est plus rapide que le 14 et au moins aussi solide, et SHA-384 vaut bien SHA-256. C'est la **méthode** qui était mauvaise. Un tunnel a deux bouts ; on ne modifie pas l'un sans l'autre. On ne change pas deux choses à la fois. Et on ne fait rien de tout cela un matin de livraison.
 
 ::: summary
 - IKEv1 en mode principal : **six** messages pour la phase 1, **trois** pour la phase 2.
 - 1-2 : les algorithmes. 3-4 : Diffie-Hellman. 5-6 : les identités, chiffrées. 7-8-9 : le tunnel.
-- `tcpdump -v` déplie les messages ; `[E]` marque ceux qui sont chiffrés.
-- `MM_NO_STATE` : pas d'accord sur la phase 1, ou personne au bout. `MM_KEY_EXCH` : **mauvaise clé**. `QM_IDLE` : phase 1 réussie.
+- `tcpdump -v` déplie les messages, `-X` montre les octets ; `[E]` marque ceux qui sont chiffrés.
+- L'en-tête IKE fait 28 octets : deux cookies, un type d'échange, un numéro de message, une longueur. Les charges utiles s'accrochent derrière.
+- `MM_NO_STATE` : pas d'accord sur la phase 1, ou personne au bout. `MM_KEY_EXCH` : **mauvaise clé**. `QM_IDLE` : phase 1 réussie, et rien de plus.
+- Un refus et un silence donnent le même état ; seule la **capture** les distingue.
 - `debug crypto isakmp`, puis `undebug all` ; `show logging | include State` donne l'essentiel.
 - Le **mode agressif** expose une empreinte de la clé pré-partagée : on ne l'utilise pas.
 :::

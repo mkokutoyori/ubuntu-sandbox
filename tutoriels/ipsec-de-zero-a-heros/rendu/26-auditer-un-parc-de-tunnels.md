@@ -130,14 +130,14 @@ Quatre passerelles, vingt-trois commandes. À la main, ce serait une matinée de
 ```console
 root@srv-erp:~# ssh-keygen -q -t ed25519 -N '' -C auditeur -f /root/.ssh/id_ed25519
 root@srv-erp:~# cat /root/.ssh/id_ed25519.pub
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMJ3Sxm6zMJroC8lDuPWbBK3ReplXsLFmh1lxPUElV+j auditeur
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGEM2vQ94ZATl5M+lHwcdzfSAV2KabH4o8Wxkg/kUfWZ auditeur
 ```
 
 On la dépose à Brézac :
 
 ```console
 root@gw-brezac:~# mkdir -p /root/.ssh && chmod 700 /root/.ssh
-root@gw-brezac:~# echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMJ3Sxm6zMJroC8lDuPWbBK3ReplXsLFmh1lxPUElV+j auditeur' >> /root/.ssh/authorized_keys
+root@gw-brezac:~# echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGEM2vQ94ZATl5M+lHwcdzfSAV2KabH4o8Wxkg/kUfWZ auditeur' >> /root/.ssh/authorized_keys
 root@gw-brezac:~# chmod 600 /root/.ssh/authorized_keys
 ```
 
@@ -198,17 +198,17 @@ Trois reproches que vous pourriez me faire, et vous auriez raison. Le script se 
 ```console
 root@srv-erp:~# cd /root/audit/*/
 root@srv-erp:~/audit/2026-12-28# cat empreintes.sha256
-d14460c418583f6ca7001811900af378b7297932359f57e3f11b67d58fb15156  ancelin.txt
-2e8091e6ee819573041f41aac1d22922bec0501d99b9d5b2b17aa9c7685a552a  brezac.txt
-495327aa4fbbb026882c3fdfbab039ae74c6609dfd9c344ca28ade6bd45c7ca3  kermaric.txt
-7f4db2b2e84b966dc4e6e45a3c55b2d943bc5cfc45fc121c7c16ce271c3227de  treval.txt
+ca0468723ea96f6ddabeb43c4da90a5c7e0d6a2604d52e3c0189790a9fd840d9  ancelin.txt
+740b53f238df7a04ff13c9a8a3499f9374be30923dae885a1ac35f955b16c4cd  brezac.txt
+5cc27f67535fb02a7c60e63b23689b32bbe138a6271cb546fd6b65b32608d63f  kermaric.txt
+56b3dfd985dc713cf1355a7efb88be94206a96a881db6ef435945e553c3169ee  treval.txt
 root@srv-erp:~/audit/2026-12-28# sha256sum -c empreintes.sha256
 ancelin.txt: OK
 brezac.txt: OK
 kermaric.txt: OK
 treval.txt: OK
 root@srv-erp:~/audit/2026-12-28# head -n 6 treval.txt
-### 2026-12-28 11:40:02 treval : get system status
+### 2026-12-28 14:28:07 treval : get system status
 Version: FortiGate-VM64-KVM v7.6.2,build3462,250127 (GA.F)
 Virus-DB: 1.00000(2020-01-01 01:00)
 IPS-DB: 1.00000(2020-01-01 01:00)
@@ -312,7 +312,7 @@ root@srv-erp:~/audit/2026-12-28# grep -B 2 -A 11 'srcintf "VPN-MAINTENANCE"' tre
         set service "ALL"
     next
 end
-### 2026-12-28 11:40:02 treval : show system admin
+### 2026-12-28 14:28:07 treval : show system admin
 config system admin
     edit "admin"
 ```
@@ -356,7 +356,7 @@ username carl secret 5
 username dave secret 5
 username gerant privilege 15
 root@srv-erp:~/audit/2026-12-28# sed -n '/display local-user/,$p' ancelin.txt
-### 2026-12-28 11:40:02 ancelin : display local-user
+### 2026-12-28 14:28:07 ancelin : display local-user
   ----------------------------------------------------------------------
   User-name                State  AuthMask  AdminLevel
   ----------------------------------------------------------------------
@@ -405,19 +405,19 @@ Est-ce un écart ? Cela dépend de votre critère, et c'est bien pour cela qu'on
 ```console
 root@srv-erp:~/audit/2026-12-28# for f in kermaric ancelin treval brezac; do echo "== $f"; grep -A 2 -E 'show clock|display clock|system status|: date' $f.txt | grep -E '[0-9]:[0-9]'; grep -h 'System time' $f.txt; done
 == kermaric
-### 2026-12-28 11:40:01 kermaric : show clock
-*11:40:01.937 UTC Mon Dec 28 2026
+### 2026-12-28 14:28:06 kermaric : show clock
+*14:28:06.410 UTC Mon Dec 28 2026
 == ancelin
-### 2026-12-28 11:40:02 ancelin : display clock
-2026-12-28 11:40:02
+### 2026-12-28 14:28:06 ancelin : display clock
+2026-12-28 14:28:06
 == treval
-### 2026-12-28 11:40:02 treval : get system status
+### 2026-12-28 14:28:07 treval : get system status
 Virus-DB: 1.00000(2020-01-01 01:00)
-System time: Mon Dec 28 12:40:02 2026
+System time: Mon Dec 28 15:28:07 2026
 == brezac
-### 2026-12-28 11:40:03 brezac : date
-Mon Dec 28 11:40:03 UTC 2026
-### 2026-12-28 11:40:03 brezac : cat /etc/ipsec.conf
+### 2026-12-28 14:28:07 brezac : date
+Mon Dec 28 14:28:07 UTC 2026
+### 2026-12-28 14:28:07 brezac : cat /etc/ipsec.conf
 ```
 
 Deux choses à voir. Kermaric met une étoile devant son heure : chez Cisco, elle signifie que cette heure ne vient d'aucune source de confiance. Tréval annonce une heure de plus que les autres : rien de grave, il l'affiche dans le fuseau français quand les autres comptent en heure universelle.
@@ -436,8 +436,8 @@ root@srv-erp:~/audit/2026-12-28# grep -E '^-P|-p (udp|esp)' brezac.txt
 -A INPUT -s 203.0.113.2/32 -p udp -m multiport --dports 500,4500 -j ACCEPT
 -A INPUT -s 203.0.113.2/32 -p esp -j ACCEPT
 root@srv-erp:~/audit/2026-12-28# grep '/etc/ipsec.secrets$' brezac.txt
-### 2026-12-28 11:40:03 brezac : ls -l /etc/ipsec.secrets
--rw------- 1 root root 50 Dec 28 10:26 /etc/ipsec.secrets
+### 2026-12-28 14:28:07 brezac : ls -l /etc/ipsec.secrets
+-rw------- 1 root root 50 Dec 28 13:14 /etc/ipsec.secrets
 ```
 
 `0` ligne en `any` pour IKE ou ESP à Kermaric. À Brézac, politique `DROP`, Tréval pour seul interlocuteur, et un fichier de secrets que `root` est seul à lire. Critère 6 : **conforme**. Écrivez-le ! Un rapport qui ne contient que des reproches n'est pas un audit, c'est une humeur.
@@ -545,7 +545,7 @@ R-KERMARIC(config)#no username bob
 R-KERMARIC(config)#no username carl
 R-KERMARIC(config)#no username dave
 R-KERMARIC(config)#end
-*Dec 28 11:44:23.542: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 14:32:27.965: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]

@@ -4,6 +4,9 @@
  *
  * MESURÉ avant correctif (git stash de src/network) : 1 cas sur 2 tombe — la trace réarmée rejouait le refus de la politique 0 d'avant le reset ;
  * le témoin (la trace armée sans reset préalable voit bien le refus) passe dans les deux états.
+ *
+ * "without a flow trace started" (added later): 1 case, falls on the commit before it; `diagnose debug enable` alone, or after
+ * `diagnose debug application ike -1`, printed the flow of every past packet. Its witness is the same laboratory with the trace started.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
@@ -67,5 +70,14 @@ describe('diagnose debug reset forgets the traces seen before it', () => {
     const trace = await fgt.executeCommand('diagnose debug enable');
     expect(trace).toMatch(/Allowed by Policy-1/);
     expect(trace).not.toMatch(/Denied by forward policy check/);
+  });
+
+  it('without a flow trace started, diagnose debug enable prints no packet', async () => {
+    const { fgt, pc } = await laboratory();
+    await pc.executeCommand('curl -s -m 2 http://192.168.20.10/');
+    await type(fgt, ['diagnose debug application ike -1']);
+    expect(await fgt.executeCommand('diagnose debug enable')).not.toMatch(/trace_id/);
+    await type(fgt, ['diagnose debug flow trace start 20']);
+    expect(await fgt.executeCommand('diagnose debug enable')).toMatch(/trace_id/);
   });
 });

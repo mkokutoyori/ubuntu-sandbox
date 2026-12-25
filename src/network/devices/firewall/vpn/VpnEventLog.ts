@@ -57,7 +57,7 @@ const hexSpi = (spi: number): string => (spi >>> 0).toString(16).padStart(8, '0'
 
 function negotiationErrorOf(reason: string): string {
   if (/PSK mismatch|AUTHENTICATION_FAILED/.test(reason)) return 'probable preshared key mismatch';
-  if (/No matching transform|NO_PROPOSAL|No matching (ISAKMP|IKE)/i.test(reason)) return 'peer SA proposal not match local policy';
+  if (/No matching transform|NO_PROPOSAL|No matching (ISAKMP|IKE)|PFS mismatch|TS_UNACCEPTABLE/i.test(reason)) return 'peer SA proposal not match local policy';
   return reason;
 }
 
