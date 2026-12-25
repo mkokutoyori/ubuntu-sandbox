@@ -133,7 +133,7 @@ const DBMS_SQL_EXCEPTIONS: ReadonlyArray<PredefinedException> = [
 
 /** Look up a predefined exception by name. */
 export function findPredefinedException(name: string): PredefinedException | undefined {
-  const wanted = name.toUpperCase().replace(/^SYS\./, '');
+  const wanted = name.toUpperCase().replace(/^SYS\./, '').replace(/^STANDARD\./, '');
   return [...PREDEFINED_EXCEPTIONS, ...UTL_FILE_EXCEPTIONS, ...NETWORK_PACKAGE_EXCEPTIONS, ...DBMS_SQL_EXCEPTIONS].find(e => e.name === wanted);
 }
 

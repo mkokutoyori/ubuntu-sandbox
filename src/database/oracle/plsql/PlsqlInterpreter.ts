@@ -50,7 +50,7 @@ interface BoundStaticSql {
   readonly cursor: StaticCursor | undefined;
 }
 
-export const DBMS_OUTPUT_ARITY: Readonly<Record<string, readonly number[]>> = { PUT_LINE: [1], PUT: [1], NEW_LINE: [0], ENABLE: [0, 1], DISABLE: [0], GET_LINE: [2], GET_LINES: [2] };
+const DBMS_OUTPUT_ARITY: Readonly<Record<string, readonly number[]>> = { PUT_LINE: [1], PUT: [1], NEW_LINE: [0], ENABLE: [0, 1], DISABLE: [0], GET_LINE: [2], GET_LINES: [2] };
 
 const VALUE_PRESERVING_SQL_BUILTINS = new Set([
   'NVL', 'NVL2', 'COALESCE', 'NULLIF', 'DECODE', 'GREATEST', 'LEAST',
@@ -1113,6 +1113,10 @@ export class PlsqlInterpreter {
   }
 
   private missingBodyError(handle: PackageRuntimeHandle): PlsqlException {
+    if (handle.invalidBody) {
+      const refusal = oracleError(ORACLE_ERRORS.ORA_04063, 'package body', handle.qualifiedName);
+      return new PlsqlException('USER_DEFINED', oracleErrorCode(refusal), `${refusal}\n${oracleError(ORACLE_ERRORS.ORA_06508, handle.qualifiedName)}`, false);
+    }
     return new PlsqlException(
       'USER_DEFINED', 4067,
       `ORA-04067: not executed, package body "${handle.qualifiedName}" does not exist\n`

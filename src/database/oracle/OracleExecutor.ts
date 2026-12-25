@@ -27,6 +27,7 @@ import { SYS_PACKAGE_NAMES } from './naming/SysPackages';
 import { TypeInstance, typeInstanceCell } from './functions/TypeInstance';
 import { rawCell } from './functions/RawValue';
 import { MAINTAINED_ACCOUNTS_CREATED_19C } from './security/maintainedAccounts19c';
+import { builtinPackageCallFault, requireBuiltinSqlFunction } from './packages/BuiltinPackageCalls';
 import { DBMS_XPLAN_ERRORS, ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
 import { CONVERSION_ERROR_CODES } from './functions/ScalarFunctionEvaluator';
 import type { AuditEntry, UnifiedAuditEntry } from './OracleCatalog';
@@ -9236,11 +9237,12 @@ export class OracleExecutor extends BaseExecutor {
     this.privileges.requireCreatePrivilege(schema, ownPrivilege, anyPrivilege);
   }
 
-  private schemaObjectNameUsed(schema: string, name: string): boolean {
+  schemaObjectNameUsed(schema: string, name: string): boolean {
     return this.storage.tableExists(schema, name)
       || this.storage.viewExists(schema, name)
       || this.storage.sequenceExists(schema, name)
-      || this.storage.getSynonym(schema, name) !== undefined;
+      || this.storage.getSynonym(schema, name) !== undefined
+      || this.commandHost?.namesStoredUnit(schema, name) === true;
   }
 
   private executeCreateSequence(stmt: CreateSequenceStatement): ResultSet {
@@ -10307,6 +10309,7 @@ export class OracleExecutor extends BaseExecutor {
           for (let link = row[pathIdx] as unknown as PathLink | null; link !== null; link = link.parent) steps.push(link.row);
           return steps.reverse().map(step => `${separator}${this.evaluateExpression(expr.args[0], step, columns) ?? ''}`).join('');
         }
+        this.requireBuiltinCall(expr);
         return this.evaluateFunction(expr, row, columns);
       }
 
@@ -10876,7 +10879,22 @@ export class OracleExecutor extends BaseExecutor {
 
   // ── Helpers ───────────────────────────────────────────────────────
 
+  private readonly checkedBuiltinCalls = new WeakSet<FunctionCallExpr>();
+
+  private requireBuiltinCall(call: FunctionCallExpr): void {
+    if (call.schema === undefined || this.checkedBuiltinCalls.has(call)) return;
+    this.checkedBuiltinCalls.add(call);
+    const packageName = call.schema.toUpperCase().split('.').pop()!;
+    if (!this.isStoredFunctionName(`${packageName}.${call.name.toUpperCase()}`)) requireBuiltinSqlFunction(packageName, call.name.toUpperCase(), call.args.map((_value, index) => ({ name: call.argNames?.[index] ?? null })));
+  }
+
   private unresolvedColumn(displayName: string): OracleError {
+    const [packageName, member, ...deeper] = displayName.split('.');
+    if (member !== undefined && deeper.length === 0) {
+      const fault = builtinPackageCallFault(packageName, member, [], 'expression');
+      if (fault === 'not-a-function') return oracleFailure(ORACLE_ERRORS.ORA_06553_NOT_A_ROUTINE, member);
+      if (fault === 'wrong-arguments') return oracleFailure(ORACLE_ERRORS.ORA_06553, member);
+    }
     return displayName === 'LEVEL' ? oracleFailure(ORACLE_ERRORS.ORA_01788) : new OracleError(904, `${quotedIdentifier(displayName)}: invalid identifier`);
   }
 

@@ -1,0 +1,130 @@
+begin dbms_random.value; end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00306: wrong number or types of arguments in call to 'VALUE'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_random.value(1,2); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00306: wrong number or types of arguments in call to 'VALUE'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_random.value(1); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00306: wrong number or types of arguments in call to 'VALUE'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_random.value(1,2,3); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00306: wrong number or types of arguments in call to 'VALUE'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_crypto.hash(1); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00306: wrong number or types of arguments in call to 'HASH'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_crypto.hash(hextoraw('00'),4); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00221: 'HASH' is not a procedure or is undefined
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_crypto.hash(1,2,3); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00306: wrong number or types of arguments in call to 'HASH'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_lob.getlength(1); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00221: 'GETLENGTH' is not a procedure or is undefined
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_lob.getlength('a'); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00221: 'GETLENGTH' is not a procedure or is undefined
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_lob.substr('a'); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00221: 'SUBSTR' is not a procedure or is undefined
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_lob.instr('a',1); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00221: 'INSTR' is not a procedure or is undefined
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_metadata.get_ddl('a','b'); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00221: 'GET_DDL' is not a procedure or is undefined
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin utl_raw.length('AA'); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00221: 'LENGTH' is not a procedure or is undefined
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_utility.get_time; dbms_utility.get_time(1); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00221: 'GET_TIME' is not a procedure or is undefined
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+ORA-06550: line 1, column 30:
+PLS-00306: wrong number or types of arguments in call to 'GET_TIME'
+ORA-06550: line 1, column 30:
+PL/SQL: Statement ignored
+
+
