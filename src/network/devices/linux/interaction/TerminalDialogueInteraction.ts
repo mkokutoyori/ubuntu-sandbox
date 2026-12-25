@@ -7,6 +7,7 @@ export type TerminalProgram = (terminal: SshKeygenTerminal) => Promise<unknown>;
 export interface TerminalPlannerDevice {
   sshAddOnTerminal?(args: readonly string[]): TerminalProgram | null;
   updateAlternativesOnTerminal?(args: readonly string[], asRoot: boolean): TerminalProgram;
+  loginOnTerminal?(args: readonly string[]): { readonly program: TerminalProgram; readonly shellLine: () => string | null } | null;
   shadowToolOnTerminal?(name: AskingTool, args: readonly string[], asRoot: boolean): TerminalProgram;
 }
 
@@ -79,12 +80,27 @@ export function sshAddSteps(commandLine: string, words: readonly string[], devic
   return program === null ? null : dialogueSteps(program);
 }
 
+function loginSteps(commandLine: string, args: readonly string[], device: TerminalPlannerDevice): InteractionStep[] | null {
+  const login = device.loginOnTerminal?.(args) ?? null;
+  if (login === null) return null;
+  const elevation = commandLine.startsWith('sudo ') ? 'sudo ' : '';
+  return [...dialogueSteps(login.program), {
+    kind: 'run',
+    run: async (rt) => {
+      const line = login.shellLine();
+      const shown = line === null ? '' : await rt.exec(`${elevation}${line}`);
+      if (shown !== '') rt.output(shown);
+    },
+  }];
+}
+
 export function shadowToolSteps(commandLine: string, words: readonly string[], asRoot: boolean, device: TerminalPlannerDevice): InteractionStep[] | null {
   const [name, ...args] = words;
   if (name === 'update-alternatives' && args.some((word) => word === '--config' || word === '--all') && !SHELL_SYNTAX.test(commandLine)) {
     const program = device.updateAlternativesOnTerminal?.(args, asRoot);
     return program === undefined ? null : dialogueSteps(program);
   }
+  if (name === 'login') return asRoot && !SHELL_SYNTAX.test(commandLine) ? loginSteps(commandLine, args, device) : null;
   const tool = ASKING_TOOLS.find((asking) => asking === name);
   if (tool === undefined || device.shadowToolOnTerminal === undefined || SHELL_SYNTAX.test(commandLine)) return null;
   return dialogueSteps(device.shadowToolOnTerminal(tool, args, asRoot));

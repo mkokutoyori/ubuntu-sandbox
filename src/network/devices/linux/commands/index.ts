@@ -20,7 +20,7 @@ import type { LinuxCommand } from './LinuxCommand';
 import {
   chageCommand, chfnCommand, chgpasswdCommand, chshCommand, gpasswdCommand, groupaddCommand, groupdelCommand, groupmemsCommand, groupmodCommand,
   grpckCommand, grpconvCommand, grpunconvCommand, newusersCommand, passwdCommand, pwckCommand, pwconvCommand, pwunconvCommand, useraddCommand,
-  userdelCommand, usermodCommand, vigrCommand, vipwCommand,
+  userdelCommand, usermodCommand, vigrCommand, vipwCommand, cppwCommand, cpgrCommand, newuidmapCommand, newgidmapCommand,
 } from './iam/ShadowToolCommands';
 import { sysctlCommand } from './net/Sysctl';
 import { arpCommand } from './net/Arp';
@@ -331,6 +331,10 @@ export {
   grpunconvCommand,
   vipwCommand,
   vigrCommand,
+  cppwCommand,
+  cpgrCommand,
+  newuidmapCommand,
+  newgidmapCommand,
   visudoCommand,
   ausearchCommand,
   aureportCommand,
@@ -571,6 +575,10 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   grpunconvCommand,
   vipwCommand,
   vigrCommand,
+  cppwCommand,
+  cpgrCommand,
+  newuidmapCommand,
+  newgidmapCommand,
   visudoCommand,
   ausearchCommand,
   aureportCommand,

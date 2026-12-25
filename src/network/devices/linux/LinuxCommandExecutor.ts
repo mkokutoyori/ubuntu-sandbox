@@ -22,6 +22,7 @@ import { isShellBuiltinName } from '@/bash/runtime/Builtins';
  */
 
 import { binariesAbsentFromImage } from './packages/PackageDatabase';
+import { SETUID_ROOT_PROGRAMS } from './packages/SetuidPrograms';
 import { captureShippedFiles } from './packages/ShippedFiles';
 import type { ShippedFile } from './packages/PackageInfo';
 import type { PromptFacts } from '@/bash/runtime/PromptString';
@@ -247,6 +248,7 @@ import { isExpired } from './iam/ShadowAge';
 import type { PamVerdict, ShadowToolResult, ToolInput } from './shadow/AccountSession';
 import type { PasswordDialogueRequest } from './shadow/Passwd';
 import { openGroupShell, type GroupShellProgram } from './shadow/GroupShell';
+import { authenticateLogin, loginVariables, loginWords, parseLogin, placeOf, reportPamFailure, type LoginHost, type LoginRequest } from './shadow/Login';
 import { isShadowTool, SHADOW_TOOLS, type ShadowToolName } from './shadow/ShadowTools';
 import { closeVipw, openVipw, type VipwEdit, type VipwOpening, type VipwProgram } from './shadow/Vipw';
 import { IamPolicyFilesProjection } from './iam/fs/IamPolicyFilesProjection';
@@ -265,7 +267,7 @@ import { parentShellOptions, seedWithShellOnly, shellOnlyNames } from '@/bash/ru
 import { shownOnTerminal, withTrailingNewline, type WrittenChunk } from '@/bash/runtime/OutputLog';
 import type { BackgroundOutput, TimedOutput } from './jobs/BackgroundOutput';
 import { DEBUGGER_START_FILE, DEFAULT_PRIMARY_PROMPT, invocationVariables, isPosixInvocation, parseShellInvocation, shellStartupVariables, stringDumpOf, type ShellInvocation, type ShellProgram, type ShellStartup } from '@/bash/runtime/ShellInvocation';
-import { loginDefsEnvironment } from './iam/fs/LoginDefs';
+import { loginDefsEnvironment, loginDefsValue } from './iam/fs/LoginDefs';
 import { dumpTranslatableStrings, type StringDump } from '@/bash/parser/TranslatableStrings';
 import { functionDefinition } from '@/bash/interpreter/Unparse';
 import type { BashInterpreter } from '@/bash/interpreter/BashInterpreter';
@@ -581,7 +583,7 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   // Users and groups
   'id', 'whoami', 'groups', 'who', 'w', 'last', 'lastb', 'hostname', 'uname', 'sleep', 'kill',
   'useradd', 'adduser', 'userdel', 'deluser', 'delgroup', 'usermod', 'passwd', 'chage',
-  'faillock', 'ausearch', 'ausyscall', 'aulast', 'aulastlog', 'aureport', 'auditctl', 'auditd', 'autrace', 'augenrules', 'pwck', 'grpck', 'pwconv', 'pwunconv', 'grpconv', 'grpunconv', 'vipw', 'vigr', 'visudo',
+  'faillock', 'ausearch', 'ausyscall', 'aulast', 'aulastlog', 'aureport', 'auditctl', 'auditd', 'autrace', 'augenrules', 'pwck', 'grpck', 'pwconv', 'pwunconv', 'grpconv', 'grpunconv', 'vipw', 'vigr', 'cppw', 'cpgr', 'login', 'newuidmap', 'newgidmap', 'visudo',
   'groupadd', 'addgroup', 'groupmod', 'groupdel', 'gpasswd', 'getent', 'sudo', 'su', 'runuser',
   'logout', 'logname', 'users', 'lid', 'members', 'newgrp', 'sg', 'chfn', 'chsh', 'chgpasswd', 'newusers', 'groupmems',
   // Lookup
@@ -939,15 +941,11 @@ function writesLines(argv: readonly string[]): boolean {
 /** Fast membership test for {@link KNOWN_LINUX_COMMANDS}. */
 const KNOWN_LINUX_COMMAND_SET: ReadonlySet<string> = new Set(KNOWN_LINUX_COMMANDS);
 
-/** Binaries shipped setuid-root on a stock Ubuntu; seeded mode 04755 so the
- *  setuid behaviour (euid→0 on execve) is driven by the real VFS mode bit. */
-const SETUID_ROOT_BINARIES: readonly string[] = [
-  'passwd', 'su', 'sudo', 'chsh', 'chfn', 'newgrp', 'gpasswd', 'mount', 'umount',
-];
-
 const SETGID_BINARIES: readonly (readonly [string, string])[] = [
   ['chage', 'shadow'], ['expiry', 'shadow'], ['wall', 'tty'], ['ssh-agent', '_ssh'], ['unix_chkpwd', 'shadow'], ['pam_extrausers_chkpwd', 'shadow'],
 ];
+const INITIAL_ID_MAP = '         0          0 4294967295\n';
+const INITIAL_USER_NAMESPACE_FILES: readonly (readonly [string, string])[] = [['uid_map', INITIAL_ID_MAP], ['gid_map', INITIAL_ID_MAP], ['setgroups', 'allow\n']];
 const SCREEN_EDITORS = /^(?:\S*\/)?(?:sensible-editor|editor|nano|rnano|pico|vi|view|vim(?:\.\w+)?)(?:\s|$)/;
 const EXTRAUSERS_SHADOW = '/var/lib/extrausers/shadow';
 const SETUID_DROPPING_SHELLS: ReadonlySet<string> = new Set(['bash', 'sh', 'dash', 'rbash']);
@@ -2419,6 +2417,11 @@ export class LinuxCommandExecutor {
         return p === undefined || !this.environReadableBy(p) ? '' : environText(p.environ, '\0', '\0');
       }, 0o400);
       const owner = this.processMgr.get(pid);
+      if (owner !== undefined) this.vfs.chown(`/proc/${pid}`, owner.uid, owner.gid);
+      for (const [name, content] of INITIAL_USER_NAMESPACE_FILES) {
+        this.vfs.registerGeneratedFile(`/proc/${pid}/${name}`, () => content);
+        if (owner !== undefined) this.vfs.chown(`/proc/${pid}/${name}`, owner.uid, owner.gid);
+      }
       if (owner !== undefined) this.vfs.chown(`/proc/${pid}/environ`, owner.uid, owner.gid);
       this.vfs.registerGeneratedFile(`/proc/${pid}/maps`, () => this.procPidMaps(pid), 0o400);
       if (owner !== undefined) this.vfs.chown(`/proc/${pid}/maps`, owner.uid, owner.gid);
@@ -9251,7 +9254,8 @@ export class LinuxCommandExecutor {
       const path = canonicalBinPath(declared);
       if (!this.vfs.exists(path)) this.vfs.shipProgram(path, SHIPPED_STUB_CONTENT);
     }
-    for (const name of SETUID_ROOT_BINARIES) {
+    for (const name of SETUID_ROOT_PROGRAMS) {
+      if (absent.has(name)) continue;
       const path = resolveExePath(name);
       if (!this.vfs.exists(path)) {
         this.vfs.writeFile(path, `#!/bin/sh\n# ${name}\n`, 0, 0, 0o022);
@@ -10014,6 +10018,7 @@ export class LinuxCommandExecutor {
       case 'autrace': return this.handleAutrace(args);
       case 'augenrules': return this.handleAugenrules(args);
       case 'vipw': case 'vigr': return this.runVipw(cmd, args);
+      case 'login': return this.runLogin(args, stdin);
       case 'newgrp': case 'sg': return this.runGroupShell(cmd, args, stdin);
       case 'finger': return this.handleFinger(args);
       case 'id': return asDispatch(runId(c, args));
@@ -11448,11 +11453,11 @@ export class LinuxCommandExecutor {
       session.end();
       return { ok: false, result: { output: messages, stderr: `${program}: failed to execute ${shell}: No such file or directory`, exitCode: 127 } };
     }
-    if (effectiveShell === '/sbin/nologin' || effectiveShell === '/usr/sbin/nologin') {
+    const notice = this.nologinNotice(effectiveShell);
+    if (notice !== null) {
       session.closeSession();
       session.end();
-      const notice = this.vfs.readFile('/etc/nologin.txt');
-      return { ok: false, result: { output: `${messages}${notice === null ? 'This account is currently not available.' : notice.replace(/\n+$/, '')}\n`, exitCode: 1 } };
+      return { ok: false, result: { output: `${messages}${notice}`, exitCode: 1 } };
     }
 
     const startup = this.enterUserShell(user, {
@@ -11468,6 +11473,100 @@ export class LinuxCommandExecutor {
       },
     });
     return { ok: true, messages: messages + startup, input, restore: () => { this.popSuFrame(); } };
+  }
+
+  private nologinNotice(shell: string): string | null {
+    if (shell !== '/sbin/nologin' && shell !== '/usr/sbin/nologin') return null;
+    return `${this.vfs.readFile('/etc/nologin.txt')?.replace(/\n+$/, '') ?? 'This account is currently not available.'}\n`;
+  }
+
+  private loginHost(): LoginHost {
+    const pid = this.logMgr.allocatePid();
+    const terminal = this.terminalPath() ?? `/dev/${DEFAULT_TERMINAL}`;
+    const line = terminal.slice('/dev/'.length);
+    const loginDefs = this.vfs.readFile('/etc/login.defs');
+    return {
+      hostName: kernelHostname(this.vfs),
+      terminal,
+      origin: this.utmpSync?.readUtmp().find(({ tty }) => tty === line)?.fromIp || null,
+      setting: (name) => loginDefsValue(loginDefs, name),
+      hasAccount: (name) => this.userMgr.getUser(name) !== undefined,
+      begin: (user, remoteHost) => {
+        const session = new PamServiceSession(
+          this.pam, 'login', { caller: { uid: 0, euid: 0, loginName: this.loginName() }, identity: { tag: 'login', pid }, limits: this.shellRlimits() },
+          { user: user ?? '', tty: terminal, ...(remoteHost === null ? {} : { rhost: remoteHost }) },
+        );
+        session.transaction.handle.user = user;
+        return session;
+      },
+      log: (priority, message) => this.logMgr.logAuth('login', message, pid, undefined, priority),
+      recordFailure: (user, fromIp) => this.utmpSync?.appendFailure({ user, tty: line, fromIp, at: this.simulatedDate().getTime(), pid }),
+    };
+  }
+
+  loginOnTerminal(args: readonly string[]): { readonly program: TerminalProgram; readonly shellLine: () => string | null } | null {
+    const parsed = parseLogin(args, true);
+    if (parsed.kind === 'refusal') return null;
+    let entered: string | null = null;
+    return {
+      program: async (terminal) => {
+        const verdict = await authenticateLogin(this.loginHost(), parsed.request, terminal);
+        if ('user' in verdict) entered = loginWords(parsed.request, verdict.user).map(quoteShellWord).join(' ');
+      },
+      shellLine: () => entered,
+    };
+  }
+
+  private runLogin(args: readonly string[], stdin: string | undefined): { output: string; stderr: string; exitCode: number } {
+    const failure = (stderr: string, output = ''): { output: string; stderr: string; exitCode: number } => ({ output, stderr, exitCode: 1 });
+    const parsed = parseLogin(args, this.userMgr.currentUid === 0);
+    if (parsed.kind === 'refusal') return failure(parsed.stderr);
+    if (stdin !== undefined || !this.runsOnTerminal() || !parsed.request.preauthenticated) return failure('');
+    return this.enterLoginShell(parsed.request, failure);
+  }
+
+  private enterLoginShell(
+    request: LoginRequest, failure: (stderr: string, output?: string) => { output: string; stderr: string; exitCode: number },
+  ): { output: string; stderr: string; exitCode: number } {
+    const host = this.loginHost();
+    const session = host.begin(request.user, request.remoteHost);
+    const settled = session.account();
+    const notices = session.takeLoginMessages().join('');
+    if (settled !== PamReturn.SUCCESS) {
+      session.end();
+      return failure(`${reportPamFailure(host, settled)}\n`, notices);
+    }
+    session.openSession();
+    const user = this.userMgr.getUser(session.user);
+    if (user === undefined) return failure(`Cannot find user (${session.user})\n`, notices);
+    const { assignments, refused } = loginVariables(request.variables);
+    const homeless = !(this.vfs.resolveInode(user.home)?.type === 'directory');
+    const shell = user.shell === '' ? '/bin/sh' : user.shell;
+    const output = [notices, ...refused.map((line) => `${line}\n`), ...session.sessionMessages, homeless ? 'No directory, logging in with HOME=/\n' : ''].join('');
+    const leave = (): void => {
+      session.closeSession();
+      session.end();
+    };
+    if (user.uid === 0) host.log('notice', `ROOT LOGIN ${placeOf(host, request)}`);
+    else if (host.setting('LOG_OK_LOGINS')?.toLowerCase() === 'yes') host.log('info', `'${user.username}' logged in ${placeOf(host, request)}`);
+    const notice = this.nologinNotice(shell);
+    if (notice !== null || !this.vfs.exists(shell)) {
+      leave();
+      return notice === null ? failure(`Cannot execute ${shell}: No such file or directory\n`, output) : failure('', `${output}${notice}`);
+    }
+    const line = host.terminal.slice('/dev/'.length);
+    const live = this.utmpSync?.readUtmp().find(({ tty }) => tty === line);
+    if (live !== undefined) this.utmpSync?.openSession({ ...live, user: user.username, loginAt: this.simulatedDate().getTime(), fromIp: request.remoteHost ?? live.fromIp });
+    const hushed = this.vfs.exists(`${user.home}/${host.setting('HUSHLOGIN_FILE') ?? '.hushlogin'}`);
+    const startup = this.enterUserShell({ ...user, home: homeless ? '/' : user.home }, {
+      loginShell: true, shell, interactive: true, keeps: request.keepsEnvironment ? Object.keys(this.environmentOfCommand()) : [],
+      pamEnvironment: [
+        ...(request.remoteHost === null ? [] : [`REMOTEHOST=${request.remoteHost}`]), ...assignments,
+        ...session.transaction.handle.environmentList(), `HUSHLOGIN=${hushed ? 'TRUE' : 'FALSE'}`,
+      ],
+      umask: session.sessionUmask, limits: session.sessionLimits, close: leave,
+    });
+    return { output: `${output}${startup}`.replace(/\n+$/, ''), stderr: '', exitCode: 0 };
   }
 
   private enterUserShell(
@@ -11983,7 +12082,7 @@ export class LinuxCommandExecutor {
   }
 
   private accountToolCaller(uid: number): ShadowToolCaller {
-    return { uid, name: uid === 0 ? 'root' : this.userMgr.currentUser, tty: '/dev/pts/0' };
+    return { uid, gid: uid === this.userMgr.currentUid ? this.userMgr.currentGid : 0, name: uid === 0 ? 'root' : this.userMgr.currentUser, tty: '/dev/pts/0' };
   }
 
   private shadowToolEnvironment(): ShadowToolEnvironment {

@@ -1,3 +1,4 @@
+import { programMode } from './SetuidPrograms';
 import { PWQUALITY_PROFILE } from '../pam/PamAuthUpdateFiles';
 import { SECURITY_PWQUALITY_CONF } from '../pam/UbuntuPamFiles';
 import { AIDE_CONFIGURATION_FILES, AIDE_DIRECTORIES, AIDE_PROGRAM_FILES } from '../aide/AidePackageFiles';
@@ -225,7 +226,7 @@ export function installPackage(host: PackageHost, entry: PackageEntry, version: 
     if (!host.vfs.exists(file)) host.vfs.createFileAt(file, PROGRAM_FILE_CONTENT, 0o644, 0, 0);
   }
   for (const binary of shippedCommandBinaries(entry)) {
-    if (!host.vfs.exists(binary)) host.vfs.createFileAt(binary, SHIPPED_STUB_CONTENT, 0o755, 0, 0);
+    if (!host.vfs.exists(binary)) host.vfs.createFileAt(binary, SHIPPED_STUB_CONTENT, programMode(binary), 0, 0);
   }
   registerAlternatives(host, entry, 'install');
   unpackFiles(host, initScriptsOf(entry.name).map(({ name, content }) => ({ path: initScriptPath(name), content, mode: 0o755 })));

@@ -138,6 +138,7 @@ export const PACKAGED_FILES: Readonly<Record<string, readonly string[]>> = {
     '/etc/ssl/openssl.cnf', '/usr/lib/ssl/certs', '/usr/lib/ssl/openssl.cnf', '/usr/lib/ssl/private',
   ],
   'passwd': [
+    '/usr/sbin/shadowconfig',
     '/etc/default/useradd', '/etc/pam.d/chfn', '/etc/pam.d/chpasswd', '/etc/pam.d/chsh', '/etc/pam.d/newusers', '/etc/pam.d/passwd',
   ],
   'postfix': [

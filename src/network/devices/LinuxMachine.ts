@@ -7231,6 +7231,10 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.screenLineBehindLinks(line);
   }
 
+  loginOnTerminal(...call: Parameters<LinuxCommandExecutor['loginOnTerminal']>): ReturnType<LinuxCommandExecutor['loginOnTerminal']> {
+    return this.executor.loginOnTerminal(...call);
+  }
+
   shadowToolOnTerminal(...call: Parameters<LinuxCommandExecutor['shadowToolOnTerminal']>): ReturnType<LinuxCommandExecutor['shadowToolOnTerminal']> {
     return this.executor.shadowToolOnTerminal(...call);
   }

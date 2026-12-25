@@ -383,6 +383,8 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'displays an indented directory tree, in color', },
   { name: 'ufw', version: '0.36.1-4ubuntu0.1', arch: 'all',
     summary: 'program for managing a Netfilter firewall', units: ['ufw'] },
+  { name: 'uidmap', version: '1:4.8.1-2ubuntu2.3', arch: 'amd64',
+    summary: 'programs to help use subuids', absentFromImage: true },
   { name: 'unattended-upgrades', version: '2.8ubuntu1', arch: 'all',
     summary: 'automatic installation of security upgrades',
     files: [...UNATTENDED_UPGRADES_PACKAGE_FILES.map(([path]) => path), ...UNATTENDED_UPGRADES_MESSAGE_FILES.map(({ path }) => path)] },

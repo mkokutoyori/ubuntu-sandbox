@@ -165,6 +165,7 @@ export const JAMMY_ARCHIVE: Readonly<Record<string, ArchivePackage>> = {
   'traceroute': { component: 'universe', jammy: '1:2.1.0-2' },
   'tree': { component: 'universe', jammy: '2.0.2-1' },
   'ufw': { component: 'main', jammy: '0.36.1-4build1', 'jammy-updates': '0.36.1-4ubuntu0.1' },
+  'uidmap': { component: 'universe', jammy: '1:4.8.1-2ubuntu2', 'jammy-updates': '1:4.8.1-2ubuntu2.3', 'jammy-security': '1:4.8.1-2ubuntu2.3' },
   'unattended-upgrades': { component: 'main', jammy: '2.8ubuntu1' },
   'update-notifier-common': { component: 'main', jammy: '3.192.54', 'jammy-updates': '3.192.54.8' },
   'unzip': { component: 'main', jammy: '6.0-26ubuntu3', 'jammy-updates': '6.0-26ubuntu3.2', 'jammy-security': '6.0-26ubuntu3.1' },
