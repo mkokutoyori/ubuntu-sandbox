@@ -88,7 +88,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended SORTIE-INTERNET
 R-KERMARIC(config-ext-nacl)#no deny ip 10.20.0.0 0.0.0.255 10.30.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 13:06:24.442: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:06:24.542: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
@@ -165,7 +165,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended KERMARIC-TREVAL
 R-KERMARIC(config-ext-nacl)#permit ip 10.21.0.0 0.0.0.255 10.10.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 13:04:04.341: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:04:04.491: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -248,12 +248,14 @@ FGT-TREVAL # get vpn ipsec tunnel summary
 
 Si vous êtes resté bloqué, voici ce que l'on voit quand il manque une pièce, et une seule :
 
-| Il manque… | Ce que l'on observe |
-|---|---|
-| la ligne d'ACL à Kermaric | `2/1` : Kermaric refuse un réseau qu'il ne connaît pas |
-| la phase 2 à Tréval | `1/1` : personne n'a rien demandé ; le `ping` se perd |
-| la route à Tréval | `2/1` ou `1/1`, et le `ping` part vers Internet |
-| la politique à Tréval | le `ping` est refusé **avant** le tunnel ; `tx` ne bouge pas |
+| Il manque… | `selectors` | Ce qui la trahit |
+|---|---|---|
+| la phase 2 à Tréval | `1/1` | rien n'est annoncé en panne : le second sélecteur n'existe pas |
+| la ligne d'ACL à Kermaric | `2/1` | une `IPsec phase 2 error` au journal du FortiGate |
+| la route à Tréval | `2/1` | `get router info routing-table static` : pas de `10.21` |
+| la politique à Tréval | `2/1` | `show firewall policy` : aucune ne cite `NET-SILO` |
+
+Dans les quatre cas, la directrice voit la même chose, `Request timed out`, et `tx` n'avance pas. `2/1` se lit donc avec prudence : il dit que le sélecteur n'est pas monté, pas qu'il a été **refusé**. Sans route ni politique, personne ne l'a même demandé ; seul le journal fait la différence.
 
 ::: info
 Avez-vous pensé à l'exemption de NAT à Kermaric ? Elle n'était pas nécessaire ici, car l'automate n'est pas derrière une interface `ip nat inside`. Mais si vous vous êtes posé la question, vous avez gagné votre journée.
@@ -383,7 +385,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended SORTIE-INTERNET
 R-KERMARIC(config-ext-nacl)#deny ip 10.20.0.0 0.0.0.255 10.30.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 13:09:58.442: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:09:58.542: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear ip nat translation *
 R-KERMARIC#show access-lists SORTIE-INTERNET
 Extended IP access list SORTIE-INTERNET
@@ -411,7 +413,7 @@ R-KERMARIC(config)#ip access-list extended SORTIE-INTERNET
 R-KERMARIC(config-ext-nacl)#no 40
 R-KERMARIC(config-ext-nacl)#15 deny ip 10.20.0.0 0.0.0.255 10.30.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 13:10:39.442: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:10:39.542: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear ip nat translation *
 R-KERMARIC#write memory
 Building configuration...
@@ -450,7 +452,7 @@ Routed Connections:
    treval{1}:   10.40.0.0/24 === 10.10.0.0/24
 Security Associations (1 up, 0 connecting):
    treval[1]: ESTABLISHED 21 minutes ago, 203.0.113.18[203.0.113.18]...203.0.113.2[203.0.113.2]
-   treval{2}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: d09e3562_i fc3fdb91_o
+   treval{2}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: a2c887ce_i 4c1c03ef_o
    treval{2}:   10.40.0.0/24 === 10.10.0.0/24
 ```
 
@@ -486,8 +488,8 @@ root@ecoute:~# 2 packets captured
 0 packets dropped by kernel
 tcpdump -n -r brezac.pcap
 reading from file brezac.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-13:12:19.493149 IP 203.0.113.2 > 203.0.113.18: ESP(spi=0xd09e3562,seq=0x3), length 104
-13:12:23.493166 IP 203.0.113.2 > 203.0.113.18: ESP(spi=0xd09e3562,seq=0x4), length 104
+13:12:19.643150 IP 203.0.113.2 > 203.0.113.18: ESP(spi=0xa2c887ce,seq=0x3), length 104
+13:12:23.643166 IP 203.0.113.2 > 203.0.113.18: ESP(spi=0xa2c887ce,seq=0x4), length 104
 [1]+  Done                    tcpdump -i eth0 -n -w brezac.pcap esp and host 203.0.113.18
 ```
 

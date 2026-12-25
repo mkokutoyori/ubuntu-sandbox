@@ -126,12 +126,14 @@ La phase 1 n'a pas bougé : même correspondant, même bureau. Et une **seule** 
 
 Si vous êtes resté bloqué, voici ce que l'on voit quand il manque une pièce, et une seule :
 
-| Il manque… | Ce que l'on observe |
-|---|---|
-| la ligne d'ACL à Kermaric | `2/1` : Kermaric refuse un réseau qu'il ne connaît pas |
-| la phase 2 à Tréval | `1/1` : personne n'a rien demandé ; le `ping` se perd |
-| la route à Tréval | `2/1` ou `1/1`, et le `ping` part vers Internet |
-| la politique à Tréval | le `ping` est refusé **avant** le tunnel ; `tx` ne bouge pas |
+| Il manque… | `selectors` | Ce qui la trahit |
+|---|---|---|
+| la phase 2 à Tréval | `1/1` | rien n'est annoncé en panne : le second sélecteur n'existe pas |
+| la ligne d'ACL à Kermaric | `2/1` | une `IPsec phase 2 error` au journal du FortiGate |
+| la route à Tréval | `2/1` | `get router info routing-table static` : pas de `10.21` |
+| la politique à Tréval | `2/1` | `show firewall policy` : aucune ne cite `NET-SILO` |
+
+Dans les quatre cas, la directrice voit la même chose, `Request timed out`, et `tx` n'avance pas. `2/1` se lit donc avec prudence : il dit que le sélecteur n'est pas monté, pas qu'il a été **refusé**. Sans route ni politique, personne ne l'a même demandé ; seul le journal fait la différence.
 
 ::: info
 Avez-vous pensé à l'exemption de NAT à Kermaric ? Elle n'était pas nécessaire ici, car l'automate n'est pas derrière une interface `ip nat inside`. Mais si vous vous êtes posé la question, vous avez gagné votre journée.

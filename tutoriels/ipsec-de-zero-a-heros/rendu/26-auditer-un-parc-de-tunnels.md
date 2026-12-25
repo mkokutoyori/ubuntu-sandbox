@@ -130,14 +130,14 @@ Quatre passerelles, vingt-trois commandes. À la main, ce serait une matinée de
 ```console
 root@srv-erp:~# ssh-keygen -q -t ed25519 -N '' -C auditeur -f /root/.ssh/id_ed25519
 root@srv-erp:~# cat /root/.ssh/id_ed25519.pub
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOF3GPYcQKZffJA3K+DD6wssQMpkq5IRAUbdSbTiRUyr auditeur
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGEM2vQ94ZATl5M+lHwcdzfSAV2KabH4o8Wxkg/kUfWZ auditeur
 ```
 
 On la dépose à Brézac :
 
 ```console
 root@gw-brezac:~# mkdir -p /root/.ssh && chmod 700 /root/.ssh
-root@gw-brezac:~# echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOF3GPYcQKZffJA3K+DD6wssQMpkq5IRAUbdSbTiRUyr auditeur' >> /root/.ssh/authorized_keys
+root@gw-brezac:~# echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGEM2vQ94ZATl5M+lHwcdzfSAV2KabH4o8Wxkg/kUfWZ auditeur' >> /root/.ssh/authorized_keys
 root@gw-brezac:~# chmod 600 /root/.ssh/authorized_keys
 ```
 
@@ -198,10 +198,10 @@ Trois reproches que vous pourriez me faire, et vous auriez raison. Le script se 
 ```console
 root@srv-erp:~# cd /root/audit/*/
 root@srv-erp:~/audit/2026-12-28# cat empreintes.sha256
-ae3ef24e43727a8344bb010a8b79f6834495e92f48cafa27e54fc2610dfa3459  ancelin.txt
-93f2aaa191e0ce767cb340a5b9d1cfd1f54bf0d3b9ce736fd7e22970a7719fdf  brezac.txt
-3d060ea93bdfc03ec7ec2724e60a0cd8639e154cf8569cc90ff9c7a0addb8dd4  kermaric.txt
-3ccb09ccb69fbe7da8b41c10382ac88c63bee7523668e3f52bd4672cca967bdc  treval.txt
+ca0468723ea96f6ddabeb43c4da90a5c7e0d6a2604d52e3c0189790a9fd840d9  ancelin.txt
+740b53f238df7a04ff13c9a8a3499f9374be30923dae885a1ac35f955b16c4cd  brezac.txt
+5cc27f67535fb02a7c60e63b23689b32bbe138a6271cb546fd6b65b32608d63f  kermaric.txt
+56b3dfd985dc713cf1355a7efb88be94206a96a881db6ef435945e553c3169ee  treval.txt
 root@srv-erp:~/audit/2026-12-28# sha256sum -c empreintes.sha256
 ancelin.txt: OK
 brezac.txt: OK
@@ -545,7 +545,7 @@ R-KERMARIC(config)#no username bob
 R-KERMARIC(config)#no username carl
 R-KERMARIC(config)#no username dave
 R-KERMARIC(config)#end
-*Dec 28 14:32:27.915: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 14:32:27.965: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
