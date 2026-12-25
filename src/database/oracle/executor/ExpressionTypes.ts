@@ -1,4 +1,4 @@
-import { intervalPrecisionOf } from '../functions/intervalValue';
+import { INTERVAL_ARITHMETIC_PRECISION } from '../functions/intervalValue';
 import { oracleChar, oracleClob, oracleDate, oracleNumber, oracleVarchar2, parseOracleType, type ColumnDataType } from '../../engine/catalog/DataType';
 import type { CaseExpr, Expression, FunctionCallExpr, IdentifierExpr, LiteralExpr, SelectStatement } from '../../engine/parser/ASTNode';
 import { dateFormatLength } from '../functions/dateFormatModel';
@@ -118,11 +118,9 @@ export function isTemporal(type: ColumnDataType): boolean {
   return type.baseType === 'DATE' || type.baseType === 'TIMESTAMP';
 }
 
-function widerInterval(left: ColumnDataType, right: ColumnDataType): ColumnDataType {
-  const first = intervalPrecisionOf(left.name);
-  const second = intervalPrecisionOf(right.name);
-  if (first === null || second === null || !left.name.toUpperCase().includes('DAY') || !right.name.toUpperCase().includes('DAY')) return left;
-  return parseOracleType('INTERVAL DAY TO SECOND', Math.max(first.leading, second.leading), Math.max(first.fraction, second.fraction));
+function computedInterval(operand: ColumnDataType): ColumnDataType {
+  const { leading, fraction } = INTERVAL_ARITHMETIC_PRECISION;
+  return operand.name.toUpperCase().includes('DAY') ? parseOracleType('INTERVAL DAY TO SECOND', leading, fraction) : parseOracleType('INTERVAL YEAR TO MONTH', leading);
 }
 
 export function isInterval(type: ColumnDataType): boolean {
@@ -242,8 +240,8 @@ class ExpressionTyper {
       case 'Identifier':
         return this.identifierType(expr);
       case 'UnaryExpr':
-        if (expr.operator === 'PRIOR') return this.typeOf(expr.operand);
-        return expr.operator === '-' || expr.operator === '+' ? numericResult([this.typeOf(expr.operand)]) : parseOracleType('BOOLEAN');
+        if (expr.operator === 'PRIOR' || expr.operator === '+') return this.typeOf(expr.operand);
+        return expr.operator === '-' ? numericResult([this.typeOf(expr.operand)]) : parseOracleType('BOOLEAN');
       case 'BinaryExpr':
         return expr.operator === '||' ? this.concatenationType([expr.left, expr.right], true) : this.binaryType(expr.operator, this.typeOf(expr.left), this.typeOf(expr.right));
       case 'CaseExpr':
@@ -282,7 +280,7 @@ class ExpressionTyper {
       case 'boolean': return parseOracleType('BOOLEAN');
       case 'date': return oracleDate();
       case 'timestamp': return parseOracleType(/[+-]\d\d:\d\d$|\bUTC\b/.test(String(expr.value)) ? 'TIMESTAMP WITH TIME ZONE' : 'TIMESTAMP', 9);
-      case 'interval': return parseOracleType(/\b(YEAR|MONTH)\b/i.test(String(expr.value)) ? 'INTERVAL YEAR TO MONTH' : 'INTERVAL DAY TO SECOND');
+      case 'interval': return /:/.test(String(expr.value)) ? parseOracleType('INTERVAL DAY TO SECOND', expr.intervalPrecision?.leading, expr.intervalPrecision?.fraction) : parseOracleType('INTERVAL YEAR TO MONTH', expr.intervalPrecision?.leading);
       default: return varchar2(MAX_VARCHAR2_BYTES);
     }
   }
@@ -398,11 +396,11 @@ class ExpressionTyper {
       const widenedFraction = (type: ColumnDataType): ColumnDataType => (type.baseType === 'TIMESTAMP' ? parseOracleType(type.name.toUpperCase(), TIMESTAMP_ARITHMETIC_PRECISION) : type);
       if (isTemporal(left)) return isInterval(right) ? widenedFraction(left) : oracleDate();
       if (isTemporal(right) && operator === '+') return isInterval(left) ? widenedFraction(right) : oracleDate();
-      if (isInterval(left) && isInterval(right)) return widerInterval(left, right);
+      if (isInterval(left) && isInterval(right)) return computedInterval(left);
     }
     if (operator === '*' || operator === '/') {
-      if (isInterval(left) && isNumeric(right)) return left;
-      if (isInterval(right) && isNumeric(left) && operator === '*') return right;
+      if (isInterval(left)) return computedInterval(left);
+      if (isInterval(right) && operator === '*') return computedInterval(right);
     }
     if (['+', '-', '*', '/'].includes(operator)) return numericResult([left, right]);
     return parseOracleType('BOOLEAN');

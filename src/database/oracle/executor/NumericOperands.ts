@@ -1,5 +1,6 @@
 import type { Expression, FunctionCallExpr } from '../../engine/parser/ASTNode';
 import type { ColumnDataType } from '../../engine/catalog/DataType';
+import { arithmeticRefusal, comparesIntervalLiteral, isArithmetic, unqualifiedTypeName, type ArithmeticNode, type ArithmeticRefusal } from './DatetimeArithmetic';
 import { isInterval, isNumeric, isTemporal } from './ExpressionTypes';
 
 const NUMBER_ONLY_FUNCTIONS: ReadonlySet<string> = new Set([
@@ -8,47 +9,54 @@ const NUMBER_ONLY_FUNCTIONS: ReadonlySet<string> = new Set([
 ]);
 const NUMBER_OR_DATE_FUNCTIONS: ReadonlySet<string> = new Set(['ROUND', 'TRUNC']);
 
-export interface NumericOperandViolation {
-  readonly offset: number;
-  readonly expected: 'NUMBER' | 'DATE UNIT';
-  readonly found: string;
-}
-
 export type OperandTypeOf = (expression: Expression) => ColumnDataType;
 
-export function numericCallsIn(node: unknown, calls: FunctionCallExpr[] = []): FunctionCallExpr[] {
-  if (node === null || typeof node !== 'object') return calls;
+export type NumericOperation = FunctionCallExpr | ArithmeticNode;
+
+export function numericOperationsIn(node: unknown, found: NumericOperation[] = []): NumericOperation[] {
+  if (node === null || typeof node !== 'object') return found;
   if (Array.isArray(node)) {
-    for (const child of node) numericCallsIn(child, calls);
-    return calls;
+    for (const child of node) numericOperationsIn(child, found);
+    return found;
   }
   const candidate = node as { type?: string };
-  if (candidate.type === 'SubqueryExpr' || candidate.type === 'SelectStatement') return calls;
+  if (candidate.type === 'SubqueryExpr' || candidate.type === 'SelectStatement') return found;
+  for (const [key, value] of Object.entries(node)) if (key !== 'position') numericOperationsIn(value, found);
+  if (comparesIntervalLiteral(candidate) || (isArithmetic(candidate) && !isPlainNumberArithmetic(candidate))) found.push(candidate);
   if (candidate.type === 'FunctionCall') {
     const call = candidate as FunctionCallExpr;
     const name = call.name.toUpperCase();
-    if (call.schema === undefined && (NUMBER_ONLY_FUNCTIONS.has(name) || NUMBER_OR_DATE_FUNCTIONS.has(name))) calls.push(call);
+    if (call.schema === undefined && (NUMBER_ONLY_FUNCTIONS.has(name) || NUMBER_OR_DATE_FUNCTIONS.has(name))) found.push(call);
   }
-  for (const [key, value] of Object.entries(node)) if (key !== 'position') numericCallsIn(value, calls);
-  return calls;
+  return found;
+}
+
+function isPlainNumberArithmetic(node: ArithmeticNode): boolean {
+  const isNumberLiteral = (operand: Expression): boolean => operand.type === 'Literal' && operand.dataType === 'number';
+  return node.type === 'UnaryExpr' ? isNumberLiteral(node.operand) : isNumberLiteral(node.left) && isNumberLiteral(node.right);
 }
 
 function refusedTypeName(type: ColumnDataType, acceptsDates: boolean): string | null {
-  const name = type.name.toUpperCase();
-  if (isInterval(type)) return name.replace(/\(\d+\)/g, '');
-  if (acceptsDates || !isTemporal(type)) return null;
-  return name.replace(/\(\d+\)/g, '');
+  if (!isInterval(type) && (acceptsDates || !isTemporal(type))) return null;
+  return unqualifiedTypeName(type);
 }
 
-export function numericOperandViolation(calls: readonly FunctionCallExpr[], typeOf: OperandTypeOf): NumericOperandViolation | null {
-  for (const call of calls) {
+export function numericOperandViolation(operations: readonly NumericOperation[], typeOf: OperandTypeOf): ArithmeticRefusal | null {
+  const typeOfOperand = (operand: Expression): ColumnDataType | null => (operand.type === 'SubqueryExpr' ? null : typeOf(operand));
+  for (const operation of operations) {
+    if (operation.type !== 'FunctionCall') {
+      const refusal = arithmeticRefusal(operation, typeOfOperand);
+      if (refusal !== null) return refusal;
+      continue;
+    }
+    const call = operation;
     const acceptsDates = NUMBER_OR_DATE_FUNCTIONS.has(call.name.toUpperCase());
     const unit = call.args[1];
-    if (acceptsDates && unit !== undefined && isTemporal(typeOf(call.args[0])) && isNumeric(typeOf(unit))) return { offset: unit.position.offset, expected: 'DATE UNIT', found: 'NUMBER' };
+    if (acceptsDates && unit !== undefined && isTemporal(typeOf(call.args[0])) && isNumeric(typeOf(unit))) return { offset: unit.position.offset, error: 'ORA_00932_EXPRESSION', expected: 'DATE UNIT', found: 'NUMBER' };
     for (const argument of call.args) {
       if (argument.type === 'SubqueryExpr' || (argument.type === 'Literal' && argument.dataType !== 'interval')) continue;
       const found = refusedTypeName(typeOf(argument), acceptsDates);
-      if (found !== null) return { offset: argument.position.offset, expected: 'NUMBER', found };
+      if (found !== null) return { offset: argument.position.offset, error: 'ORA_00932_EXPRESSION', expected: 'NUMBER', found };
     }
   }
   return null;

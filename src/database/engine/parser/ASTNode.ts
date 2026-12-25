@@ -24,6 +24,14 @@ export interface LiteralExpr extends ASTNode {
   value: string | number | null | boolean | Date;
   binaryFloating?: 'BINARY_DOUBLE' | 'BINARY_FLOAT';
   emptyString?: boolean;
+  intervalPrecision?: { readonly leading: number; readonly fraction: number };
+}
+
+export interface IntervalLiteralText {
+  readonly text: string;
+  readonly textOffset: number;
+  readonly fields: readonly string[];
+  readonly precisions: ReadonlyArray<{ readonly field: string; readonly value: number; readonly offset: number }>;
 }
 
 export interface IdentifierExpr extends ASTNode {

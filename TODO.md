@@ -7832,5 +7832,4 @@ chantier de sous-systeme, comme indique.
 - **`DBMS_SPACE.SPACE_USAGE`** ne rend rien ; les segments d'index gardent la taille de pointe de la table apres `TRUNCATE` ou `MOVE`.
 - **`CREATE DATABASE` / `DROP DATABASE`** : 19.3 rend ORA-01501 + ORA-01100 et ORA-01586 sur une base ouverte ; ici ORA-00900. `DROP DATABASE` demande un effacement reel des
   fichiers en `MOUNT EXCLUSIVE RESTRICT`. `ALTER TABLESPACE … RETENTION GUARANTEE` est range et affiche, pas applique : il n'y a pas de stockage de l'annulation a reserver.
-- **`NULL - SYSDATE`** est accepte ; 19.3 rend ORA-00932 (expected CHAR got DATE).
 - **`SELECT … AS OF`** dans les secondes qui suivent un CTAS rend ORA-01466.

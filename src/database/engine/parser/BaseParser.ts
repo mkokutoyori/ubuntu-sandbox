@@ -21,7 +21,7 @@ import type {
   TableRef, JoinClause, TableReference, Assignment,
   InsertStatement, UpdateStatement, DeleteStatement,
   ColumnDefinition, TableConstraint, ColumnConstraint, TypeSpec,
-  LiteralExpr, IdentifierExpr, StarExpr, BinaryExpr, UnaryExpr,
+  LiteralExpr, IntervalLiteralText, IdentifierExpr, StarExpr, BinaryExpr, UnaryExpr,
   FunctionCallExpr, CaseExpr, SubqueryExpr, IsNullExpr,
   BetweenExpr, InExpr, LikeExpr, ParenExpr, WithClause,
   CTEDefinition, CastExpr, CommitStatement, RollbackStatement, SavepointStatement,
@@ -3350,6 +3350,10 @@ export abstract class BaseParser {
     return this.parsePrimary();
   }
 
+  protected intervalLiteral(position: import('../lexer/Token').SourcePosition, written: IntervalLiteralText): LiteralExpr {
+    return { type: 'Literal', position, dataType: 'interval', value: `${written.text} ${written.fields.join(' TO ')}` };
+  }
+
   protected parsePrimary(): Expression {
     const token = this.current();
     const pos = token.position;
@@ -3421,17 +3425,22 @@ export abstract class BaseParser {
       const strToken = this.advance();
       let val = strToken.value;
       if (val.startsWith("'") && val.endsWith("'")) val = val.slice(1, -1);
-      const unitParts: string[] = [];
+      const fields: string[] = [];
+      const precisions: Array<{ field: string; value: number; offset: number }> = [];
       while (this.check(TokenType.KEYWORD) || this.check(TokenType.IDENTIFIER)) {
         const next = this.current().value.toUpperCase();
         if (!['YEAR', 'MONTH', 'DAY', 'HOUR', 'MINUTE', 'SECOND', 'TO'].includes(next)) break;
-        unitParts.push(this.advance().value.toUpperCase());
-        if (next !== 'TO' && this.match(TokenType.LPAREN)) {
-          while (!this.check(TokenType.RPAREN) && !this.check(TokenType.EOF)) this.advance();
-          this.match(TokenType.RPAREN);
+        this.advance();
+        if (next === 'TO') continue;
+        fields.push(next);
+        if (!this.match(TokenType.LPAREN)) continue;
+        while (!this.check(TokenType.RPAREN) && !this.check(TokenType.EOF)) {
+          const token = this.advance();
+          if (token.type === TokenType.NUMBER_LITERAL) precisions.push({ field: next, value: Number(token.value), offset: token.position.offset });
         }
+        this.match(TokenType.RPAREN);
       }
-      return { type: 'Literal', position: pos, dataType: 'interval', value: `${val} ${unitParts.join(' ')}` };
+      return this.intervalLiteral(pos, { text: val, textOffset: strToken.position.offset, fields, precisions });
     }
 
     // CASE expression

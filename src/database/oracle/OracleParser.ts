@@ -14,6 +14,8 @@ import { BaseParser } from '../engine/parser/BaseParser';
 import { ParserError } from '../engine/parser/ParserError';
 import { ORACLE_ERRORS } from './OracleConfig';
 import { oracleFailureAt } from './OracleFailure';
+import type { IntervalLiteralText, LiteralExpr } from '../engine/parser/ASTNode';
+import { readIntervalLiteral } from './functions/intervalLiteral';
 import { parseSize } from './views/_fileSize';
 import type {
   Statement, ConnectByClause, StartupStatement, ShutdownStatement,
@@ -541,6 +543,11 @@ export class OracleParser extends BaseParser {
       return schema;
     }
     return undefined;
+  }
+
+  protected override intervalLiteral(position: LiteralExpr['position'], written: IntervalLiteralText): LiteralExpr {
+    const { value, precision } = readIntervalLiteral(written, this.current().position.offset);
+    return { type: 'Literal', position, dataType: 'interval', value, intervalPrecision: precision };
   }
 
   protected override foldUnquotedAlias(alias: string): string { return alias.toUpperCase(); }

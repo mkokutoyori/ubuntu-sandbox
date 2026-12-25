@@ -26,7 +26,8 @@ import { likeRegExp } from '../functions/likePattern';
 import { extractField } from '../functions/dateArithmetic';
 import { coerceDateValue, formatDateValue } from '../functions/dateSupport';
 import { extractIntervalField } from '../functions/intervalValue';
-import { combinedIntervals, comparedIntervals, dateTimeArithmetic, dateTimeKindOf, DateTimeValue, intervalOfType, isFullCellText, type DateTimeKind } from './DateTimeValue';
+import { comparedIntervals } from '../functions/intervalValue';
+import { combinedIntervals, dateTimeArithmetic, dateTimeKindOf, DateTimeValue, intervalOfType, isFullCellText, type DateTimeKind } from './DateTimeValue';
 import type { CellValue } from '../../engine/storage/BaseStorage';
 import { binaryFloatingTypeNamed, parseBinaryFloating, toBinaryFloating } from '../functions/binaryFloating';
 import { quotedEnd, standaloneSqlNames, staticCursorText, type StaticCursor, type StaticSqlPiece } from './staticSqlText';
@@ -1328,8 +1329,8 @@ export class PlsqlInterpreter {
       }
       case 'unary': {
         if (e.op === 'NOT') { const v = this.evalExpr(e.operand, scope); return v === null ? null : !this.truth(v); }
-        const n = Number(this.evalExpr(e.operand, scope));
-        return -n;
+        const operand = this.evalExpr(e.operand, scope);
+        return operand === null ? null : -Number(operand);
       }
       case 'binary': return this.evalBinary(e.op, e.left, e.right, scope);
       case 'isnull': { const v = this.evalExpr(e.operand, scope); if (e.empty === true) return v instanceof PlsqlCollection && v.initialized ? (v.entries.size === 0) !== e.negated : null; const isn = v === null; return e.negated ? !isn : isn; }

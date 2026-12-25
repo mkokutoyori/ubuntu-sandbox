@@ -84,7 +84,7 @@ import { columnReferencesOf, columnsReferencedBy } from './security/SelectColumn
 import { indexOwnerOf, indexedTableSchemaOf, SequenceExhausted } from '../engine/storage/BaseStorage';
 import { createSequenceMeta, alterSequenceMeta, discardSequenceCache, restartSequence } from './sequences/SequenceRules';
 import { lobViolationOf } from './executor/LobRestrictions';
-import { numericCallsIn, numericOperandViolation } from './executor/NumericOperands';
+import { numericOperationsIn, numericOperandViolation, type NumericOperation } from './executor/NumericOperands';
 import { type CellValue, type StorageRow, type RowCandidates, type ColumnEncryption, type EncryptionKeyRecord, type ColumnMeta as StorageColMeta, type ConstraintMeta, type IndexMeta, type PartitionMeta, type TableMeta, type TriggerMeta } from '../engine/storage/BaseStorage';
 import { isCharacterType } from '../engine/catalog/DataType';
 import type { ColumnDataType } from '../engine/catalog/DataType';
@@ -114,10 +114,10 @@ import { compareValues as compareOracleValues } from './functions/valueUtils';
 import { BINARY_FLOATING_CONSTANTS, binaryFloatingAsNumber, binaryFloatingText, binaryFloatingTypeOf, parseBinaryFloating, strongerBinaryFloatingType, toBinaryFloating } from './functions/binaryFloating';
 import { dateTimeKindOf, isFullCellText } from './plsql/DateTimeValue';
 import { addMonths, attachTimeZone } from './functions/dateArithmetic';
-import { formatDayToSecond, formatInterval, intervalArithmetic, intervalDays, parseIntervalOfKind, intervalPrecisionOf, parseIntervalText, type IntervalPrecision, medianInterval } from './functions/intervalValue';
+import { formatDayToSecond, formatInterval, intervalArithmetic, intervalDays, parseIntervalOfKind, intervalPrecisionOf, parseIntervalText, withinLeadingPrecision, type IntervalPrecision, medianInterval } from './functions/intervalValue';
 import { resolveWindowFunction, type FrameRange, type WindowPartition } from './functions/windowFunctions';
 import {
-  formatDateValue, coerceDateValue, parseDateText, instantMsOf, isInstantText, wallLiteralText, wallTimestampOf, WallDate,
+  formatDateValue, coerceDateValue, parseDateText, instantMsOf, isInstantText, wallLiteralText, wallTimestampOf, WallDate, zoneTextOf, fractionTextOf,
 } from './functions/dateSupport';
 import { renderDateFormat, tokenizeDateInputFormat } from './functions/dateFormatModel';
 import { defaultErrorLogTableName, errorLogRow } from './executor/ErrorLogging';
@@ -137,7 +137,8 @@ import { InstanceAdminExecutor } from './executor/InstanceAdminExecutor';
 import { ROW_FOOTPRINT_BYTES } from './views/_fileSize';
 import { CallResourceBudget, SessionResourceMeter, type ResourceLimits } from './executor/CallResourceBudget';
 import { liveInternalIds, unusedColumnName } from './UnusedColumns';
-import { commonType, expressionType, isInterval, maximumBytesPerCharacter } from './executor/ExpressionTypes';
+import { unqualifiedTypeName } from './executor/DatetimeArithmetic';
+import { commonType, expressionType, isInterval, isTemporal, maximumBytesPerCharacter } from './executor/ExpressionTypes';
 import { allocateExtents, blocksOfRows } from './storage/BlockModel';
 import { centiseconds, type StatisticName } from './statistics/SystemStatistics';
 import { restoreRows, rowSignature, type UndoRecord } from './transaction/TransactionManager';
@@ -407,11 +408,33 @@ function copiedColumn(query: SelectStatement | undefined, index: number): string
 
 const NUMBER_OPERATORS: ReadonlySet<string> = new Set(['+', '-', '*', '/']);
 
+const REFUSED_AT_OPERATOR: ReadonlySet<string> = new Set([ORACLE_ERRORS.ORA_01839, ORACLE_ERRORS.ORA_01841, ORACLE_ERRORS.ORA_01873, ORACLE_ERRORS.ORA_01884]);
+const EARLIEST_DATE_MS = Date.UTC(-4712, 0, 1);
+const LATEST_DATE_MS = Date.UTC(9999, 11, 31, 23, 59, 59);
+
+function intervalForColumn(type: ColumnDataType, value: CellValue, offset?: number): string {
+  const kind = unqualifiedTypeName(type) === 'INTERVAL YEAR TO MONTH' ? 'YEAR TO MONTH' : 'DAY TO SECOND';
+  if (typeof value !== 'string') throw oracleFailureAt(offset, ORACLE_ERRORS.ORA_00932_EXPRESSION, `INTERVAL ${kind}`, typeof value === 'number' ? 'NUMBER' : 'DATE');
+  const interval = parseIntervalOfKind(value, kind);
+  const precision = intervalPrecisionOf(type.name);
+  if (interval === null || precision === null) throw oracleFailureAt(offset, ORACLE_ERRORS.ORA_01867);
+  try {
+    return formatInterval(withinLeadingPrecision(interval, precision.leading), precision);
+  } catch {
+    throw oracleFailureAt(offset, ORACLE_ERRORS.ORA_01873);
+  }
+}
+
+function shiftedDateText(milliseconds: number): string {
+  if (milliseconds >= LATEST_DATE_MS + 1000 || milliseconds < EARLIEST_DATE_MS) throw oracleFailure(ORACLE_ERRORS.ORA_01841);
+  return formatDateValue(new Date(milliseconds));
+}
+
 function isArithmeticOnNull(expr: Expression): boolean {
   switch (expr.type) {
     case 'Literal': return expr.dataType === 'null';
     case 'ParenExpr': return isArithmeticOnNull(expr.expr);
-    case 'UnaryExpr': return NUMBER_OPERATORS.has(expr.operator) && isArithmeticOnNull(expr.operand);
+    case 'UnaryExpr': return expr.operator === '-' ? isArithmeticOnNull(expr.operand) : expr.operator === '+' && expr.operand.type !== 'Literal' && isArithmeticOnNull(expr.operand);
     case 'BinaryExpr': return NUMBER_OPERATORS.has(expr.operator) && (isArithmeticOnNull(expr.left) || isArithmeticOnNull(expr.right));
     case 'FunctionCall': return expr.name.toUpperCase() === 'TO_NUMBER' && expr.args.length === 1 && isArithmeticOnNull(expr.args[0]);
     default: return false;
@@ -4472,13 +4495,15 @@ export class OracleExecutor extends BaseExecutor {
     return Object.entries(expr).some(([key, value]) => key !== 'position' && children(value));
   }
 
-  private readonly numericCalls = new WeakMap<object, readonly FunctionCallExpr[]>();
+  private readonly numericOperations = new WeakMap<object, readonly NumericOperation[]>();
 
   private rejectNonNumericOperands(statement: object, expressions: unknown, columns: StorageColMeta[]): void {
-    let calls = this.numericCalls.get(statement);
-    if (calls === undefined) this.numericCalls.set(statement, calls = numericCallsIn(expressions));
-    const violation = calls.length === 0 ? null : numericOperandViolation(calls, expression => this.typeOfExpression(expression, columns));
-    if (violation !== null) throw this.positionedFailure(violation.offset, ORACLE_ERRORS.ORA_00932_EXPRESSION, violation.expected, violation.found);
+    let operations = this.numericOperations.get(statement);
+    if (operations === undefined) this.numericOperations.set(statement, operations = numericOperationsIn(expressions));
+    const violation = operations.length === 0 ? null : numericOperandViolation(operations, expression => this.typeOfExpression(expression, columns));
+    if (violation === null) return;
+    if (violation.error === 'ORA_00932_EXPRESSION') throw this.positionedFailure(violation.offset, ORACLE_ERRORS.ORA_00932_EXPRESSION, violation.expected, violation.found);
+    throw this.positionedFailure(violation.offset, ORACLE_ERRORS[violation.error]);
   }
 
   private rejectNonNumericDmlOperands(stmt: UpdateStatement | DeleteStatement): void {
@@ -7075,6 +7100,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private assignedValue(column: StorageColMeta, expr: Expression, row: StorageRow, columns: StorageColMeta[]): CellValue {
     const value = this.evaluateExpression(expr, row, columns);
+    if (value !== null && isInterval(column.dataType)) return intervalForColumn(column.dataType, value, expr.position.offset);
     if (isCharacterType(column.dataType) && (value instanceof Date || isFullCellText(value))) {
       const kind = dateTimeKindOf(this.typeOfExpression(expr, columns).name);
       return kind === 'DATE' ? this.implicitDateText(value) : value;
@@ -7116,7 +7142,7 @@ export class OracleExecutor extends BaseExecutor {
     }
 
     this.applyColumnDefaults(tableMeta, row, provided);
-    this.coerceDateColumns(tableMeta, row);
+    this.coerceTemporalColumns(tableMeta, row);
     return row;
   }
 
@@ -7299,7 +7325,7 @@ export class OracleExecutor extends BaseExecutor {
       if (checkOption && !checkOption(newRow)) {
         throw new OracleError(28115, 'policy with check option violation');
       }
-      this.coerceDateColumns(tableMeta, newRow);
+      this.coerceTemporalColumns(tableMeta, newRow);
       // Validate constraints on updated row (UNIQUE, PK, NOT NULL, FK, CHECK).
       // Pass the pre-update row so uniqueness checks can exclude it
       // from the existing-row set (otherwise an UPDATE that leaves
@@ -10168,7 +10194,7 @@ export class OracleExecutor extends BaseExecutor {
           const leftType = this.typeOfExpression(expr.left, columns);
           const rightType = this.typeOfExpression(expr.right, columns);
           const difference = intervalPrecisionOf(this.typeOfExpression(expr, columns).name);
-          if (leftType.baseType === 'TIMESTAMP' && rightType.baseType === 'TIMESTAMP' && difference !== null) return this.timestampDifference(left, right, difference);
+          if (isTemporal(leftType) && isTemporal(rightType) && difference !== null) return this.timestampDifference(left, right, difference);
         }
         try {
           const result = this.applyBinaryOp(expr.operator, left, right);
@@ -10177,7 +10203,7 @@ export class OracleExecutor extends BaseExecutor {
           }
           return result;
         } catch (error) {
-          if (error instanceof OracleError && error.position === undefined && error.message === oracleError(ORACLE_ERRORS.ORA_01839)) throw new OracleError(oracleErrorCode(error.message), error.message, expr.position.offset);
+          if (error instanceof OracleError && error.position === undefined && REFUSED_AT_OPERATOR.has(error.message)) throw new OracleError(oracleErrorCode(error.message), error.message, expr.position.offset);
           if (!(error instanceof OracleError) || error.position !== undefined || error.message !== oracleError(ORACLE_ERRORS.ORA_01722)) throw error;
           const offending = [expr.right, expr.left].find(operand => operand.type === 'Literal' && operand.dataType === 'string');
           if (offending === undefined) throw error;
@@ -10203,7 +10229,7 @@ export class OracleExecutor extends BaseExecutor {
           return parent === null ? null : this.evaluateExpression(expr.operand, parent.row, columns);
         }
         const operand = this.evaluateExpression(expr.operand, row, columns);
-        if (expr.operator === '-') return typeof operand === 'number' ? -operand : null;
+        if (expr.operator === '-') return operand === null ? null : -this.toNumber(operand);
         if (expr.operator === '+') return operand;
         if (expr.operator === 'NOT') return operand ? false : true;
         return null;
@@ -10368,10 +10394,14 @@ export class OracleExecutor extends BaseExecutor {
     return [left, right];
   }
 
-  private coerceDateColumns(tableMeta: TableMeta, row: StorageRow): void {
+  private coerceTemporalColumns(tableMeta: TableMeta, row: StorageRow): void {
     const session = this.context.session as { nlsDateFormat?: string } | undefined;
     tableMeta.columns.forEach((column, i) => {
       const value = row[i];
+      if (value !== null && isInterval(column.dataType)) {
+        row[i] = intervalForColumn(column.dataType, value);
+        return;
+      }
       if (column.dataType.baseType !== 'DATE' || typeof value !== 'string' || coerceDateValue(value) !== null) return;
       try {
         row[i] = parseDateText(value, tokenizeDateInputFormat(session?.nlsDateFormat ?? 'DD-MON-RR'));
@@ -10858,11 +10888,12 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private timestampDifference(left: CellValue, right: CellValue, precision: IntervalPrecision): CellValue {
+    const zoned = zoneTextOf(left) !== undefined || zoneTextOf(right) !== undefined;
     const nanos = (value: CellValue): bigint => {
-      const text = value instanceof Date ? value.toISOString().replace('T', ' ') : String(value);
-      const wall = coerceDateValue(text.replace(/\s*(Z|[+-]\d\d:\d\d)$/, ''), null);
-      const fraction = /\.(\d+)/.exec(text)?.[1] ?? '';
-      return BigInt(Math.floor((wall?.getTime() ?? 0) / 1000)) * 1_000_000_000n + BigInt(fraction.padEnd(9, '0').slice(0, 9));
+      const wall = coerceDateValue(value, this.serverZone());
+      const fraction = fractionTextOf(value) ?? (value instanceof Date ? String(value.getUTCMilliseconds()).padStart(3, '0') : '');
+      const milliseconds = wall !== null && zoned ? instantMsOf(zoneTextOf(value) === undefined ? attachTimeZone(formatDateValue(wall), this.oracleClock().sessionTimeZone) : value, null) : wall?.getTime();
+      return BigInt(Math.floor((milliseconds ?? 0) / 1000)) * 1_000_000_000n + BigInt(fraction.padEnd(9, '0').slice(0, 9));
     };
     return formatDayToSecond(nanos(left) - nanos(right), precision.leading, precision.fraction);
   }
@@ -10911,16 +10942,15 @@ export class OracleExecutor extends BaseExecutor {
       if (lDate !== null && rDate !== null) {
         if (op === '-') return (lDate - rDate) / DAY;
         throw oracleFailure(ORACLE_ERRORS.ORA_00975);
-      } else if (lDate !== null && (rNum !== null || typeof right !== 'string')) {
-        const days = rNum ?? Number(right);
+      } else if (lDate !== null) {
+        const days = rNum ?? this.toNumber(right);
         if (!Number.isNaN(days)) {
-          const out = op === '+' ? lDate + days * DAY : lDate - days * DAY;
-          return new Date(out).toISOString().slice(0, 19).replace('T', ' ') + this.keptFraction(left, days * DAY);
+          return shiftedDateText(op === '+' ? lDate + days * DAY : lDate - days * DAY) + (rInt === null ? '' : this.keptFraction(left, days * DAY));
         }
-      } else if (rDate !== null && (lNum !== null || typeof left !== 'string') && op === '+') {
-        const days = lNum ?? Number(left);
+      } else if (rDate !== null && op === '+') {
+        const days = lNum ?? this.toNumber(left);
         if (!Number.isNaN(days)) {
-          return new Date(rDate + days * DAY).toISOString().slice(0, 19).replace('T', ' ') + this.keptFraction(right, days * DAY);
+          return shiftedDateText(rDate + days * DAY) + (lInt === null ? '' : this.keptFraction(right, days * DAY));
         }
       }
     }
