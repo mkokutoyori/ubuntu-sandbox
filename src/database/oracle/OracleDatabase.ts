@@ -122,7 +122,8 @@ import { DynamicSqlCursors, type DynamicSqlServices } from './plsql/DynamicSqlCu
 import { DBMS_SQL_CONSTANTS, DBMS_SQL_MEMBERS, isDynamicSqlFunction } from './plsql/DbmsSqlPackage';
 import { blockCompilationMessage } from './plsql/blockCompilationMessage';
 import { parseDynamicSql } from './plsql/parseDynamicSql';
-import { blockWithVariables } from './plsql/placeholders';
+import { boundBlock } from './plsql/placeholders';
+import { PSEUDO_NAMES } from './plsql/SemanticNames';
 import type { UtlFileApi } from './plsql/PlsqlValue';
 import { OracleError } from '../engine/types/DatabaseError';
 import { tokenizeDateFormat, tokenizeDateInputFormat, withFractionDigits } from './functions/dateFormatModel';
@@ -2229,7 +2230,8 @@ export class OracleDatabase implements SqlCommandHost {
    * - DML (INSERT, UPDATE, DELETE)
    * - Exception handling (EXCEPTION WHEN ... THEN)
    */
-  private executePLSQL(executor: OracleExecutor, sql: string, sliceMs: number = Infinity): ResultSet {
+  private executePLSQL(executor: OracleExecutor, received: string, sliceMs: number = Infinity): ResultSet {
+    const { source: sql, binds } = boundBlock(received, executor.sqlplusBinds);
     const ctx = executor.getContext();
     const output: string[] = [];
     const { host, flush } = this.buildPlsqlHost(executor, output);
@@ -2281,7 +2283,7 @@ export class OracleDatabase implements SqlCommandHost {
       return { ...implicitResults, ...emptyResult('PL/SQL procedure successfully completed.') };
     };
 
-    const steps = runAnonymousBlockSteps(sql, host, executor.sqlplusBinds ?? undefined);
+    const steps = runAnonymousBlockSteps(sql, host, binds);
     const advance = (): ResultSet => {
       const step = executor.withinSlice(sliceMs, () => steps.next());
       if (step.done) return conclude(step.value);
@@ -2487,10 +2489,8 @@ export class OracleDatabase implements SqlCommandHost {
       }),
       runBlock: (source, binds) => {
         const outer = executor.sqlplusBinds;
-        const block = blockWithVariables(source);
-        const variables = new Map([...binds].map(([name, bind]) => [block.variables.get(name) ?? name, bind]));
-        executor.sqlplusBinds = variables;
-        try { host.runSql(block.source, { text: source, binds: [] }); } finally { executor.sqlplusBinds = outer; }
+        executor.sqlplusBinds = binds;
+        try { host.runSql(source, { text: source, binds: [] }); } finally { executor.sqlplusBinds = outer; }
       },
       openCursorLimit: () => Number(this.instance.getParameter('open_cursors') ?? '300'),
     };
@@ -3328,8 +3328,9 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   private executeCall(executor: OracleExecutor, sql: string): ResultSet {
-    const match = /^CALL\s+([\w$#\uE000-\uEFFF]+(?:\.[\w$#\uE000-\uEFFF]+){0,2})\s*(?:\(([\s\S]*)\))?\s*(?:INTO\s+:?([\w$#\uE000-\uEFFF]+))?\s*$/i.exec(sql);
-    const notRoutine = (): never => { throw new OracleError(6576, 'not a valid function or procedure name'); };
+    const match = /^CALL\s+([\w$#\uE000-\uEFFF]+(?:\.[\w$#\uE000-\uEFFF]+){0,2})\s*(?:\(([\s\S]*)\))?\s*(?:INTO\s+(:?[\w$#\uE000-\uEFFF]+))?\s*$/i.exec(sql);
+    const notRoutine = (offset?: number): never => { throw new OracleError(6576, 'not a valid function or procedure name', offset); };
+    const argumentNamed = (wanted: string): number => sql.search(new RegExp(`(?<=\\([\\s\\S]*)(?<![\\w$#.:'"])${wanted.replace(/[$]/g, '\\$&')}(?![\\w$#])`, 'i'));
     if (!match) return notRoutine();
     const name = match[1].toUpperCase();
     const hasParentheses = /\(/.test(sql.slice(match[0].indexOf(match[1]) + match[1].length).trimStart().charAt(0));
@@ -3347,6 +3348,7 @@ export class OracleDatabase implements SqlCommandHost {
         const wrong = oracleError(ORACLE_ERRORS.ORA_06553, name.split('.').pop());
         throw new OracleError(6553, `${wrong.slice('ORA-06553: '.length)}\n${wrong}`);
       }
+      if (/^[A-Za-z][\w$#]*$/.test(literal) && !PSEUDO_NAMES.has(literal.toUpperCase()) && !this.hasStoredFunction(executor, literal)) return notRoutine(argumentNamed(literal));
       throw new OracleError(6577, 'output parameter not a bind variable');
     }
     const block = into ? `BEGIN ${into} := ${name}(${args}); END;` : `BEGIN ${name}(${args}); END;`;
@@ -3357,7 +3359,9 @@ export class OracleDatabase implements SqlCommandHost {
       const invalid = oracleError(ORACLE_ERRORS.ORA_06575, name.split('.').pop());
       throw new OracleError(oracleErrorCode(invalid), invalid.replace(/^ORA-\d+: /, ''), sql.search(/\S/) + sql.trimStart().slice(4).search(/\S/) + 4);
     }
-    if (/PLS-00(?:201|221|302)/.test(text)) return notRoutine();
+    const undeclaredArgument = /PLS-00201: identifier '([\w$#]+)' must be declared/.exec(text);
+    const argumentAt = undeclaredArgument === null || undeclaredArgument[1] === name ? -1 : argumentNamed(undeclaredArgument[1]);
+    if (/PLS-00(?:201|221|302)/.test(text)) return notRoutine(argumentAt < 0 ? undefined : argumentAt);
     if (/^(?:ORA|PLS)-\d+/.test(text) && !text.endsWith('PL/SQL procedure successfully completed.')) {
       const code = /^ORA-(\d+): ?([\s\S]*?)(?:\nORA-06512[\s\S]*)?$/.exec(text);
       if (code) throw new OracleError(Number(code[1]), code[2]);

@@ -1,5 +1,7 @@
 
-import { blockWithVariables } from './placeholders';
+import { blockCompilationMessage } from './blockCompilationMessage';
+import { compileAnonymousBlock } from './index';
+import { blockWithVariables, isPlaceholderVariable } from './placeholders';
 import { requestedSleep } from '../packages/SleepPackages';
 import { callDbmsJob } from '../packages/DbmsJobPackage';
 import { callSchedulerCalendar } from '../packages/SchedulerCalendarPackage';
@@ -94,6 +96,8 @@ function splitTopLevel(text: string): string[] {
   return parts.filter(part => part.length > 0);
 }
 
+const firstCompilationError = (message: string): string => /^ORA-06550: [\s\S]*?(?=\nORA-06550: )/.exec(message)?.[0] ?? message;
+
 export class PlsqlInterpreter {
   private readonly openLobs = new Set<string>();
   private readonly columnListOffsets = new Map<string, ReadonlySet<number>>();
@@ -186,7 +190,7 @@ export class PlsqlInterpreter {
       const unboundUser = ex.errorCode === 6510 || (ex.message === UNHANDLED_USER_EXCEPTION && ex.exceptionName !== 'USER_DEFINED');
       this.sqlcode = unboundUser ? USER_DEFINED_SQLCODE : this.computeSqlcode(ex);
       const trace = ex.unwound(line => this.backtraceAt(line));
-      this.sqlerrm = unboundUser ? USER_DEFINED_SQLERRM : [...ex.message.split('\n'), ...(ex.fromSql ? ex.cause : [])].filter(entry => !isBacktraceLine(entry)).join('\n');
+      this.sqlerrm = unboundUser ? USER_DEFINED_SQLERRM : [...firstCompilationError(ex.message).split('\n'), ...(ex.fromSql ? ex.cause : [])].filter(entry => !isBacktraceLine(entry)).join('\n');
       const prevHandled = this.handled;
       this.handled = { failure: ex, trace };
       try {
@@ -882,13 +886,19 @@ export class PlsqlInterpreter {
       const supplied = using[i];
       inner.declareVar(name, { type: { name: 'ANY', args: [] }, value: supplied === undefined ? null : this.evalExpr(supplied.expr, scope), constant: false });
     });
-    this.execBlock(parsePlsql(text), inner);
+    this.execBlock(this.compiledDynamicBlock(text, names), inner);
     names.forEach((name, i) => {
       const supplied = using[i];
       if (supplied === undefined || supplied.mode === 'IN') return;
       const target = this.exprToTarget(supplied.expr);
       if (target !== null) this.execAssign(target, inner.findSlot(name)?.value ?? null, scope);
     });
+  }
+
+  private compiledDynamicBlock(text: string, variables: readonly string[]): Block {
+    const compiled = compileAnonymousBlock(text, this.host, new Set(variables));
+    if ('block' in compiled) return compiled.block;
+    throw compiled.failure.error ?? new Error(blockCompilationMessage(compiled.failure) ?? ORACLE_ERRORS.ORA_00900);
   }
 
   private expandRecordDml(sql: string, scope: Scope): string {
@@ -2081,11 +2091,11 @@ export class PlsqlInterpreter {
         i = end;
         continue;
       }
-      if (c === ':') {
+      if (c === ':' || isPlaceholderVariable(c)) {
         let j = i + 1;
         let name = '';
         while (j < n && /[A-Za-z0-9_]/.test(sql[j])) { name += sql[j]; j++; }
-        const slot = scope.findSlot(name);
+        const slot = scope.findSlot(c === ':' ? name : `${c}${name}`);
         const returned = RETURNING_PLACEHOLDER.exec(name);
         if (slot) emitValue(slot.value, { kind: 'hostBind', key: name.toUpperCase() });
         else if (returned !== null) emit(sql.substring(i, j), { kind: 'outBind', index: Number(returned[1]) });
