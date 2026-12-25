@@ -4,6 +4,7 @@ import { PlsqlException } from '../plsql/PlsqlException';
 import type { PlsqlValue } from '../plsql/PlsqlValue';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import type { JobQueue, SubmittedJob } from '../scheduler/JobQueue';
+import { acceptsArguments } from './BuiltinPackageCalls';
 import { builtinPackageSpec } from './BuiltinPackageSpecs';
 
 export interface JobQueueApi {
@@ -19,12 +20,7 @@ const quoted = (text: string): string => `'${text.replace(/'/g, "''")}'`;
 function acceptedParameters(member: string, given: readonly CallArg[]): readonly string[] {
   const overloads = (builtinPackageSpec('DBMS_JOB')?.members ?? []).filter(({ name }) => name === member);
   if (overloads.length === 0) throw new PlsqlException('USER_DEFINED', 6550, oracleError(ORACLE_ERRORS.PLS_00302, member));
-  const accepts = overloads.find(({ parameters }) => {
-    const named = given.filter(({ name }) => name !== null).map(({ name }) => (name as string).toUpperCase());
-    const positional = given.length - named.length;
-    return given.length <= parameters.length && named.every(name => parameters.some(parameter => parameter.name === name))
-      && parameters.every((parameter, index) => index < positional || parameter.hasDefault || named.includes(parameter.name));
-  });
+  const accepts = overloads.find(overload => acceptsArguments(overload, given));
   if (accepts === undefined) throw new PlsqlException('USER_DEFINED', 6550, oracleError(ORACLE_ERRORS.PLS_00306, member));
   return accepts.parameters.map(({ name }) => name);
 }

@@ -8,7 +8,7 @@ import { PlsqlLexParseError } from './PlsqlLexer';
 import type { StoredUnitLike } from './PlsqlValue';
 import type { AssignTarget, Block, Declaration, Stmt } from './PlsqlAst';
 import { relationReferences } from './SqlRelationReferences';
-import { anchoredTypeFailure, recordComponents, semanticFailures, type SemanticFailure, type SemanticSettings } from './SemanticNames';
+import { nestedStatements, recordComponents, semanticReport, signatureFailures, type OwnPackage, type SemanticFailure, type SemanticSettings } from './SemanticNames';
 import { selectedColumnCount, staticSqlFailure, type StaticSqlDictionary, type StaticSqlFailure } from './StaticSqlCheck';
 
 export interface PlsqlCompilationError {
@@ -59,22 +59,23 @@ interface StaticSqlUse {
   readonly alone: boolean;
 }
 
-function staticSqlOf(statement: Stmt, out: StaticSqlUse[]): void {
-  if (statement.kind === 'block') { staticSqlOfBlock(statement, out); return; }
+function staticSqlOf(statement: Stmt, out: StaticSqlUse[], unread: ReadonlySet<Stmt>): void {
+  if (unread.has(statement)) return;
+  if (statement.kind === 'block') { staticSqlOfBlock(statement, out, unread); return; }
   if (statement.kind === 'selectInto') out.push({ sql: statement.sql.replace(/\s+FROM\s+/i, ' \u0000FROM '), into: statement.intoTargets, bulk: statement.bulk, alone: true });
   else if (statement.kind === 'sql') out.push({ sql: statement.sql, alone: true });
   else if (statement.kind === 'forCursor' && statement.query !== null) out.push({ sql: statement.query, alone: false });
   else if (statement.kind === 'openFor' && statement.dynamic === undefined) out.push({ sql: statement.query, alone: false });
-  for (const child of childStatements(statement)) staticSqlOf(child, out);
+  for (const child of nestedStatements(statement)) staticSqlOf(child, out, unread);
 }
 
-function staticSqlOfBlock(block: Block, out: StaticSqlUse[]): void {
+function staticSqlOfBlock(block: Block, out: StaticSqlUse[], unread: ReadonlySet<Stmt>): void {
   for (const declaration of block.declarations) {
     if (declaration.kind === 'cursor') out.push({ sql: declaration.query, alone: false });
-    if (declaration.kind === 'subprogram' && declaration.block) staticSqlOfBlock(declaration.block, out);
+    if (declaration.kind === 'subprogram' && declaration.block) staticSqlOfBlock(declaration.block, out, unread);
   }
-  for (const statement of block.body) staticSqlOf(statement, out);
-  for (const handler of block.handlers) for (const statement of handler.body) staticSqlOf(statement, out);
+  for (const statement of block.body) staticSqlOf(statement, out, unread);
+  for (const handler of block.handlers) for (const statement of handler.body) staticSqlOf(statement, out, unread);
 }
 
 function flatSource(sourceLines: readonly string[]): { text: string; lineStarts: number[] } {
@@ -125,13 +126,16 @@ function bindWidening(sql: string, from: number, to: number): number {
     .reduce((added, use) => added + Math.max(0, `:B${numbers.get(use.name)} `.length - use.length), 0);
 }
 
-export function staticSqlErrors(program: Block, sourceLines: readonly string[], relationExists: RelationCheck, hostBinds: ReadonlySet<string> = new Set()): PlsqlCompilationError[] {
+const NOTHING_REFUSED = { incomplete: new Set<string>(), unread: new Set<Stmt>() };
+
+export function staticSqlErrors(program: Block, sourceLines: readonly string[], relationExists: RelationCheck, hostBinds: ReadonlySet<string> = new Set(), { incomplete, unread }: Pick<SemanticErrors, 'incomplete' | 'unread'> = NOTHING_REFUSED): PlsqlCompilationError[] {
   const statements: StaticSqlUse[] = [];
-  staticSqlOfBlock(program, statements);
+  staticSqlOfBlock(program, statements, unread);
   const { text, lineStarts } = flatSource(sourceLines);
   const errors: PlsqlCompilationError[] = [];
   const declared = new Set<string>(hostBinds);
   declaredNames(program, declared);
+  for (const name of incomplete) declared.delete(name);
   const scalars = scalarNames(program);
   const records = recordComponents(program, relationExists);
   let cursor = 0;
@@ -169,7 +173,7 @@ export function staticSqlErrors(program: Block, sourceLines: readonly string[], 
     if (unnamed !== null) {
       const statement = positionOf(statementStart, lineStarts);
       errors.push(
-        { ...failedAt(unnamed.offset), text: oracleError(ORACLE_ERRORS.PLS_00201, writtenName(unnamed.name)), statement },
+        { ...failedAt(unnamed.offset), text: incomplete.has(unnamed.name) ? ORACLE_ERRORS.PLS_00320 : oracleError(ORACLE_ERRORS.PLS_00201, writtenName(unnamed.name)), statement },
         { ...failedAt(unnamed.fromOffset), text: `PL/SQL: ${ORACLE_ERRORS.ORA_00904_UNNAMED}`, statement },
         { ...statement, text: 'PL/SQL: SQL Statement ignored', statement },
       );
@@ -179,6 +183,7 @@ export function staticSqlErrors(program: Block, sourceLines: readonly string[], 
     const failure = staticSqlFailure(sql, declared, records, relationExists) ?? intoFailure(use, written, scalars);
     if (failure !== null) {
       const statement = positionOf(statementStart, lineStarts);
+      if (incomplete.has(/^ORA-00904: "([^".]+)"/.exec(failure.text)?.[1] ?? '')) errors.push({ ...failedAt(failure.offset), text: ORACLE_ERRORS.PLS_00320, statement });
       errors.push(
         { ...failedAt(failure.offset), text: `PL/SQL: ${failure.text}`, statement },
         { ...statement, text: 'PL/SQL: SQL Statement ignored', statement },
@@ -221,49 +226,55 @@ function declareNames(declaration: Declaration, into: Set<string>): void {
 function statementDeclarations(statement: Stmt, into: Set<string>): void {
   if (statement.kind === 'block') { declaredNames(statement, into); return; }
   if (statement.kind === 'forNum' || statement.kind === 'forCursor') into.add(statement.varName.toUpperCase());
-  for (const child of childStatements(statement)) statementDeclarations(child, into);
+  for (const child of nestedStatements(statement)) statementDeclarations(child, into);
 }
 
-function childStatements(statement: Stmt): Stmt[] {
-  switch (statement.kind) {
-    case 'if': return [...statement.branches.flatMap(b => b.body), ...(statement.elseBody ?? [])];
-    case 'case': return [...statement.whens.flatMap(w => w.body), ...(statement.elseBody ?? [])];
-    case 'loop': case 'while': case 'forNum': case 'forCursor': return statement.body;
-    case 'block': return [...statement.body, ...statement.handlers.flatMap(handler => handler.body)];
-    default: return [];
-  }
+type PositionAt = (offset: number) => { line: number; position: number } | null;
+
+export interface SemanticErrors {
+  readonly errors: readonly PlsqlCompilationError[];
+  readonly terminating: readonly PlsqlCompilationError[] | null;
+  readonly incomplete: ReadonlySet<string>;
+  readonly unread: ReadonlySet<Stmt>;
 }
 
-export function semanticErrors(program: Block, parameters: ReadonlySet<string>, positionAt: (offset: number) => { line: number; position: number } | null, settings: SemanticSettings): PlsqlCompilationError[] {
+function locatedTexts(failure: SemanticFailure, positionAt: PositionAt): PlsqlCompilationError[] {
+  return failure.texts.flatMap(({ text, offset }) => {
+    const at = positionAt(offset);
+    return at === null ? [] : [{ ...at, text }];
+  });
+}
+
+export function semanticErrors(program: Block, parameters: ReadonlySet<string>, positionAt: PositionAt, settings: SemanticSettings): SemanticErrors {
   const errors: PlsqlCompilationError[] = [];
-  for (const failure of semanticFailures(program, parameters, settings)) {
-    const at = positionAt(failure.offset);
-    const statement = positionAt(failure.statementOffset ?? failure.offset);
-    if (at === null || statement === null) continue;
-    errors.push({ ...at, text: failure.text, statement }, { ...statement, text: `PL/SQL: ${failure.ofSql ? 'SQL ' : ''}Statement ignored`, statement });
+  let terminating: PlsqlCompilationError[] | null = null;
+  const { failures, incomplete, unread } = semanticReport(program, parameters, settings);
+  for (const failure of failures) {
+    const texts = locatedTexts(failure, positionAt);
+    if (failure.ignored === 'unit') {
+      if (texts.length > 0) terminating = texts;
+      continue;
+    }
+    const statement = positionAt(failure.statementOffset);
+    if (statement === null) continue;
+    const listed = (failure.listedAt === undefined ? null : positionAt(failure.listedAt)) ?? statement;
+    errors.push(...texts.map(error => ({ ...error, statement: listed })), { ...statement, text: `PL/SQL: ${failure.ignored} ignored`, statement: listed });
   }
-  return errors;
+  return { errors, terminating, incomplete, unread };
 }
+
+export function compilationErrors({ errors, terminating }: SemanticErrors, staticErrors: readonly PlsqlCompilationError[]): PlsqlCompilationError[] {
+  const listed = inSourceOrder([...errors, ...staticErrors]);
+  return terminating === null ? listed : [...listed.filter(error => precedes(error.statement ?? error, terminating[0])), ...terminating, ANALYSIS_TERMINATED];
+}
+
+const ANALYSIS_TERMINATED: PlsqlCompilationError = { line: 0, position: 0, text: 'PL/SQL: Compilation unit analysis terminated' };
 
 export function anonymousBlockErrors(program: Block, source: string, hostBinds: ReadonlySet<string>, known: ReadonlySet<string>, relations: RelationCheck): PlsqlCompilationError[] {
   const lines = source.split('\n');
   const { lineStarts } = flatSource(lines);
-  const at = (offset: number): { line: number; position: number } => positionOf(offset, lineStarts);
-  const staticErrors = staticSqlErrors(program, lines, relations, hostBinds);
-  const anchor = anchoredFailure(program, hostBinds, relations);
-  if (anchor !== null) return withAnchorFailure(staticErrors, { ...at(anchor.offset), text: anchor.text });
-  return inSourceOrder([...semanticErrors(program, hostBinds, at, { known, dictionary: relations, packageMember: false }), ...staticErrors]);
-}
-
-function anchoredFailure(program: Block, parameters: ReadonlySet<string>, relations: RelationCheck): SemanticFailure | null {
-  const declared = new Set(parameters);
-  declaredNames(program, declared);
-  return anchoredTypeFailure(program, declared, relations, (qualifier, name) => relations.exists(qualifier, name));
-}
-
-function withAnchorFailure(errors: readonly PlsqlCompilationError[], failure: PlsqlCompilationError): PlsqlCompilationError[] {
-  const before = errors.filter(error => precedes(error.statement ?? error, failure));
-  return [...before, failure, { line: 0, position: 0, text: 'PL/SQL: Compilation unit analysis terminated' }];
+  const semantic = semanticErrors(program, hostBinds, offset => positionOf(offset, lineStarts), { known, dictionary: relations, packageMember: false });
+  return compilationErrors(semantic, staticSqlErrors(program, lines, relations, hostBinds, semantic));
 }
 
 function precedes(left: { line: number; position: number }, right: { line: number; position: number }): boolean {
@@ -274,9 +285,7 @@ function inSourceOrder(errors: PlsqlCompilationError[]): PlsqlCompilationError[]
   return errors.sort((a, b) => (a.statement ?? a).line - (b.statement ?? b).line || (a.statement ?? a).position - (b.statement ?? b).position);
 }
 
-export interface RelationCheck extends StaticSqlDictionary {
-  exists(qualifier: string | null, name: string): boolean;
-}
+export type RelationCheck = StaticSqlDictionary;
 
 const ANY_RELATION: RelationCheck = {
   exists: () => true, columns: () => null, sequenceExists: () => true, functionUnknown: () => false, namesCallable: () => true, namesQualifier: () => true, packageLacks: () => false,
@@ -295,7 +304,7 @@ function sourcePositionOf(unit: StoredUnitLike, sourceLines: readonly string[], 
   return positionOf(bodyAt + relative, lineStarts);
 }
 
-function invalidCallErrors(unit: StoredUnitLike, sourceLines: readonly string[], invalidUnits: ReadonlyMap<string, string>): PlsqlCompilationError[] {
+export function invalidCallErrors(unit: StoredUnitLike, sourceLines: readonly string[], invalidUnits: ReadonlyMap<string, string>): PlsqlCompilationError[] {
   const errors: PlsqlCompilationError[] = [];
   const { text: flat, lineStarts: flatStarts } = flatSource(sourceLines);
   const code = flat.replace(/'(?:[^']|'')*'/g, quoted => ' '.repeat(quoted.length));
@@ -329,6 +338,61 @@ function defaultedOutputErrors(unit: StoredUnitLike, sourceLines: readonly strin
   return errors;
 }
 
+export function badBindErrors(sourceLines: readonly string[]): PlsqlCompilationError[] {
+  const { text, lineStarts } = flatSource(sourceLines);
+  return placeholderUses(text).map(use => ({ ...positionOf(use.offset, lineStarts), text: oracleError(ORACLE_ERRORS.PLS_00049, use.name) }));
+}
+
+export function missingSpecificationErrors(name: string, invalid: string | null, sourceLines: readonly string[]): PlsqlCompilationError[] {
+  const { text, lineStarts } = flatSource(sourceLines);
+  const header = /^\s*PACKAGE\s+BODY\s+(?:"?[\w$#\uE000-\uEFFF]+"?\s*\.\s*)?/i.exec(text);
+  const at = positionOf(header === null ? 0 : header[0].length, lineStarts);
+  return [{ ...at, text: invalid === null ? oracleError(ORACLE_ERRORS.PLS_00201, writtenName(name)) : oracleError(ORACLE_ERRORS.PLS_00905, invalid) }, { ...at, text: oracleError(ORACLE_ERRORS.PLS_00304, writtenName(name)) }, ANALYSIS_TERMINATED];
+}
+
+function sectionPositions(source: string, sourceLines: readonly string[]): PositionAt {
+  const { text, lineStarts } = flatSource(sourceLines);
+  const from = Math.max(0, text.indexOf(source));
+  return offset => positionOf(from + offset, lineStarts);
+}
+
+export function packageSyntaxErrors(error: unknown, source: string, sourceLines: readonly string[]): PlsqlCompilationError[] {
+  const text = storedErrorText(error instanceof Error ? error.message : String(error));
+  if (error instanceof PlsqlLexParseError && error.offset >= 0) return [{ ...sectionPositions(source, sourceLines)(error.offset)!, text }];
+  return [{ line: error instanceof PlsqlLexParseError && error.line > 0 ? error.line : 1, position: 1, text }];
+}
+
+export function packageNameErrors(section: Omit<Block, 'kind' | 'body' | 'handlers'> & { readonly initBody: Stmt[]; readonly initHandlers: Block['handlers'] }, source: string, sourceLines: readonly string[], ownPackage: OwnPackage, known: ReadonlySet<string>, dictionary: RelationCheck, invalidCalls: readonly PlsqlCompilationError[] = []): PlsqlCompilationError[] {
+  const program: Block = { kind: 'block', declarations: section.declarations, body: section.initBody, handlers: section.initHandlers };
+  const published = new Set(ownPackage.published.flatMap(declaration => ('name' in declaration ? [declaration.name.toUpperCase()] : [])));
+  const semantic = semanticErrors(program, new Set(), sectionPositions(source, sourceLines), { known, dictionary, packageMember: false, ownPackage });
+  return compilationErrors(semantic, [...staticSqlErrors(program, sourceLines, dictionary, published, semantic), ...invalidCalls]);
+}
+
+const UNIT_OWNER = /^(\s*(?:PROCEDURE|FUNCTION)\s+)("?[\w$#\uE000-\uEFFF]+"?\s*\.\s*)/i;
+const UNIT_ATTRIBUTES = /\b(?:AUTHID\s+(?:CURRENT_USER|DEFINER)|DETERMINISTIC|PIPELINED|RESULT_CACHE|PARALLEL_ENABLE(?:\s*\([^)]*\))?)(?=[\s\S]*$)/gi;
+const blanks = (text: string): string => text.replace(/[^\n]/g, ' ');
+
+function signatureErrors(unit: StoredUnitLike, sourceLines: readonly string[], settings: SemanticSettings): PlsqlCompilationError[] {
+  if (settings.packageMember) return [];
+  const { text, lineStarts } = flatSource(sourceLines);
+  const bodyAt = text.indexOf(unit.body.trim().replace(/;+\s*$/, ''));
+  if (bodyAt < 0) return [];
+  const header = text.slice(0, bodyAt)
+    .replace(UNIT_OWNER, (_whole, kind: string, owner: string) => kind + blanks(owner))
+    .replace(UNIT_ATTRIBUTES, blanks);
+  const opening = 'DECLARE ';
+  let declaration: Declaration | undefined;
+  try {
+    [declaration] = parsePlsql(`${opening}${header} BEGIN NULL; END; BEGIN NULL; END;`).declarations;
+  } catch (error) {
+    if (error instanceof PlsqlLexParseError) return [];
+    throw error;
+  }
+  if (declaration?.kind !== 'subprogram') return [];
+  return signatureFailures(declaration, settings).flatMap(failure => locatedTexts(failure, offset => positionOf(offset - opening.length, lineStarts)));
+}
+
 export function compileStoredUnit(unit: StoredUnitLike, sourceLines: readonly string[] = [], knownProcedures: ReadonlySet<string> = new Set(), relationExists: RelationCheck = ANY_RELATION, invalidUnits: ReadonlyMap<string, string> = new Map()): UnitCompilationResult {
   if (unit.type !== 'PROCEDURE' && unit.type !== 'FUNCTION') {
     return { ok: true, errors: [] };
@@ -340,18 +404,19 @@ export function compileStoredUnit(unit: StoredUnitLike, sourceLines: readonly st
       { line: 0, position: 0, text: 'PL/SQL: Compilation unit analysis terminated' },
     ] };
   }
+  const badBinds = badBindErrors(sourceLines);
+  if (badBinds.length > 0) return { ok: false, errors: badBinds };
   const defaulted = defaultedOutputErrors(unit, sourceLines);
   if (defaulted.length > 0) return { ok: false, errors: defaulted };
   try {
     const program = parsePlsql(`DECLARE ${buildSubprogramSource(unit)} BEGIN NULL; END;`);
     const parameters = new Set([...parameterNames, unit.name.split('.').pop()!.toUpperCase()]);
     const at = (offset: number): { line: number; position: number } | null => sourcePositionOf(unit, sourceLines, offset);
-    const staticErrors = staticSqlErrors(program, sourceLines, relationExists);
-    const anchor = anchoredFailure(program, parameters, relationExists);
-    const anchorAt = anchor === null ? null : at(anchor.offset);
-    if (anchor !== null && anchorAt !== null) return { ok: false, errors: withAnchorFailure(staticErrors, { ...anchorAt, text: anchor.text }) };
-    const settings = { known: knownProcedures, dictionary: relationExists, packageMember: unit.name.includes('.') };
-    const errors = inSourceOrder([...semanticErrors(program, parameters, at, settings), ...staticErrors, ...invalidCallErrors(unit, sourceLines, invalidUnits)]);
+    const settings = { known: knownProcedures, dictionary: relationExists, packageMember: unit.name.includes('.'), storedUnit: true };
+    const signature = signatureErrors(unit, sourceLines, settings);
+    if (signature.length > 0) return { ok: false, errors: [...signature, ANALYSIS_TERMINATED] };
+    const semantic = semanticErrors(program, parameters, at, settings);
+    const errors = compilationErrors(semantic, [...staticSqlErrors(program, sourceLines, relationExists, new Set(), semantic), ...invalidCallErrors(unit, sourceLines, invalidUnits)]);
     return errors.length === 0 ? { ok: true, errors: [] } : { ok: false, errors };
   } catch (e) {
     const text = e instanceof Error ? e.message : String(e);

@@ -110,7 +110,7 @@ describe('DBMS_SCHEDULER on calendar strings', () => {
   });
 
   it('checks the calendar of a schedule, and protects a schedule a job names', async () => {
-    const out = await sql("EXEC DBMS_SCHEDULER.CREATE_SCHEDULE('S0',repeat_interval=>'SYSDATE+1')", "EXEC DBMS_SCHEDULER.CREATE_SCHEDULE('S0')",
+    const out = await sql("EXEC DBMS_SCHEDULER.CREATE_SCHEDULE('S0',repeat_interval=>'SYSDATE+1')", "EXEC DBMS_SCHEDULER.CREATE_SCHEDULE('S0',repeat_interval=>NULL)",
       "EXEC DBMS_SCHEDULER.CREATE_SCHEDULE('HOL',repeat_interval=>'FREQ=YEARLY;BYDATE=0101,0714')", job('J1', 'FREQ=DAILY;EXCLUDE=HOL', ',enabled=>TRUE'), job('J2', 'HOL'),
       "EXEC DBMS_SCHEDULER.DROP_SCHEDULE('HOL')", "SELECT job_name || ' ' || schedule_type FROM dba_scheduler_jobs WHERE job_name IN ('J1','J2');");
     expect(out).toMatch(/ORA-27415: .*\nORA-06512: at "SYS\.DBMS_ISCHED", line 1154\nORA-06512: at "SYS\.DBMS_SCHEDULER", line 1604/);

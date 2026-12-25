@@ -17,6 +17,8 @@ const STMT_KEYWORDS = new Set([
 
 const INTERVAL_FIELDS: ReadonlySet<string> = new Set(['YEAR', 'MONTH', 'DAY', 'HOUR', 'MINUTE', 'SECOND']);
 
+const AFTER_DEFINED_SUBPROGRAM: readonly string[] = ['FUNCTION', 'PRAGMA', 'PROCEDURE'];
+
 export class PlsqlParser {
   private toks: PlsqlToken[];
   private i = 0;
@@ -59,9 +61,7 @@ export class PlsqlParser {
   } {
     const p = new PlsqlParser(source);
     const declarations: Declaration[] = [];
-    while (!p.isKw('BEGIN') && !p.isKw('END') && !p.atEof()) {
-      declarations.push(p.parseDeclaration());
-    }
+    p.parseDeclarations(declarations, ['BEGIN', 'END']);
     let initBody: Stmt[] = [];
     const initHandlers: ExceptionHandler[] = [];
     if (p.isKw('BEGIN')) {
@@ -158,13 +158,24 @@ export class PlsqlParser {
     return { kind: 'block', declarations, body, handlers };
   }
 
-  private parseDeclarations(out: Declaration[]): void {
-    while (!this.isKw('BEGIN') && !this.atEof()) {
+  private parseDeclarations(out: Declaration[], closing: readonly string[] = ['BEGIN']): void {
+    while (!closing.some(word => this.isKw(word)) && !this.atEof()) {
+      const defined = out.some(declaration => declaration.kind === 'subprogram' && declaration.block !== null);
+      if (defined && !AFTER_DEFINED_SUBPROGRAM.some(word => this.isKw(word))) {
+        this.encounteredExpecting([[...closing, ...AFTER_DEFINED_SUBPROGRAM].map(word => word.toLowerCase()).join(' ')]);
+      }
       out.push(this.parseDeclaration());
     }
   }
 
   private parseDeclaration(): Declaration {
+    const first = this.cur();
+    const declaration = this.parseDeclarationForm();
+    if (declaration.kind !== 'var') return { ...declaration, at: first.pos };
+    return { ...declaration, nameAt: first.pos };
+  }
+
+  private parseDeclarationForm(): Declaration {
     if (this.isKw('PRAGMA')) {
       this.advance();
       const pragmaName = this.advance().upper;
@@ -202,6 +213,7 @@ export class PlsqlParser {
     }
 
     let constant = false;
+    const at = this.cur().pos;
     if (this.isKw('CONSTANT')) { this.advance(); constant = true; }
     const typeToken = this.cur();
     const type = this.parseTypeRef();
@@ -214,8 +226,7 @@ export class PlsqlParser {
     }
     if ((notNull || this.notNullSubtypes.has(type.name)) && init === null) throw new PlsqlLexParseError(ORACLE_ERRORS.PLS_00218, typeToken.line, this.columnOf(typeToken), typeToken.pos);
     this.eatOp(';');
-    const decl: VarDecl = { kind: 'var', name: name.toUpperCase(), type, constant, notNull, init };
-    return decl;
+    return { kind: 'var', name: name.toUpperCase(), type, constant, notNull, init, at };
   }
 
   private parseCursorDecl(): CursorDecl {
@@ -336,7 +347,7 @@ export class PlsqlParser {
     if (this.isKw('IS') || this.isKw('AS')) {
       this.advance();
       const declarations: Declaration[] = [];
-      while (!this.isKw('BEGIN') && !this.atEof()) declarations.push(this.parseDeclaration());
+      this.parseDeclarations(declarations);
       this.eatKw('BEGIN');
       const body = this.parseStatementsUntil(['END', 'EXCEPTION']);
       const handlers: ExceptionHandler[] = [];
@@ -424,7 +435,7 @@ export class PlsqlParser {
     if (this.isKw('WITH')) {
       while (!this.isOp(';') && !this.isOp(':=') && !this.isKw('DEFAULT') && !this.atEof()) this.advance();
     }
-    return { name: name.toUpperCase(), args, ...(qualifier !== undefined ? { qualifier } : {}) };
+    return { name: name.toUpperCase(), args, at, ...(qualifier !== undefined ? { qualifier } : {}) };
   }
 
   private words(count: number): string {
@@ -440,15 +451,17 @@ export class PlsqlParser {
     while (this.isKw('WHEN')) {
       this.advance();
       const names: string[] = [];
+      const nameOffsets: number[] = [];
       let others = false;
       if (this.isKw('OTHERS')) { this.advance(); others = true; }
       else {
-        names.push(this.parseDottedName().toUpperCase());
-        while (this.isKw('OR')) { this.advance(); names.push(this.parseDottedName().toUpperCase()); }
+        const nameOne = (): void => { nameOffsets.push(this.cur().pos); names.push(this.parseDottedName()); };
+        nameOne();
+        while (this.isKw('OR')) { this.advance(); nameOne(); }
       }
       this.eatKw('THEN');
       const body = this.parseStatementsUntil(['END', 'WHEN', 'EXCEPTION']);
-      out.push({ names, others, body });
+      out.push({ names, nameOffsets, others, body });
     }
   }
 
@@ -660,9 +673,10 @@ export class PlsqlParser {
   private parseRaise(): Stmt {
     this.eatKw('RAISE');
     if (this.isOp(';')) { this.advance(); return { kind: 'raise', name: null }; }
+    const nameAt = this.cur().pos;
     const name = this.parseDottedName();
     this.eatOp(';');
-    return { kind: 'raise', name };
+    return { kind: 'raise', name, nameAt };
   }
 
   private parseIf(): Stmt {
@@ -903,11 +917,14 @@ export class PlsqlParser {
     if (this.isOp(')')) return;
     for (;;) {
       let name: string | null = null;
+      const at = this.cur().pos;
       if (this.cur().type === 'ident' && this.peek(1).type === 'op' && this.peek(1).value === '=>') {
         name = this.advance().upper;
         this.advance();
       }
-      out.push({ name, value: this.parseExpr() });
+      const from = this.cur().pos;
+      const value = this.parseExpr();
+      out.push({ name, value, at, written: this.source.slice(from, this.cur().pos).trimEnd() });
       if (this.isOp(',')) { this.advance(); continue; }
       break;
     }

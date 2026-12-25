@@ -1,19 +1,29 @@
 import { OracleLexer } from '../OracleLexer';
 import { OracleParser } from '../OracleParser';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
+import type { PackageCallFault, PackageUse } from '../packages/BuiltinPackageCalls';
 import { writtenName } from '../naming/QuotedNames';
 import type {
   FunctionCallExpr, IdentifierExpr, InsertStatement, SelectStatement, SequenceExpr, Statement, TableRef, TableReference,
 } from '../../engine/parser/ASTNode';
 import { PSEUDO_COLUMNS } from './SqlRelationReferences';
 
+export interface FormalArgument {
+  readonly name: string;
+  readonly mode: 'IN' | 'OUT' | 'IN OUT';
+}
+
 export interface StaticSqlDictionary {
+  exists(qualifier: string | null, name: string): boolean;
   columns(qualifier: string | null, name: string): readonly string[] | null;
   sequenceExists(qualifier: string | null, name: string): boolean;
   functionUnknown(name: string): boolean;
   namesCallable(name: string): boolean;
   namesQualifier(name: string): boolean;
   packageLacks(packageName: string, member: string): boolean;
+  packageCallFault?(packageName: string, member: string, given: readonly { readonly name: string | null }[], use: PackageUse): PackageCallFault | null;
+  callModes?(name: string, given: readonly { readonly name: string | null }[]): readonly FormalArgument[] | null;
+  invalidPackage?(name: string): string | null;
   refusedPackage?(name: string): string | null;
   accessFailure?(qualifier: string | null, name: string, operation: 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE'): string | null;
 }

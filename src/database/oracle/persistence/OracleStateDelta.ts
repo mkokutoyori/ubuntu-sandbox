@@ -460,7 +460,7 @@ const security: DeltaSection = {
 const scheduler: DeltaSection = {
   capture(live) {
     const contents = live.scheduler.contents();
-    return Object.values(contents).every(held => held.length === 0) ? {} : { scheduler: saved(contents) };
+    return Object.values(contents).every(held => !Array.isArray(held) || held.length === 0) ? {} : { scheduler: saved(contents) };
   },
   restore(db, delta) {
     if (delta.scheduler !== undefined) db.scheduler.adoptContents(revived(delta.scheduler) as SchedulerContents);

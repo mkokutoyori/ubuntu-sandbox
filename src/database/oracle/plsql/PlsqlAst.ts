@@ -30,6 +30,8 @@ export type Expr =
 export interface CallArg {
   name: string | null;
   value: Expr;
+  at?: number;
+  written?: string;
 }
 
 export interface VarDecl {
@@ -96,7 +98,9 @@ export interface SubprogramDecl {
   block: Block | null;
 }
 
-export type Declaration =
+export type Declaration = DeclarationForm & { at?: number; nameAt?: number };
+
+type DeclarationForm =
   | VarDecl | CursorDecl | ExceptionDecl | PragmaExceptionInit | PragmaDecl | TypeDecl | SubprogramDecl;
 
 export interface Block {
@@ -108,6 +112,7 @@ export interface Block {
 
 export interface ExceptionHandler {
   names: string[];
+  nameOffsets?: number[];
   others: boolean;
   body: Stmt[];
 }
@@ -134,7 +139,7 @@ type StatementForm =
   | { kind: 'goto'; label: string }
   | { kind: 'labelMark'; label: string }
   | { kind: 'return'; value: Expr | null }
-  | { kind: 'raise'; name: string | null }
+  | { kind: 'raise'; name: string | null; nameAt?: number }
   | { kind: 'open'; cursorName: string; cursorAt?: number; args: CallArg[] }
   | { kind: 'openFor'; varName: string; query: string; dynamic?: Expr; using?: Expr[] }
   | { kind: 'fetch'; cursorName: string; cursorAt?: number; intoTargets: AssignTarget[]; bulk: boolean; limit: Expr | null }

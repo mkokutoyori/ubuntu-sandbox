@@ -413,6 +413,8 @@ function sessionUserOf(asSysdba: boolean, administrativeRole: AdministrativeRole
   return administrativeRole === 'SYSOPER' ? 'PUBLIC' : administrativeRole;
 }
 
+const STORED_CODE = /^\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:NON)?EDITIONABLE\s+)?(?:PROCEDURE|FUNCTION|PACKAGE|TYPE|TRIGGER)\b/i;
+
 export class SQLPlusSession {
   private db: OracleDatabase;
   private executor: OracleExecutor | null = null;
@@ -2177,7 +2179,7 @@ export class SQLPlusSession {
       this.keepInBuffer(block?.written ?? typed);
     }
     const sentToServer = sql;
-    sql = this.withBinds(sql, /^\s*(?:BEGIN|DECLARE|CALL)\b/i.test(sql));
+    if (!STORED_CODE.test(sql)) sql = this.withBinds(sql, /^\s*(?:BEGIN|DECLARE|CALL)\b/i.test(sql));
     const serverBinds = this.bindsForServer();
     if (this.executor) this.executor.sqlplusBinds = serverBinds;
     const serverStatement = this.characterSet().toServer(sql);

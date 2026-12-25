@@ -44,7 +44,6 @@ const refused = (line: number, column: number, text: string, statement: number, 
 const ABSENT = 'PL/SQL: ORA-00942: table or view does not exist';
 const invalid = (name: string): string => `PL/SQL: ORA-00904: ${name}: invalid identifier`;
 const mustBeDeclared = (name: string): string => `PLS-00201: identifier '${name}' must be declared`;
-const TERMINATED = [at(0, 0), 'PL/SQL: Compilation unit analysis terminated'];
 
 const CASES: ReadonlyArray<readonly [string, string, readonly string[]]> = [
   ['a wrong assignment, then a wrong value', 'begin insert into t1 (a) values (1);\nupdate t1 set zz=1; delete from t1 where nn=1; end;', [...refused(2, 15, invalid('"ZZ"'), 1), ...refused(2, 42, invalid('"NN"'), 21)]],
@@ -74,9 +73,9 @@ const CASES: ReadonlyArray<readonly [string, string, readonly string[]]> = [
   ['fewer columns than INTO targets', 'declare n number; m number; begin select a into n, m from t1; end;', refused(1, 54, 'PL/SQL: ORA-00913: too many values', 35)],
   ['a subquery, a function, a table hidden by its alias', 'declare n number; begin update t1 set a = (select max(x) from t1); select nofn(a) into n from t1; select u.a into n from t1 u where t1.a=1; end;', [...refused(1, 55, invalid('"X"'), 25), ...refused(1, 75, invalid('"NOFN"'), 68), ...refused(1, 133, invalid('"T1"."A"'), 99)]],
   ['a table of SYS the user cannot read', 'declare n number; begin select count(*) into n from sys.obj$; end;', refused(1, 57, ABSENT, 25)],
-  ['the type of a missing table stops the analysis', 'declare v nope.x%type; w nope2.y%type; begin insert into nope3 values (1); end;', [at(1, 11), mustBeDeclared('NOPE.X'), ...TERMINATED]],
-  ['the type of a missing column', 'declare v t1.zz%type; begin null; end;', [at(1, 14), "PLS-00302: component 'ZZ' must be declared", ...TERMINATED]],
-  ['a cursor declared before the wrong type is still reported', 'declare cursor c is select x from nope; v nope.x%type; begin open c; end;', [...refused(1, 35, ABSENT, 21), at(1, 43), mustBeDeclared('NOPE.X'), ...TERMINATED]],
+  ['the type of a missing table ignores the item and goes on', 'declare v nope.x%type; w nope2.y%type; begin insert into nope3 values (1); end;', [...refused(1, 11, mustBeDeclared('NOPE.X'), 11, 1, 'Item'), ...refused(1, 26, mustBeDeclared('NOPE2.Y'), 26, 1, 'Item'), ...refused(1, 58, ABSENT, 46)]],
+  ['the type of a missing column', 'declare v t1.zz%type; begin null; end;', refused(1, 14, "PLS-00302: component 'ZZ' must be declared", 11, 1, 'Item')],
+  ['a cursor declared before the wrong type is still reported', 'declare cursor c is select x from nope; v nope.x%type; begin open c; end;', [...refused(1, 35, ABSENT, 21), ...refused(1, 43, mustBeDeclared('NOPE.X'), 43, 1, 'Item')]],
   ['the fields of a record', 'declare r t1%rowtype; n number; begin r.a := 1; r.zz := 2; n := r.yy; end;', [...refused(1, 51, "PLS-00302: component 'ZZ' must be declared", 49, 1, 'Statement'), ...refused(1, 67, "PLS-00302: component 'YY' must be declared", 60, 1, 'Statement')]],
   ['names of the expressions, one error for each statement', 'declare n number; begin n := zork + zork3; n := abs(zork4); dbms_output.put_line(zork5); end;', [...refused(1, 30, mustBeDeclared('ZORK'), 25, 1, 'Statement'), ...refused(1, 53, mustBeDeclared('ZORK4'), 44, 1, 'Statement'), ...refused(1, 82, mustBeDeclared('ZORK5'), 61, 1, 'Statement')]],
   ['calls to packages', "begin zork.p(1); dbms_output.nope('x'); end;", [...refused(1, 7, mustBeDeclared('ZORK.P'), 7, 1, 'Statement'), ...refused(1, 30, "PLS-00302: component 'NOPE' must be declared", 18, 1, 'Statement')]],
@@ -112,7 +111,8 @@ describe('a PL/SQL block is checked as a whole before it runs', () => {
       return lines.slice(lines.findIndex((line) => line.startsWith('--------')) + 1).map((line) => line.replace(/\s+/g, ' '));
     };
     expect(await shown('create procedure pp is v nope.x%type; w t1.zz%type; begin insert into nope values (1); end;')).toEqual([
-      '0/0 PL/SQL: Compilation unit analysis terminated', "1/19 PLS-00201: identifier 'NOPE.X' must be declared",
+      '1/19 PL/SQL: Item ignored', "1/19 PLS-00201: identifier 'NOPE.X' must be declared", '1/34 PL/SQL: Item ignored', "1/37 PLS-00302: component 'ZZ' must be declared",
+      '1/52 PL/SQL: SQL Statement ignored', '1/64 PL/SQL: ORA-00942: table or view does not exist',
     ]);
     expect(await shown('create procedure p2 is r t1%rowtype; begin r.zz := 1; insert into t1 values (zork); end;')).toEqual([
       '1/37 PL/SQL: Statement ignored', "1/39 PLS-00302: component 'ZZ' must be declared", '1/48 PL/SQL: SQL Statement ignored', '1/60 PL/SQL: ORA-00947: not enough values',
