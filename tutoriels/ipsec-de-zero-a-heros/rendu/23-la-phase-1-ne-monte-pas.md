@@ -31,14 +31,14 @@ R-KERMARIC(config-ext-nacl)#exit
 R-KERMARIC(config)#interface GigabitEthernet0/0
 R-KERMARIC(config-if)#ip access-group FILTRE-INTERNET in
 R-KERMARIC(config-if)#end
-*Dec 28 10:39:23.773: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:27:28.146: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 10:39:23.773: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.14:500       Id: 203.0.113.14
+*Dec 28 13:27:28.146: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.14:500       Id: 203.0.113.14
 ```
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w silence.pcap "host 203.0.113.14 and host 203.0.113.10 and udp port 500" &
-[1] 63
+[1] 62
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -96,10 +96,10 @@ root@ecoute:~# 4 packets captured
 0 packets dropped by kernel
 tcpdump -n -r silence.pcap | head -n 5
 reading from file silence.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-10:40:03.773260 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
-10:40:03.773266 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
-10:40:07.773275 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
-10:40:07.773280 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
+13:28:08.146479 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+13:28:08.146485 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
+13:28:12.146494 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+13:28:12.146499 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
 [1]+  Done                    tcpdump -i eth0 -n -w silence.pcap "host 203.0.113.14 and host 203.0.113.10 and udp port 500"
 ```
 
@@ -143,7 +143,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#interface GigabitEthernet0/0
 R-KERMARIC(config-if)#no ip access-group FILTRE-INTERNET in
 R-KERMARIC(config-if)#end
-*Dec 28 10:42:11.773: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:30:16.146: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
@@ -178,7 +178,7 @@ FGT-TREVAL # diagnose vpn ike gateway clear name VPN-ANCELIN
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w refus.pcap "host 203.0.113.14 and host 203.0.113.2 and udp port 500" &
-[1] 65
+[1] 67
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -217,7 +217,7 @@ IKE SA information :
   -----------------------------------------------------------------------------
   peer      port      error-reason                version     error-time
   -----------------------------------------------------------------------------
-  203.0.113.2 500       phase1 proposal mismatch   v2          2026-12-28 10:43:32
+  203.0.113.2 500       phase1 proposal mismatch   v2          2026-12-28 13:31:37
 ```
 
 La ligne `v2:1` de Tréval n'a pas son `RD`. Et le motif est écrit noir sur blanc : `phase1 proposal mismatch`. Sur le fil :
@@ -254,7 +254,7 @@ FGT-TREVAL # execute log filter field level error
 FGT-TREVAL # execute log filter view-lines 100
 FGT-TREVAL # execute log display
 [... 6 lignes omises ...]
-3: date=2026-12-28 time=11:43:32 eventtime=1798454612823934500 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="ad3b21701dcf2d83/9817553bb662d4fe" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" status="negotiate_error" reason="peer SA proposal not match local policy"
+3: date=2026-12-28 time=14:31:37 eventtime=1798464697197153800 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="c070e8ea1a64da06/b8a08f1cf9839577" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" status="negotiate_error" reason="peer SA proposal not match local policy"
 ```
 
 `level error` n'a gardé que les erreurs, et j'ai coupé tout ce qui précède la dernière. `reason="peer SA proposal not match local policy"` : ce que propose l'autre ne correspond pas à mon règlement.
@@ -330,7 +330,7 @@ FGT-TREVAL # diagnose vpn ike gateway clear name VPN-ANCELIN
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w cle.pcap "host 203.0.113.14 and host 203.0.113.2" &
-[1] 66
+[1] 68
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -353,10 +353,10 @@ root@ecoute:~# 4 packets captured
 0 packets dropped by kernel
 tcpdump -n -r cle.pcap
 reading from file cle.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-10:47:14.324526 IP 203.0.113.14.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
-10:47:14.324536 IP 203.0.113.2.500 > 203.0.113.14.500: isakmp: parent_sa ikev2_init[R]
-10:47:14.324545 IP 203.0.113.14.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
-10:47:14.324550 IP 203.0.113.2.500 > 203.0.113.14.500: isakmp: child_sa  ikev2_auth[R]
+13:35:18.697745 IP 203.0.113.14.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
+13:35:18.697755 IP 203.0.113.2.500 > 203.0.113.14.500: isakmp: parent_sa ikev2_init[R]
+13:35:18.697764 IP 203.0.113.14.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
+13:35:18.697769 IP 203.0.113.2.500 > 203.0.113.14.500: isakmp: child_sa  ikev2_auth[R]
 [1]+  Done                    tcpdump -i eth0 -n -w cle.pcap "host 203.0.113.14 and host 203.0.113.2"
 ```
 
@@ -370,7 +370,7 @@ Quatre messages, comme pour une réussite. L'accord sur les algorithmes a eu lie
   -----------------------------------------------------------------------------
   peer      port      error-reason                version     error-time
   -----------------------------------------------------------------------------
-  203.0.113.2 500       authentication fail        v2          2026-12-28 10:47:14
+  203.0.113.2 500       authentication fail        v2          2026-12-28 13:35:18
 ```
 
 ```fortios
@@ -381,7 +381,7 @@ FGT-TREVAL # execute log filter field level error
 FGT-TREVAL # execute log filter view-lines 100
 FGT-TREVAL # execute log display
 [... 8 lignes omises ...]
-5: date=2026-12-28 time=11:47:14 eventtime=1798454834324551200 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="52d9bd43c8aeb88c/f607fd844360e1c9" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" status="negotiate_error" reason="probable preshared key mismatch"
+5: date=2026-12-28 time=14:35:18 eventtime=1798464918697770200 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="01dc7e33dedd9c4c/11f59d93c19793d2" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" status="negotiate_error" reason="probable preshared key mismatch"
 ```
 
 `authentication fail` d'un côté, `probable preshared key mismatch` de l'autre. Remarquez le mot *probable*. Le FortiGate ne peut pas en être sûr : il a reçu une preuve fausse, il ne sait pas pourquoi elle est fausse. Dans l'immense majorité des cas, c'est la clé.
@@ -469,7 +469,7 @@ Tréval répond. Écoutons ce qui se passe quand Brézac appelle :
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w version.pcap "host 203.0.113.18 and udp port 500" &
-[1] 67
+[1] 70
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -541,7 +541,7 @@ R-KERMARIC#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto isakmp aggressive-mode disable
 R-KERMARIC(config)#end
-*Dec 28 10:52:39.325: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:40:43.698: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -562,7 +562,7 @@ Enter system view, return user view with return command.
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w agressif.pcap "host 203.0.113.10 and udp port 500" &
-[1] 68
+[1] 71
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -594,9 +594,9 @@ root@ecoute:~# 3 packets captured
 0 packets dropped by kernel
 tcpdump -n -r agressif.pcap | head -n 4
 reading from file agressif.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-10:53:39.325202 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 I agg
-10:53:40.325219 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 I agg
-10:54:00.825266 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+13:41:43.698421 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 I agg
+13:41:44.698438 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 I agg
+13:42:05.198485 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
 [1]+  Done                    tcpdump -i eth0 -n -w agressif.pcap "host 203.0.113.10 and udp port 500"
 ```
 
@@ -606,8 +606,8 @@ Celui qui refuse a pris la peine de l'écrire dans son journal :
 
 ```ios
 R-KERMARIC#show logging | include MODE_FAILURE
-*Dec 28 10:53:39.325: %CRYPTO-6-IKMP_MODE_FAILURE: Processing of Aggressive mode failed with peer at 203.0.113.14
-*Dec 28 10:53:40.325: %CRYPTO-6-IKMP_MODE_FAILURE: Processing of Aggressive mode failed with peer at 203.0.113.14
+*Dec 28 13:41:43.698: %CRYPTO-6-IKMP_MODE_FAILURE: Processing of Aggressive mode failed with peer at 203.0.113.14
+*Dec 28 13:41:44.698: %CRYPTO-6-IKMP_MODE_FAILURE: Processing of Aggressive mode failed with peer at 203.0.113.14
 ```
 
 C'est ici que la règle du chapitre 22 prend tout son sens : quand la réponse est « non », on va voir **les deux** côtés. Ancelin ne sait rien. Kermaric sait tout. Un coup d'œil à la liste des correspondants suffit pour finir :
@@ -797,7 +797,7 @@ FGT-TREVAL # execute log filter field level error
 FGT-TREVAL # execute log filter view-lines 100
 FGT-TREVAL # execute log display
 [... 12 lignes omises ...]
-9: date=2026-12-28 time=11:58:48 eventtime=1798455528826024700 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="e6556b7c77d13196/ae69982ba222ac5b" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" status="negotiate_error" reason="peer SA proposal not match local policy"
+9: date=2026-12-28 time=14:46:53 eventtime=1798465613199243800 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="577ef0fc60f0ff2c/011a6a5da204ceee" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" status="negotiate_error" reason="peer SA proposal not match local policy"
 ```
 
 Deuxième temps, donc les algorithmes. La recette d'Ancelin :
@@ -849,7 +849,7 @@ FGT-TREVAL # execute log filter field level error
 FGT-TREVAL # execute log filter view-lines 100
 FGT-TREVAL # execute log display
 [... 14 lignes omises ...]
-11: date=2026-12-28 time=12:00:10 eventtime=1798455610326201300 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="92e8cb0edadd340e/ce06f7dbaa15f8f0" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" status="negotiate_error" reason="probable preshared key mismatch"
+11: date=2026-12-28 time=14:48:14 eventtime=1798465694699420400 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="c10bb21f0f0c8c4b/9169eafb12383325" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" status="negotiate_error" reason="probable preshared key mismatch"
 ```
 
 Si, cela a changé quelque chose : **l'erreur n'est plus la même**. Nous étions au deuxième temps, nous voilà au troisième. La première réparation était juste ; elle a simplement découvert une seconde panne, la clé.

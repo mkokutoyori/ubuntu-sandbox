@@ -29,7 +29,6 @@ import {
   dscpListing, lengthListing, mssListing, parseDscp, parseLengthRange, parseMssRange, parseTos, tosListing, tosMatches, parseTimeWindow, timeWindowHolds, timeWindowListing,
 } from './IptablesTimeLength';
 
-import { ETC_PROTOCOLS } from './nss/SystemFiles';
 import type { VirtualFileSystem } from './VirtualFileSystem';
 import {
   IPAddress, IPv6Address, SubnetMask,
@@ -511,19 +510,10 @@ const VALID_TABLES = new Set<string>(['filter', 'nat', 'mangle', 'raw']);
 const ANY_PROTOCOL = 0;
 const IP_PROTO_MOBILITY = 135;
 
-function protocolNumbersOf(protocolsFile: string): Record<string, number> {
-  const numbers: Record<string, number> = {};
-  for (const line of protocolsFile.split('\n')) {
-    const [name, number, ...aliases] = line.replace(/#.*/, '').split(/\s+/).filter((word) => word !== '');
-    if (number === undefined) continue;
-    for (const spelling of [name, ...aliases]) numbers[spelling] ??= Number(number);
-  }
-  return numbers;
-}
-
 const PROTOCOL_NUMBERS: Readonly<Record<string, number>> = {
-  ...protocolNumbersOf(ETC_PROTOCOLS),
-  icmpv6: IP_PROTO_ICMPV6, mh: IP_PROTO_MOBILITY, 'ipv6-mh': IP_PROTO_MOBILITY, all: ANY_PROTOCOL,
+  tcp: IP_PROTO_TCP, udp: IP_PROTO_UDP, icmp: IP_PROTO_ICMP,
+  icmpv6: IP_PROTO_ICMPV6, 'ipv6-icmp': IP_PROTO_ICMPV6, udplite: IP_PROTO_UDPLITE,
+  mh: IP_PROTO_MOBILITY, 'ipv6-mh': IP_PROTO_MOBILITY, all: ANY_PROTOCOL,
 };
 
 const DECLARED_PROTOCOLS: ReadonlyMap<string, number> = new Map(ETC_PROTOCOLS.split('\n').flatMap((line) => {
