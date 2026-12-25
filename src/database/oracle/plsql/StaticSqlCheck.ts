@@ -14,6 +14,7 @@ export interface StaticSqlDictionary {
   namesCallable(name: string): boolean;
   namesQualifier(name: string): boolean;
   packageLacks(packageName: string, member: string): boolean;
+  refusedPackage?(name: string): string | null;
   accessFailure?(qualifier: string | null, name: string, operation: 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE'): string | null;
 }
 

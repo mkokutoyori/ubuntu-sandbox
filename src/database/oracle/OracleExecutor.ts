@@ -9797,6 +9797,10 @@ export class OracleExecutor extends BaseExecutor {
     return this.privileges.canExecuteSysPackage(packageName);
   }
 
+  mayExecutePackageWithoutRoles(packageName: string): boolean {
+    return this.privileges.withoutRoles(() => this.mayExecutePackage(packageName));
+  }
+
   mayReach(host: string, port: number | null, privileges: readonly NetworkPrivilege[]): boolean {
     const { currentUser } = this.context;
     const session = this.context.session as OracleSession | undefined;

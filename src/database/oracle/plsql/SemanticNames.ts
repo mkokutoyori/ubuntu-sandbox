@@ -204,9 +204,16 @@ class SemanticNames {
     if (args.length === 3 && statement?.value.kind === 'null') throw new SemanticRefusal(oracleError(ORACLE_ERRORS.PLS_00307, 'PARSE'), offset);
   }
 
+  private requireExecutable(name: string, offset: number, scope: ReadonlyMap<string, Components>): void {
+    if (scope.has(name.split('.')[0])) return;
+    const refused = this.settings.dictionary.refusedPackage?.(name) ?? null;
+    if (refused !== null) throw undeclared(refused, offset);
+  }
+
   private callee(name: string, offset: number | undefined, scope: ReadonlyMap<string, Components>, statement: boolean): void {
     if (offset === undefined || STANDALONE_CALLS.has(name)) return;
     const parts = name.split('.');
+    this.requireExecutable(name, offset, scope);
     if (parts.length === 2 && !scope.has(parts[0]) && this.settings.dictionary.packageLacks(parts[0], parts[1])) throw missingComponent(parts[1], offset + parts[0].length + 1);
     if (this.declares(parts[0], scope)) return;
     if (parts.length === 1) {
@@ -227,6 +234,7 @@ class SemanticNames {
         if (expression.object.kind !== 'ident') { if (expression.object.kind !== 'member') this.expression(expression.object, scope); return; }
         const qualifier = expression.object.name.toUpperCase();
         this.component(qualifier, expression.name, expression.at, scope);
+        if (expression.object.at !== undefined) this.requireExecutable(`${qualifier}.${expression.name.toUpperCase()}`, expression.object.at, scope);
         if (expression.object.at !== undefined && !this.declares(qualifier, scope) && !this.qualifies(qualifier)) throw undeclared(`${qualifier}.${expression.name}`, expression.object.at);
         return;
       }

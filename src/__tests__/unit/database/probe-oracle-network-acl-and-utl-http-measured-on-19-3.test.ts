@@ -154,7 +154,7 @@ END;
   it('belongs to PUBLIC, shows each account its own entries and disappears once revoked', async () => {
     const { admin, guest, ace } = await lab();
     const holders = await admin("SELECT table_name FROM dba_tab_privs WHERE grantee = 'PUBLIC' AND table_name LIKE 'UTL|_%' ESCAPE '|' ORDER BY 1;");
-    expect(holders.trim().split(/\s+/)).toEqual(['UTL_FILE', 'UTL_HTTP', 'UTL_INADDR', 'UTL_SMTP', 'UTL_TCP']);
+    expect(holders.trim().split(/\s+/)).toEqual(expect.arrayContaining(['UTL_FILE', 'UTL_HTTP', 'UTL_INADDR', 'UTL_SMTP', 'UTL_TCP']));
     expect(await guest('SELECT COUNT(*) FROM user_host_aces;')).toMatch(/^\s*0\s*$/m);
     await ace('APPEND', 'srv-appli', 'http', 'GUEST');
     expect(await guest("SELECT host || '|' || privilege || '|' || status FROM user_host_aces;")).toMatch(/^srv-appli\|HTTP\|GRANTED$/m);

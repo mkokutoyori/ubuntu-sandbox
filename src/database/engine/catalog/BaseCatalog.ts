@@ -158,6 +158,10 @@ export abstract class BaseCatalog {
     );
   }
 
+  seedObjectPrivileges(grants: readonly CatalogPrivilege[]): void {
+    for (const grant of grants) this.tabPrivileges.push({ ...grant });
+  }
+
   grantTablePrivilege(grantee: string, privilege: string, objectSchema: string, objectName: string, grantable: boolean = false, grantor: string = 'SYS'): void {
     const g = grantee.toUpperCase();
     const p = privilege.toUpperCase();

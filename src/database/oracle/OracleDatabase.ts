@@ -94,7 +94,7 @@ import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, missingFile
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { TimerSet } from '@/events/TimerSet';
 import { ParserError } from '../engine/parser/ParserError';
-import { SYS_PACKAGE_NAMES } from './naming/SysPackages';
+import { SYS_PACKAGE_NAMES, sysPackageAccess } from './naming/SysPackages';
 import { PUBLIC_PACKAGE_NAMES, PUBLIC_SYS_TYPE_NAMES } from './naming/SysPublicNames';
 import { locateStatementError } from './commands/ErrorPosition';
 import { relationCatalogOf } from './commands/RelationColumns';
@@ -3165,6 +3165,16 @@ export class OracleDatabase implements SqlCommandHost {
         const stored = this.resolvePackageHandle(executor, packageName);
         if (stored !== undefined) return !stored.publicNames.has(member);
         return (packageName === 'DBMS_OUTPUT' && DBMS_OUTPUT_ARITY[member] === undefined) || (packageName === 'DBMS_SQL' && !DBMS_SQL_MEMBERS.has(member));
+      },
+      refusedPackage: name => {
+        const parts = name.split('.');
+        const qualified = parts[0] === 'SYS' && parts.length > 1;
+        const packageName = qualified ? parts[1] : parts[0];
+        const access = sysPackageAccess(packageName);
+        if (access === null || parts.length < 2 || (!qualified && this.resolvePackageHandle(executor, packageName) !== undefined)) return null;
+        if (!qualified && access.synonym === false && executor.getContext().currentSchema.toUpperCase() !== 'SYS') return parts.slice(0, 2).join('.');
+        if (session === null ? executor.mayExecutePackageWithoutRoles(packageName) : session.mayExecutePackage(packageName)) return null;
+        return qualified ? `SYS.${packageName}` : packageName;
       },
       namesQualifier: name => PUBLIC_PACKAGE_NAMES.has(name.toUpperCase()) || SYS_PACKAGE_NAMES.has(name.toUpperCase()) || name.toUpperCase() === 'STANDARD' || builtinPackageRegistry.hasPackage(name) || this.catalog.userExists(name),
       accessFailure: (qualifier, name, operation) => session === null

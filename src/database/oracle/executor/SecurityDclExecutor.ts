@@ -24,7 +24,7 @@ import type {
 } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
 import { findView } from '../views/registry';
-import { SYS_PACKAGE_NAMES } from '../naming/SysPackages';
+import { SYS_PACKAGE_NAMES, hasSuppliedPublicSynonym } from '../naming/SysPackages';
 import { builtinPackageRegistry } from '../packages/PackageRegistry';
 import type { OracleStorage } from '../OracleStorage';
 import type { OracleCatalog } from '../OracleCatalog';
@@ -106,6 +106,24 @@ export class SecurityDclExecutor {
     if (schema === 'SYS' && (SYS_PACKAGE_NAMES.has(objName) || builtinPackageRegistry.list().some(r => r.fullName.toUpperCase().startsWith(`${objName}.`)))) return true;
     if (this.catalog.getStoredUnits().some(u => u.schema === schema && u.name === objName)) return true;
     return this.isUserType(schema, objName);
+  }
+
+  private grantedObject(writtenSchema: string | undefined, writtenName: string): { schema: string; name: string } {
+    const written = { schema: this.resolveSchema(writtenSchema), name: writtenName.toUpperCase() };
+    const resolved = followSynonyms(this.storage, written, {
+      exists: target => this.grantableObjectExists(target.schema, target.name), publicFallback: writtenSchema === undefined,
+    });
+    const supplied = { schema: 'SYS', name: written.name };
+    const throughPublicSynonym = writtenSchema === undefined && !this.grantableObjectExists(resolved.schema, resolved.name)
+      && hasSuppliedPublicSynonym(written.name) && this.grantableObjectExists(supplied.schema, supplied.name);
+    return throughPublicSynonym ? supplied : resolved;
+  }
+
+  private assertDirectoryPrivileges(directory: string, privileges: readonly string[]): void {
+    for (const privilege of privileges) {
+      if (!isAllObjectPrivileges(privilege) && !ALL_OBJECT_PRIVILEGES.DIRECTORY.includes(privilege.toUpperCase())) throw this.failure(ORACLE_ERRORS.ORA_22928);
+    }
+    if (!this.catalog.getDirectory(directory)) throw this.failure(ORACLE_ERRORS.ORA_22930);
   }
 
   private isUserType(schema: string, objName: string): boolean {
@@ -197,13 +215,12 @@ export class SecurityDclExecutor {
     this.privileges.assertGranteesExist(grantees);
     if (stmt.objectType === 'DIRECTORY') {
       const dirName = stmt.objectName!.toUpperCase();
-      if (!this.catalog.getDirectory(dirName)) {
-        throw oracleFailure(ORACLE_ERRORS.ORA_04043, dirName);
-      }
-      this.privileges.requireGrantableObjectPrivileges('SYS', dirName, stmt.privileges);
+      this.assertDirectoryPrivileges(dirName, stmt.privileges);
+      const privileges = this.expandObjectPrivileges('DIRECTORY', stmt.privileges);
+      this.privileges.requireGrantableDirectoryPrivileges(dirName, privileges);
       for (const grantee of grantees) {
-        for (const priv of stmt.privileges) {
-          this.catalog.grantTablePrivilege(grantee, priv, 'SYS', dirName, stmt.withGrantOption, this.context.currentUser);
+        for (const priv of privileges) {
+          this.catalog.grantTablePrivilege(grantee, priv, 'SYS', dirName, stmt.withGrantOption, this.grantorFor('SYS', dirName, priv, this.context.currentUser));
         }
       }
       return emptyResult('Grant succeeded.');
@@ -212,17 +229,16 @@ export class SecurityDclExecutor {
     // Granting an object priv requires owning the object or having WITH GRANT OPTION.
     if (stmt.objectName) {
       const user = this.context.currentUser;
-      const { schema, name: objName } = followSynonyms(
-        this.storage,
-        { schema: this.resolveSchema(stmt.objectSchema), name: stmt.objectName.toUpperCase() },
-        { exists: (target) => this.grantableObjectExists(target.schema, target.name), publicFallback: !stmt.objectSchema },
-      );
+      const { schema, name: objName } = this.grantedObject(stmt.objectSchema, stmt.objectName);
       if (stmt.withAdminOption) throw this.failure(ORACLE_ERRORS.ORA_00993);
       this.assertGrantableObjectExists(schema, objName, stmt.privileges);
-      this.privileges.requireGrantableObjectPrivileges(schema, objName, stmt.privileges);
+      this.privileges.requireVisibleForGrant(schema, objName);
       const kind = this.objectKind(schema, objName);
-      this.assertPrivilegesFitKind(kind, stmt.privileges.filter(privilege => !isAllObjectPrivileges(privilege)));
-      const privileges = this.expandObjectPrivileges(kind, stmt.privileges);
+      const named = stmt.privileges.filter(privilege => !isAllObjectPrivileges(privilege));
+      this.assertPrivilegesFitKind(kind, named);
+      this.privileges.requireGrantableObjectPrivileges(schema, objName, named);
+      const privileges = this.privileges.grantableAmong(schema, objName, this.expandObjectPrivileges(kind, stmt.privileges));
+      if (privileges.length === 0) throw this.failure(ORACLE_ERRORS.ORA_01929);
       if (stmt.withGrantOption && grantees.some(g => catalog.roleExists(g))) {
         throw new OracleError(1926, oracleError(ORACLE_ERRORS.ORA_01926).replace(/^ORA-\d+: /, ''));
       }
@@ -339,8 +355,12 @@ export class SecurityDclExecutor {
     this.privileges.assertGranteesExist(grantees);
     if (stmt.objectType === 'DIRECTORY') {
       const dirName = stmt.objectName!.toUpperCase();
+      this.assertDirectoryPrivileges(dirName, stmt.privileges);
+      const privileges = this.expandObjectPrivileges('DIRECTORY', stmt.privileges);
+      if (!this.privileges.mayGrantAnyDirectoryPrivilege()) this.privileges.requireRevokableObjectPrivileges('SYS', dirName, privileges, grantees);
+      if (!stmt.privileges.some(isAllObjectPrivileges)) this.assertObjectPrivilegesGranted('SYS', dirName, privileges, undefined, grantees);
       for (const grantee of grantees) {
-        for (const priv of stmt.privileges) {
+        for (const priv of privileges) {
           catalog.revokeTablePrivilege(grantee, priv, 'SYS', dirName);
         }
       }
@@ -352,8 +372,8 @@ export class SecurityDclExecutor {
       for (const grantee of grantees) {
         for (const priv of stmt.privileges) {
           if (stmt.objectName) {
-            const schema = this.resolveSchema(stmt.objectSchema);
-            catalog.stripTableGrantOption(grantee, priv, schema, stmt.objectName);
+            const target = this.grantedObject(stmt.objectSchema, stmt.objectName);
+            catalog.stripTableGrantOption(grantee, priv, target.schema, target.name);
           } else if (catalog.roleExists(priv)) {
             catalog.stripRoleAdminOption(grantee, priv);
           } else {
@@ -364,9 +384,8 @@ export class SecurityDclExecutor {
       return emptyResult('Revoke succeeded.');
     }
     if (stmt.objectName) {
-      const schema = (stmt.objectSchema || this.context.currentSchema).toUpperCase();
-      const objectName = stmt.objectName.toUpperCase();
-      this.assertGrantableObjectExists(schema, objectName);
+      const { schema, name: objectName } = this.grantedObject(stmt.objectSchema, stmt.objectName);
+      this.assertGrantableObjectExists(schema, objectName, stmt.privileges);
       const kind = this.objectKind(schema, objectName);
       const everything = stmt.privileges.some(isAllObjectPrivileges);
       const explicit = stmt.privileges.filter(privilege => !isAllObjectPrivileges(privilege));

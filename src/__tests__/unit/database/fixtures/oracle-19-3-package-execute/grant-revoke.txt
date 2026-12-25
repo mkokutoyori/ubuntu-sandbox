@@ -1,0 +1,171 @@
+User created.
+Grant succeeded.
+User created.
+Grant succeeded.
+User created.
+Grant succeeded.
+Directory created.
+Grant succeeded.
+revoke read on directory zdir from zown
+*
+ERROR at line 1:
+ORA-01927: cannot REVOKE privileges you did not grant
+revoke read on directory nodir from zown
+                         *
+ERROR at line 1:
+ORA-22930: directory does not exist
+revoke execute on dbms_lock from zown
+*
+ERROR at line 1:
+ORA-01927: cannot REVOKE privileges you did not grant
+revoke execute on dbms_output from public
+*
+ERROR at line 1:
+ORA-01927: cannot REVOKE privileges you did not grant
+revoke execute on nosuch from public
+                  *
+ERROR at line 1:
+ORA-04042: procedure, function, package, or package body does not exist
+revoke execute on sys.dbms_output from public
+*
+ERROR at line 1:
+ORA-01927: cannot REVOKE privileges you did not grant
+revoke select on dual from public
+*
+ERROR at line 1:
+ORA-01927: cannot REVOKE privileges you did not grant
+revoke select on zown.nosuch from public
+                      *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+grant read on directory nodir to zmv
+                        *
+ERROR at line 1:
+ORA-22930: directory does not exist
+grant select on directory zdir to zmv
+      *
+ERROR at line 1:
+ORA-22928: invalid privilege on directories
+Grant succeeded.
+grant execute on dbms_lock to zmv
+                 *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+grant execute on dbms_errlog to zmv
+                 *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+grant execute on dbms_lock to zmv with grant option
+                 *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+grant execute on dbms_datapump_utl to zmv
+                 *
+ERROR at line 1:
+ORA-04042: procedure, function, package, or package body does not exist
+grant execute on sys.dbms_datapump_utl to zmv
+                     *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+grant select on dbms_lock to zmv
+                *
+ERROR at line 1:
+ORA-02225: only EXECUTE and DEBUG privileges are valid for procedures
+grant all on dbms_lock to zmv
+             *
+ERROR at line 1:
+ORA-01929: no privileges to GRANT
+TABLE_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+OWNER                 PRIVILEGE      GRA
+-------------------------------------------------------------------------------------------------------------------------------- ---------------------------------------- ---
+GRANTOR                 TYPE
+-------------------------------------------------------------------------------------------------------------------------------- ------------------------
+ZDIR
+SYS                 READ       NO
+SYS                 DIRECTORY
+revoke read on directory nodir from zmv
+                         *
+ERROR at line 1:
+ORA-22930: directory does not exist
+revoke write on directory zdir from zmv
+*
+ERROR at line 1:
+ORA-01927: cannot REVOKE privileges you did not grant
+Revoke succeeded.
+revoke execute on dbms_lock from zmv
+*
+ERROR at line 1:
+ORA-01927: cannot REVOKE privileges you did not grant
+revoke execute on dbms_lock from zmv
+*
+ERROR at line 1:
+ORA-01927: cannot REVOKE privileges you did not grant
+revoke execute on dbms_datapump_utl from zmv
+                  *
+ERROR at line 1:
+ORA-04042: procedure, function, package, or package body does not exist
+revoke execute on sys.dbms_datapump_utl from zmv
+*
+ERROR at line 1:
+ORA-01927: cannot REVOKE privileges you did not grant
+Revoke succeeded.
+Revoke succeeded.
+no rows selected
+grant execute on dbms_lock to zown
+                 *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+Table created.
+Synonym created.
+Grant succeeded.
+Revoke succeeded.
+revoke select on s1 from zmv
+*
+ERROR at line 1:
+ORA-01927: cannot REVOKE privileges you did not grant
+Warning: Procedure created with compilation errors.
+Warning: Procedure created with compilation errors.
+BEGIN zp; END;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00905: object ZOWN.ZP is invalid
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+revoke execute on dbms_lock from zown
+*
+ERROR at line 1:
+ORA-01927: cannot REVOKE privileges you did not grant
+OBJECT_NAME                STATUS
+-------------------------------------------------------------------------------------------------------------------------------- -------
+S1                 VALID
+T1                 VALID
+ZP                 INVALID
+ZQ                 INVALID
+BEGIN zp; END;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00905: object ZOWN.ZP is invalid
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+BEGIN zq; END;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00905: object ZOWN.ZQ is invalid
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+Grant succeeded.
+OBJECT_NAME                STATUS
+-------------------------------------------------------------------------------------------------------------------------------- -------
+S1                 VALID
+T1                 VALID
+ZP                 INVALID
+ZQ                 INVALID
+PL/SQL procedure successfully completed.
+Directory dropped.
+User dropped.
+User dropped.
+User dropped.
