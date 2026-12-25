@@ -5,6 +5,8 @@ const VALID_CHARS_WITH_AT = `@${VALID_CHARS}`;
 const VALID_CHARS_GLOB = `${VALID_CHARS_WITH_AT}[]!-*?`;
 const GLOB_CHARS = '*?[';
 
+export const isUnitType = (text: string): boolean => UNIT_TYPES.includes(text);
+
 export const isGlob = (text: string): boolean => [...GLOB_CHARS].some(ch => text.includes(ch));
 
 export interface UnitNameKinds {
@@ -35,11 +37,14 @@ export const unitNameToType = (name: string): string | null => (unitNameIsValid(
 const hex = (value: number): string => '0123456789abcdef'[value & 15];
 const escapeChar = (ch: string): string => `\\x${hex(ch.charCodeAt(0) >> 4)}${hex(ch.charCodeAt(0))}`;
 
+const byteString = (text: string): string => String.fromCharCode(...new TextEncoder().encode(text));
+const textOfBytes = (bytes: string): string => new TextDecoder().decode(Uint8Array.from(bytes, (byte) => byte.charCodeAt(0)));
+
 function escapeMangle(from: string, allowGlobs: boolean): { value: string; mangled: boolean } {
   const valid = allowGlobs ? VALID_CHARS_GLOB : VALID_CHARS_WITH_AT;
   let value = '';
   let mangled = false;
-  for (const ch of from) {
+  for (const ch of byteString(from)) {
     if (ch === '/') {
       value += '-';
       mangled = true;
@@ -51,7 +56,8 @@ function escapeMangle(from: string, allowGlobs: boolean): { value: string; mangl
   return { value, mangled };
 }
 
-export function unitNameEscape(from: string): string {
+export function unitNameEscape(text: string): string {
+  const from = byteString(text);
   let value = '';
   for (let i = 0; i < from.length; i++) {
     const ch = from[i];
@@ -101,7 +107,8 @@ export function unitNameMangle(name: string, options: { glob: boolean; warn: boo
   return { name: value, notices };
 }
 
-export function unitNameUnescape(from: string): string | null {
+export function unitNameUnescape(text: string): string | null {
+  const from = byteString(text);
   let out = '';
   for (let at = 0; at < from.length; at++) {
     if (from[at] === '-') out += '/';
@@ -113,7 +120,7 @@ export function unitNameUnescape(from: string): string | null {
       at += 3;
     }
   }
-  return out;
+  return textOfBytes(out);
 }
 
 export function templateOf(name: string): string | null {

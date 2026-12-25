@@ -157,7 +157,11 @@ import { dateCommand } from './system/Date';
 import { uptimeCommand } from './system/Uptime';
 import { unameCommand } from './system/Uname';
 import { hostnamectlCommand } from './system/Hostnamectl';
+import { systemdCglsCommand } from './system/SystemdCgls';
+import { systemdDetectVirtCommand } from './system/SystemdDetectVirt';
+import { systemdEscapeCommand } from './system/SystemdEscape';
 import { systemdId128Command } from './system/SystemdId128';
+import { systemdPathCommand } from './system/SystemdPath';
 import { hwclockCommand } from './system/Hwclock';
 import { timedatectlCommand } from './system/Timedatectl';
 import { localectlCommand } from './system/Localectl';
@@ -379,7 +383,11 @@ export {
   uptimeCommand,
   unameCommand,
   hostnamectlCommand,
+  systemdCglsCommand,
+  systemdDetectVirtCommand,
+  systemdEscapeCommand,
   systemdId128Command,
+  systemdPathCommand,
   timedatectlCommand,
   hwclockCommand,
   localectlCommand,
@@ -619,7 +627,11 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   uptimeCommand,
   unameCommand,
   hostnamectlCommand,
+  systemdCglsCommand,
+  systemdDetectVirtCommand,
+  systemdEscapeCommand,
   systemdId128Command,
+  systemdPathCommand,
   timedatectlCommand,
   hwclockCommand,
   localectlCommand,

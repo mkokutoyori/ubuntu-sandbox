@@ -290,6 +290,10 @@ import {
 import { FSTAB_PATH, renderFstab } from './fs/FstabFile';
 import { mountIsNetwork } from './fs/NetworkMount';
 import { unitNameFromPath } from './systemd/UnitName';
+import { installedVersionIn } from './packages/PackageState';
+import { systemdVersionText } from './systemd/SystemdVersion';
+import { planSystemdCat, streamPreamble, systemdCatHelp, SYSTEMD_CAT_VALUED_OPTIONS, type JournalStreamRequest, type SystemdCatPlan } from './commands/system/SystemdCat';
+import { ToolFailure } from './commands/system/SystemdTool';
 import { SysfsTree } from './Sysfs';
 import { renderNetstatInterfaces, renderNetstatRoutes } from './LinuxNetCommands';
 import { PacketCaptureLog } from './network/PacketCaptureLog';
@@ -539,7 +543,7 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   'expr', 'seq', 'od', '[',
   'less', 'diff', 'cmp', 
   // Text streams
-  'tac', 'nl', 'paste', 'comm', 'join', 'factor', 'tsort', 'strings', 'ptx', 'stdbuf', 'shuf', 'csplit', 'numfmt', 'shred', 'dircolors', 'shred', 'link', 'unlink', 'pathchk', 'hostid', 'md5sum', 'sha1sum', 'sha224sum', 'sha256sum', 'sha384sum', 'sha512sum', 'b2sum', 'sum', 'fold', 'expand', 'unexpand', 'fmt', 'pr',
+  'tac', 'nl', 'paste', 'comm', 'join', 'factor', 'tsort', 'strings', 'ptx', 'stdbuf', 'systemd-cat', 'shuf', 'csplit', 'numfmt', 'shred', 'dircolors', 'shred', 'link', 'unlink', 'pathchk', 'hostid', 'md5sum', 'sha1sum', 'sha224sum', 'sha256sum', 'sha384sum', 'sha512sum', 'b2sum', 'sum', 'fold', 'expand', 'unexpand', 'fmt', 'pr',
   'column', 'split', 'base64', 'base32', 'basenc', 'cksum', 'xxd', 'bc', 'yes', 'tree', 'cal',
   // Shell builtins and basics
   'echo', 'printf', 'pwd', 'bash', 'sh', 'export', 'unset', 'source',
@@ -555,7 +559,7 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   // Lookup
   'which', 'whereis', 'command', 'locate', 'updatedb', 'man', 'whatis', 'apropos', 'mandb', 'manpath',
   // System / processes / time
-  'crontab', 'run-parts', 'at', 'atq', 'atrm', 'batch', 'anacron', 'systemd-analyze', 'systemd-id128', 'clear', 'reset', 'date', 'uptime', 'umask', 'ulimit', 'true', 'false',
+  'crontab', 'run-parts', 'at', 'atq', 'atrm', 'batch', 'anacron', 'systemd-analyze', 'systemd-cgls', 'systemd-detect-virt', 'systemd-escape', 'systemd-id128', 'systemd-path', 'clear', 'reset', 'date', 'uptime', 'umask', 'ulimit', 'true', 'false',
   'runlevel', 'hostnamectl', 'timedatectl', 'localectl',
   'exit', 'help', 'ps', 'top', 'htop', 'free', 'vmstat', 'mpstat', 'pidstat', 'iostat', 'dstat', 'df', 'du', 'mount', 'umount', 'findmnt',
   'pkill', 'pgrep', 'pstree', 'pidof', 'killall',
@@ -802,7 +806,7 @@ const RAW_STDOUT_COMMANDS: ReadonlySet<string> = new Set(['run-parts', 'man', 'w
   'gzip', 'gunzip', 'zcat', 'zgrep', 'zegrep', 'zfgrep', 'bzip2', 'bunzip2', 'bzcat', 'xz', 'unxz', 'xzcat', 'zstd',
   'curl', 'wget', 'openssl', 'nc', 'ncat', 'ssh', 'scp', 'sftp', 'telnet',
   'perl', 'python', 'python3', 'node', 'ruby', 'lua', 'jq', 'yes', 'printf', 'rman',
-  'sh', 'bash', 'dash', 'env', 'xargs', 'timeout', 'nohup', 'nice', 'ionice', 'time', 'stdbuf',
+  'sh', 'bash', 'dash', 'env', 'xargs', 'timeout', 'nohup', 'nice', 'ionice', 'time', 'stdbuf', 'systemd-cat',
   'command', 'exec', 'eval', 'source', '.', 'watch', 'script', 'busybox', 'su', 'runuser', 'chroot',
 ]);
 
@@ -815,9 +819,10 @@ const OPTIONS_WITH_VALUE: Readonly<Record<string, ReadonlySet<string>>> = {
   env: new Set(['-u', '-C', '-S', '--unset', '--chdir']),
   stdbuf: new Set(['-i', '-o', '-e']),
   time: new Set(['-f', '-o', '--format', '--output']),
+  'systemd-cat': SYSTEMD_CAT_VALUED_OPTIONS,
 };
 
-const COMMAND_WRAPPERS: ReadonlySet<string> = new Set(['xargs', 'timeout', 'flock', 'nohup', 'nice', 'ionice', 'env', 'time', 'stdbuf', 'command', 'exec']);
+const COMMAND_WRAPPERS: ReadonlySet<string> = new Set(['xargs', 'timeout', 'flock', 'nohup', 'nice', 'ionice', 'env', 'time', 'stdbuf', 'systemd-cat', 'command', 'exec']);
 
 function wrappedArgv(name: string, args: readonly string[]): readonly string[] {
   const valued = OPTIONS_WITH_VALUE[name] ?? new Set<string>();
@@ -853,6 +858,13 @@ function reportsOwnFailure(argv: readonly string[], exitCode: number): boolean {
   if (name === undefined) return false;
   if (exitCode === SSH_CLIENT_FAILURE_STATUS) return SSH_FAMILY_CLIENTS.has(name);
   return exitCode === WRAPPER_FAILURE_STATUS && COMMAND_WRAPPERS.has(name);
+}
+
+interface WrittenResult {
+  output: string;
+  exitCode: number;
+  stderr?: string;
+  chunks?: ReadonlyArray<{ readonly fd: 1 | 2; readonly text: string }>;
 }
 
 export interface RmanRun {
@@ -4653,9 +4665,45 @@ export class LinuxCommandExecutor {
     return this.dispatchFromInterpreter(stdin ? [...command, stdin] : [...command], env, undefined, outputPiped, stdin);
   }
 
+  private journaling(streams: SystemdCatPlan, pid: number, name: string): (result: WrittenResult) => WrittenResult {
+    const { journald } = this.logMgr;
+    const ucred = { pid, uid: this.userMgr.currentUid, gid: this.userMgr.currentGid };
+    const encoder = new TextEncoder();
+    const connected = (request: JournalStreamRequest) => {
+      const stream = journald.openStdoutStream(ucred);
+      stream.feed(encoder.encode(streamPreamble(request)));
+      return stream;
+    };
+    const out = connected(streams.stdout);
+    const error = streams.stderr === null ? out : connected(streams.stderr);
+    return (result) => {
+      const stdout = result.output !== '' && writesLines([name]) && !result.output.endsWith('\n') ? `${result.output}\n` : result.output;
+      const stderr = result.stderr ?? '';
+      const written = result.chunks ?? [{ fd: 1 as const, text: stdout }, { fd: 2 as const, text: stderr === '' || stderr.endsWith('\n') ? stderr : `${stderr}\n` }];
+      for (const { fd, text } of written) (fd === 1 ? out : error).feed(encoder.encode(text));
+      for (const stream of new Set([out, error])) stream.close();
+      return { output: '', stderr: '', exitCode: result.exitCode };
+    };
+  }
+
+  private runSystemdCat(args: string[], stdin: string | undefined, outputPiped: boolean): WrittenResult {
+    try {
+      const plan = planSystemdCat(args);
+      if (plan === 'help') return { output: systemdCatHelp(this.systemdPalette(outputPiped)), exitCode: 0 };
+      if (plan === 'version') return { output: `${systemdVersionText(installedVersionIn(this.vfs, 'systemd'))}\n`, exitCode: 0 };
+      const refused = this.execvpErrno(plan.command[0]);
+      if (refused !== null) throw new ToolFailure(`Failed to execute process: ${strerror(refused)}`);
+      return this.runAsChild(0, plan.command, stdin, true, (pid) => this.journaling(plan, pid, plan.command[0]));
+    } catch (error) {
+      if (!(error instanceof ToolFailure)) throw error;
+      return { output: '', stderr: `${error.message}\n`, exitCode: 1 };
+    }
+  }
+
   private runAsChild(
     nice: number, command: readonly string[], stdin: string | undefined, outputPiped: boolean | undefined,
-  ): { output: string; exitCode: number; stderr?: string } {
+    received: (pid: number) => (result: WrittenResult) => WrittenResult = () => (result) => result,
+  ): WrittenResult {
     const child = this.processMgr.spawn({
       command: command.join(' '),
       user: this.userMgr.currentUser,
@@ -4667,7 +4715,8 @@ export class LinuxCommandExecutor {
     });
     let exitCode = 0;
     try {
-      const result = this.withProcessIdentity(child.pid, () => this.runWrapped(command, this._cmdEnv, stdin, outputPiped));
+      const deliver = received(child.pid);
+      const result = deliver(this.withProcessIdentity(child.pid, () => this.runWrapped(command, this._cmdEnv, stdin, outputPiped)));
       ({ exitCode } = result);
       return result;
     } finally {
@@ -9363,6 +9412,7 @@ export class LinuxCommandExecutor {
         if (refused !== null) return this.wrapperExecFailure('stdbuf', plan.command[0], refused, 'failed-to-run');
         return this.runWrapped(plan.command, environment, stdin, outputPiped);
       }
+      case 'systemd-cat': return this.runSystemdCat(args, stdin, outputPiped);
       case 'link': return asDispatch(runLink(c, args));
       case 'unlink': return asDispatch(runUnlink(c, args));
       case 'pathchk': return asDispatch(runPathchk(c, args));
@@ -12290,6 +12340,21 @@ export class LinuxCommandExecutor {
       case 'nice': {
         const inner = niceWrappedCommand(argv);
         return inner === null ? null : run(inner.argv, env, outputPiped);
+      }
+      case 'systemd-cat': {
+        const inner = [...wrappedArgv(argv[0], args)];
+        const answer = run(inner, env, true);
+        if (answer === null) return null;
+        const pid = this.processMgr.spawn({
+          command: inner.join(' '), user: this.userMgr.currentUser, uid: this.userMgr.currentUid, gid: this.userMgr.currentGid, ppid: this.currentBashPid(), tty: 'pts/0',
+        }).pid;
+        const deliver = this.journaling(planSystemdCat(args) as SystemdCatPlan, pid, inner[0]);
+        return answer.then((result) => {
+          const delivered = deliver(result);
+          this.processMgr.exit(pid, result.exitCode);
+          this.processMgr.reap(pid);
+          return delivered;
+        });
       }
       case 'ionice':
       case 'stdbuf':
