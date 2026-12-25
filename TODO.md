@@ -7825,9 +7825,13 @@ chantier de sous-systeme, comme indique.
   et `WEEKLY`/`HOURLY` : 19.3 perd l'alignement en sautant des mois. La regle interne n'est pas documentee et les captures n'en donnent pas une seule.
 - **Verrous de ligne** : un UPDATE en conflit dans un bloc PL/SQL ou par une connexion Oracle Net echoue tout de suite (ORA-00054) ; `WAIT n` rend ORA-30006
   sans attendre ; ORA-00060 n'est pas ecrit dans le journal d'alerte. L'executeur est synchrone.
-- **Cout de l'optimiseur** : un parcours complet de 60 000 lignes coute 216 pour 223 en 19.3, sans part de CPU.
-- **Vues et colonnes** : `V$UNDOSTAT` est vide ; `V$SYSTEM_EVENT` ne range pas toutes les classes d'attente ; `V$SQL` n'a ni `CHILD_NUMBER` ni
-  `PLAN_HASH_VALUE` remplis. `DBA_UNDO_EXTENTS` montre les deux extensions d'une base neuve et ne grossit pas avec les transactions ; `DBA_SEGMENTS` ne liste
+- **Cout de l'optimiseur** : un parcours complet de 60 000 lignes coute 216 pour 223 en 19.3, sans part de CPU. Mesure aussi sur 19.3 : `id in (3,4)` sur une cle passe par `INLIST ITERATOR`,
+  une auto-jointure sur la cle primaire est eliminee, `z like 'b%'` et `z <> 'c'` gardent toutes les lignes d'une colonne a une seule valeur, et les conjonctions d'un filtre sont triees
+  par cout. Ici : parcours complet, `NESTED LOOPS`, 1 ligne, ordre du texte. Chantier : la formule de cout d'Oracle n'est pas publiee.
+- **Vues et colonnes** : `V$UNDOSTAT` est vide ; `V$SYSTEM_EVENT` ne range pas toutes les classes d'attente.
+  `DBMS_XPLAN.DISPLAY_CURSOR` n'imprime pas les sections `Query Block Name`, `Outline Data` et `Column Projection` des formats `ALL` et `ADVANCED` : le nom d'un bloc fusionne
+  (`SEL$58A6D7F6`) est un hachage qu'Oracle ne publie pas. Avec `gather_plan_statistics` ou `STATISTICS_LEVEL = ALL`, les colonnes `Starts`, `A-Rows`, `A-Time` et `Buffers` manquent :
+  l'executeur ne compte pas les lignes par operation du plan, il faut l'instrumenter. `DBA_UNDO_EXTENTS` montre les deux extensions d'une base neuve et ne grossit pas avec les transactions ; `DBA_SEGMENTS` ne liste
   pas les segments `TYPE2 UNDO` ; `V$LOCK` n'a pas le verrou `AE` (mode 4) que chaque session de 19.3 tient. Il faut un vrai stockage de l'annulation.
 - **`DBMS_SPACE.SPACE_USAGE`** ne rend rien ; les segments d'index gardent la taille de pointe de la table apres `TRUNCATE` ou `MOVE`.
 - **`CREATE DATABASE` / `DROP DATABASE`** : 19.3 rend ORA-01501 + ORA-01100 et ORA-01586 sur une base ouverte ; ici ORA-00900. `DROP DATABASE` demande un effacement reel des

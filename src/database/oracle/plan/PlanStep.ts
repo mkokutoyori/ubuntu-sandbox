@@ -4,7 +4,7 @@ import { FREE, totalCost, type Cost } from './AccessPath';
 export interface AccessedObject {
   readonly owner: string;
   readonly name: string;
-  readonly type: 'TABLE' | 'INDEX';
+  readonly type: 'TABLE' | 'INDEX' | 'PROCEDURE';
 }
 
 export interface PlanStep {
@@ -35,8 +35,8 @@ function firstEstimated(steps: readonly PlanNode[]): PlanNode | undefined {
   return steps.find(node => !hasNoEstimate(node) && !hasNoCost(node)) ?? steps.find(node => !hasNoEstimate(node));
 }
 
-export function planNodes(statement: StatementOperation, body: PlanStep | null, wholeCost?: Cost): PlanNode[] {
-  const nodes: PlanNode[] = [nodeOf({ operation: statement, rows: 1, width: 0, cost: { io: 1, cpu: 0 } }, 0, null, 0)];
+export function planNodes(statement: StatementOperation, body: PlanStep | null, wholeCost?: Cost, width = 0): PlanNode[] {
+  const nodes: PlanNode[] = [nodeOf({ operation: statement, rows: 1, width, cost: { io: 1, cpu: 0 } }, 0, null, 0)];
   const place = (step: PlanStep, parent: PlanNode, position: number): void => {
     const node = nodeOf(step, nodes.length, parent, position);
     nodes.push(node);

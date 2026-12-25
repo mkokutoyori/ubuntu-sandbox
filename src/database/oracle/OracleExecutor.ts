@@ -90,7 +90,8 @@ import { isCharacterType } from '../engine/catalog/DataType';
 import type { ColumnDataType } from '../engine/catalog/DataType';
 import { parseOracleType } from '../engine/catalog/DataType';
 import { OracleError } from '../engine/types/DatabaseError';
-import { formatPlan, parsePlanFormat } from './plan/PlanFormatter';
+import { formatPlan, parseCursorPlanFormat, parsePlanFormat } from './plan/PlanFormatter';
+import { displayedCursorLines } from './plan/CursorPlan';
 import type { ExecutionPlan } from './plan/ExecutionPlan';
 import { isConstantOperand } from './plan/ConstantOperand';
 import { STATISTICAL_AGGREGATES, HYPOTHETICAL_AGGREGATES, isPairAggregate, singleValueAggregate, pairAggregate, percentile } from './functions/statisticalAggregates';
@@ -100,7 +101,7 @@ import { jsonArrayText, jsonObjectText, jsonAggregateNullHandling } from './func
 import { followSynonyms, isRelation, relationVisible, type ObjectName } from './naming/SynonymResolution';
 import { sqlIdentity } from './views/sqlId';
 import { ALL_OBJECT_PRIVILEGES, type GrantableObjectKind } from './security/objectPrivilegeKinds';
-import { CALL_COMMAND_TYPE, FIRST_SQL_EXEC_ID, auditOrGrantAction, failsAtParse, statementCommandType, idleCursorAfter, opensSessionCursor, sharedCursorCommandType, type IdleCursor } from './cursor/cursorLifecycle';
+import { ANONYMOUS_BLOCK_COMMAND_TYPE, CALL_COMMAND_TYPE, FIRST_SQL_EXEC_ID, auditOrGrantAction, failsAtParse, statementCommandType, idleCursorAfter, opensSessionCursor, sharedCursorCommandType, type IdleCursor } from './cursor/cursorLifecycle';
 import type { SqlIdentity } from './views/sqlId';
 import { DeadlockError } from './lock/LockManager';
 import { TransactionManager } from './transaction/TransactionManager';
@@ -411,6 +412,15 @@ const NUMBER_OPERATORS: ReadonlySet<string> = new Set(['+', '-', '*', '/']);
 const REFUSED_AT_OPERATOR: ReadonlySet<string> = new Set([ORACLE_ERRORS.ORA_01839, ORACLE_ERRORS.ORA_01841, ORACLE_ERRORS.ORA_01873, ORACLE_ERRORS.ORA_01884]);
 const EARLIEST_DATE_MS = Date.UTC(-4712, 0, 1);
 const LATEST_DATE_MS = Date.UTC(9999, 11, 31, 23, 59, 59);
+
+const SERVER_OUTPUT_FETCH = 'BEGIN DBMS_OUTPUT.GET_LINES(:LINES, :NUMLINES); END;';
+
+const PLAN_TABLE_OUTPUT_LENGTH = 300;
+
+const XPLAN_PARAMETERS: Readonly<Record<string, readonly string[]>> = {
+  'DBMS_XPLAN.DISPLAY': ['TABLE_NAME', 'STATEMENT_ID', 'FORMAT', 'FILTER_PREDS'],
+  'DBMS_XPLAN.DISPLAY_CURSOR': ['SQL_ID', 'CURSOR_CHILD_NO', 'FORMAT'],
+};
 
 function intervalForColumn(type: ColumnDataType, value: CellValue, offset?: number): string {
   const kind = unqualifiedTypeName(type) === 'INTERVAL YEAR TO MONTH' ? 'YEAR TO MONTH' : 'DAY TO SECOND';
@@ -1142,6 +1152,13 @@ export class OracleExecutor extends BaseExecutor {
         return result;
       },
     );
+  }
+
+  fetchServerOutput(): void {
+    if (this.context.serverOutput !== true) return;
+    const parsed = this.publishParsedCursor(SERVER_OUTPUT_FETCH, sqlIdentity(SERVER_OUTPUT_FETCH), ANONYMOUS_BLOCK_COMMAND_TYPE, this._lastSqlText);
+    this.openSessionCursor(parsed);
+    this.concludeCursor(parsed, true, null, emptyResult(), 0, new Map(), 'released');
   }
 
   private openSessionCursor(cursor: ParsedCursor): void {
@@ -3949,15 +3966,22 @@ export class OracleExecutor extends BaseExecutor {
       const columns = [{ name: 'COLUMN_VALUE', dataType: parseOracleType(collectionType.name, collectionType.precision), ordinalPosition: 0, _qualifiedNames: qualifiedNames }] as unknown as StorageColMeta[];
       return { rows: ref.args.map(arg => [this.evaluateExpression(arg, [], [])]) as StorageRow[], columns };
     }
-    if (qualified.join('.') !== 'DBMS_XPLAN.DISPLAY') {
+    const routine = (qualified[0] === 'SYS' ? qualified.slice(1) : qualified).join('.');
+    const parameters = XPLAN_PARAMETERS[routine];
+    if (parameters === undefined) {
       throw this.positionedFailure(this.offsetOfWord(qualified[0], Math.max(0, this._lastSqlText.search(/\btable\s*\(/i))) ?? 0, ORACLE_ERRORS.ORA_00904, qualified.join('"."'));
     }
-    const [tableName, statementId, format] = ref.args.map(arg => {
-      const value = this.evaluateExpression(arg, [], []);
+    const given = new Map<string, Expression>(ref.args.map((arg, index) => [ref.argNames?.[index] ?? parameters[index] ?? '', arg]));
+    if ([...given.keys()].some(name => !parameters.includes(name))) {
+      throw this.positionedFailure(this.offsetOfWord(ref.name[0], ref.position.offset) ?? 0, ORACLE_ERRORS.ORA_06553, qualified[qualified.length - 1]);
+    }
+    const [first, second, format] = parameters.map(name => {
+      const arg = given.get(name);
+      const value = arg === undefined ? null : this.evaluateExpression(arg, [], []);
       return value === null || value === undefined ? null : String(value);
     });
-    const columns = [{ name: 'PLAN_TABLE_OUTPUT', dataType: 'VARCHAR2', ordinalPosition: 0 }] as unknown as StorageColMeta[];
-    const lines = this.displayedPlanLines(tableName ?? null, statementId ?? null, format ?? null);
+    const columns = [{ name: 'PLAN_TABLE_OUTPUT', dataType: parseOracleType('VARCHAR2', PLAN_TABLE_OUTPUT_LENGTH), ordinalPosition: 0, _qualifiedNames: ['PLAN_TABLE_OUTPUT', ...(ref.alias === undefined ? [] : [`${ref.alias.toUpperCase()}.PLAN_TABLE_OUTPUT`])] }] as unknown as StorageColMeta[];
+    const lines = routine === 'DBMS_XPLAN.DISPLAY' ? this.displayedPlanLines(first, second, format) : this.displayedCursorLines(first, second, format, given.get('CURSOR_CHILD_NO')?.position.offset);
     return { rows: lines.map(line => [line]) as StorageRow[], columns };
   }
 
@@ -3972,10 +3996,29 @@ export class OracleExecutor extends BaseExecutor {
     if (!wanted) {
       return [statementId ? oracleError(DBMS_XPLAN_ERRORS.NO_PLAN_FOR_STATEMENT, statementId) : DBMS_XPLAN_ERRORS.NO_LAST_PLAN];
     }
+    return formatPlan(wanted.plan, options, this.plannedWithoutStatistics(wanted.plan));
+  }
+
+  private plannedWithoutStatistics(plan: ExecutionPlan): boolean {
     const statistics = this.instance.statistics;
-    const missing = wanted.plan.nodes.some(node => node.operation === 'TABLE ACCESS' && !(node.objectOwner === 'SYS' && node.objectName === 'DUAL')
+    return plan.nodes.some(node => node.operation === 'TABLE ACCESS' && !(node.objectOwner === 'SYS' && node.objectName === 'DUAL')
       && !(node.objectOwner && node.objectName && statistics?.getTableStats(node.objectOwner, node.objectName)));
-    return formatPlan(wanted.plan, options, missing);
+  }
+
+  private displayedCursorLines(sqlId: string | null, child: string | null, format: string | null, childOffset: number | undefined): string[] {
+    if (child !== null && Number.isNaN(Number(child))) throw oracleFailureAt(childOffset, ORACLE_ERRORS.ORA_01722);
+    const readable = (view: string): boolean => this.catalog.canQueryDictionaryView(this.context.currentUser, view);
+    const refused = sqlId !== null ? ['V$SQL', 'V$SQL_PLAN'].find(view => !readable(view))
+      : !readable('V$SESSION') ? 'V$SESSION' : readable('V$SQL_PLAN') && readable('V$SQL') ? undefined : 'V$SQL_PLAN';
+    if (refused !== undefined) return [oracleError(DBMS_XPLAN_ERRORS.NO_SELECT_PRIVILEGE, refused)];
+    const options = parseCursorPlanFormat(format);
+    if (options === null) return [oracleError(DBMS_XPLAN_ERRORS.CURSOR_FORMAT_NOT_VALID, format ?? '')];
+    const wanted = sqlId ?? this.catalog.getSecurityEngine()?.sessions.previousSqlId(this.boundSid) ?? '';
+    const cached = this.instance.getRuntimeState().sqlCache.get(wanted);
+    const childNumber = Number(child ?? 0);
+    if (sqlId !== null && (cached === undefined || childNumber !== 0)) return [oracleError(DBMS_XPLAN_ERRORS.CURSOR_NOT_FOUND, wanted, String(childNumber)), ' '];
+    const plan = cached === undefined ? undefined : this.instance.planCache.get(wanted);
+    return displayedCursorLines({ sqlId: wanted, childNumber, text: cached?.text ?? null, plan }, options, plan !== undefined && this.plannedWithoutStatistics(plan));
   }
 
   private jsonTableColumns(ref: import('../engine/parser/ASTNode').JsonTableRef): StorageColMeta[] {
@@ -9987,7 +10030,7 @@ export class OracleExecutor extends BaseExecutor {
   sqlplusBinds: Map<string, { type: string; value: import('./plsql').Scalar }> | null = null;
 
   beginTopLevelCall(): boolean {
-    if (this.recursiveDepth > 0) return false;
+    if (this.recursiveDepth > 0 || this.blockText !== null) return false;
     this.callCounter += 1;
     this.staticPlans.clear();
     this.objectActionsSeen.clear();

@@ -1635,6 +1635,7 @@ export class OracleDatabase implements SqlCommandHost {
       (result) => {
         this.logDdl(executor, cursorText ?? sql, result);
         const refused = topLevel && !result.isQuery && result.message ? this.fireServerError(executor, result.message) : null;
+        if (topLevel) executor.fetchServerOutput();
         endCall();
         const answered = refused === null ? result : { ...result, message: `${refused}\n${result.message}` };
         return topLevel ? withWrittenNames(answered) : answered;

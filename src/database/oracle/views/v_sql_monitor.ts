@@ -37,12 +37,12 @@ function isMonitored(sql: RuntimeSqlRecord): boolean {
 registerView({
   name: 'V$SQL_MONITOR',
   comment: 'Real-time SQL monitor',
-  query({ runtime }) {
+  query({ runtime, instance }) {
     const monitored = [...runtime.sqlCache.values()].filter(isMonitored).sort((a, b) => b.lastLoadTime - a.lastLoadTime);
     return queryResult(columnsOf(COLUMNS), rowsOf(COLUMNS, monitored.map(sql => ({
       STATUS: sql.executions === 0 ? 'EXECUTING' : sql.commandType === 3 ? 'DONE (ALL ROWS)' : 'DONE',
       USERNAME: sql.parsingSchema, CURRENT_USERNAME: sql.parsingSchema, MODULE: sql.module, ACTION: sql.action,
-      SQL_ID: sql.sqlId, SQL_TEXT: sql.text.slice(0, SQL_TEXT_LIMIT), IS_FULL_SQLTEXT: sql.text.length <= SQL_TEXT_LIMIT ? 'Y' : 'N',
+      SQL_ID: sql.sqlId, SQL_PLAN_HASH_VALUE: instance.planCache.hashOf(sql.sqlId), SQL_TEXT: sql.text.slice(0, SQL_TEXT_LIMIT), IS_FULL_SQLTEXT: sql.text.length <= SQL_TEXT_LIMIT ? 'Y' : 'N',
       SQL_EXEC_START: new Date(sql.lastLoadTime).toISOString(), SQL_EXEC_ID: FIRST_EXECUTION_ID + Math.max(0, sql.executions - 1),
       FIRST_REFRESH_TIME: new Date(sql.lastLoadTime).toISOString(), LAST_REFRESH_TIME: new Date(sql.lastLoadTime).toISOString(),
       ELAPSED_TIME: sql.elapsedMicros, CPU_TIME: sql.cpuMicros, BUFFER_GETS: sql.bufferGets, DISK_READS: sql.diskReads, PHYSICAL_READ_BYTES: sql.diskReads * BLOCK_BYTES,

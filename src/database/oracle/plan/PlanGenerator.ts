@@ -1,6 +1,6 @@
 import { indexOwnerOf, type IndexMeta } from '../../engine/storage/BaseStorage';
 import type { Expression, Statement, SelectStatement, InsertStatement, UpdateStatement, DeleteStatement,
-  CreateIndexStatement, CreateTableStatement, JoinClause, OrderByItem, TableRef, TableReference } from '../../engine/parser/ASTNode';
+  CreateIndexStatement, CreateTableStatement, JoinClause, OrderByItem, TableFunctionRef, TableRef, TableReference } from '../../engine/parser/ASTNode';
 import { isAggregateFunction } from '../functions/aggregateFunctions';
 import { conjunctsOf, predicateText } from './PredicateText';
 import type { OracleStorage } from '../OracleStorage';
@@ -15,6 +15,11 @@ import { constantOf } from './PlanConstant';
 import { containsQuery, mapIdentifiers, mentionedColumns, neededColumns, tablesOf, type MentionedColumns } from './StatementColumns';
 
 const DUAL_ROW_WIDTH = 2;
+const COLLECTION_ROWS = 8168;
+const COLLECTION_COLUMNS = ['COLUMN_VALUE', 'PLAN_TABLE_OUTPUT'];
+const COLLECTION_ROW_WIDTH = 2;
+const COLLECTION_COST = 29;
+const COLLECTION_EQUALITY = 0.01;
 const UNKNOWN_SOURCE_ROWS = 1000;
 const UNKNOWN_SOURCE_WIDTH = 100;
 const FILTERED_GROUPS = 0.05;
@@ -66,8 +71,15 @@ function readsDummyColumn(select: SelectStatement): boolean {
 }
 
 function aliasOf(source: TableReference, position: number): string {
-  const { alias, name } = source as { alias?: string; name?: string };
-  return (alias ?? name ?? `VIEW${position}`).toUpperCase();
+  const { alias, name } = source as { alias?: string; name?: string | readonly string[] };
+  return (alias ?? (typeof name === 'string' ? name : undefined) ?? `VIEW${position}`).toUpperCase();
+}
+
+function rowLimitOf(limit: Expression): number {
+  const comparison = comparisonsOf(limit)[0];
+  const bound = constantOf(comparison?.value)?.scalar;
+  if (typeof bound !== 'number') return Infinity;
+  return Math.max(1, comparison.operator === '<' ? Math.ceil(bound) - 1 : Math.floor(bound));
 }
 
 function alreadySorted(step: PlanStep, wanted: readonly OrderByItem[]): boolean {
@@ -96,8 +108,14 @@ export class PlanGenerator {
     const settle = (planned: PlannedStatement): PlanStep => { adaptive = planned.adaptive; return planned.step; };
     const nodes = (() => {
       switch (stmt.type) {
-        case 'SelectStatement': return planNodes('SELECT STATEMENT', settle(this.planQuery(stmt, defaultSchema)));
-        case 'InsertStatement': return planNodes('INSERT STATEMENT', settle(this.planInsert(stmt, defaultSchema)));
+        case 'SelectStatement': {
+          const query = settle(this.planQuery(stmt, defaultSchema));
+          return planNodes('SELECT STATEMENT', query, query.operation === 'UNION-ALL' ? query.cost : undefined);
+        }
+        case 'InsertStatement': {
+          const load = settle(this.planInsert(stmt, defaultSchema));
+          return planNodes('INSERT STATEMENT', load, undefined, load.children?.length === 0 ? load.width : 0);
+        }
         case 'UpdateStatement': return this.planChange(stmt, 'UPDATE', defaultSchema);
         case 'DeleteStatement': return this.planChange(stmt, 'DELETE', defaultSchema);
         case 'CreateTableStatement': return planNodes('CREATE TABLE STATEMENT', stmt.asSelect === undefined ? null : settle(this.planCreateTable(stmt, stmt.asSelect, defaultSchema)));
@@ -133,8 +151,7 @@ export class PlanGenerator {
   private aboveSources(select: SelectStatement, source: PlanStep, limits: readonly Expression[], soleTable: TableRef | null, stopKey: Expression | null, defaultSchema: string): PlanStep {
     let step = source;
     if (limits.length > 0) {
-      const limit = comparisonsOf(limits[0]).map(({ value }) => constantOf(value)?.scalar).find((scalar) => typeof scalar === 'number');
-      const rows = typeof limit === 'number' ? Math.min(step.rows, Math.max(1, limit)) : step.rows;
+      const rows = Math.min(step.rows, rowLimitOf(limits[0]));
       step = { operation: 'COUNT', options: 'STOPKEY', rows, width: step.width, cost: step.cost, filter: predicateText(limits), children: [step] };
     }
     if (select.groupBy !== undefined && select.groupBy.length > 0) {
@@ -216,6 +233,7 @@ export class PlanGenerator {
         const inner = this.planQuery(only.query, defaultSchema, stopKey);
         return { step: { operation: 'VIEW', rows: inner.step.rows, width: inner.step.width, cost: inner.step.cost, filter: predicateText(where), children: [inner.step] }, adaptive: inner.adaptive };
       }
+      if (only.type === 'TableFunctionRef') return { step: this.collectionSource(only, where, mentioned, stopKey), adaptive: false };
       return { step: this.unknownSource(), adaptive: false };
     }
     const owner = this.columnOwners(tables, defaultSchema);
@@ -272,7 +290,7 @@ export class PlanGenerator {
   private joinSource({ table, alias, outer }: SourceTable, conjuncts: readonly Expression[], mentioned: MentionedColumns, defaultSchema: string): JoinSource {
     if (table.type !== 'TableRef') {
       const inner = table.type === 'SubqueryTableRef' ? this.planQuery(table.query, defaultSchema).step : null;
-      const alone: PlanStep = inner === null ? this.unknownSource()
+      const alone: PlanStep = table.type === 'TableFunctionRef' ? this.collectionSource(table, conjuncts, mentioned) : inner === null ? this.unknownSource()
         : { operation: 'VIEW', rows: inner.rows, width: inner.width, cost: inner.cost, filter: predicateText(conjuncts), children: [inner] };
       return { alias, outer, alone, path: () => null, step: () => alone, distinct: () => alone.rows };
     }
@@ -283,6 +301,16 @@ export class PlanGenerator {
       path: (probes) => this.paths.choose({ ...request, probes }),
       distinct: (column) => this.statistics.column(request.schema, request.table, column)?.distinct ?? this.statistics.table(request.schema, request.table).rows,
     };
+  }
+
+  private collectionSource(source: TableFunctionRef, conjuncts: readonly Expression[], mentioned: MentionedColumns, stopKey: Expression | null = null): PlanStep {
+    const wanted = stopKey === null ? COLLECTION_ROWS : Math.min(COLLECTION_ROWS, rowLimitOf(stopKey));
+    const rows = Math.max(1, Math.round(wanted * COLLECTION_EQUALITY ** conjuncts.length));
+    const filter = predicateText(conjuncts)?.replace(/(?:"[^"]+"\.)?"(?:COLUMN_VALUE|PLAN_TABLE_OUTPUT)"/g, 'VALUE(KOKBF$)') ?? null;
+    const estimate = { rows, width: mentioned.all || mentioned.starredTables.size > 0 || COLLECTION_COLUMNS.some((name) => mentioned.byName.has(name)) ? COLLECTION_ROW_WIDTH : 0, cost: { io: 1 + Math.ceil(((COLLECTION_COST - 1) * wanted) / COLLECTION_ROWS), cpu: 0 }, filter };
+    const [first, second] = source.name.map(part => part.toUpperCase());
+    if (first !== 'DBMS_XPLAN') return { operation: 'COLLECTION ITERATOR', options: 'CONSTRUCTOR FETCH', ...estimate };
+    return { operation: 'COLLECTION ITERATOR', options: 'PICKLER FETCH', object: { owner: 'SYS', name: second, type: 'PROCEDURE' }, ...estimate };
   }
 
   private unknownSource(): PlanStep {
@@ -296,7 +324,8 @@ export class PlanGenerator {
   private request(table: TableRef, alias: string, conjuncts: readonly Expression[], mentioned: MentionedColumns, defaultSchema: string): AccessRequest {
     const schema = this.schemaOf(table, defaultSchema);
     const name = table.name.toUpperCase();
-    return { schema, table: name, conjuncts, neededColumns: neededColumns(mentioned, alias, this.columnsOf(table, defaultSchema)) };
+    const tableColumns = this.columnsOf(table, defaultSchema);
+    return { schema, table: name, conjuncts, tableColumns, neededColumns: neededColumns(mentioned, alias, tableColumns) };
   }
 
   private tableAccess(table: TableRef, conjuncts: readonly Expression[], mentioned: MentionedColumns, defaultSchema: string): PlanStep {
@@ -358,7 +387,7 @@ export class PlanGenerator {
     const object: AccessedObject = { owner: this.schemaOf(insert.table, defaultSchema), name: insert.table.name.toUpperCase(), type: 'TABLE' };
     const query = insert.query === undefined ? null : this.planQuery(insert.query, defaultSchema);
     return {
-      step: { operation: 'LOAD TABLE CONVENTIONAL', object, rows: 1, width: UNKNOWN_SOURCE_WIDTH, cost: { io: 1, cpu: 0 }, children: query === null ? [] : [query.step] },
+      step: { operation: 'LOAD TABLE CONVENTIONAL', object, rows: 1, width: this.statistics.rowLength(object.owner, object.name) ?? UNKNOWN_SOURCE_WIDTH, cost: { io: 1, cpu: 0 }, children: query === null ? [] : [query.step] },
       adaptive: query?.adaptive ?? false,
     };
   }

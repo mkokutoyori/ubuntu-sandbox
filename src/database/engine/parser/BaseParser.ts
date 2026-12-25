@@ -504,6 +504,17 @@ export abstract class BaseParser {
     return { percent, block, seed };
   }
 
+  private parseCallArguments(args: Expression[]): (string | null)[] | undefined {
+    const names: (string | null)[] = [];
+    do {
+      const named = (this.check(TokenType.IDENTIFIER) || this.check(TokenType.KEYWORD)) && this.peekNext()?.type === TokenType.ASSOC_OP;
+      names.push(named ? this.advance().value.toUpperCase() : null);
+      if (named) this.advance();
+      args.push(this.parseExpression());
+    } while (this.match(TokenType.COMMA));
+    return names.some(name => name !== null) ? names : undefined;
+  }
+
   private parseTableFunction(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').TableFunctionRef {
     this.advance();
     this.expect(TokenType.LPAREN);
@@ -512,10 +523,9 @@ export abstract class BaseParser {
     let name = [this.expectIdentifier()];
     while (this.match(TokenType.DOT)) name.push(this.expectIdentifier());
     const args: import('./ASTNode').Expression[] = [];
+    let argNames: (string | null)[] | undefined;
     if (this.match(TokenType.LPAREN)) {
-      if (!this.check(TokenType.RPAREN)) {
-        do { args.push(this.parseExpression()); } while (this.match(TokenType.COMMA));
-      }
+      if (!this.check(TokenType.RPAREN)) argNames = this.parseCallArguments(args);
       this.expect(TokenType.RPAREN);
     }
     if (casting) {
@@ -525,7 +535,7 @@ export abstract class BaseParser {
       this.expect(TokenType.RPAREN);
     }
     this.expect(TokenType.RPAREN);
-    return { type: 'TableFunctionRef', position: pos, name, args, alias: this.parseOptionalAlias() };
+    return { type: 'TableFunctionRef', position: pos, name, args, argNames, alias: this.parseOptionalAlias() };
   }
 
   private parseJsonTable(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').JsonTableRef {
@@ -3644,14 +3654,7 @@ export abstract class BaseParser {
             args.push(raw ? { type: 'FunctionCall', position: operand.position, name: 'JSON_RAW', args: [operand] } : this.asJsonOperand(operand));
           } while (this.match(TokenType.COMMA));
         } else {
-          const names: (string | null)[] = [];
-          do {
-            const named = (this.check(TokenType.IDENTIFIER) || this.check(TokenType.KEYWORD)) && this.peekNext()?.type === TokenType.ASSOC_OP;
-            names.push(named ? this.advance().value.toUpperCase() : null);
-            if (named) this.advance();
-            args.push(this.parseExpression());
-          } while (this.match(TokenType.COMMA));
-          if (names.some(name => name !== null)) argNames = names;
+          argNames = this.parseCallArguments(args);
           if (/^JSON_(ARRAY|ARRAYAGG)$/i.test(cleanName)) args = args.map(argument => this.asJsonOperand(argument));
         }
         if (/^(FIRST_VALUE|LAST_VALUE|NTH_VALUE|LAG|LEAD)$/i.test(cleanName) && this.nullsTreatmentAhead()) ignoreNulls = this.parseNullsTreatment();

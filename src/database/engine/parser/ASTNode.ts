@@ -289,6 +289,7 @@ export interface TableFunctionRef extends ASTNode {
   type: 'TableFunctionRef';
   name: string[];
   args: Expression[];
+  argNames?: (string | null)[];
   alias?: string;
 }
 

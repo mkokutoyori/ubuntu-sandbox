@@ -12,6 +12,8 @@ const CPU_PER_COLUMN = 20;
 const CPU_PER_PREDICATE = 50;
 const UNMEASURED_EXPRESSION_KEYS = 0.004;
 
+const GUESSED_UNIQUE_LOOKUP = 1;
+
 export interface Cost {
   readonly io: number;
   readonly cpu: number;
@@ -48,6 +50,7 @@ export interface AccessRequest {
   readonly conjuncts: readonly Expression[];
   readonly probes?: readonly JoinProbe[];
   readonly neededColumns: ReadonlySet<string> | null;
+  readonly tableColumns: readonly string[];
   readonly indexUse?: 'LOCATE' | 'NONE';
 }
 
@@ -144,7 +147,8 @@ export class AccessPathChooser {
 
   private throughIndex(request: AccessRequest, table: TableEstimate, index: IndexEstimate, rows: number, lookup: ColumnLookup): AccessPath[] {
     const everything = [...request.conjuncts, ...(request.probes ?? []).map(({ predicate }) => predicate)];
-    const covering = request.indexUse === undefined && request.neededColumns !== null && [...request.neededColumns].every(column => index.columns.includes(column));
+    const read = request.neededColumns ?? new Set(request.tableColumns);
+    const covering = request.indexUse === undefined && (request.neededColumns !== null || read.size > 0) && [...read].every(column => index.columns.includes(column));
     const match = matchIndex(index, request.conjuncts, request.probes ?? []);
     if (match === null) {
       if (!covering || !index.columns.some(column => lookup({ table: null, column })?.nullFraction === 0 && this.statistics.isMandatory(request.schema, request.table, column))) return [];
@@ -154,8 +158,9 @@ export class AccessPathChooser {
     }
     const filter = everything.filter(part => !match.access.includes(part));
     if (index.unique && match.fullKey) {
-      const indexCost = { io: index.levels, cpu: CPU_PER_BLOCK };
-      return [{ kind: 'UNIQUE', index, covering, access: match.access, filter, rows: 1, indexRows: 1, indexCost, cost: covering ? indexCost : addCosts(indexCost, { io: 1, cpu: CPU_PER_BLOCK }) }];
+      const guessed = !index.gathered && match.probed.length === 0;
+      const indexCost = { io: guessed ? GUESSED_UNIQUE_LOOKUP : index.levels, cpu: CPU_PER_BLOCK };
+      return [{ kind: 'UNIQUE', index, covering, access: match.access, filter, rows: 1, indexRows: 1, indexCost, cost: covering || guessed ? indexCost : addCosts(indexCost, { io: 1, cpu: CPU_PER_BLOCK }) }];
     }
     const known = match.access.filter(part => request.conjuncts.includes(part));
     const onExpression = !this.isColumn(request, index.columns[0]);

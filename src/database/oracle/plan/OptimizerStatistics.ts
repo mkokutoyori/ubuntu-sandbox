@@ -32,6 +32,7 @@ export interface IndexEstimate {
   readonly name: string;
   readonly columns: readonly string[];
   readonly unique: boolean;
+  readonly gathered: boolean;
   readonly levels: number;
   readonly leafBlocks: number;
   readonly clustering: number;
@@ -95,6 +96,10 @@ export class OptimizerStatistics {
     };
   }
 
+  rowLength(schema: string, table: string): number | null {
+    return this.instance.statistics?.getTableStats(schema, table)?.avgRowLen ?? null;
+  }
+
   noteUse(schema: string, table: string, column: string): void {
     if (this.storage.getTableMeta(schema, table) !== undefined) this.instance.statistics?.noteColumnUse(schema, table, column);
   }
@@ -113,12 +118,13 @@ export class OptimizerStatistics {
 
   index(schema: string, table: string, index: IndexMeta): IndexEstimate {
     const owner = indexOwnerOf(index, schema);
-    const measured = this.instance.statistics?.getIndexStats(owner, index.name) ?? this.measuredIndex(schema, table, index);
+    const gathered = this.instance.statistics?.getIndexStats(owner, index.name);
+    const measured = gathered ?? this.measuredIndex(schema, table, index);
     const tableStatistics = this.instance.statistics?.getTableStats(schema, table);
     return {
       owner, name: index.name, unique: index.unique,
       columns: index.columns.map((column, position) => indexedKeyText(index.expressions?.[position] ?? column)),
-      levels: measured?.bLevel ?? 0, leafBlocks: measured?.leafBlocks ?? 1, clustering: measured?.clusterFactor ?? 1,
+      gathered: (gathered ?? null) !== null, levels: measured?.bLevel ?? 0, leafBlocks: measured?.leafBlocks ?? 1, clustering: measured?.clusterFactor ?? 1,
       distinctKeys: Math.max(1, measured?.distinctKeys ?? 1),
       expressionsMeasured: measured !== null && tableStatistics !== undefined && tableStatistics.lastAnalyzed.getTime() >= measured.lastAnalyzed.getTime(),
     };

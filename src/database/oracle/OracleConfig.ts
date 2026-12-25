@@ -1388,6 +1388,9 @@ export const LRM_ERRORS = {
 
 export const DBMS_XPLAN_ERRORS = {
   FORMAT_NOT_VALID: "Error: format '%s' not valid for DBMS_XPLAN.DISPLAY()",
+  CURSOR_FORMAT_NOT_VALID: "Error: format '%s' not valid for DBMS_XPLAN.DISPLAY_CURSOR()",
+  CURSOR_NOT_FOUND: 'SQL_ID: %s, child number: %s cannot be found ',
+  NO_SELECT_PRIVILEGE: 'User has no SELECT privilege on %s',
   NO_PLAN_FOR_STATEMENT: "Error: cannot fetch plan for statement_id '%s'",
   NO_LAST_PLAN: 'Error: cannot fetch last explain plan from PLAN_TABLE',
   NO_PLAN_TABLE: "ERROR: cannot get definition for table '%s'\n%s",
