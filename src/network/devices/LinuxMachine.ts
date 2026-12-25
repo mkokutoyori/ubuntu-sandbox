@@ -7017,6 +7017,14 @@ export abstract class LinuxMachine extends EndHost
   openVipw(...call: Parameters<LinuxCommandExecutor['openVipw']>): ReturnType<LinuxCommandExecutor['openVipw']> { return this.executor.openVipw(...call); }
   closeVipw(...call: Parameters<LinuxCommandExecutor['closeVipw']>): ReturnType<LinuxCommandExecutor['closeVipw']> { return this.executor.closeVipw(...call); }
 
+  updateAlternativesOnTerminal(...call: Parameters<LinuxCommandExecutor['updateAlternativesOnTerminal']>): ReturnType<LinuxCommandExecutor['updateAlternativesOnTerminal']> {
+    return this.executor.updateAlternativesOnTerminal(...call);
+  }
+
+  screenLineBehindLinks(line: string): string {
+    return this.executor.screenLineBehindLinks(line);
+  }
+
   shadowToolOnTerminal(...call: Parameters<LinuxCommandExecutor['shadowToolOnTerminal']>): ReturnType<LinuxCommandExecutor['shadowToolOnTerminal']> {
     return this.executor.shadowToolOnTerminal(...call);
   }

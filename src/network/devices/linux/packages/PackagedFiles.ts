@@ -192,6 +192,12 @@ export const PACKAGED_FILES: Readonly<Record<string, readonly string[]>> = {
     '/etc/pam.d/runuser', '/etc/pam.d/runuser-l', '/etc/pam.d/su', '/etc/pam.d/su-l', '/lib/systemd/system/fstrim.service',
     '/lib/systemd/system/fstrim.timer',
   ],
+  'vim': [
+    '/usr/bin/vim.basic',
+  ],
+  'vim-tiny': [
+    '/usr/bin/vim.tiny',
+  ],
   'vsftpd': [
     '/etc/ftpusers', '/etc/pam.d/vsftpd',
   ],

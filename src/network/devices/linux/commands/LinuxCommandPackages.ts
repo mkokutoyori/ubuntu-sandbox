@@ -52,7 +52,7 @@ export const COMMAND_PACKAGES: Readonly<Record<string, string>> = {
   cmp: 'diffutils', diff: 'diffutils',
   dmidecode: 'dmidecode',
   'update-rc.d': 'init-system-helpers',
-  dpkg: 'dpkg', 'start-stop-daemon': 'dpkg',
+  dpkg: 'dpkg', 'start-stop-daemon': 'dpkg', 'update-alternatives': 'dpkg',
   dstat: 'dstat',
   chattr: 'e2fsprogs', lsattr: 'e2fsprogs', 'mkfs.ext4': 'e2fsprogs',
   fdisk: 'fdisk',

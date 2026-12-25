@@ -7618,6 +7618,12 @@ source muette, au plus toutes les 7 x 2^9 s), ni la directive `refresh`, ni `chr
 `pool` garde au plus `maxsources` adresses au lieu d'en essayer le double. **Pourquoi ce n'est pas ferme** : `ntp_core.c` decide qu'une source est
 mauvaise d'apres des compteurs que l'agent NTP partage ne tient pas.
 
+### [netfilter] les programmes `iptables-legacy` manquent
+Le paquet iptables de jammy enregistre `/usr/sbin/iptables-legacy` (priorite 10) a cote de `iptables-nft` (20) dans les groupes `iptables` et
+`ip6tables` (postinst 1.8.7-1ubuntu5.2) ; `update-alternatives --display iptables` n'en montre qu'un (sonde
+`probe-update-alternatives-of-dpkg-1-21.test.ts`). **Pourquoi ce n'est pas ferme** : legacy et nft tiennent deux jeux de tables distincts dans le
+noyau, tous deux traverses par les paquets ; `LinuxIptablesManager` n'en tient qu'un, et poser les programmes sans le second jeu mentirait.
+
 ### [logrotate] `/etc/cron.daily/logrotate` n'est pas pose
 
 Le paquet jammy (3.19.0-1ubuntu1.1) livre `/etc/cron.daily/logrotate` a cote de `logrotate.timer` (liste de fichiers de

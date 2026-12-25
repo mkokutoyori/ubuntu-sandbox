@@ -142,6 +142,9 @@ import { runCat } from './coreutils/CatCommand';
 import { runOd } from './coreutils/OdCommand';
 import { runRev } from './coreutils/RevCommand';
 import { runUpdateRcd } from './service/UpdateRcd';
+import { SCREEN_PROGRAMS, optionsImpliedByName } from './alternatives/ProgramNames';
+import { installImageAlternatives } from './alternatives/ImageAlternatives';
+import { runUpdateAlternatives, updateAlternativesOnTerminal } from './alternatives/UpdateAlternativesCommand';
 import { runGetopt } from './coreutils/GetoptCommand';
 import { runStartStopDaemon } from './process/startStopDaemon/StartStopDaemon';
 import { runChecksum } from './coreutils/CksumCommand';
@@ -349,6 +352,8 @@ import { managerConditionHost } from './systemd/conditions/LinuxConditionHost';
 import { runPstree } from './PstreeCommand';
 import { whenReady, type Eventual } from '@/events/Eventual';
 import { ManualDatabase, type CommandManual } from './manual/ManualDatabase';
+import { renderManual } from './manual/ManualRenderer';
+import { findPackage } from './packages/PackageDatabase';
 import { manualBodyFromHelp } from './manual/HelpToManual';
 import { MANUAL_PATH, runManual, runManualSearch, runMandb, type ManualEnvironment } from './manual/ManualCommands';
 import { EXT_FILESYSTEMS, mountAtBoot } from './ext4/Ext4Volumes';
@@ -1622,6 +1627,7 @@ export class LinuxCommandExecutor {
     }
     this.vfs.setReadOnlyResolver((p) => this.mountTable.isReadOnly(p), () => this.mountTable.hasReadOnly());
     this.seedSetuidBinaries();
+    installImageAlternatives(this.vfs, (name) => findPackage(name)?.installed === true, (page) => this.manualFile(page));
     this.userMgr = new LinuxUserManager(this.vfs);
     this.userMgr.setClock(this.wallNow);
     // Project the lastlog registry onto the canonical /var/log/lastlog file
@@ -7501,10 +7507,25 @@ export class LinuxCommandExecutor {
   }
 
   private shippedBinaryInvocation(argv: string[]): string[] {
-    if (!argv[0].startsWith('/')) return argv;
+    if (!argv[0].startsWith('/')) return [...this.linkedProgram(argv[0]) ?? [argv[0]], ...argv.slice(1)];
     const path = this.vfs.normalizePath(argv[0], this.cwd);
     const command = shippedCommandAt(path, this.vfs.readFile(path));
-    return command === null ? argv : [command, ...argv.slice(1)];
+    return command === null ? [...this.linkedProgram(argv[0]) ?? [argv[0]], ...argv.slice(1)] : [command, ...argv.slice(1)];
+  }
+
+  private linkedProgram(word: string): readonly string[] | null {
+    if (word === '' || (!word.includes('/') && (STANDARD_BIN_PATHS[word] !== undefined || this.knownCommandSet().has(word)))) return null;
+    const path = word.includes('/') ? this.vfs.normalizePath(word, this.cwd) : this.resolveExecutablePath(word, this.commandEnvironment().PATH);
+    const program = path === null ? null : this.vfs.realpath(path);
+    if (path === null || program === null || program === path) return null;
+    const command = shippedCommandAt(program, this.vfs.readFile(program));
+    return command === null ? null : [command, ...optionsImpliedByName(command, basenameOf(path))];
+  }
+
+  screenLineBehindLinks(line: string): string {
+    const head = /^((?:sudo\s+)?)([^\s;|&<>()$'"`]+)(?=\s|$)/.exec(line);
+    const program = head === null ? null : this.linkedProgram(head[2]);
+    return head === null || program === null || !SCREEN_PROGRAMS.has(program[0]) ? line : `${head[1]}${program.join(' ')}${line.slice(head[0].length)}`;
   }
 
   unitEditHost(): UnitEditHost {
@@ -9964,6 +9985,7 @@ export class LinuxCommandExecutor {
         return asDispatch(runOd(args, coreutilsIO(c, stdin)));
       }
       case 'start-stop-daemon': return asDispatch(runStartStopDaemon(this, args));
+      case 'update-alternatives': return asDispatch(runUpdateAlternatives(this, args, stdin));
       case 'update-rc.d': return asDispatch(runUpdateRcd(this, args));
       case 'getopt': return asDispatch(runGetopt(args, this.environmentOfCommand()));
       case 'rev': return asDispatch(runRev(args, coreutilsIO(c, stdin)));
@@ -11437,6 +11459,10 @@ export class LinuxCommandExecutor {
     }), this.accountToolCaller(uid));
   }
 
+  updateAlternativesOnTerminal(args: readonly string[], asRoot: boolean): TerminalProgram {
+    return updateAlternativesOnTerminal(this, args, asRoot);
+  }
+
   shadowToolOnTerminal(name: ShadowToolName, args: readonly string[], asRoot: boolean): TerminalProgram {
     const uid = asRoot ? 0 : this.userMgr.currentUid;
     return async (terminal) => {
@@ -12269,6 +12295,11 @@ export class LinuxCommandExecutor {
   hasManualPage(page: string): boolean {
     const [, name, section] = /^(.*?)(?:\((.+)\))?$/.exec(page)!;
     return this.manualDatabase.pagesNamed(name, section ?? null).length > 0;
+  }
+
+  private manualFile(name: string): string {
+    const [page] = this.manualDatabase.pagesNamed(name);
+    return gzipText(page === undefined ? '' : `${renderManual(page, this.manualDatabase.bodyOf(page), 80)}\n`, '', 0);
   }
 
   private manualEnvironment(): ManualEnvironment {

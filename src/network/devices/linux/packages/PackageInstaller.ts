@@ -22,6 +22,7 @@ import {
 } from '../netfilter/NetfilterPersistentPackageFiles';
 import { initScriptsOf, isInitScriptPath, linkPackagedInitScripts, unlinkPackagedInitScripts } from '../service/InitScripts';
 import { initScriptPath } from '../service/RcLinks';
+import { PACKAGED_ALTERNATIVES, isManagedLink } from '../alternatives/PackagedAlternatives';
 import { commandsOfPackage } from '../commands/LinuxCommandPackages';
 import { canonicalBinPath, SHIPPED_STUB_CONTENT, STANDARD_BIN_PATHS } from '../service/CriticalFiles';
 
@@ -181,7 +182,15 @@ function shippedCommandBinaries(entry: PackageEntry): string[] {
   return commandsOfPackage(entry.name)
     .map((command) => STANDARD_BIN_PATHS[command])
     .filter((path): path is string => path !== undefined)
-    .map(canonicalBinPath);
+    .map(canonicalBinPath)
+    .filter((path) => !isManagedLink(path));
+}
+
+function registerAlternatives(host: PackageHost, entry: PackageEntry, action: 'install' | 'remove'): void {
+  for (const registration of PACKAGED_ALTERNATIVES[entry.name] ?? []) {
+    const operands = action === 'install' ? registration : registration.slice(1, 3);
+    host.runMaintainerScript(`update-alternatives --quiet --${action} ${operands.join(' ')}`);
+  }
 }
 
 function unpackShippedFiles(host: PackageHost, entry: PackageEntry): void {
@@ -218,6 +227,7 @@ export function installPackage(host: PackageHost, entry: PackageEntry, version: 
   for (const binary of shippedCommandBinaries(entry)) {
     if (!host.vfs.exists(binary)) host.vfs.createFileAt(binary, SHIPPED_STUB_CONTENT, 0o755, 0, 0);
   }
+  registerAlternatives(host, entry, 'install');
   unpackFiles(host, initScriptsOf(entry.name).map(({ name, content }) => ({ path: initScriptPath(name), content, mode: 0o755 })));
   linkPackagedInitScripts(host.vfs, initScriptPathsOf(entry));
   const units = entry.units ?? [];
@@ -248,6 +258,7 @@ export function upgradePackage(host: PackageHost, entry: PackageEntry, version: 
 }
 
 export function removePackage(host: PackageHost, entry: PackageEntry, purge: boolean): void {
+  registerAlternatives(host, entry, 'remove');
   if (entry.name === 'libpam-pwquality') host.runMaintainerScript('pam-auth-update --package --remove pwquality');
   const conffiles = packageRecords(host).find((record) => record.entry.name === entry.name)?.conffiles ?? [];
   const units = entry.units ?? [];
