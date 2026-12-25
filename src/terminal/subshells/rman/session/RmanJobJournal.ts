@@ -2,7 +2,7 @@ import { RMAN_AUTOBACKUP_OPERATION, type RmanStatusKey, type RmanStatusRow, type
 import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
 import { classifyRmanCommand, type RmanObjectType } from '../audit/RmanAuditClassifier';
 import { rmanNowMs, rmanWall } from '../core/pureUtils';
-import { opensWithABlank, RMAN_ERRORS, RMAN_REPOSITORY_NOTICE } from '../core/RmanMessages';
+import { closesWithABlank, opensWithABlank, RMAN_ERRORS, RMAN_REPOSITORY_NOTICE } from '../core/RmanMessages';
 
 const JOURNALED_COMMAND = /^(BACKUP|RESTORE|RECOVER|VALIDATE|CROSSCHECK|DELETE|LIST|REPORT|CATALOG|CHANGE|DUPLICATE|FLASHBACK|TRANSPORT|CONVERT|RESYNC|REGISTER|UNREGISTER|SWITCH|BLOCKRECOVER)\b/i;
 const NAMED_OPERATIONS: ReadonlySet<string> = new Set(['BACKUP VALIDATE', 'DELETE OBSOLETE', 'REPORT OBSOLETE', 'RESTORE PREVIEW', 'RESTORE VALIDATE']);
@@ -28,10 +28,9 @@ const OPENING_LINES: Readonly<Record<string, RegExp>> = {
 const CLOSING_LINE = /^(?:Finished .+ at |Crosschecked \d+ objects|Deleted \d+ (?:EXPIRED )?objects|no obsolete backups found)/;
 const SESSION_LINE = /^(?:executing command: |sql statement: |Statement processed$|sent command to channel: |(?:released|allocated) channel: (?!ORA_)|channel (?!ORA_)\S+: SID=\d+ )/;
 const AUTOMATIC_CHANNEL_OPENED = /^channel ORA_\w+: SID=\d+ device type=/;
-const ENDS_WITH_A_BLANK: ReadonlySet<string> = new Set(['LIST', 'CROSSCHECK']);
 const BLANK = ' ';
 const LINE_FEED = '\n';
-const OUTPUT_WIDTH = 130;
+const OUTPUT_WIDTH = 128;
 
 const OBJECT_TYPE: Readonly<Record<RmanObjectType, string | null>> = {
   'DB Full': 'DB FULL', 'DB Incr': 'DB INCR', 'DF Full': 'DATAFILE FULL', 'DF Incr': 'DATAFILE INCR',
@@ -85,12 +84,13 @@ export class RmanJobJournal {
   private _commandFileOutputs: number | null = null;
   private _stackPrinted = false;
   private _phased = false;
+  private _silenced = false;
   private _phases = 0;
   private _statementObjectType: string | null = null;
   private _promptCommandId: string | null = null;
   private _blockCommandId: string | null = null;
 
-  constructor(private readonly _ctx: IRmanOracleContext, private readonly _clientSessionId: string) {
+  constructor(private readonly _ctx: IRmanOracleContext, private readonly _clientSessionId: string, private readonly _keptDays: () => number) {
     this._invokedAt = rmanNowMs(_ctx);
   }
 
@@ -177,8 +177,8 @@ export class RmanJobJournal {
     this._note(BLANK);
   }
 
-  typed(statement: string): void {
-    this._note(statement);
+  typed(statement: string | null): void {
+    if (statement !== null) this._note(statement);
     this._note(BLANK);
   }
 
@@ -187,12 +187,13 @@ export class RmanJobJournal {
     this._note(BLANK);
   }
 
-  commandFile(lines: readonly string[]): void {
+  commandFile(lines: readonly string[], readToTheEnd: boolean): void {
+    if (this._commandFileOutputs !== null) this._note(BLANK);
     for (const line of lines) {
       if (line !== '') this._note(line);
       this._note(BLANK);
     }
-    this._note(BLANK);
+    if (readToTheEnd) this._note(BLANK);
     this._commandFileOutputs = 0;
   }
 
@@ -273,7 +274,7 @@ export class RmanJobJournal {
   private _withoutClosingBlanks(lines: readonly string[]): readonly string[] {
     if (lines.every(line => line === '')) return [];
     const last = this._statementRows.at(-1)?.row.operation;
-    const kept = last !== undefined && ENDS_WITH_A_BLANK.has(last) ? 2 : 1;
+    const kept = last === 'LIST' || closesWithABlank(lines.filter(line => line !== '').at(-1)) ? 2 : 1;
     return lines.slice(0, lines.length - [...lines].reverse().findIndex(line => line !== '') - 1 + kept);
   }
 
@@ -284,9 +285,10 @@ export class RmanJobJournal {
   private _record(output: string, owner: JournalEntry | null): void {
     const session = this._session;
     if (session === null) return;
-    for (const chunk of output.match(new RegExp(`.{1,${OUTPUT_WIDTH}}`, 'gs')) ?? []) {
-      this._ctx.recordRmanOutput?.({ session: keyOf(session), owner: owner === null ? null : keyOf(owner), output: chunk, rmanSid: this._sid });
-    }
+    const afterSilence = this._silenced;
+    this._silenced = this._keptDays() === 0;
+    if (this._silenced || (afterSilence && output.trim() === '')) return;
+    this._ctx.recordRmanOutput?.({ session: keyOf(session), owner: owner === null ? null : keyOf(owner), output: output.slice(0, OUTPUT_WIDTH), rmanSid: this._sid });
   }
 
   private _printersOf(lines: readonly string[], session: JournalEntry): JournalEntry[] {

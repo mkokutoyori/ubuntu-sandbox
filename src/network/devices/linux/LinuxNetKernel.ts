@@ -149,7 +149,7 @@ export interface LinuxNetKernel {
   resolveRouteFromTable(
     targetIP: IPAddress,
     fromIP: IPAddress | null,
-  ): { iface: string; nextHopIP: IPAddress; table: number } | null;
+  ): { iface: string; nextHopIP: IPAddress; table: number; source?: IPAddress } | null;
 
   // ─── ARP ─────────────────────────────────────────────────────────
   getArpTable(): ReadonlyMap<string, ARPEntry>;
@@ -311,6 +311,11 @@ export interface LinuxNetKernel {
   /** L'agent mDNS de l'hôte — parcours et résolution DNS-SD. */
   getMdnsAgent(): import('@/network/mdns/MdnsAgent').MdnsAgent;
 
+  networkdLinks(): import('./net/LinkState').LinkState[];
+  publishNetworkdState(): void;
+  netdevOf(name: string): import('./net/Netdev').Netdev | null;
+  masterOf(name: string): string | null;
+
   /** Voisins LLDP découverts sur le câble, tous ports ou un seul. */
   getLldpNeighbors(iface?: string): import('../../lldp/LldpAgent').LldpNeighbor[];
 
@@ -349,6 +354,8 @@ export interface LinuxNetKernel {
   /** IPv6 counterpart of `resolveHostname` — same NSS `hosts` lookup,
    *  filtered to AF_INET6 records, for `ping6`/`ping -6`. */
   resolveHostname6(name: string): Promise<IPv6Address | null>;
+
+  lookupFailure(name: string): string;
 
   /**
    * Synchronous variant of the same NSS `hosts: files dns` lookup —

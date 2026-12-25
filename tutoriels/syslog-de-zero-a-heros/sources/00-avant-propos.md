@@ -8,7 +8,7 @@ Deux scénarios sont possibles à partir de là.
 
 Dans le premier, vous haussez les épaules. Le routeur a redémarré, le serveur aussi, personne n'a rien noté, et ce qui s'est passé à trois heures du matin restera un mystère. Vous promettez de « surveiller ». Dimanche prochain, rebelote.
 
-Dans le second, vous vous installez devant **un seul** terminal, celui du serveur qui reçoit les journaux de toutes les machines de l'entreprise. Vous tapez une commande, puis deux. Vous lisez, dans l'ordre exact où elles se sont produites, les plaintes du routeur, du commutateur, du serveur web et du poste de la comptabilité. À trois heures deux, une interface est tombée ; à trois heures deux et une seconde, le serveur web a perdu sa passerelle ; à trois heures quatorze, quelqu'un a tenté quarante fois de se connecter en SSH avec le compte `admin`. Dix minutes plus tard, vous apportez au patron une explication, une preuve et une solution.
+Dans le second, vous vous installez devant **un seul** terminal, celui du serveur qui reçoit les journaux de toutes les machines de l'entreprise. Vous tapez une commande, puis deux. Vous lisez, dans l'ordre exact où elles se sont produites, les plaintes du routeur, des commutateurs et du serveur web. À trois heures deux, une interface est tombée ; à trois heures dix, elle est remontée ; à trois heures quatorze, quelqu'un a tenté quarante fois de se connecter en SSH avec le compte `admin`. Dix minutes plus tard, vous apportez au patron une explication, une preuve et une solution.
 
 **Ce cours a un seul objectif : faire de vous la personne du second scénario.**
 

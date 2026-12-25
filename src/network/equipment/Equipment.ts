@@ -172,11 +172,13 @@ export abstract class Equipment {
 
   private machineScheduler: OwnedScheduler | null = null;
 
-  protected getScheduler(): IScheduler {
-    if (!this.machineScheduler) {
-      this.machineScheduler = new OwnedScheduler(() => getDefaultScheduler());
-    }
+  private ownScheduler(): OwnedScheduler {
+    this.machineScheduler ??= new OwnedScheduler(() => getDefaultScheduler());
     return this.machineScheduler;
+  }
+
+  protected getScheduler(): IScheduler {
+    return this.ownScheduler();
   }
 
   protected clockScheduler(): IScheduler {
@@ -202,6 +204,19 @@ export abstract class Equipment {
     for (const hook of hooks) hook();
     this.machineScheduler?.clearAll();
     EquipmentRegistry.getInstance().deregister(this.id);
+  }
+
+  private readonly retireHooks = new Set<() => void>();
+
+  onRetire(hook: () => void): void {
+    this.retireHooks.add(hook);
+  }
+
+  retire(): void {
+    if (!this.disposed) this.dispose();
+    for (const hook of this.retireHooks) hook();
+    this.retireHooks.clear();
+    this.ownScheduler().close();
   }
 
   getLinkLayer(): LinkLayer {

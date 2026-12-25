@@ -1,5 +1,6 @@
+import { declaredNoneditionable } from './views/dba_source';
 import { recycledConstraintNames } from './metadata/RecycledTable';
-import { FIRST_CREATED_USER_ID_19C, ADMINISTRATIVE_ACCOUNT_GRANTS_19C, MAINTAINED_ACCOUNTS_19C, MAINTAINED_ACCOUNTS_CREATED_19C, MAINTAINED_USER_IDS_19C } from './security/maintainedAccounts19c';
+import { FIRST_CREATED_USER_ID_19C, RESERVED_USER_IDS_FROM, ADMINISTRATIVE_ACCOUNT_GRANTS_19C, MAINTAINED_ACCOUNTS_19C, MAINTAINED_ACCOUNTS_CREATED_19C, MAINTAINED_USER_IDS_19C } from './security/maintainedAccounts19c';
 import { captureFields } from './triggers/memento';
 import type { SystemTrigger } from './triggers/SystemTrigger';
 import type { OsAuditProcess } from './security/audit/OsAuditTrail';
@@ -8,6 +9,8 @@ import type { UnifiedAuditSession } from './security/audit/unified/UnifiedAuditS
 import { standardAuditFields, standardAuditRecord, unifiedSyslogMessage } from './security/audit/OsAuditFile';
 import { ApplicationContextCatalog, CONTEXT_OBJECT_NAMESPACE } from './security/ApplicationContexts';
 import { PUBLIC_FIXED_VIEWS } from './security/publicFixedViews';
+import { DICTIONARY_ENTRIES } from './views/dictionaryEntries';
+import { proxyGrantOf, type ProxyGrant } from './security/ProxyAuthorization';
 import { USER_VIEWS_KEEPING_OWNER } from './views/userViewsKeepingOwner';
 import { withRealColumnTypes } from './views/realColumnTypes';
 import { relationReferences } from './plsql/SqlRelationReferences';
@@ -21,6 +24,7 @@ import { relationReferences } from './plsql/SqlRelationReferences';
 
 
 import type { NlsSettings } from './nls/NlsSettings';
+import { DEFAULT_MESSAGE_LANGUAGE, messageTranslatorOf } from './nls/MessageLanguage';
 import { PrivilegeCaptureManager } from './security/PrivilegeCaptureManager';
 import type { UnifiedAuditPolicy } from './security/audit/unified/UnifiedAuditPolicy';
 import type { AuditManagement } from './security/audit/management/AuditManagement';
@@ -44,6 +48,7 @@ import { queryView, findView, listCatalogViewEntries, registeredViewCount, type 
 import { VIEW_COLUMNS } from './views/_viewColumns';
 import { BUILTIN_VIEWS } from './views/builtinCatalog';
 import type { SecurityEngine } from './security/SecurityEngine';
+import { sysPackageAccess } from './naming/SysPackages';
 import { provisionClassicRoles, seedCatalogRoleObjectGrants } from './security/classicRoles';
 import { BUILTIN_ACCOUNT_ROLES, BUILTIN_ACCOUNT_SYSTEM_PRIVILEGES } from './security/oracleFreeBuiltinGrants';
 import type { PlsqlCompilationError } from './plsql/unitSource';
@@ -57,6 +62,10 @@ import { hostNowDate } from './time/OracleHostClock';
 const PASSWORD_FILE_MODE = 0o640;
 
 /** Stored PL/SQL unit shape (avoids circular import with OracleDatabase) */
+export const UNIFIED_AUDIT_OWNER = 'AUDSYS';
+export const UNIFIED_AUDIT_VIEW = 'UNIFIED_AUDIT_TRAIL';
+export const UNIFIED_AUDIT_TABLE = 'AUD$UNIFIED';
+
 export interface StoredUnit {
   schema: string; name: string; type: string;
   parameters: Array<{ name: string; mode: string; dataType: string; defaultValue?: string }>;
@@ -97,7 +106,7 @@ export interface EnumeratedObject {
   type: string; created: Date; lastDdl: Date;
   timestamp: string; status: 'VALID' | 'INVALID';
   temporary: 'Y' | 'N'; generated: 'Y' | 'N'; secondary: 'N';
-  namespace: number; oracleMaintained: 'Y' | 'N';
+  namespace: number; oracleMaintained: 'Y' | 'N'; editionable?: boolean;
 }
 
 /** Audit trail entry shape */
@@ -176,6 +185,7 @@ export interface AuditEntryCore {
   returncode: number;
   privUsed: string | null;
   sqlText: string | null;
+  sqlBind?: string | null;
   statementType: string | null;
 }
 
@@ -213,14 +223,6 @@ export interface AuditRecordContext {
  * purpose: unified auditing is a separate mechanism with its own
  * enablement, and its rows name the policies that produced them.
  */
-export interface ProxyGrant {
-  client: string;
-  proxy: string;
-  role: string | null;
-  noRoles: boolean;
-  authenticationRequired: boolean;
-}
-
 export interface UnifiedAuditEntry extends AuditEntryCore {
   auditType?: string;
   clientIdentifier?: string | null;
@@ -301,6 +303,7 @@ export interface FgaAuditRecord {
   objectName: string;
   policyName: string;
   sqlText: string | null;
+  sqlBind?: string | null;
   statementType: string;
   trail?: 'DB' | 'XML';
   scn?: number | null;
@@ -422,13 +425,15 @@ export class OracleCatalog extends BaseCatalog {
     return `${owner}.${name}.${type}`;
   }
 
+  compilingLanguage = DEFAULT_MESSAGE_LANGUAGE;
+
   setCompilationErrors(owner: string, name: string, type: string, errors: PlsqlCompilationError[]): void {
     const key = OracleCatalog.compilationErrorsKey(owner, name, type);
     if (errors.length === 0) {
       this.compilationErrors.delete(key);
       return;
     }
-    this.compilationErrors.set(key, { owner, name, type, errors });
+    this.compilationErrors.set(key, { owner, name, type, errors: errors.map((error) => ({ ...error, text: messageTranslatorOf(this.compilingLanguage).error(error.text) })) });
   }
 
   clearCompilationErrors(owner: string, name: string, type: string): void {
@@ -759,27 +764,28 @@ export class OracleCatalog extends BaseCatalog {
     return this.passwords.get(username.toUpperCase());
   }
 
+  forgetPassword(username: string): void {
+    const upper = username.toUpperCase();
+    this.passwords.delete(upper);
+    this.storedVerifiers.delete(upper);
+  }
+
   setPassword(username: string, password: string): void {
     const upper = username.toUpperCase();
     this.passwords.set(upper, password);
     this.storedVerifiers.delete(upper);
   }
 
-  changeUserPassword(username: string, password: string): { ok: boolean; error?: string; errorCode?: number } {
+  changeUserPassword(username: string, password: string, oldPassword?: string): void {
     const upper = username.toUpperCase();
     const user = this.getUser(upper);
-    const engine = this.getSecurityEngine();
-    if (engine) {
-      const result = engine.changePassword(upper, password, user?.profile ?? 'DEFAULT');
-      if (!result.ok) return result;
-    }
+    this.getSecurityEngine()?.changePassword(upper, password, user?.profile ?? 'DEFAULT', oldPassword);
     this.setPassword(upper, password);
     this.updatePasswordFileVerifier(upper);
     if (user) {
       user.authenticationType = 'PASSWORD';
       user.externalName = undefined;
     }
-    return { ok: true };
   }
 
   getStoredVerifiers(username: string): OracleStoredVerifiers | undefined {
@@ -912,6 +918,10 @@ export class OracleCatalog extends BaseCatalog {
     return this.nextUserId++;
   }
 
+  resumeUserIds(): void {
+    this.nextUserId = Math.max(this.nextUserId, ...this.getAllUsers().map((user) => user.userId + 1).filter((next) => next < RESERVED_USER_IDS_FROM));
+  }
+
   // ── Audit trail recording ──────────────────────────────────────
 
   /** Record an audit trail entry */
@@ -1000,7 +1010,7 @@ export class OracleCatalog extends BaseCatalog {
     const hits = this.unifiedPolicies.matching({
       user, action: 'LOGON', returncode, privilegesUsed: [privilege], objectOwner: null, objectName: null,
       objectType: null, component: 'Standard', topLevel: true,
-      grantedRoles: this.securityEngine?.privileges.getGrantedRoles(user) ?? [],
+      grantedRoles: () => this.securityEngine?.privileges.getGrantedRoles(user) ?? [],
     }, unified.conditionHolds, context.unifiedAudit?.enablements ?? null);
     if (hits.length === 0 && !unified.mandatory) return;
     this.recordUnifiedAudit({
@@ -1029,7 +1039,7 @@ export class OracleCatalog extends BaseCatalog {
     const hits = this.unifiedPolicies.matching({
       user, action: 'LOGOFF', returncode: 0, privilegesUsed: [privilege], objectOwner: null, objectName: null,
       objectType: null, component: 'Standard', topLevel: true,
-      grantedRoles: this.securityEngine?.privileges.getGrantedRoles(user) ?? [],
+      grantedRoles: () => this.securityEngine?.privileges.getGrantedRoles(user) ?? [],
     }, unified.conditionHolds, context.unifiedAudit?.enablements ?? null);
     if (hits.length === 0 && !unified.mandatory) return;
     this.recordUnifiedAudit({
@@ -1072,7 +1082,7 @@ export class OracleCatalog extends BaseCatalog {
     const username = user.toUpperCase();
     const hits = this.unifiedPolicies.matching({
       user: username, action, returncode: 0, privilegesUsed: [], objectOwner: null, objectName: null, objectType: null,
-      component, topLevel: true, grantedRoles: this.securityEngine?.privileges.getGrantedRoles(username) ?? [],
+      component, topLevel: true, grantedRoles: () => this.securityEngine?.privileges.getGrantedRoles(username) ?? [],
     }, () => true, unifiedAudit?.enablements ?? null);
     if (hits.length === 0) return;
     this.recordUnifiedAudit({
@@ -1083,7 +1093,7 @@ export class OracleCatalog extends BaseCatalog {
   }
 
   private static readonly USER_VIEW_PRINCIPAL_COLUMN: Readonly<Record<string, string>> = {
-    USER_USERS: 'USERNAME', USER_ROLE_PRIVS: 'GRANTEE', USER_SYS_PRIVS: 'GRANTEE', USER_TS_QUOTAS: 'USERNAME',
+    USER_USERS: 'USERNAME', USER_ROLE_PRIVS: 'GRANTEE', USER_SYS_PRIVS: 'GRANTEE', USER_TS_QUOTAS: 'USERNAME', USER_PROXIES: 'PROXY',
   };
 
   private static readonly RMAN_ACTION_NAME = 'RMAN ACTION';
@@ -1365,6 +1375,10 @@ export class OracleCatalog extends BaseCatalog {
     );
   }
 
+  forgetFgaPolicies(objectSchema: string, objectName: string): void {
+    this.fgaPolicies = this.fgaPolicies.filter(policy => policy.objectSchema.toUpperCase() !== objectSchema.toUpperCase() || policy.objectName.toUpperCase() !== objectName.toUpperCase());
+  }
+
   getFgaPolicies(): readonly FgaPolicy[] { return this.fgaPolicies; }
 
   /** Record an FGA audit hit (matching policy executed). */
@@ -1492,15 +1506,10 @@ export class OracleCatalog extends BaseCatalog {
   private proxyUsers: ProxyGrant[] = [];
   private proxyOnlyUsers = new Set<string>();
 
-  grantProxy(client: string, proxy: string, role?: string, options: { noRoles?: boolean; authenticationRequired?: boolean } = {}): void {
-    const c = client.toUpperCase();
-    const p = proxy.toUpperCase();
-    const r = role ? role.toUpperCase() : null;
-    const noRoles = options.noRoles === true;
-    const authenticationRequired = options.authenticationRequired === true;
-    const existing = this.proxyUsers.find(x => x.client === c && x.proxy === p);
-    if (existing) { Object.assign(existing, { role: r, noRoles, authenticationRequired }); return; }
-    this.proxyUsers.push({ client: c, proxy: p, role: r, noRoles, authenticationRequired });
+  grantProxy(grant: ProxyGrant): void {
+    const existing = this.proxyUsers.findIndex(x => x.client === grant.client && x.proxy === grant.proxy);
+    if (existing >= 0) this.proxyUsers[existing] = grant;
+    else this.proxyUsers.push(grant);
   }
 
   setProxyOnlyConnect(user: string): void { this.proxyOnlyUsers.add(user.toUpperCase()); }
@@ -1517,7 +1526,7 @@ export class OracleCatalog extends BaseCatalog {
   }
 
   getProxyUsers(): readonly ProxyGrant[] {
-    return this.proxyUsers;
+    return this.proxyUsers.map(proxyGrantOf);
   }
 
   // ── COMMENT ON … IS …  ─────────────────────────────────────────
@@ -1597,6 +1606,7 @@ export class OracleCatalog extends BaseCatalog {
     roleExists: name => this.roleExists(name),
     roleHolds: (role, privilege) => this.sysPrivileges.some(held => held.grantee === role.toUpperCase() && held.privilege === privilege),
     findObject: (schema, name) => {
+      if (this.isSysBaseTable(schema, name)) return { type: 'TABLE' };
       const found = this.enumerateObjects().find(o => o.owner.toUpperCase() === schema && o.name.toUpperCase() === name);
       return found ? { type: found.type } : null;
     },
@@ -1611,96 +1621,9 @@ export class OracleCatalog extends BaseCatalog {
     }
   }
 
-  // ── Transparent Data Encryption (TDE) ────────────────────────────
-  //
-  // The simulator does not encrypt anything for real, but it tracks the
-  // wallet / master-key / per-column metadata that DBAs would manage
-  // through `ADMINISTER KEY MANAGEMENT` and `ALTER TABLE … ENCRYPT`.
-  // Views (V$ENCRYPTION_KEYS, V$ENCRYPTION_WALLET,
-  // DBA_ENCRYPTED_COLUMNS) read live state from here — no hard-coded
-  // rows. Empty until an admin configures TDE, exactly like a real DB.
-
-  private tdeWallet: {
-    location: string;
-    status: 'OPEN' | 'CLOSED' | 'OPEN_NO_MASTER_KEY';
-    walletType: 'PASSWORD' | 'AUTOLOGIN' | 'LOCAL_AUTOLOGIN';
-    fullyBackedUp: boolean;
-  } | null = null;
-
-  private tdeKeys: {
-    keyId: string;
-    tag: string;
-    creator: string;
-    creationTime: Date;
-    activationTime: Date;
-    active: boolean;
-  }[] = [];
-
-  private encryptedColumns: {
-    owner: string;
-    tableName: string;
-    columnName: string;
-    encryptionAlg: string;
-    salt: boolean;
-    integrityAlg: string;
-  }[] = [];
-
-  configureTdeWallet(loc: string, type: 'PASSWORD' | 'AUTOLOGIN' | 'LOCAL_AUTOLOGIN' = 'PASSWORD'): void {
-    this.tdeWallet = { location: loc, status: 'OPEN_NO_MASTER_KEY', walletType: type, fullyBackedUp: false };
-  }
-
-  openTdeWallet(): void {
-    if (!this.tdeWallet) throw new Error('ORA-28365: wallet is not open');
-    this.tdeWallet.status = this.tdeKeys.length > 0 ? 'OPEN' : 'OPEN_NO_MASTER_KEY';
-  }
-
-  closeTdeWallet(): void {
-    if (this.tdeWallet) this.tdeWallet.status = 'CLOSED';
-  }
-
-  addTdeMasterKey(tag: string, creator: string): { keyId: string } {
-    if (!this.tdeWallet || this.tdeWallet.status === 'CLOSED') {
-      throw new Error('ORA-28365: wallet is not open');
-    }
-    const now = hostNowDate();
-    // Synthesise a 78-char base64-like key id from time + sequence — real
-    // Oracle uses a UUID-style identifier; reproducibility is fine here.
-    const seq = (this.tdeKeys.length + 1).toString().padStart(4, '0');
-    const keyId = `AbCdEf${now.getTime().toString(36).padStart(12, '0').toUpperCase()}${seq}==`;
-    for (const k of this.tdeKeys) k.active = false;
-    this.tdeKeys.push({ keyId, tag, creator: creator.toUpperCase(), creationTime: now, activationTime: now, active: true });
-    this.tdeWallet.status = 'OPEN';
-    return { keyId };
-  }
-
-  setColumnEncryption(owner: string, tableName: string, columnName: string, alg = 'AES192', salt = true, integrity = 'SHA-1'): void {
-    const o = owner.toUpperCase(), t = tableName.toUpperCase(), c = columnName.toUpperCase();
-    const existing = this.encryptedColumns.find(e => e.owner === o && e.tableName === t && e.columnName === c);
-    if (existing) { existing.encryptionAlg = alg; existing.salt = salt; existing.integrityAlg = integrity; return; }
-    this.encryptedColumns.push({ owner: o, tableName: t, columnName: c, encryptionAlg: alg, salt, integrityAlg: integrity });
-  }
-
-  clearColumnEncryption(owner: string, tableName: string, columnName: string): boolean {
-    const o = owner.toUpperCase(), t = tableName.toUpperCase(), c = columnName.toUpperCase();
-    const idx = this.encryptedColumns.findIndex(e => e.owner === o && e.tableName === t && e.columnName === c);
-    if (idx < 0) return false;
-    this.encryptedColumns.splice(idx, 1);
-    return true;
-  }
-
-  getTdeWallet(): { location: string; status: string; walletType: string; fullyBackedUp: boolean } | null {
-    return this.tdeWallet;
-  }
-  getTdeMasterKeys(): readonly { keyId: string; tag: string; creator: string; creationTime: Date; activationTime: Date; active: boolean }[] {
-    return this.tdeKeys;
-  }
-  getEncryptedColumns(): readonly { owner: string; tableName: string; columnName: string; encryptionAlg: string; salt: boolean; integrityAlg: string }[] {
-    return this.encryptedColumns;
-  }
-
   // ── Database Vault ───────────────────────────────────────────────
   //
-  // Identical pattern to TDE: the catalog holds the realms / roles /
+  // The catalog holds the realms / roles /
   // command rules / factors that an admin would register via
   // DBMS_MACADM. Views read live state. Empty by default — DV is not
   // configured on a fresh install.
@@ -1755,6 +1678,7 @@ export class OracleCatalog extends BaseCatalog {
     enabled: boolean;
     /** Columns that activate the policy (DBMS_RLS sec_relevant_cols). */
     secRelevantCols: string[];
+    secRelevantColsAllRows: boolean;
     policyType: 'STATIC' | 'SHARED_STATIC' | 'CONTEXT_SENSITIVE' | 'SHARED_CONTEXT_SENSITIVE' | 'DYNAMIC';
     /** DBMS_RLS `update_check`: the written row must satisfy the predicate. */
     updateCheck: boolean;
@@ -1772,6 +1696,7 @@ export class OracleCatalog extends BaseCatalog {
     statementTypes?: string; policyType?: string;
     policyGroup?: string;
     secRelevantCols?: string;
+    secRelevantColsAllRows?: boolean;
     updateCheck?: string | boolean;
   }): void {
     const parts = p.policyFunction.split('.');
@@ -1799,6 +1724,7 @@ export class OracleCatalog extends BaseCatalog {
       },
       enabled: true,
       secRelevantCols: (p.secRelevantCols || '').split(',').map(c => c.trim().toUpperCase()).filter(Boolean),
+      secRelevantColsAllRows: p.secRelevantColsAllRows === true,
       policyType: (p.policyType || 'DYNAMIC') as 'DYNAMIC',
       updateCheck: typeof p.updateCheck === 'boolean'
         ? p.updateCheck
@@ -1834,6 +1760,10 @@ export class OracleCatalog extends BaseCatalog {
     if (idx < 0) return false;
     this.rlsPolicies.splice(idx, 1);
     return true;
+  }
+
+  forgetRlsPolicies(objectSchema: string, objectName: string): void {
+    this.rlsPolicies = this.rlsPolicies.filter(policy => policy.objectOwner !== objectSchema.toUpperCase() || policy.objectName !== objectName.toUpperCase());
   }
 
   getRlsPolicies(): readonly typeof this.rlsPolicies[number][] { return this.rlsPolicies; }
@@ -1936,11 +1866,12 @@ export class OracleCatalog extends BaseCatalog {
 
   override dropUser(username: string): void {
     const upper = username.toUpperCase();
-    this.passwords.delete(upper);
-    this.storedVerifiers.delete(upper);
+    this.forgetPassword(upper);
     const passwordFile = this.passwordFile();
     if (passwordFile?.find(upper)) this.writePasswordFile(passwordFile.without(upper));
     super.dropUser(upper);
+    this.proxyUsers = this.proxyUsers.filter(grant => grant.client !== upper && grant.proxy !== upper);
+    this.proxyOnlyUsers.delete(upper);
   }
 
   // ── Catalog view queries ─────────────────────────────────────────
@@ -1994,7 +1925,7 @@ export class OracleCatalog extends BaseCatalog {
     if (upper.startsWith('USER_')) return withRealColumnTypes(upper, this.queryUSER(upper, currentUser));
 
     // Special tables
-    if (upper === 'DICTIONARY' || upper === 'DICT') return this.queryDictionary();
+    if (upper === 'DICTIONARY' || upper === 'DICT') return this.queryDictionary(currentUser);
     if (upper === 'RECYCLEBIN') return withRealColumnTypes('USER_RECYCLEBIN', this.queryUSER('USER_RECYCLEBIN', currentUser));
     if (upper === 'DUAL' || upper === 'SYS.DUAL') return this.queryDual();
     if (upper === 'TAB' || upper === 'CAT') return this.queryTabCat(currentUser, upper === 'CAT');
@@ -2011,6 +1942,8 @@ export class OracleCatalog extends BaseCatalog {
       if (reach === 'sensitive') throw oracleFailure(ORACLE_ERRORS.ORA_01031);
       return reach === 'granted' ? withRealColumnTypes(upper, internal) : null;
     }
+
+    if (upper === UNIFIED_AUDIT_VIEW && !this.canReadUnifiedAuditTrail(currentUser, enabledRoles ?? null)) return null;
 
     // Generic catalog views registered by `views/*.ts` (PRODUCT_COMPONENT_VERSION,
     // NLS_DATABASE_PARAMETERS, UNIFIED_AUDIT_TRAIL, …).
@@ -2080,7 +2013,7 @@ export class OracleCatalog extends BaseCatalog {
     return fromRegistry ?? null; // Unknown view — fall through to table lookup
   }
 
-  private canAccessDictionaryViews(user: string): boolean {
+  canAccessDictionaryViews(user: string): boolean {
     if (user === 'SYS') return true;
     const engine = this.getSecurityEngine();
     if (!engine) return true;
@@ -2114,7 +2047,23 @@ export class OracleCatalog extends BaseCatalog {
     const upper = name.toUpperCase();
     if (/^DBA_/.test(upper)) return this.canAccessDictionaryViews(user.toUpperCase());
     if (/^G?V\$/.test(upper)) return this.canAccessFixedView(user.toUpperCase(), upper);
+    if (upper === UNIFIED_AUDIT_VIEW) return this.canReadUnifiedAuditTrail(user, null);
     return true;
+  }
+
+  canReadUnifiedAuditTrail(user: string, enabledRoles: ReadonlySet<string> | null): boolean {
+    const privileges = this.getSecurityEngine()?.privileges;
+    const upper = user.toUpperCase();
+    return upper === 'SYS' || upper === UNIFIED_AUDIT_OWNER || privileges === undefined
+      || privileges.hasSystemPrivilege(upper, 'SELECT ANY DICTIONARY', enabledRoles)
+      || ['READ', 'SELECT'].some(privilege => privileges.objectPrivilegeSource(upper, privilege, UNIFIED_AUDIT_OWNER, UNIFIED_AUDIT_VIEW, enabledRoles) !== null);
+  }
+
+  canExecuteSysPackage(user: string, name: string, enabledRoles: ReadonlySet<string> | null = null): boolean {
+    const upper = user.toUpperCase();
+    if (upper === 'SYS' || sysPackageAccess(name.toUpperCase()) === null) return true;
+    const privileges = this.getSecurityEngine()?.privileges;
+    return privileges === undefined || privileges.hasObjectPrivilege(upper, 'EXECUTE', 'SYS', name.toUpperCase(), enabledRoles);
   }
 
   private canAccessFixedView(user: string, name: string): boolean {
@@ -2146,6 +2095,10 @@ export class OracleCatalog extends BaseCatalog {
     return tables.every((table, index) => cache.tables[index] === table && cache.shapes[index] === this.tableShape(table as Parameters<OracleCatalog['tableShape']>[0]) && cache.names[index] === this.tableKey(table));
   }
 
+  jobObjectId(owner: string, name: string): number | null {
+    return this.enumerateObjects().find(object => object.type === 'JOB' && object.owner === owner && object.name === name)?.objectId ?? null;
+  }
+
   objectIdOf(owner: string, name: string): number | null {
     const tables = this.storage.getAllTables();
     const views = this.mergedCatalogViews().size;
@@ -2172,19 +2125,16 @@ export class OracleCatalog extends BaseCatalog {
     return times;
   }
 
-  private readonly ddlScns = new Map<string, number>();
-
-  lastDdlScnOf(type: string, owner: string, name: string): number {
-    return this.ddlScns.get(`${type}:${owner}.${name}`.toUpperCase()) ?? 0;
-  }
-
-  stampObjectDdl(action: string, owner: string, name: string, replacing = false): void {
+  stampObjectDdl(action: string, owner: string, name: string, replacing = false, keepsHistory = false): void {
     const [verb, ...rest] = action.split(' ');
     const type = rest.join(' ');
     if (type === '') return;
-    if (verb === 'CREATE' || verb === 'ALTER' || verb === 'TRUNCATE') this.ddlScns.set(`${type}:${owner}.${name}`.toUpperCase(), this.instance.advanceScn());
     const key = `${type}:${owner}.${name}`.toUpperCase();
     const now = hostNowDate();
+    if (verb === 'CREATE' || verb === 'ALTER' || verb === 'TRUNCATE') {
+      const scn = this.instance.advanceScn();
+      if (type === 'TABLE' && !keepsHistory) this.tableHistory.restart(owner, name, { scn, timeMs: now.getTime() });
+    }
     if (verb === 'CREATE' && replacing && this.objectTimes.has(key)) this.objectTimes.get(key)!.lastDdl = now;
     else if (verb === 'CREATE') this.objectTimes.set(key, { created: now, lastDdl: now });
     else if (verb === 'DROP') this.objectTimes.delete(key);
@@ -2202,7 +2152,7 @@ export class OracleCatalog extends BaseCatalog {
     // Built-in catalog views — SYS-owned, marked ORACLE_MAINTAINED.
     // Use the instance's runtime startedAt as the creation timestamp so
     // it matches V$INSTANCE.STARTUP_TIME on a real database.
-    const builtinCreated = new Date(this.instance.getRuntimeState().startedAt);
+    const builtinCreated = this.instance.createdAt;
     let viewIdx = 0;
     for (const v of this.mergedCatalogViews().values()) {
       const created = builtinCreated;
@@ -2280,7 +2230,7 @@ export class OracleCatalog extends BaseCatalog {
         type: 'VIEW', created, lastDdl,
         timestamp: ts(created), status: this.getCompilationErrors(v.schema, v.name, 'VIEW') === undefined && !this.isStale('VIEW', v.schema, v.name) && this.viewReferencesAreResolvable(v) ? 'VALID' : 'INVALID',
         temporary: 'N', generated: 'N', secondary: 'N',
-        namespace: 1, oracleMaintained: SYS_SCHEMAS.has(v.schema) ? 'Y' : 'N',
+        namespace: 1, oracleMaintained: SYS_SCHEMAS.has(v.schema) ? 'Y' : 'N', editionable: v.noneditionable !== true,
       });
     }
 
@@ -2405,7 +2355,7 @@ export class OracleCatalog extends BaseCatalog {
         type: 'TRIGGER', created, lastDdl,
         timestamp: ts(created), status: t.valid === false ? 'INVALID' : 'VALID',
         temporary: 'N', generated: 'N', secondary: 'N',
-        namespace: 3, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
+        namespace: 3, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N', editionable: !declaredNoneditionable(t.sourceText ?? ''),
       });
     }
 
@@ -2417,7 +2367,7 @@ export class OracleCatalog extends BaseCatalog {
         type: 'TRIGGER', created, lastDdl,
         timestamp: ts(created), status: t.valid ? 'VALID' : 'INVALID',
         temporary: 'N', generated: 'N', secondary: 'N',
-        namespace: 3, oracleMaintained: SYS_SCHEMAS.has(t.owner) ? 'Y' : 'N',
+        namespace: 3, oracleMaintained: SYS_SCHEMAS.has(t.owner) ? 'Y' : 'N', editionable: !declaredNoneditionable(t.sourceText ?? ''),
       });
     }
 
@@ -2430,7 +2380,15 @@ export class OracleCatalog extends BaseCatalog {
         type: u.type, created: u.created, lastDdl: u.created,
         timestamp: ts(u.created), status: u.status,
         temporary: 'N', generated: 'N', secondary: 'N',
-        namespace: u.type === 'PACKAGE BODY' || u.type === 'TYPE BODY' ? 2 : 1, oracleMaintained: SYS_SCHEMAS.has(u.schema) ? 'Y' : 'N',
+        namespace: u.type === 'PACKAGE BODY' || u.type === 'TYPE BODY' ? 2 : 1, oracleMaintained: SYS_SCHEMAS.has(u.schema) ? 'Y' : 'N', editionable: !declaredNoneditionable(u.sourceLines[0] ?? ''),
+      });
+    }
+
+    for (const { owner, name, type } of this.instance.scheduler?.namedObjects() ?? []) {
+      const { created, lastDdl } = this.objectTimesOf(type, owner, name);
+      out.push({
+        owner, name, subobject: null, objectId: allocId(nextId++), dataObjectId: null, type, created, lastDdl,
+        timestamp: ts(created), status: 'VALID', temporary: 'N', generated: 'N', secondary: 'N', namespace: 1, oracleMaintained: 'N',
       });
     }
     return out;
@@ -2537,10 +2495,10 @@ export class OracleCatalog extends BaseCatalog {
   };
 
   private static readonly USER_VIEW_DROPPED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+    USER_PROXIES: ['USERNAME', 'PROXY_AUTHORITY'],
     USER_AQ_AGENT_PRIVS: ['DB_USERNAME'],
     USER_AUDIT_POLICIES: ['OBJECT_SCHEMA'],
     USER_DATAPUMP_JOBS: ['OWNER_NAME'],
-    USER_END_USER_CONTEXT_DEFINITIONS: ['CONTEXT_OWNER'],
     USER_GOLDENGATE_PRIVILEGES: ['USERNAME'],
     USER_IND_COLUMNS: ['INDEX_OWNER', 'TABLE_OWNER'],
     USER_IND_EXPRESSIONS: ['INDEX_OWNER', 'TABLE_OWNER'],
@@ -2628,6 +2586,9 @@ export class OracleCatalog extends BaseCatalog {
         result.columns = result.columns.filter((_, index) => index !== ownerIdx);
         result.rows = result.rows.map(row => row.filter((_, index) => index !== ownerIdx));
       }
+    } else if (viewName === 'USER_JOBS') {
+      const holder = result.columns.findIndex(c => c.name === 'PRIV_USER');
+      result.rows = result.rows.filter(row => row[holder] === upper);
     } else {
       const principalColumn = OracleCatalog.USER_VIEW_PRINCIPAL_COLUMN[viewName];
       const principalIdx = principalColumn === undefined ? -1 : result.columns.findIndex(c => c.name === principalColumn);
@@ -2687,18 +2648,13 @@ export class OracleCatalog extends BaseCatalog {
 
   // ── DICTIONARY view ──────────────────────────────────────────────
 
-  private queryDictionary(): ResultSet {
-    // Derived from the same merged catalog used by DBA_VIEWS — a
-    // self-registered view automatically appears in DICTIONARY / DICT.
-    const views = [...this.mergedCatalogViews().values()]
-      .map(v => [v.name, v.comment ?? `${v.name} (catalog view)`] as [string, string])
-      .sort((a, b) => a[0].localeCompare(b[0]));
+  private queryDictionary(currentUser: string): ResultSet {
     return queryResult(
       [
-        { name: 'TABLE_NAME', dataType: oracleVarchar2(30) },
+        { name: 'TABLE_NAME', dataType: oracleVarchar2(128) },
         { name: 'COMMENTS', dataType: oracleVarchar2(4000) },
       ],
-      views
+      DICTIONARY_ENTRIES.filter(([name]) => this.canQueryDictionaryView(currentUser, name)).map(entry => [...entry]),
     );
   }
 }

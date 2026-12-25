@@ -24,6 +24,7 @@ export class ConsumerGroupSwitcher {
     private readonly engine: SecurityEngine,
     private readonly rm: ResourceManager,
     private readonly applicationIdentity: (sid: number) => SessionApplicationIdentity | undefined,
+    private readonly onRemapped: () => void,
   ) {}
 
   remap(sid: number): void {
@@ -34,6 +35,7 @@ export class ConsumerGroupSwitcher {
     for (const session of this.engine.sessions.getAllSessions()) {
       if (session.type === 'USER') this.applyMapping(session.sid, 'MAPPING');
     }
+    this.onRemapped();
   }
 
   attach(bus: IEventBus): void {

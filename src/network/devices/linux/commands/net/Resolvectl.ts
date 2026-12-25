@@ -8,33 +8,32 @@ import { renderTable, type TableCell } from '../../systemd/SystemdTable';
 import { systemdVersionText } from '../../systemd/SystemdVersion';
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
+import { resolveExactVerb, type SystemdVerb } from '../system/SystemdVerbs';
 import { commandResultOf, completeLinesResultOf } from '../ToolOutputShape';
 import { readResolvectlArguments, type ResolvectlSettings } from './resolvectl/ResolvectlArguments';
 import { LINK_SETTERS, settingAction, settingFailure } from './resolvectl/ResolvectlAuthorization';
+import { activateBusUnit, RESOLVE1 } from '../../systemd/BusActivation';
 import { polkitRefusal } from '../../systemd/BusError';
 import { nativeHelp } from './resolvectl/ResolvectlHelp';
 import { isLoopback, linkNamed, type ResolvectlRun } from './resolvectl/ResolvectlHost';
 import { runOpenpgp, runQuery, runService, runTlsa } from './resolvectl/ResolvectlQuery';
 import { printLink, printSetting, printSettingEverywhere, printStatus, type StatusMode } from './resolvectl/ResolvectlStatus';
 
-const UNIT = 'systemd-resolved';
-const BUS_ALIAS = 'dbus-org.freedesktop.resolve1.service';
-const BUS_ALIAS_PATH = `/etc/systemd/system/${BUS_ALIAS}`;
+const UNIT = RESOLVE1.unit;
 const UNUSABLE_SERVERS: ReadonlySet<string> = new Set(['0.0.0.0', '::', STUB_ADDRESS]);
 
-interface VerbShape {
-  readonly least: number;
-  readonly most: number;
-}
-
-const ANY = Number.POSITIVE_INFINITY;
-const VERBS: Readonly<Record<string, VerbShape>> = {
-  help: { least: 0, most: ANY }, status: { least: 0, most: ANY }, query: { least: 1, most: ANY }, service: { least: 1, most: 3 },
-  openpgp: { least: 1, most: ANY }, tlsa: { least: 1, most: ANY }, statistics: { least: 0, most: 0 }, 'reset-statistics': { least: 0, most: 0 },
-  'flush-caches': { least: 0, most: 0 }, 'reset-server-features': { least: 0, most: 0 }, dns: { least: 0, most: ANY }, domain: { least: 0, most: ANY },
-  'default-route': { least: 0, most: 2 }, llmnr: { least: 0, most: 2 }, mdns: { least: 0, most: 2 }, dnsovertls: { least: 0, most: 2 },
-  dnssec: { least: 0, most: 2 }, nta: { least: 0, most: ANY }, revert: { least: 0, most: 1 }, 'log-level': { least: 0, most: 1 },
-};
+const VERBS: readonly SystemdVerb[] = [
+  { name: 'help', maxArguments: null }, { name: 'status', maxArguments: null, isDefault: true },
+  { name: 'query', minArguments: 2, maxArguments: null }, { name: 'service', minArguments: 2, maxArguments: 4 },
+  { name: 'openpgp', minArguments: 2, maxArguments: null }, { name: 'tlsa', minArguments: 2, maxArguments: null },
+  { name: 'statistics', maxArguments: 1 }, { name: 'reset-statistics', maxArguments: 1 },
+  { name: 'flush-caches', maxArguments: 1 }, { name: 'reset-server-features', maxArguments: 1 },
+  { name: 'dns', maxArguments: null }, { name: 'domain', maxArguments: null },
+  { name: 'default-route', maxArguments: 3 }, { name: 'llmnr', maxArguments: 3 },
+  { name: 'mdns', maxArguments: 3 }, { name: 'dnsovertls', maxArguments: 3 },
+  { name: 'dnssec', maxArguments: 3 }, { name: 'nta', maxArguments: null },
+  { name: 'revert', maxArguments: 2 }, { name: 'log-level', maxArguments: 2 },
+];
 const LOG_LEVELS: ReadonlySet<string> = new Set(['emerg', 'alert', 'crit', 'err', 'warning', 'notice', 'info', 'debug']);
 
 const say = (run: ResolvectlRun, message: string): false => {
@@ -44,14 +43,6 @@ const say = (run: ResolvectlRun, message: string): false => {
 
 function journal({ ctx }: ResolvectlRun, message: string): void {
   ctx.executor.logMgr.logAt('daemon.info', UNIT, message, ctx.executor.serviceMgr.status(UNIT)?.mainPid ?? 0);
-}
-
-function unreachable({ ctx }: ResolvectlRun): string | null {
-  const { serviceMgr, vfs } = ctx.executor;
-  if (serviceMgr.isActive(UNIT)) return null;
-  if (!vfs.exists(BUS_ALIAS_PATH)) return `Unit ${BUS_ALIAS} not found.`;
-  const started = serviceMgr.start(UNIT);
-  return started.ok ? null : started.error ?? `Unit ${BUS_ALIAS} failed.`;
 }
 
 function booleanOr<T extends string>(value: string, extra: T): 'yes' | 'no' | T | null {
@@ -244,17 +235,15 @@ function logLevel(run: ResolvectlRun, wanted: string | undefined): boolean {
 }
 
 async function dispatch(run: ResolvectlRun, call: readonly string[]): Promise<boolean> {
-  const [name, ...operands] = call;
-  const verb = name ?? 'status';
-  const shape = Object.prototype.hasOwnProperty.call(VERBS, verb) ? VERBS[verb] : undefined;
-  if (shape === undefined) return say(run, `Unknown command verb ${verb}.`);
-  if (operands.length < shape.least) return say(run, 'Too few arguments.');
-  if (operands.length > shape.most) return say(run, 'Too many arguments.');
+  const resolution = resolveExactVerb(call, VERBS);
+  if ('error' in resolution) return say(run, resolution.error);
+  const verb = resolution.verb.name;
+  const operands = call.slice(1);
   if (verb === 'help') {
     emit(run.out, 'stdout', nativeHelp('resolvectl', run.palette));
     return true;
   }
-  const absent = unreachable(run);
+  const absent = activateBusUnit(run.ctx.executor, RESOLVE1);
   if (absent !== null) return say(run, `${absencePrefix(verb, operands)}: ${absent}`);
   switch (verb) {
     case 'status': return status(run, operands);

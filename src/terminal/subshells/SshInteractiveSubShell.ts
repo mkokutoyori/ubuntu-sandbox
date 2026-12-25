@@ -46,7 +46,6 @@ import type { ISshShellChannel } from '@/network/protocols/ssh/channels/ISshChan
 import type { EditorView } from '@/network/devices/linux/editors/EditorView';
 import { LINKED_SCREEN_COMMAND } from '@/network/devices/linux/alternatives/ProgramNames';
 import { matchFullScreenProgram } from '@/network/devices/linux/editors/FullScreenPrograms';
-import { installDefaultEditors } from '@/network/devices/linux/editors/registerEditors';
 import type { RemoteEditorTransport } from '@/terminal/editors/RemoteEditorController';
 
 export class SshInteractiveSubShell implements ISubShell {
@@ -262,7 +261,6 @@ export class SshInteractiveSubShell implements ISubShell {
    */
   async openRemoteEditor(line: string): Promise<EditorView | null> {
     if (this.inFlight) return null;
-    installDefaultEditors();
     if (!matchFullScreenProgram(line) && !LINKED_SCREEN_COMMAND.test(line)) return null;
     return this.channel.openEditor(line);
   }
@@ -326,7 +324,7 @@ export class SshInteractiveSubShell implements ISubShell {
         // streaming job (e.g. ping) already owns this channel's one
         // outstanding runLine() slot — swallow Enter as a blank line
         // rather than racing a second runLine() call against it.
-        return done([''], this.getPrompt());
+        return done([], this.getPrompt());
       }
     }
 
@@ -348,14 +346,14 @@ export class SshInteractiveSubShell implements ISubShell {
       };
     }
 
-    if (!trimmed && !this.serverNested) return done([''], this.getPrompt());
+    if (!trimmed && !this.serverNested) return done([], this.getPrompt());
 
     // clear: signal the host terminal to wipe the screen (Ctrl+L also works)
     // `clear` only wipes the screen where it is the shell's own verb.
     // On cmd it is an unknown command, and on a vendor CLI it starts a
     // real one (`clear counters`) — let the remote answer in both cases.
     if (trimmed === 'clear' && (this.channel.isPosixShell?.() ?? true)) {
-      return { output: [''], exit: false, prompt: this.getPrompt(), clearScreen: true };
+      return { output: [], exit: false, prompt: this.getPrompt(), clearScreen: true };
     }
 
     // cd: tracked client-side purely so the prompt shows the right cwd —
@@ -394,7 +392,7 @@ export class SshInteractiveSubShell implements ISubShell {
     // the onProgress case is what silently dropped first the remote's
     // pendingInput and then its sessionEnded: whatever the remote reports
     // has to survive regardless of how the caller consumes output.
-    const output = onProgress ? [] : (collected.length ? collected : ['']);
+    const output = onProgress ? [] : collected;
 
     if (this.serverEndedSession || this.hungUpDuringCommand) {
       this.closing = true;
@@ -435,7 +433,7 @@ export class SshInteractiveSubShell implements ISubShell {
       const merged = `${result.stdout ?? ''}${result.stderr ?? ''}`;
       const lines = merged.split('\n').filter((l, i, all) => l !== '' || i < all.length - 1);
       return {
-        output: lines.length ? lines : [''],
+        output: lines,
         exit: false,
         prompt: this.getPrompt(),
         clearScreen: this.serverClearedScreen,
@@ -443,7 +441,7 @@ export class SshInteractiveSubShell implements ISubShell {
       };
     }
 
-    return done([''], this.getPrompt());
+    return done([], this.getPrompt());
   }
 
   dispose(): void {
@@ -470,7 +468,7 @@ export class SshInteractiveSubShell implements ISubShell {
       const lines = result.stdout.trim().split('\n');
       const newCwd = lines[lines.length - 1];
       if (newCwd && newCwd.startsWith('/')) this.cwd = newCwd;
-      return done([''], this.getPrompt());
+      return done([], this.getPrompt());
     }
 
     const errLines = result.stderr

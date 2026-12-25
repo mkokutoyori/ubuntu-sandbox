@@ -1,15 +1,17 @@
-import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import { ORACLE_ERRORS, TNS_ERRORS } from '@/database/oracle/OracleConfig';
 import { IPAddress } from '@/network/core/types';
 import type { PortNumber } from '@/network/core/ports/PortNumber';
 import {
-  NsPacketType, NS_MAX_TDU_SIZE, NS_NT_PROTO_CHARACTERISTICS, NS_LINE_TURNAROUND,
+  NsConnectFlag, NsPacketType, NS_MAX_TDU_SIZE, NS_NT_PROTO_CHARACTERISTICS, NS_LINE_TURNAROUND,
   NS_SDU_SIZE, NS_SERVICE_OPTIONS, NS_VERSION_19C, NS_VERSION_COMPATIBLE,
   decodeAccept, decodeRefuse, encodeConnect,
   readNsHeader,
 } from './wire/NsPacket';
 import type { OracleNetServerIdentity } from './wire/OracleNetCall';
-import { NsDataAssembler, NsPacketStream, encodeDataPackets } from './wire/NsStream';
-import { renderConnectDescriptor, renderPingDescriptor, type ConnectDescriptorRequest } from './wire/ConnectDescriptor';
+import { NsDataAssembler, NsPacketStream, encodeDataPackets, type PayloadGuard } from './wire/NsStream';
+import { NativeClientNegotiation } from './native/NativeNegotiation';
+import { wantsNegotiation, type OfferReading } from './native/NativeServiceOffer';
+import { renderAdministrationDescriptor, renderConnectDescriptor, renderPingDescriptor, type AdministrationCommand, type ConnectDescriptorRequest } from './wire/ConnectDescriptor';
 
 export interface OracleNetTransportSocket {
   readonly everEstablished: boolean;
@@ -42,7 +44,9 @@ export class OracleNetSession {
     private readonly stream: NsPacketStream,
     private readonly sduSize: number,
     early: readonly Uint8Array[],
+    private readonly guard: PayloadGuard | null = null,
   ) {
+    this.assembler.protectWith(guard);
     this.receive(early);
     this.socket.onData((data) => this.receive(this.stream.push(data)));
   }
@@ -52,12 +56,13 @@ export class OracleNetSession {
       if (readNsHeader(packet)?.type !== NsPacketType.Data) continue;
       const answer = this.assembler.accept(packet);
       if (answer !== null) this.answers.push(answer);
+      if (this.assembler.tampered) this.close();
     }
   }
 
   call(request: Uint8Array): Uint8Array | null {
     if (this.closed) return null;
-    for (const packet of encodeDataPackets(request, this.sduSize)) this.socket.send(packet);
+    for (const packet of encodeDataPackets(request, this.sduSize, this.guard)) this.socket.send(packet);
     return this.answers.shift() ?? null;
   }
 
@@ -75,7 +80,7 @@ type PresentedConnect =
   | { readonly socket: OracleNetTransportSocket; readonly stream: NsPacketStream; readonly frames: Uint8Array[] };
 
 export class OracleNetClient {
-  constructor(private readonly transport: OracleNetTransport) {}
+  constructor(private readonly transport: OracleNetTransport, private readonly services: OfferReading | null = null, private readonly secured = false) {}
 
   ping(ip: IPAddress, port: PortNumber): string | null {
     const opened = this.present(ip, port, renderPingDescriptor({ host: ip.toString(), port: port.value }));
@@ -83,6 +88,14 @@ export class OracleNetClient {
     opened.socket.close();
     const answer = opened.frames.find((packet) => readNsHeader(packet)?.type === NsPacketType.Refuse);
     return answer !== undefined && decodeRefuse(answer)?.refuseData.includes('(ERR=0)') === true ? null : ORACLE_ERRORS.ORA_12547;
+  }
+
+  administer(ip: IPAddress, port: PortNumber, command: AdministrationCommand): string {
+    const opened = this.present(ip, port, renderAdministrationDescriptor({ host: ip.toString(), port: port.value }, command));
+    if ('error' in opened) return opened.error;
+    opened.socket.close();
+    const answer = opened.frames.find((packet) => readNsHeader(packet)?.type === NsPacketType.Refuse);
+    return answer === undefined ? TNS_ERRORS.TNS_12547 : readRefusalText(decodeRefuse(answer)?.refuseData ?? '');
   }
 
   connect(
@@ -107,7 +120,41 @@ export class OracleNetClient {
       socket.close();
       return { ok: false, error: ORACLE_ERRORS.ORA_12547 };
     }
-    return { ok: true, session: new OracleNetSession(socket, stream, accepted.sduSize, frames) };
+    const agreed = this.negotiateServices(socket, stream, accepted.sduSize, accepted.connectFlags);
+    if ('error' in agreed) {
+      socket.close();
+      return { ok: false, error: agreed.error };
+    }
+    return { ok: true, session: new OracleNetSession(socket, stream, accepted.sduSize, frames, agreed.guard) };
+  }
+
+  private negotiateServices(
+    socket: OracleNetTransportSocket, stream: NsPacketStream, sduSize: number, serverFlags: number,
+  ): { readonly guard: PayloadGuard | null } | { readonly error: string } {
+    const { services } = this;
+    if (services === null) return { guard: null };
+    if ('fault' in services) return { error: services.fault === 'LEVEL' ? ORACLE_ERRORS.ORA_12699 : ORACLE_ERRORS.ORA_12649 };
+    if (!wantsNegotiation(services) && (serverFlags & NsConnectFlag.ServicesWanted) === 0) return { guard: null };
+    if (this.secured && services.offer.encryption.level === 'REQUIRED') return { error: ORACLE_ERRORS.ORA_12696 };
+    const negotiation = new NativeClientNegotiation(services.offer);
+    const assembler = new NsDataAssembler();
+    const replies: Uint8Array[] = [];
+    const stop = socket.onData((data) => {
+      for (const packet of stream.push(data)) {
+        const reply = assembler.accept(packet);
+        if (reply !== null) replies.push(reply);
+      }
+    });
+    const send = (payload: Uint8Array): void => {
+      for (const packet of encodeDataPackets(payload, sduSize)) socket.send(packet);
+    };
+    send(negotiation.request());
+    const reply = replies.shift();
+    const outcome = reply === undefined ? { error: this.secured ? ORACLE_ERRORS.ORA_28865 : ORACLE_ERRORS.ORA_12537 } : negotiation.settle(reply);
+    if (this.secured && 'channel' in outcome && outcome.channel?.services.encryption) return { error: ORACLE_ERRORS.ORA_12696 };
+    if (!('error' in outcome) && outcome.key !== null) send(outcome.key);
+    stop();
+    return 'error' in outcome ? outcome : { guard: outcome.channel };
   }
 
   private present(ip: IPAddress, port: PortNumber, connectData: string): PresentedConnect {

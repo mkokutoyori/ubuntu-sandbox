@@ -13,6 +13,8 @@
  */
 
 import type { VirtualFileSystem } from '../VirtualFileSystem';
+import { parseBoolean } from '../systemd/ConfigFiles';
+import { DEFAULT_ONLINE_REQUIREMENT, isOperationalState, type OnlineRequirement, type RequiredFamily } from './LinkState';
 import {
   discoverNetworkdFiles,
   getAll,
@@ -24,6 +26,7 @@ import {
 
 export type DhcpMode = 'no' | 'yes' | 'ipv4' | 'ipv6';
 export type ActivationPolicy = 'up' | 'always-up' | 'manual' | 'down' | 'always-down';
+export type LldpMode = 'no' | 'yes' | 'routers-only';
 
 export interface PlannedRoute {
   destination: string;
@@ -47,6 +50,9 @@ export interface NetworkdLinkPlan {
   useDns: boolean;
   useRoutes: boolean;
   useMtu: boolean;
+  ntp: string[];
+  lldp: LldpMode;
+  online: OnlineRequirement;
   /** Le `.network` qui gouverne ce lien. */
   networkFile: string;
   /** Le `.link` retenu, s'il y en a un. */
@@ -78,6 +84,29 @@ function parseActivationPolicy(value: string | undefined): ActivationPolicy {
   const v = (value ?? 'up').trim().toLowerCase();
   if (v === 'always-up' || v === 'manual' || v === 'down' || v === 'always-down') return v;
   return 'up';
+}
+
+function parseLldpMode(value: string | undefined): LldpMode {
+  if (value === undefined || value === 'routers-only') return 'routers-only';
+  const enabled = parseBoolean(value);
+  return enabled === null ? 'routers-only' : enabled ? 'yes' : 'no';
+}
+
+const POLICIES_LEAVING_LINKS_DOWN: ReadonlySet<ActivationPolicy> = new Set(['down', 'always-down', 'manual']);
+const REQUIRED_FAMILIES: readonly RequiredFamily[] = ['any', 'ipv4', 'ipv6', 'both'];
+
+function parseOnlineRequirement(value: string | undefined, family: string | undefined, policy: ActivationPolicy): OnlineRequirement {
+  const text = value ?? '';
+  const [least, most] = text.includes(':') ? [text.slice(0, text.indexOf(':')), text.slice(text.indexOf(':') + 1)] : [text, ''];
+  const ranged = text !== '' && text !== ':' && [least, most].every((state) => state === '' || isOperationalState(state));
+  const switched = text === '' || ranged ? null : parseBoolean(text);
+  const stated = text !== '' && (ranged || switched !== null);
+  return {
+    required: policy === 'always-down' || (!stated && POLICIES_LEAVING_LINKS_DOWN.has(policy)) ? false : switched ?? true,
+    least: ranged && isOperationalState(least) ? least : DEFAULT_ONLINE_REQUIREMENT.least,
+    most: ranged && isOperationalState(most) ? most : DEFAULT_ONLINE_REQUIREMENT.most,
+    family: REQUIRED_FAMILIES.find((candidate) => candidate === family) ?? DEFAULT_ONLINE_REQUIREMENT.family,
+  };
 }
 
 /**
@@ -124,6 +153,8 @@ function buildPlan(iface: string, network: NetworkdFile, link: NetworkdFile | nu
   const macAddress = get(link ?? network, 'Link', 'MACAddress')
     ?? get(network, 'Link', 'MACAddress') ?? null;
 
+  const activationPolicy = parseActivationPolicy(get(network, 'Link', 'ActivationPolicy'));
+
   return {
     iface,
     addresses,
@@ -134,13 +165,25 @@ function buildPlan(iface: string, network: NetworkdFile, link: NetworkdFile | nu
     dhcp: parseDhcp(get(network, 'Network', 'DHCP')),
     mtu: Number.isFinite(mtu) && mtu! > 0 ? mtu : null,
     macAddress,
-    activationPolicy: parseActivationPolicy(get(network, 'Link', 'ActivationPolicy')),
+    activationPolicy,
     useDns: bool(get(network, 'DHCPv4', 'UseDNS'), true),
     useRoutes: bool(get(network, 'DHCPv4', 'UseRoutes'), true),
     useMtu: bool(get(network, 'DHCPv4', 'UseMTU'), true),
+    ntp: splitList(getAll(network, 'Network', 'NTP')),
+    lldp: parseLldpMode(get(network, 'Network', 'LLDP')),
+    online: parseOnlineRequirement(get(network, 'Link', 'RequiredForOnline'), get(network, 'Link', 'RequiredFamilyForOnline'), activationPolicy),
     networkFile: network.path,
     linkFile: link?.path ?? null,
   };
+}
+
+export function isUnmanaged(network: NetworkdFile): boolean {
+  return parseBoolean(get(network, 'Link', 'Unmanaged') ?? 'no') === true;
+}
+
+export function networkdPlanOf(files: readonly NetworkdFile[], iface: string): NetworkdLinkPlan | null {
+  const network = matchNetworkFile(files, iface);
+  return network === null || isUnmanaged(network) ? null : buildPlan(iface, network, matchLinkFile(files, iface));
 }
 
 /** Le plan de chaque lien qu'un `.network` réclame. */
@@ -151,9 +194,8 @@ export function resolveNetworkdPlans(
   const files = discoverNetworkdFiles(vfs);
   const plans = new Map<string, NetworkdLinkPlan>();
   for (const iface of ifaceNames) {
-    const network = matchNetworkFile(files, iface);
-    if (!network) continue;
-    plans.set(iface, buildPlan(iface, network, matchLinkFile(files, iface)));
+    const plan = networkdPlanOf(files, iface);
+    if (plan !== null) plans.set(iface, plan);
   }
   return plans;
 }

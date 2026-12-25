@@ -1,6 +1,6 @@
 import {
   ETHERTYPE_ARP, ETHERTYPE_IPV4, ETHERTYPE_IPV6, IP_PROTO_ICMP, IP_PROTO_ICMPV6, IP_PROTO_IPV6_FRAGMENT, IP_PROTO_TCP, IP_PROTO_UDP,
-  IP_PROTO_UDPLITE, IPAddress, IPv6Address, MACAddress, decodeIPv4Options, icmpTypeOfNumber, icmpv6TypeOfNumber,
+  IP_PROTO_ESP, IP_PROTO_UDPLITE, IPAddress, IPv6Address, MACAddress, decodeIPv4Options, icmpTypeOfNumber, icmpv6TypeOfNumber,
   type ARPPacket, type Dot1QTag, type EthernetFrame, type ICMPPacket, type ICMPv6Packet, type IPv4Packet, type IPv6Packet,
   type NDPMessage, type NDPOption, type UDPLitePacket, type UDPPacket,
 } from '@/network/core/types';
@@ -19,6 +19,7 @@ import { ETHERTYPE_VTP } from '@/network/vtp/types';
 import { ETHERTYPE_LLDP } from '@/network/lldp/types';
 import { ETHERTYPE_LACP } from '@/network/lacp/types';
 import { PVST_SNAP_HEADER, STP_LLC_HEADER } from '@/network/stp/StpWire';
+import { espPacketOfBytes } from '@/network/ipsec/EspWire';
 import { ETHERTYPE_STP } from '@/network/stp/types';
 import { ETHERTYPE_MPLS_UNICAST } from '@/network/mpls/MplsLabel';
 import { decodeLabelStack } from '@/network/mpls/LabelStack';
@@ -286,6 +287,7 @@ function decodeIpv4Upper(protocol: number, upper: Uint8Array, endpoints: Endpoin
   if (protocol === IP_PROTO_TCP) return decodeTcp(upper, endpoints);
   if (protocol === IP_PROTO_UDP) return decodeUdp(upper, endpoints);
   if (protocol === IP_PROTO_UDPLITE) return decodeUdpLite(upper);
+  if (protocol === IP_PROTO_ESP && endpoints.complete) return espPacketOfBytes(upper) ?? undecodedPayload(upper.slice());
   return undecodedPayload(upper.slice());
 }
 

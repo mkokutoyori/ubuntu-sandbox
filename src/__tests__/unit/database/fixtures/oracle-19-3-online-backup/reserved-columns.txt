@@ -1,0 +1,186 @@
+select * from select
+              *
+ERROR at line 1:
+ORA-00903: invalid table name
+
+
+select * from level
+              *
+ERROR at line 1:
+ORA-00903: invalid table name
+
+
+select * from table
+                  *
+ERROR at line 1:
+ORA-00906: missing left parenthesis
+
+
+select * from date
+              *
+ERROR at line 1:
+ORA-00903: invalid table name
+
+
+select * from scott.number
+                    *
+ERROR at line 1:
+ORA-00903: invalid table name
+
+
+select * from dual, comment
+                    *
+ERROR at line 1:
+ORA-00903: invalid table name
+
+
+select * from (select * from user)
+                             *
+ERROR at line 1:
+ORA-00903: invalid table name
+
+
+
+Table created.
+
+alter table zc add select number
+                   *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+alter table zc add (comment varchar2(10))
+                    *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+alter table zc add level number
+                   *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+alter table zc modify size number
+                      *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+alter table zc rename column a to date
+                                  *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+alter table zc drop column mode
+                           *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+create view zv (select) as select 1 from dual
+                *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+create view zv as select 1 as level from dual
+                              *
+ERROR at line 1:
+ORA-00923: FROM keyword not found where expected
+
+
+create view zv as select 1 level from dual
+                           *
+ERROR at line 1:
+ORA-00923: FROM keyword not found where expected
+
+
+create view zv as select 1 comment from dual
+                           *
+ERROR at line 1:
+ORA-00923: FROM keyword not found where expected
+
+
+create view zv as select 1 as comment from dual
+                              *
+ERROR at line 1:
+ORA-00923: FROM keyword not found where expected
+
+
+create view zv as select 1 as mode from dual
+                              *
+ERROR at line 1:
+ORA-00923: FROM keyword not found where expected
+
+
+insert into zc (date) values (1)
+                *
+ERROR at line 1:
+ORA-00928: missing SELECT keyword
+
+
+insert into zc (level) values (1)
+                *
+ERROR at line 1:
+ORA-00928: missing SELECT keyword
+
+
+create table zd as select 1 as number from dual
+                               *
+ERROR at line 1:
+ORA-00923: FROM keyword not found where expected
+
+
+create table zd (comment varchar2(10))
+                 *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+create table zd (user varchar2(10))
+                 *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+create table zd (row number)
+                 *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+create table zd (file number)
+                 *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+
+Table created.
+
+create index zi on zc(date)
+                      *
+ERROR at line 1:
+ORA-00936: missing expression
+
+
+
+Procedure created.
+
+drop view zv
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+Procedure dropped.
+
+
+Table dropped.
+
+
+Table dropped.
+

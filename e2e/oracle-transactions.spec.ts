@@ -45,7 +45,7 @@ async function sql(page: Page, statement: string): Promise<string> {
 async function launchSqlplus(page: Page): Promise<void> {
   await typeLine(page, 'sqlplus / as sysdba');
   await expect(
-    page.locator('[data-testid="terminal-modal"]').getByText('Connected.', { exact: false }),
+    page.locator('[data-testid="terminal-modal"]').getByText('Connected to:', { exact: false }),
   ).toBeVisible({ timeout: 10_000 });
 }
 
@@ -217,7 +217,7 @@ test.describe('Oracle transactions (SQL*Plus, end to end)', () => {
 
       const out = await sql(page, 'SELECT COUNT(*) FROM temp_ddl;');
       expect(out).not.toContain('ORA-00942');
-      expect(out).toContain('1 row selected.');
+      expect(out).toMatch(/-\s+0\s/);
     });
   });
 

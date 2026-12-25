@@ -19,9 +19,11 @@ import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStackAfter } from '../core/RmanMessages';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
+import { compressionAlgorithmRefusal } from '../core/compressionAlgorithms';
+import { SET_ARCHIVELOG_DESTINATION_LINE, SET_BACKUP_COPIES_LINE, SET_COMPRESSION_LINE, SET_ENCRYPTION_LINE, SET_MAX_CORRUPT_LINE } from '../core/repositoryNotice';
 import { parseUntilClause } from './untilClause';
 
-export type SetMode = 'NEWNAME' | 'NEWNAME_TABLESPACE' | 'NEWNAME_DATABASE' | 'UNTIL' | 'UNTIL_RESTORE_POINT' | 'MAXCORRUPT' | 'DBID' | 'AUTOBACKUP_FORMAT' | 'COMMAND_ID' | 'ECHO' | 'NUMWIDTH' | 'BACKUP_COPIES' | 'ARCHIVELOG_DESTINATION' | 'AUTOLOCATE' | 'NOCFAU' | 'ENCRYPTION' | 'DECRYPTION';
+export type SetMode = 'NEWNAME' | 'NEWNAME_TABLESPACE' | 'NEWNAME_DATABASE' | 'UNTIL' | 'UNTIL_RESTORE_POINT' | 'MAXCORRUPT' | 'DBID' | 'AUTOBACKUP_FORMAT' | 'COMMAND_ID' | 'ECHO' | 'NUMWIDTH' | 'BACKUP_COPIES' | 'COMPRESSION' | 'ARCHIVELOG_DESTINATION' | 'AUTOLOCATE' | 'NOCFAU' | 'ENCRYPTION' | 'DECRYPTION';
 
 function newnameFromFormat(format: string, file: { fileNo: number; path: string }): string {
   return format.replace(/%b/g, file.path.slice(file.path.lastIndexOf('/') + 1)).replace(/%f/g, String(file.fileNo));
@@ -47,11 +49,20 @@ export class SetCommand implements IRmanCommand<string[]> {
     }
     if (this.mode === 'BACKUP_COPIES') {
       if (cmdCtx.setBackupCopies) cmdCtx.setBackupCopies.value = Number(args[0]);
-      return ok(['executing command: SET BACKUP COPIES']);
+      return ok([SET_BACKUP_COPIES_LINE]);
     }
-    if (this.mode === 'ARCHIVELOG_DESTINATION') return ok(['executing command: SET ARCHIVELOG DESTINATION']);
+    if (this.mode === 'COMPRESSION') {
+      const [algorithm, release] = args.map(arg => arg?.replace(/^['"]|['"]$/g, ''));
+      const refusal = compressionAlgorithmRefusal(algorithm, release);
+      if (refusal !== null) {
+        return err(rmanStackAfter([SET_COMPRESSION_LINE], rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'set', formatFailureTime(rmanWall(cmdCtx.ctx))), refusal));
+      }
+      if (cmdCtx.setCompressionAlgorithm) cmdCtx.setCompressionAlgorithm.value = algorithm.toUpperCase();
+      return ok([SET_COMPRESSION_LINE]);
+    }
+    if (this.mode === 'ARCHIVELOG_DESTINATION') return ok([SET_ARCHIVELOG_DESTINATION_LINE]);
     if (this.mode === 'AUTOLOCATE') return ok(['executing command: SET autolocate']);
-    if (this.mode === 'ENCRYPTION') return ok(['executing command: SET encryption']);
+    if (this.mode === 'ENCRYPTION') return ok([SET_ENCRYPTION_LINE]);
     if (this.mode === 'DECRYPTION') return ok(['executing command: SET decryption']);
     if (this.mode === 'NOCFAU') return ok(['executing command: SET NOCFAU']);
     if (this.mode === 'UNTIL_RESTORE_POINT') {
@@ -99,7 +110,7 @@ export class SetCommand implements IRmanCommand<string[]> {
         return err(rmanFailure(RMAN_ERRORS.RMAN_01009_SET_MAXCORRUPT));
       }
       cmdCtx.setMaxCorrupt?.set(fichier, limite);
-      return ok(['executing command: SET MAX CORRUPT']);
+      return ok([SET_MAX_CORRUPT_LINE]);
     }
     if (this.mode === 'NEWNAME_TABLESPACE' || this.mode === 'NEWNAME_DATABASE') {
       const tablespace = this.mode === 'NEWNAME_TABLESPACE' ? (args[0] ?? '').toUpperCase() : undefined;

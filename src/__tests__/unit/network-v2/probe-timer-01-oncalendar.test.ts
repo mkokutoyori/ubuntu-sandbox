@@ -125,7 +125,7 @@ describe('Scénario 3 — ce que le vrai refuse', () => {
   });
 });
 
-describe('Scénario 4 — les huit timers d\'usine', () => {
+describe('Scénario 4 — les dix timers d\'usine', () => {
   it('`systemctl list-timers` n\'annonce plus « 0 timers »', async () => {
     const pc = new LinuxPC('linux-pc', 'pc1', 0, 0);
     pc.powerOn();
@@ -133,7 +133,7 @@ describe('Scénario 4 — les huit timers d\'usine', () => {
     expect(out).toContain('10 timers listed.');
     for (const u of ['anacron.timer', 'apt-daily.timer', 'apt-daily-upgrade.timer', 'fstrim.timer',
       'motd-news.timer', 'e2scrub_all.timer', 'systemd-tmpfiles-clean.timer', 'logrotate.timer',
-      'update-notifier-download.timer', 'update-notifier-motd.timer']) {
+      'dpkg-db-backup.timer', 'man-db.timer']) {
       expect(out).toContain(u);
     }
   });

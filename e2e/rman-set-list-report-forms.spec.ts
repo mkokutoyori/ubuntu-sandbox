@@ -29,7 +29,7 @@ async function modalText(page: Page): Promise<string> {
   return (await page.locator('[data-testid="terminal-modal"]').innerText()).trim();
 }
 
-test.describe('RMAN : SET, LIST et REPORT mesures sur RMAN 23.26 (terminal du navigateur)', () => {
+test.describe('RMAN : SET, LIST et REPORT mesures sur RMAN 19.3 (terminal du navigateur)', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/', { timeout: 60_000 });
     await waitForStore(page);
@@ -42,7 +42,7 @@ test.describe('RMAN : SET, LIST et REPORT mesures sur RMAN 23.26 (terminal du na
     await typeCmd(page, 'rman target /');
     await typeCmd(page, 'run { set until scn 5; }');
     const until = await modalText(page);
-    expect(until.slice(until.lastIndexOf('run { set until scn 5; }'))).toContain('executing command: SET until clause (SCN)');
+    expect(until.slice(until.lastIndexOf('run { set until scn 5; }'))).toContain('executing command: SET until clause');
     await typeCmd(page, 'run { set echo on; }');
     const echo = await modalText(page);
     expect(echo.slice(echo.lastIndexOf('run { set echo on; }'))).toContain('RMAN-03032: this option of set command needs to be used outside of a run block');
@@ -124,7 +124,7 @@ test.describe('RMAN : SET, LIST et REPORT mesures sur RMAN 23.26 (terminal du na
     expect(quoted.slice(quoted.lastIndexOf("recover database until restore point 'Foo';"))).toContain('RMAN-06749: restore point Foo does not exist.');
     await typeCmd(page, 'run { set until restore point foo; }');
     const block = await modalText(page);
-    expect(block.slice(block.lastIndexOf('run { set until restore point foo; }'))).toContain('executing command: SET until clause (point)');
+    expect(block.slice(block.lastIndexOf('run { set until restore point foo; }'))).toContain('executing command: SET until clause');
     await typeCmd(page, 'restore database until restore point;');
     const missing = await modalText(page);
     expect(missing.slice(missing.lastIndexOf('restore database until restore point;'))).toContain('expecting one of: "double-quoted-string, identifier, single-quoted-string"');
@@ -186,8 +186,10 @@ test.describe('RMAN : SET, LIST et REPORT mesures sur RMAN 23.26 (terminal du na
     await typeCmd(page, 'run { allocate channel c1 device type disk foo 5; }');
     const refused = await modalText(page);
     const refusal = refused.slice(refused.lastIndexOf('run { allocate channel c1 device type disk foo 5; }'));
-    expect(refusal).toContain('expecting one of: "auxiliary, connect, format, input, maxopenfiles, maxpiecesize, parms, rate, send, to, ;"');
+    expect(refusal).toContain('expecting one of: "auxiliary, connect, format, maxopenfiles, maxpiecesize, parms, rate, send, to, ;"');
     expect(refusal).toContain('RMAN-01008: the bad identifier was: foo');
+    await typeCmd(page, 'shutdown immediate;');
+    await typeCmd(page, 'startup mount;');
     await typeCmd(page, "run { allocate channel c1 device type disk format '/tmp/e2e_%U.bkp' maxpiecesize 30m; backup datafile 4 tag 'E2E1'; }");
     const cut = await modalText(page);
     const backup = cut.slice(cut.lastIndexOf("backup datafile 4 tag 'E2E1'; }"));

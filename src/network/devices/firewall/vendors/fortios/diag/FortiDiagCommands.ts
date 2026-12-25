@@ -905,7 +905,7 @@ function diagnoseDebug(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest[0] === 'enable') {
     deps.fw.getDhcpDebug().setEnabled(true);
     state.enabled = true;
-    const text = renderDebugFlow(deps.fw.recentTraces(), state, deps.vdom());
+    const text = state.traceCount > 0 ? renderDebugFlow(deps.fw.recentTraces(), state, deps.vdom()) : '';
     state.nextTraceId += Math.max(1, countTraces(text));
     return state.showConsole ? text : '';
   }
@@ -1224,7 +1224,7 @@ function diagnoseIke(rest: readonly string[], deps: FortiDiagDeps): string {
     if (rest[2] !== 'name' || rest[3] === undefined) {
       return FortiMessages.incomplete('`name <gateway>`');
     }
-    if (!tunnels.getPhase1(rest[3])) return FortiMessages.unknownKey(rest[3]);
+    if (!deps.fw.knowsIpsecGateway(rest[3])) return FortiMessages.unknownKey(rest[3]);
     deps.fw.clearIpsecGateway(rest[3]);
     return '';
   }

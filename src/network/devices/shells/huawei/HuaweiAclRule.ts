@@ -30,7 +30,7 @@ const normalizeWildcard = (w: string): string => (w === '0' ? '0.0.0.0' : w);
  * transmis tel quel : le moteur le refusera faute de savoir le traduire,
  * ce qui vaut mieux que de l'accepter comme un joker.
  */
-const VRP_ICMP_NAMES: Readonly<Record<string, string>> = {
+export const VRP_ICMP_NAMES: Readonly<Record<string, string>> = {
   'echo': 'echo',
   'echo-reply': 'echo-reply',
   'host-unreachable': 'host-unreachable',

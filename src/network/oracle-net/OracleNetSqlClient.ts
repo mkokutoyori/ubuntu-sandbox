@@ -3,6 +3,7 @@ import type { DatabaseFileRequest, ShippedDatabaseFile } from '@/database/oracle
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { lostContactError, oracleErrorText } from '@/database/oracle/security/SessionTermination';
 import type { StandbyStatusRequest } from '@/database/oracle/dataguard/StandbyContact';
+import { LogonSecret } from './wire/LogonSecret';
 import type { OracleNetSession } from './OracleNetClient';
 import {
   OracleNetCallId, OracleNetCallStatus, encodeRequest, decodeResponse,
@@ -24,6 +25,19 @@ function channelLost(session: OracleNetSession | null): OracleNetResponse {
 export function callOverOracleNet(
   session: OracleNetSession | null, request: OracleNetRequest,
 ): OracleNetResponse {
+  if (request.call !== OracleNetCallId.Logon) return exchange(session, request);
+  const secret = new LogonSecret();
+  const greeted = exchange(session, { call: OracleNetCallId.SessionKey, body: { AUTH_SESSKEY: secret.publicKey } });
+  if (greeted.status === OracleNetCallStatus.Error) return greeted;
+  const serverKey = greeted.result?.sessionKey ?? '';
+  const { password, newPassword } = request.body;
+  const hidden = secret.hide(password, serverKey);
+  const hiddenNew = newPassword === undefined ? undefined : secret.hide(newPassword, serverKey);
+  if (hidden === null || hiddenNew === null) return channelLost(session);
+  return exchange(session, { call: request.call, body: { ...request.body, password: hidden, ...(hiddenNew === undefined ? {} : { newPassword: hiddenNew }) } });
+}
+
+function exchange(session: OracleNetSession | null, request: OracleNetRequest): OracleNetResponse {
   if (!session || !session.isOpen()) return channelLost(session);
   const answer = session.call(encodeRequest(request));
   const response = answer ? decodeResponse(answer) : null;

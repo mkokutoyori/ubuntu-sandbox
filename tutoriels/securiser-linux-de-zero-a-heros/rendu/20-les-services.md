@@ -93,41 +93,14 @@ drwx------    2 1000     1001         4096 Dec 23 14:00 .ssh
 30 packets captured
 30 packets received by filter
 0 packets dropped by kernel
-root@srv-tilleuls:~# tcpdump -r /tmp/ftp.pcap -A | grep -E "USER|PASS|230"
+root@srv-tilleuls:~# tcpdump -r /tmp/ftp.pcap -A | grep -E "USER|PASS|230 "
 reading from file /tmp/ftp.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [S], seq 2051456443, win 65535, options [mss 65496,sackOK,TS val 7230800 ecr 0,nop,wscale 7], length 0
-16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [S.], seq 1551289467, ack 2051456444, win 65535, options [mss 65496,sackOK,TS val 7230800 ecr 7230800,nop,wscale 7], length 0
-16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [.], ack 1, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
-16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [P.], seq 1:21, ack 1, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 20: FTP: 220 (vsFTPd 3.0.5)
-16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [.], ack 21, win 510, options [nop,nop,TS val 7230800 ecr 7230800], length 0
-16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [P.], seq 1:15, ack 21, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 14: FTP: USER camille
-.nUP.nUPUSER camille
-16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [P.], seq 21:55, ack 15, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 34: FTP: 331 Please specify the password.
-16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [.], ack 55, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
-16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [.], ack 15, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
-16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [P.], seq 15:33, ack 55, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 18: FTP: PASS Camille2024
-.nUP.nUPPASS Camille2024
-16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [P.], seq 55:78, ack 33, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 23: FTP: 230 Login successful.
-.nUP.nUP230 Login successful.
-16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [.], ack 78, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
-16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [.], ack 33, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
-16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [P.], seq 33:38, ack 78, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 5: FTP: PWD
-16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [P.], seq 78:124, ack 38, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 46: FTP: 257 "/home/camille" is the current directory
-16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [.], ack 124, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
-16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [.], ack 38, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
-16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [P.], seq 38:44, ack 124, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 6: FTP: EPSV
-16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [P.], seq 124:172, ack 44, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 48: FTP: 229 Entering Extended Passive Mode (|||34752|)
-16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [.], ack 172, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
-16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [.], ack 44, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
-16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [P.], seq 44:52, ack 172, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 8: FTP: TYPE A
-16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [P.], seq 172:202, ack 52, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 30: FTP: 200 Switching to ASCII mode.
-16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [.], ack 202, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
-16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [.], ack 52, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
-16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [P.], seq 52:58, ack 202, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 6: FTP: LIST
-16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [P.], seq 202:241, ack 58, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 39: FTP: 150 Here comes the directory listing.
-16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [.], ack 241, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
-16:00:40.125000 IP localhost.ftp > localhost.36604: Flags [P.], seq 241:265, ack 58, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 24: FTP: 226 Directory send OK.
-16:00:40.125000 IP localhost.36604 > localhost.ftp: Flags [.], ack 265, win 511, options [nop,nop,TS val 7230800 ecr 7230800], length 0
+16:00:41.524000 IP localhost.58668 > localhost.ftp: Flags [P.], seq 1:15, ack 21, win 511, options [nop,nop,TS val 7232200 ecr 7232200], length 14: FTP: USER camille
+.nZ..nZ.USER camille
+16:00:41.524000 IP localhost.58668 > localhost.ftp: Flags [P.], seq 15:33, ack 55, win 511, options [nop,nop,TS val 7232200 ecr 7232200], length 18: FTP: PASS Camille2024
+.nZ..nZ.PASS Camille2024
+16:00:41.524000 IP localhost.ftp > localhost.58668: Flags [P.], seq 55:78, ack 33, win 511, options [nop,nop,TS val 7232200 ecr 7232200], length 23: FTP: 230 Login successful.
+.nZ..nZ.230 Login successful.
 [1]+  Done                    tcpdump -i lo -c 30 -w /tmp/ftp.pcap tcp port 21
 ```
 
@@ -145,7 +118,7 @@ Regardons d'abord ce que systemd sait de `vsftpd` :
 root@srv-tilleuls:~# systemctl status vsftpd
 ● vsftpd.service - vsftpd FTP server
      Loaded: loaded (/lib/systemd/system/vsftpd.service; enabled; vendor preset: enabled)
-     Active: active (running) since Wed 2026-12-23 16:00:28 UTC; 11s ago
+     Active: active (running) since Wed 2026-12-23 16:00:29 UTC; 11s ago
    Main PID: 44 (vsftpd)
       Tasks: 1 (limit: 4665)
      Memory: 4.0M
@@ -153,7 +126,7 @@ root@srv-tilleuls:~# systemctl status vsftpd
      CGroup: /system.slice/vsftpd.service
              └─44 /usr/sbin/vsftpd /etc/vsftpd.conf
 
-Dec 23 16:00:28 srv-tilleuls systemd[1]: Started vsftpd FTP server.
+Dec 23 16:00:29 srv-tilleuls systemd[1]: Started vsftpd FTP server.
 ```
 
 La ligne `Loaded` dit d'où vient la description du service (`/lib/systemd/system/vsftpd.service`) et, surtout, qu'il est `enabled` : **activé**, c'est-à-dire démarré automatiquement à chaque boot. `vendor preset: enabled` indique le choix par défaut d'Ubuntu, celui qui s'applique à l'installation du paquet. La ligne `Active` dit qu'il tourne en ce moment (`active (running)`).
@@ -216,12 +189,12 @@ Failed to start vsftpd.service: Unit vsftpd.service is masked.
 root@srv-tilleuls:~# systemctl status vsftpd
 ○ vsftpd.service
      Loaded: masked (Reason: Unit vsftpd.service is masked.)
-     Active: inactive (dead) since Wed 2026-12-23 16:00:40 UTC; now
+     Active: inactive (dead) since Wed 2026-12-23 16:00:41 UTC; now
 
-Dec 23 16:00:28 srv-tilleuls systemd[1]: Started vsftpd FTP server.
-Dec 23 16:00:40 srv-tilleuls systemd[1]: Stopping vsftpd FTP server...
-Dec 23 16:00:40 srv-tilleuls systemd[1]: vsftpd.service: Deactivated successfully.
-Dec 23 16:00:40 srv-tilleuls systemd[1]: Stopped vsftpd FTP server.
+Dec 23 16:00:29 srv-tilleuls systemd[1]: Started vsftpd FTP server.
+Dec 23 16:00:41 srv-tilleuls systemd[1]: Stopping vsftpd FTP server...
+Dec 23 16:00:41 srv-tilleuls systemd[1]: vsftpd.service: Deactivated successfully.
+Dec 23 16:00:41 srv-tilleuls systemd[1]: Stopped vsftpd FTP server.
 ```
 
 Masquer, c'est remplacer la description du service par un lien vers `/dev/null`, le « trou noir » de Linux. systemd ne trouve plus rien à démarrer, et le dit : `Unit vsftpd.service is masked`. La ligne `Loaded` l'annonce aussi, avec la raison. C'est la bonne solution pour un service qu'on doit garder installé, mais qui ne doit démarrer sous aucun prétexte.
@@ -294,7 +267,7 @@ Vous avez croisé trois états pour une unité : `enabled`, `disabled` et `maske
 ```console
 root@srv-tilleuls:~# systemctl list-unit-files apt-daily.service apt-daily.timer
 UNIT FILE         STATE   VENDOR PRESET
-apt-daily.service static  -
+apt-daily.service static
 apt-daily.timer   enabled enabled
 
 2 unit files listed.

@@ -267,7 +267,7 @@ describe('Group 4: Cisco IOS — show ip nat translations', () => {
   it('4.1 show ip nat translations empty', async () => {
     await cfg(r, ['enable']);
     const out = await r.executeCommand('show ip nat translations');
-    expect(out).toMatch(/No NAT translations/i);
+    expect(out).toBe('');
   });
 
   it('4.2 show ip nat translations shows static entry', async () => {
@@ -366,9 +366,9 @@ describe('Group 5: Huawei VRP — nat static / nat outbound CLI', () => {
     expect(r._getNATEngine().getDynamicRules()).toHaveLength(0);
   });
 
-  it('5.7 nat inside marks interface as inside', async () => {
-    await cfg(r, ['system-view', 'interface GE0/0/0', 'nat inside']);
-    expect(r._getNATEngine().isInsideInterface('GE0/0/0')).toBe(true);
+  it('5.7 nat inside is an IOS command that VRP does not know', async () => {
+    await cfg(r, ['system-view', 'interface GE0/0/0']);
+    expect(await r.executeCommand('nat inside')).toContain('Error:');
   });
 });
 

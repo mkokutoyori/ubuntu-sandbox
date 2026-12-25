@@ -1,17 +1,40 @@
 import type { RmanError } from './RmanError';
+import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
 import { RMAN_ERRORS, rmanMessage, rmanStack } from './RmanMessages';
-import { formatFailureTime } from './pureUtils';
+import { formatFailureTime, rmanWall } from './pureUtils';
+import { rmanLexemes } from '../grammar/RmanLexer';
 
-const PLUGGABLE_NAME = /^(?:(RESTORE)|(RECOVER)(?:\s+COPY\s+OF)?|(VALIDATE)(?:\s+CHECK\s+LOGICAL|\s+COPY\s+OF)?|(LIST)\s+(?:BACKUP|COPY)\s+OF|(CROSSCHECK)\s+(?:BACKUP|COPY)\s+OF|(DELETE)\s+(?:BACKUP|COPY)\s+OF|(REPORT)\s+UNRECOVERABLE)\s+DATABASE\s+([A-Za-z_][\w$#]*)$/i;
+const CONTAINER_VERBS: ReadonlySet<string> = new Set(['backup', 'restore', 'recover', 'validate', 'list', 'crosscheck', 'delete', 'change', 'report', 'switch', 'flashback']);
+const NAMES: ReadonlySet<string> = new Set(['identifier', 'double-quoted-string', 'single-quoted-string']);
+const CHANGE_ACTIONS: ReadonlySet<string> = new Set(['available', 'unavailable', 'uncatalog', 'crosscheck', 'validate', 'delete']);
 
-const NOT_A_NAME: ReadonlySet<string> = new Set(['root', 'preview', 'validate', 'until', 'from', 'skip', 'noredo', 'delete', 'force', 'check', 'device', 'tag', 'like', 'summary', 'verbose', 'recoverable', 'completed', 'backed', 'for', 'guid', 'by']);
-
-export function pluggableNameOf(statement: string): { readonly verb: string; readonly name: string } | null {
-  const match = PLUGGABLE_NAME.exec(statement.trim().replace(/;$/, '').trim());
-  if (match === null || NOT_A_NAME.has(match[8].toLowerCase())) return null;
-  return { verb: (match.slice(1, 8).find(group => group !== undefined) ?? '').toLowerCase(), name: match[8].toUpperCase() };
+export interface ContainerDatabaseNamed {
+  readonly verb: string;
+  readonly action: string;
+  readonly name: string | null;
 }
 
-export function pluggableNameError(verb: string, name: string, at: Date): RmanError {
-  return rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, verb, formatFailureTime(at)), rmanMessage(RMAN_ERRORS.RMAN_06813, name));
+export function containerDatabaseNamed(statement: string): ContainerDatabaseNamed | null {
+  const tokens = rmanLexemes(statement).flatMap(lexeme => ('name' in lexeme ? [lexeme] : []));
+  const words = tokens.map(token => token.name);
+  const verb = words[0];
+  if (!CONTAINER_VERBS.has(verb) || words.includes('incarnation') || words.includes('until')) return null;
+  const root = words.indexOf('database root');
+  const named = words.findIndex((word, at) => NAMES.has(word) && words[at - 1] === 'database');
+  if (named < 0 && root < 0) return null;
+  const action = verb === 'change' ? words.find(word => CHANGE_ACTIONS.has(word)) ?? 'KEEP' : verb === 'switch' ? 'switch to copy' : verb;
+  return { verb, action, name: named < 0 ? null : tokens[named].text.replace(/^(['"])(.*)\1$/, '$2').toUpperCase() };
+}
+
+function isContainerDatabase(ctx: IRmanOracleContext): boolean {
+  return ctx.getSpfileParam?.('enable_pluggable_database')?.toUpperCase() === 'TRUE';
+}
+
+export function containerDatabaseRefusal(ctx: IRmanOracleContext, name: string | null): string | null {
+  if (!isContainerDatabase(ctx)) return RMAN_ERRORS.RMAN_07537;
+  return name === null ? null : rmanMessage(RMAN_ERRORS.RMAN_06813, name);
+}
+
+export function containerDatabaseError(ctx: IRmanOracleContext, action: string, refusal: string): RmanError {
+  return rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, action, formatFailureTime(rmanWall(ctx))), refusal);
 }

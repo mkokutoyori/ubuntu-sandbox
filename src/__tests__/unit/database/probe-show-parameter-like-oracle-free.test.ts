@@ -141,7 +141,7 @@ describe('SHOW PARAMETER renders like SQL*Plus on Oracle Free', () => {
       "select spid from v$process where addr = (select paddr from v$session where sid = sys_context('userenv', 'sid'));",
     );
     const [refused, processed, traceFile, , spid] = answer.split('\n');
-    expect(refused).toBe('ORA-00074: No process specified for debugging.');
+    expect(refused).toBe('ORA-00074: no process has been specified');
     expect(processed).toBe('Statement processed.');
     expect(traceFile).toBe(`${ORACLE_CONFIG.BASE}/diag/rdbms/${SID.toLowerCase()}/${SID}/trace/${SID}_ora_${spid.trim()}.trc`);
   });

@@ -1,12 +1,11 @@
-import { concatBytes } from '@/crypto/encoding';
+import { concatBytes, utf8ToBytes } from '@/crypto/encoding';
 export const PRINT_CHAR_THRESHOLD = 300;
 export const PRINT_LINE_THRESHOLD = 3;
 export const JSON_THRESHOLD = 4096;
 
-const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8');
 
-export const utf8 = (text: string): Uint8Array => encoder.encode(text);
+export const utf8 = utf8ToBytes;
 export const text = (bytes: Uint8Array): string => decoder.decode(bytes);
 
 export { equalBytes } from '@/crypto/encoding';
@@ -264,4 +263,8 @@ function asciiEllipsize(s: Uint8Array, newLength: number, percent: number, utf8L
   const x = Math.floor(((newLength - needSpace) * percent + 50) / 100);
   const suffixLength = newLength - x - needSpace;
   return concatBytes([s.slice(0, x), utf8Locale ? ELLIPSIS : utf8('...'), s.slice(s.length - suffixLength)]);
+}
+
+export function ellipsized(value: string, width: number, percent = 100): string {
+  return text(ellipsizeMem(utf8(value), width, percent, true) ?? utf8(value));
 }

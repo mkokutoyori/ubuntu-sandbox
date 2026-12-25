@@ -16,6 +16,8 @@
  * (P7-P11) all attach here, not to `WindowsPC`.
  */
 
+import { registerDeviceFamily } from './deviceFamilies';
+import { ON_DEMAND_ON_SERVER, SERVER_SERVICES } from './windows/server/shippedServices';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import type { IEventBus } from '@/events/EventBus';
 
@@ -117,6 +119,8 @@ interface TrackedMessage {
   dsnDelivered(to: string, dsnMessageId: string, bytes: number): void;
 }
 
+const DESKTOP_ONLY_TASKS = ['googleupdatetaskuser', 'onedrive standalone update task', 'simtesttask'];
+
 export class WindowsServer extends WindowsPC {
   private readonly roleManager: RoleManager = new RoleManager(this.getServiceManager());
   private directoryStore: DirectoryStore | null = null;
@@ -147,6 +151,8 @@ export class WindowsServer extends WindowsPC {
     super('windows-server', name, x, y);
     this.setCurrentUser('Administrator');
     this.shipRemoteManagement();
+    for (const task of DESKTOP_ONLY_TASKS) this.scheduledTasks.delete(task);
+    this.getServiceManager().shipServices(SERVER_SERVICES, ON_DEMAND_ON_SERVER);
     this.accountsPolicy.restore({ computerRole: 'SERVER', passwordComplexity: true });
     this.declareRoleListeners();
     this.roleManager.onFeatureLifecycle(() => this.materializeInstalledRoles());
@@ -685,7 +691,7 @@ export class WindowsServer extends WindowsPC {
     for (const role of roles) {
       for (const svcName of EXCHANGE_ROLE_SERVICES[role] ?? []) {
         if (!manager.getService(svcName)) {
-          manager.createService(svcName, { binaryPath: `${EXCHANGE_BIN_DIRECTORY}\\${EXCHANGE_SERVICE_IMAGES[svcName]}`, displayName: `Microsoft Exchange ${svcName.replace('MSExchange', '')}`, startType: 'Automatic' }, true);
+          manager.createService(svcName, { binaryPath: `${EXCHANGE_BIN_DIRECTORY}\\${EXCHANGE_SERVICE_IMAGES[svcName]}`, displayName: `Microsoft Exchange ${svcName.replace('MSExchange', '')}`, startType: 'Automatic', imageShipped: true }, true);
         }
         manager.startService(svcName, true);
       }
@@ -1935,11 +1941,11 @@ export class WindowsServer extends WindowsPC {
   private registerDcServices(): void {
     const svcMgr = this.getServiceManager();
     svcMgr.addService('NTDS', 'Active Directory Domain Services', 'AD DS Domain Controller service',
-      { account: 'NT AUTHORITY\\SYSTEM', processName: 'lsass.exe', binaryPath: 'C:\\Windows\\System32\\lsass.exe' });
+      { account: 'LocalSystem', processName: 'lsass.exe', binaryPath: 'C:\\Windows\\System32\\lsass.exe' });
     svcMgr.addService('Netlogon', 'Netlogon', 'Maintains a secure channel to a domain controller for authentication of users and services',
-      { dependencies: ['NTDS'], account: 'NT AUTHORITY\\SYSTEM' });
+      { dependencies: ['NTDS'], account: 'LocalSystem' });
     svcMgr.addService('Kdc', 'Kerberos Key Distribution Center', 'Issues session tickets and temporary session keys used in the Windows Kerberos SSO scheme',
-      { dependencies: ['NTDS'], account: 'NT AUTHORITY\\SYSTEM' });
+      { dependencies: ['NTDS'], account: 'LocalSystem' });
     svcMgr.addService('ADWS', 'Active Directory Web Services', 'Provides a web service interface to Active Directory domains',
       { dependencies: ['NTDS'], account: 'NT AUTHORITY\\NETWORK SERVICE', processName: 'Microsoft.ActiveDirectory.WebServices.exe' });
     this.startDomainTimeServer();
@@ -1980,3 +1986,5 @@ export class WindowsServer extends WindowsPC {
     this.smbShares.add('NETLOGON', scriptsPath, { description: 'Logon server share', permissions });
   }
 }
+
+registerDeviceFamily('WindowsServer', WindowsServer);

@@ -3,7 +3,7 @@
  * vrai poste.
  *
  * Mesure avant correction, dans le lab du chapitre 16 du livre FortiGate : apres Add-VpnConnection puis export et import,
- * `Get-VpnConnection -Name Siege` repondait « Cannot find the specified phone book entry. » — le profil cree par le lecteur
+ * `Get-VpnConnection -Name Siege` repondait « The system could not find the phone book entry for this connection. » — le profil cree par le lecteur
  * disparaissait au premier enregistrement du lab, alors que le magasin de certificats racine, lui, revenait.
  *
  * Discrimine par `git stash` de src : 4 des 6 cas tombent. Passent des deux cotes : le TEMOIN (le profil est lu avant l'export,
@@ -67,7 +67,7 @@ describe('Le carnet VPN de Windows survit a l export', () => {
     const before = await run(pc, 'Get-VpnConnection -Name Siege');
     const copy = await roundTrip(pc);
     const after = await run(copy, 'Get-VpnConnection -Name Siege');
-    expect(after).not.toContain('Cannot find the specified phone book entry.');
+    expect(after).not.toContain('The system could not find the phone book entry for this connection.');
     expect(after).toBe(before);
   });
 

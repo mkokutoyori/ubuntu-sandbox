@@ -162,7 +162,7 @@ describe('Cisco spanning-tree uplinkfast — real behavioral effect', () => {
 // Date.now() timer plumbing, which this pass does not touch) ────────────
 
 function fakePort(name: string): Port {
-  return { getName: () => name, getIsUp: () => true, isConnected: () => true } as unknown as Port;
+  return { getName: () => name, getIsUp: () => true, isConnected: () => true, isOperationallyUp: () => true } as unknown as Port;
 }
 
 function makeInstanceAgent() {

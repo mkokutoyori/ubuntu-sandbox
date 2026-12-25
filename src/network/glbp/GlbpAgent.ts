@@ -99,9 +99,7 @@ export class GlbpAgent extends FhrpAgentBase<GlbpGroupRuntime> {
     if (existing) {
       existing.decrement = decrement;
     } else {
-      const port = this.host.getPort(target);
-      const down = !!port && (!port.getIsUp() || !port.isConnected());
-      g.tracks.push({ target, decrement, down });
+      g.tracks.push({ target, decrement, down: this.trackedTargetIsDown(target) });
     }
     this.syncOwnWeighting(g);
     this.advertiseIfDue(g);
@@ -113,6 +111,11 @@ export class GlbpAgent extends FhrpAgentBase<GlbpGroupRuntime> {
     const idx = g.tracks.findIndex(t => t.target === target);
     if (idx < 0) return;
     g.tracks.splice(idx, 1);
+    this.syncOwnWeighting(g);
+    this.advertiseIfDue(g);
+  }
+
+  protected override onTrackedPriorityChanged(g: GlbpGroupRuntime): void {
     this.syncOwnWeighting(g);
     this.advertiseIfDue(g);
   }

@@ -50,6 +50,8 @@ export function cmdSc(ctx: ScContext, args: string[]): string {
     case 'create':      return scCreate(ctx, subArgs);
     case 'delete':      return scDelete(ctx, subArgs);
     case 'description': return scDescription(ctx, subArgs);
+    case 'qdescription': return scDescription(ctx, subArgs.slice(0, 1));
+    case 'enumdepend':  return scEnumDepend(ctx, subArgs);
     case 'qfailure':    return scQfailure(ctx, subArgs);
     case 'failure':     return scFailure(ctx, subArgs);
     case 'sdshow':      return scSdshow(ctx, subArgs);
@@ -180,6 +182,13 @@ function scContinue(ctx: ScContext, args: string[]): string {
   return output;
 }
 
+function scEnumDepend(ctx: ScContext, args: string[]): string {
+  if (args.length === 0) return '[SC] EnumDependentServices: service name required.';
+  const svc = ctx.serviceManager.getService(args[0]);
+  if (!svc) return `[SC] OpenService FAILED 1060:\n\nThe specified service does not exist as an installed service.`;
+  return ctx.serviceManager.formatScEnumDependents(svc);
+}
+
 function scConfig(ctx: ScContext, args: string[]): string {
   if (args.length < 2) return '[SC] ChangeServiceConfig: service name and option required.';
 
@@ -200,6 +209,16 @@ function scConfig(ctx: ScContext, args: string[]): string {
   if (opts.depend !== undefined) {
     const deps = opts.depend.split('/').map(s => s.trim()).filter(Boolean);
     const err = ctx.serviceManager.setDependencies(name, deps, ctx.isAdmin);
+    if (err) return `[SC] ChangeServiceConfig FAILED${errorNumberOf(err)}:\n\n${err}`;
+  }
+
+  if (opts.binpath !== undefined) {
+    const err = ctx.serviceManager.setBinaryPath(name, opts.binpath, ctx.isAdmin);
+    if (err) return `[SC] ChangeServiceConfig FAILED${errorNumberOf(err)}:\n\n${err}`;
+  }
+
+  if (opts.displayname !== undefined) {
+    const err = ctx.serviceManager.setDisplayName(name, opts.displayname, ctx.isAdmin);
     if (err) return `[SC] ChangeServiceConfig FAILED${errorNumberOf(err)}:\n\n${err}`;
   }
 
@@ -227,12 +246,12 @@ function scCreate(ctx: ScContext, args: string[]): string {
     binaryPath: opts.binpath,
     displayName: opts.displayname || name,
     startType: opts.start ? startTypeMap[opts.start.toLowerCase()] : undefined,
+    account: opts.obj,
     dependencies: opts.depend ? opts.depend.split('/').map(s => s.trim()).filter(Boolean) : undefined,
   }, ctx.isAdmin, ctx.currentUser);
 
   if (err) {
-    if (err.includes('already exists')) return `[SC] CreateService FAILED 1073:\n\n${err}`;
-    return `[SC] CreateService FAILED:\n\n${err}`;
+    return `[SC] CreateService FAILED${errorNumberOf(err)}:\n\n${err}`;
   }
 
   return '[SC] CreateService SUCCESS';
@@ -244,8 +263,7 @@ function scDelete(ctx: ScContext, args: string[]): string {
   const err = ctx.serviceManager.deleteService(name, ctx.isAdmin);
   if (err) {
     if (err.includes('Cannot delete')) return `[SC] DeleteService FAILED:\n\n${err}`;
-    if (err.includes('must be stopped')) return `[SC] DeleteService FAILED 1072:\n\nThe service must be stopped before deleting.`;
-    return `[SC] DeleteService FAILED:\n\n${err}`;
+    return `[SC] DeleteService FAILED${errorNumberOf(err)}:\n\n${err}`;
   }
   return '[SC] DeleteService SUCCESS';
 }
@@ -351,19 +369,23 @@ function scSdshow(ctx: ScContext, args: string[]): string {
 function parseScOptions(args: string[]): Record<string, string> {
   const result: Record<string, string> = {};
   const normalizeKey = (raw: string): string => raw.toLowerCase().replace(/\s/g, '');
-  const unquote = (raw: string): string => raw.replace(/^["']|["']$/g, '');
   for (let i = 0; i < args.length; i++) {
     const token = args[i];
     // Handle "binPath=" "value" and "binpath=value"
     if (token.endsWith('=')) {
-      result[normalizeKey(token.slice(0, -1))] = unquote(args[i + 1] || '');
+      result[normalizeKey(token.slice(0, -1))] = args[i + 1] || '';
       i++;
     } else if (token.includes('=')) {
       const separator = token.indexOf('=');
-      result[normalizeKey(token.slice(0, separator))] = unquote(token.slice(separator + 1));
+      result[normalizeKey(token.slice(0, separator))] = token.slice(separator + 1);
     }
   }
   return result;
 }
 
-function errorNumberOf(message: string): string { return message === WIN32_MESSAGES.get(5) ? ' 5' : ''; }
+const REPORTED_ERRORS = [2, 5, 1072, 1073];
+
+function errorNumberOf(message: string): string {
+  const code = REPORTED_ERRORS.find(candidate => WIN32_MESSAGES.get(candidate) === message);
+  return code === undefined ? '' : ` ${code}`;
+}

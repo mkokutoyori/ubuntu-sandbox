@@ -1,6 +1,9 @@
 import type { CompletionItem } from '@/terminal/completion/sql/types';
-import { GrammarCompleter, type GrammarCompletion } from '@/terminal/completion';
-import { RMAN_TEMPLATES } from './RmanGrammar';
+import { GrammarCompleter, scanWords, type WordScan } from '@/terminal/completion';
+import { SQLPLUS_SQL_TEMPLATES } from '@/terminal/subshells/sqlplus/SqlPlusGrammar';
+import { continuationsAfter, qualifiedWord } from '../grammar/continuations';
+import { isSqlStatement } from '../core/sqlStatement';
+import { inTypingOrder } from './rmanVocabulary';
 import { FORMAT_VARIABLES } from '../core/formatSpec';
 
 export interface RmanCompletionSources {
@@ -9,7 +12,15 @@ export interface RmanCompletionSources {
   tags(): readonly string[];
   backupSets(): readonly number[];
   scripts(): readonly string[];
+  inBlock(): boolean;
 }
+
+export interface RmanCompletion {
+  readonly candidates: string[];
+  readonly start: number;
+}
+
+const WORDS: WordScan = { quotes: ["'", '"'], breakers: ';{}', separators: '(),=', escape: null };
 
 const ENCRYPTION_ALGORITHMS = ['AES128', 'AES192', 'AES256'];
 const COMPRESSION_ALGORITHMS = ['BASIC', 'LOW', 'MEDIUM', 'HIGH'];
@@ -57,23 +68,50 @@ const KEYWORD_DESCRIPTIONS: Readonly<Record<string, string>> = {
   SEQUENCE: 'an archived log sequence number',
 };
 
+const DEVICE_TYPES = ['DISK', 'SBT'];
+
+const quoted = (value: string): string => `'${value}'`;
+
 export class RmanCompleter {
-  private readonly grammar: GrammarCompleter;
+  private readonly sql: GrammarCompleter;
 
   constructor(private readonly sources: RmanCompletionSources) {
-    this.grammar = new GrammarCompleter(RMAN_TEMPLATES, {
-      tablespace: () => sources.tablespaces(),
-      datafile: () => sources.datafiles().map(String),
-      tag: () => sources.tags(),
-      backupset: () => sources.backupSets().map(String),
-      script: () => sources.scripts(),
-      algorithm: () => ENCRYPTION_ALGORITHMS,
-      compression: () => COMPRESSION_ALGORITHMS,
-    });
+    this.sql = new GrammarCompleter(SQLPLUS_SQL_TEMPLATES, { tablespace: () => sources.tablespaces() });
   }
 
-  complete(line: string): GrammarCompletion {
-    return this.grammar.complete(line);
+  complete(line: string): RmanCompletion {
+    const { typing, typingStart: start } = scanWords(line, WORDS);
+    const { statement, inBlock } = this.statementBefore(line.slice(0, start));
+    if (isSqlStatement(statement.trim())) return this.sql.complete(line);
+    const { words, unlisted, acceptsAValue, before } = continuationsAfter(statement, inBlock ? 'block' : 'prompt');
+    const values = acceptsAValue ? this.valuesOf(qualifiedWord(before)) : [];
+    const offered = [...values, ...inTypingOrder(words, unlisted).map((word) => word.toUpperCase())];
+    return { start, candidates: [...new Set(offered)].filter((text) => text.toUpperCase().startsWith(typing.toUpperCase())) };
+  }
+
+  private statementBefore(text: string): { readonly statement: string; readonly inBlock: boolean } {
+    let inBlock = this.sources.inBlock();
+    let from = 0;
+    for (const { 0: mark, index } of text.matchAll(/'[^']*'|"[^"]*"|[;{}]/g)) {
+      if (mark.length > 1) continue;
+      if (mark !== ';') inBlock = mark === '{';
+      from = index + 1;
+    }
+    return { statement: text.slice(from), inBlock };
+  }
+
+  private valuesOf([owner, word]: readonly string[]): readonly string[] {
+    switch (word ?? owner) {
+      case 'tablespace': return this.sources.tablespaces();
+      case 'datafile': return this.sources.datafiles().map(String);
+      case 'backupset': return this.sources.backupSets().map(String);
+      case 'tag': return this.sources.tags().map(quoted);
+      case 'script': return this.sources.scripts();
+      case 'type': return owner === 'device' ? DEVICE_TYPES : [];
+      case 'to': return owner === 'type' ? DEVICE_TYPES : [];
+      case 'algorithm': return (owner === 'encryption' ? ENCRYPTION_ALGORITHMS : COMPRESSION_ALGORITHMS).map(quoted);
+      default: return [];
+    }
   }
 
   items(line: string): { readonly items: readonly CompletionItem[]; readonly start: number } {
@@ -87,7 +125,7 @@ export class RmanCompleter {
         items: FORMAT_VARIABLES.filter(({ token }) => token.startsWith(pending)).map(({ token, description }, rank) => ({ text: token, kind: 'value' as const, detail: description, documentation: `${token} — ${description}`, tier: 1 + rank / 1000 })),
       };
     }
-    const { candidates, start } = this.grammar.complete(line);
+    const { candidates, start } = this.complete(line);
     const described = new Map<string, CompletionItem>();
     const note = (text: string, kind: CompletionItem['kind'], detail: string): void => {
       const known = described.get(text);
@@ -95,7 +133,7 @@ export class RmanCompleter {
     };
     this.sources.tablespaces().forEach((name) => note(name, 'tablespace', 'tablespace'));
     this.sources.datafiles().forEach((number) => note(String(number), 'value', 'datafile'));
-    this.sources.tags().forEach((name) => note(name, 'value', 'backup tag'));
+    this.sources.tags().forEach((name) => note(quoted(name), 'value', 'backup tag'));
     this.sources.backupSets().forEach((key) => note(String(key), 'value', 'backup set'));
     this.sources.scripts().forEach((name) => note(name, 'value', 'stored script'));
     const documented = (text: string): CompletionItem => {
@@ -105,9 +143,5 @@ export class RmanCompleter {
       return description === undefined ? { text, kind: 'keyword' } : { text, kind: 'keyword', detail: description, documentation: `${text} — ${description}` };
     };
     return { start, items: candidates.map((text, rank) => ({ ...documented(text), tier: 1 + rank / 1000 })) };
-  }
-
-  isComplete(line: string): boolean {
-    return this.grammar.isComplete(line);
   }
 }

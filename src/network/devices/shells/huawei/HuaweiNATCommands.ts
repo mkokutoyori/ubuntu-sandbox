@@ -36,6 +36,7 @@ export function registerHuaweiNATInterfaceCommands(trie: CommandTrie, ctx: Huawe
     const ifName = ctx.getSelectedInterface();
     if (!ifName) return 'Error: No interface selected.';
     ctx.r()._getNATEngine().setOutsideInterface(ifName);
+    ctx.r()._getNATEngine().implyInsideInterfaces();
     ctx.r()._getNATEngine().addStaticEntry({ localIP, globalIP });
     return '';
   });
@@ -62,6 +63,7 @@ export function registerHuaweiNATInterfaceCommands(trie: CommandTrie, ctx: Huawe
     const ifName = ctx.getSelectedInterface();
     if (!ifName) return 'Error: No interface selected.';
     engine.setOutsideInterface(ifName);
+    engine.implyInsideInterfaces();
     const noPat = args.includes('no-pat');
     if (args[1]?.toLowerCase() === 'address-group' && args[2]) {
       const poolName = stripQ(args[2]);
@@ -99,6 +101,7 @@ export function registerHuaweiNATInterfaceCommands(trie: CommandTrie, ctx: Huawe
     const ifName = ctx.getSelectedInterface();
     if (!ifName) return 'Error: No interface selected.';
     ctx.r()._getNATEngine().setOutsideInterface(ifName);
+    ctx.r()._getNATEngine().implyInsideInterfaces();
     const res = ctx.r()._getNATEngine().addStaticEntry({ localIP, globalIP, protocol: proto as 'tcp' | 'udp', localPort, globalPort });
     if (res.ok === false) return `Error: NAT server conflict (${res.reason}).`;
     return '';
@@ -136,21 +139,6 @@ export function registerHuaweiNATInterfaceCommands(trie: CommandTrie, ctx: Huawe
     else if (proto === 'icmp') engine.setTimeouts({ icmp: s * 1000 });
     else if (proto === 'tcp-syn' || proto === 'syn') engine.setTimeouts({ tcpHalfOpen: s * 1000 });
     else return `Error: Unknown protocol "${args[0]}".`;
-    return '';
-  });
-
-  // nat inside (mark interface as inside)
-  trie.register('nat inside', 'Mark interface as NAT inside', () => {
-    const ifName = ctx.getSelectedInterface();
-    if (!ifName) return 'Error: No interface selected.';
-    ctx.r()._getNATEngine().setInsideInterface(ifName);
-    return '';
-  });
-
-  trie.register('undo nat inside', 'Remove NAT inside designation', () => {
-    const ifName = ctx.getSelectedInterface();
-    if (!ifName) return 'Error: No interface selected.';
-    ctx.r()._getNATEngine().removeInsideInterface(ifName);
     return '';
   });
 
@@ -375,8 +363,6 @@ export function runningConfigNATHuawei(router: Router, ifName: string): string[]
   const engine = router._getNATEngine();
   const lines: string[] = [];
 
-  // Show nat inside/outside designation
-  if (engine.isInsideInterface(ifName)) lines.push(' nat inside');
   if (engine.isOutsideInterface(ifName)) {
     // Show nat static entries (global config, not per-interface, but Huawei shows under interface)
     for (const e of engine.getStaticEntries()) {

@@ -1,0 +1,109 @@
+
+Recovery Manager: Release 19.0.0.0.0 - Production on Thu Dec 24 07:31:46 2026
+Version 19.3.0.0.0
+
+Copyright (c) 1982, 2019, Oracle and/or its affiliates.  All rights reserved.
+
+connected to target database: ORCL (DBID=1780439976)
+
+RMAN> 
+using target database control file instead of recovery catalog
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of list command at 12/24/2026 07:31:48
+ORA-01801: date format is too long for internal buffer
+
+RMAN> 
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of list command at 12/24/2026 07:31:48
+ORA-01801: date format is too long for internal buffer
+
+RMAN> 
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of list command at 12/24/2026 07:31:48
+ORA-01801: date format is too long for internal buffer
+
+RMAN> 
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of crosscheck command at 12/24/2026 07:31:48
+ORA-01801: date format is too long for internal buffer
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of validate command at 12/24/2026 07:31:48
+ORA-01801: date format is too long for internal buffer
+
+RMAN> 
+specification does not match any backup in the repository
+
+RMAN> 
+Starting restore at 24-DEC-26
+using channel ORA_DISK_1
+
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of restore command at 12/24/2026 07:31:48
+RMAN-20207: UNTIL TIME or RECOVERY WINDOW is before RESETLOGS time
+
+RMAN> 
+Report of obsolete backups and copies
+Type                 Key    Completion Time    Filename/Handle
+-------------------- ------ ------------------ --------------------
+Backup Set           556    24-DEC-26         
+  Backup Piece       662    24-DEC-26          /opt/oracle/bk/c-1780439976-20261224-19
+Backup Set           557    24-DEC-26         
+  Backup Piece       663    24-DEC-26          /opt/oracle/bk/c-1780439976-20261224-1a
+Backup Set           558    24-DEC-26         
+  Backup Piece       664    24-DEC-26          /opt/oracle/bk/c-1780439976-20261224-1b
+Backup Set           559    24-DEC-26         
+  Backup Piece       665    24-DEC-26          /opt/oracle/bk/c-1780439976-20261224-1c
+Backup Set           560    24-DEC-26         
+  Backup Piece       666    24-DEC-26          /opt/oracle/bk/c-1780439976-20261224-1d
+Backup Set           561    24-DEC-26         
+  Backup Piece       667    24-DEC-26          /opt/oracle/bk/c-1780439976-20261224-1e
+Backup Set           562    24-DEC-26         
+  Backup Piece       668    24-DEC-26          /opt/oracle/bk/c-1780439976-20261224-1f
+Backup Set           563    24-DEC-26         
+  Backup Piece       669    24-DEC-26          /opt/oracle/bk/c-1780439976-20261224-20
+Backup Set           564    24-DEC-26         
+  Backup Piece       670    24-DEC-26          /opt/oracle/bk/c-1780439976-20261224-21
+Backup Set           565    24-DEC-26         
+  Backup Piece       671    24-DEC-26          /opt/oracle/bk/c-1780439976-20261224-22
+Backup Set           566    24-DEC-26         
+  Backup Piece       672    24-DEC-26          /opt/oracle/bk/c-1780439976-20261224-23
+Backup Set           567    24-DEC-26         
+  Backup Piece       673    24-DEC-26          /opt/oracle/bk/c-1780439976-20261224-24
+Backup Set           568    24-DEC-26         
+  Backup Piece       674    24-DEC-26          /opt/oracle/bk/c-1780439976-20261224-25
+Backup Set           569    24-DEC-26         
+  Backup Piece       675    24-DEC-26          /opt/oracle/bk/c-1780439976-20261224-26
+Backup Set           570    24-DEC-26         
+  Backup Piece       676    24-DEC-26          /opt/oracle/bk/c-1780439976-20261224-27
+Backup Set           571    24-DEC-26         
+  Backup Piece       677    24-DEC-26          /opt/oracle/bk/c-1780439976-20261224-28
+Backup Set           572    24-DEC-26         
+  Backup Piece       678    24-DEC-26          /opt/oracle/bk/c-1780439976-20261224-29
+Backup Set           573    24-DEC-26         
+  Backup Piece       679    24-DEC-26          /opt/oracle/bk/c-1780439976-20261224-2a
+Backup Set           574    24-DEC-26         
+  Backup Piece       680    24-DEC-26          /opt/oracle/bk/c-1780439976-20261224-2b
+Backup Set           575    24-DEC-26         
+  Backup Piece       681    24-DEC-26          /opt/oracle/bk/c-1780439976-20261224-2c
+
+RMAN> 
+
+Recovery Manager complete.

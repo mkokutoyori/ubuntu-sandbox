@@ -31,6 +31,7 @@ export interface DbLinkCaller {
 }
 
 export interface SqlCommandHost {
+  namesStoredUnit(schema: string, name: string): boolean;
   connectionLostError(sid: number): TerminationError;
   auditShutdown(sessionSid: number, mode: ShutdownStatement['mode']): void;
   recordSysOperation(sessionSid: number, text: string, commandType: number, returncode: number): void;

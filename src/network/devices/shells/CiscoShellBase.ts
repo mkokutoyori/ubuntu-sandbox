@@ -26,9 +26,11 @@ import type { IPv4Packet } from '../../core/types';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { CiscoFileSystem } from './cisco/CiscoFileSystem';
+import { noteReload, settleRestartCause } from './cisco/ciscoRestartCause';
 import type { TcpStack } from '@/network/tcp/TcpStack';
 import { IPAddress } from '@/network/core/types';
 import { IOS_SSH } from '@/terminal/ssh/sshDialect';
+import { Reclaimable } from '@/lib/Reclaimable';
 import { CommandTable } from '@/cli/CommandTable';
 import {
   TIME_RANGE_FAMILY,
@@ -55,6 +57,7 @@ import type { CommandSpec, TreeNode, LiveValuesPort } from '@/cli/CommandTable';
  * un profil IKEv2, ou la commande n'est pas la meme.
  */
 export type SocleLegend = readonly [readonly string[], string, (readonly string[])?];
+import { EXEC_LEGENDS } from './cisco/ciscoExecLegends';
 import { showIpDhcpSpecs, type DhcpViewServer } from '@/cli/commands/show/showIpDhcp';
 import { ipv6DhcpFamily, type Ipv6DhcpHost } from '@/cli/commands/dhcp/ipv6DhcpFamily';
 import { showConfigViewSpecs } from '@/cli/commands/show/showSlice';
@@ -581,6 +584,15 @@ const COMMON_TIME_ZONES: readonly string[] = [
   'EST', 'CST', 'MST', 'PST', 'AST', 'HST', 'AKST',
 ];
 
+interface SocleIndex {
+  readonly table: CommandTable;
+  pathsByInitial?: Map<string, Map<string, string[][]>>;
+  pathsByScope?: Map<string, string[][]>;
+  specsByInitial?: Map<string, CommandSpec[]>;
+  negationsByMode?: Map<string, Map<string, CommandSpec>>;
+  valuelessUndo?: Set<string>;
+}
+
 export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
   // ─── State ───────────────────────────────────────────────────────
   protected mode: string = 'user';
@@ -679,18 +691,37 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
   }
 
   private rebootDevice(device: TDevice): void {
+    noteReload(device);
+    device.powerOff();
+    device.powerOn();
+    this.reinitialiserSessionApresRedemarrage();
+  }
+
+  beginBoot(device: TDevice): void {
     this.attachLoggingToDevice(device);
     this.logging.startReload();
     this.logging.holdUntilBoot();
+  }
+
+  bootFromNvram(device: TDevice): void {
     this.adoptPendingConfigRegister(device);
-    device.powerOff();
-    device.powerOn();
-    this.completeBoot(device, this.loadStartupConfigAtBoot(device));
-    this.reinitialiserSessionApresRedemarrage();
+    settleRestartCause(device);
     this.terminalMonitor = false;
     this.cmdHistory = [];
     this.aliases.reset();
     this.debugConsole.length = 0;
+    this.loadingStartupConfig = true;
+    let configuredFromMemory = false;
+    try {
+      configuredFromMemory = this.loadStartupConfigAtBoot(device);
+    } finally {
+      this.loadingStartupConfig = false;
+    }
+    for (const [name, port] of device._getPortsInternal()) {
+      if (port.isConnected() && port.isOperationallyUp()) this.logging.noteLinkUp(name);
+    }
+    this.completeBoot(device, configuredFromMemory);
+    this.reinitialiserSessionApresRedemarrage();
     (device as unknown as { getDebugService?: () => { disableAll?: () => void } }).getDebugService?.().disableAll?.();
   }
 
@@ -2564,8 +2595,11 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       && !(head.length >= 3 && 'interface'.startsWith(head));
   }
 
+  protected interfacesNamedByRange: readonly string[] = [];
+
   protected spreadOverRange(device: TDevice, input: string): Array<string | Promise<string>> {
     const members = this.selectedInterfaceRange;
+    this.interfacesNamedByRange = members;
     const outputs: Array<string | Promise<string>> = [];
     for (const member of members) {
       const memberMode = this.modeOfInterface(member);
@@ -2576,9 +2610,11 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       if (this.mode !== memberMode) {
         this.selectedInterfaceRange = [];
         this.interfaceRangeMode = false;
+        this.interfacesNamedByRange = [];
         return outputs;
       }
     }
+    this.interfacesNamedByRange = [];
     this.selectedInterface = members[0];
     this.selectedInterfaceRange = members;
     this.mode = this.modeOfInterface(members[0]);
@@ -3083,11 +3119,11 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
     };
   }
 
-  private socleCheminsParInitiale?: Map<string, Map<string, string[][]>>;
 
   private cheminsDuSocleParInitiale(table: CommandTable, scope: AuthScope): ReadonlyMap<string, string[][]> {
-    if (!this.socleCheminsParInitiale) this.socleCheminsParInitiale = new Map();
-    let index = this.socleCheminsParInitiale.get(scope);
+    const held = this.socle.get();
+    held.pathsByInitial ??= new Map();
+    let index = held.pathsByInitial.get(scope);
     if (index === undefined) {
       index = new Map();
       for (const chemin of this.cheminsDuSocle(table, scope)) {
@@ -3095,13 +3131,13 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
         liste.push(chemin);
         index.set(chemin[0], liste);
       }
-      this.socleCheminsParInitiale.set(scope, index);
+      held.pathsByInitial.set(scope, index);
     }
     return index;
   }
 
   private cheminsDuSocle(table: CommandTable, scope: AuthScope): readonly string[][] {
-    if (!this.socleCheminsParPortee) {
+    if (!this.socle.get().pathsByScope) {
       const index = new Map<string, string[][]>();
       for (const spec of table.specs()) {
         const chemin = CiscoShellBase.keywordPathOf(spec);
@@ -3112,26 +3148,26 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
           index.set(portee, liste);
         }
       }
-      this.socleCheminsParPortee = index;
+      this.socle.get().pathsByScope = index;
     }
-    return this.socleCheminsParPortee.get(scope) ?? [];
+    return this.socle.get().pathsByScope.get(scope) ?? [];
   }
 
   private undoSansValeur(table: CommandTable, mode: string, chemin: string): boolean {
-    if (!this.socleUndoSansValeur) {
+    if (!this.socle.get().valuelessUndo) {
       const vus = new Set<string>();
       for (const spec of table.specs()) {
         if (spec.undoRequiresArgument !== true) continue;
         const mots = CiscoShellBase.keywordPathOf(spec).join(' ');
         for (const m of spec.modes) vus.add(`${m} ${mots}`);
       }
-      this.socleUndoSansValeur = vus;
+      this.socle.get().valuelessUndo = vus;
     }
-    return this.socleUndoSansValeur.has(`${mode} ${chemin}`);
+    return this.socle.get().valuelessUndo.has(`${mode} ${chemin}`);
   }
 
   private specsParInitiale(table: CommandTable): Map<string, CommandSpec[]> {
-    if (!this.socleSpecsParInitiale) {
+    if (!this.socle.get().specsByInitial) {
       const index = new Map<string, CommandSpec[]>();
       for (const spec of table.specs()) {
         const initiale = CiscoShellBase.keywordPathOf(spec)[0]?.[0];
@@ -3139,9 +3175,9 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
         const seau = index.get(initiale);
         if (seau) seau.push(spec); else index.set(initiale, [spec]);
       }
-      this.socleSpecsParInitiale = index;
+      this.socle.get().specsByInitial = index;
     }
-    return this.socleSpecsParInitiale;
+    return this.socle.get().specsByInitial;
   }
 
   private niveauDeclareParLeSocle(cmdPart: string): number | null {
@@ -3431,7 +3467,12 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
     console.error(`[CLI] handler crashed on "${cmdPart}":`, detail);
   }
 
-  private socleInstance?: CommandTable;
+  private readonly socle = new Reclaimable<SocleIndex>(() => {
+    const table = new CommandTable();
+    for (const spec of this.socleSpecs()) table.declare(spec);
+    for (const [path, legend, modes] of this.socleLegends()) table.describePath(path, legend, modes);
+    return { table };
+  });
   /*
    * Les chemins du socle, indexes par PORTEE et par MODE.
    *
@@ -3439,10 +3480,6 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
    * entiere a chaque frappe et a chaque `?` ; la table ne change plus
    * une fois construite, donc l'index se calcule une fois avec elle.
    */
-  private socleCheminsParPortee?: Map<string, string[][]>;
-  private socleSpecsParInitiale?: Map<string, CommandSpec[]>;
-  private socleNegationsParMode?: Map<string, Map<string, CommandSpec>>;
-  private socleUndoSansValeur?: Set<string>;
 
   private readonly socleFields: Record<string, string | undefined> = {};
 
@@ -7153,6 +7190,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
 
   protected socleLegends(): SocleLegend[] {
     return [
+      ...EXEC_LEGENDS.map(([word, legend]) => [[word], legend, ['user', 'privileged']] as SocleLegend),
       [['debug'], 'Enable debugging functions'],
       [['undebug'], 'Disable debugging functions'],
       [['show', 'ip', 'http'], 'HTTP information'],
@@ -7175,18 +7213,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
   }
 
   protected socleTable(): CommandTable | null {
-    if (!this.socleInstance) {
-      this.socleCheminsParPortee = undefined;
-      this.socleSpecsParInitiale = undefined;
-      this.socleNegationsParMode = undefined;
-      this.socleUndoSansValeur = undefined;
-      this.socleInstance = new CommandTable();
-      for (const spec of this.socleSpecs()) this.socleInstance.declare(spec);
-      for (const [path, legend, modes] of this.socleLegends()) {
-        this.socleInstance.describePath(path, legend, modes);
-      }
-    }
-    return this.socleInstance;
+    return this.socle.get().table;
   }
 
   /**
@@ -7908,7 +7935,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
   }
 
   private negationsParMode(table: CommandTable): Map<string, Map<string, CommandSpec>> {
-    if (!this.socleNegationsParMode) {
+    if (!this.socle.get().negationsByMode) {
       const index = new Map<string, Map<string, CommandSpec>>();
       const poser = (mode: string, cle: string, spec: CommandSpec, exact: boolean): void => {
         let parChemin = index.get(mode);
@@ -7929,9 +7956,9 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
           poser(mode, mots.join(' '), spec, true);
         }
       }
-      this.socleNegationsParMode = index;
+      this.socle.get().negationsByMode = index;
     }
-    return this.socleNegationsParMode;
+    return this.socle.get().negationsByMode;
   }
 
   private negationSous(
@@ -8074,10 +8101,10 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       && (parsed.refusePar !== undefined || this.trieIgnoreLaRacine(cmdPart))
       && !this.trieProlonge(cmdPart)
       && !this.trieConnait(cmdPart, parsed.position)) {
-      if (parsed.refusePar === 'niveau') return CISCO_ERRORS.INVALID_INPUT;
       return renderCliDiagnostic('invalid', {
         line: cmdPart,
-        tokenOffset: CiscoShellBase.offsetOfWord(cmdPart, parsed.position),
+        tokenOffset: parsed.refusePar === 'niveau'
+          ? this.withheldWordOffset(cmdPart) : CiscoShellBase.offsetOfWord(cmdPart, parsed.position),
       });
     }
     if (parsed.status === 'ambiguous' && !this.trieResoutExactement(cmdPart)) {
@@ -8172,13 +8199,8 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
     // comme un nom d'hote a joindre. La confondre avec un refus ferait
     // repondre le caret la ou une vraie machine tente une resolution.
     const defaut = this.niveauParDefautDe(cmdPart);
-    if (defaut !== null && this.autorisation().authorize({
-      principal: this.mandataire(),
-      scope: scopeForMode(this.mode),
-      command: cmdPart,
-      defaultLevel: defaut,
-    }) === 'absent') {
-      return CISCO_ERRORS.INVALID_INPUT;
+    if (this.isWithheldFromSession(cmdPart)) {
+      return renderCliDiagnostic('invalid', { line: cmdPart, tokenOffset: this.withheldWordOffset(cmdPart) });
     }
 
     // Une commande DESCENDUE jusqu'a une session en mode utilisateur vit
@@ -8253,6 +8275,22 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
         return nav !== null ? nav : CISCO_ERRORS.INVALID_INPUT;
       }
     }
+  }
+
+  private isWithheldFromSession(command: string): boolean {
+    const defaultLevel = this.niveauParDefautDe(command);
+    return defaultLevel !== null && this.autorisation().authorize({
+      principal: this.mandataire(),
+      scope: scopeForMode(this.mode),
+      command,
+      defaultLevel,
+    }) === 'absent';
+  }
+
+  private withheldWordOffset(line: string): number {
+    const refused = tokenSpans(line)
+      .find((span) => this.isWithheldFromSession(line.slice(0, span.offset + span.text.length)));
+    return refused?.offset ?? 0;
   }
 
   private attachCaretIfBare(output: string, line: string, keywordCount: number): string {

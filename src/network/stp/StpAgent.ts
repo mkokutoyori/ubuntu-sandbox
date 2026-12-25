@@ -103,7 +103,9 @@ export class StpAgent extends ReactiveAgentBase implements StpInstanceAgent {
    * roles they held as standalone ports. Drop both names and re-elect.
    */
   onBundleChanged(portName: string, groupKey: string, bundled: boolean): void {
-    const [stale, target] = bundled ? [portName, groupKey] : [groupKey, portName];
+    const memberLeft = !bundled && this.host.getPorts()
+      .some((port) => this.host.getStpBundleGroup?.(port.getName())?.groupKey === groupKey);
+    const [stale, target] = bundled || memberLeft ? [portName, groupKey] : [groupKey, portName];
     for (const inst of this.instances.values()) {
       // The BPDU heard under the old name was heard on this same physical
       // link, so it moves across rather than being thrown away — dropping
@@ -115,6 +117,9 @@ export class StpAgent extends ReactiveAgentBase implements StpInstanceAgent {
       if (carried && !bridgeEquals(carried.designatedBridge, own)) {
         inst.setPortInfo(target, { ...carried });
       }
+      const learned = inst.portInfo.get(target);
+      if (learned && bridgeEquals(learned.designatedBridge, own)) inst.portInfo.delete(target);
+      else if (learned) learned.cost = this.costForPort(this.getPort(target), inst.vlanId);
     }
     this.recomputeOnTopologyChange();
     // The members' data-plane state is only refreshed when the aggregate's
@@ -341,7 +346,7 @@ export class StpAgent extends ReactiveAgentBase implements StpInstanceAgent {
   getPortCostForInstance(key: number, portName: string): number {
     const known = this.instanceForKey(key).portInfo.get(portName)?.cost;
     if (known !== undefined) return known;
-    return this.costForPort(this.host.getPort(portName));
+    return this.costForPort(this.getPort(portName), key);
   }
 
   getRootBridgeForVlan(vlan: number): BridgeId {
@@ -1141,7 +1146,7 @@ export class StpAgent extends ReactiveAgentBase implements StpInstanceAgent {
   private sendTcn(): void {
     const portName = this.cst().getRootPort();
     if (!portName) return;
-    const port = this.host.getPort(portName);
+    const port = this.host.getPort(this.txMemberFor(portName));
     if (!port || !port.getIsUp() || !port.isConnected()) return;
     const bpdu: StpBpdu = {
       type: 'stp', bpduType: 'tcn',
@@ -1185,8 +1190,9 @@ export class StpAgent extends ReactiveAgentBase implements StpInstanceAgent {
     this.ensurePortInstances();
     // One BPDU per logical port: a bundle speaks once, through whichever
     // member is up, not once per member.
-    for (const { key: name, port } of this.stpLogicalPorts()) {
-      if (!port.getIsUp() || !port.isConnected()) continue;
+    for (const { key: name } of this.stpLogicalPorts()) {
+      const port = this.host.getPort(this.txMemberFor(name));
+      if (!port?.getIsUp() || !port.isConnected()) continue;
       const keys = new Set(this.portVlans(name).map(v => this.instanceKeyForVlan(v)));
       for (const key of keys) {
         const inst = this.instanceForKey(key);
@@ -1214,7 +1220,7 @@ export class StpAgent extends ReactiveAgentBase implements StpInstanceAgent {
     // Le SEUL point d'emission : gardez-le ici et les dix appelants sont
     // couverts, y compris ceux qui n'ont pas de boucle a border.
     if (!this.isVlanStpEnabled(key)) return;
-    const port = this.host.getPort(portName);
+    const port = this.getPort(portName);
     if (!port) return;
     if (this.isBpduFilterEffective(portName)) return;
     const adKey = this.vkey(key, portName);

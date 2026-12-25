@@ -143,11 +143,11 @@ describe('TEMOINS', () => {
       .toContain('resolve call failed: No appropriate name servers or networks for name found');
   });
 
-  it('`ping` ne resout pas par LLMNR, comme sur un Ubuntu sans nss-resolve', async () => {
+  it('`ping` resout par LLMNR a travers le stub de resolved (SD_RESOLVED_PROTOCOLS_ALL, resolved-dns-stub.c v249) quand LLMNR=yes', async () => {
     const { linux, windows } = await segment();
     const nom = (await taper(windows, 'hostname')).trim();
 
     expect(await taper(linux, 'cat /etc/nsswitch.conf')).toMatch(/^hosts: +files dns$/m);
-    expect(await taper(linux, `ping -c 1 ${nom}`)).toContain('Name or service not known');
+    expect(await taper(linux, `ping -c 1 ${nom}`)).toContain(`PING ${nom} (`);
   });
 });

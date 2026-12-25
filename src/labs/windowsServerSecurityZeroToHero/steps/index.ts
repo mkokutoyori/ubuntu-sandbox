@@ -6,17 +6,20 @@ import {
 import { PART_THREE_CHAPTER_ELEVEN, PART_THREE_CHAPTER_TWELVE, PART_THREE_CHAPTER_THIRTEEN, PART_THREE_CHAPTER_FOURTEEN } from './partThree';
 import { PART_THREE_CHAPTER_FIFTEEN, PART_THREE_CHAPTER_SEVENTEEN, PART_THREE_CHAPTER_SIXTEEN } from './partThreeFirewall';
 import { PART_FOUR_CHAPTER_EIGHTEEN, PART_FOUR_CHAPTER_NINETEEN } from './partFour';
+import { PART_FOUR_CHAPTER_TWENTY } from './partFourServices';
+import { PART_FOUR_CHAPTER_TWENTY_ONE } from './partFourPractice';
 
 export const BOOK_STEPS: readonly TutorialStep[] = [...PART_ONE_STEPS, ...PART_ONE_CHAPTER_THREE, ...PART_ONE_CHAPTER_FOUR,
   ...PART_TWO_CHAPTER_FIVE, ...PART_TWO_CHAPTER_SIX, ...PART_TWO_CHAPTER_SEVEN, ...PART_TWO_CHAPTER_EIGHT,
   ...PART_TWO_CHAPTER_NINE, ...PART_TWO_CHAPTER_TEN, ...PART_THREE_CHAPTER_ELEVEN, ...PART_THREE_CHAPTER_TWELVE,
   ...PART_THREE_CHAPTER_THIRTEEN, ...PART_THREE_CHAPTER_FOURTEEN,
   ...PART_THREE_CHAPTER_FIFTEEN, ...PART_THREE_CHAPTER_SIXTEEN, ...PART_THREE_CHAPTER_SEVENTEEN,
-  ...PART_FOUR_CHAPTER_EIGHTEEN, ...PART_FOUR_CHAPTER_NINETEEN];
+  ...PART_FOUR_CHAPTER_EIGHTEEN, ...PART_FOUR_CHAPTER_NINETEEN, ...PART_FOUR_CHAPTER_TWENTY, ...PART_FOUR_CHAPTER_TWENTY_ONE];
 
 export const CHECKPOINT_LABS: ReadonlyArray<{ readonly file: string; readonly through: string }> = [
   { file: '10-fin-de-la-partie-2.json', through: 'ch10-contre-visite' },
   { file: '17-fin-de-la-partie-3.json', through: 'ch17-pirate-fin' },
+  { file: '21-fin-de-la-partie-4.json', through: 'ch21-pirate' },
 ];
 
 export function stepsThrough(stepId: string): readonly TutorialStep[] {

@@ -27,7 +27,7 @@ function topCpuTime(ms: number): string {
 
 import { CPU_IDLE_LINE, IDLE_LOAD_AVERAGE } from './system/LoadAverage';
 import { systemdPalette, underlined, type SystemdPalette } from './systemd/SystemdColors';
-import { renderTable, type TableCell } from './systemd/SystemdTable';
+import { UNSET_CELL, renderTable, type TableCell } from './systemd/SystemdTable';
 import { fullUnitName, unitSuffix } from './systemd/DependencyGraph';
 import { runSystemctlShow } from './systemd/systemctl/SystemctlShow';
 import { runSystemctlSetProperty } from './systemd/systemctl/SystemctlSetProperty';
@@ -36,7 +36,7 @@ import { renderSystemStatus } from './systemd/systemctl/SystemStatus';
 import { alarming, renderUnitStatus, unitFileChangedWarning } from './systemd/systemctl/UnitStatus';
 import { renderDependencyTree } from './systemd/DependencyTree';
 import { systemdVersionText } from './systemd/SystemdVersion';
-import { listUnitFiles, type UnitFileListRequest } from './systemd/UnitFileList';
+import { compareUnitIds, listUnitFiles, type UnitFileListRequest } from './systemd/UnitFileList';
 import { jobTypeOf } from './systemd/ManagerCalls';
 import { systemState } from './systemd/properties/ManagerProperties';
 import { UnitFileInstaller, type InstallerOutcome } from './systemd/UnitFileInstaller';
@@ -69,16 +69,6 @@ export interface ProcessCmdContext {
   uptimeSeconds?: number;
   /** Host memory model — same source as `free` / `/proc/meminfo`. */
   memory?: import('../host/hardware').MemoryProfile;
-  /** Runs a command line through the shell — backs `nice <cmd>`. */
-  execute?: (cmd: string) => { output: string; exitCode: number };
-  /**
-   * Lance une commande dans un PROCESSUS ENFANT portant la priorite
-   * donnee, puis le reape. C'est ce que fait `nice` : il s'abaisse
-   * lui-meme, execve la commande, et disparait avec elle — le shell qui
-   * l'a lance n'est jamais touche.
-   */
-  runAsChild?: (nice: number, command: readonly string[]) => { output: string; exitCode: number; stderr?: string };
-  execvpErrno?: (program: string) => 'ENOENT' | 'EACCES' | null;
 }
 
 function transientSelfProcess(ctx: ProcessCmdContext, comm: string): ProcessInfo {
@@ -452,7 +442,7 @@ function coloredCell(value: string, color = ''): TableCell {
 }
 
 function tableLines(headers: readonly string[], rows: readonly (readonly TableCell[])[], legend: boolean, palette: SystemdPalette): string[] {
-  return renderTable(headers.map((header) => ({ header, align: 'left' })), rows, legend, palette).split('\n').slice(0, -1);
+  return renderTable(headers.map((header) => ({ header, align: 'left' })), rows, legend, palette, undefined, UNSET_CELL).split('\n').slice(0, -1);
 }
 
 function unitTable(rows: readonly UnitRow[], legend: boolean, plain: boolean, palette: SystemdPalette): string[] {
@@ -797,7 +787,8 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
           active: u.state === 'active' ? 'active' : u.state === 'failed' ? 'failed' : 'inactive',
           sub: u.subState(),
           description: u.description,
-        }));
+        }))
+        .sort((a, b) => compareUnitIds(a.unit, b.unit));
       const kept = states.length > 0
         ? rows.filter((r) => states.includes(r.load) || states.includes(r.active) || states.includes(r.sub))
         : rows.filter((r) => showAll || r.sub !== 'dead');

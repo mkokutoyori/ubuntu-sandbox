@@ -303,6 +303,14 @@ export class ActionRuntime {
     }
   }
 
+  get isWaitingToRetry(): boolean {
+    return this.state === 'suspended' || this.state === 'retry';
+  }
+
+  retryAtNextMessage(): void {
+    this.resumeAtSeconds = 0;
+  }
+
   private enterRetry(): void {
     const options = this.definition.options;
     this.state = 'retry';
@@ -446,7 +454,7 @@ export class ActionRuntime {
       if (this.state === 'disabled') return 'dropped';
       if (this.state !== 'ready') return this.state === 'suspended' ? 'failed' : 'deferred';
       const worker = this.ensureWorker() as ImmediateActionWorker;
-      const outcome = worker.doAction(args, message);
+      const outcome = yield* this.settled(() => worker.doAction(args, message));
       switch (outcome) {
         case 'ok':
         case 'discard':

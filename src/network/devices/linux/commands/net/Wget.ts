@@ -178,7 +178,7 @@ async function runWget(ctx: LinuxCommandContext, args: string[]): Promise<{ outp
       if (!literal) {
         address = await host.resolveHostname(target.host);
         if (address === null) {
-          say(`Resolving ${target.host} (${target.host})... failed: Name or service not known.`);
+          say(`Resolving ${target.host} (${target.host})... failed: ${ctx.net.lookupFailure(target.host)}.`);
           say(`wget: unable to resolve host address '${target.host}'`);
           exitCode = 4;
           continue;
@@ -195,7 +195,7 @@ async function runWget(ctx: LinuxCommandContext, args: string[]): Promise<{ outp
         '-D', HEADER_SLOT, target.text,
       ]);
       if (run.exitCode === 6) {
-        say(`${connecting} failed: Name or service not known.`);
+        say(`${connecting} failed: ${ctx.net.lookupFailure(target.host)}.`);
         exitCode = 4;
         continue;
       }

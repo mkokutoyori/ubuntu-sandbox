@@ -4,21 +4,25 @@
  * Adds tablespace management, DUAL table, and Oracle data file tracking.
  */
 
+import { createDataKey, rewrapDataKey, seal, unseal, type MasterKeyRing, type SealedData, type WrappedKey } from './security/TdeCipher';
+import type { SegmentRedo } from './storage/RedoStream';
 import { captureFields } from './triggers/memento';
-import { restartNumbering } from '../engine/storage/RowIdentity';
+import { copyWithSerial, forgetNumbering, restartNumbering } from '../engine/storage/RowIdentity';
 import { OracleError } from '../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleError } from './OracleConfig';
+import { oracleFailure } from './OracleFailure';
 import {
   BaseStorage, indexOwnerOf, type TableMeta, type ColumnMeta, type CellValue, type StorageRow, type IndexMeta, type DeleteScan, type UpdateScan,
 } from '../engine/storage/BaseStorage';
 import type { IndexValueSemantics } from '../engine/storage/RowIndexCache';
 import { oracleVarchar2 } from '../engine/catalog/DataType';
 import { ORACLE_CONFIG } from './OracleConfig';
+import type { UndoRecord } from './transaction/TransactionManager';
 import { TransactionCoordinator, type UndoRecordsProvider } from './transaction/TransactionCoordinator';
 import { rowsPerBlock, storedValueLength } from './storage/BlockModel';
 import { averageRowLengthOf, estimateTablespaceUsedBytes } from './storage/SegmentCatalog';
 import { BlockChangeLedger } from './storage/BlockChangeLedger';
-import { fileHeaderBytes, parseSize, ROW_FOOTPRINT_BYTES, UNLIMITED_DATAFILE_BYTES } from './views/_fileSize';
+import { fileHeaderBytes, parseSize, ROW_FOOTPRINT_BYTES, fileCeilingBytes } from './views/_fileSize';
 import { implicitToDate } from './functions/valueUtils';
 import { createSequenceMeta } from './sequences/SequenceRules';
 
@@ -49,9 +53,29 @@ export interface DatafileEntry {
   restoredCheckpoint?: FrozenCheckpoint;
   frozenCheckpoint?: FrozenCheckpoint;
   creation?: FrozenCheckpoint;
+  createdSize?: string;
   stopScn?: number;
   copyTag?: string;
+  onlineBackup?: OnlineBackupMark;
+  managed?: true;
 }
+
+export interface OnlineBackupMark {
+  readonly active: boolean;
+  readonly scn: number;
+  readonly timeMs: number;
+}
+
+function resizeTo(file: DatafileEntry, size: string): void {
+  file.createdSize ??= file.size;
+  file.size = size;
+}
+
+export function autoextendIncrementBytes(file: DatafileEntry): number {
+  return file.nextSize ? parseSize(file.nextSize) : DEFAULT_AUTOEXTEND_BYTES;
+}
+
+const DEFAULT_AUTOEXTEND_BYTES = 8 * 1024 * 1024;
 
 export interface ListedDatafile {
   fileNo: number;
@@ -60,6 +84,7 @@ export interface ListedDatafile {
   tablespace: string;
   readOnly: boolean;
   offline: boolean;
+  inOnlineBackup?: boolean;
   needsRecovery?: boolean;
   frozenCheckpointScn?: number;
   frozenCheckpointTimeMs?: number;
@@ -95,9 +120,11 @@ export interface TablespaceMeta {
   /** Either SYSTEM-allocated extents or UNIFORM SIZE n. */
   allocationType: 'SYSTEM' | 'UNIFORM' | 'USER';
   /** BIGFILE tablespaces map to a single datafile (the simulator does not enforce this). */
+  retentionGuarantee?: boolean;
   bigfile: boolean;
   /** Whether the tablespace is encrypted (ENCRYPTION USING …). */
   encrypted: boolean;
+  encryption?: TablespaceEncryption;
   /** FLASHBACK ON | OFF — defaults to ON for permanent tablespaces. */
   flashbackOn: boolean;
   /** Initial extent size in bytes (set at CREATE TABLESPACE time). */
@@ -130,6 +157,7 @@ export function normaliseTablespace(
     allocationType: ts.allocationType ?? (ts.type === 'TEMPORARY' ? 'UNIFORM' : 'SYSTEM'),
     bigfile: ts.bigfile ?? false,
     encrypted: ts.encrypted ?? false,
+    ...(ts.encryption === undefined ? {} : { encryption: ts.encryption }),
     flashbackOn: ts.flashbackOn ?? (ts.type === 'PERMANENT'),
     initialExtent: ts.initialExtent ?? (ts.type === 'TEMPORARY' ? 1048576 : 65536),
     nextExtent: ts.nextExtent ?? (ts.type === 'TEMPORARY' ? 1048576 : null),
@@ -144,7 +172,15 @@ export interface SerializedTable {
   readonly table: string;
   readonly meta: TableMeta;
   readonly rows: ReadonlyArray<readonly CellValue[]>;
+  readonly sealedRows?: SealedData;
+  readonly sealedColumns?: Readonly<Record<string, SealedData>>;
   readonly indexes?: readonly IndexMeta[];
+}
+
+export interface TablespaceEncryption {
+  readonly key: WrappedKey;
+  readonly keyVersion: number;
+  readonly blocksEncrypted: number;
 }
 
 export interface TablespacePayload {
@@ -159,7 +195,7 @@ export interface SegmentPlacement {
   readonly tablespace: string;
 }
 
-const NO_WRITER: UndoRecordsProvider = { undoRecordsFor: () => [] };
+const NO_WRITER: UndoRecordsProvider = { sessionId: '0', undoRecordsFor: () => [] };
 
 function segmentKeyOf(schema: string, table: string): string {
   return `${schema.toUpperCase()}.${table.toUpperCase()}`;
@@ -172,8 +208,112 @@ function columnLayoutOf(meta: TableMeta): string {
 }
 
 export class OracleStorage extends BaseStorage {
+  private keyRing: MasterKeyRing | null = null;
+  private readonly sealedOnce = new Map<string, { readonly text: string; readonly key: string; readonly sealed: SealedData }>();
+  private readonly pendingImages = new Map<string, SerializedTable>();
+
+  useKeyRing(ring: MasterKeyRing): void { this.keyRing = ring; }
+
+  tablespaceKeyOf(schema: string, table: string): WrappedKey | undefined {
+    const meta = this.tables.get(schema.toUpperCase())?.get(table.toUpperCase())?.meta;
+    return meta === undefined || meta.temporary === true ? undefined : this.getTablespace(this.tablespaceOf(meta))?.encryption?.key;
+  }
+
+  encryptsRowsOf(schema: string, table: string): boolean {
+    return this.tablespaceKeyOf(schema, table) !== undefined || this.getTableMeta(schema, table)?.encryptionKey !== undefined;
+  }
+
+  holdsEncryptedData(): boolean {
+    return this.getAllTablespaces().some((ts) => ts.encryption !== undefined) || this.encryptedTables().length > 0;
+  }
+
+  encryptedTables(): TableMeta[] {
+    return [...this.tables.values()].flatMap((bySchema) => [...bySchema.values()]).map((held) => held.meta).filter((meta) => meta.encryptionKey !== undefined);
+  }
+
+  newDataKey(algorithm: string, masterKeyId: string): WrappedKey {
+    return createDataKey(algorithm, masterKeyId, this.keyRing!.masterKey(masterKeyId)!);
+  }
+
+  rewrapDataKeys(masterKeyId: string): void {
+    const ring = this.keyRing!;
+    const master = ring.masterKey(masterKeyId)!;
+    for (const ts of this.getAllTablespaces()) {
+      const renewed = ts.encryption === undefined ? null : rewrapDataKey(ts.encryption.key, ring, masterKeyId, master);
+      if (renewed !== null) ts.encryption = { ...ts.encryption!, key: renewed };
+    }
+    for (const meta of this.encryptedTables()) meta.encryptionKey = rewrapDataKey(meta.encryptionKey!, ring, masterKeyId, master) ?? meta.encryptionKey;
+  }
+
+  private sealText(place: string, text: string, key: WrappedKey): SealedData | null {
+    const known = this.sealedOnce.get(place);
+    if (known !== undefined && known.text === text && known.key === key.wrapped) return known.sealed;
+    const sealed = this.keyRing === null ? null : seal(text, key, this.keyRing);
+    if (sealed !== null) this.sealedOnce.set(place, { text, key: key.wrapped, sealed });
+    return sealed;
+  }
+
+  private sealedImage(clear: SerializedTable): SerializedTable | null {
+    const place = segmentKeyOf(clear.schema, clear.table);
+    const pending = this.pendingImages.get(place);
+    if (pending !== undefined) return pending;
+    if (clear.rows.length === 0) return clear;
+    const key = this.tablespaceKeyOf(clear.schema, clear.table);
+    if (key !== undefined) {
+      const sealedRows = this.sealText(place, JSON.stringify(clear.rows), key);
+      return sealedRows === null ? null : { ...clear, rows: [], sealedRows };
+    }
+    if (clear.meta.encryptionKey === undefined) return clear;
+    const sealedColumns: Record<string, SealedData> = {};
+    const rows = clear.rows.map((row) => [...row]);
+    for (const [at, column] of clear.meta.columns.entries()) {
+      if (column.encryption === undefined) continue;
+      const sealed = this.sealText(`${place}.${column.name}`, JSON.stringify(rows.map((row) => row[at] ?? null)), clear.meta.encryptionKey);
+      if (sealed === null) return null;
+      sealedColumns[column.name] = sealed;
+      for (const row of rows) row[at] = null;
+    }
+    return { ...clear, rows, sealedColumns };
+  }
+
+  private openedRows(held: SerializedTable): ReadonlyArray<readonly CellValue[]> | null {
+    if (held.sealedRows !== undefined) {
+      const text = this.keyRing === null ? null : unseal(held.sealedRows, this.keyRing);
+      return text === null ? null : JSON.parse(text) as CellValue[][];
+    }
+    if (held.sealedColumns === undefined) return held.rows;
+    const rows = held.rows.map((row) => [...row]);
+    for (const [name, sealed] of Object.entries(held.sealedColumns)) {
+      const text = this.keyRing === null ? null : unseal(sealed, this.keyRing);
+      if (text === null) return null;
+      const at = held.meta.columns.findIndex((column) => column.name === name);
+      (JSON.parse(text) as CellValue[]).forEach((value, index) => { rows[index][at] = value; });
+    }
+    return rows;
+  }
+
+  openPendingImages(): void {
+    for (const [place, held] of [...this.pendingImages]) {
+      if (this.openedRows(held) === null) continue;
+      this.pendingImages.delete(place);
+      this.loadTable(held);
+    }
+  }
+
+  redoImagesOf(changes: readonly UndoRecord[]): (UndoRecord | SegmentRedo)[] {
+    const sealed = new Map<string, SegmentRedo>();
+    const clear: UndoRecord[] = [];
+    for (const change of changes) {
+      if (!this.encryptsRowsOf(change.schema, change.table)) { clear.push(change); continue; }
+      const { schema, table, seq } = change;
+      sealed.set(segmentKeyOf(schema, table), {
+        kind: 'segment', seq, schema, table, tablespace: this.tablespaceOfTable(schema, table) ?? null, after: this.serializeTable(schema, table),
+      });
+    }
+    return [...clear, ...sealed.values()];
+  }
+
   private readonly blockChanges = new BlockChangeLedger();
-  private readonly deletedPositions = new WeakMap<DeleteScan, number[]>();
 
   override insertRow(schema: string, tableName: string, row: StorageRow): void {
     super.insertRow(schema, tableName, row);
@@ -196,26 +336,13 @@ export class OracleStorage extends BaseStorage {
     stop: () => boolean,
   ): boolean {
     return super.advanceUpdateScan(schema, tableName, scan, predicate, row => {
-      this.noteChangedRows(schema, tableName, scan.next - 1, scan.next - 1);
+      this.noteChangedRows(schema, tableName, scan.at, scan.at);
       return updater(row);
     }, stop);
   }
 
-  override advanceDeleteScan(scan: DeleteScan, predicate: (row: StorageRow) => boolean, stop: () => boolean): boolean {
-    return super.advanceDeleteScan(scan, row => {
-      const removed = predicate(row);
-      if (removed) {
-        const positions = this.deletedPositions.get(scan) ?? [];
-        positions.push(scan.next - 1);
-        this.deletedPositions.set(scan, positions);
-      }
-      return removed;
-    }, stop);
-  }
-
   override finishDeleteScan(schema: string, tableName: string, scan: DeleteScan): number {
-    for (const position of this.deletedPositions.get(scan) ?? []) this.noteChangedRows(schema, tableName, position, position);
-    this.deletedPositions.delete(scan);
+    for (const position of scan.removedAt) this.noteChangedRows(schema, tableName, position, position);
     return super.finishDeleteScan(schema, tableName, scan);
   }
 
@@ -389,7 +516,24 @@ export class OracleStorage extends BaseStorage {
       if (entry.restoredCheckpoint?.scn !== scn) continue;
       delete entry.needsRecovery;
       delete entry.restoredCheckpoint;
+      this.leaveOnlineBackup(entry);
     }
+  }
+
+  leaveOnlineBackup(entry: DatafileEntry): void {
+    if (entry.onlineBackup !== undefined) entry.onlineBackup = { ...entry.onlineBackup, active: false };
+  }
+
+  abandonOnlineBackups(): void {
+    for (const { entry } of this.permanentEntries()) {
+      if (entry.onlineBackup?.active !== true) continue;
+      entry.needsRecovery = true;
+      entry.restoredCheckpoint = { scn: entry.onlineBackup.scn, timeMs: entry.onlineBackup.timeMs };
+    }
+  }
+
+  removeDatafile(tablespace: TablespaceMeta, path: string): void {
+    tablespace.datafiles = tablespace.datafiles.filter(entry => entry.path !== path);
   }
 
   /**
@@ -399,14 +543,19 @@ export class OracleStorage extends BaseStorage {
    * agree on file numbers and paths.
    */
   listDatafiles(): ListedDatafile[] {
-    return this.numberedDatafiles().map(({ fileNo, tablespace: ts, entry: df }) => ({
-      fileNo, path: df.path, sizeBytes: parseSize(df.size), tablespace: ts.name, readOnly: ts.status === 'READ ONLY', offline: ts.status === 'OFFLINE' || df.offline === true,
+    return this.numberedDatafiles().map(({ tablespace, entry }) => this.listedDatafile(tablespace, entry));
+  }
+
+  private listedDatafile(ts: TablespaceMeta, df: DatafileEntry): ListedDatafile {
+    return {
+      fileNo: df.fileNo!, path: df.path, sizeBytes: parseSize(df.size), tablespace: ts.name, readOnly: ts.status === 'READ ONLY', offline: ts.status === 'OFFLINE' || df.offline === true,
       ...(df.needsRecovery === true ? { needsRecovery: true } : {}),
+      ...(df.onlineBackup?.active === true ? { inOnlineBackup: true } : {}),
       ...(df.frozenCheckpoint === undefined ? {} : { frozenCheckpointScn: df.frozenCheckpoint.scn, frozenCheckpointTimeMs: df.frozenCheckpoint.timeMs }),
       ...(df.restoredCheckpoint === undefined ? {} : { restoredCheckpointScn: df.restoredCheckpoint.scn }),
       ...(df.creation === undefined ? {} : { creation: df.creation }),
       ...(df.copyTag === undefined ? {} : { copyTag: df.copyTag }),
-    }));
+    };
   }
 
   listTempfiles(): { fileNo: number; path: string; sizeBytes: number; tablespace: string; autoextend: boolean; maxSizeBytes: number }[] {
@@ -415,7 +564,7 @@ export class OracleStorage extends BaseStorage {
     for (const ts of this.getAllTablespaces()) {
       if (ts.type !== 'TEMPORARY') continue;
       for (const df of ts.datafiles) {
-        out.push({ fileNo: fileNo++, path: df.path, sizeBytes: parseSize(df.size), tablespace: ts.name, autoextend: df.autoextend, maxSizeBytes: this.datafileMaxBytes(df) });
+        out.push({ fileNo: fileNo++, path: df.path, sizeBytes: parseSize(df.size), tablespace: ts.name, autoextend: df.autoextend, maxSizeBytes: this.datafileMaxBytes(df, ts.bigfile) });
       }
     }
     return out;
@@ -437,7 +586,7 @@ export class OracleStorage extends BaseStorage {
   }
 
   firstUnavailableDatafile(schema: string, table: string): { fileNo: number; path: string } | null {
-    const file = this.datafilesOfTable(schema, table).find((candidate) => this.datafileIsOffline(candidate.fileNo));
+    const file = this.datafilesOfTable(schema, table).find((candidate) => candidate.offline);
     return file === undefined ? null : { fileNo: file.fileNo, path: file.path };
   }
 
@@ -453,7 +602,9 @@ export class OracleStorage extends BaseStorage {
 
   datafilesOfTable(schema: string, table: string): ListedDatafile[] {
     const name = this.tablespaceOfTable(schema, table);
-    return name === undefined ? [] : this.listDatafiles().filter((file) => file.tablespace.toUpperCase() === name.toUpperCase());
+    const tablespace = name === undefined ? undefined : this.tablespaces.get(name.toUpperCase());
+    if (tablespace === undefined || tablespace.type === 'TEMPORARY') return [];
+    return tablespace.datafiles.map(entry => this.listedDatafile(tablespace, entry)).sort((a, b) => a.fileNo - b.fileNo);
   }
 
   defaultTablespaceFor(schema: string): string {
@@ -487,10 +638,14 @@ export class OracleStorage extends BaseStorage {
     return this.txnCoordinator.committedImageFor(NO_WRITER, schema, table, () => rows) ?? rows;
   }
 
+  committedRows(schema: string, table: string): StorageRow[] {
+    return this.committedRowsOf(schema, table, this.getRows(schema, table)).map(copyWithSerial);
+  }
+
   serializeTable(schema: string, table: string): SerializedTable | null {
     const held = this.tables.get(schema.toUpperCase())?.get(table.toUpperCase());
     if (held === undefined) return null;
-    return { schema: schema.toUpperCase(), table: table.toUpperCase(), meta: structuredClone(held.meta), rows: this.committedRowsOf(schema, table, held.rows).map((row) => [...row]), indexes: structuredClone(this.getIndexes(schema, table)) };
+    return this.sealedImage({ schema: schema.toUpperCase(), table: table.toUpperCase(), meta: structuredClone(held.meta), rows: this.committedRowsOf(schema, table, held.rows).map((row) => [...row]), indexes: structuredClone(this.getIndexes(schema, table)) });
   }
 
   segmentTablespaces(): Map<string, SegmentPlacement> {
@@ -501,18 +656,20 @@ export class OracleStorage extends BaseStorage {
     return placed;
   }
 
-  serializeTablespace(name: string, checkpointScn?: number): TablespacePayload {
+  serializeTablespace(name: string, checkpointScn?: number): TablespacePayload | null {
     const wanted = name.toUpperCase();
     const tables: SerializedTable[] = [];
     for (const [schema, bySchema] of this.tables) {
       for (const [table, held] of bySchema) {
         if (this.tablespaceOf(held.meta) !== wanted) continue;
-        tables.push({
+        const image = this.sealedImage({
           schema, table,
           meta: held.meta,
           rows: this.committedRowsOf(schema, table, held.rows).map((row) => [...row]),
           indexes: this.getIndexes(schema, table),
         });
+        if (image === null) return null;
+        tables.push(image);
       }
     }
     return { tablespace: wanted, ...(checkpointScn === undefined ? {} : { checkpointScn }), tables };
@@ -527,37 +684,48 @@ export class OracleStorage extends BaseStorage {
     for (const index of restored) if (!present.has(keyOf(index))) this.createIndex(indexOwnerOf(index, schema), { ...index });
   }
 
+  loadSegment(held: SerializedTable): boolean {
+    return this.loadTable(held);
+  }
+
   loadTablespace(payload: TablespacePayload): number {
-    let restored = 0;
     if (payload.checkpointScn !== undefined) {
       const kept = new Set(payload.tables.map((held) => segmentKeyOf(held.schema, held.table)));
       for (const [key, placement] of this.segmentTablespaces()) {
         if (placement.tablespace === payload.tablespace.toUpperCase() && !kept.has(key)) this.dropTable(placement.schema, placement.table);
       }
     }
-    for (const held of payload.tables) {
-      const schema = held.schema.toUpperCase();
-      const table = held.table.toUpperCase();
-      let target = this.tables.get(schema)?.get(table);
-      if (!target) {
-        this.createTable(held.meta);
-        target = this.tables.get(schema)?.get(table);
-        if (!target) continue;
-      }
-      if (columnLayoutOf(held.meta) !== columnLayoutOf(target.meta)) {
-        target.meta.columns = held.meta.columns;
-        target.meta.constraints = held.meta.constraints;
-      }
-      target.rows.splice(0, target.rows.length, ...held.rows.map((row) => [...row]));
-      target.epoch = BaseStorage.epochSource++;
-      restartNumbering(target.meta);
-      target.meta.rowCount = target.rows.length;
-      target.meta.peakRowCount = Math.max(target.meta.peakRowCount ?? 0, target.rows.length);
-      if (target.rows.length > 0) target.meta.segmentCreated = true;
-      this.restoreIndexes(schema, table, held.indexes);
-      restored++;
+    return payload.tables.filter((held) => this.loadTable(held)).length;
+  }
+
+  private loadTable(held: SerializedTable): boolean {
+    const schema = held.schema.toUpperCase();
+    const table = held.table.toUpperCase();
+    let target = this.tables.get(schema)?.get(table);
+    if (!target) {
+      this.createTable(held.meta);
+      target = this.tables.get(schema)?.get(table);
+      if (!target) return false;
     }
-    return restored;
+    const rows = this.openedRows(held);
+    if (rows === null) {
+      this.pendingImages.set(segmentKeyOf(schema, table), held);
+      this.restoreIndexes(schema, table, held.indexes);
+      return true;
+    }
+    if (columnLayoutOf(held.meta) !== columnLayoutOf(target.meta)) {
+      target.meta.columns = held.meta.columns;
+      target.meta.constraints = held.meta.constraints;
+    }
+    forgetNumbering(target.rows);
+    target.rows.splice(0, target.rows.length, ...rows.map((row) => [...row]));
+    target.epoch = BaseStorage.epochSource++;
+    restartNumbering(target.meta);
+    target.meta.rowCount = target.rows.length;
+    target.meta.peakRowCount = Math.max(target.meta.peakRowCount ?? 0, target.rows.length);
+    if (target.rows.length > 0) target.meta.segmentCreated = true;
+    this.restoreIndexes(schema, table, held.indexes);
+    return true;
   }
 
   tablespaceExists(name: string): boolean {
@@ -588,11 +756,12 @@ export class OracleStorage extends BaseStorage {
     return ts;
   }
 
-  setTablespaceEncrypted(name: string, encrypted: boolean): TablespaceMeta | null {
+  setTablespaceEncryption(name: string, encryption: TablespaceEncryption | null): void {
     const ts = this.tablespaces.get(name.toUpperCase());
-    if (!ts) return null;
-    ts.encrypted = encrypted;
-    return ts;
+    if (!ts) return;
+    ts.encrypted = encryption !== null;
+    if (encryption === null) delete ts.encryption;
+    else ts.encryption = encryption;
   }
 
   /** Rename a tablespace (keys + meta name). */
@@ -602,7 +771,7 @@ export class OracleStorage extends BaseStorage {
     if (!ts) return null;
     const newKey = newName.toUpperCase();
     if (this.tablespaces.has(newKey)) {
-      throw new OracleError(1543, oracleError(ORACLE_ERRORS.ORA_01543, newName.toUpperCase()).replace(/^ORA-\d+: /, ''));
+      throw oracleFailure(ORACLE_ERRORS.ORA_02154, newKey);
     }
     ts.name = newKey;
     this.tablespaces.delete(key);
@@ -618,7 +787,7 @@ export class OracleStorage extends BaseStorage {
   resizeDatafile(path: string, size: string): string | null {
     for (const ts of this.tablespaces.values()) {
       const df = ts.datafiles.find(d => d.path === path);
-      if (df) { df.size = size; return ts.name; }
+      if (df) { resizeTo(df, size); return ts.name; }
     }
     return null;
   }
@@ -694,10 +863,9 @@ export class OracleStorage extends BaseStorage {
     return Math.max(this.getTablespaceAllocatedBytes(name) - this.getTablespaceUsedBytes(name), 0);
   }
 
-  datafileMaxBytes(df: TablespaceMeta['datafiles'][number]): number {
+  datafileMaxBytes(df: DatafileEntry, bigfile?: boolean): number {
     if (!df.autoextend) return parseSize(df.size);
-    if (!df.maxSize || df.maxSize.toUpperCase() === 'UNLIMITED') return UNLIMITED_DATAFILE_BYTES;
-    return parseSize(df.maxSize);
+    return fileCeilingBytes(df.maxSize, bigfile);
   }
 
   reserveTablespaceSpace(name: string, growthBytes: number): TablespaceCapacityResult {
@@ -710,13 +878,14 @@ export class OracleStorage extends BaseStorage {
       if (free >= growthBytes) break;
       if (!df.autoextend) continue;
       const current = parseSize(df.size);
-      const maxBytes = this.datafileMaxBytes(df);
+      const maxBytes = this.datafileMaxBytes(df, ts.bigfile);
       if (current >= maxBytes) continue;
       const shortfall = growthBytes - free;
-      const increment = Math.max(shortfall, ts.nextExtent ?? ts.initialExtent);
+      const step = autoextendIncrementBytes(df);
+      const increment = Math.max(1, Math.ceil(shortfall / step)) * step;
       const newSize = Math.min(current + increment, maxBytes);
       if (newSize <= current) continue;
-      df.size = String(newSize);
+      resizeTo(df, String(newSize));
       free += newSize - current;
       this.alertSink?.(
         `Extending datafile ${df.path} from ${current} to ${newSize} bytes ` +

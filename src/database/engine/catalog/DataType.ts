@@ -110,6 +110,10 @@ function parseOracleBaseType(typeName: string, precision?: number, scale?: numbe
   switch (upper) {
     case 'NUMBER':
       return oracleNumber(precision, scale);
+    case 'NUMERIC':
+    case 'DECIMAL':
+    case 'DEC':
+      return oracleNumber(precision, scale ?? 0);
     case 'VARCHAR2':
       return oracleVarchar2(precision ?? 4000);
     case 'NVARCHAR2':
@@ -130,8 +134,9 @@ function parseOracleBaseType(typeName: string, precision?: number, scale?: numbe
     case 'INTERVAL DAY TO SECOND':
       return { name: `INTERVAL DAY(${precision ?? 2}) TO SECOND(${scale ?? 6})`, baseType: 'VARCHAR', precision: 4000, nullable: true };
     case 'CLOB':
-    case 'NCLOB':
       return oracleClob();
+    case 'NCLOB':
+      return { ...oracleClob(), name: 'NCLOB' };
     case 'BLOB':
     case 'BFILE':
       return oracleBlob();
@@ -149,12 +154,22 @@ function parseOracleBaseType(typeName: string, precision?: number, scale?: numbe
     case 'INTEGER':
     case 'INT':
     case 'SMALLINT':
-      return oracleNumber(38, 0);
+      return oracleNumber(undefined, 0);
+    case 'DOUBLE PRECISION':
+      return { name: 'FLOAT', baseType: 'FLOAT', precision: 126, nullable: true };
+    case 'REAL':
+      return { name: 'FLOAT', baseType: 'FLOAT', precision: 63, nullable: true };
     case 'FLOAT':
       return { name: 'FLOAT', baseType: 'FLOAT', precision: precision ?? 126, nullable: true };
     case 'LONG':
       return { name: 'LONG', baseType: 'CLOB', nullable: true };
-    default:
+    case 'VARCHAR':
       return { name: upper, baseType: 'VARCHAR', precision: 4000, nullable: true };
+    default:
+      return { name: upper, baseType: 'VARCHAR', nullable: true };
   }
+}
+
+export function isCharacterType(type: ColumnDataType): boolean {
+  return type.baseType === 'VARCHAR' || type.baseType === 'CHAR';
 }

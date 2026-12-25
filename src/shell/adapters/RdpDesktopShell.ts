@@ -4,7 +4,7 @@ import type { ShellLineResult } from '../IShell';
 import { ShellContext } from '../ShellContext';
 import type { RichOutputLine, LineType } from '@/terminal/core/types';
 import { styleWindowsOutput } from '@/terminal/core/windowsOutputStyle';
-import { CONTINUATION_PROMPT } from '@/terminal/subshells/PowerShellSubShell';
+import { CONTINUATION_PROMPT } from '@/terminal/subshells/powerShellPrompt';
 import type { RdpRemoteDesktop } from '@/network/devices/windows/server/rdp/RdpClient';
 import type { RdpDesktopScreen } from '@/network/devices/windows/server/rdp/RdpMessages';
 

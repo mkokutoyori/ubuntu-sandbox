@@ -48,10 +48,12 @@ export interface PackageServices {
   readonly networkAcls?: import('../security/NetworkAclManager').NetworkAclManager;
   readonly redaction?: import('../security/DataRedactionManager').DataRedactionManager;
   readonly databaseServices?: import('../services/DatabaseServiceRegistry').DatabaseServiceRegistry;
+  readonly recompileSchema?: (schema: string) => void;
   readonly alertLog?: (message: string) => void;
   readonly globalContexts?: import('../security/ApplicationContexts').GlobalContextStore;
   readonly terminateServiceSessions?: (service: string, termination: import('../security/SessionTermination').SessionTermination, requesterSid: number) => void;
   readonly drainServiceSessions?: (service: string, termination: import('../security/SessionTermination').SessionTermination, seconds: number) => void;
+  readonly relationColumns?: (schema: string, relation: string) => readonly { readonly name: string; readonly dataType: import('../../engine/catalog/DataType').ColumnDataType }[];
   readonly evaluateCondition?: (condition: string, user: string) => boolean;
   readonly runDataPumpJob?: (user: string, request: import('../datapump/DataPumpJob').DataPumpRequest) => import('../datapump/DataPumpJob').DataPumpOutcome;
   readonly evaluateTimestamp?: (expression: string) => Date | null;

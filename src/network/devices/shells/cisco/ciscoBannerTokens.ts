@@ -38,3 +38,7 @@ export function expandBannerTokens(texte: string, source: BannerTokenSource): st
     }
   });
 }
+
+export function renderBannerLines(command: string, text: string): string {
+  return text.includes('\n') ? `${command} ^C\n${text}\n^C` : `${command} ^C${text}^C`;
+}

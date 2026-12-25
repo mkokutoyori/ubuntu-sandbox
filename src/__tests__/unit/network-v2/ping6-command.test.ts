@@ -57,7 +57,7 @@ describe('ping6 command (real ICMPv6 path)', () => {
   it('rejects an unresolvable name like iputils', async () => {
     const pc1 = new LinuxPC('PC1', 0, 0);
     const out = await pingOnSimulatedClock(pc1, 'ping6 -c 1 not-a-host');
-    expect(out).toBe('ping6: not-a-host: Name or service not known');
+    expect(out).toBe('ping6: not-a-host: Temporary failure in name resolution');
   });
 
   it('pings its own address without touching the wire', async () => {

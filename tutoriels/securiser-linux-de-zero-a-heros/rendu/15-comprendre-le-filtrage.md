@@ -137,14 +137,14 @@ Par une commande, `iptables`, qui écrit les règles dans le noyau et les relit.
 
 ```console
 root@srv-tilleuls:/srv/dossiers# iptables -L -n -v
-Chain INPUT (policy ACCEPT 3863 packets, 222K bytes)
+Chain INPUT (policy ACCEPT 3871 packets, 223K bytes)
  pkts bytes target     prot opt in     out     source               destination
   160 19063 f2b-sshd   tcp  --  *      *       0.0.0.0/0            0.0.0.0/0            multiport dports 22
 
 Chain FORWARD (policy ACCEPT 0 packets, 0 bytes)
  pkts bytes target     prot opt in     out     source               destination
 
-Chain OUTPUT (policy ACCEPT 3853 packets, 223K bytes)
+Chain OUTPUT (policy ACCEPT 3861 packets, 224K bytes)
  pkts bytes target     prot opt in     out     source               destination
 
 Chain f2b-sshd (1 references)
@@ -168,8 +168,8 @@ On peut consulter la mémoire du concierge avec la commande `conntrack` :
 
 ```console
 root@srv-tilleuls:/srv/dossiers# conntrack -L -p tcp --dport 21
-tcp      6 7 CLOSE src=203.0.113.66 dst=192.168.20.10 sport=61626 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=61626 mark=0 use=1
-tcp      6 119 TIME_WAIT src=203.0.113.66 dst=192.168.20.10 sport=60776 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=60776 [ASSURED] mark=0 use=1
+tcp      6 6 CLOSE src=203.0.113.66 dst=192.168.20.10 sport=54947 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=54947 mark=0 use=1
+tcp      6 119 TIME_WAIT src=203.0.113.66 dst=192.168.20.10 sport=52782 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=52782 [ASSURED] mark=0 use=1
 conntrack v1.4.7 (conntrack-tools): 2 flow entries have been shown.
 ```
 

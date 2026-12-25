@@ -1,0 +1,40 @@
+BEGIN dbms_job.submit(:j,'null;',sysdate+1); END;
+
+*
+ERROR at line 1:
+ORA-27486: insufficient privileges
+ORA-06512: at "SYS.DBMS_ISCHED", line 9387
+ORA-06512: at "SYS.DBMS_ISCHED", line 9376
+ORA-06512: at "SYS.DBMS_ISCHED", line 175
+ORA-06512: at "SYS.DBMS_ISCHED", line 9302
+ORA-06512: at "SYS.DBMS_IJOB", line 196
+ORA-06512: at "SYS.DBMS_JOB", line 168
+ORA-06512: at line 1
+
+
+ZJOB ZJOB null;
+         0
+null; null;
+BEGIN dbms_job.remove(4242); END;
+
+*
+ERROR at line 1:
+ORA-23421: job number 4242 is not a job in the job queue
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ISCHED", line 9385
+ORA-06512: at "SYS.DBMS_IJOB", line 237
+ORA-06512: at "SYS.DBMS_JOB", line 189
+ORA-06512: at line 1
+
+
+BEGIN dbms_scheduler.drop_job('ZJOB.DBMS_JOB$_'||4242); END;
+
+*
+ERROR at line 1:
+ORA-27475: unknown job "ZJOB"."DBMS_JOB$_4242"
+ORA-06512: at "SYS.DBMS_ISCHED", line 278
+ORA-06512: at "SYS.DBMS_SCHEDULER", line 751
+ORA-06512: at line 1
+
+
+         0

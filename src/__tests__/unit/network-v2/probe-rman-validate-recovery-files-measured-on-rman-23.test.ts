@@ -2,8 +2,8 @@
  * VALIDATE forms measured on RMAN 23.26.4 (container ora, 16 forms): with an empty repository `validate archivelog all` ends with `specification does not match any archived log in the repository`
  * + `validate cancelled because there are no files to validate`; `validate recovery area` adds the datafile copy and backup set notices; `validate recovery files` prints the archived log and datafile copy
  * notices and RMAN-06917 (a plain line, no stack); `validate copy of database` lists `no copy of datafile N found` for every datafile and stops with RMAN-06587; `validate controlfilecopy all` is
- * RMAN-20220 without a copy and, with one, a `List of Datafile Copies` row for file 0 (blocks of 16 KB, High SCN 0) under `input control file copy name=`; `validate database root` lists the root
- * datafiles like `validate database`; `validate controlfilecopy tag x` and `validate copy of controlfile` are syntax errors at columns 26 and 18. The simulator answered `unknown command` to all of them.
+ * RMAN-20220 without a copy and, with one, a `List of Datafile Copies` row for file 0 (blocks of 16 KB, High SCN 0) under `input control file copy name=`; `validate database root` is
+ * RMAN-07537 on the non-container 19.3 (capture p115); `validate controlfilecopy tag x` and `validate copy of controlfile` are syntax errors at columns 26 and 18. The simulator answered `unknown command` to all of them.
  * With archived logs, datafile copies or backup sets present the output of the recovery area forms was not measured: the simulator keeps answering `unknown command` there rather than guess.
  * Not built: `validate datafile n section size`, `validate controlfilecopy 'name'`, `validate pluggable database`.
  * Discriminated with git stash on src/terminal: 7 of the 8 cases fall; the witness (plain VALIDATE DATABASE) passes either way.
@@ -58,10 +58,8 @@ describe('VALIDATE of recovery files and copies', () => {
     expect(out).toMatch(/List of Datafile Copies\n=+\nFile Status Marked Corrupt Empty Blocks Blocks Examined High SCN\n-+[^\n]*\n0    OK     0              0            \d+ +0 /);
   });
 
-  it('DATABASE ROOT validates the same files as DATABASE', () => {
-    const files = (out: string): string[] => out.split('\n').filter(line => line.startsWith('input datafile'));
-    expect(files(run('VALIDATE DATABASE ROOT;'))).toEqual(files(run('VALIDATE DATABASE;')));
-    expect(files(run('VALIDATE DATABASE ROOT;')).length).toBeGreaterThan(1);
+  it('DATABASE ROOT is refused outside a container database (RMAN 19.3)', () => {
+    expect(run('VALIDATE DATABASE ROOT;')).toContain('RMAN-07537: command only allowed in a container database');
   });
 
   it('CONTROLFILECOPY TAG and COPY OF CONTROLFILE are syntax errors at the keyword', () => {

@@ -53,6 +53,18 @@ function asHostent(found: NssResult<NssHostEntry[]>, family: 2 | 10): NssResult<
   };
 }
 
+interface SearchFailure {
+  readonly candidate: string;
+  readonly result: NssResult<NssHostEntry[]>;
+}
+
+function searchVerdict(name: string, failures: readonly SearchFailure[]): NssResult<NssHostEntry[]> {
+  const [first] = failures;
+  if (first === undefined) return NOTFOUND();
+  if (first.candidate === name) return first.result;
+  return failures.find(({ result }) => result.status === 'TRYAGAIN')?.result ?? failures[failures.length - 1].result;
+}
+
 export class DnsNssSource implements INssSource {
   readonly name = 'dns';
 
@@ -74,12 +86,13 @@ export class DnsNssSource implements INssSource {
       const search = this.wire.searchDomains?.() ?? [];
       const ndots = this.wire.ndots?.() ?? 1;
       const candidates = searchCandidates(name, search, ndots);
-      let last: NssResult<NssHostEntry[]> = NOTFOUND();
+      const failures: SearchFailure[] = [];
       for (const candidate of candidates) {
-        last = this.wireLookup(servers, candidate, family);
-        if (last.status === 'SUCCESS') return last;
+        const result = this.wireLookup(servers, candidate, family);
+        if (result.status === 'SUCCESS') return result;
+        failures.push({ candidate, result });
       }
-      return last;
+      return searchVerdict(name, failures);
     }
     return { status: 'TRYAGAIN' };
   }
@@ -105,12 +118,13 @@ export class DnsNssSource implements INssSource {
     if (!this.wire || servers.length === 0) return { status: 'TRYAGAIN' };
     const search = this.wire.searchDomains?.() ?? [];
     const ndots = this.wire.ndots?.() ?? 1;
-    let last: NssResult<NssHostEntry[]> = NOTFOUND();
+    const failures: SearchFailure[] = [];
     for (const candidate of searchCandidates(name, search, ndots)) {
-      last = await this.wireLookupAsync(servers, candidate, family);
-      if (last.status === 'SUCCESS') return last;
+      const result = await this.wireLookupAsync(servers, candidate, family);
+      if (result.status === 'SUCCESS') return result;
+      failures.push({ candidate, result });
     }
-    return last;
+    return searchVerdict(name, failures);
   }
 
   async gethostbyaddrAsync(addr: string): Promise<NssResult<NssHostEntry>> {

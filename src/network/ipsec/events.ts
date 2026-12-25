@@ -35,6 +35,8 @@ export interface IpsecIkeSaInstalledPayload extends IpsecDeviceRef {
   /** ISAKMP cookie / IKEv2 SPI for the initiator side. */
   spiInitiator?: string;
   spiResponder?: string;
+  weInitiated?: boolean;
+  natTraversal?: boolean;
   lifetimeSec: number;
 }
 
@@ -60,7 +62,19 @@ export interface IpsecChildSaInstalledPayload extends IpsecDeviceRef {
 export interface IpsecChildSaDeletedPayload extends IpsecDeviceRef {
   peerIp: string;
   spiInbound: number;
+  spiOutbound?: number;
+  bytesSent?: number;
+  bytesReceived?: number;
   reason: 'lifetime' | 'manual' | 'replaced' | 'shutdown' | 'dpd' | 'peer';
+}
+
+export interface IpsecNegotiationFailedPayload extends IpsecDeviceRef {
+  peerIp: string;
+  phase: 1 | 2;
+  reason: string;
+  spiInitiator?: string;
+  spiResponder?: string;
+  eapUser?: string;
 }
 
 // ── DPD (Dead Peer Detection) ──────────────────────────────────────────
@@ -110,6 +124,7 @@ export type IpsecDomainEvent =
   | { topic: 'ipsec.ike.sa-deleted'; payload: IpsecIkeSaDeletedPayload }
   | { topic: 'ipsec.sa.installed'; payload: IpsecChildSaInstalledPayload }
   | { topic: 'ipsec.sa.deleted'; payload: IpsecChildSaDeletedPayload }
+  | { topic: 'ipsec.negotiation.failed'; payload: IpsecNegotiationFailedPayload }
   | { topic: 'ipsec.dpd.request-sent'; payload: IpsecDpdRequestSentPayload }
   | { topic: 'ipsec.dpd.peer-down'; payload: IpsecDpdPeerDownPayload }
   | { topic: 'ipsec.fragment.timeout'; payload: IpsecFragmentTimeoutPayload }

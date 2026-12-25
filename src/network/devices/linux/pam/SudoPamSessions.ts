@@ -1,4 +1,5 @@
 import type { LinuxPam } from './LinuxPam';
+import type { ResourceLimits } from '../limits/ResourceLimits';
 import type { PamCaller } from './PamLinuxHost';
 import { PamServiceSession } from './PamServiceSession';
 import { PamFlag, PamReturn } from './PamReturnCode';
@@ -10,7 +11,7 @@ const NO_SYSLOG_PID = 0;
 export type SudoEntry =
   | {
     readonly ok: true;
-    readonly begin: (runAs: string) => number;
+    readonly begin: (runAs: string) => { readonly umask: number; readonly limits: ResourceLimits };
     readonly environment: () => readonly string[];
     readonly close: () => void;
     readonly abandon: () => void;
@@ -24,13 +25,14 @@ export class SudoPamSessions {
     private readonly pam: LinuxPam,
     private readonly caller: () => PamCaller,
     private readonly terminal: () => string | undefined,
+    private readonly limits: () => ResourceLimits,
   ) {}
 
   private open(user: string, service = SUDO_SERVICE, invoker = user, loginName = this.caller().loginName): PamServiceSession {
     return new PamServiceSession(
       this.pam,
       service,
-      { caller: { ...this.caller(), loginName }, identity: { tag: 'sudo', pid: NO_SYSLOG_PID } },
+      { caller: { ...this.caller(), loginName }, identity: { tag: 'sudo', pid: NO_SYSLOG_PID }, limits: this.limits() },
       { user, ruser: invoker, tty: this.terminal() },
     );
   }
@@ -78,7 +80,7 @@ export class SudoPamSessions {
       begin: (runAs) => {
         transaction.transaction.handle.user = runAs;
         transaction.openSession(PamFlag.REINITIALIZE_CRED);
-        return transaction.sessionUmask;
+        return { umask: transaction.sessionUmask, limits: transaction.sessionLimits };
       },
       environment: () => transaction.transaction.handle.environmentList(),
       abandon: () => transaction.end(),

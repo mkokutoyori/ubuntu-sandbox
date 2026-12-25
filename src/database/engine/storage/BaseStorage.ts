@@ -1,4 +1,4 @@
-import { carrySerial, numberRows, restartNumbering } from './RowIdentity';
+import { carrySerial, forgetNumbering, keepNumbering, numberStoredRows, restartNumbering } from './RowIdentity';
 /**
  * BaseStorage — Abstract in-memory storage layer for a SQL database.
  *
@@ -20,17 +20,45 @@ export type StorageRow = CellValue[];
 
 export interface DeleteScan {
   readonly source: StorageRow[];
+  readonly positions: readonly number[] | null;
   readonly limit: number;
   next: number;
-  readonly kept: StorageRow[];
+  readonly removedAt: number[];
   readonly removed: StorageRow[];
 }
 
 export interface UpdateScan {
   readonly source: StorageRow[];
+  readonly positions: readonly number[] | null;
+  at: number;
   readonly limit: number;
   next: number;
   count: number;
+}
+
+export interface RowCandidates {
+  readonly source: StorageRow[];
+  readonly positions: readonly number[];
+}
+
+const FEW_POSITIONS = 32;
+
+function positionsWithin(rows: StorageRow[], candidates: RowCandidates | null): readonly number[] | null {
+  return candidates?.source === rows ? candidates.positions : null;
+}
+
+function withoutPositions(rows: readonly StorageRow[], ascending: readonly number[]): StorageRow[] {
+  if (ascending.length <= FEW_POSITIONS) {
+    const kept = rows.slice();
+    for (let i = ascending.length - 1; i >= 0; i--) kept.splice(ascending[i], 1);
+    return kept;
+  }
+  let next = 0;
+  return rows.filter((_, at) => {
+    if (at !== ascending[next]) return true;
+    next++;
+    return false;
+  });
 }
 
 function scanConflict(): OracleError {
@@ -72,6 +100,20 @@ export interface ColumnMeta {
   defaultOnNull?: boolean;
   invisible?: boolean;
   virtual?: { expr: object; text: string };
+  lobStorage?: import('../parser/ASTNode').LobStorageOptions;
+  encryption?: ColumnEncryption;
+}
+
+export interface ColumnEncryption {
+  readonly algorithm: string;
+  readonly salt: boolean;
+  readonly integrity: string;
+}
+
+export interface EncryptionKeyRecord {
+  readonly algorithm: string;
+  readonly masterKeyId: string;
+  readonly wrapped: string;
 }
 
 export interface ConstraintMeta {
@@ -86,6 +128,7 @@ export interface ConstraintMeta {
   initiallyDeferred?: boolean;
   enabled?: boolean;
   validated?: boolean;
+  rely?: boolean;
   generated?: boolean;
   indexName?: string;
   indexOwner?: string;
@@ -99,6 +142,12 @@ export function indexOwnerOf(index: IndexMeta, tableSchema: string): string {
 
 export function indexedTableSchemaOf(index: IndexMeta, owner: string): string {
   return index.tableSchema ?? owner.toUpperCase();
+}
+
+export interface IndexPartitionState {
+  name?: string;
+  tablespace?: string;
+  unusable: boolean;
 }
 
 export interface IndexMeta {
@@ -121,6 +170,7 @@ export interface IndexMeta {
   parallel?: number;
   unusable?: boolean;
   local?: boolean;
+  partitionStates?: Record<string, IndexPartitionState>;
   iotTop?: boolean;
   /** Tablespace the index lives in (defaults to the owning table's TS). */
   tablespace?: string;
@@ -154,12 +204,14 @@ export interface TableMeta {
   temporary?: boolean;
   onCommit?: 'DELETE_ROWS' | 'PRESERVE_ROWS';
   organizationIndex?: boolean;
+  indexOrganization?: import('../parser/ASTNode').IndexOrganizationOptions;
   readOnly?: boolean;
+  encryptionKey?: EncryptionKeyRecord;
   rowCount: number;
   peakRowCount?: number;
   segmentCreated?: boolean;
   rowMovement?: boolean;
-  physical?: { pctFree?: number; pctUsed?: number; initTrans?: number; maxTrans?: number; logging?: boolean; cache?: boolean; parallel?: number };
+  physical?: import('../parser/ASTNode').PhysicalAttributes;
   rowLengthSamples?: number;
   rowLengthTotal?: number;
   /** Partitioning configuration, populated by CREATE TABLE … PARTITION BY. */
@@ -235,6 +287,7 @@ export interface ViewMeta {
   withReadOnly?: boolean;
   constraintName?: string;
   sourceText?: string;
+  noneditionable?: boolean;
   columnNullable?: boolean[];
 }
 
@@ -401,36 +454,41 @@ export abstract class BaseStorage {
     return this.finishDeleteScan(schema, tableName, scan);
   }
 
-  beginDeleteScan(schema: string, tableName: string): DeleteScan {
-    const table = this.getTableData(schema, tableName);
-    return { source: table.rows, limit: table.rows.length, next: 0, kept: [], removed: [] };
+  beginDeleteScan(schema: string, tableName: string, candidates: RowCandidates | null = null): DeleteScan {
+    const { rows } = this.getTableData(schema, tableName);
+    const positions = positionsWithin(rows, candidates);
+    return { source: rows, positions, limit: positions?.length ?? rows.length, next: 0, removedAt: [], removed: [] };
   }
 
   advanceDeleteScan(
     scan: DeleteScan, predicate: (row: StorageRow) => boolean, stop: () => boolean,
   ): boolean {
-    const { source } = scan;
+    const { source, positions } = scan;
     while (scan.next < scan.limit) {
       if ((scan.next & 255) === 255 && stop()) return false;
-      const row = source[scan.next++];
-      if (predicate(row)) scan.removed.push(row); else scan.kept.push(row);
+      const at = positions === null ? scan.next : positions[scan.next];
+      scan.next++;
+      if (!predicate(source[at])) continue;
+      scan.removed.push(source[at]);
+      scan.removedAt.push(at);
     }
     return true;
   }
 
   finishDeleteScan(schema: string, tableName: string, scan: DeleteScan): number {
     const table = this.getTableData(schema, tableName);
-    if (table.rows !== scan.source) throw scanConflict();
-    for (let i = scan.limit; i < table.rows.length; i++) scan.kept.push(table.rows[i]);
-    table.rows = scan.kept;
+    const { source, removed, removedAt } = scan;
+    if (table.rows !== source) throw scanConflict();
+    if (removed.length === 0) return 0;
+    if (this.undoSink) numberStoredRows(table.meta, source);
+    table.rows = withoutPositions(source, removedAt);
+    keepNumbering(source, table.rows);
     BaseStorage.syncRowCount(table.meta, table.rows.length);
-    const removed = scan.removed.length;
-    if (removed > 0) table.epoch = BaseStorage.epochSource++;
-    if (this.undoSink && removed > 0) {
-      numberRows(table.meta, scan.source);
-      for (const row of scan.removed) this.undoSink.recordDelete(schema, tableName, row);
-    }
-    return removed;
+    const fromEpoch = table.epoch;
+    table.epoch = BaseStorage.epochSource++;
+    this.rowIndexes.rowsRemoved(`${schema.toUpperCase()}.${tableName.toUpperCase()}`, fromEpoch, table.epoch, removedAt, removed);
+    if (this.undoSink) for (const row of removed) this.undoSink.recordDelete(schema, tableName, row);
+    return removed.length;
   }
 
   updateRows(schema: string, tableName: string, predicate: (row: StorageRow) => boolean, updater: (row: StorageRow) => StorageRow): number {
@@ -439,9 +497,10 @@ export abstract class BaseStorage {
     return scan.count;
   }
 
-  beginUpdateScan(schema: string, tableName: string): UpdateScan {
-    const table = this.getTableData(schema, tableName);
-    return { source: table.rows, limit: table.rows.length, next: 0, count: 0 };
+  beginUpdateScan(schema: string, tableName: string, candidates: RowCandidates | null = null): UpdateScan {
+    const { rows } = this.getTableData(schema, tableName);
+    const positions = positionsWithin(rows, candidates);
+    return { source: rows, positions, limit: positions?.length ?? rows.length, next: 0, at: 0, count: 0 };
   }
 
   advanceUpdateScan(
@@ -453,7 +512,9 @@ export abstract class BaseStorage {
     if (table.rows !== scan.source) throw scanConflict();
     while (scan.next < scan.limit) {
       if ((scan.next & 255) === 255 && stop()) return false;
-      const i = scan.next++;
+      const i = scan.positions === null ? scan.next : scan.positions[scan.next];
+      scan.next++;
+      scan.at = i;
       if (predicate(table.rows[i])) {
         const before = table.rows[i];
         table.rows[i] = updater(table.rows[i]);
@@ -470,9 +531,15 @@ export abstract class BaseStorage {
 
   rewriteRows(schema: string, tableName: string, apply: (rows: StorageRow[]) => void): void {
     const table = this.getTableData(schema, tableName);
+    forgetNumbering(table.rows);
     apply(table.rows);
     BaseStorage.syncRowCount(table.meta, table.rows.length);
     table.epoch = BaseStorage.epochSource++;
+  }
+
+  lowerHighWaterMark(schema: string, tableName: string): void {
+    const table = this.getTableData(schema, tableName);
+    table.meta.peakRowCount = table.rows.length;
   }
 
   truncateTable(schema: string, tableName: string): void {
@@ -586,18 +653,19 @@ export abstract class BaseStorage {
     return [...local, ...elsewhere];
   }
 
-  findRowsByKey(
-    schema: string,
-    tableName: string,
-    columnOrdinals: number[],
-    values: CellValue[],
-  ): StorageRow[] | null {
+  findRowsByKey(schema: string, tableName: string, columnOrdinals: number[], values: CellValue[]): StorageRow[] | null {
+    const found = this.findCandidatesByKey(schema, tableName, columnOrdinals, values);
+    return found === null ? null : found.positions.map(position => found.source[position]);
+  }
+
+  findCandidatesByKey(schema: string, tableName: string, columnOrdinals: number[], values: CellValue[]): RowCandidates | null {
     const table = this.tables.get(schema.toUpperCase())?.get(tableName.toUpperCase());
     if (!table) return null;
-    return this.rowIndexes.probe(
+    const positions = this.rowIndexes.probePositions(
       `${schema.toUpperCase()}.${tableName.toUpperCase()}`,
       table.epoch, table.rows, columnOrdinals, values,
     );
+    return positions === null ? null : { source: table.rows, positions: [...positions] };
   }
 
   getIndexRuntimeStats(): Readonly<IndexRuntimeStats> {

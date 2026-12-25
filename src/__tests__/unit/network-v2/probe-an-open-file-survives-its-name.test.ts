@@ -129,9 +129,10 @@ describe('logrotate.timer', () => {
     expect((await run('dpkg -S /lib/systemd/system/logrotate.timer')).trim()).toBe('logrotate: /lib/systemd/system/logrotate.timer');
   });
 
-  it('really rotates: after nine days the weekly logs have their .1', async () => {
+  it('really rotates: once the next Sunday is over the weekly logs have their .1', async () => {
     await run('logger first-week');
-    clock.advance(9 * DAY_MS);
+    const weekday = Number(await run('date +%w'));
+    clock.advance((8 - weekday) * DAY_MS);
     expect(await run('cat /var/log/syslog.1')).toContain('first-week');
     expect(await run('cat /var/lib/logrotate/status')).toMatch(/^logrotate state -- version 2$/m);
   });

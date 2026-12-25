@@ -44,6 +44,7 @@
  * image pour Exchange 1 ; ligne de commande d'un processus propre ou d'un svchost reduite au nom 1 et 1.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
+import { installServiceImages } from '../../support/serviceImages';
 import { resetCounters, MACAddress } from '@/network/core/types';
 import { Logger } from '@/network/core/Logger';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
@@ -168,6 +169,7 @@ describe('a service in a shared process comes and goes without touching its host
 describe('a service created by the operator runs the image its path names', () => {
   it('sc create ... binPath= "C:\\tools\\agent.exe" then sc start: agent.exe, not <name>.exe', async () => {
     const windows = server();
+    installServiceImages(windows, 'C:\\tools\\agent.exe');
     await windows.executeCommand('sc create MySvc binPath= "C:\\tools\\agent.exe --serve"');
     await windows.executeCommand('sc start MySvc');
     expect(await imageRows(windows, 'agent.exe')).toHaveLength(1);

@@ -150,7 +150,7 @@ async function runTracepath(ctx: LinuxCommandContext, args: string[]): Promise<T
   const target = literal4 ?? literal6
     ?? (parsed.family === 6 ? await ctx.net.resolveHostname6(parsed.target) : await ctx.net.resolveHostname(parsed.target));
   if (!target) {
-    return { stdout: [], stderr: [`tracepath: ${parsed.target}: Name or service not known`], exitCode: 1 };
+    return { stdout: [], stderr: [`tracepath: ${parsed.target}: ${ctx.net.lookupFailure(parsed.target)}`], exitCode: 1 };
   }
   const target6 = target instanceof IPv6Address ? target : null;
   const overhead = target6 ? UDP_OVER_IPV6_HEADER_BYTES : UDP_OVER_IPV4_HEADER_BYTES;

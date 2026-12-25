@@ -1,7 +1,7 @@
 import { fnmatch } from '../fs/Glob';
 import type { EnabledState } from '../LinuxServiceManager';
 import { systemdPalette, underlined, type SystemdPalette } from './SystemdColors';
-import { renderTable, type TableCell, type TableColumn } from './SystemdTable';
+import { UNSET_CELL, renderTable, type TableCell, type TableColumn } from './SystemdTable';
 
 export interface UnitFileEntry {
   readonly id: string;
@@ -36,9 +36,9 @@ function compareCaseless(a: string, b: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-function compareUnitFiles(a: UnitFileEntry, b: UnitFileEntry): number {
-  const bySuffix = suffixOf(a.id) !== '' && suffixOf(b.id) !== '' ? compareCaseless(suffixOf(a.id), suffixOf(b.id)) : 0;
-  return bySuffix !== 0 ? bySuffix : compareCaseless(a.id, b.id);
+export function compareUnitIds(a: string, b: string): number {
+  const bySuffix = suffixOf(a) !== '' && suffixOf(b) !== '' ? compareCaseless(suffixOf(a), suffixOf(b)) : 0;
+  return bySuffix !== 0 ? bySuffix : compareCaseless(a, b);
 }
 
 function shown(entry: UnitFileEntry, request: UnitFileListRequest): boolean {
@@ -71,9 +71,9 @@ function unitFileCells(entry: UnitFileEntry, closesType: boolean, palette: Syste
 }
 
 export function listUnitFiles(entries: readonly UnitFileEntry[], request: UnitFileListRequest, palette: SystemdPalette = systemdPalette(false)): { output: string; exitCode: number } {
-  const listed = entries.filter((entry) => shown(entry, request)).sort(compareUnitFiles);
+  const listed = entries.filter((entry) => shown(entry, request)).sort((a, b) => compareUnitIds(a.id, b.id));
   const rows = listed.map((entry, index) => unitFileCells(entry, index + 1 < listed.length && suffixOf(entry.id) !== suffixOf(listed[index + 1].id), palette));
-  const lines = renderTable(UNIT_FILE_COLUMNS, rows, request.legend, palette).split('\n').slice(0, -1);
+  const lines = renderTable(UNIT_FILE_COLUMNS, rows, request.legend, palette, undefined, UNSET_CELL).split('\n').slice(0, -1);
   if (request.legend) lines.push('', `${listed.length} unit files listed.`);
   return { output: lines.join('\n'), exitCode: listed.length === 0 ? 1 : 0 };
 }

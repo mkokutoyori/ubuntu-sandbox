@@ -31,7 +31,7 @@ export class SystemdJobEngine {
         };
       }
     }
-    const { order, cycle } = orderUnits(closure, graph);
+    const { order, cycle } = orderUnits([...closure].sort(), graph);
     if (cycle) {
       return {
         jobs: [], ...EMPTY_TRANSACTION_MAPS,

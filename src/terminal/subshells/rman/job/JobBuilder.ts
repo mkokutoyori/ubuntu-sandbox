@@ -3,6 +3,7 @@
  * Oracle step messages. Each builder returns a frozen RmanJob.
  */
 
+import { fileBlocksText, type FileBlock } from '../core/fileBlocks';
 import type { DuplicationRequest } from './Duplication';
 import type { ArchivedLogRange } from '../core/archivedLogRange';
 import { simulationNowMs } from '@/network/core/SystemClock';
@@ -39,6 +40,11 @@ export const JobBuilder = {
     return Object.freeze({ ...job, params: { ...job.params, compressionAlgorithm: algorithm } });
   },
 
+  withoutTablespaces(job: RmanJob, excluded: Iterable<string>): RmanJob {
+    const names = [...excluded];
+    return names.length === 0 ? job : Object.freeze({ ...job, params: { ...job.params, excludeTablespaces: names.join(',') } });
+  },
+
   withDestination(job: RmanJob, destination: string): RmanJob {
     return Object.freeze({ ...job, params: { ...job.params, destination } });
   },
@@ -63,6 +69,10 @@ export const JobBuilder = {
     return Object.freeze({ ...job, steps: Object.freeze([]), params: { ...job.params, refusal } });
   },
 
+  refusedBeforeChannel(job: RmanJob, refusal: string): RmanJob {
+    return Object.freeze({ ...job, steps: Object.freeze([]), params: { ...job.params, refusalBeforeChannel: refusal } });
+  },
+
   onTape(job: RmanJob, deviceType = 'SBT'): RmanJob {
     return Object.freeze({ ...job, steps: Object.freeze([]), params: { ...job.params, deviceType } });
   },
@@ -83,7 +93,6 @@ export const JobBuilder = {
     keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none';
     maxPieceSize?: number; encrypted?: boolean;
     notBackedUpNTimes?: number;
-    excludeTablespaces?: ReadonlyArray<string>;
     asCopy?: boolean;
     maxCorrupt?: string;
     refusal?: string;
@@ -105,9 +114,6 @@ export const JobBuilder = {
     if (opts.maxPieceSize !== undefined) params.maxPieceSize = String(opts.maxPieceSize);
     if (opts.encrypted)        params.encrypted     = 'true';
     if (opts.notBackedUpNTimes !== undefined) params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
-    if (opts.excludeTablespaces && opts.excludeTablespaces.length > 0) {
-      params.excludeTablespaces = opts.excludeTablespaces.map(s => s.toUpperCase()).join(',');
-    }
     if (opts.asCopy) params.asCopy = 'true';
     return _make('BACKUP_DATABASE', opts.asCopy || opts.keepForever || opts.refusal || opts.deleteInput || opts.skipReadOnly || opts.skipOffline || opts.skipInaccessible || opts.notBackedUpSince || opts.notBackedUpNTimes !== undefined ? [] : [
       { name: 'start_backup',  pct: 10, message: `channel ORA_DISK_1: starting${opts.compressed ? ' compressed' : ''} full datafile backup set` },
@@ -197,18 +203,20 @@ export const JobBuilder = {
   /** BACKUP VALIDATE DATABASE — no piece written, no catalog change. */
   /** VALIDATE (12c+) — scope-aware validation without backup write. */
   validate(opts: {
-    scope: 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES' | 'PLUGGABLE';
+    scope: 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES' | 'CORRUPTION_LIST';
     allFiles?: boolean;
-    pluggable?: string;
     skipReadOnly?: boolean;
     skipInaccessible?: boolean;
     skipOffline?: boolean;
     tablespace?: string;
-    copyPath?: string;
-    fileNo?: number;
+    copyPaths?: readonly string[];
+    tag?: string;
+    like?: string;
+    archivedLogs?: string;
+    fileNos?: ReadonlyArray<number | string>;
     sectionSize?: number;
-    blocks?: readonly number[];
-    bsKey?: number;
+    blocks?: readonly FileBlock[];
+    bsKeys?: readonly number[];
     checkLogical?: boolean;
     /** `BACKUP VALIDATE` lit les memes fichiers et n'ecrit aucune piece :
      *  seules ses lignes de banniere different de `VALIDATE`. */
@@ -216,27 +224,20 @@ export const JobBuilder = {
   }): RmanJob {
     const params: Record<string, string> = { validate: 'true', validateScope: opts.scope };
     if (opts.checkLogical) params.checkLogical = 'true';
-    if (opts.pluggable !== undefined) params.pluggable = opts.pluggable;
     if (opts.skipReadOnly) params.skipReadOnly = 'true';
     if (opts.skipInaccessible) params.skipInaccessible = 'true';
     if (opts.skipOffline) params.skipOffline = 'true';
     if (opts.allFiles) params.allFiles = 'true';
     if (opts.tablespace) params.tablespace = opts.tablespace.toUpperCase();
-    if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
+    if (opts.fileNos !== undefined) params.fileNo = opts.fileNos.join(',');
     if (opts.sectionSize !== undefined && opts.sectionSize > 0) params.sectionSize = String(opts.sectionSize);
-    if (opts.blocks !== undefined) params.blocks = opts.blocks.join(',');
-    if (opts.bsKey !== undefined)  params.bsKey  = String(opts.bsKey);
-    if (opts.copyPath !== undefined) params.copyPath = opts.copyPath;
-    if (opts.flavor === 'BACKUP') {
-      return _make('BACKUP_DATABASE', opts.scope === 'CONTROLFILE' || opts.scope === 'SPFILE' ? [] : [
-        { name: 'start_validate', pct: 10, message: 'channel ORA_DISK_1: starting full datafile backup set' },
-        { name: 'validate_what', pct: 60, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
-      ], params);
-    }
-    return _make('VALIDATE', ['BACKUPSET', 'CONTROLFILE', 'SPFILE', 'COPY', 'CONTROLFILECOPY', 'ARCHIVELOG', 'RECOVERY_AREA', 'RECOVERY_FILES', 'PLUGGABLE'].includes(opts.scope) ? [] : [
-      { name: 'start_validate', pct: 10, message: 'channel ORA_DISK_1: starting validation of datafile' },
-      { name: 'validate_what',  pct: 60, message: 'channel ORA_DISK_1: specifying datafile(s) for validation' },
-    ], params);
+    if (opts.blocks !== undefined) params.blocks = fileBlocksText(opts.blocks);
+    if (opts.bsKeys !== undefined) params.bsKeys = opts.bsKeys.join(',');
+    if (opts.copyPaths !== undefined) params.copyPaths = JSON.stringify(opts.copyPaths);
+    if (opts.tag !== undefined) params.fromTag = opts.tag;
+    if (opts.like !== undefined) params.like = opts.like;
+    if (opts.archivedLogs !== undefined) params.archivedLogs = opts.archivedLogs;
+    return _make(opts.flavor === 'BACKUP' ? 'BACKUP_DATABASE' : 'VALIDATE', [], params);
   },
 
   validateArchivedLogsAsBackup(opts: { afterSequence?: number } = {}): RmanJob {
@@ -446,14 +447,14 @@ export const JobBuilder = {
     if (of.withoutLogs) params.withoutLogs = 'true';
     if (of.pieceKeys) params.pieceKeys = of.pieceKeys;
     if (of.logs) params.logs = of.logs;
-    if (of.emptyMessage) params.emptyMessage = of.emptyMessage;
+    if (of.emptyMessage !== undefined) params.emptyMessage = of.emptyMessage;
     return _make('CROSSCHECK', [], params);
   },
 
-  blockRecover(opts: { scope: 'CORRUPTION_LIST' | 'DATAFILE'; fileNo?: number; blocks?: ReadonlyArray<{ readonly fileNo: number; readonly block: number }>; tag?: string; source?: 'BACKUPSET' | 'DATAFILECOPY'; until?: { scn?: number; time?: string; sequence?: number } }): RmanJob {
+  blockRecover(opts: { scope: 'CORRUPTION_LIST' | 'DATAFILE'; fileNo?: number; blocks?: ReadonlyArray<FileBlock>; tag?: string; source?: 'BACKUPSET' | 'DATAFILECOPY'; until?: { scn?: number; time?: string; sequence?: number } }): RmanJob {
     const params: Record<string, string> = { blockScope: opts.scope };
     if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
-    if (opts.blocks !== undefined) params.blocks = opts.blocks.map(({ fileNo, block }) => `${fileNo}:${block}`).join(',');
+    if (opts.blocks !== undefined) params.blocks = fileBlocksText(opts.blocks);
     if (opts.tag !== undefined) params.fromTag = opts.tag;
     if (opts.source !== undefined) params.blockSource = opts.source;
     if (opts.until?.scn !== undefined) params.untilScn = String(opts.until.scn);
@@ -477,10 +478,10 @@ export const JobBuilder = {
    * deleteObsolete with an explicit set of bsKeys to delete. Callers
    * (DeleteCommand) compute the list via the active IRetentionPolicy.
    */
-  deleteObsolete(setKeys: number[] = [], emptyMessage?: string, mode: { retention?: boolean; requireKeys?: boolean; policyDescription?: string; listing?: ReadonlyArray<string>; preview?: boolean; expired?: boolean; silentListing?: boolean; logRecids?: ReadonlyArray<number>; uncatalog?: boolean } = {}): RmanJob {
+  deleteObsolete(setKeys: number[] = [], emptyMessage?: string, mode: { retention?: boolean; pieceKeys?: ReadonlyArray<number>; policyDescription?: string; listing?: ReadonlyArray<string>; preview?: boolean; expired?: boolean; silentListing?: boolean; logRecids?: ReadonlyArray<number>; uncatalog?: boolean } = {}): RmanJob {
     const params: Record<string, string> = { setKeys: setKeys.join(',') };
     if (emptyMessage) params.emptyMessage = emptyMessage;
-    if (mode.requireKeys) params.requireKeys = 'true';
+    if (mode.pieceKeys !== undefined && mode.pieceKeys.length > 0) params.pieceKeys = mode.pieceKeys.join(',');
     if (mode.preview) params.preview = 'true';
     if (mode.expired) params.expired = 'true';
     if (mode.uncatalog) params.uncatalog = 'true';

@@ -7,7 +7,7 @@
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
-import { psValueToString, registeredDisplay } from '@/powershell/runtime/PSExpansion';
+import { displayedDate, psValueToString, registeredDisplay, toCultureString } from '@/powershell/runtime/PSExpansion';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 // ─── Write-Output / echo ───────────────────────────────────────────────────
@@ -57,7 +57,7 @@ export class WriteHostCmdlet implements ICmdlet {
 
   execute(ctx: CmdletContext): PSValue {
     const flatten = (value: PSValue): string[] =>
-      Array.isArray(value) ? value.flatMap(flatten) : [psValueToString(value)];
+      Array.isArray(value) ? value.flatMap(flatten) : [toCultureString(value)];
     const parts: string[] = [];
     for (const p of ctx.positional) parts.push(...flatten(p));
     if (parts.length === 0 && ctx.pipeInput !== null && ctx.pipeInput !== undefined)
@@ -172,7 +172,7 @@ export class OutStringCmdlet implements ICmdlet {
       : Array.isArray(raw) ? raw : [raw];
 
     const allObjects = items.length > 0
-      && items.every(v => v !== null && typeof v === 'object' && !Array.isArray(v) && registeredDisplay(v) === null);
+      && items.every(v => v !== null && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Date) && registeredDisplay(v) === null);
 
     let text: string;
     if (allObjects) {
@@ -186,12 +186,12 @@ export class OutStringCmdlet implements ICmdlet {
         const rec = it as Record<string, PSValue>;
         return keys.map(k => {
           const kk = Object.keys(rec).find(x => x.toLowerCase() === k.toLowerCase()) ?? k;
-          return padToWidth(psValueToString(rec[kk] ?? ''), w);
+          return padToWidth(toCultureString(rec[kk] ?? ''), w);
         }).join(' ');
       });
       text = ['', header, sep, ...rows, ''].join('\n');
     } else {
-      text = items.map(v => psValueToString(v)).join('\n');
+      text = items.map(v => (v instanceof Date ? displayedDate(v) : psValueToString(v))).join('\n');
     }
     // PS terminates Out-String with a trailing newline.
     if (!text.endsWith('\n')) text += '\n';

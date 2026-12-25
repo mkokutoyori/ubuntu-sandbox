@@ -96,6 +96,10 @@ export function isObjectAuditAction(action: string): boolean {
   return Object.values(OBJECT_AUDIT_ACTIONS).some(list => list.includes(action.toUpperCase()));
 }
 
+const EVERY_OBJECT_ACTION: ReadonlySet<string> = new Set(Object.values(OBJECT_AUDIT_ACTIONS).flat());
+
+export const isObjectAction = (action: string): boolean => EVERY_OBJECT_ACTION.has(action);
+
 export function objectActionsFor(objectType: string): readonly string[] | null {
   return OBJECT_AUDIT_ACTIONS[objectType.toUpperCase()] ?? null;
 }

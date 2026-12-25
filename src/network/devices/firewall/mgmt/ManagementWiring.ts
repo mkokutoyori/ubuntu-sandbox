@@ -4,6 +4,7 @@ import type { SshKeyAlgorithm } from '../../../protocols/ssh/SshHostKey';
 import type { SshAlgorithmPreferences } from '../../../protocols/ssh/transport/SshTransport';
 import type { UdpSendRequest } from '../../../layers/transport/UdpEgress';
 import type { IEventBus } from '../../../../events/EventBus';
+import type { IScheduler } from '../../../../events/Scheduler';
 import type { TcpStack } from '../../../tcp/TcpStack';
 import type { Port } from '../../../hardware/Port';
 import type { VdomSessions } from '../ha/HaTypes';
@@ -50,6 +51,7 @@ export interface ManagementHost {
   sendFrame(iface: string, frame: EthernetFrame): void;
   sendUdpDatagram(request: UdpSendRequest): boolean;
   systemClock(): SystemClock;
+  scheduler(): IScheduler;
   sessions(): readonly VdomSessions[];
   connectedRoutes(): ReadonlyArray<{ network: string; mask: string; iface: string }>;
   addressOf(iface: string): string | undefined;
@@ -152,6 +154,7 @@ export function buildManagementServices(host: ManagementHost): ManagementService
     sendFrame: (name, frame) => { host.sendFrame(name, frame); },
     sendUdpDatagram: (request) => host.sendUdpDatagram(request),
     systemClock: () => host.systemClock(),
+    scheduler: () => host.scheduler(),
     vrfs: () => host.routingVrfs?.() ?? [0],
     resolveName: (name) => host.resolveName(name),
     bus: () => host.bus(),

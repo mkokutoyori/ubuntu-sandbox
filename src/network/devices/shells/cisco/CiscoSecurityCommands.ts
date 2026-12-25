@@ -11,6 +11,7 @@ import {
   tacacsServerPort,
   type AaaServiceKind,
   type AaaPhase,
+  type PkiTrustpoint,
 } from '../../router/security/CiscoSecurityConfig';
 import type { CiscoShellContext, CiscoShellMode } from './CiscoConfigCommands';
 import type { CommandSpec } from '@/cli/CommandTable';
@@ -153,6 +154,7 @@ export function getSecurityConfig(router: object): CiscoSecurityConfig {
 export interface CiscoSecurityShellContext extends CiscoShellContext {
   setPkiTrustpoint?(name: string | null): void;
   getPkiTrustpoint?(): string | null;
+  trustpointChanged?(trustpoint: PkiTrustpoint): void;
   setClassMap?(name: string | null): void;
   getClassMap?(): string | null;
   setPolicyMap?(name: string | null): void;
@@ -273,8 +275,7 @@ export function buildSecurityConfigCommands(trie: CommandTrie, ctx: CiscoSecurit
 
 export function mapRevocationCheck(mode: string | undefined): RevocationCheckMode {
   if (mode === 'ocsp') return 'ocsp';
-  if (mode === 'crl' || mode === 'crl-or-ocsp' || mode === 'crl-then-ocsp') return 'crl-strict';
-  return 'none';
+  return mode === 'none' ? 'none' : 'crl-strict';
 }
 
 export function parseAaaMethod(sec: CiscoSecurityConfig, phase: AaaPhase, args: string[]): string {
@@ -821,7 +822,10 @@ export function trustpointSubmodeSpecs(ctx: CiscoSecurityShellContext): CommandS
       ['revocation-check', place('method', 'ENUM', 'How to check the revocation status',
         { values: REVOCATION_MODES })],
       'Set revocation check method',
-      (entry, args) => { entry.revocationCheck = args.method.toLowerCase() as typeof entry.revocationCheck; }),
+      (entry, args) => {
+        entry.revocationCheck = args.method.toLowerCase() as typeof entry.revocationCheck;
+        ctx.trustpointChanged?.(entry);
+      }),
     setting('trustpoint-rsakeypair',
       ['rsakeypair', place('key', 'WORD', 'Name of the RSA key pair to bind')],
       'Bind RSA keypair', (entry, args) => { entry.rsaKeypair = args.key; }),

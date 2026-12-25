@@ -12,6 +12,7 @@ registerView({
       const clock = [Math.floor(total / 3600) % 24, Math.floor(total / 60) % 60, total % 60].map(part => String(part).padStart(2, '0')).join(':');
       return `+${String(Math.floor(total / 86400)).padStart(3, '0')} ${clock}`;
     };
+    const failure = (text: string | null): string | null => (text === null ? null : `${text.trimEnd()}\n`);
     return queryResult(
       [
         col.num('LOG_ID'),
@@ -42,7 +43,7 @@ registerView({
         r.runId, r.endedAt.toISOString(), r.owner, r.jobName, null, r.status,
         r.errorCode, r.startedAt.toISOString(), r.startedAt.toISOString(),
         duration(r.durationMs), 1, null, null, null, null, null, null, null,
-        r.errorMessage, null, r.output, null, null,
+        failure(r.errorMessage), failure(r.errorMessage), r.output, null, null,
       ]),
     );
   },

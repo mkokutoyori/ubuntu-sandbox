@@ -53,6 +53,19 @@ export type VerbResolution<T extends SystemdVerb> =
   | { readonly verb: T }
   | { readonly error: string };
 
+function withinBounds<T extends SystemdVerb>(verb: T, given: number): VerbResolution<T> {
+  if (verb.minArguments !== undefined && verb.minArguments !== null && given < verb.minArguments) return { error: 'Too few arguments.' };
+  if (verb.maxArguments !== null && given > verb.maxArguments) return { error: 'Too many arguments.' };
+  return { verb };
+}
+
+export function resolveExactVerb<T extends SystemdVerb>(operands: readonly string[], verbs: readonly T[]): VerbResolution<T> {
+  const name = operands[0];
+  const verb = verbs.find((candidate) => (name === undefined ? candidate.isDefault === true : candidate.name === name));
+  if (verb === undefined) return { error: name === undefined ? 'Command verb required.' : `Unknown command verb ${name}.` };
+  return withinBounds(verb, Math.max(1, operands.length));
+}
+
 export function resolveVerb<T extends SystemdVerb>(operands: readonly string[], verbs: readonly T[]): VerbResolution<T> {
   const name = operands[0];
   if (name === undefined) {
@@ -64,7 +77,5 @@ export function resolveVerb<T extends SystemdVerb>(operands: readonly string[], 
     const guess = prefixVerb(name, verbs) ?? closestVerb(name, verbs);
     return { error: guess === null ? `Unknown command verb '${name}'.` : `Unknown command verb '${name}', did you mean '${guess.name}'?` };
   }
-  if (exact.minArguments !== undefined && exact.minArguments !== null && operands.length < exact.minArguments) return { error: 'Too few arguments.' };
-  if (exact.maxArguments !== null && operands.length > exact.maxArguments) return { error: 'Too many arguments.' };
-  return { verb: exact };
+  return withinBounds(exact, operands.length);
 }

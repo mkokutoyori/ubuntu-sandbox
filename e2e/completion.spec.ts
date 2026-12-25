@@ -160,7 +160,7 @@ test.describe('Tab completion — SQL*Plus subshell (PRD headline: no focus leak
     await openTerminal(page, id);
     await typeLine(page, 'sqlplus / as sysdba');
     await expect(
-      page.locator('[data-testid="terminal-modal"]').getByText('Connected.', { exact: false }),
+      page.locator('[data-testid="terminal-modal"]').getByText('Connected to:', { exact: false }),
     ).toBeVisible({ timeout: 12_000 });
 
     const box = input(page);

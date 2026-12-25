@@ -18,6 +18,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { prepareAuthority } from './_caConfiguration';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 
@@ -30,8 +31,7 @@ const CA = '/etc/ssl/CA';
 async function simulatedAuthority(): Promise<LinuxServer> {
   const srv = new LinuxServer('linux-server', 'R'); srv.powerOn();
   const sh = (c: string): Promise<string> => srv.executeCommand(c);
-  await sh(`mkdir -p ${CA}`);
-  await sh(`sh -c 'echo 1000 > ${CA}/serial; echo 1000 > ${CA}/crlnumber; : > ${CA}/index.txt'`);
+  await prepareAuthority(srv, CA);
   await sh(`openssl req -x509 -newkey rsa:1024 -nodes -keyout ${CA}/ca.key -out ${CA}/ca.crt -days 365 -subj "/CN=Lab CA"`);
   for (const name of ['revoked', 'good']) {
     await sh(`openssl req -new -newkey rsa:1024 -nodes -keyout /tmp/${name}.key -out /tmp/${name}.csr -subj "/CN=${name}.lab"`);

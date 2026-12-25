@@ -100,3 +100,22 @@ describe('a saved topology', () => {
     expect(await server.executeCommand('readlink /etc/resolv.conf')).toBe('../run/systemd/resolve/stub-resolv.conf');
   });
 });
+
+describe('the resolver of a machine that starts', () => {
+  const NETPLAN = 'network:\\n  version: 2\\n  ethernets:\\n    eth0:\\n      addresses: [10.0.0.2/24]\\n      nameservers: {search: [lab.lan], addresses: [10.0.0.1]}\\n';
+
+  it('knows the servers netplan declares as soon as a saved topology is opened', async () => {
+    const server = new LinuxServer('linux-server', 'S', 0, 0);
+    await server.executeCommand(`printf '${NETPLAN}' > /etc/netplan/00-installer-config.yaml; netplan apply`);
+    EquipmentRegistry.getInstance().clear();
+    const { deviceInstances } = await importTopology(exportTopology('P', new Map([[server.getId(), server]]), []));
+    const reopened = [...deviceInstances.values()][0] as LinuxServer;
+    expect(await reopened.executeCommand('grep -v ^# /run/systemd/resolve/resolv.conf')).toBe('\nnameserver 10.0.0.1\nsearch lab.lan');
+  });
+
+  it('a name no server can answer for is a temporary failure, as res_search says of a SERVFAIL', async () => {
+    const pc = new LinuxPC('linux-pc', 'PC1');
+    expect(await pc.executeCommand('ping -c1 www.example.com')).toBe('ping: www.example.com: Temporary failure in name resolution');
+    expect(await pc.executeCommand('ping -c1 intranet')).toBe('ping: intranet: Temporary failure in name resolution');
+  });
+});

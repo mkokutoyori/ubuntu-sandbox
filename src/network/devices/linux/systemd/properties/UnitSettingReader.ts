@@ -104,6 +104,10 @@ export class UnitSettingReader {
     return (this.values.get(key) ?? []).reduce<string[]>((list, value) => (value === '' ? [] : [...list, ...[this.expand(value)].filter((line) => line !== null)]), []);
   }
 
+  assignmentsOf(keys: readonly string[]): ReadonlyArray<{ readonly key: string; readonly value: string }> {
+    return this.assignments.filter(({ key }) => keys.includes(key));
+  }
+
   sequence(keys: readonly string[]): Array<{ key: string; line: string }> {
     return this.assignments.filter(({ key }) => keys.includes(key)).reduce<Array<{ key: string; line: string }>>((list, { key, value }) => {
       const line = value === '' ? null : this.expand(value);

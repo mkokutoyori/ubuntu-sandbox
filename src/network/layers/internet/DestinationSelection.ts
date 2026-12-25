@@ -73,6 +73,19 @@ export const DEFAULT_POLICY_TABLE: readonly PolicyEntry[] = [
   policyEntry('3ffe::', 16, 1, 12),
 ];
 
+export const LINUX_ADDRESS_LABELS: readonly PrefixValue[] = [
+  prefixValue('::1', 128, 0),
+  prefixValue('::', 96, 3),
+  prefixValue('::ffff:0:0', 96, 4),
+  prefixValue('2001::', 32, 6),
+  prefixValue('2001:10::', 28, 7),
+  prefixValue('3ffe::', 16, 12),
+  prefixValue('2002::', 16, 2),
+  prefixValue('fec0::', 10, 11),
+  prefixValue('fc00::', 7, 5),
+  prefixValue('::', 0, 1),
+];
+
 export const DEFAULT_IPV4_SCOPES: readonly Ipv4Scope[] = [
   ipv4Scope('169.254.0.0', 16, SCOPE_LINK_LOCAL),
   ipv4Scope('127.0.0.0', 8, SCOPE_LINK_LOCAL),

@@ -1,10 +1,11 @@
-import { Firewall } from '@/network/devices/firewall/Firewall';
+import { belongsTo } from '@/network/devices/deviceFamilies';
+import type { Firewall } from '@/network/devices/firewall/Firewall';
 import type { FirewallLogRecord } from '@/network/devices/firewall/logging/FirewallLogStore';
 import type { SavedLogBuffer } from '@/network/devices/inspection/config/LoggingConfig';
-import { Router } from '@/network/devices/Router';
-import { Switch } from '@/network/devices/Switch';
+import type { Router } from '@/network/devices/Router';
+import type { Switch } from '@/network/devices/Switch';
 import type { SavedEventLogs } from '@/network/devices/windows/PSEventLogProvider';
-import { WindowsPC } from '@/network/devices/WindowsPC';
+import type { WindowsPC } from '@/network/devices/WindowsPC';
 import type { Equipment } from '@/network/equipment/Equipment';
 import { packedJson, unpackedJson } from './packedJson';
 
@@ -17,7 +18,7 @@ interface SavedDeviceLogs {
 }
 
 function loggingOf(device: Equipment) {
-  return device instanceof Router || device instanceof Switch || device instanceof Firewall ? device.getLoggingConfig() : null;
+  return belongsTo('Router', device) || belongsTo('Switch', device) || belongsTo('Firewall', device) ? device.getLoggingConfig() : null;
 }
 
 function firewallRecords(device: Firewall): SavedDeviceLogs['firewall'] {
@@ -31,8 +32,8 @@ function firewallRecords(device: Firewall): SavedDeviceLogs['firewall'] {
 export function captureDeviceLogs(device: Equipment): string | undefined {
   const logs: SavedDeviceLogs = {
     buffer: loggingOf(device)?.savedBuffer(),
-    firewall: device instanceof Firewall ? firewallRecords(device) : undefined,
-    windows: device instanceof WindowsPC ? device.eventLog.savedLogs() : undefined,
+    firewall: belongsTo('Firewall', device) ? firewallRecords(device) : undefined,
+    windows: belongsTo('WindowsPC', device) ? device.eventLog.savedLogs() : undefined,
   };
   if (Object.values(logs).every((part) => part === undefined)) return undefined;
   return packedJson(logs);
@@ -41,10 +42,10 @@ export function captureDeviceLogs(device: Equipment): string | undefined {
 export function restoreDeviceLogs(device: Equipment, packed: string, startedAgain: boolean): void {
   const logs = unpackedJson<SavedDeviceLogs>(packed);
   if (logs.buffer !== undefined) loggingOf(device)?.restoreBuffer(logs.buffer);
-  if (device instanceof Firewall) {
+  if (belongsTo('Firewall', device)) {
     for (const [vdom, records] of logs.firewall ?? []) {
       device.getLogStore(vdom).restore(records.map((record) => ({ ...record, fields: new Map(record.fields) })));
     }
   }
-  if (device instanceof WindowsPC && logs.windows !== undefined) device.eventLog.restoreLogs(logs.windows, startedAgain);
+  if (belongsTo('WindowsPC', device) && logs.windows !== undefined) device.eventLog.restoreLogs(logs.windows, startedAgain);
 }

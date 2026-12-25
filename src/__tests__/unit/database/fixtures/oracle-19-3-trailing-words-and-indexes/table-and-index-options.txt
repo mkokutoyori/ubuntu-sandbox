@@ -1,0 +1,354 @@
+
+User created.
+
+
+Table created.
+
+
+Index created.
+
+
+Table created.
+
+
+Index created.
+
+
+Table created.
+
+alter table hbu.t move online x
+                              *
+ERROR at line 1:
+ORA-14133: ALTER TABLE MOVE cannot be combined with other operations
+
+
+alter table hbu.t move tablespace users x
+                                        *
+ERROR at line 1:
+ORA-14133: ALTER TABLE MOVE cannot be combined with other operations
+
+
+alter table hbu.t move compress x
+                                *
+ERROR at line 1:
+ORA-14133: ALTER TABLE MOVE cannot be combined with other operations
+
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+alter table hbu.t move update indexes x
+                                      *
+ERROR at line 1:
+ORA-14133: ALTER TABLE MOVE cannot be combined with other operations
+
+
+alter table hbu.p move partition p1 x
+                                    *
+ERROR at line 1:
+ORA-14020: this physical attribute may not be specified for a table partition
+
+
+alter table hbu.p move partition p1 tablespace users x
+                                                     *
+ERROR at line 1:
+ORA-14020: this physical attribute may not be specified for a table partition
+
+
+alter table hbu.p move partition p1 update indexes x
+                                                   *
+ERROR at line 1:
+ORA-14020: this physical attribute may not be specified for a table partition
+
+
+alter table hbu.p truncate partition p1 drop storage x
+                                                     *
+ERROR at line 1:
+ORA-14054: invalid ALTER TABLE TRUNCATE PARTITION option
+
+
+alter table hbu.p truncate partition p1 update indexes x
+                                                       *
+ERROR at line 1:
+ORA-14126: only a <parallel clause> may follow description(s) of resulting partitions
+
+
+
+Table truncated.
+
+alter table hbu.p drop partition p3 update indexes x
+                                                   *
+ERROR at line 1:
+ORA-14126: only a <parallel clause> may follow description(s) of resulting partitions
+
+
+alter table hbu.p split partition p1 at (5) into (partition p1a, partition p1b) x
+                                                                                *
+ERROR at line 1:
+ORA-14126: only a <parallel clause> may follow description(s) of resulting partitions
+
+
+alter table hbu.p merge partitions p1, p2 into partition p12 x
+                                                             *
+ERROR at line 1:
+ORA-14020: this physical attribute may not be specified for a table partition
+
+
+alter table hbu.p exchange partition p1 with table hbu.x x
+                                                         *
+ERROR at line 1:
+ORA-14094: invalid ALTER TABLE EXCHANGE PARTITION option
+
+
+alter table hbu.p exchange partition p1 with table hbu.x without validation x
+                                                                            *
+ERROR at line 1:
+ORA-14094: invalid ALTER TABLE EXCHANGE PARTITION option
+
+
+alter table hbu.p add partition p4 values less than (40) x
+                                                         *
+ERROR at line 1:
+ORA-14020: this physical attribute may not be specified for a table partition
+
+
+alter table hbu.p modify partition p1 x
+                                      *
+ERROR at line 1:
+ORA-14049: invalid ALTER TABLE MODIFY PARTITION option
+
+
+alter table hbu.p modify partition p1 unusable local indexes x
+                                                             *
+ERROR at line 1:
+ORA-14048: a partition maintenance operation may not be combined with other operations
+
+
+alter table hbu.p rename partition p1 to p9 x
+                                            *
+ERROR at line 1:
+ORA-14048: a partition maintenance operation may not be combined with other operations
+
+
+alter table hbu.p coalesce partition x
+                                     *
+ERROR at line 1:
+ORA-14174: only a <parallel clause> may follow COALESCE PARTITION|SUBPARTITION
+
+
+alter table hbu.t shrink space compact x
+                                       *
+ERROR at line 1:
+ORA-10630: Illegal syntax specified with SHRINK clause
+
+
+alter table hbu.t shrink space cascade x
+                                       *
+ERROR at line 1:
+ORA-10630: Illegal syntax specified with SHRINK clause
+
+
+alter table hbu.t shrink x
+                         *
+ERROR at line 1:
+ORA-10630: Illegal syntax specified with SHRINK clause
+
+
+alter table hbu.t shrink
+                       *
+ERROR at line 1:
+ORA-10630: Illegal syntax specified with SHRINK clause
+
+
+
+Table altered.
+
+alter table hbu.t deallocate unused x
+                                    *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+alter table hbu.t allocate extent x
+                                  *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+alter table hbu.t enable row movement x
+                                      *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+alter table hbu.t row store compress advanced x
+                                              *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+alter table hbu.t compress x
+                           *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+alter table hbu.t nocompress x
+                             *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+alter table hbu.t inmemory x
+                           *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+alter table hbu.t nologging x
+                            *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+alter table hbu.t cache x
+                        *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+alter table hbu.t parallel 2 x
+                             *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+alter table hbu.t read only x
+                            *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+alter index hbu.i rebuild online x
+                                 *
+ERROR at line 1:
+ORA-02243: invalid ALTER INDEX or ALTER MATERIALIZED VIEW option
+
+
+alter index hbu.i rebuild tablespace users x
+                                           *
+ERROR at line 1:
+ORA-02243: invalid ALTER INDEX or ALTER MATERIALIZED VIEW option
+
+
+alter index hbu.i rebuild partition p1
+                *
+ERROR at line 1:
+ORA-14075: partition maintenance operations may only be performed on partitioned indices
+
+
+alter index hbu.ip rebuild
+                *
+ERROR at line 1:
+ORA-14086: a partitioned index may not be rebuilt as a whole
+
+
+
+Index altered.
+
+alter index hbu.ip rebuild partition p1 x
+                                        *
+ERROR at line 1:
+ORA-14010: this physical attribute may not be specified for an index partition
+
+
+alter index hbu.ip rebuild partition p99
+                                     *
+ERROR at line 1:
+ORA-02149: Specified partition does not exist
+
+
+alter index hbu.i rebuild tablespace nope
+                                     *
+ERROR at line 1:
+ORA-00959: tablespace 'NOPE' does not exist
+
+
+
+Index altered.
+
+alter index hbu.i monitoring usage x
+                                   *
+ERROR at line 1:
+ORA-02243: invalid ALTER INDEX or ALTER MATERIALIZED VIEW option
+
+
+alter index hbu.i nomonitoring usage x
+                                     *
+ERROR at line 1:
+ORA-02243: invalid ALTER INDEX or ALTER MATERIALIZED VIEW option
+
+
+
+Index altered.
+
+alter index hbu.i coalesce x
+                           *
+ERROR at line 1:
+ORA-02243: invalid ALTER INDEX or ALTER MATERIALIZED VIEW option
+
+
+
+Index altered.
+
+alter index hbu.i visible x
+                  *
+ERROR at line 1:
+ORA-14141: ALTER INDEX VISIBLE|INVISIBLE may not be combined with other operations
+
+
+
+Index altered.
+
+alter index hbu.i shrink space x
+                               *
+ERROR at line 1:
+ORA-10630: Illegal syntax specified with SHRINK clause
+
+
+alter index hbu.i rename to i9 x
+                               *
+ERROR at line 1:
+ORA-14047: ALTER TABLE|INDEX RENAME may not be combined with other operations
+
+
+alter index hbu.i zorg
+                  *
+ERROR at line 1:
+ORA-02243: invalid ALTER INDEX or ALTER MATERIALIZED VIEW option
+
+
+
+Index altered.
+
+alter index hbu.i usable
+                  *
+ERROR at line 1:
+ORA-02243: invalid ALTER INDEX or ALTER MATERIALIZED VIEW option
+
+
+alter index hbu.i
+                *
+ERROR at line 1:
+ORA-02242: no options specified for ALTER INDEX
+
+
+
+User dropped.
+

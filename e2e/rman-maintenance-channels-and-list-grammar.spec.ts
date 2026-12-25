@@ -29,13 +29,13 @@ async function modalText(page: Page): Promise<string> {
   return (await page.locator('[data-testid="terminal-modal"]').innerText()).trim();
 }
 
-test.describe('RMAN : canaux de maintenance (mesures sur RMAN 23.26)', () => {
+test.describe('RMAN : canaux de maintenance (mesures sur RMAN 19.3)', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/', { timeout: 60_000 });
     await waitForStore(page);
   });
 
-  test('allocate channel for maintenance, avertissement de parallelisme, release channel', async ({ page }) => {
+  test('allocate channel for maintenance, release channel', async ({ page }) => {
     test.slow();
     const server = await addDevice(page, 'linux-server', 340, 260);
     await openTerminal(page, server);
@@ -44,7 +44,8 @@ test.describe('RMAN : canaux de maintenance (mesures sur RMAN 23.26)', () => {
     await typeCmd(page, 'allocate channel for maintenance device type disk;');
     const allocated = await modalText(page);
     expect(allocated).toContain('allocated channel: ORA_MAINT_DISK_1');
-    expect(allocated).toMatch(/RMAN-06908: warning: operation will not run in parallel on the allocated channels\nRMAN-06909: warning: parallelism require Enterprise Edition\nallocated channel: ORA_MAINT_DISK_2/);
+    expect(allocated).toContain('allocated channel: ORA_MAINT_DISK_2');
+    expect(allocated).not.toContain('RMAN-06908');
     await typeCmd(page, 'release channel;');
     const released = await modalText(page);
     expect(released.slice(released.lastIndexOf('release channel;'))).toContain('released channel: ORA_MAINT_DISK_1\nreleased channel: ORA_MAINT_DISK_2');

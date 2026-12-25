@@ -10,6 +10,7 @@ export interface RateLimiterOptions {
   readonly reduceRepeated: boolean;
   readonly internal: (severity: number, code: number, text: string) => void;
   readonly nowSeconds: () => number;
+  readonly submitParsed?: (message: RsyslogMessage) => void;
   readonly shared?: SharedRateLimit;
   readonly registry?: RateLimitRegistry;
   readonly noTimeCache?: boolean;
@@ -87,6 +88,14 @@ export class RateLimiter {
     copy.localVariables = JSON.parse(JSON.stringify(previous.localVariables)) as typeof previous.localVariables;
     copy.msg = ` message repeated ${this.suppressed} times: [${previous.msg.slice(0, 800)}]`;
     return copy;
+  }
+
+  close(): void {
+    const repeated = this.suppressed > 0 ? this.repeatedMessage() : null;
+    this.previous = null;
+    this.suppressed = 0;
+    if (repeated !== null) this.options.submitParsed?.(repeated);
+    this.tellLostCount();
   }
 
   admit(source: string): boolean {

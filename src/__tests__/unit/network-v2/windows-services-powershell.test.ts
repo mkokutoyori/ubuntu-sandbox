@@ -9,6 +9,7 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
+import { installServiceImages } from '../../support/serviceImages';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
 import { resetCounters } from '@/network/core/types';
@@ -22,7 +23,7 @@ beforeEach(() => {
 });
 
 function createPC(name = 'WIN-PC1'): WindowsPC {
-  return new WindowsPC('windows-pc', name);
+  return installServiceImages(new WindowsPC('windows-pc', name), 'C:\\test.exe', 'C:\\auto.exe', 'C:\\rm.exe', 'C:\\s1.exe', 'C:\\s2.exe');
 }
 
 function createPS(pc: WindowsPC): { execute: (l: string) => Promise<string | null> } {

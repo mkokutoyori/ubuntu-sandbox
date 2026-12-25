@@ -15,6 +15,7 @@
  * guard against an entry for no change).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
+import { installServiceImages } from '../../support/serviceImages';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
 
@@ -22,7 +23,7 @@ let ps: (line: string) => Promise<string>;
 let cmd: (line: string) => Promise<string>;
 
 beforeEach(async () => {
-  const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
+  const pc = installServiceImages(new WindowsPC('windows-pc', 'PC1', 0, 0), 'C:\\svc1.exe');
   pc.setCurrentUser('Administrator');
   const shell = PowerShellSubShell.create(pc).subShell;
   ps = async (line) => (await shell.processLine(line)).output.join('\n');

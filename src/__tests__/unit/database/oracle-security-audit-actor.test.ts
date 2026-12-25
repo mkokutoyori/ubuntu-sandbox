@@ -121,15 +121,6 @@ describe('security audit — privilege usage', () => {
 });
 
 describe('security audit — sensitive data registry (TSDP)', () => {
-  it('DBA_SENSITIVE_COLUMNS lists HR.EMPLOYEES.SALARY', () => {
-    const sh = newSession('sec-tsdp-1');
-    const out = run(sh, `SELECT OWNER, TABLE_NAME, COLUMN_NAME, TYPE FROM DBA_SENSITIVE_COLUMNS WHERE OWNER='HR';`);
-    expect(out).toMatch(/EMPLOYEES/);
-    expect(out).toMatch(/SALARY/);
-    expect(out).toMatch(/PII/);
-    sh.dispose();
-  });
-
   it('DBA_SENSITIVE_COLUMN_TYPES is empty until a sensitive type is declared, as on the reference', () => {
     const sh = newSession('sec-tsdp-2');
     const out = run(sh, `SELECT NAME, USER_COMMENT, SOURCE_NAME, SOURCE_TYPE FROM DBA_SENSITIVE_COLUMN_TYPES;`);
@@ -137,19 +128,11 @@ describe('security audit — sensitive data registry (TSDP)', () => {
     sh.dispose();
   });
 
-  it('DBA_TSDP_POLICY shows one policy per active classification', () => {
-    const sh = newSession('sec-tsdp-3');
-    const out = run(sh, `SELECT POLICY_NAME, STATUS FROM DBA_TSDP_POLICY;`);
-    expect(out).toMatch(/ORA_SIM_PII/);
-    expect(out).toMatch(/ENABLED/);
-    sh.dispose();
-  });
-
-  it('DBA_TSDP_POLICY_FEATURE lists the shipped REDACT_AUDIT policy and attaches FGA to every simulated policy', () => {
+  it('DBA_TSDP_POLICY_FEATURE holds the shipped REDACT_AUDIT policy alone', () => {
     const sh = newSession('sec-tsdp-4');
     const out = run(sh, `SELECT POLICY_NAME, SECURITY_FEATURE FROM DBA_TSDP_POLICY_FEATURE;`);
     expect(out).toMatch(/REDACT_AUDIT\s+REDACT_AUDIT/);
-    expect(out).toMatch(/FGA/);
+    expect(out).not.toMatch(/ORA_SIM|FGA/);
     sh.dispose();
   });
 });

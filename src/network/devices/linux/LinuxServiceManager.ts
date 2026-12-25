@@ -12,18 +12,22 @@
  * have them recognized after `systemctl daemon-reload`.
  */
 
+import { strerror } from '@/network/core/Errno';
+import { LinuxProcess } from './process/LinuxProcess';
+import { applyUnitLimits } from './systemd/UnitLimits';
+import { applyUnitScheduling, unitScheduling, type SchedulingRefusal } from './systemd/UnitScheduling';
 import { INSTALLED_TIMERS, PERIODIC_UNIT_FILES } from './service/TimerUnitFiles';
 import { installedVersionIn } from './packages/PackageState';
 import type { Signal } from './LinuxProcessManager';
 import { simulationNowMs } from '../../core/SystemClock';
 import type { VirtualFileSystem } from './VirtualFileSystem';
 import { tokenizeCommand, type LinuxProcessManager } from './LinuxProcessManager';
-import type { LinuxProcess } from './process/LinuxProcess';
 import { inspectedProcess } from './service/InspectedProcesses';
 import type { DaemonDescription, WorkerProcess } from './service/DaemonProcesses';
 import { installImageInitScripts } from './service/InitScripts';
 import { APACHE2_UNIT_FILE, DAEMON_DEFAULTS_FILES, DISTRIBUTION_UNIT_FILES, DISTRIBUTION_WANTS, NGINX_UNIT_FILE } from './service/PackagedUnitFiles';
 import type { IEventBus } from '@/events/EventBus';
+import type { DomainEvent } from '@/events/types';
 import { LinuxService, type UnitCheck } from './service/LinuxService';
 import { conditionsHold } from './systemd/conditions/ConditionTests';
 import type { ConditionHost } from './systemd/conditions/ConditionHost';
@@ -58,6 +62,7 @@ import { md5Hex } from '../../../crypto/hash';
 import { stampUnitTransition, type UnitTimestamps } from './systemd/UnitTimestamps';
 import { documentationUrlIsValid } from './systemd/WebUtil';
 import { whenReady, type Eventual } from '@/events/Eventual';
+import { rememberingText } from '@/network/core/Remembered';
 
 import type { ServiceState } from '../os/OSService';
 import { ManagerEnvironment } from './systemd/ManagerEnvironment';
@@ -851,7 +856,7 @@ export class LinuxServiceManager {
   private unattachedMachine(): InspectedMachine {
     return {
       limits: { memoryBytes: Infinity, tasks: Infinity }, bootUsec: () => 0, quietBoot: true, virtualization: 'none', architecture: '',
-      hostname: () => 'localhost', kernelError: () => undefined, accountId: () => null,
+      hostname: () => 'localhost', cpuCount: 1, kernelError: () => undefined, accountId: () => null,
       processes: () => this.processMgr.list().map((process) => inspectedProcess(process, process.serviceName ? controlGroupOfUnit(process.serviceName) : '/system.slice')),
     };
   }
@@ -880,7 +885,7 @@ export class LinuxServiceManager {
   }
 
   private journalUnitMessage(name: string, message: string, priority: 'info' | 'notice' | 'warning'): void {
-    this.bus?.publish({ topic: 'linux.service.message', payload: { deviceId: this.deviceId, name, message, priority } });
+    this.announce({ topic: 'linux.service.message', payload: { deviceId: this.deviceId, name, message, priority } });
   }
 
   mirrorUnit(name: string): void {
@@ -991,7 +996,7 @@ export class LinuxServiceManager {
       return;
     }
     u.failedReason = result;
-    this.bus?.publish({ topic: 'linux.service.failed', payload: { deviceId: this.deviceId, name: u.name, reason: result, resultJournaled: true, startJobFailed: true } });
+    this.announce({ topic: 'linux.service.failed', payload: { deviceId: this.deviceId, name: u.name, reason: result, resultJournaled: true, startJobFailed: true } });
   }
 
   private runOver(u: LinuxService, result: ServiceResult, stopped: boolean): void {
@@ -1004,7 +1009,7 @@ export class LinuxServiceManager {
     if (u.state !== 'failed') return;
     const alreadyReported = u.failedReason === result;
     u.failedReason = result;
-    if (!alreadyReported) this.bus?.publish({ topic: 'linux.service.failed', payload: { deviceId: this.deviceId, name: u.name, reason: result, resultJournaled: true } });
+    if (!alreadyReported) this.announce({ topic: 'linux.service.failed', payload: { deviceId: this.deviceId, name: u.name, reason: result, resultJournaled: true } });
   }
 
   private reportSettings(u: LinuxService): void {
@@ -1037,7 +1042,7 @@ export class LinuxServiceManager {
   }
 
   private reportUnitFile(u: LinuxService, text: string, priority = LOG_ERR): void {
-    this.bus?.publish({ topic: 'linux.service.unit-file-problem', payload: { deviceId: this.deviceId, name: u.name, text, priority } });
+    this.announce({ topic: 'linux.service.unit-file-problem', payload: { deviceId: this.deviceId, name: u.name, text, priority } });
   }
 
   private configChecks = new Map<string, (job: 'start' | 'reload') => OperationResult>();
@@ -1052,6 +1057,7 @@ export class LinuxServiceManager {
   /** Reactive sink — null until a device attaches its bus. */
   private bus: IEventBus | null = null;
   private deviceId = '';
+  private announcedBeforeTheBus: DomainEvent[] = [];
 
   constructor(
     readonly vfs: VirtualFileSystem,
@@ -1071,6 +1077,17 @@ export class LinuxServiceManager {
   attachBus(bus: IEventBus, deviceId: string): void {
     this.bus = bus;
     this.deviceId = deviceId;
+  }
+
+  private announce(event: DomainEvent): void {
+    if (this.bus === null) this.announcedBeforeTheBus.push(event);
+    else this.bus.publish(event);
+  }
+
+  takeFirstBootEvents(): readonly DomainEvent[] {
+    const events = this.announcedBeforeTheBus.map((event) => ({ ...event, payload: { ...event.payload, deviceId: this.deviceId } }) as DomainEvent);
+    this.announcedBeforeTheBus = [];
+    return events;
   }
 
   /**
@@ -1122,7 +1139,7 @@ export class LinuxServiceManager {
     if (event === 'restart' && this.unitNamed(name)?.conditionCheck?.holds === false) return;
     for (const l of this.listeners) l(event, name);
     const u = this.unitNamed(name);
-    this.bus?.publish({
+    this.announce({
       topic: LinuxServiceManager.LIFECYCLE_TOPIC[event],
       payload: {
         deviceId: this.deviceId,
@@ -1137,7 +1154,7 @@ export class LinuxServiceManager {
 
   private controlCommandVerdict(name: string, job: 'start' | 'reload', verdict: OperationResult): OperationResult {
     if (verdict.ok || verdict.controlExit === undefined) return verdict;
-    this.bus?.publish({
+    this.announce({
       topic: 'linux.service.control-exited',
       payload: { deviceId: this.deviceId, name, job, ...verdict.controlExit },
     });
@@ -1146,7 +1163,7 @@ export class LinuxServiceManager {
 
   private emitJob(topic: 'linux.service.starting' | 'linux.service.stopping' | 'linux.service.reloading', name: string): void {
     this.jobs.installed++;
-    this.bus?.publish({ topic, payload: { deviceId: this.deviceId, name } });
+    this.announce({ topic, payload: { deviceId: this.deviceId, name } });
   }
 
   private emitEnablement(
@@ -1155,14 +1172,14 @@ export class LinuxServiceManager {
     name: string,
     enabled: EnabledState,
   ): void {
-    this.bus?.publish({ topic, payload: { deviceId: this.deviceId, name, enabled } });
+    this.announce({ topic, payload: { deviceId: this.deviceId, name, enabled } });
   }
 
   private emitStateChanged(name: string, from: ServiceState, to: ServiceState): void {
     if (from === to) return;
     const unit = this.unitNamed(name);
     if (unit) stampUnitTransition(unit.timestamps, from, to, this.nowUsec(), this.journalMark(), this.unitsLeavingInactive.has(name));
-    this.bus?.publish({
+    this.announce({
       topic: 'linux.service.state-changed',
       payload: { deviceId: this.deviceId, name, from, to },
     });
@@ -1378,7 +1395,7 @@ export class LinuxServiceManager {
   }
 
   private decline(u: LinuxService, unmet: 'condition' | 'assert', outcome: OperationResult): OperationResult {
-    this.bus?.publish({ topic: 'linux.service.start-declined', payload: { deviceId: this.deviceId, name: u.name, unmet } });
+    this.announce({ topic: 'linux.service.start-declined', payload: { deviceId: this.deviceId, name: u.name, unmet } });
     return outcome;
   }
 
@@ -1405,7 +1422,7 @@ export class LinuxServiceManager {
     const refusal = triggerRefusal(u.name, { name: triggered, state: this.unitNamed(triggered)?.state ?? null });
     if (refusal === null) return null;
     this.reportUnitFile(u, `${fullUnitName(u.name)}: ${refusal}`);
-    this.bus?.publish({ topic: 'linux.service.failed', payload: { deviceId: this.deviceId, name: u.name, reason: 'resources', resultJournaled: true, startJobFailed: true } });
+    this.announce({ topic: 'linux.service.failed', payload: { deviceId: this.deviceId, name: u.name, reason: 'resources', resultJournaled: true, startJobFailed: true } });
     return { ok: false, verbatim: true, error: jobFailedMessage(u.name) };
   }
 
@@ -1480,7 +1497,7 @@ export class LinuxServiceManager {
   private announceStarted(u: LinuxService): OperationResult {
     const forkedIsEnough = SERVICE_TYPES_ACTIVE_ONCE_FORKED.has(u.type);
     if (!forkedIsEnough && this.oomKillIfOverMemoryMax(u)) {
-      this.bus?.publish({ topic: 'linux.service.failed', payload: { deviceId: this.deviceId, name: u.name, reason: 'oom-kill', resultJournaled: true } });
+      this.announce({ topic: 'linux.service.failed', payload: { deviceId: this.deviceId, name: u.name, reason: 'oom-kill', resultJournaled: true } });
       return { ok: false, verbatim: true, error: jobFailedMessage(u.name) };
     }
     this.emitLifecycle('start', u.name);
@@ -1622,7 +1639,7 @@ export class LinuxServiceManager {
     else if (this.listenerSpecFor(u.name)?.daemonCommand === undefined) this.processMgr.setCommand(u.mainPid, daemon?.command ?? this.startCommandLine(u), daemon?.comm);
   }
 
-  private spawnMain(u: LinuxService): void {
+  private spawnMain(u: LinuxService): OperationResult | null {
     const intended = processUserOf(u);
     const user = intended !== u.user && !this.accountIsUsable(intended) ? u.user || 'root' : intended;
     const daemon = this.daemonProcesses.get(u.name)?.(this.startCommandLine(u));
@@ -1641,15 +1658,39 @@ export class LinuxServiceManager {
     if (daemon?.title !== undefined) this.processMgr.setTitle(main.pid, `${daemon.title}${overriding}`, tokenizeCommand(daemon.command));
     u.mainPid = main.pid;
     u.mainStartUsec = this.nowUsec();
+    const refused = this.scheduleMainProcess(u);
+    if (refused !== null) return refused;
     for (const worker of daemon?.workers ?? []) this.spawnWorker(u, worker);
+    return null;
   }
 
   private beginActivation(u: LinuxService): OperationResult {
     const prev = u.state;
     u.state = 'activating';
-    this.spawnMain(u);
+    const refused = this.spawnMain(u);
+    if (refused !== null) return refused;
     this.emitStateChanged(u.name, prev, 'activating');
     return { ok: true };
+  }
+
+  schedule(name: string, pid: number): SchedulingRefusal | null {
+    const unit = this.unitNamed(name);
+    const process = this.processMgr.get(pid);
+    if (unit === undefined || !(process instanceof LinuxProcess)) return null;
+    const settings = this.inspector().settingsOf(unit);
+    return applyUnitScheduling(process, unitScheduling(settings), this.machine.cpuCount, (id, nice) => this.processMgr.renice(id, nice))
+      ?? applyUnitLimits(process, settings);
+  }
+
+  private scheduleMainProcess(u: LinuxService): OperationResult | null {
+    const pid = u.mainPid as number;
+    const refusal = this.schedule(u.name, pid);
+    if (refusal === null) return null;
+    this.noteMainExited(u.name, { code: refusal.step, diagnostic: `${refusal.explanation}: ${strerror(refusal.errno)}` });
+    this.processMgr.exit(pid, refusal.step);
+    this.processMgr.reap(pid);
+    this.markFailed(u.name, 'exit-code');
+    return { ok: false, verbatim: true, error: jobFailedMessage(u.name, 'exit-code') };
   }
 
   private completeDelayedActivation(name: string): void {
@@ -1901,7 +1942,7 @@ export class LinuxServiceManager {
     // paths drift, and one of them forgetting is a residue that outlives
     // what a real box would have wiped.
     this.clearRuntimeDirectory(u);
-    this.bus?.publish({
+    this.announce({
       topic: 'linux.service.main-exited',
       payload: {
         deviceId: this.deviceId, name,
@@ -1934,7 +1975,7 @@ export class LinuxServiceManager {
     stampUnitTransition(u.timestamps, from, 'failed', this.nowUsec(), this.journalMark());
     this.emitStateChanged(name, from, 'activating');
     stampUnitTransition(u.timestamps, 'failed', 'activating', this.nowUsec(), this.journalMark());
-    this.bus?.publish({
+    this.announce({
       topic: 'linux.service.restart-scheduled',
       payload: { deviceId: this.deviceId, name, counter, delayMs },
     });
@@ -1958,7 +1999,7 @@ export class LinuxServiceManager {
     if (!u) return;
     u.startLimitHit = true;
     u.autoRestartPending = false;
-    this.bus?.publish({
+    this.announce({
       topic: 'linux.service.start-limited',
       payload: { deviceId: this.deviceId, name },
     });
@@ -1980,11 +2021,9 @@ export class LinuxServiceManager {
     whileDown();
     this.environment.clear();
     this.daemonReload();
-    this.reachTargetsBelowDefault();
-    for (const u of this.unitsInBootOrder(running.flatMap((name) => this.unitNamed(name) ?? []))) {
-      if (!u.name.endsWith('.target') && u.state !== 'active' && u.enabled !== 'masked') this.startOne(u.name);
-    }
-    this.activateDefaultTarget();
+    const reached = this.dependencyGraph().activationClosure(this.defaultTarget());
+    this.startInOrder([...this.units.values()].filter((u) =>
+      this.isTargetReached(u, reached) || (running.includes(u.name) && u.enabled !== 'masked')));
   }
 
   private stopEveryUnit(keptRunning: ReadonlySet<string> = new Set()): string[] {
@@ -2029,7 +2068,7 @@ export class LinuxServiceManager {
     u.failedReason = reason;
     u.mainPid = undefined;
     this.emitStateChanged(name, from, 'failed');
-    this.bus?.publish({
+    this.announce({
       topic: 'linux.service.failed',
       payload: { deviceId: this.deviceId, name, reason },
     });
@@ -2089,7 +2128,12 @@ export class LinuxServiceManager {
       if (source !== null) merged.set(name, source);
     }
 
-    for (const [name, src] of merged) this.loadUnit(name, src);
+    this.reloadView = this.viewOfUnitDirectories();
+    try {
+      for (const [name, src] of merged) this.loadUnit(name, src);
+    } finally {
+      this.reloadView = null;
+    }
 
     // Drop units that no longer have a backing file (and stop them).
     for (const name of Array.from(this.units.keys())) {
@@ -2101,6 +2145,13 @@ export class LinuxServiceManager {
         this.units.delete(name);
       }
     }
+  }
+
+  private reloadView: { readonly installDirectories: readonly string[]; readonly dropInDirectories: ReadonlySet<string> } | null = null;
+
+  private viewOfUnitDirectories(): NonNullable<typeof this.reloadView> {
+    const dropIns = UNIT_SEARCH_PATH.flatMap((dir) => (this.vfs.listDirectory(dir) ?? []).filter((entry) => entry.name.endsWith('.d')).map((entry) => `${dir}/${entry.name}`));
+    return { installDirectories: this.installDirectories(), dropInDirectories: new Set(dropIns) };
   }
 
   private unitNamed(reference: string): LinuxService | undefined {
@@ -2282,7 +2333,8 @@ export class LinuxServiceManager {
 
   private unitFragments(name: string, loadedFrom: string, searched = UNIT_SEARCH_PATH): UnitFileFragment[] {
     const fragment = this.readUnitFile(loadedFrom);
-    const directories = [name, templateOf(name)].flatMap((unit) => (unit === null ? [] : searched.map((dir) => `${dir}/${fullUnitName(unit)}.d`)));
+    const directories = [name, templateOf(name)].flatMap((unit) => (unit === null ? [] : searched.map((dir) => `${dir}/${fullUnitName(unit)}.d`)))
+      .filter((dir) => this.reloadView === null || this.reloadView.dropInDirectories.has(dir));
     return [
       ...(fragment === null ? [] : [fragment]),
       ...discoverDropIns(this.vfs, directories).map(({ path }) => this.readUnitFile(path) ?? { path, content: '', mtime: 0 }),
@@ -2354,7 +2406,8 @@ export class LinuxServiceManager {
       return { ok: true };
     }
     u.state = 'activating';
-    this.spawnMain(u);
+    const refused = this.spawnMain(u);
+    if (refused !== null) return refused;
     if (u.type === 'oneshot') return this.completeOneshot(u, prev);
     u.state = 'active';
     this.writeRuntimeArtifacts(u);
@@ -2384,7 +2437,7 @@ export class LinuxServiceManager {
     if (victim === undefined || victim.rss * 1024 <= inspector.resourcesOf(u).effectiveMemoryMax) return false;
     const { pid, comm, vsize, rss, uid } = victim;
     this.machine.kernelError(
-      `Memory cgroup out of memory: Killed process ${pid} (${comm}) total-vm:${vsize}kB, anon-rss:${rss}kB, file-rss:0kB, shmem-rss:0kB, UID:${uid} pgtables:64kB oom_score_adj:0`);
+      `Memory cgroup out of memory: Killed process ${pid} (${comm}) total-vm:${vsize}kB, anon-rss:${rss}kB, file-rss:0kB, shmem-rss:0kB, UID:${uid} pgtables:64kB oom_score_adj:${victim.oomScoreAdj}`);
     this.journalUnitMessage(u.name, 'A process of this unit has been killed by the OOM killer.', 'notice');
     if (this.runs?.has(u.name) === true) {
       if (inspector.settingsOf(u).text('OOMPolicy', 'stop') !== 'continue') this.runs.outOfMemory(u.name);
@@ -2471,7 +2524,7 @@ export class LinuxServiceManager {
   private computeEnabledState(name: string, unitFile: string | null): EnabledState {
     if (this.isMasked(name)) return 'masked';
     if (name.endsWith('.target')) return 'static';
-    if (this.installDirectories().some((dir) => this.vfs.existsNoFollow(`${dir}/${fullUnitName(name)}`))) return 'enabled';
+    if ((this.reloadView?.installDirectories ?? this.installDirectories()).some((dir) => this.vfs.existsNoFollow(`${dir}/${fullUnitName(name)}`))) return 'enabled';
     return unitFile !== null && parseUnitFile(unitFile).installRules !== true ? 'static' : 'disabled';
   }
 
@@ -2628,41 +2681,30 @@ export class LinuxServiceManager {
     }
   }
 
-  private unitsInBootOrder(units: Iterable<LinuxService>): LinuxService[] {
-    const early = (unit: LinuxService): boolean => unit.before.includes('sysinit.target');
-    const all = [...units];
-    return socketsFirst([...all.filter(early), ...all.filter((unit) => !early(unit))], ({ name }) => name);
+  private isTargetReached(unit: LinuxService, reached: ReadonlySet<string>): boolean {
+    return unit.name.endsWith('.target') && reached.has(unitName(unit.name));
   }
 
   private startEnabledServices(): void {
-    this.reachTargetsBelowDefault();
-    const reached = new Set(this.dependencyGraph().activationClosure(this.defaultTarget()));
-    for (const u of this.unitsInBootOrder(this.units.values())) {
-      const wanted = u.enabled === 'enabled' ? this.isWantedAtBoot(u, reached) : u.enabled === 'static' && this.isWantedByDistribution(u, reached);
-      if (wanted && u.state !== 'active' && !u.name.endsWith('.target')) {
+    const reached = this.dependencyGraph().activationClosure(this.defaultTarget());
+    this.startInOrder([...this.units.values()].filter((u) => this.isTargetReached(u, reached)
+      || (u.enabled === 'enabled' && this.isWantedAtBoot(u, reached))
+      || (u.enabled === 'static' && this.isWantedByDistribution(u, reached))));
+  }
+
+  private startInOrder(units: readonly LinuxService[]): void {
+    const early = this.dependencyGraph().activationClosure('sysinit.target');
+    const byName = units.map((u) => unitName(u.name)).sort();
+    const names = socketsFirst([...byName.filter((name) => early.has(name)), ...byName.filter((name) => !early.has(name))], (name) => name);
+    const { order } = orderUnits(names, this.inspector().bootOrder());
+    for (const name of new Set([...order, ...names])) {
+      const u = this.unitNamed(name);
+      if (u === undefined || u.state === 'active') continue;
+      if (u.name.endsWith('.target')) this.activate(u);
+      else {
         this.startSocketsOf(u);
         this.startOne(u.name);
       }
-    }
-    this.activateDefaultTarget();
-  }
-
-  private activateDefaultTarget(): void {
-    for (const name of this.dependencyGraph().activationClosure(this.defaultTarget())) {
-      const u = this.unitNamed(name);
-      if (u && u.name.endsWith('.target') && u.state !== 'active') {
-        this.activate(u);
-      }
-    }
-  }
-
-  private reachTargetsBelowDefault(): void {
-    const defaultTarget = this.defaultTarget();
-    const graph = this.dependencyGraph();
-    const ordering = orderUnits([...graph.activationClosure(defaultTarget)].reverse(), graph);
-    for (const name of ordering.order) {
-      const u = this.unitNamed(name);
-      if (u && name !== defaultTarget && name.endsWith('.target') && u.state !== 'active') this.activate(u);
     }
   }
 }
@@ -2755,9 +2797,7 @@ interface ParsedUnit {
 }
 
 /** Minimal ini-style parser for systemd unit files. */
-export function parseUnitFile(content: string): ParsedUnit {
-  return parseUnitAssignments(assignmentsOf(content));
-}
+export const parseUnitFile: (content: string) => Readonly<ParsedUnit> = rememberingText((content) => Object.freeze(parseUnitAssignments(assignmentsOf(content))));
 
 function unitNamesAfter(before: readonly string[] | undefined, value: string): string[] {
   return [...(before ?? []), ...value.split(/\s+/).filter((name) => name !== '')];

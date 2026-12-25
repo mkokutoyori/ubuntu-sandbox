@@ -130,10 +130,10 @@ describe('DISCONNECT', () => {
     expect(session.isConnected()).toBe(false);
   });
 
-  test('DISCONNECT when not connected returns message', () => {
+  test('DISCONNECT when not connected prints nothing, as 19c', () => {
     cmd('DISCONNECT');
     const result = cmd('DISCONNECT');
-    expect(result.output.some(l => l.includes('Not connected'))).toBe(true);
+    expect(result.output).toEqual([]);
   });
 });
 
@@ -906,6 +906,11 @@ describe('SQL statement execution', () => {
     const line3 = session.processLine('FROM DUAL;');
     expect(line3.needsMoreInput).toBe(false);
     expect(line3.output.some(l => l.includes('2'))).toBe(true);
+  });
+
+  test('numbers the lines of a long statement on three characters', () => {
+    const prompts = ['SELECT', ...Array.from({ length: 9 }, (_, index) => `${index},`)].map(line => session.processLine(line).prompt);
+    expect(prompts.slice(7)).toEqual(['  9  ', ' 10  ', ' 11  ']);
   });
 
   test('SQL without connection returns SP2-0640 (measured on Oracle Free 23.26.4)', () => {

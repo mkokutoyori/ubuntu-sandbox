@@ -25,10 +25,10 @@ function newSession(name: string): SqlPlusSubShell {
 }
 
 describe('DBMS_CRYPTO via SQL*Plus', () => {
-  it('EXEC DBMS_CRYPTO.HASH returns the real SHA-256 digest', () => {
+  it('DBMS_CRYPTO.HASH returns the real SHA-256 digest', () => {
     const sh = newSession('dc-1');
     sh.processLine('SET SERVEROUTPUT ON');
-    const out = sh.processLine("EXEC DBMS_CRYPTO.HASH('Hello', 4);").output.join('\n');
+    const out = sh.processLine("EXEC DBMS_OUTPUT.PUT_LINE(RAWTOHEX(DBMS_CRYPTO.HASH(UTL_RAW.CAST_TO_RAW('Hello'), 4)));").output.join('\n');
     const expected = bytesToHex(sha256(utf8ToBytes('Hello'))).toUpperCase();
     expect(out).toContain(expected);
     sh.dispose();

@@ -20,6 +20,7 @@ import { mkdtempSync, writeFileSync, readFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
+import { prepareAuthority } from './_caConfiguration';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 
@@ -50,8 +51,7 @@ function exportText(srv: LinuxServer, path: string, name: string): string {
 async function simulatedAuthority(tag: string): Promise<Lab> {
   const srv = new LinuxServer('linux-server', tag); srv.powerOn();
   const sh = (c: string): Promise<string> => srv.executeCommand(c);
-  await sh(`mkdir -p ${CA}`);
-  await sh(`sh -c 'echo 1000 > ${CA}/serial; : > ${CA}/index.txt'`);
+  await prepareAuthority(srv, CA);
   await sh(`openssl req -x509 -newkey rsa:1024 -nodes -keyout ${CA}/ca.key -out ${CA}/ca.crt -days 365 -subj "/CN=Lab CA"`);
   for (const name of ['good', 'revoked']) {
     await sh(`openssl req -new -newkey rsa:1024 -nodes -keyout /tmp/${name}.key -out /tmp/${name}.csr -subj "/CN=${name}.lab"`);

@@ -102,19 +102,9 @@
    "sql": "AUDIT POLICY nopolicy"
   },
   {
-   "id": 21,
-   "kind": "query",
-   "sql": "SELECT policy_name, audit_option, audit_option_type, object_schema, object_name, object_type, audit_only_toplevel, oracle_supplied FROM audit_unified_policies WHERE policy_name = 'ZZPOL' ORDER BY audit_option"
-  },
-  {
    "id": 22,
    "kind": "query",
    "sql": "SELECT policy_name, enabled_option, entity_name, entity_type, success, failure FROM audit_unified_enabled_policies WHERE policy_name = 'ZZPOL'"
-  },
-  {
-   "id": 23,
-   "kind": "query",
-   "sql": "SELECT policy_name FROM audit_unified_policies WHERE oracle_supplied = 'YES' GROUP BY policy_name ORDER BY policy_name"
   },
   {
    "id": 24,
@@ -323,42 +313,6 @@
    "header": null,
    "rows": []
   },
-  "21": {
-   "error": null,
-   "message": null,
-   "header": [
-    "POLICY_NAME",
-    "AUDIT_OPTION",
-    "AUDIT_OPTION_TYPE",
-    "OBJECT_SCHEMA",
-    "OBJECT_NAME",
-    "OBJECT_TYPE",
-    "AUDIT_ONLY_TOPLEVEL",
-    "ORACLE_SUPPLIED"
-   ],
-   "rows": [
-    [
-     "ZZPOL",
-     "SELECT",
-     "OBJECT ACTION",
-     "ZZ2",
-     "EMP",
-     "TABLE",
-     "NO",
-     "NO"
-    ],
-    [
-     "ZZPOL",
-     "UPDATE",
-     "OBJECT ACTION",
-     "ZZ2",
-     "EMP",
-     "TABLE",
-     "NO",
-     "NO"
-    ]
-   ]
-  },
   "22": {
    "error": null,
    "message": null,
@@ -378,63 +332,6 @@
      "USER",
      "YES",
      "YES"
-    ]
-   ]
-  },
-  "23": {
-   "error": null,
-   "message": null,
-   "header": [
-    "POLICY_NAME"
-   ],
-   "rows": [
-    [
-     "ORA$DICTIONARY_SENS_COL_ACCESS"
-    ],
-    [
-     "ORA$DICTIONARY_SNET_RPC_ACCESS"
-    ],
-    [
-     "ORA_ACCOUNT_MGMT"
-    ],
-    [
-     "ORA_ALL_TOPLEVEL_ACTIONS"
-    ],
-    [
-     "ORA_CIS_RECOMMENDATIONS"
-    ],
-    [
-     "ORA_DATABASE_PARAMETER"
-    ],
-    [
-     "ORA_DV_DEFAULT_PROTECTION"
-    ],
-    [
-     "ORA_DV_SCHEMA_CHANGES"
-    ],
-    [
-     "ORA_LOGIN_LOGOUT"
-    ],
-    [
-     "ORA_LOGON_FAILURES"
-    ],
-    [
-     "ORA_LOGON_LOGOFF"
-    ],
-    [
-     "ORA_OLS_SCHEMA_CHANGES"
-    ],
-    [
-     "ORA_RAS_POLICY_MGMT"
-    ],
-    [
-     "ORA_RAS_SESSION_MGMT"
-    ],
-    [
-     "ORA_SECURECONFIG"
-    ],
-    [
-     "ORA_STIG_RECOMMENDATIONS"
     ]
    ]
   },

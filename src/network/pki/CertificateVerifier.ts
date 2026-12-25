@@ -36,6 +36,7 @@ export type RevocationCheckMode = 'none' | 'crl' | 'crl-strict' | 'ocsp';
 export interface CertificateVerifierOptions {
   readonly trustAnchors: readonly X509Certificate[];
   readonly crls?: readonly CertificateRevocationList[];
+  readonly crlSource?: (cert: X509Certificate) => CertificateRevocationList | null;
   readonly revocationCheck?: RevocationCheckMode;
   readonly clock?: () => number;
   readonly ocspResponder?: IOcspResponder;
@@ -53,6 +54,7 @@ export interface CertificateVerifierOptions {
 export class CertificateVerifier {
   private readonly trustAnchors: readonly X509Certificate[];
   private readonly crls: readonly CertificateRevocationList[];
+  private readonly crlSource?: (cert: X509Certificate) => CertificateRevocationList | null;
   private readonly revocationCheck: RevocationCheckMode;
   private readonly clock: () => number;
   private readonly ocspResponder?: IOcspResponder;
@@ -73,6 +75,7 @@ export class CertificateVerifier {
   constructor(opts: CertificateVerifierOptions) {
     this.trustAnchors = opts.trustAnchors;
     this.crls = opts.crls ?? [];
+    this.crlSource = opts.crlSource;
     this.revocationCheck = opts.revocationCheck ?? 'none';
     this.clock = opts.clock ?? simulationNowMs;
     this.ocspResponder = opts.ocspResponder;
@@ -143,7 +146,8 @@ export class CertificateVerifier {
   }
 
   private crlFailure(cert: X509Certificate, issuer: X509Certificate, now: number): VerificationFailure | null {
-    const crl = this.crls.find((candidate) => candidate.issuer === cert.issuer);
+    const held = this.crls.find((candidate) => candidate.issuer === cert.issuer);
+    const crl = held?.isFresh(now) ? held : this.crlSource?.(cert) ?? held;
     if (!crl) return this.crlMode === 'crl-strict' && !this.missingCrlOk ? { ok: false, reason: 'crl-stale' } : null;
     if (!crl.isValidSignature(issuer.publicKey)) return { ok: false, reason: 'crl-untrusted' };
     if (!crl.isFresh(now) && this.crlMode === 'crl-strict' && !this.allowStaleCrl) return { ok: false, reason: 'crl-stale' };

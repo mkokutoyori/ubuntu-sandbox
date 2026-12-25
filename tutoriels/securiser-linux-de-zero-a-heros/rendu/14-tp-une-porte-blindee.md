@@ -39,28 +39,28 @@ Created directory 'C:\Users\User/.ssh'.
 Your identification has been saved in C:\Users\User\.ssh\id_ed25519
 Your public key has been saved in C:\Users\User\.ssh\id_ed25519.pub
 The key fingerprint is:
-SHA256:zX7Ul0oKKC1tsZx6t3olj6EfyOImytuVUMHbSWqZLkI julien@pc-accueil
+SHA256:nxREUq0BeJ4LzE9g9FM9Fw6TbhUXwDEWTnq5Km0/7UA julien@pc-accueil
 The key's randomart image is:
 +--[ED25519 256]--+
-|    ..           |
-|     ...         |
-|     .B..        |
-| E  .*+o=o   .  .|
-|.  .oo OS.o .....|
-| . ...B .+.oo .. |
-|  . .= +.oB...   |
-|. ..o.o..ooo     |
-| +o.o. .+o       |
+|     ...o+=o+O*+o|
+|      +..+. X==. |
+|     + +o..= B.  |
+|      + +...+ .  |
+|       +S... E   |
+|        oo..o    |
+|         .o+ ..  |
+|          o .... |
+|             .o. |
 +----[SHA256]-----+
 PS C:\Users\User> Get-Content $HOME\.ssh\id_ed25519.pub
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF05zKXk9D2zieSFBDrYJEUD9y4edsBGOgFH55FPGPNQ julien@pc-accueil
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKMqOQUya+hBltC4vz+Yfm+lHj07NyhWJFHSpgJvFa2I julien@pc-accueil
 ```
 
 Il ne reste qu'à poser cette serrure sur le serveur. Julien ne pouvant plus se connecter, c'est vous qui le faites, en `root` sur `SRV-TILLEULS`. La commande `install -d` crée le dossier `.ssh` avec, d'un coup, ses droits (`-m 700`), son propriétaire (`-o`) et son groupe (`-g`) ; on ajoute ensuite la clé publique de Julien à son fichier `authorized_keys` :
 
 ```console
 root@srv-tilleuls:/srv/dossiers# install -d -m 700 -o julien -g julien /home/julien/.ssh
-root@srv-tilleuls:/srv/dossiers# echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF05zKXk9D2zieSFBDrYJEUD9y4edsBGOgFH55FPGPNQ julien@pc-accueil' >> /home/julien/.ssh/authorized_keys
+root@srv-tilleuls:/srv/dossiers# echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKMqOQUya+hBltC4vz+Yfm+lHj07NyhWJFHSpgJvFa2I julien@pc-accueil' >> /home/julien/.ssh/authorized_keys
 root@srv-tilleuls:/srv/dossiers# chown julien:julien /home/julien/.ssh/authorized_keys
 root@srv-tilleuls:/srv/dossiers# chmod 600 /home/julien/.ssh/authorized_keys
 root@srv-tilleuls:/srv/dossiers# ls -la /home/julien/.ssh
@@ -94,7 +94,7 @@ PS C:\Users\User> ssh-add $HOME\.ssh\id_ed25519
 Enter passphrase for C:\Users\User\.ssh\id_ed25519:
 Identity added: C:\Users\User\.ssh\id_ed25519 (julien@pc-accueil)
 PS C:\Users\User> ssh-add -l
-256 SHA256:zX7Ul0oKKC1tsZx6t3olj6EfyOImytuVUMHbSWqZLkI julien@pc-accueil (ED25519)
+256 SHA256:nxREUq0BeJ4LzE9g9FM9Fw6TbhUXwDEWTnq5Km0/7UA julien@pc-accueil (ED25519)
 PS C:\Users\User> ssh -o StrictHostKeyChecking=accept-new julien@srv-tilleuls hostname
 srv-tilleuls
 ```

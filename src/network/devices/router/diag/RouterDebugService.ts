@@ -1,5 +1,6 @@
 export type DebugCategory =
   | 'crypto.isakmp'
+  | 'crypto.ikev2'
   | 'crypto.ipsec'
   | 'ip.ospf.adj'
   | 'ip.ospf.events'
@@ -109,7 +110,7 @@ export interface DebugPacketFacts {
 }
 
 const DEBUG_CATEGORIES: ReadonlySet<string> = new Set<string>([
-  'crypto.isakmp', 'crypto.ipsec',
+  'crypto.isakmp', 'crypto.ikev2', 'crypto.ipsec',
   'ip.ospf.adj', 'ip.ospf.events', 'ip.ospf.spf', 'ip.ospf.hello',
   'ip.ospf.packet', 'ip.ospf.lsa-generation',
   'ip.rip', 'ip.eigrp', 'ip.bgp', 'ip.bgp.updates', 'ip.routing', 'ip.icmp', 'ip.packet',
@@ -291,7 +292,7 @@ export class RouterDebugService implements TerminalDebugSource {
     'ip.sla.trace', 'ip.sla.error', 'track', 'interface', 'ipv6.packet',
     'ipv6.nd', 'ipv6.icmp',
     'cdp.packets', 'lldp.packets', 'ip.pim', 'vxlan',
-    'crypto.isakmp', 'crypto.ipsec',
+    'crypto.isakmp', 'crypto.ikev2', 'crypto.ipsec',
   ];
 
   enableAll(): string {
@@ -1038,6 +1039,7 @@ export class RouterDebugService implements TerminalDebugSource {
   static label(category: DebugCategory): string {
     switch (category) {
       case 'crypto.isakmp': return 'Crypto ISAKMP';
+      case 'crypto.ikev2': return 'IKEv2 default';
       case 'crypto.ipsec': return 'Crypto IPSEC';
       case 'ip.ospf.adj': return 'OSPF adjacency';
       case 'ip.ospf.events': return 'OSPF events';
@@ -1140,7 +1142,7 @@ export class RouterDebugService implements TerminalDebugSource {
     ['NTP', ['ntp.events', 'ntp.packets']],
     ['SNMP', ['snmp.packets']],
     ['Neighbour discovery', ['cdp.packets', 'lldp.packets']],
-    ['Crypto Subsystem', ['crypto.isakmp', 'crypto.ipsec']],
+    ['Crypto Subsystem', ['crypto.isakmp', 'crypto.ikev2', 'crypto.ipsec']],
     ['Spanning Tree', ['stp.events', 'stp.bpdu']],
     ['Switching', ['mac', 'link']],
     ['Interface', ['interface', 'port-security']],

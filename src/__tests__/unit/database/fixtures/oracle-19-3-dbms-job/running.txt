@@ -1,0 +1,81 @@
+DBMS_JOB$_36|SYS|SYS|
+N 0 1
+0 0 SCHEDULED
+SUCCEEDED 0
+N 1
+BEGIN dbms_job.run(:j); END;
+
+*
+ERROR at line 1:
+ORA-20001: oups
+ORA-06512: at line 1
+ORA-06512: at "SYS.DBMS_ISCHED", line 9232
+ORA-06512: at "SYS.DBMS_ISCHED", line 242
+ORA-06512: at "SYS.DBMS_ISCHED", line 9217
+ORA-06512: at "SYS.DBMS_IJOB", line 376
+ORA-06512: at "SYS.DBMS_JOB", line 262
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.run(:j); END;
+
+*
+ERROR at line 1:
+ORA-06550: line 1, column 757:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 757:
+PL/SQL: Statement ignored
+ORA-06512: at "SYS.DBMS_ISCHED", line 9232
+ORA-06512: at "SYS.DBMS_ISCHED", line 242
+ORA-06512: at "SYS.DBMS_ISCHED", line 9217
+ORA-06512: at "SYS.DBMS_IJOB", line 376
+ORA-06512: at "SYS.DBMS_JOB", line 262
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.run(:j); END;
+
+*
+ERROR at line 1:
+ORA-06550: line 1, column 763:
+PLS-00103: Encountered the symbol "" when expecting one of the following:
+;
+The symbol ";" was substituted for "" to continue.
+ORA-06512: at "SYS.DBMS_ISCHED", line 9232
+ORA-06512: at "SYS.DBMS_ISCHED", line 242
+ORA-06512: at "SYS.DBMS_ISCHED", line 9217
+ORA-06512: at "SYS.DBMS_IJOB", line 376
+ORA-06512: at "SYS.DBMS_JOB", line 262
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.run(:j); END;
+
+*
+ERROR at line 1:
+ORA-06550: line 1, column 769:
+PL/SQL: ORA-00942: table or view does not exist
+ORA-06550: line 1, column 757:
+PL/SQL: SQL Statement ignored
+ORA-06512: at "SYS.DBMS_ISCHED", line 9232
+ORA-06512: at "SYS.DBMS_ISCHED", line 242
+ORA-06512: at "SYS.DBMS_ISCHED", line 9217
+ORA-06512: at "SYS.DBMS_IJOB", line 376
+ORA-06512: at "SYS.DBMS_JOB", line 262
+ORA-06512: at line 1
+
+
+N 0
+BEGIN dbms_job.run(:j); END;
+
+*
+ERROR at line 1:
+ORA-27451: JOB_ACTION cannot be NULL
+ORA-06512: at "SYS.DBMS_ISCHED", line 9232
+ORA-06512: at "SYS.DBMS_ISCHED", line 242
+ORA-06512: at "SYS.DBMS_ISCHED", line 9217
+ORA-06512: at "SYS.DBMS_IJOB", line 376
+ORA-06512: at "SYS.DBMS_JOB", line 262
+ORA-06512: at line 1
+
+

@@ -83,8 +83,8 @@ describe('Huawei display ikev2 sa — wired to the real engine (was a hardcoded 
     const { r1 } = await buildLab();
     const legacy = await r1.executeCommand('display ikev2 sa');
     const real = await r1.executeCommand('display ike v2 sa');
-    expect(legacy).toMatch(/no ikev2 sa/i);
-    expect(real).toMatch(/no ikev2 sa/i);
+    expect(legacy).toContain('Number of IKE SA : 0');
+    expect(real).toBe(legacy);
   });
 
   it('after a real GRE-over-IPsec IKEv2 tunnel is established, display ikev2 sa reports the live SA identically to display ike v2 sa', async () => {
@@ -94,9 +94,8 @@ describe('Huawei display ikev2 sa — wired to the real engine (was a hardcoded 
 
     const legacy = await r1.executeCommand('display ikev2 sa');
     const real = await r1.executeCommand('display ike v2 sa');
-    expect(legacy).toContain('10.0.12.1');
-    expect(legacy).toContain('10.0.12.2');
-    expect(legacy).toMatch(/READY/);
+    expect(legacy).toMatch(/10\.0\.12\.2:500 +RD\|ST\|A +v2:1/);
+    expect(await r1.executeCommand('display ike v2 sa verbose')).toContain('Local Address           : 10.0.12.1');
     expect(legacy).toBe(real);
   });
 });

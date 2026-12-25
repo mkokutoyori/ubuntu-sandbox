@@ -72,7 +72,7 @@ describe('§M1 — le 1521 répond avant toute commande locale', () => {
     expect(servies).toEqual(['0.0.0.0', '::']);
   });
 
-  it('la ligne de ss porte le processus et la bannière, sans bind manuel', () => {
+  it('la ligne de ss porte le processus, et le listener se tait tant que le client n\'a rien dit', () => {
     const { server } = lab();
 
     const lignes = server.getSocketTable().getListening()
@@ -82,7 +82,7 @@ describe('§M1 — le 1521 répond avant toute commande locale', () => {
     for (const l of lignes) {
       expect(l.processName).toBe('tnslsnr');
       expect(l.pid).toBe(2001);
-      expect(l.banner).toContain('SERVICE_NAME=ORCL');
+      expect(l.banner ?? '').toBe('');
     }
   });
 

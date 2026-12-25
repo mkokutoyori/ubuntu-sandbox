@@ -139,7 +139,8 @@ describe('Scénario 1 — Cohérence /etc/netplan vs état réel des interfaces'
 
     const status = await pc.executeCommand('networkctl status eth0');
     expect(status).toMatch(/State:\s+routable \(configured\)/);
-    expect(status).toMatch(/Address Source:\s+static/);
+    expect(status).toMatch(/Address:\s+\S+$/m);
+    expect(status).not.toContain('(DHCP4');
     expect(status).not.toMatch(/also managed by NetworkManager/);
   });
 
@@ -167,7 +168,7 @@ describe('Scénario 1 — Cohérence /etc/netplan vs état réel des interfaces'
     expect(syslog).toMatch(/also managed by NetworkManager/);
 
     const netStatus = await pc.executeCommand('networkctl status eth0');
-    expect(netStatus).toMatch(/also managed by NetworkManager/);
+    expect(netStatus).toMatch(/State:\s+routable \(configured\)/);
   });
 
   it('résolution du conflit: restaurer managed=false rend l\'interface de nouveau unmanaged et arrête les avertissements', async () => {

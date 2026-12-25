@@ -481,10 +481,14 @@ function isBefore(record: JournalRecord, notBefore: JournalNotBefore): boolean {
   return notBefore.seqnum !== undefined && record.seqnum < notBefore.seqnum;
 }
 
-export function showJournalByUnit(host: JournalctlHost, unit: string, notBefore: JournalNotBefore, howMany: number): string {
+export function showJournalByUnit(host: JournalctlHost, unit: string, notBefore: JournalNotBefore, howMany: number, mode: OutputMode = 'short'): string {
+  return showJournalTail(host, (matches) => addUnitMatches(matches, unit), notBefore, howMany, mode);
+}
+
+export function showJournalTail(host: JournalctlHost, select: (matches: JournalMatches) => void, notBefore: JournalNotBefore, howMany: number, mode: OutputMode = 'short'): string {
   if (howMany <= 0 || !host.canReadJournal()) return '';
   const matches = new JournalMatches();
-  addUnitMatches(matches, unit);
+  select(matches);
   matches.addConjunction();
   matches.addMatch(`_BOOT_ID=${host.currentBootId()}`);
   const reader = new JournalReader(host.records(), matches);
@@ -502,7 +506,7 @@ export function showJournalByUnit(host: JournalctlHost, unit: string, notBefore:
     const record = reader.current() as JournalRecord;
     if (isBefore(record, notBefore)) continue;
     if (chunks.length === 0) chunks.push('\n');
-    showJournalEntry(sink, record, 'short', flags, null, state, context);
+    showJournalEntry(sink, record, mode, flags, null, state, context);
   }
   return chunks.join('');
 }
@@ -1051,7 +1055,7 @@ function addMatchArgs(host: JournalctlHost, matches: JournalMatches, matchArgs: 
   if (matchArgs.length > 0 && !haveTerm) return fail('"+" can only be used between terms');
 }
 
-function addUnitMatches(matches: JournalMatches, unit: string): void {
+export function addUnitMatches(matches: JournalMatches, unit: string): void {
   matches.addMatch(`_SYSTEMD_UNIT=${unit}`);
   matches.addDisjunction();
   matches.addMatch('MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1');

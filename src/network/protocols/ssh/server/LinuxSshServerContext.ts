@@ -9,6 +9,8 @@
  */
 
 
+import { oracleWantedBy } from '@/adapters/oracle/OraclePlatform';
+import { copyRlimits } from '@/network/devices/linux/limits/ResourceLimits';
 import type { RequiredAuthentication } from './RequiredAuthentication';
 import { installedVersionIn } from '@/network/devices/linux/packages/PackageState';
 import { opensshServerIdentification } from '../serverIdentification';
@@ -66,6 +68,7 @@ import { SshdAccessPolicy } from './SshdAccessPolicy';
 import { isInternalSftp, sftpProgramOf, type SftpLaunch, type SftpServicePlan } from './SftpServicePlan';
 import { parseSftpServerArguments, SFTP_SERVER_USAGE, splitCommandWords } from '../sftp/server/SftpServerOptions';
 import { keysFromCommand } from './AuthorizedKeysCommand';
+import { planRemoteLinuxStream } from './linuxInteractiveStreams';
 import { SshInteractiveShell } from './SshInteractiveShell';
 import { SubShellStack, type SubShellStackStep } from '@/shell/SubShellStack';
 import { NestedSshLogin, type NestedSshLaunch } from '@/shell/NestedSshLogin';
@@ -270,7 +273,7 @@ export class LinuxSshServerContext implements ISshServerContext {
    */
   createInteractiveShell(_userCtx: SshUserContext): SshInteractiveShell | null {
     if (!this.device) return null;
-    return new SshInteractiveShell(this.device);
+    return new SshInteractiveShell((line, hooks) => planRemoteLinuxStream(this.device, line, hooks));
   }
 
   /**
@@ -692,6 +695,7 @@ export class LinuxSshServerContext implements ISshServerContext {
       // side of the wire — the client only exchanges lines and a prompt,
       // so a client-side sub-shell stack would never see them.
       installDefaultShells();
+      installDefaultEditors();
       const subShells = new SubShellStack({
         device: device as unknown as Equipment,
         user: userCtx.username,
@@ -752,6 +756,8 @@ export class LinuxSshServerContext implements ISshServerContext {
           }
           nestedSsh.abandon();
           challengeOwner = null;
+          const oracle = oracleWantedBy(line);
+          if (oracle !== null) await oracle;
           const launched = interactive ? subShells.launch(line) : null;
           if (launched) return { stdout: joinLines(launched), stderr: '', exitCode: 0 };
           if (interactive) {
@@ -926,18 +932,9 @@ export class LinuxSshServerContext implements ISshServerContext {
     const uid = this.userManager.getUser(user)?.uid;
     if (pam === null || this.executor === null || uid === undefined) return;
     const state = pam.openSession(user, { ip: fromIp, port: this.clientPort(fromIp) });
-    const processes = this.executor.processMgr;
-    const nofile = state.limits.get('nofile');
-    const nproc = state.limits.get('nproc');
-    const bounded = (value: number): number => (Number.isFinite(value) ? value : Number.MAX_SAFE_INTEGER);
-    if (nofile !== undefined) {
-      processes.setNofileHardLimit(uid, bounded(nofile.hard));
-      processes.setNofileLimit(uid, bounded(nofile.soft));
-    }
-    if (nproc !== undefined) {
-      processes.setNprocHardLimit(uid, bounded(nproc.hard));
-      processes.setNprocLimit(uid, bounded(nproc.soft));
-    }
+    const pid = this.connectionPid(fromIp, this.clientPort(fromIp));
+    const connection = pid === undefined ? undefined : this.executor.processMgr.get(pid);
+    if (connection !== undefined) connection.rlimits = copyRlimits(state.limits);
   }
 
   connectionClosed(user: string, fromIp: string, fromPort?: number): void {

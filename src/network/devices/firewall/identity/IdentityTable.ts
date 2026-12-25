@@ -11,6 +11,7 @@ export interface AuthenticatedIdentity {
   readonly groups: readonly string[];
   readonly groupIds: readonly number[];
   readonly policyId?: string;
+  readonly livesWithTunnel: boolean;
   readonly authenticatedAt: number;
   lastSeenAt: number;
   expiresAt: number;
@@ -29,6 +30,7 @@ export interface IdentityBindOptions {
   readonly groupIds?: readonly number[];
   readonly policyId?: string;
   readonly timeoutSec: number;
+  readonly livesWithTunnel?: boolean;
 }
 
 export type AuthTimeoutType = 'idle-timeout' | 'hard-timeout' | 'new-session';
@@ -77,6 +79,7 @@ export class IdentityTable {
       groups: Object.freeze([...options.groups]),
       groupIds: Object.freeze([...(options.groupIds ?? options.groups.map((_, i) => i + 1))]),
       policyId: options.policyId,
+      livesWithTunnel: options.livesWithTunnel === true,
       authenticatedAt: at,
       lastSeenAt: at,
       expiresAt: at + options.timeoutSec * 1000,
@@ -112,7 +115,7 @@ export class IdentityTable {
     if (!identity) return;
 
     identity.lastSeenAt = this.now();
-    if (this.timeoutType === 'idle-timeout') {
+    if (this.timeoutType === 'idle-timeout' && !identity.livesWithTunnel) {
       identity.expiresAt = identity.lastSeenAt + this.timeoutSec * 1000;
     }
     if (direction === 'in') {

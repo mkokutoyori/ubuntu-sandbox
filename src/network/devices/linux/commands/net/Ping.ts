@@ -291,6 +291,7 @@ export interface PingHost {
   canReach6(target: IPv6Address): boolean;
   resolveHostname(name: string): Promise<IPAddress | null>;
   resolveHostname6(name: string): Promise<IPv6Address | null>;
+  lookupFailure(name: string): string;
   reverseNames(): ReverseNames;
   allocateIdent(): number;
   echo(target: IPAddress, seq: number, probe: EchoProbe): Promise<PingResult>;
@@ -467,7 +468,7 @@ export function createPing(
     for (const word of args.targets.slice(0, -1)) {
       const literal = inetAton(word);
       const address = literal ?? await host.resolveHostname(word);
-      if (address === null) { emit(`${cmd}: ${word}: Name or service not known`); return null; }
+      if (address === null) { emit(`${cmd}: ${word}: ${host.lookupFailure(word)}`); return null; }
       named.push(address);
     }
     return [buildTimestampOption(TIMESTAMP_FLAG_PRESPECIFIED, 0, named)];
@@ -476,7 +477,7 @@ export function createPing(
   const prepareV4 = async (args: ParsedPingArgs, target: string): Promise<PingPlan | number> => {
     const literal = inetAton(target);
     const address = literal ?? await host.resolveHostname(target);
-    if (address === null) { emit(`${cmd}: ${target}: Name or service not known`); return 2; }
+    if (address === null) { emit(`${cmd}: ${target}: ${host.lookupFailure(target)}`); return 2; }
     const numeric = args.numeric || literal !== null;
     const socket: TraceSocketOptions = { iface: args.device, sourceIp: args.source };
     if (args.device !== undefined && !host.interfaceExists(args.device)) {
@@ -549,7 +550,7 @@ export function createPing(
     }
     let address: IPv6Address | null = null;
     try { address = new IPv6Address(target); } catch { address = await host.resolveHostname6(target); }
-    if (address === null) { emit(`${cmd}: ${target}: Name or service not known`); return 2; }
+    if (address === null) { emit(`${cmd}: ${target}: ${host.lookupFailure(target)}`); return 2; }
     if (!host.canReach6(address)) { emit(`${cmd}: connect: Network is unreachable`); return 2; }
     const resolved = address;
     const ident = host.allocateIdent();
@@ -676,6 +677,7 @@ export function pingHostOf(
     canReach6: (target) => ctx.net.canReach6(target),
     resolveHostname: (name) => ctx.net.resolveHostname(name),
     resolveHostname6: (name) => ctx.net.resolveHostname6(name),
+    lookupFailure: (name) => ctx.net.lookupFailure(name),
     reverseNames: () => new ReverseNames(ctx.executor.nss),
     allocateIdent: () => ctx.net.allocateEchoIdent(),
     echo: async (target, seq, probe) => {

@@ -1,7 +1,6 @@
 import type { Declaration, Stmt, ExceptionHandler } from './PlsqlAst';
 import { PlsqlParser } from './PlsqlParser';
-import { PlsqlLexParseError } from './PlsqlLexer';
-import type { PlsqlCompilationError } from './unitSource';
+import { packageSyntaxErrors, type PlsqlCompilationError } from './unitSource';
 
 /** Parsed content of a package spec or body (everything after IS/AS). */
 export interface PackageSection {
@@ -19,13 +18,11 @@ export type PackageSectionCompilation =
  * surface as USER_ERRORS-style rows, like a stored unit compilation —
  * SHOW ERRORS reads them back.
  */
-export function compilePackageSection(source: string): PackageSectionCompilation {
+export function compilePackageSection(source: string, sourceLines: readonly string[]): PackageSectionCompilation {
   try {
     return { ok: true, section: PlsqlParser.parsePackageSection(source) };
   } catch (e) {
-    const line = e instanceof PlsqlLexParseError && e.line > 0 ? e.line : 1;
-    const text = e instanceof Error ? e.message : String(e);
-    return { ok: false, errors: [{ line, position: 1, text }] };
+    return { ok: false, errors: packageSyntaxErrors(e, source, sourceLines) };
   }
 }
 
@@ -79,6 +76,7 @@ export interface PackageRuntimeHandle {
   /** Members declared in the spec — the only ones visible from outside. */
   publicNames: Set<string>;
   hasBody: boolean;
+  invalidBody: boolean;
   lineOf: (relative: number) => number;
   state: PackageSessionState;
 }

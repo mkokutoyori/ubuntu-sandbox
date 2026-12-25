@@ -1,3 +1,5 @@
+import type { DdlLogEntry } from './alert/DdlLog';
+import type { CursorBind } from './cursor/CursorBinds';
 import type { AdministrativeRole } from './security/OracleSession';
 /**
  * Oracle — reactive event taxonomy (Phase 7 of the reactive refactor).
@@ -220,6 +222,7 @@ export interface OracleSqlParsedPayload extends OracleSessionRef {
   module: string | null;
   action: string | null;
   hardParse: boolean;
+  binds: readonly CursorBind[];
 }
 
 export interface OracleStatisticsNotedPayload extends OracleSessionRef {
@@ -316,6 +319,10 @@ export interface OracleRmanStatusPayload extends OracleDeviceRef {
 
 export interface OracleRmanOutputPayload extends OracleDeviceRef {
   line: RmanOutputLine;
+}
+
+export interface OracleRmanOutputExpiredPayload extends OracleDeviceRef {
+  beforeStamp: number;
 }
 
 export interface OracleBackupDeletedPayload extends OracleDeviceRef {
@@ -447,6 +454,16 @@ export interface OracleTablespaceDroppedPayload extends OracleDeviceRef {
   datafiles: string[];
   /** Whether the DROP included `INCLUDING DATAFILES` — drives FS removal. */
   removeDatafiles: boolean;
+  managedFiles?: readonly string[];
+}
+
+export interface OracleDatafileCopyRequestedPayload extends OracleDeviceRef {
+  fromPath: string;
+  toPath: string;
+  sizeBytes: number;
+  reuse: boolean;
+  managed: boolean;
+  refuse(errno: Errno, reachable: boolean): void;
 }
 
 export interface OracleDatafileRenamedPayload extends OracleDeviceRef {
@@ -466,6 +483,11 @@ export interface OracleDatafileAutoextendChangedPayload extends OracleDeviceRef 
   tablespace: string;
   path: string;
   autoextend: boolean;
+}
+
+export interface OracleDatafileDroppedPayload extends OracleDeviceRef {
+  tablespace: string;
+  path: string;
 }
 
 export interface OracleDatafileAddedPayload extends OracleDeviceRef {
@@ -787,6 +809,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.instance.server-process-started';     payload: OracleServerProcessStartedPayload }
   | { topic: 'oracle.instance.server-process-stopped';     payload: OracleServerProcessStoppedPayload }
   | { topic: 'oracle.instance.alert-log-entry-added';    payload: OracleAlertLogEntryAddedPayload }
+  | { topic: 'oracle.instance.ddl-logged';               payload: OracleDeviceRef & { readonly entry: DdlLogEntry } }
   | { topic: 'oracle.listener.connection-logged';        payload: OracleDeviceRef & { readonly listener: string } }
   | { topic: 'oracle.instance.parameter-changed';        payload: OracleParameterChangedPayload }
   | { topic: 'oracle.instance.redo-log-switched';        payload: OracleRedoLogSwitchedPayload }
@@ -815,6 +838,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.backup.expired';                    payload: OracleBackupExpiredPayload }
   | { topic: 'oracle.rman.status';                       payload: OracleRmanStatusPayload }
   | { topic: 'oracle.rman.output';                       payload: OracleRmanOutputPayload }
+  | { topic: 'oracle.rman.output.expired';               payload: OracleRmanOutputExpiredPayload }
   | { topic: 'oracle.archive-log.deleted';               payload: OracleArchiveLogDeletedPayload }
   | { topic: 'oracle.archive-log.expired';               payload: OracleArchiveLogExpiredPayload }
   | { topic: 'oracle.archive-log.unavailable';           payload: OracleArchiveLogUnavailablePayload }
@@ -837,10 +861,12 @@ export type OracleDomainEvent =
   | { topic: 'oracle.session.metric';                    payload: OracleSessionMetricPayload }
   | { topic: 'oracle.storage.tablespace-created';        payload: OracleTablespaceCreatedPayload }
   | { topic: 'oracle.storage.tablespace-dropped';        payload: OracleTablespaceDroppedPayload }
+  | { topic: 'oracle.storage.datafile-copy-requested';   payload: OracleDatafileCopyRequestedPayload }
   | { topic: 'oracle.storage.datafile-renamed';          payload: OracleDatafileRenamedPayload }
   | { topic: 'oracle.storage.datafile-resized';          payload: OracleDatafileResizedPayload }
   | { topic: 'oracle.storage.datafile-autoextend-changed'; payload: OracleDatafileAutoextendChangedPayload }
   | { topic: 'oracle.storage.datafile-added';            payload: OracleDatafileAddedPayload }
+  | { topic: 'oracle.storage.datafile-dropped';          payload: OracleDatafileDroppedPayload }
   | { topic: 'oracle.storage.tablespace-status-changed'; payload: OracleTablespaceStatusChangedPayload }
   | { topic: 'oracle.redo.standby-log-changed';          payload: OracleStandbyLogChangedPayload }
   | { topic: 'oracle.redo.online-log-changed';           payload: OracleOnlineLogChangedPayload }

@@ -77,10 +77,24 @@ export class UserAdminExecutor {
     }
   }
 
+  private requireOldPassword(username: string, given: string | undefined, profileName: string, ownPassword: boolean): void {
+    if (given !== undefined) {
+      if (given !== this.catalog.getStoredPassword(username)) throw oracleFailure(ORACLE_ERRORS.ORA_28008);
+      return;
+    }
+    const verified = this.catalog.getSecurityEngine()?.profiles.passwordVerifyFunction(profileName) ?? null;
+    if (ownPassword && verified !== null && !this.privileges.holdsSystemPrivilege('ALTER USER')) throw oracleFailure(ORACLE_ERRORS.ORA_28221);
+  }
+
+  private requireVerifyFunction(limits: ReadonlyMap<string, string>): void {
+    const name = limits.get('PASSWORD_VERIFY_FUNCTION');
+    if (name !== undefined) this.catalog.getSecurityEngine()?.requireVerifyFunction(name);
+  }
+
   executeCreateUser(stmt: CreateUserStatement): ResultSet {
     this.privileges.requireSystemPrivilege('CREATE USER');
     const catalog = this.catalog;
-    if (stmt.username.toUpperCase() === 'PUBLIC') throw new OracleError(1935, 'missing or invalid user name');
+    if (stmt.username.toUpperCase() === 'PUBLIC') throw oracleFailure(ORACLE_ERRORS.ORA_01935);
     if (stmt.passwordByHash === true && !PASSWORD_VERIFIER.test(stmt.password ?? '')) throw oracleFailure(ORACLE_ERRORS.ORA_02153);
     if (stmt.username === '' || stmt.password === '') throw oracleFailure(ORACLE_ERRORS.ORA_01741);
     const profileName = (stmt.profile || 'DEFAULT').toUpperCase();
@@ -97,8 +111,7 @@ export class UserAdminExecutor {
     // PASSWORD_VERIFY_FUNCTION. Real Oracle calls the verifier before
     // creating the row, so the user is never persisted.
     if (authType === 'PASSWORD' && stmt.password && stmt.passwordByHash !== true) {
-      const verifierError = catalog.getSecurityEngine()?.verifyPasswordForProfile(username, stmt.password, profileName);
-      if (verifierError) throw new OracleError(28003, verifierError.replace(/^ORA-28003:\s*/, ''));
+      catalog.getSecurityEngine()?.requireAcceptablePassword(username, stmt.password, profileName);
     }
     catalog.createUser({
       username,
@@ -174,19 +187,13 @@ export class UserAdminExecutor {
           user.externalName = undefined;
         }
       } else {
-        const result = catalog.changeUserPassword(username, stmt.password);
-        if (!result.ok) {
-          // Surface the verifier's own code (ORA-28003) or the reuse code
-          // (ORA-28007) — never a hardcoded mismatch. OracleError keeps a
-          // message that already carries an ORA- prefix as-is.
-          const code = result.errorCode ?? 28007;
-          const msg = (result.error ?? 'password change failed').replace(/^ORA-\d+:\s*/, '');
-          throw new OracleError(code, msg);
-        }
+        this.requireOldPassword(username, stmt.replacePassword, profileName, isSelfPasswordChange);
+        catalog.changeUserPassword(username, stmt.password, stmt.replacePassword);
       }
       this.emitUserActivity(username, 'PASSWORD_CHANGED', { profile: profileName });
     } else if (stmt.authenticationKind && user) {
       user.authenticationType = stmt.authenticationKind;
+      if (stmt.authenticationKind === 'NONE') catalog.forgetPassword(username);
       if (stmt.externalName !== undefined) {
         user.externalName = stmt.externalName;
         catalog.setExternalName(username, stmt.externalName);
@@ -245,12 +252,15 @@ export class UserAdminExecutor {
         throw new OracleError(1918, `user '${proxyName}' does not exist`);
       }
       if (stmt.proxy.mode === 'GRANT') {
-        const proxyRole = stmt.proxy.role?.toUpperCase();
-        if (proxyRole && !catalog.getRoleGrants().some(g => g.grantee === username && g.role === proxyRole)) {
-          throw new OracleError(1924, `Role "${proxyRole}" not granted or does not exist.`);
+        const roles = (stmt.proxy.roles ?? []).map(({ name, offset }) => ({ role: name.toUpperCase(), offset }));
+        for (const { role, offset } of roles) {
+          if (catalog.getRoleGrants().some(g => g.grantee === username && g.role === role)) continue;
+          const refusal = oracleError(ORACLE_ERRORS.ORA_01924, role);
+          throw new OracleError(oracleErrorCode(refusal), refusal.replace(/^ORA-\d+: /, ''), catalog.roleExists(role) ? 0 : offset);
         }
-        catalog.grantProxy(username, proxyName, stmt.proxy.role, {
-          noRoles: stmt.proxy.noRoles, authenticationRequired: stmt.proxy.authenticationRequired,
+        catalog.grantProxy({
+          client: username, proxy: proxyName, roleMode: stmt.proxy.roleMode ?? 'ALL', roles: roles.map(({ role }) => role),
+          authenticationRequired: stmt.proxy.authenticationRequired === true,
         });
       } else if (!catalog.revokeProxy(username, proxyName)) {
         throw new OracleError(38470, 'A proxy connection cannot be revoked if it was not granted first.');
@@ -264,7 +274,7 @@ export class UserAdminExecutor {
     this.privileges.requireSystemPrivilege('DROP USER');
     const catalog = this.catalog;
     const username = stmt.username.toUpperCase();
-    if (username === 'PUBLIC') throw new OracleError(1935, 'missing or invalid user name');
+    if (username === 'PUBLIC') throw oracleFailure(ORACLE_ERRORS.ORA_01935);
     if (ORACLE_MAINTAINED_USERS.has(username)) {
       throw new OracleError(28050, 'The specified database user or role cannot be dropped.');
     }
@@ -354,7 +364,7 @@ export class UserAdminExecutor {
       }
     }
     this.requireRoleAdministration(upperName, 'DROP ANY ROLE');
-    if (upperName === 'PUBLIC') throw new OracleError(1937, 'missing or invalid role name');
+    if (upperName === 'PUBLIC') throw oracleFailure(ORACLE_ERRORS.ORA_01937);
     if (!catalog.roleExists(stmt.name)) {
       throw oracleFailure(ORACLE_ERRORS.ORA_01919, upperName);
     }
@@ -373,6 +383,7 @@ export class UserAdminExecutor {
       throw new OracleError(2379, `profile ${stmt.profileName.toUpperCase()} already exists`);
     }
     validateProfileLimits(stmt.limits);
+    this.requireVerifyFunction(stmt.limits);
     this.catalog.createProfile(stmt.profileName, stmt.limits);
     return emptyResult('Profile created.');
   }
@@ -383,6 +394,7 @@ export class UserAdminExecutor {
       throw new OracleError(2380, `profile ${stmt.profileName.toUpperCase()} does not exist`);
     }
     validateProfileLimits(stmt.limits);
+    this.requireVerifyFunction(stmt.limits);
     this.catalog.alterProfile(stmt.profileName, stmt.limits);
     return emptyResult('Profile altered.');
   }

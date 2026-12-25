@@ -56,11 +56,11 @@ export class RemoteShellSubShell implements ISubShell {
       };
     }
 
-    if (!trimmed) return done([''], this.getPrompt());
+    if (!trimmed) return done([], this.getPrompt());
 
     // clear: signal the host terminal to wipe the screen (Ctrl+L also works)
     if (trimmed === 'clear') {
-      return { output: [''], exit: false, prompt: this.getPrompt(), clearScreen: true };
+      return { output: [], exit: false, prompt: this.getPrompt(), clearScreen: true };
     }
 
     // cd: execute with a trailing `&& pwd` so we can capture the new CWD
@@ -106,7 +106,7 @@ export class RemoteShellSubShell implements ISubShell {
       const lines = result.stdout.trim().split('\n');
       const newCwd = lines[lines.length - 1];
       if (newCwd && newCwd.startsWith('/')) this.cwd = newCwd;
-      return done([''], this.getPrompt());
+      return done([], this.getPrompt());
     }
 
     const errLines = result.stderr

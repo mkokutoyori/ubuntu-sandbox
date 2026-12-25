@@ -11,6 +11,7 @@
 
 
 
+import { transactionXid } from '../storage/UndoSegments';
 import { DEFAULT_LISTENER } from '../listener/ListenerConfiguration';
 import type { OracleBlockCorruptionType } from '../events';
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
@@ -21,12 +22,8 @@ import {
   DEFAULT_RUNTIME_BUDGET,
 } from '../views/OracleRuntimeState';
 import { hostNowMs } from '../time/OracleHostClock';
-import type { BackupDatafileRecord, OracleRmanOutputPayload, OracleRmanStatusPayload, RmanStatusKey, RmanStatusRow, OracleConnectionTracedPayload, OracleSqlParsedPayload, OracleSqlParseFailedPayload, OracleStatisticsNotedPayload, RedoLogSwitchClosedLog } from '../events';
-
-/** Trim an array in place to its budget (FIFO eviction). */
-function capArray<T>(arr: T[], max: number): void {
-  if (arr.length > max) arr.splice(0, arr.length - max);
-}
+import { dropOldestBeyond } from '../storage/BoundedHistory';
+import type { BackupDatafileRecord, OracleRmanOutputExpiredPayload, OracleRmanOutputPayload, OracleRmanStatusPayload, RmanStatusKey, RmanStatusRow, OracleConnectionTracedPayload, OracleSqlParsedPayload, OracleSqlParseFailedPayload, OracleStatisticsNotedPayload, RedoLogSwitchClosedLog } from '../events';
 
 function sameRmanStatus(a: RmanStatusKey, b: RmanStatusKey): boolean {
   return a.recid === b.recid && a.stamp === b.stamp;
@@ -46,6 +43,8 @@ function capSqlCache<T extends { lastLoadTime: number }>(
 function sessionNumber(sessionId: string): number {
   return parseInt(sessionId, 10) || 0;
 }
+
+const BIND_CAPTURE_INTERVAL_MS = 900_000;
 
 export class OracleRuntimeStateActor {
   private subs: Unsubscribe[] = [];
@@ -152,6 +151,7 @@ export class OracleRuntimeStateActor {
         if (sess) sess.inTransaction = false;
         const tx = this.state.transactions.get(p.txId);
         if (tx) tx.status = 'COMMITTED';
+        if (tx !== undefined && tx.usedUrec > 0) this.state.undoReleasedAt.set(transactionXid(p.txId).usn, hostNowMs());
         this.state.transactions.delete(p.txId);
         this.state.statistics.add(sessionNumber(p.sessionId), 'user commits', 1);
       })),
@@ -239,7 +239,7 @@ export class OracleRuntimeStateActor {
         deviceId: string; text: string;
       }>((p) => {
         this.state.alertEntries.push({ ts: hostNowMs(), line: p.text });
-        capArray(this.state.alertEntries, this.budget.alertEntries);
+        dropOldestBeyond(this.state.alertEntries, this.budget.alertEntries);
       })),
 
       this.bus.subscribe('oracle.wait.recorded', scoped<{
@@ -255,7 +255,7 @@ export class OracleRuntimeStateActor {
           waitTimeMicros: p.waitTimeMicros,
           timestamp: hostNowMs(),
         });
-        capArray(this.state.waitHistory, this.budget.waitHistory);
+        dropOldestBeyond(this.state.waitHistory, this.budget.waitHistory);
       })),
 
       this.bus.subscribe('oracle.latch.event', scoped<{
@@ -266,7 +266,7 @@ export class OracleRuntimeStateActor {
           sid: p.sid, latch: p.latch, level: p.level,
           kind: p.kind, spinCount: p.spinCount ?? 0, ts: hostNowMs(),
         });
-        capArray(this.state.latches, this.budget.latches);
+        dropOldestBeyond(this.state.latches, this.budget.latches);
       })),
 
       this.bus.subscribe('oracle.lock.event', scoped<{
@@ -301,9 +301,18 @@ export class OracleRuntimeStateActor {
       this.bus.subscribe('oracle.sql.parsed', scoped<OracleSqlParsedPayload>((p) => {
         const now = hostNowMs();
         const existing = this.state.sqlCache.get(p.sqlId);
-        if (existing) {
+        if (existing?.invalidated) {
+          Object.assign(existing, {
+            lastLoadTime: now, loads: existing.loads + 1, invalidated: false, parseCalls: 1,
+            executions: 0, elapsedMicros: 0, cpuMicros: 0, bufferGets: 0, diskReads: 0, rowsProcessed: 0,
+          });
+        } else if (existing) {
           existing.lastLoadTime = now;
           existing.parseCalls++;
+          if (p.binds.length > 0 && now - existing.bindsCapturedAt >= BIND_CAPTURE_INTERVAL_MS) {
+            existing.binds = p.binds;
+            existing.bindsCapturedAt = now;
+          }
         } else if (p.commandType !== null) {
           this.state.sqlCache.set(p.sqlId, {
             sqlId: p.sqlId,
@@ -322,6 +331,11 @@ export class OracleRuntimeStateActor {
             rowsProcessed: 0,
             firstLoadTime: now,
             lastLoadTime: now,
+            loads: 1,
+            invalidations: 0,
+            invalidated: false,
+            binds: p.binds,
+            bindsCapturedAt: now,
           });
         }
         const sid = sessionNumber(p.sessionId);
@@ -447,12 +461,17 @@ export class OracleRuntimeStateActor {
           const session = this.state.rmanStatus.find(row => sameRmanStatus(row, p.row.session!));
           if (session !== undefined) this.upsertRmanStatus(session);
         }
-        capArray(this.state.rmanStatus, this.budget.rmanStatus);
+        dropOldestBeyond(this.state.rmanStatus, this.budget.rmanStatus);
       })),
 
       this.bus.subscribe('oracle.rman.output', scoped<OracleRmanOutputPayload>((p) => {
         this.state.rmanOutput.push(p.line);
-        capArray(this.state.rmanOutput, this.budget.rmanOutput);
+        dropOldestBeyond(this.state.rmanOutput, this.budget.rmanOutput);
+      })),
+
+      this.bus.subscribe('oracle.rman.output.expired', scoped<OracleRmanOutputExpiredPayload>((p) => {
+        const kept = this.state.rmanOutput.filter(line => line.stamp >= p.beforeStamp);
+        this.state.rmanOutput.splice(0, this.state.rmanOutput.length, ...kept);
       })),
 
       this.bus.subscribe('oracle.backup.deleted', scoped<{
@@ -483,7 +502,9 @@ export class OracleRuntimeStateActor {
         deviceId: string; path: string; expired: boolean;
       }>((p) => {
         for (const record of this.state.archivedLogs) {
-          if (record.name === p.path) record.expired = p.expired;
+          if (record.name !== p.path) continue;
+          record.expired = p.expired;
+          if (p.expired) record.unavailable = false;
         }
       })),
 
@@ -491,7 +512,9 @@ export class OracleRuntimeStateActor {
         deviceId: string; path: string; unavailable: boolean;
       }>((p) => {
         for (const record of this.state.archivedLogs) {
-          if (record.name === p.path) record.unavailable = p.unavailable;
+          if (record.name !== p.path) continue;
+          record.unavailable = p.unavailable;
+          record.expired = false;
         }
       })),
 
@@ -521,7 +544,7 @@ export class OracleRuntimeStateActor {
         this.state.sessionMetrics.push({
           sid: p.sid, metric: p.metricName, value: p.value, ts: hostNowMs(),
         });
-        capArray(this.state.sessionMetrics, this.budget.sessionMetrics);
+        dropOldestBeyond(this.state.sessionMetrics, this.budget.sessionMetrics);
       })),
 
     );
@@ -579,15 +602,15 @@ export class OracleRuntimeStateActor {
     const ttl = this.budget.historyTtlMs;
     const cutoff = now - ttl;
 
-    capArray(this.state.waitHistory, this.budget.waitHistory);
-    capArray(this.state.alertEntries, this.budget.alertEntries);
-    capArray(this.state.latches, this.budget.latches);
-    capArray(this.state.backups, this.budget.backups);
-    capArray(this.state.longops, this.budget.longops);
-    capArray(this.state.sessionMetrics, this.budget.sessionMetrics);
-    capArray(this.state.archivedLogs, this.budget.archivedLogs);
-    capArray(this.state.shippedLogs, this.budget.archivedLogs);
-    capArray(this.state.logHistory, this.budget.logHistory);
+    dropOldestBeyond(this.state.waitHistory, this.budget.waitHistory);
+    dropOldestBeyond(this.state.alertEntries, this.budget.alertEntries);
+    dropOldestBeyond(this.state.latches, this.budget.latches);
+    dropOldestBeyond(this.state.backups, this.budget.backups);
+    dropOldestBeyond(this.state.longops, this.budget.longops);
+    dropOldestBeyond(this.state.sessionMetrics, this.budget.sessionMetrics);
+    dropOldestBeyond(this.state.archivedLogs, this.budget.archivedLogs);
+    dropOldestBeyond(this.state.shippedLogs, this.budget.archivedLogs);
+    dropOldestBeyond(this.state.logHistory, this.budget.logHistory);
 
     capSqlCache(this.state.sqlCache, this.budget.sqlCacheMaxEntries);
 

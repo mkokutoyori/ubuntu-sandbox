@@ -1,0 +1,293 @@
+User created.
+User created.
+User created.
+User created.
+Grant succeeded.
+Grant succeeded.
+Grant succeeded.
+Table created.
+Table created.
+View created.
+View created.
+Sequence created.
+Sequence created.
+Synonym created.
+Procedure created.
+Package created.
+Type created.
+Trigger created.
+Grant succeeded.
+Grant succeeded.
+Grant succeeded.
+Tablespace created.
+alter database datafile 1 autoextend on
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+alter database add logfile group 9 '/tmp/r9.log' size 10m
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+alter database force logging
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+alter database flashback on
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+alter database backup controlfile to trace
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+alter database archivelog
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+alter system checkpoint
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+alter tablespace users offline
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+alter tablespace zorg offline
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+drop tablespace users
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+drop tablespace zorg
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+create pfile='/tmp/p.ora' from spfile
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+create spfile='/tmp/s.ora' from pfile
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+create restore point rr
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+drop restore point rr
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+flashback database to scn 1
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+ORA-01031: insufficient privileges
+alter view zown.v compile
+           *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+alter sequence zown.s increment by 2
+*
+ERROR at line 1:
+ORA-02289: sequence does not exist
+alter sequence zown.gs increment by 2
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+alter procedure zown.p compile
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+alter package zown.pk compile
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+alter type zown.ty compile
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+alter trigger zown.tr disable
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+alter procedure zown.nop compile
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+drop view zown.v
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+drop view zown.gv
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+drop sequence zown.s
+                   *
+ERROR at line 1:
+ORA-02289: sequence does not exist
+drop sequence zown.gs
+                   *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+drop synonym zown.sy
+                  *
+ERROR at line 1:
+ORA-01434: private synonym to be dropped does not exist
+drop trigger zown.tr
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+drop package zown.pk
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+drop procedure zown.p
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+drop procedure zown.nop
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+drop type zown.ty
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+merge into zown.t using dual on (x=1) when matched then update set y=2
+                *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+merge into zown.g using dual on (x=1) when matched then update set y=2
+                *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+select zown.s.nextval from dual
+            *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+   NEXTVAL
+----------
+  1
+comment on table zown.t is 'x'
+                      *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+comment on table zown.g is 'x'
+                      *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+purge dba_recyclebin
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+flashback table zown.g to before drop
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+BEGIN dbms_stats.gather_table_stats('ZOWN','T'); END;
+*
+ERROR at line 1:
+ORA-20000: Unable to analyze TABLE "ZOWN"."T", insufficient privileges or does not exist
+ORA-06512: at "SYS.DBMS_STATS", line 40751
+ORA-06512: at "SYS.DBMS_STATS", line 40024
+ORA-06512: at "SYS.DBMS_STATS", line 40183
+ORA-06512: at "SYS.DBMS_STATS", line 40732
+ORA-06512: at line 1
+BEGIN dbms_stats.gather_schema_stats('ZOWN'); END;
+*
+ERROR at line 1:
+ORA-20000: Insufficient privileges to analyze an object in Schema
+ORA-06512: at "SYS.DBMS_STATS", line 42210
+ORA-06512: at "SYS.DBMS_STATS", line 42165
+ORA-06512: at "SYS.DBMS_STATS", line 41983
+ORA-06512: at "SYS.DBMS_STATS", line 41163
+ORA-06512: at "SYS.DBMS_STATS", line 41930
+ORA-06512: at "SYS.DBMS_STATS", line 42115
+ORA-06512: at "SYS.DBMS_STATS", line 42196
+ORA-06512: at line 1
+BEGIN dbms_stats.delete_table_stats('ZOWN','T'); END;
+*
+ERROR at line 1:
+ORA-20000: TABLE "ZOWN"."T" does not exist or insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 20148
+ORA-06512: at "SYS.DBMS_STATS", line 10321
+ORA-06512: at "SYS.DBMS_STATS", line 20113
+ORA-06512: at line 1
+Tablespace altered.
+Tablespace altered.
+Tablespace altered.
+Tablespace altered.
+Tablespace altered.
+alter tablespace mt retention guarantee
+*
+ERROR at line 1:
+ORA-30044: 'Retention' can only specified for undo tablespace
+alter tablespace mt coalesce
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+alter tablespace mt offline immediate
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+alter tablespace mt add datafile '/tmp/rgt_b.dbf' size 5m
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+alter tablespace mt default table compress
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+alter tablespace mt rename datafile '/a' to '/b'
+*
+ERROR at line 1:
+ORA-01525: error in renaming data files
+ORA-01522: file '/a' to be renamed does not exist
+drop tablespace mt
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+create pfile='/tmp/p9.ora' from spfile
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+Restore point created.
+Restore point dropped.
+create restore point zrr guarantee flashback database
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+flashback database to scn 1
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+purge dba_recyclebin
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+grant execute on zown.nope to zmv
+                      *
+ERROR at line 1:
+ORA-04042: procedure, function, package, or package body does not exist
+Sequence altered.
+Procedure altered.
+Type altered.
+alter procedure zown.nop compile
+*
+ERROR at line 1:
+ORA-04043: object NOP does not exist
+drop procedure zown.nop
+*
+ERROR at line 1:
+ORA-04043: object NOP does not exist
+View dropped.
+PL/SQL procedure successfully completed.
+User dropped.
+User dropped.
+User dropped.
+User dropped.
+Tablespace dropped.

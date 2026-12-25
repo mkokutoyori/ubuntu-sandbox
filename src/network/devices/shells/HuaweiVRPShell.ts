@@ -219,6 +219,13 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
   }
   getLoggingConfig(): LoggingConfig { return this.logging; }
   beginStartup(): void { this.logging.holdUntilBoot(); }
+  beginBoot(): void { this.logging.clearBuffer(); }
+  bootFromNvram(router: Router): void {
+    this.mode = 'user';
+    this.selectedInterface = null;
+    router._resetConfigurableStateForReload();
+    router._restoreStartupConfig();
+  }
   async loadStartupConfig(_router: Router, load?: () => Promise<void>): Promise<void> {
     await this.logging.duringStartup(load);
   }
@@ -522,10 +529,6 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
     const r = this.r();
     r.powerOff();
     r.powerOn();
-    this.mode = 'user';
-    this.selectedInterface = null;
-    r._resetConfigurableStateForReload();
-    r._restoreStartupConfig();
     return 'Info: The system is rebooting ...\nSystem restart completed.';
   }
 
@@ -1295,6 +1298,18 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
           ? new RegExp(`^acl name ${this.selectedACLName}\\b`)
           : new RegExp(`^acl number ${this.selectedACLNumber}$`);
         return this.blocDe(lines, (l) => tete.test(l));
+      }
+      case 'ike-proposal':
+        return this.blocDe(lines, (l) => l === `ike proposal ${this.selectedIKEProposal}`);
+      case 'ike-peer':
+        return this.blocDe(lines, (l) => l === `ike peer ${this.selectedIKEPeer}`);
+      case 'ipsec-proposal':
+        return this.blocDe(lines, (l) => l === `ipsec proposal ${this.selectedIPSecProposal}`);
+      case 'ipsec-policy': {
+        const heads = this.selectedIPSecPolicySeq === 0
+          ? [`ipsec profile ${this.selectedIPSecPolicy}`]
+          : ['policy', 'policy-template'].map((kind) => `ipsec ${kind} ${this.selectedIPSecPolicy} ${this.selectedIPSecPolicySeq}`);
+        return this.blocDe(lines, (l) => heads.some((head) => l === head || l.startsWith(`${head} `)));
       }
       // En vue systeme, la vue courante EST la machine : rendre toute la
       // configuration y est juste, et non un defaut.

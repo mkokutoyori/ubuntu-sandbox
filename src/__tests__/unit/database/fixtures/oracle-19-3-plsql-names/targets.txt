@@ -1,0 +1,310 @@
+declare v zorgtype; begin null; end;
+          *
+ERROR at line 1:
+ORA-06550: line 1, column 11:
+PLS-00201: identifier 'ZORGTYPE' must be declared
+ORA-06550: line 1, column 11:
+PL/SQL: Item ignored
+
+
+declare v zorgtype; w number := zorg; begin v := 1; end;
+          *
+ERROR at line 1:
+ORA-06550: line 1, column 11:
+PLS-00201: identifier 'ZORGTYPE' must be declared
+ORA-06550: line 1, column 11:
+PL/SQL: Item ignored
+ORA-06550: line 1, column 33:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 23:
+PL/SQL: Item ignored
+ORA-06550: line 1, column 45:
+PLS-00320: the declaration of the type of this expression is incomplete or malformed
+ORA-06550: line 1, column 45:
+PL/SQL: Statement ignored
+
+
+declare v zown.zorgtype; begin null; end;
+          *
+ERROR at line 1:
+ORA-06550: line 1, column 11:
+PLS-00201: identifier 'ZOWN.ZORGTYPE' must be declared
+ORA-06550: line 1, column 11:
+PL/SQL: Item ignored
+
+
+declare v varchar2(3) := zorg; begin select dummy into v from dual; end;
+                         *
+ERROR at line 1:
+ORA-06550: line 1, column 26:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 11:
+PL/SQL: Item ignored
+ORA-06550: line 1, column 56:
+PLS-00320: the declaration of the type of this expression is incomplete or malformed
+ORA-06550: line 1, column 58:
+PL/SQL: ORA-00904: : invalid identifier
+ORA-06550: line 1, column 38:
+PL/SQL: SQL Statement ignored
+
+
+declare v number := zorg; begin update dual set dummy=v; end;
+                    *
+ERROR at line 1:
+ORA-06550: line 1, column 21:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 11:
+PL/SQL: Item ignored
+ORA-06550: line 1, column 55:
+PLS-00320: the declaration of the type of this expression is incomplete or malformed
+ORA-06550: line 1, column 55:
+PL/SQL: ORA-00904: "V": invalid identifier
+ORA-06550: line 1, column 33:
+PL/SQL: SQL Statement ignored
+
+
+declare e exception; v number := zorg; begin raise e; exception when e then v := 1; end;
+                                 *
+ERROR at line 1:
+ORA-06550: line 1, column 34:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 24:
+PL/SQL: Item ignored
+ORA-06550: line 1, column 77:
+PLS-00320: the declaration of the type of this expression is incomplete or malformed
+ORA-06550: line 1, column 77:
+PL/SQL: Statement ignored
+
+
+declare procedure p(a number := zorg) is begin a := 1; end; begin p(1); end;
+                                *
+ERROR at line 1:
+ORA-06550: line 1, column 33:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 9:
+PL/SQL: Item ignored
+ORA-06550: line 1, column 67:
+PLS-00313: 'P' not declared in this scope
+ORA-06550: line 1, column 67:
+PL/SQL: Statement ignored
+
+
+declare function f return number is begin return 1; end; v number := f; begin null; end;
+                                                         *
+ERROR at line 1:
+ORA-06550: line 1, column 58:
+PLS-00103: Encountered the symbol "V" when expecting one of the following:
+begin function pragma procedure
+
+
+declare function f return zorg is begin return 1; end; begin null; end;
+                          *
+ERROR at line 1:
+ORA-06550: line 1, column 27:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 9:
+PL/SQL: Item ignored
+
+
+declare type t is table of zorg; v t; begin null; end;
+                           *
+ERROR at line 1:
+ORA-06550: line 1, column 28:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 9:
+PL/SQL: Item ignored
+
+
+declare type t is table of number; v t := t(zorg); begin null; end;
+                                            *
+ERROR at line 1:
+ORA-06550: line 1, column 45:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 38:
+PL/SQL: Item ignored
+
+
+declare cursor c(a number := zorg) is select 1 from dual; begin null; end;
+                             *
+ERROR at line 1:
+ORA-06550: line 1, column 30:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 9:
+PL/SQL: Item ignored
+
+
+declare v dual.nope%type; begin null; end;
+               *
+ERROR at line 1:
+ORA-06550: line 1, column 16:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 1, column 11:
+PL/SQL: Item ignored
+
+
+begin begin null; exception when zorg then null; end; zorg2; end;
+                                 *
+ERROR at line 1:
+ORA-06550: line 1, column 34:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+ORA-06550: line 1, column 55:
+PLS-00201: identifier 'ZORG2' must be declared
+ORA-06550: line 1, column 55:
+PL/SQL: Statement ignored
+
+
+begin raise utl_file.invalid_path2; exception when utl_file.nope then null; end;
+                     *
+ERROR at line 1:
+ORA-06550: line 1, column 22:
+PLS-00302: component 'INVALID_PATH2' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+ORA-06550: line 1, column 61:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 0, column 0:
+PL/SQL: Compilation unit analysis terminated
+
+
+
+PL/SQL procedure successfully completed.
+
+begin raise no_data_foundx; end;
+            *
+ERROR at line 1:
+ORA-06550: line 1, column 13:
+PLS-00201: identifier 'NO_DATA_FOUNDX' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+declare no_data_foundz number; begin raise no_data_foundz; end;
+                                           *
+ERROR at line 1:
+ORA-06550: line 1, column 44:
+PLS-00485: in exception handler, 'NO_DATA_FOUNDZ' must be an exception name
+ORA-06550: line 1, column 38:
+PL/SQL: Statement ignored
+
+
+begin dbms_application_info.read_module(-1, upper('a')); end;
+                                        *
+ERROR at line 1:
+ORA-06550: line 1, column 41:
+PLS-00363: expression '-(1)' cannot be used as an assignment target
+ORA-06550: line 1, column 45:
+PLS-00363: expression 'UPPER(a)' cannot be used as an assignment target
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_application_info.read_module('it''s', 1.50); end;
+                                        *
+ERROR at line 1:
+ORA-06550: line 1, column 41:
+PLS-00363: expression 'it's' cannot be used as an assignment target
+ORA-06550: line 1, column 50:
+PLS-00363: expression '1.50' cannot be used as an assignment target
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_application_info.read_module(length('a')+1, sqlerrm); end;
+                                        *
+ERROR at line 1:
+ORA-06550: line 1, column 41:
+PLS-00363: expression '+(LENGTH(a), 1)' cannot be used as an assignment target
+ORA-06550: line 1, column 56:
+PLS-00363: expression 'SQLERRM()' cannot be used as an assignment target
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_application_info.read_module((1), dbms_stats.auto_sample_size); end;
+                                        *
+ERROR at line 1:
+ORA-06550: line 1, column 41:
+PLS-00363: expression '(1)' cannot be used as an assignment target
+ORA-06550: line 1, column 57:
+PLS-00363: expression 'DBMS_STATS.AUTO_SAMPLE_SIZE' cannot be used as an assignment target
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+declare c constant varchar2(3) := 'a'; begin dbms_application_info.read_module(c, c); end;
+                                                                               *
+ERROR at line 1:
+ORA-06550: line 1, column 80:
+PLS-00363: expression 'C' cannot be used as an assignment target
+ORA-06550: line 1, column 83:
+PLS-00363: expression 'C' cannot be used as an assignment target
+ORA-06550: line 1, column 46:
+PL/SQL: Statement ignored
+
+
+begin for i in 1..2 loop dbms_application_info.read_module(i, i); end loop; end;
+                                                           *
+ERROR at line 1:
+ORA-06550: line 1, column 60:
+PLS-00363: expression 'I' cannot be used as an assignment target
+ORA-06550: line 1, column 63:
+PLS-00363: expression 'I' cannot be used as an assignment target
+ORA-06550: line 1, column 26:
+PL/SQL: Statement ignored
+
+
+
+Warning: Package Body created with compilation errors.
+
+Errors for PACKAGE BODY ZQ3:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+0/0	 PL/SQL: Compilation unit analysis terminated
+1/14	 PLS-00201: identifier 'ZQ3' must be declared
+1/14	 PLS-00304: cannot compile body of 'ZQ3' without its specification
+
+Warning: Procedure created with compilation errors.
+
+Errors for PROCEDURE ZQ4:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/24	 PLS-00049: bad bind variable 'X'
+
+Warning: Procedure created with compilation errors.
+
+Errors for PROCEDURE ZQ4:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/34	 PL/SQL: Statement ignored
+1/34	 PLS-00363: expression 'A' cannot be used as an assignment target
+
+Warning: Procedure created with compilation errors.
+
+Errors for PROCEDURE ZQ4:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+0/0	 PL/SQL: Compilation unit analysis terminated
+1/20	 PL/SQL: Item ignored
+1/20	 PLS-00201: identifier 'ZORGTYPE' must be declared
+1/57	 PLS-00201: identifier 'ZORG' must be declared
+
+Procedure dropped.
+
+
+Session modifiee.
+
+declare v number := w; w number; begin null; end;
+                    *
+ERREUR a la ligne 1 :
+ORA-06550: Ligne 1, colonne 21 :
+PLS-00320: declaration de type de cette expression est incomplete ou mal structuree
+ORA-06550: Ligne 1, colonne 11 :
+PL/SQL: Item ignored
+
+

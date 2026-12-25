@@ -154,7 +154,8 @@ export const PACKAGED_FILES: Readonly<Record<string, readonly string[]>> = {
     '/etc/logrotate.d/rsyslog', '/etc/rsyslog.conf', '/lib/systemd/system/rsyslog.service', '/usr/lib/rsyslog/rsyslog-rotate',
     '/usr/lib/x86_64-linux-gnu/rsyslog/imfile.so', '/usr/lib/x86_64-linux-gnu/rsyslog/imklog.so', '/usr/lib/x86_64-linux-gnu/rsyslog/immark.so',
     '/usr/lib/x86_64-linux-gnu/rsyslog/impstats.so', '/usr/lib/x86_64-linux-gnu/rsyslog/imptcp.so', '/usr/lib/x86_64-linux-gnu/rsyslog/imtcp.so',
-    '/usr/lib/x86_64-linux-gnu/rsyslog/imudp.so', '/usr/lib/x86_64-linux-gnu/rsyslog/imuxsock.so', '/usr/lib/x86_64-linux-gnu/rsyslog/pmciscoios.so',
+    '/usr/lib/x86_64-linux-gnu/rsyslog/imudp.so', '/usr/lib/x86_64-linux-gnu/rsyslog/imuxsock.so', '/usr/lib/x86_64-linux-gnu/rsyslog/ommail.so',
+    '/usr/lib/x86_64-linux-gnu/rsyslog/pmciscoios.so',
     '/usr/share/rsyslog/50-default.conf',
   ],
   'samba': [

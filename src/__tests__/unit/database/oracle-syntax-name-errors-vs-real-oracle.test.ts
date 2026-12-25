@@ -46,7 +46,7 @@ describe('syntax and name errors', () => {
     expect(caretLine(out, 'SELECT * FROM dual a JOIN dual b')).toBe(`${' '.repeat(31)}*`);
   });
   it('INSERT without VALUES is ORA-00926', async () => {
-    expect(await sql('INSERT INTO dual;')).toContain('ORA-00926: Missing VALUES or SET keyword');
+    expect(await sql('INSERT INTO dual;')).toContain('ORA-00926: missing VALUES keyword');
   });
   it('an unclosed column list is ORA-00917', async () => {
     expect(await sql("INSERT INTO dual (dummy VALUES ('x');")).toContain('ORA-00917: missing comma');
