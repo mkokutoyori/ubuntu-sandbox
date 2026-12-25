@@ -505,7 +505,7 @@ export abstract class BaseStorage {
 
   advanceUpdateScan(
     schema: string, tableName: string, scan: UpdateScan,
-    predicate: (row: StorageRow) => boolean, updater: (row: StorageRow) => StorageRow,
+    predicate: (row: StorageRow) => boolean, updater: (row: StorageRow) => StorageRow | null,
     stop: () => boolean,
   ): boolean {
     const table = this.getTableData(schema, tableName);
@@ -517,7 +517,9 @@ export abstract class BaseStorage {
       scan.at = i;
       if (predicate(table.rows[i])) {
         const before = table.rows[i];
-        table.rows[i] = updater(table.rows[i]);
+        const after = updater(before);
+        if (after === null) continue;
+        table.rows[i] = after;
         carrySerial(before, table.rows[i]);
         const fromEpoch = table.epoch;
         table.epoch = BaseStorage.epochSource++;

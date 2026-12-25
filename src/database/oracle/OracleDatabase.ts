@@ -1957,10 +1957,14 @@ export class OracleDatabase implements SqlCommandHost {
       throw oracleFailure(ORACLE_ERRORS.ORA_00036, String(MAX_TRIGGER_DEPTH));
     }
     const preset = new Map<string, Scalar>();
+    const assignmentRefusals = new Map<string, string>();
     columns.forEach((column, index) => {
       const name = column.name.toUpperCase();
-      if (newRow !== null) preset.set(`TRG_NEW_${name}`, dateTimeCell(newRow[index], column.dataType));
-      if (oldRow !== null) preset.set(`TRG_OLD_${name}`, dateTimeCell(oldRow[index], column.dataType));
+      if (trigger.forEachRow) {
+        preset.set(`TRG_NEW_${name}`, newRow === null ? null : dateTimeCell(newRow[index], column.dataType));
+        preset.set(`TRG_OLD_${name}`, oldRow === null ? null : dateTimeCell(oldRow[index], column.dataType));
+      }
+      if (newRow === null) assignmentRefusals.set(`TRG_NEW_${name}`, ORACLE_ERRORS.ORA_04084);
     });
     preset.set('INSERTING', event === 'INSERT');
     preset.set('UPDATING', event === 'UPDATE');
@@ -2000,7 +2004,7 @@ export class OracleDatabase implements SqlCommandHost {
     this.triggerDepth++;
     let run;
     try {
-      run = runBlockWithVariables(rewrite(body), host, preset);
+      run = runBlockWithVariables(rewrite(body), host, preset, assignmentRefusals);
     } finally {
       this.triggerDepth--;
     }
@@ -4034,7 +4038,7 @@ export class OracleDatabase implements SqlCommandHost {
       this.splitTopLevelArgs(argString), routine.parameters, fullName.split('.')[1]).map(a => this.unquoteLiteral(this.evaluatedPackageArgument(executor, a)));
     const session = executor.getContext().session as import('./security/OracleSession').OracleSession | undefined;
     if (!session) return;
-    const result = routine.invoke(args, { session, rawCall: call, services: this.packageServices(), callingUnit });
+    const result = routine.invoke(args, { session, rawCall: call, services: { ...this.packageServices(), commit: () => executor.commitTransaction() }, callingUnit });
     if (result !== null) output.push(result);
   }
 

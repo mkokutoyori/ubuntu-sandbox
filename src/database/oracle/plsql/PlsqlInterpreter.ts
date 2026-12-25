@@ -158,9 +158,9 @@ export class PlsqlInterpreter {
     }
   }
 
-  runWithVariables(block: Block, preset: ReadonlyMap<string, Scalar>): Map<string, Scalar> {
+  runWithVariables(block: Block, preset: ReadonlyMap<string, Scalar>, assignmentRefusals: ReadonlyMap<string, string> = new Map()): Map<string, Scalar> {
     const root = new Scope(null);
-    for (const [name, value] of preset) root.declareVar(name, { type: { name: 'VARCHAR2', args: [] }, value, constant: false });
+    for (const [name, value] of preset) root.declareVar(name, { type: { name: 'VARCHAR2', args: [] }, value, constant: false, assignmentRefusal: assignmentRefusals.get(name) });
     this.drive(this.execBlockSteps(block, root));
     const after = new Map<string, Scalar>();
     for (const name of preset.keys()) after.set(name, (root.vars.get(name.toUpperCase())?.value ?? null) as Scalar);
@@ -664,6 +664,7 @@ export class PlsqlInterpreter {
     if (target.kind === 'ident') {
       const slot = scope.findSlot(target.name);
       if (!slot) throw new PlsqlException('USER_DEFINED', 6550, `PLS-00201: identifier '${target.name}' must be declared`);
+      if (slot.assignmentRefusal !== undefined) throw new PlsqlException('USER_DEFINED', oracleErrorCode(slot.assignmentRefusal), slot.assignmentRefusal);
       if (isCursorRuntime(value)) { this.setCursor(target.name, scope, value); return; }
       if (slot.constant) {
         const refusal = new PlsqlException('USER_DEFINED', 6550, `PLS-00363: expression '${target.name}' cannot be used as an assignment target`);

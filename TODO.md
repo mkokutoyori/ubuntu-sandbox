@@ -6955,9 +6955,9 @@ Battery b101: Oracle 19.9 lists 33 Oracle-maintained accounts in DBA_USERS (ANON
 
 Measured on 19c 19.9 (battery b112): `create or replace trigger t before insert on sys_owned_table ...` answers `ORA-04089: cannot create triggers on objects owned by SYS` with the caret under the trigger name; the simulator creates it. Both creation paths (`OracleExecutor.executeCreateTrigger` and `OracleDatabase`'s regex path) end in `defineTrigger`, so one check there closes it, plus the catalogue entry and an `ErrorPosition` case for 04089. Not closed because about 38 existing tests across eight files (oracle-declencheurs-dml, oracle-trigger-dictionary, oracle-phase4, oracle-object-management, oracle-container-clause-and-trigger-errors, oracle-dependencies, oracle-plsql-calls, oracle-plsql-compile-errors) build their labs on SYS-owned tables and would first have to move to a user schema.
 
-## [oracle-dml-error-logging] DML error logging (LOG ERRORS INTO, DBMS_ERRLOG) is not implemented
+## [sqlplus-undeclared-returning-bind] SP2-0552 of a RETURNING list names the first bind
 
-Measured on 19c 19.9 (battery b113): `insert ... select ... log errors into err_table reject limit 5` is accepted (ORA-00942 when the error table is absent, caret under its name); the simulator answers `ORA-00900: invalid SQL statement: Unexpected token: errors`. The feature needs the clause parsed on INSERT/UPDATE/MERGE/DELETE, `DBMS_ERRLOG.CREATE_ERROR_LOG` creating the ORA_ERR_* columns, and the executor logging a failing row instead of aborting until REJECT LIMIT. Not closed in the b113 change, which was about ORA-01779. Also seen: SP2-0552 names the last undeclared bind of `returning ... into :a, :b` (B) where the simulator names the first (A).
+Measured on 19c 19.9 (battery b113): SP2-0552 names the last undeclared bind of `returning ... into :a, :b` (B) where the simulator names the first (A).
 
 ## [sqlplus-show-and-column-listing] SQL*Plus gaps measured on 19c (battery b114) and Free 23.26
 
@@ -7030,9 +7030,9 @@ Measured on 19c 19.9 (b167/b168): `create table "mixedT"`, `create view "mixedV"
 
 Measured on 19c 19.9 (b172): `delete from dba_users` is ORA-01752, `update dba_users` and `insert into dba_users` ORA-01779 (the view joins several tables), `delete from dba_tables` and `update user_tables` ORA-02030 (built on fixed tables), `delete from dba_objects` ORA-01732. The simulator answers ORA-00942 for all of them: each dictionary view's answer follows its real definition, which the simulator does not carry. Only the V$, GV$ and X$ fixed views are closed (ORA-02030).
 
-## [oracle-error-logging-other-dml] LOG ERRORS exists for INSERT only
+## [oracle-error-logging-direct-path] LOG ERRORS on a direct-path insert
 
-Measured on 19c 19.9 (b177/b178): `INSERT … LOG ERRORS INTO … REJECT LIMIT` is parsed and evaluated (one `ORA_ERR_` row per failing row, written autonomously, the row's own error raised once the limit is exceeded). `UPDATE`, `DELETE` and `MERGE` accept the same clause on a real server (operation codes `U`, `D`, and `UU` for the old image of an updated row); the simulator refuses it at the clause with ORA-00900. A multi-table `INSERT ALL … LOG ERRORS` and direct-path insert (`/*+ APPEND */`, where the unique-constraint errors are not logged) are not modelled either.
+Measured on 19c 19.9 (b177/b178): with `/*+ APPEND */`, the unique-constraint errors are raised instead of being logged. The simulator has no direct-path insert, so the hint changes nothing there.
 
 ## [oracle-xml-sql-functions] XMLELEMENT, XMLATTRIBUTES, XMLFOREST and XMLAGG ORDER BY are missing
 

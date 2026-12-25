@@ -555,6 +555,7 @@ export const ORACLE_ERRORS = {
   ORA_01735: 'ORA-01735: invalid ALTER TABLE option',
   ORA_01466: 'ORA-01466: unable to read data - table definition has changed',
   ORA_30645: 'ORA-30645: reject limit out of range',
+  ORA_30652: 'ORA-30652: missing LIMIT keyword',
   ORA_20000_TABLE_MISSING: 'ORA-20000: TABLE "%s"."%s" does not exist or insufficient privileges',
   ORA_20000_ANALYZE: 'ORA-20000: Unable to analyze TABLE "%s"."%s", insufficient privileges or does not exist',
   ORA_20000_NO_TEXT: 'ORA-20000: ',

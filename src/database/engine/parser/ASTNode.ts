@@ -444,6 +444,7 @@ export interface MultiInsertTarget {
   columns?: string[];
   columnTargets?: ColumnTarget[];
   values?: Expression[];
+  errorLogging?: ErrorLoggingClause;
 }
 
 export interface MultiInsert {
@@ -478,6 +479,7 @@ export interface UpdateStatement extends ASTNode {
   assignments: Assignment[];
   where?: Expression;
   returning?: ReturningClause;
+  errorLogging?: ErrorLoggingClause;
 }
 
 export interface DeleteStatement extends ASTNode {
@@ -485,6 +487,7 @@ export interface DeleteStatement extends ASTNode {
   table: TableRef;
   where?: Expression;
   returning?: ReturningClause;
+  errorLogging?: ErrorLoggingClause;
 }
 
 export interface MergeStatement extends ASTNode {
@@ -494,6 +497,7 @@ export interface MergeStatement extends ASTNode {
   on: Expression;
   whenMatched?: { assignments: Assignment[]; where?: Expression; deleteWhere?: Expression };
   whenNotMatched?: { columns: string[]; columnTargets: ColumnTarget[]; values: Expression[]; where?: Expression };
+  errorLogging?: ErrorLoggingClause;
 }
 
 // ── DDL Statements ──────────────────────────────────────────────────

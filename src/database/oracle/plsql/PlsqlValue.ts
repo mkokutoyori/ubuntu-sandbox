@@ -83,6 +83,7 @@ export interface Slot {
   type: TypeRef;
   value: PlsqlValue;
   constant: boolean;
+  assignmentRefusal?: string;
 }
 
 export interface CursorRuntime {

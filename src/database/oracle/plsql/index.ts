@@ -30,7 +30,7 @@ export interface PlsqlVariableRun {
   readonly variables: Map<string, Scalar>;
 }
 
-export function runBlockWithVariables(source: string, host: PlsqlHost, preset: ReadonlyMap<string, Scalar>): PlsqlVariableRun {
+export function runBlockWithVariables(source: string, host: PlsqlHost, preset: ReadonlyMap<string, Scalar>, assignmentRefusals?: ReadonlyMap<string, string>): PlsqlVariableRun {
   const unchanged = new Map(preset);
   let block;
   try {
@@ -41,7 +41,7 @@ export function runBlockWithVariables(source: string, host: PlsqlHost, preset: R
   }
   const interp = new PlsqlInterpreter(host);
   try {
-    const variables = interp.runWithVariables(block, preset);
+    const variables = interp.runWithVariables(block, preset, assignmentRefusals);
     return { outcome: { ok: true, parseError: false, error: null }, variables };
   } catch (e) {
     if (e instanceof PlsqlException) return { outcome: { ok: false, parseError: false, error: e }, variables: unchanged };

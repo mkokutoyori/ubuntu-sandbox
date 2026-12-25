@@ -123,7 +123,7 @@ import {
   formatDateValue, coerceDateValue, parseDateText, instantMsOf, isInstantText, wallLiteralText, wallTimestampOf, WallDate, zoneTextOf, fractionTextOf,
 } from './functions/dateSupport';
 import { renderDateFormat, tokenizeDateInputFormat } from './functions/dateFormatModel';
-import { defaultErrorLogTableName, errorLogRow } from './executor/ErrorLogging';
+import { defaultErrorLogTableName, errorLogRow, RejectedCell, type ErrorLog } from './executor/ErrorLogging';
 import { implicitCharacterText } from './functions/numberFormatModel';
 import type { NlsSettings } from './nls/NlsSettings';
 import { DEFAULT_MESSAGE_LANGUAGE } from './nls/MessageLanguage';
@@ -5781,8 +5781,6 @@ export class OracleExecutor extends BaseExecutor {
       }));
     }
 
-    let updatedCount = 0;
-    let insertedCount = 0;
     const touchedTargets = new Set<StorageRow>();
     const targetAlias = (stmt.target.alias || stmt.target.name).toUpperCase();
     this.validateMergeAssignments(stmt, targetMeta, targetAlias, sourceCols);
@@ -6342,6 +6340,14 @@ export class OracleExecutor extends BaseExecutor {
       })),
     ];
 
+    const errorLog = stmt.errorLogging === undefined ? null : this.openErrorLog(stmt.errorLogging, targetSchema, targetName, targetMeta);
+    const rejectedMerge = (assigned: readonly { column: string; value: Expression }[], newRow: StorageRow, before: StorageRow | null, combinedRow: StorageRow): StorageRow => {
+      for (const { column, value } of assigned) {
+        const at = this.findColumnIndex(targetMeta, column);
+        if (at >= 0 && newRow[at] === (before === null ? null : before[at]) && !isDefaultKeyword(value)) newRow[at] = this.rejectedValue(value, combinedRow, combinedCols);
+      }
+      return newRow;
+    };
     const snapshot = this.storage.getRows(targetSchema, targetName).slice();
     const current: (StorageRow | null)[] = snapshot.slice();
     for (const srcRow of sourceRows) {
@@ -6356,25 +6362,30 @@ export class OracleExecutor extends BaseExecutor {
             if (current[tIdx] === null) throw oracleFailure(ORACLE_ERRORS.ORA_08006);
             if (touchedTargets.has(targetRows[tIdx])) throw oracleFailure(ORACLE_ERRORS.ORA_30926);
             touchedTargets.add(targetRows[tIdx]);
-            const newRow = [...current[tIdx]!];
-            for (const assign of stmt.whenMatched.assignments) {
-              const colIdx = targetMeta.columns.findIndex(c => c.name.toUpperCase() === assign.column.toUpperCase());
-              if (colIdx >= 0) {
-                newRow[colIdx] = this.evaluateExpression(assign.value, combinedRow, combinedCols);
-              }
-            }
-            const mergedColumns = stmt.whenMatched.assignments.map((assign) => assign.column.toUpperCase());
             const previousRow = current[tIdx]!;
-            this.fireRowTriggers(targetSchema, targetName, targetMeta, 'UPDATE', 'BEFORE', previousRow, newRow, mergedColumns);
-            this.constraints.validateDataTypes(targetSchema, targetName, targetMeta, newRow);
-            this.constraints.validateConstraints(targetSchema, targetName, targetMeta, newRow, previousRow, this.deferredConstraintPredicate);
-            this.constraints.validateUniqueIndexes(targetSchema, targetName, targetMeta, newRow, previousRow);
-            this.storage.updateRows(targetSchema, targetName,
-              (row) => JSON.stringify(row) === JSON.stringify(previousRow),
-              () => newRow
-            );
-            current[tIdx] = newRow;
-            this.fireRowTriggers(targetSchema, targetName, targetMeta, 'UPDATE', 'AFTER', previousRow, newRow, mergedColumns);
+            const newRow = [...previousRow];
+            const { assignments } = stmt.whenMatched;
+            const update = (): void => {
+              for (const assign of assignments) {
+                const colIdx = targetMeta.columns.findIndex(c => c.name.toUpperCase() === assign.column.toUpperCase());
+                if (colIdx >= 0) {
+                  newRow[colIdx] = this.evaluateExpression(assign.value, combinedRow, combinedCols);
+                }
+              }
+              const mergedColumns = assignments.map((assign) => assign.column.toUpperCase());
+              this.fireRowTriggers(targetSchema, targetName, targetMeta, 'UPDATE', 'BEFORE', previousRow, newRow, mergedColumns);
+              this.constraints.validateDataTypes(targetSchema, targetName, targetMeta, newRow);
+              this.constraints.validateConstraints(targetSchema, targetName, targetMeta, newRow, previousRow, this.deferredConstraintPredicate);
+              this.constraints.validateUniqueIndexes(targetSchema, targetName, targetMeta, newRow, previousRow);
+              this.storage.updateRows(targetSchema, targetName,
+                (row) => JSON.stringify(row) === JSON.stringify(previousRow),
+                () => newRow
+              );
+              current[tIdx] = newRow;
+              this.fireRowTriggers(targetSchema, targetName, targetMeta, 'UPDATE', 'AFTER', previousRow, newRow, mergedColumns);
+            };
+            if (errorLog === null) update();
+            else if (!errorLog.attempt({ operation: 'U', rejected: () => rejectedMerge(assignments, newRow, previousRow, combinedRow), stored: previousRow }, update)) continue;
             updatedCount++;
             const updatedCombined = [...newRow, ...srcRow] as StorageRow;
             if (stmt.whenMatched.deleteWhere && this.evaluateCondition(stmt.whenMatched.deleteWhere, updatedCombined, combinedCols)) {
@@ -6395,20 +6406,26 @@ export class OracleExecutor extends BaseExecutor {
         const combinedRow = insertCombined;
         const insertColumns = stmt.whenNotMatched.columns.length > 0 ? stmt.whenNotMatched.columns : targetMeta.columns.map(c => c.name);
         const providedColumns = new Set<number>();
-        for (let i = 0; i < insertColumns.length && i < stmt.whenNotMatched.values.length; i++) {
-          const colIdx = targetMeta.columns.findIndex(c => c.name.toUpperCase() === insertColumns[i].toUpperCase());
-          if (colIdx >= 0 && !isDefaultKeyword(stmt.whenNotMatched.values[i])) {
-            newRow[colIdx] = this.evaluateExpression(stmt.whenNotMatched.values[i], combinedRow, combinedCols);
-            providedColumns.add(colIdx);
+        const { values } = stmt.whenNotMatched;
+        const insert = (): void => {
+          for (let i = 0; i < insertColumns.length && i < values.length; i++) {
+            const colIdx = targetMeta.columns.findIndex(c => c.name.toUpperCase() === insertColumns[i].toUpperCase());
+            if (colIdx >= 0 && !isDefaultKeyword(values[i])) {
+              newRow[colIdx] = this.evaluateExpression(values[i], combinedRow, combinedCols);
+              providedColumns.add(colIdx);
+            }
           }
-        }
-        this.applyColumnDefaults(targetMeta, newRow, providedColumns);
-        this.fireRowTriggers(targetSchema, targetName, targetMeta, 'INSERT', 'BEFORE', null, newRow);
-        this.constraints.validateDataTypes(targetSchema, targetName, targetMeta, newRow);
-        this.constraints.validateConstraints(targetSchema, targetName, targetMeta, newRow, undefined, this.deferredConstraintPredicate);
-        this.constraints.validateUniqueIndexes(targetSchema, targetName, targetMeta, newRow);
-        this.insertRowChecked(targetSchema, targetName, targetMeta, newRow);
-        this.fireRowTriggers(targetSchema, targetName, targetMeta, 'INSERT', 'AFTER', null, newRow);
+          this.applyColumnDefaults(targetMeta, newRow, providedColumns);
+          this.fireRowTriggers(targetSchema, targetName, targetMeta, 'INSERT', 'BEFORE', null, newRow);
+          this.constraints.validateDataTypes(targetSchema, targetName, targetMeta, newRow);
+          this.constraints.validateConstraints(targetSchema, targetName, targetMeta, newRow, undefined, this.deferredConstraintPredicate);
+          this.constraints.validateUniqueIndexes(targetSchema, targetName, targetMeta, newRow);
+          this.insertRowChecked(targetSchema, targetName, targetMeta, newRow);
+          this.fireRowTriggers(targetSchema, targetName, targetMeta, 'INSERT', 'AFTER', null, newRow);
+        };
+        const assigned = insertColumns.slice(0, values.length).map((column, at) => ({ column, value: values[at] }));
+        if (errorLog === null) insert();
+        else if (!errorLog.attempt({ operation: 'I', rejected: () => rejectedMerge(assigned, newRow, null, combinedRow) }, insert)) continue;
         insertedCount++;
       }
     }
@@ -6922,6 +6939,15 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private executeMultiInsert(stmt: InsertStatement): ResultSet {
+    this.multiInsertLogs = new Map();
+    try {
+      return this.insertIntoEachTarget(stmt);
+    } finally {
+      this.multiInsertLogs = null;
+    }
+  }
+
+  private insertIntoEachTarget(stmt: InsertStatement): ResultSet {
     const multi = stmt.multi!;
     for (const target of [...multi.clauses.flatMap(clause => clause.targets), ...multi.otherwise]) {
       this.requireAssignmentTargets(target.columnTargets ?? [], target.table);
@@ -6932,8 +6958,8 @@ export class OracleExecutor extends BaseExecutor {
     let created = 0;
     const insertInto = (target: import('../engine/parser/ASTNode').MultiInsertTarget, row: StorageRow): void => {
       const values = target.values ?? source.columns.map((_, index) => ({ type: 'Identifier', name: columns[index].name, position: stmt.position } as Expression));
-      this.executeInsert({ type: 'InsertStatement', position: stmt.position, table: target.table, columns: target.columns, ...(target.columnTargets === undefined ? {} : { columnTargets: target.columnTargets }), values: [values.map(v => settledLiteral(this.evaluateExpression(v, row, columns), stmt.position))] });
-      created++;
+      const inserted = this.executeInsert({ type: 'InsertStatement', position: stmt.position, table: target.table, columns: target.columns, ...(target.columnTargets === undefined ? {} : { columnTargets: target.columnTargets }), values: [values.map(v => settledLiteral(this.evaluateExpression(v, row, columns), stmt.position))], errorLogging: target.errorLogging });
+      created += inserted.affectedRows ?? 0;
     };
     for (const row of source.rows) {
       let matched = false;
@@ -7040,7 +7066,7 @@ export class OracleExecutor extends BaseExecutor {
       for (const valueList of stmt.values) {
         const redactedSource = valueList.map(value => (value.type === 'SubqueryExpr' ? value.query : null)).find(query => query !== null) ?? null;
         let row: StorageRow | null = null;
-        const stored = errorLog === null ? (() => { row = this.openingSegment(tableMeta, () => this.refusingRedactedValues(redactedSource, () => this.buildInsertRow(tableMeta, stmt.columns, valueList))); this.storeInsertedRow(schema, tableName, tableMeta, row, targetPartition, requireWritable); return true; })() : errorLog.attempt(() => row, () => { row = this.openingSegment(tableMeta, () => this.refusingRedactedValues(redactedSource, () => this.buildInsertRow(tableMeta, stmt.columns, valueList))); this.storeInsertedRow(schema, tableName, tableMeta, row, targetPartition, requireWritable); });
+        const stored = errorLog === null ? (() => { row = this.openingSegment(tableMeta, () => this.refusingRedactedValues(redactedSource, () => this.buildInsertRow(tableMeta, stmt.columns, valueList))); this.storeInsertedRow(schema, tableName, tableMeta, row, targetPartition, requireWritable); return true; })() : errorLog.attempt({ operation: 'I', rejected: () => row ?? this.rejectedInsertRow(tableMeta, stmt.columns, valueList) }, () => { row = this.openingSegment(tableMeta, () => this.refusingRedactedValues(redactedSource, () => this.buildInsertRow(tableMeta, stmt.columns, valueList))); this.storeInsertedRow(schema, tableName, tableMeta, row, targetPartition, requireWritable); });
         if (!stored) continue;
         insertedCount++;
         returned.push(row!);
@@ -7051,7 +7077,9 @@ export class OracleExecutor extends BaseExecutor {
       // INSERT INTO ... SELECT — execute subquery and validate column count
       const query = stmt.query;
       this.redactedValueRead = false;
+      this.rejectableProjections = errorLog === null ? null : new Set(query.columns.map(column => column.expr));
       return andThen(this.driveSliced(this.selectSteps(query)), (subResult) => {
+        this.rejectableProjections = null;
         this.requireNoRedactedValue(query);
         const expectedCols = stmt.columns ? stmt.columns.length : tableMeta.columns.length;
         if (subResult.columns.length > expectedCols) {
@@ -7085,7 +7113,7 @@ export class OracleExecutor extends BaseExecutor {
             // Columns the SELECT did not supply fall back to their DEFAULT.
             this.applyColumnDefaults(tableMeta, row, provided);
             if (errorLog === null) this.storeInsertedRow(schema, tableName, tableMeta, row, targetPartition, requireWritable);
-            else if (!errorLog.attempt(() => row, () => this.storeInsertedRow(schema, tableName, tableMeta, row, targetPartition, requireWritable))) continue;
+            else if (!errorLog.attempt({ operation: 'I', rejected: () => row.map(cell => (cell instanceof RejectedCell ? cell.value : cell)) }, () => this.storeEvaluatedRow(schema, tableName, tableMeta, row, targetPartition, requireWritable))) continue;
             job.inserted++;
           }
           this.fireStatementTriggers(schema, tableName, tableMeta, 'INSERT', 'AFTER');
@@ -7096,6 +7124,12 @@ export class OracleExecutor extends BaseExecutor {
     }
 
     return rowsCreated(insertedCount);
+  }
+
+  private storeEvaluatedRow(schema: string, tableName: string, tableMeta: TableMeta, row: StorageRow, targetPartition: ((row: StorageRow) => boolean) | null, requireWritable: (row: StorageRow) => void): void {
+    const refused: unknown = row.find(cell => (cell as unknown) instanceof RejectedCell);
+    if (refused instanceof RejectedCell) throw refused.error;
+    this.storeInsertedRow(schema, tableName, tableMeta, row, targetPartition, requireWritable);
   }
 
   private storeInsertedRow(schema: string, tableName: string, tableMeta: TableMeta, row: StorageRow, targetPartition: ((row: StorageRow) => boolean) | null, requireWritable: (row: StorageRow) => void): void {
@@ -7109,7 +7143,27 @@ export class OracleExecutor extends BaseExecutor {
     this.fireRowTriggers(schema, tableName, tableMeta, 'INSERT', 'AFTER', null, row);
   }
 
-  private openErrorLog(clause: import('../engine/parser/ASTNode').ErrorLoggingClause, schema: string, tableName: string, tableMeta: TableMeta): { attempt(row: () => StorageRow | null, work: () => void): boolean } {
+  private multiInsertLogs: Map<import('../engine/parser/ASTNode').ErrorLoggingClause, { logged: number }> | null = null;
+
+  private rejectedValue(expression: Expression, row: StorageRow, columns: StorageColMeta[]): CellValue {
+    try {
+      return this.evaluateExpression(expression, row, columns);
+    } catch {
+      const operand = expression.type === 'BinaryExpr' ? expression.left : expression.type === 'FunctionCall' ? expression.args[0] : undefined;
+      return operand === undefined ? null : this.rejectedValue(operand, row, columns);
+    }
+  }
+
+  private rejectedInsertRow(tableMeta: TableMeta, columns: readonly string[] | undefined, values: readonly Expression[]): StorageRow {
+    const row: StorageRow = new Array(tableMeta.columns.length).fill(null);
+    values.forEach((value, at) => {
+      const column = columns === undefined ? at : this.findColumnIndex(tableMeta, columns[at]);
+      if (column >= 0 && !isDefaultKeyword(value)) row[column] = this.rejectedValue(value, [], []);
+    });
+    return row;
+  }
+
+  private openErrorLog(clause: import('../engine/parser/ASTNode').ErrorLoggingClause, schema: string, tableName: string, tableMeta: TableMeta): ErrorLog {
     if (typeof clause.rejectLimit === 'number' && clause.rejectLimit < 0) throw this.positionedFailure(clause.rejectLimitOffset, ORACLE_ERRORS.ORA_30645);
     const logSchema = this.resolveSchema(clause.table?.schema);
     const logName = (clause.table?.name ?? defaultErrorLogTableName(tableName)).toUpperCase();
@@ -7119,7 +7173,8 @@ export class OracleExecutor extends BaseExecutor {
     const tag = tagValue === null || tagValue === undefined ? null : String(this.castValue(tagValue, 'VARCHAR2', { precision: 2000 }));
     const mirrored = tableMeta.columns.map((column, at) => ({ column, at })).filter(entry => !entry.column.virtual);
     const target = { schema: logSchema, name: logName, columns: logMeta.columns };
-    let logged = 0;
+    const count = this.multiInsertLogs?.get(clause) ?? { logged: 0 };
+    this.multiInsertLogs?.set(clause, count);
     return {
       attempt: (row, work) => {
         try {
@@ -7127,16 +7182,17 @@ export class OracleExecutor extends BaseExecutor {
           return true;
         } catch (error) {
           if (!(error instanceof OracleError)) throw error;
-          const failedRow = row();
+          const failedRow = row.rejected();
+          const rowid = row.stored === undefined ? null : this.rowidsOf(schema, tableName, tableMeta, [row.stored])[0];
           const copy = mirrored.map(({ column, at }) => {
             const value = failedRow === null ? null : failedRow[at];
             if (value === null || value === undefined) return null;
             return column.dataType.name.toUpperCase() === 'RAW' ? String(value) : this.castValue(value, 'VARCHAR2', { precision: 4000 });
           });
           this.txn.enterAutonomous();
-          try { this.storage.insertRow(logSchema, logName, errorLogRow(target, error, 'I', tag, copy)); } finally { this.txn.exitAutonomous(); }
-          logged++;
-          if (clause.rejectLimit !== 'UNLIMITED' && logged > clause.rejectLimit) throw error;
+          try { this.storage.insertRow(logSchema, logName, errorLogRow(target, error, row.operation, tag, copy, rowid)); } finally { this.txn.exitAutonomous(); }
+          count.logged++;
+          if (clause.rejectLimit !== 'UNLIMITED' && count.logged > clause.rejectLimit) throw error;
           return false;
         }
       },
@@ -7369,8 +7425,12 @@ export class OracleExecutor extends BaseExecutor {
       && (targetPartition === null || targetPartition(row))
       && (!stmt.where || whereHolds(row));
     const keyConflicts: StorageRow[] = [];
-    const updater = (row: StorageRow): StorageRow => {
-      const newRow = [...row];
+    const errorLog = stmt.errorLogging === undefined ? null : this.openErrorLog(stmt.errorLogging, schema, tableName, tableMeta);
+    const noteKeyConflict = (failure: unknown, newRow: StorageRow): void => {
+      if (!(failure instanceof OracleError) || failure.code !== 'ORA-00001' || (errorLog !== null && keyConflicts.length > 0)) throw failure;
+      keyConflicts.push(newRow);
+    };
+    const updated = (row: StorageRow, newRow: StorageRow): StorageRow => {
       for (const assign of stmt.assignments) {
         const colIdx = this.findColumnIndex(tableMeta, assign.column);
         if (colIdx >= 0) {
@@ -7393,20 +7453,30 @@ export class OracleExecutor extends BaseExecutor {
       try {
         this.constraints.validateConstraints(schema, tableName, tableMeta, newRow, row, this.deferredConstraintPredicate);
       } catch (failure) {
-        if (!(failure instanceof OracleError) || failure.code !== 'ORA-00001') throw failure;
-        keyConflicts.push(newRow);
+        noteKeyConflict(failure, newRow);
       }
       this.constraints.validateParentKeyUpdate(schema, tableName, row, newRow);
       this.partitions.routeUpdate(tableMeta, row, newRow);
       try {
         this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, newRow, row);
       } catch (failure) {
-        if (!(failure instanceof OracleError) || failure.code !== 'ORA-00001') throw failure;
-        keyConflicts.push(newRow);
+        noteKeyConflict(failure, newRow);
       }
       this.fireRowTriggers(schema, tableName, tableMeta, 'UPDATE', 'AFTER', row, newRow, updatedColumns);
       returned.push(newRow);
       return newRow;
+    };
+    const rejectedUpdate = (row: StorageRow, newRow: StorageRow): StorageRow => {
+      for (const assign of stmt.assignments) {
+        const colIdx = this.findColumnIndex(tableMeta, assign.column);
+        if (colIdx >= 0 && newRow[colIdx] === row[colIdx] && !isDefaultKeyword(assign.value)) newRow[colIdx] = this.rejectedValue(assign.value, row, evaluated);
+      }
+      return newRow;
+    };
+    const updater = (row: StorageRow): StorageRow | null => {
+      const newRow = [...row];
+      if (errorLog === null) return updated(row, newRow);
+      return errorLog.attempt({ operation: 'U', rejected: () => rejectedUpdate(row, newRow), stored: row }, () => { updated(row, newRow); }) ? newRow : null;
     };
     const updateSlice = (): ResultSet => {
       if (!this.storage.advanceUpdateScan(schema, tableName, scan, predicate, updater, () => this.sliceSpent())) {
@@ -7497,6 +7567,7 @@ export class OracleExecutor extends BaseExecutor {
       && (targetPartition === null || targetPartition(row))
       && (!stmt.where || whereHolds(row));
 
+    const errorLog = stmt.errorLogging === undefined ? null : this.openErrorLog(stmt.errorLogging, schema, tableName, tableMeta);
     this.fireStatementTriggers(schema, tableName, tableMeta, 'DELETE', 'BEFORE');
     const scan = this.storage.beginDeleteScan(schema, tableName, indexed);
     let validated = 0;
@@ -7511,10 +7582,19 @@ export class OracleExecutor extends BaseExecutor {
       // Validate FK constraints on rows to be deleted
       while (validated < scan.removed.length) {
         if ((validated & 255) === 255 && this.sliceSpent()) return this.suspended(deleteSlice);
-        const removedRow = scan.removed[validated++];
-        this.fireRowTriggers(schema, tableName, tableMeta, 'DELETE', 'BEFORE', removedRow, null);
-        this.constraints.validateDeleteForeignKeys(schema, tableName, removedRow);
-        this.fireRowTriggers(schema, tableName, tableMeta, 'DELETE', 'AFTER', removedRow, null);
+        const removedRow = scan.removed[validated];
+        const remove = (): void => {
+          this.fireRowTriggers(schema, tableName, tableMeta, 'DELETE', 'BEFORE', removedRow, null);
+          this.constraints.validateDeleteForeignKeys(schema, tableName, removedRow);
+          this.fireRowTriggers(schema, tableName, tableMeta, 'DELETE', 'AFTER', removedRow, null);
+        };
+        if (errorLog === null) remove();
+        else if (!errorLog.attempt({ operation: 'D', rejected: () => removedRow, stored: removedRow }, remove)) {
+          scan.removed.splice(validated, 1);
+          scan.removedAt.splice(validated, 1);
+          continue;
+        }
+        validated++;
       }
       const count = this.storage.finishDeleteScan(schema, tableName, scan);
       this.fireStatementTriggers(schema, tableName, tableMeta, 'DELETE', 'AFTER');
@@ -10525,8 +10605,16 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private projectExpression(expr: Expression, row: StorageRow, columns: StorageColMeta[]): CellValue {
-    return this.isPredicateExpression(expr) ? this.evaluateCondition3VL(expr, row, columns) : this.evaluateExpression(expr, row, columns);
+    if (this.rejectableProjections?.has(expr) !== true) return this.isPredicateExpression(expr) ? this.evaluateCondition3VL(expr, row, columns) : this.evaluateExpression(expr, row, columns);
+    try {
+      return this.evaluateExpression(expr, row, columns);
+    } catch (error) {
+      if (!(error instanceof OracleError)) throw error;
+      return new RejectedCell(this.rejectedValue(expr, row, columns), error) as unknown as CellValue;
+    }
   }
+
+  private rejectableProjections: ReadonlySet<Expression> | null = null;
 
   private dateOperandsOfComparison(expr: { left: Expression; right: Expression }, left: CellValue, right: CellValue, columns: StorageColMeta[]): [CellValue, CellValue] {
     const isDate = (operand: Expression): boolean => this.typeOfExpression(operand, columns)?.baseType === 'DATE';

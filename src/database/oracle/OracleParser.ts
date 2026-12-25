@@ -561,7 +561,7 @@ export class OracleParser extends BaseParser {
       }
     }
 
-    return { type: 'MergeStatement', position: pos, target, source, on, whenMatched, whenNotMatched };
+    return { type: 'MergeStatement', position: pos, target, source, on, whenMatched, whenNotMatched, errorLogging: this.parseErrorLoggingClause() ?? undefined };
   }
 
   private parseSchemaPrefix(): string | undefined {
@@ -615,7 +615,7 @@ export class OracleParser extends BaseParser {
     // Check for alias (optional AS keyword)
     if (this.checkKeyword('ON') || this.checkKeyword('USING') || this.checkKeyword('WHEN') ||
         this.check(TokenType.SEMICOLON) || this.check(TokenType.EOF) ||
-        this.check(TokenType.LPAREN)) {
+        this.check(TokenType.LPAREN) || this.errorLoggingAhead()) {
       return undefined;
     }
     if (this.matchKeyword('AS')) {

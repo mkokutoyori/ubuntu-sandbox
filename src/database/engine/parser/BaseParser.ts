@@ -47,6 +47,8 @@ export const MISSING_INDEX_NAME = 'Missing index name';
 export const MISSING_SEQUENCE_NAME = 'Missing sequence name';
 export const MISSING_SYNONYM_NAME = 'Missing synonym name';
 export const INVALID_DATATYPE = 'Invalid datatype';
+export const INVALID_REJECT_LIMIT = 'Invalid reject limit';
+export const REJECT_WITHOUT_LIMIT = 'REJECT without LIMIT';
 export const MISPLACED_CONSTRAINT = 'Misplaced constraint specification';
 export const MISSING_COLUMN_NAME = 'Missing column name';
 export const MISSING_TABLESPACE_NAME = 'Missing tablespace name';
@@ -924,7 +926,7 @@ export abstract class BaseParser {
           values = this.parseExpressionList();
           this.expectEndOfValues();
         }
-        list.push({ table, columns: columnTargets?.map(target => target.column), ...(columnTargets === undefined ? {} : { columnTargets }), values });
+        list.push({ table, columns: columnTargets?.map(target => target.column), ...(columnTargets === undefined ? {} : { columnTargets }), values, errorLogging: this.parseErrorLoggingClause() ?? undefined });
       }
       return list;
     };
@@ -956,7 +958,7 @@ export abstract class BaseParser {
     let where: Expression | undefined;
     if (this.matchKeyword('WHERE')) where = this.parseCondition();
     const returning = this.parseReturningClause();
-    return { type: 'UpdateStatement', position: pos, table, assignments, where, returning: returning || undefined };
+    return { type: 'UpdateStatement', position: pos, table, assignments, where, returning: returning || undefined, errorLogging: this.parseErrorLoggingClause() ?? undefined };
   }
 
   // ── DELETE ────────────────────────────────────────────────────────
@@ -969,7 +971,7 @@ export abstract class BaseParser {
     let where: Expression | undefined;
     if (this.matchKeyword('WHERE')) where = this.parseCondition();
     const returning = this.parseReturningClause();
-    return { type: 'DeleteStatement', position: pos, table, where, returning: returning || undefined };
+    return { type: 'DeleteStatement', position: pos, table, where, returning: returning || undefined, errorLogging: this.parseErrorLoggingClause() ?? undefined };
   }
 
   // ── CREATE ────────────────────────────────────────────────────────
@@ -3253,6 +3255,10 @@ export abstract class BaseParser {
     return { type: 'SavepointStatement', position: pos, name };
   }
 
+  protected errorLoggingAhead(): boolean {
+    return this.checkIdentifierOrKeyword('LOG') && this.peekNext()?.value.toUpperCase() === 'ERRORS';
+  }
+
   protected parseErrorLoggingClause(): import('./ASTNode').ErrorLoggingClause | null {
     if (!this.checkIdentifierOrKeyword('LOG')) return null;
     this.advance();
@@ -3261,7 +3267,7 @@ export abstract class BaseParser {
     let tag: Expression | undefined;
     if (this.matchKeyword('INTO')) {
       const offset = this.current().position.offset;
-      const first = this.expectIdentifier();
+      const first = this.expectObjectName(MISSING_TABLE_NAME);
       if (this.match(TokenType.DOT)) table = { schema: first, name: this.expectIdentifier(), offset };
       else table = { name: first, offset };
     }
@@ -3272,13 +3278,14 @@ export abstract class BaseParser {
     let rejectLimit: number | 'UNLIMITED' = 0;
     let rejectLimitOffset = this.current().position.offset;
     if (this.matchWord('REJECT')) {
-      this.expectWord('LIMIT');
+      if (!this.matchWord('LIMIT')) throw this.error(REJECT_WITHOUT_LIMIT);
       rejectLimitOffset = this.current().position.offset;
       if (this.matchWord('UNLIMITED')) rejectLimit = 'UNLIMITED';
       else {
         const negative = this.current().type === TokenType.ARITHMETIC_OP && this.current().value === '-';
         if (negative) this.advance();
-        const value = Number(this.expect(TokenType.NUMBER_LITERAL).value);
+        if (!this.check(TokenType.NUMBER_LITERAL)) throw this.error(INVALID_REJECT_LIMIT);
+        const value = Number(this.advance().value);
         rejectLimit = negative ? -value : value;
       }
     }
@@ -4113,7 +4120,7 @@ export abstract class BaseParser {
   }
 
   protected parseOptionalAlias(): string | undefined {
-    if (this.pivotAhead()) return undefined;
+    if (this.pivotAhead() || this.errorLoggingAhead()) return undefined;
     if (this.matchKeyword('AS')) return this.expectIdentifierOrString();
     if (this.check(TokenType.QUOTED_IDENTIFIER)) return this.expectIdentifier();
     if (this.check(TokenType.IDENTIFIER) && !this.isStatementBoundary()) {
