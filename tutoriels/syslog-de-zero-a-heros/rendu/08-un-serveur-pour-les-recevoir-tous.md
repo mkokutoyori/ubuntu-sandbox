@@ -37,23 +37,20 @@ Regardons ce qu'écoute `SRV-LOGS` aujourd'hui. La commande `ss` affiche les con
 ```console
 root@srv-logs:~# ss -ulnp
 State     Recv-Q    Send-Q       Local Address:Port        Peer Address:Port    Process
-UNCONN    0         0                  0.0.0.0:123              0.0.0.0:*        users:(("chronyd",pid=41,fd=3))
-UNCONN    0         0                127.0.0.1:323              0.0.0.0:*        users:(("chronyd",pid=41,fd=4))
-UNCONN    0         0            127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=45,fd=3))
-UNCONN    0         0                  0.0.0.0:5355             0.0.0.0:*        users:(("systemd-resolve",pid=45,fd=5))
-UNCONN    0         0                  0.0.0.0:51556            0.0.0.0:*        users:(("systemd-resolve",pid=45,fd=7))
-UNCONN    0         0                     [::]:5355                [::]:*        users:(("systemd-resolve",pid=45,fd=6))
+UNCONN    0         0            127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=49,fd=3))
+UNCONN    0         0                  0.0.0.0:123              0.0.0.0:*        users:(("chronyd",pid=52,fd=3))
+UNCONN    0         0                127.0.0.1:323              0.0.0.0:*        users:(("chronyd",pid=52,fd=4))
 root@srv-logs:~# ss -tlnp
 State     Recv-Q    Send-Q       Local Address:Port        Peer Address:Port    Process
-LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=40,fd=3))
-LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=45,fd=4))
-LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=40,fd=4))
+LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=49,fd=4))
+LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=55,fd=3))
+LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=55,fd=4))
 ```
 
 Chaque ligne est une oreille ouverte. Lisez la quatrième colonne, l'adresse et le port locaux, puis la dernière, le programme :
 
 - `chronyd` écoute le port 123 : c'est le service qui met la machine à l'heure (NTP).
-- `systemd-resolve` écoute le port 53, celui du DNS, et le port 5355, qui sert à trouver les machines voisines par leur nom.
+- `systemd-resolve` écoute le port 53, celui du DNS, mais seulement sur `127.0.0.53`, une adresse que seule la machine elle-même peut joindre.
 - `sshd` attend les connexions SSH sur le port 22, en TCP.
 
 Et le port 514 ? Personne. `rsyslogd` tourne bien sur `SRV-LOGS`, mais il ne reçoit que les messages de la machine elle-même, ceux que lui passe systemd-journald par une prise locale, comme nous l'avons vu au chapitre 3. Le réseau, il ne l'entend pas.
@@ -66,7 +63,7 @@ Sur `SRV-LOGS`, lancez la capture **en arrière-plan** :
 
 ```console
 root@srv-logs:~# tcpdump -n -c 2 -i eth0 'udp port 514 or icmp' > /tmp/essai.txt 2>/dev/null &
-[1] 56
+[1] 58
 ```
 
 Décortiquons cette ligne, elle est un peu chargée :
@@ -88,8 +85,8 @@ root@pc-admin:~# echo $?
 
 ```console
 root@srv-logs:~# cat /tmp/essai.txt
-19:22:51.316493 IP 192.168.10.20.36206 > 192.168.50.10.514: SYSLOG user.notice, length: 126
-19:22:51.316493 IP 192.168.50.10 > 192.168.10.20: ICMP 192.168.50.10 udp port 514 unreachable, length 162
+08:11:51.222265 IP 192.168.10.20.60303 > 192.168.50.10.514: SYSLOG user.notice, length: 126
+08:11:51.222265 IP 192.168.50.10 > 192.168.10.20: ICMP 192.168.50.10 udp port 514 unreachable, length 162
 [1]+  Done                    tcpdump -n -c 2 -i eth0 'udp port 514 or icmp' > /tmp/essai.txt 2>/dev/null
 root@srv-logs:~# grep -c 'ici PC-ADMIN' /var/log/syslog
 0
@@ -161,8 +158,8 @@ Pas une seule erreur entre la première et la dernière ligne : la configuration
 ```console
 root@srv-logs:~# systemctl restart rsyslog
 root@srv-logs:~# ss -ulnp | grep rsyslogd
-UNCONN 0      0            0.0.0.0:514        0.0.0.0:*    users:(("rsyslogd",pid=57,fd=4))
-UNCONN 0      0               [::]:514           [::]:*    users:(("rsyslogd",pid=57,fd=5))
+UNCONN 0      0            0.0.0.0:514       0.0.0.0:*    users:(("rsyslogd",pid=59,fd=4))
+UNCONN 0      0               [::]:514          [::]:*    users:(("rsyslogd",pid=59,fd=5))
 ```
 
 Cette fois, `rsyslogd` a deux oreilles sur le port 514 :
@@ -186,7 +183,7 @@ Toujours pas un mot de `logger`, et toujours le même `0`. Mais regardez sur `SR
 
 ```console
 root@srv-logs:~# tail -n 1 /var/log/syslog
-Dec 23 19:22:52 pc-admin root Bonjour SRV-LOGS, ici PC-ADMIN
+Jan  4 08:11:52 pc-admin root Bonjour SRV-LOGS, ici PC-ADMIN
 ```
 
 Le voilà ! Notre premier message centralisé est arrivé dans `/var/log/syslog`, celui du serveur. Observez bien la deuxième colonne, celle du nom de machine : elle ne dit pas `srv-logs` mais **`pc-admin`**. Au chapitre 6, nous avons vu que rsyslog ajoute lui-même le nom de la machine aux messages produits localement. Un message venu du réseau, lui, porte déjà le nom de son émetteur, et rsyslog le garde. C'est heureux : dans un journal où écrivent toutes les machines, cette colonne devient la plus précieuse de toutes.
@@ -203,7 +200,7 @@ Reposons notre micro sur `SRV-LOGS`, avec une option de plus : `-A`, qui affiche
 
 ```console
 root@srv-logs:~# tcpdump -n -A -c 1 -i eth0 udp port 514 > /tmp/datagramme.txt 2>/dev/null &
-[1] 58
+[1] 60
 ```
 
 Sur `PC-ADMIN`, envoyons un message un peu plus riche, avec une catégorie, une gravité et une étiquette de notre choix. Le four numéro 2 de la Brûlerie chauffe un peu trop :
@@ -218,13 +215,13 @@ Et sur `SRV-LOGS`, lisons ce que le micro a capturé, puis la dernière ligne du
 
 ```console
 root@srv-logs:~# cat /tmp/datagramme.txt
-19:22:53.316819 IP 192.168.10.20.47891 > 192.168.50.10.514: SYSLOG local0.warning, length: 124
-E...K.@.?.2H..
+08:11:53.222591 IP 192.168.10.20.35894 > 192.168.50.10.514: SYSLOG local0.warning, length: 124
+E...K.@.?.2I..
 ...2
-.......b<132>1 2026-12-23T19:22:53.316000+00:00 pc-admin torrefaction - - [timeQuality tzKnown="1" isSynced="0"] Four 2 : 231 degres
+.6.....I<132>1 2027-01-04T08:11:53.222000+00:00 pc-admin torrefaction - - [timeQuality tzKnown="1" isSynced="0"] Four 2 : 231 degres
 [1]+  Done                    tcpdump -n -A -c 1 -i eth0 udp port 514 > /tmp/datagramme.txt 2>/dev/null
 root@srv-logs:~# tail -n 1 /var/log/syslog
-Dec 23 19:22:53 pc-admin torrefaction Four 2 : 231 degres
+Jan  4 08:11:53 pc-admin torrefaction Four 2 : 231 degres
 ```
 
 Ne vous laissez pas impressionner par les caractères bizarres juste après la ligne du paquet : ce sont les en-têtes IP et UDP, qui ne sont pas du texte, et que `-A` affiche quand même comme s'ils en étaient. Chaque octet illisible devient un point, sauf ceux qui valent 10 : c'est le code du saut de ligne, et `-A` le respecte. Or 10, il y en a dans les deux adresses, 192.168.**10**.20 et 192.168.50.**10** : d'où les deux retours à la ligne. Ce qui nous intéresse vient juste après. Vous le reconnaissez ? C'est un message au **format moderne**, celui de la RFC 5424, exactement comme au chapitre 6 :
@@ -233,7 +230,7 @@ Ne vous laissez pas impressionner par les caractères bizarres juste après la l
 |---|---|---|
 | PRI | `<132>` | `local0` (16) × 8 + `warning` (4) = 132 |
 | Version | `1` | format RFC 5424 |
-| Horodatage | `2026-12-20T…+00:00` | complet, avec l'année et le fuseau |
+| Horodatage | `2027-01-04T…+00:00` | complet, avec l'année et le fuseau |
 | Machine | `pc-admin` | l'émetteur, écrit par lui-même |
 | Programme | `torrefaction` | notre étiquette `-t` |
 | Processus, identifiant | `- -` | vides |
@@ -252,7 +249,7 @@ root@pc-admin:~# echo $?
 
 ```console
 root@srv-logs:~# tail -n 1 /var/log/syslog
-Dec 23 19:22:54 pc-admin compta: Facture 2024-118 envoyee
+Jan  4 08:11:54 pc-admin compta: Facture 2024-118 envoyee
 ```
 
 Cette fois, l'étiquette `compta:` porte bien ses deux-points : ils font partie du message BSD lui-même, et rsyslog les recopie tels quels.
@@ -314,8 +311,8 @@ rsyslogd: version 8.2610.0, config validation run (level 1), master config /etc/
 rsyslogd: End of config validation run. Bye.
 root@srv-logs:~# systemctl restart rsyslog
 root@srv-logs:~# ss -tlnp | grep rsyslogd
-LISTEN 0      25           0.0.0.0:514       0.0.0.0:*    users:(("rsyslogd",pid=59,fd=6))
-LISTEN 0      25              [::]:514          [::]:*    users:(("rsyslogd",pid=59,fd=7))
+LISTEN 0      25           0.0.0.0:514       0.0.0.0:*    users:(("rsyslogd",pid=61,fd=6))
+LISTEN 0      25              [::]:514          [::]:*    users:(("rsyslogd",pid=61,fd=7))
 ```
 
 Deux prises en écoute (`LISTEN`), en IPv4 et en IPv6. Le `25` de la troisième colonne est la longueur de la **file d'attente** : le nombre de connexions qui peuvent patienter le temps que `rsyslogd` les accepte. Le module `imtcp` la calcule à partir du nombre maximal de sessions qu'il accepte (200 par défaut) : 200 ÷ 10 + 5 = 25. Celle de `sshd`, tout à l'heure, était de 128.
@@ -330,7 +327,7 @@ root@pc-admin:~# echo $?
 
 ```console
 root@srv-logs:~# tail -n 1 /var/log/syslog
-Dec 23 19:22:55 pc-admin root Bonjour par TCP
+Jan  4 08:11:55 pc-admin root Bonjour par TCP
 ```
 
 Code de retour `0`, et cette fois il veut vraiment dire quelque chose : la connexion a été établie, le message a été remis à `rsyslogd`, et il est dans le journal.
@@ -355,7 +352,7 @@ Vérifions-le, et comptons au passage les lignes que chaque machine a déposées
 
 ```console
 root@srv-logs:~# tail -n 1 /var/log/auth.log
-Dec 23 19:22:56 srv-web enquete Bonjour depuis SRV-WEB
+Jan  4 08:11:56 srv-web enquete Bonjour depuis SRV-WEB
 root@srv-logs:~# grep -h 'srv-web\|pc-admin' /var/log/syslog /var/log/auth.log | awk '{print $4}' | sort | uniq -c
       4 pc-admin
       1 srv-web

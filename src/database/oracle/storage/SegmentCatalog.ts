@@ -1,3 +1,4 @@
+import { indexPartitionOf } from '../partitioning/IndexPartitions';
 import { indexOwnerOf } from '../../engine/storage/BaseStorage';
 import type { OracleStorage } from '../OracleStorage';
 import { allocateExtents, allocatePartitionExtents, indexSegmentBlocks, storedValueLength, tableHighWaterBlocks } from './BlockModel';
@@ -35,6 +36,11 @@ function uniformBlocksOf(storage: OracleStorage, tablespace: string): number | u
 
 export function averageRowLengthOf(meta: { readonly rowLengthSamples?: number; readonly rowLengthTotal?: number }): number {
   return meta.rowLengthSamples ? Math.round((meta.rowLengthTotal ?? 0) / meta.rowLengthSamples) : DEFAULT_ROW_LENGTH;
+}
+
+export function highWaterBlocksOf(meta: TableMeta): { readonly table: number; readonly index: number } {
+  const peak = Math.max(meta.peakRowCount ?? 0, meta.rowCount);
+  return { table: tableHighWaterBlocks(peak, averageRowLengthOf(meta)), index: indexSegmentBlocks(peak, DEFAULT_KEY_LENGTH) };
 }
 
 export function estimateTablespaceUsedBytes(storage: OracleStorage, tablespace: string): number {
@@ -127,9 +133,10 @@ export function tableSegments(storage: OracleStorage, meta: TableMeta, peak = Ma
         const count = perPartition.get(position) ?? 0;
         if (count === 0 && partition.segmentCreated !== true) return;
         const used = indexSegmentBlocks(count, keyLength);
+        const place = indexPartitionOf(index, partition);
         segments.push({
-          owner, name: index.name, partition: partition.name, type: 'INDEX PARTITION',
-          tablespace: partition.tablespace ?? tablespace, usedBlocks: used, extentBlocks: allocateExtents(used),
+          owner, name: index.name, partition: place.name, type: 'INDEX PARTITION',
+          tablespace: place.tablespace ?? tablespace, usedBlocks: used, extentBlocks: allocateExtents(used),
         });
       });
       continue;

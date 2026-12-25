@@ -7,7 +7,7 @@
 
 import { Port } from '../../hardware/Port';
 import { IPAddress, MACAddress, SubnetMask, IPv6Address, type IPv4Option } from '../../core/types';
-import type { ARPEntry, PingResult } from '../EndHost';
+import type { ARPEntry, Echo6Options, PingResult } from '../EndHost';
 import type { NetFirewallRuleEntry } from './netFirewallRule';
 import type { WindowsAdapterIdentity } from './netAdapter';
 import type { ProtocolCounters } from '../../layers/internet/ProtocolCounters';
@@ -216,6 +216,12 @@ export interface WinCommandContext {
   resolveHostname(name: string): Promise<IPAddress | null>;
 
   resolveHostname6?(name: string): Promise<IPv6Address | null>;
+
+  resolvePingTarget?(name: string, family: 4 | 6 | null): Promise<IPAddress | IPv6Address | null>;
+
+  canReach6?(target: IPv6Address): boolean;
+
+  executePing6Sequence?(target: IPv6Address, count: number, timeoutMs: number, opts?: Echo6Options): Promise<PingResult[]>;
 
   executeTraceroute6?(
     target: IPv6Address, maxHops?: number, timeoutMs?: number,

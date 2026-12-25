@@ -4,6 +4,7 @@ import type { ChassisType } from '../host/hardware';
 export interface SysfsLeaf {
   path: string;
   read: () => string;
+  mode?: number;
 }
 
 const CHASSIS_CODE: Record<ChassisType, string> = {
@@ -96,6 +97,7 @@ export class SysfsTree {
       { path: '/sys/power/state', read: () => 'freeze mem disk\n' },
       { path: '/sys/power/disk', read: () => '[platform] shutdown reboot suspend test_resume\n' },
       { path: '/sys/module/apparmor/parameters/enabled', read: () => 'Y\n' },
+      { path: '/sys/kernel/security/apparmor/.load', read: () => '', mode: 0o666 },
     ];
   }
 

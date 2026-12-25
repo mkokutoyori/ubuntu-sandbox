@@ -47,6 +47,11 @@ export const NS_CONNECT_DATA_MAX = 0x00000800;
 export const NS_CONNECT_BODY_SIZE = 50;
 export const NS_ACCEPT_BODY_SIZE = 24;
 
+export enum NsConnectFlag {
+  ServicesWanted = 0x01,
+  ServicesDisabled = 0x04,
+}
+
 export interface NsHeader {
   readonly length: number;
   readonly packetChecksum: number;
@@ -71,6 +76,7 @@ export interface NsAcceptBody {
   readonly serviceOptions: number;
   readonly sduSize: number;
   readonly maxTduSize: number;
+  readonly connectFlags: number;
   readonly acceptData: string;
 }
 
@@ -189,6 +195,7 @@ export function encodeAccept(body: NsAcceptBody): Uint8Array {
   view.setUint16(8, NS_VALUE_OF_ONE, false);
   view.setUint16(10, data.length, false);
   view.setUint16(12, NS_ACCEPT_BODY_SIZE, false);
+  fixed.fill(body.connectFlags, 14, 16);
   const full = new Uint8Array(fixed.length + data.length);
   full.set(fixed, 0);
   full.set(data, fixed.length);
@@ -207,6 +214,7 @@ export function decodeAccept(packet: Uint8Array): NsAcceptBody | null {
     serviceOptions: view.getUint16(NS_HEADER_SIZE + 2, false),
     sduSize: view.getUint16(NS_HEADER_SIZE + 4, false),
     maxTduSize: view.getUint16(NS_HEADER_SIZE + 6, false),
+    connectFlags: packet[NS_HEADER_SIZE + 14],
     acceptData: decodeAscii(packet.subarray(dataOffset, dataOffset + dataLength)),
   };
 }

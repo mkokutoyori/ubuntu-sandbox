@@ -145,7 +145,7 @@ export function checkDhcpdCriticalFiles(probe: FileProbe): ConfigCheckResult {
 
 const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
   '/bin': [
-    'dash', 'dd', 'df', 'dir', 'dnsdomainname', 'domainname', 'egrep', 'false', 'fgrep', 'findmnt', 'getfacl', 'gunzip', 'loginctl', 'lsblk', 'mknod',
+    'dash', 'dd', 'df', 'dir', 'dnsdomainname', 'domainname', 'egrep', 'false', 'fgrep', 'findmnt', 'getfacl', 'gunzip', 'loginctl', 'lsblk', 'lslocks', 'mknod',
     'mktemp', 'more', 'mount', 'nano', 'networkctl', 'nisdomainname', 'pidof', 'ping6', 'pwd', 'readlink', 'rnano', 'setfacl', 'sleep', 'stty',
     'sync', 'systemd-tmpfiles', 'true', 'umount', 'vdir', 'ypdomainname', 'zcat',
   ],
@@ -155,14 +155,14 @@ const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
   ],
   '/usr/bin': [
     '[', 'aide', 'apt', 'apt-cache', 'apt-config', 'apt-get', 'apt-mark', 'apropos', 'arch', 'arping', 'at', 'atq', 'atrm', 'aulast', 'aulastlog', 'ausyscall', 'b2sum', 'base32',
-    'base64', 'basename', 'basenc', 'batch', 'bc', 'cal', 'chage', 'chfn', 'chrt', 'chsh', 'cksum', 'clear', 'cmp', 'column', 'comm', 'csplit',
+    'base64', 'basename', 'basenc', 'batch', 'bc', 'cal', 'chage', 'chfn', 'choom', 'chrt', 'chsh', 'cksum', 'clear', 'cmp', 'column', 'comm', 'csplit',
     'diff', 'dig', 'dircolors', 'dirname', 'dotlockfile', 'dpkg', 'dpkg-query', 'dstat', 'du', 'env', 'expand', 'expr', 'factor', 'fallocate', 'file', 'finger', 'flock',
     'fmt', 'fold', 'free', 'getconf', 'getent', 'google-authenticator', 'gpasswd', 'groups', 'host', 'hostid', 'hostnamectl', 'htop', 'id', 'install', 'ionice', 'iostat',
     'join', 'kdestroy', 'killall', 'kinit', 'klist', 'last', 'lastb', 'lastlog', 'less', 'link', 'locale', 'logname', 'lsb_release', 'lscpu', 'lshw',
-    'lspci', 'lsusb', 'macchanger', 'mail', 'mailx', 'man', 'mandb', 'manpath', 'md5sum', 'members', 'mkfifo', 'mpstat', 'mtr', 'named-checkconf', 'named-checkzone',
-    'ncal', 'ncat', 'newgrp', 'nice', 'nl', 'nmap', 'nmcli', 'nohup', 'nping', 'nproc', 'nslookup', 'numfmt', 'oathtool', 'od', 'paste', 'pathchk', 'pgrep',
-    'pidstat', 'pkill', 'pmap', 'pr', 'printenv', 'printf', 'pstree', 'ptx', 'radclient', 'radsniff', 'radtest', 'radwho', 'realpath', 'renice',
-    'reset', 'resolvectl', 'rev', 'rgrep', 'rscryutil', 'rsync', 'sensors', 'seq', 'sg', 'sha1sum', 'sha224sum', 'sha256sum', 'sha384sum', 'sha512sum',
+    'lspci', 'lsusb', 'macchanger', 'mail', 'mailq', 'mailx', 'man', 'mandb', 'manpath', 'md5sum', 'members', 'mkfifo', 'mpstat', 'mtr', 'named-checkconf', 'named-checkzone',
+    'ncal', 'ncat', 'newaliases', 'newgrp', 'nice', 'nl', 'nmap', 'nmcli', 'nohup', 'nping', 'nproc', 'nslookup', 'numfmt', 'oathtool', 'od', 'paste', 'pathchk', 'pgrep',
+    'pidstat', 'pkill', 'pmap', 'pr', 'printenv', 'printf', 'prlimit', 'pstree', 'ptx', 'radclient', 'radsniff', 'radtest', 'radwho', 'realpath', 'renice',
+    'reset', 'resolvectl', 'rev', 'rgrep', 'rscryutil', 'rsync', 'sensors', 'seq', 'setsid', 'sg', 'sha1sum', 'sha224sum', 'sha256sum', 'sha384sum', 'sha512sum',
     'shred', 'shuf', 'smbclient', 'snmpbulkget', 'snmpbulkwalk', 'snmpdelta', 'snmpget', 'snmpgetnext', 'snmpinform', 'snmpset', 'snmpstatus',
     'snmptable', 'snmptrap', 'snmpwalk', 'split', 'sshpass', 'stat', 'stdbuf', 'strings', 'sum', 'systemd-analyze', 'systemd-cat', 'systemd-cgls',
     'systemd-detect-virt', 'systemd-escape', 'systemd-id128', 'systemd-path', 'systemd-run', 'tac', 'taskset',
@@ -193,7 +193,7 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   mkdir: '/bin/mkdir', rmdir: '/bin/rmdir', ln: '/bin/ln', chmod: '/bin/chmod',
   chown: '/bin/chown', chgrp: '/bin/chgrp', su: '/bin/su', runuser: '/sbin/runuser', sudo: '/usr/bin/sudo',
   chattr: '/usr/bin/chattr', lsattr: '/usr/bin/lsattr',
-  getcap: '/sbin/getcap', setcap: '/sbin/setcap', 'dpkg-statoverride': '/usr/bin/dpkg-statoverride',
+  getcap: '/sbin/getcap', setcap: '/sbin/setcap', 'dpkg-statoverride': '/usr/bin/dpkg-statoverride', 'update-rc.d': '/usr/sbin/update-rc.d', getopt: '/usr/bin/getopt', 'start-stop-daemon': '/sbin/start-stop-daemon',
   expiry: '/usr/bin/expiry', wall: '/usr/bin/wall', unix_chkpwd: '/sbin/unix_chkpwd', pam_extrausers_chkpwd: '/sbin/pam_extrausers_chkpwd',
   whoami: '/usr/bin/whoami', head: '/usr/bin/head', tail: '/usr/bin/tail',
   grep: '/bin/grep', sed: '/bin/sed', awk: '/usr/bin/awk', sort: '/usr/bin/sort',

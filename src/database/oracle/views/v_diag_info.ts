@@ -1,7 +1,7 @@
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
-import { ORACLE_CONFIG, sessionTraceFileName } from '../OracleConfig';
+import { ORACLE_CONFIG } from '../OracleConfig';
 
 registerView({
   name: 'V$DIAG_INFO',
@@ -18,7 +18,7 @@ registerView({
       ['Diag Incident', `${home}/incident`],
       ['Diag Cdump', `${home}/cdump`],
       ['Health Monitor', `${home}/hm`],
-      ['Default Trace File', `${ORACLE_CONFIG.DIAG_TRACE}/${sessionTraceFileName(instance.config.sid, processId)}`],
+      ['Default Trace File', instance.sessionTracePath(processId)],
       ['Active Problem Count', '0'],
       ['Active Incident Count', '0'],
       ['ORACLE_HOME', ORACLE_CONFIG.HOME],

@@ -6,11 +6,12 @@ import type { TableMeta, StorageRow, CellValue, IndexMeta } from '../../engine/s
 import { hostNowDate } from '../time/OracleHostClock';
 import type { UnloadedStatistics } from '../statistics/StatisticsManager';
 import { locatePartition } from '../partitioning/PartitionRouter';
-import { MetadataExtractor } from '../metadata/MetadataExtractor';
+import { DictionaryDdl } from '../metadata/DictionaryDdl';
 import { storedValueLength } from '../storage/BlockModel';
 import { filterMatches, type ObjectFilter, type TableQuery } from './DataPumpFilters';
 import { collectDumpObjects, type DumpObject } from './DumpObjects';
 import { DataPumpImport, type DataObjectRenderer, type ImportReport } from './DataPumpImport';
+import type { SealedPart } from './DumpSealing';
 import type { ObjectPath } from './objectPaths';
 
 /** Serialized cell — Dates need an explicit envelope to survive JSON. */
@@ -67,6 +68,7 @@ export interface DataPumpDump {
   users?: DumpUserEntry[];
   objects?: DumpObject[];
   source?: { databaseName: string; scn: number };
+  sealed?: SealedPart;
 }
 
 export interface TransferFilters {
@@ -130,7 +132,7 @@ export class DataPumpEngine {
     const tableFilter = opts.tables?.map(t => t.toUpperCase());
 
     const entries: DumpTableEntry[] = [];
-    const extractor = opts.definitions ? new MetadataExtractor(storage, this.db.catalog, this.db.instance.types) : null;
+    const extractor = opts.definitions ? new DictionaryDdl(storage, this.db.catalog, this.db.instance.types) : null;
     const users = opts.tables || opts.users === false ? [] : schemas.filter(schema => this.db.catalog.userExists(schema)).map(schema => this.userEntryOf(schema));
 
     for (const schema of schemas) {
@@ -164,9 +166,9 @@ export class DataPumpEngine {
           rows: rows.map(r => r.map(encodeCell)),
           ...(extractor === null ? {} : {
             definition: {
-              table: withByteSemantics(extractor.getTableDdlWithoutKeys(schema, name) ?? ''),
-              indexes: indexes.filter(i => !keys.has(i.name)).map(i => ({ name: i.name, statement: extractor.getDictionaryDdl('INDEX', i.name, schema) ?? '' })),
-              constraints: constraints.filter(c => c.type !== 'NOT_NULL').map(c => ({ name: c.name, statement: extractor.getConstraintDdl(schema, name, c) ?? '' })),
+              table: withByteSemantics(extractor.tableDdlWithoutKeys(schema, name) ?? ''),
+              indexes: indexes.filter(i => !keys.has(i.name)).map(i => ({ name: i.name, statement: extractor.ddlOf('INDEX', i.name, schema) ?? '' })),
+              constraints: constraints.filter(c => c.type !== 'NOT_NULL').map(c => ({ name: c.name, statement: extractor.constraintDdlOf(schema, name, c) ?? '' })),
               statistics: paths.includes('TABLE/STATISTICS/TABLE_STATISTICS') ? this.db.instance.statistics.unloadTableStatistics(schema, name) : null,
               paths,
               segmentBytes: this.segmentBytesOf(schema, name),

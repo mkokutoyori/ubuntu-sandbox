@@ -14,7 +14,7 @@ import type { ShellLineResult } from '../IShell';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { bindWindowsClient, isOracleClientOnly, windowsClientIdentity, windowsClientPaths } from '@/terminal/subshells/sqlplus/windowsClient';
-import { isSilentSqlPlus } from '@/terminal/commands/database';
+import { isSilentSqlPlus } from '@/terminal/commands/sqlPlusInvocation';
 import { processSubShellLine } from '@/terminal/subshells/ISubShell';
 
 export class SqlPlusShell extends AbstractShell {

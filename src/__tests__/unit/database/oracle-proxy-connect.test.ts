@@ -216,11 +216,11 @@ describe('WITH ROLE limite ce que la session du proxy peut activer', () => {
   });
 });
 
-describe('PROXY_USERS dit ce que la contrainte autorise', () => {
+describe('DBA_PROXIES et PROXY_USERS disent ce que la contrainte autorise', () => {
   it('sans clause de rôle, le proxy peut activer tous ceux du client', () => {
     const sh = lab('vu1');
     run(sh, 'ALTER USER alice GRANT CONNECT THROUGH appsrv;');
-    expect(run(sh, 'SELECT authorization_constraint FROM proxy_users;'))
+    expect(run(sh, 'SELECT flags FROM proxy_users;'))
       .toMatch(/PROXY MAY ACTIVATE ALL CLIENT ROLES/);
     sh.dispose();
   });
@@ -230,7 +230,7 @@ describe('PROXY_USERS dit ce que la contrainte autorise', () => {
     run(sh, 'CREATE ROLE reader;');
     run(sh, 'GRANT reader TO alice;');
     run(sh, 'ALTER USER alice GRANT CONNECT THROUGH appsrv WITH ROLE reader;');
-    const out = run(sh, 'SELECT authorization_constraint, role FROM proxy_users;');
+    const out = run(sh, 'SELECT authorization_constraint, role FROM dba_proxies;');
     expect(out).toMatch(/PROXY MAY ACTIVATE ROLE/);
     expect(out).toMatch(/READER/);
     sh.dispose();

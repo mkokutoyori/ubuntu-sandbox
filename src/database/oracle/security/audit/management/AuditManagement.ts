@@ -5,11 +5,11 @@ export type TrailKind = 'AUD_STD' | 'FGA_STD' | 'DB_STD' | 'OS' | 'XML' | 'FILES
 export type PropertyKind = 'OS_FILE_MAX_SIZE' | 'OS_FILE_MAX_AGE' | 'DB_DELETE_BATCH_SIZE' | 'FILE_DELETE_BATCH_SIZE' | 'CLEAN_UP_INTERVAL' | 'AUDIT_TRAIL_WRITE_MODE';
 
 const TRAIL_CODES: Readonly<Record<TrailKind, number>> = {
-  AUD_STD: 1, FGA_STD: 2, DB_STD: 3, OS: 4, XML: 5, FILES: 6, ALL: 7, UNIFIED: 8,
+  AUD_STD: 1, FGA_STD: 2, DB_STD: 3, OS: 4, XML: 8, FILES: 12, ALL: 15, UNIFIED: 51,
 };
 
 const PROPERTY_CODES: Readonly<Record<PropertyKind, number>> = {
-  OS_FILE_MAX_SIZE: 1, OS_FILE_MAX_AGE: 2, DB_DELETE_BATCH_SIZE: 3, CLEAN_UP_INTERVAL: 4, FILE_DELETE_BATCH_SIZE: 5, AUDIT_TRAIL_WRITE_MODE: 6,
+  OS_FILE_MAX_SIZE: 16, OS_FILE_MAX_AGE: 17, CLEAN_UP_INTERVAL: 21, DB_DELETE_BATCH_SIZE: 23, FILE_DELETE_BATCH_SIZE: 26, AUDIT_TRAIL_WRITE_MODE: 33,
 };
 
 export const TRAIL_LABEL: Readonly<Record<TrailKind, string>> = {
@@ -37,9 +37,14 @@ const PROPERTY_LABEL: Readonly<Record<PropertyKind, string>> = {
 };
 
 const PROPERTY_TRAILS: Readonly<Record<PropertyKind, readonly TrailKind[]>> = {
-  OS_FILE_MAX_SIZE: ['OS', 'XML'], OS_FILE_MAX_AGE: ['OS', 'XML'], DB_DELETE_BATCH_SIZE: ['AUD_STD', 'FGA_STD'],
+  OS_FILE_MAX_SIZE: ['OS', 'XML', 'UNIFIED'], OS_FILE_MAX_AGE: ['OS', 'XML', 'UNIFIED'], DB_DELETE_BATCH_SIZE: ['AUD_STD', 'FGA_STD'],
   FILE_DELETE_BATCH_SIZE: ['OS', 'XML'], CLEAN_UP_INTERVAL: ['AUD_STD', 'FGA_STD', 'OS', 'XML'], AUDIT_TRAIL_WRITE_MODE: ['UNIFIED'],
 };
+
+export type LocatedTrail = 'AUD_STD' | 'FGA_STD' | 'UNIFIED';
+const LOCATED_TRAILS: readonly LocatedTrail[] = ['AUD_STD', 'FGA_STD', 'UNIFIED'];
+const FACTORY_AUDIT_TABLESPACE = 'SYSAUX';
+const QUEUED_WRITE_MODE = 'QUEUED WRITE MODE';
 
 export interface PurgeJob {
   name: string;
@@ -57,6 +62,7 @@ export interface CleanEvent {
 }
 
 export interface AuditManagementPorts {
+  tablespaceType(name: string): string | undefined;
   now(): Date;
   purge(trail: 'AUD_STD' | 'FGA_STD' | 'UNIFIED', before: Date | null): number;
   purgeFiles(extension: 'aud' | 'xml', before: Date | null): number;
@@ -75,6 +81,7 @@ export class AuditManagement {
   private readonly initialized = new Map<TrailKind, number>();
   private readonly properties = new Map<string, number>();
   private readonly lastArchive = new Map<TrailKind, Date>();
+  private readonly locations = new Map<LocatedTrail, string>();
   private readonly jobs = new Map<string, PurgeJob>();
   private readonly events: CleanEvent[] = [];
 
@@ -89,8 +96,8 @@ export class AuditManagement {
     throw failure(ORACLE_ERRORS.ORA_46250, argument, routine);
   }
 
-  static symbolOf(trail: TrailKind): string {
-    return `AUDIT_TRAIL_${trail}`;
+  static codeOf(trail: TrailKind): number {
+    return TRAIL_CODES[trail];
   }
 
   static propertyOf(text: string, routine: string): PropertyKind {
@@ -167,6 +174,20 @@ export class AuditManagement {
     return this.initialized.has(trail) || [...this.initialized.keys()].some(k => COVERS[k].includes(trail));
   }
 
+  setLocation(trail: TrailKind, tablespace: string): void {
+    const located = COVERS[trail].filter((kind): kind is LocatedTrail => (LOCATED_TRAILS as readonly TrailKind[]).includes(kind));
+    if (located.length !== COVERS[trail].length) throw failure(ORACLE_ERRORS.ORA_38430, '');
+    if (tablespace.trim() === '') throw failure(ORACLE_ERRORS.ORA_46250, 'AUDIT_TRAIL_LOCATION_VALUE');
+    const type = this.ports.tablespaceType(tablespace);
+    if (type === undefined) throw failure(ORACLE_ERRORS.ORA_46262, tablespace);
+    if (type !== 'PERMANENT') throw failure(ORACLE_ERRORS.ORA_46390);
+    for (const kind of located) this.locations.set(kind, tablespace.toUpperCase());
+  }
+
+  locationOf(trail: LocatedTrail): string {
+    return this.locations.get(trail) ?? FACTORY_AUDIT_TABLESPACE;
+  }
+
   setProperty(trail: TrailKind, property: PropertyKind, value: number): void {
     const range = PROPERTY_RANGES[property];
     if (range && (!Number.isInteger(value) || value < range[0] || value > range[1])) throw failure(ORACLE_ERRORS.ORA_46251, 'audit_trail_property_value');
@@ -190,15 +211,18 @@ export class AuditManagement {
   }
 
   configRows(): { name: string; value: string; trail: TrailKind }[] {
-    const rows: { name: string; value: string; trail: TrailKind }[] = [];
-    for (const property of Object.keys(PROPERTY_DEFAULTS) as PropertyKind[]) {
-      for (const trail of PROPERTY_TRAILS[property]) {
-        if (trail === 'OS' || trail === 'XML' || trail === 'AUD_STD' || trail === 'FGA_STD') {
+    const rows: { name: string; value: string; trail: TrailKind }[] = LOCATED_TRAILS.map(trail => ({ name: 'DB AUDIT TABLESPACE', value: this.locationOf(trail), trail }));
+    const addProperties = (unified: boolean): void => {
+      for (const property of Object.keys(PROPERTY_DEFAULTS) as PropertyKind[]) {
+        for (const trail of PROPERTY_TRAILS[property].filter(kind => (kind === 'UNIFIED') === unified)) {
           const value = this.properties.get(`${trail}|${property}`) ?? PROPERTY_DEFAULTS[property];
           if (value !== undefined) rows.push({ name: PROPERTY_LABEL[property], value: String(value), trail });
         }
       }
-    }
+    };
+    addProperties(false);
+    rows.push({ name: PROPERTY_LABEL.AUDIT_TRAIL_WRITE_MODE, value: QUEUED_WRITE_MODE, trail: 'UNIFIED' });
+    addProperties(true);
     for (const [trail, interval] of this.initialized) {
       rows.push({ name: PROPERTY_LABEL.CLEAN_UP_INTERVAL, value: String(interval), trail });
     }

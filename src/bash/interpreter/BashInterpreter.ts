@@ -18,8 +18,6 @@
  * is replayed. Each unique occurrence executes exactly once.
  */
 
-import { DEFAULT_TIME_FORMAT, POSIX_TIME_FORMAT, formatTimes, shellTimes } from '@/bash/runtime/TimeReport';
-import { isBarePipeline } from '@/bash/parser/ASTNode';
 import type { ShellSignalPort } from '../runtime/ShellSignals';
 import type { ShellProgram } from '@/bash/runtime/ShellInvocation';
 import {
@@ -30,11 +28,13 @@ import { inDashTableOrder } from '@/bash/dash/DashVariableTable';
 import { exportFunction, importFunctions, isFunctionExported } from '@/bash/runtime/ExportedFunctions';
 import type {
   Program, CommandList, AndOrList, Pipeline, Command,
-  SimpleCommand, IfClause, ForClause, WhileClause, UntilClause,
+  SimpleCommand, IfClause, ForClause, WhileClause, UntilClause, TimedAs,
   CaseClause, FunctionDef, BraceGroup, Subshell,
   DoubleBracket, DBExpr, ArithmeticCommand, CStyleForClause,
   Word, Assignment, Redirection,
 } from '@/bash/parser/ASTNode';
+import { isPlainPipeline } from '@/bash/parser/ASTNode';
+import { timeFormat, timeReport } from '@/bash/runtime/TimeReport';
 import type { SyntaxFailure } from '@/bash/parser/SyntaxFailure';
 import { parseScript, tokensBeforeStray } from '@/bash/parser/ParseScript';
 import { Environment, withParentShellOptions, type PromptSource } from '@/bash/runtime/Environment';
@@ -50,6 +50,7 @@ import { andOrString, commandString, functionDefinition, prettyPrint, wordSource
 import { standardOutputFailure } from './StandardOutputFailure';
 import { BAD_DESCRIPTOR, closedOutput, commandName, unreadableInput } from './StandardStreamFailures';
 import { strerror } from '@/network/core/Errno';
+import type { ShellLimitsPort } from '@/network/devices/linux/limits/Ulimit';
 import { assignmentTarget, tracedAssignment, tracedCaseHead, tracedCondition, tracedList, tracedLoopHead, tracedWord, singleQuoted } from './CommandTrace';
 import {
   ArithmeticError, ExitSignal, InterruptSignal, KilledSignal, ReturnSignal, BreakSignal, ContinueSignal, DaemonParkSignal,
@@ -78,7 +79,8 @@ import { parseKill } from '@/bash/runtime/KillBuiltin';
 import { runHash } from '@/bash/runtime/HashBuiltin';
 
 import { ShellMemory, type OutputConsole, type Sink } from '@/bash/runtime/ShellMemory';
-import { shellLevel } from '@/bash/runtime/ShellInvocation';
+import { BASH_DEFAULT_PATH, shellLevel } from '@/bash/runtime/ShellInvocation';
+import { SHELL_CATALOG } from '@/network/devices/linux/resolve/ShellCatalog';
 import { CONFSTR_CS_PATH } from '@/network/devices/linux/commands/system/Getconf';
 import { chunkText, OutputLog, withTrailingNewline } from '@/bash/runtime/OutputLog';
 import type { Newline } from '@/bash/runtime/OutputLog';
@@ -218,6 +220,9 @@ export interface IOContext {
    */
   getUmask?(): number;
   setUmask?(mask: number): void;
+  shellLimits?: ShellLimitsPort;
+  takeFileSizeExcess?(): number | null;
+  forkLimits?(): () => void;
   bindBackgroundStdout?(pid: number, path: string): void;
   bindBackgroundStderr?(pid: number, path: string, append: boolean): void;
   holdShellDescriptor?(fd: number, path: string, mode: 'r' | 'w' | 'rw' | 'a'): void;
@@ -330,6 +335,7 @@ export interface InterpreterOptions {
   prettyPrint?: boolean;
   completing?: TypedCompletion;
   memory?: ShellMemory;
+  childMemory?: ShellMemory;
 }
 
 export interface InterruptToken {
@@ -473,7 +479,7 @@ export class BashInterpreter {
     this.commandSource = options.commandString === true ? 'command' : this.interactive || this.fromStandardInput ? 'stdin' : 'file';
     this.interrupt = options.interrupt;
     this.readsTerminal = options.memory !== undefined;
-    this.memory = options.memory ?? new ShellMemory(options.login === true);
+    this.memory = options.memory ?? options.childMemory ?? new ShellMemory(options.login === true);
     this.fdOutputs = this.memory.descriptorOutputs;
     this.fdInputs = this.memory.descriptorInputs;
     if (!this.dashDiagnostics) importFunctions(options.variables ?? {}, this.functions);
@@ -1166,7 +1172,7 @@ export class BashInterpreter {
 
   private *runAndOrList(node: AndOrList): Effects<void> {
     if (node.background && node.rest.length === 0
-        && node.first.commands.length === 1 && isBarePipeline(node.first)
+        && node.first.commands.length === 1 && isPlainPipeline(node.first)
         && node.first.commands[0].type === 'SimpleCommand' && !this.runsInsideTheShell(node.first.commands[0])) {
       this.pendingBackground = true;
       try {
@@ -1179,7 +1185,7 @@ export class BashInterpreter {
       this.env.lastExitCode = 0;
       return;
     }
-    if (node.background && node.rest.length === 0 && isBarePipeline(node.first)
+    if (node.background && node.rest.length === 0 && isPlainPipeline(node.first)
         && node.first.commands.length === 1
         && (node.first.commands[0].type === 'Subshell' || node.first.commands[0].type === 'BraceGroup')
         && this.io?.beginBackgroundSubshell !== undefined) {
@@ -1187,14 +1193,14 @@ export class BashInterpreter {
       this.env.lastExitCode = 0;
       return;
     }
-    if (node.background && node.rest.length === 0 && isBarePipeline(node.first)
+    if (node.background && node.rest.length === 0 && isPlainPipeline(node.first)
         && node.first.commands.length === 1 && isLoopCommand(node.first.commands[0])
         && this.io?.beginBackgroundSubshell !== undefined) {
       yield* this.runBackgroundGroup(foregroundGroup(node), commandString(node.first.commands[0]));
       this.env.lastExitCode = 0;
       return;
     }
-    if (node.background && node.rest.length === 0 && isBarePipeline(node.first)
+    if (node.background && node.rest.length === 0 && isPlainPipeline(node.first)
         && node.first.commands.length > 1 && node.first.commands.every((command) => command.type === 'SimpleCommand')) {
       this.backgroundLastStage = true;
       this.pipelineLabel = andOrString(node);
@@ -1428,16 +1434,30 @@ export class BashInterpreter {
     const inBackground = this.backgroundLastStage || this.pendingBackground;
     const outerStage = this.pipelineStage;
     if (node.commands.length > 1) this.pipelineStage = true;
-    const startedAt = this.clockNow();
     try {
-      yield* this.runPipelineStages(node);
-      if (node.timed !== undefined) this.reportTimes(node.timed, startedAt);
+      if (node.timed === undefined) yield* this.runPipelineStages(node);
+      else yield* this.timePipeline(node, node.timed);
     } finally {
       if (node.negated) this.errexitSuppress--;
       this.pipelineStage = outerStage;
     }
     if (inBackground) this.waitedForeground = waitedBefore;
     this.showEndedJobs();
+  }
+
+  private *timePipeline(node: Pipeline, timedAs: TimedAs): Effects<void> {
+    const startedAt = this.clockNow();
+    try {
+      yield* this.runPipelineStages(node);
+    } finally {
+      const processorMs = isEmptyPipeline(node) ? 0 : ASSUMED_PROCESSOR_MS;
+      const report = timeReport(timeFormat(timedAs, this.env.get('TIMEFORMAT')), {
+        realMs: this.clockNow() - startedAt, userMs: processorMs, sysMs: processorMs,
+      });
+      if (report !== null) {
+        this.log.write(2, 'text' in report ? `${report.text}\n` : `${this.diagnosticPrefix()}TIMEFORMAT: \`${report.invalid}': invalid format character\n`, 'never');
+      }
+    }
   }
 
   private waitedForeground = false;
@@ -1451,11 +1471,6 @@ export class BashInterpreter {
 
   private clockNow(): number {
     return this.io?.wallClock?.().nowMs() ?? Date.now();
-  }
-
-  private reportTimes(kind: 'shell' | 'posix', startedAt: number): void {
-    const format = kind === 'posix' ? POSIX_TIME_FORMAT : this.env.get('TIMEFORMAT') ?? DEFAULT_TIME_FORMAT;
-    this.log.write(2, formatTimes(shellTimes(this.clockNow() - startedAt), format), 'never');
   }
 
   private *runPipelineStages(node: Pipeline): Effects<void> {
@@ -1499,12 +1514,15 @@ export class BashInterpreter {
       if (runsInSubshell) this.env = shellEnv.createSubshell();
       const endProcess = runsInSubshell ? this.forkProcessState(this.pendingBackground) : undefined;
       let stageStatus = 0;
+      const outerFeeding = this.stageFeedingAnother;
+      this.stageFeedingAnother = isLast ? null : cmd;
       try {
         yield* this.visitCommand(cmd);
         stageStatus = this.env.lastExitCode;
       } catch (e) {
         stageStatus = e instanceof ReturnSignal ? e.exitCode : this.isolatedStatus(e, cmd.type === 'SimpleCommand');
       } finally {
+        this.stageFeedingAnother = outerFeeding;
         const stageBackground = this.env.get('!') ?? '';
         this.env = shellEnv;
         if (runsInSubshell && stageBackground !== '' && stageBackground !== shellEnv.get('!')) shellEnv.recordBackgroundPid(stageBackground);
@@ -1560,7 +1578,7 @@ export class BashInterpreter {
     try {
       const unit = alias.body.commands.at(0);
       const alone = unit !== undefined && alias.body.commands.length === 1 && unit.rest.length === 0 && unit.background !== true
-        && unit.first.commands.length === 1 && isBarePipeline(unit.first) ? unit.first.commands[0] : null;
+        && unit.first.commands.length === 1 && isPlainPipeline(unit.first) ? unit.first.commands[0] : null;
       if (alone?.type === 'SimpleCommand') yield* this.visitSimpleCommand(alone);
       else yield* this.visitCommandList(alias.body);
     } finally {
@@ -1659,6 +1677,23 @@ export class BashInterpreter {
     return this.io?.executablePath?.(name, searchPath) ?? null;
   }
 
+  private refusesUnreachable(name: string): boolean {
+    if (name.includes('/') || isShellBuiltinName(name) || this.io?.executablePath === undefined) return false;
+    const searchPath = this.env.get('PATH') ?? '';
+    if (this.io.executablePath(name, searchPath === '' ? '.' : searchPath) !== null) return false;
+    if (searchPath !== '' && this.io.executablePath(name, BASH_DEFAULT_PATH) === null) return false;
+    this.emitError(`bash: ${name}: ${searchPath === '' && !this.dashDiagnostics ? 'No such file or directory' : 'command not found'}`);
+    this.env.lastExitCode = 127;
+    return true;
+  }
+
+  private relativelyFound(name: string): string | null {
+    if (name.includes('/') || isShellBuiltinName(name)) return null;
+    const searchPath = this.env.get('PATH') ?? '';
+    const path = this.io?.executablePath?.(name, searchPath === '' ? '.' : searchPath) ?? null;
+    return path === null || path.startsWith('/') ? null : path;
+  }
+
   private programTail(program: Program, fromString: boolean): InPlaceTail | null {
     if (program.resume !== undefined) return null;
     if (this.asyncJob) return soleCommandTail(program.body);
@@ -1671,11 +1706,11 @@ export class BashInterpreter {
     return tail.unconditional || (node.redirections.length === 0 && !this.env.listTraps().some(([signal]) => !TRAPS_KEEPING_EXEC_IN_PLACE.has(signal)));
   }
 
-  private flushOutSubs(): void {
+  private *flushOutSubs(): Effects<void> {
     if (this.pendingOutSubs.length === 0) return;
     const pending = this.pendingOutSubs.splice(0);
     for (const sub of pending) {
-      this.log.write(1, this.executeSubcommand(`${sub.command} < ${sub.path}`));
+      this.log.write(1, yield* this.subcommandG(`${sub.command} < ${sub.path}`));
     }
   }
 
@@ -1837,7 +1872,7 @@ export class BashInterpreter {
 
     const plan = yield* this.openRedirections(node.redirections);
     if (plan.failed) {
-      this.closeUnheldConnections();
+      this.closeUnheldDescriptions();
       this.redirectionRefused();
       return;
     }
@@ -1849,6 +1884,10 @@ export class BashInterpreter {
     } finally {
       for (const restore of lent.reverse()) restore(declaration !== null);
     }
+    if (this.killedWriter !== null) {
+      this.reportKilledChild(this.killedWriter, node);
+      this.killedWriter = null;
+    }
     if (refused) this.env.lastExitCode = 1;
     if (backgroundedPid !== undefined) {
       this.io?.labelBackgroundJob?.(backgroundedPid, this.pipelineLabel ?? commandString(node));
@@ -1856,7 +1895,7 @@ export class BashInterpreter {
       this.announceBackground(backgroundedPid);
     }
 
-    this.flushOutSubs();
+    yield* this.flushOutSubs();
 
     // ERR honours the same guarded-context gate as `set -e`.
     if (this.errexitSuppress === 0 && this.env.lastExitCode !== 0) {
@@ -1867,7 +1906,7 @@ export class BashInterpreter {
   private *runBareRedirections(redirections: Redirection[]): Effects<void> {
     if (redirections.length > 0 && this.io) {
       const plan = yield* this.openRedirections(redirections);
-      this.closeUnheldConnections();
+      this.closeUnheldDescriptions();
       if (plan.failed) {
         this.redirectionRefused();
         return;
@@ -1945,7 +1984,8 @@ export class BashInterpreter {
         this.env.lastExitCode = 127;
         return undefined;
       }
-      const hashed = this.locateHashed(cmdName, node);
+      if (this.refusesUnreachable(cmdName)) return undefined;
+      const hashed = this.relativelyFound(cmdName) ?? this.locateHashed(cmdName, node);
       if (hashed === null) return undefined;
       const words = own?.remaining ?? (hashed === cmdName ? args : [hashed, ...args.slice(1)]);
       const background = this.pendingBackground || undefined;
@@ -1971,6 +2011,10 @@ export class BashInterpreter {
         argv: fullArgs, env: envSnapshot, background, outputPiped,
         stdin: stdinText,
       });
+      const excessPid = this.io?.takeFileSizeExcess?.() ?? null;
+      if (excessPid !== null && this.lookupTrapInherited('XFSZ') !== '') {
+        result = { ...result, stderr: '', interleaved: undefined, chunks: undefined, exitCode: 128 + signalNumber('XFSZ'), killedBy: { signal: 'XFSZ', pid: excessPid } };
+      }
       if (cmdName === 'jobs') this.settleJobs(true);
       result = this.withUnreadableInput(result, args);
       if (waited === 'expired') result = { ...result, exitCode: needs.expiredStatus };
@@ -2062,9 +2106,11 @@ export class BashInterpreter {
     return name;
   }
 
+  private stageFeedingAnother: Command | null = null;
+
   private reportKilledChild(killed: { readonly signal: string; readonly pid: number }, node: SimpleCommand): void {
     const { signal, pid } = killed;
-    if (signal === 'INT' || signal === 'PIPE') return;
+    if (signal === 'INT' || signal === 'PIPE' || node === this.stageFeedingAnother) return;
     const reason = signalDescription(signal);
     if (this.interactive || this.dashDiagnostics || signal === 'TERM' || this.lookupTrapInherited(signal) !== undefined) this.log.write(2, `${reason}\n`, 'never');
     else this.log.write(2, `${this.diagnosticPrefix()}${String(pid).padStart(5)} ${reason.padEnd(24)}${commandString(node)}\n`, 'never');
@@ -2402,6 +2448,7 @@ export class BashInterpreter {
       this.refuseRestricted(restrictedCommandName(name));
       return;
     }
+    if (!defaultPath && this.refusesUnreachable(name)) return;
     yield* this.runFile(target, this.externalEnvironment(name, this.childEnvironment(), {
       dropsShellLevel: inPlace, namesCommand: true, searchPath: defaultPath ? CONFSTR_CS_PATH : undefined,
     }));
@@ -2566,6 +2613,9 @@ export class BashInterpreter {
    * registry and the VFS.
    */
   private *describeResolution(name: string, verbose: boolean, searchPath?: string): Effects<string | null> {
+    const alias = isShellOptionEnabled(this.env, 'expand_aliases') ? this.aliases.get(name) : undefined;
+    if (alias !== undefined) return verbose ? `${name} is aliased to \`${alias.value}'` : alias.format();
+    if (SHELL_CATALOG.keyword(name) !== undefined) return verbose ? `${name} is a shell keyword` : name;
     if (this.builtinActive(name)) {
       return verbose ? `${name} is a shell builtin` : name;
     }
@@ -2579,7 +2629,7 @@ export class BashInterpreter {
     }
     const hashed = this.memory.hashed.under(this.env).use(name);
     if (hashed !== undefined && this.aliases.get(name) === undefined) return verbose ? `${name} is hashed (${hashed})` : hashed;
-    const probe = normalizeResult(yield { argv: ['command', verbose ? '-V' : '-v', name] });
+    const probe = normalizeResult(yield { argv: ['command', verbose ? '-V' : '-v', name], env: this.childEnvironment() });
     const text = probe.output.trim();
     if (probe.exitCode === 0 && text) return text;
     return null;
@@ -2684,20 +2734,22 @@ export class BashInterpreter {
     this.descriptorsHeldAside.push(held);
     return () => {
       this.descriptorsHeldAside.splice(this.descriptorsHeldAside.indexOf(held), 1);
-      this.closeUnheldConnections();
+      this.closeUnheldDescriptions();
     };
   }
 
-  private closeUnheldConnections(): void {
-    if (this.memory.connections.size === 0) return;
-    const held = new Set<ShellConnection>();
+  private closeUnheldDescriptions(): void {
+    if (this.memory.connections.size === 0 && !this.memory.awaitsFileClosings) return;
+    const held = new Set<object>();
     for (const holder of [
       ...this.fdOutputs.values(), ...this.fdInputs.values(), this.stdin, ...this.memory.outputs.values(),
       ...(this.execRedirect?.targets.values() ?? []), ...this.descriptorsHeldAside.flat(),
     ]) {
       if (holder instanceof ConnectionSource) held.add(holder.connection);
       else if (holder && 'kind' in holder && holder.kind === 'connection') held.add(holder.connection);
+      else if (holder) held.add(holder);
     }
+    this.memory.closeFilesExcept(held);
     for (const connection of [...this.memory.connections]) {
       if (held.has(connection)) continue;
       this.memory.connections.delete(connection);
@@ -2743,6 +2795,12 @@ export class BashInterpreter {
       const duplicates = redir.op === '<&' || redir.op === '>&';
       const descriptor = named === undefined ? redir.fd ?? (reads ? 0 : 1)
         : duplicates && target === '-' ? Number(this.env.get(named) ?? NaN) : this.freeDescriptor(plan);
+      const mostDescriptors = this.io?.shellLimits?.read('nofile').soft ?? Infinity;
+      if (descriptor >= mostDescriptors && !(duplicates && target === '-')) {
+        if (named === undefined) return fail(`bash: ${descriptor}: ${BAD_DESCRIPTOR}`);
+        this.complainThrough(plan.sinks.get(2), () => this.log.write(2, `${this.diagnosticPrefix(false)}redirection error: cannot duplicate fd: ${strerror('EINVAL')}\n`, 'never'));
+        return fail(`bash: ${target}: ${strerror('EINVAL')}`);
+      }
       if (named !== undefined && Number.isInteger(descriptor)) {
         plan.kept.add(descriptor);
         if (!duplicates || target !== '-') this.env.set(named, String(descriptor));
@@ -2952,16 +3010,38 @@ export class BashInterpreter {
     if (text === '') return;
     const errno = connection.send(text);
     if (errno === null) return;
-    const ownWrite = command === undefined || this.functions.has(command) || isShellBuiltinName(command);
-    const handler = errno === 'EPIPE' ? this.lookupTrapInherited('PIPE') : '';
-    if (errno === 'EPIPE' && !ownWrite) {
+    if (errno === 'EPIPE' && !this.writesItself(command)) {
       this.env.lastExitCode = 128 + signalNumber('PIPE');
       return;
     }
-    if (handler === undefined) throw new KilledSignal('PIPE', 128 + signalNumber('PIPE'));
-    if (handler !== '') this.io?.shellSignals?.post(Number(this.env.get('$')), 'PIPE', false);
+    if (errno === 'EPIPE') this.signalOwnWrite('PIPE');
     this.emitError(this.redirectFailureText(new RedirectWriteError(strerror(errno)), command));
     this.env.lastExitCode = 1;
+  }
+
+  private killedWriter: { readonly signal: string; readonly pid: number } | null = null;
+
+  private writesItself(command: string | undefined): boolean {
+    return command === undefined || this.functions.has(command) || isShellBuiltinName(command);
+  }
+
+  private signalOwnWrite(signal: string): void {
+    const handler = this.lookupTrapInherited(signal);
+    if (handler === undefined) throw new KilledSignal(signal, 128 + signalNumber(signal));
+    if (handler !== '') this.io?.shellSignals?.post(Number(this.env.get('$')), signal, false);
+  }
+
+  private writeKills(error: unknown, command: string | undefined): boolean {
+    if (!(error instanceof RedirectWriteError) || error.signal === undefined) return false;
+    const { name, childPid } = error.signal;
+    if (this.writesItself(command)) {
+      this.signalOwnWrite(name);
+      return false;
+    }
+    if (this.lookupTrapInherited(name) === '') return false;
+    this.killedWriter = { signal: name, pid: childPid };
+    this.env.lastExitCode = 128 + signalNumber(name);
+    return true;
   }
 
   private deliver(plan: Pick<RedirectPlan, 'sinks'>, captured: OutputLog, command: string | undefined): void {
@@ -2977,6 +3057,7 @@ export class BashInterpreter {
           try {
             this.writeToFile(sink, chunk.newline === 'always' ? withTrailingNewline(chunk.text) : chunk.text);
           } catch (e) {
+            if (this.writeKills(e, command)) return;
             if (e instanceof Error) this.emitError(this.redirectFailureText(e, command));
             this.env.lastExitCode = e instanceof RedirectWriteError && command !== undefined ? standardOutputFailure(command, e.reason).status : 1;
           }
@@ -3030,7 +3111,7 @@ export class BashInterpreter {
   private *keepRedirections(redirections: Redirection[]): Effects<boolean> {
     const plan = yield* this.openRedirections(redirections, (stream) => this.shellTarget(stream));
     if (!plan.failed) this.keepDescriptors(plan);
-    this.closeUnheldConnections();
+    this.closeUnheldDescriptions();
     if (!plan.failed) return true;
     this.redirectionRefused();
     if (this.dashDiagnostics) throw new ExitSignal(2);
@@ -3502,6 +3583,7 @@ export class BashInterpreter {
       aliases: this.aliases,
       positionalCount: this.env.getPositionalArgs().length,
       insideFunction: this.callFrames.length > 0,
+      limits: this.io?.shellLimits,
       isReadonly: (name) => this.env.isReadonly(name),
       optionEnabled: (name) => isShellOptionEnabled(this.env, name),
     };
@@ -3722,6 +3804,7 @@ export class BashInterpreter {
   private forkProcessState(startsJobOfTheShell = false): () => void {
     this.settleExecRedirect();
     const umask = this.io?.getUmask?.();
+    const leaveLimits = this.io?.forkLimits?.();
     const leaveJobs = startsJobOfTheShell ? undefined : this.io?.forkJobs?.();
     const [outputs, inputs, stdin, redirect, lasting] = [new Map(this.fdOutputs), new Map(this.fdInputs), this.stdin, this.execRedirect, this.memory.outputs];
     const releaseHeld = this.holdAside([...outputs.values(), ...inputs.values(), stdin, ...lasting.values(), ...(redirect?.targets.values() ?? [])]);
@@ -3729,6 +3812,7 @@ export class BashInterpreter {
       this.settleExecRedirect();
       leaveJobs?.();
       if (umask !== undefined) this.io?.setUmask?.(umask);
+      leaveLimits?.();
       refill(this.fdOutputs, outputs);
       refill(this.fdInputs, inputs);
       this.stdin = stdin;
@@ -4023,7 +4107,7 @@ function isUnconditional(condition: CommandList, expectTrue: boolean): boolean {
   const andOr = condition.commands[0];
   if (andOr.rest.length !== 0) return false;
   const pipeline = andOr.first;
-  if (pipeline.commands.length !== 1 || !isBarePipeline(pipeline)) return false;
+  if (pipeline.commands.length !== 1 || !isPlainPipeline(pipeline)) return false;
   const cmd = pipeline.commands[0];
   if (cmd.type !== 'SimpleCommand' || cmd.words.length !== 1 || cmd.assignments.length !== 0) return false;
   const w = cmd.words[0];
@@ -4033,6 +4117,14 @@ function isUnconditional(condition: CommandList, expectTrue: boolean): boolean {
 
 function isShellProgram(name: string): boolean {
   return ['bash', 'sh', 'dash'].includes(name.slice(name.lastIndexOf('/') + 1));
+}
+
+const ASSUMED_PROCESSOR_MS = 1;
+
+function isEmptyPipeline(node: Pipeline): boolean {
+  const [command] = node.commands;
+  return node.commands.length === 1 && command.type === 'SimpleCommand'
+    && command.words.length + command.assignments.length + command.redirections.length === 0;
 }
 
 function isLoneSimpleCommand(node: AndOrList): boolean {

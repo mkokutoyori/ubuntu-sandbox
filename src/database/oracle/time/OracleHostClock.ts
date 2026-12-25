@@ -70,8 +70,8 @@ export function hostAuditStamp(clock: OracleHostClock): string {
 
 export const BANNER_TIME_FORMAT = 'Dy Mon DD HH24:MI:SS YYYY';
 
-export function hostBannerTime(clock: OracleHostClock): string {
-  return renderDateFormat(hostWallDate(clock), BANNER_TIME_FORMAT);
+export function hostBannerTime(clock: OracleHostClock, language?: string): string {
+  return renderDateFormat(hostWallDate(clock), BANNER_TIME_FORMAT, 'timestamp', { language }).replace(/ {2,}/g, ' ');
 }
 
 export function hostTimestampTzText(clock: OracleHostClock, atMs: number): string {

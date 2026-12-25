@@ -1,19 +1,24 @@
 export interface TypeRef {
   name: string;
   args: number[];
+  qualifier?: string;
+  range?: { low: number; high: number };
+  notNull?: boolean;
   anchored?: { target: string; kind: 'TYPE' | 'ROWTYPE' };
+  at?: number;
 }
 
 export type Expr =
   | { kind: 'num'; value: number }
+  | { kind: 'cell'; value: string | Date }
   | { kind: 'str'; value: string }
   | { kind: 'bool'; value: boolean }
   | { kind: 'null' }
-  | { kind: 'ident'; name: string }
+  | { kind: 'ident'; name: string; at?: number }
   | { kind: 'attr'; target: string; attribute: string; index?: Expr }
-  | { kind: 'member'; object: Expr; name: string }
+  | { kind: 'member'; object: Expr; name: string; at?: number }
   | { kind: 'index'; collection: Expr; index: Expr }
-  | { kind: 'call'; name: string; args: CallArg[] }
+  | { kind: 'call'; name: string; args: CallArg[]; at?: number }
   | { kind: 'unary'; op: string; operand: Expr }
   | { kind: 'binary'; op: string; left: Expr; right: Expr }
   | { kind: 'isnull'; operand: Expr; negated: boolean; empty?: boolean }
@@ -25,6 +30,8 @@ export type Expr =
 export interface CallArg {
   name: string | null;
   value: Expr;
+  at?: number;
+  written?: string;
 }
 
 export interface VarDecl {
@@ -71,7 +78,8 @@ export interface TypeDecl {
   def:
     | { form: 'record'; fields: { name: string; type: TypeRef; init: Expr | null }[] }
     | { form: 'table'; element: TypeRef; indexed: boolean; stringKeys?: boolean }
-    | { form: 'varray'; element: TypeRef; limit: number };
+    | { form: 'varray'; element: TypeRef; limit: number }
+    | { form: 'subtype'; base: TypeRef };
 }
 
 export interface ParamDecl {
@@ -90,7 +98,9 @@ export interface SubprogramDecl {
   block: Block | null;
 }
 
-export type Declaration =
+export type Declaration = DeclarationForm & { at?: number; nameAt?: number };
+
+type DeclarationForm =
   | VarDecl | CursorDecl | ExceptionDecl | PragmaExceptionInit | PragmaDecl | TypeDecl | SubprogramDecl;
 
 export interface Block {
@@ -102,16 +112,19 @@ export interface Block {
 
 export interface ExceptionHandler {
   names: string[];
+  nameOffsets?: number[];
   others: boolean;
   body: Stmt[];
 }
 
 export type AssignTarget =
-  | { kind: 'ident'; name: string }
-  | { kind: 'member'; object: AssignTarget; name: string }
+  | { kind: 'ident'; name: string; at?: number }
+  | { kind: 'member'; object: AssignTarget; name: string; at?: number }
   | { kind: 'index'; base: AssignTarget; index: Expr };
 
-export type Stmt =
+export type Stmt = StatementForm & { at?: number };
+
+type StatementForm =
   | { kind: 'null' }
   | Block
   | { kind: 'assign'; target: AssignTarget; value: Expr }
@@ -120,17 +133,17 @@ export type Stmt =
   | { kind: 'loop'; label: string | null; body: Stmt[] }
   | { kind: 'while'; label: string | null; cond: Expr; body: Stmt[] }
   | { kind: 'forNum'; label: string | null; varName: string; reverse: boolean; low: Expr; high: Expr; body: Stmt[]; bulk?: boolean }
-  | { kind: 'forCursor'; label: string | null; varName: string; cursorName: string | null; args: CallArg[]; query: string | null; body: Stmt[] }
+  | { kind: 'forCursor'; label: string | null; varName: string; cursorName: string | null; cursorAt?: number; args: CallArg[]; query: string | null; body: Stmt[] }
   | { kind: 'exit'; label: string | null; when: Expr | null }
   | { kind: 'continue'; label: string | null; when: Expr | null }
   | { kind: 'goto'; label: string }
   | { kind: 'labelMark'; label: string }
   | { kind: 'return'; value: Expr | null }
-  | { kind: 'raise'; name: string | null }
-  | { kind: 'open'; cursorName: string; args: CallArg[] }
+  | { kind: 'raise'; name: string | null; nameAt?: number }
+  | { kind: 'open'; cursorName: string; cursorAt?: number; args: CallArg[] }
   | { kind: 'openFor'; varName: string; query: string; dynamic?: Expr; using?: Expr[] }
-  | { kind: 'fetch'; cursorName: string; intoTargets: AssignTarget[]; bulk: boolean; limit: Expr | null }
-  | { kind: 'close'; cursorName: string }
+  | { kind: 'fetch'; cursorName: string; cursorAt?: number; intoTargets: AssignTarget[]; bulk: boolean; limit: Expr | null }
+  | { kind: 'close'; cursorName: string; cursorAt?: number }
   | { kind: 'selectInto'; sql: string; intoTargets: AssignTarget[]; bulk: boolean }
   | { kind: 'sql'; sql: string }
   | { kind: 'executeImmediate'; sqlExpr: Expr; intoTargets: AssignTarget[]; bulkInto: boolean; using: { mode: string; expr: Expr }[]; returnInto?: AssignTarget[] }

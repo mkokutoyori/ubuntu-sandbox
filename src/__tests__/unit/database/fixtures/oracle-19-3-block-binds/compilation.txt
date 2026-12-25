@@ -1,0 +1,332 @@
+begin select count(*) into :longname from nowhere; end;
+                                          *
+ERROR at line 1:
+ORA-06550: line 1, column 43:
+PL/SQL: ORA-00942: table or view does not exist
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+begin select count(*), 1 into :x, :x from nowhere; end;
+                                              *
+ERROR at line 1:
+ORA-06550: line 1, column 47:
+PL/SQL: ORA-00942: table or view does not exist
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+begin select count(*), 1 into :x , :longname from nowhere; end;
+                                                    *
+ERROR at line 1:
+ORA-06550: line 1, column 53:
+PL/SQL: ORA-00942: table or view does not exist
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+begin select count(*), 1 into :x,:longname from nowhere; end;
+                                                  *
+ERROR at line 1:
+ORA-06550: line 1, column 51:
+PL/SQL: ORA-00942: table or view does not exist
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+begin select count(*)  into   :x    from nowhere; end;
+                                           *
+ERROR at line 1:
+ORA-06550: line 1, column 44:
+PL/SQL: ORA-00942: table or view does not exist
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+declare a number; begin select count(*) into a from nowhere; end;
+                                                    *
+ERROR at line 1:
+ORA-06550: line 1, column 53:
+PL/SQL: ORA-00942: table or view does not exist
+ORA-06550: line 1, column 25:
+PL/SQL: SQL Statement ignored
+
+
+declare a number; begin select count(*), 1 into a, :x from nowhere; end;
+                                                             *
+ERROR at line 1:
+ORA-06550: line 1, column 62:
+PL/SQL: ORA-00942: table or view does not exist
+ORA-06550: line 1, column 25:
+PL/SQL: SQL Statement ignored
+
+
+begin select count(*) into :x from bind_t where n = :x and nope = 1; end;
+                                                               *
+ERROR at line 1:
+ORA-06550: line 1, column 64:
+PL/SQL: ORA-00904: "NOPE": invalid identifier
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+begin insert into bind_t values(:x, nope); end;
+                                      *
+ERROR at line 1:
+ORA-06550: line 1, column 39:
+PL/SQL: ORA-00984: column not allowed here
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+begin insert into bind_t values(:longname, nope); end;
+                                           *
+ERROR at line 1:
+ORA-06550: line 1, column 44:
+PL/SQL: ORA-00984: column not allowed here
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+begin insert into bind_t values(:x,nope(1)); end;
+                                     *
+ERROR at line 1:
+ORA-06550: line 1, column 38:
+PL/SQL: ORA-00904: "NOPE": invalid identifier
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+begin insert into bind_t values(:x,:x,nope); end;
+                  *
+ERROR at line 1:
+ORA-06550: line 1, column 19:
+PL/SQL: ORA-00913: too many values
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+begin update bind_t set n = :x, t = nope; end;
+                                      *
+ERROR at line 1:
+ORA-06550: line 1, column 39:
+PL/SQL: ORA-00904: "NOPE": invalid identifier
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+begin delete from bind_t where n = :longname and nope = :x; end;
+                                                 *
+ERROR at line 1:
+ORA-06550: line 1, column 50:
+PL/SQL: ORA-00904: "NOPE": invalid identifier
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+begin delete from bind_t where n = :x or nope = :x; end;
+                                           *
+ERROR at line 1:
+ORA-06550: line 1, column 44:
+PL/SQL: ORA-00904: "NOPE": invalid identifier
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+   where nope = 1;
+         *
+ERROR at line 5:
+ORA-06550: line 5, column 10:
+PL/SQL: ORA-00904: "NOPE": invalid identifier
+ORA-06550: line 2, column 3:
+PL/SQL: SQL Statement ignored
+
+
+    into :x from nowhere
+                   *
+ERROR at line 3:
+ORA-06550: line 3, column 20:
+PL/SQL: ORA-00942: table or view does not exist
+ORA-06550: line 2, column 3:
+PL/SQL: SQL Statement ignored
+
+
+   and nope = 1;
+       *
+ERROR at line 3:
+ORA-06550: line 3, column 8:
+PL/SQL: ORA-00904: "NOPE": invalid identifier
+ORA-06550: line 2, column 3:
+PL/SQL: SQL Statement ignored
+
+
+begin for r in (select n from bind_t where n<:x and nope=1) loop null; end loop; end;
+                                                      *
+ERROR at line 1:
+ORA-06550: line 1, column 55:
+PL/SQL: ORA-00904: "NOPE": invalid identifier
+ORA-06550: line 1, column 17:
+PL/SQL: SQL Statement ignored
+
+
+begin insert into bind_t select :x, 'a' from nowhere; end;
+                                               *
+ERROR at line 1:
+ORA-06550: line 1, column 48:
+PL/SQL: ORA-00942: table or view does not exist
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+begin insert into bind_t(n,nope) values(:x, 1); end;
+                           *
+ERROR at line 1:
+ORA-06550: line 1, column 28:
+PL/SQL: ORA-00904: "NOPE": invalid identifier
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+begin update bind_t set n = :x where nope = 1 returning n into :x; end;
+                                       *
+ERROR at line 1:
+ORA-06550: line 1, column 40:
+PL/SQL: ORA-00904: "NOPE": invalid identifier
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+begin select n, t into :x from bind_t; end;
+                            *
+ERROR at line 1:
+ORA-06550: line 1, column 29:
+PL/SQL: ORA-00947: not enough values
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+begin select n, t into :longname from bind_t; end;
+                                 *
+ERROR at line 1:
+ORA-06550: line 1, column 34:
+PL/SQL: ORA-00947: not enough values
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+declare a number := 1; begin delete from bind_t where n = a and nope = 1; end;
+                                                                *
+ERROR at line 1:
+ORA-06550: line 1, column 65:
+PL/SQL: ORA-00904: "NOPE": invalid identifier
+ORA-06550: line 1, column 30:
+PL/SQL: SQL Statement ignored
+
+
+begin :x := zorg; end;
+            *
+ERROR at line 1:
+ORA-06550: line 1, column 13:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin :x := 1; zorg; end;
+               *
+ERROR at line 1:
+ORA-06550: line 1, column 16:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 16:
+PL/SQL: Statement ignored
+
+
+begin insert into bind_u values(:x); zorg; end;
+                                     *
+ERROR at line 1:
+ORA-06550: line 1, column 38:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 38:
+PL/SQL: Statement ignored
+
+
+begin select count(*) into :x from nowhere; end;
+                                     *
+ERROR at line 1:
+ORA-06550: line 1, column 38:
+PL/SQL: ORA-00942: table or view does not exist
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+begin :x := 1; insert into bind_u values(:x); insert into nowhere values(:x); end;
+                                                          *
+ERROR at line 1:
+ORA-06550: line 1, column 59:
+PL/SQL: ORA-00942: table or view does not exist
+ORA-06550: line 1, column 47:
+PL/SQL: SQL Statement ignored
+
+
+begin :s := 'a'; :x := :s; end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error: character to number conversion error
+ORA-06512: at line 1
+
+
+SP2-0552: Bind variable "ZZ" not declared.
+begin null; :x := 1 end;
+                    *
+ERROR at line 1:
+ORA-06550: line 1, column 21:
+PLS-00103: Encountered the symbol "END" when expecting one of the following:
+* & = - + ; < / > at in is mod remainder not rem
+<an exponent (**)> <> or != or ~= >= <= <> and or like like2
+like4 likec between || multiset member submultiset
+The symbol ";" was substituted for "END" to continue.
+
+
+SP2-0552: Bind variable "NOPE" not declared.
+         5
+         6
+INSERT INTO BIND_U SELECT :B1+1 FROM DUAL
+INSERT INTO BIND_U VALUES(:B1)
+begin :x := 5; insert into bind_u values(:x); insert into bind_u select :x+1 from dual; end;
+begin :x := 1/0; end;
+*
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at line 1
+
+
+  :x := nope(:x);
+        *
+ERROR at line 3:
+ORA-06550: line 3, column 9:
+PLS-00201: identifier 'NOPE' must be declared
+ORA-06550: line 3, column 3:
+PL/SQL: Statement ignored
+
+
+begin x := 1; end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'X' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+         4
+
+BEGIN :x := zorg; END;
+
+            *
+ERROR at line 1:
+ORA-06550: line 1, column 13:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+

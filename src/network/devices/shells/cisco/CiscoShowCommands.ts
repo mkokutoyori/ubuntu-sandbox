@@ -15,7 +15,9 @@ import { OSPF_DEFAULT_REFERENCE_BANDWIDTH } from '../../../ospf/types';
 import { ARP_TIMEOUT_DEFAULT_SEC } from '../../../arp/ArpCache';
 import type { Router } from '../../Router';
 import type { DefaultInformationOriginate } from '../../router/RouterOSPFIntegration';
-import { iosClockConfigLines } from './CiscoCommonShow';
+import { ciscoShortInterfaceName, iosClockConfigLines } from './CiscoCommonShow';
+import { renderBannerLines } from './ciscoBannerTokens';
+import { restartLines } from './ciscoRestartCause';
 import { getDeviceClock } from '@/network/equipment/RouterServiceCapabilities';
 import { loadIntervalLabel, DEFAULT_LOAD_INTERVAL_SEC } from '../../../hardware/PortLoad';
 import { dhcpRunningConfigLines, dhcpSnoopingInterfaceLines, dhcpSnoopingRunningConfigLines } from '../../../dhcp/dhcpRunningConfig';
@@ -94,6 +96,7 @@ export function showVersion(
     `ROM: System Bootstrap, Version 15.0(1r)M15`,
     '',
     `${router._getHostnameInternal()} uptime is ${formatIosUptime(uptimeMs)}`,
+    ...restartLines(router),
     `System image file is "flash:${hw.flashImage}"`,
     '',
     ...licenseTable(),
@@ -598,7 +601,7 @@ export function showRunningConfig(router: Router): string {
   for (const kind of ['motd', 'login', 'exec', 'incoming'] as const) {
     const text = router.getBanner?.(kind);
     if (text) {
-      lines.push(`banner ${kind} ^C\n${text}\n^C`);
+      lines.push(renderBannerLines(`banner ${kind}`, text));
       lines.push('!');
     }
   }
@@ -936,6 +939,7 @@ export function showRunningConfig(router: Router): string {
       areas: lignesDAire(router, ospfCfg),
       passiveDefault: ospfCfg.passiveInterfaceDefault === true,
       passiveInterfaces: [...ospfCfg.passiveInterfaces],
+      activeInterfaces: router.getPortNames().filter((name) => !ospfCfg.passiveInterfaces.has(name)),
     } : null);
     if (routingLines.length > 0) { lines.push('!'); lines.push(...routingLines); }
   }
@@ -1796,6 +1800,7 @@ export function showInterfacesDescription(router: Router): string {
   return renderInterfacesDescription(
     router._getPortsInternal(),
     (n) => router.getInterfaceDescription(n) || '',
+    ciscoShortInterfaceName,
   );
 }
 

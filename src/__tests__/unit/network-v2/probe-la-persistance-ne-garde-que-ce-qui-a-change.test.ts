@@ -63,7 +63,7 @@ import { EventBus } from '@/events/EventBus';
 import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
 import { installAllDemoSchemas } from '@/database/oracle/demo/DemoSchemas';
 import { captureOracleDelta, restoreOracleDelta } from '@/database/oracle/persistence/OracleStateDelta';
-import { MetadataExtractor } from '@/database/oracle/metadata/MetadataExtractor';
+import { DictionaryDdl } from '@/database/oracle/metadata/DictionaryDdl';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { exportTopology, importTopology } from '@/store/topologySerializer';
 
@@ -131,7 +131,7 @@ describe('what changed is written, and comes back', () => {
     const { json, byName } = await roundTrip([pc]);
     const entry = json.devices[0];
     expect((entry.files as { path: string }[]).map((f) => f.path).sort()).toEqual(['/etc/issue', '/srv/lab/note.txt']);
-    expect(entry.removedPaths).toEqual(['/etc/skel/.profile', '/etc/systemd/system/multi-user.target.wants/cron.service']);
+    expect(entry.removedPaths).toEqual(['/etc/skel/.profile', ...[2, 3, 4, 5].map((level) => `/etc/rc${level}.d/S01cron`), '/etc/systemd/system/multi-user.target.wants/cron.service']);
     expect((entry.linuxServices as { name: string }[]).map((s) => s.name)).toEqual(['cron']);
 
     const reopened = byName('PC1') as LinuxPC;
@@ -140,6 +140,7 @@ describe('what changed is written, and comes back', () => {
     expect(await reopened.executeCommand('ls /etc/skel/.profile')).toContain('No such file');
     expect(await reopened.executeCommand('ls /etc/skel/.bashrc')).toContain('.bashrc');
     expect(await reopened.executeCommand('systemctl is-enabled cron')).toContain('disabled');
+    expect(await reopened.executeCommand('ls /etc/rc2.d')).toContain('K01cron');
     expect(await reopened.executeCommand('systemctl is-enabled ssh')).toContain('enabled');
   });
 
@@ -377,10 +378,10 @@ describe('what Oracle writes is enough to rebuild each object exactly', () => {
     const target = factoryDatabase();
     restoreOracleDelta(target, JSON.parse(JSON.stringify(delta)));
 
-    const before = new MetadataExtractor(source.storage, source.catalog);
-    const after = new MetadataExtractor(target.storage, target.catalog);
+    const before = new DictionaryDdl(source.storage, source.catalog);
+    const after = new DictionaryDdl(target.storage, target.catalog);
     const mismatched = (delta.objects ?? [])
-      .filter((o) => before.getDdl(o.kind, o.name, o.owner) !== after.getDdl(o.kind, o.name, o.owner))
+      .filter((o) => before.ddlOf(o.kind === 'PACKAGE' ? 'PACKAGE_SPEC' : o.kind, o.name, o.owner) !== after.ddlOf(o.kind === 'PACKAGE' ? 'PACKAGE_SPEC' : o.kind, o.name, o.owner))
       .map((o) => `${o.kind}:${o.name}`);
     expect(delta.objects?.length).toBe(9);
     expect(mismatched).toEqual([]);

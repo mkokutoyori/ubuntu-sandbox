@@ -1,3 +1,5 @@
+import { identityFromString } from './StrongswanCredentials';
+
 export interface IpsecConn {
   readonly name: string;
   readonly settings: ReadonlyMap<string, string>;
@@ -74,7 +76,7 @@ export function parseIpsecSecrets(text: string): IpsecSecret[] {
     if (line.length === 0) continue;
     const colon = line.indexOf(':');
     if (colon === -1) continue;
-    const selectors = line.slice(0, colon).trim().split(/\s+/).filter(w => w.length > 0);
+    const selectors = line.slice(0, colon).trim().split(/\s+/).filter(w => w.length > 0).map(identityFromString);
     const rest = line.slice(colon + 1).trim().split(/\s+/);
     const kind = (rest[0] ?? '').toUpperCase();
     const secret = rest.slice(1).join(' ').replace(/^"|"$/g, '');
@@ -83,19 +85,24 @@ export function parseIpsecSecrets(text: string): IpsecSecret[] {
   return out;
 }
 
+function ownerMatch(secret: IpsecSecret, identity: string): number {
+  if (secret.selectors.includes(identity)) return 2;
+  return secret.selectors.length === 0 || secret.selectors.includes('%any') ? 1 : 0;
+}
+
 export function secretFor(
   secrets: readonly IpsecSecret[], local: string, remote: string,
 ): string | null {
-  const matches = (selector: string, address: string) =>
-    selector === '%any' || selector === address;
+  let best: { readonly secret: string; readonly local: number; readonly remote: number } | null = null;
   for (const entry of secrets) {
     if (entry.kind !== 'PSK') continue;
-    if (entry.selectors.length === 0) return entry.secret;
-    const covered = entry.selectors.some(s => matches(s, local))
-      && entry.selectors.some(s => matches(s, remote));
-    if (covered) return entry.secret;
+    const candidate = { secret: entry.secret, local: ownerMatch(entry, local), remote: ownerMatch(entry, remote) };
+    if (candidate.local === 0 && candidate.remote === 0) continue;
+    const better = best === null || candidate.remote > best.remote
+      || (candidate.remote === best.remote && candidate.local > best.local);
+    if (better) best = candidate;
   }
-  return null;
+  return best?.secret ?? null;
 }
 
 export type IkeVersionName = 'IKEv1' | 'IKEv2' | 'IKEv1/2';
@@ -153,7 +160,11 @@ export function authRoundsOf(conn: IpsecConn, side: 'left' | 'right'): AuthRound
   const first = conn.settings.get(`${side}auth`) ?? legacyFirst ?? 'pubkey';
   const second = conn.settings.get(`${side}auth2`) ?? legacySecond;
   const address = hostOf(conn, side);
-  const declaredId = conn.settings.get(`${side}id`) ?? null;
+  const idOf = (setting: string): string | null => {
+    const typed = conn.settings.get(setting);
+    return typed === undefined ? null : identityFromString(typed);
+  };
+  const declaredId = idOf(`${side}id`);
   const firstIdentity = declaredId ?? (address.startsWith('%') ? null : address);
   const local = side === 'left';
   const round = (method: string, identity: string | null): AuthRound => {
@@ -167,7 +178,7 @@ export function authRoundsOf(conn: IpsecConn, side: 'left' | 'right'): AuthRound
   };
   const rounds = [round(first, firstIdentity)];
   if (second !== undefined) {
-    rounds.push(round(second, conn.settings.get(`${side}id2`) ?? (local ? declaredId : null)));
+    rounds.push(round(second, idOf(`${side}id2`) ?? (local ? declaredId : null)));
   }
   return rounds;
 }
@@ -186,4 +197,18 @@ export function xauthSecretFor(
     if (covers(user) && (entry.selectors.length === 1 || covers(server))) return entry.secret;
   }
   return null;
+}
+
+const CHILD_SETTINGS: ReadonlySet<string> = new Set([
+  'leftsubnet', 'rightsubnet', 'leftprotoport', 'rightprotoport', 'leftupdown', 'rightupdown', 'leftfirewall', 'rightfirewall',
+  'lefthostaccess', 'righthostaccess', 'esp', 'ah', 'type', 'auto', 'also', 'lifetime', 'keylife', 'lifebytes', 'lifepackets',
+  'marginbytes', 'marginpackets', 'closeaction', 'dpdaction', 'compress', 'mark', 'mark_in', 'mark_out', 'reqid', 'tfc', 'inactivity',
+  'installpolicy', 'replay_window',
+]);
+
+export function sharesPeerConfig(one: IpsecConn, other: IpsecConn): boolean {
+  if (one.name === other.name) return true;
+  const own = (conn: IpsecConn): string => [...conn.settings].filter(([key]) => !CHILD_SETTINGS.has(key))
+    .map(([key, value]) => `${key}=${value}`).sort().join('\n');
+  return own(one) === own(other);
 }

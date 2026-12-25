@@ -1,0 +1,60 @@
+
+Procedure created.
+
+create procedure zpr is begin null; end;
+                 *
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+create function zpr return number is begin return 1; end;
+*
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+create package zpr is x number; end;
+*
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+
+Procedure dropped.
+
+
+Package created.
+
+create procedure zpg is begin null; end;
+*
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+create package sys.zpg is x number; end;
+               *
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+
+Package body created.
+
+create package body zpg is y number; end;
+                    *
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+
+Package body created.
+
+create table zpg(a number)
+             *
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+
+Package dropped.
+

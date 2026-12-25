@@ -16,12 +16,13 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
     /^ +Loaded: loaded \(\/lib\/systemd\/system\/vsftpd\.service; enabled; vendor preset: enabled\)$/m, /^ +Active: active \(running\)/m,
   ]),
   linux('ch20-ftp-arret', 'SRV-TILLEULS', 'nc -zv 127.0.0.1 21\nsystemctl disable --now vsftpd\nsystemctl is-active vsftpd\nsystemctl is-enabled vsftpd\nnc -zv 127.0.0.1 21', [
-    /^Connection to 127\.0\.0\.1 21 port \[tcp\/ftp\] succeeded!$/m, /^Removed \/etc\/systemd\/system\/multi-user\.target\.wants\/vsftpd\.service\.$/m,
+    /^Connection to 127\.0\.0\.1 21 port \[tcp\/ftp\] succeeded!$/m, /^Executing: \/lib\/systemd\/systemd-sysv-install disable vsftpd$/m, /^Removed \/etc\/systemd\/system\/multi-user\.target\.wants\/vsftpd\.service\.$/m,
     /^inactive\ndisabled$/m, /^nc: connect to 127\.0\.0\.1 port 21 \(tcp\) failed: Connection refused$/m,
   ]),
   linuxAs('julien', 'ch20-julien', 'SRV-TILLEULS', 'systemctl is-active fail2ban\nsystemctl stop fail2ban\nsystemctl disable ufw\nsystemctl is-active fail2ban', [
     /^Failed to stop fail2ban\.service: Interactive authentication required\.\nSee system logs and 'systemctl status fail2ban\.service' for details\.$/m,
-    /^Failed to disable unit: Interactive authentication required\.$/m, /^active$/m,
+    /^Synchronizing state of ufw\.service with SysV service script with \/lib\/systemd\/systemd-sysv-install\.$/m,
+    /^Failed to reload daemon: Interactive authentication required\.\nupdate-rc\.d: error: Permission denied$/m, /^active$/m,
   ]),
   linux('ch20-ftp-masque', 'SRV-TILLEULS', 'systemctl mask vsftpd\nsystemctl start vsftpd\nsystemctl status vsftpd', [
     /^Created symlink \/etc\/systemd\/system\/vsftpd\.service → \/dev\/null\.$/m, /^Failed to start vsftpd\.service: Unit vsftpd\.service is masked\.$/m,
@@ -100,7 +101,7 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
     /^tcpdump\/jammy-updates 4\.99\.1-3ubuntu0\.2 amd64 \[upgradable from: 4\.99\.1-3build2\]$/m,
   ], { forbids: [/openssh/] }),
   linux('ch21-a-la-main', 'SRV-TILLEULS', 'apt upgrade', [
-    /^ {2}base-files chrony dmidecode dnsmasq e2fsprogs ethtool ifupdown iptables$/m, /^\d+ upgraded, 0 newly installed, 0 to remove and 0 not upgraded\.$/m,
+    /^ {2}apparmor base-files chrony dmidecode dnsmasq e2fsprogs ethtool ifupdown$/m, /^\d+ upgraded, 0 newly installed, 0 to remove and 0 not upgraded\.$/m,
     /^Do you want to continue\? \[Y\/n\] Y$/m, /^Unpacking systemd \(249\.11-0ubuntu3\.23\) over \(249\.11-0ubuntu3\) \.\.\.$/m, /^Setting up tcpdump \(4\.99\.1-3ubuntu0\.2\) \.\.\.$/m,
   ], { typed: 'Y', capture: { A_LA_MAIN: /^(\d+) upgraded/m } }),
   linux('ch21-bilan', 'SRV-TILLEULS', 'apt list --upgradable\nsystemctl --version | head -n 1\nsystemctl is-active chrony nginx ssh', [

@@ -98,3 +98,5 @@ export function formatBannerTime(d: Date = rmanWall(undefined)): string {
 function wallClockOf(d: Date): Date {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000);
 }
+
+export { unquoted } from './unquoted';

@@ -2,6 +2,7 @@ const escape = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;
 
 const NODE_WIDTH = 74;
 const NODE_HEIGHT = 44;
+const HALO = 'paint-order="stroke" stroke="#fff" stroke-width="3"';
 const COLORS = { firewall: '#c0392b', router: '#2f6fb0', switch: '#5b6770', pc: '#3f7d20', server: '#7a4fa0', cloud: '#8a9aa6' };
 
 const SHAPES = {
@@ -18,7 +19,7 @@ const open = (width, height) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox
 export function topology({ width, height, nodes, links, zones = [] }) {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const center = (node) => [node.x + NODE_WIDTH / 2, node.y + NODE_HEIGHT / 2];
-  const label = (x, y, text) => `<text x="${x}" y="${y}" font-size="9" text-anchor="middle" fill="#2b5a14" font-weight="600" paint-order="stroke" stroke="#fff" stroke-width="3">${escape(text)}</text>`;
+  const label = (x, y, text) => `<text x="${x}" y="${y}" font-size="9" text-anchor="middle" fill="#2b5a14" font-weight="600" ${HALO}>${escape(text)}</text>`;
   const parts = [open(width, height)];
   for (const zone of zones) {
     parts.push(`<rect x="${zone.x}" y="${zone.y}" width="${zone.w}" height="${zone.h}" rx="10" fill="${zone.fill ?? '#f4f8f1'}" stroke="${zone.stroke ?? '#b9cfa9'}" stroke-dasharray="5 4"/><text x="${zone.x + 10}" y="${zone.y + 16}" font-size="11" font-weight="700" fill="#4b6b3a">${escape(zone.label)}</text>`);
@@ -32,8 +33,8 @@ export function topology({ width, height, nodes, links, zones = [] }) {
   }
   for (const node of nodes) {
     parts.push(SHAPES[node.kind](node.x, node.y, NODE_WIDTH, NODE_HEIGHT, COLORS[node.kind]));
-    parts.push(`<text x="${node.x + NODE_WIDTH / 2}" y="${node.y + NODE_HEIGHT + 13}" font-size="11" font-weight="700" text-anchor="middle" fill="#1d2327">${escape(node.id)}</text>`);
-    if (node.sub) parts.push(`<text x="${node.x + NODE_WIDTH / 2}" y="${node.y + NODE_HEIGHT + 25}" font-size="9" text-anchor="middle" fill="#5b6770">${escape(node.sub)}</text>`);
+    parts.push(`<text x="${node.x + NODE_WIDTH / 2}" y="${node.y + NODE_HEIGHT + 13}" font-size="11" font-weight="700" text-anchor="middle" fill="#1d2327" ${HALO}>${escape(node.id)}</text>`);
+    if (node.sub) parts.push(`<text x="${node.x + NODE_WIDTH / 2}" y="${node.y + NODE_HEIGHT + 25}" font-size="9" text-anchor="middle" fill="#5b6770" ${HALO}>${escape(node.sub)}</text>`);
   }
   parts.push('</svg>');
   return parts.join('');
@@ -45,9 +46,9 @@ export function boxes({ width, height, items, arrows = [] }) {
   for (const arrow of arrows) {
     const from = byId.get(arrow.from);
     const to = byId.get(arrow.to);
-    const x1 = arrow.vertical ? from.x + from.w / 2 : from.x + from.w;
+    const x1 = arrow.vertical ? from.x + from.w / 2 : arrow.leftward ? from.x : from.x + from.w;
     const y1 = arrow.vertical ? from.y + from.h : from.y + from.h / 2;
-    const x2 = arrow.vertical ? to.x + to.w / 2 : to.x;
+    const x2 = arrow.vertical ? to.x + to.w / 2 : arrow.leftward ? to.x + to.w : to.x;
     const y2 = arrow.vertical ? to.y : to.y + to.h / 2;
     parts.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"${arrow.dashed ? ' stroke-dasharray="6 4"' : ''}/>`);
     if (arrow.label) parts.push(`<text x="${(x1 + x2) / 2 + (arrow.vertical ? 6 : 0)}" y="${(y1 + y2) / 2 - (arrow.vertical ? 0 : 6)}" font-size="9.5" text-anchor="${arrow.vertical ? 'start' : 'middle'}" fill="#5b6770">${escape(arrow.label)}</text>`);

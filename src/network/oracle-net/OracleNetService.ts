@@ -1,14 +1,18 @@
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { TimerSet } from '@/events/TimerSet';
-import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import { ORACLE_ERRORS, TNS_ERRORS } from '@/database/oracle/OracleConfig';
 import type { ListenerControl } from '@/database/oracle/listener/ListenerControl';
 import {
-  NsPacketType, NsRefuseReason, NS_SDU_SIZE, NS_MAX_TDU_SIZE, NS_SERVICE_OPTIONS,
+  NsConnectFlag, NsPacketType, NsRefuseReason, NS_SDU_SIZE, NS_MAX_TDU_SIZE, NS_SERVICE_OPTIONS,
   NS_VERSION_19C, decodeConnect, encodeAccept, encodeRefuse,
   readNsHeader,
 } from './wire/NsPacket';
 import { NsDataAssembler, NsPacketStream, encodeDataPackets } from './wire/NsStream';
-import { asksForPing, findBalancedGroups, pingAccepted, parseConnectDescriptor } from './wire/ConnectDescriptor';
+import { isNativeServicesPacket } from './native/NativeServicesPacket';
+import { NativeServerNegotiation } from './native/NativeNegotiation';
+import type { NativeChannel, NativeServicesInUse } from './native/NativeChannel';
+import { wantsNegotiation } from './native/NativeServiceOffer';
+import { administrationCommand, asksForPing, findBalancedGroups, pingAccepted, parseConnectDescriptor } from './wire/ConnectDescriptor';
 
 export interface OracleNetPeer {
   readonly remoteIp: string;
@@ -21,6 +25,8 @@ export interface OracleNetCallContext {
   readonly programName?: string;
   readonly hostName?: string;
   readonly userName?: string;
+  readonly networkServices?: NativeServicesInUse;
+  readonly overTls?: boolean;
 }
 
 export interface OracleNetCallHandler {
@@ -29,13 +35,16 @@ export interface OracleNetCallHandler {
 }
 
 export interface OracleNetSocket extends OracleNetPeer {
+  readonly encrypted?: boolean;
   send(data: unknown): void;
   close(): void;
+  reset?(): void;
   onData(handler: (data: unknown) => void): () => void;
   onClose(handler: (reason: unknown) => void): () => void;
 }
 
 const ACCEPT_DATA = '';
+const UNAUTHENTICATED = 1189;
 
 class OracleNetConnection {
   private readonly stream = new NsPacketStream();
@@ -43,6 +52,9 @@ class OracleNetConnection {
   private sduSize = NS_SDU_SIZE;
   private context: OracleNetCallContext | null = null;
   private sawConnect = false;
+  private negotiation: NativeServerNegotiation | null = null;
+  private channel: NativeChannel | null = null;
+  private expectsServices = false;
   private readonly timers = new TimerSet(getDefaultScheduler);
 
   constructor(
@@ -52,6 +64,12 @@ class OracleNetConnection {
   ) {}
 
   attach(): void {
+    if (!this.listener.admits(this.socket.remoteIp)) {
+      this.listener.recordRejectedNode(this.socket.remoteIp);
+      if (this.socket.reset === undefined) this.socket.close();
+      else this.socket.reset();
+      return;
+    }
     this.limitWaitForRequest();
     this.socket.onData((data) => this.receive(data));
     this.socket.onClose(() => {
@@ -93,6 +111,12 @@ class OracleNetConnection {
       this.answerPing();
       return;
     }
+    const administration = administrationCommand(body.connectData);
+    if (administration !== null) {
+      this.listener.recordCommand(administration.command, UNAUTHENTICATED, administration.hostName, TNS_ERRORS.TNS_01189, [], administration.listener);
+      this.refuse(NsRefuseReason.User, TNS_ERRORS.TNS_01189);
+      return;
+    }
     const descriptor = parseConnectDescriptor(body.connectData);
     const service = descriptor?.service
       ?? body.connectData.replace(/.*SERVICE_NAME\s*=\s*([^)\s]+).*/is, '$1').toUpperCase();
@@ -109,13 +133,18 @@ class OracleNetConnection {
       programName: descriptor?.programName,
       hostName: descriptor?.hostName,
       userName: descriptor?.userName,
+      ...(this.socket.encrypted === true ? { overTls: true } : {}),
     };
     this.sduSize = Math.min(body.sduSize, NS_SDU_SIZE);
+    const offered = this.listener.nativeServices();
+    this.negotiation = null;
+    this.expectsServices = true;
     this.socket.send(encodeAccept({
       version: Math.min(body.version, NS_VERSION_19C),
       serviceOptions: NS_SERVICE_OPTIONS,
       sduSize: this.sduSize,
       maxTduSize: Math.min(body.maxTduSize, NS_MAX_TDU_SIZE),
+      connectFlags: wantsNegotiation(offered) ? NsConnectFlag.ServicesWanted : NsConnectFlag.ServicesDisabled,
       acceptData: ACCEPT_DATA,
     }));
   }
@@ -126,10 +155,50 @@ class OracleNetConnection {
       return;
     }
     const request = this.assembler.accept(packet);
-    if (request === null) return;
+    if (this.assembler.tampered) {
+      this.socket.close();
+      return;
+    }
+    if (request === null || this.negotiatesServices(request)) return;
     const answer = this.handler?.handleCall(request, this.context) ?? null;
     if (answer === null) return;
-    for (const part of encodeDataPackets(answer, this.sduSize)) this.socket.send(part);
+    for (const part of encodeDataPackets(answer, this.sduSize, this.channel)) this.socket.send(part);
+  }
+
+  private negotiatesServices(request: Uint8Array): boolean {
+    if (!this.expectsServices) return false;
+    if (this.negotiation !== null) {
+      this.expectsServices = false;
+      this.protectWith(this.negotiation.complete(request));
+      return true;
+    }
+    const offered = this.listener.nativeServices();
+    if ('fault' in offered || (this.socket.encrypted === true && offered.offer.encryption.level === 'REQUIRED')) {
+      if (!isNativeServicesPacket(request)) return false;
+      this.socket.close();
+      return true;
+    }
+    const negotiation = new NativeServerNegotiation(offered.offer);
+    const answer = negotiation.answer(request);
+    if (answer === null) {
+      this.expectsServices = false;
+      return false;
+    }
+    for (const part of encodeDataPackets(answer.reply, this.sduSize)) this.socket.send(part);
+    if (answer.settled === 'REFUSED') this.socket.close();
+    if (answer.settled === 'AWAITING_KEY') this.negotiation = negotiation;
+    else this.expectsServices = false;
+    return true;
+  }
+
+  private protectWith(channel: NativeChannel | null): void {
+    if (channel === null || this.context === null) {
+      this.socket.close();
+      return;
+    }
+    this.channel = channel;
+    this.assembler.protectWith(channel);
+    this.context = { ...this.context, networkServices: channel.services };
   }
 
   private answerPing(): void {
@@ -151,7 +220,7 @@ class OracleNetConnection {
 }
 
 function errorNumber(text: string): number {
-  const match = /ORA-(\d+)/.exec(text);
+  const match = /(?:ORA|TNS)-(\d+)/.exec(text);
   return match ? Number.parseInt(match[1], 10) : 12500;
 }
 

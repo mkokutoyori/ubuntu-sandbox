@@ -7,6 +7,7 @@
  *   - Boot sequence: Cisco IOS bootstrap
  */
 
+import { registerDeviceFamily } from './deviceFamilies';
 import { ciscoSshIdentification } from '@/network/protocols/ssh/serverIdentification';
 import { C2900_SOFTWARE, ciscoSoftwareBanner, type CiscoSoftwareIdentity } from './shells/cisco/CiscoPlatform';
 import { effectiveIosSshAlgorithms, iosSshClientProfile, iosSshTransportPolicy } from './router/security/CiscoSshAlgorithms';
@@ -80,6 +81,7 @@ import {
   chassisSerial, CISCO_HARDWARE_PROFILES, licenseTable,
   formatIosUptime,
 } from './shells/cisco/CiscoCommonShow';
+import { restartLines } from './shells/cisco/ciscoRestartCause';
 
 const CISCO_UDP_OWNERS: ReadonlyMap<number, string> = new Map([
   [UDP_PORT_HSRP, 'hsrp'],
@@ -142,6 +144,8 @@ export class CiscoRouter extends Router {
     localKey: import('../pki/PkiKeyPair').PkiPrivateKey;
     trustAnchors: readonly import('../pki/X509Certificate').X509Certificate[];
     crls?: readonly import('../pki/CertificateRevocationList').CertificateRevocationList[];
+    crlSource?: (cert: import('../pki/X509Certificate').X509Certificate) => import('../pki/CertificateRevocationList').CertificateRevocationList | null;
+    trustpoint?: string;
     revocationCheck?: 'none' | 'crl' | 'crl-strict' | 'ocsp';
     clock?: () => number;
     ocspResponder?: import('../pki/OcspResponder').IOcspResponder;
@@ -149,6 +153,7 @@ export class CiscoRouter extends Router {
     const verifier = new CertificateVerifierImpl({
       trustAnchors: config.trustAnchors,
       crls: config.crls,
+      crlSource: config.crlSource,
       revocationCheck: config.revocationCheck ?? 'none',
       clock: config.clock ?? (() => this.getSystemClockMs()),
       ocspResponder: config.ocspResponder,
@@ -161,7 +166,7 @@ export class CiscoRouter extends Router {
       revocationCheck: config.revocationCheck,
       clock: config.clock ?? (() => this.getSystemClockMs()),
       verifier,
-    });
+    }, config.trustpoint);
   }
 
   clearIkeCertAuth(): void {
@@ -247,6 +252,10 @@ export class CiscoRouter extends Router {
         this.getTcpStack().connect(ip, port, opts),
       evaluateAclPermit: (aclName: string, sourceIp: string) =>
         this.evaluateAclPermit(aclName, sourceIp),
+      trackedObjectIsUp: (objectId: number) => {
+        const tracking = this.getTrackService();
+        return tracking.get(objectId) === undefined ? null : tracking.isUp(objectId);
+      },
     };
     this.cdpAgent = new CdpAgent(hostBase, () => this.getBus(), () => this.getScheduler());
     this.lldpAgent = new LldpAgent(hostBase, () => this.getBus(), () => this.getScheduler());
@@ -476,6 +485,7 @@ export class CiscoRouter extends Router {
     return [this.hsrpAgent, this.vrrpAgent, this.glbpAgent];
   }
   getNtpAgent(): NtpAgent { return this.ntpAgent; }
+  protected override restartNtp(): void { this.ntpAgent.restart(); }
   getGlbpAgent(): GlbpAgent { return this.glbpAgent; }
   getBfdAgent(): BfdAgent { return this.bfdAgent; }
   getIgmpAgent(): IgmpAgent { return this.igmpAgent; }
@@ -685,7 +695,7 @@ export class CiscoRouter extends Router {
       ...ciscoSoftwareBanner(C2900_SOFTWARE),
       '',
       `${this.hostname} uptime is ${formatIosUptime(this.getUptimeMs())}`,
-      'System returned to ROM by power-on',
+      ...restartLines(this),
       'Last reload reason: power-on',
       '',
       '',
@@ -717,3 +727,5 @@ export class CiscoRouter extends Router {
     ].join('\n');
   }
 }
+
+registerDeviceFamily('CiscoRouter', CiscoRouter);

@@ -6,6 +6,7 @@
  * Output is derived from the device's REAL internal state (ports,
  * cabled neighbours, configured addresses) — never hardcoded fixtures.
  */
+import { restartLines } from './ciscoRestartCause';
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 
 import type { Port } from '@/network/hardware/Port';
@@ -1413,7 +1414,7 @@ export function showSwitchVersion(dev: {
     'BOOTLDR: C3560 Boot Loader (C3560-HBOOT-M) Version 12.2(44r)SE, RELEASE SOFTWARE (fc1)',
     '',
     `${dev.getHostname()} uptime is ${up}`,
-    'System returned to ROM by power-on',
+    ...restartLines(dev),
     `System image file is "flash:${hw.flashImage}"`,
     '',
     `cisco ${hw.pid} (PowerPC405) processor (revision C0) with ${Math.floor(hw.dramKB / 2)}K/${hw.ioMemoryKB}K bytes of memory.`,

@@ -24,7 +24,7 @@ test.describe('Complétion SQL*Plus et RMAN depuis un terminal Windows (SSH vers
     await sshToServer(page, lab.win);
 
     await typeCommand(page, 'sqlplus / as sysdba');
-    await expect(modal(page).getByText('Connected.', { exact: false })).toBeVisible({ timeout: 15_000 });
+    await expect(modal(page).getByText('Connected to:', { exact: false })).toBeVisible({ timeout: 15_000 });
     await typeCommand(page, 'CREATE TABLE employees (id NUMBER, salary NUMBER);');
     await page.waitForTimeout(500);
 
@@ -53,7 +53,7 @@ test.describe('Complétion SQL*Plus et RMAN depuis un terminal Windows (SSH vers
     const lab = await buildWindowsOracleLab(page);
     await sshToServer(page, lab.win);
     await typeCommand(page, 'sqlplus / as sysdba');
-    await expect(modal(page).getByText('Connected.', { exact: false })).toBeVisible({ timeout: 15_000 });
+    await expect(modal(page).getByText('Connected to:', { exact: false })).toBeVisible({ timeout: 15_000 });
     await typeCommand(page, 'CREATE TABLE employees (id NUMBER, salary NUMBER);');
     await page.waitForTimeout(500);
     await page.locator('[data-testid="ghost-text-toggle"]').click();
@@ -178,7 +178,7 @@ test.describe('Complétion SQL*Plus et RMAN depuis un terminal Windows (SSH vers
     expect(await tab(page)).toBe('BACKUP TABLESPACE USERS');
     await setLine(page, 'RESTORE DATABASE ');
     expect(await tab(page)).toBe('RESTORE DATABASE ');
-    expect(await termText(page)).toMatch(/FROM\s+PREVIEW\s+VALIDATE/);
+    expect(await termText(page)).toMatch(/PREVIEW\s+FROM\s+TO/);
     await page.locator('[data-testid="ghost-text-toggle"]').click();
     const items = modal(page).locator('[data-testid="completion-item"]');
     await typeIntoPrompt(page, 'BACKUP TABLESPACE us');

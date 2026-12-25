@@ -162,6 +162,7 @@ export interface OspfConfigView {
    * qu'une liste des interfaces du moment ne dit pas.
    */
   passiveDefault?: boolean;
+  activeInterfaces?: readonly string[];
 }
 
 export function policyConfigLines(policy: PolicyRepository): string[] {
@@ -277,8 +278,10 @@ export function routingProcessConfigLines(
     if (ospf.routerId && ospf.routerId !== '0.0.0.0') lines.push(` router-id ${ospf.routerId}`);
     for (const n of ospf.networks) lines.push(` network ${n.network} ${n.wildcard} area ${n.areaId}`);
     for (const ligne of ospf.areas ?? []) lines.push(` ${ligne}`);
-    if (ospf.passiveDefault) lines.push(' passive-interface default');
-    else {
+    if (ospf.passiveDefault) {
+      lines.push(' passive-interface default');
+      for (const iface of ospf.activeInterfaces ?? []) lines.push(` no passive-interface ${iface}`);
+    } else {
       for (const iface of [...(ospf.passiveInterfaces ?? [])].sort()) {
         lines.push(` passive-interface ${iface}`);
       }

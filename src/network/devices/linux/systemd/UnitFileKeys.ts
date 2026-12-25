@@ -1,4 +1,5 @@
 import { configDiagnostics, type ConfigDiagnostic, type ConfigGrammar, type ConfigHandler } from './ConfigFiles';
+import { remembered } from '@/network/core/Remembered';
 import type { UnitSuffix } from './DependencyGraph';
 
 const words = (list: string): readonly string[] => list.trim().split(/\s+/);
@@ -106,8 +107,22 @@ interface UnitFragment {
   readonly content: string;
 }
 
+interface KnownProblems {
+  readonly content: string;
+  readonly problems: readonly ConfigDiagnostic[];
+}
+
+const PROBLEMS = new Map<UnitSuffix, Map<string, KnownProblems>>();
+
 export function unitFileProblems(type: UnitSuffix, fragments: readonly UnitFragment[]): ConfigDiagnostic[] {
-  return fragments.flatMap(({ path, content }) => configDiagnostics(path, content, grammarOf(type)));
+  return fragments.flatMap(({ path, content }) => {
+    const known = PROBLEMS.get(type)?.get(path);
+    if (known?.content === content) return known.problems;
+    const problems = Object.freeze(configDiagnostics(path, content, grammarOf(type)));
+    const ofType = PROBLEMS.get(type) ?? new Map<string, KnownProblems>();
+    PROBLEMS.set(type, ofType);
+    return remembered(ofType, path, { content, problems }).problems;
+  });
 }
 
 export function inFileOrder(problems: readonly ConfigDiagnostic[], fragments: readonly UnitFragment[]): ConfigDiagnostic[] {

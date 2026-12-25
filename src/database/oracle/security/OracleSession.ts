@@ -18,6 +18,8 @@
 
 
 
+import type { NativeServicesInUse } from '@/network/oracle-net/native/NativeChannel';
+import { DEFAULT_DDL_TRANSFORM } from '../metadata/DdlTransform';
 import { NlsSettings } from '../nls/NlsSettings';
 import { CLIENT_CHARACTER_SET_WITHOUT_NLS_LANG } from '../nls/ClientNls';
 import { ORACLE_ERRORS } from '../OracleConfig';
@@ -173,6 +175,12 @@ export class OracleSession {
   }
 
   /** `null` when every granted role counts; a set otherwise. */
+  private rolePermitted: (role: string) => boolean = () => true;
+
+  confineRoles(permitted: (role: string) => boolean): void { this.rolePermitted = permitted; }
+
+  mayEnableRole(role: string): boolean { return this.rolePermitted(role); }
+
   getEnabledRoles(): ReadonlySet<string> | null { return this.enabledRoles; }
 
   // ── Authentication ──────────────────────────────────────────────
@@ -190,6 +198,7 @@ export class OracleSession {
   readonly terminal: string;
   readonly program: string;
   readonly clientCharacterSet: string;
+  readonly networkServices: NativeServicesInUse | null;
   readonly ipAddress: string | null;
   readonly networkProtocol: string | null;
   /** Source-side hostname (V$SESSION.MACHINE). */
@@ -210,6 +219,7 @@ export class OracleSession {
   action: string | null;
   clientInfo: string | null;
   clientIdentifier: string | null;
+  ddlTransform: import('../metadata/DdlTransform').DdlTransform = DEFAULT_DDL_TRANSFORM;
 
   // ── NLS settings (mutable via ALTER SESSION SET NLS_*) ──────────
   readonly nls = new NlsSettings();
@@ -277,9 +287,10 @@ export class OracleSession {
     this.machine = init.osContext.hostname;
     this.terminal = init.osContext.terminal;
     this.program = init.osContext.program;
+    this.networkServices = init.osContext.networkServices ?? null;
     this.clientCharacterSet = init.osContext.nls?.characterSet ?? CLIENT_CHARACTER_SET_WITHOUT_NLS_LANG;
     this.ipAddress = this.transport === 'tcp' ? init.osContext.clientIp ?? null : null;
-    this.networkProtocol = this.transport === 'tcp' ? 'tcp' : null;
+    this.networkProtocol = this.transport !== 'tcp' ? null : init.osContext.overTls === true ? 'tcps' : 'tcp';
 
     this.instanceId = init.instance.instanceId;
     this.instanceName = init.instance.instanceName;

@@ -25,7 +25,7 @@
 import type { StorageRow, UndoSink } from '../../engine/storage/BaseStorage';
 import { copyWithSerial, sortByPlace } from '../../engine/storage/RowIdentity';
 import { OracleError } from '../../engine/types/DatabaseError';
-import type { TransactionCoordinator } from './TransactionCoordinator';
+import type { TransactionCoordinator, UndoRecordsProvider } from './TransactionCoordinator';
 
 /** The slice of the storage layer needed to record and apply row undo. */
 export interface SnapshotableStorage {
@@ -39,15 +39,15 @@ export interface SnapshotableStorage {
 }
 
 /** One attributed row change; `seq` is a global order across sessions. */
-export type UndoRecord =
+export type UndoRecord = { readonly statement?: number } & (
   | { seq: number; schema: string; table: string; kind: 'insert'; row: StorageRow }
   | { seq: number; schema: string; table: string; kind: 'delete'; row: StorageRow }
-  | { seq: number; schema: string; table: string; kind: 'update'; before: StorageRow; after: StorageRow };
+  | { seq: number; schema: string; table: string; kind: 'update'; before: StorageRow; after: StorageRow });
 
 /** Global mutation order, shared by every session of every instance. */
 let undoSeqSource = 1;
 
-function rowSignature(row: StorageRow): string {
+export function rowSignature(row: StorageRow): string {
   let key = '';
   for (const cell of row) {
     if (cell === null || cell === undefined) key += 'N;';
@@ -127,6 +127,16 @@ export interface UndoApplication {
   advance(stop: () => boolean): boolean;
 }
 
+export interface TransactionalChange {
+  undo(): void;
+  settle?(): void;
+}
+
+interface Savepoint {
+  readonly rows: number;
+  readonly changes: number;
+}
+
 export interface RollbackJob extends UndoApplication {
   finish(): boolean;
 }
@@ -142,21 +152,28 @@ export interface TransactionObserver {
 
 export class TransactionManager implements UndoSink {
   private undoLog: UndoRecord[] = [];
-  /** Savepoint name → undo-log length at creation time. */
-  private savepoints: Map<string, number> = new Map();
+  private changes: TransactionalChange[] = [];
+  private savepoints: Map<string, Savepoint> = new Map();
   private active = false;
   /** True while this manager is reverse-applying its own log. */
   private applyingUndo = false;
-  /** Monotonic per session; bumped on each implicit BEGIN. */
   private txIdCounter = 0;
   private txId = 0;
   private startedAt = 0;
+  private statement = 0;
 
   constructor(
     private readonly storage: SnapshotableStorage,
     private readonly observer: TransactionObserver,
     private readonly coordinator?: TransactionCoordinator,
+    private readonly sessionIdOf: () => string = () => '0',
   ) {}
+
+  get sessionId(): string { return this.sessionIdOf(); }
+
+  otherWritersOf(schema: string, tableName: string): UndoRecordsProvider[] {
+    return this.coordinator?.otherWritersOf(this, schema, tableName) ?? [];
+  }
 
   get isActive(): boolean { return this.active; }
 
@@ -170,7 +187,7 @@ export class TransactionManager implements UndoSink {
   recordInsert(schema: string, tableName: string, row: StorageRow): void {
     if (!this.active || this.applyingUndo) return;
     this.undoLog.push({
-      seq: undoSeqSource++, schema: schema.toUpperCase(), table: tableName.toUpperCase(),
+      seq: undoSeqSource++, statement: this.statement, schema: schema.toUpperCase(), table: tableName.toUpperCase(),
       kind: 'insert', row: [...row],
     });
   }
@@ -178,7 +195,7 @@ export class TransactionManager implements UndoSink {
   recordDelete(schema: string, tableName: string, row: StorageRow): void {
     if (!this.active || this.applyingUndo) return;
     this.undoLog.push({
-      seq: undoSeqSource++, schema: schema.toUpperCase(), table: tableName.toUpperCase(),
+      seq: undoSeqSource++, statement: this.statement, schema: schema.toUpperCase(), table: tableName.toUpperCase(),
       kind: 'delete', row: copyWithSerial(row),
     });
   }
@@ -186,10 +203,21 @@ export class TransactionManager implements UndoSink {
   recordUpdate(schema: string, tableName: string, before: StorageRow, after: StorageRow): void {
     if (!this.active || this.applyingUndo) return;
     this.undoLog.push({
-      seq: undoSeqSource++, schema: schema.toUpperCase(), table: tableName.toUpperCase(),
+      seq: undoSeqSource++, statement: this.statement, schema: schema.toUpperCase(), table: tableName.toUpperCase(),
       kind: 'update', before: [...before], after: [...after],
     });
   }
+
+  enlist(change: TransactionalChange): void {
+    this.begin();
+    this.changes.push(change);
+  }
+
+  private undoChanges(downTo: number): void {
+    for (const change of this.changes.splice(downTo).reverse()) change.undo();
+  }
+
+  startStatement(): void { this.statement += 1; }
 
   /** This session's uncommitted changes for one table (for the coordinator). */
   undoRecordsFor(schema: string, tableName: string): readonly UndoRecord[] {
@@ -213,8 +241,9 @@ export class TransactionManager implements UndoSink {
   begin(): void {
     if (this.active) return;
     this.undoLog = [];
+    this.changes = [];
     this.active = true;
-    this.txId = ++this.txIdCounter;
+    this.txId = this.coordinator?.nextTransactionId() ?? ++this.txIdCounter;
     this.startedAt = performance.now();
     this.coordinator?.registerWriter(this);
     this.observer.onBegin(this.txId);
@@ -225,10 +254,13 @@ export class TransactionManager implements UndoSink {
     const wasActive = this.active;
     const startedAt = this.startedAt;
     const changes = this.undoLog;
+    const settled = this.changes;
     this.undoLog = [];
+    this.changes = [];
     this.savepoints.clear();
     this.active = false;
     this.coordinator?.unregisterWriter(this);
+    for (const change of settled) change.settle?.();
     if (wasActive) this.observer.onCommit(this.txId, performance.now() - startedAt, changes);
     return wasActive;
   }
@@ -246,6 +278,7 @@ export class TransactionManager implements UndoSink {
       advance: (stop) => undo.advance(stop),
       finish: () => {
         const wasActive = this.active;
+        this.undoChanges(0);
         this.undoLog = [];
         this.savepoints.clear();
         this.active = false;
@@ -267,8 +300,9 @@ export class TransactionManager implements UndoSink {
     if (pos === undefined) {
       throw new OracleError(1086, `savepoint '${key}' never established in this session or is invalid`);
     }
-    this.applyUndo(pos);
-    this.undoLog.length = pos;
+    this.applyUndo(pos.rows);
+    this.undoLog.length = pos.rows;
+    this.undoChanges(pos.changes);
     const names = Array.from(this.savepoints.keys());
     for (let i = names.indexOf(key) + 1; i < names.length; i++) {
       this.savepoints.delete(names[i]);
@@ -282,7 +316,7 @@ export class TransactionManager implements UndoSink {
   createSavepoint(name: string): void {
     const key = name.toUpperCase();
     this.savepoints.delete(key);
-    this.savepoints.set(key, this.undoLog.length);
+    this.savepoints.set(key, { rows: this.undoLog.length, changes: this.changes.length });
   }
 
   releaseSavepoint(name: string): void {
@@ -291,7 +325,8 @@ export class TransactionManager implements UndoSink {
 
   private autonomousStack: {
     undoLog: UndoRecord[];
-    savepoints: Map<string, number>;
+    changes: TransactionalChange[];
+    savepoints: Map<string, Savepoint>;
     active: boolean;
     txId: number;
     startedAt: number;
@@ -300,6 +335,7 @@ export class TransactionManager implements UndoSink {
   enterAutonomous(): void {
     this.autonomousStack.push({
       undoLog: this.undoLog,
+      changes: this.changes,
       savepoints: this.savepoints,
       active: this.active,
       txId: this.txId,
@@ -307,6 +343,7 @@ export class TransactionManager implements UndoSink {
     });
     if (this.active) this.coordinator?.unregisterWriter(this);
     this.undoLog = [];
+    this.changes = [];
     this.savepoints = new Map();
     this.active = false;
   }
@@ -316,6 +353,7 @@ export class TransactionManager implements UndoSink {
     if (!saved) return;
     if (this.active) this.rollback();
     this.undoLog = saved.undoLog;
+    this.changes = saved.changes;
     this.savepoints = saved.savepoints;
     this.active = saved.active;
     this.txId = saved.txId;

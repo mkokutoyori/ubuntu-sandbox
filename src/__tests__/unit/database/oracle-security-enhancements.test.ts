@@ -8,7 +8,6 @@
  *   - Data Redaction: REDACTION_POLICIES / REDACTION_COLUMNS / REDACTION_VALUES_FOR_TYPE_FULL
  *   - DBA_REGISTRY / DBA_REGISTRY_HISTORY
  *   - DBA_FEATURE_USAGE_STATISTICS
- *   - DBA_DDL_LOG
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -63,7 +62,7 @@ describe('ALTER USER password change surfaces the correct ORA code', () => {
   it('a weak password under a verifier profile raises ORA-28003, not ORA-28007', () => {
     const sh = newSession('pwc-1');
     sh.processLine("CREATE PROFILE verif_p LIMIT PASSWORD_VERIFY_FUNCTION ORA12C_VERIFY_FUNCTION;");
-    sh.processLine('CREATE USER UPWC IDENTIFIED BY "Str0ngPwd1" PROFILE verif_p;');
+    sh.processLine('CREATE USER UPWC IDENTIFIED BY "Str0ng#Pwd1" PROFILE verif_p;');
     const out = run(sh, 'ALTER USER UPWC IDENTIFIED BY "weak";');
     expect(out).toMatch(/ORA-28003/);
     expect(out).not.toMatch(/ORA-28007/);
@@ -138,19 +137,17 @@ describe('Network ACLs (DBMS_NETWORK_ACL_ADMIN)', () => {
 });
 
 describe('Data Redaction (DBMS_REDACT)', () => {
-  it('REDACTION_POLICIES lists the seeded HR_PII_MASK', () => {
-    const sh = newSession('rdc-1');
-    const out = run(sh, "SELECT OBJECT_OWNER, OBJECT_NAME, POLICY_NAME, ENABLE FROM REDACTION_POLICIES;");
-    expect(out).toMatch(/HR_PII_MASK/);
-    expect(out).toMatch(/HR/);
-    sh.dispose();
-  });
+  const maskSalary = (sh: SqlPlusSubShell): void => {
+    run(sh, "EXEC DBMS_REDACT.ADD_POLICY(object_schema=>'HR', object_name=>'EMPLOYEES', column_name=>'SALARY', policy_name=>'HR_PII_MASK', function_type=>DBMS_REDACT.FULL, expression=>'SYS_CONTEXT(''USERENV'',''SESSION_USER'') != ''HR''')");
+  };
 
-  it('REDACTION_COLUMNS lists the salary column being fully redacted', () => {
-    const sh = newSession('rdc-2');
-    const out = run(sh, "SELECT OBJECT_NAME, COLUMN_NAME, FUNCTION_TYPE FROM REDACTION_COLUMNS WHERE OBJECT_OWNER='HR';");
-    expect(out).toMatch(/SALARY/);
-    expect(out).toMatch(/FULL/);
+  it('ships no redaction policy, as on 19.3, and lists the one added', () => {
+    const sh = newSession('rdc-1');
+    const query = 'SELECT OBJECT_OWNER, OBJECT_NAME, POLICY_NAME, ENABLE FROM REDACTION_POLICIES;';
+    expect(run(sh, query)).not.toMatch(/HR_PII_MASK/);
+    maskSalary(sh);
+    expect(run(sh, query)).toMatch(/HR_PII_MASK/);
+    expect(run(sh, "SELECT COLUMN_NAME, FUNCTION_TYPE FROM REDACTION_COLUMNS WHERE OBJECT_OWNER='HR';")).toMatch(/SALARY[\s\S]*FULL REDACTION/);
     sh.dispose();
   });
 
@@ -164,6 +161,7 @@ describe('Data Redaction (DBMS_REDACT)', () => {
 
   it('actually masks HR.EMPLOYEES.SALARY for non-HR users (FULL → 0)', () => {
     const sh = newSession('rdc-4');
+    maskSalary(sh);
     run(sh, "CREATE USER OBSERVER IDENTIFIED BY pass123;");
     run(sh, "GRANT CREATE SESSION TO OBSERVER;");
     run(sh, "GRANT SELECT ON HR.EMPLOYEES TO OBSERVER;");
@@ -175,6 +173,7 @@ describe('Data Redaction (DBMS_REDACT)', () => {
 
   it('does not mask the same column for HR (policy expression exempts HR)', () => {
     const sh = newSession('rdc-5');
+    maskSalary(sh);
     const out = run(sh, "CONNECT HR/HR;");
     void out;
     const r = run(sh, "SELECT SALARY FROM HR.EMPLOYEES WHERE ROWNUM = 1;");
@@ -203,19 +202,10 @@ describe('component registry + feature usage', () => {
 
   it('DBA_FEATURE_USAGE_STATISTICS reports Data Redaction as used', () => {
     const sh = newSession('reg-3');
+    run(sh, "EXEC DBMS_REDACT.ADD_POLICY(object_schema=>'HR', object_name=>'EMPLOYEES', policy_name=>'P', expression=>'1=1')");
     const out = run(sh, "SELECT NAME, CURRENTLY_USED FROM DBA_FEATURE_USAGE_STATISTICS WHERE NAME='Data Redaction';");
     expect(out).toMatch(/Data Redaction/);
     expect(out).toMatch(/TRUE/);
-    sh.dispose();
-  });
-});
-
-describe('DBA_DDL_LOG (19c)', () => {
-  it('records DDL executed via SQL*Plus', () => {
-    const sh = newSession('ddllog-1');
-    sh.processLine('CREATE TABLE LOGTAB (id NUMBER);');
-    const out = run(sh, "SELECT OPERATION, OBJECT_NAME FROM DBA_DDL_LOG WHERE OBJECT_NAME='LOGTAB';");
-    expect(out).toMatch(/LOGTAB/);
     sh.dispose();
   });
 });

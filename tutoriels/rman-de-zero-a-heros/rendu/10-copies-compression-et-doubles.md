@@ -168,7 +168,7 @@ Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 39      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171141
 41      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171143
 47      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171149
-49      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171218
+49      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171217
 51      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171246
 59      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171320
 61      B  F  A DISK        21-DEC-26       1       1       YES        TAG20261221T171322
@@ -267,14 +267,14 @@ RMAN rappelle l'ancien réglage (`old RMAN configuration parameters`) avant de c
 
 ### Deux exemplaires valent mieux qu'un
 
-Une sauvegarde, c'est un fichier, et un fichier peut se perdre : un disque qui lâche, un administrateur qui fait le ménage un peu trop vite. RMAN sait écrire **plusieurs exemplaires** d'un même jeu de sauvegarde en une seule passe, ce qu'on appelle le *multiplexage* ou *duplexage*. On le demande avec `COPIES` :
+Une sauvegarde, c'est un fichier, et un fichier peut se perdre : un disque qui lâche, un administrateur qui fait le ménage un peu trop vite. RMAN sait écrire **plusieurs exemplaires** d'un même jeu de sauvegarde en une seule passe, ce qu'on appelle le *multiplexage* ou *duplexage*. On le demande avec `COPIES`, placé **avant** ce qu'on sauvegarde (écrit après `TABLESPACE refuge_data`, RMAN le refuse par une erreur de syntaxe) :
 
 ```rman
 oracle@srv-ora:~$ rman target /
 
 connected to target database: ORCL (DBID=1603570525)
 
-RMAN> BACKUP TABLESPACE refuge_data COPIES 2;
+RMAN> BACKUP COPIES 2 TABLESPACE refuge_data;
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
@@ -312,7 +312,7 @@ oracle@srv-ora:~$ rman target /
 connected to target database: ORCL (DBID=1603570525)
 
 RMAN> BACKUP COPIES 2 TABLESPACE refuge_data
-2> FORMAT '/sauvegardes/%d_%T_%U.bkp', '/home/oracle/double/%d_%T_%U.bkp';
+2>   FORMAT '/sauvegardes/%d_%T_%U.bkp', '/home/oracle/double/%d_%T_%U.bkp';
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
@@ -413,8 +413,8 @@ oracle@srv-ora:~$ rman target /
 connected to target database: ORCL (DBID=1603570525)
 
 RMAN> BACKUP AS COMPRESSED BACKUPSET COPIES 2 TABLESPACE refuge_archives
-2> FORMAT '/sauvegardes/%d_%T_%U.bkp', '/home/oracle/double/%d_%T_%U.bkp'
-3> TAG 'archives_2025';
+2>   FORMAT '/sauvegardes/%d_%T_%U.bkp', '/home/oracle/double/%d_%T_%U.bkp'
+3>   TAG 'archives_2025';
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
@@ -449,7 +449,7 @@ List of Backups
 Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 ------- -- -- - ----------- --------------- ------- ------- ---------- ---
 47      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171149
-49      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171218
+49      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171217
 53      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171314
 71      B  F  A DISK        21-DEC-26       1       2       YES        ARCHIVES_2025
 ```

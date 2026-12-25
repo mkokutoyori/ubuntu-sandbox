@@ -3,7 +3,7 @@
  * (docker, PDB FREEPDB1) answers the creating user (SYS for a job created by SYS in another schema), CALENDAR for a calendaring expression (FREQ=DAILY) and PLSQL only for a PL/SQL
  * expression; a job created by a user carries DATABASE_ROLE PRIMARY (ALL is the value of the Oracle-supplied jobs). The role now decides: a PRIMARY job is swept on a primary database, a job whose
  * DATABASE_ROLE was set to LOGICAL STANDBY with DBMS_SCHEDULER.SET_ATTRIBUTE is not (no logical standby is modelled), and any other value is refused.
- * The real answers are replayed in probe-oracle-security-vs-real-oracle (fixtures/oracle-free-java-policy-job-roles-sys-privs-all.json, 10 of its 15 statements fall before the change).
+ * The real answers are replayed in probe-oracle-security-vs-real-oracle (fixtures/oracle-free-java-policy-and-job-roles.json, 10 of its 15 statements fall before the change).
  * Discriminated with git stash on src: 3 of 4 fall here before the change; the witness (a PRIMARY job runs on a primary) passes either way.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';

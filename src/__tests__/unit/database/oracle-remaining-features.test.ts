@@ -106,7 +106,7 @@ describe('Built-in PL/SQL Packages', () => {
     // not resolve and raises ORA-29280. Full behaviour is covered by
     // oracle-utl-file.test.ts.
     test('UTL_FILE.FOPEN rejects a path-style location with ORA-29280', () => {
-      const result = exec(`BEGIN UTL_FILE.FOPEN('/tmp', 'test.txt', 'W'); END`);
+      const result = exec(`DECLARE f UTL_FILE.FILE_TYPE; BEGIN f := UTL_FILE.FOPEN('/tmp', 'test.txt', 'W'); END;`);
       expect(result.message).toMatch(/29280|invalid directory/i);
     });
   });

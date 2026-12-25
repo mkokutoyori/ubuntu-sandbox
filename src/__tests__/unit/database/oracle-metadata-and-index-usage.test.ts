@@ -1,6 +1,6 @@
 /**
  * SQL-driven tests for object-management enhancements:
- *   - DBMS_METADATA.GET_DDL surface (SQL*Plus `DDL` directive)
+ *   - DBMS_METADATA.GET_DDL surface (SELECT … FROM dual)
  *   - ALTER INDEX … MONITORING USAGE
  *   - DBA_OBJECT_USAGE / V$OBJECT_USAGE
  */
@@ -29,13 +29,18 @@ function run(sh: SqlPlusSubShell, sql: string): string {
   return sh.processLine(sql).output.join('\n');
 }
 
-describe('DBMS_METADATA.GET_DDL surface (SQL*Plus DDL directive)', () => {
+function ddl(sh: SqlPlusSubShell, args: string): string {
+  sh.processLine('set long 20000 pagesize 0 linesize 200');
+  return run(sh, `select dbms_metadata.get_ddl(${args}) from dual;`);
+}
+
+describe('DBMS_METADATA.GET_DDL surface', () => {
   it('reproduces CREATE TABLE for a user-created table', () => {
     const sh = newSession('ddl-tbl-1');
     sh.processLine('CREATE TABLE SYS.METATAB (ID NUMBER(10) NOT NULL, NAME VARCHAR2(60));');
-    const out = run(sh, 'DDL TABLE SYS.METATAB;');
+    const out = ddl(sh, "'TABLE','METATAB','SYS'");
     expect(out).toMatch(/CREATE TABLE "SYS"\."METATAB"/);
-    expect(out).toMatch(/"ID" NUMBER\(10\)/);
+    expect(out).toMatch(/"ID" NUMBER\(10,0\)/);
     expect(out).toMatch(/"NAME" VARCHAR2\(60\)/);
     sh.dispose();
   });
@@ -43,7 +48,7 @@ describe('DBMS_METADATA.GET_DDL surface (SQL*Plus DDL directive)', () => {
   it('reproduces CREATE TABLE with default schema = current user', () => {
     const sh = newSession('ddl-tbl-2');
     sh.processLine('CREATE TABLE MYTAB (X NUMBER);');
-    const out = run(sh, 'DDL MYTAB;');
+    const out = ddl(sh, "'TABLE','MYTAB'");
     expect(out).toMatch(/CREATE TABLE "SYS"\."MYTAB"/);
     expect(out).toMatch(/"X" NUMBER/);
     sh.dispose();
@@ -53,7 +58,7 @@ describe('DBMS_METADATA.GET_DDL surface (SQL*Plus DDL directive)', () => {
     const sh = newSession('ddl-idx-1');
     sh.processLine('CREATE TABLE T_IDX (ID NUMBER, NAME VARCHAR2(30));');
     sh.processLine('CREATE INDEX T_IDX_NAME_IX ON T_IDX (NAME);');
-    const out = run(sh, 'DDL INDEX SYS.T_IDX_NAME_IX;');
+    const out = ddl(sh, "'INDEX','T_IDX_NAME_IX','SYS'");
     expect(out).toMatch(/CREATE INDEX "SYS"\."T_IDX_NAME_IX"/);
     expect(out).toMatch(/ON "SYS"\."T_IDX"/);
     sh.dispose();
@@ -62,8 +67,8 @@ describe('DBMS_METADATA.GET_DDL surface (SQL*Plus DDL directive)', () => {
   it('reproduces CREATE SEQUENCE', () => {
     const sh = newSession('ddl-seq-1');
     sh.processLine('CREATE SEQUENCE S1 START WITH 100 INCREMENT BY 5 CACHE 20;');
-    const out = run(sh, 'DDL SEQUENCE S1;');
-    expect(out).toMatch(/CREATE SEQUENCE "SYS"\."S1"/);
+    const out = ddl(sh, "'SEQUENCE','S1'");
+    expect(out).toMatch(/CREATE SEQUENCE  "SYS"\."S1"/);
     expect(out).toMatch(/INCREMENT BY 5/);
     expect(out).toMatch(/CACHE 20/);
     sh.dispose();
@@ -71,15 +76,16 @@ describe('DBMS_METADATA.GET_DDL surface (SQL*Plus DDL directive)', () => {
 
   it('reproduces CREATE USER for an existing schema', () => {
     const sh = newSession('ddl-usr-1');
-    const out = run(sh, 'DDL USER HR;');
+    const out = ddl(sh, "'USER','HR'");
     expect(out).toMatch(/CREATE USER "HR"/);
-    expect(out).toMatch(/PROFILE "DEFAULT"/);
+    expect(out).toMatch(/DEFAULT TABLESPACE "USERS"/);
+    expect(out).not.toMatch(/PROFILE/);
     sh.dispose();
   });
 
   it('returns ORA-31603 for an unknown object', () => {
     const sh = newSession('ddl-err-1');
-    const out = run(sh, 'DDL TABLE SYS.DOES_NOT_EXIST;');
+    const out = ddl(sh, "'TABLE','DOES_NOT_EXIST','SYS'");
     expect(out).toMatch(/ORA-31603/);
     sh.dispose();
   });

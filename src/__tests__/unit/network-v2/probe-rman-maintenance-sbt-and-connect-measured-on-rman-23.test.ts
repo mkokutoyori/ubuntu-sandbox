@@ -31,7 +31,7 @@ describe('maintenance channel allocation', () => {
     const out = run('allocate channel for maintenance device type sbt;');
     expect(out).toMatch(/RMAN-03009: failure of allocate command on ORA_MAINT_SBT_TAPE_1 channel at \d\d\/\d\d\/\d{4} \d\d:\d\d:\d\d/);
     expect(out).toContain('ORA-19554: error allocating device, device type: SBT_TAPE, device name: ');
-    expect(out).toContain('ORA-27211: failed to load media management library\nAdditional information: 2');
+    expect(out).toContain('ORA-27211: Failed to load Media Management Library\nAdditional information: 2');
   });
 
   it('counts the attempts of the session in the channel name', () => {

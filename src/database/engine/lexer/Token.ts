@@ -116,3 +116,13 @@ export const SQL_KEYWORDS = new Set([
   // Misc
   'IF', 'REPLACE', 'FORCE', 'NOFORCE', 'OR',
 ]);
+
+const CLOSING_DELIMITERS: Readonly<Record<string, string>> = { '[': ']', '{': '}', '<': '>', '(': ')' };
+
+export function isUnterminatedString(token: Token): boolean {
+  if (token.type !== TokenType.STRING_LITERAL) return false;
+  const alternative = /^n?q'([\s\S]?)/i.exec(token.value);
+  if (alternative === null) return !/^n?'(?:[^']|'')*'$/i.test(token.value);
+  const opening = alternative[1];
+  return token.value.length < alternative[0].length + 2 || !token.value.endsWith(`${CLOSING_DELIMITERS[opening] ?? opening}'`);
+}

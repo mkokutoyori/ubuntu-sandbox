@@ -100,8 +100,8 @@ Ce poste a l'adresse `192.168.10.10` et passe par `192.168.10.1`, le routeur, po
 ```powershell
 PS C:\Users\User> ping -n 2 192.168.20.10
 Pinging 192.168.20.10 with 32 bytes of data:
-Reply from 192.168.20.10: bytes=32 time=<1ms TTL=127
-Reply from 192.168.20.10: bytes=32 time=<1ms TTL=127
+Reply from 192.168.20.10: bytes=32 time<1ms TTL=127
+Reply from 192.168.20.10: bytes=32 time<1ms TTL=127
 
 Ping statistics for 192.168.20.10:
     Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),

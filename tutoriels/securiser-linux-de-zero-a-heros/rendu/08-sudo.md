@@ -29,7 +29,7 @@ camille@srv-tilleuls:~$ head -n 1 /etc/shadow
 head: cannot open '/etc/shadow' for reading: Permission denied
 camille@srv-tilleuls:~$ sudo head -n 1 /etc/shadow
 [sudo] password for camille:
-root:$6$0FJOBpCLVeiwsxP/$FtMuw/l1ZCjSm0Spyp.OJ950gGJI1fyEay7k9DlnHqwODOYjMA8QY0l060T8gllMAlrdk4Fg13HWaESRyUol01:20810:0:99999:7:::
+root:$6$3/YGnXeFMeyzp29D$kxH/0XCuJ4ZsUNjwiKgsSEffu5qr6ZQj8fxn0NyjWzME/m/3.iT7q7Gsww1c2kCjbzOWL6BnkSFFuhWBT44xv1:20810:0:99999:7:::
 ```
 
 Sans `sudo`, Camille se fait refuser l'accès, comme au chapitre 3. Avec `sudo`, la commande s'exécute en `root` : elle voit la ligne de `root` dans `/etc/shadow`. Et c'est bien **son** mot de passe à elle que nous avons donné à `sudo`, pas celui de `root`. Il le demande par une petite invite, `[sudo] password for camille:`, et n'affiche rien pendant que vous tapez (pas même des étoiles : c'est normal).

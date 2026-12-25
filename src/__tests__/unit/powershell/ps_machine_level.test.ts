@@ -575,9 +575,9 @@ describe('7. Service Management', () => {
   it('should deny stopping a critical service', async () => {
     const pc = createPC();
     const ps = createPS(pc);
-    const result = await run(ps, 'Stop-Service -Name winlogon');
-    expect(result).toContain("cannot be stopped due to the following error: Cannot stop 'winlogon' service on computer '.'.");
-    expect(await run(ps, 'Stop-Service -Name winlogon -ErrorAction SilentlyContinue')).toBe('');
+    const result = await run(ps, 'Stop-Service -Name LSM');
+    expect(result).toContain("cannot be stopped due to the following error: Cannot stop 'LSM' service on computer '.'.");
+    expect(await run(ps, 'Stop-Service -Name LSM -ErrorAction SilentlyContinue')).toBe('');
   });
 });
 

@@ -59,17 +59,36 @@ export class ColumnStatistics {
     readonly lastAnalyzed: Date,
     readonly sampleSize: number,
     readonly analyzed: boolean = false,
+    readonly bounds: readonly [lowest: CellValue, highest: CellValue] | undefined = undefined,
   ) {}
 }
 
-export function histogramSizeFor(methodOpt: string | undefined, column: string, all: readonly string[], indexed: readonly string[]): number {
-  const text = (methodOpt ?? '').toUpperCase().trim();
+const MOST_BUCKETS = 254;
+const AUTOMATIC_METHOD = 'FOR ALL COLUMNS SIZE AUTO';
+
+export function deservesHistogram(values: readonly CellValue[]): boolean {
+  const counts = new Map<string, number>();
+  for (const value of values) if (value !== null && value !== undefined) counts.set(String(value), (counts.get(String(value)) ?? 0) + 1);
+  if (counts.size === 0) return false;
+  if (counts.size <= MOST_BUCKETS) return true;
+  const popular = values.length / MOST_BUCKETS;
+  for (const count of counts.values()) if (count > popular) return true;
+  return false;
+}
+
+export interface AutomaticHistogram {
+  readonly used: boolean;
+  readonly deserved: () => boolean;
+}
+
+export function histogramSizeFor(methodOpt: string | undefined, column: string, all: readonly string[], indexed: readonly string[], automatic: AutomaticHistogram): number {
+  const text = (methodOpt ?? AUTOMATIC_METHOD).toUpperCase().trim();
   if (text === '') return 1;
   const upper = column.toUpperCase();
   let size = 1;
   for (const clause of text.split(/\bFOR\b/).map(part => part.trim()).filter(Boolean)) {
     const all_ = /^ALL\s+(?:INDEXED\s+|HIDDEN\s+)?COLUMNS\b\s*(?:SIZE\s+(\w+))?/.exec(clause);
-    const wanted = (token: string | undefined): number => (token === undefined ? 75 : token === 'AUTO' || token === 'SKEWONLY' ? 1 : token === 'REPEAT' ? 1 : Number(token));
+    const wanted = (token: string | undefined): number => (token === undefined ? 75 : token === 'SKEWONLY' || (token === 'AUTO' && automatic.used) ? (automatic.deserved() ? MOST_BUCKETS : 1) : token === 'AUTO' ? 1 : token === 'REPEAT' ? 1 : Number(token));
     if (all_ !== null) {
       const indexedOnly = /^ALL\s+INDEXED/.test(clause);
       if (!indexedOnly || indexed.some(name => name.toUpperCase() === upper)) size = wanted(all_[1]);
@@ -87,7 +106,7 @@ export function histogramSizeFor(methodOpt: string | undefined, column: string, 
       if (sized !== null && listed[1].split(/\s+/).filter(token => token.replace(/[",]/g, '') === upper).length > 0) size = wanted(sized[1]);
     }
   }
-  return Number.isFinite(size) ? Math.min(254, size) : 1;
+  return Number.isFinite(size) ? Math.min(MOST_BUCKETS, size) : 1;
 }
 
 export function buildHistogram(values: readonly CellValue[], size: number): { kind: HistogramKind; buckets: { endpoint: number; value: string }[] } | null {
@@ -172,9 +191,14 @@ export class StatisticsManager {
   private partitionIndexStats = new Map<string, { partitionName: string; position: number; stats: IndexStatistics }[]>();
   private partitionColumnStats = new Map<string, { partitionName: string; position: number; stats: ColumnStatistics }[]>();
 
+  private columnsUsed = new Set<string>();
   private lockedStatistics = new Map<string, Set<'DATA' | 'CACHE'>>();
 
   constructor(private readonly storage: OracleStorage) {}
+
+  noteColumnUse(owner: string, table: string, column: string): void {
+    this.columnsUsed.add(`${owner}.${table}.${column}`.toUpperCase());
+  }
 
   lockedStattype(owner: string, tableName: string): 'ALL' | 'DATA' | 'CACHE' | null {
     const locked = this.lockedStatistics.get(`${owner.toUpperCase()}.${tableName.toUpperCase()}`);
@@ -199,10 +223,43 @@ export class StatisticsManager {
 
   // ── DBMS_STATS surface ─────────────────────────────────────────
 
+  private indexedPositions(idx: IndexMeta, meta: TableMeta): number[] {
+    return idx.columns.map((column, position) => {
+      const words = (idx.expressions?.[position] ?? column).toUpperCase().match(/[A-Z][\w$#]*/g) ?? [];
+      return meta.columns.findIndex((candidate) => words.some((word) => word === candidate.name.toUpperCase()));
+    });
+  }
+
+  rowLengthOf(ownerIn: string, tableIn: string, sampledRows: number): number | undefined {
+    const [owner, table] = [ownerIn.toUpperCase(), tableIn.toUpperCase()];
+    const meta = this.storage.getTableMeta(owner, table);
+    if (meta === undefined) return undefined;
+    const rows = this.storage.getRows(owner, table).slice(0, sampledRows);
+    if (rows.length === 0) return 0;
+    const total = rows.reduce((sum, row) => sum + meta.columns.reduce((length, column, at) => length + storedValueLength(row[at], column.dataType.baseType === 'DATE'), 0), 0);
+    return Math.round(total / rows.length);
+  }
+
+  measureColumn(ownerIn: string, tableIn: string, column: string): ColumnStatistics | null {
+    const [owner, table] = [ownerIn.toUpperCase(), tableIn.toUpperCase()];
+    const meta = this.storage.getTableMeta(owner, table);
+    const position = meta?.columns.findIndex((candidate) => candidate.name.toUpperCase() === column.toUpperCase()) ?? -1;
+    if (meta === undefined || position < 0) return null;
+    return this.columnStatisticsOf(owner, table, meta.columns[position], this.storage.getRows(owner, table).map((row) => row[position]), hostNowDate(), 1);
+  }
+
+  measureIndex(ownerIn: string, tableIn: string, idx: IndexMeta): IndexStatistics | null {
+    const [owner, table] = [ownerIn.toUpperCase(), tableIn.toUpperCase()];
+    const meta = this.storage.getTableMeta(owner, table);
+    if (meta === undefined) return null;
+    const rows = this.storage.getRows(owner, table);
+    return this.indexStatisticsOf(indexOwnerOf(idx, owner), idx, meta, rows, this.rowLengthOf(owner, table, rows.length) ?? 0, hostNowDate(), 1);
+  }
+
   private indexStatisticsOf(
     owner: string, idx: IndexMeta, meta: TableMeta, rows: readonly StorageRow[], avgRowLen: number, now: Date, sampleRatio: number,
   ): IndexStatistics {
-    const colIndices = idx.columns.map((cn) => meta.columns.findIndex((c) => c.name.toUpperCase() === cn.toUpperCase()));
+    const colIndices = this.indexedPositions(idx, meta);
     const keyTuples = rows.map((r) => colIndices.map((ci) => ci >= 0 ? String(r[ci] ?? '') : '').join('\x00'));
     const distinctKeys = idx.unique ? rows.length : Math.max(1, new Set(keyTuples).size);
     const keyLength = rows.length === 0 ? 0 : Math.round(rows.slice(0, 500).reduce((sum, r) => sum + colIndices.reduce((inner, ci) => inner + (ci >= 0 ? storedValueLength(r[ci], meta.columns[ci].dataType.baseType === 'DATE') : 0), 0), 0) / Math.min(rows.length, 500));
@@ -241,6 +298,7 @@ export class StatisticsManager {
       owner, tableName, c.name.toUpperCase(), distinct, values.length - non.length, 1,
       distinct === 0 ? 0 : Math.round(1e9 / distinct) / 1e9, avgColLen,
       encoded(ordered[0]), encoded(ordered[ordered.length - 1]), 'NONE', now, Math.max(1, Math.floor(non.length * sampleRatio)), analyzed,
+      ordered.length === 0 ? undefined : [ordered[0], ordered[ordered.length - 1]],
     );
   }
 
@@ -269,13 +327,14 @@ export class StatisticsManager {
       // Drop stale histogram buckets for this column, then re-fill.
       this.histogramBuckets = this.histogramBuckets.filter(b =>
         !(b.owner === owner && b.tableName === tableName && b.columnName === c.name.toUpperCase()));
-      const size = histogramSizeFor(methodOpt, c.name, meta.columns.map(column => column.name), this.storage.getIndexes(owner, tableName).flatMap(index => index.columns));
+      const size = analyze ? 1 : histogramSizeFor(methodOpt, c.name, meta.columns.map(column => column.name), this.storage.getIndexes(owner, tableName).flatMap(index => index.columns),
+        { used: this.columnsUsed.has(`${owner}.${tableName}.${c.name.toUpperCase()}`), deserved: () => deservesHistogram(values) });
       const built = size > 1 ? buildHistogram(values, size) : null;
       if (built !== null) {
         this.columnStats.set(`${owner}.${tableName}.${c.name}`, new ColumnStatistics(
           stats.owner, stats.tableName, stats.columnName, stats.numDistinct, stats.numNulls, built.buckets.length,
           built.kind === 'FREQUENCY' ? Number((1 / (2 * Math.max(1, values.length - stats.numNulls))).toPrecision(15)) : stats.density, stats.avgColLen,
-          stats.lowValue, stats.highValue, built.kind, stats.lastAnalyzed, stats.sampleSize, stats.analyzed,
+          stats.lowValue, stats.highValue, built.kind, stats.lastAnalyzed, stats.sampleSize, stats.analyzed, stats.bounds,
         ));
         for (const bucket of built.buckets) this.histogramBuckets.push(new HistogramBucket(owner, tableName, c.name.toUpperCase(), bucket.endpoint, bucket.value, bucket.value));
       } else if (stats.numNulls < values.length) {
@@ -453,6 +512,14 @@ export class StatisticsManager {
   getTableStats(owner: string, table: string): TableStatistics | undefined {
     return this.tableStats.get(`${owner.toUpperCase()}.${table.toUpperCase()}`);
   }
+  getColumnStats(owner: string, table: string, column: string): ColumnStatistics | undefined {
+    return this.columnStats.get(`${owner.toUpperCase()}.${table.toUpperCase()}.${column}`);
+  }
+
+  getIndexStats(owner: string, indexName: string): IndexStatistics | undefined {
+    return this.indexStats.get(`${owner.toUpperCase()}.${indexName.toUpperCase()}`);
+  }
+
   getAllTableStats(): TableStatistics[] { return [...this.tableStats.values()]; }
   getAllColumnStats(): ColumnStatistics[] { return [...this.columnStats.values()]; }
   getAllHistogramBuckets(): HistogramBucket[] { return this.histogramBuckets; }

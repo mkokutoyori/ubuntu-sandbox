@@ -54,7 +54,7 @@ describe('ScheduledTask cmdlets', () => {
     await run(sh, 'Register-ScheduledTask -TaskName Trash');
     await run(sh, 'Unregister-ScheduledTask -TaskName Trash');
     const out = await run(sh, 'Get-ScheduledTask -TaskName Trash');
-    expect(out).not.toContain('Trash');
+    expect(out).toBe("Get-ScheduledTask: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Trash'.  Verify the value of the property and retry.");
   });
 });
 

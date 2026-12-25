@@ -14,7 +14,8 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import {
   X, Minus, Maximize2, Copy, Circle, Download, Settings2, Lightbulb, ClipboardPaste, Plus,
 } from 'lucide-react';
-import { Equipment, isFullyImplemented } from '@/network';
+import type { Equipment } from '@/network';
+import { isFullyImplemented } from '@/network/core/deviceCatalog';
 import { consolePortUnique } from '@/network/equipment/HostCapabilities';
 import { TerminalView, useTerminalSession } from '@/components/terminal/TerminalView';
 import type { TerminalSession } from '@/terminal/sessions/TerminalSession';

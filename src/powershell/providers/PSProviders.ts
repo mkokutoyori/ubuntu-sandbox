@@ -75,6 +75,8 @@ export interface ServiceInfo {
   /** Services that depend on this one (DependentServices) — reverse lookup. */
   dependents: string[];
   canPauseAndContinue: boolean;
+  canShutdown: boolean;
+  canStop: boolean;
   /** PID of the hosting process, or 0 when not running. */
   processId: number;
 }
@@ -95,6 +97,7 @@ export interface ProcessInfo {
   status: string;
   sessionId: number;
   critical: boolean;
+  path?: string;
 }
 
 export interface UserInfo {
@@ -1869,7 +1872,7 @@ export interface ScheduledTaskInfo {
   principal?: { userId: string; runLevel: string };
   /** Renseigné par le planificateur après chaque exécution. */
   lastRunTime?: Date;
-  lastResult?: string;
+  lastResult?: number;
   /**
    * Ce que `schtasks /query /v` imprime en plus des trois colonnes.
    * Décrit la même ligne de la même table que `WinScheduledTask` : une

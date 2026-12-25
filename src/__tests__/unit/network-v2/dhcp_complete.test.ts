@@ -113,8 +113,10 @@ describe('Group 1: DHCP Client/Server Unit Tests', () => {
       // Verify configuration
       const showPool = await router.executeCommand('show ip dhcp pool');
       expect(showPool).toContain('LAN-POOL');
-      expect(showPool).toContain('192.168.1.0/24');
-      expect(showPool).toContain('2 days');
+      expect(showPool).toContain('192.168.1.1      - 192.168.1.254');
+      const running = await router.executeCommand('show running-config');
+      expect(running).toContain(' network 192.168.1.0 255.255.255.0');
+      expect(running).toContain(' lease 2');
       
       const showExcluded = await router.executeCommand('show ip dhcp excluded-address');
       expect(showExcluded).toContain('192.168.1.1');

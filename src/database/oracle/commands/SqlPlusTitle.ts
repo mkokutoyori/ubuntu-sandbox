@@ -150,7 +150,7 @@ function parseTitle(source: string, oldFormAllowed: boolean): { title?: SqlPlusT
 export function titleListing(name: TitleName, title: SqlPlusTitle): string[] {
   const state = title.on ? 'ON' : 'OFF';
   if (title.source === null) return [REPORT_TITLES.has(name) ? `${name} ${state} and is NULL` : `${name} ${state} and is the first few characters of the next SELECT statement`];
-  return [`${name} ${state}${title.page ? ' page' : ''} and is the following ${title.source.length} characters:`, title.source];
+  return [`${name} ${state}${title.page ? ' page' : ''} and is the following ${title.source.length} ${title.source.length === 1 ? 'character' : 'characters'}:`, title.source];
 }
 
 export function runTitleCommand(name: TitleName, current: SqlPlusTitle, args: string): { title: SqlPlusTitle; output: string[] } {
@@ -205,7 +205,7 @@ function centeredDown(text: string, width: number): string {
 
 function renderOldForm(segments: readonly string[], position: TitlePosition, context: TitleContext): string[] {
   const centered = segments.map(segment => centeredDown(segment, context.linesize));
-  if (position === 'bottom') return ['', ...centered];
+  if (position === 'bottom') return centered;
   const header = new TitleLine(context.linesize);
   const label = pageLabel(context.pageLabel, context.page);
   header.write(0, context.date, false);

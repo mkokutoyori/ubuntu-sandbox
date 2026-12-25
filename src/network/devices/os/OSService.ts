@@ -16,7 +16,7 @@ import { simulationDate } from '@/network/core/SystemClock';
 import type { PortSpec } from '../../core/ports/PortNumber';
 
 export type ServiceState = 'inactive' | 'activating' | 'active' | 'deactivating' | 'failed';
-export type EnabledState = 'enabled' | 'disabled' | 'static' | 'masked' | 'alias' | 'indirect';
+export type EnabledState = 'enabled' | 'disabled' | 'static' | 'masked' | 'alias' | 'indirect' | 'transient';
 export type StartType = 'automatic' | 'manual' | 'disabled' | 'delayed-auto' | 'triggered';
 export type RestartPolicy = 'no' | 'always' | 'on-success' | 'on-failure' | 'on-abnormal' | 'on-watchdog' | 'on-abort';
 export type ServiceType = 'simple' | 'forking' | 'oneshot' | 'notify' | 'idle' | 'dbus';

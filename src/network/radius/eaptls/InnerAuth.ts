@@ -11,6 +11,8 @@ export interface InnerAuthServer {
   /** Process the peer's tunneled response; `result` stays null while more rounds are needed. */
   handle(incoming: Uint8Array): { next: Uint8Array | null; result: 'accept' | 'reject' | null };
   authenticatedUser(): string | null;
+  claimedUser?(): string | null;
+  hasRefused?(): boolean;
 }
 
 export interface InnerAuthPeer {

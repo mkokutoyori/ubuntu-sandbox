@@ -58,10 +58,10 @@ const endOfPartTwo = (lab: string): readonly TutorialStep[] => [...network(lab),
   ]),
 ])];
 
-const endOfPartThree = (lab: string): readonly TutorialStep[] => [...network(lab), ...health(lab, [
-  server('ports', "(Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique) -join ' '", [/^22 135 445 3389 5986$/m]),
+const closedServer = (lab: string, ports: string, ruleCount: number): readonly TutorialStep[] => [...network(lab), ...health(lab, [
+  server('ports', "(Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique) -join ' '", [new RegExp(`^${ports}$`, 'm')]),
   server('pare-feu', 'Get-NetFirewallProfile | Format-Table Name,DefaultInboundAction,LogBlocked', [/^Domain\s+Block\s+True\s*$/m, /^Private\s+Block\s+True\s*$/m, /^Public\s+Block\s+True\s*$/m]),
-  server('regles', 'Compare-Object (Get-Content C:\\Administration\\regles.txt) (Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object)\n(Get-Content C:\\Administration\\regles.txt).Count', [/^22$/m], { forbids: [/=>/, /<=/] }),
+  server('regles', 'Compare-Object (Get-Content C:\\Administration\\regles.txt) (Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object)\n(Get-Content C:\\Administration\\regles.txt).Count', [new RegExp(`^${ruleCount}$`, 'm')], { forbids: [/=>/, /<=/] }),
   server('relais', 'netsh interface portproxy show all\nGet-ItemProperty "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient" | Format-List Enable*', [/^EnableMulticast : 0$/m], { forbids: [/8445/] }),
   powershell('poste-admin', 'PC-ADMIN', reach('22,135,445,3389,5986'), [reached(22, true), reached(135, false), reached(445, true), reached(3389, true), reached(5986, true)]),
   powershell('poste-compta', 'PC-COMPTA', reach('445,3389,5986'), [reached(445, true), reached(3389, true), reached(5986, false)]),
@@ -70,8 +70,22 @@ const endOfPartThree = (lab: string): readonly TutorialStep[] => [...network(lab
   powershell('bureau-a-distance-technicien', 'PC-ADMIN', `${MSTSC}\nhostname\nlogoff`, [/^SRV-ARPEGE$/m], { typed: TECHNICIAN_CREDENTIALS }),
 ])];
 
+const endOfPartThree = (lab: string): readonly TutorialStep[] => closedServer(lab, '22 135 445 3389 5986', 22);
+
+const endOfPartFour = (lab: string): readonly TutorialStep[] => [...closedServer(lab, '22 135 445 3389 5986 8530', 23), ...health(lab, [
+  server('controle', 'pwsh -File C:\\Administration\\controle.ps1', [
+    /^Dernier correctif\s+: KB5073457$/m, /^Protection active\s+: True$/m, /^Age des signatures\s+: [01] jour/m, /^Exclusions\s+:\s*$/m,
+    /^Services modifies\s+:\s*$/m, /^Ports modifies\s+:\s*$/m, /^Regles modifiees\s+:\s*$/m,
+  ]),
+  server('services', 'Get-Service Spooler,bthserv,wuauserv | Format-Table Name,StartType', [/^Spooler\s+Disabled\s*$/m, /^bthserv\s+Disabled\s*$/m, /^wuauserv\s+Manual\s*$/m]),
+  server('intrus-partis', 'Get-Service WinTurbo,CopieNuit\nGet-ChildItem C:\\Users\\Public -File', [/Cannot find any service with service name 'WinTurbo'/], { forbids: [/turbo\.exe/, /cle\.com/] }),
+  server('taches', 'Get-ScheduledTask Arpege-* | Format-Table TaskName,State', [/^Arpege-Definitions\s+Ready/m, /^Arpege-Controle\s+Ready/m]),
+  server('controle-du-lendemain', 'Get-Content C:\\Administration\\controle.txt', [/^Services modifies\s+:\s*$/m], { advanceMs: 86_400_000 }),
+])];
+
 export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '00-cabinet.json': departure('00-cabinet'),
   '10-fin-de-la-partie-2.json': endOfPartTwo('10-fin-de-la-partie-2'),
   '17-fin-de-la-partie-3.json': endOfPartThree('17-fin-de-la-partie-3'),
+  '21-fin-de-la-partie-4.json': endOfPartFour('21-fin-de-la-partie-4'),
 };

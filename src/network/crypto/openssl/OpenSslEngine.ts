@@ -28,7 +28,7 @@ import { encodeOcspRequest, decodeOcspRequest, encodeOcspResponse, decodeOcspRes
 import { parseGroupList } from '@/network/tls/legacy/sslConf';
 import { signCertificate, type X509Certificate } from '@/network/pki/X509Certificate';
 import { canonicalSerial, sameSerial } from '@/network/pki/der/X509Der';
-import { opensslDistinguishedName, slashDistinguishedName, splitDistinguishedName } from '@/network/pki/der/DistinguishedName';
+import { longAttributeName, opensslDistinguishedName, slashDistinguishedName, splitDistinguishedName } from '@/network/pki/der/DistinguishedName';
 import { certToPem, pemToCert as strictPemToCert, pemToCertChain, pemToCsr as strictPemToCsr, crlToPem, pemToCrl as strictPemToCrl, type CertificateRequest, derFromPem, pemToPrivateKeyWithPassphrase } from '@/network/pki/pem';
 
 function pemToCert(text: string): X509Certificate | null { return strictPemToCert(inputPem(text, 'CERTIFICATE')); }
@@ -71,6 +71,9 @@ import { inputPem, passPhraseSource, pemToPrivateKey, privateKeyInput } from './
 import {
   briefReport, connectionRefused, failedHandshakeReport, isDnsName, lookupFailed, peerVerification, type PeerVerification,
 } from './OpenSslSClientReport';
+import { openFailed, printErrors, storeOpenFailed, withErrors } from './OpenSslErrorQueue';
+import { caSetting, certificateDetails, certificateWithText, indexProblem, loadCaConfiguration, requiredCaSetting, rotateCaFiles, subjectUnderPolicy } from './OpenSslCa';
+import type { CertificateExtensions } from './X509v3Config';
 import { runReq } from './OpenSslReq';
 import { runVerify } from './OpenSslVerify';
 import { extensionsFromFile, runX509 } from './OpenSslX509';
@@ -99,6 +102,10 @@ const IMPLEMENTED = new Set([
 
 function unreadable(host: OpenSslHost, path: string): string {
   return strerror(host.readErrno(path) ?? 'ENOENT');
+}
+
+function missingFile(host: OpenSslHost, what: string, path: string): string {
+  return `${withErrors(host, `Could not open file or uri for loading ${what} from ${path}`, storeOpenFailed(path, host.readErrno(path) ?? 'ENOENT'))}\nUnable to load ${what}`;
 }
 
 function unwritable(host: OpenSslHost, path: string): string {
@@ -399,12 +406,12 @@ function lireIndex(host: OpenSslHost, chemin: string = CA_INDEX): CaIndexEntry[]
   return out;
 }
 
-function ecrireIndex(host: OpenSslHost, entrees: readonly CaIndexEntry[]): boolean {
+function ecrireIndex(host: OpenSslHost, entrees: readonly CaIndexEntry[], chemin: string = CA_INDEX): boolean {
   const texte = entrees
     .map((e) => `${e.etat}\t${e.expiration}\t${e.revocation}\t${e.serie}\tunknown\t${e.sujet}`)
     .join('\n');
-  host.ensureDirectory(CA_INDEX.slice(0, CA_INDEX.lastIndexOf('/')));
-  return host.writeFile(CA_INDEX, texte + '\n');
+  host.ensureDirectory(chemin.slice(0, chemin.lastIndexOf('/')));
+  return host.writeFile(chemin, texte + '\n');
 }
 
 /** `YYMMDDHHMMSSZ` — le format de date de l'index et des CRL. */
@@ -696,35 +703,51 @@ function runOcsp(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   return finish(printed.ok ? code : 1);
 }
 
-const LONG_ATTRIBUTE_NAMES: Readonly<Record<string, string>> = {
-  C: 'countryName', ST: 'stateOrProvinceName', L: 'localityName', O: 'organizationName',
-  OU: 'organizationalUnitName', CN: 'commonName', emailAddress: 'emailAddress', DC: 'domainComponent',
-  serialNumber: 'serialNumber', title: 'title', SN: 'surname', GN: 'givenName', street: 'streetAddress', UID: 'userId',
-};
-
 function subjectAttributeLines(subject: string): string[] {
   return splitDistinguishedName(subject).map(({ type, value }) => {
     const kind = type === 'C' || type === 'serialNumber' ? 'PRINTABLE' : type === 'DC' || type === 'emailAddress' ? 'IA5STRING' : 'ASN.1 12';
-    return `${padToWidth(LONG_ATTRIBUTE_NAMES[type] ?? type, 22)}:${kind}:'${value}'`;
+    return `${padToWidth(longAttributeName(type), 22)}:${kind}:'${value}'`;
   });
 }
 
 function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   const { opts } = parseArgs('ca', argv);
-  const cheminCa = opts.get('-cert');
-  const cheminCle = opts.get('-keyfile');
+  const configPath = textOption(opts, '-config');
+  const configuration = configPath === undefined ? null : loadCaConfiguration(host, configPath, textOption(opts, '-name'));
+  if (configuration?.ok === false) return fail(configuration.error);
+  const configured = configuration?.value;
+  const using = configured === undefined ? '' : `Using configuration from ${configured.file}\n`;
+  const settings = new Map<string, string>();
+  if (configured !== undefined) {
+    const demanded = [
+      ...(opts.has('-keyfile') ? [] : ['private_key']), ...(opts.has('-cert') ? [] : ['certificate']), 'database',
+      ...(opts.has('-in') || opts.has('-infiles') ? ['new_certs_dir', 'serial'] : []),
+    ];
+    for (const name of demanded) {
+      const value = requiredCaSetting(host, configured, name);
+      if (value.ok === false) return fail(using + value.error);
+      settings.set(name, value.value);
+    }
+  }
+  const cheminCa = opts.get('-cert') ?? settings.get('certificate');
+  const cheminCle = opts.get('-keyfile') ?? settings.get('private_key');
+  const databasePath = settings.get('database') ?? CA_INDEX;
+  const serialPath = settings.get('serial') ?? CA_SERIAL;
+  const crlNumberPath = configured === undefined ? CA_CRL_NUMBER : caSetting(configured, 'crlnumber');
   if (typeof cheminCa !== 'string' || typeof cheminCle !== 'string') {
     return fail('openssl: ca: -cert and -keyfile are required');
   }
   const texteCa = host.readFile(cheminCa);
   const texteCle = host.readFile(cheminCle);
-  if (texteCa === null) return fail(`unable to load CA certificate: ${cheminCa}`);
-  if (texteCle === null) return fail(`unable to load CA private key: ${cheminCle}`);
+  if (texteCle === null) return fail(`${using}${configured === undefined ? `unable to load CA private key: ${cheminCle}` : missingFile(host, 'CA private key', cheminCle)}`);
+  if (texteCa === null) return fail(`${using}${configured === undefined ? `unable to load CA certificate: ${cheminCa}` : missingFile(host, 'CA certificate', cheminCa)}`);
   const ca = pemToCert(texteCa);
   const cleCa = privateKeyFrom(host, texteCle, opts);
   if (!ca || !cleCa) return fail('unable to load CA certificate or key');
 
-  const index = lireIndex(host);
+  const brokenIndex = configured === undefined ? null : indexProblem(host, databasePath);
+  if (brokenIndex !== null) return fail(using + brokenIndex);
+  const index = lireIndex(host, databasePath);
 
   // ── révocation ──
   const aRevoquer = opts.get('-revoke');
@@ -741,10 +764,12 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
       reason = CRL_REASON_NAMES.find((name) => name.toLowerCase() === reasonText.toLowerCase());
       if (reason === undefined) return fail(`Unknown CRL reason ${reasonText}`);
     }
+    if (configured !== undefined && entree.etat === 'R') return fail(`${using}ERROR:Already revoked, serial number ${shownSerial(cert.serialNumber)}`);
     entree.etat = 'R';
     entree.revocation = reason ? `${dateIndex(host.now())},${reason}` : dateIndex(host.now());
-    ecrireIndex(host, index);
-    return { output: '', stderr: `Revoking Certificate ${shownSerial(cert.serialNumber)}.\nDatabase updated`, exitCode: 0 };
+    if (configured !== undefined) rotateCaFiles(host, configured, [databasePath]);
+    ecrireIndex(host, index, databasePath);
+    return { output: '', stderr: `${using}Revoking Certificate ${shownSerial(cert.serialNumber)}.\nDatabase updated`, exitCode: 0 };
   }
 
   // ── publication de la CRL ──
@@ -754,12 +779,14 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
     // personne : n'importe qui pouvait en écrire une, et rien ne pouvait
     // la distinguer de celle de l'autorité. C'est ce qui manquait pour
     // que `verify -crl_check` puisse exister.
-    const crlDays = Number(opts.get('-crldays') ?? 0);
-    const crlHours = Number(opts.get('-crlhours') ?? 0);
+    const typedDelay = opts.has('-crldays') || opts.has('-crlhours');
+    const crlDays = Number(opts.get('-crldays') ?? (typedDelay || configured === undefined ? 0 : caSetting(configured, 'default_crl_days') ?? 0));
+    const crlHours = Number(opts.get('-crlhours') ?? (typedDelay || configured === undefined ? 0 : caSetting(configured, 'default_crl_hours') ?? 0));
+    if (configured !== undefined && crlDays === 0 && crlHours === 0) return fail(`${using}cannot lookup how long until the next CRL is issued`);
     const nextUpdateMs = crlDays === 0 && crlHours === 0
       ? 30 * 24 * 3600 * 1000
       : (crlDays * 24 + crlHours) * 3600 * 1000;
-    const crlNumberText = host.readFile(CA_CRL_NUMBER);
+    const crlNumberText = crlNumberPath === undefined ? null : host.readFile(crlNumberPath);
     const crlNumber = crlNumberText === null ? undefined : Number.parseInt(crlNumberText.trim() || '0', 16);
     if (crlNumber !== undefined && Number.isNaN(crlNumber)) return fail('error while loading CRL number');
     const crl = CertificateRevocationList.sign({
@@ -780,15 +807,16 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
       }),
       ...(crlNumber !== undefined ? { crlNumber } : {}),
     }, cleCa);
-    if (crlNumber !== undefined) {
-      host.writeFile(CA_CRL_NUMBER, `${(crlNumber + 1).toString(16).toUpperCase().padStart(2, '0')}\n`);
+    if (crlNumber !== undefined && crlNumberPath !== undefined) {
+      if (configured !== undefined) rotateCaFiles(host, configured, [crlNumberPath]);
+      host.writeFile(crlNumberPath, `${(crlNumber + 1).toString(16).toUpperCase().padStart(2, '0')}\n`);
     }
     const pem = crlToPem(crl);
     const out = opts.get('-out');
     if (typeof out === 'string') {
-      return host.writeFile(out, pem) ? ok() : fail(`Can't open "${out}" for writing, ${unwritable(host, out)}`);
+      return host.writeFile(out, pem) ? { output: '', stderr: using.trimEnd(), exitCode: 0 } : fail(`Can't open "${out}" for writing, ${unwritable(host, out)}`);
     }
-    return ok(pem);
+    return { output: pem, stderr: using.trimEnd(), exitCode: 0 };
   }
 
   // ── signature d'une demande ──
@@ -804,34 +832,60 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
     const digits = value.toString(16).toUpperCase();
     return digits.length % 2 === 1 ? `0${digits}` : digits;
   };
-  const serieCourante = Number.parseInt(host.readFile(CA_SERIAL)?.trim() ?? '1000', 16);
+  const serieCourante = Number.parseInt(host.readFile(serialPath)?.trim() ?? '1000', 16);
   const serie = evenHex(serieCourante);
 
+  if (configured !== undefined && host.readFile(serialPath) === null) {
+    return fail(`${using}${serialPath}: ${unreadable(host, serialPath)}\n${printErrors(host, openFailed(serialPath, 'r', host.readErrno(serialPath) ?? 'ENOENT'))}\nerror while loading serial number`);
+  }
+  const ownSection = textOption(opts, '-extensions') ?? (configured === undefined ? undefined : caSetting(configured, 'x509_extensions'));
+  const separateFile = textOption(opts, '-extfile');
+  const requested = csr.extensions as CertificateExtensions | undefined;
+  const inherited = configured === undefined
+    ? (requested?.subjectAltName ? { subjectAltName: requested.subjectAltName } : undefined)
+    : configured.copy === 'none' ? undefined : requested;
   const caExtensions = extensionsFromFile(host, {
-    file: textOption(opts, '-extfile'), section: textOption(opts, '-extensions'),
-    inherited: csr.extensions?.subjectAltName ? { subjectAltName: csr.extensions.subjectAltName } : undefined,
+    file: separateFile ?? (ownSection === undefined ? undefined : configPath), section: ownSection, inherited,
   }, csr, ca);
-  if ('error' in caExtensions) return fail(caExtensions.error);
+  if ('error' in caExtensions) return fail(using + (separateFile === undefined ? caExtensions.error.replace('extension section', 'certificate extension config section') : caExtensions.error));
+  const issuedExtensions = configured?.copy === 'copyall' ? { ...caExtensions.extensions, ...requested } : caExtensions.extensions;
+  const checkedSoFar = `${using}Check that the request matches the signature\nSignature ok\n`;
+  const issuedSubject = configured === undefined ? null
+    : subjectUnderPolicy(host, configured, textOption(opts, '-policy'), textOption(opts, '-subj')?.replace(/^\//, '').replace(/\//g, ',') ?? csr.subject, ca.subject);
+  if (issuedSubject?.ok === false) {
+    return fail([`${checkedSoFar}The Subject's Distinguished Name is as follows`, ...subjectAttributeLines(csr.subject), issuedSubject.error].join('\n'));
+  }
+  const subject = issuedSubject?.value ?? csr.subject;
   const startText = opts.get('-startdate');
   const endText = opts.get('-enddate');
   const startMs = typeof startText === 'string' ? asn1TimeToMs(startText) : host.now();
   if (startMs === null) return fail('start date is invalid, it should be YYMMDDHHMMSSZ or YYYYMMDDHHMMSSZ');
   const endMs = typeof endText === 'string' ? asn1TimeToMs(endText) : null;
   if (typeof endText === 'string' && endMs === null) return fail('end date is invalid, it should be YYMMDDHHMMSSZ or YYYYMMDDHHMMSSZ');
-  const joursDemandes = opts.has('-days') ? Number(opts.get('-days')) : 0;
-  const jours = endMs === null ? (opts.has('-days') ? joursDemandes : 365) : 0;
+  const defaultDays = configured === undefined ? 365 : Number(caSetting(configured, 'default_days') ?? 0);
+  const jours = endMs === null ? (opts.has('-days') ? Number(opts.get('-days')) : defaultDays) : 0;
+  if (endMs === null && jours === 0 && configured !== undefined) return fail(`${using}cannot lookup how many days to certify for`);
   const champs = {
     version: 3 as const,
     serialNumber: serie,
-    subject: csr.subject,
+    subject,
     issuer: ca.subject,
     notBefore: startMs,
     notAfter: endMs ?? startMs + jours * 24 * 3600 * 1000,
     publicKey: csr.publicKey,
     signatureAlgorithm: 'sha256WithRSAEncryption' as const,
-    extensions: caExtensions.extensions,
+    extensions: issuedExtensions,
   };
   const cert: X509Certificate = signCertificate(champs, cleCa);
+
+  const twin = configured?.uniqueSubject ? index.find((e) => e.etat === 'V' && e.sujet === slashDistinguishedName(subject)) : undefined;
+  if (twin !== undefined) {
+    return fail([
+      `${checkedSoFar}The Subject's Distinguished Name is as follows`, ...subjectAttributeLines(csr.subject),
+      `ERROR:There is already a certificate for ${twin.sujet}`, 'The matching entry has the following details', 'Type          :Valid',
+      `Expires on    :${twin.expiration}`, `Serial Number :${twin.serie}`, 'File name     :unknown', `Subject Name  :${twin.sujet}`,
+    ].join('\n'));
+  }
 
   const batch = opts.has('-batch');
   const typed = (host.stdin() ?? '').split('\n');
@@ -841,8 +895,7 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
     `Using configuration from ${typeof opts.get('-config') === 'string' ? opts.get('-config') : '/usr/lib/ssl/openssl.cnf'}`,
     'Check that the request matches the signature',
     'Signature ok',
-    "The Subject's Distinguished Name is as follows",
-    ...subjectAttributeLines(csr.subject),
+    ...(configured?.detailed ? certificateDetails(cert) : ["The Subject's Distinguished Name is as follows", ...subjectAttributeLines(csr.subject)]),
     `Certificate is to be certified until ${opensslDate(cert.notAfter)}${jours > 0 ? ` (${jours} days)` : ''}`,
   ].join('\n') + '\n';
   const declined = (prompt: string, refusal: string): OpenSslResult | null => {
@@ -863,17 +916,20 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   }
   trace += `Write out database with 1 new entries\nDatabase updated`;
 
-  host.writeFile(CA_SERIAL, evenHex(serieCourante + 1) + '\n');
+  if (configured !== undefined) rotateCaFiles(host, configured, [serialPath, databasePath]);
+  host.writeFile(serialPath, evenHex(serieCourante + 1) + '\n');
   index.push({
     etat: 'V',
     expiration: dateIndex(cert.notAfter),
     revocation: '',
     serie,
-    sujet: slashDistinguishedName(csr.subject),
+    sujet: slashDistinguishedName(subject),
   });
-  ecrireIndex(host, index);
+  ecrireIndex(host, index, databasePath);
 
-  const pem = certToPem(cert);
+  const pem = configured === undefined || opts.has('-notext') ? certToPem(cert) : certificateWithText(cert, certToPem(cert));
+  const keptCopies = settings.get('new_certs_dir');
+  if (keptCopies !== undefined) host.writeFile(`${keptCopies}/${serie}.pem`, pem);
   const out = opts.get('-out');
   const text = trace;
   if (typeof out === 'string') {

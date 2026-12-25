@@ -192,6 +192,6 @@ it('a rolled back DELETE puts every row back at its address, in its order', () =
   const before = read();
   sql('DELETE FROM dons WHERE id BETWEEN 100 AND 300;\nROLLBACK;');
   expect(read()).toBe(before);
-  sql('DELETE FROM dons;\nSHUTDOWN ABORT\nSTARTUP');
+  sh("sqlplus -s / as sysdba <<'Q'\nDELETE FROM dons;\nSHUTDOWN ABORT\nSTARTUP\nQ");
   expect(read()).toBe(before);
 });

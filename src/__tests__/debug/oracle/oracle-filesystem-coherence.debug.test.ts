@@ -191,7 +191,6 @@ describe('debug — Oracle filesystem coherence', () => {
       'SELECT * FROM v$backup_corruption;',
       'SELECT * FROM v$nonlogged_block;',
       'SELECT * FROM v$datafile WHERE name LIKE \'%MISSING%\';',
-      "SELECT * FROM v$tablespace_thread WHERE rownum < 30;",
 
       // ── 14. block usage / fragmentation ──────────────────────────
       { section: 'block usage', cmd: 'SELECT * FROM dba_segments WHERE tablespace_name = \'USERS\' ORDER BY bytes DESC FETCH FIRST 10 ROWS ONLY;' },

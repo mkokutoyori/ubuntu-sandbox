@@ -1,4 +1,5 @@
 import type { PolicySpec } from './UnifiedPolicyStore';
+import vaultObjects from './vaultAuditPolicy19c.json';
 
 const empty = { privileges: [], standardActions: [], objectActions: [], componentActions: [], roles: [] };
 
@@ -10,6 +11,36 @@ export interface PredefinedPolicy {
 const supplied = (spec: Partial<PolicySpec> & { name: string }): PolicySpec => ({ ...empty, ...spec, oracleSupplied: true });
 
 const xs = (actions: string[]): { component: string; action: string }[] => actions.map(action => ({ component: 'XS', action }));
+
+const VAULT_REALMS: readonly string[] = [
+  'Database Vault Account Management',
+  'Oracle Database Vault',
+  'Oracle Default Component Protection Realm',
+  'Oracle Default Schema Protection Realm',
+  'Oracle Enterprise Manager',
+  'Oracle System Privilege and Role Management Realm',
+];
+
+const VAULT_RULE_SETS: readonly string[] = [
+  'Allow Dumping Datafile Header',
+  'Allow Fine Grained Control for Alter System',
+  'Allow Sessions',
+  'Can Grant VPD Administration',
+  'Can Maintain Accounts/Profiles',
+  'Can Maintain Own Account',
+  'Not allow to set AUDIT_SYS_OPERATIONS to False',
+  'Not allow to set OPTIMIZER_SECURE_VIEW_MERGING to True',
+  'Not allow to set OS_ROLES to True',
+  'Not allow to set PLSQL_DEBUG to True',
+  'Not allow to set REMOTE_OS_ROLES to True',
+  'Not allow to set SQL92_SECURITY to False',
+  'Not allow to turn off AUDIT_TRAIL',
+];
+
+const vault = (action: string, objectType: string, names: readonly string[]) => names.map(objectName => ({ component: 'DV', action, objectName, objectType }));
+
+const VAULT_OBJECT_ACTIONS: PolicySpec['objectActions'] = vaultObjects.groups.flatMap(({ schema, type, actions, names }) =>
+  names.flatMap(objectName => actions.map(action => ({ action, objectSchema: schema, objectName, objectType: type }))));
 
 export const PREDEFINED_POLICIES: readonly PredefinedPolicy[] = [
   { spec: supplied({ name: 'ORA_LOGON_FAILURES', standardActions: ['LOGON'] }), enabledByDefault: { success: false, failure: true } },
@@ -31,7 +62,7 @@ export const PREDEFINED_POLICIES: readonly PredefinedPolicy[] = [
         'DROP DIRECTORY', 'CREATE PLUGGABLE DATABASE', 'DROP PLUGGABLE DATABASE', 'ALTER PLUGGABLE DATABASE',
         'ALTER DATABASE DICTIONARY',
       ],
-      objectActions: [{ action: 'EXECUTE', objectSchema: 'SYS', objectName: 'DBMS_RLS' }],
+      objectActions: [{ action: 'EXECUTE', objectSchema: 'REMOTE_SCHEDULER_AGENT', objectName: 'ADD_AGENT_CERTIFICATE', objectType: 'PROCEDURE' }, { action: 'EXECUTE', objectSchema: 'SYS', objectName: 'DBMS_RLS' }],
     }),
     enabledByDefault: { success: true, failure: true },
   },
@@ -68,7 +99,7 @@ export const PREDEFINED_POLICIES: readonly PredefinedPolicy[] = [
         'DELETE SECURITY CLASS', 'CREATE NAMESPACE TEMPLATE', 'UPDATE NAMESPACE TEMPLATE', 'DELETE NAMESPACE TEMPLATE',
         'CREATE ACL', 'UPDATE ACL', 'DELETE ACL', 'CREATE DATA SECURITY', 'UPDATE DATA SECURITY', 'DELETE DATA SECURITY',
         'ENABLE DATA SECURITY', 'DISABLE DATA SECURITY', 'ADD GLOBAL CALLBACK', 'DELETE GLOBAL CALLBACK',
-        'ENABLE GLOBAL CALLBACK',
+        'ENABLE GLOBAL CALLBACK', 'GRANT SYSTEM PRIVILEGE', 'REVOKE SYSTEM PRIVILEGE',
       ]),
     }),
     enabledByDefault: null,
@@ -84,4 +115,12 @@ export const PREDEFINED_POLICIES: readonly PredefinedPolicy[] = [
     }),
     enabledByDefault: null,
   },
+  {
+    spec: supplied({
+      name: 'ORA_DV_AUDPOL2',
+      componentActions: [...vault('REALM VIOLATION', 'REALM', VAULT_REALMS), ...vault('RULE SET FAILURE', 'RULE_SET', VAULT_RULE_SETS)],
+    }),
+    enabledByDefault: null,
+  },
+  { spec: supplied({ name: 'ORA_DV_AUDPOL', objectActions: VAULT_OBJECT_ACTIONS }), enabledByDefault: null },
 ];

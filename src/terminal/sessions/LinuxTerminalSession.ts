@@ -1,4 +1,5 @@
 import { lookupFailureText } from '@/network/devices/linux/nss/HostLookup';
+import { greetingLinesOf } from '@/terminal/ssh/loginGreeting';
 import {
   closeUnitEdit, fullScreenEditor, isFullScreenEditor, openUnitEdit, parseUnitEditArguments, unitEditorWords,
   type UnitEditRequest, type UnitEditSession,
@@ -32,7 +33,8 @@ import { parseDialAddress, type DialAddress } from '@/network/tcp/dial';
 import { findHostByAddress } from '@/network/devices/linux/network/HostLookup';
 import { createPing, type PingRun } from '@/network/devices/linux/commands/net/Ping';
 import { runTraceroute } from '@/network/devices/linux/commands/net/Traceroute';
-import { isSilentSqlPlus } from '@/terminal/commands/database';
+import { oraclePlatform, oracleWantedBy } from '@/adapters/oracle/OraclePlatform';
+import { isSilentSqlPlus } from '@/terminal/commands/sqlPlusInvocation';
 import { parseMtrArgs, MtrHopStats, formatMtrFrame, MTR_USAGE, MTR_VERSION, type MtrHopProbe } from '@/network/devices/linux/Mtr';
 import { parseWatchArgs } from '@/network/devices/linux/coreutils/WatchRunner';
 import { parseIpMonitorSpec } from '@/network/devices/linux/LinuxIpCommand';
@@ -90,8 +92,6 @@ import {
   performInteractiveRead as performInteractiveReadLib,
   PromiseInputBroker as PromiseInputBrokerLib,
 } from '@/shell/input';
-import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
-import { ReactiveRmanSubShell } from '@/terminal/subshells/rman/ReactiveRmanSubShell';
 import { AtSubShell } from '@/terminal/subshells/AtSubShell';
 import type { InteractiveHandoff, InteractiveHandoffPort } from '@/network/devices/linux/InteractiveHandoff';
 import { NsupdateSubShell } from '@/terminal/subshells/NsupdateSubShell';
@@ -100,13 +100,8 @@ import { parseNsupdateKeyOption } from '@/network/dns/update/NsupdateScript';
 import type { TsigKey } from '@/network/dns/tsig/Tsig';
 import { FtpSubShell } from '@/terminal/subshells/FtpSubShell';
 import { FtpClientSession } from '@/network/ftp/FtpClientSession';
-import { AdrciSubShell } from '@/terminal/subshells/AdrciSubShell';
 import { DEFAULT_OS_CONTEXT } from '@/database/oracle/security/types';
-import { ListenerControlUtility } from '@/terminal/commands/ListenerControlUtility';
-import { ListenerControlSubShell } from '@/terminal/subshells/ListenerControlSubShell';
-import { DgmgrlSubShell } from '@/terminal/subshells/DgmgrlSubShell';
-import { DgmgrlClient, dgmgrlConversation, type DgmgrlConversation } from '@/terminal/commands/DgmgrlCommands';
-import { adrciBanner, adrciInterpreterOn } from '@/terminal/commands/adrci';
+import type { DgmgrlConversation } from '@/terminal/commands/DgmgrlCommands';
 import { NslookupSubShell } from '@/terminal/subshells/NslookupSubShell';
 import { BindNslookupInterpreter } from '@/network/devices/linux/commands/dns/BindNslookupInterpreter';
 import { readResolverIP } from '@/network/devices/linux/commands/dns/resolverIP';
@@ -131,8 +126,6 @@ import { ShellFactory } from '@/shell/ShellFactory';
 import { ShellSubShellAdapter } from '@/shell/ShellSubShellAdapter';
 import { LinuxBashShell } from '@/shell/adapters/LinuxBashShell';
 import { ShellContext } from '@/shell/ShellContext';
-import { SqlPlusShell } from '@/shell/adapters/SqlPlusShell';
-import { RmanShell } from '@/shell/adapters/RmanShell';
 import type { ITerminalIO } from '@/network/protocols/ssh/session/TerminalSshInteractionHandler';
 import type { SftpClientSession } from '@/network/protocols/ssh/sftp/client/SftpClientCommand';
 import { parseSftpCommandLine } from '@/network/protocols/ssh/sftp/client/SftpCommandLine';
@@ -172,11 +165,8 @@ import type { TcpConnector } from '@/network/tcp/types';
 import { processSubShellLine, type ISubShell } from '@/terminal/subshells/ISubShell';
 import { CC } from '@/network/devices/linux/tty/Termios';
 import { echoedControl, echoesInput, interruptsOn } from '@/network/devices/linux/tty/TtyLineDiscipline';
-import { dataPumpClientOn } from '@/terminal/commands/dataPump';
 import { ClientDialogSubShell, type PromptingClient } from '@/terminal/subshells/ClientDialogSubShell';
-import { sqlLoaderOn } from '@/terminal/commands/sqlLoader';
 import { Orapwd } from '@/database/oracle/passwordfile/Orapwd';
-import { handleLsnrctl, handleTnsping, handleDbca, handleAdrci } from '@/terminal/commands/OracleCommands';
 import type { FlowContext, InteractiveStep } from '@/terminal/core/types';
 
 import { localListenerFailure, NO_LOCAL_FORWARDING, remoteForwardReport } from '@/network/protocols/ssh/ForwardOpening';
@@ -210,6 +200,8 @@ const VISUDO_CHOICES = [
 ];
 
 const PAGERS: ReadonlySet<string> = new Set(['less', 'more']);
+
+const ORACLE_CLIENT_DIALOGS: ReadonlySet<string> = new Set(['expdp', 'impdp', 'sqlldr']);
 
 export class LinuxTerminalSession extends TerminalSession {
   currentPath: string;
@@ -907,6 +899,8 @@ export class LinuxTerminalSession extends TerminalSession {
     // Intercept `tail -f` / `tail -F` — open a streaming follow on the
     // VFS through the unified async runtime; appended bytes flow into the
     // terminal until Ctrl+C cancels the foreground job.
+    const oracle = oracleWantedBy(trimmed);
+    if (oracle !== null) await oracle;
     if (this.tryStartPlannedStream(trimmed)) return;
     if (this.tryCrontabEdit(trimmed)) return;
     if (this.tryVisudoEdit(trimmed)) return;
@@ -944,8 +938,7 @@ export class LinuxTerminalSession extends TerminalSession {
     // Intercept Oracle CLI tools (only if no sudo prefix). sqlplus and
     // rman now flow through LinuxBashShell's SUBSHELL_TRIGGERS — bash
     // creates the IShell-backed adapter via ShellFactory, the session
-    // pushes the child via pushIShellAsSubShell. We keep the legacy
-    // helpers below for tools the bash layer does not intercept yet.
+    // pushes the child via pushIShellAsSubShell.
     if (!trimmed.startsWith('sudo ')) {
       const noSudo = trimmed;
       const parts = noSudo.split(/\s+/);
@@ -992,17 +985,17 @@ export class LinuxTerminalSession extends TerminalSession {
       }
       if (parts[0] === 'lsnrctl') {
         if (parts.length === 1) this.enterListenerControl();
-        else handleLsnrctl(this.device, words.slice(1), (text, type) => this.addLine(text, type), this.shell ?? undefined);
+        else oraclePlatform().handleLsnrctl(this.device, words.slice(1), (text, type) => this.addLine(text, type), this.shell ?? undefined);
         this.notify();
         return;
       }
       if (parts[0] === 'tnsping') {
-        handleTnsping(this.device, words.slice(1), (text, type) => this.addLine(text, type), this.shell ?? undefined);
+        oraclePlatform().handleTnsping(this.device, words.slice(1), (text, type) => this.addLine(text, type), this.shell ?? undefined);
         this.notify();
         return;
       }
       if (parts[0] === 'dbca') {
-        handleDbca(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+        oraclePlatform().handleDbca(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
         this.notify();
         return;
       }
@@ -1014,30 +1007,36 @@ export class LinuxTerminalSession extends TerminalSession {
       }
       if (parts[0] === 'adrci') {
         if (parts.length === 1) this.enterAdrci();
-        else handleAdrci(this.device, words.slice(1), (text, type) => this.addLine(text, type));
+        else oraclePlatform().handleAdrci(this.device, words.slice(1), (text, type) => this.addLine(text, type));
         this.notify();
         return;
       }
-      const conversation = parts[0] === 'dgmgrl' ? dgmgrlConversation(words.slice(1)) : null;
+      const conversation = parts[0] === 'dgmgrl' ? oraclePlatform().dgmgrlConversation(words.slice(1)) : null;
       if (conversation !== null) {
         this.enterDgmgrl(conversation);
         this.notify();
         return;
       }
+      const launch = ORACLE_CLIENT_DIALOGS.has(parts[0]) && this.device instanceof LinuxMachine ? this.device.launchOracleProgram(parts[0], {}, this.shell ?? undefined) : null;
+      if (launch?.kind === 'refused') {
+        for (const line of `${launch.output}${launch.stderr ?? ''}`.replace(/\n$/, '').split('\n')) this.addLine(line);
+        this.notify();
+        return;
+      }
       if (parts[0] === 'expdp' || parts[0] === 'impdp') {
-        this.converseWith(dataPumpClientOn(parts[0], this.device, words.slice(1)));
+        this.converseWith(oraclePlatform().dataPumpClientOn(parts[0], this.device, words.slice(1)));
         this.notify();
         return;
       }
       if (parts[0] === 'sqlldr') {
-        this.converseWith(sqlLoaderOn(this.device, words.slice(1), this.shell ?? undefined));
+        this.converseWith(oraclePlatform().sqlLoaderOn(this.device, words.slice(1), this.shell ?? undefined));
         this.notify();
         return;
       }
     }
 
     // Check if this command needs interactive prompts
-    // (handles sudo password for `sudo sqlplus`, sudo passwd, su, etc.)
+    // (handles sudo passwd, su, etc.)
     if (this.startInteractiveFlow(trimmed)) {
       return;
     }
@@ -1826,7 +1825,7 @@ export class LinuxTerminalSession extends TerminalSession {
    * Command-owned interactive flows (IoC): the DEVICE declares the
    * sudo/su/passwd/adduser dialogue via `interactionPlanFor`; this session
    * renders it. The session's only contributions are its per-terminal
-   * identity and the subshell-entry patches (rman/sqlplus) below.
+   * identity.
    */
   private buildDeviceFlowSteps(
     command: string,
@@ -1857,48 +1856,6 @@ export class LinuxTerminalSession extends TerminalSession {
     const currentUser = this.shell ? this.shell.user : this.device.getCurrentUser?.() ?? 'user';
     const currentUid = this.shell ? this.shell.uid : this.device.getCurrentUid?.() ?? 0;
 
-    const noSudo = command.startsWith('sudo ') ? command.slice(5).trim() : command;
-    const cmdParts = noSudo.split(/\s+/);
-    if (cmdParts[0] === 'rman' && command.startsWith('sudo ')) {
-      const steps = this.buildDeviceFlowSteps(command, currentUser, currentUid);
-      if (steps) {
-        const rmanArgs = cmdParts.slice(1);
-        const patchedSteps: InteractiveStep[] = steps.map(step => {
-          if (step.type === 'execute' && step.action) {
-            return {
-              ...step,
-              action: async (ctx: FlowContext) => {
-                ctx.metadata.set('enter_rman', JSON.stringify(rmanArgs));
-              },
-            };
-          }
-          return step;
-        });
-        this.startFlowFromSteps(patchedSteps, command);
-        return true;
-      }
-    }
-    if (cmdParts[0] === 'sqlplus' && command.startsWith('sudo ')) {
-      const steps = this.buildDeviceFlowSteps(command, currentUser, currentUid);
-      if (steps) {
-        // Replace the generic execute step with sqlplus entry
-        const sqlplusArgs = cmdParts.slice(1);
-        const patchedSteps: InteractiveStep[] = steps.map(step => {
-          if (step.type === 'execute' && step.action) {
-            return {
-              ...step,
-              action: async (ctx: FlowContext) => {
-                ctx.metadata.set('enter_sqlplus', JSON.stringify(sqlplusArgs));
-              },
-            };
-          }
-          return step;
-        });
-        this.startFlowFromSteps(patchedSteps, command);
-        return true;
-      }
-    }
-
     const captureTool = captureToolInvocation(command);
     if (captureTool !== null && captureTool.elevated) {
       const steps = this.buildDeviceFlowSteps(command, currentUser, currentUid);
@@ -1922,7 +1879,7 @@ export class LinuxTerminalSession extends TerminalSession {
     return true;
   }
 
-  /** Post-flow hook: sync device state and handle special actions (e.g. enter sqlplus). */
+  /** Post-flow hook: sync device state and handle special actions (e.g. enter ftp). */
   protected override onFlowComplete(ctx: FlowContext): void {
     const handoff = this.interactiveHandoff();
     if (handoff !== null) {
@@ -1947,16 +1904,6 @@ export class LinuxTerminalSession extends TerminalSession {
     if (unitEdit) {
       const request = JSON.parse(unitEdit) as UnitEditRequest;
       this.withElevatedEditor(() => this.openUnitEditor(request, unitEditorWords(() => undefined)));
-      return;
-    }
-    const rmanArgs = ctx.metadata.get('enter_rman') as string | undefined;
-    if (rmanArgs) {
-      this.enterRman(JSON.parse(rmanArgs));
-      return;
-    }
-    const sqlplusArgs = ctx.metadata.get('enter_sqlplus') as string | undefined;
-    if (sqlplusArgs) {
-      this.enterSqlPlus(JSON.parse(sqlplusArgs));
       return;
     }
     const ftpMeta = ctx.metadata.get('enter_ftp') as string | undefined;
@@ -1986,74 +1933,6 @@ export class LinuxTerminalSession extends TerminalSession {
   }
 
   // ── Sub-shell management ───────────────────────────────────────
-
-  private enterSqlPlus(args: string[]): void {
-    try {
-      installDefaultShells();
-      const shell = ShellFactory.create('sqlplus', {
-        device: this.device,
-        user: this.shell ? this.shell.user : this.currentUser,
-        launchLine: `sqlplus ${args.join(' ')}`.trim(),
-      }) as SqlPlusShell;
-      if (!shell.isReady) {
-        this.addLine('bash: sqlplus: command not found', 'error');
-        this.notify();
-        return;
-      }
-      if (shell.exitedAtLaunch === true) {
-        if (shell.launchExitCode !== undefined && this.shell) this.shell.lastExitCode = shell.launchExitCode;
-        for (const line of shell.getActivationBanner()) this.addLine(line);
-        shell.dispose();
-        this.notify();
-        return;
-      }
-      this.activeSubShell = new ShellSubShellAdapter(shell);
-      for (const line of shell.getActivationBanner()) this.addLine(line);
-      if (!isSilentSqlPlus(args)) this.addLine('');
-      shell.activate();
-      this._inputBuf = '';
-      const initial = shell.initialPendingInput;
-      if (initial !== null) {
-        this.subShellPendingInput = initial;
-        this.inputMode = { type: 'password', promptText: initial.promptText };
-      }
-      this.notify();
-    } catch (err) {
-      this.addLine(`bash: sqlplus: ${err instanceof Error ? err.message : String(err)}`, 'error');
-      this.notify();
-    }
-  }
-
-  private enterRman(args: string[]): void {
-    try {
-      installDefaultShells();
-      const shell = ShellFactory.create('rman', {
-        device: this.device,
-        user: this.currentUser,
-        launchLine: `rman ${args.join(' ')}`.trim(),
-      }) as RmanShell;
-      if (!shell.isReady) {
-        this.addLine('bash: rman: command not found', 'error');
-        this.notify();
-        return;
-      }
-      if (shell.exitedAtLaunch) {
-        if (shell.launchExitCode !== undefined && this.shell) this.shell.lastExitCode = shell.launchExitCode;
-        for (const line of shell.getActivationBanner()) this.addLine(line);
-        shell.dispose();
-        this.notify();
-        return;
-      }
-      this.activeSubShell = new ShellSubShellAdapter(shell);
-      for (const line of shell.getActivationBanner()) this.addLine(line);
-      shell.activate();
-      this._inputBuf = '';
-      this.notify();
-    } catch (err) {
-      this.addLine(`bash: rman: ${err instanceof Error ? err.message : String(err)}`, 'error');
-      this.notify();
-    }
-  }
 
   private enterSftp(args: string[]): void {
     const parsed = parseSftpCommandLine(args);
@@ -2277,6 +2156,7 @@ export class LinuxTerminalSession extends TerminalSession {
   }
 
   private enterAdrci(): void {
+    const { AdrciSubShell, adrciBanner, adrciInterpreterOn } = oraclePlatform();
     const shell = new AdrciSubShell(adrciInterpreterOn(this.device));
     for (const line of adrciBanner(this.device)) this.addLine(line);
     this.activeSubShell = shell;
@@ -2284,13 +2164,15 @@ export class LinuxTerminalSession extends TerminalSession {
   }
 
   private enterListenerControl(): void {
+    const { ListenerControlUtility, ListenerControlSubShell } = oraclePlatform();
     const utility = new ListenerControlUtility(this.device, this.shell ?? undefined);
-    for (const line of utility.welcome()) this.addLine(line);
+    for (const line of utility.welcome().replace(/\n$/, '').split('\n')) this.addLine(line);
     this.activeSubShell = new ListenerControlSubShell(utility, () => (this.device as { syncTcpsListener?: () => void }).syncTcpsListener?.());
     this._inputBuf = '';
   }
 
   private enterDgmgrl({ logon, silent }: DgmgrlConversation): void {
+    const { DgmgrlClient, DgmgrlSubShell } = oraclePlatform();
     const caller = this.device.oracleCaller?.('dgmgrl', this.shell?.user ?? this.currentUser) ?? DEFAULT_OS_CONTEXT;
     const client = new DgmgrlClient(this.device, caller, silent, {
       files: this.device.oracleClientFiles?.(this.shell ?? undefined),
@@ -2590,10 +2472,7 @@ export class LinuxTerminalSession extends TerminalSession {
     if (isOk(channelResult)) {
       const channel = channelResult.value;
       if (!meta.quiet) {
-        const greeting = (channel as { initialMotd?: () => string | null }).initialMotd?.() ?? '';
-        for (const greetingLine of greeting.replace(/\n+$/, '').split('\n')) {
-          if (greetingLine.length > 0) this.addLine(greetingLine);
-        }
+        this.addLines(greetingLinesOf(channel));
       }
       const opening = (channel as { initialPrompt?: () => string | null }).initialPrompt?.() ?? null;
       const promptHost = (opening !== null ? parseBashPrompt(opening)?.hostname : undefined) ?? host;

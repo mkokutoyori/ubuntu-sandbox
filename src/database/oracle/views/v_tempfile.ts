@@ -17,9 +17,11 @@ registerView({
         const tablespace = storage.getTablespace(file.tablespace);
         const blockSize = tablespace?.blockSize || DEFAULT_BLOCK_SIZE;
         const creation = tablespace?.datafiles.find(datafile => datafile.path === file.path)?.creation;
+        const offline = tablespace?.datafiles.find(datafile => datafile.path === file.path)?.offline === true;
+        const bytes = offline ? 0 : file.sizeBytes;
         return [
-          file.fileNo, creation?.scn ?? SEEDED_CREATION_SCN, creation === undefined ? SEEDED_CREATION_TIME : new Date(creation.timeMs), tablespace?.number ?? 0, 1, 'ONLINE', 'READ WRITE',
-          file.sizeBytes, bytesToBlocks(file.sizeBytes, blockSize), file.sizeBytes, blockSize, file.path,
+          file.fileNo, creation?.scn ?? SEEDED_CREATION_SCN, creation === undefined ? SEEDED_CREATION_TIME : new Date(creation.timeMs), tablespace?.number ?? 0, 1, offline ? 'OFFLINE' : 'ONLINE', 'READ WRITE',
+          bytes, bytesToBlocks(bytes, blockSize), file.sizeBytes, blockSize, file.path,
         ];
       }),
     );

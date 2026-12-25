@@ -1,0 +1,6 @@
+SQL_ID  aabh5dtffx81x, child number 0
+
+BEGIN dbms_stats.gather_table_stats(user,'VT'); END;
+SQL_ID  9hn24bj0q6bt1, child number 0
+
+begin declare n number; begin select count(*) into n from dual; end;

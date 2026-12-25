@@ -104,13 +104,13 @@ describe('systemctl status — systemd 249 print_status_info', () => {
 });
 
 describe('systemctl enable/disable — install.c unit_file_dump_changes', () => {
-  it('prints nothing for a unit already enabled', () => {
-    expect(exec.execute('systemctl enable cron')).toBe('');
+  it('prints no link for a unit already enabled', () => {
+    expect(exec.execute('systemctl enable cron')).toBe('Synchronizing state of cron.service with SysV service script with /lib/systemd/systemd-sysv-install.\nExecuting: /lib/systemd/systemd-sysv-install enable cron');
   });
 
   it('prints the link it removes and the link it creates, to the real fragment', () => {
-    expect(exec.execute('systemctl disable cron')).toBe('Removed /etc/systemd/system/multi-user.target.wants/cron.service.');
-    expect(exec.execute('systemctl enable cron')).toBe('Created symlink /etc/systemd/system/multi-user.target.wants/cron.service → /lib/systemd/system/cron.service.');
+    expect(exec.execute('systemctl disable cron')).toBe('Synchronizing state of cron.service with SysV service script with /lib/systemd/systemd-sysv-install.\nExecuting: /lib/systemd/systemd-sysv-install disable cron\nRemoved /etc/systemd/system/multi-user.target.wants/cron.service.');
+    expect(exec.execute('systemctl enable cron')).toBe('Synchronizing state of cron.service with SysV service script with /lib/systemd/systemd-sysv-install.\nExecuting: /lib/systemd/systemd-sysv-install enable cron\nCreated symlink /etc/systemd/system/multi-user.target.wants/cron.service → /lib/systemd/system/cron.service.');
     expect(exec.execute('systemctl is-enabled cron').trim()).toBe('enabled');
   });
 });

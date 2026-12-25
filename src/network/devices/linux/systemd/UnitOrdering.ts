@@ -1,11 +1,15 @@
-import { DependencyGraph, unitName } from '@/network/devices/linux/systemd/DependencyGraph';
+import { unitName, type DependencyKind } from '@/network/devices/linux/systemd/DependencyGraph';
+
+export interface OrderedUnits {
+  edges(unit: string, kind: Extract<DependencyKind, 'after' | 'before'>): readonly string[];
+}
 
 export interface OrderingResult {
   readonly order: string[];
   readonly cycle: string[] | null;
 }
 
-export function orderUnits(units: readonly string[], graph: DependencyGraph): OrderingResult {
+export function orderUnits(units: readonly string[], graph: OrderedUnits): OrderingResult {
   const members = new Set(units.map(unitName));
   const predecessors = new Map<string, Set<string>>();
   for (const unit of members) predecessors.set(unit, new Set());
@@ -22,13 +26,10 @@ export function orderUnits(units: readonly string[], graph: DependencyGraph): Or
   const order: string[] = [];
   const placed = new Set<string>();
   while (order.length < members.size) {
-    const ready = [...members]
-      .filter((u) => !placed.has(u) && [...predecessors.get(u)!].every((p) => placed.has(p)))
-      .sort();
-    if (ready.length === 0) {
+    const next = [...members].find((u) => !placed.has(u) && [...predecessors.get(u)!].every((p) => placed.has(p)));
+    if (next === undefined) {
       return { order, cycle: findCycle(members, predecessors, placed) };
     }
-    const next = ready[0];
     order.push(next);
     placed.add(next);
   }

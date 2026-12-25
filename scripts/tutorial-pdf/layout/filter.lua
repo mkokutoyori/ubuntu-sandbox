@@ -11,9 +11,10 @@ local labels = {
   ini = "Fichier",
   fortios = "FortiOS",
   ios = "Cisco IOS",
+  vrp = "Huawei VRP",
 }
 
-local plain = { rman = true, console = true, sqlplus = true, powershell = true, text = true, ini = true, fortios = true, ios = true }
+local plain = { rman = true, console = true, sqlplus = true, powershell = true, text = true, ini = true, fortios = true, ios = true, vrp = true }
 
 function CodeBlock(block)
   local language = block.classes[1]

@@ -18,6 +18,9 @@ export const PACKAGED_FILES: Readonly<Record<string, readonly string[]>> = {
     '/etc/apache2/mods-available/userdir.load', '/etc/apache2/ports.conf', '/etc/apache2/sites-available/000-default.conf',
     '/etc/apache2/sites-available/default-ssl.conf', '/lib/systemd/system/apache2.service',
   ],
+  'apparmor': [
+    '/lib/systemd/system/apparmor.service',
+  ],
   'apt': [
     '/lib/systemd/system/apt-daily-upgrade.service', '/lib/systemd/system/apt-daily-upgrade.timer', '/lib/systemd/system/apt-daily.service',
     '/lib/systemd/system/apt-daily.timer', '/usr/lib/apt/apt.systemd.daily',
@@ -48,6 +51,9 @@ export const PACKAGED_FILES: Readonly<Record<string, readonly string[]>> = {
   'cron': [
     '/usr/sbin/cron',
     '/etc/crontab', '/etc/pam.d/cron', '/lib/systemd/system/cron.service',
+  ],
+  'dbus': [
+    '/lib/systemd/system/dbus.service', '/lib/systemd/system/dbus.socket',
   ],
   'debianutils': [
     '/usr/bin/savelog',
@@ -141,12 +147,19 @@ export const PACKAGED_FILES: Readonly<Record<string, readonly string[]>> = {
     '/etc/sysctl.conf', '/etc/sysctl.d/10-console-messages.conf', '/etc/sysctl.d/10-ipv6-privacy.conf', '/etc/sysctl.d/10-kernel-hardening.conf',
     '/etc/sysctl.d/10-magic-sysrq.conf', '/etc/sysctl.d/10-network-security.conf', '/etc/sysctl.d/10-ptrace.conf', '/etc/sysctl.d/10-zeropage.conf',
   ],
+  'rpcbind': [
+    '/lib/systemd/system/rpcbind.service',
+  ],
   'rsyslog': [
     '/etc/logrotate.d/rsyslog', '/etc/rsyslog.conf', '/lib/systemd/system/rsyslog.service', '/usr/lib/rsyslog/rsyslog-rotate',
     '/usr/lib/x86_64-linux-gnu/rsyslog/imfile.so', '/usr/lib/x86_64-linux-gnu/rsyslog/imklog.so', '/usr/lib/x86_64-linux-gnu/rsyslog/immark.so',
     '/usr/lib/x86_64-linux-gnu/rsyslog/impstats.so', '/usr/lib/x86_64-linux-gnu/rsyslog/imptcp.so', '/usr/lib/x86_64-linux-gnu/rsyslog/imtcp.so',
-    '/usr/lib/x86_64-linux-gnu/rsyslog/imudp.so', '/usr/lib/x86_64-linux-gnu/rsyslog/imuxsock.so', '/usr/lib/x86_64-linux-gnu/rsyslog/pmciscoios.so',
+    '/usr/lib/x86_64-linux-gnu/rsyslog/imudp.so', '/usr/lib/x86_64-linux-gnu/rsyslog/imuxsock.so', '/usr/lib/x86_64-linux-gnu/rsyslog/ommail.so',
+    '/usr/lib/x86_64-linux-gnu/rsyslog/pmciscoios.so',
     '/usr/share/rsyslog/50-default.conf',
+  ],
+  'samba': [
+    '/lib/systemd/system/smbd.service',
   ],
   'snmpd': [
     '/lib/systemd/system/snmpd.service',
@@ -158,6 +171,7 @@ export const PACKAGED_FILES: Readonly<Record<string, readonly string[]>> = {
     '/etc/pam.d/sudo', '/etc/pam.d/sudo-i', '/etc/sudoers', '/etc/sudoers.d/README',
   ],
   'systemd': [
+    '/lib/lsb/init-functions.d/40-systemd', '/lib/systemd/systemd-sysv-install',
     '/bin/systemd-tmpfiles',
     '/etc/sysctl.d/99-sysctl.conf', '/etc/systemd/journald.conf', '/etc/systemd/resolved.conf', '/lib/systemd/system/basic.target',
     '/lib/systemd/system/graphical.target', '/lib/systemd/system/halt.target', '/lib/systemd/system/local-fs.target',

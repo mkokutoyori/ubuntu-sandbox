@@ -179,10 +179,10 @@ export const SPANNING_TREE_STYLE: TableStyle = { gap: 1, rule: true };
 export interface MacTableRow { vlan: number; mac: string; type: string; port: string }
 
 export const MAC_TABLE_COLUMNS: ReadonlyArray<TableColumn<MacTableRow>> = [
-  { header: 'Vlan', align: 'right', value: (r) => String(r.vlan) },
-  { header: 'Mac Address', value: (r) => r.mac },
-  { header: 'Type', value: (r) => r.type },
-  { header: 'Ports', value: (r) => r.port },
+  { header: 'Vlan', width: 4, align: 'right', value: (r) => String(r.vlan) },
+  { header: 'Mac Address', width: 14, ruleWidth: 11, value: (r) => r.mac },
+  { header: 'Type', width: 8, value: (r) => r.type },
+  { header: 'Ports', ruleWidth: 5, value: (r) => r.port },
 ];
 
 export const MAC_TABLE_STYLE: TableStyle = { gap: 4, rule: true };

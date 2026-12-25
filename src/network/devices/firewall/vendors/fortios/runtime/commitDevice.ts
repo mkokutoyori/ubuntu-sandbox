@@ -553,6 +553,15 @@ export function buildCommitDevice(
       removeOcspServer(name) {
         fw.getOcspPolicy().removeServer(name);
       },
+      applyCrlSource(source) {
+        fw.getCrlPolicy().setSource(source);
+      },
+      removeCrlSource(name) {
+        fw.getCrlPolicy().removeSource(name);
+      },
+      applyCrlVerification(verification) {
+        fw.getCrlPolicy().setVerification(verification);
+      },
       applyCertificateSettings(settings) {
         fw.getOcspPolicy().setSettings(settings);
       },
@@ -594,6 +603,9 @@ export function buildCommitDevice(
       },
       applyLogRolling(policy) {
         fw.getLogRoller().apply(policy);
+      },
+      silenceLogEvents(subtypes) {
+        fw.getLogStore().silenceEvents(subtypes);
       },
       applyLogSettings(patch) {
         fw.getLogSettings().apply(patch);

@@ -30,12 +30,12 @@ PS C:\Users\Administrator> Get-ChildItem C:\Logiciels\Posh-SYSLOG\4.1.5
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
-d----          12/23/2026  7:16 PM                private
-d----          12/23/2026  7:16 PM                public
--a---          12/23/2026  7:16 PM           1072 LICENSE.MD
--a---          12/23/2026  7:16 PM           3531 Posh-SYSLOG.psd1
--a---          12/23/2026  7:16 PM            718 Posh-SYSLOG.psm1
--a---          12/23/2026  7:16 PM           2510 README.MD
+d----            1/4/2027  8:05 AM                private
+d----            1/4/2027  8:05 AM                public
+-a---            1/4/2027  8:05 AM           1072 LICENSE.MD
+-a---            1/4/2027  8:05 AM           3531 Posh-SYSLOG.psd1
+-a---            1/4/2027  8:05 AM            718 Posh-SYSLOG.psm1
+-a---            1/4/2027  8:05 AM           2510 README.MD
 ```
 
 Un module PowerShell, c'est un dossier, au nom du module, qui contient un sous-dossier par version (ici `4.1.5`). Dans ce sous-dossier :
@@ -151,7 +151,7 @@ Avant d'envoyer quoi que ce soit, posons notre micro sur `SRV-LOGS`. Nous ne vou
 
 ```console
 root@srv-logs:~# tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.30 > /tmp/windows.txt 2>/dev/null &
-[1] 67
+[1] 72
 ```
 
 Envoyons un bonjour, de gravité `Informational`, dans la catégorie `user`. Comme au chapitre 8 avec `echo $?`, nous demanderons ensuite si la commande a réussi : PowerShell a lui aussi sa variable `$?`, qui répond par `True` ou `False` plutôt que par un nombre.
@@ -166,12 +166,12 @@ True
 
 ```console
 root@srv-logs:~# cat /tmp/windows.txt
-19:33:40.338717 IP 192.168.50.30.49244 > 192.168.50.10.514: SYSLOG user.info, length: 107
+08:22:40.246869 IP 192.168.50.30.64369 > 192.168.50.10.514: SYSLOG user.info, length: 107
 E....1....w...2...2
-.\...sZ.<14>1 2026-12-23T19:33:40.338000+00:00 192.168.50.30 PowerShell 5140 - - Bonjour SRV-LOGS, ici SRV-FICHIERS
+.q...s's<14>1 2027-01-04T08:22:40.246000+00:00 192.168.50.30 PowerShell 5248 - - Bonjour SRV-LOGS, ici SRV-FICHIERS
 [1]+  Done                    tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.30 > /tmp/windows.txt 2>/dev/null
 root@srv-logs:~# grep -i fichiers /var/log/syslog
-Dec 23 19:33:40 192.168.50.30 PowerShell[5140] Bonjour SRV-LOGS, ici SRV-FICHIERS
+Jan  4 08:22:40 192.168.50.30 PowerShell[5248] Bonjour SRV-LOGS, ici SRV-FICHIERS
 ```
 
 Le message est arrivé, et dans le fichier `syslog` de `SRV-LOGS` encore ! Décortiquons le datagramme, vous savez faire depuis le chapitre 6 :
@@ -191,11 +191,11 @@ D'où vient ce numéro de processus ? C'est celui de la session PowerShell dans 
 
 ```powershell
 PS C:\Users\Administrator> $PID
-5140
+5248
 PS C:\Users\Administrator> Get-Process -Id $PID
  NPM(K)    PM(M)      WS(M)     CPU(s)      Id  SI ProcessName
  ------    -----      -----     ------      --  -- -----------
-     10     7.53       9.14       0.00    5140   1 pwsh
+      9     9.20      19.59       0.00    5248   1 pwsh
 ```
 
 C'est bien `pwsh`, PowerShell 7. Le PROCID est donc la même chose que le numéro entre crochets des lignes de Linux : `sshd[…]` sur `SRV-WEB`, `PowerShell[…]` ici.
@@ -225,8 +225,8 @@ VERBOSE: Syslog Facility value is 19, Severity value is 5
 VERBOSE: Priority (PRI) is 157
 VERBOSE: No APP-NAME value was provided by caller, using previously detected value: PowerShell
 VERBOSE: Using RFC 5424 message format. Maxmimum length of 2048 bytes.
-VERBOSE: Message attempting to send is: <157>1 2026-12-23T19:33:42.338000+00:00 192.168.50.30 PowerShell 5140 - - essai bavard
-VERBOSE: <157>1 2026-12-23T19:33:42.338000+00:00 192.168.50.30 PowerShell 5140 - - essai bavard
+VERBOSE: Message attempting to send is: <157>1 2027-01-04T08:22:42.246000+00:00 192.168.50.30 PowerShell 5248 - - essai bavard
+VERBOSE: <157>1 2027-01-04T08:22:42.246000+00:00 192.168.50.30 PowerShell 5248 - - essai bavard
 VERBOSE: Cleaning up the UDP client object
 ```
 
@@ -252,8 +252,8 @@ VERBOSE: Syslog Facility value is 19, Severity value is 5
 VERBOSE: Priority (PRI) is 157
 VERBOSE: No APP-NAME value was provided by caller, using previously detected value: PowerShell
 VERBOSE: Using RFC 5424 message format. Maxmimum length of 2048 bytes.
-VERBOSE: Message attempting to send is: <157>1 2026-12-23T19:33:43.338000+00:00 SRV-FICHIERS.mirabelle.lan PowerShell 5140 - - avec un nom
-VERBOSE: <157>1 2026-12-23T19:33:43.338000+00:00 SRV-FICHIERS.mirabelle.lan PowerShell 5140 - - avec un nom
+VERBOSE: Message attempting to send is: <157>1 2027-01-04T08:22:43.246000+00:00 SRV-FICHIERS.mirabelle.lan PowerShell 5248 - - avec un nom
+VERBOSE: <157>1 2027-01-04T08:22:43.246000+00:00 SRV-FICHIERS.mirabelle.lan PowerShell 5248 - - avec un nom
 VERBOSE: Cleaning up the UDP client object
 ```
 
@@ -261,8 +261,8 @@ Cette fois, la commande a trouvé le suffixe, et le HOSTNAME devient `SRV-FICHIE
 
 ```console
 root@srv-logs:~# tail -n 2 /var/log/syslog
-Dec 23 19:33:42 192.168.50.30 PowerShell[5140] essai bavard
-Dec 23 19:33:43 SRV-FICHIERS.mirabelle.lan PowerShell[5140] avec un nom
+Jan  4 08:22:42 192.168.50.30 PowerShell[5248] essai bavard
+Jan  4 08:22:43 SRV-FICHIERS.mirabelle.lan PowerShell[5248] avec un nom
 ```
 
 La seconde ligne est bien plus parlante. Sur un serveur qui reçoit les journaux de cinquante machines, une adresse IP oblige à chercher à qui elle appartient ; un nom complet se lit d'un coup d'œil.
@@ -295,7 +295,7 @@ C:\Windows\System32\OpenSSH\sshd.exe
 PS C:\Users\Administrator> $e.RecordId
 1025
 PS C:\Users\Administrator> $e.TimeCreated
-Wednesday, December 23, 2026 7:34:14 PM
+Monday, January 4, 2027 8:23:14 AM
 ```
 
 Un événement Windows n'est pas qu'un texte. C'est un **objet**, qui transporte ses informations dans des cases bien rangées. La case `Properties` en contient 21, numérotées à partir de 0 : ce sont les champs que le message de l'événement affichait au chapitre 5, dans le même ordre. La case 5 donne le compte visé (`Account Name`, ici `Administrator`), la case 18 le programme qui a demandé l'ouverture de session (`Caller Process Name`, le serveur SSH). `RecordId` est le numéro d'ordre de l'événement dans son journal, et `TimeCreated` l'heure à laquelle il s'est produit.
@@ -368,7 +368,7 @@ auth,authpriv.*			/var/log/auth.log
 #	auth,authpriv.none;\
 #	auth,authpriv.none;\
 root@srv-logs:~# tail -n 1 /var/log/auth.log
-Dec 23 19:34:14 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5140] Echec de connexion pour Administrator via sshd.exe (evenement 1025)
+Jan  4 08:23:14 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5248] Echec de connexion pour Administrator via sshd.exe (evenement 1025)
 ```
 
 La première règle range la catégorie `authpriv` dans `/var/log/auth.log`, et la deuxième l'exclut (`authpriv.none`) du fichier `syslog`. Notre message a donc rejoint les journaux de sécurité de Linux, à côté de ceux de `sshd`, exactement là où un administrateur ira les chercher. Remarquez aussi deux détails de cette ligne :
@@ -401,7 +401,7 @@ TaskName           : Transfert-Echecs
 TaskPath           : \
 LastRunTime        :
 LastTaskResult     : 267011
-NextRunTime        : 12/23/2026 7:35:15 PM
+NextRunTime        : 1/4/2027 8:24:15 AM
 NumberOfMissedRuns : 0
 ```
 
@@ -416,9 +416,9 @@ Patientons un peu, puis regardons ce qui est arrivé dans `auth.log` :
 
 ```console
 root@srv-logs:~# grep Transfert /var/log/auth.log
-Dec 23 19:34:14 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5140] Echec de connexion pour Administrator via sshd.exe (evenement 1025)
-Dec 23 19:34:15 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5148] Echec de connexion pour Administrator via sshd.exe (evenement 1029)
-Dec 23 19:34:14 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5148] Echec de connexion pour Administrator via sshd.exe (evenement 1025)
+Jan  4 08:23:14 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5248] Echec de connexion pour Administrator via sshd.exe (evenement 1025)
+Jan  4 08:23:15 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5256] Echec de connexion pour Administrator via sshd.exe (evenement 1029)
+Jan  4 08:23:14 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5256] Echec de connexion pour Administrator via sshd.exe (evenement 1025)
 ```
 
 Trois lignes. La première est celle de notre lancement à la main. Les deux suivantes viennent de la tâche, avec un autre numéro de processus : l'échec que nous venons de provoquer, et... de nouveau l'échec d'avant, avec le même numéro d'événement que la première ligne !
@@ -435,9 +435,9 @@ La tâche, elle, a bien tourné :
 PS C:\Users\Administrator> Get-ScheduledTask -TaskName Transfert-Echecs | Get-ScheduledTaskInfo
 TaskName           : Transfert-Echecs
 TaskPath           : \
-LastRunTime        : 12/23/2026 7:35:15 PM
+LastRunTime        : 1/4/2027 8:24:15 AM
 LastTaskResult     : 0
-NextRunTime        : 12/23/2026 7:40:15 PM
+NextRunTime        : 1/4/2027 8:29:15 AM
 NumberOfMissedRuns : 0
 ```
 
@@ -445,9 +445,9 @@ NumberOfMissedRuns : 0
 
 ```powershell
 PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-TaskScheduler/Operational'; Id=129} -MaxEvents 1 | Format-List TimeCreated,Id,Message
-TimeCreated : 12/23/2026 7:35:15 PM
+TimeCreated : 1/4/2027 8:24:15 AM
 Id          : 129
-Message     : Task Scheduler launch task "\Transfert-Echecs" ; instance "pwsh.exe"  with process ID 5148.
+Message     : Task Scheduler launch task "\Transfert-Echecs" ; instance "pwsh.exe"  with process ID 5256.
 ```
 
 L'événement 129 donne le numéro du processus `pwsh.exe` lancé par la tâche : c'est le PROCID de la ligne reçue par `SRV-LOGS`. Le journal de Windows et celui de Linux racontent la même histoire, chacun avec ses mots.
@@ -479,7 +479,7 @@ Dernière vérification : regardons un message de la tâche tel qu'il voyage. Re
 
 ```console
 root@srv-logs:~# tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.30 > /tmp/windows.txt 2>/dev/null &
-[1] 69
+[1] 73
 ```
 
 Un dernier échec, pour que la tâche ait quelque chose à dire :
@@ -493,18 +493,18 @@ Et attendons le lancement suivant, au plus cinq minutes. Le journal du Planifica
 
 ```powershell
 PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-TaskScheduler/Operational'; Id=129} -MaxEvents 1 | Format-List TimeCreated,Id,Message
-TimeCreated : 12/23/2026 7:40:15 PM
+TimeCreated : 1/4/2027 8:29:15 AM
 Id          : 129
-Message     : Task Scheduler launch task "\Transfert-Echecs" ; instance "pwsh.exe"  with process ID 5152.
+Message     : Task Scheduler launch task "\Transfert-Echecs" ; instance "pwsh.exe"  with process ID 5260.
 ```
 
 Un nouveau `pwsh.exe`, avec un nouveau numéro. Voyons ce que le micro a entendu :
 
 ```console
 root@srv-logs:~# cat /tmp/windows.txt
-19:40:15.341870 IP 192.168.50.30.58077 > 192.168.50.10.514: SYSLOG authpriv.warning, length: 166
+08:29:15.249874 IP 192.168.50.30.65055 > 192.168.50.10.514: SYSLOG authpriv.warning, length: 166
 E....m....wD..2...2
-........<84>1 2026-12-23T19:35:45.346000+00:00 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1 5152 4625 - Echec de connexion pour Administrator via sshd.exe (evenement 1038)
+........<84>1 2027-01-04T08:24:45.254000+00:00 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1 5260 4625 - Echec de connexion pour Administrator via sshd.exe (evenement 1038)
 [1]+  Done                    tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.30 > /tmp/windows.txt 2>/dev/null
 ```
 

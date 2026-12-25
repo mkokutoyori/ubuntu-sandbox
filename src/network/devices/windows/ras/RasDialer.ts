@@ -1,6 +1,7 @@
 import { IPAddress, SubnetMask, UDP_PORT_IKE, UDP_PORT_IKE_NAT_T } from '../../../core/types';
 import type { IPv4Packet, UDPPacket } from '../../../core/types';
 import type { IEventBus } from '@/events/EventBus';
+import type { IScheduler } from '@/events/Scheduler';
 import { IPSecEngine } from '../../../ipsec/IPSecEngine';
 import { ipsecEngineHostFor } from '../../../ipsec/IpsecEngineHost';
 import type { CryptoMapEntry, EapClientCredentials } from '../../../ipsec/IPSecTypes';
@@ -10,6 +11,8 @@ import type { VpnIpsecPolicy, VpnPhonebookEntry } from '../vpnPhonebook';
 import {
   ERROR_AUTHENTICATION_FAILURE, ERROR_IPSEC_IKE_AUTH_FAIL, ERROR_IPSEC_IKE_POLICY_MATCH, ERROR_VPN_TIMEOUT,
 } from '../RasMessages';
+
+const NAT_KEEPALIVE_SECONDS = 20;
 
 export interface RasEgress {
   readonly sourceIp: IPAddress;
@@ -28,13 +31,14 @@ export interface RasHost {
   readonly name: string;
   hostname(): string;
   bus(): IEventBus;
+  scheduler(): IScheduler;
   localAddresses(): IPAddress[];
   egressFor(destination: IPAddress): RasEgress | null;
   interfaceAddress(iface: string): IPAddress | null;
   interfaceDown(iface: string): boolean;
   interfaceMtu(iface: string): number | undefined;
   bindUdp(port: number, listener: (delivery: RasDelivery) => void): boolean;
-  sendUdp(destination: IPAddress, port: number, payload: unknown): boolean;
+  sendUdp(destination: IPAddress, port: number, payload: unknown, destinationPort?: number): boolean;
   trustedRoots(): readonly X509Certificate[];
   attachAdapter(
     connection: string, address: IPAddress, dnsServers: readonly IPAddress[], transmit: (packet: IPv4Packet) => void,
@@ -124,8 +128,8 @@ export class RasDialer {
 
   constructor(private readonly host: RasHost) {}
 
-  isConnected(connection: string): boolean {
-    return this.connections.has(connection.toLowerCase());
+  connectedNames(): string[] {
+    return [...this.connections.values()].map((connection) => connection.name);
   }
 
   dial(phonebook: VpnPhonebookEntry, serverName: string, server: IPAddress, user: string, password: string): RasDialOutcome {
@@ -174,7 +178,7 @@ export class RasDialer {
     return true;
   }
 
-  xfrmInput(packet: IPv4Packet): IPv4Packet | null | undefined {
+  xfrmInput(packet: IPv4Packet): null | undefined {
     const engine = this.engine;
     if (engine === null) return undefined;
     const inner = engine.processInboundESP(packet);
@@ -203,9 +207,11 @@ export class RasDialer {
       interfaceDown: (iface) => host.interfaceDown(iface),
       interfaceMtu: (iface) => host.interfaceMtu(iface),
       egressInterfaceFor: (destination) => host.egressFor(destination)?.interfaceName,
-      sendUdp: (destination, port, payload) => host.sendUdp(destination, port, payload),
+      sendUdp: (destination, port, payload, destinationPort) => host.sendUdp(destination, port, payload, destinationPort),
     }));
+    engine.setIdleNatKeepalive(NAT_KEEPALIVE_SECONDS);
     engine.setEventBus(host.bus());
+    engine.setScheduler(host.scheduler());
     engine.start();
     host.bindUdp(UDP_PORT_IKE, (delivery) => this.receive(engine, delivery));
     host.bindUdp(UDP_PORT_IKE_NAT_T, (delivery) => this.receive(engine, delivery));
@@ -228,7 +234,7 @@ export class RasDialer {
       if (inner !== null) this.deliver(inner);
       return;
     }
-    engine.handleIkeDatagram(delivery.sourceIP.toString(), delivery.destinationIP.toString(), delivery.udp.payload);
+    engine.handleIkeDatagram(delivery.sourceIP.toString(), delivery.destinationIP.toString(), delivery.udp.payload, delivery.udp.sourcePort);
   }
 
   private program(

@@ -55,7 +55,7 @@ describe('the dictionary', () => {
 
 describe('rows go to a partition', () => {
   it('a key beyond the last bound is refused', async () => {
-    expect(await sql('INSERT INTO zzp.n VALUES (25);')).toContain('ORA-14400: no partition found in table ZZP.N for inserted partition key 25');
+    expect(await sql('INSERT INTO zzp.n VALUES (25);')).toContain('ORA-14400: inserted partition key does not map to any partition');
     expect(count(await sql('SELECT COUNT(*) FROM zzp.n;'))).toBe(0);
   });
 
@@ -187,8 +187,8 @@ describe('Data Pump keeps the partitioning and the indexes', () => {
 describe('the PARTITION clause of DML and the partition statistics', () => {
   it('INSERT ... PARTITION (p) refuses a row of another partition (ORA-14401), an unknown one is ORA-02149', async () => {
     expect(await sql('INSERT INTO zzp.n PARTITION (p1) VALUES (5);')).toContain('1 row created.');
-    expect(flat(await sql('INSERT INTO zzp.n PARTITION (p1) VALUES (15);'))).toContain('ORA-14401: inserted partition key 15 does not map to the specified partition of ZZP.N');
-    expect(await sql('INSERT INTO zzp.n PARTITION (p2) SELECT 5 FROM dual;')).toContain('ORA-14401: inserted partition key 5');
+    expect(flat(await sql('INSERT INTO zzp.n PARTITION (p1) VALUES (15);'))).toContain('ORA-14401: inserted partition key is outside specified partition');
+    expect(await sql('INSERT INTO zzp.n PARTITION (p2) SELECT 5 FROM dual;')).toContain('ORA-14401: inserted partition key is outside specified partition');
     expect(await sql('INSERT INTO zzp.n PARTITION (nosuch) VALUES (5);')).toContain('ORA-02149');
   });
 

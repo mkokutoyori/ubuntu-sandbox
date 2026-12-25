@@ -1644,14 +1644,14 @@ describe('§24 — Oracle DB processes visible across the LAN via ssh', () => {
       name: 'lsnrctl status on srv1 shows the LISTENER as RUNNING',
       setup: (l) => { void l.srv1.executeCommand('sqlplus / as sysdba'); },
       on: l => l.pc1,
-      cmd: 'ssh alice@10.0.0.10 lsnrctl status',
+      cmd: 'ssh alice@10.0.0.10 ". /etc/profile; lsnrctl status"',
       contains: [/Listener Parameter File|Listening Endpoints Summary|TNS:listener/],
     },
     {
       name: 'sqlplus from pc over ssh connects to ORCL',
       setup: (l) => { void l.srv1.executeCommand('sqlplus / as sysdba'); },
       on: l => l.pc1,
-      cmd: 'echo "SELECT 1 FROM DUAL;" | ssh alice@10.0.0.10 sqlplus -s system/oracle@ORCL',
+      cmd: 'echo "SELECT 1 FROM DUAL;" | ssh alice@10.0.0.10 ". /etc/profile; sqlplus -s system/oracle@ORCL"',
       contains: [/1\s*$/m],
     },
   ];

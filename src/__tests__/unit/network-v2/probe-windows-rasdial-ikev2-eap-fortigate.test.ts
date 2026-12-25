@@ -12,12 +12,21 @@
  * Default Gateway vide). FortiOS 7.6.7 CLI reference — `eap` « Enable/disable IKEv2 EAP authentication. » et `eap-identity`
  * use-id-payload|send-request. EAP-MSCHAPv2 : le moteur existant de src/network/radius/eaptls (authentification mutuelle RFC 2759).
  *
+ * Textes releves ensuite sur de vraies machines : la ligne vide et les trois lignes « For more help on this error: » (vpnusers.com
+ * t=68272, erreur 734, bloc preformate ; Q&A Microsoft 2491728, erreur 623, qui donne aussi le texte anglais de 623) ; `rasdial` sans
+ * argument, « No connections » (Stack Overflow 36451328) et « Connected to » suivi du nom (weblogs.asp.net/jongalloway) ;
+ * `rasdial /disconnect` sans connexion, « No connections » puis « Command completed successfully. » (ru-sysadmins 2527926).
+ *
  * Mesure avant correction : `rasdial` n'existait pas (« 'rasdial' is not recognized... »), Set-VpnConnectionIPsecConfiguration
  * n'existait pas, le moteur IKEv2 n'avait pas d'EAP et le FortiGate refusait `set eap`.
  *
  * Discrimine par `git stash` de src : 11 des 12 cas tombent. Le TEMOIN — le poste Windows joint l'interface WAN du FortiGate en
- * clair — passe des deux cotes et prouve que le laboratoire est sain.
+ * clair — passe des deux cotes et prouve que le laboratoire est sain. Le dernier cas date d'une mesure ulterieure (journal sans le nom
+ * du compte refuse, InterfaceAlias « ppp0 ») ; il tombe sur le commit qui le precede. Les textes releves ensuite font tomber 5 cas
+ * sur le commit qui les precede (691, 13868, 623, etat rendu sans argument, /disconnect sans connexion) ; les autres
+ * passent des deux cotes : ils ne lisent pas ces textes.
  */
+import { isIkeExchange } from '@/network/ipsec/exchange/IkeExchange';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -58,13 +67,18 @@ async function laboratory(options: { trustServer?: boolean; policy?: string | nu
   return { fgt, windows, lan };
 }
 
+const help = (code: number): string[] => [
+  '', 'For more help on this error:', "        Type 'hh netcfg.chm'",
+  `        In help, click Troubleshooting, then Error Messages, then ${code}`,
+];
+
 const status = async (pc: WindowsPC): Promise<string> =>
   /ConnectionStatus\s+:\s*(\w+)/.exec(await powershell(pc, 'Get-VpnConnection -Name "Siege"'))?.[1] ?? '';
 
 const ikeSteps = (fgt: FortiGate): string[] => wanPackets(fgt)
-  .map(packet => (packet.payload as { payload?: { type?: string; step?: string } } | undefined)?.payload)
-  .filter(message => message?.type === 'ike')
-  .map(message => message?.step ?? '');
+  .map(packet => (packet.payload as { payload?: unknown } | undefined)?.payload)
+  .filter(isIkeExchange)
+  .map(message => (message.eap !== undefined ? 'eap' : `${message.kind}${message.number}`));
 
 const espCount = (fgt: FortiGate): number => wanPackets(fgt).filter(packet => packet.protocol === 50).length;
 
@@ -90,9 +104,10 @@ describe('rasdial compose une connexion IKEv2 EAP-MSCHAPv2 vers un FortiGate', (
     const { fgt, windows } = await laboratory();
     await windows.executeCommand('rasdial Siege marie.durand Direction2026!');
     const steps = ikeSteps(fgt);
-    expect(steps[0]).toBe('offer');
+    expect(steps.slice(0, 3)).toEqual(['sa-init1', 'sa-init2', 'auth3']);
     expect(steps.filter(step => step === 'eap').length).toBeGreaterThanOrEqual(4);
-    expect(steps.lastIndexOf('eap')).toBeLessThan(steps.indexOf('accept'));
+    expect(steps.lastIndexOf('eap')).toBe(steps.length - 3);
+    expect(steps.slice(-2).every(step => step.startsWith('auth'))).toBe(true);
   });
 
   it('le LAN derriere le FortiGate repond par le tunnel, et seul de l ESP traverse le WAN', async () => {
@@ -136,6 +151,7 @@ describe('rasdial compose une connexion IKEv2 EAP-MSCHAPv2 vers un FortiGate', (
       'Connecting to Siege...',
       'Verifying username and password...',
       'Remote Access error 691 - Access denied because the user name, password, or both is not valid on the domain.',
+      ...help(691),
     ].join('\n'));
     expect(await status(windows)).toBe('Disconnected');
     expect(await windows.executeCommand('ipconfig')).not.toContain('PPP adapter');
@@ -157,6 +173,7 @@ describe('rasdial compose une connexion IKEv2 EAP-MSCHAPv2 vers un FortiGate', (
     expect(await windows.executeCommand('rasdial Siege marie.durand Direction2026!')).toBe([
       'Connecting to Siege...',
       'Remote Access error 13868 - Policy match error.',
+      ...help(13868),
     ].join('\n'));
   });
 
@@ -168,10 +185,34 @@ describe('rasdial compose une connexion IKEv2 EAP-MSCHAPv2 vers un FortiGate', (
     expect(await windows.executeCommand('ping -n 1 192.168.10.10')).not.toContain('Reply from 192.168.10.10');
   });
 
+  it('rasdial sans argument dit No connections, puis nomme la connexion etablie, puis No connections apres la coupure', async () => {
+    const { windows } = await laboratory();
+    const none = 'No connections\nCommand completed successfully.';
+    expect(await windows.executeCommand('rasdial')).toBe(none);
+    await windows.executeCommand('rasdial Siege marie.durand Direction2026!');
+    expect(await windows.executeCommand('rasdial')).toBe('Connected to\nSiege\nCommand completed successfully.');
+    await windows.executeCommand('rasdial siege /disconnect');
+    expect(await windows.executeCommand('rasdial')).toBe(none);
+  });
+
+  it('/disconnect sans connexion etablie rend No connections, avec ou sans nom', async () => {
+    const { windows } = await laboratory();
+    for (const line of ['rasdial /disconnect', 'rasdial Siege /disconnect', 'rasdial /d']) {
+      expect(await windows.executeCommand(line), line).toBe('No connections\nCommand completed successfully.');
+    }
+  });
+
+  it('/disconnect sans nom coupe la connexion etablie', async () => {
+    const { windows } = await laboratory();
+    await windows.executeCommand('rasdial Siege marie.durand Direction2026!');
+    expect(await windows.executeCommand('rasdial /disconnect')).toBe('Command completed successfully.');
+    expect(await status(windows)).toBe('Disconnected');
+  });
+
   it('une entree absente du carnet rend l erreur 623', async () => {
     const { windows } = await laboratory();
     expect(await windows.executeCommand('rasdial Inconnue marie.durand Direction2026!'))
-      .toBe('Remote Access error 623 - Cannot find the specified phone book entry.');
+      .toBe(['Remote Access error 623 - The system could not find the phone book entry for this connection.', ...help(623)].join('\n'));
   });
 
   it('Set-VpnConnectionIPsecConfiguration -PassThru rend l objet de l exemple 1', async () => {
@@ -186,5 +227,16 @@ describe('rasdial compose une connexion IKEv2 EAP-MSCHAPv2 vers un FortiGate', (
       'PfsGroup                         : None',
       'EncryptionMethod                 : AES256',
     ]);
+  });
+
+  it('the gateway log names the refused account, and Get-NetRoute names the connection', async () => {
+    const { fgt, windows } = await laboratory();
+    await windows.executeCommand('rasdial Siege marie.durand mauvais');
+    const refused = fgt.getLogStore().all().filter((record) => record.id === '0101037124');
+    expect(refused.at(-1)?.fields.get('eapuser')).toBe('marie.durand');
+    await windows.executeCommand('rasdial Siege marie.durand Direction2026!');
+    const routes = await powershell(windows, 'Get-NetRoute -AddressFamily IPv4 | Format-Table DestinationPrefix, InterfaceAlias');
+    expect(routes).toMatch(/\bSiege\b/);
+    expect(routes).not.toContain('ppp0');
   });
 });

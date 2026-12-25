@@ -1,4 +1,5 @@
-import { sipHash24 } from '@/crypto/mac/sipHash';
+import { journalFieldOf, type JournalField } from '../JournalRecord';
+import { littleEndian32, sipHash24 } from '@/crypto/mac/sipHash';
 import { zstdCompress } from '@/network/compression/zstd/ZstdEncoder';
 import { zstdDecompress } from '@/network/compression/zstd/ZstdDecoder';
 import { jenkinsHash64 } from './JenkinsHash';
@@ -53,6 +54,7 @@ export class JournalImage {
   private readonly store = new GappedBytes(INITIAL_CAPACITY);
   private sealer: ImageSealer | null = null;
   private tailLength = HEADER_SIZE;
+  private readonly fields = new Map<number, JournalField>();
   private readonly fieldTableOffset: number;
   private readonly dataTableOffset: number;
 
@@ -75,13 +77,15 @@ export class JournalImage {
   }
 
   load(bytes: Uint8Array): void {
+    this.fields.clear();
     this.store.load(bytes);
     const tail = bytes.length >= HEADER_SIZE ? this.u64(HEADER.tailObjectOffset) : 0;
     const end = tail >= HEADER_SIZE && tail + OBJECT_HEADER_SIZE <= bytes.length ? tail + alignObject(this.u64(tail + 8)) : HEADER_SIZE;
     this.tailLength = Math.min(Math.max(end, HEADER_SIZE), Math.max(bytes.length, HEADER_SIZE));
+    this.ensure(this.tailLength);
   }
 
-  readEntries(): ReadonlyArray<{ readonly offset: number; readonly seqnum: number; readonly realtime: number; readonly monotonic: number; readonly bootId: Uint8Array; readonly xorHash: bigint; readonly payloads: Uint8Array[] }> {
+  readEntries(): ReadonlyArray<{ readonly offset: number; readonly seqnum: number; readonly realtime: number; readonly monotonic: number; readonly bootId: Uint8Array; readonly xorHash: bigint; readonly fields: JournalField[] }> {
     const limit = this.store.capacity;
     const total = this.u64(HEADER.nEntries);
     const offsets: number[] = [];
@@ -100,17 +104,17 @@ export class JournalImage {
     const entries = [];
     for (const offset of offsets) {
       if (offset < HEADER_SIZE || offset + ENTRY.items > limit) break;
-      const payloads: Uint8Array[] = [];
+      const fields: JournalField[] = [];
       const count = Math.max(0, Math.floor((this.u64(offset + 8) - ENTRY.items) / COMPACT_ITEM));
       for (let index = 0; index < count && offset + ENTRY.items + (index + 1) * COMPACT_ITEM <= limit; index++) {
         const data = this.u32(offset + ENTRY.items + index * COMPACT_ITEM);
         if (data < HEADER_SIZE || data + DATA.payload > limit) continue;
-        const payload = this.dataPayloadAt(data);
-        if (payload !== null) payloads.push(payload);
+        const field = this.sharedFieldAt(data);
+        if (field !== null) fields.push(field);
       }
       entries.push({
         offset, seqnum: this.u64(offset + ENTRY.seqnum), realtime: this.u64(offset + ENTRY.realtime), monotonic: this.u64(offset + ENTRY.monotonic),
-        bootId: this.slice(offset + ENTRY.bootId, 16), xorHash: this.bigU64(offset + ENTRY.xorHash), payloads,
+        bootId: this.slice(offset + ENTRY.bootId, 16), xorHash: this.bigU64(offset + ENTRY.xorHash), fields,
       });
     }
     return entries;
@@ -218,9 +222,7 @@ export class JournalImage {
 
   hashOf(bytes: Uint8Array): bigint {
     const digest = sipHash24(bytes, this.options.identity.fileId);
-    let value = 0n;
-    for (let index = 7; index >= 0; index--) value = (value << 8n) | BigInt(digest[index]);
-    return value;
+    return (BigInt(littleEndian32(digest, 4)) << 32n) | BigInt(littleEndian32(digest, 0));
   }
 
   private bucketOf(hash: bigint, items: number): number {
@@ -392,14 +394,24 @@ export class JournalImage {
     for (const payload of payloads) this.appendData(payload);
   }
 
-  entryPayloads(entryOffset: number): Uint8Array[] {
+  entryFields(entryOffset: number): JournalField[] {
     const count = (this.u64(entryOffset + 8) - ENTRY.items) / COMPACT_ITEM;
-    const out: Uint8Array[] = [];
+    const out: JournalField[] = [];
     for (let index = 0; index < count; index++) {
-      const payload = this.dataPayloadAt(this.u32(entryOffset + ENTRY.items + index * COMPACT_ITEM));
-      if (payload !== null) out.push(payload);
+      const field = this.sharedFieldAt(this.u32(entryOffset + ENTRY.items + index * COMPACT_ITEM));
+      if (field !== null) out.push(field);
     }
     return out;
+  }
+
+  private sharedFieldAt(offset: number): JournalField | null {
+    const known = this.fields.get(offset);
+    if (known !== undefined) return known;
+    const payload = this.dataPayloadAt(offset);
+    if (payload === null) return null;
+    const field = journalFieldOf(payload);
+    this.fields.set(offset, field);
+    return field;
   }
 
   closeFile(realtimeUsec: number): void {

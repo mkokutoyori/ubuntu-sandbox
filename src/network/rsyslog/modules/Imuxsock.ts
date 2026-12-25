@@ -221,7 +221,9 @@ class UnixSocketListener implements InputInstance {
   stop(): void {
     this.binding?.close();
     this.binding = null;
+    for (const limiter of this.pidLimiters.values()) limiter.close();
     this.pidLimiters.clear();
+    this.defaultLimiter?.close();
   }
 
   private defaultRateLimiter(): ModuleRateLimiter | null {
@@ -259,14 +261,19 @@ class UnixSocketListener implements InputInstance {
 
   private prunePidLimiters(): void {
     for (const pid of [...this.pidLimiters.keys()]) {
-      if (!this.context.host.sockets.isAlive(pid)) this.pidLimiters.delete(pid);
+      if (!this.context.host.sockets.isAlive(pid)) this.forgetPid(pid);
     }
   }
 
   private enforcePidCap(): void {
     if (this.pidLimiters.size < MAX_DYNAMIC_RATELIMITERS) return;
     const first = this.pidLimiters.keys().next();
-    if (first.done !== true) this.pidLimiters.delete(first.value);
+    if (first.done !== true) this.forgetPid(first.value);
+  }
+
+  private forgetPid(pid: number): void {
+    this.pidLimiters.get(pid)?.close();
+    this.pidLimiters.delete(pid);
   }
 
   private trustedText(message: LocalSocketMessage): string {

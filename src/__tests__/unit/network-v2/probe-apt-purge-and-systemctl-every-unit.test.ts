@@ -57,6 +57,8 @@ describe('systemctl acts on every unit it is given', () => {
     const machine = server();
     await machine.executeCommand('apt install -y fail2ban');
     expect(await machine.executeCommand('systemctl disable --now freeradius fail2ban')).toBe([
+      'Synchronizing state of freeradius.service with SysV service script with /lib/systemd/systemd-sysv-install.', 'Executing: /lib/systemd/systemd-sysv-install disable freeradius',
+      'Synchronizing state of fail2ban.service with SysV service script with /lib/systemd/systemd-sysv-install.', 'Executing: /lib/systemd/systemd-sysv-install disable fail2ban',
       'Removed /etc/systemd/system/multi-user.target.wants/freeradius.service.',
       'Removed /etc/systemd/system/multi-user.target.wants/fail2ban.service.',
     ].join('\n'));

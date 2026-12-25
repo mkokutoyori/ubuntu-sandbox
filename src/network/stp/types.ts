@@ -154,20 +154,19 @@ export function createDefaultStpConfig(baseMac: string): StpConfig {
   };
 }
 
+const SHORT_PATH_COSTS: ReadonlyArray<readonly [number, number]> = [
+  [20_000_000, 1], [10_000_000, 2], [2_000_000, 3], [1_000_000, 4],
+  [600_000, 6], [500_000, 7], [400_000, 8], [300_000, 9], [200_000, 12], [100_000, 19], [10_000, 100],
+];
+const LONG_PATH_COST_NUMERATOR = 20_000_000_000;
+const LONG_PATH_COST_CEILING = 200_000_000;
+
 export function defaultPathCost(speedKbps: number): number {
-  if (speedKbps >= 10_000_000) return 2;
-  if (speedKbps >= 1_000_000) return 4;
-  if (speedKbps >= 100_000) return 19;
-  if (speedKbps >= 10_000) return 100;
-  return 200;
+  return SHORT_PATH_COSTS.find(([kbps]) => speedKbps >= kbps)?.[1] ?? 200;
 }
 
 export function defaultPathCostLong(speedKbps: number): number {
-  if (speedKbps >= 10_000_000) return 2_000;
-  if (speedKbps >= 1_000_000) return 20_000;
-  if (speedKbps >= 100_000) return 200_000;
-  if (speedKbps >= 10_000) return 2_000_000;
-  return 20_000_000;
+  return speedKbps <= 0 ? LONG_PATH_COST_CEILING : Math.max(1, Math.round(LONG_PATH_COST_NUMERATOR / speedKbps));
 }
 
 export function compareBridge(a: BridgeId, b: BridgeId): number {

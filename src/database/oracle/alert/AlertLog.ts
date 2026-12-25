@@ -1,3 +1,4 @@
+import { writtenName } from '../naming/QuotedNames';
 import { hostOffsetLabel, hostWallDate, type OracleHostClock } from '../time/OracleHostClock';
 import { ORACLE_CONFIG } from '../OracleConfig';
 
@@ -24,7 +25,7 @@ export function databaseAlertXmlPath(): string {
 
 const second = (entry: Pick<AlertLogEntry, 'wallIso'>): string => entry.wallIso.slice(0, 19);
 
-const escapeXml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, '&apos;').replace(/"/g, '&quot;');
+export const escapeXml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, '&apos;').replace(/"/g, '&quot;');
 
 export function alertXmlMessage(entry: Pick<AlertLogEntry, 'wallIso' | 'offset' | 'text'>, component: string, host: DiagnosticHost): string {
   return [
@@ -51,15 +52,25 @@ export class AlertLog {
 
   constructor(private readonly clock: () => OracleHostClock) {}
 
-  append(text: string): string {
+  append(message: string): string {
+    const text = writtenName(message);
     const clock = this.clock();
     const atMs = clock.nowMs();
-    const previous = this.recorded[this.recorded.length - 1];
-    const entry: AlertLogEntry = {
+    return this.record({
       recordId: this.recorded.length + 1, atMs, wallIso: hostWallDate(clock, atMs).toISOString().slice(0, -1), offset: hostOffsetLabel(clock), text,
-    };
+    });
+  }
+
+  adopt(entries: readonly AlertLogEntry[]): void {
+    this.recorded.length = 0;
+    this.lines.length = 0;
+    for (const entry of entries) this.record({ ...entry });
+  }
+
+  private record(entry: AlertLogEntry): string {
+    const previous = this.recorded[this.recorded.length - 1];
     this.recorded.push(entry);
-    const written = text.split('\n');
+    const written = entry.text.split('\n');
     if (previous === undefined || second(previous) !== second(entry)) written.unshift(`${entry.wallIso}000${entry.offset}`);
     this.lines.push(...written);
     return written.join('\n');

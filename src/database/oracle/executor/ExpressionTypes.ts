@@ -1,4 +1,4 @@
-import { intervalPrecisionOf } from '../functions/intervalValue';
+import { INTERVAL_ARITHMETIC_PRECISION } from '../functions/intervalValue';
 import { oracleChar, oracleClob, oracleDate, oracleNumber, oracleVarchar2, parseOracleType, type ColumnDataType } from '../../engine/catalog/DataType';
 import type { CaseExpr, Expression, FunctionCallExpr, IdentifierExpr, LiteralExpr, SelectStatement } from '../../engine/parser/ASTNode';
 import { dateFormatLength } from '../functions/dateFormatModel';
@@ -74,10 +74,11 @@ export function maximumBytesPerCharacter(characterSet: string): number {
 const encoder = new TextEncoder();
 
 
+const CLOCK_TIMESTAMP_FUNCTIONS: ReadonlySet<string> = new Set(['SYSTIMESTAMP', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP']);
 const CONTEXT_FUNCTIONS: ReadonlySet<string> = new Set(['SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'USER', 'UID', 'SYS_CONTEXT', 'USERENV', 'SYS_GUID', 'DBTIMEZONE', 'SESSIONTIMEZONE']);
 
 const NUMBER_RESULT_FUNCTIONS: ReadonlySet<string> = new Set([
-  'COUNT', 'STDDEV', 'VARIANCE', 'MEDIAN', 'ROW_NUMBER', 'RANK', 'DENSE_RANK', 'NTILE', 'PERCENT_RANK', 'CUME_DIST', 'RATIO_TO_REPORT',
+  'COUNT', 'STDDEV', 'VARIANCE', 'ROW_NUMBER', 'RANK', 'DENSE_RANK', 'NTILE', 'PERCENT_RANK', 'CUME_DIST', 'RATIO_TO_REPORT',
   'LENGTH', 'LENGTHB', 'INSTR', 'INSTRB', 'ASCII', 'TO_NUMBER', 'MONTHS_BETWEEN', 'EXTRACT', 'VSIZE', 'ORA_HASH', 'BITAND', 'WIDTH_BUCKET',
   'REMAINDER', 'LOG', 'SIN', 'COS', 'TAN', 'ASIN', 'ACOS', 'ATAN', 'ATAN2', 'SINH', 'COSH', 'TANH', 'REGEXP_COUNT', 'REGEXP_INSTR',
   'REGR_COUNT', 'APPROX_COUNT_DISTINCT', 'BIN_TO_NUM', 'LENGTHC', 'TIMESTAMP_TO_SCN',
@@ -85,7 +86,7 @@ const NUMBER_RESULT_FUNCTIONS: ReadonlySet<string> = new Set([
 
 const OPERAND_TYPED_NUMBER_FUNCTIONS: ReadonlySet<string> = new Set(['SUM', 'AVG', 'ABS', 'CEIL', 'FLOOR', 'SQRT', 'EXP', 'LN', 'SIGN', 'MOD', 'POWER', 'NANVL']);
 
-const ARGUMENT_TYPED_FUNCTIONS: ReadonlySet<string> = new Set(['MIN', 'MAX', 'LAG', 'LEAD', 'FIRST_VALUE', 'LAST_VALUE', 'NTH_VALUE', 'STATS_MODE']);
+const ARGUMENT_TYPED_FUNCTIONS: ReadonlySet<string> = new Set(['MIN', 'MAX', 'ANY_VALUE', 'MEDIAN', 'LAG', 'LEAD', 'FIRST_VALUE', 'LAST_VALUE', 'NTH_VALUE', 'STATS_MODE']);
 
 const ORDERED_SET_FUNCTIONS: ReadonlySet<string> = new Set(['PERCENTILE_CONT', 'PERCENTILE_DISC']);
 
@@ -101,7 +102,7 @@ function isCharacter(type: ColumnDataType): boolean {
   return CHARACTER_TYPES.has(type.name.toUpperCase());
 }
 
-function isNumeric(type: ColumnDataType): boolean {
+export function isNumeric(type: ColumnDataType): boolean {
   return type.baseType === 'NUMERIC' || type.baseType === 'INTEGER' || type.baseType === 'DECIMAL' || type.baseType === 'FLOAT' || type.baseType === 'DOUBLE';
 }
 
@@ -113,18 +114,16 @@ function fractionalPrecision(type: ColumnDataType): number {
   return type.baseType === 'TIMESTAMP' ? type.precision ?? DEFAULT_TIMESTAMP_PRECISION : 0;
 }
 
-function isTemporal(type: ColumnDataType): boolean {
+export function isTemporal(type: ColumnDataType): boolean {
   return type.baseType === 'DATE' || type.baseType === 'TIMESTAMP';
 }
 
-function widerInterval(left: ColumnDataType, right: ColumnDataType): ColumnDataType {
-  const first = intervalPrecisionOf(left.name);
-  const second = intervalPrecisionOf(right.name);
-  if (first === null || second === null || !left.name.toUpperCase().includes('DAY') || !right.name.toUpperCase().includes('DAY')) return left;
-  return parseOracleType('INTERVAL DAY TO SECOND', Math.max(first.leading, second.leading), Math.max(first.fraction, second.fraction));
+function computedInterval(operand: ColumnDataType): ColumnDataType {
+  const { leading, fraction } = INTERVAL_ARITHMETIC_PRECISION;
+  return operand.name.toUpperCase().includes('DAY') ? parseOracleType('INTERVAL DAY TO SECOND', leading, fraction) : parseOracleType('INTERVAL YEAR TO MONTH', leading);
 }
 
-function isInterval(type: ColumnDataType): boolean {
+export function isInterval(type: ColumnDataType): boolean {
   return type.name.toUpperCase().startsWith('INTERVAL');
 }
 
@@ -221,7 +220,7 @@ class ExpressionTyper {
 
   typeOf(expr: Expression): ColumnDataType {
     const type = this.ruleType(expr);
-    if (!isCharacter(type) || expr.type === 'Literal' || expr.type === 'CastExpr' || !isConstant(expr) || this.formatsNumber(expr) || (expr.type === 'FunctionCall' && expr.name.toUpperCase().startsWith('JSON_'))) return type;
+    if (!isCharacter(type) || expr.type === 'Literal' || expr.type === 'CastExpr' || !isConstant(expr) || this.callsStoredFunction(expr) || this.formatsNumber(expr) || (expr.type === 'FunctionCall' && expr.name.toUpperCase().startsWith('JSON_'))) return type;
     const folded = this.scope.constantValue(expr);
     if (folded === undefined) return type;
     const bytes = folded.value === null || folded.value === undefined ? 0 : encoder.encode(String(folded.value)).length;
@@ -241,8 +240,8 @@ class ExpressionTyper {
       case 'Identifier':
         return this.identifierType(expr);
       case 'UnaryExpr':
-        if (expr.operator === 'PRIOR') return this.typeOf(expr.operand);
-        return expr.operator === '-' || expr.operator === '+' ? numericResult([this.typeOf(expr.operand)]) : parseOracleType('BOOLEAN');
+        if (expr.operator === 'PRIOR' || expr.operator === '+') return this.typeOf(expr.operand);
+        return expr.operator === '-' ? numericResult([this.typeOf(expr.operand)]) : parseOracleType('BOOLEAN');
       case 'BinaryExpr':
         return expr.operator === '||' ? this.concatenationType([expr.left, expr.right], true) : this.binaryType(expr.operator, this.typeOf(expr.left), this.typeOf(expr.right));
       case 'CaseExpr':
@@ -269,15 +268,19 @@ class ExpressionTyper {
     }
   }
 
+  private callsStoredFunction(expr: Expression): boolean {
+    return expr.type === 'FunctionCall' && this.scope.storedFunctionReturnType?.(expr.name) !== undefined;
+  }
+
   private literalType(expr: LiteralExpr): ColumnDataType {
     switch (expr.dataType) {
       case 'number': return expr.binaryFloating ? parseOracleType(expr.binaryFloating) : oracleNumber();
       case 'string': return oracleChar(encoder.encode(String(expr.value)).length);
-      case 'null': return oracleVarchar2(0);
+      case 'null': return expr.emptyString === true ? oracleChar(0) : oracleVarchar2(0);
       case 'boolean': return parseOracleType('BOOLEAN');
       case 'date': return oracleDate();
       case 'timestamp': return parseOracleType(/[+-]\d\d:\d\d$|\bUTC\b/.test(String(expr.value)) ? 'TIMESTAMP WITH TIME ZONE' : 'TIMESTAMP', 9);
-      case 'interval': return parseOracleType(/\b(YEAR|MONTH)\b/i.test(String(expr.value)) ? 'INTERVAL YEAR TO MONTH' : 'INTERVAL DAY TO SECOND');
+      case 'interval': return /:/.test(String(expr.value)) ? parseOracleType('INTERVAL DAY TO SECOND', expr.intervalPrecision?.leading, expr.intervalPrecision?.fraction) : parseOracleType('INTERVAL YEAR TO MONTH', expr.intervalPrecision?.leading);
       default: return varchar2(MAX_VARCHAR2_BYTES);
     }
   }
@@ -393,11 +396,11 @@ class ExpressionTyper {
       const widenedFraction = (type: ColumnDataType): ColumnDataType => (type.baseType === 'TIMESTAMP' ? parseOracleType(type.name.toUpperCase(), TIMESTAMP_ARITHMETIC_PRECISION) : type);
       if (isTemporal(left)) return isInterval(right) ? widenedFraction(left) : oracleDate();
       if (isTemporal(right) && operator === '+') return isInterval(left) ? widenedFraction(right) : oracleDate();
-      if (isInterval(left) && isInterval(right)) return widerInterval(left, right);
+      if (isInterval(left) && isInterval(right)) return computedInterval(left);
     }
     if (operator === '*' || operator === '/') {
-      if (isInterval(left) && isNumeric(right)) return left;
-      if (isInterval(right) && isNumeric(left) && operator === '*') return right;
+      if (isInterval(left)) return computedInterval(left);
+      if (isInterval(right) && operator === '*') return computedInterval(right);
     }
     if (['+', '-', '*', '/'].includes(operator)) return numericResult([left, right]);
     return parseOracleType('BOOLEAN');
@@ -409,7 +412,11 @@ class ExpressionTyper {
     const argType = (index: number): ColumnDataType => (args[index] === undefined ? oracleVarchar2(0) : this.typeOf(args[index]));
     if (expr.schema === undefined && CLOB_PRESERVING_FUNCTIONS.has(name) && args[0] !== undefined && argType(0).baseType === 'CLOB') return argType(0);
     if (expr.schema?.toUpperCase() === 'DBMS_LOB' && name === 'SUBSTR') return oracleVarchar2(EXTENDED_VARCHAR2_BYTES);
-    if (expr.schema?.toUpperCase() === 'UTL_RAW' && (name === 'CONCAT' || name === 'REVERSE' || name === 'SUBSTR')) return parseOracleType('RAW(2000)');
+    if (expr.schema?.toUpperCase() === 'UTL_RAW' && (name === 'CONCAT' || name === 'REVERSE' || name === 'SUBSTR')) return parseOracleType('RAW', 2000);
+    if (CLOCK_TIMESTAMP_FUNCTIONS.has(name) && expr.schema === undefined) {
+      const [digits] = args;
+      return parseOracleType(name === 'LOCALTIMESTAMP' ? 'TIMESTAMP' : 'TIMESTAMP WITH TIME ZONE', digits?.type === 'Literal' ? Number(digits.value) : 6);
+    }
     if (ARGUMENT_TYPED_FUNCTIONS.has(name)) {
       const type = argType(0);
       return isNumeric(type) ? numericResult([type]) : type;

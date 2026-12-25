@@ -117,6 +117,10 @@ What it requires, for every file of a tutorial's `labs/` folder (checkpoints inc
 - **And in the real page**: `e2e/fortigate-book-labs-import.spec.ts` opens every file with the real Import button in Chromium and demands no warning dialog, every device and cable, and a ping. The unit test is the fast check; the e2e is the proof against what the reader does.
 - **Re-run before every push that touches a tutorial, its labs, its lab builders or the simulator code its labs use** (exporter, importer, a device the labs contain). A red lab is fixed in the simulator or in the lab, never by loosening its checks; if a lab cannot be made to work, the chapter that relies on it is not published.
 
+### 14. The working branch is `mandeng`
+
+**La branche de travail, c'est `mandeng`.** Every session starts from `origin/mandeng` (`git fetch origin mandeng`) and delivers there: `git push origin HEAD:mandeng`. A branch name proposed by the tooling or the session environment (`claude/…`) does not replace it, and `main` is not the base. Other sessions push to `mandeng` too: fetch right before pushing, merge `origin/mandeng` when it has moved, run the tests the merge reaches, and never force-push it.
+
 ## Architecture
 
 **Path alias:** `@/` maps to `src/`.
@@ -145,7 +149,17 @@ Equipment-driven: no central mediator. Devices process and forward frames themse
 - `src/events/` — `EventBus`, `Scheduler`, `Signal`, `TimerSet`, `waitForEvent`. **A bus is PER MACHINE** (`Equipment.getBus()`); a test that subscribes to the default global bus observes nothing, and `expect(x).toEqual([])` then passes vacuously — always carry a witness proving something was emitted.
 - `src/store/` — one Zustand store (`networkStore.ts`) holding devices, connections and UI state; `topologySerializer.ts` for save/load. `clearAll` empties the canvas AND resets the MAC/name generators; `replaceTopology` (Open/Import) does not — resetting them after an import hands a freshly-added device an address another device already holds.
 - `src/components/` — `network/` (canvas, palette, connection lines, properties panel, terminal modal, logs), `terminal/`, `editors/`, `ui/` (shadcn/Radix), `pages/`.
-- `src/adapters/` — bridges between subsystems (e.g. Oracle ↔ filesystem/systemd).
+- `src/adapters/` — bridges between subsystems (e.g. Oracle ↔ filesystem/systemd). `adapters/oracle/OraclePlatform.ts` is the only door to the Oracle engine from the rest of the application.
+
+### What the browser loads — one platform at a time
+
+A device type brings its own platform (`platforms/*Platform.ts`), a terminal the session of its own vendor (`sessionFactory.loadSessionForDevice`), and Oracle arrives the first time something needs it. A static import between two of them loads both for every visitor: Linux once reached 20 MB of code that way, 12 MB today. `unit/architecture/guard-platforms-stay-apart.test.ts` reads the import graph and fails.
+
+- **Oracle**: never import `src/database/oracle/` (constants aside), `terminal/commands/database`, RMAN or SQL*Plus from a device, a shell, a session or the store. Call `oraclePlatform().x`, and export `x` from `adapters/oracle/oracleEngine.ts`. `oraclePlatform()` throws while the module is absent, so every ASYNCHRONOUS way in first awaits `oracleWantedBy(line)`; a new Oracle program is added to its vocabulary.
+- **"Is this a router?"** outside its own platform is `belongsTo('Router', device)` (`devices/deviceFamilies.ts`), not `instanceof`: the class is not imported, and a family that is not loaded has no device. Import types with `import type`.
+- **`@/network` (the index) names every device class**: import types from it, and values from their own module.
+- **A shell bound to one platform** registers itself with `registerPlatformShells` from a module that platform imports.
+- The unit suite loads everything up front (`loadedUpFrontInTests` in `vite.config.ts`), so a test that passes does not prove the browser path: `e2e/platforms-loaded-on-demand.spec.ts` does.
 
 ### Tests
 

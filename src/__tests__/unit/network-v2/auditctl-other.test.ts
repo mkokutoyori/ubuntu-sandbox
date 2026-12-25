@@ -816,10 +816,12 @@ describe('Linux auditctl Advanced Integration Suite', () => {
       expect(output).not.toContain('failed');
     });
 
-    it('90. a reload is refused, for the auditd.service of Ubuntu declares no ExecReload', async () => {
+    it('90. a reload goes through /etc/init.d/auditd, for the auditd.service of Ubuntu declares no ExecReload', async () => {
       const pc = await setupAdvancedAuditPC();
       const output = await pc.executeCommand('service auditd reload && echo "RELOAD_OK"');
-      expect(output).toBe('Failed to reload auditd.service: Job type reload is not applicable for unit auditd.service.');
+      expect(output).toContain(' * Reloading audit daemon auditd');
+      expect(output).toMatch(/\[ OK \]\nRELOAD_OK$/);
+      expect(await pc.executeCommand('systemctl reload auditd')).toBe('Failed to reload auditd.service: Job type reload is not applicable for unit auditd.service.');
     });
   });
 

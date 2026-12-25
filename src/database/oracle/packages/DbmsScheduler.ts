@@ -2,8 +2,7 @@ import { builtinPackageRegistry, type IPackageRoutine, type PackageCallContext }
 import type { SchedulerManager } from '../scheduler/SchedulerManager';
 import type { JobType } from '../scheduler/SchedulerJob';
 import { OracleError } from '../../engine/types/DatabaseError';
-import { validateRepeatInterval } from '../scheduler/CalendarExpression';
-import { ORACLE_ERRORS } from '../OracleConfig';
+import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
 import { oracleFailure } from '../OracleFailure';
 
 const JOB_TYPES: readonly JobType[] = ['PLSQL_BLOCK', 'STORED_PROCEDURE', 'EXECUTABLE'];
@@ -24,7 +23,7 @@ function withSchedulerStack<T>(lines: readonly [number, number], run: () => T): 
 }
 
 function requireNamed(m: SchedulerManager, owner: string, jobName: string): void {
-  if (!m.hasJob(owner, jobName)) throw new OracleError(27476, `"${owner.toUpperCase()}"."${jobName.toUpperCase()}" does not exist`);
+  if (!m.hasJob(owner, jobName)) throw oracleFailure(ORACLE_ERRORS.ORA_27476, owner.toUpperCase(), jobName.toUpperCase());
 }
 
 function mgr(ctx: PackageCallContext): SchedulerManager | null {
@@ -53,7 +52,7 @@ class CreateJob implements IPackageRoutine {
     const programName = args[8] || null;
     const scheduleName = args[9] || null;
     const autoDrop = args[11] === undefined ? true : /^true$/i.test(args[11]);
-    withSchedulerStack([175, 286], () => { if (repeatInterval !== null) validateRepeatInterval(repeatInterval, owner); });
+    withSchedulerStack([175, 286], () => { if (repeatInterval) m.intervals.requireValid(repeatInterval, owner); });
     withSchedulerStack([175, 286], () => m.createJob({ owner, creator: ctx.session.sessionUser, jobName, jobType, jobAction, startDate, repeatInterval, endDate, enabled, comments, programName, scheduleName, autoDrop }));
     return null;
   }
@@ -102,7 +101,7 @@ class CreateSchedule implements IPackageRoutine {
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const m = mgr(ctx); if (!m) return null;
     const { owner, jobName: name } = parseOwnerJob(args[0] ?? '', ctx);
-    m.createSchedule({ owner, name, startDate: m.instantOf(args[1]), repeatInterval: args[2] ?? null, endDate: m.instantOf(args[3]), comments: args[4] ?? '' });
+    withSchedulerStack([1154, 1604], () => m.createSchedule({ owner, name, startDate: m.instantOf(args[1]), repeatInterval: args[2] || null, endDate: m.instantOf(args[3]), comments: args[4] ?? '' }));
     return null;
   }
 }
@@ -113,7 +112,7 @@ class DropSchedule implements IPackageRoutine {
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const m = mgr(ctx); if (!m) return null;
     const { owner, jobName: name } = parseOwnerJob(args[0] ?? '', ctx);
-    m.dropSchedule(owner, name, /^true$/i.test(args[1] ?? ''));
+    withSchedulerStack([1190, 1675], () => m.dropSchedule(owner, name, /^true$/i.test(args[1] ?? '')));
     return null;
   }
 }
@@ -168,7 +167,15 @@ class SetAttribute implements IPackageRoutine {
     withSchedulerStack([3310, 3099], () => requireNamed(m, owner, jobName));
     const attribute = (args[1] ?? '').toUpperCase();
     if (!m.isJobAttribute(attribute)) withSchedulerStack([3246, 3150], () => { throw oracleFailure(ORACLE_ERRORS.ORA_27469, attribute); });
-    if (attribute === 'REPEAT_INTERVAL' && args[2] !== undefined) withSchedulerStack([3310, 3099], () => validateRepeatInterval(args[2], owner));
+    if (attribute === 'REPEAT_INTERVAL' && args[2] !== undefined) {
+      withSchedulerStack([3310, 3099], () => {
+        try {
+          if (args[2] !== '') m.intervals.requireValid(args[2], owner);
+        } catch (error) {
+          throw error instanceof OracleError ? new OracleError(oracleErrorCode(error.message), error.message.split('\n')[0].replace(/^ORA-\d+: /, '')) : error;
+        }
+      });
+    }
     m.setAttribute(owner, jobName, args[1] ?? '', args[2] ?? '');
     return null;
   }

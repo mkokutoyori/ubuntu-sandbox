@@ -46,6 +46,7 @@ export const MAINTAINED_USER_IDS_19C: Readonly<Record<string, number>> = {
 };
 
 export const FIRST_CREATED_USER_ID_19C = 104;
+export const RESERVED_USER_IDS_FROM = 2_000_000_000;
 
 export const ADMINISTRATIVE_ACCOUNT_GRANTS_19C: Readonly<Record<string, { readonly privileges: readonly (readonly [string, boolean])[]; readonly roles: readonly string[] }>> = {
   SYSBACKUP: {

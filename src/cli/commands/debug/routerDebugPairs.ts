@@ -22,9 +22,6 @@ export interface RouterDebugHost {
   _getOSPFEngineInternal?: () => { logAdjacencyChanges: boolean } | undefined;
 }
 
-export const IKEV2_NO_TRACE = '% IKEv2 has no trace point on this platform:'
-  + ' the IPSec engine emits its exchange on the ISAKMP channel';
-
 export const PKI_NO_TRACE = '% Crypto PKI has no trace point on this platform:'
   + ' the certificate engine publishes no enrolment or validation event';
 
@@ -47,7 +44,7 @@ function ospfCategory(args: string[]): string | null {
 }
 
 function cryptoPair(
-  host: () => RouterDebugHost, verb: 'isakmp' | 'ipsec', category: string,
+  host: () => RouterDebugHost, verb: 'isakmp' | 'ipsec' | 'ikev2', category: string,
 ): DebugPair {
   const label = verb.toUpperCase();
   return {
@@ -90,7 +87,7 @@ export function routerOnlyDebugPairs(host: () => RouterDebugHost): DebugPair[] {
   return [
     cryptoPair(host, 'isakmp', 'crypto.isakmp'),
     cryptoPair(host, 'ipsec', 'crypto.ipsec'),
-    refusalPair('ikev2', 'IKEv2 debug output', IKEV2_NO_TRACE),
+    cryptoPair(host, 'ikev2', 'crypto.ikev2'),
     refusalPair('pki', 'PKI debug', PKI_NO_TRACE),
     {
       path: ['debug', 'ip', 'dhcp', 'server'],

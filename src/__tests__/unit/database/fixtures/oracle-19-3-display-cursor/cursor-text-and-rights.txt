@@ -1,0 +1,142 @@
+         1
+[SQL_ID  ackvamhwq2jjq, child number 0]
+[-------------------------------------]
+[select /* b b b b b  b b b b b b b b b b b b b b b b b b b b b b b  ]
+[wwwwwwww */ x from vt where x=1]
+         1
+[SQL_ID  1wcq35q5zd2xj, child number 0]
+[-------------------------------------]
+[select /* b b b b b  b b b b b b b b b b b b b b b b b b b b b  ]
+[wwwwwwwwwwww */ x from vt where x=1]
+         1
+[SQL_ID  2jb3avngjmscs, child number 0]
+[-------------------------------------]
+[select /* b b b b b  b b b b b b b b b b b b b b b b b b b  ]
+[wwwwwwwwwwwwwwww */ x from vt where x=1]
+         1
+[SQL_ID  8uf5f50hrag73, child number 0]
+[-------------------------------------]
+[select /* b b b b b  b b b b b b b b b b b b b b b b b  ]
+[wwwwwwwwwwwwwwwwwwww */ x from vt where x=1]
+         1
+[SQL_ID  7r6vbzh5vtaq0, child number 0]
+[-------------------------------------]
+[select /* b b b b b  b b b b b b b b b b b b b b b  ]
+[wwwwwwwwwwwwwwwwwwwwwwww */ x from vt where x=1]
+         1
+[SQL_ID  83rgt4u0g10k8, child number 0]
+[-------------------------------------]
+[select /* b b b b b  b b b b b b b b b b b b b  ]
+[wwwwwwwwwwwwwwwwwwwwwwwwwwww */ x from vt where x=1]
+         1
+[SQL_ID  2qwp8tt4y6tg1, child number 0]
+[-------------------------------------]
+[select /* b b b b b  b b b b b b b b b b b  ]
+[wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww */ x from vt where x=1]
+         1
+[SQL_ID  a5g3kdu8u3vbt, child number 0]
+[-------------------------------------]
+[select /* b b b b b  b b b b b b b b b  ]
+[wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww */ x from vt where x=1]
+         1
+[SQL_ID  g46qnb0hsztnk, child number 0]
+[-------------------------------------]
+[select /* b b b b b  b b b b b b b  ]
+[wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww */ x from vt where x=1]
+         1
+[SQL_ID  4jtgypncuumtn, child number 0]
+[-------------------------------------]
+[select /* b b b b b  b b b b b  wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww]
+[wwww */ x from vt where x=1]
+         1
+[SQL_ID  bdsaawyw0mhz1, child number 0]
+[-------------------------------------]
+[select /* b b b b b  b b b  wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww]
+[wwww */ x from vt where x=1]
+         1
+[SQL_ID  0k7wa2b0m2y3n, child number 0]
+[-------------------------------------]
+[select /* b b b b b  b  wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww]
+[wwww */ x from vt where x=1]
+         1
+[SQL_ID  a3n5yhhpzs60v, child number 0]
+[-------------------------------------]
+[select /* b b b b b wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww]
+[wwww */ x from vt where x=1]
+         1
+[SQL_ID  dt3ph5hab9ad8, child number 0]
+[-------------------------------------]
+[select /* b b b wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww]
+[wwww */ x from vt where x=1]
+         1
+[SQL_ID  9x88c9mu06pq0, child number 0]
+[-------------------------------------]
+[select /* b wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww]
+[wwww */ x from vt where x=1]
+[Plan hash value: 2917860480]
+[ ]
+[--------------------------------------------------------------------------]
+[| Id  | Operation         | Name | Rows  | Bytes | Cost (%CPU)| Time     |]
+[--------------------------------------------------------------------------]
+[|   0 | SELECT STATEMENT  |      |     1 |    13 |     1   (0)| 00:00:01 |]
+[|*  1 |  INDEX UNIQUE SCAN| VTPK |     1 |    13 |     1   (0)| 00:00:01 |]
+[--------------------------------------------------------------------------]
+[ ]
+[Predicate Information (identified by operation id):]
+[---------------------------------------------------]
+[ ]
+[   1 - access("X"=1)]
+[Error: cannot fetch plan for statement_id 'zz']
+[Error: format 'ZORG' not valid for DBMS_XPLAN.DISPLAY()]
+[ERROR: cannot get definition for table 'NOPE'
+ORA-00942: table or view does not exist]
+
+[Plan hash value: 2917860480]
+[ ]
+[----------------------------------]
+[| Id  | Operation         | Name |]
+[----------------------------------]
+[|   0 | SELECT STATEMENT  |      |]
+[|   1 |  INDEX UNIQUE SCAN| VTPK |]
+[----------------------------------]
+[SQL_ID  1dpdukwxc641b, child number 0]
+[                                     ]
+[BEGIN null; END;]
+[ ]
+[NOTE: cannot fetch plan for SQL_ID: 1dpdukwxc641b, CHILD_NUMBER: 0]
+[      Please verify value of SQL_ID and CHILD_NUMBER; ]
+[      It could also be that the plan is no longer in cursor cache (check v$sql_plan)]
+[ ]
+[SQL_ID  7cwwkxdurunp7, child number 0]
+[                                     ]
+[An uncaught error happened in prepare_sql_statement : ORA-01403: no data found]
+[ ]
+[NOTE: cannot fetch plan for SQL_ID: 7cwwkxdurunp7, CHILD_NUMBER: 0]
+[      Please verify value of SQL_ID and CHILD_NUMBER; ]
+[      It could also be that the plan is no longer in cursor cache (check v$sql_plan)]
+[ ]
+         1
+[User has no SELECT privilege on V$SESSION]
+[User has no SELECT privilege on V$SQL]
+         1
+[User has no SELECT privilege on V$SQL_PLAN]
+[User has no SELECT privilege on V$SQL]
+         1
+[User has no SELECT privilege on V$SQL_PLAN]
+         1
+[User has no SELECT privilege on V$SQL_PLAN]
+[SQL_ID: zzzzzzzzzzzzz, child number: 0 cannot be found ]
+[ ]
+[Error: format 'ZORG' not valid for DBMS_XPLAN.DISPLAY_CURSOR()]
+select '['||plan_table_output||']' p from table(dbms_xplan.display_cursor(nope=>1))
+                                                *
+ERROR at line 1:
+ORA-06553: PLS-306: wrong number or types of arguments in call to 'DISPLAY_CURSOR'
+
+
+select '['||plan_table_output||']' p from table(dbms_xplan.display_cursor('zzzzzzzzzzzzz','a'))
+                                                                                          *
+ERROR at line 1:
+ORA-01722: invalid number
+
+

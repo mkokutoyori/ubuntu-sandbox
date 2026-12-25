@@ -10,6 +10,42 @@ Format : `[famille] intitulé` puis constat / mesure / raison du report.
 
 ---
 
+## Routeur Huawei AR (VRP), IPsec
+
+### [ipsec] `tunnel local` d'une `ipsec policy` est range et rendu, jamais evalue
+Lu le 2026-12-25 dans `HuaweiIPSecCommands.ts` : `tunnel local <ip>` ecrit
+`tunnelLocal` sur l'entree, `display current-configuration` le rend, et
+aucun chemin d'emission ne le lit. L'adresse source d'une negociation est
+celle de `local-address` (dans l'`ike peer`), sinon celle de l'interface de
+sortie. **Pourquoi** : la page du guide AR qui dit laquelle des deux
+l'emporte quand elles different, et si la commande agit sur une politique
+`isakmp` ou seulement `manual`, n'est pas joignable (voir l'entree suivante).
+
+### [ike] vues non attestees : `display ike statistics`, `display ipsec profile`
+Aucune sortie verbatim d'un AR n'est joignable. `display ike statistics`
+n'existe donc pas et `display ipsec profile`, `display ipsec session`,
+`display ike global-config`, `display ike pre-shared-key`,
+`display ipsec dynamic-policy`, `display ikev2 proposal|policy|profile` et
+`display ike v2 proposal|policy|profile|keyring` gardent leur texte d'avant,
+dont une partie est celui d'IOS. Le journal emis par `reset ike sa`
+(`%CRYPTO-5-IKMP_SA_NOT_AUTH`, `LoggingConfig.ts`) est aussi un mnemonique
+IOS. Il faut une capture d'AR pour chacun.
+Repris le 2026-12-25 avec un acces reseau complet : support.huawei.com et
+info.support.huawei.com rendent 403 (« Access Denied ») a un navigateur
+automatise et une coquille vide a `curl` ; ce refus n'a pas ete contourne.
+Pages a ouvrir A LA MAIN, et dont le texte copie suffirait :
+- `display ike statistics { all | msg | cert | v1 | v2 }`, AR500 V200R007 :
+  support.huawei.com/enterprise/en/doc/EDOC1000097293/722b7c06/display-ike-statistics
+- `display ipsec profile [ brief | name <nom> ]`, AR V200R007, chapitre
+  « IPSec configuration commands » : .../zh/doc/EDOC1000097173/bbfcca36, et
+  V200R010 : .../en/doc/EDOC1100207804/bbfcca36/ipsec-configuration-commands
+La seule capture trouvee ailleurs, `display ike statistics v1` sur un AR
+d'eNSP (blog Labnario « IPSec on Huawei AR router », copie silo.tips), donne
+les libelles mais a perdu ses espaces, et ses compteurs voisins sont des
+valeurs non initialisees (3435973836) : elle ne fixe ni l'alignement ni le
+sens de « profile peers : 17 » sur un routeur qui n'a qu'un pair. Les
+sorties H3C du meme nom ne valent pas pour VRP.
+
 ## Commutateur Huawei (VRP)
 
 ### [acl] VRP n'a pas d'ACL IPv6, et `acl ipv6` est refusee
@@ -596,6 +632,90 @@ sont rattachees a leur commande (V$BACKUP_PIECE.RMAN_STATUS_RECID).
 SECTION SIZE, journal archive, sauvegarde automatique) ; chacun doit dire les octets de pieces lus et de fichiers ecrits.
 A fermer avec la partie 3 du livre, qui enseigne la restauration.
 
+### [oracle] RMAN : des commandes que la 19.3 accepte repondent encore « unknown command »
+**Mesure** (automate de grammaire 19.3, `scripts/oracle/rman-grammar/`) : l'analyseur accepte la phrase, puis le repartiteur ne la
+reconnait pas et imprime un texte invente (`RMAN_01009_UNKNOWN_COMMAND`). Formes courtes, avant les derniers correctifs :
+`docs/captures-rman-19.3/formes-non-executees.txt` (premiere ligne : acceptees, inconnues, par verbe). Les plus touches :
+RESTORE, RECOVER, LIST, DELETE, CROSSCHECK, BACKUP, SET. Familles absentes : FOREIGN ARCHIVELOG, `DELETE FORCE` devant l'objet, options
+avant l'objet dans BACKUP/RESTORE/RECOVER, TRANSPORT, IMPORT CATALOG, une partie de CONVERT, COPY et DUPLICATE FOR STANDBY,
+RECOVER ... UNDO, SETLIMIT, DEBUG, `SET INCARNATION`, `BACKUP VALIDATE CONSISTENT` (RMAN-06964).
+**Pourquoi ce n'est pas ferme** : chantier arrete a la demande de l'utilisateur. La methode est au point : VALIDATE a remplace ses
+expressions regulieres par un analyseur (`commands/validateStatement.ts`) ; faire de meme verbe par verbe, puis supprimer le texte
+invente (environ 80 fichiers de tests le citent par `not.toContain('unknown command')`).
+
+### [oracle] RMAN : journaux archives designes par cle ou par nom
+**Mesure** (19.3, `docs/captures-rman-19.3/p120.txt`, `p121.txt`, `journaux-par-cle-1.txt` et `-2.txt`) : `CROSSCHECK`, `DELETE`,
+`LIST` et `CHANGE ARCHIVELOG 238`, `238, 239`, `'/chemin'` marchent ; cle inconnue : RMAN-20240 puis RMAN-06125, nom inconnu :
+RMAN-20240 puis RMAN-06046 ; `CHANGE ... KEEP` : RMAN-06529. Particularite : dans p121 et p122, `DELETE ARCHIVELOG` de la cle d'un
+journal deja supprime arrete RMAN (RMAN-00601, RMAN-00600 [8196]). Ici ces formes sont refusees.
+**Pourquoi ce n'est pas ferme** : chantier arrete. Une ebauche existe, `docs/captures-rman-19.3/journaux-par-cle-non-teste.patch`
+(12 fichiers, ecrite sur le commit 4653a63b) : JAMAIS testee ni compilee, a relire avant tout usage, et elle recouvre en partie
+l'analyseur de VALIDATE deja livre.
+
+### [oracle] RMAN : plusieurs perimetres dans un BACKUP, options de RESTORE ignorees
+**Mesure** (19.3) : `BACKUP (DATAFILE 7) (DATAFILE 6)` ou `DATAFILE 7 SPFILE` ecrit un jeu par perimetre dans un seul travail ; ici non.
+`RESTORE ... SKIP READONLY` laisse le fichier de cote et `FROM BACKUPSET` echoue (RMAN-06026, RMAN-06023) quand seule une copie
+existe ; ici les deux options semblent acceptees puis ignorees (lu dans le code, commande non tapee), ce que la regle 6 interdit.
+`CONFIGURE COMPRESSION ... AS OF RELEASE` est toujours rendu DEFAULT. `CHANGE DATAFILECOPY ... AVAILABLE` sur deux copies : la capture
+donne deux `Changed 1 objects`, des rejeux un seul `Changed 2 objects` ; le decompte n'est pas compris.
+**Pourquoi ce n'est pas ferme** : chantier arrete a la demande de l'utilisateur.
+
+### [oracle] RMAN : `HOST` passe par bash
+**Mesure** : `HOST 'nosuchcmd'` imprime `bash: line 1: ...` ; RMAN execute `/bin/sh`, soit `/bin/sh: 1: nosuchcmd: not found` sous
+le dash d'Ubuntu (forme de dash, pas une capture de RMAN sur Ubuntu : ora19 tourne sous une autre distribution).
+**Pourquoi ce n'est pas ferme** : ecart releve en fin de chantier, `commands/HostCommand.ts` non modifie.
+
+### [oracle] RMAN : 108 sondes portent encore `rman-23` dans leur nom
+**Mesure** : comptage des fichiers `probe-rman-*-rman-23.test.ts`. La reference du projet est la 19.3 ; ces sondes n'ont pas ete
+rejouees une a une contre elle. Les sondes realignees n'ont pas non plus ete repassees toutes ensemble apres le dernier correctif, et la
+liste complete (525 fichiers RMAN) reste a relancer par lots.
+**Pourquoi ce n'est pas ferme** : chantier arrete. Deux points a savoir : une date vide repond ORA-01858 ou ORA-01801 sur la meme 19.3
+selon que RMAN lit un tube ou un fichier ; et la grammaire commitee (`rmanGrammarTable.ts`) est plus complete que le modele regenerable, ne pas
+la regenerer sans controle.
+
+### [oracle] RMAN : autres manques releves, non mesures en detail
+Bibliotheque de test `oracle.disksbt`, `RECOVER TABLE`, `RESTORE ... FROM SERVICE`, sauvegarde a froid en NOARCHIVELOG, REPORT
+OBSOLETE face aux branches abandonnees, `CONNECT CATALOG user/pwd` sans `@`, `RENAME FILE` sur un membre de journal, completion des noms de
+la base au prompt RMAN, NOREDO apres restauration du fichier de controle. **Pourquoi ce n'est pas ferme** : idees notees en chemin ; chacune est a mesurer
+sur la 19.3 avant d'etre ecrite, une partie est peut-etre deja correcte.
+
+### [oracle] ANALYZE TABLE ... VALIDATE STRUCTURE CASCADE devant un index inutilisable
+**Mesure** (19.3) : la phrase reussit sur une table du tablespace USERS (gestion automatique des segments), et rend ORA-01502 sur une table de SYS dans le tablespace SYSTEM.
+Le simulateur reussit dans les deux cas. **Pourquoi ce n'est pas ferme** : deux points de mesure ne disent pas si la cause est le tablespace, le mode de gestion ou le proprietaire.
+
+### [oracle] erreurs de PL/SQL et de SQL differentes de la 19.3
+**Mesure** : PLS-00382 donne toujours la colonne 1 ; NULL passe a un parametre NOT
+NULL donne ORA-06502 au lieu de PLS-00567 ; `SCN_TO_TIMESTAMP(NULL)`
+rend NULL au lieu de ORA-01405 ; `(select ...) VERSIONS BETWEEN` n'est pas analyse (lu dans le code). Apres RENAME d'une table, son historique
+VERSIONS repart de zero, comportement reel non mesure ; la limite de 100 000 changements par table avant ORA-01555 est un choix, pas une
+mesure. L'alignement des erreurs de syntaxe SQL 23ai vers 19.3 (ORA-00920, 00933, 00905) n'a pas ete verifie en entier.
+**Pourquoi ce n'est pas ferme** : chantier arrete a la demande de l'utilisateur.
+
+### [oracle] les listes de membres de 284 packages fournis manquent
+`packages/builtinPackageSpecs.json` (31 packages, arguments compris) et `packages/builtinPackageMembers.json` (287 packages, noms seuls) viennent du
+dictionnaire du conteneur 19.3. Les 281 packages dont la specification est livree chiffree (`wrapped`) et trois tres gros (`DBMS_BACKUP_RESTORE`, `DBMS_RCVMAN`,
+`DBMS_STATS_INTERNAL`) n'y sont pas : un membre inexistant de ceux-la est execute sans erreur. **Bloque par** : une specification chiffree ne montre
+ni ses constantes ni ses types, et refuser sur la seule liste des sous-programmes refuserait des noms valides.
+
+### [linux] une copie renommee d'un binaire n'imprime rien
+**Mesure** : `cp /bin/ls ./myls; ./myls` n'affiche rien ; un vrai Linux execute la copie.
+**Pourquoi ce n'est pas ferme** : releve en travaillant sur PATH, non analyse.
+
+### [oracle] SQL*Plus : `SET MARKUP HTML ON` est refuse, et `CURSOR(...)` dans une liste SELECT aussi
+
+Vu en ecrivant le chapitre 45 du livre d'administration. `SET MARKUP CSV` est evalue (mesure sur la 19.3, sonde
+`probe-sqlplus-set-markup-csv-measured-on-19-3`). `SET MARKUP HTML ON` repond `SP2-0306` alors que la vraie rend chaque
+rapport en tableau HTML : le rendu (HEAD, BODY, TABLE, SPOOL, ENTMAP, PREFORMAT) n'est pas encore mesure, et c'est un second
+moteur de rendu a part entiere. `SELECT 1, CURSOR(SELECT ...) FROM DUAL` repond `ORA-00907` ; la vraie imprime
+`CURSOR STATEMENT : 2` puis le resultat imbrique : il manque une valeur « curseur » dans une ligne de resultat, a porter aussi
+par Oracle Net.
+
+### [tests] regression Oracle non RMAN : 470 fichiers sur 816 non repasses
+**Mesure** : apres l'alignement 23ai vers 19.3, 346 fichiers ont ete rejoues (une vraie regression trouvee et corrigee) ; la liste des
+470 restants est `docs/captures-rman-19.3/regression-oracle-non-passee.txt`. D'autres tests touches peuvent se trouver hors de cette
+liste. Un lancement a atteint 5,8 Go sans que le fichier soit identifie (soupcon : `oracle-access-management-comprehensive`, 3 Go).
+**Pourquoi ce n'est pas ferme** : chantier arrete a la demande de l'utilisateur.
+
 ### [persistance] PkiCaRegistry : un singleton de processus que ni la sauvegarde ni l'import ne touchent
 **Mesure** : lecture du code, effet non mesure. `getOrCreateCA(cle)` (trustpoints Cisco, DNS sur TLS, EAP-TLS) range
 les autorites par cle dans une table de module : une reouverture dans un meme processus reutilise l'autorite
@@ -605,15 +725,6 @@ aupres de « la meme » AC obtiendrait un certificat d'un emetteur different de 
 **Pourquoi ce n'est pas ferme** : il faut d'abord mesurer ce que la configuration d'un routeur ecrit de son
 enrolement, puis decider si l'autorite se sauvegarde avec le premier appareil qui l'a creee (comme l'ADCS) ou
 dans une section de topologie propre ; le choix change le format du fichier.
-
-### [oracle] fonctions de paquetage non evaluees en SQL, ALTER TRIGGER refuse, FORCE sans effet, synonymes hors DML
-**Mesure** : `SELECT scott.pkg_lab.g FROM dual` rend NULL pour une fonction de paquetage dont le corps rend 7, et
-`pkg.g()` est refuse par l'analyseur. `CREATE VIEW` refuse maintenant une table absente (ORA-00942) ou une colonne inconnue (ORA-00904) et `FORCE` cree la vue avec l'avertissement ; la colonne STATUS de la vue reste VALID (pas d'etat INVALID). Les synonymes sont resolus par SELECT, INSERT, UPDATE, DELETE et MERGE ; ils le sont
-aussi pour les sequences (`scott.syn_seq.NEXTVAL`, `CURRVAL`), `TRUNCATE`, `LOCK TABLE`, `GRANT ... ON synonyme` et les procedures et fonctions stockees (`EXEC syn_proc`, appel dans un bloc), mais pas encore
-`DESCRIBE`, `ALTER TABLE`, `CREATE INDEX` ni `COMMENT ON`.
-**Pourquoi ce n'est pas ferme** : chacun est un point d'entree distinct de l'executeur (resolution des sequences,
-des unites stockees, des commandes SQL*Plus) a brancher sur `followSynonyms` ; l'appel d'une fonction de paquetage
-depuis une expression SQL est un changement d'evaluation a part entiere.
 
 ### [oracle] declencheurs DML : ce que l'analyse et l'execution ne couvrent pas encore
 Les declencheurs BEFORE/AFTER d'instruction et de ligne s'executent (`:NEW`, `:OLD`, `INSERTING`/`UPDATING`/`DELETING`, `WHEN`,
@@ -648,22 +759,17 @@ ROLLBACK laisse `redo size`, `redo entries` et `db block changes` ou ils etaient
 l'executeur garde (il faudrait le rendu des vecteurs d'annulation appliques, que `renderRedoStream` ne produit pas) ;
 chaque statistique ajoutee demande l'evenement qui la fait bouger.
 
-### [oracle] `ALTER SYSTEM FLUSH` : toute cible est acceptee, et les refus montrent le message interne du parseur
-**Mesure** : `alter system flush zorglub` repond `System altered.` ; `alter system flush` repond `ORA-00900: invalid
-SQL statement: Expected identifier` ; `flush buffer_cache local|global` et `flush global context` sont refuses
-(`ORA-00900 ... Unexpected token`). Seuls BUFFER_CACHE et SHARED_POOL agissent. Sur 23.26 : la liste des cibles est
-celle d'ORA-02000 (`SHARED_POOL/BUFFER_POOL/FLASH_CACHE/SQL_MONITOR/QUERY_HISTORY/BUFFER_CACHE/GLOBAL
-CONTEXT/PASSWORDFILE_METADATA_CACHE`, etoile en colonne 1, un identifiant entre guillemets ne compte pas),
-`BUFFER_POOL` demande `DEFAULT/KEEP/RECYCLE/POOL_2K/.../POOL_32K/ALL`, `LOCAL|GLOBAL` suit BUFFER_CACHE et
-FLASH_CACHE, `flush global` seul est ORA-00921 et `flush global zz` est accepte, un mot de trop est ORA-03049 (ORA-03048
-pour un mot reserve) ; `FLUSH SQL_MONITOR` vide V$SQL_MONITOR, qui ne liste que les instructions surveillees (indice
-`MONITOR`) ; `FLUSH REDO TO x` repond ORA-16445 base ouverte, ORA-00258 montee en NOARCHIVELOG, ORA-00946 sans TO,
-ORA-00921 sans cible, ORA-00922 apres la cible. Le simulateur liste toutes les instructions du cache dans V$SQL_MONITOR.
-Captures dans le carnet de la session (grammar01, monitor03).
-**Pourquoi ce n'est pas ferme** : ORA-03048/03049 et une partie de la liste des cibles sont de la redaction 23ai ;
-la reference est 19.9, injoignable d'ici. Rejouer les captures sur 19.9, puis fermer d'un seul tenant la grammaire,
-les effets (BUFFER_POOL DEFAULT/ALL videraient le cache, toute table etant dans DEFAULT ; SQL_MONITOR une generation
-du moniteur) et FLUSH REDO en ARCHIVELOG.
+### [oracle] `ALTER SYSTEM FLUSH REDO TO <standby>` : la reponse d'un envoi reussi n'est pas mesuree
+**Mesure** (19.3, p79 et p80) : ORA-16445 base ouverte, ORA-16474 quand aucune destination ne nomme la base cible. Avec une destination
+configuree, le simulateur archive le journal courant, ce qui l'envoie, puis repond `System altered.`.
+**Pourquoi ce n'est pas ferme** : il faudrait deux bases 19.3 en Data Guard ; un seul conteneur est disponible.
+
+### [oracle] langue des messages : seul le catalogue francais est livre
+**Mesure** (19.9.1, sonde `probe-sqlplus-session-language-measured-on-19c`) : `NLS_LANG` et `ALTER SESSION SET NLS_LANGUAGE`
+changent la langue de SQL*Plus et des textes ORA-/PLS-. Le simulateur livre l'americain et le francais ; une session dans une
+autre langue garde les textes americains, et une erreur ORA- absente du catalogue du simulateur reste en anglais.
+**Pourquoi ce n'est pas ferme** : chaque langue est un catalogue a extraire d'une base (UTL_LMS.GET_MESSAGE) et de SQL*Plus. Les
+messages propres de RMAN, `sqlldr`, `expdp`/`impdp` et `lsnrctl` en francais n'ont pas ete captures : ils restent en anglais.
 
 ### [sqlplus] SET SERVEROUTPUT ON : les appels caches de DBMS_OUTPUT ne sont pas des curseurs
 **Mesure** (23.26, captures `hidden.sql` du carnet de la session #88) : sous `SET SERVEROUTPUT ON`, SQL*Plus envoie
@@ -728,6 +834,15 @@ trois cas, etoile sous le debut du qualificatif : `hasStoredFunction` ne cherche
 et `schema.f` est lu comme une colonne. Avec des parentheses (`c##t86a.f()`) la fonction est deja trouvee.
 **Pourquoi ce n'est pas ferme** : c'est la resolution des noms dans l'evaluateur d'expressions SQL (colonne d'abord, puis
 fonction du schema), pas le chemin d'appel PL/SQL que #86 a aligne ; a reprendre avec la position de l'etoile.
+
+### [horloge] un `sleep` dans une tache cron ne fait pas attendre les autres machines
+**Mesure** : `/etc/cron.d/x` lance a 03:14 un script de 40 tours `sshpass … ssh admin@srv-web; sleep 5`. Sur la machine qui
+l'execute, chaque commande est bien datee cinq secondes plus tard que la precedente ; sur SRV-WEB, les quarante refus de
+sshd portent tous 03:14:00 a 03:14:03.
+**Pourquoi ce n'est pas ferme** : une tache sans terminal (cron, at, unite) compte ses pauses dans sa propre portee
+(`LinuxCommandExecutor.waitScopes`, lue par `pendingWaitMs`), pour ne pas figer le shell du premier plan, qui partage le meme
+executeur. Faire vraiment attendre la tache sur l'ordonnanceur demande un executeur par processus ; c'est un chantier du modele
+de temps, pas un correctif. Le livre Syslog s'en passe : sa tache cron revient chaque minute au lieu de dormir.
 
 ### [horloge] le temps de vol des trames s'ajoute a l'horloge de simulation
 **Mesure** : `PathClock.horizon()` est le maximum des arrivees et ne redescend
@@ -1099,8 +1214,11 @@ Brulerie (`linux-server`) :
 - **Plafonds autres que `MemoryMax=`** : `TasksMax=`, `CPUQuota=`, `CPUWeight=`, `IO*=` et les `IPAddress*=` sont acceptes, ecrits en
   drop-in et relus par `show`/`status` comme sur la vraie machine, mais rien ne les applique : le simulateur n'a ni ordonnanceur ni
   controleur de cgroup. La memoire des unites est la somme des RSS de leurs processus, le temps CPU celui que le simulateur leur compte.
-- **SysV** : sur jammy, `systemctl enable` d'une unite qui a un script `/etc/init.d` ecrit d'abord `Synchronizing state of X.service with
-  SysV service script with /lib/systemd/systemd-sysv-install.` et `Executing: ...` ; ni les scripts ni ces lignes n'existent.
+- **Scripts SysV sans leur unite** : `kmod`, `procps`, `rsync`, `lvm2-lvmpolld`, `apache-htcacheclean` et `unattended-upgrades` ont leur script
+  `/etc/init.d` (sonde `probe-sysv-scripts-of-jammy.test.ts`) mais le simulateur n'a pas l'unite native de jammy (`systemd-sysctl.service`,
+  `systemd-modules-load.service`, `rsync.service`...) : `/etc/init.d/procps status` repond `could not be found` et `systemctl enable rsync`
+  dit `is not a native service`. Pour la meme raison les scripts de `dnsmasq`, `sysstat`, `ntpsec`, `lm-sensors` et `nfs-common` ne sont pas
+  poses. Il manque aussi `systemd-sysv-generator` : un script ecrit a la main ne devient pas une unite `generated`.
 - **Fichiers du journal au format de systemd 252+** : `JournalImage`/`JournalLayout` ecrivent des fichiers COMPACT (offsets de 32 bits),
   les drapeaux `TAIL_ENTRY_BOOT_ID` / `SEALED_CONTINUOUS` et l'en-tete agrandi de 252/254, quand le journald 249.11 de la machine ecrit le
   format a 64 bits (`src/libsystemd/sd-journal/journal-def.h`, v249) ; `journalctl --header` et `--verify` montrent donc des drapeaux
@@ -1112,8 +1230,10 @@ Brulerie (`linux-server`) :
   interactif au terminal : le service lance l'interpreteur sans entree, qui se termine aussitot.
 - **Deux instants d'amorcage** : `HostLifecycle` (lu par `/proc/uptime`, `uptime`, `w`) et `LinuxLogManager.bootTime` (lu par le monotone
   du journal) different : apres un import, `/proc/uptime` vaut `0.00 0.00` quand `journalctl -o short-monotonic` date les lignes a 30 s.
-**Pourquoi ce n'est pas ferme** : la limite de taches demande le modele `threads-max` ;
-reecrire le format des fichiers du journal demande des enregistrements d'un vrai 249 (les oracles sont ceux d'un 255) ; les deux horloges d'amorcage sont un changement du chemin
+**Pourquoi ce n'est pas ferme** : chaque unite manquante demande que son programme
+(`systemd-sysctl`, `rsync --daemon`, `lvmpolld`...) tourne vraiment, et le generateur que ces unites existent d'abord ;
+reecrire le format des fichiers du journal demande des enregistrements d'un vrai 249 (les oracles sont ceux d'un 255) ;
+les deux horloges d'amorcage sont un changement du chemin
 d'amorcage (voir « Amorcage d'une machine posee sur le canevas » plus haut).
 
 ### [systemd] montages reseau a l'amorcage : seules les lignes de l'unite `.mount` sont ecrites
@@ -1474,6 +1594,26 @@ de `/var/lib/apt/periodic`. Restent, mesures en le portant :
   deduisent pas du source sans l'executer ; les fichiers ignores d'apt.conf.d ne
   donnent pas la notice `N: Ignoring file ...` ; `apt` et `apt-get` ne lisent pas
   encore apt.conf (seul unattended-upgrade le fait).
+
+### [linux] des limites de ressources lues partout, appliquees par personne
+Chaque processus porte ses seize limites : `ulimit`, `prlimit`, `/proc/<pid>/limits`, `pam_limits` et `Limit*=` d'une unite les lisent et les
+changent (sonde `probe-resource-limits-belong-to-each-process`). `nofile`, `nproc`, `nice` et `rtprio` decident ; `fsize` arrete la redirection
+du shell, `cp`, `dd`, `tee`, `truncate` et `fallocate` (sonde `probe-the-file-size-limit-stops-the-writer`). Les autres limites sont acceptees
+et affichees comme sur la vraie machine, sans effet.
+`fsize` n'arrete pas encore les programmes qui ecrivent eux-memes un autre fichier (`sort -o`, `split`, `tar`, `gzip`, `curl -o`, `sed -i`...) :
+le systeme de fichiers virtuel ne sait pas distinguer leur ecriture de celle d'un demon qu'ils font travailler (`logger` et rsyslogd, `systemctl`
+et un service), et il faut d'abord que chaque ecriture nomme son processus. Quand le DERNIER maillon d'un tube est tue, le vrai bash decrit
+tout le tube, une ligne par maillon avec son PID ; le simulateur n'ecrit que la ligne du programme tue.
+**Pourquoi ce n'est pas ferme** : `cpu` et `rttime` demandent un ordonnanceur qui consomme du temps processeur ; `as`, `data`, `stack`, `memlock`
+et `rss` un modele de la memoire demandee par chaque programme ; `core` des images memoire ; `msgqueue` les files POSIX ; `sigpending` des
+signaux temps reel en file.
+`cat` sous `ulimit -n 3` n'echoue pas non plus au chargement de sa libc (`error while loading shared libraries`).
+
+### [linux] des disques sans noeud dans `/dev`, et deux outils absents
+**Mesure** : `ls -l /dev/sda` repond `No such file or directory` quand `lsblk` liste `sda` en 8:0 ; `/proc/partitions` n'existe pas ;
+`findmnt -o TARGET,MAJ:MIN` repond `unknown column: MAJ:MIN` ; `mountpoint` n'existe pas.
+**Pourquoi ce n'est pas ferme** : le systeme de fichiers virtuel ne sait creer que des peripheriques caractere, et `dd`, `mkfs`, `fdisk` et `mount`
+devraient alors lire et ecrire le contenu d'un vrai peripherique bloc.
 
 ### [linux] reglages du noyau encore absents ou partiels
 Les reglages que le chapitre 22 du livre de securite Linux avait trouves absents
@@ -2142,7 +2282,7 @@ Autres ecarts mesures, non fermes :
 - `/dev/pts/N` et `/proc/tty/drivers` n'existent pas comme fichiers : `ps` lit le numero de terminal dans
   `ttyDeviceNumber`. `/proc/sys/kernel/pid_max` existe (inscriptible, 301 a 4194304, sonde `probe-kernel-pid-max`) et
   fixe l'allocation des pids et la largeur de la colonne PID ; `kernel.random.boot_id` et `kernel.random.uuid` existent
-  (sonde `probe-identifiant-de-demarrage-unique`) et `systemd-id128` les lit (sonde `probe-systemd-id128` : seul le chemin d'erreur d'un `/etc/machine-id` ILLISIBLE ou invalide n'est pas releve sur le vrai) ; `kernel.threads-max` et le reste de `/proc/sys/kernel` ne sont pas livres.
+  (sonde `probe-identifiant-de-demarrage-unique`) et `systemd-id128` les lit (sonde `probe-systemd-id128` : seul le chemin d'erreur d'un `/etc/machine-id` ILLISIBLE ou invalide n'est pas releve sur le vrai) ; `kernel.threads-max` existe (sonde `probe-util-linux-process-tools-act-on-real-processes`) ; le reste de `/proc/sys/kernel` n'est pas livre.
 
 ### [lab NTP] ecarts residuels mesures en montant le lab du tutoriel NTP (etape 0)
 Mesure en rejouant la section 0 du tutoriel (R-EDGE, SW-CORE, SW-HW, cinq Ubuntu, DC01, PC-WIN), l'exercice 0, puis un
@@ -3015,12 +3155,6 @@ on veut laisser passer le temps. Le voisinage passe a FULL, R-AKWA est DR
   `Interface` a 66) est celle de la capture IOS
   `ntc-templates/tests/cisco_ios/show_ip_ospf_neighbor`, et les roles
   `FULL/DR`, `FULL/BDR`, `FULL/-` y figurent aussi.
-- Le LIBELLE des lignes `%OSPF-5-ADJCHG` (`from Loading to Full,
-  LoadingDone`, `from Full to Down, InactivityTimer` / `KillNbr`) n'est
-  atteste par aucun document du depot : la reference OSPF de Cisco decrit
-  `log-adjacency-changes [detail]` (quels evenements sont journalises, et
-  c'est evalue) mais ne donne pas le texte du message. Rien ne dit non plus
-  si IOS ecrit les etats en capitales ; a verifier avant d'y toucher.
 **Pourquoi ce n'est pas ferme** : relever, pas corriger — l'exploration
 etait demandee sans correctif. Chaque point a une sonde evidente
 (`showIpOspfNeighbor` lit deja `iface.dr` / `n.neighborDR`).
@@ -3189,8 +3323,7 @@ le FortiGate repond `set eap enable` avec certificat, sonde
   (GRE + PPP, L2TP/IPsec, SSTP sur TLS) ;
 - `MachineCertificate` et un EAP autre que MSCHAPv2 (EAP-TLS, PEAP decrits
   par `-EapConfigXmlStream`) : refuses en le nommant ;
-- `rasdial` sans argument, mot de passe `*`, `/callback`, `/phonebook`,
-  `/prefixsuffix` : refuses (« this simulator does not implement ... ») ;
+- mot de passe `*`, `/callback`, `/phonebook`, `/prefixsuffix` : refuses (« this simulator does not implement ... ») ;
 - Windows exige l'EKU Server Authentication sur le certificat du serveur :
   non verifiee (la chaine et le nom le sont) ;
 - l'adaptateur PPP est rendu par `ipconfig` (bloc de la doc Azure P2S) mais
@@ -3201,13 +3334,11 @@ le FortiGate repond `set eap enable` avec certificat, sonde
 - en tunnel partage, Windows ajoute aussi la route de classe de l'adresse
   attribuee (sauf `DisableClassBasedDefaultRoute`) : non modelisee, seules
   les routes du profil (`Add-VpnConnectionRoute`) passent par le tunnel.
-Textes non atteints, donc choisis et nommes ici : la sortie de `rasdial`
-sans argument ; les lignes d'aide qui suivent `Remote Access error n - ...`
-(la capture allemande montre « Weitere Hilfe zu diesem Fehler ... hh
-netcfg.chm » ; le simulateur s'arrete a la ligne d'erreur, dont la forme
-anglaise vient des forums) ; la sortie de `/disconnect` (le simulateur rend
-`Command completed successfully.`) et d'un `/disconnect` sans connexion
-(refuse) ; la passerelle de l'adaptateur PPP en tunnel complet (vide, comme
+Textes non atteints, donc choisis et nommes ici : `rasdial` sans argument
+quand PLUSIEURS connexions sont etablies (les captures n'en montrent qu'une ;
+le simulateur ecrit `Connected to` une fois, puis un nom par ligne) ; la
+sortie d'un `/disconnect` reussi (`Command completed successfully.`, lue dans
+un extrait de recherche mais pas sur une page ouverte) ; la passerelle de l'adaptateur PPP en tunnel complet (vide, comme
 le tunnel partage de la doc Azure) ; les propositions ESP par defaut de
 Windows (le simulateur reprend DES3/SHA1 de la phase IKE, sans PFS) ;
 l'erreur quand le serveur ne donne pas d'adresse (13868) ou quand aucune
@@ -3253,31 +3384,29 @@ lignes d'etat ; une capture sur le WAN voit 2 datagrammes IKE.
 reels (3 messages agressifs, transactions XAuth/mode-config, mode
 rapide), ce qui touche les routeurs et le pare-feu qui le partagent.
 
-### [strongswan] charon n'est qu'initiateur
-Une offre IKE recue sur 500 est ignoree : le moteur ne repond que si une
-carte de chiffrement est appliquee a une interface, et charon n'en pose
-aucune. Une passerelle strongSwan (repondeur, `rightsourceip` et ses
-reserves, `ipsec leases`, PSK agressif cote repondeur refuse par defaut
-— `Aggressive Mode PSK disabled for security reasons`) n'est pas
-construite.
-**Mesure** : un routeur IOS qui initie vers un poste strongSwan en
-`auto=add` n'obtient aucune reponse.
-**Report** : la partie repondeur de `stroke_config`/`ike_cfg` (choix de
-la connexion par adresses et identites) reste a porter.
+### [xfrm] ce que le noyau Linux du simulateur refuse encore
+`ip xfrm` et le chemin de donnees sont ceux d'IPv4 et d'ESP. IPv6 repond
+« Address family not supported by protocol », `proto ah` et `proto comp`
+« Protocol not supported » (l'ICV d'AH est l'entree AH de ce fichier),
+`mark`, `if_id`, `ctx`, `coa`, `offload`, `output-mark`, `tfcpad`,
+`extra-flag`, `allocspi`, `policy set` et la cle GRE d'un selecteur
+« Operation not supported », et `-m policy --next` est une option
+inconnue. `type=passthrough|drop` de strongSwan n'installe pas de
+politique.
+**Mesure** : `ip xfrm state add src 2001:db8::1 ...` sort 2.
+**Report** : chacun demande sa brique (chemin IPv6 d'ESP, marque portee par
+le paquet jusqu'a la recherche de politique, interfaces xfrm).
 
-### [strongswan] verbes de `ipsec` non construits, certificat client, EAP autre que MSCHAPv2
-`listalgs`, `listpubkeys`, `listcerts` et les autres `list*`, `listplugins`,
-`listcounters`, `resetcounters`, `leases`, `down-srcip`, `stroke`,
-`scepclient` et `pki` repondent « unknown command » alors que le vrai
-script les connait. Une connexion `leftauth=pubkey` (le defaut d'`authby`)
-s'arrete sur `no private key found for '...'` : `leftcert` et
-`/etc/ipsec.d/private` ne sont pas lus. `leftauth=eap-mschapv2` (et `eap`)
+### [strongswan] verbes de `ipsec` non construits, EAP autre que MSCHAPv2
+`listalgs`, `listpubkeys`, `listcrls` et les autres `list*` que
+`listcerts`/`listcacerts`, `listplugins`, `listcounters`, `resetcounters`,
+`down-srcip`, `stroke`, `scepclient` et `pki` repondent « unknown command »
+alors que le vrai script les connait. `leftauth=eap-mschapv2` (et `eap`)
 avec `rightauth=pubkey` est negocie depuis le 2026-12-17 (sonde
 `probe-strongswan-eap-mschapv2-fortigate`) ; restent hors du chemin EAP :
 les autres methodes (`eap-md5`, `eap-tls`, `eap-peap`, `eap-ttls`,
 `eap-radius`), `rightauth=psk` avec un client EAP, et l'IKEv1 (refuses par
-« configuration uses unsupported authentication »). `/etc/ipsec.d/cacerts`
-n'est lu qu'en PEM (le DER des vrais `.der`/`.crt` ne l'est pas), aucune
+« configuration uses unsupported authentication »). Aucune
 CRL de `/etc/ipsec.d/crls` n'est consultee (le statut d'un certificat est
 toujours « not available »), et l'identite affichee d'une extremite
 `%defaultroute` sans `leftid` est omise dans `statusall` la ou stroke
@@ -3286,7 +3415,7 @@ borne a trois essais, faute de quoi `ipsec up` ne rendrait jamais la main.
 **Mesure** : `sudo ipsec listalgs` repond `/usr/sbin/ipsec: unknown
 command`, sortie 2.
 **Report** : chacun demande sa brique (inventaire d'algorithmes du
-moteur, cle privee et certificat client de charon, methodes EAP du moteur).
+moteur, methodes EAP du moteur).
 
 ### [identite] `diagnose firewall auth list` ne rend pas la ligne `flag(...)`
 Une vraie machine ecrit `flag(10): auth` ou `flag(30): radius idle` — un
@@ -6117,9 +6246,19 @@ Engine and tools are real (`src/network/wireguard/`, `commands/net/Wg.ts`): Nois
 ## FortiGate two-factor
 - Evaluated for the firewall-authentication and agentless SSL-VPN portals (`token_code` form field): `fortitoken` (RFC 6238 TOTP, ±1 step) and `email` (code mailed through `config system email-server`, SMTP port 25, single use, 60 s). `sms` and `fortitoken-cloud` have no channel and refuse the login; the IPsec XAuth path refuses a two-factor user because it cannot ask for the code (a real unit appends the token to the password). Not modelled: `email-server` `port`/`security`/`authenticate`, `user fortitoken` activation, administrator accounts (`config system admin` two-factor), `two-factor-authentication`/`two-factor-notification`. Seen on: probe-fortigate-two-factor-gates-local-users.
 
-## Oracle network ACLs have no consumer
+## [oracle-net] ce que les chapitres 37 a 40 du livre Oracle laissent ouvert
 
-`DBMS_NETWORK_ACL_ADMIN` and the four ACL views are aligned on an Oracle 23ai reference and `NetworkAclManager.isAllowed` evaluates host, port range, role/PUBLIC principals, deny-wins and validity dates, but no PL/SQL network package (`UTL_HTTP`, `UTL_TCP`, `UTL_SMTP`, `UTL_INADDR`) exists in the simulator, so no ORA-24247 can be raised at use. `V$VPD_POLICY` is declared with the real columns and holds no rows because applied predicates are not kept per cursor. Closing the first needs those packages on the machine's resolver and TCP stack (rules 1, 1b, 4).
+Mesures sur 19.3 (conteneur, decembre 2026) quand c'est dit ; le conteneur n'etait plus joignable a la fin du lot, ce qui bloque les mesures notees « non mesure ».
+- **`UTL_TCP`, `UTL_SMTP` et `HTTPURITYPE` manquent.** Mesure : `utl_tcp.open_connection` sans droit rend ORA-24247 puis ORA-06512 `SYS.UTL_TCP` lignes 19 et
+  295. `UTL_HTTP`, `UTL_INADDR` et les ACL sont faits (`UtlNetworkEngine`) ; le reste demande de vraies connexions tenues par la session.
+- **`REVOKE EXECUTE ON UTL_HTTP FROM PUBLIC`** refuse l'appel ensuite, mais les textes rendus (ORA-00904 en SQL, PLS-00201 en PL/SQL) sont non mesures.
+- **Duree des silences** : `tnsping` vers un port qui se tait rend TNS-12535 au bout de 60 s (mesure), ORA-29276 de meme ; le simulateur repond aussitot.
+- **`utl_inaddr.get_host_address` sans parentheses** en SQL n'est pas lu. **Lien `SYS_HUB`** et privileges de lien de GGSYS et GSMADMIN_INTERNAL non semes.
+- **`V$VPD_POLICY`** ne porte aucune ligne : le predicat applique n'est pas garde par curseur.
+- **Enregistrement d'une instance aupres d'un listener distant** (`REMOTE_LISTENER`) : pas de trame, donc `VALID_NODE_CHECKING_REGISTRATION` est lu et affiche
+  sans jamais avoir personne a refuser. `lsnrctl reload` ne remet que les reglages mesures a leur valeur de fichier.
+- **Secret de session** : l'echange de mot de passe suit une version simplifiee de O5LOGON (secret par Diffie-Hellman), pas le format de 19.3.
+- **`kill %1; wait`** dans bash : le resume de `tcpdump` sort apres l'invite suivante au lieu d'etre attendu.
 
 ## FortiGate batteries 06, 08 and 11: 5 tests encode features the simulator does not have
 
@@ -6195,15 +6334,10 @@ Measured red on the base (git stash) while running the Oracle constraint/index/s
 ## [oracle-ddl-coherence-gaps]
 
 Measured against Oracle Database Free 23.26.4 with one script on both sides, not closed yet:
-- Only statement-level calls and assignments to undeclared names are PLS-00201 errors (no check of undeclared names inside expressions, SQL statements or package bodies).
 - A procedure, function or package depending on a dropped table stays VALID in `DBA_OBJECTS` (views are derived at query time now); `DBA_OBJECTS.CREATED` of a view is the time of the query, not of its creation.
 - `DROP TABLE` does not go through the recycle bin the way Oracle does (BIN$ names, `DBA_RECYCLEBIN`).
 - `ALTER SESSION SET` evaluates only `CURRENT_SCHEMA`, `CONTAINER`, `TIME_ZONE` and `NLS_DATE_FORMAT` (plus a `SERVEROUTPUT` that Oracle does not accept there). Any other name, an NLS parameter, a session-modifiable parameter (`OPTIMIZER_MODE`…) or a name Oracle does not know at all, answers "Session altered." and changes nothing; Oracle refuses an unknown option with `ORA-02248: invalid option for ALTER SESSION`. The completion offers only the four evaluated attributes. Closing it needs the list of session-modifiable parameters (`V$PARAMETER.ISSES_MODIFIABLE` on a real instance) and an evaluation for each one accepted.
 - `DBMS_SCHEDULER.RUN_JOB(…, FALSE)` runs synchronously; Oracle starts the job in the background (a following `DROP_JOB` fails with ORA-27478 while it runs).
-
-## [oracle-flashback-gaps]
-
-Measured against Oracle Database Free 23.26.4, not closed yet: `SELECT … VERSIONS BETWEEN SCN … AND …` (flashback version query, `VERSIONS_STARTSCN` and the other pseudocolumns) is a syntax error.
 
 ## [oracle-scheduler-gaps]
 
@@ -6303,8 +6437,6 @@ Mesuré ensuite dans un Chromium réel (CDP, tas après `gc`, 15 000 lignes) : l
 - [oracle-sql] Measured on Oracle Free 23.26.4 (150 expressions, 27 still differ): INTERVAL values print as numbers or as their literal (NUMTODSINTERVAL / NUMTOYMINTERVAL missing, timestamp - timestamp gives days as a number, DATE + INTERVAL MONTH is wrong, `systimestamp - systimestamp`), `AT TIME ZONE`, ORA_HASH (Jenkins lookup, source not reached), TZ_OFFSET, REGEXP_LIKE as a select item, TO_CHAR of a NUMBER without a model (Oracle gives up to 39 digits), EXTRACT(SECOND) fraction, SYS_CONTEXT USERENV db_name/instance_name/sid values, the ORA-01722 23ai wording for TO_NUMBER, ROWID pseudo-column in a FROM-less query. Also missing as syntax: PIVOT / UNPIVOT, JSON_VALUE / JSON_QUERY / JSON_OBJECT / JSON_ARRAY, XMLELEMENT, MEDIAN as a window function. The scalar evaluator's switch (`ScalarFunctionEvaluator`) no longer copies the string functions, but still carries its own ABS, ADD_MONTHS, CEIL, COALESCE, DECODE, EXTRACT, FLOOR, GREATEST, LAST_DAY, LEAST, MOD, MONTHS_BETWEEN, NEW_TIME, NEXT_DAY, NULLIF, NVL, NVL2, REMAINDER, ROUND, SIGN, SYSDATE, SYSTIMESTAMP, SYS_CONTEXT, SYS_GUID, TRUNC, USER and USERENV beside the registry (`numericFunctions`, `dateFunctions`, `nullFunctions`, `systemFunctions`); the date ones read the session through the host, so each pair has to be compared before the switch copy goes.
 
 - [oracle-sqlplus-remote-reads] Seen while aligning SHOW ERRORS (December 2026): a SQL*Plus session connected over Oracle Net sends its statements on the wire (`executeOverOracleNet`) but re-binds `this.db` to the remote database object, and SHOW ERRORS (the compilation error store and the last compiled object), SHOW PARAMETER/SPPARAMETER and the completion sources (`SqlPlusSources.ts` reads `getDatabase()` for schemas, relations, users, roles, sequences, procedures; `columnNamesOf`, `describedColumnsOf` and `readableColumnsOf` read the same object) read that object in memory: nothing crosses the network for them. The DBMS_JAVA.SHORTNAME query of SHOW ERRORS JAVA does. DESCRIBE is closed: it asks the server with an Oracle Net Describe call answered by `describeObject` (probe-oracle-describe-over-oracle-net-measured-on-23-26), and an error's code and position come from the server too (probe-oracle-net-error-position-measured-on-23-26). Closing the rest means answering those reads on the wire, through dictionary queries (USER_ERRORS/ALL_ERRORS, ALL_TAB_COLUMNS, V$PARAMETER) sent like any statement or a call of the same kind as Describe; for the completion, without one round trip per keystroke.
-- [oracle-identifiers] Quoted NAMES of objects and columns are not case-sensitive (quoted column ALIASES are: headings keep their case). Measured on Oracle Free 23.26.4: `create table t ("a" number, B number)` keeps a and B apart and `select "a" from t` works; the simulator upper-cases every table and column name. BaseParser strips the quotes (`expectIdentifier`) and every lookup in storage, catalog and executor upper-cases again, so the fix has to carry a `quoted` flag from the lexer to those lookups. SQL*Plus reads a quoted part of an object name as written (SqlPlusObjectName), and the compilation error store is keyed on the exact name, so `show errors procedure "p66"` answers `No errors.` as on Oracle; but `desc "dual"` and `desc "sys".dual` still describe DUAL where Oracle answers ORA-04043, because the storage lookup upper-cases the name again.
-
 - [oracle-json] JSON_VALUE / JSON_QUERY / JSON_OBJECT / JSON_ARRAY / JSON_EXISTS exist with the default behaviour only: the RETURNING, ON ERROR / ON EMPTY and NULL ON NULL tails are parsed and skipped (a criterion stored and not evaluated), JSON_TABLE exists (PATH, EXISTS, FOR ORDINALITY, NESTED PATH, DEFAULT ... ON EMPTY, correlated comma / CROSS / LEFT JOIN) but not the other ON ERROR / ON EMPTY clauses, FORMAT JSON columns or a view over it; filter expressions in paths and JSON_OBJECTAGG / JSON_ARRAYAGG are missing.
 
 - [oracle-sqlplus] Measured on Oracle Free 23.26.4 (script of 60 client commands): `&&y` with no DEFINE should prompt (here ORA-00900 on the ampersand); SET ECHO ON does not echo the commands of a script. (Rechecked in December 2026: the buffer editing commands, the `:B` heading of `select :b from dual` and the DEFINE listing of the built-ins now answer as Oracle, the values of the built-ins following the simulator's 19c identity.)
@@ -6314,17 +6446,14 @@ Mesuré ensuite dans un Chromium réel (CDP, tas après `gc`, 15 000 lignes) : l
 Seen with `get` on every table of the schema at its default state (corpus generated from the schema, replayed on the 7.6.2 build3462 image and on the simulator; the lists are compared as sets). Left: attributes that exist only in the simulator (`ssh-kex-algo` family and `vdom-mode` in `system global`, console `mode`/`baudrate`, `vcluster`, `span-*`, `ssh` algorithms…), tables a single-vdom FortiGate refuses (`config vdom`, `config system vdom-property`, `config system nat64`), `tos`/`tos-negate` (real shows them only once `tos-mask` is set) and `ha-mgmt-status` (real hides it in standalone mode; gating it needs `set mode a-p`, and a lone `a-p` unit in the simulator stops forwarding — separate defect). Also: 1288 attributes the real `get` lists that the schema does not declare (184 in `system global`, 107 in `system settings`, 83 in `system interface`…); their types are not readable from `get`.
 - [oracle-sqlplus] Measured on Oracle Free 23.26.4 (script of 60 client commands): EDIT is unknown (LIST, CHANGE, APPEND, DEL, INPUT, SAVE and GET exist); SET ECHO ON does not echo the commands of a script.
 
-- [oracle-metadata] Measured on Oracle Free 23.26.4 (set long 100000, one object of each kind): `MetadataExtractor` text differs from DBMS_METADATA.GET_DDL. TABLE: `CREATE TABLE "O"."T" ` then `(<TAB>"ID" NUMBER,` columns one per line with `DEFAULT <text>` and `NOT NULL ENABLE`, TIMESTAMP as `TIMESTAMP (6)`, CHECK constraints before the others, a system-named PRIMARY KEY / UNIQUE without `CONSTRAINT "name"`, `USING INDEX PCTFREE 10 INITRANS 2 MAXTRANS 255 [STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645 PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1 BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)] TABLESPACE "USERS"  ENABLE`, then `) SEGMENT CREATION DEFERRED|IMMEDIATE`, `PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255`, ` NOCOMPRESS LOGGING`, the table STORAGE block when a segment exists, `TABLESPACE "USERS"`, no trailing semicolon. INDEX: `CREATE [UNIQUE ]INDEX "O"."N" ON "O"."T" ("C")` + PCTFREE / STORAGE / TABLESPACE lines. SEQUENCE: three leading spaces, `CREATE SEQUENCE  "O"."N"  MINVALUE 1 MAXVALUE <28 nines> INCREMENT BY n START WITH s CACHE c NOORDER  NOCYCLE  NOKEEP  NOSCALE  GLOBAL` (START WITH is the declared value, not the current one). VIEW / SYNONYM / PROCEDURE / FUNCTION / TRIGGER: `CREATE OR REPLACE [FORCE ]EDITIONABLE <KIND> "O"."N"` followed by the source as written, TRIGGER adds `ALTER TRIGGER "O"."N" ENABLE`. No semicolon after any of them. `GET_DDL` also takes the logon user, not CURRENT_SCHEMA, as the default owner, and ORA-31603 carries ORA-06512 frames of SYS.DBMS_METADATA.
-
-
-- [oracle-plan] `EXPLAIN PLAN FOR` and `SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY[(table, statement_id, format)])` answer the measured layout (per-session plan store in `OracleSession.explainedPlans`, `plan/PlanFormatter.ts`), and SET AUTOTRACE prints that table in its `Execution Plan` section. EXPLAIN PLAN resolves the statement it explains (ORA-00942, ORA-00904, ORA-01039 for the objects under a view and for a dictionary view without SELECT ANY DICTIONARY), so AUTOTRACE reaches SP2-0612. Measured on Oracle Free 23.26.4, still open: a MODEL clause is not parsed there (ORA-00900 where Oracle explains it); EXPLAIN PLAN of V$MYSTAT by a user holding only SELECT_CATALOG_ROLE answers `ORA-28113: A virtual private database policy (VPD) predicate error has occurred.` on 23.26, where the simulator explains it; PLAN_TABLE is not a table (`select`/`delete from plan_table` answer ORA-00942), so the plan AUTOTRACE explains stays in the session store where SQL*Plus deletes it, and the `SELECT COUNT(*) FROM SYS.USER_TABLES WHERE TABLE_NAME = 'PLAN_TABLE'` check is not sent. Also open: DISPLAY_CURSOR / DISPLAY_AWR, the ALL/ADVANCED formats (Query Block Name, Column Projection), predicates of joins, aggregates and UPDATE/DELETE, the plan hash value, cost, rows and bytes (the simulator's own estimates, not Oracle's), the plan line of an INSERT (Oracle prints a hash line and LOAD TABLE CONVENTIONAL), the `FAST DUAL` operation name, the 'adaptive plan' Note.
+- [oracle-plan] `EXPLAIN PLAN FOR` and `SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY[(table, statement_id, format)])` answer the measured layout (per-session plan store in `OracleSession.explainedPlans`, `plan/PlanFormatter.ts`), and SET AUTOTRACE prints that table in its `Execution Plan` section. EXPLAIN PLAN resolves the statement it explains (ORA-00942, ORA-00904, ORA-01039 for the objects under a view and for a dictionary view without SELECT ANY DICTIONARY), so AUTOTRACE reaches SP2-0612. Measured on Oracle Free 23.26.4, still open: a MODEL clause is not parsed there (ORA-00900 where Oracle explains it); EXPLAIN PLAN of V$MYSTAT by a user holding only SELECT_CATALOG_ROLE answers `ORA-28113: A virtual private database policy (VPD) predicate error has occurred.` on 23.26, where the simulator explains it; PLAN_TABLE is not a table (`select`/`delete from plan_table` answer ORA-00942), so the plan AUTOTRACE explains stays in the session store where SQL*Plus deletes it, and the `SELECT COUNT(*) FROM SYS.USER_TABLES WHERE TABLE_NAME = 'PLAN_TABLE'` check is not sent. Also open, remeasured on 19.3 (captures cag17, cag32): DISPLAY_CURSOR / DISPLAY_AWR; the sections of ALL and ADVANCED (Query Block Name / Object Alias, Outline Data, Column Projection, Query Block Registry), both accepted and printed as TYPICAL; the plan hash value; cost, rows and bytes, which are the simulator's own estimates (real: a full scan of a small table costs 3, `(%CPU)` is 25 on a sort above it, rows follow the selectivity of the predicate, bytes the average length of the columns read); everything the cost decides, that is the MERGE JOIN and the join order, an index range scan chosen for BETWEEN or `<`, an EXISTS turned into a join with its index access, the FULL SCAN / FAST FULL SCAN choice of COUNT(*) on a large table; the predicates of joins; the note `estimated index size: 65536  bytes` of CREATE INDEX; MERGE, which is explained as a bare SELECT STATEMENT; the 'adaptive plan' Note. All of it needs an optimizer cost model, a subsystem of its own.
 - [oracle-dictionary-access] Measured on Oracle Free 23.26 (December 2026): the dictionary has no PUBLIC synonyms in the simulator. `select count(*) from dba_objects where owner = 'PUBLIC' and object_type = 'SYNONYM'` (and the same count in DBA_SYNONYMS) is 7966 there, 0 here; `DBA_OBJECTS` lists GLOBAL_NAME and DBA_USERS as a SYS VIEW plus a PUBLIC SYNONYM, DUAL as a SYS TABLE plus a PUBLIC SYNONYM, and V$SESSION only as a PUBLIC SYNONYM (the view is SYS.V_$SESSION), where the simulator lists the SYS object alone and calls V$SESSION a SYS VIEW. The names resolve because the catalog serves every dictionary view to every schema directly, not through a synonym; the rows are what is missing, and adding them changes every count over DBA_OBJECTS/DBA_SYNONYMS a lab reads, so it needs its own measurement of which synonyms 19c creates.
 
 - [oracle-sqlplus-store] Measured on SQL*Plus 19.3 (December 2026): `STORE SET file` writes the SET variables to a script (`Created file /tmp/lp/st1.sql`); the simulator answers SP2-0734, so only the restricted-mode refusal (`-R 2` / `-R 3`: SP2-0738 "store") is reproduced. The SET variables the file holds must be the ones the session evaluates (rule 6), so STORE waits for the SHOW/SET list above.
 - [oracle-sqlplus-windows-profiles] The site and user profiles (glogin.sql, then login.sql from ORACLE_PATH) run on the Linux client and server; the Windows client (`sqlplus` in cmd or PowerShell) runs neither: its glogin.sql lives under `ORACLE_HOME\sqlplus\admin` and its user profile is searched in the SQLPATH registry entry, which the Windows client of the simulator does not model yet.
-- [oracle-sqlplus] SHOW options still unknown (measured on Oracle Free 23.26.4, rechecked in December 2026): PNO (`pno 0`), LNO (`lno 14`) and EDITION (`EDITION` over `ORA$BASE`, the session's edition, which the simulator does not model: `ORA$BASE` is written only in DBA_EDITIONS and DATABASE_PROPERTIES). Every other option of the real client is answered since probe `probe-sqlplus-show-all-and-abbreviations-measured-on-23-26` (STORE is not a SHOW option at all, the real client answers SP2-0158 too). The options whose SET is still refused with SP2-0158 are answered with the value the simulator honours, which is their default: APPINFO, AUTOPRINT, AUTORECOVERY, COLINVISIBLE, COPYCOMMIT, COPYTYPECHECK, EDITFILE, EMBEDDED, ERRORLOGGING, ESCCHAR, EXITCOMMIT, FLAGGER, FLUSH, FULLCOLNAME, HISTORY, INSTANCE, JSONPRINT, LOBOFFSET, LOBPREFETCH, LOGSOURCE, LONGCHUNKSIZE, MARKUP, NETTIMEOUT, PAUSE, ROWLIMIT, ROWPREFETCH, SECUREDCOL, SHIFTINOUT, SHOWMODE, SQLCONTINUE, SQLNUMBER, SQLPLUSCOMPATIBILITY, STATEMENTCACHE, TIME, XMLOPTIMIZATIONCHECK and the obsolete CLOSECURSOR, DOCUMENT, MAXDATA, XQUERY; their SET is the gap (SP2-0158 where the real client accepts the value).
+- [oracle-sqlplus] SHOW options (measured on Oracle Free 23.26.4, rechecked in December 2026): every option of the real client is answered since probe `probe-sqlplus-show-all-and-abbreviations-measured-on-23-26` (STORE is not a SHOW option at all, the real client answers SP2-0158 too). The options whose SET is still refused with SP2-0158 are answered with the value the simulator honours, which is their default: APPINFO, AUTOPRINT, AUTORECOVERY, COLINVISIBLE, COPYCOMMIT, COPYTYPECHECK, EDITFILE, EMBEDDED, ERRORLOGGING, ESCCHAR, EXITCOMMIT, FLAGGER, FLUSH, FULLCOLNAME, HISTORY, INSTANCE, JSONPRINT, LOBOFFSET, LOBPREFETCH, LOGSOURCE, LONGCHUNKSIZE, MARKUP, NETTIMEOUT, PAUSE, ROWLIMIT, ROWPREFETCH, SECUREDCOL, SHIFTINOUT, SHOWMODE, SQLCONTINUE, SQLNUMBER, SQLPLUSCOMPATIBILITY, STATEMENTCACHE, TIME, XMLOPTIMIZATIONCHECK and the obsolete CLOSECURSOR, DOCUMENT, MAXDATA, XQUERY; their SET is the gap (SP2-0158 where the real client accepts the value).
 
-- [oracle-process-view] Measured on Oracle Free 23.26 (`desc v$process`, December 2026): V$PROCESS has ADDR, PID, SOSID, SPID, STID, EXECUTION_TYPE, PNAME, USERNAME VARCHAR2(15), SERIAL#, TERMINAL, PROGRAM VARCHAR2(84), TRACEID, TRACEFILE, BACKGROUND, ATTRIBUTES, LATCHWAIT, LATCHSPIN, the four PGA_*_MEM, NUMA_DEFAULT, NUMA_CURR, CPU_USED and CON_ID; the simulator's view declares MACHINE, OSUSER, STATUS and DESCRIPTION, which Oracle does not have, and lacks the others (SPID is a NUMBER, SOSID, SERIAL#, TRACEFILE missing). The values that name the host are right since probe-oracle-host-name-measured-on-23-26. Also, `select * from v$nodes` is ORA-00942 on 23.26 while the simulator serves a one-row V$NODES (`views/v_nodes.ts`); whether 19c has it is not measured here. Not closed: reshaping V$PROCESS moves every reader of the invented columns.
+- [oracle-object-columns] Measured on 19.3 (December 2026): DBA_TAB_COLUMNS gives a column of an object type a DATA_TYPE_OWNER (SYS for `zt_adr`) and a DATA_LENGTH computed from the attributes (1 for (VARCHAR2(30), NUMBER) in a table, 48, 64, 304, 2437, 4408 for others of the dictionary); the simulator leaves both NULL. Not closed: the rule that computes the length is not documented and no simple formula fits the measured values.
 - [oracle-types] Measured on Oracle Free 23.26.4: INTEGER columns report DATA_PRECISION null and DATA_SCALE 0 (the simulator keeps 38 and cannot tell INTEGER from NUMBER(38)); `INTERVAL DAY(2) TO SECOND(3)` is refused by the type parser (precisions inside INTERVAL are not parsed; Oracle gives DATA_LENGTH 11, precision 2, scale 3); DESCRIBE of a built-in package (DBMS_OUTPUT...) is refused with ORA-04043 (user packages are right; Oracle lists the built-in ones from the package specification, which the simulator does not carry); DESCRIBE of dictionary views lacks NOT NULL flags and several widths (DBA_USERS.PASSWORD is VARCHAR2(4000), USER_ID NUMBER, LAST_LOGIN TIMESTAMP(9) WITH TIME ZONE).
 
 - [oracle-sql] Measured on Oracle Free 23.26.4, still different after the argument-count series: the count is checked when the call is evaluated, so `select substr('a') from t` over an EMPTY table is not refused (Oracle refuses at parse time); `where number_col = 'x'` raises ORA-01722 in Oracle even on an empty table (the simulator converts per row); `insert into t (a,b,c,x) values (1,2,3)` is ORA-00947 in Oracle (value count before column resolution), ORA-00904 here; the position of the `*` marker in the echoed statement is column 0 for many errors where Oracle points at the offending token.
@@ -6378,11 +6507,10 @@ The two resynchronised corpora (1115 answers, 93 differences kept in their ratch
 
 `fixtures/fortios-7.6.2-command-tree.json` holds the words the real 7.6.2 image offers for `?` after 48 prefixes. The real box offers 716 words the simulator does not have: 28 root `get` branches, 58 `get firewall` tables, 90 `get system` tables, 48 `diagnose` families (`wad`, `sniffer` variants, `fortitoken`, `ips`...), 68 `execute` commands, 71 under `diagnose sys`, 41 under `diagnose firewall`, 24 under `diagnose wad`. The reverse is pinned by `probe-fortios-command-tree-differential.test.ts`: the simulator offers 8 words the real image does not (single-VDOM hides `vdom`, `nat64`, `vdom-property`, `diagnose sys checkused`; the real `execute log` has no `delete`, `delete-all` or `roll`). Each missing word needs its output read on the real box before it is declared on the socle; none was guessed.
 
-- [oracle-sqlplus-show] Measured on Oracle Free 23.26.4 (SHOW battery b27/b28, then the batteries of probe `probe-sqlplus-set-terminator-case-suffix-cmdsep-measured-on-23-26`). Closed: SQLTERMINATOR, SQLCASE, SUFFIX, CMDSEP, ARRAYSIZE and SQLPREFIX, SET and SHOW (SQLPREFIX: probe `probe-sqlplus-sqlprefix-measured-on-23-26`). Not closed: SHOW LNO, PNO and EDITION answer SP2-0158 (see the entry above); the SET of the options listed there is refused. Measured for the next ones: SET SHOWMODE ON reads BOTH and prints `old: <SHOW line>` before and `new: <SHOW line>` after each SET option, but nothing for ECHO, DESCRIBE or SERVEROUTPUT, and for COLSEP the 23.26 client prints the NUMFORMAT lines, so each option needs its own measurement; LNO counts the lines printed on the current page of query output (`lno 14` before any query under PAGESIZE 14, `lno 5` after a one-row query, `lno 7` after the last page of a seven-row query under PAGESIZE 5, PROMPT does not move it; `lno 4` after a one-row query under FEEDBACK OFF, `lno 12` after six rows and their feedback; a query with no rows starts again from the page size, `lno 23` and `pno 0` under PAGESIZE 20; under PAGESIZE 0 only the rows count, `lno 3` for three rows and their feedback; a DDL or DML message adds three lines, but the first one after PAGESIZE 0 went from 3 to 20 under PAGESIZE 14, which no rule above explains) and PNO is the page number (`pno 0` before any query, after no rows and under PAGESIZE 0, `pno 4` after four pages); the rules are not settled enough to implement. With CMDSEP set, a line that starts a SQL statement is split too and the statement piece goes on into the following lines as buffer lines (`select 1 a from dual;` under CMDSEP ON is left unterminated); the simulator splits it the same way, but the errors the real client then prints are 23ai parser messages (ORA-03048) and `select 3+4 c from dual;` under CMDSEP `+` answers ORA-00900 on `c from dual`, which the simulator does not reproduce, so no fixture pins it. The 23.26 server accepts a statement ending with `;` (a `;` typed while another terminator is set reaches it, and `execute immediate 'select 1 from dual;'` returns 1); 19c was not measured, no fixture relies on it. SHOW PARAMETER db_name prints ORCL where the container has FREE (deliberate 19c identity).
+- [oracle-sqlplus-show] Measured on Oracle Free 23.26.4 (SHOW battery b27/b28, then the batteries of probe `probe-sqlplus-set-terminator-case-suffix-cmdsep-measured-on-23-26`). Closed: SQLTERMINATOR, SQLCASE, SUFFIX, CMDSEP, ARRAYSIZE and SQLPREFIX, SET and SHOW (SQLPREFIX: probe `probe-sqlplus-sqlprefix-measured-on-23-26`). Not closed: the SET of the options listed there is refused. Measured for the next ones: SET SHOWMODE ON reads BOTH and prints `old: <SHOW line>` before and `new: <SHOW line>` after each SET option, but nothing for ECHO, DESCRIBE or SERVEROUTPUT, and for COLSEP the 23.26 client prints the NUMFORMAT lines, so each option needs its own measurement; LNO counts the lines printed on the current page of query output (`lno 14` before any query under PAGESIZE 14, `lno 5` after a one-row query, `lno 7` after the last page of a seven-row query under PAGESIZE 5, PROMPT does not move it; `lno 4` after a one-row query under FEEDBACK OFF, `lno 12` after six rows and their feedback; a query with no rows starts again from the page size, `lno 23` and `pno 0` under PAGESIZE 20; under PAGESIZE 0 only the rows count, `lno 3` for three rows and their feedback; a DDL or DML message adds three lines, but the first one after PAGESIZE 0 went from 3 to 20 under PAGESIZE 14, which no rule above explains) and PNO is the page number (`pno 0` before any query, after no rows and under PAGESIZE 0, `pno 4` after four pages); the rules are not settled enough to implement. With CMDSEP set, a line that starts a SQL statement is split too and the statement piece goes on into the following lines as buffer lines (`select 1 a from dual;` under CMDSEP ON is left unterminated); the simulator splits it the same way, but the errors the real client then prints are 23ai parser messages (ORA-03048) and `select 3+4 c from dual;` under CMDSEP `+` answers ORA-00900 on `c from dual`, which the simulator does not reproduce, so no fixture pins it. The 23.26 server accepts a statement ending with `;` (a `;` typed while another terminator is set reaches it, and `execute immediate 'select 1 from dual;'` returns 1); 19c was not measured, no fixture relies on it. SHOW PARAMETER db_name prints ORCL where the container has FREE (deliberate 19c identity).
 
 - [oracle-scheduler] Measured on Oracle Free 23.26.4 (b32): DBMS_SCHEDULER.ENABLE on a job with no schedule starts it at once (the job reads RUNNING, then DISABLED/SUCCEEDED, and every run adds a row to USER_SCHEDULER_JOB_RUN_DETAILS, DBMS_SCHEDULER.RUN_JOB included); the simulator keeps it ENABLED/SCHEDULED until its sweep and records no run for RUN_JOB made from a session. The STATE column is 20 characters wide in the real view, 15 here. A view text that holds `select *` is stored expanded by 23ai (`select "A","B" from t1`, TEXT_LENGTH 22), 19c keeps it as typed. USER_OBJECTS in the real database also lists the two SYS_C indexes of a table with a primary key and a materialized view (here one index only).
 
-- [oracle-plsql-compile] Measured on Oracle Free 23.26.4 (a stored-unit battery, December 2026): an undeclared name is now a compilation error in an assignment, an IF / WHILE condition and a RETURN of a procedure or function; not yet in the other expression positions (a call argument, a CASE, a FOR range, a function call inside the expression), nor in a package member (the package variables are not visible to the check). A trigger body is only parsed (OracleDatabase.compileTrigger): `begin q := 1; end;` in a row trigger is valid here and `1/7 PLS-00201: identifier 'Q' must be declared` on Oracle; a package body assigning an undeclared name (`procedure a is begin z := 1; end;`) and a package specification naming an unknown type (`procedure a(x nosuchtype)`, `PLS-00201` and `0/0 PL/SQL: Compilation unit analysis terminated` on Oracle) are created without errors (December 2026, SHOW ERRORS battery). PLS-00103 for `begin null end;` has Oracle's wording (`Encountered the symbol "END" when expecting one of the following: ; The symbol ";" was substituted for "END" to continue.`) at the offending token (1/30); the simulator says `expected ';' but found 'end'` at 1/1. CREATE TRIGGER on a table owned by SYS is ORA-04089 on Oracle, accepted here: many tests build triggers on SYS tables as SYSDBA, so the refusal needs those moved to a user schema first.
 ## FortiOS `config router` family measured against the real image
 
 The routers corpus (`fortios-routers-corpus.txt`, captured on FortiOS 7.6.2 build3462) replays 201 lines of `config router`; 16 answers still differ
@@ -6506,10 +6634,9 @@ The engines behind some of them stay in the code and are now unreachable from th
 
 - [oracle-dbms-output] Measured on Oracle Free 23.26.4 (b50-b53): after a DBMS_OUTPUT.GET_LINE on an empty buffer the real box answered status 0 with an empty line in one measured block (C of b57) where the simulator answers status 1; `PUT_LINE(boolean)` and `PUT_LINE(systimestamp)` are refused by the real compiler (PLS-00306 with ORA-06550 at the argument, the whole block rejected), the simulator prints them; a three-part unknown name (`select abc.def.ghi from dual`) is reported with its last two parts only and the marker under the second.
 
-- [oracle-syntax-errors] Measured on Oracle Free 23.26.4 (b62): the parser's own words reach the user for `or or` (accepted), `1 +* 2` (ORA-00923 instead of ORA-00936), `with as (...)` (ORA-00907 instead of ORA-00903), `select 1 from dual fetch|join|natural` (answered with the parser's wording, nothing by the real box), an unterminated quote (the real ORA-01756 is not raised, the string runs to the end of the line) and ORA-03078 (`unexpected right parenthesis after ,`); the ORA-03048 text of `)` is not wrapped at LINESIZE like the others.
 `firewall internet-service-custom` is built: a policy with `internet-service enable` and `internet-service-custom "<name>"` matches on the destination AND the protocol and ports of each entry (the pairs are not crossed), through the address and service matchers that already exist; such a policy needs neither `dstaddr` nor `service`. The FortiGuard side of the Internet Service (`internet-service-name`, `-id`, `-group`, `-fortiguard`) stays refused: it needs the database the real box ships. IPv6 entries (`addr-mode ipv6`, `dst6`) are not built.
 
-- [oracle-flashback-bounds] Measured on Oracle Free 23.26.4 (b63-b65): `VERSIONS BETWEEN SCN MINVALUE AND MAXVALUE` is refused with ORA-03049, and SYS gets ORA-08185 for FLASHBACK TABLE.
+- [oracle-flashback-bounds] Measured on Oracle Free 23.26.4 (b63-b65): SYS gets ORA-08185 for FLASHBACK TABLE.
 
 - [oracle-nls] Measured on Oracle Free 23.26.4 (b70-b81): the NLS settings are one validated object per session (`nls/NlsSettings.ts`, tables read from the container: V$NLS_VALID_VALUES, per-territory defaults, ISO currency codes, day/month/meridian names of the 85 languages) read by the NLS views, SHOW PARAMETER, TO_CHAR / TO_NUMBER (G, D, L, U, C, third argument), the `||` operator, the SQL*Plus display of NUMBER and DATE, and the Day / Month / Dy / Mon / AM / AD names. Still not DECIDED by the settings: NLS_SORT / NLS_COMP in ORDER BY and comparisons, NLS_CALENDAR, NLS_LENGTH_SEMANTICS on column creation, the language of the messages (`Session wurde geandert.`, ORA-12705 text), the CONCAT function and the other implicit number-to-text conversions that have no session in reach, SQL*Plus COLUMN FORMAT masks, TO_DATE reading localised names, the dotted meridian (A.M.) and its case variants in a non-English language (real French prints `AM Am AM AM` for `AM Am am A.M.`), the column width of a date format whose names are longer than the English ones, the marker position of ORA-12702 in a number TO_CHAR (real: column 0; the date TO_CHAR marks the FROM table, which is what the simulator does for both), ORA-01856 for TO_DATE with a BC date (the simulator builds a garbled year), the ISDEPRECATED flag of V$NLS_VALID_VALUES, the calendar names. NLS_INSTANCE_PARAMETERS lists NULLs for unset parameters like the real box (unmeasured per parameter).
 `firewall sniffer` is built: an enabled sniffer makes its interface a passive tap that inspects every IPv4 frame it receives (whoever it is addressed to) with the application list, IPS sensor, antivirus, web filter and file filter profiles it names, through the same `inspectedFlowOf` and `firstBlocking` as a policy, honours the host, port and protocol filters, and LOGS the security event without ever forwarding or answering. Refused with the reason: IPv6, non-IP, VLAN, DSRI, IP threat feed, DoS anomaly, email filter, DLP and `logtraffic all`. The interface is not required to be in sniffer mode (the real box asks for `ips-sniffer-mode`).
@@ -6567,7 +6694,6 @@ Second absent-branches corpus (`fortios-absent2-corpus.txt`, 73 paths of diamete
 - The real box keeps entries left by earlier corpora (zz1, lm1, g1, api1 …); `get` of those tables differs for that reason alone.
 - Tables whose `edit` key is not a name or an integer (internet-service-addition, traffic-class, ips-urlfilter-dns, speed-test-schedule …) and the view-only `get` paths (checksum, info, session6, proute, iprope, vendor-mac-summary) are not declared.
 - The `log` branches fortianalyzer2/3, fortianalyzer-cloud, fortiguard, null-device, tacacs+accounting*, webtrends and `system lldp`, `system autoupdate`, `firewall ssh` are branches over deeper paths, not declared.
-- [oracle-plsql-compile] Measured on Oracle Free 23.26.4 (a stored-unit battery, December 2026): an undeclared name in an EXPRESSION is a compilation error on Oracle (`x := nosuch2;` gives 5/3 `PL/SQL: Statement ignored` and 5/8 `PLS-00201`, `RETURN nosuch;` the same at 1/38 and 1/45) and a valid unit here: only calls and assignment targets are checked (plsql/unitSource.ts undeclaredReferences). PLS-00103 for `begin null end;` has Oracle's wording (`Encountered the symbol "END" when expecting one of the following: ; The symbol ";" was substituted for "END" to continue.`) at the offending token (1/30); the simulator says `expected ';' but found 'end'` at 1/1. CREATE TRIGGER on a table owned by SYS is ORA-04089 on Oracle, accepted here: many tests build triggers on SYS tables as SYSDBA, so the refusal needs those moved to a user schema first.
 
 - [oracle-table-blocks] Measured on Oracle Free 23.26.4 (tables of 28-byte rows, December 2026): DBA_TABLES.BLOCKS follows the data blocks (1 row 1, 501 rows 3, 5000 rows 23, 50000 rows 232; the simulator now agrees, StatisticsManager / BlockModel.tableDataBlocks) and DBA_SEGMENTS.BLOCKS the extents that hold them plus a header block (1 row 8, 5000 rows 24 in 3 extents, 50000 rows 256 in 17 extents). The segment model (BlockModel.tableHighWaterBlocks, 9 bytes of overhead per row and 3 header blocks) was calibrated on 105-byte rows (2000 rows 40 blocks, 20000 rows 384) and gives 32 blocks for 5000 rows of 28 bytes: one formula for the row overhead fits neither set, so the per-row overhead must depend on the row (long varchar2 values, the 1-byte or 3-byte length prefix). ANALYZE's AVG_SPACE is within 1 byte of Oracle (header 114 bytes, 1.66 per row); its EMPTY_BLOCKS counts the simulator's segment, so it matches for small tables only (6 and 4 for 1 and 501 rows, 8 for the 5000-row table where Oracle says 0).
 - system dns: timeout, retry, dns-cache-limit, protocol, root-servers, server-select-method, alt-*, fqdn-*, hostname-* are stored and rendered but the resolver does not read them yet.
@@ -6627,7 +6753,7 @@ Second absent-branches corpus (`fortios-absent2-corpus.txt`, 73 paths of diamete
   No corpus exists for Cisco, Huawei or Linux: there is no reference box or capture for them.
 
 - [oracle-sqlplus-titles] TTITLE and BTITLE are closed, measured on a 19.3 client (old and new forms, COL/TAB/SKIP/BOLD/FORMAT, SQL.PNO/LNO/SQLCODE/USER/RELEASE, NEW_VALUE/OLD_VALUE, page padding before the bottom title, listings; probe `probe-sqlplus-ttitle-btitle-measured-on-19-3`). REPHEADER and REPFOOTER are closed too (probe `probe-sqlplus-repheader-repfooter-measured-on-19-3`). Not closed: BREAK ... SKIP PAGE with titles, not measured; and a PAGE written after the text, `repheader left 'a' page` (measured on 19.3 and 23.26): the listing keeps `left 'a' page` without the page flag, and the next query prints `a`, then blank lines to the end of the page, then its rows with no NEWPAGE line and no column headings, where the simulator prints `apage` as text followed by the headings and the rows. One capture is not enough to tell what that trailing word does to a footer or under titles, so it is not reproduced.
-- [oracle-sqlplus-charset] Measured on a 19.3 client (December 2026) with NLS_LANG unset and NLS_DATE_LANGUAGE=FRENCH: the abbreviated month of a TTITLE date or a TO_CHAR prints `Dec.` where the database returns `Déc.` — the client converts to its default US7ASCII character set and drops the accent. The simulator has no client character set and prints `Déc.`; closing it needs an NLS_LANG read by the SQL*Plus client and a conversion table, not measured beyond that one month.
+- [oracle-client-charset] The client character set of NLS_LANG converts for SQL*Plus and RMAN (probe `probe-client-character-set-measured-on-19c`: US7ASCII, WE8ISO8859P1, WE8MSWIN1252, WE8ISO8859P15, tables read with UTL_RAW.CONVERT on 19.9.1). Not converted, seen while closing it: (1) every other character set is taken as Unicode (the seven hundred sets of NLSRTL need their own table each); (2) `expdp`, `impdp` and `sqlldr` do not convert (the CHARACTERSET clause of a control file neither): what they do was not captured; (3) a value of the database is a JavaScript string, so a byte sequence that is not UTF-8 (`CHR(233)` in AL32UTF8, `Typ=1 Len=1: 233` on 19c) is stored as U+FFFD; (4) `NCHR` does not exist, for want of a national character type.
 - [oracle-sqlplus-host] Measured on a 19.3 client (December 2026): HOST runs its command through `/bin/sh` (`host echo z&y` answers `/bin/sh: y: command not found` on Oracle Linux, where /bin/sh is bash); the simulator runs it through its bash and prints `bash: y: command not found`. On the Ubuntu the simulator models, /bin/sh is dash, whose wording differs again (`sh: 1: y: not found`); closing it needs a `sh` that answers as dash, not a reworded message.
 - [oracle-sqlplus-parse-error] Measured on a 19.3 client (December 2026): a buffer `select 1 v from dual` followed by the line `c/1/'&t'/` run with `/` answers `ORA-00933: SQL command not properly ended` under the `*` of line 2; the simulator answers `ORA-00900: invalid SQL statement: Unexpected token: /`, the parser's own wording leaking into an ORA- message. `syntaxErrorMessage` (ErrorPosition.ts) maps some parser errors to Oracle's and not this one.
 - [oracle-sqlplus-show-all] SHOW ALL follows the 19.9 list (probe `probe-sqlplus-show-all-and-abbreviations-measured-on-19-9`, recaptured on 19c: the 23.26 client had JSONPRINT, NETTIMEOUT and DESCRIBE ANNOTATION that 19c lacks) except two lines: `lno` and `pno` are not printed (see [oracle-sqlplus-show]); CON_ID is 0 on the non-CDB 19c, 1 here.
@@ -6703,7 +6829,7 @@ Measured by running 20 BACKUP forms on one tablespace in the container `ora` and
 
 - [oracle-system-collections] Measured on Oracle Free 23.26.4 (b174): `sys.odcinumberlist(1,2)` (and ODCIVARCHAR2LIST, ODCIDATELIST, ODCIRAWLIST) raise ORA-00904 here; they are registered in the type registry only, not constructible in PL/SQL. Also `MERGE ... WHEN MATCHED THEN UPDATE ... DELETE WHERE` on a row it just updated answers ORA-08006 on Oracle and merges here, and AS OF TIMESTAMP right after CREATE TABLE answers ORA-01466 on Oracle.
 
-- [oracle-plsql-diagnostics] Measured on Oracle Free 23.26.4 (b175): `select pkg.variable from dual` answers `ORA-06553: PLS-221: 'G' is not a procedure or is undefined` (caret under the package name) where the simulator answers ORA-00904; the catalogue holds ORA-06553 only as the PLS-306 template. `put_line(cursor%notfound)` is PLS-00306 at compile time on Oracle and prints TRUE here (no type check of the arguments of DBMS_OUTPUT.PUT_LINE). A second `close` of a REF cursor is ORA-01001 on both, but ORA-06511 from `open c; open c;` carries an extra `ORA-06512: at line 2` here missing.
+- [oracle-plsql-diagnostics] Measured on Oracle Free 23.26.4 (b175): A second `close` of a REF cursor is ORA-01001 on both, but ORA-06511 from `open c; open c;` carries an extra `ORA-06512: at line 2` here missing.
 
 - `linux differential corpora` (probe-linux-coreutils-differential, ubuntu:24.04, LANG=en_US.UTF-8): 25 lines of `coreutils` and 110 of `shell` still differ from the real container. (1) Quoting style, closed for cp/mv/du/diff (ASCII `quoteaf`) and ls/mkdir/touch/find/sleep/whoami/uname/du -d (locale quotes), as measured on the container; still the simulator's old style for od, mktemp, timeout, nice, install, split, mknod, fmt (the measured wording is in the known list). The older probes were made quote-insensitive; their `target ...: Not a directory` and `No such file or directory` cp/mv wording is right for coreutils 9.4 (22.04 says `is not a directory`). (2) Not reproduced: mawk usage and `line 2: missing }` wording, `awk`-less syntax error wording of `bash -c` at end of file (`line 2` where the simulator says `line 1`) and of redirections/`for`/`case`/`select`/`function` without operand (`near unexpected token \`newline'`), `let a=` error token, `declare -A` listing of BASH_ALIASES/BASH_CMDS, job control builtins (`wait`, `jobs -z`, `fg`/`bg` without job control, `disown`), `hash -z`, `history` argument errors, `pushd` wording, `dirs -z`, `ulimit` usage, `exec` of a missing command, `command -z`, `hexdump`, `ldd`, `column`, `mount`/`umount`/`dmesg` option errors as a normal user, `who -z` status, `w`/`free`/`top`/`locale`/`hostname` usage texts, `nohup`/`timeout`/`nice` of a missing command, `chattr`/`setfacl`/`curl`/`wget` usage texts, `stat` error ordering, `tar tzf` on a non gzip file.
 - [oracle-window-on-dual] Measured on Oracle Free 23.26.4 (b182): analytic functions over a FROM DUAL select (`select row_number() over (order by 1) from dual`, `first_value(1) over ()`, `ratio_to_report(1) over ()`, `rank() ...`) are ORA-00904 here: the FROM-less path evaluates the call without a window. The checks that need a table (ORA-30485, ORA-30486) are measured and enforced on tables only.
@@ -6827,7 +6953,6 @@ ORA-00942, ORA-01722, ORA-00001, ORA-00979 and ORA-30562 now speak 19c (measured
 
 Measured in battery b87 against Oracle 19.9: a boolean operand of `||` (`a.exists(2) || ''`) is `PLS-00306: wrong number or types of arguments in call to '||'`; a field a cursor FOR loop record does not have (`r.nope`) is `PLS-00302: component 'NOPE' must be declared`; a FORALL whose DML uses the index outside a subscript is `PLS-00430` + `PLS-00435`; `OPEN` of an already open declared cursor adds `ORA-06512: at line <declaration line>` before the line of the OPEN. The simulator runs all four. Not closed: the compile pass has no expression typing for PL/SQL blocks.
 
-Measured again in battery b143 (19.9): in an ANONYMOUS block, every reference to an undeclared name — `n := foo;`, `n := foo.bar;`, `foo.count`, `foo(1)`, `foo.bar(1)`, an argument of `put_line`, an `IF` condition, a `FOR ... IN 1..foo.count` bound, a `SELECT foo.count INTO` — is refused before the block runs with `ORA-06550: line L, column C: PLS-00201: identifier 'FOO[.BAR]' must be declared` and `ORA-06550: line L, column S: PL/SQL: Statement ignored` (the caret under the name, the dotted name reported whole); the simulator runs the block and fails at the first use with `ORA-00904: "FOO": invalid identifier` + `ORA-06512: at line 1`. Stored units have a regex-based check (`unitSource.ts` `semanticErrors`) that covers assignments, calls, IF/WHILE conditions only. Not closed: the right fix is one scope-resolving pass over the PlsqlAst shared by anonymous blocks and stored units, replacing the regexes.
 
 ## [oracle-scheduler] DBMS_SCHEDULER corners measured on 19.9 and not reproduced
 
@@ -6852,9 +6977,7 @@ Measured on 19c 19.9 (battery b113): `insert ... select ... log errors into err_
 ## [sqlplus-show-and-column-listing] SQL*Plus gaps measured on 19c (battery b114) and Free 23.26
 
 `COLUMN` with no argument lists the column formats; the SHOW PARAMETER and SHOW SPPARAMETER built-ins (`name_col_plus_show_param` a36, `value_col_plus_show_param` a30, `NAME_COL_PLUS_SHOW_SPPARAM` a29, `VALUE_COL_PLUS_SHOW_SPPARAM` a28, `SID_COL_PLUS_SHOW_SPPARAM` a8) are seeded and drive the layout. Still open:
-- the other 33 built-ins that 23.26 lists under /nolog are not seeded (the PDB columns, `recyc`, `units`/`name_col_plus_show_sga`, `ERROR` A65, `LINE/COL` A8, `ROWLABEL` A15, `SHOW_EDITION`, `xquery`, `plan_plus_exp`), so `SHOW SGA`, `SHOW ERRORS`, `SHOW PDBS` and `SHOW RECYCLEBIN` keep hand-written layouts that a `COLUMN … FORMAT` cannot change;
 - `columnListing` writes a literal tab (`COLUMN\t name`, `FORMAT\t a36`) whatever SET TAB says; 23.26 writes `COLUMN   name` under SET TAB OFF and the tab only under SET TAB ON. Many tests pin the tab under the simulator's TAB OFF default, so the listing has to move together with the default below;
-- `SHOW PNO` and `SHOW LNO` answer `pno N` / `lno N` (current page and line, which needs a paging model); the simulator answers SP2-0158;
 - `SHOW TAB` reads `tab ON` by default on 19c, `tab OFF` here, and switching the default would put tabs in every report the tests read.
 
 ## [oracle-spfile-file-store] The spfile on disk is rewritten from the changed parameters only
@@ -6877,7 +7000,6 @@ Measured on 19c 19.9: `JSON_ARRAYAGG(n ORDER BY n)` and `JSON_OBJECTAGG(k VALUE 
 
 Measured on 19.9, not closed:
 - `SELECT … AS OF TIMESTAMP` on a table created seconds ago answers its rows; the real server refuses with ORA-01466 until the table definition is older than the undo window allows.
-- `VERSIONS BETWEEN SCN MINVALUE AND MAXVALUE` is ORA-03049 here.
 - The `MODEL` clause (`DIMENSION BY … MEASURES … RULES`) is ORA-03049 here.
 - A numeric column built from `DECODE(…, NULL, …)` or an analytic function over it wraps onto its own line on the real SQL*Plus (wider derived column) where the simulator pads it on one line; the values are identical.
 
@@ -6981,10 +7103,6 @@ Measured on 19c: `natural full join` / ANSI FULL OUTER JOIN emits the right-only
 
 Measured on 19c: `create type body` adds a `TYPE BODY` row set to USER_SOURCE and a dependency row in USER_DEPENDENCIES. The simulator records the source of the type specification only (TypeRegistry.setSource), not the body. Not closed: the body is executed from its own store and has no dictionary row.
 
-## [oracle-get-ddl-table-storage]
-
-Measured on 19c: `dbms_metadata.get_ddl` of a table with an identity column (GENERATED ... AS IDENTITY with the sequence options), a partitioned table, an index-organised table, a reverse or local index, and a synonym for a remote object (`for t@lnk`, refused by the parser here) keeps the old simplified rendering. An error raised inside DBMS_METADATA from a SELECT is printed by the real SQL*Plus as `ERROR:` + ORA-31603 + the ORA-06512 stack lines (no statement echo, no caret) followed by `no rows selected`; the simulator prints the caret form. The same shape applies to any stored-code error inside a SELECT, see [oracle-stored-function-error-in-sql].
-
 ## [oracle-execute-immediate-select-without-into] EXECUTE IMMEDIATE of a SELECT with no INTO evaluates the rows
 
 Measured on Oracle 19c 19.9 (ora19, q90): `execute immediate 'select 1/0 from dual';` completes without error because nothing is fetched, while the simulator runs the query and raises ORA-01476. Parse and name-resolution errors (ORA-00942, ORA-00904) must still be raised at execution, so the fix is a parse-and-bind-only execution of the statement, not skipping it. Not closed: the executor has no prepare-without-fetch entry point.
@@ -7000,7 +7118,7 @@ Measured in battery q122 (19.9): `xmlelement`, `xmlagg`, `extractvalue(xmltype(.
 - [oracle-json-serialize-scalars] JSON_SERIALIZE: a numeric argument is ORA-00932 on 19c (sim returns NULL) and the ERROR ON ERROR caret sits under the clause on 19c (sim: column 1). Measured q138.
 - [oracle-dump-expression-types] DUMP(SYSDATE|CURRENT_DATE|DATE literal) is Typ=13 Len=8 and DUMP(SYSTIMESTAMP) Typ=188 Len=20 on 19c; the simulator prints the column forms (Typ=12/96). LNNVL in a select list prints an empty value on 19c, FALSE here. Measured q141.
 
-- [oracle-alter-tablespace-options] ALTER TABLESPACE forms measured on 19c that the simulator refuses with ORA-02142 where the real server answers its own error: DEFAULT STORAGE and MINIMUM EXTENT (ORA-25143 on a locally managed tablespace), RETENTION GUARANTEE (ORA-30044 outside undo), FLASHBACK ON (ORA-01126 while open), DATAFILE OFFLINE (ORA-01145 without archivelog), TABLESPACE GROUP (ORA-10915), SHRINK SPACE KEEP (ORA-12916). DEFAULT COMPRESS is accepted by 19c and stored nowhere here. Measured q154.
+- [oracle-alter-tablespace-options] ALTER TABLESPACE forms measured on 19c that the simulator refuses with ORA-02142 where the real server answers its own error: DEFAULT STORAGE and MINIMUM EXTENT (ORA-25143 on a locally managed tablespace), FLASHBACK ON (ORA-01126 while open), DATAFILE OFFLINE (ORA-01145 without archivelog), TABLESPACE GROUP (ORA-10915), SHRINK SPACE KEEP (ORA-12916). DEFAULT COMPRESS is accepted by 19c and stored nowhere here. Measured q154.
 - [oracle-undo-free-space] DBA_FREE_SPACE of a 5M undo tablespace is 2883584 on 19c (undo segments hold space), 4194304 here. Measured q151.
 
 - [oracle-object-types-runtime] Constructors in a SQL select list now work (`nt(1,2,3)` prints `NT(1, 2, 3)`, ORA-02315, ORA-01722, q275). Still missing: the object value header `OT(1,'X')(A, B)`, object columns (`create table t (o ot)`, header `O(A, B)`), attribute access `t.o.a` and `ot(1,'x').a` (ORA-00923/ORA-00904), `table(t.n)` on a column, UPDATE of an object column, and constructors in PL/SQL. Collection types of a scalar now work in PL/SQL and in TABLE(). Measured q160.
@@ -7020,7 +7138,6 @@ Measured in battery q122 (19.9): `xmlelement`, `xmlagg`, `extractvalue(xmltype(.
 
 - **[oracle-stats-flush-privilege]** Measured on 19c (q178): `DBMS_STATS.FLUSH_DATABASE_MONITORING_INFO` by a user without ANALYZE ANY DICTIONARY / ANALYZE ANY is `ORA-20000: Insufficient privileges` with the DBMS_STATS line traces; the simulator has no such routine and answers success. Package routines have no access to the caller's privileges yet (`PackageCallContext` carries session and services only).
 
-- **[oracle-package-procedure-in-select]** Measured on 19c (q183): `select pk.q from dual`, where `q` is a public PROCEDURE of a package, is `ORA-00904: "PK"."Q": invalid identifier`; the simulator answers `ORA-06553: PLS-221: 'Q' is not a procedure or is undefined`, which is what the 19c gives only for the call form `pk.q()`.
 
 - **[oracle-sqlplus-set-continuation]** Measured on 19c (q184): `set underline -` followed by `set colsep '|'` joins the two lines and takes the rest of the line as the VALUE of underline (`string beginning "set colsep..." is too long`), so the colsep is not changed; the simulator splits the joined line into two SET options and applies the colsep. SET with several options on one line is real, but a string-valued option takes the rest of the line.
 
@@ -7050,13 +7167,12 @@ Measured in battery q122 (19.9): `xmlelement`, `xmlagg`, `extractvalue(xmltype(.
 - **[oracle-lob-strictness]** Measured on 19c (q237, q241): `rawtohex(blob_column)` is ORA-00932 (expected - got BLOB; the simulator converts), `dbms_lob.getlength(null)` is ORA-06553 PLS-307 (too many declarations match; the simulator answers NULL), and `dbms_lob.read` into a buffer shorter than the amount is ORA-06502 "character string buffer too small" followed by `ORA-06512: at "SYS.DBMS_LOB", line 1081`; the simulator reports the first line only. Also `dbms_lob.trim(c, 0)` leaves an empty CLOB that is not NULL in 19c (`nvl(c,'<null>')` prints an empty string); the simulator stores '' as NULL. Not closed: LOB values are plain strings with no locator identity or type.
 
 - **[oracle-grant-common-inherited]** Measured on 19c (q243): in DBA_ROLE_PRIVS, DBA_SYS_PRIVS and DBA_TAB_PRIVS the grants made at installation carry COMMON = YES and INHERITED = YES (125 of 157 role grants, 838 of 933 system privileges, 6734 object privileges), the ones made afterwards NO/NO; the simulator prints NO/NO everywhere. Not closed: the grant records of BaseCatalog (engine level, vendor-agnostic) carry no origin, and a handful of installation grants (MDSYS, OLAP_*) are NO on the real image, so the flag cannot be derived from the grantee.
-- **[oracle-metadata-user-ddl-privilege]** Measured on 19c (q245): `dbms_metadata.get_ddl('USER', …)` by a user without SELECT_CATALOG_ROLE answers ORA-31603 (trace `DBMS_METADATA` line 6718) where the simulator returns the CREATE USER text. `GET_DEPENDENT_DDL` covers INDEX and TRIGGER only. Not closed: no privilege gate exists in `getMetadataDDL` yet.
 - **[oracle-boolean-misuse-stored-units]** Measured on 19c (q249): the BOOLEAN misuse checks (`BooleanMisuse.ts`: PLS-00306 for PUT_LINE/`||`/TO_CHAR, PLS-00382 for a boolean assigned to a NUMBER/VARCHAR2) run for anonymous blocks only; a stored procedure, function or trigger with the same source still compiles VALID. The check is a flat name-to-type map, so shadowed variables of another type are not distinguished.
 - **[oracle-hash-and-xplan-functions]** Measured on 19c (q251): `ORA_HASH('abc')` = 1194017796, `DBMS_UTILITY.GET_HASH_VALUE('abc',1,1000)` = 797, `DBMS_XPLAN.FORMAT_TIME_S(5)` = `00:00:05`, `FORMAT_NUMBER(1234567)` = `1234K`, `FORMAT_SIZE(2048)` = `2048` are ORA-00904 in the simulator. The hash algorithms are not documented, so they are not reproduced from memory. `dba_indexes` also omits the `SYS_IL…$$` LOB index of a CLOB column (q246).
 - **[oracle-obj-audit-opts-display-width]** Measured on 19c (q256, q257): `select sel, ins from dba_obj_audit_opts` renders those columns 9 wide in SQL*Plus although `desc` reports VARCHAR2(3); the simulator renders 3. The cause (the dictionary view's expression type) is not identified, so the width is not changed.
 - **[oracle-snapshots-cr-operations]** Measured on 19c (q259, q260): `DBA_SNAPSHOTS.CR_OPERATIONS` of a FAST/FORCE view turns VALID once a complete refresh has run (`dbms_mview.refresh(..,'C')`); the simulator keeps REGENERATE. `NEVER REFRESH` and `START WITH/NEXT` (TYPE NEVER, REFRESH_MODE PERIODIC, NEXT, REFRESH_GROUP) are not modelled by the materialized-view catalog.
 - **[oracle-scheduler-cross-schema-errors]** Measured on 19c (q266): when SYS acts on a job owned by another schema, `set_attribute('u.j','repeat_interval','garbage')` is ORA-27465 (`invalid value garbage for attribute REPEAT_INTERVAL`, trace lines 3310/3099), a duplicate `create_job` is ORA-27477 with no DBMS_ISCHED trace, and `run_job(.., use_current_session=>true)` of a raising job appends `ORA-06512: at line 1` then DBMS_ISCHED 242 / DBMS_SCHEDULER 566. The owner's own session gets ORA-27412 and the trace (as the simulator does everywhere). The simulator has no notion of the acting user differing from the job owner here.
-- **[oracle-sqlplus-lno-pno-pause]** Measured on 19c (q274): `SHOW LNO` / `SHOW PNO` (current line and page numbers of the report, `lno 14`, `pno 0` after a short script) are unknown to the simulator, and `SET PAUSE ON` is stored and rendered but does not stop output at page ends (no terminal to answer the prompt in a script).
+- **[oracle-sqlplus-pause]** Measured on 19c (q274): `SET PAUSE ON` is stored and rendered but does not stop output at page ends (no terminal to answer the prompt in a script).
 - **[oracle-sql-call-conversion-error-origin]** Measured on 19c (q278): `select f('a') from dual` with a NUMBER parameter is ORA-01722 (conversion in the SQL layer, caret on the argument). The simulator maps every ORA-06502 character-to-number error escaping a stored function to ORA-01722, so a conversion failing INSIDE the function body (real: ORA-06502 plus ORA-06512 trace) is also reported as ORA-01722. The conversion of arguments should be done before the call, on the parameter types.
 - **[oracle-lob-locator-write-through]** Measured on 19c (q286): `select c into l from t for update` then `dbms_lob.append/writeappend/trim(l, …)` modifies the table row on a real database; the simulator's PL/SQL CLOB variable is a plain string, so the row is unchanged. Also: `dbms_lob.read(l, 2, 2, x)` with a literal for the IN OUT amount is PLS-00363 on 19c; `to_clob('x')||'y'` is a CLOB-wide column (80); `rpad('x',5000,'x')` in SQL is truncated to 4000.
 - **[oracle-analytic-misc]** Measured on 19c (q293): `nth_value(1,1)` without OVER is ORA-00905 (caret on the closing parenthesis); an analytic-only function in a WHERE clause (`where lag(1) > 0`) is ORA-30484 (the validation only visits the select list); `agg KEEP (...) OVER (PARTITION BY ... ORDER BY ...)` is not applied when the window has an ORDER BY.
@@ -7385,10 +7501,6 @@ The book does not rely on any of them.
   it in the `PSExecutionPolicyPreference` ENVIRONMENT variable, so a child process inherits it and
   `$env:PSExecutionPolicyPreference` reads it; the simulator keeps it in a session variable
   (`PROCESS_POLICY_VARIABLE`, `executionPolicy.ts`).
-- **A scheduled action with an invalid `-ExecutionPolicy`.** At cmd.exe the command line is refused
-  with the CommandLineParameterParser.cs text and exit code 64; a scheduled action with the same
-  argument runs nothing and logs a normal completion, where the real process exits with 64 and 201
-  carries that return code.
 - **The refusal of `pwsh -File` under Restricted** is not checked against a capture (the text the
   ConsoleHost prints for a script it may not load, and its exit code).
 - **Send-SyslogMessage (Posh-SYSLOG 4.1.5).** The Verbose stream follows the module's source line by
@@ -7630,6 +7742,22 @@ cron, lui, est une version de Debian qui differe de `examples/logrotate.cron`, e
 (archive.ubuntu.com, deb.debian.org et salsa.debian.org refuses d'ici). Il ne change rien sur une machine sous systemd, ou
 c'est le minuteur qui tourne. A poser des que le texte est lisible.
 
+### [linux] cron, at et `mail` deposent un courriel meme quand Postfix est arrete
+
+`sendmail` (rsyslog `ommail`, ligne de commande) passe par le `maildrop` de Postfix 3.6.4 et attend le demarrage du service,
+visible par `mailq`. cron, at et `mail` ecrivent encore directement dans la boite (`linux/mail/MailContent.ts` face a
+`linux/mail/Sendmail.ts`), donc le message arrive sans Postfix. De plus les ports 587 et 465 sont ouverts, alors que le
+`master.cf` livre les laisse en commentaire. **Pourquoi ce n'est pas ferme** : une vingtaine de sondes de cron et d'at lisent
+la boite sans demarrer Postfix ; les faire passer par la file demande de les revoir une a une.
+
+
+### [powershell] trois ecarts mesures en ecrivant le chapitre 23 du livre Syslog
+
+`Get-Command ssh` et `Get-Command scp` ne trouvent rien alors que les programmes s'executent ; entre deux requetes web
+identiques attendues dans une meme instruction, un effet de bord ne se voit pas dans la seconde reponse (`latestReply`) ;
+`ConvertFrom-Json -DateKind` n'existe pas. **Pourquoi ce n'est pas ferme** : les deux premiers viennent du rejeu des
+instructions et de l'absence de table des applications Windows, deux chantiers a part ; le troisieme est a prendre avec eux.
+
 ### [vrp] `ssh client first-time enable` est accepte et ignore
 
 Mesure le 2026-12-23 : depuis un `router-huawei` neuf, `stelnet 10.0.0.2` accepte la
@@ -7642,3 +7770,84 @@ Bloque par l'autorite : les textes exacts de l'echec et des questions d'enregist
 de la cle ne sont pas lisibles (`support.huawei.com` repond 403 aux acces automatises,
 et les pages de `info.support.huawei.com` y renvoient). Deposer le PDF de la reference
 AR dans `official_docs/` permet de le fermer.
+
+### [oracle] Deux colonnes de sauvegarde ne suivent pas encore 19c, a cause du code RMAN et des labs
+
+Mesure sur 19.3 (ora19) le 2026-12-24 en posant les vues `V$BACKUP_*_DETAILS` / `_SUMMARY`. (1) `V$RMAN_BACKUP_JOB_DETAILS.*_DISPLAY` rend `0.00K`
+la ou `dbms_rcvman.num2displaysize` cadre sur neuf caracteres (`    0.00K`) ; `displayedSize` (`views/_backupDetails.ts`) le fait pour les nouvelles
+vues. (2) `V$BACKUP_PIECE.COMPRESSED` et `V$BACKUP_SET_DETAILS.COMPRESSED` rendent toujours `NO` : l'evenement publie par
+`src/terminal/subshells/rman/` a la fin d'un morceau ne porte pas la compression. **Pourquoi ce n'est pas ferme** : (1) elargit les colonnes
+`FORMAT a8` ecrites dans `src/labs/rmanZeroToHero` et (2) se corrige dans `rman/**` ; ces deux repertoires etaient en cours de modification par
+d'autres au moment de la mesure.
+
+### [oracle] `oerr` se tait sur les codes que le simulateur ne connait pas
+
+`oraus.msg` de 19.3 pese 6,3 Mo : `src/database/oracle/messages/errorMessageFile.json` ne porte que les entrees des codes cites par le simulateur, ses
+tutoriels et ses docs, plus `dbv`, `lrm`, `nl` et `opw` en entier. Un autre code reel ne rend rien, la ou 19c rend son entree. **Pourquoi ce n'est pas
+ferme** : le volume du fichier dans le paquet livre au navigateur.
+
+### [oracle] Refus de syntaxe SQL dont le code ou le curseur differe encore de 19.3
+
+Mesure le 2026-12-25 sur 19.3 (six corpus rejoues des deux cotes) ; l'instruction est refusee des deux cotes, seul le detail differe.
+`ROW_NUMBER() OVER w` : ORA-30484 en 19.3, ORA-00923 ici. `(id = 1) IS TRUE` : ORA-00933 en 19.3, ORA-00908 ici. `DUMP(1 IS TRUE)` : ORA-00907 contre
+ORA-00908. `JSON{...}` : ORA-40445 contre ORA-00923. `SELECT ... EXCEPT SELECT` : le curseur est sous le second `SELECT` en 19.3, sous `EXCEPT` ici.
+Trois instructions sont acceptees ici et refusees en 19.3 : `WIDTH_BUCKET(date, 1, 10, 5)` (ORA-00932), `ABS((SELECT MAX(date) ...))` (ORA-00932) et
+`CALL dbms_session.set_sql_trace(TRUE)` (ORA-06576). **Ce qui bloque** : l'analyseur decide le code au premier jeton fautif, ou Oracle poursuit
+l'analyse ; il faut un typage des sous-requetes scalaires avant l'execution pour la deuxieme.
+
+### [oracle] `dbv` : ce que le simulateur ne sait pas de ses blocs
+
+Mesure sur 19.3 (captures cag9, cag22, cag23). Le simulateur garde l'image d'un fichier et les plages abimees, pas les octets de chaque bloc : les valeurs de
+l'en-tete d'un bloc ecrase et les sommes de controle sont derivees de l'adresse du bloc, et le SCN de chaque page est celui du point de controle du fichier
+(19c a un SCN par bloc). Un bloc 1 abime rend, dans 19c, toutes les pages suivantes `Bad header` avec un numero de fichier faux ; ici seul ce bloc est
+declare corrompu. `dbv blocksize=512` sur un journal en ligne declare chaque page corrompue ou en flux dans 19c ; ici `start read (-1)`. **Pourquoi ce n'est
+pas ferme** : il faudrait des blocs reels sur le disque simule.
+
+### [oracle] Ce que les chapitres 8 a 22 du livre d'administration ont rencontre et n'ont pas ferme
+
+Releve en decembre 2026 sur le conteneur 19.3 et sur le simulateur ; aucun chapitre ne s'appuie dessus. Pas ferme faute de temps ou parce que c'est un
+chantier de sous-systeme, comme indique.
+- **`DBMS_XPLAN.DISPLAY_CURSOR` manque** (ORA-00907 sur `format =>`), avec `GATHER_PLAN_STATISTICS`, E-Rows et A-Rows. L'executeur ne suit pas le plan : il
+  ne sait pas ce que chaque operation a rendu. Le chapitre 18 le dit au lecteur. Chantier.
+- **Rapport AWR** : `awrrpt.sql` et `DBMS_WORKLOAD_REPOSITORY.AWR_REPORT_TEXT` n'existent pas, et aucun instantane horaire n'est pris tout seul. Le chapitre 19
+  le dit. Chantier.
+- **Resource Manager** : `switch_time`, `switch_elapsed_time`, `CANCEL_SQL` (ORA-00040), `active_sess_pool_p1` et `max_idle_blocker_time` sont ranges et affiches, pas
+  appliques. Il n'y a pas de processeur a partager dans la simulation, et `max_idle_blocker_time` demande une vraie file d'attente de verrous. `utilization_limit` : meme etat. Le chapitre 21 avertit le lecteur.
+- **Chaines de calendrier** (`scheduler/CalendarEvaluator.ts`) : 16 des 420 expressions aleatoires capturees sur 19.3 ne donnent pas la meme reponse, listees dans
+  `probe-oracle-calendar-strings-measured-on-19-3`. Onze tiennent plusieurs `BYTIME` : 19.3 ajoute alors une date qu'aucune clause ne permet. Cinq combinent `BYMONTH`
+  et `WEEKLY`/`HOURLY` : 19.3 perd l'alignement en sautant des mois. La regle interne n'est pas documentee et les captures n'en donnent pas une seule.
+- **Verrous de ligne** : un UPDATE en conflit dans un bloc PL/SQL ou par une connexion Oracle Net echoue tout de suite (ORA-00054) ; `WAIT n` rend ORA-30006
+  sans attendre ; ORA-00060 n'est pas ecrit dans le journal d'alerte. L'executeur est synchrone.
+- **Cout de l'optimiseur** : un parcours complet de 60 000 lignes coute 216 pour 223 en 19.3, sans part de CPU. Mesure aussi sur 19.3 : `id in (3,4)` sur une cle passe par `INLIST ITERATOR`,
+  une auto-jointure sur la cle primaire est eliminee, `z like 'b%'` et `z <> 'c'` gardent toutes les lignes d'une colonne a une seule valeur, et les conjonctions d'un filtre sont triees
+  par cout. Ici : parcours complet, `NESTED LOOPS`, 1 ligne, ordre du texte. Chantier : la formule de cout d'Oracle n'est pas publiee.
+- **Vues et colonnes** : `V$UNDOSTAT` est vide ; `V$SYSTEM_EVENT` ne range pas toutes les classes d'attente.
+  `DBMS_XPLAN.DISPLAY_CURSOR` n'imprime pas les sections `Query Block Name`, `Outline Data` et `Column Projection` des formats `ALL` et `ADVANCED` : le nom d'un bloc fusionne
+  (`SEL$58A6D7F6`) est un hachage qu'Oracle ne publie pas. Avec `gather_plan_statistics` ou `STATISTICS_LEVEL = ALL`, les colonnes `Starts`, `A-Rows`, `A-Time` et `Buffers` manquent :
+  l'executeur ne compte pas les lignes par operation du plan, il faut l'instrumenter. `DBA_UNDO_EXTENTS` montre les deux extensions d'une base neuve et ne grossit pas avec les transactions ; `DBA_SEGMENTS` ne liste
+  pas les segments `TYPE2 UNDO` ; `V$LOCK` n'a pas le verrou `AE` (mode 4) que chaque session de 19.3 tient. Il faut un vrai stockage de l'annulation.
+- **`DBMS_SPACE.SPACE_USAGE`** ne rend rien ; les segments d'index gardent la taille de pointe de la table apres `TRUNCATE` ou `MOVE`.
+- **`CREATE DATABASE` / `DROP DATABASE`** : 19.3 rend ORA-01501 + ORA-01100 et ORA-01586 sur une base ouverte ; ici ORA-00900. `DROP DATABASE` demande un effacement reel des
+  fichiers en `MOUNT EXCLUSIVE RESTRICT`. `ALTER TABLESPACE … RETENTION GUARANTEE` est range et affiche, pas applique : il n'y a pas de stockage de l'annulation a reserver.
+- **`SELECT … AS OF`** dans les secondes qui suivent un CTAS rend ORA-01466.
+
+### [oracle] DBMS_SESSION.SLEEP n'attend qu'a l'invite SQL*Plus
+**Mesure** : `exec dbms_session.sleep(5)` tape dans un terminal retient l'invite cinq secondes et la file de travaux tourne pendant ce
+temps. Deux chemins rendent la main tout de suite : un script (`sqlplus … <<EOF`, `@fichier` lance par `executeCommand`), et un SLEEP
+appele DANS une procedure stockee ou une fonction. **Bloque par** : ces deux chemins sont synchrones de bout en bout
+(`settle(processLineSliced(…, Infinity))` et `PlsqlInterpreter.drive`) ; les faire attendre demande de rendre l'appel d'un
+sous-programme et le flux d'un script interruptibles, un chantier a l'echelle du moteur.
+
+### [oracle] CREATE CLUSTER, CREATE EDITION et CREATE ROLLBACK SEGMENT sont inconnus du simulateur
+
+**Mesure** (19.3 reelle) : `create rollback segment rzz` repond `Rollback segment created.`, `create edition ezz` repond `Edition created.` et `alter session set
+edition = ezz` change `SYS_CONTEXT('USERENV','CURRENT_EDITION_NAME')`, `create cluster czz (a number) size 512` repond `Cluster created.`, `drop cluster czz` d'une grappe
+qui porte une table repond `ORA-00951`. Le simulateur refuse les trois creations en `ORA-00901` et les suppressions en `ORA-00950`. **Pourquoi ce n'est pas ferme** : une
+edition demande de versionner chaque vue, synonyme et unite PL/SQL ; une grappe demande un segment partage par plusieurs tables. Un chantier par objet, a mener dans
+son propre lot.
+
+### [oracle] `ALTER TABLE t ALLOCATE EXTENT (DATAFILE '...')` n'enregistre pas le fichier
+
+**Mesure** (19.3 reelle) : apres cette commande, `ALTER TABLESPACE ... DROP DATAFILE` de ce fichier repond `ORA-03262: the file is non-empty`. Le simulateur accepte la
+commande sans ajouter d'etendue (voir aussi `[oracle-segment-extents]`), donc le fichier part. **Bloque par** : le modele des etendues derive leur place du volume de la
+table, il ne garde pas d'etendue demandee a la main.

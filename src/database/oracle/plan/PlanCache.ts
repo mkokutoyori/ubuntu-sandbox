@@ -26,6 +26,7 @@ export class PlanCache {
   }
 
   get(sqlId: string): ExecutionPlan | undefined { return this.cache.get(sqlId); }
+  hashOf(sqlId: string): number { return this.cache.get(sqlId)?.planHashValue ?? 0; }
   getLast(): ExecutionPlan | undefined {
     return this.lastSqlId ? this.cache.get(this.lastSqlId) : undefined;
   }

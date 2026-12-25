@@ -1,0 +1,198 @@
+Table created.
+ Name              Null?    Type
+ ----------------------------------------------------------------------------------------- -------- ------------------------------------------------------------
+ A                INTERVAL DAY(2) TO SECOND(0)
+ B                INTERVAL DAY(3) TO SECOND(0)
+ C                INTERVAL DAY(5) TO SECOND(0)
+ D                INTERVAL DAY(2) TO SECOND(6)
+ E                INTERVAL DAY(3) TO SECOND(1)
+ F                INTERVAL DAY(2) TO SECOND(6)
+ G                INTERVAL DAY(4) TO SECOND(2)
+ H                INTERVAL DAY(2) TO SECOND(0)
+ I                INTERVAL DAY(2) TO SECOND(6)
+ J                INTERVAL YEAR(2) TO MONTH
+ K                INTERVAL YEAR(4) TO MONTH
+ L                INTERVAL YEAR(2) TO MONTH
+ M                INTERVAL YEAR(3) TO MONTH
+ N                INTERVAL DAY(2) TO SECOND(0)
+ O                INTERVAL DAY(2) TO SECOND(0)
+ P                INTERVAL DAY(3) TO SECOND(0)
+A
+---------------------------------------------------------------------------
++01 00:00:00
+D
+---------------------------------------------------------------------------
++00 00:00:01.500000
+E
+---------------------------------------------------------------------------
++000 00:00:01.5
+F
+---------------------------------------------------------------------------
++01 02:03:04.567000
+G
+---------------------------------------------------------------------------
++0001 02:03:04.57
+H
+---------------------------------------------------------------------------
++01 02:00:00
+I
+---------------------------------------------------------------------------
++00 00:10:11.000000
+J
+---------------------------------------------------------------------------
++00-01
+K
+---------------------------------------------------------------------------
++0001-00
+M
+---------------------------------------------------------------------------
++001-02
+N
+---------------------------------------------------------------------------
++04 03:00:00
+P
+---------------------------------------------------------------------------
++001 06:00:00
+select interval '100' day a from dual
+                *
+ERROR at line 1:
+ORA-01873: the leading precision of the interval is too small
+A
+---------------------------------------------------------------------------
++04 04:00:00
+A
+---------------------------------------------------------------------------
++00 01:40:00
+A
+---------------------------------------------------------------------------
++00 00:01:40.000000
+A
+---------------------------------------------------------------------------
++08-04
+select interval '100' year a from dual
+                *
+ERROR at line 1:
+ORA-01873: the leading precision of the interval is too small
+select interval 'a' day a from dual
+                *
+ERROR at line 1:
+ORA-01867: the interval is invalid
+select interval '1-13' year to month a from dual
+                *
+ERROR at line 1:
+ORA-01843: not a valid month
+select interval '1 25' day to hour a from dual
+                *
+ERROR at line 1:
+ORA-01850: hour must be between 0 and 23
+A
+---------------------------------------------------------------------------
+-01 00:00:00
+select -interval '1' day a from dual
+        *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got INTERVAL DAY TO SECOND
+select interval '1.5' day a from dual
+                *
+ERROR at line 1:
+ORA-01867: the interval is invalid
+select interval '1' day(10) a from dual
+                        *
+ERROR at line 1:
+ORA-30088: datetime/interval precision is out of range
+select interval '1' week a from dual
+                    *
+ERROR at line 1:
+ORA-30089: missing or invalid <datetime field>
+A
+------------
++01 00:00:00
+A
+--------------
+[+01 00:00:00]
+  A
+----------
+  1
+  A
+----------
+  1
+  A
+----------
+  1
+select 1 a from dual where interval '1' day < interval '1' year
+                                            *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected INTERVAL DAY TO SECOND got INTERVAL
+YEAR TO MONTH
+Table created.
+1 row created.
+1 row created.
+1 row created.
+1 row created.
+insert into to1 values(interval '100' day(3))
+                       *
+ERROR at line 1:
+ORA-01873: the leading precision of the interval is too small
+1 row created.
+1 row created.
+insert into to1 values(5)
+                       *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected INTERVAL DAY TO SECOND got NUMBER
+I
+---------------------------------------------------------------------------
+-03 00:00:00.000000
+-01 00:00:00.000000
++00 10:00:00.000000
++02 00:00:00.000000
++05 00:00:00.000000
++05 00:00:00.000000
+6 rows selected.
+A
+---------------------------------------------------------------------------
++05 00:00:00.000000
+A
+---------------------------------------------------------------------------
+-03 00:00:00.000000
+  A
+----------
+  4
+  A
+----------
+  4
+  A
+----------
+  5
+  A
+----------
+  3
+  A
+----------
+  2
+A
+---------------------------------------------------------------------------
++10 00:00:00
+select abs(interval '1' day) a from dual
+           *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got INTERVAL DAY TO SECOND
+A
+---------------------------------------------------------------------------
++01 00:00:00
+A
+---------------------------------------------------------------------------
++000000100 00:00:00.000000000
+A
+---------------------------------------------------------------------------
++000000000 01:30:00.000000000
+A
+---------------------------------------------------------------------------
+-000000000 01:30:00.000000000
+A
+---------------------------------------------------------------------------
++000000100 00:00:00.000000000
+A
+---------------------------------------------------------------------------
++000000001-02
+Table dropped.
+Table dropped.

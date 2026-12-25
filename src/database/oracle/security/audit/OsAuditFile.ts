@@ -1,6 +1,7 @@
 import { ORACLE_BUILD_LABEL } from '../../commands/OracleRelease';
 import type { AuditEntry } from '../../OracleCatalog';
 import { SYSTEM_PRIVILEGE_MAP } from '../systemPrivileges';
+import { utf8ByteLength as byteLength } from '@/crypto/encoding';
 import { auditActionNumber } from './classic/AuditActionCatalog';
 
 export interface AuditKernelIdentity {
@@ -39,8 +40,6 @@ export interface SysAuditFields {
 export type StandardAuditField = readonly [name: string, value: string | number | null];
 
 const pad = (value: number, width: number): string => String(value).padStart(width, '0');
-
-const byteLength = (text: string): number => new TextEncoder().encode(text).length;
 
 export function osAuditFileName(instanceName: string, spid: number, wall: Date, random: () => number, extension = 'aud'): string {
   const stamp = `${wall.getUTCFullYear()}${pad(wall.getUTCMonth() + 1, 2)}${pad(wall.getUTCDate(), 2)}`

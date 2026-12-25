@@ -16,13 +16,16 @@ import { firstThousandSqlText } from './sqlId';
 registerView({
   name: 'V$SQLAREA',
   comment: 'Shared SQL area',
-  query({ runtime }) {
+  query({ runtime, instance }) {
     return queryResult(
       [
         { name: 'SQL_TEXT', dataType: oracleVarchar2(1000) },
         { name: 'SQL_FULLTEXT', dataType: oracleClob() },
         { name: 'SQL_ID', dataType: oracleVarchar2(13) },
         { name: 'HASH_VALUE', dataType: oracleNumber() },
+        { name: 'PLAN_HASH_VALUE', dataType: oracleNumber() },
+        { name: 'LOADED_VERSIONS', dataType: oracleNumber() },
+        { name: 'OBJECT_STATUS', dataType: oracleVarchar2(19) },
         { name: 'COMMAND_TYPE', dataType: oracleNumber() },
         { name: 'VERSION_COUNT', dataType: oracleNumber(10) },
         { name: 'PARSE_CALLS', dataType: oracleNumber(20) },
@@ -35,7 +38,7 @@ registerView({
         { name: 'ACTION', dataType: oracleVarchar2(64) },
       ],
       [...runtime.sqlCache.values()].map(s => [
-        firstThousandSqlText(s.text), s.text, s.sqlId, s.hashValue, s.commandType, 1, s.parseCalls, s.executions, 0, s.diskReads, s.bufferGets, s.rowsProcessed, s.module, s.action,
+        firstThousandSqlText(s.text), s.text, s.sqlId, s.hashValue, instance.planCache.hashOf(s.sqlId), 1, s.invalidated ? 'INVALID_UNAUTH' : 'VALID', s.commandType, 1, s.parseCalls, s.executions, 0, s.diskReads, s.bufferGets, s.rowsProcessed, s.module, s.action,
       ])
     );
   },

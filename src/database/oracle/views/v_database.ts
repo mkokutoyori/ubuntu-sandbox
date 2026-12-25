@@ -16,7 +16,7 @@ registerView({
   query({ instance }) {
     const supp = instance.supplementalLog;
     const yesNo = (flag: boolean) => (flag ? 'YES' : 'NO');
-    const created = new Date(instance.getRuntimeState().startedAt).toISOString();
+    const created = instance.createdAt.toISOString();
     const dbid = instance.getDbId();
     const incarnation = instance.getCurrentIncarnation();
     const brokerManaged = instance.brokerRunning && brokerConfigurationOf(instance).enabled;

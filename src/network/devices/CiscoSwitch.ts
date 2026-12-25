@@ -61,8 +61,9 @@ import { simulationNowMs } from '../core/SystemClock';
 import { getSecurityConfig } from './shells/cisco/CiscoSecurityCommands';
 import type { RouterSftpSource } from '../protocols/ssh/sftp/RouterSftpFileSystem';
 import { ciscoSftpSource } from './shells/cisco/CiscoSftpSource';
+import { ciscoShortInterfaceName } from './shells/cisco/CiscoCommonShow';
 import type { SshServerConfig } from '../protocols/ssh/server/ISshServerContext';
-import { RouterDebugService } from './router/diag/RouterDebugService';
+import { RouterDebugService, toCiscoMac } from './router/diag/RouterDebugService';
 import { ArchiveService } from './router/archive/ArchiveService';
 
 const EVPN_DUPLICATE_MAX_MOVES = 5;
@@ -521,6 +522,19 @@ export class CiscoSwitch extends Switch {
     const groupe = this.lacpAgent.getAllGroups().find(g => g.id === info.groupId);
     const methode = (groupe?.loadBalance ?? DEFAULT_LOAD_BALANCE) as LoadBalanceMethod;
     return selectBundleMember(membres, frame, methode);
+  }
+
+  protected override shareAggregate(first: string, second: string): boolean {
+    const aggregate = this.bundledInto(first);
+    return aggregate !== undefined && aggregate === this.bundledInto(second);
+  }
+
+  protected override macMoveMessage(mac: string, vlan: number, from: string, to: string): string {
+    return `Host ${toCiscoMac(mac)} in vlan ${vlan} is flapping between port ${ciscoShortInterfaceName(from)} and port ${ciscoShortInterfaceName(to)}`;
+  }
+
+  bundledInto(portName: string): string | undefined {
+    return this.getStpBundleGroup(portName)?.groupKey;
   }
 
   private getStpBundleGroup(portName: string): { groupKey: string; members: string[] } | undefined {

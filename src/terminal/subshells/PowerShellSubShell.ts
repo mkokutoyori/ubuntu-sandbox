@@ -24,6 +24,7 @@ import { PSParserError, renderParseFailure } from '@/powershell/parser/PSParserE
 import { PSLexerError } from '@/powershell/lexer/PSLexerError';
 import { powershellInputIsIncomplete } from '@/powershell/lexer/PSInputCompleteness';
 import { createWindowsPSProviders } from '@/powershell/providers/WindowsPSProviders';
+import { CONTINUATION_PROMPT } from './powerShellPrompt';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
 import type { ScriptHost } from '@/powershell/remoting/RemoteInvocation';
@@ -55,7 +56,6 @@ import { completeProviderPath, type ProviderPathSources } from './PowerShellProv
  * del / ren / mkdir / rmdir / hostname / whoami) are also first-class
  * ICmdlets in the interpreter's core registry.
  */
-export const CONTINUATION_PROMPT = '>> ';
 
 type CommandProgress =
   | { readonly kind: 'done'; readonly text: string | null; readonly exits?: boolean }

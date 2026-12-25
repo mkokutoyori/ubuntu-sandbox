@@ -34,7 +34,7 @@ describe('the unit files', () => {
   });
 
   it('the command is the expanded one', async () => {
-    expect(await run('ps -C cron,chronyd,freeradius -o args=')).toBe('/usr/sbin/chronyd -F 1\n/usr/sbin/cron -f -P\n/usr/sbin/freeradius -f');
+    expect(await run('ps -C cron,chronyd,freeradius -o args= | sort')).toBe('/usr/sbin/chronyd -F 1\n/usr/sbin/cron -f -P\n/usr/sbin/freeradius -f');
     expect(await run('ps -ww -C dbus-daemon -o args=')).toBe('@dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only');
   });
 
@@ -49,7 +49,7 @@ describe('the unit files', () => {
   });
 
   it('disabling ssh removes its alias too', async () => {
-    expect((await run('systemctl disable ssh')).split('\n').sort()).toEqual([
+    expect((await run('systemctl disable ssh')).split('\n').slice(2).sort()).toEqual([
       'Removed /etc/systemd/system/multi-user.target.wants/ssh.service.', 'Removed /etc/systemd/system/sshd.service.',
     ]);
   });
