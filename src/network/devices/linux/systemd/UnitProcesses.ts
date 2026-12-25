@@ -19,6 +19,7 @@ export interface ProcessLaunch {
   readonly environment: Readonly<Record<string, string>>;
   readonly confinement: UnitConfinement | null;
   readonly umask: number;
+  readonly input?: string;
   readonly written: (chunks: readonly BackgroundChunk[], pid: number) => void;
   readonly refused: (reason: string, pid: number) => void;
   readonly ended: (end: ProcessEnd) => void;
@@ -39,6 +40,7 @@ export interface ProcessContext {
   cwd: string;
   umask: number;
   readonly environment: Readonly<Record<string, string>>;
+  readonly input?: string;
 }
 
 export interface UnitProcessMachine {
@@ -123,7 +125,7 @@ export class UnitProcesses {
       launch.ended({ exitCode: refusedWith });
       return;
     }
-    const context: ProcessContext = { pid, account: launch.account, confinement: launch.confinement, cwd: launch.directory, umask: launch.umask, environment: launch.environment };
+    const context: ProcessContext = { pid, account: launch.account, confinement: launch.confinement, cwd: launch.directory, umask: launch.umask, environment: launch.environment, input: launch.input };
     const loaded = machine.inside(context, () => machine.load(launch, pid)).value;
     if ('failure' in loaded) {
       launch.refused(loaded.reason, pid);
@@ -161,13 +163,14 @@ export class UnitProcesses {
       written: (chunks) => launch.written(chunks, pid),
       ended: (end) => {
         this.members(launch.unit);
+        const cpuMs = machine.processes.get(pid)?.cpuTime;
         this.release.get(pid)?.();
         this.release.delete(pid);
         this.running.delete(pid);
         machine.forget(pid);
         if (end.killedBy === undefined) machine.processes.exit(pid, end.exitCode);
         else machine.processes.kill(pid, signalOf(end.killedBy));
-        launch.ended(end);
+        launch.ended({ ...end, cpuMs });
       },
     };
   }

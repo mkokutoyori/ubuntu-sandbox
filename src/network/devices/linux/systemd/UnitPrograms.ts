@@ -28,6 +28,11 @@ interface StepRefusal {
   readonly explanation: string;
 }
 
+export interface ClientStreams {
+  readonly input?: string;
+  write(chunks: readonly BackgroundChunk[]): void;
+}
+
 export interface UnitProgramsHost {
   readonly vfs: VirtualFileSystem;
   readonly processes: UnitProcesses;
@@ -39,6 +44,7 @@ export interface UnitProgramsHost {
   executable(path: string, account: ProcessAccount): { readonly path: string } | { readonly error: string };
   journal(unit: string, identifier: string, line: string, pid: number, priority: number): void;
   report(unit: string, message: string): void;
+  clientStreams(unit: string): ClientStreams | null;
   complain(unit: string, path: string, pid: number, message: string): void;
 }
 
@@ -99,10 +105,11 @@ export class UnitPrograms {
     const expanded = expandedArguments(command, environment);
     const argv = command.argv[0] === command.path ? [path, ...expanded.slice(1)] : expanded;
     const identifier = settings.syslogIdentifier ?? basename(path);
-    const outputs = this.outputs(unit.id, settings, identifier, acting);
+    const client = host.clientStreams(unit.id);
+    const outputs = client === null ? this.outputs(unit.id, settings, identifier, acting) : { write: (chunks: readonly BackgroundChunk[]) => client.write(chunks), end: () => undefined };
     const process = host.processes.spawn({
       unit: unit.id.replace(/\.service$/, ''), path, argv, account: { ...acting, supplementaryGids: supplementary.flatMap((gid) => gid ?? []) }, directory: directoryIsThere ? wanted : '/', environment,
-      confinement, umask: unit.umask,
+      confinement, umask: unit.umask, input: client?.input,
       written: (chunks, pid) => outputs.write(chunks, pid),
       refused: (reason, pid) => this.complainAboutStep(unit.id, pid, EXIT_EXEC, path, reason),
       ended: (end) => {

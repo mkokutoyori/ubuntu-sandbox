@@ -111,7 +111,7 @@ export const COMMAND_PACKAGES: Readonly<Record<string, string>> = {
   iostat: 'sysstat', mpstat: 'sysstat', pidstat: 'sysstat', sar: 'sysstat',
   busctl: 'systemd', journalctl: 'systemd', loginctl: 'systemd', networkctl: 'systemd',
   systemctl: 'systemd', 'systemd-analyze': 'systemd', 'systemd-cat': 'systemd', 'systemd-cgls': 'systemd',
-  'systemd-detect-virt': 'systemd', 'systemd-escape': 'systemd', 'systemd-id128': 'systemd', 'systemd-path': 'systemd',
+  'systemd-detect-virt': 'systemd', 'systemd-escape': 'systemd', 'systemd-id128': 'systemd', 'systemd-path': 'systemd', 'systemd-run': 'systemd',
   udevadm: 'systemd',
   halt: 'systemd-sysv', poweroff: 'systemd-sysv', reboot: 'systemd-sysv', runlevel: 'systemd-sysv',
   shutdown: 'systemd-sysv',

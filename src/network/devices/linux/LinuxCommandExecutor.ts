@@ -5,7 +5,9 @@ import { authorizedCommand, managerCallsOf, withRefusals, type ManagerCall } fro
 import { POLKIT_ADMIN_GROUPS, POLKIT_AGENT_TAG, POLKIT_PAM_SERVICE, type PolkitDecision, type PolkitIdentity } from './polkit/Polkit';
 import type { PolkitChallenge } from './interaction/PolkitInteraction';
 import { EXIT_EXEC } from './systemd/ExitStatus';
-import { UnitPrograms } from './systemd/UnitPrograms';
+import { UnitPrograms, type ClientStreams } from './systemd/UnitPrograms';
+import { TRANSIENT_DIR } from './systemd/UnitLookupPaths';
+import { SystemBus } from './systemd/SystemBus';
 import { UnitProcesses, type LoadedProgram, type ProcessAccount, type ProcessContext, type ProcessLaunch, type UnitProcessMachine } from './systemd/UnitProcesses';
 import type { UnitTimers } from './systemd/ServiceRuns';
 import { finishedProgram, loneCommand, type NetworkAnswer } from './process/SteppedProcess';
@@ -344,7 +346,7 @@ import { atPermission } from './at/AtPermissions';
 import { AtSpool } from './at/AtSpool';
 import { PortActivityLogProjection, type LinuxLinkState } from './ports/PortActivityLogProjection';
 import { LinuxProcessManager, kernelComm, type ProcessInfo, type Signal, SIGNAL_NUMBERS } from './LinuxProcessManager';
-import { isVendorDaemon, LinuxServiceManager } from './LinuxServiceManager';
+import { isVendorDaemon, LinuxServiceManager, type OperationResult } from './LinuxServiceManager';
 import { jobFailedMessage } from './systemd/DependencyGraph';
 import { managerConditionHost } from './systemd/conditions/LinuxConditionHost';
 import { runPstree } from './PstreeCommand';
@@ -559,7 +561,7 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   // Lookup
   'which', 'whereis', 'command', 'locate', 'updatedb', 'man', 'whatis', 'apropos', 'mandb', 'manpath',
   // System / processes / time
-  'crontab', 'run-parts', 'at', 'atq', 'atrm', 'batch', 'anacron', 'systemd-analyze', 'systemd-cgls', 'systemd-detect-virt', 'systemd-escape', 'systemd-id128', 'systemd-path', 'clear', 'reset', 'date', 'uptime', 'umask', 'ulimit', 'true', 'false',
+  'crontab', 'run-parts', 'at', 'atq', 'atrm', 'batch', 'anacron', 'systemd-analyze', 'systemd-cgls', 'systemd-detect-virt', 'systemd-escape', 'systemd-id128', 'systemd-path', 'systemd-run', 'clear', 'reset', 'date', 'uptime', 'umask', 'ulimit', 'true', 'false',
   'runlevel', 'hostnamectl', 'timedatectl', 'localectl',
   'exit', 'help', 'ps', 'top', 'htop', 'free', 'vmstat', 'mpstat', 'pidstat', 'iostat', 'dstat', 'df', 'du', 'mount', 'umount', 'findmnt',
   'pkill', 'pgrep', 'pstree', 'pidof', 'killall',
@@ -860,7 +862,15 @@ function reportsOwnFailure(argv: readonly string[], exitCode: number): boolean {
   return exitCode === WRAPPER_FAILURE_STATUS && COMMAND_WRAPPERS.has(name);
 }
 
-interface WrittenResult {
+export interface ScopeLaunch {
+  readonly command: readonly string[];
+  readonly account: ProcessAccount;
+  readonly nice: number;
+  readonly environment: Readonly<Record<string, string>>;
+  readonly controlGroup: string;
+}
+
+export interface WrittenResult {
   output: string;
   exitCode: number;
   stderr?: string;
@@ -2593,6 +2603,8 @@ export class LinuxCommandExecutor {
   }
 
   cgroupPathFor(pid: number): string {
+    const scope = this.scopeOf(pid);
+    if (scope !== null) return scope;
     const a = this.auditAttrs(pid);
     if (a.loginuid !== 4294967295 && a.sessionid !== 4294967295) {
       return `/user.slice/user-${a.loginuid}.slice/session-${a.sessionid}.scope`;
@@ -5356,6 +5368,7 @@ export class LinuxCommandExecutor {
       executable: (command, account) => this.unitExecutable(command, account),
       journal: (unit, identifier, line, pid, priority) => this.logMgr.logService(unit, identifier, line, pid, priority),
       report: (unit, message) => this.logMgr.logSystemd(unit, `${unit}: ${message}`, 'err'),
+      clientStreams: (unit) => this.unitClients.get(unit) ?? null,
       complain: (unit, path, pid, message) => this.logMgr.logService(unit, `(${basenameOf(path).slice(-8)})`, `${unit}: ${message}`, pid, PRIORITY_ERR),
     });
     this.serviceMgr.attachPrograms(programs, this.unitTimers, (path) => this.runsAsUnitProgram(path), () => ({
@@ -5471,7 +5484,7 @@ export class LinuxCommandExecutor {
     };
   }
 
-  private loadUnitProgram({ path, argv }: ProcessLaunch, pid: number, adopt: (memory: ShellMemory) => void): LoadedProgram {
+  private loadUnitProgram({ path, argv, input }: ProcessLaunch, pid: number, adopt: (memory: ShellMemory) => void): LoadedProgram {
     const content = this.vfs.readFile(path) ?? '';
     const shipped = shippedCommandAt(path, content);
     const ppid = this.processMgr.get(pid)?.ppid ?? 1;
@@ -5479,7 +5492,7 @@ export class LinuxCommandExecutor {
       try {
         const { dashDiagnostics, commandString, login, restricted } = identity;
         adopt(identity.memory ?? this.childShellMemory(false));
-        return openScript(text, name, args, variables, this.buildIOContext(), { dashDiagnostics, commandString, login, restricted, pid, ppid });
+        return openScript(text, name, args, variables, this.buildIOContext(), { dashDiagnostics, commandString, login, restricted, pid, ppid, stdin: input });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         return { steps: finishedProgram({ output: '', stderr: `${name}: ${message.replace(/Lexer error|Parse error/, 'syntax error')}\n`, exitCode: 2 }), interpreter: null };
@@ -5495,7 +5508,7 @@ export class LinuxCommandExecutor {
       if ('refused' in preflight) return { steps: finishedProgram({ exitCode: preflight.refused.exitCode, output: '', stderr: preflight.refused.output }), interpreter: null };
       return opened(preflight.content, launch.arg0, launch.positional, launch.variables, identity);
     }
-    if (shipped !== null) return { steps: loneCommand([path, ...argv.slice(1)]), interpreter: null };
+    if (shipped !== null) return { steps: loneCommand([path, ...argv.slice(1)], input), interpreter: null };
     const verdict = execveScript(this.ctx(), content);
     if (verdict.kind !== 'script') return { failure: EXIT_EXEC, reason: strerror(verdict.errno) };
     const line = parseShebangLine(content);
@@ -6704,6 +6717,73 @@ export class LinuxCommandExecutor {
     return 'argv' in invocation && command[1] !== '--status-all' ? invocation.argv : command;
   }
 
+  readonly systemBus = new SystemBus();
+
+  private readonly unitClients = new Map<string, ClientStreams>();
+
+  connectUnitClient(unit: string, streams: ClientStreams): () => void {
+    this.unitClients.set(unit, streams);
+    return () => { this.unitClients.delete(unit); };
+  }
+
+  startUnitJob(id: string, patient: boolean): Eventual<OperationResult> {
+    return patient ? this.serviceMgr.patiently('start', id) : this.awaitingUnitJobs(() => this.serviceMgr.start(id));
+  }
+
+  unitIsOver(id: string, patient: boolean): Eventual<void> {
+    return patient ? this.serviceMgr.untilOver(id, true) : this.awaitingUnitJobs(() => this.serviceMgr.untilOver(id, false));
+  }
+
+  async whileAwaitingUnits<T>(run: () => Eventual<T>): Promise<T> {
+    this.unitsAwaited++;
+    try {
+      return await run();
+    } finally {
+      this.unitsAwaited--;
+    }
+  }
+
+  private readonly scopes = new Map<number, string>();
+
+  private scopeOf(pid: number): string | null {
+    for (let at: number | undefined = pid; at !== undefined && at > 1; at = this.processMgr.get(at)?.ppid) {
+      const scope = this.scopes.get(at);
+      if (scope !== undefined) return scope;
+    }
+    return null;
+  }
+
+  enterScope(id: string, text: string, description: string): (() => void) | string {
+    const path = `${TRANSIENT_DIR}/${id}`;
+    if (this.vfs.exists(path)) return `Unit ${id} already exists.`;
+    this.vfs.mkdirp(TRANSIENT_DIR, 0o755, 0, 0);
+    this.vfs.writeFile(path, text, 0, 0, 0o022);
+    this.logMgr.logSystemd(id, `Started ${description}.`);
+    return () => {
+      this.vfs.deleteFile(path);
+      this.logMgr.logSystemd(id, `${id}: Deactivated successfully.`);
+    };
+  }
+
+  runInScope(launch: ScopeLaunch, stdin: string | undefined, outputPiped: boolean): Eventual<WrittenResult> {
+    const { command, account, nice, environment, controlGroup } = launch;
+    const pid = this.processMgr.spawn({
+      command: command.join(' '), user: account.name, uid: account.uid, gid: account.gid, ppid: this.currentBashPid(), tty: 'pts/0', nice, environ: { ...environment },
+    }).pid;
+    this.scopes.set(pid, controlGroup);
+    const env = { ...environment };
+    const finished = (result: WrittenResult): WrittenResult => {
+      this.scopes.delete(pid);
+      this.processMgr.exit(pid, result.exitCode);
+      this.processMgr.reap(pid);
+      return result;
+    };
+    const networked = this.networkCommandBehindWrapper(['env', ...command], env, null, stdin, outputPiped);
+    return networked === null
+      ? finished(this.asAccount(account, this.cwd, () => this.withProcessIdentity(pid, () => this.runWrapped(command, env, stdin, outputPiped))))
+      : networked.then(finished);
+  }
+
   private systemctlWaitsFor(command: string, args: readonly string[]): boolean {
     if (command !== 'systemctl' || args.includes('--no-block')) return false;
     const operands = args.filter((word) => !word.startsWith('-'));
@@ -6716,12 +6796,7 @@ export class LinuxCommandExecutor {
     if (refused.exitCode !== 0) return refused;
     const { allowed, answer } = this.managerAuthorization(args);
     if (allowed === null) return answer({ output: '', exitCode: 0 });
-    this.unitsAwaited++;
-    try {
-      return answer(await runSystemctlJobs(allowed, this.serviceMgr, !piped));
-    } finally {
-      this.unitsAwaited--;
-    }
+    return answer(await this.whileAwaitingUnits(() => runSystemctlJobs(allowed, this.serviceMgr, !piped)));
   }
 
   private readonly resolvedNames = new Map<string, string>();
@@ -7060,6 +7135,7 @@ export class LinuxCommandExecutor {
 
   withProcessIdentity<T>(pid: number, fn: () => T): T {
     this.bashPids.push(pid);
+    if (!this.materializedProcPids.has(pid)) this.syncProcPids();
     try {
       return fn();
     } finally {
@@ -7448,12 +7524,21 @@ export class LinuxCommandExecutor {
   }
 
   execvpErrno(program: string, environment: Record<string, string> = this.commandEnvironment()): 'ENOENT' | 'EACCES' | null {
-    if (program.includes('/')) return this.execveErrno(this.vfs.normalizePath(program, this.cwd));
+    const located = this.executableNamed(program, environment);
+    return typeof located === 'string' ? located : null;
+  }
+
+  executableNamed(program: string, environment: Record<string, string> = this.commandEnvironment()): { readonly path: string } | 'ENOENT' | 'EACCES' {
+    if (program.includes('/')) {
+      const path = this.vfs.normalizePath(program, this.cwd);
+      return this.execveErrno(path) ?? { path };
+    }
     const candidates = new CommandResolver(this.shellIntrospection(environment.PATH ?? CONFSTR_CS_PATH))
       .resolveAll(program, { forcePath: true })
-      .filter((resolution) => resolution.kind === 'file');
+      .flatMap(({ kind, path }) => (kind === 'file' && path !== undefined ? [path] : []));
     if (candidates.length === 0) return 'ENOENT';
-    return candidates.some((candidate) => this.execveErrno(candidate.path ?? '') === null) ? null : 'EACCES';
+    const path = candidates.find((candidate) => this.execveErrno(candidate) === null);
+    return path === undefined ? 'EACCES' : { path };
   }
 
   private execveErrno(path: string): 'ENOENT' | 'EACCES' | null {

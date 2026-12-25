@@ -1105,6 +1105,11 @@ Brulerie (`linux-server`) :
   les drapeaux `TAIL_ENTRY_BOOT_ID` / `SEALED_CONTINUOUS` et l'en-tete agrandi de 252/254, quand le journald 249.11 de la machine ecrit le
   format a 64 bits (`src/libsystemd/sd-journal/journal-def.h`, v249) ; `journalctl --header` et `--verify` montrent donc des drapeaux
   qu'un vrai 22.04 n'a pas.
+- **`systemd-run` sans unites `.path` ni unites `.scope` chargees** : le gestionnaire ne modele que les types service, socket, timer et target.
+  `systemd-run --path-property=...` repond `Unit type path does not support transient units.` (un vrai 249 cree l'unite : il faut un moteur
+  de surveillance de chemins) ; `systemd-run --scope` tourne dans son groupe de controle et ecrit son fichier, mais `systemctl status X.scope`
+  ne connait pas l'unite, pas plus que les `session-N.scope` de logind. `systemd-run --shell` et `-t bash` n'ouvrent pas d'interpreteur
+  interactif au terminal : le service lance l'interpreteur sans entree, qui se termine aussitot.
 - **Deux instants d'amorcage** : `HostLifecycle` (lu par `/proc/uptime`, `uptime`, `w`) et `LinuxLogManager.bootTime` (lu par le monotone
   du journal) different : apres un import, `/proc/uptime` vaut `0.00 0.00` quand `journalctl -o short-monotonic` date les lignes a 30 s.
 **Pourquoi ce n'est pas ferme** : la limite de taches demande le modele `threads-max` ;

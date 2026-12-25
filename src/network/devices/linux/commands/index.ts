@@ -162,6 +162,7 @@ import { systemdDetectVirtCommand } from './system/SystemdDetectVirt';
 import { systemdEscapeCommand } from './system/SystemdEscape';
 import { systemdId128Command } from './system/SystemdId128';
 import { systemdPathCommand } from './system/SystemdPath';
+import { systemdRunCommand } from './system/SystemdRun';
 import { hwclockCommand } from './system/Hwclock';
 import { timedatectlCommand } from './system/Timedatectl';
 import { localectlCommand } from './system/Localectl';
@@ -388,6 +389,7 @@ export {
   systemdEscapeCommand,
   systemdId128Command,
   systemdPathCommand,
+  systemdRunCommand,
   timedatectlCommand,
   hwclockCommand,
   localectlCommand,
@@ -632,6 +634,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   systemdEscapeCommand,
   systemdId128Command,
   systemdPathCommand,
+  systemdRunCommand,
   timedatectlCommand,
   hwclockCommand,
   localectlCommand,

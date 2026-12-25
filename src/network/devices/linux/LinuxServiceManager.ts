@@ -43,7 +43,7 @@ import { ServiceRuns, type UnitTimers } from './systemd/ServiceRuns';
 import { expandSpecifiers, type SpecifierHost } from './systemd/UnitSpecifiers';
 import { templateOf, unitNameIsValid } from './systemd/UnitName';
 import { controlGroupOfUnit } from './systemd/ControlGroups';
-import { PERSISTENT_CONTROL_DIR, RUNTIME_CONTROL_DIR } from './systemd/UnitLookupPaths';
+import { isTransientFile, TRANSIENT_DIR, UNIT_LOOKUP_PATHS } from './systemd/UnitLookupPaths';
 import { inFileOrder, unitFileProblems } from './systemd/UnitFileKeys';
 import type { UnitLoadState } from './systemd/properties/UnitProperties';
 import { UnitInspector, type InspectedMachine } from './systemd/properties/UnitInspector';
@@ -64,7 +64,7 @@ import { DEFAULT_TARGET_LINK } from './systemd/UnitFileInstaller';
 export type { ServiceState };
 
 /** Whether the unit is enabled at boot via Wants symlinks. */
-export type EnabledState = 'enabled' | 'disabled' | 'static' | 'masked' | 'indirect' | 'alias';
+export type EnabledState = 'enabled' | 'disabled' | 'static' | 'masked' | 'indirect' | 'alias' | 'transient';
 
 /** systemd Type= directive: how the supervisor tracks the main process. */
 export type ServiceType = 'simple' | 'forking' | 'oneshot' | 'notify' | 'idle' | 'dbus';
@@ -176,9 +176,7 @@ const SERVICE_TYPES_ACTIVE_ONCE_FORKED: ReadonlySet<string> = new Set(['simple',
 const MASKING_DIRS: readonly string[] = [ETC_UNIT_DIR, '/run/systemd/system'];
 const BOOT_TARGETS: ReadonlySet<string> = new Set(['multi-user.target', 'graphical.target']);
 const UNIT_FILE_NAME = /\.(service|target|socket|timer)$/;
-const UNIT_SEARCH_PATH: readonly string[] = [
-  PERSISTENT_CONTROL_DIR, RUNTIME_CONTROL_DIR, ETC_UNIT_DIR, '/run/systemd/system', '/usr/local/lib/systemd/system', '/lib/systemd/system', SYSTEM_UNIT_DIR,
-];
+const UNIT_SEARCH_PATH = UNIT_LOOKUP_PATHS;
 /** multi-user.target.wants — Wants symlinks for the default boot target. */
 const WANTS_DIR = '/etc/systemd/system/multi-user.target.wants';
 const INSTALL_RULE_KEYS: ReadonlySet<string> = new Set(['WantedBy', 'RequiredBy', 'Alias', 'Also']);
@@ -874,6 +872,7 @@ export class LinuxServiceManager {
         u.state = 'inactive';
         if (this.start(u.name).ok) this.emitLifecycle('restart', u.name);
       },
+      gone: (u) => this.collectTransient(u.name),
     });
     for (const unit of this.units.values()) this.refreshMainCommand(unit);
   }
@@ -1216,7 +1215,10 @@ export class LinuxServiceManager {
       isActive: (n) => this.isActive(n),
       exists: (n) => this.units.has(n),
       activate: (n) => this.startOne(n, patient),
-      deactivate: (n) => this.stopOne(n, patient),
+      deactivate: (n) => whenReady(this.stopOne(n, patient), (outcome) => {
+        if (unitSuffix(n) !== 'service') this.collectTransient(n);
+        return outcome;
+      }),
     });
   }
 
@@ -1302,6 +1304,7 @@ export class LinuxServiceManager {
     const from = unit.state;
     unit.state = 'inactive';
     this.emitStateChanged(name, from, 'inactive');
+    this.collectTransient(name);
   }
 
   hasArmedTimers(): boolean {
@@ -1880,6 +1883,7 @@ export class LinuxServiceManager {
         const from = u.state;
         u.state = 'inactive';
         this.emitStateChanged(u.name, from, 'inactive');
+        this.collectTransient(u.name);
       }
     }
   }
@@ -2122,6 +2126,44 @@ export class LinuxServiceManager {
     if (source !== null) this.loadUnit(name, source, u);
   }
 
+  private readonly heldTransients = new Set<string>();
+
+  createTransientUnit(id: string, text: string): string | null {
+    if (!UNIT_FILE_NAME.test(id)) return `Unit type ${id.slice(id.lastIndexOf('.') + 1)} does not support transient units.`;
+    const name = unitName(id);
+    if (this.unitNamed(name) !== undefined) return `Unit ${id} already exists.`;
+    const path = `${TRANSIENT_DIR}/${id}`;
+    this.vfs.mkdirp(TRANSIENT_DIR, 0o755, 0, 0);
+    this.vfs.writeFile(path, text, 0, 0, 0o022);
+    this.heldTransients.add(name);
+    this.loadUnit(name, this.readUnitFile(path)!);
+    return null;
+  }
+
+  releaseTransientUnit(id: string): void {
+    this.heldTransients.delete(unitName(id));
+    this.collectTransient(unitName(id));
+  }
+
+  untilOver(id: string, patient: boolean): Eventual<void> {
+    return this.runs?.untilOver(unitName(id), patient);
+  }
+
+  private collectTransient(name: string): void {
+    const unit = this.units.get(name);
+    if (unit === undefined || !isTransientFile(unit.loadedFrom) || this.heldTransients.has(name)) return;
+    const collectsFailures = unit.state === 'failed' && this.inspector().settingsOf(unit).text('CollectMode') === 'inactive-or-failed';
+    if ((unit.state !== 'inactive' && !collectsFailures) || this.hasActiveTrigger(name)) return;
+    const triggered = this.triggeredUnit(unit);
+    this.units.delete(name);
+    this.vfs.deleteFile(unit.loadedFrom);
+    if (triggered !== null) this.collectTransient(unitName(triggered));
+  }
+
+  private hasActiveTrigger(name: string): boolean {
+    return [...this.units.values()].some((each) => each.name !== name && each.state === 'active' && this.triggeredUnit(each) === fullUnitName(name));
+  }
+
   private unitFileOnDisk(name: string): UnitFileFragment | null {
     if (name === '' || name.includes('/')) return null;
     for (const dir of UNIT_SEARCH_PATH) {
@@ -2247,6 +2289,7 @@ export class LinuxServiceManager {
     unit.finishedCommands = previous?.finishedCommands;
     unit.mainStartUsec = previous?.mainStartUsec;
     unit.mainExitUsec = previous?.mainExitUsec;
+    unit.consumedCpuMs = previous?.consumedCpuMs;
     unit.startLimitHit = previous?.startLimitHit;
     return unit;
   }
@@ -2470,6 +2513,7 @@ export class LinuxServiceManager {
   private computeEnabledState(name: string, unitFile: string | null): EnabledState {
     if (this.isMasked(name)) return 'masked';
     if (name.endsWith('.target')) return 'static';
+    if (this.vfs.exists(`${TRANSIENT_DIR}/${fullUnitName(name)}`)) return 'transient';
     if (this.installDirectories().some((dir) => this.vfs.existsNoFollow(`${dir}/${fullUnitName(name)}`))) return 'enabled';
     return unitFile !== null && parseUnitFile(unitFile).installRules !== true ? 'static' : 'disabled';
   }

@@ -3,6 +3,7 @@ import { installedVersionIn } from '../../packages/PackageState';
 import type { SystemdPalette } from '../../systemd/SystemdColors';
 import { systemdVersionText } from '../../systemd/SystemdVersion';
 import { getoptDiagnostic, shortOptions, type GetoptFailure, type LongOption, type ShortOption } from '../Getopt';
+import { whenReady, type Eventual } from '@/events/Eventual';
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { commandResultOf, completeLinesResultOf } from '../ToolOutputShape';
@@ -14,6 +15,8 @@ export class ToolFailure extends Error {}
 export interface SystemdToolRun {
   readonly ctx: LinuxCommandContext;
   readonly palette: SystemdPalette;
+  readonly input: string | undefined;
+  readonly patient: boolean;
   print(text: string): void;
   complain(message: string): void;
 }
@@ -23,9 +26,10 @@ export interface SystemdToolDescription {
   readonly usage: string;
   readonly summary: string;
   readonly manSection?: number;
+  readonly readsStdin?: boolean;
   readonly rehearsesForPolkit?: (args: readonly string[]) => boolean;
   helpText(palette: SystemdPalette): string;
-  execute(run: SystemdToolRun, args: readonly string[]): number;
+  execute(run: SystemdToolRun, args: readonly string[]): Eventual<number>;
 }
 
 export type Invocation = 'help' | 'version' | null;
@@ -53,30 +57,40 @@ export function answersItself(run: SystemdToolRun, tool: Pick<SystemdToolDescrip
   return true;
 }
 
-export function runSystemdTool(tool: SystemdToolDescription, ctx: LinuxCommandContext, args: readonly string[]): ToolOutput {
+function runSystemdTool(tool: SystemdToolDescription, ctx: LinuxCommandContext, args: readonly string[], patient: boolean, input?: string): Eventual<ToolOutput> {
   const out = outputOf();
   const run: SystemdToolRun = {
-    ctx, palette: ctx.executor.systemdPalette(ctx.outputPiped),
+    ctx, patient, input, palette: ctx.executor.systemdPalette(ctx.outputPiped),
     print: (text) => emit(out, 'stdout', text),
     complain: (message) => emit(out, 'stderr', `${message}\n`),
   };
-  try {
-    out.exitCode = tool.execute(run, args);
-  } catch (error) {
+  const ended = (exitCode: number): ToolOutput => {
+    out.exitCode = exitCode;
+    return out;
+  };
+  const failed = (error: unknown): ToolOutput => {
     if (!(error instanceof ToolFailure)) throw error;
     run.complain(error.message);
-    out.exitCode = 1;
+    return ended(1);
+  };
+  try {
+    const status = tool.execute(run, args);
+    return status instanceof Promise ? status.then(ended, failed) : ended(status);
+  } catch (error) {
+    return failed(error);
   }
-  return out;
 }
 
 export function systemdToolCommand(tool: SystemdToolDescription): LinuxCommand {
-  const { name, usage, summary, manSection = 1, rehearsesForPolkit } = tool;
+  const { name, usage, summary, manSection = 1, readsStdin, rehearsesForPolkit } = tool;
   return {
-    name, usage, help: summary, package: 'systemd', needsNetworkContext: true, ownsHelpOption: true, manSection,
-    rehearseForPolkit: rehearsesForPolkit === undefined ? undefined : (ctx, args) => (rehearsesForPolkit(args) ? runSystemdTool(tool, ctx, args) : undefined),
-    run: (ctx, args) => commandResultOf(runSystemdTool(tool, ctx, args)).interleaved,
-    runWithStatusSync: (ctx, args) => completeLinesResultOf(runSystemdTool(tool, ctx, args)),
-    runWithStatus: async (ctx, args) => completeLinesResultOf(runSystemdTool(tool, ctx, args)),
+    name, usage, help: summary, package: 'systemd', needsNetworkContext: true, ownsHelpOption: true, manSection, readsStdin,
+    rehearseForPolkit: rehearsesForPolkit === undefined ? undefined : (ctx, args) => (rehearsesForPolkit(args) ? runSystemdTool(tool, ctx, args, false) : undefined),
+    run: (ctx, args, stdin) => whenReady(runSystemdTool(tool, ctx, args, true, stdin), (out) => commandResultOf(out).interleaved),
+    runWithStatusSync: (ctx, args, stdin) => {
+      const out = runSystemdTool(tool, ctx, args, false, stdin);
+      return completeLinesResultOf(out instanceof Promise ? outputOf() : out);
+    },
+    runWithStatus: async (ctx, args, stdin) => completeLinesResultOf(await runSystemdTool(tool, ctx, args, true, stdin)),
   };
 }

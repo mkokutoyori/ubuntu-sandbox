@@ -82,7 +82,7 @@ export interface MangleResult {
   notices: string[];
 }
 
-export function unitNameMangle(name: string, options: { glob: boolean; warn: boolean }): MangleResult {
+export function unitNameMangle(name: string, { suffix = '.service', ...options }: { glob: boolean; warn: boolean; suffix?: string }): MangleResult {
   const notices: string[] = [];
   if (name === '') return { name: null, notices };
   if (unitNameIsValid(name)) return { name, notices };
@@ -102,7 +102,7 @@ export function unitNameMangle(name: string, options: { glob: boolean; warn: boo
   const escaped = escapeMangle(name, options.glob);
   let value = escaped.value;
   if (escaped.mangled && options.warn) notices.push(`Invalid unit name "${name}" escaped as "${value}"${suggestEscape ? ' (maybe you should use systemd-escape?)' : ''}.`);
-  if ((!options.glob || !isGlob(value)) && unitNameToType(value) === null) value += '.service';
+  if ((!options.glob || !isGlob(value)) && unitNameToType(value) === null) value += suffix;
   if (!options.glob && !unitNameIsValid(value)) return { name: null, notices };
   return { name: value, notices };
 }
