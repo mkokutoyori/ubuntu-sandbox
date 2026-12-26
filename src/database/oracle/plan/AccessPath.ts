@@ -1,5 +1,5 @@
 import type { Expression } from '../../engine/parser/ASTNode';
-import { indexedKeyText, operandText } from './PredicateText';
+import { disjunctsOf, indexedKeyText, operandText } from './PredicateText';
 import { ConditionCost } from './ConditionCost';
 import { columnReference, comparisonsOf, conjunctionSelectivity, rangeBounds, type ColumnLookup } from './Selectivity';
 import { mentionedColumns } from './StatementColumns';
@@ -42,6 +42,7 @@ export interface AccessPath {
   readonly indexRows: number;
   readonly cost: Cost;
   readonly indexCost: Cost;
+  readonly iterated?: boolean;
 }
 
 export interface JoinProbe {
@@ -80,17 +81,40 @@ export function rescanCosts(blocks: number, times: number, cpu: number): { reado
   return { once: { io: blocks * BLOCKS_READ_AGAIN, cpu }, all: { io: 1 + Math.ceil(blocks * BLOCKS_READ_AGAIN * times), cpu: cpu * times } };
 }
 
+const SPREAD_OF_LOOKUPS = 0.73;
+const LEAVES_READ_TOGETHER = 5;
+
+function leavesOfLookups(leafBlocks: number, touched: number): number {
+  const spread = leafBlocks * SPREAD_OF_LOOKUPS - LEAVES_READ_TOGETHER;
+  if (spread <= 1) return 1;
+  return Math.max(1, spread * (1 - (LEAVES_READ_TOGETHER + 1) / leafBlocks) * Math.log(1 + touched / spread));
+}
+
 export const estimatedRows = (rows: number): number => Math.max(1, Math.round(rows));
 
 interface IndexMatch {
   readonly access: readonly Expression[];
   readonly probed: readonly string[];
   readonly fullKey: boolean;
+  readonly lookups: number;
 }
 
 function equalityKeys(part: Expression): readonly (string | null)[] {
   if (part.type === 'InExpr' && !part.negated && Array.isArray(part.values)) return part.values.length === 1 ? [keyOf(part.expr)] : [];
   return comparisonsOf(part).filter(({ operator, value }) => operator === '=' && columnReference(value) === null).map(({ subject }) => keyOf(subject));
+}
+
+function listedKey(part: Expression): { readonly key: string; readonly values: number } | null {
+  if (part.type === 'ParenExpr') return listedKey(part.expr);
+  if (part.type === 'InExpr') {
+    const key = keyOf(part.expr);
+    return part.negated || !Array.isArray(part.values) || part.values.some(value => columnReference(value) !== null) || key === null ? null : { key, values: part.values.length };
+  }
+  const alternatives = disjunctsOf(part);
+  if (alternatives.length < 2) return null;
+  const [first, ...others] = alternatives.map(equalityKeys);
+  const key = first.find(candidate => candidate !== null && others.every(keys => keys.includes(candidate))) ?? null;
+  return key === null ? null : { key, values: alternatives.length };
 }
 
 function filteredColumns(part: Expression): readonly string[] {
@@ -121,6 +145,7 @@ function matchIndex(index: IndexEstimate, conjuncts: readonly Expression[], prob
   const access: Expression[] = [];
   const probed: string[] = [];
   let equal = 0;
+  let lookups = 1;
   for (const column of index.columns) {
     const probe = probes.find(candidate => candidate.column === column);
     const equality = conjuncts.find(part => equalityKeys(part).includes(column));
@@ -130,11 +155,18 @@ function matchIndex(index: IndexEstimate, conjuncts: readonly Expression[], prob
       if (equality !== undefined) access.push(equality);
       continue;
     }
+    const listed = probes.length > 0 ? undefined : conjuncts.find(part => listedKey(part)?.key === column);
+    if (listed !== undefined) {
+      equal++;
+      lookups *= listedKey(listed)!.values;
+      access.push(listed);
+      continue;
+    }
     const bounds = conjuncts.filter(part => rangeBounds(part).some(bound => bound.column.column === column));
     access.push(...bounds);
     break;
   }
-  return access.length === 0 ? null : { access, probed, fullKey: equal === index.columns.length };
+  return access.length === 0 ? null : { access, probed, fullKey: equal === index.columns.length, lookups };
 }
 
 export class AccessPathChooser {
@@ -166,7 +198,7 @@ export class AccessPathChooser {
     const matched = indexes.map(index => ({ index, match: matchIndex(index, request.conjuncts, probes) }));
     const exact = matched.find(({ index, match }) => index.columns.length > 1 && match?.fullKey === true && match.access.length === request.conjuncts.length + probes.length);
     const measured = exact ?? matched.find(({ index, match }) => index.expressionsMeasured && match?.fullKey === true && request.conjuncts.length === 1 && !this.isColumn(request, index.columns[0]));
-    const rows = estimatedRows(measured === undefined ? table.rows * share : table.rows / measured.index.distinctKeys);
+    const rows = estimatedRows(measured === undefined ? table.rows * share : table.rows * (measured.match?.lookups ?? 1) / measured.index.distinctKeys);
     const candidates = [this.fullScan(request, table, rows, conditions)];
     if (request.indexUse !== 'NONE') for (const index of indexes) candidates.push(...this.throughIndex(request, table, index, rows, lookup, conditions));
     return candidates.reduce((best, candidate) => (this.preferred(candidate, best) ? candidate : best));
@@ -174,7 +206,7 @@ export class AccessPathChooser {
 
   private preferred(candidate: AccessPath, best: AccessPath): boolean {
     const [mine, other] = [totalCost(candidate.cost), totalCost(best.cost)];
-    if (candidate.kind === 'UNIQUE' && best.kind !== 'UNIQUE') return Math.round(mine) <= Math.round(other);
+    if (candidate.kind === 'UNIQUE' && candidate.iterated !== true && best.kind !== 'UNIQUE') return Math.round(mine) <= Math.round(other);
     return Math.round(mine) === Math.round(other) ? best.kind === 'FULL' || mine < other : mine < other;
   }
 
@@ -203,6 +235,7 @@ export class AccessPathChooser {
     const wholly = this.wholeIndex(request, table, index, rows, covering, everything, lookup, conditions);
     if (match === null) return wholly;
     const filter = conditions.inEvaluationOrder(everything.filter(part => !match.access.includes(part)));
+    if (match.lookups > 1) return [this.iteratedLookups(request, table, index, match, filter, rows, covering, lookup)];
     if (index.unique && match.fullKey) {
       const guessed = !index.gathered && match.probed.length === 0;
       const indexCost = { io: guessed ? GUESSED_UNIQUE_LOOKUP : index.levels, cpu: index.levels === 0 ? CPU_PER_SINGLE_LEAF_LOOKUP : CPU_PER_BLOCK };
@@ -222,6 +255,22 @@ export class AccessPathChooser {
       cost: covering || (request.indexUse === 'DELETE' && filter.length === 0) ? indexCost : addCosts(indexCost, { io: reads, cpu: reads * CPU_PER_BLOCK }),
     };
     return [ranged, ...wholly.filter(({ kind, cost }) => kind === 'FAST FULL' && Math.round(totalCost(cost)) < Math.round(totalCost(ranged.cost)))];
+  }
+
+  private iteratedLookups(
+    request: AccessRequest, table: TableEstimate, index: IndexEstimate, match: IndexMatch, filter: readonly Expression[], rows: number, covering: boolean, lookup: ColumnLookup,
+  ): AccessPath {
+    const wholeKey = match.fullKey && index.columns.length > 1;
+    const share = wholeKey ? Math.min(1, match.lookups / index.distinctKeys) : conjunctionSelectivity(match.access, lookup);
+    const leaves = leavesOfLookups(index.leafBlocks, match.lookups * Math.ceil(index.leafBlocks * share / match.lookups));
+    const read = wholeKey ? Math.ceil(leaves) : Math.round(index.levels + leaves);
+    const indexRows = estimatedRows(table.rows * share);
+    const indexCost = { io: read, cpu: CPU_PER_BLOCK * read + CPU_PER_RANGE_ROW * indexRows };
+    const reads = Math.max(1, Math.ceil(index.clustering * share));
+    return {
+      kind: index.unique && match.fullKey ? 'UNIQUE' : 'RANGE', index, covering, access: match.access, filter, rows, indexRows, indexCost, iterated: true,
+      cost: covering || (request.indexUse === 'DELETE' && filter.length === 0) ? indexCost : addCosts(indexCost, { io: reads, cpu: reads * CPU_PER_BLOCK }),
+    };
   }
 
   private wholeIndex(

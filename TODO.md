@@ -7782,7 +7782,7 @@ chantier de sous-systeme, comme indique.
 - **Verrous de ligne** : un UPDATE en conflit dans un bloc PL/SQL ou par une connexion Oracle Net echoue tout de suite (ORA-00054) ; `WAIT n` rend ORA-30006
   sans attendre ; ORA-00060 n'est pas ecrit dans le journal d'alerte. L'executeur est synchrone.
 - **Cout de l'optimiseur** : les couts d'un parcours, d'un index, d'une jointure par hachage et des operateurs ensemblistes suivent les captures de 19.3 (fixtures
-  `oracle-19-3-plan-costs`). Restent mesures et non reproduits : `id in (3,4)` sur une cle passe par `INLIST ITERATOR`, une auto-jointure sur la cle primaire est eliminee, un
+  `oracle-19-3-plan-costs`). Restent mesures et non reproduits : deux index lus ensemble (`BITMAP CONVERSION FROM ROWIDS`, `BITMAP AND`, `BITMAP OR`) pour `b = 3 or id = 4` ou `id in (3,4) and b = 3` sur 10 000 lignes, une auto-jointure sur la cle primaire est eliminee, un
   `UNION ALL` au-dessus d'un `MINUS` perd le cout de son tri, `EXPLAIN PLAN` d'une requete `WITH`, un facteur de regroupement d'index a 3 ou 4 % pres. La formule n'est pas publiee.
 - **Vues et colonnes** : `V$UNDOSTAT` est vide ; `V$SYSTEM_EVENT` ne range pas toutes les classes d'attente.
   `DBMS_XPLAN.DISPLAY_CURSOR` n'imprime pas les sections `Query Block Name`, `Outline Data` et `Column Projection` des formats `ALL` et `ADVANCED` : le nom d'un bloc fusionne

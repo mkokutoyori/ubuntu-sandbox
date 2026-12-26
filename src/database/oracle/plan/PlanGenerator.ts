@@ -417,6 +417,13 @@ export class PlanGenerator {
   }
 
   private accessStep(request: AccessRequest, path: AccessPath, use: TableUse = 'QUERY'): PlanStep {
+    const step = this.singleAccessStep(request, path, use);
+    if (path.iterated !== true) return step;
+    const { rows, width, cost, sortedBy } = step;
+    return { operation: 'INLIST ITERATOR', rows, width, cost, ...(sortedBy === undefined ? {} : { sortedBy }), children: [step] };
+  }
+
+  private singleAccessStep(request: AccessRequest, path: AccessPath, use: TableUse): PlanStep {
     const { schema, table } = request;
     const text = (parts: readonly Expression[]): string | null => orderedPredicateText(parts.map((part) => withImpliedConversions(part, (column) => this.statistics.typeOf(schema, table, column))));
     const accessText = (index: IndexEstimate): string | null => {
