@@ -339,21 +339,6 @@ OpenSSH rend par `kex_exchange_identification: Connection closed by
 remote host`) n'est pas source : la documentation Cisco n'est pas
 joignable d'ici. Le livre ne montre pas ce refus.
 
-### [linux] chronyd ecoute le port 123 sans directive `allow`
-
-Mesure en preparant le chapitre 20 du livre de securite Linux : `ss -ulnp`
-montre `0.0.0.0:123 users:(("chronyd",...))` avec le `chrony.conf` de jammy,
-qui n'a aucune directive `allow`. chrony 4.2 (`ntp_io.c`, `NIO_Initialise` :
-`acquisitionport` vaut -1, donc `permanent_server_sockets` est faux ;
-`ntp_core.c`, « Keep server sockets open only when an address allowed »)
-n'ouvre le port serveur que lorsqu'un `allow` admet une adresse, et le
-client interroge ses sources depuis des sockets connectees a port
-ephemere. Le simulateur lie 123 a chaque demarrage
-(`LinuxChronyService.start`, `bindNtpPort(UDP_PORT_NTP)`) et la table
-`SERVICE_LISTENERS` le declare aussi. Le corriger change le moteur NTP
-(le client doit emettre depuis un port ephemere) et le chapitre 15 du
-livre, dont le scan UDP montre `123/udp open|filtered`.
-
 ### [linux] le terminal par defaut est a la fois une console et un pseudo-terminal
 
 Mesure en portant `under_ssh` de ufw. `who` et `last` montrent une connexion
@@ -371,11 +356,6 @@ vrai systemd-resolved 255.4 (`resolved-stub-oracle`, 24 questions ; le basculeme
 contre le vrai service (il passe par D-Bus, absent de l'environnement d'enregistrement) : le decompte de `Failure Transactions` pour un NODATA vient de la lecture des sources, pas d'une capture ; le
 vrai resolved degrade aussi le niveau de fonctionnalites d'un serveur (UDP+EDNS0, puis UDP, puis TCP) apres des echecs, le simulateur ne garde que le serveur courant ; un lien retire de netplan garde ses
 serveurs jusqu'au redemarrage du service (la couche declaree n'est effacee que lien par lien).
-
-### [linux] `netstat`, `ss` et `nc` nomment les adresses par une resolution inverse SYNCHRONE : derriere un amont qui repond de facon asynchrone, ils montrent l'adresse
-`ping`, `traceroute` et `tracepath` attendent maintenant le PTR avant d'ecrire la ligne (`ReverseNames.learn`, sonde `dns-agence-bancaire-reverse-names`). Restent trois afficheurs synchrones de bout en bout
-qui appellent encore `reverseNameOf` : `netstat` (sans `-n`), `ss -r` et `nc -v`. Pour un nom qui n'est pas dans `/etc/hosts` et dont le PTR vient d'un serveur qui recurse (le DC1 du lab), la premiere
-sortie montre l'adresse et la suivante le nom, le PTR etant entre-temps dans le cache du stub. Les trois peuvent reprendre le meme schema (apprendre les adresses de la table avant de la mettre en forme).
 
 ### [dig] ce que dig 9.18 fait encore et que le simulateur ne fait pas
 Les options d'affichage (`+[no]all`, `+[no]cmd`, `+[no]comments`, `+[no]question`, `+[no]answer`, `+[no]authority`, `+[no]additional`, `+[no]stats`, `+short`), la banniere avec la version du paquet,
@@ -524,17 +504,6 @@ difference de lignes casserait les dependances (`interface` puis ses sous-comman
 par bloc de mode. (2) Chaque famille d'objets Oracle demande une section dans `OracleStateDelta.ts` (une entree,
 un enumerateur sur le catalogue et sa restitution). (3) Chaque role Windows demande un `RolePersister`
 (`src/store/windowsServerRoles.ts`).
-
-### [persistance] un repertoire parent que l'export omet revient `root:root 0755` a l'import
-**Mesure** (lab `labs/ecommerce-lumiere/topology.json`, ORA-PRD ; meme forme dans `tutoriels/rman-de-zero-a-heros/labs/refuge.json`,
-SRV-ORA) : construit, `/home/oracle` appartient a `oracle:oinstall` ; l'export ne l'ecrit pas, car il ne differe pas du jumeau, qui
-provisionne Oracle lui aussi ; il n'ecrit que `/home/oracle/scripts` et `/home/oracle/logs`. A l'import, `restoreLinuxFiles` cree
-ces deux repertoires avec leurs parents manquants en `root:root 0755`, puis `restoreOracleState` provisionne l'identite Oracle : le
-`useradd -m -d /home/oracle` trouve le repertoire et, comme shadow 4.8.1, le laisse tel quel. Rouvert, `/home/oracle` appartient donc
-a `root` en `0755`, alors que le lab construit le donnait a `oracle`.
-**Pourquoi ce n'est pas ferme** : la correction est dans l'export (ecrire aussi tout ancetre d'une entree exportee que l'import ne
-recreerait pas a l'identique, c'est-a-dire qui n'est pas `root:root 0755`), et elle demande de reexporter les labs des livres
-concernes (`UPDATE_LABS=1`) puis de rejouer leurs tests et l'e2e.
 
 ### [oracle] Une piece de sauvegarde est ecrite deux fois : catalogue RMAN et enregistrements de l'instance
 Chaque piece vit dans le catalogue RMAN (`InMemoryRmanCatalog`, via DeviceCatalogRegistry) ET
@@ -1024,16 +993,6 @@ commutateur une commande que son materiel n'a pas.
 
 ## Postes Linux
 
-### [sudo] `sudo -S` n'ecrit pas son invite, et refuse un non-membre avant de l'authentifier
-Mesure (livre de securite Linux, chapitre 8) : `echo Camille2024 | sudo -S grep root /etc/shadow` rend la ligne seule, et `echo chaton |
-sudo -S cat /etc/shadow` lance par un compte hors de sudoers rend aussitot `julien is not in the sudoers file.  This incident will be
-reported.`. sudo 1.9.9 (`plugins/sudoers/sudoers.c`, `check_user` puis `log_failure`) authentifie d'abord l'utilisateur, invite
-`[sudo] password for <user>: ` comprise (ecrite sur la sortie d'erreur, sans retour a la ligne quand `-S` lit un tube), avant de dire
-qu'il n'est pas dans sudoers ; l'invite reapparait apres chaque refus de mot de passe. Le simulateur n'imprime l'invite que dans le
-message d'echec d'authentification. **Pourquoi ce n'est pas ferme** : la sortie exacte (ordre des ecritures sur stdout et stderr, retours
-a la ligne selon que le mot de passe vient d'un tube ou d'un terminal, cache d'horodatage de 15 minutes) demande de lire tgetpass.c et
-sudo_auth.c de sudo 1.9.9 ; le livre n'affirme rien sur l'invite en attendant.
-
 ### [bash] une connexion `/dev/tcp` ne coule pas dans une commande qui tourne
 
 `cat <&3` sur une connexion `/dev/tcp` lit tout ce que le pair envoie jusqu'a la fin, au delai de `timeout` ou a Ctrl-C, puis l'affiche d'un coup : un vrai `cat` l'affiche au
@@ -1050,39 +1009,6 @@ nouvelle identite ; `sudo su; exit` laisse donc dans le shell root (`leaveTermin
 Non ferme : il faut suspendre l'interpreteur au milieu d'une ligne et le reprendre quand le cadre est depile, alors que
 `executeCommandInSession` rend une chaine a la fin de la ligne ; terminal, SSH, telnet et tutoriels lisent tous ce contrat.
 
-### [bash] un shell de connexion s'appelle `-bash`, et ses messages d'erreur aussi
-Mesure (livre de securite Linux, chapitre 8) : apres `su - camille`, `echo $0` repond `bash` et une redirection refusee ecrit
-`bash: /etc/hosts: Permission denied`. Sur Ubuntu, `su -`, la connexion SSH et la console lancent bash avec `argv[0]` = `-bash` :
-`$0` vaut `-bash` et bash prefixe ses messages par `-bash:` (error.c, `get_name_for_error` lit `$0`) ; un `su` sans `-` ou un
-`bash -c` gardent `bash`. **Pourquoi ce n'est pas ferme** : le prefixe est ecrit en dur (`bash: `) dans des centaines de messages de
-l'interpreteur et de l'executeur, et epingle par des centaines de tests ; il faut d'abord un seul point qui connaisse le nom du
-shell courant (pile su, session de terminal, `bash -c`) et que tous les messages le lisent.
-La meme brique manque a `exec -a NOM` et `exec -l` (builtins/exec.def de bash 5.2 : `args[0]` devient NOM, ou `-` suivi du
-nom avec `-l`) : le simulateur accepte ces options et lance l'image sous son propre nom, parce qu'aucune requete de
-l'interpreteur vers l'executeur (`ExternalRequest`) ne porte d'argument zero distinct du nom cherche ; `exec -l bash` n'ouvre
-donc pas de shell de connexion et `exec -a foo bash -c 'echo $0'` repond `bash`.
-
-### [bash] la sortie d'un job en arriere-plan dont stdout est le terminal n'apparait qu'a `fg`
-Mesure (livre Syslog, chapitre 8) : `tcpdump -n -c 1 -i eth0 udp port 514 &`, puis un datagramme : le job passe `Done`, mais la ligne
-du paquet n'est jamais ecrite au terminal. Le travail rend son texte d'un bloc (`capturedOutput`), que seul `fg` imprime ; un job reape
-avant `fg` le perd. Bash, lui, laisse le processus ecrire sur le terminal au moment ou il ecrit, avant la notice `Done` du prompt
-suivant. Les redirections vers un fichier (`>`, `2>&1`, `&>`) sont justes, elles. **Pourquoi ce n'est pas ferme** : il faut une
-voie d'ecriture asynchrone de l'executeur vers la session de terminal (le chemin `emitLateStdout` sans fichier n'a pas de lecteur),
-et le terminal doit alors reimprimer la ligne en cours de saisie comme readline le fait.
-
-### [bash] deux `cd`
-`src/bash/runtime/Builtins.ts` (`builtinCd`, celui que l'interpreteur appelle) et le `case 'cd'` de `LinuxCommandExecutor.dispatch`
-ecrivent deux fois la commande ; le second ne gere ni `OLDPWD` ni `cd -` comme le premier. Depuis la correction du droit de traversee,
-les deux lisent le meme predicat (`VfsPath.canExecute`). **Pourquoi ce n'est pas ferme** : il reste a mesurer quels chemins atteignent
-encore le `case 'cd'` (hors interpreteur) avant de le retirer.
-
-### [ssh] `ssh localhost` echoue sur une machine sans adresse configuree
-Mesure (sonde de la phrase de passe, livre de securite Linux, chapitre 11) : sur un `linux-server` sans cable ni adresse, `ssh
-root@localhost hostname` repond `ssh: connect to host localhost port 22: Network is unreachable`. Un vrai Linux joint toujours son
-propre `sshd` par l'interface `lo`, cablee ou non. `LinuxSshClient` refuse toute connexion quand l'adresse source est absente ou vaut
-127.0.0.1, sans regarder si la destination est elle-meme une adresse de bouclage. **Pourquoi ce n'est pas ferme** : il faut verifier
-que le connecteur TCP sait livrer une connexion a son propre `sshd` par `lo` avant de lever la garde ; la sonde passe par deux machines
-cablees en attendant.
 
 ### [linux] les comptes de demonstration alice, bob, carl et dave existent sur chaque machine
 Chaque poste et serveur Linux nait avec quatre comptes (UID 1000 a 1003, membres de `sudo`) qu'aucune installation d'Ubuntu ne cree. Une
@@ -1155,9 +1081,14 @@ Brulerie (`linux-server`) :
   simulateur n'a pas l'unite native de ces paquets et que systemd-sysv-generator en ferait des unites `generated` qu'un vrai jammy n'a pas.
 - **Programmes sans moteur derriere une unite posee** : `lvm2-lvmpolld.service` et `apache-htcacheclean.service` lancent un processus qui ne fait rien
   (ni file de `pvmove`, ni cache disque d'Apache a nettoyer).
-- **`systemd-run` sans unites `.scope` chargees** : `systemd-run --scope` tourne dans son groupe de controle et ecrit son fichier, mais
-  `systemctl status X.scope` ne connait pas l'unite, pas plus que les `session-N.scope` de logind. `systemd-run --shell` et `-t bash` n'ouvrent
-  pas d'interpreteur interactif au terminal : le service lance l'interpreteur sans entree, qui se termine aussitot.
+- **`systemd-run --shell` au terminal** : l'interpreteur tourne dans l'unite (cgroup, compte, environnement), mais il garde le terminal de
+  l'appelant (`tty` rend le sien, l'unite n'a pas de `TTYPath=`), `^]` trois fois ne detache pas, et `systemctl stop` lance d'un autre terminal
+  arrete l'unite sans fermer l'interpreteur ouvert ici : il faut un second pseudo-terminal relie au premier, comme `ptyfwd.c`. Meme commande pour un
+  programme interactif qui n'est pas un shell (`-t vim`, `-t python3`) : il recoit une entree vide.
+- **La session de la console (`tty1`) n'a pas de `.scope`** : celles d'ssh ont la leur (`session-N.scope`), mais la console est inscrite dans la
+  table des sessions sans passer par pam_loginuid (`auditId` 0), et ses processus restent dans `/system.slice`. `loginctl session-status` nomme
+  donc une unite que `systemctl status` ne connait pas. Lui donner un identifiant d'audit change celui de tous les enregistrements d'audit de la
+  console (`auid`, `ses`), que des livres et des laboratoires impriment.
 - **`systemd-ask-password-console.path` et `systemd-ask-password-wall.path`** : jammy les livre actives (`systemctl list-units --type=path`) ; ici
   `paths.target` existe et les unites `.path` tournent, mais ces deux-la ne sont pas posees : leur service lance `systemd-tty-ask-password-agent`,
   et le simulateur n'a pas de demande de mot de passe sous `/run/systemd/ask-password` a transmettre.
@@ -7610,13 +7541,6 @@ Les catalogues prives virtuels (`GRANT CATALOG`, `CREATE VIRTUAL CATALOG`) repon
 `probe-oracle-sqlplus-silencieux-et-rman-a-froid.test.ts`, cas « 60 sauvegardes de suite laissent la boucle d'evenements respirer » : le plus
 long silence mesure est de 452 ms seul dans son processus, avant comme apres le catalogue de recuperation (`git stash`). La borne du test
 est 150 ms ; reste a profiler si c'est le cout du premier demarrage de l'instance ou une sauvegarde qui ne rend pas la main.
-
-### [linux] Vingt commandes ecrivent `Name or service not known` sans connaitre la cause
-Sans serveur de noms, glibc interroge 127.0.0.1 et rend `EAI_AGAIN` : `ping`, `ssh`, `wget`, `nc`, `traceroute`, `telnet`, `radclient`... disent
-alors `Temporary failure in name resolution`. La source DNS du NSS rend bien `TRYAGAIN` et `getAddrInfo` (`linux/nss/HostLookup.ts`) la bonne
-phrase (lue par `getent`, `hostname`, `host`, chronyd), mais `resolveHostname()` ne rend qu'une adresse ou `null` et une vingtaine de commandes
-ecrivent la phrase en dur (`grep "Name or service not known" src/`). **Pourquoi ce n'est pas ferme** : le port de resolution partage par toutes
-les commandes doit d'abord rendre la cause, chantier de la taille d'un sous-systeme.
 
 ### [linux] chronyd ne remplace pas une source devenue injoignable
 Un nom est resolu au demarrage et reessaye tant qu'il manque (`ChronyNameResolution`), mais ni `NSR_HandleBadSource` (nouvelle resolution d'une

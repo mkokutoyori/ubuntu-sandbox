@@ -20,6 +20,7 @@ export interface ProcessLaunch {
   readonly confinement: UnitConfinement | null;
   readonly umask: number;
   readonly input?: string;
+  readonly typedAt?: { exitCode(): number };
   readonly written: (chunks: readonly BackgroundChunk[], pid: number) => void;
   readonly refused: (reason: string, pid: number) => void;
   readonly ended: (end: ProcessEnd) => void;
@@ -98,6 +99,8 @@ export class UnitProcesses {
     this.machine.processes.whenGone(pid, (exitCode, signal) => gone(
       signal === undefined ? { exitCode } : { exitCode: 128 + SIGNAL_NUMBERS[signal], killedBy: signal.replace(/^SIG/, '') }));
   }
+
+  interrupt(pid: number): void { this.running.get(pid)?.stepped.interrupt(); }
 
   accepts(pid: number, signal: Signal): boolean {
     const process = this.running.get(pid);

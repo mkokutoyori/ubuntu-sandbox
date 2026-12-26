@@ -36,7 +36,7 @@ function destinationOf(ctx: LinuxCommandContext, opts: NetcatOptions, host: stri
   if (opts.proxyProtocol === 'connect') return { host, port, address: null };
   if (literal6) throw resolutionFailure(host, port, 'Address family for hostname not supported');
   const resolved = literal4 ?? ctx.net.resolveHostnameSync(host);
-  if (!resolved) throw resolutionFailure(host, port, 'Name or service not known');
+  if (!resolved) throw resolutionFailure(host, port, ctx.net.lookupFailure(host));
   return { host, port, address: resolved };
 }
 

@@ -16,6 +16,9 @@ function netcatHost(args: readonly string[]): string[] {
   return names;
 }
 
+const REMOTE_SOURCE = /^(?:rsync:\/\/)?(?:[^@/:]+@)?([A-Za-z0-9][A-Za-z0-9.-]*)::?(?=\/|\w)/;
+const KEYSCAN_VALUED = /^-[fpTt]$/;
+
 export function hostOperandsOf(command: string, args: readonly string[]): string[] {
   switch (command) {
     case 'logger': {
@@ -34,6 +37,11 @@ export function hostOperandsOf(command: string, args: readonly string[]): string
         return [];
       });
     }
+    case 'ssh-keyscan':
+      return args.filter((word, index) => !word.startsWith('-') && !KEYSCAN_VALUED.test(args[index - 1] ?? '')).flatMap((word) => word.split(','));
+    case 'showmount': return args.filter((word) => !word.startsWith('-'));
+    case 'mount': case 'rsync':
+      return args.flatMap((word) => REMOTE_SOURCE.exec(word)?.slice(1) ?? []);
     case 'nc': case 'ncat': case 'netcat': return netcatHost(args);
     default: return [];
   }

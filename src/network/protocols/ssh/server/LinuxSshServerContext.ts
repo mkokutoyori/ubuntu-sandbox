@@ -82,6 +82,7 @@ import { installDefaultEditors } from '@/network/devices/linux/editors/registerE
 import { SSHD_LISTEN_BACKLOG } from '@/network/devices/linux/ports/ListenBacklogs';
 import { formatLoginDate } from '../loginBanner';
 import { withTrailingNewline } from '@/bash/runtime/OutputLog';
+import { DEFAULT_TERMINAL } from '@/network/devices/linux/tty/TtyDevice';
 import { splitShellWords } from '@/bash/runtime/ShellWords';
 import { installDefaultShells } from '@/shell/registerDefaults';
 
@@ -307,8 +308,8 @@ export class LinuxSshServerContext implements ISshServerContext {
     if (!permitted || keyRefuses) return { kind: 'prohibited' };
     if (!(this.device instanceof LinuxMachine)) return { kind: 'prohibited' };
     const address = parseDialAddress(request.host)
-      ?? parseDialAddress(this.executor?.resolveHostIpv4(request.host) ?? '');
-    if (!address) return { kind: 'connect-failed', reason: 'Name or service not known' };
+      ?? parseDialAddress((await this.device.resolveHostname(request.host))?.toString() ?? '');
+    if (!address) return { kind: 'connect-failed', reason: this.device.lookupFailure(request.host) };
     if (!PortNumber.isValid(request.port)) return { kind: 'connect-failed', reason: 'Invalid argument' };
     const dialed = await this.device.tcpDial(address, PortNumber.of(request.port));
     if (!isDialFailure(dialed)) return { kind: 'open', stream: socketStream(dialed) };
@@ -694,7 +695,7 @@ export class LinuxSshServerContext implements ISshServerContext {
         clientIp: opts?.clientIp,
         user: userCtx.username, cwd: startCwd, environment, remoteCommand: opts?.exec !== undefined,
         parentPid: (opts?.clientIp ? this.connectionPid(opts.clientIp, opts.clientPort) : undefined) ?? device.sshdPid(),
-        readsTerminal: opts?.exec === undefined,
+        readsTerminal: opts?.exec === undefined, terminal: environment.get('SSH_NO_TTY') !== '1',
       });
       if (opts?.exec) device.takeSessionHold();
       // `sqlplus` / `rman` typed over SSH must push their REPL on this
@@ -916,7 +917,7 @@ export class LinuxSshServerContext implements ISshServerContext {
 
   attachTerminal(user: string, fromIp: string): void {
     if (this.device instanceof LinuxMachine) this.device.attachSshTerminal(user, fromIp, this.clientPort(fromIp));
-    else this.executor?.lastlog.record(user, fromIp, 'pts/0');
+    else this.executor?.lastlog.record(user, fromIp, DEFAULT_TERMINAL);
   }
 
   serverIdentification(): string {

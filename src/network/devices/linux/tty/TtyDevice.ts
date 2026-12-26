@@ -13,11 +13,14 @@ function word(value: number): number {
   return value >>> 0;
 }
 
+export const DEFAULT_TERMINAL = 'pts/0';
+export const NO_TERMINAL = '?';
+
 export class TtyDevice {
   private current: Termios = Termios.standard();
   windowSize: WindowSize = DEFAULT_WINDOW_SIZE;
 
-  constructor(readonly name: string = 'pts/0') {}
+  constructor(readonly name: string = DEFAULT_TERMINAL) {}
 
   tcgetattr(): Termios {
     return this.current.clone();

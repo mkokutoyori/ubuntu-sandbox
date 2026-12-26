@@ -112,6 +112,8 @@ export interface OpenSslHost {
 
   /** Résolution par `/etc/hosts` — synchrone, pour la même raison. */
   resolveHost(nom: string): string | null;
+
+  lookupFailure?(name: string): string;
 }
 
 export interface OpenSslResult {

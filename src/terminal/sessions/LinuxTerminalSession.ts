@@ -229,8 +229,6 @@ export class LinuxTerminalSession extends TerminalSession {
    * than inside an open quote or block, and this is what tells them apart.
    */
   private _pendingHeredocDelimiter: string | null = null;
-  /** Line number the current here-document body started on, for the EOF warning. */
-  private _heredocStartLine = 0;
 
   /**
    * Top of the active shell stack — for IShellBase introspection. When
@@ -694,14 +692,9 @@ export class LinuxTerminalSession extends TerminalSession {
    */
   private endHeredocAtEof(): void | Promise<void> {
     const accumulated = this._continuationBuffer ?? '';
-    const delimiter = this._pendingHeredocDelimiter;
     this._continuationBuffer = null;
     this._pendingHeredocDelimiter = null;
     this.addLine(this.getPrompt());
-    this.addLine(
-      `bash: warning: here-document at line ${this._heredocStartLine} `
-      + `delimited by end-of-file (wanted \`${delimiter}')`,
-    );
     const done = this.executeCommand(accumulated, { echo: false });
     this.notify();
     return done;
@@ -773,9 +766,6 @@ export class LinuxTerminalSession extends TerminalSession {
       const analysis = analyzeBashInput(accumulated);
       if (!analysis.complete) {
         this.addEchoLine(this.getPrompt(), cmd);
-        if (this._continuationBuffer === null && analysis.heredocDelimiter) {
-          this._heredocStartLine = accumulated.split('\n').length;
-        }
         this._continuationBuffer = accumulated;
         this._pendingHeredocDelimiter = analysis.heredocDelimiter ?? null;
         this.notify();

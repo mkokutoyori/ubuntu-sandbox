@@ -87,6 +87,7 @@ export interface LinuxShellSessionInit {
   shellPpid: number;
   readsTerminal?: boolean;
   loginShell?: boolean;
+  inWindow?: boolean;
   calledFromThisMachine?: boolean;
 }
 
@@ -131,6 +132,7 @@ export class LinuxShellSession {
   greeting = '';
   prompt: string | null = null;
   readonly interactive: boolean;
+  readonly inWindow: boolean;
   exitStatus: number | null = null;
   readonly readsTerminal: boolean;
   /** PID of the most recent background job — backs `$!`. */
@@ -148,7 +150,8 @@ export class LinuxShellSession {
 
   constructor(init: LinuxShellSessionInit) {
     this.calledFromThisMachine = init.calledFromThisMachine ?? false;
-    this.memory = new ShellMemory(init.loginShell !== false);
+    this.inWindow = init.inWindow === true;
+    this.memory = new ShellMemory(init.loginShell !== false && !this.inWindow);
     this.interactive = init.loginShell !== false && init.readsTerminal !== false;
     this.loginUser = init.user;
     this.id = `lshell-${nextSessionSeq++}`;

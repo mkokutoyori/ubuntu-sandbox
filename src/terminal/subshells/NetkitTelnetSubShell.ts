@@ -1,7 +1,7 @@
 import type { Equipment } from '@/network/equipment/Equipment';
 import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
 import { findHostByAddress } from '@/network/devices/linux/network/HostLookup';
-import { resolveHostnameFor } from '@/network/devices/NameResolution';
+import { lookupFailureFor, resolveHostnameFor } from '@/network/devices/NameResolution';
 import { isDialFailure } from '@/network/tcp/types';
 import { parseDialAddress, type DialAddress } from '@/network/tcp/dial';
 import { PortNumber } from '@/network/core/ports/PortNumber';
@@ -20,13 +20,14 @@ export interface NetkitTelnetSimDeps extends Omit<DeviceNetkitDeps, 'tty'> {}
 
 export function deviceWireDeps(
   device: Equipment, resolverVfs: { readFile(path: string): string | null } | undefined,
-): Pick<DeviceNetkitDeps, 'lookupHost' | 'servicePort' | 'reach' | 'dial'> {
+): Pick<DeviceNetkitDeps, 'lookupHost' | 'lookupFailure' | 'servicePort' | 'reach' | 'dial'> {
   const dialer = device as unknown as {
     tcpDial?: (d: DialAddress, p: PortNumber) => Promise<unknown>;
     tcpConnect?: (h: string, p: number) => Promise<NetkitTelnetTransport | null>;
   };
   return {
     lookupHost: async (name) => (await resolveHostnameFor(device, name)) ?? findHostByAddress(name, resolverVfs, device)?.ip ?? null,
+    lookupFailure: (name) => lookupFailureFor(device, name),
     servicePort: (name) => IanaServiceRegistry.standard().resolvePort(name, 'tcp') ?? null,
     reach: (ip, port) => wireReachOutcomeRetransmitting(device, ip, port),
     dial: async (ip, port) => {
