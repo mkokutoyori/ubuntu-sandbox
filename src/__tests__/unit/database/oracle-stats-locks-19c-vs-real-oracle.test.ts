@@ -2,7 +2,7 @@
  * DBMS_STATS.LOCK_TABLE_STATS / UNLOCK_TABLE_STATS and the checks of the table-stats routines, measured on Oracle 19c (ora19, 19.9):
  * a locked table answers STATTYPE_LOCKED ALL in USER_TAB_STATISTICS, GATHER (without FORCE), DELETE and SET are ORA-20005 with the
  * package stack of the real client, a missing table is ORA-20000 (GATHER says "Unable to analyze TABLE"), a bad stattype is ORA-20001.
- * The ORA-06512 line numbers are the ones the real 19.9 prints. Before the change the routines did not exist or accepted everything:
+ * The ORA-06512 line numbers are the ones of 19.3, the version the simulator announces (19.9 prints 40734 where 19.3 prints 40732). Before the change the routines did not exist or accepted everything:
  * 4 of 6 cases fail; two pass either way: the witness (gather on an unlocked table) and the FORCE case (the lock was a no-op, so a gather and an empty STATTYPE_LOCKED were already right).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -43,7 +43,7 @@ describe('DBMS_STATS locks', () => {
     expect(await locked()).toContain('ALL');
     const gather = await sql("EXEC DBMS_STATS.GATHER_TABLE_STATS(USER, 'ZZS_T');");
     expect(gather).toContain('ORA-20005: object statistics are locked (stattype = ALL)');
-    expect(gather).toContain('ORA-06512: at "SYS.DBMS_STATS", line 40734');
+    expect(gather).toContain('ORA-06512: at "SYS.DBMS_STATS", line 40732');
     expect(await sql("EXEC DBMS_STATS.DELETE_TABLE_STATS(USER, 'ZZS_T');")).toContain('ORA-20005');
     expect(await sql("EXEC DBMS_STATS.SET_TABLE_STATS(USER, 'ZZS_T', numrows => 5);")).toContain('ORA-20005');
   });

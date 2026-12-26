@@ -63,8 +63,17 @@ function describedAsStored(
   const schema = parts.length === 2 ? identifierNamed(parts[0]) : currentSchema;
   const name = identifierNamed(parts[parts.length - 1]);
 
+  if (db.storage.getTableMeta(schema, name)?.columns.some(column => String(column.dataType.name) === '')) return { kind: 'missing', error: ORACLE_ERRORS.ORA_24372 };
   const columns = relationColumns(db, executor, schema, name);
   if (columns !== null) return { kind: 'columns', columns };
+
+  const behindSynonym = (synonym: { readonly tableOwner: string; readonly tableName: string }): DescribedObject => {
+    const key = `${schema}.${name}`;
+    if (followed.has(key)) return { kind: 'circular-synonym' };
+    return describeObject(db, executor, currentSchema, `${synonym.tableOwner}.${synonym.tableName}`, new Set([...followed, key]));
+  };
+  const privateSynonym = db.storage.getAllSynonyms().find(synonym => !synonym.isPublic && synonym.name.toUpperCase() === name && synonym.owner.toUpperCase() === schema);
+  if (privateSynonym?.dbLink === undefined && privateSynonym !== undefined) return behindSynonym(privateSynonym);
 
   const displayed = (subprogram: { readonly returnType?: string; readonly parameters: readonly DescribedArgument[] }): { returnType?: string; parameters: DescribedArgument[] } => {
     const columnsOf = (relation: string): readonly DescribedColumn[] => {
@@ -101,7 +110,7 @@ function describedAsStored(
     };
   }
 
-  const dictionary = dictionaryColumns(db, currentSchema, schema, name);
+  const dictionary = schema === 'PUBLIC' ? null : dictionaryColumns(db, currentSchema, schema, name);
   if (dictionary !== null) return { kind: 'columns', columns: dictionary };
 
   const objectType = db.instance.types.getObjectTypes().find(candidate => candidate.owner === schema && candidate.typeName === name && candidate.typeCode === 'OBJECT');
@@ -124,12 +133,8 @@ function describedAsStored(
 
   if (db.storage.getSequence(schema, name)) return { kind: 'sequence' };
 
-  const synonym = db.storage.getAllSynonyms().find(s => s.name.toUpperCase() === name && (s.isPublic || s.owner.toUpperCase() === schema));
-  if (synonym && synonym.dbLink === undefined) {
-    const key = `${schema}.${name}`;
-    if (followed.has(key)) return { kind: 'circular-synonym' };
-    return describeObject(db, executor, currentSchema, `${synonym.tableOwner}.${synonym.tableName}`, new Set([...followed, key]));
-  }
+  const publicSynonym = db.storage.getAllSynonyms().find(synonym => synonym.isPublic && synonym.name.toUpperCase() === name);
+  if (publicSynonym?.dbLink === undefined && publicSynonym !== undefined) return behindSynonym(publicSynonym);
 
   return {
     kind: 'missing',

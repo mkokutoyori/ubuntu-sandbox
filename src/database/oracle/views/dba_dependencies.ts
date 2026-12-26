@@ -10,6 +10,7 @@ import type { ViewContext } from './types';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
 import { followSynonyms, isRelation } from '../naming/SynonymResolution';
+import { typesOfTable, typesOfType } from '../metadata/TypeDependencies';
 import { relationReferences } from '../plsql/SqlRelationReferences';
 
 export type DependencyRow = (string | null)[];
@@ -81,12 +82,16 @@ export function dependencyRows({ catalog, storage, types }: Pick<ViewContext, 'c
       if (STANDARD_TYPES.test(trigger.body) || PLSQL_STANDARD_CONSTRUCTS.test(scrubbed(trigger.body)) || /(?<![\w.])(?:DBMS|UTL)_\w+\s*\./i.test(scrubbed(trigger.body))) add(trigger.schema, trigger.name, 'TRIGGER', 'SYS', 'STANDARD', 'PACKAGE');
       sqlReferences(trigger.schema, trigger.name, 'TRIGGER', trigger.body);
     }
-    for (const type of types?.getObjectTypes() ?? []) {
-      if (type.predefined) continue;
-      for (const attribute of type.attributes) {
-        if (attribute.typeOwner !== null) add(type.owner, type.typeName, 'TYPE', attribute.typeOwner, attribute.typeName, 'TYPE');
-        else add(type.owner, type.typeName, 'TYPE', 'SYS', 'STANDARD', 'PACKAGE');
-      }
+    const userTypes = types?.getObjectTypes().filter(type => !type.predefined && !type.incomplete) ?? [];
+    for (const type of userTypes) {
+      for (const used of typesOfType(types!, type)) add(type.owner, type.typeName, 'TYPE', used.owner, used.typeName, 'TYPE');
+      add(type.owner, type.typeName, 'TYPE', 'SYS', 'STANDARD', 'PACKAGE');
+    }
+    for (const table of userTypes.length === 0 ? [] : storage.getAllTables()) {
+      const used = typesOfTable(types!, table);
+      if (used.length === 0) continue;
+      for (const type of used) add(table.schema, table.name, 'TABLE', type.owner, type.typeName, 'TYPE');
+      add(table.schema, table.name, 'TABLE', 'SYS', 'STANDARD', 'PACKAGE');
     }
     for (const unit of units) {
       const subprogram = unit.type === 'PROCEDURE' || unit.type === 'FUNCTION';
@@ -95,6 +100,10 @@ export function dependencyRows({ catalog, storage, types }: Pick<ViewContext, 'c
       if (unit.type === 'PACKAGE BODY') { add(unit.schema, unit.name, unit.type, unit.schema, unit.name, 'PACKAGE'); }
       if (STANDARD_TYPES.test(`${unit.body} ${unit.returnType ?? ''} ${unit.parameters.map(p => p.dataType).join(' ')}`) || PLSQL_STANDARD_CONSTRUCTS.test(scrubbed(unit.body))) add(unit.schema, unit.name, unit.type, 'SYS', 'STANDARD', 'PACKAGE');
       sqlReferences(unit.schema, unit.name, unit.type, unit.body);
+      const declared = scrubbed(`${unit.body} ${unit.returnType ?? ''} ${unit.parameters.map(p => p.dataType).join(' ')}`);
+      for (const type of userTypes) {
+        if (type.owner === unit.schema && new RegExp(`(?<![\\w.$#])${type.typeName.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i').test(declared)) add(unit.schema, unit.name, unit.type, type.owner, type.typeName, 'TYPE');
+      }
       for (const supplied of scrubbed(unit.body).matchAll(/(?<![\w.])((?:DBMS|UTL)_\w+)\s*\./gi)) {
         add(unit.schema, unit.name, unit.type, 'SYS', supplied[1].toUpperCase(), 'PACKAGE');
         add(unit.schema, unit.name, unit.type, 'SYS', 'STANDARD', 'PACKAGE');

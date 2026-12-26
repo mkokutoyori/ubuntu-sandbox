@@ -43,7 +43,7 @@ const SQL_FILE_EVENTS = ['10150 TRACE NAME CONTEXT FOREVER, LEVEL 1', '10904 TRA
 const PLSQL_PATHS = /^(?:PACKAGE\/PACKAGE_|FUNCTION\/FUNCTION|PROCEDURE\/PROCEDURE|TABLE\/TRIGGER|VIEW\/TRIGGER|TYPE\/)/;
 
 const SCHEMA_TABLE_PATHS: readonly ObjectPath[] = [
-  'TABLE/TABLE_DATA', 'TABLE/TABLE', 'TABLE/COMMENT', 'TABLE/INDEX/INDEX', 'TABLE/INDEX/STATISTICS/INDEX_STATISTICS', 'TABLE/STATISTICS/TABLE_STATISTICS',
+  'TABLE/TABLE_DATA', 'TABLE/TABLE', 'TABLE/STATISTICS/TABLE_STATISTICS',
 ];
 
 export class DataPumpFailure extends Error {
@@ -503,9 +503,9 @@ function exportedPaths(dump: DataPumpDump, mode: DataPumpMode, filters: Transfer
   const userPaths: [ObjectPath, boolean][] = [
     ['USER', users.length > 0], ['SYSTEM_GRANT', users.some(user => user.sysPrivileges.length > 0)], ['ROLE_GRANT', users.some(user => (user.roles?.length ?? 0) > 0)],
     ['DEFAULT_ROLE', users.length > 0], ['TABLESPACE_QUOTA', users.some(user => user.quotas.length > 0)], ['PRE_SCHEMA/PROCACT_SCHEMA', mode !== 'TABLE'],
-    ['STATISTICS/MARKER', dump.tables.some(entry => entry.definition?.paths.includes('TABLE/STATISTICS/TABLE_STATISTICS') === true)],
+    ['STATISTICS/MARKER', dump.tables.some(entry => entry.definition?.paths.includes('TABLE/STATISTICS/TABLE_STATISTICS') === true && (entry.rows.length > 0 || entry.definition.statistics !== null))],
   ];
-  if (mode !== 'TABLE') userPaths.push(...SCHEMA_TABLE_PATHS.map((path): [ObjectPath, boolean] => [path, true]), ['TABLE/CONSTRAINT/CONSTRAINT', dump.tables.length > 0]);
+  if (mode !== 'TABLE') userPaths.push(...SCHEMA_TABLE_PATHS.map((path): [ObjectPath, boolean] => [path, true]), ['TABLE/INDEX/INDEX', dump.tables.some(entry => (entry.indexes?.length ?? 0) > 0)]);
   for (const [path, exists] of userPaths) if (exists && admittedBy(filters, path, '', '')) present.add(path);
   return EXPORT_ORDER.filter(path => present.has(path));
 }

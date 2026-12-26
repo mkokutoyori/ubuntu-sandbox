@@ -1,3 +1,4 @@
+import { parseCells } from '../functions/TypeInstance';
 import type { TablespacePayload } from '../OracleStorage';
 
 const PAYLOAD_MARKER = 'ORACLE-SEGMENT-IMAGE';
@@ -17,7 +18,7 @@ export function parseDatafileImage(text: string | null): TablespacePayload | nul
   const line = text.split('\n').find((l) => l.startsWith(`${PAYLOAD_MARKER} `));
   if (!line) return null;
   try {
-    const parsed: unknown = JSON.parse(line.slice(PAYLOAD_MARKER.length + 1));
+    const parsed: unknown = parseCells(line.slice(PAYLOAD_MARKER.length + 1));
     if (!parsed || typeof parsed !== 'object') return null;
     const candidate = parsed as Partial<TablespacePayload>;
     if (typeof candidate.tablespace !== 'string' || !Array.isArray(candidate.tables)) return null;

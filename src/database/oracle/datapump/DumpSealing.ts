@@ -1,3 +1,4 @@
+import { parseCells } from '../functions/TypeInstance';
 import { pbkdf2 } from '@/crypto/kdf/pbkdf2';
 import { SHA256 } from '@/crypto/hash';
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
@@ -71,7 +72,7 @@ export function sealDump(dump: DataPumpDump, encryption: DumpEncryption, keyring
 }
 
 function reunited(hidden: string, clear: DataPumpDump): DataPumpDump {
-  const dump = JSON.parse(hidden) as DataPumpDump;
+  const dump = parseCells(hidden) as DataPumpDump;
   return { ...dump, tables: dump.tables.map((table, index) => ({ ...table, rows: table.rows.length > 0 ? table.rows : clear.tables[index].rows })) };
 }
 

@@ -1,0 +1,51 @@
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+create table system.z4 (a number) parallel (zorg 4)
+                                            *
+ERROR at line 1:
+ORA-12818: invalid option in PARALLEL clause
+
+
+create table system.z5 (a number) parallel (degree)
+                                                  *
+ERROR at line 1:
+ORA-12820: invalid value for DEGREE
+
+
+create table system.z6 (a number) parallel (degree 4 zorg)
+                                                     *
+ERROR at line 1:
+ORA-12818: invalid option in PARALLEL clause
+
+
+
+Table created.
+
+create table system.z8 (a number) parallel ()
+                                            *
+ERROR at line 1:
+ORA-12819: missing options in PARALLEL clause
+
+
+
+Table created.
+
+
+TABLE_NAME D		  I
+---------- -------------- --------------
+Z1	   [	     3]   [	    2]
+Z2	   [   DEFAULT]   [   DEFAULT]
+Z3	   [	     4]   [	    1]
+Z7	   [	     1]   [	    2]
+Z9	   [	     5]   [	    1]
+
+
+PL/SQL procedure successfully completed.
+

@@ -74,13 +74,9 @@ function createSQLPlus(): { session: SQLPlusSession; cmd: (line: string) => stri
 // ═══════════════════════════════════════════════════════════════════
 
 describe('DBA_VIEWS — built-in dictionary views', () => {
-  test('reports DBA_USERS / V$SESSION / UNIFIED_AUDIT_TRAIL as SYS-owned views', () => {
-    const result = exec("SELECT OWNER, VIEW_NAME FROM DBA_VIEWS WHERE VIEW_NAME IN ('DBA_USERS','V$SESSION','UNIFIED_AUDIT_TRAIL')");
-    const names = result.rows.map(r => r[1]);
-    expect(names).toContain('DBA_USERS');
-    expect(names).toContain('V$SESSION');
-    expect(names).toContain('UNIFIED_AUDIT_TRAIL');
-    for (const r of result.rows) expect(r[0]).toBe('SYS');
+  test('reports DBA_USERS and V_$SESSION under SYS, UNIFIED_AUDIT_TRAIL under AUDSYS', () => {
+    const result = exec("SELECT OWNER, VIEW_NAME FROM DBA_VIEWS WHERE VIEW_NAME IN ('DBA_USERS','V$SESSION','V_$SESSION','UNIFIED_AUDIT_TRAIL') ORDER BY VIEW_NAME");
+    expect(result.rows.map(r => `${r[0]}.${r[1]}`)).toEqual(['SYS.DBA_USERS', 'AUDSYS.UNIFIED_AUDIT_TRAIL', 'SYS.V_$SESSION']);
   });
 
   test('full Oracle 19c column set is present', () => {
@@ -187,11 +183,12 @@ describe('ALL_VIEWS', () => {
     exec('CREATE VIEW bob.bv AS SELECT id FROM bob.btbl');
 
     const bobConn = db.connect('bob', 'pass2');
-    const result = db.executeSql(bobConn.executor, "SELECT OWNER, VIEW_NAME FROM ALL_VIEWS WHERE VIEW_NAME IN ('BV','DBA_USERS','V$SESSION')");
+    const result = db.executeSql(bobConn.executor, "SELECT OWNER, VIEW_NAME FROM ALL_VIEWS WHERE VIEW_NAME IN ('BV','DBA_USERS','USER_TABLES','V_$SESSION')");
     const tuples = result.rows.map(r => `${r[0]}.${r[1]}`);
     expect(tuples).toContain('BOB.BV');
-    expect(tuples).toContain('SYS.DBA_USERS');
-    expect(tuples).toContain('SYS.V$SESSION');
+    expect(tuples).toContain('SYS.USER_TABLES');
+    expect(tuples).not.toContain('SYS.DBA_USERS');
+    expect(tuples).not.toContain('SYS.V_$SESSION');
   });
 });
 

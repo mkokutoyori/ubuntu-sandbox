@@ -62,6 +62,10 @@ export class PrivilegeEnforcer {
 
   private rolesIgnored = false;
 
+  ignoresRoles(): boolean {
+    return this.rolesIgnored;
+  }
+
   withoutRoles<T>(run: () => T): T {
     const previous = this.rolesIgnored;
     this.rolesIgnored = true;

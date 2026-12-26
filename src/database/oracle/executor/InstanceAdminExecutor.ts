@@ -785,7 +785,7 @@ export class InstanceAdminExecutor {
     const contents = this.storage.getAllTables().filter(t => this.storage.tablespaceOf(t) === ts.name);
     if (contents.length > 0) {
       if (!stmt.includeContents) throw new OracleError(1549, 'tablespace not empty, use INCLUDING CONTENTS option');
-      for (const table of contents) this.storage.dropTable(table.schema, table.name);
+      for (const table of contents) if (this.storage.tableExists(table.schema, table.name)) this.storage.dropTable(table.schema, table.name);
     }
     this.storage.dropTablespace(stmt.name);
     this.bus.publish({

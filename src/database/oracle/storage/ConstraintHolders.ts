@@ -59,7 +59,7 @@ export const columnNamesOf = (storage: BaseStorage, schema: string, name: string
 export function generatedConstraintName(storage: BaseStorage, nextNumber: () => number): string {
   const taken = new Set(storage.getSchemas().flatMap(schema => constraintHoldersOf(storage, schema)).flatMap(holder => holder.constraints.map(constraint => constraint.name)));
   for (;;) {
-    const name = `SYS_C${String(10000 + nextNumber()).padStart(6, '0')}`;
+    const name = `SYS_C00${10000 + nextNumber()}`;
     if (!taken.has(name)) return name;
   }
 }

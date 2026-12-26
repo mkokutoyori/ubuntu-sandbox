@@ -12,6 +12,7 @@ export interface DeclaredName {
   readonly role?: DeclaredRole;
   readonly nature?: Nature;
   readonly notNull?: boolean;
+  readonly elementNotNull?: boolean;
   readonly nameAt?: number;
   readonly params?: readonly ParamDecl[];
 }

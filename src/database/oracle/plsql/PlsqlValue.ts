@@ -266,6 +266,7 @@ export interface PlsqlHost {
   sessionUser(): string;
   messageInSessionLanguage?(message: string): string;
   collectionType?(name: string): CollectionTypeDef | undefined;
+  objectType?(name: string): RecordTypeDef | undefined;
   compilationErrors?(program: Block, source: string, hostBinds: ReadonlySet<string>): readonly PlsqlCompilationError[];
   statementColumns?(sql: string): ReadonlySet<string>;
   columnListOffsets?(sql: string): ReadonlySet<number>;
