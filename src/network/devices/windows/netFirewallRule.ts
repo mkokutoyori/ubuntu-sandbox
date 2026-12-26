@@ -87,12 +87,25 @@ function listTokens(raw: string | readonly string[]): string[] {
     .filter(part => part !== '');
 }
 
+const RPC_ENDPOINT_MAPPER_PORTS: readonly number[] = [135, 593];
+
+const RPC_PORT_KEYWORDS: ReadonlyMap<string, readonly number[]> = new Map([
+  ['RPC', []],
+  ['RPCEPMap', RPC_ENDPOINT_MAPPER_PORTS],
+]);
+
+function rpcPortKeyword(token: string): string | undefined {
+  return [...RPC_PORT_KEYWORDS.keys()].find((keyword) => keyword.toLowerCase() === token.toLowerCase());
+}
+
 export function parsePortSpec(raw: string | readonly string[]): string | null {
   const tokens = listTokens(raw);
   if (tokens.length === 0) return null;
   if (tokens.length === 1 && tokens[0].toLowerCase() === ANY.toLowerCase()) return ANY;
   const kept: string[] = [];
   for (const token of tokens) {
+    const keyword = rpcPortKeyword(token);
+    if (keyword !== undefined) { kept.push(keyword); continue; }
     const range = /^(\d+)-(\d+)$/.exec(token);
     if (range) {
       const low = parseInt(range[1], 10);
@@ -113,6 +126,8 @@ export function portSpecMatches(spec: string, port: number): boolean {
   if (spec === '' || spec === ANY) return true;
   return spec.split(',').some(part => {
     const range = /^(\d+)-(\d+)$/.exec(part);
+    const announced = RPC_PORT_KEYWORDS.get(part);
+    if (announced !== undefined) return announced.includes(port);
     if (range) return port >= parseInt(range[1], 10) && port <= parseInt(range[2], 10);
     return parseInt(part, 10) === port;
   });
