@@ -22,7 +22,7 @@ Source        Description      HotFixID      InstalledBy          InstalledOn
 ------        -----------      --------      -----------          -----------
 SRV-ARPEGE    Security Update  KB5011497     NT AUTHORITY\SYSTEM  3/8/2022 12:00:00 AM
 PS C:\Users\Administrator> Get-Date
-Monday, December 21, 2026 11:48:17 AM
+Monday, December 21, 2026 11:43:54 AM
 ```
 
 La première ligne donne la version complète de Windows. Découpons-la :
@@ -331,15 +331,15 @@ Les règles du pare-feu n'ont pas bougé, et il y a un port de plus, `8530`. C'e
 Le poste de la comptabilité va se servir au même guichet. Même réglage, avec cette fois l'adresse du serveur et le groupe `Postes`. Attention, il faut une console **administrateur** :
 
 ```powershell
-PS C:\Users\User> $cle = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate"
-PS C:\Users\User> New-Item -Path "$cle\AU" -Force | Out-Null
-PS C:\Users\User> Set-ItemProperty $cle WUServer "http://192.168.20.10:8530"
-PS C:\Users\User> Set-ItemProperty $cle WUStatusServer "http://192.168.20.10:8530"
-PS C:\Users\User> Set-ItemProperty $cle TargetGroup Postes
-PS C:\Users\User> Set-ItemProperty $cle TargetGroupEnabled 1 -Type DWord
-PS C:\Users\User> Set-ItemProperty "$cle\AU" UseWUServer 1 -Type DWord
-PS C:\Users\User> $session = New-Object -ComObject Microsoft.Update.Session
-PS C:\Users\User> $trouve = $session.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Software'")
+PS C:\Users\Administrator> $cle = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate"
+PS C:\Users\Administrator> New-Item -Path "$cle\AU" -Force | Out-Null
+PS C:\Users\Administrator> Set-ItemProperty $cle WUServer "http://192.168.20.10:8530"
+PS C:\Users\Administrator> Set-ItemProperty $cle WUStatusServer "http://192.168.20.10:8530"
+PS C:\Users\Administrator> Set-ItemProperty $cle TargetGroup Postes
+PS C:\Users\Administrator> Set-ItemProperty $cle TargetGroupEnabled 1 -Type DWord
+PS C:\Users\Administrator> Set-ItemProperty "$cle\AU" UseWUServer 1 -Type DWord
+PS C:\Users\Administrator> $session = New-Object -ComObject Microsoft.Update.Session
+PS C:\Users\Administrator> $trouve = $session.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Software'")
 OperationStopped: Exception from HRESULT: 0x80072EE2
 ```
 
@@ -361,9 +361,9 @@ PS C:\Users\Administrator> Get-Content C:\Administration\ports.txt
 ```
 
 ```powershell
-PS C:\Users\User> $session = New-Object -ComObject Microsoft.Update.Session
-PS C:\Users\User> $trouve = $session.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Software'")
-PS C:\Users\User> $trouve.Updates.Count
+PS C:\Users\Administrator> $session = New-Object -ComObject Microsoft.Update.Session
+PS C:\Users\Administrator> $trouve = $session.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Software'")
+PS C:\Users\Administrator> $trouve.Updates.Count
 0
 ```
 
@@ -379,8 +379,8 @@ Ne laissez jamais le port 8530 visible d'Internet. En octobre 2025, une faille d
 PS C:\Users\Administrator> Get-WsusComputer
 Computer   IP Address    Operating System                       Last Status Report
 --------   ----------    ----------------                       ------------------
-SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 12/21/2026 11:48:19 AM
-PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/21/2026 11:48:19 AM
+SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 12/21/2026 11:43:56 AM
+PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/21/2026 11:43:56 AM
 PS C:\Users\Administrator> Get-WsusUpdate -Status Needed | Format-Table Title,Approved -Wrap
 Title                                                                                                          Approved
 -----                                                                                                          --------
@@ -423,7 +423,7 @@ Une semaine passe.
 
 ```powershell
 PS C:\Users\Administrator> Get-Date
-Tuesday, December 29, 2026 11:48:33 AM
+Tuesday, December 29, 2026 11:44:10 AM
 PS C:\Users\Administrator> cmd /c ver
 Microsoft Windows [Version 10.0.20348.4648]
 PS C:\Users\Administrator> Get-HotFix
@@ -431,7 +431,7 @@ Source        Description      HotFixID      InstalledBy          InstalledOn
 ------        -----------      --------      -----------          -----------
 SRV-ARPEGE    Security Update  KB5073457     NT AUTHORITY\SYSTEM  12/27/2026 12:00:00 AM
 PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='System';Id=1074} -MaxEvents 1 | Format-List TimeCreated,Message
-TimeCreated : 12/27/2026 3:15:29 AM
+TimeCreated : 12/27/2026 3:15:06 AM
 Message     : The process C:\Windows\system32\svchost.exe (SRV-ARPEGE) has initiated the restart of computer SRV-ARPEGE on behalf of user NT AUTHORITY\SYSTEM for the following reason: Operating System: Service pack (Planned)
  Reason Code: 0x80020010
  Shutdown Type: restart
@@ -448,8 +448,8 @@ Count
 PS C:\Users\Administrator> Get-WsusComputer
 Computer   IP Address    Operating System                       Last Status Report
 --------   ----------    ----------------                       ------------------
-SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 12/28/2026 7:49:32 PM
-PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/21/2026 11:48:19 AM
+SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 12/28/2026 7:45:08 PM
+PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/21/2026 11:43:56 AM
 ```
 
 Plus rien ne manque. Vous gardez la seule décision qui compte, **approuver**, et la machine fait le reste.

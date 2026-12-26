@@ -88,7 +88,7 @@ L'intérieur ne raconte que la moitié de l'histoire. Entre un port qui écoute 
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p- 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:13 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:10 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 65532 filtered tcp ports (no-response)
@@ -210,7 +210,7 @@ Et du point de vue du pirate :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:13 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:10 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 998 filtered tcp ports (no-response)

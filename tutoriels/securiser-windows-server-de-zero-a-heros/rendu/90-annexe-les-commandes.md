@@ -31,7 +31,7 @@ Toutes les commandes du livre, rangées par sujet, avec le chapitre où elles so
 
 | Je veux savoir… | Commande | Ch. |
 |-----------------|----------|-----|
-| comment elle s'appelle | `hostname` | 1 |
+| comment elle s'appelle | `hostname` | 2 |
 | son adresse | `ipconfig` | 2 |
 | sa version, sa révision | `ver` | 3, 18 |
 | ce que Windows sait d'elle | `Get-CimInstance Win32_…` | 15 |
