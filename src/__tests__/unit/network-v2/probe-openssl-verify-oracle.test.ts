@@ -1,6 +1,17 @@
 import { beforeAll, describe, it } from 'vitest';
 import { OpenSslOracle } from './_opensslOracle';
 
+/**
+ * Oracle: `openssl verify` and `crl -gendelta` compared with a transcript captured from a real OpenSSL, on a PKI made by that same openssl
+ * (chains, names, usages, name constraints, revocation lists and their scope, delta lists, policies, security levels, Suite B, strict mode).
+ * Source ported: crypto/x509/x509_vfy.c, v3_purp.c, v3_ncons.c, x509_trust.c, pcy_*.c and apps/verify.c of tag openssl-3.0.2; the one text that
+ * differs from the captured 3.0.13 ("unsuitable"/"unsupported certificate purpose") keeps the wording of 3.0.2.
+ *
+ * Discriminated on d47860df0: 307 of 408 cases fall. The 101 that pass either way are witnesses of three kinds: chains accepted or refused for
+ * a reason the former verifier already knew (missing issuer, self-signed, hostname, address, security level), purposes decided by the extended
+ * usage of the leaf alone, and lists that name or do not name a serial. Before the port, a name outside its constraints, an unknown critical
+ * extension or a list of another scope was answered "OK".
+ */
 const oracle = new OpenSslOracle();
 
 const PROFILES: Readonly<Record<string, readonly string[]>> = {
@@ -95,6 +106,16 @@ beforeAll(() => {
     if (name === 'l-fausse') oracle.write('l-fausse.cnf', listConfiguration(authority, 'k0', extensions));
   }
   oracle.prepare(Object.keys(LISTS).map((name) => `ca -config ${name}.cnf -gencrl -out ${name}.crl`));
+  for (const [name, number, extensions] of [['d-1', '05', []], ['d-2', '06', []], ['d-idp', '07', ['issuingDistributionPoint=critical,@idp']], ['d-akid', '08', ['authorityKeyIdentifier=keyid']]] as const) {
+    oracle.write('num', `${number}\n`);
+    if (name !== 'd-1') oracle.write('idx-racine', oracle.text('idx-racine') + `R\t301231000000Z\t260201000000Z,superseded\t2${number}0\tunknown\t/CN=delta\n`);
+    oracle.write(`${name}.cnf`, listConfiguration('racine', 'k0', extensions));
+    oracle.prepare([`ca -config ${name}.cnf -gencrl -out ${name}.crl`]);
+  }
+  const deltaSerial = (CERTIFICATES.findIndex(({ name }) => name === 'delta') + 16).toString(16).toUpperCase();
+  oracle.write('idx-racine', oracle.text('idx-racine') + `R\t301231000000Z\t260301000000Z,keyCompromise\t${deltaSerial}\tunknown\t/CN=delta\n`);
+  oracle.write('num', '09\n');
+  oracle.prepare(['ca -config d-1.cnf -gencrl -out d-3.crl', 'crl -in d-1.crl -gendelta d-3.crl -key k0.pem -sha256 -out d-delta.crl']);
   oracle.write('l-inter-tout.crl', oracle.text('l-inter.crl') + oracle.text('l-racine.crl'));
   oracle.write('l-abimee.crl', oracle.text('l-racine.crl').replace(/(\n[^\n]{63})[^\n](\n-----END)/, '$1A$2').replace(/.{4}(=*\n-----END)/, 'AAAA$1'));
   oracle.write('melange.pem', oracle.text('racine.pem') + oracle.text('l-racine.crl'));
@@ -148,6 +169,14 @@ const SAME: Readonly<Record<string, readonly string[]>> = {
     ...['l-idp', 'l-idpac', 'l-idpautre', 'l-raisons', 'l-indirecte', 'l-critique', 'l-abimee'].flatMap((list) => ['directe', 'serveur', 'point']
       .flatMap((name) => ['', '-extended_crl', '-ignore_critical'].map((option) => `${V} -crl_check ${option} -CRLfile ${list}.crl ${name}.pem`))),
     `${V} -crl_check -CRLfile absent directe.pem`, `${V} -crl_check -CRLfile racine.pem directe.pem`, `${V} -crl_check -CRLfile l-racine.crl -use_deltas delta.pem`,
+  ],
+  'la liste delta': [
+    ...['', '-use_deltas'].flatMap((option) => [`${V} -crl_check ${option} -CRLfile d-1.crl delta.pem`, `${V} -crl_check ${option} -CRLfile d-1.crl -CRLfile d-delta.crl delta.pem`,
+      `${V} -crl_check ${option} -CRLfile d-delta.crl delta.pem`, `${V} -crl_check ${option} -CRLfile d-1.crl -CRLfile d-delta.crl serveur.pem`, `${V} -crl_check ${option} -CRLfile d-2.crl -CRLfile d-delta.crl delta.pem`]),
+    ...['', '-sha256', '-sha512'].map((digest) => `crl -in d-1.crl -gendelta d-2.crl -key k0.pem ${digest}`), 'crl -in d-1.crl -gendelta d-2.crl -key k0.pem -noout -text', 'crl -in d-2.crl -gendelta d-1.crl -key k0.pem',
+    'crl -in d-1.crl -gendelta d-1.crl -key k0.pem', 'crl -in d-1.crl -gendelta d-idp.crl -key k0.pem', 'crl -in d-1.crl -gendelta d-akid.crl -key k0.pem', 'crl -in d-1.crl -gendelta d-delta.crl -key k0.pem',
+    'crl -in d-1.crl -gendelta l-inter.crl -key k0.pem', 'crl -in d-1.crl -gendelta d-2.crl -key k1.pem', 'crl -in d-1.crl -gendelta d-2.crl', 'crl -in d-1.crl -gendelta absent -key k0.pem', 'crl -in d-1.crl -gendelta d-2.crl -key absent',
+    'crl -in d-1.crl -badsig', 'crl -in d-1.crl -badsig -noout -verify -CAfile racine.pem',
   ],
   'les politiques': [
     ...['pac', 'ptoute', 'pcarte'].flatMap((issuer) => ['politique4', 'politique9', 'politique7', 'pasac', 'politiquevide']

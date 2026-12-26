@@ -1,7 +1,7 @@
 import {
   curveSignatureToHex, hexToCurveSignature, materialToEcPrivate, materialToEcPublic, type CurveSignature, type NistCurve,
 } from '@/crypto/ecc';
-import { bytesToHex } from '@/crypto/encoding';
+import { bytesToHex, hexToBytes } from '@/crypto/encoding';
 import type { HashAlgorithm } from '@/crypto/hash';
 import {
   beToBig, bigToBe, bitLength, byteLength, materialToPrivateKey, materialToPublicKey, modPow, rsaDigestInfo,
@@ -239,3 +239,9 @@ export function digestFromRecoveredBlock(block: Uint8Array, digest: OpenSslDiges
   return bytesToHex(rsaDigestInfo(digest.rsaName, value)) === bytesToHex(block) ? value : null;
 }
 
+export function corruptedSignature(signature: string): string {
+  const separator = signature.lastIndexOf(':') + 1;
+  const bytes = hexToBytes(signature.slice(separator));
+  bytes[bytes.length - 1] ^= 0x01;
+  return signature.slice(0, separator) + bytesToHex(bytes);
+}

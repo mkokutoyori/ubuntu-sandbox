@@ -1,4 +1,4 @@
-import { bytesToFileText, bytesToHex, bytesToUtf8, hexToBytes } from '@/crypto/encoding';
+import { bytesToFileText, bytesToHex, bytesToUtf8, } from '@/crypto/encoding';
 import { sha1 } from '@/crypto/hash';
 import { materialToPublicKey } from '@/crypto/rsa';
 import { strerror } from '@/network/core/Errno';
@@ -20,6 +20,7 @@ import { publicKeyOf, type PkiPrivateKey, type PkiPublicKey } from '@/network/pk
 import { signatureScheme } from '@/network/pki/signatureAlgorithms';
 import { signCertificate, type X509Certificate } from '@/network/pki/X509Certificate';
 import { extensionTextLines } from './ExtensionText';
+import { corruptedSignature } from './OpenSslSigning';
 import { CommandSession, resultOf } from './CommandSession';
 import { chosenSignatureAlgorithm, verificationParameterRefusal } from './OpenSslCertificateSigning';
 import {
@@ -296,7 +297,7 @@ class X509Session extends CommandSession {
       if (!privateKeyPairsWith(authority.publicKey, key)) this.refuse(withErrors(host, 'CA certificate and CA private key do not match', keyMismatchErrors(authority.publicKey, key)));
       certificate = this.signed(draft, key, context(key));
     }
-    if (line.has('badsig')) certificate = { ...certificate, signature: corrupted(certificate.signature) };
+    if (line.has('badsig')) certificate = { ...certificate, signature: corruptedSignature(certificate.signature) };
     if (draft.trust !== undefined) withTrust(certificate, draft.trust);
     if (forced !== null && signer === null && authority === null) certificate = finished(draft);
     return this.shown(certificate, style, date, view, '');
@@ -464,13 +465,6 @@ class X509Session extends CommandSession {
       ? finishWith(host, { ...target, mode: 'binary' }, content + (derFromPem(certToPem(cert)) ?? ''), messages.join('\n'))
       : finishWith(host, target, content + (trusted ? trustedCertToPem(cert) : certToPem(cert)), messages.join('\n'));
   }
-}
-
-function corrupted(signature: string): string {
-  const separator = signature.lastIndexOf(':') + 1;
-  const bytes = hexToBytes(signature.slice(separator));
-  bytes[bytes.length - 1] ^= 0x01;
-  return signature.slice(0, separator) + bytesToHex(bytes);
 }
 
 export function identityChecks(cert: X509Certificate, line: CommandLine): string {

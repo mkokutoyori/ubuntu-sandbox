@@ -1,6 +1,14 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { OpenSslOracle } from './_opensslOracle';
 
+/**
+ * Oracle: `openssl ocsp` compared with a transcript captured from a real OpenSSL, then the messages written by the simulator read back by it.
+ * Source ported: apps/ocsp.c, crypto/ocsp/ocsp_vfy.c, ocsp_prn.c, ocsp_srv.c and ocsp_cl.c of tag openssl-3.0.2.
+ *
+ * Discriminated on d47860df0: 188 of 236 cases fall. The 48 that pass either way are witnesses: the text of plain SHA-1 requests and of the
+ * responses without a single extension, the answers signed by the CA or by its delegated responder when every check succeeds, the summary of a
+ * good certificate, `-cert` without `-issuer`, an empty request file and a plain local answer.
+ */
 const oracle = new OpenSslOracle();
 
 const PROFILES: Readonly<Record<string, readonly string[]>> = {

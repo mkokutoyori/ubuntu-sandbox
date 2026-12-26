@@ -259,24 +259,66 @@ function isYes(values: ReadonlyMap<string, string>, name: string): boolean {
   return /^\s*[yY]/.test(values.get(name) ?? '');
 }
 
+interface AuthorityKey { readonly path: string; readonly encrypted: boolean; readonly announcement: string }
+
+function authorityKey(tokens: readonly string[], device: OpensslPlannerDevice): AuthorityKey | null {
+  const valueOf = (name: string): string | undefined => (tokens.includes(name) ? tokens[tokens.indexOf(name) + 1] : undefined);
+  if (tokens.includes('-passin') || tokens.includes('-help')) return null;
+  const configuration = valueOf('-config') ?? OPENSSL_DEFAULT_CONFIG;
+  const text = device.readTextFile?.(configuration) ?? null;
+  if (text === null) return null;
+  let path = valueOf('-keyfile');
+  try {
+    const parsed = parseOpensslConfig(text);
+    const section = valueOf('-name') ?? configString(parsed, 'ca', 'default_ca');
+    if (section !== undefined) path ??= configString(parsed, section, 'private_key');
+  } catch { return null; }
+  const key = path === undefined ? null : device.readTextFile?.(path) ?? null;
+  return path === undefined || key === null ? null : { path, encrypted: isEncryptedPrivateKeyPem(key), announcement: `Using configuration from ${configuration}` };
+}
+
+const KEYLESS_AUTHORITY_ACTIONS = ['-status', '-updatedb'];
+
+function authorityKeyPlan(tokens: readonly string[], device: OpensslPlannerDevice): CommandInteractionPlan | null {
+  const key = KEYLESS_AUTHORITY_ACTIONS.some((flag) => tokens.includes(flag)) ? null : authorityKey(tokens, device);
+  if (key === null || !key.encrypted) return null;
+  return {
+    steps: [
+      { kind: 'output', lines: [key.announcement] },
+      ...secretSteps(`Enter pass phrase for ${key.path}:`, 'key_pass_phrase', 0, false),
+      {
+        kind: 'run',
+        run: async (rt: InteractionRuntime) => {
+          const result = await rt.exec([...tokens.slice(0, 2), '-passin', `pass:${rt.values.get('key_pass_phrase') ?? ''}`, ...tokens.slice(2)].map(shellQuote).join(' '));
+          const shown = withoutAnnouncement(result, key);
+          if (shown) rt.output(shown);
+        },
+      },
+    ],
+  };
+}
+
+const withoutAnnouncement = (result: string, key: AuthorityKey | null): string =>
+  (key?.encrypted === true && result.startsWith(key.announcement) ? result.slice(key.announcement.length).replace(/^\n/, '') : result);
+
 function caSigningPlan(tokens: readonly string[], device: OpensslPlannerDevice): CommandInteractionPlan | null {
   const flags = new Set(tokens);
   const standalone = ['-batch', '-revoke', '-gencrl', '-updatedb', '-status', '-help', '-spkac', '-ss_cert'];
   if (standalone.some((flag) => flags.has(flag)) || !(flags.has('-in') || flags.has('-infiles'))) return null;
-  const keyPath = flags.has('-passin') ? undefined : tokens[tokens.indexOf('-keyfile') + 1];
-  const keyText = keyPath === undefined ? null : device.readTextFile?.(keyPath) ?? null;
-  const asksKeyPassPhrase = keyText !== null && isEncryptedPrivateKeyPem(keyText);
+  const key = authorityKey(tokens, device);
+  const asksKeyPassPhrase = key?.encrypted === true;
   let passin: string[] = [];
   const pipeline = (answers: string, extra: readonly string[]): string =>
     `printf '%s' ${shellQuote(answers)} | ${[...tokens, ...passin, ...extra].map(shellQuote).join(' ')}`;
   return {
     steps: [
-      ...(asksKeyPassPhrase ? secretSteps(`Enter pass phrase for ${keyPath}:`, 'key_pass_phrase', 0, false) : []),
+      ...(asksKeyPassPhrase
+        ? [{ kind: 'output' as const, lines: [key.announcement] }, ...secretSteps(`Enter pass phrase for ${key.path}:`, 'key_pass_phrase', 0, false)] : []),
       {
         kind: 'run',
         run: async (rt: InteractionRuntime) => {
           if (asksKeyPassPhrase) passin = ['-passin', `pass:${rt.values.get('key_pass_phrase') ?? ''}`];
-          const preview = await rt.exec(pipeline('n\n', []));
+          const preview = withoutAnnouncement(await rt.exec(pipeline('n\n', [])), key);
           const at = preview.indexOf(SIGN_PROMPT);
           if (at < 0) { rt.values.set('ca_failed', '1'); if (preview) rt.output(preview); return; }
           rt.output(preview.slice(0, at).replace(/\n$/, ''));
@@ -306,7 +348,7 @@ function caSigningPlan(tokens: readonly string[], device: OpensslPlannerDevice):
 
 const KEY_FILE_OPTIONS: Readonly<Record<string, readonly string[]>> = {
   rsa: ['-in'], pkey: ['-in'], ec: ['-in'], pkcs8: ['-in'],
-  req: ['-key'], x509: ['-signkey', '-CAkey'], ca: ['-keyfile'],
+  req: ['-key'], x509: ['-signkey', '-CAkey'],
   pkeyutl: ['-inkey'], rsautl: ['-inkey'], ocsp: ['-rkey'],
 };
 
@@ -342,7 +384,7 @@ export function buildOpensslInteractionPlan(
   if (sub === 'enc') return encryptionPlan(tokens);
   if (sub !== undefined && ENC_ALGOS[sub] !== undefined) return encryptionPlan(tokens, sub);
   if (sub === 'passwd') return passwdPlan(tokens);
-  if (sub === 'ca') return caSigningPlan(tokens, device) ?? encryptedKeyPlan(tokens, device);
+  if (sub === 'ca') return caSigningPlan(tokens, device) ?? authorityKeyPlan(tokens, device);
   if (sub === 'genrsa') return keyWritingPlan(tokens, '-passout');
   if (sub === 'genpkey') return keyWritingPlan(tokens, '-pass');
   if (sub === 'rsa' || sub === 'pkey' || sub === 'ec') return encryptedKeyPlan(tokens, device) ?? keyWritingPlan(tokens, '-passout');

@@ -1,6 +1,6 @@
 import { bytesToFileText, bytesToHex, fileTextToBytes, } from '@/crypto/encoding';
 import { decodeOcspRequest, decodeOcspResponse, encodeOcspRequest, encodeOcspResponse, requestDataOf, responseDataOf } from '@/network/pki/der/OcspDer';
-import { canonicalSerial, signatureFromDer, signatureToDer } from '@/network/pki/der/X509Der';
+import { canonicalSerial, } from '@/network/pki/der/X509Der';
 import {
   certIdIsIssuedBy, ocspCertIdFor, ocspCertIdForSerial, OCSP_REQUEST_CONTENT_TYPE, ocspReasonName, responderIdOf, sameCertId, signOcspResponse,
   type OcspCertId, type OcspHashAlgorithm, type OcspRequestMessage, type OcspResponseMessage, type OcspSingle,
@@ -21,6 +21,7 @@ import { fetchUnsupported, keyMismatchErrors, printErrors, withErrors, type Queu
 import { type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 import { outputRefusal, readInputText, refused, type Loaded } from './OpenSslIo';
 import { loadCertificate, loadCertificates, loadPrivateKey, passPhraseFailure, passPhraseSource } from './OpenSslKeys';
+import { corruptedSignature } from './OpenSslSigning';
 import { parseCommandLine, type CommandLine } from './OpenSslOptions';
 import { opensslDate } from './OpenSslText';
 import { Transcript } from './OpenSslTranscript';
@@ -312,7 +313,7 @@ class OcspCommand {
       ...(request.nonce === undefined ? {} : { nonce: request.nonce }),
       responderCertificates: line.has('resp_no_certs') ? [] : [responder.certificate, ...responder.others],
     }, responder.key, responder.algorithm.value);
-    return line.has('badsig') ? corrupted(signed) : signed;
+    return line.has('badsig') ? { ...signed, signature: corruptedSignature(signed.signature!) } : signed;
   }
 
   private fetched(request: OcspRequestMessage | null, endpoint: Endpoint | null, respin: string | undefined): OcspResponseMessage | null {
@@ -451,13 +452,6 @@ const ADDRESS_IN_USE: readonly QueuedError[] = [
   { code: 0x80000062, library: 'system library', routine: 'BIO_listen', reason: 'Address already in use', file: '../crypto/bio/bio_sock2.c', line: 246, data: 'calling bind()' },
   { code: 0x10000075, library: 'BIO routines', routine: 'BIO_listen', reason: 'unable to bind socket', file: '../crypto/bio/bio_sock2.c', line: 248 },
 ];
-
-function corrupted(response: OcspResponseMessage): OcspResponseMessage {
-  const algorithm = response.signatureAlgorithm!;
-  const bytes = Uint8Array.from(signatureToDer(algorithm, response.signature!));
-  bytes[bytes.length - 1] ^= 1;
-  return { ...response, signature: signatureFromDer(algorithm, bytes) };
-}
 
 export function runOcsp(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   const parsed = parseCommandLine(OCSP_OPTIONS, argv);
