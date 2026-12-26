@@ -217,7 +217,7 @@ import { cmdPing, pingExitCode } from './windows/WinPing';
 import { cmdArp } from './windows/WinArp';
 import { cmdGetmac } from './windows/WinGetmac';
 import { REMOTE_CAPABLE_COMMANDS, extractRemoteTarget, credentialWithoutComputer, invalidSyntax, type RemoteTarget } from './windows/WinRemoteTarget';
-import { findInvalidWindowsArgument, invalidArgumentError, SYSTEMINFO_SWITCHES } from './windows/WinSwitchGuard';
+import { findInvalidWindowsArgument, GPRESULT_SWITCHES, invalidArgumentError, SYSTEMINFO_SWITCHES } from './windows/WinSwitchGuard';
 import { cmdTracert, tracertHostOf, type TracertHost } from './windows/WinTracert';
 import { cmdRoute } from './windows/WinRoute';
 import { cmdWevtutil } from './windows/WinWevtutil';
@@ -300,10 +300,12 @@ import { peerLiveness } from '@/network/protocols/ssh/sessionLiveness';
 // eslint-disable-next-line no-restricted-imports
 import { EquipmentRegistry } from '../equipment/EquipmentRegistry';
 import type { EventLogEntry } from './windows/PSEventLogProvider';
-import { type DomainMembership, type DomainPrincipal, type DomainPrincipals, type DomainSession, DomainTokenIdentity, type GroupPolicyClientState, type WindowsDomainState, parseDomainQualifiedUser } from './windows/domain/DomainTypes';
+import { type DomainMembership, type DomainPrincipal, type DomainPrincipals, type DomainSession, DomainTokenIdentity, type GroupPolicyClientState, type GroupPolicySource, type WindowsDomainState, parseDomainQualifiedUser } from './windows/domain/DomainTypes';
 import { joinDomain, type DomainJoinResult } from './windows/domain/DomainJoinClient';
 import { expandTokenIdentity, logonDomainUser, lookupDomainSession, lookupDomainPrincipal } from './windows/domain/DomainLogonClient';
 import { pullGroupPolicy } from './windows/domain/GpoPullClient';
+import { renderGroupPolicyResult } from './windows/domain/GroupPolicyResultReport';
+import { domainRoleOf, osConfigurationName, type WindowsDomainRole } from './windows/domain/DomainRole';
 import { processLapsPolicy } from './windows/laps/LapsClient';
 import { LapsDirectory } from './windows/laps/LapsDirectory';
 import { httpCertificateBindings } from './windows/server/iis/HttpCertificateBinding';
@@ -2877,6 +2879,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       lastAppliedAt: this.gpoLastAppliedAt ? this.gpoLastAppliedAt.toISOString() : null,
       logonBanner: this.gpoLogonBanner ? { ...this.gpoLogonBanner } : null,
       startupScript: this.gpoStartupScript,
+      ...(this.gpoSource === null ? {} : { source: this.gpoSource }),
       signature: this.gpoLastSignature,
       refreshCycle: this.gpoRefreshCycle,
     };
@@ -2907,6 +2910,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.gpoLastAppliedAt = gp.lastAppliedAt ? new Date(gp.lastAppliedAt) : null;
     this.gpoLogonBanner = gp.logonBanner ? { ...gp.logonBanner } : null;
     this.gpoStartupScript = gp.startupScript;
+    this.gpoSource = gp.source ?? null;
     this.gpoLastSignature = gp.signature;
     this.gpoRefreshCycle = gp.refreshCycle;
   }
@@ -3403,6 +3407,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private lockedBy: string | null = null;
   private lockOrigin: 'user' | 'screensaver' | null = null;
   private gpoStartupScript: string | null = null;
+  private gpoSource: GroupPolicySource | null = null;
 
   private logonElevation: 'full' | 'filtered' | null = null;
   private elevationPrompt: ElevationPrompt | null = null;
@@ -3589,6 +3594,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       appliedGpoNames = rsop.appliedGpoNames;
       appliedUserGpoNames = rsop.appliedUserGpoNames;
       settings = rsop.settings;
+      this.gpoSource = {
+        ...localStore.policySubjects(this.getHostname(), userSam),
+        domainController: `${this.getHostname()}.${localStore.dnsName}`, site: localStore.siteForDc(this.getHostname()),
+      };
     } else {
       const result = pullGroupPolicy(this.getTcpStack(), this.domainMembership, this.getHostname(), userSam);
       if (!result.ok) {
@@ -3599,6 +3608,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       appliedGpoNames = result.appliedGpoNames;
       appliedUserGpoNames = result.appliedUserGpoNames;
       settings = result.settings;
+      this.gpoSource = result.source ?? null;
     }
     if (wantsComputer && settings.accountPolicy) this.accountsPolicy.applyGpoOverrides(settings.accountPolicy);
     if (wantsComputer && settings.logonBanner !== undefined) this.gpoLogonBanner = settings.logonBanner;
@@ -3720,41 +3730,36 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return { netbiosName: store.netbiosName, dcAddress: own };
   }
 
-  /** `gpresult /r` — RSoP summary text, matching the real tool's section layout. */
-  cmdGpresult(): string {
+  cmdGpresult(args: readonly string[] = []): string {
+    const invalid = findInvalidWindowsArgument(args, GPRESULT_SWITCHES);
+    if (invalid !== null) return invalidArgumentError('gpresult', invalid);
+    const asked = args[args.findIndex((arg) => arg.toLowerCase() === '/scope') + 1]?.toLowerCase();
+    const scope = asked === 'computer' || asked === 'user' ? asked : 'both';
     const domain = this.domainMembership ?? this.domainControllerIdentity();
     if (!domain) {
       return 'gpresult : The processing of Group Policy failed. This computer is not a member of a domain.';
     }
-    const lines: string[] = [
-      'Microsoft (R) Windows (R) Operating System Group Policy Result tool v2.0',
-      'Copyright (C) Microsoft Corp. 1981-2001',
-      '',
-      `RSOP data for ${this.domainSession?.sam === this.userMgr.currentUser ? domain.netbiosName : this.getHostname()}\\${this.userMgr.currentUser} on ${this.getHostname()} : Logging Mode`,
-      '-------------------------------------------------------------',
-      '',
-      'COMPUTER SETTINGS',
-      '------------------',
-      `    Last time Group Policy was applied: ${this.gpoLastAppliedAt ? `${this.gpoLastAppliedAt.toLocaleDateString('en-US', { timeZone: 'UTC' })} at ${this.gpoLastAppliedAt.toLocaleTimeString('en-US', { timeZone: 'UTC' })}` : 'N/A'}`,
-      `    Group Policy was applied from:      ${domain.dcAddress}`,
-      `    Domain Name:                        ${domain.netbiosName}`,
-      `    Domain Type:                        Windows Active Directory`,
-      '',
-      '    Applied Group Policy Objects',
-      '    -----------------------------',
-    ];
-    if (this.gpoAppliedNames.length === 0) lines.push('        N/A');
-    else for (const name of this.gpoAppliedNames) lines.push(`        ${name}`);
-    if (this.gpoLogonBanner) {
-      lines.push('', '    Legal Notice', '    ------------', `        Caption: ${this.gpoLogonBanner.title}`, `        Text:    ${this.gpoLogonBanner.text}`);
-    }
-    if (this.gpoStartupScript) {
-      lines.push('', '    Startup Scripts', '    ---------------', `        ${this.gpoStartupScript}`);
-    }
-    lines.push('', 'USER SETTINGS', '------------------', '', '    Applied Group Policy Objects', '    -----------------------------');
-    if (this.gpoAppliedUserNames.length === 0) lines.push('        N/A');
-    else for (const name of this.gpoAppliedUserNames) lines.push(`        ${name}`);
-    return lines.join('\n');
+    const user = this.userMgr.currentUser;
+    const applied = this.gpoLastAppliedAt;
+    return renderGroupPolicyResult({
+      scope, user, hostname: this.getHostname(),
+      domainUser: this.domainSession?.sam === user || (this.getDirectoryStore()?.policySubjects(this.getHostname(), user).userDn ?? null) !== null,
+      osConfiguration: osConfigurationName(this.domainRole()), osVersion: this.getIdentity().os.version,
+      profilePath: `C:\\Users\\${user}`, domainName: domain.netbiosName, fallbackController: domain.dcAddress, source: this.gpoSource,
+      lastApplied: applied ? `${applied.toLocaleDateString('en-US', { timeZone: 'UTC' })} at ${applied.toLocaleTimeString('en-US', { timeZone: 'UTC' })}` : 'N/A',
+      linkKbps: Math.max(0, ...this.getInterfaces().filter((port) => port.getIPAddress() !== null).map((port) => port.getNegotiatedSpeed() * 1000)),
+      policyValues: this.groupPolicySystemValues(), computerPolicies: this.gpoAppliedNames, userPolicies: this.gpoAppliedUserNames,
+      logonBanner: this.gpoLogonBanner, startupScript: this.gpoStartupScript,
+    });
+  }
+
+  domainRole(): WindowsDomainRole {
+    const store = this.getDirectoryStore();
+    const primary = store?.getDomainFsmoRoleOwner('PDCEmulator').toLowerCase() === this.getHostname().toLowerCase();
+    return domainRoleOf({
+      server: this.getIdentity().os.prettyName.includes('Server'), member: this.domainMembership !== null,
+      controller: store === null ? null : primary ? 'primary' : 'backup',
+    });
   }
 
   /** `net session` — inbound SMB sessions from other computers connected to shares on THIS device. */
@@ -5714,7 +5719,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'rwinsta': return this.rdpCommand(ctx => cmdLogoff(ctx, args));
       case 'tsdiscon': return this.rdpCommand(ctx => cmdTsdiscon(ctx, args));
       case 'gpupdate': return this.cmdGpupdate(args);
-      case 'gpresult': return this.cmdGpresult();
+      case 'gpresult': return this.cmdGpresult(args);
       case 'dsregcmd': {
         const whfb = this.registry.getItemPropertyValues('HKLM\\SOFTWARE\\Policies\\Microsoft\\PassportForWork');
         const helloEnabledByPolicy = Number(whfb?.['Enabled'] ?? 0) === 1;
@@ -6502,6 +6507,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       hostname: this.hostname,
       isAdmin: this.userMgr.isCurrentUserAdmin(),
       os: this.getIdentity().os,
+      domainRole: this.domainRole(),
       bootedAt: () => this.getLifecycle().bootedAt() ?? null,
       installedUpdates: () => installedUpdates(this.registry),
       startupCommands: () => startupCommands(this.registry),

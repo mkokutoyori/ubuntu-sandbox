@@ -52,6 +52,7 @@ import { IPAddress, IPv6Address, MACAddress, SubnetMask } from '@/network/core/t
 import type { NetNeighborPlan, NetNeighborState } from '@/network/devices/windows/netNeighbor';
 import { isValidIPv4 } from '@/network/core/ip';
 import { findHostByAddress } from '@/network/devices/linux/network/HostLookup';
+import { INBOX_PRINTERS } from '@/network/devices/windows/installedPrinters';
 import { discoverDc, rootDnOf } from '@/network/devices/windows/domain/DcHostnameDiscovery';
 import { dialLdap } from '@/network/devices/windows/server/ad/ldap/LdapClient';
 import type { PSScriptBlock } from '@/powershell/parser/PSASTNode';
@@ -103,7 +104,7 @@ import type {
   IClusterProvider, ClusterOpResult, ClusterNodeInfo, ClusterPeerInfo, ClusterGroupInfo,
   IWsusProvider,
   IWindowsUpdateProvider,
-  IPrintProvider, PrintOpResult, PrintJobInfo,
+  IPrintProvider, PrinterInfo, PrintOpResult, PrintJobInfo,
   ILicensingProvider, LicenseStateInfo,
   IDnsServerProvider, DnsOpResult, DnsZoneInfo, DnsRecordInfo, DnsDynamicUpdateMode, DnsRecordSpec, DnsForwarderInfo,
   DnsPrimaryZoneOptions, DnsPrimaryZoneChanges, DnsTransferPolicy, DnsCacheEntryInfo, DnsCacheSettings, DnsEdnsSettings, DnsGlobalNames, DnsServerSettingEntry, DnsServerSettingValue, DnsDiagnosticsChanges, DnsDiagnosticsEntry, ServerStatisticsSnapshot, DnsZoneStatisticsResult, ClientSubnetAction, ClientSubnetView, ResponseRateLimitingChanges, ResponseRateLimitingSettings, NewPolicy, PolicyChanges, PolicyView, DnsPolicyListResult, DnsZoneScopeListResult, RecursionScopeChanges, RecursionScopeView, GlobalQueryBlock, DnsRootHintInfo, DnsNotifyPolicy, DnsRecordOptions, DnsZoneAgingInfo, DnsScavengingInfo,
@@ -3149,6 +3150,10 @@ class WindowsComputerAdapter implements IComputerProvider {
     return this.device().joinDomainNow(domainName, dcAddress, credential.username, credential.password, opts);
   }
 
+  domainRole(): number { return this.pc.domainRole(); }
+
+  domainDnsName(): string | null { return this.getDomainInfo()?.dnsName ?? this.pc.getDirectoryStore()?.dnsName ?? null; }
+
   getDomainInfo(): DomainMembershipInfo | null {
     return this.device().getDomainMembership();
   }
@@ -3955,6 +3960,15 @@ class WindowsPrintAdapter implements IPrintProvider {
     return role;
   }
 
+  listPrinters(): PrinterInfo[] | 'spooler-stopped' {
+    if (this.pc.getServiceManager().getService('Spooler')?.state !== 'Running') return 'spooler-stopped';
+    const role = this.pc.getPrintServerRole();
+    const shared = (role?.sharedPrinters() ?? []).map((shareName) => ({
+      name: shareName, driverName: '', portName: '', shareName, jobCount: role?.listJobs(shareName).length ?? 0,
+    }));
+    return [...shared, ...INBOX_PRINTERS.map((printer) => ({ ...printer, jobCount: 0 }))];
+  }
+
   addPrinter(shareName: string): PrintOpResult { return this.requireRole('Add-Printer').addPrinter(shareName); }
 
   getPrintJobs(shareName: string): PrintJobInfo[] {
@@ -4235,7 +4249,7 @@ export function createWindowsPSProviders(
     defender:       { engine: pc.defender, isAdmin: () => pc.getUserManager().isCurrentUserAdmin(), machineId: () => pc.machineUuid() },
     windowsUpdate:  new WindowsUpdateClientAdapter(pc),
     power:          { request: (kind) => pc.power.requestFromCim(kind) },
-    print:          pc.getRoleManager() ? new WindowsPrintAdapter(pc) : null,
+    print:          new WindowsPrintAdapter(pc),
     licensing:      new WindowsLicensingAdapter(pc),
     capabilities:   new WindowsCapabilityAdapter(pc),
   };

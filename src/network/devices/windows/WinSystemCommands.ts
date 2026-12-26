@@ -21,7 +21,8 @@ import { splitCmdArgs } from './cmdline';
 import type { ProcessSession } from './WindowsProcessManager';
 import { adapterDisplayName, type WindowsAdapterIdentity } from './netAdapter';
 import type { InstalledUpdate } from './updates/InstalledUpdates';
-import { aliasNotFound, parseWmicProperties, wmicQuery } from './Wmic';
+import { osConfigurationName, type WindowsDomainRole } from './domain/DomainRole';
+import { aliasNotFound, parseWmicProperties, wmicList, wmicQuery } from './Wmic';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { csvLine, renderListBlock } from './WinListFormat';
 
@@ -69,6 +70,7 @@ export interface WinSystemContext {
   readonly isAdmin: boolean;
   /** OS identity block (systeminfo header). */
   readonly os: { prettyName: string; version: string };
+  readonly domainRole: WindowsDomainRole;
   /** Boot timestamp, when the host lifecycle reports one. */
   bootedAt(): Date | null;
   readonly timezone?: string;
@@ -155,8 +157,7 @@ export function cmdSysteminfo(ctx: WinSystemContext): string {
   lines.push(`OS Name:                   ${ctx.os.prettyName}`);
   lines.push(`OS Version:                ${ctx.os.version}`);
   lines.push(`OS Manufacturer:           Microsoft Corporation`);
-  const memberRole = ctx.os.prettyName.includes('Server') ? 'Member Server' : 'Member Workstation';
-  lines.push(`OS Configuration:          ${memberRole}`);
+  lines.push(`OS Configuration:          ${osConfigurationName(ctx.domainRole)}`);
   lines.push(`OS Build Type:             Multiprocessor Free`);
   const bootedAt = ctx.bootedAt();
   if (bootedAt) {
@@ -728,6 +729,7 @@ export function cmdWmic(ctx: WinSystemContext, args: string[]): string {
   if (joined.startsWith('nicconfig')) return wmicNicConfig(ctx);
 
   const alias = args[0];
+  if (args[1]?.toLowerCase() === 'list') return wmicList(ctx, alias, args[2]) ?? aliasNotFound(alias);
   const getIndex = args.findIndex((a) => a.toLowerCase() === 'get');
   if (getIndex > 1) return aliasNotFound(alias);
   const asked = getIndex < 0 ? [] : parseWmicProperties(args.slice(getIndex + 1));

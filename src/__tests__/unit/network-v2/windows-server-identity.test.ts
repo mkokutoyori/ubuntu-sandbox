@@ -44,7 +44,7 @@ describe('4-source identity coherence — windows-server', () => {
 
     const systeminfo = await srv.executeCmdCommand('systeminfo');
     expect(systeminfo).toContain('Windows Server 2022 Standard');
-    expect(systeminfo).toContain('Member Server');
+    expect(systeminfo).toContain('Standalone Server');
 
     const wmic = await srv.executeCmdCommand('wmic os get caption');
     expect(wmic).toContain('Microsoft Windows Server 2022 Standard');
@@ -70,7 +70,7 @@ describe('4-source identity coherence — windows-pc (unaffected by server chang
 
     const systeminfo = await pc.executeCmdCommand('systeminfo');
     expect(systeminfo).toContain('Windows 11 Pro');
-    expect(systeminfo).toContain('Member Workstation');
+    expect(systeminfo).toContain('Standalone Workstation');
     expect(systeminfo).not.toContain('Server');
 
     const wmic = await pc.executeCmdCommand('wmic os get caption');

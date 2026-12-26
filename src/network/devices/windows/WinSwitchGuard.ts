@@ -28,3 +28,6 @@ export const TASKLIST_SWITCHES: WindowsSwitchSet = {
 export const SYSTEMINFO_SWITCHES: WindowsSwitchSet = {
   switches: ['/s', '/u', '/p', '/fo', '/nh', '/?'], valued: ['/s', '/u', '/p', '/fo'],
 };
+export const GPRESULT_SWITCHES: WindowsSwitchSet = {
+  switches: ['/r', '/v', '/z', '/scope', '/?'], valued: ['/scope'],
+};

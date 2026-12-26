@@ -8,6 +8,7 @@
 
 import { simulationDate } from '@/network/core/SystemClock';
 
+import { DEFAULT_PRINTER } from './installedPrinters';
 import type { WinCommandContext } from './WinCommandExecutor';
 import { requireWindowsService } from './WinFeatureGate';
 
@@ -41,7 +42,7 @@ export function cmdPrint(ctx: WinCommandContext, args: string[]): string {
   }
   // /D:device flag — strip it for the printer name.
   const deviceArg = args.find(a => /^\/D:/i.test(a));
-  const printer = deviceArg ? deviceArg.slice(3) : 'Microsoft Print to PDF';
+  const printer = deviceArg ? deviceArg.slice(3) : DEFAULT_PRINTER;
   const files = args.filter(a => !a.startsWith('/'));
   if (files.length === 0) {
     return `Usage: PRINT [/D:device] [[drive:][path]filename[...]]`;

@@ -623,6 +623,8 @@ export interface IComputerProvider {
   join(domainName: string, credential: { username: string; password: string }, server?: string, opts?: { ouPath?: string; newName?: string }): AdOpResult;
   /** This machine's domain-join state, or null while in a workgroup. */
   getDomainInfo(): DomainMembershipInfo | null;
+  domainRole(): number;
+  domainDnsName(): string | null;
   /** `Get-ADDomainController -Discover` from a domain-joined machine that isn't itself a DC — a real CLDAP-style dial to the known DC address to learn its actual computer name (`DcHostnameDiscovery`), same mechanism `Add-Computer` already uses during join. `null` while in a workgroup, or if the DC can't be reached. */
   discoverDomainController(): { hostName: string } | null;
   /** `Test-ComputerSecureChannel` — a real LDAP bind to the DC as this machine's own computer account (`<name>$` / the cached machine secret), the same "does the DC still agree with my machine password" check NetLogon's secure channel verifies. `false` while in a workgroup or if the DC can't be reached. */
@@ -1180,7 +1182,12 @@ export interface PrintJobInfo {
   id: number; document: string; owner: string; submittedAt: number; size: number; status: PrintJobStatusInfo;
 }
 
+export interface PrinterInfo {
+  name: string; driverName: string; portName: string; shareName: string; jobCount: number;
+}
+
 export interface IPrintProvider {
+  listPrinters(): PrinterInfo[] | 'spooler-stopped';
   /** `Add-Printer -ShareName <name>` — exposes a new shared queue, reachable by remote hosts via LPD (RFC 1179, TCP/515). */
   addPrinter(shareName: string): PrintOpResult;
   /** `Get-PrintJob -PrinterName <shareName>`. */

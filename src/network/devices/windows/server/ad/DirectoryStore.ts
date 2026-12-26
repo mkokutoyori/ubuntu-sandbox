@@ -814,6 +814,12 @@ export class DirectoryStore {
     );
   }
 
+  policySubjects(computerName: string, userSam?: string): { computerDn: string | null; userDn: string | null } {
+    const computer = this.findComputerEntry(computerName);
+    const user = userSam ? this.findUserEntry(userSam) : null;
+    return { computerDn: computer ? formatDN(computer.dn) : null, userDn: user ? formatDN(user.dn) : null };
+  }
+
   private gpoEntryAt(dn: string): DirectoryEntry | null {
     try { return this.tree.getByDn(parseDN(dn)); } catch { return null; }
   }

@@ -1024,6 +1024,9 @@ function pickDefaultColumns(keys: string[]): string[] | null {
   if (lower.has('servername') && lower.has('sharename') && lower.has('credential') && lower.has('dialect')) {
     return ['ServerName', 'ShareName', 'UserName', 'Credential', 'Dialect', 'NumOpens'];
   }
+  if (lower.has('drivername') && lower.has('portname') && lower.has('published') && lower.has('devicetype')) {
+    return ['Name', 'ComputerName', 'Type', 'DriverName', 'PortName', 'Shared', 'Published', 'DeviceType'];
+  }
   if (lower.has('zonescope') && lower.has('filename') && lower.has('zonename')) {
     return ['ZoneScope', 'FileName'];
   }

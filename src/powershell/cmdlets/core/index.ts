@@ -325,7 +325,7 @@ import {
   GetWsusProductCmdlet, SetWsusProductCmdlet, GetWsusUpdateCmdlet, ApproveWsusUpdateCmdlet, DenyWsusUpdateCmdlet, GetWsusServerCmdlet, GetWsusComputerCmdlet, SetWUSettingsCmdlet, GetWindowsUpdateCmdlet,
 } from './WsusCmdlets';
 import { DEFENDER_CMDLETS } from './DefenderCmdlets';
-import { AddPrinterCmdlet, GetPrintJobCmdlet, RemovePrintJobCmdlet } from './PrintCmdlets';
+import { AddPrinterCmdlet, GetPrintJobCmdlet, GetPrinterCmdlet, RemovePrintJobCmdlet } from './PrintCmdlets';
 
 /**
  * Register all core (provider-independent) cmdlets into the given registry.
@@ -690,6 +690,7 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   // ── Printing (client-available) ──────────────────────────────────────────
   registry.register(new AddPrinterCmdlet());
   registry.register(new GetPrintJobCmdlet());
+  registry.register(new GetPrinterCmdlet());
   registry.register(new RemovePrintJobCmdlet());
 
   // ── Native CLI shims (sync subset) ────────────────────────────────────────
