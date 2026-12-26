@@ -22,6 +22,7 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import type { ServiceSocketServer } from './linux/ports/ServiceSocketServer';
 import { mentionsNetworkPath } from '@/bash/runtime/ShellConnection';
 import { ShellNetworkPort } from './linux/ShellNetworkPort';
 import type { ClientProcess, ClientProgram } from '../equipment/HostCapabilities';
@@ -786,7 +787,6 @@ export abstract class LinuxMachine extends EndHost
     this.tcpv2.setEphemeralRange(32768, 60999);
     this.tcpv2.setPortSelection(new LinuxPortSelection());
     this.enableUdpLite();
-    this.initDefaultSockets(profile.isServer);
     this.executor.setLocalDevice(this);
     this.executor.attachTtyDevices((name) => this.tty.device(name));
     this.executor.bindClock({
@@ -1976,20 +1976,6 @@ export abstract class LinuxMachine extends EndHost
     // posée hors de la projection. Il déclare donc son serveur — APRÈS
     // l'avoir ouverte — sinon `ss` cacherait un port joignable, l'erreur
     // symétrique de celle que §P0 corrige et tout aussi trompeuse.
-    // Le listener TNS est dans le même cas depuis docs/PRD-Manquements.md
-    // §M1 : son écoute est réelle et ouverte à l'amorçage, hors de la
-    // projection. La dette qui était écrite ici — « sans écoute réelle »
-    // — n'existe plus, et `close` ferme donc vraiment : `systemctl stop
-    // oracle-ohasd` retire le port, comme `lsnrctl stop`. Un `close` qui
-    // ne fermait rien laissait l'unité arrêtée et le port ouvert.
-    this.executor.registerServiceSocketServer('oracle-ohasd', {
-      open: () => { this.bindTnsListener(); return true; },
-      close: () => {
-        for (const addr of ['0.0.0.0', '::']) {
-          try { this.getTcpStack().closeListener(TNS_PORT, addr); } catch { /* déjà fermé */ }
-        }
-      },
-    });
     this.executor.registerServiceSocketServer('systemd-resolved', {
       open: () => this.resolvedStubBound,
       close: () => { /* le stub appartient au resolver, pas à la projection */ },
@@ -4318,23 +4304,6 @@ export abstract class LinuxMachine extends EndHost
     );
   }
 
-  // ─── Default OS sockets ──────────────────────────────────────────────
-
-  /**
-   * Pre-populate the socket table with services that are always running
-   * on a freshly booted Linux machine.  The PIDs match the static values
-   * used by ps/netstat output so the two are coherent.
-   */
-  private initDefaultSockets(isServer: boolean): void {
-    // Les deux `bind()` de sshd sont partis : `attachSshTcpListeners()`
-    // ouvre les écoutes v4 ET v6 en portant pid, nom et bannière, donc
-    // les lignes de `ss` viennent de l'écoute elle-même (§P2b).
-    // L'entrée 127.0.0.53:53 est posée par bindResolvedStub(), avec un
-    // vrai gestionnaire derrière — plus un bind() décoratif.
-
-    if (isServer) this.bindTnsListener();
-  }
-
   /**
    * Le listener TNS, réellement à l'écoute dès l'amorçage
    * (docs/PRD-Sockets-Une-Seule-Verite.md §P2c).
@@ -4362,15 +4331,18 @@ export abstract class LinuxMachine extends EndHost
     socket.close();
   }
 
-  private bindTnsListener(): void {
-    const stack = this.getTcpStack();
-    const identity = { pid: 2001, processName: 'tnslsnr', banner: TNS_BOOT_BANNER };
-    for (const addr of ['0.0.0.0', '::']) {
-      try {
-        stack.listen(TNS_PORT, { onAccept: (socket) => this.acceptTnsConnection(socket), identity }, addr);
-      } catch { /* déjà ouvert */ }
-    }
-  }
+  private readonly bootTnsSockets: ServiceSocketServer = {
+    open: (spec, identity) => {
+      if (this.getTcpStack().listListeners().some(({ localPort }) => localPort === spec.port)) return true;
+      for (const address of ['0.0.0.0', '::']) {
+        this.getTcpStack().listen(spec.port, { onAccept: (socket) => this.acceptTnsConnection(socket), identity: { ...identity, banner: TNS_BOOT_BANNER } }, address);
+      }
+      return true;
+    },
+    close: (spec) => {
+      for (const address of ['0.0.0.0', '::']) this.getTcpStack().closeListener(spec.port, address);
+    },
+  };
 
   // ─── Ports ───────────────────────────────────────────────────────────
 
@@ -6749,6 +6721,8 @@ export abstract class LinuxMachine extends EndHost
       execStop?: string;
       user?: string;
       after?: string[];
+      partOf?: string;
+      wantedBy?: string;
       listener?: {
         processName: string;
         daemonCommand?: string;
@@ -6765,6 +6739,7 @@ export abstract class LinuxMachine extends EndHost
     if (spec.after && spec.after.length > 0) {
       lines.push(`After=${spec.after.map(a => a.endsWith('.target') || a.endsWith('.service') ? a : a + '.service').join(' ')}`);
     }
+    if (spec.partOf) lines.push(`PartOf=${spec.partOf}`);
     lines.push(
       '',
       '[Service]',
@@ -6777,7 +6752,7 @@ export abstract class LinuxMachine extends EndHost
       'Restart=on-failure',
       '',
       '[Install]',
-      'WantedBy=multi-user.target',
+      `WantedBy=${spec.wantedBy ?? 'multi-user.target'}`,
       '',
     );
     this.executor.vfs.writeFile(path, lines.join('\n'), 0, 0, 0o022);
@@ -6788,17 +6763,9 @@ export abstract class LinuxMachine extends EndHost
     // start/stop — netstat/ss/ps stay coherent with the service state.
     if (spec.listener) {
       mgr.registerServiceListener(spec.name, spec.listener);
-      // Une unité installée à l'exécution DÉCLARE son écoute : le
-      // sous-système qui la pose affirme posséder le démon, et c'est cette
-      // affirmation qui vaut serveur. La règle de docs/PRD-Nginx.md §P0
-      // porte sur la table statique `SERVICE_LISTENERS`, où vit le décor.
-      // Réserve honnête : le listener TNS d'Oracle passe par ici et n'a
-      // toujours pas de boucle d'acceptation réelle — voir la dette notée
-      // au point de liaison du port 1521.
-      this.executor.registerServiceSocketServer(spec.name, {
-        open: () => true,
-        close: () => { /* l'écoute appartient au sous-système déclarant */ },
-      }, { reconcile: false });
+      const ownsBootPort = spec.listener.sockets.some(({ port }) => port === TNS_PORT);
+      this.executor.registerServiceSocketServer(spec.name,
+        ownsBootPort ? this.bootTnsSockets : { open: () => true, close: () => undefined }, { reconcile: false });
     }
     mgr.daemonReload();
     if (desired === 'active') {
