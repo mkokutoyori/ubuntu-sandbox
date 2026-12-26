@@ -102,7 +102,7 @@ describe('apt installs on this machine', () => {
     const out = await machine.executeCommand('sudo apt remove -y nginx');
     expect(out).toMatch(/The following packages will be REMOVED:\n {2}nginx\n0 upgraded, 0 newly installed, 1 to remove and [1-9]\d* not upgraded\./);
     expect(out).toContain('Removing nginx (1.24.0-1~jammy) ...');
-    expect(await machine.executeCommand('sudo systemctl start nginx')).toContain('Unit nginx.service not found.');
+    expect(await machine.executeCommand('sudo systemctl start nginx')).toContain('Unit nginx.service is masked.');
     expect(await machine.executeCommand('dpkg -l nginx')).toMatch(/^rc  nginx /m);
   });
 

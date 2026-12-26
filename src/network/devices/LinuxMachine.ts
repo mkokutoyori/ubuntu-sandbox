@@ -92,7 +92,7 @@ import { getAddrInfo, lookupFailureText } from './linux/nss/HostLookup';
 import { GAI_CONF_PATH, parseGaiConf } from './linux/network/GaiConf';
 import { GLIBC_POLICY, type DestinationPolicy } from '../layers/internet/DestinationSelection';
 import { LinuxNginxService, type NginxHostFs } from './linux/http/nginx/LinuxNginxService';
-import { apacheProcesses, chronydProcesses, nginxProcesses, postfixProcesses, sshdProcesses } from './linux/service/DaemonProcesses';
+import { apacheProcesses, chronydProcesses, nginxProcesses, postfixProcesses, unattendedUpgradesProcesses, sshdProcesses } from './linux/service/DaemonProcesses';
 import { LinuxTftpdService } from './linux/tftp/LinuxTftpdService';
 import { LinuxVsftpdService } from './linux/ftp/LinuxVsftpdService';
 import { LinuxRadvdService, type RadvdPortView, RADVD_CONFIG_PATH } from './linux/radvd/LinuxRadvdService';
@@ -2380,6 +2380,7 @@ export abstract class LinuxMachine extends EndHost
       this.nginxService?.workerCount(this.executor.hardware.cpu.logicalCpus) ?? 1,
     ));
     this.executor.serviceMgr.describeDaemon('postfix', postfixProcesses);
+    this.executor.serviceMgr.describeDaemon('unattended-upgrades', unattendedUpgradesProcesses);
     this.executor.serviceMgr.describeDaemon('chrony', chronydProcesses);
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'nginx') return;

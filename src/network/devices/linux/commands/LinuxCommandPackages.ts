@@ -73,7 +73,7 @@ export const COMMAND_PACKAGES: Readonly<Record<string, string>> = {
   ping: 'iputils-ping', ping6: 'iputils-ping',
   tracepath: 'iputils-tracepath',
   'dhcp-lease-list': 'isc-dhcp-server', dhcpd: 'isc-dhcp-server',
-  insmod: 'kmod', lsmod: 'kmod', modinfo: 'kmod', modprobe: 'kmod', rmmod: 'kmod',
+  insmod: 'kmod', kmod: 'kmod', lsmod: 'kmod', modinfo: 'kmod', modprobe: 'kmod', rmmod: 'kmod',
   getconf: 'libc-bin', getent: 'libc-bin', iconv: 'libc-bin', ldd: 'libc-bin', locale: 'libc-bin',
   pam_extrausers_chkpwd: 'libpam-modules-bin', unix_chkpwd: 'libpam-modules-bin',
   lldpcli: 'lldpd', lldpd: 'lldpd',

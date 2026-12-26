@@ -3,6 +3,7 @@ export const PACKAGED_FILES: Readonly<Record<string, readonly string[]>> = {
     '/etc/anacrontab',
   ],
   'apache2': [
+    '/lib/systemd/system/apache-htcacheclean.service',
     '/etc/apache2/apache2.conf', '/etc/apache2/envvars', '/etc/apache2/mods-available/access_compat.load', '/etc/apache2/mods-available/alias.load',
     '/etc/apache2/mods-available/auth_basic.load', '/etc/apache2/mods-available/authn_core.load', '/etc/apache2/mods-available/authn_file.load',
     '/etc/apache2/mods-available/authz_core.load', '/etc/apache2/mods-available/authz_groupfile.load', '/etc/apache2/mods-available/authz_host.load',
@@ -174,9 +175,21 @@ export const PACKAGED_FILES: Readonly<Record<string, readonly string[]>> = {
   'sudo': [
     '/etc/pam.d/sudo', '/etc/pam.d/sudo-i', '/etc/sudoers', '/etc/sudoers.d/README',
   ],
+  'rsync': [
+    '/lib/systemd/system/rsync.service',
+  ],
+  'unattended-upgrades': [
+    '/lib/systemd/system/unattended-upgrades.service',
+  ],
+  'lvm2': [
+    '/lib/systemd/system/lvm2-lvmpolld.service', '/lib/systemd/system/lvm2-lvmpolld.socket', '/lib/systemd/system/lvm2.service',
+  ],
   'systemd': [
     '/lib/lsb/init-functions.d/40-systemd', '/lib/systemd/systemd-sysv-install',
-    '/bin/systemd-tmpfiles',
+    '/bin/systemd-tmpfiles', '/lib/systemd/systemd-modules-load', '/lib/systemd/systemd-sysctl', '/lib/systemd/system/cryptdisks-early.service',
+    '/lib/systemd/system/cryptdisks.service', '/lib/systemd/system/hwclock.service', '/lib/systemd/system/kmod.service', '/lib/systemd/system/procps.service',
+    '/lib/systemd/system/rc.service', '/lib/systemd/system/rcS.service', '/lib/systemd/system/systemd-modules-load.service',
+    '/lib/systemd/system/systemd-sysctl.service', '/lib/systemd/system/systemd-tmpfiles-setup.service', '/lib/systemd/system/systemd-user-sessions.service',
     '/etc/sysctl.d/99-sysctl.conf', '/etc/systemd/journald.conf', '/etc/systemd/resolved.conf', '/lib/systemd/system/basic.target',
     '/lib/systemd/system/graphical.target', '/lib/systemd/system/halt.target', '/lib/systemd/system/local-fs.target',
     '/lib/systemd/system/multi-user.target', '/lib/systemd/system/network-pre.target', '/lib/systemd/system/network.target',

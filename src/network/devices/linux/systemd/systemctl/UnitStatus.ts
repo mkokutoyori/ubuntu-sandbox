@@ -84,7 +84,7 @@ function loadedLine(u: LinuxService, { id, loadState }: UnitFacts, color: boolea
   if (loadState === 'bad-setting') return `     Loaded: ${on}bad-setting${off} (Reason: Unit ${id} has a bad unit file setting.)`;
   if (loadState === 'masked') return `     Loaded: masked (Reason: Unit ${id} is masked.)`;
   const vendorPreset = vendorPresetOf(u.enabled);
-  return `     Loaded: loaded (${u.loadedFrom}; ${u.enabled}${vendorPreset === null ? '' : `; vendor preset: ${vendorPreset}`})`;
+  return `     Loaded: loaded (${u.sourcePath ?? u.loadedFrom}; ${u.enabled}${vendorPreset === null ? '' : `; vendor preset: ${vendorPreset}`})`;
 }
 
 function dropInLines(paths: readonly string[]): string[] {

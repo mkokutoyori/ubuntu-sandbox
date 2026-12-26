@@ -1207,11 +1207,10 @@ Brulerie (`linux-server`) :
 - **Plafonds autres que `MemoryMax=`** : `TasksMax=`, `CPUQuota=`, `CPUWeight=`, `IO*=` et les `IPAddress*=` sont acceptes, ecrits en
   drop-in et relus par `show`/`status` comme sur la vraie machine, mais rien ne les applique : le simulateur n'a ni ordonnanceur ni
   controleur de cgroup. La memoire des unites est la somme des RSS de leurs processus, le temps CPU celui que le simulateur leur compte.
-- **Scripts SysV sans leur unite** : `kmod`, `procps`, `rsync`, `lvm2-lvmpolld`, `apache-htcacheclean` et `unattended-upgrades` ont leur script
-  `/etc/init.d` (sonde `probe-sysv-scripts-of-jammy.test.ts`) mais le simulateur n'a pas l'unite native de jammy (`systemd-sysctl.service`,
-  `systemd-modules-load.service`, `rsync.service`...) : `/etc/init.d/procps status` repond `could not be found` et `systemctl enable rsync`
-  dit `is not a native service`. Pour la meme raison les scripts de `dnsmasq`, `sysstat`, `ntpsec`, `lm-sensors` et `nfs-common` ne sont pas
-  poses. Il manque aussi `systemd-sysv-generator` : un script ecrit a la main ne devient pas une unite `generated`.
+- **Scripts SysV sans leur unite** : les scripts de `dnsmasq`, `sysstat`, `ntpsec`, `lm-sensors` et `nfs-common` ne sont pas poses, parce que le
+  simulateur n'a pas l'unite native de ces paquets et que systemd-sysv-generator en ferait des unites `generated` qu'un vrai jammy n'a pas.
+- **Programmes sans moteur derriere une unite posee** : `lvm2-lvmpolld.service` et `apache-htcacheclean.service` lancent un processus qui ne fait rien
+  (ni file de `pvmove`, ni cache disque d'Apache a nettoyer).
 - **Fichiers du journal au format de systemd 252+** : `JournalImage`/`JournalLayout` ecrivent des fichiers COMPACT (offsets de 32 bits),
   les drapeaux `TAIL_ENTRY_BOOT_ID` / `SEALED_CONTINUOUS` et l'en-tete agrandi de 252/254, quand le journald 249.11 de la machine ecrit le
   format a 64 bits (`src/libsystemd/sd-journal/journal-def.h`, v249) ; `journalctl --header` et `--verify` montrent donc des drapeaux
@@ -1223,8 +1222,7 @@ Brulerie (`linux-server`) :
   interactif au terminal : le service lance l'interpreteur sans entree, qui se termine aussitot.
 - **Deux instants d'amorcage** : `HostLifecycle` (lu par `/proc/uptime`, `uptime`, `w`) et `LinuxLogManager.bootTime` (lu par le monotone
   du journal) different : apres un import, `/proc/uptime` vaut `0.00 0.00` quand `journalctl -o short-monotonic` date les lignes a 30 s.
-**Pourquoi ce n'est pas ferme** : chaque unite manquante demande que son programme
-(`systemd-sysctl`, `rsync --daemon`, `lvmpolld`...) tourne vraiment, et le generateur que ces unites existent d'abord ;
+**Pourquoi ce n'est pas ferme** : chaque unite manquante demande que son programme tourne vraiment ;
 reecrire le format des fichiers du journal demande des enregistrements d'un vrai 249 (les oracles sont ceux d'un 255) ;
 les deux horloges d'amorcage sont un changement du chemin
 d'amorcage (voir « Amorcage d'une machine posee sur le canevas » plus haut).

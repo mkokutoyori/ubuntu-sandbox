@@ -39,6 +39,7 @@ export interface PackageEntry {
   readonly summary: string;
   /** Les unités systemd que ce paquet livre, s'il en a. */
   readonly units?: readonly string[];
+  readonly dormantUnits?: readonly string[];
   readonly files?: readonly string[];
   /** Les fichiers de programme que `remove` retire (contrairement à `files`, qui sont de la configuration et ne partent qu'à `purge`). */
   readonly programFiles?: readonly string[];
@@ -63,7 +64,7 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'cron-like program that does not go by time', units: ['anacron'] },
   { name: 'apache2', version: '2.4.52-1ubuntu4', arch: 'amd64',
     summary: 'Apache HTTP Server',
-    units: ['apache2'] },
+    units: ['apache2'], dormantUnits: ['apache-htcacheclean'] },
   { name: 'apparmor', version: '3.0.4-2ubuntu2', arch: 'amd64',
     summary: 'user-space parser utility for AppArmor', units: ['apparmor'], programFiles: ['/lib/apparmor/apparmor.systemd'] },
   { name: 'apport', version: '2.20.11-0ubuntu82.10', arch: 'all',
@@ -264,7 +265,7 @@ const CATALOGUE: readonly PackageEntry[] = [
   { name: 'lsof', version: '4.93.2+dfsg-1.1build2', arch: 'amd64',
     summary: 'Utility to list open files', },
   { name: 'lvm2', version: '2.03.11-2.1ubuntu4', arch: 'amd64',
-    summary: 'Linux Logical Volume Manager', },
+    summary: 'Linux Logical Volume Manager', dormantUnits: ['lvm2-lvmpolld'] },
   { name: 'macchanger', version: '1.7.0-5.4build1', arch: 'amd64',
     summary: 'utility for manipulating the MAC address of network interfaces', files: ['/usr/share/macchanger/OUI.list', '/usr/share/macchanger/wireless.list'] },
   { name: 'mailutils', version: '1:3.14-1', arch: 'amd64',
@@ -338,7 +339,7 @@ const CATALOGUE: readonly PackageEntry[] = [
   { name: 'rpcbind', version: '1.2.6-2build1', arch: 'amd64',
     summary: 'converts RPC program numbers into universal addresses', units: ['rpcbind'], programFiles: ['/sbin/rpcbind'] },
   { name: 'rsync', version: '3.2.3-8ubuntu3', arch: 'amd64',
-    summary: 'fast, versatile, remote (and local) file-copying tool', },
+    summary: 'fast, versatile, remote (and local) file-copying tool', dormantUnits: ['rsync'] },
   { name: 'rsyslog', version: '8.2610.0-1ubuntu1', arch: 'amd64',
     summary: 'reliable system and kernel logging daemon', units: ['rsyslog'] },
   { name: 'rsyslog-relp', version: '8.2610.0-1ubuntu1', arch: 'amd64',
@@ -395,7 +396,7 @@ const CATALOGUE: readonly PackageEntry[] = [
   { name: 'uidmap', version: '1:4.8.1-2ubuntu2.3', arch: 'amd64',
     summary: 'programs to help use subuids', absentFromImage: true },
   { name: 'unattended-upgrades', version: '2.8ubuntu1', arch: 'all',
-    summary: 'automatic installation of security upgrades',
+    summary: 'automatic installation of security upgrades', units: ['unattended-upgrades'],
     files: [...UNATTENDED_UPGRADES_PACKAGE_FILES.map(([path]) => path), ...UNATTENDED_UPGRADES_MESSAGE_FILES.map(({ path }) => path)] },
   { name: 'unzip', version: '6.0-26ubuntu3', arch: 'amd64',
     summary: 'De-archiver for .zip files', },
@@ -430,6 +431,8 @@ const CATALOGUE: readonly PackageEntry[] = [
   { name: 'zip', version: '3.0-12build2', arch: 'amd64',
     summary: 'Archiver for .zip files', },
 ];
+
+export const unitsOf = ({ units = [], dormantUnits = [] }: Pick<PackageEntry, 'units' | 'dormantUnits'>): readonly string[] => [...units, ...dormantUnits];
 
 export function packageIsInstalled(entry: PackageEntry): boolean {
   return entry.absentFromImage !== true;

@@ -1,5 +1,5 @@
 import type { VirtualFileSystem } from '../VirtualFileSystem';
-import { PACKAGE_DB, type InstalledPackage, type PackageEntry } from './PackageDatabase';
+import { PACKAGE_DB, unitsOf, type InstalledPackage, type PackageEntry } from './PackageDatabase';
 import { forgetPackageInfo, hasPackageInfo, writePackageInfo, type FileHash, type ShippedFile } from './PackageInfo';
 import { controlFields, paragraph } from './PackageParagraph';
 
@@ -31,7 +31,7 @@ export function statusField(record: DpkgRecord): string {
 }
 
 function shippedByImage(host: PackageStateHost, entry: InstalledPackage): boolean {
-  const units = entry.units ?? [];
+  const units = unitsOf(entry);
   const files = [...(entry.files ?? []), ...(entry.programFiles ?? [])];
   if (units.length === 0 && files.length === 0) return entry.installed;
   return units.every((unit) => host.serviceMgr.hasUnitFile(unit))
@@ -109,7 +109,7 @@ export function packageStateOf(host: PackageStateHost, name: string): DpkgState 
 }
 
 function leavesConfiguration(entry: PackageEntry, conffiles: readonly FileHash[]): boolean {
-  return conffiles.length > 0 || (entry.units ?? []).length > 0 || (entry.postrmPurgeRemoves ?? []).length > 0;
+  return conffiles.length > 0 || unitsOf(entry).length > 0 || (entry.postrmPurgeRemoves ?? []).length > 0;
 }
 
 export function recordPackageState(

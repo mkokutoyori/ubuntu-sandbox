@@ -230,7 +230,8 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   // doit répondre le même chemin que le `binaryPath` déclaré sur la
   // commande, sinon la machine se contredit sur l'emplacement.
   lsmod: '/sbin/lsmod', modinfo: '/sbin/modinfo',
-  modprobe: '/sbin/modprobe',
+  modprobe: '/sbin/modprobe', rmmod: '/sbin/rmmod', insmod: '/sbin/insmod', kmod: '/bin/kmod',
+  'systemd-sysctl': '/lib/systemd/systemd-sysctl', 'systemd-modules-load': '/lib/systemd/systemd-modules-load',
   hwclock: '/usr/sbin/hwclock', swapon: '/sbin/swapon', swapoff: '/sbin/swapoff', mkswap: '/sbin/mkswap',
   lid: '/usr/sbin/lid', conntrack: '/usr/sbin/conntrack',
   vsftpd: '/usr/sbin/vsftpd',
