@@ -15,6 +15,7 @@
  *   formatter) converts back to a display string.
  */
 
+import { isSecureStringValue } from '@/powershell/credential/PSCredential';
 import { isMatchInfo, matchInfoText, searchedFromOf } from '@/powershell/runtime/matchInfo';
 import { renderTable, type TableColumn, padToWidth } from '../shells/cli/TextTable';
 import { testConnectionView } from './TestConnectionViews';
@@ -27,7 +28,7 @@ import { JOB_TYPE } from '@/powershell/providers/JobTable';
 import { psValueToString, registeredDisplay, toCultureString } from '@/powershell/runtime/PSExpansion';
 import { eventDefaultView } from './eventlog/EventViews';
 import { formatDouble } from '@/powershell/runtime/dotnetNumber';
-import { PSNumber } from '@/powershell/runtime/semantics/PSNumber';
+import { PSChar, PSNumber } from '@/powershell/runtime/semantics/PSNumber';
 import { formatTimeSpan, isTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
 
 // ─── Core types ──────────────────────────────────────────────────
@@ -571,6 +572,10 @@ function isFileSystemRow(obj: PSObject): boolean {
   return keys.has('mode') && keys.has('lastwritetime') && keys.has('name');
 }
 
+function isRightAlignedScalar(value: unknown): boolean {
+  return typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean' || value instanceof PSNumber || value instanceof PSChar || isSecureStringValue(value);
+}
+
 export function renderPSCellValue(value: unknown, shortDates = false): string {
   if (value === null || value === undefined) return '';
   if (value === true) return 'True';
@@ -683,13 +688,9 @@ export function formatTable(objects: PSObject[], args: string): string {
   };
 
   const cells = objects.map(obj => columns.map(col => cellValue(obj, col)));
-  const numeric = columns.map((_, index) => {
-    const raws = cells.map(row => row[index].raw).filter(raw => raw !== null && raw !== undefined && raw !== '');
-    return raws.length > 0 && raws.every(raw => typeof raw === 'number' || raw instanceof PSNumber || raw instanceof Date);
-  });
   const tableColumns: Array<TableColumn<number>> = columns.map((col, index) => ({
     header: col,
-    align: numeric[index] ? 'right' : 'left',
+    align: isRightAlignedScalar(cells[0][index].raw) ? 'right' : 'left',
     value: (rowIndex) => cells[rowIndex][index].text,
   }));
   const body = renderTable(
