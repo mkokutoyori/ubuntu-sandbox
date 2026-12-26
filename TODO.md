@@ -382,16 +382,6 @@ reste, et un `-S` sur l'un de ces fichiers repondrait « no path found » a
 tort. Il faut d'abord que chaque paquet porte sa liste entiere, ecrite dans
 `/var/lib/dpkg/info` a l'installation.
 
-### [linux] le terminal par defaut est a la fois une console et un pseudo-terminal
-
-Mesure en portant `under_ssh` de ufw. `who` et `last` montrent une connexion
-console sur `tty1`, mais `tty` repond `/dev/pts/0`, et le shell n'a pas de
-processus `login` pour parent : il est rattache a `systemd` (pid 1). Il etait
-rattache au maitre `sshd`, ce qui faisait croire a tout programme qui remonte
-ses parents (ufw `under_ssh`) que la console etait une session ssh. Une vraie
-console Ubuntu est `systemd -> login -> -bash` sur `tty1`. Le corriger change
-le terminal de chaque test qui lit `ps`, `/proc/<pid>/stat` ou `tty`.
-
 ### [dns] le stub de systemd-resolved : ce que la version 255 reelle fait encore en plus
 Le stub relaie tous les types, tient le cache dans le `DnsCache` partage, passe le serveur suivant quand le courant se tait et s'y tient (`Current DNS Server`), recopie les sections authority et
 additional que l'amont lui envoie (TTL intacts a la premiere reponse), sert la reponse suivante avec un seul TTL pour tous ses enregistrements (le plus petit de l'ensemble retenu), et est rejoue contre un

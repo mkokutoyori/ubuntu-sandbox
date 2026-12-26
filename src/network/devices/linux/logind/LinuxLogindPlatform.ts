@@ -7,6 +7,7 @@ import type { Signal } from '../LinuxProcessManager';
 import type { ToolOutput } from '../kerberos/Krb5ToolOutput';
 import { LINGER_DIRECTORY, logindSessions, type LogindAccount, type LogindSession } from './LogindModel';
 import { runLoginctl, type LoginctlHost, type ScopeProcess } from './LoginctlTool';
+import { CONSOLE_TERMINAL } from '../tty/TtyDevice';
 
 export interface LoginctlSessionAction {
   terminate(sessionId: string): void;
@@ -59,7 +60,7 @@ export function loginctlHostOf(executor: LinuxCommandExecutor, sources: Loginctl
     callerUid: () => executor.userMgr.currentUid,
     callerSessionId: () => {
       const own = sessions().filter((session) => session.uid === executor.userMgr.currentUid);
-      return (own.find((session) => session.tty === 'tty1') ?? own[0])?.id ?? null;
+      return (own.find((session) => session.tty === executor.terminalName()) ?? own.find((session) => session.tty === CONSOLE_TERMINAL) ?? own[0])?.id ?? null;
     },
     nowMs: () => executor.simulatedDate().getTime(),
     bootMs,

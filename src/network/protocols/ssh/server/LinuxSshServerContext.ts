@@ -80,7 +80,7 @@ import { installDefaultEditors } from '@/network/devices/linux/editors/registerE
 import { SSHD_LISTEN_BACKLOG } from '@/network/devices/linux/ports/ListenBacklogs';
 import { formatLoginDate } from '../loginBanner';
 import { withTrailingNewline } from '@/bash/runtime/OutputLog';
-import { DEFAULT_TERMINAL } from '@/network/devices/linux/tty/TtyDevice';
+import { FIRST_PSEUDO_TERMINAL } from '@/network/devices/linux/tty/TtyDevice';
 import { splitShellWords } from '@/bash/runtime/ShellWords';
 import { installDefaultShells } from '@/shell/registerDefaults';
 
@@ -689,6 +689,7 @@ export class LinuxSshServerContext implements ISshServerContext {
         clientIp: opts?.clientIp,
         user: userCtx.username, cwd: startCwd, environment, remoteCommand: opts?.exec !== undefined,
         parentPid: (opts?.clientIp ? this.connectionPid(opts.clientIp, opts.clientPort) : undefined) ?? device.sshdPid(),
+        terminalName: opts?.clientIp ? device.sshTerminalOf(userCtx.username, opts.clientIp, opts.clientPort) : undefined,
         readsTerminal: opts?.exec === undefined, terminal: environment.get('SSH_NO_TTY') !== '1',
       });
       if (opts?.exec) device.takeSessionHold();
@@ -911,7 +912,7 @@ export class LinuxSshServerContext implements ISshServerContext {
 
   attachTerminal(user: string, fromIp: string): void {
     if (this.device instanceof LinuxMachine) this.device.attachSshTerminal(user, fromIp, this.clientPort(fromIp));
-    else this.executor?.lastlog.record(user, fromIp, DEFAULT_TERMINAL);
+    else this.executor?.lastlog.record(user, fromIp, FIRST_PSEUDO_TERMINAL);
   }
 
   serverIdentification(): string {

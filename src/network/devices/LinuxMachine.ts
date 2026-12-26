@@ -208,7 +208,7 @@ import {
   type PidstatArgs,
 } from './linux/system/Pidstat';
 import type { HardwareProfile } from './host/hardware';
-import { NO_TERMINAL } from './linux/tty/TtyDevice';
+import { CONSOLE_TERMINAL, NO_TERMINAL } from './linux/tty/TtyDevice';
 import { LinuxShellSession, TtyAllocator } from './linux/shell/LinuxShellSession';
 import type { SshClientHandle } from './linux/network/SshClientProcess';
 import type { SshPortForward } from './linux/network/SshPortForward';
@@ -824,7 +824,8 @@ export abstract class LinuxMachine extends EndHost
     this.enableUdpLite();
     this.initDefaultSockets(profile.isServer);
     this.executor.setLocalDevice(this);
-    this.executor.attachTtyDevices((name) => this.tty.device(name));
+    this.executor.attachTtyDevices((name) => (name === CONSOLE_TERMINAL && this.executor.defaultTty.name === name ? this.executor.defaultTty : this.tty.device(name)));
+    this.sessionTable.shareTerminalsWith((name) => this.tty.device(name) !== undefined);
     this.executor.bindClock({
       monotonic: () => this.getMonotonicClockMs(),
       wall: () => this.getSystemClockMs(),
@@ -3450,8 +3451,8 @@ export abstract class LinuxMachine extends EndHost
         rhost: fromIp, tty: `/dev/${this.sessionTable.nextTty()}`, pid: this.telnetdPid(),
       }).ok,
       openShell: (user) => {
-        const limits = [...this.telnetPamSessions.values()].reverse().find((pam) => pam.user === user)?.limits;
-        const session = this.openShellSession({ user, parentPid: this.telnetdPid(), limits });
+        const [terminalName, pam] = [...this.telnetPamSessions].reverse().find(([, opened]) => opened.user === user) ?? [];
+        const session = this.openShellSession({ user, parentPid: this.telnetdPid(), limits: pam?.limits, terminalName });
         return {
           greeting: session.greeting,
           run: (line) => this.executeCommandInSession(line, session),
@@ -4158,9 +4159,9 @@ export abstract class LinuxMachine extends EndHost
   private ensureLocalConsoleSession(): void {
     const user = this.executor.userMgr.currentUser;
     const uid = this.executor.userMgr.getUser(user)?.uid ?? 0;
-    const existed = this.sessionTable.list().some((s) => s.tty === 'tty1');
+    const existed = this.sessionTable.list().some((s) => s.tty === CONSOLE_TERMINAL);
     this.sessionTable.ensureConsoleSession(user, uid);
-    if (!existed) this.executor.lastlog.record(user, '', 'tty1');
+    if (!existed) this.executor.lastlog.record(user, '', CONSOLE_TERMINAL);
   }
 
   /**
@@ -4189,7 +4190,7 @@ export abstract class LinuxMachine extends EndHost
         table: this.sessionTable,
         utmp: this.utmpSync,
         currentUser: this.executor.userMgr.currentUser,
-        currentTty: 'tty1',
+        currentTty: this.executor.terminalName() ?? '',
         bootDate: this.executor.lifecycle.bootedAt(),
         now: this.executor.simulatedDate(),
         zone: this.executor.localZone(),
@@ -4347,7 +4348,7 @@ export abstract class LinuxMachine extends EndHost
     if (!wasOn) return;
     this.rsyslogDaemon?.vanish();
     for (const socket of this.tcpv2.listSockets()) socket.abort();
-    for (const session of [...this.shellSessions.values()]) if (session.shellPpid !== INIT_PID) this.closeShellSession(session);
+    for (const session of [...this.shellSessions.values()]) if (!session.local) this.closeShellSession(session);
     this.sessionTable.loseEverySession();
     this.sshSessionsByPid.clear();
     this.heldSshRecords.clear();
@@ -4358,8 +4359,8 @@ export abstract class LinuxMachine extends EndHost
 
   private logInAgain(session: LinuxShellSession): void {
     const login = this.loginFactsOf(session.loginUser);
-    const process = this.spawnLoginShell(login, INIT_PID, session.tty, login.home);
-    session.loginAgain({ ...login, shellPid: process.pid, cwd: login.home, env: this.loginEnvironment(login, session.env.has('DISPLAY')) });
+    const process = this.consoleShellFor(login, session.tty) ?? this.spawnLoginShell(login, INIT_PID, session.tty, login.home);
+    session.loginAgain({ ...login, shellPid: process.pid, shellPpid: process.ppid, cwd: login.home, env: this.loginEnvironment(login, session.env.has('DISPLAY')) });
     session.greeting = this.sessionSwap.withinSync(session, () => this.executor.startLoginShell(login.shell) + this.executor.runPromptCommands());
   }
 
@@ -4381,6 +4382,23 @@ export abstract class LinuxMachine extends EndHost
     const display = onDesktop ? this.executor['env'].get('DISPLAY') : undefined;
     if (display !== undefined) env.set('DISPLAY', display);
     return env;
+  }
+
+  private terminalForNewShell(login: LoginFacts, local: boolean, init?: { terminal?: boolean; terminalName?: string }): string {
+    if (init?.terminal === false) return NO_TERMINAL;
+    const consoleTaken = [...this.shellSessions.values()].some((session) => session.tty === CONSOLE_TERMINAL);
+    if (local && !consoleTaken && this.consoleShellFor(login, CONSOLE_TERMINAL) !== undefined) return CONSOLE_TERMINAL;
+    return this.tty.allocate(init?.terminalName, (name) => this.sessionTable.holds(name));
+  }
+
+  private consoleShellFor(login: LoginFacts, tty: string): LinuxProcess | undefined {
+    const shell = tty === CONSOLE_TERMINAL ? this.executor.consoleShell : undefined;
+    return shell?.uid === login.uid ? shell : undefined;
+  }
+
+  sshTerminalOf(user: string, fromIp: string, fromPort: number | undefined): string | undefined {
+    return this.sessionTable.list().filter((session) => session.user === user && session.fromIp === fromIp && !session.closed
+      && (fromPort === undefined || session.fromPort === fromPort)).at(-1)?.tty;
   }
 
   private spawnLoginShell(login: LoginFacts, ppid: number, tty: string, cwd: string): LinuxProcess {
@@ -7365,6 +7383,7 @@ export abstract class LinuxMachine extends EndHost
     readsTerminal?: boolean;
     remoteCommand?: boolean;
     terminal?: boolean;
+    terminalName?: string;
     environment?: ReadonlyMap<string, string>;
     onDesktop?: boolean;
     clientIp?: string;
@@ -7373,9 +7392,10 @@ export abstract class LinuxMachine extends EndHost
     const login = this.loginFactsOf(init?.user ?? this.executor.getCurrentUser());
     const cwd = init?.cwd ?? login.home;
     const env = init?.env === undefined ? this.loginEnvironment(login, init?.onDesktop === true) : new Map(init.env);
-    const tty = init?.terminal === false ? NO_TERMINAL : this.tty.allocate();
-    const ppid = init?.parentPid ?? INIT_PID;
-    const proc = this.spawnLoginShell(login, ppid, tty, cwd);
+    const local = init?.parentPid === undefined;
+    const tty = this.terminalForNewShell(login, local, init);
+    const proc = this.consoleShellFor(login, tty) ?? this.spawnLoginShell(login, init?.parentPid ?? INIT_PID, tty, cwd);
+    proc.cwd = cwd;
     if (init?.limits !== undefined) proc.rlimits = copyRlimits(init.limits);
 
     const client = IPAddress.tryParse(init?.clientIp ?? '');
@@ -7387,9 +7407,10 @@ export abstract class LinuxMachine extends EndHost
       cwd,
       env,
       tty,
-      ttyDevice: this.tty.device(tty),
+      local,
+      ttyDevice: tty === CONSOLE_TERMINAL ? this.executor.defaultTty : this.tty.device(tty),
       shellPid: proc.pid,
-      shellPpid: ppid,
+      shellPpid: proc.ppid,
       readsTerminal: init?.readsTerminal,
       loginShell: init?.remoteCommand !== true,
     });
@@ -7420,6 +7441,7 @@ export abstract class LinuxMachine extends EndHost
       else this.executor.processMgr.kill(s.shellPid, 'SIGHUP');
     } catch { /* ignore */ }
     s.memory.closeConnections();
+    if (s.tty === CONSOLE_TERMINAL) this.executor.logInAtTheConsoleAgain();
     this.tty.release(s.tty);
     s.dispose();
     this.shellSessions.delete(id);

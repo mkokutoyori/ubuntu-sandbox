@@ -42,10 +42,11 @@ export class TtyAllocator {
   private next = 0;
   private readonly devices = new Map<string, TtyDevice>();
 
-  allocate(): string {
+  allocate(wanted?: string, heldElsewhere: (tty: string) => boolean = () => false): string {
     // Reuse the lowest free slot, like Linux pty(7).
-    let n = 0;
-    while (this.allocated.has(n)) n++;
+    const slot = wanted === undefined || this.devices.has(wanted) ? Number.NaN : Number(/^pts\/(\d+)$/.exec(wanted)?.[1]);
+    let n = Number.isNaN(slot) ? 0 : slot;
+    if (Number.isNaN(slot)) while (this.allocated.has(n) || heldElsewhere(`pts/${n}`)) n++;
     this.allocated.add(n);
     if (n >= this.next) this.next = n + 1;
     const name = `pts/${n}`;
@@ -88,6 +89,7 @@ export interface LinuxShellSessionInit {
   readsTerminal?: boolean;
   loginShell?: boolean;
   calledFromThisMachine?: boolean;
+  local?: boolean;
 }
 
 /**
@@ -107,7 +109,8 @@ export class LinuxShellSession {
   // ── Process identity ────────────────────────────────────────────
   readonly tty: string;
   shellPid: number;
-  readonly shellPpid: number;
+  shellPpid: number;
+  readonly local: boolean;
   readonly comm: string = '-bash';
   readonly calledFromThisMachine: boolean;
   /** Process group id — equal to shellPid for a session-leader bash. */
@@ -156,6 +159,7 @@ export class LinuxShellSession {
     this.ttyDevice = init.ttyDevice ?? new TtyDevice(init.tty);
     this.shellPid = init.shellPid;
     this.shellPpid = init.shellPpid;
+    this.local = init.local ?? false;
     this.pgid = init.shellPid;
     this.sid = init.shellPid;
     this.cwd = init.cwd;
@@ -187,8 +191,9 @@ export class LinuxShellSession {
     return this.suStack.pop();
   }
 
-  loginAgain(login: { shellPid: number; uid: number; gid: number; cwd: string; env: ReadonlyMap<string, string> }): void {
+  loginAgain(login: { shellPid: number; shellPpid: number; uid: number; gid: number; cwd: string; env: ReadonlyMap<string, string> }): void {
     this.shellPid = login.shellPid;
+    this.shellPpid = login.shellPpid;
     this.pgid = login.shellPid;
     this.sid = login.shellPid;
     this.user = this.loginUser;
