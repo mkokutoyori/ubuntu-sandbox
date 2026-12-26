@@ -8,10 +8,12 @@
  */
 
 import { type Result, err, ok, propagateErr } from '../Result';
+import type { Acl } from '@/network/devices/linux/acl/PosixAcl';
 import type { SshUserContext } from '../SshUserContext';
 import type {
   EntryType,
   ISftpFileSystem,
+  InodeFacts,
   SftpDirEntry,
   SftpFileAttrs,
 } from './ISftpFileSystem';
@@ -149,6 +151,21 @@ export class PermissionCheckingFSDecorator implements ISftpFileSystem {
       if (!guard.ok) return guard;
     }
     return this.base.createHardLink(newPath, existingPath);
+  }
+
+  inodeFacts(path: string): InodeFacts | null {
+    return this.checkTraverse(path).ok ? this.base.inodeFacts?.(path) ?? null : null;
+  }
+
+  setAcl(path: string, kind: 'access' | 'default', acl: Acl): Result<void> {
+    const guard = this.checkOwner(path);
+    if (!guard.ok) return guard;
+    return this.base.setAcl?.(path, kind, acl) ?? err({ kind: 'UNKNOWN_OP', op: 'setfacl' });
+  }
+
+  setAttributes(path: string, attributes: ReadonlyMap<string, string>): Result<void> {
+    if (!this.userCtx.isRoot()) return err({ kind: 'PERMISSION_DENIED', path, operation: 'setxattr' });
+    return this.base.setAttributes?.(path, attributes) ?? err({ kind: 'UNKNOWN_OP', op: 'setxattr' });
   }
 
   setOwner(path: string, uid: number, gid: number): Result<void> {

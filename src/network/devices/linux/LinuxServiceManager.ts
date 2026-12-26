@@ -26,6 +26,7 @@ import { inspectedProcess } from './service/InspectedProcesses';
 import type { DaemonDescription, WorkerProcess } from './service/DaemonProcesses';
 import { installImageInitScripts } from './service/InitScripts';
 import { APACHE2_UNIT_FILE, DAEMON_DEFAULTS_FILES, DISTRIBUTION_UNIT_FILES, DISTRIBUTION_UNIT_LINKS, DISTRIBUTION_WANTS, NGINX_UNIT_FILE } from './service/PackagedUnitFiles';
+import { POSTGRESQL_UNIT_FILE } from './service/PostgresqlUnitFile';
 import type { IEventBus } from '@/events/EventBus';
 import type { DomainEvent } from '@/events/types';
 import { LinuxService, type UnitCheck } from './service/LinuxService';
@@ -53,7 +54,7 @@ import { isTransientFile, TRANSIENT_DIR, UNIT_LOOKUP_PATHS } from './systemd/Uni
 import { inFileOrder, unitFileProblems } from './systemd/UnitFileKeys';
 import type { UnitLoadState } from './systemd/properties/UnitProperties';
 import { UnitInspector, type InspectedMachine } from './systemd/properties/UnitInspector';
-import { canonicalBinPath, SHIPPED_STUB_CONTENT } from './service/CriticalFiles';
+import { canonicalBinPath } from './service/CriticalFiles';
 import {
   runtimeArtifactsFor, runtimeDirectoryFor, UNIT_PIDFILE_DIRECTIVE, UNIT_RUNTIME_DIRECTORY,
 } from './service/RuntimeArtifacts';
@@ -162,6 +163,7 @@ export interface OperationResult {
    * alone. Without this flag the caller's prefix produced both at once.
    */
   verbatim?: boolean;
+  mainExit?: number;
   controlExit?: { readonly tag: string; readonly exitCode: number; readonly output: readonly string[] };
   changes?: readonly UnitFileChange[];
   carriesInstallInfo?: boolean;
@@ -242,6 +244,7 @@ interface DefaultUnit {
   user?: string;
   after?: string[];
   enabledByDefault: boolean;
+  installedLocally?: boolean;
   verbatim?: string;
 }
 
@@ -284,6 +287,7 @@ const BASE_UNITS: DefaultUnit[] = [
     execStart: '/usr/sbin/in.telnetd',
     after: ['network.target'],
     enabledByDefault: false,
+    installedLocally: true,
   },
   {
     // chrony (`docs/PRD-NTP-Tutoriel.md` §4). L'unite s'appelle `chrony`
@@ -462,6 +466,24 @@ const BASE_UNITS: DefaultUnit[] = [
 
 const PACKAGED_UNITS: DefaultUnit[] = [
   {
+    name: 'postgresql',
+    description: 'PostgreSQL RDBMS',
+    type: 'oneshot',
+    remainAfterExit: true,
+    execStart: '/bin/true',
+    enabledByDefault: true,
+    verbatim: POSTGRESQL_UNIT_FILE,
+  },
+  {
+    name: 'mysql',
+    description: 'MySQL Community Server',
+    type: 'notify',
+    execStart: '/usr/sbin/mysqld',
+    user: 'mysql',
+    after: ['network.target'],
+    enabledByDefault: true,
+  },
+  {
     name: 'netfilter-persistent',
     description: 'netfilter persistent configuration',
     type: 'oneshot',
@@ -631,6 +653,7 @@ const SERVER_UNITS: DefaultUnit[] = [
     user: 'root',
     after: ['network.target'],
     enabledByDefault: false,
+    installedLocally: true,
   },
   {
     name: 'otelcol',
@@ -640,6 +663,7 @@ const SERVER_UNITS: DefaultUnit[] = [
     user: 'root',
     after: ['network.target'],
     enabledByDefault: false,
+    installedLocally: true,
   },
   {
     name: 'envoy',
@@ -649,6 +673,7 @@ const SERVER_UNITS: DefaultUnit[] = [
     user: 'root',
     after: ['network.target'],
     enabledByDefault: false,
+    installedLocally: true,
   },
   {
     name: 'prometheus',
@@ -658,6 +683,7 @@ const SERVER_UNITS: DefaultUnit[] = [
     user: 'root',
     after: ['network.target'],
     enabledByDefault: false,
+    installedLocally: true,
   },
   {
     name: 'alertmanager',
@@ -667,6 +693,7 @@ const SERVER_UNITS: DefaultUnit[] = [
     user: 'root',
     after: ['network.target'],
     enabledByDefault: false,
+    installedLocally: true,
   },
   {
     name: 'nginx',
@@ -677,30 +704,12 @@ const SERVER_UNITS: DefaultUnit[] = [
     verbatim: NGINX_UNIT_FILE,
   },
   {
-    name: 'mysql',
-    description: 'MySQL Community Server',
-    type: 'notify',
-    execStart: '/usr/sbin/mysqld',
-    user: 'mysql',
-    after: ['network.target'],
-    enabledByDefault: false,
-  },
-  {
-    name: 'postgresql',
-    description: 'PostgreSQL RDBMS',
-    type: 'oneshot',
-    remainAfterExit: true,
-    execStart: '/bin/true',
-    user: 'postgres',
-    after: ['network.target'],
-    enabledByDefault: false,
-  },
-  {
     name: 'oracle-ohasd',
     description: 'Oracle High Availability Services',
     type: 'simple',
     execStart: '/etc/init.d/init.ohasd run',
     enabledByDefault: true,
+    installedLocally: true,
   },
   {
     name: 'freeradius',
@@ -783,6 +792,7 @@ export const SERVICE_LISTENERS: Readonly<Record<string, ServiceListenerSpec>> = 
     processName: 'dhcpd',
     sockets: [{ port: 547, protocol: 'udp' }],
   },
+  rsync: { processName: 'rsync', sockets: [{ port: 873, protocol: 'tcp' }] },
   mysql: { processName: 'mysqld', sockets: [{ port: 3306, protocol: 'tcp' }] },
   postgresql: { processName: 'postgres', sockets: [{ port: 5432, protocol: 'tcp' }] },
   rpcbind: { processName: 'rpcbind', sockets: [{ port: 111, protocol: 'tcp' }] },
@@ -1576,6 +1586,7 @@ export class LinuxServiceManager {
     const check = this.configChecks.get(u.name);
     if (check) {
       const verdict = this.controlCommandVerdict(u.name, 'start', check('start'));
+      if (!verdict.ok && verdict.mainExit !== undefined) return this.exitRightAfterFork(u, verdict.mainExit);
       if (!verdict.ok) {
         this.markFailed(u.name, verdict.verbatim ? 'exit-code' : (verdict.error ?? 'configuration check failed'));
         return verdict;
@@ -1596,6 +1607,15 @@ export class LinuxServiceManager {
     }
     const r = this.activate(u);
     return r.ok ? this.announceStarted(u) : r;
+  }
+
+  private exitRightAfterFork(u: LinuxService, code: number): OperationResult {
+    const started = this.activate(u);
+    if (!started.ok) return started;
+    this.emitLifecycle('start', u.name);
+    this.noteMainExited(u.name, { code });
+    this.markFailed(u.name, 'exit-code');
+    return { ok: true };
   }
 
   private announceStarted(u: LinuxService): OperationResult {
@@ -2821,10 +2841,7 @@ export class LinuxServiceManager {
       // would leave the path the unit actually execs still missing.
       const exe = canonicalBinPath(declared);
       if (this.vfs.exists(exe)) continue;
-      const dir = exe.slice(0, exe.lastIndexOf('/'));
-      if (dir) this.vfs.mkdirp(dir, 0o755, 0, 0);
-      this.vfs.writeFile(exe, SHIPPED_STUB_CONTENT, 0, 0, 0o022);
-      this.vfs.chmod(exe, 0o755);
+      this.vfs.shipProgram(exe);
     }
   }
 
@@ -2842,7 +2859,7 @@ export class LinuxServiceManager {
 
     const units = [...BASE_UNITS, ...(this.opts.isServer ? SERVER_UNITS : [])];
     for (const u of units) {
-      const path = `${SYSTEM_UNIT_DIR}/${u.name}.service`;
+      const path = `${u.installedLocally === true ? ETC_UNIT_DIR : SYSTEM_UNIT_DIR}/${u.name}.service`;
       if (!this.vfs.exists(path)) {
         this.vfs.writeFile(path, renderUnitFile(u), 0, 0, 0o022);
       }

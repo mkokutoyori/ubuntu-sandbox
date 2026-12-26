@@ -38,8 +38,7 @@ Regardons ce qu'écoute `SRV-LOGS` aujourd'hui. La commande `ss` affiche les con
 root@srv-logs:~# ss -ulnp
 State     Recv-Q    Send-Q       Local Address:Port        Peer Address:Port    Process
 UNCONN    0         0            127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=52,fd=3))
-UNCONN    0         0                  0.0.0.0:123              0.0.0.0:*        users:(("chronyd",pid=60,fd=3))
-UNCONN    0         0                127.0.0.1:323              0.0.0.0:*        users:(("chronyd",pid=60,fd=4))
+UNCONN    0         0                127.0.0.1:323              0.0.0.0:*        users:(("chronyd",pid=60,fd=3))
 root@srv-logs:~# ss -tlnp
 State     Recv-Q    Send-Q       Local Address:Port        Peer Address:Port    Process
 LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=52,fd=4))
@@ -49,8 +48,8 @@ LISTEN    0         128                   [::]:22                  [::]:*       
 
 Chaque ligne est une oreille ouverte. Lisez la quatrième colonne, l'adresse et le port locaux, puis la dernière, le programme :
 
-- `chronyd` écoute le port 123 : c'est le service qui met la machine à l'heure (NTP).
-- `systemd-resolve` écoute le port 53, celui du DNS, mais seulement sur `127.0.0.53`, une adresse que seule la machine elle-même peut joindre.
+- `chronyd`, le service qui met la machine à l'heure, n'écoute que sur `127.0.0.1`, une adresse que seule la machine elle-même peut joindre : la commande `chronyc` lui parle par là.
+- `systemd-resolve` écoute le port 53, celui du DNS, mais lui aussi sur une adresse interne, `127.0.0.53`.
 - `sshd` attend les connexions SSH sur le port 22, en TCP.
 
 Et le port 514 ? Personne. `rsyslogd` tourne bien sur `SRV-LOGS`, mais il ne reçoit que les messages de la machine elle-même, ceux que lui passe systemd-journald par une prise locale, comme nous l'avons vu au chapitre 3. Le réseau, il ne l'entend pas.
@@ -85,8 +84,8 @@ root@pc-admin:~# echo $?
 
 ```console
 root@srv-logs:~# cat /tmp/essai.txt
-08:11:51.222095 IP 192.168.10.20.35739 > 192.168.50.10.514: SYSLOG user.notice, length: 126
-08:11:51.222095 IP 192.168.50.10 > 192.168.10.20: ICMP 192.168.50.10 udp port 514 unreachable, length 162
+08:11:51.222165 IP 192.168.10.20.34404 > 192.168.50.10.514: SYSLOG user.notice, length: 126
+08:11:51.222165 IP 192.168.50.10 > 192.168.10.20: ICMP 192.168.50.10 udp port 514 unreachable, length 162
 [1]+  Done                    tcpdump -n -c 2 -i eth0 'udp port 514 or icmp' > /tmp/essai.txt 2>/dev/null
 root@srv-logs:~# grep -c 'ici PC-ADMIN' /var/log/syslog
 0
@@ -215,11 +214,10 @@ Et sur `SRV-LOGS`, lisons ce que le micro a capturé, puis la dernière ligne du
 
 ```console
 root@srv-logs:~# cat /tmp/datagramme.txt
-08:11:53.222357 IP 192.168.10.20.59914 > 192.168.50.10.514: SYSLOG local0.warning, length: 124
+08:11:53.222426 IP 192.168.10.20.49626 > 192.168.50.10.514: SYSLOG local0.warning, length: 124
 E...K.@.?.2R..
 ...2
-.
-....mu<132>1 2027-01-04T08:11:53.222000+00:00 pc-admin torrefaction - - [timeQuality tzKnown="1" isSynced="0"] Four 2 : 231 degres
+........<132>1 2027-01-04T08:11:53.222000+00:00 pc-admin torrefaction - - [timeQuality tzKnown="1" isSynced="0"] Four 2 : 231 degres
 [1]+  Done                    tcpdump -n -A -c 1 -i eth0 udp port 514 > /tmp/datagramme.txt 2>/dev/null
 root@srv-logs:~# tail -n 1 /var/log/syslog
 Jan  4 08:11:53 pc-admin torrefaction Four 2 : 231 degres

@@ -317,7 +317,7 @@ async function exchangeRadius(ctx: LinuxCommandContext, args: string[], stdin?: 
   const port = portText === undefined ? (command === 'acct' ? 1813 : command === 'auth' || command === 'status' ? 1812 : 3799) : Number(portText);
   if (!serverName || !Number.isInteger(port) || port <= 0 || port > 65535) return { output: RADCLIENT_USAGE, exitCode: 1 };
   const server = IPv6Address.tryParse(serverName) ?? IPAddress.tryParse(serverName) ?? (await ctx.net.resolveHostname(serverName));
-  if (server === null) return { output: `radclient: Failed to find IP address for host ${serverName}: Name or service not known`, exitCode: 1 };
+  if (server === null) return { output: `radclient: Failed to find IP address for host ${serverName}: ${ctx.net.lookupFailure(serverName)}`, exitCode: 1 };
 
   let input = stdin ?? '';
   const fileArgument = options.values.get('f');

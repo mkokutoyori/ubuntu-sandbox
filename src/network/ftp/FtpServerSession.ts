@@ -15,7 +15,8 @@ import { ChrootedSftpFileSystem } from '@/network/protocols/ssh/sftp/ChrootedSft
 import type { TlsServerConfig, TlsServerSession } from '@/network/tls/TlsServerSession';
 import type { IEventBus } from '@/events/EventBus';
 import type { FtpCommand, FtpReply, FtpTransferType, FtpFileStructure, FtpTransferMode } from './types';
-import { reply } from './replies';
+import { encodeReply, reply } from './replies';
+import type { FtpActivity, FtpActivityKind, FtpActivityLog } from './FtpActivity';
 import { PRIVILEGED_PORT_CEILING } from '@/network/core/ports/PortNumber';
 import {
   type FtpDataChannel, PassiveDataChannel, decodePortArgument, encodePortArgument, openDataConnection,
@@ -60,6 +61,7 @@ export interface FtpServerConfig {
   readonly listLine?: (entry: SftpDirEntry) => string;
   readonly commandEnabled?: (verb: string) => boolean;
   readonly dataPolicy?: FtpDataPolicy;
+  readonly activity?: FtpActivityLog;
 }
 
 export interface FtpServerMessages {
@@ -160,6 +162,7 @@ export class FtpServerSession {
      */
     private readonly onUnsolicitedReply: (r: FtpReply) => void = () => {},
     private readonly peerIp: string = '',
+    private readonly peerName: string = peerIp,
   ) {
     this.fs = config.fs;
     this.cwd = config.rootPath ?? '/';
@@ -182,7 +185,25 @@ export class FtpServerSession {
     this.controlProtected = true;
   }
 
+  private record(kind: FtpActivityKind, succeeded: boolean, about: Pick<FtpActivity, 'subject' | 'bytes' | 'password'> = {}): void {
+    this.config.activity?.({ kind, succeeded, peer: this.peerName, username: this.username, authenticated: this.authenticated, ascii: this.transferType === 'A', ...about });
+  }
+
+  recordConnection(): void {
+    this.record('connect', true);
+  }
+
+  recordReply(sent: FtpReply): void {
+    for (const line of encodeReply(sent).split('\r\n')) if (line !== '') this.record('response', true, { subject: line });
+  }
+
+  private recordChange(kind: FtpActivityKind, succeeded: boolean, subject: string, done: FtpReply): FtpReply {
+    this.record(kind, succeeded, { subject });
+    return done;
+  }
+
   handle(cmd: FtpCommand): readonly FtpReply[] {
+    this.record('command', true, { subject: cmd.verb === 'PASS' ? 'PASS <password>' : [cmd.verb, cmd.argument].filter(Boolean).join(' ') });
     this.config.eventBus?.publish({
       topic: 'ftp.command.received', payload: { connectionId: this.connectionId, verb: cmd.verb },
     });
@@ -282,9 +303,11 @@ export class FtpServerSession {
     const ok = this.username === null ? false
       : this.config.authenticate ? this.config.authenticate(this.username, password)
       : this.config.users.get(this.username) === password;
+    this.record('login', ok, { password });
     if (!ok) {
       this.state = 'awaiting-user';
       this.authenticated = false;
+      this.username = null;
       return reply(530, 'Login incorrect.');
     }
     this.state = 'authenticated';
@@ -465,11 +488,13 @@ export class FtpServerSession {
     if (missingChannel) return missingChannel;
     const path = this.resolvePath(cmd.argument);
     const file = this.fs.readFile(path);
+    if (!file.ok && this.fs.getEntryType(path) !== 'directory') this.record('download', false, { subject: path });
     if (!file.ok) return [reply(550, this.config.messages?.openFailed ?? `${cmd.argument}: No such file or directory.`)];
 
     const socket = this.openData();
     if (!socket) {
       this.emitTransferFailed('RETR', path, "Can't open data connection.");
+      this.record('download', false, { subject: path });
       return [this.dataRefusal()];
     }
     this.emitTransferStarted('RETR', path);
@@ -479,6 +504,7 @@ export class FtpServerSession {
     socket.close();
     this.closeDataChannel();
     this.emitTransferCompleted('RETR', path, outgoing.length);
+    this.record('download', true, { subject: path, bytes: outgoing.length });
     const opening = this.config.messages?.opening?.(this.transferType, cmd.argument, file.value.length)
       ?? `Opening ${this.transferType === 'A' ? 'ASCII' : 'BINARY'} mode data connection for ${cmd.argument}.`;
     return [reply(150, opening), reply(226, 'Transfer complete.')];
@@ -503,18 +529,21 @@ export class FtpServerSession {
     const socket = this.openData();
     if (!socket) {
       this.emitTransferFailed('STOR', path, "Can't open data connection.");
+      this.record('upload', false, { subject: path });
       return [this.dataRefusal()];
     }
     this.emitTransferStarted('STOR', path);
     const dataTls = this.dataTls;
 
     let received = '';
+    let arrived = 0;
     const seqRef = { seq: 0 };
     socket.onData((data) => {
       received += this.decryptForDataChannel(dataTls, seqRef, String(data));
     });
     socket.onClose(() => {
       this.closeDataChannel();
+      arrived = received.length;
       if (this.transferMode === 'C') {
         const decoded = decodeCompressedMode(received);
         if (decoded === null) {
@@ -534,10 +563,12 @@ export class FtpServerSession {
       const written = this.fs.writeFile(path, received);
       if (!written.ok) {
         this.emitTransferFailed('STOR', path, 'Permission denied.');
+        this.record('upload', false, { subject: path });
         this.onUnsolicitedReply(reply(550, `${cmd.argument ?? path}: Permission denied.`));
         return;
       }
       this.emitTransferCompleted('STOR', path, received.length);
+      this.record('upload', true, { subject: path, bytes: arrived });
       this.onUnsolicitedReply(reply(226, opts.unique ? `FILE: ${path}` : 'Transfer complete.'));
     });
 
@@ -624,8 +655,8 @@ export class FtpServerSession {
     if (!cmd.argument) return reply(501, 'Syntax error in parameters.');
     const path = this.resolvePath(cmd.argument);
     const result = this.fs.mkdir(path);
-    if (!result.ok) return reply(550, `${cmd.argument}: Operation failed.`);
-    return reply(257, `"${path}" created.`);
+    if (!result.ok) return this.recordChange('mkdir', false, path, reply(550, `${cmd.argument}: Operation failed.`));
+    return this.recordChange('mkdir', true, path, reply(257, `"${path}" created.`));
   }
 
   private handleRmd(cmd: FtpCommand): FtpReply {
@@ -634,8 +665,8 @@ export class FtpServerSession {
     if (!cmd.argument) return reply(501, 'Syntax error in parameters.');
     const path = this.resolvePath(cmd.argument);
     const result = this.fs.rmdir(path);
-    if (!result.ok) return reply(550, `${cmd.argument}: Operation failed.`);
-    return reply(250, 'Directory removed.');
+    if (!result.ok) return this.recordChange('rmdir', false, path, reply(550, `${cmd.argument}: Operation failed.`));
+    return this.recordChange('rmdir', true, path, reply(250, 'Directory removed.'));
   }
 
   private handleDele(cmd: FtpCommand): FtpReply {
@@ -644,8 +675,8 @@ export class FtpServerSession {
     if (!cmd.argument) return reply(501, 'Syntax error in parameters.');
     const path = this.resolvePath(cmd.argument);
     const result = this.fs.deleteFile(path);
-    if (!result.ok) return reply(550, `${cmd.argument}: Operation failed.`);
-    return reply(250, 'File deleted.');
+    if (!result.ok) return this.recordChange('delete', false, path, reply(550, `${cmd.argument}: Operation failed.`));
+    return this.recordChange('delete', true, path, reply(250, 'File deleted.'));
   }
 
   private handleRnfr(cmd: FtpCommand): FtpReply {
@@ -653,7 +684,9 @@ export class FtpServerSession {
     if (authFailure) return authFailure;
     if (!cmd.argument) return reply(501, 'Syntax error in parameters.');
     const path = this.resolvePath(cmd.argument);
-    if (this.fs.getEntryType(path) === null) return reply(550, `${cmd.argument}: No such file or directory.`);
+    if (this.fs.getEntryType(path) === null) {
+      return this.recordChange('rename', false, path, reply(550, `${cmd.argument}: No such file or directory.`));
+    }
     this.renameFrom = path;
     return reply(350, 'Requested file action pending further information.');
   }
@@ -667,8 +700,8 @@ export class FtpServerSession {
     if (!cmd.argument) return reply(501, 'Syntax error in parameters.');
     const dest = this.resolvePath(cmd.argument);
     const result = this.fs.rename(src, dest);
-    if (!result.ok) return reply(550, 'Rename failed.');
-    return reply(250, 'Rename successful.');
+    if (!result.ok) return this.recordChange('rename', false, `${src} ${dest}`, reply(550, 'Rename failed.'));
+    return this.recordChange('rename', true, `${src} ${dest}`, reply(250, 'Rename successful.'));
   }
 
   private handleFeat(): FtpReply {

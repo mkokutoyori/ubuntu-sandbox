@@ -12,6 +12,7 @@
 
 import type { EndHost } from '@/network/devices/EndHost';
 import type { TcpSocket } from '@/network/tcp/TcpStack';
+import type { ListenerIdentity } from '@/network/tcp/ListenerSocketSink';
 import type { NamedControls, NamedKey } from './NamedConfig';
 import type { AclHostEnvironment } from './NamedAcl';
 import type { RndcChannel } from './RndcChannel';
@@ -19,6 +20,7 @@ import type { RndcRequest, RndcResponse, RndcWireEnvelope } from './RndcWireCode
 import { decodeRndcEnvelope, encodeRndcEnvelope, verifyRndcEnvelope, signRndcEnvelope } from './RndcWireCodec';
 import { concatBytes } from '@/crypto/encoding';
 
+const LISTEN_BACKLOG = 5;
 const WILDCARD_ADDRESS = '0.0.0.0';
 const LOOPBACK_ADDRESS = '127.0.0.1';
 const NOT_AUTHENTICATED = 1;
@@ -33,6 +35,7 @@ export class RndcServer {
     private readonly controls: readonly NamedControls[],
     private readonly keys: ReadonlyMap<string, NamedKey>,
     private readonly aclEnvironment: () => AclHostEnvironment,
+    private readonly identity: () => ListenerIdentity = () => ({ processName: 'named' }),
   ) {}
 
   start(): void {
@@ -41,7 +44,7 @@ export class RndcServer {
       const listenIp = control.address === '*' ? WILDCARD_ADDRESS : control.address;
       this.host.getTcpStack().listen(
         control.port,
-        { onAccept: (socket) => this.handleConnection(socket, control) },
+        { onAccept: (socket) => this.handleConnection(socket, control), identity: this.identity(), backlog: LISTEN_BACKLOG },
         listenIp,
       );
       this.listening.push({ ip: listenIp, port: control.port });

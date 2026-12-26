@@ -29,7 +29,7 @@ import { walletSteps } from './WalletInteraction';
 import type { WalletHost } from '@/network/oracle-net/WalletTool';
 import { ufwConfirmationSteps } from './UfwInteraction';
 import { googleAuthenticatorSteps, type EnrolmentDialogue } from './GoogleAuthenticatorInteraction';
-import { shadowToolSteps, sshAddSteps, type TerminalProgram } from './TerminalDialogueInteraction';
+import { rsyncSteps, shadowToolSteps, sshAddSteps, type TerminalProgram } from './TerminalDialogueInteraction';
 import { rmInteractionSteps, type RmDryRun } from './RmInteraction';
 import { polkitSteps, type PolkitDevice } from './PolkitInteraction';
 import { aptConfirmationSteps } from './AptInteraction';
@@ -504,6 +504,11 @@ export function buildLinuxInteractionPlan(
 
   if (parts[0] === 'google-authenticator') {
     const steps = googleAuthenticatorSteps(trimmed, tokenize(trimmed), device);
+    return steps === null ? null : { steps };
+  }
+
+  if (parts[0] === 'rsync') {
+    const steps = rsyncSteps(trimmed, tokenize(trimmed), device);
     return steps === null ? null : { steps };
   }
 

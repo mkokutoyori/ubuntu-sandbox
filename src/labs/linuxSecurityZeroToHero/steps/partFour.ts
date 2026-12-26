@@ -7,8 +7,8 @@ const lastRule = 'iptables -S INPUT | tail -n 1';
 
 export const PART_FOUR_STEPS: readonly TutorialStep[] = [
   linux('ch15-portes', 'SRV-TILLEULS', 'ss -tulnp', [
-    /0\.0\.0\.0:123 .*"chronyd"/, /127\.0\.0\.53%lo:53 .*"systemd-resolve"/,
-    /0\.0\.0\.0:21 .*"vsftpd"/, /0\.0\.0\.0:80 .*"nginx"/, /0\.0\.0\.0:22 .*"sshd"/,
+    /127\.0\.0\.1:323 .*"chronyd"/, /127\.0\.0\.53%lo:53 .*"systemd-resolve"/,
+    /\*:21 .*"vsftpd"/, /0\.0\.0\.0:80 .*"nginx"/, /0\.0\.0\.0:22 .*"sshd"/,
   ]),
   linux('ch15-scan', 'PC-PIRATE', 'nmap 192.168.20.10', [
     /^Not shown: 997 closed tcp ports \(reset\)$/m, /^21\/tcp open {2}ftp$/m, /^22\/tcp open {2}ssh$/m, /^80\/tcp open {2}http$/m,
@@ -17,7 +17,7 @@ export const PART_FOUR_STEPS: readonly TutorialStep[] = [
     /^Connection to 192\.168\.20\.10 21 port \[tcp\/ftp\] succeeded!$/m, /^nc: connect to 192\.168\.20\.10 port 9999 \(tcp\) failed: Connection refused$/m,
   ]),
   linux('ch15-scan-udp', 'PC-PIRATE', 'nmap -sU -p 53,123,161 192.168.20.10', [
-    /^53\/udp {2}closed {8}domain$/m, /^123\/udp open\|filtered ntp$/m, /^161\/udp closed {8}snmp$/m,
+    /^53\/udp {2}closed domain$/m, /^123\/udp closed ntp$/m, /^161\/udp closed snmp$/m,
   ]),
   linux('ch15-regles', 'SRV-TILLEULS', 'iptables -L -n -v', [
     /^Chain INPUT \(policy ACCEPT \d+ packets, \S+ bytes\)$/m, /f2b-sshd +tcp +-- .*multiport dports 22$/m,
