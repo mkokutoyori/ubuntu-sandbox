@@ -7817,3 +7817,8 @@ Measured on 19.3 while writing `advisor/` (fixtures `oracle-19-3-sql-tuning`): `
 `SET_TUNING_TASK_PARAMETER`) and finds missing or stale statistics, a missing index and a predicate that prevents an index. Not built: the SQL profile finding (parallel execution or corrected cardinality, which needs
 the statement to be executed operation by operation), `ACCEPT_SQL_PROFILE`, `IMPLEMENT_TUNING_TASK`, `SCRIPT_TUNING_TASK`, the HTML and XML reports (refused, only TEXT is accepted), SQL tuning sets,
 `DBMS_ADVISOR.CREATE_TASK` for the other advisors, the views `DBA_ADVISOR_LOG`, `_USAGE`, `_SQLSTATS`, `_SQLPLANS` and `_OBJECTS`. Blocked by: the executor does not count what each plan operation returns, a subsystem of its own.
+
+## [oracle-temporary-lobs] Temporary LOBs have no identity
+
+Measured on 19.3: `DBMS_LOB.CREATETEMPORARY` allocates a `LOB_DATA` segment of 128 blocks shown in `V$SORT_USAGE`, and `V$TEMPORARY_LOBS` counts the session's cached and uncached temporary LOBs. In the simulator the view answers
+ORA-00942 and the call allocates nothing. Not closed: a LOB is a plain string in the PL/SQL interpreter, so nothing can tell when a temporary one is created, copied, freed or left behind; it needs a LOB locator, a subsystem of its own.

@@ -1,4 +1,4 @@
-import type { SessionTables, TableData } from './SessionTables';
+import type { OccupiedTable, SessionTables, TableData } from './SessionTables';
 import { carrySerial, forgetNumbering, keepNumbering, numberStoredRows, restartNumbering } from './RowIdentity';
 /**
  * BaseStorage — Abstract in-memory storage layer for a SQL database.
@@ -409,7 +409,12 @@ export abstract class BaseStorage {
 
   // ── Table operations ─────────────────────────────────────────────
 
+  forgetSessionTables(): void {
+    this.sessions.clear();
+  }
+
   closeSession(sid: number): void {
+    this.temporaryRowsLeaving();
     for (const open of this.sessions) if (open.sid() === sid) this.sessions.delete(open);
   }
 
@@ -421,6 +426,12 @@ export abstract class BaseStorage {
     } finally {
       this.session = outer;
     }
+  }
+
+  protected temporaryRowsLeaving(): void {}
+
+  temporaryTablesInUse(): (OccupiedTable & { readonly sid: number })[] {
+    return [...this.sessions].flatMap(session => session.occupied().map(table => ({ sid: session.sid(), ...table })));
   }
 
   usedByAnySession(meta: TableMeta): boolean {
@@ -660,7 +671,9 @@ export abstract class BaseStorage {
   }
 
   private keepTrackOf(session: SessionTables): void {
-    if (session.sid() > 0) this.sessions.add(session);
+    if (session.sid() <= 0) return;
+    this.sessions.add(session);
+    session.beforeRelease ??= () => this.temporaryRowsLeaving();
   }
 
   truncateTable(schema: string, tableName: string): void {

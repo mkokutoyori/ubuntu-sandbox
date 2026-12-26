@@ -1916,6 +1916,10 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   private fireInstanceTriggers(event: 'STARTUP' | 'SHUTDOWN'): void {
+    if (event === 'STARTUP') {
+      this.storage.forgetSessionTables();
+      this.storage.temporarySpace.forget();
+    }
     const triggers = this.systemTriggersFor(event, event === 'STARTUP' ? 'AFTER' : 'BEFORE', 'SYS');
     if (triggers.length === 0) return;
     const failure = this.fireInOwnTransaction(this.auditEvaluator('SYS'), triggers, { event });

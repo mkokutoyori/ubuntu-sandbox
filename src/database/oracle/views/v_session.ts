@@ -16,7 +16,7 @@ import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
 import { sqlTraceColumns } from '../session/SqlTrace';
 import { registerView } from './registry';
-import { processAddr } from './_processAddr';
+import { processAddr, sessionAddr } from './_processAddr';
 import type { BackgroundProcess } from '../OracleInstance';
 import { ROW_LOCK_WAIT } from '../wait/WaitEvent';
 import { hostNowDate, hostNowMs } from '../time/OracleHostClock';
@@ -108,7 +108,6 @@ registerView({
     const liveBySid = new Map<number, typeof liveSessions[number]>();
     for (const ls of liveSessions) liveBySid.set(ls.sid, ls);
     const now = hostNowDate().toISOString();
-    const saddr = (sid: number) => `00000000${sid.toString(16).padStart(8, '0').toUpperCase()}`;
     const fallbackPaddr = (sid: number) => `0000FFFF${(sid * 17).toString(16).padStart(8, '0').toUpperCase()}`;
     const paddr = (sid: number) => {
       const pid = instance.getServerProcess(sid)?.pid;
@@ -118,7 +117,7 @@ registerView({
     const userNumber = (name: string): number | null => catalog.getUser(name)?.userId ?? null;
     const startedAt = instance.startupTime?.toISOString() ?? now;
     const bgRow = ({ sid, name, pid }: BackgroundProcess): (string | number | null)[] => [
-      saddr(sid), sid, 1, 0, processAddr(pid),
+      sessionAddr(sid), sid, 1, 0, processAddr(pid),
       0, null, 0, 2147483644, null, null, 'ACTIVE',
       'DEDICATED', 0, 'SYS', 'oracle', String(pid),
       instance.hostName(), 0, 'UNKNOWN', `oracle@${instance.hostName()} (${name})`, 'BACKGROUND',
@@ -146,7 +145,7 @@ registerView({
         const rowWait = instance.lockManager.rowWait(String(s.sid));
         const transaction = [...runtime.transactions.values()].find(t => t.status === 'ACTIVE' && !t.readOnly && t.sessionId === String(s.sid));
         return [
-        saddr(s.sid), s.sid, s.serial, live?.auditSessionId ?? 0, paddr(s.sid),
+        sessionAddr(s.sid), s.sid, s.serial, live?.auditSessionId ?? 0, paddr(s.sid),
         userNumber(s.username), s.username, 3, 2147483644, transaction === undefined ? null : `0x${transaction.txId.toString(16).padStart(12, '0').toUpperCase()}`, null, s.status,
         'DEDICATED', userNumber(s.schema), s.schema, s.osUser, String(s.clientPid ?? s.sid),
         s.machine, s.clientPort, s.terminal, s.program, s.type,
@@ -172,7 +171,7 @@ registerView({
     return queryResult(cols, [
       ...bgRows,
       [
-        saddr(10), 10, 100, 10, paddr(10),
+        sessionAddr(10), 10, 100, 10, paddr(10),
         10, upper, 3, 2147483644, null, null, 'ACTIVE',
         'DEDICATED', 10, upper, 'oracle', '10',
         'localhost', 0, 'pts/0', 'sqlplus@localhost', 'USER',

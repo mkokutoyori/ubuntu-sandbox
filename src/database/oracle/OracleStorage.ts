@@ -4,6 +4,7 @@
  * Adds tablespace management, DUAL table, and Oracle data file tracking.
  */
 
+import { TemporarySpace } from './storage/TemporarySpace';
 import { parseCells } from './functions/TypeInstance';
 import { createDataKey, rewrapDataKey, seal, unseal, type MasterKeyRing, type SealedData, type WrappedKey } from './security/TdeCipher';
 import type { SegmentRedo } from './storage/RedoStream';
@@ -212,6 +213,10 @@ export class OracleStorage extends BaseStorage {
   private keyRing: MasterKeyRing | null = null;
   private readonly sealedOnce = new Map<string, { readonly text: string; readonly key: string; readonly sealed: SealedData }>();
   private readonly pendingImages = new Map<string, SerializedTable>();
+
+  readonly temporarySpace = new TemporarySpace(this);
+
+  protected temporaryRowsLeaving(): void { this.temporarySpace.noteUsage(); }
 
   useKeyRing(ring: MasterKeyRing): void { this.keyRing = ring; }
 
