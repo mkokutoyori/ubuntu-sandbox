@@ -467,7 +467,7 @@ honnête, nommé au §12.
 | `rsa` | R | P3 | `-in`, `-out`, `-pubout`, `-text`, `-noout`, `-modulus`, `-check` |
 | `rsautl` | R | P6 | déprécié en faveur de `pkeyutl`, gardé pour les TP anciens |
 | `s_client` | R | P7 | table d'options complète de 3.0.2, vérification, DANE, STARTTLS, mandataire, reprise, export de clés, traces (`-state`, `-msg`, `-debug`, `-trace`) comparées au vrai outil ; `-psk` en TLS 1.2 et 1.3, `-no_etm` ; restent `-security_debug`, `-dtls*` |
-| `s_server` | R | P7 | table d'options complète de 3.0.2, un client à la fois, rapport de connexion, `-Verify`, `-dcert`/`-xcert`, `-servername`, `-alpn`, `-status*`, `-www`/`-WWW`/`-HTTP`/`-rev`, `-naccept`, `-psk`/`-psk_hint` (TLS 1.2 et 1.3), `-nocert` et suites anonymes, traces, comparés au vrai outil ; restent les entrées de `TODO.md` |
+| `s_server` | R | P7 | table d'options complète de 3.0.2, un client à la fois, rapport de connexion, `-Verify`, `-dcert`/`-xcert`, `-servername`, `-alpn`, `-status*`, `-www`/`-WWW`/`-HTTP`/`-rev`, `-naccept`, `-psk`/`-psk_hint` (TLS 1.2 et 1.3), `-nocert` et suites anonymes, `-client_renegotiation`, `-prioritize_chacha`, `-no_anti_replay`, `-recv_max_early_data`, `-allow_no_dhe_kex`, traces, comparés au vrai outil ; restent les entrées de `TODO.md` |
 | `s_time` | X | — | mesure de débit : P5 du §5 l'interdit |
 | `sess_id` | R | — |  |
 | `smime` | R | — |  |

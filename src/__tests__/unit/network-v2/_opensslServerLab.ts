@@ -7,7 +7,7 @@ import { LinuxTerminalSession } from '@/terminal/sessions/LinuxTerminalSession';
 import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
 import { startTcpRelay } from './_tcpRelay';
 
-const work = mkdtempSync(join(tmpdir(), 'openssl-s-server-'));
+export const work = mkdtempSync(join(tmpdir(), 'openssl-s-server-'));
 const FILES = ['ca.crt', 'ca.key', 'srv.crt', 'srv.key', 'c.crt', 'c.key', 'ec.crt', 'ec.key', 'dsa.crt', 'dsa.key', 'dh.pem', 'page.html', 'note.txt'] as const;
 let server: LinuxServer;
 let nextPort = 26000 + Math.floor(Math.random() * 3000);
@@ -18,7 +18,7 @@ const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 const words = (text: string): string[] => (text.match(/'[^']*'|\S+/g) ?? []).map((word) => word.replace(/'/g, ''));
 
 export interface Exchange { readonly server: string; readonly client: string }
-export interface Talk { readonly client: string; readonly input: string; readonly typed: readonly string[]; readonly calls: number }
+export interface Talk { readonly client: string; readonly input: string; readonly typed: readonly string[]; readonly calls: number; readonly then?: readonly string[] }
 
 const collected = (child: ChildProcess): (() => string) => {
   let text = '';
@@ -31,7 +31,10 @@ export async function realClient(port: number, options: string, input: string, w
   const child = spawn('openssl', ['s_client', '-connect', `127.0.0.1:${port}`, ...words(options)], { cwd: work, stdio: ['pipe', 'pipe', 'pipe'] });
   const said = collected(child);
   const closed = new Promise<void>((resolve) => { child.on('close', () => resolve()); });
-  if (input !== '') child.stdin.write(input);
+  for (const chunk of input.split('\f')) {
+    if (chunk !== '') child.stdin.write(chunk);
+    if (input.includes('\f')) await pause(200);
+  }
   await pause(250);
   await whileOpen();
   child.stdin.end();
@@ -39,14 +42,15 @@ export async function realClient(port: number, options: string, input: string, w
   return said();
 }
 
-export async function realServer(options: string, talk: Talk): Promise<Exchange> {
+export async function realServer(served: string, talk: Talk): Promise<Exchange> {
   const port = nextPort++;
-  const child = spawn('script', ['-qefc', `stty -echo; openssl s_server -accept ${port} ${options}`, '/dev/null'], { cwd: work, stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn('script', ['-qefc', `stty -echo; openssl s_server -accept ${port} ${served}`, '/dev/null'], { cwd: work, stdio: ['pipe', 'pipe', 'pipe'] });
   const said = collected(child);
   await pause(350);
   let client = '';
-  for (let call = 0; call < talk.calls; call++) {
-    client += await realClient(port, talk.client, talk.input, async () => {
+  for (let call = 0; call < talk.calls + (talk.then?.length ?? 0); call++) {
+    const options = call < talk.calls ? talk.client : talk.then![call - talk.calls];
+    client += await realClient(port, options, talk.input, async () => {
       for (const line of talk.typed) { child.stdin.write(`${line}\n`); await pause(120); }
     });
     await pause(120);
@@ -57,7 +61,7 @@ export async function realServer(options: string, talk: Talk): Promise<Exchange>
 
 const key = (name: string): KeyEvent => ({ key: name, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false });
 
-export async function simulatedServer(options: string, talk: Talk): Promise<Exchange> {
+export async function simulatedServer(served: string, talk: Talk): Promise<Exchange> {
   const port = nextPort++;
   const terminal = new LinuxTerminalSession(`t${port}`, server);
   await terminal.init();
@@ -69,11 +73,12 @@ export async function simulatedServer(options: string, talk: Talk): Promise<Exch
   };
   await type('cd /root');
   const start = terminal.lines.length;
-  await type(`openssl s_server -accept ${port} ${options}`);
+  await type(`openssl s_server -accept ${port} ${served}`);
   const relay = await startTcpRelay(server.getTcpStack(), '127.0.0.1', port);
   let client = '';
-  for (let call = 0; call < talk.calls; call++) {
-    client += await realClient(relay.port, talk.client, talk.input, async () => { for (const line of talk.typed) await type(line); });
+  for (let call = 0; call < talk.calls + (talk.then?.length ?? 0); call++) {
+    const options = call < talk.calls ? talk.client : talk.then![call - talk.calls];
+    client += await realClient(relay.port, options, talk.input, async () => { for (const line of talk.typed) await type(line); });
     await pause(60);
   }
   relay.stop();

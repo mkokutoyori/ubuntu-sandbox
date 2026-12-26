@@ -272,6 +272,11 @@ class ServerCommand extends TlsCommand {
     return { interleaved: this.transcript.replace(/\n$/, ''), output: this.announced, stderr: this.messages.join('\n'), exitCode, ...extra };
   }
 
+  private refusesReplays({ antiReplay }: SslConfState): boolean {
+    const option = this.line.lastOf(['anti_replay', 'no_anti_replay']);
+    return option === undefined ? antiReplay : option === 'anti_replay';
+  }
+
   private earlyDataSize(): number {
     const size = this.numberOf('max_early_data');
     return size ?? (this.line.has('early_data') ? EARLY_DATA_LIMIT : 0);
@@ -309,13 +314,14 @@ class ServerCommand extends TlsCommand {
       ...(configuration.clientSignatureSchemes === null ? {} : { clientSignatureSchemes: configuration.clientSignatureSchemes }),
       ...(alpn === null ? {} : { alpnProtocols: alpn }), ...(dhParameters === null ? {} : { dhParameters }), automaticDhParameters: true, encryptThenMac: configuration.encryptThenMac,
       ...(externalPsk === null ? {} : { externalPsk: (identity: string) => (identity === externalPsk.identity ? externalPsk : null) }),
-      acceptMaxFragmentLength: true, sessionTicketStore: new SessionTicketStore(), ticketCount: tickets, ticketLifetimeSeconds: SESSION_TIMEOUT_SECONDS,
+      acceptMaxFragmentLength: true, sessionTicketStore: new SessionTicketStore(earlySize > 0 && this.refusesReplays(configuration)), ticketCount: tickets, ticketLifetimeSeconds: SESSION_TIMEOUT_SECONDS,
       earlyData: earlySize > 0, ...(earlySize > 0 ? { maxEarlyDataSize: earlySize } : {}), sessionTimeoutSeconds: SESSION_TIMEOUT_SECONDS,
       ...(caches ? { legacySessionStore: new LegacySessionStore(SESSION_TIMEOUT_SECONDS, () => host.now()) } : {}), ...(ticketKey === null ? {} : { sessionTicketKey: ticketKey }),
       ...(line.has('id_prefix') ? { sessionIdPrefix: bytesToHex(utf8ToBytes(line.value('id_prefix')!)) } : {}),
       ...(line.has('keylogfile') ? { keyLog: (entry: string) => this.logKey(entry) } : {}), certificateAuthorities: authorities,
       ...(this.numberOf('max_send_frag') === null ? {} : { sendBufferSize: this.numberOf('max_send_frag')! }),
-      allowRenegotiation: !line.has('no_renegotiation'),
+      allowRenegotiation: configuration.renegotiation, allowClientRenegotiation: configuration.clientRenegotiation, prioritizeChacha: configuration.prioritizeChacha,
+      allowPskWithoutDhe: configuration.pskWithoutDhe, ...(this.numberOf('recv_max_early_data') === null ? {} : { receivableEarlyData: this.numberOf('recv_max_early_data')! }),
     } satisfies TlsServerConfig;
     return () => ({ ...shared, ...this.stapling(store) });
   }

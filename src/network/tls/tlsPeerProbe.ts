@@ -91,6 +91,7 @@ export interface TlsProbeOptions {
   readonly offersSessionTicket?: boolean;
   readonly encryptThenMac?: boolean;
   readonly opensslHello?: boolean;
+  readonly allowPskWithoutDhe?: boolean;
   readonly allowsUnsafeLegacyRenegotiation?: boolean;
   readonly maxFragmentLength?: number;
   readonly maxSendFragment?: number;
@@ -141,6 +142,7 @@ export function probeTlsPeer(
     ...(options.sendsFallbackSignal === true ? { sendsFallbackSignal: true } : {}),
     ...(options.middleboxCompatibility === true ? { middleboxCompatibility: true } : {}),
     ...(options.recordPadding ? { recordPadding: options.recordPadding } : {}),
+    ...(options.allowPskWithoutDhe === true ? { allowPskWithoutDhe: true } : {}),
     ...(options.encryptThenMac === false ? { encryptThenMac: false } : {}), ...(options.opensslHello === true ? { opensslHello: true } : {}),
     ...(options.offersSessionTicket === false ? { offersSessionTicket: false } : {}),
     ...(options.allowsUnsafeLegacyRenegotiation === true ? { allowUnsafeLegacyRenegotiation: true } : {}),

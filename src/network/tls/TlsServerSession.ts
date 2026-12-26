@@ -53,12 +53,12 @@ import { allowsMissingCertificate, continuesAfterVerificationFailure, type Clien
 import type { LegacyRecordProtection } from './legacy/legacyCrypto';
 import { LegacyServerHandshake, suiteMatchesCertificate, type LegacyPskServer, type LegacyRenegotiationContext, type ServedLegacySession } from './legacy/LegacyHandshake';
 import { PROTOCOL_VERSION_WIRE } from './legacy/legacyCipherSuites';
-import { KEY_EXCHANGE_TRAITS, legacySuiteByName } from './legacy/legacyCipherSuites';
+import { KEY_EXCHANGE_TRAITS, legacySuiteByCode, legacySuiteByName } from './legacy/legacyCipherSuites';
 import { keySecurityBits, minimumBits } from './legacy/securityPolicy';
 import { offeredVersions } from './legacy/versionNegotiation';
 import type { TrafficProtection } from './trafficProtection';
 import { suiteInfo } from './suite13';
-import type { Tls13Hash } from './hkdf';
+import { hashLength, type Tls13Hash } from './hkdf';
 import { resolveStaple, type OcspStapleSource } from './ocspStapling';
 import { isValidMaxFragmentLength, DEFAULT_MAX_FRAGMENT } from './maxFragment';
 import { LegacySessionStore, LegacyTicketCodec, DEFAULT_SESSION_TIMEOUT_SECONDS } from './legacy/legacySessions';
@@ -139,6 +139,10 @@ export interface TlsServerConfig {
   readonly earlyData?: boolean;
   /** RFC 5746 — accept a renegotiation started by the client (default true); false answers a no_renegotiation warning. */
   readonly allowRenegotiation?: boolean;
+  readonly allowClientRenegotiation?: boolean;
+  readonly prioritizeChacha?: boolean;
+  readonly allowPskWithoutDhe?: boolean;
+  readonly receivableEarlyData?: number;
   /** Ceiling on the plaintext this side puts in one record, below the RFC 8449 limit (nginx `ssl_buffer_size`). */
   readonly sendBufferSize?: number;
 }
@@ -158,6 +162,10 @@ export interface TlsServerCredential {
   /** Versions this credential's virtual host allows; replaces the port-wide list once the credential is selected (mod_ssl `protocol_set`). */
   readonly protocols?: readonly TlsProtocolVersion[];
 }
+
+const isChacha = (suite: string): boolean => suite.includes('CHACHA20');
+const EARLY_RECORD_ALLOWANCE = 104;
+const DEFAULT_RECEIVABLE_EARLY_DATA = 16384;
 
 const AUTOMATIC_DH_GROUPS: readonly (readonly [number, number])[] = [[192, 18], [152, 16], [128, 15], [112, 14], [0, 2]];
 
@@ -334,6 +342,13 @@ export class TlsServerSession {
   }
 
   private pskOffered = false;
+  private renegotiationRequested = false;
+  tooMuchEarlyData = false;
+  lacksKeyShare = false;
+
+  get renegotiationDisabled(): boolean { return this.config.allowRenegotiation === false; }
+
+  get acceptsEarlyData(): boolean { return this.earlyDataAccepted; }
 
   get resumptionMissed(): boolean {
     return !this.sessionReused && (this.legacy ? this.legacy.resumptionOffered : this.pskOffered);
@@ -443,7 +458,12 @@ export class TlsServerSession {
     }
 
     const mutualGroup = this.supportedGroups.find((g) => clientHello.extensions.supportedGroups.includes(g));
-    if (!mutualGroup) return this.reject('handshake_failure');
+    if (!mutualGroup) {
+      const redeemed = this.permitsPskAlone(clientHello) ? this.resolvePsk(clientHello, clientHelloBytes) : null;
+      if (redeemed === 'binder_mismatch') return this.reject('decrypt_error');
+      this.lacksKeyShare = redeemed === null;
+      return redeemed === null ? this.reject('handshake_failure') : this.proceedWithServerFlight(clientHello, redeemed, rest);
+    }
 
     const helloRetryRequest: HelloRetryRequest = {
       kind: 'hello_retry_request', random: HELLO_RETRY_REQUEST_RANDOM, selectedGroup: mutualGroup,
@@ -521,7 +541,7 @@ export class TlsServerSession {
     const servable = (definition: LegacySuiteDefinition | undefined): boolean =>
       definition !== undefined && policy.suites.includes(definition) && offeredSuites.includes(definition.code) && suiteUsableAt(definition, version)
       && (definition.cipherEntry.entry.mkey !== 'ECDHE' || sharedGroup);
-    const serverOrder = policy.suites;
+    const serverOrder = this.withPreferredChacha(policy.suites, ({ cipher }) => cipher === 'CHACHA20_POLY1305', clientHello);
     const usable = (definition: LegacySuiteDefinition | undefined): boolean => this.credentialFor(definition, servable) !== null;
     const suite = this.config.preferServerCiphers === false
       ? offeredSuites.map((code) => serverOrder.find((definition) => definition.code === code)).find(
@@ -626,6 +646,7 @@ export class TlsServerSession {
     this.renegotiationRequestsClientCertificate = options.requestClientCertificate === true;
     this.renegotiationClientCertPolicy = options.clientCertPolicy;
     this.renegotiationCipherList = options.cipherList;
+    this.renegotiationRequested = true;
     const request: TlsRecord = {
       contentType: 'handshake', legacyVersion: PROTOCOL_VERSION_WIRE[current.negotiatedVersion],
       fragment: Uint8Array.of(0, 0, 0, 0),
@@ -644,10 +665,11 @@ export class TlsServerSession {
     if (current === null || current.traffic === null || this.result !== 'accept') return null;
     const leading = splitLeadingContentType(records, 'handshake').leading;
     if (leading.length === 0) return null;
-    if (this.config.allowRenegotiation === false) {
+    if (this.config.allowRenegotiation === false || (this.config.allowClientRenegotiation === false && !this.renegotiationRequested)) {
       const warning = alertToRecord({ level: 'warning', description: 'no_renegotiation' });
       return [current.traffic.outbound.seal(sendSequence, warning)];
     }
+    this.renegotiationRequested = false;
     const opened: TlsRecord[] = [];
     for (const [index, record] of leading.entries()) {
       const plain = current.traffic.inbound.open(receiveSequence + index, record);
@@ -716,7 +738,7 @@ export class TlsServerSession {
       ?? (clientHello.extensions.preSharedKey ? [{ identity: clientHello.extensions.preSharedKey, obfuscatedAge: 0, binder: '' }] : []);
     if (offers.length > 0) this.pskOffered = true;
     if (offers.length === 0 || (!store && !this.config.externalPsk)) return null;
-    if (!(clientHello.extensions.pskKeyExchangeModes ?? []).includes('psk_dhe_ke')) return null;
+    if (!(clientHello.extensions.pskKeyExchangeModes ?? []).includes('psk_dhe_ke') && !this.permitsPskAlone(clientHello)) return null;
     const bindersLength = 2 + offers.reduce((total, offer) => total + 1 + offer.binder.length / 2, 0);
     const partial = clientHelloBytes.subarray(0, clientHelloBytes.length - bindersLength);
     const suite = this.selectCipherSuite(clientHello);
@@ -759,6 +781,27 @@ export class TlsServerSession {
     return this.proceedWithServerFlight(clientHello, redeemed, []);
   }
 
+  private withPreferredChacha<T>(own: readonly T[], uses: (suite: T) => boolean, { cipherSuites, legacyCipherSuites }: ClientHello): readonly T[] {
+    const first = cipherSuites[0] ?? legacySuiteByCode(legacyCipherSuites?.[0] ?? 0)?.name;
+    if (this.config.prioritizeChacha !== true || first === undefined || !isChacha(first)) return own;
+    return [...own.filter(uses), ...own.filter((suite) => !uses(suite))];
+  }
+
+  private get receivableEarlyData(): number { return this.config.receivableEarlyData ?? DEFAULT_RECEIVABLE_EARLY_DATA; }
+
+  private bytesOfData(records: readonly TlsRecord[]): number {
+    return records.filter(({ contentType }) => contentType === 'application_data').reduce((total, { fragment }) => total + fragment.length, 0);
+  }
+
+  private permitsPskAlone({ extensions }: ClientHello): boolean {
+    return this.config.allowPskWithoutDhe === true && (extensions.pskKeyExchangeModes ?? []).includes('psk_ke');
+  }
+
+  private rejectEarlyData(): null {
+    this.tooMuchEarlyData = true;
+    return this.reject('unexpected_message');
+  }
+
   private selectCipherSuite(clientHello: ClientHello): CipherSuite | null {
     if (this.config.externalPsk !== undefined && this.credentials.cert === null) {
       const shared = clientHello.cipherSuites.filter((suite) => this.cipherSuitePreference.includes(suite));
@@ -766,7 +809,7 @@ export class TlsServerSession {
     }
     return this.config.preferServerCiphers === false
       ? clientHello.cipherSuites.find((suite) => this.cipherSuitePreference.includes(suite)) ?? null
-      : selectCipherSuite(clientHello.cipherSuites, this.cipherSuitePreference);
+      : selectCipherSuite(clientHello.cipherSuites, this.withPreferredChacha<CipherSuite>(this.cipherSuitePreference, isChacha, clientHello));
   }
 
   private proceedWithServerFlight(
@@ -786,11 +829,12 @@ export class TlsServerSession {
       && redeemed!.cipherSuite === negotiatedSuite && redeemed!.ageAcceptable) {
       this.earlyDataAccepted = true;
       this.earlyReceiver = new EarlyDataReceiver(
-        earlyTrafficSecret(pskInput, transcriptHash([this.transcript[0]], this.hash), this.hash), negotiatedSuite,
+        earlyTrafficSecret(pskInput, transcriptHash([this.transcript[0]], this.hash), this.hash), negotiatedSuite, this.receivableEarlyData,
       );
       this.pendingEarlyRecords = this.earlyReceiver.feed(withoutChangeCipherSpec(earlyRecords));
       this.receivedEarlyData = this.earlyReceiver.plaintext;
-    }
+      if (this.earlyReceiver.overflowed) return this.rejectEarlyData();
+    } else if (this.earlyDataOffered && this.bytesOfData(earlyRecords) > this.receivableEarlyData + EARLY_RECORD_ALLOWANCE) return this.rejectEarlyData();
     this.negotiatedAlpnProtocol = selectAlpnProtocol(clientHello.extensions.alpn, this.alpnProtocols);
     if (this.alpnRefused(clientHello)) return this.reject('no_application_protocol');
 
@@ -798,13 +842,13 @@ export class TlsServerSession {
     // La part du serveur porte désormais son groupe, comme celle du
     // client : sans ce préfixe le client ne saurait pas quelle courbe
     // interpréter, et le §4.2.8 en fait de toute façon un `NamedGroup`.
-    const echange = generateKeyExchange(groupOf(clientHello.extensions.keyShare));
-    const serverKeyShare = echange.share;
+    const usesShare = this.supportedGroups.includes(groupOf(clientHello.extensions.keyShare)) && (!pskAccepted || (clientHello.extensions.pskKeyExchangeModes ?? []).includes('psk_dhe_ke'));
+    const echange = usesShare ? generateKeyExchange(groupOf(clientHello.extensions.keyShare)) : null;
     const serverHello: ServerHello = {
       kind: 'server_hello', random: serverRandom, cipherSuite: negotiatedSuite,
       ...(clientHello.legacyExtensions?.sessionId ? { sessionIdEcho: clientHello.legacyExtensions.sessionId } : {}),
       extensions: {
-        supportedVersions: '1.3', keyShare: serverKeyShare,
+        supportedVersions: '1.3', ...(echange === null ? {} : { keyShare: echange.share }),
         preSharedKey: pskAccepted ? 'accepted' : undefined,
         ...(pskAccepted ? { pskSelectedIdentity: redeemed.index } : {}),
       },
@@ -812,7 +856,7 @@ export class TlsServerSession {
     const serverHelloBytes = encodeHandshakeMessage(serverHello);
     this.transcript.push(serverHelloBytes);
 
-    const dheSharedSecret = sharedSecret(echange, clientHello.extensions.keyShare);
+    const dheSharedSecret = echange === null ? '00'.repeat(hashLength(this.hash)) : sharedSecret(echange, clientHello.extensions.keyShare);
     if (dheSharedSecret === null) return this.reject('illegal_parameter');
     // Simplification: application/resumption secrets are derived from the
     // CH+SH transcript checkpoint rather than the true through-Finished
@@ -924,6 +968,7 @@ export class TlsServerSession {
     if (this.earlyReceiver !== null && !this.earlyReceiver.finished) {
       protectedRecords = this.earlyReceiver.feed(protectedRecords);
       this.receivedEarlyData = this.earlyReceiver.plaintext;
+      if (this.earlyReceiver.overflowed) return this.rejectEarlyData();
       if (!this.earlyReceiver.finished && protectedRecords.length === 0) return null;
     }
     if (this.earlyReceiver?.endOfEarlyDataRaw && !this.endOfEarlyDataRecorded) {

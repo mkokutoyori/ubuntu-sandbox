@@ -108,6 +108,7 @@ export interface TlsClientConfig {
   readonly extendedMasterSecret?: boolean;
   readonly encryptThenMac?: boolean;
   readonly opensslHello?: boolean;
+  readonly allowPskWithoutDhe?: boolean;
   /** A session exported by `exportLegacySession()` to resume (RFC 5246 §7.3, RFC 5077). */
   readonly legacySession?: ResumableLegacySession;
   /** `SSL_OP_LEGACY_SERVER_CONNECT` : talk to a server lacking RFC 5746 secure renegotiation. */
@@ -437,7 +438,7 @@ export class TlsClientSession {
         ...(this.config.additionalExtensions ? { additional: this.config.additionalExtensions } : {}),
         preSharedKey: ticket?.ticket,
         ...(this.offeredPsks.length > 0 ? { pskOffers: this.offeredPsks.map(({ identity, obfuscatedAge, hash }) => ({ identity, obfuscatedAge, binder: '00'.repeat(hashLength(hash)) })) } : {}),
-        pskKeyExchangeModes: this.offeredPsks.length > 0 ? ['psk_dhe_ke'] : undefined,
+        pskKeyExchangeModes: this.offeredPsks.length > 0 ? ['psk_dhe_ke', ...(this.config.allowPskWithoutDhe === true ? ['psk_ke'] : [])] : undefined,
         earlyData: ticket && this.config.earlyData ? true : undefined,
       },
     };
@@ -716,9 +717,10 @@ export class TlsClientSession {
     this.hash = suiteInfo(serverHello.cipherSuite).hash;
     if (this.retried) collapseFirstClientHello(this.transcript, this.hash);
 
-    this.serverTempKey = this.keyExchange === null ? null : temporaryKeyText(this.keyExchange.group);
-    const dheSharedSecret = this.keyExchange === null
-      ? null
+    this.serverTempKey = this.keyExchange === null || !serverHello.extensions.keyShare ? null : temporaryKeyText(this.keyExchange.group);
+    const answersWithoutShare = this.config.allowPskWithoutDhe === true && Boolean(serverHello.extensions.preSharedKey) && !serverHello.extensions.keyShare;
+    const dheSharedSecret = this.keyExchange === null || answersWithoutShare
+      ? answersWithoutShare ? '00'.repeat(hashLength(this.hash)) : null
       : sharedSecret(this.keyExchange, serverHello.extensions.keyShare ?? '');
     if (dheSharedSecret === null) return this.fail('illegal_parameter');
     const selectedPsk = serverHello.extensions.preSharedKey ? this.offeredPsks[serverHello.extensions.pskSelectedIdentity ?? 0] : null;

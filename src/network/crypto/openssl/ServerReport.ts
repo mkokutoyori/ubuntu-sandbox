@@ -179,7 +179,7 @@ export function connectionInformation(peer: ServedPeer, settings: ServerReportSe
     ...sslSessionToPem(servedSession(peer)).trimEnd().split('\n'),
     ...(certificate === null ? [] : ['Client certificate', certToPem(certificate).trimEnd(), certificateNameText(certificate, settings.style).trimEnd()]),
     ...(isModern(session) || !session.sessionReused ? offerLines(session, settings) : []), ...authorityLines(session, settings.style, session.clientHello?.extensions.certificateAuthorities ?? []),
-    `CIPHER is ${suiteLabel(session.negotiatedCipherSuite!)}`, ...(session.sessionReused ? ['Reused session-id'] : []), renegotiationLine(session),
+    `CIPHER is ${suiteLabel(session.negotiatedCipherSuite!)}`, ...(session.sessionReused ? ['Reused session-id'] : []), renegotiationLine(session), ...(session.renegotiationDisabled ? ['Renegotiation is DISABLED'] : []),
     ...exportedLines(session, settings.exporter),
   ];
 }
@@ -255,6 +255,8 @@ const unopened = (mode: string, line: number): QueuedError => ({
   file: `../providers/implementations/ciphers/ciphercommon_${mode}.c`, line,
 });
 const UNOPENED_RECORD = { gcm: unopened('gcm', 312), ccm: unopened('ccm', 278) } as const;
+const NO_KEY_SHARE = sslError(0x65, 'final_key_share', 'no suitable key share', 'statem/extensions.c', 1397);
+const TOO_MUCH_EARLY_DATA = sslError(0xa4, 'early_data_count_ok', 'too much early data', 'record/ssl3_record.c', 142);
 const UNTRUSTED_CLIENT = sslError(0x86, 'tls_process_client_certificate', 'certificate verify failed', STATEM, 3522);
 const MISSING_CERTIFICATE = LOCAL_FAILURES.certificate_required!;
 export const UNEXPECTED_END = sslError(0x126, 'ssl3_read_n', 'unexpected eof while reading', 'record/rec_layer_s3.c', 308);
@@ -265,6 +267,8 @@ export function serverHandshakeErrors(session: TlsServerSession, verification: V
   if (session.peerAlert !== null) return receivedAlertErrors(session.peerAlert.description);
   const alert = session.lastAlert?.description;
   if (alert === undefined || !(alert in ALERT_DESCRIPTION_CODE)) return [];
+  if (session.lacksKeyShare) return [NO_KEY_SHARE];
+  if (session.tooMuchEarlyData) return [TOO_MUCH_EARLY_DATA];
   if (verification !== VERIFY_ERROR.OK) return [UNTRUSTED_CLIENT];
   if (alert === 'handshake_failure' && session.negotiatedCipherSuite !== null && session.peerVerificationReason === null && session.clientHello !== null && session.negotiatedVersion !== null) {
     return [MISSING_CERTIFICATE];

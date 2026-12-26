@@ -77,6 +77,8 @@ interface Context {
   readonly versions: readonly TlsProtocolVersion[];
 }
 
+const NAMELESS = "Can't use SSL_get_servername";
+
 class ClientCommand extends TlsCommand {
   private output = '';
   private interleaved = '';
@@ -394,7 +396,7 @@ class ClientCommand extends TlsCommand {
       ...(configuration.recordPadding === 0 ? {} : { recordPadding: configuration.recordPadding }),
       ...(configuration.middleboxCompat ? { middleboxCompatibility: true } : {}),
       supportedGroups: (configuration.groups ?? OPENSSL_DEFAULT_GROUPS).filter((group) => (resumed ?? context.versions).includes('1.3') || isEllipticGroup(group)),
-      opensslHello: true, encryptThenMac: configuration.encryptThenMac,
+      opensslHello: true, ...(configuration.pskWithoutDhe ? { allowPskWithoutDhe: true } : {}), encryptThenMac: configuration.encryptThenMac,
       ...(configuration.sessionTicket === false ? { offersSessionTicket: false } : {}),
       ...(line.has('legacy_server_connect') || line.has('legacy_renegotiation') ? { allowsUnsafeLegacyRenegotiation: true } : {}),
       ...(line.has('status') || this.validatesTransparency ? { requestStatus: true } : {}), ...(credential === null ? {} : { clientCredential: credential }),
@@ -478,7 +480,7 @@ class ClientCommand extends TlsCommand {
     this.print(`CONNECTED(0000000${FIRST_DESCRIPTOR + Number(this.line.has('keylogfile')) + Number(this.line.has('msgfile'))})`, ...(this.line.has('nbio') ? ['Turned on non blocking io'] : []));
     this.say(...(outcome.clearText?.notices ?? []));
     const answered = outcome.protocolVersion !== null && outcome.protocolVersion !== undefined && (outcome.certificate !== null || outcome.completed === true || outcome.details?.legacyMaster != null);
-    const namelessness = answered && serverName === undefined && !this.line.has('noservername') ? ["Can't use SSL_get_servername"] : [];
+    const namelessness = answered && serverName === undefined && !this.line.has('noservername') ? [NAMELESS] : [];
     const showStaple = (): void => { if (this.line.has('status') && answered) this.printStaple(outcome.staple ?? null); };
     if (outcome.tracer === undefined) {
       this.say(...namelessness, ...notices);
@@ -562,7 +564,7 @@ class ClientCommand extends TlsCommand {
     const endsOnInput = ignoresEnd === undefined || ignoresEnd === 'no_ign_eof';
     const { outcome } = connection;
     const dialogue = new SClientDialogue(host, outcome.channel!, {
-      version: outcome.protocolVersion ?? '1.3', convertsLineEnds: line.has('crlf'), readsCommands: endsOnInput && !line.has('nocommands'), quiet: !endsOnInput,
+      version: outcome.protocolVersion ?? '1.3', convertsLineEnds: line.has('crlf'), renegotiates: !line.has('no_renegotiation'), renegotiationNotices: connection.serverName === undefined && !line.has('noservername') ? [NAMELESS] : [], readsCommands: endsOnInput && !line.has('nocommands'), quiet: !endsOnInput,
       ...(this.narration === null ? {} : { follow: (ended) => this.follow(ended) }),
     });
     if (this.interactive) {

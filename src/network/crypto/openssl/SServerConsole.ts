@@ -8,7 +8,8 @@ import { VERIFY_ERROR, verifyErrorText } from '@/network/pki/validation/verifica
 import { HandshakeNarration, type NarrationSettings, type ServerNarration } from './HandshakeNarration';
 import { openFailed, printErrors, type QueuedError } from './OpenSslErrorQueue';
 import type { OpenSslHost, TcpListenerPort } from './OpenSslHost';
-import { sslError } from './OpenSslSClientReport';
+import { receivedAlertErrors, sslError } from './OpenSslSClientReport';
+import type { AlertDescription } from '@/network/tls/alerts';
 import type { ReportingVerifier } from './PeerVerification';
 import {
   connectionInformation, connectionSummary, HTTP_REQUEST, serverHandshakeErrors, statisticsLines, statusPage, UNEXPECTED_END, WRONG_VERSION_NUMBER,
@@ -121,6 +122,7 @@ export class SServerConsole {
     const channel = new TlsServerChannel(followed, session, {
       onHandshakeComplete: () => this.established(active), onHandshakeRejected: () => this.rejected(active), onData: (bytes) => this.received(active, bytesToFileText(bytes)),
       onCloseNotify: () => this.closedByPeer(active), onForeignBytes: () => this.foreign(active),
+      onRenegotiationHello: () => this.report('Read BLOCK'), onFatalAlert: (description) => this.aborted(active, description),
     });
     const active: Active = { socket, session, channel, verifier, tracer, narration, verificationLines, pskLines, received: '', firstBytes: '', finished: false, announced: false };
     this.current = active;
@@ -224,6 +226,16 @@ export class SServerConsole {
     this.failed(active, [/^(GET|POST|HEAD|PUT) /.test(active.firstBytes) ? HTTP_REQUEST : WRONG_VERSION_NUMBER]);
   }
 
+  private aborted(active: Active, description: AlertDescription): void {
+    this.follow(active);
+    if (active.finished) return;
+    if (this.settings.mode === 'conversation') {
+      this.report('ERROR');
+      this.notice(printErrors(this.host, receivedAlertErrors(description)));
+    }
+    this.release(active, this.settings.mode === 'conversation');
+  }
+
   private failed(active: Active, errors: readonly QueuedError[]): void {
     if (active.finished) return;
     const { mode, silent } = this.settings;
@@ -231,7 +243,8 @@ export class SServerConsole {
     const queue = errors.length === 0 ? [] : [printErrors(this.host, errors)];
     if (mode === 'reversed') this.notice('CONNECTION FAILURE', ...queue);
     else if (mode !== 'conversation') { if (!silent) this.notice(...queue); }
-    else this.notice('ERROR', ...(verification === VERIFY_ERROR.OK ? [] : [`verify error:${verifyErrorText(verification)}`]), ...queue);
+    else if (this.settings.readsEarlyData && !(active.session.tooMuchEarlyData && !active.session.acceptsEarlyData) && (active.session.negotiatedVersion === null || active.session.acceptsEarlyData)) this.notice('Error reading early data', ...queue);
+    else this.notice(...(active.session.tooMuchEarlyData ? ['Early data was rejected'] : []), 'ERROR', ...(verification === VERIFY_ERROR.OK ? [] : [`verify error:${verifyErrorText(verification)}`]), ...queue);
     this.release(active, mode === 'conversation');
   }
 
