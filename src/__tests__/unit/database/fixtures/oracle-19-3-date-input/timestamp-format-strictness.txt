@@ -1,0 +1,175 @@
+
+Session altered.
+
+select to_timestamp('2020-04-05','DD-MON-RR') from dual
+                    *
+ERROR at line 1:
+ORA-01843: not a valid month
+
+
+select to_timestamp('2020-04-05','DD-MM-RR') from dual
+                    *
+ERROR at line 1:
+ORA-01843: not a valid month
+
+
+select to_date('2020-04-05','DD-MM-RR') from dual
+               *
+ERROR at line 1:
+ORA-01861: literal does not match format string
+
+
+select to_date('2020-04-05','DD-MON-RR') from dual
+               *
+ERROR at line 1:
+ORA-01861: literal does not match format string
+
+
+select to_timestamp('20200405','DD-MM-YYYY') from dual
+                    *
+ERROR at line 1:
+ORA-01843: not a valid month
+
+
+2020-04-20 00:00:00.000000000
+
+2020-01-20 00:00:00.000000000
+
+20-JAN-20
+
+2020-04-20 10:11:12.000000000
+
+20-APR-20
+
+select to_timestamp('200-04-05','DD-MM-RR') from dual
+                    *
+ERROR at line 1:
+ORA-01862: the numeric value does not match the length of the format item
+
+
+select to_timestamp('2020x04-05','YYYY-MM-DD') from dual
+                    *
+ERROR at line 1:
+ORA-01843: not a valid month
+
+
+select to_date('2020x04-05','YYYY-MM-DD') from dual
+               *
+ERROR at line 1:
+ORA-01861: literal does not match format string
+
+
+select to_timestamp('2020JAN05','YYYY-MM-DD') from dual
+                    *
+ERROR at line 1:
+ORA-01862: the numeric value does not match the length of the format item
+
+
+05-JAN-20
+
+select to_timestamp('20200-04-05','YYYY-MM-DD') from dual
+                    *
+ERROR at line 1:
+ORA-01862: the numeric value does not match the length of the format item
+
+
+select to_date('20200-04-05','YYYY-MM-DD') from dual
+               *
+ERROR at line 1:
+ORA-01861: literal does not match format string
+
+
+2020-01-01 00:00:00.000000000
+
+select to_timestamp('01-JAN-20 12.00.00. AM','DD-MON-RR HH.MI.SSXFF AM') from dual
+                    *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+2020-01-01 00:00:00.500000000
+
+select to_timestamp('01-JAN-20 12.00.00 5 AM','DD-MON-RR HH.MI.SSXFF AM') from dual
+                    *
+ERROR at line 1:
+ORA-01855: AM/A.M. or PM/P.M. required
+
+
+select to_timestamp('01-JAN-20 12.00 AM','DD-MON-RR HH.MI.SSXFF AM') from dual
+                    *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+select to_timestamp('01-JAN-20 12 AM','DD-MON-RR HH.MI.SSXFF AM') from dual
+                    *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+select to_timestamp('01-JAN-20 AM','DD-MON-RR HH.MI.SSXFF AM') from dual
+                    *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+2020-01-01 12:00:00.000000000
+
+select to_date('01-JAN-20 12.00 AM','DD-MON-RR HH.MI.SS AM') from dual
+               *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+select to_date('01-JAN-20 12 AM','DD-MON-RR HH.MI.SS AM') from dual
+               *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+select to_timestamp('01-JAN-20 12.00.00,5','DD-MON-RR HH24.MI.SSXFF') from dual
+                    *
+ERROR at line 1:
+ORA-01830: date format picture ends before converting entire input string
+
+
+select to_timestamp('01-JAN-20 12.00.00:5','DD-MON-RR HH24.MI.SSXFF') from dual
+                    *
+ERROR at line 1:
+ORA-01830: date format picture ends before converting entire input string
+
+
+select to_timestamp('01-JAN-20 12.00.00:5','DD-MON-RR HH24.MI.SS.FF') from dual
+                    *
+ERROR at line 1:
+ORA-01830: date format picture ends before converting entire input string
+
+
+2020-01-01 00:00:00.000000000
+
+select to_timestamp('01-JAN-20 12.00.00.5','DD-MON-RR HH24.MI.SS') from dual
+                    *
+ERROR at line 1:
+ORA-01830: date format picture ends before converting entire input string
+
+
+select to_timestamp('2020-04-05 10:11:12','DD-MON-RR HH.MI.SSXFF AM') from dual
+                    *
+ERROR at line 1:
+ORA-01843: not a valid month
+
+
+select to_timestamp('x','DD-MON-RR') from dual
+                    *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+2026-04-01 00:00:00.000000000
+
+select to_timestamp('2020:04','DD-MM') from dual
+                    *
+ERROR at line 1:
+ORA-01843: not a valid month
+
+

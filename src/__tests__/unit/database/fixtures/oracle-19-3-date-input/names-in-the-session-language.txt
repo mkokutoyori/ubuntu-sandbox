@@ -1,0 +1,121 @@
+2020-01-27
+
+2020-01-27
+
+2020-01-27
+
+select to_char(next_day(date '2020-01-20',' monday'),'YYYY-MM-DD') from dual
+                                          *
+ERROR at line 1:
+ORA-01846: not a valid day of the week
+
+
+2020-01-27
+
+select to_char(next_day(date '2020-01-20',8),'YYYY-MM-DD') from dual
+                                          *
+ERROR at line 1:
+ORA-01846: not a valid day of the week
+
+
+select to_char(next_day(date '2020-01-20','2'),'YYYY-MM-DD') from dual
+                                          *
+ERROR at line 1:
+ORA-01846: not a valid day of the week
+
+
+select to_char(next_day(date '2020-01-20','TU'),'YYYY-MM-DD') from dual
+                                          *
+ERROR at line 1:
+ORA-01846: not a valid day of the week
+
+
+select to_char(next_day(date '2020-01-20','x'),'YYYY-MM-DD') from dual
+                                          *
+ERROR at line 1:
+ORA-01846: not a valid day of the week
+
+
+
+Session altered.
+
+2020-01-21
+
+2020-01-21
+
+2020-01-21
+
+
+Table created.
+
+
+Session altered.
+
+
+1 row created.
+
+insert into zd (d) values ('05 APRIL 2020')
+                           *
+ERROR at line 1:
+ORA-01843: not a valid month
+
+
+
+1 row created.
+
+05 AVRIL     2020
+05 AVRIL     2020
+
+05 AVRIL     2020
+05 AVRIL     2020
+
+07 MAI	     2020
+
+
+2 rows updated.
+
+08 JUIN      2020 09 JUIN      2020
+08 JUIN      2020 09 JUIN      2020
+
+
+1 row created.
+
+05 AVR.  2020
+
+
+PL/SQL procedure successfully completed.
+
+2020-04-09 09 AVRIL	2020
+
+PL/SQL procedure successfully completed.
+
+declare d date; begin d := '09 APRIL 2020'; dbms_output.put_line(d); end;
+            *
+ERROR at line 1:
+ORA-01843: not a valid month
+ORA-06512: at line 1
+
+
+2020-02-29
+
+2020-04-01
+
+				       4
+
+30 AVRIL     2020
+
+					 1
+
+				       1
+
+				       0
+
+										  1
+
+09 AVRIL     2020
+
+2020-01-01
+
+
+Table dropped.
+

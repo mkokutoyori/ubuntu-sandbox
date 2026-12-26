@@ -1,0 +1,36 @@
+
+Table created.
+
+ Name                          Null?    Type
+ ----------------------------- -------- --------------------
+ A                                      TIMESTAMP(9)
+ B                                      TIMESTAMP(9)
+ C                                      TIMESTAMP(9)
+ D                                      TIMESTAMP(9)
+ E                                      DATE
+ F                                      DATE
+ G                                      TIMESTAMP(9)
+ H                                      DATE
+ I                                      TIMESTAMP(9)
+ J                                      DATE
+ K                                      DATE
+ L                                      DATE
+ M                                      TIMESTAMP(9) WITH TI
+                                        ME ZONE
+ N                                      TIMESTAMP(9)
+
+01-JAN-20 12.00.00.000000000 AM
+
+01-JAN-20 12.00.00.000000000 AM
+
+02-JAN-20
+
+02-JAN-20
+
+03-JAN-20 12.00.00.000000000 AM
+
+01-JAN-20 02-JAN-20 01-JAN-20
+
+
+Table dropped.
+

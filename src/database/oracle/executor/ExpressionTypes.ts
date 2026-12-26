@@ -7,6 +7,7 @@ import { AGGREGATED_XML, XML_CALLS, XML_TYPED_CALLS } from '../xml/XmlFunctions'
 import { isAggregateFunction } from '../functions/aggregateFunctions';
 import { STATISTICAL_AGGREGATES } from '../functions/statisticalAggregates';
 import { BINARY_FLOATING_CONSTANTS } from '../functions/binaryFloating';
+import { dateTimeKindOf, type DateTimeKind } from '../plsql/DateTimeValue';
 
 export interface ExpressionTypeScope {
   columnType(identifier: IdentifierExpr): ColumnDataType | undefined;
@@ -197,6 +198,9 @@ function isConstant(expr: Expression): boolean {
   }
 }
 
+const WIDENED_DATE_TIME_RULES: ReadonlySet<CommonTypeRule> = new Set(['union', 'case', 'coalesce']);
+const DATE_TIME_RANKS: readonly (DateTimeKind | null)[] = ['DATE', 'TIMESTAMP', 'TIMESTAMP WITH LOCAL TIME ZONE', 'TIMESTAMP WITH TIME ZONE'];
+
 function commonOperandType(operands: readonly Operand[], rule: CommonTypeRule, bytesPerCharacter: number): ColumnDataType {
   const valued = operands.filter(operand => !isNullType(operand.type));
   const leading = valued[0]?.type;
@@ -210,7 +214,15 @@ function commonOperandType(operands: readonly Operand[], rule: CommonTypeRule, b
     return characterType(length, fixed, characters);
   }
   if (isNumeric(leading)) return numericResult(valued.map(operand => operand.type));
+  if (WIDENED_DATE_TIME_RULES.has(rule) && dateTimeKindOf(leading.name) !== null) return widestDateTime(valued.map(operand => operand.type));
   return leading;
+}
+
+function widestDateTime(types: readonly ColumnDataType[]): ColumnDataType {
+  const rankOf = (type: ColumnDataType): number => DATE_TIME_RANKS.indexOf(dateTimeKindOf(type.name)!);
+  const widest = types.reduce((best, type) => (rankOf(type) > rankOf(best) ? type : best));
+  if (widest.baseType !== 'TIMESTAMP') return widest;
+  return { ...widest, precision: Math.max(...types.filter(type => type.baseType === 'TIMESTAMP').map(type => type.precision ?? 6)) };
 }
 
 export function commonType(types: readonly ColumnDataType[], rule: CommonTypeRule, bytesPerCharacter: number): ColumnDataType {
@@ -342,8 +354,12 @@ class ExpressionTyper {
   private caseType(expr: CaseExpr): ColumnDataType {
     const folded = this.foldedCase(expr);
     if (folded === null) return this.unmatchedResultType(expr.whenClauses[0]?.then);
-    if (folded !== undefined) return this.typeOf(folded);
+    if (folded !== undefined && !this.isDateTime(folded)) return this.typeOf(folded);
     return this.commonResultType([...expr.whenClauses.map(clause => clause.then), ...(expr.elseClause ? [expr.elseClause] : [])], 'case');
+  }
+
+  private isDateTime(expr: Expression): boolean {
+    return dateTimeKindOf(this.typeOf(expr).name) !== null;
   }
 
   private unmatchedResultType(first: Expression | undefined): ColumnDataType {
@@ -569,7 +585,7 @@ class ExpressionTyper {
       case 'DECODE': {
         const folded = this.foldedDecode(args);
         if (folded === null) return this.unmatchedResultType(args[2]);
-        return this.commonResultType(folded !== undefined ? [folded] : args.slice(1).filter((_arg, index, rest) => index % 2 === 1 || index === rest.length - 1), 'decode');
+        return this.commonResultType(folded !== undefined && !this.isDateTime(folded) ? [folded] : args.slice(1).filter((_arg, index, rest) => index % 2 === 1 || index === rest.length - 1), 'decode');
       }
       case 'GREATEST':
       case 'LEAST':

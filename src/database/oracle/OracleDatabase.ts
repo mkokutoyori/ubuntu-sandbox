@@ -2443,17 +2443,18 @@ export class OracleDatabase implements SqlCommandHost {
       isServerOutput: () => !!ctx.serverOutput,
       formatDate: (date: Date) => {
         const session = ctx.session as { nlsDateFormat?: string; nlsTimestampFormat?: string; nlsTimestampTzFormat?: string; nls?: NlsSettings } | undefined;
-        const language = session?.nls?.get('NLS_DATE_LANGUAGE');
-        if (!(date instanceof DateTimeValue) || date.kind === 'DATE') return renderDateFormat(date, session?.nlsDateFormat ?? DEFAULT_DATE_FORMAT, 'date', { language });
+        const locale = session?.nls?.dateTextLocale() ?? {};
+        if (!(date instanceof DateTimeValue) || date.kind === 'DATE') return renderDateFormat(date, session?.nlsDateFormat ?? DEFAULT_DATE_FORMAT, 'date', locale);
         const zoned = date.kind === 'TIMESTAMP WITH TIME ZONE';
         const format = zoned ? session?.nlsTimestampTzFormat ?? `${DEFAULT_TIMESTAMP_FORMAT} TZR` : session?.nlsTimestampFormat ?? DEFAULT_TIMESTAMP_FORMAT;
-        return renderDateFormat(date, withFractionDigits(format, date.fraction?.length ?? 0), 'timestamp', { language, fraction: date.fraction, zone: zoned ? date.zone ?? '+00:00' : undefined });
+        return renderDateFormat(date, withFractionDigits(format, date.fraction?.length ?? 0), 'timestamp', { ...locale, fraction: date.fraction, zone: zoned ? date.zone ?? '+00:00' : undefined });
       },
       parseDateTime: (text: string, kind: DateTimeKind) => {
-        const session = ctx.session as { nlsDateFormat?: string; nlsTimestampFormat?: string } | undefined;
+        const session = ctx.session as { nlsDateFormat?: string; nlsTimestampFormat?: string; nls?: NlsSettings } | undefined;
+        const locale = session?.nls?.dateTextLocale();
         return kind === 'DATE'
-          ? parseDateText(text, tokenizeDateInputFormat(session?.nlsDateFormat ?? DEFAULT_DATE_FORMAT))
-          : parseTimestampText(text, session?.nlsTimestampFormat ?? DEFAULT_TIMESTAMP_FORMAT);
+          ? parseDateText(text, tokenizeDateInputFormat(session?.nlsDateFormat ?? DEFAULT_DATE_FORMAT), locale)
+          : parseTimestampText(text, session?.nlsTimestampFormat ?? DEFAULT_TIMESTAMP_FORMAT, locale);
       },
       numberText: (value: number) => implicitCharacterText(value, (ctx.session as { nls?: NlsSettings } | undefined)?.nls?.numberLocale()),
       currentSchema: () => ctx.currentSchema ?? 'SYS',

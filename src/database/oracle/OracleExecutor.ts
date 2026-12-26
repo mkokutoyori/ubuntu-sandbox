@@ -144,12 +144,12 @@ import { auditedBinds, auditedValues, bindsOfCursor, type CursorBind } from './c
 import { resolveRlsColumnMasks, resolveRlsPredicate, type RlsHost, type RlsOperation, type RlsPolicyRecord, type ReferencedColumns } from './security/RlsPredicateApplier';
 import { compareValues as compareOracleValues } from './functions/valueUtils';
 import { BINARY_FLOATING_CONSTANTS, binaryFloatingAsNumber, binaryFloatingText, binaryFloatingTypeOf, parseBinaryFloating, strongerBinaryFloatingType, toBinaryFloating } from './functions/binaryFloating';
-import { dateTimeKindOf, isFullCellText } from './plsql/DateTimeValue';
+import { dateTimeKindOf, isFullCellText, type DateTimeKind } from './plsql/DateTimeValue';
 import { addMonths, attachTimeZone } from './functions/dateArithmetic';
 import { formatDayToSecond, formatInterval, intervalArithmetic, intervalDays, parseIntervalOfKind, intervalPrecisionOf, parseIntervalText, withinLeadingPrecision, type IntervalPrecision, medianInterval } from './functions/intervalValue';
 import { resolveWindowFunction, type FrameRange, type WindowPartition } from './functions/windowFunctions';
 import {
-  formatDateValue, coerceDateValue, parseDateText, instantMsOf, isInstantText, wallLiteralText, wallTimestampOf, WallDate, zoneTextOf, fractionTextOf,
+  DEFAULT_TIMESTAMP_FORMAT, formatDateValue, coerceDateValue, parseDateText, parseTimestampText, parseZonedTimestampText, instantMsOf, isInstantText, wallLiteralText, wallTimestampOf, WallDate, zoneTextOf, fractionTextOf,
 } from './functions/dateSupport';
 import { renderDateFormat, tokenizeDateInputFormat } from './functions/dateFormatModel';
 import { PLAN_TABLE_SYNONYM, isPlanTableFormat, lastPlanIn, planRowsFor } from './plan/PlanTable';
@@ -526,8 +526,21 @@ function settledLiteral(value: CellValue | undefined, position: Expression['posi
   return { type: 'Literal', position, dataType: dataType as LiteralExpr['dataType'], value };
 }
 
-function typeFamily(type: ColumnDataType): 'CHAR' | 'NUMBER' | null {
+type TypeFamily = 'CHAR' | 'NUMBER' | 'DATE';
+
+function onlyFirstLike(wanted: StorageRow): (row: StorageRow) => boolean {
+  const serialized = JSON.stringify(wanted);
+  let found = false;
+  return row => {
+    if (found || JSON.stringify(row) !== serialized) return false;
+    found = true;
+    return true;
+  };
+}
+
+function typeFamily(type: ColumnDataType): TypeFamily | null {
   if (isCharacterType(type)) return 'CHAR';
+  if (dateTimeKindOf(type.name) !== null) return 'DATE';
   return ['NUMERIC', 'DECIMAL', 'INTEGER', 'SMALLINT', 'BIGINT'].includes(type.baseType) ? 'NUMBER' : null;
 }
 
@@ -554,6 +567,8 @@ const isComputedTable = (ref: { type: string }): ref is ComputedTableRef => ref.
 const XML_GENERATORS: ReadonlySet<string> = new Set(['GETXML', 'GETXMLTYPE', 'CONVERT']);
 
 const ACTIONS_ON_EXTERNAL_TABLES: ReadonlySet<string> = new Set(['EXTERNAL', 'ADD_COLUMN', 'MODIFY_COLUMN', 'DROP_COLUMN', 'RENAME_TABLE']);
+const REPORTED_AS_COLUMN_FAULT: ReadonlySet<number> = new Set([ORACLE_ERRORS.ORA_04044, ORACLE_ERRORS.ORA_00904, ORACLE_ERRORS.ORA_22818, ORACLE_ERRORS.ORA_00976, ORACLE_ERRORS.ORA_00932_EXPRESSION].map(oracleErrorCode));
+const DATE_COLUMN_TYPE = parseOracleType('DATE');
 const UNWRITTEN_POSITION = { offset: 0, line: 1, column: 1 };
 
 export class OracleExecutor extends BaseExecutor {
@@ -565,8 +580,8 @@ export class OracleExecutor extends BaseExecutor {
   private readonly scalarFunctions = new ScalarFunctionEvaluator({
     evaluateExpression: (e, r, c) => this.evaluateExpression(e, r, c),
     expressionType: (e, c) => this.typeOfExpression(e, c),
-    dateText: value => this.implicitDateText(value),
     compareValues: (a, b) => this.compareValues(a, b),
+    characterAsDateTime: (value, source, target, offset) => this.characterAsDateTime(value, source, target, offset),
     metadataFunction: (name, a) => this.metadataText(name, a, ['ORA-06512: at line 1']),
     schemaExists: name => this.catalog.userExists(name),
     objectVisible: (qualifier, name) => this.objectVisibleToAssert(qualifier, name),
@@ -5943,14 +5958,38 @@ export class OracleExecutor extends BaseExecutor {
     return this.typeElements.instanceOf(target, instance.values.map(value => ({ value: value as CellValue, position: source.position.offset })), source.position.offset);
   }
 
+  private implicitDate(text: string): string {
+    const session = this.context.session as { nlsDateFormat?: string; nls?: NlsSettings } | undefined;
+    return parseDateText(text, tokenizeDateInputFormat(session?.nlsDateFormat ?? 'DD-MON-RR'), session?.nls?.dateTextLocale());
+  }
+
+  private implicitDateTime(text: string, kind: DateTimeKind): string {
+    if (kind === 'DATE') return this.implicitDate(text);
+    const session = this.context.session as { nlsTimestampFormat?: string; nlsTimestampTzFormat?: string; nls?: NlsSettings } | undefined;
+    const locale = session?.nls?.dateTextLocale();
+    if (kind !== 'TIMESTAMP WITH TIME ZONE') return parseTimestampText(text, session?.nlsTimestampFormat ?? DEFAULT_TIMESTAMP_FORMAT, locale);
+    const { wall, zone } = parseZonedTimestampText(text, session?.nlsTimestampTzFormat ?? `${DEFAULT_TIMESTAMP_FORMAT} TZR`, locale);
+    return attachTimeZone(wall, zone === '' ? this.oracleClock().sessionTimeZone : zone);
+  }
+
+  private characterAsDateTime(value: CellValue, source: ColumnDataType, target: ColumnDataType, offset: number | undefined): CellValue {
+    const kind = dateTimeKindOf(target.name);
+    if (typeof value !== 'string' || kind === null || !isCharacterType(source)) return value;
+    try {
+      return this.implicitDateTime(value, kind);
+    } catch (error) {
+      if (!(error instanceof OracleError) || error.position !== undefined || offset === undefined) throw error;
+      throw new OracleError(oracleErrorCode(error.message), error.message, offset);
+    }
+  }
+
   private castOperand(operand: CellValue, source: Expression, targetType: TypeSpec, columns: StorageColMeta[]): CellValue {
     if (operand === null || asTypeInstance(operand) !== null) {
       const target = findUserType(this.instance.types, targetType.written ?? targetType.name, this.context.currentSchema);
       if (target !== undefined) return this.castToUserType(operand, source, target);
     }
     if (targetType.name.toUpperCase() === 'DATE' && typeof operand === 'string' && isCharacterType(this.typeOfExpression(source, columns))) {
-      const session = this.context.session as { nlsDateFormat?: string } | undefined;
-      return parseDateText(operand, tokenizeDateInputFormat(session?.nlsDateFormat ?? 'DD-MON-RR'));
+      return this.implicitDate(operand);
     }
     return this.castValue(operand, targetType.name.toUpperCase(), targetType);
   }
@@ -6504,7 +6543,7 @@ export class OracleExecutor extends BaseExecutor {
     this.requireTableWritable(targetMeta);
     if (targetMeta.cluster !== undefined) this.clusters.requireUsable(targetMeta, this.offsetOfWord(targetName, 0) ?? 0);
     const { rows: sourceRows, columns: sourceCols } = loadSource();
-    const touchedTargets = new Set<StorageRow>();
+    const touchedTargets = new Set<number>();
     const targetAlias = (stmt.target.alias || stmt.target.name).toUpperCase();
     this.validateMergeAssignments(stmt, targetMeta, targetAlias, sourceCols);
     this.txn.begin();
@@ -7150,7 +7189,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private mergedRows: Readonly<Record<Exclude<FgaAction, 'SELECT'>, number>> = { UPDATE: 0, INSERT: 0, DELETE: 0 };
 
-  private applyMerge(stmt: MergeStatement, plan: { targetSchema: string; targetName: string; targetMeta: TableMeta; targetAlias: string; sourceRows: StorageRow[]; sourceCols: StorageColMeta[]; touchedTargets: Set<StorageRow>; references: PendingReferences | undefined; visible?: Expression; check?: Expression }): ResultSet {
+  private applyMerge(stmt: MergeStatement, plan: { targetSchema: string; targetName: string; targetMeta: TableMeta; targetAlias: string; sourceRows: StorageRow[]; sourceCols: StorageColMeta[]; touchedTargets: Set<number>; references: PendingReferences | undefined; visible?: Expression; check?: Expression }): ResultSet {
     const { targetSchema, targetName, targetMeta, targetAlias, sourceRows, sourceCols, touchedTargets, references, visible, check } = plan;
     const updatedColumns = stmt.whenMatched?.assignments.map(assignment => assignment.column.toUpperCase());
     const requireVisible = (row: StorageRow): void => {
@@ -7192,8 +7231,8 @@ export class OracleExecutor extends BaseExecutor {
           matched = true;
           if (stmt.whenMatched && (!stmt.whenMatched.where || this.evaluateCondition(stmt.whenMatched.where, combinedRow, combinedCols))) {
             if (current[tIdx] === null) throw oracleFailure(ORACLE_ERRORS.ORA_08006);
-            if (touchedTargets.has(targetRows[tIdx])) throw oracleFailure(ORACLE_ERRORS.ORA_30926);
-            touchedTargets.add(targetRows[tIdx]);
+            if (touchedTargets.has(tIdx)) throw oracleFailure(ORACLE_ERRORS.ORA_30926);
+            touchedTargets.add(tIdx);
             const previousRow = current[tIdx]!;
             const newRow = [...previousRow];
             const { assignments } = stmt.whenMatched;
@@ -7201,7 +7240,7 @@ export class OracleExecutor extends BaseExecutor {
               for (const assign of assignments) {
                 const colIdx = targetMeta.columns.findIndex(c => c.name.toUpperCase() === assign.column.toUpperCase());
                 if (colIdx >= 0) {
-                  newRow[colIdx] = this.evaluateExpression(assign.value, combinedRow, combinedCols);
+                  newRow[colIdx] = this.assignedValue(targetMeta.columns[colIdx], assign.value, combinedRow, combinedCols);
                 }
               }
               this.fireRowTriggers(targetSchema, targetName, targetMeta, 'UPDATE', 'BEFORE', previousRow, newRow, updatedColumns);
@@ -7210,7 +7249,7 @@ export class OracleExecutor extends BaseExecutor {
               this.constraints.validateConstraints(targetSchema, targetName, targetMeta, newRow, previousRow, this.deferredConstraintPredicate, references);
               this.constraints.validateUniqueIndexes(targetSchema, targetName, targetMeta, newRow, previousRow);
               this.storage.updateRows(targetSchema, targetName,
-                (row) => JSON.stringify(row) === JSON.stringify(previousRow),
+                onlyFirstLike(previousRow),
                 () => newRow
               );
               current[tIdx] = newRow;
@@ -7223,8 +7262,7 @@ export class OracleExecutor extends BaseExecutor {
             if (stmt.whenMatched.deleteWhere && this.evaluateCondition(stmt.whenMatched.deleteWhere, updatedCombined, combinedCols)) {
               this.fireRowTriggers(targetSchema, targetName, targetMeta, 'DELETE', 'BEFORE', newRow, null, updatedColumns);
               this.constraints.validateDeleteForeignKeys(targetSchema, targetName, newRow, references);
-              const serialized = JSON.stringify(newRow);
-              this.storage.deleteRows(targetSchema, targetName, row => JSON.stringify(row) === serialized);
+              this.storage.deleteRows(targetSchema, targetName, onlyFirstLike(newRow));
               this.fireRowTriggers(targetSchema, targetName, targetMeta, 'DELETE', 'AFTER', newRow, null, updatedColumns);
               current[tIdx] = null;
             }
@@ -7243,7 +7281,7 @@ export class OracleExecutor extends BaseExecutor {
           for (let i = 0; i < insertColumns.length && i < values.length; i++) {
             const colIdx = targetMeta.columns.findIndex(c => c.name.toUpperCase() === insertColumns[i].toUpperCase());
             if (colIdx >= 0 && !isDefaultKeyword(values[i])) {
-              newRow[colIdx] = this.evaluateExpression(values[i], combinedRow, combinedCols);
+              newRow[colIdx] = this.assignedValue(targetMeta.columns[colIdx], values[i], combinedRow, combinedCols);
               providedColumns.add(colIdx);
             }
           }
@@ -7970,6 +8008,8 @@ export class OracleExecutor extends BaseExecutor {
           throw new OracleError(947, 'not enough values');
         }
         this.openSegment(tableMeta);
+        const selected = (from: StorageRow, item: number, target: number): CellValue =>
+          this.characterAsDateTime(from[item] as CellValue, subResult.columns[item].dataType, tableMeta.columns[target].dataType, query.columns[item]?.expr.position.offset);
         const job: InsertQueryJob = { subResult, next: 0, inserted: 0 };
         const insertSlice = (): ResultSet => {
           const { rows } = subResult;
@@ -7982,12 +8022,12 @@ export class OracleExecutor extends BaseExecutor {
             if (stmt.columns) {
               for (let i = 0; i < stmt.columns.length; i++) {
                 const colIdx = this.findColumnIndex(tableMeta, stmt.columns![i]);
-                if (colIdx >= 0) { row[colIdx] = subRow[i] as CellValue; provided.add(colIdx); }
+                if (colIdx >= 0) { row[colIdx] = selected(subRow, i, colIdx); provided.add(colIdx); }
               }
             } else {
               const implicit = tableMeta.columns.map((_, at) => at).filter(at => !tableMeta.columns[at].invisible && !tableMeta.columns[at].virtual);
               for (let i = 0; i < subResult.columns.length && i < implicit.length; i++) {
-                row[implicit[i]] = subRow[i] as CellValue;
+                row[implicit[i]] = selected(subRow, i, implicit[i]);
                 provided.add(implicit[i]);
               }
             }
@@ -8178,9 +8218,9 @@ export class OracleExecutor extends BaseExecutor {
     const user = value === null ? undefined : this.userTypeOfColumn(column);
     if (user !== undefined) return this.castToUserType(value, expr, user, true, columns.length > 0 && user.form === 'collection' && user.type.collType === 'TABLE' ? '-' : undefined);
     if (value !== null && isInterval(column.dataType)) return intervalForColumn(column.dataType, value, expr.position.offset);
+    if (typeof value === 'string' && dateTimeKindOf(column.dataType.name) !== null) return this.characterAsDateTime(value, this.typeOfExpression(expr, columns), column.dataType, expr.position.offset);
     if (isCharacterType(column.dataType) && (value instanceof Date || isFullCellText(value))) {
-      const kind = dateTimeKindOf(this.typeOfExpression(expr, columns).name);
-      return kind === 'DATE' ? this.implicitDateText(value) : value;
+      return this.scalarFunctions.dateTimeAsText(value, this.typeOfExpression(expr, columns));
     }
     if (typeof value !== 'number') return value;
     if (isCharacterType(column.dataType)) return this.binaryFloatingAsText(expr, value, columns);
@@ -8964,12 +9004,18 @@ export class OracleExecutor extends BaseExecutor {
     }
   }
 
-  private requireUsableDefault(expression: Expression | undefined, typeName: string): void {
+  private requireUsableDefault(expression: Expression | undefined, written: { name: string; precision?: number; scale?: number }): void {
     if (expression === undefined) return;
+    const type = parseOracleType(written.name, written.precision, written.scale);
+    const typeName = written.name.toUpperCase();
     const fault = this.defaultFault(expression);
     if (fault !== undefined) throw this.positionedFailure(fault.offset, fault.template, ...fault.words);
     if (expression.type === 'Literal' && expression.dataType === 'string' && NUMERIC_COLUMN_TYPE.test(typeName) && !Number.isFinite(Number(String(expression.value).trim() || NaN))) {
       throw this.positionedFailure(expression.position.offset, ORACLE_ERRORS.ORA_01722);
+    }
+    if (expression.type === 'Literal' && expression.dataType === 'string') {
+      this.characterAsDateTime(expression.value as string, this.typeOfExpression(expression, []), type, expression.position.offset);
+      if (isCharacterType(type) && (type.precision ?? Infinity) < String(expression.value).length) throw this.positionedFailure(expression.position.offset, ORACLE_ERRORS.ORA_01401);
     }
     const expected = typeName === 'DATE' ? 'DATE' : NUMERIC_COLUMN_TYPE.test(typeName) ? 'NUMBER' : null;
     const base = this.typeOfExpression(expression, [])?.baseType;
@@ -8977,12 +9023,12 @@ export class OracleExecutor extends BaseExecutor {
     if (expected !== null && found !== expected && (found === 'DATE' || found === 'NUMBER')) throw this.positionedFailure(expression.position.offset, ORACLE_ERRORS.ORA_00932_EXPRESSION, expected, found);
   }
 
-  private requireUsableModifiedDefault(column: import('../engine/parser/ASTNode').ColumnDefinition, typeName: string): void {
+  private requireUsableModifiedDefault(column: import('../engine/parser/ASTNode').ColumnDefinition, type: { name: string; precision?: number; scale?: number }): void {
     try {
-      this.requireUsableDefault(column.defaultValue, typeName);
+      this.requireUsableDefault(column.defaultValue, type);
     } catch (failure) {
       const code = failure instanceof OracleError ? oracleErrorCode(failure.message) : null;
-      if (code === null || code === oracleErrorCode(ORACLE_ERRORS.ORA_01722)) throw failure;
+      if (code === null || !REPORTED_AS_COLUMN_FAULT.has(code)) throw failure;
       const reported = code === oracleErrorCode(ORACLE_ERRORS.ORA_04044) ? oracleErrorCode(ORACLE_ERRORS.ORA_00904) : code;
       throw this.positionedFailure(column.position.offset, ORACLE_ERRORS.ORA_02262, String(reported));
     }
@@ -8991,7 +9037,7 @@ export class OracleExecutor extends BaseExecutor {
   private validateColumnDefinition(col: import('../engine/parser/ASTNode').ColumnDefinition, typeName: string): void {
     if (/^(VARCHAR2|NVARCHAR2|RAW)$/.test(typeName) && col.dataType.precision === undefined) this.refuse(ORACLE_ERRORS.ORA_00906);
     if (col.constraints.filter(constraint => constraint.constraintType === 'NOT_NULL' || constraint.constraintType === 'NULL').length > 1) this.refuse(ORACLE_ERRORS.ORA_02258);
-    this.requireUsableDefault(col.defaultValue, typeName);
+    this.requireUsableDefault(col.defaultValue, col.dataType);
   }
 
   private columnsMandatoryByKeyOnly(select: SelectStatement): ReadonlySet<string> {
@@ -9667,7 +9713,7 @@ export class OracleExecutor extends BaseExecutor {
         if (col.identity !== undefined && meta.columns.some(existing => existing.identity !== undefined)) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_30669);
         const notNull = col.constraints.some(c => c.constraintType === 'NOT_NULL');
         const hasDefault = col.defaultValue !== undefined;
-        this.requireUsableDefault(col.defaultValue, col.dataType.name.toUpperCase());
+        this.requireUsableDefault(col.defaultValue, col.dataType);
         // NOT NULL without a default needs an empty table (ORA-01758) —
         // existing rows would otherwise violate the new constraint.
         if ((notNull || col.constraints.some(c => c.constraintType === 'PRIMARY_KEY')) && !hasDefault && this.storage.getRows(schema, tableName).length > 0) {
@@ -9740,7 +9786,7 @@ export class OracleExecutor extends BaseExecutor {
         const colNameU = col.name.toUpperCase();
         const colIdx = meta.columns.findIndex(c => c.name === colNameU);
         if (col.defaultValue !== undefined) {
-          this.requireUsableModifiedDefault(col, existing.dataType.name.toUpperCase());
+          this.requireUsableModifiedDefault(col, existing.dataType);
           existing.defaultExpr = col.defaultValue;
           existing.defaultText = col.defaultText;
           existing.defaultValue = this.evaluateExpression(col.defaultValue as Expression, [], []) as CellValue;
@@ -12004,7 +12050,7 @@ export class OracleExecutor extends BaseExecutor {
           }
         }
         if (expr.operator === '||' && (typeof left === 'string' || typeof right === 'string')) {
-          const dateAsText = (operand: Expression, value: CellValue): CellValue => (typeof value === 'string' && this.typeOfExpression(operand, columns).baseType === 'DATE' ? this.implicitDateText(value) : value);
+          const dateAsText = (operand: Expression, value: CellValue): CellValue => (typeof value === 'string' ? this.scalarFunctions.dateTimeAsText(value, this.typeOfExpression(operand, columns)) as string : value);
           const leftText = dateAsText(expr.left, left);
           const rightText = dateAsText(expr.right, right);
           if (leftText !== left || rightText !== right) return this.applyBinaryOp('||', leftText, rightText);
@@ -12200,6 +12246,25 @@ export class OracleExecutor extends BaseExecutor {
 
   /** WHERE / JOIN-ON boundary: only a TRUE predicate passes — UNKNOWN
    *  filters the row out exactly like FALSE (SQL three-valued logic). */
+  private listedValues(compared: Expression, value: CellValue, listed: readonly Expression[], row: StorageRow, columns: StorageColMeta[]): CellValue[] {
+    const evaluated = listed.map(item => this.evaluateExpression(item, row, columns));
+    if (typeof value !== 'string') return evaluated;
+    const type = this.typeOfExpression(compared, columns);
+    if (dateTimeKindOf(type.name) === null) return evaluated;
+    return evaluated.map((item, index) => this.comparedWithDateTime(item, this.typeOfExpression(listed[index], columns), type, listed[index].position.offset));
+  }
+
+  private readsTextAsDateTime(compared: Expression, value: CellValue, queried: ResultSet, columns: StorageColMeta[]): boolean {
+    return typeof value === 'string' && queried.columns.length > 0 && isCharacterType(queried.columns[0].dataType) && dateTimeKindOf(this.typeOfExpression(compared, columns).name) !== null;
+  }
+
+  private queriedValues(compared: Expression, value: CellValue, queried: ResultSet, columns: StorageColMeta[]): CellValue[] {
+    const values = queried.rows.map(row => row[0] as CellValue);
+    if (!this.readsTextAsDateTime(compared, value, queried, columns)) return values;
+    const type = this.typeOfExpression(compared, columns);
+    return values.map(item => this.characterAsDateTime(item, queried.columns[0].dataType, type, undefined));
+  }
+
   private isPredicateExpression(expr: Expression): boolean {
     switch (expr.type) {
       case 'BinaryExpr': return ['=', '!=', '<>', '<', '>', '<=', '>=', 'AND', 'OR'].includes(expr.operator.toUpperCase()) || MULTISET_CONDITIONS.has(expr.operator);
@@ -12226,34 +12291,32 @@ export class OracleExecutor extends BaseExecutor {
 
   private rejectableProjections: ReadonlySet<Expression> | null = null;
 
-  private dateOperandsOfComparison(expr: { left: Expression; right: Expression }, left: CellValue, right: CellValue, columns: StorageColMeta[]): [CellValue, CellValue] {
-    const isDate = (operand: Expression): boolean => this.typeOfExpression(operand, columns)?.baseType === 'DATE';
-    const asDate = (operand: Expression, value: CellValue): CellValue => {
-      if (typeof value !== 'string' || !isCharacterType(this.typeOfExpression(operand, columns))) return value;
-      const session = this.context.session as { nlsDateFormat?: string } | undefined;
-      try {
-        return parseDateText(value, tokenizeDateInputFormat(session?.nlsDateFormat ?? 'DD-MON-RR'));
-      } catch (error) {
-        if (!(error instanceof OracleError) || error.position !== undefined) throw error;
-        throw new OracleError(oracleErrorCode(error.message), error.message, operand.position.offset);
-      }
-    };
-    if (isDate(expr.left) && !isDate(expr.right)) return [left, asDate(expr.right, right)];
-    if (isDate(expr.right) && !isDate(expr.left)) return [asDate(expr.left, left), right];
-    return [left, right];
+  private dateTimeOperands(leftOperand: Expression, rightOperand: Expression, left: CellValue, right: CellValue, columns: StorageColMeta[]): [CellValue, CellValue] {
+    if (typeof left === 'number' && typeof right === 'number') return [left, right];
+    const leftType = this.typeOfExpression(leftOperand, columns);
+    const rightType = this.typeOfExpression(rightOperand, columns);
+    if ((dateTimeKindOf(leftType.name) === null) === (dateTimeKindOf(rightType.name) === null)) return [left, right];
+    return dateTimeKindOf(leftType.name) !== null
+      ? [left, this.comparedWithDateTime(right, rightType, leftType, rightOperand.position.offset)]
+      : [this.comparedWithDateTime(left, leftType, rightType, leftOperand.position.offset), right];
+  }
+
+  private comparedWithDateTime(value: CellValue, source: ColumnDataType, target: ColumnDataType, offset: number | undefined): CellValue {
+    if (typeof value === 'number') throw oracleFailureAt(offset ?? 0, ORACLE_ERRORS.ORA_00932_EXPRESSION, dateTimeKindOf(target.name)!, 'NUMBER');
+    return this.characterAsDateTime(value, source, target, offset);
   }
 
   private coerceTemporalColumns(tableMeta: TableMeta, row: StorageRow): void {
-    const session = this.context.session as { nlsDateFormat?: string } | undefined;
     tableMeta.columns.forEach((column, i) => {
       const value = row[i];
       if (value !== null && isInterval(column.dataType)) {
         row[i] = intervalForColumn(column.dataType, value);
         return;
       }
-      if (column.dataType.baseType !== 'DATE' || typeof value !== 'string' || coerceDateValue(value) !== null) return;
+      const kind = dateTimeKindOf(column.dataType.name);
+      if (kind === null || typeof value !== 'string' || coerceDateValue(value) !== null) return;
       try {
-        row[i] = parseDateText(value, tokenizeDateInputFormat(session?.nlsDateFormat ?? 'DD-MON-RR'));
+        row[i] = this.implicitDateTime(value, kind);
       } catch (error) {
         const offset = this._lastSqlText.indexOf(`'${value.replace(/'/g, "''")}'`);
         if (!(error instanceof OracleError) || error.position !== undefined || offset < 0) throw error;
@@ -12374,7 +12437,7 @@ export class OracleExecutor extends BaseExecutor {
         if (typeof left === 'number' && typeof right === 'number' && left !== right && Math.fround(left) === Math.fround(right) && this.comparedAsBinaryFloat(expr, columns)) {
           return this.applyComparison(expr.operator, Math.fround(left), Math.fround(right));
         }
-        const [leftDate, rightDate] = this.dateOperandsOfComparison(expr, left, right, columns);
+        const [leftDate, rightDate] = this.dateTimeOperands(expr.left, expr.right, left, right, columns);
         const [leftPadded, rightPadded] = this.blankPaddedOperands(expr.left, expr.right, leftDate, rightDate, columns);
         return this.applyComparison(expr.operator, leftPadded, rightPadded);
       }
@@ -12419,9 +12482,9 @@ export class OracleExecutor extends BaseExecutor {
         const low = this.evaluateExpression(expr.low, row, columns);
         const high = this.evaluateExpression(expr.high, row, columns);
         const geLow: boolean | null =
-          val === null || low === null ? null : this.compareValues(val, low) >= 0;
+          val === null || low === null ? null : this.compareValues(...this.dateTimeOperands(expr.expr, expr.low, val, low, columns)) >= 0;
         const leHigh: boolean | null =
-          val === null || high === null ? null : this.compareValues(val, high) <= 0;
+          val === null || high === null ? null : this.compareValues(...this.dateTimeOperands(expr.expr, expr.high, val, high, columns)) <= 0;
         const inRange: boolean | null =
           geLow === false || leHigh === false ? false
             : geLow === null || leHigh === null ? null : true;
@@ -12431,8 +12494,8 @@ export class OracleExecutor extends BaseExecutor {
         const val = this.evaluateExpression(expr.expr, row, columns);
         if (!Array.isArray(expr.values) && expr.values.columns.length > 1) this.refuse(ORACLE_ERRORS.ORA_00913);
         const candidates = Array.isArray(expr.values)
-          ? expr.values.map(v => this.evaluateExpression(v, row, columns))
-          : this.executeSubquery(expr.values, row, columns).rows.map(r => r[0]);
+          ? this.listedValues(expr.expr, val, expr.values, row, columns)
+          : this.queriedValues(expr.expr, val, this.executeSubquery(expr.values, row, columns), columns);
         let sawUnknown = false;
         for (const candidate of candidates) {
           const outcome = val === null || candidate === null ? null : this.applyComparison(expr.operator, val, candidate);
@@ -12471,19 +12534,19 @@ export class OracleExecutor extends BaseExecutor {
         };
         let res: boolean | null;
         if (Array.isArray(expr.values)) {
-          res = inList(expr.values.map(v => this.evaluateExpression(v, row, columns)));
+          res = inList(this.listedValues(expr.expr, val, expr.values, row, columns));
         } else {
           // Subquery IN — values is a SelectStatement
           const subStmt = expr.values as unknown as SelectStatement;
           const subResult = this.executeSubquery(subStmt, row, columns);
-          const index = this.inIndexOf(subResult);
+          const index = this.readsTextAsDateTime(expr.expr, val, subResult, columns) ? null : this.inIndexOf(subResult);
           const probe = index !== null && val !== null && !(typeof val === 'number' && Number.isNaN(val))
             ? (typeof val === 'number' && index.numbers !== null ? index.numbers.has(val)
               : typeof val === 'string' && index.strings !== null && !isInstantText(val) ? index.strings.has(val)
                 : undefined)
             : undefined;
           res = probe === undefined
-            ? inList(subResult.rows.map(r => r[0]))
+            ? inList(this.queriedValues(expr.expr, val, subResult, columns))
             : probe ? true : index!.hasNull ? null : false;
         }
         return expr.negated ? not3(res) : res;
@@ -12491,8 +12554,12 @@ export class OracleExecutor extends BaseExecutor {
       case 'LikeExpr': {
         const escapeRaw = expr.escape ? this.evaluateExpression(expr.escape, row, columns) : undefined;
         if (expr.escape !== undefined && (escapeRaw === null || Array.from(String(escapeRaw)).length !== 1)) throw this.positionedFailure(this.operandOffset(expr.escape), ORACLE_ERRORS.ORA_01425);
-        const valRaw = this.evaluateExpression(expr.expr, row, columns);
-        const patternRaw = this.evaluateExpression(expr.pattern, row, columns);
+        const shownText = (operand: Expression): CellValue => {
+          const value = this.evaluateExpression(operand, row, columns);
+          return typeof value === 'string' || (value as unknown) instanceof Date ? this.scalarFunctions.dateTimeAsText(value, this.typeOfExpression(operand, columns)) : value;
+        };
+        const valRaw = shownText(expr.expr);
+        const patternRaw = shownText(expr.pattern);
         if (valRaw === null || patternRaw === null) return null;
         const collation = this.activeCollation(false);
         const val = collation === null ? String(valRaw) : collation.key(String(valRaw));
@@ -12616,13 +12683,15 @@ export class OracleExecutor extends BaseExecutor {
 
   private assertCompatibleBranches(owner: object, branches: Expression[], columns: StorageColMeta[]): void {
     if (this.checkedBranchSets.has(owner)) return;
-    let expected: 'CHAR' | 'NUMBER' | null = null;
+    let expected: { family: TypeFamily; name: string } | null = null;
     for (const branch of branches) {
       if (branch.type === 'Literal' && branch.dataType === 'null') continue;
-      const family = typeFamily(this.typeOfExpression(branch, columns));
+      const type = this.typeOfExpression(branch, columns);
+      const family = typeFamily(type);
       if (family === null) continue;
-      if (expected === null) expected = family;
-      else if (family !== expected) throw this.positionedFailure(branch.position.offset, ORACLE_ERRORS.ORA_00932_EXPRESSION, expected === 'CHAR' ? 'CHAR' : 'NUMBER', family === 'CHAR' ? 'CHAR' : 'NUMBER');
+      const name = family === 'DATE' ? dateTimeKindOf(type.name)! : family;
+      if (expected === null) expected = { family, name };
+      else if (family !== expected.family) throw this.positionedFailure(branch.position.offset, ORACLE_ERRORS.ORA_00932_EXPRESSION, expected.name, name);
     }
     this.checkedBranchSets.add(owner);
   }
@@ -12940,9 +13009,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private implicitDateText(value: string | Date): string {
-    const session = this.context.session as { nlsDateFormat?: string; nls?: NlsSettings } | undefined;
-    const instant = coerceDateValue(value, this.serverZone());
-    return instant === null ? String(value) : renderDateFormat(instant, session?.nlsDateFormat ?? 'DD-MON-RR', 'date', { language: session?.nls?.get('NLS_DATE_LANGUAGE') });
+    return String(this.scalarFunctions.dateTimeAsText(value, DATE_COLUMN_TYPE));
   }
 
   private binaryFloatingAsText(expr: Expression, value: CellValue, columns: StorageColMeta[]): CellValue {
