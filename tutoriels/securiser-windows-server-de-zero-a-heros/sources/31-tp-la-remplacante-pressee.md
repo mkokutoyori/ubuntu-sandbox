@@ -133,7 +133,7 @@ Où sont passés nos problèmes de machines solitaires ?
 | Avant | Maintenant |
 |-------|------------|
 | un compte par personne **et par machine** | un compte par personne |
-| le mot de passe voyageait vers chaque serveur | un ticket Kerberos, valable quelques heures |
+| chaque serveur gardait une empreinte du mot de passe | un ticket Kerberos, valable quelques heures |
 | les réglages se faisaient à la main, poste par poste | des GPO, maintenues toutes seules |
 | `Arpege2020` ouvrait tous les postes | LAPS : une clé par poste, renouvelée |
 | un départ oublié laissait un compte actif | `Disable-ADAccount`, une ligne |

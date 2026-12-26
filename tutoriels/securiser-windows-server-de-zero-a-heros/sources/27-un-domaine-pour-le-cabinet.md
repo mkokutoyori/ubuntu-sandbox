@@ -111,7 +111,7 @@ Trois services travaillent ensemble :
 
 ### Pourquoi le DNS est au cœur de tout
 
-Quand un poste démarre, il doit trouver son contrôleur de domaine. Il ne connaît pas son adresse ; il ne connaît que le nom du domaine. Alors il pose une question au DNS : « qui rend le service LDAP pour `arpege.lan` ? »
+Quand un poste démarre, il doit trouver son contrôleur de domaine. Il ne connaît pas son adresse ; il ne connaît que le nom du domaine. Alors il pose une question au DNS : « qui rend le service LDAP pour `arpege.lan` ? » **LDAP** est la langue dans laquelle on interroge un annuaire ; demander « qui parle LDAP ici ? », c'est demander « où est le contrôleur de domaine ? ».
 
 {{step:ch27-srv}}
 
@@ -181,7 +181,7 @@ Quatorze ports, et un pare-feu qui laisse tout entrer. Une partie de ces ports e
 |------|---------|-----------------|
 | 53 | DNS | toutes les machines du domaine |
 | 88 | Kerberos | toutes |
-| 135, et de 49152 à 65535 | RPC | toutes |
+| 135, et de 49152 à 65535 | RPC : un programme demande à une autre machine d'exécuter une tâche pour lui | toutes |
 | 389, 636 | LDAP, l'annuaire, en clair ou chiffré | toutes |
 | 445 | SMB : les stratégies s'y téléchargent | toutes |
 | 464 | changement de mot de passe | toutes |

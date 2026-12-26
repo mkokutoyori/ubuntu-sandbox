@@ -76,6 +76,8 @@ Les postes l'appliquent :
 
 Le journal de LAPS se lit de bas en haut : il commence (10003), rappelle sa politique (10021), dépose le nouveau mot de passe dans l'annuaire (10018), et **ensuite seulement** le met en place sur le compte (10020). L'ordre compte : dans l'autre sens, une coupure de réseau au mauvais moment laisserait un poste avec un mot de passe que personne ne connaît.
 
+Le poste d'administration suit le même chemin, sans attendre ses 90 minutes :
+
 {{step:ch30-appliquer-admin}}
 
 ### Se servir du mot de passe
