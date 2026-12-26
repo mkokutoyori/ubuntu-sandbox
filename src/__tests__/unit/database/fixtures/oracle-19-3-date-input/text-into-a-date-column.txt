@@ -1,0 +1,188 @@
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+insert into zd (id, t) values (3, '2020-04-05')
+                                  *
+ERROR at line 1:
+ORA-01843: not a valid month
+
+
+insert into zd (id, t) values (4, '05-ZZZ-20')
+                                  *
+ERROR at line 1:
+ORA-01843: not a valid month
+
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+insert into zd (id, l) values (8, 'x')
+                                  *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+insert into zd (id, d) values (9, '05-APR-20 10.11.12.5 AM')
+                                  *
+ERROR at line 1:
+ORA-01830: date format picture ends before converting entire input string
+
+
+insert into zd (id, t) values (10, '05-APR-20 10.11.12.5 AM +02:00')
+                                   *
+ERROR at line 1:
+ORA-01830: date format picture ends before converting entire input string
+
+
+insert into zd (id, d) values (11, '2020-04-05 10:11:12')
+                                   *
+ERROR at line 1:
+ORA-01861: literal does not match format string
+
+
+insert into zd (id, d) values (12, '2020-04-05')
+                                   *
+ERROR at line 1:
+ORA-01861: literal does not match format string
+
+
+insert into zd (id, t) values (13, '2020-04-05 10:11:12')
+                                   *
+ERROR at line 1:
+ORA-01843: not a valid month
+
+
+	 1 2020-04-05 10:11:12.500
+	 2 2020-04-05 00:00:00.000
+
+	 5 2020-04-05 10:11:12.500 +02:00
+	 6 2020-04-05 10:11:12.500 +00:00
+
+	 7 2020-04-05 10:11:12.500
+
+	 2
+
+	 1
+	 2
+
+select id from zd where t > 'x' order by id
+                            *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+29-FEB-20
+
+select add_months('2020-01-31', 1) from dual
+                  *
+ERROR at line 1:
+ORA-01861: literal does not match format string
+
+
+select add_months('x', 1) from dual
+                  *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+31-JAN-20
+
+select last_day('2020-01-31') from dual
+                *
+ERROR at line 1:
+ORA-01861: literal does not match format string
+
+
+select last_day('x') from dual
+                *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+				      1
+
+select months_between('31-MAR-20','2020-02-29') from dual
+                                  *
+ERROR at line 1:
+ORA-01861: literal does not match format string
+
+
+27-JAN-20
+
+select next_day('2020-01-20','MONDAY') from dual
+                *
+ERROR at line 1:
+ORA-01861: literal does not match format string
+
+
+select trunc('20-JAN-20','MM') from dual
+             *
+ERROR at line 1:
+ORA-01722: invalid number
+
+
+select round('20-JAN-20','MM') from dual
+             *
+ERROR at line 1:
+ORA-01722: invalid number
+
+
+select extract(year from '20-JAN-20') from dual
+                         *
+ERROR at line 1:
+ORA-30076: invalid extract field for extract source
+
+
+19-JAN-20
+
+select to_char('20-JAN-20','YYYY') from dual
+               *
+ERROR at line 1:
+ORA-01722: invalid number
+
+
+21-JAN-20
+
+21-JAN-20
+
+21-JAN-20
+
+select coalesce(d, '21-JAN-20') from zd where id = 1
+                   *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected DATE got CHAR
+
+
+select case when d is null then '21-JAN-20' else d end from zd where id = 1
+                                                 *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected CHAR got DATE
+
+
+
+no rows selected
+
+
+no rows selected
+
+	 1
+	 2
+	 5
+	 6
+	 7
+
+
+Table dropped.
+

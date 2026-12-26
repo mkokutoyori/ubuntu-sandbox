@@ -1152,7 +1152,7 @@ export class LinuxTerminalSession extends TerminalSession {
   private enterHandoff(handoff: InteractiveHandoff): void {
     switch (handoff.kind) {
       case 'tls-client':
-        this.activeSubShell = new OpenSslSClientSubShell(handoff.channel, handoff.version, (line) => { this.addLine(line); this.notify(); });
+        this.activeSubShell = new OpenSslSClientSubShell(handoff.dialogue, (line) => { this.addLine(line); this.notify(); });
         break;
       case 'at':
         this.activeSubShell = new AtSubShell(handoff.typing);
@@ -1161,7 +1161,8 @@ export class LinuxTerminalSession extends TerminalSession {
         this.activeSubShell = new KeyedDialogSubShell(handoff);
         break;
       default:
-        this.activeSubShell = new OpenSslSServerSubShell(handoff.controller);
+        this.activeSubShell = new OpenSslSServerSubShell(handoff.console);
+        handoff.console.onEnd(() => { if (this.activeSubShell?.kind === 'openssl-s_server') this.exitSubShell(0); });
     }
     this._inputBuf = '';
     this.notify();

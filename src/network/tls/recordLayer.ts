@@ -106,6 +106,15 @@ export function fragmentAsRecords(
   }));
 }
 
+export function paddedToBlock(record: TlsRecord, block: number): TlsRecord {
+  const { length } = record.fragment;
+  if (block === 0 || length % block === 0) return record;
+  const fragment = new Uint8Array(Math.min(length + block - (length % block), MAX_TLS_RECORD_LENGTH));
+  if (fragment.length <= length) return record;
+  fragment.set(record.fragment);
+  return { ...record, fragment };
+}
+
 export function reassembleRecords(
   records: readonly TlsRecord[],
   protectedMode: boolean,

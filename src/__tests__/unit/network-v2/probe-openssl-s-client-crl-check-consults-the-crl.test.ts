@@ -1,9 +1,11 @@
 /**
- * OpenSSL 3.0.13 `s_client -crl_check -CRLfile crl.pem` (apps/s_client.c via the verify store options): the leaf is checked against the CRL; a revoked
+ * OpenSSL 3.0.13 `s_client -crl_check -CRL crl.pem` (apps/s_client.c via the verify store options): the leaf is checked against the CRL; a revoked
  * certificate stops the verification with code 23 "certificate revoked". `openssl ca -revoke` + `-gencrl` produce the list.
  *
  * Measured on the base: both options were ignored, a revoked leaf verified "ok" or failed only on the missing issuer (1 of 3 cases falls: the revoked
  * leaf under -crl_check); the witness (no -crl_check, the revoked leaf is trusted by the chain alone) and the good-leaf case pass either way.
+ *
+ * The option was first written `-CRLfile`, which belongs to `openssl verify`: s_client refuses it ("Unknown option: -CRLfile"), its own is `-CRL`.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { IPAddress, SubnetMask, resetCounters, MACAddress } from '@/network/core/types';
@@ -13,6 +15,7 @@ import { GenericSwitch } from '@/network/devices/GenericSwitch';
 import { Cable } from '@/network/hardware/Cable';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
+import { CA_COMMAND } from './_caConfiguration';
 
 beforeEach(() => { resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); Logger.reset(); });
 
@@ -32,10 +35,10 @@ async function lab() {
   ];
   for (const name of ['good', 'bad']) {
     lines.push(`openssl req -new -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/${name}.key -out /etc/ssl/lab/${name}.csr -subj "/CN=${name}.lab"`);
-    lines.push(`openssl ca -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -in /etc/ssl/lab/${name}.csr -out /etc/ssl/lab/${name}.crt -days 30`);
+    lines.push(`${CA_COMMAND} -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -in /etc/ssl/lab/${name}.csr -out /etc/ssl/lab/${name}.crt -days 30`);
   }
-  lines.push(`openssl ca -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -revoke /etc/ssl/lab/bad.crt`);
-  lines.push(`openssl ca -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -gencrl -out /etc/ssl/lab/ca.crl`);
+  lines.push(`${CA_COMMAND} -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -revoke /etc/ssl/lab/bad.crt`);
+  lines.push(`${CA_COMMAND} -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -gencrl -out /etc/ssl/lab/ca.crl`);
   for (const [name, port] of [['good', 443], ['bad', 8443]] as const) {
     lines.push(`printf 'server {\\n listen ${port} ssl;\\n ssl_certificate /etc/ssl/lab/${name}.crt;\\n ssl_certificate_key /etc/ssl/lab/${name}.key;\\n location / { return 200 "ok"; }\\n}\\n' > /etc/nginx/conf.d/${name}.conf`);
   }
@@ -49,7 +52,7 @@ async function lab() {
   return client;
 }
 
-const check = '-crl_check -CAfile /etc/ssl/lab/ca.crt -CRLfile /etc/ssl/lab/ca.crl';
+const check = '-crl_check -CAfile /etc/ssl/lab/ca.crt -CRL /etc/ssl/lab/ca.crl';
 
 describe('openssl s_client -crl_check', () => {
   it('witness: without -crl_check the revoked leaf is accepted by its chain', async () => {

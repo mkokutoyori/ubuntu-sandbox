@@ -56,16 +56,27 @@ function compress(h: Uint32Array, block: Uint8Array, counter: number, last: bool
   for (let index = 0; index < 8; index++) h[index] = (h[index] ^ v[index] ^ v[index + 8]) >>> 0;
 }
 
+export interface Blake2sFields { readonly salt?: Uint8Array; readonly custom?: Uint8Array }
+
+function parameterWords(bytes: Uint8Array | undefined): readonly [number, number] {
+  const field = new Uint8Array(8);
+  field.set(bytes ?? new Uint8Array(0));
+  const view = new DataView(field.buffer);
+  return [view.getUint32(0, true), view.getUint32(4, true)];
+}
+
 export class Blake2s {
   private readonly h = new Uint32Array(IV);
   private readonly buffer = new Uint8Array(BLAKE2S_BLOCK_SIZE);
   private buffered = 0;
   private counter = 0;
 
-  constructor(private readonly outputBytes = BLAKE2S_MAX_OUTPUT, key: Uint8Array = new Uint8Array(0)) {
+  constructor(private readonly outputBytes = BLAKE2S_MAX_OUTPUT, key: Uint8Array = new Uint8Array(0), { salt, custom }: Blake2sFields = {}) {
     if (outputBytes < 1 || outputBytes > BLAKE2S_MAX_OUTPUT) throw new RangeError('BLAKE2s: output must be 1 to 32 bytes');
     if (key.length > BLAKE2S_MAX_KEY) throw new RangeError('BLAKE2s: key must be at most 32 bytes');
     this.h[0] ^= 0x01010000 ^ (key.length << 8) ^ outputBytes;
+    parameterWords(salt).forEach((word, index) => { this.h[4 + index] ^= word; });
+    parameterWords(custom).forEach((word, index) => { this.h[6 + index] ^= word; });
     if (key.length > 0) {
       this.buffer.set(key);
       this.buffered = BLAKE2S_BLOCK_SIZE;
@@ -103,8 +114,10 @@ export class Blake2s {
   }
 }
 
-export function blake2s(input: Uint8Array, outputBytes = BLAKE2S_MAX_OUTPUT, key: Uint8Array = new Uint8Array(0)): Uint8Array {
-  return new Blake2s(outputBytes, key).update(input).digest();
+export function blake2s(
+  input: Uint8Array, outputBytes = BLAKE2S_MAX_OUTPUT, key: Uint8Array = new Uint8Array(0), fields: Blake2sFields = {},
+): Uint8Array {
+  return new Blake2s(outputBytes, key, fields).update(input).digest();
 }
 
 export function hmacBlake2s(key: Uint8Array, data: Uint8Array, outputBytes = BLAKE2S_MAX_OUTPUT): Uint8Array {

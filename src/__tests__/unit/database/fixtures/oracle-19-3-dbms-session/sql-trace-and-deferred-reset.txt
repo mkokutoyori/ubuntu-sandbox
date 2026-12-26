@@ -1,0 +1,157 @@
+
+Role created.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Procedure created.
+
+BEGIN zt1; END;
+
+*
+ERROR at line 1:
+ORA-06565: cannot execute SET ROLE from within stored procedure
+ORA-06512: at "ZRU.ZT1", line 1
+ORA-06512: at line 1
+
+
+
+SQL_TRAC SQL_TRACE_ SQL_TRACE_ SQL_TRACE_
+-------- ---------- ---------- ----------
+DISABLED FALSE      FALSE      FIRST EXEC
+
+
+PL/SQL procedure successfully completed.
+
+
+SQL_TRAC SQL_TRACE_ SQL_TRACE_ SQL_TRACE_
+-------- ---------- ---------- ----------
+DISABLED FALSE      FALSE      FIRST EXEC
+
+
+PL/SQL procedure successfully completed.
+
+
+SQL_TRAC SQL_TRACE_ SQL_TRACE_ SQL_TRACE_
+-------- ---------- ---------- ----------
+ENABLED  TRUE       FALSE      FIRST EXEC
+
+
+PL/SQL procedure successfully completed.
+
+
+SQL_TRAC SQL_TRACE_ SQL_TRACE_ SQL_TRACE_
+-------- ---------- ---------- ----------
+ENABLED  FALSE      TRUE       ALL EXEC
+
+
+PL/SQL procedure successfully completed.
+
+
+SQL_TRAC SQL_TRACE_ SQL_TRACE_ SQL_TRACE_
+-------- ---------- ---------- ----------
+ENABLED  TRUE       FALSE      NEVER
+
+
+PL/SQL procedure successfully completed.
+
+
+SQL_TRAC SQL_TRACE_ SQL_TRACE_ SQL_TRACE_
+-------- ---------- ---------- ----------
+DISABLED FALSE      FALSE      FIRST EXEC
+
+
+Session altered.
+
+
+SQL_TRAC SQL_TRACE_ SQL_TRACE_ SQL_TRACE_
+-------- ---------- ---------- ----------
+DISABLED FALSE      FALSE      FIRST EXEC
+
+
+Session altered.
+
+
+SQL_TRAC SQL_TRACE_ SQL_TRACE_ SQL_TRACE_
+-------- ---------- ---------- ----------
+DISABLED FALSE      FALSE      FIRST EXEC
+
+
+Session altered.
+
+
+SQL_TRAC SQL_TRACE_ SQL_TRACE_ SQL_TRACE_
+-------- ---------- ---------- ----------
+DISABLED FALSE      FALSE      FIRST EXEC
+
+
+Session altered.
+
+
+SQL_TRAC SQL_TRACE_ SQL_TRACE_ SQL_TRACE_
+-------- ---------- ---------- ----------
+DISABLED FALSE      FALSE      FIRST EXEC
+
+
+PL/SQL procedure successfully completed.
+
+
+Revoke succeeded.
+
+BEGIN dbms_session.set_sql_trace(true); END;
+
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+ORA-06512: at "SYS.DBMS_SESSION", line 189
+ORA-06512: at line 1
+
+
+BEGIN dbms_session.session_trace_enable; END;
+
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+ORA-06512: at "SYS.DBMS_SESSION", line 343
+ORA-06512: at line 1
+
+
+BEGIN dbms_session.session_trace_disable; END;
+
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+ORA-06512: at "SYS.DBMS_SESSION", line 350
+ORA-06512: at line 1
+
+
+
+SQL_TRAC
+--------
+DISABLED
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+User dropped.
+
+
+Role dropped.
+

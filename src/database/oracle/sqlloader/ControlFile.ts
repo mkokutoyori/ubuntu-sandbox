@@ -1,9 +1,12 @@
+import type { BinaryLayout, CountedDatatype, FixedDatatype } from './BinaryFields';
 import { SQLLDR_ERRORS, oracleError } from '../OracleConfig';
 
 export type LoadMethod = 'INSERT' | 'APPEND' | 'REPLACE' | 'TRUNCATE';
 export type FieldSource = 'DATA' | 'CONSTANT' | 'RECNUM' | 'SYSDATE' | 'SEQUENCE' | 'EXPRESSION';
 export type FillerKind = 'FILLER' | 'BOUNDFILLER';
-export type FieldDatatype = 'CHARACTER' | 'DATE' | 'DATETIME' | 'INTEGER';
+export type FieldDatatype = 'CHARACTER' | 'DATE' | 'DATETIME' | FixedDatatype | CountedDatatype;
+
+export type FieldTrim = 'LEFT' | 'RIGHT' | 'BOTH' | 'NONE';
 
 export interface Enclosure {
   readonly open: string;
@@ -13,6 +16,7 @@ export interface Enclosure {
 
 export interface FieldPosition {
   readonly start: number | '*';
+  readonly skip?: number;
   readonly end: number | null;
 }
 
@@ -40,6 +44,8 @@ export interface FieldSpec {
   constant: string;
   sequence: { start: number | 'MAX' | 'COUNT'; increment: number } | null;
   sqlString: string | null;
+  trim?: FieldTrim;
+  layout?: BinaryLayout;
 }
 
 export interface TableSpec {

@@ -107,6 +107,13 @@ function initialCounterBlock(iv: Uint8Array): Uint8Array {
   return j0;
 }
 
+export function gmacWith(encryptBlock: BlockEncryptor, iv: Uint8Array, message: Uint8Array): Uint8Array {
+  const h = encryptBlock(new Uint8Array(AES_BLOCK_SIZE));
+  const s = ghash(h, message, new Uint8Array(0));
+  const j0 = iv.length === AES_GCM_IV_SIZE ? initialCounterBlock(iv) : ghash(h, new Uint8Array(0), iv);
+  return xorBytes(s, encryptBlock(j0));
+}
+
 export function gcmEncryptWith(
   encryptBlock: BlockEncryptor, iv: Uint8Array, aad: Uint8Array, plaintext: Uint8Array,
 ): { ciphertext: Uint8Array; tag: Uint8Array } {

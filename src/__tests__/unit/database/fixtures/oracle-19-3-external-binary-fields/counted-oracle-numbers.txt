@@ -1,0 +1,63 @@
+
+
+Directory created.
+
+
+Table created.
+
+
+         D E
+---------- ----------
+       123 AB
+
+
+    D                               Counted Oracle number
+      Record position (+0, +22)
+      Trim whitespace same as SQL Loader
+    E                               CHAR (2)
+      Trim whitespace same as SQL Loader
+
+
+Table altered.
+
+
+E
+----------
+~
+
+      Trim whitespace same as SQL Loader
+    E                               CHAR (2)
+      Trim whitespace same as SQL Loader
+
+
+Table altered.
+
+
+no rows selected
+
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field D
+KUP-04026: field too long for datatype
+KUP-04101: record 1 rejected in file /tmp/bfd/n30.dat
+
+
+Table altered.
+
+
+E
+----------
+AB
+
+
+    D                               Counted Oracle number
+      Record position (1, 2)
+      Trim whitespace same as SQL Loader
+    E                               CHAR (2)
+      Trim whitespace same as SQL Loader
+
+
+Table dropped.
+
+
+Directory dropped.
+

@@ -73,7 +73,7 @@ describe('openssl enc : chiffrements ↔ openssl réel', () => {
     srv.writeTextFile('/tmp/p.txt', 'x');
     for (const cipher of ['rc4', 'des', 'rc2', 'seed', 'bf']) {
       const expected = real(['enc', `-${cipher}`, '-pbkdf2', '-pass', 'pass:x', '-in', 'plain.txt']).stderr.toString().split('\n');
-      const shown = (await srv.executeCommand(`openssl enc -${cipher} -pbkdf2 -pass pass:x -in /tmp/p.txt 2>&1`)).split('\n');
+      const shown = (await srv.executeCommand(`openssl enc -${cipher} -pbkdf2 -pass pass:x -in /tmp/p.txt 2>/tmp/refusal >/dev/null; cat /tmp/refusal`)).split('\n');
       expect(shown[0]).toBe(expected[0]);
       const withoutPosition = (line: string): string => line.replace(/^[0-9A-F]+:/, '').replace(/\.c:\d+:/, '.c:');
       expect(withoutPosition(shown[1])).toBe(withoutPosition(expected[1]));

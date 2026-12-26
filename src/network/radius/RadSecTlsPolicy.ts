@@ -108,7 +108,7 @@ export function verifierOptions(caText: string | null, limits: Pick<RadSecTlsLim
   const text = caText ?? '';
   return {
     trustAnchors: pemToCertChain(text), clock,
-    ...(limits.verifyDepth !== undefined && limits.verifyDepth > 0 ? { maxDepth: limits.verifyDepth + 1 } : {}),
+    ...(limits.verifyDepth !== undefined && limits.verifyDepth > 0 ? { maxDepth: limits.verifyDepth } : {}),
     ...(limits.checkCrl ? { crls: pemToCrls(text), revocationCheck: 'crl-strict' as const, revocationScope: limits.checkAllCrl === true ? 'chain' as const : 'leaf' as const, allowStaleCrl: limits.allowExpiredCrl } : {}),
   };
 }

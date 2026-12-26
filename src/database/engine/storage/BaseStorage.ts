@@ -250,6 +250,7 @@ export interface TableMeta {
   temporary?: boolean;
   onCommit?: 'DELETE_ROWS' | 'PRESERVE_ROWS';
   privateDefinition?: 'DROP' | 'PRESERVE';
+  external?: import('../../oracle/external/ExternalDefinition').ExternalDefinition;
   organizationIndex?: boolean;
   indexOrganization?: import('../parser/ASTNode').IndexOrganizationOptions;
   readOnly?: boolean;

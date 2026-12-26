@@ -14,6 +14,7 @@
 
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
+import { sqlTraceColumns } from '../session/SqlTrace';
 import { registerView } from './registry';
 import { processAddr } from './_processAddr';
 import type { BackgroundProcess } from '../OracleInstance';
@@ -94,6 +95,9 @@ registerView({
       { name: 'BLOCKING_SESSION_STATUS', dataType: oracleVarchar2(11) },
       { name: 'BLOCKING_SESSION', dataType: oracleNumber(10) },
       { name: 'SQL_TRACE', dataType: oracleVarchar2(8) },
+      { name: 'SQL_TRACE_WAITS', dataType: oracleVarchar2(5) },
+      { name: 'SQL_TRACE_BINDS', dataType: oracleVarchar2(5) },
+      { name: 'SQL_TRACE_PLAN_STATS', dataType: oracleVarchar2(10) },
       { name: 'SERVICE_NAME', dataType: oracleVarchar2(64) },
       { name: 'CON_ID', dataType: oracleNumber(10) },
     ];
@@ -123,7 +127,7 @@ registerView({
       startedAt, 0, 'NO', 'NONE', 'NONE', 'NO',
       BACKGROUND_CONSUMER_GROUP, 'DISABLED', 'ENABLED', 'ENABLED',
       0, BACKGROUND_IDLE_EVENTS[name] ?? RDBMS_IPC_MESSAGE, 6, 'Idle', 0, 0, 'WAITING',
-      'NO HOLDER', null, 'DISABLED', BACKGROUND_SERVICE, 1,
+      'NO HOLDER', null, ...sqlTraceColumns(null), BACKGROUND_SERVICE, 1,
     ];
 
     const bgRows: (string | number | null)[][] =
@@ -158,7 +162,7 @@ registerView({
         0, rowWait === undefined ? s.event : ROW_LOCK_WAIT.name, 6, rowWait === undefined ? s.waitClass : ROW_LOCK_WAIT.waitClass, 0,
         rowWait === undefined ? s.secondsInWait : Math.floor((hostNowMs() - rowWait.acquiredAt) / 1000), rowWait === undefined ? s.state : 'WAITING',
         blocker === null ? 'NO HOLDER' : 'VALID',
-        blocker, 'DISABLED', live?.service ?? s.service, live?.containerId ?? 1,
+        blocker, ...sqlTraceColumns(live?.sqlTrace), live?.service ?? s.service, live?.containerId ?? 1,
       ];
       });
       return queryResult(cols, [...bgRows, ...userRows]);
@@ -177,7 +181,7 @@ registerView({
         now, 0, 'NO', 'NONE', 'NONE', 'NO',
         'DEFAULT_CONSUMER_GROUP', 'DISABLED', 'ENABLED', 'ENABLED',
         0, 'SQL*Net message from client', 6, 'Idle', 0, 0, 'WAITING',
-        'NO HOLDER', null, 'DISABLED', USERS_SERVICE, 1,
+        'NO HOLDER', null, ...sqlTraceColumns(null), USERS_SERVICE, 1,
       ],
     ]);
   },

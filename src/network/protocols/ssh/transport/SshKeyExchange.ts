@@ -7,6 +7,7 @@ import {
   generateP256PrivateScalar, p256Ecdh, p256PublicKey, isOnCurve, P256_FIELD_BYTES,
 } from '@/crypto/ecc/p256';
 import { modpGroup, type ModpGroup } from '@/crypto/dh/modp';
+import { sshKdf } from '@/crypto/kdf';
 import { modPow } from '@/crypto/rsa/rsa';
 import { SshReader, SshWriter } from '../wire/SshDataTypes';
 import { SSH_MSG_KEXINIT } from './SshMessageNumbers';
@@ -245,16 +246,5 @@ export function deriveKey(
   hash: HashAlgorithm, sharedSecret: bigint, exchangeHashValue: Uint8Array, letter: KeyLetter,
   sessionId: Uint8Array, length: number,
 ): Uint8Array {
-  const secret = new SshWriter().writeMpint(sharedSecret).toBytes();
-  let key = hash.digest(new SshWriter()
-    .writeRaw(secret).writeRaw(exchangeHashValue).writeRaw(new Uint8Array([letter.charCodeAt(0)])).writeRaw(sessionId)
-    .toBytes());
-  while (key.length < length) {
-    const next = hash.digest(new SshWriter().writeRaw(secret).writeRaw(exchangeHashValue).writeRaw(key).toBytes());
-    const grown = new Uint8Array(key.length + next.length);
-    grown.set(key);
-    grown.set(next, key.length);
-    key = grown;
-  }
-  return key.slice(0, length);
+  return sshKdf(hash, new SshWriter().writeMpint(sharedSecret).toBytes(), exchangeHashValue, sessionId, letter, length);
 }

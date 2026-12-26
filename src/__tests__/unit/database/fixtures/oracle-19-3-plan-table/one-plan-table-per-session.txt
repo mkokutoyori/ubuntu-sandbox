@@ -1,0 +1,175 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+  COUNT(*)
+----------
+         0
+
+
+Explained.
+
+
+Explained.
+
+
+STATEMENT_ID                           ID  PARENT_ID      DEPTH   POSITION OPERATION            OPTIONS
+------------------------------ ---------- ---------- ---------- ---------- -------------------- ------------
+OBJECT_OWNER                                                                                                                     OBJECT_NAME
+-------------------------------------------------------------------------------------------------------------------------------- --------------
+                                        0                     0          1 SELECT STATEMENT
+
+
+                                        1          0          1          1 TABLE ACCESS         BY INDEX ROW
+                                                                                                ID
+ZCU                                                                                                                              T
+
+                                        2          1          2          1 INDEX                UNIQUE SCAN
+ZCU                                                                                                                              T_PK
+
+S2                                      0                     0          3 SELECT STATEMENT
+
+
+S2                                      1          0          1          1 SORT                 ORDER BY
+
+
+S2                                      2          1          2          1 TABLE ACCESS         FULL
+ZCU                                                                                                                              T
+
+
+6 rows selected.
+
+ Name                                                                                Null?    Type
+ ----------------------------------------------------------------------------------- -------- --------------------------------------------------------
+ STATEMENT_ID                                                                                 VARCHAR2(30)
+ PLAN_ID                                                                                      NUMBER
+ TIMESTAMP                                                                                    DATE
+ REMARKS                                                                                      VARCHAR2(4000)
+ OPERATION                                                                                    VARCHAR2(30)
+ OPTIONS                                                                                      VARCHAR2(255)
+ OBJECT_NODE                                                                                  VARCHAR2(128)
+ OBJECT_OWNER                                                                                 VARCHAR2(128)
+ OBJECT_NAME                                                                                  VARCHAR2(128)
+ OBJECT_ALIAS                                                                                 VARCHAR2(261)
+ OBJECT_INSTANCE                                                                              NUMBER(38)
+ OBJECT_TYPE                                                                                  VARCHAR2(30)
+ OPTIMIZER                                                                                    VARCHAR2(255)
+ SEARCH_COLUMNS                                                                               NUMBER
+ ID                                                                                           NUMBER(38)
+ PARENT_ID                                                                                    NUMBER(38)
+ DEPTH                                                                                        NUMBER(38)
+ POSITION                                                                                     NUMBER(38)
+ COST                                                                                         NUMBER(38)
+ CARDINALITY                                                                                  NUMBER(38)
+ BYTES                                                                                        NUMBER(38)
+ OTHER_TAG                                                                                    VARCHAR2(255)
+ PARTITION_START                                                                              VARCHAR2(255)
+ PARTITION_STOP                                                                               VARCHAR2(255)
+ PARTITION_ID                                                                                 NUMBER(38)
+ OTHER                                                                                        LONG
+ OTHER_XML                                                                                    CLOB
+ DISTRIBUTION                                                                                 VARCHAR2(30)
+ CPU_COST                                                                                     NUMBER(38)
+ IO_COST                                                                                      NUMBER(38)
+ TEMP_SPACE                                                                                   NUMBER(38)
+ ACCESS_PREDICATES                                                                            VARCHAR2(4000)
+ FILTER_PREDICATES                                                                            VARCHAR2(4000)
+ PROJECTION                                                                                   VARCHAR2(4000)
+ TIME                                                                                         NUMBER(38)
+ QBLOCK_NAME                                                                                  VARCHAR2(128)
+
+
+OWNER    SYNONYM_NAME
+-------- --------------------------------------------------------------------------------------------------------------------------------
+TABLE_OWNER                                                                                                                      TABLE_NAME
+-------------------------------------------------------------------------------------------------------------------------------- --------------
+PUBLIC   PLAN_TABLE
+SYS                                                                                                                              PLAN_TABLE$
+
+
+
+OWNER    TABLE_NAME     T DURATION
+-------- -------------- - ---------------
+SYS      PLAN_TABLE$    Y SYS$SESSION
+
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         0
+
+
+Explained.
+
+
+Commit complete.
+
+
+  COUNT(*)
+----------
+         2
+
+
+2 rows deleted.
+
+
+  COUNT(*)
+----------
+         0
+
+
+PLAN_TABLE_OUTPUT
+------------------------------------------------------------------------------------------------------------------------------------------------------
+Error: cannot fetch last explain plan from PLAN_TABLE
+
+
+Explained.
+
+truncate table plan_table
+               *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+  COUNT(*)
+----------
+         0
+
+
+Table created.
+
+explain plan for select * from t
+                        *
+ERROR at line 1:
+ORA-02403: plan table does not have correct format
+
+
+
+Table dropped.
+
+
+Explained.
+
+
+OPERATION            OBJECT_NAME
+-------------------- --------------
+SELECT STATEMENT
+TABLE ACCESS         DUAL
+
+
+  COUNT(*)
+----------
+         2
+
+
+User dropped.
+

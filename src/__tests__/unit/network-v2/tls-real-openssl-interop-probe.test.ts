@@ -10,16 +10,19 @@
  * en clair. Avant correctif, les 12 cas tombent ; le témoin (un client dont le nom ne
  * correspond pas au certificat est refusé) ne parle à aucun processus externe et passe dans les
  * deux états.
+ *
+ * Certificats RSA-PSS : les 4 cas (TLS 1.2 et 1.3, dans les deux sens) tombent avant que ce type de clé existe ;
+ * le schéma négocié est rsa_pss_pss_sha256.
  */
 import { describe, it, expect } from 'vitest';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TlsClientSession } from '@/network/tls/TlsClientSession';
 import { TlsServerSession } from '@/network/tls/TlsServerSession';
 import { CertificateVerifier } from '@/network/pki/CertificateVerifier';
 import { CertificateAuthority } from '@/network/pki/CertificateAuthority';
-import { certToPem } from '@/network/pki/pem';
+import { certToPem, pemToPrivateKey } from '@/network/pki/pem';
 import { realCertificate, startRealServer, runSimClient, startSimServer, runRealClient } from './_realOpenssl';
 
 const REPLY = 'HTTP/1.0 200 OK\r\nContent-Length: 5\r\n\r\nhello';
@@ -42,7 +45,7 @@ async function simServer(algorithm: 'rsa' | 'ecdsa', config: Record<string, unkn
 
 describe('simulateur (client) ↔ openssl réel (serveur)', () => {
   for (const [version, flag] of [['1.3', '-tls1_3'], ['1.2', '-tls1_2']] as const) {
-    for (const algorithm of ['rsa', 'ec'] as const) {
+    for (const algorithm of ['rsa', 'ec', 'rsa-pss'] as const) {
       it(`TLS ${version}, certificat ${algorithm.toUpperCase()} : la poignée de main aboutit et la page est lue`, async () => {
         const material = realCertificate('real.lab', algorithm);
         const server = await startRealServer(material, [flag]);
@@ -81,6 +84,19 @@ describe('openssl réel (client) ↔ simulateur (serveur)', () => {
         expect(run.stdout).toContain('hello');
       }, 30000);
     }
+  }
+
+  for (const [version, flag] of [['1.3', '-tls1_3'], ['1.2', '-tls1_2']] as const) {
+    it(`TLS ${version}, certificat RSA-PSS d'openssl servi par le simulateur : openssl accepte la signature`, async () => {
+      const material = realCertificate('real.lab', 'rsa-pss');
+      const serverPrivateKey = pemToPrivateKey(readFileSync(material.keyPath, 'utf8'))!;
+      const bridge = await startSimServer(() => new TlsServerSession({ serverCert: material.certificate, serverPrivateKey } as never), () => REPLY);
+      const run = await runRealClient(['-connect', `127.0.0.1:${bridge.port}`, '-CAfile', material.certificatePath, flag]);
+      bridge.stop();
+      expect(run.stdout).toContain('Verify return code: 0 (ok)');
+      expect(run.stdout).toContain('Peer signature type: RSA-PSS');
+      expect(run.stdout).toContain('hello');
+    }, 30000);
   }
 
   it('ALPN : h2 est négocié et affiché par openssl', async () => {

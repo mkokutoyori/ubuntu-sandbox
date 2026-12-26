@@ -40,6 +40,7 @@ export interface LegacyCertificateRequest {
   readonly kind: 'legacy_certificate_request';
   readonly certificateTypes: readonly string[];
   readonly signatureAlgorithms: readonly string[];
+  readonly certificateAuthorities?: readonly string[];
 }
 
 export interface ServerHelloDone {

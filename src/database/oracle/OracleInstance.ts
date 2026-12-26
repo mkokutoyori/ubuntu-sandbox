@@ -74,7 +74,6 @@ import { NetworkAclManager } from './security/NetworkAclManager';
 import { DataRedactionManager } from './security/DataRedactionManager';
 import { IndexUsageMonitor } from './metadata/IndexUsageMonitor';
 import { TypeRegistry } from './metadata/TypeRegistry';
-import { ExternalTableRegistry } from './metadata/ExternalTableRegistry';
 import { UserActivityTracker } from './security/audit/UserActivityTracker';
 import { SystemTriggerRegistry } from './triggers/SystemTriggerRegistry';
 import type { IPAddress } from '@/network/core/types';
@@ -303,6 +302,9 @@ const STARTUP_MOUNT = 'ALTER DATABASE   MOUNT';
 const STARTUP_OPEN = 'ALTER DATABASE OPEN';
 const SHUTDOWN_CLOSE = 'ALTER DATABASE CLOSE NORMAL';
 const SHUTDOWN_DISMOUNT = 'ALTER DATABASE DISMOUNT';
+
+export type ServerProgramOutcome = { readonly stdout: string; readonly stderr: string } | { readonly errno: Errno };
+export type ServerProgramRunner = (argv: readonly [path: string, ...args: string[]], directory: string, environment: Readonly<Record<string, string>>) => ServerProgramOutcome;
 
 export class OracleInstance {
   readonly config: OracleDatabaseConfig;
@@ -568,7 +570,6 @@ export class OracleInstance {
   /** Oracle object-type catalogue (DBA_TYPES / DBA_TYPE_ATTRS / DBA_COLL_TYPES). */
   readonly types = new TypeRegistry();
   /** External-table catalogue (DBA_EXTERNAL_TABLES / DBA_EXTERNAL_LOCATIONS). */
-  readonly externalTables = new ExternalTableRegistry();
   /** Index usage monitor (ALTER INDEX … MONITORING USAGE) — attached
    *  to storage by OracleDatabase once it's available. The reference
    *  to storage is captured so we can rebuild the monitor whenever
@@ -621,6 +622,7 @@ export class OracleInstance {
     clientCharacterSet: string;
     networkServices: { readonly encryption: string | null; readonly integrity: string | null } | null;
     networkProtocol: string | null;
+    sqlTrace: import('./session/SqlTrace').SqlTraceSettings | null;
     userenv(attribute: string): string | number | null;
   }>) | null = null;
   setLiveSessionProvider(fn: NonNullable<typeof this._liveSessionProvider>): void {
@@ -694,6 +696,17 @@ export class OracleInstance {
     if (known) return known;
     const content = this.readDeviceFile(path);
     return content === null ? { kind: 'absent', size: 0 } : { kind: 'regular', size: fileTextByteLength(content) };
+  }
+
+  private _serverProgramRunner: ServerProgramRunner | null = null;
+  setServerProgramRunner(run: ServerProgramRunner): void {
+    this._serverProgramRunner = run;
+  }
+
+  runServerProgram(...argv: readonly [path: string, ...args: string[]]): ServerProgramOutcome {
+    const { SID, HOME, BASE } = ORACLE_CONFIG;
+    const environment = { HOME: '/home/oracle', LOGNAME: 'oracle', USER: 'oracle', ORACLE_BASE: BASE, ORACLE_HOME: HOME, ORACLE_SID: SID, PATH: '' };
+    return this._serverProgramRunner?.(argv, `${HOME}/dbs`, environment) ?? { errno: 'ENOENT' };
   }
 
   private _osCommandRunner: ((cmd: string) => { output: string; exitCode: number } | null) | null = null;
@@ -1843,6 +1856,8 @@ export class OracleInstance {
   setRestrictedSession(on: boolean): void { this._restrictedSession = on; }
   /** Monotonic counter feeding SYS_C00<n> auto-constraint / auto-index names. */
   private _sysConstraintCounter = 0;
+  private _planCounter = 1;
+  nextPlanId(): number { return this._planCounter++; }
   nextSysConstraintId(): number { return this._sysConstraintCounter++; }
   /** Whether a SHUTDOWN is in progress (no new logins). */
   private _shutdownPending = false;

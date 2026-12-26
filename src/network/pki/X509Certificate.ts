@@ -1,7 +1,14 @@
 import { PkiKeyPair, signatureAlgorithmOf, type PkiPrivateKey, type PkiPublicKey, type PkiSignatureAlgorithm } from './PkiKeyPair';
+import { signatureScheme } from './signatureAlgorithms';
 import { IPAddress, IPv6Address } from '@/network/core/types';
 import { canonicalSerial, tbsBytesOf } from './der/X509Der';
 import { canonicalDistinguishedName } from './der/DistinguishedName';
+
+export interface AdditionalExtension {
+  readonly oid: string;
+  readonly critical: boolean;
+  readonly value: string;
+}
 
 export interface X509CertificateFields {
   readonly version: 3;
@@ -23,6 +30,8 @@ export interface X509CertificateFields {
     subjectKeyIdentifier?: string;
     authorityKeyIdentifier?: { readonly keyid?: string; readonly issuer?: string; readonly serial?: string };
     criticalExtensions?: readonly string[];
+    additional?: readonly AdditionalExtension[];
+    order?: readonly string[];
   }>;
 }
 
@@ -39,7 +48,7 @@ function wholeSeconds(epochMs: number): number {
 }
 
 export function canonicalGeneralName(entry: string): string {
-  if (/^(DNS|IP|email|URI):/s.test(entry)) return entry;
+  if (/^(DNS|IP|email|URI|dirName|RID|otherName|GN):/s.test(entry)) return entry;
   return IPAddress.tryParse(entry) || IPv6Address.tryParse(entry) ? `IP:${entry}` : `DNS:${entry}`;
 }
 
@@ -58,9 +67,13 @@ export function normalizeCertificateFields(fields: X509CertificateFields): X509C
   };
 }
 
+export function algorithmFor(wanted: PkiSignatureAlgorithm | undefined, key: PkiPrivateKey): PkiSignatureAlgorithm {
+  return wanted !== undefined && signatureScheme(wanted)?.key === key.algorithm ? wanted : signatureAlgorithmOf(key.algorithm);
+}
+
 export function signCertificate(fields: X509CertificateFields, privateKey: PkiPrivateKey): X509Certificate {
-  const normalized = normalizeCertificateFields({ ...fields, signatureAlgorithm: signatureAlgorithmOf(privateKey.algorithm) });
-  return { ...normalized, signature: PkiKeyPair.sign(privateKey, tbsBytesOf(normalized)) };
+  const normalized = normalizeCertificateFields({ ...fields, signatureAlgorithm: algorithmFor(fields.signatureAlgorithm, privateKey) });
+  return { ...normalized, signature: PkiKeyPair.sign(privateKey, tbsBytesOf(normalized), normalized.signatureAlgorithm) };
 }
 
 export function isSelfSigned(cert: X509Certificate): boolean {

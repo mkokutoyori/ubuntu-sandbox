@@ -1,0 +1,66 @@
+
+
+Directory created.
+
+
+Table created.
+
+
+D                                        E
+---------------------------------------- ----------
+ab                                       cd
+
+  Fields in Data Source: 
+
+    D                               CHAR (2)
+      Record position (1, 3)
+      Trim whitespace same as SQL Loader
+    E                               CHAR (2)
+      Trim whitespace same as SQL Loader
+
+
+Table altered.
+
+
+D                                        E
+---------------------------------------- ----------
+abcde                                    fg
+
+  Fields in Data Source: 
+
+    D                               CHAR (5)
+      Record position (1, 3)
+      Trim whitespace same as SQL Loader
+    E                               CHAR (2)
+      Trim whitespace same as SQL Loader
+
+
+Table altered.
+
+
+D                                        E
+---------------------------------------- ----------
+ab                                       cd
+
+
+Table altered.
+
+
+D                                        E
+---------------------------------------- ----------
+bc                                       de
+
+
+Table altered.
+
+
+D                                        E
+---------------------------------------- ----------
+ab                                       cd
+
+
+Table dropped.
+
+
+Directory dropped.
+

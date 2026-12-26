@@ -197,7 +197,7 @@ import { PathClock } from '../../core/time/PathClock';
 import { zoneNamedByEnvironment } from './time/TimezoneDatabase';
 import { KTHREADD_PID, isKernelThread } from './LinuxProcessManager';
 import { formatTimestamp, systemdClock } from './systemd/SystemdTime';
-import { strerror } from '@/network/core/Errno';
+import { strerror, type Errno } from '@/network/core/Errno';
 import { coreutilsIO } from './coreutils/CoreutilsFiles';
 import { runFile, scriptDescription, type FileDescribeOptions, type FileHost } from './coreutils/FileCommand';
 import { cmdFind, cmdLocate, cmdCommand, cmdUpdatedb } from './LinuxSearchCommands';
@@ -537,6 +537,8 @@ import { ETC_NETWORKS, ETC_PROTOCOLS, ETC_RPC, ETC_SERVICES } from './nss/System
 import { runGetent, runGetentAsync } from './nss/GetentCommand';
 import type { GetentResult } from './nss/GetentCommand';
 import type { NssHostEntry, NssServiceEntry } from './nss/types';
+import { pemToCertChain } from '@/network/pki/pem';
+import { revocationHosts } from '@/network/crypto/openssl/OpenSslCrlDownload';
 import { IPAddress } from '../../core/types';
 import { openDescriptors, descriptorLinkMode, descriptorCount, socketName, type DescriptorSources } from './process/FileDescriptorTable';
 import { cwdLinkOf, exeLinkOf, rootLinkOf, type ProcessLinkSources } from './process/ProcessLinks';
@@ -7483,6 +7485,12 @@ export class LinuxCommandExecutor {
     return this.resolvedNames.get(name) ?? nssAddress(this.nss, name);
   }
 
+  revocationHostsIn(line: string): string[] {
+    if (!line.includes('-crl_download')) return [];
+    const texts = line.split(/\s+/).map((word) => this.vfs.storedText(this.vfs.normalizePath(word.replace(/^['"]|['"]$/g, ''), this.cwd)) ?? '');
+    return texts.flatMap(pemToCertChain).flatMap(revocationHosts).filter((name) => IPAddress.tryParse(name) === null);
+  }
+
   async withResolvedNames<T>(names: readonly string[], run: () => Promise<T>): Promise<T> {
     const pending = names.filter((name) => !this.resolvedNames.has(name));
     for (const name of pending) {
@@ -11676,6 +11684,25 @@ export class LinuxCommandExecutor {
 
   runExecutable(path: string, environment: Readonly<Record<string, string>>): { stdout: string; stderr: string; exitCode: number } {
     return this.runIsolatedScript(path, [], null, { ...environment, ...this.environmentOfCommand() });
+  }
+
+  runProgramAs(account: ProcessAccount, directory: string, argv: readonly [path: string, ...args: string[]], environment: Readonly<Record<string, string>>): { readonly stdout: string; readonly stderr: string } | { readonly errno: Errno } {
+    const leave = this.enterAccount(account, directory);
+    try {
+      const [path, ...args] = argv;
+      const inode = this.vfs.resolveInode(path);
+      if (inode === null) return { errno: 'ENOENT' };
+      if (inode.type !== 'file' || !this.checkPermission(inode, 'x')) return { errno: 'EACCES' };
+      if (shippedCommandAt(path, inode.content) === null) {
+        const verdict = execveScript(this.ctx(), this.vfs.readFile(path) ?? '');
+        if (verdict.kind !== 'script' && verdict.errno !== 'ENOEXEC') return { errno: verdict.errno };
+      }
+      this._cmdEnv = { ...environment };
+      const { output, stderr } = this.runNonInteractive(() => this.dispatch(path, args, '', false, true));
+      return { stdout: output, stderr: stderr ?? '' };
+    } finally {
+      leave();
+    }
   }
 
   private runPartsRunScript(

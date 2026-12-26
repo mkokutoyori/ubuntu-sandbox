@@ -19,9 +19,12 @@
 import {
   bigIntToLittleEndian, invert25519 as invert, littleEndianToBigInt, mod25519 as mod,
 } from './curve25519Field';
+import { montgomeryLadder, type MontgomeryCurve } from './montgomeryLadder';
 
 /** (486662 - 2) / 4, la constante `a24` de la RFC §5. */
 const A24 = 121665n;
+
+const CURVE25519: MontgomeryCurve = { bits: 255, a24: A24, mod, invert };
 
 export const X25519_KEY_LEN = 32;
 
@@ -39,38 +42,12 @@ export function clampScalar(scalar: Uint8Array): Uint8Array {
   return k;
 }
 
-/**
- * L'échelle de Montgomery du §5. `swap` conditionne l'échange des deux
- * points comme le pseudo-code de la RFC, bit de scalaire par bit de
- * scalaire, du poids fort au poids faible.
- */
 export function x25519(scalar: Uint8Array, uCoordinate: Uint8Array): Uint8Array {
   const k = littleEndianToBigInt(clampScalar(scalar));
   const u = Uint8Array.from(uCoordinate);
   // §5 : le bit de poids fort de la coordonnée reçue est ignoré.
   u[31] &= 127;
-  const x1 = mod(littleEndianToBigInt(u));
-
-  let x2 = 1n, z2 = 0n, x3 = x1, z3 = 1n, swap = 0n;
-  for (let t = 254; t >= 0; t--) {
-    const bit = (k >> BigInt(t)) & 1n;
-    swap ^= bit;
-    if (swap) { [x2, x3] = [x3, x2]; [z2, z3] = [z3, z2]; }
-    swap = bit;
-
-    const a = mod(x2 + z2), aa = mod(a * a);
-    const b = mod(x2 - z2), bb = mod(b * b);
-    const e = mod(aa - bb);
-    const c = mod(x3 + z3), d = mod(x3 - z3);
-    const da = mod(d * a), cb = mod(c * b);
-    x3 = mod((da + cb) * (da + cb));
-    z3 = mod(x1 * mod((da - cb) * (da - cb)));
-    x2 = mod(aa * bb);
-    z2 = mod(e * mod(aa + A24 * e));
-  }
-  if (swap) { [x2, x3] = [x3, x2]; [z2, z3] = [z3, z2]; }
-
-  return bigIntToLittleEndian(mod(x2 * invert(z2)), X25519_KEY_LEN);
+  return bigIntToLittleEndian(montgomeryLadder(CURVE25519, k, littleEndianToBigInt(u)), X25519_KEY_LEN);
 }
 
 /** Le point de base du §4.1 : u = 9. */

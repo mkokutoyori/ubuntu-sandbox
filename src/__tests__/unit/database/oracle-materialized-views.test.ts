@@ -25,7 +25,7 @@ beforeEach(() => {
   db.instance.startup();
   session = new SQLPlusSession(db);
   session.login('SYS', '', true);
-  run('CREATE TABLE hr.emp (id NUMBER, dept VARCHAR2(20), sal NUMBER);');
+  run('CREATE TABLE hr.emp (id NUMBER PRIMARY KEY, dept VARCHAR2(20), sal NUMBER);');
   run("INSERT INTO hr.emp VALUES (1, 'IT', 1000);");
   run("INSERT INTO hr.emp VALUES (2, 'IT', 2000);");
   run("INSERT INTO hr.emp VALUES (3, 'HR', 1500);");
@@ -140,9 +140,9 @@ describe('Materialized view logs and REFRESH FAST', () => {
     expect(out).toMatch(/HR\s+EMP\s+MLOG\$_EMP\s+YES/);
   });
 
-  it('duplicate log raises ORA-12006, drop of missing log ORA-12002', () => {
+  it('duplicate log raises ORA-12000, drop of missing log ORA-12002', () => {
     run('CREATE MATERIALIZED VIEW LOG ON hr.emp;');
-    expect(run('CREATE MATERIALIZED VIEW LOG ON hr.emp;')).toMatch(/ORA-12006/);
+    expect(run('CREATE MATERIALIZED VIEW LOG ON hr.emp;')).toMatch(/ORA-12000/);
     expect(run('DROP MATERIALIZED VIEW LOG ON hr.emp;')).toMatch(/Materialized view log dropped/);
     expect(run('DROP MATERIALIZED VIEW LOG ON hr.emp;')).toMatch(/ORA-12002/);
   });
