@@ -23,7 +23,7 @@ import {
   generateRsaKeyPair, rsaPssSign, rsaPssVerify, rsaSign, rsaVerify,
   materialToPublicKey, materialToPrivateKey,
   publicKeyToMaterial, privateKeyToMaterial, publicPartOf,
-  DEFAULT_MODULUS_BITS, type PrimeGenerationEvent,
+  DEFAULT_MODULUS_BITS, type PrimeGenerationEvent, type RsaKeyShape,
 } from '@/crypto/rsa';
 import {
   P256, curveSignatureToHex, ecPrivateToMaterial, ecPublicPartOf, ecPublicToMaterial, hexToCurveSignature, materialToEcPrivate, materialToEcPublic,
@@ -155,11 +155,12 @@ export class PkiKeyPair {
       const privateKey: PkiPrivateKey = { algorithm, material: ed25519PrivateToMaterial(octetsAleatoires(ED25519_KEY_LEN)) };
       return new PkiKeyPair(publicKeyOf(privateKey), privateKey);
     }
-    const paire = generateRsaKeyPair(bits, undefined, progress);
-    return new PkiKeyPair(
-      { algorithm, material: publicKeyToMaterial(paire.publicKey) },
-      { algorithm, material: privateKeyToMaterial(paire.privateKey) },
-    );
+    return PkiKeyPair.ofRsaShape(bits, {}, progress);
+  }
+
+  static ofRsaShape(bits: number, shape: RsaKeyShape, progress?: (event: PrimeGenerationEvent) => void): PkiKeyPair {
+    const { publicKey, privateKey } = generateRsaKeyPair(bits, undefined, progress, shape);
+    return new PkiKeyPair({ algorithm: 'rsa', material: publicKeyToMaterial(publicKey) }, { algorithm: 'rsa', material: privateKeyToMaterial(privateKey) });
   }
 
   static ofDsaDomain(domain: DsaDomain, random?: (length: number) => Uint8Array): PkiKeyPair {

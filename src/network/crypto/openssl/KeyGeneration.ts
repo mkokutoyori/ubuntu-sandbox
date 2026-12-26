@@ -1,6 +1,7 @@
 import { groupNamed, modpGroup, MODP_GROUPS, namedGroupOf, RFC5114_GROUPS, type ModpGroup } from '@/crypto/dh/modp';
 import type { DhParameters } from '@/crypto/dh/keys';
 import { generateDsaDomain, type DsaDomain, type DsaGenerationMethod, type DsaGenerationProof } from '@/crypto/dsa';
+import { largestPrimeCount, PUBLIC_EXPONENT, type RsaKeyShape } from '@/crypto/rsa';
 import { generatePrime, type PrimeGenerationEvent } from '@/crypto/numbers/primes';
 import { PkiKeyPair } from '@/network/pki/PkiKeyPair';
 import { NAMED_CURVE_ENCODING } from '@/network/pki/der/EcEncoding';
@@ -47,6 +48,17 @@ const INVALID_FORM: QueuedError = {
 const NOT_INITIALIZED = namedError(LIBRARY.evp, 'initialization error', 'gen_init', '../crypto/evp/pmeth_gn.c', 52);
 const INVALID_VALUE = namedError(LIBRARY.evp, 'invalid value', 'fix_dh_nid5114', '../crypto/evp/ctrl_params_translate.c', 1141);
 
+const NEGATIVE_VALUE = {
+  code: 0x0780007a, library: 'common libcrypto routines', routine: 'prepare_from_text', reason: 'invalid negative value', file: '../crypto/params_from_text.c', line: 62,
+} as const;
+
+const rsaKeyError = (code: number, reason: string, line: number): QueuedError => ({ code, library: 'rsa routines', routine: 'rsa_multiprime_keygen', reason, file: '../crypto/rsa/rsa_gen.c', line });
+
+export function rsaShapeProblem(bits: number, { exponent = PUBLIC_EXPONENT, primes = 2 }: RsaKeyShape): GenerationProblem | null {
+  if (exponent <= 1n || exponent % 2n === 0n) return { errors: [rsaKeyError(0x020000b2, 'pub exponent out of range', 96)] };
+  return primes < 2 || primes > largestPrimeCount(bits) ? { errors: [rsaKeyError(0x020000a5, 'key prime num invalid', 102)] } : null;
+}
+
 const passedInvalidArgument = (routine: string, file: string, line: number): QueuedError => ({
   code: 0x1c880106, library: 'Provider routines', routine, reason: 'passed invalid argument', file: `../providers/implementations/keymgmt/${file}`, line,
 });
@@ -81,6 +93,7 @@ interface GeneratedDomain { readonly kind: 'DSA'; readonly domain: DsaDomain; re
 
 interface Settings {
   bits: number;
+  shape: RsaKeyShape;
   subprimeBits: number;
   curve: string | null;
   parametersEncoding: string;
@@ -92,7 +105,7 @@ interface Settings {
 
 export class KeyGeneration {
   private readonly settings: Settings = {
-    bits: DEFAULT_PRIME_BITS, subprimeBits: DEFAULT_SUBPRIME_BITS, curve: null, parametersEncoding: 'named_curve', digest: null, method: undefined, generator: 2, group: null,
+    bits: DEFAULT_PRIME_BITS, shape: {}, subprimeBits: DEFAULT_SUBPRIME_BITS, curve: null, parametersEncoding: 'named_curve', digest: null, method: undefined, generator: 2, group: null,
   };
 
   private constructor(readonly type: GeneratedKeyType, private readonly forParameters: boolean, private readonly given: KeyParameters | null) {}
@@ -138,7 +151,7 @@ export class KeyGeneration {
   keyPair(random: (length: number) => Uint8Array, progress?: GenerationProgress): PkiKeyPair | GenerationProblem {
     const { settings, given } = this;
     switch (this.type) {
-      case 'RSA': return PkiKeyPair.generate('rsa', settings.bits, progress);
+      case 'RSA': return rsaShapeProblem(settings.bits, settings.shape) ?? PkiKeyPair.ofRsaShape(settings.bits, settings.shape, progress);
       case 'ED25519': return PkiKeyPair.generate('ed25519');
       case 'X25519': return PkiKeyPair.ofX25519(random);
       case 'EC': {
@@ -203,8 +216,13 @@ export class KeyGeneration {
 
   private setRsa(name: string, value: string, given: string): GenerationProblem | null | undefined {
     if (name === 'rsa_keygen_bits') return /^\d+$/.test(value) ? this.accepted(this.useSize(Number(value)), given) : { errors: [] };
-    if (name === 'rsa_keygen_pubexp') return this.accepted(value === '65537' ? null : { unimplemented: given }, given);
-    if (name === 'rsa_keygen_primes') return this.accepted(value === '2' ? null : { unimplemented: given }, given);
+    if (name === 'rsa_keygen_pubexp') {
+      if (value.startsWith('-')) return { errors: [NEGATIVE_VALUE] };
+      if (!/^(0x[\da-f]+|\d+)$/i.test(value)) return { errors: [] };
+      this.settings.shape = { ...this.settings.shape, exponent: BigInt(value) };
+      return null;
+    }
+    if (name === 'rsa_keygen_primes') return this.setNumber((primes) => { this.settings.shape = { ...this.settings.shape, primes }; }, value);
     return undefined;
   }
 

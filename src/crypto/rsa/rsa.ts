@@ -48,6 +48,7 @@ export interface RsaPrivateKey {
   readonly d: bigint;
   readonly p?: bigint;
   readonly q?: bigint;
+  readonly others?: readonly bigint[];
 }
 
 function egcd(a: bigint, b: bigint): { g: bigint; x: bigint; y: bigint } {
@@ -62,35 +63,97 @@ export function modInverse(a: bigint, m: bigint): bigint {
   return ((x % m) + m) % m;
 }
 
-function isUsableFactor(candidate: bigint): boolean {
-  return candidate % PUBLIC_EXPONENT !== 0n && (candidate - 1n) % PUBLIC_EXPONENT !== 0n;
-}
-
 export interface RsaKeyPair {
   readonly publicKey: RsaPublicKey;
   readonly privateKey: RsaPrivateKey;
 }
 
+export interface RsaKeyShape { readonly exponent?: bigint; readonly primes?: number }
+
+const REGENERATION_LIMIT = 4;
+const PRIME_COUNT_LIMITS: readonly (readonly [number, number])[] = [[1024, 2], [4096, 3], [8192, 4]];
+
+export const largestPrimeCount = (bits: number): number => PRIME_COUNT_LIMITS.find(([limit]) => bits < limit)?.[1] ?? 5;
+
+function drawFactors(bits: number, sizes: readonly number[], search: PrimeSearch): bigint[] | null {
+  const factors: bigint[] = [];
+  let [product, productBits, retries] = [1n, 0, 0];
+  while (factors.length < sizes.length) {
+    const size = sizes[factors.length];
+    const prime = generatePrime(size, search);
+    if (factors.includes(prime)) continue;
+    const leading = factors.length === 0 ? 0n : (product * prime) >> BigInt(productBits + size - 4);
+    if (factors.length > 0 && (leading < 9n || leading > 15n)) {
+      search.progress?.(2);
+      if (retries++ === REGENERATION_LIMIT) return null;
+      continue;
+    }
+    search.progress?.(3);
+    factors.push(prime);
+    [product, productBits, retries] = [product * prime, productBits + size, 0];
+  }
+  return bitLength(product) === bits ? factors : null;
+}
+
 export function generateRsaKeyPair(
   bits: number = DEFAULT_MODULUS_BITS, random: RandomBytes = defaultRandom, progress?: (event: PrimeGenerationEvent) => void,
+  { exponent: e = PUBLIC_EXPONENT, primes = 2 }: RsaKeyShape = {},
 ): RsaKeyPair {
   if (!Number.isInteger(bits) || bits < 512) throw new RangeError('RSA: modulus must be at least 512 bits');
+  const sizes = Array.from({ length: primes }, (_, index) => Math.floor(bits / primes) + (index < bits % primes ? 1 : 0));
+  const search: PrimeSearch = { random, progress, accepts: (candidate) => candidate % e !== 0n && greatestCommonDivisor(candidate - 1n, e) === 1n };
   for (;;) {
-    const search: PrimeSearch = { random, progress, accepts: isUsableFactor };
-    const p = generatePrime(Math.ceil(bits / 2), search);
-    progress?.(3);
-    const q = generatePrime(Math.floor(bits / 2), search);
-    progress?.(3);
-    if (p === q) { progress?.(2); continue; }
-    const n = p * q;
-    if (bitLength(n) !== bits) continue;
-    const phi = (p - 1n) * (q - 1n);
-    const d = modInverse(PUBLIC_EXPONENT, phi);
-    return {
-      publicKey: { n, e: PUBLIC_EXPONENT },
-      privateKey: { n, e: PUBLIC_EXPONENT, d, p, q },
-    };
+    const factors = drawFactors(bits, sizes, search);
+    if (factors === null) continue;
+    const n = factors.reduce((product, prime) => product * prime, 1n);
+    const [first, second, ...others] = factors;
+    const [p, q] = first > second ? [first, second] : [second, first];
+    const d = modInverse(e, factors.reduce((totient, prime) => totient * (prime - 1n), 1n));
+    return { publicKey: { n, e }, privateKey: { n, e, d, p, q, ...(others.length === 0 ? {} : { others }) } };
   }
+}
+
+export function greatestCommonDivisor(a: bigint, b: bigint): bigint {
+  let [x, y] = [a, b];
+  while (y !== 0n) [x, y] = [y, x % y];
+  return x;
+}
+
+export interface FurtherPrime { readonly prime: bigint; readonly exponent: bigint; readonly coefficient: bigint }
+export interface RsaFactors { readonly p: bigint; readonly q: bigint; readonly further: readonly FurtherPrime[] }
+
+function twoFactors({ n, e, d }: RsaPrivateKey): readonly [bigint, bigint] | null {
+  const multiple = e * d - 1n;
+  let [odd, twos] = [multiple, 0];
+  while (odd > 0n && (odd & 1n) === 0n) { odd >>= 1n; twos++; }
+  for (let base = 2n; base < 200n; base++) {
+    let root = modPow(base, odd, n);
+    if (root === 1n || root === n - 1n) continue;
+    for (let step = 1; step <= twos; step++) {
+      const square = (root * root) % n;
+      if (square === 1n) {
+        const factor = greatestCommonDivisor(root - 1n, n);
+        if (factor !== 1n && factor !== n) return factor > n / factor ? [factor, n / factor] : [n / factor, factor];
+        break;
+      }
+      if (square === n - 1n) break;
+      root = square;
+    }
+  }
+  return null;
+}
+
+export function rsaFactors(key: RsaPrivateKey): RsaFactors | null {
+  const [p, q] = key.p !== undefined && key.q !== undefined ? [key.p, key.q] : twoFactors(key) ?? [0n, 0n];
+  const others = key.others ?? [];
+  if (others.reduce((product, prime) => product * prime, p * q) !== key.n) return null;
+  let product = p * q;
+  const further = others.map((prime) => {
+    const entry = { prime, exponent: key.d % (prime - 1n), coefficient: modInverse(product, prime) };
+    product *= prime;
+    return entry;
+  });
+  return { p, q, further };
 }
 
 export function byteLength(n: bigint): number {
@@ -270,7 +333,8 @@ export function publicKeyToMaterial(k: RsaPublicKey): string {
 
 export function privateKeyToMaterial(k: RsaPrivateKey): string {
   return `rsa-priv:${bytesToHex(bigToBe(k.n, byteLength(k.n)))}:${k.e.toString(16)}`
-    + `:${bytesToHex(bigToBe(k.d, byteLength(k.n)))}`;
+    + `:${bytesToHex(bigToBe(k.d, byteLength(k.n)))}`
+    + (k.others === undefined ? '' : `:${[k.p!, k.q!, ...k.others].map((prime) => prime.toString(16)).join(',')}`);
 }
 
 export function materialToPublicKey(material: string): RsaPublicKey | null {
@@ -286,10 +350,12 @@ export function materialToPrivateKey(material: string): RsaPrivateKey | null {
   const parts = material.split(':');
   if (parts[0] !== 'rsa-priv' || parts.length < 4) return null;
   try {
+    const [p, q, ...others] = parts[4] === undefined ? [] : parts[4].split(',').map((prime) => BigInt(`0x${prime}`));
     return {
       n: beToBig(hexToBytes(parts[1])),
       e: BigInt(`0x${parts[2]}`),
       d: beToBig(hexToBytes(parts[3])),
+      ...(others.length === 0 ? {} : { p, q, others }),
     };
   } catch { return null; }
 }

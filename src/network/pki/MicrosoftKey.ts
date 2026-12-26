@@ -3,8 +3,7 @@ import { dsaPrivateToMaterial, dsaPublicToMaterial, materialToDsaPrivate, materi
 import { concatBytes, utf8ToBytes } from '@/crypto/encoding';
 import { SHA1 } from '@/crypto/hash';
 import { bitLength, modPow } from '@/crypto/numbers/primes';
-import { beToBig, bigToBe, materialToPrivateKey, materialToPublicKey, modInverse, privateKeyToMaterial, publicKeyToMaterial } from '@/crypto/rsa';
-import { recoverRsaPrimes } from './der/KeyDer';
+import { beToBig, bigToBe, materialToPrivateKey, materialToPublicKey, modInverse, privateKeyToMaterial, publicKeyToMaterial, rsaFactors } from '@/crypto/rsa';
 import type { PkiPrivateKey, PkiPublicKey } from './PkiKeyPair';
 
 const PUBLIC_BLOB = 0x06;
@@ -62,8 +61,9 @@ export function privateKeyBlob({ material }: PkiPrivateKey): Uint8Array | null {
   const rsa = materialToPrivateKey(material);
   if (rsa !== null) {
     const { n, e, d } = rsa;
-    if (bitLength(e) > LARGEST_RSA_EXPONENT_BITS) return null;
-    const { p, q } = recoverRsaPrimes(n, e, d);
+    const factors = rsaFactors(rsa);
+    if (bitLength(e) > LARGEST_RSA_EXPONENT_BITS || factors === null) return null;
+    const { p, q } = factors;
     const [size, half] = [Math.ceil(bitLength(n) / 8), (bitLength(n) + 15) >> 4];
     const halves = [p, q, d % (p - 1n), d % (q - 1n), modInverse(q, p)];
     return blob(

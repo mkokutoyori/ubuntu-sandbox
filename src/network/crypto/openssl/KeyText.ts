@@ -4,9 +4,8 @@ import { materialToDsaPrivate, materialToDsaPublic, type DsaDomain, type DsaGene
 import { materialToEcPrivate, materialToEcPublic, type EcPublic } from '@/crypto/ecc';
 import { hexToBytes } from '@/crypto/encoding';
 import { bitLength } from '@/crypto/numbers/primes';
-import { materialToPrivateKey, materialToPublicKey, modInverse } from '@/crypto/rsa';
+import { materialToPrivateKey, materialToPublicKey, modInverse, rsaFactors } from '@/crypto/rsa';
 import { encodedPoint, NAMED_CURVE_ENCODING } from '@/network/pki/der/EcEncoding';
-import { recoverRsaPrimes } from '@/network/pki/der/KeyDer';
 import {
   materialToEd25519Public, materialToEd25519Seed, materialToX25519Point, materialToX25519Scalar, type PkiPrivateKey, type PkiPublicKey,
 } from '@/network/pki/PkiKeyPair';
@@ -58,14 +57,18 @@ export function publicKeyText(key: PkiPublicKey): string[] {
 
 export function privateKeyText(key: PkiPrivateKey): string[] {
   const rsa = materialToPrivateKey(key.material);
-  if (rsa !== null) {
-    const { p, q } = recoverRsaPrimes(rsa.n, rsa.e, rsa.d);
+  const factors = rsa === null ? null : rsaFactors(rsa);
+  if (rsa !== null && factors !== null) {
+    const { p, q, further } = factors;
     return [
-      `Private-Key: (${bitLength(rsa.n)} bit, 2 primes)`,
+      `Private-Key: (${bitLength(rsa.n)} bit, ${further.length + 2} primes)`,
       ...labeledBignumLines('modulus:', rsa.n), ...labeledBignumLines('publicExponent:', rsa.e),
       ...labeledBignumLines('privateExponent:', rsa.d), ...labeledBignumLines('prime1:', p), ...labeledBignumLines('prime2:', q),
       ...labeledBignumLines('exponent1:', rsa.d % (p - 1n)), ...labeledBignumLines('exponent2:', rsa.d % (q - 1n)),
       ...labeledBignumLines('coefficient:', modInverse(q, p)),
+      ...further.flatMap(({ prime, exponent, coefficient }, index) => [
+        ...labeledBignumLines(`prime${index + 3}:`, prime), ...labeledBignumLines(`exponent${index + 3}:`, exponent), ...labeledBignumLines(`coefficient${index + 3}:`, coefficient),
+      ]),
     ];
   }
   const seed = materialToEd25519Seed(key.material);

@@ -1,6 +1,5 @@
-import { materialToPrivateKey } from '@/crypto/rsa';
+import { materialToPrivateKey, rsaFactors } from '@/crypto/rsa';
 import { publicKeyOf, type PkiPrivateKey, type PkiPublicKey } from '@/network/pki/PkiKeyPair';
-import { recoverRsaPrimes } from '@/network/pki/der/KeyDer';
 import {
   armourDer, encryptedPrivateKeyToPem, hasTraditionalForm, isDerText, isEncryptedPrivateKeyPem, pemToCert, pemToCertChain, pemToCrls, pemToPrivateKey as strictPemToPrivateKey,
   pemToPrivateKeyWithPassphrase, pemToPublicKey as strictPemToPublicKey, privateKeyToPem, traditionalEncryptedKeyToPem,
@@ -206,9 +205,7 @@ export function writtenPrivateKey(
 
 export function privateKeyIsConsistent(key: PkiPrivateKey): boolean {
   const rsa = materialToPrivateKey(key.material);
-  if (rsa !== null) {
-    try { recoverRsaPrimes(rsa.n, rsa.e, rsa.d); return true; } catch { return false; }
-  }
+  if (rsa !== null) return rsaFactors(rsa) !== null;
   return publicKeyOf(key).material !== key.material;
 }
 

@@ -1,10 +1,10 @@
-import { materialToPublicKey, type PrimeGenerationEvent } from '@/crypto/rsa';
+import { materialToPublicKey, PUBLIC_EXPONENT, type PrimeGenerationEvent } from '@/crypto/rsa';
 import { materialToEcPublic } from '@/crypto/ecc';
 import {
   curveListing, curveOfEngine, curveParameters, curveParametersText, openSslCurve,
 } from './OpenSslCurves';
 import {
-  DEFAULT_RSA_BITS, ellipticKeyPair, INVALID_CURVE, KeyGeneration, RSA_MAX_MODULUS_BITS, RSA_MIN_MODULUS_BITS, type GenerationProblem,
+  DEFAULT_RSA_BITS, ellipticKeyPair, INVALID_CURVE, KeyGeneration, RSA_MAX_MODULUS_BITS, RSA_MIN_MODULUS_BITS, rsaShapeProblem, type GenerationProblem,
 } from './KeyGeneration';
 import { chosenEncoding, encodingChoice, withEncoding } from './EcEncodingOptions';
 import { NAMED_CURVE_ENCODING, type EcEncoding } from '@/network/pki/der/EcEncoding';
@@ -88,6 +88,11 @@ export function publicContent(key: PkiPublicKey, asDer: boolean): string {
 
 export const lines = (rows: readonly string[]): string => rows.map((row) => `${row}\n`).join('');
 
+function evenHexadecimal(value: bigint): string {
+  const digits = value.toString(16);
+  return digits.length % 2 === 1 ? `0${digits}` : digits;
+}
+
 export const GENRSA_TABLE: OptionTable = {
   prog: 'genrsa',
   entries: [
@@ -121,8 +126,7 @@ export function runGenRsa(host: OpenSslHost, argv: readonly string[]): OpenSslRe
     if (requested <= 0) return fail('');
     bits = requested;
   }
-  if (line.has('3')) return notImplemented('genrsa -3');
-  if (line.value('primes') !== undefined && Number(line.value('primes')) !== 2) return notImplemented('genrsa -primes');
+  const shape = { exponent: line.lastOf(['3', 'F4', 'f4']) === '3' ? 3n : PUBLIC_EXPONENT, primes: Number(line.value('primes') ?? 2) };
   if (bits > RSA_MAX_MODULUS_BITS) {
     return fail(`Warning: It is not recommended to use more than ${RSA_MAX_MODULUS_BITS} bit for RSA keys.\n`
       + `         Your key size is ${bits}! Larger key size may behave not as expected.\n`
@@ -136,8 +140,10 @@ export function runGenRsa(host: OpenSslHost, argv: readonly string[]): OpenSslRe
   if (cipher.cipher !== null && pass.output === null) return fail(missingOutputPassPhrase(host, line.prog, line.has('traditional')));
   const verbose = line.has('verbose');
   let trace = verbose ? `Generating RSA key with ${bits} bits\n` : '';
-  const pair = PkiKeyPair.generate('rsa', bits, verbose ? (event) => { trace += PROGRESS_MARKS[event]; } : undefined);
-  if (verbose) trace += 'e is 65537 (0x010001)\n';
+  const problem = rsaShapeProblem(bits, shape);
+  if (problem !== null) return fail(trace + withErrors(host, 'genrsa: Error generating RSA key', 'errors' in problem ? problem.errors : []));
+  const pair = PkiKeyPair.ofRsaShape(bits, shape, verbose ? (event) => { trace += PROGRESS_MARKS[event]; } : undefined);
+  if (verbose) trace += `e is ${shape.exponent} (0x${evenHexadecimal(shape.exponent)})\n`;
   const content = keyContent(host, pair.privateKey, { cipher: cipher.cipher, passPhrase: pass.output, traditional: line.has('traditional'), der: false });
   return finishWith(host, { path: line.value('out'), mode: 'text', ownerOnly: line.prog }, content, trace);
 }
