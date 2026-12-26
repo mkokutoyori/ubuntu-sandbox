@@ -7734,3 +7734,11 @@ l'en-tete d'un bloc ecrase et les sommes de controle sont derivees de l'adresse 
 (19c a un SCN par bloc). Un bloc 1 abime rend, dans 19c, toutes les pages suivantes `Bad header` avec un numero de fichier faux ; ici seul ce bloc est
 declare corrompu. `dbv blocksize=512` sur un journal en ligne declare chaque page corrompue ou en flux dans 19c ; ici `start read (-1)`. **Pourquoi ce n'est
 pas ferme** : il faudrait des blocs reels sur le disque simule.
+
+### [windows] Ce que des ports ouverts d'un controleur de domaine ne font pas encore
+
+Releve le 2026-12-26. 464 (changement de mot de passe Kerberos, RFC 3244) et 9389 (services web d'annuaire) ecoutent, appartiennent au bon processus et
+se ferment avec leur service, mais n'echangent rien ; 138 (datagrammes NetBIOS) recoit sans repondre, et le nom `<1B>`/`<1D>` d'un explorateur de reseau
+n'existe pas. Les regles SORTANTES du groupe `Active Directory Domain Services` et le groupe `DNS Service` ne sont pas crees : leurs noms internes
+n'ont pas ete trouves dans une source publique. `Get-Acl` ne rend pas `Sddl`. **Pourquoi ce n'est pas ferme** : trois protocoles entiers (kpasswd, MS-WSDS,
+MS-MAIL/BROWSER) et des noms de regles sans source.

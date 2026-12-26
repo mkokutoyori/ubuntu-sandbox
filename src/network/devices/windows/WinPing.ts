@@ -268,6 +268,7 @@ export function formatWinPingReplyLine(r: PingResult, size: number): string {
   if (r.localError?.errno === 'EMSGSIZE') {
     return winUnreachText(4);
   }
+  if (r.sendError === 'EPERM') return 'General failure.';
   if (r.error?.includes('Time to live exceeded')) {
     const match = r.error.match(/from ([\d.]+)/);
     return `Reply from ${match ? match[1] : 'unknown'}: TTL expired in transit.`;

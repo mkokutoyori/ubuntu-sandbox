@@ -690,36 +690,7 @@ function fmtSchtasksDay(d: Date): string {
   return `${p(d.getMonth() + 1)}/${p(d.getDate())}/${d.getFullYear()}`;
 }
 
-// ─── nbtstat / wmic ──────────────────────────────────────────────────
-
-/** `nbtstat -n / -a / -A` — returns a minimal local NetBIOS name table. */
-export interface NetbiosAdapter {
-  readonly name: string;
-  readonly address: string;
-  readonly enabled: boolean;
-}
-
-export function cmdNbtstat(ctx: WinSystemContext, args: string[], adapters: readonly NetbiosAdapter[], group: string): string {
-  if (args[0]?.toLowerCase() === '-n') {
-    const name = ctx.hostname.toUpperCase().slice(0, 15).padEnd(15);
-    return adapters.flatMap((adapter) => [
-      '',
-      `${adapter.name}:`,
-      `Node IpAddress: [${adapter.address}] Scope Id: []`,
-      '',
-      ...(adapter.enabled ? [
-        '                NetBIOS Local Name Table',
-        '',
-        '       Name               Type         Status',
-        '    ---------------------------------------------',
-        `    ${name}<00>  UNIQUE      Registered `,
-        `    ${group.toUpperCase().slice(0, 15).padEnd(15)}<00>  GROUP       Registered `,
-        `    ${name}<20>  UNIQUE      Registered `,
-      ] : ['    No names in cache']),
-    ]).join('\n');
-  }
-  return 'NBTSTAT [ [-a RemoteName] [-A IP address] [-c] [-n] [-r] [-R] [-RR] [-s] [-S] [interval] ]';
-}
+// ─── wmic ──────────────────────────────────────────────────
 
 export function cmdWmic(ctx: WinSystemContext, args: string[]): string {
   if (args.length === 0) return 'wmic:root\\cli>';

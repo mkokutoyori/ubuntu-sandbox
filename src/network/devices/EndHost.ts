@@ -4735,6 +4735,19 @@ export abstract class EndHost extends Equipment {
       || this.isLocalAddress(ipPkt.sourceIP);
   }
 
+  protected boundAddressHearsBroadcasts(): boolean {
+    return false;
+  }
+
+  private broadcastListenerOn(portName: string, destination: IPAddress | IPv6Address, port: number) {
+    if (!this.boundAddressHearsBroadcasts() || !(destination instanceof IPAddress)) return undefined;
+    const inbound = this.ports.get(portName);
+    const mask = inbound?.getSubnetMask();
+    const own = inbound?.getIPAddress();
+    if (!own || !mask || !(destination.isBroadcast() || destination.equals(own.broadcastAddress(mask)))) return undefined;
+    return this.udpAddressListeners.get(`${own}:${port}`);
+  }
+
   private dispatchUdpToListener(
     portName: string, udp: UDPPacket,
     sourceIP: IPAddress | IPv6Address, destinationIP: IPAddress | IPv6Address,
@@ -4744,7 +4757,8 @@ export abstract class EndHost extends Equipment {
     // c'est ce qui permet à systemd-resolved de tenir 127.0.0.53:53 sans
     // interdire à dnsmasq ou bind9 de prendre 0.0.0.0:53, exactement comme
     // sur un Ubuntu réel.
-    const bound = this.udpAddressListeners.get(`${destinationIP.toString()}:${udp.destinationPort}`);
+    const bound = this.udpAddressListeners.get(`${destinationIP.toString()}:${udp.destinationPort}`)
+      ?? this.broadcastListenerOn(portName, destinationIP, udp.destinationPort);
     if (bound && (bound.boundDevice === null || bound.boundDevice === portName)) {
       bound.listener({ inPort: portName, sourceIP, destinationIP, udp, sourceMAC, ipOptions });
       return true;
