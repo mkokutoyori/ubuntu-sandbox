@@ -100,7 +100,7 @@ Subject       : CN=srv-arpege.arpege.lan
 Issuer        : CN=srv-arpege.arpege.lan
 NotBefore     : 1/13/2027 8:40:14 AM
 NotAfter      : 1/13/2028 8:40:14 AM
-Thumbprint    : F6ED532A087260A5FDB323A25F990EC2F53FBE4A
+Thumbprint    : 1DD56A1BF35018B1DFB8B3197FB63264F87FB81D
 HasPrivateKey : True
 ```
 
@@ -134,7 +134,7 @@ PS C:\Users\Administrator> netsh http show sslcert
 SSL Certificate bindings:
 -----------------------------------------
     IP:port                 : 0.0.0.0:443
-    Certificate Hash        : f6ed532a087260a5fdb323a25f990ec2f53fbe4a
+    Certificate Hash        : 1dd56a1bf35018b1dfb8b3197fb63264f87fb81d
     Application ID          : {4dc3e181-e14b-4a21-b022-59fc669b0914}
 PS C:\Users\Administrator> curl.exe -k -s -o NUL -w "%{http_code}" https://localhost/
 401
@@ -171,14 +171,14 @@ PS C:\Users\Administrator> Get-Content C:\Users\adm-tech\agenda.cer
 MIICCDCCAXGgAwIBAgICUAMwDQYJKoZIhvcNAQELBQAwIDEeMBwGA1UEAwwVc3J2
 LWFycGVnZS5hcnBlZ2UubGFuMB4XDTI3MDExMzA4NDAxNFoXDTI4MDExMzA4NDAx
 NFowIDEeMBwGA1UEAwwVc3J2LWFycGVnZS5hcnBlZ2UubGFuMIGfMA0GCSqGSIb3
-DQEBAQUAA4GNADCBiQKBgQDFLqyP5Rm25QpQlrUEGfNTNEDqIrTj6DUSjK0oTWmW
-pJHSzBV0NIJ8GFBN3Mjvzs+hz1Cql1jc987ytDOie5T3FJK/CPmwX2LdHv1IZ2Ag
-mMeJg+teQ2wqHEly3sc19T/aNMxBLAAxaICULvUJMVszzCZUBH79sNf7+SEdhOpA
-5wIDAQABo1EwTzAJBgNVHRMEAjAAMAsGA1UdDwQEAwIFoDATBgNVHSUEDDAKBggr
+DQEBAQUAA4GNADCBiQKBgQDOM1c2X8Ps8ov0KtUo6ez/aOqGtLMsyXxiffGxtuYW
+MiRKwKgcNqUi108Yu24B3NVg1DTPfU5hZt/Er8VjISr3E18H2L2k/JAzT6W2KK3o
+qz226vgWkRWyHEU9fcujEwKVAylfKyQ6fubfcVaZDkD7cs89jkWktbIqGhyjfKlG
+cwIDAQABo1EwTzAJBgNVHRMEAjAAMAsGA1UdDwQEAwIFoDATBgNVHSUEDDAKBggr
 BgEFBQcDATAgBgNVHREEGTAXghVzcnYtYXJwZWdlLmFycGVnZS5sYW4wDQYJKoZI
-hvcNAQELBQADgYEAQe4iXGWrofDh+Fn2tYrSgJbEUTXO7V/YPPKOPLr463KLXx6K
-XKXNKRaz0VdPp2+7tMH6fpmL1R7CfKvLmu0cuc3ozuTm4vbXJFsg21Kdz6f3C0JO
-Qi230u4ZIUtNej+9BqE4NOmLOPaweIt05Rk6tCb/Kf2JGd0G/yQGZyiOyCU=
+hvcNAQELBQADgYEAFBEgH6LhSTjB46LxQGVqfcZMrnYqQ0TS2T+xKe5A9AjmL/QD
+O3q6z1gMGPJwdtErH8jg6EkU2P+Ai5BiwarWDrl8tLQ7+6JbA1oy/piWZ+THUr91
+ouh7TO4EF1LaOLz+VLyRX70KsEkuNR6XT7E8/HP+ixSYOSR4SCWrFOSN1sQ=
 -----END CERTIFICATE-----
 ```
 
@@ -196,7 +196,7 @@ PS C:\Users\Administrator> Import-Certificate -FilePath $HOME\agenda.cer -CertSt
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-F6ED532A087260A5FDB323A25F990EC2F53FBE4A  CN=srv-arpege.arpeg… Server Authentication
+1DD56A1BF35018B1DFB8B3197FB63264F87FB81D  CN=srv-arpege.arpeg… Server Authentication
 PS C:\Users\Administrator> curl.exe -s -o NUL -w "%{http_code} %{ssl_verify_result}" https://srv-arpege.arpege.lan/
 401 0
 ```
@@ -260,7 +260,7 @@ Au chapitre 22, nous avions éteint dans le registre les vieilles versions de TL
 
 ```console
 root@srv-sauvegarde:~# openssl s_client -connect 192.168.20.10:443 -tls1_1 -cipher 'DEFAULT@SECLEVEL=0' </dev/null 2>&1 | grep -E 'alert|Protocol'
-40B7F2408C7F0000:error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:../ssl/record/rec_layer_s3.c:1584:SSL alert number 70
+4037B44DFA7F0000:error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:../ssl/record/rec_layer_s3.c:1584:SSL alert number 70
     Protocol  : TLSv1.1
 root@srv-sauvegarde:~# openssl s_client -connect 192.168.20.10:443 -tls1_2 </dev/null 2>&1 | grep -E 'alert|New,'
 New, TLSv1.2, Cipher is ECDHE-RSA-AES256-GCM-SHA384
@@ -333,7 +333,7 @@ PS C:\Users\Administrator> Invoke-Command -Session $compta { Import-Certificate 
 
 Thumbprint                                Subject              EnhancedKeyUsageList  PSComputerName
 ----------                                -------              --------------------  --------------
-F6ED532A087260A5FDB323A25F990EC2F53FBE4A  CN=srv-arpege.arpeg… Server Authentication PC-COMPTA
+1DD56A1BF35018B1DFB8B3197FB63264F87FB81D  CN=srv-arpege.arpeg… Server Authentication PC-COMPTA
 PS C:\Users\Administrator> Remove-PSSession $compta
 ```
 
@@ -432,7 +432,7 @@ PORT    STATE    SERVICE
 80/tcp  filtered http
 443/tcp filtered https
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 3.00 seconds
 ```
 
 Rien n'a changé pour lui. C'est le but.

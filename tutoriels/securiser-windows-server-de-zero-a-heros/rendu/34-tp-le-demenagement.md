@@ -162,7 +162,7 @@ WARNING: ACTIONS REQUIRED:
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    297924-270886-293920-347754-282656-100628-584397-308726
+    058278-050974-024816-162712-157476-056485-434500-522984
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
@@ -170,8 +170,8 @@ PS C:\Users\Administrator> Remove-BitLockerKeyProtector D: -KeyProtectorId $anci
 PS C:\Users\Administrator> Remove-Item C:\Compta\cles-disque.txt
 PS C:\Users\Administrator> $nouvelle = (Get-BitLockerVolume D:).KeyProtector | Where-Object KeyProtectorType -eq 'RecoveryPassword'
 PS C:\Users\Administrator> $nouvelle | Format-List KeyProtectorId,RecoveryPassword
-KeyProtectorId   : {BAC2A0B9-102E-4C1D-AE59-B4D9C06F37CA}
-RecoveryPassword : 297924-270886-293920-347754-282656-100628-584397-308726
+KeyProtectorId   : {98223B1C-4D89-4382-B134-E83F1541C28E}
+RecoveryPassword : 058278-050974-024816-162712-157476-056485-434500-522984
 ```
 
 On ajoute la nouvelle **avant** de retirer l'ancienne : le disque n'est jamais sans secours. Le disque n'a pas besoin d'être chiffré à nouveau, d'ailleurs. On a changé la clé du coffre-fort où dort la vraie clé, pas la vraie clé.
@@ -203,13 +203,13 @@ PS C:\Users\Administrator> (Get-NetFirewallRule -Name Arpege-Web | Get-NetFirewa
 80
 443
 PS C:\Users\Administrator> (Get-WebBinding -Name Agenda -Protocol https).certificateHash
-6A16E30108C8AD489D8C57214DEF3604CD5E7071
+F64A2CB29DA6F4B685740515502A70FAA6542D83
 PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Format-Table Subject,NotAfter,Thumbprint
 Subject                  NotAfter              Thumbprint
 -------                  --------              ----------
 CN=SRV-ARPEGE            12/21/2027 9:59:44 AM C759F847B67582053A54549420EEC74157951BEE
-CN=srv-arpege.arpege.lan 1/13/2028 8:40:14 AM  F6ED532A087260A5FDB323A25F990EC2F53FBE4A
-CN=agenda                1/13/2028 8:40:15 AM  6A16E30108C8AD489D8C57214DEF3604CD5E7071
+CN=srv-arpege.arpege.lan 1/13/2028 8:40:14 AM  1DD56A1BF35018B1DFB8B3197FB63264F87FB81D
+CN=agenda                1/13/2028 8:40:16 AM  F64A2CB29DA6F4B685740515502A70FAA6542D83
 ```
 
 Tout y est. Une liaison `http` revenue sur le port 80, et le pare-feu rouvert pour elle. Une liaison `https` qui sert l'empreinte du certificat `CN=agenda`, fabriqué pendant le week-end. Et notre bon certificat, `CN=srv-arpege.arpege.lan`, toujours dans le magasin, que plus personne n'utilise.
@@ -232,7 +232,7 @@ PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Format-Table Su
 Subject                  NotAfter              Thumbprint
 -------                  --------              ----------
 CN=SRV-ARPEGE            12/21/2027 9:59:44 AM C759F847B67582053A54549420EEC74157951BEE
-CN=srv-arpege.arpege.lan 1/13/2028 8:40:14 AM  F6ED532A087260A5FDB323A25F990EC2F53FBE4A
+CN=srv-arpege.arpege.lan 1/13/2028 8:40:14 AM  1DD56A1BF35018B1DFB8B3197FB63264F87FB81D
 ```
 
 Une liaison, un certificat pour le site, un autre pour l'administration à distance du chapitre 14. Un magasin de certificats bien tenu se lit d'un coup d'œil.
@@ -252,7 +252,7 @@ WARNING: ACTIONS REQUIRED:
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    194843-690316-103532-189739-719092-606166-142868-187891
+    238073-521235-656876-068222-319891-304700-312279-657778
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
@@ -318,7 +318,7 @@ Disques non proteges     :
 Sites en clair           :
 Certificats a renouveler :
 PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 01/13/2027 10:11:15
+Controle du 01/13/2027 10:11:16
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -356,7 +356,7 @@ Host is up.
 All 1000 scanned ports on 192.168.20.10 are in ignored states.
 Not shown: 1000 filtered tcp ports (no-response)
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 201.00 seconds
 user@pc-pirate:~$ curl -k --connect-timeout 2 https://192.168.20.10/
 curl: (28) Failed to connect to 192.168.20.10 port 443 after 2000 ms: Timeout was reached
 ```
