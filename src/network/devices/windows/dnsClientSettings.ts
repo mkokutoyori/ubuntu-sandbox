@@ -1,3 +1,4 @@
+import { joinMultiString, MULTI_SZ_SEPARATOR } from './registryMultiString';
 import type { PSRegistryProvider, RegistryAddress, RegistryValueType } from './PSRegistryProvider';
 
 const TCPIP_PARAMETERS = ['SYSTEM', 'CurrentControlSet', 'Services', 'Tcpip', 'Parameters'] as const;
@@ -7,7 +8,6 @@ const NRPT_RULES_KEY = [...DNSCACHE_PARAMETERS, 'DnsPolicyConfig'] as const;
 const NRPT_GLOBAL_KEY = [...DNSCACHE_PARAMETERS, 'NrptGlobal'] as const;
 const DOH_SERVERS_KEY = [...DNSCACHE_PARAMETERS, 'DohWellKnownServers'] as const;
 
-const MULTI_SZ_SEPARATOR = '\\0';
 const SERVER_LIST_SEPARATOR = ';';
 
 export const CONFIG_DNSSEC = 2;
@@ -198,7 +198,7 @@ export class WindowsDnsClientSettings {
       | (rule.directAccessEnabled ? CONFIG_DIRECT_ACCESS : 0)
       | (rule.nameServers.length > 0 ? CONFIG_NAME_SERVERS : 0);
     this.write(key, 'Version', 'DWord', rule.version);
-    this.write(key, 'Name', 'MultiString', rule.namespaces.join(MULTI_SZ_SEPARATOR));
+    this.write(key, 'Name', 'MultiString', joinMultiString(rule.namespaces));
     this.write(key, 'ConfigOptions', 'DWord', options);
     this.keepUnlessDefault(key, 'GenericDNSServers', 'String', rule.nameServers.join(SERVER_LIST_SEPARATOR));
     this.keepUnlessDefault(key, 'DirectAccessDNSServers', 'String', rule.directAccessDnsServers.join(SERVER_LIST_SEPARATOR));
