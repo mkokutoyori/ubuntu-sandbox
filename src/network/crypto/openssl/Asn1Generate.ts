@@ -1,7 +1,8 @@
-import { concatBytes, fileTextToBytes, bytesToBinaryString, hexToBytes, bytesToUtf8, utf8ToBytes } from '@/crypto/encoding';
+import { concatBytes, fileTextToBytes, bytesToBinaryString, bytesToUtf8, utf8ToBytes } from '@/crypto/encoding';
 import { der, DerError, parseDer, TAG, timeValue } from '@/network/pki/der/Asn1';
 import { objectByText } from '@/network/pki/der/objectIdentifiers';
 import { asn1LibraryError, readBerHeader } from './Asn1Dump';
+import { hexadecimalString } from './HexadecimalText';
 import type { QueuedError } from './OpenSslErrorQueue';
 import type { ConfigFile } from './OpenSslConfig';
 
@@ -114,10 +115,6 @@ const v3Failure = (code: number, routine: string, reason: string, line: number, 
   code: 0x11000000 + code, library: 'X509 V3 routines', routine, reason, file: '../crypto/x509/v3_utl.c', line, ...(data === undefined ? {} : { data }),
 });
 
-const ILLEGAL_HEX_DIGIT: QueuedError = {
-  code: 0x07800066, library: 'common libcrypto routines', routine: 'hexstr2buf_sep', reason: 'illegal hex digit', file: '../crypto/o_str.c', line: 160,
-};
-
 function badValue(value: string, code: number, reason: string, line: number, ...before: readonly QueuedError[]): never {
   return refuse(...before, generation(code, 'asn1_str2type', reason, line, `string=${value}`));
 }
@@ -197,9 +194,8 @@ function primitive({ type, value, format }: Description): Uint8Array {
     case TAG.OCTET_STRING: case TAG.BIT_STRING: {
       const wrap = (bytes: Uint8Array): Uint8Array => (type === TAG.BIT_STRING ? der.bitString(bytes) : der.octetString(bytes));
       if (format === 'hex') {
-        const digits = text.replace(/:/g, '');
-        if (digits.length % 2 === 1 || !/^[0-9a-fA-F]*$/.test(digits)) return badValue(text, 178, 'illegal hex', 695, ILLEGAL_HEX_DIGIT);
-        return wrap(hexToBytes(digits));
+        const read = hexadecimalString(text);
+        return 'error' in read ? badValue(text, 178, 'illegal hex', 695, read.error) : wrap(read.bytes);
       }
       if (format === 'ascii') return wrap(fileTextToBytes(text));
       if (format === 'bitlist' && type === TAG.BIT_STRING) return bitList(text);

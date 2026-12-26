@@ -2,12 +2,12 @@ import { base64ToBytes, bytesToFileText, fileTextToBytes } from '@/crypto/encodi
 import { DerError, integerMagnitude, readNode, TAG, type DerNode } from '@/network/pki/der/Asn1';
 import { asn1TagName } from '@/network/pki/der/asn1TagNames';
 import { PUBLIC_ASN1_ITEMS } from '@/network/pki/der/asn1Items';
-import { objectByIdentifier, type NamedObject } from '@/network/pki/der/objectIdentifiers';
 import { splitPemChain, derFromPem } from '@/network/pki/pem';
 import { asn1LibraryError, dumpAsn1, normalizedBer, readBerHeader } from './Asn1Dump';
 import { Asn1GenerationError, generateAsn1 } from './Asn1Generate';
 import { asn1ItemText, Asn1ItemError } from './Asn1ItemPrint';
 import { ASN1PARSE_OPTIONS } from './ContainerOptionTables';
+import { createObjectsOfFile } from './ConfiguredObjects';
 import { configString, readConfiguration, type ConfigFile } from './OpenSslConfig';
 import { noStartLine, printErrors, withErrors, type QueuedError } from './OpenSslErrorQueue';
 import { fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
@@ -79,16 +79,6 @@ function generated(host: OpenSslHost, line: CommandLine): Dug {
   }
 }
 
-function extraObjects(text: string): ReadonlyMap<string, NamedObject> {
-  const extra = new Map<string, NamedObject>();
-  for (const line of text.split('\n')) {
-    const match = /^([0-9][0-9.]*)\s+(\S+)(?:\s+(.*?))?\s*$/.exec(line);
-    if (match === null) break;
-    if (objectByIdentifier(match[1]) === undefined) extra.set(match[1], { oid: match[1], shortName: match[2], longName: match[3] || match[2] });
-  }
-  return extra;
-}
-
 export function runAsn1Parse(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   const parsed = parseCommandLine(ASN1PARSE_OPTIONS, argv);
   if (parsed.ok === false) return parsed.result;
@@ -99,11 +89,10 @@ export function runAsn1Parse(host: OpenSslHost, argv: readonly string[]): OpenSs
   }
   if (line.rest.length > 0) return line.usageError();
   const oidFile = line.value('oid');
-  let extra: ReadonlyMap<string, NamedObject> = new Map();
   if (oidFile !== undefined) {
     const read = readInputText(host, oidFile);
     if (read.ok === false) return fail(read.error);
-    extra = extraObjects(read.value);
+    createObjectsOfFile(read.value);
   }
   const wantsDer = line.wantsDer('inform') && line.lastOf(['inform', 'strictpem']) !== 'strictpem';
   const input = line.value('in') === undefined && (line.has('genstr') || line.has('genconf'))
@@ -137,7 +126,7 @@ export function runAsn1Parse(host: OpenSslHost, argv: readonly string[]): OpenSs
   if (item !== undefined) return printedItem(host, item, bytes, say);
   const limited = line.lastOf(['dump', 'dlimit']);
   const dump = dumpAsn1(bytes, {
-    indented: line.has('i'), extraObjects: extra, dumpLimit: limited === undefined ? 0 : limited === 'dump' ? -1 : parseLong(line.value('dlimit')!) ?? 0,
+    indented: line.has('i'), dumpLimit: limited === undefined ? 0 : limited === 'dump' ? -1 : parseLong(line.value('dlimit')!) ?? 0,
   });
   return { output: dump.text, stderr: say(printErrors(host, dump.errors)), exitCode: dump.complete ? 0 : 1 };
 }

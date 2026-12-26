@@ -360,6 +360,6 @@ describe('openssl dhparam (apps/dhparam.c, encode_key2text.c)', () => {
 
   it('une taille sans groupe précalculé est refusée en le disant', async () => {
     const srv = machine();
-    expect(await srv.executeCommand('openssl dhparam 1111 2>&1')).toContain('safe prime is not available here');
+    expect(await srv.executeCommand('openssl dhparam 1111 2>&1')).toContain('safe prime takes too long to compute in this simulator');
   });
 });

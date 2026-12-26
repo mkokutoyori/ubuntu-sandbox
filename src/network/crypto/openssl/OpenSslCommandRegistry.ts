@@ -14,7 +14,7 @@ import {
   EC_TABLE, ECPARAM_TABLE, GENPKEY_TABLE, GENRSA_TABLE, PKCS8_TABLE, PKEY_TABLE, RSA_TABLE, runEc, runEcparam, runGenpkey, runGenRsa, runPkcs8, runPkey, runRsa,
 } from './OpenSslKeyCommands';
 import { runList } from './OpenSslList';
-import { CMS_OPTIONS, SMIME_OPTIONS } from './MessageOptionTables';
+import { CMS_OPTIONS, SMIME_OPTIONS, TS_OPTIONS } from './MessageOptionTables';
 import { runMac } from './OpenSslMac';
 import { runOcsp } from './OpenSslOcsp';
 import type { OptionTable } from './OpenSslOptions';
@@ -31,6 +31,7 @@ import { runCms } from './OpenSslCms';
 import { runSmime } from './OpenSslSmime';
 import { runSpkac } from './OpenSslSpkac';
 import { runStoreUtility } from './OpenSslStoreUtility';
+import { runTs } from './OpenSslTs';
 import { runSClient, runSServer, type TlsToolOptions } from './OpenSslTlsTools';
 import { runVerify, VERIFY_TABLE } from './OpenSslVerify';
 import { runX509, X509_TABLE } from './OpenSslX509';
@@ -87,6 +88,7 @@ const COMMANDS: Readonly<Record<string, OpenSslCommand>> = {
   smime: { table: SMIME_OPTIONS, run: runSmime },
   spkac: { table: SPKAC_OPTIONS, run: runSpkac },
   storeutl: { table: STOREUTL_OPTIONS, run: runStoreUtility },
+  ts: { table: TS_OPTIONS, run: runTs },
   verify: { table: VERIFY_TABLE, run: runVerify },
   version: { table: VERSION_OPTIONS, run: runVersion },
   x509: { table: X509_TABLE, run: runX509 },

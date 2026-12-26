@@ -1263,19 +1263,31 @@ function registry(): Registry {
   return loaded;
 }
 
+let ownObjects: readonly NamedObject[] = [];
+
+export function withOwnObjects<T>(run: () => T): T {
+  const before = ownObjects;
+  ownObjects = [];
+  try { return run(); } finally { ownObjects = before; }
+}
+
+export function addOwnObject(object: NamedObject): void {
+  ownObjects = [...ownObjects, object];
+}
+
 export function registeredObjects(): readonly NamedObject[] {
   return registry().all;
 }
 
 export function objectByIdentifier(oid: string): NamedObject | undefined {
-  return registry().identifiers.get(oid);
+  return ownObjects.find((object) => object.oid === oid) ?? registry().identifiers.get(oid);
 }
 
 export function objectByText(text: string): NamedObject | undefined {
   const { identifiers, names } = registry();
-  const named = names.get(text);
+  const named = ownObjects.find(({ shortName, longName }) => shortName === text || longName === text) ?? names.get(text);
   if (named !== undefined || !/^[0-2](\.\d+)+$/.test(text)) return named;
-  return identifiers.get(text) ?? { oid: text, shortName: text, longName: text };
+  return ownObjects.find((object) => object.oid === text) ?? identifiers.get(text) ?? { oid: text, shortName: text, longName: text };
 }
 
 export function objectLongName(oid: string): string {

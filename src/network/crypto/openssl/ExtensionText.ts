@@ -79,6 +79,8 @@ export function generalNameText(node: DerNode): string {
 
 const itemText = ([name, value]: NamedValue): string => (name === null ? value ?? '' : value === null ? name : `${name}:${value}`);
 
+export const listedNameText = (node: DerNode): string => itemText(listedName(node));
+
 function listed(items: readonly NamedValue[], indent: string, multiline = false): string {
   if (items.length === 0) return `${indent}<EMPTY>\n`;
   return multiline ? items.map((item) => `${indent}${itemText(item)}`).join('\n') : `${indent}${items.map(itemText).join(', ')}`;

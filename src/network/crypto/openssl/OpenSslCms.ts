@@ -21,7 +21,8 @@ import { cipherAlgorithm, cipherFrom, cipherIdentifier, contentCipherNamed, open
 import {
   AUTHENTICATED_ENVELOPE, encodedEncryptedData, encodedEnvelopedData, encryptedBodyFrom, envelopedDataFrom, type EncryptedBody, type EnvelopedData,
 } from './EnvelopedData';
-import { ExtensionSyntaxError, hexadecimalBytes, UNKNOWN_OBJECT_NAME } from './ExtensionSyntax';
+import { hexadecimalString } from './HexadecimalText';
+import { UNKNOWN_OBJECT_NAME } from './ExtensionSyntax';
 import { MessageCommand, ProcessingFailure, type MessageFormat, type SignerFiles, type StructureKind } from './MessageCommand';
 import { dataMessage, encapsulatedContent, messageSequence, messageWrapper, writtenPieces, type EncodedContent } from './MessageEncoding';
 import { CMS_OPTIONS } from './MessageOptionTables';
@@ -205,12 +206,8 @@ class CmsCommand extends MessageCommand {
   }
 
   private hexadecimal(text: string, ...refusal: readonly string[]): Uint8Array {
-    try {
-      return hexadecimalBytes(text);
-    } catch (error) {
-      if (error instanceof ExtensionSyntaxError) return this.refuse(...refusal, printErrors(this.host, error.queue));
-      throw error;
-    }
+    const read = hexadecimalString(text);
+    return 'error' in read ? this.refuse(...refusal, printErrors(this.host, [read.error])) : read.bytes;
   }
 
   private wrapOption(): OpenSslCipher | null {

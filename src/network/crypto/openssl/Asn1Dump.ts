@@ -1,7 +1,7 @@
 import { bytesToFileText, bytesToHex, concatBytes } from '@/crypto/encoding';
 import { der, DerError, oidValue, TAG } from '@/network/pki/der/Asn1';
 import { asn1TagName } from '@/network/pki/der/asn1TagNames';
-import { objectLongName, type NamedObject } from '@/network/pki/der/objectIdentifiers';
+import { objectLongName } from '@/network/pki/der/objectIdentifiers';
 import type { QueuedError } from './OpenSslErrorQueue';
 import { opensslHexDump } from './OpenSslText';
 
@@ -71,7 +71,6 @@ function elementName(header: BerHeader): string {
 export interface DumpOptions {
   readonly indented?: boolean;
   readonly dumpLimit?: number;
-  readonly extraObjects?: ReadonlyMap<string, NamedObject>;
 }
 
 export interface Asn1DumpResult {
@@ -84,11 +83,11 @@ const DUMP_INDENT = '      ';
 
 const isPrintable = (bytes: Uint8Array): boolean => bytes.every((byte) => (byte >= 0x20 && byte <= 0x7e) || byte === 9 || byte === 10 || byte === 13);
 
-function objectName(content: Uint8Array, extra: DumpOptions['extraObjects']): string | null {
+function objectName(content: Uint8Array): string | null {
   if (content.length === 0 || (content[content.length - 1] & 0x80) !== 0) return null;
   try {
     const dotted = oidValue({ tag: TAG.OID, content, raw: content });
-    return extra?.get(dotted)?.longName ?? objectLongName(dotted);
+    return objectLongName(dotted);
   } catch (error) {
     if (error instanceof DerError) return null;
     throw error;
@@ -104,12 +103,12 @@ function integerDigits(content: Uint8Array): string | null {
   return `${negative ? '-' : ''}${hex.length % 2 === 1 ? '0' : ''}${hex}`;
 }
 
-function primitiveValue(tag: number, content: Uint8Array, dumpLimit: number, extra: DumpOptions['extraObjects']): string {
+function primitiveValue(tag: number, content: Uint8Array, dumpLimit: number): string {
   const hexadecimal = (): string => bytesToHex(content).toUpperCase();
   const limited = (): string => `\n${opensslHexDump(dumpLimit < 0 ? content : content.slice(0, dumpLimit), DUMP_INDENT).map((line) => `${line}\n`).join('')}`;
   if (SHOWN_AS_TEXT.has(tag)) return `:${bytesToFileText(content)}\n`;
   if (tag === TAG.OID) {
-    const name = objectName(content, extra);
+    const name = objectName(content);
     return name === null ? `:BAD OBJECT:[${hexadecimal()}]\n` : `:${name}\n`;
   }
   if (tag === TAG.BOOLEAN) {
@@ -156,7 +155,7 @@ export function dumpAsn1(bytes: Uint8Array, options: DumpOptions = {}): Asn1Dump
         cursor = reached;
         continue;
       }
-      text += header.tagClass === 0 ? primitiveValue(header.tag, bytes.slice(body, body + header.length), dumpLimit, options.extraObjects) : '\n';
+      text += header.tagClass === 0 ? primitiveValue(header.tag, bytes.slice(body, body + header.length), dumpLimit) : '\n';
       cursor = body + header.length;
       if (header.tag === 0 && header.tagClass === 0 && indefinite) return cursor;
     }

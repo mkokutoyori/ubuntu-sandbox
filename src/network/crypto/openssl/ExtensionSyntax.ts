@@ -1,4 +1,4 @@
-import { concatBytes, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
+import { concatBytes, utf8ToBytes } from '@/crypto/encoding';
 import { der, TAG } from '@/network/pki/der/Asn1';
 import { attributeTypeNamed, encodeName, renderDistinguishedName, type NameAttribute } from '@/network/pki/der/DistinguishedName';
 import { objectByText } from '@/network/pki/der/objectIdentifiers';
@@ -6,6 +6,7 @@ import { addressBytes } from '@/network/pki/der/X509Der';
 import { Asn1GenerationError, generateAsn1 } from './Asn1Generate';
 import type { ConfigFile } from './OpenSslConfig';
 import type { QueuedError } from './OpenSslErrorQueue';
+import { hexadecimalString } from './HexadecimalText';
 
 const REASONS = {
   'bn dec2bn error': 0x64, 'extension setting not supported': 0x67, 'invalid boolean string': 0x68, 'invalid extension string': 0x69, 'invalid name': 0x6a,
@@ -105,14 +106,8 @@ export function integerOf(value: string | null, data?: string): bigint {
 }
 
 export function hexadecimalBytes(value: string): Uint8Array {
-  const digits = value.replace(/:/g, '');
-  const refusal = (code: number, routine: string, reason: string, line: number): never => refuseExtension({
-    code: 0x07800000 + code, library: 'common libcrypto routines', routine, reason, file: '../crypto/o_str.c', line,
-  });
-  if (value.length < 2) return refusal(0x79, 'ossl_hexstr2buf_sep', 'hex string too short', 192);
-  if (/[^0-9a-fA-F]/.test(digits)) return refusal(0x66, 'hexstr2buf_sep', 'illegal hex digit', 157);
-  if (digits.length % 2 === 1) return refusal(0x67, 'hexstr2buf_sep', 'odd number of digits', 151);
-  return hexToBytes(digits.toLowerCase());
+  const read = hexadecimalString(value);
+  return 'error' in read ? refuseExtension(read.error) : read.bytes;
 }
 
 const invalidFieldName = (name: string): QueuedError => ({

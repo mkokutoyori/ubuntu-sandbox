@@ -1,3 +1,4 @@
+import { serialDigits, writtenSerial } from './SerialFile';
 import { bytesToFileText, bytesToHex, bytesToUtf8 } from '@/crypto/encoding';
 import { sha1 } from '@/crypto/hash';
 import { materialToPublicKey } from '@/crypto/rsa';
@@ -126,10 +127,6 @@ const DAY_MS = 86_400_000;
 const URI_NAME = contextTag(6, false);
 const RANDOM_SERIAL_BYTES = 20;
 
-export const SHORT_LINE: QueuedError = {
-  code: 0x06800096, library: 'asn1 encoding routines', routine: 'a2i_ASN1_INTEGER', reason: 'short line', file: '../crypto/asn1/f_int.c', line: 140,
-};
-
 export const UNKNOWN_SIGNATURE_ALGORITHM: QueuedError = {
   code: 0x068000c7, library: 'asn1 encoding routines', routine: 'ASN1_item_verify_ctx', reason: 'unknown signature algorithm',
   file: '../crypto/asn1/a_verify.c', line: 136,
@@ -162,12 +159,11 @@ function nextSerial(host: OpenSslHost, path: string, create: boolean): Loaded<st
   let next: bigint;
   if (errno !== null) next = BigInt(`0x${serialFrom(undefined, host)}`) + 1n;
   else {
-    const written = (host.readFile(path) ?? '').split('\n')[0].trim();
-    if (!/^([0-9a-fA-F]{2})+$/.test(written)) return refused(withErrors(host, `Unable to load number from ${path}`, [SHORT_LINE]));
-    next = BigInt(`0x${written}`) + 1n;
+    const read = writtenSerial(host.readFile(path) ?? '');
+    if ('error' in read) return refused(withErrors(host, `Unable to load number from ${path}`, [read.error]));
+    next = read.value + 1n;
   }
-  const digits = next.toString(16).toUpperCase();
-  const padded = digits.length % 2 === 1 ? `0${digits}` : digits;
+  const padded = serialDigits(next);
   const saved = finishWith(host, { path, mode: 'text' }, `${padded}\n`);
   return saved.exitCode === 0 ? loaded(padded.toLowerCase()) : refused(saved.stderr);
 }

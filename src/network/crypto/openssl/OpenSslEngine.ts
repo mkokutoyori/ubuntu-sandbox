@@ -1,3 +1,4 @@
+import { withOwnObjects } from '@/network/pki/der/objectIdentifiers';
 import { openSslCommandNamed, type OpenSslCommand } from './OpenSslCommandRegistry';
 import { AEAD_CIPHER_NAMES, opensslCipherNamed, XTS_CIPHER_NAMES } from './OpenSslCiphers';
 import { digestTable, runDgst } from './OpenSslDgst';
@@ -37,7 +38,7 @@ function dispatched(host: OpenSslHost, argv: readonly string[], options: TlsTool
   if (name === 'help') return help(host, rest, options);
   const command = commandNamed(name);
   if (command !== undefined) {
-    const run = (): OpenSslResult => command.run(host, rest, options);
+    const run = (): OpenSslResult => withOwnObjects(() => command.run(host, rest, options));
     return command.table === null ? run() : withLibraryContext(host, command.table, rest, run);
   }
   if (STANDARD_COMMANDS.includes(name)) return fail(`openssl: '${name}' is not implemented in this simulator`);

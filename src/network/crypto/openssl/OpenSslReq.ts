@@ -26,6 +26,7 @@ import { nameFromOption } from './OpenSslSubject';
 import {
   certificateRequestText, copiedExtensions, sectionExtensions, serialFrom, UNKNOWN_SIGNATURE_ALGORITHM, type ExtensionCopying,
 } from './OpenSslX509';
+import { createConfiguredObjects } from './ConfiguredObjects';
 import { configString, readConfiguration, type ConfigFile } from './OpenSslConfig';
 import { buildExtensions, typedExtensions, withKeyIdentifiers, type ExtensionContext } from './X509v3Config';
 
@@ -303,6 +304,8 @@ export function runReq(host: OpenSslHost, argv: readonly string[]): OpenSslResul
   const configuration = readConfiguration(host, 'req', configPath);
   if (configuration.ok === false) return refuse(configuration.error);
   const config = configuration.value;
+  const objects = createConfiguredObjects(host, config);
+  if (objects !== null) return refuse(withErrors(host, objects.message, objects.errors));
   const settings = (name: string): string | undefined => configString(config, line.value('section') ?? REQUEST_SECTION, name);
   const digest = line.unknown ?? settings('default_md') ?? null;
   const signatureFor = (signer: PkiPrivateKey): Loaded<PkiSignatureAlgorithm> => chosenSignatureAlgorithm(host, { key: signer, digest, options: line.values('sigopt') });

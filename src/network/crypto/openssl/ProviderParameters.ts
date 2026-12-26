@@ -1,5 +1,6 @@
-import { fileTextToBytes, hexToBytes } from '@/crypto/encoding';
+import { fileTextToBytes } from '@/crypto/encoding';
 import type { QueuedError } from './OpenSslErrorQueue';
+import { separatedHexadecimal } from './HexadecimalText';
 import { ownEntry } from './ownEntry';
 
 export type ParameterType = 'text' | 'bytes' | 'integer' | 'unsigned';
@@ -9,9 +10,6 @@ export type ParameterValue = string | Uint8Array | bigint;
 const cryptoError = (code: number, routine: string, reason: string, file: string, line: number): QueuedError =>
   ({ code: 0x07800000 + code, library: 'common libcrypto routines', routine, reason, file: `../crypto/${file}`, line });
 
-const ODD_DIGITS = cryptoError(103, 'hexstr2buf_sep', 'odd number of digits', 'o_str.c', 154);
-const ILLEGAL_DIGIT = cryptoError(102, 'hexstr2buf_sep', 'illegal hex digit', 'o_str.c', 160);
-const TOO_SMALL = cryptoError(116, 'hexstr2buf_sep', 'too small buffer', 'o_str.c', 164);
 const NEGATIVE = cryptoError(122, 'prepare_from_text', 'invalid negative value', 'params_from_text.c', 60);
 const NOT_HEXADECIMAL = cryptoError(0x80106, 'prepare_from_text', 'passed invalid argument', 'params_from_text.c', 100);
 
@@ -27,16 +25,8 @@ function parsedInteger(text: string, hexadecimal: boolean): bigint | null {
 }
 
 function hexadecimalBytes(text: string, refuse: (error: QueuedError) => never): Uint8Array {
-  const digits: string[] = [];
-  for (let i = 0; i < text.length;) {
-    if (text[i] === ':') { i++; continue; }
-    if (i + 1 >= text.length) return refuse(ODD_DIGITS);
-    const pair = text.slice(i, i + 2);
-    if (!/^[0-9a-fA-F]{2}$/.test(pair)) return refuse(ILLEGAL_DIGIT);
-    digits.push(pair);
-    i += 2;
-  }
-  return digits.length > text.length >> 1 ? refuse(TOO_SMALL) : hexToBytes(digits.join(''));
+  const read = separatedHexadecimal(text);
+  return 'error' in read ? refuse(read.error) : read.bytes;
 }
 
 export class ProviderParameters {

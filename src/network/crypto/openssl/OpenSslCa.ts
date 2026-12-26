@@ -1,3 +1,4 @@
+import { serialDigits, writtenSerial } from './SerialFile';
 import { bytesToFileText, bytesToHex, bytesToUtf8 } from '@/crypto/encoding';
 import { strerror } from '@/network/core/Errno';
 import { CertificateRevocationList, type RevokedEntry } from '@/network/pki/CertificateRevocationList';
@@ -18,6 +19,7 @@ import { CertificateIndex, isYes, rotatedWrite, timeFromText, utcTimeText, type 
 import { CommandRefusal, CommandSession, resultOf } from './CommandSession';
 import { chosenSignatureAlgorithm, verificationParameterRefusal } from './OpenSslCertificateSigning';
 import { certificateText, textViewFrom, type TextView } from './OpenSslCertificateText';
+import { createConfiguredObjects } from './ConfiguredObjects';
 import { configString, parseOpensslConfig, readConfiguration, type ConfigFile } from './OpenSslConfig';
 import { OPENSSL_DEFAULT_CONFIG } from './OpenSslConfigFile';
 import { keyMismatchErrors, noStartLine, openFailed, printErrors, withErrors, type QueuedError } from './OpenSslErrorQueue';
@@ -30,7 +32,7 @@ import { UNKNOWN_OBJECT_NAME } from './ExtensionSyntax';
 import { nameFromOption } from './OpenSslSubject';
 import { dateStyleFrom } from './OpenSslText';
 import {
-  certificateRequestText, copiedExtensions, isExtensionCopying, sectionExtensions, serialFrom, SHORT_LINE, UNKNOWN_SIGNATURE_ALGORITHM, type ExtensionCopying,
+  certificateRequestText, copiedExtensions, isExtensionCopying, sectionExtensions, serialFrom, UNKNOWN_SIGNATURE_ALGORITHM, type ExtensionCopying,
 } from './OpenSslX509';
 import { decodeSpkac, spkacIsValid, type SignedPublicKey } from './Spkac';
 import { buildExtensions, typedExtensions, withKeyIdentifiers, type ExtensionContext } from './X509v3Config';
@@ -94,11 +96,6 @@ const FULL_YEAR_TIME = /^\d{14}(\.\d+)?Z$/;
 
 const VALUE_KINDS: Readonly<Record<number, string>> = { 0x13: 'PRINTABLE', 0x14: 'T61STRING', 0x16: 'IA5STRING', 0x1c: 'UNIVERSALSTRING' };
 
-const evenHex = (value: bigint): string => {
-  const digits = value.toString(16).toUpperCase();
-  return digits.length % 2 === 1 ? `0${digits}` : digits;
-};
-
 interface NameEntry { readonly oid: string; readonly value: DerNode }
 
 const entriesOf = (name: DerNode): NameEntry[] => children(name).flatMap((set) => children(set).map((pair) => {
@@ -150,6 +147,8 @@ class AuthoritySession extends CommandSession {
     this.say(`Using configuration from ${path}`);
     this.config = this.obtained(readConfiguration(host, 'ca', path));
     this.section = line.value(line.lastOf(['name', 'section']) ?? 'name') ?? this.required('default_ca', 'ca');
+    const objects = createConfiguredObjects(host, this.config);
+    if (objects !== null) this.refuse(objects.message, printErrors(host, objects.errors));
     this.answers = (host.stdin() ?? '').split(/(?<=\n)/).filter((answer) => answer !== '');
   }
 
@@ -298,7 +297,7 @@ class AuthoritySession extends CommandSession {
     const serialFile = random ? null : this.required('serial');
     const issuance = this.issuance(policyName, separate);
     this.serial = random ? BigInt(`0x${serialFrom(undefined, host)}`) : this.currentNumber(serialFile!, line.has('create_serial'), 'error while loading serial number');
-    if (!random) this.trace(`next serial number is ${evenHex(this.serial)}`);
+    if (!random) this.trace(`next serial number is ${serialDigits(this.serial)}`);
     const policy = this.config.sections.get(policyName);
     if (policy === undefined) this.failed(`unable to find 'section' for ${policyName}`);
     const complete: Issuance = { ...issuance, policy: policy! };
@@ -324,7 +323,7 @@ class AuthoritySession extends CommandSession {
     }
     this.say(`Write out database with ${certificates.length} new entries`);
     const output = this.written(directory, certificates);
-    if (serialFile !== null) rotatedWrite(host, serialFile, `${evenHex(this.serial)}\n`);
+    if (serialFile !== null) rotatedWrite(host, serialFile, `${serialDigits(this.serial)}\n`);
     this.saveIndex();
     this.say('Database updated');
     return output;
@@ -364,9 +363,8 @@ class AuthoritySession extends CommandSession {
       if (create) return BigInt(`0x${serialFrom(undefined, host)}`);
       return this.refuse(`${path}: ${strerror(errno)}`, printErrors(host, [...this.queue, ...openFailed(path, 'r', errno)]), summary);
     }
-    const written = (host.readFile(path) ?? '').split('\n')[0].trim();
-    if (!/^([0-9a-fA-F]{2})+$/.test(written)) return this.refuse(`Unable to load number from ${path}`, printErrors(host, [...this.queue, SHORT_LINE]), summary);
-    return BigInt(`0x${written}`);
+    const read = writtenSerial(host.readFile(path) ?? '');
+    return 'error' in read ? this.refuse(`Unable to load number from ${path}`, printErrors(host, [...this.queue, read.error]), summary) : read.value;
   }
 
   private certificateRequest(path: string): { readonly request: Request } | null {
@@ -474,7 +472,7 @@ class AuthoritySession extends CommandSession {
     this.trace('Everything appears to be ok, creating and signing the certificate');
     const signedSubject = nameOf(subjectEntries);
     const subject = nameOf(keepsEmail ? subjectEntries : subjectEntries.filter(({ oid }) => oid !== EMAIL_ADDRESS));
-    const serial = evenHex(this.serial);
+    const serial = serialDigits(this.serial);
     const issuerName = selfSigned ? decodeName(signedSubject) : this.authority!.subject;
     const context: ExtensionContext = {
       subject: { name: decodeName(signedSubject), publicKey: request.publicKey }, selfSigned: selfSigned || privateKeyPairsWith(request.publicKey, this.key),
@@ -541,7 +539,7 @@ class AuthoritySession extends CommandSession {
     let output = '';
     for (const certificate of certificates) {
       const text = line.has('notext') ? '' : compatibleCertificateText(certificate);
-      const copy = `${directory}/${evenHex(BigInt(`0x${certificate.serialNumber}`))}.pem`;
+      const copy = `${directory}/${serialDigits(BigInt(`0x${certificate.serialNumber}`))}.pem`;
       this.trace(`writing ${copy}`);
       const target = outputRefusal(host, { path, mode: asDer ? 'binary' : 'text' });
       if (target !== null) this.refuse(target);
@@ -597,14 +595,14 @@ class AuthoritySession extends CommandSession {
       ...(number === null ? {} : { crlNumber: Number(number) }),
       ...(section === undefined ? {} : { additional: nodes.map(({ oid, critical, value }) => ({ oid, critical, value: bytesToHex(value) })) }),
     }, this.key);
-    if (numberFile !== undefined) rotatedWrite(host, numberFile, `${evenHex(number! + 1n)}\n`);
+    if (numberFile !== undefined) rotatedWrite(host, numberFile, `${serialDigits(number! + 1n)}\n`);
     const written = finishWith(host, { path: line.value('out'), mode: 'text' }, crlToPem(list));
     return written.exitCode === 0 ? written.output : this.refuse(written.stderr);
   }
 
   private revoke(path: string, valid: boolean): void {
     const certificate = this.obtained(loadCertificate(this.host, path, 'certificate to be revoked'));
-    const serial = evenHex(BigInt(`0x${certificate.serialNumber}`));
+    const serial = serialDigits(BigInt(`0x${certificate.serialNumber}`));
     const name = compatibleName(parseDer(subjectNameDerOf(certificate)));
     const subject = name === '' ? serial : name;
     let entry = this.index.bySerial(serial);

@@ -15,7 +15,7 @@ import { encodedEnvelopedData, envelopedDataFrom, type EnvelopedData } from './E
 import { MessageCommand, ProcessingFailure, type MessageFormat, type SignerFiles, type StructureKind } from './MessageCommand';
 import { writtenPieces } from './MessageEncoding';
 import { SMIME_OPTIONS } from './MessageOptionTables';
-import { carriesDigest, DEFAULT_MESSAGE_DIGEST, keySignatureAlgorithm, signatureErrors, signedDigest } from './MessageSignature';
+import { DEFAULT_MESSAGE_DIGEST, keySignatureAlgorithm, signedDigest } from './MessageSignature';
 import { canonicalContent, withoutTextHeaders } from './MimeMessage';
 import { LIBRARY, namedError } from './namedErrors';
 import { findDigest, type OpenSslDigest } from './OpenSslDigests';
@@ -23,9 +23,10 @@ import { keyMismatchErrors, type QueuedError } from './OpenSslErrorQueue';
 import type { OpenSslHost, OpenSslResult } from './OpenSslHost';
 import { parseCommandLine, type CommandLine } from './OpenSslOptions';
 import type { TrustStore } from './OpenSslTrust';
+import { SIGNER_NOT_FOUND, signerOf, signerRecordErrors } from './Pkcs7SignerCheck';
 import { CONTENT_TYPE, embeddedCredentials, type ContentInfo } from './Pkcs7Structure';
 import {
-  algorithm, ATTRIBUTE, attribute, attributesOf, attributeValue, certificateIdentifier, digestIdentifier, digestOfAlgorithm, encodedSignedData, identifies,
+  algorithm, ATTRIBUTE, attribute, attributeValue, certificateIdentifier, digestIdentifier, digestOfAlgorithm, encodedSignedData, identifies,
   includedCertificates, RSA_ENCRYPTION, signedBytes, signedDataFrom, sortedAttributes, standardCapabilities, type SignedData, type SignerRecord,
 } from './SignedData';
 
@@ -312,8 +313,7 @@ class SmimeCommand extends MessageCommand {
     if (content === null) return refuse(smimeError('no content', 'PKCS7_verify', 238));
     if (data.signers.length === 0) return refuse(smimeError('no signatures on data', 'PKCS7_verify', 259));
     const included = includedCertificates(data);
-    const signers = data.signers.map(({ identifier }) => [...others, ...(line.has('nointern') ? [] : included)].find((candidate) => identifies(identifier, candidate))
-      ?? refuse(smimeError('signer certificate not found', 'PKCS7_get0_signers', 428)));
+    const signers = data.signers.map((record) => signerOf(record, [...others, ...(line.has('nointern') ? [] : included)]) ?? refuse(SIGNER_NOT_FOUND));
     if (!line.has('noverify')) {
       const lists: readonly CertificateRevocationList[] = embeddedCredentials(info.content!).crls;
       for (const signer of signers) {
@@ -325,25 +325,10 @@ class SmimeCommand extends MessageCommand {
     this.output += bytesToFileText(line.has('text') ? this.textOf(content, [smimeError('smime text error', 'PKCS7_verify', 347)]) : content);
     if (line.has('nosigs')) return signers;
     data.signers.forEach((record, index) => {
-      const errors = this.recordErrors(data, record, signers[index], content);
+      const errors = signerRecordErrors(data, record, signers[index], content);
       if (errors !== null) refuse(...errors, smimeError('signature failure', 'PKCS7_verify', 361));
     });
     return signers;
-  }
-
-  private recordErrors(data: SignedData, record: SignerRecord, signer: X509Certificate, content: Uint8Array): readonly QueuedError[] | null {
-    const verifyError = (reason: string, line: number): QueuedError => doitError(reason, 'PKCS7_signatureVerify', line);
-    const digest = digestOfAlgorithm(record.digestAlgorithm);
-    const listed = digest !== null && data.digestAlgorithms.some((present) => digestOfAlgorithm(present)?.name === digest.name);
-    if (!listed) return [verifyError('unable to find message digest', 1039)];
-    const attributes = attributesOf(record.signedAttributes);
-    if (attributes.length > 0) {
-      const outcome = carriesDigest(attributeValue(record.signedAttributes, ATTRIBUTE.messageDigest), digest, content);
-      if (outcome === 'missing') return [verifyError('unable to find message digest', 1076)];
-      if (outcome !== 'same') return [verifyError('digest failure', 1081)];
-    }
-    const errors = signatureErrors(signer.publicKey, digest, attributes.length > 0 ? signedBytes(record.signedAttributes!) : content, record.signature);
-    return errors === null ? null : [...errors, verifyError('signature failure', 1122)];
   }
 }
 
