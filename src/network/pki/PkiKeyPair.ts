@@ -18,7 +18,7 @@ import {
 } from '@/crypto/rsa';
 import {
   P256, curveSignatureToHex, ecPrivateToMaterial, ecPublicPartOf, ecPublicToMaterial, hexToCurveSignature, materialToEcPrivate, materialToEcPublic,
-  x25519Base, X25519_KEY_LEN, ed25519PublicKey, ed25519Sign, ed25519Verify, ED25519_KEY_LEN, type NistCurve,
+  type NistCurve,
 } from '@/crypto/ecc';
 import { bitLength } from '@/crypto/numbers/primes';
 import { bigToBe } from '@/crypto/rsa';
@@ -26,6 +26,7 @@ import { dhPrivateToMaterial, dhPublicToMaterial, generateDhKey, materialToDhPub
 import {
   dsaPrivateToMaterial, dsaPublicToMaterial, dsaSign, dsaVerify, generateDsaKey, materialToDsaPrivate, materialToDsaPublic, type DsaDomain,
 } from '@/crypto/dsa';
+import { edwardsSign, edwardsVerify, isRawKeyAlgorithm, rawKeyLength, rawKeyOf, rawPrivateToMaterial, rawPublicToMaterial, type RawKeyAlgorithm } from './rawKeys';
 import { DIGESTS, pssKeyAllows, signatureScheme, type PkiKeyAlgorithm, type PkiSignatureAlgorithm, type PssKey, type SignatureScheme } from './signatureAlgorithms';
 import { carriedEncoding, NAMED_CURVE_ENCODING, type EcEncoding } from './der/EcEncoding';
 import type { HashAlgorithm } from '@/crypto/hash';
@@ -37,48 +38,13 @@ interface PkiKey { readonly algorithm: PkiKeyAlgorithm; readonly material: strin
 export type PkiPublicKey = PkiKey;
 export type PkiPrivateKey = PkiKey;
 
-export function ed25519PrivateToMaterial(seed: Uint8Array): string {
-  return `ed25519-priv:${bytesToHex(seed)}:${bytesToHex(ed25519PublicKey(seed))}`;
-}
-
-export function ed25519PublicToMaterial(point: Uint8Array): string {
-  return `ed25519-pub:${bytesToHex(point)}`;
-}
-
-export function materialToEd25519Seed(material: string): Uint8Array | null {
-  const parts = material.split(':');
-  return parts[0] === 'ed25519-priv' && parts.length === 3 ? hexToBytes(parts[1]) : null;
-}
-
-export function materialToEd25519Public(material: string): Uint8Array | null {
-  const parts = material.split(':');
-  if (parts[0] === 'ed25519-pub') return hexToBytes(parts[1]);
-  return parts[0] === 'ed25519-priv' && parts.length === 3 ? hexToBytes(parts[2]) : null;
-}
-
-export function x25519PrivateToMaterial(scalar: Uint8Array): string {
-  return `x25519-priv:${bytesToHex(scalar)}:${bytesToHex(x25519Base(scalar))}`;
-}
-
-export function materialToX25519Scalar(material: string): Uint8Array | null {
-  const parts = material.split(':');
-  return parts[0] === 'x25519-priv' && parts.length === 3 ? hexToBytes(parts[1]) : null;
-}
-
-export function materialToX25519Point(material: string): Uint8Array | null {
-  const parts = material.split(':');
-  if (parts[0] === 'x25519-pub') return hexToBytes(parts[1]);
-  return parts[0] === 'x25519-priv' && parts.length === 3 ? hexToBytes(parts[2]) : null;
-}
-
 export function publicKeyOf(key: PkiPrivateKey): PkiPublicKey {
   if (key.algorithm === 'rsa') return { algorithm: 'rsa', material: publicPartOf(key.material), ...(key.pss === undefined ? {} : { pss: key.pss }) };
   if (key.algorithm === 'ecdsa') return { algorithm: 'ecdsa', material: ecPublicPartOf(key.material), ...(key.encoding === undefined ? {} : { encoding: key.encoding }) };
   if (key.algorithm === 'dsa') return { algorithm: 'dsa', material: dsaPublicToMaterial(materialToDsaPublic(key.material)!) };
   if (key.algorithm === 'dh') return { algorithm: 'dh', material: dhPublicToMaterial(materialToDhPublic(key.material)!) };
-  if (key.algorithm === 'x25519') return { algorithm: 'x25519', material: `x25519-pub:${bytesToHex(materialToX25519Point(key.material)!)}` };
-  const point = materialToEd25519Public(key.material);
-  return { algorithm: 'ed25519', material: point === null ? key.material : ed25519PublicToMaterial(point) };
+  const raw = rawKeyOf(key.material);
+  return { algorithm: key.algorithm, material: raw === null ? key.material : rawPublicToMaterial(raw.algorithm, raw.point) };
 }
 
 const DEFAULT_SCHEME: SignatureScheme = signatureScheme('sha256WithRSAEncryption')!;
@@ -133,10 +99,7 @@ export class PkiKeyPair {
         { algorithm, material: ecPrivateToMaterial(curve, d, q), ...carriedEncoding(encoding) },
       );
     }
-    if (algorithm === 'ed25519') {
-      const privateKey: PkiPrivateKey = { algorithm, material: ed25519PrivateToMaterial(octetsAleatoires(ED25519_KEY_LEN)) };
-      return new PkiKeyPair(publicKeyOf(privateKey), privateKey);
-    }
+    if (isRawKeyAlgorithm(algorithm)) return PkiKeyPair.ofRawKey(algorithm);
     return PkiKeyPair.ofRsaShape(bits, {}, progress);
   }
 
@@ -156,8 +119,8 @@ export class PkiKeyPair {
     return new PkiKeyPair({ algorithm: 'dh', material: dhPublicToMaterial(key) }, { algorithm: 'dh', material: dhPrivateToMaterial(key) });
   }
 
-  static ofX25519(random: (length: number) => Uint8Array = octetsAleatoires): PkiKeyPair {
-    const privateKey: PkiPrivateKey = { algorithm: 'x25519', material: x25519PrivateToMaterial(random(X25519_KEY_LEN)) };
+  static ofRawKey(algorithm: RawKeyAlgorithm, random: (length: number) => Uint8Array = octetsAleatoires): PkiKeyPair {
+    const privateKey: PkiPrivateKey = { algorithm, material: rawPrivateToMaterial(algorithm, random(rawKeyLength(algorithm))) };
     return new PkiKeyPair(publicKeyOf(privateKey), privateKey);
   }
 
@@ -176,8 +139,9 @@ export class PkiKeyPair {
       return `ecdsa:${curveSignatureToHex(elliptic.curve, elliptic.curve.signDigest(elliptic.scalar, hashOf(scheme).digest(message)))}`;
     }
 
-    const seed = materialToEd25519Seed(privateKey.material);
-    if (seed !== null) return `ed25519:${bytesToHex(ed25519Sign(seed, message))}`;
+    const raw = rawKeyOf(privateKey.material);
+    const edwards = raw === null ? null : edwardsSign(raw, message);
+    if (edwards !== null) return edwards;
 
     const discrete = materialToDsaPrivate(privateKey.material);
     if (discrete !== null) {
@@ -212,10 +176,8 @@ export class PkiKeyPair {
       return parsed !== null && elliptic.curve.verifyDigest(elliptic.point, hashOf(scheme).digest(message), parsed);
     }
 
-    const edwards = materialToEd25519Public(publicKey.material);
-    if (edwards !== null) {
-      return signature.startsWith('ed25519:') && ed25519Verify(edwards, message, hexToBytes(signature.slice(8)));
-    }
+    const raw = rawKeyOf(publicKey.material);
+    if (raw !== null) return edwardsVerify(raw, message, signature);
 
     const discrete = materialToDsaPublic(publicKey.material);
     if (discrete !== null) {

@@ -85,7 +85,7 @@ const realCiphers = (words: readonly string[]): string => {
 };
 
 const withoutValues = (text: string): string[] => masked(text.replace(/Can't use SSL_get_servername\n/g, '')).replace(/has read \d+ bytes and written \d+/, 'has read R')
-  .replace(/\(len=\d+\): [0-9A-F]+/g, '(len=N): X').replace(/(Random|gmt_unix_time|random_bytes|session_id|ticket|verify_data|signature)\b.*/gi, '$1').replace(/length ?= ?\d+/gi, 'length = N').replace(/^ *ed448 .*\n/gm, '')
+  .replace(/\(len=\d+\): [0-9A-F]+/g, '(len=N): X').replace(/(Random|gmt_unix_time|random_bytes|session_id|ticket|verify_data|signature)\b.*/gi, '$1')
   .replace(/^(write to|read from) .*$/gm, '$1')
   .replace(/^SSL3 alert read:warning:close notify\n/gm, '').replace(/^[0-9a-f]{4} - .*\n?/gm, '').replace(/(length|lifetime_hint)=\d+/g, '$1=N').split('\n').sort();
 

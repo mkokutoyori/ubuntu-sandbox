@@ -255,6 +255,7 @@ const unopened = (mode: string, line: number): QueuedError => ({
   file: `../providers/implementations/ciphers/ciphercommon_${mode}.c`, line,
 });
 const UNOPENED_RECORD = { gcm: unopened('gcm', 312), ccm: unopened('ccm', 278) } as const;
+const NO_SIGNATURE_SCHEME = sslError(0x76, 'tls_choose_sigalg', 'no suitable signature algorithm', 't1_lib.c', 3220);
 const NO_KEY_SHARE = sslError(0x65, 'final_key_share', 'no suitable key share', 'statem/extensions.c', 1397);
 const TOO_MUCH_EARLY_DATA = sslError(0xa4, 'early_data_count_ok', 'too much early data', 'record/ssl3_record.c', 142);
 const UNTRUSTED_CLIENT = sslError(0x86, 'tls_process_client_certificate', 'certificate verify failed', STATEM, 3522);
@@ -267,6 +268,7 @@ export function serverHandshakeErrors(session: TlsServerSession, verification: V
   if (session.peerAlert !== null) return receivedAlertErrors(session.peerAlert.description);
   const alert = session.lastAlert?.description;
   if (alert === undefined || !(alert in ALERT_DESCRIPTION_CODE)) return [];
+  if (session.lacksSignatureScheme) return [NO_SIGNATURE_SCHEME];
   if (session.lacksKeyShare) return [NO_KEY_SHARE];
   if (session.tooMuchEarlyData) return [TOO_MUCH_EARLY_DATA];
   if (verification !== VERIFY_ERROR.OK) return [UNTRUSTED_CLIENT];

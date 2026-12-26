@@ -1,5 +1,5 @@
 import { bytesToHex, utf8ToBytes } from '@/crypto/encoding';
-import { isComputedScheme, opensslSignatureSchemes } from '@/network/tls/signatureSchemes';
+import { opensslSignatureSchemes } from '@/network/tls/signatureSchemes';
 import { securityLevelOf, TLS13_CIPHERS } from '@/network/tls/legacy/cipherString';
 import type { ExternalPsk } from '@/network/tls/sessionTickets';
 import type { CipherSuite } from '@/network/tls/types';
@@ -31,7 +31,7 @@ export const VERSION_OPTIONS: Readonly<Record<string, TlsProtocolVersion>> = { t
 
 export const encodedFormat = (value: string | undefined): EncodedFormat | undefined => (value === undefined ? undefined : /^[dD]/.test(value) ? 'DER' : /^p$|^pem$/i.test(value) ? 'PEM' : undefined);
 
-export const computedSchemes = (cipherString: string | null): readonly string[] => opensslSignatureSchemes(securityLevelOf(cipherString)).filter(isComputedScheme);
+export const computedSchemes = (cipherString: string | null): readonly string[] => opensslSignatureSchemes(securityLevelOf(cipherString));
 
 export function protocolNames(text: string): readonly string[] | null {
   const names = text.split(',').filter((name) => name !== '');

@@ -836,7 +836,7 @@ export class TlsClientSession {
 
     const finalBundle: TlsHandshakeMessage[] = [];
     if (certificateRequest) {
-      const shared = sharedSchemes(certificateRequest.signatureAlgorithms, this.certificateSchemes).filter((scheme) => !/sha(1|224)$/.test(scheme));
+      const shared = sharedSchemes(certificateRequest.signatureAlgorithms, this.certificateSchemes).filter((scheme) => !/sha(1|224)$|^dsa_/.test(scheme));
       this.certificateRequest = {
         authorities: certificateRequest.certificateAuthorities ?? [], signatureSchemes: certificateRequest.signatureAlgorithms, types: [], shared, tls13: true,
       };

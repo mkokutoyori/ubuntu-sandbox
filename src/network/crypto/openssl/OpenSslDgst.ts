@@ -1,3 +1,4 @@
+import { isEdwards } from '@/network/pki/rawKeys';
 import { providersWereRequested } from './OpenSslProviders';
 import { canSign } from '@/network/pki/signatureAlgorithms';
 import { CANNOT_SIGN } from './OpenSslCertificateSigning';
@@ -134,7 +135,7 @@ export function runDgst(host: OpenSslHost, argv: readonly string[], prog = 'dgst
     const key = verifying ? verificationKey(host, keyFile, line.has('verify'), passIn.value) : loadPrivateKey(host, keyFile, passIn.value);
     if (key.ok === false) return fail(key.error);
     if (!canSign(key.value.algorithm)) return fail(withErrors(host, 'Error setting context', [CANNOT_SIGN]));
-    if (key.value.algorithm === 'ed25519') return fail('Key type not supported for this operation');
+    if (isEdwards(key.value.algorithm)) return fail('Key type not supported for this operation');
     const refusal = signatureDigestRefusal(key.value, digest);
     if (refusal !== null) return fail(withErrors(host, 'Error setting context', refusal));
     settings = settingsForKey(key.value, digest, verifying);

@@ -7,6 +7,7 @@ import {
 } from '@/crypto/dh/modp';
 import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
 import { allowsMissingCertificate, continuesAfterVerificationFailure, type ClientCertPolicy } from '../clientAuthPolicy';
+import { isEdwards } from '@/network/pki/rawKeys';
 import type { CertificateVerifier, VerificationReason } from '@/network/pki/CertificateVerifier';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { CertificateSelection, ClientCredential, RequestedClientCertificate } from '../TlsClientSession';
@@ -134,7 +135,8 @@ function exportedMaterial(
 const traitsOf = (suite: LegacySuiteDefinition): KeyExchangeTraits => KEY_EXCHANGE_TRAITS[suite.keyExchange];
 
 export function suiteMatchesCertificate(certificate: X509Certificate, suite: LegacySuiteDefinition): boolean {
-  return traitsOf(suite).certificate === certificate.publicKey.algorithm;
+  const { algorithm } = certificate.publicKey;
+  return traitsOf(suite).certificate === (isEdwards(algorithm) ? 'ecdsa' : algorithm);
 }
 
 export interface PreSharedNames {

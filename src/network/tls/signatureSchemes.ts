@@ -2,6 +2,7 @@ import { bytesToHex, hexToBytes } from '@/crypto/encoding';
 import { materialToEcPrivate, materialToEcPublic } from '@/crypto/ecc';
 import { byteLength, materialToPrivateKey, materialToPublicKey, rsaPssSign, rsaPssVerify, rsaSign, rsaVerify } from '@/crypto/rsa';
 import { DIGESTS, pssKeyAllows, type SignatureDigest } from '@/network/pki/signatureAlgorithms';
+import { isEdwards } from '@/network/pki/rawKeys';
 import { PkiKeyPair, type PkiPrivateKey, type PkiPublicKey } from '@/network/pki/PkiKeyPair';
 
 type Family = 'ecdsa' | 'ed25519' | 'pss-rsae' | 'pss-pss' | 'pkcs1' | 'dsa' | 'ed448';
@@ -43,8 +44,6 @@ export function opensslSignatureSchemes(securityLevel: number): readonly string[
     return digest === null || securityLevel <= (LEVELS_OF_WEAK_DIGESTS[digest] ?? 5);
   });
 }
-
-export const isComputedScheme = (name: string): boolean => BY_NAME.get(name)?.family !== 'ed448';
 
 const UNNAMED_IN_CONFIGURATION: ReadonlySet<string> = new Set(['ecdsa_sha224', 'ecdsa_sha1', 'dsa_sha256', 'dsa_sha384', 'dsa_sha512', 'dsa_sha224', 'dsa_sha1']);
 
@@ -91,7 +90,7 @@ export function schemeFitsKey(key: PkiPublicKey, name: string, tls13: boolean): 
   const entry = BY_NAME.get(name);
   if (entry === undefined || (tls13 && (entry.family === 'pkcs1' || entry.digest === 'sha1' || entry.digest === 'sha224'))) return false;
   if (key.algorithm === 'rsa') return (entry.family === 'pkcs1' || entry.family === 'pss-rsae' || entry.family === 'pss-pss') && fitsRsaKey(key, entry);
-  if (key.algorithm === 'ed25519') return entry.family === 'ed25519';
+  if (isEdwards(key.algorithm)) return entry.family === key.algorithm;
   if (key.algorithm === 'dsa') return !tls13 && entry.family === 'dsa';
   return key.algorithm === 'ecdsa' && entry.family === 'ecdsa' && (!tls13 || entry.curve === curveOf(key));
 }
@@ -100,7 +99,6 @@ export function chosenScheme(key: PkiPublicKey, offered: readonly string[], tls1
   return offered.find((name) => schemeFitsKey(key, name, tls13)) ?? null;
 }
 
-const ED25519_PREFIX = 'ed25519:';
 const pairAlgorithm = (family: 'ecdsa' | 'dsa', digest: SignatureDigest): string => {
   if (family === 'ecdsa') return `ecdsa-with-${digest.toUpperCase()}`;
   return digest === 'sha1' ? 'dsaWithSHA1' : `dsa_with_${digest.toUpperCase()}`;
@@ -108,7 +106,7 @@ const pairAlgorithm = (family: 'ecdsa' | 'dsa', digest: SignatureDigest): string
 
 export function signWithScheme(key: PkiPrivateKey, content: Uint8Array, name: string): string | null {
   const { family, digest } = BY_NAME.get(name) ?? {};
-  if (family === 'ed25519') return PkiKeyPair.sign(key, content).slice(ED25519_PREFIX.length);
+  if (family !== undefined && isEdwards(family)) return PkiKeyPair.sign(key, content).slice(family.length + 1);
   if (family === undefined || digest === null || digest === undefined) return null;
   if (family === 'ecdsa' || family === 'dsa') return PkiKeyPair.sign(key, content, pairAlgorithm(family, digest));
   const rsa = materialToPrivateKey(key.material);
@@ -120,7 +118,7 @@ export function signWithScheme(key: PkiPrivateKey, content: Uint8Array, name: st
 export function verifyWithScheme(key: PkiPublicKey, content: Uint8Array, name: string, signature: string): boolean {
   const entry = BY_NAME.get(name);
   if (entry === undefined || !schemeFitsKey(key, name, false)) return false;
-  if (entry.family === 'ed25519') return /^[0-9a-f]{128}$/i.test(signature) && PkiKeyPair.verify(key, content, `${ED25519_PREFIX}${signature}`);
+  if (isEdwards(entry.family)) return /^(?:[0-9a-f]{2})+$/i.test(signature) && PkiKeyPair.verify(key, content, `${entry.family}:${signature}`);
   const digest = entry.digest!;
   if (entry.family === 'ecdsa' || entry.family === 'dsa') return PkiKeyPair.verify(key, content, signature, pairAlgorithm(entry.family, digest));
   const rsa = materialToPublicKey(key.material);

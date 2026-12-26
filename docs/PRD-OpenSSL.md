@@ -7,7 +7,7 @@
 > l'inverse. La version annoncée est 3.0.2 (Ubuntu 22.04) ; les textes viennent
 > du source `openssl-3.0.2`, et les sondes `probe-openssl-*-oracle` comparent
 > chaque commande à un openssl réel. Restent sans moteur : `cmp`, `fipsinstall`,
-> `speed` et `s_time` (§8.1), les clés Ed448, X448 et SM2, et les courbes
+> `speed` et `s_time` (§8.1), les clés SM2, et les courbes
 > binaires (§12).
 
 ## 1. Pourquoi ce document
@@ -691,7 +691,7 @@ ne connaît pas `speed`, ce qui est faux et ce qu'un apprenant retiendrait.
 - **Courbes binaires** (`sect*`, `c2pnb*`, WTLS) et petites courbes premières :
   elles sont listées par `ecparam -list_curves`, mais fabriquer une clé dessus est
   refusé par le message du §11.2.
-- **Ed448, X448, SM2** comme types de clés — refusés de même.
+- **SM2** comme type de clé — refusé de même.
 - **Windows** — le vrai Windows ne livre pas `openssl`. Contrairement à
   `curl` (livré depuis 1803, d'où `PRD-Curl` et son moteur partagé),
   il n'y a **pas** lieu de le porter. Si un besoin apparaît côté

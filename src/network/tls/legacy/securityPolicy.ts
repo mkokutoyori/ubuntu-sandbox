@@ -49,6 +49,7 @@ function subgroupSecurityBits(primeBits: number, subprimeBits: number): number {
 
 export function keySecurityBits(publicKey: PkiPublicKey): number {
   if (publicKey.algorithm === 'ed25519') return 128;
+  if (publicKey.algorithm === 'ed448' || publicKey.algorithm === 'x448') return 224;
   if (publicKey.algorithm === 'ecdsa') return Math.floor((materialToEcPublic(publicKey.material)?.curve.orderBits ?? 256) / 2);
   if (publicKey.algorithm === 'x25519') return 128;
   const discrete = materialToDsaPublic(publicKey.material);

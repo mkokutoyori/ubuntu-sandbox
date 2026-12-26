@@ -2,18 +2,19 @@ import { bytesToHex, hexToBytes } from '@/crypto/encoding';
 import { materialToEcPrivate, materialToEcPublic } from '@/crypto/ecc';
 import { materialToDsaPrivate, materialToDsaPublic } from '@/crypto/dsa';
 import { materialToPrivateKey, materialToPublicKey, rsaSign, rsaVerify } from '@/crypto/rsa';
+import { isEdwards, rawKeyOf } from '@/network/pki/rawKeys';
 import { PkiKeyPair, type PkiPrivateKey, type PkiPublicKey } from '@/network/pki/PkiKeyPair';
 import { chosenScheme, signWithScheme, verifyWithScheme } from '../signatureSchemes';
 import type { LegacyVersion } from './legacyCipherSuites';
 
 const isRealKey = ({ material }: PkiPublicKey): boolean =>
   (materialToPrivateKey(material) ?? materialToPublicKey(material) ?? materialToEcPrivate(material) ?? materialToEcPublic(material)
-    ?? materialToDsaPrivate(material) ?? materialToDsaPublic(material)) !== null;
+    ?? rawKeyOf(material) ?? materialToDsaPrivate(material) ?? materialToDsaPublic(material)) !== null;
 
 const defaultScheme = (key: PkiPublicKey): string => (key.algorithm === 'ecdsa' ? 'ecdsa_secp256r1_sha256' : 'rsa_pkcs1_sha256');
 
 export const signsLegacy = (key: PkiPublicKey, version: LegacyVersion, keyExchange: string): boolean =>
-  key.pss === undefined || (version === '1.2' && keyExchange !== 'RSA');
+  (key.pss === undefined && !isEdwards(key.algorithm)) || (version === '1.2' && keyExchange !== 'RSA');
 
 export function signatureAlgorithmName(key: PkiPrivateKey, version: LegacyVersion, shared: readonly string[]): string | null {
   if (version !== '1.2') return key.algorithm === 'ecdsa' ? 'ecdsa_sha1' : key.algorithm === 'dsa' ? 'dsa_sha1' : 'rsa_md5_sha1';

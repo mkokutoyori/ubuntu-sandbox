@@ -8,7 +8,7 @@ import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
 import { startTcpRelay } from './_tcpRelay';
 
 export const work = mkdtempSync(join(tmpdir(), 'openssl-s-server-'));
-const FILES = ['ca.crt', 'ca.key', 'srv.crt', 'srv.key', 'c.crt', 'c.key', 'ec.crt', 'ec.key', 'dsa.crt', 'dsa.key', 'dh.pem', 'page.html', 'note.txt'] as const;
+const FILES = ['ca.crt', 'ca.key', 'srv.crt', 'srv.key', 'c.crt', 'c.key', 'ec.crt', 'ec.key', 'dsa.crt', 'dsa.key', 'ed.crt', 'ed.key', 'ed448.crt', 'ed448.key', 'dh.pem', 'page.html', 'note.txt'] as const;
 let server: LinuxServer;
 let nextPort = 26000 + Math.floor(Math.random() * 3000);
 export const newPort = (): number => nextPort++;
@@ -101,6 +101,7 @@ export async function prepareServer(): Promise<void> {
     + 'openssl req -newkey rsa:2048 -nodes -subj "/CN=client" -keyout c.key -out c.csr 2>/dev/null; openssl x509 -req -in c.csr -CA ca.crt -CAkey ca.key -days 90 -out c.crt 2>/dev/null; '
     + 'openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=lab.example" -keyout ec.key -out ec.crt 2>/dev/null; '
     + 'openssl dsaparam -out dsa.pem 2048 2>/dev/null; openssl gendsa -out dsa.key dsa.pem 2>/dev/null; openssl req -x509 -new -key dsa.key -subj "/CN=lab.example" -out dsa.crt 2>/dev/null; '
+    + 'openssl req -x509 -newkey ed25519 -nodes -subj "/CN=lab.example" -keyout ed.key -out ed.crt 2>/dev/null; openssl req -x509 -newkey ed448 -nodes -subj "/CN=lab.example" -keyout ed448.key -out ed448.crt 2>/dev/null; '
     + 'openssl dhparam -out dh.pem 2048 2>/dev/null; printf "<p>page</p>\\n" > page.html; printf "note\\n" > note.txt; mkdir sub');
   for (const name of FILES) writeFileSync(join(work, name), await run(`cat /root/${name}`));
   mkdirSync(join(work, 'sub'));

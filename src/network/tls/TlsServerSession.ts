@@ -19,7 +19,9 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import type { IEventBus } from '@/events/EventBus';
 import { simulatedDigest } from '@/network/dns/dnssec/Digest';
 import { generateKeyExchange, sharedSecret, isEllipticGroup, isImplementedGroup } from './keyExchange';
-import { PkiKeyPair, type PkiPrivateKey } from '@/network/pki/PkiKeyPair';
+import { PkiKeyPair, type PkiPrivateKey, type PkiPublicKey } from '@/network/pki/PkiKeyPair';
+import { isEdwards } from '@/network/pki/rawKeys';
+import { signatureAlgorithmName } from './legacy/legacySignature';
 import { certificateMatchesHostname, type CertificateVerifier } from '@/network/pki/CertificateVerifier';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { HELLO_RETRY_REQUEST_RANDOM, MAX_TLS_RECORD_LENGTH, type CipherSuite } from './types';
@@ -345,6 +347,8 @@ export class TlsServerSession {
   private renegotiationRequested = false;
   tooMuchEarlyData = false;
   lacksKeyShare = false;
+  lacksSignatureScheme = false;
+  private negotiatingVersion: LegacyVersion | null = null;
 
   get renegotiationDisabled(): boolean { return this.config.allowRenegotiation === false; }
 
@@ -513,7 +517,13 @@ export class TlsServerSession {
   private credentialFor(suite: LegacySuiteDefinition | undefined, servable: (suite: LegacySuiteDefinition | undefined) => boolean): ActiveCredential | null {
     if (suite === undefined || !servable(suite)) return null;
     if (KEY_EXCHANGE_TRAITS[suite.keyExchange].certificate === null) return this.credentials;
-    return this.candidates.find(({ cert }) => cert !== null && suiteMatchesCertificate(cert, suite)) ?? null;
+    return this.candidates.find(({ cert }) => cert !== null && suiteMatchesCertificate(cert, suite) && this.signsFor(cert.publicKey, suite)) ?? null;
+  }
+
+  private signsFor(key: PkiPublicKey, { keyExchange }: LegacySuiteDefinition): boolean {
+    const offered = this.clientHello?.extensions.signatureAlgorithms ?? [];
+    if (!KEY_EXCHANGE_TRAITS[keyExchange].signed || this.negotiatingVersion !== '1.2') return !isEdwards(key.algorithm) || this.negotiatingVersion === '1.2';
+    return offered.length === 0 || signatureAlgorithmName(key, '1.2', sharedSchemes(offered, this.config.signatureSchemes)) !== null;
   }
 
   private chooseCredentialFor(schemes: readonly string[]): void {
@@ -538,6 +548,7 @@ export class TlsServerSession {
     const policy = renegotiation !== undefined && this.renegotiationCipherList !== undefined
       ? resolveLegacyPolicy({ ...this.config, cipherList: this.renegotiationCipherList }) : this.policy;
     const sharedGroup = this.supportedGroups.some((group) => isEllipticGroup(group) && clientHello.extensions.supportedGroups.includes(group));
+    this.negotiatingVersion = version;
     const servable = (definition: LegacySuiteDefinition | undefined): boolean =>
       definition !== undefined && policy.suites.includes(definition) && offeredSuites.includes(definition.code) && suiteUsableAt(definition, version)
       && (definition.cipherEntry.entry.mkey !== 'ECDHE' || sharedGroup);
@@ -924,6 +935,7 @@ export class TlsServerSession {
         privateKey, certificateVerifyContent('server', transcriptHash(this.transcript, this.hash)),
         sharedSchemes(clientHello.extensions.signatureAlgorithms, this.config.signatureSchemes),
       );
+      this.lacksSignatureScheme = serverSignature === null;
       if (serverSignature === null) return this.reject('handshake_failure');
       const certificateVerify: CertificateVerify = {
         kind: 'certificate_verify', signatureAlgorithm: serverSignature.scheme, signature: serverSignature.signature,
