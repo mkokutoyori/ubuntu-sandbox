@@ -1,17 +1,18 @@
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { PACKAGE_DB, findPackage, searchPackages, type PackageEntry } from '../../packages/PackageDatabase';
-import { packageRecords, packageStateOf, type DpkgRecord } from '../../packages/PackageState';
+import { leavesConfiguration, packageRecords, packageStateOf, type DpkgRecord } from '../../packages/PackageState';
 import { configureUpgrade, installPackage, removePackage, unpackAgain, type PackageHost } from '../../packages/PackageInstaller';
 import { enabledSources, type AptSource } from '../../packages/AptSources';
 import { archiveVersions, upgradeCandidate, type ArchiveVersion } from '../../packages/AptArchive';
 import { aptCacheCommand } from './AptCache';
 import { markAutomatic } from '../../packages/ExtendedStates';
 import { runAptHooks } from '../../packages/AptHooks';
-import { appendAptHistory } from '../../packages/AptHistory';
+import type { PackageChange } from '../../packages/DpkgLog';
+import { appendAptHistory, appendAptTerminal } from '../../packages/AptHistory';
 import {
   ASSUME_YES, CONTINUE_QUESTION, DOWNLOAD_ONLY, PREAMBLE, READING_LISTS, SIMULATION_FLAGS, UPGRADE_VERBS,
-  aptHostOf, pendingUpgrades, sourcesOf, summary, upgradeHead, withoutHeld, showList, type Upgrade,
+  aptHostOf, dpkgLogOf, pendingUpgrades, sourcesOf, summary, upgradeHead, withoutHeld, showList, type Upgrade,
 } from '../../packages/AptUpgrade';
 import { archiveFileName, removeArchives, removeObsoleteArchives, storeArchives } from '../../packages/AptArchives';
 import type { LinuxCommandExecutor } from '../../LinuxCommandExecutor';
@@ -48,12 +49,18 @@ function upgrade(host: PackageHost, args: readonly string[], commandLine: string
   }
   const history = { commandLine, executor, startedAtMs: executor.serviceMgr.nowUsec() / 1000 };
   const lines = [...head];
-  return throughDpkg(host, lines, () => {
+  return throughDpkg(host, lines, history, () => {
+    const log = dpkgLogOf(executor);
+    log.unpacked(changesOf(upgrades));
     unpackUpgrades(host, upgrades, lines);
     configureUpgrades(host, upgrades, lines);
+    log.configured(changesOf(upgrades));
     writeHistory(host, history, { upgrade: upgradeHistory(upgrades) });
   });
 }
+
+const changesOf = (upgrades: readonly Upgrade[]): PackageChange[] => (
+  upgrades.map(({ record, candidate }) => ({ entry: record.entry, from: record.version, to: candidate.version })));
 
 const upgradeHistory = (upgrades: readonly Upgrade[]): string[] => (
   upgrades.map(({ record, candidate }) => `${archName(record.entry)} (${record.version}, ${candidate.version})`));
@@ -76,9 +83,17 @@ function configureUpgrades(host: PackageHost, upgrades: readonly Upgrade[], line
   }
 }
 
-function throughDpkg(host: PackageHost, lines: string[], work: () => void): AptResult {
+function throughDpkg(host: PackageHost, lines: string[], history: HistoryContext, work: () => void): AptResult {
+  const { serviceMgr, userMgr, vfs } = history.executor;
+  const logged = (): void => {
+    const [startedAtMs, from] = [serviceMgr.nowUsec() / 1000, lines.length];
+    work();
+    appendAptTerminal(vfs, {
+      startedAtMs, endedAtMs: serviceMgr.nowUsec() / 1000, zone: serviceMgr.zone(), shown: lines.slice(from), group: userMgr.getGroup('adm')?.gid ?? 0,
+    });
+  };
   const report = (text: string): void => { if (text !== '') lines.push(text.replace(/\n$/, '')); };
-  for (const [point, then] of [['DPkg::Pre-Invoke', work], ['DPkg::Post-Invoke', () => undefined]] as const) {
+  for (const [point, then] of [['DPkg::Pre-Invoke', logged], ['DPkg::Post-Invoke', () => undefined]] as const) {
     const run = runAptHooks(host, point);
     report(run.output);
     if (run.refusal !== null) return { output: [...lines, run.refusal].join('\n'), exitCode: 100 };
@@ -243,7 +258,10 @@ function notUpgraded(host: PackageHost, touched: readonly PackageEntry[]): numbe
 function reinstall(host: PackageHost, names: readonly string[], history: HistoryContext): AptResult {
   const chosen = packageRecords(host).filter((record) => record.state === 'installed' && names.includes(record.entry.name));
   const lines = [...PREAMBLE, `0 upgraded, 0 newly installed, ${chosen.length} reinstalled, 0 to remove and ${notUpgraded(host, [])} not upgraded.`];
-  return throughDpkg(host, lines, () => {
+  return throughDpkg(host, lines, history, () => {
+    const changes = chosen.map(({ entry, version }) => ({ entry, from: version, to: version }));
+    const log = dpkgLogOf(history.executor);
+    log.unpacked(changes);
     for (const { entry, version } of chosen) {
       unpackAgain(host, entry);
       lines.push(
@@ -256,6 +274,7 @@ function reinstall(host: PackageHost, names: readonly string[], history: History
       const said = configureUpgrade(host, entry, version);
       if (said !== '') lines.push(said.replace(/\n$/, ''));
     }
+    log.configured(changes);
     writeHistory(host, history, { reinstall: chosen.map(({ entry, version }) => `${archName(entry)} (${version})`) });
   });
 }
@@ -288,7 +307,10 @@ function install(host: PackageHost, names: readonly string[], history: HistoryCo
     return { output: [...lines, HELD_REFUSAL].join('\n'), exitCode: 100 };
   }
   if (fresh.length + upgrades.length === 0) return { output: lines.join('\n'), exitCode: 0 };
-  return throughDpkg(host, lines, () => {
+  return throughDpkg(host, lines, history, () => {
+    const log = dpkgLogOf(history.executor);
+    const installed = [...versions].map(([entry, to]) => ({ entry, to }));
+    log.unpacked([...changesOf(upgrades), ...installed]);
     unpackUpgrades(host, upgrades, lines);
     for (const [entry, version] of versions) {
       lines.push(
@@ -303,6 +325,7 @@ function install(host: PackageHost, names: readonly string[], history: HistoryCo
       lines.push(`Setting up ${entry.name} (${version}) ...`);
     }
     configureUpgrades(host, upgrades, lines);
+    log.configured([...installed, ...changesOf(upgrades)]);
     writeHistory(host, history, {
       upgrade: upgradeHistory(upgrades),
       install: [...versions].map(([entry, version]) => `${archName(entry)} (${version}${names.includes(entry.name) ? '' : ', automatic'})`),
@@ -322,9 +345,17 @@ function archName(entry: PackageEntry): string {
 
 function writeHistory(host: PackageHost, history: HistoryContext, changes: { install?: string[]; reinstall?: string[]; upgrade?: string[]; remove?: string[]; purge?: string[] }): void {
   appendAptHistory(host.vfs, {
-    commandLine: history.commandLine, startedAtMs: history.startedAtMs,
+    commandLine: history.commandLine, startedAtMs: history.startedAtMs, requestedBy: requestingUser(history.executor),
     endedAtMs: history.executor.serviceMgr.nowUsec() / 1000, zone: history.executor.serviceMgr.zone(), ...changes,
   });
+}
+
+function requestingUser(executor: LinuxCommandExecutor): string | undefined {
+  const environment = executor.environmentOfCommand();
+  return ['SUDO_UID', 'PKEXEC_UID', 'PACKAGEKIT_CALLER_UID'].map((name) => Number.parseInt(environment[name] ?? '', 10))
+    .filter((uid) => uid > 0)
+    .flatMap((uid) => executor.userMgr.getUserByUid(uid) ?? [])
+    .map(({ username, uid }) => `${username} (${uid})`)[0];
 }
 
 const HELD_REFUSAL = 'E: Held packages were changed and -y was used without --allow-change-held-packages.';
@@ -350,7 +381,15 @@ function remove(host: PackageHost, names: readonly string[], purge: boolean, his
     return { output: [...lines, HELD_REFUSAL].join('\n'), exitCode: 100 };
   }
   if (leaving.length === 0) return { output: lines.join('\n'), exitCode: 0 };
-  return throughDpkg(host, lines, () => {
+  return throughDpkg(host, lines, history, () => {
+    const log = dpkgLogOf(history.executor);
+    const removals = packageRecords(host).filter(({ entry }) => leaving.includes(entry)).map((record) => ({
+      entry: record.entry, version: record.version, wasInstalled: record.state === 'installed',
+      leavesConfiguration: leavesConfiguration(record.entry, record.conffiles),
+    }));
+    log.removed('remove', removals.filter(({ wasInstalled }) => wasInstalled));
+    if (purge) log.purgedPending(removals.filter((removal) => removal.leavesConfiguration));
+    log.configured([]);
     for (const entry of leaving) {
       const wasInstalled = packageStateOf(host, entry.name) === 'installed';
       removePackage(host, entry, purge);

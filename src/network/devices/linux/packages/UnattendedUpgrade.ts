@@ -7,6 +7,7 @@ import { archiveVersions, type ArchiveVersion } from './AptArchive';
 import { enabledSources } from './AptSources';
 import { compareDebianVersions } from './DebianVersion';
 import { runAptHooks } from './AptHooks';
+import { DpkgLog } from './DpkgLog';
 import { appendAptHistory } from './AptHistory';
 import { fnmatch } from '../fs/Glob';
 import { formatLocalTime } from '../system/SystemInfo';
@@ -255,6 +256,7 @@ export function runUnattendedUpgrade(host: PackageHost, options: UnattendedUpgra
   if (options.dryRun) log.info('Option --dry-run given, *not* performing real actions');
   log.info(`Packages that will be upgraded: ${planned.map((upgrade) => upgrade.record.entry.name).join(' ')}`);
   log.info(`Writing dpkg log to ${DPKG_LOG}`);
+  const dpkgLog = new DpkgLog({ vfs: host.vfs, nowMs: () => clock.nowMs(), zone: () => clock.zone() });
   for (const { record: current, version } of planned) {
     if (options.dryRun) continue;
     const startedAtMs = clock.nowMs();
@@ -266,7 +268,10 @@ export function runUnattendedUpgrade(host: PackageHost, options: UnattendedUpgra
     appendFile(host, DPKG_LOG, `Log started: ${dpkgStamp()}\n${dpkgOutput}`, ADM_GID);
     if (verbose) stdout.push(dpkgOutput);
     runAptHooks(host, 'DPkg::Pre-Invoke');
+    const change = [{ entry: current.entry, from: current.version, to: version }];
+    dpkgLog.unpacked(change);
     upgradePackage(host, current.entry, version);
+    dpkgLog.configured(change);
     runAptHooks(host, 'DPkg::Post-Invoke');
     appendFile(host, DPKG_LOG, `Log ended: ${dpkgStamp()}\n\n`, ADM_GID);
     appendAptHistory(host.vfs, {

@@ -1,6 +1,7 @@
 import { shellQuote } from '../interaction/ShellWords';
 import type { LinuxCommandExecutor } from '../LinuxCommandExecutor';
 import type { PackageHost } from './PackageInstaller';
+import { DpkgLog } from './DpkgLog';
 import { packageRecords, type DpkgRecord } from './PackageState';
 import { enabledSources, type AptSource } from './AptSources';
 import { upgradeCandidate, type ArchiveVersion } from './AptArchive';
@@ -28,6 +29,11 @@ export function aptHostOf(executor: LinuxCommandExecutor): PackageHost {
     mapPrograms: () => executor.processMgr.mapMissingImages(),
     runMaintainerScript: (script) => executor.executeChild(`(\n${exportsOf(executor.commandEnvironment())}\n${script}\n)`),
   };
+}
+
+export function dpkgLogOf(executor: LinuxCommandExecutor): DpkgLog {
+  const { vfs, serviceMgr } = executor;
+  return new DpkgLog({ vfs, nowMs: () => serviceMgr.nowUsec() / 1000, zone: () => serviceMgr.zone() });
 }
 
 const SHOW_LIST_WIDTH = 76;
