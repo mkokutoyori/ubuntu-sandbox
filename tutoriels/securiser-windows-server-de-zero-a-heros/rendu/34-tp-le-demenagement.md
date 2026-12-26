@@ -162,7 +162,7 @@ WARNING: ACTIONS REQUIRED:
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    580580-055913-701228-061754-499950-611534-695706-677952
+    157190-050248-545732-411312-567435-530695-202213-552266
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
@@ -170,8 +170,8 @@ PS C:\Users\Administrator> Remove-BitLockerKeyProtector D: -KeyProtectorId $anci
 PS C:\Users\Administrator> Remove-Item C:\Compta\cles-disque.txt
 PS C:\Users\Administrator> $nouvelle = (Get-BitLockerVolume D:).KeyProtector | Where-Object KeyProtectorType -eq 'RecoveryPassword'
 PS C:\Users\Administrator> $nouvelle | Format-List KeyProtectorId,RecoveryPassword
-KeyProtectorId   : {15D405AB-C1DB-4831-948A-CCED7F0D43A9}
-RecoveryPassword : 580580-055913-701228-061754-499950-611534-695706-677952
+KeyProtectorId   : {95F0E8C4-EE7E-4D17-87AF-C992B579E148}
+RecoveryPassword : 157190-050248-545732-411312-567435-530695-202213-552266
 ```
 
 On ajoute la nouvelle **avant** de retirer l'ancienne : le disque n'est jamais sans secours. Le disque n'a pas besoin d'être chiffré à nouveau, d'ailleurs. On a changé la clé du coffre-fort où dort la vraie clé, pas la vraie clé.
@@ -203,13 +203,13 @@ PS C:\Users\Administrator> (Get-NetFirewallRule -Name Arpege-Web | Get-NetFirewa
 80
 443
 PS C:\Users\Administrator> (Get-WebBinding -Name Agenda -Protocol https).certificateHash
-2D85BADDF032E52B5299D9CA638106126C4B6C73
+2A12EAFBAB267F3A320E3E89E9DBF2801A81A03E
 PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Format-Table Subject,NotAfter,Thumbprint
 Subject                  NotAfter              Thumbprint
 -------                  --------              ----------
-CN=SRV-ARPEGE            12/21/2027 9:59:25 AM EA1B25D37065C52A5B9DF0C9B1142E7A0CA11B3E
-CN=srv-arpege.arpege.lan 1/13/2028 8:39:44 AM  724A5392C1164EBB68A12E4D3EE59E057BF48E7D
-CN=agenda                1/13/2028 8:39:45 AM  2D85BADDF032E52B5299D9CA638106126C4B6C73
+CN=SRV-ARPEGE            12/21/2027 9:59:29 AM 39CBB4ACE149FAE3C05245E87E0B00C2127BD792
+CN=srv-arpege.arpege.lan 1/13/2028 8:40:24 AM  5E0B5FB705C01C559E477200709F7C42EEE96784
+CN=agenda                1/13/2028 8:40:25 AM  2A12EAFBAB267F3A320E3E89E9DBF2801A81A03E
 ```
 
 Tout y est. Une liaison `http` revenue sur le port 80, et le pare-feu rouvert pour elle. Une liaison `https` qui sert l'empreinte du certificat `CN=agenda`, fabriqué pendant le week-end. Et notre bon certificat, `CN=srv-arpege.arpege.lan`, toujours dans le magasin, que plus personne n'utilise.
@@ -231,8 +231,8 @@ Agenda 1  Started C:\Agenda                     https *:443:
 PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Format-Table Subject,NotAfter,Thumbprint
 Subject                  NotAfter              Thumbprint
 -------                  --------              ----------
-CN=SRV-ARPEGE            12/21/2027 9:59:25 AM EA1B25D37065C52A5B9DF0C9B1142E7A0CA11B3E
-CN=srv-arpege.arpege.lan 1/13/2028 8:39:44 AM  724A5392C1164EBB68A12E4D3EE59E057BF48E7D
+CN=SRV-ARPEGE            12/21/2027 9:59:29 AM 39CBB4ACE149FAE3C05245E87E0B00C2127BD792
+CN=srv-arpege.arpege.lan 1/13/2028 8:40:24 AM  5E0B5FB705C01C559E477200709F7C42EEE96784
 ```
 
 Une liaison, un certificat pour le site, un autre pour l'administration à distance du chapitre 14. Un magasin de certificats bien tenu se lit d'un coup d'œil.
@@ -252,7 +252,7 @@ WARNING: ACTIONS REQUIRED:
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    618794-007799-376838-012089-198649-511665-173657-528396
+    355025-460636-670725-096272-657074-635646-153439-262581
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
@@ -318,7 +318,7 @@ Disques non proteges     :
 Sites en clair           :
 Certificats a renouveler :
 PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 01/13/2027 10:10:45
+Controle du 01/13/2027 10:11:26
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -350,7 +350,7 @@ curl: (7) Failed to connect to srv-arpege.arpege.lan port 80 after 0 ms: Couldn'
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-13 10:10 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-13 10:11 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 All 1000 scanned ports on 192.168.20.10 are in ignored states.
