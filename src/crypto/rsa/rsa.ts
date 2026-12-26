@@ -106,8 +106,7 @@ export function generateRsaKeyPair(
     const factors = drawFactors(bits, sizes, search);
     if (factors === null) continue;
     const n = factors.reduce((product, prime) => product * prime, 1n);
-    const [first, second, ...others] = factors;
-    const [p, q] = first > second ? [first, second] : [second, first];
+    const [p, q, ...others] = factors;
     const d = modInverse(e, factors.reduce((totient, prime) => totient * (prime - 1n), 1n));
     return { publicKey: { n, e }, privateKey: { n, e, d, p, q, ...(others.length === 0 ? {} : { others }) } };
   }
@@ -144,7 +143,8 @@ function twoFactors({ n, e, d }: RsaPrivateKey): readonly [bigint, bigint] | nul
 }
 
 export function rsaFactors(key: RsaPrivateKey): RsaFactors | null {
-  const [p, q] = key.p !== undefined && key.q !== undefined ? [key.p, key.q] : twoFactors(key) ?? [0n, 0n];
+  const [first, second] = key.p !== undefined && key.q !== undefined ? [key.p, key.q] : twoFactors(key) ?? [0n, 0n];
+  const [p, q] = first > second ? [first, second] : [second, first];
   const others = key.others ?? [];
   if (others.reduce((product, prime) => product * prime, p * q) !== key.n) return null;
   let product = p * q;
