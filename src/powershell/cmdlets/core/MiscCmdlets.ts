@@ -62,6 +62,8 @@ export class NewObjectCmdlet implements ICmdlet {
       const initial = ctx.named['argumentlist'] ?? ctx.positional[1];
       return ctx.runtime.executeForValue(`[${tname}]::new(${Array.isArray(initial) ? '@(' + initial.map(psValueToString).join(',') + ')' : ''})`);
     }
+    const arrayOf = /^([\w.]+)\[\]$/.exec(tname);
+    if (arrayOf !== null) return ctx.runtime.newTypedArray(arrayOf[1], newObjectCtorArgs(ctx)[0] ?? 0);
     const socketObject = newSocketObject(tname, ctx.providers.network, newObjectCtorArgs(ctx));
     if (socketObject !== undefined) return socketObject;
     if (tname.includes('hashtable') || tname.includes('dictionary'))

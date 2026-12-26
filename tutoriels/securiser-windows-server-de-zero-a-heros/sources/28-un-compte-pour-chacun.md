@@ -67,7 +67,7 @@ Le serveur a noté ces visites :
 
 {{step:ch28-ouvertures}}
 
-Les deux dernières ouvertures de session sont venues par `Kerberos`. Paul y est aussi : il s'est bien identifié, même si on ne lui a rien donné. Avant le domaine, vous auriez lu `NTLM` à cette place : l'ancien système, qui repose sur l'empreinte du mot de passe.
+Les deux dernières ouvertures de session sont venues par `Kerberos`. Paul y est aussi : il s'est bien identifié, même si on ne lui a rien donné. La troisième ligne, celle de `NTLM`, date d'avant le domaine : c'est l'ancien système, qui repose sur l'empreinte du mot de passe.
 
 ### Fermer les anciens comptes
 

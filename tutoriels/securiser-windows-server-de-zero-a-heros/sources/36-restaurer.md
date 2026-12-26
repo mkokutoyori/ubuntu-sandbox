@@ -4,7 +4,7 @@ Une sauvegarde jamais restaurée n'existe pas. C'est une croyance.
 
 Des entreprises très sérieuses l'ont découvert avec dix ans de copies parfaites : du mauvais dossier, chiffrées avec une clé perdue, ou illisibles depuis le changement de disque. Tous les voyants étaient verts. Aujourd'hui, nous allons casser des choses exprès, en commençant petit.
 
-Quatre pannes, de la plus banale à la plus grave : un fichier, un dossier, les réglages du système, puis le disque des copies lui-même. À chaque fois, la même méthode : **casser, constater, choisir la copie, restaurer, vérifier**. La vérification compte autant que le reste. « Opération terminée » veut dire que la commande est contente, pas que le comptable l'est.
+Quatre pannes, de la plus banale à la plus grave : un fichier, un dossier, les réglages du système, puis le disque des copies lui-même. À chaque fois, la même méthode : **casser, constater, choisir la copie, restaurer, vérifier**. La vérification compte autant que le reste. « Opération terminée » veut dire que la commande est contente, pas que la comptable l'est.
 
 ### Un fichier
 

@@ -77,7 +77,7 @@ Un dossier par machine, un dossier par date, et dedans un disque virtuel (`.vhdx
 ### Trois, deux, un
 
 ::: question
-La copie est sur `D:`. Quels accidents survit-elle ?
+La copie est sur `D:`. À quels accidents survit-elle ?
 :::
 
 | Accident | La copie sur `D:` |

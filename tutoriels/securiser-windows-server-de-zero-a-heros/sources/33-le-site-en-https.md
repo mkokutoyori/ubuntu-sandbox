@@ -24,7 +24,7 @@ Puis le mot de passe de Julien : on éteint l'accès anonyme, on allume `Basic`.
 
 ### Écouter à la porte
 
-Installons-nous sur `PC-ADMIN`, et demandons la page avec un compte d'essai. L'option `-v` de `curl` montre tout ce qui part sur le câble :
+Installons-nous sur `PC-ADMIN`, et demandons la page avec un **faux** mot de passe (jamais le vrai dans une démonstration). Nous serons refusés, `401`, et c'est sans importance : ce qui nous intéresse, c'est ce qui voyage. L'option `-v` de `curl` montre tout ce qui part sur le câble :
 
 {{step:ch33-ecoute}}
 

@@ -28,7 +28,7 @@ Créons la nôtre :
 
 {{step:ch29-creer}}
 
-Elle existe, et elle est vide. Remplissons-la :
+Elle existe, et elle est vide. Une GPO est rangée en deux morceaux, sa fiche dans l'annuaire (`AD Version`) et ses fichiers dans un partage du contrôleur, `SYSVOL` (`SysVol Version`) : le numéro augmente à chaque réglage, et les deux doivent rester égaux. Remplissons-la :
 
 {{step:ch29-remplir}}
 
@@ -104,7 +104,7 @@ Pour ne pas fatiguer les machines, un poste ne réécrit pas une GPO qui n'a pas
 Que se passe-t-il quand deux GPO disent le contraire ? Les stratégies s'appliquent dans un ordre fixe, et **la dernière appliquée l'emporte** :
 
 1. la stratégie **locale** de la machine ;
-2. celles du **site** ;
+2. celles du **site**, c'est-à-dire du lieu : un cabinet à deux adresses peut avoir deux sites, nous n'en avons qu'un ;
 3. celles du **domaine** ;
 4. celles des **OU**, de la plus haute à la plus proche de la machine.
 
