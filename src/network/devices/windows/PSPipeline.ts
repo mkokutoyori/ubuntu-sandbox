@@ -15,6 +15,7 @@
  *   formatter) converts back to a display string.
  */
 
+import { PSEnumValue } from '@/powershell/runtime/semantics/PSEnum';
 import { SERVICE_CONTROLLER } from '@/powershell/cmdlets/core/serviceControllerType';
 import { isSecureStringValue } from '@/powershell/credential/PSCredential';
 import { isMatchInfo, matchInfoText, searchedFromOf } from '@/powershell/runtime/matchInfo';
@@ -638,7 +639,11 @@ function renderObjectShort(value: unknown): string {
  *   -Property Name, Id     (select/reorder columns)
  *   -AutoSize              (minimize column widths)
  */
-export function formatTable(objects: PSObject[], args: string): string {
+function isNumberOfAView(value: unknown): boolean {
+  return typeof value === 'number' || typeof value === 'bigint' || (value instanceof PSNumber && !(value instanceof PSEnumValue));
+}
+
+export function formatTable(objects: PSObject[], args: string, isAlignedRight: (firstValue: unknown) => boolean = isRightAlignedScalar): string {
   if (objects.length === 0) return '';
 
   const tokens = tokenizeArgs(args);
@@ -691,7 +696,7 @@ export function formatTable(objects: PSObject[], args: string): string {
   const cells = objects.map(obj => columns.map(col => cellValue(obj, col)));
   const tableColumns: Array<TableColumn<number>> = columns.map((col, index) => ({
     header: col,
-    align: isRightAlignedScalar(cells[0][index].raw) ? 'right' : 'left',
+    align: isAlignedRight(cells[0][index].raw) ? 'right' : 'left',
     value: (rowIndex) => cells[rowIndex][index].text,
   }));
   const body = renderTable(
@@ -875,7 +880,7 @@ function predefinedView(objects: PSObject[]): string | null {
     if (certificates !== null) {
       return certificates.map(group => `\n\n   PSParentPath: ${group.parent}\n${certificateTable(group.rows)}`).join('');
     }
-    return fileSystemChildrenView(objects) ?? formatTable(objects, columns);
+    return fileSystemChildrenView(objects) ?? formatTable(objects, columns, isNumberOfAView);
   }
   return null;
 }
@@ -927,7 +932,7 @@ function partitionDiskGroups(objects: PSObject[]): string | null {
   }
   const columns = 'PartitionNumber, DriveLetter, Offset, Size, Type';
   return [...groups.entries()]
-    .map(([disk, rows]) => `\nDisk Number: ${disk}\n${formatTable(rows, columns)}`)
+    .map(([disk, rows]) => `\nDisk Number: ${disk}\n${formatTable(rows, columns, isNumberOfAView)}`)
     .join('\n');
 }
 

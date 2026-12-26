@@ -6,7 +6,9 @@
  * Measured before the change: booleans went left, dates went right, and every row was read instead of the first one.
  * A service has its own table, whatever its values: columns of 8, 18 and 38 characters, cut with an ellipsis
  * (DotNetTypes_format_ps1xml.cs, ViewsOf_System_ServiceProcess_ServiceController).
- * Discrimination: 5 of the 7 cases fail on the previous code. The numbers and the strings pass either way (non-regression).
+ * The columns of a predefined view carry their own side, left unless the view says otherwise (GenerateTableHeaderInfoFromDataBaseInfo):
+ * the booleans of Get-LocalUser stay left (non-regression, passes either way).
+ * Discrimination: 5 of the 8 cases fail on the previous code. The numbers and the strings pass either way (non-regression).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { WindowsPC } from '@/network/devices/WindowsPC';
@@ -61,5 +63,11 @@ describe('Format-Table aligns a column by the type of its first value', () => {
       'Running  EventLog           Windows Event Log',
       'Stopped  Paie               Calcul de la paie du cabinet Arpege e…',
     ]);
+  });
+
+  it('keeps the booleans of a predefined view on the left', async () => {
+    const { output } = await shell.processLine('Get-LocalUser Administrator,Guest');
+    expect(output.join('\n')).toMatch(/^Guest +False +Built-in/m);
+    expect(output.join('\n')).toMatch(/^Administrator True +Built-in/m);
   });
 });
