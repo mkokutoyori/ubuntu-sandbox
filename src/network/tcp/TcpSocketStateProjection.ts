@@ -77,6 +77,7 @@ export class TcpSocketStateProjection {
       remoteAddress: p.remoteIp,
       remotePort: p.remotePort,
       state: mapped,
+      viaIpv6: p.viaIpv6,
     });
   }
 

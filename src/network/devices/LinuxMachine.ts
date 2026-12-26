@@ -96,7 +96,7 @@ import { LinuxRsyncDaemon } from './linux/rsync/LinuxRsyncDaemon';
 import { accountsOf } from './linux/rsync/LinuxRsyncClient';
 import { apacheProcesses, chronydProcesses, nginxProcesses, postfixProcesses, unattendedUpgradesProcesses, sshdProcesses } from './linux/service/DaemonProcesses';
 import { LinuxTftpdService } from './linux/tftp/LinuxTftpdService';
-import { LinuxVsftpdService } from './linux/ftp/LinuxVsftpdService';
+import { LinuxVsftpdService, VSFTPD_DIED, isVsftpdOops, vsftpdSocket } from './linux/ftp/LinuxVsftpdService';
 import { LinuxRadvdService, type RadvdPortView, RADVD_CONFIG_PATH } from './linux/radvd/LinuxRadvdService';
 import { LinuxNfsService, EXPORTS_PATH, DEBIAN_EXPORTS_FILE } from './linux/nfs/LinuxNfsService';
 import { NfsMountedFileSystem } from '@/network/nfs/NfsMountedFileSystem';
@@ -2335,6 +2335,8 @@ export abstract class LinuxMachine extends EndHost
       },
       groupsOf: (username) => this.executor.userMgr.getUserGroups(username).map((g) => g.gid),
       authenticate: (service, username, password) => this.executor.authenticateService(service, username, password, { tty: 'ftp' }).ok,
+      localDate: (epochMs) => this.executor.localCtime(epochMs),
+      syslog: (line, severe) => { this.executor.logMgr.logAt(severe ? 'ftp.warning' : 'ftp.info', 'vsftpd', line, this.executor.serviceMgr.status('vsftpd')?.mainPid ?? 1); },
     });
     this.executor.registerServiceSocketServer('vsftpd', this.vsftpdService);
     this.executor.rsyncDaemon = new LinuxRsyncDaemon({
@@ -2364,7 +2366,8 @@ export abstract class LinuxMachine extends EndHost
     if (vfs.readFile(SAMBA_CONF_PATH) === null) vfs.writeFile(SAMBA_CONF_PATH, SAMBA_DEFAULT_CONF, 0, 0, 0o022);
     this.executor.serviceMgr.registerConfigCheck('vsftpd', () => {
       const loaded = this.vsftpdService?.loadSettings();
-      if (loaded && loaded.ok === false) return { ok: false, error: loaded.error, verbatim: true };
+      if (loaded && loaded.ok === false) return isVsftpdOops(loaded.error) ? { ok: false, mainExit: VSFTPD_DIED } : { ok: false, error: loaded.error, verbatim: true };
+      if (loaded) this.executor.serviceMgr.registerServiceListener('vsftpd', { processName: 'vsftpd', sockets: [vsftpdSocket(loaded.settings)] });
       return { ok: true };
     });
     this.executor.registerServiceSocketServer('nginx', this.nginxService);

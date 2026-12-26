@@ -55,6 +55,8 @@ export interface SocketEntry {
   uid?: number;
   boundDevice?: string;
   reusePort?: boolean;
+  dualStack?: boolean;
+  viaIpv6?: boolean;
   /**
    * Application-layer greeting the service writes as the first bytes on a
    * fresh TCP connection (e.g. `SSH-2.0-...\r\n`, `220 mail.example.com\r\n`).
@@ -136,7 +138,7 @@ export class SocketTable {
     pid?: number,
     processName?: string,
     banner?: string,
-    options?: { reuseAddr?: boolean; reusePort?: boolean; ownerUid?: number; boundDevice?: string; serviceName?: string },
+    options?: { reuseAddr?: boolean; reusePort?: boolean; ownerUid?: number; boundDevice?: string; serviceName?: string; dualStack?: boolean },
   ): SocketEntry {
     if (localPort !== 0 && options?.ownerUid !== undefined && this.bindingPolicy !== null
       && !this.bindingPolicy.permits(localPort, { uid: options.ownerUid })) {
@@ -176,6 +178,7 @@ export class SocketTable {
       uid: options?.ownerUid,
       boundDevice: options?.boundDevice,
       ...(options?.reusePort === true ? { reusePort: true } : {}),
+      ...(options?.dualStack === true ? { dualStack: true } : {}),
     };
 
     this.put(entry);
@@ -387,6 +390,7 @@ export class SocketTable {
     state: SocketState;
     pid?: number;
     processName?: string;
+    viaIpv6?: boolean;
   }): SocketEntry {
     const existing = params.remoteAddress === '*' ? undefined : this.findConnection(params);
     if (existing !== undefined) {
@@ -406,6 +410,7 @@ export class SocketTable {
       state: params.state,
       pid: params.pid,
       processName: params.processName,
+      ...(params.viaIpv6 === true ? { viaIpv6: true } : {}),
     };
     this.put(entry);
     return entry;

@@ -3005,6 +3005,10 @@ export class LinuxCommandExecutor {
     };
   }
 
+  localCtime(epochMs: number): string {
+    return formatCtime(new Date(epochMs), this.localZone());
+  }
+
   rsyncTimestamp(seconds: number): string {
     const at = ZonedDate.in(seconds * 1000, this.localZone());
     const two = (value: number): string => String(value).padStart(2, '0');
