@@ -118,6 +118,7 @@ import type {
   NeighborInfo,
 } from '@/powershell/providers/PSProviders';
 import { POWERSHELL_HOME, POWERSHELL_HOST_APPLICATION, type PSValue } from '@/powershell/runtime/PSEnvironment';
+import type { AccountLockoutState } from '@/network/devices/windows/server/ad/adUser';
 import type { AddsForestOptions } from '@/network/devices/windows/server/ad/adFunctionalLevels';
 import type { GroupWriteOptions, OrgUnitWriteOptions, UserStateChanges, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
 import type { AdComputer, AdGroup, AdUser, Gpo } from '@/network/devices/windows/server/ad/AdTypes';
@@ -891,7 +892,7 @@ class WindowsAdAdapter implements IAdProvider {
   listLockedOutUsers(): Array<{ sam: string; name: string; badPwdCount: number }> {
     return this.requireStore('Search-ADAccount').listLockedOutUsers();
   }
-  lockoutState(identity: string): { lockedOut: boolean; badLogonCount: number; lockoutTime: Date | null } {
+  lockoutState(identity: string): AccountLockoutState {
     return this.requireStore('Get-ADUser').lockoutState(identity);
   }
   removeUser(identity: string): AdOpResult {

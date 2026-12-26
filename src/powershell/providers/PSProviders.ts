@@ -34,6 +34,7 @@ import type {
 } from '@/network/devices/windows/server/dhcp/WindowsDhcpv6';
 import type { GroupWriteOptions, OrgUnitWriteOptions, UserStateChanges, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
 
+import type { AccountLockoutState } from '@/network/devices/windows/server/ad/adUser';
 import type { AddsForestOptions } from '@/network/devices/windows/server/ad/adFunctionalLevels';
 import type { RemoteDirectoryTarget } from './adRemoteDirectory';
 import type { NetRouteIdentity, NetRouteUpdate } from '@/network/devices/windows/netRoute';
@@ -393,7 +394,7 @@ export interface IAdProvider {
   listObjectsWithSpns(): Array<{ name: string; servicePrincipalNames: string[] }>;
   /** `Search-ADAccount -LockedOut`. */
   listLockedOutUsers(): Array<{ sam: string; name: string; badPwdCount: number }>;
-  lockoutState(identity: string): { lockedOut: boolean; badLogonCount: number; lockoutTime: Date | null };
+  lockoutState(identity: string): AccountLockoutState;
 
   newGroup(sam: string, scope: AdGroupInfo['scope'], path?: string, category?: AdGroupInfo['category'], opts?: GroupWriteOptions): AdOpResult;
   setGroup(identity: string, attributes: Record<string, string>, target?: RemoteDirectoryTarget): AdOpResult;

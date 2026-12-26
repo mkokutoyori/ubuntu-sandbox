@@ -20,7 +20,6 @@ import { decodeGpoVersion, gpoIdOf, nextGpoVersion } from './adGpo';
 import { simulationDate } from '@/network/core/SystemClock';
 
 import { DirectoryTree, type SearchScope, type DirectoryEntry, type EntryReplMeta, type Modification } from './ldap/DirectoryTree';
-import { toFileTime } from '../../fileTime';
 import type { DirectoryRecord } from '../../domain/DomainAccountQueries';
 import type { LdapFilter } from './ldap/LdapFilter';
 import { dnEquals, parseDN, formatDN, leafValue, type DistinguishedName } from './ldap/LdapDN';
@@ -40,7 +39,7 @@ import type { AttributeSchema, ObjectClassSchema, SchemaOpResult } from './schem
 import { TrustRegistry, type TrustDirection, type TrustOpResult, type TrustInfo, type TrustRecord } from './forest/TrustRelationship';
 import { AD_FUNCTIONAL_LEVELS, DEFAULT_AD_FUNCTIONAL_LEVEL } from './adFunctionalLevels';
 import { OU_PROPERTIES, PROTECTION_OBJECT_RIGHTS, PROTECTION_PARENT_RIGHT, isProtectionAce, protectionAce } from './adOrganizationalUnit';
-import { ACCOUNT_CONTROL_FLAGS, LOGON_TIME_SYNC_INTERVAL_DAYS, NEVER_EXPIRES, USER_ACCOUNT_CONTROL, USER_FLAGS, USER_PROPERTIES, CHANGE_PASSWORD_TRUSTEES, accountExpiresDate, accountExpiresValue, applyUserFlag, cannotChangePasswordAce, fileTimeInstant, isCannotChangePasswordAce, passwordExpiryInstant, readUserFlag } from './adUser';
+import { type AccountLockoutState, fileTimeValue, passwordHasExpired, withFileTimeInstants, ACCOUNT_CONTROL_FLAGS, LOGON_TIME_SYNC_INTERVAL_DAYS, NEVER_EXPIRES, USER_ACCOUNT_CONTROL, USER_FLAGS, USER_PROPERTIES, CHANGE_PASSWORD_TRUSTEES, accountExpiresDate, accountExpiresValue, applyUserFlag, cannotChangePasswordAce, fileTimeInstant, isCannotChangePasswordAce, passwordExpiryInstant, readUserFlag } from './adUser';
 import { GROUP_PROPERTIES, MEMBER_ALREADY_IN_GROUP, MEMBER_NOT_IN_GROUP, groupNestingProblem, groupTypeParts, groupTypeValue } from './adGroup';
 import { RECYCLE_BIN_FEATURE, findOptionalFeature, forestModeAdmits, requiredForestModeFor } from './adOptionalFeatures';
 import { getForestForDomain } from './forest/Forest';
@@ -282,7 +281,7 @@ export class DirectoryStore {
     for (const objectClass of delta.schema.classes) this.schema.newObjectClass(objectClass);
     const depth = (dn: string): number => parseDN(dn).length;
     for (const entry of [...delta.entries].sort((a, b) => depth(a.dn) - depth(b.dn))) {
-      this.tree.restoreEntry(parseDN(entry.dn), entry.attributes, entry.replMeta);
+      this.tree.restoreEntry(parseDN(entry.dn), withFileTimeInstants(entry.attributes), entry.replMeta);
     }
     for (const dn of [...delta.removedDns].sort((a, b) => depth(b) - depth(a))) this.tree.deleteEntry(parseDN(dn));
     for (const { dn, rules } of delta.acls) this.acls.set(dn, rules.map((r) => ({ ...r })));
@@ -1097,7 +1096,7 @@ export class DirectoryStore {
       department: opts.department ? [opts.department] : [],
       title: opts.title ? [opts.title] : [],
       mail: opts.emailAddress ? [opts.emailAddress] : [],
-      pwdLastSet: [opts.changePasswordAtLogon ? '0' : this.now().toISOString()],
+      pwdLastSet: [opts.changePasswordAtLogon ? '0' : fileTimeValue(this.now())],
       whenCreated: [this.now().toISOString()],
       accountExpires: [opts.accountExpires ?? NEVER_EXPIRES],
       servicePrincipalName: opts.spns ?? [],
@@ -1143,7 +1142,7 @@ export class DirectoryStore {
 
   private projectUserProperties(entry: DirectoryEntry): Record<string, string> {
     const known = new Set(['objectclass', 'objectguid', 'cn', 'name', 'samaccountname', 'objectsid', 'useraccountcontrol',
-      'userpassword', 'pwdlastset', 'accountexpires', 'serviceprincipalname', 'memberof', 'ou']);
+      'userpassword', 'serviceprincipalname', 'memberof', 'ou']);
     const out: Record<string, string> = {};
     for (const spec of USER_PROPERTIES) {
       known.add(spec.ldap.toLowerCase());
@@ -1197,8 +1196,8 @@ export class DirectoryStore {
       enabled: isEnabledFromUac(entry.attributes.get('useraccountcontrol')),
       password: firstOf(entry.attributes.get('userpassword')),
       emailAddress: firstOf(entry.attributes.get('mail')),
-      passwordLastSet: firstOf(entry.attributes.get('pwdlastset')),
-      passwordNeverExpires: (Number(firstOf(entry.attributes.get('useraccountcontrol'))) & UAC.DONT_EXPIRE_PASSWORD) !== 0,
+      passwordLastSet: fileTimeInstant(firstOf(entry.attributes.get('pwdlastset'))),
+      passwordNeverExpires: this.passwordNeverExpires(entry),
       memberOf: (entry.attributes.get('memberof') ?? []).map(dnStr => this.samOfDn(dnStr)).filter((s): s is string => s !== null),
       fullName: firstOf(entry.attributes.get('displayname')),
       properties: this.projectUserProperties(entry),
@@ -1241,14 +1240,14 @@ export class DirectoryStore {
     }
     if (opts.accountExpires !== undefined) changes.push({ op: 'replace', type: 'accountExpires', values: [opts.accountExpires] });
     if (opts.changePasswordAtLogon !== undefined && opts.password === undefined) {
-      changes.push({ op: 'replace', type: 'pwdLastSet', values: [opts.changePasswordAtLogon ? '0' : this.now().toISOString()] });
+      changes.push({ op: 'replace', type: 'pwdLastSet', values: [opts.changePasswordAtLogon ? '0' : fileTimeValue(this.now())] });
     }
     if (opts.cannotChangePassword !== undefined) this.setCannotChangePassword(sam, opts.cannotChangePassword);
     for (const [type, value] of Object.entries(opts.attributes ?? {})) changes.push({ op: 'replace', type, values: value === '' ? [] : [value] });
     if (opts.fullName !== undefined) changes.push({ op: 'replace', type: 'displayName', values: opts.fullName ? [opts.fullName] : [] });
     if (opts.password !== undefined) {
       changes.push({ op: 'replace', type: 'userPassword', values: [opts.password] });
-      changes.push({ op: 'replace', type: 'pwdLastSet', values: [opts.changePasswordAtLogon ? '0' : this.now().toISOString()] });
+      changes.push({ op: 'replace', type: 'pwdLastSet', values: [opts.changePasswordAtLogon ? '0' : fileTimeValue(this.now())] });
     }
     if (opts.department !== undefined) changes.push({ op: 'replace', type: 'department', values: opts.department ? [opts.department] : [] });
     if (opts.title !== undefined) changes.push({ op: 'replace', type: 'title', values: opts.title ? [opts.title] : [] });
@@ -1278,7 +1277,7 @@ export class DirectoryStore {
   }
 
   private lockedAtMs(entry: DirectoryEntry): number {
-    return Number(firstOf(entry.attributes.get('lockouttime'))) || 0;
+    return fileTimeInstant(firstOf(entry.attributes.get('lockouttime')))?.getTime() ?? 0;
   }
 
   private lockoutActive(entry: DirectoryEntry): boolean {
@@ -1298,19 +1297,19 @@ export class DirectoryStore {
     const entry = this.findUserEntry(sam);
     if (!entry) return;
     const policy = this.lockoutPolicyFor(sam);
-    const nowMs = this.now().getTime();
+    const now = this.now();
     const lockRanOut = this.lockedAtMs(entry) !== 0 && !this.lockoutActive(entry);
-    const lastBadAt = Number(firstOf(entry.attributes.get('badpasswordtime'))) || 0;
-    const windowElapsed = lastBadAt !== 0 && nowMs - lastBadAt > policy.windowMinutes * 60_000;
+    const lastBadAt = fileTimeInstant(firstOf(entry.attributes.get('badpasswordtime')))?.getTime() ?? 0;
+    const windowElapsed = lastBadAt !== 0 && now.getTime() - lastBadAt > policy.windowMinutes * 60_000;
     const previous = lockRanOut || windowElapsed ? 0 : Number(firstOf(entry.attributes.get('badpwdcount'))) || 0;
     const next = previous + 1;
     const changes: { op: 'replace'; type: string; values: string[] }[] = [
       { op: 'replace', type: 'badPwdCount', values: [String(next)] },
-      { op: 'replace', type: 'badPasswordTime', values: [String(nowMs)] },
+      { op: 'replace', type: 'badPasswordTime', values: [fileTimeValue(now)] },
     ];
     if (lockRanOut) changes.push({ op: 'replace', type: 'lockoutTime', values: [] });
     if (policy.threshold > 0 && next >= policy.threshold) {
-      changes.push({ op: 'replace', type: 'lockoutTime', values: [String(nowMs)] });
+      changes.push({ op: 'replace', type: 'lockoutTime', values: [fileTimeValue(now)] });
     }
     this.tree.modifyEntry(entry.dn, changes);
   }
@@ -1330,10 +1329,10 @@ export class DirectoryStore {
     }
     const published = fileTimeInstant(firstOf(entry.attributes.get('lastlogontimestamp')));
     if (published === null || now.getTime() - published.getTime() >= LOGON_TIME_SYNC_INTERVAL_DAYS * 86_400_000) {
-      changes.push({ op: 'replace', type: 'lastLogonTimestamp', values: [String(toFileTime(now))] });
+      changes.push({ op: 'replace', type: 'lastLogonTimestamp', values: [fileTimeValue(now)] });
     }
     if (changes.length > 0) this.tree.modifyEntry(entry.dn, changes);
-    this.tree.recordLocally(entry.dn, 'lastLogon', String(toFileTime(now)));
+    this.tree.recordLocally(entry.dn, 'lastLogon', fileTimeValue(now));
   }
 
   searchRecords(baseDn: DistinguishedName, scope: SearchScope, filter: LdapFilter, wanted: readonly string[]): DirectoryRecord[] {
@@ -1379,9 +1378,12 @@ export class DirectoryStore {
     };
   }
 
+  private passwordNeverExpires(entry: DirectoryEntry): boolean {
+    return (Number(firstOf(entry.attributes.get('useraccountcontrol'))) & UAC.DONT_EXPIRE_PASSWORD) !== 0;
+  }
+
   private passwordExpiry(entry: DirectoryEntry): Date | null {
-    const neverExpires = (Number(firstOf(entry.attributes.get('useraccountcontrol'))) & UAC.DONT_EXPIRE_PASSWORD) !== 0;
-    return passwordExpiryInstant(firstOf(entry.attributes.get('pwdlastset')), neverExpires, this.passwordAgesOf(this.resultantPsoEntry(entry)).maximum);
+    return passwordExpiryInstant(fileTimeInstant(firstOf(entry.attributes.get('pwdlastset'))), this.passwordNeverExpires(entry), this.passwordAgesOf(this.resultantPsoEntry(entry)).maximum);
   }
 
   private passwordExpiryValue(entry: DirectoryEntry): string {
@@ -1389,10 +1391,12 @@ export class DirectoryStore {
   }
 
   private computedAccountControl(entry: DirectoryEntry): number {
-    const expiry = this.passwordExpiry(entry);
+    const expired = passwordHasExpired({
+      changeAtLogon: firstOf(entry.attributes.get('pwdlastset')) === '0', neverExpires: this.passwordNeverExpires(entry), expiry: this.passwordExpiry(entry),
+    }, this.now());
     return (this.lockoutActive(entry) ? USER_ACCOUNT_CONTROL.LOCKOUT : 0)
       | (this.cannotChangePassword(formatDN(entry.dn)) ? USER_ACCOUNT_CONTROL.PASSWD_CANT_CHANGE : 0)
-      | (expiry !== null && this.now().getTime() > expiry.getTime() ? USER_ACCOUNT_CONTROL.PASSWORD_EXPIRED : 0);
+      | (expired ? USER_ACCOUNT_CONTROL.PASSWORD_EXPIRED : 0);
   }
 
   isLockedOut(sam: string): boolean {
@@ -1455,14 +1459,15 @@ export class DirectoryStore {
       }));
   }
 
-  lockoutState(sam: string): { lockedOut: boolean; badLogonCount: number; lockoutTime: Date | null } {
+  lockoutState(sam: string): AccountLockoutState {
     const entry = this.findUserEntry(sam);
-    if (!entry) return { lockedOut: false, badLogonCount: 0, lockoutTime: null };
+    if (!entry) return { lockedOut: false, badLogonCount: 0, lockoutTime: null, lastBadPasswordAt: null };
     const lockedAt = this.lockedAtMs(entry);
     return {
       lockedOut: this.lockoutActive(entry),
       badLogonCount: Number(firstOf(entry.attributes.get('badpwdcount'))) || 0,
       lockoutTime: lockedAt === 0 ? null : new Date(lockedAt),
+      lastBadPasswordAt: fileTimeInstant(firstOf(entry.attributes.get('badpasswordtime'))),
     };
   }
 
@@ -1688,7 +1693,7 @@ export class DirectoryStore {
       description: opts.description ? [opts.description] : [],
       'msDS-ManagedPasswordInterval': [String(opts.managedPasswordIntervalDays ?? 30)],
       'msDS-GroupMSAMembership': opts.principalsAllowed ?? [],
-      pwdLastSet: [this.now().toISOString()],
+      pwdLastSet: [fileTimeValue(this.now())],
     }));
     return res.ok ? { ok: true, message: '' } : { ok: false, message: 'An object with that name already exists.' };
   }
@@ -1712,7 +1717,7 @@ export class DirectoryStore {
       managedPasswordIntervalDays: Number(firstOf(entry.attributes.get('msds-managedpasswordinterval'))) || 30,
       hostComputerDn,
       servicePrincipalNames: entry.attributes.get('serviceprincipalname') ?? [],
-      passwordLastSet: firstOf(entry.attributes.get('pwdlastset')),
+      passwordLastSet: fileTimeInstant(firstOf(entry.attributes.get('pwdlastset'))),
     };
   }
 

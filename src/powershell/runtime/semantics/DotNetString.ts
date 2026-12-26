@@ -30,7 +30,7 @@ function charSet(argument: PSValue): Set<string> {
   return new Set(items.map(textOf).join('').split(''));
 }
 
-function failing(method: string, argumentCount: number, message: string): never {
+export function failing(method: string, argumentCount: number, message: string): never {
   throw new PSRuntimeError(`Exception calling "${method}" with "${argumentCount}" argument(s): "${message}"`, METHOD_INVOCATION);
 }
 

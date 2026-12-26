@@ -118,6 +118,13 @@ export function isCannotChangePasswordAce(ace: { rights: string; accessControlTy
 
 export const NEVER_EXPIRES = '9223372036854775807';
 
+export interface AccountLockoutState {
+  readonly lockedOut: boolean;
+  readonly badLogonCount: number;
+  readonly lockoutTime: Date | null;
+  readonly lastBadPasswordAt: Date | null;
+}
+
 export function fileTimeValue(date: Date): string {
   return String(toFileTime(date));
 }
@@ -139,6 +146,13 @@ export const LOGON_TIME_SYNC_INTERVAL_DAYS = 14;
 export function passwordExpiryInstant(passwordLastSet: Date | null, neverExpires: boolean, maximumAgeDays: number): Date | null {
   if (neverExpires || maximumAgeDays <= 0 || passwordLastSet === null) return null;
   return new Date(passwordLastSet.getTime() + maximumAgeDays * 86_400_000);
+}
+
+export function passwordHasExpired(
+  state: { readonly changeAtLogon: boolean; readonly neverExpires: boolean; readonly expiry: Date | null }, now: Date,
+): boolean {
+  if (state.neverExpires) return false;
+  return state.changeAtLogon || (state.expiry !== null && now.getTime() > state.expiry.getTime());
 }
 
 const STORED_INSTANTS: ReadonlySet<string> = new Set(['pwdlastset', 'badpasswordtime', 'lockouttime']);

@@ -34,7 +34,7 @@ import { securePasswordOf } from './SecurePassword';
 import type { DirectoryAuditPort } from '@/network/devices/windows/DirectoryAuditPort';
 import { type AdFunctionalLevel, adFunctionalLevelKeywords, parseAdFunctionalLevel } from '@/network/devices/windows/server/ad/adFunctionalLevels';
 import { OU_PROPERTIES, OU_PROPERTY_PARAMETERS } from '@/network/devices/windows/server/ad/adOrganizationalUnit';
-import { ACCOUNT_CONTROL_FLAGS, USER_FLAGS, USER_FLAG_PARAMETERS, USER_PROPERTIES, USER_PROPERTY_PARAMETERS, accountExpiresValue, passwordExpiryInstant } from '@/network/devices/windows/server/ad/adUser';
+import { ACCOUNT_CONTROL_FLAGS, USER_FLAGS, USER_FLAG_PARAMETERS, USER_PROPERTIES, USER_PROPERTY_PARAMETERS, accountExpiresValue, passwordExpiryInstant, passwordHasExpired } from '@/network/devices/windows/server/ad/adUser';
 import { OU_DEFAULT_PROPERTIES, USER_DEFAULT_PROPERTIES, GROUP_DEFAULT_PROPERTIES, COMPUTER_DEFAULT_PROPERTIES, adView } from './adPropertySets';
 import { rootDnOf } from '@/network/devices/windows/domain/DcHostnameDiscovery';
 import { promotionRestartsComputer } from '@/network/devices/windows/server/ad/adPromotionPolicy';
@@ -278,7 +278,7 @@ function userToPSObject(u: AdUserInfo): Record<string, PSValue> {
     SamAccountName: u.sam, UserPrincipalName: u.upn, DistinguishedName: u.dn, SID: u.sid,
     Enabled: u.enabled, MemberOf: [...u.memberOfDns], Name: u.commonName || u.sam, ObjectGUID: u.guid,
     ObjectClass: 'user', Department: u.department, Title: u.title, EmailAddress: u.emailAddress,
-    PasswordLastSet: (u.passwordLastSet ? new Date(u.passwordLastSet) : '') as unknown as PSValue,
+    PasswordLastSet: (u.passwordLastSet ?? '') as unknown as PSValue,
     ServicePrincipalNames: [...u.servicePrincipalNames],
     ProfilePath: u.profilePath, HomeDirectory: u.homeDirectory, HomeDrive: u.homeDrive,
     AccountExpirationDate: (u.accountExpirationDate ?? '') as unknown as PSValue,
@@ -635,10 +635,11 @@ function userWithAccountState(ad: ReturnType<typeof requireAd>, now: Date, u: Ad
   const lockout = ad.lockoutState(u.sam);
   obj.LockedOut = lockout.lockedOut;
   obj.BadLogonCount = lockout.badLogonCount;
-  obj.lockoutTime = (lockout.lockoutTime ?? '') as unknown as PSValue;
+  obj.AccountLockoutTime = (lockout.lockoutTime ?? '') as unknown as PSValue;
+  obj.LastBadPasswordAttempt = (lockout.lastBadPasswordAt ?? '') as unknown as PSValue;
   obj.PasswordNeverExpires = neverExpires;
   const expiry = passwordExpiryInstant(u.passwordLastSet, neverExpires, effective.maxPasswordAgeDays);
-  obj.PasswordExpired = expiry !== null && now.getTime() > expiry.getTime();
+  obj.PasswordExpired = passwordHasExpired({ changeAtLogon: u.changePasswordAtLogon, neverExpires, expiry }, now);
   return obj;
 }
 
@@ -1498,7 +1499,7 @@ function serviceAccountToPSObject(a: AdServiceAccountInfo): Record<string, PSVal
     ServicePrincipalNames: [...a.servicePrincipalNames],
     ManagedPasswordInterval: a.managedPasswordIntervalDays,
     PrincipalsAllowedToRetrieveManagedPassword: [...a.principalsAllowed],
-    PasswordLastSet: (a.passwordLastSet ? new Date(a.passwordLastSet) : '') as unknown as PSValue,
+    PasswordLastSet: (a.passwordLastSet ?? '') as unknown as PSValue,
     HostComputer: a.hostComputerDn,
   };
 }
