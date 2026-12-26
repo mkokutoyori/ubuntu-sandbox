@@ -172,18 +172,23 @@ describe('sealed journal files', () => {
     expect(tagCounts(l.exec).every((count) => count >= 1)).toBe(true);
   });
 
-  it('one more tag is appended for every sealing interval the simulated clock crosses', async () => {
+  it('one tag closes the intervals crossed before an entry, however many, as 249 does', async () => {
     const { lab: l } = await sealedHost();
     const before = tagCounts(l.exec).at(-1) ?? 0;
     l.exec.execute('logger -t probe first');
     l.server.advanceTime(5 * 60 * 1000);
     l.exec.execute('logger -t probe second');
     const afterOne = tagCounts(l.exec).at(-1) ?? 0;
+    const stamps = (): number[] => [...l.exec.execute('journalctl -o export').matchAll(/^__REALTIME_TIMESTAMP=(\d+)/gm)].map((match) => Number(match[1]));
+    const known = stamps().length;
     expect(afterOne).toBeGreaterThan(before);
     l.server.advanceTime(20 * 60 * 1000);
     l.exec.execute('logger -t probe third');
     const afterMany = tagCounts(l.exec).at(-1) ?? 0;
-    expect(afterMany - afterOne).toBeGreaterThanOrEqual(4);
+    const written = new Set(stamps().slice(known));
+    expect(written.size).toBeGreaterThan(0);
+    expect(afterMany).toBeGreaterThan(afterOne);
+    expect(afterMany - afterOne).toBeLessThanOrEqual(written.size);
   });
 
   it('--verify-key accepts the key it was set up with and reports the validated period', async () => {

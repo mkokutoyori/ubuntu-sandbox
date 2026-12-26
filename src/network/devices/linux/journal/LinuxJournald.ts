@@ -4,6 +4,7 @@ import { defaultJournaldSettings, JournaldServer, type JournaldHost, type Journa
 import { type JournalFileInfo, type VacuumResult, type VacuumSpec } from './JournalctlTool';
 import { type JournalRecord } from './JournalRecord';
 import { formatBytes, utf8 } from './JournalText';
+import type { JournalFormat } from './format/JournalLayout';
 import type { SealKey } from './seal/SealChain';
 import type { ForwardedMessage } from './JournalForwarders';
 import { concatBytes } from '@/crypto/encoding';
@@ -19,6 +20,7 @@ export interface JournaldPlatform {
   persistentStorage(): boolean;
   filesystem(): { sizeBytes: number; availableBytes: number };
   trustedClock(): boolean;
+  fileFormat?: JournalFormat;
   filesChanged?(): void;
   sealingKey?(): SealKey | null;
   schedule?(delayMs: number, callback: () => void): () => void;
@@ -90,8 +92,9 @@ export class LinuxJournald {
       persistent: () => platform.persistentStorage(),
       trustedClock: () => platform.trustedClock(),
       filesystem: () => platform.filesystem(),
-      fileIds: (stem, serial) => ({ fileId: hex128(`file:${this.foundingBootId}:${stem}:${serial}`), seqnumId: hex128(`seqnum:${this.foundingBootId}`), machineId: platform.machineId() }),
+      fileIds: (stem, serial) => ({ fileId: hex128(`file:${this.foundingBootId}:${stem}:${serial}`), seqnumId: hex128(`seqnum:${this.foundingBootId}`), machineId: platform.machineId(), bootId: this.bootId }),
       filesChanged: () => platform.filesChanged?.(),
+      format: platform.fileFormat,
       sealingKey: platform.sealingKey === undefined ? undefined : () => platform.sealingKey!(),
       schedule: platform.schedule === undefined ? undefined : (delayMs, callback) => platform.schedule!(delayMs, callback),
       announceSpace: (space) => this.spaceUsageMessage(space),

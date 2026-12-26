@@ -1212,10 +1212,6 @@ Brulerie (`linux-server`) :
   `systemd-modules-load.service`, `rsync.service`...) : `/etc/init.d/procps status` repond `could not be found` et `systemctl enable rsync`
   dit `is not a native service`. Pour la meme raison les scripts de `dnsmasq`, `sysstat`, `ntpsec`, `lm-sensors` et `nfs-common` ne sont pas
   poses. Il manque aussi `systemd-sysv-generator` : un script ecrit a la main ne devient pas une unite `generated`.
-- **Fichiers du journal au format de systemd 252+** : `JournalImage`/`JournalLayout` ecrivent des fichiers COMPACT (offsets de 32 bits),
-  les drapeaux `TAIL_ENTRY_BOOT_ID` / `SEALED_CONTINUOUS` et l'en-tete agrandi de 252/254, quand le journald 249.11 de la machine ecrit le
-  format a 64 bits (`src/libsystemd/sd-journal/journal-def.h`, v249) ; `journalctl --header` et `--verify` montrent donc des drapeaux
-  qu'un vrai 22.04 n'a pas.
 - **`systemd-run` sans unites `.path` ni unites `.scope` chargees** : le gestionnaire ne modele que les types service, socket, timer et target.
   `systemd-run --path-property=...` repond `Unit type path does not support transient units.` (un vrai 249 cree l'unite : il faut un moteur
   de surveillance de chemins) ; `systemd-run --scope` tourne dans son groupe de controle et ecrit son fichier, mais `systemctl status X.scope`
@@ -1227,8 +1223,7 @@ Brulerie (`linux-server`) :
   `Reconfigure` de network1, `EnableUnitFiles` et les proprietes a structures (`Conditions`, `SystemCallFilter`...) de systemd1.
   `busctl monitor` et `capture` sont refuses : le simulateur appelle les services sans file de messages a observer.
 **Pourquoi ce n'est pas ferme** : chaque unite manquante demande que son programme
-(`systemd-sysctl`, `rsync --daemon`, `lvmpolld`...) tourne vraiment, et le generateur que ces unites existent d'abord ;
-reecrire le format des fichiers du journal demande des enregistrements d'un vrai 249 (les oracles sont ceux d'un 255).
+(`systemd-sysctl`, `rsync --daemon`, `lvmpolld`...) tourne vraiment, et le generateur que ces unites existent d'abord.
 
 ### [systemd] montages reseau a l'amorcage : seules les lignes de l'unite `.mount` sont ecrites
 Mesure (sonde `probe-a-reopened-machine-mounts-its-network-filesystems.test.ts`) : une machine rouverte monte les lignes reseau de

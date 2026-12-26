@@ -9,6 +9,7 @@ import { concatBytes } from '@/crypto/encoding';
 
 const OBJECT_COMPRESSED_MASK = 7;
 const COMPATIBLE_SUPPORTED = 1 | 2 | 4;
+const COMPATIBLE_SUPPORTED_BY_249 = 1;
 const UINT64_NONE = U64_MAX;
 const CHAIN_CACHE_MAX = 20;
 const TEST_FOUND = 0;
@@ -63,6 +64,7 @@ export function verifyJournal(
 }
 
 class Verification {
+  private readonly modern: boolean;
   private readonly log: string[] = [];
   private position = 0n;
   private readonly chainCache = new Map<bigint, ChainCacheItem>();
@@ -77,7 +79,9 @@ class Verification {
     private readonly journal: JournalView,
     private readonly key: VerificationKey | null,
     private readonly formatTimestamp: (usec: number) => string,
-  ) {}
+  ) { this.modern = journal.compact; }
+
+  private detailed(message: string, detail: string): string { return this.modern ? `${message} (${detail})` : message; }
 
   private error(offset: bigint | number, message: string): void {
     this.log.push(`${hex6(offset)}: ${message}`);
@@ -112,7 +116,7 @@ class Verification {
   private verify(): { first: bigint; validated: bigint; last: bigint } {
     const { journal } = this;
     const sealedKey = this.key;
-    if ((journal.compatibleFlags & ~COMPATIBLE_SUPPORTED) !== 0) {
+    if ((journal.compatibleFlags & ~(this.modern ? COMPATIBLE_SUPPORTED : COMPATIBLE_SUPPORTED_BY_249)) !== 0) {
       this.log.push('Cannot verify file with unknown extensions.');
       this.fail('EOPNOTSUPP');
     }
@@ -123,7 +127,7 @@ class Verification {
       }
     }
     this.position = 0n;
-    if (journal.sealed && !journal.sealedContinuous) {
+    if (this.modern && journal.sealed && !journal.sealedContinuous) {
       this.log.push(`${hex6(0)}: This log file was sealed with an old journald version where the sequence of seals might not be continuous. We cannot guarantee completeness.`);
     }
     const headerSize = journal.header(HEADER.headerSize);
@@ -148,6 +152,7 @@ class Verification {
     let maxEntryRealtime = 0n;
     let lastEpoch = 0n;
     let lastTagRealtime = 0n;
+    let lastSealedRealtime = 0n;
     let lastTag = 0n;
     let foundLast = false;
     this.position = headerSize;
@@ -155,13 +160,14 @@ class Verification {
       if (tailObjectOffset === 0n) break;
       const found = journal.moveToObject(OBJECT_UNUSED, this.position);
       if (!found.ok) {
-        this.errorErrno(this.position, found.errno, 'Invalid object');
+        if (this.modern) this.errorErrno(this.position, found.errno, 'Invalid object');
+        else this.error(this.position, 'Invalid object');
         this.fail(found.errno);
       }
       const at = found.offset;
       const p = this.position;
       if (p > tailObjectOffset) {
-        this.error(HEADER.tailObjectOffset, `Invalid tail object pointer (${p} > ${tailObjectOffset})`);
+        this.error(HEADER.tailObjectOffset, this.detailed('Invalid tail object pointer', `${p} > ${tailObjectOffset}`));
         this.fail('EBADMSG');
       }
       nObjects++;
@@ -172,7 +178,7 @@ class Verification {
       }
       const flags = journal.objectFlags(at);
       if (((flags & 1) !== 0 ? 1 : 0) + ((flags & 2) !== 0 ? 1 : 0) + ((flags & 4) !== 0 ? 1 : 0) > 1) {
-        this.error(p, `Object has multiple compression flags set (flags: 0x${flags.toString(16)})`);
+        this.error(p, this.detailed('Object has multiple compression flags set', `flags: 0x${flags.toString(16)}`));
         this.fail('EINVAL');
       }
       if ((flags & 1) !== 0 && (journal.incompatibleFlags & 1) === 0) {
@@ -203,16 +209,16 @@ class Verification {
           this.entryOffsets.push(p);
           const realtime = journal.u64(at + ENTRY.realtime);
           if (realtime < lastTagRealtime) {
-            this.error(p, `Older entry after newer tag (${realtime} < ${lastTagRealtime})`);
+            this.error(p, this.detailed('Older entry after newer tag', `${realtime} < ${lastTagRealtime}`));
             this.fail('EBADMSG');
           }
           const seqnum = journal.u64(at + ENTRY.seqnum);
           if (!entrySeqnumSet && seqnum !== journal.header(HEADER.headEntrySeqnum)) {
-            this.error(p, `Head entry sequence number incorrect (${seqnum} != ${journal.header(HEADER.headEntrySeqnum)})`);
+            this.error(p, this.detailed('Head entry sequence number incorrect', `${seqnum} != ${journal.header(HEADER.headEntrySeqnum)}`));
             this.fail('EBADMSG');
           }
           if (entrySeqnumSet && entrySeqnum >= seqnum) {
-            this.error(p, `Entry sequence number out of synchronization (${entrySeqnum} >= ${seqnum})`);
+            this.error(p, this.detailed('Entry sequence number out of synchronization', `${entrySeqnum} >= ${seqnum}`));
             this.fail('EBADMSG');
           }
           entrySeqnum = seqnum;
@@ -220,14 +226,14 @@ class Verification {
           const monotonic = journal.u64(at + ENTRY.monotonic);
           const bootId = journal.slice(at + ENTRY.bootId, 16);
           if (entryMonotonicSet && Buffer.from(entryBootId).equals(Buffer.from(bootId)) && entryMonotonic > monotonic) {
-            this.error(p, `Entry timestamp out of synchronization (${entryMonotonic} > ${monotonic})`);
+            this.error(p, this.detailed('Entry timestamp out of synchronization', `${entryMonotonic} > ${monotonic}`));
             this.fail('EBADMSG');
           }
           entryMonotonic = monotonic;
           entryBootId = Uint8Array.from(bootId);
           entryMonotonicSet = true;
           if (!entryRealtimeSet && realtime !== journal.header(HEADER.headEntryRealtime)) {
-            this.error(p, `Head entry realtime timestamp incorrect (${realtime} != ${journal.header(HEADER.headEntryRealtime)})`);
+            this.error(p, this.detailed('Head entry realtime timestamp incorrect', `${realtime} != ${journal.header(HEADER.headEntryRealtime)}`));
             this.fail('EBADMSG');
           }
           entryRealtime = realtime;
@@ -263,7 +269,7 @@ class Verification {
           }
           const seqnum = journal.u64(at + 16);
           if (seqnum !== nTags + 1n) {
-            this.error(p, `Tag sequence number out of synchronization (${seqnum} != ${nTags + 1n})`);
+            this.error(p, this.detailed('Tag sequence number out of synchronization', `${seqnum} != ${nTags + 1n}`));
             this.fail('EBADMSG');
           }
           const epoch = journal.u64(at + 24);
@@ -273,7 +279,7 @@ class Verification {
               this.fail('EBADMSG');
             }
           } else if (epoch < lastEpoch) {
-            this.error(p, `Epoch sequence out of synchronization (${epoch} < ${lastEpoch})`);
+            this.error(p, this.detailed('Epoch sequence out of synchronization', `${epoch} < ${lastEpoch}`));
             this.fail('EBADMSG');
           }
           if (journal.sealed && sealedKey !== null) {
@@ -281,14 +287,14 @@ class Verification {
             const interval = BigInt(sealedKey.intervalUsec);
             const end = start > U64_MAX - interval ? U64_MAX : start + interval;
             if (entryRealtimeSet && entryRealtime >= end) {
-              this.error(p, `tag/entry realtime timestamp out of synchronization (${entryRealtime} >= ${start + interval})`);
+              this.error(p, this.detailed('tag/entry realtime timestamp out of synchronization', `${entryRealtime} >= ${start + interval}`));
               this.fail('EBADMSG');
             }
-            if (maxEntryRealtime >= end) {
+            if (this.modern && maxEntryRealtime >= end) {
               this.error(p, `Entry realtime (${maxEntryRealtime}, ${this.stamp(maxEntryRealtime)}) is too late with respect to tag (${end}, ${this.stamp(end)})`);
               this.fail('EBADMSG');
             }
-            if (minEntryRealtime < start) {
+            if (this.modern && minEntryRealtime < start) {
               this.error(p, `Entry realtime (${minEntryRealtime}, ${this.stamp(minEntryRealtime)}) is too early with respect to tag (${start}, ${this.stamp(start)})`);
               this.fail('EBADMSG');
             }
@@ -318,6 +324,7 @@ class Verification {
               this.fail('EBADMSG');
             }
             lastTagRealtime = start;
+            lastSealedRealtime = entryRealtime;
           }
           lastTag = p + align64(journal.objectSize(at));
           lastEpoch = epoch;
@@ -334,52 +341,52 @@ class Verification {
       this.position = p + align64(journal.objectSize(at));
     }
     if (!foundLast && tailObjectOffset !== 0n) {
-      this.error(tailObjectOffset, `Tail object pointer dead (${tailObjectOffset} != 0)`);
+      this.error(tailObjectOffset, this.detailed('Tail object pointer dead', `${tailObjectOffset} != 0`));
       this.fail('EBADMSG');
     }
     if (nObjects !== journal.header(HEADER.nObjects)) {
-      this.error(HEADER.nObjects, `Object number mismatch (${nObjects} != ${journal.header(HEADER.nObjects)})`);
+      this.error(HEADER.nObjects, this.detailed('Object number mismatch', `${nObjects} != ${journal.header(HEADER.nObjects)}`));
       this.fail('EBADMSG');
     }
     if (nEntries !== journal.header(HEADER.nEntries)) {
-      this.error(HEADER.nEntries, `Entry number mismatch (${nEntries} != ${journal.header(HEADER.nEntries)})`);
+      this.error(HEADER.nEntries, this.detailed('Entry number mismatch', `${nEntries} != ${journal.header(HEADER.nEntries)}`));
       this.fail('EBADMSG');
     }
     if (journal.headerContains(HEADER.nData, 8) && nData !== journal.header(HEADER.nData)) {
-      this.error(HEADER.nData, `Data number mismatch (${nData} != ${journal.header(HEADER.nData)})`);
+      this.error(HEADER.nData, this.detailed('Data number mismatch', `${nData} != ${journal.header(HEADER.nData)}`));
       this.fail('EBADMSG');
     }
     if (journal.headerContains(HEADER.nFields, 8) && nFields !== journal.header(HEADER.nFields)) {
-      this.error(HEADER.nFields, `Field number mismatch (${nFields} != ${journal.header(HEADER.nFields)})`);
+      this.error(HEADER.nFields, this.detailed('Field number mismatch', `${nFields} != ${journal.header(HEADER.nFields)}`));
       this.fail('EBADMSG');
     }
     if (journal.headerContains(HEADER.nTags, 8) && nTags !== journal.header(HEADER.nTags)) {
-      this.error(HEADER.nTags, `Tag number mismatch (${nTags} != ${journal.header(HEADER.nTags)})`);
+      this.error(HEADER.nTags, this.detailed('Tag number mismatch', `${nTags} != ${journal.header(HEADER.nTags)}`));
       this.fail('EBADMSG');
     }
     if (journal.headerContains(HEADER.nEntryArrays, 8) && nEntryArrays !== journal.header(HEADER.nEntryArrays)) {
-      this.error(HEADER.nEntryArrays, `Entry array number mismatch (${nEntryArrays} != ${journal.header(HEADER.nEntryArrays)})`);
+      this.error(HEADER.nEntryArrays, this.detailed('Entry array number mismatch', `${nEntryArrays} != ${journal.header(HEADER.nEntryArrays)}`));
       this.fail('EBADMSG');
     }
     if (!foundMainEntryArray && journal.header(HEADER.entryArrayOffset) !== 0n) {
-      this.error(0, 'Missing main entry array');
+      this.error(0, this.modern ? 'Missing main entry array' : 'Missing entry array');
       this.fail('EBADMSG');
     }
     if (entrySeqnumSet && entrySeqnum !== journal.header(HEADER.tailEntrySeqnum)) {
-      this.error(HEADER.tailEntrySeqnum, `Tail entry sequence number incorrect (${entrySeqnum} != ${journal.header(HEADER.tailEntrySeqnum)})`);
+      this.error(HEADER.tailEntrySeqnum, this.modern ? `Tail entry sequence number incorrect (${entrySeqnum} != ${journal.header(HEADER.tailEntrySeqnum)})` : 'Invalid tail seqnum');
       this.fail('EBADMSG');
     }
-    if (entryMonotonicSet && Buffer.from(entryBootId).equals(Buffer.from(journal.slice(HEADER.tailEntryBootId, 16))) && journal.tailEntryBootIdFlag && entryMonotonic !== journal.header(HEADER.tailEntryMonotonic)) {
-      this.error(0, `Invalid tail monotonic timestamp (${entryMonotonic} != ${journal.header(HEADER.tailEntryMonotonic)})`);
+    if (entryMonotonicSet && Buffer.from(entryBootId).equals(Buffer.from(journal.slice(HEADER.tailEntryBootId, 16))) && (!this.modern || journal.tailEntryBootIdFlag) && entryMonotonic !== journal.header(HEADER.tailEntryMonotonic)) {
+      this.error(0, this.detailed('Invalid tail monotonic timestamp', `${entryMonotonic} != ${journal.header(HEADER.tailEntryMonotonic)}`));
       this.fail('EBADMSG');
     }
     if (entryRealtimeSet && entryRealtime !== journal.header(HEADER.tailEntryRealtime)) {
-      this.error(0, `Invalid tail realtime timestamp (${entryRealtime} != ${journal.header(HEADER.tailEntryRealtime)})`);
+      this.error(0, this.detailed('Invalid tail realtime timestamp', `${entryRealtime} != ${journal.header(HEADER.tailEntryRealtime)}`));
       this.fail('EBADMSG');
     }
     this.verifyEntryArray();
     this.verifyDataHashTable();
-    return { first: journal.header(HEADER.headEntryRealtime), validated: lastTagRealtime + BigInt(sealedKey?.intervalUsec ?? 0), last: journal.header(HEADER.tailEntryRealtime) };
+    return { first: journal.header(HEADER.headEntryRealtime), validated: this.modern ? lastTagRealtime + BigInt(sealedKey?.intervalUsec ?? 0) : lastSealedRealtime, last: journal.header(HEADER.tailEntryRealtime) };
   }
 
   private stamp(usec: bigint): string {
@@ -443,12 +450,26 @@ class Verification {
     return { ok: true, hash: journal.hashData(result.bytes) };
   }
 
+  private fieldHashProblem(at: number, offset: bigint, size: bigint): Errno | null {
+    const { journal } = this;
+    const hashed = this.hashPayload(at, Number(offset), journal.slice(at + FIELD.payload, Number(size) - FIELD.payload));
+    if (!hashed.ok) return hashed.errno;
+    const recorded = journal.u64(at + FIELD.hash);
+    if (recorded === hashed.hash) return null;
+    this.error(offset, `Invalid hash (${recorded.toString(16).padStart(8, '0')} vs. ${hashed.hash.toString(16).padStart(8, '0')})`);
+    return 'EBADMSG';
+  }
+
   private objectVerify(offset: bigint, at: number): Errno | null {
     const { journal } = this;
     const type = journal.objectType(at);
     const flags = journal.objectFlags(at);
     const size = journal.objectSize(at);
-    if ((flags & OBJECT_COMPRESSED_MASK) !== 0 && type !== OBJECT_DATA) {
+    if (!this.modern && (flags & 1) !== 0 && type !== OBJECT_DATA) {
+      this.error(offset, "Found compressed object that isn't of type DATA, which is not allowed.");
+      return 'EBADMSG';
+    }
+    if (this.modern && (flags & OBJECT_COMPRESSED_MASK) !== 0 && type !== OBJECT_DATA) {
       this.error(offset, `Found compressed object of type ${TYPE_NAMES[type] ?? 'unknown'} that isn't of type data, which is not allowed.`);
       return 'EBADMSG';
     }
@@ -486,13 +507,8 @@ class Verification {
           this.error(offset, `Bad field size (<= 40): ${size}`);
           return 'EBADMSG';
         }
-        const hashed = this.hashPayload(at, Number(offset), journal.slice(at + FIELD.payload, Number(size) - FIELD.payload));
-        if (!hashed.ok) return hashed.errno;
-        const recorded = journal.u64(at + FIELD.hash);
-        if (recorded !== hashed.hash) {
-          this.error(offset, `Invalid hash (${recorded.toString(16).padStart(8, '0')} vs. ${hashed.hash.toString(16).padStart(8, '0')})`);
-          return 'EBADMSG';
-        }
+        const damaged = this.modern ? this.fieldHashProblem(at, offset, size) : null;
+        if (damaged !== null) return damaged;
         const nextHash = journal.u64(at + FIELD.nextHashOffset);
         const head = journal.u64(at + FIELD.headDataOffset);
         if (!valid64(nextHash) || !valid64(head)) {
@@ -530,7 +546,7 @@ class Verification {
         for (let index = 0n; index < count; index++) {
           const item = journal.entryItemOffset(at, Number(index));
           if (item === 0n || !valid64(item)) {
-            this.error(offset, `Invalid entry item (${index}/${count}) offset: ${hex6(item)}`);
+            this.error(offset, `Invalid entry item (${index}/${count}${this.modern ? ')' : ''} offset: ${hex6(item)}`);
             return 'EBADMSG';
           }
         }
@@ -538,9 +554,9 @@ class Verification {
       }
       case OBJECT_DATA_HASH_TABLE:
       case OBJECT_FIELD_HASH_TABLE: {
-        const name = TYPE_NAMES[type];
+        const name = this.modern ? TYPE_NAMES[type] : type === OBJECT_DATA_HASH_TABLE ? 'data' : 'field';
         if ((size - 16n) % 16n !== 0n || (size - 16n) / 16n <= 0n) {
-          this.error(offset, `Invalid ${name} size: ${size}`);
+          this.error(offset, `Invalid ${name}${this.modern ? '' : ' hash table'} size: ${size}`);
           return 'EBADMSG';
         }
         const count = journal.hashTableItemCount(at);
@@ -606,7 +622,12 @@ class Verification {
     const { journal } = this;
     const name = TYPE_NAMES[journal.objectType(at)];
     if (seen > 1n) {
-      this.error(p, `More than one ${name}: ${seen}`);
+      this.error(p, `More than one ${name}${this.modern ? `: ${seen}` : ''}`);
+      this.fail('EBADMSG');
+    }
+    if (!this.modern) {
+      if (headerOffset === p + 16n && headerSize === journal.objectSize(at) - 16n) return;
+      this.error(p, `${journal.objectType(at) === OBJECT_DATA_HASH_TABLE ? 'header' : 'Header'} fields for ${name} invalid`);
       this.fail('EBADMSG');
     }
     if (headerOffset !== p + 16n) {
@@ -695,10 +716,15 @@ class Verification {
         this.fail('EBADMSG');
       }
       let data = this.move(OBJECT_DATA, q);
+      if (!this.modern && journal.entryItemHash(entry, Number(index)) !== journal.u64(data + DATA.hash)) {
+        this.error(p, 'Hash mismatch for data object of entry');
+        this.fail('EBADMSG');
+      }
       if (!this.dataObjectInHashTable(journal.u64(data + DATA.hash), q)) {
         this.error(p, 'Data object missing from hash table');
         this.fail('EBADMSG');
       }
+      if (!this.modern) continue;
       data = this.move(OBJECT_DATA, q);
       const found = this.bisectForData(data, p, 'down');
       if (!found && !last) {
@@ -723,6 +749,21 @@ class Verification {
     return false;
   }
 
+  private checkEntryOf(data: bigint, entry: bigint): void {
+    const { journal } = this;
+    if (!this.modern) {
+      const at = this.move(OBJECT_ENTRY, entry);
+      const count = Number(journal.entryItemCount(at));
+      if (!Array.from({ length: count }, (_, index) => journal.entryItemOffset(at, index)).includes(data)) {
+        this.error(entry, `Data object at ${hex6(data)} not referenced by linked entry`);
+        this.fail('EBADMSG');
+      }
+    }
+    if (this.bisectByOffset(entry)) return;
+    this.error(entry, `Entry object doesn't exist in ${this.modern ? 'the ' : ''}main entry array`);
+    this.fail('EBADMSG');
+  }
+
   private verifyData(data: number, p: bigint): void {
     const { journal } = this;
     const n = journal.u64(data + DATA.nEntries);
@@ -738,10 +779,7 @@ class Verification {
       this.error(p, `Data object references invalid entry at ${hex6(q)}`);
       this.fail('EBADMSG');
     }
-    if (!this.bisectByOffset(q)) {
-      this.error(q, "Entry object doesn't exist in the main entry array");
-      this.fail('EBADMSG');
-    }
+    this.checkEntryOf(p, q);
     let i = 1n;
     while (i < n) {
       if (a === 0n) {
@@ -762,7 +800,7 @@ class Verification {
       for (let j = 0n; i < n && j < m; i++, j++) {
         q = journal.entryArrayItem(array, Number(j));
         if (q <= last) {
-          this.error(p, `Data object's entry array not sorted (${q} <= ${last})`);
+          this.error(p, this.detailed("Data object's entry array not sorted", `${q} <= ${last}`));
           this.fail('EBADMSG');
         }
         last = q;
@@ -770,10 +808,7 @@ class Verification {
           this.error(p, `Data object references invalid entry at ${hex6(q)}`);
           this.fail('EBADMSG');
         }
-        if (!this.bisectByOffset(q)) {
-          this.error(q, "Entry object doesn't exist in the main entry array");
-          this.fail('EBADMSG');
-        }
+        this.checkEntryOf(p, q);
         array = this.move(OBJECT_ENTRY_ARRAY, a);
       }
       a = next;
@@ -812,7 +847,7 @@ class Verification {
       }
       const tail = journal.u64(slot + 8);
       if (last !== tail) {
-        this.error(p, `Tail hash pointer mismatch in hash table (${last} != ${tail})`);
+        this.error(p, this.detailed('Tail hash pointer mismatch in hash table', `${last} != ${tail}`));
         this.fail('EBADMSG');
       }
     }
