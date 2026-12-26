@@ -22,12 +22,12 @@ Première étape : choisir la copie. On prend la dernière, et on demande ce qu'
 ```powershell
 PS C:\Users\Administrator> $version = (wbadmin get versions | Select-String 'Version identifier: (.*)' | Select-Object -Last 1).Matches.Groups[1].Value
 PS C:\Users\Administrator> $version
-12/22/2026-01:00
+01/14/2027-01:00
 PS C:\Users\Administrator> wbadmin get items "-version:$version"
 wbadmin 1.0 - Backup command-line tool
 (C) Copyright Microsoft Corporation. All rights reserved.
 
-Volume ID = {2652106b-b1a8-4036-b302-8cf429abca38}
+Volume ID = {64c47668-a522-4564-9752-f91aded58b22}
 Volume '', mounted at C: (Selected Files)
 ```
 
@@ -46,7 +46,7 @@ wbadmin 1.0 - Backup command-line tool
 
 Retrieving volume information...
 You have chosen to recover the file(s) C:\Compta\clients.csv from the
-backup created on 12/22/2026 1:00 AM to C:\Retour.
+backup created on 1/14/2027 1:00 AM to C:\Retour.
 Preparing to recover files...
 
 Successfully recovered C:\Compta\clients.csv to C:\Retour\.
@@ -60,7 +60,7 @@ Total files recovered: 1
 Total files failed: 0
 
 Log of files successfully recovered:
-C:\Windows\Logs\WindowsServerBackup\FileRestore-22-12-2026_08-10-02.log
+C:\Windows\Logs\WindowsServerBackup\FileRestore-14-01-2027_10-10-00.log
 PS C:\Users\Administrator> Get-Content C:\Retour\clients.csv
 id;client;solde
 1;Boulangerie Dupain;1250.40
@@ -126,15 +126,15 @@ vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
 Successfully created shadow copy for 'C:\'
-    Shadow Copy ID: {3b32def2-fdad-46b5-bad9-0fbe4019af92}
+    Shadow Copy ID: {522cb1a7-86ed-410f-b7c9-a1124cdda84f}
     Shadow Copy Volume Name: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3
 PS C:\Users\Administrator> vssadmin list shadows
 vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
-Contents of shadow copy set ID: {9ff2cda6-e043-4bad-ba3b-6344dff7deb2}
-   Contained 1 shadow copies at creation time: 12/22/2026 8:10:02 AM
-      Shadow Copy ID: {3b32def2-fdad-46b5-bad9-0fbe4019af92}
+Contents of shadow copy set ID: {cd1f2115-8c3d-49fe-b12e-cce51d33141f}
+   Contained 1 shadow copies at creation time: 1/14/2027 10:10:00 AM
+      Shadow Copy ID: {522cb1a7-86ed-410f-b7c9-a1124cdda84f}
          Original Volume: (C:)\\?\Volume{84cc7d6e-68c6-41cb-ba4c-7779a35d1ad4}\
          Shadow Copy Volume: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3
          Originating Machine: SRV-ARPEGE
@@ -167,8 +167,8 @@ vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 Shadow Copy Storage association
    For volume: (C:)\\?\Volume{84cc7d6e-68c6-41cb-ba4c-7779a35d1ad4}\
    Shadow Copy Storage volume: (C:)\\?\Volume{84cc7d6e-68c6-41cb-ba4c-7779a35d1ad4}\
-   Used Shadow Copy Storage space: 246 KB (0%)
-   Allocated Shadow Copy Storage space: 246 KB (0%)
+   Used Shadow Copy Storage space: 588 KB (0%)
+   Allocated Shadow Copy Storage space: 588 KB (0%)
    Maximum Shadow Copy Storage space: 10.0 GB (10%)
 PS C:\Users\Administrator> Get-ScheduledTask -TaskName Arpege-* | Format-Table TaskName,State
 TaskName           State
@@ -257,7 +257,7 @@ ERROR - No backup was found.
 Reste le coffre. Un contrôle avant de s'en servir :
 
 ```console
-root@srv-sauvegarde:/srv/copies/2026-12-21# cd "$(ls -d /srv/copies/* | tail -n 1)" && sha256sum --quiet -c empreintes.txt && echo COPIE INTACTE
+root@srv-sauvegarde:/srv/copies/2027-01-13# cd "$(ls -d /srv/copies/* | tail -n 1)" && sha256sum --quiet -c empreintes.txt && echo COPIE INTACTE
 COPIE INTACTE
 ```
 
@@ -268,13 +268,13 @@ Comment ramener la copie ? Le compte `sauvegarde` ne sait que lire chez nous, et
 C'est voulu, et ce sera un peu pénible. Une restauration est rare et se fait à la main, par quelqu'un qui tape un mot de passe et qui l'emporte en partant. Sur le coffre, on fabrique un compte qui ne vivra que le temps de la manœuvre, `retour`, et on lui confie une copie de la copie :
 
 ```console
-root@srv-sauvegarde:/srv/copies/2026-12-22# useradd -m -s /bin/bash retour
-root@srv-sauvegarde:/srv/copies/2026-12-22# echo 'retour:Le-temps-dun-aller-retour-9' | chpasswd
-root@srv-sauvegarde:/srv/copies/2026-12-22# cp -r "$(ls -d /srv/copies/* | tail -n 1)/SRV-ARPEGE" /home/retour/
-root@srv-sauvegarde:/srv/copies/2026-12-22# chown -R retour: /home/retour/SRV-ARPEGE
-root@srv-sauvegarde:/srv/copies/2026-12-22# ls -l /home/retour
+root@srv-sauvegarde:/srv/copies/2027-01-14# useradd -m -s /bin/bash retour
+root@srv-sauvegarde:/srv/copies/2027-01-14# echo 'retour:Le-temps-dun-aller-retour-9' | chpasswd
+root@srv-sauvegarde:/srv/copies/2027-01-14# cp -r "$(ls -d /srv/copies/* | tail -n 1)/SRV-ARPEGE" /home/retour/
+root@srv-sauvegarde:/srv/copies/2027-01-14# chown -R retour: /home/retour/SRV-ARPEGE
+root@srv-sauvegarde:/srv/copies/2027-01-14# ls -l /home/retour
 total 4
-dr-xr-xr-x 5 retour retour 4096 Dec 22 08:10 SRV-ARPEGE
+dr-xr-xr-x 5 retour retour 4096 Jan 14 10:10 SRV-ARPEGE
 ```
 
 Puis on va la chercher depuis le serveur, en tapant le mot de passe du compte :
@@ -282,26 +282,26 @@ Puis on va la chercher depuis le serveur, en tapant le mot de passe du compte :
 ```powershell
 PS C:\Users\Administrator> scp -r retour@192.168.20.20:SRV-ARPEGE D:\WindowsImageBackup\
 Warning: Permanently added '192.168.20.20' (ED25519) to the list of known hosts.
-207b3e97-0264-4502-96af-ad2f1cef009c.vhdx    100%   44KB  43.6KB/s   00:00
+329de09f-0ccf-4da1-80cc-c8a0ff58f9e2.vhdx    100%   44KB  43.6KB/s   00:00
 SystemState.xml                              100%   72KB  72.3KB/s   00:00
-2652106b-b1a8-4036-b302-8cf429abca38.vhdx    100%   44KB  43.7KB/s   00:00
+64c47668-a522-4564-9752-f91aded58b22.vhdx    100%   44KB  43.7KB/s   00:00
 SystemState.xml                              100%   73KB  72.7KB/s   00:00
 GlobalCatalog                                100%  697     0.7KB/s   00:00
 PS C:\Users\Administrator> wbadmin get versions -backupTarget:D:
 wbadmin 1.0 - Backup command-line tool
 (C) Copyright Microsoft Corporation. All rights reserved.
 
-Backup time: 12/21/2026 8:10 AM
+Backup time: 1/13/2027 10:09 AM
 Backup target: Fixed Disk labeled D:
-Version identifier: 12/21/2026-08:10
+Version identifier: 01/13/2027-10:09
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {4b735283-2e14-44bf-b1a9-a895231625cc}
+Snapshot ID: {c1c4f9a7-1931-4fe3-9782-e7d864496f1e}
 
-Backup time: 12/22/2026 1:00 AM
+Backup time: 1/14/2027 1:00 AM
 Backup target: Fixed Disk labeled D:
-Version identifier: 12/22/2026-01:00
+Version identifier: 01/14/2027-01:00
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {7e28c88e-ca4d-4e7b-83e8-d87fbf735d1a}
+Snapshot ID: {bfaa7470-00ec-4e02-b49c-77a05d718948}
 ```
 
 `wbadmin` reconnaît la copie revenue comme si elle n'était jamais partie. On essaie, sinon rien n'est prouvé :
@@ -323,9 +323,9 @@ id;client;solde
 Et on range. Le compte disparaît, et la copie sortie du coffre avec lui :
 
 ```console
-root@srv-sauvegarde:/srv/copies/2026-12-22# userdel -r retour
+root@srv-sauvegarde:/srv/copies/2027-01-14# userdel -r retour
 userdel: retour mail spool (/var/mail/retour) not found
-root@srv-sauvegarde:/srv/copies/2026-12-22# id retour
+root@srv-sauvegarde:/srv/copies/2027-01-14# id retour
 id: ‘retour’: no such user
 ```
 

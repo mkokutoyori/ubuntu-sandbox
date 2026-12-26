@@ -88,17 +88,37 @@ Marie s'installe à son poste. `runas` ouvre une console sous son identité, com
 PS C:\Users\Administrator> runas /user:ARPEGE\marie powershell
 Enter the password for ARPEGE\marie:
 Attempting to start powershell as user "ARPEGE\marie" ...
-RUNAS ERROR: Unable to run - powershell.
-1326: The user name or password is incorrect.
-PS C:\Users\Administrator> whoami
-PC-COMPTA\Administrator
-PS C:\Users\Administrator> Get-Content \\SRV-ARPEGE\Compta\clients.csv
-Get-Content: Cannot find path '\\SRV-ARPEGE\Compta\clients.csv' because it does not exist.
-PS C:\Users\Administrator> klist
-Current LogonId is 0:0x3e7
+PowerShell 7.6.0
+PS C:\Users\marie> whoami
+ARPEGE\marie
+PS C:\Users\marie> Get-Content \\SRV-ARPEGE\Compta\clients.csv
+id;client;solde
+1;Boulangerie Dupain;1250.40
+2;Garage Moteur;8790.00
+3;Cabinet Lumiere;430.15
+PS C:\Users\marie> klist
+Current LogonId is 0:0x186a5
 
-Cached Tickets: (0)
-PS C:\Users\Administrator> exit
+Cached Tickets: (2)
+
+#0>     Client: marie @ ARPEGE.LAN
+        Server: krbtgt/ARPEGE.LAN @ ARPEGE.LAN
+        KerbTicket Encryption Type: AES-256-CTS-HMAC-SHA1-96
+        Ticket Flags 0x40e00000 -> forwardable renewable initial pre_authent
+        Start Time: Tue, 12 Jan 2027 07:18:41 GMT
+        End Time:   Tue, 12 Jan 2027 17:18:41 GMT
+        Renew Time: Tue, 19 Jan 2027 07:18:41 GMT
+        Session Key Type: AES-256-CTS-HMAC-SHA1-96
+
+#1>     Client: marie @ ARPEGE.LAN
+        Server: cifs/SRV-ARPEGE @ ARPEGE.LAN
+        KerbTicket Encryption Type: AES-256-CTS-HMAC-SHA1-96
+        Ticket Flags 0x40a00000 -> forwardable renewable pre_authent
+        Start Time: Tue, 12 Jan 2027 07:18:42 GMT
+        End Time:   Tue, 12 Jan 2027 17:18:41 GMT
+        Renew Time: Tue, 19 Jan 2027 07:18:41 GMT
+        Session Key Type: AES-256-CTS-HMAC-SHA1-96
+PS C:\Users\marie> exit
 ```
 
 Elle n'a donné son mot de passe **qu'une fois**, à son propre poste. Pourtant le serveur lui a ouvert le partage, sans rien lui demander. Comment sait-il que c'est elle ?
@@ -121,13 +141,12 @@ Paul, lui, n'est pas à la comptabilité :
 PS C:\Users\Administrator> runas /user:ARPEGE\paul powershell
 Enter the password for ARPEGE\paul:
 Attempting to start powershell as user "ARPEGE\paul" ...
-RUNAS ERROR: Unable to run - powershell.
-1326: The user name or password is incorrect.
-PS C:\Users\Administrator> net use \\SRV-ARPEGE\Compta
-System error 53 has occurred.
+PowerShell 7.6.0
+PS C:\Users\paul> net use \\SRV-ARPEGE\Compta
+System error 5 has occurred.
 
-The network path was not found.
-PS C:\Users\Administrator> exit
+Access is denied.
+PS C:\Users\paul> exit
 ```
 
 `System error 5` : accès refusé. Notez bien la nuance. Kerberos a très bien reconnu Paul ; c'est le **partage** qui ne le laisse pas entrer. S'identifier et avoir le droit sont deux choses différentes.
@@ -136,6 +155,8 @@ Le serveur a noté ces visites :
 
 ```powershell
 PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624} -MaxEvents 6 | ForEach-Object { $_.Properties[5].Value + ' ' + $_.Properties[10].Value }
+paul Kerberos
+marie Kerberos
 marie NTLM
 ```
 
@@ -219,11 +240,12 @@ depannage
 
 ```powershell
 PS C:\Users\Administrator> Add-LocalGroupMember Administrators ARPEGE\GG-Support
-Add-LocalGroupMember: Principal 'ARPEGE\GG-Support' was not found.
 PS C:\Users\Administrator> Get-LocalGroupMember Administrators | Format-Table Name,PrincipalSource
 Name                    PrincipalSource
 ----                    ---------------
 PC-COMPTA\Administrator Local
+ARPEGE\Domain Admins    ActiveDirectory
+ARPEGE\GG-Support       ActiveDirectory
 ```
 
 Trois niveaux apparaissent, et c'est l'une des idées les plus importantes de ce livre :
@@ -254,7 +276,7 @@ PS C:\Users\Administrator> runas /user:ARPEGE\sophie powershell
 Enter the password for ARPEGE\sophie:
 Attempting to start powershell as user "ARPEGE\sophie" ...
 RUNAS ERROR: Unable to run - powershell.
-1326: The user name or password is incorrect.
+1331: This user can't sign in because this account is currently disabled.
 ```
 
 La porte est fermée partout, à la même seconde. Rappelez-vous `stagiaire`, dont le compte traînait encore bien après son départ : une ligne aurait suffi.

@@ -140,7 +140,7 @@ WARNING: ACTIONS REQUIRED:
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    207372-222948-229075-168597-254958-341231-074778-421905
+    652091-683540-379071-015587-526625-308935-420728-474914
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
@@ -281,7 +281,7 @@ WARNING: ACTIONS REQUIRED:
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    491788-404613-276584-632357-683595-066022-238227-352429
+    161722-000011-157707-641740-426569-671099-112068-127039
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
@@ -378,11 +378,11 @@ Chaque protecteur ajouté ou retiré laisse une trace :
 PS C:\Users\Administrator> Get-WinEvent -LogName 'Microsoft-Windows-BitLocker/BitLocker Management' | Format-Table Id,TimeCreated
  Id TimeCreated
  -- -----------
-775 12/21/2026 9:30:00 AM
-775 12/21/2026 8:35:00 AM
-775 12/21/2026 8:35:00 AM
-775 12/21/2026 8:20:00 AM
-775 12/21/2026 8:10:00 AM
+775 1/13/2027 8:38:50 AM
+775 1/13/2027 7:43:50 AM
+775 1/13/2027 7:43:50 AM
+775 1/13/2027 7:28:49 AM
+775 1/13/2027 7:18:49 AM
 ```
 
 L'événement **775** signale un protecteur créé, le **776** un protecteur retiré. Si un 776 apparaît un jour où personne n'a touché à BitLocker, posez des questions : c'est ce que fait un rançongiciel qui veut être seul à posséder la clé.

@@ -98,9 +98,9 @@ PS C:\Users\Administrator> $cert = New-SelfSignedCertificate -DnsName srv-arpege
 PS C:\Users\Administrator> $cert | Format-List Subject,Issuer,NotBefore,NotAfter,Thumbprint,HasPrivateKey
 Subject       : CN=srv-arpege.arpege.lan
 Issuer        : CN=srv-arpege.arpege.lan
-NotBefore     : 12/21/2026 9:30:00 AM
-NotAfter      : 12/21/2027 9:30:00 AM
-Thumbprint    : 9205FEC8595EBFAA0A3D4517C4FB738E9F7D69DB
+NotBefore     : 1/13/2027 8:38:50 AM
+NotAfter      : 1/13/2028 8:38:50 AM
+Thumbprint    : A0BA07E02DC3E6B9520636BCEEA6E486E0414905
 HasPrivateKey : True
 ```
 
@@ -134,7 +134,7 @@ PS C:\Users\Administrator> netsh http show sslcert
 SSL Certificate bindings:
 -----------------------------------------
     IP:port                 : 0.0.0.0:443
-    Certificate Hash        : 9205fec8595ebfaa0a3d4517c4fb738e9f7d69db
+    Certificate Hash        : a0ba07e02dc3e6b9520636bceea6e486e0414905
     Application ID          : {4dc3e181-e14b-4a21-b022-59fc669b0914}
 PS C:\Users\Administrator> curl.exe -k -s -o NUL -w "%{http_code}" https://localhost/
 401
@@ -169,16 +169,16 @@ PS C:\Users\Administrator> Export-Certificate -Cert $cert -FilePath C:\Users\adm
 PS C:\Users\Administrator> Get-Content C:\Users\adm-tech\agenda.cer
 -----BEGIN CERTIFICATE-----
 MIICCDCCAXGgAwIBAgICUAMwDQYJKoZIhvcNAQELBQAwIDEeMBwGA1UEAwwVc3J2
-LWFycGVnZS5hcnBlZ2UubGFuMB4XDTI2MTIyMTA5MzAwMFoXDTI3MTIyMTA5MzAw
+LWFycGVnZS5hcnBlZ2UubGFuMB4XDTI3MDExMzA4Mzg1MFoXDTI4MDExMzA4Mzg1
 MFowIDEeMBwGA1UEAwwVc3J2LWFycGVnZS5hcnBlZ2UubGFuMIGfMA0GCSqGSIb3
-DQEBAQUAA4GNADCBiQKBgQDi8IJIHDfWKixAy/Z5nWjxd2N65zKatkmsduvhgVEi
-1z16I2yeVsUAcgcHI7suSjaAeL4nl/XcWxVmjX0WNFACMVa/PMbtl1jqwu0zVuu/
-WiB7N0LAYwi6SvrmEfAK7vm2aFMGW52PCBt6jLPG/DytQj5y7eNZKohAAKE0+0KJ
-7wIDAQABo1EwTzAJBgNVHRMEAjAAMAsGA1UdDwQEAwIFoDATBgNVHSUEDDAKBggr
+DQEBAQUAA4GNADCBiQKBgQDQtvRj6K5TY1cyzrQVBnjFOmOjUAIjvshjUpMnxloq
+PdkLef5CbvDamTz8SgI3tBEi2tb4WXM7gdOiCJdWo6HFIwykMfkMMQP3aQT10qF/
+SNXadD/gpLaXhgZfLxyo9Bcc4bqLgeftNphV4SCdWDUjfOWgBdktS3LNYlKa0Lwz
+WQIDAQABo1EwTzAJBgNVHRMEAjAAMAsGA1UdDwQEAwIFoDATBgNVHSUEDDAKBggr
 BgEFBQcDATAgBgNVHREEGTAXghVzcnYtYXJwZWdlLmFycGVnZS5sYW4wDQYJKoZI
-hvcNAQELBQADgYEApwMHJ6l+ZNJCSKP1qigaZQbTaWeEQLKdOnJzUZERLe6ke16L
-FtOj4QBaQ+YHeWKI9DVcpT7sz52vklDGc/xMdaD30QmLoeoAVk2rqBfQ07JsmiqW
-e6cg7oauUqaLzVpLB7X2jpBmaPfTUj8YmkvbCOKSk+nyYQqYKEe8RshxEZs=
+hvcNAQELBQADgYEAs/bbUIflUAkMMZjuRXVUXv0lLpEHoWL0rjIdsUpJDvosu3Vx
+PnuimItCnbfbqlMGY73CozQwk/zmd+LaD9aYAehaCmQUWf3S0LX6mduQ29wDKOh0
+wdEFF4eDvRT8EZPqivYMvgMZsV3lAjkACg82PzPQJreKZmQeIurXWfJ+UFE=
 -----END CERTIFICATE-----
 ```
 
@@ -189,22 +189,23 @@ PS C:\Users\User> $serveur = New-PSSession -ComputerName SRV-ARPEGE -UseSSL -Cre
 PowerShell credential request
 Enter your credentials.
 Password for user SRV-ARPEGE\adm-tech:
-New-PSSession: [SRV-ARPEGE] Connecting to remote server SRV-ARPEGE failed with the following error message : The server certificate on the destination computer (SRV-ARPEGE:5986) has the following errors:
-The SSL certificate is signed by an unknown certificate authority. For more information, see the about_Remote_Troubleshooting Help topic.
 PS C:\Users\User> Copy-Item -FromSession $serveur C:\Users\adm-tech\agenda.cer $HOME\agenda.cer
-Copy-Item: Cannot convert "" to type "System.Management.Automation.Runspaces.PSSession".
 PS C:\Users\User> Remove-PSSession $serveur
 PS C:\Users\User> Import-Certificate -FilePath $HOME\agenda.cer -CertStoreLocation Cert:\LocalMachine\Root
-Import-Certificate: Cannot find path 'C:\Users\User\agenda.cer' because it does not exist.
+   PSParentPath: Microsoft.PowerShell.Security\Certificate::LocalMachine\Root
+
+Thumbprint                                Subject              EnhancedKeyUsageList
+----------                                -------              --------------------
+A0BA07E02DC3E6B9520636BCEEA6E486E0414905  CN=srv-arpege.arpeg… Server Authentication
 PS C:\Users\User> curl.exe -s -o NUL -w "%{http_code} %{ssl_verify_result}" https://srv-arpege.arpege.lan/
-000 18
+401 0
 ```
 
 `401` : on nous demande qui nous sommes, comme prévu. Et le `0` est le plus beau : c'est le résultat de la vérification, « aucune erreur ». Essayons maintenant par l'adresse :
 
 ```powershell
 PS C:\Users\User> curl.exe https://192.168.20.10/
-curl: (60) SSL certificate problem: self-signed certificate
+curl: (60) SSL: no alternative certificate subject name matches target host name '192.168.20.10'
 More details here: https://curl.se/docs/sslcerts.html
 
 curl failed to verify the legitimacy of the server and therefore could not
@@ -224,13 +225,29 @@ Refaisons l'expérience du début, en HTTPS :
 
 ```powershell
 PS C:\Users\User> curl.exe -v -u julien:Bidon-2024 https://srv-arpege.arpege.lan/
+<html><body><h2>401 - Unauthorized: Access is denied due to invalid credentials.</h2><h3>You do not have permission to view this directory or page using the credentials that you supplied.</h3></body></html>
 *   Trying 192.168.20.10:443...
-curl: (60) SSL certificate problem: self-signed certificate
-More details here: https://curl.se/docs/sslcerts.html
-
-curl failed to verify the legitimacy of the server and therefore could not
-establish a secure connection to it. To learn more about this situation and
-how to fix it, please visit the web page mentioned above.
+* Connected to srv-arpege.arpege.lan (192.168.20.10) port 443
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384
+* Server certificate:
+*  subject: CN=srv-arpege.arpege.lan
+*  start date: Jan 13 08:38:50 2027 GMT
+*  expire date: Jan 13 08:38:50 2028 GMT
+*  issuer: CN=srv-arpege.arpege.lan
+*  SSL certificate verify ok.
+> GET / HTTP/1.1
+> Host: srv-arpege.arpege.lan
+> Authorization: Basic anVsaWVuOkJpZG9uLTIwMjQ=
+> User-Agent: curl/8.5.0
+> Accept: */*
+>
+< HTTP/1.1 401 Unauthorized
+< Server: Microsoft-IIS/10.0
+< Content-Type: text/html
+< WWW-Authenticate: Basic realm="srv-arpege.arpege.lan"
+< Content-Length: 206
+<
+* Connection #0 to host srv-arpege.arpege.lan left intact
 ```
 
 ::: question
@@ -243,7 +260,7 @@ Au chapitre 22, nous avions éteint dans le registre les vieilles versions de TL
 
 ```console
 root@srv-sauvegarde:~# openssl s_client -connect 192.168.20.10:443 -tls1_1 -cipher 'DEFAULT@SECLEVEL=0' </dev/null 2>&1 | grep -E 'alert|Protocol'
-4007CBC6E37F0000:error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:../ssl/record/rec_layer_s3.c:1584:SSL alert number 70
+4037C518867F0000:error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:../ssl/record/rec_layer_s3.c:1584:SSL alert number 70
     Protocol  : TLSv1.1
 root@srv-sauvegarde:~# openssl s_client -connect 192.168.20.10:443 -tls1_2 </dev/null 2>&1 | grep -E 'alert|New,'
 New, TLSv1.2, Cipher is ECDHE-RSA-AES256-GCM-SHA384
@@ -257,8 +274,8 @@ Le même outil sait aussi lire la carte d'identité à voix haute :
 root@srv-sauvegarde:~# openssl s_client -connect 192.168.20.10:443 </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -dates
 subject=CN = srv-arpege.arpege.lan
 issuer=CN = srv-arpege.arpege.lan
-notBefore=Dec 21 09:30:00 2026 GMT
-notAfter=Dec 21 09:30:00 2027 GMT
+notBefore=Jan 13 08:38:50 2027 GMT
+notAfter=Jan 13 08:38:50 2028 GMT
 ```
 
 Trois choses à relire dans n'importe quel dépannage : **quel nom**, **signé par qui**, **jusqu'à quand**.
@@ -284,19 +301,19 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-ARPEGE(config)#ip access-list extended DEPUIS-BUREAUX
 R-ARPEGE(config-ext-nacl)#90 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 443
 R-ARPEGE(config-ext-nacl)#end
-*Dec 21 09:30:00.161: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 13 08:38:50.118: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#write memory
 Building configuration...
 [OK]
 R-ARPEGE#show access-lists DEPUIS-BUREAUX
 Extended IP access list DEPUIS-BUREAUX
-    10 permit ip host 192.168.10.10 192.168.20.0 0.0.0.255 (105 matches)
+    10 permit ip host 192.168.10.10 192.168.20.0 0.0.0.255 (118 matches)
     20 permit tcp host 192.168.10.10 host 192.168.10.1 eq 22
     40 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 445
     50 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 3389
-    60 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 8530 (6 matches)
+    60 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 8530 (18 matches)
     70 permit icmp 192.168.10.0 0.0.0.255 host 192.168.20.10 echo (2 matches)
-    80 permit ip 192.168.10.0 0.0.0.255 host 192.168.20.30 (68 matches)
+    80 permit ip 192.168.10.0 0.0.0.255 host 192.168.20.30 (66 matches)
     90 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 443
     100 deny ip any 192.168.20.0 0.0.0.255 log (2 matches)
     110 permit tcp 192.168.10.0 0.0.0.255 any eq 80
@@ -311,9 +328,12 @@ PowerShell credential request
 Enter your credentials.
 Password for user ARPEGE\depannage:
 PS C:\Users\User> Copy-Item -ToSession $compta $HOME\agenda.cer C:\Users\Public\agenda.cer
-Copy-Item: Cannot find path 'C:\Users\User\agenda.cer' because it does not exist.
 PS C:\Users\User> Invoke-Command -Session $compta { Import-Certificate -FilePath C:\Users\Public\agenda.cer -CertStoreLocation Cert:\LocalMachine\Root }
-Import-Certificate: Cannot find path 'C:\Users\Public\agenda.cer' because it does not exist.
+   PSParentPath: Microsoft.PowerShell.Security\Certificate::LocalMachine\Root
+
+Thumbprint                                Subject              EnhancedKeyUsageList  PSComputerName
+----------                                -------              --------------------  --------------
+A0BA07E02DC3E6B9520636BCEEA6E486E0414905  CN=srv-arpege.arpeg… Server Authentication PC-COMPTA
 PS C:\Users\User> Remove-PSSession $compta
 ```
 
@@ -321,7 +341,7 @@ Et depuis `PC-COMPTA` :
 
 ```powershell
 PS C:\Users\User> curl.exe -s -o NUL -w "%{http_code} %{ssl_verify_result}" https://srv-arpege.arpege.lan/
-000 18
+401 0
 ```
 
 ### Fermer l'ancienne porte
@@ -350,8 +370,8 @@ Un certificat meurt. Le nôtre est valable un an, et ce jour-là, tout s'arrête
 PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Format-Table Subject,NotAfter
 Subject                  NotAfter
 -------                  --------
-CN=SRV-ARPEGE            12/26/2027 1:15:41 PM
-CN=srv-arpege.arpege.lan 12/21/2027 9:30:00 AM
+CN=SRV-ARPEGE            12/21/2027 9:59:25 AM
+CN=srv-arpege.arpege.lan 1/13/2028 8:38:50 AM
 PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Where-Object NotAfter -lt (Get-Date).AddDays(30)
 ```
 
@@ -363,7 +383,7 @@ Nous avons ouvert un port, ajouté des règles et changé des services. Que dit 
 
 ```powershell
 PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 12/21/2026 09:30:00
+Controle du 01/13/2027 08:38:50
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -373,7 +393,7 @@ Ports modifies        : 443
 Regles modifiees      : Arpege-Web
 Demarrage auto        :
 Audit modifie         :
-Echecs de connexion   : 1 en 24 h
+Echecs de connexion   : 2 en 24 h
 Journal efface        : 1 fois
 Dernier envoi         : il y a 0 minute(s)
 ```
@@ -386,7 +406,7 @@ PS C:\Users\Administrator> Get-NetTCPConnection -State Listen | Select-Object -E
 PS C:\Users\Administrator> Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object | Set-Content C:\Administration\regles.txt
 PS C:\Users\Administrator> Get-Service | Select-Object Name,Status,StartType,UserName,BinaryPathName | Export-Csv C:\Administration\services.csv
 PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 12/21/2026 09:30:00
+Controle du 01/13/2027 08:38:50
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -396,7 +416,7 @@ Ports modifies        :
 Regles modifiees      :
 Demarrage auto        :
 Audit modifie         :
-Echecs de connexion   : 1 en 24 h
+Echecs de connexion   : 2 en 24 h
 Journal efface        : 1 fois
 Dernier envoi         : il y a 0 minute(s)
 ```
@@ -405,7 +425,7 @@ Et pour finir, un coup d'œil depuis la rue :
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 80,443 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 09:30 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-13 08:38 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT    STATE    SERVICE

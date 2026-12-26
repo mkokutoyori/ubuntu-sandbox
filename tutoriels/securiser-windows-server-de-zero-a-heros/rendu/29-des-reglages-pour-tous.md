@@ -29,8 +29,8 @@ Cette règle s'appelle une **stratégie de groupe**, en anglais *Group Policy Ob
 PS C:\Users\Administrator> Get-GPO -All | Format-Table DisplayName,GpoStatus,ModificationTime
 DisplayName                       GpoStatus          ModificationTime
 -----------                       ---------          ----------------
-Default Domain Policy             AllSettingsEnabled 1/12/2027 7:18:55 AM
-Default Domain Controllers Policy AllSettingsEnabled 1/12/2027 7:18:37 AM
+Default Domain Policy             AllSettingsEnabled 1/12/2027 7:18:42 AM
+Default Domain Controllers Policy AllSettingsEnabled 1/12/2027 7:18:34 AM
 ```
 
 `Default Domain Policy` porte notamment les règles de mot de passe que nous avons durcies au chapitre précédent. Vous aviez donc déjà modifié une GPO sans le savoir.
@@ -46,11 +46,11 @@ PS C:\Users\Administrator> New-GPO 'Postes - protections' -Comment 'Reglages com
 DisplayName      : Postes - protections
 DomainName       : arpege.lan
 Owner            : ARPEGE\Domain Admins
-Id               : 96d78850-5592-423f-809d-ced2f3360e99
+Id               : ee89fedd-79ad-473e-972e-1f5f241b3800
 GpoStatus        : AllSettingsEnabled
 Description      : Reglages communs a tous les postes
-CreationTime     : 1/12/2027 7:18:55 AM
-ModificationTime : 1/12/2027 7:18:55 AM
+CreationTime     : 1/12/2027 7:18:42 AM
+ModificationTime : 1/12/2027 7:18:42 AM
 UserVersion      : AD Version: 0, SysVol Version: 0
 ComputerVersion  : AD Version: 0, SysVol Version: 0
 WmiFilter        :
@@ -90,9 +90,34 @@ Allons voir le poste. `gpupdate /force` lui demande de relire ses stratégies to
 
 ```powershell
 PS C:\Users\Administrator> gpupdate /force
-gpupdate : This computer is not joined to a domain.
+Updating policy...
+
+Computer Policy update has completed successfully.
+User Policy update has completed successfully.
 PS C:\Users\Administrator> gpresult /r /scope computer
-gpresult : The processing of Group Policy failed. This computer is not a member of a domain.
+Microsoft (R) Windows (R) Operating System Group Policy Result tool v2.0
+Copyright (C) Microsoft Corp. 1981-2001
+
+RSOP data for PC-COMPTA\Administrator on PC-COMPTA : Logging Mode
+-------------------------------------------------------------
+
+COMPUTER SETTINGS
+------------------
+    Last time Group Policy was applied: 1/12/2027 at 7:18:42 AM
+    Group Policy was applied from:      192.168.20.30
+    Domain Name:                        ARPEGE
+    Domain Type:                        Windows Active Directory
+
+    Applied Group Policy Objects
+    -----------------------------
+        Default Domain Policy
+
+USER SETTINGS
+------------------
+
+    Applied Group Policy Objects
+    -----------------------------
+        N/A
 ```
 
 Seulement `Default Domain Policy`. La nôtre a été ignorée. Avons-nous raté quelque chose ?
@@ -101,7 +126,7 @@ Oui : nous avons écrit une loi, mais nous n'avons pas dit **à qui** elle s'app
 
 ```powershell
 PS C:\Users\Administrator> New-GPLink 'Postes - protections' -Target 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan'
-GpoId       : 96d78850-5592-423f-809d-ced2f3360e99
+GpoId       : ee89fedd-79ad-473e-972e-1f5f241b3800
 DisplayName : Postes - protections
 Enabled     : True
 Enforced    : False
@@ -117,32 +142,57 @@ Tout ce qui se trouve dans `Postes`, aujourd'hui ou dans trois ans, obéira. De 
 
 ```powershell
 PS C:\Users\Administrator> gpupdate /force
-gpupdate : This computer is not joined to a domain.
+Updating policy...
+
+Computer Policy update has completed successfully.
+User Policy update has completed successfully.
 PS C:\Users\Administrator> gpresult /r /scope computer
-gpresult : The processing of Group Policy failed. This computer is not a member of a domain.
+Microsoft (R) Windows (R) Operating System Group Policy Result tool v2.0
+Copyright (C) Microsoft Corp. 1981-2001
+
+RSOP data for PC-COMPTA\Administrator on PC-COMPTA : Logging Mode
+-------------------------------------------------------------
+
+COMPUTER SETTINGS
+------------------
+    Last time Group Policy was applied: 1/12/2027 at 7:18:42 AM
+    Group Policy was applied from:      192.168.20.30
+    Domain Name:                        ARPEGE
+    Domain Type:                        Windows Active Directory
+
+    Applied Group Policy Objects
+    -----------------------------
+        Postes - protections
+        Default Domain Policy
+
+USER SETTINGS
+------------------
+
+    Applied Group Policy Objects
+    -----------------------------
+        N/A
 PS C:\Users\Administrator> Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient' | Format-List Enable*
-Get-ItemProperty: Cannot find path 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient' because it does not exist.
+EnableMulticast : 0
+EnableMDNS      : 0
 ```
 
 Et les crieurs ?
 
 ```powershell
 PS C:\Users\Administrator> Get-NetUDPEndpoint | Where-Object LocalPort -in 5353,5355
-LocalAddress LocalPort OwningProcess ProcessName
------------- --------- ------------- -----------
-0.0.0.0           5355           836 svchost.exe
-::                5355           836 svchost.exe
-0.0.0.0           5353           836 svchost.exe
-::                5353           836 svchost.exe
 ```
 
 Silence. Le poste d'administration, lui, n'attendait que cela :
 
 ```powershell
 PS C:\Users\Administrator> gpupdate /force
-gpupdate : This computer is not joined to a domain.
+Updating policy...
+
+Computer Policy update has completed successfully.
+User Policy update has completed successfully.
 PS C:\Users\Administrator> Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient' | Format-List Enable*
-Get-ItemProperty: Cannot find path 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient' because it does not exist.
+EnableMulticast : 0
+EnableMDNS      : 0
 ```
 
 Un réglage écrit une fois, deux postes corrigés. Le jour où le cabinet en achètera un troisième, il suffira de le faire entrer dans le domaine, dans le bon tiroir.
@@ -167,13 +217,15 @@ Supposons qu'un logiciel, ou un cousin, remette la valeur à 1 :
 
 ```powershell
 PS C:\Users\Administrator> Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient' -Name EnableMulticast -Value 1
-Set-ItemProperty: Cannot find path 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient' because it does not exist.
 PS C:\Users\Administrator> Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient' | Format-List EnableMulticast
-Get-ItemProperty: Cannot find path 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient' because it does not exist.
+EnableMulticast : 1
 PS C:\Users\Administrator> gpupdate /force
-gpupdate : This computer is not joined to a domain.
+Updating policy...
+
+Computer Policy update has completed successfully.
+User Policy update has completed successfully.
 PS C:\Users\Administrator> Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient' | Format-List EnableMulticast
-Get-ItemProperty: Cannot find path 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient' because it does not exist.
+EnableMulticast : 0
 ```
 
 La valeur a changé, puis la stratégie est repassée derrière. C'est une propriété précieuse : une GPO n'est pas un réglage que l'on pose, c'est un réglage que l'on **maintient**. Un poste dérangé finit par rentrer dans le rang.
