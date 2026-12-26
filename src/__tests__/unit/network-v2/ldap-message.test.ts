@@ -8,6 +8,7 @@ import {
   ldapResult, LdapResultCode,
   type LdapMessage, type ProtocolOp,
 } from '@/network/devices/windows/server/ad/ldap/LdapMessage';
+import { attributeFromWire, attributeToWire } from '@/network/devices/windows/server/ad/ldap/LdapWireSyntax';
 import { parseTLV } from '@/network/devices/windows/server/ad/ldap/Ber';
 import { parseFilter } from '@/network/devices/windows/server/ad/ldap/LdapFilter';
 
@@ -178,5 +179,14 @@ describe('LdapMessage — full envelope (messageID + protocolOp)', () => {
     const a = encodeLdapMessage({ messageID: 1, protocolOp: { kind: 'unbindRequest' } });
     const b = encodeLdapMessage({ messageID: 2, protocolOp: { kind: 'unbindRequest' } });
     expect(a).not.toEqual(b);
+  });
+
+  it('reads back every objectSid, including one whose bytes are also valid text', () => {
+    for (const sid of ['S-1-5-32-544', 'S-1-5-21-889816889-2792849406-4077824543-512']) {
+      const message: LdapMessage = { messageID: 3, protocolOp: { kind: 'searchResultEntry', objectName: 'CN=x', attributes: [attributeToWire({ type: 'objectSid', values: [sid] })] } };
+      const { protocolOp } = decodeLdapMessage(encodeLdapMessage(message));
+      const attribute = protocolOp.kind === 'searchResultEntry' ? protocolOp.attributes[0] : undefined;
+      expect(attribute && attributeFromWire(attribute).values).toEqual([sid]);
+    }
   });
 });

@@ -61,7 +61,8 @@ export function attributeToWire(attribute: PartialAttribute): PartialAttribute {
 
 export function attributeFromWire(attribute: PartialAttribute): PartialAttribute {
   const syntax = BINARY_SYNTAXES[attribute.type.toLowerCase()];
-  if (syntax === undefined || attribute.valueBytes === undefined) return attribute;
-  const values = attribute.valueBytes.map((bytes, index) => syntax.fromWire(bytes) ?? attribute.values[index]);
+  if (syntax === undefined) return attribute;
+  const wire = attribute.valueBytes ?? attribute.values.map(value => encoder.encode(value));
+  const values = wire.map((bytes, index) => syntax.fromWire(bytes) ?? attribute.values[index]);
   return { type: attribute.type, values };
 }
