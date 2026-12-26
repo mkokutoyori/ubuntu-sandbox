@@ -195,6 +195,7 @@ import type { NetbiosName } from '@/network/netbios/NetbiosNamePacket';
 import {
   NETBIOS_NAME_PORT, NetbiosNameService, SUFFIX_DOMAIN_CONTROLLERS, SUFFIX_FILE_SERVER, SUFFIX_WORKSTATION, type NetbiosInterface,
 } from '@/network/netbios/NetbiosNameService';
+import type { DirectoryStore } from './windows/server/ad/DirectoryStore';
 import { AD_WEB_SERVICES_PORT, closeOnUnreadableRequest, greetWithRpcOverHttp, KPASSWD_PORT, RPC_OVER_HTTP_ENDPOINT_MAPPER_PORT } from './windows/server/ad/domainControllerPorts';
 import { accountNameOf, principalKeyAmong, type PrincipalKey } from './windows/PrincipalName';
 import { createAuditIdentity, SYSTEM_SID, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
