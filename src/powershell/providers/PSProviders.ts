@@ -12,9 +12,12 @@
  *     → all nulls, used by the standalone PSInterpreter (no Windows device)
  */
 
+import type { WebsiteInfo } from '@/network/devices/windows/server/iis/WindowsIisRole';
+import type { IisBinding } from '@/network/devices/windows/server/iis/IisBindings';
 import type { RegistryKeyInfo, RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
 import type { RegistryAce, RegistrySecurity } from '@/network/devices/windows/RegistryAccess';
 import type { AceInheritFlag } from '@/network/devices/windows/WindowsFileSystem';
+import type { BitLockerVolumes } from '@/network/devices/windows/bitlocker/BitLockerVolumes';
 import type { LapsGrant, LapsOutcome, LapsPasswordView, LapsTarget } from '@/network/devices/windows/laps/LapsDirectory';
 import type { DefenderEngine } from '@/network/devices/windows/defender/DefenderEngine';
 
@@ -225,7 +228,7 @@ export interface PSSessionEntry {
 export interface WindowsFeatureInfo {
   name: string;
   displayName: string;
-  installState: 'Installed' | 'Available';
+  installState: 'Installed' | 'InstallPending' | 'Available';
   featureType: 'Role' | 'Role Service' | 'Feature';
   psModule?: string;
 }
@@ -235,8 +238,8 @@ export interface IRoleProvider {
   getFeature(name: string): WindowsFeatureInfo | null;
   isInstalled(name: string): boolean;
   installFeature(name: string, opts?: { includeManagementTools?: boolean; whatIf?: boolean }):
-    { ok: boolean; message: string; changed: readonly WindowsFeatureInfo[] };
-  uninstallFeature(name: string): { ok: boolean; message: string; changed: readonly WindowsFeatureInfo[] };
+    { ok: boolean; message: string; changed: readonly WindowsFeatureInfo[]; restartNeeded?: boolean };
+  uninstallFeature(name: string): { ok: boolean; message: string; changed: readonly WindowsFeatureInfo[]; restartNeeded?: boolean };
 }
 
 export interface SmbShareInfo {
@@ -657,6 +660,13 @@ export interface GpLinkOptions { linkEnabled?: boolean; enforced?: boolean; orde
 
 export interface GpRegistryValueInfo { key: string; valueName: string; type: string; value: string }
 
+export interface IBitLockerProvider {
+  readonly computerName: string;
+  available(): boolean;
+  elevated(): boolean;
+  volumes(): BitLockerVolumes;
+}
+
 export interface ILapsProvider {
   processPolicy(forceRotation: boolean): string;
   missingSchemaAttributes(): LapsOutcome<string[]>;
@@ -699,10 +709,7 @@ export interface IGpoProvider {
 // ── Web Server / IIS role (PRD-Windows-Server.md §5 P11) ────────────────────
 
 export interface IisOpResult { ok: boolean; message: string }
-export interface WebsiteInfo {
-  name: string; physicalPath: string; port: number; state: 'Started' | 'Stopped';
-  httpsPort?: number; certificateThumbprint?: string; applicationPool: string;
-}
+export type { WebsiteInfo };
 
 export type AppPoolIdentityType = 'ApplicationPoolIdentity' | 'NetworkService' | 'LocalService' | 'LocalSystem';
 export interface AppPoolInfo {
@@ -716,14 +723,15 @@ export interface NewAppPoolOptions {
 export interface WebModuleInfo { name: string; type: string }
 
 export interface IIisProvider {
-  newWebsite(name: string, physicalPath: string, port: number, applicationPool?: string): IisOpResult;
+  newWebsite(name: string, physicalPath: string, port: number, applicationPool?: string, binding?: IisBinding): IisOpResult;
   removeWebsite(name: string): IisOpResult;
   getWebsite(name: string): WebsiteInfo | null;
   listWebsites(): WebsiteInfo[];
   startWebsite(name: string): IisOpResult;
   stopWebsite(name: string): IisOpResult;
-  /** `New-WebBinding -Protocol https -Port <port> -CertificateHash <thumbprint>` (PRD-Windows-Server-Advanced.md §5 P14). */
-  newBinding(name: string, protocol: 'http' | 'https', port: number, certificateThumbprint?: string): IisOpResult;
+  newBinding(siteName: string, binding: IisBinding): IisOpResult;
+  removeBinding(siteName: string, binding: IisBinding): void;
+  assignCertificate(siteName: string, binding: IisBinding, thumbprint: string): IisOpResult;
 
   /** `New-WebAppPool`/`Get-IISAppPool` (PRD-Windows-Server-Advanced.md §5 P15) — process/isolation metadata only, no real .NET execution. */
   newAppPool(name: string, opts?: NewAppPoolOptions): IisOpResult;
@@ -2105,6 +2113,7 @@ export interface PSProviders {
   readonly nps:            INpsProvider            | null;
   readonly gpo:            IGpoProvider            | null;
   readonly laps:           ILapsProvider           | null;
+  readonly bitlocker:      IBitLockerProvider      | null;
   readonly iis:            IIisProvider            | null;
   readonly exchange:       IExchangeProvider       | null;
   readonly adcs:           IAdcsProvider           | null;

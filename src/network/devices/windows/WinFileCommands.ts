@@ -45,9 +45,9 @@ export function locateDirectory(ctx: WinFileCommandContext, text: string): Direc
   if (hasWildcard(text)) return { error: ERROR_INVALID_NAME };
   const absolute = ctx.fs.normalizePath(text, ctx.cwd);
   if (uncRootOf(absolute) !== null) return { error: CMD_UNC_CURRENT_DIRECTORY };
-  if (!ctx.fs.hasDrive(absolute[0])) return { error: ERROR_INVALID_DRIVE };
+  if (!ctx.fs.hasDrive(absolute[0])) return { error: ctx.fs.volumeRefusal(absolute) ?? ERROR_INVALID_DRIVE };
   const entry = ctx.fs.resolve(absolute);
-  if (entry === null) return { error: ctx.fs.remoteRefusal(absolute) ?? ERROR_PATH_NOT_FOUND };
+  if (entry === null) return { error: ctx.fs.volumeRefusal(absolute) ?? ERROR_PATH_NOT_FOUND };
   if (entry.type !== 'directory') return { error: ERROR_DIRECTORY };
   return { path: ctx.fs.canonicalPath(absolute) };
 }

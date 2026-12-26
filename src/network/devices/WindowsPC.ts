@@ -204,7 +204,7 @@ import { WindowsAuditPolicy, cmdAuditpol } from './windows/WindowsAuditPolicy';
 import { cmdSecedit } from './windows/security/WinSecedit';
 import { WindowsWinRmConfig, WINRM_FIREWALL_RULES, WINRM_HTTP_PORT, WINRM_HTTPS_PORT, type WinRmTransport } from './windows/WindowsWinRmConfig';
 import { cmdWinrm } from './windows/WinRmCommand';
-import { WindowsProcessManager } from './windows/WindowsProcessManager';
+import { SYSTEM_PID, WindowsProcessManager } from './windows/WindowsProcessManager';
 import { defaultHostClockPort, type HostClockPort } from '../core/time/HostClockPort';
 import { PathClock } from '../core/time/PathClock';
 import { PSRegistryProvider, classicEventSources, parseRegistryAddress, WINDOWS_CLIENT_PRODUCT_IDENTITY, WINDOWS_SERVER_PRODUCT_IDENTITY, type RegistryAddress, type RegistryValue, type RegistryValueChange } from './windows/PSRegistryProvider';
@@ -305,6 +305,9 @@ import { expandTokenIdentity, logonDomainUser, lookupDomainSession, lookupDomain
 import { pullGroupPolicy } from './windows/domain/GpoPullClient';
 import { processLapsPolicy } from './windows/laps/LapsClient';
 import { LapsDirectory } from './windows/laps/LapsDirectory';
+import { BitLockerVolumes } from './windows/bitlocker/BitLockerVolumes';
+import { BITLOCKER_LOG, BITLOCKER_PROVIDER } from './windows/bitlocker/BitLockerLog';
+import { runManageBde } from './windows/bitlocker/ManageBde';
 import { LAPS_POLICY_KEY } from './windows/laps/LapsPolicy';
 import { LAPS_OPERATIONAL_LOG, LAPS_PROVIDER } from './windows/laps/LapsEvents';
 import { GROUP_POLICY_SYSTEM_KEY, backgroundRefreshDisabled, refreshDelayMs } from './windows/domain/GroupPolicyRefresh';
@@ -531,6 +534,8 @@ interface DomainLogon {
 }
 
 const leafName = (qualified: string): string => qualified.slice(qualified.indexOf('\\') + 1);
+
+const auditedProcess = (actor: FileActor): { pid: number; name: string } => ({ pid: actor.pid ?? 0, name: actor.pid === SYSTEM_PID ? '' : actor.process });
 
 export class WindowsPC extends EndHost implements UserAccountHost {
   protected override echoPayload(dataSize: number): readonly number[] {
@@ -806,6 +811,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       shareAt: (server, share) => this.networkShareAt(server, share),
       letters: () => [...this.netUseTable.values()].map(entry => entry.local).filter(local => local !== ''),
     });
+    this.fs.attachVolumeLocks(this.bitLocker);
     this.seedVolumesFromHardware();
     seedWindowsOpenSshFiles(this.fs);
     // Materialise the event logs as .evtx files under winevt\Logs.
@@ -1030,7 +1036,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (this.recordingFileAccess || !this.auditPolicy.isEnabled('File System', outcome)) return;
     const actor = given ?? this.localFileActor();
     if (!this.fs.isAudited(path, accessIdentities(principalOf(this.userMgr, accountNameOf(actor.user))), right, outcome)) return;
-    const access = { path: this.fs.canonicalPath(path), right, user: actor.user, process: { pid: actor.pid ?? 0, name: actor.process } };
+    const access = { path: this.fs.canonicalPath(path), right, user: actor.user, process: auditedProcess(actor) };
     this.recordingFileAccess = true;
     try {
       if (outcome === 'failure') this.securityAudit().objectRefused(access);
@@ -1084,7 +1090,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       topic: 'windows.filesystem.acl-changed',
       payload: {
         deviceId: this.id, path, previousSddl, currentSddl,
-        changedBy: this.userMgr.currentUser || 'Administrator', process: { pid: actor.pid ?? 0, name: actor.process },
+        changedBy: this.userMgr.currentUser || 'Administrator', process: auditedProcess(actor),
       },
     });
   }
@@ -1365,6 +1371,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         this.eventLog.writeEventLog('System', 'Microsoft-Windows-Wininit', 12, 'Information', 'LSASS.exe was started as a protected process with level: 4');
       }
       this.updateAgent.completeAtBoot();
+      this.getRoleManager()?.completeAtBoot();
+      this.bitLocker.completeAtBoot();
     }
     super.powerOn();
     this.prefixPolicies.boot();
@@ -5453,6 +5461,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         { serviceManager: this.svcMgr, processManager: this.procMgr, isAdmin: this.userMgr.isCurrentUserAdmin(), currentUser: this.userMgr.currentUser }, args);
       case 'secedit':
       case 'secedit.exe': return this.runSecedit(args, fileCtx.fs, fileCtx.cwd);
+      case 'manage-bde':
+      case 'manage-bde.exe': return this.runManageBde(args);
       case 'auditpol':
       case 'auditpol.exe': return cmdAuditpol(this.auditPolicy, args, this.userMgr.isCurrentUserAdmin(), {
         resolvePath: (p) => fileCtx.fs.normalizePath(p, fileCtx.cwd),
@@ -6391,6 +6401,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         args,
       );
     }
+    if (lower === 'manage-bde' || lower === 'manage-bde.exe') return this.runManageBde(args);
     if (lower === 'auditpol' || lower === 'auditpol.exe') {
       return cmdAuditpol(this.auditPolicy, args, this.userMgr.isCurrentUserAdmin(), {
         resolvePath: (p) => this.fs.normalizePath(p, this.cwd),
@@ -7875,6 +7886,30 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * `WindowsServer`; always null on a client, overridden by `WindowsServer`.
    */
   getPrintServerRole(): import('./windows/server/print/PrintServerRole').WindowsPrintServerRole | null { return null; }
+
+  readonly bitLocker: BitLockerVolumes = new BitLockerVolumes({
+    letters: () => this.fs.localDriveLetters(),
+    label: (letter) => this.fs.getVolumeLabel(letter),
+    capacityBytes: (letter) => this.fs.getDriveCapacity(letter),
+    usedBytes: (letter) => this.fs.withoutInspection(() => this.fs.getUsedSpace(letter)),
+    inUse: (letter) => this.fs.isDirectoryInUse(`${letter}:\\`),
+    nowMs: () => this.getSystemClockMs(),
+    log: (eventId, message) => { this.eventLog.writeEventLog(BITLOCKER_LOG, BITLOCKER_PROVIDER, eventId, 'Information', message); },
+  });
+
+  hasBitLocker(): boolean {
+    const features = this.getRoleManager();
+    return features === null || features.isInstalled('BitLocker');
+  }
+
+  private runManageBde(args: string[]): string {
+    if (!this.hasBitLocker()) return `'manage-bde' is not recognized as an internal or external command,\noperable program or batch file.`;
+    const run = runManageBde(this.bitLocker, args, {
+      build: this.identity.kernel.release, elevated: this.userMgr.isCurrentUserAdmin(),
+    });
+    this.commandExitStatus = run.exitCode;
+    return run.output;
+  }
 
   readonly power: WindowsPowerControl = new WindowsPowerControl({
     computer: () => this.hostname.toUpperCase(),
