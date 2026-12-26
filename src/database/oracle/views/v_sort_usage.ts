@@ -1,15 +1,9 @@
-/**
- * V$TEMPSEG_USAGE — temp segments currently in use per session.
- *
- * Derived from active sessions × event-fed work-area usage.
- */
-
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
 
 registerView({
-  name: 'V$TEMPSEG_USAGE',
+  name: 'V$SORT_USAGE',
   comment: 'Temp segment usage per session',
   query({ runtime, catalog }) {
     const active = [...runtime.sessions.values()].filter(s => s.status === 'ACTIVE');

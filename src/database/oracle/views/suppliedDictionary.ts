@@ -63,6 +63,11 @@ export function suppliedObject(queried: string): SuppliedObject | null {
   return { owner: ownerOf(queried), name: dictionaryObjectName(queried), type: 'VIEW' };
 }
 
+export function viewBehindSynonym(name: string): string | null {
+  const target = SYNONYM_TARGETS.get(name) ?? SHORT_SYNONYMS.find(([synonym]) => synonym === name)?.[1];
+  return target === undefined || target === name ? null : queriedViewName(target);
+}
+
 function globalViewOf(queried: string): string | null {
   return queried.startsWith('V$') && !SYNONYM_TARGETS.has(queried) && !WITHOUT_GLOBAL_VIEW.test(queried) ? `G${queried}` : null;
 }
@@ -78,7 +83,7 @@ export function localViewOf(containerView: string): string {
 export function completedViewNames(described: Iterable<string>): string[] {
   const names = new Set(described);
   for (const name of capturedViewNames()) if (!name.startsWith('SYS.')) names.add(name);
-  names.add('DICTIONARY').add('TAB');
+  for (const synonym of SYNONYM_TARGETS.keys()) names.add(synonym);
   for (const name of [...names]) {
     const twin = globalViewOf(name) ?? containerViewOf(name);
     if (twin !== null) names.add(twin);

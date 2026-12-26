@@ -3,6 +3,9 @@
  * DBA_TAB_COLUMNS and DBA_TAB_COLS, the V_$ and GV_$ views behind the public synonyms V$ and GV$ (names, texts, owners, who sees them), private synonyms on a dictionary view, the views built on
  * another schema's objects without the help of roles, and every statement 19.3 refuses on V$ / X$ (ORA-02030, ORA-01702, ORA-01031, ORA-00999, ORA-25001).
  *
+ * TAB, CAT and the CATALOG views (catalog-listing) and DESC of the views whose columns were missing came in a second change: catalog-listing falls at the commit before it, described-timestamps passes
+ * there (non-regression of DESC on timestamps and intervals).
+ *
  * Discriminated in a worktree at the previous commit: 9 of 10 cases fail before. The one that passes either way is the WITNESS (an ordinary table).
  */
 import { beforeEach, describe, expect, it } from 'vitest';

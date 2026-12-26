@@ -1,0 +1,116 @@
+
+Table created.
+
+ Name                                                                                            Null?    Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ A                                                                                                        TIMESTAMP(6)
+ B                                                                                                        TIMESTAMP(3)
+ C                                                                                                        TIMESTAMP(6) WITH TIME ZONE
+ D                                                                                                        INTERVAL DAY(2) TO SECOND(6)
+ E                                                                                                        TIMESTAMP(0) WITH LOCAL TIME ZONE
+
+
+View created.
+
+ Name                                                                                            Null?    Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ A                                                                                                        TIMESTAMP(6)
+ B                                                                                                        TIMESTAMP(3)
+ C                                                                                                        TIMESTAMP(6) WITH TIME ZONE
+ D                                                                                                        INTERVAL DAY(2) TO SECOND(6)
+ E                                                                                                        TIMESTAMP(0) WITH LOCAL TIME ZONE
+
+ Name                                                                                            Null?    Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ OWNER                                                                                                    VARCHAR2(128)
+ JOB_NAME                                                                                                 VARCHAR2(128)
+ JOB_SUBNAME                                                                                              VARCHAR2(128)
+ JOB_STYLE                                                                                                VARCHAR2(17)
+ JOB_CREATOR                                                                                              VARCHAR2(128)
+ CLIENT_ID                                                                                                VARCHAR2(65)
+ GLOBAL_UID                                                                                               VARCHAR2(33)
+ PROGRAM_OWNER                                                                                            VARCHAR2(4000)
+ PROGRAM_NAME                                                                                             VARCHAR2(4000)
+ JOB_TYPE                                                                                                 VARCHAR2(16)
+ JOB_ACTION                                                                                               VARCHAR2(4000)
+ NUMBER_OF_ARGUMENTS                                                                                      NUMBER
+ SCHEDULE_OWNER                                                                                           VARCHAR2(4000)
+ SCHEDULE_NAME                                                                                            VARCHAR2(4000)
+ SCHEDULE_TYPE                                                                                            VARCHAR2(12)
+ START_DATE                                                                                               TIMESTAMP(6) WITH TIME ZONE
+ REPEAT_INTERVAL                                                                                          VARCHAR2(4000)
+ EVENT_QUEUE_OWNER                                                                                        VARCHAR2(128)
+ EVENT_QUEUE_NAME                                                                                         VARCHAR2(128)
+ EVENT_QUEUE_AGENT                                                                                        VARCHAR2(523)
+ EVENT_CONDITION                                                                                          VARCHAR2(4000)
+ EVENT_RULE                                                                                               VARCHAR2(261)
+ FILE_WATCHER_OWNER                                                                                       VARCHAR2(261)
+ FILE_WATCHER_NAME                                                                                        VARCHAR2(261)
+ END_DATE                                                                                                 TIMESTAMP(6) WITH TIME ZONE
+ JOB_CLASS                                                                                                VARCHAR2(128)
+ ENABLED                                                                                                  VARCHAR2(5)
+ AUTO_DROP                                                                                                VARCHAR2(5)
+ RESTART_ON_RECOVERY                                                                                      VARCHAR2(5)
+ RESTART_ON_FAILURE                                                                                       VARCHAR2(5)
+ STATE                                                                                                    VARCHAR2(15)
+ JOB_PRIORITY                                                                                             NUMBER
+ RUN_COUNT                                                                                                NUMBER
+ UPTIME_RUN_COUNT                                                                                         NUMBER
+ MAX_RUNS                                                                                                 NUMBER
+ FAILURE_COUNT                                                                                            NUMBER
+ UPTIME_FAILURE_COUNT                                                                                     NUMBER
+ MAX_FAILURES                                                                                             NUMBER
+ RETRY_COUNT                                                                                              NUMBER
+ LAST_START_DATE                                                                                          TIMESTAMP(6) WITH TIME ZONE
+ LAST_RUN_DURATION                                                                                        INTERVAL DAY(9) TO SECOND(6)
+ NEXT_RUN_DATE                                                                                            TIMESTAMP(6) WITH TIME ZONE
+ SCHEDULE_LIMIT                                                                                           INTERVAL DAY(3) TO SECOND(0)
+ MAX_RUN_DURATION                                                                                         INTERVAL DAY(3) TO SECOND(0)
+ LOGGING_LEVEL                                                                                            VARCHAR2(11)
+ STORE_OUTPUT                                                                                             VARCHAR2(5)
+ STOP_ON_WINDOW_CLOSE                                                                                     VARCHAR2(5)
+ INSTANCE_STICKINESS                                                                                      VARCHAR2(5)
+ RAISE_EVENTS                                                                                             VARCHAR2(4000)
+ SYSTEM                                                                                                   VARCHAR2(5)
+ JOB_WEIGHT                                                                                               NUMBER
+ NLS_ENV                                                                                                  VARCHAR2(4000)
+ SOURCE                                                                                                   VARCHAR2(128)
+ NUMBER_OF_DESTINATIONS                                                                                   NUMBER
+ DESTINATION_OWNER                                                                                        VARCHAR2(261)
+ DESTINATION                                                                                              VARCHAR2(261)
+ CREDENTIAL_OWNER                                                                                         VARCHAR2(128)
+ CREDENTIAL_NAME                                                                                          VARCHAR2(128)
+ INSTANCE_ID                                                                                              NUMBER
+ DEFERRED_DROP                                                                                            VARCHAR2(5)
+ ALLOW_RUNS_IN_RESTRICTED_MODE                                                                            VARCHAR2(5)
+ COMMENTS                                                                                                 VARCHAR2(4000)
+ FLAGS                                                                                                    NUMBER
+ RESTARTABLE                                                                                              VARCHAR2(5)
+ HAS_CONSTRAINTS                                                                                          VARCHAR2(5)
+ CONNECT_CREDENTIAL_OWNER                                                                                 VARCHAR2(128)
+ CONNECT_CREDENTIAL_NAME                                                                                  VARCHAR2(128)
+ FAIL_ON_SCRIPT_ERROR                                                                                     VARCHAR2(5)
+
+ Name                                                                                            Null?    Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ SNAP_ID                                                                                         NOT NULL NUMBER
+ DBID                                                                                            NOT NULL NUMBER
+ INSTANCE_NUMBER                                                                                 NOT NULL NUMBER
+ STARTUP_TIME                                                                                    NOT NULL TIMESTAMP(3)
+ BEGIN_INTERVAL_TIME                                                                             NOT NULL TIMESTAMP(3)
+ END_INTERVAL_TIME                                                                               NOT NULL TIMESTAMP(3)
+ FLUSH_ELAPSED                                                                                            INTERVAL DAY(5) TO SECOND(1)
+ SNAP_LEVEL                                                                                               NUMBER
+ ERROR_COUNT                                                                                              NUMBER
+ SNAP_FLAG                                                                                                NUMBER
+ SNAP_TIMEZONE                                                                                            INTERVAL DAY(0) TO SECOND(0)
+ BEGIN_INTERVAL_TIME_TZ                                                                                   TIMESTAMP(3) WITH TIME ZONE
+ END_INTERVAL_TIME_TZ                                                                                     TIMESTAMP(3) WITH TIME ZONE
+ CON_ID                                                                                                   NUMBER
+
+
+View dropped.
+
+
+Table dropped.
+

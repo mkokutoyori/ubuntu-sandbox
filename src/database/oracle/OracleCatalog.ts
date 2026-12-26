@@ -14,7 +14,7 @@ import { proxyGrantOf, type ProxyGrant } from './security/ProxyAuthorization';
 import { USER_VIEWS_KEEPING_OWNER } from './views/userViewsKeepingOwner';
 import { rowConverter } from './views/constantRows';
 import { inContainer, withRealColumnTypes } from './views/realColumnTypes';
-import { completedViewNames, dictionaryObjectName, localViewOf, namesTheInstance, queriedViewName, suppliedObject, suppliedSynonyms, suppliedViewText, type SuppliedSynonym } from './views/suppliedDictionary';
+import { completedViewNames, dictionaryObjectName, localViewOf, namesTheInstance, queriedViewName, suppliedObject, suppliedSynonyms, suppliedViewText, viewBehindSynonym, type SuppliedSynonym } from './views/suppliedDictionary';
 import { relationReferences } from './plsql/SqlRelationReferences';
 /**
  * OracleCatalog — Oracle data dictionary implementation.
@@ -1901,6 +1901,9 @@ export class OracleCatalog extends BaseCatalog {
     const upper = viewName.toUpperCase();
     const inst = instanceOverride ?? this.instance;
 
+    const behind = viewBehindSynonym(upper);
+    if (behind !== null && findView(upper) === undefined) return this.queryCatalogView(behind, currentUser, enabledRoles, instanceOverride);
+
     // V$ views
     if (upper.startsWith('V$') || upper.startsWith('V_$')) {
       const canonical = upper.replace('V_$', 'V$');
@@ -1916,16 +1919,16 @@ export class OracleCatalog extends BaseCatalog {
       const base = withRealColumnTypes(vName, this.queryVDollar(vName, currentUser, inst));
       if (!base || !base.isQuery) return base;
       if (!namesTheInstance(vName, base.columns)) return base;
-      return queryResult(
+      return withRealColumnTypes(`G${vName}`, queryResult(
         [{ name: 'INST_ID', dataType: oracleNumber() }, ...base.columns],
         base.rows.map(r => [1, ...r])
-      );
+      ));
     }
 
     // DBA_ views
     if (upper.startsWith('DBA_')) return withRealColumnTypes(upper, this.queryDBA(upper, currentUser));
     if (upper.startsWith('CDB_') && findView(upper) === undefined) {
-      return inContainer(withRealColumnTypes(localViewOf(upper), this.queryDBA(localViewOf(upper), currentUser)));
+      return withRealColumnTypes(upper, inContainer(withRealColumnTypes(localViewOf(upper), this.queryDBA(localViewOf(upper), currentUser))));
     }
     // ALL_ views
     if (upper.startsWith('ALL_')) return withRealColumnTypes(upper, this.queryALL(upper, currentUser));
@@ -1933,10 +1936,8 @@ export class OracleCatalog extends BaseCatalog {
     if (upper.startsWith('USER_')) return withRealColumnTypes(upper, this.queryUSER(upper, currentUser));
 
     // Special tables
-    if (upper === 'DICTIONARY' || upper === 'DICT') return this.queryDictionary(currentUser);
-    if (upper === 'RECYCLEBIN') return withRealColumnTypes('USER_RECYCLEBIN', this.queryUSER('USER_RECYCLEBIN', currentUser));
+    if (upper === 'DICTIONARY') return this.queryDictionary(currentUser);
     if (upper === 'DUAL' || upper === 'SYS.DUAL') return this.queryDual();
-    if (upper === 'TAB' || upper === 'CAT') return this.queryTabCat(currentUser, upper === 'CAT');
 
     // SYS internal tables (SYS.OBJ$, SYS.TAB$, etc.)
     if (upper.startsWith('SYS.')) {
@@ -2683,24 +2684,6 @@ export class OracleCatalog extends BaseCatalog {
       result.rows = result.rows.map(rowConverter(`${viewName} without its dropped columns`, row => row.filter((_, index) => keep[index])));
     }
     return result;
-  }
-
-  // ── TAB / CAT ──────────────────────────────────────────────────
-
-  private queryTabCat(currentUser: string, catalogForm: boolean): ResultSet {
-    const tables = this.storage.getAllTables();
-    const userTables = tables.filter(t => t.schema === currentUser.toUpperCase());
-    const names = [...userTables.map(t => t.name), ...this.recycledTables().filter(t => t.owner === currentUser.toUpperCase()).map(t => t.name)];
-    if (catalogForm) {
-      return queryResult(
-        [{ name: 'TABLE_NAME', dataType: { ...oracleVarchar2(128), nullable: false } }, { name: 'TABLE_TYPE', dataType: oracleVarchar2(11) }],
-        names.map(name => [name, 'TABLE'])
-      );
-    }
-    return queryResult(
-      [{ name: 'TNAME', dataType: { ...oracleVarchar2(128), nullable: false } }, { name: 'TABTYPE', dataType: oracleVarchar2(13) }, { name: 'CLUSTERID', dataType: oracleNumber() }],
-      names.map(name => [name, 'TABLE', null])
-    );
   }
 
   // ── SYS internal tables ───────────────────────────────────────
