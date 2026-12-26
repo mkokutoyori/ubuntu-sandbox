@@ -1,0 +1,202 @@
+
+User created.
+
+
+Table created.
+
+
+Table created.
+
+
+8 rows created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+
+Table altered.
+
+
+INDEX_NAME   STATUS
+------------ --------
+ZSG	     UNUSABLE
+ZSI	     N/A
+ZXI	     VALID
+
+
+PARTITION_NA STATUS
+------------ --------
+P1	     N/A
+P2	     N/A
+
+
+SUBPARTITION STATUS
+------------ --------
+S1	     USABLE
+S2	     USABLE
+S3	     USABLE
+
+
+Table altered.
+
+
+INDEX_NAME   STATUS
+------------ --------
+ZSG	     UNUSABLE
+ZSI	     N/A
+ZXI	     UNUSABLE
+
+
+SUBPARTITION STATUS
+------------ --------
+S1	     USABLE
+S2	     USABLE
+S3	     UNUSABLE
+
+alter index zerr.zsi rebuild partition p2
+                 *
+ERROR at line 1:
+ORA-14287: cannot REBUILD a partition of a composite partitioned index
+
+
+alter index zerr.zsi rebuild
+                 *
+ERROR at line 1:
+ORA-14086: a partitioned index may not be rebuilt as a whole
+
+
+alter index zerr.zsi rebuild subpartition nosuch
+                                          *
+ERROR at line 1:
+ORA-14251: Specified subpartition does not exist
+
+
+
+Index altered.
+
+
+Index altered.
+
+alter index zerr.zsg rebuild subpartition s3
+                 *
+ERROR at line 1:
+ORA-14075: partition maintenance operations may only be performed on partitioned indices
+
+
+
+Index altered.
+
+alter index zerr.zxi rebuild subpartition s3
+                 *
+ERROR at line 1:
+ORA-14075: partition maintenance operations may only be performed on partitioned indices
+
+
+
+SUBPARTITION STATUS
+------------ --------
+S1	     USABLE
+S2	     USABLE
+S3	     USABLE
+
+
+Index altered.
+
+
+Index altered.
+
+alter index zerr.zsi modify subpartition nosuch unusable
+                                         *
+ERROR at line 1:
+ORA-14251: Specified subpartition does not exist
+
+
+
+SUBPARTITION STATUS
+------------ --------
+S1	     UNUSABLE
+S2	     UNUSABLE
+S3	     USABLE
+
+
+Table altered.
+
+
+INDEX_NAME   STATUS
+------------ --------
+ZSG	     VALID
+ZSI	     N/A
+ZXI	     VALID
+
+
+Index altered.
+
+
+SUBPARTITION STATUS
+------------ --------
+S1	     UNUSABLE
+S2	     UNUSABLE
+S3	     UNUSABLE
+
+
+Index altered.
+
+
+Table created.
+
+
+Index created.
+
+
+3 rows created.
+
+
+Table altered.
+
+
+SUBPARTITION STATUS
+------------ --------
+S1	     USABLE
+S2	     USABLE
+S3	     UNUSABLE
+
+
+PARTITION_NA STATUS
+------------ --------
+H1	     USABLE
+H2	     UNUSABLE
+
+
+Table altered.
+
+
+SUBPARTITION STATUS
+------------ --------
+S1	     UNUSABLE
+S2	     UNUSABLE
+S3	     UNUSABLE
+
+
+PARTITION_NA STATUS
+------------ --------
+H1	     UNUSABLE
+H2	     UNUSABLE
+
+
+User dropped.
+

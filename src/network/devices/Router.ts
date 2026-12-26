@@ -35,6 +35,7 @@
  *   - SNMP-ready performance counters
  */
 
+import { CONTROL_PLANE, ServicePolicyPolicer } from '@/network/qos/ServicePolicyPolicer';
 import { registerDeviceFamily } from './deviceFamilies';
 import { espInUdp } from '../ipsec/EspInUdp';
 import { ikePayloadLength, ikePortFor } from '../ipsec/exchange/IkeWire';
@@ -200,7 +201,9 @@ import { DHCPv6Server } from '../dhcpv6/DHCPv6Server';
 import { DHCPv6Packet } from '../dhcpv6/DHCPv6Packet';
 import { IPSecEngine } from '../ipsec/IPSecEngine';
 import type { NetFlowAgent, NetFlowRecordInput } from '../netflow/NetFlowAgent';
-import { ACLEngine, formatAclLogMessage, sourceProbePacket, type AclNumbering, type AclSequencing } from './router/ACLEngine';
+import { sourceProbePacket, type ACLEngine, type AclNumbering, type AclSequencing } from './router/ACLEngine';
+import { createDeviceAclEngine } from './router/deviceAclEngine';
+import { iosVtyBanners, type VtyBanners } from './router/vty/vtyBanners';
 import { isTimeRangeActive, type CiscoSecurityConfig } from './router/security/CiscoSecurityConfig';
 export type { ACLEntry, AccessList, InterfaceACLBinding } from './router/ACLEngine';
 import { RouterRIPEngine } from './router/RouterRIPEngine';
@@ -471,27 +474,12 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   private ipv6Engine!: IPv6DataPlane;
 
   // ── ACL (Access Control Lists) — delegated to ACLEngine ────
-  private aclEngine = (() => {
-    const e = new ACLEngine();
-    // Wire the Cisco time-range resolver — ACL entries tagged
-    // `time-range NAME` consult getSecurityConfig().timeRanges to know
-    // whether they are currently active. Done lazily so the security
-    // config is created on demand by the security-CLI handlers.
-    // `log` / `log-input` : le moteur signale la correspondance, l'equipement
-    // la met en forme comme IOS et la pousse dans le journal.
-    e.setLogSink((ev) => {
-      const { mnemonic, text } = formatAclLogMessage(ev);
-      Logger.info(this.id, 'router:acl-log', text, { mnemonic });
-    });
-    e.setClockSource(() => this.getSystemClockMs());
-    e.setTimeRangeResolver((name, now) => {
-      const sec = this.securityConfig();
-      const tr = sec?.timeRanges.get(name);
-      if (!tr) return false;
-      return isTimeRangeActive(tr, this.wallDateAt(now));
-    });
-    return e;
-  })();
+  private aclEngine = createDeviceAclEngine({
+    id: this.id,
+    nowMs: () => this.getSystemClockMs(),
+    wallClockAt: (instant) => this.wallDateAt(instant),
+    timeRanges: () => this.securityConfig()?.timeRanges,
+  });
 
   protected acceptsSourceRouting(): boolean {
     return this.securityConfig()?.ipSourceRoute ?? true;
@@ -1233,6 +1221,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     return this.securityConfig()?.loginMessages().banner ?? 'User Access Verification';
   }
 
+  protected vtyBanners(): VtyBanners { return iosVtyBanners((kind) => this.getBanner(kind)); }
+
   private buildRouterTelnetServerHandler(): TelnetServerHandler {
     const ctx = new RouterTelnetServerContext({
       hostname: () => this.hostname,
@@ -1252,13 +1242,13 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
         && this.resolveVtyLoginMode() === 'aaa' && this.accountAdmits(user, 'telnet')
         ? this.authenticateViaAaa(user, '')
         : Promise.resolve(false)),
-      loginBanner: () => this.getBanner('login') || null,
-      motd: () => this.getBanner('motd') || null,
+      loginBanner: () => this.vtyBanners().beforeLogin,
+      motd: () => this.vtyBanners().afterLogin,
       admit: (ip, localIp) => this.vtyAdmissionVerdict('telnet', ip, localIp),
       authenticateLocal: (user, password) =>
         this.accountAdmits(user, 'telnet') && this.getCredentialStore().authenticate(user, password),
       authenticateAaa: (user, password) => (this.accountAdmits(user, 'telnet')
-        ? this.authenticateViaAaa(user, password)
+        ? this.admitToVtyShell(user, password)
         : Promise.resolve(false)),
       createVtyShell: (user) => this.createVtyShell(user),
       openSession: (user, fromIp, peerPort) => {
@@ -1371,8 +1361,9 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       }),
       motd: () => [this.getBanner('motd'), this.getBanner('exec')].filter((text) => text !== '').join('\n') || null,
       aaaAuthenticate: (n, p) => (this.sshPasswordLoginAdmitted(n)
-        ? this.authenticateViaAaa(n, p)
+        ? this.admitToVtyShell(n, p)
         : Promise.resolve(false)),
+      accountsLiveElsewhere: () => this.getAaaAuthenticator().loginAsksRemoteServers(),
       // Reuse the exact admission/failure-tracking the cross-vendor bypass
       // used to gate on its own (login block-for / quiet-mode ACL /
       // LoginBlocker) so real-wire SSH enforces the same security policy a
@@ -1382,7 +1373,13 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
         || (user !== undefined && this.perUserAdmissionRefusal(user, ip) !== null),
       recordAuthFailure: (user, ip) => this.recordSshLogin(user, ip, '', false),
       recordLogin: (user, ip) => {
-        this.getCredentialStore().recordLoginSuccess(user, ip, 'password');
+        if (this.getCredentialStore().get(user) !== undefined) {
+          this.getCredentialStore().recordLoginSuccess(user, ip, 'password');
+          return;
+        }
+        this.getSshSessionRegistry().open({
+          user, privilege: this.resolveVtyExecLevel(user), fromIp: ip, authMethod: 'password', localPort: 22, peerPort: 0,
+        });
       },
       recordLogout: (user, ip) => this.closeWireVtySession(user, ip),
       ...(this.sshPublicKeyAdmitted ? {
@@ -1846,7 +1843,20 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     return this.getCredentialStore().lookup(user)?.privilege ?? 1;
   }
 
+  private readonly authorizedExecLevels = new Map<string, number>();
+
+  private async admitToVtyShell(user: string, password: string): Promise<boolean> {
+    this.authorizedExecLevels.delete(user);
+    if (!await this.authenticateViaAaa(user, password)) return false;
+    const exec = await this.getAaaAuthenticator().authorizeExec(user);
+    if (!exec.allowed) return false;
+    if (exec.privilegeLevel !== null) this.authorizedExecLevels.set(user, exec.privilegeLevel);
+    return true;
+  }
+
   resolveVtyExecLevel(user?: string): number {
+    const authorized = user === undefined ? undefined : this.authorizedExecLevels.get(user);
+    if (authorized !== undefined) return authorized;
     const lineLevel = this.blocVtyCourant()?.privilege;
     if (lineLevel != null) return lineLevel;
     if (user === undefined) return 1;
@@ -1871,7 +1881,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   } {
     const shell = this.createShell();
     shell.adoptDeviceStores?.(this.shell);
-    shell.beginExecSession?.(this.resolveVtyExecLevel(user), user);
+    const view = user === undefined ? null : this.getCredentialStore().lookup(user)?.view ?? null;
+    shell.beginExecSession?.(this.resolveVtyExecLevel(user), user, view);
     let ended = false;
     const interaction = new VtyInteraction({
       shell,
@@ -3122,7 +3133,21 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     return verdict.permit;
   }
 
+  private readonly controlPlanePolicer = new ServicePolicyPolicer({
+    policyMap: (name) => this.securityConfig()?.policyMaps.get(name),
+    classMap: (name) => this.securityConfig()?.classMaps.get(name),
+    accessListPermits: (reference, packet) => this.aclEngine.evaluateACLByName(reference, packet as IPv4Packet) === 'permit',
+  });
+
+  getControlPlanePolicer(): ServicePolicyPolicer { return this.controlPlanePolicer; }
+
+  private controlPlaneAdmits(ipPkt: IPv4Packet): boolean {
+    const policy = this.securityConfig()?.controlPlane.servicePolicyInput;
+    return policy === undefined || this.controlPlanePolicer.police(CONTROL_PLANE, policy, ipPkt, ipPkt.totalLength);
+  }
+
   private handleLocalDelivery(inPort: string, ipPkt: IPv4Packet): void {
+    if (!this.controlPlaneAdmits(ipPkt)) return;
     if (!this.zoneFirewallPermits(inPort, null, ipPkt)) {
       Logger.info(this.id, 'router:zone-firewall-drop',
         `${this.name}: zone firewall dropped ${ipPkt.sourceIP} → ${ipPkt.destinationIP} to the router (${inPort} → self)`);

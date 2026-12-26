@@ -1,6 +1,7 @@
-import { parsePlsql } from './PlsqlParser';
+import { parseCompoundTrigger, parsePlsql } from './PlsqlParser';
+import type { TimingPoint } from '../triggers/CompoundTrigger';
 import { PlsqlInterpreter } from './PlsqlInterpreter';
-import { booleanMisuse } from './BooleanMisuse';
+import { missingTerminator } from './ExpectedSymbols';
 import { PlsqlException } from './PlsqlException';
 import { PlsqlLexParseError } from './PlsqlLexer';
 import type { PlsqlCompilationError } from './unitSource';
@@ -30,7 +31,7 @@ export interface PlsqlVariableRun {
   readonly variables: Map<string, Scalar>;
 }
 
-export function runBlockWithVariables(source: string, host: PlsqlHost, preset: ReadonlyMap<string, Scalar>): PlsqlVariableRun {
+export function runBlockWithVariables(source: string, host: PlsqlHost, preset: ReadonlyMap<string, Scalar>, assignmentRefusals?: ReadonlyMap<string, string>): PlsqlVariableRun {
   const unchanged = new Map(preset);
   let block;
   try {
@@ -40,14 +41,30 @@ export function runBlockWithVariables(source: string, host: PlsqlHost, preset: R
     return { outcome: { ok: false, parseError: true, parseErrorMessage: msg, error: null }, variables: unchanged };
   }
   const interp = new PlsqlInterpreter(host);
+  return variablesAfter(unchanged, () => interp.runWithVariables(block, preset, assignmentRefusals));
+}
+
+function variablesAfter(unchanged: Map<string, Scalar>, run: () => Map<string, Scalar>): PlsqlVariableRun {
   try {
-    const variables = interp.runWithVariables(block, preset);
-    return { outcome: { ok: true, parseError: false, error: null }, variables };
+    return { outcome: { ok: true, parseError: false, error: null }, variables: run() };
   } catch (e) {
-    if (e instanceof PlsqlException) return { outcome: { ok: false, parseError: false, error: e }, variables: unchanged };
-    const msg = e instanceof Error ? e.message : String(e);
-    return { outcome: { ok: false, parseError: false, error: new PlsqlException('USER_DEFINED', 6512, msg, false) }, variables: unchanged };
+    const failure = e instanceof PlsqlException ? e : new PlsqlException('USER_DEFINED', 6512, e instanceof Error ? e.message : String(e), false);
+    return { outcome: { ok: false, parseError: false, error: failure }, variables: unchanged };
   }
+}
+
+export type CompoundTriggerRun = (point: TimingPoint, preset: ReadonlyMap<string, Scalar>, assignmentRefusals: ReadonlyMap<string, string>) => PlsqlVariableRun;
+
+export function openCompoundTrigger(source: string, host: PlsqlHost): CompoundTriggerRun {
+  const compound = parseCompoundTrigger(source);
+  const interp = new PlsqlInterpreter(host);
+  const shared = interp.openUnit(compound.declarations);
+  return (point, preset, assignmentRefusals) => {
+    const section = compound.sections.find(candidate => candidate.point === point);
+    const unchanged = new Map(preset);
+    if (section === undefined) return { outcome: { ok: true, parseError: false, error: null }, variables: unchanged };
+    return variablesAfter(unchanged, () => interp.runWithin(shared, section.block, preset, assignmentRefusals));
+  };
 }
 
 export function runAnonymousBlock(source: string, host: PlsqlHost): PlsqlRunOutcome {
@@ -66,11 +83,22 @@ export function compileAnonymousBlock(source: string, host: PlsqlHost, bindNames
     const position = e instanceof PlsqlLexParseError && e.column > 0 ? { parseErrorLine: e.line, parseErrorColumn: e.column } : {};
     return { failure: { ok: false, parseError: true, parseErrorMessage: msg, ...position, error: null } };
   }
-  const misuse = booleanMisuse(block);
-  if (misuse !== null) return { failure: { ok: false, parseError: false, error: misuse } };
   const compilation = host.compilationErrors?.(block, source, bindNames) ?? [];
   if (compilation.length > 0) return { failure: { ok: false, parseError: false, error: null, compilation } };
   return { block };
+}
+
+export function unterminatedBlock(source: string): PlsqlRunOutcome | null {
+  const missing = missingTerminator(source);
+  if (missing === null) return null;
+  try { parsePlsql(source); } catch { return null; }
+  return { ok: false, parseError: true, error: null, parseErrorMessage: missing.message, parseErrorLine: missing.line, parseErrorColumn: missing.column };
+}
+
+export function compileDynamicBlock(source: string, host: PlsqlHost, bindNames: ReadonlySet<string>): ReturnType<typeof compileAnonymousBlock> {
+  const compiled = compileAnonymousBlock(source, host, bindNames);
+  const unterminated = unterminatedBlock(source);
+  return unterminated === null ? compiled : { failure: unterminated };
 }
 
 export function* runAnonymousBlockSteps(source: string, host: PlsqlHost, binds?: Map<string, { type: string; value: Scalar }>): Generator<void, PlsqlRunOutcome, void> {

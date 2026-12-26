@@ -22,14 +22,14 @@ root@srv-web:~# logger -t brulerie "Colis 1 expedie"
 root@srv-web:~# logger -t brulerie "Colis 2 expedie"
 root@srv-web:~# logger -t brulerie "Colis 3 expedie"
 root@srv-web:~# ss -tn | grep ':514 '
-ESTAB 0      0      192.168.50.20:41870 192.168.50.10:514
+ESTAB 0      0      192.168.50.20:53284 192.168.50.10:514
 ```
 
 Aucune erreur, et `Send-Q` vaut `0` : rien n'attend d'être envoyé. Pour `SRV-WEB`, l'affaire est réglée. Pourtant, chez `SRV-LOGS` :
 
 ```console
 root@srv-logs:~# ss -tn | grep 192.168.50.20
-ESTAB 162    0      192.168.50.10:514  192.168.50.20:41870
+ESTAB 162    0      192.168.50.10:514  192.168.50.20:53284
 root@srv-logs:~# grep -c Colis /var/log/machines/srv-web/messages.log
 0
 ```
@@ -131,7 +131,7 @@ rsyslogd: version 8.2610.0, config validation run (level 1), master config /etc/
 rsyslogd: End of config validation run. Bye.
 root@srv-web:~# systemctl restart rsyslog
 root@srv-web:~# ss -tn | grep 2514
-ESTAB 0      0      192.168.50.20:43728 192.168.50.10:2514
+ESTAB 0      0      192.168.50.20:57564 192.168.50.10:2514
 ```
 
 La file d'attente du chapitre 9 est toujours là, mot pour mot. Elle garde les messages quand le collecteur est **absent** ; RELP, lui, s'occupe de ceux qui sont **en chemin**. Les deux se complètent. Une seule ligne a disparu, `protocol="tcp"` : RELP passe toujours par TCP.
@@ -187,7 +187,7 @@ On constate qu'ils sont dans la boîte, puis on y met le feu :
 
 ```console
 root@srv-logs:~# ss -tn | grep 192.168.50.20
-ESTAB      168    0      192.168.50.10:2514 192.168.50.20:43728
+ESTAB      168    0      192.168.50.10:2514 192.168.50.20:57564
 root@srv-logs:~# systemctl kill -s KILL rsyslog
 ```
 
@@ -276,8 +276,8 @@ root@pc-admin:~# logger -t brulerie "Bien recu, merci"
 root@srv-logs:~# tail -n 1 /var/log/machines/pc-admin/messages.log
 2027-01-04T09:22:20.504000+00:00 pc-admin notice brulerie: Bien recu, merci
 root@srv-logs:~# ss -tn | grep ':2514 '
-ESTAB 0      0      192.168.50.10:2514 192.168.50.20:48152
-ESTAB 0      0      192.168.50.10:2514 192.168.10.20:41500
+ESTAB 0      0      192.168.50.10:2514 192.168.50.20:46996
+ESTAB 0      0      192.168.50.10:2514 192.168.10.20:45726
 ```
 
 Deux abonnés au recommandé : `192.168.50.20`, la boutique, et `192.168.10.20`, le poste d'administration.

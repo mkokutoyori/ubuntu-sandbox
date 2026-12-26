@@ -1,0 +1,129 @@
+
+User created.
+
+
+Table created.
+
+
+Trigger created.
+
+
+Trigger created.
+
+row 1
+statement
+
+1 row created.
+
+row 1
+insert into zerr.zt values (1, 'a')
+*
+ERROR at line 1:
+ORA-00001: unique constraint (ZERR.ZTPK) violated
+
+
+insert into zerr.zt values (2, 'long')
+                               *
+ERROR at line 1:
+ORA-12899: value too large for column "ZERR"."ZT"."V" (actual: 4, maximum: 3)
+
+
+before
+row 2
+statement
+after
+
+PL/SQL procedure successfully completed.
+
+before
+row 2
+begin dbms_output.put_line('before'); insert into zerr.zt values (2, 'b'); dbms_output.put_line('after'); end;
+*
+ERROR at line 1:
+ORA-00001: unique constraint (ZERR.ZTPK) violated
+ORA-06512: at line 1
+
+
+row 22
+statement
+
+1 row merged.
+
+
+Function created.
+
+
+ZERR.ZF(1)
+----------
+	 1
+
+called 1
+
+ZERR.ZF(ID)
+-----------
+	  1
+	  2
+
+called 1
+called 2
+called 3
+row 11
+called 3
+row 22
+statement
+
+2 rows updated.
+
+called 4
+4
+
+PL/SQL procedure successfully completed.
+
+
+2 rows updated.
+
+
+	 1
+----------
+	 1
+
+next
+
+PL/SQL procedure successfully completed.
+
+row 1
+row 2
+statement
+
+Rollback complete.
+
+
+Procedure created.
+
+row 4
+statement
+
+1 row created.
+
+in p
+row 11
+row 22
+row 44
+statement
+
+PL/SQL procedure successfully completed.
+
+in p
+row 11
+row 22
+row 44
+statement
+
+Call completed.
+
+
+Rollback complete.
+
+
+User dropped.
+

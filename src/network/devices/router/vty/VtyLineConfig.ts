@@ -281,6 +281,12 @@ export class VtyLineConfig {
     return new VtyLineConfig(kept as unknown as VtyLineConfigInit);
   }
 
+  coveringOnly(first: number, last: number): VtyLineConfig {
+    const kept: Record<string, unknown> = {};
+    for (const [name, value] of Object.entries(this)) kept[name] = value === null ? undefined : value;
+    return new VtyLineConfig({ ...(kept as unknown as VtyLineConfigInit), first, last });
+  }
+
   withFields(patch: Partial<VtyLineConfigInit>): VtyLineConfig {
     return new VtyLineConfig({
       first: this.first, last: this.last,

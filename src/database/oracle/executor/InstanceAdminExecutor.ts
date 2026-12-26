@@ -49,6 +49,7 @@ import { controlFileBody, controlFileStructureOf, mergeControlFileImage, parseCo
 import { renderControlFileTrace, type ControlFileTraceForm } from '../storage/ControlFileTrace';
 
 const BIGFILE_MINIMUM_BLOCKS = 784;
+const DEFAULT_UNIFORM_BYTES = 1024 * 1024;
 const SMALLFILE_MINIMUM_BLOCKS = 11;
 const TABLESPACE_BLOCK_SIZE = 8192;
 import { parameterDefinition } from '../parameterDefinitions';
@@ -681,6 +682,7 @@ export class InstanceAdminExecutor {
 
   executeCreateTablespace(stmt: CreateTablespaceStatement): ResultSet {
     this.deps.privileges.requireSystemPrivilege('CREATE TABLESPACE');
+    if (stmt.extentManagement === 'DICTIONARY') throw oracleFailure(ORACLE_ERRORS.ORA_12913);
     const encryptsByDefault = this.instance.getParameter('encrypt_new_tablespaces')?.toUpperCase() === 'ALWAYS';
     const encryption = stmt.encrypted || encryptsByDefault ? this.newTablespaceEncryption(stmt.encryptionAlgorithm) : undefined;
     if (this.storage.getTablespace(stmt.name) !== undefined && this.storage.getTablespace(stmt.name) !== null) throw oracleFailure(ORACLE_ERRORS.ORA_01543, stmt.name.toUpperCase());
@@ -691,7 +693,7 @@ export class InstanceAdminExecutor {
     const blockSize = this.tablespaceBlockSize(stmt.blockSize);
     const bigfile = stmt.bigfile ?? false;
     if (type === 'PERMANENT' && parseSize(requested[0].size) < (bigfile ? BIGFILE_MINIMUM_BLOCKS : SMALLFILE_MINIMUM_BLOCKS) * TABLESPACE_BLOCK_SIZE) throw oracleFailure(ORACLE_ERRORS.ORA_03214);
-    const uniformBytes = stmt.uniformSize === undefined ? undefined : parseSize(stmt.uniformSize);
+    const uniformBytes = stmt.allocationType !== 'UNIFORM' ? undefined : Math.ceil((stmt.uniformSize === undefined ? DEFAULT_UNIFORM_BYTES : parseSize(stmt.uniformSize)) / blockSize) * blockSize;
     this.storage.createTablespace({
       name: stmt.name.toUpperCase(),
       type,

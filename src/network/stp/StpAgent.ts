@@ -1356,6 +1356,15 @@ export class StpAgent extends ReactiveAgentBase implements StpInstanceAgent {
     }
   }
 
+  onAccessVlanChanged(portName: string): void {
+    if (!this.isRunning()) return;
+    const port = this.host.getPort(portName);
+    if (!port?.getIsUp() || !port.isConnected()) return;
+    const carried = new Set(this.portVlans(portName).map((vlan) => this.instanceKeyForVlan(vlan)));
+    for (const [key, inst] of this.instances) if (!carried.has(key)) inst.forgetPort(portName);
+    this.recomputeOnTopologyChange();
+  }
+
   private recomputeOnTopologyChange(): void {
     this.ensurePortInstances();
     for (const inst of this.instances.values()) inst.runElection();

@@ -9,7 +9,7 @@ import { sqlFunctionCode, sqlFunctionCodeOf } from '../cursor/sqlFunctionCode';
 import { blockCompilationMessage } from './blockCompilationMessage';
 import { terminatorRefusal } from './dynamicTerminator';
 import { DynamicParseFailure, type ParsedDynamicSql, type StatementKind } from './DynamicSqlCursors';
-import { compileAnonymousBlock } from './index';
+import { compileDynamicBlock } from './index';
 import { blockWithVariables, replacePlaceholders } from './placeholders';
 import type { PlsqlHost } from './PlsqlValue';
 import { staticSqlFailure, type StaticSqlDictionary } from './StaticSqlCheck';
@@ -38,7 +38,7 @@ export function parseDynamicSql(text: string, context: ParseContext): ParsedDyna
   if (text.trim() === '') throw new DynamicParseFailure(ORACLE_ERRORS.ORA_00900, 0);
   if (BLOCK.test(text)) {
     const { source, variables } = blockWithVariables(text);
-    const compiled = compileAnonymousBlock(source, host, new Set(variables.values()));
+    const compiled = compileDynamicBlock(source, host, new Set(variables.values()));
     if ('failure' in compiled) throw new DynamicParseFailure(blockCompilationMessage(compiled.failure) ?? compiled.failure.error?.message ?? ORACLE_ERRORS.ORA_00900, 0);
     return { kind: 'block', functionCode: sqlFunctionCodeOf('PL/SQL EXECUTE'), columns: [] };
   }

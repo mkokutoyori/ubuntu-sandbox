@@ -373,6 +373,7 @@ interface TopologyDeviceExport {
   windowsDomain?: WindowsDomainState;
   windowsDnsServers?: { interface: string; servers: string[] }[];
   dhcpLeases?: TopologyDhcpLeaseExport[];
+  dhcpSnoopingBindings?: readonly import('@/network/dhcp/types').DHCPSnoopingBinding[];
   windowsSecurity?: WindowsSecurityPolicyState;
   activeDirectory?: {
     promotion: DirectoryPromotion; delta?: DirectoryDelta; baselineDeviceId?: string; forestFsmo?: ForestFsmoRoles;
@@ -1556,6 +1557,8 @@ function captureDevice(
     if (vlans.length > 0) entry.vlans = vlans;
     const sp = captureSwitchports(device);
     if (sp.length > 0) entry.switchports = sp;
+    const snoop = device._getSnoopingBindings().filter((b) => b.type !== 'static');
+    if (snoop.length > 0) entry.dhcpSnoopingBindings = snoop.map((b) => ({ ...b }));
   }
   if (belongsTo('Firewall', device) && device.serialNumber() !== serialNumberOf(entry.name)) entry.serialNumber = device.serialNumber();
   if (belongsTo('Firewall', device) && belongsTo('Firewall', twin)) {
@@ -1883,6 +1886,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
 
     if (belongsTo('Switch', device)) {
       restoreSwitchVlans(device, devData);
+      if (devData.dhcpSnoopingBindings) device._restoreSnoopingBindings(devData.dhcpSnoopingBindings);
     }
 
     idMap.set(devData.id, device);

@@ -1,0 +1,194 @@
+
+User created.
+
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+3 rows created.
+
+
+5 rows created.
+
+
+5 rows created.
+
+
+2 rows created.
+
+
+Commit complete.
+
+
+PL/SQL procedure successfully completed.
+
+p before statement
+c before statement
+g before statement
+p before row 1
+c before row 2
+g before row 2
+g after row 2
+c after row 2
+c before row 4
+g before row 4
+g after row 4
+c after row 4
+s before statement
+s before row 1
+s after row 1
+s before row 2
+s after row 2
+s after statement
+p after row 1
+g after statement
+c after statement
+p after statement
+
+1 row deleted.
+
+
+  COUNT(*)
+----------
+	 3
+
+
+	ID	  PID
+---------- ----------
+	 1
+	 2
+
+p before statement
+c before statement
+g before statement
+p before row 2
+c before row 1
+g before row 1
+g after row 1
+c after row 1
+c before row 3
+g before row 3
+g after row 3
+c after row 3
+c before row 5
+g before row 5
+g after row 5
+c after row 5
+s before statement
+s after statement
+p after row 2
+p before row 3
+s before statement
+s after statement
+p after row 3
+g after statement
+c after statement
+p after statement
+
+2 rows deleted.
+
+
+  COUNT(*)
+----------
+	 0
+
+
+Rollback complete.
+
+p before statement
+c before statement
+g before statement
+p before row 3
+s before statement
+s after statement
+p after row 3
+g after statement
+c after statement
+p after statement
+
+1 row deleted.
+
+
+Rollback complete.
+
+
+Trigger created.
+
+p before statement
+c before statement
+g before statement
+p before row 1
+delete from zerr.p where id = 1
+                 *
+ERROR at line 1:
+ORA-20001: keep
+ORA-06512: at "ZERR.CBR", line 1
+ORA-04088: error during execution of trigger 'ZERR.CBR'
+
+
+
+Trigger created.
+
+p before statement
+c before statement
+g before statement
+p before row 1
+g before row 2
+g after row 2
+c after row 2
+g before row 4
+g after row 4
+c after row 4
+s before statement
+s before row 1
+s after row 1
+s before row 2
+s after row 2
+s after statement
+p after row 1
+g after statement
+c after statement
+parents 2
+p after statement
+
+1 row deleted.
+
+
+Rollback complete.
+
+p before statement
+ORA-01476: divisor is equal to zero
+
+PL/SQL procedure successfully completed.
+
+
+Trigger created.
+
+s before statement
+ORA-20001: keep
+ORA-06512: at "ZERR.SBR", line 1
+ORA-04088: error during execution of trigger 'ZERR.SBR'
+ORA-06512: at "ZERR.SBR", line 1
+ORA-06512: at line 1
+
+
+PL/SQL procedure successfully completed.
+
+s before statement
+s after row
+ORA-02291: integrity constraint (ZERR.SFK) violated - parent key not found
+
+PL/SQL procedure successfully completed.
+
+
+User dropped.
+

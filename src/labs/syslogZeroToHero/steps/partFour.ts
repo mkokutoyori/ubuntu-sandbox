@@ -9,7 +9,7 @@ const ALERT = (host: string, text: string): RegExp =>
   new RegExp(`^ecrit ${ISO_SECONDS}\\+00:00 recu ${ISO_SECONDS}\\.\\d{6}\\+00:00 ${host} ERR root: ${text}$`, 'm');
 const IOS_CLOCK = '\\d\\d:\\d\\d:\\d\\d\\.\\d{3} UTC \\w{3} \\w{3} +\\d+ \\d{4}';
 const FOLLOW_THE_COLLECTOR = "sed -i 's/^pool .*/server srv-logs iburst/' /etc/chrony/chrony.conf";
-const IOS_FOLLOWS = `configure terminal\nntp server ${COLLECTOR}\nend`;
+const IOS_FOLLOWS = `configure terminal\nntp server ${COLLECTOR}\nend\nwrite memory`;
 const WINDOWS_FOLLOWS = 'w32tm /config /manualpeerlist:srv-logs /syncfromflags:manual /update\nRestart-Service w32time';
 
 const TIME_SERVER = [

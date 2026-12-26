@@ -1,0 +1,241 @@
+
+Table created.
+
+declare procedure p(n number not null) is begin null; end; begin p(null); end;
+                             *
+ERROR at line 1:
+ORA-06550: line 1, column 30:
+PLS-00103: Encountered the symbol "NOT" when expecting one of the following:
+:= . ) , @ % default character
+The symbol ":=" was substituted for "NOT" to continue.
+
+
+
+Procedure created.
+
+
+Procedure created.
+
+BEGIN zpn2(null); END;
+
+           *
+ERROR at line 1:
+ORA-06550: line 1, column 12:
+PLS-00567: cannot pass NULL to a NOT NULL constrained formal parameter
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+declare v number; begin zpn2(v); end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error
+ORA-06512: at line 1
+
+
+declare x number not null := 1; begin x := null; end;
+                                           *
+ERROR at line 1:
+ORA-06550: line 1, column 44:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 39:
+PL/SQL: Statement ignored
+
+
+declare x number not null := 1; v number; begin x := v; end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error
+ORA-06512: at line 1
+
+
+declare x number not null; begin null; end;
+          *
+ERROR at line 1:
+ORA-06550: line 1, column 11:
+PLS-00218: a variable declared NOT NULL must have an initialization assignment
+
+
+select scn_to_timestamp(null) from dual
+       *
+ERROR at line 1:
+ORA-01405: fetched column value is NULL
+
+
+begin dbms_output.put_line(scn_to_timestamp(null)); end;
+*
+ERROR at line 1:
+ORA-01405: fetched column value is NULL
+
+
+select timestamp_to_scn(null) from dual
+       *
+ERROR at line 1:
+ORA-01405: fetched column value is NULL
+
+
+
+Procedure dropped.
+
+
+Procedure dropped.
+
+declare x naturaln; begin null; end;
+          *
+ERROR at line 1:
+ORA-06550: line 1, column 11:
+PLS-00218: a variable declared NOT NULL must have an initialization assignment
+
+
+declare x simple_integer; begin null; end;
+          *
+ERROR at line 1:
+ORA-06550: line 1, column 11:
+PLS-00218: a variable declared NOT NULL must have an initialization assignment
+
+
+declare x simple_integer := 1; begin x := null; end;
+                                          *
+ERROR at line 1:
+ORA-06550: line 1, column 43:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 38:
+PL/SQL: Statement ignored
+
+
+declare subtype s is number not null; x s := 1; begin x := null; end;
+                                                           *
+ERROR at line 1:
+ORA-06550: line 1, column 60:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 55:
+PL/SQL: Statement ignored
+
+
+declare procedure q(n positiven) is begin null; end; begin q(n => null); end;
+                                                             *
+ERROR at line 1:
+ORA-06550: line 1, column 62:
+PLS-00567: cannot pass NULL to a NOT NULL constrained formal parameter
+ORA-06550: line 1, column 60:
+PL/SQL: Statement ignored
+
+
+declare procedure q(n positiven) is begin null; end; v number; begin q(v); end;
+                                                     *
+ERROR at line 1:
+ORA-06550: line 1, column 54:
+PLS-00103: Encountered the symbol "V" when expecting one of the following:
+begin function pragma procedure
+
+
+declare procedure q(n simple_integer) is begin null; end; begin q(null); end;
+                                                                  *
+ERROR at line 1:
+ORA-06550: line 1, column 67:
+PLS-00567: cannot pass NULL to a NOT NULL constrained formal parameter
+ORA-06550: line 1, column 65:
+PL/SQL: Statement ignored
+
+
+
+Procedure created.
+
+BEGIN zpq(null); END;
+
+          *
+ERROR at line 1:
+ORA-06550: line 1, column 11:
+PLS-00567: cannot pass NULL to a NOT NULL constrained formal parameter
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+31
+
+PL/SQL procedure successfully completed.
+
+BEGIN zpq(3, null); END;
+
+             *
+ERROR at line 1:
+ORA-06550: line 1, column 14:
+PLS-00567: cannot pass NULL to a NOT NULL constrained formal parameter
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+      m => null);
+      *
+ERROR at line 3:
+ORA-06550: line 3, column 7:
+PLS-00567: cannot pass NULL to a NOT NULL constrained formal parameter
+ORA-06550: line 2, column 3:
+PL/SQL: Statement ignored
+
+
+declare v pls_integer; begin zpq(3, v); end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error
+ORA-06512: at line 1
+
+
+begin zpq(3, 0); end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error
+ORA-06512: at line 1
+
+
+begin zpq('x'); end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error: character to number conversion error
+ORA-06512: at line 1
+
+
+t
+
+PL/SQL procedure successfully completed.
+
+n
+
+PL/SQL procedure successfully completed.
+
+begin begin null; end zork zork; end;
+                           *
+ERROR at line 1:
+ORA-06550: line 1, column 28:
+PLS-00103: Encountered the symbol "ZORK" when expecting one of the following:
+;
+The symbol ";" was substituted for "ZORK" to continue.
+
+
+begin begin null; end 5; end;
+                      *
+ERROR at line 1:
+ORA-06550: line 1, column 23:
+PLS-00103: Encountered the symbol "5" when expecting one of the following:
+; <an identifier> <a double-quoted delimited-identifier>
+The symbol "5" was ignored.
+
+
+
+Procedure dropped.
+
+declare
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error
+ORA-06512: at line 4
+
+
+[]
+<>
+
+PL/SQL procedure successfully completed.
+
+
+Table dropped.
+

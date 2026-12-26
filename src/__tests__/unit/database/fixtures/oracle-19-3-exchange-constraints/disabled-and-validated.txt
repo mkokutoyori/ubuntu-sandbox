@@ -1,0 +1,260 @@
+
+User created.
+
+
+Table created.
+
+
+Table created.
+
+
+3 rows created.
+
+
+3 rows created.
+
+
+Commit complete.
+
+
+Table altered.
+
+
+CONSTRAINT_N C STATUS	VALIDATED     INDEX_NAME
+------------ - -------- ------------- ------------
+TPK	     P ENABLED	VALIDATED     TPK
+U1	     U DISABLED VALIDATED
+
+
+INDEX_NAME
+------------
+TPK
+
+insert into zerr.zt values (4, 4, 'v')
+*
+ERROR at line 1:
+ORA-25128: No insert/update/delete on table with constraint (ZERR.U1) disabled and validated
+
+
+insert into zerr.zt select 4, 4, 'v' from dual where 1 = 0
+*
+ERROR at line 1:
+ORA-25128: No insert/update/delete on table with constraint (ZERR.U1) disabled and validated
+
+
+update zerr.zt set v = 'w'
+*
+ERROR at line 1:
+ORA-25128: No insert/update/delete on table with constraint (ZERR.U1) disabled and validated
+
+
+update zerr.zt set v = 'w' where id = 99
+*
+ERROR at line 1:
+ORA-25128: No insert/update/delete on table with constraint (ZERR.U1) disabled and validated
+
+
+delete from zerr.zt where id = 1
+*
+ERROR at line 1:
+ORA-25128: No insert/update/delete on table with constraint (ZERR.U1) disabled and validated
+
+
+merge into zerr.zt using dual on (zt.id = 1) when matched then update set v = 'x'
+*
+ERROR at line 1:
+ORA-25128: No insert/update/delete on table with constraint (ZERR.U1) disabled and validated
+
+
+
+  COUNT(*)
+----------
+	 3
+
+
+	ID	    N V
+---------- ---------- -----
+	 1	    1 v
+
+
+Table(s) Locked.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Index created.
+
+truncate table zerr.zt
+*
+ERROR at line 1:
+ORA-25128: No insert/update/delete on table with constraint (ZERR.U1) disabled and validated
+
+
+
+Table altered.
+
+
+1 row created.
+
+
+Table altered.
+
+
+1 row created.
+
+alter table zerr.zt modify constraint u1 disable validate
+*
+ERROR at line 1:
+ORA-02299: cannot validate (ZERR.U1) - duplicate keys found
+
+
+
+Table altered.
+
+
+1 row deleted.
+
+
+Table altered.
+
+insert into zerr.zt (id, n) values (6, 6)
+*
+ERROR at line 1:
+ORA-25128: No insert/update/delete on table with constraint (ZERR.C1) disabled and validated
+
+
+
+Table altered.
+
+alter table zerr.zt add constraint c1 check (n > 100) disable validate
+                                   *
+ERROR at line 1:
+ORA-02293: cannot validate (ZERR.C1) - check constraint violated
+
+
+alter table zerr.zt add constraint f1 foreign key (n) references zerr.zp disable validate
+                                   *
+ERROR at line 1:
+ORA-02298: cannot validate (ZERR.F1) - parent keys not found
+
+
+
+1 row deleted.
+
+
+1 row created.
+
+
+Table altered.
+
+insert into zerr.zt (id, n) values (7, 1)
+*
+ERROR at line 1:
+ORA-25128: No insert/update/delete on table with constraint (ZERR.F1) disabled and validated
+
+
+
+1 row deleted.
+
+
+1 row deleted.
+
+
+1 row created.
+
+
+Table altered.
+
+
+CONSTRAINT_N C STATUS	VALIDATED
+------------ - -------- -------------
+F1	     R DISABLED VALIDATED
+TPK	     P DISABLED VALIDATED
+
+
+Table altered.
+
+delete from zerr.zt
+*
+ERROR at line 1:
+ORA-25128: No insert/update/delete on table with constraint (ZERR.TPK) disabled and validated
+
+
+
+Table altered.
+
+
+4 rows deleted.
+
+
+Table created.
+
+insert into zerr.zi values (1, 1)
+*
+ERROR at line 1:
+ORA-25128: No insert/update/delete on table with constraint (ZERR.ZI1) disabled and validated
+
+
+
+Table created.
+
+
+Table altered.
+
+
+Table altered.
+
+insert into zerr.zd values (1, 1)
+*
+ERROR at line 1:
+ORA-25128: No insert/update/delete on table with constraint (ZERR.ZD1) disabled and validated
+
+
+
+Table altered.
+
+
+CONSTRAINT_N STATUS   VALIDATED
+------------ -------- -------------
+ZD1	     DISABLED VALIDATED
+
+
+D
+--------------------------------------------------------------------------------
+
+  ALTER TABLE "ZERR"."ZD" ADD CONSTRAINT "ZD1" CHECK (id > 0) DISABLE VALIDATE
+
+
+
+Table altered.
+
+
+D
+--------------------------------------------------------------------------------
+
+  ALTER TABLE "ZERR"."ZD" ADD CONSTRAINT "ZD1" CHECK (id > 0) ENABLE NOVALIDATE
+
+
+
+Table altered.
+
+
+D
+--------------------------------------------------------------------------------
+
+  ALTER TABLE "ZERR"."ZD" ADD CONSTRAINT "ZD1" CHECK (id > 0) DISABLE
+
+
+
+Table dropped.
+
+
+User dropped.
+

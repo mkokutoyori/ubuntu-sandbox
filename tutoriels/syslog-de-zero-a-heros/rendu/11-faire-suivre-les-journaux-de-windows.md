@@ -166,9 +166,9 @@ True
 
 ```console
 root@srv-logs:~# cat /tmp/windows.txt
-08:22:40.246869 IP 192.168.50.30.64369 > 192.168.50.10.514: SYSLOG user.info, length: 107
+08:22:40.246869 IP 192.168.50.30.59670 > 192.168.50.10.514: SYSLOG user.info, length: 107
 E....1....w...2...2
-.q...s's<14>1 2027-01-04T08:22:40.246000+00:00 192.168.50.30 PowerShell 5248 - - Bonjour SRV-LOGS, ici SRV-FICHIERS
+.....s9.<14>1 2027-01-04T08:22:40.246000+00:00 192.168.50.30 PowerShell 5248 - - Bonjour SRV-LOGS, ici SRV-FICHIERS
 [1]+  Done                    tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.30 > /tmp/windows.txt 2>/dev/null
 root@srv-logs:~# grep -i fichiers /var/log/syslog
 Jan  4 08:22:40 192.168.50.30 PowerShell[5248] Bonjour SRV-LOGS, ici SRV-FICHIERS
@@ -502,7 +502,7 @@ Un nouveau `pwsh.exe`, avec un nouveau numéro. Voyons ce que le micro a entendu
 
 ```console
 root@srv-logs:~# cat /tmp/windows.txt
-08:29:15.249874 IP 192.168.50.30.65055 > 192.168.50.10.514: SYSLOG authpriv.warning, length: 166
+08:29:15.249874 IP 192.168.50.30.65280 > 192.168.50.10.514: SYSLOG authpriv.warning, length: 166
 E....m....wD..2...2
 ........<84>1 2027-01-04T08:24:45.254000+00:00 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1 5260 4625 - Echec de connexion pour Administrator via sshd.exe (evenement 1038)
 [1]+  Done                    tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.30 > /tmp/windows.txt 2>/dev/null

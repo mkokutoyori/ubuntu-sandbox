@@ -1,0 +1,252 @@
+
+User created.
+
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+== check on the partitioned table
+
+Table altered.
+
+alter table zerr.zp exchange partition p1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14118: CHECK constraint mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+== same check on both
+
+Table altered.
+
+
+Table altered.
+
+== another check text
+
+Table altered.
+
+
+Table altered.
+
+alter table zerr.zp exchange partition p1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14118: CHECK constraint mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+== check only on the table
+
+Table altered.
+
+alter table zerr.zp exchange partition p1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14118: CHECK constraint mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+== without validation
+alter table zerr.zp exchange partition p1 with table zerr.zx without validation
+*
+ERROR at line 1:
+ORA-14118: CHECK constraint mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+
+Table altered.
+
+== not null
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zerr.zp exchange partition p1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14097: column type or size mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+
+Table altered.
+
+== unique
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zerr.zp exchange partition p1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14130: UNIQUE constraints mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+== primary key
+
+Table altered.
+
+alter table zerr.zp exchange partition p1 with table zerr.zx including indexes
+                                                          *
+ERROR at line 1:
+ORA-14098: index mismatch for tables in ALTER TABLE EXCHANGE PARTITION
+
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zerr.zp exchange partition p1 with table zerr.zx including indexes
+*
+ERROR at line 1:
+ORA-14130: UNIQUE constraints mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+
+Table altered.
+
+
+Table altered.
+
+== foreign key
+
+29 rows created.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+== referenced
+
+Table altered.
+
+
+Table created.
+
+alter table zerr.zp exchange partition p1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14097: column type or size mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table dropped.
+
+
+Table created.
+
+
+Table altered.
+
+
+  COUNT(*)
+----------
+	 0
+
+
+User dropped.
+

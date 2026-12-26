@@ -28,7 +28,7 @@ R-ORVALLE(config-if)#ip nat inside
 R-ORVALLE(config-if)#interface GigabitEthernet0/0
 R-ORVALLE(config-if)#ip nat outside
 R-ORVALLE(config-if)#end
-*Jan  4 07:36:56.824: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:36:57.124: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Deux, dire **qui** a droit à la traduction ; trois, dire **en quoi** on traduit :
@@ -39,7 +39,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#access-list 1 permit 10.1.0.0 0.0.255.255
 R-ORVALLE(config)#ip nat inside source list 1 interface GigabitEthernet0/0 overload
 R-ORVALLE(config)#end
-*Jan  4 07:36:56.824: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:36:57.124: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 - `access-list 1 permit 10.1.0.0 0.0.255.255` : une liste qui désigne tout ce qui commence par `10.1`. (Le masque générique, encore lui.) Ici, elle ne *bloque* rien : elle sert seulement à désigner ;
@@ -71,7 +71,7 @@ rtt min/avg/max/mdev = 0.048/0.048/0.048/0.000 ms
 R-ORVALLE#show ip nat translations
 Pro  Inside global          Inside local           Outside local          Outside global
 tcp  203.0.113.2:49153      10.1.10.11:49153       198.51.100.10:80       198.51.100.10:80
-tcp  203.0.113.2:41400      10.1.99.10:41400       198.51.100.10:80       198.51.100.10:80
+tcp  203.0.113.2:33002      10.1.99.10:33002       198.51.100.10:80       198.51.100.10:80
 icmp 203.0.113.2:12         10.1.99.10:12          198.51.100.10:12       198.51.100.10:12
 ```
 
@@ -87,8 +87,8 @@ Et vu du correspondant ? Sur `SRV-INTERNET`, on lit le journal du site web :
 
 ```console
 root@srv-internet:~# tail -n 2 /var/log/nginx/access.log
-203.0.113.2 - - [04/Jan/2027:07:36:56 +0000] "GET / HTTP/1.1" 200 72 "-" "curl/8.5.0"
-203.0.113.2 - - [04/Jan/2027:07:36:56 +0000] "GET / HTTP/1.1" 200 72 "-" "curl/8.5.0"
+203.0.113.2 - - [04/Jan/2027:07:36:57 +0000] "GET / HTTP/1.1" 200 72 "-" "curl/8.5.0"
+203.0.113.2 - - [04/Jan/2027:07:36:57 +0000] "GET / HTTP/1.1" 200 72 "-" "curl/8.5.0"
 ```
 
 Une seule adresse, pour Nour comme pour vous. De là-bas, le musée ressemble à une seule personne très bavarde.
@@ -129,7 +129,7 @@ root@pc-visiteur:~# curl -s http://198.51.100.10/
 
 ```ios
 R-ORVALLE#show ip nat translations | include 10.1.40
-tcp  203.0.113.2:46214      10.1.40.11:46214       198.51.100.10:80       198.51.100.10:80
+tcp  203.0.113.2:47470      10.1.40.11:47470       198.51.100.10:80       198.51.100.10:80
 ```
 :::
 

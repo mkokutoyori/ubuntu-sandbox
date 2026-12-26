@@ -116,7 +116,7 @@ for (const [nom, fabrique] of PLATEFORMES) {
 
       await d.executeCommand('enable', { passwordInput: 'Admin15' });
       expect(await d.executeCommand('show privilege')).toContain('level is 15');
-      expect(await d.executeCommand('reload cancel'), 'reload à 15').toContain('Reload cancelled');
+      expect(await d.executeCommand('reload cancel'), 'reload à 15').toContain('SHUTDOWN ABORTED');
     }, 30_000);
   });
 

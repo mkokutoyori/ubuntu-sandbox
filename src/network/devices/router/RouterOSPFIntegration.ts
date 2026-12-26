@@ -131,6 +131,13 @@ export interface OSPFRouterContext {
 
 // ─── OSPF Integration Engine ────────────────────────────────────
 
+const DEAD_INTERVAL_PER_HELLO = 4;
+
+function effectiveDeadInterval(settings: { helloInterval?: number; deadInterval?: number } | undefined): number | undefined {
+  if (settings?.deadInterval !== undefined) return settings.deadInterval;
+  return settings?.helloInterval === undefined ? undefined : settings.helloInterval * DEAD_INTERVAL_PER_HELLO;
+}
+
 export class RouterOSPFIntegration {
   /** Static registry for cross-router topology traversal */
   private static registry = new Map<string, RouterOSPFIntegration>();
@@ -637,7 +644,8 @@ export class RouterOSPFIntegration {
         engine.setInterfaceNetworkType(ifName, updates.networkType as OSPFNetworkType);
       }
       if (updates.helloInterval !== undefined) iface.helloInterval = updates.helloInterval;
-      if (updates.deadInterval !== undefined) iface.deadInterval = updates.deadInterval;
+      const dead = effectiveDeadInterval(pending);
+      if (dead !== undefined) iface.deadInterval = dead;
       applyInterfaceAuthentication(iface, updates);
       if (updates.retransmitInterval !== undefined) iface.retransmitInterval = updates.retransmitInterval;
       if (updates.transmitDelay !== undefined) iface.transmitDelay = updates.transmitDelay;
@@ -733,7 +741,7 @@ export class RouterOSPFIntegration {
           cost: pending?.cost,
           priority: pending?.priority,
           helloInterval: pending?.helloInterval,
-          deadInterval: pending?.deadInterval,
+          deadInterval: effectiveDeadInterval(pending),
           networkType: pending?.networkType as any,
           authType: pending?.authType,
           authKey: pending?.authKey,
@@ -779,7 +787,7 @@ export class RouterOSPFIntegration {
           cost: rPending?.cost,
           priority: rPending?.priority,
           helloInterval: rPending?.helloInterval,
-          deadInterval: rPending?.deadInterval,
+          deadInterval: effectiveDeadInterval(rPending),
           networkType: rPending?.networkType as any,
           authType: rPending?.authType,
           authKey: rPending?.authKey,
