@@ -193,6 +193,10 @@ export function capabilityNamed(name: string): number {
   return CAPABILITY_NAMES.indexOf(name);
 }
 
+export function permitsCapability(set: FileCapabilitySet, name: string): boolean {
+  return (set.permitted >> BigInt(capabilityNamed(name.toLowerCase())) & 1n) === 1n;
+}
+
 export function encodeCapabilityAttribute(set: FileCapabilitySet): Uint8Array {
   const words = [
     VFS_CAP_REVISION_2 | (set.effective ? VFS_CAP_FLAGS_EFFECTIVE : 0),

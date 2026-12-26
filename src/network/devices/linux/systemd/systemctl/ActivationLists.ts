@@ -1,4 +1,4 @@
-import { renderTable, type TableCell, type TableColumn } from '../SystemdTable';
+import { UNSET_CELL, renderTable, type TableCell, type TableColumn } from '../SystemdTable';
 import type { SysCtlResult } from '../../LinuxProcessCommands';
 import type { LinuxService } from '../../service/LinuxService';
 import { fullUnitName, unitSuffix } from '../DependencyGraph';
@@ -28,7 +28,7 @@ function factsOf(type: 'timer' | 'socket', request: ActivationListRequest, inspe
 }
 
 function listed(columns: readonly TableColumn[], rows: readonly (readonly TableCell[])[], noun: string, { legend, all, color }: ActivationListRequest): SysCtlResult {
-  const table = rows.length === 0 && !legend ? '' : renderTable(columns, rows, legend, systemdPalette(color));
+  const table = rows.length === 0 && !legend ? '' : renderTable(columns, rows, legend, systemdPalette(color), undefined, UNSET_CELL);
   const count = painted(`${rows.length} ${noun} listed.`, rows.length > 0 ? 'highlight' : 'highlightRed', color);
   const hint = all ? '' : `\nPass --all to see loaded but inactive ${noun}, too.`;
   return { output: (table + (legend ? `\n${count}${hint}` : '')).replace(/\n$/, ''), exitCode: 0 };

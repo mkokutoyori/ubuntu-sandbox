@@ -101,7 +101,7 @@ describe('Scénario 1 — le démon applique le fichier natif', () => {
     expect(
       parNetworkctl,
       'les deux commandes lisent le même lien, elles ne peuvent pas diverger',
-    ).toContain(parIp!);
+    ).toContain(`Address: ${parIp!.split('/')[0]}\n`);
   }, LONG);
 
   it('la passerelle et la route déclarées entrent dans la table', async () => {
@@ -181,10 +181,10 @@ describe('Scénario 3 — DNS', () => {
     ecrire('/etc/systemd/network/10-eth0.network', RESEAU_STATIQUE);
     await redemarrer();
 
-    const resolv = await pc.executeCommand('cat /etc/resolv.conf');
+    const resolv = await pc.executeCommand('cat /run/systemd/resolve/resolv.conf');
     expect(resolv).toContain('nameserver 9.9.9.9');
     expect(resolv).toContain('search lab.local');
-    expect(resolv, 'le fichier annonce qui le gère').toContain('systemd-networkd');
+    expect(resolv, 'le fichier annonce qui le gère').toContain('managed by man:systemd-resolved(8)');
   }, LONG);
 
   it('networkctl montre le résolveur que le système utilise vraiment', async () => {
@@ -203,13 +203,13 @@ describe('Scénario 4 — le cycle de vie du démon compte', () => {
     await redemarrer();
     expect(await pc.executeCommand('networkctl list')).toMatch(/eth0\s+ether\s+routable\s+configured/);
 
-    await pc.executeCommand('sudo systemctl stop systemd-networkd');
+    await pc.executeCommand('sudo systemctl disable --now systemd-networkd');
     await pause(150);
 
     expect(
       await pc.executeCommand('networkctl list'),
-      'plus personne ne configure : la configuration est en attente',
-    ).toMatch(/eth0\s+ether\s+routable\s+pending/);
+      'networkd efface /run/systemd/netif/links en partant : il n\'y a plus rien a lire',
+    ).toMatch(/eth0\s+ether\s+n\/a\s+unmanaged/);
   }, LONG);
 
   it('arrêter le démon ne retire pas les adresses déjà posées', async () => {
@@ -273,7 +273,7 @@ describe('Scénario 5 — précédence entre natif et netplan', () => {
     expect(
       status,
       'l\'adresse vient du fichier natif, pas du DHCP que déclare le netplan',
-    ).toMatch(/Address Source: static/);
+    ).toMatch(/Address: 192\.168\.50\.10$/m);
   }, LONG);
 
   it('le premier fichier dans l\'ordre des noms gouverne, sans fusion', async () => {

@@ -51,10 +51,9 @@ async function bash(line: string): Promise<string> {
   return answer;
 }
 
-const withoutNameServer = (output: string): string => output.replace(/(\.invalid): Name or service not known/, '$1: Temporary failure in name resolution');
 
 describe('every recorded line answers as bash 5.2.21', () => {
-  it.each(corpus.map(({ line, output, status }) => [line, `${withoutNameServer(output)}[${status}]`] as const))('%s', async (line, expected) => {
+  it.each(corpus.map(({ line, output, status }) => [line, `${output}[${status}]`] as const))('%s', async (line, expected) => {
     expect(await bash(line)).toBe(expected);
   });
 });

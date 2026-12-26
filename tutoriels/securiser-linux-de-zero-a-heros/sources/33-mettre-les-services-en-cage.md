@@ -101,7 +101,7 @@ Parce qu'une tâche `cron` n'a pas de cage. Avec une minuterie, le programme pas
 
 ### Et les services des autres ?
 
-Pour un service que vous n'avez pas écrit, comme `nginx`, la méthode est la même, avec de la patience : une ou deux directives, on redémarre, on essaie **tout** ce que fait le service, on recommence. `systemd-analyze security nginx.service`, sans rien filtrer, affiche la liste complète, de la plus rentable à la moins rentable. Nous le ferons au chapitre 35.
+Pour un service que vous n'avez pas écrit, comme `nginx`, la méthode est la même, avec de la patience : une ou deux directives, on redémarre, on essaie **tout** ce que fait le service, on recommence. `systemd-analyze security nginx.service`, sans rien filtrer, affiche la liste complète, de la plus rentable à la moins rentable. Nous le ferons au chapitre 36.
 
 ::: summary
 - La bonne question : si ce programme était retourné contre moi, **jusqu'où irait-il ?**

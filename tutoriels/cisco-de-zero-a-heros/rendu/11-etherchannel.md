@@ -18,7 +18,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-COEUR(config)#interface range FastEthernet0/21 - 22
 SW-COEUR(config-if-range)#channel-group 1 mode active
 SW-COEUR(config-if-range)#end
-*Jan  4 07:33:40.401: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:33:40.383: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Rien ne se passe encore : `SW-COEUR` propose, personne ne répond. Allons de l'autre côté :
@@ -28,10 +28,10 @@ SW-ACCUEIL#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-ACCUEIL(config)#interface range FastEthernet0/21 - 22
 SW-ACCUEIL(config-if-range)#channel-group 1 mode active
-*Jan  4 07:33:40.401: %EC-5-BUNDLE: Interface FastEthernet0/21 joined port-channel Port-channel1
-*Jan  4 07:33:40.401: %EC-5-BUNDLE: Interface FastEthernet0/22 joined port-channel Port-channel1
+*Jan  4 07:33:40.383: %EC-5-BUNDLE: Interface FastEthernet0/21 joined port-channel Port-channel1
+*Jan  4 07:33:40.383: %EC-5-BUNDLE: Interface FastEthernet0/22 joined port-channel Port-channel1
 SW-ACCUEIL(config-if-range)#end
-*Jan  4 07:33:40.401: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:33:40.383: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 `joined port-channel Port-channel1` : à la seconde où les deux sont d'accord, le groupe est formé.
@@ -102,11 +102,11 @@ SW-COEUR#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-COEUR(config)#interface FastEthernet0/21
 SW-COEUR(config-if)#shutdown
-*Jan  4 07:34:40.407: %LINK-5-CHANGED: Interface FastEthernet0/21, changed state to administratively down
-*Jan  4 07:34:40.407: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/21, changed state to down
-*Jan  4 07:34:40.407: %EC-5-UNBUNDLE: Interface FastEthernet0/21 left the port-channel Port-channel1
+*Jan  4 07:34:40.389: %LINK-5-CHANGED: Interface FastEthernet0/21, changed state to administratively down
+*Jan  4 07:34:40.389: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/21, changed state to down
+*Jan  4 07:34:40.389: %EC-5-UNBUNDLE: Interface FastEthernet0/21 left the port-channel Port-channel1
 SW-COEUR(config-if)#end
-*Jan  4 07:34:40.407: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:34:40.389: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```console
@@ -133,11 +133,11 @@ SW-COEUR#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-COEUR(config)#interface FastEthernet0/21
 SW-COEUR(config-if)#no shutdown
-*Jan  4 07:34:42.408: %LINK-3-UPDOWN: Interface FastEthernet0/21, changed state to up
-*Jan  4 07:34:42.408: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/21, changed state to up
-*Jan  4 07:34:42.408: %EC-5-BUNDLE: Interface FastEthernet0/21 joined port-channel Port-channel1
+*Jan  4 07:34:42.390: %LINK-3-UPDOWN: Interface FastEthernet0/21, changed state to up
+*Jan  4 07:34:42.390: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/21, changed state to up
+*Jan  4 07:34:42.390: %EC-5-BUNDLE: Interface FastEthernet0/21 joined port-channel Port-channel1
 SW-COEUR(config-if)#end
-*Jan  4 07:34:42.408: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:34:42.390: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ::: remember

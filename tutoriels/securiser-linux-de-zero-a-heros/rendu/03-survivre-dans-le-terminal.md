@@ -120,9 +120,9 @@ id;animal;espece;proprietaire;telephone;dernier_soin
 
 ```console
 root@srv-tilleuls:/srv/dossiers# tail -n 3 /var/log/auth.log
-Dec 23 14:00:03 srv-tilleuls sshd[69]: pam_unix(sshd:session): session closed for user root
-Dec 23 14:00:03 srv-tilleuls systemd-logind[57]: Session 2 logged out. Waiting for processes to exit.
-Dec 23 14:00:03 srv-tilleuls systemd-logind[57]: Removed session 2.
+Dec 23 14:00:05 srv-tilleuls sshd[78]: pam_unix(sshd:session): session closed for user root
+Dec 23 14:00:05 srv-tilleuls systemd-logind[64]: Session 2 logged out. Waiting for processes to exit.
+Dec 23 14:00:05 srv-tilleuls systemd-logind[64]: Removed session 2.
 ```
 
 C'est le journal des connexions du serveur, `/var/log/auth.log`. Nous apprendrons à le lire en détail dans la partie 7 ; pour l'instant, remarquez simplement que chaque ligne commence par une date, le nom de la machine et le programme qui a écrit.

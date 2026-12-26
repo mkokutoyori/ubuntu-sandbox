@@ -61,8 +61,7 @@ describe('F7.7 — a deleted binary', () => {
     const d = pc();
     await run(d, 'sudo rm /usr/bin/ls');
 
-    // A real shell reports the PATH it failed to exec, not a generic error.
-    expect(await run(d, 'ls /')).toContain('/bin/ls: No such file or directory');
+    expect(await run(d, 'ls /')).toBe('bash: ls: command not found');
   });
 
   it('reports exit code 127, which is what scripts branch on', async () => {
@@ -83,7 +82,7 @@ describe('F7.7 — a deleted binary', () => {
   it('restoring the binary brings the command back', async () => {
     const d = pc();
     await run(d, 'sudo rm /usr/bin/ls');
-    expect(await run(d, 'ls /')).toContain('No such file or directory');
+    expect(await run(d, 'ls /')).toBe('bash: ls: command not found');
 
     await run(d, "sudo sh -c 'echo x > /usr/bin/ls'");
 
@@ -178,7 +177,7 @@ describe('the requirement checker itself', () => {
 
   it('but does judge a shipped binary that is absent', () => {
     expect(checkCommandDependencies(probe([]), 'ls')).toEqual({
-      message: 'bash: /bin/ls: No such file or directory',
+      message: 'bash: ls: command not found',
       exitCode: 127,
     });
   });

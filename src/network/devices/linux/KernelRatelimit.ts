@@ -4,10 +4,15 @@ export class KernelRatelimit {
   private missed = 0;
 
   constructor(
-    private readonly intervalMs: number,
-    private readonly burst: number,
+    private intervalMs: number,
+    private burst: number,
     private readonly now: () => number,
   ) {}
+
+  configure(intervalMs: number, burst: number): void {
+    this.intervalMs = intervalMs;
+    this.burst = burst;
+  }
 
   admit(reportSuppressed: (missed: number) => void): boolean {
     if (this.intervalMs === 0) return true;

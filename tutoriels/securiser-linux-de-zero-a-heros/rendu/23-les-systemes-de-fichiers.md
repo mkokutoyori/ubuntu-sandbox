@@ -18,7 +18,7 @@ TARGET      SOURCE    FSTYPE OPTIONS
 └─/u01      /dev/sdb1 ext4   rw,relatime
 root@srv-tilleuls:~# df -h -x tmpfs
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/sda1        48G  8.8M   48G   1% /
+/dev/sda1        48G  9.2M   48G   1% /
 /dev/sda2       2.0G     0  2.0G   0% /boot
 /dev/sdb1       100G     0  100G   0% /u01
 ```
@@ -145,6 +145,7 @@ Et `ping` ? Il a besoin d'envoyer des paquets ICMP bruts, ce qu'un utilisateur o
 ```console
 root@srv-tilleuls:~# getcap -r / 2>/dev/null
 /usr/bin/ping cap_net_raw=ep
+/usr/bin/arping cap_net_raw=ep
 /usr/bin/mtr-packet cap_net_raw=ep
 ```
 

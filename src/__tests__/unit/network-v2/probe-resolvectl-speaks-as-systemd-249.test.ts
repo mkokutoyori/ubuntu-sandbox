@@ -88,9 +88,9 @@ describe('status', () => {
     const shown = (await type('resolvectl status')).split('\n');
     expect(shown.slice(0, 2)).toEqual(['Global', '       Protocols: -LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported']);
     expect(shown[2]).toMatch(/^resolv\.conf mode: \w+$/);
-    expect(shown.slice(3, 9)).toEqual([
-      '', 'Link 2 (eth0)', 'Current Scopes: DNS', '     Protocols: +DefaultRoute +LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported',
-      '   DNS Servers: 10.0.0.9', '    DNS Domain: lab.test',
+    expect(shown.slice(3, 10)).toEqual([
+      '', 'Link 2 (eth0)', '    Current Scopes: DNS', '         Protocols: +DefaultRoute +LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported',
+      'Current DNS Server: 10.0.0.9', '       DNS Servers: 10.0.0.9', '        DNS Domain: lab.test',
     ]);
     expect(shown).toContain('Link 3 (eth1)');
   });
@@ -182,11 +182,13 @@ describe('query', () => {
 describe('the rest of the tool', () => {
   it('statistics is the three-part table', async () => {
     const { type } = await withServer();
+    const statistics = async (): Promise<string[]> => (await type('resolvectl statistics')).split('\n').map((line) => line.trimEnd());
+    const total = (lines: readonly string[]): number => Number(lines[4].replace('  Total Transactions: ', ''));
+    const before = total(await statistics());
     await type('resolvectl query web.lab.test');
-    const shown = (await type('resolvectl statistics')).split('\n').map((line) => line.trimEnd());
-    expect(shown.slice(0, 6)).toEqual([
-      'DNSSEC supported by current servers: no', '', 'Transactions', 'Current Transactions: 0', '  Total Transactions: 2', '',
-    ]);
+    const shown = await statistics();
+    expect(shown.slice(0, 4)).toEqual(['DNSSEC supported by current servers: no', '', 'Transactions', 'Current Transactions: 0']);
+    expect(total(shown) - before).toBe(2);
     expect(shown).toContain('       Indeterminate: 0');
   });
 

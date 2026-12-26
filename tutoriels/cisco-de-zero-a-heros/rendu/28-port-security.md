@@ -116,8 +116,8 @@ Security Violation Count   : 1
 
 ```ios
 SW-ACCUEIL#show logging | include PSECURE|ERR_DISABLE
-*Jan  4 10:04:40.898 CET: %PM-4-ERR_DISABLE: psecure-violation error detected on Fa0/3, putting Fa0/3 in err-disable state
-*Jan  4 10:04:40.898 CET: %PORT_SECURITY-2-PSECURE_VIOLATION: Security violation occurred, caused by MAC address 0222.2222.2202 on port FastEthernet0/3.
+*Jan  4 10:04:27.520 CET: %PM-4-ERR_DISABLE: psecure-violation error detected on Fa0/3, putting Fa0/3 in err-disable state
+*Jan  4 10:04:27.520 CET: %PORT_SECURITY-2-PSECURE_VIOLATION: Security violation occurred, caused by MAC address 0222.2222.2202 on port FastEthernet0/3.
 ```
 
 Et le journal, parti vers le serveur au même instant (chapitre 22), donne le lieu, l'heure et le faux visage.
@@ -141,7 +141,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-ACCUEIL(config)#interface FastEthernet0/3
 SW-ACCUEIL(config-if)#shutdown
 SW-ACCUEIL(config-if)#no shutdown
-*Jan  4 10:04:49.899 CET: %LINK-3-UPDOWN: Interface FastEthernet0/3, changed state to up
+*Jan  4 10:04:30.520 CET: %LINK-3-UPDOWN: Interface FastEthernet0/3, changed state to up
 SW-ACCUEIL(config-if)#end
 ```
 

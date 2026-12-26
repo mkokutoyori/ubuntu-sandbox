@@ -62,3 +62,11 @@ export function postfixProcesses(): DaemonProcesses {
     ],
   };
 }
+
+export function unattendedUpgradesProcesses(): DaemonProcesses {
+  return {
+    command: '/usr/bin/python3 /usr/share/unattended-upgrades/unattended-upgrade-shutdown --wait-for-signal',
+    comm: 'unattended-upgr',
+    workers: [],
+  };
+}

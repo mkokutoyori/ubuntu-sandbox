@@ -61,7 +61,7 @@ export class SealChain {
   readonly tags: TagRecord[] = [];
   private pending: Uint8Array[] = [];
 
-  constructor(readonly key: SealKey, private readonly allocateTag: () => number, private readonly writeTag: (offset: number, seqnum: number, epoch: number, tag: Uint8Array) => void = () => undefined) {}
+  constructor(readonly key: SealKey, private readonly allocateTag: () => number, private readonly writeTag: (offset: number, seqnum: number, epoch: number, tag: Uint8Array) => void = () => undefined, private readonly everyEpoch = true) {}
 
   get tagCount(): number {
     return this.tags.length;
@@ -95,7 +95,7 @@ export class SealChain {
     while (epoch < goal) {
       evolve(this.key.state);
       epoch = this.currentEpoch;
-      if (epoch < goal) this.appendTag();
+      if (epoch < goal && this.everyEpoch) this.appendTag();
     }
     this.key.persist();
   }

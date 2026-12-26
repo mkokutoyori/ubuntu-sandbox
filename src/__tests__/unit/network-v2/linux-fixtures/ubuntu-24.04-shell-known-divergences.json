@@ -119,10 +119,6 @@
   "command": "nohup nosuchcommand",
   "reason": "not reproduced yet, see TODO.md"
  },
- "279": {
-  "command": "nice -n abc ls",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
  "283": {
   "command": "env =x",
   "reason": "not reproduced yet, see TODO.md"
@@ -197,14 +193,6 @@
  },
  "338": {
   "command": "chattr",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "340": {
-  "command": "getfacl /tmp/w/nothere",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "341": {
-  "command": "setfacl",
   "reason": "not reproduced yet, see TODO.md"
  },
  "343": {

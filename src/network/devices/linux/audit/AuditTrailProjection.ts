@@ -28,13 +28,21 @@ import type {
   GroupCreatedPayload,
   GroupDeletedPayload,
 } from '../iam/events';
-import type { ServiceLifecyclePayload } from '../events';
+import type { DomainEvent } from '@/events/types';
+import type { ServiceState } from '../../os/OSService';
+import type { ServiceRef, ServiceStateChangedPayload } from '../events';
+import { unitName, unitSuffix } from '../systemd/DependencyGraph';
+
+const SERVICE_TOPICS = ['linux.service.started', 'linux.service.stopped', 'linux.service.finished', 'linux.service.failed', 'linux.service.state-changed'] as const;
 
 export class AuditTrailProjection {
+  private readonly servicesInAudit = new Set<string>();
+  private readonly settledServices = new Set<string>();
+  private followsServices = false;
   private readonly subscriptions: Unsubscribe[] = [];
 
   constructor(
-    bus: IEventBus,
+    private readonly bus: IEventBus,
     private readonly auditLog: LinuxAuditLog,
     private readonly deviceId: string,
     private readonly sender: () => AuditSender = () => ({ pid: 1, uid: 0, auid: AUDIT_UNSET, ses: AUDIT_UNSET }),
@@ -46,9 +54,13 @@ export class AuditTrailProjection {
       bus.subscribe('linux.iam.user.modified', (e) => this.onUserModified(e.payload)),
       bus.subscribe('linux.iam.group.created', (e) => this.onGroupCreated(e.payload)),
       bus.subscribe('linux.iam.group.deleted', (e) => this.onGroupDeleted(e.payload)),
-      bus.subscribe('linux.service.started', (e) => this.onService(e.payload, 'SERVICE_START')),
-      bus.subscribe('linux.service.stopped', (e) => this.onService(e.payload, 'SERVICE_STOP')),
     );
+  }
+
+  followServices(): void {
+    if (this.followsServices) return;
+    this.followsServices = true;
+    this.subscriptions.push(...SERVICE_TOPICS.map((topic) => this.bus.subscribe(topic, (event) => this.observeService(event))));
   }
 
   /** Detach every subscription — call before discarding the projection. */
@@ -115,9 +127,33 @@ export class AuditTrailProjection {
     }
   }
 
-  private onService(p: ServiceLifecyclePayload, type: 'SERVICE_START' | 'SERVICE_STOP'): void {
-    if (p.deviceId !== this.deviceId) return;
-    const body = `unit=${p.name.replace(/\.service$/, '')} comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success`;
+  observeService({ topic, payload }: DomainEvent): void {
+    if (!SERVICE_TOPICS.some((observed) => observed === topic)) return;
+    const { deviceId, name } = payload as ServiceRef;
+    if (deviceId !== this.deviceId || unitSuffix(name) !== 'service') return;
+    if (topic === 'linux.service.state-changed') this.onServiceState(name, (payload as ServiceStateChangedPayload).to);
+    else if (topic === 'linux.service.started') this.onServiceStarted(name);
+    else this.onServiceOver(name, topic !== 'linux.service.failed');
+  }
+
+  private onServiceState(name: string, state: ServiceState): void {
+    if (state === 'inactive') this.settledServices.add(name);
+    else this.settledServices.delete(name);
+  }
+
+  private onServiceStarted(name: string): void {
+    this.recordService('SERVICE_START', name, true);
+    if (this.settledServices.has(name)) this.recordService('SERVICE_STOP', name, true);
+    else this.servicesInAudit.add(name);
+  }
+
+  private onServiceOver(name: string, success: boolean): void {
+    if (this.servicesInAudit.delete(name)) this.recordService('SERVICE_STOP', name, success);
+    else if (!success) this.recordService('SERVICE_START', name, false);
+  }
+
+  private recordService(type: 'SERVICE_START' | 'SERVICE_STOP', name: string, success: boolean): void {
+    const body = `unit=${unitName(name)} comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=${success ? 'success' : 'failed'}`;
     this.auditLog.record(type, userMessageFields({ pid: 1, uid: 0, auid: AUDIT_UNSET, ses: AUDIT_UNSET }, body));
   }
 }

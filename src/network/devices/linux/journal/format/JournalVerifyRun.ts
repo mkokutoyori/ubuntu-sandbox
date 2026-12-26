@@ -54,7 +54,7 @@ export function renderVerification(files: readonly VerifyFile[], keyText: string
     notices.push(...outcome.lines);
     if (outcome.kind === 'fail') {
       if (outcome.corruption !== null) {
-        notices.push(`File corruption detected at ${path}:${outcome.corruption.offset} (of ${outcome.corruption.size} bytes, ${Math.floor(100 * outcome.corruption.offset / outcome.corruption.size)}%).`);
+        notices.push(`File corruption detected at ${path}:${opened.ok && !opened.journal.compact ? outcome.corruption.offset.toString(16).padStart(6, '0') : outcome.corruption.offset} (of ${outcome.corruption.size} bytes, ${Math.floor(100 * outcome.corruption.offset / outcome.corruption.size)}%).`);
       }
       notices.push(`FAIL: ${path} (${errnoText(outcome.errno)})`);
       status = 1;

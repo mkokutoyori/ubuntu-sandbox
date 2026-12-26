@@ -14,7 +14,7 @@ export function coreutilsIO(ctx: ShellContext, stdin: string | undefined): Coreu
         return { kind: 'denied' };
       }
       if (ctx.vfs.protectedSymlinkRefuses(path, ctx.uid)) return { kind: 'denied' };
-      if (ctx.uid !== 0 && !ctx.vfs.path(path, '/', actorOf(ctx)).canRead()) return { kind: 'denied' };
+      if (!ctx.vfs.path(path, '/', actorOf(ctx)).canRead()) return { kind: 'denied' };
       if (inode.type === 'directory') return { kind: 'directory' };
       const text = ctx.vfs.readFile(path);
       if (text === null) return { kind: 'missing' };

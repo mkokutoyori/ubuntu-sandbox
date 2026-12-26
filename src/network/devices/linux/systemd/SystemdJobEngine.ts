@@ -18,16 +18,18 @@ const EMPTY_TRANSACTION_MAPS = {
 export class SystemdJobEngine {
   constructor(private readonly hooks: JobEngineHooks) {}
 
+  private isMasked(unit: string): boolean { return this.hooks.isMasked?.(unit) === true; }
+
   buildStartTransaction(unit: string): Transaction {
     const graph = this.hooks.graph();
-    const closure = [...graph.activationClosure(unit)].filter((u) => this.hooks.exists(u));
+    const closure = [...graph.activationClosure(unit)].filter((u) => this.hooks.exists(u) && !this.isMasked(u));
     for (const u of closure) {
       const missing = [...graph.edges(u, 'requires'), ...graph.edges(u, 'bindsTo')]
-        .find((dep) => !this.hooks.exists(dep));
+        .find((dep) => !this.hooks.exists(dep) || this.isMasked(dep));
       if (missing) {
         return {
           jobs: [], ...EMPTY_TRANSACTION_MAPS,
-          error: `Unit ${fullUnitName(missing)} not found.`,
+          error: `Unit ${fullUnitName(missing)} ${this.isMasked(missing) ? 'is masked' : 'not found'}.`,
         };
       }
     }
