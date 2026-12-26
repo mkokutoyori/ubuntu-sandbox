@@ -158,7 +158,7 @@ import {
   DisableADAccountCmdlet, EnableADAccountCmdlet,
   NewADGroupCmdlet, SetADGroupCmdlet, GetADGroupCmdlet, RemoveADGroupCmdlet, AddADGroupMemberCmdlet, RemoveADGroupMemberCmdlet, GetADGroupMemberCmdlet,
   GetADComputerCmdlet, SetADComputerCmdlet, GetADObjectCmdlet, SetADObjectCmdlet, RestoreADObjectCmdlet,
-  GetADPrincipalGroupMembershipCmdlet, MoveADObjectCmdlet, UnlockADAccountCmdlet, SetADAccountControlCmdlet,
+  GetADPrincipalGroupMembershipCmdlet, MoveADObjectCmdlet, UnlockADAccountCmdlet, SetADAccountExpirationCmdlet, ClearADAccountExpirationCmdlet, SetADAccountControlCmdlet,
   GetADOptionalFeatureCmdlet, EnableADOptionalFeatureCmdlet, GetADRootDSECmdlet, SearchADAccountCmdlet,
   AddKdsRootKeyCmdlet, GetKdsRootKeyCmdlet, NewADServiceAccountCmdlet, GetADServiceAccountCmdlet,
   SetADServiceAccountCmdlet, AddADComputerServiceAccountCmdlet,
@@ -325,7 +325,7 @@ import {
   GetWsusProductCmdlet, SetWsusProductCmdlet, GetWsusUpdateCmdlet, ApproveWsusUpdateCmdlet, DenyWsusUpdateCmdlet, GetWsusServerCmdlet, GetWsusComputerCmdlet, SetWUSettingsCmdlet, GetWindowsUpdateCmdlet,
 } from './WsusCmdlets';
 import { DEFENDER_CMDLETS } from './DefenderCmdlets';
-import { AddPrinterCmdlet, GetPrintJobCmdlet, RemovePrintJobCmdlet } from './PrintCmdlets';
+import { AddPrinterCmdlet, GetPrintJobCmdlet, GetPrinterCmdlet, RemovePrintJobCmdlet } from './PrintCmdlets';
 
 /**
  * Register all core (provider-independent) cmdlets into the given registry.
@@ -690,6 +690,7 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   // ── Printing (client-available) ──────────────────────────────────────────
   registry.register(new AddPrinterCmdlet());
   registry.register(new GetPrintJobCmdlet());
+  registry.register(new GetPrinterCmdlet());
   registry.register(new RemovePrintJobCmdlet());
 
   // ── Native CLI shims (sync subset) ────────────────────────────────────────
@@ -776,6 +777,8 @@ export function registerServerCmdlets(registry: CmdletRegistry): void {
   registry.register(new GetADPrincipalGroupMembershipCmdlet());
   registry.register(new MoveADObjectCmdlet());
   registry.register(new UnlockADAccountCmdlet());
+  registry.register(new SetADAccountExpirationCmdlet());
+  registry.register(new ClearADAccountExpirationCmdlet());
   registry.register(new SetADAccountControlCmdlet());
   registry.register(new GetADComputerCmdlet());
   registry.register(new SetADComputerCmdlet());

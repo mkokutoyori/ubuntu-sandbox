@@ -153,7 +153,7 @@ describe('`access-list <n> remark` sur un routeur', () => {
     expect(vu.split('\n')).toEqual([
       'Extended IP access list FILTRE',
       '    remark Bloquer telnet',
-      '    10 deny tcp any any eq 23',
+      '    10 deny tcp any any eq telnet',
     ]);
   });
 

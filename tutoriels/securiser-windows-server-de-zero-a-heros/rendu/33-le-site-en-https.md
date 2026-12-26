@@ -316,7 +316,7 @@ Extended IP access list DEPUIS-BUREAUX
     80 permit ip 192.168.10.0 0.0.0.255 host 192.168.20.30 (66 matches)
     90 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 443
     100 deny ip any 192.168.20.0 0.0.0.255 log (2 matches)
-    110 permit tcp 192.168.10.0 0.0.0.255 any eq 80
+    110 permit tcp 192.168.10.0 0.0.0.255 any eq www
     120 permit tcp 192.168.10.0 0.0.0.255 any eq 443
 ```
 

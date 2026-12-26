@@ -91,14 +91,14 @@ R-TILLEULS#show access-lists
 Extended IP access list DEPUIS-INTERNET
     remark Trafic qui arrive d Internet
     10 deny ip 192.168.0.0 0.0.255.255 any
-    20 permit tcp any host 192.168.20.10 eq 80
+    20 permit tcp any host 192.168.20.10 eq www
     30 permit icmp any host 192.168.20.10 echo
     40 permit tcp any 192.168.0.0 0.0.255.255 established
     50 permit icmp any 192.168.0.0 0.0.255.255 echo-reply
     60 deny ip any any log
 ```
 
-`ip access-group DEPUIS-INTERNET in`, dans l'interface tournée vers Internet, applique la liste à tout ce qui entre par là. Dans l'affichage, le routeur a numéroté les lignes de 10 en 10, ce qui laisse de la place pour en insérer plus tard, et il a traduit `www` en `80`.
+`ip access-group DEPUIS-INTERNET in`, dans l'interface tournée vers Internet, applique la liste à tout ce qui entre par là. Dans l'affichage, le routeur a numéroté les lignes de 10 en 10, ce qui laisse de la place pour en insérer plus tard, et il a gardé le nom `www` : un routeur Cisco affiche le nom des ports qu'il connaît, et le numéro des autres.
 
 ::: info
 `established` n'est pas un suivi de connexions : le routeur ne se souvient de rien. Il regarde seulement les drapeaux du segment TCP. Un attaquant qui envoie un segment avec le drapeau ACK passera donc cette ligne. Il ne pourra pas ouvrir de connexion pour autant (la machine visée répondra par un RST), mais c'est une différence importante avec le `ctstate ESTABLISHED` d'`iptables`, qui lui se souvient de chaque conversation. C'est l'une des raisons pour lesquelles le pare-feu du serveur reste indispensable.
@@ -146,7 +146,7 @@ R-TILLEULS#show access-lists DEPUIS-INTERNET
 Extended IP access list DEPUIS-INTERNET
     remark Trafic qui arrive d Internet
     10 deny ip 192.168.0.0 0.0.255.255 any
-    20 permit tcp any host 192.168.20.10 eq 80 (6 matches)
+    20 permit tcp any host 192.168.20.10 eq www (6 matches)
     30 permit icmp any host 192.168.20.10 echo
     40 permit tcp any 192.168.0.0 0.0.255.255 established
     50 permit icmp any 192.168.0.0 0.0.255.255 echo-reply

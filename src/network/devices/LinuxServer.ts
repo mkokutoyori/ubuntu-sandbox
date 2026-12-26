@@ -9,6 +9,8 @@
  * `STARTUP` / `SHUTDOWN` reactively.
  */
 
+import { installBootListener } from '@/adapters/OracleSystemdSync';
+import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
 import { IPAddress, IPv6Address, type DeviceType, type EthernetFrame, type IPv4Packet } from '../core/types';
 import { LinuxMachine } from './LinuxMachine';
 import { LINUX_SERVER_PROFILE } from './linux/LinuxProfile';
@@ -62,6 +64,7 @@ export class LinuxServer extends LinuxMachine {
     y: number = 0,
   ) {
     super(type, name, x, y, LINUX_SERVER_PROFILE);
+    installBootListener(this, ORACLE_CONFIG.SID);
 
     const radiusHost = this.radiusHost;
     this.radiusServer = new RadiusServerAgent(radiusHost, () => this.getBus());

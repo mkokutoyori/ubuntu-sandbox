@@ -113,7 +113,7 @@ Une clé a une liste de droits, exactement comme un dossier au chapitre 7 :
 
 {{step:ch22-droits}}
 
-Les administrateurs peuvent tout. Les utilisateurs ont `ReadKey` : lire, et c'est tout. `IsInherited` à `True` signifie que ces droits viennent de la clé du dessus. Julien peut vérifier :
+Les administrateurs peuvent tout. Les utilisateurs ont `ReadKey` : lire, et c'est tout. `IsInherited` à `True` signifie que ces droits viennent de la clé du dessus. Ouvrons une console dans la session de Julien, sur le serveur, et vérifions (l'invite n'a pas changé de dossier, mais c'est bien lui qui tape) :
 
 {{step:ch22-julien}}
 
@@ -123,7 +123,7 @@ Maintenant, une histoire vraie. Un logiciel de paie refuse de démarrer pour les
 
 {{step:ch22-ouvrir}}
 
-Quelques mois plus tard :
+Quelques mois plus tard, toujours dans la session de Julien :
 
 {{step:ch22-julien-gagne}}
 
@@ -213,7 +213,7 @@ Rien ne se passe. Personne n'a ouvert de session depuis. Puis, le lendemain, le 
 
 Lisez la fin : `assistant` tourne, avec **le compte du technicien**. L'intrus n'a pas eu besoin de son mot de passe, il a attendu que le technicien lance le programme pour lui. Et la commande de `RunOnce` a écrit « adm-tech » dans un fichier : elle aurait pu faire bien pire.
 
-Julien pourrait-il en faire autant ?
+Julien pourrait-il en faire autant ? Retour dans sa session :
 
 {{step:ch22-run-julien}}
 

@@ -29,6 +29,7 @@ export class PSEnvironment {
   private readonly spelled = new Map<string, string>();
   private readonly parent: PSEnvironment | null;
   private readonly constraints = new Map<string, string[]>();
+  private readonly emptyResults = new Set<string>();
 
   constructor(parent: PSEnvironment | null = null) {
     this.parent = parent;
@@ -74,6 +75,17 @@ export class PSEnvironment {
     return undefined;
   }
 
+  setEmptyResult(name: string): void {
+    this.set(name, null);
+    this.emptyResults.add(name.toLowerCase());
+  }
+
+  holdsEmptyResult(name: string): boolean {
+    const key = name.toLowerCase();
+    if (this.vars.has(key)) return this.emptyResults.has(key);
+    return this.parent !== null && this.parent.holdsEmptyResult(key);
+  }
+
   /** Reads from the global scope regardless of current depth. */
   getGlobal(name: string): PSValue {
     return this.root().get(name);
@@ -89,6 +101,7 @@ export class PSEnvironment {
   set(name: string, value: PSValue): void {
     const key = name.toLowerCase();
     this.vars.set(key, value);
+    this.emptyResults.delete(key);
     if (!this.spelled.has(key)) this.spelled.set(key, name);
   }
 
@@ -110,6 +123,7 @@ export class PSEnvironment {
     while (scope !== null) {
       if (scope.vars.has(key)) {
         scope.vars.set(key, value);
+        scope.emptyResults.delete(key);
         return;
       }
       scope = scope.parent;

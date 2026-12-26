@@ -223,7 +223,7 @@ describe('a role listener carries the process of its service', () => {
     const dnscache = await servicePid(windows, 'Dnscache');
     const udpRows = (await windows.executeCommand('netstat -ano')).split('\n').filter((line) => /^\s*UDP\s/.test(line));
     expect(udpRows.length).toBeGreaterThan(2);
-    for (const row of udpRows.filter((line) => !/:123\s/.test(line))) expect(row.trim().split(/\s+/).pop()).toBe(String(dnscache));
+    for (const row of udpRows.filter((line) => !/:(?:123|137|138)\s/.test(line))) expect(row.trim().split(/\s+/).pop()).toBe(String(dnscache));
   });
 
   it('a port proxy rule listens at the pid of the svchost hosting iphlpsvc, in one row, and its relayed connection is that process\'s too', async () => {

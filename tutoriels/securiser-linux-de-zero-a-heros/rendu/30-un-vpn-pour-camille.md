@@ -196,7 +196,7 @@ R-TILLEULS#show access-lists DEPUIS-INTERNET
 Extended IP access list DEPUIS-INTERNET
     remark Trafic qui arrive d Internet
     10 deny ip 192.168.0.0 0.0.255.255 any
-    20 permit tcp any host 192.168.20.10 eq 80
+    20 permit tcp any host 192.168.20.10 eq www
     25 permit tcp any host 192.168.20.10 eq 443 (9 matches)
     27 permit udp any host 192.168.20.10 eq 51820
     30 permit icmp any host 192.168.20.10 echo

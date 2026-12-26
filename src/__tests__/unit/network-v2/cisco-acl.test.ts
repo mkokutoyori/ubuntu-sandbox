@@ -549,7 +549,7 @@ describe('Cisco ACL (Access Control Lists)', () => {
       ]);
       const output = await r.executeCommand('show access-lists');
       expect(output).toContain('Extended IP access list 100');
-      expect(output).toContain('deny tcp any any eq 80');
+      expect(output).toContain('deny tcp any any eq www');
       expect(output).toContain('permit ip any any');
     });
 
@@ -967,7 +967,7 @@ describe('Cisco ACL (Access Control Lists)', () => {
         'end',
       ]);
       const output = await r.executeCommand('show running-config');
-      expect(output).toContain('access-list 100 deny tcp any any eq 80');
+      expect(output).toContain('access-list 100 deny tcp any any eq www');
       expect(output).toContain('access-list 100 permit ip any any');
     });
 
