@@ -98,9 +98,9 @@ PS C:\Users\Administrator> $cert = New-SelfSignedCertificate -DnsName srv-arpege
 PS C:\Users\Administrator> $cert | Format-List Subject,Issuer,NotBefore,NotAfter,Thumbprint,HasPrivateKey
 Subject       : CN=srv-arpege.arpege.lan
 Issuer        : CN=srv-arpege.arpege.lan
-NotBefore     : 1/13/2027 8:38:50 AM
-NotAfter      : 1/13/2028 8:38:50 AM
-Thumbprint    : A0BA07E02DC3E6B9520636BCEEA6E486E0414905
+NotBefore     : 1/13/2027 8:39:44 AM
+NotAfter      : 1/13/2028 8:39:44 AM
+Thumbprint    : 724A5392C1164EBB68A12E4D3EE59E057BF48E7D
 HasPrivateKey : True
 ```
 
@@ -134,7 +134,7 @@ PS C:\Users\Administrator> netsh http show sslcert
 SSL Certificate bindings:
 -----------------------------------------
     IP:port                 : 0.0.0.0:443
-    Certificate Hash        : a0ba07e02dc3e6b9520636bceea6e486e0414905
+    Certificate Hash        : 724a5392c1164ebb68a12e4d3ee59e057bf48e7d
     Application ID          : {4dc3e181-e14b-4a21-b022-59fc669b0914}
 PS C:\Users\Administrator> curl.exe -k -s -o NUL -w "%{http_code}" https://localhost/
 401
@@ -169,16 +169,16 @@ PS C:\Users\Administrator> Export-Certificate -Cert $cert -FilePath C:\Users\adm
 PS C:\Users\Administrator> Get-Content C:\Users\adm-tech\agenda.cer
 -----BEGIN CERTIFICATE-----
 MIICCDCCAXGgAwIBAgICUAMwDQYJKoZIhvcNAQELBQAwIDEeMBwGA1UEAwwVc3J2
-LWFycGVnZS5hcnBlZ2UubGFuMB4XDTI3MDExMzA4Mzg1MFoXDTI4MDExMzA4Mzg1
-MFowIDEeMBwGA1UEAwwVc3J2LWFycGVnZS5hcnBlZ2UubGFuMIGfMA0GCSqGSIb3
-DQEBAQUAA4GNADCBiQKBgQDQtvRj6K5TY1cyzrQVBnjFOmOjUAIjvshjUpMnxloq
-PdkLef5CbvDamTz8SgI3tBEi2tb4WXM7gdOiCJdWo6HFIwykMfkMMQP3aQT10qF/
-SNXadD/gpLaXhgZfLxyo9Bcc4bqLgeftNphV4SCdWDUjfOWgBdktS3LNYlKa0Lwz
-WQIDAQABo1EwTzAJBgNVHRMEAjAAMAsGA1UdDwQEAwIFoDATBgNVHSUEDDAKBggr
+LWFycGVnZS5hcnBlZ2UubGFuMB4XDTI3MDExMzA4Mzk0NFoXDTI4MDExMzA4Mzk0
+NFowIDEeMBwGA1UEAwwVc3J2LWFycGVnZS5hcnBlZ2UubGFuMIGfMA0GCSqGSIb3
+DQEBAQUAA4GNADCBiQKBgQDT5hmS4iezBpyJiU8LaBT26b8WiC64XBqzq9PLSwBZ
+nInzYTAsTnNOHVoWAO6pxIdeYyBo90gH0zvrA9itoOivHzT89hTYQd7N1CEUi3Se
+JUJ188DkLIpeaeg4rMv0a8ILrHEj9Nwnuq9gTo3QMMZ8y2bQisPQgpRSUjZvcgEF
+2wIDAQABo1EwTzAJBgNVHRMEAjAAMAsGA1UdDwQEAwIFoDATBgNVHSUEDDAKBggr
 BgEFBQcDATAgBgNVHREEGTAXghVzcnYtYXJwZWdlLmFycGVnZS5sYW4wDQYJKoZI
-hvcNAQELBQADgYEAs/bbUIflUAkMMZjuRXVUXv0lLpEHoWL0rjIdsUpJDvosu3Vx
-PnuimItCnbfbqlMGY73CozQwk/zmd+LaD9aYAehaCmQUWf3S0LX6mduQ29wDKOh0
-wdEFF4eDvRT8EZPqivYMvgMZsV3lAjkACg82PzPQJreKZmQeIurXWfJ+UFE=
+hvcNAQELBQADgYEAtQVyM6t+jFRiaZ6sSuiRtXJ2r1tpjhl6yyctdYJRiLLs1kt0
+pXxchCWmiz9kFAwWRI1mVJr6ctjSHMiXvT1gqFhNoWVgJ2mXTw0AjmMrCCsq+JXV
+g5RICx+q4tMua9MthdgTW0SyUA+5aXxAl4ITEjLMoOTkl6h/Bvzm0ZOLk8Q=
 -----END CERTIFICATE-----
 ```
 
@@ -196,7 +196,7 @@ PS C:\Users\User> Import-Certificate -FilePath $HOME\agenda.cer -CertStoreLocati
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-A0BA07E02DC3E6B9520636BCEEA6E486E0414905  CN=srv-arpege.arpeg… Server Authentication
+724A5392C1164EBB68A12E4D3EE59E057BF48E7D  CN=srv-arpege.arpeg… Server Authentication
 PS C:\Users\User> curl.exe -s -o NUL -w "%{http_code} %{ssl_verify_result}" https://srv-arpege.arpege.lan/
 401 0
 ```
@@ -231,8 +231,8 @@ PS C:\Users\User> curl.exe -v -u julien:Bidon-2024 https://srv-arpege.arpege.lan
 * SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384
 * Server certificate:
 *  subject: CN=srv-arpege.arpege.lan
-*  start date: Jan 13 08:38:50 2027 GMT
-*  expire date: Jan 13 08:38:50 2028 GMT
+*  start date: Jan 13 08:39:44 2027 GMT
+*  expire date: Jan 13 08:39:44 2028 GMT
 *  issuer: CN=srv-arpege.arpege.lan
 *  SSL certificate verify ok.
 > GET / HTTP/1.1
@@ -260,7 +260,7 @@ Au chapitre 22, nous avions éteint dans le registre les vieilles versions de TL
 
 ```console
 root@srv-sauvegarde:~# openssl s_client -connect 192.168.20.10:443 -tls1_1 -cipher 'DEFAULT@SECLEVEL=0' </dev/null 2>&1 | grep -E 'alert|Protocol'
-4037C518867F0000:error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:../ssl/record/rec_layer_s3.c:1584:SSL alert number 70
+40C7E1FB1D7F0000:error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:../ssl/record/rec_layer_s3.c:1584:SSL alert number 70
     Protocol  : TLSv1.1
 root@srv-sauvegarde:~# openssl s_client -connect 192.168.20.10:443 -tls1_2 </dev/null 2>&1 | grep -E 'alert|New,'
 New, TLSv1.2, Cipher is ECDHE-RSA-AES256-GCM-SHA384
@@ -274,8 +274,8 @@ Le même outil sait aussi lire la carte d'identité à voix haute :
 root@srv-sauvegarde:~# openssl s_client -connect 192.168.20.10:443 </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -dates
 subject=CN = srv-arpege.arpege.lan
 issuer=CN = srv-arpege.arpege.lan
-notBefore=Jan 13 08:38:50 2027 GMT
-notAfter=Jan 13 08:38:50 2028 GMT
+notBefore=Jan 13 08:39:44 2027 GMT
+notAfter=Jan 13 08:39:44 2028 GMT
 ```
 
 Trois choses à relire dans n'importe quel dépannage : **quel nom**, **signé par qui**, **jusqu'à quand**.
@@ -301,7 +301,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-ARPEGE(config)#ip access-list extended DEPUIS-BUREAUX
 R-ARPEGE(config-ext-nacl)#90 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 443
 R-ARPEGE(config-ext-nacl)#end
-*Jan 13 08:38:50.118: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 13 08:39:44.620: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#write memory
 Building configuration...
 [OK]
@@ -311,7 +311,7 @@ Extended IP access list DEPUIS-BUREAUX
     20 permit tcp host 192.168.10.10 host 192.168.10.1 eq 22
     40 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 445
     50 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 3389
-    60 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 8530 (18 matches)
+    60 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 8530 (6 matches)
     70 permit icmp 192.168.10.0 0.0.0.255 host 192.168.20.10 echo (2 matches)
     80 permit ip 192.168.10.0 0.0.0.255 host 192.168.20.30 (66 matches)
     90 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 443
@@ -333,7 +333,7 @@ PS C:\Users\User> Invoke-Command -Session $compta { Import-Certificate -FilePath
 
 Thumbprint                                Subject              EnhancedKeyUsageList  PSComputerName
 ----------                                -------              --------------------  --------------
-A0BA07E02DC3E6B9520636BCEEA6E486E0414905  CN=srv-arpege.arpeg… Server Authentication PC-COMPTA
+724A5392C1164EBB68A12E4D3EE59E057BF48E7D  CN=srv-arpege.arpeg… Server Authentication PC-COMPTA
 PS C:\Users\User> Remove-PSSession $compta
 ```
 
@@ -371,7 +371,7 @@ PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Format-Table Su
 Subject                  NotAfter
 -------                  --------
 CN=SRV-ARPEGE            12/21/2027 9:59:25 AM
-CN=srv-arpege.arpege.lan 1/13/2028 8:38:50 AM
+CN=srv-arpege.arpege.lan 1/13/2028 8:39:44 AM
 PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Where-Object NotAfter -lt (Get-Date).AddDays(30)
 ```
 
@@ -383,7 +383,7 @@ Nous avons ouvert un port, ajouté des règles et changé des services. Que dit 
 
 ```powershell
 PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 01/13/2027 08:38:50
+Controle du 01/13/2027 08:39:44
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -406,7 +406,7 @@ PS C:\Users\Administrator> Get-NetTCPConnection -State Listen | Select-Object -E
 PS C:\Users\Administrator> Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object | Set-Content C:\Administration\regles.txt
 PS C:\Users\Administrator> Get-Service | Select-Object Name,Status,StartType,UserName,BinaryPathName | Export-Csv C:\Administration\services.csv
 PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 01/13/2027 08:38:50
+Controle du 01/13/2027 08:39:44
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -425,7 +425,7 @@ Et pour finir, un coup d'œil depuis la rue :
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 80,443 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-13 08:38 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-13 08:39 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT    STATE    SERVICE

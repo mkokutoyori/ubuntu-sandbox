@@ -83,7 +83,7 @@ PS C:\Users\Administrator> Get-ADUser assistance -Properties whenCreated | Forma
 Name              : assistance
 Enabled           : True
 DistinguishedName : CN=assistance,OU=Personnel,OU=Cabinet,DC=arpege,DC=lan
-whenCreated       : 1/12/2027 7:18:42 AM
+whenCreated       : 1/12/2027 7:19:35 AM
 ```
 
 Paul cumule : tout-puissant, et avec un mot de passe qui n'expirera jamais. Quant à `assistance`, elle est rangée parmi le personnel, elle est active, et sa date de création tombe pendant votre absence. Un compte au nom vague, créé pour un prestataire dont personne n'a noté le nom : `stagiaire` a fait des petits.
@@ -100,7 +100,7 @@ RSOP data for PC-COMPTA\Administrator on PC-COMPTA : Logging Mode
 
 COMPUTER SETTINGS
 ------------------
-    Last time Group Policy was applied: 1/12/2027 at 7:18:42 AM
+    Last time Group Policy was applied: 1/12/2027 at 7:19:35 AM
     Group Policy was applied from:      192.168.20.30
     Domain Name:                        ARPEGE
     Domain Type:                        Windows Active Directory
@@ -198,7 +198,7 @@ RSOP data for PC-COMPTA\Administrator on PC-COMPTA : Logging Mode
 
 COMPUTER SETTINGS
 ------------------
-    Last time Group Policy was applied: 1/12/2027 at 7:18:42 AM
+    Last time Group Policy was applied: 1/12/2027 at 7:19:35 AM
     Group Policy was applied from:      192.168.20.30
     Domain Name:                        ARPEGE
     Domain Type:                        Windows Active Directory
@@ -310,7 +310,7 @@ Et l'adversaire, devant le contrôleur :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.30
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-13 07:18 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-13 07:19 UTC
 Nmap scan report for 192.168.20.30
 Host is up.
 All 1000 scanned ports on 192.168.20.30 are in ignored states.

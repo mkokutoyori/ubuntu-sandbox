@@ -93,8 +93,8 @@ PS C:\Users\Administrator> hostname
 SRV-DOMAINE
 PS C:\Users\Administrator> ping -n 2 192.168.10.20
 Pinging 192.168.10.20 with 32 bytes of data:
-Request timed out.
-Request timed out.
+Reply from 192.168.20.1: Destination host unreachable.
+Reply from 192.168.20.1: Destination host unreachable.
 
 Ping statistics for 192.168.10.20:
     Packets: Sent = 2, Received = 0, Lost = 2 (100% loss),
@@ -114,11 +114,11 @@ R-ARPEGE(config-ext-nacl)#exit
 R-ARPEGE(config)#ip access-list extended DEPUIS-SERVEURS
 R-ARPEGE(config-ext-nacl)#35 permit ip host 192.168.20.30 192.168.10.0 0.0.0.255
 R-ARPEGE(config-ext-nacl)#end
-*Jan 12 07:18:34.077: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 12 07:19:27.082: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#write memory
 Building configuration...
 [OK]
-*Jan 12 07:18:34.077: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied udp 192.168.20.30(62542) -> 224.0.0.251(5353), 1 packet
+*Jan 12 07:19:27.082: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied udp 192.168.20.30(5353) -> 224.0.0.251(5353), 1 packet
 R-ARPEGE#show access-lists | include 192.168.20.30
     80 permit ip 192.168.10.0 0.0.0.255 host 192.168.20.30
     35 permit ip host 192.168.20.30 192.168.10.0 0.0.0.255
@@ -388,7 +388,7 @@ Oui, et il trouve `srv-arpege.arpege.lan` : en entrant dans le domaine, notre se
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.30
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-12 07:18 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-12 07:19 UTC
 Nmap scan report for 192.168.20.30
 Host is up.
 All 1000 scanned ports on 192.168.20.30 are in ignored states.

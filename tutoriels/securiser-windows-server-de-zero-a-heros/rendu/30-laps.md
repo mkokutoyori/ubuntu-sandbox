@@ -201,9 +201,9 @@ PS C:\Users\depannage> Get-LapsADPassword PC-COMPTA -AsPlainText
 ComputerName        : PC-COMPTA
 DistinguishedName   : CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
 Account             : Administrator
-Password            : 8}esGF]AA-Zc}wMBP]0b
-PasswordUpdateTime  : 1/12/2027 7:18:42 AM
-ExpirationTimestamp : 2/11/2027 7:18:42 AM
+Password            : MY;a=8cH-1Zhb0fa%#D8
+PasswordUpdateTime  : 1/12/2027 7:19:35 AM
+ExpirationTimestamp : 2/11/2027 7:19:35 AM
 Source              : EncryptedPassword
 DecryptionStatus    : Success
 AuthorizedDecryptor : ARPEGE\GG-Support
@@ -265,11 +265,11 @@ PS C:\Users\Administrator> Invoke-LapsPolicyProcessing
 PS C:\Users\Administrator> Get-WinEvent -LogName 'Microsoft-Windows-LAPS/Operational' -MaxEvents 5 | Format-Table Id,TimeCreated
    Id TimeCreated
    -- -----------
-10004 1/12/2027 7:18:42 AM
-10020 1/12/2027 7:18:42 AM
-10018 1/12/2027 7:18:42 AM
-10021 1/12/2027 7:18:42 AM
-10003 1/12/2027 7:18:42 AM
+10004 1/12/2027 7:19:35 AM
+10020 1/12/2027 7:19:35 AM
+10018 1/12/2027 7:19:35 AM
+10021 1/12/2027 7:19:35 AM
+10003 1/12/2027 7:19:35 AM
 ```
 
 Nouveau mot de passe, trente jours devant lui. Le papier du dépanneur ne vaut plus rien.
@@ -280,8 +280,8 @@ Et pour savoir si tout le parc est couvert, un tableau, **sans** aucun mot de pa
 PS C:\Users\Administrator> Get-ADComputer -Filter * -SearchBase 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan' | ForEach-Object { Get-LapsADPassword $_.Name } | Format-Table ComputerName,PasswordUpdateTime,ExpirationTimestamp
 ComputerName PasswordUpdateTime   ExpirationTimestamp
 ------------ ------------------   -------------------
-PC-COMPTA    1/12/2027 7:18:42 AM 2/11/2027 7:18:42 AM
-PC-ADMIN     1/12/2027 7:18:42 AM 2/11/2027 7:18:42 AM
+PC-COMPTA    1/12/2027 7:19:35 AM 2/11/2027 7:19:35 AM
+PC-ADMIN     1/12/2027 7:19:35 AM 2/11/2027 7:19:35 AM
 ```
 
 Une ligne sans date, dans un tel tableau, serait un poste que LAPS n'a jamais visité, donc un poste qui ouvre peut-être encore avec `Arpege2020`.

@@ -54,6 +54,7 @@ const UAC = {
 } as const;
 
 const FIRST_ACCOUNT_RID = 1103;
+const DOMAIN_USERS_RID = DEFAULT_GROUPS.find(({ cn }) => cn === 'Domain Users')!.sid;
 const WELL_KNOWN_USER_RIDS: Record<string, number> = { administrator: 500, guest: 501, krbtgt: 502 };
 
 /** Real AD groupType bit-flag values: a scope bit (2/4/8) plus the top SECURITY_ENABLED bit (0x80000000) when the group is a security group — a Distribution group carries the same scope bit without that top bit set (docs/PRD-Exchange.md §1.2 point 3/§2.1 P3-préalable). */
@@ -1141,7 +1142,20 @@ export class DirectoryStore {
         out[this.tree.canonicalAttributeName(ldap)] = values[0];
       }
     }
+    if (this.hasDefaultPrimaryGroup(entry)) {
+      out.PrimaryGroup = this.defaultPrimaryGroupDn();
+      out.primaryGroupID = DOMAIN_USERS_RID;
+    }
     return out;
+  }
+
+  private defaultPrimaryGroupDn(): string {
+    return formatDN(this.cnDn('Domain Users', this.usersOuDn));
+  }
+
+  private hasDefaultPrimaryGroup(entry: DirectoryEntry): boolean {
+    const primary = this.defaultPrimaryGroupDn().toLowerCase();
+    return (entry.attributes.get('memberof') ?? []).some(dn => dn.toLowerCase() === primary);
   }
 
   private projectUserFlags(entry: DirectoryEntry): Record<string, boolean> {
@@ -1152,7 +1166,7 @@ export class DirectoryStore {
   }
 
   private memberOfWithoutPrimaryGroup(entry: DirectoryEntry): string[] {
-    const primary = formatDN(this.cnDn('Domain Users', this.usersOuDn)).toLowerCase();
+    const primary = this.defaultPrimaryGroupDn().toLowerCase();
     return (entry.attributes.get('memberof') ?? []).filter(dn => dn.toLowerCase() !== primary);
   }
 

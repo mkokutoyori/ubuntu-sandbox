@@ -88,6 +88,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WindowsServer } from '@/network/devices/WindowsServer';
+import { WINDOWS_FEATURE_CATALOG } from '@/network/devices/windows/server/featureCatalog';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
 import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
@@ -136,7 +137,7 @@ describe('ce sont des OBJETS, donc les pipelines fonctionnent', () => {
     const run = serveur();
     expect((await run(
       'Get-WindowsFeature | Measure-Object | Select-Object -ExpandProperty Count')).trim())
-      .toBe('14');
+      .toBe(String(WINDOWS_FEATURE_CATALOG.length));
   });
 
   it('`Where-Object Installed` ne rend que ce qui est installe', async () => {
