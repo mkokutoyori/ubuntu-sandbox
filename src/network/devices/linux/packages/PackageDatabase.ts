@@ -437,7 +437,7 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'Vi IMproved - enhanced vi editor - compact version', },
   { name: 'vsftpd', version: '3.0.5-0ubuntu1', arch: 'amd64',
     summary: 'lightweight, efficient FTP server written for security', units: ['vsftpd'],
-    files: ['/etc/vsftpd.conf'] },
+    files: ['/etc/vsftpd.conf', '/etc/logrotate.d/vsftpd'] },
   { name: 'wamerican', version: '2020.12.07-2', arch: 'all',
     summary: 'American English dictionary words for /usr/share/dict', absentFromImage: true,
     programFiles: ['/usr/share/doc/wamerican/changelog.Debian.gz'] },

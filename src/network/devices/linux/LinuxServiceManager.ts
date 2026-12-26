@@ -163,6 +163,7 @@ export interface OperationResult {
    * alone. Without this flag the caller's prefix produced both at once.
    */
   verbatim?: boolean;
+  mainExit?: number;
   controlExit?: { readonly tag: string; readonly exitCode: number; readonly output: readonly string[] };
   changes?: readonly UnitFileChange[];
   carriesInstallInfo?: boolean;
@@ -1585,6 +1586,7 @@ export class LinuxServiceManager {
     const check = this.configChecks.get(u.name);
     if (check) {
       const verdict = this.controlCommandVerdict(u.name, 'start', check('start'));
+      if (!verdict.ok && verdict.mainExit !== undefined) return this.exitRightAfterFork(u, verdict.mainExit);
       if (!verdict.ok) {
         this.markFailed(u.name, verdict.verbatim ? 'exit-code' : (verdict.error ?? 'configuration check failed'));
         return verdict;
@@ -1605,6 +1607,15 @@ export class LinuxServiceManager {
     }
     const r = this.activate(u);
     return r.ok ? this.announceStarted(u) : r;
+  }
+
+  private exitRightAfterFork(u: LinuxService, code: number): OperationResult {
+    const started = this.activate(u);
+    if (!started.ok) return started;
+    this.emitLifecycle('start', u.name);
+    this.noteMainExited(u.name, { code });
+    this.markFailed(u.name, 'exit-code');
+    return { ok: true };
   }
 
   private announceStarted(u: LinuxService): OperationResult {

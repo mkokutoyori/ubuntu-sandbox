@@ -96,7 +96,7 @@ import { LinuxRsyncDaemon } from './linux/rsync/LinuxRsyncDaemon';
 import { accountsOf } from './linux/rsync/LinuxRsyncClient';
 import { apacheProcesses, chronydProcesses, nginxProcesses, postfixProcesses, unattendedUpgradesProcesses, sshdProcesses } from './linux/service/DaemonProcesses';
 import { LinuxTftpdService } from './linux/tftp/LinuxTftpdService';
-import { LinuxVsftpdService } from './linux/ftp/LinuxVsftpdService';
+import { LinuxVsftpdService, VSFTPD_DIED, isVsftpdOops, vsftpdSocket } from './linux/ftp/LinuxVsftpdService';
 import { LinuxRadvdService, type RadvdPortView, RADVD_CONFIG_PATH } from './linux/radvd/LinuxRadvdService';
 import { LinuxNfsService, EXPORTS_PATH, DEBIAN_EXPORTS_FILE } from './linux/nfs/LinuxNfsService';
 import { NfsMountedFileSystem } from '@/network/nfs/NfsMountedFileSystem';
@@ -1067,7 +1067,7 @@ export abstract class LinuxMachine extends EndHost
     // no visibility into this registry, so without this a script running
     // `named-checkconf` sees "command not found" even though the same
     // command works fine typed directly at the prompt.
-    this.executor._registryCommandHook = (cmd, args, stdin, outputPiped = false) => {
+    this.executor._registryCommandHook = (cmd, args, stdin, outputPiped = false, typedAs = cmd) => {
       const registered = this.commands.get(cmd);
       if (!registered || !registered.needsNetworkContext) return null;
       const unavailable = this.registryDependencyFailure(registered, cmd);
@@ -1076,10 +1076,10 @@ export abstract class LinuxMachine extends EndHost
       const optionRefusal = refuseUnknownGnuOption(cmd, argv);
       if (optionRefusal) return asStderrResult(optionRefusal);
       if (registered.runWithStatusSync) {
-        return registered.runWithStatusSync(this.buildCommandContext(outputPiped, cmd), argv, input);
+        return registered.runWithStatusSync(this.buildCommandContext(outputPiped, typedAs), argv, input);
       }
       if (registered.opensWireSession === true) return null;
-      const result = registered.run(this.buildCommandContext(outputPiped, cmd), argv, input);
+      const result = registered.run(this.buildCommandContext(outputPiped, typedAs), argv, input);
       if (result instanceof Promise) return null;
       return { output: result, exitCode: this.inferRegistryExitCode(cmd, result) };
     };
@@ -1313,8 +1313,8 @@ export abstract class LinuxMachine extends EndHost
       }
       const optionRefusal = refuseUnknownGnuOption(argv[0], args);
       if (optionRefusal) { restore(); return Promise.resolve(asStderrResult(optionRefusal)); }
-      const ctx = this.buildCommandContext(outputPiped, argv[0]);
-      const audited = <T,>(start: () => T): T => this.executor.asAuditedProgram([argv[0], ...args], start);
+      const ctx = this.buildCommandContext(outputPiped, program);
+      const audited = <T,>(start: () => T): T => this.executor.asAuditedProgram([program, ...args], start);
       if (cmd.runWithStatus) return audited(() => cmd.runWithStatus!(ctx, args, input)).then((result) => afterPrompts(prompts, result)).finally(restore);
       if (cmd.runWithStatusSync) {
         try { return Promise.resolve(afterPrompts(prompts, audited(() => cmd.runWithStatusSync!(ctx, args, input)))); } finally { restore(); }
@@ -2334,6 +2334,8 @@ export abstract class LinuxMachine extends EndHost
       },
       groupsOf: (username) => this.executor.userMgr.getUserGroups(username).map((g) => g.gid),
       authenticate: (service, username, password) => this.executor.authenticateService(service, username, password, { tty: 'ftp' }).ok,
+      localDate: (epochMs) => this.executor.localCtime(epochMs),
+      syslog: (line, severe) => { this.executor.logMgr.logAt(severe ? 'ftp.warning' : 'ftp.info', 'vsftpd', line, this.executor.serviceMgr.status('vsftpd')?.mainPid ?? 1); },
     });
     this.executor.registerServiceSocketServer('vsftpd', this.vsftpdService);
     this.executor.rsyncDaemon = new LinuxRsyncDaemon({
@@ -2363,7 +2365,8 @@ export abstract class LinuxMachine extends EndHost
     if (vfs.readFile(SAMBA_CONF_PATH) === null) vfs.writeFile(SAMBA_CONF_PATH, SAMBA_DEFAULT_CONF, 0, 0, 0o022);
     this.executor.serviceMgr.registerConfigCheck('vsftpd', () => {
       const loaded = this.vsftpdService?.loadSettings();
-      if (loaded && loaded.ok === false) return { ok: false, error: loaded.error, verbatim: true };
+      if (loaded && loaded.ok === false) return isVsftpdOops(loaded.error) ? { ok: false, mainExit: VSFTPD_DIED } : { ok: false, error: loaded.error, verbatim: true };
+      if (loaded) this.executor.serviceMgr.registerServiceListener('vsftpd', { processName: 'vsftpd', sockets: [vsftpdSocket(loaded.settings)] });
       return { ok: true };
     });
     this.executor.registerServiceSocketServer('nginx', this.nginxService);

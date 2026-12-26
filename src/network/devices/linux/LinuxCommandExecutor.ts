@@ -1672,7 +1672,7 @@ export class LinuxCommandExecutor {
    * bash script, not just from the top-level per-command dispatch. Returns
    * null when the command isn't a registered (synchronous) registry entry.
    */
-  _registryCommandHook: ((cmd: string, args: string[], stdin?: string, outputPiped?: boolean) => { output: string; exitCode: number } | null) | null = null;
+  _registryCommandHook: ((cmd: string, args: string[], stdin?: string, outputPiped?: boolean, typedAs?: string) => { output: string; exitCode: number } | null) | null = null;
   /**
    * Optional bridge to a registered `LinuxCommand`'s own declarative
    * `privilege` field, set by `LinuxMachine` alongside `_registryCommandHook`.
@@ -2695,16 +2695,6 @@ export class LinuxCommandExecutor {
     return this.holdsScript(resolved, this.vfs.readFile(resolved) ?? '') ? resolved : null;
   }
 
-  launchFromShell(name: string): string | null {
-    const searched = this.environmentOfCommand().PATH ?? '';
-    const hashed = this.shellMemory.hashed.searching(searched);
-    const known = hashed.use(name);
-    if (known !== undefined) return this.vfs.exists(known) ? null : `bash: ${known}: No such file or directory`;
-    const path = this.resolveExecutablePath(name, searched);
-    if (path !== null) hashed.remember(name, path, 1);
-    return null;
-  }
-
   private isKnownCommand(name: string): boolean {
     return STANDARD_BIN_PATHS[name] !== undefined || this.knownCommandSet().has(name);
   }
@@ -2718,6 +2708,16 @@ export class LinuxCommandExecutor {
     const content = this.vfs.readFile(path) ?? '';
     const shipped = shippedCommandAt(path, content);
     return shipped === command || (shipped === null && !this.holdsScript(path, content)) ? null : path;
+  }
+
+  launchFromShell(name: string): string | null {
+    const searched = this.environmentOfCommand().PATH ?? '';
+    const hashed = this.shellMemory.hashed.searching(searched);
+    const known = hashed.use(name);
+    if (known !== undefined) return this.vfs.exists(known) ? null : `bash: ${known}: No such file or directory`;
+    const path = this.resolveExecutablePath(name, searched);
+    if (path !== null) hashed.remember(name, path, 1);
+    return null;
   }
 
   resolveExecutablePath(name: string, searchPath?: string): string | null {
@@ -3004,6 +3004,10 @@ export class LinuxCommandExecutor {
       dial: (host, port) => dialRsyncDaemon((this.localDevice as { getTcpStack(): TcpStack }).getTcpStack(), (name) => this.resolveHostIpv4(name), host, port),
       askPassword: async () => (terminal === null ? offeredPassword ?? '' : terminal.ask('Password: ', true)),
     };
+  }
+
+  localCtime(epochMs: number): string {
+    return formatCtime(new Date(epochMs), this.localZone());
   }
 
   rsyncTimestamp(seconds: number): string {
@@ -4745,7 +4749,7 @@ export class LinuxCommandExecutor {
     const program = this.shippedBinaryInvocation([...argv]);
     let result: ReturnType<LinuxCommandExecutor['dispatch']>;
     try {
-      this.startedFrom = program[0] === argv[0] ? null : this.programFileTyped(argv[0]);
+      this.startedFrom = this.noteProgramTyped(program[0], argv[0]);
       const ran = this.dispatch(program[0], program.slice(1), undefined, isSudo);
       result = program[0] === argv[0] ? ran : underTypedName(ran, program[0], argv[0]);
     } finally {
@@ -8477,6 +8481,19 @@ export class LinuxCommandExecutor {
   }
 
   private startedFrom: string | null = null;
+  private typedProgram: { readonly name: string; readonly word: string } | null = null;
+
+  private noteProgramTyped(name: string, word: string): string | null {
+    this.typedProgram = name === word ? null : { name, word };
+    return name === word ? null : this.programFileTyped(word);
+  }
+
+  private takeWordTyped(command: string): string {
+    const typed = this.typedProgram;
+    this.typedProgram = null;
+    return typed?.name === command ? typed.word : command;
+  }
+
 
   private programFileTyped(word: string): string {
     return word.includes('/') ? this.vfs.normalizePath(word, this.cwd) : this.resolveExecutablePath(word, this.commandEnvironment().PATH) ?? resolveExePath(word);
@@ -8637,7 +8654,7 @@ export class LinuxCommandExecutor {
     const typed = argv;
     argv = this.shippedBinaryInvocation(argv);
     this.shellTypedAs = argv[0] === typed[0] ? undefined : typed[0];
-    if (argv[0] !== typed[0]) startedFrom = this.programFileTyped(typed[0]);
+    if (argv[0] !== typed[0]) startedFrom = this.noteProgramTyped(argv[0], typed[0]);
     this.startedFrom = startedFrom;
     if (setuidOwner !== null && !background) {
       const shell = SETUID_DROPPING_SHELLS.has(argv[0]);
@@ -11290,7 +11307,7 @@ export class LinuxCommandExecutor {
         // what to do with it: a command that says `readsStdin` gets it as a
         // parameter, one that doesn't gets it re-appended as the trailing
         // word it used to arrive as.
-        const registryResult = this._registryCommandHook?.(cmd, args, stdin, c.isPiped);
+        const registryResult = this._registryCommandHook?.(cmd, args, stdin, c.isPiped, this.takeWordTyped(cmd));
         if (registryResult) return registryResult;
 
         return { output: `${cmd}: command not found`, exitCode: 127 };

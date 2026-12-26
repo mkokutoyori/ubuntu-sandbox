@@ -8,7 +8,7 @@ import { provisionPostfix } from '../mail/PostfixFiles';
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import type { UseraddOptions } from '../LinuxUserManager';
 import { ACCOUNTS_OF_PACKAGE, adduserArgumentsOf } from '../iam/fs/SystemAccounts';
-import { VSFTPD_CONF_PATH, VSFTPD_PACKAGE_CONF } from '../ftp/LinuxVsftpdService';
+import { VSFTPD_CONF_PATH, VSFTPD_PACKAGE_CONF, VSFTPD_LOGROTATE } from '../ftp/LinuxVsftpdService';
 import { TFTPD_DEFAULTS_CONTENT, TFTPD_DEFAULTS_PATH, TFTPD_USER } from '../tftp/TftpdFiles';
 import { RADVD_PACKAGE_FILES } from '../radvd/RadvdPackageFiles';
 import { STRONGSWAN_PACKAGE_FILES, STRONGSWAN_PRIVATE_FILES, STRONGSWAN_DIRECTORIES } from '../ipsec/StrongswanPackageFiles';
@@ -85,6 +85,7 @@ function provisionVsftpd(host: PackageHost): void {
   if (host.vfs.readFile(VSFTPD_CONF_PATH) == null) {
     host.vfs.writeFile(VSFTPD_CONF_PATH, VSFTPD_PACKAGE_CONF, 0, 0, 0o022);
   }
+  unpackFiles(host, [VSFTPD_LOGROTATE]);
 }
 
 function provisionTftpd(host: PackageHost): void {
