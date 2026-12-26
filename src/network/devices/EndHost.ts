@@ -4744,7 +4744,9 @@ export abstract class EndHost extends Equipment {
     const inbound = this.ports.get(portName);
     const mask = inbound?.getSubnetMask();
     const own = inbound?.getIPAddress();
-    if (!own || !mask || !(destination.isBroadcast() || destination.equals(own.broadcastAddress(mask)))) return undefined;
+    if (!own || !mask) return undefined;
+    const broadcast = classifyIpv4Destination(destination) === 'limited-broadcast' || isDirectedBroadcast(destination, [{ address: own, mask }]);
+    if (!broadcast) return undefined;
     return this.udpAddressListeners.get(`${own}:${port}`);
   }
 
