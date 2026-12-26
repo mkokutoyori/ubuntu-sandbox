@@ -197,7 +197,7 @@ La dernière copie du coffre est de la nuit, les dégâts sont du matin : elle e
 
 #### 6. Restaurer sur un îlot
 
-Il faut que le serveur parle au coffre, et à personne d'autre. On coupe la montée vers le routeur et on rallume la prise du serveur : les deux machines se retrouvent sur une île.
+Il faut que le serveur parle au coffre, mais ni aux postes, ni à Internet. On coupe la montée vers le routeur et on rallume la prise du serveur : les deux machines se retrouvent sur une île. Le contrôleur de domaine, sur `Fa0/4`, y reste avec elles : sans lui, le serveur ne saurait plus mettre un nom sur les comptes `ARPEGE\…`. Si vous aviez un doute sur lui aussi, il faudrait couper sa prise.
 
 ```ios
 SW-SERVEURS#enable
@@ -390,7 +390,7 @@ Une fois tout le monde au travail, on se remet à table, sans chercher de coupab
 
 ### Et maintenant ?
 
-Rappelez-vous le premier chapitre. Un serveur que tout le monde ouvrait avec `Arpege2020`, un pirate qui voyait cinq portes béantes, un compte oublié qui commandait tout. Le patron disait : « Il marche très bien, on n'y touche pas. »
+Rappelez-vous le premier chapitre. Un administrateur dont le mot de passe était `Arpege2020`, un pirate qui voyait cinq portes béantes, un compte oublié qui commandait tout. Et personne n'y touchait, puisqu'il marchait.
 
 Vous savez aujourd'hui :
 
@@ -410,7 +410,7 @@ Marie vous a apporté un café. Avec trois sucres, cette fois : elle a changé d
 - Un rançongiciel détruit d'abord les copies qu'il peut atteindre. Celle qui sauve est celle qu'il **ne peut pas** atteindre.
 - On enquête sur les journaux distants, jamais sur ceux de la machine touchée.
 - On restaure les données récentes et un système **antérieur à l'intrusion** ; au moindre doute, on réinstalle.
-- On restaure sur un îlot : le serveur et le coffre, personne d'autre.
+- On restaure sur un îlot : le serveur et le coffre, loin des postes et d'Internet.
 - On ne paie pas. On prévient, on porte plainte, on écrit ce qui s'est passé.
 - La sécurité ne promet pas qu'il n'arrivera rien. Elle promet qu'on s'en relèvera.
 :::

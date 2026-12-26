@@ -1,6 +1,6 @@
 ## La fin d'un vieux mot de passe
 
-Vous souvenez-vous d'une réplique du chapitre 13 ? « Attendez, `Arpege2020` ? On ne l'avait pas changé, celui-là ? » Sur le serveur, si. Sur les postes, non. Le compte `Administrator` de `PC-ADMIN` et celui de `PC-COMPTA` ont toujours le même mot de passe, qui figure dans l'avant-propos de ce livre, première ligne de la liste des bêtises.
+Vous souvenez-vous d'une réplique du chapitre 13 ? « Attendez, `Arpege2020` ? On ne l'avait pas changé, celui-là ? » Sur le serveur, si. Sur les postes, non. Le compte `Administrator` de `PC-ADMIN` et celui de `PC-COMPTA` ont toujours le même mot de passe, qui figure dans l'avant-propos de ce livre, deuxième ligne de la liste des bêtises.
 
 Voyons ce que cela permet.
 

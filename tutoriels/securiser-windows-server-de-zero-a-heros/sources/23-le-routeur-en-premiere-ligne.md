@@ -211,7 +211,7 @@ Le serveur, ses mises à jour et notre contrôle habituel :
 
 {{step:ch23-bilan-serveur}}
 
-La sauvegarde, qui lit le partage chaque nuit :
+`SRV-SAUVEGARDE`, qui doit toujours pouvoir lire le partage :
 
 {{step:ch23-bilan-sauvegarde}}
 

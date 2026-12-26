@@ -575,7 +575,7 @@ Regles modifiees      :
 Demarrage auto        :
 ```
 
-La sauvegarde, qui lit le partage chaque nuit :
+`SRV-SAUVEGARDE`, qui doit toujours pouvoir lire le partage :
 
 ```console
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'sophie%Un-bureau-pres-de-la-fenetre!' -c 'get clients.csv /tmp/clients.csv'

@@ -122,14 +122,14 @@ Public  True    Block                Allow
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:10 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:11 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 999 filtered tcp ports (no-response)
 PORT    STATE SERVICE
 445/tcp open  microsoft-ds
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 90.80 seconds
 ```
 
 Le 135 a disparu : aucune règle n'en parlait, l'action par défaut l'a jeté. Mais **le port 445 est toujours ouvert** ! Quelqu'un lui ouvre la porte.
@@ -167,13 +167,13 @@ Le pirate revient :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:10 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:11 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 All 1000 scanned ports on 192.168.20.10 are in ignored states.
 Not shown: 1000 filtered tcp ports (no-response)
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 201.00 seconds
 ```
 
 Mille ports, mille silences. Vu d'Internet, c'est comme si le serveur n'existait pas.
@@ -226,7 +226,7 @@ Quatre lignes. Voilà, en entier, qui peut entrer sur `SRV-ARPEGE`. Vous pourrie
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 22,135,445,3389,5985,5986 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:10 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:11 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -237,7 +237,7 @@ PORT     STATE    SERVICE
 5985/tcp filtered wsman
 5986/tcp filtered wsmans
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 3.00 seconds
 ```
 
 ### Le ping
@@ -305,7 +305,7 @@ Le pirate, qui s'obstine, frappe à quelques portes :
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 21,22,23,80,445,3389 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:10 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:11 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -316,7 +316,7 @@ PORT     STATE    SERVICE
 445/tcp  filtered microsoft-ds
 3389/tcp filtered ms-wbt-server
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 3.00 seconds
 user@pc-pirate:~$ ssh -o ConnectTimeout=5 adm-tech@192.168.20.10
 ssh: connect to host 192.168.20.10 port 22: Connection timed out
 ```
@@ -330,9 +330,9 @@ PS C:\Users\Administrator> Get-Content C:\Windows\System32\LogFiles\Firewall\pfi
 #Time Format: Local
 #Fields: date time action protocol src-ip dst-ip src-port dst-port size tcpflags tcpsyn tcpack tcpwin icmptype icmpcode info path
 
-2026-12-21 10:10:43 DROP TCP 203.0.113.66 192.168.20.10 41504 21 60 S 713062804 0 65535 - - - RECEIVE
-2026-12-21 10:10:43 DROP TCP 203.0.113.66 192.168.20.10 38834 22 60 S 943541641 0 65535 - - - RECEIVE
-2026-12-21 10:10:43 DROP TCP 203.0.113.66 192.168.20.10 57122 23 60 S 2848118137 0 65535 - - - RECEIVE
+2026-12-21 10:11:36 DROP TCP 203.0.113.66 192.168.20.10 36392 21 60 S 1149813858 0 65535 - - - RECEIVE
+2026-12-21 10:11:36 DROP TCP 203.0.113.66 192.168.20.10 60514 22 60 S 1622893897 0 65535 - - - RECEIVE
+2026-12-21 10:11:36 DROP TCP 203.0.113.66 192.168.20.10 51818 23 60 S 1149997081 0 65535 - - - RECEIVE
 ```
 
 La ligne `#Fields` donne le sens des colonnes : la date, l'heure, l'action (`DROP`, « jeté »), le protocole, l'adresse source, l'adresse de destination, puis les ports source et destination. Tout à droite, `RECEIVE` dit que le paquet arrivait. Un fichier de plusieurs milliers de lignes ne se lit pas à l'œil : on le résume. On découpe chaque ligne en mots, on garde l'adresse source et le port visé, et on compte :

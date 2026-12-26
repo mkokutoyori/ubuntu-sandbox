@@ -88,7 +88,7 @@ wbadmin 1.0 - Backup command-line tool
 ERROR - No backup was found.
 ```
 
-`No backup was found` : la phrase la plus honnête de ce serveur depuis dix ans.
+`No backup was found` : la phrase la plus honnête que ce serveur nous ait dite.
 
 L'outil s'appelle `wbadmin`. Il existe aussi en version fenêtres (*Sauvegarde Windows Server*, dans les outils d'administration), qui fait la même chose avec plus de clics.
 
