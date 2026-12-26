@@ -169,7 +169,7 @@ Le fichier sans extension est la clé privée : on ne la copie pas, on ne l'envo
 
 ```powershell
 PS C:\Users\User> scp C:\Users\User\.ssh\id_ed25519.pub adm-tech@192.168.20.10:C:/Users/adm-tech/cle.pub
-id_ed25519.pub                          100%    95     95B/s   00:00
+id_ed25519.pub                               100%   95     0.1KB/s   00:00
 ```
 
 ### Où poser la clé publique ?

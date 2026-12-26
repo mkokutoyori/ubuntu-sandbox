@@ -261,26 +261,6 @@ function splitOptionList(raw: string): string[] {
   return tokens;
 }
 
-/**
- * Format the transfer progress line per OpenSSH sftp conventions:
- * <name padded 40> 100% <size> <speed>   00:00
- *
- * Reference: BRD-SSH-SFTP.md SFTP-09.
- */
-export function formatTransferProgress(name: string, bytes: number): string {
-  const padded = padOrTruncate(name, 40);
-  const size = formatHumanSize(bytes);
-  const speed = `${formatHumanSize(bytes)}/s`;
-  return `${padded} 100% ${padToWidth(size, 8, 'right')}   ${padToWidth(speed, 9, 'right')}   00:00`;
-}
-
-function padOrTruncate(name: string, width: number): string {
-  if (name.length === width) return name;
-  if (name.length < width) return padToWidth(name, width);
-  // Truncate keeping the trailing portion (so the basename stays visible).
-  return '...' + name.slice(name.length - (width - 3));
-}
-
 function formatHumanSize(bytes: number): string {
   if (bytes < 1024) return `${bytes}B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`;

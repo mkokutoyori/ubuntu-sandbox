@@ -85,6 +85,7 @@ import { captureCiscoPki, restoreCiscoRsaKeys, restoreCiscoTrustpoints, type Cis
 import { captureHuaweiKeyPairs, restoreHuaweiKeyPairs } from './huaweiKeyPairs';
 import { captureWindowsCertificates, restoreWindowsCertificates, type WindowsCertificateState } from './windowsCertificates';
 import { captureWindowsSecurityPolicy, restoreWindowsSecurityPolicy, type WindowsSecurityPolicyState } from './windowsSecurityPolicy';
+import type { EncryptedVolumeState } from '@/network/devices/windows/bitlocker/BitLockerVolumes';
 import {
   captureWindowsFileSecurity, restoreWindowsDirectories, restoreWindowsFileSecurity, type WindowsFileSecurityState,
 } from './windowsFileSecurity';
@@ -382,6 +383,7 @@ interface TopologyDeviceExport {
     ntdsOptions?: NtdsOption[]; replication?: ReplicationSignalState;
   };
   windowsRoles?: WindowsServerRolesState;
+  windowsBitLocker?: EncryptedVolumeState[];
   /**
    * The machine's registry, as a diff against a pristine hive of the same
    * edition — the same rule the filesystem capture uses, for the same
@@ -391,6 +393,7 @@ interface TopologyDeviceExport {
   registry?: TopologyRegistryExport;
   /** Services whose configuration or state is no longer the factory one. */
   windowsServices?: TopologyWindowsServiceExport[];
+  windowsEventRecordIds?: Readonly<Record<string, number>>;
   windowsFirewallRules?: TopologyFirewallExport;
   windowsVpnConnections?: readonly VpnPhonebookSnapshot[];
   windowsScheduledTasks?: readonly ScheduledTaskSnapshot[];
@@ -733,11 +736,16 @@ function captureLinuxSymlinks(device: LinuxMachine, twin: LinuxMachine): Topolog
  * VFS with a different API, which is why this is a second walk rather
  * than a shared one; the RULE is the same, only the traversal differs.
  */
+function recursiveWindowsListing(device: WindowsPC): ReturnType<ReturnType<WindowsPC['getFileSystem']>['listDirectoryRecursive']> {
+  const fs = device.getFileSystem();
+  return fs.localDriveLetters().flatMap((letter) => fs.listDirectoryRecursive(`${letter}:\\`));
+}
+
 function captureWindowsFiles(device: WindowsPC, twin: WindowsPC, moment: boolean): TopologyFileExport[] {
   const fs = device.getFileSystem();
   const pristine = twin.getFileSystem();
   const out: TopologyFileExport[] = [];
-  for (const dir of fs.listDirectoryRecursive('C:\\')) {
+  for (const dir of recursiveWindowsListing(device)) {
     for (const e of dir.entries) {
       if (e.entry.type !== 'file') continue;
       const path = dir.path.endsWith('\\') ? dir.path + e.name : `${dir.path}\\${e.name}`;
@@ -756,7 +764,7 @@ function captureWindowsFiles(device: WindowsPC, twin: WindowsPC, moment: boolean
 function captureWindowsRemovals(device: WindowsPC, twin: WindowsPC): string[] {
   const fs = device.getFileSystem();
   const missing: string[] = [];
-  for (const dir of twin.getFileSystem().listDirectoryRecursive('C:\\')) {
+  for (const dir of recursiveWindowsListing(twin)) {
     for (const e of dir.entries) {
       const path = dir.path.endsWith('\\') ? dir.path + e.name : `${dir.path}\\${e.name}`;
       if (isCapturableWindowsPath(path) && !fs.exists(path)) missing.push(path);
@@ -1287,7 +1295,7 @@ function restoreWindowsAccounts(
 }
 
 function installedFeatures(device: WindowsServer): string[] {
-  return device.getRoleManager().listFeatures().filter((f) => f.installState === 'Installed').map((f) => f.name);
+  return device.getRoleManager().listFeatures().filter((f) => f.installState !== 'Available').map((f) => f.name);
 }
 
 function captureWindowsFeatures(device: WindowsServer, twin: WindowsServer): TopologyDeviceExport['windowsFeatures'] | undefined {
@@ -1303,6 +1311,7 @@ function restoreWindowsFeatures(device: WindowsServer, saved: NonNullable<Topolo
   const roles = device.getRoleManager();
   for (const name of saved.removed ?? []) roles.uninstall(name, true);
   for (const name of saved.installed) roles.install(name, {}, true);
+  roles.completeAtBoot();
 }
 
 function directoryBaselineOf(device: WindowsServer, peers: Map<string, Equipment>): { deviceId: string; snapshot: DirectorySnapshot } | null {
@@ -1535,11 +1544,14 @@ function captureDevice(
       const roles = captureWindowsServerRoles(device, twin);
       if (roles) entry.windowsRoles = roles;
     }
-    const files = captureWindowsFiles(device, twin, moment);
+    const openedDisk = <T>(work: () => T): T => device.getFileSystem().withoutInspection(work);
+    const files = openedDisk(() => captureWindowsFiles(device, twin, moment));
     if (files.length > 0) entry.files = files;
-    const removed = captureWindowsRemovals(device, twin);
+    const removed = openedDisk(() => captureWindowsRemovals(device, twin));
     if (removed.length > 0) entry.removedPaths = removed;
-    const fileSecurity = captureWindowsFileSecurity(device, twin, isCapturableWindowsPath, files.map((file) => file.path));
+    const fileSecurity = openedDisk(() => captureWindowsFileSecurity(device, twin, isCapturableWindowsPath, files.map((file) => file.path)));
+    const bitLocker = device.bitLocker.export();
+    if (bitLocker.length > 0) entry.windowsBitLocker = bitLocker;
     if (fileSecurity) entry.windowsFileSecurity = fileSecurity;
     const accounts = captureWindowsAccounts(device, twin);
     if (accounts) entry.windowsAccounts = accounts;
@@ -1562,6 +1574,9 @@ function captureDevice(
     if (capabilities) entry.windowsCapabilities = capabilities;
     const services = captureWindowsServices(device, twin);
     if (services.length > 0) entry.windowsServices = services;
+    const factoryNumbering = twin.eventLog.recordNumbering();
+    const numbering = Object.entries(device.eventLog.recordNumbering()).filter(([log, next]) => next > (factoryNumbering[log] ?? 0));
+    if (numbering.length > 0) entry.windowsEventRecordIds = Object.fromEntries(numbering);
     const firewall = captureWindowsFirewallRules(device, twin);
     if (firewall) entry.windowsFirewallRules = firewall;
     const vpnConnections = device.vpnPhonebook.snapshot();
@@ -2069,6 +2084,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
       if (devData.windowsFileSecurity) restoreWindowsDirectories(device, devData.windowsFileSecurity);
       if (devData.windowsAccounts) restoreWindowsAccounts(device, devData.windowsAccounts);
       if (devData.windowsFileSecurity) restoreWindowsFileSecurity(device, devData.windowsFileSecurity);
+      if (devData.windowsBitLocker) device.bitLocker.restore(devData.windowsBitLocker);
       if (devData.windowsSecurity) restoreWindowsSecurityPolicy(device, devData.windowsSecurity);
       if (devData.windowsDomain) device.restoreDomainState(devData.windowsDomain);
       for (const { interface: ifName, servers } of devData.windowsDnsServers ?? []) device.setDnsServers(ifName, servers);
@@ -2080,6 +2096,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
       // hive. Replaying the captured registry afterwards means the machine
       // ends up showing exactly what was saved, projection included.
       if (devData.windowsServices) restoreWindowsServices(device, devData.windowsServices);
+      if (devData.windowsEventRecordIds) device.eventLog.resumeNumbering(devData.windowsEventRecordIds);
       if (devData.windowsFirewallRules) {
         restoreWindowsFirewallRules(device, devData.windowsFirewallRules);
       }

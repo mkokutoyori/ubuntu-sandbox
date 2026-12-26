@@ -11,6 +11,7 @@
 import { DEFENDER_LOG } from './defender/DefenderEvents';
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 import { FIREWALL_OPERATIONAL_LOG } from './firewallOperationalLog';
+import { BITLOCKER_LOG } from './bitlocker/BitLockerLog';
 import { LAPS_OPERATIONAL_LOG } from './laps/LapsEvents';
 import { WINRM_OPERATIONAL_LOG } from './server/winrm/WinRmEvents';
 import { bootSecurityEvents } from './eventlog/BootEvents';
@@ -243,6 +244,9 @@ export class PSEventLogProvider {
     this.logs.set(FIREWALL_OPERATIONAL_LOG.toLowerCase(), {
       logName: FIREWALL_OPERATIONAL_LOG, created: simulationDate(), maxSizeKB: 1028, overflow: 'OverwriteAsNeeded', entries: [],
     });
+    this.logs.set(BITLOCKER_LOG.toLowerCase(), {
+      logName: BITLOCKER_LOG, created: simulationDate(), maxSizeKB: 1028, overflow: 'OverwriteAsNeeded', entries: [],
+    });
     this.logs.set(LAPS_OPERATIONAL_LOG.toLowerCase(), {
       logName: LAPS_OPERATIONAL_LOG, created: simulationDate(), maxSizeKB: 1028, overflow: 'OverwriteAsNeeded', entries: [],
     });
@@ -259,6 +263,17 @@ export class PSEventLogProvider {
       entries: [],
     });
     this.bootEntries = new Set(BOOT_LOGS.flatMap((name) => this.logs.get(name)?.entries ?? []));
+  }
+
+  recordNumbering(): Record<string, number> {
+    return Object.fromEntries([...this.logs.values()].map((meta) => [meta.logName, meta.nextRecordId ?? entriesEnd(meta.entries)]));
+  }
+
+  resumeNumbering(numbering: Readonly<Record<string, number>>): void {
+    for (const [logName, next] of Object.entries(numbering)) {
+      const meta = this.logs.get(logName.toLowerCase());
+      if (meta !== undefined) meta.nextRecordId = Math.max(next, meta.nextRecordId ?? entriesEnd(meta.entries));
+    }
   }
 
   savedLogs(): SavedEventLogs {

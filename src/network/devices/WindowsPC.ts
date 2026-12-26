@@ -222,6 +222,11 @@ import { findInvalidWindowsArgument, invalidArgumentError, SYSTEMINFO_SWITCHES }
 import { cmdTracert, tracertHostOf, type TracertHost } from './windows/WinTracert';
 import { cmdRoute } from './windows/WinRoute';
 import { cmdWevtutil } from './windows/WinWevtutil';
+import { cmdVssadmin, type VssadminMachine } from './windows/backup/WinVssadmin';
+import { cmdWbadmin, type WbadminMachine } from './windows/backup/WinWbadmin';
+import { ShadowCopyStore } from './windows/backup/ShadowCopyStore';
+import { WindowsImageBackup } from './windows/backup/WindowsImageBackup';
+import { WindowsSystemState } from './windows/backup/SystemState';
 import { cmdWhoami } from './windows/WinWhoami';
 import { cmdNetHelpmsg, systemError } from './windows/WinNetMessages';
 import { cmdNetUser, cmdNetLocalgroup, cmdNetGroup, type NetUserContext } from './windows/WinNetUser';
@@ -237,7 +242,7 @@ import {
   cmdNetUse, establishMapping, nextFreeDrive, observedMappingStatus, plainNetworkError, releaseMapping, restorePersistentMappings, type NetUseEntry,
 } from './windows/WinNetUse';
 import { NetworkDrive } from './windows/NetworkDrive';
-import { RemoteVolumeError } from './windows/RemoteVolume';
+import { RemoteVolumeError, type RemoteVolume } from './windows/RemoteVolume';
 import { cmdNetView } from './windows/WinNetView';
 import { requestDfsReferral, requestShareEnum } from './windows/server/smb/SmbClient';
 import { hostRegistrationRequest } from './windows/domain/DnsHostRegistration';
@@ -303,6 +308,10 @@ import { expandTokenIdentity, logonDomainUser, lookupDomainSession, lookupDomain
 import { pullGroupPolicy } from './windows/domain/GpoPullClient';
 import { processLapsPolicy } from './windows/laps/LapsClient';
 import { LapsDirectory } from './windows/laps/LapsDirectory';
+import { httpCertificateBindings } from './windows/server/iis/HttpCertificateBinding';
+import { BitLockerVolumes } from './windows/bitlocker/BitLockerVolumes';
+import { BITLOCKER_LOG, BITLOCKER_PROVIDER } from './windows/bitlocker/BitLockerLog';
+import { runManageBde } from './windows/bitlocker/ManageBde';
 import { LAPS_POLICY_KEY } from './windows/laps/LapsPolicy';
 import { LAPS_OPERATIONAL_LOG, LAPS_PROVIDER } from './windows/laps/LapsEvents';
 import { GROUP_POLICY_SYSTEM_KEY, backgroundRefreshDisabled, refreshDelayMs } from './windows/domain/GroupPolicyRefresh';
@@ -818,6 +827,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       shareAt: (server, share) => this.networkShareAt(server, share),
       letters: () => [...this.netUseTable.values()].map(entry => entry.local).filter(local => local !== ''),
     });
+    this.fs.attachVolumeLocks(this.bitLocker);
     this.seedVolumesFromHardware();
     seedWindowsOpenSshFiles(this.fs);
     // Materialise the event logs as .evtx files under winevt\Logs.
@@ -1377,6 +1387,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         this.eventLog.writeEventLog('System', 'Microsoft-Windows-Wininit', 12, 'Information', 'LSASS.exe was started as a protected process with level: 4');
       }
       this.updateAgent.completeAtBoot();
+      this.getRoleManager()?.completeAtBoot();
+      this.bitLocker.completeAtBoot();
     }
     super.powerOn();
     this.prefixPolicies.boot();
@@ -2479,6 +2491,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   /** Build a WinRmServerHandler ready to be hooked onto a TcpConnection (one per accept). */
   getWinRmServerHandler(): WinRmServerHandler {
     return new WinRmServerHandler({
+      hostname: this.hostname,
       userMgr: this.userMgr,
       heldByDirectory: (u) => this.heldByOwnDirectory(u),
       domainAuth: (u, p) => this.tryDomainAuth(u, p),
@@ -3050,10 +3063,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * `unlockWorkstation` so the two never drift apart.
    */
   resolveLocalOrDomainCredentials(user: string, password: string, logonType = 2, publishOnSuccess = true): { ok: boolean; sam: string } {
-    const domainResult = this.tryDomainAuth(user, password);
+    const sam = stripLocalQualifier(user, this.hostname);
+    const domainResult = sam === user ? this.tryDomainAuth(user, password) : null;
     if (domainResult !== null) return { ok: domainResult.ok, sam: domainResult.sam };
-    const ok = this.userMgr.checkPassword(user, password, logonType, publishOnSuccess);
-    return { ok, sam: user };
+    return { ok: this.userMgr.checkPassword(sam, password, logonType, publishOnSuccess), sam };
   }
 
   isLocked(): boolean { return this.locked; }
@@ -3817,7 +3830,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return entry === undefined || entry.local === '' ? null : this.networkDriveFor(entry);
   }
 
-  private networkShareAt(server: string, share: string): NetworkDrive {
+  private networkShareAt(server: string, share: string): RemoteVolume {
+    if (server === '?' && share.toUpperCase() === 'GLOBALROOT') return this.shadowCopies;
     const remote = `\\\\${server}\\${share}`;
     const key = remote.toLowerCase();
     let entry = [...this.netUseTable.values()].find(held => held.remote.toLowerCase() === key) ?? this.implicitShares.get(key);
@@ -5484,6 +5498,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         { serviceManager: this.svcMgr, processManager: this.procMgr, isAdmin: this.userMgr.isCurrentUserAdmin(), currentUser: this.userMgr.currentUser }, args);
       case 'secedit':
       case 'secedit.exe': return this.runSecedit(args, fileCtx.fs, fileCtx.cwd);
+      case 'manage-bde':
+      case 'manage-bde.exe': return this.runManageBde(args);
       case 'auditpol':
       case 'auditpol.exe': return cmdAuditpol(this.auditPolicy, args, this.userMgr.isCurrentUserAdmin(), {
         resolvePath: (p) => fileCtx.fs.normalizePath(p, fileCtx.cwd),
@@ -5522,6 +5538,12 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         fs: this.fs, cwd: this.cwd, userManager: this.userMgr,
         descriptorChanged: (path, previous) => this.announceDescriptorChange(path, previous),
       }, args);
+      case 'vssadmin':
+      case 'vssadmin.exe': return cmdVssadmin(fileCtx, this.shadowCopyMachine(), args);
+      case 'wbadmin':
+      case 'wbadmin.exe':
+        if (this.hasImageBackup()) return cmdWbadmin(fileCtx, this.imageBackupMachine(), args);
+        break;
       case 'runas':   return this.cmdRunas(args);
       case 'vol':     return this.cmdVol(args);
       case 'chcp':    return this.cmdChcp(args);
@@ -6032,6 +6054,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return {
       hostname: this.hostname,
       ports: this.ports,
+      siteCertificates: () => httpCertificateBindings(this.getIisRole()),
       adapterIdentityOf: (portName: string) => this.adapterIdentityOf(portName),
       protocolCounters: () => this.getProtocolCounters(),
       get defaultGateway() { return host.defaultGateway?.toString() || null; },
@@ -6424,6 +6447,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         args,
       );
     }
+    if (lower === 'manage-bde' || lower === 'manage-bde.exe') return this.runManageBde(args);
     if (lower === 'auditpol' || lower === 'auditpol.exe') {
       return cmdAuditpol(this.auditPolicy, args, this.userMgr.isCurrentUserAdmin(), {
         resolvePath: (p) => this.fs.normalizePath(p, this.cwd),
@@ -6490,6 +6514,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         label: (letter) => this.fs.getVolumeLabel(letter),
       },
       ports: this.ports,
+      siteCertificates: () => httpCertificateBindings(this.getIisRole()),
       isDHCPConfigured: (ifName) => this.isDHCPConfigured(ifName),
       getVolumeSerialNumber: (letter) => this.fs.getVolumeSerialNumber(letter),
       doskey: this.doskey,
@@ -7908,6 +7933,30 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    */
   getPrintServerRole(): import('./windows/server/print/PrintServerRole').WindowsPrintServerRole | null { return null; }
 
+  readonly bitLocker: BitLockerVolumes = new BitLockerVolumes({
+    letters: () => this.fs.localDriveLetters(),
+    label: (letter) => this.fs.getVolumeLabel(letter),
+    capacityBytes: (letter) => this.fs.getDriveCapacity(letter),
+    usedBytes: (letter) => this.fs.withoutInspection(() => this.fs.getUsedSpace(letter)),
+    inUse: (letter) => this.fs.isDirectoryInUse(`${letter}:\\`),
+    nowMs: () => this.getSystemClockMs(),
+    log: (eventId, message) => { this.eventLog.writeEventLog(BITLOCKER_LOG, BITLOCKER_PROVIDER, eventId, 'Information', message); },
+  });
+
+  hasBitLocker(): boolean {
+    const features = this.getRoleManager();
+    return features === null || features.isInstalled('BitLocker');
+  }
+
+  private runManageBde(args: string[]): string {
+    if (!this.hasBitLocker()) return `'manage-bde' is not recognized as an internal or external command,\noperable program or batch file.`;
+    const run = runManageBde(this.bitLocker, args, {
+      build: this.identity.kernel.release, elevated: this.userMgr.isCurrentUserAdmin(),
+    });
+    this.commandExitStatus = run.exitCode;
+    return run.output;
+  }
+
   readonly power: WindowsPowerControl = new WindowsPowerControl({
     computer: () => this.hostname.toUpperCase(),
     user: () => `${this.getEnvVars().get('USERDOMAIN') ?? this.hostname.toUpperCase()}\\${this.userMgr.currentUser}`,
@@ -7959,6 +8008,41 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     refreshDefinitions: () => { this.defender.updateDefinitions('InternalDefinitionUpdateServer'); },
     restart: () => { this.power.restartForUpdates(); },
   });
+
+  private shadowCopyStore: ShadowCopyStore | null = null;
+
+  get shadowCopies(): ShadowCopyStore {
+    this.shadowCopyStore ??= new ShadowCopyStore(this.fs, () => this.simulatedDate().getTime());
+    return this.shadowCopyStore;
+  }
+
+  protected hasImageBackup(): boolean { return false; }
+
+  private shadowCopyMachine(): VssadminMachine {
+    return {
+      shadows: this.shadowCopies,
+      isAdmin: this.userMgr.isCurrentUserAdmin(),
+      isServer: this.getWindowsEdition() === 'server',
+      volumes: this.fs.listDrives(),
+      localTime: (ms) => ZonedDate.in(ms, this.identity.timezone),
+    };
+  }
+
+  private imageBackupMachine(): WbadminMachine {
+    return {
+      backup: new WindowsImageBackup({
+        fs: this.fs,
+        shadows: this.shadowCopies,
+        systemState: new WindowsSystemState(this.registry, () => this.userMgr),
+        hostname: () => this.hostname.toUpperCase(),
+        nowMs: () => this.simulatedDate().getTime(),
+      }),
+      mayBackUp: this.userMgr.isCurrentUserAdmin(),
+      localTime: (ms) => ZonedDate.in(ms, this.identity.timezone),
+      nowMs: () => this.simulatedDate().getTime(),
+      requestRestart: () => { this.power.restartForUpdates(); },
+    };
+  }
 
   private localFileActor(): FileActor {
     const user = this.userMgr.currentUser || 'Administrator';

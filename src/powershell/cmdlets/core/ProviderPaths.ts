@@ -1,5 +1,6 @@
 import type { CmdletContext } from '../CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
+import { driveNotFound, pathNotFound, type ProviderFailure } from './ProviderFailures';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { pathInfo, qualifiedLocation } from '@/powershell/runtime/PSPathInfo';
 import { DRIVE_QUALIFIER } from '@/powershell/runtime/PSLocationState';
@@ -61,6 +62,11 @@ export function fileSystemDriveExists(ctx: CmdletContext, letter: string): boole
   const name = letter.toUpperCase();
   return networkDrives(ctx).some(drive => drive.letter.toUpperCase() === name)
     || ctx.providers.filesystem?.exists(`${name}:\\`) === true;
+}
+
+export function itemNotFound(ctx: CmdletContext, path: string): ProviderFailure {
+  const drive = /^([A-Z]):/i.exec(path)?.[1];
+  return drive === undefined || fileSystemDriveExists(ctx, drive) ? pathNotFound(path) : driveNotFound(drive.toUpperCase());
 }
 
 export function mappedPath(declared: Declared, path: string): string {

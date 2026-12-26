@@ -2,6 +2,7 @@ import type { TutorialStep } from '@/labs/tutorial/engine';
 import { ARPEGE, HARDENED_PASSWORDS } from '../plan';
 import { attackerAs, dotted, linux, powershell, server } from './builders';
 import { fetchCompta } from './partTwo';
+import { ENABLED_RULES, INVENTORY, LISTENING_PORTS } from './baseline';
 
 const { servers: s, offices: o, internet: i } = ARPEGE;
 const OFFICES = '192.168.10.0/24';
@@ -9,9 +10,6 @@ const DNS_CLIENT_POLICY = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNS
 const FIREWALL_LOG = 'C:\\Windows\\System32\\LogFiles\\Firewall\\pfirewall.log';
 const FIREWALL_EVENTS = '"Microsoft-Windows-Windows Firewall With Advanced Security/Firewall"';
 const IP_ADAPTERS = 'Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "IPEnabled=TRUE"';
-const INVENTORY = 'C:\\Administration';
-const LISTENING_PORTS = 'Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique';
-const ENABLED_RULES = 'Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object';
 const OWN_RULES = 'Get-NetFirewallRule -Direction Inbound -Enabled True -Action Allow | Where-Object Name -notlike "CoreNet*"';
 const RULES_AND_SCOPE = 'Get-NetFirewallRule -Direction Inbound -Enabled True | Where-Object Name -notlike "CoreNet*" | ForEach-Object { [pscustomobject]@{ Regle = $_.Name; Port = ($_ | Get-NetFirewallPortFilter).LocalPort; Pour = ($_ | Get-NetFirewallAddressFilter).RemoteAddress } }';
 const PORT_PROXY_KEY = 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\PortProxy\\v4tov4\\tcp';

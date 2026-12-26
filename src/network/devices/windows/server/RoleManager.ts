@@ -14,7 +14,7 @@
 import type { WindowsServiceManager, ServiceStartType } from '../WindowsServiceManager';
 import { WINDOWS_FEATURE_CATALOG, type WindowsFeatureDef } from './featureCatalog';
 
-export type FeatureInstallState = 'Installed' | 'Available';
+export type FeatureInstallState = 'Installed' | 'InstallPending' | 'Available';
 
 export interface WindowsFeatureView {
   readonly name: string;
@@ -28,6 +28,7 @@ export interface FeatureOpResult {
   readonly ok: boolean;
   readonly message: string;
   readonly changed: readonly WindowsFeatureView[];
+  readonly restartNeeded?: boolean;
 }
 
 const ROLE_SERVICE_START_TYPE: ServiceStartType = 'Automatic';
@@ -36,6 +37,7 @@ export type FeatureLifecycleListener = (feature: string, event: 'install' | 'uni
 
 export class RoleManager {
   private readonly installed = new Set<string>();
+  private readonly awaitingRestart = new Set<string>();
   private readonly lifecycleListeners: FeatureLifecycleListener[] = [];
 
   /**
@@ -71,15 +73,22 @@ export class RoleManager {
     return {
       name: f.name,
       displayName: f.displayName,
-      installState: this.installed.has(f.name.toLowerCase()) ? 'Installed' : 'Available',
+      installState: this.installStateOf(f),
       featureType: f.featureType,
       psModule: f.psModule,
     };
   }
 
+  private installStateOf(f: WindowsFeatureDef): FeatureInstallState {
+    if (!this.installed.has(f.name.toLowerCase())) return 'Available';
+    return this.awaitingRestart.has(f.name.toLowerCase()) ? 'InstallPending' : 'Installed';
+  }
+
+  completeAtBoot(): void { this.awaitingRestart.clear(); }
+
   isInstalled(name: string): boolean {
     const f = this.find(name);
-    return f !== undefined && this.installed.has(f.name.toLowerCase());
+    return f !== undefined && this.installStateOf(f) === 'Installed';
   }
 
   listFeatures(): WindowsFeatureView[] {
@@ -146,10 +155,11 @@ export class RoleManager {
     }
     for (const c of changed) {
       this.installed.add(c.name.toLowerCase());
+      if (c.restartRequired) this.awaitingRestart.add(c.name.toLowerCase());
       for (const svcName of c.services) this.bringUpService(svcName, isAdmin, c.images?.[svcName], c.serviceDisplayNames?.[svcName]);
     }
     for (const c of changed) this.announce(c.name, 'install');
-    return { ok: true, message: 'Success', changed: changed.map(c => this.toView(c)) };
+    return { ok: true, message: 'Success', changed: changed.map(c => this.toView(c)), restartNeeded: changed.some(c => c.restartRequired) };
   }
 
   uninstall(name: string, isAdmin: boolean = true): FeatureOpResult {
@@ -168,8 +178,9 @@ export class RoleManager {
       return { ok: true, message: 'Success', changed: [] };
     }
     this.installed.delete(f.name.toLowerCase());
+    this.awaitingRestart.delete(f.name.toLowerCase());
     for (const svcName of f.services) this.retireService(svcName, isAdmin);
     this.announce(f.name, 'uninstall');
-    return { ok: true, message: 'Success', changed: [this.toView(f)] };
+    return { ok: true, message: 'Success', changed: [this.toView(f)], restartNeeded: f.restartRequired === true };
   }
 }

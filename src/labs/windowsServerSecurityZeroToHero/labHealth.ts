@@ -107,6 +107,15 @@ const endOfPartSeven = (lab: string): readonly TutorialStep[] => [...network(lab
   linux('pirate-dehors', 'PC-PIRATE', `nmap -Pn ${s.controller}\nnmap -Pn ${s.windows}`, [/1000 filtered/], { forbids: [/\/tcp\s+open/] }),
 ])];
 
+const endOfPartEight = (lab: string): readonly TutorialStep[] => [...endOfPartSeven(lab), ...health(lab, [
+  server('disques', 'Get-BitLockerVolume | Format-Table MountPoint,VolumeStatus,ProtectionStatus\nTest-Path D:\\Archives\\clients-2015.csv', [/^C:\s+FullyEncrypted\s+On/m, /^D:\s+FullyEncrypted\s+On/m, /^True$/m]),
+  administrator('disque-du-poste', 'PC-COMPTA', 'Get-BitLockerVolume | Format-Table MountPoint,ProtectionStatus', [/^C:\s+On/m]),
+  server('controle-du-coffre', 'pwsh -File C:\\Administration\\coffre.ps1\npwsh -File C:\\Administration\\controle.ps1', [
+    /^Disques non proteges\s+:\s*$/m, /^Sites en clair\s+:\s*$/m, /^Certificats a renouveler :\s*$/m, /^Ports modifies\s+:\s*$/m, /^Regles modifiees\s+:\s*$/m,
+  ]),
+  powershell('agenda', 'PC-COMPTA', 'curl.exe -s -o NUL -w "%{http_code} %{ssl_verify_result}" https://srv-arpege.arpege.lan/', [/^401 0$/m]),
+])];
+
 export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '00-cabinet.json': departure('00-cabinet'),
   '10-fin-de-la-partie-2.json': endOfPartTwo('10-fin-de-la-partie-2'),
@@ -114,4 +123,5 @@ export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '21-fin-de-la-partie-4.json': endOfPartFour('21-fin-de-la-partie-4'),
   '26-fin-de-la-partie-6.json': endOfPartSix('26-fin-de-la-partie-6'),
   '31-fin-de-la-partie-7.json': endOfPartSeven('31-fin-de-la-partie-7'),
+  '34-fin-de-la-partie-8.json': endOfPartEight('34-fin-de-la-partie-8'),
 };

@@ -32,7 +32,7 @@ root@srv-tilleuls:~# ls -l /root/.ssh/sauvegarde*
 -rw------- 1 root root 419 Dec 23 16:05 /root/.ssh/sauvegarde
 -rw-r--r-- 1 root root 104 Dec 23 16:05 /root/.ssh/sauvegarde.pub
 root@srv-tilleuls:~# scp /root/.ssh/sauvegarde.pub depot@192.168.20.20:
-sauvegarde.pub                          100%   104     104B/s   00:00
+sauvegarde.pub                               100%  104     0.1KB/s   00:00
 ```
 
 Côté coffre, voici le travail le plus intéressant du chapitre :
@@ -196,7 +196,7 @@ root@srv-sauvegarde:~/restauration# ls -l /home/depot/dossiers.tgz
 ```console
 user@pc-admin:~/ac$ scp depot@192.168.20.20:dossiers.tgz .
 Warning: Permanently added '192.168.20.20' (ED25519) to the list of known hosts.
-dossiers.tgz                            100% 132950     129.8KB/s   00:00
+dossiers.tgz                                 100%  130KB 129.8KB/s   00:00
 ```
 
 ```console
@@ -204,7 +204,7 @@ user@pc-admin:~/ac$ scp dossiers.tgz camille@srv-tilleuls:
 Clinique veterinaire des Tilleuls : acces reserve au personnel.
 Toute connexion est journalisee. Un acces non autorise est un delit
 (article 323-1 du Code penal).
-dossiers.tgz                            100% 132950     129.8KB/s   00:00
+dossiers.tgz                                 100%  130KB 129.8KB/s   00:00
 user@pc-admin:~/ac$ rm dossiers.tgz
 ```
 

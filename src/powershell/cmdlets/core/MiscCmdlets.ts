@@ -691,11 +691,16 @@ export class GetPSDriveCmdlet implements ICmdlet {
     const declared = (ctx.runtime.getVariable('__drives__') as Record<string, PSValue> | null) ?? {};
     const rows: Record<string, PSValue>[] = [];
     const fs = ctx.providers.filesystem;
+    const unreachable = new Set<string>();
 
     // The file-system drives are the volumes the machine actually mounts,
     // with their real occupancy — not a frozen list beside the file system.
     for (const volume of ctx.providers.disks?.listVolumes() ?? []) {
       const letter = volume.driveLetter;
+      if (fs?.exists(`${letter}:\\`) === false) {
+        unreachable.add(letter.toLowerCase());
+        continue;
+      }
       const here = fs?.driveLocation?.(letter) ?? `${letter}:\\`;
       rows.push({
         Name:     letter,
@@ -707,7 +712,7 @@ export class GetPSDriveCmdlet implements ICmdlet {
     }
     const mounted = new Set(rows.map(r => psValueToString(r['Name']).toLowerCase()));
     for (const [key, value] of Object.entries(declared)) {
-      if (mounted.has(key)) continue;
+      if (mounted.has(key) || unreachable.has(key)) continue;
       const rec = value as Record<string, PSValue>;
       rows.push({
         Name:     rec['Name'],
