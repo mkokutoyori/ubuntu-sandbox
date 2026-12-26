@@ -133,7 +133,7 @@ import { ShellMemory } from '@/bash/runtime/ShellMemory';
 import { PamReturn, pamStrError } from './pam/PamReturnCode';
 import { KeyringTable } from './kernel/KeyringTable';
 import { LinuxNetworkConfigManager } from './LinuxNetworkConfigManager';
-import { type ShellContext, cmdTouch, cmdLs, cmdEcho, cmdInstall, installOperands, cmdPwd, expandGlob } from './LinuxFileCommands';
+import { type ShellContext, cmdTouch, cmdLs, cmdEcho, cmdInstall, installOperands, runPwd, expandGlob } from './LinuxFileCommands';
 import { cmdGrep, cmdAwk, awkOptionError, cmdSed } from './LinuxTextCommands';
 import { headIsServed, runHead } from './coreutils/HeadCommand';
 import { runWc } from './coreutils/WcCommand';
@@ -188,7 +188,8 @@ import { runMknod } from './coreutils/MknodCommand';
 import { runRmdir } from './coreutils/RmdirCommand';
 import { runSort } from './coreutils/SortCommand';
 import { COREUTILS_DOCS } from './coreutils/CoreutilsDocs';
-import { asDispatch, docsResult, quoteLocale } from './coreutils/CoreutilsKit';
+import { asDispatch, docsResult, quoteLocale, quoteShell } from './coreutils/CoreutilsKit';
+import { diagnosedAsTyped } from './coreutils/ProgramName';
 import { ShutdownScheduler, type PowerAction, type PowerChange } from './power/ShutdownScheduler';
 import { ENVIRONMENT_NAME } from './systemd/ManagerEnvironment';
 import { parseSystemctlPowerVerb, runHalt, runShutdown, runSystemctlPower, type PowerCommandHost } from './power/PowerCommands';
@@ -4709,7 +4710,7 @@ export class LinuxCommandExecutor {
     this.displayColor = false;
     let result: ReturnType<LinuxCommandExecutor['dispatch']>;
     try {
-      result = this.dispatch(argv[0], argv.slice(1), undefined, isSudo);
+      result = diagnosedAsTyped(argv[0], this.dispatch(this.shippedBinaryInvocation([...argv])[0], argv.slice(1), undefined, isSudo));
     } finally {
       this.displayColor = aliasColor;
     }
@@ -7228,7 +7229,7 @@ export class LinuxCommandExecutor {
   setNetworkCommandRunner(
     runner: (argv: string[], env?: Record<string, string>, viaSudo?: SudoLead | null, stdin?: string, outputPiped?: boolean) => Promise<ForegroundResult> | null,
   ): void {
-    this.networkRunner = runner;
+    this.networkRunner = (argv, ...rest) => runner(argv, ...rest)?.then((result) => diagnosedAsTyped(argv[0] ?? '', result)) ?? null;
   }
 
   private isForegroundClient: (name: string) => boolean = () => false;
@@ -8375,7 +8376,7 @@ export class LinuxCommandExecutor {
     wrapper: string, program: string, errno: 'ENOENT' | 'EACCES', form: 'quoted' | 'failed-to-run' | 'failed-to-execute', before = '',
   ): { output: string; exitCode: number; stderr: string; interleaved: string } {
     const what = form === 'quoted' ? quoteLocale(program)
-      : form === 'failed-to-execute' ? `failed to execute ${program}` : `failed to run command ${quoteLocale(program)}`;
+      : form === 'failed-to-execute' ? `failed to execute ${program}` : `failed to run command ${wrapper === 'nohup' ? quoteShell(program) : quoteLocale(program)}`;
     const line = `${before}${wrapper}: ${what}: ${strerror(errno)}\n`;
     return { output: '', exitCode: errno === 'ENOENT' ? 127 : 126, stderr: line, interleaved: line };
   }
@@ -8484,7 +8485,7 @@ export class LinuxCommandExecutor {
     this.noticeChildrenAfter(argv);
     useLocaleQuotes(callerLocale);
     const innerLineOriented = (result as { lineOriented?: boolean }).lineOriented === true;
-    return { ...result, lineOriented: innerLineOriented || writesLines(argv) || reportsOwnFailure(argv, result.exitCode) };
+    return { ...diagnosedAsTyped(argv[0] ?? '', result), lineOriented: innerLineOriented || writesLines(argv) || reportsOwnFailure(argv, result.exitCode) };
   }
 
   private readingStandardInputByName<T>(argv: readonly string[], stdin: string | undefined, run: () => T): T {
@@ -10341,7 +10342,7 @@ export class LinuxCommandExecutor {
         }
         return asDispatch(runLn(c, args, stdin));
       }
-      case 'pwd': return { output: cmdPwd(c), exitCode: 0 };
+      case 'pwd': return asDispatch(runPwd(c, args));
       case 'tee': {
         return asDispatch(runTee(c, args, stdin ?? ''));
       }
@@ -11001,7 +11002,7 @@ export class LinuxCommandExecutor {
             const refused = this.execvpErrno(argv[0]);
             if (refused !== null) return { output: '', exitCode: refused === 'ENOENT' ? 127 : 126, execErrno: refused };
             const closed = this.runClosed(argv, isSudo);
-            return { output: closed.stdout, exitCode: closed.exitCode };
+            return { output: closed.stdout, stderr: closed.stderr, exitCode: closed.exitCode };
           },
           readFile: (path) => this.readForUser(path),
           readRefusal: (path) => this.fileAccess().readRefusal(this.vfs.normalizePath(path, this.cwd)),

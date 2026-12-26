@@ -15,7 +15,7 @@ import { fnmatch } from './fs/Glob';
 import { versionCompare } from './LinuxTextCommands';
 import { lsColumns, lsCommas, lsEscapeNonPrinting, lsExtension, lsHideControl, lsHumanSize, lsQuoteC, lsQuoteShell, type LsFormat, type LsShellStyle } from './LsLayout';
 import { parseBlockSize, scaledSize, type BlockScale } from './coreutils/BlockSize';
-import { quoteLocale, usesCurlyQuotes } from './coreutils/CoreutilsKit';
+import { Streams, quoteLocale, usesCurlyQuotes, type CoreutilsRun } from './coreutils/CoreutilsKit';
 import { shortOptions } from './commands/Getopt';
 import { LsPainter, type LsColorEnvironment } from './coreutils/LsColors';
 import { parseChmodMode } from './ChmodMode';
@@ -1023,8 +1023,15 @@ export function displayedComponent(typed: string, absolute: string, components: 
   return segments.slice(0, Math.max(1, segments.length - dropped)).join('/') || absolute;
 }
 
-export function cmdPwd(ctx: ShellContext): string {
-  return ctx.cwd;
+export function runPwd(ctx: ShellContext, args: readonly string[]): CoreutilsRun {
+  const streams = new Streams();
+  let logical = false;
+  for (const item of shortOptions([...args], 'LP', [{ name: 'logical', letter: 'L', takesArgument: false }, { name: 'physical', letter: 'P', takesArgument: false }])) {
+    if (item.kind === 'option') logical = item.letter === 'L';
+    if (item.kind === 'operand' && streams.result().stderr === '') streams.diagnostic('pwd: ignoring non-option arguments');
+  }
+  streams.stdout(`${logical ? ctx.cwd : ctx.vfs.realpath(ctx.cwd) ?? ctx.cwd}\n`);
+  return streams.result();
 }
 
 // ─── Glob expansion helper ─────────────────────────────────────────

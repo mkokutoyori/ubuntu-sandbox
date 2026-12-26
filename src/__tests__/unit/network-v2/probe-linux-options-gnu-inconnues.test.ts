@@ -90,7 +90,8 @@ describe('unknown options are refused the way GNU getopt does', () => {
   ])('`%s`', async (line, message) => {
     const output = await pc().executeCommand(line);
     expect(q(output)).toContain(message);
-    expect(output).toContain(`Try '${line.split(' ')[0]} --help' for more information.`);
+    const program = line.split(' ')[0];
+    expect(output).toContain(program === 'free' ? 'Usage:\n free [options]\n' : `Try '${program} --help' for more information.`);
   });
 });
 

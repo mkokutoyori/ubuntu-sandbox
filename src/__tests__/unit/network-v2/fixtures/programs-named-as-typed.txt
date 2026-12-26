@@ -1,0 +1,269 @@
+$ /bin/cat /nope
+/bin/cat: /nope: No such file or directory
+$ /usr/bin/cat /nope
+/usr/bin/cat: /nope: No such file or directory
+$ /bin/ls /nope
+/bin/ls: cannot access '/nope': No such file or directory
+$ /usr/bin/ls /nope
+/usr/bin/ls: cannot access '/nope': No such file or directory
+$ /bin/rm /nope
+/bin/rm: cannot remove '/nope': No such file or directory
+$ /bin/cp /nope /x
+/bin/cp: cannot stat '/nope': No such file or directory
+$ /bin/mv /nope /x
+/bin/mv: cannot stat '/nope': No such file or directory
+$ /bin/mkdir /etc
+/bin/mkdir: cannot create directory ‘/etc’: File exists
+$ /bin/rmdir /nope
+/bin/rmdir: failed to remove '/nope': No such file or directory
+$ /usr/bin/head /nope
+/usr/bin/head: cannot open '/nope' for reading: No such file or directory
+$ /usr/bin/tail /nope
+/usr/bin/tail: cannot open '/nope' for reading: No such file or directory
+$ /usr/bin/wc /nope
+/usr/bin/wc: /nope: No such file or directory
+$ /bin/grep x /nope
+/bin/grep: /nope: No such file or directory
+$ /usr/bin/sort /nope
+/usr/bin/sort: cannot read: /nope: No such file or directory
+$ /usr/bin/cut -f1 /nope
+/usr/bin/cut: /nope: No such file or directory
+$ /usr/bin/stat /nope
+/usr/bin/stat: cannot statx '/nope': No such file or directory
+$ /usr/bin/touch /nope/a
+/usr/bin/touch: cannot touch '/nope/a': No such file or directory
+$ /bin/ln /nope /x
+/bin/ln: failed to access '/nope': No such file or directory
+$ /bin/chmod 600 /nope
+/bin/chmod: cannot access '/nope': No such file or directory
+$ /bin/chown root /nope
+/bin/chown: cannot access '/nope': No such file or directory
+$ /usr/bin/find /nope
+/usr/bin/find: ‘/nope’: No such file or directory
+$ /bin/sed p /nope
+/bin/sed: can't read /nope: No such file or directory
+$ /usr/bin/awk 1 /nope
+awk: cannot open "/nope" (No such file or directory)
+$ /usr/bin/du /nope
+/usr/bin/du: cannot access '/nope': No such file or directory
+$ /usr/bin/tee /nope/a
+/usr/bin/tee: /nope/a: No such file or directory
+$ /usr/bin/uniq /nope
+/usr/bin/uniq: /nope: No such file or directory
+$ /usr/bin/od /nope
+/usr/bin/od: /nope: No such file or directory
+$ /usr/bin/md5sum /nope
+/usr/bin/md5sum: /nope: No such file or directory
+$ /usr/bin/base64 /nope
+/usr/bin/base64: /nope: No such file or directory
+$ /usr/bin/realpath /nope/a
+/usr/bin/realpath: /nope/a: No such file or directory
+$ /usr/bin/readlink -v /nope
+/usr/bin/readlink: /nope: No such file or directory
+$ /usr/bin/diff /nope /nope2
+/usr/bin/diff: /nope: No such file or directory
+/usr/bin/diff: /nope2: No such file or directory
+$ /usr/bin/tar tf /nope
+/usr/bin/tar: /nope: Cannot open: No such file or directory
+/usr/bin/tar: Error is not recoverable: exiting now
+$ /bin/gzip /nope
+gzip: /nope: No such file or directory
+$ /usr/bin/cat --zorg
+/usr/bin/cat: unrecognized option '--zorg'
+Try '/usr/bin/cat --help' for more information.
+$ /usr/bin/diff /nope2 /nope
+/usr/bin/diff: /nope2: No such file or directory
+/usr/bin/diff: /nope: No such file or directory
+$ /usr/bin/diff /etc/passwd /nope
+/usr/bin/diff: /nope: No such file or directory
+$ /usr/bin/diff -r /nope /nope2
+/usr/bin/diff: /nope: No such file or directory
+/usr/bin/diff: /nope2: No such file or directory
+$ /usr/bin/mkdir
+/usr/bin/mkdir: missing operand
+Try '/usr/bin/mkdir --help' for more information.
+$ /usr/bin/cp a
+/usr/bin/cp: missing destination file operand after 'a'
+Try '/usr/bin/cp --help' for more information.
+$ /usr/bin/xargs -Z
+/usr/bin/xargs: invalid option -- 'Z'
+Try '/usr/bin/xargs --help' for more information.
+$ /usr/bin/id nobodyhere
+/usr/bin/id: ‘nobodyhere’: no such user
+$ /usr/bin/date -d zorg
+/usr/bin/date: invalid date ‘zorg’
+$ /usr/bin/env zorg
+/usr/bin/env: ‘zorg’: No such file or directory
+$ /usr/bin/tr
+/usr/bin/tr: missing operand
+Try '/usr/bin/tr --help' for more information.
+$ /usr/bin/seq a
+/usr/bin/seq: invalid floating point argument: ‘a’
+Try '/usr/bin/seq --help' for more information.
+$ /usr/bin/sleep x
+/usr/bin/sleep: invalid time interval ‘x’
+Try '/usr/bin/sleep --help' for more information.
+$ /usr/bin/basename
+/usr/bin/basename: missing operand
+Try '/usr/bin/basename --help' for more information.
+$ /usr/bin/dirname
+/usr/bin/dirname: missing operand
+Try '/usr/bin/dirname --help' for more information.
+$ /usr/bin/cmp /nope /nope2
+/usr/bin/cmp: /nope: No such file or directory
+$ /usr/bin/comm /nope /nope2
+/usr/bin/comm: /nope: No such file or directory
+$ /usr/bin/paste /nope
+/usr/bin/paste: /nope: No such file or directory
+$ /usr/bin/split /nope
+/usr/bin/split: cannot open '/nope' for reading: No such file or directory
+$ /usr/bin/nl /nope
+/usr/bin/nl: /nope: No such file or directory
+$ /usr/bin/tac /nope
+/usr/bin/tac: failed to open '/nope' for reading: No such file or directory
+$ /usr/bin/install /nope /x
+/usr/bin/install: cannot stat '/nope': No such file or directory
+$ /usr/bin/timeout 1 zorg
+/usr/bin/timeout: failed to run command ‘zorg’: No such file or directory
+$ /usr/bin/nice zorg
+/usr/bin/nice: ‘zorg’: No such file or directory
+$ /usr/bin/df /nope
+/usr/bin/df: /nope: No such file or directory
+$ /usr/bin/egrep x /nope
+grep: /nope: No such file or directory
+$ /usr/bin/grep -Z
+Usage: grep [OPTION]... PATTERNS [FILE]...
+Try 'grep --help' for more information.
+$ /usr/bin/zcat /nope
+gzip: /nope.gz: No such file or directory
+$ /usr/bin/gunzip /nope
+gzip: /nope.gz: No such file or directory
+$ /usr/bin/file /nope
+/nope: cannot open `/nope' (No such file or directory)
+$ /usr/bin/chgrp root /nope
+/usr/bin/chgrp: cannot access '/nope': No such file or directory
+$ /usr/bin/truncate -s x /nope/a
+/usr/bin/truncate: Invalid number: ‘x’
+$ /usr/bin/mktemp -d /nope/XXXX
+/usr/bin/mktemp: failed to create directory via template ‘/nope/XXXX’: No such file or directory
+$ /usr/bin/expr 1 +
+/usr/bin/expr: syntax error: missing argument after ‘+’
+$ /usr/bin/printf
+/usr/bin/printf: missing operand
+Try '/usr/bin/printf --help' for more information.
+$ /usr/bin/shuf /nope
+/usr/bin/shuf: /nope: No such file or directory
+$ /usr/bin/fold /nope
+/usr/bin/fold: /nope: No such file or directory
+$ /usr/bin/fmt /nope
+/usr/bin/fmt: cannot open '/nope' for reading: No such file or directory
+$ /usr/bin/join /nope /nope2
+/usr/bin/join: /nope: No such file or directory
+$ /usr/bin/tsort /nope
+/usr/bin/tsort: /nope: No such file or directory
+$ /usr/bin/strings /nope
+/usr/bin/strings: '/nope': No such file
+$ /usr/bin/uname x
+/usr/bin/uname: extra operand ‘x’
+Try '/usr/bin/uname --help' for more information.
+$ /usr/bin/whoami x
+/usr/bin/whoami: extra operand ‘x’
+Try '/usr/bin/whoami --help' for more information.
+$ /usr/bin/who a b c d
+/usr/bin/who: extra operand ‘c’
+Try '/usr/bin/who --help' for more information.
+$ /usr/bin/pwd -z
+/usr/bin/pwd: invalid option -- 'z'
+Try '/usr/bin/pwd --help' for more information.
+$ /usr/bin/mknod
+/usr/bin/mknod: missing operand
+Try '/usr/bin/mknod --help' for more information.
+$ /usr/bin/sync /nope
+/usr/bin/sync: error opening '/nope': No such file or directory
+$ /usr/bin/nproc x
+/usr/bin/nproc: extra operand ‘x’
+Try '/usr/bin/nproc --help' for more information.
+$ /usr/bin/less /nope
+/nope: No such file or directory
+$ /usr/bin/more /nope
+more: cannot open /nope: No such file or directory
+$ /usr/bin/umount /nope
+umount: /nope: no mount point specified.
+$ /usr/bin/pgrep
+pgrep: no matching criteria specified
+Try `pgrep --help' for more information.
+$ /usr/bin/pkill
+pkill: no matching criteria specified
+Try `pkill --help' for more information.
+$ /usr/bin/getent
+/usr/bin/getent: wrong number of arguments
+Try `getent --help' or `getent --usage' for more information.
+$ /usr/bin/groups zorg
+/usr/bin/groups: ‘zorg’: no such user
+$ /usr/bin/curl
+curl: try 'curl --help' or 'curl --manual' for more information
+$ /usr/bin/find . -zorg
+/usr/bin/find: unknown predicate `-zorg'
+$ nproc x
+nproc: extra operand ‘x’
+Try 'nproc --help' for more information.
+$ uname x
+uname: extra operand ‘x’
+Try 'uname --help' for more information.
+$ who a b c d
+who: extra operand ‘c’
+Try 'who --help' for more information.
+$ pwd -z
+bash: line 1: pwd: -z: invalid option
+pwd: usage: pwd [-LP]
+$ env pwd -z
+pwd: invalid option -- 'z'
+Try 'pwd --help' for more information.
+$ kill -l 99
+bash: line 1: kill: 99: invalid signal specification
+$ diff /nope /nope2
+diff: /nope: No such file or directory
+diff: /nope2: No such file or directory
+$ timeout 2 cat /nope
+cat: /nope: No such file or directory
+$ timeout 2 /bin/cat /nope
+/bin/cat: /nope: No such file or directory
+$ env /bin/cat /nope
+/bin/cat: /nope: No such file or directory
+$ xargs /bin/cat /nope
+/bin/cat: /nope: No such file or directory
+$ nice /bin/cat /nope
+/bin/cat: /nope: No such file or directory
+$ sh -c "/bin/cat /nope"
+/bin/cat: /nope: No such file or directory
+$ /bin/cat /nope; /bin/cat /nope2
+/bin/cat: /nope: No such file or directory
+/bin/cat: /nope2: No such file or directory
+$ xargs cat /nope
+cat: /nope: No such file or directory
+$ xargs -t cat /nope
+cat /nope
+cat: /nope: No such file or directory
+$ /usr/bin/xargs /usr/bin/ls /nope
+/usr/bin/ls: cannot access '/nope': No such file or directory
+$ find /etc/hostname -exec /bin/cat /nope \;
+/bin/cat: /nope: No such file or directory
+$ find /etc/hostname -exec cat /nope \;
+cat: /nope: No such file or directory
+$ ls /nope | xargs cat /nope2
+ls: cannot access '/nope': No such file or directory
+cat: /nope2: No such file or directory
+$ echo /etc/hostname /nope | xargs /bin/ls -d
+.
+$ cd /etc; /bin/pwd a
+/bin/pwd: ignoring non-option arguments
+/etc
+$ cd /etc; /bin/pwd -L
+/etc
+$ /bin/cat /nope || echo ko
+/bin/cat: /nope: No such file or directory
+ko
+$ /usr/bin/env /bin/cat /nope
+/bin/cat: /nope: No such file or directory
+$ /usr/bin/stat /nope 2>/dev/null; echo $?
+1
