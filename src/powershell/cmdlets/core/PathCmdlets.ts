@@ -14,7 +14,7 @@ import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import { isScriptBlockValue } from '@/powershell/parser/PSASTNode';
 import { AD_NULL_GUID } from '@/network/devices/windows/server/ad/AdTypes';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
-import { psValueToString } from '@/powershell/runtime/PSExpansion';
+import { declaredAs, psValueToString } from '@/powershell/runtime/PSExpansion';
 import { fileDigestHex, fileDigestName } from '@/crypto/hash';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import { wildcardToRegex, wildcardMatches, hasWildcard } from '@/powershell/runtime/PSWildcard';
@@ -520,10 +520,14 @@ function renderedAs<T extends object>(record: T, text: () => string): T {
   return record;
 }
 
+const DIRECTORY_TYPE = 'System.IO.DirectoryInfo';
+const FILE_TYPE = 'System.IO.FileInfo';
+
 function directoryInfo(path: string, shown: 'name' | 'full'): Record<string, PSValue> {
   const isRoot = parentPathOf(path) === '';
   const name = isRoot ? path : baseNameOf(path);
   const record: Record<string, PSValue> = { Name: name, FullName: path, Exists: true, PSIsContainer: true };
+  declaredAs(record, DIRECTORY_TYPE);
   renderedAs(record, () => (shown === 'name' ? name : path));
   Object.defineProperty(record, 'Parent', { get: () => (isRoot ? null : directoryInfo(parentPathOf(path), 'name')), enumerable: false });
   return record;
@@ -566,6 +570,7 @@ function entryObject(dir: string, e: DirEntry, shown: 'name' | 'full' = 'name'):
     record['Directory'] = directoryInfo(dir, 'full');
     record['DirectoryName'] = dir;
   }
+  declaredAs(record, e.isDirectory ? DIRECTORY_TYPE : FILE_TYPE);
   renderedAs(record, () => (shown === 'name' ? e.name : fullName));
   return record;
 }
@@ -1398,7 +1403,7 @@ export function itemObject(
     Extension: isDir ? '' : (name.includes('.') ? name.slice(name.lastIndexOf('.')) : ''),
     Mode: modeOf(isDir, new Set(isDir ? [] : ['archive'])),
   };
-  return renderedAs(record, () => absolute);
+  return renderedAs(declaredAs(record, isDir ? DIRECTORY_TYPE : FILE_TYPE), () => absolute);
 }
 
 // ─── Move-Item ────────────────────────────────────────────────────────────

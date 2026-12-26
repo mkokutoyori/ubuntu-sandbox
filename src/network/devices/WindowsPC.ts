@@ -6861,6 +6861,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return host?.pid ?? 0;
   }
 
+  mayChangeTimezone(processName = POWERSHELL_HOST_APPLICATION): boolean {
+    return this.exercisePrivilege({ privilege: 'SeTimeZonePrivilege', server: 'Security', processName });
+  }
+
   changeSystemTime(epochMs: number, processName = POWERSHELL_HOST_APPLICATION): boolean {
     if (!this.exercisePrivilege({ privilege: 'SeSystemtimePrivilege', server: 'Security', processName })) return false;
     this.setSystemTime(epochMs, processName);

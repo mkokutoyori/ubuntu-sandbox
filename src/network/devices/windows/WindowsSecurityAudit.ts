@@ -196,6 +196,8 @@ export interface FileAccess {
 
 const NO_TRANSACTION = '{00000000-0000-0000-0000-000000000000}';
 const NULL_SUBJECT = { TargetUserSid: 'S-1-0-0', TargetUserName: '-', TargetDomainName: '-', TargetLogonId: '0x0' } as const;
+const NULL_CALLER: Record<string, string> = { SubjectUserSid: 'S-1-0-0', SubjectUserName: '-', SubjectDomainName: '-', SubjectLogonId: '0x0' };
+const NETWORK_LOGON_PROCESSES: ReadonlySet<string> = new Set(['NtLmSsp', 'Kerberos']);
 const SHARE_READ = { AccessMask: '0x1', AccessList: '%%4416\n\t\t\t\t' } as const;
 
 const hex = (value: number): string => `0x${value.toString(16)}`;
@@ -336,6 +338,10 @@ export class WindowsSecurityAudit {
     this.record(eventId, 'SuccessAudit', fields, message);
   }
 
+  private callerFields(details: LogonDetails): Record<string, string> {
+    return NETWORK_LOGON_PROCESSES.has((details.logonProcess ?? '').trim()) ? NULL_CALLER : this.subjectFields('SYSTEM');
+  }
+
   // ─── Logon / logoff ────────────────────────────────────────────────────
 
   /**
@@ -351,7 +357,7 @@ export class WindowsSecurityAudit {
     this.identity.openSession(name, id);
     const target = this.targetFields(name);
     this.record(SECURITY_EVENT.LOGON_SUCCESS, 'SuccessAudit', {
-      ...this.subjectFields('SYSTEM'),
+      ...this.callerFields(details),
       TargetUserSid: target.TargetSid, TargetUserName: target.TargetUserName,
       TargetDomainName: target.TargetDomainName, TargetLogonId: id,
       LogonType: String(logonType),
@@ -381,8 +387,8 @@ export class WindowsSecurityAudit {
     const codes = FAILURE_STATUS[cause];
     const target = this.targetFields(name);
     this.record(SECURITY_EVENT.LOGON_FAILURE, 'FailureAudit', {
-      ...this.subjectFields('SYSTEM'),
-      TargetUserSid: cause === 'unknown-user' ? 'S-1-0-0' : target.TargetSid,
+      ...this.callerFields(details),
+      TargetUserSid: 'S-1-0-0',
       TargetUserName: target.TargetUserName, TargetDomainName: target.TargetDomainName,
       Status: codes.status, FailureReason: codes.reason, SubStatus: codes.subStatus,
       LogonType: String(logonType),

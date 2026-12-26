@@ -92,6 +92,7 @@ import type {
 } from '@/powershell/parser/PSASTNode';
 import { isScriptBlockValue } from '@/powershell/parser/PSASTNode';
 import { findInstalledModule, type InstalledModule } from '@/powershell/runtime/ModulePath';
+import { describeObjectType } from '@/powershell/runtime/semantics/ObjectType';
 import { switchParametersOf } from '@/powershell/runtime/semantics/SwitchParameters';
 import { asHashtable, asObject, isHashtable } from '@/powershell/runtime/PSHashtable';
 
@@ -2708,7 +2709,7 @@ export class PSRuntime {
       throw new PSRuntimeError('You cannot call a method on a null-valued expression.', 'System.Management.Automation.RuntimeException');
     }
     const name = typeof callee.member === 'string' ? callee.member : psValueToString(this.evalExpr(callee.member, env));
-    const typeName = this.describeType(target)?.fullName ?? 'System.Object';
+    const typeName = describeObjectType(target)?.fullName ?? 'System.Object';
     throw new PSRuntimeError(`Method invocation failed because [${typeName}] does not contain a method named '${name}'.`, 'System.Management.Automation.RuntimeException');
   }
 
@@ -5083,7 +5084,8 @@ export class PSRuntime {
     switch (t) {
       case 'null':                       return val === null;
       case 'datetime': case 'system.datetime': return val instanceof Date;
-      case 'hashtable':                  return val !== null && typeof val === 'object' && !Array.isArray(val) && !(val instanceof Date) && !(val instanceof PSNumber) && !(val instanceof PSChar);
+      case 'hashtable': case 'system.collections.hashtable':
+        return describeObjectType(val)?.fullName === 'System.Collections.Hashtable';
       case 'pscustomobject': case 'psobject': case 'system.management.automation.pscustomobject': case 'system.management.automation.psobject':
         return val !== null && typeof val === 'object' && (val as unknown as Record<string, unknown>)['__pscustomobject__'] === true;
       case 'scriptblock': case 'system.management.automation.scriptblock': return this.isScriptBlock(val);
@@ -5101,34 +5103,6 @@ export class PSRuntime {
 
   private isKnownTypeName(lowerName: string): boolean {
     return lowerName.includes('.') || KNOWN_TYPE_NAMES.has(lowerName) || STATIC_TYPES[lowerName] !== undefined;
-  }
-
-  private describeType(obj: PSValue): { name: string; fullName: string } | null {
-    if (Array.isArray(obj) && typeof (obj as unknown as Record<string, unknown>)['__generic__'] === 'string') {
-      const generic = String((obj as unknown as Record<string, unknown>)['__generic__']);
-      const namespace = generic === 'List' ? 'System.Collections.Generic' : 'System.Collections.ObjectModel';
-      const element = typeSpecName(parseTypeName(String((obj as unknown as Record<string, unknown>)['__genericElement__'] ?? 'object'))).fullName;
-      return { name: `${generic}\`1`, fullName: `${namespace}.${generic}\`1[[${element}]]` };
-    }
-    const scalar = describeScalarType(obj);
-    if (scalar !== null) return scalar;
-    if (obj instanceof Date) return { name: 'DateTime', fullName: 'System.DateTime' };
-    if (typeof obj === 'function') return { name: 'ScriptBlock', fullName: 'System.Management.Automation.ScriptBlock' };
-    if (typeof obj !== 'object') return null;
-    const rec = obj as Record<string, PSValue>;
-    if (isTimeSpan(rec)) return { name: 'TimeSpan', fullName: 'System.TimeSpan' };
-    if (this.isScriptBlock(obj)) return { name: 'ScriptBlock', fullName: 'System.Management.Automation.ScriptBlock' };
-    if (isPSCredential(rec)) return { name: 'PSCredential', fullName: PS_CREDENTIAL_TYPE_NAME };
-    if (isSecureStringValue(rec)) return { name: 'SecureString', fullName: SECURE_STRING_TYPE_NAME };
-    const declared = rec['__type__'];
-    if (typeof declared === 'string') return { name: declared.slice(declared.lastIndexOf('.') + 1), fullName: declared };
-    if ((rec as unknown as Record<string, unknown>)['__pscustomobject__'] === true) {
-      return { name: 'PSCustomObject', fullName: 'System.Management.Automation.PSCustomObject' };
-    }
-    if ((rec as unknown as Record<string, unknown>)['__ordered__'] === true) {
-      return { name: 'OrderedDictionary', fullName: 'System.Collections.Specialized.OrderedDictionary' };
-    }
-    return { name: 'Hashtable', fullName: 'System.Collections.Hashtable' };
   }
 
   newTypedArray(elementType: string, length: PSValue): PSValue[] {
@@ -5168,7 +5142,7 @@ export class PSRuntime {
   getMember(obj: PSValue, member: string): PSValue {
     if (obj === null || obj === undefined) return null;
     if (member === 'gettype' && !(typeof obj === 'object' && !Array.isArray(obj) && 'gettype' in (obj as object))) {
-      const described = this.describeType(obj);
+      const described = describeObjectType(obj);
       if (described !== null) {
         const element = Array.isArray(obj) ? (obj as unknown as Record<string, unknown>)['__genericElement__'] : undefined;
         return () => {

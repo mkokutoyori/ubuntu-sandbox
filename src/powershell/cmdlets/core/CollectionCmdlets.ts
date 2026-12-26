@@ -8,6 +8,7 @@
  * None require system providers.
  */
 
+import { describeObjectType } from '@/powershell/runtime/semantics/ObjectType';
 import { asSelectedObject } from '@/powershell/runtime/PSSelectedObject';
 import { matchObject } from '@/powershell/runtime/semantics/PSMatch';
 import { INPUT_STREAM, isMatchInfo, matchInfoRecord, searchedFromOf } from '@/powershell/runtime/matchInfo';
@@ -1039,14 +1040,7 @@ export class GetMemberCmdlet implements ICmdlet {
     const out: PSValue[] = [];
     for (const sample of input) {
       const described = sample === null || sample === undefined ? null : describeScalarType(sample);
-      const typeName = described !== null ? described.fullName
-        : sample instanceof Date ? 'System.DateTime'
-        : Array.isArray(sample) ? 'System.Object[]'
-        : sample !== null && typeof sample === 'object' && (sample as Record<string, unknown>).__pscustomobject__ === true
-          ? 'System.Management.Automation.PSCustomObject'
-          : sample !== null && typeof sample === 'object' && typeof (sample as Record<string, unknown>).__type__ === 'string'
-            ? String((sample as Record<string, unknown>).__type__)
-            : 'System.Collections.Hashtable';
+      const typeName = describeObjectType(sample)?.fullName ?? 'System.Object';
       if (shown.has(typeName)) continue;
       shown.add(typeName);
 

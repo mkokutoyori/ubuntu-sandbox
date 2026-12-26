@@ -306,6 +306,9 @@ export class WindowsFileSystem {
       'C:\\Windows\\SysWOW64',
       'C:\\Windows\\Temp',
       'C:\\Windows\\Logs',
+      'C:\\Windows\\security',
+      'C:\\Windows\\security\\database',
+      'C:\\Windows\\security\\logs',
     ];
     for (const dir of dirs) {
       this.mkdirp(dir);

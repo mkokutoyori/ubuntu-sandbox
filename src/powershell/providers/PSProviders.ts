@@ -2061,6 +2061,7 @@ export interface IEventLogProvider {
 export interface ITimezoneProvider {
   readonly timezone: string;
   setTimezone(nom: string): void;
+  mayChangeTimezone?(): boolean;
 }
 
 export interface DnsClientInterfaceRow {

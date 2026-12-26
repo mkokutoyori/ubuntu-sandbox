@@ -4224,7 +4224,11 @@ export function createWindowsPSProviders(
     vpn:            new WindowsVpnAdapter(pc),
     // Le fuseau vit sur l'identite de la machine, la meme que
     // `timedatectl` lit cote Linux (`PRD-NTP-Tutoriel.md` §5).
-    identity: (pc as unknown as { getTimezoneStore?: () => { timezone: string; setTimezone(n: string): void } }).getTimezoneStore?.() ?? null,
+    identity: {
+      get timezone(): string { return pc.getTimezoneStore().timezone; },
+      setTimezone: (name: string) => { pc.getTimezoneStore().setTimezone(name); },
+      mayChangeTimezone: () => pc.mayChangeTimezone(),
+    },
     scheduledTasks: new WindowsScheduledTaskAdapter(pc),
     disks:          new WindowsDiskAdapter(pc),
     wmi:            new WindowsWmiAdapter(pc),
