@@ -4883,7 +4883,13 @@ export class LinuxCommandExecutor {
 
   runLearningTool(tool: LearningTool, args: readonly string[], stdin: string | undefined): ToolOutput {
     const session = learningSession(this.learningToolHost(), tool, args);
-    if (stdin !== undefined || !this.interactiveTerminal || this.childShellRunning) return answeredFrom(session, stdin ?? '');
+    if (stdin !== undefined || !this.interactiveTerminal || this.childShellRunning) {
+      return answeredFrom(session, stdin ?? '', (text) => {
+        const path = `/tmp/apparmor-bugreport-${md5Hex(`${this.wallNow()}`).slice(0, 8)}.txt`;
+        this.vfs.writeFile(path, text, this.userMgr.currentUid, this.userMgr.currentGid, 0o077);
+        return path;
+      });
+    }
     const first = session.start();
     if (first.question === null) return first.output;
     const { currentUser } = this.userMgr;
