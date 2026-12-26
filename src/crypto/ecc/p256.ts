@@ -67,7 +67,7 @@ export function p256PrivateToMaterial(d: bigint, q: P256Point): string {
 export function materialToP256Public(material: string): P256Point | null {
   const parts = material.split(':');
   const point = parts[0] === 'ec-pub' ? parts[1] : parts[0] === 'ec-priv' ? parts[2] : null;
-  if (!point || point.length !== 130 || !point.startsWith('04')) return null;
+  if (!point || point.length !== 130 || !point.startsWith('04') || parts.length !== (parts[0] === 'ec-pub' ? 2 : 3)) return null;
   try {
     return {
       x: bytesToBig(hexToBytes(point.slice(2, 66))),
@@ -78,7 +78,7 @@ export function materialToP256Public(material: string): P256Point | null {
 
 export function materialToP256Private(material: string): bigint | null {
   const parts = material.split(':');
-  if (parts[0] !== 'ec-priv' || parts.length < 3) return null;
+  if (parts[0] !== 'ec-priv' || parts.length !== 3 || parts[2].length !== 130) return null;
   try { return bytesToBig(hexToBytes(parts[1])); } catch { return null; }
 }
 

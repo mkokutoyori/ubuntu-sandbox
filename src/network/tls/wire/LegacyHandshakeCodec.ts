@@ -1,6 +1,6 @@
 import { bytesToHex, bytesToUtf8, concatBytes, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
-import { encodeCertificate, decodeCertificate } from '@/network/pki/der/X509Der';
-import { der, children, parseDer, integerMagnitude, unsignedIntegerBytes } from '@/network/pki/der/Asn1';
+import { decodeCertificate, encodeCertificate, signatureFromDer, signatureToDer } from '@/network/pki/der/X509Der';
+import { der } from '@/network/pki/der/Asn1';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { decodeOcspResponse, encodeOcspResponse } from '@/network/pki/der/OcspDer';
 import {
@@ -50,17 +50,14 @@ function nameForCode(table: Readonly<Record<string, number>>, code: number): str
   return Object.entries(table).find(([, value]) => value === code)?.[0] ?? `code_${code.toString(16)}`;
 }
 
+const ECDSA_ENCODING = 'ecdsa-with-SHA256';
+
 function signatureBytes(signature: string): Uint8Array {
-  if (!signature.startsWith('ecdsa:')) return hexToBytes(signature);
-  const raw = hexToBytes(signature.slice('ecdsa:'.length));
-  return der.sequence(unsignedIntegerBytes(raw.slice(0, 32)), unsignedIntegerBytes(raw.slice(32)));
+  return signature.startsWith('ecdsa:') ? signatureToDer(ECDSA_ENCODING, signature) : hexToBytes(signature);
 }
 
 function signatureText(bytes: Uint8Array, ecdsa: boolean): string {
-  if (!ecdsa) return bytesToHex(bytes);
-  const [r, s] = children(parseDer(bytes));
-  const pad = (value: Uint8Array): Uint8Array => concatBytes([new Uint8Array(32 - value.length), value]);
-  return `ecdsa:${bytesToHex(pad(integerMagnitude(r)))}${bytesToHex(pad(integerMagnitude(s)))}`;
+  return ecdsa ? signatureFromDer(ECDSA_ENCODING, bytes) : bytesToHex(bytes);
 }
 
 function isEcdsaKeyExchange(keyExchange: KeyExchangeKind | undefined): boolean {

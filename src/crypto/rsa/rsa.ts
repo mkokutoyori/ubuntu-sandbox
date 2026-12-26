@@ -27,7 +27,9 @@
  * précisé la taille prennent la petite.
  */
 
-import { md5, sha1, sha256, sha512 } from '@/crypto/hash';
+import {
+  MD5, SHA1, SHA224, SHA256, SHA384, SHA512, SHA512_224, SHA512_256, SHA3_224, SHA3_256, SHA3_384, SHA3_512, type HashAlgorithm,
+} from '@/crypto/hash';
 import { bytesToHex, hexToBytes } from '@/crypto/encoding';
 
 /** Voir l'en-tête : mesuré, pas choisi par confort. */
@@ -228,7 +230,7 @@ export type RsaDigestName =
   | 'md5' | 'sha1' | 'sha224' | 'sha256' | 'sha384' | 'sha512' | 'sha512-224' | 'sha512-256'
   | 'sha3-224' | 'sha3-256' | 'sha3-384' | 'sha3-512' | 'md5sha1';
 
-export type RsaSignatureHash = 'sha1' | 'sha256' | 'sha512' | 'md5sha1';
+export type RsaSignatureHash = RsaDigestName;
 
 const NIST_HASH_ARC = [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02];
 
@@ -249,14 +251,17 @@ export function rsaDigestInfo(name: RsaDigestName, digest: Uint8Array): Uint8Arr
   return Uint8Array.from([0x30, body.length, ...body]);
 }
 
+const DIGESTS: Readonly<Record<Exclude<RsaDigestName, 'md5sha1'>, HashAlgorithm>> = {
+  md5: MD5, sha1: SHA1, sha224: SHA224, sha256: SHA256, sha384: SHA384, sha512: SHA512, 'sha512-224': SHA512_224, 'sha512-256': SHA512_256,
+  'sha3-224': SHA3_224, 'sha3-256': SHA3_256, 'sha3-384': SHA3_384, 'sha3-512': SHA3_512,
+};
+
 function digestInfoOf(message: Uint8Array, hash: RsaSignatureHash): Uint8Array {
-  if (hash === 'md5sha1') {
-    const raw = new Uint8Array(36);
-    raw.set(md5(message), 0);
-    raw.set(sha1(message), 16);
-    return rsaDigestInfo(hash, raw);
-  }
-  return rsaDigestInfo(hash, hash === 'sha1' ? sha1(message) : hash === 'sha512' ? sha512(message) : sha256(message));
+  if (hash !== 'md5sha1') return rsaDigestInfo(hash, DIGESTS[hash].digest(message));
+  const raw = new Uint8Array(36);
+  raw.set(MD5.digest(message), 0);
+  raw.set(SHA1.digest(message), 16);
+  return rsaDigestInfo(hash, raw);
 }
 
 function padType1(t: Uint8Array, emLen: number): Uint8Array {

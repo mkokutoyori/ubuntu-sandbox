@@ -34,6 +34,7 @@ export function x509VerifyError(
     case 'key-usage': return { n: 32, texte: 'key usage does not include certificate signing' };
     case 'weak-key': return { n: 66, texte: 'EE certificate key too weak' };
     case 'weak-ca-key': return { n: 67, texte: 'CA certificate key too weak' };
+    case 'weak-digest': return { n: 68, texte: 'CA signature digest algorithm too weak' };
     case 'hostname-mismatch': return { n: 62, texte: 'hostname mismatch' };
     case 'crl-stale':
       // Le vérificateur confond deux situations qu'openssl sépare, faute

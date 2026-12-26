@@ -83,7 +83,7 @@ export const LEGACY_CIPHERS: Readonly<Record<string, NamedCipher>> = legacyProvi
 
 const CIPHER_ALIASES: Readonly<Record<string, string>> = Object.fromEntries(['aes', 'camellia', 'aria'].flatMap((family) => KEY_SIZES.flatMap(([bits]) => [
   [`${family}${bits}`, `${family}-${bits}-cbc`], [`${family}-${bits}`, `${family}-${bits}-cbc`],
-])));
+])).concat([['des3', 'des-ede3-cbc'], ['des-ede3', 'des-ede3-ecb'], ['des-ede', 'des-ede-ecb'], ['sm4', 'sm4-cbc']]));
 
 export function canonicalCipherName(name: string): string | undefined {
   const lowered = name.toLowerCase();

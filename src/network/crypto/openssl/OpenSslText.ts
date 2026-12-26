@@ -4,6 +4,9 @@ import { bytesToHex, hexToBytes } from '@/crypto/encoding';
 import { materialToPublicKey, bitLength } from '@/crypto/rsa';
 import { signatureToDer } from '@/network/pki/der/X509Der';
 import type { PkiPublicKey, PkiSignatureAlgorithm } from '@/network/pki/PkiKeyPair';
+import { ecPointBytes, materialToEcPublic } from '@/crypto/ecc';
+import { signatureScheme } from '@/network/pki/signatureAlgorithms';
+import { curveTrailer } from './OpenSslCurves';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { opensslDistinguishedName } from '@/network/pki/der/DistinguishedName';
 
@@ -54,24 +57,45 @@ export function publicKeyTextLines(key: PkiPublicKey): string[] {
       ...colonHexLines(hexToBytes(edwards[1]), 15, '                    '),
     ];
   }
-  const point = /^ec-pub:([0-9a-fA-F]+)$/.exec(key.material);
-  if (point) {
+  const elliptic = materialToEcPublic(key.material);
+  if (elliptic !== null) {
     return [
       '        Subject Public Key Info:',
       '            Public Key Algorithm: id-ecPublicKey',
-      '                Public-Key: (256 bit)',
+      `                Public-Key: (${elliptic.curve.orderBits} bit)`,
       '                pub:',
-      ...colonHexLines(hexToBytes(point[1]), 15, '                    '),
-      '                ASN1 OID: prime256v1',
-      '                NIST CURVE: P-256',
+      ...colonHexLines(ecPointBytes(elliptic), 15, '                    '),
+      ...curveTrailer(elliptic.curve).map((row) => `                ${row}`),
     ];
   }
   return ['        Subject Public Key Info:', `            Public Key Algorithm: ${key.algorithm}`];
 }
 
+export function signatureName(algorithm: PkiSignatureAlgorithm): string {
+  return signatureScheme(algorithm)?.pss === undefined ? algorithm : 'rsassaPss';
+}
+
+export function pssLines(algorithm: PkiSignatureAlgorithm, indent: string): string[] {
+  const scheme = signatureScheme(algorithm);
+  if (scheme?.pss === undefined || scheme.digest === null) return [];
+  const shown = (digest: string): string => (digest === 'sha1' ? 'sha1 (default)' : digest);
+  const salt = scheme.pss.saltLength.toString(16).toUpperCase();
+  return [
+    `Hash Algorithm: ${shown(scheme.digest)}`, `Mask Algorithm: mgf1 with ${shown(scheme.pss.maskDigest)}`,
+    ` Salt Length: 0x${scheme.pss.saltLength === 20 ? '14 (default)' : salt.padStart(salt.length + (salt.length % 2), '0')}`, 'Trailer Field: 0x01 (default)',
+  ].map((row) => `${indent}${row}`);
+}
+
+export function embeddedAlgorithmLines(algorithm: PkiSignatureAlgorithm): string[] {
+  const parameters = pssLines(algorithm, '        ');
+  return [`        Signature Algorithm: ${signatureName(algorithm)}${parameters.length === 0 ? '' : '        '}`, ...parameters];
+}
+
 export function signatureTextLines(algorithm: string, signature: string): string[] {
-  const bytes = signatureToDer(algorithm as PkiSignatureAlgorithm, signature);
-  return [`    Signature Algorithm: ${algorithm}`, '    Signature Value:', ...colonHexLines(bytes, 18, '        ')];
+  return [
+    `    Signature Algorithm: ${signatureName(algorithm)}`, `    Signature Value:${signatureScheme(algorithm)?.pss === undefined ? '' : '        '}`, ...pssLines(algorithm, '        '),
+    ...colonHexLines(signatureToDer(algorithm, signature), 18, '        '),
+  ];
 }
 
 export function peerChainLines(chain: readonly X509Certificate[], formatDate: (ms: number) => string, withCertificates = false): string[] {
@@ -79,8 +103,8 @@ export function peerChainLines(chain: readonly X509Certificate[], formatDate: (m
   chain.forEach((cert, depth) => {
     const rsa = materialToPublicKey(cert.publicKey.material);
     const keyText = rsa ? `rsaEncryption, ${bitLength(rsa.n)} (bit)`
-      : cert.publicKey.algorithm === 'ed25519' ? 'ED25519, 256 (bit)' : 'id-ecPublicKey, 256 (bit)';
-    const sigalg = cert.signatureAlgorithm === 'sha256WithRSAEncryption' ? 'RSA-SHA256' : cert.signatureAlgorithm;
+      : cert.publicKey.algorithm === 'ed25519' ? 'ED25519, 256 (bit)' : `id-ecPublicKey, ${materialToEcPublic(cert.publicKey.material)?.curve.orderBits ?? 256} (bit)`;
+    const sigalg = signatureScheme(cert.signatureAlgorithm)?.shortName ?? cert.signatureAlgorithm;
     lines.push(` ${depth} s:${opensslDistinguishedName(cert.subject)}`, `   i:${opensslDistinguishedName(cert.issuer)}`,
       `   a:PKEY: ${keyText}; sigalg: ${sigalg}`,
       `   v:NotBefore: ${formatDate(cert.notBefore)}; NotAfter: ${formatDate(cert.notAfter)}`,

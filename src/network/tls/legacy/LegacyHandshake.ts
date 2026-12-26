@@ -32,6 +32,7 @@ import {
   LegacySessionStore, LegacyTicketCodec, type LegacySessionState, type ResumableLegacySession,
 } from './legacySessions';
 import { dhPermitted } from './securityPolicy';
+import { peerSignatureOf, type PeerSignature } from '../signature13';
 import { signLegacy, signatureAlgorithmName, verifyLegacy } from './legacySignature';
 
 const RANDOM_BYTES = 32;
@@ -621,7 +622,7 @@ export class LegacyClientHandshake {
   clientCertificateSent: X509Certificate | null = null;
   peerCertificateChain: readonly X509Certificate[] = [];
   receivedStaple: OcspResponseMessage | null = null;
-  peerSignature: { readonly digest: string; readonly type: string } | null = null;
+  peerSignature: PeerSignature | null = null;
   serverTempKey: string | null = null;
   peerVerified = false;
   peerVerificationReason: VerificationReason | null = null;
@@ -804,8 +805,7 @@ export class LegacyClientHandshake {
       const signed = keyExchangeSignedData(setup.clientRandom, serverHello.random, params);
       if (!verifyLegacy(leaf.publicKey, version, signed, serverKeyExchange!.signature, serverKeyExchange!.signatureAlgorithm)) return this.fail('decrypt_error');
       if (version === '1.2') {
-        const pss = serverKeyExchange!.signatureAlgorithm?.startsWith('rsa_pss') === true;
-        this.peerSignature = { digest: 'SHA256', type: leaf.publicKey.algorithm === 'ecdsa' ? 'ECDSA' : pss ? 'RSA-PSS' : 'RSA' };
+        this.peerSignature = peerSignatureOf(serverKeyExchange!.signatureAlgorithm ?? 'rsa_pkcs1_sha256');
       }
       if (suite.keyExchange === 'DHE_RSA') {
         if (params.type !== 'dh') return this.fail('illegal_parameter');

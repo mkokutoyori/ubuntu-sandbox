@@ -1,5 +1,6 @@
-import { describe, it, beforeAll } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { OpenSslOracle } from './_opensslOracle';
+import { play } from './_opensslPlan';
 
 const oracle = new OpenSslOracle();
 
@@ -66,7 +67,7 @@ const COMMANDS: Readonly<Record<string, readonly string[]>> = {
     'asn1parse -genstr BMP:ab', 'asn1parse -genstr IMP:40,INTEGER:5', 'asn1parse -genstr EXP:1Z,INTEGER:5',
   ],
   'fichier de configuration': [
-    ...['e1', 'e2', 'e3', 'e4', 'e5'].map((name) => `asn1parse -genconf ${name}`), 'req -new -key k.pem -config e2', 'x509 -in c.pem -signkey k.pem -extfile e1',
+    ...['e1', 'e2', 'e3', 'e4', 'e5'].map((name) => `asn1parse -genconf ${name}`), 'req -new -key k.pem -config e2', 'x509 -req -in r.pem -signkey ec.pem -extfile e1',
   ],
   'pkcs12 : lire': [
     'pkcs12 -in a.p12 -passin pass:abc -nodes', 'pkcs12 -in a.p12 -passin pass:abc -nodes -info', 'pkcs12 -in a.p12 -passin pass:bad -nodes', 'pkcs12 -in a.p12 -nodes',
@@ -124,4 +125,57 @@ describe('openssl : les conteneurs repondent comme un openssl reel', () => {
       for (const command of commands) it(command, async () => { await oracle.sameAnswer(command); });
     });
   }
+});
+
+async function written(command: string, file: string): Promise<string> {
+  const { status, err } = await oracle.simulated(command);
+  expect({ command, status, err: status === 0 ? '' : err }).toEqual({ command, status: 0, err: '' });
+  return oracle.export(file);
+}
+
+describe('openssl : le vrai openssl relit ce que le simulateur ecrit', () => {
+  for (const options of ['', '-legacy', '-nomac', '-keypbe NONE -certpbe NONE', '-macalg sha512 -iter 50', '-certpbe camellia-128-cbc -keypbe PBE-SHA1-2DES']) {
+    it(`pkcs12 -export ${options}`, async () => {
+      const file = await written(`pkcs12 -export -in c.pem -inkey k.pem -name web ${options} -out s.p12 -passout pass:abc`, 's.p12');
+      const read = oracle.real(`pkcs12 -in ${file} -nodes -legacy -passin pass:abc`);
+      expect(read).toMatchObject({ status: 0 });
+      expect(read.out).toContain(oracle.text('c.pem').trim());
+      expect(read.out).toContain('friendlyName: web');
+    });
+  }
+
+  it('crl2pkcs7 et nseq', async () => {
+    const bundle = await written('crl2pkcs7 -in r2.crl -certfile c.pem -certfile ecc.pem -out s.p7', 's.p7');
+    expect(oracle.real(`pkcs7 -in ${bundle} -print_certs -noout`).out).toBe(oracle.real('pkcs7 -in p7.pem -print_certs -noout').out);
+    const sequence = await written('nseq -toseq -in c.pem -out s.seq', 's.seq');
+    expect(oracle.real(`nseq -in ${sequence}`).out).toBe(oracle.real('nseq -in seq.pem').out);
+  });
+
+  it('ca -gencrl', async () => {
+    const list = await written('ca -config ca.cnf -gencrl -out s.crl', 's.crl');
+    expect(oracle.real(`crl -in ${list} -noout -CAfile c.pem`)).toMatchObject({ err: 'verify OK\n', status: 0 });
+  });
+});
+
+describe('pkcs12 : les mots de passe se demandent au clavier', () => {
+  const inLab = (command: string): string => `cd /root/oracle; openssl ${command}`;
+
+  it('a l export, deux fois', async () => {
+    await oracle.server.executeCommand('cd /root/oracle');
+    const played = await play(oracle.server, 'openssl pkcs12 -export -in /root/oracle/c.pem -inkey /root/oracle/k.pem -out /root/oracle/t.p12', ['secret', 'secret']);
+    expect(played?.prompts).toEqual(['Enter Export Password:', 'Verifying - Enter Export Password:']);
+    expect(oracle.real(`pkcs12 -in ${oracle.export('t.p12')} -noout -passin pass:secret`).status).toBe(0);
+  });
+
+  it('a l import, une fois avec -nodes, et un mauvais mot de passe est refuse', async () => {
+    const played = await play(oracle.server, 'openssl pkcs12 -in /root/oracle/a.p12 -nodes', ['abc']);
+    expect(played?.prompts).toEqual(['Enter Import Password:']);
+    expect(played?.output.join('\n')).toContain('-----BEGIN PRIVATE KEY-----');
+    const wrong = await play(oracle.server, 'openssl pkcs12 -in /root/oracle/a.p12 -nodes', ['zz']);
+    expect(wrong?.output.join('\n')).toContain('Mac verify error: invalid password?');
+  });
+
+  it('sans terminal, la commande echoue comme la vraie', async () => {
+    expect(await oracle.server.executeCommand(inLab('pkcs12 -in a.p12 -noout </dev/null 2>&1'))).toContain('Enter Import Password:');
+  });
 });

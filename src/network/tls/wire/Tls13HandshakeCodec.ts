@@ -1,10 +1,10 @@
-import { bytesToHex, bytesToUtf8, concatBytes, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
+import { bytesToHex, bytesToUtf8, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
 import { encodeName, decodeName } from '@/network/pki/der/DistinguishedName';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { OcspResponseMessage } from '@/network/pki/OcspWire';
 import { encodeOcspResponse, decodeOcspResponse } from '@/network/pki/der/OcspDer';
-import { encodeCertificate, decodeCertificate } from '@/network/pki/der/X509Der';
-import { der, children, parseDer, integerMagnitude, unsignedIntegerBytes } from '@/network/pki/der/Asn1';
+import { decodeCertificate, encodeCertificate, signatureFromDer, signatureToDer } from '@/network/pki/der/X509Der';
+import { der, parseDer } from '@/network/pki/der/Asn1';
 import { HELLO_RETRY_REQUEST_RANDOM } from '../types';
 import type {
   ClientHello, ServerHello, HelloRetryRequest, EncryptedExtensionsMessage, CertificateRequest,
@@ -389,22 +389,13 @@ export function decodeCertificateMessage(reader: TlsReader): CertificateMessage 
   return { kind: 'certificate', certificateList, ...(ocspStaple !== undefined ? { ocspStaple } : {}) };
 }
 
-function ecdsaSignatureToDer(signature: string): Uint8Array {
-  const raw = hexToBytes(signature.slice('ecdsa:'.length));
-  return der.sequence(unsignedIntegerBytes(raw.slice(0, 32)), unsignedIntegerBytes(raw.slice(32)));
-}
-
-function ecdsaSignatureFromDer(bytes: Uint8Array): string {
-  const [r, s] = children(parseDer(bytes));
-  const pad = (value: Uint8Array): Uint8Array => concatBytes([new Uint8Array(32 - value.length), value]);
-  return `ecdsa:${bytesToHex(pad(integerMagnitude(r)))}${bytesToHex(pad(integerMagnitude(s)))}`;
-}
+const ECDSA_ENCODING = 'ecdsa-with-SHA256';
 
 export function encodeCertificateVerify(message: CertificateVerify): Uint8Array {
   const scheme = message.signatureAlgorithm ?? 'rsa_pss_rsae_sha256';
   return handshake(HANDSHAKE_TYPE.certificateVerify, (body) => {
     body.u16(signatureSchemeCode(scheme));
-    body.vector(2, (inner) => inner.bytes(message.signature.startsWith('ecdsa:') ? ecdsaSignatureToDer(message.signature) : hexToBytes(message.signature)));
+    body.vector(2, (inner) => inner.bytes(message.signature.startsWith('ecdsa:') ? signatureToDer(ECDSA_ENCODING, message.signature) : hexToBytes(message.signature)));
   });
 }
 
@@ -413,7 +404,7 @@ export function decodeCertificateVerify(reader: TlsReader): CertificateVerify {
   const signature = reader.vector(2).rest();
   return {
     kind: 'certificate_verify', signatureAlgorithm,
-    signature: signatureAlgorithm.startsWith('ecdsa_') ? ecdsaSignatureFromDer(signature) : bytesToHex(signature),
+    signature: signatureAlgorithm.startsWith('ecdsa_') ? signatureFromDer(ECDSA_ENCODING, signature) : bytesToHex(signature),
   };
 }
 

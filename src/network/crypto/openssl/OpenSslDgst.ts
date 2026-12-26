@@ -124,7 +124,7 @@ export function runDgst(host: OpenSslHost, argv: readonly string[], prog = 'dgst
     if (typeof made === 'string') return fail(made);
     mac = made;
   }
-  const settings: KeyOperationSettings = defaultSettings();
+  const settings: KeyOperationSettings = { ...defaultSettings(), digest };
   if (keyFile !== undefined) {
     const key = verifying ? verificationKey(host, keyFile, line.has('verify'), passIn.value) : loadPrivateKey(host, keyFile, passIn.value);
     if (key.ok === false) return fail(key.error);

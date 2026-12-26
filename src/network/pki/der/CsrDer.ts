@@ -93,5 +93,5 @@ export function requestExtensionNodes(csr: RequestFields): ExtensionNode[] {
 }
 
 export function verifyCertificateRequestSignature(csr: CertificateRequest): boolean {
-  return PkiKeyPair.verify(csr.publicKey, certificationRequestInfoOf(csr), csr.signature);
+  return PkiKeyPair.verify(csr.publicKey, certificationRequestInfoOf(csr), csr.signature, csr.signatureAlgorithm);
 }

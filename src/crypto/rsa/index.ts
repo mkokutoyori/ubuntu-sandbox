@@ -7,5 +7,6 @@ export {
   DEFAULT_MODULUS_BITS, PUBLIC_EXPONENT,
   type RsaSignatureHash, type RsaDigestName, type RsaKeyPair, type RsaPublicKey, type RsaPrivateKey, type RandomBytes, type PrimeGenerationEvent,
 } from './rsa';
-export { rsaPssSign, rsaPssVerify, rsaPssSignDigest, rsaPssVerifyDigest, rsaPssRecoverSaltLength } from './pss';
+export { x931HashIdentifier, x931Recover, x931Sign } from './x931';
+export { rsaPssSign, rsaPssVerify, rsaPssSignDigest, rsaPssVerifyDigest, rsaPssRecoverSaltLength, type PssRecoveryFailure } from './pss';
 export { rsaOaepEncrypt, rsaOaepDecrypt } from './oaep';

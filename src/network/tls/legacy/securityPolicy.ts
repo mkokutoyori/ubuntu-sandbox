@@ -1,3 +1,5 @@
+import { materialToEcPublic } from '@/crypto/ecc';
+import { DIGESTS, digestOfSignature, type PkiSignatureAlgorithm } from '@/network/pki/signatureAlgorithms';
 import type { PkiPublicKey } from '@/network/pki/PkiKeyPair';
 import { modulusHex } from '@/crypto/rsa';
 import type { TlsProtocolVersion, LegacySuiteDefinition } from './legacyCipherSuites';
@@ -37,7 +39,8 @@ export function ffcSecurityBits(modulusBits: number): number {
 }
 
 export function keySecurityBits(publicKey: PkiPublicKey): number {
-  if (publicKey.algorithm !== 'rsa') return 128;
+  if (publicKey.algorithm === 'ed25519') return 128;
+  if (publicKey.algorithm === 'ecdsa') return Math.floor((materialToEcPublic(publicKey.material)?.curve.orderBits ?? 256) / 2);
   const modulus = modulusHex(publicKey.material);
   if (modulus === null) return -1;
   return ffcSecurityBits(modulus.replace(/^0+/, '').length * 4);
@@ -67,6 +70,15 @@ export function keyPermitted(level: number, publicKey: PkiPublicKey): boolean {
   const lvl = clampLevel(level);
   if (lvl === 0) return true;
   return keySecurityBits(publicKey) >= minimumBits(lvl);
+}
+
+const COLLISION_BITS: Readonly<Record<string, number>> = { md5: 39, sha1: 63 };
+
+export function signaturePermitted(level: number, algorithm: PkiSignatureAlgorithm): boolean {
+  const lvl = clampLevel(level);
+  const digest = digestOfSignature(algorithm);
+  if (lvl === 0 || digest === null) return true;
+  return (COLLISION_BITS[digest] ?? DIGESTS[digest].hash.digestSize * 4) >= minimumBits(lvl);
 }
 
 export function dhPermitted(level: number, primeBits: number): boolean {

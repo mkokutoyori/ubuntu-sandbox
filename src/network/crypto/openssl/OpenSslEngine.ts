@@ -82,6 +82,7 @@ import { runReq } from './OpenSslReq';
 import { runStoreUtility } from './OpenSslStoreUtility';
 import { runVerify } from './OpenSslVerify';
 import { extensionsFromFile, runX509 } from './OpenSslX509';
+import { chosenSignatureAlgorithm } from './OpenSslCertificateSigning';
 import { certificateText } from './OpenSslCertificateText';
 import { runPkeyutl, runRsautl } from './OpenSslPkeyutl';
 import { runEnc, ENC_ALGOS, ENC_KNOWN_UNIMPLEMENTED } from './OpenSslEnc';
@@ -732,6 +733,11 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   const cleCa = privateKeyFrom(host, texteCle, opts);
   if (!ca || !cleCa) return fail('unable to load CA certificate or key');
 
+  const digest = textOption(opts, '-md') ?? (configured === undefined ? undefined : caSetting(configured, 'default_md'));
+  const signature = chosenSignatureAlgorithm(host, {
+    key: cleCa, digest: digest === undefined || digest === 'default' ? null : digest, options: repeatedOption(argv, '-sigopt'),
+  });
+
   const brokenIndex = configured === undefined ? null : indexProblem(host, databasePath);
   if (brokenIndex !== null) return fail(using + brokenIndex);
   const index = lireIndex(host, databasePath);
@@ -776,12 +782,13 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
     const crlNumberText = crlNumberPath === undefined ? null : host.readFile(crlNumberPath);
     const crlNumber = crlNumberText === null ? undefined : Number.parseInt(crlNumberText.trim() || '0', 16);
     if (crlNumber !== undefined && Number.isNaN(crlNumber)) return fail('error while loading CRL number');
+    if (signature.ok === false) return fail(using + signature.error);
     const crl = CertificateRevocationList.sign({
       version: 2,
       issuer: ca.subject,
       thisUpdate: host.now(),
       nextUpdate: host.now() + nextUpdateMs,
-      signatureAlgorithm: 'sha256WithRSAEncryption',
+      signatureAlgorithm: signature.value,
       revoked: index.filter((e) => e.etat === 'R').map((e) => {
         const [date, reason] = e.revocation.split(',');
         const reasonCode = reason === undefined ? undefined
@@ -852,6 +859,7 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   const defaultDays = configured === undefined ? 365 : Number(caSetting(configured, 'default_days') ?? 0);
   const jours = endMs === null ? (opts.has('-days') ? Number(opts.get('-days')) : defaultDays) : 0;
   if (endMs === null && jours === 0 && configured !== undefined) return fail(`${using}cannot lookup how many days to certify for`);
+  if (signature.ok === false) return fail(using + signature.error);
   const champs = {
     version: 3 as const,
     serialNumber: serie,
@@ -860,7 +868,7 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
     notBefore: startMs,
     notAfter: endMs ?? startMs + jours * 24 * 3600 * 1000,
     publicKey: csr.publicKey,
-    signatureAlgorithm: 'sha256WithRSAEncryption' as const,
+    signatureAlgorithm: signature.value,
     extensions: issuedExtensions,
   };
   const cert: X509Certificate = signCertificate(champs, cleCa);
@@ -977,7 +985,7 @@ function finishSClientReport(
       lignes.push('Acceptable client certificate CA names', ...details.requestedClientCertificateAuthorities.map(opensslDistinguishedName));
     } else lignes.push('No client certificate CA names sent');
     if (details.peerSignature) {
-      lignes.push(`Peer signing digest: ${details.peerSignature.digest}`, `Peer signature type: ${details.peerSignature.type}`);
+      lignes.push(...(details.peerSignature.digest === null ? [] : [`Peer signing digest: ${details.peerSignature.digest}`]), `Peer signature type: ${details.peerSignature.type}`);
     }
     if (details.serverTempKey) lignes.push(`Server Temp Key: ${details.serverTempKey}`);
     lignes.push('---', `SSL handshake has read ${details.bytesRead} bytes and written ${details.bytesWritten} bytes`);

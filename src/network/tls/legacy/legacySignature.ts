@@ -1,16 +1,22 @@
 import { rsaSign, rsaVerify, rsaPssSign, rsaPssVerify, materialToPrivateKey, materialToPublicKey } from '@/crypto/rsa';
 import { SHA256 } from '@/crypto/hash';
-import {
-  p256Sign, p256Verify, materialToP256Private, materialToP256Public, signatureToHex, hexToSignature,
-} from '@/crypto/ecc';
+import { materialToEcPrivate, materialToEcPublic } from '@/crypto/ecc';
 import { bytesToHex, hexToBytes } from '@/crypto/encoding';
-import { PkiKeyPair, type PkiPrivateKey, type PkiPublicKey } from '@/network/pki/PkiKeyPair';
+import { PkiKeyPair, type PkiPrivateKey, type PkiPublicKey, type PkiSignatureAlgorithm } from '@/network/pki/PkiKeyPair';
+import { ecdsaAlgorithmOfScheme } from '../signature13';
 import type { LegacyVersion } from './legacyCipherSuites';
 
 const RSA_PSS_SCHEME = 'rsa_pss_rsae_sha256';
 const PSS_SALT_LENGTH = 32;
 
 const PSS_MINIMUM_MODULUS_BYTES = 2 + 32 + PSS_SALT_LENGTH;
+
+const ECDSA_SCHEMES = ['ecdsa_secp256r1_sha256', 'ecdsa_secp384r1_sha384', 'ecdsa_secp521r1_sha512'];
+
+function ecdsaAlgorithm(version: LegacyVersion, scheme: string | undefined): PkiSignatureAlgorithm {
+  if (version !== '1.2') return 'ecdsa-with-SHA1';
+  return (scheme === undefined ? undefined : ecdsaAlgorithmOfScheme(scheme)) ?? 'ecdsa-with-SHA256';
+}
 
 function modulusBytes(key: PkiPrivateKey): number {
   const parsed = materialToPrivateKey(key.material);
@@ -20,16 +26,15 @@ function modulusBytes(key: PkiPrivateKey): number {
 export function signatureAlgorithmName(
   key: PkiPrivateKey, version: LegacyVersion, peerOffered: readonly string[] = [],
 ): string {
-  if (key.algorithm === 'ecdsa') return version === '1.2' ? 'ecdsa_secp256r1_sha256' : 'ecdsa_sha1';
+  if (key.algorithm === 'ecdsa') return version === '1.2' ? ECDSA_SCHEMES.find((scheme) => peerOffered.includes(scheme)) ?? ECDSA_SCHEMES[0] : 'ecdsa_sha1';
   if (version !== '1.2') return 'rsa_md5_sha1';
   return peerOffered.includes(RSA_PSS_SCHEME) && modulusBytes(key) >= PSS_MINIMUM_MODULUS_BYTES ? RSA_PSS_SCHEME : 'rsa_pkcs1_sha256';
 }
 
 export function signLegacy(privateKey: PkiPrivateKey, version: LegacyVersion, data: Uint8Array, scheme?: string): string {
   if (privateKey.algorithm === 'ecdsa') {
-    const d = materialToP256Private(privateKey.material);
-    if (d === null) return PkiKeyPair.sign(privateKey, bytesToHex(data));
-    return `ecdsa:${signatureToHex(p256Sign(d, data, version === '1.2' ? 'sha256' : 'sha1'))}`;
+    if (materialToEcPrivate(privateKey.material) === null) return PkiKeyPair.sign(privateKey, bytesToHex(data));
+    return PkiKeyPair.sign(privateKey, data, ecdsaAlgorithm(version, scheme));
   }
   const key = materialToPrivateKey(privateKey.material);
   if (key === null) return PkiKeyPair.sign(privateKey, bytesToHex(data));
@@ -41,11 +46,8 @@ export function verifyLegacy(
   publicKey: PkiPublicKey, version: LegacyVersion, data: Uint8Array, signature: string, scheme?: string,
 ): boolean {
   if (publicKey.algorithm === 'ecdsa') {
-    const q = materialToP256Public(publicKey.material);
-    if (q === null) return PkiKeyPair.verify(publicKey, bytesToHex(data), signature);
-    if (!signature.startsWith('ecdsa:')) return false;
-    const parsed = hexToSignature(signature.slice(6));
-    return parsed !== null && p256Verify(q, data, parsed, version === '1.2' ? 'sha256' : 'sha1');
+    if (materialToEcPublic(publicKey.material) === null) return PkiKeyPair.verify(publicKey, bytesToHex(data), signature);
+    return PkiKeyPair.verify(publicKey, data, signature, ecdsaAlgorithm(version, scheme));
   }
   const key = materialToPublicKey(publicKey.material);
   if (key === null) return PkiKeyPair.verify(publicKey, bytesToHex(data), signature);

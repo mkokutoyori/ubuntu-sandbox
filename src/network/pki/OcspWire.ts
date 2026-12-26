@@ -1,7 +1,8 @@
 import { bytesToHex } from '@/crypto/encoding';
 import { sha1, sha256 } from '@/crypto/hash';
-import { PkiKeyPair, signatureAlgorithmOf, type PkiPrivateKey, type PkiSignatureAlgorithm } from './PkiKeyPair';
+import { PkiKeyPair, type PkiPrivateKey, type PkiSignatureAlgorithm } from './PkiKeyPair';
 import type { X509Certificate } from './X509Certificate';
+import { algorithmFor } from './X509Certificate';
 import { tbsBytesOf, sameSerial, issuerNameDerOf, subjectNameDerOf, subjectPublicKeyBitsOf } from './der/X509Der';
 import { encodeResponseData, responseDataOf } from './der/OcspDer';
 
@@ -132,6 +133,7 @@ export interface OcspSigner {
 }
 
 export interface OcspResponderOptions {
+  readonly signatureAlgorithm?: PkiSignatureAlgorithm;
   readonly now: number;
   readonly validityMs?: number | null;
   readonly issuer: X509Certificate;
@@ -151,12 +153,13 @@ function responderIdMatches(id: OcspResponderId | undefined, cert: X509Certifica
 }
 
 export function signOcspResponse(
-  unsigned: Omit<OcspResponseMessage, 'signature' | 'signatureAlgorithm'>, key: PkiPrivateKey,
+  unsigned: Omit<OcspResponseMessage, 'signature' | 'signatureAlgorithm'>, key: PkiPrivateKey, algorithm?: PkiSignatureAlgorithm,
 ): OcspResponseMessage {
-  const signature = PkiKeyPair.sign(key, encodeResponseData(unsigned));
+  const signatureAlgorithm = algorithmFor(algorithm, key);
+  const signature = PkiKeyPair.sign(key, encodeResponseData(unsigned), signatureAlgorithm);
   return {
     ...unsigned,
-    signatureAlgorithm: signatureAlgorithmOf(key.algorithm),
+    signatureAlgorithm,
     signature,
   };
 }
@@ -181,7 +184,7 @@ export function buildOcspResponse(
     producedAt: options.now,
     ...(request.nonce !== undefined ? { nonce: request.nonce } : {}),
     singles, responderCertificates: options.includeCertificates === false ? [] : [signer.certificate],
-  }, signer.key);
+  }, signer.key, options.signatureAlgorithm);
 }
 
 export type OcspVerification =
@@ -193,7 +196,7 @@ function ocspSigningDelegation(candidate: X509Certificate, trusted: readonly X50
   const usages = candidate.extensions?.extKeyUsage ?? [];
   if (!usages.includes('OCSPSigning')) return false;
   return trusted.some((c) => c.subject === candidate.issuer
-    && PkiKeyPair.verify(c.publicKey, tbsBytesOf(candidate), candidate.signature));
+    && PkiKeyPair.verify(c.publicKey, tbsBytesOf(candidate), candidate.signature, candidate.signatureAlgorithm));
 }
 
 export function ocspSignerFor(
@@ -217,7 +220,7 @@ export function verifyOcspResponse(
   const signer = ocspSignerFor(response, trusted);
   if (!signer) return { ok: false, reason: 'no-responder' };
   if (response.signature === undefined
-    || !PkiKeyPair.verify(signer.publicKey, responseDataOf(response), response.signature)) {
+    || !PkiKeyPair.verify(signer.publicKey, responseDataOf(response), response.signature, response.signatureAlgorithm)) {
     return { ok: false, reason: 'bad-signature' };
   }
   return { ok: true };

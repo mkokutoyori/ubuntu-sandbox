@@ -1,4 +1,5 @@
-import { PkiKeyPair, signatureAlgorithmOf, type PkiPrivateKey, type PkiPublicKey, type PkiSignatureAlgorithm } from './PkiKeyPair';
+import { algorithmFor } from './X509Certificate';
+import { PkiKeyPair, type PkiPrivateKey, type PkiPublicKey, type PkiSignatureAlgorithm } from './PkiKeyPair';
 import { sameSerial, canonicalSerial } from './der/X509Der';
 import { canonicalDistinguishedName } from './der/DistinguishedName';
 import { tbsBytesOfCrl, rememberReceivedTbs } from './der/CrlDer';
@@ -76,13 +77,13 @@ export class CertificateRevocationList implements CrlFields {
   }
 
   static sign(fields: CrlFields, signerKey: PkiPrivateKey): CertificateRevocationList {
-    const normalized = CertificateRevocationList.normalize({ ...fields, signatureAlgorithm: signatureAlgorithmOf(signerKey.algorithm) });
-    const sig = PkiKeyPair.sign(signerKey, CertificateRevocationList.tbs(normalized));
+    const normalized = CertificateRevocationList.normalize({ ...fields, signatureAlgorithm: algorithmFor(fields.signatureAlgorithm, signerKey) });
+    const sig = PkiKeyPair.sign(signerKey, CertificateRevocationList.tbs(normalized), normalized.signatureAlgorithm);
     return new CertificateRevocationList(normalized, sig);
   }
 
   isValidSignature(issuerPublicKey: PkiPublicKey): boolean {
-    return PkiKeyPair.verify(issuerPublicKey, tbsBytesOfCrl(this), this.signature);
+    return PkiKeyPair.verify(issuerPublicKey, tbsBytesOfCrl(this), this.signature, this.signatureAlgorithm);
   }
 
   contains(serialNumber: string): boolean {

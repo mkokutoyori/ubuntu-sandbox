@@ -2,7 +2,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { IPAddress, IPv6Address } from '@/network/core/types';
 import { PkiKeyPair } from './PkiKeyPair';
-import { keyPermitted } from '@/network/tls/legacy/securityPolicy';
+import { keyPermitted, signaturePermitted } from '@/network/tls/legacy/securityPolicy';
 import type { X509Certificate } from './X509Certificate';
 import { tbsPayload } from './X509Certificate';
 import type { CertificateRevocationList } from './CertificateRevocationList';
@@ -11,7 +11,7 @@ import { verifyOcspStaple, type OcspResponseMessage, type OcspStapleVerdict } fr
 
 export type VerificationReason =
   | 'unknown' | 'expired' | 'revoked' | 'not-yet-valid' | 'bad-signature' | 'crl-stale' | 'crl-untrusted'
-  | 'hostname-mismatch' | 'not-a-ca' | 'path-length' | 'chain-too-long' | 'key-usage' | 'purpose' | 'weak-key' | 'weak-ca-key';
+  | 'hostname-mismatch' | 'not-a-ca' | 'path-length' | 'chain-too-long' | 'key-usage' | 'purpose' | 'weak-key' | 'weak-ca-key' | 'weak-digest';
 
 export type CertificatePurpose = 'serverAuth' | 'clientAuth';
 
@@ -115,7 +115,10 @@ export class CertificateVerifier {
     const now = this.clock();
     const issuer = path.anchor;
     const selfAnchored = anchorIsLeaf(cert, issuer);
+    const signed = selfAnchored ? [] : [cert, ...path.intermediates];
+    const weakDigest = signed.findIndex((member) => !signaturePermitted(level, member.signatureAlgorithm));
     const failure = this.checkPath(cert, path.intermediates, purpose, level)
+      ?? (weakDigest < 0 ? null : failedAt(weakDigest, 'weak-digest'))
       ?? (selfAnchored || keyPermitted(level, issuer.publicKey) ? null : failedAt(path.intermediates.length + 1, 'weak-ca-key'));
     if (failure) return failure;
     const members = selfAnchored ? [cert] : [cert, ...path.intermediates, issuer];
@@ -173,14 +176,14 @@ export class CertificateVerifier {
       }
       const anchor = this.trustAnchors.find((a) => a.subject === current.issuer);
       if (anchor && !(this.partialChain === false && !isSelfIssued(anchor))) {
-        if (!PkiKeyPair.verify(anchor.publicKey, tbsPayload(current), current.signature)) return refuse('bad-signature');
+        if (!PkiKeyPair.verify(anchor.publicKey, tbsPayload(current), current.signature, current.signatureAlgorithm)) return refuse('bad-signature');
         const chainLength = anchorIsLeaf(cert, anchor) ? 1 : used.length + 2;
         if (this.maxDepth !== undefined && chainLength > this.maxDepth + 1) return refuse('chain-too-long');
         return { ok: true, anchor, intermediates: used };
       }
       const next = [...(anchor ? [anchor] : []), ...intermediates].find((candidate) => candidate.subject === current.issuer
         && !used.includes(candidate) && !sameCertificate(candidate, current)
-        && PkiKeyPair.verify(candidate.publicKey, tbsPayload(current), current.signature));
+        && PkiKeyPair.verify(candidate.publicKey, tbsPayload(current), current.signature, current.signatureAlgorithm));
       if (!next) {
         const forged = intermediates.some((candidate) => candidate.subject === current.issuer && !sameCertificate(candidate, current) && !used.includes(candidate));
         return refuse(forged ? 'bad-signature' : 'unknown');

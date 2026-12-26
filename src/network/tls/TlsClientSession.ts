@@ -33,7 +33,7 @@ import { sealKeyUpdate, openKeyUpdate } from './keyUpdateRecords';
 import { fragmentAsRecords, reassembleRecords, splitLeadingContentType, type TlsRecord } from './recordLayer';
 import { hashLength } from './hkdf';
 import { exportKeyingMaterial, collapseFirstClientHello, deriveKeySchedule, computePskBinder, computeFinished, transcriptHash, nextTrafficSecret, expandLabel, certificateVerifyContent, ZERO_IKM } from './keySchedule';
-import { signCertificateVerify, verifyCertificateVerify, CLIENT_HELLO_SIGNATURE_SCHEMES, schemeForKey } from './signature13';
+import { signCertificateVerify, verifyCertificateVerify, CLIENT_HELLO_SIGNATURE_SCHEMES, peerSignatureOf, schemeForKey, type PeerSignature } from './signature13';
 import { alertFromRecord, alertToRecord, certificateAlert, fatalAlert, type AlertDescription, type TlsAlert } from './alerts';
 import { DEFAULT_CIPHER_SUITES, parseTls13Ciphersuites } from './cipherSuites';
 import { tls13CipherPermitted } from './legacy/securityPolicy';
@@ -153,7 +153,7 @@ export class TlsClientSession {
   requestedClientCertificateAuthorities: readonly string[] | null = null;
   receivedStaple: OcspResponseMessage | null = null;
   peerVerified = false;
-  peerSignature: { readonly digest: string; readonly type: string } | null = null;
+  peerSignature: PeerSignature | null = null;
   serverTempKey: string | null = null;
   peerVerificationReason: VerificationReason | null = null;
   /**
@@ -682,10 +682,10 @@ export class TlsClientSession {
       this.transcript.push(rawOf(certificate!));
 
       const preVerify = certificateVerifyContent('server', transcriptHash(this.transcript, this.hash));
-      if (certificateVerify!.signatureAlgorithm !== schemeForKey(leafCert.publicKey.algorithm)) return this.fail('illegal_parameter');
+      if (certificateVerify!.signatureAlgorithm !== schemeForKey(leafCert.publicKey)) return this.fail('illegal_parameter');
       if (!verifyCertificateVerify(leafCert.publicKey, preVerify, certificateVerify!.signatureAlgorithm, certificateVerify!.signature)) return this.fail('decrypt_error');
       this.transcript.push(rawOf(certificateVerify!));
-      this.peerSignature = { digest: 'SHA256', type: certificateVerify!.signatureAlgorithm.startsWith('ecdsa') ? 'ECDSA' : 'RSA-PSS' };
+      this.peerSignature = peerSignatureOf(certificateVerify!.signatureAlgorithm);
 
     } else {
       this.transcript.push(rawOf(encryptedExtensions));

@@ -1,4 +1,5 @@
 import { PkiKeyPair, signatureAlgorithmOf, type PkiPrivateKey, type PkiPublicKey, type PkiSignatureAlgorithm } from './PkiKeyPair';
+import { signatureScheme } from './signatureAlgorithms';
 import { IPAddress, IPv6Address } from '@/network/core/types';
 import { canonicalSerial, tbsBytesOf } from './der/X509Der';
 import { canonicalDistinguishedName } from './der/DistinguishedName';
@@ -58,9 +59,13 @@ export function normalizeCertificateFields(fields: X509CertificateFields): X509C
   };
 }
 
+export function algorithmFor(wanted: PkiSignatureAlgorithm | undefined, key: PkiPrivateKey): PkiSignatureAlgorithm {
+  return wanted !== undefined && signatureScheme(wanted)?.key === key.algorithm ? wanted : signatureAlgorithmOf(key.algorithm);
+}
+
 export function signCertificate(fields: X509CertificateFields, privateKey: PkiPrivateKey): X509Certificate {
-  const normalized = normalizeCertificateFields({ ...fields, signatureAlgorithm: signatureAlgorithmOf(privateKey.algorithm) });
-  return { ...normalized, signature: PkiKeyPair.sign(privateKey, tbsBytesOf(normalized)) };
+  const normalized = normalizeCertificateFields({ ...fields, signatureAlgorithm: algorithmFor(fields.signatureAlgorithm, privateKey) });
+  return { ...normalized, signature: PkiKeyPair.sign(privateKey, tbsBytesOf(normalized), normalized.signatureAlgorithm) };
 }
 
 export function isSelfSigned(cert: X509Certificate): boolean {

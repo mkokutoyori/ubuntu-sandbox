@@ -1,4 +1,4 @@
-import { materialToP256Private, materialToP256Public, p256Ecdh } from '@/crypto/ecc';
+import { materialToEcPrivate, materialToEcPublic } from '@/crypto/ecc';
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 import { SHA1 } from '@/crypto/hash';
 import {
@@ -218,7 +218,7 @@ export function runPkeyutl(host: OpenSslHost, argv: readonly string[]): OpenSslR
   }
   const settings = defaultSettings();
   for (const given of line.values('pkeyopt')) {
-    const errors = applyKeyOption(settings, given, publicKey.algorithm);
+    const errors = applyKeyOption(settings, given, publicKey.algorithm, operation !== 'encrypt' && operation !== 'decrypt');
     if (errors !== null) return fail(withErrors(host, `pkeyutl: Can't set parameter "${given}":`, errors));
   }
   const signaturePath = line.value('sigfile');
@@ -253,7 +253,9 @@ export function runPkeyutl(host: OpenSslHost, argv: readonly string[]): OpenSslR
   }
   let outcome: Outcome;
   if (operation === 'derive') {
-    const shared = peer === null ? null : p256Ecdh(materialToP256Private(privateKey!.material)!, materialToP256Public(peer.material)!);
+    const own = materialToEcPrivate(privateKey!.material);
+    const other = peer === null ? null : materialToEcPublic(peer.material);
+    const shared = own === null || other === null || own.curve !== other.curve ? null : own.curve.ecdh(own.scalar, other.point);
     if (shared === null) return fail('Key derivation failed');
     outcome = { bytes: shared };
   } else if (operation === 'encrypt') outcome = encrypt(host, publicKey, data, settings);

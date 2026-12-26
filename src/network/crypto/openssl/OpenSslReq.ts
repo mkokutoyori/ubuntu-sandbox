@@ -3,8 +3,10 @@ import { buildCertificateRequest, verifyCertificateRequest } from '@/network/pki
 import { attributeTypeNamed, opensslDistinguishedName, renderDistinguishedName, type NameAttribute } from '@/network/pki/der/DistinguishedName';
 import { privateKeyPairsWith } from '@/network/pki/keyPairing';
 import { certToPem, csrToPem, derFromPem, pemToCsr, publicKeyToPem, type CertificateRequest, type RequestAttribute } from '@/network/pki/pem';
-import { publicKeyOf, signatureAlgorithmOf, type PkiPrivateKey } from '@/network/pki/PkiKeyPair';
+import { publicKeyOf, type PkiPrivateKey, type PkiSignatureAlgorithm } from '@/network/pki/PkiKeyPair';
+import { signatureScheme } from '@/network/pki/signatureAlgorithms';
 import { signCertificate, type X509Certificate } from '@/network/pki/X509Certificate';
+import { chosenSignatureAlgorithm, verificationParameterRefusal } from './OpenSslCertificateSigning';
 import { certificateText } from './OpenSslCertificateText';
 import { OPENSSL_DEFAULT_CONFIG } from './OpenSslConfigFile';
 import { findDigest } from './OpenSslDigests';
@@ -82,7 +84,7 @@ const DEFAULT_DAYS = 30;
 const DAY_MS = 86_400_000;
 const DEFAULT_KEY_BITS = 2048;
 
-const UNIMPLEMENTED = ['engine', 'keygen_engine', 'reqopt', 'precert', 'sigopt', 'vfyopt', 'newhdr'];
+const UNIMPLEMENTED = ['engine', 'keygen_engine', 'reqopt', 'precert'];
 
 const notImplemented = (name: string): OpenSslResult => fail(`openssl: '${name}' is not implemented in this simulator`);
 
@@ -291,6 +293,8 @@ const WRONG_PUBLIC_KEY: QueuedError = {
   file: '../crypto/asn1/a_verify.c', line: 178,
 };
 
+const UNKNOWN_SIGNATURE_ALGORITHM: QueuedError = { ...WRONG_PUBLIC_KEY, code: 0x068000c7, reason: 'unknown signature algorithm', line: 136 };
+
 interface Issuing { readonly issuer: X509Certificate | null; readonly key: PkiPrivateKey }
 
 
@@ -320,7 +324,6 @@ export function runReq(host: OpenSslHost, argv: readonly string[]): OpenSslResul
   if (line.unknown !== null && findDigest(line.unknown) === null) return line.usageError(`req: Unknown option or message digest: ${line.unknown}`);
   const unimplemented = line.lastOf(UNIMPLEMENTED);
   if (unimplemented !== undefined) return notImplemented(`req -${unimplemented}`);
-  if (line.unknown !== null && findDigest(line.unknown)?.name !== 'sha256') return notImplemented(`req -${line.unknown}`);
   const makesCertificate = line.has('x509') || line.value('CA') !== undefined;
   const makesRequest = line.has('new') || line.value('newkey') !== undefined || (makesCertificate && line.value('in') === undefined);
   const notices: string[] = [];
@@ -340,8 +343,8 @@ export function runReq(host: OpenSslHost, argv: readonly string[]): OpenSslResul
   if (configuration.ok === false) return refuse(configuration.error);
   const config = configuration.value;
   const settings = (name: string): string | undefined => configString(config, line.value('section') ?? REQUEST_SECTION, name);
-  const digest = settings('default_md');
-  if (digest !== undefined && digest !== 'default' && findDigest(digest)?.name !== 'sha256') return refuse(`openssl: 'default_md = ${digest}' is not implemented in this simulator`);
+  const digest = line.unknown ?? settings('default_md') ?? null;
+  const signatureFor = (signer: PkiPrivateKey): Loaded<PkiSignatureAlgorithm> => chosenSignatureAlgorithm(host, { key: signer, digest, options: line.values('sigopt') });
   const certificateSections: ExtensionSections = { config, section: line.value('extensions') ?? settings('x509_extensions'), added };
   const requestSections: ExtensionSections = { config, section: line.value('reqexts') ?? settings('req_extensions'), added };
   const problem = extensionProblem(host, certificateSections, 'x509') ?? extensionProblem(host, requestSections, 'request');
@@ -422,10 +425,12 @@ export function runReq(host: OpenSslHost, argv: readonly string[]): OpenSslResul
       if (extensions.ok === false) return refuse(extensions.error);
       const notBefore = host.now();
       const identified = withKeyIdentifiers(extensions.value, context);
+      const algorithm = signatureFor(issuing.key);
+      if (algorithm.ok === false) return refuse(algorithm.error);
       certificate = signCertificate({
         version: 3, serialNumber: serial, subject, issuer: issuerName, notBefore,
         notAfter: notBefore + (parseLong(line.value('days') ?? '') ?? DEFAULT_DAYS) * DAY_MS,
-        publicKey, signatureAlgorithm: signatureAlgorithmOf(issuing.key.algorithm),
+        publicKey, signatureAlgorithm: algorithm.value,
         ...(Object.keys(identified).length === 0 ? {} : { extensions: identified }),
       }, issuing.key);
       request ??= { subject, publicKey } as CertificateRequest;
@@ -433,14 +438,21 @@ export function runReq(host: OpenSslHost, argv: readonly string[]): OpenSslResul
       const pair = { publicKey: publicKeyOf(key!), privateKey: key! };
       const extensions = requestedExtensions(host, requestSections, 'request', { publicKey: pair.publicKey }, {});
       if (extensions.ok === false) return refuse(extensions.error);
-      request = buildCertificateRequest(identity!.subject, pair, undefined, Object.keys(extensions.value).length === 0 ? undefined : extensions.value, identity!.attributes);
+      const algorithm = signatureFor(key!);
+      if (algorithm.ok === false) return refuse(algorithm.error);
+      request = buildCertificateRequest(
+        identity!.subject, pair, undefined, Object.keys(extensions.value).length === 0 ? undefined : extensions.value, identity!.attributes, algorithm.value,
+      );
     }
   } else if (identity !== null) {
     request = { ...request!, subject: identity.subject };
   }
 
   if (line.has('verify') && request!.signature !== undefined) {
+    const parameter = verificationParameterRefusal(line.values('vfyopt'));
+    if (parameter !== null) return refuse(parameter);
     if (key !== null && publicKeyOf(key).algorithm !== request!.publicKey.algorithm) return refuse(withErrors(host, '', [WRONG_PUBLIC_KEY]).replace(/^\n/, ''));
+    if (signatureScheme(request!.signatureAlgorithm)?.signOnly === true) return refuse(withErrors(host, '', [UNKNOWN_SIGNATURE_ALGORITHM]));
     const verified = verifyCertificateRequest(key === null ? request! : { ...request!, publicKey: publicKeyOf(key) });
     notices.push(`Certificate request self-signature verify ${verified ? 'OK' : 'failure'}`);
   }
@@ -453,7 +465,8 @@ export function runReq(host: OpenSslHost, argv: readonly string[]): OpenSslResul
   if (line.has('subject')) content += `subject=${opensslDistinguishedName(subjectOf.subject)}\n`;
   if (line.has('modulus')) content += `Modulus=${rsa === null ? 'Wrong Algorithm type' : rsa.n.toString(16).toUpperCase().padStart(Math.ceil(bitLength(rsa.n) / 8) * 2, '0')}\n`;
   if (!line.has('noout')) {
-    const pem = certificate === null ? csrToPem(request!) : certToPem(certificate);
+    const pem = certificate !== null ? certToPem(certificate)
+      : line.has('newhdr') ? csrToPem(request!).replace(/(BEGIN|END) /g, '$1 NEW ') : csrToPem(request!);
     content += line.wantsDer() ? derFromPem(pem) ?? '' : pem;
   }
   if (content === '') return { output: '', stderr: notices.join('\n'), exitCode: 0 };

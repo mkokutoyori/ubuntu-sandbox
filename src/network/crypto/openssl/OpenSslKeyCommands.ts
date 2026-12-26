@@ -1,7 +1,8 @@
 import { bytesToFileText, hexToBytes } from '@/crypto/encoding';
 import { materialToPublicKey, type PrimeGenerationEvent } from '@/crypto/rsa';
 import { der, unsignedIntegerBytes } from '@/network/pki/der/Asn1';
-import { OID } from '@/network/pki/der/X509Der';
+import { materialToEcPublic } from '@/crypto/ecc';
+import { curveListing, curveOfEngine, openSslCurve, type OpenSslCurve } from './OpenSslCurves';
 import { canonicalCipherName } from '@/crypto/cipher/namedCiphers';
 import {
   armourDer, derFromPem, isDerText, isEncryptedPrivateKeyPem, pemToEncryptedPrivateKey, publicKeyToPem,
@@ -30,14 +31,6 @@ const RSA_MIN_MODULUS_BITS = 512;
 const RSA_MAX_MODULUS_BITS = 16384;
 const DEFAULT_RSA_BITS = 2048;
 
-const NAMED_CURVES: Readonly<Record<string, { readonly nist: string; readonly bits: number; readonly oid: string }>> = {
-  prime256v1: { nist: 'P-256', bits: 256, oid: OID.prime256v1 },
-  secp384r1: { nist: 'P-384', bits: 384, oid: '1.3.132.0.34' },
-  secp521r1: { nist: 'P-521', bits: 521, oid: '1.3.132.0.35' },
-};
-
-const IMPLEMENTED_CURVE = 'prime256v1';
-
 const INVALID_CURVE: QueuedError = {
   code: 0x0800008d, library: 'elliptic curve routines', routine: 'group_new_from_name', reason: 'invalid curve',
   file: '../crypto/ec/ec_lib.c', line: 1491,
@@ -47,12 +40,6 @@ const UNIMPLEMENTED_KEY_ALGORITHMS: ReadonlySet<string> = new Set(['RSA-PSS', 'D
 
 export function notImplemented(name: string): OpenSslResult {
   return fail(`openssl: '${name}' is not implemented in this simulator`);
-}
-
-function curveNamed(name: string): string | null {
-  if (NAMED_CURVES[name] !== undefined) return name;
-  if (name === 'secp256r1') return 'prime256v1';
-  return Object.keys(NAMED_CURVES).find((curve) => NAMED_CURVES[curve].nist === name) ?? null;
 }
 
 export type CipherChoice = { readonly ok: true; readonly cipher: string | null } | { readonly ok: false; readonly result: OpenSslResult };
@@ -224,15 +211,16 @@ export function runGenpkey(host: OpenSslHost, argv: readonly string[]): OpenSslR
   if (cipher.ok === false) return cipher.result;
   const pass = passPhrases(host, undefined, line.value('pass'), 'Error getting password');
   if (pass.ok === false) return pass.result;
+  let curve: OpenSslCurve | null = null;
   if (algorithm === 'EC') {
     if (settings.curve === null) return fail('genpkey: Error generating EC key');
-    const curve = curveNamed(settings.curve);
+    curve = openSslCurve(settings.curve);
     if (curve === null) return fail(withErrors(host, 'genpkey: Error generating EC key', [INVALID_CURVE]));
-    if (curve !== IMPLEMENTED_CURVE) return notImplemented(`genpkey -pkeyopt ec_paramgen_curve:${settings.curve}`);
+    if (curve.engine === null) return notImplemented(`genpkey -pkeyopt ec_paramgen_curve:${settings.curve}`);
   }
   if (cipher.cipher !== null && pass.output === null) return fail(NO_OUTPUT_PASS_PHRASE);
   let trace = '';
-  const pair = algorithm === 'EC' ? PkiKeyPair.generate('ecdsa')
+  const pair = algorithm === 'EC' ? ecKeyPair(curve!)
     : algorithm === 'ED25519' ? PkiKeyPair.generate('ed25519')
       : PkiKeyPair.generate('rsa', settings.bits, line.has('quiet') ? undefined : (event) => { trace += PROGRESS_MARKS[event]; });
   const asDer = line.wantsDer();
@@ -266,10 +254,10 @@ export function generateRequestKey(host: OpenSslHost, requested: string | undefi
     return refusal(`Key parameter error "${given}"`, problem.errors);
   }
   if (algorithm === 'EC') {
-    const curve = settings.curve === null ? null : curveNamed(settings.curve);
+    const curve = settings.curve === null ? null : openSslCurve(settings.curve);
     if (curve === null) return refusal(`req: Error generating ${written} key`, settings.curve === null ? [] : [INVALID_CURVE]);
-    if (curve !== IMPLEMENTED_CURVE) return unimplemented(`req -pkeyopt ec_paramgen_curve:${settings.curve}`);
-    return { key: PkiKeyPair.generate('ecdsa').privateKey, trace: '' };
+    if (curve.engine === null) return unimplemented(`req -pkeyopt ec_paramgen_curve:${settings.curve}`);
+    return { key: ecKeyPair(curve).privateKey, trace: '' };
   }
   if (algorithm === 'ED25519') return { key: PkiKeyPair.generate('ed25519').privateKey, trace: '' };
   let trace = '';
@@ -476,8 +464,12 @@ const EC_TABLE: OptionTable = {
   ],
 };
 
-function curveParameters(curve: string, asDer: boolean): string {
-  const encoded = bytesToFileText(der.oid(NAMED_CURVES[curve].oid));
+export function ecKeyPair(curve: OpenSslCurve): PkiKeyPair {
+  return PkiKeyPair.generate('ecdsa', undefined, undefined, curve.engine ?? undefined);
+}
+
+function curveParameters(oid: string, asDer: boolean): string {
+  const encoded = bytesToFileText(der.oid(oid));
   return asDer ? encoded : armourDer(encoded, 'EC PARAMETERS');
 }
 
@@ -507,7 +499,7 @@ export function runEc(host: OpenSslHost, argv: readonly string[]): OpenSslResult
   const asDer = line.wantsDer();
   if (!noout) {
     messages.push('writing EC key');
-    if (line.has('param_out')) content += curveParameters(IMPLEMENTED_CURVE, asDer);
+    if (line.has('param_out')) content += curveParameters(curveOfEngine(materialToEcPublic(key.publicKey.material)!.curve).oid, asDer);
     else if (publicOutput || key.privateKey === null) content += publicContent(key.publicKey, asDer);
     else {
       if (cipher.cipher !== null && pass.output === null) return fail([...messages, NO_OUTPUT_PASS_PHRASE].join('\n'));
@@ -548,7 +540,7 @@ export function runEcparam(host: OpenSslHost, argv: readonly string[]): OpenSslR
   if (parsed.ok === false) return parsed.result;
   const { line } = parsed;
   if (line.rest.length > 0) return line.usageError();
-  if (line.has('list_curves')) return notImplemented('ecparam -list_curves');
+  if (line.has('list_curves')) return finishWith(host, { path: line.value('out'), mode: 'text' }, curveListing());
   const encoding = unimplementedEncoding(line, 'conv_form', 'param_enc');
   if (encoding !== null) return notImplemented(encoding);
   const name = line.value('name');
@@ -557,19 +549,19 @@ export function runEcparam(host: OpenSslHost, argv: readonly string[]): OpenSslR
     return fail('Could not read params of EC parameters from <stdin>');
   }
   const messages = name === 'secp256r1' ? ['using curve name prime256v1 instead of secp256r1'] : [];
-  const curve = curveNamed(name);
+  const curve = openSslCurve(name);
   if (curve === null) return fail(withErrors(host, 'unable to generate key', [INVALID_CURVE]));
   const generating = line.has('genkey');
-  if (generating && curve !== IMPLEMENTED_CURVE) return notImplemented(`ecparam -name ${name} -genkey`);
+  if (generating && curve.engine === null) return notImplemented(`ecparam -name ${name} -genkey`);
   let content = '';
   if (line.has('text')) {
-    content += lines([`EC-Parameters: (${NAMED_CURVES[curve].bits} bit)`, `ASN1 OID: ${curve}`, `NIST CURVE: ${NAMED_CURVES[curve].nist}`]);
+    content += lines([`EC-Parameters: (${curve.bits} bit)`, `ASN1 OID: ${curve.name}`, ...(curve.nist === null ? [] : [`NIST CURVE: ${curve.nist}`])]);
   }
   if (line.has('check') || line.has('check_named')) messages.push('checking elliptic curve parameters: ok');
   const asDer = line.wantsDer();
-  if (!line.has('noout') && !(asDer && generating)) content += curveParameters(curve, asDer);
+  if (!line.has('noout') && !(asDer && generating)) content += curveParameters(curve.oid, asDer);
   if (generating) {
-    content += keyContent(host, PkiKeyPair.generate('ecdsa').privateKey, { cipher: null, passPhrase: null, traditional: true, der: asDer });
+    content += keyContent(host, ecKeyPair(curve).privateKey, { cipher: null, passPhrase: null, traditional: true, der: asDer });
   }
   return finishWith(
     host, { path: line.value('out'), mode: asDer ? 'binary' : 'text', ...(generating ? { ownerOnly: line.prog } : {}) },

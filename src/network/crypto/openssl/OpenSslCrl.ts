@@ -12,7 +12,7 @@ import { fetchUnsupported, withErrors } from './OpenSslErrorQueue';
 import { fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 import { loadRevocationList } from './OpenSslKeys';
 import { parseCommandLine, type CommandLine } from './OpenSslOptions';
-import { dateStyleFrom, signatureTextLines, type DatePrinter } from './OpenSslText';
+import { dateStyleFrom, pssLines, signatureName, signatureTextLines, type DatePrinter } from './OpenSslText';
 import { Transcript } from './OpenSslTranscript';
 import { anchorsFrom } from './OpenSslTrust';
 
@@ -34,7 +34,8 @@ export function crlText(crl: CertificateRevocationList, style: NamePrintingStyle
   const extensions = crlExtensionNodes(crl);
   const entries = crlEntryNodes(crl);
   const lines = [
-    'Certificate Revocation List (CRL):', `        Version ${version} (0x${version - 1})`, `        Signature Algorithm: ${crl.signatureAlgorithm}`,
+    'Certificate Revocation List (CRL):', `        Version ${version} (0x${version - 1})`, `        Signature Algorithm: ${signatureName(crl.signatureAlgorithm)}`,
+    ...pssLines(crl.signatureAlgorithm, '        '),
     `        Issuer: ${embeddedName(crlIssuerNode(crl), style)}`, `        Last Update: ${print(crl.thisUpdate)}`,
     `        Next Update: ${dated(crl.nextUpdate, print)}`,
     ...(extensions.length === 0 ? [] : ['        CRL extensions:', ...extensionTextLines(extensions, '            ')]),

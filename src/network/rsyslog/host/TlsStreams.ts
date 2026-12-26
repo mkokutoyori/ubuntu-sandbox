@@ -113,7 +113,7 @@ function verdictOf(reason: VerificationReason | undefined): ChainVerdict {
     case 'expired': return 'expired';
     case 'revoked': return 'revoked';
     case 'not-a-ca': return 'signer-not-ca';
-    case 'weak-key': case 'weak-ca-key': return 'insecure-algorithm';
+    case 'weak-key': case 'weak-ca-key': case 'weak-digest': return 'insecure-algorithm';
     case 'purpose': case 'key-usage': return 'purpose-mismatch';
     default: return 'invalid';
   }

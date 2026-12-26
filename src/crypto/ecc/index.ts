@@ -16,4 +16,8 @@ export {
   type P256Point, type P256Signature,
 } from './p256';
 export { NistCurve, type CurvePoint, type CurveSignature } from './nistCurve';
-export { NIST_CURVES, P256, P384, P521, type NistCurveName } from './nistCurves';
+export { BP256, BP384, BP512, K1_256, NIST_CURVES, P192, P224, P256, P384, P521, type NistCurveName } from './nistCurves';
+export {
+  curveNamed, curveSignatureToHex, ecPointBytes, ecPointFromBytes, ecPrivateToMaterial, ecPublicPartOf, ecPublicToMaterial, hexToCurveSignature,
+  materialToEcPrivate, materialToEcPublic, type EcPrivate, type EcPublic,
+} from './curveMaterial';

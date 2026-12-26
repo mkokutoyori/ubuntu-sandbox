@@ -9,7 +9,7 @@ import {
 } from '@/network/pki/der/X509Der';
 import { isSelfSigned, type X509Certificate } from '@/network/pki/X509Certificate';
 import { asn1IntegerText } from './Asn1ItemPrint';
-import { opensslDate, publicKeyTextLines, signatureTextLines } from './OpenSslText';
+import { embeddedAlgorithmLines, opensslDate, publicKeyTextLines, signatureTextLines } from './OpenSslText';
 
 const CRL_REASONS: readonly string[] = [
   'Unspecified', 'Key Compromise', 'CA Compromise', 'Affiliation Changed', 'Superseded', 'Cessation Of Operation', 'Certificate Hold', '7',
@@ -116,7 +116,7 @@ export function certificateText(cert: X509Certificate, nameText: (name: DerNode)
     '    Data:',
     `        Version: ${version} (0x${(version - 1).toString(16)})`,
     ...serialLines(cert.serialNumber),
-    `        Signature Algorithm: ${cert.signatureAlgorithm}`,
+    ...embeddedAlgorithmLines(cert.signatureAlgorithm),
     `        Issuer:${spaced(nameText(parseDer(issuerNameDerOf(cert))))}`,
     '        Validity',
     `            Not Before: ${opensslDate(cert.notBefore)}`,

@@ -115,7 +115,7 @@ export function briefReport(version: string, suite: string, leaf: X509Certificat
   return [
     'CONNECTION ESTABLISHED', `Protocol version: TLSv${version === '1.0' ? '1' : version}`, `Ciphersuite: ${suite}`,
     `Peer certificate: ${opensslDistinguishedName(leaf.subject)}`,
-    ...(details.peerSignature ? [`Hash used: ${details.peerSignature.digest}`, `Signature type: ${details.peerSignature.type}`] : []),
+    ...(details.peerSignature ? [...(details.peerSignature.digest === null ? [] : [`Hash used: ${details.peerSignature.digest}`]), `Signature type: ${details.peerSignature.type}`] : []),
     verification.code === 0 ? 'Verification: OK' : `Verification error: ${verification.text}`,
     ...(legacy && /^ECDHE/.test(suite) ? ['Supported Elliptic Curve Point Formats: uncompressed:ansiX962_compressed_prime:ansiX962_compressed_char2'] : []),
     ...(details.serverTempKey ? [`Server Temp Key: ${details.serverTempKey}`] : []),

@@ -101,7 +101,7 @@ export function alertForVerificationReason(reason: VerificationReason): AlertDes
     case 'chain-too-long': return 'unknown_ca';
     case 'key-usage': return 'certificate_unknown';
     case 'weak-key': return 'bad_certificate';
-    case 'weak-ca-key': return 'bad_certificate';
+    case 'weak-ca-key': case 'weak-digest': return 'bad_certificate';
     case 'purpose': return 'unsupported_certificate';
   }
 }

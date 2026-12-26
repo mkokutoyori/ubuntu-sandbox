@@ -1,4 +1,4 @@
-import { materialToP256Private, materialToP256Public } from '@/crypto/ecc';
+import { ecPointBytes, materialToEcPrivate, materialToEcPublic } from '@/crypto/ecc';
 import { bitLength, materialToPrivateKey, materialToPublicKey, modInverse } from '@/crypto/rsa';
 import { hexToBytes } from '@/crypto/encoding';
 import {
@@ -18,6 +18,7 @@ import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { OpenSslHost } from './OpenSslHost';
 import { BAD_DECRYPT, DECODE_UNSUPPORTED, NO_PASS_PHRASE, openFailed, PKCS12_CIPHERFINAL, storeOpenFailed, withErrors, type QueuedError } from './OpenSslErrorQueue';
 import { loaded, refused, type Loaded } from './OpenSslIo';
+import { curveTrailer } from './OpenSslCurves';
 import { colonHexLines, labeledBignumLines } from './OpenSslText';
 
 export function inputPem(text: string, label: PemLabel): string {
@@ -181,13 +182,6 @@ function bytesSection(label: string, bytes: Uint8Array): string[] {
   return [`${label}:`, ...colonHexLines(bytes, 15, VALUE_INDENT)];
 }
 
-const P256_TRAILER = ['ASN1 OID: prime256v1', 'NIST CURVE: P-256'];
-
-function p256Point(material: string): Uint8Array {
-  const parts = material.split(':');
-  return hexToBytes(parts[parts.length - 1]);
-}
-
 export function publicKeyText(key: PkiPublicKey): string[] {
   const rsa = materialToPublicKey(key.material);
   if (rsa !== null) {
@@ -195,8 +189,9 @@ export function publicKeyText(key: PkiPublicKey): string[] {
   }
   const edwards = materialToEd25519Public(key.material);
   if (edwards !== null) return ['ED25519 Public-Key:', ...bytesSection('pub', edwards)];
-  if (materialToP256Public(key.material) !== null) return ['Public-Key: (256 bit)', ...bytesSection('pub', p256Point(key.material)), ...P256_TRAILER];
-  return [];
+  const elliptic = materialToEcPublic(key.material);
+  if (elliptic === null) return [];
+  return [`Public-Key: (${elliptic.curve.orderBits} bit)`, ...bytesSection('pub', ecPointBytes(elliptic)), ...curveTrailer(elliptic.curve)];
 }
 
 export function privateKeyText(key: PkiPrivateKey): string[] {
@@ -214,10 +209,12 @@ export function privateKeyText(key: PkiPrivateKey): string[] {
   const seed = materialToEd25519Seed(key.material);
   const edwards = materialToEd25519Public(key.material);
   if (seed !== null && edwards !== null) return ['ED25519 Private-Key:', ...bytesSection('priv', seed), ...bytesSection('pub', edwards)];
-  if (materialToP256Private(key.material) !== null) {
-    return ['Private-Key: (256 bit)', ...bytesSection('priv', hexToBytes(key.material.split(':')[1])), ...bytesSection('pub', p256Point(key.material)), ...P256_TRAILER];
-  }
-  return [];
+  const elliptic = materialToEcPrivate(key.material);
+  if (elliptic === null) return [];
+  return [
+    `Private-Key: (${elliptic.curve.orderBits} bit)`, ...bytesSection('priv', hexToBytes(key.material.split(':')[1])),
+    ...bytesSection('pub', ecPointBytes(elliptic)), ...curveTrailer(elliptic.curve),
+  ];
 }
 
 export function privateKeyIsConsistent(key: PkiPrivateKey): boolean {

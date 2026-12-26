@@ -47,7 +47,7 @@ export interface EmbeddedCredentials {
 }
 
 export function certificateSet(certificates: readonly X509Certificate[]): Uint8Array {
-  return der.implicit(0, childrenBytes(der.setOf(...certificates.map(encodeCertificate))), true);
+  return der.implicit(0, childrenBytes(der.sequence(...certificates.map(encodeCertificate))), true);
 }
 
 export function crlSet(crls: readonly CertificateRevocationList[]): Uint8Array {

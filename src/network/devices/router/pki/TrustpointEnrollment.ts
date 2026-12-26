@@ -107,7 +107,7 @@ export function importRouterCertificate(host: TrustpointEnrollmentHost, name: st
   if (!certificate) return '% Error: the pasted text is not a PEM certificate';
   if (certificate.publicKey.material !== waiting.publicKey.material) return '% Error: the certificate does not carry the public key of the pending request';
   if (certificate.issuer !== trustpoint.caCert.subject
-    || !PkiKeyPair.verify(trustpoint.caCert.publicKey, tbsPayload(certificate), certificate.signature)) {
+    || !PkiKeyPair.verify(trustpoint.caCert.publicKey, tbsPayload(certificate), certificate.signature, certificate.signatureAlgorithm)) {
     return '% Error: the certificate is not signed by the authenticated CA';
   }
   pending.delete(trustpoint);

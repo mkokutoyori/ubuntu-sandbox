@@ -3,6 +3,7 @@ import type { CertificateRevocationList } from '@/network/pki/CertificateRevocat
 import type { TlsProtocolVersion } from './legacy/legacyCipherSuites';
 import { TlsClientSession } from './TlsClientSession';
 import { CertificateVerifier } from '../pki/CertificateVerifier';
+import type { PeerSignature } from './signature13';
 import type { TcpStack } from '../tcp/TcpStack';
 import type { SessionTicket } from './sessionTickets';
 import type { ResumableLegacySession } from './legacy/legacySessions';
@@ -12,7 +13,7 @@ import type { OcspResponseMessage } from '../pki/OcspWire';
 import { runTlsHandshakeOverSocket } from '../http/https/TlsRecordWire';
 
 export interface TlsHandshakeDetails {
-  readonly peerSignature: { readonly digest: string; readonly type: string } | null;
+  readonly peerSignature: PeerSignature | null;
   readonly serverTempKey: string | null;
   readonly bytesRead: number;
   readonly bytesWritten: number;

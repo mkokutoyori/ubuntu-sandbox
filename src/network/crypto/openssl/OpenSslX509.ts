@@ -9,8 +9,9 @@ import { requestExtensionNodes } from '@/network/pki/der/CsrDer';
 import { encodeCertificate, issuerNameDerOf, subjectNameDerOf } from '@/network/pki/der/X509Der';
 import { privateKeyPairsWith } from '@/network/pki/keyPairing';
 import { certToPem, derFromPem, pemToCsr, publicKeyToPem, type CertificateRequest } from '@/network/pki/pem';
-import { publicKeyOf, signatureAlgorithmOf, type PkiPrivateKey } from '@/network/pki/PkiKeyPair';
+import { publicKeyOf, type PkiPrivateKey } from '@/network/pki/PkiKeyPair';
 import { signCertificate, type X509Certificate } from '@/network/pki/X509Certificate';
+import { chosenSignatureAlgorithm, verificationParameterRefusal } from './OpenSslCertificateSigning';
 import { certificateText, extensionTextLines, nameHash, oldNameHash, purposeLines, selectedExtensions } from './OpenSslCertificateText';
 import { findDigest } from './OpenSslDigests';
 import { noStartLine, openFailed, withErrors, type QueuedError } from './OpenSslErrorQueue';
@@ -107,7 +108,7 @@ const X509_TABLE: OptionTable = {
 };
 
 const UNIMPLEMENTED = [
-  'new', 'x509toreq', 'vfyopt', 'certopt', 'ocspid', 'preserve_dates', 'subj', 'force_pubkey', 'sigopt', 'badsig',
+  'new', 'x509toreq', 'certopt', 'ocspid', 'preserve_dates', 'subj', 'force_pubkey', 'badsig',
   'trustout', 'setalias', 'clrtrust', 'addtrust', 'clrreject', 'addreject', 'checkemail',
 ];
 
@@ -203,6 +204,8 @@ function requestOf(host: OpenSslHost, line: CommandLine): { readonly csr: Certif
   if (read.ok === false) return refusal(read.error, `Unable to load ${description}`);
   const csr = pemToCsr(inputPem(read.value, 'CERTIFICATE REQUEST'));
   if (csr === null) return refusal(withErrors(host, `Unable to load ${description}`, [noStartLine('CERTIFICATE REQUEST')]));
+  const parameter = verificationParameterRefusal(line.values('vfyopt'));
+  if (parameter !== null) return refusal(parameter, 'Error while verifying certificate request self-signature');
   if (!verifyCertificateRequest(csr)) return refusal('Certificate request self-signature did not match the contents');
   return { csr, messages: ['Certificate request self-signature ok', `subject=${opensslDistinguishedName(csr.subject)}`] };
 }
@@ -250,8 +253,8 @@ function issue(host: OpenSslHost, line: CommandLine, passPhrase: string | null):
   if (requestedSerial === null) return refuseAfter('x509: Use -help for summary.');
   const signer = signerFor(host, line, passPhrase);
   if ('refusal' in signer) return refuseAfter(signer.refusal.stderr);
-  const digest = line.unknown;
-  if (digest !== null && signer.key.algorithm !== 'ed25519' && findDigest(digest)?.name !== 'sha256') return { refusal: notImplemented(`x509 -req -${digest}`) };
+  const algorithm = chosenSignatureAlgorithm(host, { key: signer.key, digest: line.unknown, options: line.values('sigopt') });
+  if (algorithm.ok === false) return refuseAfter(algorithm.error);
 
   const { csr } = request;
   let serial = requestedSerial;
@@ -274,7 +277,7 @@ function issue(host: OpenSslHost, line: CommandLine, passPhrase: string | null):
   const days = line.value('days') === undefined ? DEFAULT_DAYS : parseLong(line.value('days')!) ?? DEFAULT_DAYS;
   const cert = signCertificate({
     version: 3, serialNumber: serial, subject: csr.subject, issuer: issuer.subject, notBefore: now, notAfter: now + days * DAY_MS,
-    publicKey: subjectKey, signatureAlgorithm: signatureAlgorithmOf(signer.key.algorithm),
+    publicKey: subjectKey, signatureAlgorithm: algorithm.value,
     ...(built.extensions === undefined ? {} : { extensions: built.extensions }),
   }, signer.key);
   return { cert, messages };

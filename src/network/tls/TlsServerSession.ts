@@ -876,7 +876,7 @@ export class TlsServerSession {
           }
         }
         const preVerify = certificateVerifyContent('client', transcriptHash(this.transcript, this.hash));
-        if (certificateVerify.signatureAlgorithm !== schemeForKey(leafCert.publicKey.algorithm)) return this.reject('illegal_parameter');
+        if (certificateVerify.signatureAlgorithm !== schemeForKey(leafCert.publicKey)) return this.reject('illegal_parameter');
         if (!verifyCertificateVerify(leafCert.publicKey, preVerify, certificateVerify.signatureAlgorithm, certificateVerify.signature)) return this.reject('decrypt_error');
         this.transcript.push(rawOf(certificateVerify));
       }
