@@ -1,6 +1,7 @@
 import { simulationNowMs } from '@/network/core/SystemClock';
 import type { LinuxCommandExecutor } from '../LinuxCommandExecutor';
 import type { JournalctlHost, PathStat } from './JournalctlTool';
+import type { JournalDisk } from './JournalOpener';
 import { systemdCatalog } from './Catalog';
 import { systemdPalette, type SystemdPalette } from '../systemd/SystemdColors';
 import { installedVersionIn } from '../packages/PackageState';
@@ -12,6 +13,26 @@ function randomId128(): string {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function journalDisk(executor: LinuxCommandExecutor): JournalDisk {
+  const { vfs } = executor;
+  const path = (name: string) => executor.pathAsCurrentUser(name);
+  const isDirectory = (name: string): boolean => path(name).isDirectory();
+  return {
+    absolute: (name) => vfs.normalizePath(name, executor.getCwd()),
+    listNames: (name) => (isDirectory(name) && path(name).canRead() ? vfs.listDirectory(path(name).value)?.map((entry) => entry.name).filter((entry) => entry !== '.' && entry !== '..') ?? null : null),
+    existsNoFollow: (name) => vfs.resolveInode(path(name).value, false) !== null,
+    isDirectory,
+    open: (name) => {
+      const refusal = path(name).openRefusal();
+      if (refusal !== null) return { errno: refusal === 'Permission denied' ? 'EACCES' : refusal === 'No such file or directory' ? 'ENOENT' : 'ELOOP' };
+      const type = vfs.resolveInode(path(name).value)?.type;
+      return { kind: type === 'file' ? 'regular' : type === 'directory' ? 'directory' : 'other' };
+    },
+    read: (name) => vfs.readFile(name) ?? '',
+    remove: (name) => { vfs.deleteFile(name); },
+  };
 }
 
 export function journalctlHost(executor: LinuxCommandExecutor, onTty = false, palette: SystemdPalette = systemdPalette(false)): JournalctlHost {
@@ -44,6 +65,7 @@ export function journalctlHost(executor: LinuxCommandExecutor, onTty = false, pa
       randomBytes: (count) => crypto.getRandomValues(new Uint8Array(count)),
       onTty: () => onTty,
     },
+    disk: journalDisk(executor),
     files: () => journald.fileInfos(),
     varlink: (method) => {
       if (userMgr.currentUid !== 0) return { error: 'Access denied' };

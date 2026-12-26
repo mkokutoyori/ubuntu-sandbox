@@ -17,6 +17,7 @@ const DEFAULT_MAX_FILE_SIZE = 128 * 1024 * 1024;
 const DEFAULT_MIN_FILE_SIZE = 512 * 1024;
 const FILE_SIZE_INCREASE = 8 * 1024 * 1024;
 const PAGE_SIZE = 4096;
+const HASH_ITEM_BYTES = 16;
 const DEFAULT_COMPRESS = { enabled: true, thresholdBytes: 512 };
 const FILL_NUMERATOR = 3;
 const FILL_DENOMINATOR = 4;
@@ -92,6 +93,7 @@ export interface FileIdentity {
   seal?: SealKey | null;
   hasTemplate?: boolean;
   bootId?: string;
+  dataTableItems?: number;
   format?: JournalFormat;
 }
 
@@ -117,7 +119,7 @@ export class JournalFile {
     this.compress = identity.compress ?? DEFAULT_COMPRESS;
     const fileId = hexBytes(identity.fileId);
     const seqnumId = hexBytes(identity.seqnumId);
-    this.dataTableItems = Math.max(Math.floor(Math.floor(Math.floor(this.limits.maxSize * 4 / 768) / 3)), DATA_HASH_TABLE_FLOOR_ITEMS);
+    this.dataTableItems = identity.dataTableItems ?? Math.max(Math.floor(Math.floor(Math.floor(this.limits.maxSize * 4 / 768) / 3)), DATA_HASH_TABLE_FLOOR_ITEMS);
     const sealed = identity.seal !== undefined && identity.seal !== null;
     this.image = new JournalImage({
       format: this.format,
@@ -146,7 +148,11 @@ export class JournalFile {
 
   static opened(identity: FileIdentity, bytes: Uint8Array): JournalFile {
     const idAt = (offset: number): string => hexOf(bytes.subarray(offset, offset + 16));
-    const file = new JournalFile({ ...identity, seal: null, fileId: idAt(HEADER.fileId), machineId: idAt(HEADER.machineId), seqnumId: idAt(HEADER.seqnumId), format: formatOf(new DataView(bytes.buffer, bytes.byteOffset, bytes.length).getUint32(HEADER.incompatibleFlags, true)) });
+    const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    const file = new JournalFile({
+      ...identity, seal: null, fileId: idAt(HEADER.fileId), machineId: idAt(HEADER.machineId), seqnumId: idAt(HEADER.seqnumId),
+      format: formatOf(header.getUint32(HEADER.incompatibleFlags, true)), dataTableItems: Number(header.getBigUint64(HEADER.dataHashTableSize, true)) / HASH_ITEM_BYTES,
+    });
     file.loadBytes(bytes);
     return file;
   }
