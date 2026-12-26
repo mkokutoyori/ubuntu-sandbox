@@ -182,7 +182,12 @@ import { fuserCommand } from './system/Fuser';
 import { psCommand } from './system/Ps';
 import { aptCacheCommand } from './system/AptCache';
 import { aptCommand, aptGetCommand } from './system/Apt';
-import { dumpe2fsCommand, e2labelCommand, tune2fsCommand } from './fs/Ext4Tools';
+import { dumpe2fsCommand, e2labelCommand } from './fs/Ext4Tools';
+import { tune2fsCommand } from './fs/Tune2fs';
+import { e2fsckCommands } from './fs/E2fsck';
+import { e2undoCommand } from './fs/E2undo';
+import { fsckCommand } from './fs/Fsck';
+import { mountpointCommand } from './system/Mountpoint';
 import { fstrimCommand } from './fs/Fstrim';
 import { systemdTmpfilesCommand } from './system/SystemdTmpfiles';
 import { systemdUserSessionsCommand } from './system/SystemdUserSessions';
@@ -446,6 +451,9 @@ export {
   dumpe2fsCommand,
   tune2fsCommand,
   e2labelCommand,
+  e2undoCommand,
+  fsckCommand,
+  mountpointCommand,
   dpkgCommand,
   aptMarkCommand,
   dpkgQueryCommand,
@@ -715,6 +723,10 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   dumpe2fsCommand,
   tune2fsCommand,
   e2labelCommand,
+  ...e2fsckCommands,
+  e2undoCommand,
+  fsckCommand,
+  mountpointCommand,
   dpkgCommand,
   aptMarkCommand,
   dpkgQueryCommand,

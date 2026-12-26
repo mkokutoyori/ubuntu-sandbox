@@ -1,3 +1,4 @@
+import { emptyCensus, type TreeCensus } from './ext4/TreeCensus';
 import type { FileSizeCeiling } from './limits/FileSizeCeiling';
 import { FileLockTable } from './fs/FileLockTable';
 import { strerror } from '@/network/core/Errno';
@@ -70,6 +71,11 @@ const CAP_DAC_OVERRIDE = 1;
 const CAP_DAC_READ_SEARCH = 2;
 
 export type FileType = 'file' | 'directory' | 'symlink' | 'fifo' | 'chardev' | 'blockdev' | 'socket';
+
+const LONGEST_FAST_SYMLINK = 60;
+const CENSUS_KIND: Readonly<Record<FileType, keyof TreeCensus>> = {
+  file: 'regular', directory: 'directories', symlink: 'symbolicLinks', fifo: 'fifos', chardev: 'characterDevices', blockdev: 'blockDevices', socket: 'sockets',
+};
 
 const CHAR_DEVICE_DRIVERS: ReadonlyMap<string, string> = new Map([['1:3', 'null'], ['1:5', 'zero'], ['1:7', 'full'], ['1:8', 'random'], ['1:9', 'urandom']]);
 const DEVICES_TAKING_ANY_WRITE: ReadonlySet<string | undefined> = new Set(['null', 'zero', 'random', 'urandom']);
@@ -1105,6 +1111,27 @@ export class VirtualFileSystem {
     };
     const orphaned = this.orphans().filter((inode) => [...this.heldInodes].some((held) => held.inode === inode && held.path.startsWith(`${path}/`)));
     return walk(directory) + orphaned.reduce((total, inode) => total + (this.countsAgainstCapacity(inode) ? inode.size : 0), 0);
+  }
+
+  censusOf(path: string): TreeCensus {
+    const census = emptyCensus();
+    const seen = new Set<number>();
+    const pending = [this.resolveInode(path)];
+    for (let directory = pending.pop(); directory !== undefined; directory = pending.pop()) {
+      for (const [name, childId] of directory?.children ?? []) {
+        const child = name === '.' || name === '..' ? undefined : this.inodes.get(childId);
+        if (child === undefined) continue;
+        if (seen.has(childId)) {
+          census.extraLinks += 1;
+          continue;
+        }
+        seen.add(childId);
+        census[CENSUS_KIND[child.type]] += 1;
+        if (child.type === 'symlink' && child.target.length < LONGEST_FAST_SYMLINK) census.fastSymbolicLinks += 1;
+        if (child.type === 'directory') pending.push(child);
+      }
+    }
+    return census;
   }
 
   private discardTree(directory: INode): void {

@@ -1,0 +1,28 @@
+import type { LinuxCommand } from '../LinuxCommand';
+import type { LinuxCommandContext } from '../LinuxCommandContext';
+import { RunningDialog, type Dialogue } from '../../apparmor/utils/PromptDialog';
+import type { ToolOutput } from '../../kerberos/Krb5ToolOutput';
+
+export interface DialogueProgram {
+  readonly out: ToolOutput;
+  run(): Dialogue<void>;
+}
+
+const withoutLastNewline = (text: string): string => text.replace(/\n$/, '');
+
+export function dialogueCommand(
+  described: { readonly name: string; readonly package: string; readonly usage: string; readonly help: string }, start: (ctx: LinuxCommandContext, args: string[]) => DialogueProgram,
+): LinuxCommand {
+  const answer = (ctx: LinuxCommandContext, args: string[], stdin?: string): ToolOutput => {
+    const program = start(ctx, args);
+    return ctx.executor.converse(new RunningDialog(program, program.run()), stdin);
+  };
+  return {
+    ...described, needsNetworkContext: true, ownsHelpOption: true, manSection: 8,
+    run: (ctx, args) => withoutLastNewline(answer(ctx, args).combined),
+    runWithStatusSync: (ctx, args, stdin) => {
+      const { stdout, stderr, combined, exitCode } = answer(ctx, args, stdin);
+      return { output: withoutLastNewline(stdout), stderr: withoutLastNewline(stderr), interleaved: withoutLastNewline(combined), exitCode };
+    },
+  };
+}

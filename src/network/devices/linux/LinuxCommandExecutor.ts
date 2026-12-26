@@ -54,10 +54,11 @@ import { simulationNowMs } from '../../core/SystemClock';
 import { superuserAdmittedAsOsdba } from './OracleOsAuthentication';
 import { lookupFailureFor, nssAddress, resolveHostnameFor } from '../NameResolution';
 import { mountUsageRefusal, umountBadUsage } from './commands/system/MountOptions';
+import { partitionTags } from './commands/hw/Blkid';
 import { runFindmnt, type FindmntHost, type MountRow } from './commands/system/Findmnt';
 import { runUfw } from './commands/system/Ufw';
 import { CONFSTR_CS_PATH } from './commands/system/Getconf';
-import { bootIdFor, dashedUuid, randomUuidBits } from '../host/hardware/HardwareIdentity';
+import { bootIdFor, dashedUuid, randomUuidBits, timeUuidOf } from '../host/hardware/HardwareIdentity';
 import { simulatedDigest } from '@/network/dns/dnssec/Digest';
 import { asStderrResult, gnuOptionSet, refuseUnknownGnuOption } from './GnuOptionGuard';
 import { TimeZone } from '@/network/core/time/TimeZone';
@@ -262,6 +263,7 @@ import { IamPolicyFilesProjection } from './iam/fs/IamPolicyFilesProjection';
 import { HardwareProfile } from '../host/hardware';
 import { HostLifecycle } from '../host/lifecycle';
 import { defaultHostClockPort, type HostClockPort } from '../../core/time/HostClockPort';
+import type { Port } from '../../hardware/Port';
 import { KernelModuleTable } from './kernel/KernelModuleTable';
 import { SystemIdentity } from '../host/identity';
 import { ForegroundInterrupt } from './ForegroundInterrupt';
@@ -284,7 +286,7 @@ import { closeUnitEdit, isFullScreenEditor, openUnitEdit, parseUnitEditArguments
 import { ExitSignal, InterruptSignal, DaemonParkSignal } from '@/bash/errors/BashError';
 import type { AliasTable } from '@/bash/runtime/AliasTable';
 import { type IpNetworkContext, netnsExecRequest } from './LinuxIpCommand';
-import { cmdDf, runDu, cmdFree, tmpfsCapacityKb } from './LinuxSystemCommands';
+import { cmdDf, runDu, cmdFree, spaceOfMount, tmpfsCapacityKb } from './LinuxSystemCommands';
 import { cmdVmstat } from './system/Vmstat';
 import { cmdMpstat } from './system/Mpstat';
 import { MACHINE_ID_PATH, parsePlainId128File } from './system/Id128';
@@ -372,7 +374,8 @@ import { renderManual } from './manual/ManualRenderer';
 import { findPackage } from './packages/PackageDatabase';
 import { manualBodyFromHelp } from './manual/HelpToManual';
 import { MANUAL_PATH, runManual, runManualSearch, runMandb, type ManualEnvironment } from './manual/ManualCommands';
-import { EXT_FILESYSTEMS, mountAtBoot } from './ext4/Ext4Volumes';
+import { createBlockDevices, nameDisksByContent, procPartitions } from './fs/BlockDeviceNodes';
+import { countMount, EXT_FILESYSTEMS, mountAtBoot } from './ext4/Ext4Volumes';
 import { inspectedProcess } from './service/InspectedProcesses';
 import { ProgramConfinement, type ConfinementHost, type EnteredProgram } from './apparmor/ProgramConfinement';
 import { runApparmorParser, type ApparmorParserHost } from './apparmor/ApparmorParserTool';
@@ -1722,6 +1725,7 @@ export class LinuxCommandExecutor {
     for (const partition of this.hardware.storage.flatMap((disk) => disk.partitions)) {
       if (partition.mountPoint?.startsWith('/') && partition.mountPoint !== '/') this.vfs.attachPartition(partition.mountPoint, partition.sizeBytes);
     }
+    createBlockDevices(this.vfs, this.hardware.storage);
     this.vfs.setReadOnlyResolver((p) => this.mountTable.isReadOnly(p), () => this.mountTable.hasReadOnly());
     this.seedSetuidBinaries();
     installImageAlternatives(this.vfs, (name) => findPackage(name)?.installed === true, (page) => this.manualFile(page));
@@ -2126,7 +2130,10 @@ export class LinuxCommandExecutor {
     this._kernelModules = null;
   }
 
+  blockDeviceWritten(): void { nameDisksByContent(this.vfs, this.hardware.storage); }
+
   private checkFilesystemsAtBoot(): void {
+    this.blockDeviceWritten();
     const nowMs = this.wallNow();
     const createdMs = this.vfs.resolveInode('/usr')?.mtime ?? nowMs;
     for (const partition of this.hardware.storage.flatMap((disk) => disk.partitions)) {
@@ -2288,6 +2295,11 @@ export class LinuxCommandExecutor {
   randomUuid(): string {
     const entropy = `random-uuid:${this.identity.bootId}:${this.wallNow()}:${this.randomUuidCounter++}`;
     return dashedUuid(randomUuidBits(simulatedDigest(entropy)));
+  }
+
+  timeUuid(): string {
+    const [first] = (this.localDevice as { getPorts?: () => Port[] } | null)?.getPorts?.() ?? [];
+    return timeUuidOf(this.wallNow(), first?.getMAC().toString() ?? '00:00:00:00:00:00', this.randomUuidCounter++);
   }
 
 
@@ -2868,6 +2880,7 @@ export class LinuxCommandExecutor {
   private registerHardwareProcFiles(): void {
     this.vfs.registerGeneratedFile('/proc/cpuinfo', () => this.hardware.cpu.toProcCpuinfo());
     this.vfs.registerGeneratedFile('/proc/meminfo', () => this.hardware.memory.toProcMeminfo());
+    this.vfs.registerGeneratedFile('/proc/partitions', () => procPartitions(this.hardware.storage));
     this.vfs.registerGeneratedFile('/proc/swaps', () => renderProcSwaps(this.hardware.memory));
     this.vfs.createSymlink('/proc/mounts', 'self/mounts', 0, 0);
     this.vfs.createSymlink('/etc/mtab', '../proc/self/mounts', 0, 0);
@@ -9127,6 +9140,8 @@ export class LinuxCommandExecutor {
       fstype: fstype ?? 'ext4',
       options: withKernelAtimeDefault(options),
     }));
+    const partition = this.hardware.storage.flatMap((disk) => disk.partitions).find(({ name }) => `/dev/${name}` === source);
+    if (partition !== undefined && EXT_FILESYSTEMS.has(partition.fsType)) countMount(partition, target, this.vfs.resolveInode('/usr')?.mtime ?? this.wallNow(), this.wallNow());
     if (entry.fstype === 'tmpfs') this.vfs.mountFilesystem(target, tmpfsRootOf(entry.options), tmpfsCapacityKb(entry, this.vfs) * 1024);
     this.publishMountEvent('linux.mount.mounted', entry);
     return { output: '', exitCode: 0 };
@@ -9322,7 +9337,16 @@ export class LinuxCommandExecutor {
   }
 
   private handleFindmnt(args: string[]): { output: string; exitCode: number } {
-    const toRow = (e: MountEntry): MountRow => ({ target: e.target, source: e.source, fstype: e.fstype, options: e.optionString() });
+    const partitions = this.hardware.storage.flatMap((disk) => disk.partitions);
+    const toRow = (e: MountEntry): MountRow => {
+      const partition = partitions.find(({ name }) => `/dev/${name}` === e.source);
+      const { sizeKb, usedKb, availKb } = spaceOfMount({ vfs: this.vfs, storage: this.hardware.storage, mounts: this.mountTable.list() }, e);
+      return {
+        target: e.target, source: e.source, fstype: e.fstype, options: e.optionString(), device: this.mountTable.deviceShownFor(e), id: this.mountTable.idOf(e), parentId: this.mountTable.parentIdOf(e),
+        space: { size: sizeKb * 1024, used: usedKb * 1024, available: availKb * 1024 },
+        ...(partition === undefined ? {} : { tags: new Map(partitionTags(partition).filter((tag): tag is ['LABEL' | 'UUID' | 'PARTUUID', string] => tag[0] !== 'TYPE')) }),
+      };
+    };
     const host: FindmntHost = {
       mounts: () => this.mountTable.list().map(toRow),
       fstab: () => (this.vfs.readFile('/etc/fstab') ?? '').split('\n')
@@ -9330,7 +9354,7 @@ export class LinuxCommandExecutor {
         .filter((line) => line !== '' && !line.startsWith('#'))
         .map((line) => line.split(/\s+/))
         .filter((parts) => parts.length >= 3)
-        .map(([source, target, fstype, options]) => ({ source, target, fstype, options: options ?? 'defaults' })),
+        .map(([source, target, fstype, options, frequency = '0', pass = '0']) => ({ source, target, fstype, options: options ?? 'defaults', frequency, pass })),
       normalize: (path) => this.vfs.normalizePath(path, this.cwd),
       resolve: (path) => {
         const target = this.vfs.normalizePath(path, this.cwd);

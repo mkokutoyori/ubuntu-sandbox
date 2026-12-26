@@ -149,11 +149,11 @@ export function checkDhcpdCriticalFiles(probe: FileProbe): ConfigCheckResult {
 const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
   '/bin': [
     'dash', 'dd', 'df', 'dir', 'dnsdomainname', 'domainname', 'egrep', 'false', 'fgrep', 'findmnt', 'getfacl', 'gunzip', 'loginctl', 'lsblk', 'lslocks', 'mknod',
-    'mktemp', 'more', 'mount', 'nano', 'networkctl', 'nisdomainname', 'pidof', 'ping6', 'pwd', 'readlink', 'rnano', 'setfacl', 'sleep', 'stty',
+    'mktemp', 'more', 'mount', 'mountpoint', 'nano', 'networkctl', 'nisdomainname', 'pidof', 'ping6', 'pwd', 'readlink', 'rnano', 'setfacl', 'sleep', 'stty',
     'sync', 'systemd-tmpfiles', 'true', 'umount', 'vdir', 'ypdomainname', 'zcat',
   ],
   '/sbin': [
-    'blkid', 'dhclient', 'dumpe2fs', 'e2label', 'ethtool', 'fdisk', 'fstrim', 'halt', 'hdparm', 'ifdown', 'ifup', 'lvdisplay', 'mkfs', 'mkfs.btrfs', 'mkfs.ext4', 'mkfs.xfs', 'parted',
+    'blkid', 'dhclient', 'dumpe2fs', 'e2fsck', 'e2label', 'e2undo', 'ethtool', 'fdisk', 'fsck', 'fsck.ext2', 'fsck.ext3', 'fsck.ext4', 'fstrim', 'halt', 'hdparm', 'ifdown', 'ifup', 'lvdisplay', 'mkfs', 'mkfs.btrfs', 'mkfs.ext4', 'mkfs.xfs', 'parted',
     'pam-auth-update', 'poweroff', 'pvdisplay', 'route', 'runlevel', 'showmount', 'sysctl', 'tc', 'tune2fs', 'vgdisplay',
   ],
   '/usr/bin': [

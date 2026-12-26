@@ -1261,12 +1261,6 @@ pair est enregistre le premier) ; le simulateur repond `veth0` (6) puis `veth1` 
 (l'ordre de `pcap_findalldevs` suit l'indice) et par les alias `%N` ; `tcpreplay-oracle` ne compare donc que l'ensemble des noms `veth*`.
 **Pourquoi ce n'est pas ferme** : plusieurs suites epinglent les indices et les lignes de `ip link` d'une paire.
 
-### [xxd] les options autres que `-l`, `-s` et `-r` sont acceptees et ignorees
-**Mesure** : `xxd -p -l 2 /tmp/t.tgz` repond `00000000: 1f8b  ..`, la mise en page par defaut, au lieu de `1f8b` ; `-p`, `-c`, `-g`,
-`-u`, `-i`, `-b`, `-e` et `-o` passent de meme sans effet ni refus (`Xxd.ts` saute tout argument qui commence par `-`).
-**Pourquoi ce n'est pas ferme** : chaque option change la mise en page, et le source de reference (`src/xxd/xxd.c` de vim, a la version
-que le simulateur annonce) n'a pas ete lu ; la sonde `probe-vfs-files-hold-bytes-stat-wc-xxd-agree` lit donc la mise en page par defaut.
-
 ### [zip] `zip` ecrit une enveloppe maison que `file` presente comme une archive Zip
 **Mesure** : `zip /tmp/z.zip /tmp/a` ecrit `!<simzip>\n{"v":1,"members":[...]}` (129 octets, JSON en clair) et `file /tmp/z.zip` repond
 `Zip archive data, at least v2.0 to extract` : la reponse vient de l'enveloppe, pas d'un en-tete `PK\x03\x04`. Un `.zip` copie par `scp`
@@ -1470,11 +1464,11 @@ et `rss` un modele de la memoire demandee par chaque programme ; `core` des imag
 signaux temps reel en file.
 `cat` sous `ulimit -n 3` n'echoue pas non plus au chargement de sa libc (`error while loading shared libraries`).
 
-### [linux] des disques sans noeud dans `/dev`, et deux outils absents
-**Mesure** : `ls -l /dev/sda` repond `No such file or directory` quand `lsblk` liste `sda` en 8:0 ; `/proc/partitions` n'existe pas ;
-`findmnt -o TARGET,MAJ:MIN` repond `unknown column: MAJ:MIN` ; `mountpoint` n'existe pas.
-**Pourquoi ce n'est pas ferme** : le systeme de fichiers virtuel ne sait creer que des peripheriques caractere, et `dd`, `mkfs`, `fdisk` et `mount`
-devraient alors lire et ecrire le contenu d'un vrai peripherique bloc.
+### [linux] le contenu brut d'un disque
+`/dev/sda`, `/dev/sda1`... sont de vrais noeuds bloc (`stat`, `find -type b`, `mountpoint -x`, `tune2fs`, `e2fsck`), mais ils n'ont pas d'octets : `dd if=/dev/sda bs=512 count=1` et
+`cat /dev/sda1` repondent `No such file or directory`, et ecrire dessus `No space left on device`. `mkfs*` et `fdisk` en ecriture restent des reponses sans effet pour la meme raison.
+**Pourquoi ce n'est pas ferme** : il faut un ecrivain de table de partitions et d'image ext4 (super-bloc, descripteurs, tables d'inodes, extents) derive du systeme de fichiers virtuel, et un
+lecteur qui en refasse un systeme de fichiers : un sous-systeme entier.
 
 ### [linux] reglages du noyau encore absents ou partiels
 Les reglages que le chapitre 22 du livre de securite Linux avait trouves absents
