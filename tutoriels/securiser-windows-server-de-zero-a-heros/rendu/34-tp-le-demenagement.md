@@ -162,7 +162,7 @@ WARNING: ACTIONS REQUIRED:
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    157190-050248-545732-411312-567435-530695-202213-552266
+    096085-703956-433411-280786-207724-339570-181005-436293
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
@@ -170,8 +170,8 @@ PS C:\Users\Administrator> Remove-BitLockerKeyProtector D: -KeyProtectorId $anci
 PS C:\Users\Administrator> Remove-Item C:\Compta\cles-disque.txt
 PS C:\Users\Administrator> $nouvelle = (Get-BitLockerVolume D:).KeyProtector | Where-Object KeyProtectorType -eq 'RecoveryPassword'
 PS C:\Users\Administrator> $nouvelle | Format-List KeyProtectorId,RecoveryPassword
-KeyProtectorId   : {95F0E8C4-EE7E-4D17-87AF-C992B579E148}
-RecoveryPassword : 157190-050248-545732-411312-567435-530695-202213-552266
+KeyProtectorId   : {1444ADD6-8523-40CA-9BF7-23E0672863F2}
+RecoveryPassword : 096085-703956-433411-280786-207724-339570-181005-436293
 ```
 
 On ajoute la nouvelle **avant** de retirer l'ancienne : le disque n'est jamais sans secours. Le disque n'a pas besoin d'être chiffré à nouveau, d'ailleurs. On a changé la clé du coffre-fort où dort la vraie clé, pas la vraie clé.
@@ -203,13 +203,13 @@ PS C:\Users\Administrator> (Get-NetFirewallRule -Name Arpege-Web | Get-NetFirewa
 80
 443
 PS C:\Users\Administrator> (Get-WebBinding -Name Agenda -Protocol https).certificateHash
-2A12EAFBAB267F3A320E3E89E9DBF2801A81A03E
+C4F2100D43F5771CD8E942495E4EBE735BD994DF
 PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Format-Table Subject,NotAfter,Thumbprint
 Subject                  NotAfter              Thumbprint
 -------                  --------              ----------
 CN=SRV-ARPEGE            12/21/2027 9:59:29 AM 39CBB4ACE149FAE3C05245E87E0B00C2127BD792
-CN=srv-arpege.arpege.lan 1/13/2028 8:40:24 AM  5E0B5FB705C01C559E477200709F7C42EEE96784
-CN=agenda                1/13/2028 8:40:25 AM  2A12EAFBAB267F3A320E3E89E9DBF2801A81A03E
+CN=srv-arpege.arpege.lan 1/13/2028 8:40:40 AM  B7912C19B8105D80FD4B0E9AA2773D0768235FAD
+CN=agenda                1/13/2028 8:40:41 AM  C4F2100D43F5771CD8E942495E4EBE735BD994DF
 ```
 
 Tout y est. Une liaison `http` revenue sur le port 80, et le pare-feu rouvert pour elle. Une liaison `https` qui sert l'empreinte du certificat `CN=agenda`, fabriqué pendant le week-end. Et notre bon certificat, `CN=srv-arpege.arpege.lan`, toujours dans le magasin, que plus personne n'utilise.
@@ -232,7 +232,7 @@ PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Format-Table Su
 Subject                  NotAfter              Thumbprint
 -------                  --------              ----------
 CN=SRV-ARPEGE            12/21/2027 9:59:29 AM 39CBB4ACE149FAE3C05245E87E0B00C2127BD792
-CN=srv-arpege.arpege.lan 1/13/2028 8:40:24 AM  5E0B5FB705C01C559E477200709F7C42EEE96784
+CN=srv-arpege.arpege.lan 1/13/2028 8:40:40 AM  B7912C19B8105D80FD4B0E9AA2773D0768235FAD
 ```
 
 Une liaison, un certificat pour le site, un autre pour l'administration à distance du chapitre 14. Un magasin de certificats bien tenu se lit d'un coup d'œil.
@@ -252,7 +252,7 @@ WARNING: ACTIONS REQUIRED:
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    355025-460636-670725-096272-657074-635646-153439-262581
+    482526-397694-444642-160292-397342-175538-587312-212641
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
@@ -318,7 +318,7 @@ Disques non proteges     :
 Sites en clair           :
 Certificats a renouveler :
 PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 01/13/2027 10:11:26
+Controle du 01/13/2027 10:11:42
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -329,7 +329,7 @@ Regles modifiees      :
 Demarrage auto        :
 Audit modifie         :
 Echecs de connexion   : 2 en 24 h
-Journal efface        : 1 fois
+Journal efface        : 0 fois
 Dernier envoi         : il y a 0 minute(s)
 ```
 

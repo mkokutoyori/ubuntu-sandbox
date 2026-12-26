@@ -105,18 +105,18 @@ Cached Tickets: (2)
         Server: krbtgt/ARPEGE.LAN @ ARPEGE.LAN
         KerbTicket Encryption Type: AES-256-CTS-HMAC-SHA1-96
         Ticket Flags 0x40e00000 -> forwardable renewable initial pre_authent
-        Start Time: Tue, 12 Jan 2027 07:20:15 GMT
-        End Time:   Tue, 12 Jan 2027 17:20:15 GMT
-        Renew Time: Tue, 19 Jan 2027 07:20:15 GMT
+        Start Time: Tue, 12 Jan 2027 07:20:30 GMT
+        End Time:   Tue, 12 Jan 2027 17:20:30 GMT
+        Renew Time: Tue, 19 Jan 2027 07:20:30 GMT
         Session Key Type: AES-256-CTS-HMAC-SHA1-96
 
 #1>     Client: marie @ ARPEGE.LAN
         Server: cifs/SRV-ARPEGE @ ARPEGE.LAN
         KerbTicket Encryption Type: AES-256-CTS-HMAC-SHA1-96
         Ticket Flags 0x40a00000 -> forwardable renewable pre_authent
-        Start Time: Tue, 12 Jan 2027 07:20:15 GMT
-        End Time:   Tue, 12 Jan 2027 17:20:15 GMT
-        Renew Time: Tue, 19 Jan 2027 07:20:15 GMT
+        Start Time: Tue, 12 Jan 2027 07:20:30 GMT
+        End Time:   Tue, 12 Jan 2027 17:20:30 GMT
+        Renew Time: Tue, 19 Jan 2027 07:20:30 GMT
         Session Key Type: AES-256-CTS-HMAC-SHA1-96
 PS C:\Users\marie> exit
 ```
@@ -160,7 +160,7 @@ marie Kerberos
 marie NTLM
 ```
 
-Les deux dernières ouvertures de session sont venues par `Kerberos`. Paul y est aussi : il s'est bien identifié, même si on ne lui a rien donné. Avant le domaine, vous auriez lu `NTLM` à cette place : l'ancien système, qui repose sur l'empreinte du mot de passe.
+Les deux dernières ouvertures de session sont venues par `Kerberos`. Paul y est aussi : il s'est bien identifié, même si on ne lui a rien donné. La troisième ligne, celle de `NTLM`, date d'avant le domaine : c'est l'ancien système, qui repose sur l'empreinte du mot de passe.
 
 ### Fermer les anciens comptes
 

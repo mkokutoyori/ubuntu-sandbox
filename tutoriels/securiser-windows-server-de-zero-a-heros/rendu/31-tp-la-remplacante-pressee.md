@@ -83,7 +83,7 @@ PS C:\Users\Administrator> Get-ADUser assistance -Properties whenCreated | Forma
 Name              : assistance
 Enabled           : True
 DistinguishedName : CN=assistance,OU=Personnel,OU=Cabinet,DC=arpege,DC=lan
-whenCreated       : 1/12/2027 7:20:15 AM
+whenCreated       : 1/12/2027 7:20:30 AM
 ```
 
 Paul cumule : tout-puissant, et avec un mot de passe qui n'expirera jamais. Quant à `assistance`, elle est rangée parmi le personnel, elle est active, et sa date de création tombe pendant votre absence. Un compte au nom vague, créé pour un prestataire dont personne n'a noté le nom : `stagiaire` a fait des petits.
@@ -95,27 +95,29 @@ PS C:\Users\Administrator> gpresult /r /scope computer
 Microsoft (R) Windows (R) Operating System Group Policy Result tool v2.0
 Copyright (C) Microsoft Corp. 1981-2001
 
-RSOP data for PC-COMPTA\Administrator on PC-COMPTA : Logging Mode
--------------------------------------------------------------
+RSOP data for  on PC-COMPTA : Logging Mode
+-------------------------------------------
+
+OS Configuration:            Member Workstation
+OS Version:                  10.0.22631 N/A Build 22631
+Site Name:                   Default-First-Site-Name
+Roaming Profile:
+Local Profile:
+Connected over a slow link?: No
 
 COMPUTER SETTINGS
 ------------------
-    Last time Group Policy was applied: 1/12/2027 at 7:20:15 AM
-    Group Policy was applied from:      192.168.20.30
+    CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
+    Last time Group Policy was applied: 1/12/2027 at 7:20:30 AM
+    Group Policy was applied from:      SRV-DOMAINE.arpege.lan
+    Group Policy slow link threshold:   500 kbps
     Domain Name:                        ARPEGE
-    Domain Type:                        Windows Active Directory
+    Domain Type:                        Windows 2008 or later
 
     Applied Group Policy Objects
     -----------------------------
         Postes - LAPS
         Default Domain Policy
-
-USER SETTINGS
-------------------
-
-    Applied Group Policy Objects
-    -----------------------------
-        N/A
 PS C:\Users\Administrator> Get-LocalGroupMember Administrators | Format-Table Name
 Name
 ----
@@ -193,28 +195,30 @@ PS C:\Users\Administrator> gpresult /r /scope computer
 Microsoft (R) Windows (R) Operating System Group Policy Result tool v2.0
 Copyright (C) Microsoft Corp. 1981-2001
 
-RSOP data for PC-COMPTA\Administrator on PC-COMPTA : Logging Mode
--------------------------------------------------------------
+RSOP data for  on PC-COMPTA : Logging Mode
+-------------------------------------------
+
+OS Configuration:            Member Workstation
+OS Version:                  10.0.22631 N/A Build 22631
+Site Name:                   Default-First-Site-Name
+Roaming Profile:
+Local Profile:
+Connected over a slow link?: No
 
 COMPUTER SETTINGS
 ------------------
-    Last time Group Policy was applied: 1/12/2027 at 7:20:15 AM
-    Group Policy was applied from:      192.168.20.30
+    CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
+    Last time Group Policy was applied: 1/12/2027 at 7:20:30 AM
+    Group Policy was applied from:      SRV-DOMAINE.arpege.lan
+    Group Policy slow link threshold:   500 kbps
     Domain Name:                        ARPEGE
-    Domain Type:                        Windows Active Directory
+    Domain Type:                        Windows 2008 or later
 
     Applied Group Policy Objects
     -----------------------------
         Postes - protections
         Postes - LAPS
         Default Domain Policy
-
-USER SETTINGS
-------------------
-
-    Applied Group Policy Objects
-    -----------------------------
-        N/A
 ```
 
 `Postes - protections` est revenue dans la liste, et les deux ports se sont tus. Une dernière précaution, si vous êtes prudent : le compte `krbtgt`. Quelqu'un qui a été administrateur du domaine a pu en copier le secret et fabriquer ses propres bracelets. Dans une vraie enquête, on renouvelle son mot de passe **deux fois**, puisque l'annuaire accepte encore le précédent.
@@ -326,7 +330,7 @@ Où sont passés nos problèmes de machines solitaires ?
 | Avant | Maintenant |
 |-------|------------|
 | un compte par personne **et par machine** | un compte par personne |
-| le mot de passe voyageait vers chaque serveur | un ticket Kerberos, valable quelques heures |
+| chaque serveur gardait une empreinte du mot de passe | un ticket Kerberos, valable quelques heures |
 | les réglages se faisaient à la main, poste par poste | des GPO, maintenues toutes seules |
 | `Arpege2020` ouvrait tous les postes | LAPS : une clé par poste, renouvelée |
 | un départ oublié laissait un compte actif | `Disable-ADAccount`, une ligne |

@@ -105,7 +105,7 @@ Name   Enabled SID
 paul     False S-1-5-21-3623811015-3361044348-30300820-1007
 sophie    True S-1-5-21-3623811015-3361044348-30300820-1012
 PS C:\> net user sophie | Select-String "Local Group"
-Local Group Memberships      *Users  *Comptables
+Local Group Memberships      *Users                *Comptables
 ```
 
 Sophie est membre de `Users` et de `Comptables`, et de rien d'autre : pas d'administration pour une comptable. Regardez aussi son SID, et comparez-le à celui de Paul : le **RID** de Sophie est neuf. Windows ne redonne jamais un RID déjà servi, pas même celui du `stagiaire` supprimé au chapitre 5 ; sans cela, le nouveau venu hériterait en silence de tous les droits accordés à l'ancien.
@@ -114,7 +114,7 @@ Sophie lit le fichier des clients depuis le réseau, comme ses collègues :
 
 ```console
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'sophie%Un-bureau-pres-de-la-fenetre!' -c 'get clients.csv /tmp/clients.csv'
-getting file \clients.csv of size 94 as /tmp/clients.csv (91.8 KiloBytes/sec) (average 91.8 KiloBytes/sec)
+getting file \clients.csv of size 94 as /tmp/clients.csv (940000.0 KiloBytes/sec) (average inf KiloBytes/sec)
 root@srv-sauvegarde:~# cat /tmp/clients.csv
 id;client;solde
 1;Boulangerie Dupain;1250.40
