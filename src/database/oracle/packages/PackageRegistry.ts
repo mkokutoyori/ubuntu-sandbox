@@ -21,6 +21,8 @@
  *     was made through a SELECT.
  */
 
+import { PlsqlException } from '../plsql/PlsqlException';
+import { packageFailure, withinPackage } from './packageFailure';
 import type { OracleSession } from '../security/OracleSession';
 import type { AwrSnapshotManager } from '../awr/AwrSnapshotManager';
 import type { ResourceManager } from '../resource/ResourceManager';
@@ -37,6 +39,8 @@ import type { OracleStorage } from '../OracleStorage';
 export interface PackageServices {
   readonly awr?: AwrSnapshotManager;
   readonly resourceManager?: ResourceManager;
+  readonly consumerGroups?: import('../resource/ConsumerGroupSwitcher').ConsumerGroupSwitcher;
+  readonly alterSystem?: (assignment: string) => void;
   readonly statistics?: StatisticsManager;
   readonly scheduler?: SchedulerManager;
   readonly storage?: OracleStorage;
@@ -72,6 +76,19 @@ export interface PackageCallContext {
    *  hidden `_xxxManager` fields smuggled onto the session object. */
   readonly services: PackageServices;
   readonly callingUnit: string | null;
+  readonly assignOutput?: PackageOutputAssignment;
+}
+
+export type PackageOutputAssignment = (parameter: string, position: number, value: string | null) => void;
+
+export function assignOutput(routine: IPackageRoutine, ctx: PackageCallContext, parameter: string, value: string | null): void {
+  try {
+    ctx.assignOutput?.(parameter, routine.parameters?.indexOf(parameter) ?? -1, value);
+  } catch (failure) {
+    const line = routine.outputLines?.[parameter];
+    if (line === undefined || !(failure instanceof PlsqlException)) throw failure;
+    throw packageFailure(failure.message, withinPackage(routine.fullName.split('.')[0], line));
+  }
 }
 
 /** Function-style strategy backing one PL/SQL routine. */
@@ -79,6 +96,7 @@ export interface IPackageRoutine {
   readonly fullName: string;          // e.g. "DBMS_SESSION.SET_IDENTIFIER"
   readonly parameters?: readonly string[];
   readonly returnType?: 'NUMBER' | 'VARCHAR2';
+  readonly outputLines?: Readonly<Record<string, number>>;
   invoke(args: string[], ctx: PackageCallContext): string | null;
 }
 

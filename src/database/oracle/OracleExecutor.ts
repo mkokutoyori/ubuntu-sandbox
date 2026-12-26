@@ -105,6 +105,8 @@ import type { OracleInstance } from './OracleInstance';
 import { classifyViewForDml, classifyJoinView, keyPreservedAliasesOf, selectItemSources, plainBaseColumn, substituteViewColumns, substituteMergedColumns, correlatedTo, conjunction, type MergedViewTarget, type UpdatableView, type JoinView } from './views/UpdatableView';
 import { assertColumnListAvailable, assertCanBecomeVisible, resolveCompressPrefix, refuseIndex } from './indexes/IndexRules';
 import { columnReferencesOf, columnsReferencedBy } from './security/SelectColumnUsage';
+import { isPrivateTable, refusePrivatePrefix, refusePrivateTableIn, requirePrivateTableAllowed } from './temporary/PrivateTemporaryTables';
+import { SessionTables } from '../engine/storage/SessionTables';
 import { indexOwnerOf, indexedTableSchemaOf, SequenceExhausted } from '../engine/storage/BaseStorage';
 import { createSequenceMeta, alterSequenceMeta, discardSequenceCache, restartSequence } from './sequences/SequenceRules';
 import { lobTypeOfExpression, lobViolationOf } from './executor/LobRestrictions';
@@ -747,6 +749,7 @@ export class OracleExecutor extends BaseExecutor {
       characterLength: value => implicitCharacterText(value).length,
       shown: (value, type) => (type.name === 'DATE' && typeof value === 'string' ? this.implicitDateText(value) : value),
     });
+    this.sessionTables = new SessionTables(() => this.boundSid);
     this.privileges = new PrivilegeEnforcer(catalog, context);
     this.indexedKeys = new IndexedKeys((expr, row, columns) => this.evaluateExpression(expr, row, columns) as CellValue);
     this.constraints = new ConstraintValidator(storage,
@@ -758,8 +761,9 @@ export class OracleExecutor extends BaseExecutor {
     this.partitions = new PartitionAdmin(storage, expression => this.evaluateExpression(expression, [], []));
     this.txn = new TransactionManager(storage, {
       onBegin: txId => this.emitTxnStarted(txId),
-      onCommit: (txId, durationMs, changes) => {
-        this.attributeChanges(changes);
+      onCommit: (txId, durationMs, settled) => {
+        this.attributeChanges(settled);
+        const changes = settled.filter(change => storage.getTableMeta(change.schema, change.table)?.temporary !== true);
         // Every commit advances the database SCN (V$DATABASE.CURRENT_SCN).
         const scn = instance.advanceScn();
         const journalises: typeof changes[number][] = [];
@@ -857,6 +861,12 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   /** Bind this executor to a session id for the oracle.session.* / tx events. */
+  private readonly sessionTables: SessionTables;
+
+  withinSessionTables<T>(run: () => T): T {
+    return this.storage.withinSession(this.sessionTables, run);
+  }
+
   setSessionId(sessionId: string): void { this._sessionId = sessionId; }
 
   get boundSid(): number { return parseInt(this._sessionId, 10) || 0; }
@@ -2375,8 +2385,8 @@ export class OracleExecutor extends BaseExecutor {
     if (REQUIRES_OPEN_DATABASE.has(statement.type) && this.instance.state !== 'OPEN') {
       throw new OracleError(1109, 'database not open');
     }
-    const isDdl = DDL_STATEMENT_TYPES.has(statement.type);
-    if (isDdl && this.txn.isActive) this.commitActiveTransaction();
+    const isDdl = DDL_STATEMENT_TYPES.has(statement.type) && !this.concernsPrivateTable(statement);
+    if (isDdl) this.endTransactionBeforeDdl();
     // Attribute every row mutation of this statement to this session's
     // transaction (row-level undo). Scoped save/restore keeps nested
     // executions (PL/SQL calling back into SQL) on the right session.
@@ -2391,7 +2401,7 @@ export class OracleExecutor extends BaseExecutor {
         const prevGrowth = this.tableGrowth;
         this.tableGrowth = growth;
         try {
-          return run();
+          return this.withinSessionTables(run);
         } catch (error) {
           if (statementScope !== null) {
             this.abandonCallScope(statementScope);
@@ -2415,6 +2425,17 @@ export class OracleExecutor extends BaseExecutor {
         return out;
       },
     );
+  }
+
+  private concernsPrivateTable(statement: Statement): boolean {
+    if (statement.type === 'CreateTableStatement') return statement.privateDefinition !== undefined;
+    if (statement.type !== 'DropTableStatement' && statement.type !== 'TruncateTableStatement') return false;
+    return this.withinSessionTables(() => isPrivateTable(this.storage.getTableMeta(this.resolveSchema(statement.schema), statement.name)));
+  }
+
+  private endTransactionBeforeDdl(): void {
+    if (this.txn.isActive) this.commitActiveTransaction();
+    else this.sessionTables.endTransaction();
   }
 
   private readonly spaceQuota: SpaceQuota;
@@ -2447,6 +2468,10 @@ export class OracleExecutor extends BaseExecutor {
     this.storage.dropTable(meta.schema, meta.name);
     const firstExtentRefused = this.spaceQuota.refusalOf(meta.schema, over.tablespace, EXTENT_BLOCKS) !== null;
     throw this.positionedFailure(firstExtentRefused ? this.sourceTableOffset(source) : 0, over.template, over.tablespace);
+  }
+
+  private refusePrivateTableIn(query: SelectStatement): void {
+    refusePrivateTableIn(query, this.storage, written => this.resolveSchema(written), reference => this.offsetOfTableName(reference));
   }
 
   private sourceTableOffset(source: SelectStatement): number {
@@ -2500,6 +2525,7 @@ export class OracleExecutor extends BaseExecutor {
       case 'RenameStatement': {
         const renamedSchema = this.resolveSchema(statement.schema);
         const renamedName = statement.name.toUpperCase();
+        if (isPrivateTable(this.storage.getTableMeta(renamedSchema, renamedName))) throw oracleFailure(ORACLE_ERRORS.ORA_04043, renamedName);
         if (!this.storage.getTableMeta(renamedSchema, renamedName) && this.storage.sequenceExists(renamedSchema, renamedName)) {
           if (this.schemaObjectNameUsed(renamedSchema, statement.newName.toUpperCase())) this.refuse(ORACLE_ERRORS.ORA_00955);
           this.storage.renameSequence(renamedSchema, renamedName, statement.newName);
@@ -2579,7 +2605,7 @@ export class OracleExecutor extends BaseExecutor {
         const name = s.name.toUpperCase();
         if (s.target === 'TABLE') {
           this.privileges.requireTableOperation(schema, name, 'ANALYZE ANY', []);
-          if (!this.storage.tableExists(schema, name)) {
+          if (!this.storage.tableExists(schema, name) || isPrivateTable(this.storage.getTableMeta(schema, name))) {
             throw missingRelation();
           }
           if (s.action === 'LIST_CHAINED_ROWS' && !this.storage.tableExists(schema, (s.chainedRowsTable ?? 'CHAINED_ROWS').toUpperCase())) {
@@ -2728,6 +2754,7 @@ export class OracleExecutor extends BaseExecutor {
       case 'CreateTypeStatement': {
         const type = statement as import('../engine/parser/ASTNode').CreateTypeStatement;
         this.privileges.requireCreatePrivilege(this.resolveSchema(type.schema), 'CREATE TYPE', 'CREATE ANY TYPE');
+        refusePrivatePrefix(this.instance, type.name);
         return this.requireCommandHost().execCreateType(statement, this.context);
       }
       case 'AlterSessionStatement':
@@ -2889,7 +2916,7 @@ export class OracleExecutor extends BaseExecutor {
    */
   rollbackOnDeadConnection(): boolean {
     if (!this.txn.isActive) return false;
-    this.txn.rollback();
+    this.withinSessionTables(() => this.txn.rollback());
     this.catalog.discardMaterializedViewStaleness();
     return true;
   }
@@ -3013,15 +3040,11 @@ export class OracleExecutor extends BaseExecutor {
       commit => momentOf(commit) > upper || isPastSnapshot(commit), commit => momentOf(commit) >= lower);
   }
 
-  private emptyTransactionTemporaryTables(): void {
-    for (const table of this.storage.getAllTables()) {
-      if (table.temporary === true && table.onCommit === 'DELETE_ROWS' && this.storage.getRows(table.schema, table.name).length > 0) {
-        this.storage.deleteRows(table.schema, table.name, () => true);
-      }
-    }
+  private commitActiveTransaction(): void {
+    this.withinSessionTables(() => this.settleTransaction());
   }
 
-  private commitActiveTransaction(): void {
+  private settleTransaction(): void {
     const violated = this.constraints.findDeferredViolation(c => c.deferrable === true);
     if (violated) {
       this.readOnlyTransaction = false;
@@ -3038,7 +3061,7 @@ export class OracleExecutor extends BaseExecutor {
     this.constraintMode = 'DEFAULT';
     this.commandHost?.settleDbLinkTransactions('COMMIT', this.boundSid);
     this.txn.commit();
-    this.emptyTransactionTemporaryTables();
+    this.sessionTables.endTransaction();
     this.catalog.commitMaterializedViewStaleness();
     for (const mv of this.catalog.getMaterializedViews()) {
       if (mv.refreshMode !== 'COMMIT' || mv.staleness !== 'NEEDS_COMPILE') continue;
@@ -3062,6 +3085,7 @@ export class OracleExecutor extends BaseExecutor {
     const rollbackSlice = (): ResultSet => {
       if (!job.advance(() => this.sliceSpent())) return this.suspended(rollbackSlice);
       job.finish();
+      this.sessionTables.endTransaction();
       this.catalog.discardMaterializedViewStaleness();
       return emptyResult('Rollback complete.');
     };
@@ -8636,11 +8660,13 @@ export class OracleExecutor extends BaseExecutor {
     const owner = this.resolveSchema(stmt.schema);
     const name = stmt.name.toUpperCase();
 
+    this.refusePrivateTableIn(stmt.query);
     if (owner === this.context.currentUser) {
       this.privileges.requireSystemPrivilege('CREATE MATERIALIZED VIEW', 'CREATE ANY MATERIALIZED VIEW');
     } else {
       this.privileges.requireSystemPrivilege('CREATE ANY MATERIALIZED VIEW');
     }
+    refusePrivatePrefix(this.instance, name, this.sourceTableOffset(stmt.query));
     if (this.catalog.getMaterializedView(owner, name)) this.refuse(ORACLE_ERRORS.ORA_12006, owner, name);
     if (this.storage.tableExists(owner, name)) this.refuse(ORACLE_ERRORS.ORA_00955);
 
@@ -8896,6 +8922,9 @@ export class OracleExecutor extends BaseExecutor {
     const schema = this.resolveSchema(stmt.schema);
     const tableName = stmt.name.toUpperCase();
 
+    if (stmt.privateDefinition !== undefined) {
+      requirePrivateTableAllowed(this.instance, { schema, name: tableName }, this.context.currentUser, this.storage.getTablespace(stmt.tablespace?.toUpperCase() ?? '')?.type);
+    }
     // Creating in own schema needs CREATE TABLE; creating in another schema needs CREATE ANY TABLE.
     if (schema === this.context.currentUser) {
       this.privileges.requireSystemPrivilege('CREATE TABLE', 'CREATE ANY TABLE');
@@ -8904,6 +8933,9 @@ export class OracleExecutor extends BaseExecutor {
     }
 
     if (stmt.cluster !== undefined) this.clusters.requirePlacementPrivilege(stmt.cluster);
+    if (stmt.privateDefinition === undefined) refusePrivatePrefix(this.instance, tableName, stmt.asSelect === undefined ? 0 : this.sourceTableOffset(stmt.asSelect));
+    const typed = stmt.asSelect === undefined ? undefined : stmt.columns.find(column => column.dataType.name !== '');
+    if (typed !== undefined) throw this.positionedFailure(typed.position.offset, ORACLE_ERRORS.ORA_01773);
     if (this.schemaObjectNameUsed(schema, tableName)) {
       throw new OracleError(955, `name is already used by an existing object`);
     }
@@ -9076,6 +9108,7 @@ export class OracleExecutor extends BaseExecutor {
     if (stmt.temporary) this.nestedTables.refuseInTemporary(stmt.columns.map(placedColumn), schema);
     const nested = this.nestedTables.placements(schema, stmt.columns.map(placedColumn), stmt.nestedTables ?? [], [tableName]);
     this.storage.ensureSchema(schema);
+    this.enlistPrivateDefinition(stmt, schema, tableName);
     const newTable: TableMeta = {
       schema, name: tableName, columns, constraints, ...this.tablePropertiesOf(stmt, schema), ...this.clusterOf(stmt, columns), ...tableKey,
       segmentCreated: ORACLE_MAINTAINED_USERS.has(schema) || (stmt.segmentCreation !== undefined ? stmt.segmentCreation === 'IMMEDIATE' : this.instance.getAllParameters().get('deferred_segment_creation')?.toUpperCase() === 'FALSE'),
@@ -9102,15 +9135,25 @@ export class OracleExecutor extends BaseExecutor {
     return emptyResult('Table created.');
   }
 
+  private enlistPrivateDefinition(stmt: CreateTableStatement, schema: string, name: string): void {
+    if (stmt.privateDefinition !== 'DROP' || !this.txn.isActive) return;
+    this.txn.enlist({ undo: () => this.sessionTables.undefine(schema, name) });
+  }
+
   private clusterOf(stmt: CreateTableStatement, columns: StorageColMeta[]): Pick<TableMeta, 'cluster' | 'tablespace' | 'segmentCreated'> {
     return stmt.cluster === undefined ? {} : this.clusters.placementOf(stmt.cluster, { columns, temporary: stmt.temporary });
   }
 
+  private temporaryTablespaceOf(schema: string): string | undefined {
+    return this.catalog.getUser(schema)?.temporaryTablespace;
+  }
+
   private tablePropertiesOf(stmt: CreateTableStatement, schema: string): Omit<TableMeta, 'schema' | 'name' | 'columns' | 'constraints'> {
     return {
-      tablespace: stmt.tablespace?.toUpperCase() || this.defaultTablespaceOf(schema),
+      tablespace: stmt.tablespace?.toUpperCase() || (stmt.privateDefinition === undefined ? this.defaultTablespaceOf(schema) : this.temporaryTablespaceOf(schema)),
       temporary: stmt.temporary,
       onCommit: stmt.temporary ? stmt.onCommit ?? 'DELETE_ROWS' : undefined,
+      ...(stmt.privateDefinition === undefined ? {} : { privateDefinition: stmt.privateDefinition }),
       organizationIndex: stmt.organizationIndex,
       indexOrganization: stmt.indexOrganization,
       rowCount: 0,
@@ -9153,8 +9196,6 @@ export class OracleExecutor extends BaseExecutor {
 
   private createTableFromQuery(stmt: CreateTableStatement, query: SelectStatement, schema: string, tableName: string): ResultSet {
     const written = stmt.columns;
-    const typed = written.find(column => column.dataType.name !== '');
-    if (typed !== undefined) throw this.positionedFailure(typed.position.offset, ORACLE_ERRORS.ORA_01773);
     if (written.some(column => column.constraints.some(constraint => constraint.constraintType === 'REFERENCES')) || stmt.constraints.some(constraint => constraint.constraintType === 'FOREIGN_KEY')) {
       throw this.positionedFailure(this._lastSqlText.indexOf('('), ORACLE_ERRORS.ORA_02440);
     }
@@ -9163,6 +9204,7 @@ export class OracleExecutor extends BaseExecutor {
     if (written.length > 0 && written.length !== result.columns.length) throw this.positionedFailure(written[0].position.offset, ORACLE_ERRORS.ORA_01730);
     if (written.length === 0 && query.columns.some(item => item.expr.type !== 'Star' && item.alias === undefined && item.expr.type !== 'Identifier')) this.refuse(ORACLE_ERRORS.ORA_00998);
     this.refuseZeroLengthColumns(result.columns, query);
+    if (stmt.privateDefinition !== undefined && result.columns.some(column => /LOB$/.test(column.dataType.baseType))) throw this.positionedFailure(this._lastSqlText.trimEnd().length, ORACLE_ERRORS.ORA_14451);
     const mandatoryByKeyOnly = this.columnsMandatoryByKeyOnly(query);
     const columns: StorageColMeta[] = result.columns.map((col, i) => ({
       name: written[i]?.name.toUpperCase() ?? col.name,
@@ -9175,6 +9217,7 @@ export class OracleExecutor extends BaseExecutor {
     const mandatory = written.findIndex(column => column.constraints.some(constraint => constraint.constraintType === 'NOT_NULL'));
     if (mandatory >= 0 && result.rows.some(row => row[mandatory] === null)) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_01400, schema, tableName, columns[mandatory].name);
     this.storage.ensureSchema(schema);
+    this.enlistPrivateDefinition(stmt, schema, tableName);
     const table: TableMeta = { schema, name: tableName, columns, constraints: [], ...this.tablePropertiesOf(stmt, schema), ...this.clusterOf(stmt, columns) };
     const nested = this.nestedTables.placements(schema, columns.map((column, i) => ({ name: column.name, typeName: String(column.dataType.name), offset: query.columns[i]?.expr.position.offset ?? 0 })), stmt.nestedTables ?? [], [tableName]);
     this.partitions.initialise(table);
@@ -9212,6 +9255,11 @@ export class OracleExecutor extends BaseExecutor {
     }
     if (this.catalog.getMaterializedView(schema, tableName)) this.refuse(ORACLE_ERRORS.ORA_12083, schema, tableName);
     const dropped = this.requireTableMeta(schema, tableName);
+    if (dropped.privateDefinition !== undefined) {
+      this.storage.dropTable(schema, tableName);
+      return emptyResult('Table dropped.');
+    }
+    if (dropped.temporary === true && this.storage.usedByAnySession(dropped)) this.refuse(ORACLE_ERRORS.ORA_14452);
     this.nestedTables.requireStorageDroppable(dropped, this.offsetOfWord(stmt.name, 0) ?? 0);
     this.requireDecipherable(schema, tableName);
 
@@ -9221,7 +9269,7 @@ export class OracleExecutor extends BaseExecutor {
 
     // Unless PURGE is specified, soft-drop into the recyclebin so
     // FLASHBACK TABLE … TO BEFORE DROP can restore it.
-    if (!stmt.purge && this.requireTableMeta(schema, tableName).cluster === undefined && this.recyclesDroppedTables(this.storage.getTableMeta(schema, tableName)?.tablespace)) {
+    if (!stmt.purge && dropped.temporary !== true && dropped.cluster === undefined && this.recyclesDroppedTables(this.storage.getTableMeta(schema, tableName)?.tablespace)) {
       const meta = this.storage.getTableMeta(schema, tableName)!;
       const rows = this.storage.getRows(schema, tableName);
       const catalog = this.catalog as OracleCatalog;
@@ -9471,7 +9519,7 @@ export class OracleExecutor extends BaseExecutor {
     const tableName = stmt.name.toUpperCase();
     this.privileges.requireTableOperation(schema, tableName, 'ALTER ANY TABLE', ['ALTER']);
     this.protectAuditStore(schema, tableName, 0);
-    if (!this.storage.tableExists(schema, tableName)) {
+    if (!this.storage.tableExists(schema, tableName) || isPrivateTable(this.storage.getTableMeta(schema, tableName))) {
       throw missingRelation();
     }
 
@@ -9480,7 +9528,7 @@ export class OracleExecutor extends BaseExecutor {
     if (stmt.actions.length === 0) throw new OracleError(2210, ORACLE_ERRORS.ORA_02210.replace(/^ORA-\d+: /, ''));
     this.requireDecipherable(schema, tableName, 0);
     const altered = this.requireTableMeta(schema, tableName);
-    if (altered.temporary === true && this.storage.getRows(schema, tableName).length > 0) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_14450);
+    if (altered.temporary === true && !stmt.actions.every(action => action.action === 'RENAME_TABLE') && this.storage.usedByAnySession(altered)) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_14450);
     this.assertAlterColumnListsValid(stmt.actions, altered);
     if (altered.cluster !== undefined) requireAlterableInCluster(stmt.actions, altered.cluster, this._lastSqlText, this.offsetOfWord(stmt.name, 0) ?? 0);
     for (const action of stmt.actions) {
@@ -10394,7 +10442,8 @@ export class OracleExecutor extends BaseExecutor {
     }
     this.privileges.requireIndexCreation(indexSchema, schema, tableName);
     const meta = this.storage.getTableMeta(schema, tableName)!;
-    if (meta.temporary === true && this.storage.getRows(schema, tableName).length > 0) this.refuse(ORACLE_ERRORS.ORA_14452);
+    if (isPrivateTable(meta)) this.refuse(ORACLE_ERRORS.ORA_14451);
+    if (meta.temporary === true && this.sessionTables.isUsing(meta)) this.refuse(ORACLE_ERRORS.ORA_14452);
     const tableCols = new Set(meta.columns.map(c => c.name.toUpperCase()));
     for (const c of stmt.columns) {
       if (!c.expression && !tableCols.has(c.name.toUpperCase())) {
@@ -10510,6 +10559,7 @@ export class OracleExecutor extends BaseExecutor {
   private executeCreateSequence(stmt: CreateSequenceStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     this.privileges.requireCreatePrivilege(schema, 'CREATE SEQUENCE', 'CREATE ANY SEQUENCE');
+    refusePrivatePrefix(this.instance, stmt.name);
     if (this.schemaObjectNameUsed(schema, stmt.name.toUpperCase())) throw new OracleError(955, 'name is already used by an existing object');
     if (stmt.conflictingOrderAt !== undefined) throw this.positionedFailure(stmt.conflictingOrderAt, ORACLE_ERRORS.ORA_02282);
     this.storage.createSequence(schema, createSequenceMeta(stmt.name, stmt));
@@ -10581,6 +10631,8 @@ export class OracleExecutor extends BaseExecutor {
     const schema = this.resolveSchema(stmt.schema);
     const name = stmt.name.toUpperCase();
     this.privileges.requireCreatePrivilege(schema, 'CREATE VIEW', 'CREATE ANY VIEW');
+    refusePrivatePrefix(this.instance, name, this.sourceTableOffset(stmt.query));
+    this.refusePrivateTableIn(stmt.query);
     const replacing = stmt.orReplace === true && this.storage.viewExists(schema, name);
     if (!replacing && this.schemaObjectNameUsed(schema, name)) throw new OracleError(955, 'name is already used by an existing object');
     this.rejectSequenceIn(stmt.query);
@@ -10954,6 +11006,7 @@ export class OracleExecutor extends BaseExecutor {
   defineTrigger(draft: TriggerMeta, follows?: Array<{ schema?: string; name: string }>): ResultSet {
     const { schema, name } = draft;
     if (draft.tableSchema === 'SYS') this.refuse(ORACLE_ERRORS.ORA_04089);
+    if (isPrivateTable(this.storage.getTableMeta(draft.tableSchema, draft.tableName))) this.refuse(ORACLE_ERRORS.ORA_14451);
     if (!this.storage.tableExists(draft.tableSchema, draft.tableName) && !this.storage.viewExists(draft.tableSchema, draft.tableName)) this.refuse(ORACLE_ERRORS.ORA_00942);
     const onView = this.storage.viewExists(draft.tableSchema, draft.tableName);
     if (draft.timing === 'INSTEAD OF' && !onView) this.refuse(ORACLE_ERRORS.ORA_25002);
@@ -11155,6 +11208,7 @@ export class OracleExecutor extends BaseExecutor {
     if (stmt.isPublic) this.privileges.requireSystemPrivilege('CREATE PUBLIC SYNONYM');
     else this.privileges.requireCreatePrivilege(owner, 'CREATE SYNONYM', 'CREATE ANY SYNONYM');
     const synonymName = stmt.name.toUpperCase();
+    refusePrivatePrefix(this.instance, synonymName);
     const replacingSynonym = stmt.orReplace === true && this.storage.getSynonym(owner, synonymName) !== undefined;
     if (!stmt.isPublic && owner === targetSchema && synonymName === stmt.targetName.toUpperCase()) this.refuse(ORACLE_ERRORS.ORA_01471);
     const taken = stmt.isPublic ? this.storage.getSynonym('PUBLIC', synonymName) !== undefined : this.schemaObjectNameUsed(owner, synonymName);

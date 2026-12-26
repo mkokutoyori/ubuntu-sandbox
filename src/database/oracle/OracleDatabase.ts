@@ -113,12 +113,14 @@ import { withExactNames, withWrittenNames, writtenName } from './naming/QuotedNa
 import { through, settle } from '../engine/executor/Continuation';
 import { ANONYMOUS_BLOCK_COMMAND_TYPE, CALL_COMMAND_TYPE, anonymousBlockOfExecute } from './cursor/cursorLifecycle';
 import type { OracleDatabaseConfig } from '../engine/types/DatabaseConfig';
+import { isPrivateTable, refusePrivatePrefix } from './temporary/PrivateTemporaryTables';
 import type { CellValue, StorageRow, TriggerMeta } from '../engine/storage/BaseStorage';
 import type { BaseExecutor } from '../engine/executor/BaseExecutor';
 import { SodEvaluator } from './security/audit/SodEvaluator';
 import { DormantAccountAnalyzer } from './security/audit/DormantAccountAnalyzer';
 import { FraudScenarioSimulator } from './security/audit/FraudScenarioSimulator';
 import { builtinPackageRegistry } from './packages';
+import type { PackageOutputAssignment } from './packages/PackageRegistry';
 import { runDataPumpJob } from './datapump/DataPumpJob';
 import { UtlFileEngine } from './UtlFileEngine';
 import { UtlNetworkEngine, type ServerNetwork } from './network/UtlNetworkEngine';
@@ -443,6 +445,7 @@ export class OracleDatabase implements SqlCommandHost {
     return {
       awr: this.instance.awrManager,
       resourceManager: this.instance.resourceManager,
+      consumerGroups: this.consumerGroupSwitcher,
       statistics: this.instance.statistics,
       scheduler: this.scheduler,
       storage: this.storage,
@@ -856,6 +859,7 @@ export class OracleDatabase implements SqlCommandHost {
   /** Close an OracleSession (called on disconnect). */
   closeSession(sid: number): void {
     this.closeLinksOf(sid);
+    this.storage.closeSession(sid);
     this.sessions.delete(sid);
     this.instance.releaseServerProcess(sid);
   }
@@ -1654,10 +1658,10 @@ export class OracleDatabase implements SqlCommandHost {
         let slice: ResultSet;
         try {
           this.catalog.compilingLanguage = executor.messageLanguage();
-          slice = this.atHostTime(() => scope.run(() => {
+          slice = this.atHostTime(() => executor.withinSessionTables(() => scope.run(() => {
             if (activeMs > 0) this.noticeSessionTermination(executor);
             return run();
-          }));
+          })));
         } catch (e: unknown) {
           activeMs += performance.now() - startedAt;
           if (topLevel && e instanceof Error) e.message = writtenName(e.message);
@@ -2460,8 +2464,8 @@ export class OracleDatabase implements SqlCommandHost {
       withRightsOf: <T>(owner: string, run: () => T): T => executor.withDefinerRights(owner, run),
       packageSubtype: (name: string) => this.packageSubtype(ctx.currentSchema ?? 'SYS', name),
       resolvePackage: (name: string) => this.resolvePackageHandle(executor, name),
-      callBuiltin: (name: string, argumentsText: string, callingUnit: string | null) =>
-        this.routeBuiltinPackageCall(executor, argumentsText ? `${name}(${argumentsText})` : `${name}`, output, callingUnit),
+      callBuiltin: (name: string, argumentsText: string, callingUnit: string | null, assignOutput: PackageOutputAssignment) =>
+        this.routeBuiltinPackageCall(executor, argumentsText ? `${name}(${argumentsText})` : `${name}`, output, callingUnit, assignOutput),
       utlFile: this.utlFileOf(executor),
       utlNetwork: executor.utlNetwork,
       schedulerCalendar: {
@@ -2901,13 +2905,13 @@ export class OracleDatabase implements SqlCommandHost {
     return owner.toUpperCase() === (mandatorilyAuditedPackageOwner(packageName) ?? 'SYS') ? call.slice(owner.length + 1) : call;
   }
 
-  private routeBuiltinPackageCall(executor: OracleExecutor, writtenCall: string, output: DbmsOutputBuffer, callingUnit: string | null): boolean {
+  private routeBuiltinPackageCall(executor: OracleExecutor, writtenCall: string, output: DbmsOutputBuffer, callingUnit: string | null, assignOutput: PackageOutputAssignment): boolean {
     const call = this.withoutPackageOwner(writtenCall);
     const upper = call.toUpperCase();
     const noVars = new Map<string, { type: string; value: import('../engine/storage/BaseStorage').CellValue }>();
     const packageName = /^([A-Z_][A-Z0-9_$#]*)\./.exec(upper)?.[1];
     if (packageName !== undefined && builtinPackageRegistry.hasPackage(packageName)) {
-      this.invokeBuiltinPackage(executor, call, noVars, output, callingUnit);
+      this.invokeBuiltinPackage(executor, call, noVars, output, callingUnit, assignOutput);
       return true;
     }
     if (upper.startsWith('DBMS_MACADM.')) { this.executeDbmsMacadmCall(call); return true; }
@@ -3185,6 +3189,7 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   private requireFreeUnitName(executor: OracleExecutor, sql: string, schema: string, name: string, type: string): void {
+    refusePrivatePrefix(this.instance, name);
     const header = /^CREATE\s+(OR\s+REPLACE\s+)?(?:PACKAGE\s+BODY|\w+)\s+(?:"?[\w$#\uE000-\uEFFF]+"?\s*\.\s*)?/i.exec(sql);
     const existing = type === 'PACKAGE BODY' ? this.storedUnits.get(`${schema}.${name}.__BODY__`) : this.storedUnits.get(`${schema}.${name}`);
     if (existing !== undefined && existing.type === type) {
@@ -3413,6 +3418,7 @@ export class OracleDatabase implements SqlCommandHost {
       accessFailure: (qualifier, name, operation) => session === null
         ? executor.accessFailureWithoutRoles(qualifier, name, operation)
         : session.accessFailure(qualifier, name, operation),
+      ...(session === null ? { isPrivateToSession: (qualifier: string | null, name: string) => isPrivateTable(this.storage.getTableMeta(qualifier ?? schema, name)) } : {}),
       exists: (qualifier, name) => relationVisible(this.storage, this.catalog, schema, qualifier, name),
       columns: (qualifier, name) => tableColumnNames(this.storage, this.catalog, schema, qualifier, name),
     };
@@ -4143,6 +4149,7 @@ export class OracleDatabase implements SqlCommandHost {
     _variables: Map<string, { type: string; value: import('../engine/storage/BaseStorage').CellValue }>,
     output: DbmsOutputBuffer,
     callingUnit: string | null,
+    assignOutput: PackageOutputAssignment,
   ): void {
     const m = call.match(/^([A-Z_][A-Z0-9_]*\.[A-Z_][A-Z0-9_]*)\s*(?:\(([\s\S]*)\))?/i);
     if (!m) return;
@@ -4156,7 +4163,10 @@ export class OracleDatabase implements SqlCommandHost {
       this.splitTopLevelArgs(argString), routine.parameters, fullName.split('.')[1]).map(a => this.unquoteLiteral(this.evaluatedPackageArgument(executor, a)));
     const session = executor.getContext().session as import('./security/OracleSession').OracleSession | undefined;
     if (!session) return;
-    const result = routine.invoke(args, { session, rawCall: call, services: { ...this.packageServices(), commit: () => executor.commitTransaction() }, callingUnit });
+    const result = routine.invoke(args, { session, rawCall: call, services: {
+      ...this.packageServices(), commit: () => executor.commitTransaction(),
+      alterSystem: assignment => { this.executeSql(executor, `ALTER SYSTEM SET ${assignment}`); },
+    }, callingUnit, assignOutput });
     if (result !== null) output.putLine(result);
   }
 

@@ -282,7 +282,7 @@ export interface PlsqlHost {
    */
   packageSubtype?(name: string): TypeRef | undefined;
   resolvePackage?(name: string): import('./PackageUnit').PackageRuntimeHandle | undefined;
-  callBuiltin(name: string, argumentsText: string, callingUnit: string | null): boolean;
+  callBuiltin(name: string, argumentsText: string, callingUnit: string | null, assignOutput: import('../packages/PackageRegistry').PackageOutputAssignment): boolean;
   /** Server-side file I/O backing the UTL_FILE package, when available. */
   utlFile?: UtlFileApi;
   utlNetwork?: import('../network/UtlNetworkEngine').UtlNetworkEngine;
