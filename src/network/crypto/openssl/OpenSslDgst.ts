@@ -16,6 +16,7 @@ import {
   type OptionTable,
 } from './OpenSslOptions';
 import {
+  largestSignature,
   applyKeyOption, defaultSettings, settingsForKey, signatureDigestRefusal, signDigestValue, signatureIsUnreadable, verifyDigestValue, type KeyOperationSettings,
 } from './OpenSslSigning';
 
@@ -146,7 +147,7 @@ export function runDgst(host: OpenSslHost, argv: readonly string[], prog = 'dgst
     if (verifying) {
       const errno = host.readErrno(signatureFile!);
       if (errno !== null) return fail(withErrors(host, `Error opening signature file ${signatureFile}`, openFailed(signatureFile!, 'rb', errno)));
-      const signature = fileTextToBytes(host.readFile(signatureFile!) ?? '');
+      const signature = fileTextToBytes(host.readFile(signatureFile!) ?? '').slice(0, largestSignature(key.value));
       if (signature.length === 0) return fail(`Error reading signature file ${signatureFile}`);
       signing = { kind: 'verify', key: key.value, signature };
     } else {
