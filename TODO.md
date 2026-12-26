@@ -355,33 +355,6 @@ dans `/var/log/vsftpd.log` (`logging.c` de vsftpd 3.0.5, lisible dans le
 tarball `vsftpd_3.0.5.orig.tar.gz` de archive.ubuntu.com) ; le simulateur
 n'ecrit rien.
 
-### [linux] des fichiers d'unite pour des paquets absents, et des unites statiques dites `enabled`
-
-Mesure avec `systemctl list-unit-files --type=service` sur un serveur :
-`apache2`, `mysql`, `postgresql`, `smbd`, `telnet`, `prometheus`… ont un
-fichier d'unite (`disabled`) alors que `dpkg -l` ne connait pas leur
-paquet : deux vues de la machine se contredisent. `systemd-journald`,
-`systemd-logind` et `dbus` sont `enabled`, la ou Ubuntu les livre sans
-section `[Install]` (`static`), et `networking.service` (ifupdown) n'existe
-pas sur un jammy netplan. `renderUnitFile` ecrit `WantedBy=multi-user.target`
-pour toute unite de base, et le demarrage n'allume que les unites
-`enabled` : rendre ces trois-la statiques suppose que le demarrage suive
-les `Wants=` des cibles. Le livre s'en tient a `list-units --state=running`
-et a `is-enabled` sur des unites nommees.
-
-### [linux] `dpkg -S` et `dpkg -L` repondent « need an action option »
-
-Mesure en preparant le chapitre 20 du livre de securite Linux :
-`dpkg -S /usr/sbin/vsftpd` et `dpkg -L vsftpd` repondent
-`dpkg: need an action option`, seul `-l` existe. Le vrai dpkg lit la liste
-complete des fichiers de chaque paquet (`/var/lib/dpkg/info/<paquet>.list`).
-La base des paquets du simulateur (`packages/PackageDatabase.ts`) n'en
-connait qu'une partie (`files`, `programFiles`, `units`) : un `-L` tire de
-la rendrait une liste amputee de `/usr/share/doc`, des pages de manuel et du
-reste, et un `-S` sur l'un de ces fichiers repondrait « no path found » a
-tort. Il faut d'abord que chaque paquet porte sa liste entiere, ecrite dans
-`/var/lib/dpkg/info` a l'installation.
-
 ### [linux] le terminal par defaut est a la fois une console et un pseudo-terminal
 
 Mesure en portant `under_ssh` de ufw. `who` et `last` montrent une connexion
@@ -680,10 +653,6 @@ mesure. L'alignement des erreurs de syntaxe SQL 23ai vers 19.3 (ORA-00920, 00933
 dictionnaire du conteneur 19.3. Les 281 packages dont la specification est livree chiffree (`wrapped`) et trois tres gros (`DBMS_BACKUP_RESTORE`, `DBMS_RCVMAN`,
 `DBMS_STATS_INTERNAL`) n'y sont pas : un membre inexistant de ceux-la est execute sans erreur. **Bloque par** : une specification chiffree ne montre
 ni ses constantes ni ses types, et refuser sur la seule liste des sous-programmes refuserait des noms valides.
-
-### [linux] une copie renommee d'un binaire n'imprime rien
-**Mesure** : `cp /bin/ls ./myls; ./myls` n'affiche rien ; un vrai Linux execute la copie.
-**Pourquoi ce n'est pas ferme** : releve en travaillant sur PATH, non analyse.
 
 ### [oracle] SQL*Plus : `SET MARKUP HTML ON` est refuse, et `CURSOR(...)` dans une liste SELECT aussi
 

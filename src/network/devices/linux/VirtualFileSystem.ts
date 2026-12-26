@@ -25,7 +25,7 @@ import { bytesToFileText, fileTextByteLength, fileTextToBytes, joinFileText } fr
 import { remembered } from '@/network/core/Remembered';
 import { simulationNowMs } from '../../core/SystemClock';
 import { SAMPLE_SCRIPTS } from './SampleScripts';
-import { binaryStubContent, SHIPPED_STUB_CONTENT } from './service/CriticalFiles';
+import { binaryStubContent, shippedProgramContent } from './service/CriticalFiles';
 import { DEBIAN_VERSION, OS_RELEASE } from './system/SystemInfo';
 import { SAVELOG_PATH, SAVELOG_SCRIPT } from './packages/DebianutilsFiles';
 import { NANO_PACKAGE_DIRECTORIES, NANO_PACKAGE_FILES, NANO_PACKAGE_LINKS } from './editors/nano/NanoPackageFiles';
@@ -786,11 +786,11 @@ export class VirtualFileSystem {
     this.createFileAt('/usr/sbin/nologin', binaryStubContent('nologin'), 0o755, 0, 0);
 
     this.mkdirp('/usr/lib/systemd', 0o755, 0, 0);
-    this.createFileAt('/usr/lib/systemd/systemd', SHIPPED_STUB_CONTENT, 0o755, 0, 0);
+    this.createFileAt('/usr/lib/systemd/systemd', shippedProgramContent('/usr/lib/systemd/systemd'), 0o755, 0, 0);
     this.createSymlink('/usr/sbin/init', '/lib/systemd/systemd', 0, 0);
 
     for (const bin of ['iptables', 'ipset', 'iptables-save', 'iptables-restore']) {
-      this.shipProgram(`/usr/sbin/${bin}`, binaryStubContent(bin));
+      this.shipProgram(`/usr/sbin/${bin}`);
     }
 
     // Create binaries (stubs) — placed in /usr/bin since /bin -> usr/bin
@@ -800,16 +800,16 @@ export class VirtualFileSystem {
       'id', 'whoami', 'groups', 'who', 'w', 'last', 'lastb', 'hostname', 'uname', 'tee', 'sleep',
       'kill', 'locate', 'updatedb', 'install'];
     for (const bin of binaries) {
-      this.shipProgram(`/usr/bin/${bin}`, binaryStubContent(bin));
+      this.shipProgram(`/usr/bin/${bin}`);
     }
     const usrBins = ['which', 'whereis', 'sudo'];
     for (const bin of usrBins) {
-      this.shipProgram(`/usr/bin/${bin}`, binaryStubContent(bin));
+      this.shipProgram(`/usr/bin/${bin}`);
     }
     const sbinBins = ['useradd', 'usermod', 'userdel', 'groupadd', 'groupmod', 'groupdel',
       'chpasswd'];
     for (const bin of sbinBins) {
-      this.shipProgram(`/usr/sbin/${bin}`, binaryStubContent(bin));
+      this.shipProgram(`/usr/sbin/${bin}`);
     }
 
     // Sample bash scripts for practice
@@ -818,12 +818,12 @@ export class VirtualFileSystem {
     }
   }
 
-  shipProgram(path: string, content: string): void {
+  shipProgram(path: string): void {
     const link = shippedLinkAt(path);
     const program = link?.program ?? path;
     if (!this.exists(program)) {
       this.mkdirp(program.slice(0, program.lastIndexOf('/')), 0o755, 0, 0);
-      this.createFileAt(program, link !== null && link.multiCall === false ? binaryStubContent(program === VIM_PROGRAM ? 'vim' : path.slice(path.lastIndexOf('/') + 1)) : content, 0o755, 0, 0);
+      this.createFileAt(program, program === VIM_PROGRAM ? binaryStubContent('vim') : shippedProgramContent(program, path), 0o755, 0, 0);
     }
     if (link === null) return;
     if (link.alternative !== null && !this.existsNoFollow(link.alternative.path)) {
@@ -1151,7 +1151,7 @@ export class VirtualFileSystem {
 
   mayLink(targetPath: string, newPath: string): Errno | null {
     if (this.isReadOnly(newPath, false)) return 'EROFS';
-    const target = this.resolveInode(targetPath);
+    const target = this.resolveInode(targetPath, false);
     if (this.isImmutable(target) || this.isAppendOnly(target)) return 'EPERM';
     return this.mayCreate(newPath);
   }
@@ -2295,7 +2295,7 @@ export class VirtualFileSystem {
   }
 
   createHardLink(path: string, targetPath: string): boolean {
-    const targetInode = this.resolveInode(targetPath);
+    const targetInode = this.resolveInode(targetPath, false);
     if (!targetInode || targetInode.type === 'directory') return false;
 
     const parent = this.resolveParent(path);

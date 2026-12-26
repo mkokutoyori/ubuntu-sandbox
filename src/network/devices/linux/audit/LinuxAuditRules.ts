@@ -10,7 +10,7 @@ import {
   type AuditEvent, type DecodedRule,
 } from './AuditRuleMatcher';
 import { compileRules } from './tools/AugenrulesTool';
-import { SHIPPED_STUB_CONTENT } from '../service/CriticalFiles';
+import { shippedProgramContent } from '../service/CriticalFiles';
 import { K } from './tools/AuditKernelConstants';
 import { msgTypeToName, nameToMsgType, type RuleData } from './tools/AuditctlLib';
 import { x86SyscallNumber } from './tools/AuditSyscallTables';
@@ -102,7 +102,7 @@ export function provisionAuditPackageFiles(vfs: VirtualFileSystem): void {
     vfs.writeFile('/etc/audit/plugins.d/af_unix.conf', SHIPPED_AUDISP_AF_UNIX_CONF, 0, 0, 0o137);
   }
   for (const program of ['audisp-syslog', 'audisp-af_unix']) {
-    if (!vfs.exists(`/usr/sbin/${program}`)) vfs.createFileAt(`/usr/sbin/${program}`, SHIPPED_STUB_CONTENT, 0o755, 0, 0);
+    if (!vfs.exists(`/usr/sbin/${program}`)) vfs.createFileAt(`/usr/sbin/${program}`, shippedProgramContent(program), 0o755, 0, 0);
   }
   if (!vfs.exists(AUDIT_PATHS.config)) {
     vfs.writeFile(AUDIT_PATHS.config, SHIPPED_AUDITD_CONF, 0, 0, 0o137);

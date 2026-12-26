@@ -26,7 +26,8 @@ import { initScriptsOf, isInitScriptPath, linkPackagedInitScripts, unlinkPackage
 import { initScriptPath } from '../service/RcLinks';
 import { PACKAGED_ALTERNATIVES, isManagedLink } from '../alternatives/PackagedAlternatives';
 import { commandsOfPackage } from '../commands/LinuxCommandPackages';
-import { canonicalBinPath, SHIPPED_STUB_CONTENT, STANDARD_BIN_PATHS } from '../service/CriticalFiles';
+import { MYSQL_SERVER_FILES, POSTGRESQL_COMMON_FILES } from './DatabaseServerFiles';
+import { canonicalBinPath, shippedProgramContent, STANDARD_BIN_PATHS } from '../service/CriticalFiles';
 
 export interface PackageHost extends PackageStateHost {
   readonly vfs: VirtualFileSystem;
@@ -45,6 +46,7 @@ export interface PackageHost extends PackageStateHost {
   };
   readonly userMgr: {
     getUser(name: string): { gid: number; uid?: number } | undefined;
+    getGroup(name: string): { gid: number } | undefined;
     useradd(name: string, options: UseraddOptions): unknown;
   };
   adduser(args: readonly string[]): unknown;
@@ -151,9 +153,31 @@ function provisionAide(host: PackageHost): void {
   host.vfs.chmod('/run/aide', 0o700);
 }
 
+function ownDirectories(host: PackageHost, account: string, directories: ReadonlyArray<readonly [path: string, mode: number, group?: string]>): void {
+  const user = host.userMgr.getUser(account);
+  for (const [path, mode, group] of directories) {
+    if (!host.vfs.exists(path)) host.vfs.mkdirp(path, 0o755, 0, 0);
+    host.vfs.chown(path, user?.uid ?? 0, (group === undefined ? user?.gid : host.userMgr.getGroup(group)?.gid) ?? 0);
+    host.vfs.chmod(path, mode);
+  }
+}
+
+function provisionMysqlServer(host: PackageHost): void {
+  unpackFiles(host, MYSQL_SERVER_FILES, ['/etc/mysql/conf.d']);
+  ownDirectories(host, 'mysql', [['/var/lib/mysql', 0o700], ['/var/lib/mysql-files', 0o700], ['/var/lib/mysql-keyring', 0o700], ['/var/log/mysql', 0o750, 'adm']]);
+}
+
+function provisionPostgresqlCommon(host: PackageHost): void {
+  unpackFiles(host, POSTGRESQL_COMMON_FILES, ['/etc/postgresql']);
+  ownDirectories(host, 'postgres', [['/var/lib/postgresql', 0o755], ['/etc/postgresql', 0o755], ['/run/postgresql', 0o2775]]);
+  ownDirectories(host, 'root', [['/var/log/postgresql', 0o1775, 'postgres']]);
+}
+
 const PWQUALITY_CONF = '/etc/security/pwquality.conf';
 
 const PROVISIONERS: Readonly<Record<string, (host: PackageHost) => void>> = {
+  'mysql-server-8.0': provisionMysqlServer,
+  'postgresql-common': provisionPostgresqlCommon,
   'netfilter-persistent': (host) => unpackFiles(host, NETFILTER_PERSISTENT_FILES, NETFILTER_PERSISTENT_DIRECTORIES),
   'iptables-persistent': provisionIptablesPersistent,
   'ipset-persistent': (host) => unpackFiles(host, IPSET_PERSISTENT_FILES, [IPTABLES_RULES_DIRECTORY]),
@@ -230,7 +254,7 @@ export function installPackage(host: PackageHost, entry: PackageEntry, version: 
     if (!host.vfs.exists(file)) host.vfs.createFileAt(file, PROGRAM_FILE_CONTENT, 0o644, 0, 0);
   }
   for (const binary of shippedCommandBinaries(entry)) {
-    if (!host.vfs.exists(binary)) host.vfs.createFileAt(binary, SHIPPED_STUB_CONTENT, programMode(binary), 0, 0);
+    if (!host.vfs.exists(binary)) host.vfs.createFileAt(binary, shippedProgramContent(binary), programMode(binary), 0, 0);
   }
   registerAlternatives(host, entry, 'install');
   unpackFiles(host, initScriptsOf(entry.name).map(({ name, content }) => ({ path: initScriptPath(name), content, mode: 0o755 })));

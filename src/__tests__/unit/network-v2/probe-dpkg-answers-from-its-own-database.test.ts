@@ -16,6 +16,9 @@
  *
  * Discrimination (worktree of the parent commit): 25 of the 26 cases fall.
  * The witness, a file of no package, passes either way.
+ * Later, when the lists became the whole archives: 3 of the 28 cases fall on
+ * the commit before (`-L sudo`, the file count of coreutils, what the
+ * installation makes); the others are its non-regression.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -50,10 +53,22 @@ describe('who owns this file', () => {
 
 describe('what a package holds', () => {
   it('lists files with their directories', async () => {
-    expect(await lines('dpkg -L sudo')).toEqual([
-      '/.', '/etc', '/etc/pam.d', '/etc/pam.d/sudo', '/etc/pam.d/sudo-i', '/etc/sudo.conf', '/etc/sudo_logsrvd.conf', '/etc/sudoers', '/etc/sudoers.d', '/etc/sudoers.d/README',
-      '/usr', '/usr/bin', '/usr/bin/sudo', '/usr/sbin', '/usr/sbin/visudo',
+    const listed = await lines('dpkg -L sudo');
+    expect(listed.slice(0, 9)).toEqual(['/.', '/etc', '/etc/pam.d', '/etc/pam.d/sudo', '/etc/pam.d/sudo-i', '/etc/sudo.conf', '/etc/sudo_logsrvd.conf', '/etc/sudoers', '/etc/sudoers.d']);
+    expect(listed).toEqual(expect.arrayContaining(['/usr/bin/sudoreplay', '/usr/share/man/man8/visudo.8.gz', '/usr/share/doc/sudo/copyright']));
+  });
+
+  it('knows every file of the archive, the documentation as much as the programs', async () => {
+    expect((await lines('dpkg -L coreutils')).length).toBe(367);
+    expect(await lines('dpkg -S /usr/share/man/man1/ls.1.gz /usr/bin/id /bin/ping')).toEqual(['coreutils: /usr/share/man/man1/ls.1.gz', 'coreutils: /usr/bin/id', 'iputils-ping: /bin/ping']);
+    expect(await run('dpkg -S /usr/lib/openssh/sftp-server')).toBe('openssh-sftp-server: /usr/lib/openssh/sftp-server');
+  });
+
+  it('does not claim what the installation makes: a link of update-alternatives, an account file', async () => {
+    expect(await lines('dpkg -S /usr/bin/awk /etc/passwd')).toEqual([
+      'dpkg-query: no path found matching pattern /usr/bin/awk', 'dpkg-query: no path found matching pattern /etc/passwd',
     ]);
+    expect(await run('wc -l < /var/lib/dpkg/info/sudo.list')).toBe(String((await lines('dpkg -L sudo')).length));
   });
 
   it('prints the paragraph of the status file, conffiles hashed', async () => {

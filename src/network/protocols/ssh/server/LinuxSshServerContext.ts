@@ -65,6 +65,8 @@ import { Fail2banAgent } from '../security/Fail2banAgent';
 import { readFail2banJail, type Fail2banJailSettings } from '../security/Fail2banJailConfig';
 import { IPAddress, IPv6Address } from '@/network/core/types';
 import { SshdAccessPolicy } from './SshdAccessPolicy';
+import type { RsyncAccounts } from '@/network/protocols/rsync/RsyncEntry';
+import { accountsOf } from '@/network/devices/linux/rsync/LinuxRsyncClient';
 import { isInternalSftp, sftpProgramOf, type SftpLaunch, type SftpServicePlan } from './SftpServicePlan';
 import { parseSftpServerArguments, SFTP_SERVER_USAGE, splitCommandWords } from '../sftp/server/SftpServerOptions';
 import { keysFromCommand } from './AuthorizedKeysCommand';
@@ -323,6 +325,10 @@ export class LinuxSshServerContext implements ISshServerContext {
     return Object.keys(algorithms).length === 0 ? {} : { algorithms };
   }
 
+  rsyncAccounts(): RsyncAccounts | null {
+    return this.executor === null || !this.vfs.exists('/usr/bin/rsync') ? null : accountsOf(this.userManager);
+  }
+
   accountNames(): SftpAccountNames {
     return {
       user: (uid) => this.userManager.uidToName(uid),
@@ -562,7 +568,7 @@ export class LinuxSshServerContext implements ISshServerContext {
   }
 
   getFilesystem(userCtx: SshUserContext, clientIp?: string): ISftpFileSystem {
-    const fs = new LinuxSftpFSAdapter(this.vfs, userCtx.uid, userCtx.gid);
+    const fs = new LinuxSftpFSAdapter(this.vfs, userCtx.uid, userCtx.gid, (path) => this.executor?.unixFileDevice(path) ?? 0);
     const chroot = this.chrootDirectoryFor(userCtx, clientIp);
     return chroot ? new ChrootedSftpFileSystem(fs, chroot) : fs;
   }
