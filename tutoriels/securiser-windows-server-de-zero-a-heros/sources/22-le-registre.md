@@ -113,7 +113,7 @@ Une clé a une liste de droits, exactement comme un dossier au chapitre 7 :
 
 {{step:ch22-droits}}
 
-Les administrateurs peuvent tout. Les utilisateurs ont `ReadKey` : lire, et c'est tout. `IsInherited` à `True` signifie que ces droits viennent de la clé du dessus. Ouvrons une console dans la session de Julien, sur le serveur, et vérifions (l'invite n'a pas changé de dossier, mais c'est bien lui qui tape) :
+Les administrateurs peuvent tout. Les utilisateurs ont `ReadKey` : lire, et c'est tout. `IsInherited` à `True` signifie que ces droits viennent de la clé du dessus. Ouvrons une console dans la session de Julien, sur le serveur, et vérifions. L'invite le dit : c'est bien lui qui tape.
 
 {{step:ch22-julien}}
 
@@ -127,7 +127,7 @@ Quelques mois plus tard, toujours dans la session de Julien :
 
 {{step:ch22-julien-gagne}}
 
-La sauvegarde du cabinet partirait désormais chez le pirate. Personne n'a volé de mot de passe ni contourné le pare-feu : la porte était ouverte de l'intérieur. Refermons-la et remettons la bonne adresse, grâce à notre export :
+Un programme de sauvegarde qui lirait cette adresse enverrait désormais ses copies chez le pirate. Personne n'a volé de mot de passe ni contourné le pare-feu : la porte était ouverte de l'intérieur. Refermons-la et remettons la bonne adresse, grâce à notre export :
 
 {{step:ch22-refermer}}
 

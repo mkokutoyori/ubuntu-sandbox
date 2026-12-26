@@ -190,7 +190,7 @@ Notre `controle.ps1` surveille les services et les ports. Ajoutons-lui la mémoi
 
 {{step:ch25-controle}}
 
-Quatre lignes de plus : l'audit est-il toujours celui de `audit.csv` ? Combien d'échecs depuis hier ? Le journal a-t-il été effacé ? L'envoi est-il à jour ? Ce matin, la troisième dit la vérité : `1`. C'est notre intrus.
+Quatre lignes de plus : l'audit est-il toujours celui de `audit.csv` ? Combien d'échecs depuis hier ? Le journal a-t-il été effacé ? L'envoi est-il à jour ? Ce matin, la troisième dit la vérité : `1`. C'est notre intrus. La deuxième dit `0`, et c'est sa faute aussi : les cinq essais de tout à l'heure ont disparu avec le journal. Le Linux, lui, les a gardés.
 
 Et pour l'œil humain, voici la ronde que nous ferons désormais :
 

@@ -77,7 +77,7 @@ Une demi-heure par serveur, une fois par trimestre, et après chaque grand chang
 
 | ✓ | À vérifier | Comment | Ch. |
 |---|------------|---------|-----|
-| ☐ | Le contrôleur ne rend aucun autre service | `Get-WindowsFeature` | 32 |
+| ☐ | Le contrôleur ne rend aucun autre service | `Get-WindowsFeature` | 27, 32 |
 | ☐ | Les quatre groupes tout-puissants sont courts | `Get-ADGroupMember -Recursive` | 31 |
 | ☐ | Aucun compte abandonné | `Search-ADAccount -AccountInactive -UsersOnly` | 28 |
 | ☐ | Aucun mot de passe éternel | `Search-ADAccount -PasswordNeverExpires` | 31 |

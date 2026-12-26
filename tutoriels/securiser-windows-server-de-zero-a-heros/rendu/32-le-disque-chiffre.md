@@ -53,7 +53,7 @@ Display Name                                            Name                    
 [ ] BitLocker Drive Encryption                          BitLocker                  InstallPending
 ```
 
-`Restart Needed` vaut `Yes`, et `Exit Code` commence par `SuccessRest…` : installé, mais il faut redémarrer. `Install State` le confirme avec `InstallPending`, « installation en attente ». Rappelez-vous le chapitre 18 : un redémarrage se prévoit, et l'on prévient les collègues. Ici, il est midi, la comptabilité déjeune.
+`Restart Needed` vaut `Yes`, et `Exit Code` commence par `SuccessRest…` : installé, mais il faut redémarrer. `Install State` le confirme avec `InstallPending`, « installation en attente ». Rappelez-vous le chapitre 18 : un redémarrage se prévoit, et l'on prévient les collègues. Ici, il est à peine plus de sept heures du matin, la comptabilité n'est pas arrivée.
 
 ```powershell
 PS C:\Users\Administrator> Restart-Computer
@@ -153,7 +153,7 @@ Data            D:         50.00 EncryptionInProgress   40         {Password, Re
 
 Quarante-huit chiffres, en huit groupes. Windows nous dit lui-même quoi en faire : l'enregistrer **ailleurs que sur cette machine**. Une clé de secours enregistrée sur `C:\` part avec le voleur ; enregistrée sur `D:`, elle est enfermée dans le coffre qu'elle doit ouvrir. Le second cas est arrivé à plus de gens que vous ne le croyez.
 
-Chez Arpège, elle ira sur une feuille, dans le coffre-fort du patron, avec le nom du serveur, la lettre du disque et l'**identifiant** du protecteur. Cet identifiant n'est pas secret : c'est l'étiquette qui dira, le jour venu, quelle feuille essayer.
+Chez Arpège, elle ira sur une feuille, dans le coffre-fort du patron, avec le nom du serveur, la lettre du disque et l'**identifiant** du protecteur, que `(Get-BitLockerVolume D:).KeyProtector` affiche. Cet identifiant n'est pas secret : c'est l'étiquette qui dira, le jour venu, quelle feuille essayer.
 
 ### Dans la peau du voleur
 
