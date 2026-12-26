@@ -26,6 +26,10 @@ import { registerDeviceFamily } from './deviceFamilies';
 import '@/shell/linuxShells';
 import { ikePayloadLength } from '../ipsec/exchange/IkeWire';
 import { copyRlimits, rlimitOf, setRlimit, type ResourceLimits } from './linux/limits/ResourceLimits';
+import { DEFAULT_LISTENER } from '@/database/oracle/listener/ListenerConfiguration';
+import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
+import { listenerUnitName } from '@/database/oracle/listener/ListenerUnit';
+import { renderInstalledUnit, type SystemdUnitSpec } from './linux/service/InstalledUnit';
 import type { ServiceSocketServer } from './linux/ports/ServiceSocketServer';
 import { mentionsNetworkPath } from '@/bash/runtime/ShellConnection';
 import { ShellNetworkPort } from './linux/ShellNetworkPort';
@@ -2092,6 +2096,7 @@ export abstract class LinuxMachine extends EndHost
     // posée hors de la projection. Il déclare donc son serveur — APRÈS
     // l'avoir ouverte — sinon `ss` cacherait un port joignable, l'erreur
     // symétrique de celle que §P0 corrige et tout aussi trompeuse.
+    this.executor.registerServiceSocketServer(listenerUnitName(ORACLE_CONFIG.SID, DEFAULT_LISTENER), this.bootTnsSockets);
     this.executor.registerServiceSocketServer('systemd-resolved', {
       open: () => this.resolvedStubBound,
       close: () => { /* le stub appartient au resolver, pas à la projection */ },
@@ -6922,49 +6927,11 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.serviceMgr.status(name)?.mainPid;
   }
 
-  installSystemdUnit(
-    spec: {
-      name: string;
-      description: string;
-      execStart: string;
-      execStop?: string;
-      user?: string;
-      after?: string[];
-      partOf?: string;
-      wantedBy?: string;
-      listener?: {
-        processName: string;
-        daemonCommand?: string;
-        sockets: { port: number; protocol: 'tcp' | 'udp'; address?: string }[];
-      };
-    },
-    desired: 'active' | 'inactive',
-  ): void {
-    const path = `/etc/systemd/system/${spec.name}.service`;
-    const lines: string[] = [
-      '[Unit]',
-      `Description=${spec.description}`,
-    ];
-    if (spec.after && spec.after.length > 0) {
-      lines.push(`After=${spec.after.map(a => a.endsWith('.target') || a.endsWith('.service') ? a : a + '.service').join(' ')}`);
+  installSystemdUnit(spec: SystemdUnitSpec, desired: 'active' | 'inactive'): void {
+    const text = renderInstalledUnit(spec);
+    if (this.executor.vfs.readFile(`/lib/systemd/system/${spec.name}.service`) !== text) {
+      this.executor.vfs.writeFile(`/etc/systemd/system/${spec.name}.service`, text, 0, 0, 0o022);
     }
-    if (spec.partOf) lines.push(`PartOf=${spec.partOf}`);
-    lines.push(
-      '',
-      '[Service]',
-      'Type=simple',
-      `ExecStart=${spec.execStart}`,
-    );
-    if (spec.execStop) lines.push(`ExecStop=${spec.execStop}`);
-    if (spec.user) lines.push(`User=${spec.user}`);
-    lines.push(
-      'Restart=on-failure',
-      '',
-      '[Install]',
-      `WantedBy=${spec.wantedBy ?? 'multi-user.target'}`,
-      '',
-    );
-    this.executor.vfs.writeFile(path, lines.join('\n'), 0, 0, 0o022);
     const mgr = this.executor.serviceMgr;
     mgr.mirrorUnit(spec.name);
     // Declare the unit's sockets/daemon BEFORE the reload so the scan

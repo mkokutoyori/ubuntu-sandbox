@@ -27,10 +27,8 @@
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import type { Equipment } from '@/network/equipment/Equipment';
 import { DEFAULT_LISTENER } from '@/database/oracle/listener/ListenerConfiguration';
-import { ORACLE_HOME_BIN } from '@/database/oracle/client/LocalInstance';
-import { ORACLE_HOME_PROGRAMS } from '@/database/oracle/client/homePrograms';
-import { ORACLE_OS_GID, ORACLE_OS_UID } from '@/database/oracle/OracleConfig';
-import { binaryStubContent } from '@/network/devices/linux/service/CriticalFiles';
+import { listenerUnit, listenerUnitName } from '@/database/oracle/listener/ListenerUnit';
+import type { SystemdUnitSpec } from '@/network/devices/linux/service/InstalledUnit';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 
 /** Minimal capability surface this adapter needs from the device. */
@@ -42,32 +40,6 @@ export interface SystemdHost {
    * start/stop the service.
    */
   installSystemdUnit(spec: SystemdUnitSpec, desired: 'active' | 'inactive'): void;
-}
-
-export interface SystemdUnitSpec {
-  /** Unit name without the .service suffix. */
-  name: string;
-  description: string;
-  /** Path-like exec command. */
-  execStart: string;
-  /** Optional exec for graceful stop. */
-  execStop?: string;
-  /** Run-as user. */
-  user?: string;
-  /** Ordering hint — comma-separated dependency unit names (no .service). */
-  after?: string[];
-  partOf?: string;
-  wantedBy?: string;
-  /**
-   * Listener identity: the sockets the unit opens while active and the
-   * daemon process it leaves behind. The host's port projection uses it
-   * to keep netstat/ss/ps coherent with the service state.
-   */
-  listener?: {
-    processName: string;
-    daemonCommand?: string;
-    sockets: { port: number; protocol: 'tcp' | 'udp'; address?: string }[];
-  };
 }
 
 export interface OracleSystemdSyncCtx {
@@ -161,20 +133,9 @@ export class OracleSystemdSync {
   }
 }
 
-const RESTART_UNIT = 'oracle-ohasd.service';
-
-export interface SystemFileHost {
-  installSystemFile(path: string, content: string, uid?: number, gid?: number, mode?: number): boolean;
-}
-
 export function listenerStoppedOn(host: unknown, sid: string): boolean {
   const machine = host as { isServiceActive?: (name: string) => boolean } | null;
   return typeof machine?.isServiceActive === 'function' && !machine.isServiceActive(listenerUnitName(sid, DEFAULT_LISTENER));
-}
-
-export function installBootListener(host: SystemdHost & SystemFileHost, sid: string): void {
-  host.installSystemFile(`${ORACLE_HOME_BIN}/lsnrctl`, binaryStubContent('lsnrctl'), ORACLE_OS_UID, ORACLE_OS_GID, ORACLE_HOME_PROGRAMS.lsnrctl);
-  host.installSystemdUnit(listenerUnit(sid, DEFAULT_LISTENER, 1521), 'active');
 }
 
 function databaseUnit(sid: string): SystemdUnitSpec {
@@ -185,29 +146,5 @@ function databaseUnit(sid: string): SystemdUnitSpec {
     execStop:  '/u01/app/oracle/product/19c/dbhome_1/bin/dbshut',
     user: 'oracle',
     after: ['oracle-listener-' + sid, 'network-online.target'],
-  };
-}
-
-export function listenerUnitName(sid: string, listener: string): string {
-  return listener === DEFAULT_LISTENER ? `oracle-listener-${sid}` : `oracle-listener-${sid}-${listener.toLowerCase()}`;
-}
-
-function listenerUnit(sid: string, listener: string, port: number): SystemdUnitSpec {
-  const named = listener === DEFAULT_LISTENER ? '' : ` ${listener}`;
-  return {
-    name: listenerUnitName(sid, listener),
-    description: `Oracle TNS Listener (SID=${sid})`,
-    execStart: '/u01/app/oracle/product/19c/dbhome_1/bin/lsnrctl start' + named,
-    execStop:  '/u01/app/oracle/product/19c/dbhome_1/bin/lsnrctl stop' + named,
-    user: 'oracle',
-    partOf: RESTART_UNIT,
-    wantedBy: RESTART_UNIT,
-    // lsnrctl is only the launcher; the daemon that stays behind and
-    // owns TCP 1521 is tnslsnr — that's what ps and netstat -p show.
-    listener: {
-      processName: 'tnslsnr',
-      daemonCommand: '/u01/app/oracle/product/19c/dbhome_1/bin/tnslsnr ' + listener + ' -inherit',
-      sockets: [{ port, protocol: 'tcp' }],
-    },
   };
 }
