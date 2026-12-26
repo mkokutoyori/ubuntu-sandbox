@@ -46,8 +46,8 @@ import { attachSftpServer } from '@/network/protocols/ssh/sftp/server/LocalSftpS
 import { sftpProgramOf } from '@/network/protocols/ssh/server/SftpServicePlan';
 import { SshUserContext } from '@/network/protocols/ssh/SshUserContext';
 import { accessDenied, accessIdentities, guardedFileSystem, principalOf, type FsPrincipal, type FsRight } from './windows/WindowsFsAccess';
-import type { RegistryRight } from './windows/RegistryAccess';
-import { fileSddl } from './windows/FileSddl';
+import type { RegistryRight, RegistrySecurity } from './windows/RegistryAccess';
+import { fileSddl, ownedFileSddl, registryKeySddl, type SidLookup } from './windows/FileSddl';
 import { posixClientFlags, seedWindowsOpenSshFiles } from './windows/WindowsOpenSshFiles';
 import { keygenAgentOf } from '@/network/protocols/ssh/keygen/KeygenAgentPort';
 import { verboseConnectionOf, verboseTranscript, windowsClient } from '@/network/protocols/ssh/client/ConnectionTranscript';
@@ -1098,7 +1098,19 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   fileSddlOf(descriptor: WinSecurityDescriptor): string {
-    return fileSddl(descriptor, { sidOf: (principal) => (this.principalKey(principal).includes('\\') ? undefined : this.userMgr.getGroup(accountNameOf(principal))?.sid) ?? this.principalSid(principal) });
+    return fileSddl(descriptor, this.sidLookup());
+  }
+
+  ownedFileSddlOf(descriptor: WinSecurityDescriptor, group: string): string {
+    return ownedFileSddl(descriptor, group, this.sidLookup());
+  }
+
+  registryKeySddlOf(security: RegistrySecurity, group: string): string {
+    return registryKeySddl(security, group, this.sidLookup());
+  }
+
+  private sidLookup(): SidLookup {
+    return { sidOf: (principal) => (this.principalKey(principal).includes('\\') ? undefined : this.userMgr.getGroup(accountNameOf(principal))?.sid) ?? this.principalSid(principal) };
   }
 
   /**

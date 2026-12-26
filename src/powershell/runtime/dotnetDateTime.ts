@@ -1,9 +1,10 @@
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { TimeZone } from '@/network/core/time/TimeZone';
+import { OffsetDate } from '@/network/core/time/OffsetDate';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { parseGnuDate } from '@/network/core/time/GnuDateInput';
 import { isDaylightSavingAt, observesDaylightSaving, offsetMinutesAt, standardOffsetMinutes, utcMsForLocal } from '@/network/core/time/TimeZoneRegistry';
-import { WINDOWS_TIME_ZONES, windowsZoneDisplayName, windowsZoneNameAt, type WindowsTimeZone } from '@/network/core/time/WindowsTimeZones';
+import { windowsZoneById, windowsZoneDisplayName, windowsZoneNameAt, windowsZoneOf, windowsZonesInOrder, type WindowsTimeZone } from '@/network/core/time/WindowsTimeZones';
 import { PSRuntimeError } from './PSRuntime';
 import type { PSProviders } from '@/powershell/providers/PSProviders';
 import { makeTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
@@ -67,7 +68,20 @@ function shifted(d: Date, unit: 'year' | 'month' | 'day', amount: number): Date 
   return copy;
 }
 
+function offsetDateMember(d: OffsetDate, member: string): PSValue | undefined {
+  switch (member) {
+    case 'offset': return makeTimeSpan(d.offsetMinutes() * 60_000);
+    case 'datetime': return new ZonedDate(d.getTime(), d.zoneOrNull()) as unknown as PSValue;
+    case 'utcdatetime': return new ZonedDate(d.getTime(), null) as unknown as PSValue;
+    case 'tounixtimeseconds': return () => Math.floor(d.getTime() / 1000);
+    case 'tounixtimemilliseconds': return () => d.getTime();
+    default: return undefined;
+  }
+}
+
 export function dateMember(d: Date, member: string): PSValue {
+  const ofOffset = d instanceof OffsetDate ? offsetDateMember(d, member) : undefined;
+  if (ofOffset !== undefined) return ofOffset;
   const add = (ms: number) => (n: PSValue) => likeDate(d, d.getTime() + Number(n) * ms) as unknown as PSValue;
   switch (member) {
     case 'year': return d.getFullYear();
@@ -226,11 +240,10 @@ export function timeZoneInfoStatics(providers: PSProviders): Record<string, PSVa
   const now = () => machineDate(providers).getTime();
   const current = (): Record<string, PSValue> => {
     const iana = providers.identity?.timezone ?? 'Etc/UTC';
-    const entry = WINDOWS_TIME_ZONES.find((z) => z.iana === iana) ?? WINDOWS_TIME_ZONES[0];
-    return zoneInfoObject(entry, now());
+    return zoneInfoObject(windowsZoneOf(iana), now());
   };
   const byId = (id: string): Record<string, PSValue> | null => {
-    const entry = WINDOWS_TIME_ZONES.find((z) => z.id.toLowerCase() === id.toLowerCase());
+    const entry = windowsZoneById(id);
     return entry === undefined ? null : zoneInfoObject(entry, now());
   };
   const convert = (when: PSValue, target: PSValue, direction: 'fromUtc' | 'toUtc'): PSValue => {
@@ -249,7 +262,7 @@ export function timeZoneInfoStatics(providers: PSProviders): Record<string, PSVa
       if (found === null) throw new PSRuntimeError(`Exception calling "FindSystemTimeZoneById" with "1" argument(s): "The time zone ID '${String(id)}' was not found on the local computer."`);
       return found as PSValue;
     },
-    getsystemtimezones: () => WINDOWS_TIME_ZONES.map((z) => zoneInfoObject(z, now())) as PSValue,
+    getsystemtimezones: () => windowsZonesInOrder(now()).map((z) => zoneInfoObject(z, now())) as PSValue,
     converttimefromutc: (when: PSValue, target: PSValue) => convert(when, target, 'fromUtc'),
     converttimetoutc: (when: PSValue, source: PSValue) => convert(when, source, 'toUtc'),
   } as Record<string, PSValue>;
