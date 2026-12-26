@@ -2967,9 +2967,7 @@ class WindowsScheduledTaskAdapter implements IScheduledTaskProvider {
     return this.pc.simulatedDate();
   }
   setNow(epochMs: number): boolean {
-    if (!this.pc.getUserManager().isCurrentUserAdmin()) return false;
-    this.pc.setSystemTime(epochMs);
-    return true;
+    return this.pc.changeSystemTime(epochMs);
   }
 }
 

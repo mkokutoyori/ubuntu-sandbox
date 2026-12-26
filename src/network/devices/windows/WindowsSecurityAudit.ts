@@ -13,7 +13,7 @@
  */
 
 import { nanosecondStamp } from './eventlog/NanosecondStamp';
-import type { WindowsLogonDetails, WindowsLogonFailureCause } from './events';
+import type { WindowsLogonDetails, WindowsLogonFailureCause, WindowsPrivilegeUsedPayload } from './events';
 import type { AuditedRight } from './WindowsFileSystem';
 import { shippedImagePath } from './WinPrograms';
 import { START_TYPE_CODES, type ServiceStartType } from './WindowsServiceManager';
@@ -525,13 +525,10 @@ export class WindowsSecurityAudit {
     });
   }
 
-  /** 4673 — un appel de service privilégié. */
-  privilegedServiceCalled(
-    service: string, privilege: string, processName: string, account: string,
-  ): void {
-    this.record(SECURITY_EVENT.PRIVILEGED_SERVICE_CALLED, 'SuccessAudit', {
-      ...this.subjectFields(account), ObjectServer: 'Security', Service: service, PrivilegeList: privilege,
-      ProcessId: '0x0', ProcessName: processName,
+  privilegedServiceCalled(use: Pick<WindowsPrivilegeUsedPayload, 'privilege' | 'server' | 'actor' | 'processId' | 'processName' | 'granted'>): void {
+    this.record(SECURITY_EVENT.PRIVILEGED_SERVICE_CALLED, use.granted ? 'SuccessAudit' : 'FailureAudit', {
+      ...this.subjectFields(use.actor), ObjectServer: use.server, Service: '-', PrivilegeList: use.privilege,
+      ProcessId: hex(use.processId), ProcessName: use.processName,
     });
   }
 

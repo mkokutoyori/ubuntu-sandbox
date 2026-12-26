@@ -252,8 +252,7 @@ export function cmdChcp(args: string[]): string {
 
 /** date /t — print today's date in MM/DD/YYYY (en-US), in the machine's zone. */
 export interface SystemClockControl {
-  readonly isAdmin: boolean;
-  set(epochMs: number): void;
+  set(epochMs: number): boolean;
 }
 
 const PRIVILEGE_NOT_HELD = 'A required privilege is not held by the client.';
@@ -292,12 +291,10 @@ export function cmdDate(args: string[], timezone: string, nowMs: number, clock?:
   const zone = TimeZone.parse(timezone) ?? TimeZone.of('UTC');
   const requested = args.find((arg) => arg.toLowerCase() !== '/t');
   if (requested !== undefined && clock !== undefined) {
-    if (!clock.isAdmin) return PRIVILEGE_NOT_HELD;
     const date = parseNewDate(requested);
     if (date === null) return DATE_REFUSED;
     const current = partsAt(zone, nowMs);
-    clock.set(utcMsForLocal(zone, Date.UTC(date.year, date.month - 1, date.day, current.hour, current.minute, current.second, ((nowMs % 1000) + 1000) % 1000)));
-    return '';
+    return clock.set(utcMsForLocal(zone, Date.UTC(date.year, date.month - 1, date.day, current.hour, current.minute, current.second, ((nowMs % 1000) + 1000) % 1000))) ? '' : PRIVILEGE_NOT_HELD;
   }
   const local = partsAt(zone, nowMs);
   const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -312,12 +309,10 @@ export function cmdTime(args: string[], timezone: string, nowMs: number, clock?:
   const zone = TimeZone.parse(timezone) ?? TimeZone.of('UTC');
   const requested = args.filter((arg) => arg.toLowerCase() !== '/t').join(' ');
   if (requested !== '' && clock !== undefined) {
-    if (!clock.isAdmin) return PRIVILEGE_NOT_HELD;
     const time = parseNewTime(requested);
     if (time === null) return TIME_REFUSED;
     const current = partsAt(zone, nowMs);
-    clock.set(utcMsForLocal(zone, Date.UTC(current.year, current.month - 1, current.day, time.hour, time.minute, time.second, time.millisecond)));
-    return '';
+    return clock.set(utcMsForLocal(zone, Date.UTC(current.year, current.month - 1, current.day, time.hour, time.minute, time.second, time.millisecond))) ? '' : PRIVILEGE_NOT_HELD;
   }
   const local = partsAt(zone, nowMs);
   const min = String(local.minute).padStart(2, '0');

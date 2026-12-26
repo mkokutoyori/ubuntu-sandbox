@@ -1,11 +1,13 @@
 import { FIREWALL_PROVIDER } from '../firewallOperationalLog';
 import { WINRM_EVENTS, WINRM_PROVIDER, type WinRmEventId } from '../server/winrm/WinRmEvents';
+import { privilegeUseSubcategory } from '../security/UserRights';
 import { AUDIT_CATEGORIES } from '../WindowsAuditCategoryCatalog';
 
 export interface EventClassified {
   readonly source: string;
   readonly eventId: number;
   readonly entryType: string;
+  readonly data?: Record<string, string>;
 }
 
 export interface EventDescriptor {
@@ -54,6 +56,7 @@ const TASK_IDS: Record<string, number> = {
   'Other Object Access Events': 12804,
   'File Share': 12808,
   'Sensitive Privilege Use': 13056,
+  'Non Sensitive Privilege Use': 13057,
   'Process Creation': 13312,
   'Process Termination': 13313,
   'Audit Policy Change': 13568,
@@ -109,7 +112,10 @@ const SCRIPT_BLOCK_INVOCATION: Record<number, { taskId: number; taskName: string
 
 const EVENT_VERSIONS: Record<number, number> = { 4616: 1, 4624: 2, 4625: 0, 4776: 0, 4634: 0, 4672: 0, 4688: 2, 4689: 0 };
 
-function auditTaskName(eventId: number): string | null {
+const PRIVILEGED_SERVICE_CALLED = 4673;
+
+function auditTaskName({ eventId, data }: EventClassified): string | null {
+  if (eventId === PRIVILEGED_SERVICE_CALLED) return privilegeUseSubcategory(data?.PrivilegeList ?? '');
   const explicit = ACCOUNT_MANAGEMENT_EXTRA.get(eventId);
   if (explicit !== undefined) return explicit;
   const owner = AUDIT_CATEGORIES.find((sub) => sub.governs.includes(eventId));
@@ -129,7 +135,7 @@ export function describeEvent(event: EventClassified): EventDescriptor {
       taskName = 'Log clear';
       taskId = LOG_CLEAR_TASK;
     } else {
-      taskName = auditTaskName(event.eventId);
+      taskName = auditTaskName(event);
       taskId = taskName === null ? 0 : (TASK_IDS[taskName] ?? 0);
     }
   } else if (provider === EVENTLOG_PROVIDER && (event.eventId === 104 || event.eventId === 1102)) {

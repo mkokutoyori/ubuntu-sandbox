@@ -353,7 +353,7 @@ import { NETWORK_LOGON, REMOTE_INTERACTIVE_LOGON, RdpServerHandler } from './win
 import { connectRdp, dialRdp, type RdpConnection, type RdpDialResult } from './windows/server/rdp/RdpClient';
 import type { RdpDesktop, RdpDesktopScreen } from './windows/server/rdp/RdpMessages';
 import { generateRsaKeyPair, type RsaKeyPair } from '@/crypto/rsa';
-import { WindowsPowerControl } from './windows/power/WindowsPowerControl';
+import { WindowsPowerControl, type PrivilegeExercise } from './windows/power/WindowsPowerControl';
 import { WindowsUpdateAgent } from './windows/updates/WindowsUpdateAgent';
 import { WSUS_PORT, WsusServerHandler } from './windows/server/wsus/WsusRole';
 import { LPD_PORT, LpdServerHandler } from './windows/server/print/LpdTransport';
@@ -6781,21 +6781,39 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   announceGroupEnumeration(kind: 'user-groups' | 'group-members', target: string, processName: string): void {
+    this.userMgr.recordGroupEnumeration(kind, target, this.runningPidOf(processName), processName);
+  }
+
+  private exercisePrivilege({ privilege, server, processName }: PrivilegeExercise): boolean {
+    const granted = this.currentAccessToken()?.privileges.some((held) => held.definition.name === privilege) ?? false;
+    this.getBus().publish({
+      topic: 'windows.privilege.used',
+      payload: { deviceId: this.id, privilege, server, actor: this.userMgr.currentUser, processId: this.runningPidOf(processName), processName, granted },
+    });
+    return granted;
+  }
+
+  private runningPidOf(processName: string): number {
     const image = processName.slice(processName.lastIndexOf('\\') + 1);
-    this.userMgr.recordGroupEnumeration(kind, target, this.procMgr.getProcessesByName(image)[0]?.pid ?? 0, processName);
+    const host = this.procMgr.getProcessesByName(image)[0]
+      ?? (image === 'pwsh.exe' ? this.procMgr.getProcessesByName('powershell.exe')[0] : undefined);
+    return host?.pid ?? 0;
+  }
+
+  changeSystemTime(epochMs: number, processName = POWERSHELL_HOST_APPLICATION): boolean {
+    if (!this.exercisePrivilege({ privilege: 'SeSystemtimePrivilege', server: 'Security', processName })) return false;
+    this.setSystemTime(epochMs, processName);
+    return true;
   }
 
   setSystemTime(epochMs: number, processName = POWERSHELL_HOST_APPLICATION): void {
     const previousMs = this.clockPort.wall();
     this.clockPort.set(epochMs);
-    const image = processName.slice(processName.lastIndexOf('\\') + 1);
-    const host = this.procMgr.getProcessesByName(image)[0]
-      ?? (image === 'pwsh.exe' ? this.procMgr.getProcessesByName('powershell.exe')[0] : undefined);
     this.getBus().publish({
       topic: 'windows.system.time-changed',
       payload: {
         deviceId: this.id, previousMs, newMs: this.clockPort.wall(), actor: this.userMgr.currentUser,
-        processId: host?.pid ?? 0, processName,
+        processId: this.runningPidOf(processName), processName,
       },
     });
   }
@@ -7210,7 +7228,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   private cmdClock(): WinSys.SystemClockControl {
-    return { isAdmin: this.userMgr.isCurrentUserAdmin(), set: (epochMs) => this.setSystemTime(epochMs, 'C:\\Windows\\System32\\cmd.exe') };
+    return { set: (epochMs) => this.changeSystemTime(epochMs, 'C:\\Windows\\System32\\cmd.exe') };
   }
 
   private cmdDate(args: string[]): string {
@@ -8024,7 +8042,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   readonly power: WindowsPowerControl = new WindowsPowerControl({
     computer: () => this.hostname.toUpperCase(),
     user: () => `${this.getEnvVars().get('USERDOMAIN') ?? this.hostname.toUpperCase()}\\${this.userMgr.currentUser}`,
-    holdsPrivilege: (name) => this.currentAccessToken()?.privileges.some((privilege) => privilege.definition.name === name) ?? false,
+    exercisePrivilege: (use) => this.exercisePrivilege(use),
     record: (eventId, message) => { this.eventLog.writeEventLog('System', 'User32', eventId, 'Information', message); },
     runRemote: (computer, line) => {
       const outcome = this.runRemoteCommand(computer, line);

@@ -486,20 +486,22 @@ export class PSParser {
     return this.isIncrDecr() && !this.standsAlone();
   }
 
+  private startsSignedToken(): boolean {
+    const sign = this.peek();
+    const suite = this.peekAt(1);
+    return (sign.type === PSTokenType.MINUS || sign.type === PSTokenType.PLUS) && suite !== undefined
+      && suite.type === PSTokenType.WORD && suite.position.offset === sign.position.offset + 1;
+  }
+
   private startsDoubleDashedWord(): boolean {
     return this.startsDoubleDashedToken() && this.peekAt(1)?.type === PSTokenType.WORD;
   }
 
   private startsCommandArgument(): boolean {
-    if (this.startsDashedGenericToken() || this.startsDoubleDashedToken()) return true;
+    if (this.startsDashedGenericToken() || this.startsDoubleDashedToken() || this.startsSignedToken()) return true;
     const t = this.peek().type;
     if ((t === PSTokenType.MINUS || t === PSTokenType.PLUS) && this.standsAlone()) return true;
     if (this.canStartExpression()) return true;
-    if (t === PSTokenType.PLUS) {
-      const suite = this.peekAt(1);
-      if (suite !== undefined && suite.type === PSTokenType.WORD
-          && suite.position.offset === this.peek().position.offset + 1) return true;
-    }
     if (BAREWORD_LEADERS.has(t) || t === PSTokenType.DOT || t === PSTokenType.RANGE) return true;
     return t === PSTokenType.WORD && this.peekAt(1)?.type !== PSTokenType.LBRACE;
   }
@@ -756,7 +758,7 @@ export class PSParser {
    */
   private parseCommandArgumentAtom(): PSExpression {
     if (this.startsDashedGenericToken()) return this.parseBareword(false, true);
-    if (this.startsDoubleDashedToken()) return this.parseBareword(false);
+    if (this.startsDoubleDashedToken() || this.startsSignedToken()) return this.parseBareword(false);
     const tok = this.peek();
     if ((tok.type === PSTokenType.MINUS || tok.type === PSTokenType.PLUS) && this.standsAlone()) {
       return this.parseBareword(false);
@@ -766,7 +768,7 @@ export class PSParser {
     // parsePostfixExpression alone can't consume the prefix sign.
     if (tok.type === PSTokenType.PLUS) {
       const suite = this.peekAt(1);
-      if (suite !== undefined && (suite.type === PSTokenType.WORD || suite.type === PSTokenType.VARIABLE)
+      if (suite !== undefined && suite.type === PSTokenType.VARIABLE
           && suite.position.offset === tok.position.offset + 1) {
         return this.parseBareword(false);
       }
@@ -983,7 +985,7 @@ export class PSParser {
       takeParameters();
       while (!this.isAtEnd() && !this.isTerminator() && !this.check(PSTokenType.PIPE)
              && !this.isRedirection()
-             && (this.canStartExpression() || this.startsDashedGenericToken() || this.startsDoubleDashedToken())) {
+             && (this.canStartExpression() || this.startsDashedGenericToken() || this.startsDoubleDashedToken() || this.startsSignedToken())) {
         const argument = this.parseCommandArgument();
         args.push(argument);
         sequence.push(argument);
