@@ -40,13 +40,6 @@ userdel: stagiaire mail spool (/var/mail/stagiaire) not found
 root@srv-tilleuls:/srv/dossiers# id stagiaire
 id: ‘stagiaire’: no such user
 root@srv-tilleuls:/srv/dossiers# find / -nouser 2>/dev/null
-/u01/app
-/u01/app/oracle
-/u01/app/oracle/product
-/u01/app/oracle/product/19c
-/u01/app/oracle/product/19c/dbhome_1
-/u01/app/oracle/product/19c/dbhome_1/bin
-/u01/app/oracle/product/19c/dbhome_1/bin/lsnrctl
 ```
 
 `who` ne montre que notre propre session : le stagiaire n'est pas connecté. `userdel` nous prévient qu'il n'a pas trouvé de boîte aux lettres à effacer : c'est normal, Ubuntu n'en crée pas pour les nouveaux comptes (la ligne `CREATE_MAIL_SPOOL` du fichier `/etc/default/useradd` est en commentaire), rien d'inquiétant. `id` ne connaît plus `stagiaire`, et `find -nouser`, qui cherche les fichiers dont le propriétaire n'a plus de nom, ne trouve rien : le compte a disparu sans laisser de fichiers « orphelins ».
