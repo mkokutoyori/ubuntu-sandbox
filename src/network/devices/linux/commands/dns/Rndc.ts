@@ -8,7 +8,7 @@
  *    before — unchanged so the many existing tests written against this
  *    keyless shortcut keep passing (additive, not migration).
  *  - **Real protocol** (any of `-s`/`-p`/`-k`/`-c`/`-y` given): discovers a
- *    key (from `-k`/`-c`, defaulting to `/etc/rndc.key`), signs the command,
+ *    key (from `-k`/`-c`, defaulting to `/etc/bind/rndc.key`), signs the command,
  *    and sends it over a real, HMAC-authenticated channel — `RndcClient.ts`
  *    for a remote/explicit server, or `Bind9Service.dispatchRndcLocally`
  *    for the local (127.0.0.1) case, since this simulator's `TcpStack` has
@@ -17,18 +17,17 @@
 
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
+import { RNDC_KEY_PATH, RNDC_PORT } from '../../bind9/Bind9Service';
 import { RndcChannel } from '../../bind9/RndcChannel';
 import { buildNamedConfig } from '../../bind9/NamedConfig';
 import type { NamedKey } from '../../bind9/NamedConfig';
 import { parseNamedConf } from '../../bind9/NamedConfParser';
 import { NamedConfSyntaxError } from '../../bind9/NamedConfLexer';
 import { NamedConfigError } from '../../bind9/NamedConfigError';
-import { sendRndcCommand } from '../../bind9/RndcClient';
+import { CONNECTION_CLOSED, sendRndcCommand } from '../../bind9/RndcClient';
 import type { RndcRequest, RndcResponse } from '../../bind9/RndcWireCodec';
 import { signRndcEnvelope } from '../../bind9/RndcWireCodec';
 
-const DEFAULT_RNDC_PORT = 953;
-const DEFAULT_KEY_FILE = '/etc/rndc.key';
 const NONCE_SPACE = 0xffffffff;
 
 interface RndcInvocation {
@@ -47,7 +46,7 @@ function parseRndcArgs(args: string[]): RndcInvocation {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '-s' && args[i + 1]) invocation.server = args[++i];
-    else if (arg === '-p' && args[i + 1]) invocation.port = parseInt(args[++i], 10) || DEFAULT_RNDC_PORT;
+    else if (arg === '-p' && args[i + 1]) invocation.port = parseInt(args[++i], 10) || RNDC_PORT;
     else if (arg === '-k' && args[i + 1]) invocation.keyFile = args[++i];
     else if (arg === '-c' && args[i + 1]) invocation.configFile = args[++i];
     else if (arg === '-y' && args[i + 1]) invocation.keyName = args[++i];
@@ -115,12 +114,12 @@ export const rndcCommand: LinuxCommand = {
     }
 
     const explicitKeySource = invocation.keyFile !== null || invocation.configFile !== null;
-    const keyPath = invocation.keyFile ?? invocation.configFile ?? DEFAULT_KEY_FILE;
+    const keyPath = invocation.keyFile ?? invocation.configFile ?? RNDC_KEY_PATH;
     const loaded = loadKeys(ctx, keyPath);
     if ('error' in loaded) {
       return explicitKeySource
         ? `rndc: ${loaded.error}`
-        : 'rndc: neither /etc/rndc.conf nor /etc/rndc.key was found';
+        : 'rndc: neither /etc/bind/rndc.conf nor /etc/bind/rndc.key was found';
     }
 
     const keyName = invocation.keyName ?? loaded.keys.keys().next().value ?? null;
@@ -130,7 +129,7 @@ export const rndcCommand: LinuxCommand = {
     }
 
     const server = invocation.server ?? '127.0.0.1';
-    const port = invocation.port ?? DEFAULT_RNDC_PORT;
+    const port = invocation.port ?? RNDC_PORT;
     const command = invocation.command.join(' ');
 
     if (server === '127.0.0.1' || server === 'localhost') {
@@ -138,7 +137,8 @@ export const rndcCommand: LinuxCommand = {
       const envelope = signRndcEnvelope(request, key.algorithm, key.secret);
       const reply = ctx.bind9.dispatchRndcLocally(envelope);
       if (!reply) return `rndc: connect failed: 127.0.0.1#${port}: connection refused`;
-      return (reply.payload as RndcResponse).text;
+      const response = reply.payload as RndcResponse;
+      return response.result === 0 ? response.text : CONNECTION_CLOSED;
     }
 
     const result = await sendRndcCommand(ctx.net.getTcpStack(), server, port, command, key.algorithm, key.secret);

@@ -16,6 +16,7 @@
  * paquets qu'`apt install` ne saurait pas installer.
  */
 
+import { BIND_PACKAGE_FILES, DNS_ROOT_DATA_FILES } from './BindPackageFiles';
 import { AIDE_CONFIGURATION_FILES, AIDE_PROGRAM_FILES } from '../aide/AidePackageFiles';
 import { PAM_GOOGLE_AUTHENTICATOR_FILE } from '../pam/modules/PamGoogleAuthenticatorModule';
 import { NGINX_VERSION } from '../http/nginx/NginxFiles';
@@ -89,7 +90,7 @@ const CATALOGUE: readonly PackageEntry[] = [
   { name: 'bc', version: '1.07.1-3build1', arch: 'amd64',
     summary: 'GNU bc arbitrary precision calculator language', },
   { name: 'bind9', version: '1:9.18.12-0ubuntu0.22.04.1', arch: 'amd64',
-    summary: 'Internet Domain Name Server', units: ['named'], files: ['/etc/bind/named.conf'], depends: ['bind9-utils'] },
+    summary: 'Internet Domain Name Server', units: ['named'], files: BIND_PACKAGE_FILES.map((file) => file.path), depends: ['dns-root-data', 'bind9-utils'] },
   { name: 'bind9-dnsutils', version: '1:9.18.12-0ubuntu0.22.04.1', arch: 'amd64',
     summary: 'Clients provided with BIND 9', },
   { name: 'bind9-host', version: '1:9.18.12-0ubuntu0.22.04.1', arch: 'amd64',
@@ -128,6 +129,8 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'File comparison utilities', },
   { name: 'dmidecode', version: '3.3-3', arch: 'amd64',
     summary: 'SMBIOS/DMI table decoder', },
+  { name: 'dns-root-data', version: '2021011101', arch: 'all', absentFromImage: true,
+    summary: 'DNS root hints and DNSSEC trust anchor', files: DNS_ROOT_DATA_FILES.map((file) => file.path) },
   { name: 'dnsmasq', version: '2.86-1.1', arch: 'all',
     summary: 'Small caching DNS proxy and DHCP/TFTP server', },
   { name: 'dnsutils', version: '1:9.18.12-0ubuntu0.22.04.1', arch: 'all', absentFromImage: true,

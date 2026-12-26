@@ -151,6 +151,7 @@ export interface NamedConfig {
   readonly logging: NamedLogging;
   readonly keys: ReadonlyMap<string, NamedKey>;
   readonly controls: readonly NamedControls[];
+  readonly declaresControls: boolean;
   readonly trustAnchors: readonly ResourceRecord<DsRecordData>[];
   readonly tlsProfiles: ReadonlyMap<string, NamedTlsProfile>;
   readonly warnings: readonly string[];
@@ -274,7 +275,7 @@ function defaultOptions(): MutableOptions {
     servfailTtl: DEFAULT_SERVFAIL_TTL,
     maxCacheTtl: DEFAULT_MAX_CACHE_TTL,
     maxNcacheTtl: DEFAULT_MAX_NCACHE_TTL,
-    minimalResponses: 'no',
+    minimalResponses: 'no-auth-recursive',
     ednsUdpSize: DEFAULT_EDNS_UDP_SIZE,
     serverId: { kind: 'none' },
     answerCookie: true,
@@ -1014,10 +1015,7 @@ export function buildNamedConfig(statements: readonly NamedConfStatement[]): Nam
     zones.push(...view.zones);
   }
 
-  const controls: NamedControls[] = [];
-  for (const statement of controlsStatements) {
-    controls.push(...parseControls(statement, acls, keys));
-  }
+  const controls = controlsStatements.flatMap((statement) => parseControls(statement, acls, keys));
 
   return {
     options,
@@ -1027,6 +1025,7 @@ export function buildNamedConfig(statements: readonly NamedConfStatement[]): Nam
     logging: { channels, categories },
     keys,
     controls,
+    declaresControls: controlsStatements.length > 0,
     trustAnchors,
     tlsProfiles,
     warnings,

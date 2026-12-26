@@ -1156,6 +1156,7 @@ export abstract class LinuxMachine extends EndHost
       write: (path, content) => { this.executor.vfs.writeFile(path, content, 0, 0, 0o022); },
       log: (message) => this.executor.logMgr.logDaemon('named', message, this.executor.serviceMgr.status('named')?.mainPid, 'named'),
       systemAnchors: () => this.trustStore.anchors(),
+      processId: () => this.executor.serviceMgr.status('named')?.mainPid,
     });
     this.executor.serviceMgr.registerConfigCheck('named', () => this.bind9.checkConfig());
 

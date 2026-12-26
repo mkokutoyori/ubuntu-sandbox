@@ -42,6 +42,7 @@ export const JAMMY_ARCHIVE: Readonly<Record<string, ArchivePackage>> = {
   'debianutils': { component: 'main', jammy: '5.5-1ubuntu2' },
   'diffutils': { component: 'main', jammy: '1:3.8-0ubuntu2', 'jammy-updates': '1:3.8-0ubuntu2.1', 'jammy-security': '1:3.8-0ubuntu2.1' },
   'dmidecode': { component: 'main', jammy: '3.3-3', 'jammy-updates': '3.3-3ubuntu0.2' },
+  'dns-root-data': { component: 'main', jammy: '2021011101', 'jammy-updates': '2024071801~ubuntu0.22.04.1' },
   'dnsmasq': { component: 'universe', jammy: '2.86-1.1', 'jammy-updates': '2.91-0ubuntu0.22.04.2', 'jammy-security': '2.90-0ubuntu0.22.04.4' },
   'dnsutils': { component: 'universe', jammy: '1:9.18.1-1ubuntu1', 'jammy-updates': '1:9.18.39-0ubuntu0.22.04.8', 'jammy-security': '1:9.18.39-0ubuntu0.22.04.8' },
   'dpkg': { component: 'main', jammy: '1.21.1ubuntu2', 'jammy-updates': '1.21.1ubuntu2.7', 'jammy-security': '1.21.1ubuntu2.7' },
