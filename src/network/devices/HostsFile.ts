@@ -74,7 +74,12 @@ export class HostsFile {
       `127.0.1.1\t${hostname}`,
       '',
       '# The following lines are desirable for IPv6 capable hosts',
-      '::1\tlocalhost ip6-localhost ip6-loopback',
+      '::1\tip6-localhost ip6-loopback',
+      'fe00::0\tip6-localnet',
+      'ff00::0\tip6-mcastprefix',
+      'ff02::1\tip6-allnodes',
+      'ff02::2\tip6-allrouters',
+      'ff02::3\tip6-allhosts',
     ]);
   }
 

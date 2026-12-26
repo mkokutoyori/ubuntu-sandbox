@@ -44,6 +44,7 @@ import { PAM_AUTH_UPDATE_FILES } from './pam/PamAuthUpdateFiles';
 import { TMPFILES_CONFIGURATION } from './tmpfiles/TmpfilesConfiguration';
 import { LSB_INIT_FILES } from './system/LsbInitFiles';
 import { APPARMOR_IMAGE_DIRECTORIES, APPARMOR_IMAGE_FILES, DISABLED_POLICY_LINK } from './apparmor/PolicyImage';
+import { HostsFile } from '../HostsFile';
 import { PERIODIC_JOB_FILES } from './system/PeriodicJobFiles';
 import { UBUNTU_CRONTAB, UBUNTU_SHELLS, UBUNTU_SYSCTL_CONF } from './system/UbuntuEtcFiles';
 
@@ -712,13 +713,7 @@ export class VirtualFileSystem {
     }
     this.createFileAt(AT_SEQUENCE_FILE, '0\n', 0o600, 1, 1);
     this.chmod('/var/spool/cron/crontabs', 0o1730);
-    this.createFileAt('/etc/hosts',
-      '127.0.0.1\tlocalhost\n' +
-      '127.0.1.1\tlocalhost\n' +
-      '\n' +
-      '# The following lines are desirable for IPv6 capable hosts\n' +
-      '::1\tlocalhost ip6-localhost ip6-loopback\n',
-      0o644, 0, 0);
+    this.createFileAt('/etc/hosts', `${HostsFile.defaultLinux('localhost').serialize()}\n`, 0o644, 0, 0);
     this.createFileAt(GAI_CONF_PATH, GAI_CONF_FACTORY, 0o644, 0, 0);
     this.createFileAt('/etc/shells', UBUNTU_SHELLS, 0o644, 0, 0);
     this.createFileAt(SYSTEM_CONFIG_FILE, SYSTEM_CONFIG_DEFAULTS, 0o644, 0, 0);

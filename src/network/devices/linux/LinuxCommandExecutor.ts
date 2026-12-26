@@ -2559,6 +2559,8 @@ export class LinuxCommandExecutor {
     this.vfs.registerGeneratedSymlink(`/proc/${pid}/root`, () => rootLinkOf(sources, pid) ?? '/', p.uid, p.gid);
   }
 
+  private readonly directoriesBehindBackgroundSubshells: string[] = [];
+
   private beginBackgroundSubshell(label: string): number {
     const c = this.ctx();
     const proc = this.processMgr.spawn({
@@ -2566,6 +2568,7 @@ export class LinuxCommandExecutor {
       ppid: this.currentBashPid(), tty: 'pts/0', cwd: this.cwd,
     });
     this.jobTable.add(proc.pid, `${label} &`);
+    this.directoriesBehindBackgroundSubshells.push(this.cwd);
     this.waitScopes.push(0);
     this.bashPids.push(proc.pid);
     return proc.pid;
@@ -2577,6 +2580,7 @@ export class LinuxCommandExecutor {
     const seconds = this.waitScopes.pop() ?? 0;
     this.bashPids.pop();
     this.processMgr.replaceImage(pid, this.vfs.normalizePath(outcome.cwd, this.cwd), outcome.image);
+    this.cwd = this.directoriesBehindBackgroundSubshells.pop() ?? this.cwd;
     const job = this.jobTable.findByPid(pid);
     if (job === undefined) return;
     job.exitCode = outcome.exitCode;

@@ -22,7 +22,7 @@ const packet = (extra: Partial<PacketInfo> = {}): PacketInfo => ({
 
 async function ready(rule: string, policy = 'ACCEPT') {
   const host = new LinuxPC('H', 0, 0);
-  expect(await host.executeCommand(`sudo iptables -A INPUT ${rule}`)).toBe('');
+  expect(await host.executeCommand(`sudo iptables -A INPUT -i eth0 ${rule}`)).toBe('');
   await host.executeCommand(`sudo iptables -P INPUT ${policy}`);
   const manager = (host as unknown as Firewalled).executor.iptables;
   return { host, send: (extra: Partial<PacketInfo> = {}): string => manager.filterPacket(packet(extra)) };
