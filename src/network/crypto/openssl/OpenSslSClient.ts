@@ -337,7 +337,7 @@ class ClientCommand extends TlsCommand {
 
   private destination({ host: name, service }: HostAndService): Destination | OpenSslResult {
     const address = name === null ? '127.0.0.1' : this.resolved(name);
-    if (address === null) return lookupFailed(this.host, 'Name or service not known');
+    if (address === null) return lookupFailed(this.host, (name !== null ? this.host.lookupFailure?.(name) : undefined) ?? 'Name or service not known');
     const wrongFamily = IPAddress.tryParse(address) === null ? this.line.has('4') : this.line.has('6');
     if (wrongFamily) return lookupFailed(this.host, 'Address family for hostname not supported');
     const port = service === null ? 0 : /^\d+$/.test(service) ? Number(service) : this.host.servicePort?.(service) ?? null;

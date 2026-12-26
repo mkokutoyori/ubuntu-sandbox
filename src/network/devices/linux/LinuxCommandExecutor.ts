@@ -51,7 +51,7 @@ import { runMkstore } from '../../oracle-net/mkstore';
 import type { WalletHost } from '../../oracle-net/WalletTool';
 import { simulationNowMs } from '../../core/SystemClock';
 import { superuserAdmittedAsOsdba } from './OracleOsAuthentication';
-import { nssAddress, resolveHostnameFor } from '../NameResolution';
+import { lookupFailureFor, nssAddress, resolveHostnameFor } from '../NameResolution';
 import { mountUsageRefusal, umountBadUsage } from './commands/system/MountOptions';
 import { runFindmnt, type FindmntHost, type MountRow } from './commands/system/Findmnt';
 import { runUfw } from './commands/system/Ufw';
@@ -3011,7 +3011,7 @@ export class LinuxCommandExecutor {
           { sshArguments: [...shellArguments, login === null ? host : `${login}@${host}`], password: offeredPassword, verbose: false, remoteCommand, io }, '', false);
         return connection;
       },
-      dial: (host, port) => dialRsyncDaemon((this.localDevice as { getTcpStack(): TcpStack }).getTcpStack(), (name) => this.resolveHostIpv4(name), host, port),
+      dial: (host, port) => dialRsyncDaemon((this.localDevice as { getTcpStack(): TcpStack }).getTcpStack(), (name) => this.resolvedHost(name), (name) => this.lookupFailure(name), host, port),
       askPassword: async () => (terminal === null ? offeredPassword ?? '' : terminal.ask('Password: ', true)),
     };
   }
@@ -3969,7 +3969,7 @@ export class LinuxCommandExecutor {
     const found = findHostByAddress(host, { readFile: (p) => this.vfs.readFile(p) }, this.localDevice as never);
     const failure = this.telnetRouteFailure(host);
     if (!found && failure === null) {
-      return { output: `telnet: could not resolve ${host}/${port}: Name or service not known`, exitCode: 1 };
+      return { output: `telnet: could not resolve ${host}/${port}: ${this.lookupFailure(host)}`, exitCode: 1 };
     }
     if (failure !== null || !found) {
       const shown = found?.ip ?? host;
@@ -4082,6 +4082,7 @@ export class LinuxCommandExecutor {
   private runSshKeyscan(args: string[], stdin?: string): { output: string; exitCode: number; stderr?: string; interleaved?: string } {
     const { output, stderr, exitCode, lines } = runSshKeyscanCommand(args, {
       resolve: (target: string) => this.resolvedHost(target),
+      lookupFailure: (name) => this.lookupFailure(name),
       probe: (ip, port, hostKeyAlgorithms) => this.sshHostKeyProbe?.(ip, port, hostKeyAlgorithms) ?? null,
       readFile: (path) => {
         const absolute = this.vfs.normalizePath(path, this.cwd);
@@ -7562,6 +7563,10 @@ export class LinuxCommandExecutor {
     return texts.flatMap(pemToCertChain).flatMap(revocationHosts).filter((name) => IPAddress.tryParse(name) === null);
   }
 
+  lookupFailure(name: string): string {
+    return lookupFailureFor(this.localDevice, name);
+  }
+
   async withResolvedNames<T>(names: readonly string[], run: () => Promise<T>): Promise<T> {
     const pending = names.filter((name) => !this.resolvedNames.has(name));
     for (const name of pending) {
@@ -9161,7 +9166,7 @@ export class LinuxCommandExecutor {
     const exportPath = source.slice(split + 1);
     const resolved = this.resolveMountServer(host);
     if (!resolved) {
-      return `mount.nfs: Failed to resolve server ${host}: Name or service not known`;
+      return `mount.nfs: Failed to resolve server ${host}: ${this.lookupFailure(host)}`;
     }
     const client = this.nfsClient();
     if (!client) return `mount.nfs: ${source} is not a supported filesystem on this host`;
@@ -9193,14 +9198,7 @@ export class LinuxCommandExecutor {
 
   private resolveMountServer(host: string): IPAddress | null {
     if (IPAddress.isValid(host)) return new IPAddress(host);
-    const found = this.nss.lookup<NssHostEntry[]>('hosts', (src) => src.gethostbyname?.(host, 2));
-    if (found.status !== 'SUCCESS' || !found.entry) return null;
-    for (const entry of found.entry) {
-      if (entry.addressFamily === 2 && IPAddress.isValid(entry.address)) {
-        return new IPAddress(entry.address);
-      }
-    }
-    return null;
+    return IPAddress.tryParse(this.resolvedHost(host) ?? '');
   }
 
   handleExportfs(args: string[]): { output: string; exitCode: number } {

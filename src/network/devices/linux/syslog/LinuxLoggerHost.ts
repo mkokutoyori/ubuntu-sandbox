@@ -94,7 +94,7 @@ export function loggerHost(executor: LinuxCommandExecutor, stdinText: string | u
       const portNumber = /^\d+$/.test(service) ? Number(service) : executor.resolveServicePort(service, type === TCP ? 'tcp' : 'udp');
       if (portNumber === null || portNumber > 65535) return { fatal: `failed to resolve name ${server} port ${service}: Servname not supported for ai_socktype` };
       const address = executor.resolvedHost(server);
-      if (address === null) return { fatal: `failed to resolve name ${server} port ${service}: Name or service not known` };
+      if (address === null) return { fatal: `failed to resolve name ${server} port ${service}: ${executor.lookupFailure(server)}` };
       if (type === TCP) {
         const stream = executor.streamConnector?.(address, portNumber) ?? null;
         if (stream === null) return { error: 'Connection refused' };

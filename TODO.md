@@ -7569,13 +7569,6 @@ Les catalogues prives virtuels (`GRANT CATALOG`, `CREATE VIRTUAL CATALOG`) repon
 long silence mesure est de 452 ms seul dans son processus, avant comme apres le catalogue de recuperation (`git stash`). La borne du test
 est 150 ms ; reste a profiler si c'est le cout du premier demarrage de l'instance ou une sauvegarde qui ne rend pas la main.
 
-### [linux] Vingt commandes ecrivent `Name or service not known` sans connaitre la cause
-Sans serveur de noms, glibc interroge 127.0.0.1 et rend `EAI_AGAIN` : `ping`, `ssh`, `wget`, `nc`, `traceroute`, `telnet`, `radclient`... disent
-alors `Temporary failure in name resolution`. La source DNS du NSS rend bien `TRYAGAIN` et `getAddrInfo` (`linux/nss/HostLookup.ts`) la bonne
-phrase (lue par `getent`, `hostname`, `host`, chronyd), mais `resolveHostname()` ne rend qu'une adresse ou `null` et une vingtaine de commandes
-ecrivent la phrase en dur (`grep "Name or service not known" src/`). **Pourquoi ce n'est pas ferme** : le port de resolution partage par toutes
-les commandes doit d'abord rendre la cause, chantier de la taille d'un sous-systeme.
-
 ### [linux] chronyd ne remplace pas une source devenue injoignable
 Un nom est resolu au demarrage et reessaye tant qu'il manque (`ChronyNameResolution`), mais ni `NSR_HandleBadSource` (nouvelle resolution d'une
 source muette, au plus toutes les 7 x 2^9 s), ni la directive `refresh`, ni `chronyc refresh` ne relancent la resolution d'un nom deja resolu, et un

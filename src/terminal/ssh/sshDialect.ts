@@ -1,7 +1,7 @@
 import type { TcpWireOutcome } from '@/network/tcp/types';
 
 export interface SshDialect {
-  unresolved(host: string, port: number): string;
+  unresolved(host: string, port: number, cause: string): string;
   refused(host: string, port: number): string;
   timedOut(host: string, port: number): string;
   unreachable(host: string, port: number): string;
@@ -9,7 +9,7 @@ export interface SshDialect {
 }
 
 export const OPENSSH_SSH: SshDialect = {
-  unresolved: (host) => `ssh: Could not resolve hostname ${host}: Name or service not known`,
+  unresolved: (host, _port, cause) => `ssh: Could not resolve hostname ${host}: ${cause}`,
   refused: (host, port) => `ssh: connect to host ${host} port ${port}: Connection refused`,
   timedOut: (host, port) => `ssh: connect to host ${host} port ${port}: Connection timed out`,
   unreachable: (host, port) => `ssh: connect to host ${host} port ${port}: Network is unreachable`,

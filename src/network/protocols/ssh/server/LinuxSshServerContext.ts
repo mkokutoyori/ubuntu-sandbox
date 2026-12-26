@@ -308,8 +308,8 @@ export class LinuxSshServerContext implements ISshServerContext {
     if (!permitted || keyRefuses) return { kind: 'prohibited' };
     if (!(this.device instanceof LinuxMachine)) return { kind: 'prohibited' };
     const address = parseDialAddress(request.host)
-      ?? parseDialAddress(this.executor?.resolveHostIpv4(request.host) ?? '');
-    if (!address) return { kind: 'connect-failed', reason: 'Name or service not known' };
+      ?? parseDialAddress((await this.device.resolveHostname(request.host))?.toString() ?? '');
+    if (!address) return { kind: 'connect-failed', reason: this.device.lookupFailure(request.host) };
     if (!PortNumber.isValid(request.port)) return { kind: 'connect-failed', reason: 'Invalid argument' };
     const dialed = await this.device.tcpDial(address, PortNumber.of(request.port));
     if (!isDialFailure(dialed)) return { kind: 'open', stream: socketStream(dialed) };

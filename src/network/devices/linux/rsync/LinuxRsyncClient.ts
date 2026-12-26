@@ -21,9 +21,9 @@ export function accountsOf(database: AccountDatabase): RsyncAccounts {
   };
 }
 
-export async function dialRsyncDaemon(stack: TcpStack, resolve: (name: string) => string | null, host: string, port: number): Promise<DialedDaemon> {
+export async function dialRsyncDaemon(stack: TcpStack, resolve: (name: string) => string | null, lookupFailure: (name: string) => string, host: string, port: number): Promise<DialedDaemon> {
   const address = parseDialAddress(host) ?? parseDialAddress(resolve(host) ?? '');
-  if (address === null) return { address: null, reason: 'Name or service not known' };
+  if (address === null) return { address: null, reason: lookupFailure(host) };
   const dialed = await dialTcp(stack, address, PortNumber.of(port));
   return isDialFailure(dialed) ? { address: address.toString(), reason: dialed.dialFailed } : { transport: socketTransport(socketStream(dialed)) };
 }
