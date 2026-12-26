@@ -8,7 +8,7 @@ import { polkitRefusal } from '../../systemd/BusError';
 import { nextElapseOf, parseCalendar } from '../../systemd/CalendarSpec';
 import { EXIT_EXCEPTION } from '../../systemd/ExitStatus';
 import type { SystemdPalette } from '../../systemd/SystemdColors';
-import { formatTimespan, USEC_PER_MSEC } from '../../systemd/SystemdTime';
+import { formatTimespan, systemdClock, USEC_PER_MSEC } from '../../systemd/SystemdTime';
 import {
   commandSetting, environmentSetting, privateSetting, transientSetting, transientUnitText, unitSetting,
   type TransientAssignment, type TransientSetting, type TransientType,
@@ -176,7 +176,7 @@ function readRequest(run: SystemdToolRun, args: readonly string[]): RunRequest |
 }
 
 function checkCalendar({ ctx: { executor }, complain }: SystemdToolRun, expression: string): void {
-  if (parseCalendar(expression) === null) throw new ToolFailure('Failed to parse calendar event specification: Invalid argument');
+  if (parseCalendar(expression, systemdClock(executor.localZone())) === null) throw new ToolFailure('Failed to parse calendar event specification: Invalid argument');
   if (nextElapseOf(expression, executor.simulatedDate(), executor.localZone()) === null) complain('Specified calendar expression is in the past, proceeding anyway.');
 }
 
