@@ -1,16 +1,18 @@
 diff --git a/src/__tests__/unit/network-v2/probe-windows-format-table-aligns-by-the-type-of-the-first-row.test.ts b/src/__tests__/unit/network-v2/probe-windows-format-table-aligns-by-the-type-of-the-first-row.test.ts
 new file mode 100644
-index 000000000..3637dd280
+index 000000000..702d3d6d6
 --- /dev/null
 +++ b/src/__tests__/unit/network-v2/probe-windows-format-table-aligns-by-the-type-of-the-first-row.test.ts
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,65 @@
 +/*
 + * Format-Table decides the side of a column on the value of the first object: a number, a boolean, a character or an enumeration
 + * goes right, a string, a date, a time span or nothing goes left.
 + * Source: PowerShell v7.6.0, FormatViewGenerator_Table.cs (ComputeDefaultAlignment) and FormatViewManager.cs (DefaultScalarTypes,
 + * where System.DateTime and System.TimeSpan do not appear).
 + * Measured before the change: booleans went left, dates went right, and every row was read instead of the first one.
-+ * Discrimination: 4 of the 6 cases fail on the previous code. The numbers and the strings pass either way (non-regression).
++ * A service has its own table, whatever its values: columns of 8, 18 and 38 characters, cut with an ellipsis
++ * (DotNetTypes_format_ps1xml.cs, ViewsOf_System_ServiceProcess_ServiceController).
++ * Discrimination: 5 of the 7 cases fail on the previous code. The numbers and the strings pass either way (non-regression).
 + */
 +import { beforeEach, describe, expect, it } from 'vitest';
 +import { WindowsPC } from '@/network/devices/WindowsPC';
@@ -24,7 +26,9 @@ index 000000000..3637dd280
 +};
 +
 +beforeEach(() => {
-+  shell = PowerShellSubShell.create(new WindowsPC('windows-pc', 'PC', 0, 0)).subShell;
++  const pc = new WindowsPC('windows-pc', 'PC', 0, 0);
++  pc.setCurrentUser('Administrator');
++  shell = PowerShellSubShell.create(pc).subShell;
 +});
 +
 +describe('Format-Table aligns a column by the type of its first value', () => {
@@ -53,20 +57,38 @@ index 000000000..3637dd280
 +  it('lets a first empty value send the numbers below it to the left', async () => {
 +    expect(await table('$null', '7')).toEqual(['      |', '7     |']);
 +  });
++
++  it('prints a service in its own three columns', async () => {
++    await shell.processLine("New-Service -Name Paie -DisplayName 'Calcul de la paie du cabinet Arpege et associes' -BinaryPathName C:\\paie.exe | Out-Null");
++    const { output } = await shell.processLine('Get-Service EventLog,Paie');
++    expect(output.join('\n').split('\n').map(line => line.trimEnd()).filter(line => line !== '')).toEqual([
++      'Status   Name               DisplayName',
++      '------   ----               -----------',
++      'Running  EventLog           Windows Event Log',
++      'Stopped  Paie               Calcul de la paie du cabinet Arpege e…',
++    ]);
++  });
 +});
 diff --git a/src/network/devices/windows/PSPipeline.ts b/src/network/devices/windows/PSPipeline.ts
-index ce32023d4..72623f06a 100644
+index ce32023d4..768c2a7b9 100644
 --- a/src/network/devices/windows/PSPipeline.ts
 +++ b/src/network/devices/windows/PSPipeline.ts
-@@ -15,6 +15,7 @@
+@@ -15,19 +15,21 @@
   *   formatter) converts back to a display string.
   */
  
++import { SERVICE_CONTROLLER } from '@/powershell/cmdlets/core/serviceControllerType';
 +import { isSecureStringValue } from '@/powershell/credential/PSCredential';
  import { isMatchInfo, matchInfoText, searchedFromOf } from '@/powershell/runtime/matchInfo';
  import { renderTable, type TableColumn, padToWidth } from '../shells/cli/TextTable';
  import { testConnectionView } from './TestConnectionViews';
-@@ -27,7 +28,7 @@ import { JOB_TYPE } from '@/powershell/providers/JobTable';
+ import { commandInfoView } from './CommandInfoView';
+ import { fileSystemChildrenTable } from './FileSystemView';
+-import { appendComputerName, remotingView, showsComputerName } from './RemotingViews';
++import { appendComputerName, remotingView, showsComputerName, typeOf } from './RemotingViews';
+ import { processView } from './ProcessView';
+ import { isHashtable } from '@/powershell/runtime/PSHashtable';
+ import { JOB_TYPE } from '@/powershell/providers/JobTable';
  import { psValueToString, registeredDisplay, toCultureString } from '@/powershell/runtime/PSExpansion';
  import { eventDefaultView } from './eventlog/EventViews';
  import { formatDouble } from '@/powershell/runtime/dotnetNumber';
@@ -75,7 +97,7 @@ index ce32023d4..72623f06a 100644
  import { formatTimeSpan, isTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
  
  // ─── Core types ──────────────────────────────────────────────────
-@@ -571,6 +572,10 @@ function isFileSystemRow(obj: PSObject): boolean {
+@@ -571,6 +573,10 @@ function isFileSystemRow(obj: PSObject): boolean {
    return keys.has('mode') && keys.has('lastwritetime') && keys.has('name');
  }
  
@@ -86,7 +108,7 @@ index ce32023d4..72623f06a 100644
  export function renderPSCellValue(value: unknown, shortDates = false): string {
    if (value === null || value === undefined) return '';
    if (value === true) return 'True';
-@@ -683,13 +688,9 @@ export function formatTable(objects: PSObject[], args: string): string {
+@@ -683,13 +689,9 @@ export function formatTable(objects: PSObject[], args: string): string {
    };
  
    const cells = objects.map(obj => columns.map(col => cellValue(obj, col)));
@@ -101,3 +123,86 @@ index ce32023d4..72623f06a 100644
      value: (rowIndex) => cells[rowIndex][index].text,
    }));
    const body = renderTable(
+@@ -784,10 +786,19 @@ function dictionaryView(objects: PSObject[]): string | null {
+ }
+ 
+ const cut = (text: string, width: number): string => (text.length > width ? `${text.slice(0, width - 1)}…` : text);
+-const jobCell = (name: string, width: number) => (row: PSObject): string => cut(psValueToString((row[name] ?? '') as PSValue), width);
++const fixedWidthCell = (name: string, width: number) => (row: PSObject): string => cut(psValueToString((row[name] ?? '') as PSValue), width);
+ const JOB_COLUMNS: ReadonlyArray<TableColumn<PSObject>> = ([
+   ['Id', 6], ['Name', 15], ['PSJobTypeName', 15], ['State', 13], ['HasMoreData', 15], ['Location', 20], ['Command', 25],
+-] as const).map(([header, width]) => ({ header, width, value: jobCell(header, width) }));
++] as const).map(([header, width]) => ({ header, width, value: fixedWidthCell(header, width) }));
++
++const SERVICE_COLUMNS: ReadonlyArray<TableColumn<PSObject>> = ([
++  ['Status', 8], ['Name', 18], ['DisplayName', 38],
++] as const).map(([header, width]) => ({ header, width, value: fixedWidthCell(header, width) }));
++
++function serviceView(objects: PSObject[]): string | null {
++  if (!objects.every(entry => typeOf(entry) === SERVICE_CONTROLLER)) return null;
++  return ['', ...renderTable(objects, SERVICE_COLUMNS, { gap: 1, rule: true, ruleFitsHeader: true, padTrailing: false }), ''].join('\n');
++}
+ 
+ function jobView(objects: PSObject[]): string | null {
+   if (!objects.every(entry => (entry as Record<string, unknown>).__type__ === JOB_TYPE)) return null;
+@@ -836,7 +847,7 @@ function groupInfoView(objects: PSObject[]): string | null {
+ }
+ 
+ function predefinedView(objects: PSObject[]): string | null {
+-  const dictionary = dictionaryView(objects) ?? jobView(objects) ?? hotFixView(objects) ?? groupInfoView(objects);
++  const dictionary = dictionaryView(objects) ?? jobView(objects) ?? hotFixView(objects) ?? groupInfoView(objects) ?? serviceView(objects);
+   if (dictionary !== null) return dictionary;
+   const remoting = remotingView(objects);
+   if (remoting !== null) return remoting;
+@@ -1068,10 +1079,6 @@ function pickDefaultColumns(keys: string[]): string[] | null {
+   if (lower.has('commandtype') && lower.has('name') && lower.has('version') && lower.has('source') && lower.has('scriptblock')) {
+     return ['CommandType', 'Name', 'Version', 'Source'];
+   }
+-  // Service object: Status / Name / DisplayName
+-  if (lower.has('status') && lower.has('name') && lower.has('displayname')) {
+-    return ['Status', 'Name', 'DisplayName'];
+-  }
+   if (lower.has('macaddress') && lower.has('status') && lower.has('name') && lower.has('interfacedescription')) {
+     return ['Name', 'InterfaceDescription', 'ifIndex', 'Status', 'MacAddress', 'LinkSpeed'];
+   }
+diff --git a/src/network/devices/windows/RemotingViews.ts b/src/network/devices/windows/RemotingViews.ts
+index 9199209d2..2a9ac92ce 100644
+--- a/src/network/devices/windows/RemotingViews.ts
++++ b/src/network/devices/windows/RemotingViews.ts
+@@ -5,7 +5,7 @@ import { field } from './FileSystemView';
+ 
+ const cell = (name: string) => (row: PSObject): string => String(field(row, name.toLowerCase()) ?? '');
+ const hidden = (row: PSObject, name: string): string => String((row as Record<string, unknown>)[name] ?? '');
+-const typeOf = (row: PSObject): string => hidden(row, '__type__').replace(/^Deserialized\./, '');
++export const typeOf = (row: PSObject): string => hidden(row, '__type__').replace(/^Deserialized\./, '');
+ 
+ const SESSION_COLUMNS: ReadonlyArray<TableColumn<PSObject>> = [
+   { header: 'Id', width: 3, align: 'right', value: cell('Id') },
+diff --git a/src/powershell/cmdlets/core/ServiceCmdlets.ts b/src/powershell/cmdlets/core/ServiceCmdlets.ts
+index 2b0d2f5fb..57334a9bb 100644
+--- a/src/powershell/cmdlets/core/ServiceCmdlets.ts
++++ b/src/powershell/cmdlets/core/ServiceCmdlets.ts
+@@ -11,6 +11,7 @@
+  * for any other PSObject pipeline.
+  */
+ 
++import { SERVICE_CONTROLLER } from './serviceControllerType';
+ import type { ICmdlet } from '../ICmdlet';
+ import type { CmdletContext } from '../CmdletContext';
+ import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
+@@ -89,8 +90,6 @@ const CONTROLLER_SERVICE_TYPES: Readonly<Record<string, string>> = {
+   WIN32_OWN_PROCESS: 'Win32OwnProcess', WIN32_SHARE_PROCESS: 'Win32ShareProcess', KERNEL_DRIVER: 'KernelDriver',
+ };
+ 
+-const SERVICE_CONTROLLER = 'System.ServiceProcess.ServiceController';
+-
+ registerPSDisplayFormatter(SERVICE_CONTROLLER, service => psValueToString(service.ServiceName));
+ 
+ function toPSObject(svc: IServiceProvider, s: ServiceInfo): Record<string, PSValue> {
+diff --git a/src/powershell/cmdlets/core/serviceControllerType.ts b/src/powershell/cmdlets/core/serviceControllerType.ts
+new file mode 100644
+index 000000000..c460cbff6
+--- /dev/null
++++ b/src/powershell/cmdlets/core/serviceControllerType.ts
+@@ -0,0 +1 @@
++export const SERVICE_CONTROLLER = 'System.ServiceProcess.ServiceController';
