@@ -31,7 +31,7 @@ export function findUserType(registry: TypeRegistry, qualifiedName: string, curr
   const name = parts[parts.length - 1];
   const owner = parts.length === 2 ? parts[0] : currentSchema.toUpperCase();
   const named = (type: { owner: string; typeName: string }): boolean => type.owner === owner && type.typeName === name;
-  const object = registry.getObjectTypes().find(type => named(type) && !type.predefined && type.typeCode === 'OBJECT');
+  const object = registry.getObjectTypes().find(type => named(type) && !type.predefined && !type.incomplete && type.typeCode === 'OBJECT');
   if (object !== undefined) return { form: 'object', type: object };
   const collection = registry.getCollectionTypes().find(named);
   return collection === undefined ? undefined : { form: 'collection', type: collection };
@@ -55,6 +55,10 @@ export class TypeElements {
 
   instanceOf(user: UserType, given: readonly GivenElement[], constructorPosition?: number): CellValue {
     return user.form === 'object' ? this.objectOf(user.type, given, constructorPosition) : this.collectionOf(user.type, given, constructorPosition);
+  }
+
+  attributeValue(given: GivenElement, attribute: ObjectTypeAttribute, owner: string): CellValue {
+    return this.element(given, sizedType(attribute.typeName, attribute), owner, ORACLE_ERRORS.ORA_01438);
   }
 
   private objectOf(type: ObjectType, given: readonly GivenElement[], constructorPosition?: number): CellValue {

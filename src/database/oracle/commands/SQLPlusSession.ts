@@ -2439,6 +2439,7 @@ export class SQLPlusSession {
         decimalCharacter: session?.nls?.numberLocale().decimal,
         dateLanguage,
         bytesPerCharacter: this.characterSet().bytesPerCharacter,
+        typeAttributes: typeName => this.executor?.attributesListed(typeName),
         serverZone: this.executor?.serverZone(),
         titles: {
           top: this.topTitle,

@@ -6,9 +6,10 @@ import { indexedTableSchemaOf } from '../../engine/storage/BaseStorage';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
+import { isComputedKey } from '../indexes/IndexColumns';
 import type { IndexMeta } from '../../engine/storage/BaseStorage';
 
-const FUNCTION_BASED = (idx: IndexMeta): boolean => (idx.expressions?.some(e => e !== null) ?? false) || (idx.descending?.some(d => d) ?? false);
+const FUNCTION_BASED = (idx: IndexMeta): boolean => (idx.expressions?.some(isComputedKey) ?? false) || (idx.descending?.some(d => d) ?? false);
 
 function indexTypeOf(idx: IndexMeta): string {
   if (idx.iotTop) return 'IOT - TOP';
@@ -41,9 +42,9 @@ registerView({
         const s = analyzed.get(`${schema}.${idx.name}`);
         const allocated = table?.segmentCreated !== false;
         const freelists = !idx.local && allocated && storage.usesFreelists(idx.tablespace ?? table?.tablespace ?? 'USERS') ? 1 : null;
-        const generated = lobIndexNames.has(idx.name) || (keyIndexes.has(idx.name) && /^SYS_C\d+$/.test(idx.name));
+        const generated = lobIndexNames.has(idx.name) || ((idx.nestedKey || keyIndexes.has(idx.name)) && /^SYS_C\d+$/.test(idx.name));
         rows.push([
-          schema, idx.name, lobIndexNames.has(idx.name) ? 'LOB' : indexTypeOf(idx), null, tableOwner, idx.tableName, idx.onCluster ? 'CLUSTER' : 'TABLE', idx.unique ? 'UNIQUE' : 'NONUNIQUE',
+          schema, idx.name, lobIndexNames.has(idx.name) ? 'LOB' : indexTypeOf(idx), null, tableOwner, idx.tableName, idx.onCluster ? 'CLUSTER' : 'TABLE', idx.unique || idx.nestedKey ? 'UNIQUE' : 'NONUNIQUE',
           idx.compressPrefix !== undefined ? 'ENABLED' : 'DISABLED', idx.compressPrefix ?? null, idx.local ? null : idx.tablespace ?? table?.tablespace ?? 'USERS',
           idx.initTrans ?? 2, idx.maxTrans ?? 255, allocated ? 65536 : null, allocated ? 1048576 : null, allocated ? 1 : null, allocated ? 2147483645 : null, null, null, null, freelists, freelists, idx.pctFree ?? 10,
           idx.logging === false ? 'NO' : 'YES', s?.bLevel ?? null, s?.leafBlocks ?? (lobIndexNames.has(idx.name) ? 0 : null), s?.distinctKeys ?? null, s?.avgLeafBlocksPerKey ?? null, s?.avgDataBlocksPerKey ?? null,

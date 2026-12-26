@@ -174,6 +174,11 @@ export class TypeRegistry {
     return this.sources.get(`${owner.toUpperCase()}.${typeName.toUpperCase()}`);
   }
 
+  markIncomplete(owner: string, typeName: string): void {
+    this.objectTypes = this.objectTypes.map(type => (type.owner === owner && type.typeName === typeName ? { ...type, incomplete: true, attributes: [] } : type));
+    this.collectionTypes = this.collectionTypes.filter(type => !(type.owner === owner && type.typeName === typeName));
+  }
+
   dropType(owner: string, typeName: string): boolean {
     const o = owner.toUpperCase(), t = typeName.toUpperCase();
     this.sources.delete(`${o}.${t}`);

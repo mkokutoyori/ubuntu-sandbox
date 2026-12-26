@@ -20,11 +20,18 @@ export interface SchemaObjectState extends SchemaObjectRef {
   ddl: string;
 }
 
+export interface SchemaTypeState {
+  readonly owner: string;
+  readonly name: string;
+  readonly ddl: string;
+}
+
 export interface OracleDelta {
   users: Array<{ record: CatalogUser; password?: string }>;
   dump: unknown;
   sealedTables?: SerializedTable[];
   quotas?: QuotaRecord[];
+  types?: SchemaTypeState[];
   droppedUsers?: string[];
   droppedTables?: Array<{ schema: string; name: string }>;
   objects?: SchemaObjectState[];
@@ -126,6 +133,21 @@ const quotas: DeltaSection = {
   },
   restore(db, delta) {
     db.catalog.getSecurityEngine()?.quotas.replaceAll(delta.quotas ?? quotasOfUnrecordedFile(db, delta));
+  },
+};
+
+const userTypes: DeltaSection = {
+  capture(live, factory) {
+    const sources = (db: OracleDatabase): SchemaTypeState[] => {
+      const dictionary = new DictionaryDdl(db.storage, db.catalog, db.instance.types);
+      return db.instance.types.listSources().map(({ owner, name }) => ({ owner, name, ddl: dictionary.ddlOf('TYPE_SPEC', name, owner)! }));
+    };
+    const shipped = new Set(sources(factory).map(sig));
+    const changed = sources(live).filter((type) => !shipped.has(sig(type)));
+    return changed.length > 0 ? { types: changed } : {};
+  },
+  restore(db, delta) {
+    for (const type of delta.types ?? []) for (const statement of ddlStatements(type.ddl)) replay(db, statement, `TYPE:${type.owner}.${type.name}`);
   },
 };
 
@@ -502,7 +524,7 @@ const auditTrails: DeltaSection = {
 };
 
 const SECTIONS: readonly DeltaSection[] = [
-  profiles, roles, accounts, tablespaces, quotas, tables, schemaObjects, grants, parameters, services, contexts, security, scheduler, workloadRepository, resourcePlans, auditTrails,
+  profiles, roles, accounts, tablespaces, quotas, userTypes, tables, schemaObjects, grants, parameters, services, contexts, security, scheduler, workloadRepository, resourcePlans, auditTrails,
 ];
 
 const LAST_STORAGE_SECTION = tables;

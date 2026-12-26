@@ -63,6 +63,14 @@ registerView({
         ]);
       }
     }
+    for (const table of storage.getAllTables()) {
+      for (const { keyName } of table.nestedColumns ?? []) {
+        rows.push([
+          table.schema, keyName, 'U', table.name, null, null, null, null, null, null, null, null, 'ENABLED', 'NOT DEFERRABLE', 'IMMEDIATE', 'VALIDATED', 'GENERATED NAME',
+          null, null, null, hostNowDate(), table.schema, keyName, null, null, null,
+        ]);
+      }
+    }
     for (const dropped of catalog.recycledTables()) {
       for (const [c, name] of dropped.constraintNames) {
         const backing = dropped.backingIndexNames.get(c);

@@ -13,7 +13,7 @@ import { placeSegments } from './SegmentAllocation';
 export interface SegmentDescription {
   readonly owner: string;
   readonly name: string;
-  readonly type: 'TABLE' | 'INDEX' | 'CLUSTER' | 'TABLE PARTITION' | 'TABLE SUBPARTITION' | 'INDEX PARTITION';
+  readonly type: 'TABLE' | 'NESTED TABLE' | 'INDEX' | 'CLUSTER' | 'TABLE PARTITION' | 'TABLE SUBPARTITION' | 'INDEX PARTITION';
   readonly partition?: string;
   readonly tablespace: string;
   readonly usedBlocks: number;
@@ -171,7 +171,7 @@ export function tableSegments(storage: OracleStorage, meta: TableMeta, peak = Ma
     });
   } else if (meta.cluster === undefined) {
     const tableBlocks = tableHighWaterBlocks(peak, rowLength);
-    segments.push({ owner: meta.schema, name: meta.name, type: 'TABLE', tablespace, usedBlocks: tableBlocks, ...extentsOf(tableBlocks, allocateExtents(tableBlocks, uniformBlocksOf(storage, tablespace)), meta.heldExtents, uniformBlocksOf(storage, tablespace)) });
+    segments.push({ owner: meta.schema, name: meta.name, type: meta.nestedIn === undefined ? 'TABLE' : 'NESTED TABLE', tablespace, usedBlocks: tableBlocks, ...extentsOf(tableBlocks, allocateExtents(tableBlocks, uniformBlocksOf(storage, tablespace)), meta.heldExtents, uniformBlocksOf(storage, tablespace)) });
   }
   for (const index of storage.getIndexes(meta.schema, meta.name)) {
     const owner = indexOwnerOf(index, meta.schema);

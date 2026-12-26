@@ -38,7 +38,7 @@ registerView({
         'DROP', r.type, r.tsName,
         recyclebinTime(r.createtime),
         recyclebinTime(r.droptime),
-        r.dropScn, null, r.type === 'TABLE' ? 'YES' : 'NO', r.type === 'TRIGGER' ? 'NO' : 'YES',
+        r.dropScn, null, r.type === 'TABLE' ? 'YES' : 'NO', r.type === 'TRIGGER' || r.type === 'NESTED TABLE' ? 'NO' : 'YES',
         r.baseObjectId, r.baseObjectId, r.purgeObjectId,
         r.space,
       ]),

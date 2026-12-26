@@ -252,10 +252,12 @@ export class OracleParser extends XmlCallParser {
     return { type: 'PluggableDatabaseStatement', position: pos, operation, name, openMode, close };
   }
 
-  private parseCreateType(pos: SourcePosition): import('../engine/parser/ASTNode').CreateTypeStatement {
+  private parseCreateType(pos: SourcePosition, replace = false): import('../engine/parser/ASTNode').CreateTypeStatement {
     let schema: string | undefined;
+    const nameOffset = this.current().position.offset;
     let name = this.expectIdentifier();
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
+    const force = this.matchWord('FORCE');
     if (!this.matchKeyword('AS') && !this.matchKeyword('IS')) this.expectKeyword('AS');
 
     if (this.matchWord('VARRAY') || this.matchWord('VARYING')) {
@@ -268,13 +270,13 @@ export class OracleParser extends XmlCallParser {
       this.expectWord('OF');
       const elemType = this.expectIdentifierOrKeyword().toUpperCase();
       const elemSize = this.parseTypeSize(elemType);
-      return { type: 'CreateTypeStatement', position: pos, schema, name, form: 'collection', collKind: 'VARRAY', upperBound, elemType, elemSize };
+      return { type: 'CreateTypeStatement', position: pos, schema, name, replace, force, nameOffset, form: 'collection', collKind: 'VARRAY', upperBound, elemType, elemSize };
     }
     if (this.matchWord('TABLE')) {
       this.expectWord('OF');
       const elemType = this.expectIdentifierOrKeyword().toUpperCase();
       const elemSize = this.parseTypeSize(elemType);
-      return { type: 'CreateTypeStatement', position: pos, schema, name, form: 'collection', collKind: 'TABLE', upperBound: null, elemType, elemSize };
+      return { type: 'CreateTypeStatement', position: pos, schema, name, replace, force, nameOffset, form: 'collection', collKind: 'TABLE', upperBound: null, elemType, elemSize };
     }
 
     this.expectWord('OBJECT');
@@ -289,7 +291,7 @@ export class OracleParser extends XmlCallParser {
     this.expect(TokenType.RPAREN);
     const finalType = !(this.matchWord('NOT') && this.matchWord('FINAL'));
     if (finalType) this.matchWord('FINAL');
-    return { type: 'CreateTypeStatement', position: pos, schema, name, form: 'object', attributes, finalType };
+    return { type: 'CreateTypeStatement', position: pos, schema, name, replace, force, nameOffset, form: 'object', attributes, finalType };
   }
 
   private parseTypeSize(typeName: string): { length?: number; precision?: number; scale?: number; charUsed?: 'B' | 'C' } {
@@ -699,7 +701,7 @@ export class OracleParser extends XmlCallParser {
     }
     if (this.matchKeyword('FLASHBACK')) return this.parseCreateFlashbackArchive(pos);
     if (this.matchWord('PLUGGABLE')) return this.parsePluggableDatabase(pos, 'CREATE');
-    if (this.matchKeyword('TYPE')) return this.parseCreateType(pos);
+    if (this.matchKeyword('TYPE')) return this.parseCreateType(pos, orReplace);
     if (this.matchKeyword('TABLESPACE')) return this.parseCreateTablespace(pos);
     if (this.checkIdentifierOrKeyword('BIGFILE') || this.checkIdentifierOrKeyword('SMALLFILE')) {
       const bigfile = this.advance().value.toUpperCase() === 'BIGFILE';

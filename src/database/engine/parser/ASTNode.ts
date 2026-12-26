@@ -204,7 +204,16 @@ export type Expression =
   | BinaryExpr | UnaryExpr
   | BetweenExpr | InExpr | LikeExpr | IsNullExpr | IsFloatingClassExpr | QuantifiedExpr | TupleExpr
   | FunctionCallExpr | CaseExpr | SubqueryExpr
-  | CastExpr | SequenceExpr | BindVariableExpr | ParenExpr | AttributeExpr;
+  | CastExpr | SequenceExpr | BindVariableExpr | ParenExpr | AttributeExpr | AttributeAssignExpr;
+
+export interface AttributeAssignExpr extends ASTNode {
+  type: 'AttributeAssignExpr';
+  table: { schema: string; name: string; alias: string };
+  holder: Expression;
+  column: string;
+  path: string[];
+  value: Expression;
+}
 
 export interface AttributeExpr extends ASTNode {
   type: 'AttributeExpr';
@@ -280,6 +289,7 @@ export interface TableRef extends ASTNode {
   sample?: { percent: number; block: boolean; seed?: number };
   pivot?: PivotClause;
   inlineQuery?: SelectStatement;
+  collection?: SelectStatement;
   restriction?: ViewRestrictionClause;
 }
 
@@ -326,6 +336,7 @@ export interface JsonTableRef extends ASTNode {
 
 export interface TableFunctionRef extends ASTNode {
   type: 'TableFunctionRef';
+  optional?: true;
   source: Expression;
   name: string[];
   args: Expression[];
@@ -647,6 +658,18 @@ export interface TableProperties {
   hybridColumnar?: boolean;
   rowMovement?: boolean;
   segmentCreation?: 'IMMEDIATE' | 'DEFERRED';
+  nestedTables?: NestedTableStorageClause[];
+}
+
+export interface NestedTableStorageClause extends ASTNode {
+  type: 'NestedTableStorageClause';
+  item: string[];
+  storageTable: string;
+  storageOffset: number;
+  locator: boolean;
+  constraints: TableConstraint[];
+  organizationIndex?: boolean;
+  tablespace?: string;
 }
 
 export interface CreateTableStatement extends ASTNode, TableProperties {
@@ -711,7 +734,7 @@ export type IndexMaintenance = 'all' | 'global';
 export type AlterTableAction =
   | { action: 'PHYSICAL'; attributes: PhysicalAttributes }
   | ({ action: 'ALLOCATE_EXTENT' | 'DEALLOCATE_UNUSED' } & SegmentSpaceChange)
-  | { action: 'ADD_COLUMN'; column: ColumnDefinition }
+  | { action: 'ADD_COLUMN'; column: ColumnDefinition; nestedTables?: NestedTableStorageClause[] }
   | { action: 'MODIFY_COLUMN'; column: ColumnDefinition }
   | { action: 'DROP_COLUMN'; columnName: string; cascadeConstraints?: boolean }
   | { action: 'SET_UNUSED'; columnNames: string[] }
@@ -1617,6 +1640,9 @@ export interface TypeAttribute extends TypeSize {
  */
 export interface CreateTypeStatement extends ASTNode {
   type: 'CreateTypeStatement';
+  replace?: boolean;
+  force?: boolean;
+  nameOffset?: number;
   schema?: string;
   name: string;
   form: 'object' | 'collection';

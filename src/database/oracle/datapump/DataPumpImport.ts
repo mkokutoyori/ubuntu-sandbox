@@ -1,7 +1,9 @@
+import { restoreNestedStorage } from '../nested/NestedStorage';
 import { generatedConstraintName } from '../storage/ConstraintHolders';
 import type { OracleDatabase } from '../OracleDatabase';
 import type { OracleExecutor } from '../OracleExecutor';
-import type { ConstraintMeta, StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
+import { asTypeInstance, typeInstanceCell } from '../functions/TypeInstance';
+import type { CellValue, ConstraintMeta, StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import { PartitionAdmin } from '../partitioning/PartitionAdmin';
 import {
@@ -264,10 +266,29 @@ export class DataPumpImport {
     const encryption = entry.columns.find(column => column.encryption !== undefined)?.encryption;
     this.db.storage.createTable({
       ...(encryption === undefined ? {} : { encryptionKey: this.db.storage.newDataKey(encryption.algorithm, this.db.instance.keystore.requireMasterKey()) }),
-      schema, name, columns: entry.columns, tablespace, cluster: this.targetCluster(entry), rowCount: 0, partitioning: partitioningOf(entry),
+      ...(entry.nested === undefined ? {} : { nestedColumns: entry.nested.columns.map(column => ({ ...column, typeOwner: this.targetSchema(column.typeOwner) })) }),
+      schema, name, columns: entry.columns.map(column => this.retyped(column)), tablespace, cluster: this.targetCluster(entry), rowCount: 0, partitioning: partitioningOf(entry),
       constraints: name === entry.name ? constraints : constraints.map(c => (GENERATED_NAME.test(c.name) ? { ...c, name: this.renamed(c.name) } : c)),
     });
+    restoreNestedStorage(this.db.storage, schema, (entry.nested?.tables ?? []).map(({ meta, indexes: held }) => ({
+      meta: { ...meta, nestedIn: name, rowCount: 0, ...(meta.elementType === undefined ? {} : { elementType: this.movedName(meta.elementType) }), columns: meta.columns.map(column => this.retyped(column)) }, indexes: held,
+    })));
     for (const index of indexes) this.createIndex(schema, name, entry, index);
+  }
+
+  private retyped<Column extends TableMeta['columns'][number]>(column: Column): Column {
+    return { ...column, dataType: { ...column.dataType, name: this.movedName(String(column.dataType.name)) } };
+  }
+
+  private movedName(name: string): string {
+    const owner = name.includes('.') ? name.slice(0, name.indexOf('.')) : '';
+    return owner === '' ? name : `${this.targetSchema(owner)}${name.slice(owner.length)}`;
+  }
+
+  private ownedCell(cell: CellValue): CellValue {
+    const { remapSchema } = this.opts;
+    const instance = remapSchema === undefined ? null : asTypeInstance(cell);
+    return instance === null ? cell : typeInstanceCell(instance.ownedBy(remapSchema!.from, remapSchema!.to));
   }
 
   private renamed(name: string): string {
@@ -328,14 +349,14 @@ export class DataPumpImport {
         this.fail('TABLE/TABLE_DATA', oracleError(ORACLE_ERRORS.ORA_39034, `TABLE_DATA:"${schema}"."${name}"`), '');
         continue;
       }
-      const rows: StorageRow[] = entry.rows.map(row => row.map(decodeCell));
+      const rows: StorageRow[] = entry.rows.map(row => row.map(cell => this.ownedCell(decodeCell(cell))));
       const refusal = fate === 'created' ? null : this.keyProblem(this.db.storage.tablespaceKeyOf(schema, name) ?? meta.encryptionKey) ?? this.refusalOf(schema, name, meta, rows);
       if (refusal !== null) {
         this.fail('TABLE/TABLE_DATA', oracleError(ORACLE_ERRORS.ORA_31693, `"${schema}"."${name}"`), refusal, '');
         continue;
       }
       this.loadRows(schema, name, meta, rows);
-      lines.push(...tableDataObjects(entry).filter(part => isSelectedPartition(entry, part.partition)).map(part => this.renderDataObject('imported', { ...part, schema, table: name })));
+      lines.push(...tableDataObjects(entry).filter(part => isSelectedPartition(entry, part.partition)).map(part => this.renderDataObject('imported', { ...part, schema, table: part.table === entry.name ? name : part.table })));
     }
   }
 

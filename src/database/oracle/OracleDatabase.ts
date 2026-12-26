@@ -9,6 +9,7 @@
  *   - OracleExecutor (statement execution)
  */
 
+import { dependentTables, dependentTypes, forgetType, type TypeName } from './metadata/TypeDependencies';
 import { isNlsParameter, NlsSettings } from './nls/NlsSettings';
 import { messageTranslatorOf } from './nls/MessageLanguage';
 import { offsetMinutesAt } from '@/network/core/time/TimeZoneRegistry';
@@ -2990,20 +2991,32 @@ export class OracleDatabase implements SqlCommandHost {
     if (!this.instance.types.getObjectTypes().some(t => t.owner === owner && t.typeName === name && !t.predefined)) {
       throw oracleFailure(ORACLE_ERRORS.ORA_04043, name);
     }
-    const force = /FORCE/i.test(match[3] ?? '');
-    const dependent = this.storage.getAllTables().some(t => t.columns.some(c => String(c.dataType.name).toUpperCase().split('.').pop() === name));
-    if (dependent && !force) {
-      const message = oracleError(ORACLE_ERRORS.ORA_02303);
-      throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
-    }
-    this.instance.types.dropType(owner, name);
+    const force = /FORCE|VALIDATE/i.test(match[3] ?? '');
+    const type = { owner, typeName: name };
+    if (!force && (dependentTypes(this.instance.types, type).length > 0 || dependentTables(this.instance.types, this.storage, type).length > 0)) throw oracleFailure(ORACLE_ERRORS.ORA_02303);
+    this.catalog.invalidateDependentsOf(owner, name);
+    forgetType(this.instance.types, this.storage, type);
     return emptyResult('Type dropped.');
+  }
+
+  private requireReplaceableType(stmt: CreateTypeStatement, type: TypeName): void {
+    const { types } = this.instance;
+    const exists = types.getObjectTypes().some(candidate => candidate.owner === type.owner && candidate.typeName === type.typeName && !candidate.predefined);
+    if (!exists) {
+      if (this.storage.tableExists(type.owner, type.typeName) || this.storage.getViewMeta(type.owner, type.typeName) !== undefined) throw oracleFailureAt(0, ORACLE_ERRORS.ORA_00955);
+      return;
+    }
+    if (stmt.replace !== true) throw oracleFailureAt(stmt.nameOffset ?? 0, ORACLE_ERRORS.ORA_00955);
+    const usedByTables = dependentTables(types, this.storage, type).length > 0;
+    if (stmt.force === true && usedByTables) throw oracleFailure(ORACLE_ERRORS.ORA_22866);
+    if (stmt.force !== true && (usedByTables || dependentTypes(types, type).length > 0)) throw oracleFailure(ORACLE_ERRORS.ORA_02303);
   }
 
   execCreateType(stmt: CreateTypeStatement, ctx: ExecutionContext): ResultSet {
     const owner = (stmt.schema ?? ctx.currentSchema).toUpperCase();
     const name = stmt.name.toUpperCase();
     const written = (stmt as unknown as { sourceText?: string }).sourceText;
+    this.requireReplaceableType(stmt, { owner, typeName: name });
     if (written !== undefined) this.instance.types.setSource(owner, name, this.withEdition(written.replace(/\s*\/\s*$/, '')));
     if (stmt.form === 'collection') {
       this.instance.types.addCollectionType(owner, name, {

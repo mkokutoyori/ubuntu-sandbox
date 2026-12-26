@@ -181,6 +181,7 @@ export interface TableCluster {
 }
 
 export interface IndexMeta {
+  nestedKey?: boolean;
   onCluster?: boolean;
   computedAtBuild?: boolean;
   heldExtents?: readonly HeldExtent[];
@@ -228,6 +229,15 @@ export interface SequenceMeta {
   keep?: boolean;
 }
 
+export interface NestedColumnStorage {
+  readonly item: string;
+  readonly storageTable: string;
+  readonly typeOwner: string;
+  readonly typeName: string;
+  readonly locator?: boolean;
+  readonly keyName: string;
+}
+
 export interface TableMeta {
   heldExtents?: readonly HeldExtent[];
   schema: string;
@@ -241,6 +251,9 @@ export interface TableMeta {
   organizationIndex?: boolean;
   indexOrganization?: import('../parser/ASTNode').IndexOrganizationOptions;
   readOnly?: boolean;
+  nestedColumns?: readonly NestedColumnStorage[];
+  nestedIn?: string;
+  elementType?: string;
   encryptionKey?: EncryptionKeyRecord;
   rowCount: number;
   peakRowCount?: number;
@@ -405,8 +418,13 @@ export abstract class BaseStorage {
     const n = name.toUpperCase();
     const schemaTables = this.tables.get(s);
     if (!schemaTables?.has(n)) throw new Error(`Table ${s}.${n} does not exist`);
+    const nested = schemaTables.get(n)!.meta.nestedColumns ?? [];
     schemaTables.delete(n);
     this.rowIndexes.forgetTable(`${s}.${n}`);
+    for (const { storageTable, keyName } of nested) {
+      if (schemaTables.has(storageTable)) this.dropTable(s, storageTable);
+      this.dropIndex(s, keyName);
+    }
     for (const schemaTriggers of this.triggers.values()) {
       for (const [triggerName, trigger] of schemaTriggers) {
         if (trigger.tableSchema.toUpperCase() === s && trigger.tableName.toUpperCase() === n) schemaTriggers.delete(triggerName);

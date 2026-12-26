@@ -7,17 +7,21 @@ import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
 import { col } from './_columns';
+import { ColumnLayout } from '../nested/ColumnLayout';
+import { dataLengthOf } from './dba_tab_columns';
 import { indexColumnEntries } from '../indexes/IndexColumns';
 
 registerView({
   name: 'DBA_IND_EXPRESSIONS',
   comment: 'Index expressions',
-  query({ storage }) {
+  query({ storage, instance }) {
+    const layout = new ColumnLayout(instance.types, dataLengthOf);
     const rows: (string | number | null)[][] = [];
     for (const schema of storage.getSchemas()) {
       for (const idx of storage.getIndexes(schema)) {
         const tableOwner = indexedTableSchemaOf(idx, schema);
-        for (const entry of indexColumnEntries(idx, storage.getTableMeta(tableOwner, idx.tableName), storage.getIndexes(tableOwner, idx.tableName))) {
+        const table = storage.getTableMeta(tableOwner, idx.tableName);
+        for (const entry of indexColumnEntries(idx, table, storage.getIndexes(tableOwner, idx.tableName), table && layout.of(table).length)) {
           if (entry.expression !== null) rows.push([schema, idx.name, tableOwner, idx.tableName, entry.expression, entry.position]);
         }
       }

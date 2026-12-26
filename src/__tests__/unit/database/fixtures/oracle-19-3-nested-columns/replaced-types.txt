@@ -1,0 +1,106 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Type created.
+
+
+Type created.
+
+create or replace type phone as object (kind varchar2(5), num varchar2(10));
+*
+ERROR at line 1:
+ORA-02303: cannot drop or replace a type with type or table dependents
+
+
+create or replace type phone as object (kind varchar2(6), num varchar2(10));
+*
+ERROR at line 1:
+ORA-02303: cannot drop or replace a type with type or table dependents
+
+
+drop type phone
+*
+ERROR at line 1:
+ORA-02303: cannot drop or replace a type with type or table dependents
+
+
+
+Type created.
+
+
+Table created.
+
+create or replace type phone force as object (kind varchar2(7), num varchar2(10));
+*
+ERROR at line 1:
+ORA-22866: cannot replace a type with table dependents
+
+
+create or replace type phone as object (kind varchar2(6), num varchar2(10));
+*
+ERROR at line 1:
+ORA-02303: cannot drop or replace a type with type or table dependents
+
+
+create or replace type phones as table of phone;
+*
+ERROR at line 1:
+ORA-02303: cannot drop or replace a type with type or table dependents
+
+
+
+Procedure created.
+
+
+Table dropped.
+
+
+Type dropped.
+
+
+Type dropped.
+
+
+OBJECT_NAME  OBJECT_TYPE             STATUS
+------------ ----------------------- -------
+Q            PROCEDURE               INVALID
+
+drop type nosuch
+*
+ERROR at line 1:
+ORA-04043: object NOSUCH does not exist
+
+
+
+Type created.
+
+
+Type created.
+
+
+Type dropped.
+
+
+OBJECT_NAME  OBJECT_TYPE             STATUS
+------------ ----------------------- -------
+A2           TYPE                    INVALID
+Q            PROCEDURE               INVALID
+
+create table e (x a2)
+                  *
+ERROR at line 1:
+ORA-00902: invalid datatype
+
+
+
+TYPE_NAME                                                                                                                        ATTRIBUTES INC
+-------------------------------------------------------------------------------------------------------------------------------- ---------- ---
+A2                                                                                                                                        0 YES
+
+
+User dropped.
+

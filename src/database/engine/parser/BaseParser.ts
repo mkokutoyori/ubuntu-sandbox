@@ -489,7 +489,7 @@ export abstract class BaseParser {
 
     const dialectReference = this.parseDialectTableReference(pos);
     if (dialectReference !== null) return dialectReference;
-    if (this.checkKeyword('TABLE') && this.peekNext()?.type === TokenType.LPAREN) return this.parseTableFunction(pos);
+    if (this.collectionQueryAhead()) return this.parseTableFunction(pos);
 
 
     if (this.current().value.toUpperCase() === 'JSON_TABLE' && this.peekNext()?.type === TokenType.LPAREN) return this.parseJsonTable(pos);
@@ -601,7 +601,9 @@ export abstract class BaseParser {
     const call = source.type === 'FunctionCall' ? source : null;
     const named = source.type === 'Identifier' ? [source.schema, source.table, source.name].filter((part): part is string => part !== undefined) : [];
     const name = call === null ? named : [...(call.schema === undefined ? [] : [call.schema]), ...call.name.split('.')];
-    return { type: 'TableFunctionRef', position: pos, source, name, args: call?.args ?? [], argNames: call?.argNames, alias: this.parseOptionalAlias() };
+    const optional = this.outerJoinMarkAhead();
+    if (optional) { this.advance(); this.advance(); this.advance(); }
+    return { type: 'TableFunctionRef', position: pos, source, name, args: call?.args ?? [], argNames: call?.argNames, alias: this.parseOptionalAlias(), ...(optional ? { optional } : {}) };
   }
 
   protected parseDialectTableReference(_pos: import('../lexer/Token').SourcePosition): TableReference | null { return null; }
@@ -1100,7 +1102,7 @@ export abstract class BaseParser {
     return next === undefined || next.type === TokenType.LPAREN || next.type === TokenType.EOF || next.type === TokenType.SEMICOLON || ['SELECT', 'WITH'].includes(next.value.toUpperCase());
   }
 
-  private parseTableProperties(temporary: boolean, hasPrimaryKey: boolean): import('./ASTNode').TableProperties {
+  private parseTableProperties(temporary: boolean, hasPrimaryKey: boolean, enclosed = false): import('./ASTNode').TableProperties {
     let tablespace: string | undefined;
     let partitioning: import('./ASTNode').PartitioningClause | undefined;
     let onCommit: 'DELETE_ROWS' | 'PRESERVE_ROWS' | undefined;
@@ -1113,14 +1115,16 @@ export abstract class BaseParser {
     let rowMovement: boolean | undefined;
     let segmentCreation: 'IMMEDIATE' | 'DEFERRED' | undefined;
     let cluster: import('./ASTNode').ClusterPlacement | undefined;
+    const nestedTables: import('./ASTNode').NestedTableStorageClause[] = [];
     const optionsStart = this.pos;
     let safety = 1000;
-    while (--safety > 0 && !this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF) && !this.isAsBeforeQuery(this.pos)) {
+    while (--safety > 0 && !this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF) && !this.isAsBeforeQuery(this.pos) && !(enclosed && this.check(TokenType.RPAREN))) {
       if (cluster !== undefined) this.refuseOptionOfClusteredTable();
       else {
         cluster = this.parseClusterPlacement(this.pos > optionsStart && rowMovement === undefined && compress === undefined, organizationIndex === true);
         if (cluster !== undefined) continue;
       }
+      if (this.nestedTableClauseAhead()) { nestedTables.push(this.parseNestedTableClause()); continue; }
       if (this.matchKeyword('TABLESPACE')) { tablespace = this.expectIdentifier(); continue; }
       if (organizationIndex && this.parseIndexOrganizationOption(indexOrganization)) continue;
       if (this.checkIdentifierOrKeyword('LOB') && this.peekNext()?.type === TokenType.LPAREN) { lobStorage.push(this.parseLobStorageClause()); continue; }
@@ -1177,7 +1181,52 @@ export abstract class BaseParser {
       cluster, tablespace, partitioning, onCommit, organizationIndex,
       indexOrganization: organizationIndex ? indexOrganization : undefined, lobStorage: lobStorage.length > 0 ? lobStorage : undefined,
       physical: Object.keys(physical).length > 0 ? physical : undefined, compress, hybridColumnar, rowMovement, segmentCreation,
+      ...(nestedTables.length > 0 ? { nestedTables } : {}),
     };
+  }
+
+  private nestedTableClauseAhead(): boolean {
+    return this.checkIdentifierOrKeyword('NESTED') && this.peekNext()?.value.toUpperCase() === 'TABLE';
+  }
+
+  private parseNestedTableClause(): import('./ASTNode').NestedTableStorageClause {
+    this.advance(); this.advance();
+    const position = this.current().position;
+    const item = [this.expectIdentifier().toUpperCase()];
+    while (this.match(TokenType.DOT)) item.push(this.expectIdentifier().toUpperCase());
+    this.expectWord('STORE');
+    this.expectKeyword('AS');
+    const storageOffset = this.current().position.offset;
+    const storageTable = this.expectIdentifier().toUpperCase();
+    const clause: import('./ASTNode').NestedTableStorageClause = { type: 'NestedTableStorageClause', position, item, storageTable, storageOffset, locator: false, constraints: [] };
+    if (this.match(TokenType.LPAREN)) this.parseNestedTableProperties(clause);
+    if (this.matchKeyword('RETURN')) {
+      this.matchKeyword('AS');
+      clause.locator = this.advance().value.toUpperCase() === 'LOCATOR';
+    }
+    return clause;
+  }
+
+  private parseNestedTableProperties(clause: import('./ASTNode').NestedTableStorageClause): void {
+    if (this.check(TokenType.LPAREN) && this.constraintFollows(this.peekNext()?.value)) {
+      this.advance();
+      do clause.constraints.push(this.parseTableConstraint()); while (this.match(TokenType.COMMA));
+      this.expect(TokenType.RPAREN);
+    }
+    const properties = this.parseTableProperties(false, declaresPrimaryKey([], clause.constraints), true);
+    clause.organizationIndex = properties.organizationIndex;
+    clause.tablespace = properties.tablespace?.toUpperCase();
+    this.expect(TokenType.RPAREN);
+  }
+
+  private constraintFollows(word: string | undefined): boolean {
+    return /^(?:CONSTRAINT|PRIMARY|UNIQUE|CHECK)$/i.test(word ?? '');
+  }
+
+  private parseAddedNestedTables(): { nestedTables?: import('./ASTNode').NestedTableStorageClause[] } {
+    const nestedTables: import('./ASTNode').NestedTableStorageClause[] = [];
+    while (this.nestedTableClauseAhead()) nestedTables.push(this.parseNestedTableClause());
+    return nestedTables.length === 0 ? {} : { nestedTables };
   }
 
   private requireTableOption(): void {
@@ -2183,9 +2232,12 @@ export abstract class BaseParser {
             else actions.push({ action: 'ADD_COLUMN', column: this.parseColumnDefinition() });
           } while (this.match(TokenType.COMMA));
           this.expect(TokenType.RPAREN);
+          const last = actions[actions.length - 1];
+          if (last?.action === 'ADD_COLUMN') Object.assign(last, this.parseAddedNestedTables());
         }
       } else {
-        actions.push({ action: 'ADD_COLUMN', column: this.parseColumnDefinition() });
+        const column = this.parseColumnDefinition();
+        actions.push({ action: 'ADD_COLUMN', column, ...this.parseAddedNestedTables() });
       }
     } else if (this.matchKeyword('MODIFY')) {
       // MODIFY PARTITION / SUBPARTITION / LOB (…) — administrative
@@ -4158,7 +4210,7 @@ export abstract class BaseParser {
   protected parseAssignmentTarget(refusal = INVALID_COLUMN_SPECIFICATION): { position: import('../lexer/Token').SourcePosition; column: string; qualifier?: string } {
     const position = this.current().position;
     const parts = [this.expectObjectName(refusal)];
-    while (parts.length < 3 && this.match(TokenType.DOT)) parts.push(this.expectObjectName(refusal));
+    while (this.match(TokenType.DOT)) parts.push(this.expectObjectName(refusal));
     const column = parts.pop() as string;
     return { position, column, qualifier: parts.length > 0 ? parts.join('.') : undefined };
   }
@@ -4197,7 +4249,18 @@ export abstract class BaseParser {
     return assignments;
   }
 
+  private collectionQueryAhead(): boolean {
+    return (this.checkKeyword('TABLE') || this.checkIdentifierOrKeyword('THE')) && this.peekNext()?.type === TokenType.LPAREN;
+  }
+
   protected parseDmlTarget(): TableRef {
+    if (this.collectionQueryAhead()) {
+      const position = this.advance().position;
+      this.expect(TokenType.LPAREN);
+      const collection = this.parseSelect();
+      this.expect(TokenType.RPAREN);
+      return { type: 'TableRef', position, name: 'TABLE', alias: this.parseOptionalAlias(), collection };
+    }
     if (!(this.check(TokenType.LPAREN) && /^(SELECT|WITH)$/i.test(this.peekNext()?.value ?? ''))) return this.parseTableRefSimple();
     const pos = this.current().position;
     this.advance();

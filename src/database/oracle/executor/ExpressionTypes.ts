@@ -251,6 +251,8 @@ class ExpressionTyper {
       case 'CastExpr':
         if (expr.validate !== undefined) return oracleNumber();
         return parseOracleType(expr.targetType.name, expr.targetType.precision, expr.targetType.scale, expr.targetType.lengthUnit);
+      case 'AttributeAssignExpr':
+        return this.typeOf(expr.holder);
       case 'AttributeExpr':
         return this.scope.attributeType?.(expr) ?? varchar2(MAX_VARCHAR2_BYTES);
       case 'SubqueryExpr':

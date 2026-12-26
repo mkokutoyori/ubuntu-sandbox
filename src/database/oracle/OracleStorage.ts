@@ -4,6 +4,7 @@
  * Adds tablespace management, DUAL table, and Oracle data file tracking.
  */
 
+import { parseCells } from './functions/TypeInstance';
 import { createDataKey, rewrapDataKey, seal, unseal, type MasterKeyRing, type SealedData, type WrappedKey } from './security/TdeCipher';
 import type { SegmentRedo } from './storage/RedoStream';
 import { captureFields } from './triggers/memento';
@@ -279,7 +280,7 @@ export class OracleStorage extends BaseStorage {
   private openedRows(held: SerializedTable): ReadonlyArray<readonly CellValue[]> | null {
     if (held.sealedRows !== undefined) {
       const text = this.keyRing === null ? null : unseal(held.sealedRows, this.keyRing);
-      return text === null ? null : JSON.parse(text) as CellValue[][];
+      return text === null ? null : parseCells(text) as CellValue[][];
     }
     if (held.sealedColumns === undefined) return held.rows;
     const rows = held.rows.map((row) => [...row]);
@@ -287,7 +288,7 @@ export class OracleStorage extends BaseStorage {
       const text = this.keyRing === null ? null : unseal(sealed, this.keyRing);
       if (text === null) return null;
       const at = held.meta.columns.findIndex((column) => column.name === name);
-      (JSON.parse(text) as CellValue[]).forEach((value, index) => { rows[index][at] = value; });
+      (parseCells(text) as CellValue[]).forEach((value, index) => { rows[index][at] = value; });
     }
     return rows;
   }

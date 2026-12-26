@@ -1,3 +1,6 @@
+import { nestedStorageOf, valueAt, type NestedStorageTable } from '../nested/NestedStorage';
+import { itemPath } from '../nested/UserTypeColumns';
+import { asTypeInstance, parseCells } from '../functions/TypeInstance';
 import { WallDate } from '../functions/dateSupport';
 
 
@@ -35,6 +38,7 @@ export interface DumpTableEntry {
   partitioning?: DumpPartitioning;
   indexes?: IndexMeta[];
   rows: DumpCell[][];
+  nested?: { readonly columns: NonNullable<TableMeta['nestedColumns']>; readonly tables: NestedStorageTable[] };
   definition?: TableDefinition;
 }
 
@@ -140,6 +144,7 @@ export class DataPumpEngine {
       for (const name of extractor === null ? storage.getTableNames(schema) : [...storage.getTableNames(schema)].sort()) {
         if (tableFilter && !tableFilter.some(t => t === name || t === `${schema}.${name}`)) continue;
         const meta = storage.getTableMeta(schema, name)!;
+        if (meta.nestedIn !== undefined) continue;
         const admits = (path: ObjectPath, object = name): boolean => admittedBy(opts, path, object, name);
         const constraints = meta.constraints.filter(c => c.type === 'NOT_NULL' || admits(c.type === 'FOREIGN_KEY' ? 'TABLE/CONSTRAINT/REF_CONSTRAINT' : 'TABLE/CONSTRAINT/CONSTRAINT', c.name));
         const lostKeys = new Set(meta.constraints.filter(c => !constraints.includes(c)).map(c => c.name));
@@ -166,6 +171,7 @@ export class DataPumpEngine {
           } : undefined,
           indexes: indexes.map(i => ({ ...i })),
           rows: rows.map(r => r.map(encodeCell)),
+          ...(meta.nestedColumns === undefined || meta.nestedColumns.length === 0 ? {} : { nested: { columns: meta.nestedColumns, tables: nestedStorageOf(storage, meta) } }),
           ...(extractor === null ? {} : {
             definition: {
               table: withByteSemantics(extractor.tableDdlWithoutKeys(schema, name) ?? ''),
@@ -222,7 +228,7 @@ export class DataPumpEngine {
 
   static parse(content: string): DataPumpDump | null {
     try {
-      const parsed = JSON.parse(content) as DataPumpDump;
+      const parsed = parseCells(content) as DataPumpDump;
       if (parsed && parsed.format === 'ORACLE-SIM-DATAPUMP' && Array.isArray(parsed.tables)) return parsed;
       return null;
     } catch {
@@ -287,6 +293,8 @@ function pathsOfTable(admits: (path: ObjectPath, object?: string) => boolean, co
 const DUMP_HEADER_BYTES = 4744;
 const DUMP_COLUMN_BYTES = 423;
 
+const NESTED_KEY_SAMPLE = '0'.repeat(16);
+
 const SHORT_LENGTH_LIMIT = 250;
 
 const unloadedLength = (length: number): number => length + (length > SHORT_LENGTH_LIMIT ? 3 : 1);
@@ -298,9 +306,20 @@ function unloadedBytes(entry: DumpTableEntry, rows: readonly DumpCell[][]): numb
   return DUMP_HEADER_BYTES + DUMP_COLUMN_BYTES * entry.columns.length + values;
 }
 
+function nestedDataObjects(entry: DumpTableEntry): TableDataObject[] {
+  return (entry.nested?.columns ?? []).map(({ item, storageTable }) => {
+    const [column, ...attributes] = itemPath(item);
+    const at = entry.columns.findIndex(candidate => candidate.name === column);
+    const elements = entry.rows.flatMap(row => asTypeInstance(valueAt(decodeCell(row[at]), attributes))?.values ?? []) as CellValue[];
+    const rows = elements.map(element => [...(asTypeInstance(element)?.values ?? [element]) as DumpCell[], NESTED_KEY_SAMPLE]);
+    const { columns } = entry.nested!.tables.find(({ meta }) => meta.name === storageTable)!.meta;
+    return { schema: entry.schema, table: storageTable, partition: null, bytes: unloadedBytes({ ...entry, columns }, rows), rows: elements.length };
+  }).reverse();
+}
+
 export function tableDataObjects(entry: DumpTableEntry): TableDataObject[] {
   const whole = { schema: entry.schema, table: entry.name };
-  if (!entry.partitioning) return [{ ...whole, partition: null, bytes: unloadedBytes(entry, entry.rows), rows: entry.rows.length }];
+  if (!entry.partitioning) return [{ ...whole, partition: null, bytes: unloadedBytes(entry, entry.rows), rows: entry.rows.length }, ...nestedDataObjects(entry)];
   const meta = { ...entry, rowCount: 0, partitioning: partitioningOf(entry) } as TableMeta;
   const rowsOf = new Map<number, DumpCell[][]>();
   for (const row of entry.rows) {

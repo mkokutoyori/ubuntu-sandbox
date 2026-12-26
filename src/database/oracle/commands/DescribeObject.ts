@@ -63,6 +63,7 @@ function describedAsStored(
   const schema = parts.length === 2 ? identifierNamed(parts[0]) : currentSchema;
   const name = identifierNamed(parts[parts.length - 1]);
 
+  if (db.storage.getTableMeta(schema, name)?.columns.some(column => String(column.dataType.name) === '')) return { kind: 'missing', error: ORACLE_ERRORS.ORA_24372 };
   const columns = relationColumns(db, executor, schema, name);
   if (columns !== null) return { kind: 'columns', columns };
 

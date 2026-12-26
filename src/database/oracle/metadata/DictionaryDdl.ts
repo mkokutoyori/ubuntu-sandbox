@@ -1,3 +1,6 @@
+import { ColumnLayout } from '../nested/ColumnLayout';
+import { dataLengthOf } from '../views/dba_tab_columns';
+import { findUserType } from '../functions/TypeElements';
 import { degreeText } from '../views/_parallelDegree';
 import { indexPartitionOf } from '../partitioning/IndexPartitions';
 import type { ColumnMeta, ConstraintMeta, IndexMeta, PartitionMeta, PartitioningMeta, SequenceMeta, TableMeta } from '../../engine/storage/BaseStorage';
@@ -189,7 +192,10 @@ export class DictionaryDdl {
     return specification === null || body === null ? specification : `${specification}\n${body.replace(/^ {2}/, '')}`;
   }
 
-  private columnType(column: ColumnMeta): string {
+  private columnType(column: ColumnMeta, schema: string): string {
+    if (String(column.dataType.name) === '') return '';
+    const user = this.types === undefined ? undefined : findUserType(this.types, String(column.dataType.name), schema);
+    if (user !== undefined) return `${this.named(user.type.owner, user.type.typeName)} `;
     const type = column.dataType;
     const name = type.name.toUpperCase();
     switch (name) {
@@ -225,7 +231,7 @@ export class DictionaryDdl {
   }
 
   private columnLine(table: TableMeta, column: ColumnMeta): string {
-    const head = `\t${quoted(column.name)} ${this.columnType(column)}${column.invisible ? ' INVISIBLE' : ''}`;
+    const head = `\t${quoted(column.name)} ${this.columnType(column, table.schema)}${column.invisible ? ' INVISIBLE' : ''}`;
     if (column.virtual) return `${head} GENERATED ALWAYS AS (${this.quotingColumns(table, column.virtual.text)}) VIRTUAL `;
     const notNull = table.constraints.find(constraint => constraint.type === 'NOT_NULL' && constraint.columns.length === 1 && constraint.columns[0] === column.name);
     if (column.identity !== undefined) {
@@ -302,7 +308,7 @@ export class DictionaryDdl {
 
   private table(owner: string, name: string, includes: (constraint: ConstraintMeta) => boolean): string | null {
     const table = this.storage.getTableMeta(owner, name);
-    if (table === undefined || table === null) return null;
+    if (table === undefined || table === null || table.nestedIn !== undefined) return null;
     const constraints = this.transform.CONSTRAINTS ? this.inTableOrder(table).filter(includes) : [];
     const inline = this.transform.CONSTRAINTS_AS_ALTER ? [] : constraints;
     const lines = [
@@ -337,10 +343,33 @@ export class DictionaryDdl {
 
   private trailingAttributes(table: TableMeta): string {
     const lobs = table.columns.filter(column => /^(?:CLOB|BLOB|NCLOB)$/i.test(column.dataType.name)).map(column => this.lobStorage(table, column)).join('');
+    const varrays = table.columns.filter(column => this.isLargeVarray(table.schema, column)).map(column => this.varrayStorage(table, column)).join('');
     const { cache, parallel } = table.physical ?? {};
     const degree = parallel === undefined || parallel === 1 ? '' : `PARALLEL ${parallel > 1 && Number.isFinite(parallel) ? `${parallel} ` : ''}`;
     const sharing = cache || degree !== '' ? `\n  ${cache ? ' CACHE ' : ''}${degree}` : '';
-    return `${this.transform.SEGMENT_ATTRIBUTES ? lobs : ''}${sharing}${table.rowMovement ? ' ENABLE ROW MOVEMENT ' : ''}`;
+    return `${this.transform.SEGMENT_ATTRIBUTES ? lobs + varrays : ''}${this.nestedStorage(table)}${sharing}${table.rowMovement ? ' ENABLE ROW MOVEMENT ' : ''}`;
+  }
+
+  private isLargeVarray(schema: string, column: ColumnMeta): boolean {
+    const user = this.types === undefined ? undefined : findUserType(this.types, String(column.dataType.name), schema);
+    return user?.form === 'collection' && user.type.collType === 'VARRAY' && new ColumnLayout(this.types!, dataLengthOf).isLargeVarray(user.type);
+  }
+
+  private varrayStorage(table: TableMeta, column: ColumnMeta): string {
+    return `\n VARRAY ${quoted(column.name)} STORE AS SECUREFILE LOB \n  ( TABLESPACE ${quoted(table.tablespace ?? 'USERS')} ENABLE STORAGE IN ROW CHUNK 8192\n  CACHE  NOCOMPRESS  KEEP_DUPLICATES ) `;
+  }
+
+  private nestedStorage(table: TableMeta): string {
+    return (table.nestedColumns ?? []).map(({ item, storageTable, locator }) => {
+      const storage = this.storage.getTableMeta(table.schema, storageTable)!;
+      const place = this.transform.TABLESPACE ? `\n  TABLESPACE ${quoted(storage.tablespace ?? 'USERS')}` : '';
+      const created = storage.segmentCreated === true && this.transform.STORAGE ? `\n${storageOf(DEFAULT_INITIAL_EXTENT, DEFAULT_NEXT_EXTENT)}` : '';
+      const heap = this.transform.SEGMENT_ATTRIBUTES ? ` (PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 LOGGING\n NOCOMPRESS ${created}${place} )` : '';
+      const segment = this.transform.SEGMENT_ATTRIBUTES ? `PCTFREE 10 INITRANS 2 MAXTRANS 255 LOGGING${this.transform.STORAGE ? `\n${storageOf(DEFAULT_INITIAL_EXTENT, DEFAULT_NEXT_EXTENT)}` : ''}${place} ` : '';
+      const keys = storage.constraints.filter(constraint => constraint.type === 'PRIMARY_KEY').map(constraint => `( PRIMARY KEY (${listOf(constraint.columns)}) ${this.stateOf(constraint)})`).join('');
+      const body = storage.organizationIndex ? ` (${keys}\n ORGANIZATION INDEX PCTTHRESHOLD 50 \n COMPRESS 1 ${segment})` : heap;
+      return `\n NESTED TABLE ${item.startsWith('"') ? item : quoted(item)} STORE AS ${quoted(storageTable)}${`\n${body}`} RETURN AS ${locator === true ? 'LOCATOR' : 'VALUE'}`;
+    }).join('');
   }
 
   private lobStorage(table: TableMeta, column: ColumnMeta): string {
@@ -474,7 +503,7 @@ export class DictionaryDdl {
     const cluster = this.storage.getCluster(owner, name);
     if (cluster === undefined) return null;
     const { physical = {} } = cluster;
-    const columns = cluster.columns.map((column, ordinalPosition) => `${quoted(column.name)} ${this.columnType({ ...column, ordinalPosition })}${column.sort ? ' SORT' : ''}`);
+    const columns = cluster.columns.map((column, ordinalPosition) => `${quoted(column.name)} ${this.columnType({ ...column, ordinalPosition }, owner)}${column.sort ? ' SORT' : ''}`);
     const lines = [
       `   CREATE CLUSTER ${this.named(owner, name)}  ( \n \t${columns.join(', \n\t')} ) `,
       ...(cluster.size === undefined ? [] : [`     SIZE ${cluster.size} `]),

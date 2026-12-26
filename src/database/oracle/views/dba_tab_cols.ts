@@ -17,6 +17,10 @@ const DATE_COLUMNS: ReadonlySet<string> = new Set(['LAST_ANALYZED']);
 
 type Row = TableColumnRecord['cells'];
 
+export function nestedColumnRows(records: readonly TableColumnRecord[]): Row[] {
+  return records.map(layOut);
+}
+
 function layOut(record: TableColumnRecord): Row {
   return TAB_COLS_LAYOUT.map(name => {
     switch (name) {
@@ -24,21 +28,23 @@ function layOut(record: TableColumnRecord): Row {
       case 'VIRTUAL_COLUMN': return record.virtual ? 'YES' : 'NO';
       case 'SEGMENT_COLUMN_ID': return record.segmentColumnId;
       case 'INTERNAL_COLUMN_ID': return record.internalColumnId;
-      case 'QUALIFIED_COL_NAME': return String(record.cells[2]);
-      case 'USER_GENERATED': return record.indexGenerated ? 'NO' : 'YES';
+      case 'QUALIFIED_COL_NAME': return record.qualifiedName ?? String(record.cells[2]);
+      case 'USER_GENERATED': return record.generated ? 'NO' : 'YES';
       case 'COLLATED_COLUMN_ID': return null;
       default: return record.cells[TAB_COLUMN_NAMES.indexOf(name)] ?? null;
     }
   });
 }
 
+export const TAB_COLS_COLUMNS = TAB_COLS_LAYOUT.map(name => (name === 'DATA_DEFAULT' ? col.long(name) : NUMBER_COLUMNS.has(name) ? col.num(name) : DATE_COLUMNS.has(name) ? col.date(name) : col.str(name, name === 'DATA_DEFAULT' || name === 'QUALIFIED_COL_NAME' || name === 'DATA_DEFAULT_VC' ? 4000 : name === 'LOW_VALUE' || name === 'HIGH_VALUE' ? 2000 : 128)));
+
 registerView({
   name: 'DBA_TAB_COLS',
   comment: 'Table columns including hidden / invisible / system-generated',
   query({ storage, catalog, instance, onlyOwner }) {
-    const rows = relationColumnRecords(storage, catalog, instance.statistics, onlyOwner).map(record => rowConverter('DBA_TAB_COLS', () => layOut(record))(record.cells));
+    const rows = relationColumnRecords(storage, catalog, instance.types, instance.statistics, onlyOwner).map(record => rowConverter('DBA_TAB_COLS', () => layOut(record))(record.cells));
     return queryResult(
-      TAB_COLS_LAYOUT.map(name => (name === 'DATA_DEFAULT' ? col.long(name) : NUMBER_COLUMNS.has(name) ? col.num(name) : DATE_COLUMNS.has(name) ? col.date(name) : col.str(name, name === 'DATA_DEFAULT' || name === 'QUALIFIED_COL_NAME' || name === 'DATA_DEFAULT_VC' ? 4000 : name === 'LOW_VALUE' || name === 'HIGH_VALUE' ? 2000 : 128))),
+      TAB_COLS_COLUMNS,
       rows,
     );
   },

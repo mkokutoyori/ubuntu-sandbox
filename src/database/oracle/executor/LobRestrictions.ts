@@ -122,6 +122,7 @@ export function lobViolationOf(statement: SelectStatement, typeOf: LobTypeOf, st
       continue;
     }
     if (lobTypeOfExpression(expression, typeOf) === null) continue;
+    if (comparable) return comparisonKey(expression, typeOf);
     const matching = statement.columns.find(item => item.expr.type === 'Identifier' && expression.type === 'Identifier' && item.expr.name.toUpperCase() === expression.name.toUpperCase());
     const hit = matching === undefined ? firstSelectKey(statement.columns, typeOf, starType) : selectItemKey(matching, typeOf, starType);
     if (hit !== null) return hit;

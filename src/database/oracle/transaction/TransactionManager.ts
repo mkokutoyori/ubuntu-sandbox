@@ -217,6 +217,12 @@ export class TransactionManager implements UndoSink {
     for (const change of this.changes.splice(downTo).reverse()) change.undo();
   }
 
+  unrecorded<T>(run: () => T): T {
+    const before = this.applyingUndo;
+    this.applyingUndo = true;
+    try { return run(); } finally { this.applyingUndo = before; }
+  }
+
   startStatement(): void { this.statement += 1; }
 
   /** This session's uncommitted changes for one table (for the coordinator). */

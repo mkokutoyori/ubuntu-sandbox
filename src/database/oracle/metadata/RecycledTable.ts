@@ -1,7 +1,10 @@
+import { exactName } from '../naming/QuotedNames';
+import type { NestedStorageTable } from '../nested/NestedStorage';
 import { indexOwnerOf, type ConstraintMeta, type IndexMeta, type StorageRow, type TableMeta, type TriggerMeta } from '../../engine/storage/BaseStorage';
 import type { RecyclebinEntry } from '../OracleCatalog';
 
 export interface RecycledTablePayload {
+  readonly nested?: NestedStorageTable[];
   readonly meta: TableMeta;
   readonly rows: StorageRow[];
   readonly indexes?: IndexMeta[];
@@ -9,6 +12,7 @@ export interface RecycledTablePayload {
 }
 
 export interface RestoredTable {
+  readonly nested: readonly NestedStorageTable[];
   readonly meta: TableMeta;
   readonly rows: StorageRow[];
   readonly indexes: readonly { readonly owner: string; readonly index: IndexMeta }[];
@@ -53,6 +57,15 @@ export function recycledConstraintNames(table: RecyclebinEntry, meta: TableMeta)
 export function restoreRecycledTable(table: RecyclebinEntry, dependents: readonly RecyclebinEntry[], restoredName: string): RestoredTable {
   const payload = table.payload as RecycledTablePayload;
   const binName = (type: string, owner: string, name: string): string | undefined => recycledName(table, dependents, type, owner, name);
+  const renamed = (type: string, name: string): string => exactName(binName(type, table.owner, name) ?? name);
+  const nested = (payload.nested ?? []).map(({ meta, indexes: held }) => {
+    const name = renamed('NESTED TABLE', meta.name);
+    return {
+      meta: { ...meta, name, nestedIn: restoredName, constraints: meta.constraints.map(constraint => ({ ...constraint, name: renamed('INDEX', constraint.indexName ?? constraint.name), indexName: renamed('INDEX', constraint.indexName ?? constraint.name) })) },
+      indexes: held.map(index => ({ ...index, name: renamed('INDEX', index.name), tableName: name })),
+    };
+  });
+  const nestedColumns = payload.meta.nestedColumns?.map(column => ({ ...column, storageTable: renamed('NESTED TABLE', column.storageTable), keyName: renamed('INDEX', column.keyName) }));
   const constraintNames = recycledConstraintNames(table, payload.meta);
   const indexes = (payload.indexes ?? []).flatMap(index => {
     const owner = indexOwnerOf(index, table.owner);
@@ -66,5 +79,5 @@ export function restoreRecycledTable(table: RecyclebinEntry, dependents: readonl
   const triggers = (payload.triggers ?? []).map(trigger => ({
     ...trigger, name: binName('TRIGGER', trigger.schema, trigger.name) ?? trigger.name, tableName: restoredName, valid: false,
   }));
-  return { meta: { ...payload.meta, name: restoredName, constraints, rowCount: payload.rows.length }, rows: payload.rows, indexes, triggers };
+  return { nested, meta: { ...payload.meta, name: restoredName, constraints, ...(nestedColumns === undefined ? {} : { nestedColumns }), rowCount: payload.rows.length }, rows: payload.rows, indexes, triggers };
 }
