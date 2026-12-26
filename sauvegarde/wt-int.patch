@@ -1,9 +1,9 @@
 diff --git a/src/__tests__/unit/network-v2/probe-windows-format-table-aligns-by-the-type-of-the-first-row.test.ts b/src/__tests__/unit/network-v2/probe-windows-format-table-aligns-by-the-type-of-the-first-row.test.ts
 new file mode 100644
-index 000000000..702d3d6d6
+index 000000000..b7fc3b444
 --- /dev/null
 +++ b/src/__tests__/unit/network-v2/probe-windows-format-table-aligns-by-the-type-of-the-first-row.test.ts
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,73 @@
 +/*
 + * Format-Table decides the side of a column on the value of the first object: a number, a boolean, a character or an enumeration
 + * goes right, a string, a date, a time span or nothing goes left.
@@ -12,7 +12,9 @@ index 000000000..702d3d6d6
 + * Measured before the change: booleans went left, dates went right, and every row was read instead of the first one.
 + * A service has its own table, whatever its values: columns of 8, 18 and 38 characters, cut with an ellipsis
 + * (DotNetTypes_format_ps1xml.cs, ViewsOf_System_ServiceProcess_ServiceController).
-+ * Discrimination: 5 of the 7 cases fail on the previous code. The numbers and the strings pass either way (non-regression).
++ * The columns of a predefined view carry their own side, left unless the view says otherwise (GenerateTableHeaderInfoFromDataBaseInfo):
++ * the booleans of Get-LocalUser stay left (non-regression, passes either way).
++ * Discrimination: 5 of the 8 cases fail on the previous code. The numbers and the strings pass either way (non-regression).
 + */
 +import { beforeEach, describe, expect, it } from 'vitest';
 +import { WindowsPC } from '@/network/devices/WindowsPC';
@@ -68,15 +70,22 @@ index 000000000..702d3d6d6
 +      'Stopped  Paie               Calcul de la paie du cabinet Arpege e…',
 +    ]);
 +  });
++
++  it('keeps the booleans of a predefined view on the left', async () => {
++    const { output } = await shell.processLine('Get-LocalUser Administrator,Guest');
++    expect(output.join('\n')).toMatch(/^Guest +False +Built-in/m);
++    expect(output.join('\n')).toMatch(/^Administrator True +Built-in/m);
++  });
 +});
 diff --git a/src/network/devices/windows/PSPipeline.ts b/src/network/devices/windows/PSPipeline.ts
-index ce32023d4..768c2a7b9 100644
+index ce32023d4..29cc27700 100644
 --- a/src/network/devices/windows/PSPipeline.ts
 +++ b/src/network/devices/windows/PSPipeline.ts
-@@ -15,19 +15,21 @@
+@@ -15,19 +15,22 @@
   *   formatter) converts back to a display string.
   */
  
++import { PSEnumValue } from '@/powershell/runtime/semantics/PSEnum';
 +import { SERVICE_CONTROLLER } from '@/powershell/cmdlets/core/serviceControllerType';
 +import { isSecureStringValue } from '@/powershell/credential/PSCredential';
  import { isMatchInfo, matchInfoText, searchedFromOf } from '@/powershell/runtime/matchInfo';
@@ -97,7 +106,7 @@ index ce32023d4..768c2a7b9 100644
  import { formatTimeSpan, isTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
  
  // ─── Core types ──────────────────────────────────────────────────
-@@ -571,6 +573,10 @@ function isFileSystemRow(obj: PSObject): boolean {
+@@ -571,6 +574,10 @@ function isFileSystemRow(obj: PSObject): boolean {
    return keys.has('mode') && keys.has('lastwritetime') && keys.has('name');
  }
  
@@ -108,7 +117,20 @@ index ce32023d4..768c2a7b9 100644
  export function renderPSCellValue(value: unknown, shortDates = false): string {
    if (value === null || value === undefined) return '';
    if (value === true) return 'True';
-@@ -683,13 +689,9 @@ export function formatTable(objects: PSObject[], args: string): string {
+@@ -632,7 +639,11 @@ function renderObjectShort(value: unknown): string {
+  *   -Property Name, Id     (select/reorder columns)
+  *   -AutoSize              (minimize column widths)
+  */
+-export function formatTable(objects: PSObject[], args: string): string {
++function isNumberOfAView(value: unknown): boolean {
++  return typeof value === 'number' || typeof value === 'bigint' || (value instanceof PSNumber && !(value instanceof PSEnumValue));
++}
++
++export function formatTable(objects: PSObject[], args: string, isAlignedRight: (firstValue: unknown) => boolean = isRightAlignedScalar): string {
+   if (objects.length === 0) return '';
+ 
+   const tokens = tokenizeArgs(args);
+@@ -683,13 +694,9 @@ export function formatTable(objects: PSObject[], args: string): string {
    };
  
    const cells = objects.map(obj => columns.map(col => cellValue(obj, col)));
@@ -119,11 +141,11 @@ index ce32023d4..768c2a7b9 100644
    const tableColumns: Array<TableColumn<number>> = columns.map((col, index) => ({
      header: col,
 -    align: numeric[index] ? 'right' : 'left',
-+    align: isRightAlignedScalar(cells[0][index].raw) ? 'right' : 'left',
++    align: isAlignedRight(cells[0][index].raw) ? 'right' : 'left',
      value: (rowIndex) => cells[rowIndex][index].text,
    }));
    const body = renderTable(
-@@ -784,10 +786,19 @@ function dictionaryView(objects: PSObject[]): string | null {
+@@ -784,10 +791,19 @@ function dictionaryView(objects: PSObject[]): string | null {
  }
  
  const cut = (text: string, width: number): string => (text.length > width ? `${text.slice(0, width - 1)}…` : text);
@@ -145,7 +167,7 @@ index ce32023d4..768c2a7b9 100644
  
  function jobView(objects: PSObject[]): string | null {
    if (!objects.every(entry => (entry as Record<string, unknown>).__type__ === JOB_TYPE)) return null;
-@@ -836,7 +847,7 @@ function groupInfoView(objects: PSObject[]): string | null {
+@@ -836,7 +852,7 @@ function groupInfoView(objects: PSObject[]): string | null {
  }
  
  function predefinedView(objects: PSObject[]): string | null {
@@ -154,7 +176,25 @@ index ce32023d4..768c2a7b9 100644
    if (dictionary !== null) return dictionary;
    const remoting = remotingView(objects);
    if (remoting !== null) return remoting;
-@@ -1068,10 +1079,6 @@ function pickDefaultColumns(keys: string[]): string[] | null {
+@@ -864,7 +880,7 @@ function predefinedView(objects: PSObject[]): string | null {
+     if (certificates !== null) {
+       return certificates.map(group => `\n\n   PSParentPath: ${group.parent}\n${certificateTable(group.rows)}`).join('');
+     }
+-    return fileSystemChildrenView(objects) ?? formatTable(objects, columns);
++    return fileSystemChildrenView(objects) ?? formatTable(objects, columns, isNumberOfAView);
+   }
+   return null;
+ }
+@@ -916,7 +932,7 @@ function partitionDiskGroups(objects: PSObject[]): string | null {
+   }
+   const columns = 'PartitionNumber, DriveLetter, Offset, Size, Type';
+   return [...groups.entries()]
+-    .map(([disk, rows]) => `\nDisk Number: ${disk}\n${formatTable(rows, columns)}`)
++    .map(([disk, rows]) => `\nDisk Number: ${disk}\n${formatTable(rows, columns, isNumberOfAView)}`)
+     .join('\n');
+ }
+ 
+@@ -1068,10 +1084,6 @@ function pickDefaultColumns(keys: string[]): string[] | null {
    if (lower.has('commandtype') && lower.has('name') && lower.has('version') && lower.has('source') && lower.has('scriptblock')) {
      return ['CommandType', 'Name', 'Version', 'Source'];
    }
