@@ -24,6 +24,7 @@ import { isShellBuiltinName } from '@/bash/runtime/Builtins';
  */
 
 import { binariesAbsentFromImage } from './packages/PackageDatabase';
+import { SETUID_ROOT_PROGRAMS } from './packages/SetuidPrograms';
 import { captureShippedFiles } from './packages/ShippedFiles';
 import type { ShippedFile } from './packages/PackageInfo';
 import type { PromptFacts } from '@/bash/runtime/PromptString';
@@ -147,6 +148,9 @@ import { runCat } from './coreutils/CatCommand';
 import { runOd } from './coreutils/OdCommand';
 import { runRev } from './coreutils/RevCommand';
 import { runUpdateRcd } from './service/UpdateRcd';
+import { SCREEN_PROGRAMS, optionsImpliedByName } from './alternatives/ProgramNames';
+import { installImageAlternatives } from './alternatives/ImageAlternatives';
+import { runUpdateAlternatives, updateAlternativesOnTerminal } from './alternatives/UpdateAlternativesCommand';
 import { runGetopt } from './coreutils/GetoptCommand';
 import { runStartStopDaemon } from './process/startStopDaemon/StartStopDaemon';
 import { runChecksum } from './coreutils/CksumCommand';
@@ -242,11 +246,12 @@ import { runWall, type WallHost } from './terminal/Wall';
 import { runExpiry, type ShadowAgeRecord } from './iam/ShadowAge';
 import { runUnixChkpwd } from './pam/UnixChkpwd';
 import { applySysctlDirectoriesAtBoot } from './commands/net/Sysctl';
-import { capabilitiesFromText, stateToFileCapabilities } from './security/FileCapabilities';
+import { capabilitiesFromText, permitsCapability, stateToFileCapabilities } from './security/FileCapabilities';
 import { isExpired } from './iam/ShadowAge';
 import type { PamVerdict, ShadowToolResult, ToolInput } from './shadow/AccountSession';
 import type { PasswordDialogueRequest } from './shadow/Passwd';
 import { openGroupShell, type GroupShellProgram } from './shadow/GroupShell';
+import { authenticateLogin, loginVariables, loginWords, parseLogin, placeOf, reportPamFailure, type LoginHost, type LoginRequest } from './shadow/Login';
 import { isShadowTool, SHADOW_TOOLS, type ShadowToolName } from './shadow/ShadowTools';
 import { closeVipw, openVipw, type VipwEdit, type VipwOpening, type VipwProgram } from './shadow/Vipw';
 import { IamPolicyFilesProjection } from './iam/fs/IamPolicyFilesProjection';
@@ -265,7 +270,7 @@ import { parentShellOptions, seedWithShellOnly, shellOnlyNames } from '@/bash/ru
 import { shownOnTerminal, withTrailingNewline, type WrittenChunk } from '@/bash/runtime/OutputLog';
 import type { BackgroundOutput, TimedOutput } from './jobs/BackgroundOutput';
 import { DEBUGGER_START_FILE, DEFAULT_PRIMARY_PROMPT, invocationVariables, isPosixInvocation, parseShellInvocation, shellStartupVariables, stringDumpOf, type ShellInvocation, type ShellProgram, type ShellStartup } from '@/bash/runtime/ShellInvocation';
-import { loginDefsEnvironment } from './iam/fs/LoginDefs';
+import { loginDefsEnvironment, loginDefsValue } from './iam/fs/LoginDefs';
 import { dumpTranslatableStrings, type StringDump } from '@/bash/parser/TranslatableStrings';
 import { functionDefinition } from '@/bash/interpreter/Unparse';
 import type { BashInterpreter } from '@/bash/interpreter/BashInterpreter';
@@ -359,6 +364,8 @@ import { managerConditionHost } from './systemd/conditions/LinuxConditionHost';
 import { runPstree } from './PstreeCommand';
 import { whenReady, type Eventual } from '@/events/Eventual';
 import { ManualDatabase, type CommandManual } from './manual/ManualDatabase';
+import { renderManual } from './manual/ManualRenderer';
+import { findPackage } from './packages/PackageDatabase';
 import { manualBodyFromHelp } from './manual/HelpToManual';
 import { MANUAL_PATH, runManual, runManualSearch, runMandb, type ManualEnvironment } from './manual/ManualCommands';
 import { EXT_FILESYSTEMS, mountAtBoot } from './ext4/Ext4Volumes';
@@ -593,7 +600,7 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   // Users and groups
   'id', 'whoami', 'groups', 'who', 'w', 'last', 'lastb', 'hostname', 'uname', 'sleep', 'kill',
   'useradd', 'adduser', 'userdel', 'deluser', 'delgroup', 'usermod', 'passwd', 'chage',
-  'faillock', 'ausearch', 'ausyscall', 'aulast', 'aulastlog', 'aureport', 'auditctl', 'auditd', 'autrace', 'augenrules', 'pwck', 'grpck', 'pwconv', 'pwunconv', 'grpconv', 'grpunconv', 'vipw', 'vigr', 'visudo',
+  'faillock', 'ausearch', 'ausyscall', 'aulast', 'aulastlog', 'aureport', 'auditctl', 'auditd', 'autrace', 'augenrules', 'pwck', 'grpck', 'pwconv', 'pwunconv', 'grpconv', 'grpunconv', 'vipw', 'vigr', 'cppw', 'cpgr', 'login', 'newuidmap', 'newgidmap', 'visudo',
   'groupadd', 'addgroup', 'groupmod', 'groupdel', 'gpasswd', 'getent', 'sudo', 'su', 'runuser',
   'logout', 'logname', 'users', 'lid', 'members', 'newgrp', 'sg', 'chfn', 'chsh', 'chgpasswd', 'newusers', 'groupmems',
   // Lookup
@@ -962,21 +969,17 @@ function writesLines(argv: readonly string[]): boolean {
 /** Fast membership test for {@link KNOWN_LINUX_COMMANDS}. */
 const KNOWN_LINUX_COMMAND_SET: ReadonlySet<string> = new Set(KNOWN_LINUX_COMMANDS);
 
-/** Binaries shipped setuid-root on a stock Ubuntu; seeded mode 04755 so the
- *  setuid behaviour (euid→0 on execve) is driven by the real VFS mode bit. */
-const SETUID_ROOT_BINARIES: readonly string[] = [
-  'passwd', 'su', 'sudo', 'chsh', 'chfn', 'newgrp', 'gpasswd', 'mount', 'umount',
-];
-
 const SETGID_BINARIES: readonly (readonly [string, string])[] = [
   ['chage', 'shadow'], ['expiry', 'shadow'], ['wall', 'tty'], ['ssh-agent', '_ssh'], ['unix_chkpwd', 'shadow'], ['pam_extrausers_chkpwd', 'shadow'],
 ];
+const INITIAL_ID_MAP = '         0          0 4294967295\n';
+const INITIAL_USER_NAMESPACE_FILES: readonly (readonly [string, string])[] = [['uid_map', INITIAL_ID_MAP], ['gid_map', INITIAL_ID_MAP], ['setgroups', 'allow\n']];
 const SCREEN_EDITORS = /^(?:\S*\/)?(?:sensible-editor|editor|nano|rnano|pico|vi|view|vim(?:\.\w+)?)(?:\s|$)/;
 const EXTRAUSERS_SHADOW = '/var/lib/extrausers/shadow';
 const SETUID_DROPPING_SHELLS: ReadonlySet<string> = new Set(['bash', 'sh', 'dash', 'rbash']);
 
 const FILE_CAPABILITY_BINARIES: readonly (readonly [string, string])[] = [
-  ['/usr/bin/ping', 'cap_net_raw+ep'], ['/usr/bin/mtr-packet', 'cap_net_raw+ep'],
+  ['/usr/bin/ping', 'cap_net_raw+ep'], ['/usr/bin/arping', 'cap_net_raw+ep'], ['/usr/bin/mtr-packet', 'cap_net_raw+ep'],
 ];
 
 /** Map the short process state code to the long name procfs prints in
@@ -1716,6 +1719,7 @@ export class LinuxCommandExecutor {
     }
     this.vfs.setReadOnlyResolver((p) => this.mountTable.isReadOnly(p), () => this.mountTable.hasReadOnly());
     this.seedSetuidBinaries();
+    installImageAlternatives(this.vfs, (name) => findPackage(name)?.installed === true, (page) => this.manualFile(page));
     this.userMgr = new LinuxUserManager(this.vfs);
     this.userMgr.setClock(this.wallNow);
     // Project the lastlog registry onto the canonical /var/log/lastlog file
@@ -2465,6 +2469,11 @@ export class LinuxCommandExecutor {
         return p === undefined || !this.environReadableBy(p) ? '' : environText(p.environ, '\0', '\0');
       }, 0o400);
       const owner = this.processMgr.get(pid);
+      if (owner !== undefined) this.vfs.chown(`/proc/${pid}`, owner.uid, owner.gid);
+      for (const [name, content] of INITIAL_USER_NAMESPACE_FILES) {
+        this.vfs.registerGeneratedFile(`/proc/${pid}/${name}`, () => content);
+        if (owner !== undefined) this.vfs.chown(`/proc/${pid}/${name}`, owner.uid, owner.gid);
+      }
       if (owner !== undefined) this.vfs.chown(`/proc/${pid}/environ`, owner.uid, owner.gid);
       this.vfs.registerGeneratedFile(`/proc/${pid}/maps`, () => this.procPidMaps(pid), 0o400);
       if (owner !== undefined) this.vfs.chown(`/proc/${pid}/maps`, owner.uid, owner.gid);
@@ -2799,6 +2808,7 @@ export class LinuxCommandExecutor {
     this.bus = bus;
     this.attachedDeviceId = deviceId;
     this.processMgr.attachBus(bus, deviceId);
+    this.serviceMgr.setConditionHost(() => managerConditionHost(this, this.serviceMgr.managerEnvironment()));
     this.serviceMgr.attachBus(bus, deviceId);
     this.userMgr.attachBus(bus, deviceId);
     this.supervisor?.dispose();
@@ -4519,8 +4529,10 @@ export class LinuxCommandExecutor {
     return this.portBindingPolicy === null || this.portBindingPolicy.permits(port, { uid });
   }
 
-  holdsCapability(capability: LinuxCapability): boolean {
-    return holdsCapability(this.privilegeActor(), capability);
+  holdsCapability(capability: LinuxCapability, program?: string): boolean {
+    if (holdsCapability(this.privilegeActor(), capability)) return true;
+    const granted = program === undefined ? null : this.vfs.fileCapabilitiesOf(program);
+    return granted !== null && permitsCapability(granted, capability);
   }
 
   private privilegeActor(): PrivilegeActor {
@@ -5917,7 +5929,6 @@ export class LinuxCommandExecutor {
       kernelRelease: () => this.identity.kernel.release,
       architecture: () => systemdArchitecture(this.identity.kernel.machine),
     }));
-    this.serviceMgr.setConditionHost(() => managerConditionHost(this, this.serviceMgr.managerEnvironment()));
     const memoryBytes = this.hardware.memory.totalKib * 1024;
     const maximumTasks = (): number => {
       const limitIn = (file: string): number => Number(this.vfs.readFile(`/proc/sys/kernel/${file}`)?.trim() ?? NaN);
@@ -8323,10 +8334,25 @@ export class LinuxCommandExecutor {
   }
 
   private shippedBinaryInvocation(argv: string[]): string[] {
-    if (!argv[0].includes('/')) return argv;
+    if (!argv[0].includes('/')) return [...this.linkedProgram(argv[0]) ?? [argv[0]], ...argv.slice(1)];
     const path = this.vfs.normalizePath(argv[0], this.cwd);
     const command = shippedCommandAt(path, this.vfs.readFile(path));
-    return command === null ? argv : [command, ...argv.slice(1)];
+    return command === null ? [...this.linkedProgram(argv[0]) ?? [argv[0]], ...argv.slice(1)] : [command, ...argv.slice(1)];
+  }
+
+  private linkedProgram(word: string): readonly string[] | null {
+    if (word === '' || (!word.includes('/') && (STANDARD_BIN_PATHS[word] !== undefined || this.knownCommandSet().has(word)))) return null;
+    const path = word.includes('/') ? this.vfs.normalizePath(word, this.cwd) : this.resolveExecutablePath(word, this.commandEnvironment().PATH);
+    const program = path === null ? null : this.vfs.realpath(path);
+    if (path === null || program === null || program === path) return null;
+    const command = shippedCommandAt(program, this.vfs.readFile(program));
+    return command === null ? null : [command, ...optionsImpliedByName(command, basenameOf(path))];
+  }
+
+  screenLineBehindLinks(line: string): string {
+    const head = /^((?:sudo\s+)?)([^\s;|&<>()$'"`]+)(?=\s|$)/.exec(line);
+    const program = head === null ? null : this.linkedProgram(head[2]);
+    return head === null || program === null || !SCREEN_PROGRAMS.has(program[0]) ? line : `${head[1]}${program.join(' ')}${line.slice(head[0].length)}`;
   }
 
   unitEditHost(): UnitEditHost {
@@ -9544,7 +9570,8 @@ export class LinuxCommandExecutor {
       const path = canonicalBinPath(declared);
       if (!this.vfs.exists(path)) this.vfs.shipProgram(path, SHIPPED_STUB_CONTENT);
     }
-    for (const name of SETUID_ROOT_BINARIES) {
+    for (const name of SETUID_ROOT_PROGRAMS) {
+      if (absent.has(name)) continue;
       const path = resolveExePath(name);
       if (!this.vfs.exists(path)) {
         this.vfs.writeFile(path, `#!/bin/sh\n# ${name}\n`, 0, 0, 0o022);
@@ -10441,6 +10468,7 @@ export class LinuxCommandExecutor {
       case 'autrace': return this.handleAutrace(args);
       case 'augenrules': return this.handleAugenrules(args);
       case 'vipw': case 'vigr': return this.runVipw(cmd, args);
+      case 'login': return this.runLogin(args, stdin);
       case 'newgrp': case 'sg': return this.runGroupShell(cmd, args, stdin);
       case 'finger': return this.handleFinger(args);
       case 'id': return asDispatch(runId(c, args));
@@ -10950,6 +10978,7 @@ export class LinuxCommandExecutor {
         return asDispatch(runOd(args, coreutilsIO(c, stdin)));
       }
       case 'start-stop-daemon': return asDispatch(runStartStopDaemon(this, args));
+      case 'update-alternatives': return asDispatch(runUpdateAlternatives(this, args, stdin));
       case 'update-rc.d': return asDispatch(runUpdateRcd(this, args));
       case 'getopt': return asDispatch(runGetopt(args, this.environmentOfCommand()));
       case 'rev': return asDispatch(runRev(args, coreutilsIO(c, stdin)));
@@ -11874,11 +11903,11 @@ export class LinuxCommandExecutor {
       session.end();
       return { ok: false, result: { output: messages, stderr: `${program}: failed to execute ${shell}: No such file or directory`, exitCode: 127 } };
     }
-    if (effectiveShell === '/sbin/nologin' || effectiveShell === '/usr/sbin/nologin') {
+    const notice = this.nologinNotice(effectiveShell);
+    if (notice !== null) {
       session.closeSession();
       session.end();
-      const notice = this.vfs.readFile('/etc/nologin.txt');
-      return { ok: false, result: { output: `${messages}${notice === null ? 'This account is currently not available.' : notice.replace(/\n+$/, '')}\n`, exitCode: 1 } };
+      return { ok: false, result: { output: `${messages}${notice}`, exitCode: 1 } };
     }
 
     const startup = this.enterUserShell(user, {
@@ -11894,6 +11923,100 @@ export class LinuxCommandExecutor {
       },
     });
     return { ok: true, messages: messages + startup, input, restore: () => { this.popSuFrame(); } };
+  }
+
+  private nologinNotice(shell: string): string | null {
+    if (shell !== '/sbin/nologin' && shell !== '/usr/sbin/nologin') return null;
+    return `${this.vfs.readFile('/etc/nologin.txt')?.replace(/\n+$/, '') ?? 'This account is currently not available.'}\n`;
+  }
+
+  private loginHost(): LoginHost {
+    const pid = this.logMgr.allocatePid();
+    const terminal = this.terminalPath() ?? `/dev/${DEFAULT_TERMINAL}`;
+    const line = terminal.slice('/dev/'.length);
+    const loginDefs = this.vfs.readFile('/etc/login.defs');
+    return {
+      hostName: kernelHostname(this.vfs),
+      terminal,
+      origin: this.utmpSync?.readUtmp().find(({ tty }) => tty === line)?.fromIp || null,
+      setting: (name) => loginDefsValue(loginDefs, name),
+      hasAccount: (name) => this.userMgr.getUser(name) !== undefined,
+      begin: (user, remoteHost) => {
+        const session = new PamServiceSession(
+          this.pam, 'login', { caller: { uid: 0, euid: 0, loginName: this.loginName() }, identity: { tag: 'login', pid }, limits: this.shellRlimits() },
+          { user: user ?? '', tty: terminal, ...(remoteHost === null ? {} : { rhost: remoteHost }) },
+        );
+        session.transaction.handle.user = user;
+        return session;
+      },
+      log: (priority, message) => this.logMgr.logAuth('login', message, pid, undefined, priority),
+      recordFailure: (user, fromIp) => this.utmpSync?.appendFailure({ user, tty: line, fromIp, at: this.simulatedDate().getTime(), pid }),
+    };
+  }
+
+  loginOnTerminal(args: readonly string[]): { readonly program: TerminalProgram; readonly shellLine: () => string | null } | null {
+    const parsed = parseLogin(args, true);
+    if (parsed.kind === 'refusal') return null;
+    let entered: string | null = null;
+    return {
+      program: async (terminal) => {
+        const verdict = await authenticateLogin(this.loginHost(), parsed.request, terminal);
+        if ('user' in verdict) entered = loginWords(parsed.request, verdict.user).map(quoteShellWord).join(' ');
+      },
+      shellLine: () => entered,
+    };
+  }
+
+  private runLogin(args: readonly string[], stdin: string | undefined): { output: string; stderr: string; exitCode: number } {
+    const failure = (stderr: string, output = ''): { output: string; stderr: string; exitCode: number } => ({ output, stderr, exitCode: 1 });
+    const parsed = parseLogin(args, this.userMgr.currentUid === 0);
+    if (parsed.kind === 'refusal') return failure(parsed.stderr);
+    if (stdin !== undefined || !this.runsOnTerminal() || !parsed.request.preauthenticated) return failure('');
+    return this.enterLoginShell(parsed.request, failure);
+  }
+
+  private enterLoginShell(
+    request: LoginRequest, failure: (stderr: string, output?: string) => { output: string; stderr: string; exitCode: number },
+  ): { output: string; stderr: string; exitCode: number } {
+    const host = this.loginHost();
+    const session = host.begin(request.user, request.remoteHost);
+    const settled = session.account();
+    const notices = session.takeLoginMessages().join('');
+    if (settled !== PamReturn.SUCCESS) {
+      session.end();
+      return failure(`${reportPamFailure(host, settled)}\n`, notices);
+    }
+    session.openSession();
+    const user = this.userMgr.getUser(session.user);
+    if (user === undefined) return failure(`Cannot find user (${session.user})\n`, notices);
+    const { assignments, refused } = loginVariables(request.variables);
+    const homeless = !(this.vfs.resolveInode(user.home)?.type === 'directory');
+    const shell = user.shell === '' ? '/bin/sh' : user.shell;
+    const output = [notices, ...refused.map((line) => `${line}\n`), ...session.sessionMessages, homeless ? 'No directory, logging in with HOME=/\n' : ''].join('');
+    const leave = (): void => {
+      session.closeSession();
+      session.end();
+    };
+    if (user.uid === 0) host.log('notice', `ROOT LOGIN ${placeOf(host, request)}`);
+    else if (host.setting('LOG_OK_LOGINS')?.toLowerCase() === 'yes') host.log('info', `'${user.username}' logged in ${placeOf(host, request)}`);
+    const notice = this.nologinNotice(shell);
+    if (notice !== null || !this.vfs.exists(shell)) {
+      leave();
+      return notice === null ? failure(`Cannot execute ${shell}: No such file or directory\n`, output) : failure('', `${output}${notice}`);
+    }
+    const line = host.terminal.slice('/dev/'.length);
+    const live = this.utmpSync?.readUtmp().find(({ tty }) => tty === line);
+    if (live !== undefined) this.utmpSync?.openSession({ ...live, user: user.username, loginAt: this.simulatedDate().getTime(), fromIp: request.remoteHost ?? live.fromIp });
+    const hushed = this.vfs.exists(`${user.home}/${host.setting('HUSHLOGIN_FILE') ?? '.hushlogin'}`);
+    const startup = this.enterUserShell({ ...user, home: homeless ? '/' : user.home }, {
+      loginShell: true, shell, interactive: true, keeps: request.keepsEnvironment ? Object.keys(this.environmentOfCommand()) : [],
+      pamEnvironment: [
+        ...(request.remoteHost === null ? [] : [`REMOTEHOST=${request.remoteHost}`]), ...assignments,
+        ...session.transaction.handle.environmentList(), `HUSHLOGIN=${hushed ? 'TRUE' : 'FALSE'}`,
+      ],
+      umask: session.sessionUmask, limits: session.sessionLimits, close: leave,
+    });
+    return { output: `${output}${startup}`.replace(/\n+$/, ''), stderr: '', exitCode: 0 };
   }
 
   private enterUserShell(
@@ -12409,7 +12532,7 @@ export class LinuxCommandExecutor {
   }
 
   private accountToolCaller(uid: number): ShadowToolCaller {
-    return { uid, name: uid === 0 ? 'root' : this.userMgr.currentUser, tty: '/dev/pts/0' };
+    return { uid, gid: uid === this.userMgr.currentUid ? this.userMgr.currentGid : 0, name: uid === 0 ? 'root' : this.userMgr.currentUser, tty: '/dev/pts/0' };
   }
 
   private shadowToolEnvironment(): ShadowToolEnvironment {
@@ -12448,6 +12571,10 @@ export class LinuxCommandExecutor {
     return this.userMgr.runShadowTool((host) => SHADOW_TOOLS[name].run(host, {
       args, input, stdin: typed ?? '', changePassword: (request) => this.changePassword(request, typed),
     }), this.accountToolCaller(uid));
+  }
+
+  updateAlternativesOnTerminal(args: readonly string[], asRoot: boolean): TerminalProgram {
+    return updateAlternativesOnTerminal(this, args, asRoot);
   }
 
   shadowToolOnTerminal(name: ShadowToolName, args: readonly string[], asRoot: boolean): TerminalProgram {
@@ -13258,6 +13385,11 @@ export class LinuxCommandExecutor {
   hasManualPage(page: string): boolean {
     const [, name, section] = /^(.*?)(?:\((.+)\))?$/.exec(page)!;
     return this.manualDatabase.pagesNamed(name, section ?? null).length > 0;
+  }
+
+  private manualFile(name: string): string {
+    const [page] = this.manualDatabase.pagesNamed(name);
+    return gzipText(page === undefined ? '' : `${renderManual(page, this.manualDatabase.bodyOf(page), 80)}\n`, '', 0);
   }
 
   private manualEnvironment(): ManualEnvironment {

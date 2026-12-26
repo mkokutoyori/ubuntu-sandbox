@@ -27,6 +27,7 @@ import { SYSTEMD_GIT_VERSION } from '../systemd/SystemdVersion';
 import { OPENSSH_PACKAGE_VERSION } from '../../../protocols/ssh/serverIdentification';
 import { APPARMOR_UTILS_PACKAGE_FILES } from '../apparmor/utils/UtilsPackageFiles';
 import { AUDIT_PACKAGE_FILES } from '../audit/LinuxAuditRules';
+import { RELEASE_UPGRADER_FILES } from '../system/ReleaseUpgraderFiles';
 import { UNATTENDED_UPGRADES_MESSAGE_FILES, UPDATE_NOTIFIER_FILES } from '../system/DynamicMotdFiles';
 import { UNATTENDED_UPGRADES_PACKAGE_FILES } from './UnattendedUpgradesFiles';
 import { IPSET_PERSISTENT_FILES, IPTABLES_PERSISTENT_FILES, NETFILTER_PERSISTENT_FILES } from '../netfilter/NetfilterPersistentPackageFiles';
@@ -69,6 +70,8 @@ const CATALOGUE: readonly PackageEntry[] = [
   { name: 'apparmor-utils', version: '3.0.4-2ubuntu2', arch: 'amd64',
     summary: 'utilities for controlling AppArmor', absentFromImage: true, depends: ['python3-apparmor', 'python3-libapparmor'],
     files: APPARMOR_UTILS_PACKAGE_FILES.map((file) => file.path) },
+  { name: 'apport', version: '2.20.11-0ubuntu82.10', arch: 'all',
+    summary: 'automatically generate crash reports for debugging', files: ['/usr/share/apport/whoopsie-upload-all'] },
   { name: 'apt', version: '2.4.5', arch: 'amd64',
     summary: 'commandline package manager', },
   { name: 'at', version: '3.2.5-1ubuntu1', arch: 'amd64',
@@ -125,7 +128,7 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'SMBIOS/DMI table decoder', },
   { name: 'dnsmasq', version: '2.86-1.1', arch: 'all',
     summary: 'Small caching DNS proxy and DHCP/TFTP server', },
-  { name: 'dnsutils', version: '1:9.18.12-0ubuntu0.22.04.1', arch: 'all',
+  { name: 'dnsutils', version: '1:9.18.12-0ubuntu0.22.04.1', arch: 'all', absentFromImage: true,
     summary: 'Transitional package for bind9-dnsutils', depends: ['bind9-host', 'bind9-dnsutils'] },
   { name: 'dpkg', version: '1.21.1ubuntu2', arch: 'amd64',
     summary: 'Debian package management system', },
@@ -179,13 +182,13 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'networking and traffic control tools', },
   { name: 'ipset', version: '7.15-1build1', arch: 'amd64',
     summary: 'administration tool for kernel IP sets', },
-  { name: 'ipset-persistent', version: '1.0.16', arch: 'all',
+  { name: 'ipset-persistent', version: '1.0.16', arch: 'all', absentFromImage: true,
     summary: 'boot-time loader for netfilter rules, ipset plugin',
     depends: ['ipset', 'netfilter-persistent'],
     programFiles: IPSET_PERSISTENT_FILES.map((file) => file.path) },
   { name: 'iptables', version: '1.8.7-1ubuntu5', arch: 'amd64',
     summary: 'administration tools for packet filtering and NAT', },
-  { name: 'iptables-persistent', version: '1.0.16', arch: 'all',
+  { name: 'iptables-persistent', version: '1.0.16', arch: 'all', absentFromImage: true,
     summary: 'boot-time loader for netfilter rules, iptables plugin',
     depends: ['netfilter-persistent'],
     programFiles: IPTABLES_PERSISTENT_FILES.map((file) => file.path),
@@ -292,7 +295,7 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'Basic TCP/IP networking system', files: ['/etc/services'] },
   { name: 'netcat-openbsd', version: '1.218-4ubuntu1', arch: 'amd64',
     summary: 'TCP/IP swiss army knife', },
-  { name: 'netfilter-persistent', version: '1.0.16', arch: 'all',
+  { name: 'netfilter-persistent', version: '1.0.16', arch: 'all', absentFromImage: true,
     summary: 'boot-time loader for netfilter configuration', units: ['netfilter-persistent'],
     files: NETFILTER_PERSISTENT_FILES.filter((file) => file.path.startsWith('/etc/')).map((file) => file.path),
     programFiles: NETFILTER_PERSISTENT_FILES.filter((file) => !file.path.startsWith('/etc/')).map((file) => file.path) },
@@ -383,14 +386,22 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'command-line network traffic analyzer', },
   { name: 'tcpreplay', version: '4.4.4-1', arch: 'amd64',
     summary: 'Tool to replay saved tcpdump files at arbitrary speeds', programFiles: ['/usr/bin/tcpreplay'] },
-  { name: 'tftpd-hpa', version: '5.2+20150808-1ubuntu7', arch: 'amd64',
+  { name: 'tftpd-hpa', version: '5.2+20150808-1ubuntu7', arch: 'amd64', absentFromImage: true,
     summary: 'HPA\'s tftp server', units: ['tftpd-hpa'], programFiles: ['/usr/sbin/in.tftpd'], files: ['/etc/default/tftpd-hpa'] },
   { name: 'traceroute', version: '1:2.1.0-2', arch: 'amd64',
     summary: 'Traces the route taken by packets over an IPv4/IPv6 network', },
   { name: 'tree', version: '2.0.2-1', arch: 'amd64',
     summary: 'displays an indented directory tree, in color', },
+  { name: 'ubuntu-advantage-tools', version: '38ubuntu0~22.04', arch: 'all',
+    summary: 'transitional dummy package for ubuntu-pro-client', depends: ['ubuntu-pro-client'] },
+  { name: 'ubuntu-pro-client', version: '38ubuntu0~22.04', arch: 'amd64',
+    summary: 'Management tools for Ubuntu Pro', files: ['/usr/lib/ubuntu-advantage/timer.py'] },
+  { name: 'ubuntu-release-upgrader-core', version: '1:22.04.21', arch: 'all',
+    summary: 'manage release upgrades', files: RELEASE_UPGRADER_FILES.map(({ path }) => path) },
   { name: 'ufw', version: '0.36.1-4ubuntu0.1', arch: 'all',
     summary: 'program for managing a Netfilter firewall', units: ['ufw'] },
+  { name: 'uidmap', version: '1:4.8.1-2ubuntu2.3', arch: 'amd64',
+    summary: 'programs to help use subuids', absentFromImage: true },
   { name: 'unattended-upgrades', version: '2.8ubuntu1', arch: 'all',
     summary: 'automatic installation of security upgrades',
     files: [...UNATTENDED_UPGRADES_PACKAGE_FILES.map(([path]) => path), ...UNATTENDED_UPGRADES_MESSAGE_FILES.map(({ path }) => path)] },
@@ -415,7 +426,7 @@ const CATALOGUE: readonly PackageEntry[] = [
     programFiles: ['/usr/share/doc/wamerican/changelog.Debian.gz'] },
   { name: 'wget', version: '1.21.2-2ubuntu1', arch: 'amd64',
     summary: 'retrieves files from the web', },
-  { name: 'wireguard', version: '1.0.20210914-1ubuntu2', arch: 'all',
+  { name: 'wireguard', version: '1.0.20210914-1ubuntu2', arch: 'all', absentFromImage: true,
     summary: 'fast, modern, secure kernel VPN tunnel (metapackage)',
     depends: ['wireguard-tools'], },
   { name: 'wireguard-tools', version: '1.0.20210914-1ubuntu2', arch: 'amd64',
@@ -428,16 +439,8 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'Archiver for .zip files', },
 ];
 
-/**
- * `installed` n'est pas stocké : il est LU sur la machine. Un paquet est
- * présent quand cette image livre au moins une des commandes qu'il
- * fournit — c'est-à-dire quand quelque chose répond derrière son nom.
- * Deux écritures d'un même fait finiraient par se contredire, et c'est
- * exactement le défaut que cette table a déjà fermé une fois entre
- * `apt`, `dpkg` et `apt-cache`.
- */
 export function packageIsInstalled(entry: PackageEntry): boolean {
-  return entry.absentFromImage !== true && packageProvides(entry.name).length > 0;
+  return entry.absentFromImage !== true;
 }
 
 /** Les commandes que ce paquet livre, LUES sur les commandes elles-mêmes. */

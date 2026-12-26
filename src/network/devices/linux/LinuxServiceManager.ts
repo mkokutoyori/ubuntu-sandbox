@@ -1397,6 +1397,22 @@ export class LinuxServiceManager {
     return this.conditionHost === null || conditionsHold(list, this.conditionHost(), (level, message) => { if (level === 'warning') this.journalUnitMessage(u.name, message, 'warning'); });
   }
 
+  retestDeclinedUnits(): void {
+    for (const u of this.units.values()) if (u.conditionCheck?.holds === false) this.testConditions(u, u.conditions.conditions);
+  }
+
+  private withdrawUnitsTheConditionsDecline(): void {
+    for (const u of this.units.values()) {
+      const { conditions } = u.conditions;
+      if (u.state !== 'active' || conditions.length === 0 || this.testConditions(u, conditions)) continue;
+      this.deactivate(u);
+      for (const stamp of Object.keys(u.timestamps) as (keyof UnitTimestamps)[]) delete u.timestamps[stamp];
+      u.conditionCheck = { holds: false, usec: this.nowUsec() };
+      this.announcedBeforeTheBus = this.announcedBeforeTheBus.filter(({ payload }) => (payload as { readonly name?: string }).name !== u.name);
+      this.decline(u, 'condition', { ok: true });
+    }
+  }
+
   private decline(u: LinuxService, unmet: 'condition' | 'assert', outcome: OperationResult): OperationResult {
     this.announce({ topic: 'linux.service.start-declined', payload: { deviceId: this.deviceId, name: u.name, unmet } });
     return outcome;
@@ -1405,7 +1421,9 @@ export class LinuxServiceManager {
   private conditionHost: (() => ConditionHost) | null = null;
 
   setConditionHost(host: () => ConditionHost): void {
+    const firstBootIsSettled = this.conditionHost !== null;
     this.conditionHost = host;
+    if (!firstBootIsSettled) this.withdrawUnitsTheConditionsDecline();
   }
 
   hasBadSetting(u: LinuxService): boolean {
@@ -2738,7 +2756,8 @@ export class LinuxServiceManager {
 
   private startInOrder(units: readonly LinuxService[]): void {
     const early = this.dependencyGraph().activationClosure('sysinit.target');
-    const byName = units.map((u) => unitName(u.name)).sort();
+    const last = unitName(this.defaultTarget());
+    const byName = units.map((u) => unitName(u.name)).sort((a, b) => Number(a === last) - Number(b === last) || (a < b ? -1 : 1));
     const names = socketsFirst([...byName.filter((name) => early.has(name)), ...byName.filter((name) => !early.has(name))], (name) => name);
     const { order } = orderUnits(names, this.inspector().bootOrder());
     for (const name of new Set([...order, ...names])) {

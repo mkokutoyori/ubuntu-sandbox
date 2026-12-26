@@ -20,7 +20,7 @@ import type { LinuxCommand } from './LinuxCommand';
 import {
   chageCommand, chfnCommand, chgpasswdCommand, chshCommand, gpasswdCommand, groupaddCommand, groupdelCommand, groupmemsCommand, groupmodCommand,
   grpckCommand, grpconvCommand, grpunconvCommand, newusersCommand, passwdCommand, pwckCommand, pwconvCommand, pwunconvCommand, useraddCommand,
-  userdelCommand, usermodCommand, vigrCommand, vipwCommand,
+  userdelCommand, usermodCommand, vigrCommand, vipwCommand, cppwCommand, cpgrCommand, newuidmapCommand, newgidmapCommand,
 } from './iam/ShadowToolCommands';
 import { sysctlCommand } from './net/Sysctl';
 import { arpCommand } from './net/Arp';
@@ -186,6 +186,8 @@ import { fstrimCommand } from './fs/Fstrim';
 import { systemdTmpfilesCommand } from './system/SystemdTmpfiles';
 import { systemdUserSessionsCommand } from './system/SystemdUserSessions';
 import { pamAuthUpdateCommand } from './system/PamAuthUpdate';
+import { packageDataDownloaderCommand } from './system/PackageDataDownloader';
+import { checkNewReleaseCommand, doReleaseUpgradeCommand } from './system/ReleaseUpgrade';
 import { aptCheckCommand } from './system/AptCheck';
 import { aptConfigCommand, aptHelperCommand } from './system/AptConfig';
 import { aptMarkCommand } from './system/AptMark';
@@ -340,6 +342,10 @@ export {
   grpunconvCommand,
   vipwCommand,
   vigrCommand,
+  cppwCommand,
+  cpgrCommand,
+  newuidmapCommand,
+  newgidmapCommand,
   visudoCommand,
   ausearchCommand,
   aureportCommand,
@@ -416,6 +422,9 @@ export {
   aptConfigCommand,
   aptHelperCommand,
   aptCheckCommand,
+  packageDataDownloaderCommand,
+  checkNewReleaseCommand,
+  doReleaseUpgradeCommand,
   pamAuthUpdateCommand,
   systemdUserSessionsCommand,
   systemdTmpfilesCommand,
@@ -589,6 +598,10 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   grpunconvCommand,
   vipwCommand,
   vigrCommand,
+  cppwCommand,
+  cpgrCommand,
+  newuidmapCommand,
+  newgidmapCommand,
   visudoCommand,
   ausearchCommand,
   aureportCommand,
@@ -665,6 +678,9 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   aptConfigCommand,
   aptHelperCommand,
   aptCheckCommand,
+  packageDataDownloaderCommand,
+  checkNewReleaseCommand,
+  doReleaseUpgradeCommand,
   pamAuthUpdateCommand,
   systemdUserSessionsCommand,
   systemdTmpfilesCommand,

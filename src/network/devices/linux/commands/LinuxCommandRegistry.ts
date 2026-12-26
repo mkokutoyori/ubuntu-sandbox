@@ -11,6 +11,7 @@
  * See `linux_gap.md` §7.4.
  */
 
+import { STANDARD_BIN_PATHS } from '../service/CriticalFiles';
 import type { LinuxCommand } from './LinuxCommand';
 
 export class LinuxCommandRegistry {
@@ -43,7 +44,8 @@ export class LinuxCommandRegistry {
   private static binaryName(path: string): string {
     const slash = path.lastIndexOf('/');
     if (slash <= 0) return path;
-    return LinuxCommandRegistry.BINARY_DIRECTORIES.has(path.slice(0, slash)) ? path.slice(slash + 1) : path;
+    const name = path.slice(slash + 1);
+    return LinuxCommandRegistry.BINARY_DIRECTORIES.has(path.slice(0, slash)) || STANDARD_BIN_PATHS[name] === path ? name : path;
   }
 
   /** Has any command been registered under this name? */
@@ -62,7 +64,7 @@ export class LinuxCommandRegistry {
    */
   hasNetworkCommandIn(line: string): boolean {
     for (const w of LinuxCommandRegistry.commandWordsIn(line)) {
-      const cmd = this.cmds.get(w);
+      const cmd = this.get(w);
       if (cmd && cmd.needsNetworkContext) return true;
     }
     return false;

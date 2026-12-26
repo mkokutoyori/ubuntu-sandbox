@@ -1296,12 +1296,16 @@ terminal (celui de sshpass) et lise `StrictHostKeyChecking` de `ssh_config` avan
   DNS de l'agence bancaire, Meridian et Lumiere portent encore `01-lab.yaml` tant qu'ils ne sont pas reexportes (`UPDATE_LABS=1`), ce
   qui demande de relancer leurs controles de sante.
 
-### [arping] l'option `-D` (detection d'adresse dupliquee, iputils) n'existe pas
-`arping -D -I eth0 10.0.0.5` est refuse. iputils `arping.c` (s20211215, celui de jammy) l'utilise pour la detection d'adresse dupliquee
-de la RFC 5227 : source 0.0.0.0, sortie 0 si personne ne repond, 1 sinon. Vu en cherchant ce que le noyau ecrit sur un conflit d'adresse
-(rien : `arp.c` v5.15 n'a qu'un `pr_debug`) ; c'est l'outil qu'un administrateur emploie a la place.
-**Pourquoi ce n'est pas ferme** : il faut porter le mode DAD d'`arping.c` (la sonde a source nulle, `-w`, le code de sortie) avec sa sonde ;
-c'est un chantier d'outil reseau, hors du journal.
+### [iputils] `ping -V` et `tracepath -V` annoncent 20221126, le paquet de jammy est 20211215
+Mesure en portant `arping` (iputils 20211215, celui de jammy) : `IPUTILS_VERSION_LINE` (`commands/net/IputilsCommon.ts`) vaut `20221126`, et
+`ping`/`tracepath` ont ete portes de cette version, alors que `dpkg -s iputils-ping` dit `3:20211215-1`. **Pourquoi ce n'est pas ferme** : il
+faut comparer `ping.c`, `ping_common.c` et `tracepath.c` des deux etiquettes et reprendre les sondes qui epinglent 20221126
+(`ping-iputils-one-runner`, `tracert-ping` 252, `tracepath-iputils`...) ; changer la seule chaine de version mentirait.
+
+### [do-release-upgrade] la mise a niveau elle-meme n'est pas modelisee
+`do-release-upgrade` lit `meta-release-lts` par HTTP, annonce la version suivante et refuse tant que des mises a jour attendent ; une fois la
+machine a jour, il devrait telecharger l'archive `UpgradeTool` et l'executer (`DistUpgradeFetcherCore.py`), ce qui installe une autre
+distribution : il s'arrete la sans rien faire. **Pourquoi ce n'est pas ferme** : une seule distribution (22.04) est modelisee.
 
 ### [chrony-log-files] `log tracking measurements statistics` n'ecrit aucun fichier
 Mesure en portant `conf.c` de chrony 4.5 : la directive `log` est lue et validee comme `parse_log` (un nom inconnu arrete chronyd
@@ -7726,6 +7730,12 @@ Un nom est resolu au demarrage et reessaye tant qu'il manque (`ChronyNameResolut
 source muette, au plus toutes les 7 x 2^9 s), ni la directive `refresh`, ni `chronyc refresh` ne relancent la resolution d'un nom deja resolu, et un
 `pool` garde au plus `maxsources` adresses au lieu d'en essayer le double. **Pourquoi ce n'est pas ferme** : `ntp_core.c` decide qu'une source est
 mauvaise d'apres des compteurs que l'agent NTP partage ne tient pas.
+
+### [netfilter] les programmes `iptables-legacy` manquent
+Le paquet iptables de jammy enregistre `/usr/sbin/iptables-legacy` (priorite 10) a cote de `iptables-nft` (20) dans les groupes `iptables` et
+`ip6tables` (postinst 1.8.7-1ubuntu5.2) ; `update-alternatives --display iptables` n'en montre qu'un (sonde
+`probe-update-alternatives-of-dpkg-1-21.test.ts`). **Pourquoi ce n'est pas ferme** : legacy et nft tiennent deux jeux de tables distincts dans le
+noyau, tous deux traverses par les paquets ; `LinuxIptablesManager` n'en tient qu'un, et poser les programmes sans le second jeu mentirait.
 
 ### [logrotate] `/etc/cron.daily/logrotate` n'est pas pose
 

@@ -4,6 +4,7 @@ import { IPAddress, IPv6Address } from '@/network/core/types';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
 import type { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
 import { createPing, type PingRun } from '@/network/devices/linux/commands/net/Ping';
+import { createArping, type ArpingRun } from '@/network/devices/linux/commands/net/Arping';
 import { runTraceroute, TRACEROUTE_COMMAND_NAMES, tracerouteArgvOf } from '@/network/devices/linux/commands/net/Traceroute';
 import { parseMtrArgs, mtrWantsIpv6, MtrHopStats, formatMtrFrame, MTR_USAGE, MTR_VERSION, type MtrHopProbe } from '@/network/devices/linux/Mtr';
 import { parseWatchArgs } from '@/network/devices/linux/coreutils/WatchRunner';
@@ -221,6 +222,7 @@ function planStage(
     case 'tail': return planTail(dev, session, commandLine);
     case 'auditd': return planAuditd(dev, session, commandLine, toks);
     case 'nc': case 'ncat': case 'netcat': return planNcUnix(dev, session, commandLine, toks);
+    case 'arping': return planArping(dev, session, commandLine, toks);
     case 'ping': case 'ping6': return planPing(dev, session, commandLine, toks);
     case 'sudo': case 'traceroute': case 'traceroute6': case 'tcpdump': return planCapture(dev, session, commandLine);
     case 'mtr': return planMtr(dev, commandLine, toks, screen);
@@ -329,6 +331,17 @@ function planPing(dev: LinuxMachine, session: LinuxShellSession, commandLine: st
     ping = createPing(toks.slice(1), host, (line) => ctx.sink.line(line), { cmd: toks[0] as 'ping' | 'ping6' });
     await ping.run(() => ctx.cancelled());
   }, { onInterrupt: () => { ping?.interrupt(); } });
+}
+
+function planArping(dev: LinuxMachine, session: LinuxShellSession, commandLine: string, toks: string[]): StreamPlan | null {
+  if (SEQUENCE.test(commandLine)) return null;
+  let arping: ArpingRun | null = null;
+  return job(async (ctx) => {
+    const host = dev.arpingHostInSession(session, { sleep: (ms) => ctx.delay(ms) });
+    const show = (line: string): void => ctx.sink.line(line);
+    arping = createArping(toks.slice(1), host, { stdout: show, stderr: show });
+    await arping.run(() => ctx.cancelled());
+  }, { onInterrupt: () => { arping?.interrupt(); } });
 }
 
 export function captureToolInvocation(commandLine: string): { argv: string[]; elevated: boolean } | null {

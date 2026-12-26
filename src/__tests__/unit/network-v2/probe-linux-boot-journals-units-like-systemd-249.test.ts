@@ -88,8 +88,7 @@ describe('the boot of a reopened Linux machine journals its units like systemd 2
     const lines = await systemdLines(await reopened());
     const reached = lines.filter((line) => line.startsWith('Reached target '));
     expect(reached).toEqual([
-      'Reached target Local File Systems.', 'Reached target System Initialization.', 'Reached target Socket Units.', 'Reached target Basic System.', 'Reached target Timer Units.',
-      'Reached target Preparation for Network.', 'Reached target Network.', 'Reached target Multi-User System.',
+      'Reached target Local File Systems.', 'Reached target System Initialization.', 'Reached target Socket Units.', 'Reached target Basic System.', 'Reached target Preparation for Network.', 'Reached target Network.', 'Reached target Timer Units.', 'Reached target Multi-User System.',
     ]);
     expect(lines[lines.length - 1]).toBe('Reached target Multi-User System.');
   });

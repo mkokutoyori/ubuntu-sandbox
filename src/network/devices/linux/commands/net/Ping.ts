@@ -285,7 +285,7 @@ export interface Echo6Probe {
 export interface PingHost {
   readonly uid: number;
   interfaceExists(name: string): boolean;
-  isLocalAddress(ip: IPAddress): boolean;
+  mayBindAddress(ip: IPAddress): boolean;
   isBroadcast(ip: IPAddress): boolean;
   route(target: IPAddress, socket: TraceSocketOptions): EchoRoute | null;
   canReach6(target: IPv6Address): boolean;
@@ -507,7 +507,7 @@ export function createPing(
         return 2;
       }
     }
-    if (args.source !== undefined && !host.isLocalAddress(args.source)) {
+    if (args.source !== undefined && !host.mayBindAddress(args.source)) {
       emit(`${cmd}: bind: Cannot assign requested address`);
       return 2;
     }
@@ -671,7 +671,7 @@ export function pingHostOf(
   return {
     uid,
     interfaceExists: (name) => ctx.net.getPorts().has(name),
-    isLocalAddress: (ip) => ctx.net.isLocalAddress(ip),
+    mayBindAddress: (ip) => ctx.net.mayBindAddress(ip),
     isBroadcast: (ip) => ctx.net.isBroadcastDestination(ip),
     route: (target, socket) => ctx.net.echoRouteFor(target, socket),
     canReach6: (target) => ctx.net.canReach6(target),
