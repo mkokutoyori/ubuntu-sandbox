@@ -1,0 +1,52 @@
+
+Table created.
+
+alter table system.zvc drop (b, a)
+                                *
+ERROR at line 1:
+ORA-54031: column to be dropped or modified is used in a virtual column expression
+
+
+
+COLUMN_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+A
+B
+C
+D
+
+
+Table altered.
+
+
+DATA_DEFAULT
+--------------------------------------------------------------------------------
+"Z"*2
+
+alter table system.zvc drop (z, c)
+                             *
+ERROR at line 1:
+ORA-54031: column to be dropped or modified is used in a virtual column expression
+
+
+alter table system.zvc drop (c, z)
+                                *
+ERROR at line 1:
+ORA-54031: column to be dropped or modified is used in a virtual column expression
+
+
+
+Table altered.
+
+
+Table altered.
+
+
+COLUMN_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+B
+D
+
+
+Table dropped.
+

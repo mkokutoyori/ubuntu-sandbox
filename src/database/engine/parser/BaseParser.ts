@@ -1562,6 +1562,7 @@ export abstract class BaseParser {
   }
 
   protected parseTypeSpec(): TypeSpec {
+    const start = this.pos;
     const pos = this.current().position;
     let name = this.expectIdentifierOrKeyword();
     if (this.check(TokenType.DOT)) {
@@ -1625,7 +1626,8 @@ export abstract class BaseParser {
       }
     }
 
-    return { type: 'TypeSpec', position: pos, name, precision, scale, lengthUnit };
+    const written = this.tokens.slice(start, this.pos).map(token => token.raw ?? token.value).join('');
+    return { type: 'TypeSpec', position: pos, name, precision, scale, lengthUnit, written };
   }
 
   protected parseColumnConstraint(): ColumnConstraint | null {
@@ -1872,61 +1874,14 @@ export abstract class BaseParser {
     this.expect(TokenType.LPAREN);
     const columns: import('./ASTNode').CreateIndexStatement['columns'] = [];
     do {
-      const expressionStart = this.pos;
-      const colName = this.expectObjectName(MISSING_EXPRESSION);
-      const following = this.current();
-      const continuesAsExpression = following.type === TokenType.ARITHMETIC_OP || following.type === TokenType.CONCAT_OP;
-      if (continuesAsExpression) {
-        this.pos = expressionStart;
-        let depth = 0;
-        let text = '';
-        while (!this.check(TokenType.EOF)) {
-          if (depth === 0 && (this.check(TokenType.COMMA) || this.check(TokenType.RPAREN))) break;
-          if (depth === 0 && (this.checkKeyword('ASC') || this.checkKeyword('DESC'))) break;
-          if (this.check(TokenType.LPAREN)) depth++;
-          else if (this.check(TokenType.RPAREN)) depth--;
-          const tok = this.current();
-          text += tok.type === TokenType.STRING_LITERAL && !String(tok.value).startsWith("'") ? `'${tok.value}'` : String(tok.value);
-          this.advance();
-        }
-        let direction: 'ASC' | 'DESC' | undefined;
-        if (this.matchKeyword('ASC')) direction = 'ASC';
-        else if (this.matchKeyword('DESC')) direction = 'DESC';
-        columns.push({ name: text, direction, expression: text });
-      } else if (this.match(TokenType.LPAREN)) {
-        // Function-based index: e.g. UPPER(col), NVL(col, 'X')
-        const funcName = colName.toUpperCase();
-        const args: string[] = [];
-        let depth = 1;
-        let currentArg = '';
-        while (depth > 0 && !this.check(TokenType.EOF)) {
-          if (this.check(TokenType.LPAREN)) { depth++; currentArg += '('; this.advance(); }
-          else if (this.check(TokenType.RPAREN)) {
-            depth--;
-            if (depth === 0) { this.advance(); break; }
-            currentArg += ')'; this.advance();
-          } else if (this.check(TokenType.COMMA) && depth === 1) {
-            args.push(currentArg.trim());
-            currentArg = '';
-            this.advance();
-          } else {
-            const tok = this.current();
-            currentArg += tok.type === TokenType.STRING_LITERAL && !String(tok.value).startsWith("'") ? `'${tok.value}'` : String(tok.value);
-            this.advance();
-          }
-        }
-        if (currentArg.trim()) args.push(currentArg.trim());
-        const expressionText = `${funcName}(${args.join(',')})`;
-        let direction: 'ASC' | 'DESC' | undefined;
-        if (this.matchKeyword('ASC')) direction = 'ASC';
-        else if (this.matchKeyword('DESC')) direction = 'DESC';
-        columns.push({ name: expressionText, direction, expression: expressionText });
-      } else {
-        let direction: 'ASC' | 'DESC' | undefined;
-        if (this.matchKeyword('ASC')) direction = 'ASC';
-        else if (this.matchKeyword('DESC')) direction = 'DESC';
-        columns.push({ name: colName, direction });
-      }
+      if (this.check(TokenType.RPAREN) || this.check(TokenType.COMMA)) throw this.error(MISSING_EXPRESSION);
+      const start = this.pos;
+      const expr = this.parseAddition();
+      const text = this.tokens.slice(start, this.pos).map(token => token.value).join('');
+      const direction = this.matchKeyword('ASC') ? 'ASC' : this.matchKeyword('DESC') ? 'DESC' : undefined;
+      let indexed = expr;
+      while (indexed.type === 'ParenExpr' || (indexed.type === 'UnaryExpr' && indexed.operator === '+')) indexed = indexed.type === 'ParenExpr' ? indexed.expr : indexed.operand;
+      columns.push(indexed.type === 'Identifier' && indexed.table === undefined ? { name: indexed.name, direction, expr: indexed } : { name: text, direction, expression: text, expr });
     } while (this.match(TokenType.COMMA));
     this.expect(TokenType.RPAREN);
     let tablespace: string | undefined;
@@ -3550,7 +3505,8 @@ export abstract class BaseParser {
     // Number literal
     if (token.type === TokenType.NUMBER_LITERAL) {
       this.advance();
-      return { type: 'Literal', position: pos, dataType: 'number', value: Number(token.value) };
+      const value = Number(token.value);
+      return { type: 'Literal', position: pos, dataType: 'number', value, ...(String(value) === token.value ? {} : { written: token.value }) };
     }
 
     if (token.type === TokenType.BINARY_FLOATING_LITERAL) {

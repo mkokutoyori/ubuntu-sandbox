@@ -1,0 +1,273 @@
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+create unique index system.zj1 on system.zvj (upper(t) || 'z')
+                                                          *
+ERROR at line 1:
+ORA-01452: cannot CREATE UNIQUE INDEX; duplicate keys found
+
+
+create unique index system.zj1 on system.zvj (nvl(t, 'q'))
+                                                     *
+ERROR at line 1:
+ORA-01452: cannot CREATE UNIQUE INDEX; duplicate keys found
+
+
+create unique index system.zj1 on system.zvj (substr(t, 1, 1), upper(t))
+                                                                     *
+ERROR at line 1:
+ORA-01452: cannot CREATE UNIQUE INDEX; duplicate keys found
+
+
+create unique index system.zj1 on system.zvj (n * 0)
+                                                  *
+ERROR at line 1:
+ORA-01452: cannot CREATE UNIQUE INDEX; duplicate keys found
+
+
+create unique index system.zj1 on system.zvj (n * 0, t)
+                                                  *
+ERROR at line 1:
+ORA-01452: cannot CREATE UNIQUE INDEX; duplicate keys found
+
+
+create unique index system.zj1 on system.zvj (t)
+                                         *
+ERROR at line 1:
+ORA-01452: cannot CREATE UNIQUE INDEX; duplicate keys found
+
+
+create unique index system.zj1 on system.zvj (t, n * 0)
+                                                     *
+ERROR at line 1:
+ORA-01452: cannot CREATE UNIQUE INDEX; duplicate keys found
+
+
+
+Index created.
+
+
+Index created.
+
+create index system.zj3 on system.zvj (upper(t))
+                                       *
+ERROR at line 1:
+ORA-01408: such column list already indexed
+
+
+create index system.zj3 on system.zvj (1 + n, upper(t))
+                                         *
+ERROR at line 1:
+ORA-01408: such column list already indexed
+
+
+
+Index created.
+
+create index system.zj4 on system.zvj (upper(t) || 'y')
+                                                 *
+ERROR at line 1:
+ORA-01408: such column list already indexed
+
+
+
+Index created.
+
+create index system.zj4 on system.zvj (to_date(t))
+                                               *
+ERROR at line 1:
+ORA-01743: only pure functions can be indexed
+
+
+create index system.zj4 on system.zvj (trunc(sysdate) - id)
+                                             *
+ERROR at line 1:
+ORA-01743: only pure functions can be indexed
+
+
+create index system.zj4 on system.zvj (systimestamp)
+                                       *
+ERROR at line 1:
+ORA-01743: only pure functions can be indexed
+
+
+create index system.zj4 on system.zvj (sys_context('USERENV', 'SID'))
+                    *
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+create index system.zj4 on system.zvj (to_char(d, 'DD MON YYYY'))
+                    *
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+
+Index created.
+
+create index system.zj6 on system.zvj (to_date(t, 'DD/MM/YY'))
+                                               *
+ERROR at line 1:
+ORA-01743: only pure functions can be indexed
+
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+
+Function created.
+
+
+Function created.
+
+
+Index created.
+
+create index system.zjd on system.zvj (system.zfn(id))
+                                       *
+ERROR at line 1:
+ORA-30553: The function is not deterministic
+
+
+create index system.zjd on system.zvj (system.nosuch(id))
+                                       *
+ERROR at line 1:
+ORA-00904: "SYSTEM"."NOSUCH": invalid identifier
+
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+create index system.zjg on system.zvj (zvj.id * 4)
+                                       *
+ERROR at line 1:
+ORA-00904: "ZVJ"."ID": invalid identifier
+
+
+create index system.zjh on system.zvj (max(id))
+                                       *
+ERROR at line 1:
+ORA-00934: group function is not allowed here
+
+
+create index system.zji on system.zvj (level)
+                                       *
+ERROR at line 1:
+ORA-00976: Specified pseudocolumn or operator not allowed here.
+
+
+create index system.zjj on system.zvj (rowid)
+                                       *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+create index system.zjk on system.zvj (id, id)
+                                           *
+ERROR at line 1:
+ORA-00957: duplicate column name
+
+
+create index system.zjk on system.zvj (id * 5, id * 5)
+                                                    *
+ERROR at line 1:
+ORA-54015: Duplicate column expression was specified
+
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+create index system.zjr on system.zvj (t + 1)
+                                       *
+ERROR at line 1:
+ORA-01722: invalid number
+
+
+
+INDEX COLUMN_POSITION COLUMN_EXPRESSION
+----- --------------- ----------------------------------------------------------------------------------------------------
+ZJ1		    1 "N"+1
+ZJ1		    2 UPPER("T")
+ZJ2		    1 UPPER("T")
+ZJ3		    1 UPPER("T")||'y'
+ZJ4		    1 TO_CHAR("D",'DD-MON-RR')
+ZJ5		    1 TO_DATE(' 2024-01-01 00:00:00', 'syyyy-mm-dd hh24:mi:ss')-"ID"
+ZJ6		    1 CASE "ID" WHEN 1 THEN 'x' WHEN 2 THEN 'y' END
+ZJ7		    1 CASE  WHEN "ID"=1 THEN 'x' WHEN "N"=2 THEN 'y' END
+ZJ8		    1 CASE  WHEN "ID"=1 THEN 'x' WHEN "ID" IS NULL THEN 'y' END
+ZJ9		    1 CASE "ID" WHEN 1 THEN 'x' ELSE "T" END
+ZJA		    1 CASE "ID" WHEN "N" THEN 'x' END
+ZJB		    1 DECODE("N",1,"ID")
+ZJC		    1 "SYSTEM"."ZFD"("ID")
+ZJD		    2 "ID"*3
+ZJD		    3 'lit'
+ZJE		    1 TO_DATE(' 2024-01-01 00:00:00', 'syyyy-mm-dd hh24:mi:ss')
+ZJF		    1 "N"+NULL
+ZJL		    1 "N"+1
+ZJL		    2 1e3*"N"
+ZJL		    3 "N"*.5
+ZJN		    1 "N"-("N"-1)
+ZJN		    2 "N"-"N"-1
+ZJN		    3 "N"/("N"*2)
+ZJN		    4 "N"*2/"N"
+ZJO		    1 UPPER(TO_CHAR("ID"))
+ZJP		    1 "D"-TO_DATE(' 2020-01-01 00:00:00', 'syyyy-mm-dd hh24:mi:ss')
+ZJQ		    1 LENGTH(TO_CHAR("N"))
+ZJQ		    2 SUBSTR(TO_CHAR("N"),1,2)
+ZJQ		    3 NVL("T",TO_CHAR("N"))
+ZJQ		    4 NVL("N",1)
+
+30 rows selected.
+
+
+Table dropped.
+
+
+Function dropped.
+
+
+Function dropped.
+

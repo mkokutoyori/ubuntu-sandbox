@@ -24,6 +24,7 @@ export interface LiteralExpr extends ASTNode {
   value: string | number | null | boolean | Date;
   binaryFloating?: 'BINARY_DOUBLE' | 'BINARY_FLOAT';
   emptyString?: boolean;
+  written?: string;
   intervalPrecision?: { readonly leading: number; readonly fraction: number };
 }
 
@@ -183,6 +184,7 @@ export interface TypeSpec extends ASTNode {
   precision?: number;
   scale?: number;
   lengthUnit?: 'CHAR' | 'BYTE';
+  written?: string;
 }
 
 // ── Window / Analytic ───────────────────────────────────────────────
