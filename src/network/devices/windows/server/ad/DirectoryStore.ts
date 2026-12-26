@@ -1164,12 +1164,8 @@ export class DirectoryStore {
     return out;
   }
 
-  private primaryGroupDn(): string {
-    return formatDN(this.cnDn('Domain Users', this.usersOuDn));
-  }
-
   private memberOfWithoutPrimaryGroup(entry: DirectoryEntry): string[] {
-    const primary = this.primaryGroupDn().toLowerCase();
+    const primary = formatDN(this.cnDn('Domain Users', this.usersOuDn)).toLowerCase();
     return (entry.attributes.get('memberof') ?? []).filter(dn => dn.toLowerCase() !== primary);
   }
 
@@ -1183,7 +1179,6 @@ export class DirectoryStore {
       guid: firstOf(entry.attributes.get('objectguid')),
       commonName: firstOf(entry.attributes.get('cn')),
       memberOfDns: this.memberOfWithoutPrimaryGroup(entry),
-      primaryGroupDn: this.primaryGroupDn(),
       ou: dnEqualsOu(containerDn, this.usersOuDn) ? 'Users' : firstOf(entry.attributes.get('ou')) || leafOuName(containerDn),
       enabled: isEnabledFromUac(entry.attributes.get('useraccountcontrol')),
       password: firstOf(entry.attributes.get('userpassword')),

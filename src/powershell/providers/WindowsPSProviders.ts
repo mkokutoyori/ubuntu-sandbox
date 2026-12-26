@@ -185,7 +185,7 @@ function computerInfoOf(c: AdComputer): AdComputerInfo {
 
 function userInfoOf(u: AdUser): AdUserInfo {
   return {
-    guid: u.guid, commonName: u.commonName, memberOfDns: [...u.memberOfDns], primaryGroupDn: u.primaryGroupDn,
+    guid: u.guid, commonName: u.commonName, memberOfDns: [...u.memberOfDns],
     sam: u.sam, upn: u.upn, dn: u.dn, sid: u.sid, enabled: u.enabled, memberOf: u.memberOf, fullName: u.fullName,
     department: u.department, title: u.title, emailAddress: u.emailAddress, passwordLastSet: u.passwordLastSet,
     passwordNeverExpires: u.passwordNeverExpires, servicePrincipalNames: u.servicePrincipalNames,
