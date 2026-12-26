@@ -1,4 +1,4 @@
-import type { Expression, SelectStatement, TableRef } from '../../engine/parser/ASTNode';
+import type { Expression, IdentifierExpr, SelectStatement, TableRef } from '../../engine/parser/ASTNode';
 import type { ViewMeta, ConstraintMeta } from '../../engine/storage/BaseStorage';
 
 export interface UpdatableView {
@@ -102,6 +102,39 @@ export function substituteViewColumns(expr: Expression, view: UpdatableView): Ex
     return copy;
   };
   return visit(expr) as Expression;
+}
+
+export interface MergedViewTarget {
+  readonly correlation: string;
+  readonly sourceColumns: ReadonlySet<string>;
+  readonly unknownColumn: (written: IdentifierExpr) => Error;
+}
+
+function everyIdentifier(expr: Expression, replacement: (identifier: IdentifierExpr) => Expression): Expression {
+  const visit = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(visit);
+    if (!node || typeof node !== 'object') return node;
+    const record = node as Record<string, unknown>;
+    if (record.type === 'Identifier') return replacement(node as IdentifierExpr);
+    if (record.type === 'SubqueryExpr' || record.type === 'SelectStatement') return node;
+    return Object.fromEntries(Object.entries(record).map(([key, value]) => [key, visit(value)]));
+  };
+  return visit(expr) as Expression;
+}
+
+export const correlatedTo = (expr: Expression, correlation: string): Expression =>
+  everyIdentifier(expr, identifier => ({ ...identifier, table: correlation, schema: undefined }));
+
+export function substituteMergedColumns(expr: Expression, view: UpdatableView, target: MergedViewTarget): Expression {
+  return everyIdentifier(expr, identifier => {
+    const name = identifier.name.toUpperCase();
+    const index = view.viewColumns.findIndex(column => column.toUpperCase() === name);
+    const qualified = identifier.table?.toUpperCase() === target.correlation;
+    if (qualified && index < 0) throw target.unknownColumn(identifier);
+    if (index < 0 || (!qualified && (identifier.table !== undefined || target.sourceColumns.has(name)))) return identifier;
+    const source = view.sources[index];
+    return source ? correlatedTo(source, target.correlation) : { ...identifier, name: view.baseColumns[index] ?? identifier.name, table: target.correlation, schema: undefined };
+  });
 }
 
 export function conjunction(left: Expression | undefined, right: Expression | undefined): Expression | undefined {

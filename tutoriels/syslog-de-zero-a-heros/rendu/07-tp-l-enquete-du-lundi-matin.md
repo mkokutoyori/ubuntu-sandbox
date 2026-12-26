@@ -46,11 +46,11 @@ Une tentative de connexion SSH ratée laisse une ligne `Failed password` dans `a
 
 ```console
 root@srv-web:~# grep "Failed password" /var/log/auth.log
-Jan  4 08:05:02 srv-web sshd[71]: Failed password for invalid user admin from 192.168.10.20 port 38684 ssh2
-Jan  4 08:05:02 srv-web sshd[72]: Failed password for margot from 192.168.10.20 port 38690 ssh2
-Jan  4 08:11:42 srv-web sshd[82]: Failed password for root from 192.168.10.20 port 50024 ssh2
-Jan  4 08:11:42 srv-web sshd[83]: Failed password for invalid user test from 192.168.10.20 port 50038 ssh2
-Jan  4 08:11:42 srv-web sshd[84]: Failed password for invalid user stagiaire from 192.168.10.20 port 50044 ssh2
+Jan  4 08:05:02 srv-web sshd[71]: Failed password for invalid user admin from 192.168.10.20 port 53832 ssh2
+Jan  4 08:05:02 srv-web sshd[72]: Failed password for margot from 192.168.10.20 port 53838 ssh2
+Jan  4 08:11:42 srv-web sshd[82]: Failed password for root from 192.168.10.20 port 45354 ssh2
+Jan  4 08:11:42 srv-web sshd[83]: Failed password for invalid user test from 192.168.10.20 port 45360 ssh2
+Jan  4 08:11:42 srv-web sshd[84]: Failed password for invalid user stagiaire from 192.168.10.20 port 45362 ssh2
 ```
 
 Les deux premières lignes ne sont pas du visiteur : ce sont nos propres essais du chapitre 3, avec `admin` et `margot` ; leur heure, quelques minutes plus tôt, les trahit. Les trois suivantes sont celles du visiteur : `root`, puis `test` et `stagiaire`, toutes depuis **192.168.10.20**, l'adresse de `PC-ADMIN`.
@@ -59,9 +59,9 @@ Pour `test` et `stagiaire`, sshd précise `invalid user` : ces comptes n'existen
 
 ```console
 root@srv-web:~# grep "Invalid user" /var/log/auth.log
-Jan  4 08:05:02 srv-web sshd[71]: Invalid user admin from 192.168.10.20 port 38684
-Jan  4 08:11:42 srv-web sshd[83]: Invalid user test from 192.168.10.20 port 50038
-Jan  4 08:11:42 srv-web sshd[84]: Invalid user stagiaire from 192.168.10.20 port 50044
+Jan  4 08:05:02 srv-web sshd[71]: Invalid user admin from 192.168.10.20 port 53832
+Jan  4 08:11:42 srv-web sshd[83]: Invalid user test from 192.168.10.20 port 45360
+Jan  4 08:11:42 srv-web sshd[84]: Invalid user stagiaire from 192.168.10.20 port 45362
 ```
 
 La première ligne, encore une fois, est un souvenir du chapitre 3.
@@ -114,10 +114,10 @@ PS C:\Users\Administrator> Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 
 
 TimeCreated                      Id LevelDisplayName Message
 -----------                      -- ---------------- -------
-1/4/2027 8:11:42 AM               4 Information      sshd: Connection closed by authenticating user Administrator 192.168.10.20 port 44412 [preauth]
-1/4/2027 8:11:42 AM               4 Information      sshd: Failed password for Administrator from 192.168.10.20 port 44412 ssh2
-1/4/2027 8:11:12 AM               4 Information      sshd: Connection closed by authenticating user Administrator 192.168.10.20 port 48480 [preauth]
-1/4/2027 8:11:12 AM               4 Information      sshd: Failed password for Administrator from 192.168.10.20 port 48480 ssh2
+1/4/2027 8:11:42 AM               4 Information      sshd: Connection closed by authenticating user Administrator 192.168.10.20 port 54232 [preauth]
+1/4/2027 8:11:42 AM               4 Information      sshd: Failed password for Administrator from 192.168.10.20 port 54232 ssh2
+1/4/2027 8:11:12 AM               4 Information      sshd: Connection closed by authenticating user Administrator 192.168.10.20 port 38402 [preauth]
+1/4/2027 8:11:12 AM               4 Information      sshd: Failed password for Administrator from 192.168.10.20 port 38402 ssh2
 ```
 
 Les deux lignes du bas sont notre essai du chapitre 5 ; les deux du haut sont celles du visiteur. Même adresse que sur `SRV-WEB`, **192.168.10.20**, et même méthode : un mot de passe au hasard, cette fois pour le compte `Administrator`.
@@ -155,12 +155,12 @@ Mais quelle machine est branchée sur ce port ? On pourrait suivre le câble des
 
 ```ios
 SW-BUREAU#show mac address-table interface FastEthernet0/2
-Mac Address Table
+          Mac Address Table
 -------------------------------------------
 
-Vlan    Mac Address       Type       Ports
-----    --------------    -------    -----
-   1    0200.0000.0038    DYNAMIC    Fa0/2
+Vlan    Mac Address       Type        Ports
+----    -----------       --------    -----
+   1    0200.0000.0038    DYNAMIC     Fa0/2
 
 Total Mac Addresses for this criterion: 1
 ```
@@ -182,10 +182,10 @@ Pour en avoir le cœur net, demandons au journal de systemd, qui garde la catég
 
 ```console
 root@srv-web:~# journalctl -u ssh -g 'Failed password for root' -o verbose --output-fields=SYSLOG_FACILITY,PRIORITY,MESSAGE
-Mon 2027-01-04 08:11:42.017280 UTC [s=deec75214baacee5a65a59b387ed20f9;i=6a;b=09f5a3415e8649bdbbc8a85498b33410;m=19c00f80;t=6643a0a2f4f00;x=379d11369019dca9]
+Mon 2027-01-04 08:11:42.017280 UTC [s=deec75214baacee5a65a59b387ed20f9;i=6a;b=09f5a3415e8649bdbbc8a85498b33410;m=19c00f80;t=6643a0a2f4f00;x=c55e4129b88b6cc7]
     PRIORITY=6
     SYSLOG_FACILITY=4
-    MESSAGE=Failed password for root from 192.168.10.20 port 50024 ssh2
+    MESSAGE=Failed password for root from 192.168.10.20 port 45354 ssh2
 ```
 
 `PRIORITY=6` et `SYSLOG_FACILITY=4` : `auth.info`, PRI 38. Pari gagné. Et la ligne de PAM, juste avant ?

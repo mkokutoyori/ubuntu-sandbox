@@ -262,10 +262,10 @@ export class SnmpAgent {
     this.config.communities = this.config.communities.filter((c) => c.community !== community);
   }
 
-  addTrapHost(ip: string, community: string, port = UDP_PORT_SNMP_TRAP): void {
+  addTrapHost(ip: string, community: string, port = UDP_PORT_SNMP_TRAP, securityLevel?: UsmSecurityLevel): void {
     const existing = this.config.trapHosts.find((t) => t.ip === ip);
-    if (existing) { existing.community = community; existing.port = port; return; }
-    this.config.trapHosts.push({ ip, community, port });
+    if (existing) { existing.community = community; existing.port = port; existing.securityLevel = securityLevel; return; }
+    this.config.trapHosts.push({ ip, community, port, securityLevel });
   }
 
   removeTrapHost(ip: string): void {
@@ -328,11 +328,17 @@ export class SnmpAgent {
   sendTrap(trapOid: string, varBindings: SnmpVarBinding[] = []): void {
     const source = this.trapSourceIp();
     for (const host of this.config.trapHosts) {
-      this.notify({
-        version: 'v2c', community: host.community, destination: new IPAddress(host.ip),
-        destinationPort: PortNumber.of(host.port), sourcePort: PortNumber.of(UDP_PORT_SNMP),
+      const target = {
+        destination: new IPAddress(host.ip), destinationPort: PortNumber.of(host.port), sourcePort: PortNumber.of(UDP_PORT_SNMP),
         ...(source ? { source } : {}),
-      }, { oid: trapOid, objects: varBindings });
+      };
+      const notification = { oid: trapOid, objects: varBindings };
+      if (host.securityLevel === undefined) {
+        this.notify({ version: 'v2c', community: host.community, ...target }, notification);
+        continue;
+      }
+      const user = this.usmUsers().find((candidate) => candidate.name === host.community);
+      if (user !== undefined) this.notifySecured(user, host.securityLevel, target, notification);
     }
   }
 
@@ -419,6 +425,8 @@ export class SnmpAgent {
     if (!this.transmitRouted(srcIp, replySource, requesterPort, destinationPort.value, responsePdu(request, answer))) return;
     this.announceServed(srcIp, request, answer);
   }
+
+  servesSecuredRequests(): boolean { return this.usm !== null; }
 
   setSecurity(engine: UsmEngine, users: () => readonly UsmAgentUser[], listensOn: (port: PortNumber) => boolean): void {
     this.usm = engine;

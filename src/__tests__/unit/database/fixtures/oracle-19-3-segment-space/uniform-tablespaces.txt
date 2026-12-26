@@ -1,0 +1,44 @@
+
+Tablespace created.
+
+
+Tablespace created.
+
+
+Tablespace created.
+
+
+Tablespace created.
+
+create tablespace zu5 datafile '/opt/oracle/oradata/zu5.dbf' size 5m extent management dictionary
+*
+ERROR at line 1:
+ORA-12913: Cannot create dictionary managed tablespace
+
+
+create tablespace zu5 datafile '/opt/oracle/oradata/zu5.dbf' size 5m uniform autoallocate
+                                                                             *
+ERROR at line 1:
+ORA-25145: allocation policy already specified
+
+
+
+TABLE INITIAL_EXTENT NEXT_EXTENT ALLOCATIO SEGMEN
+----- -------------- ----------- --------- ------
+ZU1	     1048576	 1048576 UNIFORM   AUTO
+ZU2	      262144	  262144 UNIFORM   AUTO
+ZU3	       65536		 SYSTEM    AUTO
+ZU4	      106496	  106496 UNIFORM   MANUAL
+
+
+Tablespace dropped.
+
+
+Tablespace dropped.
+
+
+Tablespace dropped.
+
+
+Tablespace dropped.
+

@@ -1,0 +1,279 @@
+
+Tablespace created.
+
+
+User created.
+
+
+Table created.
+
+
+Index created.
+
+== index
+alter index zerr.zi allocate extent (size 200k)
+*
+ERROR at line 1:
+ORA-14220: Invalid operation for object without a segment
+
+
+
+no rows selected
+
+alter index zerr.zi allocate extent (sizz 3)
+                                     *
+ERROR at line 1:
+ORA-03281: invalid ALLOCATE EXTENT option
+
+
+alter index zerr.zi allocate extent (datafile '/opt/oracle/oradata/nosuch.dbf')
+*
+ERROR at line 1:
+ORA-14220: Invalid operation for object without a segment
+
+
+alter index zerr.zi allocate extent (size 100m)
+*
+ERROR at line 1:
+ORA-14220: Invalid operation for object without a segment
+
+
+
+Index altered.
+
+
+no rows selected
+
+== growth
+
+Table altered.
+
+
+200 rows created.
+
+
+Commit complete.
+
+
+SEGME	 EXTENTS     BLOCKS
+----- ---------- ----------
+ZT	      17	256
+
+1 row selected.
+
+
+Table altered.
+
+
+SEGME	 EXTENTS S
+----- ---------- ---
+ZT	      17 cut
+
+1 row selected.
+
+
+Table altered.
+
+
+SEGME S
+----- -----
+ZT    small
+
+1 row selected.
+
+== truncate
+
+Table altered.
+
+
+Table truncated.
+
+
+SEGME	 EXTENTS     BLOCKS
+----- ---------- ----------
+ZT	      17	256
+
+1 row selected.
+
+
+Table truncated.
+
+
+SEGME	 EXTENTS     BLOCKS
+----- ---------- ----------
+ZT	       1	  8
+
+1 row selected.
+
+== move
+
+Table altered.
+
+
+Table altered.
+
+
+SEGME	 EXTENTS     BLOCKS
+----- ---------- ----------
+ZT	       1	  8
+
+1 row selected.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+SEGME	 EXTENTS     BLOCKS
+----- ---------- ----------
+ZT	       1	  8
+
+1 row selected.
+
+== words
+alter table zerr.zt deallocate
+                             *
+ERROR at line 1:
+ORA-00905: missing keyword
+
+
+alter table zerr.zt deallocate unused keep
+                                         *
+ERROR at line 1:
+ORA-03277: invalid SIZE specified
+
+
+alter table zerr.zt deallocate unused keep abc
+                                           *
+ERROR at line 1:
+ORA-03277: invalid SIZE specified
+
+
+alter table zerr.zt allocate
+                           *
+ERROR at line 1:
+ORA-00905: missing keyword
+
+
+alter table zerr.zt allocate extent (size)
+                                         *
+ERROR at line 1:
+ORA-03277: invalid SIZE specified
+
+
+alter table zerr.zt allocate extent (size 64k size 64k)
+                                              *
+ERROR at line 1:
+ORA-03278: duplicate ALLOCATE EXTENT option specification
+
+
+alter table zerr.zt allocate extent (datafile 3)
+                                              *
+ERROR at line 1:
+ORA-03280: invalid DATAFILE filename specified
+
+
+
+Table altered.
+
+alter table zerr.zt allocate extent size 64k
+                                    *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+alter table zerr.nosuch allocate extent
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+== partitions
+
+Table created.
+
+
+Index created.
+
+alter table zerr.zq allocate extent
+                 *
+ERROR at line 1:
+ORA-14254: cannot specify ALLOCATE STORAGE for a (Composite) Range or List partitioned table
+
+
+
+Table altered.
+
+alter index zerr.zqi allocate extent
+                 *
+ERROR at line 1:
+ORA-14195: ALLOCATE STORAGE may not be specified for RANGE or LIST partitioned object
+
+
+
+Table altered.
+
+
+SEGME PARTI    EXTENTS	   BLOCKS
+----- ----- ---------- ----------
+ZQ    P1	     2	     1152
+ZQI   P1	     1		8
+
+2 rows selected.
+
+alter table zerr.zq modify partition p1 allocate extent (size 100m)
+*
+ERROR at line 1:
+ORA-01688: unable to extend table ZERR.ZQ partition P1 by 1024 in tablespace ZTS
+
+
+
+Index altered.
+
+alter table zerr.zq modify partition nosuch allocate extent
+                                     *
+ERROR at line 1:
+ORA-02149: Specified partition does not exist
+
+
+
+Table altered.
+
+
+Index altered.
+
+
+SEGME PARTI    EXTENTS	   BLOCKS
+----- ----- ---------- ----------
+ZQ    P1	     1	     1024
+ZQI   P1	     1		8
+
+2 rows selected.
+
+== temporary
+
+Table created.
+
+alter table zerr.zg allocate extent
+*
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+alter table zerr.zg deallocate unused
+*
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+
+User dropped.
+
+
+Tablespace dropped.
+

@@ -85,8 +85,8 @@ root@pc-admin:~# echo $?
 
 ```console
 root@srv-logs:~# cat /tmp/essai.txt
-08:11:51.222265 IP 192.168.10.20.60303 > 192.168.50.10.514: SYSLOG user.notice, length: 126
-08:11:51.222265 IP 192.168.50.10 > 192.168.10.20: ICMP 192.168.50.10 udp port 514 unreachable, length 162
+08:11:51.222324 IP 192.168.10.20.36585 > 192.168.50.10.514: SYSLOG user.notice, length: 126
+08:11:51.222324 IP 192.168.50.10 > 192.168.10.20: ICMP 192.168.50.10 udp port 514 unreachable, length 162
 [1]+  Done                    tcpdump -n -c 2 -i eth0 'udp port 514 or icmp' > /tmp/essai.txt 2>/dev/null
 root@srv-logs:~# grep -c 'ici PC-ADMIN' /var/log/syslog
 0
@@ -215,10 +215,10 @@ Et sur `SRV-LOGS`, lisons ce que le micro a capturé, puis la dernière ligne du
 
 ```console
 root@srv-logs:~# cat /tmp/datagramme.txt
-08:11:53.222591 IP 192.168.10.20.35894 > 192.168.50.10.514: SYSLOG local0.warning, length: 124
+08:11:53.222650 IP 192.168.10.20.53818 > 192.168.50.10.514: SYSLOG local0.warning, length: 124
 E...K.@.?.2I..
 ...2
-.6.....I<132>1 2027-01-04T08:11:53.222000+00:00 pc-admin torrefaction - - [timeQuality tzKnown="1" isSynced="0"] Four 2 : 231 degres
+.:.....E<132>1 2027-01-04T08:11:53.222000+00:00 pc-admin torrefaction - - [timeQuality tzKnown="1" isSynced="0"] Four 2 : 231 degres
 [1]+  Done                    tcpdump -n -A -c 1 -i eth0 udp port 514 > /tmp/datagramme.txt 2>/dev/null
 root@srv-logs:~# tail -n 1 /var/log/syslog
 Jan  4 08:11:53 pc-admin torrefaction Four 2 : 231 degres

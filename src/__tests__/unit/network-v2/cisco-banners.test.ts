@@ -16,10 +16,9 @@
  *    avant "User Access Verification") → Username:/Password: → banner
  *    exec (uniquement après authentification RÉUSSIE, jamais après un
  *    échec) → prompt de commande.
- *  - Ordre d'affichage réel via SSH entrant : MOTD affiché, banner login
- *    JAMAIS affiché (SSH2 authentifie avant tout échange de bannière —
- *    déjà correct dans le scénario, confirmé ici), banner exec affiché
- *    après connexion réussie.
+ *  - Ordre d'affichage réel via SSH entrant : banner login pendant
+ *    l'authentification (SSH_MSG_USERAUTH_BANNER, RFC 4252 §5.4), puis MOTD
+ *    et banner exec après connexion réussie.
  *  - La CONFIGURATION rend la bannière telle qu'elle a été tapée :
  *    `$(hostname)` y reste littéral. C'est bien ce qu'IOS fait — la
  *    substitution des jetons a lieu à l'AFFICHAGE, pas au rangement, et
@@ -281,7 +280,7 @@ describe('Scénario 3 — ordre réel des bannières via SSH entrant', () => {
     if (term.currentInputMode.type === 'password') await submitPassword(term, password);
   }
 
-  it('MOTD est affiché, banner login est ABSENT (SSH2 authentifie avant tout échange de bannière), banner exec est affiché après connexion', async () => {
+  it('banner login puis MOTD et banner exec sont affichés (SSH2 porte la bannière de login dans SSH_MSG_USERAUTH_BANNER)', async () => {
     const { pc, cisco } = await buildSshLab();
     await cfg(cisco);
     await cisco.executeCommand('username admin privilege 15 secret Admin@2025');
@@ -301,7 +300,7 @@ describe('Scénario 3 — ordre réel des bannières via SSH entrant', () => {
 
     const lines = lastLines(term, 100);
     expect(lines.some((l) => l.includes('SYSTEME PRIVE - MANDENG'))).toBe(true);
-    expect(lines.some((l) => l.includes('AUTHENTIFICATION REQUISE'))).toBe(false);
+    expect(lines.some((l) => l.includes('AUTHENTIFICATION REQUISE'))).toBe(true);
     expect(lines.some((l) => l.includes('BIENVENUE ACCES AUTORISE'))).toBe(true);
   });
 });

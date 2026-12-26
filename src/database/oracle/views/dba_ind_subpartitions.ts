@@ -1,5 +1,6 @@
 import { indexedTableSchemaOf } from '../../engine/storage/BaseStorage';
 import { queryResult } from '../../engine/executor/ResultSet';
+import { subpartitionUnusable } from '../partitioning/IndexPartitions';
 import { registerView } from './registry';
 import { columnsOf, rowsOf, type ColumnSpec } from './_columns';
 
@@ -28,7 +29,7 @@ registerView({
               INDEX_OWNER: schema, INDEX_NAME: index.name, PARTITION_NAME: partition.name, SUBPARTITION_NAME: subpartition.name,
               HIGH_VALUE: subpartition.highValue ?? null, HIGH_VALUE_LENGTH: subpartition.highValue?.length ?? 0,
               PARTITION_POSITION: partitionIndex + 1, SUBPARTITION_POSITION: subIndex + 1,
-              STATUS: index.unusable ? 'UNUSABLE' : 'USABLE', TABLESPACE_NAME: subpartition.tablespace ?? partition.tablespace ?? table.tablespace ?? 'USERS',
+              STATUS: subpartitionUnusable(index, partition, subpartition) ? 'UNUSABLE' : 'USABLE', TABLESPACE_NAME: subpartition.tablespace ?? partition.tablespace ?? table.tablespace ?? 'USERS',
               PCT_FREE: 10, INI_TRANS: 2, MAX_TRANS: 255, LOGGING: 'YES', COMPRESSION: 'DISABLED', BUFFER_POOL: 'DEFAULT', FLASH_CACHE: 'DEFAULT', CELL_FLASH_CACHE: 'DEFAULT',
               USER_STATS: 'NO', GLOBAL_STATS: 'NO', INTERVAL: 'NO', SEGMENT_CREATED: subpartition.segmentCreated === true ? 'YES' : 'NO',
             });

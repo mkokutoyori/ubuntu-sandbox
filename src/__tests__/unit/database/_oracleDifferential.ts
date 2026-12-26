@@ -16,7 +16,7 @@ export function runCorpusOnSimulator(corpus: readonly CorpusStatement[], deviceN
   const outcomes: Record<string, Outcome> = {};
   for (const statement of corpus) {
     try {
-      const result = db.executeSql(executor, statement.sql.replace(/;\s*$/, ''));
+      const result = db.executeSql(executor, statement.sql);
       if (/^ORA-\d+/.test(result.message ?? '')) {
         outcomes[statement.id] = { error: (result.message ?? '').split('\n')[0], message: null, header: null, rows: [] };
         continue;

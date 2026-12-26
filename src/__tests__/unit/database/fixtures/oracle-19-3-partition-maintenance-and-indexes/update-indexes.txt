@@ -1,0 +1,363 @@
+
+Table created.
+
+
+Index created.
+
+
+Index created.
+
+
+View created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+Table altered.
+
+
+I		       STATUS
+---------------------- --------
+global		       VALID
+part 1		       USABLE
+part 2		       USABLE
+part 3		       USABLE
+part 4		       USABLE
+part 5		       USABLE
+
+6 rows selected.
+
+
+Table altered.
+
+
+I		       STATUS
+---------------------- --------
+global		       UNUSABLE
+part 1		       UNUSABLE
+part 2		       USABLE
+part 3		       USABLE
+part 4		       USABLE
+
+
+Index altered.
+
+
+Index altered.
+
+alter table ztp merge partitions p5, p4 into partition p5
+                                 *
+ERROR at line 1:
+ORA-14273: lower-bound partition must be specified first
+
+
+
+Table altered.
+
+
+I		       STATUS
+---------------------- --------
+global		       VALID
+part 1		       USABLE
+part 2		       USABLE
+part 3		       USABLE
+
+
+Table altered.
+
+
+I		       STATUS
+---------------------- --------
+global		       VALID
+part 1		       USABLE
+part 2		       UNUSABLE
+
+
+Table altered.
+
+
+I		       STATUS
+---------------------- --------
+global		       VALID
+part 1		       USABLE
+part 2		       UNUSABLE
+part 3		       UNUSABLE
+
+
+Table altered.
+
+
+I		       STATUS
+---------------------- --------
+global		       VALID
+part 1		       USABLE
+part 2		       UNUSABLE
+part 3		       USABLE
+part 4		       UNUSABLE
+
+
+Table altered.
+
+
+I		       STATUS
+---------------------- --------
+global		       UNUSABLE
+part 1		       UNUSABLE
+part 2		       UNUSABLE
+part 3		       USABLE
+part 4		       UNUSABLE
+
+
+Table altered.
+
+
+Index altered.
+
+
+Table altered.
+
+
+I		       STATUS
+---------------------- --------
+global		       VALID
+part 1		       UNUSABLE
+part 2		       UNUSABLE
+part 3		       USABLE
+part 4		       UNUSABLE
+part 5		       USABLE
+
+6 rows selected.
+
+
+Table created.
+
+
+Index created.
+
+
+Table altered.
+
+
+I		       STATUS
+---------------------- --------
+global		       UNUSABLE
+part 1		       UNUSABLE
+part 2		       UNUSABLE
+part 3		       USABLE
+part 4		       UNUSABLE
+part 5		       UNUSABLE
+
+6 rows selected.
+
+
+STATUS
+--------
+UNUSABLE
+
+
+Index altered.
+
+
+Index altered.
+
+
+1 row created.
+
+
+Table altered.
+
+
+I		       STATUS
+---------------------- --------
+global		       UNUSABLE
+part 1		       UNUSABLE
+part 2		       UNUSABLE
+part 3		       USABLE
+part 4		       UNUSABLE
+part 5		       UNUSABLE
+
+6 rows selected.
+
+
+STATUS
+--------
+UNUSABLE
+
+
+Index altered.
+
+
+Index altered.
+
+
+Index altered.
+
+
+Table altered.
+
+
+I		       STATUS
+---------------------- --------
+global		       VALID
+part 1		       UNUSABLE
+part 2		       UNUSABLE
+part 3		       USABLE
+part 4		       UNUSABLE
+part 5		       UNUSABLE
+
+6 rows selected.
+
+
+STATUS
+--------
+UNUSABLE
+
+alter table ztp exchange partition pz with table zte including indexes
+                                                 *
+ERROR at line 1:
+ORA-14098: index mismatch for tables in ALTER TABLE EXCHANGE PARTITION
+
+
+
+Index dropped.
+
+
+Index created.
+
+alter table ztp exchange partition pz with table zte including indexes
+                                                 *
+ERROR at line 1:
+ORA-14098: index mismatch for tables in ALTER TABLE EXCHANGE PARTITION
+
+
+
+Index created.
+
+alter table ztp exchange partition pz with table zte including indexes
+                                                 *
+ERROR at line 1:
+ORA-14098: index mismatch for tables in ALTER TABLE EXCHANGE PARTITION
+
+
+
+I		       STATUS
+---------------------- --------
+global		       VALID
+part 1		       UNUSABLE
+part 2		       UNUSABLE
+part 3		       USABLE
+part 4		       UNUSABLE
+part 5		       UNUSABLE
+
+6 rows selected.
+
+
+Index dropped.
+
+
+Table altered.
+
+
+I		       STATUS
+---------------------- --------
+global		       UNUSABLE
+part 1		       UNUSABLE
+part 2		       UNUSABLE
+part 3		       USABLE
+part 4		       UNUSABLE
+part 5		       USABLE
+
+6 rows selected.
+
+
+I		       STATUS
+---------------------- --------
+ZEK		       UNUSABLE
+
+
+Index altered.
+
+
+Table altered.
+
+
+I		       STATUS
+---------------------- --------
+global		       UNUSABLE
+part 1		       UNUSABLE
+part 2		       UNUSABLE
+part 3		       USABLE
+part 4		       UNUSABLE
+part 5		       UNUSABLE
+
+6 rows selected.
+
+
+I		       STATUS
+---------------------- --------
+ZEK		       VALID
+
+
+View dropped.
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+Table created.
+
+
+Index created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+I		       STATUS	HIGH_VALUE
+---------------------- -------- --------------------------------------------------------------------------------
+P1		       UNUSABLE 2, 1
+P3		       USABLE	3
+P4		       USABLE	4
+
+
+Table altered.
+
+
+I		       STATUS	HIGH_VALUE
+---------------------- -------- --------------------------------------------------------------------------------
+P1		       UNUSABLE 2, 1
+P4		       USABLE	3, 4
+
+
+Table altered.
+
+
+PARTITION_POSITION STATUS   HIGH_VALUE
+------------------ -------- --------------------------------------------------------------------------------
+		 1 UNUSABLE 2, 1, 3, 4
+
+
+Table dropped.
+

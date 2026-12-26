@@ -136,6 +136,10 @@ export interface ConstraintMeta {
   lastChange?: Date;
 }
 
+export const isValidated = (constraint: ConstraintMeta): boolean => constraint.validated ?? constraint.enabled !== false;
+
+export const forbidsChanges = (constraint: ConstraintMeta): boolean => constraint.enabled === false && isValidated(constraint);
+
 export function indexOwnerOf(index: IndexMeta, tableSchema: string): string {
   return index.owner ?? tableSchema.toUpperCase();
 }
@@ -144,13 +148,21 @@ export function indexedTableSchemaOf(index: IndexMeta, owner: string): string {
   return index.tableSchema ?? owner.toUpperCase();
 }
 
+export interface HeldExtent {
+  readonly blocks: number;
+  readonly file?: string;
+}
+
 export interface IndexPartitionState {
+  heldExtents?: readonly HeldExtent[];
   name?: string;
   tablespace?: string;
   unusable: boolean;
+  subpartitions?: Record<string, boolean>;
 }
 
 export interface IndexMeta {
+  heldExtents?: readonly HeldExtent[];
   owner?: string;
   tableSchema?: string;
   name: string;
@@ -196,6 +208,7 @@ export interface SequenceMeta {
 }
 
 export interface TableMeta {
+  heldExtents?: readonly HeldExtent[];
   schema: string;
   name: string;
   columns: ColumnMeta[];
@@ -246,6 +259,7 @@ export interface SubpartitioningMeta {
 export type PartitionBound = CellValue | { kind: 'MAXVALUE' } | { kind: 'DEFAULT' };
 
 export interface PartitionMeta {
+  heldExtents?: readonly HeldExtent[];
   name: string;
   /** Verbatim VALUES LESS THAN / VALUES (…) clause (kept as text). */
   highValue?: string;
@@ -266,6 +280,8 @@ export interface TriggerMeta {
   tableSchema: string;
   forEachRow: boolean;
   whenCondition?: string;
+  timingPoints?: string[];
+  referencing?: { newName: string; oldName: string };
   updateColumns?: string[];
   body: string;
   sourceText?: string;
@@ -505,7 +521,7 @@ export abstract class BaseStorage {
 
   advanceUpdateScan(
     schema: string, tableName: string, scan: UpdateScan,
-    predicate: (row: StorageRow) => boolean, updater: (row: StorageRow) => StorageRow,
+    predicate: (row: StorageRow) => boolean, updater: (row: StorageRow) => StorageRow | null,
     stop: () => boolean,
   ): boolean {
     const table = this.getTableData(schema, tableName);
@@ -517,7 +533,9 @@ export abstract class BaseStorage {
       scan.at = i;
       if (predicate(table.rows[i])) {
         const before = table.rows[i];
-        table.rows[i] = updater(table.rows[i]);
+        const after = updater(before);
+        if (after === null) continue;
+        table.rows[i] = after;
         carrySerial(before, table.rows[i]);
         const fromEpoch = table.epoch;
         table.epoch = BaseStorage.epochSource++;
@@ -540,6 +558,7 @@ export abstract class BaseStorage {
   lowerHighWaterMark(schema: string, tableName: string): void {
     const table = this.getTableData(schema, tableName);
     table.meta.peakRowCount = table.rows.length;
+    delete table.meta.heldExtents;
   }
 
   truncateTable(schema: string, tableName: string): void {

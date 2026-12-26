@@ -280,9 +280,13 @@ export class CiscoRouter extends Router {
     this.bindIgmpToPim();
     this.syslogAgent = new SyslogAgent(hostBase, () => this.getBus(),
       () => this.getRouterScheduler());
-    this.radiusClient = new RadiusClientAgent(hostBase, () => this.getBus());
+    const radiusHost = {
+      ...hostBase,
+      sourceAddressFor: (destination: IPAddress) => this.radiusSourceAddress() ?? this.sourceAddressFor(destination),
+    };
+    this.radiusClient = new RadiusClientAgent(radiusHost, () => this.getBus());
     this.radiusServer = new RadiusServerAgent(hostBase, () => this.getBus());
-    this.radiusAccountingClient = new RadiusAccountingClient(hostBase, () => this.getBus());
+    this.radiusAccountingClient = new RadiusAccountingClient(radiusHost, () => this.getBus());
     this.radiusAccountingClient.useCounters(this.radiusClient.counters);
     this.coaListener = new CoaListener(hostBase, () => this.getBus());
     this.coaListener.setSessionHandler(this.defaultCoaSessionHandler());
@@ -490,6 +494,12 @@ export class CiscoRouter extends Router {
   getBfdAgent(): BfdAgent { return this.bfdAgent; }
   getIgmpAgent(): IgmpAgent { return this.igmpAgent; }
   getPimAgent(): PimAgent { return this.pimAgent; }
+  private radiusSourceAddress(): IPAddress | null {
+    const name = getSecurityConfig(this).radiusDefaults.sourceInterface;
+    const port = name === undefined ? undefined : this.getPort(name);
+    return port?.getIsUp() ? port.getIPAddress() : null;
+  }
+
   getSyslogAgent(): SyslogAgent { return this.syslogAgent; }
   getRadiusClient(): RadiusClientAgent { return this.radiusClient; }
   getRadiusServer(): RadiusServerAgent { return this.radiusServer; }

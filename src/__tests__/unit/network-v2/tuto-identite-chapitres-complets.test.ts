@@ -526,7 +526,7 @@ for (const [nom, fabrique] of PLATEFORMES) {
       await d.executeCommand('enable 10', { passwordInput: 'A10' });
       await d.executeCommand('enable');
       expect(await d.executeCommand('show privilege')).toContain('level is 15');
-      expect(await d.executeCommand('reload cancel')).toContain('Reload cancelled');
+      expect(await d.executeCommand('reload cancel')).toContain('SHUTDOWN ABORTED');
       // Le changement de niveau est TRACÉ — c'est ce que le serveur
       // d'audit du chapitre enregistre.
       expect(await d.executeCommand('show logging | include PRIV'))

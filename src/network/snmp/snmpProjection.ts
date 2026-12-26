@@ -1,3 +1,5 @@
+import { mibSubtreeOid } from './mibSubtreeNames';
+import { securityLevelOf } from './iosUsmUsers';
 import type { SnmpService } from '../devices/router/management/SnmpService';
 import type { SnmpAgent } from './SnmpAgent';
 
@@ -16,7 +18,7 @@ export function projectSnmpServiceOntoAgent(service: SnmpService, agent: SnmpAge
 
   agent.clearMibViews();
   for (const [name, entries] of service.getViews()) {
-    agent.setMibView(name, entries.map((e) => ({ oid: e.oid, type: e.type })));
+    agent.setMibView(name, entries.map((e) => ({ oid: mibSubtreeOid(e.oid) ?? e.oid, type: e.type })));
   }
 
   const hosts = service.getHosts();
@@ -24,5 +26,5 @@ export function projectSnmpServiceOntoAgent(service: SnmpService, agent: SnmpAge
   for (const h of [...config.trapHosts]) {
     if (!addresses.has(h.ip)) agent.removeTrapHost(h.ip);
   }
-  for (const h of hosts) agent.addTrapHost(h.host, h.community, h.udpPort);
+  for (const h of hosts) agent.addTrapHost(h.host, h.community, h.udpPort, h.version === '3' ? securityLevelOf(h.v3Level) : undefined);
 }

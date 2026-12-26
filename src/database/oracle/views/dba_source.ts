@@ -11,6 +11,7 @@ const UNIT_START = /^\s*create\s+(?:or\s+replace\s+)?(?:(?:non)?editionable\s+)?
 export function declaredNoneditionable(source: string): boolean {
   return /^\s*create\s+(?:or\s+replace\s+)?noneditionable\b/i.test(source);
 }
+const COMPILED_UNIT = /^(?:procedure|function|package)\b/i;
 const OWNER_PREFIX = /^((?:procedure|function|package(?:\s+body)?)\s+)("?[\w$#]+"?\s*\.\s*)/i;
 
 export function dictionarySourceLines(sourceLines: readonly string[]): string[] {
@@ -18,7 +19,7 @@ export function dictionarySourceLines(sourceLines: readonly string[]): string[] 
   if (lines.length === 0) return lines;
   lines[0] = lines[0].replace(UNIT_START, '').replace(OWNER_PREFIX, (_all, keyword: string, owner: string) => keyword + ' '.repeat(owner.length));
   const last = lines.length - 1;
-  if (!lines[last].endsWith(';')) lines[last] += ';';
+  if (!lines[last].endsWith(';') && !COMPILED_UNIT.test(lines[0])) lines[last] += ';';
   return lines;
 }
 

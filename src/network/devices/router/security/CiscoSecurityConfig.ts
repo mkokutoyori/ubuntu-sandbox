@@ -47,6 +47,7 @@ export const RADIUS_LEGACY_ACCT_PORT = 1646;
 export const TACACS_DEFAULT_PORT = 49;
 
 export interface RadiusGlobalDefaults {
+  sourceInterface?: string;
   key?: string;
   timeoutSec?: number;
   retransmit?: number;
@@ -803,6 +804,7 @@ export class CiscoSecurityConfig {
         }
       }
     }
+    if (this.radiusDefaults.sourceInterface) lines.push(`ip radius source-interface ${this.radiusDefaults.sourceInterface}`);
     if (this.radiusDefaults.key) lines.push(`radius-server key ${this.radiusDefaults.key}`);
     lines.push(...this.radiusAttributeLines());
     if (this.radiusDefaults.timeoutSec !== undefined) {

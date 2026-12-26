@@ -1,0 +1,108 @@
+begin upper('a'); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00221: 'UPPER' is not a procedure or is undefined
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin null; to_char(1); end;
+            *
+ERROR at line 1:
+ORA-06550: line 1, column 13:
+PLS-00221: 'TO_CHAR' is not a procedure or is undefined
+ORA-06550: line 1, column 13:
+PL/SQL: Statement ignored
+
+
+begin count(1); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'COUNT' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin decode(1,2,3); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00221: 'DECODE' is not a procedure or is undefined
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin nvl(1,2); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00221: 'NVL' is not a procedure or is undefined
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin sysdate; end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00221: 'SYSDATE' is not a procedure or is undefined
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin user; end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00221: 'USER' is not a procedure or is undefined
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin sys_guid; end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00221: 'SYS_GUID' is not a procedure or is undefined
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin zork(1); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'ZORK' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin max(1); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'MAX' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin userenv('SID'); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00221: 'USERENV' is not a procedure or is undefined
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin commit; sqlerrm; end;
+              *
+ERROR at line 1:
+ORA-06550: line 1, column 15:
+PLS-00221: 'SQLERRM' is not a procedure or is undefined
+ORA-06550: line 1, column 15:
+PL/SQL: Statement ignored
+
+

@@ -27,7 +27,7 @@ export class OracleError extends DatabaseError {
     const oraCode = `ORA-${String(code).padStart(5, '0')}`;
     // Real SQL*Plus prefixes the code on the message line; keep `.message` in sync
     // so callers that surface `err.message` (terminal, tests) see "ORA-XXXXX: …".
-    const prefixed = message.startsWith('ORA-') ? message : `${oraCode}: ${message}`;
+    const prefixed = /^ORA-\d+:/.test(message) ? message : `${oraCode}: ${message}`;
     super(oraCode, prefixed, position);
     this.name = 'OracleError';
   }

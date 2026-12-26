@@ -331,7 +331,14 @@ export interface ReturningClause extends ASTNode {
 
 // ── Constraint definitions ──────────────────────────────────────────
 
+export interface SegmentSpaceChange {
+  space: 'ALLOCATE' | 'DEALLOCATE';
+  bytes?: number;
+  file?: string;
+}
+
 export interface ConstraintIndexClause {
+  local?: boolean;
   create?: CreateIndexStatement;
   name?: string;
   tablespace?: string;
@@ -444,6 +451,7 @@ export interface MultiInsertTarget {
   columns?: string[];
   columnTargets?: ColumnTarget[];
   values?: Expression[];
+  errorLogging?: ErrorLoggingClause;
 }
 
 export interface MultiInsert {
@@ -478,6 +486,7 @@ export interface UpdateStatement extends ASTNode {
   assignments: Assignment[];
   where?: Expression;
   returning?: ReturningClause;
+  errorLogging?: ErrorLoggingClause;
 }
 
 export interface DeleteStatement extends ASTNode {
@@ -485,6 +494,7 @@ export interface DeleteStatement extends ASTNode {
   table: TableRef;
   where?: Expression;
   returning?: ReturningClause;
+  errorLogging?: ErrorLoggingClause;
 }
 
 export interface MergeStatement extends ASTNode {
@@ -494,6 +504,7 @@ export interface MergeStatement extends ASTNode {
   on: Expression;
   whenMatched?: { assignments: Assignment[]; where?: Expression; deleteWhere?: Expression };
   whenNotMatched?: { columns: string[]; columnTargets: ColumnTarget[]; values: Expression[]; where?: Expression };
+  errorLogging?: ErrorLoggingClause;
 }
 
 // ── DDL Statements ──────────────────────────────────────────────────
@@ -602,10 +613,11 @@ export interface AlterTableStatement extends ASTNode {
   actions: AlterTableAction[];
 }
 
+export type IndexMaintenance = 'all' | 'global';
+
 export type AlterTableAction =
   | { action: 'PHYSICAL'; attributes: PhysicalAttributes }
-  | { action: 'ALLOCATE_EXTENT' }
-  | { action: 'DEALLOCATE_UNUSED' }
+  | ({ action: 'ALLOCATE_EXTENT' | 'DEALLOCATE_UNUSED' } & SegmentSpaceChange)
   | { action: 'ADD_COLUMN'; column: ColumnDefinition }
   | { action: 'MODIFY_COLUMN'; column: ColumnDefinition }
   | { action: 'DROP_COLUMN'; columnName: string; cascadeConstraints?: boolean }
@@ -626,17 +638,17 @@ export type AlterTableAction =
   | { action: 'READ_ONLY'; readOnly: boolean }
   | { action: 'ADD_PARTITION'; name?: string; boundExprs?: Expression[]; tablespace?: string }
   | { action: 'COALESCE_PARTITION' }
-  | { action: 'DROP_PARTITION'; names: string[]; forExprs?: Expression[]; updateIndexes?: boolean }
-  | { action: 'TRUNCATE_PARTITION'; names: string[]; forExprs?: Expression[]; updateIndexes?: boolean }
+  | { action: 'DROP_PARTITION'; names: string[]; forExprs?: Expression[]; updateIndexes?: IndexMaintenance }
+  | { action: 'TRUNCATE_PARTITION'; names: string[]; forExprs?: Expression[]; updateIndexes?: IndexMaintenance }
   | { action: 'TRUNCATE_SUBPARTITION'; names: string[] }
   | { action: 'DROP_SUBPARTITION'; names: string[] }
   | { action: 'RENAME_SUBPARTITION'; oldName: string; newName: string }
   | { action: 'RENAME_PARTITION'; oldName?: string; forExprs?: Expression[]; newName: string }
-  | { action: 'MODIFY_PARTITION'; name?: string; forExprs?: Expression[]; localIndexes?: 'UNUSABLE' | 'REBUILD' }
-  | { action: 'MOVE_PARTITION'; name?: string; forExprs?: Expression[]; tablespace?: string; updateIndexes?: boolean }
-  | { action: 'EXCHANGE_PARTITION'; name?: string; forExprs?: Expression[]; schema?: string; table: string; validation: boolean; updateIndexes: boolean }
-  | { action: 'SPLIT_PARTITION'; name?: string; forExprs?: Expression[]; boundExprs: Expression[]; into: { name?: string; tablespace?: string }[]; updateIndexes?: boolean }
-  | { action: 'MERGE_PARTITIONS'; names: string[]; into: { name?: string; tablespace?: string }; updateIndexes?: boolean }
+  | { action: 'MODIFY_PARTITION'; name?: string; forExprs?: Expression[]; localIndexes?: 'UNUSABLE' | 'REBUILD'; space?: SegmentSpaceChange }
+  | { action: 'MOVE_PARTITION'; name?: string; forExprs?: Expression[]; tablespace?: string; updateIndexes?: IndexMaintenance }
+  | { action: 'EXCHANGE_PARTITION'; subpartition: boolean; name?: string; forExprs?: Expression[]; schema?: string; table: string; validation: boolean; includingIndexes: boolean; updateIndexes?: IndexMaintenance }
+  | { action: 'SPLIT_PARTITION'; name?: string; forExprs?: Expression[]; boundExprs: Expression[]; into: { name?: string; tablespace?: string }[]; updateIndexes?: IndexMaintenance }
+  | { action: 'MERGE_PARTITIONS'; names: string[]; into: { name?: string; tablespace?: string }; updateIndexes?: IndexMaintenance }
   | { action: 'ALL_TRIGGERS'; enabled: boolean }
   | { action: 'ADD_SUPPLEMENTAL_LOG_GROUP'; logGroupName: string; columns: string[]; always: boolean }
   | { action: 'DROP_SUPPLEMENTAL_LOG_GROUP'; logGroupName: string }
@@ -659,6 +671,7 @@ export interface DropTableStatement extends ASTNode {
 
 export interface TruncateTableStatement extends ASTNode {
   type: 'TruncateTableStatement';
+  reuseStorage?: boolean;
   schema?: string;
   name: string;
   nameOffset?: number;
@@ -1251,10 +1264,12 @@ export interface AlterIndexStatement extends ASTNode {
   type: 'AlterIndexStatement';
   schema?: string;
   name: string;
-  action: 'REBUILD' | 'RENAME' | 'UNUSABLE' | 'MONITORING_USAGE' | 'NOMONITORING_USAGE' | 'VISIBLE' | 'INVISIBLE' | 'COALESCE' | 'LOGGING' | 'NOLOGGING' | 'PHYSICAL' | 'INVALID_OPTION' | 'PARTITION_UNUSABLE' | 'RENAME_PARTITION';
+  action: 'REBUILD' | 'RENAME' | 'UNUSABLE' | 'MONITORING_USAGE' | 'NOMONITORING_USAGE' | 'VISIBLE' | 'INVISIBLE' | 'COALESCE' | 'LOGGING' | 'NOLOGGING' | 'PHYSICAL' | 'INVALID_OPTION' | 'PARTITION_UNUSABLE' | 'RENAME_PARTITION' | 'SPACE';
+  space?: SegmentSpaceChange;
   newName?: string;
   partition?: string;
   partitionAt?: number;
+  subpartition?: boolean;
   tablespace?: string;
   tablespaceAt?: number;
   physical?: PhysicalAttributes;

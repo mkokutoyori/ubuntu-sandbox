@@ -83,6 +83,7 @@ export interface Slot {
   type: TypeRef;
   value: PlsqlValue;
   constant: boolean;
+  assignmentRefusal?: string;
 }
 
 export interface CursorRuntime {
@@ -94,6 +95,7 @@ export interface CursorRuntime {
   isOpen: boolean;
   rowCount: number;
   failure?: unknown;
+  drivesLoop?: boolean;
   columnMeta?: unknown[];
 }
 
@@ -287,6 +289,7 @@ export interface PlsqlHost {
   dynamicSql?: DynamicSqlCursors;
   returnResult?(cursor: CursorRuntime): void;
   columnType?(dottedName: string): TypeRef | null;
+  runBulkRow?<T>(repeats: boolean, run: () => T): T;
   beginAutonomousScope?(): void;
   endAutonomousScope?(): void;
 }

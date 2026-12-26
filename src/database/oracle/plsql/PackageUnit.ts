@@ -1,6 +1,6 @@
 import type { Declaration, Stmt, ExceptionHandler } from './PlsqlAst';
 import { PlsqlParser } from './PlsqlParser';
-import { packageSyntaxErrors, type PlsqlCompilationError } from './unitSource';
+import { missingTerminatorErrors, packageSyntaxErrors, type PlsqlCompilationError } from './unitSource';
 
 /** Parsed content of a package spec or body (everything after IS/AS). */
 export interface PackageSection {
@@ -20,7 +20,9 @@ export type PackageSectionCompilation =
  */
 export function compilePackageSection(source: string, sourceLines: readonly string[]): PackageSectionCompilation {
   try {
-    return { ok: true, section: PlsqlParser.parsePackageSection(source) };
+    const section = PlsqlParser.parsePackageSection(source);
+    const unterminated = missingTerminatorErrors(sourceLines);
+    return unterminated.length > 0 ? { ok: false, errors: unterminated } : { ok: true, section };
   } catch (e) {
     return { ok: false, errors: packageSyntaxErrors(e, source, sourceLines) };
   }

@@ -2339,6 +2339,14 @@ function showIpOspfInterface(router: Router, ifName?: string): string {
     lines.push(`  BDR: ${operUp ? iface.bdr : '0.0.0.0'}`);
     lines.push(`  Timer intervals configured, Hello ${iface.helloInterval}, Dead ${iface.deadInterval}, Wait ${iface.deadInterval}, Retransmit ${iface.retransmitInterval}`);
     lines.push(`  Hello due in 00:00:${String(iface.helloInterval).padStart(2, '0')}`);
+    const ospfAuthType = iface.authType ?? 0;
+    const ospfKeyIds = [...(iface.md5Keys?.keys() ?? [])];
+    if (ospfAuthType === 2 || ospfKeyIds.length > 0) {
+      lines.push('  Message digest authentication enabled');
+      lines.push(ospfKeyIds.length > 0 ? `    Youngest key id is ${Math.max(...ospfKeyIds)}` : '    No key configured, using default key id 0');
+    } else if (ospfAuthType === 1) {
+      lines.push('  Simple password authentication enabled');
+    }
     lines.push(`  Neighbor Count is ${iface.neighbors.size}, Adjacent neighbor count is ${countFullNeighbors(iface)}`);
     if (iface.passive) lines.push(`  No Hellos (Passive interface)`);
     if (extra.bfdAllInterfaces) lines.push(`  BFD enabled`);

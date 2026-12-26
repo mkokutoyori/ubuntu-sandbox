@@ -32,7 +32,7 @@ R-ORVALLE(config)#no username bob
 R-ORVALLE(config)#no username carl
 R-ORVALLE(config)#no username dave
 R-ORVALLE(config)#end
-*Jan  4 07:30:05.016: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:05.316: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Notez la grammaire : `no` devant la commande qui les avait créés. (Nous créerons de vrais comptes, un par personne, au chapitre 19.)
@@ -46,7 +46,7 @@ R-ORVALLE#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#enable password orvalle
 R-ORVALLE(config)#end
-*Jan  4 07:30:05.016: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:05.316: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 C'est fait ! Vraiment ? Regardons ce que le routeur a écrit dans son carnet :
@@ -63,7 +63,7 @@ R-ORVALLE#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#service password-encryption
 R-ORVALLE(config)#end
-*Jan  4 07:30:05.016: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:05.316: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -85,7 +85,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#no enable password
 R-ORVALLE(config)#enable secret Automate-1874
 R-ORVALLE(config)#end
-*Jan  4 07:30:05.016: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:05.316: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -139,7 +139,7 @@ R-ORVALLE(config)#line console 0
 R-ORVALLE(config-line)#logging synchronous
 R-ORVALLE(config-line)#exec-timeout 10 0
 R-ORVALLE(config-line)#end
-*Jan  4 07:30:05.016: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:05.316: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 - `no ip domain-lookup` : ne cherche pas à traduire mes fautes de frappe ;
@@ -220,7 +220,7 @@ SW-COEUR(config)#line console 0
 SW-COEUR(config-line)#logging synchronous
 SW-COEUR(config-line)#exec-timeout 10 0
 SW-COEUR(config-line)#end
-*Jan  4 07:30:05.016: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:05.316: %SYS-5-CONFIG_I: Configured from console by console
 SW-COEUR#write memory
 Building configuration...
 [OK]

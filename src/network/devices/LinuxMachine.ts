@@ -5989,8 +5989,8 @@ export abstract class LinuxMachine extends EndHost
       clearARPTable: (): void => {
         this.clearARPTable();
       },
-      sendGratuitousArp: (iface: string, ip: IPAddress, mode: 'request' | 'reply'): boolean => {
-        return this.sendGratuitousArp(iface, ip, mode);
+      sendGratuitousArp: (iface: string, ip: IPAddress, mode: 'request' | 'reply', target?: IPAddress): boolean => {
+        return this.sendGratuitousArp(iface, ip, mode, target);
       },
       probeArp: (iface: string, target: IPAddress, timeoutMs: number): Promise<MACAddress | null> => {
         return this.probeArp(iface, target, timeoutMs);
