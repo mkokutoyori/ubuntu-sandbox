@@ -143,7 +143,7 @@ import type { StaticCursor } from './plsql/staticSqlText';
 import { auditedBinds, auditedValues, bindsOfCursor, type CursorBind } from './cursor/CursorBinds';
 import { resolveRlsColumnMasks, resolveRlsPredicate, type RlsHost, type RlsOperation, type RlsPolicyRecord, type ReferencedColumns } from './security/RlsPredicateApplier';
 import { compareValues as compareOracleValues } from './functions/valueUtils';
-import { BINARY_FLOATING_CONSTANTS, binaryFloatingAsNumber, binaryFloatingText, binaryFloatingTypeOf, parseBinaryFloating, strongerBinaryFloatingType, toBinaryFloating } from './functions/binaryFloating';
+import { BINARY_FLOATING_CONSTANTS, NUMBER_LOWER_BOUND, NUMBER_UPPER_BOUND, binaryFloatingAsNumber, binaryFloatingText, binaryFloatingTypeOf, parseBinaryFloating, strongerBinaryFloatingType, toBinaryFloating } from './functions/binaryFloating';
 import { dateTimeKindOf, isFullCellText, type DateTimeKind } from './plsql/DateTimeValue';
 import { addMonths, attachTimeZone } from './functions/dateArithmetic';
 import { formatDayToSecond, formatInterval, intervalArithmetic, intervalDays, parseIntervalOfKind, intervalPrecisionOf, parseIntervalText, withinLeadingPrecision, type IntervalPrecision, medianInterval } from './functions/intervalValue';
@@ -449,9 +449,6 @@ function nthKeyKeywordOffset(sql: string, from: number, occurrence: number): num
 
 const CONSTRAINT_VIOLATION_CODES: ReadonlySet<string> = new Set(['ORA-00001', 'ORA-02290', 'ORA-02291', 'ORA-02292', 'ORA-02298', 'ORA-02437', 'ORA-02296']);
 const VALIDATE_CONVERSION_TARGETS = new Set(['NUMBER', 'INTEGER', 'INT', 'DATE', 'TIMESTAMP', 'BINARY_FLOAT', 'BINARY_DOUBLE', 'INTERVAL', 'INTERVAL DAY TO SECOND', 'INTERVAL YEAR TO MONTH']);
-const NUMBER_UPPER_BOUND = 1e126;
-const NUMBER_LOWER_BOUND = 1e-130;
-
 const PSEUDO_NAMES = /^(ROWID|ROWNUM|LEVEL|SYSDATE|SYSTIMESTAMP|CURRENT_DATE|CURRENT_TIMESTAMP|LOCALTIMESTAMP|USER|UID|SESSIONTIMEZONE|DBTIMEZONE|NEXTVAL|CURRVAL|NULL|DUAL|CONNECT_BY_ISLEAF|CONNECT_BY_ISCYCLE|ORA_ROWSCN|VERSIONS_\w+|XMLDATA|COLUMN_VALUE|OBJECT_VALUE|DEFAULT|BINARY_DOUBLE_\w+|BINARY_FLOAT_\w+|SYS_GUID|SYSDATE)$/;
 
 function medianDate(dates: readonly Date[]): Date {
@@ -933,6 +930,7 @@ export class OracleExecutor extends BaseExecutor {
       writeFile: (path, content) => { instance.writeDeviceFile(path, content); },
       dateOf: (written, format, column) => valueOf(parsed(written, format, format === null ? column.dataType.name.toUpperCase() !== 'DATE' : format.type === 'TIMESTAMP')),
       dateText: (written, format) => String(valueOf(call('TO_CHAR', parsed(written, format, format.type === 'TIMESTAMP'), text(format.mask)))),
+      shownDate: value => this.implicitDateText(value),
       convert: (table, row) => this.validateStoredRow(table.schema, table.name, table, row),
     };
   }

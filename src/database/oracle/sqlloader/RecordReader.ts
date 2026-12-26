@@ -1,4 +1,5 @@
-import { SQLLDR_RECORD_ERRORS } from '../OracleConfig';
+import { KUP_ERRORS, SQLLDR_RECORD_ERRORS } from '../OracleConfig';
+import { COUNTED_DATATYPES, FIXED_DATATYPES, PLATFORM_LAYOUT, UnreadableField, countedLengthOf, fixedValueOf, type CountedDatatype, type FixedDatatype } from './BinaryFields';
 import { WHITESPACE, type Enclosure, type FieldCondition, type FieldSpec, type FieldTrim, type TableSpec } from './ControlFile';
 
 export const DEFAULT_CHARACTER_LENGTH = 255;
@@ -16,8 +17,10 @@ export class FieldRejection extends Error {
 
 export type EndOfRecord = 'EMPTY_LAST_FIELD' | 'MISSING_LAST_FIELD';
 
+const LEADING_BLANKS = /^[ \t-\r]+/;
+const TRAILING_BLANKS = /[ \t-\r]+$/;
 const TRIMMED: Readonly<Record<FieldTrim, (text: string) => string>> = {
-  LEFT: text => text.trimStart(), RIGHT: text => text.trimEnd(), BOTH: text => text.trim(), NONE: text => text,
+  LEFT: text => text.replace(LEADING_BLANKS, ''), RIGHT: text => text.replace(TRAILING_BLANKS, ''), BOTH: text => text.replace(LEADING_BLANKS, '').replace(TRAILING_BLANKS, ''), NONE: text => text,
 };
 
 interface Taken { readonly value: string | null; readonly next: number }
@@ -42,18 +45,18 @@ function isDelimited(field: FieldSpec): boolean {
 
 function conditionHolds(condition: FieldCondition, record: string, values: ReadonlyMap<string, string | null>): boolean {
   const found = condition.field === null ? record.slice(condition.start - 1, condition.end) : values.get(condition.field) ?? '';
-  const equal = condition.blanks ? found.trim() === '' : found === condition.value;
+  const equal = condition.blanks ? TRIMMED.BOTH(found) === '' : found === condition.value;
   return equal !== condition.negated;
 }
 
 function afterEnclosure(field: FieldSpec, record: string, from: number): number {
   if (field.terminator === null) return from;
   if (field.terminator === WHITESPACE) {
-    if (from < record.length && !/\s/.test(record[from])) throw new FieldRejection(field.name, SQLLDR_RECORD_ERRORS.NO_TERMINATOR);
-    return from + /^\s*/.exec(record.slice(from))![0].length;
+    if (from < record.length && !/[ \t-\r]/.test(record[from])) throw new FieldRejection(field.name, SQLLDR_RECORD_ERRORS.NO_TERMINATOR);
+    return from + /^[ \t-\r]*/.exec(record.slice(from))![0].length;
   }
   const rest = record.slice(from);
-  const blanks = /^\s*/.exec(rest)![0].length;
+  const blanks = /^[ \t-\r]*/.exec(rest)![0].length;
   if (rest.length === blanks) return record.length + 1;
   if (!rest.startsWith(field.terminator, blanks)) throw new FieldRejection(field.name, SQLLDR_RECORD_ERRORS.NO_TERMINATOR);
   return from + blanks + field.terminator.length;
@@ -78,20 +81,38 @@ function takeEnclosed(field: FieldSpec, enclosure: Enclosure, record: string, fr
 
 function takeDelimited(field: FieldSpec, record: string, from: number): Taken {
   const { terminator, enclosure } = field;
-  const blanks = /^\s*/.exec(record.slice(from))![0].length;
+  const blanks = /^[ \t-\r]*/.exec(record.slice(from))![0].length;
   const start = terminator === WHITESPACE || enclosure !== null ? from + blanks : from;
   if (enclosure !== null && record.startsWith(enclosure.open, start)) return takeEnclosed(field, enclosure, record, start);
   if (enclosure !== null && !enclosure.optional) throw new FieldRejection(field.name, SQLLDR_RECORD_ERRORS.NO_FIRST_ENCLOSURE);
-  const separator = terminator === WHITESPACE ? /\s+/.exec(record.slice(start)) : null;
+  const separator = terminator === WHITESPACE ? /[ \t-\r]+/.exec(record.slice(start)) : null;
   const found = terminator === WHITESPACE ? (separator === null ? -1 : start + separator.index) : terminator === null ? -1 : record.indexOf(terminator, start);
   const trimmed = TRIMMED[field.trim ?? 'NONE'];
   if (found === -1) return { value: trimmed(record.slice(start)), next: record.length + 1 };
   return { value: trimmed(record.slice(start, found)), next: found + (separator?.[0].length ?? terminator!.length) };
 }
 
-function binaryInteger(bytes: string): string {
-  const unsigned = [...bytes].reduceRight((total, character) => total * 256n + BigInt(character.charCodeAt(0) & 0xff), 0n);
-  return String(BigInt.asIntN(bytes.length * 8, unsigned));
+function takeBinary(field: FieldSpec, record: string, start: number, length: number, endOfRecord: EndOfRecord): Taken {
+  const layout = field.layout ?? PLATFORM_LAYOUT;
+  const slice = (from: number, size: number): string => {
+    if (from + size <= record.length) return record.slice(from, from + size);
+    throw new FieldRejection(field.name, endOfRecord === 'MISSING_LAST_FIELD' ? KUP_ERRORS.FIELD_PAST_END : SQLLDR_RECORD_ERRORS.COLUMN_NOT_FOUND);
+  };
+  try {
+    if (field.datatype === 'COUNTED_ORACLE_NUMBER') {
+      const size = 1 + slice(start, 1).charCodeAt(0);
+      if (size > length) throw new FieldRejection(field.name, SQLLDR_RECORD_ERRORS.TOO_LONG);
+      return { value: fixedValueOf('ORACLE_NUMBER', slice(start + 1, size - 1), layout), next: start + size };
+    }
+    if (FIXED_DATATYPES.has(field.datatype)) return { value: fixedValueOf(field.datatype as FixedDatatype, slice(start, length), layout), next: start + length };
+    const counted = countedLengthOf(field.datatype as CountedDatatype, slice(start, layout.lengthOfLength), layout.bigEndian);
+    if (counted > length) throw new FieldRejection(field.name, SQLLDR_RECORD_ERRORS.TOO_LONG);
+    const from = start + layout.lengthOfLength;
+    return { value: slice(from, counted), next: from + counted };
+  } catch (error) {
+    if (error instanceof UnreadableField) throw new FieldRejection(field.name, error.template);
+    throw error;
+  }
 }
 
 function takeField(field: FieldSpec, record: string, cursor: number, trailingNullCols: boolean, endOfRecord: EndOfRecord): Taken {
@@ -108,11 +129,8 @@ function takeField(field: FieldSpec, record: string, cursor: number, trailingNul
     if (taken.value !== null && taken.value.length > (length ?? DEFAULT_CHARACTER_LENGTH)) throw new FieldRejection(field.name, SQLLDR_RECORD_ERRORS.TOO_LONG);
     return taken;
   }
+  if (FIXED_DATATYPES.has(field.datatype) || COUNTED_DATATYPES.has(field.datatype)) return takeBinary(field, record, start, length!, endOfRecord);
   const text = record.slice(start, start + length!);
-  if (field.datatype === 'INTEGER') {
-    if (text.length < length!) throw new FieldRejection(field.name, SQLLDR_RECORD_ERRORS.COLUMN_NOT_FOUND);
-    return { value: binaryInteger(text), next: start + length! };
-  }
   return { value: TRIMMED[field.trim ?? 'RIGHT'](text), next: start + length! };
 }
 

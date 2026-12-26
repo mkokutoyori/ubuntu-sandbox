@@ -860,9 +860,10 @@ describe('Oracle — Implicit string-to-date conversion in comparisons', () => {
   });
 
   // 105. BETWEEN with ISO-style date strings
-  it('hire_date BETWEEN ISO dates works', () => {
-    const result = exec("SELECT * FROM HR.EMPLOYEES WHERE HIRE_DATE BETWEEN '2000-01-01' AND '2004-01-01'");
+  it('hire_date BETWEEN DATE literals works, ISO texts do not match the session format', () => {
+    const result = exec("SELECT * FROM HR.EMPLOYEES WHERE HIRE_DATE BETWEEN DATE '2000-01-01' AND DATE '2004-01-01'");
     expect(result.rows.length).toBeGreaterThan(0);
+    expect(() => exec("SELECT * FROM HR.EMPLOYEES WHERE HIRE_DATE BETWEEN '2000-01-01' AND '2004-01-01'")).toThrow('ORA-01861');
   });
 
   // 106. ORDER BY on date column with WHERE using string comparison

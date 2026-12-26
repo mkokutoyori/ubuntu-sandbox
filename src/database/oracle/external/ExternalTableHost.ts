@@ -14,5 +14,6 @@ export interface ExternalTableHost {
   writeFile(path: string, content: string): void;
   dateOf(text: string, format: DateFormat | null, column: TableMeta['columns'][number]): CellValue;
   dateText(text: string, format: DateFormat): string;
+  shownDate(value: string): string;
   convert(table: TableMeta, row: StorageRow): void;
 }

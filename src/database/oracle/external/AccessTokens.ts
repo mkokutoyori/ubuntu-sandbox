@@ -12,7 +12,7 @@ export interface AccessToken {
 const TOKEN = /\s+|0[xX](?=['"])|"[^"]*"|'(?:[^']|'')*'|\d+|[A-Za-z_][\w$#]*|!=|<>|\^=|./gsy;
 const SYMBOL_NAMES: Readonly<Record<string, string>> = {
   ',': 'comma', ':': 'colon', '=': 'equal', '!=': 'notequal', '<>': 'notequal', '^=': 'notequal', '-': 'minussign', '+': 'plussign', '*': 'asterisk',
-  '0x': 'hexprefix', '0X': 'hexprefix',
+  '.': 'dot', '0x': 'hexprefix', '0X': 'hexprefix',
 };
 const EXIT: AccessToken = { kind: 'exit', text: 'exit', quote: '', line: 0, column: 0 };
 

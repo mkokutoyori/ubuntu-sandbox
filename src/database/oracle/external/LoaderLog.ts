@@ -1,4 +1,5 @@
 import { KUP_ERRORS } from '../OracleConfig';
+import { FIXED_DATATYPES, type CountedDatatype, type FixedDatatype } from '../sqlloader/BinaryFields';
 import { WHITESPACE } from '../sqlloader/ControlFile';
 import type { Condition, LoaderField, LoaderParameters, RecordFormat, Transform, Trim } from './AccessParameters';
 
@@ -20,13 +21,29 @@ function formatText(format: RecordFormat): string {
   return format.kind === 'FIXED' ? `FIXED, record length ${format.length}` : `VARIABLE, length of length ${format.lengthOfLength}`;
 }
 
+const BINARY_TYPES: Readonly<Record<FixedDatatype | CountedDatatype, (field: LoaderField) => string>> = {
+  INTEGER: ({ length }) => `Integer (${length})`, UNSIGNED_INTEGER: ({ length }) => `Unsigned integer (${length})`, RAW: ({ length }) => `Raw (${length})`,
+  FLOAT: () => 'Single precision real', BINARY_FLOAT: ({ length }) => `ieee binary float (${length})`, DOUBLE: () => 'Double precision real', BINARY_DOUBLE: ({ length }) => `ieee binary double (${length})`,
+  DECIMAL: ({ length, scale }) => `Decimal (${length}, ${scale})`, ZONED: ({ length, scale }) => `Zoned (${length}, ${scale})`,
+  ORACLE_NUMBER: () => 'Oracle number', COUNTED_ORACLE_NUMBER: () => 'Counted Oracle number', ORACLE_DATE: () => 'Oracle date',
+  VARCHAR: field => countedText('VARCHAR', field), VARCHARC: field => countedText('VARCHARC', field), VARRAW: field => countedText('VARRAW', field), VARRAWC: field => countedText('VARRAWC', field),
+};
+const ENDIAN_LINES = { big: '  Data in file is in big endian format', little: '  Data in file is in little endian format', platform: '  Data in file has same endianness as the platform' };
+
+const countedText = (name: string, { length, lengthOfLength }: LoaderField): string => `${name} (${lengthOfLength}, ${length})`;
+
 function typeText(field: LoaderField): string {
   if (field.datatype === 'RECNUM') return 'RECNUM';
-  if (field.datatype === 'INTEGER') return `INTEGER (${field.length})`;
-  return field.datatype === 'NUMERIC_EXTERNAL' ? `${field.externalType} external (${field.length})` : `CHAR (${field.length})`;
+  if (field.datatype === 'NUMERIC_EXTERNAL') return `${field.externalType} external (${field.length})`;
+  return field.datatype === 'CHAR' ? `CHAR (${field.length})` : BINARY_TYPES[field.datatype](field);
 }
 
-function positionText({ position, length }: LoaderField): string | null {
+function positionText({ position, length, datatype }: LoaderField): string | null {
+  if (FIXED_DATATYPES.has(datatype)) {
+    if (length === 0) return null;
+    const start = position === null || position.start.from === '*' ? `+${position?.start.offset ?? 0}` : position.start.from;
+    return `Record position (${start}, ${position?.end ?? `+${length}`})`;
+  }
   if (position === null) return null;
   const start = position.start.from === '*' ? `*${position.start.offset < 0 ? position.start.offset : `+${position.start.offset}`}` : position.start.from;
   return `Record position (${start}, ${position.end ?? (typeof start === 'number' ? start + length! - 1 : '*')})`;
@@ -52,6 +69,7 @@ function partText(part: Transform): string {
 function transformLines(column: string, transform: Transform): string[] {
   if (transform.kind === 'null') return [`      column ${column} is set to NULL`];
   if (transform.kind === 'concat') return [`      column ${column} is set to concatenation of`, ...transform.parts.map(part => `          ${partText(part)}`)];
+  if (transform.kind === 'startof') return [`      columns ${column} is set to first ${transform.length} byte(s) from field ${transform.field}`];
   if (transform.kind !== 'lobfile') return [`      column ${column} is set to ${partText(transform)}`];
   return [
     `      column ${column} is set from a LOBFILE`,
@@ -73,7 +91,7 @@ export function definitionLines(tableName: string, parameters: LoaderParameters,
   ];
   return [
     ...warnings.flatMap(warning => [warning, '']), ...(badName === null ? [] : [`Bad File: ${badName}`, '']), `Field Definitions for table ${tableName}`,
-    `  Record format ${formatText(parameters.records)}`, '  Data in file has same endianness as the platform',
+    `  Record format ${formatText(parameters.records)}`, ENDIAN_LINES[parameters.endian ?? 'platform'],
     parameters.rejectAllNull ? '  Reject rows with all null fields' : '  Rows with all null fields are accepted',
     ...(parameters.loadWhen === null ? [] : [`  Load when ${conditionText(parameters.loadWhen)}`]), '', '  Fields in Data Source: ', '',
     ...parameters.fields.flatMap(fieldLines),

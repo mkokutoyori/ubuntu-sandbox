@@ -1,4 +1,6 @@
+import { fileTextOfWireString } from '@/crypto/encoding';
 import { KUP_ERRORS, oracleError } from '../OracleConfig';
+import type { CountedDatatype, FixedDatatype } from '../sqlloader/BinaryFields';
 import { WHITESPACE, type Enclosure } from '../sqlloader/ControlFile';
 import { AccessTokens } from './AccessTokens';
 import { cartridgeFailure } from './CartridgeFailure';
@@ -35,9 +37,12 @@ export interface FieldStart {
 export interface LoaderField {
   readonly name: string;
   position: { readonly start: FieldStart; readonly end: number | null; readonly endIsRelative: boolean } | null;
-  datatype: 'CHAR' | 'NUMERIC_EXTERNAL' | 'INTEGER' | 'RECNUM';
+  datatype: 'CHAR' | 'NUMERIC_EXTERNAL' | 'RECNUM' | FixedDatatype | CountedDatatype;
   externalType: string;
   length: number | null;
+  sized: boolean;
+  scale: number;
+  lengthOfLength: number;
   date: DateFormat | null;
   terminator: string | null;
   terminatorText: string | null;
@@ -51,6 +56,7 @@ export type Transform =
   | { readonly kind: 'null' }
   | { readonly kind: 'constant'; readonly value: string }
   | { readonly kind: 'field'; readonly field: string }
+  | { readonly kind: 'startof'; readonly field: string; readonly length: number }
   | { readonly kind: 'concat'; readonly parts: readonly Transform[] }
   | { readonly kind: 'lobfile'; readonly parts: readonly Transform[]; readonly directory: string | null; readonly binary: boolean };
 
@@ -64,6 +70,7 @@ export interface LoaderParameters {
   loadWhen: Condition | null;
   preprocessor: OutputFile | null;
   characterSet: string | null;
+  endian: 'big' | 'little' | null;
   embeddedNewlines: boolean;
   truncateColumns: boolean;
   missingAreNull: boolean;
@@ -95,14 +102,45 @@ const AFTER_CHARACTER_TYPE = [
   'rtrim', 'terminated',
 ];
 const AFTER_NUMERIC_TYPE = ['comma', 'convert_error', 'defaultif', 'enclosed', '(', 'lls', 'lls_compat', 'no', 'nullif', 'optionally', ')', 'terminated'];
+const AFTER_FIXED_TYPE = ['comma', 'convert_error', 'defaultif', 'lls', 'lls_compat', 'no', 'nullif', ')'];
+const AFTER_SCALED_TYPE = ['comma', 'convert_error', 'defaultif', '(', 'lls', 'lls_compat', 'no', 'nullif', ')'];
+const AFTER_ORACLE_NUMBER = ['comma', 'counted', 'convert_error', 'defaultif', 'lls', 'lls_compat', 'no', 'nullif', ')'];
+const FIXED_LENGTH_TYPES: ReadonlyMap<string, { datatype: FixedDatatype; length: number }> = new Map([
+  ['binary_float', { datatype: 'BINARY_FLOAT', length: 4 }], ['double', { datatype: 'DOUBLE', length: 8 }], ['binary_double', { datatype: 'BINARY_DOUBLE', length: 8 }],
+  ['oracle_date', { datatype: 'ORACLE_DATE', length: 7 }], ['float', { datatype: 'FLOAT', length: 4 }],
+]);
+const COUNTED_TYPES: ReadonlyMap<string, { datatype: CountedDatatype; lengthOfLength: number }> = new Map([
+  ['varchar', { datatype: 'VARCHAR', lengthOfLength: 2 }], ['varraw', { datatype: 'VARRAW', lengthOfLength: 2 }],
+  ['varcharc', { datatype: 'VARCHARC', lengthOfLength: 5 }], ['varrawc', { datatype: 'VARRAWC', lengthOfLength: 5 }],
+]);
+function absoluteLength({ position }: LoaderField): number | null {
+  return position !== null && position.end !== null && position.start.from !== '*' && !position.endIsRelative ? position.end - position.start.from + 1 : null;
+}
+
+export function requireConsistentPositions(fields: readonly LoaderField[]): void {
+  for (const field of fields.filter(({ datatype }) => datatype === 'RAW' || datatype === 'INTEGER' || datatype === 'UNSIGNED_INTEGER')) {
+    const written = absoluteLength(field);
+    if (written === null || written === field.length) continue;
+    const start = Number(field.position!.start.from);
+    if (field.sized) throw cartridgeFailure('ODCIEXTTABLEOPEN', oracleError(KUP_ERRORS.LENGTH_MISMATCH, String(field.position!.end), String(start), String(field.length), field.name));
+    if (start > field.length!) throw cartridgeFailure('ODCIEXTTABLEOPEN', oracleError(KUP_ERRORS.END_BEFORE_START, String(field.length), String(start), field.name));
+  }
+}
+
+const CHARACTER_DATATYPES: ReadonlySet<string> = new Set(['CHAR', 'NUMERIC_EXTERNAL', 'VARCHAR', 'VARCHARC']);
+const TRANSFORMS = ['constant', 'concat', 'lobfile', 'null', 'startof'];
+const CONCATENATED = ['constant', 'double-quoted-string', 'identifier', 'single-quoted-string'];
+const INTEGER_LENGTHS: ReadonlySet<number> = new Set([1, 2, 4, 8]);
+const DEFAULT_INTEGER_LENGTH = 4;
+const ORACLE_NUMBER_LENGTH = 22;
+const EXTERNAL_NAMES: Readonly<Record<string, string>> = { integer: 'Integer', decimal: 'packed decimal', zoned: 'zoned decimal', float: 'Float' };
 const DATE_TYPES = ['date', 'interval', 'time', 'timestamp'];
 const QUOTED = ['double-quoted-string', 'hexprefix', 'single-quoted-string'];
 const TRIMS: readonly Trim[] = ['LDRTRIM', 'LTRIM', 'RTRIM', 'LRTRIM', 'NOTRIM'];
-const UNSUPPORTED_TYPES = ['binary_double', 'binary_float', 'double', 'oracle_date', 'oracle_number', 'raw', 'unsigned', 'varrawc', 'varchar', 'varraw', 'varcharc'];
 const KEYWORDS: ReadonlySet<string> = new Set([
   ...FILE_OPTIONS, ...RECORD_OPTIONS_BEFORE_COLUMN, ...RECORD_OPTIONS_BEFORE_FIELDS, ...RECORD_OPTIONS_LAST, ...FIELD_LIST_OPTIONS, ...AFTER_FIELD_NAME, ...AFTER_CHARACTER_TYPE, ...DATE_TYPES,
   'by', 'newline', 'when', 'whitespace', 'eof', 'field', 'values', 'are', 'null', 'rows', 'with', 'without', 'embedded', 'and', 'or', 'mask', 'transforms', 'external', 'blanks', 'constant',
-  'concat', 'lobfile', 'startof', 'from', 'clob', 'blob',
+  'concat', 'counted', 'lobfile', 'startof', 'from', 'clob', 'blob',
 ]);
 
 const recordOptions = (started: boolean, afterFileName: boolean): string[] => [
@@ -114,7 +152,7 @@ const without = (names: readonly string[], ...removed: readonly string[]): strin
 class LoaderParameterParser {
   private readonly tokens: AccessTokens;
   private readonly parameters: LoaderParameters = {
-    records: { kind: 'NEWLINE' }, skip: 0, ignoreBlankLines: false, badFile: null, logFile: null, discardFile: null, loadWhen: null, preprocessor: null, characterSet: null, embeddedNewlines: false, truncateColumns: false,
+    records: { kind: 'NEWLINE' }, skip: 0, ignoreBlankLines: false, badFile: null, logFile: null, discardFile: null, loadWhen: null, preprocessor: null, characterSet: null, endian: null, embeddedNewlines: false, truncateColumns: false,
     missingAreNull: false, rejectAllNull: false, fields: [], transforms: new Map(),
   };
   private terminator: { value: string; text: string } | null = null;
@@ -151,6 +189,19 @@ class LoaderParameterParser {
     if (twice !== undefined) throw cartridgeFailure('ODCIEXTTABLEOPEN', oracleError(KUP_ERRORS.FIELD_AND_TRANSFORM, twice));
     const missing = this.columns.find(name => !described.has(name) && !transforms.has(name));
     if (missing !== undefined) throw cartridgeFailure('ODCIEXTTABLEOPEN', oracleError(KUP_ERRORS.COLUMN_NOT_FOUND, missing));
+    for (const [column, transform] of transforms) this.requireReadableFields(column, transform);
+  }
+
+  private requireReadableFields(column: string, transform: Transform): void {
+    if (transform.kind === 'concat' || transform.kind === 'lobfile') {
+      transform.parts.forEach(part => this.requireReadableFields(column, part));
+      return;
+    }
+    if (transform.kind !== 'field' && transform.kind !== 'startof') return;
+    const field = this.parameters.fields.find(({ name }) => name === transform.field);
+    if (field === undefined) throw cartridgeFailure('ODCIEXTTABLEOPEN', oracleError(KUP_ERRORS.TRANSFORM_FIELD_NOT_FOUND, transform.field, column));
+    if (CHARACTER_DATATYPES.has(field.datatype)) return;
+    throw cartridgeFailure('ODCIEXTTABLEOPEN', oracleError(transform.kind === 'startof' ? KUP_ERRORS.SUBSTRING_NOT_CHARACTER : KUP_ERRORS.CONCATENATED_NOT_CHARACTER, field.name, column));
   }
 
   private recordClause(): void {
@@ -183,7 +234,9 @@ class LoaderParameterParser {
       parameters.loadWhen = this.condition();
     } else if (tokens.eat('data')) {
       tokens.requireWords('is');
-      if (!tokens.eat('little') && !tokens.eat('big')) tokens.expected(['big', 'little']);
+      if (tokens.eat('little')) parameters.endian = 'little';
+      else if (tokens.eat('big')) parameters.endian = 'big';
+      else tokens.expected(['big', 'little']);
       tokens.requireWords('endian');
     } else if (tokens.eat('byteordermark')) {
       if (!tokens.eat('check') && !tokens.eat('nocheck')) tokens.expected(['check', 'nocheck']);
@@ -249,7 +302,7 @@ class LoaderParameterParser {
     const hexadecimal = tokens.eatSymbol('0x', '0X');
     if (tokens.current.kind !== 'string') tokens.expected(names);
     const { text } = tokens.advance();
-    return hexadecimal ? { value: text.replace(/../g, pair => String.fromCharCode(parseInt(pair, 16))), text } : { value: text, text };
+    return hexadecimal ? { value: fileTextOfWireString(text.replace(/../g, pair => String.fromCharCode(parseInt(pair, 16)))), text } : { value: text, text };
   }
 
   private condition(): Condition {
@@ -352,7 +405,7 @@ class LoaderParameterParser {
 
   private unnamedField(name: string): LoaderField {
     return {
-      name, position: null, datatype: 'CHAR', externalType: '', length: null, date: null, terminator: null, terminatorText: null, enclosure: null, trim: this.trim, nullIf: null, defaultIf: null,
+      name, position: null, datatype: 'CHAR', externalType: '', length: null, sized: false, scale: 0, lengthOfLength: 0, date: null, terminator: null, terminatorText: null, enclosure: null, trim: this.trim, nullIf: null, defaultIf: null,
     };
   }
 
@@ -363,9 +416,8 @@ class LoaderParameterParser {
       field.enclosure = this.enclosure;
     }
     if (field.length === null) {
-      const { position } = field;
-      field.length = position !== null && position.end !== null && position.start.from !== '*' && !position.endIsRelative ? position.end - position.start.from + 1
-        : field.date !== null ? field.date.mask.length * BYTES_PER_MASK_CHARACTER : field.datatype === 'NUMERIC_EXTERNAL' ? 1 : DEFAULT_CHARACTER_LENGTH;
+      field.length = absoluteLength(field)
+        ?? (field.date !== null ? field.date.mask.length * BYTES_PER_MASK_CHARACTER : field.datatype === 'NUMERIC_EXTERNAL' ? 1 : DEFAULT_CHARACTER_LENGTH);
     }
     return field;
   }
@@ -422,22 +474,81 @@ class LoaderParameterParser {
       } else field.date = { type: 'DATE', mask: 'DD-MON-RR' };
       return without(AFTER_CHARACTER_TYPE, '(');
     }
-    const numeric = ['integer', 'decimal', 'zoned', 'float'].find(type => tokens.eat(type));
+    const unsigned = tokens.eat('unsigned');
+    if (unsigned && !tokens.is('integer')) tokens.expected(['integer']);
+    const numeric = Object.keys(EXTERNAL_NAMES).find(type => tokens.is(type) && (tokens.next.text.toLowerCase() === 'external' || type !== 'float'));
     if (numeric !== undefined) {
-      field.externalType = numeric.charAt(0).toUpperCase() + numeric.slice(1);
-      if (tokens.eat('external')) field.datatype = 'NUMERIC_EXTERNAL';
-      else if (numeric === 'integer') field.datatype = 'INTEGER';
-      else tokens.expected(['external']);
+      tokens.advance();
+      if (!tokens.eat('external')) return numeric === 'integer' ? this.integerType(field, unsigned) : this.decimalType(field, numeric === 'decimal' ? 'DECIMAL' : 'ZONED');
+      field.externalType = unsigned ? `Unsigned ${numeric}` : EXTERNAL_NAMES[numeric];
+      field.datatype = 'NUMERIC_EXTERNAL';
       return this.sized(field, AFTER_NUMERIC_TYPE);
     }
-    if (UNSUPPORTED_TYPES.some(type => tokens.is(type))) throw cartridgeFailure('ODCIEXTTABLEOPEN', KUP_ERRORS.INVALID_DATATYPE);
-    return AFTER_FIELD_NAME;
+    return this.fixedType(field) ?? this.countedType(field) ?? AFTER_FIELD_NAME;
+  }
+
+  private integerType(field: LoaderField, unsigned: boolean): string[] {
+    field.datatype = unsigned ? 'UNSIGNED_INTEGER' : 'INTEGER';
+    const following = this.sized(field, AFTER_NUMERIC_TYPE);
+    field.length ??= absoluteLength(field) ?? DEFAULT_INTEGER_LENGTH;
+    if (!INTEGER_LENGTHS.has(field.length)) throw cartridgeFailure('ODCIEXTTABLEOPEN', oracleError(KUP_ERRORS.INTEGER_LENGTH, field.name));
+    return following;
+  }
+
+  private decimalType(field: LoaderField, datatype: 'DECIMAL' | 'ZONED'): string[] {
+    const { tokens } = this;
+    field.datatype = datatype;
+    let precision = 0;
+    const sized = tokens.eatSymbol('(');
+    if (sized) {
+      precision = tokens.number();
+      if (tokens.eatSymbol(',')) field.scale = tokens.number();
+      tokens.requireSymbol(')');
+    }
+    field.length = datatype === 'ZONED' ? precision : Math.floor(precision / 2) + 1;
+    return sized ? AFTER_FIXED_TYPE : AFTER_SCALED_TYPE;
+  }
+
+  private fixedType(field: LoaderField): string[] | null {
+    const { tokens } = this;
+    const named = [...FIXED_LENGTH_TYPES.keys()].find(type => tokens.eat(type));
+    if (named !== undefined) {
+      Object.assign(field, FIXED_LENGTH_TYPES.get(named));
+      return named === 'oracle_date' ? AFTER_ORACLE_NUMBER : AFTER_FIXED_TYPE;
+    }
+    if (tokens.eat('oracle_number')) {
+      field.length = ORACLE_NUMBER_LENGTH;
+      const counted = tokens.eat('counted');
+      field.datatype = counted ? 'COUNTED_ORACLE_NUMBER' : 'ORACLE_NUMBER';
+      return counted ? AFTER_FIXED_TYPE : AFTER_ORACLE_NUMBER;
+    }
+    if (!tokens.eat('raw')) return null;
+    field.datatype = 'RAW';
+    const following = this.sized(field, AFTER_SCALED_TYPE);
+    field.length ??= 1;
+    return following;
+  }
+
+  private countedType(field: LoaderField): string[] | null {
+    const { tokens } = this;
+    const named = [...COUNTED_TYPES.keys()].find(type => tokens.eat(type));
+    if (named === undefined) return null;
+    Object.assign(field, COUNTED_TYPES.get(named));
+    tokens.requireSymbol('(');
+    field.length = tokens.number();
+    if (tokens.eatSymbol(',')) {
+      field.lengthOfLength = field.length;
+      field.length = tokens.number();
+    }
+    tokens.requireSymbol(')');
+    return AFTER_FIXED_TYPE;
   }
 
   private sized(field: LoaderField, following: string[]): string[] {
     const { tokens } = this;
     if (!tokens.eatSymbol('(')) return following;
     field.length = tokens.number();
+    field.sized = true;
     tokens.requireSymbol(')');
     return without(following, '(');
   }
@@ -447,12 +558,13 @@ class LoaderParameterParser {
     const trim = this.trim;
     let allowed = following;
     while (tokens.current.text !== ',' && tokens.current.text !== ')') {
-      if (tokens.eat('terminated')) {
+      const delimitable = following.includes('terminated');
+      if (delimitable && tokens.eat('terminated')) {
         const { value, text } = this.termination();
         field.terminator = value;
         field.terminatorText = text;
         allowed = without(allowed, '(', 'terminated');
-      } else if (tokens.is('enclosed') || tokens.is('optionally')) {
+      } else if (delimitable && (tokens.is('enclosed') || tokens.is('optionally'))) {
         field.enclosure = this.enclosing();
         field.terminator ??= this.terminator?.value ?? null;
         field.terminatorText ??= this.terminator?.text ?? null;
@@ -494,7 +606,13 @@ class LoaderParameterParser {
       if (!binary) tokens.eat('clob');
       return { kind: 'lobfile', parts, directory, binary };
     }
-    return this.part();
+    if (tokens.eat('constant')) return { kind: 'constant', value: this.quoted().value };
+    if (!tokens.eat('startof')) tokens.expected(TRANSFORMS);
+    const field = this.nameOrString(['double-quoted-string', 'identifier', 'single-quoted-string']).toUpperCase();
+    tokens.requireSymbol('(');
+    const length = tokens.number();
+    tokens.requireSymbol(')');
+    return { kind: 'startof', field, length };
   }
 
   private parts(): Transform[] {
@@ -509,7 +627,7 @@ class LoaderParameterParser {
   private part(): Transform {
     const { tokens } = this;
     if (tokens.eat('constant')) return { kind: 'constant', value: this.quoted().value };
-    if (tokens.current.kind !== 'word') tokens.expected(['concat', 'constant', 'identifier', 'lobfile', 'null', 'startof']);
+    if (tokens.atKeyword || tokens.current.kind !== 'word') tokens.expected(CONCATENATED);
     return { kind: 'field', field: tokens.advance().text.toUpperCase() };
   }
 }
