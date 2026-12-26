@@ -3,6 +3,7 @@ import { PSChar, PSNumber, compareNumbers, type NumericKind, numericKindOf } fro
 import { castToNumeric, parseNumericString, truthiness, PSConversionError } from './PSConvert';
 import { psValueToString } from '../PSExpansion';
 import { isTimeSpan } from '../dotnetTimeSpan';
+import { securityIdentifierText } from '../dotnetSecurityIdentifier';
 import type { PSValue } from '../PSEnvironment';
 
 export interface CompareContext {
@@ -70,6 +71,8 @@ export function languageEquals(
   if (typeof first === 'object' && typeof second === 'object' && isTimeSpan(first as Record<string, PSValue>) && isTimeSpan(second as Record<string, PSValue>)) {
     return (first as Record<string, PSValue>).TotalMilliseconds === (second as Record<string, PSValue>).TotalMilliseconds;
   }
+  const sid = securityIdentifierText(first);
+  if (sid !== null) return sid === (securityIdentifierText(second) ?? psValueToString(second).toUpperCase());
   return first === second;
 }
 
