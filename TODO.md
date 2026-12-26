@@ -2236,6 +2236,23 @@ le tue, la commande rend la main, la file de la machine est liberee). Reste :
 laisse derriere lui ; la preemption generale a ete restreinte aux clients dont la
 fin ne laisse rien (voir la mesure sur `openssl s_server`).
 
+## Serveurs Windows
+
+### [wbadmin] les verbes dont aucune sortie capturee n'est accessible
+`wbadmin enable|disable backup`, `delete backup`, `delete catalog`,
+`delete systemstatebackup`, `stop job`, `get disks`, `restore catalog`,
+`start sysrecovery` et `-itemtype:App|Volume` repondent « Command syntax
+incorrect » au lieu d'agir ; `-nonRecurseInclude`, `-user`, `-password`
+et `-noInheritAcl` sont refuses de meme.
+**Mesure** : `wbadmin enable backup -addtarget:D: -schedule:01:00 -quiet`
+sur un serveur ou la fonctionnalite est installee.
+**Pourquoi ce n'est pas ferme** : `official_docs/` donne la syntaxe, pas
+le texte affiche, et aucune capture n'a ete trouvee (regle 8 : pas de
+texte devine). `ERROR - No operation is currently in progress.` de
+`get status` est a confronter a une capture le jour ou une existe.
+Une sauvegarde planifiee se fait par une tache qui lance `wbadmin start
+backup`.
+
 ## Gestion (SNMP, NTP, syslog)
 
 ### [snmp] `snmp-server host <ip> vrf <nom>` est lu comme la communaute
@@ -7641,4 +7658,13 @@ edition = ezz` change `SYS_CONTEXT('USERENV','CURRENT_EDITION_NAME')`. Le simula
 Measured on 19.3 (scripts lj, lk): `xmlparse(content '<a' wellformed)` fails with OCI-31011 when the value is printed, the simulator raises ORA-31011; the generated `<?xml encoding=...?>` names the database character set of the measured server (US-ASCII), the simulator writes UTF-8. Not closed: WELLFORMED needs an unparsed XMLTYPE value (a value is its text here), and only one database character set was measured.
 
 - `openssl s_client -security_debug` and `-security_debug_verbose` are accepted and print nothing. Measured on openssl 3.0.13: every line is one call of the libssl security callback (`security_callback_debug`, apps/lib/s_cb.c), and the number and the order of the lines are the internal call order of libssl (the version is asked three times, the cipher list is walked several times). Not closed because reproducing it means porting the call graph of ssl/t1_lib.c and ssl/statem, not one command. `-dtls*` ends in a refused connection: the simulator has no DTLS stack (a subsystem of its own).
-- `openssl s_server`: `-unix` and `-dtls*` are refused in the simulator's own words (no stream socket of the UNIX domain behind the TLS engine, no DTLS stack); `-nocert` without `-psk` is refused because anonymous key exchange is not implemented; `-nextprotoneg` (NPN), `-serverinfo`, `-srpvfile` (SRP suites), `-stateless` (cookie of the HelloRetryRequest), `-recv_max_early_data`, `-security_debug` are read and have no effect. Each one is an extension of the TLS engine, not of the command.
+- `openssl s_server`: `-unix` and `-dtls*` are refused in the simulator's own words (no stream socket of the UNIX domain behind the TLS engine, no DTLS stack); `-nextprotoneg` (NPN), `-serverinfo`, `-stateless` (cookie of the HelloRetryRequest), `-strict` (certificate checks of tls1_check_chain), `-security_debug` are read and have no effect. Each one is an extension of the TLS engine, not of the command.
+- `openssl s_server -srpvfile`: the SRP suites are listed by `openssl ciphers` and never negotiated. Measured on openssl 3.0.13: the real server ends in a segmentation fault at the first ClientHello of an SRP client (three runs out of three, known and unknown user), because `set_up_srp_verifier_file` (apps/lib/tlssrp_depr.c, the same text in 3.0.2) hands the library the address of one of its own parameters. There is no exchange to compare with, so none is written; the simulated server answers `no shared cipher`.
+
+### [windows] Ce que des ports ouverts d'un controleur de domaine ne font pas encore
+
+Releve le 2026-12-26. 464 (changement de mot de passe Kerberos, RFC 3244) et 9389 (services web d'annuaire) ecoutent, appartiennent au bon processus et
+se ferment avec leur service, mais n'echangent rien ; 138 (datagrammes NetBIOS) recoit sans repondre, et le nom `<1B>`/`<1D>` d'un explorateur de reseau
+n'existe pas. Les regles SORTANTES du groupe `Active Directory Domain Services` et le groupe `DNS Service` ne sont pas crees : leurs noms internes
+n'ont pas ete trouves dans une source publique. `Get-Acl` ne rend pas `Sddl`. **Pourquoi ce n'est pas ferme** : trois protocoles entiers (kpasswd, MS-WSDS,
+MS-MAIL/BROWSER) et des noms de regles sans source.

@@ -1,5 +1,5 @@
 import type { TlsServerConfig } from '@/network/tls/TlsServerSession';
-import { resolveCipherList, type TlsProtocolVersion } from '@/network/tls/legacy/legacyCipherSuites';
+import { KEY_EXCHANGE_TRAITS, resolveCipherList, type TlsProtocolVersion } from '@/network/tls/legacy/legacyCipherSuites';
 import { CertificateVerifier } from '@/network/pki/CertificateVerifier';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { DhParameters } from '@/network/pki/pem';
@@ -26,7 +26,7 @@ function legacySuites(settings: DnsTlsServerSettings): readonly string[] {
   if (resolved.ok === false) return [];
   const offersDhe = settings.dhParameters !== undefined;
   return resolved.suites
-    .filter((suite) => offersDhe || suite.keyExchange !== 'DHE_RSA')
+    .filter((suite) => offersDhe || KEY_EXCHANGE_TRAITS[suite.keyExchange].secret !== 'dh')
     .map((suite) => suite.name);
 }
 

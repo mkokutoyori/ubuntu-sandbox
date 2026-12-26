@@ -101,7 +101,8 @@ async function buildDirectory(bench: LabWorkbench, server: Equipment): Promise<v
   await bench.powershell(
     server,
     'Install-WindowsFeature AD-Domain-Services -IncludeManagementTools',
-    `Install-ADDSForest -DomainName "${dnsName}" -SafeModeAdministratorPassword ${secure(CLAIRVAL.administratorPassword)} -InstallDns -Force`,
+    `Set-LocalUser -Name Administrator -Password ${secure(CLAIRVAL.administratorPassword)}`,
+    `Install-ADDSForest -DomainName "${dnsName}" -SafeModeAdministratorPassword ${secure(CLAIRVAL.administratorPassword)} -InstallDns -NoRebootOnCompletion -Force`,
     `New-ADOrganizationalUnit -Name "Agence" -Path "${base}"`,
     `New-ADGroup -Name "GG-Guichet" -GroupScope Global -Path "${unit}"`,
     `New-ADGroup -Name "GG-Conseil" -GroupScope Global -Path "${unit}"`,

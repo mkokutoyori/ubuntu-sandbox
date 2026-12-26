@@ -17,7 +17,8 @@
 
 import type { TcpStack } from '@/network/tcp/TcpStack';
 import { dialLdap } from '../server/ad/ldap/LdapClient';
-import type { DomainMembership } from './DomainTypes';
+import { readDcIdentity, rootDnOf } from './DcHostnameDiscovery';
+import type { DomainMembership, GroupPolicySource } from './DomainTypes';
 import type { GpoSettings } from '../server/ad/AdTypes';
 import { containerChain, resolveGroupPolicy, type GpoContainerReader } from '../server/ad/GpoResolution';
 
@@ -28,10 +29,7 @@ export interface GpoPullResult {
   appliedGpoNames: string[];
   appliedUserGpoNames: string[];
   settings: GpoSettings;
-}
-
-function rootDnOf(dnsName: string): string {
-  return dnsName.split('.').map(p => `DC=${p}`).join(',');
+  source?: GroupPolicySource;
 }
 
 function parseGpoSettings(attrs: Array<{ type: string; values: string[] }>): GpoSettings {
@@ -92,6 +90,11 @@ export function pullGroupPolicy(tcpStack: TcpStack, membership: DomainMembership
     computerDn ? containerChain(computerDn, rootDn) : [rootDn],
     userDn ? containerChain(userDn, rootDn) : undefined,
   );
+  const dc = readDcIdentity(ldap, membership.dnsName);
   ldap.unbind();
-  return { ok: true, message: '', ...result };
+  const source: GroupPolicySource = {
+    computerDn: computerDn ?? null, userDn: userDn ?? null, site: dc?.site ?? null,
+    domainController: dc === null ? membership.dcAddress : `${dc.hostname}.${membership.dnsName}`,
+  };
+  return { ok: true, message: '', ...result, source };
 }

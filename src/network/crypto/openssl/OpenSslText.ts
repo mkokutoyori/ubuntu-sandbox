@@ -4,7 +4,7 @@ import { bytesToHex, hexToBytes } from '@/crypto/encoding';
 import { signatureToDer } from '@/network/pki/der/X509Der';
 import type { PkiSignatureAlgorithm } from '@/network/pki/PkiKeyPair';
 import { signatureScheme } from '@/network/pki/signatureAlgorithms';
-import { publicKeyAlgorithmName, publicKeyBits } from './KeyText';
+import { publicKeyAlgorithmShortName, publicKeyBits } from './KeyText';
 import { children, integerValue, parseDer } from '@/network/pki/der/Asn1';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { ONE_LINE_NAME, printedName, type NamePrintingStyle } from '@/network/pki/der/NamePrinting';
@@ -73,7 +73,7 @@ function signatureValueLines(algorithm: string, signature: string): string[] {
 export function peerChainLines(chain: readonly X509Certificate[], withCertificates = false, style: NamePrintingStyle = ONE_LINE_NAME): string[] {
   const lines: string[] = [];
   chain.forEach((cert, depth) => {
-    const keyText = `${publicKeyAlgorithmName(cert.publicKey)}, ${publicKeyBits(cert.publicKey)} (bit)`;
+    const keyText = `${publicKeyAlgorithmShortName(cert.publicKey)}, ${publicKeyBits(cert.publicKey)} (bit)`;
     const sigalg = signatureScheme(cert.signatureAlgorithm)?.shortName ?? cert.signatureAlgorithm;
     const { subjectNode, issuerNode } = factsOf(cert);
     lines.push(`${String(depth).padStart(2)} s:${printedName(subjectNode, style)}`, `   i:${printedName(issuerNode, style)}`,

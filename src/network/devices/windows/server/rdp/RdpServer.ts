@@ -28,7 +28,7 @@ export interface RdpServerContext {
   readonly standardSecurityKeys: () => RsaKeyPair;
   readonly sessions: RdpSessionTable;
   readonly auth: RdpAuthContext;
-  readonly desktopOf?: (sessionId: number, userName: string) => RdpDesktop | null;
+  readonly desktopOf?: (sessionId: number, userName: string, credentials: RdpCredentials | null) => RdpDesktop | null;
   reportLogon?: (user: string, logonType: number, clientAddress: string, failure: WindowsLogonFailureCause | null, workstation?: string) => void;
   reportNetworkLogoff?: (user: string) => void;
   reportDisconnect?: (user: string) => void;
@@ -170,8 +170,11 @@ class RdpServerConnection {
     this.answer({ kind: 'session', sessionId: this.sessionId });
   }
 
+  private credentials: RdpCredentials | null = null;
+
   private signIn(credentials: RdpCredentials): WindowsLogonFailureCause | RdpDesktop {
     const failure = verifyCredentials(this.context.auth, credentials, REMOTE_INTERACTIVE_LOGON);
+    this.credentials = failure === null ? credentials : null;
     const username = this.accountName(credentials.username);
     this.context.reportLogon?.(username, REMOTE_INTERACTIVE_LOGON, this.clientAddress, failure);
     if (failure !== null) return failure;
@@ -189,7 +192,7 @@ class RdpServerConnection {
   }
 
   private userDesktop(): RdpDesktop {
-    this.desktop ??= this.context.desktopOf?.(this.sessionId!, this.userName!) ?? UNAVAILABLE_DESKTOP;
+    this.desktop ??= this.context.desktopOf?.(this.sessionId!, this.userName!, this.credentials) ?? UNAVAILABLE_DESKTOP;
     return this.desktop;
   }
 

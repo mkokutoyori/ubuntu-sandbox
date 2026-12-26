@@ -5,7 +5,7 @@ import { decodeName, encodeName } from '@/network/pki/der/DistinguishedName';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { decodeOcspResponse, encodeOcspResponse } from '@/network/pki/der/OcspDer';
 import {
-  PROTOCOL_VERSION_WIRE, legacySuiteByCode, legacySuiteByName, type KeyExchangeKind, type LegacyVersion,
+  KEY_EXCHANGE_TRAITS, PROTOCOL_VERSION_WIRE, legacySuiteByCode, legacySuiteByName, type KeyExchangeKind, type LegacyVersion, type SharedSecretSource,
 } from '../legacy/legacyCipherSuites';
 import type {
   ClientKeyExchange, KeyExchangeParams, LegacyCertificate, LegacyCertificateRequest, LegacyCertificateStatus,
@@ -51,25 +51,32 @@ function nameForCode(table: Readonly<Record<string, number>>, code: number): str
   return Object.entries(table).find(([, value]) => value === code)?.[0] ?? `code_${code.toString(16)}`;
 }
 
-const ECDSA_ENCODING = 'ecdsa-with-SHA256';
+type PairSigner = 'ecdsa' | 'dsa';
+const PAIR_ENCODING = { ecdsa: 'ecdsa-with-SHA256', dsa: 'dsa_with_SHA256' } as const;
+
+const pairSignerOf = (text: string): PairSigner | null => (text.startsWith('ecdsa') ? 'ecdsa' : text.startsWith('dsa') ? 'dsa' : null);
 
 function signatureBytes(signature: string): Uint8Array {
-  return signature.startsWith('ecdsa:') ? signatureToDer(ECDSA_ENCODING, signature) : hexToBytes(signature);
+  const signer = pairSignerOf(signature);
+  return signer === null ? hexToBytes(signature) : signatureToDer(PAIR_ENCODING[signer], signature);
 }
 
-function signatureText(bytes: Uint8Array, ecdsa: boolean): string {
-  return ecdsa ? signatureFromDer(ECDSA_ENCODING, bytes) : bytesToHex(bytes);
+function signatureText(bytes: Uint8Array, algorithm: string): string {
+  const signer = pairSignerOf(algorithm);
+  return signer === null ? bytesToHex(bytes) : signatureFromDer(PAIR_ENCODING[signer], bytes);
 }
 
-function isEcdsaKeyExchange(keyExchange: KeyExchangeKind | undefined): boolean {
-  return keyExchange === 'ECDHE_ECDSA';
+const LEGACY_ALGORITHM = { ecdsa: 'ecdsa_sha1', dsa: 'dsa_sha1', rsa: 'rsa_md5_sha1' } as const;
+
+function impliedAlgorithm(keyExchange: KeyExchangeKind | undefined): string {
+  return LEGACY_ALGORITHM[(keyExchange === undefined ? null : KEY_EXCHANGE_TRAITS[keyExchange].certificate) ?? 'rsa'];
 }
 
 export function serverKeyExchangeParametersBytes(params: KeyExchangeParams): Uint8Array {
   const writer = new TlsWriter();
   if (params.type === 'ecdh') {
     writer.u8(CURVE_TYPE_NAMED).u16(groupCode(params.group)).vector(1, (point) => point.hex(shareBody(params.publicKey)));
-  } else {
+  } else if (params.type === 'dh') {
     writer.vector(2, (p) => p.hex(evenHex(params.p)));
     writer.vector(2, (g) => g.hex(evenHex(params.g)));
     writer.vector(2, (ys) => ys.hex(evenHex(params.ys)));
@@ -107,6 +114,7 @@ function encodeFresh(message: Message, context: LegacyWireContext): Uint8Array {
           if (ext.statusRequest) extension(extensions, EXTENSION.statusRequest, () => undefined);
           if (ext.ecPointFormats !== undefined) extension(extensions, EXTENSION.ecPointFormats, (e) => e.vector(1, (list) => { for (const name of ext.ecPointFormats!) list.u8(EC_POINT_FORMATS[name] ?? 0); }));
           if (ext.alpn !== undefined) extension(extensions, EXTENSION.alpn, (e) => e.vector(2, (list) => list.vector(1, (name) => name.bytes(utf8ToBytes(ext.alpn!)))));
+          if (ext.encryptThenMac) extension(extensions, EXTENSION.encryptThenMac, () => undefined);
           if (ext.extendedMasterSecret) extension(extensions, EXTENSION.extendedMasterSecret, () => undefined);
           if (ext.sessionTicket) extension(extensions, EXTENSION.sessionTicket, () => undefined);
           if (ext.renegotiationInfo !== undefined) extension(extensions, EXTENSION.renegotiationInfo, (e) => e.vector(1, (info) => info.hex(ext.renegotiationInfo!)));
@@ -126,9 +134,12 @@ function encodeFresh(message: Message, context: LegacyWireContext): Uint8Array {
     case 'server_key_exchange': {
       const exchange = message as ServerKeyExchange;
       return handshake(HANDSHAKE_TYPE.serverKeyExchange, (body) => {
+        if (exchange.pskHint !== undefined) body.vector(2, (hint) => hint.bytes(utf8ToBytes(exchange.pskHint!)));
         body.bytes(serverKeyExchangeParametersBytes(exchange.params));
+        if (exchange.signature === undefined || exchange.signatureAlgorithm === undefined) return;
+        const { signature: signed } = exchange;
         if (context.version === '1.2') body.u16(signatureSchemeCode(exchange.signatureAlgorithm));
-        body.vector(2, (signature) => signature.bytes(signatureBytes(exchange.signature)));
+        body.vector(2, (signature) => signature.bytes(signatureBytes(signed)));
       });
     }
     case 'legacy_certificate_request': {
@@ -141,11 +152,12 @@ function encodeFresh(message: Message, context: LegacyWireContext): Uint8Array {
     }
     case 'server_hello_done': return handshake(HANDSHAKE_TYPE.serverHelloDone, () => undefined);
     case 'client_key_exchange': {
-      const key = (message as ClientKeyExchange).exchange;
+      const { exchange: key, pskIdentity } = message as ClientKeyExchange;
       return handshake(HANDSHAKE_TYPE.clientKeyExchange, (body) => {
+        if (pskIdentity !== undefined) body.vector(2, (identity) => identity.bytes(utf8ToBytes(pskIdentity)));
         if (key.type === 'ecdh') body.vector(1, (point) => point.hex(shareBody(key.publicKey)));
         else if (key.type === 'dh') body.vector(2, (yc) => yc.hex(evenHex(key.yc)));
-        else body.vector(2, (secret) => secret.hex(key.encryptedPreMasterSecret));
+        else if (key.type === 'rsa') body.vector(2, (secret) => secret.hex(key.encryptedPreMasterSecret));
       });
     }
     case 'legacy_certificate_verify': {
@@ -188,6 +200,7 @@ function decodeServerHello(body: TlsReader): LegacyServerHello {
         while (!formats.done) names.push(nameForCode(EC_POINT_FORMATS, formats.u8()));
         extensions.ecPointFormats = names;
       } else if (type === EXTENSION.alpn) extensions.alpn = bytesToUtf8(data.vector(2).vector(1).rest());
+      else if (type === EXTENSION.encryptThenMac) extensions.encryptThenMac = true;
       else if (type === EXTENSION.extendedMasterSecret) extensions.extendedMasterSecret = true;
       else if (type === EXTENSION.sessionTicket) extensions.sessionTicket = true;
       else if (type === EXTENSION.renegotiationInfo) extensions.renegotiationInfo = bytesToHex(data.vector(1).rest());
@@ -200,7 +213,9 @@ function decodeServerHello(body: TlsReader): LegacyServerHello {
 }
 
 function decodeKeyExchangeParams(body: TlsReader, keyExchange: KeyExchangeKind | undefined): KeyExchangeParams {
-  if (keyExchange === 'DHE_RSA') {
+  const secret = keyExchange === undefined ? 'ecdh' : KEY_EXCHANGE_TRAITS[keyExchange].secret;
+  if (secret === 'none' || secret === 'rsa') return { type: 'none' };
+  if (secret === 'dh') {
     const p = bytesToHex(body.vector(2).rest());
     const g = bytesToHex(body.vector(2).rest());
     const ys = bytesToHex(body.vector(2).rest());
@@ -209,6 +224,15 @@ function decodeKeyExchangeParams(body: TlsReader, keyExchange: KeyExchangeKind |
   if (body.u8() !== CURVE_TYPE_NAMED) throw new TlsDecodeError('unsupported curve type');
   const group = groupName(body.u16());
   return { type: 'ecdh', group, publicKey: `${group}:${bytesToHex(body.vector(1).rest())}` };
+}
+
+function decodeClientSecret(body: TlsReader, source: SharedSecretSource, group: string): ClientKeyExchange['exchange'] {
+  switch (source) {
+    case 'rsa': return { type: 'rsa', encryptedPreMasterSecret: bytesToHex(body.vector(2).rest()) };
+    case 'dh': return { type: 'dh', yc: bytesToHex(body.vector(2).rest()) };
+    case 'none': return { type: 'none' };
+    default: return { type: 'ecdh', publicKey: `${group}:${bytesToHex(body.vector(1).rest())}` };
+  }
 }
 
 export function decodeLegacyMessages(bytes: Uint8Array, initial: LegacyWireContext = {}): { kind: string }[] {
@@ -236,12 +260,18 @@ export function decodeLegacyMessages(bytes: Uint8Array, initial: LegacyWireConte
         break;
       }
       case HANDSHAKE_TYPE.serverKeyExchange: {
+        const traits = context.keyExchange === undefined ? null : KEY_EXCHANGE_TRAITS[context.keyExchange];
+        const pskHint = traits?.preShared ? bytesToUtf8(body.vector(2).rest()) : undefined;
         const params = decodeKeyExchangeParams(body, context.keyExchange);
-        const algorithm = context.version === '1.2'
-          ? signatureSchemeName(body.u16())
-          : isEcdsaKeyExchange(context.keyExchange) ? 'ecdsa_sha1' : 'rsa_md5_sha1';
-        const signature = signatureText(body.vector(2).rest(), algorithm.startsWith('ecdsa'));
-        out.push({ kind: 'server_key_exchange', params, signatureAlgorithm: algorithm, signature } as ServerKeyExchange);
+        const opening = { kind: 'server_key_exchange' as const, ...(pskHint === undefined ? {} : { pskHint }), params };
+        if (traits?.signed === false) {
+          if (!body.done) throw new TlsDecodeError('extra data in message');
+          out.push(opening as ServerKeyExchange);
+          break;
+        }
+        const algorithm = context.version === '1.2' ? signatureSchemeName(body.u16()) : impliedAlgorithm(context.keyExchange);
+        const signature = signatureText(body.vector(2).rest(), algorithm);
+        out.push({ ...opening, signatureAlgorithm: algorithm, signature } as ServerKeyExchange);
         break;
       }
       case HANDSHAKE_TYPE.certificateRequest: {
@@ -263,18 +293,15 @@ export function decodeLegacyMessages(bytes: Uint8Array, initial: LegacyWireConte
       }
       case HANDSHAKE_TYPE.serverHelloDone: out.push({ kind: 'server_hello_done' } as ServerHelloDone); break;
       case HANDSHAKE_TYPE.clientKeyExchange: {
-        const exchange: ClientKeyExchange['exchange'] = context.keyExchange === 'RSA'
-          ? { type: 'rsa', encryptedPreMasterSecret: bytesToHex(body.vector(2).rest()) }
-          : context.keyExchange === 'DHE_RSA'
-            ? { type: 'dh', yc: bytesToHex(body.vector(2).rest()) }
-            : { type: 'ecdh', publicKey: `${context.group ?? ''}:${bytesToHex(body.vector(1).rest())}` };
-        out.push({ kind: 'client_key_exchange', exchange } as ClientKeyExchange);
+        const traits = KEY_EXCHANGE_TRAITS[context.keyExchange ?? 'ECDHE_RSA'];
+        const pskIdentity = traits.preShared ? bytesToUtf8(body.vector(2).rest()) : undefined;
+        const exchange = decodeClientSecret(body, traits.secret, context.group ?? '');
+        out.push({ kind: 'client_key_exchange', ...(pskIdentity === undefined ? {} : { pskIdentity }), exchange } as ClientKeyExchange);
         break;
       }
       case HANDSHAKE_TYPE.certificateVerify: {
         const algorithm = context.version === '1.2' ? signatureSchemeName(body.u16()) : null;
-        const ecdsa = algorithm !== null ? algorithm.startsWith('ecdsa') : isEcdsaKeyExchange(context.keyExchange);
-        out.push({ kind: 'legacy_certificate_verify', ...(algorithm !== null ? { signatureAlgorithm: algorithm } : {}), signature: signatureText(body.vector(2).rest(), ecdsa) } as LegacyCertificateVerify);
+        out.push({ kind: 'legacy_certificate_verify', ...(algorithm !== null ? { signatureAlgorithm: algorithm } : {}), signature: signatureText(body.vector(2).rest(), algorithm ?? impliedAlgorithm(context.keyExchange)) } as LegacyCertificateVerify);
         break;
       }
       case HANDSHAKE_TYPE.finished: out.push({ kind: 'legacy_finished', verifyData: bytesToHex(body.rest()) } as LegacyFinished); break;

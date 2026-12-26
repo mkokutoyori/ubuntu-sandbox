@@ -64,6 +64,7 @@ export const EXTENSION = {
   ecPointFormats: 11,
   signatureAlgorithms: 13,
   alpn: 16,
+  encryptThenMac: 22,
   extendedMasterSecret: 23,
   sessionTicket: 35,
   preSharedKey: 41,

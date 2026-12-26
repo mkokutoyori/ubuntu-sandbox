@@ -7,10 +7,10 @@ import { certToPem } from '@/network/pki/pem';
 import { factsOf } from '@/network/pki/validation/CertificateFacts';
 import { VERIFY_ERROR, verifyErrorText, type VerifyErrorCode } from '@/network/pki/validation/verificationErrors';
 import { ALERT_DESCRIPTION_CODE, type AlertDescription } from '@/network/tls/alerts';
-import { cipherByCode, createCipherList, DEFAULT_TLS13_CIPHERSUITES, TLS13_CIPHERS } from '@/network/tls/legacy/cipherString';
+import { cipherByCode, createCipherList, DEFAULT_TLS13_CIPHERSUITES, securityLevelOf, TLS13_CIPHERS } from '@/network/tls/legacy/cipherString';
 import { legacySuiteByName, PROTOCOL_VERSION_WIRE } from '@/network/tls/legacy/legacyCipherSuites';
 import { isEllipticGroup, isImplementedGroup } from '@/network/tls/keyExchange';
-import { signatureSchemeNamed } from '@/network/tls/signatureSchemes';
+import { opensslSignatureSchemes, signatureSchemeNamed } from '@/network/tls/signatureSchemes';
 import { deriveResumptionPsk } from '@/network/tls/sessionTickets';
 import type { SslSessionFields } from '@/network/tls/sslSession';
 import { sslSessionToPem } from '@/network/tls/sslSession';
@@ -88,12 +88,6 @@ function sharedOf(offered: readonly string[], own: readonly string[], ownOrder: 
   return ownOrder ? own.filter((name) => offered.includes(name)) : offered.filter((name) => own.includes(name));
 }
 
-const OWN_SCHEMES: readonly string[] = [
-  'ecdsa_secp256r1_sha256', 'ecdsa_secp384r1_sha384', 'ecdsa_secp521r1_sha512', 'ed25519', 'ed448', 'rsa_pss_pss_sha256', 'rsa_pss_pss_sha384', 'rsa_pss_pss_sha512',
-  'rsa_pss_rsae_sha256', 'rsa_pss_rsae_sha384', 'rsa_pss_rsae_sha512', 'rsa_pkcs1_sha256', 'rsa_pkcs1_sha384', 'rsa_pkcs1_sha512', 'ecdsa_sha224', 'rsa_pkcs1_sha224',
-  'dsa_sha224', 'dsa_sha256', 'dsa_sha384', 'dsa_sha512',
-];
-
 const isModern = (session: TlsServerSession): boolean => session.negotiatedVersion === '1.3';
 
 function offeredSchemes(session: TlsServerSession): readonly string[] {
@@ -105,7 +99,7 @@ const schemesText = (schemes: readonly string[]): string => schemes.map(schemeTe
 function signatureLines(session: TlsServerSession, settings: ServerReportSettings): string[] {
   if (isModern(session) && session.sessionReused) return [];
   const offered = offeredSchemes(session);
-  const usable = (settings.signatureSchemes ?? OWN_SCHEMES).filter((name) => !isModern(session) || signatureSchemeNamed(name)?.family !== 'dsa');
+  const usable = (settings.signatureSchemes ?? opensslSignatureSchemes(securityLevelOf(settings.cipherString))).filter((name) => !isModern(session) || signatureSchemeNamed(name)?.family !== 'dsa');
   const shared = sharedOf(offered, usable, settings.prefersOwnOrder);
   return [
     ...(offered.length === 0 ? [] : [`Signature Algorithms: ${schemesText(offered)}`]), ...(shared.length === 0 ? [] : [`Shared Signature Algorithms: ${schemesText(shared)}`]),
@@ -140,6 +134,7 @@ export function servedSession({ session, verification, now }: ServedPeer): SslSe
     return {
       ...common, protocolVersion: PROTOCOL_VERSION_WIRE[session.negotiatedVersion!], cipherId: legacySuiteByName(session.negotiatedCipherSuite!)!.code,
       sessionId: hexToBytes(legacy.id), masterKey: hexToBytes(legacy.master), time: Math.floor(legacy.startedAt / 1000), timeout: SESSION_LIFETIME_SECONDS,
+      ...(legacy.pskIdentity === null ? {} : { pskIdentity: legacy.pskIdentity }),
       ticketLifetimeHint: 0, ticketAgeAdd: 0, ...(legacy.extended ? { flags: EXTENDED_MASTER_SECRET_FLAG } : {}),
     };
   }
@@ -184,7 +179,7 @@ export function connectionInformation(peer: ServedPeer, settings: ServerReportSe
     ...sslSessionToPem(servedSession(peer)).trimEnd().split('\n'),
     ...(certificate === null ? [] : ['Client certificate', certToPem(certificate).trimEnd(), certificateNameText(certificate, settings.style).trimEnd()]),
     ...(isModern(session) || !session.sessionReused ? offerLines(session, settings) : []), ...authorityLines(session, settings.style, session.clientHello?.extensions.certificateAuthorities ?? []),
-    `CIPHER is ${suiteLabel(session.negotiatedCipherSuite!)}`, ...(session.sessionReused ? ['Reused session-id'] : []), renegotiationLine(session),
+    `CIPHER is ${suiteLabel(session.negotiatedCipherSuite!)}`, ...(session.sessionReused ? ['Reused session-id'] : []), renegotiationLine(session), ...(session.renegotiationDisabled ? ['Renegotiation is DISABLED'] : []),
     ...exportedLines(session, settings.exporter),
   ];
 }
@@ -255,6 +250,14 @@ const LOCAL_FAILURES: Readonly<Partial<Record<AlertDescription, QueuedError>>> =
   decrypt_error: sslError(0xfd, 'tls_psk_do_binder', 'binder does not verify', 'statem/extensions.c', 1630),
   bad_record_mac: sslError(0x119, 'ssl3_get_record', 'decryption failed or bad record mac', 'record/ssl3_record.c', 622),
 };
+const unopened = (mode: string, line: number): QueuedError => ({
+  code: 0x1c800066, library: 'Provider routines', routine: `ossl_${mode}_stream_update`, reason: 'cipher operation failed',
+  file: `../providers/implementations/ciphers/ciphercommon_${mode}.c`, line,
+});
+const UNOPENED_RECORD = { gcm: unopened('gcm', 312), ccm: unopened('ccm', 278) } as const;
+const NO_SIGNATURE_SCHEME = sslError(0x76, 'tls_choose_sigalg', 'no suitable signature algorithm', 't1_lib.c', 3220);
+const NO_KEY_SHARE = sslError(0x65, 'final_key_share', 'no suitable key share', 'statem/extensions.c', 1397);
+const TOO_MUCH_EARLY_DATA = sslError(0xa4, 'early_data_count_ok', 'too much early data', 'record/ssl3_record.c', 142);
 const UNTRUSTED_CLIENT = sslError(0x86, 'tls_process_client_certificate', 'certificate verify failed', STATEM, 3522);
 const MISSING_CERTIFICATE = LOCAL_FAILURES.certificate_required!;
 export const UNEXPECTED_END = sslError(0x126, 'ssl3_read_n', 'unexpected eof while reading', 'record/rec_layer_s3.c', 308);
@@ -265,10 +268,15 @@ export function serverHandshakeErrors(session: TlsServerSession, verification: V
   if (session.peerAlert !== null) return receivedAlertErrors(session.peerAlert.description);
   const alert = session.lastAlert?.description;
   if (alert === undefined || !(alert in ALERT_DESCRIPTION_CODE)) return [];
+  if (session.lacksSignatureScheme) return [NO_SIGNATURE_SCHEME];
+  if (session.lacksKeyShare) return [NO_KEY_SHARE];
+  if (session.tooMuchEarlyData) return [TOO_MUCH_EARLY_DATA];
   if (verification !== VERIFY_ERROR.OK) return [UNTRUSTED_CLIENT];
   if (alert === 'handshake_failure' && session.negotiatedCipherSuite !== null && session.peerVerificationReason === null && session.clientHello !== null && session.negotiatedVersion !== null) {
     return [MISSING_CERTIFICATE];
   }
   const known = LOCAL_FAILURES[alert];
-  return known === undefined ? [] : [known];
+  if (known === undefined) return [];
+  const mode = alert === 'bad_record_mac' && session.negotiatedVersion !== '1.3' ? /(GCM|CCM)/.exec(session.negotiatedCipherSuite ?? '')?.[1].toLowerCase() : undefined;
+  return mode === undefined ? [known] : [UNOPENED_RECORD[mode as 'gcm' | 'ccm'], known];
 }

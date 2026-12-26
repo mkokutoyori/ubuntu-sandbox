@@ -60,6 +60,15 @@ export const UAC_FILTERED_TOKEN_PRIVILEGES: ReadonlySet<string> = new Set([
   'SeShutdownPrivilege', 'SeChangeNotifyPrivilege', 'SeUndockPrivilege', 'SeIncreaseWorkingSetPrivilege', 'SeTimeZonePrivilege',
 ]);
 
+const SENSITIVE_PRIVILEGES: ReadonlySet<string> = new Set([
+  'SeAssignPrimaryTokenPrivilege', 'SeAuditPrivilege', 'SeCreateTokenPrivilege', 'SeDebugPrivilege', 'SeImpersonatePrivilege',
+  'SeLoadDriverPrivilege', 'SeSystemEnvironmentPrivilege', 'SeTcbPrivilege', 'SeEnableDelegationPrivilege',
+]);
+
+export function privilegeUseSubcategory(privilege: string): 'Sensitive Privilege Use' | 'Non Sensitive Privilege Use' {
+  return SENSITIVE_PRIVILEGES.has(privilege) ? 'Sensitive Privilege Use' : 'Non Sensitive Privilege Use';
+}
+
 const PRIVILEGE_BY_NAME: ReadonlyMap<string, PrivilegeDefinition> = new Map(PRIVILEGES.map((p) => [p.name.toLowerCase(), p]));
 
 const USER_RIGHT_NAMES: ReadonlyMap<string, string> = new Map([

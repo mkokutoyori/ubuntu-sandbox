@@ -15,6 +15,7 @@ import type { CompletionItem } from '@/terminal/completion/sql/types';
  *   - Tab completion (PS cmdlets + device file paths)
  */
 
+import { asksNetUserPassword, readNetUserPassword } from '../subshells/NetUserPassword';
 import { SCREEN_REPAINT_MARK } from '@/network/protocols/ssh/server/SshScreenRepaint';
 import { Equipment } from '@/network';
 import { primaryShellKindFor } from '@/shell/shellKind';
@@ -65,11 +66,12 @@ import { findHostByAddress } from '@/network/devices/linux/network/HostLookup';
 import { installDefaultShells } from '@/shell/registerDefaults';
 import { PromiseInputBroker as PromiseInputBrokerCtor } from '@/shell/input';
 import { MSTSC_COMMAND, launchRemoteDesktop } from '@/terminal/subshells/RemoteDesktopLaunch';
+import { launchRunasWindow, runasWindowRequest } from '@/terminal/subshells/RunasLaunch';
 import { ShellFactory } from '@/shell/ShellFactory';
 import { ShellSubShellAdapter } from '@/shell/ShellSubShellAdapter';
 import type { IShell } from '@/shell/IShell';
 import { verifyRemoteCredentials } from '@/terminal/ssh/remoteCredentials';
-import { parseRunasArgs, validateRunasUser, runasIncorrectPasswordMessage } from '@/network/devices/windows/WinRunas';
+import { parseRunasArgs, validateRunasUser, runasIncorrectPasswordMessage, runasPasswordPrompt } from '@/network/devices/windows/WinRunas';
 import type { RunasUserSource } from '@/network/devices/windows/WinRunas';
 import { pingStatusHeader, pingStatusRow } from '@/network/devices/windows/TestConnectionViews';
 import { probeEchoes, pingStatusObject } from '@/network/devices/windows/TestConnectionProbe';
@@ -134,7 +136,7 @@ export class WindowsTerminalSession extends TerminalSession {
     super(id, device);
     if (device instanceof WindowsPC) {
       this.shell = device.openShellSession();
-      this.shell.inputReader = (prompt, preceding) => this.askCommandInput(prompt, preceding);
+      this.shell.inputReader = (prompt, preceding, secret) => this.askCommandInput(prompt, preceding, secret);
       this.registerTearDown(() => {
         this.activeSubShell?.dispose();
         for (const sub of this.subShellStack) sub.dispose();
@@ -167,13 +169,14 @@ export class WindowsTerminalSession extends TerminalSession {
   getTheme(): TerminalTheme { return WINDOWS_THEME; }
   protected getFlowFormatter(): IOutputFormatter { return this._flowFormatter; }
 
-  private async askCommandInput(prompt: string, preceding?: string): Promise<string | null> {
+  private async askCommandInput(prompt: string, preceding?: string, secret = false): Promise<string | null> {
     if (!this.inputHostImpl.capabilities().interactive) return null;
     if (preceding !== undefined) {
       for (const line of preceding.split('\n')) this.addShellOutputLine(line);
       this.notify();
     }
-    return new PromiseInputBrokerCtor(this.inputHostImpl).ask(prompt);
+    const broker = new PromiseInputBrokerCtor(this.inputHostImpl);
+    return secret ? broker.password(prompt) : broker.ask(prompt);
   }
 
   protected override getFlowUser(): string {
@@ -714,10 +717,11 @@ export class WindowsTerminalSession extends TerminalSession {
     }
 
     const mstsc = MSTSC_COMMAND.exec(trimmed);
-    if (mstsc && this.device instanceof WindowsPC) {
+    const runas = runasWindowRequest(trimmed);
+    if ((mstsc || runas) && this.device instanceof WindowsPC) {
       const broker = new PromiseInputBrokerCtor(this.inputHostImpl);
-      const launched = await launchRemoteDesktop(this.device, mstsc[1] ?? '',
-        (prompt, secret) => (secret ? broker.password(prompt) : broker.ask(prompt)));
+      const ask = (prompt: string, secret: boolean) => (secret ? broker.password(prompt) : broker.ask(prompt));
+      const launched = runas ? await launchRunasWindow(this.device, runas, ask) : await launchRemoteDesktop(this.device, mstsc?.[1] ?? '', ask);
       if (launched.output.length > 0) this.emitWindowsOutput(launched.output.join('\n'));
       if (launched.childShell !== undefined) this.pushChildShell(launched.childShell);
       this.notify();
@@ -809,6 +813,12 @@ export class WindowsTerminalSession extends TerminalSession {
         this.notify();
         return;
       }
+    }
+
+    if (this.device instanceof WindowsPC && asksNetUserPassword(trimmed)
+      && !await readNetUserPassword(this.device, (prompt, secret) => this.askThroughSsh(prompt, secret))) {
+      this.notify();
+      return;
     }
 
     if (lower === 'nslookup') {
@@ -1055,7 +1065,7 @@ export class WindowsTerminalSession extends TerminalSession {
     }
 
     this.pendingRunas = { userName, command, saveCred };
-    const promptText = `Enter the password for ${userName}:`;
+    const promptText = runasPasswordPrompt(userName);
     this.inputMode = { type: 'password', promptText };
     this.addLine(promptText, 'prompt');
     return true;

@@ -42,11 +42,11 @@ function featureObjects(features: WindowsFeatureInfo[]): PSValue {
   return features.map(featureObject) as PSValue;
 }
 
-function operationResult(success: boolean, changed: WindowsFeatureInfo[]): PSValue {
+function operationResult(success: boolean, changed: WindowsFeatureInfo[], restartNeeded = false): PSValue {
   return {
     Success: success,
-    RestartNeeded: 'No',
-    ExitCode: success ? 'Success' : 'Failed',
+    RestartNeeded: restartNeeded ? 'Yes' : 'No',
+    ExitCode: !success ? 'Failed' : restartNeeded ? 'SuccessRestartRequired' : 'Success',
     FeatureResult: changed.map(c => c.displayName) as PSValue,
   } as PSValue;
 }
@@ -61,20 +61,20 @@ export class GetWindowsFeatureCmdlet implements ICmdlet {
   execute(ctx: CmdletContext): PSValue {
     const roles = requireRoles(ctx);
     const named = ctx.named['name'];
-    const nameArg = named !== undefined ? psValueToString(named)
-      : (ctx.positional.length > 0 ? psValueToString(ctx.positional[0]) : null);
-    if (nameArg === null) return featureObjects(roles.listFeatures());
+    const requested = named ?? ctx.positional[0];
+    if (requested === undefined || requested === null) return featureObjects(roles.listFeatures());
+    const found = (Array.isArray(requested) ? requested : [requested]).flatMap(name => this.matching(ctx, roles, psValueToString(name)));
+    return found.length === 0 ? null : featureObjects([...new Map(found.map(feature => [feature.name, feature])).values()]);
+  }
 
-    if (/[*?]/.test(nameArg)) {
-      const pat = wildcardToRegex(nameArg);
-      return featureObjects(roles.listFeatures().filter(f => pat.test(f.name) || pat.test(f.displayName)));
+  private matching(ctx: CmdletContext, roles: IRoleProvider, name: string): WindowsFeatureInfo[] {
+    if (/[*?]/.test(name)) {
+      const pattern = wildcardToRegex(name);
+      return roles.listFeatures().filter(feature => pattern.test(feature.name) || pattern.test(feature.displayName));
     }
-    const f = roles.getFeature(nameArg);
-    if (!f) {
-      ctx.emitError(`Get-WindowsFeature : The specified feature name '${nameArg}' is not recognized.`);
-      return null;
-    }
-    return featureObjects([f]);
+    const feature = roles.getFeature(name);
+    if (!feature) ctx.emitError(`Get-WindowsFeature : The specified feature name '${name}' is not recognized.`);
+    return feature ? [feature] : [];
   }
 }
 
@@ -101,6 +101,7 @@ export class InstallWindowsFeatureCmdlet implements ICmdlet {
     const whatIf = ctx.named['whatif'] === true;
 
     const changed: WindowsFeatureInfo[] = [];
+    let restartNeeded = false;
     for (const n of names) {
       const res = roles.installFeature(n, { includeManagementTools, whatIf });
       if (!res.ok) {
@@ -108,8 +109,10 @@ export class InstallWindowsFeatureCmdlet implements ICmdlet {
         return null;
       }
       changed.push(...res.changed);
+      restartNeeded ||= res.restartNeeded === true;
     }
-    return operationResult(true, changed);
+    if (restartNeeded && ctx.named['restart'] === true) ctx.providers.power?.request('restart');
+    return operationResult(true, changed, restartNeeded);
   }
 }
 
@@ -132,6 +135,7 @@ export class UninstallWindowsFeatureCmdlet implements ICmdlet {
     const names = Array.isArray(nameArg) ? nameArg.map(psValueToString) : [psValueToString(nameArg)];
 
     const changed: WindowsFeatureInfo[] = [];
+    let restartNeeded = false;
     for (const n of names) {
       const res = roles.uninstallFeature(n);
       if (!res.ok) {
@@ -139,7 +143,9 @@ export class UninstallWindowsFeatureCmdlet implements ICmdlet {
         return null;
       }
       changed.push(...res.changed);
+      restartNeeded ||= res.restartNeeded === true;
     }
-    return operationResult(true, changed);
+    if (restartNeeded && ctx.named['restart'] === true) ctx.providers.power?.request('restart');
+    return operationResult(true, changed, restartNeeded);
   }
 }

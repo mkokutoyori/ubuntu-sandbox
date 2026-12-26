@@ -8,10 +8,16 @@ const UPDATE_PROGRAM = 'C:\\Windows\\system32\\svchost.exe';
 const INITIATED = 1074;
 const REMOTE_GRACE_SECONDS = 1;
 
+const SHUTDOWN_SUBSYSTEM = 'Win32 SystemShutdown module';
+
+export interface PrivilegeExercise { readonly privilege: string; readonly server: string; readonly processName: string }
+
+const shuttingDown = (processName: string): PrivilegeExercise => ({ privilege: 'SeShutdownPrivilege', server: SHUTDOWN_SUBSYSTEM, processName });
+
 export interface PowerControlHost {
   readonly computer: () => string;
   readonly user: () => string;
-  readonly holdsPrivilege: (name: string) => boolean;
+  readonly exercisePrivilege: (use: PrivilegeExercise) => boolean;
   readonly record: (eventId: number, message: string) => void;
   readonly runRemote: (computer: string, line: string) => { ok: boolean; output?: string };
   readonly requestedRemotely: () => boolean;
@@ -41,7 +47,7 @@ export class WindowsPowerControl {
       default: break;
     }
     if (request.computer !== null && !this.isLocal(request.computer)) return this.forward(request.computer, args);
-    if (!this.host.holdsPrivilege('SeShutdownPrivilege')) return failure(5);
+    if (!this.host.exercisePrivilege(shuttingDown(SHUTDOWN_PROGRAM))) return failure(5);
     if (request.action === 'abort') {
       if (this.pending === null) return failure(1116);
       this.forget();
@@ -53,7 +59,7 @@ export class WindowsPowerControl {
   }
 
   requestFromCim(kind: ShutdownKind): string | null {
-    if (!this.host.holdsPrivilege('SeShutdownPrivilege')) {
+    if (!this.host.exercisePrivilege(shuttingDown(WMI_PROVIDER_PROGRAM))) {
       return `Failed to restart the computer ${this.host.computer()}. Access rights SeShutdownPrivilege cannot be enabled for the calling process.`;
     }
     this.forget();

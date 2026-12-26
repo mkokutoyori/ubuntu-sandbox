@@ -1,13 +1,11 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import { ARPEGE, HARDENED_PASSWORDS } from '../plan';
 import { administrator, dotted, linux, powershell, server } from './builders';
+import { ENABLED_RULES, INVENTORY, LISTENING_PORTS } from './baseline';
 
 const { servers: s, offices: o } = ARPEGE;
 const OFFICES = '192.168.10.0/24';
-const INVENTORY = 'C:\\Administration';
 const WU_POLICY = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate';
-const LISTENING_PORTS = 'Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique';
-const ENABLED_RULES = 'Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object';
 const FAILURE = /not recognized|Exception|HRESULT|Cannot /;
 const NOVEMBER = 'KB5068787';
 const JANUARY = 'KB5073457';
@@ -38,7 +36,7 @@ export const PART_FOUR_CHAPTER_EIGHTEEN: readonly TutorialStep[] = [
   server('ch18-approuver', `${approve(NOVEMBER)}\nGet-WsusUpdate -Approval Approved | Format-List Title,Approved`, [/KB5068787/, /^Approved\s+: Install$/m], { forbids: [FAILURE, /KB5073457/] }),
   server('ch18-client', `${pointAt('localhost', 'Serveurs')}\nGet-ItemProperty $cle | Format-List WU*,Target*`, [/^WUServer\s+: http:\/\/localhost:8530$/m, /^TargetGroup\s+: Serveurs$/m], { forbids: [FAILURE] }),
   server('ch18-chercher', `${SEARCH}\n$trouve.Updates | Format-List Title,IsDownloaded,RebootRequired`, [/^Title\s+: 2025-11 .*KB5068787/m, /^IsDownloaded\s+: False$/m], { forbids: [FAILURE] }),
-  server('ch18-installer', `${SEARCH}\n$telecharge = $session.CreateUpdateDownloader()\n$telecharge.Updates = $trouve.Updates\n$telecharge.Download()\n$installe = $session.CreateUpdateInstaller()\n$installe.Updates = $trouve.Updates\n$installe.Install()`, [/^\s+2\s+0\s*$/m, /^\s+2\s+0 True\s*$/m], { forbids: [FAILURE] }),
+  server('ch18-installer', `${SEARCH}\n$telecharge = $session.CreateUpdateDownloader()\n$telecharge.Updates = $trouve.Updates\n$telecharge.Download()\n$installe = $session.CreateUpdateInstaller()\n$installe.Updates = $trouve.Updates\n$installe.Install()`, [/^\s+2\s+0\s*$/m, /^\s+2\s+0\s+True\s*$/m], { forbids: [FAILURE] }),
   server('ch18-rien-change', 'cmd /c ver\n(Get-HotFix).HotFixID\n(New-Object -ComObject Microsoft.Update.SystemInfo).RebootRequired', [/20348\.587/, /^KB5011497$/m, /^True$/m]),
   server('ch18-prevenir', 'shutdown /r /t 600 /d p:2:18 /c "Correctifs de securite, retour dans dix minutes"\nshutdown /a', [SILENT]),
   server('ch18-redemarrer', 'shutdown /r /t 0 /d p:2:18 /c "Correctifs de novembre"', [SILENT]),
@@ -72,7 +70,7 @@ export const PART_FOUR_CHAPTER_NINETEEN: readonly TutorialStep[] = [
   server('ch19-journal', `Get-WinEvent -FilterHashtable @{LogName='${DEFENDER_EVENTS}';Id=1116} -MaxEvents 1 | Format-List Id,Message`, [/^Id\s+: 1116$/m, /Detection Source: Real-Time Protection/]),
   linux('ch19-partage', 'SRV-SAUVEGARDE', `echo 'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR''-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*' > facture.com\nsmbclient //${s.windows}/Compta -U 'marie%${HARDENED_PASSWORDS.marie}' -c 'put facture.com' >/dev/null 2>&1\nsmbclient //${s.windows}/Compta -U 'marie%${HARDENED_PASSWORDS.marie}' -c 'ls'`, [/clients\.csv/], { forbids: [/^\s+facture\.com/m] }),
   server('ch19-partage-vu', 'Get-MpThreatDetection | Select-Object -Last 1 | Format-List DomainUser,ProcessName,Resources', [/marie$/m, /^ProcessName : System$/m, /facture\.com/]),
-  server('ch19-exclusion', `Add-MpPreference -ExclusionPath C:\\Compta\n${EICAR}\nSet-Content C:\\Compta\\essai.com $eicar\nGet-ChildItem C:\\Compta | Format-Table Name,Length`, [/^essai\.com\s+69$/m], { forbids: [FAILURE] }),
+  server('ch19-exclusion', `Add-MpPreference -ExclusionPath C:\\Compta\n${EICAR}\nSet-Content C:\\Compta\\essai.com $eicar\nGet-ChildItem C:\\Compta | Format-Table Name,Length`, [/^essai\.com\s+69\s*$/m], { forbids: [FAILURE] }),
   server('ch19-exclusion-voir', `(Get-MpPreference).ExclusionPath\n${MPCMDRUN} -CheckExclusion -Path C:\\Compta\\essai.com`, [/^C:\\Compta$/m, /is excluded\. Exit code is 0\.$/m]),
   server('ch19-exclusion-fin', `Remove-MpPreference -ExclusionPath C:\\Compta\nGet-Content C:\\Compta\\essai.com\nGet-ChildItem C:\\Compta | Format-Table Name,Length`, [/contains a virus or potentially unwanted software/], { forbids: [/^essai\.com/m] }),
   server('ch19-arret', 'Stop-Service WinDefend\nSet-Service WinDefend -StartupType Disabled\nStop-Process -Name MsMpEng -Force', [/cannot be stopped/, /Access is denied\./, /Cannot stop process "MsMpEng/]),

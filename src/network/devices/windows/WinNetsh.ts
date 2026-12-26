@@ -757,7 +757,7 @@ function renderDynamicPort(proto: string): string {
   ].join('\n');
 }
 
-function handleShowAddresses(ctx: NetshContext, ifFilter?: string): string {
+function handleShowAddresses(ctx: WinCommandContext, ifFilter?: string): string {
   const lines: string[] = [];
   for (const [name, port] of ctx.ports) {
     if (ifFilter) {
@@ -783,7 +783,7 @@ function handleShowAddresses(ctx: NetshContext, ifFilter?: string): string {
   return lines.join('\n');
 }
 
-function handleShowIpInterfaces(ctx: NetshContext): string {
+function handleShowIpInterfaces(ctx: WinCommandContext): string {
   const lines = ['', 'Idx     Met         MTU          State                Name',
     '---  ----------  ----------  ------------  ---------------------------'];
   lines.push(
@@ -3300,6 +3300,7 @@ function handleNetshHttp(ctx: WinCommandContext, args: string[]): string {
   const sub = args[0].toLowerCase();
   const ipListen = getHttpIpListen(ctx);
   const sslCerts = getHttpSslCerts(ctx);
+  const served = [...sslCerts, ...(ctx.siteCertificates?.() ?? [])];
 
   if (sub === 'add') {
     const obj = (args[1] || '').toLowerCase();
@@ -3334,8 +3335,8 @@ function handleNetshHttp(ctx: WinCommandContext, args: string[]): string {
     }
     if (obj === 'sslcert') {
       const lines = ['', 'SSL Certificate bindings:', '-----------------------------------------'];
-      if (sslCerts.length === 0) lines.push('  (none)');
-      for (const c of sslCerts) {
+      if (served.length === 0) lines.push('  (none)');
+      for (const c of served) {
         lines.push(`    IP:port                 : ${c.ipport}`);
         lines.push(`    Certificate Hash        : ${c.certhash}`);
         lines.push(`    Application ID          : ${c.appid}`);

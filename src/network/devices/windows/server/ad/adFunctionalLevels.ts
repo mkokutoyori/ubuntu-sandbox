@@ -53,4 +53,5 @@ export interface AddsForestOptions {
   sysvolPath?: string;
   whatIf?: boolean;
   invocationId?: string;
+  administratorPassword?: string;
 }

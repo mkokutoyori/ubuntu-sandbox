@@ -9,6 +9,7 @@
  *   - NTFS-style ACLs (owner + access control entries)
  */
 
+import { BITLOCKER_ERRORS } from './bitlocker/BitLockerErrors';
 import { deferContent } from '@/network/core/DeferredContent';
 import { simulationNowMs } from '../../core/SystemClock';
 import { IanaServiceRegistry } from '../../core/ports/IanaServiceRegistry';
@@ -24,7 +25,8 @@ import {
 import { SYSTEM_CONFIG_PATH } from '@/powershell/policySettings';
 import { SHIPPED_POWERSHELL_CONFIG } from '@/powershell/executionPolicy';
 import { HostsFile } from '../HostsFile';
-import { accountNameOf } from './PrincipalName';
+import { accountNameOf, type PrincipalKey } from './PrincipalName';
+import { fileRightsMask } from './FileRights';
 
 /**
  * `%SystemRoot%\System32\drivers\etc\services` content — rendered from the
@@ -60,26 +62,33 @@ const ROOT_ACL: readonly WinACE[] = [
   { principal: 'NT AUTHORITY\\Authenticated Users', type: 'allow', permissions: ['AppendData'] },
 ];
 
-function inheritedBy(parentAcl: readonly WinACE[], isDirectory: boolean): WinACE[] {
-  const children: WinACE[] = [];
-  for (const ace of parentAcl) {
-    const flags = ace.inherit ?? [];
+interface InheritableRule {
+  permissions: string[];
+  inherit?: readonly AceInheritFlag[];
+  inherited?: boolean;
+  generic?: boolean;
+}
+
+function inheritedBy<Rule extends InheritableRule>(parentRules: readonly Rule[], isDirectory: boolean): Rule[] {
+  const children: Rule[] = [];
+  for (const rule of parentRules) {
+    const { inherit: flags = [], generic, ...own } = rule;
     const objectInherit = flags.includes('OI');
     const containerInherit = flags.includes('CI');
     const noPropagate = flags.includes('NP');
-    const base = { principal: ace.principal, type: ace.type, permissions: [...ace.permissions], inherited: true };
+    const base = { ...own, permissions: [...rule.permissions], inherited: true } as unknown as Rule;
     if (!isDirectory) {
       if (objectInherit) children.push(base);
       continue;
     }
     if (containerInherit) {
       if (noPropagate) children.push(base);
-      else if (ace.generic) {
+      else if (generic) {
         children.push(base);
         children.push({ ...base, inherit: [...flags.filter((flag) => flag !== 'IO'), 'IO'], generic: true });
       } else children.push({ ...base, inherit: flags.filter((flag) => flag !== 'IO') });
     } else if (objectInherit && !noPropagate) {
-      children.push({ ...base, inherit: ['OI', 'IO'], ...(ace.generic ? { generic: true } : {}) });
+      children.push({ ...base, inherit: ['OI', 'IO'], ...(generic ? { generic: true } : {}) });
     }
   }
   return children;
@@ -112,6 +121,8 @@ export interface WinAuditACE {
   flags: Array<'success' | 'failure'>;
   /** Les droits surveillés — `ReadData`, `Delete`, `FullControl`… */
   permissions: string[];
+  inherit?: readonly AceInheritFlag[];
+  inherited?: boolean;
 }
 
 export interface WinFSEntry {
@@ -126,12 +137,6 @@ export interface WinFSEntry {
   owner: string;                        // owner principal (e.g. "BUILTIN\\Administrators")
   acl: WinACE[];                        // discretionary ACL
   aclProtected?: boolean;              // true = inheritance disabled, only explicit ACEs apply
-  /**
-   * SACL — la liste d'audit. Héritée du parent à la création, comme sur
-   * un vrai NTFS : on pose une SACL sur un répertoire et tout ce qui y
-   * naît la reçoit, sans quoi auditer un dossier ne dirait rien de son
-   * contenu.
-   */
   sacl?: WinAuditACE[];
 }
 
@@ -148,7 +153,7 @@ export interface WinSecurityDescriptor {
 }
 
 const copiedAce = (ace: WinACE): WinACE => ({ ...ace, permissions: [...ace.permissions], ...(ace.inherit ? { inherit: [...ace.inherit] } : {}) });
-const copiedAuditAce = (ace: WinAuditACE): WinAuditACE => ({ ...ace, flags: [...ace.flags], permissions: [...ace.permissions] });
+const copiedAuditAce = (ace: WinAuditACE): WinAuditACE => ({ ...ace, flags: [...ace.flags], permissions: [...ace.permissions], ...(ace.inherit ? { inherit: [...ace.inherit] } : {}) });
 
 export interface WindowsProcessDirectories {
   driveDirectory(letter: string): string;
@@ -158,7 +163,17 @@ export interface WindowsProcessDirectories {
 
 const directoryKey = (path: string): string => path.toLowerCase().replace(/\\+$/, '');
 
-export interface FileActor { readonly user: string; readonly process: string }
+export interface FileActor { readonly user: string; readonly groups?: readonly string[]; readonly process: string; readonly pid?: number }
+
+export type AuditedRight = 'read' | 'write' | 'delete';
+
+export interface FileAccessAuditor {
+  used(path: string, entry: WinFSEntry, right: AuditedRight, actor?: FileActor): void;
+  renamed(path: string, entry: WinFSEntry, actor?: FileActor): void;
+  refused(path: string, right: AuditedRight, actor?: FileActor): void;
+}
+
+const AUDITED_RIGHT_MASK: Readonly<Record<AuditedRight, number>> = { read: 0x1, write: 0x6, delete: 0x10000 };
 
 export interface FileContentInspector {
   written(path: string, content: string, actor?: FileActor): void;
@@ -182,15 +197,23 @@ const directoriesFirstByName = (a: WinDirEntry, b: WinDirEntry): number => {
 
 const LARGEST_INSPECTED_FILE = 4096;
 
+export interface VolumeLocks {
+  isLocked(letter: string): boolean;
+}
+
 export class WindowsFileSystem {
   /** Root of each drive: key = uppercase drive letter with colon, e.g. 'C:' */
   private drives: Map<string, WinFSEntry> = new Map();
+
+  private volumeLocks: VolumeLocks | null = null;
 
   private processes: WindowsProcessDirectories | null = null;
 
   private remoteVolumes: RemoteVolumes | null = null;
 
   private contentInspector: FileContentInspector | null = null;
+
+  private accessAuditor: FileAccessAuditor | null = null;
 
   private actor: FileActor | undefined;
 
@@ -208,6 +231,7 @@ export class WindowsFileSystem {
   /** Host this FS belongs to — drives the (deterministic, per-machine)
    *  volume serial so `vol` and `dir` agree and two machines differ. */
   private readonly hostname: string;
+  private principalKey: PrincipalKey = accountNameOf;
 
   /**
    * Per-drive capacity in bytes. Each drive gets a deterministic but
@@ -533,12 +557,6 @@ export class WindowsFileSystem {
       attributes,
       owner: 'BUILTIN\\Administrators',
       acl: [],
-      // Seule la SACL est héritée. La DACL ne l'est délibérément pas :
-      // `checkAccess` traite une DACL vide comme ouverte, et lui faire
-      // hériter des entrées du parent transformerait discrètement tout
-      // le modèle de permissions. L'audit, lui, n'ouvre ni ne ferme
-      // rien — il n'a donc pas cet effet de bord.
-      ...(parent?.sacl?.length ? { sacl: parent.sacl.map((a) => ({ ...a })) } : {}),
     };
   }
 
@@ -574,8 +592,32 @@ export class WindowsFileSystem {
 
   withoutInspection<T>(work: () => T): T {
     const inspector = this.contentInspector;
+    const auditor = this.accessAuditor;
+    const locks = this.volumeLocks;
     this.contentInspector = null;
-    try { return work(); } finally { this.contentInspector = inspector; }
+    this.accessAuditor = null;
+    this.volumeLocks = null;
+    try { return work(); } finally {
+      this.volumeLocks = locks;
+      this.contentInspector = inspector;
+      this.accessAuditor = auditor;
+    }
+  }
+
+  attachAccessAuditor(auditor: FileAccessAuditor): void { this.accessAuditor = auditor; }
+
+  private noteUse(absPath: string, entry: WinFSEntry, right: AuditedRight): void {
+    this.accessAuditor?.used(absPath, entry, right, this.actor);
+  }
+
+  noteRefusal(absPath: string, right: AuditedRight, actor: FileActor | undefined = this.actor): void {
+    if (this.resolve(absPath) !== null) this.accessAuditor?.refused(absPath, right, actor);
+  }
+
+  enumerateDirectory(absPath: string): WinDirEntry[] {
+    const entry = this.isRemote(absPath) ? null : this.resolve(absPath);
+    if (entry?.type === 'directory') this.noteUse(absPath, entry, 'read');
+    return this.listDirectory(absPath);
   }
 
   openRefusal(absPath: string): string | null {
@@ -586,6 +628,18 @@ export class WindowsFileSystem {
 
   private inspectWritten(absPath: string, entry: WinFSEntry): void {
     if (entry.size <= LARGEST_INSPECTED_FILE) this.contentInspector?.written(absPath, entry.content, this.actor);
+  }
+
+  attachVolumeLocks(locks: VolumeLocks): void { this.volumeLocks = locks; }
+
+  private isLockedDrive(drive: string): boolean { return this.volumeLocks?.isLocked(drive.charAt(0)) === true; }
+
+  private openedDrive(drive: string): WinFSEntry | undefined {
+    return this.isLockedDrive(drive) ? undefined : this.drives.get(drive);
+  }
+
+  localDriveLetters(): string[] {
+    return [...this.drives.keys()].map(drive => drive.charAt(0).toUpperCase()).sort();
   }
 
   attachRemoteVolumes(volumes: RemoteVolumes): void {
@@ -600,9 +654,9 @@ export class WindowsFileSystem {
     return this.remoteAt(absPath) !== null;
   }
 
-  remoteRefusal(absPath: string): string | null {
+  volumeRefusal(absPath: string): string | null {
     const remote = this.remoteAt(absPath);
-    if (remote === null) return null;
+    if (remote === null) return this.isLockedDrive(absPath) ? BITLOCKER_ERRORS.LOCKED_VOLUME.text : null;
     const found = remote.volume.stat(remote.path);
     if (found.ok || found.error === ERROR_FILE_NOT_FOUND || found.error === ERROR_PATH_NOT_FOUND) return null;
     return found.error ?? null;
@@ -635,7 +689,7 @@ export class WindowsFileSystem {
 
   hasDrive(letter: string): boolean {
     const key = `${letter.toUpperCase()}:`;
-    return this.drives.has(key) || (this.remoteVolumes?.volumeAt(key) ?? null) !== null;
+    return (this.drives.has(key) && !this.isLockedDrive(key)) || (this.remoteVolumes?.volumeAt(key) ?? null) !== null;
   }
 
   canonicalPath(absPath: string): string {
@@ -645,7 +699,7 @@ export class WindowsFileSystem {
       const relative = found.ok ? found.canonical ?? remote.path : remote.path;
       return relative === '' && remote.root.startsWith('\\\\') ? remote.root : `${remote.root}\\${relative}`;
     }
-    const root = this.drives.get(absPath.substring(0, 2).toUpperCase());
+    const root = this.openedDrive(absPath.substring(0, 2).toUpperCase());
     const letter = `${absPath.substring(0, 1).toUpperCase()}:`;
     if (!root) return absPath;
     const names: string[] = [];
@@ -694,17 +748,25 @@ export class WindowsFileSystem {
   private emptyDirectory(entry: WinFSEntry, absPath: string): string[] {
     const errors: string[] = [];
     for (const [key, child] of [...entry.children]) {
+      const childPath = absPath.endsWith('\\') ? absPath + child.name : `${absPath}\\${child.name}`;
       if (child.type === 'file') {
+        this.noteUse(childPath, child, 'delete');
         entry.children.delete(key);
         continue;
       }
-      const childPath = absPath.endsWith('\\') ? absPath + child.name : `${absPath}\\${child.name}`;
       errors.push(...this.emptyDirectory(child, childPath));
       const refusal = this.refusalToRemove(child, childPath);
-      if (refusal === null) entry.children.delete(key);
-      else errors.push(refusal);
+      if (refusal === null) {
+        this.noteUse(childPath, child, 'delete');
+        entry.children.delete(key);
+      } else errors.push(refusal);
     }
     return errors;
+  }
+
+  private noteTreeRemoval(absPath: string, entry: WinFSEntry): void {
+    for (const child of entry.children.values()) this.noteTreeRemoval(`${absPath}\\${child.name}`, child);
+    this.noteUse(absPath, entry, 'delete');
   }
   // ─── Resolution ──────────────────────────────────────────────────
 
@@ -715,7 +777,7 @@ export class WindowsFileSystem {
     const remote = this.remoteAt(absPath);
     if (remote !== null) return this.remoteEntry(remote);
     const drive = absPath.substring(0, 2).toUpperCase();
-    const root = this.drives.get(drive);
+    const root = this.openedDrive(drive);
     if (!root) return null;
 
     // Just the drive root?
@@ -749,7 +811,7 @@ export class WindowsFileSystem {
     if (lastSep <= 2) {
       // Parent is drive root
       const drive = absPath.substring(0, 2).toUpperCase();
-      const root = this.drives.get(drive);
+      const root = this.openedDrive(drive);
       if (!root) return null;
       return [root, absPath.substring(3)];
     }
@@ -782,7 +844,7 @@ export class WindowsFileSystem {
     const remote = this.remoteAt(absPath);
     if (remote !== null) return this.makeRemoteDirectory(remote);
     const pair = this.resolveParent(absPath);
-    if (!pair) return { ok: false, error: 'The system cannot find the path specified.' };
+    if (!pair) return { ok: false, error: this.volumeRefusal(absPath) ?? 'The system cannot find the path specified.' };
     const [parent, childName] = pair;
     const key = childName.toLowerCase();
     if (parent.children.has(key)) {
@@ -795,13 +857,14 @@ export class WindowsFileSystem {
   }
 
   makeDirectories(absPath: string): Outcome {
-    return this.isRemote(absPath) || this.hasDrive(absPath.charAt(0)) ? this.mkdirp(absPath) : { ok: false, error: ERROR_PATH_NOT_FOUND };
+    return this.isRemote(absPath) || this.hasDrive(absPath.charAt(0)) ? this.mkdirp(absPath) : { ok: false, error: this.volumeRefusal(absPath) ?? ERROR_PATH_NOT_FOUND };
   }
 
   mkdirp(absPath: string): Outcome {
     const remote = this.remoteAt(absPath);
     if (remote !== null) return this.makeRemoteTree(remote);
     const drive = absPath.substring(0, 2).toUpperCase();
+    if (this.isLockedDrive(drive)) return { ok: false, error: BITLOCKER_ERRORS.LOCKED_VOLUME.text };
     let root = this.drives.get(drive);
     if (!root) {
       root = this.createEntry(drive, 'directory');
@@ -836,7 +899,7 @@ export class WindowsFileSystem {
       return remote.volume.removeDirectory(remote.path);
     }
     const entry = this.resolve(absPath);
-    if (!entry) return { ok: false, error: ERROR_PATH_NOT_FOUND };
+    if (!entry) return { ok: false, error: this.volumeRefusal(absPath) ?? ERROR_PATH_NOT_FOUND };
     if (entry.type !== 'directory') return { ok: false, error: ERROR_DIRECTORY };
     const refusal = this.refusalToRemove(entry, absPath);
     if (refusal !== null) return { ok: false, error: refusal };
@@ -844,6 +907,7 @@ export class WindowsFileSystem {
     const pair = this.resolveParent(absPath);
     if (!pair) return { ok: false, error: 'Cannot remove root.' };
     const [parent, childName] = pair;
+    this.noteUse(absPath, entry, 'delete');
     parent.children.delete(childName.toLowerCase());
     parent.mtime = this.now();
     return { ok: true };
@@ -853,7 +917,7 @@ export class WindowsFileSystem {
     const remote = this.remoteAt(absPath);
     if (remote !== null) return this.removeRemoteTree(remote, absPath);
     const entry = this.resolve(absPath);
-    if (!entry) return { ok: false, error: ERROR_PATH_NOT_FOUND };
+    if (!entry) return { ok: false, error: this.volumeRefusal(absPath) ?? ERROR_PATH_NOT_FOUND };
     if (entry.type !== 'directory') return { ok: false, error: ERROR_DIRECTORY };
 
     const pair = this.resolveParent(absPath);
@@ -863,6 +927,7 @@ export class WindowsFileSystem {
     if (refusal !== null) errors.push(refusal);
     if (errors.length > 0) return { ok: false, error: errors.join('\n') };
     const [parent, childName] = pair;
+    this.noteUse(absPath, entry, 'delete');
     parent.children.delete(childName.toLowerCase());
     parent.mtime = this.now();
     return { ok: true };
@@ -1009,7 +1074,7 @@ export class WindowsFileSystem {
     const remote = this.remoteAt(absPath);
     if (remote !== null) return remote.volume.write(remote.path, content);
     const pair = this.resolveParent(absPath);
-    if (!pair) return { ok: false, error: 'The system cannot find the path specified.' };
+    if (!pair) return { ok: false, error: this.volumeRefusal(absPath) ?? 'The system cannot find the path specified.' };
     const [parent, childName] = pair;
     const key = childName.toLowerCase();
     const existing = parent.children.get(key);
@@ -1029,6 +1094,7 @@ export class WindowsFileSystem {
     entry.size = content.length;
     parent.children.set(key, entry);
     parent.mtime = this.now();
+    this.noteUse(absPath, entry, 'write');
     this.inspectWritten(absPath, entry);
     return { ok: true };
   }
@@ -1052,6 +1118,7 @@ export class WindowsFileSystem {
       entry.mtime = this.now();
       // Modification re-asserts the archive bit (Windows semantics).
       entry.attributes.add('archive');
+      this.noteUse(absPath, entry, 'write');
       this.inspectWritten(absPath, entry);
       return { ok: true };
     }
@@ -1063,10 +1130,11 @@ export class WindowsFileSystem {
     const remote = this.remoteAt(absPath);
     if (remote !== null) return remote.volume.read(remote.path);
     const entry = this.resolve(absPath);
-    if (!entry) return { ok: false, error: 'The system cannot find the file specified.' };
+    if (!entry) return { ok: false, error: this.volumeRefusal(absPath) ?? 'The system cannot find the file specified.' };
     if (entry.type !== 'file') return { ok: false, error: 'Access is denied.' };
     const infected = this.openRefusal(absPath);
     if (infected !== null) return { ok: false, error: infected };
+    this.noteUse(absPath, entry, 'read');
     return { ok: true, content: entry.content };
   }
 
@@ -1074,12 +1142,13 @@ export class WindowsFileSystem {
     const remote = this.remoteAt(absPath);
     if (remote !== null) return remote.volume.remove(remote.path);
     const pair = this.resolveParent(absPath);
-    if (!pair) return { ok: false, error: 'The system cannot find the file specified.' };
+    if (!pair) return { ok: false, error: this.volumeRefusal(absPath) ?? 'The system cannot find the file specified.' };
     const [parent, childName] = pair;
     const key = childName.toLowerCase();
     const existing = parent.children.get(key);
     if (!existing) return { ok: false, error: 'The system cannot find the file specified.' };
     if (existing.type === 'directory' || this.runsImage(absPath)) return { ok: false, error: 'Access is denied.' };
+    this.noteUse(absPath, existing, 'delete');
     parent.children.delete(key);
     parent.mtime = this.now();
     return { ok: true };
@@ -1090,11 +1159,12 @@ export class WindowsFileSystem {
     const remote = this.remoteAt(absPath);
     if (remote !== null) return this.removeRemoteTree(remote, absPath);
     const pair = this.resolveParent(absPath);
-    if (!pair) return { ok: false, error: 'The system cannot find the path specified.' };
+    if (!pair) return { ok: false, error: this.volumeRefusal(absPath) ?? 'The system cannot find the path specified.' };
     const [parent, childName] = pair;
     const key = childName.toLowerCase();
     const existing = parent.children.get(key);
     if (!existing) return { ok: false, error: 'The system cannot find the path specified.' };
+    this.noteTreeRemoval(absPath, existing);
     parent.children.delete(key);
     parent.mtime = this.now();
     return { ok: true };
@@ -1107,7 +1177,7 @@ export class WindowsFileSystem {
       return { ok: false, error: ERROR_NOT_SUPPORTED };
     }
     const srcEntry = this.resolve(srcPath);
-    if (!srcEntry) return { ok: false, error: 'The system cannot find the file specified.' };
+    if (!srcEntry) return { ok: false, error: this.volumeRefusal(srcPath) ?? 'The system cannot find the file specified.' };
     if (srcEntry.type !== 'file') return { ok: false, error: 'Access is denied.' };
 
     const destEntry = this.resolve(destPath);
@@ -1135,7 +1205,7 @@ export class WindowsFileSystem {
         copy.owner = srcEntry.owner;
         copy.acl = srcEntry.acl.map((ace) => ({ ...ace, permissions: [...ace.permissions] }));
         copy.aclProtected = srcEntry.aclProtected;
-        copy.sacl = srcEntry.sacl?.map((ace) => ({ ...ace, flags: [...ace.flags], permissions: [...ace.permissions] }));
+        copy.sacl = srcEntry.sacl?.map(copiedAuditAce);
       }
     }
     return { ok: true };
@@ -1150,7 +1220,7 @@ export class WindowsFileSystem {
 
   moveFile(srcPath: string, destPath: string): { ok: boolean; error?: string } {
     const srcEntry = this.resolve(srcPath);
-    if (!srcEntry) return { ok: false, error: 'The system cannot find the file specified.' };
+    if (!srcEntry) return { ok: false, error: this.volumeRefusal(srcPath) ?? 'The system cannot find the file specified.' };
 
     const destEntry = this.resolve(destPath);
     if (destEntry && destEntry.type === 'directory') {
@@ -1172,13 +1242,14 @@ export class WindowsFileSystem {
     if (this.isRemote(srcPath) || this.isRemote(destPath)) return this.moveAcrossVolumes(srcEntry, srcPath, destPath);
 
     const pair = this.resolveParent(destPath);
-    if (!pair) return { ok: false, error: 'The system cannot find the path specified.' };
+    if (!pair) return { ok: false, error: this.volumeRefusal(destPath) ?? 'The system cannot find the path specified.' };
     const [destParent, destName] = pair;
     const existing = destParent.children.get(destName.toLowerCase());
     if (existing && (existing.type === 'directory' || existing.attributes.has('readonly'))) {
       return { ok: false, error: 'Access is denied.' };
     }
 
+    this.accessAuditor?.renamed(srcPath, srcEntry, this.actor);
     const srcPair = this.resolveParent(srcPath);
     if (srcPair) {
       const [srcParent, srcChildName] = srcPair;
@@ -1196,7 +1267,7 @@ export class WindowsFileSystem {
     const remote = this.remoteAt(absPath);
     if (remote !== null) return this.renameRemote(remote, absPath, newName);
     const pair = this.resolveParent(absPath);
-    if (!pair) return { ok: false, error: 'The system cannot find the file specified.' };
+    if (!pair) return { ok: false, error: this.volumeRefusal(absPath) ?? 'The system cannot find the file specified.' };
     const [parent, oldName] = pair;
     const oldKey = oldName.toLowerCase();
     const entry = parent.children.get(oldKey);
@@ -1210,6 +1281,7 @@ export class WindowsFileSystem {
       return { ok: false, error: ERROR_SHARING_VIOLATION };
     }
 
+    this.accessAuditor?.renamed(absPath, entry, this.actor);
     parent.children.delete(oldKey);
     entry.name = newName;
     parent.children.set(newKey, entry);
@@ -1231,6 +1303,7 @@ export class WindowsFileSystem {
     const toDelete: string[] = [];
     for (const [key, child] of dir.children) {
       if (child.type === 'file' && regex.test(child.name)) {
+        this.noteUse(`${dirPath.replace(/\\$/, '')}\\${child.name}`, child, 'delete');
         toDelete.push(key);
       }
     }
@@ -1360,6 +1433,7 @@ export class WindowsFileSystem {
    */
   listDrives(): string[] {
     return [...this.drives.keys()]
+      .filter((d) => !this.isLockedDrive(d))
       .map((d) => d.replace(/:.*$/, ':').toUpperCase())
       .sort();
   }
@@ -1445,6 +1519,18 @@ export class WindowsFileSystem {
     return canonicalOrder([...explicit, ...inheritedBy(this.aclOf(parent), entry.type === 'directory')]);
   }
 
+  attachPrincipalNaming(principalKey: PrincipalKey): void {
+    this.principalKey = principalKey;
+  }
+
+  sameAccount(left: string, right: string): boolean {
+    return this.principalKey(left) === this.principalKey(right);
+  }
+
+  private keysOf(principals: Iterable<string>): ReadonlySet<string> {
+    return new Set([...principals].map((principal) => this.principalKey(principal)));
+  }
+
   private aclParentOf(absPath: string): string | null {
     const cut = absPath.lastIndexOf('\\');
     const parent = cut <= 2 ? absPath.substring(0, 3) : absPath.substring(0, cut);
@@ -1457,8 +1543,10 @@ export class WindowsFileSystem {
     if (!entry) return false;
     const acl = this.aclOf(absPath).filter((ace) => !(ace.inherit ?? []).includes('IO'));
     if (acl.length === 0) return entry.aclProtected !== true;
-    const applies = (ace: WinACE): boolean => identities.has(accountNameOf(ace.principal));
-    const deniedTo = (ace: WinACE): boolean => applies(ace) || denyOnly.has(accountNameOf(ace.principal));
+    const held = this.keysOf(identities);
+    const heldForDenial = this.keysOf(denyOnly);
+    const applies = (ace: WinACE): boolean => held.has(this.principalKey(ace.principal));
+    const deniedTo = (ace: WinACE): boolean => applies(ace) || heldForDenial.has(this.principalKey(ace.principal));
     if (acl.some((ace) => ace.type === 'deny' && deniedTo(ace) && grantsRight(ace.permissions, right))) return false;
     return acl.some((ace) => ace.type === 'allow' && applies(ace) && grantsRight(ace.permissions, right));
   }
@@ -1500,9 +1588,17 @@ export class WindowsFileSystem {
     return true;
   }
 
-  /** La SACL effective d'un objet — vide quand rien n'est audité. */
-  getSacl(absPath: string): WinAuditACE[] {
-    return [...(this.resolve(absPath)?.sacl ?? [])];
+  saclOf(absPath: string): WinAuditACE[] {
+    const entry = this.resolve(absPath);
+    if (!entry || this.isRemote(absPath)) return [];
+    const explicit = (entry.sacl ?? []).map(copiedAuditAce);
+    const parent = this.aclParentOf(absPath);
+    return parent === null ? explicit : [...explicit, ...inheritedBy(this.saclOf(parent), entry.type === 'directory')];
+  }
+
+  effectiveDescriptorOf(absPath: string): WinSecurityDescriptor | null {
+    const own = this.securityDescriptorOf(absPath);
+    return own === null ? null : { ...own, acl: this.aclOf(absPath), sacl: this.saclOf(absPath) };
   }
 
   /** Remplace la SACL d'un objet ; `Set-Acl` passe par là. */
@@ -1510,33 +1606,15 @@ export class WindowsFileSystem {
     if (this.isRemote(absPath)) return false;
     const entry = this.resolve(absPath);
     if (!entry) return false;
-    entry.sacl = rules.map((r) => ({ ...r, flags: [...r.flags], permissions: [...r.permissions] }));
+    entry.sacl = rules.map(copiedAuditAce);
     return true;
   }
 
-  /**
-   * L'objet est-il audité pour cet accès ?
-   *
-   * Un droit surveillé couvre l'accès demandé s'il le nomme, ou s'il
-   * vaut `FullControl` — comme dans une DACL. `Everyone` couvre tout le
-   * monde, ce qui est la façon habituelle de poser une SACL.
-   */
-  isAudited(absPath: string, principal: string, access: string): boolean {
-    const sacl = this.resolve(absPath)?.sacl ?? [];
-    if (sacl.length === 0) return false;
-    const who = principal.toLowerCase();
-    const want = access.toLowerCase();
-    return sacl.some((a) => {
-      const p = a.principal.toLowerCase();
-      if (p !== 'everyone' && p !== who && !who.endsWith(`\\${p}`)) return false;
-      if (!a.flags.includes('success')) return false;
-      return a.permissions.some((r) => {
-        const lr = r.toLowerCase();
-        return lr === 'fullcontrol' || lr === want
-          || (want === 'readdata' && (lr === 'read' || lr === 'readandexecute'))
-          || (want === 'delete' && (lr === 'modify' || lr === 'write'));
-      });
-    });
+  isAudited(absPath: string, identities: ReadonlySet<string>, right: AuditedRight, outcome: 'success' | 'failure'): boolean {
+    const held = this.keysOf(identities);
+    return this.saclOf(absPath).some((rule) => !(rule.inherit ?? []).includes('IO')
+      && rule.flags.includes(outcome) && held.has(this.principalKey(rule.principal))
+      && (fileRightsMask(rule.permissions) & AUDITED_RIGHT_MASK[right]) !== 0);
   }
 
   addACE(absPath: string, ace: WinACE): boolean {
@@ -1573,12 +1651,12 @@ export class WindowsFileSystem {
     const entry = this.resolve(absPath);
     if (!entry) return false;
     const before = entry.acl.length;
-    entry.acl = entry.acl.filter(a => accountNameOf(a.principal) !== accountNameOf(principal));
+    entry.acl = entry.acl.filter(a => !this.sameAccount(a.principal, principal));
     return entry.acl.length !== before;
   }
 
   checkAccess(absPath: string, principal: string, groups: string[], need: 'read' | 'write', denyOnly: readonly string[] = []): boolean {
-    return this.accessAllowed(absPath, new Set([principal, 'everyone', ...groups].map(accountNameOf)), need, new Set(denyOnly.map(accountNameOf)));
+    return this.accessAllowed(absPath, new Set([principal, 'everyone', ...groups]), need, new Set(denyOnly));
   }
 
 

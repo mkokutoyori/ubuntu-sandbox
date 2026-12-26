@@ -40,6 +40,7 @@ class SharedPrintQueue {
 /** Owned by one `WindowsServer`'s `Print-Services` role install — every shared printer's queue. */
 export class WindowsPrintServerRole {
   private readonly printers = new Map<string, SharedPrintQueue>();
+  private readonly shareNames = new Map<string, string>();
 
   /** `Add-Printer -ShareName <name>` — exposes a new shared queue, reachable via LPD on this printer's queue name. */
   addPrinter(shareName: string): PrintOpResult {
@@ -48,8 +49,11 @@ export class WindowsPrintServerRole {
       return { ok: false, message: `Add-Printer : Printer "${shareName}" already exists.` };
     }
     this.printers.set(key, new SharedPrintQueue());
+    this.shareNames.set(key, shareName);
     return { ok: true, message: '' };
   }
+
+  sharedPrinters(): string[] { return [...this.shareNames.values()]; }
 
   hasPrinter(shareName: string): boolean { return this.printers.has(shareName.toLowerCase()); }
 

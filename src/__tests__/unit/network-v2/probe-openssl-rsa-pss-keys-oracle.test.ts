@@ -8,6 +8,8 @@
  *
  * MESURÉ : avant correctif (6b3892711), 82 des 83 cas tombent : le type de clé n'existait pas. Celui qui passe des
  * deux côtés est un TÉMOIN : une option RSA-PSS refusée pour une clé RSA ordinaire.
+ * Trois cas ajoutés (above.sig, above2048.sig, long.sig) : une signature plus grande que le module, et une plus longue que
+ * lui, dont dgst ne lit que les premiers octets ; les trois tombent sur 75031aadf.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { rmSync } from 'node:fs';
@@ -37,6 +39,9 @@ describe.skipIf(!hasOpenssl)('openssl : clés RSA-PSS face à un openssl réel',
     oracle = new OpenSslOracle();
     oracle.write('msg', 'virement\n');
     oracle.write('d32', '0123456789abcdef0123456789abcdef');
+    oracle.write('above.sig', new Uint8Array(128).fill(0xff));
+    oracle.write('above2048.sig', new Uint8Array(256).fill(0xff));
+    oracle.write('long.sig', new Uint8Array(600).fill(1));
     oracle.prepare(PREPARATION);
   }, 60_000);
 
@@ -54,6 +59,7 @@ describe.skipIf(!hasOpenssl)('openssl : clés RSA-PSS face à un openssl réel',
   it.each([
     'dgst -sha512 -sign strict.key msg', 'dgst -sha256 -sign old.key msg', 'dgst -sha256 -sign huge.key msg', 'dgst -sha512 -verify strict.pub -signature s.sig msg', 'dgst -sha256 -verify strict.pub -signature s.sig msg',
     'dgst -sha256 -verify strict.pub -signature s40.sig msg', 'dgst -sha256 -verify free.pub -signature f.sig msg', 'dgst -sha256 -verify free.pub -signature s.sig msg',
+    'dgst -sha256 -verify free.pub -signature above.sig msg', 'dgst -sha256 -verify free.pub -signature above2048.sig msg', 'dgst -sha256 -verify free.pub -signature long.sig msg',
     ...['20', 'x931', 'none', 'pkcs1'].map((value) => `dgst -sha256 -sigopt ${value === '20' ? 'rsa_pss_saltlen' : 'rsa_padding_mode'}:${value} -sign strict.key msg`),
     'dgst -sha256 -sigopt rsa_mgf1_md:sha1 -sign strict.key msg', 'dgst -sha256 -sigopt rsa_pss_saltlen:auto -verify strict.pub -signature s40.sig msg', 'dgst -sha256 -sigopt rsa_pss_saltlen:20 -verify strict.pub -signature s.sig msg',
     'dgst -sha256 -sigopt rsa_pss_saltlen:max -verify strict.pub -signature s.sig msg', 'dgst -sha256 -sigopt rsa_pss_saltlen:40 -verify strict.pub -signature s40.sig msg',

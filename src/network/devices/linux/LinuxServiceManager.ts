@@ -67,6 +67,10 @@ import { whenReady, type Eventual } from '@/events/Eventual';
 import { rememberingText } from '@/network/core/Remembered';
 
 import type { EnabledState, ServiceState } from '../os/OSService';
+import { DEFAULT_LISTENER } from '@/database/oracle/listener/ListenerConfiguration';
+import { listenerUnit } from '@/database/oracle/listener/ListenerUnit';
+import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
+import { renderInstalledUnit } from './service/InstalledUnit';
 import { ManagerEnvironment } from './systemd/ManagerEnvironment';
 import { GENERATOR_LATE_DIR, SYSV_GENERATOR, SysvGenerator, isGeneratedFile } from './systemd/SysvGenerator';
 import { DEFAULT_TARGET_LINK } from './systemd/UnitFileInstaller';
@@ -572,6 +576,8 @@ const PACKAGED_UNITS: DefaultUnit[] = [
 ];
 
 /** Extra units only installed on machines flagged as servers. */
+const BOOT_LISTENER = listenerUnit(ORACLE_CONFIG.SID, DEFAULT_LISTENER, 1521);
+
 const SERVER_UNITS: DefaultUnit[] = [
   {
     name: 'smbd',
@@ -712,6 +718,15 @@ const SERVER_UNITS: DefaultUnit[] = [
     installedLocally: true,
   },
   {
+    name: BOOT_LISTENER.name,
+    description: BOOT_LISTENER.description,
+    type: 'simple',
+    execStart: BOOT_LISTENER.execStart,
+    user: BOOT_LISTENER.user,
+    enabledByDefault: true,
+    verbatim: renderInstalledUnit(BOOT_LISTENER),
+  },
+  {
     name: 'freeradius',
     description: 'FreeRADIUS multi-protocol policy server',
     type: 'forking',
@@ -800,7 +815,8 @@ export const SERVICE_LISTENERS: Readonly<Record<string, ServiceListenerSpec>> = 
     processName: 'nfsd',
     sockets: [{ port: 2049, protocol: 'tcp' }, { port: 20048, protocol: 'tcp' }],
   },
-  'oracle-ohasd': { processName: 'tnslsnr', sockets: [{ port: 1521, protocol: 'tcp' }] },
+  'oracle-ohasd': { processName: 'init.ohasd', sockets: [] },
+  ...(BOOT_LISTENER.listener === undefined ? {} : { [BOOT_LISTENER.name]: BOOT_LISTENER.listener }),
   vsftpd: { processName: 'vsftpd', sockets: [{ port: 21, protocol: 'tcp' }] },
   smbd: { processName: 'smbd', sockets: [{ port: 445, protocol: 'tcp' }, { port: 139, protocol: 'tcp' }] },
 };
@@ -1135,7 +1151,7 @@ export class LinuxServiceManager {
   }
 
   takeFirstBootEvents(): readonly DomainEvent[] {
-    const events = this.announcedBeforeTheBus.map((event) => ({ ...event, payload: { ...event.payload, deviceId: this.deviceId } }) as DomainEvent);
+    const events = this.announcedBeforeTheBus.map((event) => ({ ...event, payload: { ...event.payload, deviceId: this.deviceId } }) as unknown as DomainEvent);
     this.announcedBeforeTheBus = [];
     return events;
   }
@@ -1298,8 +1314,9 @@ export class LinuxServiceManager {
   }
 
   private graphNode(u: LinuxService): UnitNode {
-    if (!u.name.endsWith('.target')) return u;
-    const entries = [ETC_UNIT_DIR, SYSTEM_UNIT_DIR].flatMap((directory) => this.vfs.listDirectory(`${directory}/${u.name}.wants`) ?? []);
+    const entries = [ETC_UNIT_DIR, SYSTEM_UNIT_DIR].flatMap((directory) => this.vfs.listDirectory(`${directory}/${fullUnitName(u.name)}.wants`) ?? []);
+    const ordersItsWants = u.name.endsWith('.target');
+    if (entries.length === 0 && !ordersItsWants) return u;
     const linked = entries.map((e) => e.name.replace(/\.service$/, '')).filter((name) => this.units.has(name));
     const wants = [...new Set([...u.wants, ...linked])];
     return {
@@ -1309,7 +1326,7 @@ export class LinuxServiceManager {
       bindsTo: u.bindsTo,
       partOf: u.partOf,
       conflicts: u.conflicts,
-      after: [...new Set([...u.after, ...u.requires, ...wants, ...u.bindsTo])],
+      after: ordersItsWants ? [...new Set([...u.after, ...u.requires, ...wants, ...u.bindsTo])] : u.after,
       before: u.before,
     };
   }
@@ -2903,7 +2920,8 @@ export class LinuxServiceManager {
   private isWantedAtBoot(unit: LinuxService, reached: ReadonlySet<string>): boolean {
     const wantedBy = this.installDirectories().filter((dir) => this.vfs.existsNoFollow(`${dir}/${fullUnitName(unit.name)}`))
       .map((dir) => dir.slice(dir.lastIndexOf('/') + 1).replace(/\.(wants|requires)$/, ''));
-    return wantedBy.length === 0 || wantedBy.some((target) => !BOOT_TARGETS.has(target) || reached.has(target));
+    return wantedBy.length === 0 || wantedBy.some((target) =>
+      (unitSuffix(target) === 'service' ? reached.has(unitName(target)) : !BOOT_TARGETS.has(target) || reached.has(target)));
   }
 
   private isWantedByDistribution(unit: LinuxService, reached: ReadonlySet<string>): boolean {

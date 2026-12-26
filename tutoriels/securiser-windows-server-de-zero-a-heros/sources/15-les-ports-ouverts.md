@@ -60,7 +60,7 @@ C'est maintenant que le métier commence. Pour chaque port, une seule question c
 |------|---------|-----------------|----------|
 | 22 TCP | SSH | les bureaux | garder, limiter |
 | 135 TCP | RPC, l'aiguilleur des services de Windows | Windows lui-même, en local | garder, fermer au pare-feu |
-| 139 TCP | partage de fichiers par NetBIOS | **personne** | **fermer** |
+| 139 TCP, 137 et 138 UDP | partage de fichiers par NetBIOS, et l'annonce des noms qui va avec | **personne** | **fermer** |
 | 445 TCP | partage de fichiers SMB | les bureaux, la sauvegarde | garder, limiter |
 | 3389 TCP | Bureau à distance | les bureaux | garder, limiter |
 | 5986 TCP | WinRM en HTTPS | `PC-ADMIN` | garder, limiter |
@@ -76,7 +76,7 @@ Le 135 est un cas à part : des services internes de Windows s'appuient sur RPC,
 
 ### Fermer le 139 : adieu NetBIOS
 
-Dans les années 1980, les PC se parlaient par **NetBIOS**, un système où chaque machine criait son nom sur le réseau. Le partage de fichiers passait alors par le port 139. Depuis Windows 2000, il passe directement par le 445, et NetBIOS n'est gardé que par politesse envers des machines qui n'existent plus. `nbtstat -n` montre ce que notre serveur continue pourtant à crier :
+Dans les années 1980, les PC se parlaient par **NetBIOS**, un système où chaque machine criait son nom sur le réseau. Le partage de fichiers passait alors par le port 139, les noms et les annonces par les ports UDP 137 et 138. Depuis Windows 2000, il passe directement par le 445, et NetBIOS n'est gardé que par politesse envers des machines qui n'existent plus. `nbtstat -n` montre ce que notre serveur continue pourtant à crier :
 
 {{step:ch15-nbtstat}}
 
@@ -108,7 +108,7 @@ Au cabinet, les noms sont donnés par le DNS ou par le fichier `hosts`. Nous pou
 
 {{step:ch15-apres}}
 
-Les ports 139, 5353 et 5355 ont disparu. En UDP, il ne reste que l'heure.
+Les ports 137, 138, 139, 5353 et 5355 ont disparu. En UDP, il ne reste que l'heure.
 
 Avons-nous cassé quelque chose ? C'est la question à se poser après chaque fermeture. Le partage de la comptabilité doit toujours répondre, par le 445 :
 
@@ -125,7 +125,7 @@ Le 139 n'est plus là. Restent le 135 et le 445, ouverts à Internet tout entier
 - `netstat -ano` et `Get-NetTCPConnection -State Listen` montrent l'intérieur ; `tasklist /svc` dit quels services se cachent dans un `svchost` ; `nmap` montre l'extérieur. Il faut les deux points de vue.
 - `0.0.0.0` et `[::]` : toutes les adresses ; `127.0.0.1` : le serveur seul.
 - Pour chaque port : **qui en a besoin ?** Personne : on arrête le programme. Quelques-uns : on le garde, et on trie au pare-feu.
-- **NetBIOS** (139) se coupe carte par carte avec `SetTcpipNetbios`, valeur 2 ; le partage continue par le 445.
+- **NetBIOS** (137 à 139) se coupe carte par carte avec `SetTcpipNetbios`, valeur 2 ; le partage continue par le 445.
 - **LLMNR** (5355) et **mDNS** (5353) laissent n'importe qui se faire passer pour un serveur ; `EnableMulticast` et `EnableMDNS` à 0 les font taire.
 - Après chaque fermeture, on vérifie que ce qui doit marcher marche encore.
 :::

@@ -43,6 +43,15 @@ describe('every view of a Linux machine reads the clock that date -s set', () =>
     expect(await pc.executeCommand('sudo journalctl -n 1 --no-pager -o short-iso')).toContain('2030-01-01T12:00');
   });
 
+  it('the audit records of the kernel carry it, in the journal', async () => {
+    const pc = new LinuxPC('linux-pc', 'PC1');
+    await pc.executeCommand(SET);
+    await pc.executeCommand('sudo true');
+    const audited = (await pc.executeCommand('sudo journalctl -n 20 --no-pager -o short-iso')).split('\n').filter((line) => line.includes('USER_CMD'));
+    expect(audited.length).toBeGreaterThan(1);
+    expect(audited.at(-1)).toContain('2030-01-01T12:00');
+  });
+
   it('syslog and auth.log lines carry it', async () => {
     const pc = new LinuxPC('linux-pc', 'PC1');
     await pc.executeCommand(SET);

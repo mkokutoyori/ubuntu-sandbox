@@ -155,7 +155,9 @@ describe('Active Directory cmdlets evaluate what they accept', () => {
     await run(ps1, 'New-ADGroup -Name GG-X -GroupScope Global');
     await run(ps1, `New-ADUser -Name "Awa Compta" -SamAccountName awa -AccountPassword ${SAFE} -Enabled $true`);
     await run(ps1, 'Add-ADGroupMember -Identity GG-X -Members awa');
-    expect(await run(ps1, 'Get-ADGroupMember -Identity GG-X')).toMatch(/awa\s+Awa Compta/);
+    const members = await run(ps1, 'Get-ADGroupMember -Identity GG-X');
+    expect(members).toMatch(/^name +: Awa Compta$/m);
+    expect(members).toMatch(/^SamAccountName +: awa$/m);
   });
 
   it('Get-ADOrganizationalUnit -Filter and -SearchBase narrow the list', async () => {

@@ -8,7 +8,8 @@ import { VERIFY_ERROR, verifyErrorText } from '@/network/pki/validation/verifica
 import { HandshakeNarration, type NarrationSettings, type ServerNarration } from './HandshakeNarration';
 import { openFailed, printErrors, type QueuedError } from './OpenSslErrorQueue';
 import type { OpenSslHost, TcpListenerPort } from './OpenSslHost';
-import { sslError } from './OpenSslSClientReport';
+import { receivedAlertErrors, sslError } from './OpenSslSClientReport';
+import type { AlertDescription } from '@/network/tls/alerts';
 import type { ReportingVerifier } from './PeerVerification';
 import {
   connectionInformation, connectionSummary, HTTP_REQUEST, serverHandshakeErrors, statisticsLines, statusPage, UNEXPECTED_END, WRONG_VERSION_NUMBER,
@@ -36,7 +37,7 @@ export interface ServingSettings {
   readonly cacheSize: number;
   readonly recordMessage: (text: string, otherwise: (text: string) => void) => void;
   readonly suitability: (schemes: readonly string[], tls13: boolean) => readonly string[];
-  readonly configuration: (say: (...lines: readonly string[]) => void) => { readonly config: TlsServerConfig; readonly verifier: ReportingVerifier | null };
+  readonly configuration: (say: (...lines: readonly string[]) => void, sayPsk: (...lines: readonly string[]) => void) => { readonly config: TlsServerConfig; readonly verifier: ReportingVerifier | null };
 }
 
 const CLEAR_TEXT = 'Lets print some clear text\n';
@@ -56,6 +57,7 @@ interface Active {
   readonly tracer: HandshakeTracer | null;
   readonly narration: ServerNarration | null;
   readonly verificationLines: string[];
+  readonly pskLines: string[];
   received: string;
   firstBytes: string;
   finished: boolean;
@@ -104,9 +106,13 @@ export class SServerConsole {
     const { settings } = this;
     if (settings.nonBlocking && !settings.silent) this.notice('Turned on non blocking io');
     const verificationLines: string[] = [];
+    const pskLines: string[] = [];
     const { config, verifier } = settings.configuration((...lines) => {
       if (settings.narration === null) this.notice(...lines);
       else verificationLines.push(...lines);
+    }, (...lines) => {
+      if (settings.narration === null) this.report(...lines);
+      else pskLines.push(...lines);
     });
     this.caches.add(config.legacySessionStore);
     const session = new TlsServerSession(config);
@@ -116,8 +122,9 @@ export class SServerConsole {
     const channel = new TlsServerChannel(followed, session, {
       onHandshakeComplete: () => this.established(active), onHandshakeRejected: () => this.rejected(active), onData: (bytes) => this.received(active, bytesToFileText(bytes)),
       onCloseNotify: () => this.closedByPeer(active), onForeignBytes: () => this.foreign(active),
+      onRenegotiationHello: () => this.report('Read BLOCK'), onFatalAlert: (description) => this.aborted(active, description),
     });
-    const active: Active = { socket, session, channel, verifier, tracer, narration, verificationLines, received: '', firstBytes: '', finished: false, announced: false };
+    const active: Active = { socket, session, channel, verifier, tracer, narration, verificationLines, pskLines, received: '', firstBytes: '', finished: false, announced: false };
     this.current = active;
     this.follow(active);
     socket.onClose(() => this.disconnected(active));
@@ -152,11 +159,11 @@ export class SServerConsole {
   }
 
   private follow(active: Active): void {
-    const { tracer, narration, session, verificationLines } = active;
+    const { tracer, narration, session, verificationLines, pskLines } = active;
     if (tracer === null || narration === null) return;
     const flush = (): void => this.notice(...verificationLines.splice(0));
     const negotiated = session.negotiatedVersion === null ? null : { version: PROTOCOL_VERSION_WIRE[session.negotiatedVersion], suite: session.negotiatedCipherSuite };
-    narration.arrived(tracer.drain(), negotiated, (message) => { if (message === HANDSHAKE_MESSAGE.certificate) flush(); });
+    narration.arrived(tracer.drain(), negotiated, (message) => { if (message === HANDSHAKE_MESSAGE.certificate) flush(); if (message === HANDSHAKE_MESSAGE.clientKeyExchange) this.report(...pskLines.splice(0)); });
     flush();
   }
 
@@ -219,6 +226,16 @@ export class SServerConsole {
     this.failed(active, [/^(GET|POST|HEAD|PUT) /.test(active.firstBytes) ? HTTP_REQUEST : WRONG_VERSION_NUMBER]);
   }
 
+  private aborted(active: Active, description: AlertDescription): void {
+    this.follow(active);
+    if (active.finished) return;
+    if (this.settings.mode === 'conversation') {
+      this.report('ERROR');
+      this.notice(printErrors(this.host, receivedAlertErrors(description)));
+    }
+    this.release(active, this.settings.mode === 'conversation');
+  }
+
   private failed(active: Active, errors: readonly QueuedError[]): void {
     if (active.finished) return;
     const { mode, silent } = this.settings;
@@ -226,7 +243,8 @@ export class SServerConsole {
     const queue = errors.length === 0 ? [] : [printErrors(this.host, errors)];
     if (mode === 'reversed') this.notice('CONNECTION FAILURE', ...queue);
     else if (mode !== 'conversation') { if (!silent) this.notice(...queue); }
-    else this.notice('ERROR', ...(verification === VERIFY_ERROR.OK ? [] : [`verify error:${verifyErrorText(verification)}`]), ...queue);
+    else if (this.settings.readsEarlyData && !(active.session.tooMuchEarlyData && !active.session.acceptsEarlyData) && (active.session.negotiatedVersion === null || active.session.acceptsEarlyData)) this.notice('Error reading early data', ...queue);
+    else this.notice(...(active.session.tooMuchEarlyData ? ['Early data was rejected'] : []), 'ERROR', ...(verification === VERIFY_ERROR.OK ? [] : [`verify error:${verifyErrorText(verification)}`]), ...queue);
     this.release(active, mode === 'conversation');
   }
 

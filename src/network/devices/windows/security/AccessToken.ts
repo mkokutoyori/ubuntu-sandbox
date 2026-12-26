@@ -32,6 +32,14 @@ export interface TokenAlias {
   readonly name: string;
 }
 
+export interface TokenDomainGroup extends TokenAlias {
+  readonly domainLocal: boolean;
+}
+
+export function isBuiltinAlias(sid: string): boolean {
+  return sid.startsWith(BUILTIN_DOMAIN_PREFIX);
+}
+
 export interface LocalLogonTokenInput {
   readonly userSid: string;
   readonly aliases: readonly TokenAlias[];
@@ -39,6 +47,7 @@ export interface LocalLogonTokenInput {
   readonly filtered: boolean;
   readonly rights: UserRightsAssignment;
   readonly localAccount?: boolean;
+  readonly domainGroups?: readonly TokenDomainGroup[];
 }
 
 export const EVERYONE_SID = 'S-1-1-0';
@@ -102,6 +111,9 @@ export function buildLogonToken(input: LocalLogonTokenInput): AccessToken {
   );
   if (local) groups.push(wellKnown(LOCAL_ACCOUNT_SID, 'NT AUTHORITY\\Local account'));
   if (input.logon !== 'network') groups.push(wellKnown('S-1-2-0', 'LOCAL'));
+  groups.push(...(input.domainGroups ?? []).map((group): TokenGroup => (group.domainLocal
+    ? { sid: group.sid, name: group.name, type: 'Alias', attributes: `${ENABLED}, Local Group`, denyOnly: false }
+    : { sid: group.sid, name: group.name, type: 'Group', attributes: ENABLED, denyOnly: false })));
   if (local) groups.push(wellKnown('S-1-5-64-10', 'NT AUTHORITY\\NTLM Authentication'));
 
   const allSids = new Set([input.userSid, ...groups.map((group) => group.sid)]);

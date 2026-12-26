@@ -129,9 +129,9 @@ export class RegisterScheduledTaskCmdlet implements ICmdlet {
 
   execute(ctx: CmdletContext): PSValue {
     const tasks = requireTasks(ctx);
-    const name = psValueToString(ctx.named['taskname'] ?? '');
+    const name = psValueToString(ctx.named['taskname'] ?? ctx.positional[0] ?? '');
     if (!name) { ctx.emitError('Register-ScheduledTask requires -TaskName'); return null; }
-    const taskPath = psValueToString(ctx.named['taskpath'] ?? '\\');
+    const taskPath = psValueToString(ctx.named['taskpath'] ?? ctx.positional[1] ?? '\\');
 
     const actionRaw = ctx.named['action'];
     const action = (Array.isArray(actionRaw) ? actionRaw[0] : actionRaw) as ScheduledTaskAction | undefined;
@@ -800,7 +800,7 @@ export class GetCimInstanceCmdlet implements ICmdlet {
     }
     if (className === 'win32_computersystem') {
       const hostname = ctx.providers.network?.getHostname?.() ?? '';
-      const membership = ctx.providers.computer?.getDomainInfo?.() ?? null;
+      const domain = ctx.providers.computer?.domainDnsName() ?? null;
       const registry = ctx.providers.registry;
       const values = registry?.getItemPropertyValues?.(CURRENT_VERSION_KEY) ?? {};
       // Constructeur, modele, type et memoire viennent de l'inventaire
@@ -813,10 +813,10 @@ export class GetCimInstanceCmdlet implements ICmdlet {
         ...chassis,
         Name:                hostname,
         DNSHostName:         hostname,
-        Domain:              membership?.dnsName ?? 'WORKGROUP',
-        PartOfDomain:        membership !== null,
-        Workgroup:           membership === null ? 'WORKGROUP' : null,
-        DomainRole:          membership === null ? 0 : 1,
+        Domain:              domain ?? 'WORKGROUP',
+        PartOfDomain:        domain !== null,
+        Workgroup:           domain === null ? 'WORKGROUP' : null,
+        DomainRole:          ctx.providers.computer?.domainRole() ?? 0,
         PrimaryOwnerName:    String(values['RegisteredOwner'] ?? 'User'),
       } as Record<string, PSValue>;
     }

@@ -56,7 +56,7 @@ describe('the programs', () => {
   it('a program without the file behind its link is missing', async () => {
     const type = machine();
     await type('rm /usr/bin/gawk');
-    expect(await type("awk 'BEGIN{print 1}'")).toBe('bash: awk: command not found');
+    expect(await type("awk 'BEGIN{print 1}'")).toBe('-bash: awk: command not found');
   });
 
   it('ssh-agent is setgid _ssh', async () => {

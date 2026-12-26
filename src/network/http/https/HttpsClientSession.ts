@@ -51,6 +51,7 @@ export class HttpsClientSession {
   private tls: TlsClientSession | null = null;
   private lastTls: TlsClientSession | null = null;
   private handshakeCompletedMs: number | null = null;
+  private resetDuringHandshake = false;
   private channel: TlsClientChannel | null = null;
   private http2: Http2Connection | null = null;
   private failure: HttpsConnectFailure | null = null;
@@ -95,6 +96,7 @@ export class HttpsClientSession {
     runTlsHandshakeOverSocket(socket, tls, (records) => { trailing.push(...records); });
     this.handshakeCompletedMs = simulationNowMs();
 
+    this.resetDuringHandshake = tls.result === null && socket.closeReason === 'rst';
     if (tls.result !== 'success') {
       this.failure = 'tls';
       socket.close();
@@ -240,6 +242,10 @@ export class HttpsClientSession {
 
   get connectionIsOpen(): boolean {
     return this.socket !== null && this.socket.state === 'established';
+  }
+
+  get handshakeWasReset(): boolean {
+    return this.resetDuringHandshake;
   }
 
   get handshakeCompletedAtMs(): number | null {

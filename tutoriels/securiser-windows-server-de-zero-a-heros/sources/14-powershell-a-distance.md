@@ -60,7 +60,7 @@ Mais par SSH, le même compte recevait un jeton complet ?
 
 Oui, et c'est toute la différence. OpenSSH ouvre lui-même la session, comme si vous étiez au clavier. WinRM reçoit une connexion réseau ordinaire, et la règle s'applique.
 
-Une valeur du registre lève cette protection. Pesons le pour et le contre avant d'y toucher :
+Une valeur du registre lève cette protection : c'est `LocalAccountTokenFilterPolicy`, celle que le chapitre 9 vous disait de laisser tranquille. Pesons le pour et le contre avant d'y toucher :
 
 | | Avec la protection | Sans la protection |
 |---|---|---|
@@ -117,7 +117,7 @@ Copier un fichier du serveur vers son poste, c'est aussi faire sortir une donné
 
 ### Se passer de la confiance aveugle
 
-`TrustedHosts` nous fait croire sur parole que `192.168.20.10` est bien notre serveur. Donnons-lui une vraie carte d'identité : un **certificat**. Nous le signons nous-mêmes, faute d'autorité pour l'instant :
+`TrustedHosts` nous fait croire sur parole que `192.168.20.10` est bien notre serveur. Donnons-lui une vraie carte d'identité : un **certificat**. D'ordinaire, un certificat est signé par une **autorité de certification**, un organisme auquel les deux machines font confiance. Faute d'en avoir une, nous le signons nous-mêmes :
 
 {{step:ch14-certificat}}
 

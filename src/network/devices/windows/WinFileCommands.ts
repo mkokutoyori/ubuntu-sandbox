@@ -22,6 +22,8 @@ import {
 } from './win32ErrorText';
 
 /** Context provided to all Windows file command modules */
+export type CommandInput = (prompt: string, preceding?: string, secret?: boolean) => Promise<{ answer: string | null; flushed: boolean }>;
+
 export interface WinFileCommandContext {
   fs: WindowsFileSystem;
   cwd: string;
@@ -34,7 +36,7 @@ export interface WinFileCommandContext {
   setExitCode(code: number): void;
   readonly inScript: boolean;
   readonly timezone: string;
-  ask(prompt: string, preceding?: string): Promise<{ answer: string | null; flushed: boolean }>;
+  ask: CommandInput;
 }
 
 // ─── cd / chdir ────────────────────────────────────────────────────
@@ -45,9 +47,9 @@ export function locateDirectory(ctx: WinFileCommandContext, text: string): Direc
   if (hasWildcard(text)) return { error: ERROR_INVALID_NAME };
   const absolute = ctx.fs.normalizePath(text, ctx.cwd);
   if (uncRootOf(absolute) !== null) return { error: CMD_UNC_CURRENT_DIRECTORY };
-  if (!ctx.fs.hasDrive(absolute[0])) return { error: ERROR_INVALID_DRIVE };
+  if (!ctx.fs.hasDrive(absolute[0])) return { error: ctx.fs.volumeRefusal(absolute) ?? ERROR_INVALID_DRIVE };
   const entry = ctx.fs.resolve(absolute);
-  if (entry === null) return { error: ctx.fs.remoteRefusal(absolute) ?? ERROR_PATH_NOT_FOUND };
+  if (entry === null) return { error: ctx.fs.volumeRefusal(absolute) ?? ERROR_PATH_NOT_FOUND };
   if (entry.type !== 'directory') return { error: ERROR_DIRECTORY };
   return { path: ctx.fs.canonicalPath(absolute) };
 }
@@ -199,7 +201,7 @@ export function cmdDel(ctx: WinFileCommandContext, args: string[]): string {
   const pattern = pathParts.join(' ');
 
   // Check for wildcard
-  if (pattern.includes('*') || pattern.includes('?')) {
+  if (/[*?]/.test(pattern.replace(/^\\\\\?\\/, ''))) {
     const count = ctx.fs.deleteGlob(ctx.cwd, pattern);
     return count > 0 ? '' : 'Could Not Find ' + pattern;
   }

@@ -181,15 +181,15 @@ describe('completion resolves unqualified names in the CURRENT_SCHEMA', () => {
   it('DESC, DROP TABLE and EXEC follow the current schema too', () => {
     const sub = localSqlPlus();
     sub.processLine('ALTER SESSION SET CURRENT_SCHEMA = APP;');
-    expect(texts(sub, 'desc ord')).toEqual(['ORDERS', 'ORDER_LINES']);
-    expect(texts(sub, 'DROP TABLE ord')).toEqual(['ORDERS', 'ORDER_LINES']);
+    expect(texts(sub, 'desc ord').slice(0, 2)).toEqual(['ORDERS', 'ORDER_LINES']);
+    expect(texts(sub, 'DROP TABLE ord').slice(0, 2)).toEqual(['ORDERS', 'ORDER_LINES']);
     expect(texts(sub, 'EXEC purg')).toEqual(['PURGE_ORDERS']);
   });
 
   it('a grammar candidate says what it is', () => {
     const sub = localSqlPlus();
     sub.processLine('ALTER SESSION SET CURRENT_SCHEMA = APP;');
-    expect(sub.getCompletionItems?.('desc ord').map((item) => item.kind)).toEqual(['table', 'table']);
+    expect(sub.getCompletionItems?.('desc ord').map((item) => item.kind)).toEqual(['table', 'table', 'schema', 'schema', 'schema']);
   });
 
   it('a grammar completion reads the line up to the caret', () => {

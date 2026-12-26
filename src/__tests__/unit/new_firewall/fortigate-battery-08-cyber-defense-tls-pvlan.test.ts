@@ -123,7 +123,7 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       const closed = await pwsh(winAdmin)('Test-NetConnection -ComputerName 10.10.10.15 -Port 443 -WarningAction SilentlyContinue');
       expect(closed).toMatch(/TcpTestSucceeded\s*:\s*False/i);
       const thumbprint = await pwsh(srvIis)('(New-SelfSignedCertificate -DnsName "iis.corp.local").Thumbprint');
-      await pwsh(srvIis)(`New-WebBinding -Name "Default Web Site" -Protocol https -Port 443 -CertificateHash "${thumbprint}"`);
+      await pwsh(srvIis)(`New-WebBinding -Name "Default Web Site" -Protocol https -Port 443; (Get-WebBinding -Name "Default Web Site" -Port 443 -Protocol https).AddSslCertificate("${thumbprint}", "My")`);
       const sni = await pwsh(winAdmin)('Test-NetConnection -ComputerName 10.10.10.15 -Port 443 -InformationLevel Detailed');
       expect(sni).toMatch(/TcpTestSucceeded\s*:\s*True/i);
     });
@@ -153,7 +153,7 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       const { winAdmin, srvIis, fw } = await creerLaboCyberDefense();
       await pwsh(srvIis)('Install-WindowsFeature -Name Web-Server');
       const thumbprint = await pwsh(srvIis)('(New-SelfSignedCertificate -DnsName "iis.corp.local").Thumbprint');
-      await pwsh(srvIis)(`New-WebBinding -Name "Default Web Site" -Protocol https -Port 443 -CertificateHash "${thumbprint}"`);
+      await pwsh(srvIis)(`New-WebBinding -Name "Default Web Site" -Protocol https -Port 443; (Get-WebBinding -Name "Default Web Site" -Port 443 -Protocol https).AddSslCertificate("${thumbprint}", "My")`);
       await taper(fw, [
         'config firewall ssl-ssh-profile', 'edit "DPI"', 'config https', 'set ports 443', 'set status deep-inspection', 'end', 'next', 'end',
         'config ips custom', 'edit "Web.Cmd.Injection"',

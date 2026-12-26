@@ -4,6 +4,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import { curlDistinguishedName } from '@/network/pki/der/DistinguishedName';
 import { opensslAlertReason, opensslErrorLine } from '@/network/tls/alerts';
 import { x509VerifyError } from '@/network/pki/x509VerifyErrors';
+import { opensslDate } from '@/network/crypto/openssl/OpenSslText';
 import type { VerificationReason } from '@/network/pki/CertificateVerifier';
 import { resolveCipherList } from '@/network/tls/legacy/legacyCipherSuites';
 import { legacySuiteByName, type TlsProtocolVersion } from '@/network/tls/legacy/legacyCipherSuites';
@@ -163,12 +164,12 @@ class InsecureCertificateVerifier extends CertificateVerifier {
 function x509VerifyResult(
   reason: string | null, peer: X509Certificate | null, chain: readonly X509Certificate[],
   anchors: readonly X509Certificate[], nowMs: number, insecure: boolean, handshakeFailed: boolean,
-): number {
-  if (peer === null) return handshakeFailed && !insecure ? 20 : 0;
+): { n: number; texte: string } | null {
+  if (peer === null) return handshakeFailed && !insecure ? { n: 20, texte: 'unable to get local issuer certificate' } : null;
   const settled = reason !== null
     ? { ok: false as const, reason: reason as VerificationReason }
     : new CertificateVerifier({ trustAnchors: anchors, clock: () => nowMs }).verify(peer, undefined, chain.filter(candidate => candidate !== peer));
-  return settled.ok === false ? x509VerifyError(settled.reason, peer, []).n : 0;
+  return settled.ok === false ? x509VerifyError(settled.reason, peer, []) : null;
 }
 
 const URL_RE = /^(?:([A-Za-z][A-Za-z0-9+.-]*):\/\/)?(?:([^/?#@]*)@)?(\[[0-9A-Fa-f:.]+\]|[^/?#:@\[\]]+)(?::(\d+))?([/?#].*)?$/;
@@ -640,11 +641,12 @@ async function performHttpRequest(
         const handshake = session.handshake;
         stats.numCerts = handshake?.result === 'success'
           ? handshake.peerCertificateChain.length || (session.peerCertificate ? 1 : 0) : 0;
-        stats.sslVerifyResult = x509VerifyResult(
+        const verifyResult = x509VerifyResult(
           handshake?.peerVerificationReason ?? null, session.peerCertificate ?? handshake?.peerCertificate ?? null,
           handshake?.peerCertificateChain ?? [],
           anchors, host.tcpStack().nowMs(), opts.insecure, handshake?.result === 'failure',
         );
+        stats.sslVerifyResult = verifyResult?.n ?? 0;
         const peerAlert = handshake?.peerAlert ?? null;
         const localReason = handshake?.result === 'failure' ? handshake.peerVerificationReason : null;
         const statusProblem = opts.certStatus && result.ok
@@ -654,6 +656,12 @@ async function performHttpRequest(
           if (handshake?.lacksProtocol) {
             failure = {
               ok: false, code: 35, message: `curl: (35) OpenSSL/3.0.13: ${opensslErrorLine(NO_PROTOCOLS_AVAILABLE, 'no protocols available')}`,
+              url, remoteIp, method, numRedirects: redirects, trace,
+            };
+          } else if (session.handshakeWasReset) {
+            failure = {
+              ok: false, code: 35,
+              message: `curl: (35) OpenSSL SSL_connect: Connection reset by peer in connection to ${url.host}:${url.port} `,
               url, remoteIp, method, numRedirects: redirects, trace,
             };
           } else if (peerAlert !== null) {
@@ -718,7 +726,11 @@ async function performHttpRequest(
             if (peer) {
               trace.push('* Server certificate:');
               trace.push(`*  subject: ${curlDistinguishedName(peer.subject)}`);
-              trace.push(`*  issuer: ${peer.issuer}`);
+              trace.push(`*  start date: ${opensslDate(peer.notBefore)}`);
+              trace.push(`*  expire date: ${opensslDate(peer.notAfter)}`);
+              trace.push(`*  issuer: ${curlDistinguishedName(peer.issuer)}`);
+              trace.push(verifyResult === null ? '*  SSL certificate verify ok.'
+                : `*  SSL certificate verify result: ${verifyResult.texte} (${verifyResult.n}), continuing anyway.`);
             }
             response = result.response;
           }

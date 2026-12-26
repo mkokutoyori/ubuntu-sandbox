@@ -33,7 +33,7 @@ export function sessionText(session: SslSessionFields): string {
     'SSL-Session:', `    Protocol  : ${PROTOCOL_NAMES[session.protocolVersion] ?? 'unknown'}`, `    Cipher    : ${cipherName(session.cipherId)}`,
     `    Session-ID: ${upperHex(session.sessionId)}`, `    Session-ID-ctx: ${upperHex(session.sessionIdContext ?? new Uint8Array(0))}`,
     `    ${tls13 ? 'Resumption PSK' : 'Master-Key'}: ${upperHex(session.masterKey)}`,
-    '    PSK identity: None', '    PSK identity hint: None', '    SRP username: None',
+    `    PSK identity: ${session.pskIdentity ?? 'None'}`, `    PSK identity hint: ${session.pskIdentityHint ?? 'None'}`, '    SRP username: None',
     ...(session.ticketLifetimeHint === 0 ? [] : [`    TLS session ticket lifetime hint: ${session.ticketLifetimeHint} (seconds)`]),
     ...(session.ticket === undefined ? [] : ['    TLS session ticket:', ...opensslHexDump(session.ticket, '    '), '']),
     ...(session.time === 0 ? [] : [`    Start Time: ${session.time}`]), ...(session.timeout === 0 ? [] : [`    Timeout   : ${session.timeout} (sec)`]),

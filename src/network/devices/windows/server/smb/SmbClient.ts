@@ -64,6 +64,7 @@ export interface SmbTransportOptions {
   dialects?: readonly SmbProtocol[];
   encrypt?: boolean;
   sign?: boolean;
+  ntlmV1?: boolean;
   port?: number;
 }
 
@@ -79,9 +80,10 @@ function negotiate(socket: TcpSocket, options: SmbTransportOptions): Negotiated 
   return { dialect: answer.dialect, serverRequiresSigning: answer.signingRequired === true };
 }
 
-const sessionSetupRequest = (opts: { username: string; password: string; workstation?: string } & SmbTransportOptions): Record<string, unknown> => ({
-  op: 'session_setup', username: opts.username, password: opts.password, workstation: opts.workstation,
+const sessionSetupRequest = (opts: { username: string; password: string; workstation?: string; apReq?: Uint8Array } & SmbTransportOptions): Record<string, unknown> => ({
+  op: 'session_setup', username: opts.username, ...(opts.apReq === undefined ? { password: opts.password } : { apReq: [...opts.apReq] }), workstation: opts.workstation,
   encrypt: opts.encrypt === true, signingRequired: opts.sign === true,
+  ...(opts.ntlmV1 === true ? { ntlmV1: true } : {}),
 });
 
 const encryptionUnmet = (options: SmbTransportOptions, negotiated: Negotiated): boolean =>
@@ -200,6 +202,7 @@ export function dialSmbShare(opts: {
   username: string;
   password: string;
   workstation?: string;
+  apReq?: Uint8Array;
 } & SmbTransportOptions): SmbDialResult {
   const socket = opts.tcpStack.connect(opts.targetIp, opts.port ?? SMB_PORT);
   if (!socket || socket.state !== 'established') return connectFailure(opts.tcpStack, opts.targetIp, socket);
