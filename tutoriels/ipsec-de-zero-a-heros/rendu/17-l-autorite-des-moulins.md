@@ -75,7 +75,7 @@ root@srv-erp:~/pki# openssl req -x509 -new -key ca.key -sha256 -days 3650 -subj 
 
 ```console
 root@srv-erp:~/pki# openssl x509 -in moulins-ca.crt -noout -serial -subject -issuer -dates -ext basicConstraints,keyUsage,extendedKeyUsage,crlDistributionPoints
-serial=14D7BB873C29BA1D5DFC90CFDF088A65E877E114
+serial=3B1920BB182514811DF2A324D657BE86D68D825E
 subject=C = FR, O = Les Moulins de Treval, CN = Moulins Root CA
 issuer=C = FR, O = Les Moulins de Treval, CN = Moulins Root CA
 notBefore=Dec 28 13:33:45 2026 GMT
@@ -305,9 +305,9 @@ Premier copier-coller : le certificat de l'**autorité**. On l'affiche au siège
 ```console
 root@srv-erp:~/pki# cat moulins-ca.crt
 -----BEGIN CERTIFICATE-----
-MIIFbzCCA1egAwIBAgIUFNe7hzwpuh1d/JDP3wiKZeh34RQwDQYJKoZIhvcNAQEL
+MIIFbzCCA1egAwIBAgIUOxkguxglFIEd8qMk1le+htaNgl4wDQYJKoZIhvcNAQEL
 [... 28 lignes omises ...]
-NPyV
+kTKw
 -----END CERTIFICATE-----
 ```
 
@@ -318,8 +318,8 @@ R-KERMARIC(config)#crypto pki authenticate MOULINS
 Enter the base 64 encoded CA certificate.
 End with a blank line or the word "quit" on a line by itself
 Certificate has the following attributes:
-       Fingerprint MD5: 7E149E2D 174322E8 54D91DC4 A7F1695E
-      Fingerprint SHA1: E60655B7 53E6C46D E9C80BCD 8EF7168C 8962CB52
+       Fingerprint MD5: 7AA75B5A CCCC2C60 B175B9CD C4D4E693
+      Fingerprint SHA1: DE0E91B6 C72999D7 CD1D6350 82D2D4C6 9761B977
 Trustpoint CA certificate accepted.
 ```
 
@@ -329,9 +329,9 @@ Arrêtez-vous une seconde. Vous venez de vivre **le** moment délicat, celui où
 
 ```console
 root@srv-erp:~/pki# openssl x509 -in moulins-ca.crt -noout -fingerprint -md5
-md5 Fingerprint=7E:14:9E:2D:17:43:22:E8:54:D9:1D:C4:A7:F1:69:5E
+md5 Fingerprint=7A:A7:5B:5A:CC:CC:2C:60:B1:75:B9:CD:C4:D4:E6:93
 root@srv-erp:~/pki# openssl x509 -in moulins-ca.crt -noout -fingerprint -sha1
-sha1 Fingerprint=E6:06:55:B7:53:E6:C4:6D:E9:C8:0B:CD:8E:F7:16:8C:89:62:CB:52
+sha1 Fingerprint=DE:0E:91:B6:C7:29:99:D7:CD:1D:63:50:82:D2:D4:C6:97:61:B9:77
 ```
 
 Ce sont les mêmes chiffres, seule la ponctuation change. Vous pouvez raccrocher.
@@ -347,18 +347,18 @@ Certificate Request follows:
 -----BEGIN CERTIFICATE REQUEST-----
 MIICiTCCAXECAQAwRDEVMBMGA1UEAwwMMjAzLjAuMTEzLjEwMR4wHAYDVQQKDBVM
 ZXMgTW91bGlucyBkZSBUcmV2YWwxCzAJBgNVBAYTAkZSMIIBIjANBgkqhkiG9w0B
-AQEFAAOCAQ8AMIIBCgKCAQEAwiOtKzqP/6Tdj3ay7uJf/PuifsXGN+AQOVZMzaya
-68HPkd5uSk2oi99u/VSIud7bcTecI4JKGOqvdjipc+OJPJW4j47AkfiwahCyhJOD
-rPo92lVacfMvHp1EVTvzTbnWoCYoWJ/glkdt29ns8UMenZprCYSRSg9dvuGSn6gL
-mej9TYroRW83MK9i/IW506auEdZSsKlFBICGLv9c60Dd6jL/E0vb9qmg9nDPn4qn
-iXPv2ZZ6XJJy7NrM5Y79G/X/tOnATP7cCxSOyAr6iKnfUJw5dK2Ky2XoXBKmK/2Z
-oJhdZ1xm+qIXzwEybyP2Q9iVLnnvExKo2COKoLfhCZvAFwIDAQABoAAwDQYJKoZI
-hvcNAQELBQADggEBADAy31ojMb6fcaaqyJe3flRVw47y37RM1zNFef7sHTAEd0Xt
-/TXPm/EmTENoFcFaD2TE+XtLmZ5LOzjhcxHNxBGfi6IQxyzrChS7xHpwJDlRDHcl
-yRlAag++KKJwZu3erUa7SGOmJ/KXjTIESeRVV3yf00JDwEqYLooPWoki29tjz7Wk
-Y/sLdqkzjHD7dc0qaCEK2aHEgNlMFCC4mcNtmRmm+PmqxhJm+CeI4yacFNZk9uI7
-6uni+102ETKw9gKPEKhnUZRuay+Y+OLDGsgpYP+AUuYQAxD6pK23/IAIJ/EYYl7p
-RvryLixGSitK/TQNu434dYo2cLcz9HZykJOKUVA=
+AQEFAAOCAQ8AMIIBCgKCAQEA8SK+rT4e+/G1NY5QNN5Be9qOftc/b/tF/7pBQglZ
+SSkLSVdsq4Cc7ZHNN6rNSsLc50c02ssYcyd1wtPDRxtff7Fk0AAuQqbp7mUb+v4t
+wLLjWsxiRREV+5vzBpM36akkiAr9G+wKZKoCtJsdvrhbxsKJIKfQbMvQ8m5HMO5d
+5p5TVqZSSbBfqUkUAdGafZe/u9fjDTZx/AFijHQGmLyzouJNtUa+evkZVntsAEfm
+KfMVrRSEZWQnukPFRZgBRAV4j7hN4p0ffWnwce5Nz/iTynI7q5ezDQAjEWO/SY/X
+mAXEE51pZ6ojplc8nRgyV1vW7mO8rq++0OtsKdQ0TKKoGwIDAQABoAAwDQYJKoZI
+hvcNAQELBQADggEBAFzXqySe+Z1rcLhU6dd7DSXU9NH9xt66T2p87KjqnLrv3xA/
+TsbNs47UhCtq1LDGstUEE0VjbVpBm49pmTGHI5xLlNHzlPHYwqvM7xng/IPSXrLR
+1gNw3pVZyB3s8cFGrGoPMW29TJ1F3OlPB0HJUT2z6ZXamg+P45V8y2PT7vjpSxhg
+arNEZv+YOYgk5Eqf2opFGuXeOs72Bj5Tet/75hDoBa2L7dkGrD+3n45fANwWYS5y
+vIs7e2A4BKAdy+UN4TFKTfyap19RBhuYAdajI7jBpV+qgHPJmSBLS89Y3+3i/YCP
+bbZcTPHcRkQvV9amNUXHq0qK0Qj1qgZFASlNu4A=
 -----END CERTIFICATE REQUEST-----
 
 ---End - This line not part of the certificate request---
@@ -371,18 +371,18 @@ root@srv-erp:~/pki# cat > kermaric.csr <<'EOF'
 -----BEGIN CERTIFICATE REQUEST-----
 MIICiTCCAXECAQAwRDEVMBMGA1UEAwwMMjAzLjAuMTEzLjEwMR4wHAYDVQQKDBVM
 ZXMgTW91bGlucyBkZSBUcmV2YWwxCzAJBgNVBAYTAkZSMIIBIjANBgkqhkiG9w0B
-AQEFAAOCAQ8AMIIBCgKCAQEAwiOtKzqP/6Tdj3ay7uJf/PuifsXGN+AQOVZMzaya
-68HPkd5uSk2oi99u/VSIud7bcTecI4JKGOqvdjipc+OJPJW4j47AkfiwahCyhJOD
-rPo92lVacfMvHp1EVTvzTbnWoCYoWJ/glkdt29ns8UMenZprCYSRSg9dvuGSn6gL
-mej9TYroRW83MK9i/IW506auEdZSsKlFBICGLv9c60Dd6jL/E0vb9qmg9nDPn4qn
-iXPv2ZZ6XJJy7NrM5Y79G/X/tOnATP7cCxSOyAr6iKnfUJw5dK2Ky2XoXBKmK/2Z
-oJhdZ1xm+qIXzwEybyP2Q9iVLnnvExKo2COKoLfhCZvAFwIDAQABoAAwDQYJKoZI
-hvcNAQELBQADggEBADAy31ojMb6fcaaqyJe3flRVw47y37RM1zNFef7sHTAEd0Xt
-/TXPm/EmTENoFcFaD2TE+XtLmZ5LOzjhcxHNxBGfi6IQxyzrChS7xHpwJDlRDHcl
-yRlAag++KKJwZu3erUa7SGOmJ/KXjTIESeRVV3yf00JDwEqYLooPWoki29tjz7Wk
-Y/sLdqkzjHD7dc0qaCEK2aHEgNlMFCC4mcNtmRmm+PmqxhJm+CeI4yacFNZk9uI7
-6uni+102ETKw9gKPEKhnUZRuay+Y+OLDGsgpYP+AUuYQAxD6pK23/IAIJ/EYYl7p
-RvryLixGSitK/TQNu434dYo2cLcz9HZykJOKUVA=
+AQEFAAOCAQ8AMIIBCgKCAQEA8SK+rT4e+/G1NY5QNN5Be9qOftc/b/tF/7pBQglZ
+SSkLSVdsq4Cc7ZHNN6rNSsLc50c02ssYcyd1wtPDRxtff7Fk0AAuQqbp7mUb+v4t
+wLLjWsxiRREV+5vzBpM36akkiAr9G+wKZKoCtJsdvrhbxsKJIKfQbMvQ8m5HMO5d
+5p5TVqZSSbBfqUkUAdGafZe/u9fjDTZx/AFijHQGmLyzouJNtUa+evkZVntsAEfm
+KfMVrRSEZWQnukPFRZgBRAV4j7hN4p0ffWnwce5Nz/iTynI7q5ezDQAjEWO/SY/X
+mAXEE51pZ6ojplc8nRgyV1vW7mO8rq++0OtsKdQ0TKKoGwIDAQABoAAwDQYJKoZI
+hvcNAQELBQADggEBAFzXqySe+Z1rcLhU6dd7DSXU9NH9xt66T2p87KjqnLrv3xA/
+TsbNs47UhCtq1LDGstUEE0VjbVpBm49pmTGHI5xLlNHzlPHYwqvM7xng/IPSXrLR
+1gNw3pVZyB3s8cFGrGoPMW29TJ1F3OlPB0HJUT2z6ZXamg+P45V8y2PT7vjpSxhg
+arNEZv+YOYgk5Eqf2opFGuXeOs72Bj5Tet/75hDoBa2L7dkGrD+3n45fANwWYS5y
+vIs7e2A4BKAdy+UN4TFKTfyap19RBhuYAdajI7jBpV+qgHPJmSBLS89Y3+3i/YCP
+bbZcTPHcRkQvV9amNUXHq0qK0Qj1qgZFASlNu4A=
 -----END CERTIFICATE REQUEST-----
 EOF
 root@srv-erp:~/pki# openssl ca -config ca.cnf -batch -notext -in kermaric.csr -out kermaric.crt
@@ -404,16 +404,16 @@ HjAcBgNVBAoMFUxlcyBNb3VsaW5zIGRlIFRyZXZhbDEYMBYGA1UEAwwPTW91bGlu
 cyBSb290IENBMB4XDTI2MTIyODEzMzk0NVoXDTI5MDQwMTEzMzk0NVowRDELMAkG
 A1UEBhMCRlIxHjAcBgNVBAoMFUxlcyBNb3VsaW5zIGRlIFRyZXZhbDEVMBMGA1UE
 AwwMMjAzLjAuMTEzLjEwMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
-wiOtKzqP/6Tdj3ay7uJf/PuifsXGN+AQOVZMzaya68HPkd5uSk2oi99u/VSIud7b
-cTecI4JKGOqvdjipc+OJPJW4j47AkfiwahCyhJODrPo92lVacfMvHp1EVTvzTbnW
-oCYoWJ/glkdt29ns8UMenZprCYSRSg9dvuGSn6gLmej9TYroRW83MK9i/IW506au
-EdZSsKlFBICGLv9c60Dd6jL/E0vb9qmg9nDPn4qniXPv2ZZ6XJJy7NrM5Y79G/X/
-tOnATP7cCxSOyAr6iKnfUJw5dK2Ky2XoXBKmK/2ZoJhdZ1xm+qIXzwEybyP2Q9iV
-LnnvExKo2COKoLfhCZvAFwIDAQABo4GyMIGvMAwGA1UdEwEB/wQCMAAwDgYDVR0P
+8SK+rT4e+/G1NY5QNN5Be9qOftc/b/tF/7pBQglZSSkLSVdsq4Cc7ZHNN6rNSsLc
+50c02ssYcyd1wtPDRxtff7Fk0AAuQqbp7mUb+v4twLLjWsxiRREV+5vzBpM36akk
+iAr9G+wKZKoCtJsdvrhbxsKJIKfQbMvQ8m5HMO5d5p5TVqZSSbBfqUkUAdGafZe/
+u9fjDTZx/AFijHQGmLyzouJNtUa+evkZVntsAEfmKfMVrRSEZWQnukPFRZgBRAV4
+j7hN4p0ffWnwce5Nz/iTynI7q5ezDQAjEWO/SY/XmAXEE51pZ6ojplc8nRgyV1vW
+7mO8rq++0OtsKdQ0TKKoGwIDAQABo4GyMIGvMAwGA1UdEwEB/wQCMAAwDgYDVR0P
 AQH/BAQDAgeAMB0GA1UdJQQWMBQGCCsGAQUFBwMBBggrBgEFBQcDAjAwBgNVHR8E
 KTAnMCWgI6Ahhh9odHRwOi8vMjAzLjAuMTEzLjIyL21vdWxpbnMuY3JsMB0GA1Ud
 [... 12 lignes omises ...]
-bfmnBuxGyb2AjH8j6bY=
+5BGO/uPNYZghUhS2n1I=
 -----END CERTIFICATE-----
 ```
 
@@ -527,9 +527,9 @@ root@ecoute:~# openssl verify -CAfile moulins-ca.crt faux.crt
 C = FR, O = Les Moulins de Treval, CN = 203.0.113.2
 error 7 at 0 depth lookup: certificate signature failure
 error faux.crt: verification failed
-403784A5C57F0000:error:02000077:rsa routines:ossl_rsa_verify:wrong signature length:../crypto/rsa/rsa_sign.c:340:
-403784A5C57F0000:error:1C880004:Provider routines:rsa_verify:RSA lib:../providers/implementations/signature/rsa_sig.c:775:
-403784A5C57F0000:error:06880006:asn1 encoding routines:ASN1_item_verify_ctx:EVP lib:../crypto/asn1/a_verify.c:217:
+40A7E5EF477F0000:error:02000077:rsa routines:ossl_rsa_verify:wrong signature length:../crypto/rsa/rsa_sign.c:340:
+40A7E5EF477F0000:error:1C880004:Provider routines:rsa_verify:RSA lib:../providers/implementations/signature/rsa_sig.c:775:
+40A7E5EF477F0000:error:06880006:asn1 encoding routines:ASN1_item_verify_ctx:EVP lib:../crypto/asn1/a_verify.c:217:
 ```
 
 Regardez la ligne `issuer` : lettre pour lettre, le nom de notre autorité. Un être humain s'y tromperait. Mais la vérification ne compare pas des noms, elle vérifie une **signature** avec la clé publique de la vraie autorité : `certificate signature failure`. Raté.
@@ -606,7 +606,7 @@ Même nom, même organisation, et deux signatures correctes. Rien, absolument ri
 
 ```console
 root@gw-brezac:/etc/ipsec.d# openssl pkey -in private/brezac.key -pubout | openssl sha256
-SHA2-256(stdin)= 0ec6f2b345436c443ca6dabbf79306f210f2621407d5a1999488775f0488f753
+SHA2-256(stdin)= 19a5c6350d2fffc69376e3277357e38492b69303965cef10e50ed657ef6c3899
 ```
 
 Puis on calcule celle des deux demandes :
@@ -614,9 +614,9 @@ Puis on calcule celle des deux demandes :
 ```console
 root@srv-erp:~/pki# for n in 1 2; do echo "demande $n"; openssl req -in demande-$n.csr -noout -pubkey | openssl sha256; done
 demande 1
-SHA2-256(stdin)= 75e53f61c7a341349edc39c5a8f280054ce028d92e74687cc04f25df85348c8f
+SHA2-256(stdin)= 2d3d8a59828c756155d7581a97b5f3a0bd129f134815fe36363c0b6767c6da3a
 demande 2
-SHA2-256(stdin)= 0ec6f2b345436c443ca6dabbf79306f210f2621407d5a1999488775f0488f753
+SHA2-256(stdin)= 19a5c6350d2fffc69376e3277357e38492b69303965cef10e50ed657ef6c3899
 ```
 
 La deuxième est la bonne. C'est la même manœuvre que pour le certificat racine : une empreinte, lue à voix haute par quelqu'un dont vous reconnaissez la voix.
@@ -646,7 +646,7 @@ root@gw-brezac:/etc/ipsec.d# curl -s $CASIER/brezac.crt -o certs/brezac.crt
 root@gw-brezac:/etc/ipsec.d# openssl verify -CAfile cacerts/moulins-ca.crt certs/brezac.crt
 certs/brezac.crt: OK
 root@gw-brezac:/etc/ipsec.d# openssl x509 -in cacerts/moulins-ca.crt -noout -fingerprint -sha1
-sha1 Fingerprint=E6:06:55:B7:53:E6:C4:6D:E9:C8:0B:CD:8E:F7:16:8C:89:62:CB:52
+sha1 Fingerprint=DE:0E:91:B6:C7:29:99:D7:CD:1D:63:50:82:D2:D4:C6:97:61:B9:77
 root@gw-brezac:/etc/ipsec.d# ipsec rereadall
 root@gw-brezac:/etc/ipsec.d# ipsec listcacerts
 List of X.509 CA Certificates
@@ -655,13 +655,13 @@ List of X.509 CA Certificates
   issuer:   "C=FR, O=Les Moulins de Treval, CN=Moulins Root CA"
   validity:  not before Dec 28 13:33:45 2026, ok
              not after  Dec 25 13:33:45 2036, ok (expires in 3649 days)
-  serial:    14:d7:bb:87:3c:29:ba:1d:5d:fc:90:cf:df:08:8a:65:e8:77:e1:14
+  serial:    3b:19:20:bb:18:25:14:81:1d:f2:a3:24:d6:57:be:86:d6:8d:82:5e
   flags:     CA self-signed
-  authkeyId: df:ea:6b:c6:1d:49:c3:09:06:11:82:44:68:69:ad:65:dd:eb:9b:9b
-  subjkeyId: df:ea:6b:c6:1d:49:c3:09:06:11:82:44:68:69:ad:65:dd:eb:9b:9b
+  authkeyId: 9c:b8:27:85:e4:2d:b8:96:4e:70:e2:22:38:44:55:ce:6a:fe:2a:75
+  subjkeyId: 9c:b8:27:85:e4:2d:b8:96:4e:70:e2:22:38:44:55:ce:6a:fe:2a:75
   pubkey:    RSA 4096 bits
-  keyid:     89:f1:09:5e:90:01:37:c7:0b:a1:d4:3c:20:36:b3:37:ec:e3:1b:9a
-  subjkey:   df:ea:6b:c6:1d:49:c3:09:06:11:82:44:68:69:ad:65:dd:eb:9b:9b
+  keyid:     91:de:0c:2b:f0:f1:25:2d:a8:93:54:40:1f:96:3b:86:1f:0b:cd:7d
+  subjkey:   9c:b8:27:85:e4:2d:b8:96:4e:70:e2:22:38:44:55:ce:6a:fe:2a:75
 ```
 
 Remarquez que Brézac a, lui aussi, comparé l'empreinte de la racine avant de s'en servir. Le casier est un serveur FTP en clair, l'espion y a ses habitudes ; tout ce qui en sort se vérifie.

@@ -200,10 +200,10 @@ Trois reproches que vous pourriez me faire, et vous auriez raison. Le script se 
 ```console
 root@srv-erp:~# cd /root/audit/*/
 root@srv-erp:~/audit/2026-12-28# cat empreintes.sha256
-e9508300eab8d11cce9cb92cf40ddacf022aa2297bd70f758f2e378228158945  ancelin.txt
-528b3ea9bcaca21aa46d26bedc4167e84fc6f96dccc7c437c1833827c78a05ef  brezac.txt
-be94882da9d99670cd2d2e178aff4de7d66ad4ffc732eae2c51668be9f1a7f1e  kermaric.txt
-bbfab4bc69436ced4e9bc1cd100a12eaf5a3be0b8b3fefe7590125a4a5a93910  treval.txt
+86934292be28f8fc6828956fdc0e22273556b5fb7046892ec52140dc6ddd99d4  ancelin.txt
+c9d43d73128a54baa84cbcd1cff52b5cffcf71eacd0cf146844762e9be46c32a  brezac.txt
+5c1fb6bcd5295e750ff52d7774f85410d776852da824a155d1791f84faf0c7b6  kermaric.txt
+95f5a873a289eb5c4c13332b9afa399614555b7b0512637dd5ac1aeab201e5e5  treval.txt
 root@srv-erp:~/audit/2026-12-28# sha256sum -c empreintes.sha256
 ancelin.txt: OK
 brezac.txt: OK
@@ -315,7 +315,7 @@ root@srv-erp:~/audit/2026-12-28# grep -B 2 -A 11 'srcintf "VPN-MAINTENANCE"' tre
         set service "ALL"
     next
 end
-### 2026-12-28 15:36:54 treval : show system admin
+### 2026-12-28 15:36:53 treval : show system admin
 config system admin
     edit "admin"
 ```
@@ -412,8 +412,8 @@ Est-ce un écart ? Cela dépend de votre critère, et c'est bien pour cela qu'on
 ```console
 root@srv-erp:~/audit/2026-12-28# for f in kermaric ancelin treval brezac; do echo "== $f"; grep -A 2 -E 'show clock|display clock|system status|: date' $f.txt | grep -E '[0-9]:[0-9]'; grep -h 'System time' $f.txt; done
 == kermaric
-### 2026-12-28 15:36:53 kermaric : show clock
-*15:36:53.175 UTC Mon Dec 28 2026
+### 2026-12-28 15:36:52 kermaric : show clock
+*15:36:52.925 UTC Mon Dec 28 2026
 == ancelin
 ### 2026-12-28 15:36:53 ancelin : display clock
 2026-12-28 15:36:53
@@ -553,7 +553,7 @@ R-KERMARIC(config)#no username bob
 R-KERMARIC(config)#no username carl
 R-KERMARIC(config)#no username dave
 R-KERMARIC(config)#end
-*Dec 28 15:41:14.734: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 15:41:14.534: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]

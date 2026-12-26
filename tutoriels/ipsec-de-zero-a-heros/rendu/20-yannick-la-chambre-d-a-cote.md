@@ -5,7 +5,7 @@ Chambre 14. Yannick, son verre de cidre, son portable sous Linux. Il a vu Solèn
 Son cas a l'air plus simple que le précédent : vous connaissez strongSwan depuis le chapitre 11, le guichet de Tréval est ouvert, son compte existe. Il y a pourtant une question nouvelle, et elle est sérieuse : Solène est **déjà connectée**, depuis le **même hôtel**, derrière la **même adresse publique**.
 
 ```powershell
-PS C:\Users\User> rasdial Moulins solene Levain-Chef-7
+PS C:\Users\Administrator> rasdial Moulins solene Levain-Chef-7
 Connecting to Moulins...
 Verifying username and password...
 Registering your computer on the network...
@@ -22,7 +22,7 @@ D'abord, la confiance. Le certificat de l'autorité, et son empreinte, que Yanni
 ```console
 root@nomade-lnx:~# curl -s ftp://yannick:Froment1902@203.0.113.22/moulins-ca.crt -o /etc/ipsec.d/cacerts/moulins-ca.crt
 root@nomade-lnx:~# openssl x509 -in /etc/ipsec.d/cacerts/moulins-ca.crt -noout -fingerprint -sha1
-sha1 Fingerprint=E6:06:55:B7:53:E6:C4:6D:E9:C8:0B:CD:8E:F7:16:8C:89:62:CB:52
+sha1 Fingerprint=DE:0E:91:B6:C7:29:99:D7:CD:1D:63:50:82:D2:D4:C6:97:61:B9:77
 ```
 
 Le dossier est celui du chapitre 18 : `/etc/ipsec.d/cacerts`. strongSwan y cherche les autorités auxquelles il a le droit de croire.
@@ -89,12 +89,12 @@ EAP method EAP_MSCHAPV2 succeeded, MSK established
 authentication of '192.168.1.21' (myself) with EAP
 authentication of 'C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2' with EAP successful
 IKE_SA moulins[1] established between 192.168.1.21[192.168.1.21]...203.0.113.2[C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2]
-scheduling reauthentication in 10193s
-maximum IKE_SA lifetime 10733s
+scheduling reauthentication in 10148s
+maximum IKE_SA lifetime 10688s
 installing DNS server 10.10.0.20 to /etc/resolv.conf
 installing new virtual IP 10.99.0.11
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/NO_EXT_SEQ
-CHILD_SA moulins{1} established with SPIs 932c4093_i 31095dd8_o and TS 10.99.0.11/32 === 10.10.0.0/24
+CHILD_SA moulins{1} established with SPIs eec58e82_i dd1a2544_o and TS 10.99.0.11/32 === 10.10.0.0/24
 connection 'moulins' established successfully
 ```
 
@@ -123,7 +123,7 @@ root@nomade-lnx:~# curl -s http://10.10.0.20/
 Et Solène ?
 
 ```powershell
-PS C:\Users\User> ping -n 2 10.10.0.20
+PS C:\Users\Administrator> ping -n 2 10.10.0.20
 Pinging 10.10.0.20 with 32 bytes of data:
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=63
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=63
@@ -309,7 +309,7 @@ root@nomade-lnx:~# curl -s http://commandes.moulins.example/
 ```
 
 ```powershell
-PS C:\Users\User> curl.exe -s http://commandes.moulins.example/
+PS C:\Users\Administrator> curl.exe -s http://commandes.moulins.example/
 <html><body><h1>Moulins de Treval - commandes de farine</h1></body></html>
 ```
 
@@ -372,16 +372,16 @@ FGT-TREVAL (policy) # end
 La politique 61 porte une ligne que nous n'avions jamais utilisée : `set groups "GRP-COMPTA"`. Elle ne s'applique qu'aux membres de ce groupe, quelle que soit leur adresse du jour.
 
 ```powershell
-PS C:\Users\User> curl.exe -s -m 5 http://compta.moulins.example:8080/
-PS C:\Users\User> rasdial Moulins /disconnect
+PS C:\Users\Administrator> curl.exe -s -m 5 http://compta.moulins.example:8080/
+PS C:\Users\Administrator> rasdial Moulins /disconnect
 Command completed successfully.
-PS C:\Users\User> rasdial Moulins solene Levain-Chef-7
+PS C:\Users\Administrator> rasdial Moulins solene Levain-Chef-7
 Connecting to Moulins...
 Verifying username and password...
 Registering your computer on the network...
 Successfully connected to Moulins.
 Command completed successfully.
-PS C:\Users\User> curl.exe -s http://compta.moulins.example:8080/
+PS C:\Users\Administrator> curl.exe -s http://compta.moulins.example:8080/
 Moulins de Treval - comptabilite
 ```
 
@@ -482,7 +482,7 @@ root@nomade-lnx:~# curl -s http://commandes.moulins.example/
 ```
 
 ```powershell
-PS C:\Users\User> ping -n 2 10.10.0.20
+PS C:\Users\Administrator> ping -n 2 10.10.0.20
 Pinging 10.10.0.20 with 32 bytes of data:
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=63
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=63
