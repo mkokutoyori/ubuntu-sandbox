@@ -9,7 +9,7 @@ Trois choses à faire, dans l'ordre : leur donner de la place, apprendre à les 
 Regardons les réglages du journal de sécurité :
 
 ```powershell
-PS C:\Users\Administrator> wevtutil gl Security
+PS C:\Users\julien> wevtutil gl Security
 name: Security
 enabled: true
 type: Admin
@@ -36,8 +36,8 @@ Cela dépend du bavardage. Un serveur calme garde des mois ; un serveur dont on 
 Quadruplons la taille. Le disque ne le sentira pas :
 
 ```powershell
-PS C:\Users\Administrator> wevtutil sl Security /ms:536870912
-PS C:\Users\Administrator> Get-WinEvent -ListLog Security | Format-List MaximumSizeInBytes,LogMode,RecordCount
+PS C:\Users\julien> wevtutil sl Security /ms:536870912
+PS C:\Users\julien> Get-WinEvent -ListLog Security | Format-List MaximumSizeInBytes,LogMode,RecordCount
 MaximumSizeInBytes : 536870912
 LogMode            : Circular
 RecordCount        : 3
@@ -65,14 +65,14 @@ session setup failed: NT_STATUS_LOGON_FAILURE
 Comment les retrouver ? La méthode du débutant prend tout le journal et trie ensuite :
 
 ```powershell
-PS C:\Users\Administrator> Get-WinEvent -LogName Security | Where-Object Id -eq 4625 | Measure-Object | Format-List Count
+PS C:\Users\julien> Get-WinEvent -LogName Security | Where-Object Id -eq 4625 | Measure-Object | Format-List Count
 Count : 5
 ```
 
 Ça marche, mais PowerShell a dû lire **chaque** événement pour en garder une poignée. Sur un vrai serveur, on a le temps d'aller chercher un café. La bonne méthode demande au journal de trier lui-même :
 
 ```powershell
-PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625;StartTime=(Get-Date).AddDays(-1)} | Measure-Object | Format-List Count
+PS C:\Users\julien> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625;StartTime=(Get-Date).AddDays(-1)} | Measure-Object | Format-List Count
 Count : 5
 ```
 
@@ -81,11 +81,11 @@ Count : 5
 Cinq échecs en une journée. Est-ce grave ? Un nombre seul ne dit rien, il faut le **découper** :
 
 ```powershell
-PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625;StartTime=(Get-Date).AddDays(-1)} | Group-Object { $_.Properties[19].Value } | Format-Table Count,Name
+PS C:\Users\julien> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625;StartTime=(Get-Date).AddDays(-1)} | Group-Object { $_.Properties[19].Value } | Format-Table Count,Name
 Count Name
 ----- ----
     5 192.168.20.20
-PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625;StartTime=(Get-Date).AddDays(-1)} | Group-Object { $_.Properties[5].Value } | Format-Table Count,Name
+PS C:\Users\julien> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625;StartTime=(Get-Date).AddDays(-1)} | Group-Object { $_.Properties[5].Value } | Format-Table Count,Name
 Count Name
 ----- ----
     1 admin
@@ -167,7 +167,7 @@ Pourquoi TCP, alors que syslog utilise souvent UDP ? UDP envoie sans vérifier q
 Retour sur le serveur Windows :
 
 ```powershell
-PS C:\Users\Administrator> @'
+PS C:\Users\julien> @'
 >> $ErrorActionPreference = 'Stop'
 >> $marque = 'C:\Administration\envoye.txt'
 >> $dernier = [int](Get-Content $marque -ErrorAction SilentlyContinue)
@@ -198,8 +198,8 @@ Prenons-le par morceaux.
 Un essai à la main :
 
 ```powershell
-PS C:\Users\Administrator> pwsh -File C:\Administration\envoyer.ps1
-PS C:\Users\Administrator> Get-Content C:\Administration\envoye.txt
+PS C:\Users\julien> pwsh -File C:\Administration\envoyer.ps1
+PS C:\Users\julien> Get-Content C:\Administration\envoye.txt
 1261
 ```
 
@@ -210,9 +210,9 @@ root@srv-sauvegarde:~# ls -l /var/log/distants
 total 12
 -rw-r----- 1 syslog syslog 9058 Jan 11 12:01 192.168.20.10.log
 root@srv-sauvegarde:~# head -n 3 /var/log/distants/192.168.20.10.log | cut -c 1-110
-2027-01-11T12:01:53+00:00 SRV-ARPEGE 1253 1102 The audit log was cleared. Subject: Security ID: S-1-5-21-36238
-2027-01-11T12:01:53+00:00 SRV-ARPEGE 1254 4688 A new process has been created. Creator Subject: Security ID: S
-2027-01-11T12:01:53+00:00 SRV-ARPEGE 1255 4688 A new process has been created. Creator Subject: Security ID: S
+2027-01-11T12:01:43+00:00 SRV-ARPEGE 1253 1102 The audit log was cleared. Subject: Security ID: S-1-5-21-36238
+2027-01-11T12:01:43+00:00 SRV-ARPEGE 1254 4688 A new process has been created. Creator Subject: Security ID: S
+2027-01-11T12:01:43+00:00 SRV-ARPEGE 1255 4688 A new process has been created. Creator Subject: Security ID: S
 root@srv-sauvegarde:~# grep -c ' 4625 ' /var/log/distants/192.168.20.10.log
 5
 ```
@@ -222,10 +222,10 @@ Le journal de Windows est devenu un fichier texte, sur un Linux. Tout l'outillag
 Confions le script à une tâche, chaque minute :
 
 ```powershell
-PS C:\Users\Administrator> $action = New-ScheduledTaskAction -Execute pwsh.exe -Argument '-File C:\Administration\envoyer.ps1'
-PS C:\Users\Administrator> $minute = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 1)
-PS C:\Users\Administrator> Register-ScheduledTask -TaskName Arpege-Journaux -Action $action -Trigger $minute -User SYSTEM -RunLevel Highest | Out-Null
-PS C:\Users\Administrator> Get-ScheduledTask Arpege-* | Format-Table TaskName,State
+PS C:\Users\julien> $action = New-ScheduledTaskAction -Execute pwsh.exe -Argument '-File C:\Administration\envoyer.ps1'
+PS C:\Users\julien> $minute = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 1)
+PS C:\Users\julien> Register-ScheduledTask -TaskName Arpege-Journaux -Action $action -Trigger $minute -User SYSTEM -RunLevel Highest | Out-Null
+PS C:\Users\julien> Get-ScheduledTask Arpege-* | Format-Table TaskName,State
 TaskName           State
 --------           -----
 Arpege-Definitions Ready
@@ -236,7 +236,7 @@ Arpege-Journaux    Ready
 `SYSTEM` a le droit de lire le journal de sécurité, et aucun mot de passe n'est à ranger quelque part. En revanche, protégeons le script : ce que `SYSTEM` exécute, un simple utilisateur ne doit pas pouvoir le modifier. Seuls les administrateurs peuvent écrire dans `C:\Administration`, vérifions :
 
 ```powershell
-PS C:\Users\Administrator> icacls C:\Administration
+PS C:\Users\julien> icacls C:\Administration
 C:\Administration BUILTIN\Administrators:(OI)(CI)(F)
                   NT AUTHORITY\SYSTEM:(OI)(CI)(F)
 
@@ -254,17 +254,17 @@ inactive
 ```
 
 ```powershell
-PS C:\Users\Administrator> Get-Content C:\Administration\envoye.txt
+PS C:\Users\julien> Get-Content C:\Administration\envoye.txt
 1266
-PS C:\Users\Administrator> $secret = ConvertTo-SecureString 'Pendant-la-panne-1' -AsPlainText -Force
-PS C:\Users\Administrator> New-LocalUser essai -Password $secret | Out-Null
-PS C:\Users\Administrator> Remove-LocalUser essai
+PS C:\Users\julien> $secret = ConvertTo-SecureString 'Pendant-la-panne-1' -AsPlainText -Force
+PS C:\Users\julien> New-LocalUser essai -Password $secret | Out-Null
+PS C:\Users\julien> Remove-LocalUser essai
 ```
 
 Trois minutes et trois essais plus tard :
 
 ```powershell
-PS C:\Users\Administrator> Get-Content C:\Administration\envoye.txt
+PS C:\Users\julien> Get-Content C:\Administration\envoye.txt
 1266
 ```
 
@@ -278,8 +278,8 @@ active
 
 ```console
 root@srv-sauvegarde:~# grep -E ' (4720|4726) ' /var/log/distants/192.168.20.10.log | cut -c 1-95
-2027-01-11T12:03:53+00:00 SRV-ARPEGE 1267 4720 A user account was created. Subject: Security ID
-2027-01-11T12:03:53+00:00 SRV-ARPEGE 1268 4726 A user account was deleted. Subject: Security ID
+2027-01-11T12:03:44+00:00 SRV-ARPEGE 1267 4720 A user account was created. Subject: Security ID
+2027-01-11T12:03:44+00:00 SRV-ARPEGE 1268 4726 A user account was deleted. Subject: Security ID
 ```
 
 Le compte `essai`, créé **pendant** la panne, est bien arrivé. Le script a rattrapé son retard tout seul.
@@ -289,17 +289,17 @@ Le compte `essai`, créé **pendant** la panne, est bien arrivé. Le script a ra
 Voici le moment que nous attendions. Quelqu'un crée un compte administrateur :
 
 ```powershell
-PS C:\Users\Administrator> $secret = ConvertTo-SecureString 'Ni-vu-ni-connu-1' -AsPlainText -Force
-PS C:\Users\Administrator> New-LocalUser fantome -Password $secret | Out-Null
-PS C:\Users\Administrator> Add-LocalGroupMember Administrators fantome
+PS C:\Users\julien> $secret = ConvertTo-SecureString 'Ni-vu-ni-connu-1' -AsPlainText -Force
+PS C:\Users\julien> New-LocalUser fantome -Password $secret | Out-Null
+PS C:\Users\julien> Add-LocalGroupMember Administrators fantome
 ```
 
 Il fait ce qu'il a à faire, puis nettoie derrière lui, deux minutes plus tard :
 
 ```powershell
-PS C:\Users\Administrator> Remove-LocalUser fantome
-PS C:\Users\Administrator> wevtutil cl Security
-PS C:\Users\Administrator> Get-WinEvent -LogName Security | Where-Object Message -match 'fantome' | Measure-Object | Format-List Count
+PS C:\Users\julien> Remove-LocalUser fantome
+PS C:\Users\julien> wevtutil cl Security
+PS C:\Users\julien> Get-WinEvent -LogName Security | Where-Object Message -match 'fantome' | Measure-Object | Format-List Count
 Count : 0
 ```
 
@@ -307,11 +307,11 @@ Localement, plus une ligne ne parle de `fantome`. L'intrus est tranquille. Sur `
 
 ```console
 root@srv-sauvegarde:~# grep -E ' (4720|4732|4726|1102) ' /var/log/distants/192.168.20.10.log | tail -n 5 | cut -c 1-95
-2027-01-11T12:03:53+00:00 SRV-ARPEGE 1267 4720 A user account was created. Subject: Security ID
-2027-01-11T12:03:53+00:00 SRV-ARPEGE 1268 4726 A user account was deleted. Subject: Security ID
-2027-01-11T12:08:53+00:00 SRV-ARPEGE 1274 4720 A user account was created. Subject: Security ID
-2027-01-11T12:08:53+00:00 SRV-ARPEGE 1275 4732 A member was added to a security-enabled local g
-2027-01-11T12:10:53+00:00 SRV-ARPEGE 1280 1102 The audit log was cleared. Subject: Security ID:
+2027-01-11T12:03:44+00:00 SRV-ARPEGE 1267 4720 A user account was created. Subject: Security ID
+2027-01-11T12:03:44+00:00 SRV-ARPEGE 1268 4726 A user account was deleted. Subject: Security ID
+2027-01-11T12:08:44+00:00 SRV-ARPEGE 1274 4720 A user account was created. Subject: Security ID
+2027-01-11T12:08:44+00:00 SRV-ARPEGE 1275 4732 A member was added to a security-enabled local g
+2027-01-11T12:10:44+00:00 SRV-ARPEGE 1280 1102 The audit log was cleared. Subject: Security ID:
 root@srv-sauvegarde:~# grep -c fantome /var/log/distants/192.168.20.10.log
 1
 ```
@@ -347,7 +347,7 @@ root@srv-sauvegarde:~# find /var/log/distants -name "*.log" -mmin +60
 Notre `controle.ps1` surveille les services et les ports. Ajoutons-lui la mémoire :
 
 ```powershell
-PS C:\Users\Administrator> @'
+PS C:\Users\julien> @'
 >> auditpol /backup /file:C:\Administration\audit-actuel.csv | Out-Null
 >> $modele = Get-Content C:\Administration\audit.csv
 >> $actuel = Get-Content C:\Administration\audit-actuel.csv
@@ -361,8 +361,8 @@ PS C:\Users\Administrator> @'
 >> "Journal efface        : $(@($efface).Count) fois"
 >> "Dernier envoi         : il y a $([int]((Get-Date) - $envoi).TotalMinutes) minute(s)"
 >> '@ | Add-Content C:\Administration\controle.ps1
-PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 01/11/2027 12:12:53
+PS C:\Users\julien> pwsh -File C:\Administration\controle.ps1
+Controle du 01/11/2027 12:12:44
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)

@@ -1,7 +1,7 @@
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
-import { cipherDescription, createCipherList, DEFAULT_CIPHER_RULE, tls13Description } from '@/network/tls/legacy/cipherString';
-import { isImplementedCipher, isImplementedTls13Cipher, legacySuiteByName, legacySuiteByOpensslName } from '@/network/tls/legacy/legacyCipherSuites';
-import { DEFAULT_SECURITY_LEVEL, cipherPermitted, tls13CipherPermitted } from '@/network/tls/legacy/securityPolicy';
+import { cipherDescription, createCipherList, DEFAULT_CIPHER_RULE, requiresPreSharedKey, requiresSrp, tls13Description } from '@/network/tls/legacy/cipherString';
+import { isImplementedTls13Cipher, legacySuiteByName, legacySuiteByOpensslName } from '@/network/tls/legacy/legacyCipherSuites';
+import { DEFAULT_SECURITY_LEVEL, DEFAULT_VERSION_SECURITY_LEVEL, cipherPermitted, minimumTlsVersion, tls13CipherPermitted } from '@/network/tls/legacy/securityPolicy';
 import { withErrors, type QueuedError } from './OpenSslErrorQueue';
 import { fail, ok, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 import { parseCommandLine, type CommandLine } from './OpenSslOptions';
@@ -39,19 +39,20 @@ export function runCiphers(host: OpenSslHost, argv: readonly string[]): OpenSslR
     return ok(`OpenSSL cipher name: ${name ?? '(NONE)'}`);
   }
   const suites = line.value('ciphersuites');
-  if (suites !== undefined && createCipherList('DEFAULT', { tls13Suites: suites, isAvailable: isImplementedCipher }).ok === false) {
+  if (suites !== undefined && createCipherList('DEFAULT', { tls13Suites: suites }).ok === false) {
     return fail(withErrors(host, 'Error setting TLSv1.3 ciphersuites', [noCipherMatch('set_ciphersuites', 'ssl_ciph.c', 1303)]));
   }
   const list = createCipherList(line.rest[0] ?? DEFAULT_CIPHER_RULE, {
-    isAvailable: isImplementedCipher, isTls13Available: isImplementedTls13Cipher, ...(suites === undefined ? {} : { tls13Suites: suites }),
+    isTls13Available: isImplementedTls13Cipher, ...(suites === undefined ? {} : { tls13Suites: suites }),
   });
   if (list.ok === false) return fail(withErrors(host, 'Error in cipher list', [noCipherMatch('SSL_CTX_set_cipher_list', 'ssl_lib.c', 2761)]));
   const level = list.securityLevel ?? DEFAULT_SECURITY_LEVEL;
   const version = VERSIONS[line.lastOf(Object.keys(VERSIONS)) ?? ''];
   const supported = line.has('s');
   const tls13 = list.tls13.filter((cipher) => !supported || ((version ?? TLS_1_3) === TLS_1_3 && tls13CipherPermitted(level, cipher.bits)));
+  const reachable = (version ?? TLS_1_2) >= minimumTlsVersion(list.securityLevel ?? DEFAULT_VERSION_SECURITY_LEVEL);
   const legacy = list.ciphers.filter((cipher) => !supported
-    || (version !== TLS_1_3 && cipher.minTls <= (version ?? TLS_1_2) && cipherPermitted(level, legacySuiteByOpensslName(cipher.name)!)));
+    || ((line.has('psk') || !requiresPreSharedKey(cipher)) && (line.has('srp') || !requiresSrp(cipher)) && reachable && version !== TLS_1_3 && cipher.minTls <= (version ?? TLS_1_2) && cipherPermitted(level, legacySuiteByOpensslName(cipher.name)!)));
   const ciphers: readonly ListedCipher[] = [
     ...tls13.map((cipher) => ({ id: cipher.id, name: cipher.name, standardName: cipher.name, description: tls13Description(cipher) })),
     ...legacy.map((cipher) => ({ id: cipher.id, name: cipher.name, standardName: cipher.standardName, description: cipherDescription(cipher) })),

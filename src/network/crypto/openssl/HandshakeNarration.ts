@@ -1,5 +1,6 @@
 import { HANDSHAKE_MESSAGE, type TraceEvent } from '@/network/tls/handshakeTrace';
 import { concatBytes } from '@/crypto/encoding';
+import { cipherByStandardName } from '@/network/tls/legacy/cipherString';
 import { alertText, drainedLines, extensionLines, messageLines, READ_STATES, SERVER_READ_STATES, SERVER_WRITE_STATES, transferLines, WRITE_STATES } from './HandshakeTraceText';
 import { sslTraceText, type KeyExchangeName } from './SslTraceText';
 
@@ -18,12 +19,13 @@ export interface NarrationSink {
 
 export interface NarrationRole {
   readonly label: string;
+  readonly peer: 'client' | 'server';
   readonly read: Readonly<Record<number, string>>;
   readonly write: Readonly<Record<number, string>>;
 }
 
-const CLIENT_ROLE: NarrationRole = { label: 'SSL_connect', read: READ_STATES, write: WRITE_STATES };
-const SERVER_ROLE: NarrationRole = { label: 'SSL_accept', read: SERVER_READ_STATES, write: SERVER_WRITE_STATES };
+const CLIENT_ROLE: NarrationRole = { label: 'SSL_connect', peer: 'server', read: READ_STATES, write: WRITE_STATES };
+const SERVER_ROLE: NarrationRole = { label: 'SSL_accept', peer: 'client', read: SERVER_READ_STATES, write: SERVER_WRITE_STATES };
 
 const EARLY_DATA_STATE = 'TLSv1.3 early data';
 const FIRST_STATE = 'before SSL initialization';
@@ -33,7 +35,10 @@ const TLS_1_3 = 0x0304;
 
 const joined = (lines: readonly string[]): string => lines.map((line) => `${line}\n`).join('');
 
-export const keyExchangeName = (suite: string | null): KeyExchangeName => (/ECDH/.test(suite ?? '') ? 'ECDHE' : /_DH/.test(suite ?? '') ? 'DHE' : 'rsa');
+export function keyExchangeName(suite: string | null): KeyExchangeName {
+  const mkey = cipherByStandardName(suite ?? '')?.entry.mkey;
+  return mkey === undefined || mkey === 'RSA' || mkey === 'SRP' ? 'rsa' : mkey;
+}
 
 export class HandshakeNarration {
   protected state = FIRST_STATE;
@@ -142,7 +147,7 @@ export class HandshakeNarration {
     if (settings.messages === 'decoded' && !(event.kind === 'message' && event.content === 'change_cipher_spec' && !event.sent)) {
       sink.messages(sslTraceText(event, this.version, this.exchange));
     }
-    if (settings.extensions) sink.output(joined(extensionLines(event, this.version)));
+    if (settings.extensions) sink.output(joined(extensionLines(event, this.version, this.role.peer)));
   }
 }
 

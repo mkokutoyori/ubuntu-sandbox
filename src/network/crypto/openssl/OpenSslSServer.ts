@@ -6,9 +6,10 @@ import { pemToCertChain } from '@/network/pki/pem';
 import type { PathParameters } from '@/network/pki/validation/PathValidation';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { OPENSSL_DEFAULT_GROUPS } from '@/network/tls/keyExchange';
+import { securityLevelOf } from '@/network/tls/legacy/cipherString';
+import type { LegacyPskServer } from '@/network/tls/legacy/LegacyHandshake';
 import { LegacySessionStore } from '@/network/tls/legacy/legacySessions';
 import { PROTOCOL_VERSION_WIRE } from '@/network/tls/legacy/legacyCipherSuites';
-import { createCipherList } from '@/network/tls/legacy/cipherString';
 import { ffcSecurityBits, minimumBits } from '@/network/tls/legacy/securityPolicy';
 import type { SslConfState } from '@/network/tls/legacy/sslConf';
 import { SessionTicketStore, type ExternalPsk } from '@/network/tls/sessionTickets';
@@ -29,7 +30,7 @@ import { sslError } from './OpenSslSClientReport';
 import { stapledResponse } from './ServerStaple';
 import { SServerConsole, type ConnectionMode, type ServingSettings } from './SServerConsole';
 import { NO_CONNECTION, statisticsLines, type ServerReportSettings } from './ServerReport';
-import { encodedFormat, protocolNames, TlsCommand, VERSION_OPTIONS } from './TlsCommand';
+import { computedSchemes, encodedFormat, protocolNames, TlsCommand, VERSION_OPTIONS } from './TlsCommand';
 import { builtChain, chainFromStore, configuredTls, type Credential } from './TlsContextOptions';
 import { S_SERVER_TABLE } from './TlsOptionTables';
 
@@ -40,7 +41,6 @@ const DATAGRAM_OPTIONS: ReadonlySet<string> = new Set(['dtls', 'dtls1', 'dtls1_2
 const DEFAULT_TICKETS = 2;
 const OWN_CACHE_SIZE = 128;
 const DEFAULT_CACHE_SIZE = 20480;
-const DISTRIBUTION_SECURITY_LEVEL = 2;
 const LARGEST_SESSION_ID = 32;
 const TICKET_KEY_BYTES = 32;
 const EARLY_DATA_LIMIT = 16384;
@@ -210,8 +210,7 @@ class ServerCommand extends TlsCommand {
   }
 
   private refuseWeakParameters(bits: number, { cipherString }: SslConfState): void {
-    const list = createCipherList(cipherString ?? 'DEFAULT');
-    const level = (list.ok === false ? null : list.securityLevel) ?? DISTRIBUTION_SECURITY_LEVEL;
+    const level = securityLevelOf(cipherString);
     if (ffcSecurityBits(bits) >= minimumBits(level)) return;
     this.refuse(withErrors(this.host, 'Error setting temp DH parameters', [sslError(0x18a, 'SSL_CTX_set0_tmp_dh_pkey', 'dh key too small', 'ssl_lib.c', 4544)]));
   }
@@ -273,6 +272,11 @@ class ServerCommand extends TlsCommand {
     return { interleaved: this.transcript.replace(/\n$/, ''), output: this.announced, stderr: this.messages.join('\n'), exitCode, ...extra };
   }
 
+  private refusesReplays({ antiReplay }: SslConfState): boolean {
+    const option = this.line.lastOf(['anti_replay', 'no_anti_replay']);
+    return option === undefined ? antiReplay : option === 'anti_replay';
+  }
+
   private earlyDataSize(): number {
     const size = this.numberOf('max_early_data');
     return size ?? (this.line.has('early_data') ? EARLY_DATA_LIMIT : 0);
@@ -292,32 +296,32 @@ class ServerCommand extends TlsCommand {
   private serverConfig(
     configuration: SslConfState, own: Credential | null, alternatives: readonly Credential[], named: Credential | null, alpn: readonly string[] | null,
     dhParameters: TlsServerConfig['dhParameters'] | null, store: TrustStore, externalPsk: ExternalPsk | null,
-  ): (() => TlsServerConfig) | null {
+  ): () => TlsServerConfig {
     const { line, host } = this;
-    if (own === null) return null;
-    const [serverCert, ...serverChain] = own.chain;
+    const [serverCert = null, ...serverChain] = own?.chain ?? [];
     const caches = !line.has('no_cache');
     const tickets = this.numberOf('num_tickets') ?? DEFAULT_TICKETS;
     const earlySize = this.earlyDataSize();
     const authorities = line.has('CAfile') && !line.has('no_ca_names') ? this.namesOf(line.value('CAfile')!) : [];
     const ticketKey = configuration.sessionTicket === false ? null : host.randomBytes(TICKET_KEY_BYTES);
     const shared = {
-      serverCert, serverChain, serverPrivateKey: own.privateKey, sniCredentials: this.sniCredentials(named),
+      serverCert, serverChain, serverPrivateKey: own?.privateKey ?? null, sniCredentials: this.sniCredentials(named),
       alternativeCredentials: alternatives.map(({ chain: [cert, ...chain], privateKey }) => ({ cert, chain, privateKey })),
       protocols: this.versions(configuration), preferServerCiphers: configuration.serverPreference === true, supportedGroups: configuration.groups ?? OPENSSL_DEFAULT_GROUPS,
       ...(configuration.cipherString === null && !line.has('no_dhe') ? {} : { cipherList: `${configuration.cipherString ?? 'DEFAULT'}${line.has('no_dhe') ? ':!DHE' : ''}` }),
       ...(configuration.tls13Ciphersuites === null ? {} : { tls13Ciphersuites: configuration.tls13Ciphersuites }),
-      ...(configuration.signatureSchemes === null ? {} : { signatureSchemes: configuration.signatureSchemes }),
+      signatureSchemes: configuration.signatureSchemes ?? computedSchemes(configuration.cipherString),
       ...(configuration.clientSignatureSchemes === null ? {} : { clientSignatureSchemes: configuration.clientSignatureSchemes }),
-      ...(alpn === null ? {} : { alpnProtocols: alpn }), ...(dhParameters === null ? {} : { dhParameters }),
+      ...(alpn === null ? {} : { alpnProtocols: alpn }), ...(dhParameters === null ? {} : { dhParameters }), automaticDhParameters: true, encryptThenMac: configuration.encryptThenMac,
       ...(externalPsk === null ? {} : { externalPsk: (identity: string) => (identity === externalPsk.identity ? externalPsk : null) }),
-      acceptMaxFragmentLength: true, sessionTicketStore: new SessionTicketStore(), ticketCount: tickets, ticketLifetimeSeconds: SESSION_TIMEOUT_SECONDS,
+      acceptMaxFragmentLength: true, sessionTicketStore: new SessionTicketStore(earlySize > 0 && this.refusesReplays(configuration)), ticketCount: tickets, ticketLifetimeSeconds: SESSION_TIMEOUT_SECONDS,
       earlyData: earlySize > 0, ...(earlySize > 0 ? { maxEarlyDataSize: earlySize } : {}), sessionTimeoutSeconds: SESSION_TIMEOUT_SECONDS,
       ...(caches ? { legacySessionStore: new LegacySessionStore(SESSION_TIMEOUT_SECONDS, () => host.now()) } : {}), ...(ticketKey === null ? {} : { sessionTicketKey: ticketKey }),
       ...(line.has('id_prefix') ? { sessionIdPrefix: bytesToHex(utf8ToBytes(line.value('id_prefix')!)) } : {}),
       ...(line.has('keylogfile') ? { keyLog: (entry: string) => this.logKey(entry) } : {}), certificateAuthorities: authorities,
       ...(this.numberOf('max_send_frag') === null ? {} : { sendBufferSize: this.numberOf('max_send_frag')! }),
-      allowRenegotiation: !line.has('no_renegotiation'),
+      allowRenegotiation: configuration.renegotiation, allowClientRenegotiation: configuration.clientRenegotiation, prioritizeChacha: configuration.prioritizeChacha,
+      allowPskWithoutDhe: configuration.pskWithoutDhe, ...(this.numberOf('recv_max_early_data') === null ? {} : { receivableEarlyData: this.numberOf('recv_max_early_data')! }),
     } satisfies TlsServerConfig;
     return () => ({ ...shared, ...this.stapling(store) });
   }
@@ -342,6 +346,21 @@ class ServerCommand extends TlsCommand {
     };
   }
 
+  private legacyPsk(say: (...lines: readonly string[]) => void): LegacyPskServer {
+    const debugs = this.line.has('debug');
+    return {
+      hint: this.line.value('psk_hint') ?? null,
+      keyFor: (identity) => {
+        const [expected, key] = [this.pskIdentity, this.pskKeyHex];
+        if (debugs) say('psk_server_cb', `identity_len=${utf8ToBytes(identity).length} identity=${identity}`);
+        if (identity !== expected) say(`PSK warning: client identity not what we expected (got '${identity}' expected '${expected}')`);
+        else if (debugs) say('PSK client identity found');
+        if (debugs) say(`fetched PSK len=${key.length / 2}`);
+        return key;
+      },
+    };
+  }
+
   private servingSettings(report: ServerReportSettings, config: () => TlsServerConfig, verifying: { store: TrustStore; parameters: PathParameters }): ServingSettings {
     const { line } = this;
     const depthOption = line.lastOf(['verify', 'Verify']);
@@ -354,20 +373,20 @@ class ServerCommand extends TlsCommand {
       latest: PROTOCOL_VERSION_WIRE[protocols[protocols.length - 1] ?? '1.3'], cacheSize: this.cacheSize,
       suitability: (schemes, tls13) => servedSuitabilityLines(this.extended, schemes, tls13, report.style),
       recordMessage: (text, otherwise) => this.recordMessage(text, otherwise),
-      configuration: (say) => {
+      configuration: (say, sayPsk) => {
         const verifier = depth === null ? null : new ReportingVerifier(verifying.store, this.listsFor(verifying.store), verifying.parameters, {
           quiet: line.has('verify_quiet') || line.has('brief'), depth, stopsOnError: line.has('verify_return_error'), style: report.style, say,
         });
         return {
           verifier,
-          config: { ...config(), ...(verifier === null ? {} : { verifier, requestClientCert: true, clientCertPolicy: depthOption === 'Verify' ? 'strict' : 'optional' }) },
+          config: { ...config(), ...(line.has('psk') ? { legacyPsk: this.legacyPsk(sayPsk) } : {}), ...(verifier === null ? {} : { verifier, requestClientCert: true, clientCertPolicy: depthOption === 'Verify' ? 'strict' : 'optional' }) },
         };
       },
     };
   }
 
   private listening(
-    endpoint: Endpoint | string, config: (() => TlsServerConfig) | null, report: ServerReportSettings, verifying: { store: TrustStore; parameters: PathParameters },
+    endpoint: Endpoint | string, config: () => TlsServerConfig, report: ServerReportSettings, verifying: { store: TrustStore; parameters: PathParameters },
   ): OpenSslResult {
     const { host, line } = this;
     if (typeof endpoint === 'string') return this.lookupRefused(endpoint);
@@ -375,7 +394,7 @@ class ServerCommand extends TlsCommand {
     if (line.has('unix') || [...DATAGRAM_OPTIONS].some((name) => line.has(name))) {
       return this.refuse(`s_server: ${line.has('unix') ? 'unix domain sockets' : 'DTLS'} cannot be served by this machine`);
     }
-    const serving = this.servingSettings(report, config ?? ((): TlsServerConfig => this.refuse('s_server: anonymous key exchange cannot be served by this machine')), verifying);
+    const serving = this.servingSettings(report, config, verifying);
     const { print } = this.options;
     const console = new SServerConsole(host, serving, print ?? (() => undefined));
     const listener = host.listenTcp?.(endpoint.port, endpoint.address, (socket) => console.accept(socket)) ?? 'EACCES';

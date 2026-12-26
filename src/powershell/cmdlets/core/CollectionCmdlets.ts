@@ -8,6 +8,7 @@
  * None require system providers.
  */
 
+import { asSelectedObject } from '@/powershell/runtime/PSSelectedObject';
 import { matchObject } from '@/powershell/runtime/semantics/PSMatch';
 import { INPUT_STREAM, isMatchInfo, matchInfoRecord, searchedFromOf } from '@/powershell/runtime/matchInfo';
 import type { ICmdlet } from '../ICmdlet';
@@ -365,7 +366,7 @@ export class SelectObjectCmdlet implements ICmdlet {
           out[col.name] = ctx.invokeBlock(col.expr, item);
         }
       }
-      return out;
+      return asSelectedObject(out);
     });
   }
 }

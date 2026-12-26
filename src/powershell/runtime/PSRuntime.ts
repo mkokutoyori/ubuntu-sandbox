@@ -56,6 +56,7 @@ import { PASS_THROUGH_CMDLETS, unboxDeep } from './semantics/PSUnbox';
 import { mathStatics } from './semantics/MathStatics';
 import { languageCompare, languageEquals, type CompareContext } from './semantics/PSCompare';
 import { compileRegex, regexReplace, regexSplit } from './semantics/PSRegex';
+import { bindBooleanParameters } from './semantics/BooleanArgument';
 import { matchObject, NO_MATCH } from './semantics/PSMatch';
 import { splitWithPredicate, splitWithPredicateFromEnd } from './semantics/PSSplit';
 import { createPowerShellHost, createRunspace } from './PSHost';
@@ -2903,8 +2904,9 @@ export class PSRuntime {
   private execSwitch(node: PSSwitchStatement, env: PSEnvironment): PSValue {
     let subject = this.evalExpr(node.subject, env);
     const flags = (node.flags ?? []).map(f => f.toLowerCase());
-    const useRegex = flags.includes('regex');
-    const useWildcard = flags.includes('wildcard');
+    const comparison = flags.filter(flag => ['regex', 'wildcard', 'exact'].includes(flag)).at(-1);
+    const useRegex = comparison === 'regex';
+    const useWildcard = comparison === 'wildcard';
     const caseSensitive = flags.includes('casesensitive');
     const fromFile = flags.includes('file');
 
@@ -2993,23 +2995,9 @@ export class PSRuntime {
     }
     const s = String(subject);
     const t = String(test);
-    if (opts.useRegex) {
-      try {
-        const re = new RegExp(t, opts.caseSensitive ? '' : 'i');
-        const m = re.exec(s);
-        if (!m) return false;
-        const matches: Record<string, PSValue> = { 0: m[0] };
-        for (let i = 1; i < m.length; i++) matches[i] = m[i];
-        if (m.groups) for (const [k, v] of Object.entries(m.groups)) matches[k] = v ?? '';
-        env.set('matches', asHashtable(matches));
-        return true;
-      } catch { return false; }
-    }
-    if (opts.useWildcard) {
-      const re = new RegExp('^' + t.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$',
-        opts.caseSensitive ? '' : 'i');
-      return re.test(s);
-    }
+    const isNumber = typeof test === 'number' || test instanceof PSNumber;
+    if (opts.useRegex && !isNumber) return this.psMatch(s, t, opts.caseSensitive, env);
+    if (opts.useWildcard && !isNumber) return this.psLike(s, t, opts.caseSensitive);
     if (typeof subject === 'string' && typeof test === 'string') {
       return opts.caseSensitive ? subject === test : subject.toLowerCase() === test.toLowerCase();
     }
@@ -4375,9 +4363,10 @@ export class PSRuntime {
         this.rejectAbsentParameters(cmdlet, cmdletNamed);
         this.resolveParameterAliases(cmdlet.parameterAliases ?? {}, cmdletNamed);
         this.resolveParameterPrefixes(cmdlet.parameters as readonly string[] | undefined, cmdletNamed, cmdlet.closedParameterSet === true);
+        bindBooleanParameters(cmdlet.booleanParameters ?? [], cmdletNamed);
       } catch (bindingFailure) {
         if (bindingFailure instanceof PSRuntimeError && bindingFailure.commandName === undefined
-          && bindingFailure.exceptionType.endsWith('.ParameterBindingException')) {
+          && /\.ParameterBinding(ArgumentTransformation)?Exception$/.test(bindingFailure.exceptionType)) {
           bindingFailure.commandName = cmdlet.displayName ?? this.typedCommandName(name);
         }
         throw bindingFailure;
@@ -5103,8 +5092,6 @@ export class PSRuntime {
         }
       }
       this.global.set('Matches', asHashtable(matches));
-    } else if (record) {
-      this.global.set('Matches', null);
     }
     return match !== null;
   }

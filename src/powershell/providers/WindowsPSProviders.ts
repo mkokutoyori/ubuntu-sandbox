@@ -1838,7 +1838,8 @@ function toUserInfo(
     accountExpires: u.accountExpires,
     userMayChangePassword: u.userMayChangePassword,
     passwordExpires: expiresAt === null ? null : new Date(expiresAt),
-    passwordChangeableDate: new Date(u.passwordLastSet.getTime() + manager.passwordMinimumAgeDays() * 86_400_000),
+    passwordChangeableDate: u.passwordLastSet === null
+      ? null : new Date(u.passwordLastSet.getTime() + manager.passwordMinimumAgeDays() * 86_400_000),
   };
 }
 function toGroupInfo(g: import('@/network/devices/windows/WindowsUserManager').WindowsGroup): GroupInfo {

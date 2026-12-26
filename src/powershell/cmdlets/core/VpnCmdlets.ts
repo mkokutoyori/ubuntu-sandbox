@@ -6,7 +6,7 @@ import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import type { IVpnProvider } from '@/powershell/providers/PSProviders';
 import {
-  remoteCimRefusal, fail, missingParameter, asList, asBoolean, isSwitch, choiceOf, notInSet, AMBIGUOUS_PARAMETER_SET,
+  remoteCimRefusal, fail, missingParameter, asList, boundBoolean, isSwitch, choiceOf, notInSet, AMBIGUOUS_PARAMETER_SET,
 } from '../cimCommon';
 import { mayProceed } from '../confirmation';
 import {
@@ -201,6 +201,7 @@ export class SetVpnConnectionCmdlet implements ICmdlet {
   readonly parameters = ['Name', 'ServerAddress', 'ServerName', 'DefaultServer', 'SplitTunneling', 'RememberCredential', 'TunnelType',
     'L2tpPsk', 'AuthenticationMethod', 'EapConfigXmlStream', 'UseWinlogonCredential', 'EncryptionLevel', 'AllUserConnection',
     'PassThru', 'Force', 'IdleDisconnectSeconds', 'DnsSuffix', ...CHANGE_COMMON] as const;
+  readonly booleanParameters = ['RememberCredential', 'SplitTunneling', 'UseWinlogonCredential'] as const;
   readonly closedParameterSet = true as const;
   readonly switchParameters = ['AllUserConnection', 'PassThru', 'Force'] as const;
   readonly supportsShouldProcess = true as const;
@@ -215,7 +216,7 @@ export class SetVpnConnectionCmdlet implements ICmdlet {
     if (remote !== null) { ctx.emitError(remote); return null; }
     const name = nameArgument(ctx);
     if (name === undefined || name === '') return missingParameter(ctx, this.displayName, 'Name');
-    const settings = settingsFrom(ctx, this.displayName, (key) => asBoolean(ctx.named[key]));
+    const settings = settingsFrom(ctx, this.displayName, (key) => boundBoolean(ctx.named[key]));
     if (settings === null) return null;
     const outcome = provider.phonebook().update(scopeOf(ctx, provider), name, settings);
     if (outcome.ok === false) return fail(ctx, this.displayName, outcome.error);
