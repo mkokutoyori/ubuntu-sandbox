@@ -208,7 +208,7 @@ Mieux : la tentative a laissé une trace.
 
 ```console
 root@srv-tilleuls:~# grep 'apparmor="DENIED"' /var/log/audit/audit.log | tail -n 1
-type=AVC msg=audit(1798046916.831:226): apparmor="DENIED" operation="open" profile="/usr/local/bin/fiche" name="/etc/shadow" pid=825 comm="grep" requested_mask="r" denied_mask="r" fsuid=0 ouid=0FSUID="root" OUID="root"
+type=AVC msg=audit(1798046916.831:228): apparmor="DENIED" operation="open" profile="/usr/local/bin/fiche" name="/etc/shadow" pid=826 comm="grep" requested_mask="r" denied_mask="r" fsuid=0 ouid=0FSUID="root" OUID="root"
 ```
 
 Tout y est : le profil, le fichier visé, le programme (`comm`), ce qui était demandé (`r`), et `fsuid=0` : oui, c'était bien `root`. Une ligne `DENIED` sur `/etc/shadow` n'arrive pas par hasard. Elle mérite un message d'alerte, comme ceux du chapitre 26.

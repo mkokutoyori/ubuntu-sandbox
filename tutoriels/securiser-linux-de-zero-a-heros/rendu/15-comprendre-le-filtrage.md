@@ -21,14 +21,14 @@ Nous avons croisé la commande `ss` au chapitre 4. Demandons-lui cette fois la l
 ```console
 root@srv-tilleuls:/srv/dossiers# ss -tulnp
 Netid   State    Recv-Q   Send-Q     Local Address:Port     Peer Address:Port   Process
-udp     UNCONN   0        0          127.0.0.53%lo:53            0.0.0.0:*       users:(("systemd-resolve",pid=58,fd=3))
-udp     UNCONN   0        0                0.0.0.0:123           0.0.0.0:*       users:(("chronyd",pid=66,fd=3))
-udp     UNCONN   0        0              127.0.0.1:323           0.0.0.0:*       users:(("chronyd",pid=66,fd=4))
-tcp     LISTEN   0        4096       127.0.0.53%lo:53            0.0.0.0:*       users:(("systemd-resolve",pid=58,fd=4))
-tcp     LISTEN   0        32               0.0.0.0:21            0.0.0.0:*       users:(("vsftpd",pid=76,fd=3))
-tcp     LISTEN   0        511              0.0.0.0:80            0.0.0.0:*       users:(("nginx",pid=166,fd=3),("nginx",pid=165,fd=3),("nginx",pid=164,fd=3))
-tcp     LISTEN   0        128              0.0.0.0:22            0.0.0.0:*       users:(("sshd",pid=73,fd=4))
-tcp     LISTEN   0        128                 [::]:22               [::]:*       users:(("sshd",pid=73,fd=5))
+udp     UNCONN   0        0          127.0.0.53%lo:53            0.0.0.0:*       users:(("systemd-resolve",pid=59,fd=3))
+udp     UNCONN   0        0                0.0.0.0:123           0.0.0.0:*       users:(("chronyd",pid=67,fd=3))
+udp     UNCONN   0        0              127.0.0.1:323           0.0.0.0:*       users:(("chronyd",pid=67,fd=4))
+tcp     LISTEN   0        4096       127.0.0.53%lo:53            0.0.0.0:*       users:(("systemd-resolve",pid=59,fd=4))
+tcp     LISTEN   0        32               0.0.0.0:21            0.0.0.0:*       users:(("vsftpd",pid=77,fd=3))
+tcp     LISTEN   0        511              0.0.0.0:80            0.0.0.0:*       users:(("nginx",pid=167,fd=3),("nginx",pid=166,fd=3),("nginx",pid=165,fd=3))
+tcp     LISTEN   0        128              0.0.0.0:22            0.0.0.0:*       users:(("sshd",pid=74,fd=4))
+tcp     LISTEN   0        128                 [::]:22               [::]:*       users:(("sshd",pid=74,fd=5))
 ```
 
 Lisons ce tableau ligne par ligne. La colonne `Local Address:Port` est la plus importante : elle dit **sur quelle adresse** et **sur quel port** le programme attend.
@@ -168,8 +168,8 @@ On peut consulter la mémoire du concierge avec la commande `conntrack` :
 
 ```console
 root@srv-tilleuls:/srv/dossiers# conntrack -L -p tcp --dport 21
-tcp      6 6 CLOSE src=203.0.113.66 dst=192.168.20.10 sport=44697 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=44697 mark=0 use=1
-tcp      6 119 TIME_WAIT src=203.0.113.66 dst=192.168.20.10 sport=33706 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=33706 [ASSURED] mark=0 use=1
+tcp      6 7 CLOSE src=203.0.113.66 dst=192.168.20.10 sport=64795 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=64795 mark=0 use=1
+tcp      6 119 TIME_WAIT src=203.0.113.66 dst=192.168.20.10 sport=36546 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=36546 [ASSURED] mark=0 use=1
 conntrack v1.4.7 (conntrack-tools): 2 flow entries have been shown.
 ```
 
