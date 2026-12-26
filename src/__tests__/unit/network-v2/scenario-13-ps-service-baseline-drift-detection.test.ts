@@ -29,6 +29,7 @@ function createPS(pc: WindowsPC) {
 
 async function buildBaseline(pc: WindowsPC): Promise<{ execute: (l: string) => Promise<string> }> {
   const ps = createPS(pc);
+  await ps.execute('auditpol /set /subcategory:"Security System Extension" /success:enable');
   await ps.execute(
     'New-Service -Name "AppSyncSvc" -BinaryPathName "C:\\Program Files\\AppSync\\appsync.exe" -DisplayName "Application Sync Service" -StartupType Automatic',
   );
