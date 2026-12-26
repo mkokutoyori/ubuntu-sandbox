@@ -29,12 +29,12 @@ Commençons par lister les comptes, avec leur **SID** :
 PS C:\> Get-LocalUser | Format-Table Name,Enabled,SID
 Name           Enabled SID
 ----           ------- ---
-Administrator  True    S-1-5-21-3623811015-3361044348-30300820-500
-Guest          False   S-1-5-21-3623811015-3361044348-30300820-501
-DefaultAccount False   S-1-5-21-3623811015-3361044348-30300820-503
-marie          True    S-1-5-21-3623811015-3361044348-30300820-1006
-paul           True    S-1-5-21-3623811015-3361044348-30300820-1007
-stagiaire      True    S-1-5-21-3623811015-3361044348-30300820-1008
+Administrator     True S-1-5-21-3623811015-3361044348-30300820-500
+Guest            False S-1-5-21-3623811015-3361044348-30300820-501
+DefaultAccount   False S-1-5-21-3623811015-3361044348-30300820-503
+marie             True S-1-5-21-3623811015-3361044348-30300820-1006
+paul              True S-1-5-21-3623811015-3361044348-30300820-1007
+stagiaire         True S-1-5-21-3623811015-3361044348-30300820-1008
 ```
 
 Un SID ressemble à `S-1-5-21-3623811015-3361044348-30300820-1006`. C'est long, mais ça se lit très bien :
@@ -64,9 +64,9 @@ Country/region code          000 (System Default)
 Account active               Yes
 Account expires              Never
 
-Password last set            12/22/2026 3:15:34 PM
-Password expires             2/2/2027 3:15:34 PM
-Password changeable          12/22/2026 3:15:34 PM
+Password last set            12/22/2026 5:00:02 PM
+Password expires             2/2/2027 5:00:02 PM
+Password changeable          12/22/2026 5:00:02 PM
 Password required            Yes
 User may change password     Yes
 
@@ -228,9 +228,9 @@ Country/region code          000 (System Default)
 Account active               Yes
 Account expires              Never
 
-Password last set            12/22/2026 3:15:34 PM
-Password expires             2/2/2027 3:15:34 PM
-Password changeable          12/22/2026 3:15:34 PM
+Password last set            12/22/2026 5:00:02 PM
+Password expires             2/2/2027 5:00:02 PM
+Password changeable          12/22/2026 5:00:02 PM
 Password required            Yes
 User may change password     Yes
 

@@ -97,12 +97,12 @@ Revenons à `C$`. Julien peut-il contourner notre belle porte en passant par le 
 root@srv-sauvegarde:~# smbclient '//192.168.20.10/C$' -U 'julien%Des-velos-pour-tous-2024' -c 'ls'
 tree connect failed: NT_STATUS_ACCESS_DENIED
 root@srv-sauvegarde:~# smbclient '//192.168.20.10/C$' -U 'Administrator%Le-coffre-du-cabinet-est-ferme-2024' -c 'cd Compta; ls'
-  .                                   D        0  Tue Dec 22 09:03:03 2026
-  ..                                  D        0  Tue Dec 22 09:03:03 2026
-  clients.csv                         A       94  Tue Dec 22 08:46:59 2026
-  factures-2024.csv                   A       11  Tue Dec 22 09:03:03 2026
+  .                                   D        0  Sat Dec 26 11:24:05 2026
+  ..                                  D        0  Sat Dec 26 11:24:05 2026
+  clients.csv                         A       94  Sat Dec 26 11:07:53 2026
+  factures-2024.csv                   A       11  Sat Dec 26 11:24:05 2026
 
-		26214400 blocks of size 4096. 26166401 blocks available
+		26214400 blocks of size 4096. 26164860 blocks available
 ```
 
 Julien est refusé : seuls les membres d'`Administrators` ont le droit d'entrer dans `C$`. Mais l'administrateur, lui, se promène dans `C:\Compta` sans avoir jamais touché au partage `Compta`. Les droits que nous venons de régler ne le concernent pas : il est passé par une **autre porte**.

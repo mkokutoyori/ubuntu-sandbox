@@ -18,14 +18,14 @@ Regardons comment vit le poste de la comptabilité :
 
 ```powershell
 PS C:\Users\User> Get-LocalUser | Where-Object Enabled | Format-Table Name,PasswordLastSet
-Name                PasswordLastSet
-----                ---------------
+Name          PasswordLastSet
+----          ---------------
 Administrator 12/22/2026 5:00:02 PM
-User          12/26/2026 9:58:28 AM
-alice         12/26/2026 9:58:28 AM
-bob           12/26/2026 9:58:28 AM
-carl          12/26/2026 9:58:28 AM
-dave          12/26/2026 9:58:28 AM
+User          12/26/2026 11:07:52 AM
+alice         12/26/2026 11:07:52 AM
+bob           12/26/2026 11:07:52 AM
+carl          12/26/2026 11:07:52 AM
+dave          12/26/2026 11:07:52 AM
 PS C:\Users\User> (Get-CimInstance Win32_ComputerSystem).Workgroup
 WORKGROUP
 ```
@@ -113,7 +113,7 @@ R-ARPEGE(config-ext-nacl)#exit
 R-ARPEGE(config)#ip access-list extended DEPUIS-SERVEURS
 R-ARPEGE(config-ext-nacl)#35 permit ip host 192.168.20.30 192.168.10.0 0.0.0.255
 R-ARPEGE(config-ext-nacl)#end
-*Jan 18 07:18:45.869: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 18 07:18:50.245: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#write memory
 Building configuration...
 [OK]
@@ -180,11 +180,11 @@ DNSRoot     : arpege.lan
 NetBIOSName : ARPEGE
 PDCEmulator : SRV-DOMAINE.arpege.lan
 PS C:\Users\Administrator> Get-Service NTDS,Kdc,DNS
- Status Name DisplayName
- ------ ---- -----------
-Running NTDS Active Directory Domain Services
-Running Kdc  Kerberos Key Distribution Center
-Running DNS  DNS Server
+Status   Name               DisplayName
+------   ----               -----------
+Running  NTDS               Active Directory Domain Services
+Running  Kdc                Kerberos Key Distribution Center
+Running  DNS                DNS Server
 ```
 
 `whoami` ne répond plus `SRV-DOMAINE\Administrator`, mais `ARPEGE\Administrator`. Le compte local a été **absorbé** par l'annuaire. Il ouvre maintenant toutes les machines du domaine, y compris celles qui n'y sont pas encore.
@@ -298,10 +298,10 @@ Faisons l'appel :
 PS C:\Users\Administrator> Get-ADComputer -Filter * | Format-Table Name,Enabled,DistinguishedName
 Name        Enabled DistinguishedName
 ----        ------- -----------------
-SRV-DOMAINE True    CN=SRV-DOMAINE,OU=Domain Controllers,DC=arpege,DC=lan
-PC-COMPTA   True    CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
-PC-ADMIN    True    CN=PC-ADMIN,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
-SRV-ARPEGE  True    CN=SRV-ARPEGE,OU=Serveurs,OU=Cabinet,DC=arpege,DC=lan
+SRV-DOMAINE    True CN=SRV-DOMAINE,OU=Domain Controllers,DC=arpege,DC=lan
+PC-COMPTA      True CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
+PC-ADMIN       True CN=PC-ADMIN,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
+SRV-ARPEGE     True CN=SRV-ARPEGE,OU=Serveurs,OU=Cabinet,DC=arpege,DC=lan
 ```
 
 Quatre machines, chacune à sa place. Le contrôleur s'est rangé tout seul dans `Domain Controllers`.

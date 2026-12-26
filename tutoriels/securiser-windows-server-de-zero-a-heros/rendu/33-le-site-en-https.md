@@ -9,11 +9,11 @@ C'est une bonne idée. C'est même une excellente occasion de vérifier ce que c
 Le serveur web de Windows s'appelle **IIS** (*Internet Information Services*). Nous ajoutons avec lui l'authentification `Basic`, la plus ancienne et la plus simple : le navigateur demande un nom et un mot de passe.
 
 ```powershell
-PS C:\Users\Administrator> Install-WindowsFeature Web-Server,Web-Basic-Auth -IncludeManagementTools
+PS C:\> Install-WindowsFeature Web-Server,Web-Basic-Auth -IncludeManagementTools
 Success Restart Needed Exit Code      Feature Result
 ------- -------------- ---------      --------------
 True    No             Success        {Web Server (IIS)}
-PS C:\Users\Administrator> Get-Website
+PS C:\> Get-Website
 Name             ID State   Physical Path                 Bindings
 ----             -- -----   -------------                 --------
 Default Web Site 1  Started C:\inetpub\wwwroot            http *:80:
@@ -22,10 +22,10 @@ Default Web Site 1  Started C:\inetpub\wwwroot            http *:80:
 Un site est livré d'office, `Default Web Site`. Il ne sert qu'à dire « ça marche ». Le chapitre 20 nous a appris quoi faire de ce qui ne sert à rien :
 
 ```powershell
-PS C:\Users\Administrator> Remove-Website "Default Web Site"
-PS C:\Users\Administrator> New-Item -ItemType Directory C:\Agenda | Out-Null
-PS C:\Users\Administrator> Set-Content C:\Agenda\index.html "<h1>Agenda</h1><p>10 h : controle fiscal de M. Dubois</p>"
-PS C:\Users\Administrator> New-Website -Name Agenda -PhysicalPath C:\Agenda -Port 80
+PS C:\> Remove-Website "Default Web Site"
+PS C:\> New-Item -ItemType Directory C:\Agenda | Out-Null
+PS C:\> Set-Content C:\Agenda\index.html "<h1>Agenda</h1><p>10 h : controle fiscal de M. Dubois</p>"
+PS C:\> New-Website -Name Agenda -PhysicalPath C:\Agenda -Port 80
 Name   ID State   Physical Path                 Bindings
 ----   -- -----   -------------                 --------
 Agenda 1  Started C:\Agenda                     http *:80:
@@ -36,11 +36,11 @@ Lisez la dernière colonne, `Bindings`. Une **liaison** dit par où l'on entre d
 Puis le mot de passe de Julien : on éteint l'accès anonyme, on allume `Basic`. Et l'on ouvre le pare-feu, aux bureaux seulement :
 
 ```powershell
-PS C:\Users\Administrator> Set-WebConfigurationProperty -Filter /system.webServer/security/authentication/anonymousAuthentication -Name enabled -Value False -PSPath 'IIS:\Sites\Agenda'
-PS C:\Users\Administrator> Set-WebConfigurationProperty -Filter /system.webServer/security/authentication/basicAuthentication -Name enabled -Value True -PSPath 'IIS:\Sites\Agenda'
-PS C:\Users\Administrator> $cabinet = '192.168.10.0/24','192.168.20.0/24'
-PS C:\Users\Administrator> New-NetFirewallRule -Name Arpege-Web -DisplayName "Agenda du cabinet" -Direction Inbound -Protocol TCP -LocalPort 80,443 -RemoteAddress $cabinet -Action Allow | Out-Null
-PS C:\Users\Administrator> curl.exe -s -o NUL -w "%{http_code}" http://localhost/
+PS C:\> Set-WebConfigurationProperty -Filter /system.webServer/security/authentication/anonymousAuthentication -Name enabled -Value False -PSPath 'IIS:\Sites\Agenda'
+PS C:\> Set-WebConfigurationProperty -Filter /system.webServer/security/authentication/basicAuthentication -Name enabled -Value True -PSPath 'IIS:\Sites\Agenda'
+PS C:\> $cabinet = '192.168.10.0/24','192.168.20.0/24'
+PS C:\> New-NetFirewallRule -Name Arpege-Web -DisplayName "Agenda du cabinet" -Direction Inbound -Protocol TCP -LocalPort 80,443 -RemoteAddress $cabinet -Action Allow | Out-Null
+PS C:\> curl.exe -s -o NUL -w "%{http_code}" http://localhost/
 401
 ```
 
@@ -94,13 +94,13 @@ La preuve d'identité, c'est le **certificat**. Il contient un nom, une date de 
 Le nom doit être **exactement** celui que les gens tapent. Chez nous, `srv-arpege.arpege.lan` :
 
 ```powershell
-PS C:\Users\Administrator> $cert = New-SelfSignedCertificate -DnsName srv-arpege.arpege.lan -CertStoreLocation Cert:\LocalMachine\My
-PS C:\Users\Administrator> $cert | Format-List Subject,Issuer,NotBefore,NotAfter,Thumbprint,HasPrivateKey
+PS C:\> $cert = New-SelfSignedCertificate -DnsName srv-arpege.arpege.lan -CertStoreLocation Cert:\LocalMachine\My
+PS C:\> $cert | Format-List Subject,Issuer,NotBefore,NotAfter,Thumbprint,HasPrivateKey
 Subject       : CN=srv-arpege.arpege.lan
 Issuer        : CN=srv-arpege.arpege.lan
-NotBefore     : 12/26/2026 11:32:09 AM
-NotAfter      : 12/26/2027 11:32:09 AM
-Thumbprint    : DE19F67C25F95EA1F8D29AB4DC7813CB2FA35BD1
+NotBefore     : 1/19/2027 8:39:03 AM
+NotAfter      : 1/19/2028 8:39:03 AM
+Thumbprint    : DA45D9DEA020E02F9219796D67343BB4B2B0FF75
 HasPrivateKey : True
 ```
 
@@ -115,28 +115,28 @@ Sur Internet, c'est une **autorité de certification** qui signe, et les navigat
 Ajoutons au site une liaison `https`, sur le port 443 :
 
 ```powershell
-PS C:\Users\Administrator> New-WebBinding -Name Agenda -Protocol https -Port 443
-PS C:\Users\Administrator> Get-WebBinding -Name Agenda
+PS C:\> New-WebBinding -Name Agenda -Protocol https -Port 443
+PS C:\> Get-WebBinding -Name Agenda
 protocol bindingInformation
 -------- ------------------
 http     *:80:
 https    *:443:
-PS C:\Users\Administrator> curl.exe -k https://localhost/
+PS C:\> curl.exe -k https://localhost/
 curl: (35) OpenSSL SSL_connect: Connection reset by peer in connection to localhost:443
 ```
 
 `Connection reset by peer` : « l'autre a raccroché ». La liaison existe, le port est ouvert, et pourtant la conversation s'arrête net. C'est une panne classique : la porte est posée, mais personne n'a donné sa carte au portier. Il faut **attacher** le certificat à la liaison, en le désignant par son empreinte (`Thumbprint`) :
 
 ```powershell
-PS C:\Users\Administrator> $liaison = Get-WebBinding -Name Agenda -Protocol https
-PS C:\Users\Administrator> $liaison.AddSslCertificate($cert.Thumbprint, "My")
-PS C:\Users\Administrator> netsh http show sslcert
+PS C:\> $liaison = Get-WebBinding -Name Agenda -Protocol https
+PS C:\> $liaison.AddSslCertificate($cert.Thumbprint, "My")
+PS C:\> netsh http show sslcert
 SSL Certificate bindings:
 -----------------------------------------
     IP:port                 : 0.0.0.0:443
-    Certificate Hash        : de19f67c25f95ea1f8d29ab4dc7813cb2fa35bd1
+    Certificate Hash        : da45d9dea020e02f9219796d67343bb4b2b0ff75
     Application ID          : {4dc3e181-e14b-4a21-b022-59fc669b0914}
-PS C:\Users\Administrator> curl.exe -k -s -o NUL -w "%{http_code}" https://localhost/
+PS C:\> curl.exe -k -s -o NUL -w "%{http_code}" https://localhost/
 401
 ```
 
@@ -165,20 +165,20 @@ La plus mauvaise réponse est « cliquez sur *Continuer quand même*, c'est norm
 La bonne réponse : donner aux postes, **une fois**, et par un chemin sûr, la photo de la carte. On exporte le certificat depuis le serveur. Sans la clé privée, bien sûr :
 
 ```powershell
-PS C:\Users\Administrator> Export-Certificate -Cert $cert -FilePath C:\Users\adm-tech\agenda.cer | Out-Null
-PS C:\Users\Administrator> Get-Content C:\Users\adm-tech\agenda.cer
+PS C:\> Export-Certificate -Cert $cert -FilePath C:\Users\adm-tech\agenda.cer | Out-Null
+PS C:\> Get-Content C:\Users\adm-tech\agenda.cer
 -----BEGIN CERTIFICATE-----
 MIICCDCCAXGgAwIBAgICUAMwDQYJKoZIhvcNAQELBQAwIDEeMBwGA1UEAwwVc3J2
-LWFycGVnZS5hcnBlZ2UubGFuMB4XDTI2MTIyNjExMzIwOVoXDTI3MTIyNjExMzIw
-OVowIDEeMBwGA1UEAwwVc3J2LWFycGVnZS5hcnBlZ2UubGFuMIGfMA0GCSqGSIb3
-DQEBAQUAA4GNADCBiQKBgQC+ciyZTRw02ZmSoZBAO/9BGc3VNdrk5InenrLdulKz
-lxWkwyQr/dLl4RBRBnqWwuNXEtpLh4nV0rUD1O6rkg2pDm4kdVzRHMo1ha1gq7Ph
-OoLTgvaFGs+wb+WRWmsPNSXtO2GAYf+PlLI31Y1WPoYPZS31JLo0/vVesiClRZUQ
-HwIDAQABo1EwTzAJBgNVHRMEAjAAMAsGA1UdDwQEAwIFoDATBgNVHSUEDDAKBggr
+LWFycGVnZS5hcnBlZ2UubGFuMB4XDTI3MDExOTA4MzkwM1oXDTI4MDExOTA4Mzkw
+M1owIDEeMBwGA1UEAwwVc3J2LWFycGVnZS5hcnBlZ2UubGFuMIGfMA0GCSqGSIb3
+DQEBAQUAA4GNADCBiQKBgQC+6QUfekAOqs9nrIQs6+X//7uIj++ZQTecfT6tz61k
+Wr6fT4/s7c3Y1FjE9BNnCJv6eMslKrYOh8W/yJmw2ofXsbpFIOKvPSLPqXhaW6Mb
+mtUA/U/10uGtDYapySvKj3oEURloqYJQqvS8Eehxalcj/DbmMFtTOXAwQxJQQAvY
+jwIDAQABo1EwTzAJBgNVHRMEAjAAMAsGA1UdDwQEAwIFoDATBgNVHSUEDDAKBggr
 BgEFBQcDATAgBgNVHREEGTAXghVzcnYtYXJwZWdlLmFycGVnZS5sYW4wDQYJKoZI
-hvcNAQELBQADgYEAeieFBEWBCzDwNyIqYqAsSmOY/0kSZSI4OxccJ0w8TcsgYt0R
-OQPDxd9vZpbqWd+CfIJamjaj8UwH3C0fbZ6GqeiqRCswihSEQ925qyTfgCCnlg6k
-zFzYc6Jgabj/vXteOUFleuCSs1awMCVX05crjHFGr2k9tK2K8Ii961dg83E=
+hvcNAQELBQADgYEADk3XPjdyiuiE5l0L+zWUevuEPueT8OPvLbT8iiM3gaBHcpRs
+l+Df7CmhXMCOipCF6Wgd073BRbAmRJXHXzEb58MpHfzmtXNIKQzbk9CisXQLZAuX
+XrHYkmit6uqdEM9GSj0Fq0wv/RYajApTA0pozQeJsXoPIUQdlE4ZsFVL8/0=
 -----END CERTIFICATE-----
 ```
 
@@ -196,7 +196,7 @@ PS C:\Users\User> Import-Certificate -FilePath $HOME\agenda.cer -CertStoreLocati
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-DE19F67C25F95EA1F8D29AB4DC7813CB2FA35BD1  CN=srv-arpege.arpeg… Server Authentication
+DA45D9DEA020E02F9219796D67343BB4B2B0FF75  CN=srv-arpege.arpeg… Server Authentication
 PS C:\Users\User> curl.exe -s -o NUL -w "%{http_code} %{ssl_verify_result}" https://srv-arpege.arpege.lan/
 401 0
 ```
@@ -231,8 +231,8 @@ PS C:\Users\User> curl.exe -v -u julien:Bidon-2024 https://srv-arpege.arpege.lan
 * SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384
 * Server certificate:
 *  subject: CN=srv-arpege.arpege.lan
-*  start date: Dec 26 11:32:09 2026 GMT
-*  expire date: Dec 26 11:32:09 2027 GMT
+*  start date: Jan 19 08:39:03 2027 GMT
+*  expire date: Jan 19 08:39:03 2028 GMT
 *  issuer: CN=srv-arpege.arpege.lan
 *  SSL certificate verify ok.
 > GET / HTTP/1.1
@@ -260,7 +260,7 @@ Au chapitre 22, nous avions éteint dans le registre les vieilles versions de TL
 
 ```console
 root@srv-sauvegarde:~# openssl s_client -connect 192.168.20.10:443 -tls1_1 -cipher 'DEFAULT@SECLEVEL=0' </dev/null 2>&1 | grep -E 'alert|Protocol'
-40A75CDFE67F0000:error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:../ssl/record/rec_layer_s3.c:1584:SSL alert number 70
+40871ACBCD7F0000:error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:../ssl/record/rec_layer_s3.c:1584:SSL alert number 70
     Protocol  : TLSv1.1
 root@srv-sauvegarde:~# openssl s_client -connect 192.168.20.10:443 -tls1_2 </dev/null 2>&1 | grep -E 'alert|New,'
 New, TLSv1.2, Cipher is ECDHE-RSA-AES256-GCM-SHA384
@@ -274,8 +274,8 @@ Le même outil sait aussi lire la carte d'identité à voix haute :
 root@srv-sauvegarde:~# openssl s_client -connect 192.168.20.10:443 </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -dates
 subject=CN = srv-arpege.arpege.lan
 issuer=CN = srv-arpege.arpege.lan
-notBefore=Dec 26 11:32:09 2026 GMT
-notAfter=Dec 26 11:32:09 2027 GMT
+notBefore=Jan 19 08:39:03 2027 GMT
+notAfter=Jan 19 08:39:03 2028 GMT
 ```
 
 Trois choses à relire dans n'importe quel dépannage : **quel nom**, **signé par qui**, **jusqu'à quand**.
@@ -288,34 +288,34 @@ Trois choses à relire dans n'importe quel dépannage : **quel nom**, **signé p
 PS C:\Users\User> 80,443 | ForEach-Object { Test-NetConnection 192.168.20.10 -Port $_ -WarningAction SilentlyContinue } | Format-Table RemotePort,TcpTestSucceeded
 RemotePort TcpTestSucceeded
 ---------- ----------------
-        80 False
-       443 False
+        80            False
+       443            False
 ```
 
 Une ligne de plus, et une seule. Le port 80 n'est pas invité :
 
 ```ios
-R-ARPEGE>enable
+R-ARPEGE#enable
 R-ARPEGE#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-ARPEGE(config)#ip access-list extended DEPUIS-BUREAUX
 R-ARPEGE(config-ext-nacl)#90 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 443
 R-ARPEGE(config-ext-nacl)#end
-*Dec 26 11:32:09.487: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 19 08:39:03.990: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#write memory
 Building configuration...
 [OK]
 R-ARPEGE#show access-lists DEPUIS-BUREAUX
 Extended IP access list DEPUIS-BUREAUX
-    10 permit ip host 192.168.10.10 192.168.20.0 0.0.0.255 (118 matches)
-    20 permit tcp host 192.168.10.10 host 192.168.10.1 eq 22
-    40 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 445
-    50 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 3389
-    60 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 8530 (6 matches)
-    70 permit icmp 192.168.10.0 0.0.0.255 host 192.168.20.10 echo (2 matches)
-    80 permit ip 192.168.10.0 0.0.0.255 host 192.168.20.30 (66 matches)
+    10 permit ip host 192.168.10.10 192.168.20.0 0.0.0.255 (2080 matches)
+    20 permit tcp host 192.168.10.10 host 192.168.10.1 eq 22 (62 matches)
+    40 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 445 (149 matches)
+    50 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 3389 (4 matches)
+    60 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 8530 (94 matches)
+    70 permit icmp 192.168.10.0 0.0.0.255 host 192.168.20.10 echo (6 matches)
+    80 permit ip 192.168.10.0 0.0.0.255 host 192.168.20.30 (2913 matches)
     90 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 443
-    100 deny ip any 192.168.20.0 0.0.0.255 log (2 matches)
+    100 deny ip any 192.168.20.0 0.0.0.255 log (5 matches)
     110 permit tcp 192.168.10.0 0.0.0.255 any eq 80
     120 permit tcp 192.168.10.0 0.0.0.255 any eq 443
 ```
@@ -333,7 +333,7 @@ PS C:\Users\User> Invoke-Command -Session $compta { Import-Certificate -FilePath
 
 Thumbprint                                Subject              EnhancedKeyUsageList  PSComputerName
 ----------                                -------              --------------------  --------------
-DE19F67C25F95EA1F8D29AB4DC7813CB2FA35BD1  CN=srv-arpege.arpeg… Server Authentication PC-COMPTA
+DA45D9DEA020E02F9219796D67343BB4B2B0FF75  CN=srv-arpege.arpeg… Server Authentication PC-COMPTA
 PS C:\Users\User> Remove-PSSession $compta
 ```
 
@@ -349,12 +349,12 @@ PS C:\Users\User> curl.exe -s -o NUL -w "%{http_code} %{ssl_verify_result}" http
 Le site répond en HTTPS, et tout le monde est content. Mais il répond **aussi** en HTTP. Qui tape l'adresse sans réfléchir passera par l'ancienne porte, mot de passe compris. Installer une porte blindée à côté de l'ancienne n'a jamais arrêté personne :
 
 ```powershell
-PS C:\Users\Administrator> Get-WebBinding -Name Agenda -Protocol http | Remove-WebBinding
-PS C:\Users\Administrator> Get-Website
+PS C:\> Get-WebBinding -Name Agenda -Protocol http | Remove-WebBinding
+PS C:\> Get-Website
 Name   ID State   Physical Path                 Bindings
 ----   -- -----   -------------                 --------
 Agenda 1  Started C:\Agenda                     https *:443:
-PS C:\Users\Administrator> (Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 80,443).LocalPort
+PS C:\> (Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 80,443).LocalPort
 443
 ```
 
@@ -367,12 +367,12 @@ Sur un site public, on garde souvent le port 80 pour une seule chose : répondre
 Un certificat meurt. Le nôtre est valable un an, et ce jour-là, tout s'arrête d'un coup, un matin, sans prévenir. C'est l'une des pannes les plus fréquentes au monde ; de très grandes entreprises y ont eu droit.
 
 ```powershell
-PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Format-Table Subject,NotAfter
-Subject                                NotAfter
--------                                --------
-CN=SRV-ARPEGE             12/24/2027 6:49:23 AM
-CN=srv-arpege.arpege.lan 12/26/2027 11:32:09 AM
-PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Where-Object NotAfter -lt (Get-Date).AddDays(30)
+PS C:\> Get-ChildItem Cert:\LocalMachine\My | Format-Table Subject,NotAfter
+Subject                  NotAfter
+-------                  --------
+CN=SRV-ARPEGE            12/26/2027 12:57:21 PM
+CN=srv-arpege.arpege.lan 1/19/2028 8:39:03 AM
+PS C:\> Get-ChildItem Cert:\LocalMachine\My | Where-Object NotAfter -lt (Get-Date).AddDays(30)
 ```
 
 Le premier est celui de l'administration à distance, le second celui de l'agenda. La seconde commande ne répond rien : aucun certificat ne meurt dans les trente jours. Gardez cette commande au chaud, elle servira au prochain chapitre.
@@ -382,8 +382,8 @@ Le premier est celui de l'administration à distance, le second celui de l'agend
 Nous avons ouvert un port, ajouté des règles et changé des services. Que dit le contrôle du matin ?
 
 ```powershell
-PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 12/26/2026 11:32:09
+PS C:\> pwsh -File C:\Administration\controle.ps1
+Controle du 01/19/2027 08:39:03
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -395,18 +395,18 @@ Demarrage auto        :
 Audit modifie         :
 Echecs de connexion   : 2 en 24 h
 Journal efface        : 1 fois
-Dernier envoi         : il y a 80 minute(s)
+Dernier envoi         : il y a 0 minute(s)
 ```
 
 Il dit la vérité : ce serveur ne ressemble plus à sa photo. Chaque ligne correspond à quelque chose que nous avons voulu, et que nous savons expliquer. **Alors seulement**, on refait la photo :
 
 ```powershell
-PS C:\Users\Administrator> Set-NetFirewallRule -Name Arpege-Web -LocalPort 443
-PS C:\Users\Administrator> Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique | Set-Content C:\Administration\ports.txt
-PS C:\Users\Administrator> Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object | Set-Content C:\Administration\regles.txt
-PS C:\Users\Administrator> Get-Service | Select-Object Name,Status,StartType,UserName,BinaryPathName | Export-Csv C:\Administration\services.csv
-PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 12/26/2026 11:32:09
+PS C:\> Set-NetFirewallRule -Name Arpege-Web -LocalPort 443
+PS C:\> Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique | Set-Content C:\Administration\ports.txt
+PS C:\> Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object | Set-Content C:\Administration\regles.txt
+PS C:\> Get-Service | Select-Object Name,Status,StartType,UserName,BinaryPathName | Export-Csv C:\Administration\services.csv
+PS C:\> pwsh -File C:\Administration\controle.ps1
+Controle du 01/19/2027 08:39:03
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -418,14 +418,14 @@ Demarrage auto        :
 Audit modifie         :
 Echecs de connexion   : 2 en 24 h
 Journal efface        : 1 fois
-Dernier envoi         : il y a 80 minute(s)
+Dernier envoi         : il y a 0 minute(s)
 ```
 
 Et pour finir, un coup d'œil depuis la rue :
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 80,443 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 11:32 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-19 08:39 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT    STATE    SERVICE

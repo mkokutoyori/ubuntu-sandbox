@@ -33,21 +33,21 @@ Le vol n'est pas le cas le plus fréquent. Un disque en panne renvoyé au fabric
 Sur un poste, BitLocker est déjà là. Sur un serveur, c'est une fonctionnalité à ajouter :
 
 ```powershell
-PS C:\Users\Administrator> Get-WindowsFeature BitLocker
+PS C:\> Get-WindowsFeature BitLocker
 Display Name                                            Name                       Install State
 ------------------------------------------------------------------------------------------------
 [ ] BitLocker Drive Encryption                          BitLocker                  Available
-PS C:\Users\Administrator> Get-BitLockerVolume
+PS C:\> Get-BitLockerVolume
 Get-BitLockerVolume: The term 'Get-BitLockerVolume' is not recognized as a name of a cmdlet, function, script file, or executable program.
 Check the spelling of the name, or if a path was included, verify that the path is correct and try again.
 ```
 
 ```powershell
-PS C:\Users\Administrator> Install-WindowsFeature BitLocker -IncludeManagementTools
+PS C:\> Install-WindowsFeature BitLocker -IncludeManagementTools
 Success Restart Needed Exit Code      Feature Result
 ------- -------------- ---------      --------------
 True    Yes            SuccessRestar… {BitLocker Drive Encryption}
-PS C:\Users\Administrator> Get-WindowsFeature BitLocker
+PS C:\> Get-WindowsFeature BitLocker
 Display Name                                            Name                       Install State
 ------------------------------------------------------------------------------------------------
 [ ] BitLocker Drive Encryption                          BitLocker                  InstallPending
@@ -56,11 +56,11 @@ Display Name                                            Name                    
 `Restart Needed` vaut `Yes`, et `Exit Code` commence par `SuccessRest…` : installé, mais il faut redémarrer. `Install State` le confirme avec `InstallPending`, « installation en attente ». Rappelez-vous le chapitre 18 : un redémarrage se prévoit, et l'on prévient les collègues. Ici, il est midi, la comptabilité déjeune.
 
 ```powershell
-PS C:\Users\Administrator> Restart-Computer
+PS C:\> Restart-Computer
 ```
 
 ```powershell
-PS C:\Users\Administrator> Get-BitLockerVolume
+PS C:\> Get-BitLockerVolume
 VolumeType      Mount CapacityGB VolumeStatus           Encryption KeyProtector              AutoUnlock Protection
                 Point                                   Percentage                           Enabled    Status
 ----------      ----- ---------- ------------           ---------- ------------              ---------- ----------
@@ -75,9 +75,9 @@ Deux volumes. `C:` est celui du système. `D:` est un second disque, livré avec
 Le cabinet garde ses dossiers clos dix ans. Le patron voudrait les sortir du partage de tous les jours et les ranger sur ce second disque. Commençons par y mettre quelque chose qui mérite un coffre :
 
 ```powershell
-PS C:\Users\Administrator> New-Item -ItemType Directory D:\Archives | Out-Null
-PS C:\Users\Administrator> Copy-Item C:\Compta\clients.csv D:\Archives\clients-2015.csv
-PS C:\Users\Administrator> Get-Content D:\Archives\clients-2015.csv
+PS C:\> New-Item -ItemType Directory D:\Archives | Out-Null
+PS C:\> Copy-Item C:\Compta\clients.csv D:\Archives\clients-2015.csv
+PS C:\> Get-Content D:\Archives\clients-2015.csv
 id;client;solde
 1;Boulangerie Dupain;1250.40
 2;Garage Moteur;8790.00
@@ -100,9 +100,9 @@ BitLocker chiffre le disque avec une clé qu'il fabrique lui-même, et qu'on ne 
 Pour `D:`, un mot de passe. `Read-Host -AsSecureString` le demande sans l'afficher, et il ne reste pas dans l'historique :
 
 ```powershell
-PS C:\Users\Administrator> $mdp = Read-Host "Mot de passe du disque D" -AsSecureString
+PS C:\> $mdp = Read-Host "Mot de passe du disque D" -AsSecureString
 Mot de passe du disque D:
-PS C:\Users\Administrator> Enable-BitLocker -MountPoint D: -PasswordProtector -Password $mdp
+PS C:\> Enable-BitLocker -MountPoint D: -PasswordProtector -Password $mdp
 VolumeType      Mount CapacityGB VolumeStatus           Encryption KeyProtector              AutoUnlock Protection
                 Point                                   Percentage                           Enabled    Status
 ----------      ----- ---------- ------------           ---------- ------------              ---------- ----------
@@ -112,7 +112,7 @@ Data            D:         50.00 EncryptionInProgress   0          {Password}   
 `EncryptionInProgress`. Le chiffrement commence, et il va durer : il faut relire et réécrire tout le disque. Pendant ce temps, on travaille normalement. Allons voir un peu plus tard :
 
 ```powershell
-PS C:\Users\Administrator> Get-BitLockerVolume D:
+PS C:\> Get-BitLockerVolume D:
 VolumeType      Mount CapacityGB VolumeStatus           Encryption KeyProtector              AutoUnlock Protection
                 Point                                   Percentage                           Enabled    Status
 ----------      ----- ---------- ------------           ---------- ------------              ---------- ----------
@@ -134,13 +134,13 @@ Il existe un raccourci, `-UsedSpaceOnly`, qui ne chiffre que l'espace occupé. S
 Que se passe-t-il si l'on oublie le mot de passe ? Rien. C'est bien le problème : il ne se passe plus **jamais** rien avec ce disque. Il faut donc une seconde clé, et tout de suite :
 
 ```powershell
-PS C:\Users\Administrator> Add-BitLockerKeyProtector -MountPoint D: -RecoveryPasswordProtector
+PS C:\> Add-BitLockerKeyProtector -MountPoint D: -RecoveryPasswordProtector
 WARNING: ACTIONS REQUIRED:
 
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    360371-509586-016456-538923-078122-505659-271271-091762
+    362802-189607-257664-656799-294008-637439-545061-250239
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
@@ -160,7 +160,7 @@ Chez Arpège, elle ira sur une feuille, dans le coffre-fort du patron, avec le n
 Laissons le chiffrement se terminer :
 
 ```powershell
-PS C:\Users\Administrator> Get-BitLockerVolume D: | Format-List
+PS C:\> Get-BitLockerVolume D: | Format-List
 ComputerName         : SRV-ARPEGE
 MountPoint           : D:
 EncryptionMethod     : XtsAes128
@@ -180,14 +180,14 @@ KeyProtector         : {Password, RecoveryPassword}
 `FullyEncrypted`, `On`. Que verrait maintenant quelqu'un qui brancherait ce disque chez lui ? Inutile de sortir le tournevis : `Lock-BitLocker` referme le coffre, et nous met exactement à sa place.
 
 ```powershell
-PS C:\Users\Administrator> Lock-BitLocker D: -ForceDismount
+PS C:\> Lock-BitLocker D: -ForceDismount
 VolumeType      Mount CapacityGB VolumeStatus           Encryption KeyProtector              AutoUnlock Protection
                 Point                                   Percentage                           Enabled    Status
 ----------      ----- ---------- ------------           ---------- ------------              ---------- ----------
 Data            D:          0.00                                   {Password, RecoveryPas... False      Unknown
-PS C:\Users\Administrator> Get-Content D:\Archives\clients-2015.csv
+PS C:\> Get-Content D:\Archives\clients-2015.csv
 Get-Content: Cannot find drive. A drive with the name 'D' does not exist.
-PS C:\Users\Administrator> Get-PSDrive -PSProvider FileSystem
+PS C:\> Get-PSDrive -PSProvider FileSystem
 Name Used Free  Provider   Root
 ---- ---- ----  --------   ----
 C    0.20 99.80 FileSystem C:\
@@ -196,14 +196,14 @@ C    0.20 99.80 FileSystem C:\
 Le lecteur `D:` n'existe plus. Pas « accès refusé », pas « mot de passe incorrect » : pour PowerShell, il n'y a tout simplement **pas de disque**. L'ancienne invite de commandes est plus bavarde :
 
 ```powershell
-PS C:\Users\Administrator> cmd /c dir D:\
+PS C:\> cmd /c dir D:\
 This drive is locked by BitLocker Drive Encryption. You must unlock this drive from Control Panel.
 ```
 
 Et tout ce que l'on peut apprendre du disque tient en quelques lignes :
 
 ```powershell
-PS C:\Users\Administrator> manage-bde -status D:
+PS C:\> manage-bde -status D:
 BitLocker Drive Encryption: Configuration Tool version 10.0.20348
 Copyright (C) 2013 Microsoft Corporation. All rights reserved.
 
@@ -227,9 +227,9 @@ Volume D: [Label Unknown]
 `Unknown`, `Unknown`, `Unknown`. Même la taille est inconnue. Le voleur sait qu'il y a un coffre et par quels moyens il s'ouvre ; rien de ce qu'il contient. Il essaie quand même :
 
 ```powershell
-PS C:\Users\Administrator> Unlock-BitLocker D: -Password (ConvertTo-SecureString "cabinet2024" -AsPlainText -Force)
+PS C:\> Unlock-BitLocker D: -Password (ConvertTo-SecureString "cabinet2024" -AsPlainText -Force)
 Unlock-BitLocker: The drive cannot be unlocked with the key provided. Confirm that you have provided the correct key and try again. (Exception from HRESULT: 0x80310027)
-PS C:\Users\Administrator> Unlock-BitLocker D: -RecoveryPassword 123456-123456-123456-123456-123456-123456-123456-123456
+PS C:\> Unlock-BitLocker D: -RecoveryPassword 123456-123456-123456-123456-123456-123456-123456-123456
 Unlock-BitLocker: The format of the recovery password provided is invalid. BitLocker recovery passwords are 48 digits. Verify that the recovery password is in the correct format and then try again. (Exception from HRESULT: 0x80310035)
 ```
 
@@ -238,10 +238,10 @@ Un mauvais mot de passe, puis un nombre de secours inventé. Le second message e
 Avec le bon mot de passe, en revanche :
 
 ```powershell
-PS C:\Users\Administrator> $mdp = Read-Host "Mot de passe du disque D" -AsSecureString
+PS C:\> $mdp = Read-Host "Mot de passe du disque D" -AsSecureString
 Mot de passe du disque D:
-PS C:\Users\Administrator> Unlock-BitLocker D: -Password $mdp | Out-Null
-PS C:\Users\Administrator> Get-Content D:\Archives\clients-2015.csv
+PS C:\> Unlock-BitLocker D: -Password $mdp | Out-Null
+PS C:\> Get-Content D:\Archives\clients-2015.csv
 id;client;solde
 1;Boulangerie Dupain;1250.40
 2;Garage Moteur;8790.00
@@ -255,14 +255,14 @@ Tout est revenu, comme si de rien n'était.
 Vous avez une clé de secours. En êtes-vous sûr ? Une clé que l'on n'a jamais tournée dans la serrure n'est pas une clé, c'est un espoir. Refermons, et ouvrons **avec elle** :
 
 ```powershell
-PS C:\Users\Administrator> $secours = ((Get-BitLockerVolume D:).KeyProtector | Where-Object KeyProtectorType -eq 'RecoveryPassword').RecoveryPassword
-PS C:\Users\Administrator> Lock-BitLocker D: -ForceDismount | Out-Null
-PS C:\Users\Administrator> manage-bde -unlock D: -RecoveryPassword $secours
+PS C:\> $secours = ((Get-BitLockerVolume D:).KeyProtector | Where-Object KeyProtectorType -eq 'RecoveryPassword').RecoveryPassword
+PS C:\> Lock-BitLocker D: -ForceDismount | Out-Null
+PS C:\> manage-bde -unlock D: -RecoveryPassword $secours
 BitLocker Drive Encryption: Configuration Tool version 10.0.20348
 Copyright (C) 2013 Microsoft Corporation. All rights reserved.
 
 The password successfully unlocked volume D:.
-PS C:\Users\Administrator> (Get-BitLockerVolume D:).LockStatus
+PS C:\> (Get-BitLockerVolume D:).LockStatus
 Unlocked
 ```
 
@@ -275,17 +275,17 @@ Au tour de `C:`. Une question se pose alors : qui tapera le mot de passe quand l
 La clé de secours d'abord, le TPM ensuite. Dans cet ordre, il n'existe pas un seul instant où le disque n'aurait qu'une porte :
 
 ```powershell
-PS C:\Users\Administrator> Add-BitLockerKeyProtector C: -RecoveryPasswordProtector | Out-Null
+PS C:\> Add-BitLockerKeyProtector C: -RecoveryPasswordProtector | Out-Null
 WARNING: ACTIONS REQUIRED:
 
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    007447-523567-544423-249898-525547-066418-146663-383911
+    128579-475794-671781-115610-302511-103103-468655-342859
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
-PS C:\Users\Administrator> Enable-BitLocker C: -TpmProtector -SkipHardwareTest
+PS C:\> Enable-BitLocker C: -TpmProtector -SkipHardwareTest
 VolumeType      Mount CapacityGB VolumeStatus           Encryption KeyProtector              AutoUnlock Protection
                 Point                                   Percentage                           Enabled    Status
 ----------      ----- ---------- ------------           ---------- ------------              ---------- ----------
@@ -305,16 +305,16 @@ Tout dépend de ce que l'on vole. Le **disque seul** : illisible, la puce est re
 Reste `D:`. Si nous redémarrons maintenant, il sera verrouillé, et le mot de passe manquera. BitLocker peut ranger la clé de `D:` sur `C:`, puisque `C:` est chiffré :
 
 ```powershell
-PS C:\Users\Administrator> Enable-BitLockerAutoUnlock D:
+PS C:\> Enable-BitLockerAutoUnlock D:
 Enable-BitLockerAutoUnlock: The operating system drive is not protected by BitLocker Drive Encryption. (Exception from HRESULT: 0x80310020)
 ```
 
 Refusé : `C:` est **en train** d'être chiffré, il ne l'est pas encore. Windows ne range pas la clé du coffre dans un tiroir ouvert. Patientons :
 
 ```powershell
-PS C:\Users\Administrator> (Get-BitLockerVolume C:).VolumeStatus
+PS C:\> (Get-BitLockerVolume C:).VolumeStatus
 FullyEncrypted
-PS C:\Users\Administrator> Enable-BitLockerAutoUnlock D:
+PS C:\> Enable-BitLockerAutoUnlock D:
 VolumeType      Mount CapacityGB VolumeStatus           Encryption KeyProtector              AutoUnlock Protection
                 Point                                   Percentage                           Enabled    Status
 ----------      ----- ---------- ------------           ---------- ------------              ---------- ----------
@@ -324,17 +324,17 @@ Data            D:         50.00 FullyEncrypted         100        {Password, Re
 Et vérifions la seule chose qui compte, un vrai redémarrage :
 
 ```powershell
-PS C:\Users\Administrator> Restart-Computer
+PS C:\> Restart-Computer
 ```
 
 ```powershell
-PS C:\Users\Administrator> Get-BitLockerVolume
+PS C:\> Get-BitLockerVolume
 VolumeType      Mount CapacityGB VolumeStatus           Encryption KeyProtector              AutoUnlock Protection
                 Point                                   Percentage                           Enabled    Status
 ----------      ----- ---------- ------------           ---------- ------------              ---------- ----------
 OperatingSystem C:        100.00 FullyEncrypted         100        {RecoveryPassword, Tpm}              On
 Data            D:         50.00 FullyEncrypted         100        {Password, RecoveryPas... True       On
-PS C:\Users\Administrator> Test-Path D:\Archives\clients-2015.csv
+PS C:\> Test-Path D:\Archives\clients-2015.csv
 True
 ```
 
@@ -345,11 +345,11 @@ Les deux disques sont chiffrés, `D:` s'est ouvert tout seul (`AutoUnlock Enable
 Le TPM refuse de donner la clé si le démarrage change. C'est sa qualité, et c'est aussi ce qui vous réveillera après une mise à jour du BIOS : le serveur affichera un écran bleu demandant les 48 chiffres. Pour éviter cela, on **suspend** la protection le temps de l'opération :
 
 ```powershell
-PS C:\Users\Administrator> Suspend-BitLocker -MountPoint C: -RebootCount 1 | Format-List MountPoint,VolumeStatus,ProtectionStatus
+PS C:\> Suspend-BitLocker -MountPoint C: -RebootCount 1 | Format-List MountPoint,VolumeStatus,ProtectionStatus
 MountPoint       : C:
 VolumeStatus     : FullyEncrypted
 ProtectionStatus : Off
-PS C:\Users\Administrator> manage-bde -status C: | Select-String 'Status'
+PS C:\> manage-bde -status C: | Select-String 'Status'
     Conversion Status:    Fully Encrypted
     Protection Status:    Protection Off (1 reboots left)
     Lock Status:          Unlocked
@@ -358,11 +358,11 @@ PS C:\Users\Administrator> manage-bde -status C: | Select-String 'Status'
 Le disque reste chiffré, mais la clé est posée à côté de la serrure. `1 reboots left` : au prochain redémarrage, la protection revient d'elle-même.
 
 ```powershell
-PS C:\Users\Administrator> Restart-Computer
+PS C:\> Restart-Computer
 ```
 
 ```powershell
-PS C:\Users\Administrator> (Get-BitLockerVolume C:).ProtectionStatus
+PS C:\> (Get-BitLockerVolume C:).ProtectionStatus
 On
 ```
 
@@ -375,14 +375,14 @@ Suspendu n'est pas chiffré. Un disque suspendu « juste pour cinq minutes » et
 Chaque protecteur ajouté ou retiré laisse une trace :
 
 ```powershell
-PS C:\Users\Administrator> Get-WinEvent -LogName 'Microsoft-Windows-BitLocker/BitLocker Management' | Format-Table Id,TimeCreated
- Id            TimeCreated
- --            -----------
-775 12/26/2026 11:32:09 AM
-775 12/26/2026 10:37:09 AM
-775 12/26/2026 10:37:09 AM
-775 12/26/2026 10:22:09 AM
-775 12/26/2026 10:12:09 AM
+PS C:\> Get-WinEvent -LogName 'Microsoft-Windows-BitLocker/BitLocker Management' | Format-Table Id,TimeCreated
+ Id TimeCreated
+ -- -----------
+775 1/19/2027 8:39:03 AM
+775 1/19/2027 7:44:03 AM
+775 1/19/2027 7:44:03 AM
+775 1/19/2027 7:29:03 AM
+775 1/19/2027 7:19:03 AM
 ```
 
 L'événement **775** signale un protecteur créé, le **776** un protecteur retiré. Si un 776 apparaît un jour où personne n'a touché à BitLocker, posez des questions : c'est ce que fait un rançongiciel qui veut être seul à posséder la clé.
@@ -399,7 +399,7 @@ Soyons honnêtes avec le patron. BitLocker protège un disque **éteint** ou **e
 Autrement dit, BitLocker ne remplace rien de ce que nous avons fait avant. Il ferme la seule porte que ces chapitres ne pouvaient pas fermer.
 
 ```powershell
-PS C:\Users\Administrator> Get-BitLockerVolume | Format-Table MountPoint,VolumeStatus,ProtectionStatus
+PS C:\> Get-BitLockerVolume | Format-Table MountPoint,VolumeStatus,ProtectionStatus
 MountPoint VolumeStatus   ProtectionStatus
 ---------- ------------   ----------------
 C:         FullyEncrypted On

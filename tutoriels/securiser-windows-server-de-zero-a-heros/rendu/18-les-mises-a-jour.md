@@ -22,7 +22,7 @@ Source        Description      HotFixID      InstalledBy          InstalledOn
 ------        -----------      --------      -----------          -----------
 SRV-ARPEGE    Security Update  KB5011497     NT AUTHORITY\SYSTEM  3/8/2022 12:00:00 AM
 PS C:\> Get-Date
-Wednesday, December 23, 2026 1:19:14 AM
+Saturday, December 26, 2026 2:39:59 PM
 ```
 
 La première ligne donne la version complète de Windows. Découpons-la :
@@ -60,11 +60,11 @@ Trois services se partagent la tâche :
 
 ```powershell
 PS C:\> Get-Service wuauserv,BITS,TrustedInstaller | Format-Table Name,Status,StartType
-Name             Status  StartType
-----             ------  ---------
-wuauserv         Stopped Manual
-BITS             Stopped Manual
-TrustedInstaller Stopped Manual
+Name              Status StartType
+----              ------ ---------
+wuauserv         Stopped    Manual
+BITS             Stopped    Manual
+TrustedInstaller Stopped    Manual
 ```
 
 - `wuauserv`, *Windows Update*, cherche ce qui manque ;
@@ -215,7 +215,7 @@ PS C:\> $installe.Updates = $trouve.Updates
 PS C:\> $installe.Install()
 ResultCode HResult RebootRequired
 ---------- ------- --------------
-         2       0 True
+         2       0           True
 ```
 
 Un `ResultCode` de 2 signifie « réussi » ; 3, « réussi avec des erreurs » ; 4, « échoué ». Et `RebootRequired` vaut `True` : il faut redémarrer. Vérifions ce qui a changé en attendant :
@@ -263,7 +263,7 @@ Microsoft Windows [Version 10.0.20348.4405]
 PS C:\> Get-HotFix
 Source        Description      HotFixID      InstalledBy          InstalledOn
 ------        -----------      --------      -----------          -----------
-SRV-ARPEGE    Security Update  KB5068787     NT AUTHORITY\SYSTEM  12/23/2026 12:00:00 AM
+SRV-ARPEGE    Security Update  KB5068787     NT AUTHORITY\SYSTEM  12/26/2026 12:00:00 AM
 PS C:\> (New-Object -ComObject Microsoft.Update.SystemInfo).RebootRequired
 False
 ```
@@ -377,10 +377,10 @@ Ne laissez jamais le port 8530 visible d'Internet. En octobre 2025, une faille d
 
 ```powershell
 PS C:\> Get-WsusComputer
-Computer   IP Address    Operating System                          Last Status Report
---------   ----------    ----------------                          ------------------
-SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 12/23/2026 1:19:14 AM
-PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/23/2026 1:19:14 AM
+Computer   IP Address    Operating System                       Last Status Report
+--------   ----------    ----------------                       ------------------
+SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 12/26/2026 2:39:59 PM
+PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/26/2026 2:39:59 PM
 PS C:\> Get-WsusUpdate -Status Needed | Format-Table Title,Approved -Wrap
 Title                                                                                                          Approved
 -----                                                                                                          --------
@@ -423,7 +423,7 @@ Une semaine passe.
 
 ```powershell
 PS C:\> Get-Date
-Thursday, December 31, 2026 1:19:27 AM
+Sunday, January 3, 2027 2:40:12 PM
 PS C:\> cmd /c ver
 Microsoft Windows [Version 10.0.20348.4648]
 PS C:\> Get-HotFix
@@ -431,7 +431,7 @@ Source        Description      HotFixID      InstalledBy          InstalledOn
 ------        -----------      --------      -----------          -----------
 SRV-ARPEGE    Security Update  KB5073457     NT AUTHORITY\SYSTEM  12/27/2026 12:00:00 AM
 PS C:\> Get-WinEvent -FilterHashtable @{LogName='System';Id=1074} -MaxEvents 1 | Format-List TimeCreated,Message
-TimeCreated : 12/27/2026 3:15:21 AM
+TimeCreated : 12/27/2026 3:15:59 AM
 Message     : The process C:\Windows\system32\svchost.exe (SRV-ARPEGE) has initiated the restart of computer SRV-ARPEGE on behalf of user NT AUTHORITY\SYSTEM for the following reason: Operating System: Service pack (Planned)
  Reason Code: 0x80020010
  Shutdown Type: restart
@@ -446,10 +446,10 @@ Count
 -----
     0
 PS C:\> Get-WsusComputer
-Computer   IP Address    Operating System                          Last Status Report
---------   ----------    ----------------                          ------------------
-SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 12/30/2026 9:20:26 AM
-PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/23/2026 1:19:14 AM
+Computer   IP Address    Operating System                       Last Status Report
+--------   ----------    ----------------                       ------------------
+SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 1/3/2027 3:00:11 AM
+PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/26/2026 2:39:59 PM
 ```
 
 Plus rien ne manque. Vous gardez la seule décision qui compte, **approuver**, et la machine fait le reste.

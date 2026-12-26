@@ -126,9 +126,9 @@ BinaryPathName : C:\Windows\System32\spoolsv.exe
 PS C:\> Stop-Service Spooler
 PS C:\> Set-Service Spooler -StartupType Disabled
 PS C:\> Get-Service Spooler | Format-Table Name,Status,StartType
-Name    Status  StartType
-----    ------  ---------
-Spooler Stopped Disabled
+Name     Status StartType
+----     ------ ---------
+Spooler Stopped  Disabled
 PS C:\> net start Spooler
 The service cannot be started, either because it is disabled or because
 it has no enabled devices associated with it.
@@ -167,19 +167,19 @@ Cherchez « disabling system services Windows Server » pour la trouver. Voici c
 ```powershell
 PS C:\> $inutiles = 'AudioSrv','AudioEndpointBuilder','bthserv','lfsvc','MapsBroker','PcaSvc','PrintNotify','SharedAccess','ShellHWDetection','wisvc','wlidsvc','WpnService'
 PS C:\> Get-Service $inutiles | Format-Table Name,DisplayName,Status,StartType
-Name                 DisplayName                               Status  StartType
-----                 -----------                               ------  ---------
-AudioSrv             Windows Audio                             Stopped Manual
-AudioEndpointBuilder Windows Audio Endpoint Builder            Stopped Manual
-bthserv              Bluetooth Support Service                 Stopped Manual
-lfsvc                Geolocation Service                       Stopped Manual
+Name                 DisplayName                                Status StartType
+----                 -----------                                ------ ---------
+AudioSrv             Windows Audio                             Stopped    Manual
+AudioEndpointBuilder Windows Audio Endpoint Builder            Stopped    Manual
+bthserv              Bluetooth Support Service                 Stopped    Manual
+lfsvc                Geolocation Service                       Stopped    Manual
 MapsBroker           Downloaded Maps Manager                   Running Automatic
 PcaSvc               Program Compatibility Assistant Service   Running Automatic
-PrintNotify          Printer Extensions and Notifications      Stopped Manual
-SharedAccess         Internet Connection Sharing (ICS)         Stopped Manual
+PrintNotify          Printer Extensions and Notifications      Stopped    Manual
+SharedAccess         Internet Connection Sharing (ICS)         Stopped    Manual
 ShellHWDetection     Shell Hardware Detection                  Running Automatic
-wisvc                Windows Insider Service                   Stopped Manual
-wlidsvc              Microsoft Account Sign-in Assistant       Stopped Manual
+wisvc                Windows Insider Service                   Stopped    Manual
+wlidsvc              Microsoft Account Sign-in Assistant       Stopped    Manual
 WpnService           Windows Push Notifications System Service Running Automatic
 ```
 
@@ -212,12 +212,12 @@ Silence : les mêmes portes sont ouvertes qu'avant. Et le partage de Marie ?
 
 ```console
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sans-sucre!' -c 'ls'
-  .                                   D        0  Fri Jan  8 08:33:42 2027
-  ..                                  D        0  Fri Jan  8 08:33:42 2027
-  Archives                            D        0  Thu Dec 24 05:21:16 2026
-  clients.csv                         A       94  Thu Dec 24 05:05:08 2026
+  .                                   D        0  Mon Jan 11 12:00:01 2027
+  ..                                  D        0  Mon Jan 11 12:00:01 2027
+  Archives                            D        0  Sat Dec 26 11:24:05 2026
+  clients.csv                         A       94  Sat Dec 26 11:07:53 2026
 
-		26214400 blocks of size 4096. 26163503 blocks available
+		26214400 blocks of size 4096. 26163412 blocks available
 ```
 
 Tout va bien. Au bout d'une semaine, pourtant, le technicien se plaint : quand il branche une clé USB sur le serveur, Windows ne lui propose plus rien. C'était le travail de `ShellHWDetection`. Vous pourriez lui répondre qu'on ne branche pas de clé USB sur un serveur. Vous pouvez aussi montrer que vous avez pris une photo :
@@ -227,8 +227,8 @@ PS C:\> Import-Csv C:\Administration\services-avant.csv | Where-Object Name -eq 
 >>   Set-Service $_.Name -StartupType $_.StartType -Status $_.Status
 >> }
 PS C:\> Get-Service ShellHWDetection | Format-Table Name,Status,StartType
-Name             Status  StartType
-----             ------  ---------
+Name              Status StartType
+----              ------ ---------
 ShellHWDetection Running Automatic
 ```
 
@@ -247,9 +247,9 @@ PS C:\> icacls "C:\Outils Cabinet\copie nuit" /inheritance:r /grant "Administrat
 processed file: C:\Outils Cabinet\copie nuit
 Successfully processed 1 files; Failed processing 0 files
 PS C:\> New-Service -Name CopieNuit -DisplayName "Copie de nuit" -BinaryPathName "C:\Outils Cabinet\copie nuit\copie.exe" -StartupType Automatic
-Status  Name      DisplayName
-------  ----      -----------
-Stopped CopieNuit Copie de nuit
+Status   Name               DisplayName
+------   ----               -----------
+Stopped  CopieNuit          Copie de nuit
 PS C:\> Start-Service CopieNuit
 PS C:\> Get-Process copie -IncludeUserName | Format-List Name,Path,UserName
 Name     : copie
@@ -272,8 +272,8 @@ PS C:\> Get-ChildItem "C:\Outils Cabinet"
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
-d----            1/8/2027  8:33 AM                copie nuit
--a---          12/24/2026  5:05 AM          16896 copie.exe
+d----           1/11/2027 12:00 PM                copie nuit
+-a---          12/26/2026 11:07 AM          16896 copie.exe
 PS C:\> Restart-Service CopieNuit
 Restart-Service: Service 'Copie de nuit (CopieNuit)' cannot be stopped due to the following error: Cannot open 'CopieNuit' service on computer '.'.
 ```

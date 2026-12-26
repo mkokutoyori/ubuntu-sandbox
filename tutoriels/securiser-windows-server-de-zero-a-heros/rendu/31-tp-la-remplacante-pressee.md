@@ -78,12 +78,12 @@ La liste `Administrators` les répète tous, puisque les deux autres groupes y s
 PS C:\Users\Administrator> Search-ADAccount -PasswordNeverExpires -UsersOnly | Format-Table Name,Enabled
 Name Enabled
 ---- -------
-paul True
+paul    True
 PS C:\Users\Administrator> Get-ADUser assistance -Properties whenCreated | Format-List Name,Enabled,DistinguishedName,whenCreated
 Name              : assistance
 Enabled           : True
 DistinguishedName : CN=assistance,OU=Personnel,OU=Cabinet,DC=arpege,DC=lan
-whenCreated       : 1/18/2027 7:18:51 AM
+whenCreated       : 1/18/2027 7:18:56 AM
 ```
 
 Paul cumule : tout-puissant, et avec un mot de passe qui n'expirera jamais. Quant à `assistance`, elle est rangée parmi le personnel, elle est active, et sa date de création tombe pendant votre absence. Un compte au nom vague, créé pour un prestataire dont personne n'a noté le nom : `stagiaire` a fait des petits.
@@ -100,7 +100,7 @@ RSOP data for PC-COMPTA\Administrator on PC-COMPTA : Logging Mode
 
 COMPUTER SETTINGS
 ------------------
-    Last time Group Policy was applied: 1/18/2027 at 7:18:51 AM
+    Last time Group Policy was applied: 1/18/2027 at 7:18:56 AM
     Group Policy was applied from:      192.168.20.30
     Domain Name:                        ARPEGE
     Domain Type:                        Windows Active Directory
@@ -146,8 +146,8 @@ La GPO n'a pas été supprimée, sinon quelqu'un l'aurait remarqué. Demandons a
 PS C:\Users\Administrator> (Get-GPInheritance 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan').GpoLinks | Format-Table DisplayName,Enabled,Order
 DisplayName          Enabled Order
 -----------          ------- -----
-Postes - protections False       1
-Postes - LAPS        True        2
+Postes - protections   False     1
+Postes - LAPS           True     2
 ```
 
 `Enabled : False`. Le lien existe toujours, mais il est **débranché**. C'est ce qu'on fait pour tester (« est-ce la stratégie qui bloque l'imprimante ? »), et ce qu'on oublie de défaire. L'écran, d'ailleurs, ne se verrouillait plus non plus après dix minutes. Voilà ce qui « marchait beaucoup mieux ».
@@ -198,7 +198,7 @@ RSOP data for PC-COMPTA\Administrator on PC-COMPTA : Logging Mode
 
 COMPUTER SETTINGS
 ------------------
-    Last time Group Policy was applied: 1/18/2027 at 7:18:51 AM
+    Last time Group Policy was applied: 1/18/2027 at 7:18:56 AM
     Group Policy was applied from:      192.168.20.30
     Domain Name:                        ARPEGE
     Domain Type:                        Windows Active Directory
@@ -310,7 +310,7 @@ Et l'adversaire, devant le contrôleur :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.30
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-19 07:18 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-19 07:19 UTC
 Nmap scan report for 192.168.20.30
 Host is up.
 All 1000 scanned ports on 192.168.20.30 are in ignored states.

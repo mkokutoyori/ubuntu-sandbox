@@ -8,19 +8,19 @@ Bonne nouvelle, il est déjà installé. Depuis Windows Server 2016, **Microsoft
 
 ```powershell
 PS C:\> Get-Service WinDefend
-Status  Name      DisplayName
-------  ----      -----------
-Running WinDefend Microsoft Defender Antivirus Service
+Status   Name               DisplayName
+------   ----               -----------
+Running  WinDefend          Microsoft Defender Antivirus Service
 PS C:\> Get-MpComputerStatus | Format-List AMServiceEnabled,RealTimeProtectionEnabled,Antivirus*,QuickScan*,FullScanAge
 AMServiceEnabled              : True
 RealTimeProtectionEnabled     : True
 AntivirusEnabled              : True
-AntivirusSignatureAge         : 1759
+AntivirusSignatureAge         : 1762
 AntivirusSignatureLastUpdated : 3/8/2022 12:00:00 AM
 AntivirusSignatureVersion     : 1.360.723.0
 QuickScanAge                  : 0
-QuickScanEndTime              : 12/31/2026 2:00:53 AM
-QuickScanStartTime            : 12/31/2026 2:00:53 AM
+QuickScanEndTime              : 1/3/2027 2:00:11 AM
+QuickScanStartTime            : 1/3/2027 2:00:11 AM
 FullScanAge                   : 4294967295
 ```
 
@@ -109,12 +109,12 @@ La plupart des fichiers n'arrivent pas sur un serveur par son clavier, mais par 
 root@srv-sauvegarde:~# echo 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR''-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*' > facture.com
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sans-sucre!' -c 'put facture.com' >/dev/null 2>&1
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sans-sucre!' -c 'ls'
-  .                                   D        0  Thu Dec 31 03:17:53 2026
-  ..                                  D        0  Thu Dec 31 03:17:53 2026
-  Archives                            D        0  Wed Dec 23 00:04:43 2026
-  clients.csv                         A       94  Tue Dec 22 23:48:38 2026
+  .                                   D        0  Sun Jan  3 14:40:12 2027
+  ..                                  D        0  Sun Jan  3 14:40:12 2027
+  Archives                            D        0  Sat Dec 26 11:24:05 2026
+  clients.csv                         A       94  Sat Dec 26 11:07:53 2026
 
-		26214400 blocks of size 4096. 26165003 blocks available
+		26214400 blocks of size 4096. 26163421 blocks available
 ```
 
 Le serveur Linux n'a pas d'antivirus et n'a pas sourcillé. Mais le fichier n'est pas dans le partage. Qu'en dit Defender ?
@@ -140,8 +140,8 @@ PS C:\> Get-ChildItem C:\Compta | Format-Table Name,Length
 Name        Length
 ----        ------
 Archives
-clients.csv     94
-essai.com       69
+clients.csv 94
+essai.com   69
 ```
 
 Le faux virus est là, bien rangé à côté du fichier clients. Defender ne regarde plus ce dossier **du tout** : ni les fichiers de l'éditeur, ni ceux des autres.
@@ -169,7 +169,7 @@ PS C:\> Get-ChildItem C:\Compta | Format-Table Name,Length
 Name        Length
 ----        ------
 Archives
-clients.csv     94
+clients.csv 94
 ```
 
 La lecture a suffi. La protection en **temps réel** examine un fichier quand on l'écrit, mais aussi quand on l'ouvre : le nouvel examen l'a condamné.
@@ -265,10 +265,10 @@ PS C:\> & "C:\Program Files\Windows Defender\MpCmdRun.exe" -Restore -ListAll
 The following items are quarantined:
 
 ThreatName = Virus:DOS/EICAR_Test_File
-      file:C:\Essais\eicar.com quarantined at 12/31/2026 3:17:53 AM (UTC)
-      file:C:\Compta\facture.com quarantined at 12/31/2026 3:17:53 AM (UTC)
-      file:C:\Compta\essai.com quarantined at 12/31/2026 3:17:53 AM (UTC)
-      file:C:\Essais\cache.com quarantined at 12/31/2026 3:17:53 AM (UTC)
+      file:C:\Essais\eicar.com quarantined at 1/3/2027 2:40:12 PM (UTC)
+      file:C:\Compta\facture.com quarantined at 1/3/2027 2:40:12 PM (UTC)
+      file:C:\Compta\essai.com quarantined at 1/3/2027 2:40:12 PM (UTC)
+      file:C:\Essais\cache.com quarantined at 1/3/2027 2:40:12 PM (UTC)
 ```
 
 Nos quatre essais y sont. Defender vide lui-même la quarantaine, au bout de 90 jours si l'on ne change rien. S'il a pris un fichier innocent, on le récupère avec `-Restore -Name`, suivi du nom de la menace. On y réfléchit à deux fois : un antivirus se trompe rarement, un utilisateur pressé souvent.
@@ -294,7 +294,7 @@ Windows 11                             16af515c-320c-4753-c69d-bb5b372044ac
 PS C:\> Get-WsusProduct | Where-Object { $_.Product.Title -eq 'Microsoft Defender Antivirus' } | Set-WsusProduct
 PS C:\> (Get-WsusServer).GetSubscription().StartSynchronization()
 PS C:\> Get-WsusUpdate | Where-Object Classification -eq 'Definition Updates' | Format-List Title,Approved
-Title    : Security Intelligence Update for Microsoft Defender Antivirus - KB2267602 (Version 1.465.693.0)
+Title    : Security Intelligence Update for Microsoft Defender Antivirus - KB2267602 (Version 1.465.1015.0)
 Approved : NotApproved
 ```
 
@@ -307,7 +307,7 @@ PS C:\> Get-WsusUpdate -Approval Unapproved | Where-Object Classification -eq 'D
 PS C:\> Set-MpPreference -SignatureFallbackOrder InternalDefinitionUpdateServer
 PS C:\> Update-MpSignature
 PS C:\> Get-MpComputerStatus | Format-List AntivirusSignatureVersion,AntivirusSignatureAge,DefenderSignaturesOutOfDate
-AntivirusSignatureVersion   : 1.465.693.0
+AntivirusSignatureVersion   : 1.465.1015.0
 AntivirusSignatureAge       : 0
 DefenderSignaturesOutOfDate : False
 ```
@@ -366,7 +366,7 @@ Le poste de la comptabilité a droit au même traitement. Il connaît déjà l'a
 PS C:\Users\User> Set-MpPreference -SignatureFallbackOrder InternalDefinitionUpdateServer -SignatureUpdateInterval 4
 PS C:\Users\User> Update-MpSignature
 PS C:\Users\User> Get-MpComputerStatus | Format-List AntivirusSignatureVersion,AntivirusSignatureAge,DefenderSignaturesOutOfDate
-AntivirusSignatureVersion   : 1.465.693.0
+AntivirusSignatureVersion   : 1.465.1015.0
 AntivirusSignatureAge       : 0
 DefenderSignaturesOutOfDate : False
 ```
@@ -375,16 +375,16 @@ Puis nous laissons passer une semaine.
 
 ```powershell
 PS C:\> Get-Date
-Thursday, January 7, 2027 3:18:04 AM
+Monday, January 11, 2027 12:00:01 PM
 PS C:\> Get-MpComputerStatus | Format-List AntivirusSignatureVersion,AntivirusSignatureAge,DefenderSignaturesOutOfDate
-AntivirusSignatureVersion   : 1.465.1337.0
+AntivirusSignatureVersion   : 1.465.1874.0
 AntivirusSignatureAge       : 0
 DefenderSignaturesOutOfDate : False
 PS C:\> Get-MpComputerStatus | Format-List FullScanEndTime,LastFullScanSource
-FullScanEndTime    : 1/3/2027 1:00:58 AM
+FullScanEndTime    : 1/10/2027 1:00:23 AM
 LastFullScanSource : 2
 PS C:\> (Get-WsusUpdate | Where-Object Classification -eq 'Definition Updates' | Measure-Object).Count
-7
+9
 ```
 
 Les signatures ont été rafraîchies sans nous, et l'analyse complète a eu lieu le dimanche 3 janvier à 1 heure. `LastFullScanSource` à 2 veut dire « lancée par l'horaire », et non par quelqu'un.

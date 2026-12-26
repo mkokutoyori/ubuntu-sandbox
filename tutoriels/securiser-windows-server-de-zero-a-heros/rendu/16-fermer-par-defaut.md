@@ -122,7 +122,7 @@ Public  True    Block                Allow
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 11:56 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 13:06 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 999 filtered tcp ports (no-response)
@@ -142,8 +142,8 @@ Quand un port reste ouvert malgré un pare-feu fermé, il y a forcément une rè
 PS C:\> Get-NetFirewallPortFilter | Where-Object LocalPort -eq 445 | Get-NetFirewallRule | Where-Object Direction -eq Inbound | Format-Table Name,DisplayGroup,Enabled
 Name           DisplayGroup             Enabled
 ----           ------------             -------
-FPS-SMB-In-TCP File and Printer Sharing True
-Arpege-SMB                              True
+FPS-SMB-In-TCP File and Printer Sharing    True
+Arpege-SMB                                 True
 ```
 
 Il y a la nôtre, `Arpege-SMB`, limitée aux bureaux et à la sauvegarde. Et il y a `FPS-SMB-In-TCP`, ouverte à tous. D'où vient-elle ? Du jour où quelqu'un a partagé `C:\Compta`. Quand on crée un partage, Windows veut rendre service : il active de lui-même tout le groupe « Partage de fichiers et d'imprimantes », sans restriction d'adresse, et sans prévenir.
@@ -167,7 +167,7 @@ Le pirate revient :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 11:56 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 13:06 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 All 1000 scanned ports on 192.168.20.10 are in ignored states.
@@ -186,11 +186,11 @@ Fermer est facile. Le difficile est de n'avoir fermé qu'aux autres. Sur `PC-ADM
 PS C:\Users\User> 22,135,445,3389,5986 | ForEach-Object { Test-NetConnection 192.168.20.10 -Port $_ -WarningAction SilentlyContinue } | Format-Table RemotePort,TcpTestSucceeded
 RemotePort TcpTestSucceeded
 ---------- ----------------
-        22 True
-       135 False
-       445 True
-      3389 True
-      5986 True
+        22             True
+       135            False
+       445             True
+      3389             True
+      5986             True
 ```
 
 Le 135 est fermé même pour l'administrateur : il n'en a pas besoin. Les quatre autres répondent. Sur le poste de la comptabilité :
@@ -199,9 +199,9 @@ Le 135 est fermé même pour l'administrateur : il n'en a pas besoin. Les quatre
 PS C:\Users\User> 445,3389,5986 | ForEach-Object { Test-NetConnection 192.168.20.10 -Port $_ -WarningAction SilentlyContinue } | Format-Table RemotePort,TcpTestSucceeded
 RemotePort TcpTestSucceeded
 ---------- ----------------
-       445 True
-      3389 True
-      5986 False
+       445             True
+      3389             True
+      5986            False
 ```
 
 Les fichiers et le Bureau à distance, oui ; l'administration par WinRM, non. Chacun a ce qu'il lui faut, et rien de plus : c'est le **moindre privilège**, appliqué cette fois au réseau.
@@ -226,7 +226,7 @@ Quatre lignes. Voilà, en entier, qui peut entrer sur `SRV-ARPEGE`. Vous pourrie
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 22,135,445,3389,5985,5986 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 11:56 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 13:06 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -305,7 +305,7 @@ Le pirate, qui s'obstine, frappe à quelques portes :
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 21,22,23,80,445,3389 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 11:56 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 13:07 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -330,9 +330,9 @@ PS C:\> Get-Content C:\Windows\System32\LogFiles\Firewall\pfirewall.log -TotalCo
 #Time Format: Local
 #Fields: date time action protocol src-ip dst-ip src-port dst-port size tcpflags tcpsyn tcpack tcpwin icmptype icmpcode info path
 
-2026-12-26 11:56:34 DROP TCP 203.0.113.66 192.168.20.10 52310 21 60 S 2358898535 0 65535 - - - RECEIVE
-2026-12-26 11:56:34 DROP TCP 203.0.113.66 192.168.20.10 35432 22 60 S 2234527406 0 65535 - - - RECEIVE
-2026-12-26 11:56:34 DROP TCP 203.0.113.66 192.168.20.10 41370 23 60 S 1744504033 0 65535 - - - RECEIVE
+2026-12-26 13:07:01 DROP TCP 203.0.113.66 192.168.20.10 41456 21 60 S 2181168566 0 65535 - - - RECEIVE
+2026-12-26 13:07:01 DROP TCP 203.0.113.66 192.168.20.10 35864 22 60 S 1779474491 0 65535 - - - RECEIVE
+2026-12-26 13:07:01 DROP TCP 203.0.113.66 192.168.20.10 55478 23 60 S 315186139 0 65535 - - - RECEIVE
 ```
 
 La ligne `#Fields` donne le sens des colonnes : la date, l'heure, l'action (`DROP`, « jeté »), le protocole, l'adresse source, l'adresse de destination, puis les ports source et destination. Tout à droite, `RECEIVE` dit que le paquet arrivait. Un fichier de plusieurs milliers de lignes ne se lit pas à l'œil : on le résume. On découpe chaque ligne en mots, on garde l'adresse source et le port visé, et on compte :

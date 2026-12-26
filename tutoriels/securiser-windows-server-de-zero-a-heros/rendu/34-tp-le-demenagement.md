@@ -9,17 +9,17 @@ Le déménageur informatique a travaillé tout le week-end. Il est efficace, il 
 C'est vous qui jouez son rôle. Sur `SRV-ARPEGE` :
 
 ```powershell
-PS C:\Users\Administrator> $cle = (Get-BitLockerVolume D:).KeyProtector | Where-Object KeyProtectorType -eq 'RecoveryPassword'
-PS C:\Users\Administrator> Set-Content C:\Compta\cles-disque.txt "Disque D: $($cle.RecoveryPassword)"
-PS C:\Users\Administrator> Suspend-BitLocker C: -RebootCount 0 | Out-Null
-PS C:\Users\Administrator> Disable-BitLockerAutoUnlock D: | Out-Null
-PS C:\Users\Administrator> New-WebBinding -Name Agenda -Protocol http -Port 80
-PS C:\Users\Administrator> Set-NetFirewallRule -Name Arpege-Web -LocalPort 80,443
-PS C:\Users\Administrator> $neuf = New-SelfSignedCertificate -DnsName agenda -CertStoreLocation Cert:\LocalMachine\My
-PS C:\Users\Administrator> $liaison = Get-WebBinding -Name Agenda -Protocol https
-PS C:\Users\Administrator> $liaison.RemoveSslCertificate()
-PS C:\Users\Administrator> $liaison.AddSslCertificate($neuf.Thumbprint, "My")
-PS C:\Users\Administrator> Restart-Computer
+PS C:\> $cle = (Get-BitLockerVolume D:).KeyProtector | Where-Object KeyProtectorType -eq 'RecoveryPassword'
+PS C:\> Set-Content C:\Compta\cles-disque.txt "Disque D: $($cle.RecoveryPassword)"
+PS C:\> Suspend-BitLocker C: -RebootCount 0 | Out-Null
+PS C:\> Disable-BitLockerAutoUnlock D: | Out-Null
+PS C:\> New-WebBinding -Name Agenda -Protocol http -Port 80
+PS C:\> Set-NetFirewallRule -Name Arpege-Web -LocalPort 80,443
+PS C:\> $neuf = New-SelfSignedCertificate -DnsName agenda -CertStoreLocation Cert:\LocalMachine\My
+PS C:\> $liaison = Get-WebBinding -Name Agenda -Protocol https
+PS C:\> $liaison.RemoveSslCertificate()
+PS C:\> $liaison.AddSslCertificate($neuf.Thumbprint, "My")
+PS C:\> Restart-Computer
 ```
 
 Oubliez tout. C'est le premier matin dans les nouveaux bureaux, et Marie est déjà au téléphone. Votre mission :
@@ -68,15 +68,15 @@ La seconde commande suit le conseil du déménageur. Cherchez le code de répons
 #### 2. Les archives
 
 ```powershell
-PS C:\Users\Administrator> Get-ChildItem D:\Archives
+PS C:\> Get-ChildItem D:\Archives
 Get-ChildItem: Cannot find drive. A drive with the name 'D' does not exist.
-PS C:\Users\Administrator> Get-BitLockerVolume
+PS C:\> Get-BitLockerVolume
 VolumeType      Mount CapacityGB VolumeStatus           Encryption KeyProtector              AutoUnlock Protection
                 Point                                   Percentage                           Enabled    Status
 ----------      ----- ---------- ------------           ---------- ------------              ---------- ----------
 OperatingSystem C:        100.00 FullyEncrypted         100        {RecoveryPassword, Tpm}              Off
 Data            D:          0.00                                   {Password, RecoveryPas... False      Unknown
-PS C:\Users\Administrator> manage-bde -status C:
+PS C:\> manage-bde -status C:
 BitLocker Drive Encryption: Configuration Tool version 10.0.20348
 Copyright (C) 2013 Microsoft Corporation. All rights reserved.
 
@@ -108,17 +108,17 @@ Retenez-le : la panne qui fait du bruit n'est pas toujours la plus dangereuse.
 La protection de `C:` d'abord. Puis `D:`, avec son mot de passe, et la clé qui va de nouveau se ranger sur `C:` :
 
 ```powershell
-PS C:\Users\Administrator> Resume-BitLocker C: | Out-Null
-PS C:\Users\Administrator> Unlock-BitLocker D: -Password (Read-Host "Mot de passe du disque D" -AsSecureString) | Out-Null
+PS C:\> Resume-BitLocker C: | Out-Null
+PS C:\> Unlock-BitLocker D: -Password (Read-Host "Mot de passe du disque D" -AsSecureString) | Out-Null
 Mot de passe du disque D:
-PS C:\Users\Administrator> Enable-BitLockerAutoUnlock D: | Out-Null
-PS C:\Users\Administrator> Get-ChildItem D:\Archives
+PS C:\> Enable-BitLockerAutoUnlock D: | Out-Null
+PS C:\> Get-ChildItem D:\Archives
     Directory: D:\Archives
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
--a---          12/26/2026 10:12 AM             94 clients-2015.csv
-PS C:\Users\Administrator> Get-BitLockerVolume
+-a---          12/26/2026 11:07 AM             94 clients-2015.csv
+PS C:\> Get-BitLockerVolume
 VolumeType      Mount CapacityGB VolumeStatus           Encryption KeyProtector              AutoUnlock Protection
                 Point                                   Percentage                           Enabled    Status
 ----------      ----- ---------- ------------           ---------- ------------              ---------- ----------
@@ -137,11 +137,11 @@ Parce que l'ouverture automatique range la clé de `D:` sur `C:`. Autant referme
 Une clé de secours, c'est huit groupes de six chiffres séparés par des tirets. Cela s'écrit `(\d{6}-){7}\d{6}` : sept fois « six chiffres et un tiret », puis six chiffres. Cherchons cette forme dans les fichiers du serveur :
 
 ```powershell
-PS C:\Users\Administrator> Get-ChildItem C:\Compta,C:\Agenda,C:\Users,C:\Administration -Recurse -File | Select-String '(\d{6}-){7}\d{6}' | Format-Table Filename,LineNumber
+PS C:\> Get-ChildItem C:\Compta,C:\Agenda,C:\Users,C:\Administration -Recurse -File | Select-String '(\d{6}-){7}\d{6}' | Format-Table Filename,LineNumber
 Filename        LineNumber
 --------        ----------
 cles-disque.txt          1
-PS C:\Users\Administrator> icacls C:\Compta\cles-disque.txt
+PS C:\> icacls C:\Compta\cles-disque.txt
 C:\Compta\cles-disque.txt BUILTIN\Administrators:(I)(F)
                           NT AUTHORITY\SYSTEM:(I)(F)
                           SRV-ARPEGE\Comptables:(I)(M)
@@ -155,23 +155,23 @@ Elle est là. Dans `C:\Compta`, un dossier **partagé**, que toute la comptabili
 Supprimer le fichier ne suffit pas. Qui l'a lu ? Qui l'a copié ? La sauvegarde, au moins. Nous ne pouvons pas le savoir, donc nous n'essayons pas : cette clé est **brûlée**, on la remplace.
 
 ```powershell
-PS C:\Users\Administrator> $ancienne = (Get-BitLockerVolume D:).KeyProtector | Where-Object KeyProtectorType -eq 'RecoveryPassword'
-PS C:\Users\Administrator> Add-BitLockerKeyProtector D: -RecoveryPasswordProtector | Out-Null
+PS C:\> $ancienne = (Get-BitLockerVolume D:).KeyProtector | Where-Object KeyProtectorType -eq 'RecoveryPassword'
+PS C:\> Add-BitLockerKeyProtector D: -RecoveryPasswordProtector | Out-Null
 WARNING: ACTIONS REQUIRED:
 
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    463100-586927-656887-715748-712272-510906-691394-549560
+    146784-251955-557722-241362-438306-692373-514822-234762
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
-PS C:\Users\Administrator> Remove-BitLockerKeyProtector D: -KeyProtectorId $ancienne.KeyProtectorId | Out-Null
-PS C:\Users\Administrator> Remove-Item C:\Compta\cles-disque.txt
-PS C:\Users\Administrator> $nouvelle = (Get-BitLockerVolume D:).KeyProtector | Where-Object KeyProtectorType -eq 'RecoveryPassword'
-PS C:\Users\Administrator> $nouvelle | Format-List KeyProtectorId,RecoveryPassword
-KeyProtectorId   : {F78336B5-6C03-4F83-9404-7C82E3E92AB4}
-RecoveryPassword : 463100-586927-656887-715748-712272-510906-691394-549560
+PS C:\> Remove-BitLockerKeyProtector D: -KeyProtectorId $ancienne.KeyProtectorId | Out-Null
+PS C:\> Remove-Item C:\Compta\cles-disque.txt
+PS C:\> $nouvelle = (Get-BitLockerVolume D:).KeyProtector | Where-Object KeyProtectorType -eq 'RecoveryPassword'
+PS C:\> $nouvelle | Format-List KeyProtectorId,RecoveryPassword
+KeyProtectorId   : {1CCBFF5E-05A2-42E3-8CCB-CD855F2A1116}
+RecoveryPassword : 146784-251955-557722-241362-438306-692373-514822-234762
 ```
 
 On ajoute la nouvelle **avant** de retirer l'ancienne : le disque n'est jamais sans secours. Le disque n'a pas besoin d'être chiffré à nouveau, d'ailleurs. On a changé la clé du coffre-fort où dort la vraie clé, pas la vraie clé.
@@ -179,10 +179,10 @@ On ajoute la nouvelle **avant** de retirer l'ancienne : le disque n'est jamais s
 La preuve, avec l'ancienne puis avec la nouvelle :
 
 ```powershell
-PS C:\Users\Administrator> Lock-BitLocker D: -ForceDismount | Out-Null
-PS C:\Users\Administrator> Unlock-BitLocker D: -RecoveryPassword $ancienne.RecoveryPassword
+PS C:\> Lock-BitLocker D: -ForceDismount | Out-Null
+PS C:\> Unlock-BitLocker D: -RecoveryPassword $ancienne.RecoveryPassword
 Unlock-BitLocker: The drive cannot be unlocked with the key provided. Confirm that you have provided the correct key and try again. (Exception from HRESULT: 0x80310027)
-PS C:\Users\Administrator> Unlock-BitLocker D: -RecoveryPassword $nouvelle.RecoveryPassword
+PS C:\> Unlock-BitLocker D: -RecoveryPassword $nouvelle.RecoveryPassword
 VolumeType      Mount CapacityGB VolumeStatus           Encryption KeyProtector              AutoUnlock Protection
                 Point                                   Percentage                           Enabled    Status
 ----------      ----- ---------- ------------           ---------- ------------              ---------- ----------
@@ -194,22 +194,22 @@ L'ancienne feuille est bonne pour la corbeille, et la nouvelle part dans le coff
 #### 5. Le site
 
 ```powershell
-PS C:\Users\Administrator> Get-WebBinding -Name Agenda
+PS C:\> Get-WebBinding -Name Agenda
 protocol bindingInformation
 -------- ------------------
 https    *:443:
 http     *:80:
-PS C:\Users\Administrator> (Get-NetFirewallRule -Name Arpege-Web | Get-NetFirewallPortFilter).LocalPort
+PS C:\> (Get-NetFirewallRule -Name Arpege-Web | Get-NetFirewallPortFilter).LocalPort
 80
 443
-PS C:\Users\Administrator> (Get-WebBinding -Name Agenda -Protocol https).certificateHash
-94788A5CD16D0F1F5BE15D2BBB78284853543364
-PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Format-Table Subject,NotAfter,Thumbprint
-Subject                                NotAfter Thumbprint
--------                                -------- ----------
-CN=SRV-ARPEGE             12/24/2027 6:49:23 AM 540E8598360491C388670497FCC60D6CD1509BA9
-CN=srv-arpege.arpege.lan 12/26/2027 11:32:09 AM DE19F67C25F95EA1F8D29AB4DC7813CB2FA35BD1
-CN=agenda                12/26/2027 11:32:10 AM 94788A5CD16D0F1F5BE15D2BBB78284853543364
+PS C:\> (Get-WebBinding -Name Agenda -Protocol https).certificateHash
+4519E9B291684D66AE2E357CDD2F4C57A407227C
+PS C:\> Get-ChildItem Cert:\LocalMachine\My | Format-Table Subject,NotAfter,Thumbprint
+Subject                  NotAfter               Thumbprint
+-------                  --------               ----------
+CN=SRV-ARPEGE            12/26/2027 12:57:21 PM 33EC733127C235352C0542B08AF6BD2B513ACCD0
+CN=srv-arpege.arpege.lan 1/19/2028 8:39:03 AM   DA45D9DEA020E02F9219796D67343BB4B2B0FF75
+CN=agenda                1/19/2028 8:39:04 AM   4519E9B291684D66AE2E357CDD2F4C57A407227C
 ```
 
 Tout y est. Une liaison `http` revenue sur le port 80, et le pare-feu rouvert pour elle. Une liaison `https` qui sert l'empreinte du certificat `CN=agenda`, fabriqué pendant le week-end. Et notre bon certificat, `CN=srv-arpege.arpege.lan`, toujours dans le magasin, que plus personne n'utilise.
@@ -217,22 +217,22 @@ Tout y est. Une liaison `http` revenue sur le port 80, et le pare-feu rouvert po
 La tentation serait de distribuer le nouveau aux postes. Mais `agenda` n'est pas le nom que les gens tapent : même approuvé, il serait refusé. On remet l'ancien, et on fait le ménage, sans oublier le pare-feu :
 
 ```powershell
-PS C:\Users\Administrator> $bon = Get-ChildItem Cert:\LocalMachine\My | Where-Object Subject -eq 'CN=srv-arpege.arpege.lan'
-PS C:\Users\Administrator> $liaison = Get-WebBinding -Name Agenda -Protocol https
-PS C:\Users\Administrator> $liaison.RemoveSslCertificate()
-PS C:\Users\Administrator> $liaison.AddSslCertificate($bon.Thumbprint, "My")
-PS C:\Users\Administrator> Get-WebBinding -Name Agenda -Protocol http | Remove-WebBinding
-PS C:\Users\Administrator> Set-NetFirewallRule -Name Arpege-Web -LocalPort 443
-PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Where-Object Subject -eq 'CN=agenda' | Remove-Item
-PS C:\Users\Administrator> Get-Website
+PS C:\> $bon = Get-ChildItem Cert:\LocalMachine\My | Where-Object Subject -eq 'CN=srv-arpege.arpege.lan'
+PS C:\> $liaison = Get-WebBinding -Name Agenda -Protocol https
+PS C:\> $liaison.RemoveSslCertificate()
+PS C:\> $liaison.AddSslCertificate($bon.Thumbprint, "My")
+PS C:\> Get-WebBinding -Name Agenda -Protocol http | Remove-WebBinding
+PS C:\> Set-NetFirewallRule -Name Arpege-Web -LocalPort 443
+PS C:\> Get-ChildItem Cert:\LocalMachine\My | Where-Object Subject -eq 'CN=agenda' | Remove-Item
+PS C:\> Get-Website
 Name   ID State   Physical Path                 Bindings
 ----   -- -----   -------------                 --------
 Agenda 1  Started C:\Agenda                     https *:443:
-PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Format-Table Subject,NotAfter,Thumbprint
-Subject                                NotAfter Thumbprint
--------                                -------- ----------
-CN=SRV-ARPEGE             12/24/2027 6:49:23 AM 540E8598360491C388670497FCC60D6CD1509BA9
-CN=srv-arpege.arpege.lan 12/26/2027 11:32:09 AM DE19F67C25F95EA1F8D29AB4DC7813CB2FA35BD1
+PS C:\> Get-ChildItem Cert:\LocalMachine\My | Format-Table Subject,NotAfter,Thumbprint
+Subject                  NotAfter               Thumbprint
+-------                  --------               ----------
+CN=SRV-ARPEGE            12/26/2027 12:57:21 PM 33EC733127C235352C0542B08AF6BD2B513ACCD0
+CN=srv-arpege.arpege.lan 1/19/2028 8:39:03 AM   DA45D9DEA020E02F9219796D67343BB4B2B0FF75
 ```
 
 Une liaison, un certificat pour le site, un autre pour l'administration à distance du chapitre 14. Un magasin de certificats bien tenu se lit d'un coup d'œil.
@@ -252,7 +252,7 @@ WARNING: ACTIONS REQUIRED:
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    154682-377443-574519-502700-646943-021120-035057-155452
+    007150-141581-609268-485859-470140-444356-014355-679635
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
@@ -284,12 +284,12 @@ Pour vingt postes, personne ne recopie vingt feuilles. Dans un domaine, une GPO 
 Le contrôle du chapitre 21 n'a rien dit de tout cela : la règle de pare-feu porte toujours le même nom, et le port 80 est retombé avec la liaison. Il lui manque trois questions, une par bêtise du week-end : un disque sans protection ? un site en clair ? un certificat qui va mourir ?
 
 ```powershell
-PS C:\Users\Administrator> @'
+PS C:\> @'
 >> "Disques non proteges     : $((Get-BitLockerVolume | Where-Object ProtectionStatus -ne 'On').MountPoint -join ', ')"
 >> "Sites en clair           : $((Get-WebBinding -Protocol http).bindingInformation -join ', ')"
 >> "Certificats a renouveler : $((Get-ChildItem Cert:\LocalMachine\My | Where-Object NotAfter -lt (Get-Date).AddDays(30)).Subject -join ', ')"
 >> '@ | Set-Content C:\Administration\coffre.ps1
-PS C:\Users\Administrator> pwsh -File C:\Administration\coffre.ps1
+PS C:\> pwsh -File C:\Administration\coffre.ps1
 Disques non proteges     :
 Sites en clair           :
 Certificats a renouveler :
@@ -298,27 +298,27 @@ Certificats a renouveler :
 Trois lignes vides. Un contrôle qui ne dit rien peut être content, ou cassé : provoquons une anomalie pour savoir. Nous le confions à une tâche de 6 heures, et nous suspendons `C:`, comme l'a fait le déménageur. Inutile d'attendre demain : `Start-ScheduledTask` lance la tâche tout de suite, exactement comme elle partira la nuit.
 
 ```powershell
-PS C:\Users\Administrator> $action = New-ScheduledTaskAction -Execute pwsh.exe -Argument "-Command C:\Administration\coffre.ps1 > C:\Administration\coffre.txt"
-PS C:\Users\Administrator> $heure = New-ScheduledTaskTrigger -Daily -At 6am
-PS C:\Users\Administrator> Register-ScheduledTask -TaskName Arpege-Coffre -Action $action -Trigger $heure -User SYSTEM -RunLevel Highest | Out-Null
-PS C:\Users\Administrator> Suspend-BitLocker C: -RebootCount 0 | Out-Null
-PS C:\Users\Administrator> Start-ScheduledTask Arpege-Coffre
+PS C:\> $action = New-ScheduledTaskAction -Execute pwsh.exe -Argument "-Command C:\Administration\coffre.ps1 > C:\Administration\coffre.txt"
+PS C:\> $heure = New-ScheduledTaskTrigger -Daily -At 6am
+PS C:\> Register-ScheduledTask -TaskName Arpege-Coffre -Action $action -Trigger $heure -User SYSTEM -RunLevel Highest | Out-Null
+PS C:\> Suspend-BitLocker C: -RebootCount 0 | Out-Null
+PS C:\> Start-ScheduledTask Arpege-Coffre
 ```
 
 Une minute plus tard, le rapport :
 
 ```powershell
-PS C:\Users\Administrator> Get-Content C:\Administration\coffre.txt
+PS C:\> Get-Content C:\Administration\coffre.txt
 Disques non proteges     : C:
 Sites en clair           :
 Certificats a renouveler :
-PS C:\Users\Administrator> Resume-BitLocker C: | Out-Null
-PS C:\Users\Administrator> pwsh -File C:\Administration\coffre.ps1
+PS C:\> Resume-BitLocker C: | Out-Null
+PS C:\> pwsh -File C:\Administration\coffre.ps1
 Disques non proteges     :
 Sites en clair           :
 Certificats a renouveler :
-PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 12/26/2026 13:03:10
+PS C:\> pwsh -File C:\Administration\controle.ps1
+Controle du 01/19/2027 10:10:05
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -330,7 +330,7 @@ Demarrage auto        :
 Audit modifie         :
 Echecs de connexion   : 2 en 24 h
 Journal efface        : 1 fois
-Dernier envoi         : il y a 171 minute(s)
+Dernier envoi         : il y a 0 minute(s)
 ```
 
 `Disques non proteges : C:`. Il l'a vu. Nous réactivons la protection, la ligne redevient vide, et le contrôle général du chapitre 21 est satisfait lui aussi : mêmes ports, mêmes règles que sur la photographie.
@@ -350,7 +350,7 @@ curl: (7) Failed to connect to srv-arpege.arpege.lan port 80 after 0 ms: Couldn'
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 13:03 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-19 10:10 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 All 1000 scanned ports on 192.168.20.10 are in ignored states.

@@ -16,9 +16,9 @@ Mot de passe de Sophie:
 PS C:\Users\Administrator> Get-ADUser -Filter * -SearchBase "OU=Personnel,OU=Cabinet,DC=arpege,DC=lan" | Format-Table Name,Enabled,UserPrincipalName
 Name   Enabled UserPrincipalName
 ----   ------- -----------------
-marie  True    marie@arpege.lan
-paul   True    paul@arpege.lan
-sophie True    sophie@arpege.lan
+marie     True marie@arpege.lan
+paul      True paul@arpege.lan
+sophie    True sophie@arpege.lan
 ```
 
 La forme ressemble au `New-LocalUser` du chapitre 5, avec deux nouveautés :
@@ -105,18 +105,18 @@ Cached Tickets: (2)
         Server: krbtgt/ARPEGE.LAN @ ARPEGE.LAN
         KerbTicket Encryption Type: AES-256-CTS-HMAC-SHA1-96
         Ticket Flags 0x40e00000 -> forwardable renewable initial pre_authent
-        Start Time: Mon, 18 Jan 2027 07:18:51 GMT
-        End Time:   Mon, 18 Jan 2027 17:18:51 GMT
-        Renew Time: Mon, 25 Jan 2027 07:18:51 GMT
+        Start Time: Mon, 18 Jan 2027 07:18:56 GMT
+        End Time:   Mon, 18 Jan 2027 17:18:56 GMT
+        Renew Time: Mon, 25 Jan 2027 07:18:56 GMT
         Session Key Type: AES-256-CTS-HMAC-SHA1-96
 
 #1>     Client: marie @ ARPEGE.LAN
         Server: cifs/SRV-ARPEGE @ ARPEGE.LAN
         KerbTicket Encryption Type: AES-256-CTS-HMAC-SHA1-96
         Ticket Flags 0x40a00000 -> forwardable renewable pre_authent
-        Start Time: Mon, 18 Jan 2027 07:18:51 GMT
-        End Time:   Mon, 18 Jan 2027 17:18:51 GMT
-        Renew Time: Mon, 25 Jan 2027 07:18:51 GMT
+        Start Time: Mon, 18 Jan 2027 07:18:56 GMT
+        End Time:   Mon, 18 Jan 2027 17:18:56 GMT
+        Renew Time: Mon, 25 Jan 2027 07:18:56 GMT
         Session Key Type: AES-256-CTS-HMAC-SHA1-96
 PS C:\Users\marie> exit
 ```
@@ -171,14 +171,14 @@ PS C:\> Disable-LocalUser marie,paul,sophie
 PS C:\> Get-LocalUser | Format-Table Name,Enabled
 Name           Enabled
 ----           -------
-Administrator  True
-Guest          False
-DefaultAccount False
-marie          False
-paul           False
-adm-tech       True
-julien         True
-sophie         False
+Administrator     True
+Guest            False
+DefaultAccount   False
+marie            False
+paul             False
+adm-tech          True
+julien            True
+sophie           False
 ```
 
 Désactivés, et non supprimés : dans un mois, si personne ne s'est plaint, on les effacera. `adm-tech` reste, et `julien` aussi, puisque leur travail concerne ce serveur seulement.

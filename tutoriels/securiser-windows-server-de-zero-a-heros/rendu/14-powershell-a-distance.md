@@ -253,13 +253,13 @@ PS C:\> $cert
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-BDAE2BFBE207D265935050348D1E1D0EC4D177A6  CN=SRV-ARPEGE        Server Authentication
+33EC733127C235352C0542B08AF6BD2B513ACCD0  CN=SRV-ARPEGE        Server Authentication
 PS C:\> Export-Certificate -Cert $cert -FilePath C:\Users\adm-tech\winrm.cer
     Directory: C:\Users\adm-tech
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
--a---          12/22/2026  7:03 PM            721 winrm.cer
+-a---          12/26/2026 12:57 PM            721 winrm.cer
 ```
 
 Ajoutons à WinRM une seconde écoute, en HTTPS, qui présentera ce certificat. Son port est le **5986**. Et puisque nous touchons à cette porte, limitons-la tout de suite, comme au chapitre 12, avec une règle qui bloque tout le monde sauf `PC-ADMIN` (la plage d'adresses saute par-dessus `192.168.10.10`) :
@@ -314,7 +314,7 @@ PS C:\Windows\System32> Import-Certificate -FilePath C:\Users\User\winrm.cer -Ce
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-BDAE2BFBE207D265935050348D1E1D0EC4D177A6  CN=SRV-ARPEGE        Server Authentication
+33EC733127C235352C0542B08AF6BD2B513ACCD0  CN=SRV-ARPEGE        Server Authentication
 PS C:\Windows\System32> Add-Content C:\Windows\System32\drivers\etc\hosts "192.168.20.10 SRV-ARPEGE"
 PS C:\Windows\System32> Set-Item WSMan:\localhost\Client\TrustedHosts -Value "" -Force
 PS C:\Windows\System32> exit
@@ -344,7 +344,7 @@ Listener
     Hostname
     Enabled = true
     URLPrefix = wsman
-    CertificateThumbprint = BDAE2BFBE207D265935050348D1E1D0EC4D177A6
+    CertificateThumbprint = 33EC733127C235352C0542B08AF6BD2B513ACCD0
     ListeningOn = 127.0.0.1, 192.168.20.10, ::1
 ```
 
@@ -352,7 +352,7 @@ Listener
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 5985,5986 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 19:03 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 12:57 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -368,10 +368,10 @@ Ce journal, prenez l'habitude de le lire. L'événement **169** dit qui s'est pr
 
 ```powershell
 PS C:\> Get-WinEvent -LogName Microsoft-Windows-WinRM/Operational | Where-Object Id -in 91,169 | Select-Object -First 2 | Format-Table TimeCreated,Id,Message -Wrap
-          TimeCreated  Id Message
-          -----------  -- -------
-12/22/2026 7:03:31 PM  91 Creating WSMan shell on server with ResourceUri: http://schemas.microsoft.com/powershell/Microsoft.PowerShell
-12/22/2026 7:03:31 PM 169 User SRV-ARPEGE\adm-tech authenticated successfully using NTLM authentication
+TimeCreated             Id Message
+-----------             -- -------
+12/26/2026 12:57:21 PM  91 Creating WSMan shell on server with ResourceUri: http://schemas.microsoft.com/powershell/Microsoft.PowerShell
+12/26/2026 12:57:21 PM 169 User SRV-ARPEGE\adm-tech authenticated successfully using NTLM authentication
 ```
 
 Une ouverture à trois heures du matin, ou depuis un compte qui n'administre rien : voilà ce qu'il faudra apprendre à repérer. Nous y consacrerons deux chapitres.

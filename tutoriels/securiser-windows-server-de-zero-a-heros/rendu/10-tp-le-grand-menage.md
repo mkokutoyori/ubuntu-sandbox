@@ -102,8 +102,8 @@ PS C:\> Add-LocalGroupMember -Group Comptables -Member sophie
 PS C:\> Get-LocalUser -Name paul,sophie | Format-Table Name,Enabled,SID
 Name   Enabled SID
 ----   ------- ---
-paul   False   S-1-5-21-3623811015-3361044348-30300820-1007
-sophie True    S-1-5-21-3623811015-3361044348-30300820-1012
+paul     False S-1-5-21-3623811015-3361044348-30300820-1007
+sophie    True S-1-5-21-3623811015-3361044348-30300820-1012
 PS C:\> net user sophie | Select-String "Local Group"
 Local Group Memberships      *Users  *Comptables
 ```

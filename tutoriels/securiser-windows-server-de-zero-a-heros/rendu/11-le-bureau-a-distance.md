@@ -31,9 +31,9 @@ Pour qu'un serveur accepte les connexions du Bureau à distance, trois condition
 
 ```powershell
 PS C:\> Get-Service TermService
-Status  Name        DisplayName
-------  ----        -----------
-Running TermService Remote Desktop Services
+Status   Name               DisplayName
+------   ----               -----------
+Running  TermService        Remote Desktop Services
 PS C:\> Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server" | Format-List fDenyTSConnections
 fDenyTSConnections : 0
 PS C:\> Get-NetFirewallRule -Name RemoteDesktop-UserMode-In-TCP | Format-List Name,Enabled
@@ -187,8 +187,8 @@ Le nom `rdp-tcp#0` est celui de la **connexion** ; le numéro 2 est celui de la 
 ```powershell
 PS C:\Users\adm-tech> quser
  USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
- administrator         console             1  Active      none   12/22/2026 5:14 PM
->adm-tech              rdp-tcp#0           2  Active         .   12/22/2026 5:30 PM
+ administrator         console             1  Active      none   12/26/2026 11:07 AM
+>adm-tech              rdp-tcp#0           2  Active         .   12/26/2026 11:24 AM
 ```
 
 Le point dans la colonne `IDLE TIME` signifie « actif il y a moins d'une minute ». La console, elle, affiche `none`.
@@ -342,14 +342,14 @@ Et la session de Marie ? Fermer la session d'un autre utilisateur demande le **c
 ```powershell
 PS C:\> quser
  USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
->administrator         console             1  Active      none   12/22/2026 5:14 PM
- adm-tech              rdp-tcp#0           2  Active         .   12/22/2026 5:30 PM
- marie                                     3  Disc           .   12/22/2026 5:30 PM
+>administrator         console             1  Active      none   12/26/2026 11:07 AM
+ adm-tech              rdp-tcp#0           2  Active         .   12/26/2026 11:24 AM
+ marie                                     3  Disc           .   12/26/2026 11:24 AM
 PS C:\> logoff 3
 PS C:\> quser
  USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
->administrator         console             1  Active      none   12/22/2026 5:14 PM
- adm-tech              rdp-tcp#0           2  Active         .   12/22/2026 5:30 PM
+>administrator         console             1  Active      none   12/26/2026 11:07 AM
+ adm-tech              rdp-tcp#0           2  Active         .   12/26/2026 11:24 AM
 ```
 
 La session de Marie a disparu. Le technicien a fini ; il ferme **sa** session proprement, avec `logoff` sans argument, qui ferme la session courante :

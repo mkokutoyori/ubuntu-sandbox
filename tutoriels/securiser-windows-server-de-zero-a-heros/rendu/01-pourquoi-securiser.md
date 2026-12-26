@@ -68,7 +68,7 @@ Nous sommes sur `PC-PIRATE`, une machine branchée « sur Internet », de l'autr
 
 ```console
 root@pc-pirate:~# nmap 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 19:52 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 11:08 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000036s latency).
 Not shown: 995 filtered tcp ports (no-response)
@@ -101,7 +101,7 @@ Le partage `Compta` est là, avec les partages administratifs `C$` et `IPC$` que
 
 ```console
 root@pc-pirate:~# smbclient //192.168.20.10/Compta -U Administrator%Arpege2020 -c 'get clients.csv /tmp/clients.csv'
-getting file \clients.csv of size 94 as /tmp/clients.csv (91.8 KiloBytes/sec) (average 91.8 KiloBytes/sec)
+getting file \clients.csv of size 94 as /tmp/clients.csv (940000.0 KiloBytes/sec) (average inf KiloBytes/sec)
 root@pc-pirate:~# cat /tmp/clients.csv
 id;client;solde
 1;Boulangerie Dupain;1250.40

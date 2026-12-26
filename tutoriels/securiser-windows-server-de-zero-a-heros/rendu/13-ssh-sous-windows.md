@@ -133,18 +133,18 @@ Enter same passphrase again:
 Your identification has been saved in C:\Users\User/.ssh/id_ed25519
 Your public key has been saved in C:\Users\User/.ssh/id_ed25519.pub
 The key fingerprint is:
-SHA256:pkIi9FOygEI89tvRD0652b7dc69mOQezfZE0/92agp4 user@PC-ADMIN
+SHA256:oEHRCGvT/kqETPrSTuo4I2LNqz1iRuCzBScfBlLfF3k user@PC-ADMIN
 The key's randomart image is:
 +--[ED25519 256]--+
-|..               |
-|o+               |
-|+oo. .. .        |
-|o o.+. =       o |
-|. .++ + S     . +|
-| . +.. * o    oo.|
-|    . . .  .   *=|
-|     .   .o.o.*oB|
-|         oE. =*=+|
+| .o.o+  ..       |
+|.. =... ..E      |
+|. * + o ..       |
+|.B B o o         |
+|+ O =   S        |
+| * + .           |
+|o X . .          |
+|*@.= .           |
+|X=+o+            |
 +----[SHA256]-----+
 ```
 
@@ -162,7 +162,7 @@ id_ed25519        444
 id_ed25519.pub     95
 known_hosts        95
 PS C:\Users\User> Get-Content C:\Users\User\.ssh\id_ed25519.pub
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBmRUP7H806CUA38ylOKDkNNJ25BMrmHUtlZvgmg74Ag user@PC-ADMIN
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHBW0F3zN+E/Oo3EJO/+n5Ie0+V0MKLMlvU3XMwnzpoW user@PC-ADMIN
 ```
 
 Le fichier sans extension est la clé privée : on ne la copie pas, on ne l'envoie pas, on ne la montre pas. Le fichier `.pub` est la clé publique. C'est lui que nous allons porter sur le serveur, avec `scp`, la commande de copie de SSH :
@@ -269,7 +269,7 @@ Identity added: C:\Users\User/.ssh/id_ed25519 (user@PC-ADMIN)
 
 ```powershell
 PS C:\Users\User> ssh-add -l
-256 SHA256:pkIi9FOygEI89tvRD0652b7dc69mOQezfZE0/92agp4 user@PC-ADMIN (ED25519)
+256 SHA256:oEHRCGvT/kqETPrSTuo4I2LNqz1iRuCzBScfBlLfF3k user@PC-ADMIN (ED25519)
 PS C:\Users\User> ssh adm-tech@192.168.20.10 hostname
 SRV-ARPEGE
 ```
@@ -314,9 +314,9 @@ Une faute de frappe dans ce fichier, et `sshd` ne redémarre plus. L'option `-t`
 PS C:\> C:\Windows\System32\OpenSSH\sshd.exe -t
 PS C:\> Restart-Service sshd
 PS C:\> Get-Service sshd
- Status Name DisplayName
- ------ ---- -----------
-Running sshd OpenSSH SSH Server
+Status   Name               DisplayName
+------   ----               -----------
+Running  sshd               OpenSSH SSH Server
 ```
 
 Avant de crier victoire, le réflexe de tout administrateur : vérifier qu'il peut **encore entrer**.
@@ -330,7 +330,7 @@ SRV-ARPEGE
 
 ```console
 user@pc-pirate:~$ nmap -Pn -sV -p 22 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 11:47 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 12:57 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.00023s latency).
 PORT   STATE SERVICE VERSION
@@ -351,11 +351,11 @@ SSH tient son propre journal, `OpenSSH/Operational` :
 
 ```powershell
 PS C:\> Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 30 | Where-Object Message -match "203.0.113.66|Accepted" | Select-Object -First 5 -ExpandProperty Message
-sshd: Connection closed by invalid user marie 203.0.113.66 port 52156 [preauth]
+sshd: Connection closed by invalid user marie 203.0.113.66 port 42200 [preauth]
 sshd: User marie from 203.0.113.66 not allowed because none of user's groups are listed in AllowGroups
-sshd: Connection closed by authenticating user adm-tech 203.0.113.66 port 52154 [preauth]
-sshd: Connection closed by 203.0.113.66 port 52148
-sshd: Connection closed by 203.0.113.66 port 52144
+sshd: Connection closed by authenticating user adm-tech 203.0.113.66 port 42186 [preauth]
+sshd: Connection closed by 203.0.113.66 port 42174
+sshd: Connection closed by 203.0.113.66 port 42164
 ```
 
 La réponse faite au pirate est la même pour Marie et pour `adm-tech` ; la vraie raison n'est écrite que dans le journal. C'est voulu : on n'explique pas à un inconnu pourquoi il n'entre pas.
@@ -371,7 +371,7 @@ Action  : Block
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 22 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 11:47 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 12:57 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT   STATE    SERVICE

@@ -47,9 +47,9 @@ Name     StartType BinaryPathName                                SideIndicator
 ----     --------- --------------                                -------------
 Spooler  Automatic C:\Windows\System32\spoolsv.exe               =>
 WinTurbo Automatic C:\Users\Public\turbo.exe                     =>
-wuauserv Disabled  C:\Windows\system32\svchost.exe -k netsvcs -p =>
-Spooler  Disabled  C:\Windows\System32\spoolsv.exe               <=
-wuauserv Manual    C:\Windows\system32\svchost.exe -k netsvcs -p <=
+wuauserv  Disabled C:\Windows\system32\svchost.exe -k netsvcs -p =>
+Spooler   Disabled C:\Windows\System32\spoolsv.exe               <=
+wuauserv    Manual C:\Windows\system32\svchost.exe -k netsvcs -p <=
 ```
 
 La photo du chapitre 20 est à gauche (`<=`), le serveur d'aujourd'hui à droite (`=>`). Trois différences :
@@ -65,9 +65,9 @@ PS C:\> Get-Process turbo -IncludeUserName | Format-List Name,Path,UserName,Star
 Name      : turbo
 Path      : C:\Users\Public\turbo.exe
 UserName  : NT AUTHORITY\SYSTEM
-StartTime : 1/8/2027 8:33:42 AM
+StartTime : 1/11/2027 12:00:01 PM
 PS C:\> Get-WinEvent -FilterHashtable @{LogName='System';Id=7045} -MaxEvents 1 | Format-List TimeCreated,Message
-TimeCreated : 1/8/2027 8:33:42 AM
+TimeCreated : 1/11/2027 12:00:01 PM
 Message     : A service was installed in the system.
 
 Service Name:  WinTurbo
@@ -88,7 +88,7 @@ Notre `turbo.exe` est inoffensif, c'est une copie d'un programme de Windows. Dan
 ```powershell
 PS C:\> Get-MpComputerStatus | Format-List RealTimeProtectionEnabled,AntivirusSignatureAge
 RealTimeProtectionEnabled : True
-AntivirusSignatureAge     : 6
+AntivirusSignatureAge     : 5
 PS C:\> (Get-MpPreference).ExclusionPath
 C:\Users\Public
 PS C:\> Get-ChildItem C:\Users\Public -File
@@ -96,10 +96,10 @@ PS C:\> Get-ChildItem C:\Users\Public -File
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
--a---            1/8/2027  8:33 AM             69 cle.com
--a---          12/24/2026  5:05 AM          16896 turbo.exe
+-a---           1/11/2027 12:00 PM             69 cle.com
+-a---          12/26/2026 11:07 AM          16896 turbo.exe
 PS C:\> Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Windows Defender/Operational';Id=5007} -MaxEvents 1 | Format-List TimeCreated,Message
-TimeCreated : 1/8/2027 8:33:42 AM
+TimeCreated : 1/11/2027 12:00:01 PM
 Message     : Microsoft Defender Antivirus configuration changed. If this event is unexpected, you should review the settings as the event might be the result of malware.
  	Old value:
  	New value: HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths\C:\Users\Public = 0x0
@@ -120,9 +120,9 @@ PS C:\> $session = New-Object -ComObject Microsoft.Update.Session
 PS C:\> $session.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Software'")
 OperationStopped: Exception from HRESULT: 0x80070422
 PS C:\> Get-Service wuauserv | Format-Table Name,Status,StartType
-Name     Status  StartType
-----     ------  ---------
-wuauserv Stopped Disabled
+Name      Status StartType
+----      ------ ---------
+wuauserv Stopped  Disabled
 PS C:\> Get-ItemProperty HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU | Format-List NoAutoUpdate,AUOptions
 NoAutoUpdate : 1
 AUOptions    : 4
@@ -196,7 +196,7 @@ PS C:\> @'
 >> "Regles modifiees      : $((Compare-Object (Get-Content $dossier\regles.txt) (Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object)).InputObject)"
 >> '@ | Set-Content C:\Administration\controle.ps1
 PS C:\> pwsh -File C:\Administration\controle.ps1
-Controle du 01/13/2027 08:33:51
+Controle du 01/16/2027 12:00:10
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -231,7 +231,7 @@ Et rentrons chez nous. Le lendemain matin :
 
 ```powershell
 PS C:\> Get-Content C:\Administration\controle.txt
-Controle du 01/14/2027 06:00:00
+Controle du 01/17/2027 06:00:00
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -241,7 +241,7 @@ Ports modifies        :
 Regles modifiees      :
 PS C:\> Set-Service bthserv -StartupType Disabled
 PS C:\> pwsh -File C:\Administration\controle.ps1
-Controle du 01/14/2027 08:33:53
+Controle du 01/17/2027 12:00:11
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -265,12 +265,12 @@ Le partage de Marie, depuis le serveur de sauvegarde :
 
 ```console
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sans-sucre!' -c 'ls'
-  .                                   D        0  Thu Jan 14 08:33:53 2027
-  ..                                  D        0  Thu Jan 14 08:33:53 2027
-  Archives                            D        0  Thu Dec 24 05:21:16 2026
-  clients.csv                         A       94  Thu Dec 24 05:05:08 2026
+  .                                   D        0  Sun Jan 17 12:00:11 2027
+  ..                                  D        0  Sun Jan 17 12:00:11 2027
+  Archives                            D        0  Sat Dec 26 11:24:05 2026
+  clients.csv                         A       94  Sat Dec 26 11:07:53 2026
 
-		26214400 blocks of size 4096. 26163493 blocks available
+		26214400 blocks of size 4096. 26163403 blocks available
 ```
 
 Le poste de la comptabilité a-t-il lui aussi son antivirus à jour ?
@@ -286,7 +286,7 @@ Et le pirate, toujours devant ses dix mille ports :
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 1-10000 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-14 08:34 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-17 12:01 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 All 10000 scanned ports on 192.168.20.10 are in ignored states.

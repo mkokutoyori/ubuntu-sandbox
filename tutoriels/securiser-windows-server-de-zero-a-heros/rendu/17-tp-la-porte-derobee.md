@@ -102,7 +102,7 @@ Sans option, `nmap` n'essaie que les mille ports les plus courants, et le 8445 n
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 1-10000 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-24 08:32 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 14:38 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 9999 filtered tcp ports (no-response)
@@ -141,7 +141,7 @@ Le pare-feu tient un journal de ses propres réglages :
 
 ```powershell
 PS C:\> Get-WinEvent -FilterHashtable @{LogName="Microsoft-Windows-Windows Firewall With Advanced Security/Firewall";Id=2004} | Where-Object Message -like "*MajPilotes*" | Format-List TimeCreated,Id,Message
-TimeCreated : 12/24/2026 8:31:28 AM
+TimeCreated : 12/26/2026 2:37:04 PM
 Id          : 2004
 Message     : A rule has been added to the Windows Defender Firewall exception list.
 
@@ -206,7 +206,7 @@ PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
 1 packets transmitted, 1 received, 0% packet loss, time 0ms
 rtt min/avg/max/mdev = 0.035/0.035/0.035/0.000 ms
 root@srv-sauvegarde:~# nmap -Pn -p 22,135,445,3389,5986 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-24 08:32 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 14:38 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000024s latency).
 PORT     STATE    SERVICE
@@ -226,11 +226,11 @@ Le ping et les fichiers, rien d'autre. Le poste d'administration :
 PS C:\Users\User> 22,135,445,3389,5986 | ForEach-Object { Test-NetConnection 192.168.20.10 -Port $_ -WarningAction SilentlyContinue } | Format-Table RemotePort,TcpTestSucceeded
 RemotePort TcpTestSucceeded
 ---------- ----------------
-        22 True
-       135 False
-       445 True
-      3389 True
-      5986 True
+        22             True
+       135            False
+       445             True
+      3389             True
+      5986             True
 ```
 
 Le poste de la comptabilité, à qui WinRM reste fermé :
@@ -239,11 +239,11 @@ Le poste de la comptabilité, à qui WinRM reste fermé :
 PS C:\Users\User> 22,135,445,3389,5986 | ForEach-Object { Test-NetConnection 192.168.20.10 -Port $_ -WarningAction SilentlyContinue } | Format-Table RemotePort,TcpTestSucceeded
 RemotePort TcpTestSucceeded
 ---------- ----------------
-        22 True
-       135 False
-       445 True
-      3389 True
-      5986 False
+        22             True
+       135            False
+       445             True
+      3389             True
+      5986            False
 ```
 
 Et le pirate, qui balaie de nouveau dix mille ports :
@@ -255,7 +255,7 @@ PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
 --- 192.168.20.10 ping statistics ---
 1 packets transmitted, 0 received, 100% packet loss, time 0ms
 user@pc-pirate:~$ nmap -Pn -p 1-10000 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-24 08:33 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 14:39 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 All 10000 scanned ports on 192.168.20.10 are in ignored states.

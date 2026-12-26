@@ -16,13 +16,13 @@ PS C:\Users\User> Get-ChildItem \\PC-ADMIN\C$\Users
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
-d----          12/26/2026  9:58 AM                Administrator
-d----          12/26/2026  9:58 AM                alice
-d----          12/26/2026  9:58 AM                bob
-d----          12/26/2026  9:58 AM                carl
-d----          12/26/2026  9:58 AM                dave
-d----          12/26/2026  9:58 AM                Default
-d----          12/26/2026  9:58 AM                Public
+d----          12/26/2026 11:07 AM                Administrator
+d----          12/26/2026 11:07 AM                alice
+d----          12/26/2026 11:07 AM                bob
+d----          12/26/2026 11:07 AM                carl
+d----          12/26/2026 11:07 AM                dave
+d----          12/26/2026 11:07 AM                Default
+d----          12/26/2026 11:07 AM                Public
 d----           1/17/2027 12:01 PM                User
 PS C:\Users\User> net use \\PC-ADMIN\C$ /delete
 \\PC-ADMIN\C$ was deleted successfully.
@@ -201,9 +201,9 @@ PS C:\Users\depannage> Get-LapsADPassword PC-COMPTA -AsPlainText
 ComputerName        : PC-COMPTA
 DistinguishedName   : CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
 Account             : Administrator
-Password            : Nvgcw[Id8&e*,372{Zpw
-PasswordUpdateTime  : 1/18/2027 7:18:51 AM
-ExpirationTimestamp : 2/17/2027 7:18:51 AM
+Password            : MKiv-Q%9ARIeY;;8131w
+PasswordUpdateTime  : 1/18/2027 7:18:56 AM
+ExpirationTimestamp : 2/17/2027 7:18:56 AM
 Source              : EncryptedPassword
 DecryptionStatus    : Success
 AuthorizedDecryptor : ARPEGE\GG-Support
@@ -263,13 +263,13 @@ CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan PasswordReset
 ```powershell
 PS C:\Users\User> Invoke-LapsPolicyProcessing
 PS C:\Users\User> Get-WinEvent -LogName 'Microsoft-Windows-LAPS/Operational' -MaxEvents 5 | Format-Table Id,TimeCreated
-   Id          TimeCreated
-   --          -----------
-10004 1/18/2027 7:18:51 AM
-10020 1/18/2027 7:18:51 AM
-10018 1/18/2027 7:18:51 AM
-10021 1/18/2027 7:18:51 AM
-10003 1/18/2027 7:18:51 AM
+   Id TimeCreated
+   -- -----------
+10004 1/18/2027 7:18:56 AM
+10020 1/18/2027 7:18:56 AM
+10018 1/18/2027 7:18:56 AM
+10021 1/18/2027 7:18:56 AM
+10003 1/18/2027 7:18:56 AM
 ```
 
 Nouveau mot de passe, trente jours devant lui. Le papier du dépanneur ne vaut plus rien.
@@ -278,10 +278,10 @@ Et pour savoir si tout le parc est couvert, un tableau, **sans** aucun mot de pa
 
 ```powershell
 PS C:\Users\Administrator> Get-ADComputer -Filter * -SearchBase 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan' | ForEach-Object { Get-LapsADPassword $_.Name } | Format-Table ComputerName,PasswordUpdateTime,ExpirationTimestamp
-ComputerName   PasswordUpdateTime  ExpirationTimestamp
-------------   ------------------  -------------------
-PC-COMPTA    1/18/2027 7:18:51 AM 2/17/2027 7:18:51 AM
-PC-ADMIN     1/18/2027 7:18:51 AM 2/17/2027 7:18:51 AM
+ComputerName PasswordUpdateTime   ExpirationTimestamp
+------------ ------------------   -------------------
+PC-COMPTA    1/18/2027 7:18:56 AM 2/17/2027 7:18:56 AM
+PC-ADMIN     1/18/2027 7:18:56 AM 2/17/2027 7:18:56 AM
 ```
 
 Une ligne sans date, dans un tel tableau, serait un poste que LAPS n'a jamais visité, donc un poste qui ouvre peut-être encore avec `Arpege2020`.

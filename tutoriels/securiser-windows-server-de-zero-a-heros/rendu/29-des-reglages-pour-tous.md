@@ -27,10 +27,10 @@ Cette règle s'appelle une **stratégie de groupe**, en anglais *Group Policy Ob
 
 ```powershell
 PS C:\Users\Administrator> Get-GPO -All | Format-Table DisplayName,GpoStatus,ModificationTime
-DisplayName                       GpoStatus              ModificationTime
------------                       ---------              ----------------
-Default Domain Policy             AllSettingsEnabled 1/18/2027 7:18:51 AM
-Default Domain Controllers Policy AllSettingsEnabled 1/18/2027 7:18:45 AM
+DisplayName                       GpoStatus          ModificationTime
+-----------                       ---------          ----------------
+Default Domain Policy             AllSettingsEnabled 1/18/2027 7:18:56 AM
+Default Domain Controllers Policy AllSettingsEnabled 1/18/2027 7:18:50 AM
 ```
 
 `Default Domain Policy` porte notamment les règles de mot de passe que nous avons durcies au chapitre précédent. Vous aviez donc déjà modifié une GPO sans le savoir.
@@ -46,11 +46,11 @@ PS C:\Users\Administrator> New-GPO 'Postes - protections' -Comment 'Reglages com
 DisplayName      : Postes - protections
 DomainName       : arpege.lan
 Owner            : ARPEGE\Domain Admins
-Id               : e43de8fe-2ea2-4789-a7d8-60741bcabf37
+Id               : 3e146aef-d748-42c8-ab7b-0d51cc82b292
 GpoStatus        : AllSettingsEnabled
 Description      : Reglages communs a tous les postes
-CreationTime     : 1/18/2027 7:18:51 AM
-ModificationTime : 1/18/2027 7:18:51 AM
+CreationTime     : 1/18/2027 7:18:56 AM
+ModificationTime : 1/18/2027 7:18:56 AM
 UserVersion      : AD Version: 0, SysVol Version: 0
 ComputerVersion  : AD Version: 0, SysVol Version: 0
 WmiFilter        :
@@ -103,7 +103,7 @@ RSOP data for PC-COMPTA\Administrator on PC-COMPTA : Logging Mode
 
 COMPUTER SETTINGS
 ------------------
-    Last time Group Policy was applied: 1/18/2027 at 7:18:51 AM
+    Last time Group Policy was applied: 1/18/2027 at 7:18:56 AM
     Group Policy was applied from:      192.168.20.30
     Domain Name:                        ARPEGE
     Domain Type:                        Windows Active Directory
@@ -126,7 +126,7 @@ Oui : nous avons écrit une loi, mais nous n'avons pas dit **à qui** elle s'app
 
 ```powershell
 PS C:\Users\Administrator> New-GPLink 'Postes - protections' -Target 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan'
-GpoId       : e43de8fe-2ea2-4789-a7d8-60741bcabf37
+GpoId       : 3e146aef-d748-42c8-ab7b-0d51cc82b292
 DisplayName : Postes - protections
 Enabled     : True
 Enforced    : False
@@ -135,7 +135,7 @@ Order       : 1
 PS C:\Users\Administrator> Get-GPInheritance 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan'
 Path                                  GpoInheritanceBlocked GpoLinks
 ----                                  --------------------- --------
-OU=Postes,OU=Cabinet,DC=arpege,DC=lan False                 {DisplayName=Postes - protections; Enabled=True; Enforced=False; Order=1}
+OU=Postes,OU=Cabinet,DC=arpege,DC=lan                 False {DisplayName=Postes - protections; Enabled=True; Enforced=False; Order=1}
 ```
 
 Tout ce qui se trouve dans `Postes`, aujourd'hui ou dans trois ans, obéira. De retour chez Marie :
@@ -155,7 +155,7 @@ RSOP data for PC-COMPTA\Administrator on PC-COMPTA : Logging Mode
 
 COMPUTER SETTINGS
 ------------------
-    Last time Group Policy was applied: 1/18/2027 at 7:18:51 AM
+    Last time Group Policy was applied: 1/18/2027 at 7:18:56 AM
     Group Policy was applied from:      192.168.20.30
     Domain Name:                        ARPEGE
     Domain Type:                        Windows Active Directory

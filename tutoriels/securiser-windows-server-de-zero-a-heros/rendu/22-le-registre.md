@@ -181,8 +181,8 @@ PS C:\> (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Serve
 PS C:\Users\User> 445,3389 | ForEach-Object { Test-NetConnection 192.168.20.10 -Port $_ -WarningAction SilentlyContinue } | Format-Table RemotePort,TcpTestSucceeded
 RemotePort TcpTestSucceeded
 ---------- ----------------
-       445 True
-      3389 False
+       445             True
+      3389            False
 ```
 
 Fermé ! Le réglage dit « ouvert », la **stratégie** dit « fermé », et c'est elle qui gagne. Un réglage, c'est ce que l'on a choisi sur cette machine. Une stratégie, c'est ce que l'entreprise a décidé pour elle.
@@ -212,7 +212,7 @@ Vous retrouvez nos vieilles connaissances : l'adresse de WSUS (chapitre 18), la 
 PS C:\Users\User> 3389 | ForEach-Object { Test-NetConnection 192.168.20.10 -Port $_ -WarningAction SilentlyContinue } | Format-Table RemotePort,TcpTestSucceeded
 RemotePort TcpTestSucceeded
 ---------- ----------------
-      3389 True
+      3389             True
 ```
 
 ### Qui a le droit d'écrire ici ?
@@ -223,11 +223,11 @@ Une clé a une liste de droits, exactement comme un dossier au chapitre 7 :
 PS C:\> (Get-Acl HKLM:\SOFTWARE\Arpege).Access | Format-Table IdentityReference,RegistryRights,AccessControlType,IsInherited
 IdentityReference                                      RegistryRights AccessControlType IsInherited
 -----------------                                      -------------- ----------------- -----------
-CREATOR OWNER                                          FullControl    Allow             True
-NT AUTHORITY\SYSTEM                                    FullControl    Allow             True
-BUILTIN\Administrators                                 FullControl    Allow             True
-BUILTIN\Users                                          ReadKey        Allow             True
-APPLICATION PACKAGE AUTHORITY\ALL APPLICATION PACKAGES ReadKey        Allow             True
+CREATOR OWNER                                          FullControl    Allow                    True
+NT AUTHORITY\SYSTEM                                    FullControl    Allow                    True
+BUILTIN\Administrators                                 FullControl    Allow                    True
+BUILTIN\Users                                          ReadKey        Allow                    True
+APPLICATION PACKAGE AUTHORITY\ALL APPLICATION PACKAGES ReadKey        Allow                    True
 ```
 
 Les administrateurs peuvent tout. Les utilisateurs ont `ReadKey` : lire, et c'est tout. `IsInherited` à `True` signifie que ces droits viennent de la clé du dessus. Julien peut vérifier :
@@ -269,11 +269,11 @@ The operation completed successfully.
 PS C:\> (Get-Acl HKLM:\SOFTWARE\Arpege).Access | Format-Table IdentityReference,RegistryRights,AccessControlType,IsInherited
 IdentityReference                                      RegistryRights AccessControlType IsInherited
 -----------------                                      -------------- ----------------- -----------
-CREATOR OWNER                                          FullControl    Allow             True
-NT AUTHORITY\SYSTEM                                    FullControl    Allow             True
-BUILTIN\Administrators                                 FullControl    Allow             True
-BUILTIN\Users                                          ReadKey        Allow             True
-APPLICATION PACKAGE AUTHORITY\ALL APPLICATION PACKAGES ReadKey        Allow             True
+CREATOR OWNER                                          FullControl    Allow                    True
+NT AUTHORITY\SYSTEM                                    FullControl    Allow                    True
+BUILTIN\Administrators                                 FullControl    Allow                    True
+BUILTIN\Users                                          ReadKey        Allow                    True
+APPLICATION PACKAGE AUTHORITY\ALL APPLICATION PACKAGES ReadKey        Allow                    True
 ```
 
 ::: warning
@@ -484,7 +484,7 @@ PS C:\> Remove-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run 
 PS C:\> Remove-Item C:\Users\Public\assistant.exe,C:\Users\Public\qui.txt
 PS C:\> Add-Content C:\Administration\controle.ps1 '"Demarrage auto        : $((Get-Item HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run,HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce).Property -join '', '')"'
 PS C:\> pwsh -File C:\Administration\controle.ps1
-Controle du 01/14/2027 10:16:28
+Controle du 01/17/2027 12:01:30
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
