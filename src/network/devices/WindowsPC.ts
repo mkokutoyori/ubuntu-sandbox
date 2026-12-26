@@ -159,7 +159,7 @@ import { VpnPhonebook, type PhonebookScope } from './windows/vpnPhonebook';
 import { RasDialer, type RasHost } from './windows/ras/RasDialer';
 import { runRasdial } from './windows/ras/rasdialCommand';
 import type { WinCommandContext, RouteEntry, TracerouteHop } from './windows/WinCommandExecutor';
-import type { WinFileCommandContext } from './windows/WinFileCommands';
+import type { CommandInput, WinFileCommandContext } from './windows/WinFileCommands';
 import { cmdCopy, cmdMove } from './windows/WinCopy';
 import { cmdXcopy } from './windows/WinXcopy';
 import { cmdRobocopy } from './windows/WinRobocopy';
@@ -5240,9 +5240,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this._scenarioStdin = text;
   }
 
-  private async readCommandInput(prompt: string, preceding?: string): Promise<string | null> {
+  private readonly askCommandInput: CommandInput = async (prompt, preceding, secret) => ({
+    answer: await this.readCommandInput(prompt, preceding, secret),
+    flushed: this._activeShellSession?.inputReader != null,
+  });
+
+  private async readCommandInput(prompt: string, preceding?: string, secret = false): Promise<string | null> {
     const reader = this._activeShellSession?.inputReader;
-    if (reader) return reader(prompt, preceding);
+    if (reader) return reader(prompt, preceding, secret);
     return this.takeScenarioInputLine();
   }
 
@@ -5872,10 +5877,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       setExitCode: (code: number) => { this.commandExitStatus = code; },
       inScript: this.runningInScript,
       timezone: this.identity.timezone,
-      ask: async (prompt: string, preceding?: string) => ({
-        answer: await this.readCommandInput(prompt, preceding),
-        flushed: this._activeShellSession?.inputReader != null,
-      }),
+      ask: this.askCommandInput,
       setEnv: (name: string, value: string) => this.setEnvVar(name, value),
       setCwd: (path: string) => this.changeCurrentDirectory(path),
       driveDirectory: (letter: string) => this.driveDirectory(letter),
@@ -6234,6 +6236,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       requestShareEnum: (targetIp: string, username: string, password: string) =>
         requestShareEnum({ tcpStack: this.getTcpStack(), targetIp, username, password, workstation: this.hostname, ntlmV1: sendsNtlmV1(this.registry) }),
       registerHostInDomainDns: () => this.registerHostInDomainDns(),
+      ask: this.askCommandInput,
       signedInIdentity: () => (this.domainSession
         ? `${this.domainSession.netbiosName}\\${this.domainSession.sam}`
         : this.userMgr.currentUser || 'Administrator'),

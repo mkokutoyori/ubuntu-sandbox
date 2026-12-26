@@ -135,7 +135,7 @@ export class WindowsTerminalSession extends TerminalSession {
     super(id, device);
     if (device instanceof WindowsPC) {
       this.shell = device.openShellSession();
-      this.shell.inputReader = (prompt, preceding) => this.askCommandInput(prompt, preceding);
+      this.shell.inputReader = (prompt, preceding, secret) => this.askCommandInput(prompt, preceding, secret);
       this.registerTearDown(() => {
         this.activeSubShell?.dispose();
         for (const sub of this.subShellStack) sub.dispose();
@@ -168,13 +168,14 @@ export class WindowsTerminalSession extends TerminalSession {
   getTheme(): TerminalTheme { return WINDOWS_THEME; }
   protected getFlowFormatter(): IOutputFormatter { return this._flowFormatter; }
 
-  private async askCommandInput(prompt: string, preceding?: string): Promise<string | null> {
+  private async askCommandInput(prompt: string, preceding?: string, secret = false): Promise<string | null> {
     if (!this.inputHostImpl.capabilities().interactive) return null;
     if (preceding !== undefined) {
       for (const line of preceding.split('\n')) this.addShellOutputLine(line);
       this.notify();
     }
-    return new PromiseInputBrokerCtor(this.inputHostImpl).ask(prompt);
+    const broker = new PromiseInputBrokerCtor(this.inputHostImpl);
+    return secret ? broker.password(prompt) : broker.ask(prompt);
   }
 
   protected override getFlowUser(): string {

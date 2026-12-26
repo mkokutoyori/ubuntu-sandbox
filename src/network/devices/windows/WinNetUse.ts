@@ -25,6 +25,7 @@
  */
 
 import { systemError } from './WinNetMessages';
+import { askLine } from './WinCommandInput';
 import type { WinCommandContext } from './WinCommandExecutor';
 import { requireWindowsService } from './WinFeatureGate';
 import type { SmbConnection, SmbMappingRequirements } from './server/smb/SmbClient';
@@ -202,6 +203,12 @@ export interface MappingRequest {
   requirements?: SmbMappingRequirements;
 }
 
+export interface MappingOutcome {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly systemErrorCode?: number;
+}
+
 /**
  * Establish one mapping and record it. The single implementation behind
  * both `net use` and PowerShell's `New-PSDrive -Persist`, so the two
@@ -209,7 +216,7 @@ export interface MappingRequest {
  */
 export function establishMapping(
   ctx: WinCommandContext, store: Map<string, NetUseEntry>, request: MappingRequest,
-): { ok: boolean; error?: string } {
+): MappingOutcome {
   const unc = parseUnc(request.remote);
   if (!unc) return { ok: false, error: 'The network path was not found.' };
 
@@ -239,7 +246,7 @@ export function establishMapping(
       if (viaDfs.ok) { dial = viaDfs; break; }
     }
   }
-  if (!dial.ok) return { ok: false, error: dial.error ?? ERROR_53 };
+  if (!dial.ok) return { ok: false, error: dial.error ?? ERROR_53, systemErrorCode: dial.systemErrorCode };
 
   const entry: NetUseEntry = {
     local: request.local,
@@ -265,6 +272,35 @@ export function releaseMapping(
   if (!entry) return false;
   disconnect(ctx, store, entry);
   return true;
+}
+
+const ASKED_PASSWORD = '*';
+
+const REFUSED_CREDENTIALS: ReadonlyMap<number, string> = new Map([
+  [86, 'The password is invalid for'],
+  [1326, 'The password or user name is invalid for'],
+]);
+
+interface Credentials {
+  readonly username: string;
+  readonly password: string;
+}
+
+async function askAfterRefusal(
+  ctx: WinCommandContext, refused: string, remote: string, named: string | undefined, identity: string, output: string[],
+): Promise<Credentials | null> {
+  const input = ctx.ask;
+  if (input === undefined) return null;
+  const server = parseUnc(remote)?.server ?? remote;
+  output.push(`${refused} ${remote}.`, '');
+  if (named !== undefined) {
+    const password = await askLine({ ask: input }, output, `Enter the password for '${named}' to connect to '${server}': `, true);
+    return password === null ? null : { username: named, password };
+  }
+  const typedName = await askLine({ ask: input }, output, `Enter the user name for '${server}': `);
+  if (typedName === null) return null;
+  const password = await askLine({ ask: input }, output, `Enter the password for ${server}: `, true);
+  return password === null ? null : { username: typedName.trim() || identity, password };
 }
 
 export async function cmdNetUse(ctx: WinCommandContext, args: string[]): Promise<string> {
@@ -338,20 +374,36 @@ export async function cmdNetUse(ctx: WinCommandContext, args: string[]): Promise
     // as a real client does.
     const username = userArg ?? ctx.signedInIdentity?.() ?? 'Administrator';
     const typedPassword = args.slice(isUnc ? 1 : 2).find(arg => !arg.startsWith('/')) ?? '';
-    const password = typedPassword || (ctx.secretFor?.(username) ?? '');
+    const output: string[] = [];
+    let given: Credentials | null = typedPassword === '' ? null : { username, password: typedPassword };
+    if (typedPassword === ASKED_PASSWORD) {
+      const password = ctx.ask === undefined ? null : await askLine({ ask: ctx.ask }, output, `Type the password for ${uncArg}: `, true);
+      if (password === null) return output.join('\n');
+      given = { username, password };
+    }
 
-    const result = establishMapping(ctx, store, {
-      local, remote: uncArg, username, password,
+    const map = (credentials: Credentials): MappingOutcome => establishMapping(ctx, store, {
+      local, remote: uncArg, ...credentials,
       persistent: persistArg !== undefined ? persistArg.toLowerCase() === 'yes' : undefined,
     });
-    if (!result.ok) return result.error ?? ERROR_53;
-
-    if (args.some(a => a.toLowerCase() === '/savecred') && typedPassword) {
-      ctx.rememberSecret?.(username, typedPassword);
+    let result = map(given ?? { username, password: ctx.secretFor?.(username) ?? '' });
+    const refused = result.ok || given !== null ? undefined : REFUSED_CREDENTIALS.get(result.systemErrorCode ?? 0);
+    if (refused !== undefined) {
+      const asked: string[] = [];
+      given = await askAfterRefusal(ctx, refused, uncArg, userArg, username, asked);
+      if (given !== null) {
+        output.push(...asked);
+        result = map(given);
+      }
     }
-    return isWildcard
+    if (!result.ok) return [...output, result.error ?? ERROR_53].join('\n');
+
+    if (args.some(a => a.toLowerCase() === '/savecred') && given !== null) {
+      ctx.rememberSecret?.(given.username, given.password);
+    }
+    return [...output, isWildcard
       ? `Drive ${local} is now connected to ${uncArg}.\n\nThe command completed successfully.`
-      : `The command completed successfully.`;
+      : `The command completed successfully.`].join('\n');
   }
 
   return SYNTAX;
