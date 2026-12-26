@@ -2,6 +2,7 @@ import type { AccessMediator } from '../VirtualFileSystem';
 import { AppArmorKernel, type ExecOutcome, type MediatedTask, type SecurityLabel } from './AppArmorKernel';
 import type { LabelChange } from './AaExec';
 import { kernelComm } from '../LinuxProcessManager';
+import { LIBC_PATH } from '../process/AddressSpace';
 import type { FileAccess } from './SecurityProfile';
 
 export interface ConfinementHost {
@@ -25,7 +26,6 @@ export interface ProgramRefusal {
 }
 
 const LOADER_CACHE = '/etc/ld.so.cache';
-export const C_LIBRARY = '/usr/lib/x86_64-linux-gnu/libc.so.6';
 const MISSING_LIBRARY_STATUS = 127;
 const SEGMENTATION_FAULT = 139;
 
@@ -176,10 +176,10 @@ export class ProgramConfinement implements AccessMediator {
     if (revalidates && !interpreted && !this.may('file_mmap', real, ['r', 'm'], owner)) return { text: 'Segmentation fault', exitCode: SEGMENTATION_FAULT };
     this.may('open', LOADER_CACHE, ['r'], 0);
     const failing = `${program}: error while loading shared libraries: libc.so.6:`;
-    if (!this.may('open', C_LIBRARY, ['r'], 0)) {
+    if (!this.may('open', LIBC_PATH, ['r'], 0)) {
       return { text: `${failing} cannot open shared object file: No such file or directory`, exitCode: MISSING_LIBRARY_STATUS };
     }
-    if (!this.may('file_mmap', C_LIBRARY, ['m'], 0)) return { text: `${failing} failed to map segment from shared object`, exitCode: MISSING_LIBRARY_STATUS };
+    if (!this.may('file_mmap', LIBC_PATH, ['m'], 0)) return { text: `${failing} failed to map segment from shared object`, exitCode: MISSING_LIBRARY_STATUS };
     if (interpreted && !this.may('open', real, ['r'], owner)) return { text: `${real}: Permission denied`, exitCode: 126 };
     return null;
   }

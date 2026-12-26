@@ -40,6 +40,7 @@ import { userFileView, withOverrides } from './UserFileView';
 import { parseSuCommandLine, type SuProgram, type SuRequest } from './iam/SuCommandLine';
 import { SudoTickets } from './iam/SudoTickets';
 import { addressRegions, renderMaps, LIBC_PATH } from './process/AddressSpace';
+import { ProgramImages } from './process/ProgramImages';
 import type { Fail2banAgent } from '@/network/protocols/ssh/security/Fail2banAgent';
 import { RMAN_RELEASE_LINE } from '@/database/oracle/commands/OracleRelease';
 import { asksForVersion, SQLPLUS_VERSION_BANNER } from '@/database/oracle/commands/SqlPlusUsage';
@@ -373,13 +374,13 @@ import { manualBodyFromHelp } from './manual/HelpToManual';
 import { MANUAL_PATH, runManual, runManualSearch, runMandb, type ManualEnvironment } from './manual/ManualCommands';
 import { EXT_FILESYSTEMS, mountAtBoot } from './ext4/Ext4Volumes';
 import { inspectedProcess } from './service/InspectedProcesses';
-import { C_LIBRARY, ProgramConfinement, type ConfinementHost, type EnteredProgram } from './apparmor/ProgramConfinement';
+import { ProgramConfinement, type ConfinementHost, type EnteredProgram } from './apparmor/ProgramConfinement';
 import { runApparmorParser, type ApparmorParserHost } from './apparmor/ApparmorParserTool';
 import { POLICY_DIRECTORY, ignoredPolicyFile, type PolicyFilesystem } from './apparmor/PolicyStore';
 import type { AaStatusHost } from './apparmor/AaStatus';
 import { socketRefusal } from './apparmor/ProgramSockets';
 import { aaExecFailure, narrated, planAaExec } from './apparmor/AaExec';
-import { answeredFrom } from './apparmor/utils/PromptDialog';
+import { answeredFrom, type RunningDialog } from './apparmor/utils/PromptDialog';
 import { learningSession, type LearningTool, type LearningToolHost } from './apparmor/utils/LearningTools';
 import { runProfileModeTool, type ProfileModeHost, type ProfileModeVerb } from './apparmor/ProfileModeTool';
 import { serviceInvocation, serviceStatusAll, type ServiceWrapperHost } from './service/ServiceWrapper';
@@ -550,7 +551,7 @@ import { pemToCertChain } from '@/network/pki/pem';
 import { revocationHosts } from '@/network/crypto/openssl/OpenSslCrlDownload';
 import { IPAddress, IPv6Address } from '../../core/types';
 import { openDescriptors, descriptorLinkMode, descriptorCount, socketName, type DescriptorSources } from './process/FileDescriptorTable';
-import { cwdLinkOf, exeLinkOf, rootLinkOf, type ProcessLinkSources } from './process/ProcessLinks';
+import { cwdLinkOf, exeLinkOf, exeLinkTextOf, rootLinkOf, type ProcessLinkSources } from './process/ProcessLinks';
 import { parseNanoCommandLine } from './editors/nano/NanoCommandLine';
 import { applyRcfiles, type RcHost } from './editors/nano/NanoRc';
 import { invalidOperatingDirectoryMessage, operatingDirectoryRoot, type OperatingDirectoryHost } from './editors/nano/NanoOperatingDirectory';
@@ -1797,6 +1798,8 @@ export class LinuxCommandExecutor {
     this.auditRules.bindReadLog((type, name, message) => this.logMgr.journald.deliverAudit(type, name, message));
     this.auditRules.bindKernelLog((level, text) => this.logMgr.logKernel('kernel', text, level));
     this.processMgr = new LinuxProcessManager();
+    this.processMgr.setImageLoader(new ProgramImages(this.vfs, (program) => (
+      program.startsWith('/') ? program : this.resolveExecutablePath(program.replace(/^-/, '')))));
     this.appArmor = new ProgramConfinement(this.confinementHost());
     this.vfs.setMediator(() => this.appArmor.active());
     this.processMgr.setLabelTransition((parent, program) => this.appArmor.labelOfSpawned(parent, program));
@@ -2620,28 +2623,25 @@ export class LinuxCommandExecutor {
   private procPidMaps(pid: number): string {
     const p = this.processMgr.get(pid);
     if (p === undefined || p.addressLayout === undefined) return '';
-    const exe = exeLinkOf(this.processLinkSources(), pid) ?? '';
+    const exe = this.procExeLinkText(pid) ?? '';
+    const image = this.processMgr.imageOf(pid);
     return renderMaps(addressRegions(p.vsize ?? 0, p.addressLayout), {
-      exe, exeInode: this.vfs.resolveInode(exe)?.id ?? 0,
-      lib: LIBC_PATH, libInode: this.vfs.resolveInode(LIBC_PATH)?.id ?? 0,
+      exe, exeInode: image.exe?.inode.id ?? this.vfs.resolveInode(exe)?.id ?? 0,
+      lib: image.lib?.currentName() ?? LIBC_PATH, libInode: image.lib?.inode.id ?? this.vfs.resolveInode(LIBC_PATH)?.id ?? 0,
     });
   }
 
   private materializeProcExe(pid: number): void {
     const p = this.processMgr.get(pid);
-    const sources = this.processLinkSources();
-    const initial = exeLinkOf(sources, pid);
+    const initial = this.procExeLinkText(pid);
     if (!p || initial === null) return;
-    this.vfs.registerGeneratedSymlink(`/proc/${pid}/exe`, () => this.exeLinkText(exeLinkOf(sources, pid) ?? initial), p.uid, p.gid);
+    this.vfs.registerGeneratedSymlink(
+      `/proc/${pid}/exe`, () => this.procExeLinkText(pid) ?? initial, p.uid, p.gid, () => this.processMgr.imageOf(pid).exe?.inode ?? null,
+    );
   }
 
   procExeLinkText(pid: number): string | null {
-    const exe = exeLinkOf(this.processLinkSources(), pid);
-    return exe === null ? null : this.exeLinkText(exe);
-  }
-
-  private exeLinkText(exe: string): string {
-    return this.vfs.exists(exe) ? exe : `${exe} (deleted)`;
+    return exeLinkTextOf(this.processLinkSources(), pid);
   }
 
   private materializeProcLinks(pid: number): void {
@@ -2745,6 +2745,8 @@ export class LinuxCommandExecutor {
         if (process === undefined) return undefined;
         return { pid, uid: process.uid, exe: process.exe, cwd: pid === this.currentBashPid() ? this.cwd : process.cwd };
       },
+      mappedExecutable: (pid) => this.processMgr.imageOf(pid).exe?.currentName() ?? null,
+      exists: (path) => this.vfs.exists(path),
       descriptorSources: (pid) => this.descriptorSourcesFor(pid),
       resolveExecutable: (name) => this.resolveExecutablePath(name),
       canonicalPath: (path) => this.vfs.realpath(path, '/', false) ?? path,
@@ -4965,7 +4967,7 @@ export class LinuxCommandExecutor {
     return {
       files, mayWritePolicy, workingDirectory, which, realPath, exists, write, unlink, parser,
       isExecutable: (path) => ((vfs.resolveInode(path)?.permissions ?? 0) & 0o111) !== 0,
-      librariesOf: (program) => (shippedCommandAt(program, vfs.readFile(program, false)) === null ? [] : [C_LIBRARY]),
+      librariesOf: (program) => (shippedCommandAt(program, vfs.readFile(program, false)) === null ? [] : [LIBC_PATH]),
       diff: (from, to) => cmdDiff({
         readFile: (path) => [from, to].find(({ name }) => name === path)?.text ?? null, normalizePath: (path) => path, linkTarget: () => null, list: () => null,
         stat: () => ({ type: 'file', mtimeMs: this.wallNow() }), lstat: () => ({ type: 'file', mtimeMs: this.wallNow() }), now: () => this.wallNow(),
@@ -4989,8 +4991,11 @@ export class LinuxCommandExecutor {
   }
 
   runLearningTool(tool: LearningTool, args: readonly string[], stdin: string | undefined): ToolOutput {
-    const session = learningSession(this.learningToolHost(), tool, args);
-    if (stdin !== undefined || !this.interactiveTerminal || this.childShellRunning) {
+    return this.converse(learningSession(this.learningToolHost(), tool, args), this.childShellRunning ? stdin ?? '' : stdin);
+  }
+
+  converse(session: RunningDialog, stdin: string | undefined): ToolOutput {
+    if (stdin !== undefined || !this.interactiveTerminal) {
       return answeredFrom(session, stdin ?? '', (text) => {
         const path = `/tmp/apparmor-bugreport-${md5Hex(`${this.wallNow()}`).slice(0, 8)}.txt`;
         this.vfs.writeFile(path, text, this.userMgr.currentUid, this.userMgr.currentGid, 0o077);
@@ -5123,7 +5128,7 @@ export class LinuxCommandExecutor {
     process.command = command.join(' ');
     process.comm = basenameOf(command[0]);
     process.args = command.slice(1);
-    process.exe = this.resolveExecutablePath(command[0]) ?? command[0];
+    this.processMgr.execute(process, this.resolveExecutablePath(command[0]) ?? command[0]);
   }
 
   private runSetsid(args: string[], stdin: string | undefined, outputPiped: boolean | undefined): DispatchedCommand {
@@ -5977,7 +5982,7 @@ export class LinuxCommandExecutor {
   private systemctl(args: string[], onTerminal: boolean, palette: SystemdPalette): SysCtlResult {
     const restartsAuditd = args[0] === 'restart' && (args[1] ?? '').replace(/\.service$/, '') === 'auditd';
     if (restartsAuditd) this.auditRules.deleteAll();
-    const out = this.runSystemctl(args, () => cmdSystemctl(args, this.serviceMgr, palette.normal !== '', (unitId, notBefore) => this.unitJournal(unitId, notBefore, 10, 'short', onTerminal, palette)));
+    const out = this.runSystemctl(args, () => cmdSystemctl(args, this.serviceMgr, palette.normal !== '', (unitId, notBefore, lines) => this.unitJournal(unitId, notBefore, lines, 'short', onTerminal, palette)));
     const warning = restartsAuditd && out.exitCode === 0 ? this.auditdRulesetWarning() : '';
     return warning ? { output: warning, exitCode: 0 } : out;
   }

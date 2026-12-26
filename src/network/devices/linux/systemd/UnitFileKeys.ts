@@ -67,6 +67,8 @@ const SECTION_KEYS: Readonly<Record<string, readonly string[]>> = {
   Timestamping TCPCongestion ReusePort MessageQueueMaxMessages MessageQueueMessageSize RemoveOnStop Symlinks FileDescriptorName Service
   TriggerLimitIntervalSec TriggerLimitBurst SmackLabel SmackLabelIPIn SmackLabelIPOut SELinuxContextFromNet
   `)],
+  Slice: CGROUP,
+  Scope: [...CGROUP, ...KILL, ...words('RuntimeMaxSec TimeoutStopSec')],
   Timer: words(`
   OnCalendar OnActiveSec OnBootSec OnStartupSec OnUnitActiveSec OnUnitInactiveSec OnClockChange OnTimezoneChange Persistent WakeSystem
   RemainAfterElapse FixedRandomDelay AccuracySec RandomizedDelaySec Unit
@@ -85,7 +87,8 @@ const SECTION_KEYS: Readonly<Record<string, readonly string[]>> = {
 const REMOVED_KEYS: ReadonlySet<string> = new Set(['BusPolicy', 'Capabilities', 'IgnoreOnSnapshot', 'NetClass', 'SysVStartPriority']);
 
 const SECTION_OF_TYPE: Readonly<Record<UnitSuffix, readonly string[]>> = {
-  service: ['Unit', 'Service', 'Install'], socket: ['Unit', 'Socket', 'Install'], timer: ['Unit', 'Timer', 'Install'], path: ['Unit', 'Path', 'Install'], scope: ['Unit', 'Scope', 'Install'], target: ['Unit', 'Install'],
+  service: ['Unit', 'Service', 'Install'], socket: ['Unit', 'Socket', 'Install'], timer: ['Unit', 'Timer', 'Install'], path: ['Unit', 'Path', 'Install'], target: ['Unit', 'Install'],
+  slice: ['Unit', 'Slice', 'Install'], scope: ['Unit', 'Scope', 'Install'],
 };
 
 const LOG_INFO = 6;

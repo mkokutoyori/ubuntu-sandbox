@@ -3828,7 +3828,10 @@ export abstract class LinuxMachine extends EndHost
     this.materializePtsNode(session.tty, session.uid, account?.gid ?? session.uid);
     if (session.shellPid !== undefined) this.persistLogindSession(session, session.shellPid, fromIp);
     const shell = session.shellPid === undefined ? undefined : this.executor.processMgr.get(session.shellPid);
-    if (shell !== undefined) Object.assign(shell, { command: '-bash', comm: 'bash', exe: STANDARD_BIN_PATHS.bash, tty: session.tty });
+    if (shell !== undefined) {
+      Object.assign(shell, { command: '-bash', comm: 'bash', tty: session.tty });
+      this.executor.processMgr.execute(shell, STANDARD_BIN_PATHS.bash);
+    }
     this.recordTerminalLogin(session);
   }
 

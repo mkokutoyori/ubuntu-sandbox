@@ -1,3 +1,4 @@
+import { shellQuote } from '../interaction/ShellWords';
 import type { LinuxCommandExecutor } from '../LinuxCommandExecutor';
 import type { PackageHost } from './PackageInstaller';
 import { packageRecords, type DpkgRecord } from './PackageState';
@@ -13,13 +14,19 @@ export function summary(installed: number, removed: number, upgraded = 0, kept =
   return `${upgraded} upgraded, ${installed} newly installed, ${removed} to remove and ${kept} not upgraded.`;
 }
 
+const SET_BY_THE_SHELL: ReadonlySet<string> = new Set(['BASHOPTS', 'EUID', 'PPID', 'SHELLOPTS', 'UID']);
+
+const exportsOf = (environment: Readonly<Record<string, string>>): string => Object.entries(environment)
+  .filter(([name]) => /^[A-Za-z_]\w*$/.test(name) && !SET_BY_THE_SHELL.has(name)).map(([name, value]) => `export ${name}=${shellQuote(value)}`).join('\n');
+
 export function aptHostOf(executor: LinuxCommandExecutor): PackageHost {
   const { vfs, serviceMgr, userMgr } = executor;
   return {
     vfs, serviceMgr, userMgr,
     shippedFile: (path) => executor.shippedFile(path),
     adduser: (args) => executor.handleAdduser([...args]),
-    runMaintainerScript: (script) => executor.executeChild(script),
+    mapPrograms: () => executor.processMgr.mapMissingImages(),
+    runMaintainerScript: (script) => executor.executeChild(`(\n${exportsOf(executor.commandEnvironment())}\n${script}\n)`),
   };
 }
 

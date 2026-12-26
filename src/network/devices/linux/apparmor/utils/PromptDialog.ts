@@ -167,7 +167,7 @@ export class RunningDialog {
   private readonly steps: Dialogue<void>;
   private said = 0;
 
-  constructor(private readonly dialog: PromptDialog, body: Dialogue<void>) { this.steps = body; }
+  constructor(private readonly dialog: { readonly out: ToolOutput }, body: Dialogue<void>) { this.steps = body; }
 
   start(): DialogStep { return this.advance(() => this.steps.next()); }
 

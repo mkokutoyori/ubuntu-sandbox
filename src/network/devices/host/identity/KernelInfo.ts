@@ -37,10 +37,10 @@ export class KernelInfo {
   constructor(init: KernelInfoInit = {}) {
     this.sysname = init.sysname ?? 'Linux';
     this.release = init.release ?? '5.15.0-130-generic';
-    this.version = init.version ?? '#140-Ubuntu SMP Wed Apr 16 12:00:00 UTC 2025';
+    this.version = init.version ?? '#140-Ubuntu SMP Wed Dec 18 17:59:53 UTC 2024';
     this.machine = init.machine ?? 'x86_64';
     this.operatingSystem = init.operatingSystem ?? 'GNU/Linux';
-    this.buildHost = init.buildHost ?? 'buildd@lcy02-amd64-001';
+    this.buildHost = init.buildHost ?? 'buildd@lcy02-amd64-056';
     this.compiler =
       init.compiler ??
       '(gcc (Ubuntu 11.4.0-1ubuntu1~22.04) 11.4.0, GNU ld (GNU Binutils for Ubuntu) 2.38)';
@@ -48,6 +48,10 @@ export class KernelInfo {
 
   static ubuntu(): KernelInfo {
     return new KernelInfo();
+  }
+
+  imageVersion(): string {
+    return `${this.release} (${this.buildHost}) ${this.version}`;
   }
 
   /** Render `/proc/version`. */

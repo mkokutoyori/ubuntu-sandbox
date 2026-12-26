@@ -240,7 +240,7 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   modprobe: '/sbin/modprobe', rmmod: '/sbin/rmmod', insmod: '/sbin/insmod', kmod: '/bin/kmod',
   'systemd-sysctl': '/lib/systemd/systemd-sysctl', 'systemd-modules-load': '/lib/systemd/systemd-modules-load',
   hwclock: '/usr/sbin/hwclock', swapon: '/sbin/swapon', swapoff: '/sbin/swapoff', mkswap: '/sbin/mkswap',
-  lid: '/usr/sbin/lid', conntrack: '/usr/sbin/conntrack',
+  lid: '/usr/sbin/lid', conntrack: '/usr/sbin/conntrack', needrestart: '/usr/sbin/needrestart',
   vsftpd: '/usr/sbin/vsftpd',
   'fail2ban-client': '/usr/bin/fail2ban-client', ufw: '/usr/sbin/ufw',
   'unattended-upgrade': '/usr/bin/unattended-upgrade', 'apt-helper': '/usr/lib/apt/apt-helper', 'apt-check': '/usr/lib/update-notifier/apt-check',

@@ -190,6 +190,7 @@ import { pamAuthUpdateCommand } from './system/PamAuthUpdate';
 import { packageDataDownloaderCommand } from './system/PackageDataDownloader';
 import { checkNewReleaseCommand, doReleaseUpgradeCommand } from './system/ReleaseUpgrade';
 import { aptCheckCommand } from './system/AptCheck';
+import { needrestartCommand } from './system/Needrestart';
 import { aptConfigCommand, aptHelperCommand } from './system/AptConfig';
 import { aptMarkCommand } from './system/AptMark';
 import { dpkgCommand, dpkgQueryCommand } from './system/Dpkg';
@@ -429,6 +430,7 @@ export {
   aptConfigCommand,
   aptHelperCommand,
   aptCheckCommand,
+  needrestartCommand,
   packageDataDownloaderCommand,
   checkNewReleaseCommand,
   doReleaseUpgradeCommand,
@@ -693,6 +695,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   aptConfigCommand,
   aptHelperCommand,
   aptCheckCommand,
+  needrestartCommand,
   packageDataDownloaderCommand,
   checkNewReleaseCommand,
   doReleaseUpgradeCommand,

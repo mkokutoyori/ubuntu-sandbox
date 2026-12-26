@@ -33,6 +33,9 @@ import { UNATTENDED_UPGRADES_MESSAGE_FILES, UPDATE_NOTIFIER_FILES } from '../sys
 import { MYSQL_SERVER_FILES, POSTGRESQL_COMMON_FILES } from './DatabaseServerFiles';
 import { UNATTENDED_UPGRADES_PACKAGE_FILES } from './UnattendedUpgradesFiles';
 import { IPSET_PERSISTENT_FILES, IPTABLES_PERSISTENT_FILES, NETFILTER_PERSISTENT_FILES } from '../netfilter/NetfilterPersistentPackageFiles';
+import { LIBC_PATH } from '../process/AddressSpace';
+import { KERNEL_MODULES_FILES } from '../boot/KernelImageFiles';
+import { NEEDRESTART_CONFFILES, NEEDRESTART_PROGRAMS } from '../needrestart/NeedrestartPackageFiles';
 
 export interface PackageEntry {
   readonly name: string;
@@ -78,7 +81,7 @@ const CATALOGUE: readonly PackageEntry[] = [
   { name: 'apt', version: '2.4.5', arch: 'amd64',
     summary: 'commandline package manager', },
   { name: 'at', version: '3.2.5-1ubuntu1', arch: 'amd64',
-    summary: 'Delayed job execution and batch processing', },
+    summary: 'Delayed job execution and batch processing', units: ['atd'] },
   { name: 'auditd', version: '1:3.0.7-1build1', arch: 'amd64',
     summary: 'User space tools for security auditing', units: ['auditd'],
     files: [...AUDIT_PACKAGE_FILES], programFiles: ['/usr/sbin/audisp-syslog', '/usr/sbin/audisp-af_unix'],
@@ -218,6 +221,8 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'pager program similar to more', },
   { name: 'libc-bin', version: '2.35-0ubuntu3', arch: 'amd64',
     summary: 'GNU C Library: Binaries', },
+  { name: 'libc6', version: '2.35-0ubuntu3', arch: 'amd64',
+    summary: 'GNU C Library: Shared libraries', programFiles: [LIBC_PATH] },
   { name: 'libcap2-bin', version: '1:2.44-1build3', arch: 'amd64',
     summary: 'POSIX 1003.1e capabilities (utilities)', },
   { name: 'liboath0', version: '2.6.7-3build1', arch: 'amd64',
@@ -255,6 +260,10 @@ const CATALOGUE: readonly PackageEntry[] = [
     programFiles: pluginFilePaths(LIBSASL2_MODULES_GSSAPI_PLUGINS) },
   { name: 'libuser', version: '1:0.63~dfsg-4build1', arch: 'amd64',
     summary: 'user and group account administration library', },
+  { name: 'linux-image-5.15.0-130-generic', version: '5.15.0-130.140', arch: 'amd64',
+    summary: 'Signed kernel image generic', depends: ['linux-modules-5.15.0-130-generic'] },
+  { name: 'linux-modules-5.15.0-130-generic', version: '5.15.0-130.140', arch: 'amd64',
+    summary: 'Linux kernel extra modules for version 5.15.0 on 64 bit x86 SMP', programFiles: KERNEL_MODULES_FILES.map((file) => file.path) },
   { name: 'lldpd', version: '1.0.16-1', arch: 'amd64',
     summary: 'implementation of IEEE 802.1ab (LLDP)', units: ['lldpd'] },
   { name: 'lm-sensors', version: '1:3.6.0-7ubuntu1', arch: 'amd64',
@@ -301,6 +310,9 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'NMAP netcat reimplementation', },
   { name: 'ncurses-bin', version: '6.3-2', arch: 'amd64',
     summary: 'terminal-related programs and man pages', },
+  { name: 'needrestart', version: '3.5-5ubuntu2', arch: 'all',
+    summary: 'check which daemons need to be restarted after library upgrades', absentFromImage: true,
+    files: NEEDRESTART_CONFFILES.map((file) => file.path), programFiles: NEEDRESTART_PROGRAMS.map((file) => file.path) },
   { name: 'net-tools', version: '2.10-0.1ubuntu4',
     arch: 'amd64', summary: 'NET-3 networking toolkit', },
   { name: 'netbase', version: '6.3', arch: 'all',

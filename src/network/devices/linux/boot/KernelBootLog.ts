@@ -1,3 +1,5 @@
+import { KernelInfo } from '../../host/identity/KernelInfo';
+
 export interface KernelBootFacts {
   procVersion: string;
   kernelRelease: string;
@@ -97,11 +99,10 @@ export function kernelBootMessages(facts: KernelBootFacts): KernelBootMessage[] 
 }
 
 export function defaultKernelBootFacts(): KernelBootFacts {
+  const kernel = KernelInfo.ubuntu();
   return {
-    procVersion: 'Linux version 5.15.0-130-generic (buildd@lcy02-amd64-001) '
-      + '(gcc (Ubuntu 11.4.0-1ubuntu1~22.04) 11.4.0, GNU ld (GNU Binutils for Ubuntu) 2.38) '
-      + '#140-Ubuntu SMP Wed Apr 16 12:00:00 UTC 2025',
-    kernelRelease: '5.15.0-130-generic',
+    procVersion: kernel.toProcVersion().trim(),
+    kernelRelease: kernel.release,
     cpuModel: 'Intel(R) Xeon(R) CPU E5-2686 v4 @ 2.30GHz',
     cpuFamily: 6,
     cpuModelId: 79,

@@ -526,7 +526,35 @@ function unitFileListRequest(args: readonly string[]): UnitFileListRequest {
   return { states, types, patterns, legend };
 }
 
-export type UnitJournal = (unitId: string, notBefore: { realtimeUsec: number; journalMark?: number } | undefined) => string;
+export type UnitJournal = (unitId: string, notBefore: { realtimeUsec: number; journalMark?: number } | undefined, lines: number) => string;
+
+const DEFAULT_JOURNAL_LINES = 10;
+
+const OPTIONS_TAKING_A_WORD: ReadonlySet<string> = new Set([
+  '-t', '--type', '-p', '--property', '-P', '--state', '--job-mode', '-s', '--signal', '--kill-who', '--root', '-H', '--host', '-M', '--machine',
+  '--what', '--message', '--preset-mode', '--timestamp', '--check-inhibitors', '--legend',
+]);
+
+const JOURNAL_OPTIONS: Readonly<Record<string, string>> = { '-n': '--lines', '--lines': '--lines', '-o': '--output', '--output': '--output' };
+
+export function settleSystemctlWords(args: readonly string[]): string[] {
+  const words: string[] = [];
+  const options: string[] = [];
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at];
+    const journal = JOURNAL_OPTIONS[word] ?? (/^-[no]./.test(word) ? JOURNAL_OPTIONS[word.slice(0, 2)] : undefined);
+    if (journal !== undefined) options.push(`${journal}=${JOURNAL_OPTIONS[word] === undefined ? word.slice(2) : args[++at] ?? ''}`);
+    else if (OPTIONS_TAKING_A_WORD.has(word) && at + 1 < args.length) options.push(word, args[++at]);
+    else (word.startsWith('-') ? options : words).push(word);
+  }
+  return [...words.slice(0, 1), ...options, ...words.slice(1)];
+}
+
+function journalLines(args: readonly string[]): number | null {
+  const asked = args.findLast((word) => word.startsWith('--lines='))?.slice('--lines='.length);
+  if (asked === undefined) return DEFAULT_JOURNAL_LINES;
+  return /^\d+$/.test(asked) ? Number(asked) : null;
+}
 
 const UNIT_JOB_METHODS: Readonly<Record<string, (sm: LinuxServiceManager, unit: string) => OperationResult>> = {
   start: (sm, unit) => sm.start(unit),
@@ -623,7 +651,7 @@ const PRESET_INSTALLATION = '--preset-installation';
 export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color = false, unitJournal?: UnitJournal): SysCtlResult {
   const palette = systemdPalette(color);
   const quiet = rawArgs.some((a) => QUIET_FLAGS.has(a));
-  const args = rawArgs.filter((a) => !QUIET_FLAGS.has(a));
+  const args = settleSystemctlWords(rawArgs.filter((a) => !QUIET_FLAGS.has(a)));
   let sub = (args[0] || 'list-units').toLowerCase();
   if (sub === '--help' || sub === '-h') return { output: systemctlHelp(color), exitCode: 0 };
   // Bare option invocations (`systemctl --failed`, `--type=service`,
@@ -643,14 +671,22 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
   switch (sub) {
     case 'status': {
       const inspector = sm.inspector();
+      const lines = journalLines(args);
+      if (lines === null) return { output: '', stderr: `Failed to parse lines '${args.findLast((word) => word.startsWith('--lines='))!.slice('--lines='.length)}'`, exitCode: 1 };
       if (!unit) return { output: renderSystemStatus(inspector, color), exitCode: 0 };
       const shown: string[] = [];
       const complaints: string[] = [];
       let missing = false;
+      let unowned = false;
       let inactive = false;
-      for (const each of units) {
-        const u = sm.status(/^\d+$/.test(each) ? inspector.unitOfProcess(Number(each)) ?? '' : each);
-        if (!u && /^\d+$/.test(each)) return { output: shown.join('\n\n'), stderr: [...complaints, `Failed to get unit for PID ${Number(each)}: PID ${Number(each)} does not belong to any loaded unit.`].join('\n'), exitCode: 1 };
+      for (const operand of units) {
+        const each = /^\d+$/.test(operand) ? inspector.unitOfProcess(Number(operand)) : operand;
+        if (each === null) {
+          complaints.push(`Failed to get unit for PID ${operand}: PID ${operand} does not belong to any loaded unit.`);
+          unowned = true;
+          continue;
+        }
+        const u = sm.status(each);
         if (!u) {
           complaints.push(`Unit ${fullUnitName(each)} could not be found.`);
           missing = true;
@@ -658,13 +694,13 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
         }
         const exit = u.timestamps?.inactiveExitUsec;
         const notBefore = exit === undefined ? undefined : { realtimeUsec: exit, journalMark: u.timestamps?.inactiveExitJournalMark };
-        const journal = unitJournal?.(fullUnitName(u.name), notBefore) ?? '';
+        const journal = lines === 0 ? '' : unitJournal?.(fullUnitName(u.name), notBefore, lines) ?? '';
         const status = renderUnitStatus(u, inspector, color);
         if (inspector.changedOnDisk(u)) complaints.push(unitFileChangedWarning(fullUnitName(u.name), color));
         shown.push(journal === '' ? status : `${status}\n${journal.replace(/\n$/, '')}`);
         if (u.state !== 'active') inactive = true;
       }
-      return { output: shown.join('\n\n'), stderr: complaints.join('\n'), exitCode: missing ? 4 : inactive ? 3 : 0 };
+      return { output: shown.join('\n\n'), stderr: complaints.join('\n'), exitCode: missing ? 4 : unowned ? 1 : inactive ? 3 : 0 };
     }
 
     case 'start':
@@ -838,8 +874,11 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
     case 'set-default':
       return installerVerb(sub, operands, args, sm);
 
-    case 'daemon-reload':
     case 'daemon-reexec':
+      sm.reexecute();
+      return { output: '', exitCode: 0 };
+
+    case 'daemon-reload':
       sm.daemonReload();
       return { output: '', exitCode: 0 };
 

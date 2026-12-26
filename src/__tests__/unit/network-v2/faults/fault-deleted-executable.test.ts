@@ -206,18 +206,19 @@ describe('§F5.10 — la réparation compte autant que la panne', () => {
     expect((await sshHostname(cli)).trim()).toBe(srv.getHostname());
   });
 
-  it('le suffixe ` (deleted)` disparaît quand le fichier revient', async () => {
+  it('un nouveau fichier sous le même nom ne rend pas son image au processus, un redémarrage si', async () => {
     const pc = box();
     const pid = await pidOf(pc, '/usr/sbin/sshd');
     await pc.executeCommand('sudo rm /usr/sbin/sshd');
-    expect(await pc.executeCommand(`ls -l /proc/${pid}/exe`)).toContain('(deleted)');
-
     await pc.executeCommand('sudo touch /usr/sbin/sshd');
+    await pc.executeCommand('sudo chmod 755 /usr/sbin/sshd');
 
-    // Le lien est recalculé à chaque lecture : une chaîne figée à la
-    // création garderait le suffixe pour toujours.
-    expect(await pc.executeCommand(`ls -l /proc/${pid}/exe`)).not.toContain('(deleted)');
     expect((await pc.executeCommand(`readlink /proc/${pid}/exe`)).trim())
+      .toBe('/usr/sbin/sshd (deleted)');
+
+    await pc.executeCommand('sudo systemctl restart ssh');
+
+    expect((await pc.executeCommand(`readlink /proc/${await pidOf(pc, '/usr/sbin/sshd')}/exe`)).trim())
       .toBe('/usr/sbin/sshd');
   });
 });

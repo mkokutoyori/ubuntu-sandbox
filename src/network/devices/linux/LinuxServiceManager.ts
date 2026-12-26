@@ -2264,6 +2264,11 @@ export class LinuxServiceManager {
     if (warnings.length > 0) this.journalGenerator(SYSV_GENERATOR, warnings);
   }
 
+  reexecute(): void {
+    this.processMgr.reexecuteInit();
+    this.daemonReload();
+  }
+
   daemonReload(): void {
     this.runGenerators();
     const merged = new Map<string, UnitFileFragment>();
