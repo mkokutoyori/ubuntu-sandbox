@@ -12,11 +12,11 @@ No Active Message Discriminator.
 
 No Inactive Message Discriminator.
 
-    Console logging: level debugging, 38 messages logged, xml disabled,
+    Console logging: level debugging, 37 messages logged, xml disabled,
                      filtering disabled
     Monitor logging: level debugging, 0 messages logged, xml disabled,
                      filtering disabled
-    Buffer logging:  level debugging, 89 messages logged, xml disabled,
+    Buffer logging:  level debugging, 88 messages logged, xml disabled,
                     filtering disabled
     Exception Logging: size (4096 bytes)
     Count and timestamp logging messages: disabled
@@ -24,9 +24,9 @@ No Inactive Message Discriminator.
 
 No active filter modules.
 [... 55 lignes omises ...]
-*Jan  4 07:44:06.025: %SYS-5-CONFIG_I: Configured from console by console
-*Jan  4 07:44:06.025: %SEC-6-IPACCESSLOGS: list ADMINISTRATEURS denied 10.1.50.20 1 packet
-*Jan  4 07:44:06.025: %SEC-6-IPACCESSLOGS: list ADMINISTRATEURS denied 10.1.50.20 1 packet
+*Jan  4 07:44:09.824: %SSH-5-SSH2_SESSION: SSH2 Session request from 10.1.99.10 (tty = 1) using crypto cipher 'aes256-cbc', hmac 'hmac-sha1' Succeeded
+*Jan  4 07:44:10.825: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:44:10.825: %SEC-6-IPACCESSLOGS: list ADMINISTRATEURS denied 10.1.50.20 1 packet
 *Jan  4 09:00:00.093 CET: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
@@ -84,7 +84,7 @@ R-ORVALLE(config)#logging source-interface GigabitEthernet0/1
 R-ORVALLE(config)#logging trap informational
 R-ORVALLE(config)#logging host 10.1.50.20
 R-ORVALLE(config)#end
-Jan  4 09:36:21.490 CET: %SYS-5-CONFIG_I: Configured from console by console
+Jan  4 09:36:26.340 CET: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -95,7 +95,7 @@ SW-ACCUEIL(config)#logging source-interface Vlan99
 SW-ACCUEIL(config)#logging trap informational
 SW-ACCUEIL(config)#logging host 10.1.50.20
 SW-ACCUEIL(config)#end
-Jan  4 09:36:21.490 CET: %SYS-5-CONFIG_I: Configured from console by console
+Jan  4 09:36:26.340 CET: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 - `logging buffered 16384 informational` : une mémoire locale plus grande, quand même ;
@@ -110,25 +110,25 @@ SW-ACCUEIL#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-ACCUEIL(config)#interface FastEthernet0/1
 SW-ACCUEIL(config-if)#shutdown
-Jan  4 09:36:21.490 CET: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
-Jan  4 09:36:21.490 CET: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
+Jan  4 09:36:26.340 CET: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
+Jan  4 09:36:26.340 CET: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
 SW-ACCUEIL(config-if)#no shutdown
-Jan  4 09:36:21.490 CET: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
-Jan  4 09:36:21.490 CET: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
+Jan  4 09:36:26.340 CET: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
+Jan  4 09:36:26.340 CET: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
 SW-ACCUEIL(config-if)#end
-Jan  4 09:36:21.490 CET: %SYS-5-CONFIG_I: Configured from console by console
+Jan  4 09:36:26.340 CET: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```console
 root@srv-musee:~# ls /var/log/reseau
 10.1.100.2.log	10.1.99.3.log
 root@srv-musee:~# tail -n 6 /var/log/reseau/10.1.99.3.log
-Jan  4 08:36:21 10.1.99.3 39: Jan  4 09:36:21.490 CET: %SYS-5-CONFIG_I: Configured from console by console
-Jan  4 08:36:21 10.1.99.3 40: Jan  4 09:36:21.490 CET: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
-Jan  4 08:36:21 10.1.99.3 41: Jan  4 09:36:21.490 CET: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
-Jan  4 08:36:21 10.1.99.3 42: Jan  4 09:36:21.490 CET: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
-Jan  4 08:36:21 10.1.99.3 43: Jan  4 09:36:21.490 CET: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
-Jan  4 08:36:21 10.1.99.3 44: Jan  4 09:36:21.490 CET: %SYS-5-CONFIG_I: Configured from console by console
+Jan  4 08:36:26 10.1.99.3 38: Jan  4 09:36:26.340 CET: %SYS-5-CONFIG_I: Configured from console by console
+Jan  4 08:36:26 10.1.99.3 39: Jan  4 09:36:26.340 CET: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
+Jan  4 08:36:26 10.1.99.3 40: Jan  4 09:36:26.340 CET: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
+Jan  4 08:36:26 10.1.99.3 41: Jan  4 09:36:26.340 CET: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
+Jan  4 08:36:26 10.1.99.3 42: Jan  4 09:36:26.340 CET: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
+Jan  4 08:36:26 10.1.99.3 43: Jan  4 09:36:26.340 CET: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Deux heures sur chaque ligne : celle du serveur, à la réception (en temps universel), et celle de l'équipement (avec son fuseau, `CET`). Le nombre au milieu numérote les messages. S'il en manque un, vous le verrez.
@@ -148,13 +148,13 @@ R-ORVALLE(config)#archive
 R-ORVALLE(config-archive)#log config
 R-ORVALLE(config-archive-log-cfg)#logging enable
 R-ORVALLE(config-archive-log-cfg)#notify syslog contenttype plaintext
-Jan  4 09:36:26.490 CET: %PARSER-5-CFGLOG_LOGGEDCMD: User:console logged command:notify syslog contenttype plaintext
+Jan  4 09:36:31.341 CET: %PARSER-5-CFGLOG_LOGGEDCMD: User:console logged command:notify syslog contenttype plaintext
 R-ORVALLE(config-archive-log-cfg)#hidekeys
-Jan  4 09:36:26.490 CET: %PARSER-5-CFGLOG_LOGGEDCMD: User:console logged command:hidekeys
+Jan  4 09:36:31.341 CET: %PARSER-5-CFGLOG_LOGGEDCMD: User:console logged command:hidekeys
 R-ORVALLE(config-archive-log-cfg)#exit
 R-ORVALLE(config-archive)#exit
 R-ORVALLE(config)#end
-Jan  4 09:36:26.490 CET: %SYS-5-CONFIG_I: Configured from console by console
+Jan  4 09:36:31.341 CET: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 `hidekeys` est indispensable : sans lui, les mots de passe que vous tapez partiraient dans le journal avec le reste.
@@ -188,10 +188,10 @@ R-ORVALLE#show archive log config all
 
 ```console
 root@srv-musee:~# grep CFGLOG /var/log/reseau/10.1.100.2.log
-Jan  4 08:36:26 10.1.100.2 47: Jan  4 09:36:26.490 CET: %PARSER-5-CFGLOG_LOGGEDCMD: User:console logged command:notify syslog contenttype plaintext
-Jan  4 08:36:26 10.1.100.2 48: Jan  4 09:36:26.490 CET: %PARSER-5-CFGLOG_LOGGEDCMD: User:console logged command:hidekeys
-Jan  4 08:36:26 10.1.100.2 51: Jan  4 09:36:26.492 CET: %PARSER-5-CFGLOG_LOGGEDCMD: User:adminreseau logged command:interface GigabitEthernet0/2
-Jan  4 08:36:26 10.1.100.2 52: Jan  4 09:36:26.492 CET: %PARSER-5-CFGLOG_LOGGEDCMD: User:adminreseau logged command:description Fibre des Reserves - ne pas toucher
+Jan  4 08:36:31 10.1.100.2 47: Jan  4 09:36:31.341 CET: %PARSER-5-CFGLOG_LOGGEDCMD: User:console logged command:notify syslog contenttype plaintext
+Jan  4 08:36:31 10.1.100.2 48: Jan  4 09:36:31.341 CET: %PARSER-5-CFGLOG_LOGGEDCMD: User:console logged command:hidekeys
+Jan  4 08:36:31 10.1.100.2 51: Jan  4 09:36:31.342 CET: %PARSER-5-CFGLOG_LOGGEDCMD: User:adminreseau logged command:interface GigabitEthernet0/2
+Jan  4 08:36:31 10.1.100.2 52: Jan  4 09:36:31.342 CET: %PARSER-5-CFGLOG_LOGGEDCMD: User:adminreseau logged command:description Fibre des Reserves - ne pas toucher
 ```
 
 `User:adminreseau logged command: …` : qui, quoi, quand, sur quelle machine, et **conservé ailleurs**. Ce n'est plus « configuré depuis la console, par la console ».
@@ -233,7 +233,7 @@ True
 
 ```console
 root@srv-musee:~# grep IPNAT /var/log/reseau/10.1.100.2.log | grep ':80 '
-Jan  4 08:36:31 10.1.100.2 61: Jan  4 09:36:31.493 CET: %IPNAT-6-CREATED: tcp 10.1.10.11:49152 203.0.113.2:49152 198.51.100.10:80 198.51.100.10:80
+Jan  4 08:36:36 10.1.100.2 61: Jan  4 09:36:36.344 CET: %IPNAT-6-CREATED: tcp 10.1.10.11:49152 203.0.113.2:49152 198.51.100.10:80 198.51.100.10:80
 ```
 
 `10.1.10.11` est sorti sous `203.0.113.2`, port `49152`, à cette heure-là. Avec le registre des baux DHCP, on remonte jusqu'à la carte réseau. Cette ligne vaut de l'or le jour où elle manque.

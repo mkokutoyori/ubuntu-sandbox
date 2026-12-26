@@ -13,6 +13,7 @@
  */
 
 import { indexOwnerOf } from '../../engine/storage/BaseStorage';
+import type { IndexedKeys } from '../indexes/IndexedExpression';
 import type { BaseStorage, CellValue, StorageRow, TableMeta, ColumnMeta, ConstraintMeta } from '../../engine/storage/BaseStorage';
 import type { Expression, SelectStatement } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
@@ -37,7 +38,7 @@ export type ConditionEvaluator = (
 const checkExpressionCache = new Map<string, Expression | null>();
 const CHECK_CACHE_MAX = 512;
 
-function parseCheckExpression(checkExpression: string): Expression | null {
+export function conditionWrittenAs(checkExpression: string): Expression | null {
   if (checkExpressionCache.has(checkExpression)) {
     return checkExpressionCache.get(checkExpression) ?? null;
   }
@@ -82,6 +83,7 @@ export class ConstraintValidator {
     private readonly storage: BaseStorage,
     private readonly evaluateCondition: ConditionEvaluator,
     private readonly parentRemoval: ParentRemoval,
+    private readonly indexedKeys: IndexedKeys,
   ) {}
 
   /**
@@ -123,7 +125,7 @@ export class ConstraintValidator {
       }
       // CHECK constraint — parsed once per expression, evaluated per row.
       if (constraint.type === 'CHECK' && constraint.checkExpression && !isDeferred?.(constraint)) {
-        const where = parseCheckExpression(constraint.checkExpression);
+        const where = conditionWrittenAs(constraint.checkExpression);
         if (!where) continue;
         try {
           if (!this.evaluateCondition(where, row, tableMeta.columns)) {
@@ -139,6 +141,7 @@ export class ConstraintValidator {
   validateUniqueIndexes(
     schema: string, tableName: string, tableMeta: TableMeta, row: StorageRow, excludeRow?: StorageRow,
   ): void {
+    this.refuseRepeatedExpressions(schema, tableName, tableMeta, row, excludeRow);
     const backsConstraint = (owner: string, name: string): boolean => tableMeta.constraints.some(c => c.enabled !== false
       && ((c.name === name && owner === schema) || ((c.indexName ?? c.name) === name && (c.indexOwner ?? schema) === owner)));
     for (const index of this.storage.getIndexes(schema, tableName)) {
@@ -147,6 +150,17 @@ export class ConstraintValidator {
         throw new OracleError(1502, `index '${indexOwnerOf(index, schema)}.${index.name}' or partition of such index is in unusable state`);
       }
       this.assertUniqueKey(schema, tableName, tableMeta, index.columns, index.name, row, excludeRow, indexOwnerOf(index, schema));
+    }
+  }
+
+  private refuseRepeatedExpressions(schema: string, tableName: string, table: TableMeta, row: StorageRow, excluded?: StorageRow): void {
+    for (const index of this.storage.getIndexes(schema, tableName)) {
+      if (!index.expressions?.some(expression => expression != null)) continue;
+      const key = this.indexedKeys.keyOf(index, table, row);
+      if (!index.unique || key.every(value => value === null)) continue;
+      const repeated = this.storage.getRows(schema, tableName).some(existing => existing !== excluded
+        && this.indexedKeys.keyOf(index, table, existing).every((value, position) => compareValues(value, key[position]) === 0));
+      if (repeated) throw uniqueViolation(indexOwnerOf(index, schema), index.name);
     }
   }
 
@@ -212,7 +226,7 @@ export class ConstraintValidator {
         ? null : { code: 2291, text: `integrity constraint (${schema}.${constraint.name}) violated - parent key not found` };
     }
     if (constraint.type === 'CHECK' && constraint.checkExpression) {
-      const where = parseCheckExpression(constraint.checkExpression);
+      const where = conditionWrittenAs(constraint.checkExpression);
       try {
         return where && !this.evaluateCondition(where, row, meta.columns)
           ? { code: 2290, text: `check constraint (${schema}.${constraint.name}) violated` } : null;

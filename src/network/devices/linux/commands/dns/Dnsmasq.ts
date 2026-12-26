@@ -13,6 +13,15 @@
 
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
+import { DNSMASQ_VERSION, type DnsmasqOutcome } from '../../dnsmasq/DnsmasqDaemon';
+
+function runDnsmasq(ctx: LinuxCommandContext, args: string[]): DnsmasqOutcome {
+  if (args.includes('--version') || args.includes('-v')) return { output: `Dnsmasq version ${DNSMASQ_VERSION}  Copyright (c) 2000-2021 Simon Kelley`, exitCode: 0 };
+  const at = args.findIndex((word) => word === '-C');
+  const long = args.find((word) => word.startsWith('--conf-file='));
+  const configFile = long?.slice('--conf-file='.length) ?? (at >= 0 ? args[at + 1] : undefined) ?? '/etc/dnsmasq.conf';
+  return ctx.dnsmasq?.run(configFile, ['dnsmasq', ...args].join(' ')) ?? { output: 'dnsmasq: not available on this machine', exitCode: 1 };
+}
 
 export const dnsmasqCommand: LinuxCommand = {
   name: 'dnsmasq',
@@ -23,34 +32,16 @@ export const dnsmasqCommand: LinuxCommand = {
   help:
     'A lightweight DHCP and caching DNS server.\n\n' +
     'Reads configuration from /etc/dnsmasq.conf (or the file specified\n' +
-    'with -C) and starts the DNS service.\n\n' +
+    'with -C) and starts the DNS and DHCP services.\n\n' +
     'OPTIONS\n' +
     '  -C config-file  Read configuration from the specified file\n' +
     '                  instead of /etc/dnsmasq.conf.',
 
   run(ctx: LinuxCommandContext, args: string[]): string {
-    let configFile = '/etc/dnsmasq.conf';
-    for (let i = 0; i < args.length; i++) {
-      if (args[i] === '-C' && args[i + 1]) {
-        configFile = args[i + 1];
-        i++;
-      }
-    }
+    return runDnsmasq(ctx, args).output;
+  },
 
-    const config = ctx.executor.readFile(configFile);
-    if (!config) return `dnsmasq: failed to read ${configFile}`;
-
-    // addn-hosts=<file> pulls extra records from a /etc/hosts-style file
-    const hostsMatch = config.match(/addn-hosts=(\S+)/);
-    if (hostsMatch) {
-      const hostsContent = ctx.executor.readFile(hostsMatch[1]);
-      if (hostsContent) {
-        ctx.dnsService.parseHostsFile(hostsContent);
-      }
-    }
-
-    ctx.dnsService.parseConfig(config);
-    ctx.dnsService.start();
-    return '';
+  runWithStatusSync(ctx: LinuxCommandContext, args: string[]): DnsmasqOutcome {
+    return runDnsmasq(ctx, args);
   },
 };

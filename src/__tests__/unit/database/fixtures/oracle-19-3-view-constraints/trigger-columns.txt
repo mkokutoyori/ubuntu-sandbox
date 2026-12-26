@@ -1,0 +1,201 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Table created.
+
+
+Sequence created.
+
+
+Procedure created.
+
+
+Trigger created.
+
+
+Trigger created.
+
+
+Trigger created.
+
+
+Trigger created.
+
+
+Trigger created.
+
+
+Trigger created.
+
+create trigger tr7 after insert on t for each row begin update log set x = :new.b where y = :new.c returning x into :new.d; end;
+               *
+ERROR at line 1:
+ORA-04084: cannot change NEW values for this trigger type
+
+
+
+Trigger created.
+
+
+Trigger created.
+
+
+TRIGGER_NA TABLE_NA COLUMN_NAM COL COLUMN_USAGE
+---------- -------- ---------- --- ----------------------
+TR1	   T	    A	       NO  NEW IN
+TR1	   T	    B	       NO  NEW OUT
+TR1	   T	    C	       NO  NEW OUT
+TR2	   T	    A	       NO  NEW IN
+TR2	   T	    D	       NO  NEW OUT
+TR2	   T	    E	       NO  NEW IN OUT
+TR3	   T	    A	       NO  NEW IN
+TR3	   T	    C	       NO  OLD IN
+TR4	   T	    B	       NO  NEW OUT
+TR4	   T	    D	       YES NONE
+TR4	   T	    E	       YES NEW OUT
+TR5	   T	    A	       NO  OLD IN
+TR6	   T	    A	       NO  NEW OUT
+TR6	   T	    D	       NO  NEW OUT
+TR6	   T	    E	       NO  NEW IN OUT
+TR8	   T	    A	       NO  NEW IN
+TR8	   T	    B	       NO  NEW OUT
+TR8	   T	    E	       NO  NEW IN OUT
+TR9	   T	    A	       YES NONE
+TR9	   T	    B	       NO  NEW IN
+TR9	   T	    D	       NO  NEW IN
+TR9	   T	    E	       NO  OLD IN
+
+22 rows selected.
+
+
+Table altered.
+
+
+TRIGGER_NA COLUMN_NAM COL COLUMN_USAGE
+---------- ---------- --- ----------------------
+TR2	   A	      NO  NEW IN
+TR2	   D	      NO  NEW OUT
+TR4	   B	      NO  NEW OUT
+TR4	   D	      YES NONE
+TR9	   A	      YES NONE
+TR9	   B	      NO  NEW IN
+TR9	   D	      NO  NEW IN
+
+7 rows selected.
+
+
+Trigger dropped.
+
+
+Trigger dropped.
+
+
+Trigger dropped.
+
+
+Trigger dropped.
+
+
+Trigger dropped.
+
+
+Trigger dropped.
+
+drop trigger tr7
+*
+ERROR at line 1:
+ORA-04080: trigger 'TR7' does not exist
+
+
+
+Trigger dropped.
+
+
+Trigger dropped.
+
+== execute immediate without into
+
+1 row created.
+
+
+Commit complete.
+
+ok 0
+
+PL/SQL procedure successfully completed.
+
+ok 0
+
+PL/SQL procedure successfully completed.
+
+
+   NEXTVAL
+----------
+	 1
+
+ok 0
+
+PL/SQL procedure successfully completed.
+
+
+TX
+----
+open
+
+
+Rollback complete.
+
+ok 0
+
+PL/SQL procedure successfully completed.
+
+begin execute immediate 'select a from t where a = :1'; end;
+*
+ERROR at line 1:
+ORA-01008: not all variables bound
+ORA-06512: at line 1
+
+
+begin execute immediate 'select a from t where a = :1' using 1, 2; end;
+*
+ERROR at line 1:
+ORA-01006: bind variable does not exist
+ORA-06512: at line 1
+
+
+begin execute immediate 'select count(*), a from t'; end;
+*
+ERROR at line 1:
+ORA-00937: not a single-group group function
+ORA-06512: at line 1
+
+
+ok 0
+
+PL/SQL procedure successfully completed.
+
+begin execute immediate 'select a from t where a = ''x'''; dbms_output.put_line('ok ' || sql%rowcount); end;
+*
+ERROR at line 1:
+ORA-01722: invalid number
+ORA-06512: at line 1
+
+
+ok 0
+
+PL/SQL procedure successfully completed.
+
+ok 0
+
+PL/SQL procedure successfully completed.
+
+
+User dropped.
+

@@ -15,7 +15,7 @@ R-ORVALLE(config)#username firmin privilege 5 secret Lanterne-5
 R-ORVALLE(config)#privilege exec level 5 show logging
 R-ORVALLE(config)#privilege exec level 5 clear counters
 R-ORVALLE(config)#end
-*Jan  4 07:44:06.228: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:44:11.078: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```console
@@ -57,7 +57,7 @@ R-ORVALLE(config)#aaa new-model
 R-ORVALLE(config)#aaa authentication login default local
 R-ORVALLE(config)#aaa authorization exec default local
 R-ORVALLE(config)#end
-*Jan  4 07:44:06.230: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:44:11.081: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 - `aaa new-model` active le système (nous l'explorerons au prochain chapitre) ;
@@ -83,7 +83,7 @@ R-ORVALLE(config)#username firmin view RONDE secret Lanterne-5
 R-ORVALLE(config)#no privilege exec level 5 show logging
 R-ORVALLE(config)#no privilege exec level 5 clear counters
 R-ORVALLE(config)#end
-*Jan  4 07:44:06.230: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:44:11.081: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 `commands exec include all show logging` : le mot `all` ajoute tout ce qui peut suivre. Sans lui, seule la forme exacte est admise. Et nous avons effacé l'ancien compte et ses niveaux : deux systèmes pour une même question, c'est un de trop.
@@ -134,7 +134,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#username adminreseau privilege 15 algorithm-type scrypt secret Ressort-1902
 R-ORVALLE(config)#enable algorithm-type scrypt secret Automate-1874
 R-ORVALLE(config)#end
-*Jan  4 07:44:06.233: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:44:11.083: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -164,7 +164,7 @@ R-ORVALLE#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#security passwords min-length 10
 R-ORVALLE(config)#end
-*Jan  4 07:44:06.234: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:44:11.085: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -173,7 +173,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#username nour secret 1234
 Password too short - must be at least 10 characters. Password configuration failed
 R-ORVALLE(config)#end
-*Jan  4 07:44:06.234: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:44:11.085: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 `1234` n'entrera pas. La règle vaut pour les **nouveaux** mots de passe : les anciens restent, il faut les changer.
@@ -205,7 +205,7 @@ R-SECOURS(config-view)#commands exec include show standby
 R-SECOURS(config-view)#exit
 R-SECOURS(config)#username firmin view RONDE secret Lanterne-5
 R-SECOURS(config)#end
-*Jan  4 07:44:06.234: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:44:11.085: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```console
@@ -216,13 +216,13 @@ Musee des Automates - acces reserve au personnel autorise
 R-SECOURS#show standby
 GigabitEthernet0/1 - Group 1
   State is Standby
-    2 state changes, last state change 00:01:02
+    2 state changes, last state change 00:01:07
   Virtual IP address is 10.1.100.6
   Active virtual MAC address is 0000.0c07.ac01 (MAC Not In Use)
     Local virtual MAC address is 0000.0c07.ac01 (v1 default)
   Hello time 3 sec, hold time 10 sec
   Preemption enabled
-  Active router is 10.1.100.2, priority 110 (expires in 7.683 sec)
+  Active router is 10.1.100.2, priority 110 (expires in 5.734 sec)
   Standby router is local
   Priority 100 (configured 100)
   Group name is "hsrp-Gi0/1-1" (default)

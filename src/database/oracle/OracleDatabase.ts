@@ -152,6 +152,7 @@ import { followSynonyms, relationVisible, tableColumnNames } from './naming/Syno
 import { parseCompoundTrigger, parsePlsql, PREDEFINED_NOT_NULL_SUBTYPES } from './plsql/PlsqlParser';
 import type { PlsqlCompilationError } from './plsql/unitSource';
 import { PlsqlLexParseError, withStandardLiterals } from './plsql/PlsqlLexer';
+import { blockCalling, CALL_COLUMN_SHIFT, calledRoutine } from './triggers/CallTrigger';
 import { CorrelationNames, lineAndColumn } from './triggers/CorrelationNames';
 import { asAnalysedBlock, declaredTimingPoints, sectionErrors } from './triggers/CompoundTrigger';
 import { storedErrorText } from './plsql/ExpectedSymbols';
@@ -236,7 +237,7 @@ function triggerSource(names: CorrelationNames, text: string): string {
 
 function bareTriggerBody(text: string): string {
   const body = text.trim().replace(/^FOR\s+EACH\s+ROW\s*/i, '');
-  return body.replace(/^REFERENCING\b[\s\S]*?(?=\bFOR\s+EACH\s+ROW\b|\bWHEN\b|\bCOMPOUND\b|\bDECLARE\b|\bBEGIN\b)/i, '').replace(/^FOR\s+EACH\s+ROW\s*/i, '');
+  return body.replace(/^REFERENCING\b[\s\S]*?(?=\bFOR\s+EACH\s+ROW\b|\bWHEN\b|\bCOMPOUND\b|\bDECLARE\b|\bBEGIN\b|\bCALL\b)/i, '').replace(/^FOR\s+EACH\s+ROW\s*/i, '');
 }
 
 export interface StoredPLSQLUnit {
@@ -298,6 +299,7 @@ function refuseReservedUnitName(statement: string): void {
   if (written !== null && isReservedName(written[1].toUpperCase())) throw oracleFailureAt(written[0].length - written[1].length, /^\s*CREATE\s+(?:OR\s+REPLACE\s+)?TRIGGER\b/i.test(statement) ? ORACLE_ERRORS.ORA_04070 : ORACLE_ERRORS.ORA_04050);
 }
 
+const CALL_TRIGGER = /^CREATE\s+(?:OR\s+REPLACE\s+)?TRIGGER\b(?:(?!\b(?:BEGIN|DECLARE)\b)[\s\S])*?\bCALL\s/i;
 const CODE_UNIT_WITH_TERMINATOR = /^CREATE\s+(?:OR\s+REPLACE\s+)?(?:TRIGGER|PROCEDURE|FUNCTION|PACKAGE)\b[\s\S]*\bEND\s*(?:"?[\w$#\uE000-\uEFFF]+"?\s*)?;$/i;
 const NONEDITIONABLE_UNIT = /^\s*CREATE\s+(?:OR\s+REPLACE\s+)?NONEDITIONABLE\s+(?!VIEW\b)/i;
 const EDITION_CLAUSE_OF_CODE_UNIT = /^(\s*CREATE\s+(?:OR\s+REPLACE\s+)?)(?:NON)?EDITIONABLE\s+((?:PROCEDURE|FUNCTION|PACKAGE|TRIGGER|TYPE)\b)/i;
@@ -1689,7 +1691,7 @@ export class OracleDatabase implements SqlCommandHost {
     this.noteUnitHeader(exact);
     const sql = withPlainUnitHeader(exact);
     const original = sql.trim();
-    const keepsTerminator = CODE_UNIT_WITH_TERMINATOR.test(original);
+    const keepsTerminator = CODE_UNIT_WITH_TERMINATOR.test(original) || CALL_TRIGGER.test(original);
     const trimmed = keepsTerminator ? original : original.replace(/;\s*$/, '');
     if (!trimmed) return emptyResult();
     const sent = cursorText ?? (keepsTerminator ? written.trim() : written.replace(/;\s*$/, ''));
@@ -1900,7 +1902,8 @@ export class OracleDatabase implements SqlCommandHost {
     if (failure !== null) this.logTriggerFailure(0, failure);
   }
 
-  compileTrigger(trigger: Pick<TriggerMeta, 'schema' | 'name' | 'body' | 'forEachRow' | 'tableSchema' | 'tableName' | 'timingPoints' | 'referencing'>): PlsqlCompilationError[] {
+  compileTrigger(trigger: Pick<TriggerMeta, 'schema' | 'name' | 'body' | 'forEachRow' | 'tableSchema' | 'tableName' | 'timingPoints' | 'referencing' | 'callsRoutine'>): PlsqlCompilationError[] {
+    if (trigger.callsRoutine === true) return this.compileTrigger({ ...trigger, callsRoutine: undefined }).map(error => ({ ...error, position: Math.max(1, error.position - CALL_COLUMN_SHIFT) }));
     this.catalog.noteCompiled(trigger.schema, trigger.name, 'TRIGGER');
     const names = new CorrelationNames(trigger.referencing?.newName, trigger.referencing?.oldName);
     const { body } = splitWhenClause(bareTriggerBody(trigger.body));
@@ -2375,6 +2378,9 @@ export class OracleDatabase implements SqlCommandHost {
         const args = found.length !== null ? [found.length] : found.precision !== null ? [found.precision, ...(found.scale !== null ? [found.scale] : [])] : [];
         return { form: found.collType === 'VARRAY' ? 'varray' : 'table', element: { name: found.elemTypeName, args }, indexed: false, limit: found.upperBound };
       },
+      openUnfetched: (s: string, cursor?: StaticCursor) => {
+        executor.withoutFetching(() => host.runSql(s, cursor));
+      },
       runSql: (s: string, cursor?: StaticCursor) => {
         let r: ReturnType<typeof this.executeSql>;
         try {
@@ -2750,7 +2756,7 @@ export class OracleDatabase implements SqlCommandHost {
         const { host } = this.buildPlsqlHost(oraExecutor, oraExecutor.serverOutput);
         const interp = new PlsqlInterpreter(host);
         try {
-          return { handled: true, value: this.scalarToCell(interp.callPackageFunction(handle, member, args as Scalar[])) };
+          return { handled: true, value: this.scalarToCell(interp.callPackageFunction(handle, member, args as Scalar[], argNames)) };
         } catch (e) {
           if (this.endsQuietlyInSql(e)) return { handled: true, value: null };
           const msg = e instanceof Error ? e.message : String(e);
@@ -3958,7 +3964,10 @@ export class OracleDatabase implements SqlCommandHost {
         body = body.slice(stateClause[0].length);
       } else break;
     }
-    const whenCondition = splitWhenClause(bareTriggerBody(body)).condition?.trim();
+    const action = splitWhenClause(bareTriggerBody(body));
+    const whenCondition = action.condition?.trim();
+    const call = compoundAt === undefined ? calledRoutine(action.body) : null;
+    if (call?.endsWith(';')) throw executor.failureAt(sourceText.lastIndexOf(';'), ORACLE_ERRORS.ORA_00936);
 
     executor.replaceOrRefuseTrigger(schema, name, orReplace, sourceText, { schema: tableSchema, name: tableName });
 
@@ -3968,7 +3977,7 @@ export class OracleDatabase implements SqlCommandHost {
     return executor.defineTrigger({
       schema, name, timing, events,
       tableName, tableSchema,
-      forEachRow: forEachRow || timingPoints?.some(point => point.endsWith('ROW')) === true, body: compoundBody ?? body, enabled, updateColumns, whenCondition, sourceText, timingPoints,
+      forEachRow: forEachRow || timingPoints?.some(point => point.endsWith('ROW')) === true, body: call === null ? compoundBody ?? body : blockCalling(call), ...(call === null ? {} : { callsRoutine: true }), enabled, updateColumns, whenCondition, sourceText, timingPoints,
       ...(referencing === undefined ? {} : { referencing: { newName: names.newName, oldName: names.oldName } }),
     }, follows.length > 0 ? follows : undefined);
   }

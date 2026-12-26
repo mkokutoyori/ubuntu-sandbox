@@ -6,13 +6,14 @@ import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
 import type { ConstraintMeta, TableMeta } from '../../engine/storage/BaseStorage';
+import { viewAsHolder } from '../storage/ConstraintHolders';
 
 registerView({
   name: 'DBA_CONS_COLUMNS',
   comment: 'Constraint columns',
   query({ storage, catalog }) {
     const rows: (string | number | null)[][] = [];
-    for (const t of storage.getAllTables()) {
+    for (const t of [...storage.getAllTables(), ...storage.getAllViews().filter(v => v.constraints !== undefined).map(viewAsHolder)]) {
       for (const c of t.constraints) {
         const cols = c.columns ?? [];
         const positional = c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE' || c.type === 'FOREIGN_KEY';

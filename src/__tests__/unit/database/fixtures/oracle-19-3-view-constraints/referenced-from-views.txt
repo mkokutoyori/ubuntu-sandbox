@@ -1,0 +1,145 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Table created.
+
+
+View created.
+
+
+View altered.
+
+alter table t drop constraint tpk
+                              *
+ERROR at line 1:
+ORA-02273: this unique/primary key is referenced by some foreign keys
+
+
+
+Table altered.
+
+
+no rows selected
+
+
+View altered.
+
+drop table t
+           *
+ERROR at line 1:
+ORA-02449: unique/primary keys in table referenced by foreign keys
+
+
+create table t (a number, b number, c varchar2(10))
+             *
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+
+CONSTRAINT R_CONSTRAI
+---------- ----------
+V6	   TUQ
+
+
+View altered.
+
+
+View altered.
+
+alter table s add constraint sfk foreign key (b) references v (b)
+*
+ERROR at line 1:
+ORA-02270: no matching unique or primary key for this column-list
+
+
+
+Table altered.
+
+alter table s add constraint sfk foreign key (b) references v (b) rely disable novalidate
+                                 *
+ERROR at line 1:
+ORA-02275: such a referential constraint already exists in the table
+
+
+
+CONSTRAINT TABLE_NA R_CONSTRAI VIEW_RELATED
+---------- -------- ---------- --------------
+SFK	   S	    VB	       DEPEND ON VIEW
+TUQ	   T
+V6	   V	    TUQ        DEPEND ON VIEW
+VB	   V		       DEPEND ON VIEW
+
+drop table t
+           *
+ERROR at line 1:
+ORA-02449: unique/primary keys in table referenced by foreign keys
+
+
+
+STATUS
+-------
+VALID
+
+
+View altered.
+
+
+CONSTRAINT R_CONSTRAI
+---------- ----------
+V6	   TUQ
+VA
+VB
+
+create table t (a number, b number, c varchar2(10))
+             *
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+
+View altered.
+
+
+CONSTRAINT R_CONSTRAI
+---------- ----------
+V6	   TUQ
+VA
+VB
+VZ
+
+
+View created.
+
+
+View created.
+
+
+  COUNT(*)
+----------
+	 0
+
+drop view v
+          *
+ERROR at line 1:
+ORA-02449: unique/primary keys in table referenced by foreign keys
+
+
+
+View dropped.
+
+
+CONSTRAINT TABLE_NA R_CONSTRAI VIEW_RELATED
+---------- -------- ---------- --------------
+TUQ	   T
+
+
+User dropped.
+

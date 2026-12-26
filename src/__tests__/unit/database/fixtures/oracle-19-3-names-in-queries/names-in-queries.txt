@@ -1,0 +1,200 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Sequence created.
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+== sequence in from
+select s.nextval from s
+                      *
+ERROR at line 1:
+ORA-02201: sequence not allowed here
+
+
+select * from s
+              *
+ERROR at line 1:
+ORA-02201: sequence not allowed here
+
+
+select 1 from t, s
+                 *
+ERROR at line 1:
+ORA-02201: sequence not allowed here
+
+
+insert into s values (1)
+            *
+ERROR at line 1:
+ORA-02201: sequence not allowed here
+
+
+update s set a = 1
+       *
+ERROR at line 1:
+ORA-02201: sequence not allowed here
+
+
+delete from s
+            *
+ERROR at line 1:
+ORA-02201: sequence not allowed here
+
+
+select count(*) from zerr.s
+                          *
+ERROR at line 1:
+ORA-02201: sequence not allowed here
+
+
+== synonym with a link
+
+Synonym created.
+
+
+Synonym created.
+
+
+SYNONYM_NA TABLE_OWNE TABLE_NAME DB_LINK
+---------- ---------- ---------- ------------
+SD		      T 	 LNK
+SE	   ZERR       T 	 LNK.WORLD
+
+select * from sd
+              *
+ERROR at line 1:
+ORA-02019: connection description for remote database not found
+
+
+
+Synonym dropped.
+
+== named notation
+
+Function created.
+
+
+  F1(X=>2)
+----------
+	12
+
+
+F1(Y=>1,X=>2)
+-------------
+	    3
+
+
+F1(3,Y=>1)
+----------
+	 4
+
+select f1(z => 2) from dual
+       *
+ERROR at line 1:
+ORA-06553: PLS-306: wrong number or types of arguments in call to 'F1'
+
+
+select f1(y => 2) from dual
+       *
+ERROR at line 1:
+ORA-06553: PLS-306: wrong number or types of arguments in call to 'F1'
+
+
+select f1(x => 2, 3) from dual
+       *
+ERROR at line 1:
+ORA-06553: PLS-312: a positional parameter association may not follow a named association
+
+
+
+	ID
+----------
+	 2
+
+== default named
+create table f (b number constraint df default 3)
+                         *
+ERROR at line 1:
+ORA-02253: constraint specification not allowed here
+
+
+
+Table created.
+
+create table f (b number constraint df)
+                         *
+ERROR at line 1:
+ORA-02253: constraint specification not allowed here
+
+
+== analytic
+select nth_value(1,1) from dual
+                           *
+ERROR at line 1:
+ORA-00905: missing keyword
+
+
+select * from t where lag(1) > 0
+                      *
+ERROR at line 1:
+ORA-30484: missing window specification for this function
+
+
+select lag(id) from t
+       *
+ERROR at line 1:
+ORA-30484: missing window specification for this function
+
+
+select row_number() from t
+       *
+ERROR at line 1:
+ORA-30484: missing window specification for this function
+
+
+select first_value(id) from t
+       *
+ERROR at line 1:
+ORA-30484: missing window specification for this function
+
+
+select id from t where row_number() over (order by id) = 1
+                       *
+ERROR at line 1:
+ORA-30483: window  functions are not allowed here
+
+
+== check option in line
+insert into (select id from t where id < 3 with check option) values (50)
+                            *
+ERROR at line 1:
+ORA-01402: view WITH CHECK OPTION where-clause violation
+
+
+
+1 row created.
+
+update (select id from t where id < 3 with check option) set id = 9 where id = 2
+                       *
+ERROR at line 1:
+ORA-01402: view WITH CHECK OPTION where-clause violation
+
+
+
+Rollback complete.
+
+
+User dropped.
+

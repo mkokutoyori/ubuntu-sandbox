@@ -147,8 +147,8 @@ describe('Oracle numeric edge semantics', () => {
     expect(scalar(`SELECT REMAINDER(10, 3) FROM DUAL`)).toBe(1);
   });
 
-  test('REMAINDER with zero divisor returns NULL', () => {
-    expect(scalar(`SELECT REMAINDER(10, 0) FROM DUAL`)).toBeNull();
+  test('REMAINDER with zero divisor raises ORA-01476', () => {
+    expect(() => scalar(`SELECT REMAINDER(10, 0) FROM DUAL`)).toThrow(/divisor is equal to zero/);
   });
 });
 

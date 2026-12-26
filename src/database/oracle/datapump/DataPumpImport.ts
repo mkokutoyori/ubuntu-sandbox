@@ -1,3 +1,4 @@
+import { generatedConstraintName } from '../storage/ConstraintHolders';
 import type { OracleDatabase } from '../OracleDatabase';
 import type { OracleExecutor } from '../OracleExecutor';
 import type { ConstraintMeta, StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
@@ -260,7 +261,7 @@ export class DataPumpImport {
   }
 
   private renamed(name: string): string {
-    const known = this.renamedConstraints.get(name) ?? `SYS_C${String(10000 + this.db.instance.nextSysConstraintId()).padStart(6, '0')}`;
+    const known = this.renamedConstraints.get(name) ?? generatedConstraintName(this.db.storage, () => this.db.instance.nextSysConstraintId());
     this.renamedConstraints.set(name, known);
     return known;
   }

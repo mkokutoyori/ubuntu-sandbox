@@ -1,0 +1,82 @@
+
+Table created.
+
+
+Index created.
+
+
+COLUMN_NAME  DATA_DEFAULT
+------------ ------------------------------------------------------------------------------------------
+C	     CASE  WHEN ("A">1 AND ("A"=1 OR "A"=2)) THEN NVL("A",0) ELSE (-1) END
+E	     UPPER("T")||'x''y '||TO_CHAR("A",'99')||TO_CHAR("a b")
+F	     "A"+1.50
+G	     "A"*("A"-1)
+
+
+COLUMN_EXPRESSION
+------------------------------------------------------------
+UPPER("T")
+"A"*2
+NVL("A",1)
+
+
+Table altered.
+
+
+Table altered.
+
+
+COLUMN_NAME  DATA_DEFAULT
+------------ ------------------------------------------------------------------------------------------
+C	     CASE  WHEN ("Z">1 AND ("Z"=1 OR "Z"=2)) THEN NVL("Z",0) ELSE (-1) END
+E	     UPPER("TT")||'x''y '||TO_CHAR("Z",'99')||TO_CHAR("a b")
+F	     "Z"+1.50
+G	     "Z"*("Z"-1)
+
+
+CONSTRAI SEARCH_CONDITION
+-------- ------------------------------------------------------------
+ZF1	 "TT" IS NOT NULL OR "Z">=1 AND "Z"<=2
+ZF2	 LOWER("TT") NOT LIKE 'a%' ESCAPE '\'
+ZF3	 ("Z"=1 OR "Z"=2 OR "Z"=3) AND "Z"<>2
+
+
+COLUMN_EXPRESSION
+------------------------------------------------------------
+UPPER("TT")
+"Z"*2
+NVL("Z",1)
+
+
+Index created.
+
+
+Index created.
+
+
+COLUMN_EXPRESSION
+------------------------------------------------------------
+UPPER("TT")
+"Z"*2
+NVL("Z",1)
+CASE  WHEN "Z">1 THEN 1 END
+DECODE("Z",1,NULL,TO_CHAR("Z"))
+"TT"||TO_CHAR("a b")
+
+6 rows selected.
+
+
+COLUMN_NAME  DATA_DEFAULT
+------------ ------------------------------------------------------------------------------------------
+SYS_NC00008$ UPPER("TT")
+SYS_NC00009$ "Z"*2
+SYS_NC00010$ NVL("Z",1)
+SYS_NC00011$ CASE  WHEN "Z">1 THEN 1 END
+SYS_NC00012$ DECODE("Z",1,NULL,TO_CHAR("Z"))
+SYS_NC00013$ "TT"||TO_CHAR("a b")
+
+6 rows selected.
+
+
+Table dropped.
+

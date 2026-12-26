@@ -8,7 +8,7 @@ Un musée d'automates aurait dû vous mettre la puce à l'oreille : la première
 
 ```ios
 R-ORVALLE#show clock detail
-*07:46:21.255 UTC Mon Jan 4 2027
+*07:46:26.105 UTC Mon Jan 4 2027
 Time source is No time source
 R-ORVALLE#show ntp status
 Clock is unsynchronized, stratum 16, no reference clock
@@ -40,7 +40,7 @@ root@srv-musee:~# systemctl restart chrony
 root@srv-musee:~# chronyc tracking | head -n 3
 Reference ID    : 7F7F0101 ()
 Stratum         : 8
-Ref time (UTC)  : Mon Jan 04 07:46:21 2027
+Ref time (UTC)  : Mon Jan 04 07:46:26 2027
 root@srv-musee:~# ss -lun | grep :123
 UNCONN 0      0            0.0.0.0:123       0.0.0.0:*
 ```
@@ -59,7 +59,7 @@ R-ORVALLE(config)#clock summer-time CEST recurring last Sun Mar 2:00 last Sun Oc
 R-ORVALLE(config)#service timestamps log datetime msec localtime show-timezone
 R-ORVALLE(config)#service timestamps debug datetime msec localtime show-timezone
 R-ORVALLE(config)#end
-*Jan  4 08:46:21.255 CET: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 08:46:26.105 CET: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 - `clock timezone CET 1 0` : une heure d'avance sur le temps universel ;
@@ -71,7 +71,7 @@ R-ORVALLE#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#ntp server 10.1.50.20
 R-ORVALLE(config)#end
-*Jan  4 08:46:21.255 CET: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 08:46:26.105 CET: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Quelques minutes plus tard :
@@ -79,19 +79,19 @@ Quelques minutes plus tard :
 ```ios
 R-ORVALLE#show ntp associations
   address         ref clock     st  when poll reach delay offset disp
-*~10.1.50.20      10.1.50.20    8   24    64   377   0.0    0.0   2.7
+*~10.1.50.20      10.1.50.20    8   24    64   377   0.0    0.0   7.0
  * sys.peer, # selected, + candidate, - outlyer, x falseticker, ~ configured
 R-ORVALLE#show ntp status
 Clock is synchronized, stratum 9, reference is 10.1.50.20
 nominal freq is 250.0000 Hz, actual freq is 250.0000 Hz, precision is 2**18
-ntp uptime is 158100 (1/100 of seconds), resolution is 4001
-reference time is EEE5CF0D.4CD00000 (07:55:57.300 UTC Mon Jan 4 2027)
+ntp uptime is 158600 (1/100 of seconds), resolution is 4001
+reference time is EEE5CE52.22A7D70A (07:52:50.135 UTC Mon Jan 4 2027)
 clock offset is 0.0040 msec, root delay is 0.02 msec
-root dispersion is 2.69 msec, peer dispersion is 1.35 msec
+root dispersion is 6.97 msec, peer dispersion is 3.49 msec
 loopfilter state is 'CTRL' (Normal Controlled Loop), drift is 0.000000016 s/s
 system poll interval is 64, last update was 24 sec ago.
 R-ORVALLE#show clock detail
-08:56:21.302 CET Mon Jan 4 2027
+08:56:26.152 CET Mon Jan 4 2027
 Time source is NTP (10.1.50.20)
 ```
 
@@ -122,7 +122,7 @@ R-ORVALLE(config)#ntp authenticate
 R-ORVALLE(config)#ntp trusted-key 1
 R-ORVALLE(config)#ntp server 10.1.50.20 key 1
 R-ORVALLE(config)#end
-Jan  4 08:56:21.302 CET: %SYS-5-CONFIG_I: Configured from console by console
+Jan  4 08:56:26.152 CET: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -151,7 +151,7 @@ SW-ACCUEIL(config)#end
 
 ```ios
 SW-ACCUEIL#show clock
-09:21:21.419 CET Mon Jan 4 2027
+09:21:26.269 CET Mon Jan 4 2027
 SW-ACCUEIL#show ntp status
 Clock is synchronized, stratum 9, reference is 10.1.50.20
 [... 7 lignes omises ...]
@@ -163,8 +163,8 @@ Il est rentré dans le rang. Et vu du serveur :
 root@srv-musee:~# chronyc clients
 Hostname                      NTP   Drop Int IntL Last     Cmd   Drop Int  Last
 ===============================================================================
-10.1.100.2                     27      0   7   -   116       0      0   -     -
-10.1.99.3                      16      0   6   -     4       0      0   -     -
+10.1.100.2                     26      0   7   -    52       0      0   -     -
+10.1.99.3                      15      0   7   -     4       0      0   -     -
 ```
 
 ::: remember
@@ -194,7 +194,7 @@ SW-COEUR(config)#ntp authenticate
 SW-COEUR(config)#ntp trusted-key 1
 SW-COEUR(config)#ntp server 10.1.50.20 key 1
 SW-COEUR(config)#end
-*Jan  4 09:21:21.419 CET: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 09:21:26.269 CET: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -209,7 +209,7 @@ SW-ATELIER(config)#ntp authenticate
 SW-ATELIER(config)#ntp trusted-key 1
 SW-ATELIER(config)#ntp server 10.1.50.20 key 1
 SW-ATELIER(config)#end
-*Jan  4 09:21:21.419 CET: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 09:21:26.269 CET: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -224,21 +224,21 @@ R-SECOURS(config)#ntp authenticate
 R-SECOURS(config)#ntp trusted-key 1
 R-SECOURS(config)#ntp server 10.1.50.20 key 1
 R-SECOURS(config)#end
-*Jan  4 09:21:21.419 CET: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 09:21:26.269 CET: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
 SW-COEUR#show ntp status
 Clock is synchronized, stratum 9, reference is 10.1.50.20
 nominal freq is 250.0000 Hz, actual freq is 250.0000 Hz, precision is 2**18
-ntp uptime is 319700 (1/100 of seconds), resolution is 4001
-reference time is EEE5D881.7D3FDF3B (08:36:17.489 UTC Mon Jan 4 2027)
+ntp uptime is 320200 (1/100 of seconds), resolution is 4001
+reference time is EEE5D806.549A6666 (08:34:14.330 UTC Mon Jan 4 2027)
 clock offset is -0.0000 msec, root delay is 0.02 msec
-root dispersion is 3.72 msec, peer dispersion is 1.86 msec
-loopfilter state is 'CTRL' (Normal Controlled Loop), drift is -0.000000008 s/s
-system poll interval is 64, last update was 4 sec ago.
+root dispersion is 3.78 msec, peer dispersion is 1.89 msec
+loopfilter state is 'CTRL' (Normal Controlled Loop), drift is -0.000000004 s/s
+system poll interval is 128, last update was 68 sec ago.
 SW-COEUR#show clock
-09:36:21.490 CET Mon Jan 4 2027
+09:36:26.340 CET Mon Jan 4 2027
 ```
 :::
 

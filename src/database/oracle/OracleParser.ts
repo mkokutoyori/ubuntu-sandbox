@@ -9,14 +9,17 @@
  *   - Oracle outer join (+)
  */
 
+import { PLSQL_ROUTINES_OF_STANDARD, SQL_ONLY_FUNCTIONS, STANDARD_FUNCTIONS } from './plsql/standardFunctions';
 import { TokenType } from '../engine/lexer/Token';
-import { BaseParser, MISSING_DIRECTORY_NAME, MISSING_OBJECT_NAME, MISSING_SYNONYM_NAME, MISSING_TABLE_NAME, MISSING_TABLESPACE_NAME, MISSING_TRIGGER_NAME } from '../engine/parser/BaseParser';
+import { INVALID_TABLE_OPTION, MISSING_DIRECTORY_NAME, MISSING_OBJECT_NAME, MISSING_SYNONYM_NAME, MISSING_TABLE_NAME, MISSING_TABLESPACE_NAME, MISSING_TRIGGER_NAME } from '../engine/parser/BaseParser';
+import { XmlCallParser } from './xml/XmlCallParser';
 import { ParserError } from '../engine/parser/ParserError';
 import { ORACLE_ERRORS } from './OracleConfig';
 import { isSystemPrivilege } from './security/systemPrivileges';
 import { PROFILE_RESOURCE_NAMES } from './security/ProfileLimitValidator';
 import { oracleFailureAt } from './OracleFailure';
-import type { IntervalLiteralText, LiteralExpr } from '../engine/parser/ASTNode';
+import type { IntervalLiteralText, LiteralExpr, ViewConstraintChange, ViewConstraintTarget } from '../engine/parser/ASTNode';
+import { takesExactlySeveralArguments } from './functions/functionArity';
 import { readIntervalLiteral } from './functions/intervalLiteral';
 import { parseSize } from './views/_fileSize';
 import type {
@@ -62,7 +65,47 @@ const TABLESPACE_CLAUSE_WORDS: ReadonlySet<string> = new Set([
 
 const DATAFILE_CLAUSES: ReadonlySet<string> = new Set(['ONLINE', 'OFFLINE', 'RESIZE', 'AUTOEXTEND', 'END', 'DROP', 'ENABLE', 'REMOVE', 'SUSPEND', 'ENCRYPT', 'DECRYPT']);
 
-export class OracleParser extends BaseParser {
+const NAMED_BY_STANDARD: ReadonlySet<string> = new Set(['REMAINDER', 'NANVL']);
+
+export class OracleParser extends XmlCallParser {
+
+  private parseViewConstraintChange(): ViewConstraintChange | null {
+    if (this.matchKeyword('ADD')) {
+      const grouped = this.match(TokenType.LPAREN);
+      const constraint = this.parseViewConstraint();
+      if (grouped) this.expect(TokenType.RPAREN);
+      if (!this.atStatementEnd()) throw this.error(INVALID_TABLE_OPTION);
+      return { kind: 'ADD', constraint };
+    }
+    const modifying = this.matchKeyword('MODIFY');
+    if (!modifying && !this.matchKeyword('DROP')) return null;
+    const target = this.parseViewConstraintTarget();
+    const rely = modifying && (this.matchWord('RELY') ? true : this.matchWord('NORELY') ? false : this.refuseViewOption());
+    if (!this.atStatementEnd()) throw this.error(INVALID_TABLE_OPTION);
+    return modifying ? { kind: 'MODIFY', target, rely } : { kind: 'DROP', target };
+  }
+
+  private refuseViewOption(): never {
+    throw this.error(INVALID_TABLE_OPTION);
+  }
+
+  private parseViewConstraintTarget(): ViewConstraintTarget {
+    if (this.matchKeyword('CONSTRAINT')) return { name: this.expectIdentifier().toUpperCase() };
+    if (this.matchKeyword('PRIMARY')) { this.expectKeyword('KEY'); return { key: 'PRIMARY' }; }
+    if (!this.matchKeyword('UNIQUE')) throw this.error(INVALID_TABLE_OPTION);
+    this.expect(TokenType.LPAREN);
+    const columns = this.parseIdentifierList().map(column => column.toUpperCase());
+    this.expect(TokenType.RPAREN);
+    return { key: 'UNIQUE', columns };
+  }
+
+  protected override acceptsNamedArguments(routine: string): boolean {
+    const name = routine.toUpperCase();
+    const named = this.peekNext()?.type === TokenType.ASSOC_OP;
+    if (named && NAMED_BY_STANDARD.has(name)) return true;
+    if (named && takesExactlySeveralArguments(name)) throw oracleFailureAt(this.peekAt(-2)!.position.offset, ORACLE_ERRORS.ORA_00909);
+    return !SQL_ONLY_FUNCTIONS.has(name) && (!STANDARD_FUNCTIONS.has(name) || PLSQL_ROUTINES_OF_STANDARD.has(name));
+  }
 
   // ── PRIOR as unary operator ──────────────────────────────────────
 
@@ -727,7 +770,9 @@ export class OracleParser extends BaseParser {
         this.consumeRestOfStatement();
         return { type: 'AlterViewStatement', position: pos, schema, name, editioningOnly: true };
       }
-      this.expectKeyword('COMPILE');
+      const constraintChange = this.parseViewConstraintChange();
+      if (constraintChange !== null) return { type: 'AlterViewStatement', position: pos, schema, name, constraintChange };
+      if (!this.matchKeyword('COMPILE')) throw this.error(INVALID_TABLE_OPTION);
       return { type: 'AlterViewStatement', position: pos, schema, name };
     }
     if (this.matchKeyword('INDEX')) return this.parseAlterIndex(pos);

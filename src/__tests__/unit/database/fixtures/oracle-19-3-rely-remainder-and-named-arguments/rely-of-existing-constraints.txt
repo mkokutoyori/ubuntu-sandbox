@@ -1,0 +1,88 @@
+
+Table created.
+
+
+Table created.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+CONSTRAINT_N STATUS   VALIDATED     RELY
+------------ -------- ------------- ----
+ZCFK	     ENABLED  VALIDATED     RELY
+ZPNN	     ENABLED  VALIDATED     RELY
+ZPPK	     ENABLED  VALIDATED
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+alter table system.zc add constraint zcfk foreign key (id) references system.zp rely disable novalidate
+*
+ERROR at line 1:
+ORA-25158: Cannot specify RELY for foreign key if the associated primary key is NORELY
+
+
+alter table system.zc add constraint zcfk2 foreign key (id) references system.zp rely disable
+*
+ERROR at line 1:
+ORA-25158: Cannot specify RELY for foreign key if the associated primary key is NORELY
+
+
+alter table system.zc add constraint zcfk3 foreign key (id) references system.zp rely
+*
+ERROR at line 1:
+ORA-25158: Cannot specify RELY for foreign key if the associated primary key is NORELY
+
+
+
+CONSTRAINT_N STATUS   VALIDATED     RELY
+------------ -------- ------------- ----
+ZPNN	     ENABLED  VALIDATED     RELY
+ZPPK	     ENABLED  VALIDATED
+
+create table system.zd (id number constraint zdfk references system.zp rely)
+*
+ERROR at line 1:
+ORA-25158: Cannot specify RELY for foreign key if the associated primary key is NORELY
+
+
+create table system.zd (id number constraint zdfk references system.zp rely disable novalidate)
+*
+ERROR at line 1:
+ORA-25158: Cannot specify RELY for foreign key if the associated primary key is NORELY
+
+
+
+Table dropped.
+
+drop table system.zd purge
+                  *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+Table dropped.
+

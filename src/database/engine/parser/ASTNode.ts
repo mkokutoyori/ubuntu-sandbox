@@ -8,6 +8,7 @@
  */
 
 import type { SourcePosition } from '../lexer/Token';
+import type { XPathExpression } from '../../oracle/xml/XPathSyntax';
 
 // ── Base ────────────────────────────────────────────────────────────
 
@@ -24,6 +25,8 @@ export interface LiteralExpr extends ASTNode {
   value: string | number | null | boolean | Date;
   binaryFloating?: 'BINARY_DOUBLE' | 'BINARY_FLOAT';
   emptyString?: boolean;
+  aggregatedXml?: boolean;
+  written?: string;
   intervalPrecision?: { readonly leading: number; readonly fraction: number };
 }
 
@@ -126,6 +129,33 @@ export interface FunctionCallExpr extends ASTNode {
   fromLast?: boolean;
   conversionDefault?: Expression;
   listaggOverflow?: { truncate: boolean; indicator: string; withCount: boolean };
+  xml?: XmlCallDetail;
+}
+
+export interface XmlCallDetail {
+  form?: 'DOCUMENT' | 'CONTENT';
+  attributes?: readonly string[];
+  names?: ReadonlyArray<string | null>;
+  targetType?: TypeSpec;
+  indent?: number;
+  encoding?: string;
+  version?: string;
+  standalone?: string;
+  query?: XPathExpression;
+}
+
+export interface XmlPassedValue { expr: Expression; name: string | null }
+
+export interface XmlTableColumn { name: string; type: TypeSpec | null; path: XPathExpression | null; defaultValue: Expression | null }
+
+export interface XmlTableRef extends ASTNode {
+  type: 'XmlTableRef';
+  query: XPathExpression;
+  passed: XmlPassedValue[];
+  namespaces?: Readonly<Record<string, string>>;
+  columns: XmlTableColumn[] | null;
+  optional?: true;
+  alias?: string;
 }
 
 export interface CaseExpr extends ASTNode {
@@ -183,6 +213,7 @@ export interface TypeSpec extends ASTNode {
   precision?: number;
   scale?: number;
   lengthUnit?: 'CHAR' | 'BYTE';
+  written?: string;
 }
 
 // ── Window / Analytic ───────────────────────────────────────────────
@@ -242,6 +273,7 @@ export interface TableRef extends ASTNode {
   sample?: { percent: number; block: boolean; seed?: number };
   pivot?: PivotClause;
   inlineQuery?: SelectStatement;
+  restriction?: ViewRestrictionClause;
 }
 
 export interface PivotAggregate { fn: string; column?: string; star?: boolean; alias?: string }
@@ -293,7 +325,7 @@ export interface TableFunctionRef extends ASTNode {
   alias?: string;
 }
 
-export type TableReference = TableRef | SubqueryTableRef | JsonTableRef | TableFunctionRef;
+export type TableReference = TableRef | SubqueryTableRef | JsonTableRef | XmlTableRef | TableFunctionRef;
 
 // ── WITH clause (CTE) ──────────────────────────────────────────────
 
@@ -331,6 +363,8 @@ export interface ReturningClause extends ASTNode {
 
 // ── Constraint definitions ──────────────────────────────────────────
 
+export type ViewRestrictionClause = 'CHECK OPTION' | 'READ ONLY';
+
 export interface SegmentSpaceChange {
   space: 'ALLOCATE' | 'DEALLOCATE';
   bytes?: number;
@@ -354,6 +388,7 @@ export interface ColumnConstraint extends ASTNode {
   onDelete?: 'CASCADE' | 'SET_NULL';
   enabled?: boolean;
   validated?: boolean;
+  rely?: boolean;
   usingIndex?: ConstraintIndexClause;
   deferrable?: boolean;
   initiallyDeferred?: boolean;
@@ -370,6 +405,7 @@ export interface TableConstraint extends ASTNode {
   onDelete?: 'CASCADE' | 'SET_NULL';
   enabled?: boolean;
   validated?: boolean;
+  rely?: boolean;
   usingIndex?: ConstraintIndexClause;
   deferrable?: boolean;
   initiallyDeferred?: boolean;
@@ -462,6 +498,7 @@ export interface MultiInsert {
 }
 
 export interface InsertStatement extends ASTNode {
+  viewCheck?: Expression;
   type: 'InsertStatement';
   multi?: MultiInsert;
   table: TableRef;
@@ -627,7 +664,7 @@ export type AlterTableAction =
   | { action: 'DROP_CONSTRAINT'; constraintName: string; cascade?: boolean; indexAction?: 'KEEP' | 'DROP' }
   | { action: 'DROP_KEY'; key: 'PRIMARY' | 'UNIQUE'; columns?: string[]; cascade?: boolean; indexAction?: 'KEEP' | 'DROP' }
   | { action: 'RENAME_CONSTRAINT'; oldName: string; newName: string }
-  | { action: 'SET_CONSTRAINT_STATE'; constraintName?: string; key?: { kind: 'PRIMARY_KEY' } | { kind: 'UNIQUE'; columns: string[] }; cascade?: boolean; enabled?: boolean; validate?: boolean; initiallyDeferred?: boolean }
+  | { action: 'SET_CONSTRAINT_STATE'; constraintName?: string; key?: { kind: 'PRIMARY_KEY' } | { kind: 'UNIQUE'; columns: string[] }; cascade?: boolean; enabled?: boolean; validate?: boolean; initiallyDeferred?: boolean; rely?: boolean }
   | { action: 'RENAME_COLUMN'; oldName: string; newName: string }
   | { action: 'RENAME_TABLE'; newName: string; qualified?: boolean }
   | { action: 'MOVE_TABLESPACE'; tablespace: string; online?: boolean }
@@ -728,6 +765,7 @@ export interface CreateViewStatement extends ASTNode {
   force?: boolean;
   schema?: string;
   name: string;
+  constraints?: TableConstraint[];
   columns?: string[];
   query: SelectStatement;
   withCheckOption?: boolean;
@@ -1235,11 +1273,19 @@ export interface DropSynonymStatement extends ASTNode {
 
 // ── ALTER SEQUENCE ──────────────────────────────────────────────────
 
+export type ViewConstraintTarget = { readonly name: string } | { readonly key: 'PRIMARY' } | { readonly key: 'UNIQUE'; readonly columns: string[] };
+
+export type ViewConstraintChange =
+  | { readonly kind: 'ADD'; readonly constraint: TableConstraint }
+  | { readonly kind: 'MODIFY'; readonly target: ViewConstraintTarget; readonly rely: boolean }
+  | { readonly kind: 'DROP'; readonly target: ViewConstraintTarget };
+
 export interface AlterViewStatement extends ASTNode {
   type: 'AlterViewStatement';
   schema?: string;
   name: string;
   editioningOnly?: boolean;
+  constraintChange?: ViewConstraintChange;
 }
 
 export interface AlterSequenceStatement extends ASTNode {

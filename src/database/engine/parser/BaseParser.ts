@@ -49,6 +49,7 @@ export const MISSING_SYNONYM_NAME = 'Missing synonym name';
 export const INVALID_DATATYPE = 'Invalid datatype';
 export const INVALID_REJECT_LIMIT = 'Invalid reject limit';
 export const REJECT_WITHOUT_LIMIT = 'REJECT without LIMIT';
+export const MISSING_KEYWORD = 'Missing keyword';
 export const MISPLACED_CONSTRAINT = 'Misplaced constraint specification';
 export const MISSING_COLUMN_NAME = 'Missing column name';
 export const MISSING_TABLESPACE_NAME = 'Missing tablespace name';
@@ -469,13 +470,17 @@ export abstract class BaseParser {
       this.advance();
       if (!this.check(TokenType.LPAREN) && !this.checkKeyword('SELECT') && !this.checkKeyword('WITH')) throw this.error(MISSING_TABLE_NAME);
       const query = this.parseSelect();
+      this.parseViewRestriction();
       this.expect(TokenType.RPAREN);
       const pivot = this.parseOptionalPivot();
       const alias = this.parseOptionalAlias() ?? 'subquery';
       return { type: 'SubqueryTableRef', position: pos, query, alias, pivot: pivot ?? this.parseOptionalPivot(), ...(lateral ? { lateral: true } : {}) };
     }
 
+    const dialectReference = this.parseDialectTableReference(pos);
+    if (dialectReference !== null) return dialectReference;
     if (this.checkKeyword('TABLE') && this.peekNext()?.type === TokenType.LPAREN) return this.parseTableFunction(pos);
+
 
     if (this.current().value.toUpperCase() === 'JSON_TABLE' && this.peekNext()?.type === TokenType.LPAREN) return this.parseJsonTable(pos);
 
@@ -554,6 +559,10 @@ export abstract class BaseParser {
     return { percent, block, seed };
   }
 
+  protected acceptsNamedArguments(_routine: string): boolean {
+    return true;
+  }
+
   private parseCallArguments(args: Expression[]): (string | null)[] | undefined {
     const names: (string | null)[] = [];
     do {
@@ -563,6 +572,13 @@ export abstract class BaseParser {
       args.push(this.parseExpression());
     } while (this.match(TokenType.COMMA));
     return names.some(name => name !== null) ? names : undefined;
+  }
+
+  private parseRoutineArguments(): { args: Expression[]; argNames?: (string | null)[] } {
+    const args: Expression[] = [];
+    const argNames = this.check(TokenType.RPAREN) ? undefined : this.parseCallArguments(args);
+    this.expect(TokenType.RPAREN);
+    return argNames === undefined ? { args } : { args, argNames };
   }
 
   private parseTableFunction(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').TableFunctionRef {
@@ -587,6 +603,8 @@ export abstract class BaseParser {
     this.expect(TokenType.RPAREN);
     return { type: 'TableFunctionRef', position: pos, name, args, argNames, alias: this.parseOptionalAlias() };
   }
+
+  protected parseDialectTableReference(_pos: import('../lexer/Token').SourcePosition): TableReference | null { return null; }
 
   private parseJsonTable(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').JsonTableRef {
     this.advance();
@@ -1549,6 +1567,7 @@ export abstract class BaseParser {
   }
 
   protected parseTypeSpec(): TypeSpec {
+    const start = this.pos;
     const pos = this.current().position;
     let name = this.expectIdentifierOrKeyword();
     if (this.check(TokenType.DOT)) {
@@ -1612,7 +1631,8 @@ export abstract class BaseParser {
       }
     }
 
-    return { type: 'TypeSpec', position: pos, name, precision, scale, lengthUnit };
+    const written = this.tokens.slice(start, this.pos).map(token => token.raw ?? token.value).join('');
+    return { type: 'TypeSpec', position: pos, name, precision, scale, lengthUnit, written };
   }
 
   protected parseColumnConstraint(): ColumnConstraint | null {
@@ -1627,8 +1647,7 @@ export abstract class BaseParser {
       this.expectKeyword('NULL');
       return this.applyDeferrable<ColumnConstraint>({ type: 'ColumnConstraint', position: pos, constraintName, constraintType: 'NOT_NULL' });
     }
-    if (this.checkKeyword('NULL') && !constraintName) {
-      this.advance();
+    if (this.matchKeyword('NULL')) {
       return { type: 'ColumnConstraint', position: pos, constraintType: 'NULL' };
     }
     if (this.matchKeyword('UNIQUE')) {
@@ -1767,6 +1786,7 @@ export abstract class BaseParser {
       else if (this.matchKeyword('DISABLE')) state.enabled = false;
       else if (this.matchKeyword('VALIDATE')) state.validated = true;
       else if (this.matchKeyword('NOVALIDATE')) state.validated = false;
+      else if (state.enabled !== undefined || state.validated !== undefined) break;
       else if (this.matchWord('RELY')) state.rely = true;
       else if (this.matchWord('NORELY')) state.rely = false;
       else break;
@@ -1775,7 +1795,7 @@ export abstract class BaseParser {
   }
 
   protected applyDeferrable<T extends { deferrable?: boolean; initiallyDeferred?: boolean; enabled?: boolean; validated?: boolean; usingIndex?: import('./ASTNode').ConstraintIndexClause }>(c: T): T {
-    return Object.assign(c, this.parseDeferrableClause());
+    return Object.assign(c, this.constraintKindAt === null ? this.parseDeferrableClause() : this.parseViewConstraintState(this.constraintKindAt));
   }
 
   protected parseCreateView(pos: import('../lexer/Token').SourcePosition, orReplace: boolean, force = false): import('./ASTNode').CreateViewStatement {
@@ -1783,31 +1803,70 @@ export abstract class BaseParser {
     let name = this.expectObjectName(MISSING_VIEW_NAME);
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectObjectName(MISSING_VIEW_NAME); }
     let columns: string[] | undefined;
+    const constraints: TableConstraint[] = [];
     if (this.match(TokenType.LPAREN)) {
-      columns = this.parseColumnNames();
+      columns = this.parseViewColumns(constraints);
       this.expect(TokenType.RPAREN);
     }
     this.expectKeyword('AS');
     const query = this.parseSelect();
-    let withCheckOption = false;
-    let withReadOnly = false;
-    let constraintName: string | undefined;
-    if (this.matchKeyword('WITH')) {
-      if (this.matchKeyword('READ')) {
-        this.expectKeyword('ONLY');
-        withReadOnly = true;
-      } else {
-        this.expectKeyword('CHECK');
-        this.expectKeyword('OPTION');
-        withCheckOption = true;
-      }
-      if (this.matchKeyword('CONSTRAINT')) constraintName = this.expectIdentifier();
-    }
+    const { restriction, constraintName } = this.parseViewRestriction();
     return {
-      type: 'CreateViewStatement', position: pos, orReplace: orReplace || undefined, force: force || undefined,
+      type: 'CreateViewStatement', position: pos, ...(constraints.length > 0 ? { constraints } : {}), orReplace: orReplace || undefined, force: force || undefined,
       schema, name, columns, query,
-      withCheckOption: withCheckOption || undefined, withReadOnly: withReadOnly || undefined, constraintName,
+      withCheckOption: restriction === 'CHECK OPTION' || undefined, withReadOnly: restriction === 'READ ONLY' || undefined, constraintName,
     };
+  }
+
+  private parseViewColumns(constraints: TableConstraint[]): string[] {
+    const columns: string[] = [];
+    do {
+      if (this.checkKeyword('CONSTRAINT') || ((this.checkKeyword('PRIMARY') || this.checkKeyword('FOREIGN')) && this.peekNext()?.value.toUpperCase() === 'KEY')) {
+        constraints.push(this.parseViewConstraint());
+        continue;
+      }
+      const column = this.expectObjectName(MISSING_COLUMN_NAME);
+      columns.push(column);
+      while (this.checkKeyword('CONSTRAINT') || this.checkKeyword('PRIMARY') || this.checkKeyword('UNIQUE') || this.checkKeyword('REFERENCES')) constraints.push(this.parseViewConstraint(column));
+    } while (this.match(TokenType.COMMA));
+    return columns;
+  }
+
+  protected parseViewConstraint(column?: string): TableConstraint {
+    const start = this.pos;
+    const kindAt = this.checkKeyword('CONSTRAINT') ? start + 2 : start;
+    if (/^CHECK$/i.test(this.tokens[kindAt]?.value ?? '')) { this.pos = kindAt; throw this.error(INVALID_TABLE_OPTION); }
+    this.constraintKindAt = kindAt;
+    try {
+      if (column === undefined) return this.parseTableConstraint();
+      const written = this.parseColumnConstraint()!;
+      return {
+        type: 'TableConstraint', position: written.position, constraintName: written.constraintName, columns: [column],
+        constraintType: written.constraintType === 'REFERENCES' ? 'FOREIGN_KEY' : written.constraintType as 'PRIMARY_KEY' | 'UNIQUE',
+        refTable: written.refTable, refColumns: written.refColumn === undefined ? undefined : [written.refColumn], onDelete: written.onDelete,
+        enabled: written.enabled, validated: written.validated, rely: written.rely,
+      };
+    } finally {
+      this.constraintKindAt = null;
+    }
+  }
+
+  private constraintKindAt: number | null = null;
+
+  private parseViewConstraintState(kindAt: number): { enabled: boolean; validated: boolean; rely?: boolean } {
+    const rely = this.matchWord('RELY') ? true : this.matchWord('NORELY') ? false : undefined;
+    const disabled = this.matchKeyword('DISABLE') && !this.checkKeyword('VALIDATE');
+    if (!disabled) { this.pos = kindAt; throw this.error(INVALID_TABLE_OPTION); }
+    this.matchKeyword('NOVALIDATE');
+    return { enabled: false, validated: false, rely };
+  }
+
+  protected parseViewRestriction(): { restriction?: import('./ASTNode').ViewRestrictionClause; constraintName?: string } {
+    if (!this.matchKeyword('WITH')) return {};
+    const readOnly = this.matchKeyword('READ');
+    if (!readOnly) this.expectKeyword('CHECK');
+    this.expectKeyword(readOnly ? 'ONLY' : 'OPTION');
+    return { restriction: readOnly ? 'READ ONLY' : 'CHECK OPTION', ...(this.matchKeyword('CONSTRAINT') ? { constraintName: this.expectIdentifier() } : {}) };
   }
 
   protected parseCreateIndex(pos: import('../lexer/Token').SourcePosition, unique: boolean, bitmap: boolean): import('./ASTNode').CreateIndexStatement {
@@ -1821,61 +1880,14 @@ export abstract class BaseParser {
     this.expect(TokenType.LPAREN);
     const columns: import('./ASTNode').CreateIndexStatement['columns'] = [];
     do {
-      const expressionStart = this.pos;
-      const colName = this.expectObjectName(MISSING_EXPRESSION);
-      const following = this.current();
-      const continuesAsExpression = following.type === TokenType.ARITHMETIC_OP || following.type === TokenType.CONCAT_OP;
-      if (continuesAsExpression) {
-        this.pos = expressionStart;
-        let depth = 0;
-        let text = '';
-        while (!this.check(TokenType.EOF)) {
-          if (depth === 0 && (this.check(TokenType.COMMA) || this.check(TokenType.RPAREN))) break;
-          if (depth === 0 && (this.checkKeyword('ASC') || this.checkKeyword('DESC'))) break;
-          if (this.check(TokenType.LPAREN)) depth++;
-          else if (this.check(TokenType.RPAREN)) depth--;
-          const tok = this.current();
-          text += tok.type === TokenType.STRING_LITERAL && !String(tok.value).startsWith("'") ? `'${tok.value}'` : String(tok.value);
-          this.advance();
-        }
-        let direction: 'ASC' | 'DESC' | undefined;
-        if (this.matchKeyword('ASC')) direction = 'ASC';
-        else if (this.matchKeyword('DESC')) direction = 'DESC';
-        columns.push({ name: text, direction, expression: text });
-      } else if (this.match(TokenType.LPAREN)) {
-        // Function-based index: e.g. UPPER(col), NVL(col, 'X')
-        const funcName = colName.toUpperCase();
-        const args: string[] = [];
-        let depth = 1;
-        let currentArg = '';
-        while (depth > 0 && !this.check(TokenType.EOF)) {
-          if (this.check(TokenType.LPAREN)) { depth++; currentArg += '('; this.advance(); }
-          else if (this.check(TokenType.RPAREN)) {
-            depth--;
-            if (depth === 0) { this.advance(); break; }
-            currentArg += ')'; this.advance();
-          } else if (this.check(TokenType.COMMA) && depth === 1) {
-            args.push(currentArg.trim());
-            currentArg = '';
-            this.advance();
-          } else {
-            const tok = this.current();
-            currentArg += tok.type === TokenType.STRING_LITERAL && !String(tok.value).startsWith("'") ? `'${tok.value}'` : String(tok.value);
-            this.advance();
-          }
-        }
-        if (currentArg.trim()) args.push(currentArg.trim());
-        const expressionText = `${funcName}(${args.join(',')})`;
-        let direction: 'ASC' | 'DESC' | undefined;
-        if (this.matchKeyword('ASC')) direction = 'ASC';
-        else if (this.matchKeyword('DESC')) direction = 'DESC';
-        columns.push({ name: expressionText, direction, expression: expressionText });
-      } else {
-        let direction: 'ASC' | 'DESC' | undefined;
-        if (this.matchKeyword('ASC')) direction = 'ASC';
-        else if (this.matchKeyword('DESC')) direction = 'DESC';
-        columns.push({ name: colName, direction });
-      }
+      if (this.check(TokenType.RPAREN) || this.check(TokenType.COMMA)) throw this.error(MISSING_EXPRESSION);
+      const start = this.pos;
+      const expr = this.parseAddition();
+      const text = this.tokens.slice(start, this.pos).map(token => token.value).join('');
+      const direction = this.matchKeyword('ASC') ? 'ASC' : this.matchKeyword('DESC') ? 'DESC' : undefined;
+      let indexed = expr;
+      while (indexed.type === 'ParenExpr' || (indexed.type === 'UnaryExpr' && indexed.operator === '+')) indexed = indexed.type === 'ParenExpr' ? indexed.expr : indexed.operand;
+      columns.push(indexed.type === 'Identifier' && indexed.table === undefined ? { name: indexed.name, direction, expr: indexed } : { name: text, direction, expression: text, expr });
     } while (this.match(TokenType.COMMA));
     this.expect(TokenType.RPAREN);
     let tablespace: string | undefined;
@@ -2144,7 +2156,7 @@ export abstract class BaseParser {
         const constraintName = this.expectIdentifier();
         if (this.checkKeyword('DEFERRABLE') || this.checkKeyword('NOT')) throw this.error(`Unexpected token: ${this.current().value}`);
         const state = this.parseDeferrableClause();
-        actions.push({ action: 'SET_CONSTRAINT_STATE', constraintName, enabled: state.enabled, validate: state.validated, initiallyDeferred: state.initiallyDeferred });
+        actions.push({ action: 'SET_CONSTRAINT_STATE', constraintName, enabled: state.enabled, validate: state.validated, initiallyDeferred: state.initiallyDeferred, rely: state.rely });
       } else if (this.checkIdentifierOrKeyword('PARTITION')) {
         this.advance();
         const target = this.parsePartitionTarget();
@@ -2606,7 +2618,8 @@ export abstract class BaseParser {
     let schema: string | undefined;
     let name = this.expectObjectName(MISSING_TABLE_NAME);
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectObjectName(MISSING_TABLE_NAME); }
-    return { type: 'DropViewStatement', position: pos, schema, name };
+    const cascade = this.matchKeyword('CASCADE') ? (this.expectKeyword('CONSTRAINTS'), true) : undefined;
+    return { type: 'DropViewStatement', position: pos, schema, name, cascade };
   }
 
   protected parseDropIndex(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').DropIndexStatement {
@@ -3341,6 +3354,8 @@ export abstract class BaseParser {
     return left;
   }
 
+  protected expectsCondition(): boolean { return this.conditionExpected; }
+
   protected parseNot(): Expression {
     if (this.matchKeyword('NOT')) {
       const pos = this.tokens[this.pos - 1].position;
@@ -3498,7 +3513,8 @@ export abstract class BaseParser {
     // Number literal
     if (token.type === TokenType.NUMBER_LITERAL) {
       this.advance();
-      return { type: 'Literal', position: pos, dataType: 'number', value: Number(token.value) };
+      const value = Number(token.value);
+      return { type: 'Literal', position: pos, dataType: 'number', value, ...(String(value) === token.value ? {} : { written: token.value }) };
     }
 
     if (token.type === TokenType.BINARY_FLOATING_LITERAL) {
@@ -3784,7 +3800,7 @@ export abstract class BaseParser {
             args.push(raw ? { type: 'FunctionCall', position: operand.position, name: 'JSON_RAW', args: [operand] } : this.asJsonOperand(operand));
           } while (this.match(TokenType.COMMA));
         } else {
-          argNames = this.parseCallArguments(args);
+          argNames = this.acceptsNamedArguments(cleanName) ? this.parseCallArguments(args) : void args.push(...this.parseExpressionList());
           if (/^JSON_(ARRAY|ARRAYAGG)$/i.test(cleanName)) args = args.map(argument => this.asJsonOperand(argument));
         }
         if (/^(FIRST_VALUE|LAST_VALUE|NTH_VALUE|LAG|LEAD)$/i.test(cleanName) && this.nullsTreatmentAhead()) ignoreNulls = this.parseNullsTreatment();
@@ -3852,8 +3868,8 @@ export abstract class BaseParser {
         this.expect(TokenType.RPAREN);
       }
 
-      if (cleanName.toUpperCase() === 'NTH_VALUE' && this.checkKeyword('FROM') && ['FIRST', 'LAST'].includes(this.peekNext()?.value?.toUpperCase() ?? '')) {
-        this.advance();
+      if (cleanName.toUpperCase() === 'NTH_VALUE' && this.matchKeyword('FROM')) {
+        if (!/^(?:FIRST|LAST)$/i.test(this.current().value)) throw this.error(MISSING_KEYWORD);
         fromLast = this.advance().value.toUpperCase() === 'LAST';
       }
       if (/^(FIRST_VALUE|LAST_VALUE|NTH_VALUE|LAG|LEAD)$/i.test(cleanName) && this.nullsTreatmentAhead()) ignoreNulls = this.parseNullsTreatment();
@@ -3889,9 +3905,7 @@ export abstract class BaseParser {
         const col = this.wordOf(this.advance());
         if (this.check(TokenType.LPAREN)) {
           this.advance();
-          const args = this.check(TokenType.RPAREN) ? [] : this.parseExpressionList();
-          this.expect(TokenType.RPAREN);
-          return { type: 'FunctionCall', position: pos, schema: `${cleanName}.${part}`, name: col.toUpperCase(), args };
+          return { type: 'FunctionCall', position: pos, schema: `${cleanName}.${part}`, name: col.toUpperCase(), ...this.parseRoutineArguments() };
         }
         return { type: 'Identifier', position: pos, schema: cleanName, table: part, name: col };
       }
@@ -3904,9 +3918,7 @@ export abstract class BaseParser {
       // table.column — check for function call: schema.function(...)
       if (this.check(TokenType.LPAREN)) {
         this.advance();
-        const args = this.check(TokenType.RPAREN) ? [] : this.parseExpressionList();
-        this.expect(TokenType.RPAREN);
-        return { type: 'FunctionCall', position: pos, schema: cleanName, name: part.toUpperCase(), args };
+        return { type: 'FunctionCall', position: pos, schema: cleanName, name: part.toUpperCase(), ...this.parseRoutineArguments() };
       }
 
       return { type: 'Identifier', position: pos, table: cleanName, name: part };
@@ -3915,7 +3927,7 @@ export abstract class BaseParser {
     return { type: 'Identifier', position: pos, name: cleanName };
   }
 
-  private outerJoinMarkAhead(): boolean {
+  protected outerJoinMarkAhead(): boolean {
     return this.check(TokenType.LPAREN) && this.peekNext()?.type === TokenType.ARITHMETIC_OP && this.peekNext()?.value === '+' && this.peekAt(2)?.type === TokenType.RPAREN;
   }
 
@@ -4104,9 +4116,10 @@ export abstract class BaseParser {
     const pos = this.current().position;
     this.advance();
     const inlineQuery = this.parseSelect();
+    const { restriction } = this.parseViewRestriction();
     this.expect(TokenType.RPAREN);
     const alias = this.parseOptionalAlias();
-    return { type: 'TableRef', position: pos, name: 'INLINE$VIEW', alias, inlineQuery };
+    return { type: 'TableRef', position: pos, name: 'INLINE$VIEW', alias, inlineQuery, restriction };
   }
 
   protected parseTableRefSimple(acceptsAlias = true): TableRef {

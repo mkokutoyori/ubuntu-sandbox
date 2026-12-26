@@ -11,8 +11,8 @@ function littleEndian64(value: number): number[] {
   return bytes;
 }
 
-export function iputilsEchoData(size: number, wallMicros: number): number[] {
-  const data = Array.from({ length: size }, (_, i) => i & 0xff);
+export function iputilsEchoData(size: number, wallMicros: number, pattern: readonly number[] = []): number[] {
+  const data = Array.from({ length: size }, (_, i) => (pattern.length === 0 ? i & 0xff : pattern[i % pattern.length]));
   if (size >= TIMEVAL_BYTES) {
     const seconds = Math.floor(wallMicros / 1_000_000);
     const microseconds = Math.floor(wallMicros) % 1_000_000;

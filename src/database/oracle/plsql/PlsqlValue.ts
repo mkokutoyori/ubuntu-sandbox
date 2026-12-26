@@ -244,6 +244,7 @@ export interface PlsqlHost {
   metadataText?(name: import('../metadata/MetadataApi').MetadataFunction, args: import('../../engine/storage/BaseStorage').CellValue[]): import('../../engine/storage/BaseStorage').CellValue;
   sliceSpent?(): boolean;
   sleepFor?(seconds: number): (() => boolean) | undefined;
+  openUnfetched?(sql: string, cursor?: StaticCursor): void;
   runSql(sql: string, cursor?: StaticCursor): {
     rows: Scalar[][];
     columns: string[];

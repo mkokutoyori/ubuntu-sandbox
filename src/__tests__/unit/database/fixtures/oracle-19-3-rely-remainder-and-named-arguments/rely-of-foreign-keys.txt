@@ -1,0 +1,48 @@
+
+Table created.
+
+create table system.zc (id number, constraint zcfk foreign key (id) references system.zp rely)
+*
+ERROR at line 1:
+ORA-25158: Cannot specify RELY for foreign key if the associated primary key is NORELY
+
+
+create table system.zc (id number, constraint zcfk foreign key (id) references system.zp (w) rely)
+*
+ERROR at line 1:
+ORA-25158: Cannot specify RELY for foreign key if the associated primary key is NORELY
+
+
+
+Table created.
+
+
+Table altered.
+
+
+Table altered.
+
+alter table system.zc add constraint zcf3 foreign key (id) references system.zp (zz) rely
+                                                                                 *
+ERROR at line 1:
+ORA-00904: "ZZ": invalid identifier
+
+
+create table system.zd (id number, v number constraint zdpk primary key, constraint zdfk foreign key (id) references system.zd rely)
+*
+ERROR at line 1:
+ORA-25158: Cannot specify RELY for foreign key if the associated primary key is NORELY
+
+
+
+Table created.
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+Table dropped.
+

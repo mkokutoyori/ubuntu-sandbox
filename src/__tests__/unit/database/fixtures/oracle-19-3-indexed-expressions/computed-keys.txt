@@ -1,0 +1,196 @@
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+create unique index system.zh1 on system.zvh (upper(t))
+                                                    *
+ERROR at line 1:
+ORA-01452: cannot CREATE UNIQUE INDEX; duplicate keys found
+
+
+
+1 row deleted.
+
+
+Index created.
+
+insert into system.zvh values (3, 'ana')
+*
+ERROR at line 1:
+ORA-00001: unique constraint (SYSTEM.ZH1) violated
+
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+update system.zvh set t = 'aNa' where id = 6
+*
+ERROR at line 1:
+ORA-00001: unique constraint (SYSTEM.ZH1) violated
+
+
+create unique index system.zh2 on system.zvh (case when id > 3 then 'k' end)
+                                                                    *
+ERROR at line 1:
+ORA-01452: cannot CREATE UNIQUE INDEX; duplicate keys found
+
+
+
+Index created.
+
+insert into system.zvh values (4, 'z')
+*
+ERROR at line 1:
+ORA-00001: unique constraint (SYSTEM.ZH2) violated
+
+
+
+	ID T
+---------- --------------------
+	 1 Ana
+	 4
+	 5
+	 6 Bob
+
+create index system.zh3 on system.zvh (id / 0)
+                                          *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+
+
+create index system.zh4 on system.zvh (to_number(t))
+                                       *
+ERROR at line 1:
+ORA-01722: invalid number
+
+
+
+Index created.
+
+
+1 row created.
+
+create index system.zh6 on system.zvh (1 / (id - 8))
+                                         *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+
+
+
+Index created.
+
+insert into system.zvh values (9, 'r')
+ *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+
+
+create index system.zh7 on system.zvh (dbms_random.value)
+                                       *
+ERROR at line 1:
+ORA-00904: "DBMS_RANDOM"."VALUE": invalid identifier
+
+
+create index system.zh8 on system.zvh (user)
+                                       *
+ERROR at line 1:
+ORA-01743: only pure functions can be indexed
+
+
+create index system.zh9 on system.zvh ((select 1 from dual))
+                                       *
+ERROR at line 1:
+ORA-54016: Invalid column expression was specified
+
+
+create index system.zi0 on system.zvh (count(*))
+                                       *
+ERROR at line 1:
+ORA-00934: group function is not allowed here
+
+
+create index system.zi1 on system.zvh (rownum)
+                                       *
+ERROR at line 1:
+ORA-00976: Specified pseudocolumn or operator not allowed here.
+
+
+create index system.zi2 on system.zvh (id + )
+                                            *
+ERROR at line 1:
+ORA-00936: missing expression
+
+
+create index system.zi3 on system.zvh (upper(id2))
+                                             *
+ERROR at line 1:
+ORA-00904: "ID2": invalid identifier
+
+
+create index system.zi4 on system.zvh (id > 3)
+                                          *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+
+Index created.
+
+create index system.zi6 on system.zvh ("ID")
+                                       *
+ERROR at line 1:
+ORA-01408: such column list already indexed
+
+
+create index system.zi7 on system.zvh (id * 2)
+                                          *
+ERROR at line 1:
+ORA-01408: such column list already indexed
+
+
+create index system.zi7 on system.zvh (2 * id)
+                                         *
+ERROR at line 1:
+ORA-01408: such column list already indexed
+
+
+
+INDEX COLUMN_POSITION COLUMN_EXPRESSION
+----- --------------- ----------------------------------------------------------------------------------------------------
+ZH1		    1 UPPER("T")
+ZH2		    1 CASE "ID" WHEN 4 THEN 'k' END
+ZH5		    1 "ID"*2
+ZH6		    1 1/("ID"-9)
+
+
+INDEX COLUMN_NAME    COLUMN_POSITION
+----- -------------- ---------------
+ZH1   SYS_NC00003$		   1
+ZH2   SYS_NC00004$		   1
+ZH5   SYS_NC00005$		   1
+ZH6   SYS_NC00006$		   1
+ZI5   ID			   1
+
+
+INDEX INDEX_TYPE		  UNIQUENES FUNCIDX_
+----- --------------------------- --------- --------
+ZH1   FUNCTION-BASED NORMAL	  UNIQUE    ENABLED
+ZH2   FUNCTION-BASED NORMAL	  UNIQUE    ENABLED
+ZH5   FUNCTION-BASED NORMAL	  NONUNIQUE ENABLED
+ZH6   FUNCTION-BASED NORMAL	  NONUNIQUE ENABLED
+ZI5   NORMAL			  NONUNIQUE
+
+
+Table dropped.
+
