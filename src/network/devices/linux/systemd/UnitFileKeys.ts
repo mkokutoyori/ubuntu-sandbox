@@ -68,7 +68,6 @@ const SECTION_KEYS: Readonly<Record<string, readonly string[]>> = {
   TriggerLimitIntervalSec TriggerLimitBurst SmackLabel SmackLabelIPIn SmackLabelIPOut SELinuxContextFromNet
   `)],
   Slice: CGROUP,
-  Scope: [...CGROUP, ...KILL, ...words('RuntimeMaxSec TimeoutStopSec')],
   Timer: words(`
   OnCalendar OnActiveSec OnBootSec OnStartupSec OnUnitActiveSec OnUnitInactiveSec OnClockChange OnTimezoneChange Persistent WakeSystem
   RemainAfterElapse FixedRandomDelay AccuracySec RandomizedDelaySec Unit

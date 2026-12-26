@@ -551,7 +551,7 @@ export function settleSystemctlWords(args: readonly string[]): string[] {
 }
 
 function journalLines(args: readonly string[]): number | null {
-  const asked = args.findLast((word) => word.startsWith('--lines='))?.slice('--lines='.length);
+  const asked = args.filter((word) => word.startsWith('--lines=')).at(-1)?.slice('--lines='.length);
   if (asked === undefined) return DEFAULT_JOURNAL_LINES;
   return /^\d+$/.test(asked) ? Number(asked) : null;
 }
@@ -672,7 +672,7 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
     case 'status': {
       const inspector = sm.inspector();
       const lines = journalLines(args);
-      if (lines === null) return { output: '', stderr: `Failed to parse lines '${args.findLast((word) => word.startsWith('--lines='))!.slice('--lines='.length)}'`, exitCode: 1 };
+      if (lines === null) return { output: '', stderr: `Failed to parse lines '${args.filter((word) => word.startsWith('--lines=')).at(-1)!.slice('--lines='.length)}'`, exitCode: 1 };
       if (!unit) return { output: renderSystemStatus(inspector, color), exitCode: 0 };
       const shown: string[] = [];
       const complaints: string[] = [];
