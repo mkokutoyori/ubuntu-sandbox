@@ -164,7 +164,8 @@ import { systemdEscapeCommand } from './system/SystemdEscape';
 import { systemdId128Command } from './system/SystemdId128';
 import { systemdPathCommand } from './system/SystemdPath';
 import { apparmorParserCommand, aaStatusCommand, apparmorStatusCommand, aaEnabledCommand, aaTeardownCommand, aaRemoveUnknownCommand,
-  aaEnforceCommand, aaComplainCommand, aaDisableCommand, aaAuditCommand } from './security/AppArmorCommands';
+  aaEnforceCommand, aaComplainCommand, aaDisableCommand, aaAuditCommand,
+  aaLogprofCommand, aaGenprofCommand, aaAutodepCommand, aaCleanprofCommand, aaUnconfinedCommand } from './security/AppArmorCommands';
 import { systemdRunCommand } from './system/SystemdRun';
 import { hwclockCommand } from './system/Hwclock';
 import { timedatectlCommand } from './system/Timedatectl';
@@ -395,6 +396,7 @@ export {
   systemdPathCommand,
   apparmorParserCommand, aaStatusCommand, apparmorStatusCommand, aaEnabledCommand, aaTeardownCommand, aaRemoveUnknownCommand,
   aaEnforceCommand, aaComplainCommand, aaDisableCommand, aaAuditCommand,
+  aaLogprofCommand, aaGenprofCommand, aaAutodepCommand, aaCleanprofCommand, aaUnconfinedCommand,
   systemdRunCommand,
   timedatectlCommand,
   hwclockCommand,
@@ -643,6 +645,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   systemdPathCommand,
   apparmorParserCommand, aaStatusCommand, apparmorStatusCommand, aaEnabledCommand, aaTeardownCommand, aaRemoveUnknownCommand,
   aaEnforceCommand, aaComplainCommand, aaDisableCommand, aaAuditCommand,
+  aaLogprofCommand, aaGenprofCommand, aaAutodepCommand, aaCleanprofCommand, aaUnconfinedCommand,
   systemdRunCommand,
   timedatectlCommand,
   hwclockCommand,

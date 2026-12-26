@@ -142,6 +142,8 @@ export class LinuxAuditRules {
     this.auditLog.setUnclaimedSink((record) => this.printkUnclaimed(record));
   }
 
+  limitPrintk(intervalSeconds: number, burst: number): void { this.printkRatelimit.configure(intervalSeconds * 1000, burst); }
+
   bindKernelLog(printk: KernelPrintk): void {
     this.printk = printk;
   }

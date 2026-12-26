@@ -214,6 +214,7 @@ import {
 import { archiveAccessOf } from './coreutils/ArchiveAccess';
 import { systemdColorsEnabled, systemdPalette, type SystemdPalette } from './systemd/SystemdColors';
 import { cmdDiff } from './coreutils/DiffCommand';
+import { md5Hex } from '@/crypto/hash';
 import { awkReadsInput } from './awk';
 import { formatStatTime } from './time/FileTimes';
 import { runXargs } from './coreutils/Xargs';
@@ -362,12 +363,14 @@ import { manualBodyFromHelp } from './manual/HelpToManual';
 import { MANUAL_PATH, runManual, runManualSearch, runMandb, type ManualEnvironment } from './manual/ManualCommands';
 import { EXT_FILESYSTEMS, mountAtBoot } from './ext4/Ext4Volumes';
 import { inspectedProcess } from './service/InspectedProcesses';
-import { ProgramConfinement, type ConfinementHost, type EnteredProgram } from './apparmor/ProgramConfinement';
+import { C_LIBRARY, ProgramConfinement, type ConfinementHost, type EnteredProgram } from './apparmor/ProgramConfinement';
 import { runApparmorParser, type ApparmorParserHost } from './apparmor/ApparmorParserTool';
 import { POLICY_DIRECTORY, ignoredPolicyFile, type PolicyFilesystem } from './apparmor/PolicyStore';
 import type { AaStatusHost } from './apparmor/AaStatus';
 import { socketRefusal } from './apparmor/ProgramSockets';
 import { aaExecFailure, narrated, planAaExec } from './apparmor/AaExec';
+import { answeredFrom } from './apparmor/utils/PromptDialog';
+import { learningSession, type LearningTool, type LearningToolHost } from './apparmor/utils/LearningTools';
 import { runProfileModeTool, type ProfileModeHost, type ProfileModeVerb } from './apparmor/ProfileModeTool';
 import { serviceInvocation, serviceStatusAll, type ServiceWrapperHost } from './service/ServiceWrapper';
 import { RcLinks, defaultLevels, initScriptPath } from './service/RcLinks';
@@ -603,6 +606,7 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   'systemctl', 'service', 'journalctl', 'rscryutil', 'dmesg', 'logrotate', 'lsof', 'fuser', 'nice', 'reboot', 'poweroff', 'halt', 'shutdown',
   'renice', 'chrt', 'ionice', 'taskset', 'choom', 'prlimit', 'setsid', 'flock', 'timeout', 'nohup', 'watch', 'env', 'printenv', 'lscpu', 'nproc',
   'apparmor_parser', 'apparmor_status', 'aa-status', 'aa-enabled', 'aa-exec', 'aa-teardown', 'aa-remove-unknown', 'aa-enforce', 'aa-complain', 'aa-disable', 'aa-audit',
+  'aa-logprof', 'aa-genprof', 'aa-autodep', 'aa-cleanprof', 'aa-unconfined',
   'getconf', 'hwclock', 'lsb_release', 'swapon', 'swapoff', 'mkswap', 'lsmod', 'modinfo', 'pmap', 'sensors',
   'conntrack',
   'arch', 'lspci', 'lsusb', 'dmidecode', 'lshw', 'hwinfo', 'lsblk', 'fdisk', 'parted', 'blkid', 'hdparm', 'lslocks',
@@ -1117,6 +1121,7 @@ const OWNER_WRITES_GROUP_READS_UMASK = 0o026;
 const OWNER_ONLY_UMASK = 0o077;
 const WALLET_DIRECTORY_MODE = 0o700;
 
+const PRINTK_RATE_LIMIT = '/proc/sys/kernel/printk_ratelimit';
 const KIB_PER_THREAD = 128;
 const MIN_THREADS = 20;
 const FUTEX_TID_MASK = 0x3fffffff;
@@ -4812,7 +4817,7 @@ export class LinuxCommandExecutor {
     const plan = planAaExec(args, pid);
     const refused = (out: ToolOutput): DispatchedCommand => {
       this.endToolProcess(own, out.exitCode);
-      return asDispatch({ stdout: out.stdout, stderr: out.stderr, exitCode: out.exitCode, combined: out.combined });
+      return asDispatch({ stdout: out.stdout, stderr: out.stderr, interleaved: out.combined, exitCode: out.exitCode });
     };
     if (!('command' in plan)) return refused(plan);
     if (plan.profile !== null) {
@@ -4845,6 +4850,59 @@ export class LinuxCommandExecutor {
   }
 
   changeProfileMode(verb: ProfileModeVerb, args: readonly string[]): ToolOutput { return runProfileModeTool(this.profileModeHost(), verb, args); }
+
+  private learningToolHost(): LearningToolHost {
+    const { vfs } = this;
+    const lines = (command: string, args: string[]): string => this._registryCommandHook?.(command, args)?.output ?? '';
+    const { files, mayWritePolicy, workingDirectory, which, realPath, exists, write, unlink, parser } = this.profileModeHost();
+    return {
+      files, mayWritePolicy, workingDirectory, which, realPath, exists, write, unlink, parser,
+      isExecutable: (path) => ((vfs.resolveInode(path)?.permissions ?? 0) & 0o111) !== 0,
+      librariesOf: (program) => (shippedCommandAt(program, vfs.readFile(program, false)) === null ? [] : [C_LIBRARY]),
+      diff: (from, to) => cmdDiff({
+        readFile: (path) => [from, to].find(({ name }) => name === path)?.text ?? null, normalizePath: (path) => path, linkTarget: () => null, list: () => null,
+        stat: () => ({ type: 'file', mtimeMs: this.wallNow() }), lstat: () => ({ type: 'file', mtimeMs: this.wallNow() }), now: () => this.wallNow(),
+        formatTime: (ms) => formatStatTime(ms, this.localZone()),
+      }, '/', ['-u', '-p', from.name, to.name]).output,
+      dateText: () => formatLocalTime('%a %b %e %H:%M:%S %Y', this.wallNow(), this.identity.timezone),
+      appArmorMounted: this.vfs.exists('/sys/kernel/security/apparmor/profiles') && mayWritePolicy,
+      rateLimit: {
+        get: () => vfs.readFile(PRINTK_RATE_LIMIT) ?? '5',
+        set: (value) => { vfs.writeFile(PRINTK_RATE_LIMIT, value, 0, 0, 0o022); },
+      },
+      logWarning: (text) => { this._registryCommandHook?.('logger', ['-p', 'kern.warn', text]); },
+      newMark: () => md5Hex(`${this.wallNow()}`),
+      listeners: (program) => (program === 'ss'
+        ? ['inet', 'inet6', 'link'].map((family) => lines('ss', ['-nlp', '--family', family])).join('\n') : lines('netstat', ['-nlp', '--protocol', 'inet,inet6'])),
+      processes: () => this.processMgr.list().map(({ pid }) => pid),
+      executableOf: (pid) => exeLinkOf(this.processLinkSources(), pid),
+      labelOf: (pid) => this.appArmor.describeProcess(this.linuxProcess(pid)?.securityLabel ?? null, pid),
+      argumentsOf: (pid) => (vfs.readFile(`/proc/${pid}/cmdline`) ?? '').replace(/\0$/, '').split('\0'),
+    };
+  }
+
+  runLearningTool(tool: LearningTool, args: readonly string[], stdin: string | undefined): ToolOutput {
+    const session = learningSession(this.learningToolHost(), tool, args);
+    if (stdin !== undefined || !this.interactiveTerminal || this.childShellRunning) return answeredFrom(session, stdin ?? '');
+    const first = session.start();
+    if (first.question === null) return first.output;
+    const { currentUser } = this.userMgr;
+    const shown: string[] = [];
+    this.offerInteractive({
+      kind: 'keyed-dialog', first, answer: (typed) => this.runAsUserSync(currentUser, () => session.answer(typed)),
+      pagerFile: (text) => {
+        const path = `/tmp/tmp${md5Hex(`${this.wallNow()} ${shown.length}`).slice(0, 8)}`;
+        this.vfs.writeFile(path, text, 0, 0, 0o022);
+        shown.push(path);
+        return path;
+      },
+      leave: () => {
+        this.runAsUserSync(currentUser, () => session.abandon());
+        for (const path of shown) this.vfs.deleteFile(path);
+      },
+    });
+    return first.output;
+  }
 
   private runSystemdCat(args: string[], stdin: string | undefined, outputPiped: boolean): DispatchedCommand {
     try {

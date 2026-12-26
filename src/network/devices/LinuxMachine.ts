@@ -877,7 +877,11 @@ export abstract class LinuxMachine extends EndHost
     for (const knob of LINUX_KERNEL_KNOBS) {
       this.executor.vfs.registerWritableGeneratedFile(`/proc/sys/kernel/${knob.name}`,
         () => `${this.kernelSettings.get(knob.name)}\n`,
-        (text) => this.kernelSettings.write(knob.name, text));
+        (text) => {
+          if (!this.kernelSettings.write(knob.name, text)) return false;
+          if (knob.name.startsWith('printk_ratelimit')) this.executor.auditRules.limitPrintk(this.kernelSettings.get('printk_ratelimit'), this.kernelSettings.get('printk_ratelimit_burst'));
+          return true;
+        });
     }
     for (const knob of LINUX_FS_KNOBS) {
       this.executor.vfs.registerWritableGeneratedFile(`/proc/sys/fs/${knob.name}`,

@@ -27,7 +27,7 @@ const LONG_OPTIONS: readonly LongOption[] = [
   { name: 'remove', letter: 'r', takesArgument: false },
 ];
 const MODES = ['enforce', 'complain', 'kill', 'unconfined', 'prompt'];
-const CHANGES: Readonly<Record<'enforce' | 'complain', FlagChange>> = {
+export const PROFILE_MODE_CHANGES: Readonly<Record<'enforce' | 'complain', FlagChange>> = {
   enforce: { added: null, removed: MODES.filter((mode) => mode !== 'enforce') }, complain: { added: 'complain', removed: MODES.filter((mode) => mode !== 'complain') },
 };
 const USAGE_ERROR = 2;
@@ -134,7 +134,7 @@ class ProfileModeTool {
     this.say(`Setting ${named} to ${verb} mode.`);
     if (verb === 'enforce') host.unlink(this.linkIn('force-complain', profile));
     host.unlink(this.linkIn('disable', profile));
-    this.edit(text, program, profile, CHANGES[verb]);
+    this.edit(text, program, profile, PROFILE_MODE_CHANGES[verb]);
     return this.reload('-r', profile);
   }
 

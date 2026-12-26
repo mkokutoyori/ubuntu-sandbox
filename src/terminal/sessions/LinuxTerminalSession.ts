@@ -93,6 +93,7 @@ import {
   PromiseInputBroker as PromiseInputBrokerLib,
 } from '@/shell/input';
 import { AtSubShell } from '@/terminal/subshells/AtSubShell';
+import { KeyedDialogSubShell } from '@/terminal/subshells/KeyedDialogSubShell';
 import type { InteractiveHandoff, InteractiveHandoffPort } from '@/network/devices/linux/InteractiveHandoff';
 import { NsupdateSubShell } from '@/terminal/subshells/NsupdateSubShell';
 import { nsupdateNamesAFile } from '@/network/dns/update/NsupdateScript';
@@ -1154,6 +1155,9 @@ export class LinuxTerminalSession extends TerminalSession {
         break;
       case 'at':
         this.activeSubShell = new AtSubShell(handoff.typing);
+        break;
+      case 'keyed-dialog':
+        this.activeSubShell = new KeyedDialogSubShell(handoff);
         break;
       default:
         this.activeSubShell = new OpenSslSServerSubShell(handoff.controller);
@@ -2826,8 +2830,9 @@ export class LinuxTerminalSession extends TerminalSession {
     const intercepted = this.activeSubShell.interceptKey?.(e, this._inputBuf);
     if (intercepted) {
       void Promise.resolve(intercepted).then((result) => {
-        if (result.clearInput) this._inputBuf = '';
+        if (result.clearInput) this._inputBuf = result.typed ?? '';
         for (const outputLine of result.output) this.addLine(outputLine);
+        if (result.pager !== undefined) void this.tryOpenFullScreen(result.pager);
         if (result.exit) this.exitSubShell(result.exitCode);
         else this.notify();
       });

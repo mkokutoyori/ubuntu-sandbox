@@ -56,6 +56,8 @@ export const LINUX_CORE_KNOBS: readonly KernelByteKnob[] = [
 export const LINUX_KERNEL_KNOBS: readonly KernelByteKnob[] = [
   { name: 'dmesg_restrict', initial: 1, minimum: 0, maximum: 1 },
   { name: 'kptr_restrict', initial: 1, minimum: 0, maximum: 2 },
+  { name: 'printk_ratelimit', initial: 5, minimum: 0, maximum: Math.floor(2_147_483_647 / KERNEL_HZ) },
+  { name: 'printk_ratelimit_burst', initial: 10, minimum: -2_147_483_648, maximum: 2_147_483_647 },
   { name: 'randomize_va_space', initial: 2, minimum: -2_147_483_648, maximum: 2_147_483_647 },
   { name: 'sysrq', initial: 176, minimum: 0, maximum: 2_147_483_647 },
   { name: 'yama/ptrace_scope', initial: 1, minimum: 0, maximum: 3 },
