@@ -339,18 +339,19 @@ describe('UDP to oneself crosses the same two chains', () => {
   ] as const)('%s : TEMOIN, then OUTPUT refuses the send, then INPUT loses it', async (_name, tool, send) => {
     const host = await machine();
     listener(host);
+    const earlier = await received(host, tool);
     expect(send(host)).toBe(true);
-    expect(await received(host, tool)).toBe(1);
+    expect(await received(host, tool) - earlier).toBe(1);
 
     await sudo(host, `${tool} -A OUTPUT -o lo -p udp --dport ${PORT} -j DROP`);
     expect(send(host)).toBe(false);
-    expect(await received(host, tool)).toBe(1);
+    expect(await received(host, tool) - earlier).toBe(1);
     expect(counters(chainLine(await sudo(host, `${tool} -L OUTPUT -v -n`), 'DROP'))[0]).toBe(1);
 
     await sudo(host, `${tool} -F OUTPUT`);
     await sudo(host, `${tool} -A INPUT -i lo -p udp --dport ${PORT} -j DROP`);
     expect(send(host)).toBe(true);
-    expect(await received(host, tool)).toBe(1);
+    expect(await received(host, tool) - earlier).toBe(1);
     expect(counters(chainLine(await sudo(host, `${tool} -L INPUT -v -n`), 'DROP'))[0]).toBe(1);
   });
 
