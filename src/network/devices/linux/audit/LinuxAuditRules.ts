@@ -144,6 +144,14 @@ export class LinuxAuditRules {
 
   limitPrintk(intervalSeconds: number, burst: number): void { this.printkRatelimit.configure(intervalSeconds * 1000, burst); }
 
+  bindReadLog(deliver: (type: number, name: string | null, message: string) => void): void {
+    this.auditLog.multicastTo((record) => {
+      const type = nameToMsgType(record.type);
+      const fromDaemon = type >= K.AUDIT_FIRST_DAEMON && type <= K.AUDIT_LAST_DAEMON;
+      if (type > 0 && !fromDaemon) deliver(type, msgTypeToName(type), record.renderPayload());
+    });
+  }
+
   bindKernelLog(printk: KernelPrintk): void {
     this.printk = printk;
   }

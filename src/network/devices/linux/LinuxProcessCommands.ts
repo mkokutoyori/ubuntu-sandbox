@@ -860,10 +860,16 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
     case 'mask':
     case 'unmask': {
       if (!unit) return TOO_FEW_ARGUMENTS;
-      const r = sub === 'mask' ? sm.mask(unit) : sm.unmask(unit);
-      if (!r.ok) return { output: r.verbatim ? r.error ?? '' : `Failed to ${sub} unit: ${r.error}`, exitCode: 1 };
+      const lines: string[] = [];
+      for (const each of units) {
+        const r = sub === 'mask' ? sm.mask(each) : sm.unmask(each);
+        if (!r.ok) return { output: r.verbatim ? r.error ?? '' : `Failed to ${sub} unit: ${r.error}`, exitCode: 1 };
+        lines.push(...(r.notice === undefined ? [] : [r.notice]), ...(quiet ? [] : (r.changes ?? []).map(describeUnitFileChange)));
+      }
       if (!args.includes('--no-reload')) sm.daemonReload();
-      return { output: [...(r.notice === undefined ? [] : [r.notice]), ...(r.changes ?? []).map(describeUnitFileChange)].join('\n'), exitCode: 0 };
+      const output = lines.join('\n');
+      if (sub === 'unmask' || !withNow) return { output, exitCode: 0 };
+      return { ...unitJobsOutcome(sm, units.map((each) => ({ unit: each, verb: 'stop' as const, result: sm.stop(each) })), color), output };
     }
 
     case 'reset-failed':

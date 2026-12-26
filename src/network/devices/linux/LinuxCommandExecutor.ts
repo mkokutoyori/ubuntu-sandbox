@@ -1785,6 +1785,7 @@ export class LinuxCommandExecutor {
     this.auditLog = new LinuxAuditLog();
     this.auditLog.setClock(this.wallNow);
     this.auditRules = new LinuxAuditRules(this.auditLog, this.vfs);
+    this.auditRules.bindReadLog((type, name, message) => this.logMgr.journald.deliverAudit(type, name, message));
     this.auditRules.bindKernelLog((level, text) => this.logMgr.logKernel('kernel', text, level));
     this.processMgr = new LinuxProcessManager();
     this.appArmor = new ProgramConfinement(this.confinementHost());

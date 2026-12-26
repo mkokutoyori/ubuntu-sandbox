@@ -29,6 +29,7 @@ export interface JobResult {
 export interface JobEngineHooks {
   graph(): DependencyGraph;
   isActive(unit: string): boolean;
+  isMasked?(name: string): boolean;
   exists(unit: string): boolean;
   activate(unit: string): Eventual<OperationResult>;
   deactivate(unit: string): Eventual<OperationResult>;

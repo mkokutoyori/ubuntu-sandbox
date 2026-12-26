@@ -3206,8 +3206,11 @@ export abstract class LinuxMachine extends EndHost
       if (event !== 'start' && event !== 'restart' && event !== 'reload') return;
       if (name === 'systemd-journald' && event !== 'restart') {
         this.executor.logMgr.reloadJournaldConfig(this.executor.processMgr.pidof('systemd-journald')[0] ?? 0);
-        const audit = this.executor.logMgr.journald.settings.setAudit;
-        if (audit !== null) this.executor.auditRules.setEnabledFromJournald(audit);
+        const { journald } = this.executor.logMgr;
+        const listening = this.executor.serviceMgr.isActive('systemd-journald-audit.socket');
+        journald.listenToAudit(listening);
+        const audit = journald.settings.setAudit;
+        if (audit !== null && listening) this.executor.auditRules.setEnabledFromJournald(audit);
       }
       if (name === LinuxMachine.INTERFACE_CONFIGURING_UNIT) {
         if (event === 'start') this.executor.netConfig.forgetLinkProgress();

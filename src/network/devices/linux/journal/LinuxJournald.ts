@@ -63,6 +63,7 @@ export class LinuxJournald {
   private flushed = false;
   private kmsgSequence = 0;
   private unstoredSequence = 1;
+  private hearsAudit = true;
 
   constructor(private readonly platform: JournaldPlatform, settings: JournaldSettings = defaultJournaldSettings(), firstSeqnum = 1) {
     this.foundingBootId = platform.bootId();
@@ -203,6 +204,10 @@ export class LinuxJournald {
   deliverNative(bytes: Uint8Array, ucred: Ucred | null, label: Uint8Array | null = null, tvUsec: number | null = null): void {
     this.server.processNative(bytes, ucred, Math.floor(tvUsec ?? this.platform.nowUsec()), label);
   }
+
+  listenToAudit(listening: boolean): void { this.hearsAudit = listening; }
+
+  deliverAudit(type: number, typeName: string | null, data: string): void { if (this.hearsAudit) this.server.processAudit(type, typeName, data); }
 
   openStdoutStream(ucred: Ucred, label: Uint8Array | null = null): StdoutStream {
     return this.server.openStdoutStream(ucred, label);
