@@ -31,6 +31,9 @@ import {
   MD5, SHA1, SHA224, SHA256, SHA384, SHA512, SHA512_224, SHA512_256, SHA3_224, SHA3_256, SHA3_384, SHA3_512, type HashAlgorithm,
 } from '@/crypto/hash';
 import { bytesToHex, hexToBytes } from '@/crypto/encoding';
+import { bitLength, defaultRandom, generatePrime, modPow, type PrimeGenerationEvent, type PrimeSearch, type RandomBytes } from '../numbers/primes';
+
+export { bitLength, defaultRandom, isProbablePrime, modPow, type PrimeGenerationEvent, type RandomBytes } from '../numbers/primes';
 
 /** Voir l'en-tête : mesuré, pas choisi par confort. */
 export const DEFAULT_MODULUS_BITS = 1024;
@@ -47,18 +50,6 @@ export interface RsaPrivateKey {
   readonly q?: bigint;
 }
 
-export function modPow(base: bigint, exp: bigint, m: bigint): bigint {
-  let result = 1n;
-  let b = base % m;
-  let e = exp;
-  while (e > 0n) {
-    if (e & 1n) result = (result * b) % m;
-    b = (b * b) % m;
-    e >>= 1n;
-  }
-  return result;
-}
-
 function egcd(a: bigint, b: bigint): { g: bigint; x: bigint; y: bigint } {
   if (b === 0n) return { g: a, x: 1n, y: 0n };
   const r = egcd(b, a % b);
@@ -71,112 +62,8 @@ export function modInverse(a: bigint, m: bigint): bigint {
   return ((x % m) + m) % m;
 }
 
-const SMALL_PRIMES: readonly bigint[] = [
-  3n, 5n, 7n, 11n, 13n, 17n, 19n, 23n, 29n, 31n, 37n, 41n, 43n, 47n,
-  53n, 59n, 61n, 67n, 71n, 73n, 79n, 83n, 89n, 97n, 101n, 103n, 107n, 109n,
-];
-
-export type RandomBytes = (n: number) => Uint8Array;
-
-export function defaultRandom(n: number): Uint8Array {
-  const out = new Uint8Array(n);
-  for (let i = 0; i < n; i++) out[i] = Math.floor(Math.random() * 256);
-  return out;
-}
-
-/**
- * Un candidat impair de `bits` bits dont les DEUX bits de tête sont à un :
- * cela garantit que le produit de deux premiers de n/2 bits fasse
- * exactement n bits, sans quoi `openssl genrsa 2048` rendrait de temps en
- * temps un module de 2047.
- */
-function randomOddCandidate(bits: number, random: RandomBytes): bigint {
-  let n = 0n;
-  for (const b of random(Math.ceil(bits / 8))) n = (n << 8n) | BigInt(b);
-  n &= (1n << BigInt(bits)) - 1n;
-  n |= (3n << BigInt(bits - 2)) | 1n;
-  return n;
-}
-
-/** Miller-Rabin (RFC 8017 le laisse au générateur ; c'est le test usuel). */
-export function isProbablePrime(n: bigint, rounds = 20, random: RandomBytes = defaultRandom, onRoundPassed: () => void = () => {}): boolean {
-  if (n < 2n) return false;
-  for (const p of SMALL_PRIMES) {
-    if (n === p) return true;
-    if (n % p === 0n) return false;
-  }
-  let d = n - 1n;
-  let s = 0n;
-  while ((d & 1n) === 0n) { d >>= 1n; s++; }
-
-  for (let i = 0; i < rounds; i++) {
-    // Une base tirée au hasard dans [2, n-2]. Des bases fixes rendraient
-    // le test contournable par un menteur de Carmichael construit exprès.
-    let a = 0n;
-    for (const b of random(8)) a = (a << 8n) | BigInt(b);
-    a = 2n + (a % (n - 4n < 1n ? 1n : n - 4n));
-    let x = modPow(a, d, n);
-    if (x === 1n || x === n - 1n) continue;
-    let temoin = true;
-    for (let r = 1n; r < s; r++) {
-      x = (x * x) % n;
-      if (x === n - 1n) { temoin = false; break; }
-    }
-    if (temoin) return false;
-    onRoundPassed();
-  }
-  return true;
-}
-
-const SIEVE_LIMIT = 1 << 14;
-
-const SIEVE_PRIMES: readonly number[] = (() => {
-  const composite = new Uint8Array(SIEVE_LIMIT);
-  const primes: number[] = [];
-  for (let n = 3; n < SIEVE_LIMIT; n += 2) {
-    if (composite[n]) continue;
-    primes.push(n);
-    for (let m = n * n; m < SIEVE_LIMIT; m += 2 * n) composite[m] = 1;
-  }
-  return primes;
-})();
-
-const SEARCH_SPAN = 1 << 12;
-
-function divisibleBySievePrime(residues: readonly number[], delta: number): boolean {
-  for (let i = 0; i < residues.length; i++) {
-    if ((residues[i] + delta) % SIEVE_PRIMES[i] === 0) return true;
-  }
-  return false;
-}
-
-function millerRabinRounds(bits: number): number {
-  if (bits >= 1536) return 4;
-  if (bits >= 1024) return 5;
-  return 20;
-}
-
-export type PrimeGenerationEvent = 0 | 1 | 2 | 3;
-
-function openSslMillerRabinChecks(bits: number): number {
-  return bits > 2048 ? 128 : 64;
-}
-
-function generatePrime(bits: number, random: RandomBytes, progress?: (event: PrimeGenerationEvent) => void): bigint {
-  for (;;) {
-    const start = randomOddCandidate(bits, random);
-    const residues = SIEVE_PRIMES.map((p) => Number(start % BigInt(p)));
-    for (let delta = 0; delta < SEARCH_SPAN; delta += 2) {
-      if (divisibleBySievePrime(residues, delta)) continue;
-      const candidate = start + BigInt(delta);
-      if (bitLength(candidate) !== bits) break;
-      if (candidate % PUBLIC_EXPONENT === 0n) continue;
-      if ((candidate - 1n) % PUBLIC_EXPONENT === 0n) continue; // e doit être inversible mod (p-1)
-      progress?.(0);
-      const rounds = progress === undefined ? millerRabinRounds(bits) : openSslMillerRabinChecks(bits);
-      if (isProbablePrime(candidate, rounds, random, () => progress?.(1))) return candidate;
-    }
-  }
+function isUsableFactor(candidate: bigint): boolean {
+  return candidate % PUBLIC_EXPONENT !== 0n && (candidate - 1n) % PUBLIC_EXPONENT !== 0n;
 }
 
 export interface RsaKeyPair {
@@ -189,9 +76,10 @@ export function generateRsaKeyPair(
 ): RsaKeyPair {
   if (!Number.isInteger(bits) || bits < 512) throw new RangeError('RSA: modulus must be at least 512 bits');
   for (;;) {
-    const p = generatePrime(Math.ceil(bits / 2), random, progress);
+    const search: PrimeSearch = { random, progress, accepts: isUsableFactor };
+    const p = generatePrime(Math.ceil(bits / 2), search);
     progress?.(3);
-    const q = generatePrime(Math.floor(bits / 2), random, progress);
+    const q = generatePrime(Math.floor(bits / 2), search);
     progress?.(3);
     if (p === q) { progress?.(2); continue; }
     const n = p * q;
@@ -203,10 +91,6 @@ export function generateRsaKeyPair(
       privateKey: { n, e: PUBLIC_EXPONENT, d, p, q },
     };
   }
-}
-
-export function bitLength(n: bigint): number {
-  return n.toString(2).length;
 }
 
 export function byteLength(n: bigint): number {

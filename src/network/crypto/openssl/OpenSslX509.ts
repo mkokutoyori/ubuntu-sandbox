@@ -1,4 +1,4 @@
-import { bytesToFileText, bytesToHex, bytesToUtf8, } from '@/crypto/encoding';
+import { bytesToFileText, bytesToHex, bytesToUtf8 } from '@/crypto/encoding';
 import { sha1 } from '@/crypto/hash';
 import { materialToPublicKey } from '@/crypto/rsa';
 import { strerror } from '@/network/core/Errno';
@@ -40,7 +40,7 @@ import { nameFromOption } from './OpenSslSubject';
 import { dateStyleFrom, publicKeyTextLines, shownSerial, signatureTextLines, type DatePrinter } from './OpenSslText';
 import { buildExtensions, mergedExtensions, typedExtensions, withKeyIdentifiers, type ExtensionContext } from './X509v3Config';
 
-const X509_TABLE: OptionTable = {
+export const X509_TABLE: OptionTable = {
   prog: 'x509',
   entries: [
     section('General'), HELP_OPTION,

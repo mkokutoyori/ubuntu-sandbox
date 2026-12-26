@@ -165,20 +165,26 @@ describe('ssl_verify_client (ngx_http_process_request, special_response)', () =>
     expect(await sh(srv, `curl -sS -k --tlsv1.2 --tls-max 1.2 ${ALICE} https://127.0.0.1/`)).toContain('Welcome to nginx!');
     expect(await sh(srv, 'curl -sS -k --tlsv1.2 --tls-max 1.2 https://127.0.0.1/')).toContain('400 No required SSL certificate was sent');
   });
-  it('ssl_verify_depth 1 par défaut : une chaîne leaf→intermédiaire→racine est refusée (495), depth 2 l\'accepte', async () => {
+  it('ssl_verify_depth compte les intermédiaires : 1 par défaut accepte une autorité intermédiaire, en refuse deux (495), depth 2 les accepte', async () => {
     const srv = machine(); await lab(srv);
     await sh(srv, `sh -c 'printf "basicConstraints=critical,CA:TRUE\\n" > ${PKI}/ca.ext'`);
-    await sh(srv, `openssl req -new -newkey rsa:1024 -nodes -keyout ${PKI}/sub.key -out ${PKI}/sub.csr -subj "/CN=Sub CA"`);
-    await sh(srv, `openssl x509 -req -in ${PKI}/sub.csr -CA ${PKI}/ca.crt -CAkey ${PKI}/ca.key -CAcreateserial -extfile ${PKI}/ca.ext -out ${PKI}/sub.crt -days 30`);
-    await sh(srv, `openssl req -new -newkey rsa:1024 -nodes -keyout ${PKI}/bob.key -out ${PKI}/bob.csr -subj "/CN=bob"`);
-    await sh(srv, `openssl x509 -req -in ${PKI}/bob.csr -CA ${PKI}/sub.crt -CAkey ${PKI}/sub.key -CAcreateserial -out ${PKI}/bob.crt -days 30`);
+    const signed = async (name: string, subject: string, issuer: string, options = ''): Promise<void> => {
+      await sh(srv, `openssl req -new -newkey rsa:1024 -nodes -keyout ${PKI}/${name}.key -out ${PKI}/${name}.csr -subj "/CN=${subject}"`);
+      await sh(srv, `openssl x509 -req -in ${PKI}/${name}.csr -CA ${PKI}/${issuer}.crt -CAkey ${PKI}/${issuer}.key -CAcreateserial ${options} -out ${PKI}/${name}.crt -days 30`);
+    };
+    await signed('sub', 'Sub CA', 'ca', `-extfile ${PKI}/ca.ext`);
+    await signed('sub2', 'Sub CA 2', 'sub', `-extfile ${PKI}/ca.ext`);
+    await signed('bob', 'bob', 'sub');
+    await signed('carol', 'carol', 'sub2');
     await sh(srv, `sh -c 'cat ${PKI}/bob.crt ${PKI}/sub.crt > ${PKI}/bob-chain.crt'`);
+    await sh(srv, `sh -c 'cat ${PKI}/carol.crt ${PKI}/sub2.crt ${PKI}/sub.crt > ${PKI}/carol-chain.crt'`);
     await up(srv, MTLS);
-    const bob = `--cert ${PKI}/bob-chain.crt --key ${PKI}/bob.key`;
-    expect(await sh(srv, `curl -sS -k ${bob} https://127.0.0.1/`)).toContain('400 The SSL certificate error');
+    const asClient = (name: string): Promise<string> => sh(srv, `curl -sS -k --cert ${PKI}/${name}-chain.crt --key ${PKI}/${name}.key https://127.0.0.1/`);
+    expect(await asClient('bob')).toContain('Welcome to nginx!');
+    expect(await asClient('carol')).toContain('400 The SSL certificate error');
     await up(srv, `${MTLS}  ssl_verify_depth 2;\n`);
     await sh(srv, 'nginx -s reload');
-    expect(await sh(srv, `curl -sS -k ${bob} https://127.0.0.1/`)).toContain('Welcome to nginx!');
+    expect(await asClient('carol')).toContain('Welcome to nginx!');
   });
 });
 

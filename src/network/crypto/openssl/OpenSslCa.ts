@@ -35,7 +35,7 @@ import {
 import { decodeSpkac, spkacIsValid, type SignedPublicKey } from './Spkac';
 import { buildExtensions, typedExtensions, withKeyIdentifiers, type ExtensionContext } from './X509v3Config';
 
-const CA_OPTIONS: OptionTable = {
+export const CA_OPTIONS: OptionTable = {
   prog: 'ca',
   entries: [
     header('Usage: %s [options] [certreq...]\n'),

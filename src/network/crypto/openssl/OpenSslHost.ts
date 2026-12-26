@@ -157,6 +157,8 @@ export interface OpenSslHost {
 
   processId?(): number;
 
+  processor?(): { readonly vendor: string; readonly flags: readonly string[] };
+
   workingDirectory?(): string;
 
   environmentVariable?(name: string): string | null;

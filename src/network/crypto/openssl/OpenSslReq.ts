@@ -29,7 +29,7 @@ import {
 import { configString, readConfiguration, type ConfigFile } from './OpenSslConfig';
 import { buildExtensions, typedExtensions, withKeyIdentifiers, type ExtensionContext } from './X509v3Config';
 
-const REQ_TABLE: OptionTable = { prog: 'req', entries: [
+export const REQ_TABLE: OptionTable = { prog: 'req', entries: [
   section('General'),
   HELP_OPTION,
   option('engine', 's', 'Use engine, possibly a hardware device'),

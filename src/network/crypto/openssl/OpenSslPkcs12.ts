@@ -20,7 +20,7 @@ import { x509VerifyError } from '@/network/pki/x509VerifyErrors';
 import { asn1LibraryError } from './Asn1Dump';
 import { PKCS12_OPTIONS } from './ContainerOptionTables';
 import { findDigest } from './OpenSslDigests';
-import { BAD_DECRYPT, fetchUnsupported, keyMismatchErrors, PEM_PASS_PHRASE_UNREADABLE, PKCS12_CIPHERFINAL, printErrors, withErrors, type QueuedError } from './OpenSslErrorQueue';
+import { BAD_DECRYPT, fetchUnsupported, keyMismatchErrors, PEM_PASS_PHRASE_UNREADABLE, PKCS12_CIPHERFINAL, printErrors, UI_INTERRUPTED, withErrors, type QueuedError } from './OpenSslErrorQueue';
 import { type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 import { outputRefusal, readInputText, type OutputTarget } from './OpenSslIo';
 import {
@@ -233,7 +233,7 @@ function exported(host: OpenSslHost, settings: Settings, transcript: Transcript)
   if ('failure' in material) return refuse(material.failure);
   const { key, own, others } = material;
   const needsPassword = !(cipher === null && line.has('nomac'));
-  if (outputPassword === null && needsPassword) return refuse(withErrors(host, "Enter Export Password:\nCan't read Password", [PROMPT_FAILURE]));
+  if (outputPassword === null && needsPassword) return refuse(withErrors(host, "Enter Export Password:\nCan't read Password", [UI_INTERRUPTED]));
   const password = outputPassword ?? '';
 
   const aliases = line.values('caname');
@@ -272,10 +272,6 @@ function exported(host: OpenSslHost, settings: Settings, transcript: Transcript)
   transcript.print(bytesToFileText(encoded));
   return transcript.result(host, target);
 }
-
-const PROMPT_FAILURE: QueuedError = {
-  code: 0x1400006b, library: 'UI routines', routine: 'UI_process', reason: 'processing error', file: '../crypto/ui/ui_lib.c', line: 544, data: 'while reading strings',
-};
 
 const NOT_A_PKCS12: readonly QueuedError[] = [
   asn1LibraryError(168, 'asn1_check_tlen', 'wrong tag', 'tasn_dec.c', 1156),

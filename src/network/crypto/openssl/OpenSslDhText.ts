@@ -2,7 +2,7 @@ import { namedGroupOf } from '@/crypto/dh/modp';
 import type { DhParameters } from '@/network/pki/pem';
 import { labeledBignumLines } from './OpenSslText';
 
-export function dhParametersText(parameters: DhParameters): string {
+export function dhParametersText(parameters: DhParameters, indent = 4): string {
   const bits = parameters.prime.toString(2).length;
   const named = namedGroupOf(parameters.prime, parameters.generator);
   const lines = [
@@ -12,5 +12,5 @@ export function dhParametersText(parameters: DhParameters): string {
       ...labeledBignumLines('G:   ', parameters.generator),
     ]),
   ];
-  return lines.map((line) => `    ${line}`).join('\n');
+  return lines.map((line) => `${' '.repeat(indent)}${line}`).join('\n');
 }

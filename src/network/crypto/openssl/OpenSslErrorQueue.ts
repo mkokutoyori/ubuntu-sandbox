@@ -55,15 +55,20 @@ export const SIGNATURE_KEYTYPE_UNSUPPORTED: QueuedError = {
   reason: 'operation not supported for this keytype', file: '../crypto/evp/signature.c', line: 529,
 };
 
+export const UI_INTERRUPTED: QueuedError = {
+  code: 0x1400006b, library: 'UI routines', routine: 'UI_process', reason: 'processing error', file: '../crypto/ui/ui_lib.c', line: 544,
+  data: 'while reading strings',
+};
+
 export const PEM_PASS_PHRASE_UNREADABLE: readonly QueuedError[] = [
-  { code: 0x1400006b, library: 'UI routines', routine: 'UI_process', reason: 'processing error', file: '../crypto/ui/ui_lib.c', line: 544, data: 'while reading strings' },
+  UI_INTERRUPTED,
   { code: 0x0480006d, library: 'PEM routines', routine: 'PEM_def_callback', reason: 'problems getting password', file: '../crypto/pem/pem_lib.c', line: 62 },
   { code: 0x07880109, library: 'common libcrypto routines', routine: 'do_ui_passphrase', reason: 'interrupted or cancelled', file: '../crypto/passphrase.c', line: 184 },
   { code: 0x1c80009f, library: 'Provider routines', routine: 'p8info_to_encp8', reason: 'unable to get passphrase', file: '../providers/implementations/encode_decode/encode_key2any.c', line: 116 },
 ];
 
 export const NO_PASS_PHRASE: readonly QueuedError[] = [
-  { code: 0x1400006b, library: 'UI routines', routine: 'UI_process', reason: 'processing error', file: '../crypto/ui/ui_lib.c', line: 544, data: 'while reading strings' },
+  UI_INTERRUPTED,
   { code: 0x07880028, library: 'common libcrypto routines', routine: 'do_ui_passphrase', reason: 'UI lib', file: '../crypto/passphrase.c', line: 187 },
   { code: 0x1c80009f, library: 'Provider routines', routine: 'epki2pki_decode', reason: 'unable to get passphrase', file: '../providers/implementations/encode_decode/decode_epki2pki.c', line: 96 },
 ];

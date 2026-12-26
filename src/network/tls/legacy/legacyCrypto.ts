@@ -1,5 +1,6 @@
 import { MD5, SHA1, SHA256, SHA384 } from '@/crypto/hash';
 import type { HashAlgorithm } from '@/crypto/hash';
+import { splitTlsPseudoRandom, tlsPseudoRandom } from '@/crypto/kdf';
 import { hmac } from '@/crypto/mac';
 import {
   aesEncryptBlock, aesDecryptBlock, aesGcmEncrypt, aesGcmDecrypt, AES_GCM_TAG_SIZE,
@@ -26,29 +27,12 @@ function hashOf(name: PrfHash | MacHash): HashAlgorithm {
   }
 }
 
-function pHash(hash: HashAlgorithm, secret: Uint8Array, seed: Uint8Array, length: number): Uint8Array {
-  const out = new Uint8Array(length);
-  let a = seed;
-  let produced = 0;
-  while (produced < length) {
-    a = hmac(hash, secret, a);
-    const block = hmac(hash, secret, concatBytes([a, seed]));
-    const take = Math.min(block.length, length - produced);
-    out.set(block.subarray(0, take), produced);
-    produced += take;
-  }
-  return out;
-}
-
 export function tlsPrf(
   version: LegacyVersion, prf: PrfHash, secret: Uint8Array, label: string, seed: Uint8Array, length: number,
 ): Uint8Array {
   const labelSeed = concatBytes([utf8ToBytes(label), seed]);
-  if (version === '1.2') return pHash(hashOf(prf), secret, labelSeed, length);
-  const half = Math.ceil(secret.length / 2);
-  const md5 = pHash(MD5, secret.subarray(0, half), labelSeed, length);
-  const sha1 = pHash(SHA1, secret.subarray(secret.length - half), labelSeed, length);
-  return md5.map((byte, index) => byte ^ sha1[index]);
+  if (version === '1.2') return tlsPseudoRandom(hashOf(prf), secret, labelSeed, length);
+  return splitTlsPseudoRandom(secret, labelSeed, length);
 }
 
 export function masterSecret(

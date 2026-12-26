@@ -2,7 +2,10 @@ import { bytesToFileText, hexToBytes } from '@/crypto/encoding';
 import { materialToPublicKey, type PrimeGenerationEvent } from '@/crypto/rsa';
 import { der, unsignedIntegerBytes } from '@/network/pki/der/Asn1';
 import { materialToEcPublic } from '@/crypto/ecc';
-import { curveListing, curveOfEngine, openSslCurve, type OpenSslCurve } from './OpenSslCurves';
+import {
+  curveListing, curveOfEngine, curveParameters, curveParametersText, openSslCurve, type OpenSslCurve,
+} from './OpenSslCurves';
+import { keyParametersFrom } from './KeyParameters';
 import { canonicalCipherName } from '@/crypto/cipher/namedCiphers';
 import {
   armourDer, derFromPem, isDerText, isEncryptedPrivateKeyPem, pemToEncryptedPrivateKey, publicKeyToPem,
@@ -11,9 +14,9 @@ import { PkiKeyPair, publicKeyOf, type PkiPrivateKey, type PkiPublicKey } from '
 import { fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 import {
   BAD_DECRYPT, controlNotSupported, fetchUnsupported, KEY_SIZE_TOO_SMALL, noStartLine, PKCS12_CIPHERFINAL, withErrors,
-  openFailed, type QueuedError,
+  openFailed, storeOpenFailed, type QueuedError,
 } from './OpenSslErrorQueue';
-import { finishWith, readInputText } from './OpenSslIo';
+import { finishWith, loaded, readInputText, refused, type Loaded } from './OpenSslIo';
 import {
   loadPrivateKey, loadPublicKey, passPhraseFailure, passPhraseSource, pemToPrivateKey, privateKeyInput,
   privateKeyIsConsistent, privateKeyText, publicKeyText, writtenPrivateKey,
@@ -88,7 +91,7 @@ function publicContent(key: PkiPublicKey, asDer: boolean): string {
 
 const lines = (rows: readonly string[]): string => rows.map((row) => `${row}\n`).join('');
 
-const GENRSA_TABLE: OptionTable = {
+export const GENRSA_TABLE: OptionTable = {
   prog: 'genrsa',
   entries: [
     header('Usage: %s [options] numbits\n'),
@@ -142,7 +145,7 @@ export function runGenRsa(host: OpenSslHost, argv: readonly string[]): OpenSslRe
   return finishWith(host, { path: line.value('out'), mode: 'text', ownerOnly: line.prog }, content, trace);
 }
 
-const GENPKEY_TABLE: OptionTable = {
+export const GENPKEY_TABLE: OptionTable = {
   prog: 'genpkey',
   entries: [
     section('General'), HELP_OPTION, ENGINE_OPTION,
@@ -265,7 +268,7 @@ export function generateRequestKey(host: OpenSslHost, requested: string | undefi
   return { key: pair.privateKey, trace };
 }
 
-const PKEY_TABLE: OptionTable = {
+export const PKEY_TABLE: OptionTable = {
   prog: 'pkey',
   entries: [
     section('General'), HELP_OPTION, ENGINE_OPTION, ...PROVIDER_OPTIONS,
@@ -358,7 +361,7 @@ export function runPkey(host: OpenSslHost, argv: readonly string[]): OpenSslResu
   );
 }
 
-const RSA_TABLE: OptionTable = {
+export const RSA_TABLE: OptionTable = {
   prog: 'rsa',
   entries: [
     section('General'), HELP_OPTION, option('check', '-', 'Verify key consistency'), option('', '-', 'Any supported cipher'), ENGINE_OPTION,
@@ -438,7 +441,7 @@ export function runRsa(host: OpenSslHost, argv: readonly string[]): OpenSslResul
   );
 }
 
-const EC_TABLE: OptionTable = {
+export const EC_TABLE: OptionTable = {
   prog: 'ec',
   entries: [
     section('General'), HELP_OPTION, ENGINE_OPTION,
@@ -466,11 +469,6 @@ const EC_TABLE: OptionTable = {
 
 export function ecKeyPair(curve: OpenSslCurve): PkiKeyPair {
   return PkiKeyPair.generate('ecdsa', undefined, undefined, curve.engine ?? undefined);
-}
-
-function curveParameters(oid: string, asDer: boolean): string {
-  const encoded = bytesToFileText(der.oid(oid));
-  return asDer ? encoded : armourDer(encoded, 'EC PARAMETERS');
 }
 
 export function runEc(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
@@ -512,7 +510,7 @@ export function runEc(host: OpenSslHost, argv: readonly string[]): OpenSslResult
   );
 }
 
-const ECPARAM_TABLE: OptionTable = {
+export const ECPARAM_TABLE: OptionTable = {
   prog: 'ecparam',
   entries: [
     section('General'), HELP_OPTION, option('list_curves', '-', "Prints a list of all curve 'short names'"), ENGINE_OPTION,
@@ -535,6 +533,15 @@ const ECPARAM_TABLE: OptionTable = {
   ],
 };
 
+function loadedCurveParameters(host: OpenSslHost, line: CommandLine): Loaded<OpenSslCurve> {
+  const path = line.value('in');
+  const errno = path === undefined || path === '-' ? null : host.readErrno(path);
+  if (errno !== null) return refused(withErrors(host, `Could not open file or uri for loading params of EC parameters from ${path}`, storeOpenFailed(path!, errno)));
+  const parameters = keyParametersFrom((path === undefined || path === '-' ? host.stdin() : host.readFile(path)) ?? '', line.wantsDer('inform'));
+  if (parameters === null) return refused(`Could not read params of EC parameters from ${path ?? '<stdin>'}`);
+  return parameters.kind === 'EC' ? loaded(parameters.curve) : refused(`Unable to load EC parameters from ${path ?? '<stdin>'} (unexpected parameters type)`);
+}
+
 export function runEcparam(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   const parsed = parseCommandLine(ECPARAM_TABLE, argv);
   if (parsed.ok === false) return parsed.result;
@@ -544,19 +551,16 @@ export function runEcparam(host: OpenSslHost, argv: readonly string[]): OpenSslR
   const encoding = unimplementedEncoding(line, 'conv_form', 'param_enc');
   if (encoding !== null) return notImplemented(encoding);
   const name = line.value('name');
-  if (name === undefined) {
-    if (line.value('in') !== undefined) return notImplemented('ecparam -in');
-    return fail('Could not read params of EC parameters from <stdin>');
-  }
-  const messages = name === 'secp256r1' ? ['using curve name prime256v1 instead of secp256r1'] : [];
-  const curve = openSslCurve(name);
-  if (curve === null) return fail(withErrors(host, 'unable to generate key', [INVALID_CURVE]));
+  const messages = name === 'secp256r1' ? ['using curve name prime256v1 instead of secp256r1']
+    : name === 'secp192r1' ? ['using curve name prime192v1 instead of secp192r1'] : [];
+  const loadedCurve = name === undefined ? loadedCurveParameters(host, line) : null;
+  if (loadedCurve?.ok === false) return fail(loadedCurve.error);
+  const curve = loadedCurve === null ? openSslCurve(name!) : loadedCurve.value;
+  if (curve === null) return fail(withErrors(host, [...messages, 'unable to generate key'].join('\n'), [INVALID_CURVE]));
   const generating = line.has('genkey');
-  if (generating && curve.engine === null) return notImplemented(`ecparam -name ${name} -genkey`);
+  if (generating && curve.engine === null) return notImplemented(`ecparam -name ${curve.name} -genkey`);
   let content = '';
-  if (line.has('text')) {
-    content += lines([`EC-Parameters: (${curve.bits} bit)`, `ASN1 OID: ${curve.name}`, ...(curve.nist === null ? [] : [`NIST CURVE: ${curve.nist}`])]);
-  }
+  if (line.has('text')) content += curveParametersText(curve);
   if (line.has('check') || line.has('check_named')) messages.push('checking elliptic curve parameters: ok');
   const asDer = line.wantsDer();
   if (!line.has('noout') && !(asDer && generating)) content += curveParameters(curve.oid, asDer);
@@ -569,7 +573,7 @@ export function runEcparam(host: OpenSslHost, argv: readonly string[]): OpenSslR
   );
 }
 
-const PKCS8_TABLE: OptionTable = {
+export const PKCS8_TABLE: OptionTable = {
   prog: 'pkcs8',
   entries: [
     section('General'), HELP_OPTION, ENGINE_OPTION,

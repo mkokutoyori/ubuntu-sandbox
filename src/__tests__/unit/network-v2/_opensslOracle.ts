@@ -18,7 +18,8 @@ export function words(command: string): string[] {
 }
 
 export function normalized(outcome: Outcome): Outcome {
-  return { ...outcome, err: outcome.err.replace(/^40[0-9A-F]{14}:/gm, 'T:').replace(/(\.c):\d+:/g, '$1:N:') };
+  const stable = (text: string): string => text.replace(/^40[0-9A-F]{14}:/gm, 'T:').replace(/(\.c):\d+:/g, '$1:N:');
+  return { ...outcome, out: stable(outcome.out), err: stable(outcome.err) };
 }
 
 export class OpenSslOracle {
@@ -81,7 +82,7 @@ export class OpenSslOracle {
 
   async sameAnswer(command: string, input?: string, wordingOfAnnouncedVersion: (text: string) => string = (text) => text): Promise<void> {
     const answered = normalized(this.real(command, input ?? ''));
-    const real = { ...answered, err: wordingOfAnnouncedVersion(answered.err) };
+    const real = { ...answered, out: wordingOfAnnouncedVersion(answered.out), err: wordingOfAnnouncedVersion(answered.err) };
     expect({ command, ...normalized(await this.simulated(command, input)) }).toEqual({ command, ...real });
   }
 }

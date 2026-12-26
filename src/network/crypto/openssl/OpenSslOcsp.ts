@@ -1,6 +1,6 @@
-import { bytesToFileText, bytesToHex, fileTextToBytes, } from '@/crypto/encoding';
+import { bytesToFileText, bytesToHex, fileTextToBytes } from '@/crypto/encoding';
 import { decodeOcspRequest, decodeOcspResponse, encodeOcspRequest, encodeOcspResponse, requestDataOf, responseDataOf } from '@/network/pki/der/OcspDer';
-import { canonicalSerial, } from '@/network/pki/der/X509Der';
+import { canonicalSerial } from '@/network/pki/der/X509Der';
 import {
   certIdIsIssuedBy, ocspCertIdFor, ocspCertIdForSerial, OCSP_REQUEST_CONTENT_TYPE, ocspReasonName, responderIdOf, sameCertId, signOcspResponse,
   type OcspCertId, type OcspHashAlgorithm, type OcspRequestMessage, type OcspResponseMessage, type OcspSingle,

@@ -8,7 +8,7 @@ import {
   answerRefusal, ATTRIBUTES_INTRODUCTION, REQUEST_INTRODUCTION, requestQuestions, type RequestPrompt, type RequestQuestions,
 } from '@/network/crypto/openssl/OpenSslReq';
 import { configString, parseOpensslConfig } from '@/network/crypto/openssl/OpenSslConfig';
-import { ENC_ALGOS } from '@/network/crypto/openssl/OpenSslEnc';
+import { opensslCipherNamed } from '@/network/crypto/openssl/OpenSslCiphers';
 import { isEncryptedPrivateKeyPem } from '@/network/pki/pem';
 
 export interface OpensslPlannerDevice {
@@ -152,10 +152,10 @@ function operandsOf(tokens: readonly string[], valued: ReadonlySet<string>): str
 function encryptionPlan(tokens: readonly string[], forced?: string): CommandInteractionPlan | null {
   const flags = new Set(tokens);
   if (['-k', '-kfile', '-pass', '-K', '-help'].some((flag) => flags.has(flag))) return null;
-  const algorithm = forced ?? Object.keys(ENC_ALGOS).find((name) => flags.has(`-${name}`));
-  if (algorithm === undefined) return null;
+  const cipher = [forced ?? '', ...tokens.filter((token) => token.startsWith('-')).map((token) => token.replace(/^--?/, ''))].map(opensslCipherNamed).find((found) => found !== undefined);
+  if (cipher === undefined) return null;
   const encrypting = !flags.has('-d');
-  const prompt = `enter ${algorithm.toUpperCase()} ${encrypting ? 'encryption' : 'decryption'} password:`;
+  const prompt = `enter ${cipher.label} ${encrypting ? 'encryption' : 'decryption'} password:`;
   return {
     steps: [
       ...secretSteps(prompt, 'enc_password', 0, encrypting),
@@ -382,7 +382,7 @@ export function buildOpensslInteractionPlan(
   const sub = tokens[1];
   if (sub === 'req') return requestPlan(tokens, device) ?? encryptedKeyPlan(tokens, device);
   if (sub === 'enc') return encryptionPlan(tokens);
-  if (sub !== undefined && ENC_ALGOS[sub] !== undefined) return encryptionPlan(tokens, sub);
+  if (sub !== undefined && opensslCipherNamed(sub) !== undefined) return encryptionPlan(tokens, sub);
   if (sub === 'passwd') return passwdPlan(tokens);
   if (sub === 'ca') return caSigningPlan(tokens, device) ?? authorityKeyPlan(tokens, device);
   if (sub === 'genrsa') return keyWritingPlan(tokens, '-passout');

@@ -1,5 +1,5 @@
 import {
-  AES_FAMILY, ARIA_FAMILY, BLOWFISH_FAMILY, CAMELLIA_FAMILY, CAST5_FAMILY, DES_FAMILY, RC2_FAMILY, SEED_FAMILY, SM4_FAMILY, TRIPLE_DES_FAMILY,
+  AES_FAMILY, ARIA_FAMILY, BLOWFISH_FAMILY, CAMELLIA_FAMILY, CAST5_FAMILY, DES_FAMILY, DESX_FAMILY, RC2_FAMILY, SEED_FAMILY, SM4_FAMILY, TRIPLE_DES_FAMILY,
   type BlockCipherFamily,
 } from './blockCiphers';
 import { createModeTransform, pkcs7Pad, pkcs7Unpad, type BlockMode } from './blockModes';
@@ -8,6 +8,7 @@ import { Rc4 } from './rc4';
 export interface NamedCipher {
   readonly keyLen: number;
   readonly ivLen: number;
+  readonly paddedBlock?: number;
   seal(key: Uint8Array, iv: Uint8Array, data: Uint8Array, padding?: boolean): Uint8Array;
   open(key: Uint8Array, iv: Uint8Array, data: Uint8Array, padding?: boolean): Uint8Array;
 }
@@ -19,6 +20,7 @@ export interface BlockCipherSuite {
 }
 
 const MODES: readonly BlockMode[] = ['cbc', 'ecb', 'ctr', 'cfb', 'ofb'];
+const SEGMENTED_MODES: readonly BlockMode[] = ['cfb1', 'cfb8'];
 const CHAINED_MODES: readonly BlockMode[] = ['cbc', 'ecb', 'cfb', 'ofb'];
 const KEY_SIZES: readonly (readonly [string, number])[] = [['128', 16], ['192', 24], ['256', 32]];
 
@@ -28,6 +30,7 @@ function blockCipher({ family, keyLength, mode }: BlockCipherSuite): NamedCipher
   return {
     keyLen: keyLength,
     ivLen: mode === 'ecb' ? 0 : size,
+    ...(padded ? { paddedBlock: size } : {}),
     seal: (key, iv, data, padding = true) => createModeTransform(mode, family.create(key), 'encrypt', iv).update(padded && padding ? pkcs7Pad(data, size) : data),
     open: (key, iv, data, padding = true) => {
       const plain = createModeTransform(mode, family.create(key), 'decrypt', iv).update(data);
@@ -45,14 +48,15 @@ function defaultSuites(): Record<string, BlockCipherSuite> {
   const suites: Record<string, BlockCipherSuite> = {};
   for (const [name, family] of [['aes', AES_FAMILY], ['camellia', CAMELLIA_FAMILY], ['aria', ARIA_FAMILY]] as const) {
     for (const [bits, keyLength] of KEY_SIZES) {
-      for (const mode of MODES) suites[`${name}-${bits}-${mode}`] = { family, keyLength, mode };
+      for (const mode of [...MODES, ...SEGMENTED_MODES]) suites[`${name}-${bits}-${mode}`] = { family, keyLength, mode };
     }
   }
-  for (const mode of MODES) {
+  for (const mode of CHAINED_MODES) {
     suites[`des-ede3-${mode}`] = { family: TRIPLE_DES_FAMILY, keyLength: 24, mode };
     suites[`des-ede-${mode}`] = { family: TRIPLE_DES_FAMILY, keyLength: 16, mode };
-    suites[`sm4-${mode}`] = { family: SM4_FAMILY, keyLength: 16, mode };
   }
+  for (const mode of MODES) suites[`sm4-${mode}`] = { family: SM4_FAMILY, keyLength: 16, mode };
+  for (const mode of SEGMENTED_MODES) suites[`des-ede3-${mode}`] = { family: TRIPLE_DES_FAMILY, keyLength: 24, mode };
   suites['des3'] = suites['des-ede3-cbc'];
   suites['des-ede3'] = suites['des-ede3-ecb'];
   suites['des-ede'] = suites['des-ede-ecb'];
@@ -64,7 +68,9 @@ function legacyProvider(): Record<string, NamedCipher> {
   const ciphers: Record<string, NamedCipher> = {
     rc4: streamCipher(16), 'rc4-40': streamCipher(5),
     'rc2-40-cbc': blockCipher({ family: RC2_FAMILY, keyLength: 5, mode: 'cbc' }), 'rc2-64-cbc': blockCipher({ family: RC2_FAMILY, keyLength: 8, mode: 'cbc' }),
+    'desx-cbc': blockCipher({ family: DESX_FAMILY, keyLength: 24, mode: 'cbc' }),
   };
+  for (const mode of SEGMENTED_MODES) ciphers[`des-${mode}`] = blockCipher({ family: DES_FAMILY, keyLength: 8, mode });
   for (const mode of CHAINED_MODES) {
     ciphers[`des-${mode}`] = blockCipher({ family: DES_FAMILY, keyLength: 8, mode });
     ciphers[`rc2-${mode}`] = blockCipher({ family: RC2_FAMILY, keyLength: 16, mode });

@@ -50,6 +50,7 @@ export interface CertificateVerifierOptions {
   readonly ocspScope?: 'leaf' | 'chain';
   readonly missingOcspOk?: boolean;
   readonly partialChain?: boolean;
+  readonly unconstrainedAnchors?: boolean;
 }
 
 export class CertificateVerifier {
@@ -68,6 +69,7 @@ export class CertificateVerifier {
   private readonly ocspScope: 'leaf' | 'chain';
   private readonly missingOcspOk: boolean;
   private readonly partialChain: boolean | undefined;
+  private readonly unconstrainedAnchors: boolean;
 
   anchorSubjects(): readonly string[] {
     return this.trustAnchors.map((anchor) => anchor.subject);
@@ -89,6 +91,7 @@ export class CertificateVerifier {
     this.ocspScope = opts.ocspScope ?? 'leaf';
     this.missingOcspOk = opts.missingOcspOk ?? false;
     this.partialChain = opts.partialChain;
+    this.unconstrainedAnchors = opts.unconstrainedAnchors ?? false;
   }
 
   verify(
@@ -108,8 +111,8 @@ export class CertificateVerifier {
     const path = this.path(cert, intermediates, {
       now, securityLevel: securityLevel ?? this.securityLevel, ...(purpose === undefined ? {} : { purpose: PURPOSE_NAMES[purpose] }),
       ...(this.checksLists() ? { revocation: this.revocationScope } : {}),
-    }, ({ kind, error, depth }) => {
-      if (kind !== 'failure' || this.tolerates(error)) return true;
+    }, ({ kind, error, depth, certificate }) => {
+      if (kind !== 'failure' || this.tolerates(error, certificate)) return true;
       failure ??= failedAt(depth, reasonForError(error));
       return false;
     });
@@ -137,7 +140,11 @@ export class CertificateVerifier {
     return this.revocationCheck !== 'none' && (this.revocationCheck !== 'ocsp' || this.crls.length > 0);
   }
 
-  private tolerates(error: VerifyErrorCode): boolean {
+  private tolerates(error: VerifyErrorCode, certificate: X509Certificate | null): boolean {
+    if (error === VERIFY_ERROR.INVALID_CA) {
+      return this.unconstrainedAnchors && certificate !== null && certificate.extensions.basicConstraints === undefined
+        && this.trustAnchors.some((anchor) => sameCertificate(anchor, certificate));
+    }
     if (error === VERIFY_ERROR.UNABLE_TO_GET_CRL) return this.crlMode !== 'crl-strict' || this.missingCrlOk;
     return (error === VERIFY_ERROR.CRL_HAS_EXPIRED || error === VERIFY_ERROR.CRL_NOT_YET_VALID) && (this.crlMode !== 'crl-strict' || this.allowStaleCrl);
   }

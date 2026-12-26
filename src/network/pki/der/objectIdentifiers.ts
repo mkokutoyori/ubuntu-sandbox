@@ -33,12 +33,20 @@ const REGISTERED_OBJECTS = `
 1.3.14.3.2.9|DES-CFB|des-cfb
 1.3.14.3.2.7|DES-CBC|des-cbc
 1.3.14.3.2.17|DES-EDE|des-ede
+|DES-EDE3|des-ede3
 1.3.6.1.4.1.188.7.1.1.2|IDEA-CBC|idea-cbc
+|IDEA-CFB|idea-cfb
+|IDEA-ECB|idea-ecb
 1.2.840.113549.3.2|RC2-CBC|rc2-cbc
+|RC2-ECB|rc2-ecb
+|RC2-CFB|rc2-cfb
+|RC2-OFB|rc2-ofb
 1.3.14.3.2.18|SHA|sha
 1.3.14.3.2.15|RSA-SHA|shaWithRSAEncryption
+|DES-EDE-CBC|des-ede-cbc
 1.2.840.113549.3.7|DES-EDE3-CBC|des-ede3-cbc
 1.3.14.3.2.8|DES-OFB|des-ofb
+|IDEA-OFB|idea-ofb
 1.2.840.113549.1.9|pkcs9
 1.2.840.113549.1.9.1|emailAddress
 1.2.840.113549.1.9.2|unstructuredName
@@ -52,6 +60,10 @@ const REGISTERED_OBJECTS = `
 2.16.840.1.113730|Netscape|Netscape Communications Corp.
 2.16.840.1.113730.1|nsCertExt|Netscape Certificate Extension
 2.16.840.1.113730.2|nsDataType|Netscape Data Type
+|DES-EDE-CFB|des-ede-cfb
+|DES-EDE3-CFB|des-ede3-cfb
+|DES-EDE-OFB|des-ede-ofb
+|DES-EDE3-OFB|des-ede3-ofb
 1.3.14.3.2.26|SHA1|sha1
 1.2.840.113549.1.1.5|RSA-SHA1|sha1WithRSAEncryption
 1.3.14.3.2.13|DSA-SHA|dsaWithSHA
@@ -68,6 +80,7 @@ const REGISTERED_OBJECTS = `
 2.16.840.1.113730.1.12|nsSslServerName|Netscape SSL Server Name
 2.16.840.1.113730.1.13|nsComment|Netscape Comment
 2.16.840.1.113730.2.5|nsCertSequence|Netscape Certificate Sequence
+|DESX-CBC|desx-cbc
 2.5.29|id-ce
 2.5.29.14|subjectKeyIdentifier|X509v3 Subject Key Identifier
 2.5.29.15|keyUsage|X509v3 Key Usage
@@ -79,8 +92,13 @@ const REGISTERED_OBJECTS = `
 2.5.29.32|certificatePolicies|X509v3 Certificate Policies
 2.5.29.35|authorityKeyIdentifier|X509v3 Authority Key Identifier
 1.3.6.1.4.1.3029.1.2|BF-CBC|bf-cbc
+|BF-ECB|bf-ecb
+|BF-CFB|bf-cfb
+|BF-OFB|bf-ofb
 2.5.8.3.101|MDC2|mdc2
 2.5.8.3.100|RSA-MDC2|mdc2WithRSA
+|RC4-40|rc4-40
+|RC2-40-CBC|rc2-40-cbc
 2.5.4.42|GN|givenName
 2.5.4.4|SN|surname
 2.5.4.43|initials
@@ -91,13 +109,20 @@ const REGISTERED_OBJECTS = `
 2.5.4.12|title
 2.5.4.13|description
 1.2.840.113533.7.66.10|CAST5-CBC|cast5-cbc
+|CAST5-ECB|cast5-ecb
+|CAST5-CFB|cast5-cfb
+|CAST5-OFB|cast5-ofb
 1.2.840.113533.7.66.12|pbeWithMD5AndCast5CBC
 1.2.840.10040.4.3|DSA-SHA1|dsaWithSHA1
+|MD5-SHA1|md5-sha1
 1.3.14.3.2.29|RSA-SHA1-2|sha1WithRSA
 1.2.840.10040.4.1|DSA|dsaEncryption
 1.3.36.3.2.1|RIPEMD160|ripemd160
 1.3.36.3.3.1.2|RSA-RIPEMD160|ripemd160WithRSA
 1.2.840.113549.3.8|RC5-CBC|rc5-cbc
+|RC5-ECB|rc5-ecb
+|RC5-CFB|rc5-cfb
+|RC5-OFB|rc5-ofb
 1.2.840.113549.1.9.16.3.8|ZLIB|zlib compression
 2.5.29.37|extendedKeyUsage|X509v3 Extended Key Usage
 1.3.6.1.5.5.7|PKIX
@@ -139,6 +164,7 @@ const REGISTERED_OBJECTS = `
 1.2.840.113549.2.7|hmacWithSHA1
 1.3.6.1.5.5.7.2.1|id-qt-cps|Policy Qualifier CPS
 1.3.6.1.5.5.7.2.2|id-qt-unotice|Policy Qualifier User Notice
+|RC2-64-CBC|rc2-64-cbc
 1.2.840.113549.1.9.15|SMIME-CAPS|S/MIME Capabilities
 1.2.840.113549.1.5.4|PBE-MD2-RC2-64|pbeWithMD2AndRC2-CBC
 1.2.840.113549.1.5.6|PBE-MD5-RC2-64|pbeWithMD5AndRC2-CBC
@@ -153,6 +179,7 @@ const REGISTERED_OBJECTS = `
 1.3.6.1.5.5.7.48.1|OCSP
 1.3.6.1.5.5.7.48.2|caIssuers|CA Issuers
 1.3.6.1.5.5.7.3.9|OCSPSigning|OCSP Signing
+|ISO|iso
 1.2|member-body|ISO Member Body
 1.2.840|ISO-US|ISO US Member Body
 1.2.840.10040|X9-57|X9.57
@@ -363,6 +390,7 @@ const REGISTERED_OBJECTS = `
 1.3.6.1.4.1.1466.344|dcobject|dcObject
 0.9.2342.19200300.100.1.25|DC|domainComponent
 0.9.2342.19200300.100.4.13|domain|Domain
+|NULL
 2.5.1.5|selected-attribute-types|Selected Attribute Types
 2.5.1.5.55|clearance
 1.2.840.113549.1.1.3|RSA-MD4|md4WithRSAEncryption
@@ -373,6 +401,7 @@ const REGISTERED_OBJECTS = `
 2.5.29.36|policyConstraints|X509v3 Policy Constraints
 2.5.29.55|targetInformation|X509v3 AC Targeting
 2.5.29.56|noRevAvail|X509v3 No Revocation Available
+|NULL
 1.2.840.10045|ansi-X9-62|ANSI X9.62
 1.2.840.10045.1.1|prime-field
 1.2.840.10045.1.2|characteristic-two-field
@@ -612,9 +641,21 @@ const REGISTERED_OBJECTS = `
 2.23.42.8.6011|set-brand-Novus
 1.2.840.113549.3.10|DES-CDMF|des-cdmf
 1.2.840.113549.1.1.6|rsaOAEPEncryptionSET
+|ITU-T|itu-t
+|JOINT-ISO-ITU-T|joint-iso-itu-t
 2.23|international-organizations|International Organizations
 1.3.6.1.4.1.311.20.2.2|msSmartcardLogin|Microsoft Smartcard Login
 1.3.6.1.4.1.311.20.2.3|msUPN|Microsoft User Principal Name
+|AES-128-CFB1|aes-128-cfb1
+|AES-192-CFB1|aes-192-cfb1
+|AES-256-CFB1|aes-256-cfb1
+|AES-128-CFB8|aes-128-cfb8
+|AES-192-CFB8|aes-192-cfb8
+|AES-256-CFB8|aes-256-cfb8
+|DES-CFB1|des-cfb1
+|DES-CFB8|des-cfb8
+|DES-EDE3-CFB1|des-ede3-cfb1
+|DES-EDE3-CFB8|des-ede3-cfb8
 2.5.4.9|street|streetAddress
 2.5.4.17|postalCode
 1.3.6.1.5.5.7.21|id-ppl
@@ -704,6 +745,8 @@ const REGISTERED_OBJECTS = `
 2.5.29.32.0|anyPolicy|X509v3 Any Policy
 2.5.29.33|policyMappings|X509v3 Policy Mappings
 2.5.29.54|inhibitAnyPolicy|X509v3 Inhibit Any Policy
+|Oakley-EC2N-3|ipsec3
+|Oakley-EC2N-4|ipsec4
 1.2.392.200011.61.1.1.1.2|CAMELLIA-128-CBC|camellia-128-cbc
 1.2.392.200011.61.1.1.1.3|CAMELLIA-192-CBC|camellia-192-cbc
 1.2.392.200011.61.1.1.1.4|CAMELLIA-256-CBC|camellia-256-cbc
@@ -713,6 +756,12 @@ const REGISTERED_OBJECTS = `
 0.3.4401.5.3.1.9.4|CAMELLIA-128-CFB|camellia-128-cfb
 0.3.4401.5.3.1.9.24|CAMELLIA-192-CFB|camellia-192-cfb
 0.3.4401.5.3.1.9.44|CAMELLIA-256-CFB|camellia-256-cfb
+|CAMELLIA-128-CFB1|camellia-128-cfb1
+|CAMELLIA-192-CFB1|camellia-192-cfb1
+|CAMELLIA-256-CFB1|camellia-256-cfb1
+|CAMELLIA-128-CFB8|camellia-128-cfb8
+|CAMELLIA-192-CFB8|camellia-192-cfb8
+|CAMELLIA-256-CFB8|camellia-256-cfb8
 0.3.4401.5.3.1.9.3|CAMELLIA-128-OFB|camellia-128-ofb
 0.3.4401.5.3.1.9.23|CAMELLIA-192-OFB|camellia-192-ofb
 0.3.4401.5.3.1.9.43|CAMELLIA-256-OFB|camellia-256-ofb
@@ -758,6 +807,7 @@ const REGISTERED_OBJECTS = `
 1.2.643.2.2.19|gost2001|GOST R 34.10-2001
 1.2.643.2.2.20|gost94|GOST R 34.10-94
 1.2.643.2.2.21|gost89|GOST 28147-89
+|gost89-cnt
 1.2.643.2.2.22|gost-mac|GOST 28147-89 MAC
 1.2.643.2.2.23|prf-gostr3411-94|GOST R 34.11-94 PRF
 1.2.643.2.2.98|id-GostR3410-2001DH|GOST R 34.10-2001 DH
@@ -798,6 +848,7 @@ const REGISTERED_OBJECTS = `
 1.2.643.2.9.1.3.3|id-GostR3411-94-with-GostR3410-94-cc|GOST R 34.11-94 with GOST R 34.10-94 Cryptocom
 1.2.643.2.9.1.3.4|id-GostR3411-94-with-GostR3410-2001-cc|GOST R 34.11-94 with GOST R 34.10-2001 Cryptocom
 1.2.643.2.9.1.8.1|id-GostR3410-2001-ParamSet-cc|GOST R 3410-2001 Parameter Set Cryptocom
+|HMAC|hmac
 1.3.6.1.4.1.311.17.2|LocalKeySet|Microsoft Local Key set
 2.5.29.46|freshestCRL|X509v3 Freshest CRL
 1.3.6.1.5.5.7.8.3|id-on-permanentIdentifier|Permanent Identifier
@@ -836,6 +887,7 @@ const REGISTERED_OBJECTS = `
 2.5.4.53|deltaRevocationList
 2.5.4.54|dmdName
 1.2.840.113549.1.9.16.3.9|id-alg-PWRI-KEK
+|CMAC|cmac
 2.16.840.1.101.3.4.1.6|id-aes128-GCM|aes-128-gcm
 2.16.840.1.101.3.4.1.7|id-aes128-CCM|aes-128-ccm
 2.16.840.1.101.3.4.1.8|id-aes128-wrap-pad
@@ -845,6 +897,9 @@ const REGISTERED_OBJECTS = `
 2.16.840.1.101.3.4.1.46|id-aes256-GCM|aes-256-gcm
 2.16.840.1.101.3.4.1.47|id-aes256-CCM|aes-256-ccm
 2.16.840.1.101.3.4.1.48|id-aes256-wrap-pad
+|AES-128-CTR|aes-128-ctr
+|AES-192-CTR|aes-192-ctr
+|AES-256-CTR|aes-256-ctr
 1.2.392.200011.61.1.1.3.2|id-camellia128-wrap
 1.2.392.200011.61.1.1.3.3|id-camellia192-wrap
 1.2.392.200011.61.1.1.3.4|id-camellia256-wrap
@@ -853,6 +908,10 @@ const REGISTERED_OBJECTS = `
 1.2.840.113549.1.1.10|RSASSA-PSS|rsassaPss
 1.3.111.2.1619.0.1.1|AES-128-XTS|aes-128-xts
 1.3.111.2.1619.0.1.2|AES-256-XTS|aes-256-xts
+|RC4-HMAC-MD5|rc4-hmac-md5
+|AES-128-CBC-HMAC-SHA1|aes-128-cbc-hmac-sha1
+|AES-192-CBC-HMAC-SHA1|aes-192-cbc-hmac-sha1
+|AES-256-CBC-HMAC-SHA1|aes-256-cbc-hmac-sha1
 1.2.840.113549.1.1.7|RSAES-OAEP|rsaesOaep
 1.2.840.10046.2.1|dhpublicnumber|X9.42 DH
 1.3.36.3.3.2.8.1.1.1|brainpoolP160r1
@@ -880,6 +939,11 @@ const REGISTERED_OBJECTS = `
 1.3.132.1.14.1|dhSinglePass-cofactorDH-sha256kdf-scheme
 1.3.132.1.14.2|dhSinglePass-cofactorDH-sha384kdf-scheme
 1.3.132.1.14.3|dhSinglePass-cofactorDH-sha512kdf-scheme
+|dh-std-kdf
+|dh-cofactor-kdf
+|AES-128-CBC-HMAC-SHA256|aes-128-cbc-hmac-sha256
+|AES-192-CBC-HMAC-SHA256|aes-192-cbc-hmac-sha256
+|AES-256-CBC-HMAC-SHA256|aes-256-cbc-hmac-sha256
 1.3.6.1.4.1.11129.2.4.2|ct_precert_scts|CT Precertificate SCTs
 1.3.6.1.4.1.11129.2.4.3|ct_precert_poison|CT Precertificate Poison
 1.3.6.1.4.1.11129.2.4.4|ct_precert_signer|CT Precertificate Signer
@@ -887,6 +951,9 @@ const REGISTERED_OBJECTS = `
 1.3.6.1.4.1.311.60.2.1.1|jurisdictionL|jurisdictionLocalityName
 1.3.6.1.4.1.311.60.2.1.2|jurisdictionST|jurisdictionStateOrProvinceName
 1.3.6.1.4.1.311.60.2.1.3|jurisdictionC|jurisdictionCountryName
+|AES-128-OCB|aes-128-ocb
+|AES-192-OCB|aes-192-ocb
+|AES-256-OCB|aes-256-ocb
 0.3.4401.5.3.1.9.6|CAMELLIA-128-GCM|camellia-128-gcm
 0.3.4401.5.3.1.9.7|CAMELLIA-128-CCM|camellia-128-ccm
 0.3.4401.5.3.1.9.9|CAMELLIA-128-CTR|camellia-128-ctr
@@ -901,6 +968,8 @@ const REGISTERED_OBJECTS = `
 0.3.4401.5.3.1.9.50|CAMELLIA-256-CMAC|camellia-256-cmac
 1.3.6.1.4.1.11591.4.11|id-scrypt|scrypt
 1.2.643.7.1|id-tc26
+|gost89-cnt-12
+|gost-mac-12
 1.2.643.7.1.1|id-tc26-algorithms
 1.2.643.7.1.1.1|id-tc26-sign
 1.2.643.7.1.1.1.1|gost2012_256|GOST R 34.10-2012 with 256 bit modulus
@@ -933,7 +1002,19 @@ const REGISTERED_OBJECTS = `
 1.2.643.100.3|SNILS
 1.2.643.100.111|subjectSignTool|Signing Tool of Subject
 1.2.643.100.112|issuerSignTool|Signing Tool of Issuer
+|gost89-cbc
+|gost89-ecb
+|gost89-ctr
+|kuznyechik-ecb
+|kuznyechik-ctr
+|kuznyechik-ofb
+|kuznyechik-cbc
+|kuznyechik-cfb
+|kuznyechik-mac
+|ChaCha20-Poly1305|chacha20-poly1305
+|ChaCha20|chacha20
 1.3.6.1.5.5.7.1.24|tlsfeature|TLS Feature
+|TLS1-PRF|tls1-prf
 1.3.6.1.5.5.7.3.17|ipsecIKE|ipsec Internet Key Exchange
 1.3.6.1.5.5.7.3.18|capwapAC|Ctrl/provision WAP Access
 1.3.6.1.5.5.7.3.19|capwapWTP|Ctrl/Provision WAP Termination
@@ -948,11 +1029,33 @@ const REGISTERED_OBJECTS = `
 1.3.6.1.5.2.3.5|pkInitKDC|Signing KDC Response
 1.3.101.110|X25519
 1.3.101.111|X448
+|HKDF|hkdf
+|KxRSA|kx-rsa
+|KxECDHE|kx-ecdhe
+|KxDHE|kx-dhe
+|KxECDHE-PSK|kx-ecdhe-psk
+|KxDHE-PSK|kx-dhe-psk
+|KxRSA_PSK|kx-rsa-psk
+|KxPSK|kx-psk
+|KxSRP|kx-srp
+|KxGOST|kx-gost
+|AuthRSA|auth-rsa
+|AuthECDSA|auth-ecdsa
+|AuthPSK|auth-psk
+|AuthDSS|auth-dss
+|AuthGOST01|auth-gost01
+|AuthGOST12|auth-gost12
+|AuthSRP|auth-srp
+|AuthNULL|auth-null
 1.3.6.1.4.1.1722.12.2.1.16|BLAKE2b512|blake2b512
 1.3.6.1.4.1.1722.12.2.2.8|BLAKE2s256|blake2s256
 1.2.840.113549.1.9.16.1.19|id-smime-ct-contentCollection
 1.2.840.113549.1.9.16.1.23|id-smime-ct-authEnvelopedData
 1.2.840.113549.1.9.16.1.28|id-ct-xml
+|Poly1305|poly1305
+|SipHash|siphash
+|KxANY|kx-any
+|AuthANY|auth-any
 1.2.410.200046.1.1.1|ARIA-128-ECB|aria-128-ecb
 1.2.410.200046.1.1.2|ARIA-128-CBC|aria-128-cbc
 1.2.410.200046.1.1.3|ARIA-128-CFB|aria-128-cfb
@@ -968,6 +1071,12 @@ const REGISTERED_OBJECTS = `
 1.2.410.200046.1.1.13|ARIA-256-CFB|aria-256-cfb
 1.2.410.200046.1.1.14|ARIA-256-OFB|aria-256-ofb
 1.2.410.200046.1.1.15|ARIA-256-CTR|aria-256-ctr
+|ARIA-128-CFB1|aria-128-cfb1
+|ARIA-192-CFB1|aria-192-cfb1
+|ARIA-256-CFB1|aria-256-cfb1
+|ARIA-128-CFB8|aria-128-cfb8
+|ARIA-192-CFB8|aria-192-cfb8
+|ARIA-256-CFB8|aria-256-cfb8
 1.2.840.113549.1.9.16.2.47|id-smime-aa-signingCertificateV2
 1.3.101.112|ED25519
 1.3.101.113|ED448
@@ -1008,6 +1117,11 @@ const REGISTERED_OBJECTS = `
 1.2.410.200046.1.1.34|ARIA-128-GCM|aria-128-gcm
 1.2.410.200046.1.1.35|ARIA-192-GCM|aria-192-gcm
 1.2.410.200046.1.1.36|ARIA-256-GCM|aria-256-gcm
+|ffdhe2048
+|ffdhe3072
+|ffdhe4096
+|ffdhe6144
+|ffdhe8192
 1.3.6.1.5.5.7.3.27|cmcCA|CMC Certificate Authority
 1.3.6.1.5.5.7.3.28|cmcRA|CMC Registration Authority
 1.2.156.10197.1.104.1|SM4-ECB|sm4-ecb
@@ -1064,18 +1178,38 @@ const REGISTERED_OBJECTS = `
 1.2.643.7.1.2.1.1.2|id-tc26-gost-3410-2012-256-paramSetB|GOST R 34.10-2012 (256 bit) ParamSet B
 1.2.643.7.1.2.1.1.3|id-tc26-gost-3410-2012-256-paramSetC|GOST R 34.10-2012 (256 bit) ParamSet C
 1.2.643.7.1.2.1.1.4|id-tc26-gost-3410-2012-256-paramSetD|GOST R 34.10-2012 (256 bit) ParamSet D
+|magma-ecb
+|magma-ctr
+|magma-ofb
+|magma-cbc
+|magma-cfb
+|magma-mac
 1.2.840.113549.2.12|hmacWithSHA512-224
 1.2.840.113549.2.13|hmacWithSHA512-256
 1.0.9797.3.4|GMAC|gmac
 2.16.840.1.101.3.4.2.19|KMAC128|kmac128
 2.16.840.1.101.3.4.2.20|KMAC256|kmac256
+|AES-128-SIV|aes-128-siv
+|AES-192-SIV|aes-192-siv
+|AES-256-SIV|aes-256-siv
 1.3.6.1.4.1.1722.12.2.1|BLAKE2BMAC|blake2bmac
 1.3.6.1.4.1.1722.12.2.2|BLAKE2SMAC|blake2smac
+|SSHKDF|sshkdf
 1.2.156.10197.1.501|SM2-SM3|SM2-with-SM3
+|SSKDF|sskdf
+|X963KDF|x963kdf
+|X942KDF|x942kdf
 1.3.6.1.5.5.7.8.9|id-on-SmtpUTF8Mailbox|Smtp UTF8 Mailbox
 1.3.6.1.5.5.7.8.5|id-on-xmppAddr|XmppAddr
 1.3.6.1.5.5.7.8.7|id-on-dnsSRV|SRVName
 1.3.6.1.5.5.7.8.8|id-on-NAIRealm|NAIRealm
+|modp_1536
+|modp_2048
+|modp_3072
+|modp_4096
+|modp_6144
+|modp_8192
+|KxGOST18|kx-gost18
 1.3.6.1.5.5.7.3.29|cmcArchive|CMC Archive Server
 1.3.6.1.5.5.7.3.30|id-kp-bgpsec-router|BGPsec Router
 1.3.6.1.5.5.7.3.31|id-kp-BrandIndicatorforMessageIdentification|Brand Indicator for Message Identification
@@ -1107,17 +1241,19 @@ const REGISTERED_OBJECTS = `
 1.2.840.113549.1.9.16.1.48|id-ct-signedChecklist
 `;
 
-interface Registry { readonly identifiers: Map<string, NamedObject>; readonly names: Map<string, NamedObject> }
+interface Registry { readonly all: readonly NamedObject[]; readonly identifiers: Map<string, NamedObject>; readonly names: Map<string, NamedObject> }
 
 let loaded: Registry | null = null;
 
 function registry(): Registry {
   if (loaded === null) {
-    const objects = REGISTERED_OBJECTS.trim().split('\n').map((row): NamedObject => {
+    const all = REGISTERED_OBJECTS.trim().split('\n').map((row): NamedObject => {
       const [oid, shortName, longName = shortName] = row.split('|');
       return { oid, shortName, longName };
     });
+    const objects = all.filter((object) => object.oid !== '');
     loaded = {
+      all,
       identifiers: new Map(objects.map((object) => [object.oid, object])),
       names: new Map([
         ...objects.map((object) => [object.longName, object] as const), ...objects.map((object) => [object.shortName, object] as const),
@@ -1125,6 +1261,10 @@ function registry(): Registry {
     };
   }
   return loaded;
+}
+
+export function registeredObjects(): readonly NamedObject[] {
+  return registry().all;
 }
 
 export function objectByIdentifier(oid: string): NamedObject | undefined {

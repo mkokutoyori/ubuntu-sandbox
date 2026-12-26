@@ -28,7 +28,7 @@ const OPERATIONS: readonly Operation[] = ['sign', 'verify', 'verifyrecover', 'en
 const PRIVATE_OPERATIONS: ReadonlySet<Operation> = new Set(['sign', 'decrypt', 'derive']);
 const EVP_MAX_MD_SIZE = 64;
 
-const PKEYUTL_TABLE: OptionTable = {
+export const PKEYUTL_TABLE: OptionTable = {
   prog: 'pkeyutl',
   entries: [
     section('General'), HELP_OPTION, option('engine', 's', 'Use engine, possibly a hardware device'),
@@ -273,7 +273,7 @@ export function runPkeyutl(host: OpenSslHost, argv: readonly string[]): OpenSslR
 
 const RSAUTL_NOTICE = "The command rsautl was deprecated in version 3.0. Use 'pkeyutl' instead.";
 
-const RSAUTL_TABLE: OptionTable = {
+export const RSAUTL_TABLE: OptionTable = {
   prog: 'rsautl',
   entries: [
     section('General'), HELP_OPTION,

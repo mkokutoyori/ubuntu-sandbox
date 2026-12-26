@@ -128,6 +128,7 @@ function linuxOpenSslHost(ctx: LinuxCommandContext, stdin?: string): OpenSslHost
       return { stop: () => session.stop() };
     },
     processId: () => ctx.executor.logMgr.allocatePid(),
+    processor: () => ({ vendor: ctx.executor.hardware.cpu.vendor, flags: ctx.executor.hardware.cpu.flags }),
     workingDirectory: () => ctx.executor.getCwd(),
     environmentVariable: (name) => ctx.executor.commandEnvironment()[name] ?? null,
     serveTlsStream: (port, tls, events) => {

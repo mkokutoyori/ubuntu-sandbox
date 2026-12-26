@@ -24,9 +24,15 @@ function repeatToMultiple(bytes: Uint8Array, block: number): Uint8Array {
 export function pkcs12Kdf(
   hash: HashAlgorithm, password: string | null, salt: Uint8Array, iterations: number, id: number, length: number,
 ): Uint8Array {
+  return pkcs12KdfOfBytes(hash, pkcs12Password(password), salt, iterations, id, length);
+}
+
+export function pkcs12KdfOfBytes(
+  hash: HashAlgorithm, password: Uint8Array, salt: Uint8Array, iterations: number, id: number, length: number,
+): Uint8Array {
   const { blockSize, digestSize } = hash;
   const diversifier = new Uint8Array(blockSize).fill(id);
-  const mixed = concatBytes([repeatToMultiple(salt, blockSize), repeatToMultiple(pkcs12Password(password), blockSize)]);
+  const mixed = concatBytes([repeatToMultiple(salt, blockSize), repeatToMultiple(password, blockSize)]);
   const out = new Uint8Array(Math.ceil(length / digestSize) * digestSize);
   for (let block = 0; block * digestSize < length; block++) {
     let digest = concatBytes([diversifier, mixed]);

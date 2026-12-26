@@ -440,7 +440,7 @@ describe('§P5 — la PKI de labo : ca, révocation, CRL', () => {
       .toContain('No Revoked Certificates.');
   });
 
-  it('révoquer un certificat étranger à l\'index est refusé', async () => {
+  it('révoquer un certificat étranger à l\'index l\'y ajoute puis le révoque (do_revoke, apps/ca.c)', async () => {
     const srv = await autorite('CA5');
     await srv.executeCommand(
       'openssl req -x509 -newkey rsa:2048 -keyout /tmp/e.key -out /tmp/etranger.crt '
@@ -449,7 +449,8 @@ describe('§P5 — la PKI de labo : ca, révocation, CRL', () => {
     const out = await srv.executeCommand(
       `${CA_COMMAND} -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key -revoke /tmp/etranger.crt`);
 
-    expect(out).toContain('is not in the index');
+    expect(out).toMatch(/Adding Entry with serial number [0-9A-F]+ to DB for \/CN=etranger\nRevoking Certificate [0-9A-F]+\.\nData Base Updated/);
+    expect(await srv.executeCommand('cat /etc/ssl/CA/index.txt')).toMatch(/^R\t.*\/CN=etranger$/m);
   });
 
   it('la CRL nomme son émetteur', async () => {

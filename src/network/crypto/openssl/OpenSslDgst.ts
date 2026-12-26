@@ -82,8 +82,10 @@ function verificationKey(host: OpenSslHost, path: string, usePublic: boolean, pa
   return loadedKey.ok === false ? loadedKey : { ok: true, value: publicKeyOf(loadedKey.value) };
 }
 
+export const digestTable = (prog: string): OptionTable => ({ prog, entries: DGST_ENTRIES });
+
 export function runDgst(host: OpenSslHost, argv: readonly string[], prog = 'dgst'): OpenSslResult {
-  const table: OptionTable = { prog, entries: DGST_ENTRIES };
+  const table = digestTable(prog);
   const parsed = parseCommandLine(table, argv);
   if (parsed.ok === false) return parsed.result;
   const { line } = parsed;
@@ -201,7 +203,7 @@ export function runDgst(host: OpenSslHost, argv: readonly string[], prog = 'dgst
   return finishWith(host, { path: line.value('out'), mode: binary && signing?.kind !== 'verify' ? 'binary' : 'text' }, output, messages.join('\n'), status);
 }
 
-const RAND_TABLE: OptionTable = {
+export const RAND_TABLE: OptionTable = {
   prog: 'rand',
   entries: [
     header('Usage: %s [options] num\n'),

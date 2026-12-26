@@ -1,6 +1,6 @@
 import { factsOf } from '@/network/pki/validation/CertificateFacts';
 import { PathValidation, type PathCallback, type PathEvent, type PathParameters, type PathResult, type PathSources } from '@/network/pki/validation/PathValidation';
-import { PURPOSES, } from '@/network/pki/validation/purposes';
+import { PURPOSES } from '@/network/pki/validation/purposes';
 import { VERIFY_ERROR, verifyErrorText, type VerifyErrorCode } from '@/network/pki/validation/verificationErrors';
 import type { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
 import { nameStyleFrom, printedName, type NamePrintingStyle } from '@/network/pki/der/NamePrinting';
@@ -16,7 +16,7 @@ import { header, HELP_OPTION, option, optionHelp, parameters, parseCommandLine, 
 import { trustStoreFrom, type TrustStore } from './OpenSslTrust';
 import { pathParametersFrom, policiesText, VALIDATION_OPTIONS, VERIFICATION_NAMES } from './OpenSslVerificationOptions';
 
-const VERIFY_TABLE: OptionTable = {
+export const VERIFY_TABLE: OptionTable = {
   prog: 'verify',
   entries: [
     header('Usage: %s [options] [cert...]\n'),
