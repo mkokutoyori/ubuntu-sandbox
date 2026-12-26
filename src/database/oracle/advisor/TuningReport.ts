@@ -1,7 +1,7 @@
 import { formatPlan, parsePlanFormat } from '../plan/PlanFormatter';
 import type { ExecutionPlan } from '../plan/ExecutionPlan';
 import { sqlIdentity } from '../views/sqlId';
-import { lastExecution, parameterOf, TUNING_EXECUTION, type AdvisorTask, type TaskExecution } from './AdvisorTasks';
+import { lastExecution, parameterOf, TUNING_EXECUTION, type TaskExecution, type TuningTask } from './AdvisorTasks';
 import { createIndexText, findingText } from './findingTexts';
 import type { TuningFinding } from './SqlTuningAdvisor';
 
@@ -41,7 +41,7 @@ const indented = (text: string, width: number): string[] => wrapped(text, ' '.re
 const underlined = (title: string, margin = ''): string[] => [`${margin}${title}`, `${margin}${'-'.repeat(title.length)}`];
 const sectionTitle = (title: string): string[] => [RULE, title, RULE];
 
-function generalInformation(task: AdvisorTask, execution: TaskExecution, { level, timeText }: ReportOptions): string[] {
+function generalInformation(task: TuningTask, execution: TaskExecution<TuningOutcome>, { level, timeText }: ReportOptions): string[] {
   const field = (name: string, value: string): string => `${name.padEnd(19)}: ${value}`;
   const detailed = level === 'ALL';
   return [
@@ -54,7 +54,7 @@ function generalInformation(task: AdvisorTask, execution: TaskExecution, { level
   ];
 }
 
-function statementLines({ schema, sqlText }: AdvisorTask): string[] {
+function statementLines({ schema, sqlText }: TuningTask): string[] {
   const label = 'SQL Text   : ';
   const margin = ' '.repeat(label.length);
   const text = sqlText.split('\n').flatMap((line, at) => wrapped(line, at === 0 ? label : margin, margin, STATEMENT_WIDTH));
@@ -95,7 +95,7 @@ function informationSection(outcome: TaskExecution['outcome']): string[] {
   return notes.length === 0 ? [] : [...sectionTitle('ADDITIONAL INFORMATION SECTION'), ...notes.flatMap(note => wrapped(note, '- ', '  ')), ''];
 }
 
-export function tuningReport(task: AdvisorTask, execution: TaskExecution, options: ReportOptions): string {
+export function tuningReport(task: TuningTask, execution: TaskExecution<TuningOutcome>, options: ReportOptions): string {
   const { outcome } = execution;
   const wants = (section: ReportSection): boolean => options.section === 'ALL' || options.section === 'SUMMARY' || options.section === section;
   const found = [
@@ -119,7 +119,7 @@ const SCRIPT_BANNER = [
   '-----------------------------------------------------------------',
 ];
 
-export function tuningScript(task: AdvisorTask, kinds: readonly string[]): string {
+export function tuningScript(task: TuningTask, kinds: readonly string[]): string {
   const findings = lastExecution(task)?.outcome.findings ?? [];
   const wanted = findings.filter(({ kind }) => kinds.includes('ALL') || kinds.includes(KIND_OF_SCRIPT[kind] ?? ''));
   const commands = wanted.flatMap(finding => {

@@ -806,9 +806,11 @@ export interface DropTableStatement extends ASTNode {
   purge?: boolean;
 }
 
+export type TruncatedStorage = 'DROP' | 'DROP ALL' | 'REUSE';
+
 export interface TruncateTableStatement extends ASTNode {
   type: 'TruncateTableStatement';
-  reuseStorage?: boolean;
+  storage?: TruncatedStorage;
   schema?: string;
   name: string;
   nameOffset?: number;

@@ -1,0 +1,100 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Index created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+SEGMENT_NAME SEGMENT_TYPE           BLOCKS
+------------ ------------------ ----------
+ZPK          INDEX                       8
+ZT           TABLE                       8
+ZTI          INDEX                       8
+
+
+Table truncated.
+
+
+SEGMENT_NAME SEGMENT_TYPE           BLOCKS
+------------ ------------------ ----------
+ZPK          INDEX                       8
+ZT           TABLE                       8
+ZTI          INDEX                       8
+
+
+TABLE_NAME   SEG
+------------ ---
+ZT           YES
+
+
+Table truncated.
+
+
+no rows selected
+
+
+TABLE_NAME   SEG
+------------ ---
+ZT           NO
+
+
+INDEX_NAME   SEG
+------------ ---
+ZPK          NO
+ZTI          NO
+
+truncate table zt drop all
+                         *
+ERROR at line 1:
+ORA-03291: Invalid truncate option - missing STORAGE keyword
+
+
+truncate table zt all storage
+                  *
+ERROR at line 1:
+ORA-03291: Invalid truncate option - missing STORAGE keyword
+
+
+truncate table zt reuse all storage
+                        *
+ERROR at line 1:
+ORA-03291: Invalid truncate option - missing STORAGE keyword
+
+
+truncate table zt drop storage reuse storage
+                               *
+ERROR at line 1:
+ORA-03291: Invalid truncate option - missing STORAGE keyword
+
+
+truncate table zt drop storage zorglub
+                               *
+ERROR at line 1:
+ORA-03291: Invalid truncate option - missing STORAGE keyword
+
+
+
+1 row created.
+
+
+SEGMENT_NAME SEGMENT_TYPE           BLOCKS
+------------ ------------------ ----------
+ZPK          INDEX                       8
+ZT           TABLE                       8
+ZTI          INDEX                       8
+
+
+User dropped.
+

@@ -38,6 +38,29 @@ function layoutOf(storage: OracleStorage, meta: TableMeta, lastSerial: number): 
   return layout;
 }
 
+export function rowsPerBlockOf(meta: TableMeta): number {
+  return layouts.get(meta)?.rowsPerBlock ?? rowsPerBlock(averageRowLengthOf(meta));
+}
+
+export function rowsPerDataBlock(storage: OracleStorage, meta: TableMeta, blocks: number): number[] {
+  const rows = storage.getRows(meta.schema, meta.name);
+  numberStoredRows(meta, rows);
+  const perBlock = rowsPerBlockOf(meta);
+  const counts = new Array<number>(blocks).fill(0);
+  let beyond = 0;
+  for (const serial of numberRows(meta, rows)) {
+    const block = Math.floor((serial - 1) / perBlock);
+    if (block < blocks) counts[block] += 1;
+    else beyond += 1;
+  }
+  for (let block = 0; beyond > 0 && block < blocks; block += 1) {
+    const taken = Math.min(beyond, perBlock - counts[block]);
+    counts[block] += taken;
+    beyond -= taken;
+  }
+  return counts;
+}
+
 export function rowAddresses(storage: OracleStorage, meta: TableMeta, rows: readonly StorageRow[]): RowAddress[] {
   numberStoredRows(meta, storage.getRows(meta.schema, meta.name));
   const serials = numberRows(meta, rows);

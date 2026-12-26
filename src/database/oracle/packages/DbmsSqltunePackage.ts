@@ -2,9 +2,10 @@ import type { CallArg } from '../plsql/PlsqlAst';
 import { answered, PackageArguments, type PackageCallSite, type PackageOutcome } from '../plsql/PackageArguments';
 import type { OracleError } from '../../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
-import { COMPREHENSIVE, lastExecution, type AdvisorTask, type AdvisorTasks, type TaskExecution } from '../advisor/AdvisorTasks';
+import { COMPREHENSIVE, isTuning, lastExecution, recommendedShrinks, type AdvisorTask, type AdvisorTasks, type SegmentTask, type TaskExecution, type TuningTask } from '../advisor/AdvisorTasks';
+import { TABLESPACE_OBJECT, type SegmentAdvisor } from '../advisor/SegmentAdvisor';
 import { REPORT_LEVELS, REPORT_SECTIONS, SCRIPT_KINDS, tuningReport, tuningScript, type ReportLevel, type ReportSection } from '../advisor/TuningReport';
-import { TASK_PARAMETERS } from '../advisor/taskParameters';
+import { ADVISOR_NAMES, isAdvisorObjectType, SEGMENT_ADVISOR, taskParametersOf } from '../advisor/taskParameters';
 import type { TuningOutcome } from '../advisor/SqlTuningAdvisor';
 import { acceptedParameters } from './BuiltinPackageCalls';
 import { packageFailure, withinPackage } from './packageFailure';
@@ -17,7 +18,8 @@ export interface AdvisorApi {
   mayReadCursors(): boolean;
   userExists(name: string): boolean;
   cursor(sqlId: string): { readonly sqlText: string; readonly schema: string } | null;
-  tune(task: AdvisorTask): TuningOutcome;
+  tune(task: TuningTask): TuningOutcome;
+  readonly segments: SegmentAdvisor;
   timeText(at: Date): string;
 }
 
@@ -44,20 +46,26 @@ interface TaskOperation {
   readonly handler: number;
   readonly lookup: number;
   readonly entry: number;
+  readonly privilege: number;
   readonly line: number;
 }
 
 const OPERATIONS = {
-  INTERRUPT: { handler: 4412, lookup: 4362, entry: 299, line: 1252 },
-  CANCEL: { handler: 2963, lookup: 2916, entry: 20, line: 1264 },
-  RESUME: { handler: 3546, lookup: 3190, entry: 367, line: 1320 },
-  RESET: { handler: 4784, lookup: 4706, entry: 342, line: 1277 },
-  EXECUTE: { handler: 3546, lookup: 3190, entry: 276, line: 1235 },
-  DROP: { handler: 3062, lookup: 3046, entry: 193, line: 1289 },
-  SET_TEXT: { handler: 5010, lookup: 4859, entry: 401, line: 1169 },
-  SET_NUMBER: { handler: 5010, lookup: 4859, entry: 423, line: 1181 },
+  INTERRUPT: { handler: 4412, lookup: 4362, entry: 299, privilege: 297, line: 1252 },
+  CANCEL: { handler: 2963, lookup: 2916, entry: 20, privilege: 18, line: 1264 },
+  RESUME: { handler: 3546, lookup: 3190, entry: 367, privilege: 361, line: 1320 },
+  RESET: { handler: 4784, lookup: 4706, entry: 342, privilege: 340, line: 1277 },
+  EXECUTE: { handler: 3546, lookup: 3190, entry: 276, privilege: 266, line: 1235 },
+  DROP: { handler: 3062, lookup: 3046, entry: 193, privilege: 191, line: 1289 },
+  SET_TEXT: { handler: 5010, lookup: 4859, entry: 401, privilege: 395, line: 1169 },
+  SET_NUMBER: { handler: 5010, lookup: 4859, entry: 423, privilege: 417, line: 1181 },
+  CREATE_OBJECT: { handler: 5421, lookup: 5302, entry: 517, privilege: 515, line: 0 },
+  MARK: { handler: 4512, lookup: 4444, entry: 323, privilege: 321, line: 0 },
+  UPDATE: { handler: 5849, lookup: 5699, entry: 981, privilege: 977, line: 0 },
 } as const satisfies Readonly<Record<string, TaskOperation>>;
 
+const ALREADY_EXECUTED = { CREATE_OBJECT: 5318, UPDATE: 5773 } as const;
+const OBJECT_ATTRIBUTES = ['ATTR1', 'ATTR2', 'ATTR3', 'ATTR4', 'ATTR5'] as const;
 const NOT_EXECUTING = { INTERRUPT: 4382, CANCEL: 2934 } as const;
 
 class TaskCalls {
@@ -73,15 +81,26 @@ class TaskCalls {
       case 'CANCEL_TUNING_TASK': case 'CANCEL_TASK': return this.stopped('CANCEL');
       case 'INTERRUPT_TUNING_TASK': case 'INTERRUPT_TASK': return this.stopped('INTERRUPT');
       case 'SET_TUNING_TASK_PARAMETER': case 'SET_TASK_PARAMETER': return this.parameterSet();
+      case 'CREATE_TASK': return this.createdForSegments();
+      case 'CREATE_OBJECT': return this.objectCreated();
+      case 'MARK_RECOMMENDATION': return this.marked();
+      case 'UPDATE_TASK_ATTRIBUTES': return this.attributesUpdated();
+      case 'GET_TASK_REPORT': return this.reportRefused();
       case 'REPORT_TUNING_TASK': return answered(this.report());
       case 'SCRIPT_TUNING_TASK': return answered(this.script());
       default: return { handled: false };
     }
   }
 
-  private through({ entry, line }: TaskOperation): Frame[] {
-    if (this.packageName === 'DBMS_SQLTUNE') return [publicAdvisor(entry), sqltune(line)];
-    return entry === OPERATIONS.EXECUTE.entry ? [publicAdvisor(entry), publicAdvisor(221)] : [publicAdvisor(entry)];
+  private requirePrivilege(...callers: Frame[]): void {
+    if (this.api.mayAdvise()) return;
+    const rethrown = callers.some(([, line]) => line === 221) ? [publicAdvisor(226)] : [];
+    throw failed(oracleError(ORACLE_ERRORS.ORA_13616, this.api.user), ...rethrown, systemError(), publicAdvisor(1055), ...callers);
+  }
+
+  private through({ entry, line }: Pick<TaskOperation, 'entry' | 'line'>, reached = entry): Frame[] {
+    if (this.packageName === 'DBMS_SQLTUNE') return [publicAdvisor(reached), sqltune(line)];
+    return entry === OPERATIONS.EXECUTE.entry ? [publicAdvisor(reached), publicAdvisor(221)] : [publicAdvisor(reached)];
   }
 
   private refused(message: string, operation: TaskOperation, ...frames: Frame[]): OracleError {
@@ -90,6 +109,7 @@ class TaskCalls {
   }
 
   private task(operation: TaskOperation): AdvisorTask {
+    this.requirePrivilege(...this.through(operation, operation.privilege));
     const name = this.args.text('TASK_NAME');
     if (name === null) throw this.refused(oracleError(ORACLE_ERRORS.ORA_13608, 'NULL'), operation, advisor(7285), systemError(), advisor(68), advisor(6149), advisor(7215), advisor(operation.lookup));
     const task = this.api.tasks.named(this.api.user, name);
@@ -101,7 +121,7 @@ class TaskCalls {
     const bySqlId = this.args.has('SQL_ID') && !this.args.has('BEGIN_SNAP');
     if (!bySqlId && !this.args.has('SQL_TEXT')) return { handled: false };
     const { api } = this;
-    if (!api.mayAdvise()) throw failed(oracleError(ORACLE_ERRORS.ORA_13616, api.user), systemError(), publicAdvisor(1055), sqltune(bySqlId ? 762 : 698));
+    this.requirePrivilege(sqltune(bySqlId ? 762 : 698));
     const schema = this.args.text('USER_NAME')?.toUpperCase() ?? api.schema;
     if (!api.userExists(schema)) throw failed(oracleError(ORACLE_ERRORS.ORA_13644, schema), systemError(), advisor(4236), ['DBMS_SQLTUNE_UTIL2', 52], sqltune(712));
     const held = bySqlId ? this.cursor() : null;
@@ -136,7 +156,91 @@ class TaskCalls {
     if (name !== null && task.executions.some(execution => execution.name === name)) {
       throw this.refused(oracleError(ORACLE_ERRORS.ORA_13646, name), operation, systemError(), advisor(3378));
     }
-    return this.api.tasks.execute(task, name, this.args.text('EXECUTION_DESC'), () => this.api.tune(task)).name;
+    const description = this.args.text('EXECUTION_DESC');
+    return isTuning(task) ? this.api.tasks.execute(task, name, description, () => this.api.tune(task)).name : this.segmentsExamined(task, operation, name, description);
+  }
+
+  private segmentsExamined(task: SegmentTask, operation: TaskOperation, name: string | null, description: string | null): string {
+    if ((lastExecution(task)?.failure ?? null) !== null) throw this.refused(oracleError(ORACLE_ERRORS.ORA_13634, task.name), operation, systemError(), advisor(3298));
+    if (task.executions.length > 0) throw this.refused(oracleError(ORACLE_ERRORS.ORA_13630, task.name), operation, systemError(), advisor(3292));
+    const { segments, tasks } = this.api;
+    if (!task.objects.every(object => segments.knows(object))) {
+      tasks.execute(task, name, description, () => [], ORACLE_ERRORS.ORA_00100);
+      throw this.refused(ORACLE_ERRORS.ORA_01403, operation, advisor(932), ['WRI$_ADV_OBJSPACE_TREND_T', 1842], ['WRI$_ADV_OBJSPACE_TREND_T', 1426], advisor(915), advisor(3451));
+    }
+    for (const { type, attributes: [tablespace] } of task.objects) {
+      if (type === TABLESPACE_OBJECT) for (const segment of segments.segmentsIn(tablespace!)) tasks.addObject(task, segment.type, segment.attributes);
+    }
+    tasks.placeObjects(task, object => segments.tablespaceOf(object));
+    return tasks.execute(task, name, description, () => segments.examine(task.objects, task.parameters.get('RECOMMEND_ALL') === 'TRUE')).name;
+  }
+
+  private createdForSegments(): PackageOutcome {
+    if (!this.args.has('ADVISOR_NAME')) return { handled: false };
+    this.requirePrivilege(publicAdvisor(56));
+    const { api } = this;
+    const advisorName = this.args.text('ADVISOR_NAME') ?? '';
+    const refusal = (message: string, ...frames: Frame[]): OracleError => failed(message, advisor(6086), ...frames, advisor(5908), publicAdvisor(63));
+    if (!ADVISOR_NAMES.has(advisorName)) throw refusal(oracleError(ORACLE_ERRORS.ORA_13601, advisorName), systemError(), advisor(6997), advisor(5999));
+    if (advisorName !== SEGMENT_ADVISOR) return { handled: false };
+    const name = this.args.text('TASK_NAME');
+    if (name !== null && api.tasks.named(api.user, name) !== null) {
+      throw refusal(oracleError(ORACLE_ERRORS.ORA_13607, name), advisor(1843), systemError(), advisor(7135), advisor(1616), advisor(6048));
+    }
+    const task = api.tasks.createForSegments(api.user, name, this.args.text('TASK_DESC'));
+    if (this.args.has('TASK_ID')) {
+      this.args.assign('TASK_ID', task.id);
+      this.args.assign('TASK_NAME', task.name);
+    }
+    return answered();
+  }
+
+  private requireInitial(task: AdvisorTask, kind: keyof typeof ALREADY_EXECUTED): void {
+    if (task.executions.length > 0) throw this.refused(oracleError(ORACLE_ERRORS.ORA_13637, task.name), OPERATIONS[kind], systemError(), advisor(6737), advisor(ALREADY_EXECUTED[kind]));
+  }
+
+  private objectCreated(): PackageOutcome {
+    const task = this.task(OPERATIONS.CREATE_OBJECT);
+    if (isTuning(task)) return { handled: false };
+    this.requireInitial(task, 'CREATE_OBJECT');
+    const type = this.args.text('OBJECT_TYPE') ?? '';
+    if (!isAdvisorObjectType(type)) throw this.refused(oracleError(ORACLE_ERRORS.ORA_13625, type), OPERATIONS.CREATE_OBJECT, systemError(), advisor(5328));
+    this.args.assign('OBJECT_ID', this.api.tasks.addObject(task, type, OBJECT_ATTRIBUTES.map(attribute => this.args.text(attribute))));
+    return answered();
+  }
+
+  private marked(): PackageOutcome {
+    const task = this.task(OPERATIONS.MARK);
+    if (isTuning(task)) return { handled: false };
+    const recommendation = this.args.number('ID') ?? 0;
+    if (recommendation < 1 || recommendation > recommendedShrinks(task).length) {
+      throw this.refused(oracleError(ORACLE_ERRORS.ORA_13623, String(recommendation), task.name), OPERATIONS.MARK, systemError(95), advisor(4486));
+    }
+    task.marks = new Map([...task.marks, [recommendation, this.args.text('ACTION') ?? '']]);
+    return answered();
+  }
+
+  private attributesUpdated(): PackageOutcome {
+    const task = this.task(OPERATIONS.UPDATE);
+    const renamed = this.args.text('NEW_NAME');
+    if (renamed !== null && this.api.tasks.named(this.api.user, renamed) !== null) {
+      throw this.refused(oracleError(ORACLE_ERRORS.ORA_13607, renamed), OPERATIONS.UPDATE, systemError(), advisor(7135), advisor(5765));
+    }
+    this.requireInitial(task, 'UPDATE');
+    task.name = renamed ?? task.name;
+    task.description = this.args.text('DESCRIPTION') ?? task.description;
+    return answered();
+  }
+
+  private reportRefused(): PackageOutcome {
+    const { tasks, user } = this.api;
+    const name = this.args.text('TASK_NAME') ?? '';
+    const refusal = (message: string, ...frames: Frame[]): OracleError => failed(message, advisor(3991), ...frames, publicAdvisor(680));
+    const task = tasks.named(this.args.text('OWNER_NAME')?.toUpperCase() ?? user, name);
+    if (task === null) throw refusal(oracleError(ORACLE_ERRORS.ORA_13605, name), systemError(), advisor(7277), advisor(3923));
+    if (isTuning(task)) return { handled: false };
+    if (task.executions.length === 0) throw refusal(oracleError(ORACLE_ERRORS.ORA_13631, name), advisor(6901), systemError(), advisor(6879), advisor(3940));
+    throw refusal(ORACLE_ERRORS.ORA_13613, systemError(79), ['WRI$_ADV_ABSTRACT_T', 82], advisor(3966));
   }
 
   private stopped(kind: keyof typeof NOT_EXECUTING): never {
@@ -151,9 +255,13 @@ class TaskCalls {
     const task = this.task(operation);
     const name = (this.args.text('PARAMETER') ?? '').toUpperCase();
     const value = this.args.text('VALUE') ?? '';
-    if (!TASK_PARAMETERS.some(parameter => parameter.name === name)) {
+    const parameter = taskParametersOf(task.advisor).find(candidate => candidate.name === name);
+    if (parameter === undefined) {
       const rethrown = numeric ? [advisor(5049)] : [];
       throw failed(oracleError(ORACLE_ERRORS.ORA_13602, name, task.name), ...rethrown, advisor(5010), systemError(95), advisor(1248), advisor(4902), ...(numeric ? [advisor(5028)] : []), ...this.through(operation));
+    }
+    if (!isTuning(task) && task.executions.length > 0 && !parameter.modifiableAnytime) {
+      throw this.refused(oracleError(ORACLE_ERRORS.ORA_13627, name), operation, systemError(), advisor(1278), advisor(4902));
     }
     if (name === 'MODE' && !SCOPES.has(value.toUpperCase())) {
       throw this.refused(oracleError(ORACLE_ERRORS.ORA_13636, name), operation, advisor(1145), systemError(), advisor(1089), advisor(1352), advisor(4902));
@@ -162,15 +270,16 @@ class TaskCalls {
     return answered();
   }
 
-  private reportedTask(missing: number, empty: number): AdvisorTask {
+  private reportedTask(privilege: number, missing: number, empty: number): TuningTask {
+    this.requirePrivilege(sqltune(privilege));
     const name = this.args.text('TASK_NAME') ?? '';
     const task = this.api.tasks.named(this.args.text('OWNER_NAME')?.toUpperCase() ?? this.api.user, name);
-    if (task === null) throw failed(oracleError(ORACLE_ERRORS.ORA_13605, name), systemError(), advisor(7277), sqltune(missing));
+    if (task === null || !isTuning(task)) throw failed(oracleError(ORACLE_ERRORS.ORA_13605, name), systemError(), advisor(7277), sqltune(missing));
     if (lastExecution(task) === null) throw failed(oracleError(ORACLE_ERRORS.ORA_13631, name), advisor(6901), systemError(), advisor(6879), sqltune(empty));
     return task;
   }
 
-  private reportedExecution(task: AdvisorTask): TaskExecution {
+  private reportedExecution(task: TuningTask): TaskExecution<TuningOutcome> {
     const wanted = this.args.text('EXECUTION_NAME');
     const execution = wanted === null ? lastExecution(task) : task.executions.find(({ name }) => name === wanted) ?? null;
     if (execution === null) throw failed(oracleError(ORACLE_ERRORS.ORA_13645, wanted), systemError(), advisor(6896), sqltune(1362));
@@ -178,7 +287,7 @@ class TaskCalls {
   }
 
   private report(): string {
-    const task = this.reportedTask(1359, 1362);
+    const task = this.reportedTask(1343, 1359, 1362);
     const level = (this.args.text('LEVEL') ?? 'TYPICAL').toUpperCase();
     const section = (this.args.text('SECTION') ?? ANY_KIND).toUpperCase();
     const execution = this.reportedExecution(task);
@@ -190,17 +299,17 @@ class TaskCalls {
   }
 
   private script(): string {
-    const task = this.reportedTask(1806, 1809);
+    const task = this.reportedTask(1790, 1806, 1809);
     const kinds = (this.args.text('REC_TYPE') ?? ANY_KIND).toUpperCase().split(',').map(kind => kind.trim());
     if (kinds.some(kind => !SCRIPT_KINDS.has(kind))) throw failed(ORACLE_ERRORS.ORA_13788, tuner(14102), systemError(79), tuner(13901), tuner(14001), sqltune(1821));
     return tuningScript(task, kinds);
   }
 }
 
-export const isTuningFunction = (name: string): boolean => /^(?:SYS\.)?DBMS_SQLTUNE\.(?:REPORT|SCRIPT|CREATE|EXECUTE)_TUNING_TASK$/.test(name);
+export const isTuningFunction = (name: string): boolean => /^(?:SYS\.)?DBMS_(?:SQLTUNE\.(?:REPORT|SCRIPT|CREATE|EXECUTE)_TUNING_TASK|ADVISOR\.GET_TASK_REPORT)$/.test(name);
 
 export function callDbmsSqltune(api: AdvisorApi | undefined, name: string, given: readonly CallArg[], site: PackageCallSite): PackageOutcome {
   const [, packageName, member] = MEMBER.exec(name) ?? [];
   if (api === undefined || member === undefined) return { handled: false };
-  return new TaskCalls(api, packageName, new PackageArguments(acceptedParameters(packageName, member, given), given, site)).run(member);
+  return new TaskCalls(api, packageName, new PackageArguments(acceptedParameters(packageName, member, given, site), given, site)).run(member);
 }

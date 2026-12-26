@@ -289,6 +289,7 @@ export interface PlsqlHost {
   session?: import('../packages/DbmsSessionPackage').SessionApi;
   jobQueue?: import('../packages/DbmsJobPackage').JobQueueApi;
   advisor?: import('../packages/DbmsSqltunePackage').AdvisorApi;
+  space?: import('../packages/DbmsSpacePackage').SpaceApi;
   schedulerCalendar?: import('../packages/SchedulerCalendarPackage').SchedulerCalendarApi;
   dynamicSql?: DynamicSqlCursors;
   returnResult?(cursor: CursorRuntime): void;

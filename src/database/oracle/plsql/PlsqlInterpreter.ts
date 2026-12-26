@@ -10,6 +10,7 @@ import { callDbmsSession } from '../packages/DbmsSessionPackage';
 import { requestedSleep } from '../packages/SleepPackages';
 import { callDbmsJob } from '../packages/DbmsJobPackage';
 import { callDbmsSqltune } from '../packages/DbmsSqltunePackage';
+import { callDbmsSpace } from '../packages/DbmsSpacePackage';
 import { callSchedulerCalendar } from '../packages/SchedulerCalendarPackage';
 import type {
   Block, Stmt, Expr, Declaration, TypeRef, CallArg, AssignTarget, SubprogramDecl,
@@ -1202,7 +1203,7 @@ export class PlsqlInterpreter {
     }
 
     if (this.callUtlFile(up, args, scope).handled || this.callUtlNetwork(up, args, scope).handled
-      || callSchedulerCalendar(this.host.schedulerCalendar, up, args, this.packageCallSite(scope)).handled || callDbmsSession(this.host.session, up, args, this.packageCallSite(scope)).handled || callDbmsJob(this.host.jobQueue, up, args, this.packageCallSite(scope)).handled || callDbmsSqltune(this.host.advisor, up, args, this.packageCallSite(scope)).handled
+      || callSchedulerCalendar(this.host.schedulerCalendar, up, args, this.packageCallSite(scope)).handled || callDbmsSession(this.host.session, up, args, this.packageCallSite(scope)).handled || callDbmsJob(this.host.jobQueue, up, args, this.packageCallSite(scope)).handled || callDbmsSqltune(this.host.advisor, up, args, this.packageCallSite(scope)).handled || callDbmsSpace(this.host.space, up, args, this.packageCallSite(scope)).handled
       || this.callDbmsSql(up, args, scope).handled) return;
 
     if (up.startsWith('DBMS_LOB.') && this.execLobProc(up.slice('DBMS_LOB.'.length), args, scope)) return;
@@ -1782,6 +1783,8 @@ export class PlsqlInterpreter {
     if (jobQueue.handled) return jobQueue.value;
     const advised = callDbmsSqltune(this.host.advisor, up, args, this.packageCallSite(scope));
     if (advised.handled) return advised.value;
+    const space = callDbmsSpace(this.host.space, up, args, this.packageCallSite(scope));
+    if (space.handled) return space.value;
     const dynamicSql = this.callDbmsSql(up, args, scope);
     if (dynamicSql.handled) return dynamicSql.value;
 
@@ -1830,6 +1833,7 @@ export class PlsqlInterpreter {
         if (target) this.execAssign(target, value, scope);
       },
       text: value => this.toText(value),
+      typeOf: ({ value }) => (value.kind === 'ident' ? scope.findSlot(value.name)?.type.name.toUpperCase() ?? null : null),
     };
   }
 

@@ -1,6 +1,8 @@
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import { PlsqlException } from '../plsql/PlsqlException';
 import { oracleFailure } from '../OracleFailure';
+import type { PackageCallSite } from '../plsql/PackageArguments';
+import type { CallArg } from '../plsql/PlsqlAst';
 import type { DescribedSubprogram } from '../commands/DescribeObject';
 import { builtinPackageMembers, builtinPackageSpec } from './BuiltinPackageSpecs';
 
@@ -43,10 +45,23 @@ export function builtinPackageArguments(packageName: string, member: string, giv
   return accepting.length === 1 ? accepting[0].parameters : null;
 }
 
-export function acceptedParameters(packageName: string, member: string, given: readonly GivenArgument[]): readonly string[] {
+const CHARACTER_TYPES: ReadonlySet<string> = new Set(['VARCHAR2', 'VARCHAR', 'CHAR', 'CLOB']);
+const WRITABLE: ReadonlySet<CallArg['value']['kind']> = new Set(['ident', 'member', 'index']);
+
+function receivesOutputs({ parameters }: DescribedSubprogram, given: readonly CallArg[], site: PackageCallSite): boolean {
+  return given.every((argument, at) => {
+    const { name, value } = argument;
+    const parameter = name === null ? parameters[at] : parameters.find(candidate => candidate.name === name.toUpperCase());
+    if (parameter === undefined || parameter.mode === 'IN') return true;
+    return WRITABLE.has(value.kind) && !(parameter.dataType === 'NUMBER' && CHARACTER_TYPES.has(site.typeOf(argument) ?? ''));
+  });
+}
+
+export function acceptedParameters(packageName: string, member: string, given: readonly CallArg[], site: PackageCallSite): readonly string[] {
   const overloads = (builtinPackageSpec(packageName)?.members ?? []).filter(({ name }) => name === member);
   if (overloads.length === 0) throw new PlsqlException('USER_DEFINED', 6550, oracleError(ORACLE_ERRORS.PLS_00302, member));
-  const accepts = overloads.find(overload => acceptsArguments(overload, given));
+  const accepting = overloads.filter(overload => acceptsArguments(overload, given));
+  const accepts = accepting.find(overload => receivesOutputs(overload, given, site)) ?? accepting[0];
   if (accepts === undefined) throw new PlsqlException('USER_DEFINED', 6550, oracleError(ORACLE_ERRORS.PLS_00306, member));
   return accepts.parameters.map(({ name }) => name);
 }

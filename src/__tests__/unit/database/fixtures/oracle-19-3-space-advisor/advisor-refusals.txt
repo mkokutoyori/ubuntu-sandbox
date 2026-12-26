@@ -1,0 +1,558 @@
+
+User created.
+
+
+Grant succeeded.
+
+BEGIN dbms_advisor.create_task('A','B'); END;
+
+*
+ERROR at line 1:
+ORA-13616: The current user ZMV has not been granted the ADVISOR privilege.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ADVISOR", line 1055
+ORA-06512: at "SYS.DBMS_ADVISOR", line 56
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.delete_task('B'); END;
+
+*
+ERROR at line 1:
+ORA-13616: The current user ZMV has not been granted the ADVISOR privilege.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ADVISOR", line 1055
+ORA-06512: at "SYS.DBMS_ADVISOR", line 191
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.execute_task('B'); END;
+
+*
+ERROR at line 1:
+ORA-13616: The current user ZMV has not been granted the ADVISOR privilege.
+ORA-06512: at "SYS.DBMS_ADVISOR", line 226
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ADVISOR", line 1055
+ORA-06512: at "SYS.DBMS_ADVISOR", line 266
+ORA-06512: at "SYS.DBMS_ADVISOR", line 221
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.reset_task('B'); END;
+
+*
+ERROR at line 1:
+ORA-13616: The current user ZMV has not been granted the ADVISOR privilege.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ADVISOR", line 1055
+ORA-06512: at "SYS.DBMS_ADVISOR", line 340
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.cancel_task('B'); END;
+
+*
+ERROR at line 1:
+ORA-13616: The current user ZMV has not been granted the ADVISOR privilege.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ADVISOR", line 1055
+ORA-06512: at "SYS.DBMS_ADVISOR", line 18
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.interrupt_task('B'); END;
+
+*
+ERROR at line 1:
+ORA-13616: The current user ZMV has not been granted the ADVISOR privilege.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ADVISOR", line 1055
+ORA-06512: at "SYS.DBMS_ADVISOR", line 297
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.resume_task('B'); END;
+
+*
+ERROR at line 1:
+ORA-13616: The current user ZMV has not been granted the ADVISOR privilege.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ADVISOR", line 1055
+ORA-06512: at "SYS.DBMS_ADVISOR", line 361
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.set_task_parameter('B','X','Y'); END;
+
+*
+ERROR at line 1:
+ORA-13616: The current user ZMV has not been granted the ADVISOR privilege.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ADVISOR", line 1055
+ORA-06512: at "SYS.DBMS_ADVISOR", line 395
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.mark_recommendation('B',1,'ACCEPT'); END;
+
+*
+ERROR at line 1:
+ORA-13616: The current user ZMV has not been granted the ADVISOR privilege.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ADVISOR", line 1055
+ORA-06512: at "SYS.DBMS_ADVISOR", line 321
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.update_task_attributes('B','C'); END;
+
+*
+ERROR at line 1:
+ORA-13616: The current user ZMV has not been granted the ADVISOR privilege.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ADVISOR", line 1055
+ORA-06512: at "SYS.DBMS_ADVISOR", line 977
+ORA-06512: at line 1
+
+
+ERROR:
+ORA-13605: The specified task or object B does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3991
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3923
+ORA-06512: at "SYS.DBMS_ADVISOR", line 680
+ORA-06512: at line 1
+
+
+
+no rows selected
+
+declare t varchar2(30); begin t := dbms_sqltune.create_tuning_task(sql_text => 'select 1 from dual'); end;
+*
+ERROR at line 1:
+ORA-13616: The current user ZMV has not been granted the ADVISOR privilege.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ADVISOR", line 1055
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 698
+ORA-06512: at line 1
+
+
+BEGIN dbms_sqltune.execute_tuning_task('B'); END;
+
+*
+ERROR at line 1:
+ORA-13616: The current user ZMV has not been granted the ADVISOR privilege.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ADVISOR", line 1055
+ORA-06512: at "SYS.DBMS_ADVISOR", line 266
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1235
+ORA-06512: at line 1
+
+
+BEGIN dbms_sqltune.drop_tuning_task('B'); END;
+
+*
+ERROR at line 1:
+ORA-13616: The current user ZMV has not been granted the ADVISOR privilege.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ADVISOR", line 1055
+ORA-06512: at "SYS.DBMS_ADVISOR", line 191
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1289
+ORA-06512: at line 1
+
+
+BEGIN dbms_sqltune.reset_tuning_task('B'); END;
+
+*
+ERROR at line 1:
+ORA-13616: The current user ZMV has not been granted the ADVISOR privilege.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ADVISOR", line 1055
+ORA-06512: at "SYS.DBMS_ADVISOR", line 340
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1277
+ORA-06512: at line 1
+
+
+BEGIN dbms_sqltune.set_tuning_task_parameter('B','TIME_LIMIT',10); END;
+
+*
+ERROR at line 1:
+ORA-13616: The current user ZMV has not been granted the ADVISOR privilege.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ADVISOR", line 1055
+ORA-06512: at "SYS.DBMS_ADVISOR", line 417
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1181
+ORA-06512: at line 1
+
+
+ERROR:
+ORA-13616: The current user ZMV has not been granted the ADVISOR privilege.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ADVISOR", line 1055
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1343
+ORA-06512: at line 1
+
+
+
+no rows selected
+
+ERROR:
+ORA-13616: The current user ZMV has not been granted the ADVISOR privilege.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ADVISOR", line 1055
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1790
+ORA-06512: at line 1
+
+
+
+no rows selected
+
+
+  COUNT(*)
+----------
+         0
+
+
+Grant succeeded.
+
+BEGIN dbms_advisor.create_task('A','B'); END;
+
+*
+ERROR at line 1:
+ORA-13601: The specified Advisor A does not exist.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 6086
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 6997
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5999
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5908
+ORA-06512: at "SYS.DBMS_ADVISOR", line 63
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.create_task('Zorglub Advisor','B'); END;
+
+*
+ERROR at line 1:
+ORA-13601: The specified Advisor Zorglub Advisor does not exist.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 6086
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 6997
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5999
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5908
+ORA-06512: at "SYS.DBMS_ADVISOR", line 63
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.delete_task('B'); END;
+
+*
+ERROR at line 1:
+ORA-13605: The specified task or object B does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3062
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3046
+ORA-06512: at "SYS.DBMS_ADVISOR", line 193
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.execute_task('B'); END;
+
+*
+ERROR at line 1:
+ORA-13605: The specified task or object B does not exist for the current user.
+ORA-06512: at "SYS.DBMS_ADVISOR", line 226
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3546
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3190
+ORA-06512: at "SYS.DBMS_ADVISOR", line 276
+ORA-06512: at "SYS.DBMS_ADVISOR", line 221
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.reset_task('B'); END;
+
+*
+ERROR at line 1:
+ORA-13605: The specified task or object B does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4784
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4706
+ORA-06512: at "SYS.DBMS_ADVISOR", line 342
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.cancel_task('B'); END;
+
+*
+ERROR at line 1:
+ORA-13605: The specified task or object B does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 2963
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 2916
+ORA-06512: at "SYS.DBMS_ADVISOR", line 20
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.interrupt_task('B'); END;
+
+*
+ERROR at line 1:
+ORA-13605: The specified task or object B does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4412
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4362
+ORA-06512: at "SYS.DBMS_ADVISOR", line 299
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.resume_task('B'); END;
+
+*
+ERROR at line 1:
+ORA-13605: The specified task or object B does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3546
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3190
+ORA-06512: at "SYS.DBMS_ADVISOR", line 367
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.set_task_parameter('B','X','Y'); END;
+
+*
+ERROR at line 1:
+ORA-13605: The specified task or object B does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5010
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4859
+ORA-06512: at "SYS.DBMS_ADVISOR", line 401
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.mark_recommendation('B',1,'ACCEPT'); END;
+
+*
+ERROR at line 1:
+ORA-13605: The specified task or object B does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4512
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4444
+ORA-06512: at "SYS.DBMS_ADVISOR", line 323
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.update_task_attributes('B','C'); END;
+
+*
+ERROR at line 1:
+ORA-13605: The specified task or object B does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5849
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5699
+ORA-06512: at "SYS.DBMS_ADVISOR", line 981
+ORA-06512: at line 1
+
+
+ERROR:
+ORA-13605: The specified task or object B does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3991
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3923
+ORA-06512: at "SYS.DBMS_ADVISOR", line 680
+ORA-06512: at line 1
+
+
+
+no rows selected
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_advisor.create_task('Segment Advisor','SEG'); END;
+
+*
+ERROR at line 1:
+ORA-13607: The specified task or object SEG already exists
+ORA-06512: at "SYS.PRVT_ADVISOR", line 6086
+ORA-06512: at "SYS.PRVT_ADVISOR", line 1843
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7135
+ORA-06512: at "SYS.PRVT_ADVISOR", line 1616
+ORA-06512: at "SYS.PRVT_ADVISOR", line 6048
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5908
+ORA-06512: at "SYS.DBMS_ADVISOR", line 63
+ORA-06512: at line 1
+
+
+declare o number; begin dbms_advisor.create_object('NOPE','TABLE','ZMV','ZI',null,null,null,o); end;
+*
+ERROR at line 1:
+ORA-13605: The specified task or object NOPE does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5421
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5302
+ORA-06512: at "SYS.DBMS_ADVISOR", line 517
+ORA-06512: at line 1
+
+
+declare o number; begin dbms_advisor.create_object('SEG','ZORGLUB','ZMV','ZI',null,null,null,o); end;
+*
+ERROR at line 1:
+ORA-13625: ZORGLUB is an invalid advisor object type.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5421
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5328
+ORA-06512: at "SYS.DBMS_ADVISOR", line 517
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.set_task_parameter('SEG','ZORGLUB','TRUE'); END;
+
+*
+ERROR at line 1:
+ORA-13602: The specified parameter ZORGLUB is not valid for task or object SEG.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5010
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.PRVT_ADVISOR", line 1248
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4902
+ORA-06512: at "SYS.DBMS_ADVISOR", line 401
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.mark_recommendation('SEG',1,'ACCEPT'); END;
+
+*
+ERROR at line 1:
+ORA-13623: The recommendation 1 is not valid for task SEG.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4512
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4486
+ORA-06512: at "SYS.DBMS_ADVISOR", line 323
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.cancel_task('SEG'); END;
+
+*
+ERROR at line 1:
+ORA-13609: The specified task SEG must be executing to be cancelled or interrupted.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 2963
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 2934
+ORA-06512: at "SYS.DBMS_ADVISOR", line 20
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.interrupt_task('SEG'); END;
+
+*
+ERROR at line 1:
+ORA-13609: The specified task SEG must be executing to be cancelled or interrupted.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4412
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4382
+ORA-06512: at "SYS.DBMS_ADVISOR", line 299
+ORA-06512: at line 1
+
+
+ERROR:
+ORA-13631: The most recent execution of task SEG contains no results.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3991
+ORA-06512: at "SYS.PRVT_ADVISOR", line 6901
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 6879
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3940
+ORA-06512: at "SYS.DBMS_ADVISOR", line 680
+ORA-06512: at line 1
+
+
+
+no rows selected
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_advisor.execute_task('SEG'); END;
+
+*
+ERROR at line 1:
+ORA-13630: The task SEG contains execution results and cannot be executed.
+ORA-06512: at "SYS.DBMS_ADVISOR", line 226
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3546
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3292
+ORA-06512: at "SYS.DBMS_ADVISOR", line 276
+ORA-06512: at "SYS.DBMS_ADVISOR", line 221
+ORA-06512: at line 1
+
+
+ERROR:
+ORA-13613: The requested operation is not supported for this advisor object.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3991
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 79
+ORA-06512: at "SYS.WRI$_ADV_ABSTRACT_T", line 82
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3966
+ORA-06512: at "SYS.DBMS_ADVISOR", line 680
+ORA-06512: at line 1
+
+
+
+no rows selected
+
+BEGIN dbms_advisor.update_task_attributes('SEG','OTHER','a description'); END;
+
+*
+ERROR at line 1:
+ORA-13637: Executing or modifying task SEG is disallowed until the task is reset to its initial state.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5849
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 6737
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5773
+ORA-06512: at "SYS.DBMS_ADVISOR", line 981
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.set_task_parameter('SEG','RECOMMEND_ALL','TRUE'); END;
+
+*
+ERROR at line 1:
+ORA-13627: Setting of parameter RECOMMEND_ALL is disallowed until the task is reset.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5010
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 1278
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4902
+ORA-06512: at "SYS.DBMS_ADVISOR", line 401
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+TASK_NAME            DESCRIPTION
+-------------------- ------------------------------
+OTHER                a description
+
+GIVEN
+
+PL/SQL procedure successfully completed.
+
+
+User dropped.
+

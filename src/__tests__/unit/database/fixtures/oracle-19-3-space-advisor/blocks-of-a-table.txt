@@ -1,0 +1,152 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Procedure created.
+
+
+Table created.
+
+ZEMPTY unformatted 0 fs1 0 fs2 0 fs3 0 fs4 0=0 full 0=0 | total 0=0 unused 0=0 last 0
+
+PL/SQL procedure successfully completed.
+
+
+Table created.
+
+
+1 row created.
+
+ZC unformatted 0 fs1 0 fs2 0 fs3 0 fs4 5=40960 full 0=0 | total 8=65536 unused 0=0 last 8
+
+PL/SQL procedure successfully completed.
+
+
+9 rows created.
+
+ZC unformatted 0 fs1 0 fs2 1 fs3 0 fs4 4=32768 full 0=0 | total 8=65536 unused 0=0 last 8
+
+PL/SQL procedure successfully completed.
+
+
+100 rows created.
+
+ZC unformatted 0 fs1 1 fs2 0 fs3 0 fs4 5=40960 full 7=57344 | total 16=131072 unused 0=0 last 8
+
+PL/SQL procedure successfully completed.
+
+
+Table truncated.
+
+ZC unformatted 0 fs1 0 fs2 0 fs3 0 fs4 0=0 full 0=0 | total 8=65536 unused 5=40960 last 3
+
+PL/SQL procedure successfully completed.
+
+ZC unformatted 0 fs1 0 fs2 0 fs3 0 fs4 5=40960 full 0=0 | total 8=65536 unused 0=0 last 8
+ZC unformatted 0 fs1 0 fs2 0 fs3 0 fs4 5=40960 full 0=0 | total 8=65536 unused 0=0 last 8
+ZC unformatted 0 fs1 0 fs2 0 fs3 0 fs4 5=40960 full 0=0 | total 8=65536 unused 0=0 last 8
+ZC unformatted 0 fs1 0 fs2 0 fs3 1 fs4 4=32768 full 0=0 | total 8=65536 unused 0=0 last 8
+ZC unformatted 0 fs1 0 fs2 0 fs3 1 fs4 4=32768 full 0=0 | total 8=65536 unused 0=0 last 8
+ZC unformatted 0 fs1 0 fs2 0 fs3 1 fs4 4=32768 full 0=0 | total 8=65536 unused 0=0 last 8
+ZC unformatted 0 fs1 0 fs2 0 fs3 1 fs4 4=32768 full 0=0 | total 8=65536 unused 0=0 last 8
+ZC unformatted 0 fs1 0 fs2 1 fs3 0 fs4 4=32768 full 0=0 | total 8=65536 unused 0=0 last 8
+ZC unformatted 0 fs1 0 fs2 1 fs3 0 fs4 4=32768 full 0=0 | total 8=65536 unused 0=0 last 8
+ZC unformatted 0 fs1 0 fs2 1 fs3 0 fs4 4=32768 full 0=0 | total 8=65536 unused 0=0 last 8
+ZC unformatted 0 fs1 0 fs2 1 fs3 0 fs4 4=32768 full 0=0 | total 8=65536 unused 0=0 last 8
+ZC unformatted 0 fs1 1 fs2 0 fs3 0 fs4 4=32768 full 0=0 | total 8=65536 unused 0=0 last 8
+ZC unformatted 0 fs1 1 fs2 0 fs3 0 fs4 4=32768 full 0=0 | total 8=65536 unused 0=0 last 8
+ZC unformatted 0 fs1 1 fs2 0 fs3 0 fs4 4=32768 full 0=0 | total 8=65536 unused 0=0 last 8
+
+PL/SQL procedure successfully completed.
+
+
+Table created.
+
+ZD100 unformatted 0 fs1 0 fs2 0 fs3 0 fs4 0=0 full 8=65536 | total 16=131072 unused 5=40960 last 3
+
+PL/SQL procedure successfully completed.
+
+
+Table created.
+
+ZD5000 unformatted 0 fs1 0 fs2 0 fs3 0 fs4 0=0 full 358=2932736 | total 384=3145728 unused 12=98304 last 116
+
+PL/SQL procedure successfully completed.
+
+
+Table created.
+
+
+5000 rows created.
+
+ZC5000 unformatted 0 fs1 0 fs2 0 fs3 0 fs4 13=106496 full 357=2924544 | total 384=3145728 unused 0=0 last 128
+
+PL/SQL procedure successfully completed.
+
+
+Table created.
+
+
+40 rows deleted.
+
+
+100 rows deleted.
+
+
+160 rows deleted.
+
+
+240 rows deleted.
+
+ZQ unformatted 0 fs1 0 fs2 20 fs3 20 fs4 20=163840 full 40=327680 | total 112=917504 unused 3=24576 last 5
+
+PL/SQL procedure successfully completed.
+
+
+5000 rows deleted.
+
+ZD5000 unformatted 0 fs1 0 fs2 0 fs3 0 fs4 357=2924544 full 1=8192 | total 384=3145728 unused 12=98304 last 116
+
+PL/SQL procedure successfully completed.
+
+
+Table created.
+
+
+1500 rows created.
+
+P1 fs1 0 fs2 0 fs3 1 full 71 formatted or not 1006
+P2 fs1 0 fs2 1 fs3 0 full 35 formatted or not 1006
+
+PL/SQL procedure successfully completed.
+
+
+Table created.
+
+ZPK unformatted 0 fs1 0 fs2 0 fs3 0 fs4 0=0 full 0=0 | total 0=0 unused 0=0 last 0
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+ZPKI unformatted 0 fs1 0 fs2 0 fs3 0 fs4 0=0 full 0=0 | total 0=0 unused 0=0 last 0
+
+PL/SQL procedure successfully completed.
+
+
+1 row created.
+
+ZPKI unformatted 0 fs1 0 fs2 0 fs3 0 fs4 0=0 full 1=8192 | total 8=65536 unused 4=32768 last 4
+
+PL/SQL procedure successfully completed.
+
+
+Commit complete.
+
+
+User dropped.
+

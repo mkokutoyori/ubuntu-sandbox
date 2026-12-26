@@ -1,0 +1,276 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Procedure created.
+
+
+Procedure created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+Sequence created.
+
+
+View created.
+
+BEGIN sp('ZNOPE','TABLE'); END;
+
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+ORA-06512: at "SYS.DBMS_SPACE", line 235
+ORA-06512: at "ZMV.SP", line 5
+ORA-06512: at line 1
+
+
+BEGIN sp('ZT','INDEX'); END;
+
+*
+ERROR at line 1:
+ORA-01418: specified index does not exist
+ORA-06512: at "SYS.DBMS_SPACE", line 235
+ORA-06512: at "ZMV.SP", line 5
+ORA-06512: at line 1
+
+
+BEGIN sp('ZT','ZORGLUB'); END;
+
+*
+ERROR at line 1:
+ORA-03200: the segment type specification is invalid
+ORA-06512: at "SYS.DBMS_SPACE", line 235
+ORA-06512: at "ZMV.SP", line 5
+ORA-06512: at line 1
+
+
+BEGIN sp('ZV','VIEW'); END;
+
+*
+ERROR at line 1:
+ORA-03200: the segment type specification is invalid
+ORA-06512: at "SYS.DBMS_SPACE", line 235
+ORA-06512: at "ZMV.SP", line 5
+ORA-06512: at line 1
+
+
+BEGIN sp('ZS','SEQUENCE'); END;
+
+*
+ERROR at line 1:
+ORA-03200: the segment type specification is invalid
+ORA-06512: at "SYS.DBMS_SPACE", line 235
+ORA-06512: at "ZMV.SP", line 5
+ORA-06512: at line 1
+
+
+BEGIN sp('zt','table'); END;
+
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+ORA-06512: at "SYS.DBMS_SPACE", line 235
+ORA-06512: at "ZMV.SP", line 5
+ORA-06512: at line 1
+
+
+ZT unformatted 0 fs1 0 fs2 0 fs3 0 fs4 5=40960 full 0=0 | total 8=65536 unused 0=0 last 8
+
+PL/SQL procedure successfully completed.
+
+BEGIN sp('ZT','TABLE','P1'); END;
+
+*
+ERROR at line 1:
+ORA-03204: the segment type specification should indicate partitioning
+ORA-06512: at "SYS.DBMS_SPACE", line 235
+ORA-06512: at "ZMV.SP", line 5
+ORA-06512: at line 1
+
+
+BEGIN sp('ZP','TABLE'); END;
+
+*
+ERROR at line 1:
+ORA-14107: partition specification is required for a partitioned object
+ORA-06512: at "SYS.DBMS_SPACE", line 235
+ORA-06512: at "ZMV.SP", line 5
+ORA-06512: at line 1
+
+
+BEGIN sp('ZP','TABLE PARTITION'); END;
+
+*
+ERROR at line 1:
+ORA-03205: partition name is required when partitioned type is specified
+ORA-06512: at "SYS.DBMS_SPACE", line 235
+ORA-06512: at "ZMV.SP", line 5
+ORA-06512: at line 1
+
+
+BEGIN sp('ZP','TABLE PARTITION','P3'); END;
+
+*
+ERROR at line 1:
+ORA-02149: Specified partition does not exist
+ORA-06512: at "SYS.DBMS_SPACE", line 235
+ORA-06512: at "ZMV.SP", line 5
+ORA-06512: at line 1
+
+
+BEGIN sp(null,'TABLE'); END;
+
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+ORA-06512: at "SYS.DBMS_SPACE", line 235
+ORA-06512: at "ZMV.SP", line 5
+ORA-06512: at line 1
+
+
+BEGIN sp('ZT',null); END;
+
+*
+ERROR at line 1:
+ORA-03200: the segment type specification is invalid
+ORA-06512: at "SYS.DBMS_SPACE", line 235
+ORA-06512: at "ZMV.SP", line 5
+ORA-06512: at line 1
+
+
+BEGIN un('ZMV','ZNOPE','TABLE'); END;
+
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+ORA-06512: at "SYS.DBMS_SPACE", line 197
+ORA-06512: at "ZMV.UN", line 3
+ORA-06512: at line 1
+
+
+BEGIN un('ZMV','ZT','INDEX'); END;
+
+*
+ERROR at line 1:
+ORA-01418: specified index does not exist
+ORA-06512: at "SYS.DBMS_SPACE", line 197
+ORA-06512: at "ZMV.UN", line 3
+ORA-06512: at line 1
+
+
+BEGIN un('ZMV','ZT','ZORGLUB'); END;
+
+*
+ERROR at line 1:
+ORA-03200: the segment type specification is invalid
+ORA-06512: at "SYS.DBMS_SPACE", line 197
+ORA-06512: at "ZMV.UN", line 3
+ORA-06512: at line 1
+
+
+BEGIN un('ZMV','ZT','TABLE','P1'); END;
+
+*
+ERROR at line 1:
+ORA-03204: the segment type specification should indicate partitioning
+ORA-06512: at "SYS.DBMS_SPACE", line 197
+ORA-06512: at "ZMV.UN", line 3
+ORA-06512: at line 1
+
+
+BEGIN un('ZMV','ZP','TABLE'); END;
+
+*
+ERROR at line 1:
+ORA-14107: partition specification is required for a partitioned object
+ORA-06512: at "SYS.DBMS_SPACE", line 197
+ORA-06512: at "ZMV.UN", line 3
+ORA-06512: at line 1
+
+
+BEGIN un('ZNOPE','ZT','TABLE'); END;
+
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+ORA-06512: at "SYS.DBMS_SPACE", line 197
+ORA-06512: at "ZMV.UN", line 3
+ORA-06512: at line 1
+
+
+BEGIN un(null,'ZT','TABLE'); END;
+
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+ORA-06512: at "SYS.DBMS_SPACE", line 197
+ORA-06512: at "ZMV.UN", line 3
+ORA-06512: at line 1
+
+
+BEGIN un('SYS','OBJ$','TABLE'); END;
+
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+ORA-06512: at "SYS.DBMS_SPACE", line 197
+ORA-06512: at "ZMV.UN", line 3
+ORA-06512: at line 1
+
+
+declare n number; begin dbms_space.free_blocks('ZMV','ZT','TABLE',0,n); dbms_output.put_line(n); end;
+*
+ERROR at line 1:
+ORA-10618: Operation not allowed on this segment
+ORA-06512: at "SYS.DBMS_SPACE", line 212
+ORA-06512: at line 1
+
+
+declare n number; begin dbms_space.free_blocks('ZMV','ZNOPE','TABLE',0,n); dbms_output.put_line(n); end;
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+ORA-06512: at "SYS.DBMS_SPACE", line 212
+ORA-06512: at line 1
+
+
+BEGIN dbms_space.zorglub; END;
+
+                 *
+ERROR at line 1:
+ORA-06550: line 1, column 18:
+PLS-00302: component 'ZORGLUB' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+BEGIN dbms_space.space_usage('ZMV','ZT','TABLE'); END;
+
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00306: wrong number or types of arguments in call to 'SPACE_USAGE'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+
+User dropped.
+

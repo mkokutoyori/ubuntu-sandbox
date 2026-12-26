@@ -90,7 +90,7 @@ function requireTraceRight(api: SessionApi, line: number): void {
 export function callDbmsSession(api: SessionApi | undefined, name: string, given: readonly CallArg[], site: PackageCallSite): PackageOutcome {
   const member = MEMBER.exec(name)?.[1];
   if (api === undefined || member === undefined) return { handled: false };
-  const argumentsOf = (): PackageArguments => new PackageArguments(acceptedParameters(PACKAGE, member, given), given, site);
+  const argumentsOf = (): PackageArguments => new PackageArguments(acceptedParameters(PACKAGE, member, given, site), given, site);
   switch (member) {
     case 'SET_ROLE': {
       const command = argumentsOf().text('ROLE_CMD') ?? '';

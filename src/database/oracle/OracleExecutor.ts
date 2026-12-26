@@ -187,7 +187,7 @@ import { CallResourceBudget, SessionResourceMeter, type ResourceLimits } from '.
 import { liveInternalIds, unusedColumnName } from './UnusedColumns';
 import { unqualifiedTypeName } from './executor/DatetimeArithmetic';
 import { commonType, expressionType, isInterval, isTemporal, maximumBytesPerCharacter } from './executor/ExpressionTypes';
-import { allocateExtents, blocksOfRows } from './storage/BlockModel';
+import { allocateExtents, blocksOfRows, costedIndexBlocks } from './storage/BlockModel';
 import { centiseconds, type StatisticName } from './statistics/SystemStatistics';
 import { restoreRows, rowSignature, type UndoRecord } from './transaction/TransactionManager';
 import type { HistoryMoment, TableHistory } from './flashback/TableHistory';
@@ -9430,19 +9430,20 @@ export class OracleExecutor extends BaseExecutor {
     const truncated = this.truncationOrder(schema, tableName, stmt.cascade === true, stmt.nameOffset);
     for (const table of truncated) this.requireNoReadOnlyConstraint(this.requireTableMeta(schema, table));
     for (const table of truncated) this.requireDecipherable(schema, table);
-    for (const table of truncated) this.emptyTable(schema, table, stmt.reuseStorage === true);
+    for (const table of truncated) this.emptyTable(schema, table, stmt.storage ?? 'DROP');
     return emptyResult('Table truncated.');
   }
 
-  private emptyTable(schema: string, name: string, keepsExtents: boolean): void {
+  private emptyTable(schema: string, name: string, extents: TruncatedStorage): void {
     const table = this.requireTableMeta(schema, name);
     const holders = [table, ...this.storage.getIndexes(schema, name).filter(index => !index.local), ...(table.partitioning?.partitions ?? [])];
-    const segments = keepsExtents ? tableSegments(this.storage, table) : [];
+    const segments = extents === 'REUSE' ? tableSegments(this.storage, table) : [];
     this.storage.truncateTable(schema, name);
     for (const holder of holders) {
       const kept = segments.find(segment => (segment.partition ?? segment.name) === holder.name && segment.type !== 'INDEX PARTITION');
       if (kept === undefined) delete holder.heldExtents; else holder.heldExtents = currentExtents(kept);
     }
+    if (extents === 'DROP ALL') for (const holder of [table, ...(table.partitioning?.partitions ?? [])]) holder.segmentCreated = false;
   }
 
   private requireNoVirtualReference(virtual: { text: string } | undefined, existing: StorageColMeta[]): void {
@@ -10975,6 +10976,24 @@ export class OracleExecutor extends BaseExecutor {
     } finally {
       this.context.currentSchema = currentSchema;
     }
+  }
+
+  costOfIndex(ddl: string): import('./packages/DbmsSpacePackage').IndexCost | null {
+    const statement = new OracleParser().parse(new OracleLexer().tokenize(ddl));
+    const db = (this as { _db?: { planGenerator: import('./plan/PlanGenerator').PlanGenerator } })._db;
+    if (statement.type !== 'CreateIndexStatement' || db === undefined) return null;
+    const schema = (statement.tableSchema ?? this.context.currentSchema).toUpperCase();
+    const table = statement.table.toUpperCase();
+    if (this.storage.getTableMeta(schema, table) === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_00942);
+    const { statistics } = db.planGenerator;
+    const lengths = statement.columns.map(({ name }) => {
+      const column = statistics.column(schema, table, name.toUpperCase());
+      if (column === null) throw oracleFailure(ORACLE_ERRORS.ORA_00904, name.toUpperCase());
+      return column.length;
+    });
+    const { rows } = statistics.table(schema, table);
+    const keyLength = lengths.reduce((sum, length) => sum + length, 0);
+    return { usedBytes: rows * keyLength, blocks: costedIndexBlocks(rows, keyLength) };
   }
 
   private executeExplainPlan(stmt: ExplainPlanStatement): ResultSet {

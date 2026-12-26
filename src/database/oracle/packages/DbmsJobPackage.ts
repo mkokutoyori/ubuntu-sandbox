@@ -17,7 +17,7 @@ const quoted = (text: string): string => `'${text.replace(/'/g, "''")}'`;
 export function callDbmsJob(api: JobQueueApi | undefined, name: string, given: readonly CallArg[], site: PackageCallSite): PackageOutcome {
   const member = MEMBER.exec(name)?.[1];
   if (api === undefined || member === undefined) return { handled: false };
-  const args = new PackageArguments(acceptedParameters('DBMS_JOB', member, given), given, site);
+  const args = new PackageArguments(acceptedParameters('DBMS_JOB', member, given, site), given, site);
   const queue = api.queue();
   const date = (parameter: string): Date | null => (args.has(parameter) ? api.instantOf(args.value(parameter)) : api.now());
   const submitted = (): SubmittedJob => ({ what: args.text('WHAT'), nextDate: date('NEXT_DATE'), interval: args.text('INTERVAL') });

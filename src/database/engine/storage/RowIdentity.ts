@@ -38,6 +38,12 @@ export function serialOf(row: StorageRow): number | undefined {
   return rowSerials.get(row);
 }
 
+export function renumber(table: object, rows: readonly StorageRow[]): void {
+  rows.forEach((row, at) => rowSerials.set(row, at + 1));
+  lastSerials.set(table, rows.length);
+  numberedPrefixes.set(rows, rows.length);
+}
+
 export function restartNumbering(table: object): void {
   lastSerials.delete(table);
 }

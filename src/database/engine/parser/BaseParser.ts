@@ -3204,6 +3204,10 @@ export abstract class BaseParser {
 
   protected parseTruncateCluster(_pos: import('../lexer/Token').SourcePosition): Statement | null { return null; }
 
+  protected unknownTruncateOption(): Error {
+    return this.error('Unexpected token: ' + this.current().value);
+  }
+
   protected parseTruncate(): Statement {
     const pos = this.current().position;
     this.expectKeyword('TRUNCATE');
@@ -3215,17 +3219,18 @@ export abstract class BaseParser {
     let name = this.expectObjectName(MISSING_TABLE_NAME);
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectObjectName(MISSING_TABLE_NAME); }
     let cascade = false;
-    let reuseStorage = false;
+    let storage: import('./ASTNode').TruncatedStorage | undefined;
     while (!this.isStatementBoundary()) {
       if (this.matchWord('PRESERVE') || this.matchWord('PURGE')) { this.expectKeyword('MATERIALIZED'); this.expectKeyword('VIEW'); this.expectKeyword('LOG'); }
-      else if (this.checkIdentifierOrKeyword('DROP') || this.checkIdentifierOrKeyword('REUSE')) {
-        reuseStorage = this.advance().value.toUpperCase() === 'REUSE';
-        this.expectKeyword('STORAGE');
+      else if (storage === undefined && (this.checkIdentifierOrKeyword('DROP') || this.checkIdentifierOrKeyword('REUSE'))) {
+        const reused = this.advance().value.toUpperCase() === 'REUSE';
+        storage = reused ? 'REUSE' : this.matchWord('ALL') ? 'DROP ALL' : 'DROP';
+        if (!this.matchWord('STORAGE')) throw this.unknownTruncateOption();
       }
       else if (this.matchWord('CASCADE')) cascade = true;
       else break;
     }
-    return { type: 'TruncateTableStatement', position: pos, schema, name, nameOffset, ...(cascade ? { cascade } : {}), ...(reuseStorage ? { reuseStorage } : {}) };
+    return { type: 'TruncateTableStatement', position: pos, schema, name, nameOffset, ...(cascade ? { cascade } : {}), ...(storage !== undefined ? { storage } : {}) };
   }
 
   // ── GRANT / REVOKE ────────────────────────────────────────────────

@@ -1840,6 +1840,10 @@ export class OracleParser extends XmlCallParser {
     return statement;
   }
 
+  protected override unknownTruncateOption(): Error {
+    return oracleFailureAt(this.current().position.offset, ORACLE_ERRORS.ORA_03291);
+  }
+
   private refuseHere(template: string, ...values: string[]): never {
     throw oracleFailureAt(this.current().position.offset, template, ...values);
   }

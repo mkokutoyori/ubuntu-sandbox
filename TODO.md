@@ -7789,7 +7789,6 @@ chantier de sous-systeme, comme indique.
   (`SEL$58A6D7F6`) est un hachage qu'Oracle ne publie pas. Avec `gather_plan_statistics` ou `STATISTICS_LEVEL = ALL`, les colonnes `Starts`, `A-Rows`, `A-Time` et `Buffers` manquent :
   l'executeur ne compte pas les lignes par operation du plan, il faut l'instrumenter. `DBA_UNDO_EXTENTS` montre les deux extensions d'une base neuve et ne grossit pas avec les transactions ; `DBA_SEGMENTS` ne liste
   pas les segments `TYPE2 UNDO` ; `V$LOCK` n'a pas le verrou `AE` (mode 4) que chaque session de 19.3 tient. Il faut un vrai stockage de l'annulation.
-- **`DBMS_SPACE.SPACE_USAGE`** ne rend rien ; les segments d'index gardent la taille de pointe de la table apres `TRUNCATE` ou `MOVE`.
 - **`CREATE DATABASE` / `DROP DATABASE`** : 19.3 rend ORA-01501 + ORA-01100 et ORA-01586 sur une base ouverte ; ici ORA-00900. `DROP DATABASE` demande un effacement reel des
   fichiers en `MOUNT EXCLUSIVE RESTRICT`. `ALTER TABLESPACE … RETENTION GUARANTEE` est range et affiche, pas applique : il n'y a pas de stockage de l'annulation a reserver.
 - **`SELECT … AS OF`** dans les secondes qui suivent un CTAS rend ORA-01466.
@@ -7816,7 +7815,8 @@ Measured on 19.3 (scripts lj, lk): `xmlparse(content '<a' wellformed)` fails wit
 Measured on 19.3 while writing `advisor/` (fixtures `oracle-19-3-sql-tuning`): `DBMS_SQLTUNE` tunes one statement (`CREATE_TUNING_TASK` by text or by SQL_ID, `EXECUTE_TUNING_TASK`, `REPORT_TUNING_TASK`, `RESET`, `DROP`,
 `SET_TUNING_TASK_PARAMETER`) and finds missing or stale statistics, a missing index and a predicate that prevents an index. Not built: the SQL profile finding (parallel execution or corrected cardinality, which needs
 the statement to be executed operation by operation), `ACCEPT_SQL_PROFILE`, `IMPLEMENT_TUNING_TASK`, `SCRIPT_TUNING_TASK`, the HTML and XML reports (refused, only TEXT is accepted), SQL tuning sets,
-`DBMS_ADVISOR.CREATE_TASK` for the other advisors, the views `DBA_ADVISOR_LOG`, `_USAGE`, `_SQLSTATS`, `_SQLPLANS` and `_OBJECTS`. Blocked by: the executor does not count what each plan operation returns, a subsystem of its own.
+`DBMS_ADVISOR.CREATE_TASK` for the advisors other than the Segment Advisor, the views `DBA_ADVISOR_USAGE`, `_SQLSTATS` and `_SQLPLANS`; of `DBMS_SPACE`, the functions fed by the
+workload repository (`OBJECT_GROWTH_TREND`, `ASA_RECOMMENDATIONS`) and the SecureFiles forms of `SPACE_USAGE`. Blocked by: the executor does not count what each plan operation returns, a subsystem of its own.
 
 ## [oracle-temporary-lobs] Temporary LOBs have no identity
 

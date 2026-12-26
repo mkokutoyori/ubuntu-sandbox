@@ -1,0 +1,215 @@
+
+Tablespace created.
+
+
+User created.
+
+
+Grant succeeded.
+
+declare o number; begin dbms_advisor.create_object('S','TABLE','ZMV','ZI',null,null,null,o); end;
+*
+ERROR at line 1:
+ORA-13616: The current user ZMV has not been granted the ADVISOR privilege.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ADVISOR", line 1055
+ORA-06512: at "SYS.DBMS_ADVISOR", line 515
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.execute_task(null); END;
+
+*
+ERROR at line 1:
+ORA-13616: The current user ZMV has not been granted the ADVISOR privilege.
+ORA-06512: at "SYS.DBMS_ADVISOR", line 226
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ADVISOR", line 1055
+ORA-06512: at "SYS.DBMS_ADVISOR", line 266
+ORA-06512: at "SYS.DBMS_ADVISOR", line 221
+ORA-06512: at line 1
+
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Index created.
+
+
+40000 rows deleted.
+
+
+Commit complete.
+
+
+Table created.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_advisor.update_task_attributes('A','B'); END;
+
+*
+ERROR at line 1:
+ORA-13607: The specified task or object B already exists
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5849
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7135
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5765
+ORA-06512: at "SYS.DBMS_ADVISOR", line 981
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+TASK_NAME            D
+-------------------- ------------------------------
+A                    only a description
+B
+
+1
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+ OBJECT_ID TYPE           ATTR1                          ATTR2                          ATTR3      ATTR4
+---------- -------------- ------------------------------ ------------------------------ ---------- ----------
+         1 TABLESPACE     ZMVTS
+         2 TABLE          ZMV                            ZBIG                                      ZMVTS
+         3 TABLE          ZMV                            ZSMALL                                    ZMVTS
+         4 INDEX          ZMV                            ZBIGI                                     ZMVTS
+
+
+FINDING_ID  OBJECT_ID TYPE           MESSAGE
+---------- ---------- -------------- --------------------------------------------------------------------------------------------------------------
+         1          2 INFORMATION    Perform shrink, estimated savings is n bytes.
+         2          3 PROBLEM        The free space in the object is less than 10MB.
+         3          4 INFORMATION    Perform shrink, estimated savings is n bytes.
+
+declare o number; begin dbms_advisor.create_object('A','TABLE','ZMV','ZSMALL',null,null,null,o); dbms_output.put_line(o); end;
+*
+ERROR at line 1:
+ORA-13637: Executing or modifying task A is disallowed until the task is reset to its initial state.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5421
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 6737
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5318
+ORA-06512: at "SYS.DBMS_ADVISOR", line 517
+ORA-06512: at line 1
+
+
+
+ OBJECT_ID    TYPE_ID TYPE           ATTR1                          ATTR2                          ATTR4
+---------- ---------- -------------- ------------------------------ ------------------------------ ----------
+         1          9 TABLESPACE     ZMVTS
+         2          1 TABLE          ZMV                            ZBIG                           ZMVTS
+         3          1 TABLE          ZMV                            ZSMALL                         ZMVTS
+         4          2 INDEX          ZMV                            ZBIGI                          ZMVTS
+
+declare o number; begin dbms_advisor.create_object('B','table','ZMV','ZSMALL',null,null,null,o); dbms_output.put_line(o); end;
+*
+ERROR at line 1:
+ORA-13625: table is an invalid advisor object type.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5421
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5328
+ORA-06512: at "SYS.DBMS_ADVISOR", line 517
+ORA-06512: at line 1
+
+
+1
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_advisor.execute_task('B'); END;
+
+*
+ERROR at line 1:
+ORA-01403: no data found
+ORA-06512: at "SYS.DBMS_ADVISOR", line 226
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3546
+ORA-06512: at "SYS.PRVT_ADVISOR", line 932
+ORA-06512: at "SYS.WRI$_ADV_OBJSPACE_TREND_T", line 1842
+ORA-06512: at "SYS.WRI$_ADV_OBJSPACE_TREND_T", line 1426
+ORA-06512: at "SYS.PRVT_ADVISOR", line 915
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3451
+ORA-06512: at "SYS.DBMS_ADVISOR", line 276
+ORA-06512: at "SYS.DBMS_ADVISOR", line 221
+ORA-06512: at line 1
+
+
+
+STATUS      ERROR_MESSAGE
+----------- ----------------------------------------
+FATAL ERROR ORA-00100: no data found
+
+
+TASK_NAME            STATUS      ERROR_MESSAGE
+-------------------- ----------- ----------------------------------------
+A                    COMPLETED
+B                    FATAL ERROR ORA-00100: no data found
+
+
+ OBJECT_ID    TYPE_ID TYPE           ATTR1                          ATTR2                          ATTR4
+---------- ---------- -------------- ------------------------------ ------------------------------ ----------
+         1          1 TABLE          zmv                            zsmall
+
+BEGIN dbms_advisor.execute_task('B'); END;
+
+*
+ERROR at line 1:
+ORA-13634: The task B needs to be reset before being re-executed.
+ORA-06512: at "SYS.DBMS_ADVISOR", line 226
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3546
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3298
+ORA-06512: at "SYS.DBMS_ADVISOR", line 276
+ORA-06512: at "SYS.DBMS_ADVISOR", line 221
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+2
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_advisor.execute_task('B'); END;
+
+*
+ERROR at line 1:
+ORA-01403: no data found
+ORA-06512: at "SYS.DBMS_ADVISOR", line 226
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3546
+ORA-06512: at "SYS.PRVT_ADVISOR", line 932
+ORA-06512: at "SYS.WRI$_ADV_OBJSPACE_TREND_T", line 1842
+ORA-06512: at "SYS.WRI$_ADV_OBJSPACE_TREND_T", line 1426
+ORA-06512: at "SYS.PRVT_ADVISOR", line 915
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3451
+ORA-06512: at "SYS.DBMS_ADVISOR", line 276
+ORA-06512: at "SYS.DBMS_ADVISOR", line 221
+ORA-06512: at line 1
+
+
+
+User dropped.
+
+
+Tablespace dropped.
+

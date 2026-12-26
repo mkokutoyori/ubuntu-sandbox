@@ -158,6 +158,8 @@ import type { Declaration, TypeRef } from './plsql/PlsqlAst';
 import { renderDateFormat } from './functions/dateFormatModel';
 import { isTuningFunction, type AdvisorApi } from './packages/DbmsSqltunePackage';
 import { refusedStatement, SqlTuningAdvisor } from './advisor/SqlTuningAdvisor';
+import { SegmentAdvisor } from './advisor/SegmentAdvisor';
+import type { SpaceApi } from './packages/DbmsSpacePackage';
 import { builtinPackageArguments, builtinPackageCallFault, requireBuiltinSqlFunction } from './packages/BuiltinPackageCalls';
 import { compileStoredUnit, absoluteLineOf, staticSqlErrors, anonymousBlockErrors, badBindErrors, compilationErrors, invalidCallErrors, missingSpecificationErrors, packageNameErrors, type RelationCheck, semanticErrors } from './plsql/unitSource';
 import { followSynonyms, relationVisible, tableColumnNames } from './naming/SynonymResolution';
@@ -2493,6 +2495,7 @@ export class OracleDatabase implements SqlCommandHost {
       session: this.sessionApiOf(executor),
       jobQueue: this.jobQueueOf(executor),
       advisor: this.advisorOf(executor),
+      space: this.spaceOf(executor),
       returnResult: cursor => executor.noteImplicitResult({ isQuery: true, columns: (cursor.columnMeta ?? []) as ColumnMeta[], rows: (cursor.rows ?? []).slice(cursor.position + 1).map(row => row.map(cell => this.scalarToCell(cell))) as Row[] }),
       columnType: dottedName => this.anchoredColumnType((ctx.currentSchema ?? 'SYS').toUpperCase(), dottedName),
       runBulkRow: (repeats, run) => executor.runBulkRow(repeats, run),
@@ -2527,6 +2530,15 @@ export class OracleDatabase implements SqlCommandHost {
     };
   }
 
+  private mayAnalyzeAnything(user: string): boolean {
+    return user === 'SYS' || this.securityEngine.privileges.hasSystemPrivilege(user, 'ANALYZE ANY');
+  }
+
+  private spaceOf(executor: OracleExecutor): SpaceApi {
+    const user = executor.sessionUser().toUpperCase();
+    return { storage: this.storage, user, mayAnalyzeAnything: () => this.mayAnalyzeAnything(user), costOfIndex: ddl => executor.costOfIndex(ddl) };
+  }
+
   private advisorOf(executor: OracleExecutor): AdvisorApi {
     const user = executor.sessionUser().toUpperCase();
     const { privileges } = this.securityEngine;
@@ -2548,6 +2560,7 @@ export class OracleDatabase implements SqlCommandHost {
         }
       },
       timeText: at => renderDateFormat(at, 'MM/DD/YYYY HH24:MI:SS', 'date'),
+      segments: new SegmentAdvisor(this.storage, owner => owner === user || this.mayAnalyzeAnything(user)),
     };
   }
 
@@ -2993,7 +3006,6 @@ export class OracleDatabase implements SqlCommandHost {
     if (
       upper.startsWith('DBMS_LOB.')
       || upper.startsWith('DBMS_FLASHBACK.')
-      || upper.startsWith('DBMS_SPACE.')
       || upper.startsWith('DBMS_LOCK.')
       || upper.startsWith('DBMS_UTILITY.')
     ) {

@@ -1,3 +1,4 @@
+import type { TableMeta } from '../../engine/storage/BaseStorage';
 import { numberStorageLength } from '../functions/extendedFunctions';
 
 export const ROWS_PER_BLOCK = 8;
@@ -57,7 +58,7 @@ const SEGMENT_HEADER_AND_SECOND_LEVEL_MAP = 2;
 const SMALL_BLOCKS_PER_SPACE_MAP = 16;
 const BLOCKS_PER_SPACE_MAP = 64;
 
-function managementBlocks(extents: readonly number[]): number {
+export function managementBlocks(extents: readonly number[]): number {
   const small = extents.filter(size => size < BLOCKS_PER_SPACE_MAP).reduce((sum, size) => sum + size, 0);
   const large = extents.filter(size => size >= BLOCKS_PER_SPACE_MAP).reduce((sum, size) => sum + size, 0);
   return SEGMENT_HEADER_AND_SECOND_LEVEL_MAP + Math.ceil(small / SMALL_BLOCKS_PER_SPACE_MAP) + Math.ceil(large / BLOCKS_PER_SPACE_MAP);
@@ -69,11 +70,19 @@ export interface TableFootprint {
   readonly filled: number;
 }
 
+const blocksIn = (extents: readonly number[]): number => extents.reduce((sum, size) => sum + size, 0);
+
+export function tableExtents(highWaterBlocks: number, uniformBlocks?: number): number[] {
+  let extents = allocateExtents(highWaterBlocks, uniformBlocks);
+  while (blocksIn(extents) - managementBlocks(extents) < highWaterBlocks - ROWS_FOLLOW_HEADER_BLOCKS) extents = allocateExtents(blocksIn(extents) + 1, uniformBlocks);
+  return extents;
+}
+
 export function tableFootprint(peakRows: number, averageRowLength: number, loadedDirectly = false): TableFootprint {
   if (peakRows <= 0) return { segment: 0, formatted: 0, filled: 0 };
   const data = tableDataBlocks(peakRows, averageRowLength);
-  const extents = allocateExtents(Math.max(MIN_TABLE_HIGH_WATER_BLOCKS, data + ROWS_FOLLOW_HEADER_BLOCKS));
-  const segment = extents.reduce((sum, size) => sum + size, 0);
+  const extents = tableExtents(Math.max(MIN_TABLE_HIGH_WATER_BLOCKS, data + ROWS_FOLLOW_HEADER_BLOCKS));
+  const segment = blocksIn(extents);
   const overhead = managementBlocks(extents);
   const formatted = loadedDirectly ? Math.min(segment, data + overhead) : segment - overhead;
   return { segment, formatted, filled: extents.length > SMALL_EXTENTS ? Math.min(data, formatted) : formatted };
@@ -101,6 +110,22 @@ export function assumedLeafBlocks(rowCount: number, columnLengths: readonly numb
   return Math.max(1, Math.ceil(rowCount * entry / (BLOCK_BYTES * ASSUMED_FILL)));
 }
 
+const COSTED_ENTRY_OVERHEAD = 10;
+const LEAST_COSTED_ENTRY = 21;
+const COSTED_LEAF_BYTES = 7077;
+
+export const costedIndexBlocks = (rowCount: number, keyLength: number): number =>
+  Math.max(1, Math.ceil(rowCount * Math.max(LEAST_COSTED_ENTRY, keyLength + COSTED_ENTRY_OVERHEAD) / COSTED_LEAF_BYTES));
+
+const TABLE_ROW_HEADER = 3;
+const SPACE_FOR_ROWS = 8095;
+
+export function assumedTableBlocks(rowCount: number, rowSize: number, percentFree: number): number {
+  const available = SPACE_FOR_ROWS - Math.ceil(BLOCK_BYTES * percentFree / 100);
+  const row = rowSize + TABLE_ROW_HEADER;
+  return row > available ? rowCount * Math.ceil(row / available) : Math.ceil(rowCount / Math.floor(available / row));
+}
+
 export function indexSegmentBlocks(rowCount: number, averageKeyLength: number): number {
   return Math.ceil(indexLeafBlocks(rowCount, averageKeyLength) * 1.3) + 4;
 }
@@ -121,4 +146,13 @@ export function allocateExtents(usedBlocks: number, uniformBlocks?: number): num
     capacity += size;
   }
   return extents;
+}
+
+const DECLARED_LENGTHS: Readonly<Record<string, number>> = { NUMBER: 13, DATE: 9, TIMESTAMP: 13, CLOB: 2002, BLOB: 2002, ROWID: 10 };
+
+export function expectedColumnLength(column: TableMeta['columns'][number]): number {
+  const { baseType, precision } = column.dataType as { baseType: string; precision?: number };
+  const known = DECLARED_LENGTHS[baseType.toUpperCase()];
+  if (known !== undefined) return known;
+  return /CHAR|RAW/i.test(baseType) ? Math.floor((precision ?? 1) / 2) + 2 : 13;
 }
