@@ -168,8 +168,8 @@ On peut consulter la mémoire du concierge avec la commande `conntrack` :
 
 ```console
 root@srv-tilleuls:/srv/dossiers# conntrack -L -p tcp --dport 21
-tcp      6 7 CLOSE src=203.0.113.66 dst=192.168.20.10 sport=64795 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=64795 mark=0 use=1
-tcp      6 119 TIME_WAIT src=203.0.113.66 dst=192.168.20.10 sport=36546 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=36546 [ASSURED] mark=0 use=1
+tcp      6 6 CLOSE src=203.0.113.66 dst=192.168.20.10 sport=53090 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=53090 mark=0 use=1
+tcp      6 119 TIME_WAIT src=203.0.113.66 dst=192.168.20.10 sport=43944 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=43944 [ASSURED] mark=0 use=1
 conntrack v1.4.7 (conntrack-tools): 2 flow entries have been shown.
 ```
 
