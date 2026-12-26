@@ -34,6 +34,7 @@ import { ORACLE_MAINTAINED_USERS } from './security/OracleMaintainedAccounts';
 import { builtinPackageRegistry } from './packages/PackageRegistry';
 import { SYS_PACKAGE_NAMES } from './naming/SysPackages';
 import { fixedViewRefusal, isFixedViewName, writtenTarget, type WrittenTarget } from './naming/FixedViewTargets';
+import { ownsSuppliedViews } from './views/suppliedDictionary';
 import { TypeInstance, typeInstanceCell } from './functions/TypeInstance';
 import { rawCell } from './functions/RawValue';
 import { MAINTAINED_ACCOUNTS_CREATED_19C } from './security/maintainedAccounts19c';
@@ -4549,6 +4550,11 @@ export class OracleExecutor extends BaseExecutor {
     return ref.schema?.toUpperCase() === 'SYS' ? `SYS.${name}` : name;
   }
 
+  private shadowsDictionary(ref: import('../engine/parser/ASTNode').TableRef, schema: string, name: string): boolean {
+    if (schema !== 'SYS' && this.storage.getTableMeta(schema, name) !== undefined) return true;
+    return ref.schema !== undefined && !ownsSuppliedViews(schema);
+  }
+
   private requireRelationAccess(ref: import('../engine/parser/ASTNode').TableRef, schema: string, name: string, operation: DmlOperation):
     { kind: 'view'; view: import('../engine/storage/BaseStorage').ViewMeta } | { kind: 'catalog'; result: ResultSet & { isQuery?: boolean } } | { kind: 'table'; meta: TableMeta } {
     const view = this.storage.getViewMeta(schema, name);
@@ -4556,7 +4562,7 @@ export class OracleExecutor extends BaseExecutor {
       this.privileges.requireObjectAccess(schema, name, operation);
       return { kind: 'view', view };
     }
-    if (operation === 'SELECT') {
+    if (operation === 'SELECT' && !this.shadowsDictionary(ref, schema, name)) {
       if (/^G?V_\$/.test(name) && schema !== 'SYS') throw missingRelation();
       const catalogName = this.catalogNameOf(ref, name);
       const session = this.context.session as

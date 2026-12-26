@@ -4,7 +4,7 @@
  * another schema's objects without the help of roles, and every statement 19.3 refuses on V$ / X$ (ORA-02030, ORA-01702, ORA-01031, ORA-00999, ORA-25001).
  *
  * TAB, CAT and the CATALOG views (catalog-listing) and DESC of the views whose columns were missing came in a second change: catalog-listing falls at the commit before it, described-timestamps passes
- * there (non-regression of DESC on timestamps and intervals).
+ * there (non-regression of DESC on timestamps and intervals). own-objects-named-like-views (a table CAT, a synonym SYN, a view TABS win over the public synonyms) came in a third one and falls before it.
  *
  * Discriminated in a worktree at the previous commit: 9 of 10 cases fail before. The one that passes either way is the WITNESS (an ordinary table).
  */
