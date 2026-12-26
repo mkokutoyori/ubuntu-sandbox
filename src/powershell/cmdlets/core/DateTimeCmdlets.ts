@@ -24,7 +24,9 @@ import {
   INTERNATIONAL_KEY, WINDOWS_CULTURES, cultureRecordedIn, cultureRegistryValues, findCulture, regionalFormatsFrom,
   type RegionalFormats, type WindowsCulture,
 } from '@/network/devices/windows/WindowsRegionalSettings';
-import { WINDOWS_TIME_ZONES as ZONES_WINDOWS, windowsStandardOffset, windowsZoneDisplayName, type WindowsTimeZone } from '@/network/core/time/WindowsTimeZones';
+import {
+  windowsStandardOffset, windowsZoneById, windowsZoneDisplayName, windowsZoneOf, windowsZonesInOrder, windowsZonesNamed, type WindowsTimeZone,
+} from '@/network/core/time/WindowsTimeZones';
 import {
   observesDaylightSaving, standardOffsetMinutes,
 } from '@/network/core/time/TimeZoneRegistry';
@@ -58,50 +60,70 @@ function objetZone(z: WindowsTimeZone): PSValue {
   } as unknown as PSValue;
 }
 
+const zoneIdNotFound = (id: string): string => `The time zone ID '${id}' was not found on the local computer.`;
+const zoneNameNotFound = (name: string): string => `The time zone name '${name}' was not found on the local computer.`;
+
+const zoneNamesIn = (value: PSValue): string[] => (Array.isArray(value) ? value : [value]).map(psValueToString);
+const zonesLike = (pattern: string): WindowsTimeZone[] => windowsZonesNamed((name) => wildcardMatches(pattern, name));
+
 export class GetTimeZoneCmdlet implements ICmdlet {
   readonly name = 'get-timezone';
-  readonly aliases = [] as const;
-  readonly parameters = ['ListAvailable'] as const;
+  readonly displayName = 'Get-TimeZone';
+  readonly aliases = ['gtz'] as const;
+  readonly parameters = ['ListAvailable', 'Id', 'Name'] as const;
 
   execute(ctx: CmdletContext): PSValue {
     if (ctx.named['listavailable'] !== undefined) {
-      return ZONES_WINDOWS.map(objetZone) as unknown as PSValue;
+      return windowsZonesInOrder(simulationNowMs()).map(objetZone) as unknown as PSValue;
     }
-    const courante = ctx.providers.identity?.timezone ?? 'Etc/UTC';
-    const z = ZONES_WINDOWS.find((x) => x.iana === courante) ?? ZONES_WINDOWS[0];
-    return objetZone(z);
+    const id = ctx.named['id'];
+    const name = ctx.named['name'] ?? ctx.positional[0] ?? ctx.pipeInput;
+    if (id === undefined && (name === undefined || name === null)) {
+      return objetZone(windowsZoneOf(ctx.providers.identity?.timezone ?? 'Etc/UTC'));
+    }
+    const found = zoneNamesIn(id ?? name).flatMap((asked) => {
+      const zones = id !== undefined ? [windowsZoneById(asked)].filter((zone) => zone !== undefined) : zonesLike(asked);
+      if (zones.length === 0) ctx.emitError(`${this.displayName}: ${id !== undefined ? zoneIdNotFound(asked) : zoneNameNotFound(asked)}`);
+      return zones;
+    });
+    return found.length === 1 ? objetZone(found[0]) : found.map(objetZone) as unknown as PSValue;
   }
 }
 
 export class SetTimeZoneCmdlet implements ICmdlet {
   readonly name = 'set-timezone';
   readonly displayName = 'Set-TimeZone';
-  readonly aliases = [] as const;
-  readonly parameters = ['Id', 'Name'] as const;
+  readonly aliases = ['stz'] as const;
+  readonly parameters = ['Id', 'Name', 'InputObject', 'PassThru'] as const;
+  readonly switchParameters = ['PassThru'] as const;
 
   execute(ctx: CmdletContext): PSValue {
-    const named = ctx.named['name'] ?? ctx.positional[0];
-    const given = ctx.named['id'] ?? named;
-    if (given === undefined || given === null) throw new PSRuntimeError(missingMandatoryMessage(['Name']));
-    const typed = psValueToString(given);
-    const wanted = typed.toLowerCase();
-    const zones = ctx.named['id'] !== undefined
-      ? ZONES_WINDOWS.filter((zone) => zone.id.toLowerCase() === wanted || zone.iana.toLowerCase() === wanted)
-      : ZONES_WINDOWS.filter((zone) => wildcardMatches(typed, zone.id));
-    if (zones.length === 0) {
-      throw new PSRuntimeError(ctx.named['id'] !== undefined
-        ? `The time zone ID '${typed}' was not found on the local computer.`
-        : `The time zone name '${typed}' was not found on the local computer.`, 'System.TimeZoneNotFoundException');
-    }
-    if (named !== undefined && ctx.named['id'] === undefined && zones.length > 1) {
-      throw new PSRuntimeError(`Cannot set the local time zone because the name '${typed}' resolves to multiple entries.`);
-    }
-    const [z] = zones;
+    const zone = this.requestedZone(ctx);
     if (ctx.providers.identity?.mayChangeTimezone?.() === false) {
       throw new PSRuntimeError(WIN32_MESSAGES.get(1314)!, 'System.ComponentModel.Win32Exception');
     }
-    ctx.providers.identity?.setTimezone(z.iana);
-    return null;
+    ctx.providers.identity?.setTimezone(zone.iana);
+    return ctx.named['passthru'] ? objetZone(zone) : null;
+  }
+
+  private requestedZone(ctx: CmdletContext): WindowsTimeZone {
+    const given = ctx.named['inputobject'] ?? ctx.named['name'] ?? ctx.positional[0] ?? ctx.pipeInput;
+    const zoneObject = given !== null && typeof given === 'object' && 'Id' in given ? given as Record<string, PSValue> : null;
+    const id = ctx.named['id'] ?? zoneObject?.Id;
+    if (id !== undefined) {
+      const asked = psValueToString(id);
+      const zone = windowsZoneById(asked);
+      if (zone === undefined) throw new PSRuntimeError(zoneIdNotFound(asked), 'System.TimeZoneNotFoundException');
+      return zone;
+    }
+    if (given === undefined || given === null) throw new PSRuntimeError(missingMandatoryMessage(['Name']));
+    const asked = psValueToString(given);
+    const zones = zonesLike(asked);
+    if (zones.length === 0) throw new PSRuntimeError(zoneNameNotFound(asked), 'System.TimeZoneNotFoundException');
+    if (zones.length > 1) {
+      throw new PSRuntimeError(`Cannot set the local time zone because the name '${asked}' resolves to multiple entries.`);
+    }
+    return zones[0];
   }
 }
 

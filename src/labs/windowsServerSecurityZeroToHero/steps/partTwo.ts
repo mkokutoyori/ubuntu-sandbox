@@ -236,7 +236,7 @@ export const PART_TWO_CHAPTER_TEN: readonly TutorialStep[] = [
   ]),
   server('ch10-temp', 'Get-ChildItem C:\\Windows\\Temp | Format-Table Name,Length', [/^avant\.inf\s+\d+\s*$/m, /^refus-reseau\.inf\s+\d+\s*$/m, /^droits\.inf\s+\d+\s*$/m]),
   server('ch10-avant', 'Select-String -Path C:\\Windows\\Temp\\avant.inf -Pattern "MinimumPasswordLength|LockoutBadCount"', [/MinimumPasswordLength = 0\s*$/m, /LockoutBadCount = 0\s*$/m]),
-  server('ch10-menage', 'Remove-Item C:\\Windows\\Temp\\*.inf\n(Get-ChildItem C:\\Windows\\Temp | Measure-Object).Count', [/^0$/m]),
+  server('ch10-menage', 'Remove-Item C:\\Windows\\Temp\\*.inf,C:\\Windows\\Temp\\*.sdb\n(Get-ChildItem C:\\Windows\\Temp | Measure-Object).Count', [/^0$/m]),
   server('ch10-contre-visite', 'Get-LocalUser | Where-Object Enabled | Format-Table Name\nGet-LocalGroupMember Administrators | Format-Table Name\nnet accounts | Select-String "Minimum password length|Lockout threshold"\nGet-SmbShareAccess -Name Compta\nGet-SmbServerConfiguration | Format-List EnableSMB1Protocol,RequireSecuritySignature', [
     /^Minimum password length:\s+12$/m, /^Lockout threshold:\s+5$/m, /^Compta\s+\*\s+Comptables\s+Allow\s+Change\s*$/m, /^RequireSecuritySignature : True$/m,
   ], { forbids: [/^stagiaire\b/m, /^paul\s*$/m, /Everyone/] }),

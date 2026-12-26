@@ -21,7 +21,9 @@ import { SECURE_STRING_TYPE_NAME, isSecureStringValue } from '@/powershell/crede
 import { isMatchInfo, matchInfoText, searchedFromOf } from '@/powershell/runtime/matchInfo';
 import { renderTable, type TableColumn, padToWidth } from '../shells/cli/TextTable';
 import { testConnectionView } from './TestConnectionViews';
+import { aclListView, aclTableView } from './AclView';
 import { commandInfoView } from './CommandInfoView';
+import { moduleInfoView } from './ModuleInfoView';
 import { fileSystemChildrenTable } from './FileSystemView';
 import { appendComputerName, remotingView, showsComputerName, typeOf } from './RemotingViews';
 import { processView } from './ProcessView';
@@ -678,7 +680,7 @@ export function formatTable(objects: PSObject[], args: string, isAlignedRight: (
   }
 
   if (properties === null && !hideHeaders) {
-    const view = fileSystemChildrenView(objects) ?? processView(objects);
+    const view = fileSystemChildrenView(objects) ?? processView(objects) ?? aclTableView(objects);
     if (view !== null) return view;
   }
 
@@ -738,6 +740,9 @@ export function formatList(objects: PSObject[], args: string): string {
       properties.push(...tokens[i].split(',').map(s => s.trim()).filter(Boolean));
     }
   }
+
+  const accessControl = properties === null ? aclListView(objects) : null;
+  if (accessControl !== null) return accessControl;
 
   const blocks: string[] = [];
   for (const obj of objects) {
@@ -874,8 +879,12 @@ function predefinedView(objects: PSObject[]): string | null {
   if (partitions !== null) return partitions;
   const members = memberDefinitionView(objects);
   if (members !== null) return members;
+  const accessControl = aclTableView(objects);
+  if (accessControl !== null) return accessControl;
   const commands = commandInfoView(objects);
   if (commands !== null) return commands;
+  const modules = moduleInfoView(objects);
+  if (modules !== null) return modules;
   const processes = processView(objects);
   if (processes !== null) return processes;
   const keys = Object.keys(objects[0]);

@@ -144,7 +144,7 @@ Backup time: 1/13/2027 10:11 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/13/2027-10:11
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {2d80d5ab-77eb-41eb-967d-bb72dbbe1f10}
+Snapshot ID: {07138ffb-12bb-422f-9c07-3651809b011c}
 ```
 
 Trois lignes à savoir lire. `Version identifier` est le nom de cette copie : il faudra le donner pour restaurer. `Can recover` dit ce qu'elle contient. `Backup target` dit où elle est.
@@ -156,8 +156,8 @@ Name                                      Length
 SRV-ARPEGE
 Backup 2027-01-13 101123
 Catalog
-4e7c7697-2b1e-4a28-b921-f4291d108c5f.vhdx 44681
-SystemState.xml                           74002
+1d0e4ff1-4b1b-4d5f-ae71-8071af54b40d.vhdx 44681
+SystemState.xml                           73958
 GlobalCatalog                             349
 ```
 
@@ -277,9 +277,9 @@ chmod -R a-w "$jour"
 FIN
 root@srv-sauvegarde:~# chmod 700 /usr/local/bin/copier-arpege
 root@srv-sauvegarde:~# copier-arpege
-getting file \SRV-ARPEGE\Backup 2027-01-13 101123\4e7c7697-2b1e-4a28-b921-f4291d108c5f.vhdx of size 44681 as SRV-ARPEGE/Backup 2027-01-13 101123/4e7c7697-2b1e-4a28-b921-f4291d108c5f.vhdx (446810000.0 KiloBytes/sec) (average inf KiloBytes/sec)
-getting file \SRV-ARPEGE\Backup 2027-01-13 101123\SystemState.xml of size 74002 as SRV-ARPEGE/Backup 2027-01-13 101123/SystemState.xml (72260.5 KiloBytes/sec) (average 115901.4 KiloBytes/sec)
-getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 349 as SRV-ARPEGE/Catalog/GlobalCatalog (3490000.0 KiloBytes/sec) (average 116242.2 KiloBytes/sec)
+getting file \SRV-ARPEGE\Backup 2027-01-13 101123\1d0e4ff1-4b1b-4d5f-ae71-8071af54b40d.vhdx of size 44681 as SRV-ARPEGE/Backup 2027-01-13 101123/1d0e4ff1-4b1b-4d5f-ae71-8071af54b40d.vhdx (446810000.0 KiloBytes/sec) (average inf KiloBytes/sec)
+getting file \SRV-ARPEGE\Backup 2027-01-13 101123\SystemState.xml of size 73958 as SRV-ARPEGE/Backup 2027-01-13 101123/SystemState.xml (72217.6 KiloBytes/sec) (average 115858.4 KiloBytes/sec)
+getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 349 as SRV-ARPEGE/Catalog/GlobalCatalog (3490000.0 KiloBytes/sec) (average 116199.2 KiloBytes/sec)
 root@srv-sauvegarde:~# du -sh /srv/copies/*
 144K	/srv/copies/2027-01-13
 ```
@@ -290,7 +290,7 @@ L'empreinte sert à cela :
 
 ```console
 root@srv-sauvegarde:~# cd /srv/copies/* && sha256sum -c empreintes.txt
-SRV-ARPEGE/Backup 2027-01-13 101123/4e7c7697-2b1e-4a28-b921-f4291d108c5f.vhdx: OK
+SRV-ARPEGE/Backup 2027-01-13 101123/1d0e4ff1-4b1b-4d5f-ae71-8071af54b40d.vhdx: OK
 SRV-ARPEGE/Backup 2027-01-13 101123/SystemState.xml: OK
 SRV-ARPEGE/Catalog/GlobalCatalog: OK
 ```
@@ -369,8 +369,8 @@ root@srv-sauvegarde:/srv/copies/2027-01-13# du -sh /srv/copies/*
 144K	/srv/copies/2027-01-13
 268K	/srv/copies/2027-01-14
 root@srv-sauvegarde:/srv/copies/2027-01-13# tail -n 2 /var/log/copier-arpege.log
-getting file \SRV-ARPEGE\Backup 2027-01-14 010000\SystemState.xml of size 74429 as SRV-ARPEGE/Backup 2027-01-14 010000/SystemState.xml (744290000.0 KiloBytes/sec) (average 232313.5 KiloBytes/sec)
-getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 697 as SRV-ARPEGE/Catalog/GlobalCatalog (6970000.0 KiloBytes/sec) (average 232994.1 KiloBytes/sec)
+getting file \SRV-ARPEGE\Backup 2027-01-14 010000\SystemState.xml of size 74385 as SRV-ARPEGE/Backup 2027-01-14 010000/SystemState.xml (743850000.0 KiloBytes/sec) (average 232227.5 KiloBytes/sec)
+getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 697 as SRV-ARPEGE/Catalog/GlobalCatalog (6970000.0 KiloBytes/sec) (average 232908.2 KiloBytes/sec)
 ```
 
 Deux versions sur `D:`, deux dossiers dans le coffre. Personne n'a rien tapé.

@@ -121,7 +121,7 @@ nav.toc h2.toc-title {
 
 h1 { string-set: part content(text); }
 
-nav.toc ul { list-style: none; margin: 0; padding: 0; }
+nav.toc ul { list-style: none; margin: 0; padding: 0; line-height: 1.33; }
 
 nav.toc li a {
   display: flex;
@@ -212,7 +212,7 @@ code {
 
 .code { margin: 2.5mm 0 3.5mm 0; break-inside: avoid; }
 
-.summary { break-inside: avoid; }
+.summary, ul.short, ol.short { break-inside: avoid; }
 
 .code-label {
   font-family: "Liberation Serif", serif;
@@ -328,7 +328,7 @@ td {
 
 th code { background: none; color: inherit; padding: 0; }
 
-td code { overflow-wrap: anywhere; }
+table.crowded code { overflow-wrap: anywhere; }
 
 td p, th p { margin: 0; text-align: left; }
 

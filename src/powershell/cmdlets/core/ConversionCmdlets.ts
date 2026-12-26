@@ -11,6 +11,8 @@ import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import { psValueToString, toCultureString } from '@/powershell/runtime/PSExpansion';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntimeError';
 import { parseDateTime } from '@/powershell/runtime/dotnetDateTime';
+import { parseBuiltinEnum } from '@/powershell/runtime/semantics/PSEnum';
+import { OffsetDate } from '@/network/core/time/OffsetDate';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { asHashtable as markHashtable } from '@/powershell/runtime/PSHashtable';
 
@@ -40,19 +42,44 @@ export class ConvertToJsonCmdlet implements ICmdlet {
 
 const JSON_ISO_DATE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,7})?(Z|[+-]\d\d:?\d\d)?$/;
 
-function jsonDate(text: string, ctx: CmdletContext): Date | null {
-  const zone = JSON_ISO_DATE.exec(text)?.[2];
-  if (!JSON_ISO_DATE.test(text)) return null;
-  if (zone === 'Z') return new ZonedDate(Date.parse(text), null);
-  return parseDateTime(text, ctx.providers);
+type DateReader = (text: string) => Date | null;
+
+function statedOffsetMinutes(zone: string): number {
+  const [, sign, hours, minutes] = /^([+-])(\d\d):?(\d\d)$/.exec(zone) ?? [null, '+', '0', '0'];
+  return (sign === '-' ? -1 : 1) * (Number(hours) * 60 + Number(minutes));
 }
 
-function adoptJson(value: unknown, asHashtable: boolean, ctx: CmdletContext): PSValue {
-  if (typeof value === 'string') return (jsonDate(value, ctx) ?? value) as PSValue;
-  if (Array.isArray(value)) return value.map(item => adoptJson(item, asHashtable, ctx));
+function dateReader(kind: string, ctx: CmdletContext): DateReader {
+  const inMachineZone = (text: string): ZonedDate | null => parseDateTime(text, ctx.providers) as ZonedDate | null;
+  return (text) => {
+    if (kind === 'String' || !JSON_ISO_DATE.test(text)) return null;
+    const zone = JSON_ISO_DATE.exec(text)?.[2];
+    if (kind === 'Local') return inMachineZone(text);
+    if (kind === 'Utc') return new ZonedDate(zone === undefined ? Date.parse(`${text}Z`) : Date.parse(text), null);
+    if (kind === 'Offset') {
+      const instant = inMachineZone(text);
+      return instant === null ? null : new OffsetDate(instant.getTime(), zone === undefined ? instant.offsetMinutes() : statedOffsetMinutes(zone));
+    }
+    return zone === 'Z' ? new ZonedDate(Date.parse(text), null) : inMachineZone(text);
+  };
+}
+
+function dateKind(ctx: CmdletContext): string {
+  const given = ctx.named['datekind'];
+  if (given === undefined) return 'Default';
+  try {
+    return parseBuiltinEnum('JsonDateKind', psValueToString(given)).toString();
+  } catch (error) {
+    throw new PSRuntimeError(`Cannot bind parameter 'DateKind'. ${(error as Error).message}`, 'System.Management.Automation.ParameterBindingException');
+  }
+}
+
+function adoptJson(value: unknown, asHashtable: boolean, readDate: DateReader): PSValue {
+  if (typeof value === 'string') return (readDate(value) ?? value) as PSValue;
+  if (Array.isArray(value)) return value.map(item => adoptJson(item, asHashtable, readDate));
   if (value !== null && typeof value === 'object') {
     const converted: Record<string, PSValue> = {};
-    for (const [key, item] of Object.entries(value as Record<string, unknown>)) converted[key] = adoptJson(item, asHashtable, ctx);
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) converted[key] = adoptJson(item, asHashtable, readDate);
     if (!asHashtable) Object.defineProperty(converted, '__pscustomobject__', { value: true, enumerable: false, configurable: true });
     return asHashtable ? markHashtable(converted) : converted;
   }
@@ -72,15 +99,16 @@ export class ConvertFromJsonCmdlet implements ICmdlet {
   readonly name = 'convertfrom-json';
   readonly displayName = 'ConvertFrom-Json';
   readonly aliases = [] as const;
-  readonly parameters = ['InputObject', 'AsHashtable', 'Depth', 'NoEnumerate'] as const;
+  readonly parameters = ['InputObject', 'AsHashtable', 'Depth', 'NoEnumerate', 'DateKind'] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const inputs = toArray(ctx.named['inputobject'] ?? ctx.pipeInput ?? ctx.positional[0]).map(psValueToString);
     if (inputs.length === 0) return null;
     const asHashtable = ctx.named['ashashtable'] === true;
+    const readDate = dateReader(dateKind(ctx), ctx);
     try {
       const contents = inputs.length > 1 && !isJson(inputs[0]) ? [inputs.join('\r\n')] : inputs;
-      const converted = contents.map(content => adoptJson(JSON.parse(content), asHashtable, ctx));
+      const converted = contents.map(content => adoptJson(JSON.parse(content), asHashtable, readDate));
       return converted.length === 1 ? converted[0] : converted.flat(1) as PSValue;
     } catch {
       ctx.emitError(`ConvertFrom-Json : Conversion from JSON failed with error: ${inputs.join('') === '' ? 'Unexpected end of JSON input' : 'Unexpected token in JSON'}`);

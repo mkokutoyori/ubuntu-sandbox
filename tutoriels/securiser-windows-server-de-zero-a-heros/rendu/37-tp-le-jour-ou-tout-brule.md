@@ -97,10 +97,10 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/2
 SW-SERVEURS(config-if)#description SRV-ARPEGE isole
 SW-SERVEURS(config-if)#shutdown
-*Jan 14 10:13:26.488: %LINK-5-CHANGED: Interface FastEthernet0/2, changed state to administratively down
-*Jan 14 10:13:26.488: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
+*Jan 14 10:13:26.388: %LINK-5-CHANGED: Interface FastEthernet0/2, changed state to administratively down
+*Jan 14 10:13:26.388: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
 SW-SERVEURS(config-if)#end
-*Jan 14 10:13:26.488: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 14 10:13:26.388: %SYS-5-CONFIG_I: Configured from console by console
 SW-SERVEURS#show interfaces FastEthernet0/2 status
 Port      Name               Status       Vlan       Duplex  Speed Type
 Fa0/2     SRV-ARPEGE isole   disabled     1            auto   auto 10/100BaseTX
@@ -205,8 +205,8 @@ SW-SERVEURS#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/1
 SW-SERVEURS(config-if)#shutdown
-*Jan 14 10:13:26.539: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
-*Jan 14 10:13:26.539: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
+*Jan 14 10:13:26.538: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
+*Jan 14 10:13:26.538: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
 SW-SERVEURS(config-if)#interface FastEthernet0/2
 SW-SERVEURS(config-if)#no shutdown
 *Jan 14 10:13:26.539: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
@@ -235,10 +235,10 @@ dr-xr-xr-x 5 retour retour 4096 Jan 14 10:13 SRV-ARPEGE
 
 ```powershell
 PS C:\Users\Administrator> scp -r retour@192.168.20.20:SRV-ARPEGE D:\WindowsImageBackup\
-4e7c7697-2b1e-4a28-b921-f4291d108c5f.vhdx    100%   44KB  43.6KB/s   00:00
-SystemState.xml                              100%   72KB  72.3KB/s   00:00
-53c579cc-c46a-4942-a266-fc49c8fda90f.vhdx    100%   44KB  43.7KB/s   00:00
-SystemState.xml                              100%   73KB  72.7KB/s   00:00
+1d0e4ff1-4b1b-4d5f-ae71-8071af54b40d.vhdx    100%   44KB  43.6KB/s   00:00
+SystemState.xml                              100%   72KB  72.2KB/s   00:00
+8b5dced1-6c85-4185-9433-1f3e35abdd5d.vhdx    100%   44KB  43.7KB/s   00:00
+SystemState.xml                              100%   73KB  72.6KB/s   00:00
 GlobalCatalog                                100%  697     0.7KB/s   00:00
 PS C:\Users\Administrator> wbadmin get versions -backupTarget:D:
 wbadmin 1.0 - Backup command-line tool
@@ -248,13 +248,13 @@ Backup time: 1/13/2027 10:11 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/13/2027-10:11
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {2d80d5ab-77eb-41eb-967d-bb72dbbe1f10}
+Snapshot ID: {07138ffb-12bb-422f-9c07-3651809b011c}
 
 Backup time: 1/14/2027 1:00 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/14/2027-01:00
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {f11304dd-c71d-4ea5-b724-84a722097ab7}
+Snapshot ID: {49acbc72-7a9e-4da8-8813-25c78c8b719c}
 ```
 
 ```powershell
@@ -308,7 +308,7 @@ vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
 Successfully created shadow copy for 'C:\'
-    Shadow Copy ID: {9bdc8962-7741-4b26-9bf8-787fd9ae4765}
+    Shadow Copy ID: {8ade31cf-8442-4fd7-a935-e8b2539eff06}
     Shadow Copy Volume Name: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy5
 ```
 
@@ -318,7 +318,7 @@ userdel: retour mail spool (/var/mail/retour) not found
 root@srv-sauvegarde:/srv/copies/2027-01-14# id retour
 id: ‘retour’: no such user
 root@srv-sauvegarde:/srv/copies/2027-01-14# copier-arpege | tail -n 1
-getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 1045 as SRV-ARPEGE/Catalog/GlobalCatalog (10450000.0 KiloBytes/sec) (average 351464.8 KiloBytes/sec)
+getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 1045 as SRV-ARPEGE/Catalog/GlobalCatalog (10450000.0 KiloBytes/sec) (average 351335.9 KiloBytes/sec)
 root@srv-sauvegarde:/srv/copies/2027-01-14# du -sh /srv/copies/*
 144K	/srv/copies/2027-01-13
 396K	/srv/copies/2027-01-14
@@ -361,7 +361,7 @@ Host is up.
 All 1000 scanned ports on 192.168.20.10 are in ignored states.
 Not shown: 1000 filtered tcp ports (no-response)
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 201.00 seconds
 user@pc-pirate:~$ nmap -Pn 192.168.20.20
 Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-14 10:14 UTC
 Nmap scan report for 192.168.20.20
@@ -369,7 +369,7 @@ Host is up.
 All 1000 scanned ports on 192.168.20.20 are in ignored states.
 Not shown: 1000 filtered tcp ports (no-response)
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 201.00 seconds
 ```
 
 Le rapport au patron tient en quatre lignes :

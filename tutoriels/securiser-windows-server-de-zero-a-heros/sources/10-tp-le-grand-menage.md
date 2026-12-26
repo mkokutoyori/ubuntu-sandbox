@@ -26,7 +26,7 @@ Comme au chapitre 7, les essais d'accès se font depuis `SRV-SAUVEGARDE` avec `s
 - `New-Item -ItemType Directory` crée un dossier, `Move-Item` déplace un fichier ;
 - `icacls … /inheritance:r /grant` pose une liste protégée ; le droit `RX` permet de lire et d'exécuter, rien de plus ;
 - dans `smbclient`, `cd` change de dossier et `put` dépose un fichier ;
-- `Remove-Item` accepte les jokers (`*.inf`) ;
+- `Remove-Item` accepte les jokers (`*.inf`, `*.sdb`) ;
 - les commandes du chapitre 4 sont toujours là : `Get-LocalUser`, `Get-LocalGroupMember`, `net accounts`, `Get-SmbShareAccess`, `Get-SmbServerConfiguration`.
 
 ### Correction
