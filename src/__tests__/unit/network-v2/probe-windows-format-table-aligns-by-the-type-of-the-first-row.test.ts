@@ -4,7 +4,9 @@
  * Source: PowerShell v7.6.0, FormatViewGenerator_Table.cs (ComputeDefaultAlignment) and FormatViewManager.cs (DefaultScalarTypes,
  * where System.DateTime and System.TimeSpan do not appear).
  * Measured before the change: booleans went left, dates went right, and every row was read instead of the first one.
- * Discrimination: 4 of the 6 cases fail on the previous code. The numbers and the strings pass either way (non-regression).
+ * A service has its own table, whatever its values: columns of 8, 18 and 38 characters, cut with an ellipsis
+ * (DotNetTypes_format_ps1xml.cs, ViewsOf_System_ServiceProcess_ServiceController).
+ * Discrimination: 5 of the 7 cases fail on the previous code. The numbers and the strings pass either way (non-regression).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { WindowsPC } from '@/network/devices/WindowsPC';
@@ -18,7 +20,9 @@ const table = async (...values: string[]): Promise<string[]> => {
 };
 
 beforeEach(() => {
-  shell = PowerShellSubShell.create(new WindowsPC('windows-pc', 'PC', 0, 0)).subShell;
+  const pc = new WindowsPC('windows-pc', 'PC', 0, 0);
+  pc.setCurrentUser('Administrator');
+  shell = PowerShellSubShell.create(pc).subShell;
 });
 
 describe('Format-Table aligns a column by the type of its first value', () => {
@@ -46,5 +50,16 @@ describe('Format-Table aligns a column by the type of its first value', () => {
 
   it('lets a first empty value send the numbers below it to the left', async () => {
     expect(await table('$null', '7')).toEqual(['      |', '7     |']);
+  });
+
+  it('prints a service in its own three columns', async () => {
+    await shell.processLine("New-Service -Name Paie -DisplayName 'Calcul de la paie du cabinet Arpege et associes' -BinaryPathName C:\\paie.exe | Out-Null");
+    const { output } = await shell.processLine('Get-Service EventLog,Paie');
+    expect(output.join('\n').split('\n').map(line => line.trimEnd()).filter(line => line !== '')).toEqual([
+      'Status   Name               DisplayName',
+      '------   ----               -----------',
+      'Running  EventLog           Windows Event Log',
+      'Stopped  Paie               Calcul de la paie du cabinet Arpege e…',
+    ]);
   });
 });
