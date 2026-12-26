@@ -1,5 +1,15 @@
 # PRD — `openssl`
 
+> **État au 26 décembre 2026.** Ce document garde l'histoire du chantier ; quand
+> une section et cet encadré se contredisent, l'encadré a raison. Les clés, les
+> signatures, les certificats et les conteneurs sont du **vrai DER** et de la
+> **vraie arithmétique** : un openssl réel relit ce que le simulateur écrit, et
+> l'inverse. La version annoncée est 3.0.2 (Ubuntu 22.04) ; les textes viennent
+> du source `openssl-3.0.2`, et les sondes `probe-openssl-*-oracle` comparent
+> chaque commande à un openssl réel. Restent sans moteur : `cmp`, `fipsinstall`,
+> `speed`, `s_time` et `srp` (§8.1), les clés RSA-PSS, Ed448, X448 et SM2, et les
+> courbes binaires (§12).
+
 ## 1. Pourquoi ce document
 
 `docs/PRD-Manquements.md` §M4 a mesuré ceci : **`openssl` n'existe pas
@@ -379,12 +389,10 @@ Les étiquettes sont celles de la RFC 7468, sans invention :
 `CERTIFICATE`, `PRIVATE KEY`, `RSA PRIVATE KEY`, `PUBLIC KEY`,
 `CERTIFICATE REQUEST`, `X509 CRL`, `EC PRIVATE KEY`, `ENCRYPTED PRIVATE KEY`.
 
-La charge est le JSON canonique de l'objet TypeScript, encodé en
-base64 par `bytesToBase64` — **pas** du DER. Écrire un encodeur ASN.1
-DER serait un chantier à part entière, et il n'achèterait rien : la
-signature étant simulée (§3.2), un DER exact ne serait de toute façon
-pas vérifiable par un vrai openssl. Mieux vaut une charge honnêtement
-non-DER qu'un DER qui prétendrait à une interopérabilité qu'il n'a pas.
+La charge est le DER réel de l'objet (`src/network/pki/der/`). La première
+version portait du JSON armuré, faute d'encodeur ASN.1 ; `pemToCert` et
+`pemToPrivateKey` savent encore relire ces anciens fichiers, pour les
+topologies enregistrées à l'époque, mais plus rien ne les écrit.
 
 Le découpage en lignes de 64 colonnes est respecté, parce qu'il est
 visible et qu'un apprenant qui compare avec un vrai fichier le
@@ -414,64 +422,63 @@ entièrement. Chaque entrée porte un verdict, et aucune n'est passée
 sous silence : celles que nous n'implémentons pas doivent être refusées
 par le message du §11.2, pas ignorées.
 
-Légende : **R** réel (branché sur `src/crypto/`) · **S** forme réelle,
-charge simulée (branché sur `src/network/pki/`) · **X** refus honnête ·
-**—** hors périmètre, nommé au §12.
+Légende : **R** réel, comparé à un openssl réel par une sonde · **X** refus
+honnête, nommé au §12.
 
 ### 8.1 Commandes standard
 
 | Sous-commande | Verdict | Phase | Note |
 |---|---|---|---|
-| `asn1parse` | X | — | suppose un DER réel ; §7.2 explique pourquoi il n'y en a pas |
-| `ca` | S | P5 | CA de labo : signer un CSR, révoquer, tenir l'index |
+| `asn1parse` | R | — | `-strparse`, `-genstr`, `-genconf`, `-item`, `-oid`, `-dump` |
+| `ca` | R | P5 | CA de labo : signer un CSR, révoquer, tenir l'index |
 | `ciphers` | R | P4 | liste les suites que les transports TLS du simulateur offrent réellement |
 | `cmp` | X | — | RFC 4210, aucun pair |
-| `cms` | X | — | |
-| `crl` | S | P5 | afficher/convertir une CRL |
-| `crl2pkcs7` | X | — | |
+| `cms` | R | — | signer, vérifier, chiffrer, déchiffrer, accusés de réception, AuthEnveloped |
+| `crl` | R | P5 | afficher/convertir une CRL |
+| `crl2pkcs7` | R | — |  |
 | `dgst` | R | P1 | **pierre angulaire** : `-sha256`, `-sha1`, `-md5`, `-sha512`, `-md4`, `-hmac`, `-hex`, `-binary`, `-r`, `-out` |
-| `dhparam` | X | — | aucun échange DH modélisé côté commande |
-| `dsa`/`dsaparam`/`gendsa` | X | — | `PkiKeyPair` ne connaît que RSA et ECDSA |
-| `ec`/`ecparam` | S | P6 | ECDSA existe dans `PkiKeyPair` |
+| `dhparam` | R | — | `-check`, `-dsaparam`, `-text` ; premiers sûrs publiés (RFC 3526, RFC 7919) pour les tailles courantes |
+| `dsa`/`dsaparam`/`gendsa` | R | — | vraie génération FIPS 186-2 et 186-4 |
+| `ec`/`ecparam` | R | P6 | ECDSA existe dans `PkiKeyPair` |
 | `enc` | R | P2 | `-aes-128/192/256-cbc`, `-aes-*-gcm`, `-des-cbc`, `-des3`, `-a`/`-base64`, `-d`, `-k`/`-pass`, `-pbkdf2`, `-iter`, `-salt`/`-nosalt`, `-in`/`-out`, `-p` |
-| `engine` | X | — | notion absente |
+| `engine` | R | — | table des moteurs du paquet Ubuntu |
 | `errstr` | R | P4 | table de codes d'erreur réelle |
-| `fipsinstall` | X | — | |
-| `genpkey` | S | P3 | `-algorithm RSA/EC`, `-pkeyopt`, `-out` |
-| `genrsa` | S | P3 | `-out`, `numbits`, `-traditional` |
+| `fipsinstall` | X | — | aucun module FIPS dans le paquet Ubuntu |
+| `genpkey` | R | P3 | `-algorithm RSA/EC`, `-pkeyopt`, `-out` |
+| `genrsa` | R | P3 | `-out`, `numbits`, `-traditional` |
 | `help` | R | P0 | liste les sous-commandes de CE build, pas celles d'un openssl réel |
 | `info` | R | P4 | `-configdir`, `-modulesdir`, `-enginesdir` |
 | `kdf` | R | P2 | `PBKDF2`, `scrypt` — les deux existent |
 | `list` | R | P4 | `-digest-algorithms`, `-cipher-algorithms`, `-commands`, `-kdf-algorithms` |
 | `mac` | R | P2 | `HMAC` |
-| `nseq` | X | — | |
-| `ocsp` | S | P6 | `OcspResponder` existe |
+| `nseq` | R | — |  |
+| `ocsp` | R | P6 | `OcspResponder` existe |
 | `passwd` | R | P2 | `-1` (md5Crypt, réel), `-5`/`-6` (voir §9.6), `-apr1`, `-salt`, `-stdin`, `-noverify` |
-| `pkcs12` | X | — | conteneur binaire ; §12 |
-| `pkcs7` | X | — | |
-| `pkcs8` | S | P6 | conversion de forme de clé |
-| `pkey` | S | P3 | `-in`, `-pubout`, `-text`, `-noout` |
-| `pkeyparam` | S | P6 | |
-| `pkeyutl` | S | P6 | `-sign`, `-verify`, `-encrypt`, `-decrypt` via `PkiKeyPair` |
+| `pkcs12` | R | — |  |
+| `pkcs7` | R | — |  |
+| `pkcs8` | R | P6 | conversion de forme de clé |
+| `pkey` | R | P3 | `-in`, `-pubout`, `-text`, `-noout` |
+| `pkeyparam` | R | P6 |  |
+| `pkeyutl` | R | P6 | `-sign`, `-verify`, `-encrypt`, `-decrypt` via `PkiKeyPair` |
 | `prime` | R | P4 | arithmétique pure : `-hex`, `-generate`, `-bits`, `-checks` |
 | `rand` | R | P1 | `-hex`, `-base64`, `-out`, nombre d'octets |
 | `rehash` | R | P6 | `c_rehash` sur un répertoire d'ancres |
-| `req` | S | P3 | **le geste attendu** : `-x509`, `-new`, `-newkey rsa:N`, `-key`, `-keyout`, `-out`, `-days`, `-subj`, `-nodes`, `-noenc`, `-text`, `-noout`, `-verify`, `-config`, `-addext`, `-sha256` |
-| `rsa` | S | P3 | `-in`, `-out`, `-pubout`, `-text`, `-noout`, `-modulus`, `-check` |
-| `rsautl` | S | P6 | déprécié en faveur de `pkeyutl`, gardé pour les TP anciens |
-| `s_client` | S | P7 | vrai TCP + TLS simulé du dépôt : `-connect`, `-servername`, `-showcerts`, `-CAfile`, `-verify`, `-quiet`, `-tls1_2`, `-tls1_3` |
-| `s_server` | S | P7 | `-accept`, `-cert`, `-key`, `-www` |
+| `req` | R | P3 | **le geste attendu** : `-x509`, `-new`, `-newkey rsa:N`, `-key`, `-keyout`, `-out`, `-days`, `-subj`, `-nodes`, `-noenc`, `-text`, `-noout`, `-verify`, `-config`, `-addext`, `-sha256` |
+| `rsa` | R | P3 | `-in`, `-out`, `-pubout`, `-text`, `-noout`, `-modulus`, `-check` |
+| `rsautl` | R | P6 | déprécié en faveur de `pkeyutl`, gardé pour les TP anciens |
+| `s_client` | R | P7 | vrai TCP + TLS réel du dépôt : `-connect`, `-servername`, `-showcerts`, `-CAfile`, `-verify`, `-quiet`, `-tls1_2`, `-tls1_3` |
+| `s_server` | R | P7 | `-accept`, `-cert`, `-key`, `-www` |
 | `s_time` | X | — | mesure de débit : P5 du §5 l'interdit |
-| `sess_id` | X | — | |
-| `smime` | X | — | |
+| `sess_id` | R | — |  |
+| `smime` | R | — |  |
 | `speed` | X | — | inventerait une mesure |
-| `spkac` | X | — | |
-| `srp` | X | — | |
-| `storeutl` | X | — | |
-| `ts` | X | — | horodatage RFC 3161 |
-| `verify` | S | P5 | `-CAfile`, `-CApath`, `-untrusted`, `-purpose`, `-show_chain` — s'appuie sur `CertificateVerifier`, déjà réel |
+| `spkac` | R | — |  |
+| `srp` | X | — | base de vérificateurs SRP |
+| `storeutl` | R | — |  |
+| `ts` | R | — | demande, réponse et vérification RFC 3161 |
+| `verify` | R | P5 | `-CAfile`, `-CApath`, `-untrusted`, `-purpose`, `-show_chain` — s'appuie sur `CertificateVerifier`, déjà réel |
 | `version` | R | P0 | `-a`, `-v`, `-b`, `-d`, `-p` |
-| `x509` | S | P3 | `-in`, `-out`, `-noout`, `-text`, `-subject`, `-issuer`, `-dates`, `-startdate`, `-enddate`, `-fingerprint`, `-serial`, `-purpose`, `-req`, `-CA`, `-CAkey`, `-CAcreateserial`, `-days`, `-checkend`, `-modulus`, `-ext` |
+| `x509` | R | P3 | `-in`, `-out`, `-noout`, `-text`, `-subject`, `-issuer`, `-dates`, `-startdate`, `-enddate`, `-fingerprint`, `-serial`, `-purpose`, `-req`, `-CA`, `-CAkey`, `-CAcreateserial`, `-days`, `-checkend`, `-modulus`, `-ext` |
 
 ### 8.2 Commandes de hachage (alias de `dgst`)
 
@@ -676,41 +683,15 @@ délibéré : aucun openssl réel n'est jamais dans cette situation.
 Répondre `is an invalid command` pour `speed` serait affirmer qu'openssl
 ne connaît pas `speed`, ce qui est faux et ce qu'un apprenant retiendrait.
 
-### 11.3 Où la simulation se déclare
-
-`openssl x509 -text` affiche la structure réelle du certificat, et
-ajoute, à l'endroit où un vrai openssl imprimerait le module :
-
-```
-        RSA Public-Key: (2048 bit)
-            Modulus:
-                <simulated key material — this build does not compute
-                 real RSA moduli; see docs/PRD-OpenSSL.md §3.2>
-```
-
-C'est le §5 P3 appliqué : l'information est là où elle est lue.
-
 ## 12. Hors périmètre, nommé plutôt que tu
 
-- **Interopérabilité binaire** avec un vrai openssl (§4). Elle
-  supposerait un encodeur/décodeur DER **et** une vraie arithmétique
-  RSA/EC : deux chantiers, dont le second change la convention du §3.2.
-- **`sha224`, `sha384`, la famille SHA-3, BLAKE2, SM3, RIPEMD** —
-  faisables mais c'est écrire de la cryptographie, pas brancher
-  l'existante. Une phase à part, avec ses vecteurs de test officiels.
-- **`aria`, `camellia`, `sm4`, `rc2`, `rc4`, `chacha20-poly1305`,
-  `seed`** — idem côté chiffrement.
-- **`pkcs12`, `pkcs7`, `cms`, `smime`, `ts`, `srp`, `spkac`,
-  `storeutl`, `nseq`, `crl2pkcs7`, `asn1parse`** — conteneurs et
-  protocoles binaires, sans usage pédagogique atteignable tant que le
-  DER n'existe pas.
 - **`speed`, `s_time`** — mesures de performance : §5 P5 les interdit.
-- **`engine`, `fipsinstall`** — notions absentes du simulateur.
-- **DSA et Diffie-Hellman** (`dsa`, `dsaparam`, `gendsa`, `dhparam`) —
-  `PkiKeyPair` ne connaît que RSA et ECDSA ; les ajouter est un travail
-  sur la PKI, pas sur la commande.
-- **Le mode interactif** (`openssl` sans argument) — refusé avec un
-  message qui le dit, plutôt qu'un prompt qui ne saurait rien faire.
+- **`cmp`** — protocole de la RFC 4210, sans serveur en face.
+- **`fipsinstall`, `srp`** — pas encore portés.
+- **Courbes binaires** (`sect*`, `c2pnb*`, WTLS) et petites courbes premières :
+  elles sont listées par `ecparam -list_curves`, mais fabriquer une clé dessus est
+  refusé par le message du §11.2.
+- **RSA-PSS, Ed448, X448, SM2** comme types de clés — refusés de même.
 - **Windows** — le vrai Windows ne livre pas `openssl`. Contrairement à
   `curl` (livré depuis 1803, d'où `PRD-Curl` et son moteur partagé),
   il n'y a **pas** lieu de le porter. Si un besoin apparaît côté

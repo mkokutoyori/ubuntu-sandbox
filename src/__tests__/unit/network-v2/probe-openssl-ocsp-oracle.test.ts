@@ -1,3 +1,13 @@
+/**
+ * `openssl ocsp` (requêtes, réponses, vérification, résumé, répondeur) face à l'outil réel.
+ * Chaque cas tape la même commande dans le simulateur et dans l'openssl réel de la machine (3.0.13), sur les
+ * mêmes fichiers, et compare sortie, erreurs et code de retour. Le simulateur annonce 3.0.2 : là où un texte
+ * a changé entre les deux versions, celui du source openssl-3.0.2 est gardé et `wording` ou la sonde le dit.
+ *
+ * MESURÉ : avant correctif (d47860df0), 188 des 236 cas tombent. Les 48 qui passent des deux côtés sont des TÉMOINS :
+ * 29 vérifications acceptées (`-respin s1.der -CAfile ac.pem`…), 7 requêtes affichées, 6 réponses affichées,
+ * 5 résumés et 1 réponse du répondeur.
+ */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { OpenSslOracle } from './_opensslOracle';
 

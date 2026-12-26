@@ -1,3 +1,14 @@
+/**
+ * Les clés RSA d'exposant 3 et à plusieurs nombres premiers (`genrsa -3`, `-primes`, `rsa_keygen_pubexp`,
+ * `rsa_keygen_primes`) face à l'outil réel, dans les deux sens.
+ * Chaque cas tape la même commande dans le simulateur et dans l'openssl réel de la machine (3.0.13), sur les
+ * mêmes fichiers, et compare sortie, erreurs et code de retour. Le simulateur annonce 3.0.2 : là où un texte
+ * a changé entre les deux versions, celui du source openssl-3.0.2 est gardé et `wording` ou la sonde le dit.
+ *
+ * MESURÉ : avant correctif (d47860df0), 24 des 35 cas tombent. Les 11 qui passent des deux côtés sont des TÉMOINS :
+ * lire et employer une clé d'exposant 3 faite par l'openssl réel, signer et déchiffrer avec une clé à trois
+ * premiers (n, e et d suffisent), et le refus de `-primes 0`.
+ */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';

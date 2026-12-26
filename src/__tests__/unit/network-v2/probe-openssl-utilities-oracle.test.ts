@@ -1,3 +1,15 @@
+/**
+ * Les petites commandes (`version`, `info`, `errstr`, `prime`, `passwd`, `list`, `base64`, `mac`, `kdf`,
+ * `pkeyparam`, `engine`, `ciphers`, `enc`…) face à l'outil réel.
+ * Chaque cas tape la même commande dans le simulateur et dans l'openssl réel de la machine (3.0.13), sur les
+ * mêmes fichiers, et compare sortie, erreurs et code de retour. Le simulateur annonce 3.0.2 : là où un texte
+ * a changé entre les deux versions, celui du source openssl-3.0.2 est gardé et `wording` ou la sonde le dit.
+ *
+ * MESURÉ : avant correctif (d47860df0), 433 des 499 cas joués tombent. Le groupe `prime` n'a pas pu y être joué :
+ * l'ancien générateur boucle sans fin sur `prime -generate -bits 1`. Les 66 qui passent des deux côtés sont des
+ * TÉMOINS : `base64` sur l'entrée standard, huit condensats `passwd` salés, `info -configdir`, les chiffrements
+ * de `enc` qui existaient déjà et ses refus, `ciphers` d'une suite, les lectures simples de `dhparam`.
+ */
 import { spawnSync } from 'node:child_process';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { OpenSslOracle } from './_opensslOracle';

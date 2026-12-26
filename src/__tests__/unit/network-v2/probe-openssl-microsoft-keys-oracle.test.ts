@@ -1,3 +1,16 @@
+/**
+ * Les clés au format Microsoft (MSBLOB, PVK) et RSAPublicKey dans `rsa`, `dsa` et `pkey`, le format annoncé par
+ * `-inform`, et l'invite quand la phrase de passe manque, face à l'outil réel, dans les deux sens. La clé RSA est
+ * fixe : sur une clé tirée au hasard, `-inform DER` d'un PVK ajoute une fois sur douze une erreur de décodeur
+ * qui dépend des octets de la clé.
+ * Chaque cas tape la même commande dans le simulateur et dans l'openssl réel de la machine (3.0.13), sur les
+ * mêmes fichiers, et compare sortie, erreurs et code de retour. Le simulateur annonce 3.0.2 : là où un texte
+ * a changé entre les deux versions, celui du source openssl-3.0.2 est gardé et `wording` ou la sonde le dit.
+ *
+ * MESURÉ : avant correctif (d47860df0), 90 des 103 cas tombent. Les 13 qui passent des deux côtés sont des TÉMOINS :
+ * sept lectures ou refus où `-inform` ne changeait rien, deux lectures d'un blob public comme clé privée, deux
+ * formats inconnus, `pkcs8 -topk8` sans terminal et l'invite de `pkey -aes128`.
+ */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';

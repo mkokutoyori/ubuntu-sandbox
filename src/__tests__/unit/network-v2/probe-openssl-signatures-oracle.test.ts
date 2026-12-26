@@ -1,3 +1,13 @@
+/**
+ * Les condensats de signature, les courbes et les clés de `req`, `dgst`, `pkey`, `ec`, `ecparam` face à l'outil réel.
+ * Chaque cas tape la même commande dans le simulateur et dans l'openssl réel de la machine (3.0.13), sur les
+ * mêmes fichiers, et compare sortie, erreurs et code de retour. Le simulateur annonce 3.0.2 : là où un texte
+ * a changé entre les deux versions, celui du source openssl-3.0.2 est gardé et `wording` ou la sonde le dit.
+ *
+ * MESURÉ : avant correctif (d47860df0), 85 des 99 cas tombent. Les 14 qui passent des deux côtés sont des TÉMOINS :
+ * `req` en SHA-256 et ses refus, la clé P-256 affichée et exportée, `ecparam` de secp521r1 et d'une courbe
+ * inconnue, la signature X9.31 refusée et la demande Ed25519 relue par l'openssl réel.
+ */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { OpenSslOracle } from './_opensslOracle';
 

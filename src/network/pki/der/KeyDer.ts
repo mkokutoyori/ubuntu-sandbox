@@ -1,7 +1,7 @@
 import { hexToBytes } from '@/crypto/encoding';
 import { beToBig, materialToPrivateKey, modInverse, privateKeyToMaterial, rsaFactors } from '@/crypto/rsa';
 import { ed25519PrivateToMaterial, materialToEd25519Seed, materialToX25519Scalar, x25519PrivateToMaterial, type PkiPrivateKey, type PkiPublicKey } from '../PkiKeyPair';
-import { der, children, parseDer, bitStringBytes, integerMagnitude, integerValue, oidValue, unsignedIntegerBytes, contextTag, DerError } from './Asn1';
+import { der, children, parseDer, bitStringBytes, integerValue, oidValue, contextTag, DerError } from './Asn1';
 import { carriedEncoding, encodedPoint, NAMED_CURVE_ENCODING, pointFormOf } from './EcEncoding';
 import { ecPrivateToMaterial, materialToEcPrivate, materialToEcPublic } from '@/crypto/ecc';
 import { dsaPrivateKeyOf, dsaPrivateToMaterial, materialToDsaPrivate } from '@/crypto/dsa';

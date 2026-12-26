@@ -1,3 +1,14 @@
+/**
+ * Les extensions X.509v3 (écriture, affichage, refus), `x509`, `req` et `ca` face à l'outil réel.
+ * Chaque cas tape la même commande dans le simulateur et dans l'openssl réel de la machine (3.0.13), sur les
+ * mêmes fichiers, et compare sortie, erreurs et code de retour. Le simulateur annonce 3.0.2 : là où un texte
+ * a changé entre les deux versions, celui du source openssl-3.0.2 est gardé et `wording` ou la sonde le dit.
+ *
+ * MESURÉ : avant correctif (d47860df0), 140 des 163 cas tombent. Les 23 qui passent des deux côtés sont des TÉMOINS :
+ * affichage de `simple.pem` et `aucun.pem`, 14 refus d'extension que l'ancien moteur formulait déjà bien
+ * (sections b0, b3 à b6, b8, b13, b14, b27 à b29, b40, b41, b44), `-email`, `-nocert -subject`, `-alias`,
+ * `x509 -req` sans clé, et trois refus de `ca` (fichier absent, durée absente, section absente).
+ */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { OpenSslOracle } from './_opensslOracle';
 

@@ -1,3 +1,14 @@
+/**
+ * Les fournisseurs (`-provider`, openssl.cnf, OPENSSL_CONF), les algorithmes qui n'existent que dans `legacy`,
+ * et `openssl pkcs8` face à l'outil réel.
+ * Chaque cas tape la même commande dans le simulateur et dans l'openssl réel de la machine (3.0.13), sur les
+ * mêmes fichiers, et compare sortie, erreurs et code de retour. Le simulateur annonce 3.0.2 : là où un texte
+ * a changé entre les deux versions, celui du source openssl-3.0.2 est gardé et `wording` ou la sonde le dit.
+ *
+ * MESURÉ : avant correctif (d47860df0), 72 des 84 cas tombent. Les 12 qui passent des deux côtés sont des TÉMOINS :
+ * trois refus que l'ancien moteur formulait déjà (`dgst -md4`, `dgst -mdc2`, mot de passe faux), l'aide de `pkcs8`, ses deux
+ * refus de `-iter`, et des lectures ou refus de fichier ordinaires.
+ */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';

@@ -1,3 +1,14 @@
+/**
+ * Les encodages des clés elliptiques (`-conv_form`, `-param_enc explicit`, `-no_public`, `-no_seed`) dans `ec`,
+ * `pkey`, `ecparam`, `genpkey`, les certificats et `verify`, face à l'outil réel, dans les deux sens.
+ * Chaque cas tape la même commande dans le simulateur et dans l'openssl réel de la machine (3.0.13), sur les
+ * mêmes fichiers, et compare sortie, erreurs et code de retour. Le simulateur annonce 3.0.2 : là où un texte
+ * a changé entre les deux versions, celui du source openssl-3.0.2 est gardé et `wording` ou la sonde le dit.
+ *
+ * MESURÉ : avant correctif (d47860df0), 70 des 77 cas tombent. Les 7 qui passent des deux côtés sont des TÉMOINS :
+ * la clé remise en forme ordinaire (`ec -in full.key -param_enc named_curve`, `ec -in short.key`), l'affichage et
+ * l'empreinte de `short.pem`, `ecparam -no_seed` et la signature d'une clé explicite.
+ */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';

@@ -9,16 +9,7 @@
  *
  * Désormais : vrai module, vraie exponentiation modulaire, PKCS#1 v1.5
  * sur SHA-256 (RFC 8017). Vérifier ne donne plus aucun moyen de signer.
- *
- * Deux limites restent, écrites plutôt que sous-entendues. **ECDSA n'est
- * pas implémenté** : `generate('ecdsa')` rend encore une clé simulée,
- * parce qu'il n'y a ni P-256 ni Ed25519 dans ce dépôt — X25519 sert
- * l'échange de clés, pas la signature. Et **rien ici n'est à temps
- * constant** ; c'est de l'arithmétique juste, pas une bibliothèque de
- * sécurité.
  */
-import { simulationNowMs } from '@/network/core/SystemClock';
-
 import {
   generateRsaKeyPair, rsaPssSign, rsaPssVerify, rsaSign, rsaVerify,
   materialToPublicKey, materialToPrivateKey,
@@ -99,8 +90,6 @@ function hashOf(scheme: SignatureScheme): HashAlgorithm {
   return DIGESTS[scheme.digest ?? 'sha256'].hash;
 }
 
-let counter = 0;
-
 function fnv1a(str: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < str.length; i++) {
@@ -110,7 +99,6 @@ function fnv1a(str: string): string {
   return h.toString(16).padStart(8, '0');
 }
 
-/** Le condensé d'appoint des clés ECDSA, encore simulées (voir l'en-tête). */
 function digest(input: string): string {
   return fnv1a(input) + fnv1a(input.split('').reverse().join('') + '|') + fnv1a(input + input);
 }
@@ -119,13 +107,6 @@ function octetsAleatoires(n: number): Uint8Array {
   const out = new Uint8Array(n);
   for (let i = 0; i < n; i++) out[i] = Math.floor(Math.random() * 256);
   return out;
-}
-
-function randomSeed(): string {
-  counter += 1;
-  const t = simulationNowMs().toString(36);
-  const r = Math.random().toString(36).slice(2, 10);
-  return `${t}-${r}-${counter.toString(36)}`;
 }
 
 export class PkiKeyPair {

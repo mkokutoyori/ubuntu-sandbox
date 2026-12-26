@@ -1,3 +1,13 @@
+/**
+ * `openssl pkcs12`, `pkcs7`, `crl2pkcs7`, `asn1parse`, `nseq`, `storeutl` et `crl` face à l'outil réel.
+ * Chaque cas tape la même commande dans le simulateur et dans l'openssl réel de la machine (3.0.13), sur les
+ * mêmes fichiers, et compare sortie, erreurs et code de retour. Le simulateur annonce 3.0.2 : là où un texte
+ * a changé entre les deux versions, celui du source openssl-3.0.2 est gardé et `wording` ou la sonde le dit.
+ *
+ * MESURÉ : avant correctif (d47860df0), 198 des 203 cas tombent : ces commandes n'existaient pas ou `pkcs12` n'écrivait
+ * qu'une forme. Les 5 qui passent des deux côtés sont des TÉMOINS du laboratoire : quatre lectures simples de
+ * CRL (`crl -in r2.crl`, `-noout -text`, `-outform DER`) et `ca -gencrl` relu par l'openssl réel.
+ */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { OpenSslOracle } from './_opensslOracle';
 import { play } from './_opensslPlan';

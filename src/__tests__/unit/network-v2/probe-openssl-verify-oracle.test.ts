@@ -1,3 +1,14 @@
+/**
+ * `openssl verify` (chaîne, usages, noms, révocation, listes delta, politiques, contraintes de noms, niveaux
+ * de sécurité, Suite B) face à l'outil réel ; le vérificateur est un portage de x509_vfy.c.
+ * Chaque cas tape la même commande dans le simulateur et dans l'openssl réel de la machine (3.0.13), sur les
+ * mêmes fichiers, et compare sortie, erreurs et code de retour. Le simulateur annonce 3.0.2 : là où un texte
+ * a changé entre les deux versions, celui du source openssl-3.0.2 est gardé et `wording` ou la sonde le dit.
+ *
+ * MESURÉ : avant correctif (d47860df0), 307 des 408 cas tombent. Les 101 qui passent des deux côtés sont des TÉMOINS :
+ * 27 chaînes simples (`-CAfile racine.pem directe.pem`, `-untrusted inter.pem feuille.pem`…), 24 usages,
+ * 17 révocations, 12 niveaux, 11 noms, 5 listes delta, 4 contraintes de noms, 1 politique.
+ */
 import { beforeAll, describe, it } from 'vitest';
 import { OpenSslOracle } from './_opensslOracle';
 
