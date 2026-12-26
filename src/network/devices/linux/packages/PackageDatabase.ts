@@ -25,6 +25,7 @@ import { FAIL2BAN_PACKAGE_FILES } from '../../../protocols/ssh/security/Fail2ban
 import { LIBSASL2_MODULES_GSSAPI_PLUGINS, pluginFilePaths } from '../../../ldap/openldap/sasl/saslFiles';
 import { SYSTEMD_GIT_VERSION } from '../systemd/SystemdVersion';
 import { OPENSSH_PACKAGE_VERSION } from '../../../protocols/ssh/serverIdentification';
+import { APPARMOR_UTILS_PACKAGE_FILES } from '../apparmor/utils/UtilsPackageFiles';
 import { AUDIT_PACKAGE_FILES } from '../audit/LinuxAuditRules';
 import { RELEASE_UPGRADER_FILES } from '../system/ReleaseUpgraderFiles';
 import { UNATTENDED_UPGRADES_MESSAGE_FILES, UPDATE_NOTIFIER_FILES } from '../system/DynamicMotdFiles';
@@ -68,6 +69,9 @@ const CATALOGUE: readonly PackageEntry[] = [
     units: ['apache2'], dormantUnits: ['apache-htcacheclean'] },
   { name: 'apparmor', version: '3.0.4-2ubuntu2', arch: 'amd64',
     summary: 'user-space parser utility for AppArmor', units: ['apparmor'], programFiles: ['/lib/apparmor/apparmor.systemd'] },
+  { name: 'apparmor-utils', version: '3.0.4-2ubuntu2', arch: 'amd64',
+    summary: 'utilities for controlling AppArmor', absentFromImage: true, depends: ['python3-apparmor', 'python3-libapparmor'],
+    files: APPARMOR_UTILS_PACKAGE_FILES.map((file) => file.path) },
   { name: 'apport', version: '2.20.11-0ubuntu82.10', arch: 'all',
     summary: 'automatically generate crash reports for debugging', files: ['/usr/share/apport/whoopsie-upload-all'] },
   { name: 'apt', version: '2.4.5', arch: 'amd64',
@@ -356,6 +360,10 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'converts RPC program numbers into universal addresses', units: ['rpcbind'], programFiles: ['/sbin/rpcbind'] },
   { name: 'rsync', version: '3.2.3-8ubuntu3', arch: 'amd64',
     summary: 'fast, versatile, remote (and local) file-copying tool', dormantUnits: ['rsync'] },
+  { name: 'python3-apparmor', version: '3.0.4-2ubuntu2', arch: 'amd64',
+    summary: 'AppArmor Python3 utility library', absentFromImage: true, programFiles: ['/usr/lib/python3/dist-packages/apparmor/aa.py', '/usr/lib/python3/dist-packages/apparmor/logparser.py'] },
+  { name: 'python3-libapparmor', version: '3.0.4-2ubuntu2', arch: 'amd64',
+    summary: 'AppArmor library Python3 bindings', absentFromImage: true, programFiles: ['/usr/lib/python3/dist-packages/LibAppArmor/LibAppArmor.py'] },
   { name: 'rsyslog', version: '8.2610.0-1ubuntu1', arch: 'amd64',
     summary: 'reliable system and kernel logging daemon', units: ['rsyslog'] },
   { name: 'rsyslog-relp', version: '8.2610.0-1ubuntu1', arch: 'amd64',

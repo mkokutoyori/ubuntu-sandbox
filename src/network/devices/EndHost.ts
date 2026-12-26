@@ -379,10 +379,12 @@ export interface EchoOptions {
   socket?: TraceSocketOptions;
   pauseAfterErrorReplyMs?: number;
   ipOptions?: readonly IPv4Option[];
+  pattern?: readonly number[];
 }
 
 export interface Echo6Options {
   dataSize?: number;
+  pattern?: readonly number[];
   neverFragment?: boolean;
   hopLimit?: number;
   trafficClass?: number;
@@ -1947,6 +1949,8 @@ export abstract class EndHost extends Equipment {
   getLifecycle(): HostLifecycle {
     return this.lifecycle;
   }
+
+  override getUptimeMs(): number { return this.lifecycle.uptimeMs(); }
 
   /** Power the host on — also advances the lifecycle `off → running`. */
   override powerOn(): void {
@@ -5377,7 +5381,7 @@ export abstract class EndHost extends Equipment {
     return { id, ...this.echoPacket(id, source, target, seq, ttl, opts) };
   }
 
-  protected echoPayload(_dataSize: number): readonly number[] | undefined {
+  protected echoPayload(_dataSize: number, _pattern?: readonly number[]): readonly number[] | undefined {
     return undefined;
   }
 
@@ -5392,7 +5396,7 @@ export abstract class EndHost extends Equipment {
     id: number, source: IPAddress, target: IPAddress, seq: number, ttl: number | undefined, opts?: EchoOptions,
   ): { packet: IPv4Packet; icmpSize: number } {
     const dataSize = opts?.dataSize ?? 56;
-    const data = this.echoPayload(dataSize);
+    const data = this.echoPayload(dataSize, opts?.pattern);
     const icmp: ICMPPacket = {
       type: 'icmp', icmpType: 'echo-request', code: 0,
       id, sequence: seq, dataSize,
@@ -7083,7 +7087,7 @@ export abstract class EndHost extends Equipment {
       request.sourceIP,
       IP_PROTO_ICMPV6,
       this.hopLimitTowards(request.sourceIP),
-      createICMPv6EchoReply(echo.id || 0, echo.sequence || 0, dataSize),
+      createICMPv6EchoReply(echo.id || 0, echo.sequence || 0, dataSize, echo.data),
       ICMP_ECHO_HEADER_BYTES + dataSize,
       { trafficClass: this.echoReplyTrafficClass(request) },
     );
@@ -7566,7 +7570,7 @@ export abstract class EndHost extends Equipment {
     const dataSize = opts?.dataSize ?? ECHO_DATA_BYTES;
     const packet = createIPv6Packet(
       source, target, IP_PROTO_ICMPV6, opts?.hopLimit ?? this.hopLimitTowards(target),
-      createICMPv6EchoRequest(id, seq, dataSize), ICMP_ECHO_HEADER_BYTES + dataSize,
+      createICMPv6EchoRequest(id, seq, dataSize, this.echoPayload(dataSize, opts?.pattern)), ICMP_ECHO_HEADER_BYTES + dataSize,
       { trafficClass: opts?.trafficClass, flowLabel: opts?.flowLabel },
     );
     return { id, packet };

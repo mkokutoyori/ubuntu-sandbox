@@ -1,0 +1,277 @@
+
+NAME                                 TYPE        VALUE
+------------------------------------ ----------- ------------------------------
+private_temp_table_prefix            string      ORA$PTT_
+
+User created.
+
+
+Grant succeeded.
+
+create private temporary table ora$ptt_s (a number)
+*
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+create private temporary table t (a number)
+*
+ERROR at line 1:
+ORA-00903: invalid table name
+
+
+
+Table created.
+
+
+1 row created.
+
+
+         A B
+---------- ----------
+         1 x
+
+
+no rows selected
+
+
+OWNER    TABLE_NAME             DURATION       NUM_ROWS
+-------- ---------------------- ------------ ----------
+ZCU      ORA$PTT_A              TRANSACTION           0
+
+
+TABLE_NAME             DURATION
+---------------------- ------------
+TABLESPACE_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+ORA$PTT_A              TRANSACTION
+TEMP
+
+
+
+no rows selected
+
+ Name                                                                                Null?    Type
+ ----------------------------------------------------------------------------------- -------- --------------------------------------------------------
+ A                                                                                            NUMBER
+ B                                                                                            VARCHAR2(10)
+
+
+Commit complete.
+
+select * from ora$ptt_a
+              *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+Table created.
+
+
+1 row created.
+
+
+TABLE_NAME             DURATION
+---------------------- ------------
+ORA$PTT_B              SESSION
+
+
+Commit complete.
+
+
+         A
+----------
+         2
+
+
+Rollback complete.
+
+
+         A
+----------
+         2
+
+create private temporary table ora$ptt_b (a number) on commit preserve definition
+*
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+
+Table created.
+
+
+  COUNT(*)
+----------
+         3
+
+
+Table created.
+
+select count(*) from ora$ptt_c
+                     *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+  COUNT(*)
+----------
+         1
+
+create private temporary table ora$ptt_d (a number primary key)
+                                                              *
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+create private temporary table ora$ptt_d (a number default 5)
+                                                            *
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+create private temporary table ora$ptt_d (a number not null)
+                                                           *
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+create private temporary table ora$ptt_d (a number check (a > 0))
+                                                                *
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+create private temporary table ora$ptt_d (a number) on commit delete rows
+                                                              *
+ERROR at line 1:
+ORA-00901: invalid CREATE command
+
+
+create private temporary table ora$ptt_d (a number) on commit preserve rows
+                                                                       *
+ERROR at line 1:
+ORA-00905: missing keyword
+
+
+create private temporary table ora$ptt_d (a number) tablespace users
+*
+ERROR at line 1:
+ORA-02195: Attempt to create TEMPORARY object in a NON-TEMPORARY tablespace
+
+
+
+Table created.
+
+
+Table created.
+
+create index i1 on ora$ptt_e (a)
+                   *
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+create view v1 as select * from ora$ptt_e
+                                *
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+
+Synonym created.
+
+
+Warning: Procedure created with compilation errors.
+
+Errors for PROCEDURE P1:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/33     PL/SQL: SQL Statement ignored
+1/61     PL/SQL: ORA-14451: unsupported feature with temporary table
+alter table ora$ptt_e add (b number)
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+alter table ora$ptt_e rename to ora$ptt_f
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+rename ora$ptt_e to ora$ptt_f
+*
+ERROR at line 1:
+ORA-04043: object ORA$PTT_E does not exist
+
+
+
+Table truncated.
+
+grant select on ora$ptt_e to system
+                *
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+comment on table ora$ptt_e is 'x'
+                 *
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+
+Table dropped.
+
+
+TABLE_NAME             DURATION
+---------------------- ------------
+ORA$PTT_B              SESSION
+
+create table ora$ptt_z (a number)
+*
+ERROR at line 1:
+ORA-32463: cannot create an object with a name matching private temporary table prefix
+
+
+create global temporary table ora$ptt_z (a number)
+*
+ERROR at line 1:
+ORA-32463: cannot create an object with a name matching private temporary table prefix
+
+
+create view ora$ptt_v as select 1 a from dual
+                                         *
+ERROR at line 1:
+ORA-32463: cannot create an object with a name matching private temporary table prefix
+
+
+
+Table created.
+
+
+Table created.
+
+drop table ora$ptt_nope
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+no rows selected
+
+select * from ora$ptt_b
+              *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+User dropped.
+

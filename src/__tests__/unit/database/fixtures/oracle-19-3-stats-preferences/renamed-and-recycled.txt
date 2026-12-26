@@ -1,0 +1,114 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Index created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+Table altered.
+
+
+TABLE_NAME			 NUM_ROWS
+------------------------------ ----------
+U					1
+
+
+TABLE_NAME		       PREFERENCE_VALUE
+------------------------------ ------------------------------
+U			       50
+
+
+INDEX_NAME		       TABLE_NAME			NUM_ROWS
+------------------------------ ------------------------------ ----------
+TI			       U				       1
+
+
+Table dropped.
+
+
+TABLE_NAME		       PREFERENCE_VALUE
+------------------------------ ------------------------------
+BIN$Y4VHWcSFhKngYwIAAH/6jQ==$0 50
+
+
+Table created.
+
+
+TABLE_NAME			 NUM_ROWS
+------------------------------ ----------
+U
+
+
+TABLE_NAME		       PREFERENCE_VALUE
+------------------------------ ------------------------------
+BIN$Y4VHWcSFhKngYwIAAH/6jQ==$0 50
+
+
+Table dropped.
+
+
+Flashback complete.
+
+
+TABLE_NAME			 NUM_ROWS
+------------------------------ ----------
+U					1
+
+
+COLUMN_NAME		       NUM_DISTINCT
+------------------------------ ------------
+A					  1
+
+
+TABLE_NAME		       PREFERENCE_VALUE
+------------------------------ ------------------------------
+U			       50
+
+
+Table created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+PL/SQL procedure successfully completed.
+
+
+TABLE_NAME			 NUM_ROWS
+------------------------------ ----------
+U					1
+V
+
+
+PL/SQL procedure successfully completed.
+
+
+TABLE_NAME			 NUM_ROWS
+------------------------------ ----------
+U					1
+V					1
+
+
+User dropped.
+

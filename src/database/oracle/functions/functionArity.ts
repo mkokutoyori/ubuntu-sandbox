@@ -7,7 +7,7 @@ const EXACT: Readonly<Record<string, number>> = {
   UPPER: 1, LOWER: 1, INITCAP: 1, LENGTH: 1, LENGTHB: 1, ASCII: 1, ABS: 1, CEIL: 1, FLOOR: 1, SQRT: 1, SIGN: 1, EXP: 1, LN: 1, SIN: 1, COS: 1, TAN: 1,
   SOUNDEX: 1, HEXTORAW: 1, CHARTOROWID: 1, ROWIDTOCHAR: 1, RAWTOHEX: 1, VSIZE: 1, LAST_DAY: 1, REVERSE: 1, TO_CLOB: 1,
   CONCAT: 2, NVL: 2, NULLIF: 2, MOD: 2, REMAINDER: 2, POWER: 2, BITAND: 2, NANVL: 2, ADD_MONTHS: 2, MONTHS_BETWEEN: 2, NEXT_DAY: 2, LOG: 2,
-  NVL2: 3, WIDTH_BUCKET: 4,
+  NVL2: 3, WIDTH_BUCKET: 4, ATAN2: 2, NEW_TIME: 3, TRANSLATE: 3,
 };
 
 const RANGE: Readonly<Record<string, Arity>> = {
@@ -15,6 +15,8 @@ const RANGE: Readonly<Record<string, Arity>> = {
   ROUND: [1, 2], TRUNC: [1, 2], TO_CHAR: [1, 3], TO_NUMBER: [1, 3], TO_BINARY_DOUBLE: [1, 3], TO_BINARY_FLOAT: [1, 3], TO_NCHAR: [1, 3], TO_DATE: [1, 3], DUMP: [1, 4], NLSSORT: [1, 2],
   COALESCE: [2, Infinity], GREATEST: [1, Infinity], LEAST: [1, Infinity], DECODE: [3, Infinity],
 };
+
+export const takesExactlySeveralArguments = (name: string): boolean => (EXACT[name] ?? 1) > 1;
 
 export function checkFunctionArity(name: string, count: number): void {
   const exact = EXACT[name];

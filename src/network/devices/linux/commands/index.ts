@@ -157,11 +157,15 @@ import { dateCommand } from './system/Date';
 import { uptimeCommand } from './system/Uptime';
 import { unameCommand } from './system/Uname';
 import { hostnamectlCommand } from './system/Hostnamectl';
+import { busctlCommand } from './system/Busctl';
 import { systemdCglsCommand } from './system/SystemdCgls';
 import { systemdDetectVirtCommand } from './system/SystemdDetectVirt';
 import { systemdEscapeCommand } from './system/SystemdEscape';
 import { systemdId128Command } from './system/SystemdId128';
 import { systemdPathCommand } from './system/SystemdPath';
+import { apparmorParserCommand, aaStatusCommand, apparmorStatusCommand, aaEnabledCommand, aaTeardownCommand, aaRemoveUnknownCommand,
+  aaEnforceCommand, aaComplainCommand, aaDisableCommand, aaAuditCommand,
+  aaLogprofCommand, aaGenprofCommand, aaAutodepCommand, aaCleanprofCommand, aaUnconfinedCommand } from './security/AppArmorCommands';
 import { systemdRunCommand } from './system/SystemdRun';
 import { hwclockCommand } from './system/Hwclock';
 import { timedatectlCommand } from './system/Timedatectl';
@@ -393,11 +397,15 @@ export {
   uptimeCommand,
   unameCommand,
   hostnamectlCommand,
+  busctlCommand,
   systemdCglsCommand,
   systemdDetectVirtCommand,
   systemdEscapeCommand,
   systemdId128Command,
   systemdPathCommand,
+  apparmorParserCommand, aaStatusCommand, apparmorStatusCommand, aaEnabledCommand, aaTeardownCommand, aaRemoveUnknownCommand,
+  aaEnforceCommand, aaComplainCommand, aaDisableCommand, aaAuditCommand,
+  aaLogprofCommand, aaGenprofCommand, aaAutodepCommand, aaCleanprofCommand, aaUnconfinedCommand,
   systemdRunCommand,
   timedatectlCommand,
   hwclockCommand,
@@ -650,11 +658,15 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   uptimeCommand,
   unameCommand,
   hostnamectlCommand,
+  busctlCommand,
   systemdCglsCommand,
   systemdDetectVirtCommand,
   systemdEscapeCommand,
   systemdId128Command,
   systemdPathCommand,
+  apparmorParserCommand, aaStatusCommand, apparmorStatusCommand, aaEnabledCommand, aaTeardownCommand, aaRemoveUnknownCommand,
+  aaEnforceCommand, aaComplainCommand, aaDisableCommand, aaAuditCommand,
+  aaLogprofCommand, aaGenprofCommand, aaAutodepCommand, aaCleanprofCommand, aaUnconfinedCommand,
   systemdRunCommand,
   timedatectlCommand,
   hwclockCommand,

@@ -244,6 +244,7 @@ export interface PlsqlHost {
   metadataText?(name: import('../metadata/MetadataApi').MetadataFunction, args: import('../../engine/storage/BaseStorage').CellValue[]): import('../../engine/storage/BaseStorage').CellValue;
   sliceSpent?(): boolean;
   sleepFor?(seconds: number): (() => boolean) | undefined;
+  openUnfetched?(sql: string, cursor?: StaticCursor): void;
   runSql(sql: string, cursor?: StaticCursor): {
     rows: Scalar[][];
     columns: string[];
@@ -265,6 +266,7 @@ export interface PlsqlHost {
   sessionUser(): string;
   messageInSessionLanguage?(message: string): string;
   collectionType?(name: string): CollectionTypeDef | undefined;
+  objectType?(name: string): RecordTypeDef | undefined;
   compilationErrors?(program: Block, source: string, hostBinds: ReadonlySet<string>): readonly PlsqlCompilationError[];
   statementColumns?(sql: string): ReadonlySet<string>;
   columnListOffsets?(sql: string): ReadonlySet<number>;
@@ -280,7 +282,7 @@ export interface PlsqlHost {
    */
   packageSubtype?(name: string): TypeRef | undefined;
   resolvePackage?(name: string): import('./PackageUnit').PackageRuntimeHandle | undefined;
-  callBuiltin(name: string, argumentsText: string, callingUnit: string | null): boolean;
+  callBuiltin(name: string, argumentsText: string, callingUnit: string | null, assignOutput: import('../packages/PackageRegistry').PackageOutputAssignment): boolean;
   /** Server-side file I/O backing the UTL_FILE package, when available. */
   utlFile?: UtlFileApi;
   utlNetwork?: import('../network/UtlNetworkEngine').UtlNetworkEngine;

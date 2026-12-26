@@ -1,0 +1,55 @@
+
+USERNAME                                                                                                                             CON_ID
+-------------------------------------------------------------------------------------------------------------------------------- ----------
+SYS                                                                                                                                       0
+SYSTEM                                                                                                                                    0
+
+
+TABLESPACE_NAME                    CON_ID
+------------------------------ ----------
+SYSTEM                                  0
+
+
+COLUMN_NAME
+----------------------
+CELL_FLASH_CACHE
+SINGLE_TABLE
+DEPENDENCIES
+CON_ID
+
+
+  COUNT(*)
+----------
+         1
+
+
+OWNER      OBJECT_NAME            OBJECT_TYPE
+---------- ---------------------- ------------
+PUBLIC     CDB_CLUSTERS           SYNONYM
+SYS        CDB_CLUSTERS           VIEW
+PUBLIC     CDB_USERS              SYNONYM
+SYS        CDB_USERS              VIEW
+
+
+no rows selected
+
+
+User created.
+
+
+Grant succeeded.
+
+select count(*) from cdb_users
+                     *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+  COUNT(*)
+----------
+         0
+
+
+User dropped.
+

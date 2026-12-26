@@ -99,7 +99,7 @@ describe('AuditTrailProjection', () => {
   function wired() {
     const bus = new EventBus();
     const log = new LinuxAuditLog();
-    new AuditTrailProjection(bus, log, 'dev-1');
+    new AuditTrailProjection(bus, log, 'dev-1').followServices();
     return { bus, log };
   }
 

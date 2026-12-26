@@ -3,6 +3,7 @@ import type { LinuxService } from '../../service/LinuxService';
 import { formatBytes } from '../../journal/JournalText';
 import { shownExitStatus } from '../ExitStatus';
 import { endsDaemonCleanly } from '../RestartPolicy';
+import { isPathFailure } from '../PathUnits';
 import { isServiceResult } from '../ServiceRun';
 import { formatTimespan, formatTimestamp, formatTimestampRelative, USEC_PER_MSEC } from '../SystemdTime';
 import { vendorPresetOf } from '../UnitFileList';
@@ -40,7 +41,7 @@ function stateGlyph(state: string | undefined): string {
 }
 
 export function unitFailedResult(u: ServiceUnit): string {
-  if (u.failedReason !== undefined && isServiceResult(u.failedReason)) return u.failedReason;
+  if (u.failedReason !== undefined && (isServiceResult(u.failedReason) || isPathFailure(u.failedReason))) return u.failedReason;
   return u.lastExit?.signal === undefined ? 'exit-code' : 'signal';
 }
 

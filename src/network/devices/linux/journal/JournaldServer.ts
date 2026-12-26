@@ -1,4 +1,5 @@
 import { cgroupPathGetOwnerUid, cgroupPathGetSession, cgroupPathGetSlice, cgroupPathGetUnit, cgroupPathGetUserSlice, cgroupPathGetUserUnit, cgroupShiftPath } from './CgroupPath';
+import { auditMessageItems } from './AuditMessage';
 import { fieldNameIsValid } from './JournalRecord';
 import { safeAtoi } from '../systemd/SafeNumbers';
 import { utf8 } from './JournalText';
@@ -127,6 +128,7 @@ export const DEFAULT_JOURNALD_SETTINGS: JournaldSettings = defaultJournaldSettin
 const LOG_PRIMASK = 7;
 const admits = (maxLevel: number, priority: number): boolean => (priority & LOG_PRIMASK) <= maxLevel;
 const LOG_FACMASK = 0x3f8;
+const LOG_NOTICE = 5;
 const LOG_INFO = 6;
 const LOG_USER = 8;
 const NL = 0x0a;
@@ -736,6 +738,11 @@ export class JournaldServer {
     if (pid !== null) items.push(utf8(`SYSLOG_PID=${pid}`));
     items.push(field('MESSAGE', body));
     this.dispatch(items, null, null, priority, 0);
+  }
+
+  processAudit(type: number, typeName: string | null, data: string): void {
+    const items = auditMessageItems(type, typeName, data);
+    if (items !== null) this.dispatch(items.map(utf8), null, null, LOG_NOTICE, 0);
   }
 
   openStdoutStream(ucred: Ucred, label: Uint8Array | null): StdoutStream {

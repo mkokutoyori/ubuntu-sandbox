@@ -110,6 +110,12 @@ export class VfsPath {
   }
 
   removalRefusal(): string | null {
+    const refused = this.unlinkRefusal();
+    if (refused !== null || this.vfs.mediator === null || !this.lexists()) return refused;
+    return this.vfs.mediator.removes(this.value, this.lstatNode()?.type === 'directory') ? null : 'Permission denied';
+  }
+
+  private unlinkRefusal(): string | null {
     if (!this.isReachable()) return 'Permission denied';
     const entry = this.lstatNode();
     const parent = this.parent();
@@ -119,22 +125,26 @@ export class VfsPath {
     if (frozen !== null) return strerror(frozen);
     if (this.actor.uid !== 0 && (!parent.canWrite() || !parent.canExecute())) return 'Permission denied';
     if (this.vfs.mayDelete(this.value) !== null) return 'Operation not permitted';
-    if (this.actor.uid === 0) return null;
-    const sticky = (directory.permissions & STICKY_BIT) !== 0;
-    if (sticky && entry.uid !== this.actor.uid && directory.uid !== this.actor.uid) return 'Operation not permitted';
-    return null;
+    const sticky = this.actor.uid !== 0 && (directory.permissions & STICKY_BIT) !== 0;
+    return sticky && entry.uid !== this.actor.uid && directory.uid !== this.actor.uid ? 'Operation not permitted' : null;
   }
 
   renameRefusal(target: VfsPath): string | null {
+    const refused = this.moveRefusal(target);
+    if (refused !== null || this.vfs.mediator === null) return refused;
+    return this.vfs.mediator.renames(this.value, target.value, this.lstatNode()?.type === 'directory') ? null : 'Permission denied';
+  }
+
+  private moveRefusal(target: VfsPath): string | null {
     if (this.lstatNode() === null) return this.isReachable() ? 'No such file or directory' : 'Permission denied';
     const directory = target.parent();
     const node = directory.inode();
     if (node === null) return 'No such file or directory';
     if (node.type !== 'directory') return 'Not a directory';
-    const leaving = this.removalRefusal();
+    const leaving = this.unlinkRefusal();
     if (leaving !== null) return leaving;
     if (this.actor.uid !== 0 && !directory.isWritableDir()) return 'Permission denied';
-    if (target.lexists()) return target.removalRefusal();
+    if (target.lexists()) return target.unlinkRefusal();
     const refused = this.vfs.mayCreate(target.value);
     return refused === null ? null : strerror(refused);
   }
@@ -171,8 +181,14 @@ export class VfsPath {
   private allows(mode: 'r' | 'w' | 'x'): boolean {
     const node = this.inode();
     if (!node) return false;
+    if (!this.permittedOn(node, mode)) return false;
+    if (this.vfs.mediator === null || mode === 'x' || (node.type === 'directory' && mode === 'w')) return true;
+    return this.vfs.mediator.opens(this.value, mode);
+  }
+
+  private permittedOn(node: INode, mode: 'r' | 'w' | 'x'): boolean {
     if (this.vfs.protectedSymlinkRefuses(this.value, this.actor.uid)) return false;
-    if (this.actor.uid === 0) return mode !== 'x' || node.type === 'directory' || (node.permissions & 0o111) !== 0;
+    if (this.actor.uid === 0) return (mode !== 'x' || node.type === 'directory' || (node.permissions & 0o111) !== 0) && this.permits(this.value, node, mode);
     if (!this.ancestorsAreSearchable()) return false;
     return this.permits(this.value, node, mode);
   }
@@ -246,10 +262,26 @@ export class VfsPath {
     }
     const parent = this.parent();
     parent.assertDirectory();
-    if (!parent.canWrite()) {
+    if (!parent.canWrite() || !this.mayBeCreated('mknod')) {
       throw new PathError(this.value, 'EACCES', `${this.value}: Permission denied`);
     }
     return this;
+  }
+
+  acceptsCreation(operation: 'mknod' | 'mkdir' | 'symlink' = 'mknod'): boolean {
+    const parent = this.parent();
+    if ((this.actor.uid !== 0 || parent.isDirectory()) && !parent.isWritableDir()) return false;
+    return this.mayBeCreated(operation);
+  }
+
+  acceptsLinkTo(source: VfsPath): boolean {
+    const parent = this.parent();
+    if ((this.actor.uid !== 0 || parent.isDirectory()) && !parent.isWritableDir()) return false;
+    return this.vfs.mediator?.links(source.value, this.value) ?? true;
+  }
+
+  private mayBeCreated(operation: 'mknod' | 'mkdir' | 'symlink'): boolean {
+    return this.vfs.mediator?.creates(this.value, operation) ?? true;
   }
 
   assertExecutable(): this {

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { JournalImage } from '@/network/devices/linux/journal/format/JournalImage';
-import { DATA, ENTRY, ENTRY_ARRAY, HEADER, HEADER_SIZE, OBJECT_TAG } from '@/network/devices/linux/journal/format/JournalLayout';
+import { COMPACT_FORMAT, ENTRY, ENTRY_ARRAY, HEADER, OBJECT_TAG } from '@/network/devices/linux/journal/format/JournalLayout';
 import { epochOf, evolve } from '@/network/devices/linux/journal/seal/Fsprg';
 import { SealChain, type SealKey } from '@/network/devices/linux/journal/seal/SealChain';
 import { decodeSealingKey } from '@/network/devices/linux/journal/seal/SealingKeyFile';
@@ -55,7 +55,7 @@ export function readEntries(bytes: Uint8Array): ReadEntry[] {
     const payloads: Uint8Array[] = [];
     for (let index = 0; index < count; index++) {
       const data = view.getUint32(offset + ENTRY.items + index * 4, true);
-      payloads.push(bytes.slice(data + DATA.payload, data + u64(data + 8)));
+      payloads.push(bytes.slice(data + COMPACT_FORMAT.dataPayload, data + u64(data + 8)));
     }
     return {
       payloads, seqnum: u64(offset + ENTRY.seqnum), realtime: u64(offset + ENTRY.realtime), monotonic: u64(offset + ENTRY.monotonic),
@@ -70,7 +70,7 @@ function sealKeyOf(scenario: RecordedScenario, real: Uint8Array): SealKey | null
   const decoded = decodeSealingKey(text, scenario.sealing.machine);
   if (typeof decoded === 'string') throw new Error(decoded);
   const view = new DataView(real.buffer, real.byteOffset, real.length);
-  let at = HEADER_SIZE;
+  let at = COMPACT_FORMAT.headerSize;
   while (real[at] !== OBJECT_TAG) at += Number((view.getBigUint64(at + 8, true) + 7n) & ~7n);
   const firstTagEpoch = Number(view.getBigUint64(at + 24, true));
   while (epochOf(decoded.state) < firstTagEpoch) evolve(decoded.state);
@@ -83,6 +83,7 @@ export function replayScenario(scenario: RecordedScenario, real: Uint8Array): Jo
   const finalSeqnumId = real.slice(HEADER.seqnumId, HEADER.seqnumId + 16);
   const key = sealKeyOf(scenario, real);
   const image = new JournalImage({
+    format: COMPACT_FORMAT,
     identity: { fileId, machineId: real.slice(HEADER.machineId, HEADER.machineId + 16), seqnumId: key === null || scenario.name === 'sealed-rotated' ? finalSeqnumId : fileId },
     dataTableItems: view.getUint32(HEADER.dataHashTableSize, true) / 16,
     compressEnabled: false,
@@ -104,7 +105,7 @@ export function replayScenario(scenario: RecordedScenario, real: Uint8Array): Jo
 
 function closingTime(key: SealKey, real: Uint8Array): number {
   const view = new DataView(real.buffer, real.byteOffset, real.length);
-  let at = HEADER_SIZE;
+  let at = COMPACT_FORMAT.headerSize;
   let epoch = 0;
   const tail = Number(view.getBigUint64(HEADER.tailObjectOffset, true));
   while (at <= tail) {

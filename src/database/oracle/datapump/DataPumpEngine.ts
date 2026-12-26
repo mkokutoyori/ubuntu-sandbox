@@ -1,8 +1,11 @@
+import { nestedStorageOf, valueAt, type NestedStorageTable } from '../nested/NestedStorage';
+import { itemPath } from '../nested/UserTypeColumns';
+import { asTypeInstance, parseCells } from '../functions/TypeInstance';
 import { WallDate } from '../functions/dateSupport';
 
 
 import type { OracleDatabase } from '../OracleDatabase';
-import type { TableMeta, StorageRow, CellValue, IndexMeta } from '../../engine/storage/BaseStorage';
+import type { ConstraintMeta, TableMeta, StorageRow, CellValue, IndexMeta } from '../../engine/storage/BaseStorage';
 import { hostNowDate } from '../time/OracleHostClock';
 import type { UnloadedStatistics } from '../statistics/StatisticsManager';
 import { locatePartition } from '../partitioning/PartitionRouter';
@@ -25,15 +28,28 @@ export interface DumpPartitioning {
   partitions: { name: string; highValue?: string; tablespace?: string; interval?: boolean; bounds: DumpCell[] }[];
 }
 
+const CARRIED_ATTRIBUTES = ['temporary', 'onCommit', 'organizationIndex', 'indexOrganization', 'readOnly', 'rowMovement', 'physical', 'compression'] as const;
+
+type CarriedAttributes = Pick<TableMeta, typeof CARRIED_ATTRIBUTES[number]>;
+
+const carriedAttributesOf = (meta: TableMeta): CarriedAttributes =>
+  Object.fromEntries(CARRIED_ATTRIBUTES.filter(name => meta[name] !== undefined).map(name => [name, meta[name]]));
+
+export const isPartOfTable = (constraint: ConstraintMeta, table: CarriedAttributes): boolean =>
+  constraint.type === 'NOT_NULL' || constraint.type === 'PRIMARY_KEY' && table.organizationIndex === true;
+
 export interface DumpTableEntry {
   schema: string;
   name: string;
   columns: TableMeta['columns'];
   constraints: TableMeta['constraints'];
   tablespace?: string;
+  cluster?: TableMeta['cluster'];
   partitioning?: DumpPartitioning;
   indexes?: IndexMeta[];
   rows: DumpCell[][];
+  attributes?: CarriedAttributes;
+  nested?: { readonly columns: NonNullable<TableMeta['nestedColumns']>; readonly tables: NestedStorageTable[] };
   definition?: TableDefinition;
 }
 
@@ -139,12 +155,13 @@ export class DataPumpEngine {
       for (const name of extractor === null ? storage.getTableNames(schema) : [...storage.getTableNames(schema)].sort()) {
         if (tableFilter && !tableFilter.some(t => t === name || t === `${schema}.${name}`)) continue;
         const meta = storage.getTableMeta(schema, name)!;
+        if (meta.nestedIn !== undefined) continue;
         const admits = (path: ObjectPath, object = name): boolean => admittedBy(opts, path, object, name);
-        const constraints = meta.constraints.filter(c => c.type === 'NOT_NULL' || admits(c.type === 'FOREIGN_KEY' ? 'TABLE/CONSTRAINT/REF_CONSTRAINT' : 'TABLE/CONSTRAINT/CONSTRAINT', c.name));
+        const constraints = meta.constraints.filter(c => isPartOfTable(c, meta) || admits(c.type === 'FOREIGN_KEY' ? 'TABLE/CONSTRAINT/REF_CONSTRAINT' : 'TABLE/CONSTRAINT/CONSTRAINT', c.name));
         const lostKeys = new Set(meta.constraints.filter(c => !constraints.includes(c)).map(c => c.name));
         const keys = new Set(constraints.filter(c => c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE').map(c => c.name));
-        const indexes = storage.getIndexes(schema, name).filter(i => !lostKeys.has(i.name) && (keys.has(i.name) || admits('TABLE/INDEX/INDEX', i.name)));
-        const paths = extractor === null ? [] : pathsOfTable(admits, constraints, indexes, keys);
+        const indexes = storage.getIndexes(schema, name).filter(i => !lostKeys.has(i.name) && (keys.has(i.name) || i.iotTop === true || admits('TABLE/INDEX/INDEX', i.name)));
+        const paths = extractor === null ? [] : pathsOfTable(admits, meta, constraints, indexes, keys);
         if (extractor !== null && paths.length === 0) continue;
         const rows = !admits('TABLE/TABLE_DATA') ? [] : this.rowsOf(schema, name, opts.query ?? null);
         entries.push({
@@ -152,6 +169,7 @@ export class DataPumpEngine {
           columns: meta.columns,
           constraints,
           tablespace: meta.tablespace,
+          cluster: meta.cluster,
           partitioning: meta.partitioning ? {
             type: meta.partitioning.type,
             columns: meta.partitioning.columns,
@@ -164,11 +182,13 @@ export class DataPumpEngine {
           } : undefined,
           indexes: indexes.map(i => ({ ...i })),
           rows: rows.map(r => r.map(encodeCell)),
+          ...(Object.keys(carriedAttributesOf(meta)).length === 0 ? {} : { attributes: carriedAttributesOf(meta) }),
+          ...(meta.nestedColumns === undefined || meta.nestedColumns.length === 0 ? {} : { nested: { columns: meta.nestedColumns, tables: nestedStorageOf(storage, meta) } }),
           ...(extractor === null ? {} : {
             definition: {
               table: withByteSemantics(extractor.tableDdlWithoutKeys(schema, name) ?? ''),
-              indexes: indexes.filter(i => !keys.has(i.name)).map(i => ({ name: i.name, statement: extractor.ddlOf('INDEX', i.name, schema) ?? '' })),
-              constraints: constraints.filter(c => c.type !== 'NOT_NULL').map(c => ({ name: c.name, statement: extractor.constraintDdlOf(schema, name, c) ?? '' })),
+              indexes: indexes.filter(i => !keys.has(i.name) && i.iotTop !== true).map(i => ({ name: i.name, statement: extractor.ddlOf('INDEX', i.name, schema) ?? '' })),
+              constraints: constraints.filter(c => !isPartOfTable(c, meta)).map(c => ({ name: c.name, statement: extractor.constraintDdlOf(schema, name, c) ?? '' })),
               statistics: paths.includes('TABLE/STATISTICS/TABLE_STATISTICS') ? this.db.instance.statistics.unloadTableStatistics(schema, name) : null,
               paths,
               segmentBytes: this.segmentBytesOf(schema, name),
@@ -220,7 +240,7 @@ export class DataPumpEngine {
 
   static parse(content: string): DataPumpDump | null {
     try {
-      const parsed = JSON.parse(content) as DataPumpDump;
+      const parsed = parseCells(content) as DataPumpDump;
       if (parsed && parsed.format === 'ORACLE-SIM-DATAPUMP' && Array.isArray(parsed.tables)) return parsed;
       return null;
     } catch {
@@ -269,13 +289,13 @@ function withByteSemantics(ddl: string): string {
   return ddl.replace(/^(\s*\(?\s*"[^"]+" (?:VARCHAR2|CHAR)\(\d+)\)/gm, '$1 BYTE)');
 }
 
-function pathsOfTable(admits: (path: ObjectPath, object?: string) => boolean, constraints: TableMeta['constraints'], indexes: readonly IndexMeta[], keys: ReadonlySet<string>): ObjectPath[] {
+function pathsOfTable(admits: (path: ObjectPath, object?: string) => boolean, table: TableMeta, constraints: TableMeta['constraints'], indexes: readonly IndexMeta[], keys: ReadonlySet<string>): ObjectPath[] {
   const paths: ObjectPath[] = [];
   const add = (path: ObjectPath, present = true): void => { if (present && admits(path)) paths.push(path); };
-  add('TABLE/TABLE_DATA');
+  add('TABLE/TABLE_DATA', table.temporary !== true);
   add('TABLE/TABLE');
-  if (indexes.some(i => !keys.has(i.name))) paths.push('TABLE/INDEX/INDEX');
-  if (constraints.some(c => c.type !== 'NOT_NULL' && c.type !== 'FOREIGN_KEY')) paths.push('TABLE/CONSTRAINT/CONSTRAINT');
+  if (indexes.some(i => !keys.has(i.name) && i.iotTop !== true)) paths.push('TABLE/INDEX/INDEX');
+  if (constraints.some(c => !isPartOfTable(c, table) && c.type !== 'FOREIGN_KEY')) paths.push('TABLE/CONSTRAINT/CONSTRAINT');
   if (constraints.some(c => c.type === 'FOREIGN_KEY')) paths.push('TABLE/CONSTRAINT/REF_CONSTRAINT');
   add('TABLE/INDEX/STATISTICS/INDEX_STATISTICS', indexes.length > 0);
   add('TABLE/STATISTICS/TABLE_STATISTICS');
@@ -284,6 +304,8 @@ function pathsOfTable(admits: (path: ObjectPath, object?: string) => boolean, co
 
 const DUMP_HEADER_BYTES = 4744;
 const DUMP_COLUMN_BYTES = 423;
+
+const NESTED_KEY_SAMPLE = '0'.repeat(16);
 
 const SHORT_LENGTH_LIMIT = 250;
 
@@ -296,9 +318,21 @@ function unloadedBytes(entry: DumpTableEntry, rows: readonly DumpCell[][]): numb
   return DUMP_HEADER_BYTES + DUMP_COLUMN_BYTES * entry.columns.length + values;
 }
 
+function nestedDataObjects(entry: DumpTableEntry): TableDataObject[] {
+  return (entry.nested?.columns ?? []).map(({ item, storageTable }) => {
+    const [column, ...attributes] = itemPath(item);
+    const at = entry.columns.findIndex(candidate => candidate.name === column);
+    const elements = entry.rows.flatMap(row => asTypeInstance(valueAt(decodeCell(row[at]), attributes))?.values ?? []) as CellValue[];
+    const rows = elements.map(element => [...(asTypeInstance(element)?.values ?? [element]) as DumpCell[], NESTED_KEY_SAMPLE]);
+    const { columns } = entry.nested!.tables.find(({ meta }) => meta.name === storageTable)!.meta;
+    return { schema: entry.schema, table: storageTable, partition: null, bytes: unloadedBytes({ ...entry, columns }, rows), rows: elements.length };
+  }).reverse();
+}
+
 export function tableDataObjects(entry: DumpTableEntry): TableDataObject[] {
   const whole = { schema: entry.schema, table: entry.name };
-  if (!entry.partitioning) return [{ ...whole, partition: null, bytes: unloadedBytes(entry, entry.rows), rows: entry.rows.length }];
+  if (entry.attributes?.temporary === true) return [];
+  if (!entry.partitioning) return [{ ...whole, partition: null, bytes: unloadedBytes(entry, entry.rows), rows: entry.rows.length }, ...nestedDataObjects(entry)];
   const meta = { ...entry, rowCount: 0, partitioning: partitioningOf(entry) } as TableMeta;
   const rowsOf = new Map<number, DumpCell[][]>();
   for (const row of entry.rows) {

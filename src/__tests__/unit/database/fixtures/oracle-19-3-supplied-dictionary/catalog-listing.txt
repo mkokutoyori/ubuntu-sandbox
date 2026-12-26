@@ -1,0 +1,412 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Table created.
+
+
+View created.
+
+
+Synonym created.
+
+
+Sequence created.
+
+
+Cluster created.
+
+
+Table created.
+
+
+Materialized view created.
+
+
+Table created.
+
+
+Procedure created.
+
+
+Table created.
+
+
+Table dropped.
+
+
+TNAME    TABTYPE       CLUSTERID
+-------- ------------- ---------
+BIN$     TABLE
+C1       CLUSTER
+G1       TABLE
+M1       TABLE
+S1       SYNONYM
+T1       TABLE
+T3       TABLE                 1
+T4       TABLE
+V1       VIEW
+
+9 rows selected.
+
+
+TABLE_NAME               TABLE_TYPE
+------------------------ -----------
+BIN$                     TABLE
+G1                       TABLE
+M1                       TABLE
+Q1                       SEQUENCE
+S1                       SYNONYM
+T1                       TABLE
+T3                       TABLE
+T4                       TABLE
+V1                       VIEW
+
+9 rows selected.
+
+
+TABLE_NAME               TABLE_TYPE
+------------------------ -----------
+BIN$                     TABLE
+G1                       TABLE
+M1                       TABLE
+Q1                       SEQUENCE
+S1                       SYNONYM
+T1                       TABLE
+T3                       TABLE
+T4                       TABLE
+V1                       VIEW
+
+9 rows selected.
+
+
+OWNER      TABLE_NAME               TABLE_TYPE
+---------- ------------------------ -----------
+ZCU        BIN$                     TABLE
+ZCU        G1                       TABLE
+ZCU        M1                       TABLE
+ZCU        Q1                       SEQUENCE
+ZCU        S1                       SYNONYM
+ZCU        T1                       TABLE
+ZCU        T3                       TABLE
+ZCU        T4                       TABLE
+ZCU        V1                       VIEW
+
+9 rows selected.
+
+
+OWNER      TABLE_NAME               TABLE_TYPE
+---------- ------------------------ -----------
+PUBLIC     DBA_TABLES               SYNONYM
+PUBLIC     DUAL                     SYNONYM
+PUBLIC     USER_TABLES              SYNONYM
+SYS        DUAL                     TABLE
+SYS        USER_TABLES              VIEW
+
+ Name                                                                                            Null?    Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ TABLE_NAME                                                                                      NOT NULL VARCHAR2(128)
+ TABLE_TYPE                                                                                               VARCHAR2(11)
+
+ Name                                                                                            Null?    Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ TNAME                                                                                           NOT NULL VARCHAR2(128)
+ TABTYPE                                                                                                  VARCHAR2(13)
+ CLUSTERID                                                                                                NUMBER
+
+ Name                                                                                            Null?    Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ TABLE_NAME                                                                                      NOT NULL VARCHAR2(128)
+ TABLE_TYPE                                                                                               VARCHAR2(11)
+
+ Name                                                                                            Null?    Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ OWNER                                                                                           NOT NULL VARCHAR2(128)
+ TABLE_NAME                                                                                      NOT NULL VARCHAR2(128)
+ TABLE_TYPE                                                                                               VARCHAR2(11)
+
+ Name                                                                                            Null?    Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ TABLE_NAME                                                                                               VARCHAR2(128)
+ COMMENTS                                                                                                 VARCHAR2(4000)
+
+ Name                                                                                            Null?    Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ GLOBAL_NAME                                                                                              VARCHAR2(4000)
+
+ Name                                                                                            Null?    Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ PARAMETER                                                                                                VARCHAR2(30)
+ VALUE                                                                                                    VARCHAR2(64)
+
+ Name                                                                                            Null?    Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ NAMESPACE                                                                                                VARCHAR2(128)
+ ATTRIBUTE                                                                                                VARCHAR2(128)
+ VALUE                                                                                                    VARCHAR2(4000)
+
+ Name                                                                                            Null?    Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ ROLE                                                                                                     VARCHAR2(128)
+ PRIVILEGE                                                                                                VARCHAR2(40)
+ ADMIN_OPTION                                                                                             VARCHAR2(3)
+ COMMON                                                                                                   VARCHAR2(3)
+ INHERITED                                                                                                VARCHAR2(3)
+
+
+COLUMN_NAME            DATA_LENGTH
+---------------------- -----------
+PARAMETER                       30
+VALUE                           64
+
+
+OWNER      TABLE_NAME               TABLE_TYPE
+---------- ------------------------ -----------
+ZCU        BIN$                     TABLE
+ZCU        G1                       TABLE
+ZCU        M1                       TABLE
+ZCU        Q1                       SEQUENCE
+ZCU        S1                       SYNONYM
+ZCU        T1                       TABLE
+ZCU        T3                       TABLE
+ZCU        T4                       TABLE
+ZCU        V1                       VIEW
+
+9 rows selected.
+
+ Name                                                                                            Null?    Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ PROPERTY_NAME                                                                                            VARCHAR2(128)
+ PROPERTY_VALUE                                                                                           VARCHAR2(4000)
+ DESCRIPTION                                                                                              VARCHAR2(4000)
+
+ Name                                                                                            Null?    Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ SESSION_ID                                                                                               NUMBER
+ LOCK_TYPE                                                                                                VARCHAR2(26)
+ MODE_HELD                                                                                                VARCHAR2(40)
+ MODE_REQUESTED                                                                                           VARCHAR2(40)
+ LOCK_ID1                                                                                                 VARCHAR2(40)
+ LOCK_ID2                                                                                                 VARCHAR2(40)
+ LAST_CONVERT                                                                                             NUMBER
+ BLOCKING_OTHERS                                                                                          VARCHAR2(40)
+ CON_ID                                                                                                   NUMBER
+
+ Name                                                                                            Null?    Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ AUDIT_TYPE                                                                                               VARCHAR2(64)
+ SESSIONID                                                                                                NUMBER
+ PROXY_SESSIONID                                                                                          NUMBER
+ OS_USERNAME                                                                                              VARCHAR2(128)
+ USERHOST                                                                                                 VARCHAR2(128)
+ TERMINAL                                                                                                 VARCHAR2(30)
+ INSTANCE_ID                                                                                              NUMBER
+ DBID                                                                                                     NUMBER
+ AUTHENTICATION_TYPE                                                                                      VARCHAR2(1024)
+ DBUSERNAME                                                                                               VARCHAR2(128)
+ DBPROXY_USERNAME                                                                                         VARCHAR2(128)
+ EXTERNAL_USERID                                                                                          VARCHAR2(1024)
+ GLOBAL_USERID                                                                                            VARCHAR2(32)
+ CLIENT_PROGRAM_NAME                                                                                      VARCHAR2(48)
+ DBLINK_INFO                                                                                              VARCHAR2(4000)
+ XS_USER_NAME                                                                                             VARCHAR2(128)
+ XS_SESSIONID                                                                                             RAW(33)
+ ENTRY_ID                                                                                                 NUMBER
+ STATEMENT_ID                                                                                             NUMBER
+ EVENT_TIMESTAMP                                                                                          TIMESTAMP(6)
+ EVENT_TIMESTAMP_UTC                                                                                      TIMESTAMP(6)
+ ACTION_NAME                                                                                              VARCHAR2(64)
+ RETURN_CODE                                                                                              NUMBER
+ OS_PROCESS                                                                                               VARCHAR2(16)
+ TRANSACTION_ID                                                                                           RAW(8)
+ SCN                                                                                                      NUMBER
+ EXECUTION_ID                                                                                             VARCHAR2(64)
+ OBJECT_SCHEMA                                                                                            VARCHAR2(128)
+ OBJECT_NAME                                                                                              VARCHAR2(128)
+ SQL_TEXT                                                                                                 CLOB
+ SQL_BINDS                                                                                                CLOB
+ APPLICATION_CONTEXTS                                                                                     VARCHAR2(4000)
+ CLIENT_IDENTIFIER                                                                                        VARCHAR2(64)
+ NEW_SCHEMA                                                                                               VARCHAR2(128)
+ NEW_NAME                                                                                                 VARCHAR2(128)
+ OBJECT_EDITION                                                                                           VARCHAR2(128)
+ SYSTEM_PRIVILEGE_USED                                                                                    VARCHAR2(1024)
+ SYSTEM_PRIVILEGE                                                                                         VARCHAR2(40)
+ AUDIT_OPTION                                                                                             VARCHAR2(40)
+ OBJECT_PRIVILEGES                                                                                        VARCHAR2(35)
+ ROLE                                                                                                     VARCHAR2(128)
+ TARGET_USER                                                                                              VARCHAR2(128)
+ EXCLUDED_USER                                                                                            VARCHAR2(128)
+ EXCLUDED_SCHEMA                                                                                          VARCHAR2(128)
+ EXCLUDED_OBJECT                                                                                          VARCHAR2(128)
+ CURRENT_USER                                                                                             VARCHAR2(128)
+ ADDITIONAL_INFO                                                                                          VARCHAR2(4000)
+ UNIFIED_AUDIT_POLICIES                                                                                   VARCHAR2(4000)
+ FGA_POLICY_NAME                                                                                          VARCHAR2(128)
+ XS_INACTIVITY_TIMEOUT                                                                                    NUMBER
+ XS_ENTITY_TYPE                                                                                           VARCHAR2(32)
+ XS_TARGET_PRINCIPAL_NAME                                                                                 VARCHAR2(128)
+ XS_PROXY_USER_NAME                                                                                       VARCHAR2(128)
+ XS_DATASEC_POLICY_NAME                                                                                   VARCHAR2(128)
+ XS_SCHEMA_NAME                                                                                           VARCHAR2(128)
+ XS_CALLBACK_EVENT_TYPE                                                                                   VARCHAR2(32)
+ XS_PACKAGE_NAME                                                                                          VARCHAR2(128)
+ XS_PROCEDURE_NAME                                                                                        VARCHAR2(128)
+ XS_ENABLED_ROLE                                                                                          VARCHAR2(128)
+ XS_COOKIE                                                                                                VARCHAR2(1024)
+ XS_NS_NAME                                                                                               VARCHAR2(128)
+ XS_NS_ATTRIBUTE                                                                                          VARCHAR2(4000)
+ XS_NS_ATTRIBUTE_OLD_VAL                                                                                  VARCHAR2(4000)
+ XS_NS_ATTRIBUTE_NEW_VAL                                                                                  VARCHAR2(4000)
+ DV_ACTION_CODE                                                                                           NUMBER
+ DV_ACTION_NAME                                                                                           VARCHAR2(30)
+ DV_EXTENDED_ACTION_CODE                                                                                  NUMBER
+ DV_GRANTEE                                                                                               VARCHAR2(128)
+ DV_RETURN_CODE                                                                                           NUMBER
+ DV_ACTION_OBJECT_NAME                                                                                    VARCHAR2(128)
+ DV_RULE_SET_NAME                                                                                         VARCHAR2(128)
+ DV_COMMENT                                                                                               VARCHAR2(4000)
+ DV_FACTOR_CONTEXT                                                                                        VARCHAR2(4000)
+ DV_OBJECT_STATUS                                                                                         VARCHAR2(1)
+ OLS_POLICY_NAME                                                                                          VARCHAR2(128)
+ OLS_GRANTEE                                                                                              VARCHAR2(1024)
+ OLS_MAX_READ_LABEL                                                                                       VARCHAR2(4000)
+ OLS_MAX_WRITE_LABEL                                                                                      VARCHAR2(4000)
+ OLS_MIN_WRITE_LABEL                                                                                      VARCHAR2(4000)
+ OLS_PRIVILEGES_GRANTED                                                                                   VARCHAR2(128)
+ OLS_PROGRAM_UNIT_NAME                                                                                    VARCHAR2(128)
+ OLS_PRIVILEGES_USED                                                                                      VARCHAR2(128)
+ OLS_STRING_LABEL                                                                                         VARCHAR2(4000)
+ OLS_LABEL_COMPONENT_TYPE                                                                                 VARCHAR2(12)
+ OLS_LABEL_COMPONENT_NAME                                                                                 VARCHAR2(30)
+ OLS_PARENT_GROUP_NAME                                                                                    VARCHAR2(30)
+ OLS_OLD_VALUE                                                                                            VARCHAR2(4000)
+ OLS_NEW_VALUE                                                                                            VARCHAR2(4000)
+ RMAN_SESSION_RECID                                                                                       NUMBER
+ RMAN_SESSION_STAMP                                                                                       NUMBER
+ RMAN_OPERATION                                                                                           VARCHAR2(20)
+ RMAN_OBJECT_TYPE                                                                                         VARCHAR2(20)
+ RMAN_DEVICE_TYPE                                                                                         VARCHAR2(5)
+ DP_TEXT_PARAMETERS1                                                                                      VARCHAR2(512)
+ DP_BOOLEAN_PARAMETERS1                                                                                   VARCHAR2(512)
+ DIRECT_PATH_NUM_COLUMNS_LOADED                                                                           NUMBER
+ RLS_INFO                                                                                                 CLOB
+ KSACL_USER_NAME                                                                                          VARCHAR2(128)
+ KSACL_SERVICE_NAME                                                                                       VARCHAR2(512)
+ KSACL_SOURCE_LOCATION                                                                                    VARCHAR2(48)
+ PROTOCOL_SESSION_ID                                                                                      NUMBER
+ PROTOCOL_RETURN_CODE                                                                                     NUMBER
+ PROTOCOL_ACTION_NAME                                                                                     VARCHAR2(32)
+ PROTOCOL_USERHOST                                                                                        VARCHAR2(128)
+ PROTOCOL_MESSAGE                                                                                         VARCHAR2(4000)
+
+ Name                                                                                            Null?    Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ USERNAME                                                                                                 VARCHAR2(128)
+ USER                                                                                                     VARCHAR2(128)
+ SESSION_ADDR                                                                                             RAW(8)
+ SESSION_NUM                                                                                              NUMBER
+ SQLADDR                                                                                                  RAW(8)
+ SQLHASH                                                                                                  NUMBER
+ SQL_ID                                                                                                   VARCHAR2(13)
+ TABLESPACE                                                                                               VARCHAR2(30)
+ CONTENTS                                                                                                 VARCHAR2(9)
+ SEGTYPE                                                                                                  VARCHAR2(9)
+ SEGFILE#                                                                                                 NUMBER
+ SEGBLK#                                                                                                  NUMBER
+ EXTENTS                                                                                                  NUMBER
+ BLOCKS                                                                                                   NUMBER
+ SEGRFNO#                                                                                                 NUMBER
+ TS#                                                                                                      NUMBER
+ CON_ID                                                                                                   NUMBER
+ SQL_ID_TEMPSEG                                                                                           VARCHAR2(13)
+
+ Name                                                                                            Null?    Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ USERNAME                                                                                                 VARCHAR2(128)
+ USER                                                                                                     VARCHAR2(128)
+ SESSION_ADDR                                                                                             RAW(8)
+ SESSION_NUM                                                                                              NUMBER
+ SQLADDR                                                                                                  RAW(8)
+ SQLHASH                                                                                                  NUMBER
+ SQL_ID                                                                                                   VARCHAR2(13)
+ TABLESPACE                                                                                               VARCHAR2(30)
+ CONTENTS                                                                                                 VARCHAR2(9)
+ SEGTYPE                                                                                                  VARCHAR2(9)
+ SEGFILE#                                                                                                 NUMBER
+ SEGBLK#                                                                                                  NUMBER
+ EXTENTS                                                                                                  NUMBER
+ BLOCKS                                                                                                   NUMBER
+ SEGRFNO#                                                                                                 NUMBER
+ TS#                                                                                                      NUMBER
+ CON_ID                                                                                                   NUMBER
+ SQL_ID_TEMPSEG                                                                                           VARCHAR2(13)
+
+ Name                                                                                            Null?    Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ HEIGHT                                                                                                   NUMBER
+ BLOCKS                                                                                                   NUMBER
+ NAME                                                                                                     VARCHAR2(128)
+ PARTITION_NAME                                                                                           VARCHAR2(128)
+ LF_ROWS                                                                                                  NUMBER
+ LF_BLKS                                                                                                  NUMBER
+ LF_ROWS_LEN                                                                                              NUMBER
+ LF_BLK_LEN                                                                                               NUMBER
+ BR_ROWS                                                                                                  NUMBER
+ BR_BLKS                                                                                                  NUMBER
+ BR_ROWS_LEN                                                                                              NUMBER
+ BR_BLK_LEN                                                                                               NUMBER
+ DEL_LF_ROWS                                                                                              NUMBER
+ DEL_LF_ROWS_LEN                                                                                          NUMBER
+ DISTINCT_KEYS                                                                                            NUMBER
+ MOST_REPEATED_KEY                                                                                        NUMBER
+ BTREE_SPACE                                                                                              NUMBER
+ USED_SPACE                                                                                               NUMBER
+ PCT_USED                                                                                                 NUMBER
+ ROWS_PER_KEY                                                                                             NUMBER
+ BLKS_GETS_PER_ACCESS                                                                                     NUMBER
+ PRE_ROWS                                                                                                 NUMBER
+ PRE_ROWS_LEN                                                                                             NUMBER
+ OPT_CMPR_COUNT                                                                                           NUMBER
+ OPT_CMPR_PCTSAVE                                                                                         NUMBER
+ DEL_LF_CMP_ROWS                                                                                          NUMBER
+ PRG_LF_CMP_ROWS                                                                                          NUMBER
+ LF_CMP_ROWS                                                                                              NUMBER
+ LF_CMP_ROWS_LEN                                                                                          NUMBER
+ LF_UNCMP_ROWS                                                                                            NUMBER
+ LF_UNCMP_ROWS_LEN                                                                                        NUMBER
+ LF_SUF_ROWS_LEN                                                                                          NUMBER
+ LF_CMP_ROWS_UNCMP_LEN                                                                                    NUMBER
+ LF_CMP_RECMP_COUNT                                                                                       NUMBER
+ LF_CMP_LOCK_VEC_LEN                                                                                      NUMBER
+ LF_CMP_BLKS                                                                                              NUMBER
+ LF_UNCMP_BLKS                                                                                            NUMBER
+
+ Name                                                                                            Null?    Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ POLICY_NAME                                                                                              VARCHAR2(128)
+ AUDIT_CONDITION                                                                                          VARCHAR2(4000)
+ CONDITION_EVAL_OPT                                                                                       VARCHAR2(9)
+ AUDIT_OPTION                                                                                             VARCHAR2(128)
+ AUDIT_OPTION_TYPE                                                                                        VARCHAR2(18)
+ OBJECT_SCHEMA                                                                                            VARCHAR2(128)
+ OBJECT_NAME                                                                                              VARCHAR2(128)
+ OBJECT_TYPE                                                                                              VARCHAR2(23)
+ COMMON                                                                                                   VARCHAR2(3)
+ INHERITED                                                                                                VARCHAR2(3)
+ AUDIT_ONLY_TOPLEVEL                                                                                      VARCHAR2(3)
+
+
+  COUNT(*)
+----------
+         0
+
+
+User dropped.
+

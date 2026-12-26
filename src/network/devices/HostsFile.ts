@@ -51,7 +51,7 @@ export class HostEntry {
 /** Address family selector for forward resolution. */
 export type AddressFamily = 4 | 6;
 
-export const IPV6_HOSTS_LINES: readonly string[] = [
+const IPV6_HOSTS_LINES: readonly string[] = [
   '# The following lines are desirable for IPv6 capable hosts', '::1\tip6-localhost ip6-loopback', 'fe00::0\tip6-localnet', 'ff00::0\tip6-mcastprefix',
   'ff02::1\tip6-allnodes', 'ff02::2\tip6-allrouters', 'ff02::3\tip6-allhosts',
 ];

@@ -47,7 +47,7 @@ describe('ALTER TABLE and the dictionary', () => {
       "SELECT column_name FROM user_cons_columns WHERE constraint_name = 'Z_A_CK';", "SELECT column_name FROM user_ind_columns WHERE index_name = 'Z_A_I';", "SELECT search_condition FROM user_constraints WHERE constraint_name = 'Z_A_CK';"));
     expect(out).toContain('QUANTITY');
     expect(out).not.toMatch(/\bQTY\b/);
-    expect(out).toContain('"QUANTITY" > 0');
+    expect(out).toContain('"QUANTITY">0');
   });
   it('a foreign key keeps pointing at the renamed parent column', async () => {
     const out = flat(await sql('CREATE TABLE z_p (k NUMBER PRIMARY KEY);', 'CREATE TABLE z_c (k NUMBER REFERENCES z_p (k));', 'ALTER TABLE z_p RENAME COLUMN k TO key_id;', 'INSERT INTO z_p VALUES (1);', 'INSERT INTO z_c VALUES (1);', 'INSERT INTO z_c VALUES (2);'));

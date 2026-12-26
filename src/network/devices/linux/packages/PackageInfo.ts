@@ -10,6 +10,7 @@ import { CONFIGURATION_FILES_BY_PACKAGE } from '../system/PackagedConfigurationF
 import { FILES_OUTSIDE_THE_ARCHIVE } from './PackagedFiles';
 import { packageContents } from './PackageContents';
 import { initScriptsOf } from '../service/InitScripts';
+import { policyFilesOf } from '../apparmor/PolicyImage';
 import { initScriptPath } from '../service/RcLinks';
 import { DPKG_ADMINDIR } from './StatOverrideDatabase';
 
@@ -72,7 +73,7 @@ function computePackagePaths(entry: PackageEntry): string[] {
     .filter((path): path is string => path !== undefined);
   const declared = [...programs, ...(entry.programFiles ?? []), ...(entry.files ?? []), ...(FILES_OUTSIDE_THE_ARCHIVE[entry.name] ?? []),
     ...(CONFIGURATION_FILES_BY_PACKAGE[entry.name] ?? []).map(({ path }) => path),
-    ...initScriptsOf(entry.name).map((script) => initScriptPath(script.name))];
+    ...initScriptsOf(entry.name).map((script) => initScriptPath(script.name)), ...policyFilesOf(entry.name)];
   const contents = packageContents(entry.name) ?? [];
   const archived = new Set(contents);
   return [...new Set([...contents, ...declared.filter((path) => !archived.has(mergedTwin(path)))])];

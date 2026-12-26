@@ -1,7 +1,9 @@
+import { degreeText } from './_parallelDegree';
 import { col } from './_columns';
-import { queryResult } from '../../engine/executor/ResultSet';
+import { queryResult, type ResultSet } from '../../engine/executor/ResultSet';
 import type { TableMeta } from '../../engine/storage/BaseStorage';
 import { registerView } from './registry';
+import type { ViewContext } from './types';
 
 type Cell = string | number | null;
 
@@ -18,7 +20,9 @@ const LAYOUT: readonly (readonly [name: string, kind: 'str' | 'num' | 'date', wi
   ['CONTAINER_MAP_OBJECT', 'str', 3], ['MEMOPTIMIZE_READ', 'str', 8], ['MEMOPTIMIZE_WRITE', 'str', 8], ['HAS_SENSITIVE_COLUMN', 'str', 3], ['ADMIT_NULL', 'str', 3], ['DATA_LINK_DML_ENABLED', 'str', 3], ['LOGICAL_REPLICATION', 'str', 8],
 ];
 
-function rowOf(t: TableMeta, stats: { numRows: number; blocks: number; emptyBlocks: number; avgSpace: number; avgRowLen: number; chainCount: number; lastAnalyzed: Date; sampleSize: number } | undefined): Record<string, Cell> {
+const OBJECT_TABLE_COLUMNS: typeof LAYOUT = [['OBJECT_ID_TYPE', 'str', 16], ['TABLE_TYPE_OWNER', 'str', 128], ['TABLE_TYPE', 'str', 128]];
+
+function rowOf(t: TableMeta, freelistManaged: boolean, stats: { numRows: number; blocks: number; emptyBlocks: number; avgSpace: number; avgRowLen: number; chainCount: number; lastAnalyzed: Date; sampleSize: number } | undefined): Record<string, Cell> {
   const partitioned = t.partitioning !== undefined;
   const temporary = t.temporary === true;
   const iot = t.organizationIndex === true;
@@ -26,13 +30,15 @@ function rowOf(t: TableMeta, stats: { numRows: number; blocks: number; emptyBloc
   const physical = t.physical ?? {};
   const segmentCreated = t.segmentCreated === true || t.rowCount > 0;
   const heap = !iot && !partitioned;
+  const freelists = temporary || (heap && t.cluster === undefined && freelistManaged) ? 1 : null;
   return {
     OWNER: t.schema, TABLE_NAME: t.name, TABLESPACE_NAME: temporary || iot || partitioned ? null : t.tablespace ?? 'USERS', STATUS: 'VALID',
-    PCT_FREE: partitioned ? null : iot ? 0 : physical.pctFree ?? (comp.enabled && comp.for === 'BASIC' ? 0 : 10), PCT_USED: iot ? 0 : temporary ? 40 : physical.pctUsed ?? null, INI_TRANS: iot ? 0 : physical.initTrans ?? 1, MAX_TRANS: iot ? 0 : physical.maxTrans ?? 255,
-    FREELISTS: temporary ? 1 : null, FREELIST_GROUPS: temporary ? 1 : null, LOGGING: heap ? (temporary ? 'NO' : physical.logging === false ? 'NO' : 'YES') : null, BACKED_UP: 'N',
+    CLUSTER_NAME: t.cluster?.name ?? null, CLUSTER_OWNER: t.cluster?.schema ?? null,
+    PCT_FREE: t.cluster !== undefined ? 0 : partitioned ? null : iot ? 0 : physical.pctFree ?? (comp.enabled && comp.for === 'BASIC' ? 0 : 10), PCT_USED: iot || t.cluster !== undefined ? 0 : temporary ? 40 : freelists ? physical.pctUsed ?? 40 : null, INI_TRANS: iot || t.cluster !== undefined ? 0 : physical.initTrans ?? 1, MAX_TRANS: iot || t.cluster !== undefined ? 0 : physical.maxTrans ?? 255,
+    FREELISTS: freelists, FREELIST_GROUPS: freelists, LOGGING: heap ? (temporary ? 'NO' : physical.logging === false ? 'NO' : 'YES') : null, BACKED_UP: 'N',
     NUM_ROWS: stats?.numRows ?? null, BLOCKS: stats?.blocks ?? null, EMPTY_BLOCKS: stats?.emptyBlocks ?? null, AVG_SPACE: stats?.avgSpace ?? null, CHAIN_CNT: stats?.chainCount ?? null, AVG_ROW_LEN: stats?.avgRowLen ?? null,
-    DEGREE: String(physical.parallel === 0 ? 'DEFAULT' : physical.parallel ?? 1).padStart(10), INSTANCES: '         1', CACHE: physical.cache === true ? '    Y' : '    N', TABLE_LOCK: 'ENABLED', SAMPLE_SIZE: stats?.sampleSize ?? null, LAST_ANALYZED: stats ? stats.lastAnalyzed.toISOString() : null,
-    PARTITIONED: partitioned ? 'YES' : 'NO', IOT_TYPE: iot ? 'IOT' : null, TEMPORARY: temporary ? 'Y' : 'N', SECONDARY: 'N', NESTED: 'NO', BUFFER_POOL: 'DEFAULT', FLASH_CACHE: 'DEFAULT', CELL_FLASH_CACHE: 'DEFAULT',
+    DEGREE: degreeText(physical.parallel).padStart(10), INSTANCES: degreeText(physical.parallelInstances).padStart(10), CACHE: physical.cache === true ? '    Y' : '    N', TABLE_LOCK: 'ENABLED', SAMPLE_SIZE: stats?.sampleSize ?? null, LAST_ANALYZED: stats ? stats.lastAnalyzed.toISOString() : null,
+    PARTITIONED: partitioned ? 'YES' : 'NO', IOT_TYPE: iot ? 'IOT' : null, TEMPORARY: temporary ? 'Y' : 'N', SECONDARY: 'N', NESTED: t.nestedIn === undefined ? 'NO' : 'YES', BUFFER_POOL: 'DEFAULT', FLASH_CACHE: 'DEFAULT', CELL_FLASH_CACHE: 'DEFAULT',
     ROW_MOVEMENT: t.rowMovement === true ? 'ENABLED' : 'DISABLED', GLOBAL_STATS: stats ? 'YES' : 'NO', USER_STATS: 'NO', DURATION: temporary ? (t.onCommit === 'PRESERVE_ROWS' ? 'SYS$SESSION' : 'SYS$TRANSACTION') : null,
     SKIP_CORRUPT: 'DISABLED', MONITORING: temporary ? 'NO' : 'YES', DEPENDENCIES: 'DISABLED', COMPRESSION: partitioned ? null : comp.enabled ? 'ENABLED' : 'DISABLED', COMPRESS_FOR: comp.for ?? null, DROPPED: 'NO',
     READ_ONLY: partitioned ? 'N/A' : t.readOnly === true ? 'YES' : 'NO', SEGMENT_CREATED: partitioned ? 'N/A' : temporary || segmentCreated ? 'YES' : 'NO', RESULT_CACHE: 'DEFAULT', CLUSTERING: 'NO',
@@ -42,19 +48,24 @@ function rowOf(t: TableMeta, stats: { numRows: number; blocks: number; emptyBloc
   };
 }
 
-const TABLES_VIEW = {
-  name: 'DBA_TABLES',
-  comment: 'Database tables',
-  query({ storage, instance }) {
+const withObjectColumns = (): typeof LAYOUT => LAYOUT.flatMap(column => (column[0] === 'IOT_TYPE' ? [column, ...OBJECT_TABLE_COLUMNS] : [column]));
+
+function objectCells(table: TableMeta): Record<string, Cell> {
+  if (table.elementType === undefined) return {};
+  const [TABLE_TYPE_OWNER, TABLE_TYPE] = table.elementType.split('.');
+  return { TABLE_TYPE_OWNER, TABLE_TYPE };
+}
+
+function tableRows({ storage, instance }: ViewContext, shown: (table: TableMeta) => boolean, layout: typeof LAYOUT = LAYOUT): ResultSet {
     return queryResult(
-      LAYOUT.map(([name, kind, width]) => (kind === 'str' ? col.str(name, width ?? 128) : kind === 'num' ? col.num(name, 20) : col.date(name))),
-      storage.getAllTables().map(t => {
-        const record = rowOf(t, instance.statistics?.getTableStats(t.schema, t.name) as Parameters<typeof rowOf>[1]);
-        return LAYOUT.map(([name]) => record[name] ?? null);
+      layout.map(([name, kind, width]) => (kind === 'str' ? col.str(name, width ?? 128) : kind === 'num' ? col.num(name, 20) : col.date(name))),
+      storage.getAllTables().filter(shown).map(t => {
+        const record: Record<string, Cell> = { ...objectCells(t), ...rowOf(t, storage.usesFreelists(t.tablespace ?? 'USERS'), instance.statistics?.getTableStats(t.schema, t.name) as Parameters<typeof rowOf>[2]) };
+        return layout.map(([name]) => record[name] ?? null);
       }),
     );
-  },
-};
+}
 
-registerView(TABLES_VIEW);
-registerView({ ...TABLES_VIEW, name: 'DBA_ALL_TABLES', comment: 'Description of all object and relational tables in the database' });
+registerView({ name: 'DBA_TABLES', comment: 'Database tables', query: context => tableRows(context, table => table.elementType === undefined) });
+registerView({ name: 'DBA_ALL_TABLES', comment: 'Description of all object and relational tables in the database', query: context => tableRows(context, () => true, withObjectColumns()) });
+registerView({ name: 'DBA_OBJECT_TABLES', comment: 'Description of all object tables in the database', query: context => tableRows(context, table => table.elementType !== undefined, withObjectColumns()) });

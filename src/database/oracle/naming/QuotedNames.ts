@@ -69,7 +69,7 @@ export function withWrittenNames(result: ResultSet): ResultSet {
   return {
     ...result,
     columns: result.columns.map((column) => ({ ...column, name: writtenName(column.name), ...(column.alias === undefined ? {} : { alias: writtenName(column.alias) }) })),
-    rows: result.rows.some((row) => row.some((value) => typeof value === 'string' && EXACT_CASE.test(value))) ? result.rows.map((row) => row.map(written) as typeof row) : result.rows,
+    rows: result.rows.some((row) => !Object.isFrozen(row) && row.some((value) => typeof value === 'string' && EXACT_CASE.test(value))) ? result.rows.map((row) => row.map(written) as typeof row) : result.rows,
     ...(result.message === undefined ? {} : { message: writtenName(result.message) }),
     ...(result.serverOutputLines === undefined ? {} : { serverOutputLines: result.serverOutputLines.map(writtenName) }),
     ...(result.warnings === undefined ? {} : { warnings: result.warnings.map(writtenName) }),

@@ -4,6 +4,7 @@
  * Adds tablespace management, DUAL table, and Oracle data file tracking.
  */
 
+import { parseCells } from './functions/TypeInstance';
 import { createDataKey, rewrapDataKey, seal, unseal, type MasterKeyRing, type SealedData, type WrappedKey } from './security/TdeCipher';
 import type { SegmentRedo } from './storage/RedoStream';
 import { captureFields } from './triggers/memento';
@@ -279,7 +280,7 @@ export class OracleStorage extends BaseStorage {
   private openedRows(held: SerializedTable): ReadonlyArray<readonly CellValue[]> | null {
     if (held.sealedRows !== undefined) {
       const text = this.keyRing === null ? null : unseal(held.sealedRows, this.keyRing);
-      return text === null ? null : JSON.parse(text) as CellValue[][];
+      return text === null ? null : parseCells(text) as CellValue[][];
     }
     if (held.sealedColumns === undefined) return held.rows;
     const rows = held.rows.map((row) => [...row]);
@@ -287,7 +288,7 @@ export class OracleStorage extends BaseStorage {
       const text = this.keyRing === null ? null : unseal(sealed, this.keyRing);
       if (text === null) return null;
       const at = held.meta.columns.findIndex((column) => column.name === name);
-      (JSON.parse(text) as CellValue[]).forEach((value, index) => { rows[index][at] = value; });
+      (parseCells(text) as CellValue[]).forEach((value, index) => { rows[index][at] = value; });
     }
     return rows;
   }
@@ -483,6 +484,10 @@ export class OracleStorage extends BaseStorage {
     this.tablespaces.delete(name.toUpperCase());
   }
 
+  usesFreelists(tablespace: string): boolean {
+    return this.getTablespace(tablespace)?.segmentSpaceManagement === 'MANUAL';
+  }
+
   getTablespace(name: string): TablespaceMeta | undefined {
     return this.tablespaces.get(name.toUpperCase());
   }
@@ -626,7 +631,7 @@ export class OracleStorage extends BaseStorage {
   }
 
   captureDictionary(): () => void {
-    const restore = captureFields(this, ['tables', 'sequences', 'indexes', 'views', 'triggers', 'synonyms', 'tablespaces']);
+    const restore = captureFields(this, ['tables', 'sequences', 'clusters', 'indexes', 'views', 'triggers', 'synonyms', 'tablespaces']);
     return () => {
       const newest = Math.max(0, ...[...this.tables.values()].flatMap(bySchema => [...bySchema.values()].map(held => held.epoch)));
       restore();
@@ -635,6 +640,7 @@ export class OracleStorage extends BaseStorage {
   }
 
   private committedRowsOf(schema: string, table: string, rows: StorageRow[]): StorageRow[] {
+    if (this.getTableMeta(schema, table)?.temporary === true) return rows;
     return this.txnCoordinator.committedImageFor(NO_WRITER, schema, table, () => rows) ?? rows;
   }
 
@@ -707,7 +713,7 @@ export class OracleStorage extends BaseStorage {
       target = this.tables.get(schema)?.get(table);
       if (!target) return false;
     }
-    const rows = this.openedRows(held);
+    const rows = target.meta.temporary === true ? [] : this.openedRows(held);
     if (rows === null) {
       this.pendingImages.set(segmentKeyOf(schema, table), held);
       this.restoreIndexes(schema, table, held.indexes);

@@ -1,0 +1,45 @@
+BEGIN dbms_resource_manager.validate_pending_area; END;
+
+*
+ERROR at line 1:
+ORA-29371: pending area is not active
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 3699
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 3809
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 664
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.submit_pending_area; END;
+
+*
+ERROR at line 1:
+ORA-29371: pending area is not active
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 3699
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 3809
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 4451
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 674
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+declare x varchar2(30); y varchar2(3); begin dbms_application_info.read_module(x, y); end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error: character string buffer too small
+ORA-06512: at "SYS.DBMS_APPLICATION_INFO", line 67
+ORA-06512: at line 1
+
+
+declare x varchar2(3); begin dbms_application_info.read_client_info(x); end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error: character string buffer too small
+ORA-06512: at "SYS.DBMS_APPLICATION_INFO", line 81
+ORA-06512: at line 1
+
+

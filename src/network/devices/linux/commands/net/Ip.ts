@@ -31,7 +31,7 @@ import {
 import { IPAddress, SubnetMask, MACAddress, IPv6Address } from '../../../../core/types';
 import { getNUDState, type HostPolicyRuleSpec } from '../../../EndHost';
 import type { GreAgent } from '../../../../gre/GreAgent';
-import { refusedIpChange } from './IpPrivileges';
+import { KERNEL_REFUSAL, refusedByTheKernel, refusedIpChange } from './IpPrivileges';
 import { makeArgCompleter } from '../completionHelpers';
 
 function buildTunnelCtx(greAgent: GreAgent): IpTunnelContext {
@@ -567,10 +567,12 @@ export const ipCommand: LinuxCommand = {
 
 function refusalFor(ctx: LinuxCommandContext, args: readonly string[]): string | null {
   if (ctx.executor.holdsCapability('CAP_NET_ADMIN')) return null;
-  return refusedIpChange(args, {
+  const refusal = refusedIpChange(args, {
     hasDevice: (name) => ctx.net.getPorts().has(name),
     hasNamespace: (name) => ctx.netns?.list().includes(name) === true,
   });
+  if (refusal !== KERNEL_REFUSAL) return refusal;
+  return refusedByTheKernel(ipCommandContext(ctx), (guarded) => executeIpCommand(guarded, [...args], ctx.outputPiped === true));
 }
 
 function runIp(ctx: LinuxCommandContext, args: string[]): string {

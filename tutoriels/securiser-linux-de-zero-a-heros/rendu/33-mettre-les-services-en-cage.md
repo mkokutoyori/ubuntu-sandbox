@@ -30,9 +30,9 @@ root@srv-tilleuls:~# systemctl start rappels
 root@srv-tilleuls:~# cat /var/lib/rappels/a-rappeler.txt
 Moka;Louise Bernard;06 12 34 56 78
 root@srv-tilleuls:~# journalctl -u rappels -n 3 --no-pager
-Dec 23 17:28:42 srv-tilleuls rappels[229]: 1 rappel a faire
-Dec 23 17:28:42 srv-tilleuls systemd[1]: rappels.service: Deactivated successfully.
-Dec 23 17:28:42 srv-tilleuls systemd[1]: Finished Rappels de vaccins.
+Dec 23 17:28:35 srv-tilleuls rappels[704]: 1 rappel a faire
+Dec 23 17:28:35 srv-tilleuls systemd[1]: rappels.service: Deactivated successfully.
+Dec 23 17:28:35 srv-tilleuls systemd[1]: Finished Rappels de vaccins.
 ```
 
 Trois sections dans la vie d'une *unité* ; ici, deux suffisent. `Type=oneshot` dit que le programme fait son travail et s'arrête. `StateDirectory=rappels` demande à `systemd` de créer `/var/lib/rappels`, le dossier où il range ses affaires. `ExecStart` donne la commande.
@@ -47,18 +47,18 @@ Moka est à rappeler, tout marche. Beaucoup s'arrêteraient là.
 root@srv-tilleuls:~# systemd-analyze security rappels.service --no-pager | tail -n 1
 → Overall exposure level for rappels.service: 9.6 UNSAFE 😨
 root@srv-tilleuls:~# systemd-analyze security --no-pager | head -n 12
-UNIT                     EXPOSURE PREDICATE HAPPY
-atd.service                   9.6 UNSAFE    😨
-auditd.service                8.7 EXPOSED   🙁
-chrony.service                3.9 OK        🙂
-cron.service                  9.6 UNSAFE    😨
-dbus.service                  9.5 UNSAFE    😨
-fail2ban.service              9.6 UNSAFE    😨
-nginx.service                 9.6 UNSAFE    😨
-rsyslog.service               9.6 UNSAFE    😨
-ssh.service                   9.6 UNSAFE    😨
-systemd-journald.service      4.3 OK        🙂
-systemd-logind.service        2.8 OK        🙂
+UNIT                        EXPOSURE PREDICATE HAPPY
+atd.service                      9.6 UNSAFE    😨
+auditd.service                   8.7 EXPOSED   🙁
+chrony.service                   3.9 OK        🙂
+cron.service                     9.6 UNSAFE    😨
+dbus.service                     9.5 UNSAFE    😨
+fail2ban.service                 9.6 UNSAFE    😨
+nginx.service                    9.6 UNSAFE    😨
+rsyslog.service                  9.6 UNSAFE    😨
+ssh.service                      9.6 UNSAFE    😨
+systemd-journald.service         4.3 OK        🙂
+systemd-logind.service           2.8 OK        🙂
 ```
 
 `9.6 UNSAFE`, avec un petit visage effrayé. Et nous sommes en bonne compagnie : la plupart des services du serveur ont la même note. La plupart, mais pas tous : regardez `chrony`, à 3,9, ou `systemd-logind`, à 2,8. Leurs auteurs les ont déjà mis en cage. C'est exactement ce que nous allons apprendre à faire.
@@ -93,17 +93,17 @@ FIN
 root@srv-tilleuls:~# systemctl daemon-reload
 root@srv-tilleuls:~# systemctl start cobaye
 root@srv-tilleuls:~# journalctl -u cobaye -n 14 --no-pager
-Dec 23 17:28:42 srv-tilleuls systemd[1]: Starting Cobaye...
-Dec 23 17:28:42 srv-tilleuls cobaye[230]: uid=0(root) gid=0(root) groups=0(root)
-Dec 23 17:28:42 srv-tilleuls cobaye[230]: root:!$6$0FJOBpCLVeiwsxP/$FtMuw/l1ZCjSm0Spyp.OJ950gGJI1fyEay7k9DlnHqwODOYjMA8QY0l060T8gllMAlrdk4Fg13HWaESRyUol01:20810:0:99999:7:::
-Dec 23 17:28:42 srv-tilleuls cobaye[230]: piege pose dans /etc/cron.d
-Dec 23 17:28:42 srv-tilleuls cobaye[230]: ac.crt
-Dec 23 17:28:42 srv-tilleuls cobaye[230]: srv-tilleuls.crt
-Dec 23 17:28:42 srv-tilleuls cobaye[230]: srv-tilleuls.csr
-Dec 23 17:28:42 srv-tilleuls cobaye[230]: Connection to 192.168.20.20 22 port [tcp/ssh] succeeded!
-Dec 23 17:28:42 srv-tilleuls cobaye[230]: le coffre repond
-Dec 23 17:28:42 srv-tilleuls systemd[1]: cobaye.service: Deactivated successfully.
-Dec 23 17:28:42 srv-tilleuls systemd[1]: Finished Cobaye.
+Dec 23 17:28:35 srv-tilleuls systemd[1]: Starting Cobaye...
+Dec 23 17:28:35 srv-tilleuls cobaye[720]: uid=0(root) gid=0(root) groups=0(root)
+Dec 23 17:28:35 srv-tilleuls cobaye[720]: root:!$6$Ij4XjZGjOOYF9fgr$V7fQPsyKs/dJN70oui3b.CrEiKsKfVc/b5HJ9WUUU0rotks1mJP0vWo.0mrTIbQIto/BmT/C9TzBzdb0ufeWS1:20810:0:99999:7:::
+Dec 23 17:28:35 srv-tilleuls cobaye[720]: piege pose dans /etc/cron.d
+Dec 23 17:28:35 srv-tilleuls cobaye[720]: ac.crt
+Dec 23 17:28:35 srv-tilleuls cobaye[720]: srv-tilleuls.crt
+Dec 23 17:28:35 srv-tilleuls cobaye[720]: srv-tilleuls.csr
+Dec 23 17:28:35 srv-tilleuls cobaye[720]: Connection to 192.168.20.20 22 port [tcp/ssh] succeeded!
+Dec 23 17:28:35 srv-tilleuls cobaye[720]: le coffre repond
+Dec 23 17:28:35 srv-tilleuls systemd[1]: cobaye.service: Deactivated successfully.
+Dec 23 17:28:35 srv-tilleuls systemd[1]: Finished Cobaye.
 root@srv-tilleuls:~# rm -f /etc/cron.d/porte-derobee
 ```
 
@@ -154,9 +154,9 @@ root@srv-tilleuls:~# systemctl daemon-reload
 root@srv-tilleuls:~# rm /var/lib/rappels/a-rappeler.txt
 root@srv-tilleuls:~# systemctl start rappels
 root@srv-tilleuls:~# journalctl -u rappels -n 3 --no-pager
-Dec 23 17:28:42 srv-tilleuls rappels[232]: 1 rappel a faire
-Dec 23 17:28:42 srv-tilleuls systemd[1]: rappels.service: Deactivated successfully.
-Dec 23 17:28:42 srv-tilleuls systemd[1]: Finished Rappels de vaccins.
+Dec 23 17:28:35 srv-tilleuls rappels[735]: 1 rappel a faire
+Dec 23 17:28:35 srv-tilleuls systemd[1]: rappels.service: Deactivated successfully.
+Dec 23 17:28:35 srv-tilleuls systemd[1]: Finished Rappels de vaccins.
 root@srv-tilleuls:~# ls -l /var/lib/rappels
 total 4
 -rw-r----- 1 rappels rappels 35 Dec 23 17:28 a-rappeler.txt
@@ -189,13 +189,13 @@ root@srv-tilleuls:~# cp /etc/systemd/system/rappels.service.d/cage.conf /etc/sys
 root@srv-tilleuls:~# systemctl daemon-reload
 root@srv-tilleuls:~# systemctl start cobaye
 root@srv-tilleuls:~# journalctl -u cobaye -n 7 --no-pager
-Dec 23 17:28:42 srv-tilleuls systemd[1]: Starting Cobaye...
-Dec 23 17:28:42 srv-tilleuls cobaye[233]: uid=998(rappels) gid=998(rappels) groups=998(rappels),1000(veto)
-Dec 23 17:28:42 srv-tilleuls cobaye[233]: head: cannot open '/etc/shadow' for reading: Permission denied
-Dec 23 17:28:42 srv-tilleuls cobaye[233]: touch: cannot touch '/etc/cron.d/porte-derobee': Read-only file system
-Dec 23 17:28:42 srv-tilleuls cobaye[233]: ls: cannot access '/home/camille': Permission denied
-Dec 23 17:28:43 srv-tilleuls systemd[1]: cobaye.service: Deactivated successfully.
-Dec 23 17:28:43 srv-tilleuls systemd[1]: Finished Cobaye.
+Dec 23 17:28:35 srv-tilleuls systemd[1]: Starting Cobaye...
+Dec 23 17:28:35 srv-tilleuls cobaye[748]: uid=998(rappels) gid=998(rappels) groups=998(rappels),1000(veto)
+Dec 23 17:28:35 srv-tilleuls cobaye[748]: head: cannot open '/etc/shadow' for reading: Permission denied
+Dec 23 17:28:35 srv-tilleuls cobaye[748]: touch: cannot touch '/etc/cron.d/porte-derobee': Read-only file system
+Dec 23 17:28:35 srv-tilleuls cobaye[748]: ls: cannot access '/home/camille': Permission denied
+Dec 23 17:28:36 srv-tilleuls systemd[1]: cobaye.service: Deactivated successfully.
+Dec 23 17:28:36 srv-tilleuls systemd[1]: Finished Cobaye.
 root@srv-tilleuls:~# ls /etc/cron.d
 anacron  e2scrub_all  rapport-securite	sauvegarde  sentinelle
 ```
@@ -220,9 +220,9 @@ root@srv-tilleuls:~# systemctl status rappels --no-pager | head -n 8
      Loaded: loaded (/etc/systemd/system/rappels.service; static)
     Drop-In: /etc/systemd/system/rappels.service.d
              └─cage.conf
-     Active: failed (Result: exit-code) since Wed 2026-12-23 17:28:43 UTC; now
-    Process: 234 ExecStart=/home/camille/rappels (code=exited, status=203/EXEC)
-   Main PID: 234 (code=exited, status=203/EXEC)
+     Active: failed (Result: exit-code) since Wed 2026-12-23 17:28:36 UTC; 111us ago
+    Process: 760 ExecStart=/home/camille/rappels (code=exited, status=203/EXEC)
+   Main PID: 760 (code=exited, status=203/EXEC)
 ```
 
 Le service refuse de démarrer, avec un numéro mystérieux : `status=203/EXEC`. Apprenez à le reconnaître : `systemd` n'a **pas pu lancer** le programme. Le fichier existe, il est exécutable, la commande marche quand on la tape à la main… Mais pour le service, `/home` est vide : c'est nous qui l'avons demandé avec `ProtectHome=yes`.
@@ -280,7 +280,7 @@ Parce qu'une tâche `cron` n'a pas de cage. Avec une minuterie, le programme pas
 
 ### Et les services des autres ?
 
-Pour un service que vous n'avez pas écrit, comme `nginx`, la méthode est la même, avec de la patience : une ou deux directives, on redémarre, on essaie **tout** ce que fait le service, on recommence. `systemd-analyze security nginx.service`, sans rien filtrer, affiche la liste complète, de la plus rentable à la moins rentable. Nous le ferons au chapitre 35.
+Pour un service que vous n'avez pas écrit, comme `nginx`, la méthode est la même, avec de la patience : une ou deux directives, on redémarre, on essaie **tout** ce que fait le service, on recommence. `systemd-analyze security nginx.service`, sans rien filtrer, affiche la liste complète, de la plus rentable à la moins rentable. Nous le ferons au chapitre 36.
 
 ::: summary
 - La bonne question : si ce programme était retourné contre moi, **jusqu'où irait-il ?**

@@ -17,6 +17,7 @@
  */
 
 
+import { asTypeInstance } from '../functions/TypeInstance';
 import { noteRowsBeforeFailure, rowsBeforeFailure, rowsDeliveredBefore } from '../../engine/executor/FetchedBeforeFailure';
 import { printedLinesOfFailure } from '../plsql/DbmsOutputBuffer';
 import { CSV_MARKUP_OFF, csvText, describeCsvMarkup, parseMarkup, type CsvMarkup } from './SqlPlusMarkup';
@@ -417,6 +418,9 @@ function sessionUserOf(asSysdba: boolean, administrativeRole: AdministrativeRole
 }
 
 const STORED_CODE = /^\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:NON)?EDITIONABLE\s+)?(?:PROCEDURE|FUNCTION|PACKAGE|TYPE|TRIGGER)\b/i;
+
+const FETCH_FAILURES: readonly number[] = [1436, 31600, 31603, 31608];
+const XML_FETCH_FAILURES: readonly number[] = [19032, 19041, 19042, 19202, 19207, 31011];
 
 export class SQLPlusSession {
   private db: OracleDatabase;
@@ -1256,6 +1260,7 @@ export class SQLPlusSession {
   private loginFromConnect = false;
 
   disconnect(): string[] {
+    this.fetchedTypeVersions.clear();
     this.closeStatisticsSession();
     let refusedLogoff: string | null = null;
     if (this.netSession) {
@@ -2218,7 +2223,8 @@ export class SQLPlusSession {
       const feedbackLines: string[] = [];
       let blockFailed = false;
       if (result.isQuery && result.columns.length > 0) {
-        if (result.rows.length === 0) {
+        if (this.showsEvolvedType(result)) output.push(...this.errorReport([ORACLE_ERRORS.ORA_22337]), ...this.queryFeedbackLines(0));
+        else if (result.rows.length === 0) {
           output.push(...this.queryFeedbackLines(0));
           this.reportPosition.emptyReport(this.settings.pagesize, this.settings.feedback);
         } else {
@@ -2343,7 +2349,7 @@ export class SQLPlusSession {
   }
 
   private renderSqlError(sql: string, err: unknown): string[] {
-    if (err instanceof Error && [1436, 31600, 31603, 31608].includes(oracleErrorCode(err.message))) return ['ERROR:', this.wrapErrorMessage(err.message.startsWith('ORA-') ? err.message : `ORA-01436: ${err.message}`), ...(this.settings.feedback ? ['', this.clientText('no rows selected')] : [])];
+    if (err instanceof Error && (FETCH_FAILURES.includes(oracleErrorCode(err.message)) || (/^\s*select\b/i.test(sql) && XML_FETCH_FAILURES.includes(oracleErrorCode(err.message))))) return ['ERROR:', this.wrapErrorMessage(err.message.startsWith('ORA-') ? err.message : `ORA-01436: ${err.message}`), ...(this.settings.feedback ? ['', this.clientText('no rows selected')] : [])];
     const written = this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource.written : null;
     const srcLines = (written ?? sql.replace(/;\s*$/, '')).split('\n');
     const statement = srcLines.join('\n');
@@ -2379,7 +2385,7 @@ export class SQLPlusSession {
     if (getSqlPlusColumnWidthMode() === 'compact') return message;
     const width = this.settings.linesize;
     return message.split('\n').map(line => {
-      if (line.length < width) return line;
+      if (line.length <= width) return line;
       const out: string[] = [];
       let current = '';
       for (const word of line.split(' ')) {
@@ -2398,6 +2404,19 @@ export class SQLPlusSession {
     const shown = rows.length === 0 || this.settings.feedbackOnly ? [] : this.formatQueryResult({ ...fetched, rows });
     return [...shown, ...this.errorReport([message]), ...this.queryFeedbackLines(rows.length)];
   }
+
+  private showsEvolvedType(result: ResultSet): boolean {
+    const { types } = this.db.instance;
+    const shown = result.columns.flatMap((_, index) => asTypeInstance(result.rows.find(row => asTypeInstance(row[index]) !== null)?.[index]) ?? []);
+    return shown.some(({ owner, typeName }) => {
+      const name = `${owner}.${typeName}`;
+      const version = types.versionOf(owner, typeName);
+      if (!this.fetchedTypeVersions.has(name)) this.fetchedTypeVersions.set(name, version);
+      return this.fetchedTypeVersions.get(name) !== version;
+    });
+  }
+
+  private readonly fetchedTypeVersions = new Map<string, number>();
 
   private queryFeedbackLines(rowCount: number): string[] {
     if (!this.settings.feedback) return [];
@@ -2436,6 +2455,7 @@ export class SQLPlusSession {
         decimalCharacter: session?.nls?.numberLocale().decimal,
         dateLanguage,
         bytesPerCharacter: this.characterSet().bytesPerCharacter,
+        typeAttributes: typeName => this.executor?.attributesListed(typeName),
         serverZone: this.executor?.serverZone(),
         titles: {
           top: this.topTitle,
@@ -2680,7 +2700,7 @@ export class SQLPlusSession {
         this.settings.serveroutput = parsed.settings.enabled;
         this.settings.serveroutputSize = parsed.settings.size;
         this.settings.serveroutputFormat = parsed.settings.format;
-        if (this.executor) this.executor.updateContext({ serverOutput: this.settings.serveroutput, serverOutputLimit: this.settings.serveroutputSize });
+        if (this.executor) this.executor.updateContext({ serverOutput: this.settings.serveroutput, dbmsOutputDisabled: !this.settings.serveroutput, serverOutputLimit: this.settings.serveroutputSize });
         break;
       }
       case 'FEEDBACK':

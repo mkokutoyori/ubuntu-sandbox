@@ -5,6 +5,7 @@ import { ExitSignal, ToolOutput, type ToolResult } from '../audit/tools/AuditToo
 import { fnmatch } from '../fs/Glob';
 import { errnoText } from '@/network/core/Errno';
 import { fileTextToBytes } from '@/crypto/encoding';
+import { openJournalDirectory, openJournalFiles, openJournalRoot, vacuumOpenedJournal, type JournalDisk, type OpenedJournal } from './JournalOpener';
 import { setupKeys } from './seal/SetupKeys';
 import { renderVerification } from './format/JournalVerifyRun';
 import { DEFAULT_FSS_INTERVAL_USEC } from './seal/SealingKeyFile';
@@ -90,6 +91,7 @@ export interface JournalctlHost {
   readonly palette?: SystemdPalette;
   readonly packageVersion?: string;
   sealing?: SealingHost;
+  disk?: JournalDisk;
   files(): JournalFileInfo[];
   varlink(method: string, namespace: string | null): VarlinkOutcome;
   vacuum(spec: VacuumSpec): VacuumResult[];
@@ -608,7 +610,7 @@ function parseArgv(
         break;
       case 0x44: args.directory = optarg; break;
       case 0x110: if (optarg === '-') args.fileStdin = true; else args.files.push(optarg as string); break;
-      case 0x109: args.root = optarg; break;
+      case 0x109: args.root = /^\/+$/.test(optarg as string) ? null : optarg; break;
       case 0x10a: args.image = optarg; break;
       case 0x63: args.cursor = optarg; break;
       case 0x117: args.cursorFile = optarg; break;
@@ -759,6 +761,45 @@ function parseArgv(
   return 'continue';
 }
 
+function openSource(host: JournalctlHost, args: Args, fail: Fail): OpenedJournal | null {
+  const { disk } = host;
+  if (args.fileStdin) return fail('Failed to open journal', 'EBADFD');
+  if (args.directory === null && args.root === null && args.files.length === 0) return null;
+  const live = host.journalDirectory();
+  if (args.directory !== null && [live, live.slice(0, live.lastIndexOf('/'))].includes(args.directory.replace(/\/+$/, ''))) return null;
+  const label = args.directory ?? (args.files.length > 0 ? 'files' : 'journal');
+  if (disk === undefined) return fail(`Failed to open ${label}`, 'ENOENT');
+  const filter = { system: (args.journalType & SYSTEM_TYPE) !== 0, userUid: (args.journalType & CURRENT_USER_TYPE) !== 0 ? host.uid() : null };
+  const outcome = args.files.length > 0 ? openJournalFiles(disk, args.files)
+    : args.directory !== null ? openJournalDirectory(disk, args.directory, filter) : openJournalRoot(disk, args.root as string, filter);
+  return 'errno' in outcome ? fail(`Failed to open ${label}`, outcome.errno) : outcome.journal;
+}
+
+function warnOfOpeningErrors(journal: OpenedJournal, quiet: boolean, hint: () => void, fail: Fail, notice: (message: string) => void): void {
+  if (journal.errors.size === 0) {
+    if (journal.files.length === 0 && !quiet) notice('No journal files were found.');
+    return;
+  }
+  const denied = journal.errors.has('EACCES');
+  if (denied) hint();
+  for (const [errno, path] of journal.errors) {
+    if (errno === 'EACCES') continue;
+    if (errno === 'ENODATA') notice(`Journal file ${path} is truncated, ignoring file.`);
+    else if (errno === 'EPROTONOSUPPORT') notice(`Journal file ${path} uses an unsupported feature, ignoring file.\nUse SYSTEMD_LOG_LEVEL=debug journalctl --file=${path} to see the details.`);
+    else if (errno === 'EBADMSG') notice(`Journal file ${path} corrupted, ignoring file.`);
+    else notice(`An error was encountered while opening journal file or directory ${path}, ignoring file: ${errnoText(errno)}`);
+  }
+  if (denied && journal.files.length === 0) fail('No journal files were opened due to insufficient permissions.', null);
+}
+
+function hostOf(host: JournalctlHost, journal: OpenedJournal): JournalctlHost {
+  return {
+    ...host, files: () => journal.files, records: () => journal.records, hasJournalFiles: () => journal.files.length > 0,
+    diskUsageBytes: () => journal.files.reduce((sum, file) => sum + file.diskUsageBytes, 0),
+    vacuum: (spec) => vacuumOpenedJournal(host.disk as JournalDisk, journal, spec, host.nowUsec()),
+  };
+}
+
 function runAction(
   host: JournalctlHost, args: Args, clock: SystemdClock, sink: { write(bytes: Uint8Array): void }, say: (text: string) => void, fail: Fail, notice: (message: string) => void, out: ToolOutput,
 ): void {
@@ -789,21 +830,27 @@ function runAction(
     runCatalogAction(host, args, extra.matchArgs, say, fail, notice);
     return;
   }
-  const all = host.records();
   if (args.image !== null) return fail(`Failed to set up loopback device for ${args.image}`, 'ENOENT');
   if (args.machine !== null) {
     if (host.uid() !== 0) return fail('Using the --machine= switch requires root privileges.');
     return fail('Failed to open root directory: The name org.freedesktop.machine1 was not provided by any .service files');
   }
-  if (args.directory !== null && args.directory !== host.journalDirectory() && !host.journalDirectory().startsWith(`${args.directory.replace(/\/+$/, '')}/`)) return fail(`Failed to open ${args.directory}`, 'ENOENT');
-  if (args.root !== null || (args.files.length > 0 && args.action !== 'verify') || args.fileStdin) return fail(`Failed to open ${args.files.length > 0 ? 'files' : 'journal'}`, 'ENOENT');
-  if (!host.canReadJournal()) {
-    if (!args.quiet) {
-      notice(`Hint: You are currently not seeing messages from ${args.journalType === CURRENT_USER_TYPE || args.userUnits.length > 0 ? 'the system' : 'other users and the system'}.\n      Users in the 'systemd-journal' group can see all messages. Pass -q to\n      turn off this notice.`);
+  const hintOfHiddenMessages = (): void => {
+    if (args.quiet || host.canReadJournal()) return;
+    notice(`Hint: You are currently not seeing messages from ${args.journalType === CURRENT_USER_TYPE || args.userUnits.length > 0 ? 'the system' : 'other users and the system'}.\n      Users in the 'systemd-journal' group can see all messages. Pass -q to\n      turn off this notice.`);
+  };
+  const source = openSource(host, args, fail);
+  if (source !== null) {
+    warnOfOpeningErrors(source, args.quiet, hintOfHiddenMessages, fail, notice);
+    host = hostOf(host, source);
+  } else {
+    if (!host.canReadJournal()) {
+      hintOfHiddenMessages();
+      return fail('No journal files were opened due to insufficient permissions.', null);
     }
-    return fail('No journal files were opened due to insufficient permissions.', null);
+    if (!host.hasJournalFiles() && !args.quiet) notice('No journal files were found.');
   }
-  if (!host.hasJournalFiles() && !args.quiet) notice('No journal files were found.');
+  const all = host.records();
 
   if (args.action === 'disk-usage') {
     say(`Archived and active journals take up ${formatBytes(host.diskUsageBytes())} in the file system.\n`);
@@ -828,9 +875,7 @@ function runAction(
   if (args.action === 'verify') {
     const stamp = (usec: number): string => formatTimestamp(usec, 'pretty', clock) ?? '(null)';
     const explicit = args.files.length > 0;
-    const paths = explicit ? args.files : host.files().map(file => file.path);
-    const files = paths.map(path => ({ path, content: host.readFile(path) }));
-    if (explicit && files.some(file => file.content === null)) return fail('Failed to open files', 'ENOENT');
+    const files = host.files().map(({ path }) => ({ path, content: host.readFile(path) }));
     const report = renderVerification(
       files.flatMap(file => (file.content === null ? [] : [{ path: file.path, bytes: fileTextToBytes(file.content) }])), args.verifyKey, args.quiet, explicit, stamp,
     );

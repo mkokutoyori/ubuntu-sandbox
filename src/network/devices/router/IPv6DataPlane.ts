@@ -790,7 +790,7 @@ export class IPv6DataPlane {
       : ipv6.destinationIP;
     if (!srcIP) return;
 
-    const reply = createICMPv6EchoReply(icmpv6.id || 0, icmpv6.sequence || 0, icmpv6.dataSize || 56);
+    const reply = createICMPv6EchoReply(icmpv6.id || 0, icmpv6.sequence || 0, icmpv6.dataSize || 56, icmpv6.data);
     const replyPkt = createIPv6Packet(
       srcIP,
       ipv6.sourceIP,

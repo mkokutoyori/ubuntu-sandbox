@@ -1,8 +1,8 @@
 import type { Expression } from '../../engine/parser/ASTNode';
 import { constantOf } from './PlanConstant';
 
-const COMPARISONS: Readonly<Record<string, string>> = { '=': '=', '<': '<', '>': '>', '<=': '<=', '>=': '>=', '<>': '<>', '!=': '<>', '^=': '<>' };
-const NEGATED: Readonly<Record<string, string>> = { '=': '<>', '<>': '=', '<': '>=', '>=': '<', '>': '<=', '<=': '>' };
+export const COMPARISONS: Readonly<Record<string, string>> = { '=': '=', '<': '<', '>': '>', '<=': '<=', '>=': '>=', '<>': '<>', '!=': '<>', '^=': '<>' };
+export const NEGATED: Readonly<Record<string, string>> = { '=': '<>', '<>': '=', '<': '>=', '>=': '<', '>': '<=', '<=': '>' };
 const ARITHMETIC: ReadonlySet<string> = new Set(['+', '-', '*', '/', '||']);
 
 export function conjunctsOf(expr: Expression | undefined): Expression[] {

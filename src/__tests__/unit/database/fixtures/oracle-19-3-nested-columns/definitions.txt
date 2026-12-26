@@ -1,0 +1,144 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+Index created.
+
+
+PL/SQL procedure successfully completed.
+
+
+DBMS_METADATA.GET_DDL('TABLE','C')
+--------------------------------------------------------------------------------
+
+  CREATE TABLE "ZCU"."C"
+   (	"ID" NUMBER,
+	"N" "ZCU"."NT"  DEFAULT "ZCU"."NT"(7),
+	"V" "ZCU"."VA" ,
+	"X" "ZCU"."OB"
+   ) SEGMENT CREATION DEFERRED
+  PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255
+ NOCOMPRESS LOGGING
+  TABLESPACE "USERS"
+ NESTED TABLE "N" STORE AS "C_N"
+ (PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 LOGGING
+ NOCOMPRESS
+  TABLESPACE "USERS" ) RETURN AS VALUE
+ NESTED TABLE "X"."TAGS" STORE AS "C_T"
+ (PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 LOGGING
+ NOCOMPRESS
+  TABLESPACE "USERS" ) RETURN AS LOCATOR;
+
+
+
+DBMS_METADATA.GET_DDL('TABLE','D')
+--------------------------------------------------------------------------------
+
+  CREATE TABLE "ZCU"."D"
+   (	"ID" NUMBER,
+	"N" "ZCU"."NT"
+   ) SEGMENT CREATION DEFERRED
+  PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255
+ NOCOMPRESS LOGGING
+  TABLESPACE "USERS"
+ NESTED TABLE "N" STORE AS "D_N"
+ (( PRIMARY KEY ("NESTED_TABLE_ID", "COLUMN_VALUE") ENABLE)
+ ORGANIZATION INDEX PCTTHRESHOLD 50
+ COMPRESS 1 PCTFREE 10 INITRANS 2 MAXTRANS 255 LOGGING
+  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645
+  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1
+  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)
+  TABLESPACE "USERS" ) RETURN AS VALUE;
+
+
+
+DBMS_METADATA.GET_DDL('TABLE','E')
+--------------------------------------------------------------------------------
+
+  CREATE TABLE "ZCU"."E"
+   (	"ID" NUMBER,
+	"B" "ZCU"."BIG"
+   ) SEGMENT CREATION DEFERRED
+  PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255
+ NOCOMPRESS LOGGING
+  TABLESPACE "USERS"
+ VARRAY "B" STORE AS SECUREFILE LOB
+  ( TABLESPACE "USERS" ENABLE STORAGE IN ROW CHUNK 8192
+  CACHE  NOCOMPRESS  KEEP_DUPLICATES ) ;
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+DBMS_METADATA.GET_DDL('TABLE','C')
+--------------------------------------------------------------------------------
+
+  CREATE TABLE "ZCU"."C"
+   (	"ID" NUMBER,
+	"N" "ZCU"."NT"  DEFAULT "ZCU"."NT"(7),
+	"V" "ZCU"."VA" ,
+	"X" "ZCU"."OB"
+   )
+ NESTED TABLE "N" STORE AS "C_N"
+ RETURN AS VALUE
+ NESTED TABLE "X"."TAGS" STORE AS "C_T"
+ RETURN AS LOCATOR;
+
+
+
+DBMS_METADATA.GET_DDL('TABLE','D')
+--------------------------------------------------------------------------------
+
+  CREATE TABLE "ZCU"."D"
+   (	"ID" NUMBER,
+	"N" "ZCU"."NT"
+   )
+ NESTED TABLE "N" STORE AS "D_N"
+ (( PRIMARY KEY ("NESTED_TABLE_ID", "COLUMN_VALUE") ENABLE)
+ ORGANIZATION INDEX PCTTHRESHOLD 50
+ COMPRESS 1 ) RETURN AS VALUE;
+
+
+
+DBMS_METADATA.GET_DDL('INDEX','F_U')
+--------------------------------------------------------------------------------
+
+  CREATE UNIQUE INDEX "ZCU"."F_U" ON "ZCU"."F_N" ("NESTED_TABLE_ID", "COLUMN_VAL
+UE")
+  ;
+
+
+
+User dropped.
+

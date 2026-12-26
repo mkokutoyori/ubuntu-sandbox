@@ -1,0 +1,12 @@
+create table zz9 ()
+                  *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+create global temporary table zz9 ()
+                                   *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+

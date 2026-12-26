@@ -10,7 +10,7 @@ export const SEMI_RESERVED_WORDS: ReadonlySet<string> = new Set([
   'ROWNUM', 'ROWS', 'SESSION', 'SUCCESSFUL', 'SYSDATE', 'UID', 'USER', 'VALIDATE', 'WHENEVER',
 ]);
 
-export const READABLE_RESERVED_WORDS: ReadonlySet<string> = new Set(['LEVEL', 'PRIOR', 'ROWID', 'ROWNUM', 'SYSDATE', 'UID', 'USER', 'NULL', 'DEFAULT', 'ANY', 'ALL', 'DISTINCT', 'UNIQUE', 'EXISTS', 'NOT', 'DATE', 'CONNECT']);
+export const READABLE_RESERVED_WORDS: ReadonlySet<string> = new Set(['LEVEL', 'PRIOR', 'ROWID', 'ROWNUM', 'SYSDATE', 'UID', 'USER', 'NULL', 'DEFAULT', 'ANY', 'ALL', 'DISTINCT', 'UNIQUE', 'EXISTS', 'NOT', 'CONNECT']);
 
 export const isReservedName = (word: string): boolean => RESERVED_WORDS.has(word) || SEMI_RESERVED_WORDS.has(word);
 

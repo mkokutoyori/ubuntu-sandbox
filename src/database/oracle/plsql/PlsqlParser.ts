@@ -1,3 +1,4 @@
+import { XML_METHODS, xmlMethod } from '../xml/XmlFunctions';
 import { isPlaceholderVariable } from './placeholders';
 import { timingPointOf, type CompoundTriggerBody, type TimingPoint, type TimingSection } from '../triggers/CompoundTrigger';
 import { tokenizePlsql, PlsqlToken, PlsqlLexParseError } from './PlsqlLexer';
@@ -364,7 +365,7 @@ export class PlsqlParser {
       this.advance();
       this.eatKw('OF');
       const element = this.parseTypeRef();
-      if (this.isKw('NOT') && this.isKw('NULL', 1)) { this.advance(); this.advance(); }
+      this.readElementNotNull(element);
       let indexed = false;
       let stringKeys = false;
       if (this.isKw('INDEX')) {
@@ -384,7 +385,7 @@ export class PlsqlParser {
       this.eatOp(')');
       this.eatKw('OF');
       const element = this.parseTypeRef();
-      if (this.isKw('NOT') && this.isKw('NULL', 1)) { this.advance(); this.advance(); }
+      this.readElementNotNull(element);
       this.eatOp(';');
       return { kind: 'type', name, def: { form: 'varray', element, limit } };
     }
@@ -460,6 +461,13 @@ export class PlsqlParser {
     const start = field();
     this.eatKw('TO');
     return { name: `INTERVAL ${start} TO ${field()}`, args };
+  }
+
+  private readElementNotNull(element: TypeRef): void {
+    if (!this.isKw('NOT') || !this.isKw('NULL', 1)) return;
+    this.advance();
+    this.advance();
+    element.notNull = true;
   }
 
   private parseTypeRef(): TypeRef {
@@ -1029,6 +1037,7 @@ export class PlsqlParser {
       let negated = false;
       if (this.isKw('NOT')) { this.advance(); negated = true; }
       if (this.isKw('EMPTY')) { this.advance(); return { kind: 'isnull', operand: left, negated, empty: true, typedAt }; }
+      if (this.isKw('A') && this.isKw('SET', 1)) { this.advance(); this.advance(); return { kind: 'isnull', operand: left, negated, unique: true, typedAt }; }
       this.eatKw('NULL');
       return { kind: 'isnull', operand: left, negated, typedAt };
     }
@@ -1134,8 +1143,10 @@ export class PlsqlParser {
           const args: CallArg[] = [];
           this.parseCallArgs(args);
           this.eatOp(')');
+          const receiver: Expr = e;
           const base = e.kind === 'ident' ? e.name : exprToName(e);
-          e = { kind: 'call', name: base + '.' + nm, args, at: startOf(e) };
+          if (receiver.kind === 'call' && XML_METHODS.has(nm)) e = { kind: 'call', name: xmlMethod(nm), args: [{ name: null, value: receiver }, ...args], at: startOf(receiver) };
+          else e = { kind: 'call', name: base + '.' + nm, args, at: startOf(e) };
         } else {
           e = { kind: 'member', object: e, name: nm, at: component.pos };
         }

@@ -5,7 +5,10 @@ import { bytesToBinaryString, concatBytes } from '@/crypto/encoding';
 import { SealChain, type SealKey } from './seal/SealChain';
 import { JournalImage } from './format/JournalImage';
 import { jenkinsHash64 } from './format/JenkinsHash';
-import { HEADER, HEADER_SIZE, STATE_ARCHIVED, STATE_OFFLINE, STATE_ONLINE } from './format/JournalLayout';
+import {
+  COMPATIBLE_SEALED, COMPATIBLE_SEALED_CONTINUOUS, COMPATIBLE_TAIL_ENTRY_BOOT_ID, HEADER, INCOMPATIBLE_COMPACT, INCOMPATIBLE_COMPRESSED_ZSTD, INCOMPATIBLE_KEYED_HASH, REGULAR_FORMAT,
+  STATE_ARCHIVED, STATE_OFFLINE, STATE_ONLINE, formatOf, type JournalFormat,
+} from './format/JournalLayout';
 import { zstdCompress } from '@/network/compression/zstd/ZstdEncoder';
 
 const FIELD_HASH_TABLE_ITEMS = 333;
@@ -14,9 +17,13 @@ const DEFAULT_MAX_FILE_SIZE = 128 * 1024 * 1024;
 const DEFAULT_MIN_FILE_SIZE = 512 * 1024;
 const FILE_SIZE_INCREASE = 8 * 1024 * 1024;
 const PAGE_SIZE = 4096;
+const HASH_ITEM_BYTES = 16;
 const DEFAULT_COMPRESS = { enabled: true, thresholdBytes: 512 };
 const FILL_NUMERATOR = 3;
 const FILL_DENOMINATOR = 4;
+const HASH_CHAIN_DEPTH_MAX = 100;
+const COMPATIBLE_NAMES = [[COMPATIBLE_SEALED, 'SEALED'], [COMPATIBLE_SEALED_CONTINUOUS, 'SEALED_CONTINUOUS'], [COMPATIBLE_TAIL_ENTRY_BOOT_ID, 'TAIL_ENTRY_BOOT_ID']] as const;
+const INCOMPATIBLE_NAMES = [[INCOMPATIBLE_COMPRESSED_ZSTD, 'COMPRESSED-ZSTD'], [INCOMPATIBLE_KEYED_HASH, 'KEYED-HASH'], [INCOMPATIBLE_COMPACT, 'COMPACT']] as const;
 
 const alignPage = (size: number): number => Math.ceil(size / PAGE_SIZE) * PAGE_SIZE;
 
@@ -85,6 +92,9 @@ export interface FileIdentity {
   compress?: { enabled: boolean; thresholdBytes: number };
   seal?: SealKey | null;
   hasTemplate?: boolean;
+  bootId?: string;
+  dataTableItems?: number;
+  format?: JournalFormat;
 }
 
 export type FileState = 'ONLINE' | 'OFFLINE' | 'ARCHIVED';
@@ -98,18 +108,25 @@ export class JournalFile {
   private readonly image: JournalImage;
   private readonly compress: { enabled: boolean; thresholdBytes: number };
   private readonly dataTableItems: number;
-  private allocated = HEADER_SIZE;
+  private allocated: number;
+  private readonly format: JournalFormat;
   private dirty = true;
   version = 0;
 
   constructor(public identity: FileIdentity) {
+    this.format = identity.format ?? REGULAR_FORMAT;
+    this.allocated = this.format.headerSize;
     this.compress = identity.compress ?? DEFAULT_COMPRESS;
     const fileId = hexBytes(identity.fileId);
     const seqnumId = hexBytes(identity.seqnumId);
-    this.dataTableItems = Math.max(Math.floor(Math.floor(Math.floor(this.limits.maxSize * 4 / 768) / 3)), DATA_HASH_TABLE_FLOOR_ITEMS);
+    this.dataTableItems = identity.dataTableItems ?? Math.max(Math.floor(Math.floor(Math.floor(this.limits.maxSize * 4 / 768) / 3)), DATA_HASH_TABLE_FLOOR_ITEMS);
     const sealed = identity.seal !== undefined && identity.seal !== null;
     this.image = new JournalImage({
-      identity: { fileId, machineId: hexBytes(identity.machineId), seqnumId: sealed && identity.hasTemplate !== true ? fileId : seqnumId },
+      format: this.format,
+      identity: {
+        fileId, machineId: hexBytes(identity.machineId), seqnumId: sealed && identity.hasTemplate !== true ? fileId : seqnumId,
+        ...(identity.bootId === undefined ? {} : { bootId: hexBytes(identity.bootId) }),
+      },
       dataTableItems: this.dataTableItems,
       compressEnabled: this.compress.enabled,
       compressThresholdBytes: this.compress.thresholdBytes,
@@ -119,6 +136,7 @@ export class JournalFile {
     if (sealed) {
       this.seal = new SealChain(
         identity.seal as SealKey, () => this.image.appendTagObject(), (offset, seqnum, epoch, tag) => this.image.writeTag(offset, seqnum, epoch, tag),
+        this.format.sealsEveryEpoch,
       );
       this.image.attachSealer(this.seal);
     } else {
@@ -130,7 +148,11 @@ export class JournalFile {
 
   static opened(identity: FileIdentity, bytes: Uint8Array): JournalFile {
     const idAt = (offset: number): string => hexOf(bytes.subarray(offset, offset + 16));
-    const file = new JournalFile({ ...identity, seal: null, fileId: idAt(HEADER.fileId), machineId: idAt(HEADER.machineId), seqnumId: idAt(HEADER.seqnumId) });
+    const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    const file = new JournalFile({
+      ...identity, seal: null, fileId: idAt(HEADER.fileId), machineId: idAt(HEADER.machineId), seqnumId: idAt(HEADER.seqnumId),
+      format: formatOf(header.getUint32(HEADER.incompatibleFlags, true)), dataTableItems: Number(header.getBigUint64(HEADER.dataHashTableSize, true)) / HASH_ITEM_BYTES,
+    });
     file.loadBytes(bytes);
     return file;
   }
@@ -207,7 +229,7 @@ export class JournalFile {
   }
 
   private allocate(offset: number, size: number): number {
-    const newSize = Math.max(alignPage(offset + size), HEADER_SIZE);
+    const newSize = Math.max(alignPage(offset + size), this.format.headerSize);
     if (newSize <= this.allocated) return this.allocated;
     const limits = this.limits;
     if (limits.maxSize > 0 && newSize > limits.maxSize) throw new JournalFull();
@@ -242,6 +264,7 @@ export class JournalFile {
     const fields = this.image.u64(HEADER.nFields);
     if (data * FILL_DENOMINATOR > this.dataTableItems * FILL_NUMERATOR) return true;
     if (fields * FILL_DENOMINATOR > FIELD_HASH_TABLE_ITEMS * FILL_NUMERATOR) return true;
+    if ([HEADER.dataHashChainDepth, HEADER.fieldHashChainDepth].some((depth) => this.image.u64(depth) > HASH_CHAIN_DEPTH_MAX)) return true;
     if (data > 0 && fields === 0) return true;
     const head = this.records[0]?.realtimeUsec ?? 0;
     return maxFileUsec > 0 && head > 0 && nowUsec > head + maxFileUsec;
@@ -251,21 +274,21 @@ export class JournalFile {
     const first = this.records[0];
     const last = this.records[this.records.length - 1];
     const counter = (field: number): number => this.image.u64(field);
-    const flags = this.image.u32(HEADER.incompatibleFlags);
+    const named = (field: number, names: readonly (readonly [number, string])[]): string[] => names.filter(([bit]) => (this.image.u32(field) & bit) !== 0).map(([, name]) => name);
     return {
       path: this.identity.path,
       fileId: this.identity.fileId,
       machineId: this.identity.machineId,
-      bootId: last?.bootId ?? '00000000000000000000000000000000',
+      bootId: hexOf(this.image.slice(HEADER.tailEntryBootId, 16)),
       seqnumId: this.identity.seqnumId,
       state: this.state,
-      compatibleFlags: [...(this.seal === null ? [] : ['SEALED', 'SEALED_CONTINUOUS']), 'TAIL_ENTRY_BOOT_ID'],
-      incompatibleFlags: [...((flags & 8) !== 0 ? ['COMPRESSED-ZSTD'] : []), 'KEYED-HASH', 'COMPACT'],
-      headerSize: HEADER_SIZE,
-      arenaSize: this.allocated - HEADER_SIZE,
+      compatibleFlags: named(HEADER.compatibleFlags, COMPATIBLE_NAMES),
+      incompatibleFlags: named(HEADER.incompatibleFlags, INCOMPATIBLE_NAMES),
+      headerSize: this.format.headerSize,
+      arenaSize: this.allocated - this.format.headerSize,
       dataHashTableSize: this.dataTableItems,
       fieldHashTableSize: FIELD_HASH_TABLE_ITEMS,
-      rotateSuggested: false,
+      rotateSuggested: this.rotateSuggested(0, 0),
       headSeqnum: first?.seqnum ?? 0,
       tailSeqnum: last?.seqnum ?? 0,
       headRealtime: first?.realtimeUsec ?? 0,

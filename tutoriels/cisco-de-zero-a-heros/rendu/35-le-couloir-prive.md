@@ -27,7 +27,7 @@ Relevons la pellicule :
 ```ios
 R-ORVALLE#monitor capture point stop OREILLE
 R-ORVALLE#show monitor capture buffer FIBRE dump | include GET|Host|html|caisse|reserv
-0F7CF900: 0059A2E0 47455420 2F204854 54502F31  .Y..GET / HTTP/1
+0F7CF900: 00599980 47455420 2F204854 54502F31  .Y..GET / HTTP/1
 0F7CF910: 2E310D0A 486F7374 3A203130 2E312E35  .1..Host: 10.1.5
 0F7CFA60: 78742F68 746D6C0D 0A436F6E 74656E74  xt/html..Content
 0F7CFAF0: 3C68746D 6C3E3C62 6F64793E 3C68313E  <html><body><h1>
@@ -144,16 +144,16 @@ IPv6 Crypto ISAKMP SA
 R-ORVALLE#show crypto ipsec sa | include local ident|remote ident|pkts encaps|pkts decaps|current_peer
    remote ident (addr/mask/prot/port): (10.2.0.0/255.255.255.0/0/0)
    current_peer 10.0.0.2 port 500
-    #pkts encaps: 5, #pkts encrypt: 5, #pkts digest: 5
-    #pkts decaps: 7, #pkts decrypt: 7, #pkts verify: 7
+    #pkts encaps: 3, #pkts encrypt: 3, #pkts digest: 3
+    #pkts decaps: 5, #pkts decrypt: 5, #pkts verify: 5
 ```
 
 `encaps` et `decaps` montent tous les deux : on chiffre à l'aller, on déchiffre au retour. Si seul `encaps` montait, vous parleriez dans le vide, et la panne serait en face.
 
 ```ios
 R-RESERVES#show crypto ipsec sa | include pkts encaps|pkts decaps
-    #pkts encaps: 13, #pkts encrypt: 13, #pkts digest: 13
-    #pkts decaps: 10, #pkts decrypt: 10, #pkts verify: 10
+    #pkts encaps: 11, #pkts encrypt: 11, #pkts digest: 11
+    #pkts decaps: 8, #pkts decrypt: 8, #pkts verify: 8
 ```
 
 ### La preuve par l'oreille
@@ -173,16 +173,16 @@ root@pc-reserves:~# curl -s http://10.1.50.20/ | head -1
 ```ios
 R-ORVALLE#monitor capture point stop OREILLE
 R-ORVALLE#show monitor capture buffer FIBRE dump
-10:08:29.906 CET Jan 04 2027 : IPv4 | CEF   : Gi0/2 None => None None
+10:08:17.078 CET Jan 04 2027 : IPv4 | CEF   : Gi0/2 None => None None
 
-0F7CF5D0: 4500007C BA674000 3F326CE6 0A000002  E..|.g@.?2l.....
-0F7CF5E0: 0A000001 21968B68 00000008 D770826E  ....!..h.....p.n
-0F7CF5F0: 95ECE772 D25BFFD1 6F8A7D82 90D4A45A  ...r.[..o.}....Z
-0F7CF600: B140300D 1BE3B4A7 5B0DC417 960C20B3  .@0.....[..... .
-0F7CF610: 07D8522E 611D8AAF 27401F5A 9801D41F  ..R.a...'@.Z....
-0F7CF620: 5948AB2B 7092A773 EEBE2A6E 663D984D  YH.+p..s..*nf=.M
-0F7CF630: 426548F7 A14514E1 2965397F 8B83733A  BeH..E..)e9...s:
-0F7CF640: 9130FA40 36162EC3 2F6B69DA           .0.@6.../ki.
+0F7CF5D0: 4500007C BA644000 3F326CE9 0A000002  E..|.d@.?2l.....
+0F7CF5E0: 0A000001 02A257B0 00000006 BD826D91  ......W.......m.
+0F7CF5F0: 4C2951E6 319C738D 48547B92 F34025E9  L)Q.1.s.HT{..@%.
+0F7CF600: 95C47510 0A7F2A46 958D686A 275FC5E2  ..u...*F..hj'_..
+0F7CF610: 8EB4F86C 5CD58EDD C67ECEB2 022082AA  ...l\....~... ..
+0F7CF620: 3C6B179D A296F73F 927309F9 F2DF4558  <k.....?.s....EX
+0F7CF630: 884C1469 E6E9523E EEB74B35 2FC4A956  .L.i..R>..K5/..V
+0F7CF640: EE0CBBC9 173C2F9A 156235F9           .....</..b5.
 [... 134 lignes omises ...]
 ```
 

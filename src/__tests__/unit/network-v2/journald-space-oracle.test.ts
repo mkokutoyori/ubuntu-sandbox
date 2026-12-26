@@ -23,6 +23,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { LinuxJournald, type JournaldPlatform } from '@/network/devices/linux/journal/LinuxJournald';
+import { COMPACT_FORMAT } from '@/network/devices/linux/journal/format/JournalLayout';
 import { JOURNALD_CONFIG_FILE, readJournaldConfig } from '@/network/devices/linux/journal/JournaldConfig';
 import { type ProcessFacts } from '@/network/devices/linux/journal/JournaldServer';
 import { type JournalRecord } from '@/network/devices/linux/journal/JournalRecord';
@@ -113,6 +114,7 @@ function replay(scenario: Scenario): { journald: LinuxJournald; driverRecords: J
   const bootId = journaldEntry.bootId;
   const bootUsec = clock.now - journaldEntry.monotonic;
   const platform: JournaldPlatform = {
+    fileFormat: COMPACT_FORMAT,
     nowUsec: () => clock.now,
     bootUsec: () => bootUsec,
     bootId: () => bootId,

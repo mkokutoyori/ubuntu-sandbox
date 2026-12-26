@@ -1,0 +1,436 @@
+BEGIN dbms_resource_manager.create_simple_plan(simple_plan => 'PZ', consumer_group1 => 'G1', group1_percent => 101); END;
+
+*
+ERROR at line 1:
+ORA-29361: value 101 for MGMT_P1 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1175
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1934
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 981
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_simple_plan(simple_plan => 'PZ', consumer_group1 => 'G1', consumer_group2 => 'G2', group2_percent => 101); END;
+
+*
+ERROR at line 1:
+ORA-29361: value 101 for MGMT_P1 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1175
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1934
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 997
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_simple_plan(simple_plan => 'PZ', consumer_group1 => 'G1', consumer_group2 => 'G2', consumer_group3 => 'G3', group3_percent => 101); END;
+
+*
+ERROR at line 1:
+ORA-29361: value 101 for MGMT_P1 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1175
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1934
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1014
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_simple_plan(simple_plan => 'PZ', consumer_group1 => 'G1', consumer_group2 => 'G2', consumer_group3 => 'G3', consumer_group4 => 'G4', group4_percent => 101); END;
+
+*
+ERROR at line 1:
+ORA-29361: value 101 for MGMT_P1 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1175
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1934
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1031
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_simple_plan(simple_plan => 'PZ', consumer_group1 => 'G1', consumer_group2 => 'G2', consumer_group3 => 'G3', consumer_group4 => 'G4', consumer_group5 => 'G5', group5_percent => 101); END;
+
+*
+ERROR at line 1:
+ORA-29361: value 101 for MGMT_P1 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1175
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1934
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1048
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_simple_plan(simple_plan => 'PZ', consumer_group1 => 'G1', consumer_group2 => 'G2', consumer_group3 => 'G3', consumer_group4 => 'G4', consumer_group5 => 'G5', consumer_group6 => 'G6', group6_percent => 101); END;
+
+*
+ERROR at line 1:
+ORA-29361: value 101 for MGMT_P1 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1175
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1934
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1065
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_simple_plan(simple_plan => 'PZ', consumer_group1 => 'G1', consumer_group2 => 'G2', consumer_group3 => 'G3', consumer_group4 => 'G4', consumer_group5 => 'G5', consumer_group6 => 'G6', consumer_group7 => 'G7', group7_percent => 101); END;
+
+*
+ERROR at line 1:
+ORA-29361: value 101 for MGMT_P1 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1175
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1934
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1082
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_simple_plan(simple_plan => 'PZ', consumer_group1 => 'G1', consumer_group2 => 'G2', consumer_group3 => 'G3', consumer_group4 => 'G4', consumer_group5 => 'G5', consumer_group6 => 'G6', consumer_group7 => 'G7', consumer_group8 => 'G8', group8_percent => 101); END;
+
+*
+ERROR at line 1:
+ORA-29361: value 101 for MGMT_P1 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1175
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1934
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1099
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_simple_plan(simple_plan => 'PZ', consumer_group1 => 'G1', group1_cpu => 101); END;
+
+*
+ERROR at line 1:
+ORA-29361: value 101 for MGMT_P1 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1175
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1934
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 981
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_simple_plan(simple_plan => 'PZ', consumer_group1 => 'G1', consumer_group2 => 'G2', group2_cpu => 101); END;
+
+*
+ERROR at line 1:
+ORA-29361: value 101 for MGMT_P1 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1175
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1934
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 997
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.create_plan_directive('PZ', 'LOW_GROUP', 'x', switch_group => 'G1'); END;
+
+*
+ERROR at line 1:
+ORA-56737: SWITCH_GROUP is set without a corresponding switch directive
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 79
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2053
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PZ', 'DEFAULT_CONSUMER_GROUP', 'x', switch_time => 5); END;
+
+*
+ERROR at line 1:
+ORA-56717: switch directives are set without a corresponding SWITCH_GROUP
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 79
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2070
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+
+GROUP_OR_SUBPLAN                                                                                                                 SWITCH_GROUP
+-------------------------------------------------------------------------------------------------------------------------------- ------------
+SWITCH_TIME
+-----------
+G1
+
+
+OTHER_GROUPS
+
+
+SYS_GROUP
+
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PZ', 'G1', new_switch_group => 'LOW_GROUP'); END;
+
+*
+ERROR at line 1:
+ORA-29355: NULL or invalid NEW_SWITCH_GROUP argument specified
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2607
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+GROUP_OR_SUBPLAN                                                                                                                 SWITCH_GROUP
+-------------------------------------------------------------------------------------------------------------------------------- ------------
+SWITCH_TIME
+-----------
+G1
+          7
+
+OTHER_GROUPS
+
+
+SYS_GROUP
+
+
+
+
+PL/SQL procedure successfully completed.
+
+
+GROUP_OR_SUBPLAN                                                                                                                 SWITCH_GROUP
+-------------------------------------------------------------------------------------------------------------------------------- ------------
+SWITCH_TIME
+-----------
+G1
+
+
+OTHER_GROUPS
+
+
+SYS_GROUP
+
+
+
+
+PL/SQL procedure successfully completed.
+
+
+User created.
+
+
+Role created.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.set_initial_consumer_group('ZRG', 'G1'); END;
+
+*
+ERROR at line 1:
+ORA-29393: user ZRG does not exist or is not logged on
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 722
+ORA-06512: at "SYS.DBMS_RMIN", line 93
+ORA-06512: at "SYS.DBMS_RMIN", line 120
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 709
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+VALUE      CONSUMER_GROUP
+---------- ----------------------
+SYS        SYS_GROUP
+SYSTEM     LOW_GROUP
+ZCU        G1
+
+
+GRANTEE    GRANTED_GROUP        INI
+---------- -------------------- ---
+PUBLIC     DEFAULT_CONSUMER_GRO YES
+           UP
+
+PUBLIC     LOW_GROUP            NO
+SYSTEM     SYS_GROUP            NO
+ZCU        G1                   YES
+ZRG        G1                   NO
+
+
+PL/SQL procedure successfully completed.
+
+
+VALUE      CONSUMER_GROUP
+---------- ----------------------
+SYS        SYS_GROUP
+SYSTEM     SYS_GROUP
+ZCU        G1
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+User dropped.
+
+
+Role dropped.
+
+
+VALUE      CONSUMER_GROUP
+---------- ----------------------
+SYS        SYS_GROUP
+SYSTEM     SYS_GROUP
+
+
+GRANTEE    GRANTED_GROUP        INI
+---------- -------------------- ---
+PUBLIC     DEFAULT_CONSUMER_GRO YES
+           UP
+
+PUBLIC     LOW_GROUP            NO
+SYSTEM     SYS_GROUP            YES
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.delete_plan_cascade('PZ'); END;
+
+*
+ERROR at line 1:
+ORA-29358: resource plan PZ does not exist
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1430
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 317
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1331
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 141
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+no rows selected
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+M
+--------------------------------------------------------------------------------------------------------------------------------
+MODA
+
+
+A
+--------------------------------------------------------------------------------------------------------------------------------
+ACTB
+
+
+PL/SQL procedure successfully completed.
+
+
+M
+--------------------------------------------------------------------------------------------------------------------------------
+ACTB
+
+
+A
+--------------------------------------------------------------------------------------------------------------------------------
+MODA
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+M
+--------------------------------------------------------------------------------------------------------------------------------
+INFO
+
+MODA/ACTB
+
+PL/SQL procedure successfully completed.
+
+declare x varchar2(3); y varchar2(40); begin dbms_application_info.read_module(x, y); end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error: character string buffer too small
+ORA-06512: at "SYS.DBMS_APPLICATION_INFO", line 66
+ORA-06512: at line 1
+
+
+begin dbms_application_info.read_client_info('x'); end;
+                                             *
+ERROR at line 1:
+ORA-06550: line 1, column 46:
+PLS-00363: expression 'x' cannot be used as an assignment target
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+

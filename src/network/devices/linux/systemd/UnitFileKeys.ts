@@ -71,6 +71,9 @@ const SECTION_KEYS: Readonly<Record<string, readonly string[]>> = {
   OnCalendar OnActiveSec OnBootSec OnStartupSec OnUnitActiveSec OnUnitInactiveSec OnClockChange OnTimezoneChange Persistent WakeSystem
   RemainAfterElapse FixedRandomDelay AccuracySec RandomizedDelaySec Unit
   `),
+  Path: words(`
+  PathExists PathExistsGlob PathChanged PathModified DirectoryNotEmpty Unit MakeDirectory DirectoryMode
+  `),
   Install: words(`
   Alias WantedBy RequiredBy Also DefaultInstance
   `),
@@ -79,7 +82,7 @@ const SECTION_KEYS: Readonly<Record<string, readonly string[]>> = {
 const REMOVED_KEYS: ReadonlySet<string> = new Set(['BusPolicy', 'Capabilities', 'IgnoreOnSnapshot', 'NetClass', 'SysVStartPriority']);
 
 const SECTION_OF_TYPE: Readonly<Record<UnitSuffix, readonly string[]>> = {
-  service: ['Unit', 'Service', 'Install'], socket: ['Unit', 'Socket', 'Install'], timer: ['Unit', 'Timer', 'Install'], target: ['Unit', 'Install'],
+  service: ['Unit', 'Service', 'Install'], socket: ['Unit', 'Socket', 'Install'], timer: ['Unit', 'Timer', 'Install'], path: ['Unit', 'Path', 'Install'], target: ['Unit', 'Install'],
 };
 
 const LOG_INFO = 6;

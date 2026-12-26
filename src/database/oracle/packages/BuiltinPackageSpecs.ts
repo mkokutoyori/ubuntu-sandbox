@@ -7,7 +7,7 @@ type CapturedArgument = [name: string, dataType: string, flags?: number];
 type CapturedMember = [name: string, returnType?: string | 0, parameters?: CapturedArgument[]];
 
 const CAPTURED = specs as unknown as Record<string, { readonly members: readonly CapturedMember[]; readonly names?: readonly string[] }>;
-const heldUnder = <T>(held: Record<string, T>, name: string): T | undefined => (Object.hasOwn(held, name) ? held[name] : undefined);
+const heldUnder = <T>(held: Record<string, T>, name: string): T | undefined => (Object.prototype.hasOwnProperty.call(held, name) ? held[name] : undefined);
 const MODES = ['IN', 'OUT', 'IN OUT'] as const;
 
 export interface BuiltinPackageSpec {

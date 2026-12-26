@@ -13,6 +13,9 @@ import {
   logindSeats, logindUsers, type LogindAccount, type LogindSession, type LogindSeat, type LogindUser,
 } from './LogindModel';
 import {
+  managerProperties, MAX_UINT64, seatProperties, sessionProperties, userProperties, type LoginProperty, type LoginPropertyValue,
+} from './LogindProperties';
+import {
   renderTable, renderTableJson, sortedRows, type TableCell, type TableColumn,
 } from '../systemd/SystemdTable';
 
@@ -132,7 +135,6 @@ const USER_COLUMNS: readonly TableColumn[] = [
 ];
 const SEAT_COLUMNS: readonly TableColumn[] = [{ header: 'seat', align: 'left' }];
 
-const MAX_UINT64 = '18446744073709551615';
 const SIGNAL_MAX = 64;
 const DEFAULT_JOURNAL_LINES = 10;
 const STATUS_LABEL_WIDTH = 'Sessions:'.length;
@@ -141,22 +143,6 @@ const CGROUP_PREFIX = '\t\t  ';
 interface Verb extends SystemdVerb {
   readonly minArguments: number | null;
 }
-
-type PropertyValue =
-  | { readonly kind: 'string'; readonly value: string }
-  | { readonly kind: 'boolean'; readonly value: boolean }
-  | { readonly kind: 'u32'; readonly value: number }
-  | { readonly kind: 'u64'; readonly value: string }
-  | { readonly kind: 'timestamp'; readonly valueMs: number }
-  | { readonly kind: 'timespan'; readonly valueUsec: number }
-  | { readonly kind: 'strv'; readonly value: readonly string[] }
-  | { readonly kind: 'unprintable' };
-
-type Property = readonly [name: string, value: PropertyValue];
-
-const text = (value: string): PropertyValue => ({ kind: 'string', value });
-const yesNo = (value: boolean): PropertyValue => ({ kind: 'boolean', value });
-const u64 = (value: number | string): PropertyValue => ({ kind: 'u64', value: String(value) });
 
 export function signalFromName(argument: string): { readonly number: number; readonly name: Signal | null } | null {
   if (/^\d+$/.test(argument)) {
@@ -296,119 +282,13 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
     return host.accountByName(name);
   };
 
-  const sessionProperties = (session: LogindSession): Property[] => [
-    ['Id', text(session.id)],
-    ['User', { kind: 'u32', value: session.uid }],
-    ['Name', text(session.user)],
-    ['Timestamp', { kind: 'timestamp', valueMs: session.loginAtMs }],
-    ['TimestampMonotonic', u64(Math.max(0, (session.loginAtMs - host.bootMs()) * 1000))],
-    ['VTNr', { kind: 'u32', value: session.vtnr }],
-    ['Seat', text(session.seat)],
-    ['TTY', text(session.tty)],
-    ['Display', text('')],
-    ['Remote', yesNo(session.remote)],
-    ['RemoteHost', text(session.remoteHost)],
-    ['RemoteUser', text('')],
-    ['Service', text(session.service)],
-    ['Desktop', text('')],
-    ['Scope', text(session.scope)],
-    ['Leader', { kind: 'u32', value: session.leader }],
-    ['Audit', { kind: 'u32', value: Number(session.id) }],
-    ['Type', text(session.type)],
-    ['Class', text(session.sessionClass)],
-    ['Active', yesNo(session.state === 'active')],
-    ['State', text(session.state)],
-    ['IdleHint', yesNo(false)],
-    ['IdleSinceHint', u64(0)],
-    ['IdleSinceHintMonotonic', u64(0)],
-    ['LockedHint', yesNo(host.isLocked(session.id))],
-  ];
-
-  const userProperties = (user: LogindUser): Property[] => [
-    ['UID', { kind: 'u32', value: user.uid }],
-    ['GID', { kind: 'u32', value: user.gid }],
-    ['Name', text(user.name)],
-    ['Timestamp', { kind: 'timestamp', valueMs: user.sinceMs }],
-    ['TimestampMonotonic', u64(Math.max(0, (user.sinceMs - host.bootMs()) * 1000))],
-    ['RuntimePath', text(`/run/user/${user.uid}`)],
-    ['Service', text(`user@${user.uid}.service`)],
-    ['Slice', text(`user-${user.uid}.slice`)],
-    ['Display', text(user.display)],
-    ['State', text(user.state)],
-    ['Sessions', { kind: 'strv', value: user.sessions.map((session) => session.id) }],
-    ['IdleHint', yesNo(false)],
-    ['IdleSinceHint', u64(0)],
-    ['IdleSinceHintMonotonic', u64(0)],
-    ['Linger', yesNo(user.lingering)],
-  ];
-
-  const seatProperties = (seat: LogindSeat): Property[] => [
-    ['Id', text(seat.id)],
-    ['ActiveSession', text(seat.activeSession)],
-    ['CanMultiSession', yesNo(true)],
-    ['CanTTY', yesNo(true)],
-    ['CanGraphical', yesNo(false)],
-    ['Sessions', { kind: 'strv', value: seat.sessions.map((session) => session.id) }],
-    ['IdleHint', yesNo(false)],
-    ['IdleSinceHint', u64(0)],
-    ['IdleSinceHintMonotonic', u64(0)],
-  ];
-
-  const managerProperties = (): Property[] => {
-    const memory = host.physicalMemoryBytes();
-    const runtimeDirectorySize = Math.floor(memory / 10);
-    return [
-      ['EnableWallMessages', yesNo(true)],
-      ['WallMessage', text('')],
-      ['NAutoVTs', { kind: 'u32', value: 6 }],
-      ['KillOnlyUsers', { kind: 'strv', value: [] }],
-      ['KillExcludeUsers', { kind: 'strv', value: ['root'] }],
-      ['KillUserProcesses', yesNo(false)],
-      ['RebootParameter', text('')],
-      ['RebootToFirmwareSetup', yesNo(false)],
-      ['RebootToBootLoaderMenu', u64(MAX_UINT64)],
-      ['RebootToBootLoaderEntry', text('')],
-      ['BootLoaderEntries', { kind: 'strv', value: [] }],
-      ['IdleHint', yesNo(false)],
-      ['IdleSinceHint', u64(0)],
-      ['IdleSinceHintMonotonic', u64(0)],
-      ['BlockInhibited', text('')],
-      ['DelayInhibited', text('')],
-      ['InhibitDelayMaxUSec', { kind: 'timespan', valueUsec: 5 * USEC_PER_SEC }],
-      ['UserStopDelayUSec', { kind: 'timespan', valueUsec: 10 * USEC_PER_SEC }],
-      ['HandlePowerKey', text('poweroff')],
-      ['HandleSuspendKey', text('suspend')],
-      ['HandleHibernateKey', text('hibernate')],
-      ['HandleLidSwitch', text('suspend')],
-      ['HandleLidSwitchExternalPower', text('suspend')],
-      ['HandleLidSwitchDocked', text('ignore')],
-      ['HoldoffTimeoutUSec', { kind: 'timespan', valueUsec: 30 * USEC_PER_SEC }],
-      ['IdleAction', text('ignore')],
-      ['IdleActionUSec', { kind: 'timespan', valueUsec: 30 * 60 * USEC_PER_SEC }],
-      ['PreparingForShutdown', yesNo(false)],
-      ['PreparingForSleep', yesNo(false)],
-      ['ScheduledShutdown', { kind: 'unprintable' }],
-      ['Docked', yesNo(false)],
-      ['LidClosed', yesNo(false)],
-      ['OnExternalPower', yesNo(true)],
-      ['RemoveIPC', yesNo(true)],
-      ['RuntimeDirectorySize', u64(runtimeDirectorySize)],
-      ['RuntimeDirectoryInodesMax', u64(Math.ceil(runtimeDirectorySize / 4096))],
-      ['InhibitorsMax', u64(8192)],
-      ['NCurrentInhibitors', u64(0)],
-      ['SessionsMax', u64(8192)],
-      ['NCurrentSessions', u64(sessions.length)],
-      ['UserTasksMax', u64(MAX_UINT64)],
-    ];
-  };
-
   const printValue = (name: string, expected: string | null, value: string | null): void => {
     if (expected !== null && expected !== value) return;
     if (!showEmpty && (value === null || value === '')) return;
     say(onlyValue ? `${value ?? ''}\n` : `${name}=${value ?? ''}\n`);
   };
 
-  const printProperty = (name: string, expected: string | null, value: PropertyValue): void => {
+  const printProperty = (name: string, expected: string | null, value: LoginPropertyValue): void => {
     switch (value.kind) {
       case 'string': printValue(name, expected, value.value); break;
       case 'boolean':
@@ -439,7 +319,7 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
   };
 
   let newLine = false;
-  const showProperties = (all: readonly Property[]): number => {
+  const showProperties = (all: readonly LoginProperty[]): number => {
     if (newLine) say('\n');
     newLine = true;
     for (const [name, value] of all) {
@@ -532,14 +412,14 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
   const showSession = (words: readonly string[]): number => {
     const status = words[0].includes('status');
     if (words.length <= 1) {
-      if (!status) return showProperties(managerProperties());
+      if (!status) return showProperties(managerProperties(host));
       const found = resolveSession('auto');
       return 'error' in found ? failCaller(found.error) : printSessionStatus(found.session);
     }
     for (const name of words.slice(1)) {
       const found = resolveSession(name);
       if ('error' in found) return complain(`Failed to get session path: ${found.error}`);
-      const result = status ? printSessionStatus(found.session) : showProperties(sessionProperties(found.session));
+      const result = status ? printSessionStatus(found.session) : showProperties(sessionProperties(host, found.session));
       if (result !== 0) return result;
     }
     return 0;
@@ -548,7 +428,7 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
   const showUser = (words: readonly string[]): number => {
     const status = words[0].includes('status');
     if (words.length <= 1) {
-      if (!status) return showProperties(managerProperties());
+      if (!status) return showProperties(managerProperties(host));
       const own = users().find((user) => user.uid === host.callerUid());
       return own === undefined ? failCaller('Caller does not belong to any logged in or lingering user') : printUserStatus(own);
     }
@@ -557,7 +437,7 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
       if (account === null) return complain(`Failed to look up user ${name}: No such process`);
       const found = users().find((user) => user.uid === account.uid);
       if (found === undefined) return complain(`Failed to get user: User ID ${account.uid} is not logged in or lingering`);
-      const result = status ? printUserStatus(found) : showProperties(userProperties(found));
+      const result = status ? printUserStatus(found) : showProperties(userProperties(host, found));
       if (result !== 0) return result;
     }
     return 0;
@@ -566,7 +446,7 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
   const showSeat = (words: readonly string[]): number => {
     const status = words[0].includes('status');
     if (words.length <= 1) {
-      if (!status) return showProperties(managerProperties());
+      if (!status) return showProperties(managerProperties(host));
       const found = resolveSession('auto');
       if ('error' in found) return failCaller(found.error);
       if (found.session.seat === '') return failCaller(`Session '${found.session.id}' has no seat.`);

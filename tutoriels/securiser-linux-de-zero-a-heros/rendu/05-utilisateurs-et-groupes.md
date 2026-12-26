@@ -234,9 +234,9 @@ root     tty1         2026-12-23 14:00
 root@srv-tilleuls:~# last
 root     pts/0        203.0.113.66     Wed Dec 23 14:00 - 14:00  (00:00)
 root     tty1                          Wed Dec 23 14:00   still logged in
-reboot   system boot  5.15.0-130-gener Wed Dec 23 14:00   still running
+reboot   system boot  5.15.0-130-gener Wed Dec 23 13:59   still running
 
-wtmp begins Wed Dec 23 14:00:00 2026
+wtmp begins Wed Dec 23 13:59:57 2026
 ```
 
 `who` ne montre qu'une session : celle de `root`, sur `tty1`, la console de la machine (le clavier et l'écran branchés dessus). `last`, lui, se souvient de tout ce qui s'est passé depuis le démarrage, du plus récent au plus ancien : la session de console, toujours ouverte (`still logged in`), le démarrage de la machine (`reboot system boot`)… et, sur `pts/0`, une connexion de `root` depuis `203.0.113.66`. Cette adresse, vous la connaissez : c'est celle de `PC-PIRATE`. C'est l'intrusion du chapitre 1, et elle a laissé sa trace. Remarquez enfin que la tentative ratée de Léa n'apparaît pas : `last` ne retient que les connexions **réussies**. Nous apprendrons à mener l'enquête sur les échecs dans la partie 7.

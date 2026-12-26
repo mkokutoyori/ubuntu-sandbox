@@ -23,6 +23,7 @@ import { readFileSync } from 'fs';
 import { runJournalctl, type JournalctlHost, type JournalFileInfo, type PathStat } from '@/network/devices/linux/journal/JournalctlTool';
 import { bytesToFileText } from '@/crypto/encoding';
 import { JournalImage } from '@/network/devices/linux/journal/format/JournalImage';
+import { REGULAR_FORMAT } from '@/network/devices/linux/journal/format/JournalLayout';
 import { systemdCatalog } from '@/network/devices/linux/journal/Catalog';
 import type { JournalRecord } from '@/network/devices/linux/journal/JournalRecord';
 
@@ -49,6 +50,7 @@ const DIRECTORY = '/tmp/jcorpus/journal';
 const EMPTY_JOURNAL_SIZE = 8 * 1024 * 1024;
 const EMPTY_JOURNAL = (() => {
   const image = new JournalImage({
+    format: REGULAR_FORMAT,
     identity: { fileId: new Uint8Array(16).fill(1), machineId: new Uint8Array(16).fill(2), seqnumId: new Uint8Array(16).fill(3) },
     dataTableItems: 64, compressEnabled: false, sealed: false, allocate: () => EMPTY_JOURNAL_SIZE,
   }).snapshot();
