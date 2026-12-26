@@ -44,6 +44,8 @@ export interface ICmdlet {
   /** Optional one-line summary surfaced by `Get-Help <Name>` / `Get-Command`. */
   readonly description?: string;
 
+  readonly relaysBlockOutput?: boolean;
+
   /**
    * Declares that each pipeline item's properties bind to this cmdlet's
    * own parameters by name, the way a real cmdlet's
