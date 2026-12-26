@@ -230,7 +230,7 @@ BUILTIN\Users                                          ReadKey        Allow     
 APPLICATION PACKAGE AUTHORITY\ALL APPLICATION PACKAGES ReadKey        Allow                    True
 ```
 
-Les administrateurs peuvent tout. Les utilisateurs ont `ReadKey` : lire, et c'est tout. `IsInherited` à `True` signifie que ces droits viennent de la clé du dessus. Julien peut vérifier :
+Les administrateurs peuvent tout. Les utilisateurs ont `ReadKey` : lire, et c'est tout. `IsInherited` à `True` signifie que ces droits viennent de la clé du dessus. Ouvrons une console dans la session de Julien, sur le serveur, et vérifions (l'invite n'a pas changé de dossier, mais c'est bien lui qui tape) :
 
 ```powershell
 PS C:\Users\Administrator> (Get-ItemProperty HKLM:\SOFTWARE\Arpege).Sauvegarde
@@ -250,7 +250,7 @@ PS C:\Users\Administrator> $acl.AddAccessRule((New-Object System.Security.Access
 PS C:\Users\Administrator> Set-Acl HKLM:\SOFTWARE\Arpege $acl
 ```
 
-Quelques mois plus tard :
+Quelques mois plus tard, toujours dans la session de Julien :
 
 ```powershell
 PS C:\Users\Administrator> Set-ItemProperty HKLM:\SOFTWARE\Arpege -Name Sauvegarde -Value 203.0.113.66
@@ -453,7 +453,7 @@ PS C:\Users\adm-tech> logoff
 
 Lisez la fin : `assistant` tourne, avec **le compte du technicien**. L'intrus n'a pas eu besoin de son mot de passe, il a attendu que le technicien lance le programme pour lui. Et la commande de `RunOnce` a écrit « adm-tech » dans un fichier : elle aurait pu faire bien pire.
 
-Julien pourrait-il en faire autant ?
+Julien pourrait-il en faire autant ? Retour dans sa session :
 
 ```powershell
 PS C:\Users\Administrator> Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run -Name Velo -Value notepad.exe
@@ -484,7 +484,7 @@ PS C:\Users\Administrator> Remove-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\
 PS C:\Users\Administrator> Remove-Item C:\Users\Public\assistant.exe,C:\Users\Public\qui.txt
 PS C:\Users\Administrator> Add-Content C:\Administration\controle.ps1 '"Demarrage auto        : $((Get-Item HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run,HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce).Property -join '', '')"'
 PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 01/11/2027 12:01:47
+Controle du 01/11/2027 12:01:30
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
